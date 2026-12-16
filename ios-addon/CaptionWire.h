@@ -12,7 +12,7 @@ static inline BOOL TIOCaptionIsAudio(NSDictionary *envelope){
     return [envelope[@"type"] isEqual:@0x04]||[envelope[@"type"] isEqual:@0x0e];
 }
 /* The answer (type 8) to a setup: code 1 or 2 is a yes. E4, "type 8 answer": another code is a refusal and changes the
- * default setup, not this list, unless the screen did open and the glasses' log calls that code a success. */
+ * setup for 1.0.37 below, not this list, unless the screen did open and the glasses' log calls that code a success. */
 static inline BOOL TIOCaptionAckAccepted(NSDictionary *json){
     id code=json[@"code"];
     return [code isKindOfClass:NSNumber.class]&&CFGetTypeID((__bridge CFTypeRef)code)!=CFBooleanGetTypeID()&&([code isEqual:@1]||[code isEqual:@2]);
@@ -27,6 +27,16 @@ static inline NSDictionary *TIOCaptionExitBody(NSString *sid){
 }
 /* RayNeo's own exit counts as the end of its preview only in exactly that form. json has a sid (TIOSubtitleStopContract). */
 static inline BOOL TIOCaptionIsExit(NSDictionary *json){return [json isEqual:TIOCaptionExitBody(json[@"sid"])];}
+/* The setup our page starts with (type 7) while none was learned from RayNeo's own preview; a row for each RayNeo app, so that
+ * a result for one leaves the other alone. Only the six keys that TIOProtocolSanitize keeps: a further key or a new position
+ * word must be let through there as well. Values: seen on 1.0.3.15. Not a promise for other glasses: every session waits for the
+ * answer (type 8). E4 sends exactly the row of 1.0.37; "type 8 answer" with a code other than 1 and 2 changes that row, and so may
+ * code 1 without any change of the screen. */
+static inline NSDictionary *TIOCaptionDefaultSetup(NSString *appVersion){
+    if([appVersion isEqual:@"1.0.21"])return @{@"font_size":@2,@"content_width":@100,@"max_lines":@5,@"position":@"center",@"is_display":@YES,@"straight_view":@"original"};
+    if([appVersion isEqual:@"1.0.37"])return @{@"font_size":@2,@"content_width":@100,@"max_lines":@5,@"position":@"center",@"is_display":@YES,@"straight_view":@"original"};
+    return nil;
+}
 /* Messages that tell whether RayNeo's own captions have the lens. inbound: the message came from the glasses.
  * Quiet: the tutorial question 0xA1 and its answer 0xA2, which RayNeo's home page exchanges by itself.
  * Tutorial: 0xA3 starts or moves the caption tutorial and 0xA4 answers it, both ways, perhaps without a sid.

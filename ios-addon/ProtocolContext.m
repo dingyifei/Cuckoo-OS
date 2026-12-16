@@ -1,5 +1,6 @@
 #import "ProtocolContext.h"
 #import "HostCompatibility.h"
+#import "CaptionWire.h"
 #import <objc/message.h>
 #import <CommonCrypto/CommonDigest.h>
 #include <math.h>
@@ -86,7 +87,5 @@ NSDictionary *TIOProtocolTemplate(NSString *kind,NSString *device){NSString *p=P
 BOOL TIOProtocolSaveTemplate(NSString *kind,NSString *device,NSDictionary *value){NSDictionary *v=TIOProtocolSanitize(kind,value);NSString *p=Path(kind,device);if(!v||!p)return NO;[NSFileManager.defaultManager createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];NSData *d=[NSJSONSerialization dataWithJSONObject:@{@"schema":@1,@"template":v} options:0 error:nil];BOOL ok=[d writeToFile:p options:NSDataWritingAtomic error:nil];if(ok)[NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:p error:nil];return ok;}
 NSDictionary *TIOProtocolDefaultSubtitle(void){
     NSDictionary *i=NSBundle.mainBundle.infoDictionary;if(![i[@"CFBundleIdentifier"] isEqual:@"com.rayneo.venus.pub"]||!TIOHostFeatureExpectedUUID(i))return nil;
-    // Verified on StrixOS 1.0.3.15. Not an assertion of compatibility with a
-    // different firmware: the fresh preview ACK is mandatory every session.
-    return @{@"config":@{@"font_size":@2,@"content_width":@100,@"max_lines":@5,@"position":@"center",@"is_display":@YES,@"straight_view":@"original"}};
+    NSDictionary *setup=TIOCaptionDefaultSetup(i[@"CFBundleShortVersionString"]);return setup?@{@"config":setup}:nil;
 }
