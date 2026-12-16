@@ -85,7 +85,9 @@ NEW_ONLY_EDITS={'1.0.6.11':{'Call site board_show':'m8_hook_board_show','Initial
                             # the recorder list guard: the list load's call in RecorderService::init
                             'Call site rec_load':'rec_hook_load',
                             # a card whose notification is gone from the phone is skipped (notif-v1/notif_gone.c)
-                            'Call site ancs_removed':'notif_gone_cancel','Call site notif_waiting':'notif_gone_may_show'}}
+                            'Call site ancs_removed':'notif_gone_cancel','Call site notif_waiting':'notif_gone_may_show',
+                            # the text size: Simplified Chinese error and Do Not Disturb pages
+                            'Call site font_zh':'tft_zh_font'}}
 # trampolines.S m8_rebuild_shim leaves stock's list rebuild from inside it. That is right only while stock's bytes from the
 # rebuild's entry to the records call are exactly these: push {r4,r5,r7,lr}; mov r4,r0; sub sp,#16; add r7,sp,#0; adds r0,r7,#4.
 REBUILD_PROLOGUE='b0b5044684b000af381d'

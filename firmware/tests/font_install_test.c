@@ -16,6 +16,8 @@
  * font, a stock fallback and NULL are left alone. The board's clock font (board3, tft_clock_font_new) is one heap lv_font_t: the clk72 template
  * (line height 72, base 12, digits and colon only) with the built-in font's descriptor callback, the module's bitmap callback and no fallback;
  * NULL with a failed allocation or a built-in font without callbacks, and the font nodes are untouched.
+ * Stock's Simplified Chinese error and Do Not Disturb pages (tft_zh_font) get the node's font too, and stock's punctuation wrapper where a size is
+ * stock's. In Traditional Chinese they keep the wrapper at both sizes.
  * Built with the tree's base flags. */
 #include "font-v1/font_test.h"
 #include "font-v1/font_abi.h"
@@ -100,6 +102,7 @@ const TFTFont *app_font_get(int size, int pixel, int kind, int style)
   }
   return font_of(n);
 }
+const TFTFont *stock_punct_font(int size) { return &wrap[index_of(size)]; }
 static size_t alloc_font;   /* the one size the clock font asks for; 0 in the start and the text size */
 void *tio_lv_malloc(size_t bytes)
 {
@@ -230,6 +233,13 @@ static void text_size(void)
   tft_preload_shim();
   assert(is_stock(N18) && tft_text_size(TFT_TEXT_SMALL) && is_stock(N18) && tft_page_font(18) == &roboto[N18]);
   check_head(N20, 12);
+  /* Stock's Simplified Chinese error pages follow the size as well; a size that is stock's keeps the punctuation wrapper, and so does
+     every size in Traditional Chinese, whose characters our tables don't all hold. */
+  for (int k = 0; k < 2; k++) {
+    assert(tft_text_size(k ? TFT_TEXT_MEDIUM : TFT_TEXT_SMALL));
+    assert(tft_zh_font(20, "zh-CN") == font_of(N20) && tft_zh_font(24, "zh-CN") == font_of(N24) && tft_zh_font(18, "zh-CN") == &wrap[N18]);
+    for (int n = N18; n < NODES; n++) assert(tft_zh_font(px[n], "zh-HK") == &wrap[n] && tft_zh_font(px[n], "zh-TW") == &wrap[n]);
+  }
   /* Every font the text size can show has no bitmap without a draw buffer (TMG21's restart). */
   reset();
   tft_preload_shim();

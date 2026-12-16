@@ -252,6 +252,15 @@ int tft_text_size(unsigned size)
   return ready;
 }
 
+const TFTFont *tft_zh_font(int size, const char *language)
+{
+  if (!strcmp(language, "zh-CN")) {
+    const TFTFont *f = app_font_get(size, 0, 0, TIO_STOCK_FONT_STYLE_REGULAR);
+    if (tft_is_ours(f)) return f;
+  }
+  return stock_punct_font(size);
+}
+
 /* Our own pages' font of a size (font_test.h): what its node held before there was a text size. */
 void *tft_page_font(int size)
 {

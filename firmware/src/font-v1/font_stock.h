@@ -40,4 +40,9 @@ extern const TFTFont tio_lv_font_builtin;
    size and style (regular is the default chain). A NULL from any of them becomes the built-in font. It takes no lock
    (LVGL thread). The shim calls it, and it is the callee of 'Call site font_board_bold'. */
 extern const TFTFont *app_font_get(int size, int pixel, int kind, int style);
+
+/* The punctuation wrapper of a size (what app_font_get answers for kind 2). The callee of 'Call site font_zh', in stock's
+   getter (size, language), which the error pages and Do Not Disturb ask: for Chinese, Traditional too, it took this, for any other
+   language the default font. */
+extern const TFTFont *stock_punct_font(int size);
 #endif

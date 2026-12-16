@@ -66,6 +66,7 @@ void *tio_lv_malloc(size_t bytes)
   return p;
 }
 void tio_lv_free(void *p) { (void)p; assert(!"nothing is freed here"); }
+const TFTFont *stock_punct_font(int size) { (void)size; assert(!"no Chinese stock page in this test"); return NULL; }
 static const TFTFont *node_font(const Node *n)
 {
   const TFTFont *f;

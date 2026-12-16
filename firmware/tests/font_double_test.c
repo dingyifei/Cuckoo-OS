@@ -108,6 +108,7 @@ const TFTFont *app_font_get(int size, int pixel, int kind, int style)
 }
 void *tio_lv_malloc(size_t bytes) { return malloc(bytes); }
 void tio_lv_free(void *p) { free(p); }
+const TFTFont *stock_punct_font(int size) { (void)size; assert(!"no Chinese stock page in this test"); return NULL; }
 
 /* ---- the comparison ---- */
 #define GUARD 64u

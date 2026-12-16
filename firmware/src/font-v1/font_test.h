@@ -13,6 +13,11 @@ int tft_text_size(unsigned size);
 /* TMG22: the target of 'Call site font_board_bold', in place of the board label's app_font_get: the same request, and a
    stock font that falls back into the pixel tables gets the fallback stock gives it. */
 const TFTFont *tft_board_font(int size, int pixel, int kind, int style);
+/* The target of 'Call site font_zh': the font of stock's Chinese error and Do Not Disturb pages. In Simplified Chinese ("zh-CN") they
+   follow the text size as in every other language; a size that is stock's keeps stock's punctuation wrapper. Traditional Chinese
+   ("zh-HK", "zh-TW") always keeps the wrapper: our tables lack some of its characters, so a line would mix two fonts. language is the
+   one stock's getter was asked with, still in r1 at the call and never NULL there. The teleprompter doesn't ask here. */
+const TFTFont *tft_zh_font(int size, const char *language);
 /* The font of a size (regular) for our own pages: the dashboard, navigation, music, the lock and the other pages of this module. They measure
    their text with width tables of their own, so their fonts stay the ones those tables were made for, whatever text size the wearer chose for
    RayNeo's pages (tft_text_size): stock's at 16 and 18 px, the 12 px tables at 20 px, the same doubled at 24 px. LVGL thread only. */

@@ -260,6 +260,7 @@ stock_rename = 0x1090fba9;
 stock_ancs_cancel = 0x1084b90d;
 stock_notif_may_show = 0x1083c801;
 stock_notif_is_text = 0x10838f41;
+stock_punct_font = 0x1088d015;
 
 SECTIONS {
  . = 0x10a64774;
