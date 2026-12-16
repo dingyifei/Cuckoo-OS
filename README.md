@@ -7,7 +7,7 @@ English | [中文](README-zh.md)
 An unofficial SDK and set of patched builds for RayNeo iO glasses. It has two parts:
 
 - **Phone addon.** Objective-C and C code that runs inside the RayNeo AI iPhone app. It adds music with lyrics from any app on your iPhone, Apple Maps navigation, a Pomodoro timer, your own AI model, dashboards and mini-apps.
-- **Glasses firmware.** Patched Strix OS builds for the glasses, built from one source tree. The current one prepares the glasses for a newer Strix OS version: it carries a spare Bluetooth file and can send a copy of its flash memory to the phone, so the recovery backup can be checked. It keeps the music controls, the Do Not Disturb screen, the dashboard board, the 16 px notification card, the PIN lock, the battery pages and the pixel text of earlier releases.
+- **Glasses firmware.** Patched Strix OS builds for the glasses, built from one source tree. TMG26, a candidate that is not released yet, prepares the glasses for a newer Strix OS version: it carries a spare Bluetooth file and can send a copy of its flash memory to the phone, so the recovery backup can be checked. It keeps the music controls, the Do Not Disturb screen, the dashboard board, the 16 px notification card, the PIN lock, the battery pages and the pixel text of earlier releases.
 
 It is for developers. It is not a finished product. If you just want to use the glasses, keep the official app and firmware.
 
@@ -44,9 +44,9 @@ A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 
 <a id="ios107-update"></a>
 
-## Current release: C39 + TMG26
+## C39 + TMG26
 
-**[PENDING P1: the release decision in the owner's own words, its date, and the tags `app/c39` and `fw/tmg26`. Until this is filled in, the pair is a candidate and not approved for any device.]**
+**C39 + TMG26 is a candidate and not released yet.** Until the owner releases it, C38 + TMG25 is the current release. Do not flash the candidate unless the owner has approved that flash.
 
 Always use the phone build and the firmware as a pair. **Install C39 first, then flash TMG26:** C38 and older refuse TMG26's status. C39 carries two packages, and you pick one in its flash wizard: TMG26, or stock Strix OS 1.0.6.11 to go back. C39 cannot flash TMG25: to go back to TMG25, install C38 first and flash TMG25 from it. Never flash TMG21 or a ZIP the release record calls superseded.
 
@@ -56,9 +56,9 @@ Always use the phone build and the firmware as a pair. **Install C39 first, then
 | Firmware | TMG26: TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash and the recovery backup's status, on stock Strix OS 1.0.6.11 |
 | TMG26 ZIP SHA-256 | `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` |
 
-Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C38 + TMG25, is the way back.
+Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). C38 + TMG25 is the way back.
 
-This is a preparation build. It adds nothing you use every day. It prepares the glasses for a later move to a newer Strix OS version, and lets you check their recovery backup first. New in TMG26 and C39:
+This is a preparation build. Apart from the lyrics setting and the next-song fix, it adds nothing you use every day. It prepares the glasses for a later move to a newer Strix OS version, and lets you check their recovery backup first. New in TMG26 and C39:
 
 <a id="flash-copy"></a>
 

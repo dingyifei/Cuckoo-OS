@@ -4,35 +4,39 @@ These are unofficial, high-risk builds. Flash only if you are a developer and ac
 
 This file is the single release record. The full hashes of the released firmware ZIPs and phone IPAs are kept here. The other READMEs and the flash guide name the pair, give at most the firmware ZIP's SHA-256 and link here.
 
-## Current release: C39 + TMG26
+## C39 + TMG26
 
-**[PENDING P1: the owner's release instruction in their own words, its date, and the tags `app/c39` and `fw/tmg26` on their build commits. Until this is filled in, the pair is a candidate and not approved for any device.]**
+**C39 + TMG26 is a candidate and not released yet.** Until the owner releases it, C38 + TMG25 is the current release. Do not flash the candidate unless the owner has approved that flash.
 
-**This is a preparation build.** It adds nothing you use every day. It prepares the glasses for a later move to a newer Strix OS version: they carry a spare Bluetooth file for the case that such an update fails, and you can check their recovery backup before you start one.
+**This is a preparation build.** Apart from the lyrics setting and the next-song fix, it adds nothing you use every day. It prepares the glasses for a later move to a newer Strix OS version: they carry a spare Bluetooth file for the case that such an update fails, and you can check their recovery backup before you start one.
 
 **Install C39 first, then flash TMG26.** TMG26 reports new status bits. C38 and older do not know them and refuse its whole status.
 
-C39 carries two packages, TMG26 and stock 1.0.6.11. **C39 cannot flash TMG25:** going back to TMG25 means installing C38 first, then flashing TMG25 from it. The previous release, C38 + TMG25, is the way back.
+C39 carries two packages, TMG26 and stock 1.0.6.11. **C39 cannot flash TMG25:** going back to TMG25 means installing C38 first, then flashing TMG25 from it. C38 + TMG25 is the way back.
 
 TMG26 is TMG25 with:
 - **A spare Bluetooth file.** Strix OS starts Bluetooth only with its own version's `bt_controller.bin`. If a failed update leaves another version's file behind, the older firmware cannot start Bluetooth and restarts over and over. TMG26 carries the stock 1.0.6.11 file inside its main firmware and uses it only when the normal one is missing or refused. The spare has to pass the same checks. Nothing is written to storage. While the glasses run on it, they say so in their status (bit 18).
 - **Flash copy.** After a tap on the phone the glasses send a copy of their own flash memory: the 128 MiB NAND and the 16 MiB main NOR. They only read, and only from a fixed list of regions (bit 16). It is not a backup you can restore: there is no way to write it back. Coverage and guard rails are in [docs/flash-dump-design.md](../docs/flash-dump-design.md).
 - **Recovery backup status.** When the phone asks for the status, the glasses check the names, sizes and first bytes of the files in their recovery backup, as the update installer does (bit 17). They do not compare the contents.
+- **Next song by scrolling.** A forward turn of the knob on the Music page now plays the next song. Until now the page reacted, but the song stayed.
 
 C39 is C38 with:
 - **Flash copy** (Cuckoo › Settings › Developer › Flash copy). The order is fixed: list of files, recovery backup, block map, fonts, the two resource areas. After the first 2 MB the copy stops by itself and shows how long the rest takes. Personal data (settings, notes, recordings, logs, the glasses' identity, pairing keys and PIN record) is copied only if you add it, after two questions. An unfinished copy goes on only while the firmware and the backup on the glasses are the same as when it began; otherwise the page says "Out of date" and offers "Delete copy and start again".
+- **Installer in use.** The Flash copy page reads which of the two installer copies the glasses use, A or B. Install a newer Strix OS version only when it says A; otherwise don't install it and ask.
 - **Recovery backup** on Developer › Glasses runtime: "Backup looks complete", "Backup looks incomplete", "Backup missing", "Cannot tell" or "Not checked", with the reason. **This is a first look, not the check. Only COMPLETE from the computer tool, [tools/flash-dump](../tools/flash-dump/README.md), opens a flash step.**
 - **A Bluetooth line** on the same page, only while the glasses run on the spare file.
 - **A wire log that masks more.** It also hides values under a bare `id`, under `identifier` and after `device-id=`. It keeps nothing of a flash copy's file events.
+- **Lyrics lead.** Synced lyrics can appear on the glasses up to 3 s earlier, in steps of a quarter second. The default is 0.5 s; Off gives the old timing. The setting is on the Music page, below Synced lyrics.
 - **Display fixes.** States are named in words in both languages, a control that is off looks off, a song's position and length stay on one line, and several pages are no longer cut at the largest text size.
 
-**Known limits (C39 + TMG26).** Seen in the emulator, in host tests or in the code. TMG25's known limits, in the [previous release](#previous-release-c38--tmg25), still apply.
+**Known limits (C39 + TMG26).** Seen in the emulator, in host tests or in the code. TMG25's known limits, in [the C38 section](#c38--tmg25), still apply.
 - **Not yet tried on glasses:** the spare Bluetooth file, the flash copy and the recovery backup status.
 - **The main firmware is 646,912 bytes larger than TMG25's.** No firmware of that size is known to have started on these glasses.
 - **Make no voice recording while a copy runs,** and no Lifelog recording or call either. Nobody has tried it, and neither the phone nor the glasses check for it.
 - **The copy does not run while the wire log records,** and it stops when recording starts. So no wire log shows a copy. If a copy stops, take a screenshot of the Flash copy page. It shows the reason only until the app closes or a new copy starts. The copied files keep the reason too, in `manifest.json`, until the next run starts, and the computer tool prints it as "last stop".
 - **The copy needs the app in front and the glasses connected.** If either goes, it stops and waits for your tap. After two disconnects in a row it stays off until you switch it on again.
 - **The glasses refuse a copy** in the first 5 minutes after a start, while they are locked, not paired or updating, below 20 % without a charger, above 40 °C, and when a battery temperature cannot be read.
+- **With two pairs of glasses on one phone,** don't switch pairs while a flash copy or an installer reading runs.
 - **How long a copy takes on glasses is not known.** Two short log transfers suggest 9 to 10 minutes without personal data and 23 to 26 minutes with it, plus the time for reading and pauses. On a slow link it can take hours.
 - **Two parts of a copy can come from different moments,** because the glasses go on writing their own files. A copy also makes them write their own event log some minutes earlier than without one.
 - **"Cannot tell" covers several cases,** among them a storage partition that is not mounted and a check that failed. The page does not say which check it was.
@@ -41,7 +45,7 @@ C39 is C38 with:
 | | |
 |---|---|
 | Phone build | C39: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`) |
-| Packages | TMG26 ZIP `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip` (the pinned name keeps `CANDIDATE-NOT-APPROVED` even once the release is approved; the SHA-256 and the release line at the top decide), 10,333,562 bytes, SHA-256 `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` (selected at every launch), and stock 1.0.6.11, the same file as in the previous release |
+| Packages | TMG26 ZIP `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip` (the pinned name keeps `CANDIDATE-NOT-APPROVED` even once the release is approved; the SHA-256 and the lines at the top of this section decide), 10,333,562 bytes, SHA-256 `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` (selected at every launch), and stock 1.0.6.11, the same file as in the C38 section |
 | TMG26 `nuttx_ap.bin` | 9,467,464 bytes, SHA-256 `676a1eacb80c54e32bd0616c173262c56b3d09ab5f3a4299a379bc20e7b86be3`; 646,912 bytes more than TMG25's, 632,384 of them the spare Bluetooth file; 132,536 below the 9,600,000-byte limit; module 1,500,220 bytes |
 | TMG26 `nuttx_bth.bin` | SHA-256 `8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd`, unchanged from TMG25 |
 | TMG26 build identity (status `build`) | `c6f61124b80285e849aaeeccc5d165d9790193a4c1fdc76b036d053bef6af7bb` |
@@ -55,9 +59,10 @@ Its pins are the `c39` entry of [releases.json](releases.json) and [firmware-pin
 
 - **Release gate.** [FILL: result, commit, date and any skipped stage; source: `turbo-gate.sh --release` on the final C39 commit.]
 - **The ZIP.** Two builds of the release source gave the same bytes, and the audit of the ZIP passed (2026-12-15). [FILL: the same ZIP from the released commit, and the checks on its own bytes; source: jobs `14-lane-g-t26-final-rebuild-*` and `15-lane-g-t26-final-check4-*` on the final commit.]
-- **Spare Bluetooth file, in the emulator.** On an emulator-only image of this code, Bluetooth started from the spare file when the normal one was the wrong version, damaged or missing, and when the storage partition could not be mounted. In one run the firmware, restored after a failed update, started with the newer version's files in both places and kept running. With a damaged spare the firmware failed as stock does. [FILL: the same on TMG26; source: jobs `40-lane-g-t26-05-*`.]
+- **Spare Bluetooth file, in the emulator.** On an emulator-only image of this code, Bluetooth started from the spare file when the normal one was the wrong version, damaged or missing, and when the storage partition could not be mounted. In one run the firmware, restored after a failed update, started with the newer version's files in both places and kept running. With a damaged spare the firmware failed as stock does. On the TMG26 candidate before its last two fixes (the next song on the Music page and the flash copy's battery check), nine runs passed on 2026-12-15, with the files put in place by the test. They were not repeated: compared byte by byte, the final ZIP differs only in these two fixes, the build identity, the addresses that moved by 4 bytes and the main firmware's MD5 in the file list. With a good file the spare was not used, and the file loaded at the same moment as on TMG25. With the file missing, damaged or of another version, and with the file system of both resource partitions destroyed (they then came up empty), Bluetooth started from the spare and an emulated phone connected. With all of the newer version's resource files in both places the firmware stayed up for 600 emulated seconds. When the storage did not start at all, or the file was missing and the spare damaged, Bluetooth did not start, as on stock. The Bluetooth start task never used 2,188 of its 4,000 bytes of stack.
 - **An update and its fallback, in the emulator.** [FILL: TMG26 takes an update to the newer stock version; a failed first start goes back to TMG26, also with the newer version's files left behind; source, with real transfers over the emulated link: first `30-lane-g-trial-transfer-on-10722`, then `12-step8-r0`, `-r1`, `-t2a`, `-t2b`, `-t2c`, `-t3`, `-t3b`; with the update put in place by the test: jobs `41-lane-g-t26-08-update`, `-09-recovery-a`, `-10-recovery-c` and `42-lane-g-t26-12-recovery-e`.]
 - **Flash copy, in the emulator.** On an earlier emulator-only image, the whole recovery backup came over the emulated link in nine parts. All 9,216 pages equalled the emulator's storage, and the computer tool said COMPLETE. It said INCOMPLETE with a file taken out and ABSENT with an empty backup. The copy made no NAND write of its own; writes to the main NOR were not counted. The phone side has been corrected since. [FILL: the same on TMG26, with NOR writes counted; source: jobs `30-lane-e-dump18-tmg26-*` and `30-lane-e-dump15-tmg26-*`.]
+- **The final ZIP, in the emulator.** It was installed over TMG25 over the emulated link, without a charger, at 80 % battery. Still without a charger, the glasses then gave their installer mark and sent the first part of a flash copy (256 KiB). Without a charger at 15 %, they refused a copy. In a separate check of the ZIP's main firmware, outside this installation, one step of the knob forward on the Music page asked the phone for the next song. Both last fixes, the next song and the flash copy's battery check, also have host tests.
 - **Recovery backup status, in the emulator.** On emulator-only images, the glasses reported a complete backup, one with a file missing and an empty one correctly. [FILL: the same on TMG26; source: the status step of jobs `30-lane-e-dump18-tmg26-*` and `30-lane-e-dump15-tmg26-*`.]
 - **The phone side.** [FILL: number of test groups and result; source: `test.py` in the release gate.] [FILL: number of preview pictures and who looked at them; source: job `45-lane-c39-phone-shots` and the gate's preview stage.]
 - **Evidence:** everything above is emulator and host evidence. The emulator had no real phone app, Bluetooth link or boot loader. What the owner saw on the glasses is under the device check.
@@ -89,9 +94,9 @@ The tree builds C39 + TMG26. Build C38 + TMG25 from the tags `app/c38` and `fw/t
 
 Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, read "If the gate refuses".
 
-## Previous release: C38 + TMG25
+## C38 + TMG25
 
-C39 + TMG26 replaces it, and C38 + TMG25 is the way back from it: install C38 over the app, then flash TMG25 from it (C39 cannot flash TMG25).
+C38 + TMG25 is the way back from C39 + TMG26: install C38 over the app, then flash TMG25 from it (C39 cannot flash TMG25).
 
 Released on the owner's instruction of 2026-12-15: "it is okay to push".
 
@@ -171,7 +176,7 @@ None of these steps has been tried on a device.
 
 ## Earlier release: C37 + TMG24
 
-C38 + TMG25, and then C39 + TMG26, replace it, and C37 + TMG24 is the way back from C38: install C37 over the app, then flash TMG24 from it (C38 cannot flash TMG24). Released on the owner's instruction of 2026-12-14: "TMG24 and C37 can be tagged and pushed now, everything pass".
+C38 + TMG25 replaces it, and C37 + TMG24 is the way back from C38: install C37 over the app, then flash TMG24 from it (C38 cannot flash TMG24). Released on the owner's instruction of 2026-12-14: "TMG24 and C37 can be tagged and pushed now, everything pass".
 
 The released C37 IPA (wire log, `88ff90d2…`) was installed over the existing app on the owner's phone on 2026-12-14 at 07:17 PST by the manager session, on the owner's word, and the same file again at 13:12 PST on the owner's word. The owner flashed TMG24 from the C37 build before it on 2026-12-13; the transfer is in the phone's wire log, 22:18 to 22:21 PST. On 2026-12-14 the owner reported "everything pass". That is an overall result; no item-by-item results were reported. The tags are `app/c37` and `fw/tmg24`, on the build commit `f8aaa049`. C37 is C36's phone code with music from any app, the battery pages' fixes and TMG24 in place of TMG23. It carries two packages, TMG24 and stock 1.0.6.11. **C37 cannot flash TMG23:** going back to TMG23 means installing C36 first, then flashing TMG23 from it. **C36 and older phones refuse TMG24's status** (it carries caps bit 15), so install C37 before you flash TMG24. The previous release, C36 + TMG23, is the way back.
 

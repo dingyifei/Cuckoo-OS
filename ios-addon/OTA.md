@@ -19,7 +19,7 @@ The name of TMG26's ZIP keeps `CANDIDATE-NOT-APPROVED` even once the release is 
 
 **Install C39 first, then flash TMG26.** C38 and older refuse TMG26's status.
 
-The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#current-release-c39--tmg26) and the `c39` entry in `releases.json` at the tag `app/c39`. C39 carries both, so there is nothing to fetch from anywhere else. C39 cannot flash TMG25 or older ([Going back](#going-back)).
+The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#c39--tmg26) and the `c39` entry in `releases.json` at the tag `app/c39`. C39 carries both, so there is nothing to fetch from anywhere else. C39 cannot flash TMG25 or older ([Going back](#going-back)).
 
 The hashes, the known limits and the device status are in [RELEASE.md](RELEASE.md). Locked glasses can be flashed; the update runs while they are locked. At a release's `app/cN` tag, this file still describes the release before it. The steps for C38 + TMG25 are in this file's git history, in the commits just before C39's guide. Those for C37 + TMG24 are in this file at the tag `app/c38`.
 
@@ -75,7 +75,7 @@ The steps are the same for both packages. The first attempt is also the dry run.
 The steps name C39's screens. Glasses opens from the status card at the top of Cuckoo, and Developer is the last row of Settings, behind the gear.
 
 1. Install C39 over the existing app. It must be packaged with `--wire-log`, or the Wire log row in step 2 is missing.
-2. Open Cuckoo › Settings › Developer › Wire log. Switch on **Record channel traffic** and tap **Record** in the sheet that asks. Then switch on **Start recording at launch** and tap **Record at launch**. Keep a wire log of every flash; if the gate refuses, this log is what you send. It can hold device identifiers and message contents: share it only privately with the developer, never in a public issue.
+2. Open Cuckoo › Settings › Developer › Wire log. Switch on **Record channel traffic** and tap **Record** in the sheet that asks. Then switch on **Start recording at launch** and tap **Record at launch**. Keep a wire log of every flash; if the gate refuses, this log is what you send. It can hold device identifiers and message contents: share it only privately with the developer, never in a public issue. On C38 and older, switch recording off before you set a PIN for the glasses lock: a log that was recording while you set it contains the PIN, so delete that log or change the PIN. From C39 on, the log hides the PIN you set.
 3. In RayNeo › Glasses › Software version, switch Auto Update on, then off. This saves the setting the gate reads.
 4. Open Cuckoo › Glasses › Glasses firmware. Charge the glasses above 50%. Then take them off the clip or out of the case, unfold them, and keep them near the phone and connected.
 5. **Check** step: under **Firmware to install**, pick the package. TMG26 is selected each time the app starts; pick **Stock 1.0.6.11** only to go back to stock.
@@ -126,7 +126,7 @@ This cannot flash the wrong package. Authorization needs all 17 pinned files, `O
 
 1. Relaunch the RayNeo app if you have not done it yet (step 14 above).
 2. RayNeo › Glasses › Software version shows Strix OS 1.0.6.11. If it shows another version, stop and tell the developer.
-3. After TMG26: Cuckoo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG26 build identity given in [RELEASE.md](RELEASE.md#current-release-c39--tmg26) (it starts with `c6f61124`). After stock, the Cuckoo OS glasses features are gone.
+3. After TMG26: Cuckoo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG26 build identity given in [RELEASE.md](RELEASE.md#c39--tmg26) (it starts with `c6f61124`). After stock, the Cuckoo OS glasses features are gone.
 4. After TMG26: the same page must have no Bluetooth line. If it says "Running on the spare Bluetooth file", do not flash again. Stop and tell the developer.
 5. If the lock was on before the flash, the glasses start locked. Unlock with the PIN or from Cuckoo › Glasses › Glasses lock.
 6. Wait about 30 s after the glasses start. The dashboard then shows the board. Play a song in any app on the iPhone and open Music on the glasses: the song shows, and a press on the knob pauses it. Right after the glasses connect it can take longer.
@@ -174,7 +174,7 @@ If the board, the card, Do Not Disturb or music from any app misbehaves, first t
 
 If TMG26 itself has to go, pick one. Each of them replaces the recovery backup on the glasses, so a checked backup of TMG26 is gone afterwards.
 
-- **C38 + TMG25.** Install C38 first, over the existing app (tag `app/c38`; its wire-log IPA is in [the C38 section](RELEASE.md#previous-release-c38--tmg25)), then flash TMG25 from it with the same steps. C39 cannot flash TMG25. Until the flash, C38 cannot read the glasses' status; its flash wizard does not read that status (read from the code, not tried). Cost: the spare Bluetooth file, the flash copy and the backup status are gone.
+- **C38 + TMG25.** Install C38 first, over the existing app (tag `app/c38`; its wire-log IPA is in [the C38 section](RELEASE.md#c38--tmg25)), then flash TMG25 from it with the same steps. C39 cannot flash TMG25. Until the flash, C38 cannot read the glasses' status; its flash wizard does not read that status (read from the code, not tried). Cost: the spare Bluetooth file, the flash copy and the backup status are gone.
 - **Stock Strix OS 1.0.6.11, from C39.** Pick Stock 1.0.6.11 in the wizard and flash with the same steps. It restores the stock launcher and the stock Bluetooth image. Cost: the Cuckoo OS glasses features, the lock and music from the phone are gone until you flash TMG26 again, which C39 also does. Stock glasses give no build identity, so C39 keeps the teleprompter documents from them.
 - **A corrected TMG26.** Wait for the fix. It comes as a new phone build and flashes with the same steps. Cost: the wait.
 

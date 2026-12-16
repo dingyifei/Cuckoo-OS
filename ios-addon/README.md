@@ -4,7 +4,7 @@ The Cuckoo OS addon runs inside the RayNeo AI app on the iPhone. This folder hol
 
 You build, sign and install the app yourself. No signed IPA is published. Agents never install the app or flash the glasses.
 
-## Current release: C39
+## C39
 
 | | |
 |---|---|
@@ -14,7 +14,7 @@ You build, sign and install the app yourself. No signed IPA is published. Agents
 | Release entry | `c39` in `releases.json` and pins in [firmware-pins-c39.json](firmware-pins-c39.json) |
 | TMG26 ZIP SHA-256 | `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` |
 
-**[PENDING P1: C39 + TMG26 is the current release (released on (date), tags `app/c39` and `fw/tmg26`). Until this is filled in, the pair is a candidate.]** Install C39 before you flash TMG26: C38 and older refuse its status, because it carries bits they do not know (16 and 17, and 18 while the spare Bluetooth file is in use; `diagnostics.h`). The previous release, C38 + TMG25 (released on 2026-12-15, tags `app/c38` and `fw/tmg25`), is the way back: C39 cannot flash TMG25, so install C38 and flash TMG25 from it.
+**C39 + TMG26 is a candidate and not released yet.** Until the owner releases it, C38 + TMG25 is the current release. Install C39 before you flash TMG26: C38 and older refuse its status, because it carries bits they do not know (16 and 17, and 18 while the spare Bluetooth file is in use; `diagnostics.h`). C38 + TMG25 (released on 2026-12-15, tags `app/c38` and `fw/tmg25`) is the way back: C39 cannot flash TMG25, so install C38 and flash TMG25 from it.
 
 C39 is C38 with:
 - **Flash copy** (`FlashDump.m`, `FlashDumpUI.m`, `dump_codec.*`; Cuckoo › Settings › Developer › Flash copy). It asks the glasses for their flash region by region and keeps the files in the app's private folder. Nothing is sent without a tap, and nothing goes on by itself. It refuses while the wire log records, and goes on with an unfinished copy only when the firmware build and the first part of the backup are unchanged. Design and guard rails: [docs/flash-dump-design.md](../docs/flash-dump-design.md) (group `flash-dump`; the computer tool's group is `flash-dump-tool`).
@@ -220,7 +220,7 @@ The wire log records the traffic between the RayNeo app's Dart layer and its nat
 
 - It records calls into the RayneoNet bridge with their results, native-to-Dart messages on the `rayneonet` and `rayneo_venus_sdk_plugin` channels, and Dart-to-native calls on the other `rayneo` and `venus` channels.
 - It changes no arguments, results, ordering or threading, and it bypasses no gate.
-- Glasses protocol frames are kept in full. Other byte fields keep only their length, SHA-256 and first 32 bytes. Credential-like values and device, account and user IDs are replaced before writing. Notification, caption and speech text is kept, so treat the files as private.
+- Glasses protocol frames are kept in full, with one exception: from C39 on, a message that sets the PIN of the glasses lock is written only as its kind, request number and length. Other byte fields keep only their length, SHA-256 and first 32 bytes. Credential-like values and device, account and user IDs are replaced before writing. Notification, caption and speech text is kept, so treat the files as private.
 - **Known limit: device IDs can still be in a file.** An ID is recognised by its name (`deviceId`, `device-id=`, `id`, `identifier = …`). One that stands alone in a text ("connected to <ID> now") or inside a glasses frame has no name to go by and stays. Remove such IDs by hand before you share a file.
 - Open Cuckoo › Settings › Developer › Wire log and switch on "Record channel traffic" to start it; it asks each time you switch it on, with what the file holds, and starts on "Record". "Start recording at launch" is off by default and asks the same way.
 - Files go to `Documents/turbo-wirelog/wirelog-<UTC time>.jsonl`, 20 MB per file and 200 MB in all; the oldest are dropped first. Use **Export logs** to share them. They can hold device identifiers and message contents: share them only privately with the developer, never in a public issue.

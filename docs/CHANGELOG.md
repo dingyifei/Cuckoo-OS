@@ -40,7 +40,7 @@ Newest first. Each entry states its public scope and acceptance limits.
 
 ### [PENDING P1: date] · C39 + TMG26: a spare Bluetooth file, and a copy of the glasses' flash to check the recovery backup
 
-A preparation build for a later move to a newer Strix OS version. It adds nothing you use every day.
+A preparation build for a later move to a newer Strix OS version. Apart from the lyrics setting and the next-song fix, it adds nothing you use every day.
 
 **Spare Bluetooth file.** Strix OS starts Bluetooth only with its own version's file. After a failed update the older firmware can find another version's file there, and then it restarts over and over. TMG26 carries its own copy and uses it only when the normal file is missing or refused.
 
@@ -48,9 +48,15 @@ A preparation build for a later move to a newer Strix OS version. It adds nothin
 
 **Recovery backup.** Developer › Glasses runtime shows whether the backup's files are there and start the right way. Only the computer tool compares their contents, so only its COMPLETE opens a flash step.
 
+**Installer in use.** The Flash copy page reads which of the two installer copies the glasses use, A or B. Install a newer Strix OS version only when it says A; otherwise don't install it and ask.
+
 **Wire log.** It masks more device IDs than before. An ID that stands alone in a text or inside a glasses frame can still be in a file.
 
-Install C39 first, then flash TMG26: C38 and older refuse TMG26's status. The way back is C38 first, then TMG25. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c39--tmg26).
+**Lyrics lead.** Synced lyrics can appear on the glasses up to 3 s earlier, in steps of a quarter second. The default is 0.5 s; Off gives the old timing. The setting is on the Music page, below Synced lyrics.
+
+**Next song by scrolling.** A forward turn of the knob on the Music page now plays the next song. Until now the page reacted, but the song stayed.
+
+Install C39 first, then flash TMG26: C38 and older refuse TMG26's status. The way back is C38 first, then TMG25. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#c39--tmg26).
 
 TMG26 has not been flashed from C39 yet. So far the new features have run only in the emulator and in host tests. These do not show how they work on the glasses.
 
@@ -72,7 +78,7 @@ On the phone, the Music page shows previous, play or pause, and next for the sam
 
 **Do Not Disturb.** The full-screen pages on the glasses get the menu's moon, a ring that fills during the hold, and the 24 px pixel font. RayNeo's words and timers stay. It applies in English, Simplified Chinese, Spanish, French and Italian; other languages keep RayNeo's own look. The boot guard covers the new look too.
 
-The way back is C37 + TMG24. After the flash, close and reopen the RayNeo app. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#previous-release-c38--tmg25).
+The way back is C37 + TMG24. After the flash, close and reopen the RayNeo app. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#c38--tmg25).
 
 On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported. The emulator and host tests do not show how it looks or works on the glasses.
 
