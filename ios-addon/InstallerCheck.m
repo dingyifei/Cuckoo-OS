@@ -52,7 +52,7 @@ BOOL TIOInstallerMarkSend(NSData *carrier){
 BOOL TIOInstallerCheckConsume(NSDictionary *event){return TIOFlashDumpIsReply(event)&&[Reader() expects:event]&&[Reader() consume:event];}
 BOOL TIOInstallerCheckConsumeFile(NSDictionary *event){
  if(!TIOFlashDumpOwnsFile(event))return NO;
- NSMutableDictionary *e=[event mutableCopy];[e removeObjectForKey:@"chunkData"];   /* the bytes come from the finished file */
+ NSDictionary *e=TIOFlashDumpEventForMain(event);   /* the bytes come from the finished file */
  dispatch_async(dispatch_get_main_queue(),^{if([Reader() expects:e])[Reader() fileEvent:e];});return YES;
 }
 NSString *TIOInstallerCheckRefusal(NSString *device){

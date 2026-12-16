@@ -46,6 +46,14 @@ static BOOL Reply(NSDictionary *event,TDDReply *r){
  NSData *p=m[@"payload"];uint8_t raw[32];return tdd_uncarrier(p.bytes,p.length,raw,true)&&tdr_decode(raw,32,r);
 }
 BOOL TIOFlashDumpIsReply(NSDictionary *event){TDDReply r;return Reply(event,&r);}
+NSString *const TIOFlashDumpChunkBytesKey=@"tioChunkBytes";
+NSDictionary *TIOFlashDumpEventForMain(NSDictionary *event){
+ NSMutableDictionary *e=[event mutableCopy];id c=e[@"chunkData"];NSUInteger n=0;[e removeObjectForKey:@"chunkData"];[e removeObjectForKey:TIOFlashDumpChunkBytesKey];
+ if([c isKindOfClass:NSData.class])n=[(NSData *)c length];
+ else if([c respondsToSelector:NSSelectorFromString(@"data")]){@try{id d=[c valueForKey:@"data"];if([d isKindOfClass:NSData.class])n=[(NSData *)d length];}@catch(__unused NSException *x){}}
+ if(n)e[TIOFlashDumpChunkBytesKey]=@(n);
+ return e;
+}
 static NSString *Hex(const unsigned char *p,unsigned n){NSMutableString *s=[NSMutableString new];for(unsigned i=0;i<n;i++)[s appendFormat:@"%02x",p[i]];return s;}
 static NSString *FileSHA256(int fd){
  CC_SHA256_CTX c;CC_SHA256_Init(&c);unsigned char h[CC_SHA256_DIGEST_LENGTH];NSMutableData *b=[NSMutableData dataWithLength:1<<20];off_t at=0;
@@ -87,6 +95,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
  NSURL *_directory,*_sandbox;NSMutableDictionary *_manifest;NSArray<TIOFlashDumpPart *> *_plan;TIOFlashDumpPart *_part;
  TIOFlashDumpPart *_only;void (^_taken)(NSData *);   /* a reader of one part: no directory, and _manifest stays nil */
  uint32_t _session,_sequence,_asked;unsigned _checked,_tries,_code;NSTimeInterval _since,_again,_busyFrom,_partFrom;NSUInteger _run;NSString *_peerNow,*_build;double _rate;
+ uint64_t _arriving,_told;   /* bytesShown: what came of the part that arrives now; the amount `changed` was last told with */
 }
 - (instancetype)initWithDirectory:(NSURL *)directory sandbox:(NSURL *)sandbox{return [self initAt:directory sandbox:sandbox];}
 - (instancetype)initWithSandbox:(NSURL *)sandbox region:(unsigned)region offset:(uint32_t)offset length:(uint32_t)length taken:(void (^)(NSData *))taken{
@@ -123,9 +132,14 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 - (BOOL)switchedOff{return [_manifest[@"drops"] unsignedIntValue]>=DropsMax;}
 - (BOOL)started{return _manifest!=nil;}
 - (unsigned)currentRegion{return _part?_part.region:0;}
+- (unsigned)partNumber{unsigned n=0;for(TIOFlashDumpPart *p in _plan)if(_part&&p.region==_part.region){n++;if(p.offset==_part.offset)return n;}return 0;}
+- (unsigned)partCount{unsigned n=0;for(TIOFlashDumpPart *p in _plan)if(_part&&p.region==_part.region)n++;return n;}
 /* The list of files is a few kB of text, not flash, and its part has the length limit: it is not counted. */
 - (uint64_t)bytesTotal{uint64_t n=0;for(TIOFlashDumpPart *p in _plan)if(p.region!=TDD_REGION_INVENTORY)n+=p.length;return n;}
 - (uint64_t)bytesDone{uint64_t n=0;for(TIOFlashDumpPart *p in _plan)if(p.region!=TDD_REGION_INVENTORY&&[self rows][p.key])n+=p.length;return n;}
+/* Only a part that bytesDone does not hold yet: not the list of files, not the part read again to compare it, not one kept. */
+- (BOOL)arrivingCounts{return _part&&!_comparing&&_part.region!=TDD_REGION_INVENTORY&&![self rows][_part.key];}
+- (uint64_t)bytesShown{uint64_t n=self.bytesDone;return [self arrivingCounts]?n+_arriving:n;}
 - (double)bytesPerSecond{return _rate;}
 - (double)measured:(NSString *)key{id m=_manifest[@"measured"],v=[m isKindOfClass:NSDictionary.class]?m[key]:nil;return [v isKindOfClass:NSNumber.class]&&[v doubleValue]>0?[v doubleValue]:0;}
 - (double)measuredBytes{return [self measured:@"bytes"];}
@@ -158,7 +172,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
   if([u.lastPathComponent hasPrefix:@"region-"]||[u.lastPathComponent isEqual:@"manifest.json"])[a addObject:u];
  return a;
 }
-- (void)tell{if(self.changed)self.changed();}
+- (void)tell{_told=self.bytesShown;if(self.changed)self.changed();}
 - (void)enter:(TIOFlashDumpState)state{_state=state;_since=self.clock();[self tell];}
 /* The one way out of a run. Nothing restarts it. The manifest keeps why the last run stopped, until the next one starts:
    our own name of the problem, the glasses' result number if they gave one, the part and the time. Nothing reads it back. */
@@ -170,7 +184,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
   if(_part)last[@"part"]=_part.key;
   _manifest[@"lastStop"]=last;
  }
- _run++;_state=TIOFlashDumpIdle;_comparing=NO;_session=0;_part=nil;_problem=problem;[self save];[self tell];
+ _run++;_state=TIOFlashDumpIdle;_comparing=NO;_session=0;_part=nil;_arriving=0;_problem=problem;[self save];[self tell];
 }
 - (BOOL)command:(TDDCommand)q{
  if(![self.peer() isEqual:_peerNow])return NO;   /* the stock app went on to other glasses: they get nothing of this run, not even its end */
@@ -259,7 +273,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 - (BOOL)wholeWith:(TIOFlashDumpPart *)part{for(TIOFlashDumpPart *p in _plan)if(p.region==part.region&&p.offset!=part.offset&&![self done:p])return NO;return YES;}
 - (void)ask{
  if(![self roomFor:2ull*_part.length+ReserveBytes]){[self cancelOnGlasses];[self stop:@"flashDump.problem.space"];return;}   /* the receiver's file and the region's */
- _code=0;_busyFrom=self.clock();[self enter:TIOFlashDumpAsking];_partFrom=self.clock();
+ _code=0;_arriving=0;_busyFrom=self.clock();[self enter:TIOFlashDumpAsking];_partFrom=self.clock();
  if(![self command:(TDDCommand){.op=TDD_OP_SEGMENT,.region=(uint8_t)_part.region,.offset=_part.offset,.length=_part.length,.flags=tdd_regions[_part.region].flags&TDD_RF_PRIVATE?TDD_F_CONFIRM:0}])[self stop:@"flashDump.problem.send"];
 }
 /* The segment did not arrive whole: asked for again, at most TriesMax times, then marked unstable and passed over. */
@@ -321,7 +335,7 @@ static NSString *Reason(unsigned r){
  if(!own||(_state!=TIOFlashDumpReceiving&&_state!=TIOFlashDumpAsking)){if([type isEqual:@"fileShareSuccess"])[self drop:event];return;}   /* the accept and the offer may cross */
  if(_state==TIOFlashDumpAsking)[self enter:TIOFlashDumpReceiving];
  if([type isEqual:@"fileShareFailed"]){[self again];return;}
- if(![type isEqual:@"fileShareSuccess"]){_since=self.clock();return;}
+ if(![type isEqual:@"fileShareSuccess"]){_since=self.clock();if([type isEqual:@"fileShareProgress"])[self arrived:event];return;}
  NSDictionary *n=TIOFlashDumpName(event[@"fileName"]);TIOFlashDumpPart *p=_part;uint32_t length=[n[@"length"] unsignedIntValue];
  BOOL list=p.region==TDD_REGION_INVENTORY,good=n&&[n[@"session"] unsignedIntValue]==_session&&[n[@"sequence"] unsignedIntValue]==_asked&&[n[@"region"] unsignedIntValue]==p.region&&[n[@"offset"] unsignedIntValue]==p.offset&&(list?length&&length<=p.length:length==p.length);
  NSURL *source=good?TIOGlassesLogLocalURL(@{@"filePath":event[@"filePath"]?:@"",@"fileName":event[@"fileName"]},_sandbox,TDD_SEGMENT_MAX):nil;
@@ -355,6 +369,12 @@ static NSString *Reason(unsigned r){
   });
  });
 }
+/* A progress event of the part that arrives now: its chunk's bytes, for bytesShown alone. The receiver counts what comes in, a
+   piece sent twice too, so the count stops at the part's length. No `changed` here: tick tells it. */
+- (void)arrived:(NSDictionary *)event{
+ id n=event[TIOFlashDumpChunkBytesKey];if(![event[@"role"] isEqual:@"receiver"]||![n isKindOfClass:NSNumber.class]||[n longLongValue]<=0||![self arrivingCounts])return;
+ _arriving=MIN(_arriving+[n unsignedLongLongValue],(uint64_t)_part.length);
+}
 - (void)tick{
  if(!self.running)return;NSTimeInterval now=self.clock();
  if(![self.peer() isEqual:_peerNow]){[self linkDown];return;}
@@ -365,7 +385,8 @@ static NSString *Reason(unsigned r){
   if(now>=_again){BOOL sent=_state==TIOFlashDumpGreeting?[self command:(TDDCommand){.op=TDD_OP_HELLO}]:[self command:(TDDCommand){.op=TDD_OP_SEGMENT,.region=(uint8_t)_part.region,.offset=_part.offset,.length=_part.length,.flags=tdd_regions[_part.region].flags&TDD_RF_PRIVATE?TDD_F_CONFIRM:0}];if(!sent)[self stop:@"flashDump.problem.send"];}
   return;
  }
- if(_state==TIOFlashDumpReceiving){if(now-_since>=QuietSeconds)[self again];}
- else if(_state!=TIOFlashDumpSaving&&now-_since>=ReplySeconds){[self cancelOnGlasses];[self stop:@"flashDump.problem.noAnswer"];}
+ if(_state==TIOFlashDumpReceiving){if(now-_since>=QuietSeconds){[self again];return;}}
+ else if(_state!=TIOFlashDumpSaving&&now-_since>=ReplySeconds){[self cancelOnGlasses];[self stop:@"flashDump.problem.noAnswer"];return;}
+ if(self.bytesShown!=_told)[self tell];   /* the part that arrives moved on: one redraw a second at most */
 }
 @end

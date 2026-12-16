@@ -7,7 +7,9 @@
 // - "Delete copy and start again" deletes nothing while no new copy could start, and a refused start leaves no line in Status;
 // - the Sensor log page refuses while a copy runs, and the channel hook takes the copy's file events before the Sensor log sees them;
 // - the installer's section is always there, apart from the copy: its answers, its refusals, one run at a time, and an answer that goes
-//   with the connection.
+//   with the connection;
+// - while a part arrives, Status names it and its amount moves with the part's own progress events, with a whole percent, in English
+//   and Chinese; the page is told on the run's tick, not per chunk.
 #import <UIKit/UIKit.h>
 #import "FlashDump.h"
 #import "FlashDumpUI.h"
@@ -61,6 +63,12 @@ static void CopyOf(BOOL outdated,BOOL all){
  CHECK([[NSJSONSerialization dataWithJSONObject:m options:0 error:nil] writeToURL:[home URLByAppendingPathComponent:@"manifest.json"] atomically:YES]);
 }
 static void Copy(BOOL outdated){CopyOf(outdated,NO);}
+static void ListKept(void){   // a copy of firmware a with only the list of files kept: the first part asked for is the backup's first
+ NSMutableDictionary *rows=[NSMutableDictionary new];for(TIOFlashDumpPart *p in TIOFlashDumpPlan(NO))if(p.region==0)rows[[NSString stringWithFormat:@"%u.%x",p.region,p.offset]]=@{@"state":@"ok",@"build":Copied,@"sha256":@"",@"lost":@0};
+ NSDictionary *m=@{@"format":@"tio-flash-dump-1",@"salt":@"s",@"peer":Mark(@"sglasses-1"),@"personal":@NO,@"drops":@0,@"runs":@1,@"build":Copied,@"segments":rows};
+ NSURL *home=[Box URLByAppendingPathComponent:@"FlashDump"];[NSFileManager.defaultManager removeItemAtURL:home error:nil];[NSFileManager.defaultManager createDirectoryAtURL:home withIntermediateDirectories:YES attributes:nil error:nil];
+ CHECK([[NSJSONSerialization dataWithJSONObject:m options:0 error:nil] writeToURL:[home URLByAppendingPathComponent:@"manifest.json"] atomically:YES]);
+}
 TIOFlashDump *TIOFlashCopyFixture(NSString *name){   // FlashDumpUI.m's preview seam: an app start with what is on disk
  (void)name;Dump=[[TIOFlashDump alloc]initWithDirectory:[Box URLByAppendingPathComponent:@"FlashDump"] sandbox:Box];
  Dump.peer=^{return Peer;};Dump.allowed=^BOOL{return YES;};Dump.recording=^BOOL{return Recording;};Dump.installing=^BOOL{return Installing;};Dump.caps=^uint32_t{return Caps;};
@@ -219,6 +227,39 @@ int main(int argc,char **argv){@autoreleasepool{
  Draw();CHECK(Tap(Read()));Answer(99);Deliver();CHECK([Dump startWithPersonal:NO]);Draw();CHECK(Says(1,@"flashDump.installer.copying")&&Tap(Read())&&!Installer.reader.running&&Dump.running&&TIOFlashDumpRunning()&&TIOInstallerCopyNow()==TIOInstallerCopyA);[Dump cancel];
  // The answer goes with the connection.
  Peer=nil;Draw();Peer=@"glasses-1";Draw();CHECK(Says(0,@"flashDump.installer.notRead")&&TIOInstallerCopyNow()==TIOInstallerCopyNotRead);CHECK([Dump deleteDump]);
+ }
+ // 6. A part that arrives: Status names it, and its amount moves with the part's own progress events, through the channel hook's entry.
+ if(!only||[only isEqual:@"progress"]){
+ ListKept();Known(Copied);Open();NSMutableArray<NSData *> *out=[NSMutableArray new];Dump.send=^BOOL(NSData *d){[out addObject:d];return YES;};
+ __block unsigned posts=0;id watch=[NSNotificationCenter.defaultCenter addObserverForName:@"TIOFlashDumpChanged" object:nil queue:nil usingBlock:^(NSNotification *n){(void)n;posts++;}];
+ CHECK([Dump startWithPersonal:NO]);TDDCommand segment={0};
+ while(out.count){   // the glasses: hello, their table, and the part, which then stays open
+  NSData *d=out[0];[out removeObjectAtIndex:0];uint8_t raw[32],wire[74];TDDCommand q;CHECK(tdd_uncarrier(d.bytes,d.length,raw,false)&&tdq_decode(raw,32,&q));
+  TDDReply r={.session=q.op==TDD_OP_HELLO?9:q.session,.sequence=q.sequence,.op=q.op,.region=q.region};
+  if(q.op==TDD_OP_HELLO){r.a=TDD_REGIONS;r.b=TDD_SEGMENT_MAX;}else if(q.op==TDD_OP_REGION){r.a=tdd_regions[q.region].bytes;r.b=tdd_regions[q.region].align;r.c=tdd_regions[q.region].flags;}else if(q.op==TDD_OP_SEGMENT){r.a=q.offset;r.b=q.length;segment=q;}
+  tdr_encode(raw,&r);tdd_carrier(wire,raw,true);CHECK(TIOFlashDumpConsume(@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":@"glasses-1",@"payload":[NSData dataWithBytes:wire length:74]}}));
+ }
+ CHECK(Dump.state==TIOFlashDumpReceiving&&segment.region==TDD_REGION_OTA&&!segment.offset&&!Dump.bytesDone);
+ // Twelve chunks of 128 KiB, as the stock receiver tells them: 1.5 MB of the first of the backup's nine parts.
+ NSString *task=[NSString stringWithFormat:@"74696f64756d7031%08x%08x",segment.session,segment.sequence];posts=0;
+ for(int i=0;i<12;i++)CHECK(TIOFlashDumpConsumeFile(@{@"eventType":@"fileShareProgress",@"role":@"receiver",@"taskId":task,@"device":@{@"id":@"glasses-1"},@"progress":@0,@"chunkData":[NSMutableData dataWithLength:131072]}));
+ [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+ CHECK(Dump.bytesShown==1572864&&!Dump.bytesDone&&!posts);   // no redraw per chunk
+ [Dump tick];CHECK(posts==1);[Dump tick];CHECK(posts==1);    // the clock's tick draws it, once
+ NSString *was=TIOUILanguageOverride();
+ for(NSString *lang in @[TIOLangEnglish,TIOLangChinese]){
+  TIOSetUILanguageOverride(lang);Draw();NSString *status=Shown(@"status");BOOL zh=[lang isEqual:TIOLangChinese];
+  printf("status while a part arrives (%s): %s\n",lang.UTF8String,[status stringByReplacingOccurrencesOfString:@"\n" withString:@" / "].UTF8String);
+  CHECK([status containsString:zh?@"正在复制…":@"Copying…"]);
+  CHECK([status containsString:zh?@"恢复备份，第 1 段，共 9 段":@"Recovery backup, part 1 of 9"]);
+  CHECK([status containsString:zh?@"1.5 MB / 58.1 MB（2%）":@"1.5 MB of 58.1 MB (2 %)"]);
+ }
+ TIOSetUILanguageOverride(was);
+ // The part asked for again: the amount goes back to what is kept.
+ CHECK(TIOFlashDumpConsumeFile(@{@"eventType":@"fileShareFailed",@"role":@"receiver",@"taskId":task,@"device":@{@"id":@"glasses-1"}}));
+ [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];Draw();
+ CHECK(Dump.state==TIOFlashDumpAsking&&!Dump.bytesShown&&[Shown(@"status") containsString:TIOText(@"flashDump.region.backup")]&&[Shown(@"status") containsString:@"0.0 MB"]);
+ [Dump cancel];[NSNotificationCenter.defaultCenter removeObserver:watch];CHECK([Dump deleteDump]);
  }
  [NSFileManager.defaultManager removeItemAtURL:Box error:nil];printf("flash-dump-page: PASS (%u checks)\n",Checks);
 }return 0;}

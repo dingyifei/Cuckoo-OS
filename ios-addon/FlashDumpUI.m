@@ -74,7 +74,7 @@ TIOInstallerMark *TIOInstallerMarkShared(void){return Mark();}
 BOOL TIOFlashDumpConsume(NSDictionary *event){return TIOFlashDumpIsReply(event)&&[Running() consume:event];}
 BOOL TIOFlashDumpConsumeFile(NSDictionary *event){
  if(!TIOFlashDumpOwnsFile(event))return NO;
- NSMutableDictionary *e=[event mutableCopy];[e removeObjectForKey:@"chunkData"];   /* the bytes come from the finished file */
+ NSDictionary *e=TIOFlashDumpEventForMain(event);   /* the bytes come from the finished file; their count moves the amount shown */
  dispatch_async(dispatch_get_main_queue(),^{[Running() fileEvent:e];});return YES;   /* a late file of the other is none of its own: it removes it */
 }
 static NSString *Region(unsigned r){
@@ -82,6 +82,16 @@ static NSString *Region(unsigned r){
  return r<TDD_REGIONS?TIOText(key[r]):@"";
 }
 static NSString *Megabytes(uint64_t n){return [NSString stringWithFormat:@"%.1f MB",n/1048576.0];}
+/* The part asked for or arriving now, in words: its region, and which of the region's parts when it has more than one. */
+static NSString *PartWords(TIOFlashDump *d){
+ NSString *format=TIOText(@"flashDump.detail.part");   /* "%@, part %u of %u" */
+ return d.partCount>1?[NSString stringWithFormat:format,Region(d.currentRegion),d.partNumber,d.partCount]:Region(d.currentRegion);
+}
+/* How much is copied: with the part that arrives now (bytesShown), and a whole percent that reads 100 only when all is there. */
+static NSString *Amount(TIOFlashDump *d){
+ uint64_t shown=d.bytesShown,total=d.bytesTotal;unsigned percent=total?(unsigned)MIN((uint64_t)100,shown*100/total):0;NSString *format=TIOText(@"flashDump.detail.amount");   /* "%@ of %@ (%u %%)" */
+ return [NSString stringWithFormat:format,Megabytes(shown),Megabytes(total),percent];
+}
 /* This copy cannot go on: the page offers only to delete it and start again. A finished copy of another firmware is whole, so
  * it stays what it is until a part of it turns out not to match. */
 static BOOL Changed(TIOFlashDump *d){return d.started&&!d.running&&(d.outdated||(!d.finished&&d.otherFirmware));}
@@ -99,9 +109,9 @@ static NSString *WithMeasured(NSString *text){NSString *m=Measured(Dump());retur
 static NSString *StateDetail(TIOFlashDump *d){
  NSMutableArray *l=[NSMutableArray new];if(Changed(d))return TIOText(@"flashDump.problem.changed");
  if(d.problem)[l addObject:TIOText(d.problem)];
- if(d.running)[l addObject:Region(d.currentRegion)];
- if(d.started)[l addObject:[NSString stringWithFormat:TIOText(@"flashDump.detail.amount"),Megabytes(d.bytesDone),Megabytes(d.bytesTotal)]];
- if(d.running&&d.bytesPerSecond>0)[l addObject:[NSString stringWithFormat:TIOText(@"flashDump.detail.rate"),d.bytesPerSecond/1024,ceil((d.bytesTotal-d.bytesDone)/d.bytesPerSecond/60)]];
+ if(d.running&&d.partCount)[l addObject:PartWords(d)];
+ if(d.started)[l addObject:Amount(d)];
+ if(d.running&&d.bytesPerSecond>0)[l addObject:[NSString stringWithFormat:TIOText(@"flashDump.detail.rate"),d.bytesPerSecond/1024,ceil((d.bytesTotal-d.bytesShown)/d.bytesPerSecond/60)]];
  if(!d.running&&!d.finished&&Measured(d))[l addObject:Measured(d)];
  if(d.lostPages)[l addObject:d.lostPages==1?TIOText(@"flashDump.detail.lost.one"):[NSString stringWithFormat:TIOText(@"flashDump.detail.lost"),d.lostPages]];
  if(d.unstable)[l addObject:d.unstable==1?TIOText(@"flashDump.detail.unstable.one"):[NSString stringWithFormat:TIOText(@"flashDump.detail.unstable"),d.unstable]];

@@ -214,10 +214,11 @@
 {"key":"flashDump.delete","en":"Delete copy","zh":"删除副本"}
 {"key":"flashDump.delete.message","en":"The files on this phone are removed. The glasses keep theirs.","zh":"将删除这台手机上的文件，眼镜上的内容不变。"}
 {"key":"flashDump.delete.title","en":"Delete the flash copy?","zh":"删除闪存副本？"}
-{"key":"flashDump.detail.amount","en":"%@ of %@","zh":"%@ / %@"}
+{"key":"flashDump.detail.amount","en":"%@ of %@ (%u %%)","zh":"%@ / %@（%u%%）"}
 {"key":"flashDump.detail.lost","en":"%u pages could not be read","zh":"%u 页无法读取"}
 {"key":"flashDump.detail.lost.one","en":"1 page could not be read","zh":"1 页无法读取"}
 {"key":"flashDump.detail.measured","en":"Measured: %@ in %.0f s. What is left takes up to about %.0f min, or %.0f min with personal data.","zh":"实测：%@ 用时 %.0f 秒。其余部分最多约需 %.0f 分钟，加上个人数据则最多约需 %.0f 分钟。"}
+{"key":"flashDump.detail.part","en":"%@, part %u of %u","zh":"%@，第 %u 段，共 %u 段"}
 {"key":"flashDump.detail.rate","en":"%.0f KB/s, about %.0f min left","zh":"%.0f KB/s，约剩 %.0f 分钟"}
 {"key":"flashDump.detail.unstable","en":"%u parts did not arrive whole","zh":"%u 段未能完整收到"}
 {"key":"flashDump.detail.unstable.one","en":"1 part did not arrive whole","zh":"1 段未能完整收到"}

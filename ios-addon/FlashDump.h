@@ -22,6 +22,11 @@ typedef NS_ENUM(NSInteger,TIOFlashDumpState){TIOFlashDumpIdle,TIOFlashDumpGreeti
 NSArray<TIOFlashDumpPart *> *TIOFlashDumpPlan(BOOL personal);
 /* A file the glasses' dump sent, by its transfer id: these events never reach Flutter, whatever the state. Any thread. */
 BOOL TIOFlashDumpOwnsFile(NSDictionary *event);
+/* A file event of a flash dump as the main queue gets it (TIOFlashDumpConsumeFile, TIOInstallerCheckConsumeFile): without the
+ * bytes of its chunkData, which come from the finished file, but with their count under TIOFlashDumpChunkBytesKey when it had
+ * any (NSData, or Flutter's typed data with its `data`). A count that came with the event itself is dropped. Any thread. */
+FOUNDATION_EXPORT NSString *const TIOFlashDumpChunkBytesKey;
+NSDictionary *TIOFlashDumpEventForMain(NSDictionary *event);
 /* A TDR: reply, decided from its bytes alone. Any thread. */
 BOOL TIOFlashDumpIsReply(NSDictionary *event);
 /* The fields of a dump file's name, nil when it is not one: session, sequence, region, offset, length, corrected, lost, pages. */
@@ -50,8 +55,15 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 @property(nonatomic,readonly) BOOL switchedOff;                       /* after two drops in a row */
 @property(nonatomic,readonly,nullable) NSString *problem;             /* why the last run ended early: a Localization key. A start that was refused is no run and changes nothing here */
 @property(nonatomic,readonly) unsigned currentRegion;
+/* The part asked for or arriving now: its number in its region, from 1, and how many parts the region has. 0 and 0 while none is. */
+@property(nonatomic,readonly) unsigned partNumber,partCount;
 /* Bytes of flash kept and to keep of the plan the manifest was started with, without the list of files; the measured rate, 0 until a segment arrived. */
 @property(nonatomic,readonly) uint64_t bytesDone,bytesTotal;
+/* For the page alone: bytesDone and what came of the part that arrives now, counted from its own transfer's progress events
+ * (the bytes of their chunkData, the receiver's own count; at most the part's length). It goes back to bytesDone when the part
+ * is asked for again, the next part is asked for, or the run ends, and is never saved, resumed from or written anywhere. tick
+ * tells `changed` when it moved, so the page draws it at most once a second and never per chunk. */
+@property(nonatomic,readonly) uint64_t bytesShown;
 @property(nonatomic,readonly) double bytesPerSecond;
 /* The last whole 2 MiB segment of this copy: its bytes and the seconds from the request to the finished file. 0 before one
    arrived. The first run ends by itself after the first such segment, so the owner sees the time before going on. */

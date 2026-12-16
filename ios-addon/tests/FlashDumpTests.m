@@ -10,6 +10,7 @@
 #import <CommonCrypto/CommonDigest.h>
 static NSTimeInterval Now=1000;static unsigned Gate,Reads,Sends;static BOOL Held,BadFile,BadName,Deaf,Mute,OtherTable;static uint32_t Caps=TD_CAPS_SENT;
 static NSString *Peer=@"glasses-1",*Build=@"build-a";static unsigned Backup;   // Backup: changed when the glasses' backup is
+static BOOL Chunks;   // the stock receiver tells each chunk (fileShareProgress with its chunkData), as the channel hook hands it on
 static NSURL *Box;static TIOFlashDump *Dump;static TDDState *State;
 static NSMutableArray<NSData *> *Jobs;static NSMutableArray<dispatch_block_t> *Later;static NSMutableArray<NSString *> *Asked;
 // ---- the glasses
@@ -41,10 +42,12 @@ static void Event(NSString *type){NSDictionary *e=FileEvent(type);[Later addObje
 static uint32_t Ask;   // the receiver's first request is 40,960 bytes; after that it asks for the size of the piece it got
 static void Want(uint32_t at){TDDJob j={.offset=at,.length=MIN(Ask,Full-at)};strlcpy(j.uuid,Uuid.UTF8String,sizeof j.uuid);dump_io_post(DUMP_JOB_CHUNK,&j);}
 bool dump_io_send(const uint8_t *p,size_t n){
- (void)n;Sends++;Now+=Lag;if(Deaf)return true;unsigned kind=*p++>>3;uint32_t len=varint(&p);const uint8_t *e=p+len;uint32_t start=0,bytes=0;
+ (void)n;Sends++;Now+=Lag;if(Deaf)return true;unsigned kind=*p++>>3;uint32_t len=varint(&p);const uint8_t *e=p+len;uint32_t start=0,bytes=0,got=0;
  while(p<e){unsigned k=*p>>3,w=*p&7;p++;uint32_t v=varint(&p);
-  if(w==2){NSString *(^s)(void)=^{return [[NSString alloc]initWithBytes:p length:v encoding:NSUTF8StringEncoding];};if(k==1)Uuid=s();else if(kind==1&&k==2)Name=s();else if(kind==1)Md5=s();else [File replaceBytesInRange:NSMakeRange(start,v) withBytes:p];p+=v;}
+  if(w==2){NSString *(^s)(void)=^{return [[NSString alloc]initWithBytes:p length:v encoding:NSUTF8StringEncoding];};if(k==1)Uuid=s();else if(kind==1&&k==2)Name=s();else if(kind==1)Md5=s();else{[File replaceBytesInRange:NSMakeRange(start,v) withBytes:p];got=v;}p+=v;}
   else if(kind==1&&k==3)Full=v;else if(kind==4&&k==3)start=v;else if(kind==4&&k==4)bytes=v;}
+ if(Chunks&&kind==4){NSMutableDictionary *c=[FileEvent(@"fileShareProgress") mutableCopy];c[@"chunkData"]=[NSMutableData dataWithLength:got];NSDictionary *m=TIOFlashDumpEventForMain(c);
+  [Later addObject:^{assert(TIOFlashDumpOwnsFile(m));[Dump fileEvent:m];}];}   // before the end, as the receiver tells them
  if(kind==1){File=[NSMutableData dataWithLength:Full];Event(@"fileShareStart");Ask=40960;Want(0);}
  else if(start+bytes<Full){Ask=bytes;Want(start+bytes);}
  else{
@@ -184,6 +187,65 @@ static void Installer(void){
   copy=Make();copy.other=^NSString *{return m.reader.running?@"mark":nil;};m.reader.other=^NSString *{return copy.running?@"copy":nil;};assert(i?copy.switchedOff:copy.outdated);assert(ReadMark(m,A,A)==TIOInstallerCopyA&&[[NSData dataWithContentsOfURL:list] isEqual:file]&&(i?copy.switchedOff:copy.outdated));}
  assert([copy deleteDump]);
 }
+// ---- C41: the amount the page shows (bytesShown) moves with the part that arrives, from that part's own progress events, and is
+// nothing but a number for the page.
+@interface TypedData:NSObject   // Flutter's typed data: the stock plugin's chunkData
+@property(nonatomic,copy) NSData *data;
+@end
+@implementation TypedData
+@end
+static NSDictionary *Progress(NSString *task,NSString *role,NSString *device,id chunk){   // as TIOFlashDumpConsumeFile hands it to the main queue
+ NSMutableDictionary *e=[@{@"eventType":@"fileShareProgress",@"role":role,@"taskId":task,@"device":@{@"id":device},@"progress":@50} mutableCopy];if(chunk)e[@"chunkData"]=chunk;
+ return TIOFlashDumpEventForMain(e);
+}
+static NSData *Bytes(NSUInteger n){return [NSMutableData dataWithLength:n];}
+static void Open(void){Seed(@[@3]);Go();Uuid=nil;Pump(^BOOL{return Uuid&&Dump.state==TIOFlashDumpReceiving;});[Jobs removeAllObjects];[Later removeAllObjects];assert(Uuid&&Dump.state==TIOFlashDumpReceiving);}   // part 3.0 is open; the glasses wait
+static void Close(void){if(Dump.running)[Dump cancel];dump_job(State,DUMP_JOB_CANCEL,NULL);Idle();assert(!Dump.running&&!State->open&&!Jobs.count&&!Later.count);}   // the glasses' part ends too
+static void Shown(void){
+ NSURL *list=[Box URLByAppendingPathComponent:@"Library/FlashDump/manifest.json"];unsigned parts=0;uint32_t length=0;
+ for(TIOFlashDumpPart *p in TIOFlashDumpPlan(NO))if(p.region==3){parts++;if(!p.offset)length=p.length;}assert(parts==5&&length==TDD_SEGMENT_MAX);
+ // The event the main queue gets: no bytes, their count from NSData or typed data, none from anything else; a count sent along is dropped.
+ TypedData *typed=[TypedData new];typed.data=Bytes(1000);NSDictionary *m=Progress(@"t",@"receiver",Peer,typed);assert(!m[@"chunkData"]&&[m[TIOFlashDumpChunkBytesKey] isEqual:@1000]);
+ for(id chunk in @[Bytes(0),@[@1,@2],@"abc",[NSNull null]])assert(!Progress(@"t",@"receiver",Peer,chunk)[TIOFlashDumpChunkBytesKey]);
+ NSMutableDictionary *sent=[@{@"eventType":@"fileShareProgress",@"taskId":@"t",TIOFlashDumpChunkBytesKey:@99999} mutableCopy];assert(!TIOFlashDumpEventForMain(sent)[TIOFlashDumpChunkBytesKey]);
+ // An open part: its own events move the amount by their bytes, and the part is named. Nothing tells the page per chunk; the tick does, once.
+ Open();__block unsigned tells=0;Dump.changed=^{tells++;};uint64_t done=Dump.bytesDone;NSData *manifest=[NSData dataWithContentsOfURL:list];double left=[Dump secondsLeftWithPersonal:NO];
+ assert(Dump.bytesShown==done&&Dump.currentRegion==3&&Dump.partNumber==1&&Dump.partCount==parts);
+ for(int i=0;i<10;i++)[Dump fileEvent:Progress(Uuid,@"receiver",Peer,Bytes(40960))];[Dump fileEvent:Progress(Uuid,@"receiver",Peer,typed)];
+ printf("shown after 10 chunks and 1000 bytes: done %llu shown %llu tells %u\n",(unsigned long long)Dump.bytesDone,(unsigned long long)Dump.bytesShown,tells);
+ assert(Dump.bytesShown==done+409600+1000&&Dump.bytesDone==done&&!tells);
+ Now++;[Dump tick];assert(tells==1);Now++;[Dump tick];assert(tells==1);   // one redraw, and none while nothing moved
+ // Not of this part: another transfer, the sender's side, other glasses, a stock file; an event without a chunk, or with a count sent along.
+ NSString *own=[[Uuid stringByReplacingOccurrencesOfString:@"-" withString:@""] lowercaseString],*other=[[own substringToIndex:31] stringByAppendingString:[own hasSuffix:@"0"]?@"1":@"0"];
+ for(NSDictionary *e in @[Progress(other,@"receiver",Peer,Bytes(40960)),Progress(Uuid,@"sender",Peer,Bytes(40960)),Progress(Uuid,@"receiver",@"glasses-2",Bytes(40960)),
+   Progress(@"0123456789abcdef0123456789abcdef",@"receiver",Peer,Bytes(40960)),Progress(Uuid,@"receiver",Peer,nil),TIOFlashDumpEventForMain(sent)])[Dump fileEvent:e];
+ assert(Dump.bytesShown==done+410600&&Dump.running);
+ // At most the part's length: the receiver counts a piece sent twice again.
+ [Dump fileEvent:Progress(Uuid,@"receiver",Peer,Bytes(3*TDD_SEGMENT_MAX))];assert(Dump.bytesShown==done+length);
+ // None of it is kept: the manifest, what is done, the time left, the part's row.
+ assert([[NSData dataWithContentsOfURL:list] isEqual:manifest]&&Dump.bytesDone==done&&[Dump secondsLeftWithPersonal:NO]==left&&!Manifest()[@"segments"][@"3.0"]&&!Dump.finished);
+ // Asked for again (a failed transfer): back to what is done, and the failed try's events count no more.
+ NSDictionary *failed=@{@"eventType":@"fileShareFailed",@"role":@"receiver",@"taskId":Uuid,@"device":@{@"id":Peer}};
+ [Dump fileEvent:failed];assert(Dump.running&&Dump.state==TIOFlashDumpAsking&&Dump.bytesShown==done&&Dump.partNumber==1);
+ [Dump fileEvent:Progress(Uuid,@"receiver",Peer,Bytes(40960))];assert(Dump.bytesShown==done);Close();Dump.changed=nil;
+ // Stopped, or the glasses gone: what is done, and the part is asked for again in the next run.
+ for(int i=0;i<2;i++){Open();[Dump fileEvent:Progress(Uuid,@"receiver",Peer,Bytes(81920))];assert(Dump.bytesShown==done+81920);if(i)[Dump linkDown];else [Dump cancel];
+  assert(!Dump.running&&Dump.bytesShown==Dump.bytesDone&&Dump.bytesDone==done&&!Manifest()[@"segments"][@"3.0"]&&!Dump.partCount);Close();}
+ // A whole region with every chunk told: the amount climbs within each part, stands at its end while it is saved, and the next part
+ // starts from what is done. What is saved is what a run without progress events saves.
+ NSMutableDictionary *(^rows)(void)=^{NSMutableDictionary *r=[NSMutableDictionary new];for(NSString *k in Manifest()[@"segments"]){NSMutableDictionary *v=[Manifest()[@"segments"][k] mutableCopy];[v removeObjectForKey:@"at"];r[k]=v;}return r;};
+ Seed(@[@3]);assert([Dump startWithPersonal:NO]);Idle();NSDictionary *plain=rows(),*hash=Manifest()[@"regions"][@"3"];NSData *image=[NSData dataWithContentsOfURL:[Box URLByAppendingPathComponent:@"Library/FlashDump/region-03.img"]];assert(Dump.finished&&plain[@"3.800000"]&&hash);
+ Seed(@[@3]);Chunks=YES;Go();uint64_t seen=0,top=0;BOOL moved=NO;
+ for(unsigned k=0;k<parts;k++){
+  NSString *key=[NSString stringWithFormat:@"3.%x",k*TDD_SEGMENT_MAX];uint64_t base=Dump.bytesDone;
+  Pump(^BOOL{return Dump.bytesShown>Dump.bytesDone||Dump.state==TIOFlashDumpSaving;});assert(Dump.partNumber==k+1&&[Asked.lastObject isEqual:key]);
+  seen=Dump.bytesShown;moved=moved||(seen>base&&seen<base+length);
+  Pump(^BOOL{return Dump.state==TIOFlashDumpSaving;});top=Dump.bytesShown;assert(top==base+length&&Dump.bytesDone==base);   // saving: at the part's end, not yet kept
+  if(k+1<parts){Pump(^BOOL{return Dump.state==TIOFlashDumpAsking||!Dump.running;});assert(Dump.running&&Dump.bytesDone==base+length&&Dump.bytesShown==Dump.bytesDone&&Dump.partNumber==k+2);}
+ }
+ Idle();Chunks=NO;assert(moved&&Dump.finished&&!Dump.running&&Dump.bytesShown==Dump.bytesDone&&[rows() isEqual:plain]&&[Manifest()[@"regions"][@"3"] isEqual:hash]&&[[NSData dataWithContentsOfURL:[Box URLByAppendingPathComponent:@"Library/FlashDump/region-03.img"]] isEqual:image]);
+ printf("shown: a part moves within itself (%llu), saves at its end (%llu); rows and region file as without progress events\n",(unsigned long long)seen,(unsigned long long)top);
+}
 int main(void){@autoreleasepool{
  Box=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];[NSFileManager.defaultManager createDirectoryAtURL:Box withIntermediateDirectories:YES attributes:nil error:nil];Box=Box.URLByResolvingSymlinksInPath;
  Jobs=[NSMutableArray new];Later=[NSMutableArray new];Asked=[NSMutableArray new];Dump=Make();
@@ -297,5 +359,6 @@ int main(void){@autoreleasepool{
  Seed(@[@1]);[Later removeAllObjects];asked=Asked.count;assert([Dump startWithPersonal:NO]);Pump(^BOOL{return NO;});assert(Dump.running&&Dump.state==TIOFlashDumpGreeting&&Asked.count==asked&&!Dump.problem);
  for(int k=0;k<4;k++){Now++;[Dump tick];Pump(^BOOL{return NO;});}assert(Dump.state==TIOFlashDumpGreeting&&Asked.count==asked);
  Now+=1.5;[Dump tick];Idle();assert(Dump.finished&&!Dump.problem&&Asked.count==asked+2);
+ Shown();
  Fresh();[NSFileManager.defaultManager removeItemAtURL:Box error:nil];puts("flash-dump: PASS");
 }return 0;}
