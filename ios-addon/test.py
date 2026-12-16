@@ -849,8 +849,8 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
             else:skip(name,unselected(name))
     # The stock host apps whose identity test.py pins, one row per stock app: the values package.mjs HOST_PROFILES,
     # patch-route.mjs ROUTE_PROFILES, HostCompatibility.h and host-compatibility.mjs hold, which the host groups below
-    # compare against both the real app and those files. package.mjs has no 1.0.37 row yet ('packager':False): nothing is
-    # packaged for that host.
+    # compare against both the real app and those files. 'packager' says whether package.mjs has a row
+    # of that name (1.0.37 since C40).
     HOST_APPS={
         'ios1021':{'version':'1.0.21','build':'1','uuid':'74DA0780-DCF0-384F-9E84-1AC12F56CDF5',
             'pins':{'Runner':'9a226b80d3e32b1ec496f45cd51d46bdf5251650225cec99824d9a897f1dd1f2',
@@ -865,7 +865,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                 'Frameworks/RayneoNet.framework/RayneoNet':'b73c7eb4edf45bb10378aa48ca3614b0000667a6cee1eb837147438ee5d4705f',
                 'Frameworks/Flutter.framework/Flutter':'355b16dbfa62689dbba0cad3b6e3ebf3ef3fc3ec9ae190b06e131c5a88a366cd'},
             'routes':[(b'/xrlauncherapi/v1/signApi/gray/upgrade',52951584),(b'/xrlauncherhwapi/v1/signApi/gray/upgrade',43249952)],
-            'routeOutput':'ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a','packager':False},
+            'routeOutput':'ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a','packager':True},
     }
     def host_identity_checks(profile,app):
         # The stock app against its HOST_APPS row, and the row against the packager's and the addon's copies.

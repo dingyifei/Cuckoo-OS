@@ -100,6 +100,16 @@ test('stock package ZIP verified before bundling; a wrong second ZIP refused',as
  assert.throws(()=>validateResearchPair('_TIOMenuLayoutController OBJC_CLASS_$_TIORoadMap',c39.name,b,c39),/navs3_firmware_identity_mismatch/);
  const tmg=process.env.TIO_TEST_RELEASE_ZIP;if(tmg)assert.throws(()=>m.validateStockPackage(fs.readFileSync(tmg),c39),/stock_firmware_identity_mismatch/);
 });
+// C40's one ZIP, RayNeo's own 1.0.7.22: accepted only as C40's stock package and as its first ZIP, never for C39.
+test('C40: the official 1.0.7.22 ZIP is verified before bundling; any other ZIP is refused',async t=>{
+ const p=process.env.TIO_TEST_STOCK1722_ZIP;if(!p)return t.skip('set TIO_TEST_STOCK1722_ZIP');
+ const m=await import('./package.mjs'),c40=m.releasePins('c40'),c39=m.releasePins('c39'),b=fs.readFileSync(p),sym='_TIOMenuLayoutController OBJC_CLASS_$_TIORoadMap';
+ assert.ok(m.validateStockPackage(b,c40));m.validateResearchPair(sym,c40.name,b,c40);
+ const bad=Buffer.from(b);bad[bad.length-1]^=1;
+ for(const other of [bad,b.subarray(1),undefined,...[process.env.TIO_TEST_RELEASE_ZIP,process.env.TIO_TEST_STOCK_ZIP].filter(Boolean).map(f=>fs.readFileSync(f))]){
+  assert.throws(()=>m.validateStockPackage(other,c40),/stock_firmware_identity_mismatch/);assert.throws(()=>m.validateResearchPair(sym,c40.name,other,c40),/navs3_firmware_identity_mismatch/);}
+ assert.throws(()=>m.validateStockPackage(b,c39),/stock_firmware_identity_mismatch/);assert.throws(()=>m.validateResearchPair(sym,c39.name,b,c39),/navs3_firmware_identity_mismatch/);
+});
 import {usageDescriptions,applyUsageDescriptions} from './package.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -251,8 +261,8 @@ import {stripCodeSignature} from './macho-embed.mjs';
 import {createHash} from 'node:crypto';
 const optionsDL={app:'/example/Runner.app',addon:'/example/addon.dylib',profile:'/example/profile.mobileprovision',out:'/example/new-ios1021-download-package',identity:'A'.repeat(40),device:'TEST-DEVICE-01',bundle:'com.rayneo.venus.pub',host:'ios1021-download'};
 const sha256=b=>createHash('sha256').update(b).digest('hex');
-test('host profile table: the two 1.0.21 rows only; ios1021-download has no route patch and no firmware',()=>{
- assert.deepEqual(Object.keys(HOST_PROFILES).sort(),['ios1021','ios1021-download']);
+test('host profile table: the two 1.0.21 rows and the full 1.0.37 row only; ios1021-download has no route patch and no firmware',()=>{
+ assert.deepEqual(Object.keys(HOST_PROFILES).sort(),['ios1021','ios1021-download','ios1037']);
  assert.throws(()=>hostProfile(),/unknown_host_profile/);
  for(const bad of ['ios107','ios1011','ios1011-download','ios1011-full','IOS1021','1021','__proto__'])assert.throws(()=>hostProfile(bad),/unknown_host_profile/,bad);
  // C19: the download-only 1.0.21/1 row keeps its own pins; no route patch, no firmware. C20 left it exactly as
@@ -842,14 +852,14 @@ test('packager source: the full host build patches its own offsets, writes its p
  const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8');
  assert.match(s,/if\(host\.fullHost\)validateFullHostAddon\(host\.name,symbols,fs\.readFileSync\(o\.addon\)\);/);
  assert.ok(s.indexOf('validateFullHostAddon(host.name,symbols,')<s.indexOf('fs.mkdirSync(destination'));
- assert.deepEqual(Object.values(HOST_PROFILES).filter(h=>h.fullHost).map(h=>[h.name,h.fullHost]),[['ios1021','1021-full']]);
+ assert.deepEqual(Object.values(HOST_PROFILES).filter(h=>h.fullHost).map(h=>[h.name,h.fullHost]),[['ios1021','1021-full'],['ios1037','1037-full']]);
  // Every row is either the route-patched full host or the stock download-only host.
  for(const h of Object.values(HOST_PROFILES))assert.equal(!!h.fullHost,h.routePatch===true,h.name);
  assert.match(s,/patchOTARoute\(fs\.readFileSync\(image\),host\.routeProfile\)\.output/);
  assert.match(s,/if\(host\.hostProfileMarker\)run\('plutil',\['-insert','TIOHostProfile','-string',host\.hostProfileMarker,plist\]\);/);
  assert.doesNotMatch(s,/TIOExperimentalOTAQueryRouting|routingMarker|flashArmed|captureBeforeArming/);
- assert.match(s,/wireLogCapture:`Capture a wire log during every flash\./);
- assert.match(s,/plist\.TIOHostProfile!==host\.hostProfileMarker\|\|plist\.TIOExperimentalOTABuild!==release\.name\|\|plist\.UISupportedDevices!==undefined\|\|!fs\.existsSync\(path\.join\(app,CANDIDATE_RESOURCE\)\)/);
+ assert.match(s,/wireLogCapture:stockOnly\?`Capture a wire log during every flash\.[^`]*`:`Capture a wire log during every flash\. The \$\{host\.version\} OTA sequence the tests replay is the one recorded during the TMG12 flash of 2026-11-15\.`/);
+ assert.match(s,/plist\.TIOHostProfile!==host\.hostProfileMarker\|\|plist\.TIOExperimentalOTABuild!==release\.name\|\|plist\.UISupportedDevices!==undefined\|\|\(stockOnly\?fs\.existsSync\(path\.join\(app,CANDIDATE_RESOURCE\)\):!fs\.existsSync\(path\.join\(app,CANDIDATE_RESOURCE\)\)\)\)throw Error\(tag/);
  assert.match(s,/if\(!routeProfile\(host\.routeProfile\)\.outputSHA\|\|digest\(fs\.readFileSync\(path\.join\(app,'Frameworks\/App\.framework\/App'\)\)\)!==routeProfile\(host\.routeProfile\)\.outputSHA\)throw Error\(tag\+'_route_output_mismatch'\)/);
  assert.match(s,/if\(host\.routePatch\)verifyRoute\(fs\.readFileSync\(path\.join\(app,'Frameworks\/App\.framework\/App'\)\),host\.routeProfile\);/);
 });
@@ -859,14 +869,15 @@ test('wrappers: --host 1021-full packages the full build with the release ZIP an
  assert.ok(branch.length>0);
  assert.match(branch,/full_profile=ios1021\n/);
  assert.match(branch,/run_logged full-1021-guard full_1021_guard "\$ADDON"/);
- assert.match(branch,/--host "\$full_profile" --app "\$TURBO_APP1021"/);assert.match(branch,/--firmware "\$firmware" --release "\$release"/);
- assert.match(branch,/assert profile=='ios1021', 'unknown full host profile'\n/);assert.doesNotMatch(branch,/routing/);
+ assert.match(branch,/full_profile=ios1021\nfull_app=\$TURBO_APP1021\nif \[\[ \$host == 1037-full \]\]; then full_profile=ios1037; full_app=\$TURBO_APP1037; fi\n/);
+ assert.match(branch,/--host "\$full_profile" --app "\$full_app"/);assert.match(branch,/\$\{firmware_args\[@\]\+"\$\{firmware_args\[@\]\}"\} --release "\$release"/);assert.match(wrapper,/\n  firmware_args=\(--firmware "\$firmware"\)\n/);
+ assert.match(branch,/assert profile in \('ios1021','ios1037'\), 'unknown full host profile'\n/);assert.match(branch,/assert stock_only==\(profile=='ios1037'\), /);assert.doesNotMatch(branch,/routing/);
  // Without --release the build is the only release in releases.json (several: --release required). The full host
  // takes the release's checked ZIP from releases.json, only when releases.json lists that host for the release; the
  // download-only host refuses an explicit --release.
  assert.match(wrapper,/firmware=''\n/);assert.doesNotMatch(wrapper,/release_built_for default|release:-default|'firmware-pins\.json'/);
  assert.match(wrapper,/if len\(names\)!=1: sys\.exit\("several releases in releases\.json: pass --release cN"\)/);
- assert.match(wrapper,/if \[\[ \$host == 1021 \]\]; then\n  \[\[ -z \$explicit_release \]\] \|\| \{ echo 'PACKAGE FAIL: --release needs --host 1021-full[^\n]*exit 2; \}\nelse\n  release_built_for "\$release" "\$host" \|\| \{[^\n]*exit 2; \}\n  firmware=\$\(python3 -I "\$REPO\/firmware\/tools\/phone_pins\.py" --resolve "\$release" --inputs "\$TURBO_INPUTS"\)/);
+ assert.match(wrapper,/if \[\[ \$host == 1021 \]\]; then\n  \[\[ -z \$explicit_release \]\] \|\| \{ echo 'PACKAGE FAIL: --release needs --host 1021-full or 1037-full[^\n]*exit 2; \}\nelse\n  release_built_for "\$release" "\$host" \|\| \{[^\n]*exit 2; \}\n  firmware=\$\(python3 -I "\$REPO\/firmware\/tools\/phone_pins\.py" --resolve "\$release" --inputs "\$TURBO_INPUTS"\)/);
  assert.match(wrapper,/sys\.argv\[3\] in r\["hosts"\]/);
  assert.match(wrapper,/\[\[ \$host != 1021-full \]\] \|\| run_logged full-1021-guard full_1021_guard "\$ADDON"/);
  assert.match(wrapper,/\[\[ \$host != 1021 \]\] \|\| run_logged download-only-guard download_only_guard "\$ADDON"/);
@@ -875,7 +886,7 @@ test('wrappers: --host 1021-full packages the full build with the release ZIP an
  assert.match(wrapper,/\nbuild_flags\+=\(TIO_RELEASE="\$release"\)\n/);
  assert.match(branch,/'firmware-pins-'\+sys\.argv\[2\]\+'\.json'/);
  assert.match(branch,/report\['release'\]==sys\.argv\[2\]/);
- assert.match(branch,/ipa\.read\('Payload\/Runner\.app\/TurboWeReadCandidate\.zip'\)/);assert.match(branch,/bundled ZIP in the signed IPA is not the release ZIP/);
+ assert.match(branch,/ipa\.read\('Payload\/Runner\.app\/'\+first\)/);assert.match(branch,/first='TurboStockFirmware\.zip' if stock_only else 'TurboWeReadCandidate\.zip'\n/);assert.match(branch,/bundled ZIP in the signed IPA is not the release ZIP/);
  assert.doesNotMatch(branch,/--product|TURBO_APP107|TURBO_APP1011|ios1011'|ios1011-download|ios1021-download/);
  assert.match(branch,/report\['hostProfile'\]==profile and report\['flashAuthorized'\] is False, 'unexpected host profile or flash authorization'/);
  assert.match(branch,/info\.get\('TIOHostProfile'\)==profile/);
@@ -937,14 +948,12 @@ test('full 1.0.21 profile: the C19 pins, its own route profile and markers, and 
  assert.deepEqual(Object.keys(ROUTE_PROFILES),['ios1021','ios1037']);
  const r37=routeProfile('ios1037');assert.equal(r37.host,'1.0.37');assert.equal(r37.build,557);assert.deepEqual([...r37.offsets],[52951584,43249952]);
  assert.deepEqual([...r37.inputs],['cd750c209a96628bbc4cadf5cc8914dfc06c2c2568a450bb27eee68aadb2c0b7']);assert.equal(r37.outputSHA,'ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a');
- // The route row packages nothing by itself: no packager row and no release names the 1.0.37 host.
- assert.equal(Object.hasOwn(HOST_PROFILES,'ios1037'),false);
  for(const [name,want] of Object.entries(ROUTE_PROFILES)){const m=otaHost.match(new RegExp(`if\\(\\[profile isEqual:@"${name}"\\]\\)return @\\[@(\\d+),@(\\d+)\\];`));assert.ok(m,name);assert.deepEqual([+m[1],+m[2]],[...want.offsets]);}
  for(const bad of ['ios107','ios1011','ios1021-download','ios1037-download','ios1036','IOS1021','','__proto__',undefined])assert.throws(()=>routeProfile(bad),/Unknown route profile/,String(bad));
  // Releases: a release on 1.0.6.11 lists 1021-full only. It is accepted on ios1021 by its name and refused on the
  // download-only host. C40 lists 1037-full only and is refused on both 1.0.21 hosts.
  const m=await import('./package.mjs');
- assert.deepEqual(m.RELEASE_HOST_NAMES,{ios1021:'1021-full'});
+ assert.deepEqual(m.RELEASE_HOST_NAMES,{ios1021:'1021-full',ios1037:'1037-full'});
  assert.throws(()=>m.releaseHosts(),/^Error: release_required$/);assert.deepEqual(m.releaseHosts('c39'),['1021-full']);assert.deepEqual(m.releaseHosts('c40'),['1037-full']);
  for(const bad of ['c99','c20','c21','__proto__','',' default','default'])assert.throws(()=>m.releaseHosts(bad),/unknown_release/);
  const base={app:'/a/Runner.app',addon:'/a/x.dylib',profile:'/a/p',out:'/a/new-out-1021-'+Date.now(),identity:'a'.repeat(40),device:'device-1234',bundle:'com.rayneo.venus.pub',firmware:'/a/f.zip','stock-firmware':'/a/s.zip',host:'ios1021',release:'c39'};
@@ -963,6 +972,80 @@ m.validateOptions({...base,'experimental-ota':'TMG26'});
   for(const removed of ['ios1011','ios107'])assert.throws(()=>m.validateOptions({...base,host:removed,release:n}),/unknown_host_profile/,n);
  }
 });
+// C40: the full 1.0.37 host and its stock-only release. Which form a release has is decided by its entry (stock 1.0.7.22), never
+// by a TMG package or a ZIP that is missing.
+test('full 1.0.37 profile and the stock-only release C40: RayNeo\'s own ZIP, no TMG ZIP',async()=>{
+ const m=await import('./package.mjs'),f=HOST_PROFILES.ios1037,old=HOST_PROFILES.ios1021,r=routeProfile('ios1037');
+ assert.deepEqual([f.version,f.build,f.uuid,f.hostError],['1.0.37','557','539482cdeb3c3a17b4f2620f527df8a0','requires_original_ios1037_557']);
+ assert.deepEqual([...r.inputs],[f.acceptedPairs[0][1]]);assert.equal(f.acceptedPairs.length,1);assert.equal(f.routeProfile,'ios1037');
+ for(const k of ['routePatch','firmware','stripStaleSignature','noProduct'])assert.equal(f[k],old[k],k);
+ assert.deepEqual([f.hostProfileMarker,f.fullHost,f.packagingRevision,f.runtimeMarker],['ios1037','1037-full','APP1037-STOCK-FLASH-01',undefined]);
+ assert.match(fs.readFileSync(new URL('./HostCompatibility.h',import.meta.url),'utf8'),/#define TIO_HOST_PROFILE_1037_FULL @"ios1037"/);
+ const c40=m.releasePins('c40'),c39=m.releasePins('c39');
+ assert.equal(m.stockOnlyRelease(c40),true);assert.equal(m.stockOnlyRelease(c39),false);assert.equal(m.stockOnlyRelease(undefined),false);
+ assert.deepEqual(m.releasePackages(c40).map(e=>[e.name,e.kind,e.resource,e.zipBytes,e.zipSHA256]),[['STOCK-1.0.7.22','STOCK','TurboStockFirmware.zip',10720077,'2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b']]);
+ assert.deepEqual([c40.name,c40.stockBase,c40.otaVersion,c40.folder,c40.hosts],['STOCK-1.0.7.22','1.0.7.22','Strix OS 1.0.7.22','Strix_OS_1.0.7.22',['1037-full']]);
+ assert.deepEqual(c40.acceptOsVersions,['Strix OS 1.0.6.11','Strix OS 1.0.7.22']);assert.equal(m.stockPackage(c40),m.releasePackages(c40)[0]);
+ // Neither form passes as the other: C39 without its TMG package, C39's base on C40's package, a second package or a TMG build in C40.
+ const only=c40.packages[0],tmg=c39.packages[0],stock11=c39.packages[1];
+ for(const [why,bad] of Object.entries({
+  'C39 without its TMG package':{...c39,packages:[stock11]},
+  'the same with the stock package at the top level':{...c39,name:stock11.name,zipSHA256:stock11.zipSHA256,zipBytes:stock11.zipBytes,packages:[stock11]},
+  'C40 on the old base':{...c40,stockBase:'1.0.6.11'},
+  'C40 with no package':{...c40,packages:[]},
+  'C40 with two packages':{...c40,packages:[only,only]},
+  'C40 with a TMG build first':{...c40,packages:[tmg,only]},
+  'C40 with a TMG build alone':{...c40,name:tmg.name,zipSHA256:tmg.zipSHA256,zipBytes:tmg.zipBytes,packages:[tmg]},
+  'C40 with the other stock base':{...c40,name:'STOCK-1.0.6.11',packages:[{...only,name:'STOCK-1.0.6.11'}]},
+  'C40 under the TMG resource name':{...c40,packages:[{...only,resource:'TurboWeReadCandidate.zip'}]},
+  'C40 with another ZIP at the top level':{...c40,zipSHA256:'0'.repeat(64)}}))assert.throws(()=>m.releasePackages(bad),/release_packages_invalid/,why);
+ // Options: the stock ZIP alone for C40; a TMG ZIP beside it, or no stock ZIP, is refused; each release only on its own host.
+ const base={app:'/a/Runner.app',addon:'/a/x.dylib',profile:'/a/p',out:'/a/new-out-1037-'+Date.now(),identity:'a'.repeat(40),device:'device-1234',bundle:'com.rayneo.venus.pub','stock-firmware':'/a/s.zip',host:'ios1037',release:'c40'};
+ m.validateOptions(base);
+ assert.throws(()=>m.validateOptions({...base,firmware:'/a/f.zip'}),/^Error: stock_only_release_takes_no_tmg_firmware$/);
+ for(const stock of [undefined,'s.zip'])assert.throws(()=>m.validateOptions({...base,'stock-firmware':stock}),/^Error: stock_firmware_resource_required$/);
+ assert.throws(()=>m.validateOptions({...base,release:'c39',firmware:'/a/f.zip'}),/^Error: release_not_built_for_host$/);
+ assert.throws(()=>m.validateOptions({...base,host:'ios1021'}),/^Error: release_not_built_for_host$/);
+ assert.throws(()=>m.validateOptions({...base,release:undefined}),/^Error: release_required$/);
+ assert.throws(()=>m.validateOptions({...base,product:'iPhone17,1'}),/^Error: full_host_takes_no_product$/);
+ // A normal release whose TMG ZIP is missing stops; it doesn't turn into a stock-only one.
+ assert.throws(()=>m.validateOptions({...base,host:'ios1021',release:'c39'}),/^Error: exact_host_and_firmware_resource_required$/);
+ // The addon names C40 and its one package; C39's addon, or one that carries both, is refused.
+ const tail='Strix OS 1.0.6.11, Strix OS 1.0.7.22; target Strix OS 1.0.7.22',mark=p=>'x\0'+m.releaseMarker(p)+tail+'\0y';
+ assert.ok(m.validateReleaseAddon(Buffer.from(mark(c40)),c40));assert.ok(m.releaseMarker(c40).startsWith('ota release=c40; firmware=STOCK-1.0.7.22; zip=2f040d67'));
+ assert.throws(()=>m.validateReleaseAddon(Buffer.from(mark(c39)),c40),/addon_release_mismatch/);assert.throws(()=>m.validateReleaseAddon(Buffer.from(mark(c40)+mark(c39)),c40),/addon_release_mismatch/);
+ const symbols='_TIOMenuLayoutController OBJC_CLASS_$_TIORoadMap';
+ assert.throws(()=>m.validateResearchPair(symbols,c40.name,Buffer.alloc(c40.zipBytes),c40),/navs3_firmware_identity_mismatch/);assert.throws(()=>m.validateStockPackage(Buffer.alloc(only.zipBytes),c40),/stock_firmware_identity_mismatch/);
+ // The same gate in the addon as on ios1021, and the package says in both languages what it holds and that it is no way back.
+ const names=[...m.DOWNLOAD_ONLY_GUARD_SYMBOLS,...m.FULL_HOST_GUARD_SYMBOLS].map(n=>'0000000000000000 T '+n);
+ const addon=Buffer.from(m.DOWNLOAD_ONLY_GUARD_MARKER+'\0'+m.FULL_HOST_GUARD_MARKER);assert.ok(m.validateFullHostAddon('ios1037',names.join('\n'),addon));
+ for(let i=0;i<names.length;i++)assert.throws(()=>m.validateFullHostAddon('ios1037',names.filter((_,j)=>j!==i).join('\n'),addon),/guard_missing/,names[i]);
+ assert.match(m.STOCK_ONLY_NOTE.en,/only RayNeo's own firmware, Strix OS 1\.0\.7\.22\. It holds no TMG firmware, so it can't bring/);assert.match(m.STOCK_ONLY_NOTE.zh,/只带 RayNeo 原厂固件 Strix OS 1\.0\.7\.22，不带 TMG 固件，所以不能/);
+ const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8');
+ assert.match(s,/const stockOnly=host\.firmware&&stockOnlyRelease\(release\);\n  if\(stockOnly&&firmware\)throw/);assert.match(s,/\.\.\.\(stockOnly\?\{stockOnly:true,contents:STOCK_ONLY_NOTE\}:\{\}\)/);
+});
+// The script itself, stopped by its own checks long before a build: an empty inputs folder and made-up settings.
+test('turbo-package.sh: which ZIP a release needs comes from its entry; a missing one stops the run',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'package-entry-')),script=path.join(packageTestDirectory,'../scripts/turbo-package.sh');
+ fs.writeFileSync(path.join(dir,'package.env'),'TURBO_PROFILE=/none\nTURBO_SIGN_ID=none\nTURBO_DEVICE=none\nTURBO_APP1021=/none\n');
+ const run=(args,env={})=>{const {TURBO_APP1037,...rest}=process.env;return spawnSync('bash',[script,...args,'entry-test'],{encoding:'utf8',env:{...rest,TURBO_INPUTS:dir,...env}});};
+ const put=(from,to)=>{fs.mkdirSync(path.dirname(path.join(dir,to)),{recursive:true});fs.copyFileSync(from,path.join(dir,to));};
+ const app={TURBO_APP1037:'/none'};
+ try{
+  // C39 with its TMG ZIP missing stops, also when its stock ZIP is there, and also under its old command without --release.
+  if(process.env.TIO_TEST_STOCK_ZIP)put(process.env.TIO_TEST_STOCK_ZIP,'tmg12-emu/stock/Strix-OS-1.0.6.11-members-canonical.zip');
+  for(const args of [['--host','1021-full','--release','c39'],['--host','1021-full'],['--host','1021-full','--wire-log']]){const r=run([...args,'--build-only']);assert.equal(r.status,1,args.join(' ')+r.stderr);assert.match(r.stderr,/PACKAGE FAIL: no checked ZIP for release c39\n/);}
+  let r=run(['--host','1037-full','--wire-log','--build-only'],app);assert.equal(r.status,1);assert.match(r.stderr,/PACKAGE FAIL: no checked ZIP for release c40\n/);
+  // A ZIP of the right name with other bytes is no ZIP.
+  put(script,'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip');r=run(['--host','1037-full','--wire-log','--build-only'],app);assert.equal(r.status,1);assert.match(r.stderr,/does not match its pin[^\n]*\nPACKAGE FAIL: no checked ZIP for release c40\n/);
+  // Each release only on its own host; the recorder only with the wire log; 1.0.37 only with its app; 1037 alone isn't packaged.
+  for(const [args,env,want] of [[['--host','1037-full','--wire-log','--release','c39'],app,/release c39 is not built for --host 1037-full/],[['--host','1021-full','--release','c40'],{},/release c40 is not built for --host 1021-full/],
+   [['--host','1037-full'],app,/--host 1037-full is the recorder: add --wire-log/],[['--host','1037'],app,/--host 1037 \(download-only\) is not packaged/],[['--host','1021','--release','c40'],{},/--release needs --host 1021-full or 1037-full/]]){
+   r=run([...args,'--build-only'],env);assert.equal(r.status,2,args.join(' ')+r.stderr);assert.match(r.stderr,want);}
+  r=run(['--host','1037-full','--wire-log','--build-only']);assert.equal(r.status,1);assert.match(r.stderr,/package\.env must set TURBO_APP1037/);
+  assert.deepEqual(fs.readdirSync(path.join(dir,'package-logs')).flatMap(n=>fs.readdirSync(path.join(dir,'package-logs',n))).filter(n=>n!=='harness-report.json'),[]); // nothing was built
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
 test('real addon build carries the full 1.0.21 host gate',t=>{
  const addon=path.join(packageTestDirectory,'build/mapkit/TurboIOPrivateAddon.dylib');if(!fs.existsSync(addon))return t.skip('build the embedded addon first');
  assert.ok(packaging.validateFull1021Addon(runFixtureCommand('/usr/bin/nm',['-g',addon],{encoding:'utf8',maxBuffer:64*1024*1024}),fs.readFileSync(addon)));
@@ -972,8 +1055,13 @@ test('real 1.0.37 input: the inspected image; route patch profile ios1037 gives 
  const r=fs.readFileSync(p+'/Runner'),a=fs.readFileSync(p+'/Frameworks/App.framework/App');
  const plist=JSON.parse(runFixtureCommand('plutil',['-convert','json','-o','-',p+'/Info.plist'],{encoding:'utf8'}));
  assert.equal(inspectedHost(plist,inspectMachO(r).uuid).profile,'ios1037-download');
- // No packager row: every packaging of this app is refused, under its own name or another host's.
- for(const name of ['ios1037','ios1037-download'])assert.throws(()=>validateHost(plist,r,a,name),/unknown_host_profile/);
+ // The packager takes exactly this app as ios1037: its frameworks are checked too, and one changed byte is refused. There is
+ // no download-only row, and no other host's row takes it.
+ const frameworks=Object.fromEntries(Object.keys(HOST_PROFILES.ios1037.frameworks).map(n=>[n,fs.readFileSync(p+'/Frameworks/'+n)]));
+ validateHost(plist,r,a,'ios1037',frameworks);assert.throws(()=>validateHost(plist,r,a,'ios1037'),/host_framework_identity_mismatch/);
+ for(const part of ['runner','app']){const bad=Buffer.from(part==='runner'?r:a);bad[4096]^=1;assert.throws(()=>validateHost(plist,part==='runner'?bad:r,part==='app'?bad:a,'ios1037',frameworks),part);}
+ for(const n of Object.keys(frameworks)){const bad=Buffer.from(frameworks[n]);bad[4096]^=1;assert.throws(()=>validateHost(plist,r,a,'ios1037',{...frameworks,[n]:bad}),/host_framework_identity_mismatch/,n);}
+ assert.throws(()=>validateHost(plist,r,a,'ios1037-download'),/unknown_host_profile/);
  for(const name of ['ios1021','ios1021-download'])assert.throws(()=>validateHost(plist,r,a,name),/requires_original_ios1021_1/);
  const {output,report}=patch(a,'ios1037');
  assert.equal(sha256(output),routeProfile('ios1037').outputSHA);assert.equal(report.profile,'ios1037');assert.equal(report.host,'1.0.37');assert.equal(report.build,557);

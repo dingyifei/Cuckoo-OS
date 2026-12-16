@@ -10,7 +10,7 @@ umask 077
 # flag sets. Uncommitted changes are not part of either build.
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 TURBO_INPUTS=${TURBO_INPUTS:-"$HOME/projects/personal/turboio-inputs"}
-usage='Usage: repro-check.sh [--apple-ai] [--host 1021|1021-full] [--release cN] [--wire-log] [--rev <commit>] [--keep]'
+usage='Usage: repro-check.sh [--apple-ai] [--host 1021|1021-full|1037-full] [--release cN] [--wire-log] [--rev <commit>] [--keep]'
 pkg_args=()
 apple_ai=0
 keep=0
@@ -19,7 +19,7 @@ rev=HEAD
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --apple-ai) apple_ai=1; shift ;;
-    --host) [[ ${2:-} == 1021 || ${2:-} == 1021-full ]] || { echo "$usage" >&2; exit 2; }; host=$2; shift 2 ;;
+    --host) [[ ${2:-} == 1021 || ${2:-} == 1021-full || ${2:-} == 1037-full ]] || { echo "$usage" >&2; exit 2; }; host=$2; shift 2 ;;
     --release) [[ ${2:-} =~ ^c[0-9]+$ ]] || { echo "$usage" >&2; exit 2; }; pkg_args+=(--release "$2"); shift 2 ;;
     --wire-log) pkg_args+=(--wire-log); shift ;;
     --keep) keep=1; shift ;;

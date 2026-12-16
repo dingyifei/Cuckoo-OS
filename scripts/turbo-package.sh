@@ -7,20 +7,21 @@ ED=$REPO/ios-addon
 TURBO_INPUTS=${TURBO_INPUTS:-"$HOME/projects/personal/turboio-inputs"}
 apple_ai_out=''
 apple_args=()
-# --host is required; there is no default host. Both hosts are built from the stock 1.0.21/1 app in TURBO_APP1021.
+# --host is required; there is no default host. 1021 and 1021-full are built from the stock 1.0.21/1 app in TURBO_APP1021,
+# 1037-full from the stock 1.0.37/557 app in TURBO_APP1037.
 # --host 1021: the download-only 1.0.21/1 build (C19): stock App.framework, no firmware, no flashing.
 # --host 1021-full: the full 1.0.21/1 build from TURBO_APP1021: route patch at the 1.0.21 offsets, the TMG ZIP of a
 # release built for this host, no device-model list; every TMG transfer frame needs one authorization on the phone.
-# --release cN (with --host 1021-full): build release cN of ios-addon/releases.json: the addon is
+# --release cN (with --host 1021-full or 1037-full): build release cN of ios-addon/releases.json: the addon is
 # compiled with TIO_RELEASE=cN (that release's FirmwarePins.h block) and bundles that release's ZIP, found under
 # $TURBO_INPUTS at the path releases.json names and refused unless its size and SHA-256 match. The release's hosts
-# (releases.json) must list the --host given. Without --release the build is the only release in releases.json
-# (C39 today); with several releases, --release is required. A release that lists a stock package (releases.json
+# (releases.json) must list the --host given. Without --release the build is the only release made for that host
+# (1021-full: C39; 1037-full: C40; 1021 carries the pins of the 1021-full release); with several, --release is required. A release that lists a stock package (releases.json
 # packages, STOCK-<base>) bundles that ZIP too, resolved and checked the same way (phone_pins.py --package).
-# --host 1037 / 1037-full: the RayNeo AI 1.0.37/557 hosts (stock 1.0.7.22 line) are a skeleton and always refused
-# here: a build needs that host's packager row and a release built for it (package.mjs HOST_PROFILES and
-# RELEASE_HOST_NAMES, phone_pins.py HOSTS and RELEASE_BASES, releases.json hosts). Its input would be TURBO_APP1037
-# in package.env.
+# --host 1037-full: the recorder and stock flasher for RayNeo AI 1.0.37/557 (C40): route patch at the 1.0.37 offsets and
+# RayNeo's own 1.0.7.22 ZIP, no TMG ZIP. The release entry decides that (its stock base), never a missing ZIP. It must be
+# built with --wire-log, because recording is what it is for. TURBO_APP1037 comes from package.env or the environment.
+# --host 1037 (download-only) isn't packaged.
 # --wire-log: build the addon with the passive channel recorder (TIO_WIRE_LOG=1).
 # --build-only: build and check the addon as a package run would, then stop before
 # anything touches the signing identity or writes a package.
@@ -28,7 +29,7 @@ host=''
 release=''
 wire_log=0
 build_only=0
-usage='Usage: turbo-package.sh --host 1021|1021-full [--apple-ai <new-directory>] [--release cN] [--wire-log] [--build-only] <label>'
+usage='Usage: turbo-package.sh --host 1021|1021-full|1037-full [--apple-ai <new-directory>] [--release cN] [--wire-log] [--build-only] <label>'
 while [[ $# -gt 1 ]]; do
   case "$1" in
     --apple-ai) [[ -n ${2:-} && -z $apple_ai_out ]] || { echo "$usage" >&2; exit 2; }; apple_ai_out=$2; shift 2 ;;
@@ -36,8 +37,9 @@ while [[ $# -gt 1 ]]; do
       [[ -z $host ]] || { echo "$usage" >&2; exit 2; }
       case ${2:-} in
         1021|1021-full) host=$2; shift 2 ;;
-        107|1011|1011-full) printf 'PACKAGE FAIL: --host %s is no longer supported; the hosts are 1021 and 1021-full\n' "$2" >&2; exit 2 ;;
-        1037|1037-full) printf 'PACKAGE FAIL: --host %s is a skeleton: no release is built for the 1.0.37 host yet; the hosts are 1021 and 1021-full\n' "$2" >&2; exit 2 ;;
+        1037-full) host=$2; shift 2 ;;
+        107|1011|1011-full) printf 'PACKAGE FAIL: --host %s is no longer supported; the hosts are 1021, 1021-full and 1037-full\n' "$2" >&2; exit 2 ;;
+        1037) printf 'PACKAGE FAIL: --host %s (download-only) is not packaged; the hosts are 1021, 1021-full and 1037-full\n' "$2" >&2; exit 2 ;;
         *) echo "$usage" >&2; exit 2 ;;
       esac ;;
     --release) [[ ${2:-} =~ ^c[0-9]+$ && -z $release ]] || { echo "$usage" >&2; exit 2; }; release=$2; shift 2 ;;
@@ -51,7 +53,8 @@ if [[ $# != 1 || ! $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
   exit 2
 fi
 label=$1
-[[ -n $host ]] || { echo 'PACKAGE FAIL: --host is required: --host 1021 (download-only) or --host 1021-full' >&2; echo "$usage" >&2; exit 2; }
+[[ -n $host ]] || { echo 'PACKAGE FAIL: --host is required: --host 1021 (download-only), --host 1021-full or --host 1037-full' >&2; echo "$usage" >&2; exit 2; }
+[[ $host != 1037-full || $wire_log == 1 ]] || { echo 'PACKAGE FAIL: --host 1037-full is the recorder: add --wire-log' >&2; exit 2; }
 mkdir -p "$TURBO_INPUTS/package-logs"
 LOG_DIR=$(mktemp -d "$TURBO_INPUTS/package-logs/$(date +%Y%m%d-%H%M)-$label.XXXXXX")
 REPORT=$LOG_DIR/harness-report.json
@@ -109,6 +112,9 @@ PY
   fi
 }
 # Ignore inherited credentials and paths; require the external configuration.
+# Only the stock 1.0.37 app may come from the environment (turbo-gate.sh passes it); its bytes are pinned in package.mjs.
+inherited_app1037=${TURBO_APP1037:-}
+unset TURBO_APP1037
 unset TURBO_PROFILE TURBO_SIGN_ID TURBO_DEVICE TURBO_APP1021
 [[ -f "$TURBO_INPUTS/package.env" ]] || { echo 'PACKAGE FAIL: missing external package.env' >&2; exit 1; }
 set -a
@@ -118,6 +124,10 @@ set +a
 # or package.env: the addon build also runs in an emptied environment (env -i).
 for name in $(compgen -e); do [[ $name != TIO_* ]] || unset "$name"; done
 required=(TURBO_PROFILE TURBO_SIGN_ID TURBO_DEVICE TURBO_APP1021)
+if [[ $host == 1037-full ]]; then
+  TURBO_APP1037=${TURBO_APP1037:-$inherited_app1037}
+  required=(TURBO_PROFILE TURBO_SIGN_ID TURBO_DEVICE TURBO_APP1037)
+fi
 for name in "${required[@]}"; do
   [[ -n ${!name:-} ]] || { printf 'PACKAGE FAIL: package.env must set %s\n' "$name" >&2; exit 1; }
 done
@@ -125,14 +135,16 @@ firmware=''
 stock_label=''
 stock_firmware=''
 stock_args=()
-# Without --release, the build is the only release in releases.json; with several, --release is required.
+firmware_args=()
+stock_only=0
+# Without --release, the build is the only release in releases.json made for this host; with several, --release is required.
 # Every addon carries one release block (FirmwarePins.h), the download-only builds too, so the name is always known.
 explicit_release=$release
 if [[ -z $release ]]; then
   release=$(python3 -I -c 'import json,sys
-names=list(json.load(open(sys.argv[1]))["releases"])
+names=[n for n,r in json.load(open(sys.argv[1]))["releases"].items() if ("1021-full" if sys.argv[2]=="1021" else sys.argv[2]) in r["hosts"]]
 if len(names)!=1: sys.exit("several releases in releases.json: pass --release cN")
-print(names[0])' "$ED/releases.json") || { echo 'PACKAGE FAIL: no single release to build; pass --release cN' >&2; exit 2; }
+print(names[0])' "$ED/releases.json" "$host") || { echo 'PACKAGE FAIL: no single release to build for this host; pass --release cN' >&2; exit 2; }
 fi
 # The release must be built for this host: releases.json lists its hosts.
 release_built_for() {
@@ -141,15 +153,24 @@ r=json.load(open(sys.argv[1]))["releases"].get(sys.argv[2])
 sys.exit(0 if isinstance(r,dict) and isinstance(r.get("hosts"),list) and sys.argv[3] in r["hosts"] else 1)' "$ED/releases.json" "$1" "$2"
 }
 if [[ $host == 1021 ]]; then
-  [[ -z $explicit_release ]] || { echo 'PACKAGE FAIL: --release needs --host 1021-full (a download-only build bundles no release)' >&2; exit 2; }
+  [[ -z $explicit_release ]] || { echo 'PACKAGE FAIL: --release needs --host 1021-full or 1037-full (a download-only build bundles no release)' >&2; exit 2; }
 else
   release_built_for "$release" "$host" || { echo "PACKAGE FAIL: release $release is not built for --host $host (releases.json hosts)" >&2; exit 2; }
   firmware=$(python3 -I "$REPO/firmware/tools/phone_pins.py" --resolve "$release" --inputs "$TURBO_INPUTS") || { echo "PACKAGE FAIL: no checked ZIP for release $release" >&2; exit 1; }
+  firmware_args=(--firmware "$firmware")
   # The release's stock package, when it lists one: its label, then its checked ZIP.
   stock_label=$(python3 -I -c 'import json,sys
 r=json.load(open(sys.argv[1]))["releases"][sys.argv[2]]
 print(next((p["label"] for p in r["packages"][1:] if p["label"]=="STOCK-"+r["stockBase"]),""))' "$ED/releases.json" "$release") || { echo "PACKAGE FAIL: cannot read the packages of release $release" >&2; exit 1; }
-  if [[ -n $stock_label ]]; then
+  # A stock-only release (releases.json: its first package is STOCK-<base>; phone_pins.py allows that on 1.0.7.22 alone): the
+  # ZIP checked above is the stock package, and there is no TMG ZIP.
+  stock_only=$(python3 -I -c 'import json,sys
+r=json.load(open(sys.argv[1]))["releases"][sys.argv[2]]
+print(1 if r["packages"][0]["label"]=="STOCK-"+r["stockBase"] else 0)' "$ED/releases.json" "$release") || { echo "PACKAGE FAIL: cannot read the packages of release $release" >&2; exit 1; }
+  if [[ $stock_only == 1 ]]; then
+    [[ -z $stock_label ]] || { echo "PACKAGE FAIL: release $release lists two stock packages" >&2; exit 1; }
+    stock_firmware=$firmware; firmware=''; firmware_args=(); stock_args=(--stock-firmware "$stock_firmware")
+  elif [[ -n $stock_label ]]; then
     stock_firmware=$(python3 -I "$REPO/firmware/tools/phone_pins.py" --resolve "$release" --package "$stock_label" --inputs "$TURBO_INPUTS") || { echo "PACKAGE FAIL: no checked ZIP for package $stock_label of release $release" >&2; exit 1; }
     stock_args=(--stock-firmware "$stock_firmware")
   fi
@@ -187,6 +208,7 @@ addon_check() {
   [[ $(grep -a -o 'ota release=[a-z0-9]*; ' "$ADDON" | sort -u) == "ota release=$want; " ]] || { echo "addon is not release $want" >&2; return 1; }
   grep -a -o "ota release=$want; [^\"]*target Strix OS [0-9.]*" "$ADDON" | head -n 1 >&2
   # A release with a stock package names it in the same marker.
+  [[ $stock_only == 0 ]] || grep -aFq "ota release=$want; firmware=STOCK-" "$ADDON" || { echo 'addon is not a stock-only release' >&2; return 1; }
   [[ -z $stock_label ]] || grep -aFq "; package=$stock_label; zip=" "$ADDON" || { echo "addon does not carry package $stock_label" >&2; return 1; }
   shasum -a 256 "$ADDON" | cut -d' ' -f1
 }
@@ -216,7 +238,7 @@ download_only_guard() {
   grep -aFq 'ota guard=DOWNLOAD-ONLY-GUARD-04; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed' "$1" || { echo 'missing download-only guard marker' >&2; return 1; }
   [[ $(LC_ALL=C grep -aoE 'ota guard=[A-Z0-9-]*DOWNLOAD[A-Z-]*GUARD-[0-9]*' "$1" | sort -u) == 'ota guard=DOWNLOAD-ONLY-GUARD-04' ]] || { echo 'an older download-only guard marker' >&2; return 1; }
 }
-# The full 1.0.21 build needs the flag-independent full-host gate (its marker and the functions it names) and the
+# A full build (1.0.21 or 1.0.37) needs the flag-independent full-host gate (its marker and the functions it names) and the
 # download-only guard, which takes over if the profile marker is ever missing.
 full_1021_guard() {
   local symbols name
@@ -231,6 +253,7 @@ full_1021_guard() {
 if [[ $build_only == 1 ]]; then
   [[ $host != 1021 ]] || run_logged download-only-guard download_only_guard "$ADDON"
   [[ $host != 1021-full ]] || run_logged full-1021-guard full_1021_guard "$ADDON"
+  [[ $host != 1037-full ]] || run_logged full-1037-guard full_1021_guard "$ADDON"
   status=PASS
   active=complete
   printf 'built %s (%s, release %s)\n' "$ADDON" "$addon_sha" "$release"
@@ -238,6 +261,8 @@ if [[ $build_only == 1 ]]; then
 fi
 if [[ $host == 1021 ]]; then
   [[ -f "$TURBO_PROFILE" && -d "$TURBO_APP1021" ]] || { echo 'PACKAGE FAIL: missing configured input' >&2; exit 1; }
+elif [[ $host == 1037-full ]]; then
+  [[ -f "$TURBO_PROFILE" && -f "$stock_firmware" && -d "$TURBO_APP1037" ]] || { echo 'PACKAGE FAIL: missing configured input' >&2; exit 1; }
 else
   [[ -f "$TURBO_PROFILE" && -f "$firmware" && -d "$TURBO_APP1021" ]] || { echo 'PACKAGE FAIL: missing configured input' >&2; exit 1; }
   [[ -z $stock_label || -f "$stock_firmware" ]] || { echo 'PACKAGE FAIL: missing configured input' >&2; exit 1; }
@@ -278,22 +303,25 @@ assert report['ipaSHA256']==digest, 'IPA digest mismatch'
 print(digest)
 PY
 else
-# The full 1.0.21 host (C39): its own package.mjs profile, guard and markers.
+# The full 1.0.21 host (C39): its own package.mjs profile, guard and markers. The full 1.0.37 host (C40) takes the same way
+# with its own profile and app.
 full_profile=ios1021
+full_app=$TURBO_APP1021
+if [[ $host == 1037-full ]]; then full_profile=ios1037; full_app=$TURBO_APP1037; fi
 # Fail closed unless the addon carries this host's gate and guard (package.mjs repeats this check).
 run_logged full-1021-guard full_1021_guard "$ADDON"
 # Route patch (pinned output) and the ZIP; no device-model list, so no product argument.
 run_logged addon-unchanged addon_unchanged
-run_logged package node "$ED/package.mjs" --host "$full_profile" --app "$TURBO_APP1021" --addon "$ADDON" \
+run_logged package node "$ED/package.mjs" --host "$full_profile" --app "$full_app" --addon "$ADDON" \
   --profile "$TURBO_PROFILE" --identity "$TURBO_SIGN_ID" --device "$TURBO_DEVICE" \
-  --out "$OUT" --bundle com.rayneo.venus.pub --firmware "$firmware" --release "$release" ${stock_args[@]+"${stock_args[@]}"} ${apple_args[@]+"${apple_args[@]}"}
+  --out "$OUT" --bundle com.rayneo.venus.pub ${firmware_args[@]+"${firmware_args[@]}"} --release "$release" ${stock_args[@]+"${stock_args[@]}"} ${apple_args[@]+"${apple_args[@]}"}
 run_logged codesign codesign --verify --deep --strict "$OUT/Payload/Runner.app"
 run_logged unzip unzip -tq "$OUT/TurboIO-local-only.ipa"
 run_logged report python3 - "$OUT" "$release" "$ED" "$full_profile" <<'PY'
 import hashlib,json,pathlib,plistlib,sys,zipfile
 out=pathlib.Path(sys.argv[1])
 profile=sys.argv[4]
-assert profile=='ios1021', 'unknown full host profile'
+assert profile in ('ios1021','ios1037'), 'unknown full host profile'
 with (out/'report.json').open() as stream: report=json.load(stream)
 assert report['status']=='SIGNED_NOT_DEVICE_ACCEPTED', 'unexpected package status'
 assert report['release']==sys.argv[2], 'unexpected release'
@@ -303,20 +331,28 @@ app=out/'Payload/Runner.app'
 info=plistlib.loads((app/'Info.plist').read_bytes())
 assert info.get('TIOHostProfile')==profile, 'missing full host profile marker'
 assert 'UISupportedDevices' not in info, 'unexpected UISupportedDevices'
-assert (app/'TurboWeReadCandidate.zip').exists(), 'missing firmware resource'
-# The ZIP inside the signed IPA is the selected release's ZIP, byte for byte.
 pins=json.loads((pathlib.Path(sys.argv[3])/('firmware-pins-'+sys.argv[2]+'.json')).read_text())
-with zipfile.ZipFile(out/'TurboIO-local-only.ipa') as ipa: bundled=ipa.read('Payload/Runner.app/TurboWeReadCandidate.zip')
+# The release's first ZIP: the TMG build; on ios1037 RayNeo's own, and then no TMG ZIP at all.
+stock_only=pins['stockBase']=='1.0.7.22'
+assert stock_only==(profile=='ios1037'), 'release and host profile do not belong together'
+first='TurboStockFirmware.zip' if stock_only else 'TurboWeReadCandidate.zip'
+assert (app/first).exists(), 'missing firmware resource'
+if stock_only:
+    assert len(pins['packages'])==1 and pins['name']=='STOCK-1.0.7.22' and report.get('stockOnly') is True and report['contents']['en'] and report['contents']['zh'], 'not a stock-only report'
+    with zipfile.ZipFile(out/'TurboIO-local-only.ipa') as ipa: assert 'Payload/Runner.app/TurboWeReadCandidate.zip' not in ipa.namelist(), 'unexpected TMG resource'
+else: assert 'stockOnly' not in report, 'unexpected stock-only report'
+# The ZIP inside the signed IPA is the selected release's ZIP, byte for byte.
+with zipfile.ZipFile(out/'TurboIO-local-only.ipa') as ipa: bundled=ipa.read('Payload/Runner.app/'+first)
 assert len(bundled)==pins['zipBytes'] and hashlib.sha256(bundled).hexdigest()==pins['zipSHA256'], 'bundled ZIP in the signed IPA is not the release ZIP'
 assert report['firmwareSHA256']==pins['zipSHA256'], 'report names another ZIP'
 # Every package of the release is in the signed IPA under its resource name, byte for byte, and the report lists them.
 entries=pins['packages']
-assert entries[0]['resource']=='TurboWeReadCandidate.zip' and entries[0]['zipSHA256']==pins['zipSHA256'], 'first package is not the release ZIP'
+assert entries[0]['resource']==first and entries[0]['zipSHA256']==pins['zipSHA256'], 'first package is not the release ZIP'
 with zipfile.ZipFile(out/'TurboIO-local-only.ipa') as ipa:
     for entry in entries:
         bundled=ipa.read('Payload/Runner.app/'+entry['resource'])
         assert len(bundled)==entry['zipBytes'] and hashlib.sha256(bundled).hexdigest()==entry['zipSHA256'], 'bundled ZIP in the signed IPA is not package '+entry['name']
-    assert len(entries)>1 or 'Payload/Runner.app/TurboStockFirmware.zip' not in ipa.namelist(), 'unexpected stock resource'
+    assert stock_only or len(entries)>1 or 'Payload/Runner.app/TurboStockFirmware.zip' not in ipa.namelist(), 'unexpected stock resource'
 assert [(e['name'],e['zipSHA256']) for e in report['packages']]==[(e['name'],e['zipSHA256']) for e in entries], 'report lists other packages'
 assert report['postSigningRouteVerified'] is True, 'route records not verified after signing'
 digest=hashlib.sha256((out/'TurboIO-local-only.ipa').read_bytes()).hexdigest()
@@ -335,3 +371,4 @@ status=PASS
 active=complete
 printf '%s\n' "$OUT"
 printf 'ipaSHA256 %s\n' "$(cat "$LOG_DIR/report.log")"
+[[ $stock_only == 0 ]] || python3 -I -c 'import json,sys;c=json.load(open(sys.argv[1]))["contents"];print(c["en"]);print(c["zh"])' "$OUT/report.json"
