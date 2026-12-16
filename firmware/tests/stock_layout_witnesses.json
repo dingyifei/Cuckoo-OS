@@ -11,6 +11,8 @@
    "tio_notif_page": 4
   },
   "str": {
+   "sha256=8502b59239e908c7ee75b17dbe727d2589d67c787a1711418e2b8c94771676aa,len=27": 1,
+   "sha256=7379b91204b63965e8aa766b6385d6770d30491aaa9caf980bdeccccde54059f,len=100": 1,
    "sha256=914223360dd17b1e9912ddbb35b4215150563617128e24378c5d87d4d56648e8,len=115": 1,
    "sha256=7033008c65607edfbfa8dd3a661a3d2782e15033ea359b2b52fb4f4123bc2563,len=117": 1,
    "sha256=b879ba2a41538770a8fc3a03526bbba3eff950a05ec5328e5504571f748e393d,len=136": 1,
@@ -4065,6 +4067,40 @@
    "why": "stock's own delete by UID skips each queued item whose kind in this field is not 1"
   },
   {
+   "constant": "TIO_STOCK_NOTIF_ITEM_DATA",
+   "n": 1,
+   "where": "str:sha256=b879ba2a41538770a8fc3a03526bbba3eff950a05ec5328e5504571f748e393d,len=136#0",
+   "at": 32,
+   "function": {
+    "where": "str:sha256=b879ba2a41538770a8fc3a03526bbba3eff950a05ec5328e5504571f748e393d,len=136#0",
+    "at": -80
+   },
+   "shape": "add.w-imm",
+   "regs": {
+    "rd": 0,
+    "rn": 7
+   },
+   "transform": "id",
+   "why": "the receive path copies the notification it was given, which it has just put to the text test, to this place in the new item"
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_ITEM_DATA",
+   "n": 2,
+   "where": "str:sha256=8502b59239e908c7ee75b17dbe727d2589d67c787a1711418e2b8c94771676aa,len=27#0",
+   "at": -68,
+   "function": {
+    "where": "str:sha256=8502b59239e908c7ee75b17dbe727d2589d67c787a1711418e2b8c94771676aa,len=27#0",
+    "at": -196
+   },
+   "shape": "add.w-imm",
+   "regs": {
+    "rd": 0,
+    "rn": 7
+   },
+   "transform": "id",
+   "why": "the fallback for a held text copies the held notification to this place in the item it makes"
+  },
+  {
    "constant": "TIO_STOCK_NOTIF_ITEM_UID",
    "n": 1,
    "where": "str:sha256=914223360dd17b1e9912ddbb35b4215150563617128e24378c5d87d4d56648e8,len=115#0",
@@ -4171,6 +4207,40 @@
    },
    "transform": "id",
    "why": "The timer delete the start calls first reads the timer from this service field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_SVC_TEXT_REPLY",
+   "n": 1,
+   "where": "str:sha256=b879ba2a41538770a8fc3a03526bbba3eff950a05ec5328e5504571f748e393d,len=136#0",
+   "at": -54,
+   "function": {
+    "where": "str:sha256=b879ba2a41538770a8fc3a03526bbba3eff950a05ec5328e5504571f748e393d,len=136#0",
+    "at": -80
+   },
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 1,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "the receive path reads this service byte for a text, and holds the text for its own message only when it is set"
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_SVC_TEXT_REPLY",
+   "n": 2,
+   "where": "str:sha256=7379b91204b63965e8aa766b6385d6770d30491aaa9caf980bdeccccde54059f,len=100#0",
+   "at": 2,
+   "function": {
+    "where": "str:sha256=7379b91204b63965e8aa766b6385d6770d30491aaa9caf980bdeccccde54059f,len=100#0",
+    "at": -30
+   },
+   "shape": "strb.w-imm12",
+   "regs": {
+    "rt": 4,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "the load of the stored switch keeps 0 or 1 in this service byte"
   },
   {
    "constant": "TIO_STOCK_NOTIF_SVC_FOCUS_SECONDS",

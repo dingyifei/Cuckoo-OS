@@ -1,6 +1,6 @@
 /* Host test for src/notif-v1/notif_gone.c: which waiting cards are skipped once their notification is gone from the phone,
  * and that everything else is exactly stock's answer. The stock calls, the tick and the lock's state are stubs; the real
- * lock_notif_gone_any is in tests/notif_held_slot_test.c, the three calls in the image in tests/notif_gone_image_test.py. */
+ * lock_notif_gone_any is in tests/notif_held_slot_test.c, the two calls in the image in tests/notif_gone_image_test.py. */
 #include "notif-v1/notif_gone.h"
 #include <assert.h>
 #include <stdio.h>
@@ -8,16 +8,17 @@
 
 static uint32_t tick, cancelled;
 static unsigned cancels, asks, looks;
-static bool stock = true;
+static bool stock = true, text;
 static NotifGone block, *anchor = &block;
-static int service;
+static uint8_t service[0x220];
 static const void *asked;
 uint32_t stream_tick(void) { return tick; }
 void stock_ancs_cancel(uint32_t uid) { cancelled = uid; cancels++; }
-bool stock_notif_may_show(void *s, const void *item) { assert(s == &service); asked = item; asks++; return stock; }
+bool stock_notif_may_show(void *s, const void *item) { assert(s == service); asked = item; asks++; return stock; }
 NotifGone *lock_notif_gone_any(void) { looks++; return anchor; }
 
 static _Alignas(4) uint8_t item[0x21c];
+bool stock_notif_is_text(const void *n) { assert(n == item + TIO_STOCK_NOTIF_ITEM_DATA); return text; }
 /* a card in stock's queue: its kind, its UID in the string's short form (at most 10 characters), the tick it came at */
 static void card(uint8_t kind, const char *uid, uint32_t at) {
   size_t n = strlen(uid);
@@ -28,7 +29,7 @@ static void card(uint8_t kind, const char *uid, uint32_t at) {
   memcpy(item + TIO_STOCK_NOTIF_ITEM_UID + 1, uid, n);
   memcpy(item + TIO_STOCK_NOTIF_ITEM_TICK, &at, 4);
 }
-static bool ask(void) { return notif_gone_may_show(&service, item); }
+static bool ask(void) { return notif_gone_may_show(service, item); }
 /* skipped: the answer is no and stock is not asked */
 static bool skipped(uint8_t kind, const char *uid, uint32_t at) {
   unsigned a = asks;
@@ -43,7 +44,7 @@ static void removed(uint32_t uid, uint32_t at) {
   notif_gone_cancel(uid);
   assert(cancels == c + 1 && cancelled == uid);   /* stock's own cancel always runs, with the same number */
 }
-static void boot(void) { memset(&block, 0, sizeof block); anchor = &block; stock = true; tick = 1000; }
+static void boot(void) { memset(&block, 0, sizeof block); anchor = &block; stock = true; text = false; service[TIO_STOCK_NOTIF_SVC_TEXT_REPLY] = 0; tick = 1000; }
 
 static void burst(void) {
   boot();
@@ -71,7 +72,7 @@ static void times(void) {
   assert(skipped(1, "7", 4999) && skipped(1, "7", 5000));
   assert(!skipped(1, "7", 5001));   /* came after the removal: a new notification under a used number */
   assert(!skipped(1, "7", 0));      /* a card without a time */
-  /* a text held for its own message comes late, with the tick it first came at, 4 s before it was opened on the phone */
+  /* a card that had waited 4 s when it was opened on the phone */
   removed(8, 5000);
   assert(skipped(1, "8", 1000));
   /* the tick wraps while the card waits */
@@ -116,8 +117,18 @@ static void others(void) {
     unsigned l = looks;
     assert(!skipped(kind, "7", 1000) && looks == l);
   }
+  /* a text while message reply is on: also the one stock makes from the phone's notification, with the phone's number and
+   * the tick the text first came at, when its own message doesn't come */
+  text = true;
+  service[TIO_STOCK_NOTIF_SVC_TEXT_REPLY] = 1;
+  assert(!skipped(1, "7", 1000));
+  text = false;
+  assert(skipped(1, "7", 1000));   /* another app's notification */
+  text = true;
+  service[TIO_STOCK_NOTIF_SVC_TEXT_REPLY] = 0;
+  assert(skipped(1, "7", 1000));   /* message reply off */
   assert(!skipped(1, "", 1000) && !skipped(1, "7a", 1000) && !skipped(1, "-7", 1000));
-  /* message reply on: "map:" and the message's handle, short and (pointed to, longer than 10 characters) long */
+  /* a text made from its own message: "map:" and the message's handle, short and (pointed to, longer than 10 characters) long */
   assert(!skipped(1, "map:7", 1000));
   const uint32_t longform[3] = {33, 1, 0};   /* bit 0 set: size 1 and no text to follow: never followed */
   card(1, "", 1000);
@@ -148,7 +159,7 @@ int main(void) {
   no_block();
   puts("PASS notif_gone: a waiting card is skipped once its notification was removed on the phone after the card came, and "
        "only then: other numbers, a removal before the card, a card from before a disconnect, a wrapped tick, an old slot, "
-       "other kinds, map: and long UIDs, more than 32 removals and no lock state are stock's answer; stock's cancel runs for "
+       "other kinds, texts with message reply on, map: and long UIDs, more than 32 removals and no lock state are stock's answer; stock's cancel runs for "
        "every removal");
   return 0;
 }

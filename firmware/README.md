@@ -1,6 +1,6 @@
 # Cuckoo OS firmware
 
-> **EMU-ONLY-P723C: emulator only, not for any device.** This 1.0.7.22 port uses the TMG25 controls and Do Not Disturb overlay. It has no Bluetooth-core module and no head-motion support. The 1.0.7.22 newOnly block has 59 link.ld rows and 23 edits out of 50 total edits. It also holds the flash copy and the backup status word of TMG26, the Live Rewind lock rule, the rule that locking ends a Muse voice turn, the recorder list guard (a refused recordings list is set aside as `recordings_info.bad`, so the start does not crash), and the skipped notification cards; its size is written after the repin (10,138,312 bytes of main firmware before the guard, 101,688 of the 10,240,000 allowed free). The guard's source, module, AP and ZIP pins wait for the next `build.py --repin`. The release notes below describe the 1.0.6.11 base, not this emulator image.
+> **EMU-ONLY-P723C: emulator only, not for any device.** This 1.0.7.22 port uses the TMG25 controls and Do Not Disturb overlay. It has no Bluetooth-core module and no head-motion support. The 1.0.7.22 newOnly block has 60 link.ld rows and 22 edits out of 49 total edits. It also holds the flash copy and the backup status word of TMG26, the Live Rewind lock rule, the rule that locking ends a Muse voice turn, the recorder list guard (a refused recordings list is set aside as `recordings_info.bad`, so the start does not crash), and the skipped notification cards; its size is written after the repin (10,138,312 bytes of main firmware before the guard, 101,688 of the 10,240,000 allowed free). The guard's source, module, AP and ZIP pins wait for the next `build.py --repin`. The release notes below describe the 1.0.6.11 base, not this emulator image.
 
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
@@ -13,14 +13,14 @@ Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/O
 `src/notif-v1/notif_gone.c`, for stock 1.0.7.22. When several notifications come in a burst, stock shows their cards one after the other. A card that still waits its turn is now skipped when you have already opened or cleared its notification on the phone, or on another device that clears it there. Stock logs it as "item skipped by current conditions" and goes to the next one. The card on the lens always finishes its seconds.
 
 Everything else shows as in stock:
-- a text whose card was made from its own message, while message reply is on: stock doesn't know for sure which of the phone's notifications it is. When that message doesn't come, stock makes the card from the phone's notification, and that card can be skipped;
+- every text while message reply is on;
 - a card that came before the phone's link dropped, because the phone numbers its notifications anew on the next link. With the board guard off the glasses don't see the drop, and the number alone decides;
 - a card whose removal is older than the newest 32, after a long "Clear all";
 - a notification opened before its card arrived in the queue, a matter of milliseconds.
 
 Cards that stock drops while the glasses are folded, in Do Not Disturb, or busy with the assistant, captions or a similar page are not brought back.
 
-**Device check.** With an app other than Messages: send yourself two messages in quick succession and open the second on the phone while the first is on the lens. The second doesn't show. Then three in a row with nothing opened: all three show. Then switch the phone's Bluetooth off and on, and get two new messages: both show.
+**Device check.** With an app other than Messages (texts are skipped only while message reply is off): send yourself two messages in quick succession and open the second on the phone while the first is on the lens. The second doesn't show. Then three in a row with nothing opened: all three show. Then switch the phone's Bluetooth off and on, and get two new messages: both show.
 
 ## TMG26
 

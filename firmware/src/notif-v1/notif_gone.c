@@ -1,16 +1,15 @@
-/* notif_gone.h says what this is for. Stock's two functions below are the ones the three calls went to. */
+/* notif_gone.h says what this is for. Stock's two functions below are the ones the two calls went to. */
 #include <string.h>
 #include "stock_layout.h"
 #include "notif-v1/notif_gone.h"
 extern uint32_t stream_tick(void);
 extern void stock_ancs_cancel(uint32_t uid);
 extern bool stock_notif_may_show(void *service, const void *item);
+extern bool stock_notif_is_text(const void *notification);
 enum { KIND_NOTIFICATION = 1 };
 
-/* The item's UID when it is one of the phone's numbers. A card made from a text's own message (message reply on) has "map:"
- * and a handle there and keeps stock's answer: stock ties that handle to the phone's number only by the nearest time of
- * arrival, so with two texts in a row it may be the other text's number, and an unread text would be lost. A string that is
- * not in the short form (more than 10 characters) is no such number either. */
+/* The item's UID when it is one of the phone's numbers. A string that is not in the short form (more than 10 characters) is
+ * no such number. */
 static bool item_uid(const uint8_t *item, uint32_t *uid) {
   const uint8_t *s = item + TIO_STOCK_NOTIF_ITEM_UID;
   uint32_t n = s[0] >> 1, v = 0;
@@ -54,11 +53,16 @@ void notif_gone_cancel(uint32_t uid) {
   }
   stock_ancs_cancel(uid);
 }
+/* A text while message reply is on: stock holds it for its own message and then makes the card from that message or from the
+ * phone's notification, and ties the two together only by the nearest time of arrival. Both keep stock's answer. */
+static bool reply_text(const uint8_t *service, const uint8_t *item) {
+  return service[TIO_STOCK_NOTIF_SVC_TEXT_REPLY] && stock_notif_is_text(item + TIO_STOCK_NOTIF_ITEM_DATA);
+}
 bool notif_gone_may_show(void *service, const void *item) {
   const uint8_t *b = item;
   if (b[TIO_STOCK_NOTIF_ITEM_KIND] == KIND_NOTIFICATION) {
     const NotifGone *g = lock_notif_gone_any();
-    if (g && gone(g, b)) return false;
+    if (g && gone(g, b) && !reply_text(service, b)) return false;
   }
   return stock_notif_may_show(service, item);
 }
