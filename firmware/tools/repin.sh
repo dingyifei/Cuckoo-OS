@@ -52,6 +52,9 @@ if [[ -n $phone ]]; then
   [[ ${TURBO_OWNER_PHONE:-} == "$phone" ]] || stop "--phone $phone needs the owner's word that this candidate goes to the phone (docs/porting-flow.md): set TURBO_OWNER_PHONE=$phone only after the owner has said so"
 fi
 head0=$(git -C "$R" rev-parse HEAD)
+# Files that the next container reads are replaced by a rename, never overwritten in place: the plain build of TMG26's
+# first repin stopped in the new pins exactly where the old, shorter file had ended (2026-12-15; not reproduced since).
+put() { cat >"$1.tmp" && mv -f "$1.tmp" "$1"; }
 
 # 0. Preflight. The pins describe a commit: no tracked change anywhere, and nothing untracked or ignored under the
 # folders the build identity hashes (an untracked .h there is hashed too).
@@ -60,7 +63,7 @@ head0=$(git -C "$R" rev-parse HEAD)
 [[ -z $(git -C "$R" ls-files --others -- firmware/src firmware/include firmware/bth-v1) ]] || stop 'firmware/src, include or bth-v1 hold files git does not track (ignored ones count: the identity hashes them)'
 if [[ -n $label_arg ]]; then
   [[ $label_arg =~ ^TMG[0-9]+$ ]] || stop "--label takes a label such as TMG26, not $label_arg"
-  printf '%s\n' "$label_arg" >"$FW/RELEASE"
+  printf '%s\n' "$label_arg" | put "$FW/RELEASE" || { rm -f "$FW/RELEASE.tmp" || true; stop 'RELEASE was not written'; }
 fi
 L=$(tr -d '[:space:]' <"$FW/RELEASE")
 lower=$(printf '%s' "$L" | tr '[:upper:]' '[:lower:]')
@@ -70,6 +73,7 @@ lower=$(printf '%s' "$L" | tr '[:upper:]' '[:lower:]')
 pins_new=
 if [[ -n $phone && ! -e $R/ios-addon/firmware-pins-$phone.json ]]; then pins_new=$R/ios-addon/firmware-pins-$phone.json; fi
 restore() {
+  rm -f "$FW/build-inputs.json.tmp" "$FW/RELEASE.tmp" || true   # git checkout below writes new files, not into the old ones
   git -C "$R" checkout -q -- firmware/build-inputs.json firmware/RELEASE || true
   if [[ -n $phone ]]; then
     git -C "$R" checkout -q -- ios-addon/releases.json ios-addon/FirmwarePins.h $(git -C "$R" ls-files -- 'ios-addon/firmware-pins-*.json') || true
@@ -134,7 +138,7 @@ python3 -I "$FW/tools/repin_check.py" diff "$FW/build-inputs.json" "$D/repin/bui
 
 # 3. Copy the pins, then a plain build, which asserts every new pin, must give the same ZIP byte for byte. In --repin
 # mode build.py audits against the pins it has just made, so only this second build proves them.
-cp "$D/repin/build-inputs.pinned.json" "$FW/build-inputs.json"
+put "$FW/build-inputs.json" <"$D/repin/build-inputs.pinned.json" || stop 'the new pins were not written'
 bash "$FW/toolchain/build.sh" "$D/plain" >"$D/plain.log" 2>&1 || { tail -n 30 "$D/plain.log" >&2; stop "the plain build with the new pins failed: $D/plain.log"; }
 cmp "$D/repin/$ZIP" "$D/plain/$ZIP" || stop 'the plain build is not the --repin ZIP byte for byte'
 python3 -I "$FW/build.py" --stock "$STOCK" --audit "$D/plain/$ZIP" >"$D/audit.json" || stop "the audit of the plain build failed: $D/audit.json"
