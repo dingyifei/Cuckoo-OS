@@ -92,8 +92,14 @@ void native_snap(void *p){assert(p==app);if(snaps<4){snap_count[snaps]=*(uint32_
  * failed append un-adopts (fm_tiles_unadopt). The model does the hook's controller calls, in its order, and records the
  * appended count; it writes nothing to the menu object, as stock's rebuild writes no field this test reads. */
 static unsigned rebuilds,adopted,relabels,rebuild_count[8];static bool rebuild_fail;
-void m8_menu_rebuild(void *p){assert(p==app&&m8_tail(p)&&fm_tiles_busy());(void)fm_menu_rows();TTVisible v;fm_tile_snapshot(&v);if(fm_tiles_adopt(p,&v))adopted++;
+static void list_built(void *p){(void)fm_menu_rows();TTVisible v;fm_tile_snapshot(&v);if(fm_tiles_adopt(p,&v))adopted++;
  if(rebuilds<8)rebuild_count[rebuilds]=v.count;rebuilds++;if(rebuild_fail)fm_tiles_unadopt(p);}
+/* The shim at the rebuild's records call (trampolines.S m8_rebuild_shim) asks fm_tiles_hold first, for a rebuild of ours and
+ * for one stock starts itself (stock_asks: a connect, a disconnect, the phone's list, an app added or removed). */
+void m8_menu_rebuild(void *p){assert(p==app&&m8_tail(p)&&fm_tiles_busy()&&!fm_tiles_hold(p,detail_open));list_built(p);}
+static bool stock_asks(void){if(fm_tiles_hold(app,detail_open))return true;list_built(app);return false;}
+/* The controller's and the grid's timers, long enough for every wait to end. */
+static void ticks(void){for(int i=0;i<5;i++){timer.callback(&timer);fm_sync(app);}}
 void m8_menu_relabel(void){relabels++;}
 #endif
 int tdp_rnlink_send(unsigned business,const uint8_t *p,unsigned n,void *ctx){assert(business==15&&n==74&&!ctx);memcpy(reply_wire,p,n);return 0;}
@@ -137,6 +143,29 @@ int main(void){
  {fm_tiles_forget(app);unsigned rb=rebuilds;rebuild_fail=true;assert(fm_tiles_apply(app)&&rebuilds==rb+1);rebuild_fail=false;
   assert(!fm_tiles_apply(app)&&rebuilds==rb+1);fm_sync(app);assert(rebuilds==rb+1);fm_tiles_retry(app+4);assert(!fm_tiles_apply(app)&&rebuilds==rb+1);
   fm_tiles_retry(app);assert(fm_tiles_apply(app)&&rebuilds==rb+2&&fm_tile_count()==TT_MIN_VISIBLE);assert(!fm_tiles_apply(app)&&rebuilds==rb+2);}
+ /* Stock's own rebuild. No page up: it runs at once and nothing is left over. */
+ {unsigned rb=rebuilds;assert(!stock_asks()&&rebuilds==rb+1);ticks();assert(rebuilds==rb+1);
+  /* A page up: a drop, a return and the phone's list all wait, also over the timers, and the phone sees no pending order. */
+  detail_open=true;assert(stock_asks()&&stock_asks());ticks();assert(stock_asks()&&rebuilds==rb+1&&find()->held);
+  {TDSample s={0};tgr_runtime_snapshot(&s);assert(!(s.settings_flags&4u));}
+  /* The page closes with the screen off (a lock), then the screen comes on: once, from the controller's timer alone. */
+  awake=false;detail_open=false;ticks();assert(rebuilds==rb+1);awake=true;render_idle=false;ticks();assert(rebuilds==rb+1);render_idle=true;
+  timer.callback(&timer);assert(rebuilds==rb+2&&!find()->held);ticks();assert(rebuilds==rb+2);
+  /* The next show or sync runs it as well, once. */
+  detail_open=true;assert(stock_asks());detail_open=false;fm_tiles_retry(app);assert(fm_tiles_apply(app)&&rebuilds==rb+3);ticks();assert(rebuilds==rb+3);
+  /* Another page opens before the list is plain: it waits on. Stock asks again after the close: that one runs, none follows. */
+  detail_open=true;assert(stock_asks());awake=false;detail_open=false;ticks();detail_open=true;awake=true;ticks();assert(rebuilds==rb+3);
+  detail_open=false;assert(!stock_asks()&&rebuilds==rb+4);ticks();assert(rebuilds==rb+4);
+  /* A stored order waits with it: one rebuild for both. */
+  find()->pending=true;detail_open=true;assert(stock_asks());ticks();detail_open=false;ticks();assert(rebuilds==rb+5&&!find()->pending);
+  /* It does not wait for a show after a failed append, and a second failure does not repeat it. */
+  rebuild_fail=true;assert(!stock_asks()&&rebuilds==rb+6&&find()->failed);ticks();assert(rebuilds==rb+6);
+  detail_open=true;assert(stock_asks());detail_open=false;ticks();assert(rebuilds==rb+7&&find()->failed&&!find()->held);rebuild_fail=false;
+  fm_tiles_retry(app);assert(fm_tiles_apply(app)&&rebuilds==rb+8);
+  /* The menu goes while one waits: the next menu is built from the newest list, so nothing is kept. Not armed: never held. */
+  detail_open=true;assert(stock_asks());fm_tiles_forget(app);assert(!find()->held);
+  m8_tail_at(app)->canary=0;assert(!fm_tiles_hold(app,true)&&!find()->held);m8_tail_arm(app);
+  detail_open=false;assert(fm_tiles_apply(app)&&rebuilds==rb+9);ticks();assert(rebuilds==rb+9);}
 #else
  assert(fm_menu_rows()==3&&reads==6);unsigned before=reads;assert(fm_menu_rows()==3&&reads==before);*(uint32_t *)(app+TIO_STOCK_MENU_SELECTED)=TT_CAMERA;assert(fm_tiles_apply(app)&&snaps==2&&snap_count[0]==TT_ITEMS&&snap_count[1]==TT_ITEMS);assert(!fm_tiles_apply(app));
  r=request((TTCommand){.op=TT_QUERY,.request=2,.client=2});assert(r.result==TT_OK&&r.token==77&&reads==before+2);snaps=0;detail_open=true;
@@ -316,10 +345,14 @@ int main(void){
   reset();assert(tgr_knob_held(now_ms)==400&&!timer.user&&!find()&&allocations==0&&writes==0);   /* no control state: none made */
  }
  expected_knob=TK_CANCELED;
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ /* Nothing to remember it by (no controller, or its settings not loaded yet): stock's rebuild runs, page or not. */
+ reset();assert(!fm_tiles_hold(app,true)&&!find()&&allocations==0);assert(control()&&!fm_tiles_hold(app,true)&&!find()->held);
+#endif
  reset();fail_alloc=true;assert(fm_menu_rows()==3&&!timer.user&&reads==0&&fm_tile_count()==TT_ITEMS);reset();fail_timer=true;assert(fm_menu_rows()==3&&!timer.user&&allocations==1&&frees==1&&reads==0);reset();cycle=true;assert(!control()&&nexts==512&&allocations==0);cycle=false;
  {bool was=tgr_runtime_allowed();host_locked=true;assert(!tgr_runtime_allowed());host_locked=false;assert(tgr_runtime_allowed()==was);}   /* locked: no remote, lease or settings family */
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
- reset();puts("PASS native remote: production lazy load, bounded lookup, grant/write/readback, the active map through stock's rebuild (no menu write, failed-append retry), the relabel on a language change and native IO fault/progress handling; 6 module items (stock builds its own list), stock Navigation input allowed and Do Not Disturb refused, both encoder directions, busy encoder, keypad confirm/back, no rebuild of an unarmed menu; TMG23: no raw step over a held card (the LVGL step kept), both as before when the predicate is false, the calibration cancel of tgr_knob_held");return 0;
+ reset();puts("PASS native remote: production lazy load, bounded lookup, grant/write/readback, the active map through stock's rebuild (no menu write, failed-append retry), stock's own rebuild held while a module page is up and then run once, the relabel on a language change and native IO fault/progress handling; 6 module items (stock builds its own list), stock Navigation input allowed and Do Not Disturb refused, both encoder directions, busy encoder, keypad confirm/back, no rebuild of an unarmed menu; TMG23: no raw step over a held card (the LVGL step kept), both as before when the predicate is false, the calibration cancel of tgr_knob_held");return 0;
 #else
  reset();puts("PASS native remote: production lazy load, bounded lookup, grant/write/readback, safe active-map switch and native IO fault/progress handling; 14 items (8 stock + 6 module), stock Navigation input allowed and Do Not Disturb refused, both encoder directions, busy encoder, keypad confirm/back, no write to an unarmed menu; TMG23: no raw step over a held card (the LVGL step kept), both as before when the predicate is false, the calibration cancel of tgr_knob_held");return 0;
 #endif

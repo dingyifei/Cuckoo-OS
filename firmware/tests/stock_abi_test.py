@@ -64,7 +64,7 @@ NEW_ONLY_EDITS={'1.0.6.11':{'Call site board_show':'m8_hook_board_show','Initial
                             'Call site notif_layout_font':'notif_card_layout_thunk'},
                 # port-1 S4: the menu as a list of app records (steps 4b-4d) and the rows the 1.0.6.11 to 1.0.7.22 table
                 # retires and carries (DESIGN-TABLE-R2 section 6)
-                '1.0.7.22':{'Call site records (build)':'m8_records_shim','Call site records (rebuild)':'m8_records_shim',
+                '1.0.7.22':{'Call site records (build)':'m8_records_shim','Call site records (rebuild)':'m8_rebuild_shim',
                             'Call site tile':'m8_hook_tile','Entry trampoline label_key':'m8_hook_label_key',
                             'Call site launch_id':'m8_hook_launch_id','Entry trampoline knob':'m8_hook_knob',
                             'Entry trampoline show':'m8_hook_show','Entry trampoline hide':'m8_hook_hide',
@@ -78,6 +78,10 @@ NEW_ONLY_EDITS={'1.0.6.11':{'Call site board_show':'m8_hook_board_show','Initial
                             # the Live Rewind lock rule: the RecallController trigger entry (owner question 5 of the
                             # 1.0.7.22 device plan)
                             'Entry trampoline recall_trigger':'lock_hook_recall_trigger'}}
+# trampolines.S m8_rebuild_shim leaves stock's list rebuild from inside it. That is right only while stock's bytes from the
+# rebuild's entry to the records call are exactly these: push {r4,r5,r7,lr}; mov r4,r0; sub sp,#16; add r7,sp,#0; adds r0,r7,#4.
+REBUILD_PROLOGUE='b0b5044684b000af381d'
+REBUILD_LEAVE='\n1:\nadd sp,#16\npop {r4,r5,r7,pc}'
 FORMATS=('turboio-rebase-1','turboio-rebase-2')
 VERDICTS=('shift','changed')
 def load(path,name):
@@ -388,6 +392,9 @@ def main():
   want=('bw' if 'entry' in row else 'bl',NEW_ONLY_EDITS[spec['stockBase']][row['role']])
   assert (e['kind'],e['target'])==want,'newOnly edit %s: kind %s and target %s, not the reviewed %s and %s'%(row['role'],e['kind'],e['target'],*want)
   original=original+[e]
+  if e['target']=='m8_rebuild_shim':
+   assert row['context'][0].endswith(REBUILD_PROLOGUE),'m8_rebuild_shim: stock\'s rebuild no longer starts as its leave path undoes'
+   shim=(FW/'trampolines.S').read_text().split('\nm8_rebuild_shim:\n');assert len(shim)==2 and shim[1].split('\n\n')[0].endswith(REBUILD_LEAVE),'m8_rebuild_shim: its leave path is not the reviewed one'
  # The table leaving the tree's base, when it is committed (1.0.6.11 to 1.0.7.22 while the tree is still on 1.0.6.11):
  # the tree holds none of the edits it retires, and holds the former newOnly edits it carries (NEW_ONLY_EDITS) as
  # ordinary edits, after the others in block order, each at exactly the table's old site, before and pad.

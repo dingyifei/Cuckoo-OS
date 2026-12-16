@@ -66,6 +66,7 @@ enum { S_CTOR, S_SHOW, S_HIDE, S_DESTROY, S_WHEEL, S_EVENT, S_NAMES, S_DOTS, S_D
 #endif
 static unsigned stock_calls[S_COUNT];
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
+extern bool m8_hook_rebuild_held(void *);
 extern void m8_hook_records(M8Records *,void *),m8_hook_tile(void *,int),m8_hook_knob(int32_t,void *),m8_menu_rebuild(void *),m8_menu_relabel(void);
 extern const char *m8_hook_label_key(void *,int);
 extern bool m8_hook_launch_id(const char *);
@@ -292,6 +293,8 @@ bool fm_tiles_adopt(void *p,TTVisible *out){assert(p==app&&m8_tail(p));module_ca
 void fm_tiles_unadopt(void *p){(void)p;fprintf(stderr,"FAIL: the records append failed\n");abort();}
 void fm_tiles_retry(void *p){(void)p;module_calls++;}
 bool fm_tiles_apply(void *p){(void)p;module_calls++;return false;}
+static unsigned holds;   /* the answer is the controller's with loaded settings: held exactly while a page is up */
+bool fm_tiles_hold(void *p,bool page_up){assert(p==app&&m8_tail(p));module_calls++;holds++;return page_up;}
 #endif
 TDPNativePage *tdp_native_open(void *parent,uint32_t sid,TDPNativePage **owner){(void)parent;(void)sid;(void)owner;module_calls++;return NULL;}
 void tdp_native_retire(TDPNativePage *p){(void)p;module_calls++;}
@@ -388,6 +391,8 @@ static void unarmed_hooks(bool destroyed,bool broken){
   {uint8_t *motion=app+TIO_STOCK_MENU_MOTION;void *was,*me=app;memcpy(&was,motion+TIO_STOCK_MOTION_USER,sizeof was);
    memcpy(motion+TIO_STOCK_MOTION_USER,&me,sizeof me);knob_delta=0;ONCE(S_KNOB,m8_hook_knob(-37,motion));assert(knob_delta==-37&&knob_motion==motion);
    memcpy(motion+TIO_STOCK_MOTION_USER,&was,sizeof was);knob_delta=0;ONCE(S_KNOB,m8_hook_knob(41,motion));assert(knob_delta==41&&knob_motion==motion);}
+  /* a rebuild stock starts itself is never held for an unarmed menu */
+  SAME(assert(!m8_hook_rebuild_held(app)));
   /* stock's rebuild and relabel are not run for an unarmed menu */
   SAME(m8_menu_rebuild(app));SAME(m8_menu_relabel());
 #else
@@ -478,6 +483,10 @@ int main(void){
   /* the knob with no module page up: the routing, then stock's listener with the raw count, then the grid's sync */
   {uint8_t *motion=app+TIO_STOCK_MENU_MOTION;void *me=app;memcpy(motion+TIO_STOCK_MOTION_USER,&me,sizeof me);unsigned s=stock_calls[S_KNOB],mc=module_calls;
    m8_hook_knob(-37,motion);assert(stock_calls[S_KNOB]==s+1&&knob_delta==-37&&knob_motion==motion&&module_calls==mc+1);}
+  /* a rebuild stock starts itself: it runs with no module page up (no line), and is held (trace 151) while one is */
+  {unsigned h=holds,l=traces;assert(!m8_hook_rebuild_held(app)&&holds==h+1&&traces==l);
+   m8_tail(app)->page=(M8Page *)(void *)&list;assert(m8_hook_rebuild_held(app)&&holds==h+2&&traces==l+1&&trace_event==151&&trace_result==0);
+   m8_tail(app)->page=NULL;assert(!m8_hook_rebuild_held(app)&&holds==h+3&&traces==l+1);}
   /* stock's rebuild of the armed menu, and its relabel of the menu the manager holds (none when it holds none) */
   {unsigned r=stock_calls[S_REBUILD],l=stock_calls[S_LABELS];m8_menu_rebuild(app);m8_menu_relabel();assert(stock_calls[S_REBUILD]==r+1&&stock_calls[S_LABELS]==l+1);
    manager_holds(NULL);m8_menu_relabel();assert(stock_calls[S_LABELS]==l+1);manager_holds(app);}
@@ -595,7 +604,7 @@ int main(void){
          "no count edit: stock's own constructor count %u and -1 word checked; armed after an in-bounds constructor; refused for all 7 combinations of an overrun, "
          "a moved -1 word and the module's count %d (nothing written back), a smashed canary (event 142 once per show, from no other hook) and after destroy; "
          "on an unarmed menu show, hide, event, records, tile, label key, launch by id, knob and message call stock once and nothing of the module, wheel, rebuild and relabel nothing; "
-         "armed: records append the six module records after stock's in the adopted order (150/6), label keys and launch by id read the menu's own list; "
+         "armed: records append the six module records after stock's in the adopted order (150/6), stock's own rebuild is held while a module page is up (151), label keys and launch by id read the menu's own list; "
          "an overrun over the canary gives 141 with the fill bit and 142 at every show; "
          "a second and third lifecycle on the same block and on another address print 140/141 as a first one, arm with their own address's key and reach nothing of an earlier life\n",
          sizeof(M8NativeTail),(size_t)TIO_TAIL_OFFSET,(unsigned)TIO_STOCK_MENU_CTOR_COUNT,(int)TIO_MENU_ITEMS);

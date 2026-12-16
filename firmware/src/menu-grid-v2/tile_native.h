@@ -11,6 +11,9 @@ void fm_tiles_forget(void *);
 bool fm_tiles_adopt(void *,TTVisible *);
 void fm_tiles_unadopt(void *);
 void fm_tiles_retry(void *);
+/* Stock is about to rebuild the armed menu's list. page_up: a module page is open over it. True: not now, fm_tiles_apply
+ * runs it once when the menu is plain again. False: let it run (no page, or nothing here to remember it by). */
+bool fm_tiles_hold(void *,bool page_up);
 void m8_menu_rebuild(void *),m8_menu_relabel(void);
 #endif
 /* The two banks of the stored tile record (tile_files.inc). 1.0.7.22: the version-3 model has its own two files, so the

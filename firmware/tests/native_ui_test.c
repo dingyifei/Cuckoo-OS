@@ -349,6 +349,10 @@ int main(void){
  /* slot(), detail(), fm_menu_plain() as on 1.0.6.11: unarmed is busy and never plain; any open module page, service or tail page is busy. */
  unarmed=true;assert(!slot(app)&&detail(app)&&!fm_menu_plain(app));unarmed=false;assert(slot(app)==&nav&&!detail(app)&&fm_menu_plain(app));
  {bool *open[]={&camera_up,&apps_up,&nav_up,&music_up,&focus_up};for(unsigned i=0;i<5;i++){*open[i]=true;assert(detail(app)&&!fm_menu_plain(app));*open[i]=false;}}
+ /* The tail page (Display Test) needs no slot block: a menu whose slot block could not be allocated is busy under it as well. */
+ {static _Alignas(16) uint8_t page[64];tail_storage.page=(M8Page *)page;   /* detail() only tests the pointer */assert(detail(app)&&!fm_menu_plain(app));
+  tail_storage.navigation=NULL;assert(!slot(app)&&detail(app)&&!fm_menu_plain(app));
+  tail_storage.page=NULL;assert(!detail(app)&&fm_menu_plain(app));tail_storage.navigation=&nav;}
  build(9,ids,6,2);select_item(0);
  /* RD1 (P2): the grid's parent is the view manager's root, only for the manager's own menu, and only at least 540 x 220. Every other
   * case shows no overlay (trace 160), allocates nothing and leaves the stock list. The carousel layout (1) is stock's list: no controller. */

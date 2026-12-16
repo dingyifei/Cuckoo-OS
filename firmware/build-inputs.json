@@ -286,7 +286,7 @@
       "before": "f6f7e3fe",
       "role": "Call site records (rebuild)",
       "kind": "bl",
-      "target": "m8_records_shim",
+      "target": "m8_rebuild_shim",
       "pad": 0,
       "after": "87f35df9"
     },

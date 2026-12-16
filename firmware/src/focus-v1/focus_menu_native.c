@@ -39,7 +39,7 @@ static void *ptr(void *p,unsigned o){return p?*(void **)((uint8_t *)p+o):NULL;}
  * counts as busy, and the module view does nothing for it. */
 static M8NativeTail *tail(void *app){return m8_tail(app);}
 static TNNavSlot *slot(void *a){M8NativeTail *t=tail(a);return t?t->navigation:NULL;}
-static bool detail(void *app){M8NativeTail *t=tail(app);if(!t)return true;TNNavSlot *s=slot(app);return tc_native_visible(app)||tap_service_visible(app)||(s&&(tn_slot_visible(s)||tm_slot_visible(s->music)||tf_slot_visible(s->focus)||t->page));}
+static bool detail(void *app){M8NativeTail *t=tail(app);if(!t)return true;TNNavSlot *s=slot(app);return tc_native_visible(app)||tap_service_visible(app)||t->page||(s&&(tn_slot_visible(s)||tm_slot_visible(s->music)||tf_slot_visible(s->focus)));}
 bool fm_menu_plain(void *app){void *parent=ptr(app,TIO_STOCK_MENU_ROOT);return app&&parent&&!native_has_flag(parent,TIO_STOCK_OBJ_FLAG_HIDDEN)&&!detail(app)&&focus_screen_on();}
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
 extern const char *tio_lv_label_get_text(void *);

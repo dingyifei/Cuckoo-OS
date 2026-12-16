@@ -369,6 +369,8 @@ void m8_hook_show(void *app){if(!tail(app)){if(m8_tail_canary_broken(app))trace(
 /* ---- 1.0.7.22, port-1 step 4c (decision D22 (b)): the module tiles live in stock's own app list ----
  * records: every list stock builds (menu build and rebuild, the only two calls of its builder) gets the visible module
  *   tiles appended after stock's records, in the stored order (menu_records.h); an unarmed menu gets stock's list only.
+ * rebuild: stock rebuilds its list at every connect and disconnect, when the phone's list arrives and when an app is added
+ *   or removed. That deletes every child of the list's root, the open module page too, so with a page up it waits.
  * tile:    after stock draws a module record's tile (its placeholder image), the module's glyph replaces the image.
  * label:   stock asks for each record's label key; a module record answers with its name in the module's language, which
  *   stock's text lookup does not know and so shows as given.
@@ -403,6 +405,13 @@ void m8_hook_records(M8Records *out,void *app){
   (void)fm_menu_rows();TTVisible v;fm_tile_snapshot(&v);(void)fm_tiles_adopt(app,&v);   /* the stored order and hide mask */
   int r=m8_records_append(out,v.ids,v.count,port_stock_new,port_stock_delete);
   if(r<0){tail(app)->errors|=8u;fm_tiles_unadopt(app);}trace(150,r<0?255u:(unsigned)r);
+}
+/* Asked first at the rebuild's call site (trampolines.S m8_rebuild_shim): true leaves stock's rebuild undone for now. Several
+ * rebuilds asked for while a page is up become the one that fm_tiles_apply runs after it, and that one reads the newest
+ * list. fm_tiles_apply's own rebuild comes through here too, with no page up. */
+bool m8_hook_rebuild_held(void *app){
+  if(!tail(app)||!fm_tiles_hold(app,m8_page_up(app)))return false;
+  trace(151,0);return true;
 }
 /* A plain child object, as the 1.0.6.11 carousel made them: no theme style, not clickable, not scrollable. */
 static void *plain(void *parent,int w,int h){

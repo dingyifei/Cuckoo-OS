@@ -53,7 +53,7 @@ extern unsigned tgr_group_send(void *,uint32_t);
 extern void tgr_raw_wheel(const void *),tgr_sim_wheel(int);
 typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguageState language;TTState tiles;TTVisible active;void *menu_app;bool settings_loaded,pending,applying;TKState knob;unsigned synthetic_depth;
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
- bool failed;
+ bool failed,held;   /* held: a rebuild of stock's waits for the open module page (fm_tiles_hold) */
 #endif
 #if TIO_BOARD_STORE
  TBCfgBlock *board;   /* stage 4a: the stored record's block (heap, made once, never freed); NULL until the board or its family needs it */
@@ -170,16 +170,23 @@ bool fm_tiles_adopt(void *app,TTVisible *out){
 /* Keep the stored order pending after a failed append. Retry once per plain show, not on each sync. */
 void fm_tiles_unadopt(void *app){Control *c=find();if(c&&c->menu_app==app){c->pending=true;c->failed=true;}}
 void fm_tiles_retry(void *app){Control *c=find();if(c&&(!c->menu_app||c->menu_app==app))c->failed=false;}
+/* Stock's own rebuild, asked at its start (menu10.c m8_hook_rebuild_held). With no page up it runs now, and an older one
+ * that still waited is done with it. Without loaded settings fm_tiles_apply would never run it, so it runs now as well. */
+bool fm_tiles_hold(void *app,bool page_up){
+ Control *c=find();if(!m8_tail(app)||!c||!c->settings_loaded)return false;
+ c->held=page_up;return page_up;
+}
 extern bool fm_menu_plain(void *);
-/* Only over a plain menu (shown, no module page up, screen on): stock's rebuild deletes and redraws every tile. */
+/* Only over a plain menu (shown, no module page up, screen on): stock's rebuild deletes and redraws every tile. A held
+ * rebuild of stock's runs here too, once: the mark goes first, and it does not wait for the next show after a failed append. */
 bool fm_tiles_apply(void *app){
  if(!m8_tail(app)||!fm_menu_plain(app))return false;
- Control *c=find();if(!c||!c->settings_loaded||c->applying||c->failed||(!c->pending&&c->menu_app==app))return false;
- c->applying=true;m8_menu_rebuild(app);c->applying=false;return true;
+ Control *c=find();if(!c||!c->settings_loaded||c->applying||(!c->held&&(c->failed||(!c->pending&&c->menu_app==app))))return false;
+ c->held=false;c->applying=true;m8_menu_rebuild(app);c->applying=false;return true;
 }
 #endif
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
-void fm_tiles_forget(void *app){Control *c=find();if(c&&c->menu_app==app){tk_cancel(&c->knob,stream_tick());c->failed=false;c->menu_app=NULL;c->pending=true;TTConfig defaults;tt_default(&defaults);tt_compact(&defaults,&c->active);}}
+void fm_tiles_forget(void *app){Control *c=find();if(c&&c->menu_app==app){tk_cancel(&c->knob,stream_tick());c->failed=c->held=false;c->menu_app=NULL;c->pending=true;TTConfig defaults;tt_default(&defaults);tt_compact(&defaults,&c->active);}}
 #else
 void fm_tiles_forget(void *app){Control *c=find();if(c&&c->menu_app==app){tk_cancel(&c->knob,stream_tick());c->menu_app=NULL;c->pending=true;TTConfig defaults;tt_default(&defaults);tt_compact(&defaults,&c->active);}}
 #endif
@@ -208,7 +215,13 @@ static void tick(void *t){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_US
 #if TIO_BOARD_STORE
  if(c)board_tick(c);   /* stage 4a: the token's expiry, and the 10 s load retry while the store is not ready */
 #endif
- if(c){bool ok=allowed();tk_poll(&c->knob,stream_tick(),ok&&c->menu_app&&fm_menu_plain(c->menu_app));if(!input_allowed()||(uint32_t)(stream_tick()-c->gate.seen)>15000)memset(&c->gate,0,sizeof c->gate);if(!ok||(uint32_t)(stream_tick()-c->menu.issued)>120000)c->menu.token=0;if(!ok||(uint32_t)(stream_tick()-c->tiles.issued)>120000)c->tiles.token=0;}}
+ if(c){bool ok=allowed();tk_poll(&c->knob,stream_tick(),ok&&c->menu_app&&fm_menu_plain(c->menu_app));if(!input_allowed()||(uint32_t)(stream_tick()-c->gate.seen)>15000)memset(&c->gate,0,sizeof c->gate);if(!ok||(uint32_t)(stream_tick()-c->menu.issued)>120000)c->menu.token=0;if(!ok||(uint32_t)(stream_tick()-c->tiles.issued)>120000)c->tiles.token=0;}
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ /* A held rebuild when the page has closed: the grid's own timer is quicker, but the carousel layout has none, and most
+  * pages close without an fm_sync. fm_sync runs it only over a plain menu. */
+ if(c&&c->held&&c->menu_app)fm_sync(c->menu_app);
+#endif
+}
 /* The input device of an LVGL type (2 = the keypad, 4 = the encoder) is tio_indev_of_type (notif-v1/notif_card_up.c), the
  * same 16-step walk this file had, shared with the knob paging callback. */
 /* Raw counts for one remote step. In the launcher the menu hook (m8_hook_wheel) steps one item per D raw counts itself, and so do the TIO pages

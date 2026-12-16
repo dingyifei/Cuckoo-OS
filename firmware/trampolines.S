@@ -163,6 +163,28 @@ stream_register_shim:
 m8_records_shim:
 mov r1,r4
 b.w m8_hook_records
+@ The records call site of stock's rebuild only. Stock empties the list's root right after it, and a module page is a child
+@ of that root, so the question "may it run now?" is asked here, before stock has changed anything. No: this leaves stock's
+@ rebuild for it, straight to its caller, with the end of stock's own function: its 16 bytes of locals dropped and its
+@ push {r4,r5,r7,lr} undone (its whole prologue is pinned as this site's context before, build-inputs.json newOnly;
+@ stock_abi_test.py holds the two together). Neither of its two callers uses a result, a flag or r0-r3 after it. The out
+@ vector is still unwritten there, so nothing needs freeing. Yes: the records hook, as at the build.
+.balign 2
+.global m8_rebuild_shim
+.type m8_rebuild_shim,%function
+.thumb_func
+m8_rebuild_shim:
+push {r0,lr}
+mov r0,r4
+bl m8_hook_rebuild_held
+cmp r0,#0
+pop {r0,lr}
+bne 1f
+mov r1,r4
+b.w m8_hook_records
+1:
+add sp,#16
+pop {r4,r5,r7,pc}
 
 @ PIN lock gates (TMG13). Each stock entry above jumps here (build-inputs.json, Entry trampoline <name>). The gate saves
 @ r0-r3 (the stock arguments) and r4 (eight-byte stack alignment) with lr, so stack arguments stay where stock expects
