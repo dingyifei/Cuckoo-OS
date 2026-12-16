@@ -78,6 +78,24 @@ The result is COMPLETE, INCOMPLETE, ABSENT or READ ERROR. See [the tool's README
 
 **When a piece was cut off.** The phone's receiver waits for the rest of it and takes later messages as that rest, until enough bytes came, or a message arrives that fits in one Bluetooth packet, or the link is reconnected. Notifications and other answers can be lost meanwhile. The glasses' own "ended" message after 30 seconds is short enough to clear it on a normal link. If the phone shows no answer, it asks the owner to reconnect.
 
+## Before stock 1.0.7.22 is installed
+
+The glasses keep two copies of their installer, A and B. The firmware page of C40 asks which one is in use before it authorizes RayNeo's 1.0.7.22 on glasses that report 1.0.6.11. The answer is a 512-byte record in region 7 at 0x180000, read the same way as a flash copy.
+
+| Result | What the page does |
+|---|---|
+| A | The install can be authorized |
+| B, or unclear | Nothing is installed. Stop and send a screenshot |
+| The glasses answered, but their firmware cannot read the record | Stop. 1.0.7.22 is installed only over TMG26 |
+| Not read, or the glasses have not answered yet | Wait, then tap Read |
+
+- An answer counts for one connection, one pair of glasses and one authorization. After a drop, a new connection or a cancelled authorization it is read again. An authorization that was not used yet ends with the connection too. A running transfer does not.
+- A drop that RayNeo AI reports with no event at all is not noticed until the next connection event.
+- Glasses that said on this connection that they run exactly 1.0.7.22 are not asked.
+- RayNeo AI 1.0.37 runs none of our features, so this reading has its own narrow way to the glasses: only the exact requests of the reading go out, only its own replies and its own file are taken, and only while it runs. The wire log does not keep the file.
+
+The code is `ios-addon/InstallerCheck.m`; the question stands in `TIOOTAFlashAuthorize` (`ios-addon/ExperimentalOTAFlash.m`).
+
 ## Open check on the glasses
 
 A voice recording, Lifelog or a call during a copy: neither side has a rule for it, and no run has tried it. Until it has been tried, do not record during a copy.
