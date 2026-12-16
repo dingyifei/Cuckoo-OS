@@ -11,7 +11,7 @@
 #define TIO_FEATURES(X) \
     X(base,             YES, YES) /* wizard, language of our pages, wire log, about, developer, hook status, codes */ \
     X(status,           YES, YES) /* Glasses runtime: the status question, from a tap */ \
-    X(runtimeTools,     YES, NO)  /* Glasses runtime: calibration and collection */ \
+    X(runtimeTools,     YES, YES)  /* Glasses runtime: calibration and collection */ \
     X(pages,            YES, NO)  /* Home, Glasses, Settings and Developer instead of one plain list */ \
     X(flashCopy,        YES, NO)  \
     X(clench,           YES, NO)  \

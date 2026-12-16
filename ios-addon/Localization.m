@@ -1630,7 +1630,7 @@ static const TIOStringRow Rows[]={
     {"runtime.bluetooth","Bluetooth","蓝牙"},
     {"runtime.bluetooth.spare","Running on the spare Bluetooth file","正在使用备用蓝牙文件运行"},
     {"runtime.bluetooth.spareOlder","Running on the spare Bluetooth file when last read, %@","上次读取时（%@）正在使用备用蓝牙文件运行"},
-    {"runtime.recorder.footer","Refresh status sends one small file to the glasses. Only glasses with Cuckoo OS firmware answer it. Do not use it while you record the original firmware or just before you flash.","“刷新状态”会向眼镜发送一个小文件，只有装有 咕咕OS 固件的眼镜才会回答。记录原厂固件期间或刷写之前请勿使用。"},
+    {"runtime.recorder.footer","Refresh status sends one small file to the glasses. Only glasses with Cuckoo OS firmware answer it. Once they have, this page shows the rest.","“刷新状态”会向眼镜发送一个小文件，只有装有 咕咕OS 固件的眼镜才会回答。眼镜回答后，此页面会显示其余内容。"},
     {"runtime.recorder.intro","Shows what the glasses last answered. Nothing is asked until you tap Refresh status.","显示眼镜最近一次的回答。点按“刷新状态”之前不会询问眼镜。"},
     {"subtitle-hud-v1.1\n%@ · %@\n预览样本：%@ 退出格式：%@\n已发%lu段 · 字幕音频消息%lu\n建立起计时%ld秒（不是镜片亮屏计时）","subtitle-hud-v1.1\n%@ · %@\nPreview sample: %@ Exit format: %@\nSent %lu segments · Caption audio messages %lu\nSession age %ld sec (not glasses screen-on time)",NULL},
     {"subtitleHUD.footer.leaveStops","Leaving the app stops the test, even briefly for Control Center or a call.","离开 App 会停止测试，即使只是短暂打开控制中心或接听电话。"},

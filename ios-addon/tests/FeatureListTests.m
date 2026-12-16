@@ -25,15 +25,17 @@ int main(void) { @autoreleasepool {
     for (id host in @[@"ios1037", @"ios1021-download", @"ios1037-download", @"ios1021 ", @""]) assert(TIOHostAsksFirstForProfile(host));
     assert(TIOHostAsksFirstForProfile(nil));
     // The exact list for 1.0.37. Whoever switches a name on changes this line too.
-    assert([on isEqual:([NSSet setWithArray:@[@"base", @"status"]])]);
+    assert([on isEqual:([NSSet setWithArray:@[@"base", @"status", @"runtimeTools"]])]);
     // Off in C41 for good.
     for (NSString *never in @[@"tray", @"todoCreate", @"imageUpload", @"listHold"]) assert([names containsObject:never] && ![on containsObject:never]);
     // A number outside the list is off and has no name.
     for (NSNumber *n in @[@(-1), @(TIOFeatureCount), @(NSIntegerMax)]) assert(!TIOFeatureOnForProfile(n.integerValue, @"ios1021") && !TIOFeatureName(n.integerValue));
     // The running host is asked once; a later change of the answer changes nothing.
-    assert(TIOFeatureOn(TIOFeature_status) && !TIOFeatureOn(TIOFeature_music) && TIOHostAsksFirst() && Asked == 1);
-    assert([TIOFeatureNamesOn() isEqual:@"base,status"]);
+    assert(TIOFeatureOn(TIOFeature_status) && !TIOFeatureOn(TIOFeature_tray) && TIOHostAsksFirst() && Asked == 1);
+    NSMutableArray *listed = [NSMutableArray new];
+    for (TIOFeature f = 0; f < TIOFeatureCount; f++) if ([on containsObject:TIOFeatureName(f)]) [listed addObject:TIOFeatureName(f)];
+    assert([TIOFeatureNamesOn() isEqual:[listed componentsJoinedByString:@","]]);
     Host = @"ios1021";
-    assert(!TIOFeatureOn(TIOFeature_music) && Asked == 1);
+    assert(!TIOFeatureOn(TIOFeature_tray) && Asked == 1);
     puts("FeatureListTests: PASS");
 } return 0; }
