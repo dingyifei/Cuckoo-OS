@@ -204,6 +204,10 @@
       "status": "run",
       "group": "coordinates"
     },
+    "tests/MenuFastTurnsPageTests.m": {
+      "status": "run",
+      "group": "menu-fast-turns-page"
+    },
     "tests/NavigationReconnectTests.m": {
       "status": "run",
       "group": "navigation-reconnect",

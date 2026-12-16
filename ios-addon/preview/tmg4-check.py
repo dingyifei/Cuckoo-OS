@@ -14,7 +14,7 @@ LANGS=('en','zh-Hans')
 APPEARANCES=('light','dark')
 STANDARD_SIZE='UICTContentSizeCategoryL'
 AX_SIZE='UICTContentSizeCategoryAccessibilityXXXL'
-KNOB_STEP_SCREENS=('knob-tmg9','knob-tmg9-confirmed','knob-tmg9-failed','knob-tmg9-sending','knob-tmg9-left','knob-tmg8')
+KNOB_STEP_SCREENS=('knob-tmg9','knob-tmg9-confirmed','knob-tmg9-failed','knob-tmg9-sending','knob-tmg9-left','knob-tmg8','knob-fast','knob-fast-saved','knob-fast-late')
 TABLE_SCREENS=('tiles','tiles-v2','tiles-v3','runtime','knob')
 # Screens whose navigation title is localized today; the others only assert the process language.
 BENCH_SCREENS=('push-testBench','bench-lyrics','bench-song','bench-card','bench-timer')
@@ -276,8 +276,13 @@ MENU_FIXTURES={'layout':(0,True,None,('off','6.7')),'layout-tmg7':(2,False,None,
     'knob-tmg9-failed':(0,True,None,('on',450,'4.4','notSaved',True)),'knob-tmg9-sending':(0,True,None,('on',450,'4.4','sending',False)),
     # 450 tapped and the page left before the tap settled: the page opened in its place reads 450 from the glasses, so the tap was sent on leaving.
     'knob-tmg9-left':(0,True,None,('on',450,'4.4',None,True)),
+    'knob-fast':(0,True,None,('on',400,'5.0',None,True)),'knob-fast-saved':(0,True,None,('on',400,'5.0',None,True)),
+    # The first read failed (Not read); the page's second read brought the layout, so that line is gone.
+    'knob-fast-late':(0,True,None,('on',400,'5.0',None,True)),
     'layout-10722':(0,True,None,('on',400,'5.0',None,True)),'layout-10722-rows':(2,True,None,('on',400,'5.0',None,True)),
     'layout-unknown':(2,True,None,('on',400,'5.0',None,True))}
+# The fast-turns row under the wheel step: (level word, save state). Any other screen: the reason the wheel step has, or newer firmware.
+FAST_FIXTURES={'knob-fast':('fastNormal',None),'knob-fast-saved':('fastStrong','saved'),'knob-fast-late':('fastNormal',None)}
 # What the lens preview's summary says besides the layout: the tile in focus, or that the tiles were not read. layout-unread has only the
 # stock tiles of 1.0.6.11, because no order was read. layout-10722 hides Music, so RayNeo's first tile is in focus, under its new name.
 MENU_FOCUS={'layout-10722':{'en':'Voice Memo focused','zh-Hans':'焦点在录音'},'layout-unread':{'en':'Recorder focused','zh-Hans':'焦点在录音'},'layout-unknown':{'en':'apps not read yet','zh-Hans':'应用尚未读取'}}
@@ -289,9 +294,9 @@ MENU_TILES={'layout-10722':STOCK_10722+[12,11,10,8,7],'layout-10722-rows':STOCK_
 # The wheel's words on 1.0.7.22 and on glasses of unknown version (GlassesVersion.h): the footer, and on 1.0.7.22 the items per turn.
 MENU_FOOTER_ANY={'en':'Smaller steps move faster; on Strix OS 1.0.7.22 only inside Cuckoo pages.','zh-Hans':'步长越小，移动越快；在 Strix OS 1.0.7.22 上只在咕咕页面内有效。'}
 MENU_PER_TURN_PAGES={'en':'inside Cuckoo pages','zh-Hans':'在咕咕页面内'}
-MENU_WORDS={'en':{'layout':'Layout','wheel':'Wheel','tiles':'Tiles','step':'Wheel step','items':'items per turn','footer':'Smaller steps move the menu faster.','needs':'Needs newer firmware',
+MENU_WORDS={'en':{'layout':'Layout','wheel':'Wheel','tiles':'Tiles','step':'Wheel step','fast':'Fast turns','fastNormal':'Normal','fastStrong':'Strong','items':'items per turn','footer':'Smaller steps move the menu faster.','needs':'Needs newer firmware',
                   'carousel':'Carousel needs newer firmware.','unread':'Not read yet','tileRow':'Tile order and visibility','saved':'Saved on the glasses','notSaved':'Not saved','sending':'Sending…','notRead':'Not read'},
-    'zh-Hans':{'layout':'布局','wheel':'滚轮','tiles':'入口','step':'滚轮步长','items':'每圈约','footer':'步长越小，菜单移动越快。','needs':'需要更新的固件',
+    'zh-Hans':{'layout':'布局','wheel':'滚轮','tiles':'入口','step':'滚轮步长','fast':'快速转动','fastNormal':'标准','fastStrong':'强','items':'每圈约','footer':'步长越小，菜单移动越快。','needs':'需要更新的固件',
                'carousel':'轮播需要更新的眼镜固件。','unread':'尚未读取','tileRow':'入口顺序与显示','saved':'已保存到眼镜','notSaved':'未保存','sending':'正在发送…','notRead':'未能读取'}}
 def check_layout(screen,report,lang,stem,size):
     """The lens preview, the layout segments with their save line, the wheel step as one setting row and the tile order row. The first two
@@ -299,7 +304,7 @@ def check_layout(screen,report,lang,stem,size):
     selected,carousel,line,wheel=MENU_FIXTURES[screen];w=MENU_WORDS[lang];tag=' in '+str(stem);sections=report['sections']
     facts=report['layout'];kit={};[kit.setdefault(f['id'],[]).append(f) for f in report['kit']]
     assert report['controllerClass']=='TIOMenuLayoutUI','not the Menu and wheel page'+tag+': '+report['controllerClass']
-    assert [[r['id'] for r in s['rows']] for s in sections]==[['layout-lens'],['layout-choice'],['knob-step'],['layout-tiles']],'rows'+tag
+    assert [[r['id'] for r in s['rows']] for s in sections]==[['layout-lens'],['layout-choice'],['knob-step','knob-fast'],['layout-tiles']],'rows'+tag
     assert [s['title'] for s in sections]==['',w['layout'],w['wheel'],w['tiles']],'group titles'+tag+': '+str([s['title'] for s in sections])
     assert 'segments' in facts and 'preview' in facts,'no layout segments or lens preview on screen'+tag
     segments=facts['segments']
@@ -352,6 +357,10 @@ def check_layout(screen,report,lang,stem,size):
         if size==STANDARD_SIZE:assert len(shown)==(1 if state=='notSaved' else 0),'Retry only when the step is not saved'+tag
         else:assert len(shown)<=(1 if state=='notSaved' else 0),'Retry only when the step is not saved'+tag
     assert (MENU_PER_TURN_PAGES[lang] in label)==now,'items per turn inside our pages only on 1.0.7.22'+tag+': '+label
+    fast=sections[2]['rows'][1];level=FAST_FIXTURES.get(screen)
+    assert fast.get('axLabel')==w['fast'],'fast turns row'+tag+': '+str(fast.get('axLabel'))
+    if level:assert fast['enabled'] and fast['axValue']==', '.join([w[level[0]]]+([w[level[1]]] if level[1] else [])),'fast turns value and state'+tag+': '+fast['axValue']
+    else:assert fast['enabled'] is False and fast['axValue']==w['unread' if wheel[0]=='unread' else 'needs'],'fast turns need newer firmware on these glasses'+tag+': '+fast['axValue']
     tiles=sections[3]['rows'][0]
     assert tiles['axLabel']==w['tileRow'] and tiles['accessory']==1 and tiles['axButton']==1 and tiles['enabled'],'tile order row'+tag
     text=' '.join([report['screen'],footer,facts.get('preview','')]+[s['title']+' '+s['footer'] for s in sections]+[str(r.get(k) or '') for s in sections for r in s['rows'] for k in ('title','status','axLabel','axValue')])
@@ -879,7 +888,7 @@ INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','W
                                'zh-Hans':('设置',['回答方式','自有模型','联网搜索','关于我','朗读回答','暂停音乐','保存智记文字','对话上下文'],'完成')},
               'info-clenchLab':{'en':('Clench Lab',['Lab sessions'],'Done'),'zh-Hans':('咬合实验',['实验记录'],'完成')},
               'info-knowledge':{'en':('Knowledge & agents',['Connect your knowledge'],'Done'),'zh-Hans':('知识库与 Agent',['连接你的知识'],'完成')},
-              'info-menuLayout':{'en':('Menu and wheel',['Layout','Wheel step','Tile order and visibility','Picture'],'Done'),'zh-Hans':('菜单与滚轮',['布局','滚轮步长','入口顺序与显示','示意图'],'完成')},
+              'info-menuLayout':{'en':('Menu and wheel',['Layout','Wheel step','Fast turns','Tile order and visibility','Picture'],'Done'),'zh-Hans':('菜单与滚轮',['布局','滚轮步长','快速转动','入口顺序与显示','示意图'],'完成')},
               'info-flashDump':{'en':('Flash copy',['What it is','Order and time','What it changes','What it leaves out','During a copy','When it does not run','Checking the backup','Privacy','If the glasses drop'],'Done'),
                                 'zh-Hans':('闪存副本',['这是什么','顺序和时间','会改变什么','不包含什么','复制期间','何时不会运行','检查备份','隐私','眼镜断开时'],'完成')},
               'info-diagnosticsRuntime':{'en':('Glasses runtime',['Recovery backup','What is checked','After an update','Spare Bluetooth file','Backup complete'],'Done'),

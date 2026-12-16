@@ -14,6 +14,13 @@ void TIOMenuLayoutSetCapsSource(TIOGlassesCapsSource source);
 @property(nonatomic,readonly) BOOL glassesReportTMG8Caps;
 /* YES when the connected glasses report the TMG9 caps bit (TD_CAP_KNOB_DETENT). A layout SET may carry the knob detent D only then. */
 @property(nonatomic,readonly) BOOL glassesReportTMG9DetentCaps;
+/* YES when the connected glasses report TD_CAP_KNOB_FAST. Only then is the fast-turn setting asked for or written. */
+@property(nonatomic,readonly) BOOL glassesReportFastTurnCaps;
+/* The fast-turn level (menu_config.h TML_FAST_*) these glasses last confirmed, -1 while none is known. */
+@property(nonatomic,readonly) NSInteger fastTurns;
+/* YES when these glasses report the setting, their level is not known and the link is free: the status sample came after the read that would
+ * have asked for the level, so one more query brings it. */
+@property(nonatomic,readonly) BOOL fastTurnsUnread;
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send;
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock caps:(TIOGlassesCapsSource)caps send:(BOOL(^)(NSData *))send;
 - (void)query:(void(^)(void))done;
@@ -22,6 +29,9 @@ void TIOMenuLayoutSetCapsSource(TIOGlassesCapsSource source);
  * TMG9 peer: any other peer, or a D outside the range, is refused before anything is encoded or sent. The glasses' reply confirms the layout only; the
  * new D is confirmed by reading the status "detent" back (TDGlassesDetent). */
 - (void)chooseDetent:(NSUInteger)detent done:(void(^)(void))done;
+/* Writes the fast-turn level with the layout the glasses confirmed, which it re-sends, as chooseDetent: does. The reply carries the level the
+ * glasses stored, so fastTurns afterwards is the confirmation. Refused before anything is sent for glasses without the capability. */
+- (void)chooseFastTurns:(NSUInteger)level done:(void(^)(void))done;
 - (BOOL)consume:(NSDictionary *)event;
 - (void)cancel;
 @end

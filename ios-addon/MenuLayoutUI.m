@@ -162,6 +162,13 @@ typedef NS_ENUM(NSUInteger,TIOMenuLayoutSave){TIOMenuLayoutSaveNone,TIOMenuLayou
 @property(nonatomic,strong) UITableViewCell *wheelCell; /* kept: configured again in place, a tap that has not settled stays (TIOKitStepperRow) */
 @property(nonatomic,weak) UIStepper *stepper;
 @property(nonatomic,copy) NSString *wheelDrawn; /* what the wheel row last showed, so a tick that changes nothing leaves it (and VoiceOver focus) alone */
+/* Fast turns: the level the glasses confirmed (TIOMenuLayoutLink fastTurns), or the one being written. */
+@property(nonatomic,strong) UITableViewCell *fastCell;
+@property(nonatomic) NSInteger fastPick; /* the level chosen here that the glasses have not confirmed, -1 none */
+@property(nonatomic) BOOL fastWaits; /* chosen in the list page, which covers this one: sent once this page has read the glasses again */
+@property(nonatomic) TIOKitSaveState fastSave;
+@property(nonatomic,copy) NSString *fastDrawn;
+@property(nonatomic) BOOL fastRead; /* this visit has read the glasses once more for the level (readFast) */
 @property(nonatomic) BOOL away; /* covered by a page pushed over it (Tile order): a settled step waits until this page is back */
 @property(nonatomic,copy) TIOGlassesSystem(^system)(void); /* the Strix OS the glasses run, which picks the page's texts */
 @property(nonatomic) TIOGlassesSystem drawnSystem; /* the one the texts on the page were picked for */
@@ -173,6 +180,7 @@ typedef NS_ENUM(NSUInteger,TIOMenuLayoutSave){TIOMenuLayoutSaveNone,TIOMenuLayou
 enum {SectionPreview,SectionLayout,SectionWheel,SectionTiles,SectionCount};
 static const double CountsPerTurn=2000; /* the board estimate the items-per-turn figure is based on */
 static NSUInteger ValidDetent(uint32_t d){return tml_detent_valid(d)?d:0;}
+static NSString *FastName(NSInteger level){return level==TML_FAST_OFF?TIOText(@"menu.wheel.fast.off"):level==TML_FAST_NORMAL?TIOText(@"menu.wheel.fast.normal"):level==TML_FAST_STRONG?TIOText(@"menu.wheel.fast.strong"):TIOText(@"menu.wheel.unread");}
 static NSString *MenuFormat(NSString *key,...){va_list args;va_start(args,key);NSString *value=[[NSString alloc]initWithFormat:TIOText(key) arguments:args];va_end(args);return value;}
 /* "5.0 items per turn": one item per D counts, about 2000 / D items per turn. */
 static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?MenuFormat(TIOGlassesTextKey(/*i18n:id*/@"menu.wheel.perTurn",system),[NSString stringWithFormat:@"%.1f",CountsPerTurn/detent]):nil;}
@@ -195,16 +203,17 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
  self.layoutBox=[[UIStackView alloc]initWithArrangedSubviews:@[TIODesignSegmentedChoice(self.segments,TIOText(@"tmg8.layout.header")),self.saveLine]];self.layoutBox.axis=UILayoutConstraintAxisVertical;self.layoutBox.spacing=TIOSpace2;self.layoutBox.translatesAutoresizingMaskIntoConstraints=NO;
  self.step=[[TIOKnobStep alloc]initWithLink:self.link reported:^uint32_t{typeof(self) s=weak;return s.detent?s.detent():0;} refresh:^BOOL{typeof(self) s=weak;return s.refreshCaps?s.refreshCaps():NO;} clock:^double{return NSProcessInfo.processInfo.systemUptime;}];
  self.wheelCell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+ self.fastCell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];self.fastPick=-1;
  TIOAttachInfo(self,TIOText(@"hub.row.menuLayout"),[self infoText]);
  /* A real background cancels the reads (Link and TileLink); refresh only if this page is back on screen. */
  self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:nil back:^{typeof(self) s=weak;if(s.tilesVisible&&s.view.window)[s refresh];}];
  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(linkChanged) name:TIOProtocolLinkDidChangeNotification object:nil];
- [self render];[self configureWheel];
+ [self render];[self configureWheel];[self configureFast];
 }
 /* An update restarts the glasses: an answer from before the link dropped says nothing about the next one (as in GlassesVersion.m). Nothing is asked here. */
 - (void)linkChanged{if(TIOProtocolLinkState()==TIOProtocolLinkUp)return;self.tilesAnswered=NO;[self render];}
 - (void)viewWillAppear:(BOOL)animated{
- [super viewWillAppear:animated];self.away=NO;[self refresh];
+ [super viewWillAppear:animated];self.away=NO;self.fastRead=NO;[self refresh];
  __weak typeof(self) w=self;[self.poll invalidate];self.poll=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){[w tick];}];
 }
 - (void)viewDidAppear:(BOOL)animated{
@@ -230,7 +239,7 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
 - (void)refresh{
  BOOL reads=!self.link.busy; /* a busy link answers at once without reading: that is not this page's read */
  __weak typeof(self) w=self;
- [self.link query:^{typeof(self) s=w;if(reads)s.saved=s.link.rows?TIOMenuLayoutSaveNone:TIOMenuLayoutSaveUnread;[s sync];[s render];[s.tableView reloadData];[s askCaps];[s resumeStep];[s refreshTiles];}];self.tilesWanted=YES;[self render];[self.tableView reloadData];[self refreshTiles];
+ [self.link query:^{typeof(self) s=w;if(reads)s.saved=s.link.rows?TIOMenuLayoutSaveNone:TIOMenuLayoutSaveUnread;[s sync];[s render];[s.tableView reloadData];[s askCaps];[s resumeStep];[s sendFast];[s refreshTiles];}];self.tilesWanted=YES;[self render];[self.tableView reloadData];[self refreshTiles];
 }
 /* Starts only while the layout link is idle (tick tries again), so the tile questions are not sent on top of a layout question or write. */
 - (void)refreshTiles{
@@ -251,7 +260,7 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
 /* The status sample that carries the caps bit goes stale (TDGlassesCapsFreshSeconds); ask again well before, so the Carousel segment does not flip off on a long visit. */
 - (void)askCaps{self.capsAsked=NSProcessInfo.processInfo.systemUptime;if(self.refreshCaps)(void)self.refreshCaps();}
 - (void)tick{
- [self.step poll];[self refreshTiles];[self render];[self renderWheel];
+ [self.step poll];[self readFast];[self refreshTiles];[self render];[self renderWheel];[self sendFast];[self renderFast];
  if(!self.link.busy&&NSProcessInfo.processInfo.systemUptime-self.capsAsked>=TDGlassesCapsRefreshSeconds)[self askCaps];
 }
 - (void)setSaved:(TIOMenuLayoutSave)saved{
@@ -267,7 +276,10 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
 }
 /* The layout the glasses confirmed, as it is drawn: a stored carousel on a peer without the TMG8 bit draws as the 2-row grid. */
 - (NSUInteger)confirmed{NSUInteger rows=self.link.rows;if(rows==TML_CAROUSEL&&!self.link.glassesReportTMG8Caps)rows=2;return rows>=1&&rows<=3?rows:0;}
-- (void)sync{self.syncedCaps=self.link.glassesReportTMG8Caps;NSUInteger rows=[self confirmed];if(rows)self.known=rows;self.pick=rows?:(self.known?:3);}
+- (void)sync{
+ self.syncedCaps=self.link.glassesReportTMG8Caps;NSUInteger rows=[self confirmed];if(rows)self.known=rows;self.pick=rows?:(self.known?:3);
+ if(rows&&self.saved==TIOMenuLayoutSaveUnread)self.saved=TIOMenuLayoutSaveNone; /* a later read (readFast, sendFast) brought the layout */
+}
 /* A status sample has told what these glasses run (its label is only the protocol family, so it is never shown). */
 - (BOOL)firmwareKnown{return self.firmware&&self.firmware().length;}
 /* Under the segments only while Carousel cannot be chosen because the glasses' firmware lacks it. Before a status sample
@@ -275,7 +287,7 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
  * page's (i). */
 - (NSString *)footer{return self.link.glassesReportTMG8Caps||![self firmwareKnown]?nil:TIOText(@"menu.layout.carouselNeedsFirmware");}
 - (NSString *)layoutName:(NSUInteger)rows{return TIOText(rows==TIOMenuLensCarousel?@"tmg8.layout.seg.carousel":rows==TIOMenuLensRows2?@"tmg8.layout.seg.rows2":@"tmg8.layout.seg.rows3");}
-- (NSString *)infoText{return [@[TIOText(TIOGlassesTextKey(@"menu.info.layout",self.drawnSystem)),TIOText(TIOGlassesTextKey(@"menu.info.wheel",self.drawnSystem)),TIOText(@"menu.info.tiles"),TIOText(/*i18n:id*/@"menu.info.picture")] componentsJoinedByString:@"\n\n"];}
+- (NSString *)infoText{return [@[TIOText(TIOGlassesTextKey(@"menu.info.layout",self.drawnSystem)),TIOText(TIOGlassesTextKey(@"menu.info.wheel",self.drawnSystem)),TIOText(@"menu.info.fast"),TIOText(@"menu.info.tiles"),TIOText(/*i18n:id*/@"menu.info.picture")] componentsJoinedByString:@"\n\n"];}
 /* The glasses' version can become known, or lapse, with the page open: its texts follow. Not under a finger on the stepper. */
 - (void)followSystem{
  TIOGlassesSystem system=self.system();if(system==self.drawnSystem||self.stepper.tracking)return;
@@ -377,9 +389,58 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
  if([self.step apply:draft])self.announced=self.step.state;
 }
 
+#pragma mark Fast turns
+- (NSInteger)fastShown{return self.fastPick>=0?self.fastPick:self.link.fastTurns;}
+- (NSString *)fastSignature{
+ BOOL on=self.link.glassesReportFastTurnCaps;
+ return [NSString stringWithFormat:@"%d|%ld|%ld|%@",on,(long)[self fastShown],(long)self.fastSave,on?@"":[self wheelReason]];
+}
+- (void)configureFast{
+ UITableViewCell *c=self.fastCell;NSString *title=TIOText(@"menu.wheel.fast");__weak typeof(self) weak=self;
+ if(!self.link.glassesReportFastTurnCaps)TIOKitUnavailableRow(c,title,[self wheelReason]);
+ else{TIOKitValueRow(c,title,FastName([self fastShown]));TIOKitRowSetSaveState(c,self.fastSave,^{typeof(self) s=weak;s.fastWaits=s.fastPick>=0;[s sendFast];[s renderFast];});}
+ c.accessibilityIdentifier=@"knob-fast";self.fastDrawn=[self fastSignature];
+}
+- (void)renderFast{
+ if([[self fastSignature]isEqual:self.fastDrawn])return;
+ [self configureFast];
+ if(self.tableView.window)[UIView performWithoutAnimation:^{[self.tableView performBatchUpdates:nil completion:nil];}];
+}
+/* The bit comes with the status sample that the page asks for after its first read, so on a first visit that read did not ask for the level.
+ * Read once more then, once a visit; a wheel tap that has not settled, a step write, a chosen level and the tiles' read go first. */
+- (void)readFast{
+ if(self.fastRead||self.away||self.fastWaits||self.readingTiles||self.step.state==TIOKnobStepPending||!self.link.fastTurnsUnread)return;
+ if(self.stepper&&(self.stepper.tracking||self.stepper.value!=(double)[self wheelShown]))return;
+ self.fastRead=YES;__weak typeof(self) w=self;[self.link query:^{typeof(self) s=w;[s sync];[s render];[s renderWheel];[s renderFast];}];
+}
+/* The list page covers this one, whose leaving ends the link's reads: the choice waits until this page is back and has read the glasses. */
+- (void)openFast{
+ NSInteger shown=[self fastShown];if(!self.link.glassesReportFastTurnCaps||self.fastSave==TIOKitSaveSending)return;
+ if(shown<0){self.fastRead=NO;[self readFast];return;} /* Not read yet: a tap reads it */
+ NSArray<TIOKitChoice *> *choices=@[[TIOKitChoice choiceWithTitle:FastName(TML_FAST_OFF) detail:TIOText(@"menu.wheel.fast.offDetail")],
+  [TIOKitChoice choiceWithTitle:FastName(TML_FAST_NORMAL) detail:TIOText(@"menu.wheel.fast.normalDetail")],
+  [TIOKitChoice choiceWithTitle:FastName(TML_FAST_STRONG) detail:TIOText(@"menu.wheel.fast.strongDetail")]];
+ TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:choices current:shown];__weak typeof(self) weak=self;
+ [self.navigationController pushViewController:[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"menu.wheel.fast") model:model footer:nil chose:^(NSInteger level){
+  typeof(self) s=weak;if(!s||level<0||level>=TML_FAST_LEVELS)return;s.fastPick=level;s.fastWaits=YES;s.fastSave=TIOKitSaveSending;[s renderFast];
+ }]animated:YES];
+}
+/* Sends a level that waits, when this page is on screen and neither link is busy; the page's tick asks again otherwise. */
+- (void)sendFast{
+ if(!self.fastWaits||self.away||self.link.busy||self.readingTiles||self.step.state==TIOKnobStepPending)return;
+ self.fastWaits=NO;NSInteger level=self.fastPick;if(level<0)return;
+ if(!self.link.glassesReportFastTurnCaps){self.fastSave=TIOKitSaveFailed;return;}
+ self.fastSave=TIOKitSaveSending;__weak typeof(self) weak=self;
+ [self.link chooseFastTurns:(NSUInteger)level done:^{
+  typeof(self) s=weak;if(!s)return;BOOL stored=s.link.rows&&s.link.fastTurns==level;
+  if(stored)s.fastPick=-1;s.fastSave=stored?TIOKitSaveSaved:TIOKitSaveFailed;[s sync];[s render];[s renderFast];
+  if(UIAccessibilityIsVoiceOverRunning())UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,TIOKitSpoken(@[TIOText(@"menu.wheel.fast"),TIOKitSaveStateText(s.fastSave)]));
+ }];
+}
+
 #pragma mark Table
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t{return SectionCount;}
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s{return 1;}
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s{return s==SectionWheel?2:1;}
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s{return s==SectionLayout?TIOText(@"tmg8.layout.header"):s==SectionWheel?TIOText(@"menu.wheel.header"):s==SectionTiles?TIOText(@"menu.tiles.header"):nil;}
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{
  if(s==SectionLayout){self.drawnFooter=[self footer];return self.drawnFooter;}
@@ -396,6 +457,7 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
  [NSLayoutConstraint activateConstraints:@[[view.leadingAnchor constraintEqualToAnchor:c.contentView.leadingAnchor constant:TIOSpace4],[view.trailingAnchor constraintEqualToAnchor:c.contentView.trailingAnchor constant:-TIOSpace4],[view.topAnchor constraintEqualToAnchor:c.contentView.topAnchor constant:top],[view.bottomAnchor constraintEqualToAnchor:c.contentView.bottomAnchor constant:-bottom]]];
 }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p{
+ if(p.section==SectionWheel&&p.row==1){[self configureFast];return self.fastCell;}
  if(p.section==SectionWheel){if(!self.stepper.tracking)[self configureWheel];return self.wheelCell;}
  UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];TIOStyleResearchCell(c);c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
  if(p.section==SectionTiles){TIOKitValueRow(c,TIOText(@"tmg4.tiles.title"),[self tilesShown]);c.accessibilityIdentifier=@"layout-tiles";return c;}
@@ -415,6 +477,7 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
   [self stopTileRefresh];
   [self.navigationController pushViewController:TIOTileEditorController() animated:YES];
  }
+ else if(p.section==SectionWheel&&p.row==1)[self openFast];
 }
 @end
 UIViewController *TIOMenuLayoutController(void){TIOMenuLayoutUI *c=[[TIOMenuLayoutUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.tileLink=TileLink();return c;}
@@ -635,27 +698,29 @@ UIViewController *TIOTileEditorPreviewController(NSString *fixture){
  * tmg8 (carousel stored, fixed step 300), tmg7 (three rows, no carousel, the 600 older glasses report), layout-failed (TMG8 glasses refuse the 2-row
  * layout), layout-unread (nothing reaches the glasses: neither the layout read nor the status request can be sent), knob-tmg9 (D = 400),
  * knob-tmg9-confirmed (450 saved and read back), knob-tmg9-failed (the glasses refuse 450), knob-tmg9-sending (450 sent, no answer yet),
- * knob-tmg9-left (450 tapped, the page left before it settled, opened again) and knob-tmg8 (as tmg8). All of them run 1.0.6.11 and answer the
+ * knob-tmg9-left (450 tapped, the page left before it settled, opened again) and knob-tmg8 (as tmg8); knob-fast (glasses with fast turns, Normal),
+ * knob-fast-saved (Strong chosen and stored) and knob-fast-late (the first read is not sent, the second one is answered). All of them run 1.0.6.11 and answer the
  * tile question in version 2 (tmg7: version 1; layout-unread: not asked). layout-10722 (Strix OS 1.0.7.22, carousel stored, Music
  * hidden instead) and layout-10722-rows (three rows) answer in version 3; layout-unknown (three rows) has no known system, and its link drops after
  * the answer. */
 UIViewController *TIOMenuLayoutPreviewController(NSString *fixture){
  BOOL now=[fixture hasPrefix:@"layout-10722"],unknown=[fixture isEqual:@"layout-unknown"];
- BOOL tmg9=now||unknown||[fixture hasPrefix:@"knob-tmg9"],tmg7=[fixture isEqual:@"tmg7"],refuse=[fixture isEqual:@"knob-tmg9-failed"]||[fixture isEqual:@"layout-failed"];
- BOOL mute=[fixture isEqual:@"knob-tmg9-sending"],unsent=[fixture isEqual:@"layout-unread"];
- __block uint32_t glassesD=tmg9?TK_DETENT_DEFAULT:tmg7?TK_DETENT_LEGACY:TK_DETENT_RAW;__block unsigned rows=tmg7||unknown||[fixture isEqual:@"layout-10722-rows"]?3:TML_CAROUSEL,generation=7;
+ BOOL fast=[fixture hasPrefix:@"knob-fast"],tmg9=now||unknown||fast||[fixture hasPrefix:@"knob-tmg9"],tmg7=[fixture isEqual:@"tmg7"],refuse=[fixture isEqual:@"knob-tmg9-failed"]||[fixture isEqual:@"layout-failed"];
+ BOOL mute=[fixture isEqual:@"knob-tmg9-sending"],unsent=[fixture isEqual:@"layout-unread"];__block BOOL late=[fixture isEqual:@"knob-fast-late"];
+ __block uint32_t glassesD=tmg9?TK_DETENT_DEFAULT:tmg7?TK_DETENT_LEGACY:TK_DETENT_RAW;__block unsigned rows=tmg7||unknown||[fixture isEqual:@"layout-10722-rows"]?3:TML_CAROUSEL,generation=7;__block uint8_t fastTurns=TML_FAST_NORMAL+1;
  __block __weak TDRuntimeSession *weakRuntime=nil;__block __weak TIOMenuLayoutLink *weakLink=nil;
  TDRuntimeSession *runtime=[[TDRuntimeSession alloc]initWithPeer:^{return @"preview-layout";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(TDCommand q){
   if(q.op!=TDQ_STATUS||unsent)return NO;
-  TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=q.session,.sequence=q.sequence,.caps=tmg9?TD_CAPS_TMG9:tmg7?TD_CAPS_TMG6:TD_CAPS_TMG8,.detent=glassesD};memset(s.build_sha,0x66,32);
+  TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=q.session,.sequence=q.sequence,.caps=fast?TD_CAPS_TMG9|TD_CAP_KNOB_FAST:tmg9?TD_CAPS_TMG9:tmg7?TD_CAPS_TMG6:TD_CAPS_TMG8,.detent=glassesD};memset(s.build_sha,0x66,32);
   uint8_t raw[TD_WIRE_BYTES];if(!td_encode(&s,raw,sizeof raw))return NO;[weakRuntime receive:[NSData dataWithBytes:raw length:sizeof raw] device:@"preview-layout"];return YES;
  }];weakRuntime=runtime;
  TIOMenuLayoutLink *link=[[TIOMenuLayoutLink alloc]initWithPeer:^{return @"preview-layout";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} caps:^uint32_t{return weakRuntime.glassesCaps;} send:^BOOL(NSData *data){
+  if(late){late=NO;return NO;}
   TMLCommand q;uint8_t raw[32];if(unsent||!tml_uncarrier(data.bytes,data.length,raw,false)||!tml_decode(raw,32,&q))return NO;
   if(q.op==TML_SET&&mute)return YES; /* sent, and the glasses never answer: the link gives up after 3 s */
   unsigned result=TML_OK;
-  if(q.op==TML_SET){if(refuse)result=TML_STORAGE;else{if(q.detent)glassesD=q.detent;if(q.rows!=rows){rows=q.rows;generation++;}}}
-  TMLState state={.token=q.op==TML_QUERY?99:0,.stored={.rows=rows,.generation=generation}};uint8_t reply[32],wire[74];tml_reply(reply,&state,&q,result);tml_carrier(wire,reply,true);
+  if(q.op==TML_SET){if(refuse)result=TML_STORAGE;else{if(q.detent)glassesD=q.detent;if(q.fast)fastTurns=q.fast;if(q.rows!=rows){rows=q.rows;generation++;}}}
+  TMLState state={.token=q.op==TML_QUERY?99:0,.stored={.rows=rows,.generation=generation,.fast=fastTurns}};uint8_t reply[32],wire[74];tml_reply(reply,&state,&q,result);tml_carrier(wire,reply,true);
   [weakLink consume:@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"preview-layout",@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}];return YES;
  }];weakLink=link;
  TIOTileLayoutLink *tileLink=PreviewTileLink(unsent?NULL:now?&TIOTileGlassesV3:tmg7?&TIOTileGlassesV1:&TIOTileGlassesV2,[fixture isEqual:@"layout-10722"]?0x04:0x03,NO);
@@ -673,6 +738,7 @@ UIViewController *TIOMenuLayoutPreviewController(NSString *fixture){
   [page.navigationController setViewControllers:@[make()] animated:NO];
  };
  else if(unknown)c.previewAction=^(TIOMenuLayoutUI *page){(void)page;TIOProtocolObserveLink(@{@"eventType":@"bleStateChanged",@"device":@{@"id":@"preview-layout",@"isConnected":@NO}});};
+ else if([fixture isEqual:@"knob-fast-saved"])c.previewAction=^(TIOMenuLayoutUI *page){page.fastPick=TML_FAST_STRONG;page.fastWaits=YES;[page sendFast];[page renderFast];};
  else if([fixture hasPrefix:@"knob-tmg9-"])c.previewAction=^(TIOMenuLayoutUI *page){page.draft=450;[page applyStep];[page.step poll];[page renderWheel];};
  return c;
 }

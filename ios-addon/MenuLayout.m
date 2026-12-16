@@ -7,7 +7,7 @@ static NSData *Reply(NSDictionary *e){
  if(![e isKindOfClass:NSDictionary.class]||![e[@"eventType"]isEqual:@"messageReceived"])return nil;
  id m=e[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"]isEqual:@15]||![m[@"deviceId"]isKindOfClass:NSString.class]||![m[@"payload"]isKindOfClass:NSData.class])return nil;
  NSData *wire=m[@"payload"];uint8_t p[32];
- if(!tml_uncarrier(wire.bytes,wire.length,p,true)||memcmp(p,"TMA2",4)||p[4]!=1||p[5]>1||p[6]<TML_CAROUSEL||p[6]>3||p[7]>TML_UNAVAILABLE||!U32(p+8)||!U32(p+20)||p[24]!=28||p[25]!=2||p[26]!=220||p[27]||U32(p+28)!=tml_crc(p,28))return nil;
+ if(!tml_uncarrier(wire.bytes,wire.length,p,true)||memcmp(p,"TMA2",4)||p[4]!=1||p[5]>1||p[6]<TML_CAROUSEL||p[6]>3||p[7]>TML_UNAVAILABLE||!U32(p+8)||!U32(p+20)||p[24]!=28||p[25]!=2||p[26]!=220||p[27]>TML_FAST_LEVELS||U32(p+28)!=tml_crc(p,28))return nil;
  return [NSData dataWithBytes:p length:32];
 }
 BOOL TIOMenuLayoutIsReply(NSDictionary *e){return Reply(e)!=nil||TIOTileLayoutIsReply(e);}
@@ -17,6 +17,7 @@ void TIOMenuLayoutSetCapsSource(TIOGlassesCapsSource source){CapsSource=[source 
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);double(^_clock)(void);BOOL(^_send)(NSData *);TIOGlassesCapsSource _caps;
  NSString *_peer,*_note;uint32_t _token,_generation,_client,_request;NSUInteger _rows,_op,_target,_epoch;
  double _confirmedAt;void(^_done)(void);
+ uint8_t _fast;BOOL _askedFast; /* 1 + the confirmed fast-turn level, 0 unknown; the request under way carries TML_PEER_FAST, so its reply must carry the level */
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send{
  return [self initWithPeer:peer allowed:allowed clock:clock caps:^uint32_t{TIOGlassesCapsSource source=CapsSource;return source?source():0;} send:send];
@@ -26,6 +27,9 @@ void TIOMenuLayoutSetCapsSource(TIOGlassesCapsSource source){CapsSource=[source 
 }
 - (BOOL)glassesReportTMG8Caps{return _caps&&[_peerNow()length]&&(_caps()&TD_CAP_MENU_CAROUSEL)!=0;}
 - (BOOL)glassesReportTMG9DetentCaps{return _caps&&[_peerNow()length]&&(_caps()&TD_CAP_KNOB_DETENT)!=0;}
+- (BOOL)glassesReportFastTurnCaps{return _caps&&[_peerNow()length]&&(_caps()&TD_CAP_KNOB_FAST)!=0;}
+- (NSInteger)fastTurns{return [_peer isEqual:_peerNow()]?(NSInteger)_fast-1:-1;}
+- (BOOL)fastTurnsUnread{return !self.busy&&self.fastTurns<0&&self.glassesReportFastTurnCaps;}
 - (BOOL)busy{return _done!=nil;}
 - (BOOL)ready{return _token&&[_peer isEqual:_peerNow()]&&_allowed()&&_clock()-_confirmedAt<110&&_clock()>=_confirmedAt;}
 - (NSUInteger)rows{return [_peer isEqual:_peerNow()]?_rows:0;}
@@ -44,6 +48,10 @@ void TIOMenuLayoutSetCapsSource(TIOGlassesCapsSource source){CapsSource=[source 
  if(q.op!=TML_SET)q.detent=0;
  if(q.op==TML_SET&&q.rows==TML_CAROUSEL){if(!self.glassesReportTMG8Caps){_token=0;_rows=0;_note=TIOText(@"tmg8.layout.carouselNeedsTMG8");if(done)done();return;}q.caps=TML_PEER_TMG8;}
  if(q.op==TML_SET&&q.detent){if(!self.glassesReportTMG9DetentCaps||!tml_detent_valid(q.detent)){_token=0;_rows=0;_note=TIOText(@"tmg9.layout.detentNeedsTMG9");if(done)done();return;}q.caps=TML_PEER_TMG9;}
+ /* The fast-turn setting has its own peer byte, on a query (which asks for the level) and on a SET that writes it; every other SET keeps its older form. */
+ if(q.op!=TML_SET){q.fast=0;if(self.glassesReportFastTurnCaps)q.caps=TML_PEER_FAST;}
+ else if(q.fast){if(!self.glassesReportFastTurnCaps||q.fast>TML_FAST_LEVELS){_token=0;_rows=0;_note=TIOText(@"kit.unavailable.firmware");if(done)done();return;}q.caps=TML_PEER_FAST;}
+ _askedFast=q.caps==TML_PEER_FAST;
  uint8_t raw[32],wire[74];tml_encode(raw,&q);TMLCommand verify;
  if(!tml_decode(raw,32,&verify)){_token=0;_rows=0;_note=TIOText(@"布局请求校验失败");if(done)done();return;}
  tml_carrier(wire,raw,false);_request=q.request;_op=q.op;_target=q.rows;_done=done?[done copy]:[^(void){} copy];NSUInteger epoch=++_epoch;
@@ -52,7 +60,7 @@ void TIOMenuLayoutSetCapsSource(TIOGlassesCapsSource source){CapsSource=[source 
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(self->_epoch==epoch&&self.busy){self->_token=0;self->_rows=0;[self finish:TIOText(@"眼镜未回执；需 TMG4 固件。结果未知，请重新读取，不自动重试")];}});
 }
 - (void)query:(void(^)(void))done{
- if(self.busy){if(done)done();return;}_peer=[_peerNow() copy];_token=0;_rows=0;_client=arc4random_uniform(UINT32_MAX-1)+1;
+ if(self.busy){if(done)done();return;}if(![_peer isEqual:_peerNow()])_fast=0;_peer=[_peerNow() copy];_token=0;_rows=0;_client=arc4random_uniform(UINT32_MAX-1)+1;
  TMLCommand q={.op=TML_QUERY,.request=arc4random_uniform(UINT32_MAX-1)+1,.client=_client};[self send:q done:done];
 }
 - (void)choose:(NSUInteger)rows done:(void(^)(void))done{
@@ -70,14 +78,21 @@ void TIOMenuLayoutSetCapsSource(TIOGlassesCapsSource source){CapsSource=[source 
  TMLCommand q={.op=TML_SET,.rows=(uint8_t)self.rows,.request=arc4random_uniform(UINT32_MAX-1)+1,.token=_token,.generation=_generation,.client=_client,.detent=(uint32_t)detent};
  _token=0;[self send:q done:done];
 }
+- (void)chooseFastTurns:(NSUInteger)level done:(void(^)(void))done{
+ if(level>=TML_FAST_LEVELS||!self.glassesReportFastTurnCaps){_note=TIOText(@"kit.unavailable.firmware");if(done)done();return;}
+ if(self.busy){if(done)done();return;}
+ if(!self.ready||!self.rows){__weak typeof(self) w=self;[self query:^{typeof(self) s=w;if(s.ready&&s.rows)[s chooseFastTurns:level done:done];else if(done)done();}];return;}
+ TMLCommand q={.op=TML_SET,.rows=(uint8_t)self.rows,.request=arc4random_uniform(UINT32_MAX-1)+1,.token=_token,.generation=_generation,.client=_client,.fast=(uint8_t)(level+1)};
+ _token=0;[self send:q done:done];
+}
 - (BOOL)consume:(NSDictionary *)e{
  NSData *d=Reply(e);if(!d)return NO;const uint8_t *p=d.bytes;
  if(!self.busy||![_peer isEqual:_peerNow()]||![e[@"message"][@"deviceId"]isEqual:_peer]||U32(p+8)!=_request||U32(p+20)!=_client||p[5]!=_op)return YES;
  if(!_allowed()){[self cancel];return YES;}
  _token=0;_rows=0;
  if(p[7]!=TML_OK){[self finish:p[7]==TML_STORAGE?TIOText(@"眼镜保存/读取失败，未确认修改；请重新读取"):p[7]==TML_SESSION?TIOText(@"设置凭证已过期，请重新读取"):TIOText(@"眼镜当前不允许修改布局（升级、折叠或非支持页面）")];return YES;}
- if((_op==TML_QUERY&&!U32(p+12))||(_op==TML_SET&&(U32(p+12)||p[6]!=_target))){[self finish:TIOText(@"布局回执不一致，请重新读取")];return YES;}
- _rows=p[6];_generation=U32(p+16);_confirmedAt=_clock();if(_op==TML_QUERY)_token=U32(p+12);
+ if((_op==TML_QUERY&&!U32(p+12))||(_op==TML_SET&&(U32(p+12)||p[6]!=_target))||(p[27]!=0)!=_askedFast){[self finish:TIOText(@"布局回执不一致，请重新读取")];return YES;}
+ _rows=p[6];if(p[27])_fast=p[27];_generation=U32(p+16);_confirmedAt=_clock();if(_op==TML_QUERY)_token=U32(p+12);
  NSString *saved=_op==TML_SET?TIOText(@" · 已保存"):@"",*carousel=TIOText(@"tmg8.layout.confirmedCarousel");
  [self finish:_rows==TML_CAROUSEL?[NSString stringWithFormat:carousel,saved]:[NSString stringWithFormat:TIOText(@"眼镜已确认：%@排 · 每页%@项%@"),@(_rows),@(_rows*3),saved]];return YES;
 }
