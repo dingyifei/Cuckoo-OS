@@ -4,11 +4,11 @@ Offline, Python 3 standard library only. They read the folder that the phone's D
 
     python3 -I tools/flash-dump/check_backup.py <folder> --zip <firmware ZIP>
 
-`check_backup.py` opens the copy of region 6 (the OTA partition, littlefs), reads `OtaFileInfo.json` there and compares each member that the glasses keep (BurnMode 1 and 2) with the ZIP by SHA-256.
+`check_backup.py` opens the copy of region 6 (the OTA partition, littlefs), reads `OtaFileInfo.json` there and compares it and each member that the glasses keep (BurnMode 1 and 2) with the ZIP, byte for byte.
 
 | Result | Exit | Meaning |
 |---|---|---|
-| COMPLETE | 0 | the manifest lists `nuttx_ota.bin` and the ZIP's members, and every member has the ZIP's bytes |
+| COMPLETE | 0 | `OtaFileInfo.json` (the backup's manifest) and every member that it keeps are there, each with the ZIP's bytes. A manifest that differs in one byte is INCOMPLETE, also when all members are right: the installer follows it |
 | INCOMPLETE | 1 | part of a backup, a damaged one, or a whole backup of another package (it says which) |
 | ABSENT | 2 | the partition is readable and holds no backup |
 | READ ERROR | 3 | the copy does not show it: a missing or changed part, a file system that does not check out, parts of different firmware, a manifest that does not name the firmware of the copy and of every part, a copy the phone marked as outdated, or an unreadable page where it matters. That includes every page of a folder's metadata blocks, used or not: an unreadable one can hide a newer state |

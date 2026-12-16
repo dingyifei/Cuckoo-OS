@@ -142,6 +142,14 @@ def main():
         no_installer = json.dumps([r for r in json.loads(files[C.MANIFEST]) if r['Name'] != C.INSTALLER]).encode()
         expect(1, 'does not list nuttx_ota.bin', build({**files, C.MANIFEST: no_installer}))
         expect(1, 'does not parse', build({**files, C.MANIFEST: b'{'}))
+        # The backup's manifest must be the ZIP's, byte for byte, also when every member is right: the installer follows it.
+        rows, listed = json.loads(files[C.MANIFEST]), lambda r: build({**files, C.MANIFEST: r if isinstance(r, bytes) else json.dumps(r).encode()})
+        swap = lambda r, only=None: {**r, 'BurnMode': {1: 2, 2: 1}.get(r['BurnMode'], r['BurnMode'])} if only in (None, r['Name']) else r
+        first = [{'Name': C.INSTALLER, 'Size': 1, 'Md5': '0' * 32, 'BurnMode': 3}]
+        for changed in ([swap(r, C.INSTALLER) for r in rows], [swap(r) for r in rows], first + rows, rows + [{'Name': 'x', 'BurnMode': 3}], files[C.MANIFEST] + b' '):
+            expect(1, "OtaFileInfo.json: not the ZIP's bytes", listed(changed))
+            expect(1, 'all 4 listed files are there with the right size and MD5', listed(changed))
+        expect(0, "manifest: the ZIP's, byte for byte", listed(rows))
         other = {k: v for k, v in package(b'b').items() if k != 'images.bin'}
         expect(1, 'a whole backup of another package', build(other))
         expect(1, 'all 4 listed files are there with the right size and MD5', build(other))

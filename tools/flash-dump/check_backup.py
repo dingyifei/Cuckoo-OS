@@ -4,7 +4,7 @@
 
 Prints the glasses' firmware and when the oldest and the newest part were read. Reads region 6 of the dump (the nand_ota partition, littlefs), finds OtaFileInfo.json and compares every member the glasses
 keep there (BurnMode 1 and 2) with the ZIP by SHA-256. One of four results, also as the exit code:
-  0 COMPLETE    the manifest is there, lists nuttx_ota.bin and the ZIP's members, and every member has the ZIP's bytes
+  0 COMPLETE    OtaFileInfo.json and every member that it keeps are there, each with the ZIP's bytes
   1 INCOMPLETE  something of a backup is there, but not all of it, or not this ZIP's bytes
   2 ABSENT      the partition is readable and holds no backup (or was never written)
   3 READ ERROR  the dump does not show it: region 6 is missing or damaged, an unreadable page lies where it matters, the
@@ -146,7 +146,8 @@ def check(image, lost, package):
                 bad.append('%s does not list %s: a two-step restore would stop' % (MANIFEST, INSTALLER))
             if set(own) != set(want):
                 bad.append('the manifest lists %s, the ZIP %s' % (sorted(own), sorted(want)))
-            lines.append('manifest: %s' % ('the ZIP\'s, byte for byte' if raw == package[MANIFEST] else 'not the ZIP\'s bytes'))
+            if raw == package[MANIFEST]:
+                lines.append('manifest: the ZIP\'s, byte for byte')
     elif not names & set(want):
         return ABSENT, lines + ['no %s and none of the members' % MANIFEST]
     else:
@@ -161,6 +162,8 @@ def check(image, lost, package):
                 wrong.append(name)
         lines.append('against its own manifest: %s' % ('not right: ' + ', '.join(wrong) if wrong else 'not all files can be read' if unsure or bad else 'all %d listed files are there with the right size and MD5' % len(own)))
         bad += ['%s: not what the backup\'s own manifest says' % n for n in wrong]
+        if raw != package[MANIFEST]:                                # the installer follows this list, so every byte of it counts
+            bad.append('%s: not the ZIP\'s bytes (%d of %d bytes, sha256 %s)' % (MANIFEST, len(raw), len(package[MANIFEST]), sha(raw)))
     same = others = 0
     for name in sorted(want):
         if name not in names:
