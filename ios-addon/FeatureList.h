@@ -34,7 +34,7 @@
     X(voice,            YES, YES)  \
     X(noNetwork,        YES, YES)  \
     X(todoList,         YES, YES)  \
-    X(appleAI,          YES, NO)  \
+    X(appleAI,          YES, YES)  \
     X(knowledge,        YES, NO)  \
     X(webSearch,        YES, NO)  \
     X(assistantAudio,   YES, NO)  \
