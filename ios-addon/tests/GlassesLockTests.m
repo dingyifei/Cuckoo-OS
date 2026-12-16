@@ -182,20 +182,66 @@ static void FirstContactLocked(void){@autoreleasepool{
  /* Unlock straight from the hub's first contact (no page visit first): QUERY, then UNLOCK with its token. */
  Fixture *h=[Fixture new];h.peer=@"glasses-first-unlock";h.link.seen=d;h.caps=0;h->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;
  [h.link unlock:h.cb];assert(h.wires.count==2&&h->g.last.op==TLK_OP_UNLOCK&&h.link.lastResult==TLK_R_OK&&h.link.model.phase==TIOLockPhaseUnlocked);
- /* Glasses without the lock (stock 1.0.6.11, TMG12) never answer: one QUERY, nothing else, then "Not available". */
+ /* Glasses that never answer (stock): one QUERY, nothing else. */
  Fixture *g=[Fixture new];g.peer=@"glasses-stock";g.link.seen=d;g.caps=0;g->g.mute=YES;
  assert(g.link.undecided);[g.link unlock:g.cb];assert(g.wires.count==1&&g->g.commands==0);
  assert(!memcmp((const uint8_t *)g.wires[0].bytes+6,"TLK:",4));uint8_t raw[32];TLKCommand q;assert(tlk_uncarrier(g.wires[0].bytes,74,raw,false)&&tlk_decode(raw,32,&q)&&q.op==TLK_OP_QUERY);
  NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+TIOLockReplySeconds+5;
  while(g.link.busy&&NSProcessInfo.processInfo.systemUptime<deadline)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
  assert(!g.link.busy&&g.link.lastResult==TIOLockResultNoReply&&!g.link.undecided&&!g.link.supported&&g.wires.count==1);
- [g.link lockNow:g.cb];[g.link motionOn:g.cb];assert(g.wires.count==1&&[g.link.note isEqual:TIOText(@"lock.note.unsupported")]);
+ [g.link lockNow:g.cb];[g.link motionOn:g.cb];assert(g.wires.count==1&&[g.link.note isEqual:TIOText(@"lock.note.noReply")]);
  /* A later visit asks once more (the first QUERY may have been lost); an answer then settles it. */
  g->g.mute=NO;g->g.flags=TLK_F_ENABLED;[g.link query:g.cb];assert(g.wires.count==2&&g.link.known&&g.link.supported&&g.link.model.phase==TIOLockPhaseUnlocked);
  /* Other glasses are still undecided; a fresh sample without the bit ends it with nothing sent. */
  g.peer=@"glasses-other-2";assert(g.link.undecided);g.caps=TD_CAPS_TMG9;assert(!g.link.undecided&&!g.link.supported);
  [d removePersistentDomainForName:suite];
 }}
+
+/* The glasses' answer to the last command, given late (the fixture was muted when it was sent). */
+static void Late(Fixture *f){f->g.mute=NO;TLKReply r=Answer(&f->g,f.wires.lastObject,f.now);[f.link consume:Event(r,f.peer)];}
+static void WaitForTimeout(Fixture *f){
+ NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+TIOLockReplySeconds+5;
+ while(f.link.busy&&NSProcessInfo.processInfo.systemUptime<deadline)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
+ assert(!f.link.busy);
+}
+static void Page(void){@autoreleasepool{
+ /* One missed answer is not old firmware. Glasses this phone has never seen, no status sample, the question is lost. */
+ Fixture *f=[Fixture new];f.caps=0;f->g.mute=YES;f->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;
+ assert(f.link.page==TIOLockPageCard);[f.link query:f.cb];assert(f.link.busy&&f.link.page==TIOLockPageCard);
+ WaitForTimeout(f);assert(f.wires.count==1&&f.link.page==TIOLockPageNoAnswer);
+ /* Try again: the card while it reads; the answer then shows the lock. */
+ [f.link query:f.cb];assert(f.link.busy&&f.link.page==TIOLockPageCard);Late(f);
+ assert(f.link.known&&f.link.page==TIOLockPageCard&&f.link.model.showUnlock);
+ f.peer=@"";assert(f.link.page==TIOLockPageNotConnected);
+ /* Glasses whose status says that they have no lock: Needs newer firmware, also once that sample is stale and the next
+  * question goes unanswered. A status with the lock ends it. */
+ Fixture *old=[Fixture new];old.caps=TD_CAPS_TMG9;assert(old.link.page==TIOLockPageNeedsFirmware);
+ old.caps=0;old->g.mute=YES;[old.link query:old.cb];WaitForTimeout(old);assert(old.wires.count==1&&old.link.page==TIOLockPageNeedsFirmware);
+ [old.link lockNow:old.cb];assert(old.wires.count==1&&[old.link.note isEqual:TIOText(@"lock.note.unsupported")]);
+ old.peer=@"glasses-other";assert(old.link.page==TIOLockPageCard);old.peer=@"glasses-13";
+ old.caps=TD_CAPS_TMG13;assert(old.link.page==TIOLockPageCard);
+}}
+static void UpdateStarted(void){@autoreleasepool{
+ /* A flash is marked as started (the gate stays there until RayNeo is opened again): nothing is sent, the note says what to
+  * do, and the state read before the update is not shown any more. */
+ Fixture *f=[Fixture new];__block BOOL started=NO;f.link.updateStarted=^BOOL{return started;};f->g.flags=TLK_F_ENABLED;
+ [f.link query:f.cb];assert(f.wires.count==1&&f.link.known&&f.link.model.showLockNow);
+ f.allowed=NO;[f.link query:f.cb];assert(f.wires.count==1&&f.link.known&&[f.link.note isEqual:TIOText(@"lock.note.connect")]);   /* only authorized, or in the background */
+ started=YES;assert(f.link.updating&&!f.link.known&&!f.link.model.showLockNow&&f.link.page==TIOLockPageCard);
+ unsigned n=f.done;[f.link query:f.cb];[f.link unlock:f.cb];[f.link setPin:@"1234" done:f.cb];[f.link motionOn:f.cb];
+ assert(f.done==n+4&&f.wires.count==1&&f.link.lastResult==TIOLockResultNotSent&&[f.link.note isEqual:TIOText(@"lock.note.updateStarted")]);
+ /* Also for glasses without the lock before the update: never "Needs newer firmware" right after it. */
+ f.caps=TD_CAPS_TMG9;assert(f.link.page==TIOLockPageCard);f.caps=0;assert(f.link.page==TIOLockPageCard);
+ f.peer=@"";assert(f.link.page==TIOLockPageNotConnected);[f.link query:f.cb];assert([f.link.note isEqual:TIOText(@"lock.note.connect")]);
+ /* RayNeo opened again: a new link, the gate at 0. */
+ Fixture *g=[Fixture new];g->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;g.link.updateStarted=^BOOL{return NO;};
+ [g.link unlock:g.cb];assert(g.wires.count==2&&g.link.lastResult==TLK_R_OK&&g.link.model.phase==TIOLockPhaseUnlocked);
+}}
+static void IdleLine(void){
+ TLKReply r={.op=TLK_OP_QUERY,.flags=TLK_F_ENABLED,.fold_min=5,.idle_min=5};TIOLockModel m=TIOLockModelFromReply(&r);
+ assert([TIOLockIdleDetailId(m,NO) isEqual:@"lock.idle.worn"]&&[TIOLockIdleDetailId(m,YES) isEqual:@"lock.idle.noMotion"]);
+ r.flags|=TLK_F_MOTION_SUPPORTED;m=TIOLockModelFromReply(&r);assert(!TIOLockIdleDetailId(m,NO)&&!TIOLockIdleDetailId(m,YES));
+}
 
 static void Motion(void){@autoreleasepool{
  /* Glasses without the motion hook (milestone 2): a fresh QUERY, then refused on the phone; MOTION_ON is never sent. */
@@ -252,8 +298,6 @@ static void Model(void){@autoreleasepool{
 /* The app's lifecycle as UIKit posts it (UIApplicationState 0 active, 1 inactive, 2 background); the link's gate follows
  * the state the way GlassesLockUI.m sets it (TIOAppPresenceAllows). */
 static void Life(Fixture *f,NSNotificationCenter *c,NSInteger state,NSString *name){f.allowed=TIOAppPresenceAllows(state);[c postNotificationName:name object:nil];}
-/* The glasses' answer to the last command, given late (the fixture was muted when it was sent). */
-static void Late(Fixture *f){f->g.mute=NO;TLKReply r=Answer(&f->g,f.wires.lastObject,f.now);[f.link consume:Event(r,f.peer)];}
 /* An interruption is not a stop (AppPresence.h), wired as GlassesLockUI.m wires it: the link's presence cancels on a real
  * background, and the page's reads the state again when the app is active after one. */
 static void Presence(void){@autoreleasepool{
@@ -285,8 +329,11 @@ int main(void){@autoreleasepool{
  Caps();
  CapsWhileLocked();
  FirstContactLocked();
+ Page();
+ UpdateStarted();
+ IdleLine();
  Motion();
  Model();
  Presence();
- puts("GlassesLock phone PASS: an interruption does not end a request, a real background does and the page reads again after it; shared codec records, query-then-change with a fresh token, exact reply matching, no resend, caps bit 11 gate, caps sample stale or refused while locked: row shown, Unlock works, first contact while locked: QUERY proves the lock, no answer: Not available, MOTION_ON refused, early-drop counter, state to page model");
+ puts("GlassesLock phone PASS: an interruption does not end a request, a real background does and the page reads again after it; shared codec records, query-then-change with a fresh token, exact reply matching, no resend, caps bit 11 gate, caps sample stale or refused while locked: row shown, Unlock works, first contact while locked: QUERY proves the lock, no answer: The glasses didn't answer, Needs newer firmware only after a status without the lock, an update started: nothing sent and what to do, the idle line without head motion, MOTION_ON refused, early-drop counter, state to page model");
 }return 0;}

@@ -18,6 +18,7 @@ TIOLockModel TIOLockModelFromReply(const TLKReply *r){
 NSString *TIOLockPhaseTextId(TIOLockPhase phase){
  switch(phase){case TIOLockPhaseOff:return @"lock.state.off";case TIOLockPhaseUnlocked:return @"lock.state.unlocked";case TIOLockPhaseLocked:return @"lock.state.locked";default:return nil;}
 }
+NSString *TIOLockIdleDetailId(TIOLockModel m,BOOL wornWanted){return m.motionSupported?nil:wornWanted?@"lock.idle.noMotion":@"lock.idle.worn";}
 BOOL TIOLockCapsSupported(uint32_t caps){return (caps&TD_CAP_PIN_LOCK)!=0;}
 BOOL TIOLockParsePin(NSString *text,uint8_t pin[4]){
  if(![text isKindOfClass:NSString.class]||text.length!=4)return NO;
@@ -46,7 +47,7 @@ static NSString *ResultNote(unsigned op,unsigned result){
 
 @implementation TIOGlassesLockLink {
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);double(^_clock)(void);uint32_t(^_caps)(void);BOOL(^_send)(NSData *);
- NSString *_peer,*_note,*_silent;BOOL _known;TLKReply _state;uint32_t _token,_client,_request;uint8_t _op;unsigned _lastOp,_lastResult;
+ NSString *_peer,*_note,*_silent,*_lacks;BOOL _known;TLKReply _state;uint32_t _token,_client,_request;uint8_t _op;unsigned _lastOp,_lastResult;
  double _tokenAt,_sentAt;NSUInteger _epoch;void(^_done)(void);
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock caps:(uint32_t(^)(void))caps send:(BOOL(^)(NSData *))send{
@@ -60,15 +61,22 @@ static NSString *ResultNote(unsigned op,unsigned result){
 - (BOOL)connected{return [_peerNow() length]>0;}
 - (BOOL)supported{
  NSString *peer=_peerNow();if(!peer.length||!_caps)return NO;uint32_t caps=_caps();
- if(TIOLockCapsSupported(caps)){[self remember:peer on:YES];return YES;}
- if(caps){[self remember:peer on:NO];_silent=[peer copy];return NO;}   /* a fresh sample without the bit: other firmware (not undecided either) */
+ if(TIOLockCapsSupported(caps)){_lacks=nil;[self remember:peer on:YES];return YES;}
+ if(caps){[self remember:peer on:NO];_silent=_lacks=[peer copy];return NO;}   /* a fresh sample without the bit: other firmware (not undecided either) */
  return [[_seen arrayForKey:@"lockPeers"]containsObject:peer];   /* no sample (stale, refused while locked) */
 }
 /* No caps sample and not remembered (first contact while the glasses are locked refuse the status read, device feedback
  * F2-1): only a QUERY may go out, and a valid reply proves the lock (consume: remembers the peer). */
 - (BOOL)probing{NSString *peer=_peerNow();return peer.length&&_caps&&_caps()==0&&!self.supported;}
 - (BOOL)undecided{return self.probing&&![_silent isEqual:_peerNow()];}
-- (BOOL)known{return _known&&[_peer isEqual:_peerNow()];}
+- (BOOL)updating{return _updateStarted&&_updateStarted();}
+- (TIOLockPage)page{
+ if(!self.connected)return TIOLockPageNotConnected;
+ if(self.known||self.updating||self.supported||self.undecided)return TIOLockPageCard;
+ if([_lacks isEqual:_peerNow()])return TIOLockPageNeedsFirmware;
+ return self.busy?TIOLockPageCard:TIOLockPageNoAnswer;   /* Try again shows on the card that it is reading */
+}
+- (BOOL)known{return _known&&!self.updating&&[_peer isEqual:_peerNow()];}
 - (TLKReply)state{return self.known?_state:(TLKReply){0};}
 - (TIOLockModel)model{TLKReply r=_state;return TIOLockModelFromReply(self.known?&r:NULL);}
 - (NSString *)note{return _note;}
@@ -79,11 +87,13 @@ static NSString *ResultNote(unsigned op,unsigned result){
  _note=note;_lastOp=_op;_lastResult=result;_request=0;_epoch++;void(^done)(void)=_done;_done=nil;if(done)done();
 }
 - (void)refuse:(NSString *)note op:(unsigned)op done:(void(^)(void))done{_note=note;_lastOp=op;_lastResult=TIOLockResultNotSent;if(done)done();}
+/* No change goes to glasses that have not shown the lock: they said that they lack it, or they gave no answer. */
+- (NSString *)absent{return TIOText([_silent isEqual:_peerNow()]&&![_lacks isEqual:_peerNow()]?@"lock.note.noReply":@"lock.note.unsupported");}
 - (void)cancel{_token=0;if(self.busy)[self finish:TIOText(@"lock.note.canceled") result:TIOLockResultNoReply];}
 - (void)send:(TLKCommand)q done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  if(self.busy){if(done)done();return;}
- if(!_allowed()||!_peer.length||![_peer isEqual:_peerNow()]){_token=0;[self refuse:TIOText(@"lock.note.connect") op:q.op done:done];return;}
+ if(!_allowed()||!_peer.length||![_peer isEqual:_peerNow()]){_token=0;[self refuse:TIOText(self.updating&&self.connected?@"lock.note.updateStarted":@"lock.note.connect") op:q.op done:done];return;}
  if(!self.supported&&!(q.op==TLK_OP_QUERY&&self.probing)){_token=0;[self refuse:TIOText(@"lock.note.unsupported") op:q.op done:done];return;}
  /* The one place a TLK: record is encoded, and only a record the glasses' own decoder accepts leaves the phone. */
  uint8_t raw[32],wire[74];TLKCommand verify;tlk_encode(raw,&q);
@@ -103,7 +113,7 @@ static NSString *ResultNote(unsigned op,unsigned result){
 }
 - (void)perform:(TLKCommand)q done:(void(^)(void))done{
  if(self.busy){if(done)done();return;}
- if(!self.supported&&!self.undecided){[self refuse:TIOText(@"lock.note.unsupported") op:q.op done:done];return;}
+ if(!self.supported&&!self.undecided){[self refuse:self.absent op:q.op done:done];return;}
  if(!self.ready){__weak typeof(self) weak=self;[self query:^{typeof(self) s=weak;if(s.ready)[s perform:q done:done];else if(done)done();}];return;}
  q.request=Nonzero();q.client=_client;q.token=_token;_token=0;[self send:q done:done];
 }
@@ -121,7 +131,7 @@ static NSString *ResultNote(unsigned op,unsigned result){
 }
 - (void)motionOn:(void(^)(void))done{
  if(self.busy){if(done)done();return;}
- if(!self.supported&&!self.undecided){[self refuse:TIOText(@"lock.note.unsupported") op:TLK_OP_MOTION_ON done:done];return;}
+ if(!self.supported&&!self.undecided){[self refuse:self.absent op:TLK_OP_MOTION_ON done:done];return;}
  if(!self.ready){__weak typeof(self) weak=self;[self query:^{typeof(self) s=weak;if(s.ready)[s motionOn:done];else if(done)done();}];return;}
  /* The firmware answers "refused" until it carries the motion hook (milestone 3); a fresh QUERY that does not report
   * "motion supported" ends here, as refused, with nothing more sent. */
@@ -136,7 +146,7 @@ static NSString *ResultNote(unsigned op,unsigned result){
  /* A QUERY that succeeded carries the token; nothing else ever does. */
  if((r.op==TLK_OP_QUERY&&r.result==TLK_R_OK&&!r.token)||(r.op!=TLK_OP_QUERY&&r.token)){[self finish:TIOText(@"lock.note.noReply") result:TIOLockResultNoReply];return YES;}
  /* Every reply carries the whole state, whatever the result. */
- _state=r;_known=YES;_silent=nil;[self remember:_peer on:YES];
+ _state=r;_known=YES;_silent=_lacks=nil;[self remember:_peer on:YES];
  if(r.op==TLK_OP_QUERY&&r.result==TLK_R_OK){_token=r.token;_tokenAt=now;}
  [self finish:ResultNote(r.op,r.result) result:r.result];return YES;
 }

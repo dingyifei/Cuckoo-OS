@@ -71,16 +71,17 @@ FOUNDATION_EXPORT NSString *TIOKitSwitchWord(BOOL on);
 
 #pragma mark Unavailable page
 
-/* Why a page that needs the glasses cannot work. Two causes, the same words on every page, and no release or feature
+/* Why a page that needs the glasses cannot work. Three causes, the same words on every page, and no release or feature
  * code: the glasses show none to compare with. */
 typedef NS_ENUM(NSInteger, TIOKitUnavailable) {
  TIOKitUnavailableNotConnected,   /* "Glasses not connected" */
- TIOKitUnavailableNeedsFirmware   /* "Needs newer firmware": the glasses' firmware is older than the feature needs */
+ TIOKitUnavailableNeedsFirmware,  /* "Needs newer firmware": the glasses' firmware is older than the feature needs */
+ TIOKitUnavailableNoAnswer        /* "The glasses didn't answer": connected, but nothing is known about their firmware */
 };
 FOUNDATION_EXPORT NSString *TIOKitUnavailableTitle(TIOKitUnavailable cause);    /* what is wrong, in a few words */
 FOUNDATION_EXPORT NSString *TIOKitUnavailableDetail(TIOKitUnavailable cause);   /* what to do, in one sentence */
 FOUNDATION_EXPORT NSString *TIOKitUnavailableAction(TIOKitUnavailable cause);   /* its one button: "Try again", "Update firmware" */
-/* A greyed row's value for the same cause: "Not connected", "Needs newer firmware". */
+/* A greyed row's value for the same cause: "Not connected", "Needs newer firmware", "The glasses didn't answer". */
 FOUNDATION_EXPORT NSString *TIOKitUnavailableReason(TIOKitUnavailable cause);
 
 #pragma mark Stepper settle rule

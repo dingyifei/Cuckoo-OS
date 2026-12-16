@@ -667,6 +667,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
         } else if ([screen hasPrefix:@"lock-"]) {
             // The real Glasses lock page with canned glasses: lock-off, lock-unlocked, lock-locked, lock-wrong (locked, 3 wrong tries),
             // lock-saved and lock-failed (After folding set to 10 min: stored, not saved), lock-unread (no answer yet),
+            // lock-update (a glasses update was started), lock-nomotion (the worn switch on, glasses without head motion),
             // lock-unsupported and lock-none (the unavailable page: glasses without the lock, no glasses).
             UIViewController *page=TIOGlassesLockPreviewController([screen substringFromIndex:5]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;

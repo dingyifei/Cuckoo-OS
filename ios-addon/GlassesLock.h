@@ -16,10 +16,15 @@ typedef struct {
  unsigned foldMin,idleMin;
  BOOL motionSupported,motionOn;
 } TIOLockModel;
+/* What the page shows (TIOGlassesLockLink.page): its card and controls, or the unavailable page with one of three causes. */
+typedef NS_ENUM(NSUInteger,TIOLockPage){TIOLockPageCard,TIOLockPageNotConnected,TIOLockPageNoAnswer,TIOLockPageNeedsFirmware};
 /* NULL: nothing read yet (phase Unknown, every action hidden). */
 TIOLockModel TIOLockModelFromReply(const TLKReply *reply);
 /* String id of the phase word ("Off", "Unlocked", "Locked"); nil for Unknown. */
 NSString *TIOLockPhaseTextId(TIOLockPhase phase);
+/* String id of the line under "When idle": nil for glasses with head motion; without it worn glasses lock too, and while
+ * "Stay unlocked while worn" is on (wornWanted), whose row is then hidden, the line says why. */
+NSString *TIOLockIdleDetailId(TIOLockModel model,BOOL wornWanted);
 /* YES when caps (diagnostics TD_CAP_*) carry TD_CAP_PIN_LOCK. */
 BOOL TIOLockCapsSupported(uint32_t caps);
 /* Four ASCII digits into pin[4]; NO for anything else. */
@@ -46,6 +51,13 @@ extern const double TIOLockTokenUseSeconds; /* a QUERY token is used only this l
 @property(nonatomic,strong) NSUserDefaults *seen;
 /* Glasses are connected (a peer). */
 @property(nonatomic,readonly) BOOL connected;
+/* A glasses update was started since the app was opened. From then on allowed stays NO until RayNeo is opened again, so
+ * nothing is sent, the page says what to do, and the state read before the update is no longer known. nil: never. */
+@property(nonatomic,copy) BOOL(^updateStarted)(void);
+@property(nonatomic,readonly) BOOL updating;   /* what updateStarted says now */
+/* Needs newer firmware only for glasses whose status said that they have no lock. Glasses that gave no answer at all get
+ * No answer, since the one question may have been lost or the glasses may have just started. */
+@property(nonatomic,readonly) TIOLockPage page;
 /* A reply from the connected glasses is known; state and model describe it. */
 @property(nonatomic,readonly) BOOL known;
 @property(nonatomic,readonly) TLKReply state;

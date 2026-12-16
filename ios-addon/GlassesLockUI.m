@@ -17,6 +17,8 @@ static TIOGlassesLockLink *Link(void){
  dispatch_once(&once,^{link=[[TIOGlassesLockLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
   id stage=TIOOTAFlashStatus()[@"stage"];return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
  } clock:^{return NSProcessInfo.processInfo.systemUptime;} caps:^uint32_t{return TDGlassesCaps();} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(15,data);}];
+ /* Read only: what the flash gate reports (stage 2 and 3). It leaves that only when RayNeo is opened again. */
+ link.updateStarted=^BOOL{return [TIOOTAFlashStatus()[@"started"]isEqual:@YES];};
  link.seen=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.lock"];
  /* Control Center or a call only interrupts (AppPresence.h): a request under way finishes; a real background ends it. */
  static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{[link cancel];} back:nil];
@@ -263,11 +265,12 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
 }
 - (void)rebuild{
  TIOLockModel m=self.link.model;[self attachInfo:m.motionSupported];
- /* No glasses, or glasses without the lock (and none seen on them): the unavailable page every Turbo page shows, no
-  * controls. With glasses connected the cause is their firmware, as before; Try again reads as pulling down does. */
- if(!self.link.known&&!self.link.supported&&!self.link.undecided){
-  BOOL firmware=self.link.connected;__weak typeof(self) w=self;self.layout=@[];
-  UIView *state=TIOKitUnavailableView(firmware?TIOKitUnavailableNeedsFirmware:TIOKitUnavailableNotConnected,firmware?TIOGlassesFirmwareOpener(self):^{[w refresh];});
+ /* No glasses, no answer, or glasses that said they have no lock: the unavailable page every Turbo page shows, no
+  * controls. Try again reads as pulling down does. */
+ TIOLockPage page=self.link.page;
+ if(page!=TIOLockPageCard){
+  BOOL firmware=page==TIOLockPageNeedsFirmware;__weak typeof(self) w=self;self.layout=@[];
+  UIView *state=TIOKitUnavailableView(firmware?TIOKitUnavailableNeedsFirmware:page==TIOLockPageNoAnswer?TIOKitUnavailableNoAnswer:TIOKitUnavailableNotConnected,firmware?TIOGlassesFirmwareOpener(self):^{[w refresh];});
   self.tableView.tableHeaderView=[self marginsAround:state top:TIOSpace4];[self.tableView reloadData];[self fitHeader];return;
  }
  /* One group: the feature switch, and while it is on the timers, the worn switch (glasses with head motion) and Change PIN. */
@@ -287,7 +290,8 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
  if(m.damaged){f.warning=TIOText(@"lock.damaged");f.danger=YES;}
  else if(m.wrong){NSString *many=TIOText(@"lock.wrong.many");f.warning=m.wrong==1?TIOText(@"lock.wrong.one"):[NSString stringWithFormat:many,m.wrong];f.dismiss=YES;}
  if(self.origin==LockFromCard||self.origin==LockFromNone){f.note=self.link.note;f.busy=busy;}
- if(!known){f.actionTitle=TIOText(@"lock.action.read");f.actionId=@"lock-read";}
+ /* After an update was started nothing can be sent: no button, the note says what to do. */
+ if(!known){if(!self.link.updating){f.actionTitle=TIOText(@"lock.action.read");f.actionId=@"lock-read";}}
  else if(m.showUnlock){f.actionTitle=TIOText(@"lock.action.unlock");f.actionId=@"lock-unlock";f.primary=YES;}
  else if(m.showLockNow){f.actionTitle=TIOText(@"lock.action.lockNow");f.actionId=@"lock-lock-now";}
  return f;
@@ -321,7 +325,8 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
    unsigned value=state==TIOKitSaveSending||state==TIOKitSaveFailed?(fold?self.wantFold:self.wantIdle):(fold?m.foldMin:m.idleMin);
    TIOKitValueRow(c,TIOText(fold?@"lock.row.fold":@"lock.row.idle"),Minutes(value));c.userInteractionEnabled=idle;
    /* Firmware without the motion hook counts knob and key input only: worn glasses lock at the idle time too. */
-   [self showSave:state on:c detail:!fold&&!m.motionSupported?TIOText(@"lock.idle.worn"):nil retry:^{[w saveTimer:fold minutes:value];}];break;}
+   NSString *line=fold?nil:TIOLockIdleDetailId(m,self.motion.wanted);
+   [self showSave:state on:c detail:line?TIOText(line):nil retry:^{[w saveTimer:fold minutes:value];}];break;}
   case RowWorn:{
    /* The switch is kept on the phone, not on the glasses: no saved state, only why it is off or what the glasses refused. */
    UISwitch *toggle=TIOKitSwitchRow(c,TIOText(@"lock.row.worn"),self.motion.wanted,^(BOOL on){(void)on;});toggle.enabled=idle;
@@ -417,15 +422,15 @@ static NSString *PreviewOpName(unsigned op){
 UIViewController *TIOGlassesLockPreviewController(NSString *fixture){
  __block TLKSession session={0};__block uint32_t nonce=0;__block uint8_t flags=0,unacked=0,wrong=0,fold=5,idle=5;PreviewSent=[NSMutableArray new];
  /* "saved" and "failed": After folding set to 10 min on the page, which the glasses store or answer "could not save". */
- BOOL change=[fixture isEqual:@"saved"]||[fixture isEqual:@"failed"],failTime=[fixture isEqual:@"failed"],silent=[fixture isEqual:@"unread"];
- if([fixture isEqual:@"unlocked"]||change)flags=TLK_F_ENABLED;
+ BOOL change=[fixture isEqual:@"saved"]||[fixture isEqual:@"failed"],failTime=[fixture isEqual:@"failed"],silent=[fixture isEqual:@"unread"],update=[fixture isEqual:@"update"];
+ if([fixture isEqual:@"unlocked"]||[fixture isEqual:@"nomotion"]||change)flags=TLK_F_ENABLED;
  else if([fixture isEqual:@"locked"])flags=TLK_F_ENABLED|TLK_F_LOCKED;
  else if([fixture isEqual:@"wrong"]){flags=TLK_F_ENABLED|TLK_F_LOCKED;wrong=3;unacked=3;}
  /* "unsupported": glasses without the lock; "none": no glasses connected (the unavailable page, device feedback 5); "unread":
   * glasses with the lock whose link takes nothing, so the page has no answer to show. */
  uint32_t caps=[fixture isEqual:@"unsupported"]?TD_CAPS_TMG9:[fixture isEqual:@"none"]?0:TD_CAP_PIN_LOCK;
  __block __weak TIOGlassesLockLink *weak=nil;NSString *peer=[fixture isEqual:@"none"]?@"":@"preview-lock";
- TIOGlassesLockLink *link=[[TIOGlassesLockLink alloc]initWithPeer:^{return peer;} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} caps:^uint32_t{return caps;} send:^BOOL(NSData *data){
+ TIOGlassesLockLink *link=[[TIOGlassesLockLink alloc]initWithPeer:^{return peer;} allowed:^BOOL{return !update;} clock:^{return NSProcessInfo.processInfo.systemUptime;} caps:^uint32_t{return caps;} send:^BOOL(NSData *data){
   uint8_t raw[32],wire[74];TLKCommand q;if(!tlk_uncarrier(data.bytes,data.length,raw,false)||!tlk_decode(raw,32,&q))return NO;
   [PreviewSent addObject:PreviewOpName(q.op)];if(silent)return NO;
   unsigned r=tlk_session(&session,&q,(uint32_t)(NSProcessInfo.processInfo.systemUptime*1000),++nonce);
@@ -441,9 +446,9 @@ UIViewController *TIOGlassesLockPreviewController(NSString *fixture){
   TLKReply reply={.request=q.request,.client=q.client,.op=q.op,.result=(uint8_t)r,.flags=flags,.token=q.op==TLK_OP_QUERY&&r==TLK_R_OK?session.token:0,.fold_min=fold,.idle_min=idle,.wrong=wrong,.unacked=unacked,.delay_left=wrong>=3&&(flags&TLK_F_LOCKED)?30:0};
   tlk_reply_encode(raw,&reply);tlk_carrier(wire,raw,true);
   [weak consume:@{@"eventType":@"messageReceived",@"message":@{@"deviceId":peer,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}];return YES;
- }];weak=link;
+ }];weak=link;link.updateStarted=^BOOL{return update;};
  NSString *suite=@"io.turboio.preview.lock";NSUserDefaults *defaults=[[NSUserDefaults alloc]initWithSuiteName:suite];[defaults removePersistentDomainForName:suite];
- TIOGlassesLockUI *c=[[TIOGlassesLockUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;c.motion=[[TIOLockMotion alloc]initWithDefaults:defaults clock:^{return NSProcessInfo.processInfo.systemUptime;}];
+ TIOGlassesLockUI *c=[[TIOGlassesLockUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;c.motion=[[TIOLockMotion alloc]initWithDefaults:defaults clock:^{return NSProcessInfo.processInfo.systemUptime;}];if([fixture isEqual:@"nomotion"])c.motion.wanted=YES;
  /* Once the page has read the glasses, the user opens After folding's list and picks 10 min, through the real list page, so
   * the push and the pop run the page's own appear and disappear. */
  if(change)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{

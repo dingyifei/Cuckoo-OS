@@ -19,9 +19,11 @@ TABLE_SCREENS=('tiles','tiles-v2','tiles-v3','runtime','knob')
 # Screens whose navigation title is localized today; the others only assert the process language.
 BENCH_SCREENS=('push-testBench','bench-lyrics','bench-song','bench-card','bench-timer')
 # The Glasses lock page with canned glasses (docs/lock-design.md §4): screen -> (phase, switch on, the card's action id or None,
-# wrong tries). lock-saved and lock-failed set After folding to 10 min on the page; lock-unread has glasses that never answer.
+# wrong tries). lock-saved and lock-failed set After folding to 10 min on the page; lock-unread has glasses that never answer;
+# lock-update a glasses update that was started (no action, nothing sent); lock-nomotion the worn switch on without head motion.
 LOCK_SCREENS={'lock-off':('off',False,None,0),'lock-unlocked':('unlocked',True,'lock-lock-now',0),'lock-locked':('locked',True,'lock-unlock',0),'lock-wrong':('locked',True,'lock-unlock',3),
-              'lock-saved':('unlocked',True,'lock-lock-now',0),'lock-failed':('unlocked',True,'lock-lock-now',0),'lock-unread':('unknown',False,'lock-read',0)}
+              'lock-saved':('unlocked',True,'lock-lock-now',0),'lock-failed':('unlocked',True,'lock-lock-now',0),'lock-unread':('unknown',False,'lock-read',0),
+              'lock-update':('unknown',False,None,0),'lock-nomotion':('unlocked',True,'lock-lock-now',0)}
 # A timer chosen on the page: screen -> (the value After folding shows, the state it says, the fold time the card names).
 LOCK_SAVES={'lock-saved':(10,'saved',10),'lock-failed':(10,'notSaved',5)}
 # The unavailable page every Turbo page shows when it cannot work here (TIOKit.h TIOKitUnavailableView; device feedback 5: the
@@ -338,11 +340,11 @@ def check_bench(screen,report,lang,stem,size):
     assert '30' in card['bench-note-tile']['status'] and ('Live view' in card['bench-note-camera']['status'] or '实时取景' in card['bench-note-camera']['status']),'on-screen notes in '+str(stem)
     assert not card['bench-note-route']['status'].strip()=='' ,'route note in '+str(stem)
 LOCK_WORDS={'en':{'off':'Off','unlocked':'Unlocked','locked':'Locked','unknown':'Not read yet','wrong':'wrong tries since last unlock',
-                  'always':'This phone can always unlock the glasses.','group':'Lock','idle':'Also while worn','min':'%d min','folding':'Locks %d min after folding',
+                  'always':'This phone can always unlock the glasses.','group':'Lock','idle':'Also while worn','noMotion':'Worn glasses lock after this time too.','update':'close RayNeo and open it again, then unlock','min':'%d min','folding':'Locks %d min after folding',
                   'offLine':'do not ask for a PIN','lock-unlock':'Unlock glasses','lock-lock-now':'Lock now','lock-read':'Read again','dismiss':'Dismiss',
                   'saved':'Saved on the glasses','notSaved':'Not saved','storage':'could not save the setting','noReply':'did not answer'},
     'zh-Hans':{'off':'关闭','unlocked':'已解锁','locked':'已锁定','unknown':'尚未读取','wrong':'上次解锁后输错',
-               'always':'这部手机始终可以解锁眼镜。','group':'锁定','idle':'佩戴时也计时','min':'%d 分钟','folding':'折叠 %d 分钟后锁定',
+               'always':'这部手机始终可以解锁眼镜。','group':'锁定','idle':'佩戴时也计时','noMotion':'佩戴时也会在这段时间后锁定。','update':'请关闭 RayNeo 并重新打开，再解锁','min':'%d 分钟','folding':'折叠 %d 分钟后锁定',
                'offLine':'不会要求输入 PIN','lock-unlock':'解锁眼镜','lock-lock-now':'立即锁定','lock-read':'重新读取','dismiss':'知道了',
                'saved':'已保存到眼镜','notSaved':'未保存','storage':'眼镜无法保存设置','noReply':'眼镜没有回应'}}
 def check_unavailable(screen,report,lang,stem):
@@ -384,7 +386,7 @@ def check_lock(screen,report,lang,stem,size):
     if wrong:assert dismiss['label']==w['dismiss'] and dismiss['element'] and dismiss['button'] and dismiss['enabled'],'Dismiss'+tag
     if phase=='unlocked':assert w['folding']%LOCK_SAVES.get(screen,(5,None,5))[2] in label,'the card names the fold time the glasses have'+tag+': '+label
     if phase=='off':assert w['offLine'] in label,'the card says what Off means'+tag+': '+label
-    if phase=='unknown':assert w['noReply'] in label,'what the read did shows on the card'+tag+': '+label
+    if phase=='unknown':assert w['update' if screen=='lock-update' else 'noReply'] in label,'what the read did shows on the card'+tag+': '+label
     # One group under it, with the reassurance as its footer. The fixtures are firmware without the motion hook: no worn
     # switch, and When idle says it counts while worn.
     assert [s['title'] for s in sections]==[w['group']],'one group'+tag+': '+str([s['title'] for s in sections])
@@ -395,7 +397,7 @@ def check_lock(screen,report,lang,stem,size):
     if on:
         fold,idle,pin=rows['lock-fold'],rows['lock-idle'],rows['lock-change-pin']
         assert all(r['accessory']==1 and r['axButton'] for r in (fold,idle,pin)),'value rows open their page'+tag
-        assert idle['axLabel'].endswith(w['idle']) and idle['axValue']==w['min']%5,'When idle'+tag+': '+idle['axLabel']+' '+idle['axValue']
+        assert idle['axLabel'].endswith(w['noMotion' if screen=='lock-nomotion' else 'idle']) and idle['axValue']==w['min']%5,'When idle'+tag+': '+idle['axLabel']+' '+idle['axValue']
         value,state,_=LOCK_SAVES.get(screen,(5,None,5))
         assert fold['axValue']==(w['min']%value+(', '+w[state] if state else '')),'After folding'+tag+': '+fold['axValue']
         if state=='notSaved':
@@ -406,7 +408,7 @@ def check_lock(screen,report,lang,stem,size):
     assert saves==(['lock-fold'] if screen in LOCK_SAVES else []),'only the row that changed says so'+tag+': '+str(saves)
     # What the glasses were sent: the read on entry, and for a timer picked on its list page SET_TIME alone on that read's
     # token; going to the list and back neither drops the token nor reads again.
-    sent=report.get('lockSent');assert sent==(['QUERY','SET_TIME'] if screen in LOCK_SAVES else ['QUERY']),'commands sent'+tag+': '+str(sent)
+    sent=report.get('lockSent');assert sent==(['QUERY','SET_TIME'] if screen in LOCK_SAVES else [] if screen=='lock-update' else ['QUERY']),'commands sent'+tag+': '+str(sent)
 BATTERY_WORDS={'en':{'holdRow':'Hold','hold':'Measurement only','on':'On','off':'Off','yes':'Yes','no':'No','holding':'6 s left','log':'does not run in the background','logOff':'Not recording',
                      'title':'Battery','labTitle':'Battery lab','readingsTitle':'All readings','limitGroup':'Charge limit','health':'Health','left':'Left','right':'Right',
                      'both':'Both sides','holdGroup':'Measurement: hold charging','logGroup':'Battery log','rawGroup':'Raw values',
