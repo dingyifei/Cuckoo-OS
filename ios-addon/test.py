@@ -377,6 +377,8 @@ if selected('tmg4-host'):
         layout_step('tmg12-tile-model')
         layout_step('tmg12-tile-model-10611')
         layout_step('p722-tile-model-10722')   # version 3: the six module tiles only (stock 1.0.7.22)
+        layout_step('tuner-tile-model')   # version 4: the same with the tuner as the seventh module tile
+        ctest('tuner-tile-config',[FW/'tests/tile_config_test.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src',['-DTD_STOCK_10722=1','-DTIO_TUNER=1'])
         ctest('tmg12-tile-config-10611',[FW/'tests/tile_config_test.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src',['-DTD_STOCK_10611=1'])
         ctest('tmg12-menu-tiles-10611',[FW/'tests/menu_tiles_test.c'],FW/'src',['-DTD_STOCK_10611=1'])
         ctest('tmg12-grid-10611',[FW/'tests/focus_grid_test.c',FW/'src/focus-v1/focus_menu.c',FW/'src/common-v1/tio_text.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src',['-DTD_STOCK_10611=1'])
