@@ -1,3 +1,4 @@
+#import "ExperimentalOTA.h"
 #import "OTAWizardModel.h"
 #import "ExperimentalOTAFlash.h"
 #import "TIOLanguage.h"
@@ -305,6 +306,11 @@ static void CheckPackageNote(void) {
         NSString *text = TIOTextForLanguage(@"ota.package.stockOnlyNote", language);
         assert([text containsString:@"RayNeo"] && [text containsString:@"TMG26"] && [TIOTextForLanguage(@"ota.install.confirm.message", language) containsString:@"80"]);
     }
+    // This build's own release (FirmwarePins.h): C40, RayNeo's firmware alone, has the new line; C39 keeps the one about the backup.
+    NSMutableArray *own = [NSMutableArray array];
+    for (NSUInteger i = 0; i < TIOOTAPackageCount(); i++) [own addObject:TIOOTAPackageAt(i)];
+    assert(own.count);
+    for (NSDictionary *p in own) assert([TIOOTAWizardPackageNote(p, own) isEqual:[p[@"name"] hasPrefix:@"TMG"] ? @"" : own.count == 1 ? only : backup]);
 }
 
 int main(void) {

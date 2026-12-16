@@ -182,7 +182,11 @@ static NSArray<NSString *> *ContinueChecks(void) { return @[@"package",@"source"
 
 static NSString *InfoBody(void) {
     NSDictionary *package=SelectedPackage();
-    if ([package[@"kind"] isEqual:@"STOCK"]) return TIOFormat(@"ota.info.bodyStock",TIO_FW_BASE);
+    if ([package[@"kind"] isEqual:@"STOCK"]) {
+        // A build that holds only RayNeo's firmware says here too that it has no TMG and no way back (C40).
+        NSString *body=TIOFormat(@"ota.info.bodyStock",TIO_FW_BASE);
+        return TIOOTAPackageCount()==1?[NSString stringWithFormat:@"%@\n\n%@",body,TIOOTAWizardPackageNote(package,ReleasePackages())]:body;
+    }
     return TIOFormat(@"ota.info.body",FirmwareName(),TIO_FW_BASE);
 }
 
