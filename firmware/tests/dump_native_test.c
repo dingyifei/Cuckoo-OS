@@ -1,7 +1,16 @@
 /* Host test of the flash dump's stock side (src/dump-v1/dump_native.c) against stubs: the gate, the message and its one
- * reply, the hook's forwarding, jobs, the page read's order and bounds, the NOR slice bounds, the literal decoder. Host
+ * reply, the hook's forwarding, jobs, the hold on stock's file sender, the page read's order and bounds, the NOR slice bounds, the literal decoder. Host
  * pointers are 64 bits, so a message's uuid pointer covers the id field after it: the id is compared with those bytes. */
+#include <stdbool.h>
+#include <stdint.h>
+#include "dump_stock.h"
+/* dump_io_hold finds stock's two bytes through dump_literal, which accepts AP RAM addresses only, so no host memory. While
+ * HoldTest is set the two labels lead to Asked and State here; otherwise, and for every other label, the real decoder answers. */
+static bool HoldTest;static uint8_t Asked,State[TIO_STOCK_FILE_SENDING+2];
+static void *hold_literal(const uint8_t *ins){if(HoldTest&&ins==stock_ft_asked_ldr)return &Asked;if(HoldTest&&ins==stock_ft_state_ldr)return State;return dump_literal(ins);}
+#define dump_literal hold_literal
 #include "../src/dump-v1/dump_native.c"
+#undef dump_literal
 #include <stdio.h>
 #include <stdlib.h>
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);exit(1);}}while(0)
@@ -13,7 +22,7 @@ void *stream_memalign(size_t a,size_t n){void *p;CHECK(!posix_memalign(&p,a<8?8:
 void native_log(unsigned a,unsigned b,unsigned c,unsigned d,const char *f,...){(void)a;(void)b;(void)c;(void)d;(void)f;}
 bool lock_native_open(void){return Open;}void **lock_dump_slot(void){return SlotPtr;}void *lock_dump_any(void){return Slot;}
 static unsigned Forwarded,Posts,PostFails;static TDDJob Last;static uint8_t LastCode;static void (*LastFn)(uint8_t,void *);static int LastBytes;
-void stock_ft_select(void *m){(void)m;Forwarded++;}void stock_ft_interval(unsigned u){CHECK(u==0x0c||u==0x30);}
+void stock_ft_select(void *m){(void)m;Forwarded++;}static unsigned Interval;void stock_ft_interval(unsigned u){CHECK(u==0x0c||u==0x30);Interval=u;}
 int stock_ctl_post(void (*f)(uint8_t,void *),uint8_t c,void *a,int n,uint8_t q){CHECK(!q);if(PostFails)return -1;Posts++;LastFn=f;LastCode=c;LastBytes=n;if(a){CHECK(n==sizeof Last);memcpy(&Last,a,sizeof Last);free(a);}else CHECK(!n);return 0;}
 static uint8_t Sent[128];static unsigned SentBytes,SentOn,Sends;int tdp_rnlink_send(unsigned b,const uint8_t *p,unsigned n,void *x){(void)x;Sends++;SentOn=b;SentBytes=n;memcpy(Sent,p,n<128?n:128);return 0;}
 void *stock_rnl_alloc(size_t n){return malloc(n);}void stock_rnl_free(void *p){free(p);}
@@ -65,5 +74,18 @@ int main(void){
  uint32_t want;memcpy(&want,stock_ft_asked_ldr+8,sizeof want);
  /* Only an AP RAM address out of a 16-bit LDR (literal) is used; so with a displaced literal nothing is held. */
  CHECK((uintptr_t)dump_literal(stock_ft_asked_ldr)==want&&!dump_literal(stock_ft_state_ldr)&&!dump_literal((const uint8_t *)"\0\0\0\0")&&!dump_io_hold(true)&&!dump_io_hold(false));
- free(Slot);puts("dump-native: PASS (gate, hook, jobs, page order, bounds, literals)");return 0;
+ /* The hold on stock's own file sender: refused while either of its bytes is set, and then nothing is written; taken, it sets
+  * "start asked for" alone; given back, it clears that byte, or stock would refuse every file until the glasses restart. */
+ HoldTest=true;memset(State,0x5a,sizeof State);State[TIO_STOCK_FILE_SENDING]=0;uint8_t before[sizeof State];
+ for(unsigned i=1;i<4;i++){
+  Asked=(uint8_t)(i&1u);State[TIO_STOCK_FILE_SENDING]=(uint8_t)(i>>1);memcpy(before,State,sizeof State);
+  CHECK(!dump_io_hold(true)&&Asked==(i&1u)&&!memcmp(before,State,sizeof State));
+ }
+ Asked=0;State[TIO_STOCK_FILE_SENDING]=0;memcpy(before,State,sizeof State);
+ for(unsigned i=0;i<2;i++){   /* twice: the second copy needs what the first gave back */
+  CHECK(dump_io_hold(true)&&Asked==1&&!dump_io_hold(true)&&Asked==1);CHECK(dump_io_hold(false)&&!Asked&&!memcmp(before,State,sizeof State));
+ }
+ HoldTest=false;
+ dump_io_fast(true);CHECK(Interval==0x0c);dump_io_fast(false);CHECK(Interval==0x30);   /* short during a part, stock's own value after it */
+ free(Slot);puts("dump-native: PASS (gate, hook, jobs, hold, page order, bounds, literals)");return 0;
 }
