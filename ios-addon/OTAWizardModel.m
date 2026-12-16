@@ -257,3 +257,106 @@ NSDictionary *TIOOTAWizardFixture(NSString *name) {
     if (installerRead || installerB) fixture[@"installer"] = @{@"stand":@(installerB ? TIOInstallerStandB : TIOInstallerStandNotRead)};
     return fixture;
 }
+
+// One line per row. goOn: "check" (without checking, after a confirm), "anyway" (the text is the warning already) or none.
+static NSDictionary *LookRow(NSDictionary *look) {
+    static NSDictionary<NSString *, NSDictionary *> *rows; static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        rows = @{
+            @"none":       @{@"text":@[@"ota.look.none"], @"goOn":@"check"},
+            @"silent":     @{@"text":@[@"ota.look.silent"], @"goOn":@"check"},
+            @"stale":      @{@"text":@[@"ota.look.stale"], @"goOn":@"check"},
+            @"blocked":    @{@"text":@[@"ota.look.blocked"], @"goOn":@"check"},
+            @"stalled":    @{@"text":@[@"ota.look.stalled"], @"goOn":@"check"},
+            @"running":    @{@"text":@[@"ota.look.running"]},
+            @"verified":   @{@"text":@[@"ota.look.verified"], @"good":@YES},
+            @"previous":   @{@"text":@[@"ota.look.previous"], @"goOn":@"anyway"},
+            @"incomplete": @{@"text":@[@"ota.look.incomplete", @"ota.look.risk"], @"goOn":@"anyway"},
+            @"unknown":    @{@"text":@[@"ota.look.unknown", @"ota.look.risk"], @"goOn":@"anyway"},
+        };
+    });
+    id row = look[@"row"] ?: @"none";
+    return [row isKindOfClass:NSString.class] ? rows[row] : nil;
+}
+
+static NSArray *LookGoneList(NSDictionary *look) {
+    return [look[@"goOnGone"] isKindOfClass:NSArray.class] ? look[@"goOnGone"] : @[];
+}
+
+static BOOL LookGone(NSDictionary *look, id device) {
+    return device && [LookGoneList(look) containsObject:device];
+}
+
+static NSString *LookGoOn(NSDictionary *look) {
+    return LookGone(look, look[@"device"]) ? nil : LookRow(look)[@"goOn"];
+}
+
+// The look as it stands for these glasses. Other glasses start over, but a "Go on" they lost in this run stays lost.
+static NSDictionary *LookFor(NSDictionary *look, id device) {
+    if ([look[@"device"] isEqual:device]) return look;
+    return LookGone(look, device) ? @{@"device":device, @"row":@"stale", @"goOnGone":look[@"goOnGone"]} : @{};
+}
+
+// Which answers take "Go on" away. "Stalled" and "blocked" only after a question the owner tapped: known glasses are asked
+// automatically soon after RayNeo starts, and a pair that stays stalled could otherwise never get an update.
+static BOOL LookTakesGoOn(NSString *row, BOOL tapped) {
+    return [row isEqual:@"running"] || (tapped && ([row isEqual:@"stalled"] || [row isEqual:@"blocked"]));
+}
+
+NSDictionary *TIOOTAWizardLookNext(NSDictionary *look, NSDictionary *event) {
+    look = Dictionary(look); event = Dictionary(event);
+    NSString *device = event[@"device"], *kind = event[@"kind"];
+    if (![device isKindOfClass:NSString.class] || !device.length) return look;
+    BOOL same = [look[@"device"] isEqual:device];
+    NSDictionary *theirs = LookFor(look, device);
+    NSString *row = theirs[@"row"] ?: @"none", *before = row;
+    BOOL choice = [theirs[@"choice"] boolValue], gone = LookGone(theirs, device);
+    if ([kind isEqual:@"goOn"]) {
+        // A choice is about the row the owner saw, so never about other glasses. Before the first event the row names none.
+        if ((same || !look[@"device"]) && LookGoOn(look)) choice = YES;
+    } else if ([kind isEqual:@"silent"]) {
+        row = @"silent";
+    } else if ([kind isEqual:@"stale"]) {
+        if (![row isEqual:@"none"] && ![row isEqual:@"silent"]) row = @"stale";
+    } else if ([kind isEqual:@"blocked"] || [kind isEqual:@"answer"]) {
+        NSArray *words = @[@"verified", @"previous", @"incomplete", @"unknown", @"running", @"stalled"];
+        BOOL blocked = [kind isEqual:@"blocked"], word = !blocked && event[@"look"] && [words containsObject:event[@"look"]];
+        row = blocked ? @"blocked" : word ? event[@"look"] : @"stale";
+        BOOL bad = blocked || [row isEqual:@"running"] || [row isEqual:@"stalled"];
+        if (LookTakesGoOn(row, [event[@"tapped"] isEqual:@YES])) gone = YES;
+        else if (word && !bad) gone = NO;
+        // An answer without a word we know says nothing, and nothing from before it counts.
+        if (!blocked && !word) choice = NO;
+    } else {
+        return look;
+    }
+    // A choice ends with the row it was made on; only "no answer" after "not checked" or an old answer tells nothing new.
+    if (![row isEqual:before] && !([@[@"none", @"stale"] containsObject:before] && [row isEqual:@"silent"])) choice = NO;
+    if (gone) choice = NO;
+    NSMutableArray *goneList = [LookGoneList(look) mutableCopy];
+    [goneList removeObject:device];
+    if (gone) [goneList addObject:device];
+    return @{@"device":device, @"row":row, @"choice":@(choice), @"goOnGone":goneList};
+}
+
+BOOL TIOOTAWizardLookSettled(NSDictionary *look, NSString *device) {
+    look = Dictionary(look);
+    if (![device isKindOfClass:NSString.class] || !device.length || ![look[@"device"] isEqual:device]) return NO;
+    return [LookRow(look)[@"good"] boolValue] || ([look[@"choice"] boolValue] && LookGoOn(look));
+}
+
+NSDictionary *TIOOTAWizardLookView(NSDictionary *look, BOOL known) {
+    look = Dictionary(look);
+    NSDictionary *row = LookRow(look); NSString *goOn = LookGoOn(look), *name = look[@"row"];
+    NSMutableArray<NSString *> *text = [row[@"text"] mutableCopy] ?: [NSMutableArray array];
+    if (known && [name isEqual:@"silent"]) [text setArray:@[@"ota.look.silentKnown"]];
+    if (!goOn && row[@"goOn"]) [text addObject:@"ota.look.wayOut"];
+    NSMutableDictionary *view = [@{@"text":text, @"check":name && ![name isEqual:@"none"] ? @"ota.look.again" : @"ota.look.check",
+        @"settled":@(TIOOTAWizardLookSettled(look, look[@"device"]))} mutableCopy];
+    if (goOn) view[@"goOn"] = [goOn isEqual:@"anyway"] ? @"ota.look.goOnAnyway" : @"ota.look.goOn";
+    if ([goOn isEqual:@"check"]) {
+        NSArray *confirm = @[@"ota.look.confirm.title", @"ota.look.confirm.message"];
+        view[@"confirm"] = known ? [confirm arrayByAddingObject:@"ota.look.confirm.known"] : confirm;
+    }
+    return view;
+}
