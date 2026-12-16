@@ -106,11 +106,18 @@ static BOOL Directory(NSURL *url){struct stat s;return url.isFileURL&&lstat(url.
  * the numbers it rests on. "reported" is NO for glasses without the word; the verdict is then "cannot tell". manifest_known and
  * adopt_known are NO when the glasses could not check: UNSURE does not say which check failed, so it counts against both, and on a
  * partition without a volume answer an absent file says nothing. The page then claims neither "Not found" nor "Done". */
+/* "unknown" is also a whole list without a state: its names and sizes say nothing about the version it is for. */
+static NSString *BackupLook(enum TDBackupVerdict verdict,enum TDBackupReason reason){
+ switch(verdict){
+  case TD_BACKUP_RUNNING:return @"running";case TD_BACKUP_STALLED:return @"stalled";case TD_BACKUP_OLDER:return @"previous";
+  case TD_BACKUP_INCOMPLETE:case TD_BACKUP_MISSING:return @"incomplete";
+  default:return reason==TD_BKR_VERIFIED?@"verified":@"unknown";}
+}
 static NSDictionary *RuntimeBackup(const TDSample *s){
- enum TDBackupReason reason;enum TDBackupVerdict verdict=td_backup_verdict(s,&reason);const TDBackupWord *b=&s->backup;
- if(!(s->extension_valid&TD_EXT_BACKUP))return @{@"reported":@NO,@"verdict":@(verdict),@"reason":@(reason)};
+ enum TDBackupReason reason;enum TDBackupVerdict verdict=td_backup_verdict(s,&reason);const TDBackupWord *b=&s->backup;NSString *look=BackupLook(verdict,reason);
+ if(!(s->extension_valid&TD_EXT_BACKUP))return @{@"reported":@NO,@"verdict":@(verdict),@"reason":@(reason),@"look":look};
  BOOL found=(b->flags&TD_BK_MANIFEST)!=0,checked=!(b->flags&TD_BK_UNSURE)&&(found||(b->flags&TD_BK_VOLUME));
- return @{@"reported":@YES,@"manifest_known":@(found||checked),@"adopt_known":@(checked||(b->flags&(TD_BK_ADOPT_OWED|TD_BK_ADOPTING))),@"verdict":@(verdict),@"reason":@(reason),@"flags":@(b->flags),@"items":@(b->items),@"members":@(b->members),@"present":@(b->present),
+ return @{@"reported":@YES,@"manifest_known":@(found||checked),@"adopt_known":@(checked||(b->flags&(TD_BK_ADOPT_OWED|TD_BK_ADOPTING))),@"verdict":@(verdict),@"reason":@(reason),@"look":look,@"refresh":@(td_backup_refresh(b)),@"flags":@(b->flags),@"items":@(b->items),@"members":@(b->members),@"present":@(b->present),
   @"missing":@(b->missing),@"failed":@(b->failed),@"bytes":@(b->bytes),@"free_kib":(b->flags&TD_BK_VOLUME)?@(b->free_kib):NSNull.null,@"total_kib":(b->flags&TD_BK_VOLUME)?@(b->total_kib):NSNull.null,@"ms":@(b->ms)};
 }
 static NSDictionary *RuntimeSample(const TDSample *s){
@@ -125,8 +132,14 @@ static NSDictionary *RuntimeCalibration(const TDSample *s){
 }
 NSString *TDBackupHeadline(NSDictionary *b){
  if(!b[@"verdict"])return /*i18n:id*/@"backup.verdict.notChecked";
+ unsigned reason=[b[@"reason"]unsignedIntValue];if(reason==TD_BKR_VERIFIED)return /*i18n:id*/@"backup.verdict.verified";if(reason==TD_BKR_NOT_COMPLETE)return /*i18n:id*/@"backup.verdict.notComplete";
  switch([b[@"verdict"]unsignedIntValue]){case TD_BACKUP_COMPLETE:return /*i18n:id*/@"backup.verdict.complete";case TD_BACKUP_INCOMPLETE:return /*i18n:id*/@"backup.verdict.incomplete";
+  case TD_BACKUP_OLDER:return /*i18n:id*/@"backup.verdict.previous";case TD_BACKUP_RUNNING:return /*i18n:id*/@"backup.verdict.running";case TD_BACKUP_STALLED:return /*i18n:id*/@"backup.verdict.stalled";
   case TD_BACKUP_MISSING:return /*i18n:id*/@"backup.verdict.missing";default:return /*i18n:id*/@"backup.verdict.cannotTell";}
+}
+BOOL TDBackupShowsCopy(NSDictionary *b,TIOGlassesSystem system){
+ if([b[@"refresh"]intValue]||system==TIOGlassesSystem10722)return NO;
+ return system==TIOGlassesSystemOld||([b[@"flags"]unsignedIntValue]&(TD_BK_ADOPT_OWED|TD_BK_ADOPTING));
 }
 NSString *TDReadTime(NSDate *at){return [NSDateFormatter localizedStringFromDate:at dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle];}
 NSString *TDFirmwareShown(NSString *label){return [label isEqual:@"TMG6"]?[NSString stringWithFormat:TIOText(/*i18n:id*/@"tmg4.runtime.orNewer"),label]:label;}
@@ -191,6 +204,8 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
 - (uint32_t)glassesCapsAfter:(NSTimeInterval)uptime{return _sampleAt>=uptime?[self glassesCaps]:0;}
 - (NSString *)glassesBuildAfter:(NSTimeInterval)uptime{return _sampleAt>=uptime?[self glassesBuild]:nil;}
 - (NSString *)glassesFirmware{NSString *name=[_peer isEqual:_peerNow()]&&[self sampleFresh]?_sample[@"firmware"]:nil;return [name isKindOfClass:NSString.class]&&name.length?name:nil;}
+- (int)backupRefresh{NSNumber *state=self.status[@"backup"][@"refresh"];return state?state.intValue:-1;}
+- (NSString *)backupLook{return self.status[@"backup"][@"look"];}
 - (BOOL)idleForOTA{NSTimeInterval now=_clock();if(!isfinite(now))return NO;BOOL lease=_holdsLease&&now<_leaseDeadline,request=_pending&&(now<_sentAt||now<_deadline);return !_fileBusy&&!lease&&!request;}
 - (BOOL)pending{[self poll];return _pending;}
 - (BOOL)holdsLease{[self poll];return _holdsLease;}

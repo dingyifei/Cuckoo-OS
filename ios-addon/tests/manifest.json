@@ -397,6 +397,10 @@
       "status": "run",
       "group": "runtime-status"
     },
+    "tests/BackupRefreshTests.m": {
+      "status": "run",
+      "group": "backup-refresh"
+    },
     "tests/TMG4WizardTests.m": {
       "status": "run",
       "group": "tmg4-wizard",

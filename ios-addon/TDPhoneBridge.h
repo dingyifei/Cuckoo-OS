@@ -23,3 +23,7 @@ extern NSString *const TDGlassesStatusDidChangeNotification;   /* main thread: t
 NSString *TDGlassesBuild(void);
 /* The same, only from a sample that arrived at or after `uptime` (NSProcessInfo systemUptime). */
 NSString *TDGlassesBuildAfter(double uptime);
+/* The refresh state of the connected glasses' recovery backup (TDBackupRefresh, diagnostics.h), and one word for it (TDPhoneRun.h,
+ * "look"). Only from an answer that counts now: -1 and nil before one, after a lost link or a newer question. They ask nothing. */
+int TDGlassesBackupRefresh(void);
+NSString *TDGlassesBackupLook(void);

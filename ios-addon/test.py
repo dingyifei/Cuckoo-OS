@@ -603,6 +603,7 @@ if selected('backup-caps'):
         ctest('backup-caps-this',[P/'tests/backup_caps_test.c',P/'diagnostics.c'],P,['-DEXPECT_BACKUP=1'])
         ctest('backup-caps-'+released.replace('/','-'),[P/'tests/backup_caps_test.c',released_dir/'diagnostics.c'],released_dir,['-DEXPECT_BACKUP=0'])
 else:skip('backup-caps',unselected('backup-caps'))
+test('backup-refresh',['tests/BackupRefreshTests.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','backup_word.c','knob_calibration.c'],[P])   # the refresh state of the recovery backup: session, the copy line
 test('runtime-status',['tests/TDRuntimeTests.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','backup_word.c','knob_calibration.c'])
 # C40: the 1.0.37 host runs no features, and nothing of ours may go to the glasses by itself there. Each test runs twice: features
 # off must give 0 calls (no reader called), features on the calls (readers) of the 1.0.21 host, so a test that cannot fail shows up.

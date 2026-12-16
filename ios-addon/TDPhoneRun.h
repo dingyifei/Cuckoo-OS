@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import "TDPhoneStore.h"
+#import "GlassesVersion.h"   // for the enum only
 /* Main executor; owns the session independently of any view controller.
  * Does not start automatically, reconnect, reset OTA state or renew leases. */
 @interface TDPhoneRun : NSObject
@@ -31,6 +32,9 @@ BOOL TDStatusQuestion(NSData *packet);
 // One-shot metadata and calibration ownership, independent of periodic samples.
 /* The headline (a strings.jsonl key) for status[@"backup"]: "Not checked" without an answer that counts now, else the verdict. */
 NSString *TDBackupHeadline(NSDictionary *backup);
+/* Whether the line about the copy after the last update belongs on the page: never with a refresh state or on Strix OS 1.0.7.22,
+ * which doesn't make that copy. Of an unknown Strix OS only glasses that report such a copy get it. */
+BOOL TDBackupShowsCopy(NSDictionary *backup,TIOGlassesSystem system);
 /* The line "runs on the spare Bluetooth file" (caps bit 18) for a session's status, nil for none. It is a warning, so it stays when
  * its answer is no longer current and then says when that answer was read. */
 NSString *TDSpareBluetoothText(NSDictionary *status);
@@ -49,8 +53,13 @@ NSString *TDReadTime(NSDate *at);
 /* The link went down (YES) or came up (NO), also for the same glasses: they may have restarted or been updated. status[@"backup"] is
  * then no longer the glasses' answer. It is one only while it answers the last status question on this connection: a new question,
  * a refused or failed one, a link change and invalidate end that. It holds "asking" while a question is out, then "older" and
- * "read_at" (NSDate), never a verdict; it is empty when the glasses never reported one. For status[@"spare"] see TDSpareBluetoothText. */
+ * "read_at" (NSDate), never a verdict; it is empty when the glasses never reported one. For status[@"spare"] see TDSpareBluetoothText.
+ * With a verdict come "refresh" (a TDBackupRefresh, only from glasses that report a backup) and "look", one word for the firmware
+ * wizard: verified, previous (a whole backup of an older version), incomplete, running, stalled or unknown. */
 - (void)linkChanged:(BOOL)down;
+/* The last two from an answer that counts now; else -1 and nil. */
+- (int)backupRefresh;
+- (NSString *)backupLook;
 // Passive guard: never polls, cancels, or sends a queued command.
 - (BOOL)idleForOTA;
 - (BOOL)receive:(NSData *)packet device:(NSString *)device;
