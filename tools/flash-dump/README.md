@@ -6,12 +6,14 @@ Offline, Python 3 standard library only. They read the folder that the phone's D
 
 `check_backup.py` opens the copy of region 6 (the OTA partition, littlefs), reads `OtaFileInfo.json` there and compares it and each member that the glasses keep (BurnMode 1 and 2) with the ZIP, byte for byte.
 
+After a transfer the glasses don't keep the ZIP's `OtaFileInfo.json` as it is. They write a shorter list: only the rows of the members they keep, same fields, same order, no spaces. The check accepts the ZIP's own list or exactly that shorter one, and its output says which one it found. Any other list is INCOMPLETE.
+
 | Result | Exit | Meaning |
 |---|---|---|
-| COMPLETE | 0 | `OtaFileInfo.json` (the backup's manifest) and every member that it keeps are there, each with the ZIP's bytes. A manifest that differs in one byte is INCOMPLETE, also when all members are right: the installer follows it |
+| COMPLETE | 0 | `OtaFileInfo.json` (the backup's manifest) and every member that it keeps are there, each with the ZIP's bytes; for the list, the shorter form above counts too. A manifest that differs in one byte from both is INCOMPLETE, also when all members are right: the installer follows it |
 | INCOMPLETE | 1 | part of a backup, a damaged one, or a whole backup of another package (it says which) |
 | ABSENT | 2 | the partition is readable and holds no backup |
-| READ ERROR | 3 | the copy does not show it: a missing or changed part, a file system that does not check out, parts of different firmware, a manifest that does not name the firmware of the copy and of every part, or does not count the unreadable pages of each part of region 6, a copy the phone marked as outdated, or an unreadable page where it matters. That includes every page of a folder's metadata blocks, used or not: an unreadable one can hide a newer state |
+| READ ERROR | 3 | the copy does not show it: a missing or changed part, a file system that does not check out, parts of different firmware, a manifest that does not name the firmware of the copy and of every part, or does not count the unreadable pages of each part of region 6, a copy the phone marked as outdated or after which it saw other firmware on the glasses, or an unreadable page where it matters. That includes every page of a folder's metadata blocks, used or not: an unreadable one can hide a newer state |
 
 Two more exit codes mean that the backup was not judged: 4 for wrong arguments or `--help`, 5 for a ZIP that is missing, damaged, or not what its own `OtaFileInfo.json` says. With more than one `--zip`, one such ZIP is enough for 5. The intact ZIP of another firmware is not an error: the result is INCOMPLETE, and the output says that the backup is another package.
 

@@ -4,13 +4,14 @@
 
 Prints the glasses' firmware and when the oldest and the newest part were read. Reads region 6 of the dump (the nand_ota partition, littlefs), finds OtaFileInfo.json and compares every member the glasses
 keep there (BurnMode 1 and 2) with the ZIP by SHA-256. One of four results, also as the exit code:
-  0 COMPLETE    OtaFileInfo.json and every member that it keeps are there, each with the ZIP's bytes
+  0 COMPLETE    OtaFileInfo.json and every member that it keeps are there, each with the ZIP's bytes. After a transfer the
+                glasses write a shorter list, only the rows of the members they keep: that exact form counts too
   1 INCOMPLETE  something of a backup is there, but not all of it, or not this ZIP's bytes
   2 ABSENT      the partition is readable and holds no backup (or was never written)
   3 READ ERROR  the dump does not show it: region 6 is missing or damaged, an unreadable page lies where it matters, the
                 file list and the parts of region 6 are of different firmware, the manifest does not name the firmware of
                 the copy and of every part, or does not count the unreadable pages of each part of region 6, or the phone
-                found that the glasses' backup changed after the copy began
+                found that the glasses' backup changed after the copy began, or later saw other firmware on them
 There is no result, and the backup was not judged, with
   4             wrong arguments, or --help
   5             a ZIP that is missing, damaged, or not what its own OtaFileInfo.json says
@@ -38,6 +39,13 @@ def kept(manifest):
     if not isinstance(rows, list) or not all(isinstance(r, dict) and isinstance(r.get('Name'), str) for r in rows):
         raise ValueError('not a list of members')
     return {r['Name']: r for r in rows if r.get('BurnMode') in (1, 2)}
+
+
+def lists_of(manifest):
+    """The two forms in which the glasses keep a package's list: the package's own bytes, or the list that their firmware writes after
+    a transfer: only the rows they keep, same fields, same order, no spaces (seen in the emulator after an update)."""
+    rows = [r for r in json.loads(manifest) if r.get('BurnMode') in (1, 2)]
+    return {manifest: "the ZIP's, byte for byte", json.dumps(rows, separators=(',', ':'), ensure_ascii=False).encode(): "the ZIP's kept rows as the glasses write them, byte for byte"}
 
 
 def package_of(path):
@@ -91,6 +99,8 @@ def about(folder):
     lines = ['firmware: %s, build %s' % (record.get('firmware') or 'no label', build) if build else
              'firmware: the manifest does not say',
              'parts read: %s' % ('oldest %s, newest %s' % (when(times[0]), when(times[-1])) if times else 'the manifest has no times')] + last_stop(record)
+    if record.get('otherFirmware'):
+        return lines, 'the phone saw other firmware on the glasses after this copy: it does not show what they hold now, and is not judged'
     if record.get('outdated'):
         return lines, 'the glasses\' backup changed after this copy began: the copy shows an older state and is not judged'
     if not named(build) or unnamed:
@@ -133,7 +143,7 @@ def load(folder):
 
 def check(image, lost, package):
     """(result, lines) for the partition image against {member: bytes} of a ZIP that package_of() has accepted."""
-    want = kept(package[MANIFEST])
+    want, forms = kept(package[MANIFEST]), lists_of(package[MANIFEST])
     if image.count(b'\xff') == len(image):
         return (READ_ERROR, ['every readable byte is erased, but %d pages could not be read' % len(lost)]) if lost else (ABSENT, ['the partition was never written'])
     try:
@@ -174,8 +184,8 @@ def check(image, lost, package):
                 bad.append('%s does not list %s: a two-step restore would stop' % (MANIFEST, INSTALLER))
             if set(own) != set(want):
                 bad.append('the manifest lists %s, the ZIP %s' % (sorted(own), sorted(want)))
-            if raw == package[MANIFEST]:
-                lines.append('manifest: the ZIP\'s, byte for byte')
+            if raw in forms:
+                lines.append('manifest: %s' % forms[raw])
     elif not names & set(want):
         return ABSENT, lines + ['no %s and none of the members' % MANIFEST]
     else:
@@ -190,7 +200,7 @@ def check(image, lost, package):
                 wrong.append(name)
         lines.append('against its own manifest: %s' % ('not right: ' + ', '.join(wrong) if wrong else 'not all files can be read' if unsure or bad else 'all %d listed files are there with the right size and MD5' % len(own)))
         bad += ['%s: not what the backup\'s own manifest says' % n for n in wrong]
-        if raw != package[MANIFEST]:                                # the installer follows this list, so every byte of it counts
+        if raw not in forms:                                        # the installer follows this list, so every byte of it counts
             bad.append('%s: not the ZIP\'s bytes (%d of %d bytes, sha256 %s)' % (MANIFEST, len(raw), len(package[MANIFEST]), sha(raw)))
     same = others = 0
     for name in sorted(want):

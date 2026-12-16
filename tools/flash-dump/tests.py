@@ -150,6 +150,20 @@ def main():
             expect(1, "OtaFileInfo.json: not the ZIP's bytes", listed(changed))
             expect(1, 'all 4 listed files are there with the right size and MD5', listed(changed))
         expect(0, "manifest: the ZIP's, byte for byte", listed(rows))
+        # After a transfer the glasses write only the rows they keep, without spaces. That one form counts too, and nothing near it.
+        keep = [r for r in rows if r['BurnMode'] in (1, 2)]
+        tight = lambda r: json.dumps(r, separators=(',', ':')).encode()
+        assert len(keep) == 4 and len(rows) == 5 and len(tight(keep)) < len(files[C.MANIFEST])
+        expect(0, "manifest: the ZIP's kept rows as the glasses write them, byte for byte", listed(tight(keep)))
+        expect(1, 'nuttx_bth.bin: missing', build({**without('nuttx_bth.bin'), C.MANIFEST: tight(keep)}))
+        expect(1, "nuttx_ap.bin: not the ZIP's bytes", build({**files, C.MANIFEST: tight(keep), 'nuttx_ap.bin': flip(files['nuttx_ap.bin'], 400000)}))
+        near = [tight(keep[::-1]), tight([keep[1], keep[0]] + keep[2:]), tight([swap(keep[0])] + keep[1:]), tight([dict(reversed(r.items())) for r in keep]), tight(keep + keep[:1]),
+                tight(rows), json.dumps(keep).encode(), tight(keep) + b'\n', tight([{**r, 'Md5': r['Md5'].upper()} for r in keep])]
+        near += [tight(keep[:i] + keep[i + 1:]) for i in range(len(keep))]               # one row missing, each in turn
+        for changed in near:
+            expect(1, "OtaFileInfo.json: not the ZIP's bytes", listed(changed))
+        for i in range(len(tight(keep))):                                                 # one changed byte, each in turn; some no longer parse
+            expect(1, 'nuttx_ap.bin: equal', listed(flip(tight(keep), i)))
         other = {k: v for k, v in package(b'b').items() if k != 'images.bin'}
         expect(1, 'a whole backup of another package', build(other))
         expect(1, 'all 4 listed files are there with the right size and MD5', build(other))
@@ -278,6 +292,7 @@ def main():
         for image, result in ((whole, 0), (part, 1), (build({}), 2), (b'\xff' * len(whole), 2)):
             expect(result, 'firmware: TMG26', image)                                      # the same image in a good copy
             expect(3, 'changed after this copy began', image, flag=True)
+            expect(3, 'saw other firmware on the glasses', image, edit=lambda m: m.update(otherFirmware=True))
             expect(3, 'the firmware of the copy', image, builds=None)                     # an older phone build's manifest
             expect(3, 'the firmware of the copy', image, edit=lambda m: m.pop('build'))
             expect(3, 'the firmware of 1 of 11 parts', image, builds=(a, None, a))        # the file list

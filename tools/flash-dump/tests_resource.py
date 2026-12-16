@@ -141,6 +141,7 @@ def main():
             expect(0, 'part at 0x800000: not in the copy', drop=[(4, 0x800000)], nor=nor)
             expect(3, 'part at 0x0: not in the copy', edit=lambda m: m['segments']['3.0'].update(length=SEG // 2), nor=nor)
             expect(3, 'changed after this copy began', edit=lambda m: m.update(outdated=True), nor=nor)
+            expect(3, 'saw other firmware on the glasses', edit=lambda m: m.update(otherFirmware=True), nor=nor)
             expect(3, 'does not name the firmware', edit=lambda m: m.pop('build'), nor=nor)
             for key in ('0.0', '3.0', '4.800000') + (('7.0',) if nor else ()):
                 expect(3, 'firmware', edit=lambda m: m['segments'][key].update(build=B), nor=nor)
