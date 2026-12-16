@@ -460,11 +460,53 @@ static void CheckLook(void) {
     assert(!TIOOTAWizardLookSettled(row, @"A") && !Offered(row) && ![TIOOTAWizardLookView(row, NO)[@"text"] count] && !TIOOTAWizardLookSettled(Do(row, @"goOn"), @"A"));
 }
 
+// The snapshot: a look is one more condition for Authorize and takes the place of none of the old ones.
+static void CheckLookInSnapshot(void) {
+    NSDictionary *good = Answer(nil, @"verified", YES);
+    for (NSString *name in TIOOTAWizardFixtureNames()) {
+        NSDictionary *base = TIOOTAWizardFixture(name), *plain = TIOOTAWizardSnapshot(base);
+        assert(!plain[@"lookView"]);
+        NSMutableDictionary *inputs = [base mutableCopy];
+        inputs[@"look"] = good; inputs[@"lookDevice"] = @"A";
+        for (id off in @[@NO, NSNull.null]) {   // only a plain NO leaves the look out
+            inputs[@"lookNeeded"] = off;
+            assert([TIOOTAWizardSnapshot(inputs) isEqual:plain] == [off isEqual:@NO]);
+        }
+        inputs[@"lookNeeded"] = @YES;
+        NSMutableDictionary *s = [TIOOTAWizardSnapshot(inputs) mutableCopy];
+        assert([s[@"lookView"] isEqual:TIOOTAWizardLookView(good, NO)]);
+        [s removeObjectForKey:@"lookView"]; assert([s isEqual:plain]);   // a settled look opens nothing that was closed
+        for (id bad in @[@{}, @"junk", NSNull.null, Answer(nil, @"running", NO), Answer(nil, @"previous", YES), Do(nil, @"silent")]) {
+            inputs[@"look"] = bad;
+            assert(![TIOOTAWizardSnapshot(inputs)[@"canAuthorize"] boolValue] && [TIOOTAWizardSnapshot(inputs)[@"lookView"] count]);
+        }
+    }
+    NSMutableDictionary *inputs = [TIOOTAWizardFixture(@"ready-authorize") mutableCopy];
+    inputs[@"lookNeeded"] = @YES; inputs[@"lookDevice"] = @"A";
+    assert(![TIOOTAWizardSnapshot(inputs)[@"canAuthorize"] boolValue]);   // no look at all
+    inputs[@"look"] = Do(Answer(nil, @"previous", YES), @"goOn");
+    assert([TIOOTAWizardSnapshot(inputs)[@"canAuthorize"] boolValue]);
+    assert(![TIOOTAWizardSnapshot(Changed(inputs, @"flash", @"recentTargetVersionRead", @NO))[@"canAuthorize"] boolValue]);
+    // The install is for another pair: the look doesn't count, and its text isn't shown for them.
+    for (id device in @[@"B", NSNull.null]) {
+        inputs[@"lookDevice"] = device;
+        NSDictionary *s = TIOOTAWizardSnapshot(inputs);
+        assert(![s[@"canAuthorize"] boolValue] && [s[@"lookView"] isEqual:TIOOTAWizardLookView(nil, NO)]);
+    }
+    // Nor is "Go on" back for glasses that lost it, when the last look was at another pair.
+    inputs[@"lookDevice"] = @"A"; inputs[@"look"] = TIOOTAWizardLookNext(Answer(nil, @"running", NO), Event(@"B", @"answer", @"verified", NO));
+    NSDictionary *lost = TIOOTAWizardSnapshot(inputs);
+    assert(![lost[@"canAuthorize"] boolValue] && !lost[@"lookView"][@"goOn"] && [lost[@"lookView"][@"text"] isEqual:(@[@"ota.look.stale", @"ota.look.wayOut"])]);
+    inputs[@"look"] = Do(nil, @"silent"); inputs[@"lookKnown"] = @YES;
+    assert([TIOOTAWizardSnapshot(inputs)[@"lookView"][@"text"] isEqual:@[@"ota.look.silentKnown"]]);
+}
+
 int main(void) {
     @autoreleasepool {
         CheckPackageNote();
         CheckFolder(); CheckRevoked(); CheckAlready();
         CheckLook();
+        CheckLookInSnapshot();
         CheckStops();
         CheckLastingStops();
         CheckRecordAtLaunch();

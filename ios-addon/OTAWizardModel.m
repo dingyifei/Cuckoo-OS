@@ -51,6 +51,7 @@ static NSString *FolderText(id folder) {
     NSArray *shown = names.count > 5 ? [[names subarrayWithRange:NSMakeRange(0, 5)] arrayByAddingObject:@"…"] : names;
     return [NSString stringWithFormat:TIOText(@"ota.folder.unexpected"), [shown componentsJoinedByString:@", "]];
 }
+static NSDictionary *LookFor(NSDictionary *look, id device);
 
 NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     NSDictionary *source = Dictionary(inputs);
@@ -121,6 +122,8 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         protect == TIOOTACheckOK && stage == 0 && !lasting;
     BOOL canContinue = canDownload && autoUpdate == TIOOTACheckOK;
     BOOL canAuthorize = canContinue && version == TIOOTACheckOK && directory == TIOOTACheckOK && installer == TIOOTACheckOK && stage == 0;
+    BOOL lookNeeded = source[@"lookNeeded"] && ![source[@"lookNeeded"] isEqual:@NO];
+    canAuthorize = canAuthorize && (!lookNeeded || TIOOTAWizardLookSettled(source[@"look"], source[@"lookDevice"]));
     // On the full host the stock firmware page offers an update only while the loopback feed serves one,
     // that is while the download window is open. A stock OTA folder left by an earlier flash passes the
     // directory check but does not make the page offer anything, so step 2 is never skipped there.
@@ -150,6 +153,9 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         @"canAuthorize": @(canAuthorize), @"suggestedStep": @(suggestedStep),
         @"stop": @(stop), @"stopKinds": stopKinds, @"lastingStops": lastingStops, @"stopMessage": [firstMessage isKindOfClass:NSString.class] ? firstMessage : @""
     } mutableCopy];
+    if (lookNeeded) {
+        snapshot[@"lookView"] = TIOOTAWizardLookView(LookFor(Dictionary(source[@"look"]), source[@"lookDevice"]), [source[@"lookKnown"] isEqual:@YES]);
+    }
     // Whether the recorder starts again by itself when RayNeo AI is closed during an install. Anything but a plain YES is off.
     id atLaunch = source[@"recordAtLaunch"];
     if (atLaunch) {
