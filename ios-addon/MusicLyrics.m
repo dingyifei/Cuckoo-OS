@@ -1,5 +1,6 @@
 #import "MusicLyrics.h"
 #import <math.h>
+static const NSInteger TMPauseMs=5000;
 static const NSUInteger TMMaxLineBytes=240,TMMaxLines=192;   // what the lens takes (music.c index_lyrics, TM_LINES)
 NSArray<NSDictionary *> *TMParseLRC(NSString *input){
  if(![input isKindOfClass:NSString.class]||input.length>200000)return @[];
@@ -14,7 +15,6 @@ NSArray<NSDictionary *> *TMParseLRC(NSString *input){
   NSString *text=[line substringFromIndex:NSMaxRange(matches.lastObject.range)];
   text=[word stringByReplacingMatchesInString:text options:0 range:NSMakeRange(0,text.length) withTemplate:@""];   // a time before each word: not text
   text=[[[text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsSeparatedByCharactersInSet:NSCharacterSet.controlCharacterSet] componentsJoinedByString:@""];
-  if(!text.length)continue;
   for(NSTextCheckingResult *m in matches){
    NSInteger min=[[line substringWithRange:[m rangeAtIndex:1]] integerValue],sec=[[line substringWithRange:[m rangeAtIndex:2]] integerValue];if(sec>59)continue;
    NSRange r=[m rangeAtIndex:3];NSString *frac=r.location==NSNotFound?@"":[line substringWithRange:r];
@@ -27,8 +27,12 @@ NSArray<NSDictionary *> *TMParseLRC(NSString *input){
  // The lens shows one row at a time, so of two lines with one time (an original and its translation, two voices) only the last was ever
  // seen. They become one row, in the file's order, while the lens takes its length.
  NSMutableArray<NSDictionary *> *rows=[NSMutableArray new];NSInteger last=0;
- for(NSDictionary *l in lines){
-  NSInteger t=[l[@"ms"] integerValue];NSString *text=l[@"text"],*before=rows.lastObject[@"text"];
+ for(NSUInteger i=0;i<lines.count;i++){
+  NSInteger t=[lines[i][@"ms"] integerValue];NSString *text=lines[i][@"text"],*before=rows.lastObject[@"text"];
+  if(!text.length){   // a time without words: the singing stops. A long pause shows an ellipsis instead of the last line; a short one nothing
+   if(!rows.count||t==last||(i+1<lines.count&&[lines[i+1][@"ms"] integerValue]-t<TMPauseMs))continue;
+   text=@"…";
+  }
   if(rows.count&&t==last){
    NSString *both=[NSString stringWithFormat:@"%@ / %@",before,text];
    if(![before isEqual:text]&&[both lengthOfBytesUsingEncoding:NSUTF8StringEncoding]<=TMMaxLineBytes)rows[rows.count-1]=@{@"ms":rows.lastObject[@"ms"],@"text":both};

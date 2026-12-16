@@ -76,6 +76,11 @@ assert(parsed.count==3&&[parsed[0][@"text"] isEqual:@"first"]&&[parsed[1][@"text
  parsed=TMParseLRC([NSString stringWithFormat:@"[00:05.00]%@\n[00:05.00]%@",long1,long2]);assert(parsed.count==1&&[parsed[0][@"text"] isEqual:long1]);}
 parsed=TMParseLRC(@"[offset:9000]\n[00:01.00]one\n[00:02.00]two");assert(parsed.count==2&&[parsed[0][@"ms"] integerValue]==0&&[parsed[1][@"ms"] integerValue]==0&&[parsed[1][@"text"] isEqual:@"two"]);
 parsed=TMParseLRC(@"[00:01.00]<00:01.00>word <00:01.50>by <00:02.00>word");assert(parsed.count==1&&[parsed[0][@"text"] isEqual:@"word by word"]);
+// A time without words ends the line before it: an ellipsis for a pause of 5 s and more and after the last line, nothing for a shorter
+// one, before the first line, or beside a line of the same time. A file of nothing but such times has no lyrics.
+parsed=TMParseLRC(@"[00:00.00]\n[00:01.00]one\n[00:03.00]\n[00:04.00]two\n[00:06.00] \n[00:11.00]three\n[00:11.00]\n[00:15.00]");
+assert([[parsed valueForKey:@"text"] isEqual:(@[@"one",@"two",@"…",@"three",@"…"])]&&[[parsed valueForKey:@"ms"] isEqual:(@[@1000,@4000,@6000,@11000,@15000])]);
+assert(!TMParseLRC(@"[00:01.00]\n[00:09.00]").count);
 Call(@"lrclib_get_hit.json",@"hit",@"synced",1);
 Fixture=@"lrclib_get_instrumental.json"; // separate fake for instrumental shape
 Call(@"lrclib_get_instrumental.json",@"inst",@"instrumental",1);
