@@ -84,11 +84,12 @@ static BOOL There(NSDictionary *file){return [NSFileManager.defaultManager fileE
 // Something of the flash copy arrives that the reading has not asked for: it ends at the hook and changes nothing.
 static void Ignored(NSDictionary *event){
  NSUInteger sent=Out.count;TIOInstallerStand stand=TIOInstallerCheckStand();BOOL running=TIOInstallerMarkShared().reader.running;
- Receive(event);Spin(0.02);CHECK(ToDart.count==0&&Seen.count==0&&Out.count==sent&&TIOInstallerCheckStand()==stand&&TIOInstallerMarkShared().reader.running==running);
+ Receive(event);Spin(0.02);CHECK(ToDart.count==0);CHECK(Seen.count==0);CHECK(Out.count==sent);CHECK(TIOInstallerCheckStand()==stand);CHECK(TIOInstallerMarkShared().reader.running==running);
  if(event[@"filePath"])CHECK(There(event));
 }
 static void IgnoresAll(uint32_t session,uint32_t sequence){
- for(unsigned op=TDD_OP_HELLO;op<=TDD_OP_END;op++)Ignored(Reply((TDDReply){.op=(uint8_t)op,.session=session,.sequence=sequence}));
+ // The last one tells how a part broke off, so it carries a reason: "ended well" is no message of the glasses and no reply to our decoder.
+ for(unsigned op=TDD_OP_HELLO;op<=TDD_OP_END;op++)Ignored(Reply((TDDReply){.op=(uint8_t)op,.result=op==TDD_OP_END?TDD_R_TIMEOUT:TDD_R_OK,.session=session,.sequence=sequence}));
  Ignored(RecordFile(session,sequence,Peer));Ignored(RecordFile(session,sequence,@"glasses-2"));
 }
 static void OthersGoOn(void){   // RayNeo AI's own file, and a message of ours that no reader may take here
