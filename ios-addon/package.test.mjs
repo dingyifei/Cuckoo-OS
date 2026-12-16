@@ -995,3 +995,11 @@ test('real 1.0.21 input: route patch profile ios1021 gives the pinned output; on
  for(const at of [4096,46796656+3]){const near=Buffer.from(a);near[at]^=1;assert.throws(()=>patch(near,'ios1021'),/requires pinned 1\.0\.21\/1/,String(at));}
  let differing=0;for(let i=0;i<a.length;i++)if(a[i]!==output[i])differing++;assert.ok(differing>0&&differing<=report.changes.reduce((n,c)=>n+c.bytes,0));
 });
+// The installer reading may be tapped only right before the install: step 1 says nothing of it, so nobody taps while RayNeo's own
+// start is still being recorded.
+test('the wizard asks for the installer reading on step 3 alone',()=>{
+ const t=fs.readFileSync(new URL('./ExperimentalOTAUI.m',import.meta.url),'utf8'),body=(from,to)=>{const i=t.indexOf(from),n=t.indexOf(to,i);assert.ok(i>0&&n>i,from);return t.slice(i,n);};
+ assert.doesNotMatch(body('- (NSArray<NSDictionary *> *)checkSectionsFor:','- (NSString *)keyAt:').replace(/- \(NSString \*\)[\s\S]*$/,''),/installer/);
+ assert.match(body('- (NSArray<NSString *> *)installRows {','\n}\n'),/@"installer"/);
+ assert.equal(t.split('[self configureInstaller:cell]').length,2);
+});

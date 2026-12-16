@@ -80,7 +80,7 @@ The result is COMPLETE, INCOMPLETE, ABSENT or READ ERROR. See [the tool's README
 
 ## Before stock 1.0.7.22 is installed
 
-The glasses keep two copies of their installer, A and B. The firmware page of C40 asks which one is in use before it authorizes RayNeo's 1.0.7.22 on glasses that report 1.0.6.11. The answer is a 512-byte record in region 7 at 0x180000, read the same way as a flash copy.
+The glasses keep two copies of their installer, A and B. Step 3 of the firmware page of C40 asks which one is in use before it authorizes RayNeo's 1.0.7.22 on glasses that report 1.0.6.11. The answer is a 512-byte record in region 7 at 0x180000, read the same way as a flash copy.
 
 | Result | What the page does |
 |---|---|

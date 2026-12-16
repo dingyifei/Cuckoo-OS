@@ -418,7 +418,7 @@ static NSString *InfoBody(void) {
 
 // Step 1 lists first a stop that lasts for the whole launch, with its reason: nothing on the page can clear it, so it has no
 // Fix. Then only what needs the user: the checks Continue waits for that have not passed (titled Checking while they
-// are all still running), then the version read and the installer reading while Install still waits for them, then in a wire-log build "Start recording
+// are all still running), then the version read while Install still waits for it, then in a wire-log build "Start recording
 // at launch" while it is off. The passed checks fold into one row.
 - (NSArray<NSDictionary *> *)checkSectionsFor:(NSDictionary *)s {
     NSMutableArray *sections=[NSMutableArray arrayWithObject:@{@"title":TIOText(@"ota.package.pick"),@"rows":@[@"picker"],@"footer":[SelectedPackage()[@"kind"] isEqual:@"STOCK"]?TIOText(@"ota.package.stockNote"):@""}];
@@ -431,10 +431,8 @@ static NSString *InfoBody(void) {
         if (state==TIOOTACheckOK) [passed addObject:key]; else {[open addObject:key];if (state!=TIOOTACheckPending) needs=YES;}
     }
     if (open.count) [sections addObject:@{@"title":TIOText(needs?@"ota.group.needs":@"ota.state.pending"),@"rows":open}];
-    NSMutableArray *before=[NSMutableArray array];
-    if ([s[@"version"] integerValue]==TIOOTACheckOK) [passed addObject:@"version"]; else [before addObject:@"version"];
-    if ([s[@"installerNeeded"] boolValue]) [[s[@"installer"] integerValue]==TIOOTACheckOK?passed:before addObject:@"installer"];
-    if (before.count) [sections addObject:@{@"title":TIOText(@"ota.group.install"),@"rows":before}];
+    if ([s[@"version"] integerValue]==TIOOTACheckOK) [passed addObject:@"version"];
+    else [sections addObject:@{@"title":TIOText(@"ota.group.install"),@"rows":@[@"version"]}];
 #if TIO_WIRE_LOG
     // The wire log's own switch, apart from the checks: it holds no step.
     if (s[@"recordAtLaunch"]) {
@@ -632,7 +630,8 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
     if (self.step==2) return 3;
     return [self installRows].count;
 }
-// Step 3's rows. The installer reading stands there only for a package that waits for it.
+// Step 3's rows. The installer reading stands there only for a package that waits for it, and on no other step: the answer ends
+// with the connection, and a recording of RayNeo's own start has to be over before the first tap.
 - (NSArray<NSString *> *)installRows {
     NSMutableArray *rows=[NSMutableArray arrayWithObjects:@"version",@"directory",nil];
     if ([self.snapshot[@"installerNeeded"] boolValue]) [rows addObject:@"installer"];
@@ -640,7 +639,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
     if ([self.snapshot[@"stage"] integerValue]>=1) [rows addObject:@"after"];
     return rows;
 }
-// The same row on both steps, with its whole reason: what to do now stands only there.
+// With its whole reason: what to do now stands only there.
 - (void)configureInstaller:(UITableViewCell *)cell {
     NSDictionary *s=self.snapshot;NSInteger tap=[s[@"installerTap"] integerValue];NSString *detail=s[@"installerText"];
     if (tap && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(tap==1?@"ota.installer.button":@"flashDump.stop") identifier:@"ota-fix-installer" tag:tap==1?5:6];
@@ -797,8 +796,6 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             detail=[self versionStatus];
             if (state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
             cell.accessibilityIdentifier=@"ota-check-version";
-        } else if ([key isEqual:@"installer"]) {
-            [self configureInstaller:cell];return;
         } else return;
     } else if (self.step==2) {
         if (row==0) {
