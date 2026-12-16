@@ -51,7 +51,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
     return @{
         @"": @[@[@(TIOHubGroupTiles), tiles]],
         @"glasses": @[@[@(TIOHubGroupFirmware), @[@"experimentalOTA"]],
-                      @[@(TIOHubGroupOnGlasses), @[@"menuLayout",@"dashboardEditor",@"developerApps",@"reminders",@"glassesLanguage"]],
+                      @[@(TIOHubGroupOnGlasses), @[@"menuLayout",@"dashboardEditor",@"developerApps",@"reminders",@"glassesLanguage",@"textSize"]],
                       @[@(TIOHubGroupProtect), @[@"glassesLock",@"chargeLimit"]],
                       @[@(TIOHubGroupDetails), @[@"glassesBattery"]]],
         @"settings": @[@[@(TIOHubGroupAssistant), @[@"mode",@"api",@"search",@"knowledge",@"aboutMe"]],
@@ -168,7 +168,7 @@ static void CheckAccounting(NSString *profile, BOOL fullHost) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
                                            @"thinking",@"apiTest",@"searchTest"]];
     NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray",@"cameraCounters",@"testReplies",
-                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump",@"notifCounts",@"reminders"]];
+                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump",@"notifCounts",@"reminders",@"textSize"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
     assert([now isEqualToSet:want]);
@@ -208,7 +208,7 @@ static void CheckFeatures(void) {
     NSDictionary<NSString *, NSArray *> *rowsOf = @{
         @"base":@[@"experimentalOTA",@"language",@"about",@"developer",@"wireLog",@"status",@"firmwareExport",@"featureCodes"],@"status":@[@"diagnosticsRuntime"],
         @"navigation":@[@"navigation"],@"camera":@[@"camera",@"cameraCounters"],@"focus":@[@"focus"],@"music":@[@"music",@"testBench"],@"localTranslation":@[@"localTranslation"],@"recordings":@[@"recordings"],
-        @"menu":@[@"menuLayout"],@"cards":@[@"dashboardEditor",@"dashboardCard",@"a2ui"],@"apps":@[@"developerApps"],@"glassesLanguage":@[@"glassesLanguage",@"languageStatus"],
+        @"menu":@[@"menuLayout",@"textSize"],@"cards":@[@"dashboardEditor",@"dashboardCard",@"a2ui"],@"apps":@[@"developerApps"],@"glassesLanguage":@[@"glassesLanguage",@"languageStatus"],
         @"lock":@[@"glassesLock"],@"chargeLimit":@[@"chargeLimit"],@"battery":@[@"glassesBattery",@"batteryLab"],
         @"voice":@[@"mode",@"api",@"aboutMe",@"tts",@"ttsSpeed",@"exit",@"capture",@"history",@"archive",@"tools",@"prompt",@"testReplies",@"ttsTest"],
         @"webSearch":@[@"search"],@"knowledge":@[@"knowledge"],@"assistantAudio":@[@"pauseMusic"],@"appleAI":@[@"appleAI"],@"tray":@[@"tray"],@"todoCreate":@[@"todoTest"],
@@ -352,7 +352,7 @@ static void CheckValues(BOOL chinese) {
     Expect(@"recordings", @{}, nil);
     Expect(@"recordings", @{@"recordingFiles":@-1}, nil);
     // Values another module words are passed through as they are.
-    NSMutableArray<NSString *> *worded = [@[@"glassesLock",@"chargeLimit",@"reminders",@"experimentalOTA",@"firmwareExport",@"appleAI"] mutableCopy];
+    NSMutableArray<NSString *> *worded = [@[@"glassesLock",@"textSize",@"chargeLimit",@"reminders",@"experimentalOTA",@"firmwareExport",@"appleAI"] mutableCopy];
 #if TIO_WIRE_LOG
     [worded addObject:@"wireLog"];
 #else

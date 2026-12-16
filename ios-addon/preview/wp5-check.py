@@ -31,7 +31,7 @@ GROUPS = {
 }
 # Rows a page must have: the one language setting shows in Settings and, as the glasses' language, on Glasses. Home has
 # no rows (its tiles are not table rows); the group check above pins that.
-REQUIRED = {'hub': set(), 'glasses': {'hub-experimentalOTA', 'hub-glassesLanguage', 'hub-glassesLock', 'hub-chargeLimit', 'hub-glassesBattery'},
+REQUIRED = {'hub': set(), 'glasses': {'hub-experimentalOTA', 'hub-glassesLanguage', 'hub-textSize', 'hub-glassesLock', 'hub-chargeLimit', 'hub-glassesBattery'},
             'settings': {'hub-language', 'hub-mode', 'hub-developer', 'hub-about'}, 'developer': {'hub-featureCodes', 'hub-status', 'hub-batteryLab'}}
 EXPECTED_OTA = {
     'missing-key': (1, False),

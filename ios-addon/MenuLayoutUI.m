@@ -3,6 +3,7 @@
 #import "MenuLayout.h"
 #import "ProtocolContext.h"
 #import "GlassesVersion.h"
+#import "GlassesLockUI.h"
 #import "ExperimentalOTAFlash.h"
 #import "ResearchUI.h"
 #import "TIODesign.h"
@@ -33,6 +34,30 @@ static TIOMenuLayoutLink *Link(void){
 }
 static TIOTileLayoutLink *TileLink(void);
 BOOL TIOMenuLayoutConsume(NSDictionary *e){return [Link() consume:e]||[TileLink() consume:e];}
+NSString *const TIOTextSizeDidChangeNotification=@"TIOTextSizeChanged";
+static TIOTextSizeSetting *TextSize(void){
+ static TIOTextSizeSetting *setting;static dispatch_once_t once;
+ dispatch_once(&once,^{setting=[[TIOTextSizeSetting alloc]initWithLink:Link() changed:^{[NSNotificationCenter.defaultCenter postNotificationName:TIOTextSizeDidChangeNotification object:nil];}];});return setting;
+}
+static NSString *TextSizeName(NSInteger size){return size==TML_TEXT_SMALL?TIOText(@"textSize.small"):size==TML_TEXT_MEDIUM?TIOText(@"textSize.medium"):nil;}
+/* Glasses that never said what they can do are asked that first. The lock row does the same, but is not there while the lock is off. */
+void TIOTextSizeRead(void){TIOGlassesLockHubRefresh();[TextSize() read];}
+NSString *TIOTextSizeValue(void){return TextSizeName(TextSize().size);}
+NSString *TIOTextSizeUnavailableReason(void){
+ if(!TIOProtocolDevice().length)return TIOKitUnavailableReason(TIOKitUnavailableNotConnected);
+ if(TDGlassesCaps()&&!Link().glassesReportTextSizeCaps)return TIOKitUnavailableReason(TIOKitUnavailableNeedsFirmware);
+ return TextSize().size<0?TIOText(@"menu.wheel.unread"):nil;
+}
+TIOKitSaveState TIOTextSizeSaveState(void){
+ switch(TextSize().state){case TIOTextSizeSending:return TIOKitSaveSending;case TIOTextSizeSaved:return TIOKitSaveSaved;case TIOTextSizeFailed:return TIOKitSaveFailed;default:return TIOKitSaveNone;}
+}
+void TIOTextSizeRetry(void){[TextSize() retry];}
+UIViewController *TIOTextSizeChoiceController(void){
+ NSMutableArray<TIOKitChoice *> *choices=[NSMutableArray new];
+ for(NSInteger i=0;i<TML_TEXT_SIZES;i++)[choices addObject:[TIOKitChoice choiceWithTitle:TextSizeName(i) detail:nil]];
+ TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:choices current:TextSize().size];
+ return [[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.textSize") model:model footer:TIOText(@"textSize.footer") chose:^(NSInteger size){[TextSize() choose:(NSUInteger)size];}];
+}
 /* The phone-side picture of the glasses menu (docs/design-system PhoneMenuLayout, LensMenuCarousel and LensMenuGrid2, 540 x 220
  * glasses pixels): clock and battery, the icons of the chosen layout drawn from the real outlines, the focused name and the
  * carousel status line; for the carousel of 1.0.7.22 only one icon and its name. MenuPicture.h picks the tiles and their names. Always
@@ -137,6 +162,7 @@ typedef NS_ENUM(NSUInteger,TIOMenuLayoutSave){TIOMenuLayoutSaveNone,TIOMenuLayou
 @interface TIOMenuLayoutUI:UITableViewController
 @property(nonatomic,strong) TIOMenuLayoutLink *link;
 @property(nonatomic,strong) TIOTileLayoutLink *tileLink;
+@property(nonatomic) BOOL layoutWanted; /* the link was busy with the Text size row when this page came to read: read once it is free */
 @property(nonatomic) BOOL tilesVisible,readingTiles,tilesWanted; /* this page is visible, owns the display-only read, and has one still to start, respectively */
 @property(nonatomic) BOOL tilesAnswered; /* the glasses answered this page's last tile question and the link has not dropped since: only then does the tile link tell which tiles they have */
 @property(nonatomic,copy) NSString *(^firmware)(void); /* firmware label of the last status sample, nil when none */
@@ -238,6 +264,7 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
 - (void)dealloc{if(_resume)[self applyStep];}
 - (void)refresh{
  BOOL reads=!self.link.busy; /* a busy link answers at once without reading: that is not this page's read */
+ self.layoutWanted=!reads;
  __weak typeof(self) w=self;
  [self.link query:^{typeof(self) s=w;if(reads)s.saved=s.link.rows?TIOMenuLayoutSaveNone:TIOMenuLayoutSaveUnread;[s sync];[s render];[s.tableView reloadData];[s askCaps];[s resumeStep];[s sendFast];[s refreshTiles];}];self.tilesWanted=YES;[self render];[self.tableView reloadData];[self refreshTiles];
 }
@@ -260,6 +287,7 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
 /* The status sample that carries the caps bit goes stale (TDGlassesCapsFreshSeconds); ask again well before, so the Carousel segment does not flip off on a long visit. */
 - (void)askCaps{self.capsAsked=NSProcessInfo.processInfo.systemUptime;if(self.refreshCaps)(void)self.refreshCaps();}
 - (void)tick{
+ if(self.layoutWanted&&!self.link.busy)[self refresh];
  [self.step poll];[self readFast];[self refreshTiles];[self render];[self renderWheel];[self sendFast];[self renderFast];
  if(!self.link.busy&&NSProcessInfo.processInfo.systemUptime-self.capsAsked>=TDGlassesCapsRefreshSeconds)[self askCaps];
 }

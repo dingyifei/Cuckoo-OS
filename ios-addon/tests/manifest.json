@@ -224,6 +224,10 @@
       "status": "run",
       "group": "menu-fast-turns-page"
     },
+    "tests/TextSizeRowTests.m": {
+      "status": "run",
+      "group": "text-size-row"
+    },
     "tests/NavigationReconnectTests.m": {
       "status": "run",
       "group": "navigation-reconnect",

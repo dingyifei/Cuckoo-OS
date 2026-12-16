@@ -37,6 +37,7 @@ static const TIOHubRowDefinition Rows[] = {
     {@"developerApps", @"square.stack.3d.up", 0, @"glasses", TIOHubGroupOnGlasses, @"TAP1", TIOFeature_apps},
     {@"reminders", @"checkmark.circle", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_reminders},
     {@"glassesLanguage", @"textformat", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_glassesLanguage},
+    {@"textSize", @"textformat.size", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_menu},
     {@"glassesLock", @"lock", 0, @"glasses", TIOHubGroupProtect, @"", TIOFeature_lock},
     {@"chargeLimit", @"bolt.circle", 0, @"glasses", TIOHubGroupProtect, @"", TIOFeature_chargeLimit},
     {@"glassesBattery", @"battery.75percent", 0, @"glasses", TIOHubGroupDetails, @"", TIOFeature_battery},
@@ -329,7 +330,7 @@ NSString *TIOHubValue(NSString *key, NSDictionary *facts) {
         id state = facts[@"languageStatus"];
         if ([state isKindOfClass:NSString.class] && [state length]) value = words[state] ?: TIOText(@"hub.status.languageStatus.unavailable");
     }
-    else if ([@[@"glassesLock", @"chargeLimit", @"reminders", @"experimentalOTA", @"firmwareExport", @"appleAI"] containsObject:key]) value = facts[@"text"];
+    else if ([@[@"glassesLock", @"textSize", @"chargeLimit", @"reminders", @"experimentalOTA", @"firmwareExport", @"appleAI"] containsObject:key]) value = facts[@"text"];
 #if TIO_WIRE_LOG
     else if ([key isEqual:@"wireLog"]) value = facts[@"text"];
 #endif

@@ -66,7 +66,7 @@ KIT_SCREENS=('kit-home','kit-settings','kit-choice','kit-form')
 HUB_PAGES={
  'hub':[],
  'hub-running':[],   # Home during a trip and a focus timer (PreviewFixtures.m TIOPreviewStartTrip)
- 'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','reminders','glassesLanguage']),
+ 'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','reminders','glassesLanguage','textSize']),
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
@@ -94,12 +94,12 @@ HUB_ACTIONS={'ttsTest','archive'}
 # Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory, the
 # RayNeo assistant answering. With no glasses the charge limit cannot be chosen (the Battery page's guard), so its row is
 # greyed with why.
-HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version','chargeLimit':'Not connected','mode':'RayNeo assistant'},
-            'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用','chargeLimit':'未连接','mode':'RayNeo 助手'}}
+HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version','chargeLimit':'Not connected','textSize':'Not connected','mode':'RayNeo assistant'},
+            'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用','chargeLimit':'未连接','textSize':'未连接','mode':'RayNeo 助手'}}
 # Values a screen's own state changes: Answer with names what answers, and with Custom model chosen but no endpoint nothing does.
 HUB_SCREEN_VALUES={'settings-unset':{'en':{'mode':'No answer'},'zh-Hans':{'mode':'无法回答'}}}
 HUB_SCREEN_VALUES['settings-nokey']=HUB_SCREEN_VALUES['settings-unset']
-HUB_UNAVAILABLE=('exit','chargeLimit')
+HUB_UNAVAILABLE=('exit','chargeLimit','textSize')
 LOCALIZED_TITLE=('tiles','tiles-v2','tiles-v3','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+tuple(BATTERY_CLOSED)+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings','info-clenchLab','info-knowledge')
 LOCALIZED_TITLE+=('layout-10722','layout-10722-rows','layout-unknown')
 LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved','push-aboutMe','push-aboutMe-saved')   # the form pages (FORM_PAGES below)

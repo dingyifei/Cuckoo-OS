@@ -1,9 +1,18 @@
 #import <UIKit/UIKit.h>
 #import "MenuLayout.h"
+#import "TIOKitModel.h"
 /* Glasses › Menu and wheel: the lens preview, the layout, the wheel step (TMG9) and the way to the tile order. */
 UIViewController *TIOMenuLayoutController(void);
 
 UIViewController *TIOTileEditorController(void);
+/* The Glasses page's Text size row: Small or Medium for RayNeo's pages, stored on the glasses. One setting and one link for all of these. */
+extern NSString *const TIOTextSizeDidChangeNotification;   /* main thread: the row shows something else */
+void TIOTextSizeRead(void);                                /* asks the glasses, only while their size is not known: for the size, or first for what they can do */
+NSString *TIOTextSizeValue(void);
+NSString *TIOTextSizeUnavailableReason(void);              /* nil when a size can be chosen */
+TIOKitSaveState TIOTextSizeSaveState(void);
+void TIOTextSizeRetry(void);
+UIViewController *TIOTextSizeChoiceController(void);
 #if TIO_UI_PREVIEW
 /* The page with canned glasses. fixture: @"tmg8" (TMG8 glasses, carousel stored), @"tmg7" (older glasses, three rows), @"layout-failed" (TMG8 glasses
  * refuse the 2-row layout), @"layout-unread" (nothing reaches the glasses), @"layout-10722" and @"layout-10722-rows" (Strix OS 1.0.7.22, carousel or

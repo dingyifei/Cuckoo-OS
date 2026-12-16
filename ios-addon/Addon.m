@@ -580,7 +580,7 @@ static NSInteger ModeBeforeTestReplies;
     if (want&&!self.liveTimer) {__weak typeof(self) weak=self;self.liveTimer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){[weak liveUpdate];}];}
     else if (!want) {[self.liveTimer invalidate];self.liveTimer=nil;}
 }
-- (void)viewDidAppear:(BOOL)animated {[super viewDidAppear:animated];self.onScreen=YES;[self followLive];}
+- (void)viewDidAppear:(BOOL)animated {[super viewDidAppear:animated];self.onScreen=YES;[self followLive];[self readTextSize];}
 - (void)viewDidDisappear:(BOOL)animated {[super viewDidDisappear:animated];self.onScreen=NO;[self followLive];}
 // The stock app reported the link going up or down: only the card changes (a -refresh would ask the Glasses page's lock bits).
 - (void)linkChanged {if (!self.top) return;self.top.card.info=[self glassesInfo];[self fitHeader];}
@@ -608,6 +608,7 @@ static NSInteger ModeBeforeTestReplies;
     if ([key isEqual:@"glassesLock"]) text=TIOGlassesLockHubStatus();
     else if ([key isEqual:@"chargeLimit"]) text=TIOChargeLimitValue();
     else if ([key isEqual:@"reminders"]) text=TIORemindersHubStatus();
+    else if ([key isEqual:@"textSize"]) text=TIOTextSizeValue();
     else if ([key isEqual:@"firmwareExport"]) text=TIOFirmwareExportHubStatus();
     else if ([key isEqual:@"experimentalOTA"]) {
         NSDictionary *snapshot=TIOOTAWizardSnapshot(@{@"flash":TIOOTAFlashStatus()?:@{},@"feed":TIOExperimentalOTAFeedStatus()?:@{},@"guard":TIOOTAGuardStatus()?:@{},@"prefs":NSUserDefaults.standardUserDefaults.dictionaryRepresentation?:@{},@"startRefused":@(TIOHostAsksFirst()&&TIOGlassesKnown.shared.startRefused)});
@@ -666,7 +667,12 @@ static NSInteger ModeBeforeTestReplies;
     [self updateBar];[self updateTop];
     [self.tableView reloadData];
     if (self.home) [self countRecordings];
+    [self readTextSize];
 }
+// Only while the page with the row is on screen: the layout page shares the link and asks for itself.
+- (void)readTextSize {if (self.onScreen&&[[self.sections valueForKeyPath:@"@unionOfArrays.rows.key"] containsObject:@"textSize"]) TIOTextSizeRead();}
+// The status sample says whether these glasses have the text size, and may come after the page was opened.
+- (void)glassesAnswered {[self textSizeChanged];[self readTextSize];}
 // The Recordings tile's count, read again at each refresh of Home: the RayNeo app adds files while Turbo is closed.
 - (void)countRecordings {
     if (self.countingRecordings) return;
@@ -688,6 +694,8 @@ static NSInteger ModeBeforeTestReplies;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(languageFlagChanged) name:TIOLanguageFlagDidChangeNotification object:nil];
     // The same for the charge limit: its row and the card's battery line follow a change, a reply or a retry.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(chargeLimitChanged) name:TIOChargeLimitDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(textSizeChanged) name:TIOTextSizeDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(glassesAnswered) name:TDGlassesStatusDidChangeNotification object:nil];
 #if TIO_MAPKIT_ENABLED
     // A running trip shows on Home's strip and Navigation tile. Not -refresh: on the Glasses page it would also ask for the
     // lock bits. The service posts at once for a start or an end and at most once a second for its numbers.
@@ -705,11 +713,12 @@ static NSInteger ModeBeforeTestReplies;
     }];
     if (paths.count) [self.tableView reloadRowsAtIndexPaths:paths withRowAnimation:UITableViewRowAnimationNone];
 }
-- (void)chargeLimitChanged {
-    [self linkChanged];
+- (void)chargeLimitChanged {[self linkChanged];[self reloadRow:@"chargeLimit"];}
+- (void)textSizeChanged {[self reloadRow:@"textSize"];}
+- (void)reloadRow:(NSString *)key {
     [self.sections enumerateObjectsUsingBlock:^(NSDictionary *group,NSUInteger section,BOOL *stop){
         [group[@"rows"] enumerateObjectsUsingBlock:^(NSDictionary *row,NSUInteger index,BOOL *inner){
-            if ([row[@"key"] isEqual:@"chargeLimit"]) [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:(NSInteger)index inSection:(NSInteger)section]] withRowAnimation:UITableViewRowAnimationNone];
+            if ([row[@"key"] isEqual:key]) [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:(NSInteger)index inSection:(NSInteger)section]] withRowAnimation:UITableViewRowAnimationNone];
         }];
     }];
 }
@@ -744,6 +753,12 @@ static NSInteger ModeBeforeTestReplies;
         if (why) TIOKitUnavailableRow(cell,title,why);
         else {TIOKitSaveState state=TIOChargeLimitSaveState();TIOKitValueRow(cell,title,TIOHubValue(key,[self factsForKey:key]));
             TIOKitRowSetDetail(cell,state==TIOKitSaveFailed?TIOChargeLimitNote():nil);TIOKitRowSetSaveState(cell,state,state==TIOKitSaveFailed?^{TIOChargeLimitRetry();}:nil);}
+    }
+    else if ([key isEqual:@"textSize"]) {
+        NSString *why=TIOTextSizeUnavailableReason();
+        if (why) TIOKitUnavailableRow(cell,title,why);
+        else {TIOKitSaveState state=TIOTextSizeSaveState();TIOKitValueRow(cell,title,TIOHubValue(key,[self factsForKey:key]));
+            TIOKitRowSetSaveState(cell,state,state==TIOKitSaveFailed?^{TIOTextSizeRetry();}:nil);}
     }
     else TIOKitValueRow(cell,title,TIOHubValue(key,[self factsForKey:key]));
     cell.accessibilityIdentifier=[@"hub-" stringByAppendingString:key];
@@ -977,6 +992,7 @@ static NSInteger ModeBeforeTestReplies;
     else if ([key isEqual:@"glassesLock"]) screen=TIOGlassesLockController();
     else if ([key isEqual:@"glassesBattery"]) screen=TIOBatteryController();
     else if ([key isEqual:@"chargeLimit"]) {if (!TIOChargeLimitUnavailableReason()) screen=TIOChargeLimitChoiceController();}
+    else if ([key isEqual:@"textSize"]) {if (!TIOTextSizeUnavailableReason()) screen=TIOTextSizeChoiceController();}
     else if ([key isEqual:@"batteryLab"]) screen=TIOBatteryLabController();
     else if ([key isEqual:@"developerApps"]) screen=TAPAppsController();
     else if ([key isEqual:@"reminders"]) screen=TIORemindersController();

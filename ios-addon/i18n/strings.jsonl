@@ -3070,3 +3070,7 @@
 {"key":"reminders.state.notYet","en":"Not yet","zh":"尚未完成"}
 {"key":"reminders.state.sending","en":"Sending…","zh":"正在发送…"}
 {"key":"reminders.state.sent","en":"Last sent","zh":"上次发送"}
+{"key":"hub.row.textSize","en":"Text size","zh":"文字大小"}
+{"key":"textSize.small","en":"Small","zh":"小"}
+{"key":"textSize.medium","en":"Medium","zh":"中"}
+{"key":"textSize.footer","en":"For RayNeo's pages on the glasses. A page takes the new size the next time you open it. Notification cards, the teleprompter's text and Cuckoo OS pages stay as they are. After a restart the glasses show Medium for about 30 seconds, also when Small is chosen.","zh":"用于眼镜上 RayNeo 的页面。页面下次打开时使用新大小。通知卡片、提词器正文和咕咕OS 页面不变。即使选择“小”，眼镜重启后约 30 秒内也显示“中”。"}

@@ -14,7 +14,7 @@ NSString *const TIOProtocolLinkDidChangeNotification=@"link";
 NSString *TIOProtocolDevice(void){return nil;} id TIOProtocolPlugin(TIOFeature f){(void)f;return nil;} NSDictionary *TIOProtocolRoute(NSInteger b){(void)b;return nil;}
 TIOProtocolLink TIOProtocolLinkState(void){return TIOProtocolLinkUp;} void TIOProtocolObserveLink(NSDictionary *e){(void)e;}
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
-NSString *TDGlassesFirmware(void){return nil;} BOOL TDGlassesCapsRefresh(void){return NO;} uint32_t TDGlassesDetent(void){return 0;}
+NSString *TDGlassesFirmware(void){return nil;} BOOL TDGlassesCapsRefresh(void){return NO;} uint32_t TDGlassesDetent(void){return 0;} uint32_t TDGlassesCaps(void){return 0;} void TIOGlassesLockHubRefresh(void){}
 TIOGlassesSystem TIOGlassesSystemNow(void){return TIOGlassesSystem10722;} NSString *TIOGlassesTextKey(NSString *key,TIOGlassesSystem s){(void)s;return key;}
 void TIOAttachInfo(UIViewController *vc,NSString *t,NSString *b){(void)vc;(void)t;(void)b;}
 void TIOConfirm(UIViewController *h,NSString *t,NSString *m,NSString *a,BOOL d,void(^go)(void)){(void)h;(void)t;(void)m;(void)a;(void)d;(void)go;}
