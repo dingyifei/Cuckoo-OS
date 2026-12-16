@@ -16,7 +16,7 @@
     X(flashCopy,        YES, YES)  \
     X(clench,           YES, YES)  \
     X(crashRecord,      YES, YES)  \
-    X(sensorLog,        YES, NO)  \
+    X(sensorLog,        YES, YES)  \
     X(lock,             YES, NO)  \
     X(stayUnlocked,     YES, NO)  /* the lock page's switch, which sends by itself */ \
     X(battery,          YES, NO)  \
