@@ -138,7 +138,7 @@ RUNTIME_BACKUP={'runtime-backup':(('Backup looks complete','备份看起来完�
     'runtime-backup-unchecked':(('Not checked','未检查'),('Not checked','未检查'),('Not checked','未检查')),
     'runtime-backup-older':(('Not checked','未检查'),('Not checked','未检查'),('Not checked','未检查')),
     'runtime-backup-unreported':(('Cannot tell','无法判断'),('Not reported','未报告'),('Not reported','未报告'))}
-RUNTIME_BACKUP['runtime-spare-bluetooth']=RUNTIME_BACKUP['runtime-backup'];RUNTIME_BACKUP['runtime']=RUNTIME_BACKUP['knob']=RUNTIME_BACKUP['runtime-backup-unreported']
+RUNTIME_BACKUP['runtime-spare-bluetooth']=RUNTIME_BACKUP['runtime-current']=RUNTIME_BACKUP['runtime-backup'];RUNTIME_BACKUP['runtime']=RUNTIME_BACKUP['knob']=RUNTIME_BACKUP['runtime-backup-unreported']
 # Developer › Flash copy with canned glasses (FlashCopyFixtures.m): screen -> (state, rows of each group, the row that starts or
 # goes on: its title and, when it is greyed, why; a piece of the state's detail).
 FLASH_COPY={'flashcopy-new':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None),
@@ -165,21 +165,23 @@ def backup_group(report):
     return found[0]
 def check_component(screen,report,lang,stem):
     """The editor's properties page of an icon, as its toolbar opens it: position, size and the icon."""
-    assert report['screen']==('组件属性' if lang=='zh-Hans' else 'Component properties') and [len(s['rows']) for s in report['sections']]==[5],'the component page in '+str(stem)+': '+report['screen']
+    assert report['screen']==('组件属性' if lang=='zh-Hans' else 'Properties') and [len(s['rows']) for s in report['sections']]==[5],'the component page in '+str(stem)+': '+report['screen']
 def check_runtime_backup(screen,report,lang,stem):
     tag=' in '+str(stem);i=lang=='zh-Hans';rows=backup_group(report)['rows'];verdict,manifest,members=RUNTIME_BACKUP[screen]
     assert len(rows)==6 and rows[0]['title']==verdict[i] and rows[0]['status'].strip(),'the verdict and its reason'+tag+': '+rows[0]['title']
     assert rows[1]['status']==manifest[i] and rows[2]['status'].startswith(members[i]),'the file list and its files'+tag+': '+rows[1]['status']+' / '+rows[2]['status']
     spare=[r for s in report['sections'] for r in s['rows'] if r['id']=='runtime-spare-bluetooth']
     assert len(spare)==(screen=='runtime-spare-bluetooth'),'the Bluetooth line only on the spare file'+tag
-    if screen!='runtime' and screen!='knob':assert (spare or rows[:1])[0]['rendered'],'the row to look at is on screen'+tag
+    if screen=='runtime-current':assert report['sections'][0]['rows'][1]['status'].startswith(('TMG6 or newer','TMG6 或更新版本')[i]+'\n'),'the firmware of current glasses'+tag+': '+report['sections'][0]['rows'][1]['status']
+    if screen not in ('runtime','knob','runtime-current'):assert (spare or rows[:1])[0]['rendered'],'the row to look at is on screen'+tag
 def check_flash_copy(screen,report,lang,stem):
     tag=' in '+str(stem);i=lang=='zh-Hans';state,groups,run,why,detail=FLASH_COPY[screen];sections=report['sections']
     assert report['controllerClass']=='TIOFlashDumpPage','not the Flash copy page'+tag+': '+report['controllerClass']
     assert [[r['id'] for r in s['rows']] for s in sections]==[['flash-dump-'+k for k in g] for g in groups],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
     rows={r['id'][11:]:r for s in sections for r in s['rows']}
     assert rows['status']['axValue']==state[i] and (not detail or detail[i] in rows['status']['axLabel']),'the state and its detail'+tag+': '+rows['status']['axLabel']+' / '+rows['status']['axValue']
-    if run:assert rows['run']['axLabel']==run[i] and rows['run']['enabled']==(not why) and rows['run'].get('axValue','')==(why[i] if why else ''),'the start row'+tag+': '+str(rows['run'])
+    # A word for why stands in the value, a sentence under the title (in the label).
+    if run:assert (rows['run']['axLabel']==run[i] and rows['run'].get('axValue','')==(why[i] if why else '') or why and rows['run']['axLabel'].startswith(run[i]) and why[i].rstrip('.。') in rows['run']['axLabel']) and rows['run']['enabled']==(not why),'the start row'+tag+': '+str(rows['run'])
     text=' '.join(r['axLabel']+' '+r['axValue'] for r in rows.values())+' '.join(s['footer'] for s in sections)
     assert 'flashDump.' not in text and (han(text) if i else not han(text)),'language'+tag
 def check_table(screen,report,lang,stem,size):

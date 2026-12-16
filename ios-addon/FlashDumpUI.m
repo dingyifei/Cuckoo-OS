@@ -86,6 +86,12 @@ static NSString *StateDetail(TIOFlashDump *d){
  return l.count?[l componentsJoinedByString:@"\n"]:nil;
 }
 
+/* An action that cannot be taken now. A word or two stand at the row's end; a sentence there would be a narrow column of many
+ * lines, so it goes under the title. */
+static void Refused(UITableViewCell *c,NSString *title,NSString *key){
+ NSString *why=TIOText(key);BOOL sentence=[why hasSuffix:@"."]||[why hasSuffix:@"。"];
+ TIOKitUnavailableRow(c,title,sentence?@"":why);if(sentence)TIOKitRowSetDetail(c,why);
+}
 @interface TIOFlashDumpPage:UITableViewController @end
 @implementation TIOFlashDumpPage{NSTimer *_look;NSArray<NSArray<NSString *> *> *_rows;}
 - (void)viewDidLoad{
@@ -120,13 +126,13 @@ static NSString *StateDetail(TIOFlashDump *d){
   BOOL status=[k isEqual:@"status"];TIOKitValueRow(c,TIOText(status?@"flashDump.status":@"flashDump.backup"),status?StateWord(d):TIOText(d.backupDone?@"flashDump.backup.read":@"flashDump.backup.notRead"));
   TIOKitRowSetDetail(c,status?StateDetail(d):d.backupDone?TIOText(@"flashDump.backup.check"):nil);c.accessoryType=UITableViewCellAccessoryNone;c.selectionStyle=UITableViewCellSelectionStyleNone;return c;
  }
- if([k isEqual:@"again"]){NSString *no=[d refusalForNewCopy];if(no)TIOKitUnavailableRow(c,TIOText(@"flashDump.again"),TIOText(no));else TIOKitDestructiveRow(c,TIOText(@"flashDump.again"));return c;}
+ if([k isEqual:@"again"]){NSString *no=[d refusalForNewCopy];if(no)Refused(c,TIOText(@"flashDump.again"),no);else TIOKitDestructiveRow(c,TIOText(@"flashDump.again"));return c;}
  if([k isEqual:@"delete"]){TIOKitDestructiveRow(c,TIOText(@"flashDump.delete"));return c;}
  if([k isEqual:@"share"]){TIOKitActionRow(c,TIOText(@"flashDump.share"));return c;}
  if([k isEqual:@"stop"]){TIOKitActionRow(c,TIOText(@"flashDump.stop"));return c;}
  if([k isEqual:@"switchOn"]){TIOKitActionRow(c,TIOText(@"flashDump.switchOn"));return c;}
  NSString *title=TIOText([k isEqual:@"personal"]?@"flashDump.personal":d.started&&!d.finished?@"flashDump.resume":@"flashDump.start"),*no=[k isEqual:@"run"]&&d.finished&&d.otherFirmware?@"flashDump.problem.changed":[k isEqual:@"run"]&&d.finished&&!d.unstable?@"flashDump.state.finished":[d refusalWithPersonal:[k isEqual:@"personal"]];
- if(no)TIOKitUnavailableRow(c,title,TIOText(no));else TIOKitActionRow(c,title);
+ if(no)Refused(c,title,no);else TIOKitActionRow(c,title);
  return c;
 }
 - (void)tableView:(UITableView *)v didSelectRowAtIndexPath:(NSIndexPath *)p{

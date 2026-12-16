@@ -148,7 +148,11 @@ NSString *TDSpareBluetoothText(NSDictionary *status){
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_clock=[clock copy];_send=[send copy];_peer=[peer()copy]?:@"";_state=@"idle";_sample=_calibration=@{};}return self;
 }
 - (void)invalidate{
- _pending=NO;_finishRequested=_cancelRequested=NO;_estimate=nil;_state=@"canceled";_calibration=@{};_epoch++;_answerCurrent=NO;
+ /* Every link change and every time the app leaves the screen: only a measurement under way was canceled by it. Else the last
+  * answer, if there is one, is just no longer current. */
+ BOOL measuring=_holdsLease||(_pending&&_command.op!=TDQ_STATUS);
+ _state=measuring?@"canceled":_sampleAt>0&&[_peer isEqual:_peerNow()]?@"unavailable":@"idle";
+ _pending=NO;_finishRequested=_cancelRequested=NO;_estimate=nil;_calibration=@{};_epoch++;_answerCurrent=NO;
  if(![_peer isEqual:_peerNow()]){_holdsLease=NO;_startDeliveryUncertain=NO;_sample=@{};_sampleAt=0;_backup=nil;_answerAt=nil;_spare=NO;}
 }
 - (void)linkChanged:(BOOL)down{_answerCurrent=NO;if(down)_linkLost=YES;}

@@ -2568,7 +2568,7 @@ static const TIOStringRow Rows[]={
     {"组件不是对象","Component is not an object",NULL},
     {"组件坐标无效","Invalid component coordinates",NULL},
     {"组件存在未知字段或缺少必需字段","Component has unknown fields or is missing required fields",NULL},
-    {"组件属性","Component properties",NULL},
+    {"组件属性","Properties",NULL},
     {"组件相互重叠，请减少组件并重新排版","Components overlap. Use fewer components and rearrange the layout.",NULL},
     {"组件编码超过 2048 字节","Component encoding exceeds 2048 bytes",NULL},
     {"组件超出安全显示区域","Component is outside the safe display area",NULL},

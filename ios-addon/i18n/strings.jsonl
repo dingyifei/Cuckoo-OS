@@ -2108,7 +2108,7 @@
 {"key":"组件不是对象","en":"Component is not an object"}
 {"key":"组件坐标无效","en":"Invalid component coordinates"}
 {"key":"组件存在未知字段或缺少必需字段","en":"Component has unknown fields or is missing required fields"}
-{"key":"组件属性","en":"Component properties"}
+{"key":"组件属性","en":"Properties"}
 {"key":"组件相互重叠，请减少组件并重新排版","en":"Components overlap. Use fewer components and rearrange the layout."}
 {"key":"组件编码超过 2048 字节","en":"Component encoding exceeds 2048 bytes"}
 {"key":"组件超出安全显示区域","en":"Component is outside the safe display area"}
