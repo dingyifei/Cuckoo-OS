@@ -19,7 +19,7 @@
     X(sensorLog,        YES, YES)  \
     X(lock,             YES, YES)  \
     X(stayUnlocked,     YES, YES)  /* the lock page's switch, which sends by itself */ \
-    X(battery,          YES, NO)  \
+    X(battery,          YES, YES)  \
     X(chargeLimit,      YES, NO)  /* sends by itself */ \
     X(menu,             YES, NO)  \
     X(display,          YES, NO)  \
