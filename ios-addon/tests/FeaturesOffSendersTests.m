@@ -33,7 +33,7 @@ static void Gates(void){
  [TIOGlassesKnown.shared versionRead:@"Strix OS 1.0.7.22" pair:Peer];CHECK(TIOGlassesOpen());[TIOGlassesKnown.shared versionRead:@"Strix OS 1.0.6.11" pair:Peer];CHECK(asked==3);Shut();Known(YES);
  // RayNeo disconnects: no device, as ever; nobody is asked. Known glasses need no tap when they are back, and none after a restart.
  TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":Peer});Shut();CHECK(!TIOProtocolConnectedDevice()&&asked==3);Known(NO);Known(YES);CHECK(asked==3);
- NSUInteger before=Posts;StockConnects();Drained();Free(Peer);CHECK(Posts==before+1);
+ Drained();NSUInteger before=Posts;StockConnects();Drained();Free(Peer);CHECK(Posts==before+1);
  // Something still runs when an install is authorized: kept for this run, also when the gate opens again.
  runs=YES;[TIOGlassesKnown.shared forgetAll];CHECK(asked==4&&TIOGlassesBusyAtClosing());Shut();runs=NO;Known(YES);CHECK(TIOGlassesOpen()&&TIOGlassesBusyAtClosing());
  [NSNotificationCenter.defaultCenter removeObserver:token];

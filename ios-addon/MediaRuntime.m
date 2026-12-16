@@ -235,10 +235,10 @@ void TIOMediaPageVisible(BOOL visible){
  if(visible)After(WaitingRequery,^{WaitingTick(epoch);});
 }
 BOOL TIOMediaSourceAvailable(void){return TIOMediaSupported()&&TIOMediaSwitchOn();}
-/* The status ask's answer limit: TDPhoneRun's request deadline (TDPhoneRun.m, -sendCommand: _deadline=now+3). A status reply
+/* The status ask's answer limit: the longest a question can stay open (TDPhoneRun.h). A status reply
  * after it is not taken, so a first ask unanswered by then will not be answered: stock firmware and builds before the status
  * never answer it. */
-static const double AskAnswerLimit=3;
+static const double AskAnswerLimit=TDStatusFileSeconds+TDAnswerSeconds;
 NSString *TIOMediaUnsupportedReason(void){
  if(TIOMediaSupported())return nil;
  if(!LinkLive())return @"notConnected";

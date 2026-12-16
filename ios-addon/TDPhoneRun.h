@@ -46,12 +46,12 @@ NSString *TDReadTime(NSDate *at);
 #define TDStatusFileSeconds 15
 #define TDAnswerSeconds 3
 typedef NS_ENUM(NSInteger,TDStatusEnding){
- TDStatusNotEnded,     /* none asked yet, or one is out */
+ TDStatusNotEnded,     /* none asked yet, or one is out; also when RayNeo went on to other glasses, which were asked nothing */
  TDStatusAnswered,     /* whatever the answer said, "blocked" too */
  TDStatusSilent,       /* the file arrived, the app stayed in front, the link was not reported down, and no answer came */
  TDStatusNotDelivered, /* RayNeo reported the file as failed */
  TDStatusStuck,        /* no end of the file in time, or RayNeo did not accept it */
- TDStatusInterrupted,  /* the app left the front, the link went down, other glasses, or nothing was sent */
+ TDStatusInterrupted,  /* the app left the front, the link went down, or nothing was sent */
 };
 /* What to do after an ending without an answer; nil for the other two. */
 NSString *TDStatusEndingText(TDStatusEnding ending);

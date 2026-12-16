@@ -15,6 +15,7 @@
 #import "TIOScreenHold.h"
 #import "SyslogPullUI.h"
 #import "ProtocolContext.h"
+#import "TDPhoneBridge.h"
 #import "TIOLanguage.h"
 #include "diagnostics.h"
 #import <CommonCrypto/CommonDigest.h>

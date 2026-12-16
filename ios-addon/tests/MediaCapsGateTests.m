@@ -243,16 +243,16 @@ int main(int argc,char **argv){
 
   // TMG23 with no answer at first after a reconnect: asked again on the backoff, nothing sent while unknown, nor once the
   // answer arrives (it ends the asking).
-  //     The page's why-line: "checking" until the first ask is sent and for its 3 s answer limit; with no answer by then the
+  //     The page's why-line: "checking" until the first ask is sent and for its 18 s answer limit; with no answer by then the
   //     firmware line (stock firmware never answers), which later asks going out do not turn back into "checking".
   RefreshCaps=0;Reconnect(@"peer-c");CHECK([TIOMediaUnsupportedReason() isEqual:@"checking"]);
   Advance(5);CHECK(Asks.count==3);
   NSString *checking=TIOMediaUnsupportedReason();TIOProtocolLink was=Link;Link=TIOProtocolLinkDown;NSString *down=TIOMediaUnsupportedReason();Link=was;
-  Advance(2.9);NSString *late=TIOMediaUnsupportedReason();Advance(0.1);NSString *unanswered=TIOMediaUnsupportedReason();
-  printf("why the page cannot show music: TMG23 firmware, no status yet %s, link down %s, 2.9 s after the ask %s, 3 s after %s\n",
+  Advance(5);CHECK(Asks.count==4&&[TIOMediaUnsupportedReason() isEqual:@"checking"]);   // the next ask goes out before the first one's limit
+  Advance(12.9);NSString *late=TIOMediaUnsupportedReason();Advance(0.1);NSString *unanswered=TIOMediaUnsupportedReason();
+  printf("why the page cannot show music: TMG23 firmware, no status yet %s, link down %s, 17.9 s after the ask %s, 18 s after %s\n",
          checking.UTF8String,down.UTF8String,late.UTF8String,unanswered.UTF8String);
   CHECK([checking isEqual:@"checking"]&&[down isEqual:@"notConnected"]&&[late isEqual:@"checking"]&&[unanswered isEqual:@"firmware"]);
-  Advance(2);CHECK(Asks.count==4&&[TIOMediaUnsupportedReason() isEqual:@"firmware"]);   // the next ask went out: still the firmware line
   for(int i=0;i<5;i++){Advance(120);CHECK([TIOMediaUnsupportedReason() isEqual:@"firmware"]);}   // glasses that never answer: never back to "checking"
   TIOMediaRefresh();   // the page opening while asking adds no ask
   RefreshCaps=tmg23;unsigned long asks=Asks.count;Advance(130);CHECK(Asks.count==asks+1);Advance(600);CHECK(Asks.count==asks+1);

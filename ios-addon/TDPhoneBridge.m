@@ -17,7 +17,7 @@
 @property(nonatomic,strong) TDPhoneRun *run;
 @property(nonatomic,strong) TDRuntimeSession *runtime;
 @property(nonatomic,strong) NSTimer *timer;
-@property(nonatomic,strong) id backgroundObserver,foregroundObserver,linkObserver;
+@property(nonatomic,strong) id backgroundObserver,foregroundObserver,linkObserver,lostObserver;
 @property(nonatomic,copy) NSDictionary *lastMusic,*lastNavigation;
 @property(nonatomic,strong) TIOGlassesFileTransport *transport;
 @property(nonatomic,copy) NSString *peer,*task,*nativeTask;
@@ -61,8 +61,10 @@ void TDGlassesSetEnded(void(^ended)(NSString *pair,TDStatusEnding ending,BOOL ta
  _backgroundObserver=[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak.run event:@"app_background" fields:@{}];[weak.run checkpoint];[weak.runtime invalidate];}];
  _foregroundObserver=[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak.run poll];[weak.runtime poll];[weak.run event:@"app_foreground" fields:@{}];[weak.run checkpoint];}];
  _linkObserver=[NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak.runtime linkChanged:TIOProtocolLinkState()==TIOProtocolLinkDown];}];
+ /* That one is about all glasses together: while others are up it says nothing when these go. */
+ _lostObserver=[NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolGlassesLostNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){TDDriver *s=weak;if([s.peer isEqual:n.object])[s.runtime linkChanged:YES];}];
  }return self;}
-- (void)dealloc{[_timer invalidate];if(_linkObserver)[NSNotificationCenter.defaultCenter removeObserver:_linkObserver];if(_backgroundObserver)[NSNotificationCenter.defaultCenter removeObserver:_backgroundObserver];if(_foregroundObserver)[NSNotificationCenter.defaultCenter removeObserver:_foregroundObserver];}
+- (void)dealloc{[_timer invalidate];if(_linkObserver)[NSNotificationCenter.defaultCenter removeObserver:_linkObserver];if(_lostObserver)[NSNotificationCenter.defaultCenter removeObserver:_lostObserver];if(_backgroundObserver)[NSNotificationCenter.defaultCenter removeObserver:_backgroundObserver];if(_foregroundObserver)[NSNotificationCenter.defaultCenter removeObserver:_foregroundObserver];}
 - (BOOL)send:(TDCommand)q{
  if(self.task||![self.peer isEqual:TIOProtocolConnectedDevice()]||[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0)return NO;
  uint8_t raw[24];if(!td_command_encode(q,raw,24))return NO;
@@ -125,7 +127,7 @@ BOOL TDGlassesCapsRefresh(void){
 }
 TDAsked TDGlassesAsk(void){
  switch([TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]){case 0:break;case 1:return TDAskedInstallConfirmed;case 2:return TDAskedInstallStarted;default:return TDAskedInstallStopped;}
- if(!TIOProtocolConnectedDevice().length)return TDAskedNoGlasses;
+ if(!TIOProtocolConnectedDevice().length||TIOProtocolLinkState()==TIOProtocolLinkDown)return TDAskedNoGlasses;   /* a lost link can't tell silence from absence */
  Follow();return [Driver.runtime ask]?TDAskedOut:TDAskedNotNow;
 }
 BOOL TDGlassesAsking(void){return Driver.runtime.pending;}

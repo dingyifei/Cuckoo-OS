@@ -81,6 +81,11 @@ static void Gates(void){
  CHECK(TDGlassesAsk()==TDAskedOut);FileEnds(NO);CHECK(session().ending==TDStatusNotDelivered&&TIOGlassesOpen()&&TDDiagnosticsPauseForOTA());
  CHECK(TDGlassesAsk()==TDAskedOut);FileDone();TIOProtocolObserveLink(LinkEvent(NO));TIOProtocolObserveLink(LinkEvent(YES));Spin(4.2);CHECK(session().ending==TDStatusInterrupted&&TIOGlassesOpen());
  Known(NO);CHECK(TDGlassesAsk()==TDAskedOut);TIOProtocolObserveLink(LinkEvent(NO));TIOProtocolObserveLink(LinkEvent(YES));FileDone();Answer(0);CHECK(session().ending==TDStatusAnswered&&!TIOGlassesOpen());
+ // Others are up meanwhile, so the link as a whole never goes down: these glasses' loss counts all the same. While none is up nothing is asked.
+ NSDictionary *(^others)(BOOL)=^NSDictionary *(BOOL up){NSMutableDictionary *e=[LinkEvent(up) mutableCopy];e[@"device"]=@{@"id":@"glasses-2",@"isConnected":@(up)};return e;};
+ Known(YES);TIOProtocolObserveLink(others(YES));CHECK(TDGlassesAsk()==TDAskedOut);FileDone();TIOProtocolObserveLink(LinkEvent(NO));CHECK(TIOProtocolLinkState()==TIOProtocolLinkUp);TIOProtocolObserveLink(LinkEvent(YES));Spin(4.2);
+ CHECK(session().ending==TDStatusInterrupted&&TIOGlassesOpen()&&InMemory());TIOProtocolObserveLink(others(NO));
+ NSUInteger none=Calls.count;TIOProtocolObserveLink(LinkEvent(NO));CHECK(TDGlassesAsk()==TDAskedNoGlasses&&Calls.count==none);TIOProtocolObserveLink(LinkEvent(YES));
  // 7. Silent. An automatic question that nobody answers costs known glasses nothing; a tapped one closes the gate, 3 s after the file's
  //    end and not before; a tap on an open automatic question makes it a tapped one, without a second file.
  Known(YES);NSUInteger calls=Calls.count;CHECK(TDGlassesCapsRefresh());FileDone();Spin(4.2);CHECK(session().ending==TDStatusSilent&&TIOGlassesOpen()&&Calls.count==calls+1);
