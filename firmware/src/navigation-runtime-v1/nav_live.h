@@ -9,7 +9,7 @@ _Static_assert(TS_ROAD_MAX==TN_ROAD_MAX,"the menu's road buffer matches the scen
  * its last update or 30 s after its last packet (tn_tick); the read does not wait for that tick, so a title is never shown for a route already gone. */
 static inline void tn_live_fill(const TNRuntime *r,uint32_t now,TSLive *out){
  if(!r||!out)return;
- bool live=r->active&&r->connected;
+ bool live=r->active&&r->connected&&!r->scene.nearby;   /* a map without a route is no trip: the tile and the title show nothing */
  if(live&&r->hidden&&((uint32_t)(now-r->last_update)>=TN_IDLE_MS||(uint32_t)(now-r->last_link)>=TN_LINK_MS))live=false;
  out->nav_active=live;out->nav_stale=r->stale;out->nav_remaining_m=r->scene.remaining_m;
  const TNScene *sc=&r->scene;out->nav_turn=false;if(!live||r->stale||tn_no_gps(sc->turn))return;   /* with no position there is no distance to the turn to show */

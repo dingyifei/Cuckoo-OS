@@ -5,8 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 unsigned tio_lang(void){return 1;} /* Chinese: the strings below are the ZH table */
-/* Mock widgets in allocation order: root, icon, map, distance, turn x3, road, trip x2, passing x2, scale. */
-enum {Root,Icon,Map,Dist,Turn0,Turn1,Turn2,Road,Trip0,Trip1,Pass0,Pass1,Scale,Objects};
+/* Mock widgets in allocation order: root, icon, map, distance, turn x3, road, trip x2, passing x2, scale, whole width x2 (never shown for a route). */
+enum {Root,Icon,Map,Dist,Turn0,Turn1,Turn2,Road,Trip0,Trip1,Pass0,Pass1,Scale,Wide0,Wide1,Objects};
 typedef struct {bool busy;unsigned alloc,fail_at,destroyed,buffers,texts,fonts[Objects];uintptr_t objects[Objects];bool shown[Objects];uint32_t color[Objects];int box[Objects][4];const uint8_t *pixels[2];const char *strings[Objects];} Mock;
 static bool idle(void *p){return !((Mock *)p)->busy;}
 static unsigned index_of(Mock *m,void *obj){return (unsigned)((uintptr_t *)obj-m->objects);}
@@ -55,7 +55,7 @@ int main(void){
  m.busy=false;assert(tn_view_update(&v,&s,false));assert(m.alloc==Objects&&m.pixels[0]!=first);assert(!strcmp(m.strings[Dist],"60 m"));
  assert(map_px_checked>=2);
  for(unsigned i=0;i<1000;i++){s.icon=(uint8_t)(i%TN_ICON_COUNT);s.heading=(uint16_t)(i%360);s.distance_m=i;assert(tn_view_update(&v,&s,i%2));
-  assert(shown_of(&m,Turn0,3)==1&&shown_of(&m,Trip0,2)==1);}
+  assert(shown_of(&m,Turn0,3)==1&&shown_of(&m,Trip0,2)==1&&!shown_of(&m,Wide0,2));}
  /* Fixed slots (TurnCard): sweeping the distance through every digit count never moves or resizes the distance or the
   * instruction, and an instruction keeps its font step. */
  {Mock fm={0};TNWidgets fa=api(&fm);TNView fv={0};TNScene fs=s;strcpy(fs.turn,"Slight right");strcpy(fs.road,"onto Market St");

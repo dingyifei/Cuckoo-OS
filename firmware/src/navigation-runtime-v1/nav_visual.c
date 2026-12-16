@@ -44,5 +44,11 @@ bool tn_visual(const TNScene *s,bool stale,TNVisual *v){
  unsigned minutes=s->remaining_s/60+(s->remaining_s%60!=0);
  if(minutes>=60){p=decimal(p,minutes/60);p=append(p,tio_text(TT_NAV_HOUR,lang));minutes%=60;}
  p=decimal(p,minutes);append(p,tio_text(TT_NAV_MIN,lang));
- tn_clock_text(v->status,0,0,stale);return true;
+ tn_clock_text(v->status,0,0,stale);
+ if(s->nearby){   /* no route: no turn glyph, no trip, and 0 m is no number */
+  v->nearby=true;v->icon_count=0;v->summary[0]=0;v->ring=(s->remaining_s&TN_NEARBY_LOST)!=0;v->sign=(uint16_t)s->remaining_s;
+  if(!s->distance_m)v->distance[0]=0;
+  if(!s->distance_m&&!v->sign){memcpy(v->wide,v->turn,sizeof v->wide);v->turn[0]=0;}
+ }
+ return true;
 }

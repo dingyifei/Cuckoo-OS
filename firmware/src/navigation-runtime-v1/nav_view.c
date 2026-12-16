@@ -53,6 +53,8 @@ static void line(uint8_t *p,int w,int h,TNXY a,TNXY b,int radius,uint8_t gray){
 static const unsigned turn_fonts[TN_TURN_SIZES]={TIO_FONT_TITLE,TIO_FONT_BODY,TIO_FONT_MIN};
 static const unsigned trip_fonts[TN_TRIP_SIZES]={TIO_FONT_BODY,TIO_FONT_MIN};
 static const unsigned pass_fonts[TN_PASS_SIZES]={TIO_FONT_LABEL,TIO_FONT_MIN};
+static const unsigned wide_fonts[TN_WIDE_SIZES]={TIO_FONT_TITLE,TIO_FONT_BODY};
+#define NV_WIDE_W (NV_B_R-TIO_CORE_X0)                           /* 308 */
 /* Layout estimate of a line's width in px, from hundredths of an em per character. It only chooses between the
  * stock font sizes and where the instruction starts; every label box is fixed and clips, so a wrong estimate
  * clips a line and never moves anything into another band or onto the map. Unverified against the stock font. */
@@ -87,16 +89,25 @@ static void forget(TNView *v){
  for(unsigned i=0;i<TN_TURN_SIZES;i++)v->turn[i]=NULL;
  for(unsigned i=0;i<TN_TRIP_SIZES;i++)v->trip[i]=NULL;
  for(unsigned i=0;i<TN_PASS_SIZES;i++)v->pass[i]=NULL;
+ for(unsigned i=0;i<TN_WIDE_SIZES;i++)v->wide[i]=NULL;
 }
 static bool built(const TNView *v){
  bool ok=v->icon&&v->map&&v->distance&&v->road&&v->scale;
  for(unsigned i=0;i<TN_TURN_SIZES;i++)ok=ok&&v->turn[i];
  for(unsigned i=0;i<TN_TRIP_SIZES;i++)ok=ok&&v->trip[i];
  for(unsigned i=0;i<TN_PASS_SIZES;i++)ok=ok&&v->pass[i];
+ for(unsigned i=0;i<TN_WIDE_SIZES;i++)ok=ok&&v->wide[i];
  return ok;
 }
 static int glyph_axis(int v,int from,int to){int d=(v-from)*13;return to+(d>=0?(d+10)/20:-((-d+10)/20));}
 static TNXY glyph(TNXY p){return (TNXY){glyph_axis(p.x,56,TN_ICON_W/2),glyph_axis(p.y,60,TN_ICON_H/2)};}
+/* The ways on at the next intersection: the way the wearer comes from below, and a line for each way that leaves, straight ahead up. */
+static void draw_sign(TNViewFrame *f,unsigned ways,bool stale){
+ static const int8_t arm[16][2]={{0,-24},{9,-22},{17,-17},{22,-9},{24,0},{22,9},{17,17},{9,22},{0,24},{-9,22},{-17,17},{-22,9},{-24,0},{-22,-9},{-17,-17},{-9,-22}};
+ TNXY mid={TN_ICON_W/2,30};
+ for(unsigned i=0;i<16;i++)if(ways>>i&1)line(f->icon,TN_ICON_W,TN_ICON_H,mid,(TNXY){mid.x+arm[i][0],mid.y+arm[i][1]},2,stale?70:176);
+ line(f->icon,TN_ICON_W,TN_ICON_H,(TNXY){mid.x,53},mid,2,stale?100:255);
+}
 static void draw(TNViewFrame *f){
  memset(f->names,0,sizeof f->names);
  memset(f->icon,0,sizeof f->icon);memset(f->map,0,sizeof f->map);
@@ -108,6 +119,7 @@ static void draw(TNViewFrame *f){
   a=glyph(a);b=glyph(b);
   line(f->icon,TN_ICON_W,TN_ICON_H,a,b,3,gray);
  }
+ if(v->sign)draw_sign(f,v->sign,v->stale);
  for(unsigned i=1;i<v->route_count;i++){
   TNXY a=v->route[i-1],b=v->route[i];a.x=NV_VIS_L+(a.x-400)*148/128;a.y=(a.y-4)*144/128;b.x=NV_VIS_L+(b.x-400)*148/128;b.y=(b.y-4)*144/128;
   line(f->map,TN_MAP_W,TN_MAP_H,a,b,1,v->stale?60:160);
@@ -153,9 +165,12 @@ static void publish_names(TNView *v,TNViewFrame *f){
  * writer pair (publish and tn_view_clock). The label keeps a pointer, so a change goes to the other bank. */
 static void trip_update(TNView *v,const TNVisual *vis){
  TNWidgets *a=&v->api;char line[sizeof v->trip_text[0]];size_t at=0;line[0]=0;
+ if(vis->nearby&&!v->eta_stale)for(const char *s=vis->road;*s&&at+1<sizeof line;)line[at++]=*s++;   /* no trip: the phone's finished line */
+ else{
  if(!v->eta_stale){for(const char *s=vis->summary;*s&&at+1<sizeof line;)line[at++]=*s++;
   for(const char *s=" \xc2\xb7 ";*s&&at+1<sizeof line;)line[at++]=*s++;}
- for(const char *s=v->eta;*s&&at+1<sizeof line;)line[at++]=*s++;line[at]=0;
+ for(const char *s=v->eta;*s&&at+1<sizeof line;)line[at++]=*s++;}
+ line[at]=0;
  if(v->trip_shown&&!strcmp(line,v->trip_text[v->trip_bank]))return;
  unsigned next=v->trip_shown?v->trip_bank^1u:0u;memcpy(v->trip_text[next],line,sizeof line);
  unsigned size=pick(trip_fonts,TN_TRIP_SIZES,line,NV_TRIP_W);
@@ -186,10 +201,14 @@ static void publish(TNView *v,TNViewFrame *f){
  fit_distance(f->visual.distance);
  a->text_static(a->ctx,v->distance,f->visual.distance);a->visible(a->ctx,v->distance,!tn_no_gps(f->visual.turn));   /* no position: the last distance is not true any more */
  unsigned size=pick(turn_fonts,TN_TURN_SIZES,f->visual.turn,NV_TURN_W);
+ /* No route: the line under the number is free, and takes the name of the street met when it is too wide for its slot. */
+ bool under=f->visual.nearby&&est_px(f->visual.turn,TIO_FONT_MIN)>NV_TURN_W;const char *road=f->visual.nearby?f->visual.turn:f->visual.road;
  for(unsigned i=0;i<TN_TURN_SIZES;i++){
-  a->text_static(a->ctx,v->turn[i],f->visual.turn);a->visible(a->ctx,v->turn[i],i==size&&f->visual.turn[0]);
+  a->text_static(a->ctx,v->turn[i],f->visual.turn);a->visible(a->ctx,v->turn[i],i==size&&f->visual.turn[0]&&!under);
  }
- a->text_static(a->ctx,v->road,f->visual.road);a->visible(a->ctx,v->road,f->visual.road[0]!=0);
+ a->text_static(a->ctx,v->road,road);a->visible(a->ctx,v->road,f->visual.nearby?under:road[0]!=0);
+ unsigned whole=pick(wide_fonts,TN_WIDE_SIZES,f->visual.wide,NV_WIDE_W);
+ for(unsigned i=0;i<TN_WIDE_SIZES;i++){a->text_static(a->ctx,v->wide[i],f->visual.wide);a->visible(a->ctx,v->wide[i],i==whole&&f->visual.wide[0]);}
  /* The trip line has a single owner pair: semantic updates re-compose it, tn_view_clock changes its arrival time.
   * A power-mode hint never replaces it. Identical text keeps the retained pointer. */
  trip_update(v,&f->visual);
@@ -215,14 +234,16 @@ bool tn_view_open(TNView *v,const TNWidgets *a,void *parent,const TNScene *s){
  for(unsigned i=0;i<TN_PASS_SIZES;i++){
   v->pass[i]=make(v,pass_fonts[i],i?TIO_LENS_HIGH:TIO_LENS_MID,TIO_CORE_X0,TIO_PAGE_T0+((TIO_PAGE_T1-TIO_PAGE_T0)-TIO_LINE(pass_fonts[i]))/2,NV_PASS_W);if(!v->pass[i])goto fail;}
  v->scale=make(v,TIO_FONT_MIN,TIO_LENS_HIGH,NV_MAP_X+5+NV_VIS_L,NV_MAP_Y+117,68);if(!v->scale)goto fail;
+ for(unsigned i=0;i<TN_WIDE_SIZES;i++){
+  v->wide[i]=make(v,wide_fonts[i],TIO_LENS_FULL,TIO_CORE_X0,NV_DIST_Y+(int)TIO_FONT_PRIMARY-(int)wide_fonts[i],NV_WIDE_W);if(!v->wide[i])goto fail;}
  if(!built(v))goto fail;
- draw(&v->frames[0]);publish(v,&v->frames[0]);v->open=true;a->visible(a->ctx,v->root,true);return true;
+ v->map_state.ring=v->frames[0].visual.ring;draw(&v->frames[0]);publish(v,&v->frames[0]);v->open=true;a->visible(a->ctx,v->root,true);return true;
  fail:a->destroy(a->ctx,v->root);forget(v);return false;
 }
 bool tn_view_update(TNView *v,const TNScene *s,bool stale){
  if(!v||!v->open||v->retiring||!v->api.idle(v->api.ctx))return false;
  unsigned next=v->active^1u;TNViewFrame *f=&v->frames[next];
- if(!tn_visual(s,stale,&f->visual))return false;draw(f);if(v->map_state.valid)tnr_draw(&v->map_state,v->map_now,f->map);publish(v,f);v->active=next;return true;
+ if(!tn_visual(s,stale,&f->visual))return false;v->map_state.ring=f->visual.ring;draw(f);if(v->map_state.valid)tnr_draw(&v->map_state,v->map_now,f->map);publish(v,f);v->active=next;return true;
 }
 bool tn_view_close(TNView *v){
  if(!v)return false;if(!v->root)return true;
@@ -247,7 +268,7 @@ bool tn_view_map_save(const TNView *v,TNRState *out){
  if(!v||!out||!v->open||v->retiring)return false;memcpy(out,&v->map_state,sizeof *out);return true;
 }
 bool tn_view_map_restore(TNView *v,const TNRState *in){
- if(!v||!in||!v->open||v->retiring)return false;memcpy(&v->map_state,in,sizeof *in);v->map_state.dirty=true;return true;   /* drawn by the next map tick */
+ if(!v||!in||!v->open||v->retiring)return false;memcpy(&v->map_state,in,sizeof *in);v->map_state.ring=v->frames[v->active].visual.ring;v->map_state.dirty=true;return true;   /* drawn by the next map tick */
 }
 bool tn_view_map_tick(TNView *v,uint32_t now){
  if(!v||!v->open||v->retiring)return false;v->map_now=now;
