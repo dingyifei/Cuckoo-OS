@@ -153,7 +153,7 @@
     "ruling": "msg_79c8dad542f8",
     "file": "Addon.m",
     "signature": "- (void)emitText:(NSString *)text done:(BOOL)done error:(NSString *)error generation:(NSUInteger)gen {",
-    "methodSHA256": "417238292694f8a08d704863ad9a89e9ae42678d97e1724f07c4924f7fca69aa",
+    "methodSHA256": "6c80fdc8c63dc77f4ef12531c2c7d51997fdfe1fd4310fe570f2bcce6406bc63",
     "spanDefinition": "UTF-8 bytes from method-signature minus through tokenizer-matched closing brace, inclusive; excludes surrounding newline.",
     "groups": [
       {
@@ -169,13 +169,13 @@
         "key": "回复模板复制失败，已提交收尾"
       },
       {
-        "offset": 1466,
+        "offset": 1515,
         "length": 18,
         "literalSHA256": "2297f635f598d0d53f008edc778b6836f72bded7e9778a26fbc28fee34296d4e",
         "key": "自定义回复失败，已提交错误收尾"
       },
       {
-        "offset": 1485,
+        "offset": 1534,
         "length": 20,
         "literalSHA256": "b358f3863276abe41d872da43bb31cd2d5b1ee4a3f1ca824a45d1771bba1a6f5",
         "key": "自定义回复结束，已提交官方收尾回调"
