@@ -2843,6 +2843,8 @@ static const TIOStringRow Rows[]={
     {"hub.row.wireLog","Wire log","通信记录"},
     {"hub.status.wireLog.off","Off","已关闭"},
     {"hub.status.wireLog.on","Recording · %lu records","录制中 · %lu 条"},
+    {"ota.record.off","Off. If RayNeo closes during the install, recording doesn't start again by itself.","已关闭。如果安装过程中 RayNeo 被关闭，记录不会自动重新开始。"},
+    {"ota.record.on","On","已开启"},
     {"wirelog.autostart.action","Record at launch","启动时记录"},
     {"wirelog.autostart.title","Record at every launch?","每次启动都记录？"},
     {"wirelog.delete.title","Delete all logs?","删除全部日志？"},

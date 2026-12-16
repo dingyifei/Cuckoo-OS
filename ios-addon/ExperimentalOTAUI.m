@@ -12,6 +12,9 @@
 #import "TIOLanguage.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <stdarg.h>
+#if TIO_WIRE_LOG
+#import "WireLog.h"
+#endif
 
 static NSDictionary *(^Inputs)(void);
 static void (^RefreshReport)(void);
@@ -127,6 +130,9 @@ static NSArray<NSString *> *ContinueChecks(void) { return @[@"package",@"source"
 + (void)initialize {
     if (self!=TIOOTAWizard.class) return;
     Inputs=^{ return @{@"flash":TIOOTAFlashStatus()?:@{},@"feed":TIOExperimentalOTAFeedStatus()?:@{},
+#if TIO_WIRE_LOG
+                       @"recordAtLaunch":@(TIOWireLogAutoStartEnabled()),
+#endif
                        @"guard":TIOOTAGuardStatus()?:@{},@"prefs":NSUserDefaults.standardUserDefaults.dictionaryRepresentation?:@{}}; };
     RefreshReport=^{ TIORefreshExperimentalOTAReport(); };
     OpenDownload=^BOOL(NSError **error){ return TIOBeginExperimentalOTAPreparation(error); };
@@ -409,7 +415,8 @@ static NSString *InfoBody(void) {
 - (BOOL)listsChecks { return self.step==1 && [self.snapshot[@"phase"] integerValue]!=TIOOTAPhaseUnavailable; }
 
 // Step 1 lists only what needs the user: the checks Continue waits for that have not passed (titled Checking while they
-// are all still running), then the version read while Install still waits for it. The passed checks fold into one row.
+// are all still running), then the version read while Install still waits for it, then in a wire-log build "Start recording
+// at launch" while it is off. The passed checks fold into one row.
 - (NSArray<NSDictionary *> *)checkSectionsFor:(NSDictionary *)s {
     NSMutableArray *sections=[NSMutableArray arrayWithObject:@{@"title":TIOText(@"ota.package.pick"),@"rows":@[@"picker"],@"footer":[SelectedPackage()[@"kind"] isEqual:@"STOCK"]?TIOText(@"ota.package.stockNote"):@""}];
     NSMutableArray *open=[NSMutableArray array],*passed=[NSMutableArray array];BOOL needs=NO;
@@ -420,6 +427,13 @@ static NSString *InfoBody(void) {
     if (open.count) [sections addObject:@{@"title":TIOText(needs?@"ota.group.needs":@"ota.state.pending"),@"rows":open}];
     if ([s[@"version"] integerValue]==TIOOTACheckOK) [passed addObject:@"version"];
     else [sections addObject:@{@"title":TIOText(@"ota.group.install"),@"rows":@[@"version"]}];
+#if TIO_WIRE_LOG
+    // The wire log's own switch, apart from the checks: it holds no step.
+    if (s[@"recordAtLaunch"]) {
+        if ([s[@"recordAtLaunchListed"] boolValue]) [sections addObject:@{@"title":TIOText(@"hub.row.wireLog"),@"rows":@[@"recordAtLaunch"]}];
+        else [passed addObject:@"recordAtLaunch"];
+    }
+#endif
     if (passed.count) [sections addObject:@{@"passed":@(passed.count),@"rows":[@[@"passed"] arrayByAddingObjectsFromArray:self.passedOpen?passed:@[]]}];
     return sections;
 }
@@ -712,6 +726,15 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             return;
         }
         if ([key isEqual:@"passed"]) { [self configurePassed:cell section:path.section];return; }
+#if TIO_WIRE_LOG
+        if ([key isEqual:@"recordAtLaunch"]) {
+            TIOOTACheck recording=[s[@"recordAtLaunch"] integerValue];
+            if (recording==TIOOTACheckAction && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-recordAtLaunch" tag:4];
+            cell.accessibilityIdentifier=@"ota-check-recordAtLaunch";
+            [self finishCell:cell title:TIOText(@"wirelog.autostart") detail:TIOText(recording==TIOOTACheckOK?@"ota.record.on":@"ota.record.off") state:recording];
+            return;
+        }
+#endif
         // Each check with its full status and its one action, wherever it is listed.
         if ([key isEqual:@"package"]) {
             title=TIOFormat(@"ota.check.package",FirmwareName());
@@ -944,6 +967,14 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
     } else if (sender.tag==3) {
         [self openVersionInstructions];
     }
+#if TIO_WIRE_LOG
+    // The same question as the switch on the Wire log page. It changes the next launch, not the recording now.
+    if (sender.tag==4) {
+        TIOConfirm(self,TIOText(@"wirelog.autostart.title"),TIOText(@"wirelog.record.message"),TIOText(@"wirelog.autostart.action"),NO,^{
+            TIOWireLogSetAutoStart(YES);[self refreshSnapshot];
+        });
+    }
+#endif
 }
 
 - (void)fixAutoUpdate {

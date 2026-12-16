@@ -2857,3 +2857,5 @@
 {"key":"ota.stop.package","en":"RayNeo's download folder holds firmware that isn't this build's: %@. Nothing was deleted; firmware install stays off.","zh":"RayNeo 下载文件夹中有不属于此安装包的固件：%@。未删除任何文件；固件安装保持关闭。"}
 {"key":"ota.stop.folderUnreadable","en":"RayNeo's download folder can't be read; firmware install stays off.","zh":"无法读取 RayNeo 下载文件夹；固件安装保持关闭。"}
 {"key":"ota.stop.tooMany","en":"more than 64 entries","zh":"超过 64 项"}
+{"key":"ota.record.on","en":"On","zh":"已开启","if":"TIO_WIRE_LOG"}
+{"key":"ota.record.off","en":"Off. If RayNeo closes during the install, recording doesn't start again by itself.","zh":"已关闭。如果安装过程中 RayNeo 被关闭，记录不会自动重新开始。","if":"TIO_WIRE_LOG"}

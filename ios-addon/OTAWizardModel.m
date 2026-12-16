@@ -83,7 +83,7 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     // directory check but does not make the page offer anything, so step 2 is never skipped there.
     BOOL downloadRequired = [flash[@"fullHost"] boolValue];
     NSInteger suggestedStep = stage >= 1 ? 3 : !canContinue ? 1 : downloadRequired || directory != TIOOTACheckOK ? 2 : 3;
-    return @{
+    NSMutableDictionary *snapshot = [@{
         @"package": @(package), @"source": @(downloadSource), @"protect": @(protect),
         @"autoUpdate": @(autoUpdate), @"version": @(version), @"directory": @(directory),
         @"downloadRequired": @(downloadRequired),
@@ -96,7 +96,15 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         @"canDownload": @(canDownload), @"canContinueFromCheck": @(canContinue),
         @"canAuthorize": @(canAuthorize), @"suggestedStep": @(suggestedStep),
         @"stop": @(stop), @"stopKinds": stopKinds, @"stopMessage": [firstMessage isKindOfClass:NSString.class] ? firstMessage : @""
-    };
+    } mutableCopy];
+    // Whether the recorder starts again by itself when RayNeo AI is closed during an install. Anything but a plain YES is off.
+    id atLaunch = source[@"recordAtLaunch"];
+    if (atLaunch) {
+        BOOL on = [atLaunch isKindOfClass:NSNumber.class] && [atLaunch boolValue];
+        snapshot[@"recordAtLaunch"] = @(on ? TIOOTACheckOK : TIOOTACheckAction);
+        snapshot[@"recordAtLaunchListed"] = @(!on);
+    }
+    return snapshot;
 }
 
 NSString *TIOOTAWizardHubStatusKey(NSDictionary *snapshot) {

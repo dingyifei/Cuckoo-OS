@@ -209,9 +209,26 @@ static void CheckStops(void) {
     assert([TIOOTAWizardSnapshot(Changed(base, @"flash", @"stops", @"junk"))[@"stop"] integerValue] == TIOOTACheckOK);
 }
 
+// "Start recording at launch": shown only when the inputs have it (a wire-log build), asks for the user while it is off,
+// and changes no step or button either way.
+static void CheckRecordAtLaunch(void) {
+    for (NSString *name in TIOOTAWizardFixtureNames()) {
+        NSDictionary *base = TIOOTAWizardFixture(name), *plain = TIOOTAWizardSnapshot(base);
+        assert(!plain[@"recordAtLaunch"] && !plain[@"recordAtLaunchListed"]);
+        for (id value in @[@YES, @NO, @"junk", NSNull.null]) {
+            NSMutableDictionary *inputs = [base mutableCopy]; inputs[@"recordAtLaunch"] = value;
+            NSMutableDictionary *s = [TIOOTAWizardSnapshot(inputs) mutableCopy]; BOOL on = [value isEqual:@YES];
+            assert([s[@"recordAtLaunch"] integerValue] == (on ? TIOOTACheckOK : TIOOTACheckAction) && [s[@"recordAtLaunchListed"] boolValue] == !on);
+            [s removeObjectsForKeys:@[@"recordAtLaunch", @"recordAtLaunchListed"]];
+            assert([s isEqual:plain]);
+        }
+    }
+}
+
 int main(void) {
     @autoreleasepool {
         CheckStops();
+        CheckRecordAtLaunch();
         CheckFixtures();
         CheckFullHost();
         CheckDownloadStep();
