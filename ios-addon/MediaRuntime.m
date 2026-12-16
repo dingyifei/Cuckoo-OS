@@ -489,7 +489,7 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
  uint32_t fw=w[TMC_W_FAIL];
  NSString *failure=!B(fw,0)&&!B(fw,3)?@"none":[NSString stringWithFormat:@"%@ (phase %u, status %@, at %u ms); off: %@ (phase %u, at %u ms)",pick(fails,B(fw,0)),B(fw,1),Status8(B(fw,2)),
   w[TMC_W_FAIL_MS],pick(offs,B(fw,3)),w[TMC_W_OFF_PHASE]&255u,w[TMC_W_OFF_MS]];
- return @[@[@"Feed glasses counters",read],@[@"Feed glasses diagnosis",GlassesDiagnosis(w,why,Glasses.pages)],
+ NSArray *rows=@[@[@"Feed glasses counters",read],@[@"Feed glasses diagnosis",GlassesDiagnosis(w,why,Glasses.pages)],
   @[@"Feed glasses install",[NSString stringWithFormat:@"%@, guard %@ (%u ms), installed at %u ms, anchor %@, switch %@, live %@, phase %u",pick(installs,B(w[TMC_W_INSTALL],0)),
     B(w[TMC_W_INSTALL],1)?@"seen":@"not seen",w[TMC_W_GUARD_MS],w[TMC_W_INSTALL_MS],B(w[TMC_W_INSTALL],2)?@"ok":@"absent",B(w[TMC_W_INSTALL],3)?@"on":@"off",
     pick(lives,B(w[TMC_W_STATE],0)),B(w[TMC_W_STATE],3)]],
@@ -516,6 +516,14 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
     w[TMC_W_SENT_TITLE],w[TMC_W_SENT_ARTIST],w[TMC_W_SENT_ALBUM],w[TMC_W_SENT_TRACK],w[TMC_W_SEND_FAILS],w[TMC_W_SNAPSHOT_BUSY]]],
   @[@"Feed glasses clock",[NSString stringWithFormat:@"%u ms at read, reads %u, events ours %u, switch generation %u",w[TMC_W_NOW_MS],w[TMC_W_READS],w[TMC_W_CLAIMED],w[TMC_W_SWITCH_GEN]]],
   @[@"Feed glasses controls",ControlsRow(w,Glasses.pages)]];
+ // Words 56-63, the music wake-up measurement (pages 14 and 15; firmware before it sends 14 pages, so no row): counts since
+ // boot, read twice and subtracted for a run. Halves saturate at 65535. Send ticks count on any link; the quiet sends and the
+ // windows count over BLE only (media_codec.h).
+ if(Glasses.pages>14)rows=[rows arrayByAddingObject:@[@"Feed glasses wake-ups",[NSString stringWithFormat:
+  @"AMS updates: track %u (unchanged %u), player %u (unchanged %u), groups %u; ANCS notifications %u, writes %u; feed send ticks %u (over BLE after %u s quiet: %u), BLE link windows %u s; screen-off ticks %u over %u s",
+  w[TMC_W_EU_KINDS]&0xffffu,w[TMC_W_EU_SAME]&0xffffu,w[TMC_W_EU_KINDS]>>16,w[TMC_W_EU_SAME]>>16,w[TMC_W_EU_GROUPS],w[TMC_W_ANCS_EVENTS]&0xffffu,w[TMC_W_ANCS_EVENTS]>>16,
+  w[TMC_W_UPLINK]&0xffffu,(unsigned)TMC_LINK_IDLE_MS/1000,w[TMC_W_UPLINK]>>16,w[TMC_W_UPLINK_FAST_MS]/1000,w[TMC_W_DARK_TICKS],w[TMC_W_DARK_MS]/1000]]];
+ return rows;
 }
 static NSString *Age(NSNumber *seconds){double s=seconds.doubleValue;return s<0?@"never":[NSString stringWithFormat:@"%.0f s ago",s];}
 NSArray<NSArray<NSString *> *> *TIOMediaWireLogRows(void){
