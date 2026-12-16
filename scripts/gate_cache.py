@@ -16,8 +16,9 @@ What the key covers (every input of the half; a change anywhere means the half r
             exports tags); the stock ZIP of the tree's base; every input the rebase tables record and the other
             $TURBO_INPUTS files and folders the firmware checks read (FIRMWARE_EXTERNAL); the optional lens_metrics.py
             next to the checkout; the toolchain image; the host tools.
-  phone:    every tracked file; the stock 1.0.21 app's Info.plist and pinned binaries; the stock ZIP of every release's
-            base and stock package, and stock 1.0.7.22; the private bootstrap backup's SHA256SUMS; the host tools.
+  phone:    every tracked file; the stock 1.0.21 app's Info.plist and pinned binaries; the FFmpegKit of every stock app
+            given; the stock ZIP of every release's base and stock package, and stock 1.0.7.22; the private bootstrap backup's SHA256SUMS;
+            the host tools.
   Both:     the cache entry's own format version.
 No hit when the tree is not clean (any change or untracked file), when HEAD has no commit, or when the entry is
 missing, unreadable or for another key.
@@ -106,6 +107,9 @@ def key(half, args):
         parts['toolchain'] = args.toolchain
     else:
         parts['tracked'] = tracked(lambda path: True)
+        # host_selectors.py reads the FFmpegKit of every stock app given.
+        parts['ffmpegkit'] = {name: external(getattr(args, name), 'Frameworks/ffmpegkit.framework/ffmpegkit')
+                              for name in ('app1021', 'app1037') if getattr(args, name, None)}
         app = Path(args.app1021) if args.app1021 else None
         parts['app1021'] = {rel: sha_file(app / rel) if app and (app / rel).is_file() else 'absent' for rel in (
             'Info.plist', 'Runner', 'Frameworks/App.framework/App', 'Frameworks/Flutter.framework/Flutter',

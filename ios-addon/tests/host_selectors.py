@@ -6,9 +6,9 @@ Usage: python3 -I tests/host_selectors.py <edition dir> <Runner.app> [<Runner.ap
 For each app: each listed method must exist in the named image with exactly the
 listed encoding, and that encoding must satisfy the check the addon itself makes
 before hooking or calling (the Signature()/CheckedSetter() predicates, copied below
-as `accept`). test.py runs it on the stock 1.0.21 (1) app, the one supported
-host; a host build where any row differs fails here, and the addon's own runtime
-check would leave that hook off. Each selector must also still appear in the
+as `accept`). test.py runs it on every stock app it is given; a host build where
+any row differs fails here, and the addon's own runtime check would leave that
+hook off. Each selector must also still appear in the
 addon source file named in the row, so a hook added or renamed there without a
 row here fails too. The C strings the addon depends on (C_STRINGS, such as a
 notification name it observes) must be whole strings in the named host image,
@@ -24,6 +24,7 @@ spec.loader.exec_module(objc)
 
 P = 'rayneo_venus_sdk_plugin.'
 R, F = 'Runner', 'Frameworks/Flutter.framework/Flutter'
+K = 'Frameworks/ffmpegkit.framework/ffmpegkit'
 # (image, class, '+'/'-', selector, exact encoding, (return chars, [argument chars...]) the addon accepts, source file)
 HOOKED = [
     (R, P + 'AiResultListenerBridge', '-', 'onAsrResult:isFinish:sessionId:', 'v36@0:8@16B24@28', ('v', ['@', 'Bc', '@']), 'Addon.m'),
@@ -56,6 +57,11 @@ CALLED = [
     (F, 'FlutterStandardTypedData', '+', 'typedDataWithBytes:', '@24@0:8@16', ('@', ['@']), 'ProtocolContext.m'),
     (F, 'FlutterStandardMethodCodec', '+', 'sharedInstance', '@16@0:8', ('@', []), 'GlassesChannelHook.m'),
     (F, 'FlutterStandardMethodCodec', '-', 'decodeEnvelope:', '@24@0:8@16', ('@', ['@']), 'GlassesChannelHook.m'),
+    # The stock FFmpegKit turns a recording into WAV. Only respondsToSelector: guards these at run time, never the types.
+    # executeWithArguments: returns an FFmpegSession, whose superclass AbstractSession holds getReturnCode.
+    (K, 'FFmpegKit', '+', 'executeWithArguments:', '@24@0:8@16', ('@', ['@']), 'RecordingTranscribe.m'),
+    (K, 'AbstractSession', '-', 'getReturnCode', '@16@0:8', ('@', []), 'RecordingTranscribe.m'),
+    (K, 'ReturnCode', '+', 'isSuccess:', 'B24@0:8@16', ('Bc', ['@']), 'RecordingTranscribe.m'),
 ]
 # Key-value fields the voice takeover copies between official wrappers (Addon.m CopyResponse, TodoRuntime.m).
 WRAPPER_FIELDS = {
@@ -117,7 +123,8 @@ def main():
         assert f'"{wrong}"' not in text, f'{source} uses {wrong}, which the host never posts'
     for app in apps:
         tables = {}
-        for image in (R, F):
+        for image in sorted({row[0] for row in rows}):
+            assert (app / image).is_file(), f'{app.name}: {image} is missing; give a whole stock app'
             tables[image] = objc.methods(str(app / image))
         for image, cls, kind, sel, types, _accept, _source in rows:
             got = tables[image].get((cls, kind, sel))
