@@ -2743,3 +2743,4 @@
 {"key":"backup.verdict.notChecked","en":"Not checked","zh":"未检查"}
 {"key":"backup.checkFailed","en":"Could not be checked","zh":"无法检查"}
 {"key":"backup.reason.older","en":"Last answer read %@. Refresh to ask the glasses again.","zh":"上次读取回答的时间：%@。请刷新以重新询问眼镜。"}
+{"key":"runtime.bluetooth.spareOlder","en":"Running on the spare Bluetooth file when last read, %@","zh":"上次读取时（%@）正在使用备用蓝牙文件运行"}

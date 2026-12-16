@@ -1,5 +1,6 @@
 #import "TDPhoneRun.h"
 #import "TDPhoneReply.h"
+#import "TIOLanguage.h"
 #include "diagnostics.h"
 #include "backup_word.h"
 #include <assert.h>
@@ -100,6 +101,7 @@ static void BackupAge(void){@autoreleasepool{
    case 10:assert([r query]);[r linkChanged:YES];assert([r receive:reply(TK_OK) device:@"age"]);break; // the answer is from before the drop
   }
   NSDictionary *b=r.status[@"backup"];
+  if(way==0){assert([b isEqual:@{@"asking":@YES}]&&[TDBackupHeadline(b)isEqual:@"backup.verdict.notChecked"]);[r linkChanged:YES];b=r.status[@"backup"];} // no time while a refresh simply runs; a link drop meanwhile brings it
   if(!([b[@"older"]boolValue]&&!b[@"verdict"]&&!b[@"flags"]&&!b[@"present"]&&[b[@"read_at"]timeIntervalSinceDate:before]>=0)){fprintf(stderr,"way %u: %s\n",way,b.description.UTF8String);abort();}
   assert([TDBackupHeadline(b)isEqual:@"backup.verdict.notChecked"]&&b.count==2); // "older" and the time: nothing else of the old answer can reach the page
   allowed=send=YES;r.fileBusy=NO;now=200;[r poll];assert([r query]&&[r receive:reply(TK_OK) device:@"age"]&&[r.status[@"backup"][@"verdict"]unsignedIntValue]==TD_BACKUP_COMPLETE);
@@ -120,7 +122,7 @@ static void BackupKnown(void){@autoreleasepool{
   if(rows[i].flags&TD_BK_UNSURE)assert([TDBackupHeadline(b)isEqual:@"backup.verdict.cannotTell"]); // a fresh answer that is unsure
  }
 }}
-// Caps bit 18 (this start runs on the embedded Bluetooth controller file) reaches the page as own_btc, alone and with the backup bit, and
+// Caps bit 18 (this start runs on the embedded Bluetooth controller file) reaches the page as the spare-file line, alone and with the backup bit, and
 // goes away with the next status without it.
 static void SpareBluetooth(void){@autoreleasepool{
  __block TDCommand sent;
@@ -129,7 +131,21 @@ static void SpareBluetooth(void){@autoreleasepool{
  for(unsigned i=0;i<sizeof caps/sizeof *caps;i++){
   assert([r query]);TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=caps[i],.detent=TK_DETENT_DEFAULT};
   uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w));assert([r receive:[NSData dataWithBytes:w length:sizeof w] device:@"sb"]);
-  assert([r.status[@"sample"][@"own_btc"]isEqual:@((BOOL)(i==1||i==3))]);
+  assert((TDSpareBluetoothText(r.status)!=nil)==(i==1||i==3));
+ }
+ // The warning outlives its answer, with the time; a new answer without the bit or other glasses end it.
+ for(unsigned way=0;way<6;way++){
+  __block TDCommand q0;__block double now=100;__block NSString *peer=@"sb";__block BOOL allowed=YES;
+  TDRuntimeSession *o=[[TDRuntimeSession alloc]initWithPeer:^{return peer;} allowed:^BOOL{return allowed;} clock:^{return now;} send:^BOOL(TDCommand q){q0=q;return YES;}];
+  void (^answer)(uint32_t,unsigned)=^(uint32_t bits,unsigned result){TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=q0.session,.sequence=q0.sequence,.caps=bits,.detent=TK_DETENT_DEFAULT,.calibration_result=result};
+   uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w)&&[o receive:[NSData dataWithBytes:w length:sizeof w] device:@"sb"]);};
+  assert([o query]);answer(TD_CAPS_TMG24|TD_STATE_OWN_BTC,TK_OK);NSString *fresh=TDSpareBluetoothText(o.status);assert([fresh isEqual:TIOText(@"runtime.bluetooth.spare")]);NSDate *at=o.status[@"spare"][@"read_at"];
+  switch(way){case 0:[o linkChanged:YES];break;case 1:[o linkChanged:NO];break;case 2:assert([o query]);now=104;break;case 3:assert([o query]);answer(TD_CAPS_TMG24,TK_BLOCKED);break;case 4:[o invalidate];break;case 5:allowed=NO;break;}
+  NSString *old=TDSpareBluetoothText(o.status);
+  if(!(old&&![old isEqual:fresh]&&[old containsString:TDReadTime(at)])){fprintf(stderr,"spare way %u: %s\n",way,old.UTF8String);abort();}
+  allowed=YES;now=200;[o poll];assert([o query]);answer(TD_CAPS_TMG24|TD_STATE_OWN_BTC,TK_OK);assert([TDSpareBluetoothText(o.status)isEqual:fresh]);
+  if(way&1){assert([o query]);answer(TD_CAPS_TMG24,TK_OK);}else peer=@"other";
+  assert(!TDSpareBluetoothText(o.status));
  }
 }}
 int main(void){@autoreleasepool{

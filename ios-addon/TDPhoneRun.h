@@ -28,6 +28,10 @@
 // One-shot metadata and calibration ownership, independent of periodic samples.
 /* The headline (a strings.jsonl key) for status[@"backup"]: "Not checked" without an answer that counts now, else the verdict. */
 NSString *TDBackupHeadline(NSDictionary *backup);
+/* The line "runs on the spare Bluetooth file" (caps bit 18) for a session's status, nil for none. It is a warning, so it stays when
+ * its answer is no longer current and then says when that answer was read. */
+NSString *TDSpareBluetoothText(NSDictionary *status);
+NSString *TDReadTime(NSDate *at);
 @interface TDRuntimeSession:NSObject
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(NSTimeInterval(^)(void))clock send:(BOOL(^)(TDCommand))send;
 - (BOOL)query;
@@ -39,8 +43,8 @@ NSString *TDBackupHeadline(NSDictionary *backup);
 - (void)transportFailed;
 /* The link went down (YES) or came up (NO), also for the same glasses: they may have restarted or been updated. status[@"backup"] is
  * then no longer the glasses' answer. It is one only while it answers the last status question on this connection: a new question,
- * a refused or failed one, a link change and invalidate end that. From then on it holds "older" and "read_at" (NSDate), no verdict;
- * it is empty when the glasses never reported one. */
+ * a refused or failed one, a link change and invalidate end that. It holds "asking" while a question is out, then "older" and
+ * "read_at" (NSDate), never a verdict; it is empty when the glasses never reported one. For status[@"spare"] see TDSpareBluetoothText. */
 - (void)linkChanged:(BOOL)down;
 // Passive guard: never polls, cancels, or sends a queued command.
 - (BOOL)idleForOTA;
