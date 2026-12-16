@@ -4,6 +4,7 @@
 #import "TIOGlassesFileTransport.h"
 #import "ProtocolContext.h"
 #import "GlassesKnown.h"
+#import "FeatureList.h"
 #import "ExperimentalOTAFlash.h"
 #import "command.h"
 #import "MusicBridge.h"
@@ -126,7 +127,11 @@ BOOL TDGlassesCapsRefresh(void){
  Follow();return [Driver.runtime query];
 }
 TDAsked TDGlassesAsk(void){
- switch([TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]){case 0:break;case 1:return TDAskedInstallConfirmed;case 2:return TDAskedInstallStarted;default:return TDAskedInstallStopped;}
+ NSDictionary *flash=TIOOTAFlashStatus();
+ switch([flash[@"stage"]unsignedIntegerValue]){case 0:break;case 1:return TDAskedInstallConfirmed;
+  /* The glasses said no to the start: the gate still waits, but they won't restart (as in TIOOTAWizardSnapshot). */
+  case 2:return TIOHostAsksFirst()&&TIOGlassesKnown.shared.startRefused&&![flash[@"validatedSlices"]integerValue]?TDAskedInstallStopped:TDAskedInstallStarted;
+  default:return TDAskedInstallStopped;}
  if(!TIOProtocolConnectedDevice().length||TIOProtocolLinkState()==TIOProtocolLinkDown)return TDAskedNoGlasses;   /* a lost link can't tell silence from absence */
  Follow();return [Driver.runtime ask]?TDAskedOut:TDAskedNotNow;
 }

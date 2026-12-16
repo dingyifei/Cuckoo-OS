@@ -45,6 +45,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "TIOConfirm.h"
 #import "TIODesign.h"
 #import "ProtocolContext.h"
+#import "GlassesKnown.h"
 #import "OTAWizardModel.h"
 #import "ExperimentalOTAGuard.h"
 #import "MenuLayoutUI.h"
@@ -609,7 +610,7 @@ static NSInteger ModeBeforeTestReplies;
     else if ([key isEqual:@"chargeLimit"]) text=TIOChargeLimitValue();
     else if ([key isEqual:@"firmwareExport"]) text=TIOFirmwareExportHubStatus();
     else if ([key isEqual:@"experimentalOTA"]) {
-        NSDictionary *snapshot=TIOOTAWizardSnapshot(@{@"flash":TIOOTAFlashStatus()?:@{},@"feed":TIOExperimentalOTAFeedStatus()?:@{},@"guard":TIOOTAGuardStatus()?:@{},@"prefs":NSUserDefaults.standardUserDefaults.dictionaryRepresentation?:@{}});
+        NSDictionary *snapshot=TIOOTAWizardSnapshot(@{@"flash":TIOOTAFlashStatus()?:@{},@"feed":TIOExperimentalOTAFeedStatus()?:@{},@"guard":TIOOTAGuardStatus()?:@{},@"prefs":NSUserDefaults.standardUserDefaults.dictionaryRepresentation?:@{},@"startRefused":@(TIOHostAsksFirst()&&TIOGlassesKnown.shared.startRefused)});
         NSString *statusKey=TIOOTAWizardHubStatusKey(snapshot);
         text=[statusKey isEqual:@"ota.hub.download"] ? [NSString stringWithFormat:TIOText(statusKey),TIOOTAFormatClock([snapshot[@"downloadSecondsLeft"] integerValue])] : TIOText(statusKey);
     }

@@ -157,7 +157,7 @@ static void Looks(void){
  // 12. Something still ran when the gate closed: that comes before everything, also before a good answer, until RayNeo is opened again.
  CheckAnswers(TD_RF_VERIFIED);CHECK(Can());TIOGlassesSetBusyCheck(^BOOL{return YES;});Known(NO);CHECK(Says(@"ota.look.busy")&&!Can()&&!GoOn()&&[Refused(YES) isEqual:TIOText(@"ota.look.busy")]);
  // The glasses' no to the start, as GlassesVersion.m notes it, reaches the page.
- CHECK([TIOOTALookInputs()[@"startRefused"] isEqual:@NO]);memory.startRefused=YES;CHECK([TIOOTALookInputs()[@"startRefused"] isEqual:@YES]);memory.startRefused=NO;
+ CHECK([TIOOTALookInputs()[@"startRefused"] isEqual:@NO]);Stage=2;CHECK(TDGlassesAsk()==TDAskedInstallStarted);memory.startRefused=YES;CHECK([TIOOTALookInputs()[@"startRefused"] isEqual:@YES]&&TDGlassesAsk()==TDAskedInstallStopped);memory.startRefused=NO;Stage=0;
  // 13. The 1.0.21 app has no look: the gate alone decides there.
  Gate=NO;asked=Authorized;CHECK([TIOOTALookInputs() isEqual:@{@"lookNeeded":@NO}]&&Can()&&!Wizard()[@"lookView"]&&!Refused(YES)&&Authorized==asked+1);
  printf("PASS: the wizard's look and the one way to authorize (%u checks)\n",Checks);

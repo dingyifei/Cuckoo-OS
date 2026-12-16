@@ -22,7 +22,7 @@ typedef NS_ENUM(NSInteger,TDAsked){
  TDAskedOut,              /* it went out, or one that was already out counts as tapped now */
  TDAskedInstallConfirmed, /* the flash gate's stage 1 */
  TDAskedInstallStarted,   /* stage 2 */
- TDAskedInstallStopped,   /* stage 3 */
+ TDAskedInstallStopped,   /* stage 3, or the glasses refused the start */
  TDAskedNoGlasses,        /* RayNeo has not sent to any yet, or reported the link down */
  TDAskedNotNow,           /* another file is under way, the app is not in front, or RayNeo did not take it */
 };
