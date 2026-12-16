@@ -3,6 +3,7 @@
 typedef void(^TNVSubmitted)(BOOL,NSString *);
 BOOL TNVDecodeReply(NSDictionary *,TNReply *);
 BOOL TNVScene(NSDictionary *,BOOL,TNScene *);
+BOOL TNVAsksForMap(NSDictionary *event); // the wearer opened Navigation on the glasses with no session running
 NSDictionary *TNVNormalizeCoordinates(NSArray *);
 extern const NSTimeInterval TNVAbandonFileSeconds;
 @interface TNVSession:NSObject

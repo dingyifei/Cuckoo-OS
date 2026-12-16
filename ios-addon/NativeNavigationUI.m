@@ -2,6 +2,7 @@
 #import "TIOLanguage.h"
 #import "MusicPlayer.h"
 #import "NativeNavigation.h"
+#import "NavigationNotice.h"
 #import "TNVTransport.h"
 #import "ProtocolContext.h"
 #import "ExperimentalOTAFlash.h"
@@ -44,7 +45,9 @@ NSDictionary *TNVStatus(void){
  if(!StartNote||Session.active||Session.busy)return status;
  NSMutableDictionary *d=[status mutableCopy];d[@"note"]=StartNote;return d;
 }
-BOOL TNVConsume(NSDictionary *e){if(Peer&&![Peer isEqual:TIOProtocolDevice()])[Session disconnect];BOOL used=[Session consume:e];CheckDrain();return used;}
+BOOL TNVConsume(NSDictionary *e){
+ if(TNVAsksForMap(e)){if([e[@"message"][@"deviceId"] isEqual:TIOProtocolDevice()])[NSNotificationCenter.defaultCenter postNotificationName:TIONavigationAskedName object:nil];return YES;}
+ if(Peer&&![Peer isEqual:TIOProtocolDevice()])[Session disconnect];BOOL used=[Session consume:e];CheckDrain();return used;}
 BOOL TNVPauseForOTA(void){return TNVPauseForOTARule(Session,FileLeftBehind);}
 BOOL TNVFileInFlight(void){return Session.fileInFlight;}
 // native-navigation-status.json is for reading off the phone (nothing in Turbo reads it); TNVStatusFile paces it.

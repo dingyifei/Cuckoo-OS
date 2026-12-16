@@ -6,6 +6,7 @@
 // so this binary swaps that method for a clock the test moves; nothing else in the process reads it.
 #import "NativeNavigationUI.h"
 #import "NativeNavigation.h"
+#import "NavigationNotice.h"
 #import "MusicPlayer.h"
 #import "ProtocolContext.h"
 #import <UIKit/UIKit.h>
@@ -133,6 +134,12 @@ int main(int argc,char **argv){@autoreleasepool{
  assert(!TNVConsume(FileEvent(stuck)));assert(!TNVPauseForOTA());
  // Nor does another clean session, or time.
  Now+=1;assert(TNVStart(Frame(70)));Settle();EndSession();Now+=3600;TNVPump();assert(!TNVPauseForOTA());
+
+ // The wearer opened Navigation on the glasses with nothing running: posted once for each question, only for the glasses in use, never for a reply to a packet.
+ {__block unsigned asked=0;id token=[NSNotificationCenter.defaultCenter addObserverForName:TIONavigationAskedName object:nil queue:nil usingBlock:^(NSNotification *n){asked++;}];
+  uint8_t none[32]={0};NSDictionary *ask=NavReply([NSData dataWithBytes:none length:32],TN_OK,NO);assert(TNVConsume(ask)&&asked==1);
+  NSMutableDictionary *other=[ask mutableCopy],*from=[ask[@"message"] mutableCopy];from[@"deviceId"]=@"another";other[@"message"]=from;assert(TNVConsume(other)&&asked==1);
+  Now+=1;assert(TNVStart(Frame(60)));Settle();assert(asked==1&&Active());assert(TNVConsume(ask)&&asked==2&&Active());EndSession();[NSNotificationCenter.defaultCenter removeObserver:token];}
 
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];

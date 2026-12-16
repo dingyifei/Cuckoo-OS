@@ -104,6 +104,19 @@ int main(int argc,char **argv){@autoreleasepool{
   // None after a failure (the glasses ended the route), and none with no session.
   {TNVSession *k=Make(43);Reset();assert([k start:Frame(500) always:NO]);now+=0.3;Settle(k,TN_NO_SESSION);assert(!k.active&&[k.status[@"failed"] boolValue]);Drive(k,180,0.05,NO);assert(total==1);
    k=Make(44);Reset();Drive(k,180,0.05,NO);assert(total==0&&!k.active);}}
+ // Without a route: what the fields carry (nav_runtime.h, TNScene.nearby), and a route in the same session.
+ {NSMutableDictionary *near=[@{@"phase":@"nearby",@"meters":@80,@"nearbyWays":@0x1011,@"nearbyLost":@NO,@"nearbyAnswer":@YES,@"turn":@"Cameron Rd",@"road":@"then Humphreys Ave · 140 m"} mutableCopy];
+  assert(TNVScene(near,NO,&scene)&&scene.nearby==1&&scene.distance_m==80&&scene.remaining_m==1&&scene.remaining_s==0x1011&&!scene.point_count&&!strcmp(scene.turn,"Cameron Rd")&&!strcmp(scene.road,"then Humphreys Ave · 140 m"));
+  n=tn_encode(bytes,512,TN_START,10,1,&scene);assert(n&&bytes[35]==1&&tn_packet_valid(bytes,n));assert(TNVScene(Frame(80),NO,&scene)&&!scene.nearby&&(n=tn_encode(bytes,512,TN_START,10,1,&scene))&&!bytes[35]); // a route's packet is what it was
+  near[@"nearbyLost"]=@YES;near[@"nearbyAnswer"]=@NO;assert(TNVScene(near,NO,&scene)&&scene.remaining_s==(0x1011|TN_NEARBY_LOST)&&!scene.remaining_m);near[@"nearbyWays"]=@65536;assert(!TNVScene(near,NO,&scene));near[@"nearbyWays"]=@0;assert(TNVScene(near,YES,&scene)&&scene.mode==TN_ALWAYS);near[@"nearbyLost"]=@NO;
+  s=[[TNVSession alloc]initWithDevice:@"test-peer" session:80 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
+  assert([s start:near always:NO]&&((const uint8_t *)wire.bytes)[35]==1);submit(YES,@"near-1");[s consume:AckAwake(wire,0,YES)];[s consume:File(@"near-1")];assert([s.status[@"pageUp"] boolValue]&&![s.status[@"refused"] intValue]);
+  NSMutableDictionary *route=[near mutableCopy];route[@"phase"]=@"navigating";route[@"icon"]=@0;route[@"remainingMeters"]=@0;route[@"remainingSeconds"]=@0;
+  now+=1.1;[s offer:route];[s pump];assert(s.busy&&((const uint8_t *)wire.bytes)[5]==TN_UPDATE&&!((const uint8_t *)wire.bytes)[35]);submit(YES,@"near-2");[s consume:AckAwake(wire,0,NO)];[s consume:File(@"near-2")];assert(s.active&&![s.status[@"pageUp"] boolValue]); // the page is closed
+  s=[[TNVSession alloc]initWithDevice:@"test-peer" session:81 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
+  assert([s start:near always:NO]);submit(YES,@"old");[s consume:Ack(wire,TN_BAD_PACKET)];assert(s.failed&&!s.sessionGone&&[s.status[@"refused"] intValue]==TN_BAD_PACKET); // older glasses
+  // The glasses' question is a reply to nothing; no session takes it, and no reply to a packet is one.
+  uint8_t none[32]={0};NSDictionary *ask=AckAwake([NSData dataWithBytes:none length:32],0,YES);assert(TNVAsksForMap(ask)&&!TNVAsksForMap(Ack(wire,0))&&!TNVAsksForMap(File(@"old"))&&!TNVAsksForMap(@{}));}
  // Which failures are the glasses saying the session is gone (the service then does not reconnect by itself): NO_SESSION
  // and STALE, and OK for a session no longer active. BUSY, a bad packet, UI_FAILED, a timeout or a lost link are not.
  for(unsigned result=TN_BAD_PACKET;result<=TN_NO_SESSION;result++){

@@ -58,7 +58,16 @@ NSDictionary *TNVNormalizeCoordinates(NSArray *coords){
  for(NSUInteger i=0;i<count;i++){NSUInteger at=i*(coords.count-1)/(count-1);double x=511.5+(xs[at]-(loX+hiX)*.5)*900/span,y=511.5+(ys[at]-(loY+hiY)*.5)*900/span;[out addObject:@[@((unsigned)lround(x)),@((unsigned)lround(y))]];}
  double h=atan2(xs[1]-xs[0],-(ys[1]-ys[0]))*180/M_PI;if(h<0)h+=360;return @{@"navPoints":out,@"navHeading":@((unsigned)lround(h)%360)};
 }
+// The glasses' request for the map without a route: a reply that answers no packet, because no packet has session or sequence 0.
+BOOL TNVAsksForMap(NSDictionary *event){TNReply q;return TNVDecodeReply(event,&q)&&!q.sid&&!q.sequence;}
+// A frame without a route (nav_runtime.h, TNScene.nearby): turn, road, meters, nearbyWays, nearbyLost and nearbyAnswer.
+static BOOL NearbyScene(NSDictionary *d,BOOL always,TNScene *s){
+ if(!Number(d[@"meters"],1000000)||!Number(d[@"nearbyWays"],65535))return NO;
+ memset(s,0,sizeof *s);s->nearby=1;s->mode=always?TN_ALWAYS:TN_SMART;s->distance_m=[d[@"meters"] unsignedIntValue];s->remaining_m=[d[@"nearbyAnswer"] boolValue];
+ s->remaining_s=[d[@"nearbyWays"] unsignedIntValue]|([d[@"nearbyLost"] boolValue]?TN_NEARBY_LOST:0);Clip(s->road,sizeof s->road,d[@"road"]);Clip(s->turn,sizeof s->turn,d[@"turn"]);return YES;
+}
 BOOL TNVScene(NSDictionary *d,BOOL always,TNScene *s){
+ if(s&&[d isKindOfClass:NSDictionary.class]&&[d[@"phase"] isEqual:@"nearby"])return NearbyScene(d,always,s);
  if(!s||![d isKindOfClass:NSDictionary.class]||![d[@"phase"] isEqual:@"navigating"]||!Number(d[@"meters"],1000000)||!Number(d[@"remainingMeters"],10000000)||!Number(d[@"remainingSeconds"],604800)||!Number(d[@"icon"],255))return NO;
  memset(s,0,sizeof *s);NSInteger i=[d[@"icon"] integerValue];switch(i){case 2:s->icon=TN_LEFT;break;case 3:s->icon=TN_RIGHT;break;case 4:s->icon=TN_SLIGHT_LEFT;break;case 5:s->icon=TN_SLIGHT_RIGHT;break;case 6:s->icon=TN_SHARP_LEFT;break;case 7:s->icon=TN_SHARP_RIGHT;break;case 8:case 19:s->icon=TN_UTURN;break;case 9:case 20:s->icon=TN_STRAIGHT;break;case 11:case 12:case 17:case 18:s->icon=TN_ROUNDABOUT;break;case 15:s->icon=TN_ARRIVE;break;default:s->icon=TN_UNKNOWN;}
  s->mode=always?TN_ALWAYS:TN_SMART;s->distance_m=[d[@"meters"] unsignedIntValue];s->remaining_m=[d[@"remainingMeters"] unsignedIntValue];s->remaining_s=[d[@"remainingSeconds"] unsignedIntValue];Clip(s->road,sizeof s->road,d[@"road"]);Clip(s->turn,sizeof s->turn,d[@"turn"]);
@@ -96,6 +105,7 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  BOOL _pose2;TNRState *_mirror;unsigned _speedLatest,_speedCommitted;NSTimeInterval _lastCorrection;BOOL _sceneSinceCorrection;double _pose2MaxError;
  NSMutableArray *_trace;
  NSTimeInterval _deadline,_lastOffer,_lastCommit,_lastWire,_lastRefresh,_next;NSUInteger _count;unsigned _op;
+ BOOL _pageUp;unsigned _refused;   // from the last answer: the page is on the lens; and the answer that ended the session, 0 for none
  NSTimeInterval _yieldSince,_yieldHold;NSUInteger _yields;
  NSTimeInterval _failedAt;BOOL _gone;
  BOOL _linkWasDown;NSTimeInterval _quietUntil;   // the link at the last look; no farewell before _quietUntil
@@ -119,7 +129,7 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  _yieldSince=now;_yieldHold=now+kYieldWindow+kYieldCooldown;_yields++;return YES;
 }
 - (void)trace:(NSString *)event{if(!_trace)_trace=[NSMutableArray new];[_trace addObject:@{@"event":event,@"at":@(_clock()),@"seq":@(_seq),@"op":@(_op),@"ack":@(_ack),@"fileBusy":@(_fileBusy),@"submitted":@(_submitted),@"paused":@(_paused),@"pose2":@(_pose2)}];if(_trace.count>48)[_trace removeObjectAtIndex:0];}
-- (NSDictionary *)status{return @{@"active":@(_active),@"busy":@(self.busy),@"note":_note?:@"",@"snapshots":@(_count),@"session":@(_sid),@"sequence":@(_seq),@"always":@(_always),@"failed":@(_failed),@"maps":@(_maps),@"poses":@(_poses),@"mapBytes":@(_mapV2?_map2Latest.length:_mapLatest.length),@"mapPaths":@(_mapLatest.length>=16?U16((const uint8_t *)_mapLatest.bytes+6):0),@"mapLabels":@(_map2Latest.length>=16?U16((const uint8_t *)_map2Latest.bytes+10):0),@"mapMode":@(_extended),@"roadLabels":@(_mapV2),@"replayPaused":@(_paused),@"source":_source?:@"unknown",@"ackMs":@(_ackMs),@"fileMs":@(_fileMs),@"commitMs":@(_commitMs),@"poseAgeMs":@(_poseAgeMs),@"wireBytes":@(_wireBytes),@"files":@(_files),@"backoff":@(self.backoff),@"pose2":@(_pose2),@"pose2MaxErrorQm":@(_pose2MaxError),@"yields":@(_yields),@"inFlightOp":@(_packet?_op:0),@"inFlightAck":@(_ack),@"nativeFilePending":@(_fileBusy),@"fileAbandoned":@(self.fileAbandoned),@"sessionGone":@(_gone),@"trace":[_trace copy]?:@[]};}
+- (NSDictionary *)status{return @{@"active":@(_active),@"busy":@(self.busy),@"note":_note?:@"",@"snapshots":@(_count),@"session":@(_sid),@"sequence":@(_seq),@"always":@(_always),@"failed":@(_failed),@"maps":@(_maps),@"poses":@(_poses),@"mapBytes":@(_mapV2?_map2Latest.length:_mapLatest.length),@"mapPaths":@(_mapLatest.length>=16?U16((const uint8_t *)_mapLatest.bytes+6):0),@"mapLabels":@(_map2Latest.length>=16?U16((const uint8_t *)_map2Latest.bytes+10):0),@"mapMode":@(_extended),@"roadLabels":@(_mapV2),@"replayPaused":@(_paused),@"source":_source?:@"unknown",@"ackMs":@(_ackMs),@"fileMs":@(_fileMs),@"commitMs":@(_commitMs),@"poseAgeMs":@(_poseAgeMs),@"wireBytes":@(_wireBytes),@"files":@(_files),@"backoff":@(self.backoff),@"pose2":@(_pose2),@"pose2MaxErrorQm":@(_pose2MaxError),@"yields":@(_yields),@"inFlightOp":@(_packet?_op:0),@"inFlightAck":@(_ack),@"nativeFilePending":@(_fileBusy),@"fileAbandoned":@(self.fileAbandoned),@"sessionGone":@(_gone),@"pageUp":@(_pageUp),@"refused":@(_refused),@"trace":[_trace copy]?:@[]};}
 - (void)fail:(NSString *)note{[self trace:@"failed"];if(!_failed)_failedAt=_clock();_active=NO;_failed=YES;_packet=nil;_note=note;/* preserve uncertain native file ownership */}
 - (void)finish{if(!_packet||!_ack||_fileBusy||!_submitted)return;unsigned op=_op;_commitMs=(_clock()-_lastWire)*1000;_packet=nil;_nativeTask=nil;_early=nil;if(_cleanup)_cleanup(_task);_task=nil;_next=_clock()+(_extended?0:1);
  if(_pose2&&_mirror&&op>=TNR_SCENE&&op<=TNR_POSE2){
@@ -238,7 +248,8 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  if(_clock()>=_deadline){[self fail:TIOText(@"收到迟到回执，未恢复发送")];return YES;}
  // NO_SESSION, STALE, or OK with the session not active: the glasses no longer hold this session (their page closed with no route kept, the route expired,
  // stock Navigation took over, they restarted). The phone cannot tell which, so it does not reconnect by itself after it.
- if(q.result!=TN_OK||(_op!=TN_STOP&&!q.active)){_gone=q.result==TN_NO_SESSION||q.result==TN_STALE||q.result==TN_OK;[self fail:[NSString stringWithFormat:TIOText(@"眼镜拒绝导航（%u）；先退出其他任务后重新开启"),q.result]];return YES;}
+ _pageUp=q.active&&q.awake;
+ if(q.result!=TN_OK||(_op!=TN_STOP&&!q.active)){_refused=q.result;_gone=q.result==TN_NO_SESSION||q.result==TN_STALE||q.result==TN_OK;[self fail:[NSString stringWithFormat:TIOText(@"眼镜拒绝导航（%u）；先退出其他任务后重新开启"),q.result]];return YES;}
  if(_op==TN_QUERY){if(!(caps&2)){[self fail:TIOText(@"tmg4.nav.requiresPose2")];return YES;}_mapV2=!!(caps&1);_passingCap=!!(caps&8);if(!_mirror)_mirror=calloc(1,sizeof *_mirror);if(!_mirror){[self fail:TIOText(@"tmg4.nav.noMirror")];return YES;}_mirror->smooth=!!(caps&4);_pose2=YES;}if(!_ack)_ackMs=(_clock()-_lastWire)*1000;_ack=YES;[self trace:@"ack"];[self finish];return YES;
 }
 @end
