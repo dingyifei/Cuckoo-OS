@@ -37,6 +37,7 @@ STEPS = [
     ('stock_layout', 'tmg12-stock-layout', py(T / 'stock_layout_test.py', '--stock', STOCK)),
     ('layout_lint', 'tmg12-layout-lint', py(TOOLS / 'check_layout.py', FW)),
     ('layout_self_test', None, py(TOOLS / 'check_layout.py', '--self-test', FW)),
+    ('macro_clash', None, py(T / 'macro_clash_test.py')),
     ('render_idle', 'tmg10-render-idle', py(T / 'render_idle_host_test.py', '--out', OUT)),
     ('native_ui', 'tmg4-native-ui', py(T / 'native_ui_host_test.py', '--out', OUT)),
     ('native_status', 'tmg4-native-status', py(T / 'native_status_host_test.py', '--out', OUT)),
