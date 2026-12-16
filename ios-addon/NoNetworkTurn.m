@@ -5,7 +5,7 @@
 - (instancetype)init { if((self=[super init])){_sid=@"";_asr=@"";}return self; }
 @end
 
-BOOL TIONoNetworkModeEligible(NSInteger mode, BOOL fallback) { return mode==3||(mode==2&&fallback); }
+BOOL TIONoNetworkModeEligible(NSInteger mode, BOOL fallback) { return mode==3||((mode==2||mode==4)&&fallback); }
 NSTimeInterval TIONoNetworkDelay(BOOL known, BOOL satisfied, NSNumber *preference) {
     if(known&&!satisfied)return 0.7;
     double value=[preference isKindOfClass:NSNumber.class]?preference.doubleValue:6;

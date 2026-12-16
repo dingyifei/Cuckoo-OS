@@ -6,15 +6,17 @@ FOUNDATION_EXPORT NSURL * _Nullable TIOValidateEndpoint(NSString *input);
 // or path; nil exactly when it accepts it. The Custom model page names that rule under the field.
 FOUNDATION_EXPORT NSString * _Nullable TIOEndpointProblem(NSString *input);
 // What answers a voice turn the addon takes over, by the stored Answer with choice (0 RayNeo assistant, 1 test replies,
-// 2 Custom model, 3 Apple on-device), as TIORequest runs it: the choice itself; Apple on-device for a Custom model turn
-// that is not set up (TIOCustomModelProblem) when the Apple fallback is on and the model is available; or -1 when the turn
-// gets only an error reply (Custom model not set up otherwise, Apple on-device while the model is not available).
-FOUNDATION_EXPORT NSInteger TIOAnswerModeInEffect(NSInteger mode, BOOL customReady, BOOL appleAvailable, BOOL appleFallback);
+// 2 Custom model, 3 Apple on-device, 4 Hermes), as TIORequest runs it: the choice itself; Apple on-device for a Custom model
+// or Hermes turn that is not set up when the Apple fallback is on and the model is available; or -1 when the turn gets only
+// an error reply (one of the two not set up otherwise, Apple on-device while the model is not available). ready: what the
+// stored choice needs is there, for Custom model TIOCustomModelProblem, for Hermes its address and key. A Hermes turn never
+// goes to the Custom model.
+FOUNDATION_EXPORT NSInteger TIOAnswerModeInEffect(NSInteger mode, BOOL ready, BOOL appleAvailable, BOOL appleFallback);
 // Whether TIOAnswerModeInEffect's result depends on the Apple model being available: the stored choice is Apple on-device,
-// or Custom model is not set up and the Apple fallback is on. Asking loads the Apple module, so callers ask only then.
-FOUNDATION_EXPORT BOOL TIOAnswerModeNeedsApple(NSInteger mode, BOOL customReady, BOOL appleFallback);
+// or Custom model or Hermes is not set up and the Apple fallback is on. Asking loads the Apple module, so callers ask only then.
+FOUNDATION_EXPORT BOOL TIOAnswerModeNeedsApple(NSInteger mode, BOOL ready, BOOL appleFallback);
 // Test replies turned off: the choice it replaced when that choice still answers by itself, else the RayNeo assistant (0).
-FOUNDATION_EXPORT NSInteger TIOAnswerModeAfterTestReplies(NSInteger before, BOOL customReady, BOOL appleAvailable, BOOL appleFallback);
+FOUNDATION_EXPORT NSInteger TIOAnswerModeAfterTestReplies(NSInteger before, BOOL ready, BOOL appleAvailable, BOOL appleFallback);
 // Why a Custom model turn would stop before sending, by TIORequest's own test (a valid endpoint, a model name it can send,
 // a key stored for that endpoint): @"unset" for the endpoint or model, @"noKey" for the key, nil when it can send.
 FOUNDATION_EXPORT NSString * _Nullable TIOCustomModelProblem(NSString *endpoint, NSString *model, NSString *key);

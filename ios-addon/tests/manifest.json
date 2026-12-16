@@ -363,6 +363,10 @@
       "status": "run",
       "group": "assistant-audio"
     },
+    "tests/HermesAssistantTests.m": {
+      "status": "run",
+      "group": "hermes-assistant"
+    },
     "tests/HermesClientTests.m": {
       "status": "run",
       "group": "hermes-client"

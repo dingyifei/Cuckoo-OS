@@ -1,0 +1,213 @@
+// The assistant's own code (Addon.m from its first line to the Answer with helpers: the hooks, the turn and the request;
+// test.py cuts it into addon-assistant.inc), with what RayNeo's app and the glasses would do around it made up. Every web
+// request of the process ends in the stand-in below. Settings are this test's own, keys stay in memory (TIO_UI_PREVIEW).
+#import "addon-assistant.inc"
+#include <assert.h>
+#include <stdio.h>
+
+// ---- What the assistant uses of other files ----
+@implementation TIOVoiceTTS
+- (void)beginTurn {}
+- (void)appendFullText:(NSString *)text finished:(BOOL)done {}
+- (void)cancel {}
+@end
+@implementation TIOKnowledgeClient
+- (void)query:(NSDictionary *)input completion:(void (^)(NSDictionary *,NSString *))done {}
+- (void)refreshLast:(void (^)(NSDictionary *,NSString *))done {}
+- (void)cancel {}
+@end
+void TIOImportKnowledgeConnection(void) {}
+BOOL TIOKnowledgeEnabled(void) {return NO;}
+BOOL TIOGlassesOpen(void) {return YES;}
+NSString *TIOHostProfile(void) {return nil;}
+NSDictionary *TIOPrivateBootstrapConfig(NSData *data) {return nil;}
+void TIONotice(UIViewController *from,NSString *title,NSString *message) {}
+void TIOTodoObserveNlp(id listener,id response) {}
+void TIOTodoSetChatContext(id listener,id response) {}
+BOOL TIOTodoIsToolDispatching(void) {return NO;}
+void TIOTodoCreateFromTool(NSString *title,void (^done)(NSDictionary *)) {}
+void TIOAssistantAudioWake(void) {}
+void TIOAssistantAudioResponseComplete(void) {}
+void TMMusicPauseForVoice(void) {}
+static BOOL AppleThere;
+static NSMutableArray<NSDictionary *> *AppleAsked;
+NSDictionary *TIOAppleModelAvailability(void) {return @{@"available":@(AppleThere)};}
+id TIOAppleModelRespond(NSString *question,NSArray *history,NSString *instructions,NSString *language,BOOL stream,void (^update)(NSString *,BOOL,NSString *)) {
+    [AppleAsked addObject:@{@"question":question,@"history":history}];
+    dispatch_async(dispatch_get_main_queue(),^{update(@"Apple ",NO,nil);update(@"Apple says hi.",YES,nil);});return NSObject.new;
+}
+
+// ---- RayNeo's side ----
+@interface RayNeoNlpResultWrapper:NSObject
+@property(nonatomic) id sub,dialogId,sessionId,domain,intent,round,query,spoken,answer,finished,offline,command,hasNextRound,rawData;
+@end
+@implementation RayNeoNlpResultWrapper @end
+static NSMutableArray<NSString *> *Out;   // what RayNeo's own code was given, in order
+static NSUInteger Stopped;
+static void StockAsr(id self,SEL cmd,id text,BOOL final,id sid) {[Out addObject:[NSString stringWithFormat:@"asr %@ %d",text,final]];}
+static void StockNlp(id self,SEL cmd,RayNeoNlpResultWrapper *r) {[Out addObject:[NSString stringWithFormat:@"nlp [%@] %@",r.answer,r.finished]];}
+static void StockDone(id self,SEL cmd) {[Out addObject:@"done"];}
+static void StockAudio(id self,SEL cmd) {}
+static id StockHelper(id self,SEL cmd) {static id one;if(!one)one=[NSClassFromString(@"rayneo_venus_sdk_plugin.VoiceAssistantHelper") new];return one;}
+static void StockStop(id self,SEL cmd) {Stopped++;}
+
+// ---- Every web request ends here ----
+@interface Web:NSURLProtocol {@public NSData *body;}
+@end
+static NSMutableArray<Web *> *Asked;
+@implementation Web
++ (BOOL)canInitWithRequest:(NSURLRequest *)r {return YES;}
++ (NSURLRequest *)canonicalRequestForRequest:(NSURLRequest *)r {return r;}
+- (void)stopLoading {}
+- (void)head:(NSInteger)status type:(NSString *)type {[self.client URLProtocol:self didReceiveResponse:[[NSHTTPURLResponse alloc]initWithURL:self.request.URL statusCode:status HTTPVersion:@"HTTP/1.1" headerFields:@{@"Content-Type":type}] cacheStoragePolicy:NSURLCacheStorageNotAllowed];}
+- (void)say:(NSString *)text {[self.client URLProtocol:self didLoadData:[text dataUsingEncoding:NSUTF8StringEncoding]];}
+- (void)end {[self.client URLProtocolDidFinishLoading:self];}
+- (void)fail:(NSInteger)code {[self.client URLProtocol:self didFailWithError:[NSError errorWithDomain:NSURLErrorDomain code:code userInfo:nil]];}
+- (void)startLoading {
+    NSInputStream *in=self.request.HTTPBodyStream;NSMutableData *all=[NSMutableData dataWithData:self.request.HTTPBody?:NSData.data];
+    if(in){[in open];uint8_t b[4096];NSInteger n;while((n=[in read:b maxLength:sizeof b])>0)[all appendBytes:b length:(NSUInteger)n];[in close];}
+    body=all;dispatch_async(dispatch_get_main_queue(),^{[Asked addObject:self];});
+}
+@end
+static NSURLSessionConfiguration *(*StockConfiguration)(id,SEL);
+static NSURLSessionConfiguration *OnlyWeb(id self,SEL cmd) {NSURLSessionConfiguration *c=StockConfiguration(self,cmd);c.protocolClasses=@[Web.class];return c;}
+
+static void WaitAt(int line,BOOL (^done)(void)) {
+    NSDate *start=NSDate.date;
+    while(!done()){if(-start.timeIntervalSinceNow>20){fprintf(stderr,"nothing came, line %d\n%s\n",line,Out.description.UTF8String);abort();}[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];}
+}
+#define Wait(...) WaitAt(__LINE__,__VA_ARGS__)
+// Hermes' clock and timers, made up.
+static double Now=1000;
+static NSMutableArray<NSArray *> *Timers;
+static void Settle(void) {for(int i=0;i<12;i++)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];}
+
+static void Pass(double seconds) {
+    for(double end=Now+seconds;;){
+        NSArray *next=nil;for(NSArray *t in Timers)if([t[0] doubleValue]<=end&&(!next||[t[0] doubleValue]<[next[0] doubleValue]))next=t;
+        if(!next){Now=end;return;}
+        [Timers removeObjectIdenticalTo:next];Now=MAX(Now,[next[0] doubleValue]);((dispatch_block_t)next[1])();Settle();
+    }
+}
+
+// ---- The turns ----
+static NSString *const Custom=@"https://model.example/v1/chat/completions",*const Own=@"https://hermes.example/p/glasses",*const Run=@"run_0123456789abcdef0123456789abcdef";
+static NSString *OwnKey;
+static NSObject *Listener;
+static NSUInteger Turn;
+static void Same(int line,id got,id want) {if(![got isEqual:want]){fprintf(stderr,"line %d: got %s\nwant %s\n",line,[got description].UTF8String,[want description].UTF8String);abort();}}
+#define SAME(got,...) Same(__LINE__,got,__VA_ARGS__)
+static void Fresh(NSInteger mode) {
+    for(NSString *k in Prefs.dictionaryRepresentation.allKeys)[Prefs removeObjectForKey:k];
+    [Prefs setInteger:mode forKey:@"mode"];[Prefs setBool:YES forKey:@"voiceExitCommands"];
+    [Prefs setObject:Custom forKey:@"endpoint"];[Prefs setObject:@"my-model" forKey:@"model"];StoreKey(Custom,@"custom-key");
+    [Prefs setObject:Own forKey:@"hermesAddress"];StoreKey(Own,OwnKey);
+    Controller=[TIOController new];Listener=[NSObject new];Out=[NSMutableArray new];Asked=[NSMutableArray new];AppleAsked=[NSMutableArray new];AppleThere=YES;Stopped=0;
+}
+// The wearer said it and RayNeo's cloud recognised it; its own plain chat answer follows.
+static void Hear(NSString *text,BOOL final) {AsrHook(Listener,@selector(onAsrResult:isFinish:sessionId:),text,final,[NSString stringWithFormat:@"s%lu",(unsigned long)Turn]);}
+static void Cloud(id command) {
+    RayNeoNlpResultWrapper *r=[RayNeoNlpResultWrapper new];r.domain=r.intent=@"chat";r.sub=@"workflow";r.offline=@NO;r.finished=@YES;r.command=command;
+    r.sessionId=[NSString stringWithFormat:@"s%lu",(unsigned long)Turn];r.answer=@"RayNeo says hi.";
+    NlpHook(Listener,@selector(onNlpResult:),r);CompleteHook(Listener,@selector(onResponseComplete));
+}
+static void Say(NSString *text) {Turn++;AudioStartHook(Listener,@selector(onAudioRecordStart));Hear(text,YES);Cloud(nil);}
+static void Over(void) {Wait(^BOOL{return Controller.responseDone;});Settle();}
+static NSString *Address(Web *w) {return w.request.URL.absoluteString;}
+static NSArray *Said(Web *w) {return [[NSJSONSerialization JSONObjectWithData:w->body options:0 error:nil][@"messages"] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"role != 'system'"]];}
+static NSString *Piece(NSString *text,BOOL end) {return [NSString stringWithFormat:@"data: {\"choices\":[{\"delta\":{\"content\":\"%@\"}%@}]}\n\n",text,end?@",\"finish_reason\":\"stop\"":@""];}
+
+// The four choices there were before: what each does with one question, word for word.
+static void AsBefore(void) {
+    NSString *q=@"What is new?",*heard=@"asr What is new? 1";
+    // RayNeo assistant: all of it goes through.
+    Fresh(0);Say(q);Settle();SAME(Out,@[heard,@"nlp [RayNeo says hi.] 1",@"done"]);assert(!Asked.count&&!AppleAsked.count&&![Controller.history snapshot].count);
+    // Test replies.
+    Fresh(1);Say(q);Over();assert(Out.count==3&&[Out[1] hasPrefix:@"nlp ["]&&[Out[1] hasSuffix:@"] 1"]&&![Out[1] containsString:@"RayNeo says"]&&[Out[2] isEqual:@"done"]&&!Asked.count);
+    // Custom model: its address, its key, the pieces, the history.
+    Fresh(2);Say(q);Wait(^BOOL{return Asked.count==1;});
+    assert([Address(Asked[0]) isEqual:Custom]&&[[Asked[0].request valueForHTTPHeaderField:@"Authorization"] isEqual:@"Bearer custom-key"]);
+    [Asked[0] head:200 type:@"text/event-stream"];[Asked[0] say:Piece(@"Custom ",NO)];Wait(^BOOL{return Out.count==2;});[Asked[0] say:Piece(@"says hi.",YES)];Over();
+    SAME(Out,@[heard,@"nlp [Custom ] 0",@"nlp [says hi.] 0",@"nlp [] 1",@"done"]);
+    NSArray *history=@[@{@"role":@"user",@"content":q},@{@"role":@"assistant",@"content":@"Custom says hi."}];
+    SAME([Controller.history snapshot],history);
+    Out=[NSMutableArray new];Say(@"And now?");Wait(^BOOL{return Asked.count==2;});
+    SAME(Said(Asked[1]),[history arrayByAddingObject:@{@"role":@"user",@"content":@"And now?"}]);
+    // New speech ends the answer; nothing of it comes later.
+    Hear(@"Wait",NO);[Asked[1] head:200 type:@"text/event-stream"];[Asked[1] say:Piece(@"late",YES)];Settle();SAME(Out,@[@"asr And now? 1",@"asr Wait 0"]);
+    // Its service can't be reached: Apple answers when that is switched on, an error otherwise.
+    Fresh(2);[Prefs setBool:YES forKey:@"appleFallback"];Say(q);Wait(^BOOL{return Asked.count==1;});[Asked[0] fail:NSURLErrorCannotConnectToHost];Over();
+    SAME(Out,@[heard,@"nlp [[On-device] Apple ] 0",@"nlp [says hi.] 1",@"done"]);
+    Fresh(2);Say(q);Wait(^BOOL{return Asked.count==1;});[Asked[0] fail:NSURLErrorCannotConnectToHost];Over();assert(Out.count==3&&[Out[1] hasPrefix:@"nlp [\n["]&&!AppleAsked.count&&![Controller.history snapshot].count);
+    Fresh(2);[Prefs removeObjectForKey:@"endpoint"];Say(q);Over();assert(Out.count==3&&[Out[1] hasPrefix:@"nlp [\n["]&&!Asked.count);
+    // Apple on-device.
+    Fresh(3);Say(q);Over();SAME(Out,@[heard,@"nlp [Apple ] 0",@"nlp [says hi.] 1",@"done"]);assert(!Asked.count);
+    SAME([Controller.history snapshot],@[@{@"role":@"user",@"content":q},@{@"role":@"assistant",@"content":@"Apple says hi."}]);
+    // With every choice an exit word ends the window, and a command stays RayNeo's.
+    for(NSInteger mode=0;mode<4;mode++){
+        Fresh(mode);Say(q);Hear(@"Never mind.",YES);Settle();assert(Stopped==1&&Controller.voiceExited);
+        Fresh(mode);Turn++;Hear(@"Set a timer",YES);Cloud(NSObject.new);Settle();SAME(Out,@[@"asr Set a timer 1",@"nlp [RayNeo says hi.] 1",@"done"]);assert(!Asked.count&&!AppleAsked.count);
+    }
+}
+
+// ---- Hermes ----
+static NSString *Event(NSInteger seq,NSString *name,NSDictionary *more) {
+    NSMutableDictionary *j=[@{@"event":name,@"run_id":Run,@"seq":@(seq)} mutableCopy];[j addEntriesFromDictionary:more];
+    return [NSString stringWithFormat:@"data: %@\n\n",[[NSString alloc]initWithData:[NSJSONSerialization dataWithJSONObject:j options:0 error:nil] encoding:NSUTF8StringEncoding]];
+}
+static Web *Next(NSUInteger count) {Wait(^BOOL{return Asked.count==count;});return Asked.lastObject;}
+static void Ends(Web *w,NSInteger status,NSString *body) {[w head:status type:@"application/json"];[w say:body];[w end];Settle();}
+static Web *Accept(void) {   // the start accepted, its stream open
+    NSUInteger n=Asked.count;assert([Address(Asked.lastObject) isEqual:[Own stringByAppendingString:@"/v1/runs"]]);
+    [Asked.lastObject head:202 type:@"application/json"];[Asked.lastObject say:[NSString stringWithFormat:@"{\"run_id\":\"%@\"}",Run]];[Asked.lastObject end];
+    Web *stream=Next(n+1);assert([Address(stream) hasSuffix:@"/events"]);[stream head:200 type:@"text/event-stream"];return stream;
+}
+static void NoLink(void) {for(NSUInteger n=Asked.count;!Controller.responseDone;n++){[Next(n) fail:NSURLErrorNotConnectedToInternet];Settle();Pass(Controller.responseDone?0:1);if(!Controller.responseDone&&Asked.count==n)Pass(7);}}
+static NSString *Line(NSString *key) {return TIOTextForLanguage(key,@"en");}
+static NSMutableSet<NSString *> *Hosts;   // that a turn in mode 4 reached
+static void Reached(void) {for(Web *w in Asked){[Hosts addObject:w.request.URL.host];assert([[w.request valueForHTTPHeaderField:@"Authorization"] isEqual:[@"Bearer " stringByAppendingString:OwnKey]]);}}
+
+// However a voice turn ends while Hermes is chosen, the Custom model, set up and ready here, hears nothing of it.
+static void NeverCustom(void) {
+    NSString *q=@"What is new?",*heard=@"asr What is new? 1";Hosts=[NSMutableSet new];
+    Fresh(4);Say(q);Web *start=Next(1);assert([[NSJSONSerialization JSONObjectWithData:start->body options:0 error:nil][@"input"] isEqual:q]);
+    Web *stream=Accept();[stream say:Event(0,@"message.delta",@{@"delta":@"Hermes "})];Wait(^BOOL{return Out.count==2;});
+    [stream say:Event(1,@"run.completed",@{@"output":@"Hermes says hi."})];Over();
+    SAME(Out,@[heard,@"nlp [Hermes ] 0",@"nlp [says hi.] 1",@"done"]);Reached();
+    // Refused in every way.
+    for(NSNumber *status in @[@400,@401,@404,@405]){Fresh(4);[Prefs setBool:YES forKey:@"appleFallback"];Say(q);Ends(Next(1),status.integerValue,@"{}");Over();assert(Out.count==3&&!AppleAsked.count);Reached();}
+    // No way to Hermes: Apple when that is switched on and there, a line of ours otherwise.
+    Fresh(4);[Prefs setBool:YES forKey:@"appleFallback"];Say(q);NoLink();Settle();SAME(Out,@[heard,@"nlp [[On-device] Apple ] 0",@"nlp [says hi.] 1",@"done"]);Reached();
+    // And at once: a start that never left is not tried again while Apple can answer. Without Apple it is.
+    Fresh(4);[Prefs setBool:YES forKey:@"appleFallback"];Say(q);[Next(1) fail:NSURLErrorNotConnectedToInternet];Over();assert(Asked.count==1&&AppleAsked.count==1);Reached();
+    Fresh(4);Say(q);NoLink();Settle();assert(Out.count==3&&[Out[1] containsString:Line(@"hermes.problem.noConnection")]&&!AppleAsked.count);Reached();
+    Fresh(4);[Prefs setBool:YES forKey:@"appleFallback"];AppleThere=NO;Say(q);NoLink();Settle();assert(Out.count==3&&[Out[1] containsString:Line(@"hermes.problem.noConnection")]&&Asked.count>1);Reached();
+    // Not set up: no address, no key, an address that isn't one.
+    for(int i=0;i<3;i++)for(int fallback=0;fallback<2;fallback++){
+        Fresh(4);[Prefs setBool:fallback forKey:@"appleFallback"];
+        if(i==0)[Prefs removeObjectForKey:@"hermesAddress"];else if(i==1)StoreKey(Own,@"");else [Prefs setObject:Custom forKey:@"hermesAddress"];
+        assert(AnswerModeInEffect(4)==(fallback?3:-1));
+        Say(q);Over();assert(!Asked.count&&AppleAsked.count==(NSUInteger)fallback&&(fallback||[Out[1] containsString:Line(@"hub.mode.hermes.unset")]));
+    }
+    Fresh(4);assert(AnswerModeInEffect(4)==4);[Prefs removeObjectForKey:@"endpoint"];assert(AnswerModeInEffect(4)==4&&AnswerModeInEffect(2)==-1);
+    // A command stays RayNeo's.
+    Fresh(4);Turn++;Hear(@"Set a timer",YES);Cloud(NSObject.new);Settle();assert(!Asked.count&&[Out[1] isEqual:@"nlp [RayNeo says hi.] 1"]);
+    SAME(Hosts,[NSSet setWithObject:@"hermes.example"]);
+    // The test on the Custom model page is no voice turn and still asks the Custom model.
+    Fresh(4);TIORequest *test=[TIORequest new];test.config=@{@"endpoint":Custom,@"model":@"my-model",@"key":@"typed-key"};[test startQuestion:@"Test"];
+    assert([Address(Next(1)) isEqual:Custom]);[test cancel];
+}
+
+int main(void) {@autoreleasepool {
+    Method m=class_getClassMethod(NSURLSessionConfiguration.class,@selector(ephemeralSessionConfiguration));StockConfiguration=(void *)method_setImplementation(m,(IMP)OnlyWeb);
+    Class helper=objc_allocateClassPair(NSObject.class,"rayneo_venus_sdk_plugin.VoiceAssistantHelper",0);
+    class_addMethod(helper,NSSelectorFromString(@"stopWorkflow"),(IMP)StockStop,"v@:");class_addMethod(object_getClass(helper),NSSelectorFromString(@"shared"),(IMP)StockHelper,"@@:");objc_registerClassPair(helper);
+    OriginalAsr=StockAsr;OriginalNlp=(void *)StockNlp;OriginalComplete=StockDone;OriginalAudioStart=StockAudio;VoiceExitReady=YES;
+    TIOSetUILanguageOverride(@"en");
+    NSString *suite=[NSString stringWithFormat:@"org.turboio.tests.assistant.%d",getpid()];Prefs=[[NSUserDefaults alloc]initWithSuiteName:suite];
+    OwnKey=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Timers=[NSMutableArray new];
+    Hermes().clock=^{return Now;};Hermes().after=^(double s,dispatch_block_t work){[Timers addObject:@[@(Now+s),[work copy]]];};
+    AsBefore();NeverCustom();
+    [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
+    puts("hermes-assistant: the assistant's choices against stand-ins");
+}return 0;}

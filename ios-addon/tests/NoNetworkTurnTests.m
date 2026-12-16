@@ -105,7 +105,7 @@ int main(void){@autoreleasepool{
     NSArray *normal=@[@[@"WHAT IS THE CAPITAL OF FRANCE",@"What is the capital of france"],@[@"I'M GOING HOME. WHAT TIME IS IT",@"I'm going home. What time is it"],@[@"I'LL GO! I'VE SAID I'D GO",@"I'll go! I've said I'd go"],@[@" Hello ",@"Hello"],@[@"你好",@"你好"],@[@"用 SWIFT 写",@"用 SWIFT 写"],@[@"A",@"A"],@[@"\u3400 ABC",@"\u3400 ABC"],@[@"\uf900 ABC",@"\uf900 ABC"]];
     for(NSArray *pair in normal)CHECK([TIONoNetworkQuestion(pair[0]) isEqual:pair[1]]);
     CHECK(TIONoNetworkDelay(YES,NO,@20)==0.7);CHECK(TIONoNetworkDelay(NO,NO,nil)==6);CHECK(TIONoNetworkDelay(YES,YES,@1)==3);CHECK(TIONoNetworkDelay(YES,YES,@20)==15);CHECK(TIONoNetworkDelay(YES,YES,@(NAN))==6);
-    CHECK(!TIONoNetworkModeEligible(0,YES));CHECK(!TIONoNetworkModeEligible(2,NO));CHECK(TIONoNetworkModeEligible(2,YES));CHECK(TIONoNetworkModeEligible(3,NO));
+    CHECK(!TIONoNetworkModeEligible(0,YES));CHECK(!TIONoNetworkModeEligible(2,NO));CHECK(TIONoNetworkModeEligible(2,YES));CHECK(TIONoNetworkModeEligible(3,NO));CHECK(TIONoNetworkModeEligible(4,YES));CHECK(!TIONoNetworkModeEligible(4,NO));
     TIONoNetworkState *pure=[TIONoNetworkState new];id owner=[NSObject new];[pure arm:owner sid:@"s" text:@"q" generation:7];NSUInteger epoch=pure.epoch;[pure beginTakeover];[pure acquire];[pure finishAt:10];[pure finishAt:20];CHECK(pure.tailUntil==13);[pure clear];CHECK(pure.epoch>epoch);
     for(NSUInteger i=0;i<257;i++)[pure rememberSid:[@(i) description] text:@"q"];
     CHECK(![pure hasSeenSid:@"0" text:@"q"]);CHECK([pure hasSeenSid:@"256" text:@"q"]);

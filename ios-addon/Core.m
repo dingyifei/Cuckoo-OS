@@ -76,19 +76,19 @@ NSString *TIOEndpointProblem(NSString *input) {
     if (![c.path hasSuffix:@"/chat/completions"]) return @"path";
     return nil;
 }
-NSInteger TIOAnswerModeInEffect(NSInteger mode, BOOL customReady, BOOL appleAvailable, BOOL appleFallback) {
+NSInteger TIOAnswerModeInEffect(NSInteger mode, BOOL ready, BOOL appleAvailable, BOOL appleFallback) {
     if (mode == 0 || mode == 1) return mode;
     if (mode == 3) return appleAvailable ? 3 : -1;
-    // Custom model (and any other stored value, which TIORequest sends to the endpoint the same way): the endpoint answers;
-    // when it is not set up only a Custom model turn falls back to Apple on-device (TIOAppleShouldFallback).
-    if (customReady) return 2;
-    return mode == 2 && appleFallback && appleAvailable ? 3 : -1;
+    // Hermes, or Custom model (and any other stored value, which TIORequest sends to the endpoint the same way): the server
+    // answers; when it is not set up only these two fall back to Apple on-device (TIOAppleShouldFallback).
+    if (ready) return mode == 4 ? 4 : 2;
+    return (mode == 2 || mode == 4) && appleFallback && appleAvailable ? 3 : -1;
 }
-BOOL TIOAnswerModeNeedsApple(NSInteger mode, BOOL customReady, BOOL appleFallback) {
-    return mode == 3 || (mode == 2 && !customReady && appleFallback);
+BOOL TIOAnswerModeNeedsApple(NSInteger mode, BOOL ready, BOOL appleFallback) {
+    return mode == 3 || ((mode == 2 || mode == 4) && !ready && appleFallback);
 }
-NSInteger TIOAnswerModeAfterTestReplies(NSInteger before, BOOL customReady, BOOL appleAvailable, BOOL appleFallback) {
-    return before != 1 && TIOAnswerModeInEffect(before, customReady, appleAvailable, appleFallback) == before ? before : 0;
+NSInteger TIOAnswerModeAfterTestReplies(NSInteger before, BOOL ready, BOOL appleAvailable, BOOL appleFallback) {
+    return before != 1 && TIOAnswerModeInEffect(before, ready, appleAvailable, appleFallback) == before ? before : 0;
 }
 NSString *TIOCustomModelProblem(NSString *endpoint, NSString *model, NSString *key) {
     if (!TIOValidateEndpoint(endpoint ?: @"") || !TIOChatRequest(model ?: @"", @"?")) return @"unset";

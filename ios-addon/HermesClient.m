@@ -1,6 +1,14 @@
 #import "HermesClient.h"
 #include <time.h>
 
+#if TIO_WIRE_LOG
+// A wire-log build records the assistant channel, on which the app hands every Hermes answer to Dart. Only the wire log's
+// text rule (TIOWireLogIsText, from the wirelog-text series) writes those texts as their length. Without it this line stops
+// the build: Hermes and a wire log that would keep its answers word for word are never built together.
+#import "WireLog.h"
+static BOOL (*const HermesNeedsWireLogTextRule)(NSString *,NSString *) __attribute__((unused))=TIOWireLogIsText;
+#endif
+
 static NSString *const RunsKey=@"hermesRuns",*const ConversationKey=@"hermesConversation";
 static const NSUInteger BodyMost=4*1024*1024,ShownMost=600,AwayMost=3;
 typedef NS_ENUM(NSInteger,TIOHermesRequest) {TIOHermesRequestStart,TIOHermesRequestStream,TIOHermesRequestState,TIOHermesRequestStop};

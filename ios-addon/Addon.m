@@ -17,6 +17,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "LocalTranslationEntry.h"
 #import "RecordingsUI.h"
 #import "WebSearch.h"
+#import "HermesClient.h"
 #import "TodoRuntime.h"
 #import "GlassesChannelHook.h"
 #import "TodoProtocol.h"
@@ -132,6 +133,22 @@ static BOOL StoreKey(NSString *host,NSString *key) {
     return result==errSecSuccess;
 #endif
 }
+// Hermes (Answer with 4): its address is in the settings, its key in the Keychain under that address and nowhere else.
+static NSURL *HermesAddress(void){return TIOHermesBase([Prefs stringForKey:@"hermesAddress"]);}
+static BOOL HermesReady(void){NSURL *base=HermesAddress();return base&&TIOHermesKeyValid(ReadKey(base.absoluteString));}
+static TIOHermesClient *Hermes(void){
+    static TIOHermesClient *client;static dispatch_once_t once;
+    dispatch_once(&once,^{client=[[TIOHermesClient alloc]initWithStore:Prefs address:^{return HermesAddress();} key:^(NSURL *base){return ReadKey(base.absoluteString);}];});
+    return client;
+}
+// A line of ours on the glasses, in the language of the question, as the Custom model's are.
+static NSString *HermesLine(NSString *key,NSString *question){return TIOTextForLanguage(key,TIOScriptLanguage(question,AddonUILanguage()));}
+static NSString *HermesProblemLine(TIOHermesProblem problem,NSString *question){
+    static NSDictionary<NSNumber *,NSString *> *names;static dispatch_once_t once;
+    dispatch_once(&once,^{names=@{@(TIOHermesNoConnection):@"noConnection",@(TIOHermesBadToken):@"token",@(TIOHermesNotHermes):@"notHermes",@(TIOHermesBusy):@"busy",@(TIOHermesDown):@"down",
+        @(TIOHermesRejected):@"rejected",@(TIOHermesRunFailed):@"failed",@(TIOHermesRunStopped):@"stopped",@(TIOHermesRestarted):@"restarted",@(TIOHermesLost):@"lost",@(TIOHermesTooMany):@"tooMany",@(TIOHermesNotStopped):@"notStopped"};});
+    return HermesLine([@"hermes.problem." stringByAppendingString:names[@(problem)]?:@"failed"],question);
+}
 static void ImportPrivateBootstrap(void){
     // User-requested private IPA only. Never log resource data or overwrite a
     // user's existing configuration. The resource remains extractable in IPA.
@@ -164,8 +181,9 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
 @property(nonatomic,copy) NSArray<NSDictionary *> *history;
 // Test connection on the Custom model page: the typed endpoint, model and key in place of the saved ones.
 @property(nonatomic,copy) NSDictionary<NSString *,NSString *> *config;
+@property(nonatomic) BOOL voiceTurn;   // a question from the glasses; the tests on the pages are none
+@property(nonatomic) TIOHermesTask *hermesTask;
 #if TIO_APPLE_AI
-@property(nonatomic) BOOL voiceTurn;
 @property(nonatomic) BOOL configMissing;
 @property(nonatomic) BOOL appleCancelled;
 @property(nonatomic) id appleTask;
@@ -186,7 +204,40 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
 }
 - (void)cancel {self.appleCancelled=YES;SEL selector=NSSelectorFromString(@"cancel");if([self.appleTask respondsToSelector:selector])((void(*)(id,SEL))objc_msgSend)(self.appleTask,selector);self.appleTask=nil;[super cancel];}
 #endif
+// Apple on-device in place of Hermes, by the switch that does it for the Custom model.
+- (BOOL)appleAnswersHermesQuestion:(NSString *)question {
+#if TIO_APPLE_AI
+    if(TIOAppleShouldFallback(4,self.voiceTurn,[Prefs boolForKey:@"appleFallback"],YES,self.hermesTask.answer.shown.length)&&[TIOAppleModelAvailability()[@"available"] boolValue]){self.hermesTask=nil;[self startAppleQuestion:question marker:YES];return YES;}
+#endif
+    return NO;
+}
+// Whether Apple would answer now if Hermes can't be reached. Then a start that never left is not tried again, so Apple answers at once.
+- (BOOL)appleMayAnswerHermes {
+#if TIO_APPLE_AI
+    return TIOAppleShouldFallback(4,self.voiceTurn,[Prefs boolForKey:@"appleFallback"],YES,0)&&[TIOAppleModelAvailability()[@"available"] boolValue];
+#else
+    return NO;
+#endif
+}
+- (void)startHermesQuestion:(NSString *)question {
+    __weak typeof(self) weak=self;BOOL ready=HermesReady();
+    if(ready){TIOHermesRules rules=Hermes().rules;rules.noLinkEnds=[self appleMayAnswerHermes];Hermes().rules=rules;}
+    if(ready)self.hermesTask=[Hermes() ask:question update:^(TIOHermesTask *task,unsigned show,TIOHermesProblem problem){[weak hermesTask:task shows:show problem:problem question:question];}];
+    if(self.hermesTask||(!ready&&[self appleAnswersHermesQuestion:question]))return;
+    if(self.update)self.update(@"",YES,ready?HermesProblemLine(TIOHermesRejected,question):HermesLine(@"hub.mode.hermes.unset",question));
+}
+- (void)hermesTask:(TIOHermesTask *)task shows:(unsigned)show problem:(TIOHermesProblem)problem question:(NSString *)question {
+    if(problem==TIOHermesNoConnection&&[self appleAnswersHermesQuestion:question])return;
+    NSString *error=nil;
+    if(show&TIOHermesShowProblem)error=HermesProblemLine(problem,question);
+    else if(show&TIOHermesShowLater)error=HermesLine(@"hermes.later",question);
+    else if(show&TIOHermesShowLaterNoLink)error=HermesLine(@"hermes.laterNoLink",question);
+    else if(show&TIOHermesShowNeedsOK)error=HermesLine(@"hermes.needsOK",question);
+    if(self.update)self.update(task.answer.shown,(show&TIOHermesEndsTurn)!=0,error);
+}
 - (void)startQuestion:(NSString *)question {
+    // First of all: what follows sends every other mode to the Custom model's address.
+    if(self.voiceTurn&&[Prefs integerForKey:@"mode"]==4){[self startHermesQuestion:question];return;}
 #if TIO_APPLE_AI
     NSInteger appleMode=[Prefs integerForKey:@"mode"];
     if(TIOAppleShouldUseAppleMode(appleMode,self.voiceTurn)){[self startAppleQuestion:question marker:NO];return;}
@@ -321,9 +372,7 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{[self emitText:test done:YES error:nil generation:gen];});
     }else{
         _request=[TIORequest new];
-#if TIO_APPLE_AI
         _request.voiceTurn=YES;
-#endif
         __weak typeof(self) weakSelf=self;
         TIOTodoSetChatContext(listener,response);
         if(TIOFeatureOn(TIOFeature_todoCreate))_request.createTodo=^(NSString *title,void (^completion)(NSDictionary *result)){TIOTodoCreateFromTool(title,completion);};
@@ -458,7 +507,7 @@ static NSString *PageHelp(NSString *page){
     return nil;
 }
 // Answer with, as a turn would run now: whether Custom model can send (TIOCustomModelProblem, the stored endpoint, model
-// and the key TIORequest reads), the Apple model and its fallback switch decide whether the stored choice answers
+// and the key TIORequest reads), whether Hermes can (HermesReady), the Apple model and its fallback switch decide whether the stored choice answers
 // (TIOAnswerModeInEffect). A build without Apple on-device never falls back to it.
 static NSString *CustomModelProblem(void){NSString *endpoint=[Prefs stringForKey:@"endpoint"]?:@"";return TIOCustomModelProblem(endpoint,[Prefs stringForKey:@"model"]?:@"",ReadKey(endpoint));}
 static BOOL AppleModelAvailable(void){
@@ -471,8 +520,9 @@ static BOOL AppleModelAvailable(void){
 // Apple's availability is asked only when the result depends on it (TIOAnswerModeNeedsApple): asking loads the Apple
 // module, which Settings would otherwise do each time it is drawn.
 static BOOL AppleModelAvailableFor(NSInteger mode,BOOL ready,BOOL fallback){return TIOAnswerModeNeedsApple(mode,ready,fallback)&&AppleModelAvailable();}
+static BOOL AnswerModeReady(NSInteger mode){return mode==4?HermesReady():!CustomModelProblem();}
 static NSInteger AnswerModeInEffect(NSInteger mode){
-    BOOL ready=!CustomModelProblem(),fallback=[Prefs boolForKey:@"appleFallback"];
+    BOOL ready=AnswerModeReady(mode),fallback=[Prefs boolForKey:@"appleFallback"];
     return TIOAnswerModeInEffect(mode,ready,AppleModelAvailableFor(mode,ready,fallback),fallback);
 }
 // The Answer with choice that Test replies replaced, for as long as the app runs (the choice itself starts at the RayNeo
@@ -1051,8 +1101,8 @@ static NSInteger ModeBeforeTestReplies;
     else {[self performKey:key];return;}
     if (screen) [self.navigationController pushViewController:screen animated:YES];
 }
-// Answer with: the mode values are 0 RayNeo assistant, 1 the test responder (Developer > Tests), 2 Custom model and
-// 3 Apple on-device. Custom model needs a valid endpoint and its key first (CustomModelProblem): without them a turn
+// Answer with: the mode values are 0 RayNeo assistant, 1 the test responder (Developer > Tests), 2 Custom model,
+// 3 Apple on-device and 4 Hermes (not in this list yet). Custom model needs a valid endpoint and its key first (CustomModelProblem): without them a turn
 // stops before sending, so the option is greyed with what is missing. The checkmark
 // is on what answers now (AnswerModeInEffect): a stored choice that cannot work keeps its reason and loses the mark, and
 // when nothing answers, no option has it and the footer says what a question gets instead.
@@ -1078,7 +1128,7 @@ static NSInteger ModeBeforeTestReplies;
     NSInteger mode=[Prefs integerForKey:@"mode"];
     if(on){if(mode!=1)ModeBeforeTestReplies=mode;[self setAnswerMode:1];return;}
     if(mode!=1){[self.tableView reloadData];return;}   // a switch drawn before another page changed the choice
-    BOOL ready=!CustomModelProblem(),fallback=[Prefs boolForKey:@"appleFallback"];
+    BOOL ready=AnswerModeReady(ModeBeforeTestReplies),fallback=[Prefs boolForKey:@"appleFallback"];
     [self setAnswerMode:TIOAnswerModeAfterTestReplies(ModeBeforeTestReplies,ready,AppleModelAvailableFor(ModeBeforeTestReplies,ready,fallback),fallback)];
 }
 - (void)setAnswerMode:(NSInteger)i {

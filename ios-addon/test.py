@@ -661,6 +661,13 @@ test('assistant-audio',['tests/AssistantAudioTests.m','AssistantAudioCore.c'])
 test('hermes-turn',['tests/HermesTurnTests.m','HermesTurn.c'])
 test('hermes-wire',['tests/HermesWireTests.m','HermesWire.m'])
 test('hermes-client',['tests/HermesClientTests.m','HermesClient.m','HermesWire.m','HermesTurn.c'])
+# The assistant is the first part of Addon.m. It is cut out here, so the test runs the lines the app has, without the pages after them.
+_addon=(P/'Addon.m').read_text();_addon_end='// The Answer with choice that Test replies replaced'
+if _addon.count(_addon_end)!=1:raise SystemExit('hermes-assistant: Addon.m must have this comment once: '+_addon_end)
+(out/'addon-assistant.inc').write_text(_addon[:_addon.index(_addon_end)])
+catalyst_test('hermes-assistant',['tests/HermesAssistantTests.m','HermesClient.m','HermesWire.m','HermesTurn.c','Core.m','WebSearch.m','TodoProtocol.m','BrightnessCodec.m','FeatureList.m','ResearchCatalog.m',
+    'AppleAICore.m','NoNetworkTurn.m','NoNetworkTurnHost.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],
+    extra=['-I',out,'-framework','Network','-framework','NaturalLanguage','-framework','Security','-DTIO_UI_PREVIEW=1','-DTIO_APPLE_AI=1'])
 with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     root=Path(tmp)
     for name,archive in [('stock',release_stock),('candidate',args.firmware),('stock-package',stock_package)]:

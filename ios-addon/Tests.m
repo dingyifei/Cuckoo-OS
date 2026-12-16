@@ -54,23 +54,25 @@ int main(void) { @autoreleasepool {
     assert([TIOCustomModelProblem(@"",@"my-model",@"k") isEqual:@"unset"]&&[TIOCustomModelProblem(@"http://example.com/v1/chat/completions",@"my-model",@"k") isEqual:@"unset"]);
     assert([TIOCustomModelProblem(goodURL,@"",@"k") isEqual:@"unset"]&&[TIOCustomModelProblem(@"",@"",@"") isEqual:@"unset"]);
     for(NSString *problem in @[@"unset",@"noKey"]){NSString *key=[@"hub.mode.custom." stringByAppendingString:problem];assert(![TIOTextForLanguage(key,@"en") isEqual:key]&&![TIOTextForLanguage(key,@"zh") isEqual:key]);}
-    // Answer with names what answers now: 0 RayNeo assistant, 1 test replies, 2 Custom model, 3 Apple on-device, -1 an error
-    // reply only. Arguments: the stored choice, Custom model set up (TIOCustomModelProblem nil), the Apple model available,
-    // the Apple fallback on.
+    // Answer with names what answers now: 0 RayNeo assistant, 1 test replies, 2 Custom model, 3 Apple on-device, 4 Hermes, -1 an
+    // error reply only. Arguments: the stored choice, what it needs set up (Custom model: TIOCustomModelProblem nil), the Apple
+    // model available, the Apple fallback on.
     for(int ready=0;ready<2;ready++)for(int apple=0;apple<2;apple++)for(int fallback=0;fallback<2;fallback++){
         assert(TIOAnswerModeInEffect(0,ready,apple,fallback)==0&&TIOAnswerModeInEffect(1,ready,apple,fallback)==1);
         assert(TIOAnswerModeInEffect(3,ready,apple,fallback)==(apple?3:-1));
         assert(TIOAnswerModeInEffect(2,ready,apple,fallback)==(ready?2:apple&&fallback?3:-1));
+        assert(TIOAnswerModeInEffect(4,ready,apple,fallback)==(ready?4:apple&&fallback?3:-1));   // never the Custom model
         // Turning Test replies off goes back to the choice it replaced only when that choice answers by itself.
         assert(TIOAnswerModeAfterTestReplies(0,ready,apple,fallback)==0&&TIOAnswerModeAfterTestReplies(1,ready,apple,fallback)==0);
         assert(TIOAnswerModeAfterTestReplies(2,ready,apple,fallback)==(ready?2:0));
         assert(TIOAnswerModeAfterTestReplies(3,ready,apple,fallback)==(apple?3:0));
+        assert(TIOAnswerModeAfterTestReplies(4,ready,apple,fallback)==(ready?4:0));
     }
     // Apple's availability (which loads the Apple module) is asked only when the answer depends on it: for every stored
     // choice where TIOAnswerModeNeedsApple is NO the result is the same either way, and where it is YES it differs.
-    for(NSInteger mode=0;mode<5;mode++)for(int ready=0;ready<2;ready++)for(int fallback=0;fallback<2;fallback++){
+    for(NSInteger mode=0;mode<6;mode++)for(int ready=0;ready<2;ready++)for(int fallback=0;fallback<2;fallback++){
         BOOL needs=TIOAnswerModeNeedsApple(mode,ready,fallback);
-        assert(needs==(mode==3||(mode==2&&!ready&&fallback)));
+        assert(needs==(mode==3||((mode==2||mode==4)&&!ready&&fallback)));
         assert(needs==(TIOAnswerModeInEffect(mode,ready,YES,fallback)!=TIOAnswerModeInEffect(mode,ready,NO,fallback)));
         assert(needs||TIOAnswerModeAfterTestReplies(mode,ready,YES,fallback)==TIOAnswerModeAfterTestReplies(mode,ready,NO,fallback));
     }
