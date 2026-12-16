@@ -1,8 +1,9 @@
 // C40: Glasses runtime, the one page that may still ask the glasses something on a host without features. The real page
 // (TDPhoneUI.m, Mac Catalyst's UIKit), the real TDPhoneBridge.m, session and file transport and ProtocolContext.m.
-// argv: off | on. Off: opening the page sends nothing and says so; one tap on Refresh status sends one file, the status question;
+// argv: off | on | gate | look. Off: opening the page sends nothing and says so; one tap on Refresh status sends one file, the status question;
 // the language row, the wheel calibration, the collection, the integrity part and sharing are not there, and their commands do
 // not go out when the code behind them is called anyway; without an answer the page says what to do. On: the page as before C40.
+// look: the firmware wizard's look at the recovery backup (OTAWizardLook.m) and the one way to authorize, over the same real parts.
 // gate: every name is on as on 1.0.37 one day. What a tapped question's ending does to the gate, with the real memory of known glasses.
 #import "FeaturesOffHarness.h"
 #import <UIKit/UIKit.h>
@@ -17,8 +18,13 @@
 #import "NativeNavigation.h"
 #import "ExperimentalOTAFlash.h"
 #import "GlassesVersion.h"
+#import "OTAWizardLook.h"
+#import "OTAWizardModel.h"
 #include "knob_calibration.h"
+#include "backup_word.h"
 
+BOOL TIOOTAAutoUpdateDisabled(NSDictionary *prefs){(void)prefs;return YES;}
+static int Backup=-1;   // the state of the recovery backup in the next answer (TDBackupRefresh), -1: none reported
 static int Stage;NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(Stage)};}
 void TDPDiagRecord(NSString *event,NSDictionary *values){(void)event;(void)values;}
 BOOL TMMusicReply(NSDictionary *e,NSDictionary **out){(void)e;(void)out;return NO;}
@@ -44,6 +50,7 @@ static void FileDone(void){FileEnds(YES);}
 static unsigned Result;static uint8_t BuildByte=0x44;static TDCommand Asked;   // Asked: an older question to answer instead of the last one
 static void Answer(uint32_t state){
  TDCommand q=Asked.session?Asked:Last();TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_SENT|state,.detent=TK_DETENT_DEFAULT,.calibration_result=Result};memset(s.build_sha,BuildByte,32);
+ if(Backup>=0){s.extension_valid=TD_EXT_BACKUP;s.backup=(TDBackupWord){.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME|(uint32_t)Backup<<TD_BK_REFRESH_SHIFT,.items=7,.members=7,.present=7,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};}
  uint8_t raw[TD_WIRE_BYTES];CHECK(td_encode(&s,raw,sizeof raw));NSMutableString *hex=[NSMutableString new];for(NSUInteger i=0;i<sizeof raw;i++)[hex appendFormat:@"%02x",raw[i]];
  NSData *json=[[NSString stringWithFormat:@"{\"cmd\":\"turbo_diagnostics_v1\",\"payload\":{\"data\":\"%@\"}}",hex] dataUsingEncoding:NSUTF8StringEncoding];CHECK(json.length==564);
  NSMutableData *pb=[NSMutableData dataWithBytes:(uint8_t[]){8,1,16,6,26,0xb4,4} length:7];[pb appendData:json];
@@ -90,9 +97,64 @@ static void Gates(void){
  printf("PASS: the gate and the status question (%u checks)\n",Checks);
 }
 
+// What step 3 shows and allows now, with all else ready.
+static NSDictionary *Wizard(void){NSMutableDictionary *in=[TIOOTAWizardFixture(@"ready-authorize") mutableCopy];[in addEntriesFromDictionary:TIOOTALookInputs()];return TIOOTAWizardSnapshot(in);}
+static BOOL Says(NSString *key){return [[Wizard()[@"lookView"][@"text"] firstObject] isEqual:key];}
+static BOOL Can(void){return [Wizard()[@"canAuthorize"] boolValue];}
+static NSString *GoOn(void){return Wizard()[@"lookView"][@"goOn"];}
+// The flash gate as a block that counts. Returns why nothing was authorized, nil when it was.
+static int Authorized;
+static NSString *Refused(BOOL gate){
+ NSError *e=nil;int before=Authorized;BOOL ok=TIOOTALookAuthorize(^BOOL(NSError **error){Authorized++;if(!gate)*error=[NSError errorWithDomain:@"gate" code:1 userInfo:@{NSLocalizedDescriptionKey:@"the gate"}];return gate;},&e);
+ CHECK(ok==(e==nil)&&(!ok||Authorized==before+1));return ok?nil:e.localizedDescription;
+}
+static void CheckAnswers(int state){Backup=state;CHECK(!TIOOTALookCheck());CHECK(Says(@"ota.look.reading")&&!Can()&&!Wizard()[@"lookView"][@"check"]);FileDone();Answer(0);}
+static NSUInteger Stored(void){return [[[[NSUserDefaults alloc]initWithSuiteName:KnownSuite] dictionaryForKey:@"known.v1"] count];}   // what RayNeo would read after a restart
+static void Looks(void){
+ TIOGlassesKnown *memory=TIOGlassesKnown.shared;NSString *changed=TIOText(@"ota.look.changed");
+ // 1. Nothing asked, no version read: no pair to go on for. Opening the wizard asks nothing.
+ CHECK(Says(@"ota.look.none")&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);TIOOTALookGoOn();CHECK(!Can());
+ [memory versionRead:@"1.0.6.11" pair:Peer];CHECK(Says(@"ota.look.none")&&[GoOn() isEqual:@"ota.look.goOn"]&&!Can()&&[Refused(YES) isEqual:changed]&&Calls.count==0);
+ // 2. Original firmware: silent, then the owner goes on.
+ CHECK(!TIOOTALookCheck()&&Calls.count==1);FileDone();Spin(4.2);CHECK(Says(@"ota.look.silent")&&!Can());TIOOTALookGoOn();CHECK(Can());
+ // 3. The file fails: its own text, and the choice stands. A tap that can't ask says why.
+ CHECK(!TIOOTALookCheck());CHECK(!Can());FileEnds(NO);CHECK(Says(@"runtime.ask.notDelivered")&&Can());
+ Stage=1;CHECK([TIOOTALookCheck() isEqual:TIOText(@"runtime.ask.installConfirmed")]);Stage=0;
+ // 4. The answers. Verified alone settles by itself; the app left or the link changed: it has to be looked at again.
+ CheckAnswers(TD_RF_VERIFIED);CHECK(Says(@"ota.look.verified")&&Can()&&InMemory());[TDGlassesSession(NULL) invalidate];CHECK(Says(@"ota.look.stale")&&!Can()&&[Refused(YES) isEqual:changed]);
+ CheckAnswers(TD_RF_VERIFIED);CHECK(Can());TIOProtocolObserveLink(LinkEvent(NO));TIOProtocolObserveLink(LinkEvent(YES));CHECK([Refused(YES) isEqual:changed]&&Says(@"ota.look.stale"));
+ CheckAnswers(TD_RF_OLDER);CHECK(Says(@"ota.look.previous")&&[GoOn() isEqual:@"ota.look.goOnAnyway"]&&!Can());TIOOTALookGoOn();CHECK(Can());
+ CheckAnswers(-1);CHECK(Says(@"ota.look.unknown")&&!Can());   // glasses that report no backup
+ // 5. While the confirm is open an automatic question goes out, and its answer says "running": refused both times. The gate isn't asked.
+ CheckAnswers(TD_RF_VERIFIED);CHECK(Can()&&TDGlassesCapsRefresh());int asked=Authorized;CHECK([Refused(YES) isEqual:TIOText(@"ota.look.reading")]&&Wizard()[@"lookView"][@"check"]);
+ Backup=TD_RF_RUNNING;FileDone();Answer(0);CHECK([Refused(YES) isEqual:changed]&&Says(@"ota.look.running")&&!GoOn()&&Authorized==asked);
+ // 6. Stalled: the automatic answer leaves "Go on" as it was, a tapped one takes it. A tap on an open automatic question counts as tapped.
+ CheckAnswers(TD_RF_VERIFIED);CHECK(TDGlassesCapsRefresh());Backup=TD_RF_STALLED;FileDone();Answer(0);CHECK(Says(@"ota.look.stalled")&&[GoOn() isEqual:@"ota.look.goOn"]);
+ NSUInteger calls=Calls.count;CHECK(TDGlassesCapsRefresh()&&!TIOOTALookCheck()&&Calls.count==calls+1&&!Wizard()[@"lookView"][@"check"]);FileDone();Answer(0);CHECK(Says(@"ota.look.stalled")&&!GoOn());
+ // 7. "Blocked" names no backup and doesn't get old.
+ CheckAnswers(TD_RF_VERIFIED);CHECK(!TIOOTALookCheck());FileDone();Result=TK_BLOCKED;Backup=-1;Answer(0);Result=TK_OK;CHECK(Says(@"ota.look.blocked")&&!GoOn());[TDGlassesSession(NULL) invalidate];CHECK(Says(@"ota.look.blocked"));
+ // 8. The version was read from another pair last: that pair has no look, and it isn't the one connected.
+ CheckAnswers(TD_RF_VERIFIED);[memory versionRead:@"1.0.6.11" pair:@"glasses-2"];CHECK(Says(@"ota.look.none")&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);
+ TIOOTALookGoOn();CHECK([Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);[memory versionRead:@"1.0.6.11" pair:Peer];
+ // 9. The gate refuses: its text, and the memory stays. It authorizes: every pair is gone, also for a new reader.
+ CheckAnswers(TD_RF_VERIFIED);[memory answered:@"glasses-2" build:[@"" stringByPaddingToLength:64 withString:@"5" startingAtIndex:0] tapped:YES linkSeen:YES];CHECK(Stored()==2);
+ CHECK([Refused(NO) isEqual:@"the gate"]&&Stored()==2&&TIOGlassesOpen());CHECK(!Refused(YES)&&Stored()==0&&!TIOGlassesOpen());
+ // 10. Glasses that answered before and are silent now.
+ CHECK(!TIOOTALookCheck());FileDone();Spin(4.2);CHECK(Says(@"ota.look.silentKnown"));
+ // 11. The file never ends. Once that stands on the page the asked pair is forgotten; nothing can be authorized until the file ends.
+ CheckAnswers(TD_RF_VERIFIED);CHECK(InMemory()&&!TIOOTALookCheck());TIOOTALookStuckShown();CHECK(InMemory());Spin(16.5);CHECK(Says(@"ota.look.onItsWay")&&!Can()&&InMemory()&&[Refused(YES) isEqual:TIOText(@"ota.look.onItsWay")]);
+ TIOOTALookStuckShown();CHECK(!InMemory());FileDone();CHECK(Says(@"ota.look.stale"));
+ // 12. Something still ran when the gate closed: that comes before everything, also before a good answer, until RayNeo is opened again.
+ CheckAnswers(TD_RF_VERIFIED);CHECK(Can());TIOGlassesSetBusyCheck(^BOOL{return YES;});Known(NO);CHECK(Says(@"ota.look.busy")&&!Can()&&!GoOn()&&[Refused(YES) isEqual:TIOText(@"ota.look.busy")]);
+ // 13. The 1.0.21 app has no look: the gate alone decides there.
+ Gate=NO;asked=Authorized;CHECK([TIOOTALookInputs() isEqual:@{@"lookNeeded":@NO}]&&Can()&&!Wizard()[@"lookView"]&&!Refused(YES)&&Authorized==asked+1);
+ printf("PASS: the wizard's look and the one way to authorize (%u checks)\n",Checks);
+}
+
 int main(int argc,char **argv){@autoreleasepool{
- CHECK(argc==2&&(!strcmp(argv[1],"off")||!strcmp(argv[1],"on")||!strcmp(argv[1],"gate")));Features=strcmp(argv[1],"off")!=0;Gate=!strcmp(argv[1],"gate");
+ CHECK(argc==2&&(!strcmp(argv[1],"off")||!strcmp(argv[1],"on")||!strcmp(argv[1],"gate")||!strcmp(argv[1],"look")));Features=strcmp(argv[1],"off")!=0;BOOL look=!strcmp(argv[1],"look");Gate=look||!strcmp(argv[1],"gate");
  TIOSetUILanguageOverride(@"en");StockConnects();
+ if(look){Looks();return 0;}
  Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];[Page viewWillAppear:NO];Spin(1.3);   // its refresh timer runs once
  TDRuntimeSession *runtime=[Page valueForKey:@"runtime"];TDPhoneRun *run=[Page valueForKey:@"run"];
  if(Gate){Gates();return 0;}

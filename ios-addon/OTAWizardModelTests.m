@@ -16,15 +16,16 @@ static NSDictionary *Changed(NSDictionary *base, NSString *section, NSString *ke
 
 static void CheckFixtures(void) {
     NSArray<NSString *> *names = @[@"unavailable",@"missing-key",@"auto-on",@"ready-download",
-        @"download-open",@"stale-version",@"ready-authorize",@"authorized",@"installing",@"failed",@"full-directory",@"installer-read",@"installer-b"];
-    NSArray<NSNumber *> *phases = @[@0,@1,@1,@1,@1,@1,@1,@2,@3,@4,@1,@1,@1];
-    NSArray<NSNumber *> *steps = @[@0,@1,@1,@2,@2,@3,@3,@3,@3,@3,@2,@3,@3]; // 0 means no step assertion.
-    NSArray<NSNumber *> *download = @[@NO,@YES,@YES,@YES,@YES,@YES,@YES,@NO,@NO,@NO,@YES,@YES,@YES];
-    NSArray<NSNumber *> *continueFromCheck = @[@NO,@NO,@NO,@YES,@YES,@YES,@YES,@NO,@NO,@NO,@YES,@YES,@YES];
-    NSArray<NSNumber *> *authorize = @[@NO,@NO,@NO,@NO,@NO,@NO,@YES,@NO,@NO,@NO,@NO,@NO,@NO];
+        @"download-open",@"stale-version",@"ready-authorize",@"authorized",@"installing",@"failed",@"full-directory",@"installer-read",@"installer-b",
+        @"look-check",@"look-previous",@"look-busy"];
+    NSArray<NSNumber *> *phases = @[@0,@1,@1,@1,@1,@1,@1,@2,@3,@4,@1,@1,@1,@1,@1,@1];
+    NSArray<NSNumber *> *steps = @[@0,@1,@1,@2,@2,@3,@3,@3,@3,@3,@2,@3,@3,@3,@3,@3]; // 0 means no step assertion.
+    NSArray<NSNumber *> *download = @[@NO,@YES,@YES,@YES,@YES,@YES,@YES,@NO,@NO,@NO,@YES,@YES,@YES,@YES,@YES,@YES];
+    NSArray<NSNumber *> *continueFromCheck = @[@NO,@NO,@NO,@YES,@YES,@YES,@YES,@NO,@NO,@NO,@YES,@YES,@YES,@YES,@YES,@YES];
+    NSArray<NSNumber *> *authorize = @[@NO,@NO,@NO,@NO,@NO,@NO,@YES,@NO,@NO,@NO,@NO,@NO,@NO,@NO,@NO,@NO];
     NSArray<NSString *> *hubKeys = @[@"ota.hub.unavailable",@"ota.hub.ready",@"ota.hub.ready",
         @"ota.hub.ready",@"ota.hub.download",@"ota.hub.ready",@"ota.hub.ready",
-        @"ota.hub.authorized",@"ota.hub.installing",@"ota.hub.failed",@"ota.hub.ready",@"ota.hub.ready",@"ota.hub.ready"];
+        @"ota.hub.authorized",@"ota.hub.installing",@"ota.hub.failed",@"ota.hub.ready",@"ota.hub.ready",@"ota.hub.ready",@"ota.hub.ready",@"ota.hub.ready",@"ota.hub.ready"];
     assert([TIOOTAWizardFixtureNames() isEqualToArray:names]);
     for (NSUInteger i = 0; i < names.count; i++) {
         NSDictionary *inputs = TIOOTAWizardFixture(names[i]);
@@ -411,6 +412,11 @@ static void CheckLook(void) {
         assert(TIOOTAWizardLookSettled(Do(Do(look, @"goOn"), @"silent"), @"A") == !running);
     }
     assert([Do(Do(nil, @"silent"), @"stale")[@"row"] isEqual:@"silent"]);
+    // The question didn't arrive: as "not checked", under its own text. It tells as little as no answer, so a choice outlives both.
+    NSDictionary *lost = Do(nil, @"notDelivered"), *lostView = TIOOTAWizardLookView(lost, YES);
+    assert([lostView[@"text"] isEqual:@[@"runtime.ask.notDelivered"]] && [lostView[@"goOn"] isEqual:check] && [lostView[@"check"] isEqual:@"ota.look.again"] && [lostView[@"settled"] isEqual:@NO]);
+    assert([Do(lost, @"stale") isEqual:lost] && !Offered(Do(Answer(nil, @"running", NO), @"notDelivered")) && !TIOOTAWizardLookSettled(Do(Do(Answer(nil, @"previous", YES), @"goOn"), @"notDelivered"), @"A"));
+    for (NSArray *pair in @[@[@"silent", @"notDelivered"], @[@"notDelivered", @"silent"]]) assert(TIOOTAWizardLookSettled(Do(Do(Do(nil, pair[0]), @"goOn"), pair[1]), @"A"));
 
     // "Go on" stays away after running, stalled or blocked until a better answer. No answer and an old answer are none.
     for (NSString *word in @[@"running", @"stalled", @"blocked"]) {
@@ -464,6 +470,7 @@ static void CheckLook(void) {
 static void CheckLookInSnapshot(void) {
     NSDictionary *good = Answer(nil, @"verified", YES);
     for (NSString *name in TIOOTAWizardFixtureNames()) {
+        if ([name hasPrefix:@"look-"]) continue;   // these have a look of their own
         NSDictionary *base = TIOOTAWizardFixture(name), *plain = TIOOTAWizardSnapshot(base);
         assert(!plain[@"lookView"]);
         NSMutableDictionary *inputs = [base mutableCopy];
@@ -497,6 +504,15 @@ static void CheckLookInSnapshot(void) {
     inputs[@"lookDevice"] = @"A"; inputs[@"look"] = TIOOTAWizardLookNext(Answer(nil, @"running", NO), Event(@"B", @"answer", @"verified", NO));
     NSDictionary *lost = TIOOTAWizardSnapshot(inputs);
     assert(![lost[@"canAuthorize"] boolValue] && !lost[@"lookView"][@"goOn"] && [lost[@"lookView"][@"text"] isEqual:(@[@"ota.look.stale", @"ota.look.wayOut"])]);
+    // What stands before the look closes Authorize over the best one and offers no way on. Only an automatic question can be taken over.
+    inputs[@"look"] = good; assert([TIOOTAWizardSnapshot(inputs)[@"canAuthorize"] boolValue]);
+    for (id hold in @[@"busy", @"stuck", @"asking", @"askingSelf", @"strange"]) {
+        inputs[@"lookHold"] = hold;
+        NSDictionary *s = TIOOTAWizardSnapshot(inputs), *view = s[@"lookView"];
+        assert(![s[@"canAuthorize"] boolValue] && [view isEqual:TIOOTAWizardLookHold(hold)] && [view[@"text"] count] == 1 && !view[@"goOn"] && [view[@"settled"] isEqual:@NO]);
+        assert((view[@"check"] != nil) == [hold isEqual:@"askingSelf"]);
+    }
+    [inputs removeObjectForKey:@"lookHold"];
     inputs[@"look"] = Do(nil, @"silent"); inputs[@"lookKnown"] = @YES;
     assert([TIOOTAWizardSnapshot(inputs)[@"lookView"][@"text"] isEqual:@[@"ota.look.silentKnown"]]);
 }
@@ -504,7 +520,7 @@ static void CheckLookInSnapshot(void) {
 // Every text the look can show is there in both languages, and the way out names its button as the button does.
 static void CheckLookTexts(void) {
     NSMutableSet<NSString *> *keys = [NSMutableSet setWithObject:@"ota.look.title"];
-    NSMutableArray<NSDictionary *> *looks = [@[@{}, Do(nil, @"silent"), Do(Answer(nil, @"verified", YES), @"stale")] mutableCopy];
+    NSMutableArray<NSDictionary *> *looks = [@[@{}, Do(nil, @"silent"), Do(nil, @"notDelivered"), Do(Answer(nil, @"verified", YES), @"stale")] mutableCopy];
     for (NSString *word in @[@"verified", @"previous", @"incomplete", @"unknown", @"running", @"stalled", @"blocked"])
         for (NSNumber *tapped in @[@NO, @YES]) [looks addObject:Answer(nil, word, tapped.boolValue)];
     for (NSDictionary *look in looks) for (NSNumber *known in @[@NO, @YES]) {
@@ -513,7 +529,9 @@ static void CheckLookTexts(void) {
         if (view[@"goOn"]) [keys addObject:view[@"goOn"]];
         if (view[@"confirm"]) [keys addObjectsFromArray:view[@"confirm"]];
     }
-    assert(keys.count == 21);
+    for (NSString *hold in @[@"busy", @"stuck", @"asking"]) [keys addObjectsFromArray:TIOOTAWizardLookHold(hold)[@"text"]];
+    [keys addObject:TIOOTAWizardLookHold(@"strange")[@"text"][0]];
+    assert(keys.count == 26);
     for (NSString *language in @[TIOLangEnglish, TIOLangChinese]) {
         NSMutableSet *texts = [NSMutableSet set];
         for (NSString *key in keys) { NSString *text = TIOTextForLanguage(key, language); assert(text.length && ![text isEqual:key]); [texts addObject:text]; }

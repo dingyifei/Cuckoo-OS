@@ -33,6 +33,8 @@
  * question elsewhere. */
 static BOOL Tools(void){return TIOFeatureOn(TIOFeature_runtimeTools)&&TIOGlassesOpen();}
 static BOOL Passes(NSData *packet){TDCommand q;return Tools()?td_command_decode(packet.bytes,packet.length,&q):TDStatusQuestion(packet);}
+static void(^Told)(NSString *,TDStatusEnding,BOOL);
+void TDGlassesSetEnded(void(^ended)(NSString *pair,TDStatusEnding ending,BOOL tapped)){Told=[ended copy];}
 @implementation TDDriver
 - (instancetype)init{if((self=[super init])){
  _peer=[TIOProtocolConnectedDevice() copy]?:@"";_store=[[TDPhoneStore alloc]initWithBuild:0 device:_peer];NSString *peer=_peer;
@@ -50,6 +52,7 @@ static BOOL Passes(NSData *packet){TDCommand q;return Tools()?td_command_decode(
  _runtime.open=^BOOL{return TIOGlassesOpen();};
  /* What the memory of known glasses learns from a question; the other endings tell it nothing. */
  _runtime.ended=^(TDStatusEnding ending,NSString *build,BOOL tapped){
+  if(Told)Told(peer,ending,tapped);   /* first: the wizard wants to know whether the glasses were known */
   if(!TIOHostAsksFirst())return;
   if(ending==TDStatusAnswered&&build)[TIOGlassesKnown.shared answered:peer build:build tapped:tapped linkSeen:TIOProtocolLinkState()!=TIOProtocolLinkUnknown];
   else if(ending==TDStatusSilent)[TIOGlassesKnown.shared silent:peer tapped:tapped];

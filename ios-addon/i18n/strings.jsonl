@@ -1068,7 +1068,7 @@
 {"key":"ota.info.title","en":"About firmware install","zh":"关于固件安装"}
 {"key":"ota.install.after","en":"When the glasses have reconnected, close RayNeo completely and open it again.","zh":"眼镜重新连接后，请彻底关闭 RayNeo 再重新打开。"}
 {"key":"ota.install.after.any","en":"When the glasses have restarted and reconnected, close RayNeo completely and open it again.","zh":"眼镜重启并重新连接后，请完全关闭 RayNeo，再重新打开。"}
-{"key":"ota.install.after.recorder","en":"When the glasses restart, leave RayNeo open until they have reconnected.","zh":"眼镜重启后，请保持 RayNeo 打开，直到眼镜重新连接。"}
+{"key":"ota.install.after.recorder","en":"When the glasses restart, leave RayNeo open until they have reconnected. Then close RayNeo completely, open it again and tap Refresh status once in Glasses runtime.","zh":"眼镜重启后，请保持 RayNeo 打开，直到眼镜重新连接。然后完全关闭并重新打开 RayNeo，并在“眼镜运行状态”中点按一次“刷新状态”。"}
 {"key":"ota.install.again","en":"Not authorized yet. Tap Authorize install.","zh":"尚未重新授权。请点“授权安装”。"}
 {"key":"ota.install.authorize","en":"Authorize install","zh":"授权安装"}
 {"key":"ota.install.authorized","en":"Authorized · tap Start install in RayNeo","zh":"已授权 · 在 RayNeo 点开始安装"}
@@ -2964,6 +2964,10 @@
 {"key":"hub.ask.without","en":"Open without the glasses","zh":"不使用眼镜，直接打开"}
 {"key":"hub.ask.card","en":"Ask these glasses once to use Cuckoo OS functions","zh":"询问一次这副眼镜，即可使用 咕咕OS 功能"}
 {"key":"hub.ask.other","en":"The glasses answered, but not with Cuckoo OS firmware.","zh":"眼镜已回答，但运行的不是 咕咕OS 固件。"}
+{"key":"ota.look.reading","en":"Reading status…","zh":"正在读取状态…"}
+{"key":"ota.look.onItsWay","en":"The question is still on its way. Close RayNeo completely and open it again, then choose again.","zh":"问题仍在发送中。请完全关闭并重新打开 RayNeo，然后重新选择。"}
+{"key":"ota.look.busy","en":"A focus timer, navigation, music or an app command was still running when Cuckoo OS stopped knowing these glasses. End it on the glasses. Then close RayNeo completely, open it again and check again.","zh":"咕咕OS 不再识别这副眼镜时，专注计时、导航、音乐或应用命令仍在运行。请先在眼镜上结束它，然后完全关闭并重新打开 RayNeo，再次检查。"}
+{"key":"ota.look.changed","en":"The recovery backup has to be checked again.","zh":"需要重新检查恢复备份。"}
 {"key":"ota.package.stockOnlyNote","en":"This build holds only RayNeo's firmware and no TMG, so there is no way back to Cuckoo OS in it. The recovery backup on the glasses stays TMG26's.","zh":"此安装包只含 RayNeo 原厂固件，不含 TMG，因此无法用它恢复 咕咕OS 固件。眼镜上的恢复备份仍是 TMG26 的。"}
 {"key":"ota.folder.title","en":"RayNeo's download folder","zh":"RayNeo 下载文件夹"}
 {"key":"ota.folder.unexpected","en":"Files that don't belong to this build: %@. Don't install: it would be refused. Nothing was deleted. Tap Export logs on the Wire log page, send us the log, and wait for our answer.","zh":"有不属于此安装包的文件：%@。请勿安装，安装会被拒绝。未删除任何文件。请在“通信记录”页面点“导出日志”，把日志发给我们并等待答复。"}

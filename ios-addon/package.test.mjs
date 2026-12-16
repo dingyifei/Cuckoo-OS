@@ -638,13 +638,15 @@ function checkSenders(text){
  // The gate: glasses that aren't known are there for nobody but these files. One place closes it, and only answers and deletions in the
  // memory of known glasses move it.
  assert.match(text.get('ProtocolContext.m'),/\nNSString \*TIOProtocolDevice\(void\)\{return TIOGlassesOpen\(\)\?TIOProtocolConnectedDevice\(\):nil;\}\n/);
- assert.deepEqual(names(/\bTIOProtocolConnectedDevice\(/),['Addon.m','FlashDumpUI.m','GlassesVersion.m','ProtocolContext.h','ProtocolContext.m','TDPhoneBridge.m']);
+ assert.deepEqual(names(/\bTIOProtocolConnectedDevice\(/),['Addon.m','FlashDumpUI.m','GlassesVersion.m','OTAWizardLook.m','ProtocolContext.h','ProtocolContext.m','TDPhoneBridge.m']);
  assert.deepEqual(lines(/\bTIOProtocolConnectedDevice\(/)['Addon.m'],2);assert.match(text.get('FlashDumpUI.m'),/ dump\.peer=\^NSString \*\{return [^}]*:TIOProtocolDevice\(\);\};[\s\S]* reader\.peer=\^NSString \*\{return [^}]*:TIOProtocolConnectedDevice\(\);\};/,'FlashDumpUI.m: the copy takes known glasses only');   // the hub's card and its question; the installer reading, not the copy
- assert.deepEqual(names(/\bTIOGlassesKnown\.shared (answered|silent|known):/),['ProtocolContext.m','TDPhoneBridge.m']);
- // The tapped question passes the closed gate. Three taps start it: Glasses runtime's, the hub's and the installer reading's. The session's own -ask has one caller.
- assert.deepEqual(names(/\bTDGlassesAsk\(/),['Addon.m','InstallerCheck.m','TDPhoneBridge.h','TDPhoneBridge.m','TDPhoneUI.m']);
+ assert.deepEqual(names(/\bTIOGlassesKnown\.shared (answered|silent|known):/),['OTAWizardLook.m','ProtocolContext.m','TDPhoneBridge.m']);
+ // The tapped question passes the closed gate. Four taps start it: Glasses runtime's, the hub's, the wizard's look and the installer reading's. The session's own -ask has one caller.
+ assert.deepEqual(names(/\bTDGlassesAsk\(/),['Addon.m','InstallerCheck.m','OTAWizardLook.m','TDPhoneBridge.h','TDPhoneBridge.m','TDPhoneUI.m']);
  assert.deepEqual(names(/\bruntime ask\]/),['TDPhoneBridge.m','TDPhoneUI.m']);assert.match(text.get('TDPhoneUI.m'),/if\(self\.preview\)\{\(void\)\[self\.runtime ask\];return;\}/);
  assert.deepEqual(names(/\bTIOOTAFlashAuthorize\(/),['ExperimentalOTAFlash.h','ExperimentalOTAFlash.m','ExperimentalOTAUI.m']);
+ // One line authorizes, through the look, which also empties the memory.
+ assert.deepEqual(lines(/\bTIOOTAFlashAuthorize\(/)['ExperimentalOTAUI.m'],1);assert.match(text.get('ExperimentalOTAUI.m'),/\n    Authorize=\^BOOL\(NSError \*\*error\)\{ return TIOOTALookAuthorize\(\^BOOL\(NSError \*\*e\)\{return TIOOTAFlashAuthorize\(e\);\},error\); \};\n/);
  // Speech is no exception (Addon.m links in no test): no stop, no new turn and no stop without a network for glasses that aren't known.
  const addon=text.get('Addon.m');assert.match(addon,/- \(BOOL\)exitVoice \{\n\s*if\(!VoiceExitReady\|\|!TIOGlassesOpen\(\)\)return NO;/);
  assert.match(addon,/if\(_ownsTurn\)return YES;\n\s*if\(!TIOGlassesOpen\(\)\)return NO;/);assert.match(addon,/state\.stopHost=\[Prefs boolForKey:@"noNetworkStopHost"\]&&TIOGlassesOpen\(\);/);

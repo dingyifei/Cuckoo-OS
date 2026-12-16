@@ -7,6 +7,7 @@
 #import "GlassesVersion.h"
 #import "OTAWizardModel.h"
 #import "InstallerCheck.h"
+#import "OTAWizardLook.h"
 #import "HostCompatibility.h"
 #import "ResearchUI.h"
 #import "TIODesign.h"
@@ -149,15 +150,16 @@ static NSArray<NSString *> *ContinueChecks(void) { return @[@"package",@"source"
 @implementation TIOOTAWizard
 + (void)initialize {
     if (self!=TIOOTAWizard.class) return;
-    Inputs=^{ return @{@"installer":@{@"stand":@(TIOInstallerCheckStand()),@"text":TIOInstallerCheckText()},@"flash":TIOOTAFlashStatus()?:@{},@"feed":TIOExperimentalOTAFeedStatus()?:@{},
+    Inputs=^{ NSMutableDictionary *in=[@{@"installer":@{@"stand":@(TIOInstallerCheckStand()),@"text":TIOInstallerCheckText()},@"flash":TIOOTAFlashStatus()?:@{},@"feed":TIOExperimentalOTAFeedStatus()?:@{},
 #if TIO_WIRE_LOG
                        @"recordAtLaunch":@(TIOWireLogAutoStartEnabled()),
 #endif
-                       @"guard":TIOOTAGuardStatus()?:@{},@"prefs":NSUserDefaults.standardUserDefaults.dictionaryRepresentation?:@{}}; };
+                       @"guard":TIOOTAGuardStatus()?:@{},@"prefs":NSUserDefaults.standardUserDefaults.dictionaryRepresentation?:@{}} mutableCopy];
+                       [in addEntriesFromDictionary:TIOOTALookInputs()];return in; };
     RefreshReport=^{ TIORefreshExperimentalOTAReport(); };
     OpenDownload=^BOOL(NSError **error){ return TIOBeginExperimentalOTAPreparation(error); };
     CloseDownload=^{ TIOCancelExperimentalOTAPreparation(); };
-    Authorize=^BOOL(NSError **error){ return TIOOTAFlashAuthorize(error); };
+    Authorize=^BOOL(NSError **error){ return TIOOTALookAuthorize(^BOOL(NSError **e){return TIOOTAFlashAuthorize(e);},error); };
     Revoke=^BOOL{ return TIOOTAFlashCancel(); };
     DisableAuto=^BOOL{ return TIOOTAFlashDisableAutoUpdate(); };
     // The package's own ZIP in the store (named by its SHA-256), or its fixed bundle resource copied there; each is
@@ -476,8 +478,8 @@ static NSString *InfoBody(void) {
     NSMutableArray *groups=[NSMutableArray array];
     for (NSDictionary *section in self.checkSections) [groups addObject:[NSString stringWithFormat:@"%@:%@:%@",section[@"title"]?:@"",[section[@"rows"] componentsJoinedByString:@","],section[@"footer"]?:@""]];
     NSString *rows=[self listsChecks]?[groups componentsJoinedByString:@"|"]:[NSString stringWithFormat:@"%lu",(unsigned long)[self rowCount]];
-    // The installer row shows its whole reason, so a longer one needs a new height.
-    return [NSString stringWithFormat:@"%ld|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingFormat:@"|%@|%@",self.snapshot[@"installText"],[self.snapshot[@"folderText"] stringByAppendingString:self.snapshot[@"alreadyRuns"]]]];
+    // The installer row and the look show their whole text, so a longer one needs a new height.
+    return [NSString stringWithFormat:@"%ld|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingFormat:@"|%@|%@|%@",[self lookText],self.snapshot[@"installText"],[self.snapshot[@"folderText"] stringByAppendingString:self.snapshot[@"alreadyRuns"]]]];
 }
 
 - (NSString *)keyAt:(NSIndexPath *)path {
@@ -605,6 +607,12 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
     [self runChecksIfNeeded];
 }
 
+// "Go on" stands there once the version is read, because the choice is about those glasses, and until it is made.
+- (NSString *)goOn {
+    NSDictionary *view=[self look];
+    return [view[@"settled"] boolValue]||[self.snapshot[@"version"] integerValue]!=TIOOTACheckOK?nil:view[@"goOn"];
+}
+
 - (void)updateButtons {
     NSDictionary *s=self.snapshot;
     BOOL unavailable=[s[@"phase"] integerValue]==TIOOTAPhaseUnavailable;
@@ -630,6 +638,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             primaryTitle=TIOText(@"common.goRayNeo");primaryEnabled=YES;
         }
         if (stage==1) secondaryTitle=TIOText(@"ota.install.revoke");
+        else if ([self goOn]) secondaryTitle=TIOText([self goOn]);
     }
     // "Fix the items above" only while step 1 lists something for the user to fix; otherwise the card says why.
     BOOL showReason=self.step==1 && !primaryEnabled && [self needCount]>0 && ![s[@"lastingStops"] count];
@@ -661,9 +670,25 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
 - (NSArray<NSString *> *)installRows {
     NSMutableArray *rows=[NSMutableArray arrayWithObjects:@"version",@"directory",nil];
     if ([self.snapshot[@"installerNeeded"] boolValue]) [rows addObject:@"installer"];
+    if ([self look]) [rows addObject:@"look"];
     [rows addObject:@"session"];
     if ([self.snapshot[@"stage"] integerValue]>=1) [rows addObject:@"after"];
     return rows;
+}
+// The recovery backup, before anything is authorized; nil where the host doesn't ask.
+- (NSDictionary *)look { return [self.snapshot[@"stage"] integerValue]==0?self.snapshot[@"lookView"]:nil; }
+- (NSString *)lookText {
+    NSMutableArray *lines=[NSMutableArray array];for (NSString *key in [self look][@"text"]) [lines addObject:TIOText(key)];
+    return [lines componentsJoinedByString:@"\n"];
+}
+// With its whole text, as the installer reading. "Go on" is the page's second button.
+- (void)configureLook:(UITableViewCell *)cell {
+    NSDictionary *view=[self look];NSString *text=[self lookText],*hold=view[@"hold"];
+    if (view[@"check"] && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(view[@"check"]) identifier:@"ota-fix-look" tag:7];
+    cell.accessibilityIdentifier=@"ota-check-look";
+    [self finishCell:cell title:TIOText(@"ota.look.title") detail:text state:[view[@"settled"] boolValue]?TIOOTACheckOK:[hold hasPrefix:@"asking"]?TIOOTACheckPending:TIOOTACheckAction];
+    cell.detailTextLabel.text=text;
+    if ([hold isEqual:@"stuck"] && !FixtureMode) TIOOTALookStuckShown();
 }
 // With its whole reason: what to do now stands only there.
 - (void)configureInstaller:(UITableViewCell *)cell {
@@ -853,6 +878,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
         NSArray<NSString *> *rows=[self installRows];NSString *key=row<(NSInteger)rows.count?rows[row]:nil;
         if (!key) return;
         if ([key isEqual:@"installer"]) { [self configureInstaller:cell];return; }
+        if ([key isEqual:@"look"]) { [self configureLook:cell];return; }
         if ([key isEqual:@"version"]) {
             title=TIOText(@"ota.check.version");state=[s[@"version"] integerValue];
             detail=[self versionStatus];
@@ -1059,6 +1085,9 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
     } else if (sender.tag==5 || sender.tag==6) {   // what the button said, not what would fit by now
         if (!FixtureMode) { if (sender.tag==5) TIOInstallerCheckRead(); else TIOInstallerCheckStop(); }
         [self refreshSnapshot];
+    } else if (sender.tag==7) {
+        NSString *why=FixtureMode?nil:TIOOTALookCheck();[self refreshSnapshot];
+        if (why) TIONotice(self,TIOText(@"ota.look.title"),why);
     }
 #if TIO_WIRE_LOG
     // The same question as the switch on the Wire log page. It changes the next launch, not the recording now.
@@ -1138,6 +1167,11 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
     } else if ([downloadAction isEqual:@"continue"]) {
         if (self.packageBusy || self.directoryBusy) return;
         self.step=3;self.choseStep=YES;[self refreshSnapshot];
+    } else if (self.step==3 && [self goOn]) {
+        NSArray<NSString *> *confirm=[self look][@"confirm"];dispatch_block_t go=^{ if (!FixtureMode) TIOOTALookGoOn();[self refreshSnapshot]; };
+        if (!confirm.count) { go();return; }   // "Go on anyway": the row is the warning already
+        NSMutableArray *message=[NSMutableArray array];for (NSUInteger i=1;i<confirm.count;i++) [message addObject:TIOText(confirm[i])];
+        TIOConfirm(self,TIOText(confirm[0]),[message componentsJoinedByString:@"\n\n"],TIOText([self goOn]),YES,go);
     } else if (self.step==3 && [self.snapshot[@"stage"] integerValue]==1) {
         [self runAction:^BOOL(__unused NSError **error){return Revoke();} completion:^(BOOL ok,__unused NSError *error){
             if (ok) TIONotice(self,TIOText(@"ota.install.revoked"),nil);

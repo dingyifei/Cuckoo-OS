@@ -67,6 +67,9 @@ NSString *TDStatusEndingText(TDStatusEnding ending);
  * and for an answer after a lost link. tapped: the owner asked for it. */
 @property(nonatomic,copy) void(^ended)(TDStatusEnding ending,NSString *build,BOOL tapped);
 @property(nonatomic,readonly) TDStatusEnding ending;
+@property(nonatomic,readonly) BOOL tapped;        /* the owner asked the open or last status question */
+@property(nonatomic,readonly) BOOL fileOverdue;   /* a command's file is under way for longer than TDStatusFileSeconds */
+@property(nonatomic,readonly) NSString *peer;     /* the glasses this session asks */
 - (BOOL)beginCalibration;
 - (void)finishCalibration;
 - (void)cancelCalibration;

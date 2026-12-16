@@ -9,7 +9,7 @@ from pathlib import Path
 FIXTURES = (
     'unavailable', 'missing-key', 'auto-on', 'ready-download', 'download-open',
     'stale-version', 'ready-authorize', 'authorized', 'installing', 'failed',
-    'full-directory', 'installer-read', 'installer-b',
+    'full-directory', 'installer-read', 'installer-b', 'look-check', 'look-previous', 'look-busy',
 )
 # Step 1 opened from the step strip in fixtures that start on a later step: name -> (fixture, passed checks opened).
 STEP_ONE_VIEWS = {
@@ -46,6 +46,9 @@ EXPECTED_OTA = {
     'full-directory': (2, True),
     'installer-read': (3, False),
     'installer-b': (3, False),
+    'look-check': (3, False),
+    'look-previous': (3, False),
+    'look-busy': (3, False),
     'step1-stale-version': (1, True),
     'step1-failed': (1, False),
     'step1-passed': (1, True),

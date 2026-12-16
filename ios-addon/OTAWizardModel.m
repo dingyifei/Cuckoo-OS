@@ -123,7 +123,7 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     BOOL canContinue = canDownload && autoUpdate == TIOOTACheckOK;
     BOOL canAuthorize = canContinue && version == TIOOTACheckOK && directory == TIOOTACheckOK && installer == TIOOTACheckOK && stage == 0;
     BOOL lookNeeded = source[@"lookNeeded"] && ![source[@"lookNeeded"] isEqual:@NO];
-    canAuthorize = canAuthorize && (!lookNeeded || TIOOTAWizardLookSettled(source[@"look"], source[@"lookDevice"]));
+    canAuthorize = canAuthorize && (!lookNeeded || (!source[@"lookHold"] && TIOOTAWizardLookSettled(source[@"look"], source[@"lookDevice"])));
     // On the full host the stock firmware page offers an update only while the loopback feed serves one,
     // that is while the download window is open. A stock OTA folder left by an earlier flash passes the
     // directory check but does not make the page offer anything, so step 2 is never skipped there.
@@ -154,7 +154,7 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         @"stop": @(stop), @"stopKinds": stopKinds, @"lastingStops": lastingStops, @"stopMessage": [firstMessage isKindOfClass:NSString.class] ? firstMessage : @""
     } mutableCopy];
     if (lookNeeded) {
-        snapshot[@"lookView"] = TIOOTAWizardLookView(LookFor(Dictionary(source[@"look"]), source[@"lookDevice"]), [source[@"lookKnown"] isEqual:@YES]);
+        snapshot[@"lookView"] = source[@"lookHold"] ? TIOOTAWizardLookHold(source[@"lookHold"]) : TIOOTAWizardLookView(LookFor(Dictionary(source[@"look"]), source[@"lookDevice"]), [source[@"lookKnown"] isEqual:@YES]);
     }
     // Whether the recorder starts again by itself when RayNeo AI is closed during an install. Anything but a plain YES is off.
     id atLaunch = source[@"recordAtLaunch"];
@@ -226,7 +226,7 @@ NSString *TIOOTAFormatClock(NSInteger seconds) {
 NSArray<NSString *> *TIOOTAWizardFixtureNames(void) {
     return @[@"unavailable", @"missing-key", @"auto-on", @"ready-download", @"download-open",
              @"stale-version", @"ready-authorize", @"authorized", @"installing", @"failed", @"full-directory",
-             @"installer-read", @"installer-b"];
+             @"installer-read", @"installer-b", @"look-check", @"look-previous", @"look-busy"];
 }
 
 NSDictionary *TIOOTAWizardFixture(NSString *name) {
@@ -244,9 +244,11 @@ NSDictionary *TIOOTAWizardFixture(NSString *name) {
     BOOL fullHostDirectory = [name isEqualToString:@"full-directory"];
     // Stock 1.0.7.22 for glasses on 1.0.6.11, all but the installer reading done: not read yet, or copy B.
     BOOL installerRead = [name isEqualToString:@"installer-read"], installerB = [name isEqualToString:@"installer-b"];
+    // On a host that asks first: the backup not looked at, an older one, and something left running on the glasses.
+    BOOL look = [name hasPrefix:@"look-"];
     NSInteger stage = authorized ? 1 : installing ? 2 : failed ? 3 : 0;
-    BOOL directoryReady = staleVersion || readyAuthorize || fullHostDirectory || installerRead || installerB || stage >= 1;
-    BOOL recentVersion = readyAuthorize || installerRead || installerB || stage >= 1;
+    BOOL directoryReady = staleVersion || readyAuthorize || fullHostDirectory || installerRead || installerB || look || stage >= 1;
+    BOOL recentVersion = readyAuthorize || installerRead || installerB || look || stage >= 1;
     NSDictionary *prefs = missingKey || unavailable ? @{} :
         @{@"flutter.fixture_ota_firmware_auto_update":autoOn ? (__bridge id)kCFBooleanTrue : (__bridge id)kCFBooleanFalse};
     NSDictionary *flash = @{@"flashBuild":@(!unavailable), @"stage":@(stage),
@@ -261,6 +263,11 @@ NSDictionary *TIOOTAWizardFixture(NSString *name) {
         @"packageOK":@YES} mutableCopy];
     if (directoryReady) fixture[@"directoryOK"] = @YES;
     if (installerRead || installerB) fixture[@"installer"] = @{@"stand":@(installerB ? TIOInstallerStandB : TIOInstallerStandNotRead)};
+    if (look) {
+        NSDictionary *older = TIOOTAWizardLookNext(nil, @{@"device":@"fixture", @"kind":@"answer", @"look":@"previous", @"tapped":@YES});
+        [fixture addEntriesFromDictionary:@{@"lookNeeded":@YES, @"lookDevice":@"fixture", @"look":[name isEqualToString:@"look-previous"] ? older : @{}}];
+        if ([name isEqualToString:@"look-busy"]) fixture[@"lookHold"] = @"busy";
+    }
     return fixture;
 }
 
@@ -272,6 +279,7 @@ static NSDictionary *LookRow(NSDictionary *look) {
             @"none":       @{@"text":@[@"ota.look.none"], @"goOn":@"check"},
             @"silent":     @{@"text":@[@"ota.look.silent"], @"goOn":@"check"},
             @"stale":      @{@"text":@[@"ota.look.stale"], @"goOn":@"check"},
+            @"notDelivered": @{@"text":@[@"runtime.ask.notDelivered"], @"goOn":@"check"},
             @"blocked":    @{@"text":@[@"ota.look.blocked"], @"goOn":@"check"},
             @"stalled":    @{@"text":@[@"ota.look.stalled"], @"goOn":@"check"},
             @"running":    @{@"text":@[@"ota.look.running"]},
@@ -320,10 +328,10 @@ NSDictionary *TIOOTAWizardLookNext(NSDictionary *look, NSDictionary *event) {
     if ([kind isEqual:@"goOn"]) {
         // A choice is about the row the owner saw, so never about other glasses. Before the first event the row names none.
         if ((same || !look[@"device"]) && LookGoOn(look)) choice = YES;
-    } else if ([kind isEqual:@"silent"]) {
-        row = @"silent";
+    } else if ([kind isEqual:@"silent"] || [kind isEqual:@"notDelivered"]) {
+        row = kind;
     } else if ([kind isEqual:@"stale"]) {
-        if (![row isEqual:@"none"] && ![row isEqual:@"silent"]) row = @"stale";
+        if (![@[@"none", @"silent", @"notDelivered"] containsObject:row]) row = @"stale";
     } else if ([kind isEqual:@"blocked"] || [kind isEqual:@"answer"]) {
         NSArray *words = @[@"verified", @"previous", @"incomplete", @"unknown", @"running", @"stalled"];
         BOOL blocked = [kind isEqual:@"blocked"], word = !blocked && event[@"look"] && [words containsObject:event[@"look"]];
@@ -336,8 +344,9 @@ NSDictionary *TIOOTAWizardLookNext(NSDictionary *look, NSDictionary *event) {
     } else {
         return look;
     }
-    // A choice ends with the row it was made on; only "no answer" after "not checked" or an old answer tells nothing new.
-    if (![row isEqual:before] && !([@[@"none", @"stale"] containsObject:before] && [row isEqual:@"silent"])) choice = NO;
+    // A choice ends with the row it was made on; only "no answer" after another row that knows nothing tells nothing new.
+    NSArray *nothing = @[@"none", @"stale", @"silent", @"notDelivered"];
+    if (![row isEqual:before] && !([nothing containsObject:before] && ([row isEqual:@"silent"] || [row isEqual:@"notDelivered"]))) choice = NO;
     if (gone) choice = NO;
     NSMutableArray *goneList = [LookGoneList(look) mutableCopy];
     [goneList removeObject:device];
@@ -349,6 +358,13 @@ BOOL TIOOTAWizardLookSettled(NSDictionary *look, NSString *device) {
     look = Dictionary(look);
     if (![device isKindOfClass:NSString.class] || !device.length || ![look[@"device"] isEqual:device]) return NO;
     return [LookRow(look)[@"good"] boolValue] || ([look[@"choice"] boolValue] && LookGoOn(look));
+}
+
+NSDictionary *TIOOTAWizardLookHold(NSString *hold) {
+    NSDictionary *text = @{@"busy":@"ota.look.busy", @"stuck":@"ota.look.onItsWay", @"asking":@"ota.look.reading", @"askingSelf":@"ota.look.reading"};
+    NSMutableDictionary *view = [@{@"text":@[text[hold] ?: @"ota.look.changed"], @"settled":@NO, @"hold":hold ?: @""} mutableCopy];
+    if ([hold isEqual:@"askingSelf"]) view[@"check"] = @"ota.look.check";
+    return view;
 }
 
 NSDictionary *TIOOTAWizardLookView(NSDictionary *look, BOOL known) {

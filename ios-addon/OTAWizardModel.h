@@ -47,7 +47,7 @@ FOUNDATION_EXPORT NSDictionary *TIOOTAFolderNote(NSDictionary *facts, NSDictiona
 // With lookNeeded in the inputs (anything but a plain NO) authorizing also needs a settled look at the recovery backup: look,
 // lookDevice (the glasses the install is for) and lookKnown (they answered before). The snapshot then has lookView
 // (TIOOTAWizardLookView); a look at other glasses counts as none, except that a lost "Go on" stays lost.
-// Without lookNeeded nothing changes.
+// lookHold names what stands before the look (TIOOTAWizardLookHold): nothing can be authorized then. Without lookNeeded nothing changes.
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs);
 // The reason step 1 shows for one of lastingStops ("host" or "request"); nil when that stop does not stand.
 FOUNDATION_EXPORT NSString *TIOOTAWizardLastingStopText(NSDictionary *snapshot, NSString *kind);
@@ -68,7 +68,7 @@ FOUNDATION_EXPORT NSDictionary *TIOOTAWizardFixture(NSString *name);
 // The look at the recovery backup before an install. Plain dictionaries and no side effect: the wizard passes events in and shows
 // the view. Nothing here asks the glasses or remembers anything after the app closes.
 //
-// A look belongs to one pair of glasses: {device, row, choice, goOnGone}. Rows: none, silent, stale (checked, but the answer no
+// A look belongs to one pair of glasses: {device, row, choice, goOnGone}. Rows: none, silent, notDelivered, stale (checked, but the answer no
 // longer counts), blocked, verified, previous, incomplete, unknown, running, stalled. choice: the owner chose to go on although
 // the backup isn't known to be good. goOnGone: all glasses, not only this pair, that lost "Go on" to an answer; only a better
 // answer gives it back. A row this file doesn't know offers no "Go on" and settles nothing, so a new one needs its own line in
@@ -78,6 +78,7 @@ FOUNDATION_EXPORT NSDictionary *TIOOTAWizardFixture(NSString *name);
 //   answer   with look, the word TDGlassesBackupLook gives, and tapped (YES when the owner asked, NO for an automatic question)
 //   blocked  the glasses answered that they can't look now; also with tapped
 //   silent   the question went out and no answer came
+//   notDelivered   the question didn't reach the glasses
 //   stale    the last answer no longer counts (app left, link changed)
 //   goOn     the owner chose to go on
 // Any other kind changes nothing. An event of other glasses starts a new look, which keeps goOnGone.
@@ -85,5 +86,8 @@ FOUNDATION_EXPORT NSDictionary *TIOOTAWizardLookNext(NSDictionary *look, NSDicti
 // What the row shows, as string keys: text (shown one after the other), check, goOn and confirm (both absent when not offered;
 // confirm is what to ask before going on, title first), and settled. known: these glasses have answered a status question before.
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardLookView(NSDictionary *look, BOOL known);
+// The view while something stands before the look, with nothing to go on with: busy (something ran on the glasses when the gate closed),
+// stuck (the question's file never ended), asking, askingSelf (an automatic question: "Check glasses" makes it the owner's).
+FOUNDATION_EXPORT NSDictionary *TIOOTAWizardLookHold(NSString *hold);
 // Whether an install may be authorized on these glasses after this look. NO without a look or for other glasses.
 FOUNDATION_EXPORT BOOL TIOOTAWizardLookSettled(NSDictionary *look, NSString *device);

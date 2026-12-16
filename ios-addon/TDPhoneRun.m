@@ -170,6 +170,9 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
 }
 - (TDStatusEnding)ending{[self poll];return _ending;}
 - (BOOL)unanswered{return self.ending>TDStatusAnswered;}
+- (BOOL)tapped{return _tapped;}
+- (NSString *)peer{return _peer;}
+- (BOOL)fileOverdue{[self poll];return _fileBusy&&_clock()-_sentAt>=TDStatusFileSeconds;}
 /* Last, when the session's own state is settled: the one told may close the gate, and features react to that. */
 - (void)end:(TDStatusEnding)ending build:(NSString *)build{_ending=ending;if(_ended)_ended(ending,build,_tapped);}
 - (void)invalidate{

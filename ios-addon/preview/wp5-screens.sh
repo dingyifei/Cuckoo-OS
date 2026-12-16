@@ -66,7 +66,7 @@ shoot() {
     cp "$container/Documents/ui-report.json" "$stem.json"
 }
 
-fixtures=(unavailable missing-key auto-on ready-download download-open stale-version ready-authorize authorized installing failed full-directory installer-read installer-b)
+fixtures=(unavailable missing-key auto-on ready-download download-open stale-version ready-authorize authorized installing failed full-directory installer-read installer-b look-check look-previous look-busy)
 for lang in en zh; do
     shoot hub "$lang" --hub
     for page in glasses settings developer; do

@@ -1,5 +1,5 @@
 #import <UIKit/UIKit.h>
-@class TDPhoneRun,TDRuntimeSession;
+#import "TDPhoneRun.h"
 UIViewController *TDDiagnosticsController(void);
 BOOL TDDiagnosticsConsume(NSDictionary *event);
 BOOL TDDiagnosticsPauseForOTA(void);
@@ -31,6 +31,8 @@ BOOL TDGlassesAsking(void);   /* a question is out */
 NSString *TDAskedText(TDAsked asked);   /* why no question went out, nil when one did */
 /* Once the question is over: what to tell the owner when the glasses still aren't known. nil while it is out and when they are. */
 NSString *TDGlassesAskProblem(void);
+/* Told how each status question ends, before the memory of known glasses learns it. For the firmware wizard (OTAWizardLook.m). */
+void TDGlassesSetEnded(void(^ended)(NSString *pair,TDStatusEnding ending,BOOL tapped));
 /* The session and run of the glasses last asked or shown; nil before. */
 TDRuntimeSession *TDGlassesSession(TDPhoneRun **run);
 /* The firmware label of the connected glasses from their last status sample ("TMG6" covers TMG6 and TMG7), nil when unknown. */
