@@ -66,6 +66,14 @@ static NSSet<NSString *> *ReadableFields(void){
     dispatch_once(&once,^{s=[NSSet setWithArray:@[@"packageType",@"packageName",@"versionCode",@"appVersion",@"glassesType",@"deviceType",@"glassesOsVersion"]];});
     return s;
 }
+NSString *const TIOOTAFeedUnknownField=@"unknown field";
+// A field's name only when it is one of those below; anything else could be a value standing where a name belongs (a
+// bare "?SERIAL", a JSON query), so it is never kept or shown.
+static NSString *FieldName(NSURLQueryItem *item){
+    return [ReadableFields() containsObject:item.name]||[@[@"sn",@"cu",@"fv"] containsObject:item.name]?item.name:TIOOTAFeedUnknownField;
+}
+static NSArray<NSString *> *FieldNames(NSString *target){NSMutableArray *names=[NSMutableArray new];
+    for(NSURLQueryItem *item in QueryFields(target)?:@[])if(names.count<32)[names addObject:FieldName(item)];return names;}
 static NSString *Clip(NSString *s,NSUInteger n){if(![s isKindOfClass:NSString.class])return @"";NSMutableString *o=[NSMutableString new];
     for(NSUInteger i=0;i<s.length&&o.length<n;i++){unichar c=[s characterAtIndex:i];[o appendFormat:@"%C",(unichar)(c>=0x20&&c<0x7f?c:'?')];}return o;}
 // The route a request took, never the raw target: the two query addresses, a download (with the token taken out), the
@@ -83,10 +91,11 @@ NSDictionary *TIOOTAFeedRequestRecord(NSString *method,NSString *target,NSDictio
     NSMutableArray *names=[NSMutableArray new];for(NSString *h in [headers.allKeys sortedArrayUsingSelector:@selector(compare:)])if(names.count<32)[names addObject:Clip(h,40)];
     r[@"headerNames"]=names;
     if([route hasPrefix:@"query"]){
-        NSArray<NSURLQueryItem *> *items=QueryItems(target);NSMutableArray *fields=[NSMutableArray new];
+        NSArray<NSURLQueryItem *> *items=QueryFields(target);NSMutableArray *fields=[NSMutableArray new];   // a repeated field too
         for(NSURLQueryItem *item in items?:@[]){if(fields.count>=32)break;
-            NSString *name=Clip(item.name,40),*value=item.value?:@"";
+            NSString *name=FieldName(item),*value=item.value?:@"";
             if([ReadableFields() containsObject:item.name])[fields addObject:@{@"name":name,@"value":Clip(value,64)}];
+            else if([name isEqual:TIOOTAFeedUnknownField])[fields addObject:@{@"name":name,@"nameLength":@(item.name.length),@"length":@(value.length)}];
             else [fields addObject:@{@"name":name,@"length":@(value.length)}];}
         r[@"fields"]=fields;if(!items)r[@"fieldsUnreadable"]=@YES;
     }
@@ -220,6 +229,10 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
     // Lifecycle ownership is local; real availability is the HTTP health probe.
     BOOL live=_listener!=nil&&_listenerFD>=0;
     return @{@"running":@(live),@"port":@(_port),@"armed":@(_archive!=nil),@"package":_archive?_package[@"name"]:@"",@"remainingSeconds":@(_archive?MAX(0,ceil(_deadline-NSProcessInfo.processInfo.systemUptime)):0),@"queryCount":@(_queries),@"firmwareQueries":@(_firmwareQueries),@"appQueries":@(_appQueries),@"unknownQueries":@(_unknownQueries),@"downloadRequests":@(_downloads),@"rejectedCount":@(_rejected),@"foreignRequests":@(_foreignRequests),@"otherVersionQueries":@(_otherVersionQueries),@"lastForeignRequest":_lastForeignRequest?:@{},@"armingCompiledIn":@(TIO_OTA_FEED_ARMING_ENABLED),@"runtimeValidated":@NO};}}
+- (void)foreignLocked:(NSString *)kind target:(NSString *)target{
+    _foreignRequests++;_lastForeignRequest=@{@"kind":kind,@"route":Route([[target componentsSeparatedByString:@"?"] firstObject],nil,TIO_FW_OTA_FOLDER),@"fieldNames":FieldNames(target)};
+    _archive=nil;_token=nil;_md5=nil;_package=nil;_deadline=0;
+}
 - (void)handleClient:(int)fd{
     // Headers and query may contain account/device identifiers. Never log or persist them; the wire-log build keeps
     // header names, field names and lengths, and only the ReadableFields values (TIOOTAFeedRequestRecord).
@@ -253,10 +266,7 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
             // C40 stop 2: a request this server does not recognise closes an open download window and is remembered
             // (by field names only, as written: a field named twice is listed twice) for the rest of the process;
             // preparation and authorization refuse while it stands.
-            if(ForeignKind(kind)){_foreignRequests++;NSMutableArray *names=[NSMutableArray new];
-                for(NSURLQueryItem *item in QueryFields(target)?:@[])if(names.count<32)[names addObject:Clip(item.name,40)];
-                _lastForeignRequest=@{@"kind":kind,@"route":Route([[target componentsSeparatedByString:@"?"] firstObject],nil,TIO_FW_OTA_FOLDER),@"fieldNames":names};
-                _archive=nil;_token=nil;_md5=nil;_package=nil;_deadline=0;}
+            if(ForeignKind(kind))[self foreignLocked:kind target:target];
             if(_archive&&[kind isEqual:@"firmware"]){
                 // The name and text RayNeo shows for the update: the stock package is named as plain stock firmware.
                 BOOL stock=[package[@"kind"] isEqual:@"STOCK"];
@@ -279,6 +289,8 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
             }
             if(code<300)_downloads++;
         }else code=404;
+        // An update request refused before it was read (its method, headers or host) is just as unrecognised.
+        if((code==400||code==405)&&[QueryPaths() containsObject:[[target componentsSeparatedByString:@"?"] firstObject]]){queryKind=@"refused";[self foreignLocked:queryKind target:target];}
         if(code>=400){_rejected++;body=[NSData data];}
     }
     if(response)body=[NSJSONSerialization dataWithJSONObject:response options:0 error:nil];

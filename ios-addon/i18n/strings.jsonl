@@ -2863,4 +2863,5 @@
 {"key":"ota.stop.host.title","en":"Unknown RayNeo AI version","zh":"未知的 RayNeo AI 版本"}
 {"key":"ota.stop.request.title","en":"Unknown update request","zh":"未知的升级请求"}
 {"key":"ota.stop.request.fields","en":"Fields in the last one: %@.","zh":"最近一次请求的字段：%@。"}
+{"key":"ota.stop.request.unknownField","en":"unknown field","zh":"未知字段"}
 {"key":"ota.stop.request.noFields","en":"The last one had no fields that could be read.","zh":"最近一次请求中没有可读取的字段。"}

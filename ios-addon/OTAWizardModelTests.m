@@ -230,6 +230,10 @@ static void CheckLastingStops(void) {
     NSString *reason = [NSString stringWithFormat:TIOText(@"ota.stop.request"), 3UL], *fields = [NSString stringWithFormat:TIOText(@"ota.stop.request.fields"), @"sn, cu, sn"];
     assert([text hasPrefix:reason] && [text hasSuffix:fields]);
     assert(![s.description containsString:@"SECRET"] && ![text containsString:@"SECRET"]);
+    // A field the feed doesn't know by name reads as that, in the page's language, never as the feed's own word for it.
+    s = TIOOTAWizardSnapshot(Changed(request, @"feed", @"lastForeignRequest", @{@"fieldNames":@[@"sn", @"unknown field"]}));
+    fields = [NSString stringWithFormat:TIOText(@"ota.stop.request.fields"), [@"sn, " stringByAppendingString:TIOText(@"ota.stop.request.unknownField")]];
+    assert([TIOOTAWizardLastingStopText(s, @"request") hasSuffix:fields] && ![TIOText(@"ota.stop.request.unknownField") isEqual:@"ota.stop.request.unknownField"]);
     for (id junk in @[@"sn=SECRET-3", @{}, @{@"fieldNames":@"sn=SECRET-3"}, @{@"fieldNames":@[]}]) {
         s = TIOOTAWizardSnapshot(Changed(request, @"feed", @"lastForeignRequest", junk));
         text = TIOOTAWizardLastingStopText(s, @"request");

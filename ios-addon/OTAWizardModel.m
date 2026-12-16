@@ -125,7 +125,8 @@ NSString *TIOOTAWizardLastingStopText(NSDictionary *snapshot, NSString *kind) {
     for (NSDictionary *s in snapshot[@"lastingStops"]) {
         if (![s[@"stop"] isEqual:kind]) continue;
         if ([kind isEqual:@"host"]) return TIOText(@"ota.stop.host");
-        NSArray *names = s[@"fieldNames"];
+        NSMutableArray *names = [NSMutableArray array];
+        for (NSString *n in s[@"fieldNames"]) [names addObject:[n isEqual:@"unknown field"] ? TIOText(@"ota.stop.request.unknownField") : n];   // TIOOTAFeedUnknownField
         NSString *reason = [NSString stringWithFormat:TIOText(@"ota.stop.request"), (unsigned long)[s[@"count"] unsignedIntegerValue]];
         NSString *fields = names.count ? [NSString stringWithFormat:TIOText(@"ota.stop.request.fields"), [names componentsJoinedByString:@", "]] : TIOText(@"ota.stop.request.noFields");
         return [NSString stringWithFormat:@"%@\n%@", reason, fields];

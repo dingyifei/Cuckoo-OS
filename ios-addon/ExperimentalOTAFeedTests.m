@@ -44,11 +44,20 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert([feed.status[@"foreignRequests"] intValue]==2&&[feed.status[@"lastForeignRequest"][@"kind"] isEqual:@"invalid"]&&[feed.status[@"lastForeignRequest"][@"route"] isEqual:@"query-a"]);
     assert([feed.status[@"lastForeignRequest"][@"fieldNames"] isEqual:(@[@"sn",@"cu",@"sn"])]);
     assert(![[feed.status description] containsString:@"TEST_ONLY"]);
+    // A value standing where a name belongs is never kept: not the bare "?VALUE", not an encoded one, not a JSON query.
+    NSUInteger odd=2;for(NSString *q in @[@"TEST_ONLY_C",@"sn%3DTEST_ONLY_D",@"%7B%22sn%22:%22TEST_ONLY_E%22%7D",@"newField=TEST_ONLY_F",@"=TEST_ONLY_G"]){
+        assert(Query(port,[@"/g/xxxxxxxA78p2M?" stringByAppendingString:q])[@"data"]==NSNull.null);
+        assert([feed.status[@"foreignRequests"] unsignedIntegerValue]==++odd&&[feed.status[@"lastForeignRequest"][@"fieldNames"] isEqual:@[TIOOTAFeedUnknownField]]);
+        NSString *seen=[[feed.status description] stringByAppendingString:[TIOOTAFeedRequestRecord(@"GET",[@"/g/xxxxxxxA78p2M?" stringByAppendingString:q],@{},90,nil,@"unknown") description]];
+        assert(![seen containsString:@"TEST_ONLY"]&&![seen containsString:@"newField"]);}
+    // Refused before it was read (method, host, headers): an update request all the same, so it counts. Other addresses don't.
     assert([Fetch(port,@"POST",path,@"")[@"code"] intValue]==405);
     assert([Fetch(port,@"GET",path,@"Host: evil.example\r\n")[@"code"] intValue]==400);
     assert([Fetch(port,@"GET",path,@"Transfer-Encoding: chunked\r\n")[@"code"] intValue]==400);
     assert([Fetch(port,@"GET",@"/../private",@"")[@"code"] intValue]==404);
     assert([Fetch(port,@"GET",path,@"Content-Length: 1\r\n")[@"code"] intValue]==400);
+    assert([feed.status[@"foreignRequests"] unsignedIntegerValue]==odd+4&&[feed.status[@"lastForeignRequest"][@"kind"] isEqual:@"refused"]&&[feed.status[@"lastForeignRequest"][@"route"] isEqual:@"query-a"]);
+    assert([Fetch(port,@"POST",@"/private",@"")[@"code"] intValue]==405&&[feed.status[@"foreignRequests"] unsignedIntegerValue]==odd+4);
     assert(![feed armArchive:file lifetime:0 error:&error]);
     assert(TIOOTASelectedPackageIndex()==0&&TIOOTASelectionGeneration()==startGeneration);
 #if TIO_OTA_FEED_ARMING_ENABLED
@@ -56,7 +65,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert([feed armArchive:file lifetime:60 error:&error]);NSDictionary *metadata=Query(port,path)[@"data"];
     // Recognised requests that get no offer (an app check, a firmware check for other glasses) leave the window open.
     for(NSString *wrong in @[@"/g/xxxxxxxA78p2M?packageType=app",[path stringByReplacingOccurrencesOfString:Accepted()[0] withString:@"01.00.03.0015"]])assert(Query(port,wrong)[@"data"]==NSNull.null);
-    assert([feed.status[@"armed"] boolValue]&&[feed.status[@"foreignRequests"] intValue]==2&&[feed.status[@"otherVersionQueries"] intValue]==1);
+    assert([feed.status[@"armed"] boolValue]&&[feed.status[@"foreignRequests"] unsignedIntegerValue]==odd+4&&[feed.status[@"otherVersionQueries"] intValue]==1);
     // Every accepted current version gets the offer; every other known version gets nothing.
     for(NSString *code in @[@"01.00.03.0015",@"01.00.04.0012",@"01.00.05.0005",@"01.00.05.0012",@"01.00.05.0006",@"1.0.5.12",@"01.00.06.0011"]){
         NSString *query=[path stringByReplacingOccurrencesOfString:Accepted()[0] withString:code];
@@ -105,6 +114,9 @@ int main(int argc,const char **argv){@autoreleasepool{
         assert([feed.status[@"foreignRequests"] unsignedIntegerValue]==++before);
     }
     assert([feed.status[@"lastForeignRequest"][@"kind"] isEqual:@"unknown"]);
+    // One refused for its method closes the window too.
+    assert([feed armArchive:file lifetime:60 error:&error]&&[feed.status[@"armed"] boolValue]);
+    assert([Fetch(port,@"POST",path,@"")[@"code"] intValue]==405&&![feed.status[@"armed"] boolValue]&&[feed.status[@"foreignRequests"] unsignedIntegerValue]==++before);
 #else
     assert(![feed armArchive:file lifetime:60 error:&error]);assert(Query(port,path)[@"data"]==NSNull.null);
 #endif
@@ -120,6 +132,11 @@ int main(int argc,const char **argv){@autoreleasepool{
         assert([byName[@"sn"][@"length"] intValue]==16&&!byName[@"sn"][@"value"]&&[byName[@"cu"][@"length"] intValue]==11&&[byName[@"fv"][@"length"] intValue]==11&&[r[@"fields"] count]==10);
         NSString *text=[[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:r options:0 error:nil] encoding:NSUTF8StringEncoding];
         for(NSString *secret in @[@"SERIAL0123456789",@"CUSTOMER-77",@"FV-SECRET-9",@"Bearer",@"abcdefabcdef",@"Dart/3.4",@"127.0.0.1"])assert(![text containsString:secret]);
+        // A field named twice: both are in the record, by name and length.
+        NSDictionary *twice=TIOOTAFeedRequestRecord(@"GET",@"/g/xxxxxxxA78p2M?sn=SECRET-1&cu=x&sn=SECRET-22",@{},90,nil,@"invalid");
+        assert([[twice[@"fields"] valueForKey:@"name"] isEqual:(@[@"sn",@"cu",@"sn"])]&&[[twice[@"fields"] valueForKey:@"length"] isEqual:(@[@8,@1,@9])]&&!twice[@"fieldsUnreadable"]);
+        NSDictionary *bare=TIOOTAFeedRequestRecord(@"GET",@"/g/xxxxxxxA78p2M?SECRETTOKEN",@{},90,nil,@"unknown")[@"fields"][0];
+        assert([bare isEqual:(@{@"name":TIOOTAFeedUnknownField,@"nameLength":@11,@"length":@0})]);
         NSString *token=@"0123456789abcdef0123456789abcdef",*zip=[NSString stringWithFormat:@"/p/%@/%@.zip",token,TIO_FW_OTA_FOLDER];
         NSDictionary *d=TIOOTAFeedRequestRecord(@"GET",zip,@{@"host":@"x",@"range":@"bytes=5-19"},90,token,nil);
         assert([d[@"route"] isEqual:@"download"]&&[d[@"range"] isEqual:@"bytes=5-19"]&&!d[@"fields"]);

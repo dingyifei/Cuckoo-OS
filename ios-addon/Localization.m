@@ -1469,6 +1469,7 @@ static const TIOStringRow Rows[]={
     {"ota.stop.package","RayNeo's download folder holds firmware that isn't this build's: %@. Nothing was deleted; firmware install stays off.","RayNeo 下载文件夹中有不属于此安装包的固件：%@。未删除任何文件；固件安装保持关闭。"},
     {"ota.stop.request","The local update server got %lu update request(s) it doesn't recognise; firmware install stays off until RayNeo restarts. Export the log.","本机升级服务收到 %lu 个无法识别的升级请求；重启 RayNeo 前固件安装保持关闭。请导出日志。"},
     {"ota.stop.request.fields","Fields in the last one: %@.","最近一次请求的字段：%@。"},
+    {"ota.stop.request.unknownField","unknown field","未知字段"},
     {"ota.stop.request.noFields","The last one had no fields that could be read.","最近一次请求中没有可读取的字段。"},
     {"ota.stop.request.title","Unknown update request","未知的升级请求"},
     {"ota.stop.title","Firmware install is off","固件安装已关闭"},

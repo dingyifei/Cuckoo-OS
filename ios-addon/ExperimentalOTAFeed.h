@@ -18,12 +18,14 @@
 - (BOOL)checkHealth;
 @end
 // status also carries foreignRequests (C40 stop 2: requests on the query addresses that are neither a firmware check
-// nor an app check, or name a field twice; each also closes an open window), otherVersionQueries (firmware checks for
+// nor an app check, or name a field twice, or were refused for their method, headers or host; each also closes an open window), otherVersionQueries (firmware checks for
 // glasses the selected package does not accept, answered with no offer) and lastForeignRequest (kind, route, field
 // names). In a wire-log build (TIO_WIRE_LOG=1) every request but the health probe is recorded as a native note
 // ota.feed.request (TIOOTAFeedRequestRecord) and its answer as ota.feed.reply (TIOOTAFeedReplyRecord).
+// What stands for a request field whose name is not a known one, in lastForeignRequest and in the records.
+FOUNDATION_EXPORT NSString *const TIOOTAFeedUnknownField;
 // The request as the wire log keeps it: method, route (query-a, query-b, download, download-stale, other), sizes,
-// header names, and for a query each field by name, with its value only for packageType, packageName, versionCode,
+// header names, and for a query each field by its name if that is a known one ("unknown field" and lengths if not), with its value only for packageType, packageName, versionCode,
 // appVersion, glassesType, deviceType and glassesOsVersion and its length for every other field; a download's Range.
 FOUNDATION_EXPORT NSDictionary *TIOOTAFeedRequestRecord(NSString *method, NSString *target, NSDictionary *headers, NSUInteger requestBytes, NSString *token, NSString *kind);
 // The answer: status, body size, whether an update was offered and the fields we set (the download address as
