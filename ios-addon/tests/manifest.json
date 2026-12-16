@@ -217,6 +217,10 @@
       "group": "navigation-trace",
       "note": "The navigation trace writer with an injected clock and a counting file layer: a simulated two-hour trip (a tick every 2 s, lifecycle events) writes under 3 MiB, every byte once (the old whole-file rewrite every 5 s: hundreds of MB); ticks reach the disk with the next event or once a minute; 0700 directory, 0600 files; two trips kept; a trip whose process died gets an unrecorded end line at the next start, on its own line after a cut-off write; ticks stop at the per-trip cap with one marker line, lifecycle events at a higher cap, and the end line is always written (a minimal one with event, reason and time when the full line does not serialise)."
     },
+    "tests/FeatureListTests.m": {
+      "status": "run",
+      "group": "feature-list"
+    },
     "tests/FirmwareExportTests.m": {
       "status": "run",
       "group": "firmware-export",

@@ -495,6 +495,7 @@ if selected('pins'):
 else:skip('pins',unselected('pins'))
 
 test('host',['HostCompatibilityTests.m'])
+test('feature-list',['tests/FeatureListTests.m','FeatureList.m'])   # the one list of feature names: 1.0.21 has all, 1.0.37 exactly the named ones, any other host none
 test('guard',['ExperimentalOTAGuardTests.m','ExperimentalOTAGuard.m'])
 test('language',['tests/TIOLanguageTests.m'])
 test('voice-exit',['tests/VoiceExitTests.m','Core.m'],extra=['-fmodules','-Wno-unused-parameter'])

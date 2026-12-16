@@ -136,6 +136,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   LanguageFlagRuntime.m \
   MenuLayout.m \
   MenuLayoutUI.m \
+  FeatureList.m \
   GlassesLock.m \
   GlassesLockUI.m \
   lock_codec.c \
