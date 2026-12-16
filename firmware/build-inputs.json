@@ -4,7 +4,7 @@
       "offset": "0x515200",
       "address": "0x106a5200",
       "before": "90b583b0",
-      "after": "93f21ebd",
+      "after": "93f2eabe",
       "role": "Entry trampoline show",
       "kind": "bw",
       "target": "m8_hook_show",
@@ -14,7 +14,7 @@
       "offset": "0x515234",
       "address": "0x106a5234",
       "before": "b0b582b0",
-      "after": "93f264bd",
+      "after": "93f230bf",
       "role": "Entry trampoline hide",
       "kind": "bw",
       "target": "m8_hook_hide",
@@ -24,7 +24,7 @@
       "offset": "0x5142c0",
       "address": "0x106a42c0",
       "before": "f0b50446",
-      "after": "94f26ebd",
+      "after": "94f23abf",
       "role": "Entry trampoline destroy",
       "kind": "bw",
       "target": "m8_hook_destroy",
@@ -34,7 +34,7 @@
       "offset": "0x514f72",
       "address": "0x106a4f72",
       "before": "2de9f041",
-      "after": "93f2a0bf",
+      "after": "94f26cb9",
       "role": "Entry trampoline wheel",
       "kind": "bw",
       "target": "m8_hook_wheel",
@@ -44,7 +44,7 @@
       "offset": "0x515300",
       "address": "0x106a5300",
       "before": "b0b582b0",
-      "after": "93f2a0be",
+      "after": "94f26cb8",
       "role": "Entry trampoline event",
       "kind": "bw",
       "target": "m8_hook_event",
@@ -54,7 +54,7 @@
       "offset": "0x42b510",
       "address": "0x105bb510",
       "before": "b0b50c46",
-      "after": "7df38dbf",
+      "after": "7ef359b9",
       "role": "Entry trampoline message",
       "kind": "bw",
       "target": "m8_hook_message",
@@ -74,7 +74,7 @@
       "offset": "0x514ac0",
       "address": "0x106a4ac0",
       "before": "2de9f04f",
-      "after": "93f2e0b8",
+      "after": "93f2acba",
       "role": "Entry trampoline names",
       "kind": "bw",
       "target": "m8_hook_names",
@@ -84,7 +84,7 @@
       "offset": "0x51458c",
       "address": "0x106a458c",
       "before": "2de9f047",
-      "after": "93f2ddbe",
+      "after": "94f2a9b8",
       "role": "Entry trampoline dots",
       "kind": "bw",
       "target": "m8_hook_dots",
@@ -94,7 +94,7 @@
       "offset": "0x51456a",
       "address": "0x106a456a",
       "before": "98b50446",
-      "after": "93f2c2be",
+      "after": "94f28eb8",
       "role": "Entry trampoline delete_dots",
       "kind": "bw",
       "target": "m8_hook_delete_dots",
@@ -104,7 +104,7 @@
       "offset": "0x51492c",
       "address": "0x106a492c",
       "before": "b0b584b0",
-      "after": "93f2a4bd",
+      "after": "93f270bf",
       "role": "Entry trampoline lottie",
       "kind": "bw",
       "target": "m8_hook_lottie",
@@ -114,7 +114,7 @@
       "offset": "0x51450c",
       "address": "0x106a450c",
       "before": "80b500af",
-      "after": "93f287bb",
+      "after": "93f253bd",
       "role": "Entry trampoline app_id",
       "kind": "bw",
       "target": "m8_hook_app_id",
@@ -124,7 +124,7 @@
       "offset": "0x5148ee",
       "address": "0x106a48ee",
       "before": "2de9f041",
-      "after": "93f2e1bc",
+      "after": "93f2adbe",
       "role": "Entry trampoline refresh_label",
       "kind": "bw",
       "target": "m8_hook_refresh_label",
@@ -134,7 +134,7 @@
       "offset": "0x51364c",
       "address": "0x106a364c",
       "before": "f0b585b0",
-      "after": "9bf24bbd",
+      "after": "9bf217bf",
       "role": "Entry trampoline vm_event",
       "kind": "bw",
       "target": "m8_hook_vm_event",
@@ -144,7 +144,7 @@
       "offset": "0x514116",
       "address": "0x106a4116",
       "before": "1e2380b5",
-      "after": "b7f249ba",
+      "after": "baf231bc",
       "role": "Menu replacement frame_start",
       "kind": "bw",
       "target": "m8_hook_frame_start",
@@ -154,7 +154,7 @@
       "offset": "0x514126",
       "address": "0x106a4126",
       "before": "1e22a0f10f03",
-      "after": "b7f245ba00bf",
+      "after": "baf22dbc00bf",
       "role": "Menu replacement frame_index",
       "kind": "bw",
       "target": "m8_hook_frame_index",
@@ -164,7 +164,7 @@
       "offset": "0x514cf0",
       "address": "0x106a4cf0",
       "before": "2de9f04f",
-      "after": "93f286bd",
+      "after": "93f252bf",
       "role": "Menu replacement label_frame",
       "kind": "bw",
       "target": "m8_hook_label_frame",
@@ -174,7 +174,7 @@
       "offset": "0x515044",
       "address": "0x106a5044",
       "before": "90b581f3",
-      "after": "93f2a3bc",
+      "after": "93f26fbe",
       "role": "Menu replacement label_index",
       "kind": "bw",
       "target": "m8_hook_label_index",
@@ -184,7 +184,7 @@
       "offset": "0x514718",
       "address": "0x106a4718",
       "before": "2de9f04f",
-      "after": "94f250b9",
+      "after": "94f21cbb",
       "role": "Menu replacement indicator",
       "kind": "bw",
       "target": "m8_hook_indicator",
@@ -194,7 +194,7 @@
       "offset": "0x514a0c",
       "address": "0x106a4a0c",
       "before": "b0b50446",
-      "after": "92f2f1bf",
+      "after": "93f2bdb9",
       "role": "Menu replacement frame",
       "kind": "bw",
       "target": "m8_hook_frame",
@@ -204,7 +204,7 @@
       "offset": "0x514a42",
       "address": "0x106a4a42",
       "before": "80b5b3ee0e7a",
-      "after": "92f289bf00bf",
+      "after": "93f255b900bf",
       "role": "Menu replacement render_slide",
       "kind": "bw",
       "target": "m8_hook_render_slide",
@@ -214,7 +214,7 @@
       "offset": "0x51139c",
       "address": "0x106a139c",
       "before": "4ff4867050f07cfc",
-      "after": "baf286f800bf00bf",
+      "after": "bdf26efa00bf00bf",
       "role": "284-byte menu allocation",
       "kind": "bl",
       "target": "port_allocate_menu",
@@ -224,7 +224,7 @@
       "offset": "0x5113c8",
       "address": "0x106a13c8",
       "before": "03f04ef8",
-      "after": "97f2bafb",
+      "after": "97f286fd",
       "role": "Initialize tail after new stock constructor",
       "kind": "bl",
       "target": "m8_hook_ctor",
@@ -244,7 +244,7 @@
       "offset": "0x418482",
       "address": "0x105a8482",
       "before": "00242048214b84610360",
-      "after": "b3f381f800bf00bf00bf",
+      "after": "b6f369fa00bf00bf00bf",
       "role": "File callback registration",
       "kind": "bl",
       "target": "stream_register_shim",
@@ -258,7 +258,7 @@
       "kind": "bw",
       "target": "lock_hook_can_wakeup",
       "pad": 0,
-      "after": "dcf3c2ba"
+      "after": "dff3aabc"
     },
     {
       "offset": "0x3f2878",
@@ -268,7 +268,7 @@
       "kind": "bw",
       "target": "lock_hook_open_remote_audio",
       "pad": 0,
-      "after": "d8f3abbe"
+      "after": "dcf393b8"
     },
     {
       "offset": "0x3f19d8",
@@ -278,7 +278,7 @@
       "kind": "bw",
       "target": "lock_hook_open_recorder",
       "pad": 0,
-      "after": "d9f306be"
+      "after": "dcf3eebf"
     },
     {
       "offset": "0x4c5a5c",
@@ -288,7 +288,7 @@
       "kind": "bw",
       "target": "lock_hook_screen_state",
       "pad": 0,
-      "after": "05f3cfbd"
+      "after": "08f3b7bf"
     },
     {
       "offset": "0x41a8e8",
@@ -298,7 +298,7 @@
       "kind": "bw",
       "target": "lock_hook_factory_reset",
       "pad": 0,
-      "after": "b0f393be"
+      "after": "b4f37bb8"
     },
     {
       "offset": "0x6ff67c",
@@ -308,7 +308,7 @@
       "kind": "bw",
       "target": "lock_hook_key_read",
       "pad": 0,
-      "after": "b5f097be"
+      "after": "b6f08fb8"
     },
     {
       "offset": "0x5fe644",
@@ -318,7 +318,7 @@
       "kind": "bw",
       "target": "lock_hook_wheel_read",
       "pad": 0,
-      "after": "b7f1a3b9"
+      "after": "b7f19bbb"
     },
     {
       "offset": "0x4d2b64",
@@ -328,7 +328,7 @@
       "kind": "bw",
       "target": "lock_hook_neck_rx",
       "pad": 0,
-      "after": "f8f25cbd"
+      "after": "fbf244bf"
     },
     {
       "offset": "0x48ccf0",
@@ -338,7 +338,7 @@
       "kind": "bw",
       "target": "hold_hook_keepalive",
       "pad": 0,
-      "after": "3ef3aabc"
+      "after": "41f392be"
     },
     {
       "offset": "0x51983c",
@@ -348,7 +348,7 @@
       "kind": "bw",
       "target": "m8_hook_board_event",
       "pad": 0,
-      "after": "a0f207bf"
+      "after": "a1f205b9"
     },
     {
       "offset": "0x512718",
@@ -358,7 +358,7 @@
       "kind": "bw",
       "target": "m8_hook_board_apply",
       "pad": 0,
-      "after": "a8f216b8"
+      "after": "a8f214ba"
     },
     {
       "offset": "0x4c27a0",
@@ -368,7 +368,7 @@
       "kind": "bl",
       "target": "battery_report_batt",
       "pad": 0,
-      "after": "f5f226fe"
+      "after": "f6f224f8"
     },
     {
       "offset": "0x60df18",
@@ -378,7 +378,7 @@
       "kind": "bl",
       "target": "tft_preload_shim",
       "pad": 0,
-      "after": "abf1d9f9"
+      "after": "abf1d7fb"
     },
     {
       "offset": "0x5295aa",
@@ -388,7 +388,7 @@
       "kind": "bl",
       "target": "tft_board_font",
       "pad": 0,
-      "after": "8ff227fd"
+      "after": "8ff225ff"
     },
     {
       "offset": "0x5136dc",
@@ -398,7 +398,7 @@
       "kind": "bl",
       "target": "m8_hook_vm_set_state",
       "pad": 0,
-      "after": "a7f2ebf9"
+      "after": "a7f2e9fb"
     },
     {
       "offset": "0x732258",
@@ -408,7 +408,7 @@
       "kind": "bl",
       "target": "notif_card_long_mode",
       "pad": 0,
-      "after": "94f008fe"
+      "after": "95f006f8"
     },
     {
       "offset": "0x733494",
@@ -418,7 +418,7 @@
       "kind": "bl",
       "target": "notif_card_geometry_thunk",
       "pad": 0,
-      "after": "98f05af9"
+      "after": "9bf042fb"
     },
     {
       "offset": "0x7334a8",
@@ -428,7 +428,7 @@
       "kind": "bl",
       "target": "notif_card_lift_thunk",
       "pad": 0,
-      "after": "98f053f9"
+      "after": "9bf03bfb"
     },
     {
       "offset": "0x733540",
@@ -438,7 +438,7 @@
       "kind": "bl",
       "target": "notif_scroll_add_event",
       "pad": 0,
-      "after": "94f09df9"
+      "after": "94f09bfb"
     },
     {
       "offset": "0x51faf4",
@@ -448,7 +448,7 @@
       "kind": "bl",
       "target": "dnd_lottie_load",
       "pad": 0,
-      "after": "abf24afc"
+      "after": "abf248fe"
     },
     {
       "offset": "0x52030e",
@@ -458,7 +458,7 @@
       "kind": "bl",
       "target": "dnd_refresh",
       "pad": 0,
-      "after": "abf28af8"
+      "after": "abf288fa"
     },
     {
       "offset": "0x512e88",
@@ -468,7 +468,7 @@
       "kind": "bl",
       "target": "port_allocate_board",
       "pad": 2,
-      "after": "a7f208f800bf00bf"
+      "after": "a7f206fa00bf00bf"
     },
     {
       "offset": "0x5132e4",
@@ -478,7 +478,7 @@
       "kind": "bl",
       "target": "m8_hook_board_show",
       "pad": 0,
-      "after": "a6f227fe"
+      "after": "a7f225f8"
     },
     {
       "offset": "0x512ef8",
@@ -488,7 +488,7 @@
       "kind": "bl",
       "target": "m8_hook_board_ctor",
       "pad": 0,
-      "after": "a6f2e2ff"
+      "after": "a7f2e0f9"
     },
     {
       "offset": "0x7337c4",
@@ -498,7 +498,7 @@
       "kind": "bl",
       "target": "notif_card_layout_thunk",
       "pad": 0,
-      "after": "97f0b8ff"
+      "after": "9bf0a0f9"
     },
     {
       "offset": "0x5200d0",
@@ -508,7 +508,7 @@
       "kind": "bl",
       "target": "dnd_refresh",
       "pad": 0,
-      "after": "abf2a9f9"
+      "after": "abf2a7fb"
     },
     {
       "offset": "0x2f1fe0",
@@ -517,7 +517,8 @@
       "role": "Call site btc_load_failed",
       "kind": "bl",
       "target": "btc_load_failed_thunk",
-      "pad": 0
+      "pad": 0,
+      "after": "dcf0aaf5"
     },
     {
       "offset": "0x38370a",
@@ -526,13 +527,14 @@
       "role": "Call site dump_select",
       "kind": "bl",
       "target": "dump_hook_select",
-      "pad": 0
+      "pad": 0,
+      "after": "4af026f6"
     }
   ],
   "editCount": 53,
-  "moduleBytes": 853308,
+  "moduleBytes": 1500220,
   "moduleVA": "0x10929204",
-  "moduleSHA256": "4a03faa24c91a5ec85aad96103c59c52d1def8f893f35fe0a5386f6bdbbbad4b",
+  "moduleSHA256": "dd166b40338b15240af54f747e8b40aabde6fb0e6bbee4fd5af50a231fb567db",
   "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
   "stockBase": "1.0.6.11",
   "stockMembers": {
@@ -1218,11 +1220,11 @@
       "bytes": 18315227
     }
   },
-  "APBytes": 8820552,
+  "APBytes": 9467464,
   "archive": {
-    "bytes": 9878997,
-    "sha256": "aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7",
-    "md5": "bf5e67567b20ab489c8d66d05d62408a"
+    "bytes": 10333545,
+    "sha256": "572ed6d33360b0113e39a9ff7198d8c737199e346735697d37613ecdbba55fff",
+    "md5": "c1793cf44970975f5c012ff1234dca9d"
   },
   "sources": [
     {
@@ -1491,7 +1493,7 @@
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
-  "APSHA256": "dd6b29151a47b81eedfa81297ddb33e2828dbbffeccedd13ee4ecce760674c1e",
+  "APSHA256": "fbb70aa4161fc5efefb866e6eb9b8764a600f5d8b6038fd80b3b814dc0254065",
   "toolchain": {
     "clang": "Homebrew clang version 23.1.6",
     "lld": "Homebrew LLD 23.1.6 (compatible with GNU linkers)"
