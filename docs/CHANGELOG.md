@@ -48,13 +48,13 @@ A preparation build for a later move to a newer Strix OS version. Apart from the
 
 **Recovery backup.** Developer › Glasses runtime shows whether the backup's files are there and start the right way. Only the computer tool compares their contents, so only its COMPLETE opens a flash step.
 
-**Installer in use.** The Flash copy page reads which of the two installer copies the glasses use, A or B. Install a newer Strix OS version only when it says A; otherwise don't install it and ask.
+**Installer in use.** The Flash copy page reads which of the two installer copies the glasses use, A or B. Install a newer Strix OS version only when it says A; otherwise don't install it and ask. It reads only after a tap on "Read installer mark".
 
-**Wire log.** It masks more device IDs than before. An ID that stands alone in a text or inside a glasses frame can still be in a file.
+**Wire log.** It masks more device IDs than before, and the PIN that you set for the glasses lock. An ID that stands alone in a text or inside a glasses frame can still be in a file.
 
-**Lyrics lead.** Synced lyrics can appear on the glasses up to 3 s earlier, in steps of a quarter second. The default is 0.5 s; Off gives the old timing. The setting is on the Music page, below Synced lyrics.
+**Lyrics lead.** Synced lyrics can appear on the glasses up to 3 s earlier, in steps of a quarter second. The default is 0.5 s; Off gives the old timing. The setting is on the phone, at Cuckoo › Music, below Synced lyrics.
 
-**Next song by scrolling.** A forward turn of the knob on the Music page now plays the next song. Until now the page reacted, but the song stayed.
+**Next song by scrolling.** A forward turn of the knob on the glasses' Music page now plays the next song. Until now the page reacted, but the song stayed.
 
 Install C39 first, then flash TMG26: C38 and older refuse TMG26's status. The way back is C38 first, then TMG25. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#c39--tmg26).
 
