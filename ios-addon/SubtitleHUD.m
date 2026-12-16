@@ -26,7 +26,7 @@ static void RestoreContext(void){
     if(![Device isEqual:d]){Preview=nil;Stop=nil;ObservedSID=nil;ConfirmedIdle=NO;Capturing=NO;}
     Route=TIOProtocolRoute(19);Device=d;
     if(Capturing)return;
-    if(!Preview||!Stop){NSDictionary *saved=TIOProtocolTemplate(@"subtitle",d)?:TIOProtocolDefaultSubtitle();if(saved){ObservedSID=@"template";Preview=@{@"sid":ObservedSID,@"force":@NO,@"scope":@"temporary",@"config":saved[@"config"]};Stop=TIOCaptionExitBody(ObservedSID);}}
+    if(!Preview||!Stop){NSDictionary *saved=TIOProtocolTemplate(@"subtitle",d)?:TIOProtocolDefaultSubtitle();if(saved){PreviewAck=NO;ObservedSID=@"template";Preview=@{@"sid":ObservedSID,@"force":@NO,@"scope":@"temporary",@"config":saved[@"config"]};Stop=TIOCaptionExitBody(ObservedSID);}}
 }
 static BOOL Available(void){RestoreContext();return TIOProtocolPlugin()&&Preview&&Stop&&[Stop[@"sid"] isEqual:ObservedSID]&&[TIOProtocolDevice() isEqual:Device];}
 static void Save(void){
@@ -162,7 +162,7 @@ static NSString *PhaseText(NSString *phase){
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{
     [t deselectRowAtIndexPath:p animated:YES];
     if(p.row==1){[Trial stop:TIOText(@"回官方页面") now:Now()];TIOCloseResearch(self);}
-    if(p.row==2){TIOConfirm(self,TIOText(@"common.ui.subtitle.confirm.title"),TIOText(@"common.ui.subtitle.confirm.message"),TIOText(@"common.ui.subtitle.confirm.action"),NO,^{if(Trial.active&&![@[@"stopping",@"uncertain"] containsObject:Trial.phase])return;Trial.phase=@"idle";Trial.note=TIOText(@"用户确认镜片已退出；仍不是协议回执");Trial.sid=nil;ConfirmedIdle=YES;ConfirmedAt=Now();Save();});}
+    if(p.row==2){TIOConfirm(self,TIOText(@"common.ui.subtitle.confirm.title"),TIOText(@"common.ui.subtitle.confirm.message"),TIOText(@"common.ui.subtitle.confirm.action"),NO,^{TIOSubtitleConfirmIdle();});}
     if(p.row==3&&Available()&&ConfirmedIdle&&Now()-ConfirmedAt<120){ConfirmedIdle=NO;[Trial startWithPreview:Preview stop:Stop now:Now()];}
     if(p.row>=4&&p.row<=6)[Trial nextAt:Now()];
     if(p.row==7)[Trial stop:TIOText(@"用户停止") now:Now()];[t reloadData];
