@@ -11,6 +11,9 @@
   "payloadSlices": 395,
   "release": "c39",
   "stockBase": "1.0.6.11",
+  "hosts": [
+    "1021-full"
+  ],
   "otaVersion": "Strix OS 1.0.6.11",
   "folder": "Strix_OS_1.0.6.11",
   "feedVersionName": "0100060011",

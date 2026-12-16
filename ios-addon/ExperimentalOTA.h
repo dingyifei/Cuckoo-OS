@@ -34,5 +34,8 @@ FOUNDATION_EXPORT NSArray<NSString *> * _Nullable TIOOTAForeignPackagesIn(NSURL 
 // This build's release (a cN name from releases.json, today c39) and its official folder name (Strix_OS_<base>),
 // the same for every package of the release.
 FOUNDATION_EXPORT NSString *TIOOTARelease(void);
+// The hosts this release was made for (releases.json hosts, as turbo-package.sh names them: 1021-full, 1037-full). Empty when the
+// pins hold no list or one that is not a list of names; flash authorization then refuses on every host.
+FOUNDATION_EXPORT NSArray<NSString *> *TIOOTAReleaseHosts(void);
 FOUNDATION_EXPORT NSString *TIOOTAReleaseFolder(void);
 NS_ASSUME_NONNULL_END

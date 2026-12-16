@@ -524,6 +524,10 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     // bytes keeps its member message; then any foreign package, unrecognised request or unknown host refuses.
     if(!TIOCopyExperimentalOTAPayloads(dir,package,error))return NO;
     if(!TIOOTACheckStops(YES,error))return NO;
+    // The release must have been made for this host (its list in releases.json, through the pins). Last, so every other refusal keeps
+    // its own message. A release with no list is for no host.
+    NSString *host=TIOOTAReleaseHostName(info);
+    if(!host||![TIOOTAReleaseHosts() containsObject:host]){Error(error,TIOText(@"ota.authorize.release"));return NO;}
     return [Current() prepareDirectory:dir package:index device:device uptime:NSProcessInfo.processInfo.systemUptime error:error];
 }
 BOOL TIOOTAFlashCancel(void){return [Current() cancel];}

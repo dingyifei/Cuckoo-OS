@@ -21,6 +21,10 @@ static inline NSString *TIOOTAHostProfile(NSDictionary *info) {
     return TIOOTA1021HostMatches(info)?@"ios1021":TIOOTA1037HostMatches(info)?@"ios1037":nil;
 }
 static inline BOOL TIOOTAHostMatches(NSDictionary *info) {return TIOOTAHostProfile(info)!=nil;}
+// The running full host as releases.json names it (package.mjs RELEASE_HOST_NAMES, turbo-package.sh --host); nil for any other app.
+static inline NSString *TIOOTAReleaseHostName(NSDictionary *info) {
+    return TIOOTA1021HostMatches(info)?@"1021-full":TIOOTA1037HostMatches(info)?@"1037-full":nil;
+}
 
 // The two patched Dart string records of the host's App.framework/App: the replacement
 // strings and cached hashes, at the host's offsets. patch-route.mjs ROUTE_PROFILES holds the same table.

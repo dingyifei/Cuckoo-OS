@@ -251,7 +251,7 @@ def main():
     assert pp.release_pins('c39',c39,c21_zip,build,later,'TMG27',tagged)==(pins,members,policy)
     # TMG25, released with C38 (fw/tmg25, written out by hand): its package passes through the real tag, read with git, on
     # this tree and on the later one; C39's ZIP under the label TMG25 is not the ZIP that tag records.
-    tmg25={'firmware':'TMG25','stockBase':'1.0.6.11','acceptCurrent':['1.0.5.12','1.0.6.11'],'kind':'TMG','zip':{
+    tmg25={'firmware':'TMG25','stockBase':'1.0.6.11','hosts':['1021-full'],'acceptCurrent':['1.0.5.12','1.0.6.11'],'kind':'TMG','zip':{
         'input':'tmg25/StrixOS-1.0.6.11-CuckooOS-TMG25-CANDIDATE-NOT-APPROVED.zip','bytes':9878997,
         'sha256':'aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7'}}
     tmg25_zip=Path(os.environ['TURBO_INPUTS'])/tmg25['zip']['input']
@@ -427,6 +427,10 @@ def main():
     assert '#if defined(TIO_RELEASE_C39)' in text and '#define TIO_FW_RELEASE @"c39"' in text and '#define TIO_FW_PACKAGE_COUNT 2u' in text
     assert '#define TIO_FW_OTA_VERSION @"Strix OS 1.0.6.11"' in text and '#define TIO_FW_OTA_FOLDER @"Strix_OS_1.0.6.11"' in text and '#define TIO_FW_DEFAULT_NAME @"TMG26"' in text
     assert '#define TIO_FW_RELEASE_MARKER "ota release=c39; firmware=TMG26; zip='+pins['zipSHA256']+'; accepts Strix OS 1.0.5.12, Strix OS 1.0.6.11; target Strix OS 1.0.6.11; package=STOCK-1.0.6.11; zip='+spins['zipSHA256']+'; accepts Strix OS 1.0.5.12, Strix OS 1.0.6.11; target Strix OS 1.0.6.11"' in text
+    # The hosts are releases.json's, in the header and in the JSON: flash authorization reads them (c40(4i)).
+    assert '#define TIO_FW_HOSTS @[@"1021-full"]\n' in text and text.count('TIO_FW_HOSTS')==1 and written['hosts']==releases['c39']['hosts']==['1021-full']
+    other_host=pp.release_pins('c39',{**c39,'hosts':['1037-full']},c21_zip,build,*T)[2]
+    assert other_host=={**policy,'hosts':['1037-full']} and b'#define TIO_FW_HOSTS @[@"1037-full"]\n' in pp.render(releases,{'c39':[(pins,members,other_host)]})['FirmwarePins.h']
     package_line=[line for line in text.splitlines() if line.startswith('#define TIO_FW_PACKAGES ')]
     assert len(package_line)==1 and package_line[0].count('@"memberPins":@{')==2 and package_line[0].index('@"name":@"TMG26"')<package_line[0].index('@"name":@"STOCK-1.0.6.11"')
     for entry_members in (members,smembers):

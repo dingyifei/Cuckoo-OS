@@ -13,6 +13,15 @@
 __attribute__((used)) const char TIOOTAReleaseMarker[]=TIO_FW_RELEASE_MARKER;
 NSString *TIOOTARelease(void){return TIO_FW_RELEASE;}
 NSString *TIOOTAReleaseFolder(void){return TIO_FW_OTA_FOLDER;}
+NSArray<NSString *> *TIOOTAReleaseHosts(void){
+#ifdef TIO_FW_HOSTS
+    id hosts=TIO_FW_HOSTS;if(![hosts isKindOfClass:NSArray.class])return @[];
+    for(id host in hosts)if(![host isKindOfClass:NSString.class]||![host length])return @[];
+    return hosts;
+#else
+    return @[];
+#endif
+}
 static id Fail(NSError **error,NSString *message){if(error)*error=[NSError errorWithDomain:@"TurboIO.ExperimentalOTA" code:1 userInfo:@{NSLocalizedDescriptionKey:message}];return nil;}
 // Member names are flat: a name holding a path separator would fail closed. The manifest and the AP must be pinned.
 static BOOL PinsUsable(NSDictionary *pins){

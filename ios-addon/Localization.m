@@ -1394,6 +1394,7 @@ static const TIOStringRow Rows[]={
     {"nav.unit.km","%.1f km","%.1f 公里"},
     {"nav.unit.m","%ld m","%ld 米"},
     {"nav.unit.min","%ld min","%ld 分钟"},
+    {"ota.authorize.release","The firmware in this Cuckoo OS build is not meant for flashing from this version of RayNeo AI. Nothing was authorized.","此 咕咕OS 版本内的固件不适用于从当前 RayNeo AI 版本刷写，未授权。"},
     {"ota.auto.missing","Not set yet · switch on, then off","尚未设置，请先开后关"},
     {"ota.auto.off","Off","已关闭"},
     {"ota.auto.on","On · tap Fix","已开启，点“处理”"},

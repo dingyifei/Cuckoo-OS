@@ -10,6 +10,7 @@
 #define TIO_FW_RELEASE @"c39"
 #define TIO_FW_RELEASE_MARKER "ota release=c39; firmware=TMG26; zip=ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650; accepts Strix OS 1.0.5.12, Strix OS 1.0.6.11; target Strix OS 1.0.6.11; package=STOCK-1.0.6.11; zip=5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e; accepts Strix OS 1.0.5.12, Strix OS 1.0.6.11; target Strix OS 1.0.6.11"
 #define TIO_FW_BASE @"1.0.6.11"
+#define TIO_FW_HOSTS @[@"1021-full"]
 #define TIO_FW_OTA_VERSION @"Strix OS 1.0.6.11"
 #define TIO_FW_OTA_FOLDER @"Strix_OS_1.0.6.11"
 #define TIO_FW_FEED_VERSION_NAME @"0100060011"

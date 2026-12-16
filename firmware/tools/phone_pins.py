@@ -39,7 +39,8 @@ Output (--write DIR / --check DIR):
   FirmwarePins.h          one block per release, chosen at compile time by TIO_RELEASE_<NAME>. With no define, the
                           only release is chosen when releases.json has exactly one; with several, no define is a
                           compile error. A block holds the release-wide values (TIO_FW_RELEASE, the marker, the base,
-                          the type-5 OtaVersion, the folder and the feed's versionName/versionCode) and TIO_FW_PACKAGES,
+                          the type-5 OtaVersion, the folder and the feed's versionName/versionCode), TIO_FW_HOSTS (the
+                          release's hosts: flash authorization refuses on any other host) and TIO_FW_PACKAGES,
                           one entry per package in order: its ZIP size and SHA-256, AP and manifest pins, payload
                           totals, member pins, accepted versions and query codes, OtaVersion and bundle resource name.
   firmware-pins-<n>.json  the default package's pins with the release's policy at the top level, as before, and
@@ -306,9 +307,9 @@ def load_releases(path):
 
 
 def packages(spec):
-    """Each package of a release as the checks below read it: its label (as firmware), the release's stock base, its
-    ZIP and accepted versions, and its kind (TMG or STOCK)."""
-    return [{'firmware': p['label'], 'stockBase': spec['stockBase'], 'zip': p['zip'], 'acceptCurrent': p['acceptCurrent'],
+    """Each package of a release as the checks below read it: its label (as firmware), the release's stock base and
+    hosts, its ZIP and accepted versions, and its kind (TMG or STOCK)."""
+    return [{'firmware': p['label'], 'stockBase': spec['stockBase'], 'hosts': spec['hosts'], 'zip': p['zip'], 'acceptCurrent': p['acceptCurrent'],
              'kind': package_kind(p['label'], spec['stockBase'])} for p in spec['packages']]
 
 
@@ -443,6 +444,7 @@ def release_pins(name, spec, archive, build=None, tree_spec=None, tree_label=Non
     policy = {
         'release': name,
         'stockBase': base,
+        'hosts': list(spec['hosts']),
         'otaVersion': os_version(base),
         'folder': 'Strix_OS_' + base,
         'feedVersionName': feed_version_name(base),
@@ -500,6 +502,7 @@ def block(name, computed):
         '#define TIO_FW_RELEASE @' + json.dumps(name),
         '#define TIO_FW_RELEASE_MARKER ' + json.dumps(marker),
         '#define TIO_FW_BASE @' + json.dumps(policy['stockBase']),
+        '#define TIO_FW_HOSTS ' + objc(policy['hosts']),
         '#define TIO_FW_OTA_VERSION @' + json.dumps(policy['otaVersion']),
         '#define TIO_FW_OTA_FOLDER @' + json.dumps(policy['folder']),
         '#define TIO_FW_FEED_VERSION_NAME @' + json.dumps(policy['feedVersionName']),

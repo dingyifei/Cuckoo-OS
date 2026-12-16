@@ -56,7 +56,7 @@ BOOL TIOOTAFullHost(void);
 // Stores the device and the reported OsVersion of the last type-1 reply, only when the last update is confirmed and
 // at least one package accepts that version; every type-1 reply and every disconnect call clears the previous read.
 void TIOOTAFlashObserveEvent(NSDictionary *event);
-// Stage 1 for 15 minutes: needs the exact full host and its pinned image, the feed, the hook protection,
+// Stage 1 for 15 minutes: needs the exact full host and its pinned image, a release made for that host, the feed, the hook protection,
 // the interlocks, Auto Update read as off, a version read that the selected package accepts, and every member
 // of the selected package in the folder.
 BOOL TIOOTAFlashAuthorize(NSError **error);

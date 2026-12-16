@@ -369,7 +369,7 @@
     "tests/TMG4WizardTests.m": {
       "status": "run",
       "group": "tmg4-wizard",
-      "note": "The real OTA wizard and gate on the full 1.0.21 host (tests/FullHostFixture.h) and the real candidate files: one authorization, the version read kept until a disconnect call or a later reply, the host checked once at authorization, all slices, and stages 2 and 3 not cancellable. Also runs as tmg4-wizard-1037 on the full 1.0.37 host."
+      "note": "The real OTA wizard and gate on the full 1.0.21 host (tests/FullHostFixture.h) and the real candidate files: one authorization, the version read kept until a disconnect call or a later reply, the host checked once at authorization, all slices, and stages 2 and 3 not cancellable. Also runs as tmg4-wizard-1037 on the full 1.0.37 host with stock 1.0.7.22 (test-only pins, tests/stock1722_pins.py)."
     },
     "tests/TileRoundTripTests.m": {
       "status": "run",
@@ -461,12 +461,17 @@
     "tests/FlashPackagesTests.m": {
       "status": "run",
       "group": "flash-packages",
-      "note": "The release's two packages (TMG12 first, stock 1.0.6.11 second) through the real guard and gate on the full 1.0.21 host, with both real ZIPs unzipped: a new process selects TMG12; with stock selected the recorded 1.0.21 sequence replays with the stock size, manifest and slices and is allowed (slice totals computed by test.py from the stock ZIP); each package's authorization refuses the other's manifest and nuttx_ap.bin slice; type 3 with the other package's size is refused at stages 0, 1 and 2; a selection change at stage 1 cancels the authorization, and at stages 2 and 3 is refused with the capture unchanged; a capture for a package index that is not the selected one is refused as changed, each way; with a test-only package table (stock accepts only 1.0.6.11) a version the selected package does not accept refuses authorization. Also runs as flash-packages-1037 on the full 1.0.37 host."
+      "note": "The release's two packages (TMG12 first, stock 1.0.6.11 second) through the real guard and gate on the full 1.0.21 host, with both real ZIPs unzipped: a new process selects TMG12; with stock selected the recorded 1.0.21 sequence replays with the stock size, manifest and slices and is allowed (slice totals computed by test.py from the stock ZIP); each package's authorization refuses the other's manifest and nuttx_ap.bin slice; type 3 with the other package's size is refused at stages 0, 1 and 2; a selection change at stage 1 cancels the authorization, and at stages 2 and 3 is refused with the capture unchanged; a capture for a package index that is not the selected one is refused as changed, each way; with a test-only package table (stock accepts only 1.0.6.11) a version the selected package does not accept refuses authorization. Not run on 1.0.37: both packages are refused there (release-host)."
+    },
+    "tests/ReleaseHostTests.m": {
+      "status": "run",
+      "group": "release-host",
+      "note": "C40: flash authorization takes a release only on a host that releases.json lists for it (TIO_FW_HOSTS). Each release on its own hosts is authorized and on the other full host refused with its own text: TMG25 and stock 1.0.6.11 on 1.0.37, stock 1.0.7.22 (test-only pins, tests/stock1722_pins.py) on 1.0.21. A release whose list is empty, missing, not a list, or holds near names is refused everywhere. Every earlier refusal keeps its own text."
     },
     "tests/FlashSequenceTests.m": {
       "status": "run",
       "group": "flash-sequence-1021",
-      "note": "Replays the 1.0.21 flash sequence recorded on 2026-11-15 (tests/flash-sequence-1021.json: frame order, JSON shapes, file order and slice size) through the real guard and gate on the full 1.0.21 host, with the slices cut from the --firmware ZIP: every frame allowed, stage 2 reached, 326 slices and 16,391,698 bytes. Eleven mutations are each refused: no authorization, Mode other than 2, a wrong OtaVersion, a changed manifest, a slice before the manifest, a flipped slice byte, an unpinned name, a slice past the end of its file, another device, an authorization older than 15 minutes, and a second type 4 after the start (then stage 3). Also runs as flash-sequence-1037: the same recorded sequence on the full 1.0.37 host."
+      "note": "Replays the 1.0.21 flash sequence recorded on 2026-11-15 (tests/flash-sequence-1021.json: frame order, JSON shapes, file order and slice size) through the real guard and gate on the full 1.0.21 host, with the slices cut from the --firmware ZIP: every frame allowed, stage 2 reached, 326 slices and 16,391,698 bytes. Eleven mutations are each refused: no authorization, Mode other than 2, a wrong OtaVersion, a changed manifest, a slice before the manifest, a flipped slice byte, an unpinned name, a slice past the end of its file, another device, an authorization older than 15 minutes, and a second type 4 after the start (then stage 3). Also runs as flash-sequence-1037 on the full 1.0.37 host: the same frame order with the files of stock 1.0.7.22 (382 slices, 19,006,400 bytes; derived by tests/stock1722_pins.py, not a recording of 1.0.37)."
     },
     "tests/MediaCapsGateTests.m": {
       "status": "run",

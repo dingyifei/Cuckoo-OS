@@ -2733,6 +2733,7 @@
 {"key":"fwexport.host.full1037","en":"RayNeo AI 1.0.37 (557) · stock flashing only","zh":"RayNeo AI 1.0.37 (557) · 仅刷写原厂固件"}
 {"key":"ota.version.recheck","en":"Open the RayNeo app firmware page first so the glasses report their version. A readback of %@ with the last update confirmed is required.","zh":"请先打开官方固件页，让眼镜报告版本；需要读到 %@ 且上次更新已确认。"}
 {"key":"ota.authorize.host","en":"This is not a RayNeo AI build that Cuckoo OS can flash with. Nothing was authorized.","zh":"这不是 咕咕OS 可用于刷写的 RayNeo AI 版本，未授权。"}
+{"key":"ota.authorize.release","en":"The firmware in this Cuckoo OS build is not meant for flashing from this version of RayNeo AI. Nothing was authorized.","zh":"此 咕咕OS 版本内的固件不适用于从当前 RayNeo AI 版本刷写，未授权。"}
 {"key":"fwexport.guard.authorized","en":"Flash authorized: the TMG wizard decides","zh":"已授权刷写：由 TMG 向导决定"}
 {"key":"fwexport.guard.authorized.detail","en":"A TMG flash is authorized on this install. Only frames that match the pinned package pass, and the authorization lapses after 15 minutes if no transfer starts.","zh":"本机已授权一次 TMG 刷写。只放行与固定包一致的帧；若 15 分钟内未开始传输，授权失效。"}
 {"key":"fwexport.guard.locked","en":"Flashing locked: OTA transfer refused","zh":"刷写已锁定：拒绝 OTA 传输"}

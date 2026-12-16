@@ -1,5 +1,5 @@
 // The real OTA wizard and gate on the full host (tests/FullHostFixture.h: 1.0.21 or 1.0.37), on the real
-// candidate files: the version read (kept until a disconnect call or a later reply replaces it), the
+// candidate files (1.0.21: the release's TMG build; 1.0.37: stock 1.0.7.22): the version read (kept until a disconnect call or a later reply replaces it), the
 // accepted versions, the folder check, Auto Update, the idle and health checks, one authorization,
 // the peer, every slice, and the stages that cannot be cancelled. No device I/O.
 #import "TMG4WizardHost.h"
@@ -38,13 +38,13 @@ static BOOL Send(unsigned type,id json,NSData *binary,NSString *peer){return !TI
 static NSDictionary *Snapshot(BOOL directory){return TIOOTAWizardSnapshot(@{@"flash":TIOOTAFlashStatus(),@"feed":TIOExperimentalOTAFeedStatus(),@"guard":TIOOTAGuardStatus(),@"prefs":Prefs?:@{},@"packageOK":@YES,@"directoryOK":@(directory)});}
 static void Refused(void);static void Stopped(NSString *stop,NSString *messagePrefix);static NSString *Prefix(NSString *key);
 // Folder collision: the official folder holds other bytes of the same names (RayNeo's own download of the
-// target version, here the stock ZIP of the release's base, argv[2]/stock). Authorization is refused with the
+// target version, here argv[2]/stock: the stock ZIP of the release's base, or stock 1.0.7.22 with one byte changed). Authorization is refused with the
 // member message, nothing is modified, and putting the release back makes it pass again.
 static void Collide(NSString *directory,NSString *stock,BOOL (^authorize)(NSError **)){
     NSFileManager *fm=NSFileManager.defaultManager;NSString *aside=[directory stringByAppendingString:@".release"];
     assert([fm moveItemAtPath:directory toPath:aside error:nil]&&[fm copyItemAtPath:stock toPath:directory error:nil]);
     NSError *e=nil;assert(!authorize(&e)&&[TIOOTAFlashStatus()[@"stage"] intValue]==0);
-    NSString *tail=[NSString stringWithFormat:TIOText(@"ota.identity.payloadMismatch"),@"",TIO_FW_NAME];
+    NSString *tail=[NSString stringWithFormat:TIOText(@"ota.identity.payloadMismatch"),@"",TIOOTAPackageDisplayName(TIOOTASelectedPackage())];
     assert([e.localizedDescription hasSuffix:tail]);
     NSError *direct=nil;assert(!TIOCheckOfficialOTADirectory([NSURL fileURLWithPath:directory],TIOOTASelectedPackage(),&direct)&&[direct.localizedDescription isEqual:e.localizedDescription]);
     NSArray *before=[fm contentsOfDirectoryAtPath:directory error:nil];assert(before.count==TIO_FW_MEMBER_PINS.count&&[[fm contentsOfDirectoryAtPath:stock error:nil] isEqual:before]);
@@ -98,7 +98,12 @@ static void ForeignPackages(NSString *directory){
  Stopped(@"package",Prefix(@"ota.stop.package"));
  assert([TIOOTAForeignPackagesIn([NSURL fileURLWithPath:ota],NO,nil) isEqual:@[]]);   // before the download it is about to be replaced
  assert([fm removeItemAtPath:zip error:nil]);
- NSArray *cases=@[@"Strix_OS_1.0.8.1",@"Strix_OS_1.0.7.22",@"Strix_OS_1.0.6.12",@"Strix_OS_1.0.8.1.zip",@"fota_1765432100000.bin",@"manual_abc",@".extracting-1_0",@".previous-1",@"Strix_OS_1.0.5",@"other.zip"];
+#if TFH_HOST_1037
+ NSArray *newer=@[@"Strix_OS_1.0.7.23",@"Strix_OS_1.0.10.1"];
+#else
+ NSArray *newer=@[@"Strix_OS_1.0.7.22",@"Strix_OS_1.0.6.12"];
+#endif
+ NSArray *cases=[newer arrayByAddingObjectsFromArray:@[@"Strix_OS_1.0.8.1",@"Strix_OS_1.0.8.1.zip",@"fota_1765432100000.bin",@"manual_abc",@".extracting-1_0",@".previous-1",@"Strix_OS_1.0.5",@"other.zip"]];
  for(NSString *name in cases){NSString *path=[ota stringByAppendingPathComponent:name];
   if([name containsString:@"."]&&![name hasPrefix:@"Strix_OS_1.0."])assert([[NSData dataWithBytes:"x" length:1] writeToFile:path atomically:NO]);
   else if([name hasSuffix:@".zip"])assert([[NSData dataWithBytes:"x" length:1] writeToFile:path atomically:NO]);

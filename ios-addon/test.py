@@ -11,6 +11,7 @@ parser.add_argument('--out',type=Path,help='log and binary directory (default bu
 parser.add_argument('--tree-firmware',type=Path,help='the ZIP built from the current firmware tree, for the tree audit (default: --firmware)')
 parser.add_argument('--tree-stock',type=Path,help="the stock ZIP of the tree's base, for the tree audit and tmg4-stock-abi (default: build.py --show stock-zip)")
 parser.add_argument('--stock-package',type=Path,help="the release's second package, the stock ZIP of its base (phone_pins.py --resolve cN --package STOCK-<base>; default: build.py --show stock-zip for the release's base)")
+parser.add_argument('--stock-1722',type=Path,help='the stock Strix OS 1.0.7.22 ZIP, the firmware of the 1.0.37 host tests (default: $TURBO_INPUTS/stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip)')
 parser.add_argument('--firmware-only',action='store_true',help='the tree audit and the firmware groups only (tmg4-host, tmg9-wheel-hook, tmg9-detent); needs --tree-firmware, refuses --firmware and --release')
 parser.add_argument('--layout-steps-done',type=Path,metavar='REPORT',help="the report.json of the gate's fw-layout stage (firmware/tests/layout_steps.py): the steps it proves passed on this tree and --tree-stock are skipped here, with the reason (default: run them)")
 parser.add_argument('--half',choices=('firmware','phone'),help='only the firmware groups (tmg4-host, tmg9-wheel-hook, tmg9-detent) or only the other groups; the others are recorded as skipped with --half-reason (the gate passes it when the other half passed in a cached run)')
@@ -623,8 +624,31 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         adapted=out/name
         adapted.write_text('#import "tests/TMG4WizardHost.h"\n'+source)
         return adapted
-    # The wizard, the recorded sequence and the two packages run on each full host (tests/FullHostFixture.h): 1.0.21, and 1.0.37 with
-    # -DTFH_HOST_1037=1. Same sources, same files, same expected totals.
+    # The wizard and the recorded sequence run on each full host (tests/FullHostFixture.h): on 1.0.21 with this release's TMG build, and
+    # on 1.0.37 (-DTFH_HOST_1037=1) with stock 1.0.7.22, because authorization takes a release only on a host it was made for. No release
+    # for 1.0.37 exists yet, so that host gets test-only pins from the real generator (tests/stock1722_pins.py), put in front of the tree's
+    # FirmwarePins.h with -include. release-host tries every pairing, and the release with no list or a wrong one.
+    host_groups=('tmg4-wizard-1037','flash-sequence-1037','release-host')
+    pins_dir=out/'release-host-pins'
+    if any(selected(g) for g in host_groups):
+        stock1722=args.stock_1722 or (Path(os.environ['TURBO_INPUTS'])/'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip' if os.environ.get('TURBO_INPUTS') else None)
+        if stock1722 is None or not stock1722.is_file():raise SystemExit('stock 1.0.7.22 ZIP not found: pass --stock-1722 or set TURBO_INPUTS ('+', '.join(host_groups)+' need it)')
+        shutil.rmtree(pins_dir,ignore_errors=True)
+        for name,names in (('c40',['1037-full']),('both',['1021-full','1037-full'])):
+            subprocess.run(['python3','-I',str(P/'tests/stock1722_pins.py'),str(stock1722),str(pins_dir/name),*names],check=True,stdout=subprocess.DEVNULL)
+        # This release's own pins with its host list emptied, left out, or not a list of names.
+        tree_pins=(P/'FirmwarePins.h').read_text()
+        for name,line in (('empty','#define TIO_FW_HOSTS @[]'),('missing',''),('word','#define TIO_FW_HOSTS @"1021-full"'),('mixed','#define TIO_FW_HOSTS @[@"1021-full",@1]'),('near','#define TIO_FW_HOSTS @[@"1021",@"1021-full ",@"ios1021"]')):
+            changed,found=re.subn('(?m)^#define TIO_FW_HOSTS .*$',lambda m:line,tree_pins)
+            if not found:raise RuntimeError('FirmwarePins.h has no TIO_FW_HOSTS')
+            (pins_dir/name).mkdir(parents=True);(pins_dir/name/'FirmwarePins.h').write_text(changed)
+        # The 1.0.7.22 files, and a folder of the same names with one byte changed, for the wizard's folder check.
+        for target in (root/'stock1722',root/'host-1037/stock'):
+            with zipfile.ZipFile(stock1722) as z:z.extractall(target)
+        with open(root/'host-1037/stock/nuttx_ap.bin','r+b') as f:f.seek(50);byte=f.read(1)[0]^1;f.seek(50);f.write(bytes([byte]))
+    stock1722_pins=('-DTFH_HOST_1037=1','-include',pins_dir/'c40/FirmwarePins.h')
+    full_hosts={'1021':((),root/'candidate',root,P/'tests/flash-sequence-1021.json',release_versions,(339,17076818)),
+                '1037':(stock1722_pins,root/'stock1722',root/'host-1037',pins_dir/'c40/flash-sequence.json',['Strix OS 1.0.6.11','Strix OS 1.0.7.22'],(382,19006400))}
     flash_seams={
         '#include <TargetConditionals.h>':'#include <TargetConditionals.h>\n#undef TARGET_OS_IPHONE\n#define TARGET_OS_IPHONE 1',
         '#import "DisplayPhoneUI.h"':'BOOL TDPPhonePauseForOTA(void);',
@@ -632,15 +656,16 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         'NSProcessInfo.processInfo.systemUptime':'TMG4Now()',
         'NSBundle.mainBundle.infoDictionary':'TMG4HostInfo()',
         'NSUserDefaults.standardUserDefaults.dictionaryRepresentation':'TMG4Prefs()'}
-    for group,full_host in (('tmg4-wizard',()),('tmg4-wizard-1037',('-DTFH_HOST_1037=1',))):
+    for group,full_host in (('tmg4-wizard','1021'),('tmg4-wizard-1037','1037')):
+        full_host,host_files,host_root,_sequence,host_versions,_totals=full_hosts[full_host]
         seen.add(group)
         if selected(group):
             # The full host (tests/FullHostFixture.h): the main image seam as in the guard groups.
             adapted=adapted_policy(group+'-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
             with collect(group):
                 built_wizard=run(group+'-build',flags+[P/'tests/TMG4WizardTests.m',P/'OTAWizardModel.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1',*full_host,'-o',out/group])
-                for version in release_versions:
-                    then(built_wizard,group+'-'+version[len('Strix OS '):],[out/group,root/'candidate',root,version])
+                for version in host_versions:
+                    then(built_wizard,group+'-'+version[len('Strix OS '):],[out/group,host_files,host_root,version])
         else:skip(group,unselected(group))
     # C40: whose call it is, through the real hook, gate, teleprompter hold and wire log: on the marked 1.0.37 host and on the 1.0.21 host.
     if selected('features-off-origin'):
@@ -648,32 +673,34 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         catalyst_test('features-off-origin',['tests/FeaturesOffOriginTests.m','GlassesChannelHook.m','ProtocolContext.m','ListHold.m','ListHoldRules.m','WireLog.m','lock_codec.c','WireLogUI.m','DownloadOnlySafety.m','ExperimentalOTA.m','ExperimentalOTAGuard.m',origin_policy,'TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=[*release_define,'-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'],runs=[['1037'],['1021']],library='tests/StockReply.m')
     else:skip('features-off-origin',unselected('features-off-origin'))
     # The 1.0.21 flash sequence recorded on 2026-11-15 (tests/flash-sequence-1021.json), replayed through the
-    # same unchanged guard and gate on the full host with the slices cut from this release's ZIP:
-    # every frame allowed, stage 2, 339 slices and 17,076,818 bytes; then each mutation in its own process
+    # same unchanged guard and gate on the full host with the slices cut from the host's firmware:
+    # every frame allowed, stage 2, 339 slices and 17,076,818 bytes (1.0.7.22: 382 and 19,006,400); then each mutation in its own process
     # (stages 2 and 3 last until the app restarts), each refused.
-    for group,full_host in (('flash-sequence-1021',()),('flash-sequence-1037',('-DTFH_HOST_1037=1',))):
+    for group,full_host in (('flash-sequence-1021','1021'),('flash-sequence-1037','1037')):
+        full_host,host_files,_root,sequence,_versions,totals=full_hosts[full_host]
         seen.add(group)
         if selected(group):
             adapted=adapted_policy(group+'-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
             with collect(group,group+': PASS (replay, 11 mutations, and the hook protection in a flash and a non-flash build)'):
                 built_sequence=run(group+'-build',flags+[P/'tests/FlashSequenceTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1',*full_host,'-o',out/group])
                 for mode in ('replay','no-auth','mode','version','manifest','early-slice','flip','unpinned','past-end','device','expired','second-start'):
-                    def sequence_check(log,mode=mode,group=group):
+                    def sequence_check(log,mode=mode,group=group,totals=totals):
                         want='PASS flash sequence replay: ' if mode=='replay' else 'PASS flash sequence mutation '+mode+': refused'
-                        if want not in log or (mode=='replay' and 'stage 2 reached, 339 slices, 17076818 bytes' not in log):raise RuntimeError(group+'-'+mode+' did not report PASS')
-                    then(built_sequence,group+'-'+mode,[out/group,root/'candidate',root,P/'tests/flash-sequence-1021.json',mode],sequence_check)
+                        if want not in log or (mode=='replay' and 'stage 2 reached, %d slices, %d bytes'%totals not in log):raise RuntimeError(group+'-'+mode+' did not report PASS')
+                    then(built_sequence,group+'-'+mode,[out/group,host_files,root,sequence,mode],sequence_check)
                 # The hook protection on its own refuses authorization: before the transport hook is ready, and in a
                 # build without TIO_OTA_FLASH_ENABLED (same sources, that one define left out).
                 built_noflash=run(group+'-noflash-build',flags+[P/'tests/FlashSequenceTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1',*full_host,'-o',out/(group+'-noflash')])
                 for binary,state,before in ((group,'on',built_sequence),(group+'-noflash','off',built_noflash)):
                     def unprotected_check(log,binary=binary,state=state):
                         if 'PASS flash sequence unprotected: authorization refused without the hook protection (flash build '+state+')' not in log:raise RuntimeError(binary+'-unprotected did not report PASS')
-                    then(before,binary+'-unprotected',[out/binary,root/'candidate',root,P/'tests/flash-sequence-1021.json','unprotected'],unprotected_check)
+                    then(before,binary+'-unprotected',[out/binary,host_files,root,sequence,'unprotected'],unprotected_check)
         else:skip(group,unselected(group))
     # The two packages of the release (tests/FlashPackagesTests.m) through the same unchanged guard and gate with both
     # real ZIPs: the stock replay of the recorded sequence, cross refusals, sizes, selection changes, a fresh process,
     # and (with a test-only package table in a copy of ExperimentalOTA.m) the per-package version acceptance.
-    for group,full_host in (('flash-packages',()),('flash-packages-1037',('-DTFH_HOST_1037=1',))):
+    # 1.0.21 only: both packages are on stock 1.0.6.11, which is refused on 1.0.37 (release-host).
+    for group,full_host in (('flash-packages',()),):
         seen.add(group)
         if selected(group):
             if not stock_label:raise RuntimeError(group+': release '+args.release+' has no stock package')
@@ -701,6 +728,24 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                         if mode=='stock-replay' and ' %d slices, %d bytes'%(stock_slices,stock_bytes) not in log:raise RuntimeError(group+'-stock-replay: slice totals differ')
                     then(built_version if mode=='version' else built_packages,group+'-'+mode,[out/binary,*base,mode]+([str(stock_slices),str(stock_bytes)] if mode=='stock-replay' else []),packages_check)
         else:skip(group,unselected(group))
+    # Was the release made for the running host (tests/ReleaseHostTests.m)? This release on the hosts it lists and on the others, stock
+    # 1.0.7.22 for 1.0.37 alone and for both, and this release with a broken list.
+    seen.add('release-host')
+    if selected('release-host'):
+        adapted=adapted_policy('release-host-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
+        own_files=[root/'candidate']+([root/'stock-package'] if stock_label else [])
+        cases=[('own',host,(host+'-full') in release['hosts'],own_files) for host in ('1021','1037')]
+        cases+=[('c40','1037',True,[root/'stock1722']),('c40','1021',False,[root/'stock1722']),('both','1021',True,[root/'stock1722']),('both','1037',True,[root/'stock1722'])]
+        cases+=[(name,'1021',False,own_files) for name in ('empty','missing','word','mixed','near')]
+        with collect('release-host'):
+            for pins_name,host,allowed,folders in cases:
+                step='release-host-'+pins_name+'-'+host;want='allowed' if allowed else 'refused'
+                extra=(['-DTFH_HOST_1037=1'] if host=='1037' else [])+(['-include',pins_dir/pins_name/'FirmwarePins.h'] if pins_name!='own' else [])
+                built_host=run(step+'-build',flags+extra+[P/'tests/ReleaseHostTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-o',out/step])
+                def host_check(log,step=step,want=want,host=host):
+                    if 'PASS release host: ' not in log or 'on the full 1.0.%s host: %s, '%(host[2:],want) not in log:raise RuntimeError(step+' did not report '+want)
+                then(built_host,step,[out/step,root,want,*folders],host_check)
+    else:skip('release-host',unselected('release-host'))
     # The guard groups: the same unchanged flash policy and feed with fake host info. G1: the refusal
     # must not depend on build flags. Each test is built in every flag set below; every build must print
     # the same sweep, and that sweep must equal the group's pinned digest.
