@@ -27,7 +27,7 @@ int main(void) { @autoreleasepool {
     // The exact list for 1.0.37. Whoever switches a name on changes this line too.
     assert([on isEqual:([NSSet setWithArray:@[@"base", @"status", @"runtimeTools", @"pages", @"flashCopy", @"clench", @"crashRecord", @"sensorLog", @"lock", @"stayUnlocked", @"battery", @"chargeLimit", @"menu", @"display", @"apps", @"camera", @"focus", @"glassesLanguage", @"music", @"navigation", @"voice", @"noNetwork", @"todoList", @"appleAI", @"knowledge", @"webSearch", @"assistantAudio", @"alwaysOn", @"recordings"]])]);
     // Off in C41 for good.
-    for (NSString *never in @[@"tray", @"todoCreate", @"imageUpload", @"listHold"]) assert([names containsObject:never] && ![on containsObject:never]);
+    for (NSString *never in @[@"tray", @"todoCreate", @"imageUpload"]) assert([names containsObject:never] && ![on containsObject:never]);
     // A number outside the list is off and has no name.
     for (NSNumber *n in @[@(-1), @(TIOFeatureCount), @(NSIntegerMax)]) assert(!TIOFeatureOnForProfile(n.integerValue, @"ios1021") && !TIOFeatureName(n.integerValue));
     // The running host is asked once; a later change of the answer changes nothing.

@@ -220,7 +220,6 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
 - (uint32_t)glassesDetent{NSNumber *d=[_peer isEqual:_peerNow()]&&[self sampleFresh]?_sample[@"detent"]:nil;return [d isKindOfClass:NSNumber.class]?d.unsignedIntValue:0;}
 - (NSString *)glassesBuild{NSString *b=[_peer isEqual:_peerNow()]&&[self sampleFresh]?_sample[@"build"]:nil;return [b isKindOfClass:NSString.class]&&b.length==64?b:nil;}
 - (uint32_t)glassesCapsAfter:(NSTimeInterval)uptime{return _sampleAt>=uptime?[self glassesCaps]:0;}
-- (NSString *)glassesBuildAfter:(NSTimeInterval)uptime{return _sampleAt>=uptime?[self glassesBuild]:nil;}
 - (NSString *)glassesFirmware{NSString *name=[_peer isEqual:_peerNow()]&&[self sampleFresh]?_sample[@"firmware"]:nil;return [name isKindOfClass:NSString.class]&&name.length?name:nil;}
 - (int)backupRefresh{NSNumber *state=self.status[@"backup"][@"refresh"];return state?state.intValue:-1;}
 - (NSString *)backupLook{return self.status[@"backup"][@"look"];}

@@ -1012,8 +1012,6 @@ static const TIOStringRow Rows[]={
     {"imageUpload.state.unknown","Unknown","未知"},
     {"kit.unavailable.noAnswer","The glasses didn't answer","眼镜没有回应"},
     {"kit.unavailable.noAnswerDetail","Keep them near this phone and try again in a minute.","请把眼镜放在这部手机附近，过一分钟再试。"},
-    {"listHold.notice.unknown","Teleprompter documents wait until the glasses' firmware has been read.","提词器文稿会等读取到眼镜固件后再发送。"},
-    {"listHold.notice.tmg21","Teleprompter documents are not sent: this glasses firmware restarts when it gets them. Update the glasses firmware.","提词器文稿未发送：此眼镜固件收到后会重启。请更新眼镜固件。"},
     {"hub.row.testReplies","Test replies","测试回复"},
     {"hub.row.tray","Cuckoo in the tab bar","标签栏中的 咕咕"},
     {"hub.search.footer","Search terms go to TinyFish, so it is not for sensitive searches.","检索词会发送给 TinyFish，因此不适合敏感搜索。"},

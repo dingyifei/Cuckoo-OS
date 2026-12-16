@@ -270,8 +270,6 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   VoiceTTSText.m \
   AssistantAudioCore.c \
   AssistantAudio.m \
-  ListHoldRules.m \
-  ListHold.m \
   -framework CallKit \
   MusicHTTP.m \
   MusicLyrics.m \

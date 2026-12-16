@@ -35,7 +35,6 @@
 #import "ImageUploadUI.h"
 #import "InstallerCheck.h"
 #import "LanguageFlag.h"
-#import "ListHold.h"
 #import "MediaSwitch.h"
 #import "MenuLayout.h"
 #import "MusicBridge.h"
@@ -113,7 +112,6 @@ BOOL TIOImageUploadLabConsumeFileEvent(NSDictionary *e){(void)e;See(@"image file
 void TDPDiagEnvelope(id e){(void)e;See(@"display diagnostics");}
 void TDPDiagRecord(NSString *e,NSDictionary *v){(void)e;(void)v;}
 void TDPDiagConfigure(NSURL *u){(void)u;}
-BOOL TIOListHoldIntercept(id call,id reply,void(^forward)(id)){(void)call;(void)reply;(void)forward;return NO;}   // not started: holds nothing
 
 // ---- The gate: it lets everything here through, and reads every message of the glasses -------------------------------------------
 static NSUInteger VersionReads;

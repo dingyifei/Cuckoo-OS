@@ -1,17 +1,16 @@
 // C40: whose call it is, in the wire log and in the counts on its page, through the real hook (GlassesChannelHook.m), the real flash
-// gate (ExperimentalOTAFlash.m with test.py's host seams), the real teleprompter hold, ProtocolContext.m, WireLog.m and WireLogUI.m.
+// gate (ExperimentalOTAFlash.m with test.py's host seams), ProtocolContext.m, WireLog.m and WireLogUI.m.
 // argv: 1037 | 1021 <StockReply dylib>. The stock app's calls carry a reply block from that library, ours one from this program.
-// 1037, no features: one call of RayNeo's, one of ours and one without a reply block count apart, and the log says the same. The two
-// paths on which the addon hands a stock call on in another form leave it RayNeo's: the gate's checked copy of a teleprompter file,
-// and a teleprompter list, which the hold does not keep back there because nothing starts it. So 0 cuckoo calls means 0 calls of ours.
-// 1021, features on: the hold is started as Load does, and the list it sends on later does read as cuckoo. That is why the hold must
-// not run on the 1.0.37 host, and it shows that the check above can fail. The page has no counts there, as before C40.
+// 1037, no features: one call of RayNeo's, one of ours and one without a reply block count apart, and the log says the same. The
+// path on which the addon hands a stock call on in another form leaves it RayNeo's: the gate's checked copy of a teleprompter file.
+// A teleprompter list goes straight on, RayNeo's (C41 removed C34's list hold, which kept it back and sent it on later as ours). So
+// 0 cuckoo calls means 0 calls of ours; the call of ours reads as cuckoo, so that check can fail.
+// 1021, features on: the same calls, with the same owners. The page has no counts there, as before C40.
 #import "FeaturesOffHarness.h"
 #import <UIKit/UIKit.h>
 #import "GlassesChannelHook.h"
 #import "WireLog.h"
 #import "WireLogUI.h"
-#import "ListHold.h"
 #import "TDPhoneBridge.h"
 #import "DownloadOnlySafety.h"
 #import "ExperimentalOTAFlash.h"
@@ -66,9 +65,6 @@ static const struct mach_header *FakeImage(NSString *uuid){
  static struct {struct mach_header_64 h;struct uuid_command u;} f;f.h.magic=MH_MAGIC_64;f.h.filetype=MH_EXECUTE;f.h.ncmds=1;f.h.sizeofcmds=sizeof f.u;f.u.cmd=LC_UUID;f.u.cmdsize=sizeof f.u;
  [[[NSUUID alloc]initWithUUIDString:uuid] getUUIDBytes:f.u.uuid];return (const struct mach_header *)&f;
 }
-// The glasses' build, for the hold's verdict: not TMG21.
-static NSString *Build;
-NSString *TDGlassesBuildAfter(double uptime){(void)uptime;return Build;} BOOL TDGlassesCapsRefresh(void){Build=[@"" stringByPaddingToLength:64 withString:@"4" startingAtIndex:0];return YES;}
 
 // ---- The stock app ------------------------------------------------------------------------------------------------------------------
 static NSMutableArray *ToPlugin;
@@ -79,7 +75,7 @@ static id Bridge,Engine;static void(^(*MakeStockReply)(void(^)(id)))(id);static 
 static void Send(NSString *method,NSDictionary *args,id reply){((void(*)(id,SEL,id,id))objc_msgSend)(Bridge,NSSelectorFromString(@"handleMethodCall:result:"),[FlutterMethodCall methodCallWithMethodName:method arguments:args],reply);Spin(0.01);}
 static void Stock(NSString *method,NSDictionary *args){NSUInteger before=Answers;Send(method,args,MakeStockReply(^(id v){(void)v;Answers++;}));CHECK(Answers==before+1);}
 static NSDictionary *Message(int business,NSData *payload){return @{@"deviceId":Peer,@"businessId":@(business),@"payload":[FlutterStandardTypedData typedDataWithBytes:payload]};}
-// A full teleprompter list with one document (ListHoldRules.h).
+// A full teleprompter list with one document, as the stock app sends it.
 static NSDictionary *List(void){
  NSData *j=[@"{\"action\":2,\"type\":1,\"total\":1,\"chunkinfo\":{\"chunkid\":1,\"total_items\":1,\"islast\":true},\"items\":[{\"did\":\"d1\",\"title\":\"A talk about three things that matter\"}]}" dataUsingEncoding:NSUTF8StringEncoding];CHECK(j.length>127&&j.length<16384);
  NSMutableData *d=[NSMutableData dataWithBytes:(uint8_t[]){8,1,16,1,26,(uint8_t)(j.length&127)|128,(uint8_t)(j.length>>7)} length:7];[d appendData:j];return Message(20,d);
@@ -105,7 +101,6 @@ int main(int argc,char **argv){@autoreleasepool{
  class_addMethod(bridge,NSSelectorFromString(@"handleMethodCall:result:"),(IMP)BridgeMethod,"v@:@@");class_addMethod(engine,NSSelectorFromString(@"sendOnChannel:message:binaryReply:"),(IMP)EngineSend,"v@:@@@");
  objc_registerClassPair(bridge);objc_registerClassPair(engine);Bridge=[bridge new];Engine=[engine new];Events=[NSMutableDictionary new];
  NSURL *logs=[NSURL fileURLWithPath:[Home stringByAppendingPathComponent:@"logs"]];TIOWireLogConfigure(logs,0,0);CHECK(TIOInstallGlassesChannelHook()&&TIOWireLogStart());
- if(Features)TIOListHoldStart();   // Addon.m Load: only with features on (package.test.mjs)
 
  // 1. The stock app's ordinary call, its teleprompter file and its teleprompter list.
  TIOProtocolObserveLink(LinkEvent(YES));Stock(@"rayneonet_sendMessage",Message(7,[NSData dataWithBytes:"a" length:1]));
@@ -113,8 +108,7 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK([fm createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil]&&[[@"A talk" dataUsingEncoding:NSUTF8StringEncoding] writeToFile:file atomically:NO]);
  NSDictionary *send=@{@"deviceId":Peer,@"filePath":file,@"taskId":task};Stock(@"rayneonet_sendFile",send);
  CHECK(ToPlugin.count==2&&[[ToPlugin[1] method] isEqual:@"rayneonet_sendFile"]&&[[ToPlugin[1] arguments] isEqual:send]);   // the gate let its copy through
- Stock(@"rayneonet_sendMessage",List());CHECK(ToPlugin.count==(recorder?3:2));   // held only where the hold runs
- for(int i=0;i<60&&ToPlugin.count<3;i++)Spin(0.1);CHECK(ToPlugin.count==3);   // and sent on once the glasses' build is known
+ Stock(@"rayneonet_sendMessage",List());CHECK(ToPlugin.count==3);   // straight on, on both hosts
  CHECK(Traffic(@"stockCalls")==3&&Traffic(@"cuckooCalls")==0&&Traffic(@"unknownCalls")==0&&TIOGlassesChannelStockTrafficSeen());
  // 2. One call without a reply block, one of ours.
  Send(@"rayneonet_sendMessage",Message(7,[NSData data]),nil);CHECK(Traffic(@"cuckooCalls")==0&&Traffic(@"unknownCalls")==1);
@@ -139,8 +133,7 @@ int main(int argc,char **argv){@autoreleasepool{
  }
  NSUInteger events=0;for(NSDictionary *r in Records(logs))if([r[@"dir"] hasPrefix:@"n2d"])events++;CHECK(events==2);   // RayNeo's two file events, neither of ours
  CHECK([copies isEqual:@[@"rayneo"]]);   // the teleprompter file
- NSArray *apart=@[@"rayneo",@"rayneo",@"rayneo",@"unknown",@"cuckoo"],*kept=@[@"rayneo",@"rayneo",@"rayneo",@"cuckoo",@"unknown",@"cuckoo"];   // 1021: the kept list, sent on
- CHECK([calls isEqual:recorder?apart:kept]);
+ CHECK([calls isEqual:(@[@"rayneo",@"rayneo",@"rayneo",@"unknown",@"cuckoo"])]);
 
  // 4. The page and the load file.
  UITableViewController *page=(UITableViewController *)TIOWireLogController();NSInteger sections=[page numberOfSectionsInTableView:page.tableView];CHECK(sections==(recorder?4:3));
@@ -152,5 +145,5 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK([text containsString:@"stockTraffic=1; first stock call rayneonet_sendMessage"]);
  CHECK([text containsString:@"cuckooCalls=1; first cuckoo call rayneonet_sendMessage"]==recorder&&[text containsString:@"unknownCalls=1; first unknown call rayneonet_sendMessage"]==recorder);
  [fm removeItemAtPath:root error:nil];
- printf("PASS: %s: 3 calls of RayNeo's, 1 of ours, 1 unknown, the same in the counts and the log%s (%u checks)\n",argv[1],recorder?"; a teleprompter file and list stay RayNeo's":"; a held list sent on later reads as ours",Checks);
+ printf("PASS: %s: 3 calls of RayNeo's, 1 of ours, 1 unknown, the same in the counts and the log; a teleprompter file and list stay RayNeo's (%u checks)\n",argv[1],Checks);
 }return 0;}

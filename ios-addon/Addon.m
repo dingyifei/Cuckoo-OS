@@ -22,7 +22,6 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "TodoProtocol.h"
 #import "MusicPlayer.h"
 #import "AssistantAudio.h"
-#import "ListHold.h"
 #import "TDPhoneBridge.h"
 #import "PrivateBootstrap.h"
 #if TIO_MAPKIT_ENABLED
@@ -514,13 +513,9 @@ static NSInteger ModeBeforeTestReplies;
     if (!TIOProtocolDevice().length||FlatHub()) return info;
     NSString *lock=TIOGlassesLockHubStatus();
     if (lock.length) info.detail=[lock isEqual:TIOText(@"lock.state.off")]?TIOText(@"hub.card.lockOff"):lock;
-    // C34: while the teleprompter list is held for these glasses, the card says so in place of the battery line; then
-    // levels that need the line's "Last levels the glasses read" label are not shown either (C37(58)).
-    NSString *held=TIOListHoldNotice();
     NSInteger left=TIOKitNoBattery,right=TIOKitNoBattery;NSString *line=nil;
-    TIOBatteryCachedState(&left,&right,&line,held.length>0);
+    TIOBatteryCachedState(&left,&right,&line,NO);
     info.leftPercent=left>=0?left:TIOKitNoBattery;info.rightPercent=right>=0?right:TIOKitNoBattery;info.statusLine=line;
-    if (held.length) info.statusLine=held;
     return info;
 }
 // A tile shows a state only when one is known and cheap: the focus timer's time, a running trip ("Running"), the song the
@@ -1264,8 +1259,6 @@ __attribute__((constructor)) static void Load(void) {
             // installed on the full host whatever the voice and AlwaysOn signature checks said.
             // TIOInstallGlassesChannelHook returns at once if the hook is already in place.
             if(TIOOTAFullHost())TIOInstallGlassesChannelHook();
-            // C34: a teleprompter list with entries waits for a build identity that is not TMG21's (ListHold.h).
-            if(TIOFeatureOn(TIOFeature_listHold)&&TIOGlassesChannelHookInstalled())TIOListHoldStart();
 #if TIO_IMAGE_RX_LAB
             if(TIOFeatureOn(TIOFeature_clench))TIOClenchLabInstallRecovery();
 #endif
@@ -1281,7 +1274,6 @@ __attribute__((constructor)) static void Load(void) {
             NSDictionary *traffic=TIOGlassesChannelTrafficStatus();   // the hook adds a line at the first call of each kind
             [loadInfo appendFormat:@"features=%@; cuckooCalls=%@; unknownCalls=%@\n",TIOFeatureNamesOn(),traffic[@"cuckooCalls"],traffic[@"unknownCalls"]];
             [loadInfo appendFormat:@"assistantAudio=%@\n",TIOAssistantAudioInstallState()];
-            [loadInfo appendFormat:@"listHold=%@\n",TIOListHoldStatus()[@"started"]];
             [loadInfo appendFormat:@"hostProfile=%@; transportHook=%d; downloadOnlyGuard=%d; stockTraffic=%d\n%@\n",TIOHostProfile()?:@"none",TIOGlassesChannelHookInstalled(),TIOHostDownloadOnlyGuardActive(),TIOGlassesChannelStockTrafficSeen(),TIOOTADownloadOnlyGuardMarker];
             // Full host, 1.0.21 or 1.0.37: every OTA frame goes through the flash gate; transfer frames need one authorization.
             if(TIOOTAFullHost())[loadInfo appendFormat:@"fullHost=1\n%@\n",TIOOTAFullHostGuardMarker];

@@ -44,8 +44,7 @@
     /* Never in C41: the host app changed under them, or they are off by decision. */ \
     X(tray,             YES, NO)  \
     X(todoCreate,       YES, NO)  \
-    X(imageUpload,      YES, NO)  \
-    X(listHold,         YES, NO)
+    X(imageUpload,      YES, NO)
 
 typedef NS_ENUM(NSInteger, TIOFeature) {
 #define TIO_FEATURE_CASE(name, on1021, on1037) TIOFeature_##name,

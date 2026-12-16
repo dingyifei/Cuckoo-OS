@@ -635,7 +635,6 @@ catalyst_test('features-off-installer',['tests/FeaturesOffInstallerTests.m','Gla
 # The old tmg5-native-status run re-ran the frozen TMG5 copy of native_status_host_test.py; with one firmware tree it would repeat tmg4-native-status exactly, so it is dropped.
 test('voice-tts',['VoiceTTSTests.m','VoiceTTSText.m'])
 test('assistant-audio',['tests/AssistantAudioTests.m','AssistantAudioCore.c'])
-test('list-hold',['tests/ListHoldTests.m','ListHoldRules.m'])
 with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     root=Path(tmp)
     for name,archive in [('stock',release_stock),('candidate',args.firmware),('stock-package',stock_package)]:
@@ -722,10 +721,10 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                 for version in host_versions:
                     then(built_wizard,group+'-'+version[len('Strix OS '):],[out/group,host_files,host_root,version])
         else:skip(group,unselected(group))
-    # C40: whose call it is, through the real hook, gate, teleprompter hold and wire log: on the marked 1.0.37 host and on the 1.0.21 host.
+    # C40: whose call it is, through the real hook, gate and wire log: on the marked 1.0.37 host and on the 1.0.21 host.
     if selected('features-off-origin'):
         origin_policy=adapted_policy('features-off-origin-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
-        catalyst_test('features-off-origin',['tests/FeaturesOffOriginTests.m','GlassesChannelHook.m','GlassesVersion.m','ProtocolContext.m','GlassesKnown.m','ListHold.m','ListHoldRules.m','WireLog.m','lock_codec.c','WireLogUI.m','GlassesLogContract.m','A2UIProtocol.m','DownloadOnlySafety.m','ExperimentalOTA.m','ExperimentalOTAGuard.m',origin_policy,'TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=[*release_define,'-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'],runs=[['1037'],['1021']],library='tests/StockReply.m')
+        catalyst_test('features-off-origin',['tests/FeaturesOffOriginTests.m','GlassesChannelHook.m','GlassesVersion.m','ProtocolContext.m','GlassesKnown.m','WireLog.m','lock_codec.c','WireLogUI.m','GlassesLogContract.m','A2UIProtocol.m','DownloadOnlySafety.m','ExperimentalOTA.m','ExperimentalOTAGuard.m',origin_policy,'TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=[*release_define,'-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'],runs=[['1037'],['1021']],library='tests/StockReply.m')
     else:skip('features-off-origin',unselected('features-off-origin'))
     # The 1.0.21 flash sequence recorded on 2026-11-15 (tests/flash-sequence-1021.json), replayed through the
     # same unchanged guard and gate on the full host with the slices cut from the host's firmware:

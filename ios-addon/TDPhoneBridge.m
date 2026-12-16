@@ -107,7 +107,6 @@ NSString *const TDGlassesStatusDidChangeNotification=@"TDGlassesStatusDidChange"
 uint32_t TDGlassesCaps(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesCaps]:0;}
 NSString *TDGlassesBuild(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesBuild]:nil;}
 uint32_t TDGlassesCapsAfter(double uptime){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesCapsAfter:uptime]:0;}
-NSString *TDGlassesBuildAfter(double uptime){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesBuildAfter:uptime]:nil;}
 int TDGlassesBackupRefresh(void){return Driver&&[Driver.peer isEqual:TIOProtocolConnectedDevice()]?[Driver.runtime backupRefresh]:-1;}
 NSString *TDGlassesBackupLook(void){return Driver&&[Driver.peer isEqual:TIOProtocolConnectedDevice()]?[Driver.runtime backupLook]:nil;}
 NSString *TDGlassesFirmware(void){return Driver&&[Driver.peer isEqual:TIOProtocolConnectedDevice()]?[Driver.runtime glassesFirmware]:nil;}
@@ -116,7 +115,7 @@ BOOL TDGlassesReportTMG9DetentCaps(void){return (TDGlassesCaps()&TD_CAP_KNOB_DET
 uint32_t TDGlassesDetent(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesDetent]:0;}
 /* Features ask for the glasses' abilities by themselves; while none of those that do is on, only the page asks, on a tap. */
 static BOOL FeaturesAsk(void){
- const TIOFeature asking[]={TIOFeature_lock,TIOFeature_stayUnlocked,TIOFeature_battery,TIOFeature_chargeLimit,TIOFeature_menu,TIOFeature_flashCopy,TIOFeature_music,TIOFeature_listHold};
+ const TIOFeature asking[]={TIOFeature_lock,TIOFeature_stayUnlocked,TIOFeature_battery,TIOFeature_chargeLimit,TIOFeature_menu,TIOFeature_flashCopy,TIOFeature_music};
  for(unsigned i=0;i<sizeof asking/sizeof asking[0];i++)if(TIOFeatureOn(asking[i]))return YES;
  return NO;
 }

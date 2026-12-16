@@ -28,7 +28,6 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "GlassesChannelHook.h"
-#import "ListHold.h"
 #import "DownloadOnlySafety.h"
 #import "HostCompatibility.h"
 #import "MethodHookStages.h"
@@ -110,12 +109,6 @@ NSDictionary *TIOGlassesChannelTrafficStatus(void){
     if(method){d[@"firstStockMethod"]=method;d[@"firstStockUptime"]=@(uptime);}
     return d;
 }
-// C34: a teleprompter list reply the hold kept (ListHold.h) goes to the glasses later, so it passes the shared guard
-// stage again at that time: a flash may have started since. Its reply goes nowhere; the stock app was answered when
-// the call was held.
-static void ForwardKept(id self,SEL cmd,NSString *wireChannel,id kept){
-    TIOMethodHookGuardStage(wireChannel,kept,[^(__unused id value){} copy],nil,^(id forwarded,id reply){PriorMethod(self,cmd,forwarded,reply);});
-}
 // Our readers of RayNeo's own messages on the main queue, each under its feature's name (FeatureList.h).
 static void ObserveEvent(NSDictionary *e){
     if(TIOFeatureOn(TIOFeature_display))TIOBrightnessObserveEvent(e);
@@ -153,8 +146,6 @@ static void MethodHook(id self,SEL cmd,id call,id result){
         if(TIOFeatureOn(TIOFeature_crashRecord)&&TIOGlassesLogBlockCall(forwarded)){if(reply)((void(^)(id))reply)(@{@"success":@NO,@"message":@"Cuckoo OS crash record fetch is open: this log request is held back"});if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL])EndHeldLogTask(Get(forwarded,@"arguments")[@"deviceId"]);return;}
         {NSString *method=Get(forwarded,@"method");id args=Get(forwarded,@"arguments");if([args isKindOfClass:NSDictionary.class]){void(^work)(void)=^{TIOProtocolObserveCall(self,method,args);ObserveCall(self,method,args);};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);}}
         if(TIOFeatureOn(TIOFeature_todoList)&&[Get(forwarded,@"method") isEqual:@"rayneonet_sendMessage"]){id args=Get(forwarded,@"arguments");if([args isKindOfClass:NSDictionary.class]&&[args[@"businessId"] isEqual:@22]){void (^work)(void)=^{TIOTodoObserveSnapshotMessage(args);};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);}}
-        // C34: a teleprompter list with entries waits until the glasses are known not to run TMG21 (ListHold.h).
-        if(TIOListHoldIntercept(forwarded,reply,^(id kept){ForwardKept(self,cmd,wireChannel,kept);}))return;
         PriorMethod(self,cmd,forwarded,reply);
     });
 }

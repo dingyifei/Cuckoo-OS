@@ -494,7 +494,8 @@ test('no starter, hook or private start value runs without its name',()=>{
   assert.equal(addon.replace(/static void \w+\(void\)\s*\{/g,'').split(call).length,2,'once: '+call);
   assert.ok(load.includes(`\n            if(TIOFeatureOn(TIOFeature_${name}))${call};`),call);
  }
- assert.equal(addon.split('TIOListHoldStart()').length,2);assert.ok(load.includes('\n            if(TIOFeatureOn(TIOFeature_listHold)&&TIOGlassesChannelHookInstalled())TIOListHoldStart();\n'));
+ // C41: the teleprompter list hold (C34) is gone: nothing of it starts, and nothing holds a call back.
+ assert.doesNotMatch(addon,/TIOListHold|ListHold\.h/);
  assert.equal(addon.split('TIOCaptionRunFixedProbeIfRequested()').length,2);assert.match(load,/\n            if\(TIOFeatureOn\(TIOFeature_captions\)\)dispatch_after\([^\n]*TIOCaptionRunFixedProbeIfRequested\(\);\}\);\n/);
  // The voice hooks stand behind `valid`, which starts with their name; what hangs on them asks for its own name too.
  assert.match(load,/BOOL valid=TIOFeatureOn\(TIOFeature_voice\)&&/);
@@ -508,7 +509,7 @@ test('no starter, hook or private start value runs without its name',()=>{
  assert.match(addon,/NSString \*searchKey=TIOFeatureOn\(TIOFeature_webSearch\)&&/);assert.match(addon,/if\(TIOFeatureOn\(TIOFeature_knowledge\)&&TIOKnowledgeEnabled\(\)\)\{TIOKnowledgeClient/);
  // Any other start call that Load gains has to be decided here.
  const starts=[...load.matchAll(/\b(TIO\w*?(?:Start|Install)\w*)\(/g)].map(m=>m[1]).filter(n=>!/Installed|InstallState/.test(n));
- assert.deepEqual([...new Set(starts)].sort(),['TIOAssistantAudioInstall','TIOBatteryLevelsStart','TIOChargeLimitStart','TIOClenchLabInstallRecovery','TIOGlassesLockStart','TIOInstallGlassesChannelHook','TIOInstallTodoRuntime','TIOLanguageFlagStart','TIOListHoldStart','TIOMediaStart','TIONoNetworkInstall','TIOStartExperimentalOTAFeedIfMarked']);
+ assert.deepEqual([...new Set(starts)].sort(),['TIOAssistantAudioInstall','TIOBatteryLevelsStart','TIOChargeLimitStart','TIOClenchLabInstallRecovery','TIOGlassesLockStart','TIOInstallGlassesChannelHook','TIOInstallTodoRuntime','TIOLanguageFlagStart','TIOMediaStart','TIONoNetworkInstall','TIOStartExperimentalOTAFeedIfMarked']);
  assert.match(load,/\n            TIOStartExperimentalOTAFeedIfMarked\(\);\n/);assert.match(load,/\n            PollEntry\(50\);\n/);
  assert.match(load,/appendFormat:@"features=%@; cuckooCalls=%@; unknownCalls=%@\\n",TIOFeatureNamesOn\(\),traffic\[@"cuckooCalls"\],traffic\[@"unknownCalls"\]\]/);
 });
@@ -717,7 +718,7 @@ test('the list of senders against itself: one sender left out never goes unnotic
   const copy=new Map(text);copy.set(f,t.replace(/\bTIOProtocolDevice\(\)/,'TIOProtocolConnectedDevice()'));copies++;
   assert.throws(()=>checkSenders(copy),e=>[e.message,JSON.stringify(e.actual??'')].join().includes(f),f);
  }
- assert.equal(copies,25);   // InstallerCheck.m names it in a comment
+ assert.equal(copies,24);   // InstallerCheck.m names it in a comment; ListHold.m was one until C41 removed the hold
 });
 // Wire log port: the hook order is fixed. The stock-traffic evidence must read the original result block
 // (its origin check looks at where the block's code lives; the recorder's wrapper lives in the addon), the
@@ -735,14 +736,9 @@ test('MethodHook order: hop, stock evidence, wire log, guard, prior method',()=>
  const guardStage=once(body,'TIOMethodHookGuardStage(wireChannel,call,result,');
  const prior=once(body,'PriorMethod(self,cmd,forwarded,reply);');
  assert.ok(claim<hop&&hop<evidence&&evidence<guardStage&&guardStage<prior);
- // C39: the weather hold answers a held call and keeps it; ForwardKept, outside MethodHook, sends it later through
- // the same guard stage, so the prior method still runs only after the guard let the call through.
- const hold=once(body,'if(TIOListHoldIntercept(forwarded,reply,^(id kept){ForwardKept(self,cmd,wireChannel,kept);}))return;');
- assert.ok(guardStage<hold&&hold<prior);
- const keptAt=hook.indexOf('static void ForwardKept(');assert.ok(keptAt>0&&keptAt<hook.indexOf('static void MethodHook('));
- const kept=hook.slice(keptAt,hook.indexOf('static void MethodHook('));
- assert.match(kept,/\n    TIOMethodHookGuardStage\(wireChannel,kept,\[\^\(__unused id value\)\{\} copy\],nil,\^\(id forwarded,id reply\)\{PriorMethod\(self,cmd,forwarded,reply\);\}\);\n\}\n/);
- assert.equal([...hook.matchAll(/PriorMethod\(/g)].length,2);
+ // C41: no call is held back and sent later (the C34 teleprompter list hold is gone): the prior method runs in one place.
+ assert.doesNotMatch(hook,/TIOListHold|ListHold\.h|ForwardKept/);
+ assert.equal([...hook.matchAll(/PriorMethod\(/g)].length,1);
  // Nothing in MethodHook replaces the call or the result block; the evidence reads the stock block.
  assert.doesNotMatch(body,/\bresult=|\bcall=/);
  // In the shared stage: wrap, guard, verdict, forward, forwarded note, blocked reply, allowed.

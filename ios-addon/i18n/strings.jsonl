@@ -819,8 +819,6 @@
 {"key":"hub.row.tools","en":"Model tools","zh":"模型工具"}
 {"key":"hub.row.tts","en":"Read answers aloud","zh":"朗读回答"}
 {"key":"hub.row.pauseMusic","en":"Pause music","zh":"暂停音乐"}
-{"key":"listHold.notice.unknown","en":"Teleprompter documents wait until the glasses' firmware has been read.","zh":"提词器文稿会等读取到眼镜固件后再发送。"}
-{"key":"listHold.notice.tmg21","en":"Teleprompter documents are not sent: this glasses firmware restarts when it gets them. Update the glasses firmware.","zh":"提词器文稿未发送：此眼镜固件收到后会重启。请更新眼镜固件。"}
 {"key":"hub.row.ttsSpeed","en":"Voice speed","zh":"朗读速度"}
 {"key":"hub.row.ttsTest","en":"Test voice","zh":"测试朗读"}
 {"key":"hub.status.api.unset","en":"Not set","zh":"未设置"}

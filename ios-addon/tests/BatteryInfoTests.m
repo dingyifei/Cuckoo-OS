@@ -851,7 +851,7 @@ static void Label(void){@autoreleasepool{
   t+=1;[f.link limit:80 flags:0 done:nil];v=TIOBatteryCardLevels(f.link);assert(!v.oldWords&&v.level[0]==(NSInteger)TIOBatteryShownLevel(0x2000));
   t+=11;v=TIOBatteryCardLevels(f.link);assert(!v.oldWords&&[TIOBatteryLevelsLine(nil,v) length]==0&&v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006));}
 }}
-/* C37(58): when the Home card's line is taken by another notice (the teleprompter list hold), the "Last levels the
+/* C37(58): when the Home card's line is taken by another notice (C34's teleprompter list hold, gone since C41), the "Last levels the
    glasses read" label cannot show, so levels that need it are not shown either. Just-read levels stay. */
 static void CardReplaced(void){@autoreleasepool{
  Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;TBLimit *m=&f->g.hold.limit;m->target=80;
