@@ -119,9 +119,10 @@ static NSUInteger Drops;void TIOOTAFlashObserveLink(NSDictionary *e){if([e[@"eve
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
 void TIOOTARecordTransportHookReady(void){}
 // ---- The rest of DisplayPhoneUI.m's pages, not used here ------------------------------------------------------------------------
-BOOL TCCameraIdleForOTA(void){return YES;} BOOL TDDiagnosticsPauseForOTA(void){return YES;} BOOL TFFocusIdleForOTA(void){return YES;}
-BOOL TMMusicPauseForOTA(void){return YES;} NSDictionary *TIOTodoRuntimeStatus(void){return @{};}
-BOOL TNVCanStart(void){return NO;} void TNVOffer(NSDictionary *f){(void)f;} BOOL TNVPauseForOTA(void){return YES;} void TNVPump(void){}
+static int Busy;   // which of these says that it is not idle (0: none)
+BOOL TCCameraIdleForOTA(void){return Busy!=1;} BOOL TDDiagnosticsPauseForOTA(void){return Busy!=2;} BOOL TFFocusIdleForOTA(void){return Busy!=3;}
+BOOL TMMusicPauseForOTA(void){return Busy!=4;} NSDictionary *TIOTodoRuntimeStatus(void){return @{};}
+BOOL TNVCanStart(void){return NO;} void TNVOffer(NSDictionary *f){(void)f;} BOOL TNVPauseForOTA(void){return Busy!=5;} void TNVPump(void){}
 BOOL TNVStart(NSDictionary *f){(void)f;return NO;} NSDictionary *TNVStatus(void){return @{};} void TNVStop(void){}
 UIViewController *TIOImageUploadLabController(void){return nil;}
 void TIOConfirm(UIViewController *h,NSString *t,NSString *m,NSString *a,BOOL d,void(^go)(void)){}
@@ -204,5 +205,13 @@ int main(int argc,char **argv){@autoreleasepool{
  // 5. The connection state is followed on both; the camera's own reader only with features.
  Receive(LinkEvent(NO));CHECK(TIOProtocolLinkState()==TIOProtocolLinkDown&&ToDart.count==1&&Drops==1);CHECK([Seen containsObject:@"camera connection"]==Features);
  if(!Features)CHECK(Seen.count==0);
+ // 6. The idle check that Authorize asks (the real one). With features off nothing of all the traffic above is left open in it, so it says
+ // yes, again and again; each part that is busy still makes it say no, and so does another thread.
+ if(!Features){
+  for(int i=0;i<3;i++)CHECK(TDPPhonePauseForOTA());
+  for(Busy=1;Busy<=5;Busy++)CHECK(!TDPPhonePauseForOTA());
+  Busy=0;CHECK(TDPPhonePauseForOTA());
+  __block BOOL other=YES;dispatch_semaphore_t done=dispatch_semaphore_create(0);[NSThread detachNewThreadWithBlock:^{other=TDPPhonePauseForOTA();dispatch_semaphore_signal(done);}];dispatch_semaphore_wait(done,DISPATCH_TIME_FOREVER);CHECK(!other);
+ }
  printf("PASS: features %s: %lu own formats, stock messages, files, calls and the link (%u checks)\n",argv[1],(unsigned long)formats.count,Checks);
 }return 0;}
