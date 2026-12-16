@@ -6,7 +6,7 @@
 #include "dump_core.h"
 #include <assert.h>
 #import <CommonCrypto/CommonDigest.h>
-static NSTimeInterval Now=1000;static unsigned Gate,Reads,Sends;static BOOL Held,BadFile,Deaf,Mute,OtherTable;static uint32_t Caps=TD_CAPS_FLASH_DUMP;
+static NSTimeInterval Now=1000;static unsigned Gate,Reads,Sends;static BOOL Held,BadFile,BadName,Deaf,Mute,OtherTable;static uint32_t Caps=TD_CAPS_FLASH_DUMP;
 static NSString *Peer=@"glasses-1",*Build=@"build-a";static unsigned Backup;   // Backup: changed when the glasses' backup is
 static NSURL *Box;static TIOFlashDump *Dump;static TDDState *State;
 static NSMutableArray<NSData *> *Jobs;static NSMutableArray<dispatch_block_t> *Later;static NSMutableArray<NSString *> *Asked;
@@ -33,7 +33,7 @@ static NSString *Name,*Md5,*Uuid;static NSMutableData *File;static uint32_t Full
 static uint32_t varint(const uint8_t **p){uint32_t v=0;unsigned s=0;while(**p&128){v|=(uint32_t)(*(*p)++&127)<<s;s+=7;}return v|(uint32_t)*(*p)++<<s;}
 static NSDictionary *FileEvent(NSString *type){
  NSMutableDictionary *e=[@{@"eventType":type,@"role":@"receiver",@"taskId":Uuid,@"fileName":Name,@"device":@{@"id":Peer?:@""}} mutableCopy];
- if([type isEqual:@"fileShareSuccess"])e[@"filePath"]=[[Box URLByAppendingPathComponent:@"tmp/ShareFileRecevier"] URLByAppendingPathComponent:Md5].path;return e;}
+ if(BadName)e[@"fileName"]=@"tio-dump1.other.bin";if([type isEqual:@"fileShareSuccess"])e[@"filePath"]=[[Box URLByAppendingPathComponent:@"tmp/ShareFileRecevier"] URLByAppendingPathComponent:Md5].path;return e;}
 static void Event(NSString *type){NSDictionary *e=FileEvent(type);[Later addObject:^{assert(TIOFlashDumpOwnsFile(e));[Dump fileEvent:e];}];}
 static uint32_t Ask;   // the receiver's first request is 40,960 bytes; after that it asks for the size of the piece it got
 static void Want(uint32_t at){TDDJob j={.offset=at,.length=MIN(Ask,Full-at)};strlcpy(j.uuid,Uuid.UTF8String,sizeof j.uuid);dump_io_post(DUMP_JOB_CHUNK,&j);}
@@ -135,6 +135,21 @@ int main(void){@autoreleasepool{
  // A transfer that fails three times is marked and passed over; the backup never is.
  Seed(@[@1]);Go();BadFile=YES;asked=Asked.count-1;Seconds(60);assert(Asked.count>=asked+3&&Asked.count<=asked+6&&Dump.unstable==1&&Dump.finished&&!Dump.problem);BadFile=NO;assert([Dump startWithPersonal:NO]);Idle();assert(!Dump.unstable);
  Seed(@[@0]);Go();BadFile=YES;Seconds(60);BadFile=NO;assert([Dump.problem isEqual:@"flashDump.problem.transfer"]&&!Dump.finished&&!Dump.backupDone);
+ // The free space counts the personal regions from the tap that adds them, not only from the run after it.
+ assert([Dump deleteDump]&&[Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});[Dump cancel];Idle();Seed(@[@5,@7,@8]);assert(Dump.finished&&!Dump.personal);uint64_t personal=0;for(TIOFlashDumpPart *p in all)if(tdd_regions[p.region].flags&TDD_RF_PRIVATE)personal+=p.length;asked=Asked.count;
+ Dump.room=^NSNumber *{return @((64ull<<20)+personal-1);};assert(![Dump refusal]&&[[Dump refusalWithPersonal:YES] isEqual:@"flashDump.problem.space"]&&![Dump startWithPersonal:YES]&&!Dump.personal&&Asked.count==asked);
+ Dump.room=^NSNumber *{return @((64ull<<20)+personal);};assert(![Dump refusalWithPersonal:YES]);
+ // A part that arrives as the run ends leaves nothing in the receiver's folder, and stock's own file beside it stays.
+ NSFileManager *fm=NSFileManager.defaultManager;NSURL *inbox=[Box URLByAppendingPathComponent:@"tmp/ShareFileRecevier"];NSString *stock=@"ffffffffffffffffffffffffffffffff";assert([[NSData dataWithBytes:"stock" length:5] writeToURL:[inbox URLByAppendingPathComponent:stock] atomically:YES]);
+ NSArray *(^held)(void)=^{return [fm contentsOfDirectoryAtPath:inbox.path error:nil];};assert([held() isEqual:@[stock]]);
+ Seed(@[@1]);Go();Pump(^BOOL{return held().count==2;});assert(held().count==2&&Dump.state==TIOFlashDumpReceiving);[Dump cancel];Idle();assert([held() isEqual:@[stock]]);   // its event came after the stop
+ Seed(@[@1]);Go();Pump(^BOOL{return Dump.state==TIOFlashDumpSaving;});assert(held().count==2);[Dump cancel];assert([Dump deleteDump]&&[held() isEqual:@[stock]]);Idle();   // deleted before its row was written
+ assert([held() isEqual:@[stock]]&&!Dump.started&&![fm fileExistsAtPath:[Box URLByAppendingPathComponent:@"Library/FlashDump"].path]);
+ assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});[Dump cancel];Idle();
+ Seed(@[@1]);Go();BadName=YES;Seconds(60);BadName=NO;assert(Dump.unstable==1&&[held() isEqual:@[stock]]);   // its checks failed
+ NSMutableDictionary *killed=Manifest();NSString *ours=@"0123456789ABCDEF0123456789ABCDEF";killed[@"received"]=@[ours,@"../other"];assert([[NSData dataWithBytes:"ours" length:4] writeToURL:[inbox URLByAppendingPathComponent:ours] atomically:YES]);
+ [[NSJSONSerialization dataWithJSONObject:killed options:0 error:nil] writeToURL:list atomically:YES];Dump=Make();assert([Dump deleteDump]&&[held() isEqual:@[stock]]);   // the app was killed before it was copied
+ assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});[Dump cancel];Idle();Seed(@[@0]);
  // Refusals of the glasses, a different table, no answer, a receiver that never asks.
  Gate=TDD_R_HOT;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.hot"]);Gate=TDD_R_NO_TEMP;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.noTemperature"]);Gate=0;
  OtherTable=YES;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.table"]);OtherTable=NO;

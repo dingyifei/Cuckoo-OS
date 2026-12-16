@@ -70,13 +70,18 @@ static NSDictionary *Keep(NSURL *from,NSString *md5,NSString *_Nullable to,uint3
  return ok?@{@"md5":Hex(md,sizeof md),@"sha256":Hex(sh,sizeof sh)}:nil;
 }
 
+/* The stock receiver keeps a finished file as tmp/ShareFileRecevier/<its MD5>, beside files that are not ours: only a path
+   that an event with our transfer id named is ever removed there. */
+static NSString *const ReceiverFolder=@"tmp/ShareFileRecevier";
+static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length==32&&[s rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF"].invertedSet].location==NSNotFound;}
+
 @implementation TIOFlashDump{
  NSURL *_directory,*_sandbox;NSMutableDictionary *_manifest;NSArray<TIOFlashDumpPart *> *_plan;TIOFlashDumpPart *_part;
  uint32_t _session,_sequence,_asked;unsigned _checked,_tries;NSTimeInterval _since,_again,_busyFrom,_partFrom;NSUInteger _run;NSString *_peerNow,*_build;double _rate;
 }
 - (instancetype)initWithDirectory:(NSURL *)directory sandbox:(NSURL *)sandbox{
  if((self=[super init])){
-  _directory=directory;_sandbox=sandbox;_sequence=0;_peer=^NSString *{return nil;};_allowed=^BOOL{return NO;};_recording=^BOOL{return NO;};_caps=^uint32_t{return 0;};_firmware=^NSDictionary *{return nil;};_send=^BOOL(NSData *d){return NO;};
+  _directory=directory;_sandbox=sandbox;_sequence=0;_peer=^NSString *{return nil;};_allowed=^BOOL{return NO;};_recording=^BOOL{return NO;};_caps=^uint32_t{return 0;};_firmware=^NSDictionary *{return nil;};_room=^NSNumber *{NSNumber *n=nil;[sandbox getResourceValue:&n forKey:NSURLVolumeAvailableCapacityKey error:nil];return n;};_send=^BOOL(NSData *d){return NO;};
   _clock=^NSTimeInterval{return NSProcessInfo.processInfo.systemUptime;};
   NSData *b=[NSData dataWithContentsOfURL:[self file:@"manifest.json"]];id m=b?[NSJSONSerialization JSONObjectWithData:b options:NSJSONReadingMutableContainers error:nil]:nil;
   if([m isKindOfClass:NSMutableDictionary.class]&&[m[@"format"] isEqual:@"tio-flash-dump-1"]&&[m[@"segments"] isKindOfClass:NSMutableDictionary.class]&&[m[@"peer"] isKindOfClass:NSString.class]&&[m[@"salt"] isKindOfClass:NSString.class])_manifest=m;
@@ -140,7 +145,8 @@ static NSDictionary *Keep(NSURL *from,NSString *md5,NSString *_Nullable to,uint3
  q.sequence=++_sequence;if(q.op!=TDD_OP_HELLO)q.session=_session;_asked=q.sequence;uint8_t raw[32],out[74];tdq_encode(raw,&q);size_t n=tdd_carrier(out,raw,false);
  _again=0;_since=self.clock();return self.send([NSData dataWithBytes:out length:n]);
 }
-- (NSString *)refusal{
+- (NSString *)refusal{return [self refusalWithPersonal:NO];}
+- (NSString *)refusalWithPersonal:(BOOL)personal{
  if(self.running)return @"flashDump.problem.running";
  if(self.switchedOff)return @"flashDump.problem.off";
  if(!self.peer().length)return @"flashDump.problem.away";
@@ -151,12 +157,12 @@ static NSDictionary *Keep(NSURL *from,NSString *md5,NSString *_Nullable to,uint3
  if(_manifest&&![_manifest[@"peer"] isEqual:[self markOf:self.peer()]])return @"flashDump.problem.other";
  if(![self buildNow])return @"flashDump.problem.asking";
  if(_manifest&&(self.outdated||![_manifest[@"build"] isEqual:[self buildNow]]))return @"flashDump.problem.changed";
- NSNumber *room=nil;[_sandbox getResourceValue:&room forKey:NSURLVolumeAvailableCapacityKey error:nil];
- if(room&&room.unsignedLongLongValue<self.bytesTotal-self.bytesDone+SpareBytes)return @"flashDump.problem.space";
+ uint64_t need=SpareBytes;for(TIOFlashDumpPart *p in TIOFlashDumpPlan(personal||self.personal))if(![self rows][p.key])need+=p.length;
+ NSNumber *room=self.room();if(room&&room.unsignedLongLongValue<need)return @"flashDump.problem.space";
  return nil;
 }
 - (BOOL)startWithPersonal:(BOOL)personal{
- NSString *no=[self refusal];if(no){if(!self.running){_problem=no;[self tell];}return NO;}
+ NSString *no=[self refusalWithPersonal:personal];if(no){if(!self.running){_problem=no;[self tell];}return NO;}
  _peerNow=self.peer();_build=[self buildNow];
  if(!_manifest){_manifest=[@{@"format":@"tio-flash-dump-1",@"salt":NSUUID.UUID.UUIDString,@"personal":@NO,@"drops":@0,@"runs":@0,@"segments":[NSMutableDictionary new],@"startedAt":@(floor(NSDate.date.timeIntervalSince1970))} mutableCopy];_manifest[@"peer"]=[self markOf:_peerNow];_manifest[@"build"]=_build;_manifest[@"firmware"]=self.firmware()[@"label"]?:@"";}
  if(personal)_manifest[@"personal"]=@YES;
@@ -171,7 +177,18 @@ static NSDictionary *Keep(NSURL *from,NSString *md5,NSString *_Nullable to,uint3
 - (void)cancel{if(!self.running)return;[self cancelOnGlasses];[self stop:@"flashDump.problem.stopped"];}
 - (void)switchOn{if(self.running||!_manifest)return;_manifest[@"drops"]=@0;_problem=nil;[self save];[self tell];}
 - (BOOL)deleteDump{
- if(self.running)return NO;_manifest=nil;_problem=nil;_rate=0;_plan=TIOFlashDumpPlan(NO);NSFileManager *fm=NSFileManager.defaultManager;BOOL ok=![fm fileExistsAtPath:_directory.path]||[fm removeItemAtURL:_directory error:nil];[self tell];return ok;
+ if(self.running)return NO;for(NSString *name in [self received])[self forget:name];_manifest=nil;_problem=nil;_rate=0;_plan=TIOFlashDumpPlan(NO);NSFileManager *fm=NSFileManager.defaultManager;BOOL ok=![fm fileExistsAtPath:_directory.path]||[fm removeItemAtURL:_directory error:nil];[self tell];return ok;
+}
+/* What arrived and is not known to be gone from the receiver's folder, by name; kept in the manifest, so a later launch knows it too. */
+- (NSArray<NSString *> *)received{id a=_manifest[@"received"];return [a isKindOfClass:NSArray.class]?[a copy]:@[];}
+- (void)forget:(NSString *)name{
+ if(!IsMD5(name))return;NSFileManager *fm=NSFileManager.defaultManager;NSURL *u=[[_sandbox URLByAppendingPathComponent:ReceiverFolder] URLByAppendingPathComponent:name];
+ [fm removeItemAtURL:u error:nil];if(![fm fileExistsAtPath:u.path])_manifest[@"received"]=[[self received] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != %@",name]];
+}
+/* A finished file of ours that no run takes: it came after the run ended, or its checks failed. */
+- (void)drop:(NSDictionary *)event{
+ NSURL *u=TIOGlassesLogLocalURL(@{@"filePath":event[@"filePath"]?:@"",@"fileName":event[@"fileName"]?:@""},_sandbox,NSUIntegerMax);
+ if(u&&IsMD5(u.lastPathComponent)&&[u.URLByDeletingLastPathComponent.path hasSuffix:[@"/" stringByAppendingString:ReceiverFolder]])[NSFileManager.defaultManager removeItemAtURL:u error:nil];
 }
 - (void)linkDown{   /* counts only when the glasses left during a run */
  if(!self.running)return;_manifest[@"drops"]=@([_manifest[@"drops"] unsignedIntValue]+1);[self stop:self.switchedOff?@"flashDump.problem.dropped2":@"flashDump.problem.dropped"];
@@ -234,25 +251,26 @@ static NSString *Reason(unsigned r){
  return YES;
 }
 - (void)fileEvent:(NSDictionary *)event{
- if(!self.running||(_state!=TIOFlashDumpReceiving&&_state!=TIOFlashDumpAsking))return;   /* the accept and the offer may cross */
  NSDictionary *d=event[@"device"];NSString *task=[[event[@"taskId"] stringByReplacingOccurrencesOfString:@"-" withString:@""] lowercaseString];
- if(![d isKindOfClass:NSDictionary.class]||![d[@"id"] isEqual:_peerNow]||![task isEqual:[NSString stringWithFormat:@"74696f64756d7031%08x%08x",_session,_asked]])return;
- NSString *type=event[@"eventType"];if(_state==TIOFlashDumpAsking)[self enter:TIOFlashDumpReceiving];
+ BOOL own=self.running&&[d isKindOfClass:NSDictionary.class]&&[d[@"id"] isEqual:_peerNow]&&[task isEqual:[NSString stringWithFormat:@"74696f64756d7031%08x%08x",_session,_asked]];NSString *type=event[@"eventType"];
+ if(own&&_state==TIOFlashDumpSaving)return;   /* told twice: the copy that runs removes the file */
+ if(!own||(_state!=TIOFlashDumpReceiving&&_state!=TIOFlashDumpAsking)){if([type isEqual:@"fileShareSuccess"])[self drop:event];return;}   /* the accept and the offer may cross */
+ if(_state==TIOFlashDumpAsking)[self enter:TIOFlashDumpReceiving];
  if([type isEqual:@"fileShareFailed"]){[self again];return;}
  if(![type isEqual:@"fileShareSuccess"]){_since=self.clock();return;}
  NSDictionary *n=TIOFlashDumpName(event[@"fileName"]);TIOFlashDumpPart *p=_part;uint32_t length=[n[@"length"] unsignedIntValue];
  BOOL list=p.region==TDD_REGION_INVENTORY,good=n&&[n[@"session"] unsignedIntValue]==_session&&[n[@"sequence"] unsignedIntValue]==_asked&&[n[@"region"] unsignedIntValue]==p.region&&[n[@"offset"] unsignedIntValue]==p.offset&&(list?length&&length<=p.length:length==p.length);
  NSURL *source=good?TIOGlassesLogLocalURL(@{@"filePath":event[@"filePath"]?:@"",@"fileName":event[@"fileName"]},_sandbox,TDD_SEGMENT_MAX):nil;
  NSString *md5=source.lastPathComponent.lowercaseString;   /* the stock receiver names the file by its MD5 */
- if(!source||md5.length!=32){[self again];return;}
- [self enter:TIOFlashDumpSaving];NSUInteger run=_run;double took=self.clock()-_partFrom;BOOL comparing=_comparing;NSString *to=comparing?nil:[self file:[self image:p.region]].path;
+ if(!source||md5.length!=32){[self drop:event];[self again];return;}
+ _manifest[@"received"]=[[self received] arrayByAddingObject:source.lastPathComponent];[self save];[self enter:TIOFlashDumpSaving];NSUInteger run=_run;double took=self.clock()-_partFrom;BOOL comparing=_comparing;NSString *to=comparing?nil:[self file:[self image:p.region]].path;
  uint32_t regionBytes=tdd_regions[p.region].bytes;BOOL last=list||p.offset+p.length==regionBytes;unsigned tries=_tries+1;
  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
   NSMutableDictionary *row=[Keep(source,md5,to,p.offset,length,list) mutableCopy];NSString *region=nil;
   [NSFileManager.defaultManager removeItemAtURL:source error:nil];   /* ours, and possibly personal: not left in the receiver's folder */
   if(row&&last&&to){int fd=open(to.fileSystemRepresentation,O_RDONLY|O_NOFOLLOW);if(fd>=0){region=FileSHA256(fd);close(fd);}}
   dispatch_async(dispatch_get_main_queue(),^{
-   if(run!=self->_run)return;   /* stopped meanwhile: no row, so the segment is asked for again in the next run */
+   [self forget:source.lastPathComponent];if(run!=self->_run){if(self->_manifest&&!self.running)[self save];return;}   /* stopped meanwhile: no row, so the segment is asked for again in the next run */
    if(!row){[self again];return;}
    if(comparing){
     if([row[@"sha256"] isEqual:[self rows][p.key][@"sha256"]]){self->_comparing=NO;[self next];return;}

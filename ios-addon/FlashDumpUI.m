@@ -112,7 +112,7 @@ static NSString *StateDetail(TIOFlashDump *d){
  if([k isEqual:@"share"]){TIOKitActionRow(c,TIOText(@"flashDump.share"));return c;}
  if([k isEqual:@"run"]&&d.running){TIOKitActionRow(c,TIOText(@"flashDump.stop"));return c;}
  if([k isEqual:@"run"]&&d.switchedOff){TIOKitActionRow(c,TIOText(@"flashDump.switchOn"));return c;}
- NSString *title=TIOText([k isEqual:@"personal"]?@"flashDump.personal":d.started&&!d.finished?@"flashDump.resume":@"flashDump.start"),*no=[k isEqual:@"run"]&&d.finished&&!d.unstable?@"flashDump.state.finished":[d refusal];
+ NSString *title=TIOText([k isEqual:@"personal"]?@"flashDump.personal":d.started&&!d.finished?@"flashDump.resume":@"flashDump.start"),*no=[k isEqual:@"run"]&&d.finished&&!d.unstable?@"flashDump.state.finished":[d refusalWithPersonal:[k isEqual:@"personal"]];
  if(no)TIOKitUnavailableRow(c,title,TIOText(no));else TIOKitActionRow(c,title);
  return c;
 }
@@ -128,7 +128,7 @@ static NSString *StateDetail(TIOFlashDump *d){
  if([k isEqual:@"run"]&&d.switchedOff){TIOConfirm(self,TIOText(@"flashDump.switchOn.title"),TIOText(@"flashDump.switchOn.message"),TIOText(@"flashDump.switchOn"),NO,^{[Dump() switchOn];});return;}
  BOOL personal=[k isEqual:@"personal"];
  if((!personal&&!([k isEqual:@"run"]))||(!personal&&d.finished&&!d.unstable))return;
- if([d refusal]){[self refresh];return;}
+ if([d refusalWithPersonal:personal]){[self refresh];return;}
  if(!personal){TIOConfirm(self,TIOText(@"flashDump.confirm.title"),WithMeasured(TIOText(d.personal?@"flashDump.confirm.messagePersonal":d.measuredSeconds?@"flashDump.confirm.message":@"flashDump.confirm.messageFirst")),TIOText(d.started?@"flashDump.resume":@"flashDump.start"),NO,^{(void)[Dump() startWithPersonal:NO];});return;}
  /* Two confirmations, for what these regions hold. */
  __weak TIOFlashDumpPage *weak=self;

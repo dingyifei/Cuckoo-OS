@@ -32,6 +32,7 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 @property(nonatomic,copy) uint32_t (^caps)(void);
 @property(nonatomic,copy) NSDictionary<NSString *,NSString *> *_Nullable (^firmware)(void);   /* what the glasses say they run: label and build (64 hex digits); nil while unknown */
 @property(nonatomic,copy) BOOL (^send)(NSData *carrier);              /* business 15 */
+@property(nonatomic,copy) NSNumber *_Nullable (^room)(void);          /* free bytes on this phone, nil while unknown; by default the sandbox's volume */
 @property(nonatomic,copy) NSTimeInterval (^clock)(void);              /* monotonic */
 @property(nonatomic,copy,nullable) void (^changed)(void);
 /* directory: the dump's private folder. sandbox: the folder the stock receiver's files must lie in. */
@@ -58,12 +59,13 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 @property(nonatomic,readonly,copy) NSArray<NSURL *> *files;           /* what the share sheet gets */
 /* nil when a run may start now, else the reason (a Localization key). */
 - (NSString *_Nullable)refusal;
+- (NSString *_Nullable)refusalWithPersonal:(BOOL)personal;            /* the same for a run that adds the regions with personal data */
 /* A tap. personal: the owner confirmed the regions with personal data (kept for this dump). Goes on where the last run
    ended. NO with `problem` set when it may not start. */
 - (BOOL)startWithPersonal:(BOOL)personal;
 - (void)cancel;                                                       /* a tap, or the app left the front */
 - (void)switchOn;                                                     /* a tap, after switchedOff */
-- (BOOL)deleteDump;                                                   /* a confirmed tap; not while running */
+- (BOOL)deleteDump;                                                   /* a confirmed tap; not while running. Also what the receiver still holds of it */
 - (void)tick;                                                         /* once a second while running */
 - (void)linkDown;
 /* A TDR: reply. YES: it was one. */
