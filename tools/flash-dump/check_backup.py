@@ -7,13 +7,15 @@ keep there (BurnMode 1 and 2) with the ZIP by SHA-256. One of four results, also
   0 COMPLETE    the manifest is there, lists nuttx_ota.bin and the ZIP's members, and every member has the ZIP's bytes
   1 INCOMPLETE  something of a backup is there, but not all of it, or not this ZIP's bytes
   2 ABSENT      the partition is readable and holds no backup (or was never written)
-  3 READ ERROR  the dump does not show it: region 6 is missing or damaged, an unreadable page lies where it matters, or
-                the file list and the parts of region 6 are of different firmware
+  3 READ ERROR  the dump does not show it: region 6 is missing or damaged, an unreadable page lies where it matters, the
+                file list and the parts of region 6 are of different firmware, the manifest does not name the firmware of
+                the copy and of every part, or the phone found that the glasses' backup changed after the copy began
 (4: wrong arguments.) COMPLETE says that the files are right. It does not say that the glasses can restore from them."""
 from pathlib import Path
 import argparse
 import hashlib
 import json
+import re
 import sys
 import time
 import zipfile
@@ -34,22 +36,28 @@ def kept(manifest):
 
 
 def about(folder):
-    """(lines on the firmware and the times of the parts, why the dump cannot be judged or None)"""
+    """(lines on the firmware and the times of the parts, why the dump cannot be judged or None). The phone's rule for a copy
+    that is out of date (FlashDump.m, outdated) ends here in a reason: such a copy gets no result about the backup."""
     try:
         record = json.loads((Path(folder) / 'manifest.json').read_text())
         rows = [r for r in record['segments'].values() if r.get('state') == 'ok']
+        named = lambda b: isinstance(b, str) and re.fullmatch('[0-9a-f]{64}', b) is not None
+        unnamed = sum(not named(r.get('build')) for r in rows)
         times = sorted(r['at'] for r in rows if isinstance(r.get('at'), (int, float)))
         build, parts = record.get('build'), {r.get('build') for r in rows if r.get('region') in (0, REGION)}
-    except (OSError, ValueError, KeyError, AttributeError, TypeError):
-        return [], None                                              # load() says what is wrong
+    except (OSError, ValueError, KeyError, AttributeError, TypeError) as e:
+        return [], 'the manifest cannot be read (%s)' % type(e).__name__
     when = lambda t: time.strftime('%Y-%m-%d %H:%M:%S %z', time.localtime(t))
     lines = ['firmware: %s, build %s' % (record.get('firmware') or 'no label', build) if build else
-             'firmware: the manifest does not say (made by an older phone build): whether all parts are of one firmware is not known',
+             'firmware: the manifest does not say',
              'parts read: %s' % ('oldest %s, newest %s' % (when(times[0]), when(times[-1])) if times else 'the manifest has no times')]
     if record.get('outdated'):
-        lines.append('the phone found later that the glasses\' backup had changed: this copy shows an older state')
+        return lines, 'the glasses\' backup changed after this copy began: the copy shows an older state and is not judged'
+    if not named(build) or unnamed:
+        return lines, 'the manifest does not name the firmware of %s: whether the copy is of one firmware is not known, so it is not judged' % (
+            'the copy' if not named(build) else '%d of %d parts' % (unnamed, len(rows)))
     if len(parts | ({build} if parts else set())) > 1:
-        return lines, 'the file list and the parts of region 6 are of different firmware: %s' % ', '.join(sorted(str(p or 'not known') for p in parts | {build}))
+        return lines, 'the file list and the parts of region 6 are of different firmware: %s' % ', '.join(sorted(parts | {build}))
     return lines, None
 
 

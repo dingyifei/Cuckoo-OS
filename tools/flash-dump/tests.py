@@ -81,9 +81,10 @@ def package(seed=b'a'):
     return z
 
 
-def dump(folder, image, lost=(), drop=None, change=None, builds=None, flag=None):
+def dump(folder, image, lost=(), drop=None, change=None, builds=('a' * 64,) * 3, flag=None, edit=None):
     """What the phone saves for region 6: the image and its manifest rows. drop: a part that is missing.
-    builds: the firmware of the copy, its file list and the parts of region 6 from 0xe00000 on; None: a manifest without any."""
+    builds: the firmware of the copy, its file list and the parts of region 6 from 0xe00000 on; None: a manifest without any.
+    flag: the phone marked the copy outdated. edit: a last change to the manifest."""
     rows = {}
     for at in range(0, len(image), C.SEGMENT):
         n = min(C.SEGMENT, len(image) - at)
@@ -101,6 +102,8 @@ def dump(folder, image, lost=(), drop=None, change=None, builds=None, flag=None)
         record.update(build=builds[0], firmware='TMG26')
     if flag:
         record['outdated'] = True
+    if edit:
+        edit(record)
     folder.mkdir()
     (folder / 'manifest.json').write_text(json.dumps(record))
     if change is not None:
@@ -197,12 +200,21 @@ def main():
         stamp = lambda s: time.strftime('%Y-%m-%d %H:%M:%S %z', time.localtime(s))
         expect(0, 'firmware: TMG26, build ' + a, whole, builds=(a, a, a))
         expect(0, 'oldest %s, newest %s' % (stamp(1765800000), stamp(1765800000 + 60 * 10)), whole, builds=(a, a, a))
-        expect(0, 'the manifest does not say', whole)
-        expect(0, 'this copy shows an older state', whole, builds=(a, a, a), flag=True)
         for image in (whole, build({})):                                                  # COMPLETE and ABSENT without the rule
             expect(3, 'different firmware', image, builds=(a, a, b))
             expect(3, 'different firmware', image, builds=(a, b, a))
-        expect(3, 'not known', whole, builds=(a, None, a))
+        # A copy that the phone calls out of date is not judged: no COMPLETE, INCOMPLETE or ABSENT, whatever the image holds.
+        part, seg = build(without('nuttx_bth.bin')), lambda key, **kw: lambda m: m['segments'][key].update(kw)
+        for image, result in ((whole, 0), (part, 1), (build({}), 2), (b'\xff' * len(whole), 2)):
+            expect(result, 'firmware: TMG26', image)                                      # the same image in a good copy
+            expect(3, 'changed after this copy began', image, flag=True)
+            expect(3, 'the firmware of the copy', image, builds=None)                     # an older phone build's manifest
+            expect(3, 'the firmware of the copy', image, edit=lambda m: m.pop('build'))
+            expect(3, 'the firmware of 1 of 11 parts', image, builds=(a, None, a))        # the file list
+            expect(3, 'the firmware of 1 of 11 parts', image, edit=lambda m: m['segments']['6:200000'].pop('build'))
+            expect(3, 'the firmware of 1 of 11 parts', image, edit=lambda m: m['segments']['1:0'].pop('build'))
+            expect(3, 'the firmware of the copy', image, edit=lambda m: m.update(build='unknown'))   # a filler is no firmware
+            expect(3, 'the manifest cannot be read', image, edit=seg('6:0', build=[a]))   # a value the phone never writes
         (t / 'empty').mkdir()
         with contextlib.redirect_stdout(io.StringIO()):
             assert C.main([str(t / 'empty'), '--zip', str(t / 'fw.zip')]) == 3
