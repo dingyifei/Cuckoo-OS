@@ -210,6 +210,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   RemindersPage.m \
   RemindersRuntime.m \
   RemindersSource.m \
+  RemindersSync.m \
   RemindersUI.m \
   -framework EventKit \
   AppPackage.m \

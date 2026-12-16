@@ -10,6 +10,10 @@ NS_ASSUME_NONNULL_BEGIN
 //   counts   {open, done, dropped, untitled, bytes, messages}, NSNumbers (TIORemindersCounts); nil while they are read
 //   failed   NSNumber BOOL: the reminders could not be read
 //   gone     NSNumber BOOL: lists were chosen and iOS knows none of them any more (TIORemindersListsGone)
+//   mode     NSNumber, TIORemindersMode; absent where nothing can be taken over (no switch then)
+//   busy, link  NSNumber BOOL: a push is under way; glasses are there to take one
+//   lastSent NSDate of the last list that went to glasses that answered
+//   due      NSNumber BOOL: due-date order
 //
 // Sections in order: {id, title, footer, rows}. A row is {id, kind, title, value?, detail?, on?, list?}; kind is
 //   "value"   text only

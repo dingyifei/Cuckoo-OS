@@ -1,5 +1,6 @@
 #import "RemindersPage.h"
 #import "RemindersModel.h"
+#import "RemindersSync.h"
 #import "TIOLanguage.h"
 #import "TodoCodec.h"
 
@@ -50,15 +51,38 @@ static NSDictionary *Counts(NSDictionary *facts){
     [rows addObject:Row(@"size",@"value",TIOText(@"reminders.count.size"),@{@"value":[NSString stringWithFormat:size,bytes,Count(c[@"messages"])]})];
     return Section(@"count",title,@"",rows);
 }
+static NSString *Clock(NSDate *d){
+    NSDateFormatter *f=[NSDateFormatter new];f.timeStyle=NSDateFormatterShortStyle;f.dateStyle=NSDateFormatterShortStyle;f.doesRelativeDateFormatting=YES;
+    f.locale=[NSLocale localeWithLocaleIdentifier:[TIOUILanguage() isEqual:TIOLangChinese]?@"zh_CN":@"en_US"];
+    return [f stringFromDate:d];
+}
+// The takeover's switch and, while it does something, what the glasses have.
+static NSDictionary *Show(NSDictionary *facts,BOOL full){
+    NSInteger mode=[facts[@"mode"] integerValue];BOOL busy=[facts[@"busy"] boolValue],link=[facts[@"link"] boolValue];
+    NSMutableArray *rows=[@[Row(@"show",@"switch",TIOText(@"reminders.show"),@{@"on":@(mode==TIORemindersModeOn)})] mutableCopy];
+    NSString *waits=link?TIOText(@"reminders.state.notYet"):TIOText(@"kit.unavailable.notConnectedShort");
+    if(mode==TIORemindersModeOn){
+        NSString *value=!full?TIOText(@"reminders.state.noAccess"):busy?TIOText(@"reminders.state.sending"):facts[@"lastSent"]?Clock(facts[@"lastSent"]):waits;
+        [rows addObject:Row(@"state",@"value",TIOText(@"reminders.state.sent"),@{@"value":value})];
+    }else if(mode==TIORemindersModeClearing)
+        [rows addObject:Row(@"state",@"value",TIOText(@"reminders.state.clearing"),@{@"value":busy?TIOText(@"reminders.state.sending"):waits,@"detail":TIOText(@"reminders.state.clearing.detail")})];
+    return Section(@"show",@"",TIOText(@"reminders.show.footer"),rows);
+}
 NSArray<NSDictionary *> *TIORemindersPageSections(NSDictionary *facts){
-    NSInteger access=[facts[@"access"] integerValue];
-    if(access!=TIORemindersAccessFull)return @[Access(access)];
-    BOOL gone=[facts[@"gone"] boolValue];NSDictionary *lists=Lists(facts[@"lists"],gone);
-    return gone?@[lists]:@[lists,Counts(facts)];   // nothing to count until lists are chosen again
+    NSInteger access=[facts[@"access"] integerValue],mode=[facts[@"mode"] integerValue];BOOL full=access==TIORemindersAccessFull;
+    NSMutableArray *out=[NSMutableArray array];
+    if(!full)[out addObject:Access(access)];
+    // Access taken away while the reminders are on the glasses: the switch stays, so they can still be removed.
+    if(facts[@"mode"]&&(full||mode!=TIORemindersModeOff))[out addObject:Show(facts,full)];
+    if(!full)return out;
+    if(mode==TIORemindersModeOn)[out addObject:Section(@"order",@"",TIOText(@"reminders.order.footer"),@[Row(@"due",@"switch",TIOText(@"reminders.order.due"),@{@"on":facts[@"due"]?:@NO})])];
+    BOOL gone=[facts[@"gone"] boolValue];[out addObject:Lists(facts[@"lists"],gone)];
+    if(!gone&&mode==TIORemindersModeOn)[out addObject:Counts(facts)];   // nothing is read before the switch is on, and nothing to count until lists are chosen again
+    return out;
 }
 NSString *TIORemindersPageInfo(void){
     NSMutableArray *parts=[NSMutableArray array];
-    for(NSString *k in @[@"reminders.info.what",@"reminders.info.access"])[parts addObject:TIOText(k)];
+    for(NSString *k in @[@"reminders.info.what",@"reminders.info.order",@"reminders.info.access"])[parts addObject:TIOText(k)];
     return [parts componentsJoinedByString:@"\n\n"];
 }
 static BOOL ListID(id v){return [v isKindOfClass:NSString.class]&&[v length]>0&&[v length]<=1024;}

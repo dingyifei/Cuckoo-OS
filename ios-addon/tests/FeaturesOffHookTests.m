@@ -42,6 +42,7 @@
 #import "NativeNavigation.h"
 #import "NativeNavigationUI.h"
 #import "NotifLedgerHook.h"
+#import "RemindersRuntime.h"
 #import "SubtitleHUD.h"
 #import "SyslogPullUI.h"
 #import "TDPhoneBridge.h"
@@ -98,6 +99,11 @@ NSDate *TIONotifLedgerCountingSince(void){return nil;}
 NSDictionary *TIOTodoPhysicalStatus(NSDictionary *e){(void)e;See(@"to-do status");return @{};}
 void TIOTodoObservePhysical(NSDictionary *p){(void)p;}
 void TIOTodoObserveSnapshotMessage(NSDictionary *a){(void)a;See(@"to-do list");}
+// Reminders in the place of the RayNeo app's to-do list: Owns while its switch is on, Ours while the call in the hook is its own.
+static BOOL Owns,Ours;
+BOOL TIORemindersIsSending(void){return Ours;}
+BOOL TIORemindersHoldCall(id call,id reply){See(@"reminders call");if(!Owns||Ours||![[call valueForKey:@"arguments"][@"businessId"] isEqual:@22])return NO;if(reply)((void(^)(id))reply)(@{@"success":@YES});return YES;}
+BOOL TIORemindersConsume(NSDictionary *e){See(@"reminders");return Owns&&[e[@"message"][@"businessId"] isEqual:@22];}
 void TIOA2UIObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"a2ui call");}
 void TIOGlassesLogObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"crash record call");}
 void TIOSyslogObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"sensor log call");}
@@ -207,10 +213,15 @@ int main(int argc,char **argv){@autoreleasepool{
  }
  // 1. The stock app's calls: forwarded as they came. The connection is remembered, for Glasses runtime only when features are off.
  CHECK([StockCall(20)[@"success"] isEqual:@YES]&&ToPlugin.count==1);
- CHECK([Seen isEqual:(Features?@[@"a2ui call",@"crash record call",@"sensor log call",@"captions call"]:@[])]);
+ CHECK([Seen isEqual:(Features?@[@"a2ui call",@"crash record call",@"sensor log call",@"captions call",@"reminders call"]:@[])]);
  CHECK([TIOProtocolConnectedDevice() isEqual:Peer]&&TIOProtocolStatusPlugin()==Bridge&&TIOProtocolPlugin(TIOFeature_music)==(Features?Bridge:nil));
  if(!Features)Known(YES);   // from here on it is the names that keep the readers still, not the gate
  StockCall(22);CHECK(ToPlugin.count==1&&[Seen containsObject:@"to-do list"]==Features);
+ // While Reminders owns the to-do list, the stock app's to-dos stay here, answered as sent, and what the glasses say about to-dos stays
+ // from it. Our own list goes out, and is not taken for the stock app's. Without the name none of it happens.
+ Owns=YES;id sent=StockCall(22);CHECK(ToPlugin.count==(Features?0:1)&&[sent[@"success"] isEqual:@YES]&&![Seen containsObject:@"to-do list"]);
+ Receive(Message(22,@"stock"));CHECK(ToDart.count==(Features?0:1));StockCall(21);CHECK(ToPlugin.count==1);Receive(Message(21,@"stock"));CHECK(ToDart.count==1);
+ Ours=YES;StockCall(22);CHECK(ToPlugin.count==1&&![Seen containsObject:@"to-do list"]);Owns=Ours=NO;
  // A crash record fetch that C39 left open holds nothing back, and the answers reach the stock app.
  Receive(Message(20,@"stock"));[ToDart removeAllObjects];
  LogFetchOpen=YES;id answer=StockCall(11);CHECK(ToPlugin.count==(Features?0:1)&&[answer[@"success"] isEqual:@(!Features)]&&ToDart.count==0);   // 1.0.21 gets no made-up answer
@@ -263,6 +274,7 @@ int main(int argc,char **argv){@autoreleasepool{
    Receive(Message(20,@"stock"));CHECK(ToDart.count==1);for(NSString *who in eventOf)CHECK([Seen containsObject:who]==([eventOf[who]integerValue]==Only));
    StockCall(22);CHECK(ToPlugin.count==1);for(NSString *who in callOf)CHECK([Seen containsObject:who]==([callOf[who]integerValue]==Only));
    Receive(LinkEvent(YES));CHECK([Seen containsObject:@"camera connection"]==(Only==TIOFeature_camera));
+   Receive(Message(22,@"stock"));CHECK(ToDart.count==1&&[Seen containsObject:@"reminders"]==(Only==TIOFeature_reminders));StockCall(22);CHECK([Seen containsObject:@"reminders call"]==(Only==TIOFeature_reminders));
   }
   Only=-1;
  }

@@ -150,6 +150,10 @@
       "status": "run",
       "group": "reminders-page"
     },
+    "RemindersSyncTests.m": {
+      "status": "run",
+      "group": "reminders-sync"
+    },
     "ResearchCatalogTests.m": {
       "status": "run",
       "group": "research-catalog",
@@ -248,6 +252,10 @@
     "tests/FeatureListTests.m": {
       "status": "run",
       "group": "feature-list"
+    },
+    "tests/RemindersRuntimeTests.m": {
+      "status": "run",
+      "group": "reminders-runtime"
     },
     "tests/SendersKeepNothingTests.m": {
       "status": "run",

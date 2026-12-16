@@ -329,7 +329,7 @@ NSString *TIOHubValue(NSString *key, NSDictionary *facts) {
         id state = facts[@"languageStatus"];
         if ([state isKindOfClass:NSString.class] && [state length]) value = words[state] ?: TIOText(@"hub.status.languageStatus.unavailable");
     }
-    else if ([@[@"glassesLock", @"chargeLimit", @"experimentalOTA", @"firmwareExport", @"appleAI"] containsObject:key]) value = facts[@"text"];
+    else if ([@[@"glassesLock", @"chargeLimit", @"reminders", @"experimentalOTA", @"firmwareExport", @"appleAI"] containsObject:key]) value = facts[@"text"];
 #if TIO_WIRE_LOG
     else if ([key isEqual:@"wireLog"]) value = facts[@"text"];
 #endif

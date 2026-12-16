@@ -509,7 +509,7 @@ test('no starter, hook or private start value runs without its name',()=>{
  assert.match(addon,/NSString \*searchKey=TIOFeatureOn\(TIOFeature_webSearch\)&&/);assert.match(addon,/if\(TIOFeatureOn\(TIOFeature_knowledge\)&&TIOKnowledgeEnabled\(\)\)\{TIOKnowledgeClient/);
  // Any other start call that Load gains has to be decided here.
  const starts=[...load.matchAll(/\b(TIO\w*?(?:Start|Install)\w*)\(/g)].map(m=>m[1]).filter(n=>!/Installed|InstallState/.test(n));
- assert.deepEqual([...new Set(starts)].sort(),['TIOAssistantAudioInstall','TIOBatteryLevelsStart','TIOChargeLimitStart','TIOClenchLabInstallRecovery','TIOGlassesLockStart','TIOInstallGlassesChannelHook','TIOInstallTodoRuntime','TIOLanguageFlagStart','TIOMediaStart','TIONoNetworkInstall','TIOStartExperimentalOTAFeedIfMarked']);
+ assert.deepEqual([...new Set(starts)].sort(),['TIOAssistantAudioInstall','TIOBatteryLevelsStart','TIOChargeLimitStart','TIOClenchLabInstallRecovery','TIOGlassesLockStart','TIOInstallGlassesChannelHook','TIOInstallTodoRuntime','TIOLanguageFlagStart','TIOMediaStart','TIONoNetworkInstall','TIORemindersStart','TIOStartExperimentalOTAFeedIfMarked']);
  assert.match(load,/\n            TIOStartExperimentalOTAFeedIfMarked\(\);\n/);assert.match(load,/\n            PollEntry\(50\);\n/);
  assert.match(load,/appendFormat:@"features=%@; cuckooCalls=%@; unknownCalls=%@\\n",TIOFeatureNamesOn\(\),traffic\[@"cuckooCalls"\],traffic\[@"unknownCalls"\]\]/);
 });
@@ -647,7 +647,7 @@ function checkSenders(text){
  assert.deepEqual(names(/methodCallWithMethodName/),[...Object.keys(want),'ExperimentalOTAFlash.m'].sort());   // the gate's checked copy of a stock call
  // D. The callers of the shared function. E, F. No Swift file and no Bluetooth call of our own.
  const callers=lines(/TIOProtocolSendBusiness\(/);delete callers['ProtocolContext.m'];delete callers['ProtocolContext.h'];
- assert.deepEqual(callers,{'BatteryInfoUI.m':1,'ClenchLabUI.m':1,'FlashDumpUI.m':1,'GlassesLockUI.m':1,'LanguageFlagRuntime.m':1,'MediaRuntime.m':3});
+ assert.deepEqual(callers,{'BatteryInfoUI.m':1,'ClenchLabUI.m':1,'FlashDumpUI.m':1,'GlassesLockUI.m':1,'LanguageFlagRuntime.m':1,'MediaRuntime.m':3,'RemindersRuntime.m':1});
  for(const [f,t] of text)if(f.endsWith('.swift'))assert.doesNotMatch(t,/Flutter|rayneonet/,f);
  assert.deepEqual(lines(/\b(CBCentralManager|CBPeripheral|EAAccessory|EASession)\b|writeValue:/),{});
  // Where each one gets the connection.
@@ -685,7 +685,7 @@ function checkSenders(text){
  // The name each sender uses. Two take it from the command itself, so a repeat nobody tapped has the right one too.
  const feature={'AppBridge.m':'apps','DashboardPhone.m':'cards','DisplayPhoneUI.m':'display','EditorTransport.m':'cards','FocusBridge.m':'focus','ImageUploadNative.m':'imageUpload','MenuLayoutUI.m':'menu',
   'MusicBridge.m':'music','NativeNavigationUI.m':'navigation','SubtitleHUD.m':'captions','camera-v1/CameraUI.m':'camera','local-translation/SubtitleHUD.m':'captions','A2UIProbe.m':'cards','GlassesLogProbe.m':'crashRecord','SyslogPullUI.m':'sensorLog',
-  'ClenchLabUI.m':'clench','FlashDumpUI.m':'flashCopy','LanguageFlagRuntime.m':'glassesLanguage','MediaRuntime.m':'music','BatteryInfoUI.m':'SenderOf(data)','GlassesLockUI.m':'SenderOf(data)'};
+  'ClenchLabUI.m':'clench','FlashDumpUI.m':'flashCopy','LanguageFlagRuntime.m':'glassesLanguage','MediaRuntime.m':'music','RemindersRuntime.m':'reminders','BatteryInfoUI.m':'SenderOf(data)','GlassesLockUI.m':'SenderOf(data)'};
  const used={};
  for(const [f,t] of text)if(f!=='ProtocolContext.m'&&f!=='ProtocolContext.h')for(const m of t.matchAll(/\bTIOProtocol(?:Plugin|SendBusiness)\((SenderOf\(data\)|[^),]*)/g))(used[f]??=new Set()).add(m[1]);
  assert.deepEqual(Object.fromEntries(Object.entries(used).map(([f,s])=>[f,[...s]])),Object.fromEntries(Object.entries(feature).map(([f,n])=>[f,[n.includes('(')?n:'TIOFeature_'+n]])));
@@ -698,7 +698,7 @@ function checkSenders(text){
   assert.ok(hookText.split(call+'(').length===2&&hookText.includes(`if(TIOFeatureOn(TIOFeature_${n}))${call}(plugin,method,args);`),call);
  assert.match(hookText,/TIOProtocolObserveCall\(self,method,args\);ObserveCall\(self,method,args\);/);
 }
-test('the list of senders: 17 places, 8 callers of the shared one, two users of the status connection',()=>checkSenders(senderSources()));
+test('the list of senders: 17 places, 9 callers of the shared one, two users of the status connection',()=>checkSenders(senderSources()));
 // The same check on copies of the sources in which one sender goes around its name: each copy must fail, and name that file.
 test('the list of senders against itself: one sender left out never goes unnoticed',()=>{
  const text=senderSources();let copies=0;
@@ -710,7 +710,7 @@ test('the list of senders against itself: one sender left out never goes unnotic
     assert.throws(()=>checkSenders(copy),e=>[e.message,JSON.stringify(e.actual??''),JSON.stringify(e.expected??'')].join().includes(f),f+': '+m[0]);
    }
  }
- assert.equal(copies,25);   // 17 uses of the connection, 8 of the shared function
+ assert.equal(copies,26);   // 17 uses of the connection, 9 of the shared function
  // And one in which a file looks at the glasses that are connected, known or not.
  const allowed=['Addon.m','GlassesVersion.m','TDPhoneBridge.m'];copies=0;
  for(const [f,t] of text){
@@ -718,7 +718,20 @@ test('the list of senders against itself: one sender left out never goes unnotic
   const copy=new Map(text);copy.set(f,t.replace(/\bTIOProtocolDevice\(\)/,'TIOProtocolConnectedDevice()'));copies++;
   assert.throws(()=>checkSenders(copy),e=>[e.message,JSON.stringify(e.actual??'')].join().includes(f),f);
  }
- assert.equal(copies,24);   // InstallerCheck.m names it in a comment; ListHold.m was one until C41 removed the hold
+ assert.equal(copies,25);   // InstallerCheck.m names it in a comment; ListHold.m was one until C41 removed the hold
+});
+// Reminders on the glasses: the RayNeo app's to-do messages are held after the guard and the observers that learn the
+// plugin and the device, before the to-do snapshot and the prior method; ticks and answers are taken before the RayNeo app sees them.
+test('Reminders takeover: one hold in MethodHook, one consumer in Send, started with the hook in',()=>{
+ const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8');
+ const hook=src('GlassesChannelHook.m'),body=hook.slice(hook.indexOf('static void MethodHook('),hook.indexOf('static void Send(')),send=hook.slice(hook.indexOf('static void Send('));
+ const order=(t,...parts)=>{let last=-1;for(const s of parts){const i=t.indexOf(s);assert.ok(i>last,s);assert.equal(t.indexOf(s,i+1),-1,'once: '+s);last=i;}};
+ order(body,'^(id forwarded,id reply){','TIOProtocolObserveCall(self,method,args);','if(TIOFeatureOn(TIOFeature_reminders)&&TIORemindersHoldCall(forwarded,reply))return;','TIOTodoObserveSnapshotMessage(args)','PriorMethod(self,cmd,forwarded,reply);');
+ order(send,'TIOTodoPhysicalStatus(e)','if(TIOFeatureOn(TIOFeature_reminders)&&TIORemindersConsume(e)){if(reply)((void(^)(NSData *))reply)(nil);return;}','TIOTodoObservePhysical(physical);');
+ assert.match(src('Addon.m'),/\n            if\(TIOFeatureOn\(TIOFeature_reminders\)&&TIOGlassesChannelHookInstalled\(\)\)TIORemindersStart\(\);\n/);
+ // Only the page's switch turns it on.
+ assert.match(src('RemindersRuntime.m'),/initWithMode:\[Prefs\(\) integerForKey:ModeKey\]/);
+ assert.equal([...src('RemindersRuntime.m').matchAll(/\[Sync turnOn\]/g)].length,1);
 });
 // Wire log port: the hook order is fixed. The stock-traffic evidence must read the original result block
 // (its origin check looks at where the block's code lives; the recorder's wrapper lives in the addon), the

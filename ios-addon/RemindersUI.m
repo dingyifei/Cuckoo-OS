@@ -21,7 +21,7 @@
     if(!self.fixed){
         TIORemindersObserveChanges();
         // Back from iPhone Settings the access may have changed; EventKit tells of a change to a list or a reminder.
-        for(NSString *name in @[UIApplicationDidBecomeActiveNotification,TIORemindersDidChangeNotification])
+        for(NSString *name in @[UIApplicationDidBecomeActiveNotification,TIORemindersDidChangeNotification,TIORemindersStatusDidChangeNotification])
             [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(read) name:name object:nil];
     }
     [self show:self.fixed?:@{}];
@@ -58,6 +58,8 @@
 - (void)switched:(NSDictionary *)row on:(BOOL)on{
     if(self.fixed)return;
     if(row[@"list"])TIORemindersSetList(row[@"list"],on);
+    else if([row[@"id"] isEqual:@"show"]){TIORemindersSetShown(on);TIOHubReload();}
+    else if([row[@"id"] isEqual:@"due"])TIORemindersSetDueOrder(on);
     [self read];
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path{

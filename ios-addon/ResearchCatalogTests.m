@@ -352,7 +352,7 @@ static void CheckValues(BOOL chinese) {
     Expect(@"recordings", @{}, nil);
     Expect(@"recordings", @{@"recordingFiles":@-1}, nil);
     // Values another module words are passed through as they are.
-    NSMutableArray<NSString *> *worded = [@[@"glassesLock",@"chargeLimit",@"experimentalOTA",@"firmwareExport",@"appleAI"] mutableCopy];
+    NSMutableArray<NSString *> *worded = [@[@"glassesLock",@"chargeLimit",@"reminders",@"experimentalOTA",@"firmwareExport",@"appleAI"] mutableCopy];
 #if TIO_WIRE_LOG
     [worded addObject:@"wireLog"];
 #else

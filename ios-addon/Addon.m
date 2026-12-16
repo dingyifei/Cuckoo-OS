@@ -22,6 +22,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "TodoProtocol.h"
 #import "MusicPlayer.h"
 #import "AssistantAudio.h"
+#import "RemindersRuntime.h"
 #import "RemindersUI.h"
 #import "TDPhoneBridge.h"
 #import "PrivateBootstrap.h"
@@ -606,6 +607,7 @@ static NSInteger ModeBeforeTestReplies;
     NSString *text=nil;
     if ([key isEqual:@"glassesLock"]) text=TIOGlassesLockHubStatus();
     else if ([key isEqual:@"chargeLimit"]) text=TIOChargeLimitValue();
+    else if ([key isEqual:@"reminders"]) text=TIORemindersHubStatus();
     else if ([key isEqual:@"firmwareExport"]) text=TIOFirmwareExportHubStatus();
     else if ([key isEqual:@"experimentalOTA"]) {
         NSDictionary *snapshot=TIOOTAWizardSnapshot(@{@"flash":TIOOTAFlashStatus()?:@{},@"feed":TIOExperimentalOTAFeedStatus()?:@{},@"guard":TIOOTAGuardStatus()?:@{},@"prefs":NSUserDefaults.standardUserDefaults.dictionaryRepresentation?:@{},@"startRefused":@(TIOHostAsksFirst()&&TIOGlassesKnown.shared.startRefused)});
@@ -1263,6 +1265,8 @@ __attribute__((constructor)) static void Load(void) {
             // installed on the full host whatever the voice and AlwaysOn signature checks said.
             // TIOInstallGlassesChannelHook returns at once if the hook is already in place.
             if(TIOOTAFullHost())TIOInstallGlassesChannelHook();
+            // Off unless the Reminders page's switch was turned on; then the RayNeo app's to-do messages are held from here on.
+            if(TIOFeatureOn(TIOFeature_reminders)&&TIOGlassesChannelHookInstalled())TIORemindersStart();
 #if TIO_IMAGE_RX_LAB
             if(TIOFeatureOn(TIOFeature_clench))TIOClenchLabInstallRecovery();
 #endif

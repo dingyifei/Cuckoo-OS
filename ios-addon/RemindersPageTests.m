@@ -1,5 +1,6 @@
 #import "RemindersPage.h"
 #import "RemindersModel.h"
+#import "RemindersSync.h"
 #import "TIOLanguage.h"
 #include <assert.h>
 // What the Reminders page shows for each state. Synthetic lists and numbers.
@@ -10,7 +11,7 @@ static NSDictionary *With(NSDictionary *a,NSDictionary *b){NSMutableDictionary *
 
 int main(void){@autoreleasepool{
     NSArray *lists=@[@{@"id":@"L1",@"title":@"One",@"on":@YES},@{@"id":@"L2",@"title":@"Two",@"on":@NO}];
-    NSDictionary *full=@{@"access":@(TIORemindersAccessFull),@"lists":lists};
+    NSDictionary *full=@{@"access":@(TIORemindersAccessFull),@"lists":lists,@"mode":@(TIORemindersModeOn)};
     NSDictionary *counts=@{@"open":@5,@"done":@2,@"dropped":@0,@"untitled":@0,@"bytes":@900,@"messages":@1};
     for(NSString *lang in @[@"en",@"zh"]){
         TIOSetUILanguageOverride(lang);
@@ -38,10 +39,24 @@ int main(void){@autoreleasepool{
         NSDictionary *left=With(full,@{@"counts":With(counts,@{@"dropped":@7,@"untitled":@1,@"messages":@3})});
         assert([Ids(SectionNamed(left,@"count")) isEqual:(@[@"open",@"done",@"dropped",@"untitled",@"size"])]);
         assert([RowNamed(left,@"dropped")[@"detail"] containsString:@"100"]&&[RowNamed(left,@"size")[@"value"] containsString:@"3"]);
+        // The takeover: no switch where nothing can be taken over; off by default; then what the glasses have. Numbers only while it is on.
+        NSMutableDictionary *none=[read mutableCopy];[none removeObjectForKey:@"mode"];assert([[TIORemindersPageSections(none) valueForKey:@"id"] isEqual:@[@"lists"]]);
+        NSDictionary *off=With(read,@{@"mode":@(TIORemindersModeOff),@"link":@YES});
+        assert([[TIORemindersPageSections(off) valueForKey:@"id"] isEqual:(@[@"show",@"lists"])]&&[Ids(SectionNamed(off,@"show")) isEqual:@[@"show"]]&&[RowNamed(off,@"show")[@"on"] isEqual:@NO]);
+        NSDictionary *on=With(read,@{@"mode":@(TIORemindersModeOn),@"link":@YES,@"due":@YES,@"lastSent":[NSDate dateWithTimeIntervalSince1970:1796580000]});
+        assert([[TIORemindersPageSections(on) valueForKey:@"id"] isEqual:(@[@"show",@"order",@"lists",@"count"])]&&[RowNamed(on,@"show")[@"on"] isEqual:@YES]&&[RowNamed(on,@"due")[@"on"] isEqual:@YES]);
+        NSDictionary *busy=With(on,@{@"busy":@YES});NSMutableDictionary *away=[on mutableCopy];[away removeObjectForKey:@"lastSent"];away[@"link"]=@NO;
+        NSDictionary *clearing=With(read,@{@"mode":@(TIORemindersModeClearing),@"link":@NO});
+        NSDictionary *lost=@{@"access":@(TIORemindersAccessDenied),@"mode":@(TIORemindersModeOn),@"link":@YES};
+        NSSet *values=[NSSet setWithArray:@[RowNamed(on,@"state")[@"value"],RowNamed(busy,@"state")[@"value"],RowNamed(away,@"state")[@"value"],RowNamed(lost,@"state")[@"value"]]];
+        assert(values.count==4);   // sent at, sending, not connected, no access
+        assert([RowNamed(clearing,@"show")[@"on"] isEqual:@NO]&&[RowNamed(clearing,@"state")[@"detail"] length]&&!SectionNamed(clearing,@"order")&&!SectionNamed(clearing,@"count"));
+        assert([[TIORemindersPageSections(lost) valueForKey:@"id"] isEqual:(@[@"access",@"show"])]);
+        assert([[TIORemindersPageSections(With(lost,@{@"mode":@(TIORemindersModeOff)})) valueForKey:@"id"] isEqual:@[@"access"]]);
         // Every text on every state is a real text, not a key.
-        for(NSDictionary *f in @[ask,@{@"access":@(TIORemindersAccessDenied)},@{@"access":@(TIORemindersAccessRestricted)},full,With(full,@{@"failed":@YES}),gone,left,With(full,@{@"lists":@[]})])
+        for(NSDictionary *f in @[off,on,busy,away,clearing,lost,ask,@{@"access":@(TIORemindersAccessDenied)},@{@"access":@(TIORemindersAccessRestricted)},full,With(full,@{@"failed":@YES}),gone,left,With(full,@{@"lists":@[]})])
             for(NSDictionary *s in TIORemindersPageSections(f)){
-                assert([s[@"title"] length]&&![s[@"title"] hasPrefix:@"reminders."]&&![s[@"footer"] hasPrefix:@"reminders."]);
+                assert(([s[@"title"] length]||[@[@"show",@"order"] containsObject:s[@"id"]])&&![s[@"title"] hasPrefix:@"reminders."]&&![s[@"footer"] hasPrefix:@"reminders."]);
                 for(NSDictionary *r in s[@"rows"])for(NSString *k in @[@"title",@"value",@"detail"])assert(![r[k] hasPrefix:@"reminders."]&&(![k isEqual:@"title"]||[r[k] length]));
             }
         assert(![TIORemindersPageInfo() containsString:@"reminders."]);

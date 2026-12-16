@@ -29,6 +29,7 @@
 #import <objc/message.h>
 #import "GlassesChannelHook.h"
 #import "NotifLedgerHook.h"
+#import "RemindersRuntime.h"
 #import "DownloadOnlySafety.h"
 #import "HostCompatibility.h"
 #import "MethodHookStages.h"
@@ -147,7 +148,9 @@ static void MethodHook(id self,SEL cmd,id call,id result){
         // watches the calls under its feature's name, and only the crash record holds one back.
         if(TIOFeatureOn(TIOFeature_crashRecord)&&TIOGlassesLogBlockCall(forwarded)){if(reply)((void(^)(id))reply)(@{@"success":@NO,@"message":@"Cuckoo OS crash record fetch is open: this log request is held back"});if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL])EndHeldLogTask(Get(forwarded,@"arguments")[@"deviceId"]);return;}
         {NSString *method=Get(forwarded,@"method");id args=Get(forwarded,@"arguments");if([args isKindOfClass:NSDictionary.class]){void(^work)(void)=^{TIOProtocolObserveCall(self,method,args);ObserveCall(self,method,args);};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);}}
-        if(TIOFeatureOn(TIOFeature_todoList)&&[Get(forwarded,@"method") isEqual:@"rayneonet_sendMessage"]){id args=Get(forwarded,@"arguments");if([args isKindOfClass:NSDictionary.class]&&[args[@"businessId"] isEqual:@22]){void (^work)(void)=^{TIOTodoObserveSnapshotMessage(args);};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);}}
+        // While Reminders owns the to-do list, the RayNeo app's to-do messages stay here (RemindersSync.h).
+        if(TIOFeatureOn(TIOFeature_reminders)&&TIORemindersHoldCall(forwarded,reply))return;
+        if(TIOFeatureOn(TIOFeature_todoList)&&!TIORemindersIsSending()&&[Get(forwarded,@"method") isEqual:@"rayneonet_sendMessage"]){id args=Get(forwarded,@"arguments");if([args isKindOfClass:NSDictionary.class]&&[args[@"businessId"] isEqual:@22]){void (^work)(void)=^{TIOTodoObserveSnapshotMessage(args);};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);}}
         PriorMethod(self,cmd,forwarded,reply);
     });
 }
@@ -204,6 +207,8 @@ static void Send(id self,SEL cmd,NSString *channel,NSData *message,id reply){
                     void(^work)(void)=^{TIOProtocolObserveEvent(e);ObserveEvent(e);PriorSend(self,cmd,channel,message,reply);};
                     if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);return;
                 }
+                // Ticks and list answers about the reminders: the RayNeo app never sent those rows and must not merge them.
+                if(TIOFeatureOn(TIOFeature_reminders)&&TIORemindersConsume(e)){if(reply)((void(^)(NSData *))reply)(nil);return;}
                 dispatch_async(dispatch_get_main_queue(),^{TIOProtocolObserveEvent(e);ObserveEvent(e);});
                 dispatch_async(dispatch_get_main_queue(),^{TIOGlassesVersionObserveEvent(e);});   // reads a copy; the event goes on unchanged
                 if(physical)dispatch_async(dispatch_get_main_queue(),^{TIOTodoObservePhysical(physical);});
