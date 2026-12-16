@@ -254,6 +254,9 @@ stock_muse_cancel = 0x106be39d;
 stock_muse_mic_stop = 0x10737d19;
 stock_recorder_start = 0x1062624d;
 stock_normal_recorder = 0x105b69dd;
+stock_rec_load = 0x1062b709;
+stock_rec_store_new = 0x1061f6d5;
+stock_rename = 0x1090fba9;
 
 SECTIONS {
  . = 0x10a64774;

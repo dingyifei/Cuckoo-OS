@@ -262,6 +262,15 @@ lock_hook_recall_trigger:
 1:
  movs r0,#1
  bx lr
+@ rec_load (1.0.7.22 only): the BL of RecorderService::init to the recordings list load (no argument; init tests r0).
+@ At the call init holds the service in r4, so r4 goes to rec_load as its argument; the tail call returns to init.
+.balign 2
+.global rec_hook_load
+.type rec_hook_load,%function
+.thumb_func
+rec_hook_load:
+ mov r0,r4
+ b.w rec_load
 .balign 2
 .global lock_hook_screen_state
 .type lock_hook_screen_state,%function

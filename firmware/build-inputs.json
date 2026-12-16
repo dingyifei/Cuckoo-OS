@@ -459,9 +459,18 @@
       "target": "lock_hook_normal_recorder",
       "pad": 0,
       "after": "bcf028f1"
+    },
+    {
+      "offset": "0x490a4a",
+      "address": "0x10620a4a",
+      "before": "0af05dfe",
+      "role": "Call site rec_load",
+      "kind": "bl",
+      "target": "rec_hook_load",
+      "pad": 0
     }
   ],
-  "editCount": 46,
+  "editCount": 47,
   "moduleBytes": 879436,
   "moduleVA": "0x10a64774",
   "moduleSHA256": "9d8b07fd49e4e82201d5f9d301206814aa37ab027fa08a6af08a313846d1daf0",
@@ -492,7 +501,7 @@
   "newOnly": {
     "base": "1.0.7.22",
     "stockAP": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed",
-    "note": "1.0.7.22-only stock rows (owner decision 2026-12-06, port-1 step S4): the menu as a list of app records (records, tiles, labels, launch by id and knob; steps 4b-4d), none with a 1.0.6.11 counterpart, with the three LVGL image calls of its tile icons, which the 1.0.6.11 tree never called (their 1.0.6.11 addresses were not sought), and the 20 rows the 1.0.6.11 to 1.0.7.22 table retires and carries here with the counterpart it found and two routes each (DESIGN-TABLE-R2 section 6; a resume row is carried with its edit). Written by tools/new_only_block.py from the pinned stock APs; the Call site tile context after is 36 bytes, not the tool's shortest 16, because the independent test's masked search needs 36. Those 36 bytes are 4 bytes of code, the 16-byte literal pool of the function that holds the site and the first 16 bytes of the next function, so the context covers a literal pool and runs past that function's end; it is pinned as exact stock bytes and occurs once in the AP, also with BL/B.W displacements masked. Also TMG25's four remote-command rows (ANCS's mutex literal, rnlink's queue post, the mutex lock and unlock): kept together here so the four controls pins, old counterparts and measured routes stay in one block. The independent rule derives all four. TMG25(18) moves the queue post and lock into the source branch's earlier table, not this port's frozen predecessor. Also the Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang', TMG25), which both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved. Also the read-only flash copy's rows and the backup status word's stat call (TMG26; docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py). Live Rewind lock rule (owner question 5 of the 1.0.7.22 device plan): the RecallController trigger entry, an entry trampoline with one BL caller (the screen-off crown wake), and its resume row, both with no 1.0.6.11 counterpart; pins from the pinned 1.0.7.22 AP by the new_only_block.py window rule. Also the two stock calls that end a running round when the lock engages (the controller getter, and the exit). The getter's pin is 62 bytes, not the tool's shortest 46, because the independent test's masked search needs it: 44 bytes of code, its 16-byte literal pool and the first instruction of the next function. Also the getter of stock's shortcut chooser, whose cover word tells the wheel hook that the chooser is over an open page. Lock rule for Muse voice turns (TMG27): the question whether a turn runs, stock's cancel and recorder stop, which the lock calls when it engages, and RecorderAdapter start with its one call in MuseChat's capture timer ('Call site muse_recorder_start'), refused while locked; only RecorderAdapter start has a 1.0.6.11 counterpart. Pins by the new_only_block.py window rule, also checked with the independent test's search. Lock rule for the assistant's second recorder: openNormalRecorder and its one call in the assistant's state machine ('Call site normal_recorder'), both with a 1.0.6.11 counterpart in an identical function; that base had no edit there.",
+    "note": "1.0.7.22-only stock rows (owner decision 2026-12-06, port-1 step S4): the menu as a list of app records (records, tiles, labels, launch by id and knob; steps 4b-4d), none with a 1.0.6.11 counterpart, with the three LVGL image calls of its tile icons, which the 1.0.6.11 tree never called (their 1.0.6.11 addresses were not sought), and the 20 rows the 1.0.6.11 to 1.0.7.22 table retires and carries here with the counterpart it found and two routes each (DESIGN-TABLE-R2 section 6; a resume row is carried with its edit). Written by tools/new_only_block.py from the pinned stock APs; the Call site tile context after is 36 bytes, not the tool's shortest 16, because the independent test's masked search needs 36. Those 36 bytes are 4 bytes of code, the 16-byte literal pool of the function that holds the site and the first 16 bytes of the next function, so the context covers a literal pool and runs past that function's end; it is pinned as exact stock bytes and occurs once in the AP, also with BL/B.W displacements masked. Also TMG25's four remote-command rows (ANCS's mutex literal, rnlink's queue post, the mutex lock and unlock): kept together here so the four controls pins, old counterparts and measured routes stay in one block. The independent rule derives all four. TMG25(18) moves the queue post and lock into the source branch's earlier table, not this port's frozen predecessor. Also the Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang', TMG25), which both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved. Also the read-only flash copy's rows and the backup status word's stat call (TMG26; docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py). Live Rewind lock rule (owner question 5 of the 1.0.7.22 device plan): the RecallController trigger entry, an entry trampoline with one BL caller (the screen-off crown wake), and its resume row, both with no 1.0.6.11 counterpart; pins from the pinned 1.0.7.22 AP by the new_only_block.py window rule. Also the two stock calls that end a running round when the lock engages (the controller getter, and the exit). The getter's pin is 62 bytes, not the tool's shortest 46, because the independent test's masked search needs it: 44 bytes of code, its 16-byte literal pool and the first instruction of the next function. Also the getter of stock's shortcut chooser, whose cover word tells the wheel hook that the chooser is over an open page. Lock rule for Muse voice turns (TMG27): the question whether a turn runs, stock's cancel and recorder stop, which the lock calls when it engages, and RecorderAdapter start with its one call in MuseChat's capture timer ('Call site muse_recorder_start'), refused while locked; only RecorderAdapter start has a 1.0.6.11 counterpart. Pins by the new_only_block.py window rule, also checked with the independent test's search. Lock rule for the assistant's second recorder: openNormalRecorder and its one call in the assistant's state machine ('Call site normal_recorder'), both with a 1.0.6.11 counterpart in an identical function; that base had no edit there. Recorder list guard (TMG27 must survive a damaged recordings list): stock's list load, RecorderService's store maker and rename, and the load's one call in RecorderService::init ('Call site rec_load'), which stops init before the store when the list is refused; the load and the call have no 1.0.6.11 counterpart (that init loads no list), the store maker and rename an identical one. Pins by the new_only_block.py window rule.",
     "linkld": [
       {
         "symbol": "stock_records",
@@ -1293,6 +1302,51 @@
             "caller: its only BL caller in either image is the assistant state machine's event handler (m, tmg27-fixes lock-mic RESULT.md)"
           ]
         }
+      },
+      {
+        "symbol": "stock_rec_load",
+        "address": "0x1062b709",
+        "bytes": "2de9f04fd3b06a4b04af1b78fb60002b",
+        "what": "VenusRecordDataManager's load of recordings_info.json (initializeIndexCache, no argument): 1 loaded, no list or an empty one; 0 refused or unreadable, with nothing kept (file closed, parse freed, loaded flag still 0), so a second call loads anew",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the recording index cache and its load are new in stock 1.0.7.22; the 1.0.6.11 AP has no 'initializeIndexCache' string (m, idx str on 1.0.6.11), and 1.0.6.11's RecorderService init (0x105f27ec, vtable slot +0xc) loads no list before it makes its store"
+        }
+      },
+      {
+        "symbol": "stock_rec_store_new",
+        "address": "0x1061f6d5",
+        "bytes": "98b5044600af3c2051f1b4fb90b10a4b03600a4b43600323",
+        "what": "RecorderService's store maker (service): malloc of 60 bytes, state 3 (stopped), kept at the service's store word; with no memory the word is 0; slot +0x28 of the service's vtable, which init calls after a loaded list",
+        "counterpart": {
+          "old": "0x105f14d1",
+          "oldBytes": [
+            16,
+            "cd66e03870fe60736a342352aaea63fee5b8c1c4f4fd4a5031006ecfbeb47d10"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the recorder list guard, and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "vtable: slot +0x28 of RecorderService's vtable holds it in both images, the word after the destructors, name, init and afterInit slots (m, recorder-guard read/ vtable dump of both stock APs)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_rename",
+        "address": "0x1090fba9",
+        "bytes": "2de9f047aab00e46804600af002800f05781",
+        "what": "rename(from, to) of NuttX's VFS: 0, or -1 with errno set; an existing file at to is unlinked first and so replaced",
+        "counterpart": {
+          "old": "0x107e5a15",
+          "oldBytes": [
+            16,
+            "8e3d6860db5f74afc92cebc313cb42752d5d0370652b2a45590db2f0432add9d"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the recorder list guard, and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address rename (m, idx fn rename on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
       }
     ],
     "edits": [
@@ -1656,6 +1710,21 @@
             "place: 0xee bytes into the assistant state machine's event handler, 0x10591530 / 0x105c63f0, identical in the function map (m, MAP-AP-FUNCS.tsv)"
           ]
         }
+      },
+      {
+        "role": "Call site rec_load",
+        "offset": "0x490a4a",
+        "address": "0x10620a4a",
+        "before": "0af05dfe",
+        "pad": 0,
+        "callee": "stock_rec_load",
+        "context": [
+          "2846f8bd04f11c06d6e88f3fdbb25bbb",
+          "0028f3d001232374236820469b6a9847"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: 1.0.6.11's RecorderService init (0x105f27ec) has no list load; the load and init's stop on a refused list are new in stock 1.0.7.22 (m, recorder-guard read/ disassembly of both inits)"
+        }
       }
     ]
   },
@@ -1926,6 +1995,9 @@
     },
     {
       "source": "dump-v1/dump_native.c"
+    },
+    {
+      "source": "rec-v1/rec_guard.c"
     }
   ],
   "stockZIP": "2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b",

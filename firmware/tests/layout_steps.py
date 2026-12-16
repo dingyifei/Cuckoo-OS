@@ -88,6 +88,8 @@ STEPS = [
     ('notif_held_slot', 'tmg23-notif-held-slot', ctest([T / 'notif_held_slot_test.c', *(FW / 'src/lock-v1' / f for f in ('lock_view.c', 'lock_core.c', 'lock_service.c', 'lock_store.c', 'lock_codec.c')), FW / 'src/common-v1/tio_text.c'], FW / 'src', [BASE])),
     ('media_native', 'tmg24-media-native', ctest([T / 'media_native_test.c', *(FW / 'src/media-v1' / f for f in ('media_ams.c', 'media_codec.c', 'media_store.c', 'media_uplink.c', 'media_parse.c'))], FW / 'src', [BASE])),
     ('dump_native', 'dump-native', ctest([T / 'dump_native_test.c', *(FW / 'src/dump-v1' / ('dump_%s.c' % n) for n in ('codec', 'proto', 'md5', 'core', 'list'))], FW / 'src', ['-I', FW / 'src/dump-v1', BASE])),
+    # The recorder list guard against stand-ins, and one broken copy of it per rule, each of which must fail.
+    ('rec_guard', None, py(T / 'rec_guard_host_test.py', '--out', OUT)),
 ]
 NAMES = [name for name, _twin, _step in STEPS]
 TWINS = {twin: (name, step) for name, twin, step in STEPS if twin}
