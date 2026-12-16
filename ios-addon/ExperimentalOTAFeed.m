@@ -69,8 +69,12 @@ static NSSet<NSString *> *ReadableFields(void){
 NSString *const TIOOTAFeedUnknownField=@"unknown field";
 // A field's name only when it is one of those below; anything else could be a value standing where a name belongs (a
 // bare "?SERIAL", a JSON query), so it is never kept or shown.
+// Showing a name accepts nothing: what a request must look like is QueryKind's alone.
 static NSString *FieldName(NSURLQueryItem *item){
-    return [ReadableFields() containsObject:item.name]||[@[@"sn",@"cu",@"fv"] containsObject:item.name]?item.name:TIOOTAFeedUnknownField;
+    return [ReadableFields() containsObject:item.name]||[@[@"sn",@"cu",@"fv",
+        @"clientType",   // App 1.0.37: 0x19609d4, 0x1960dfc; 1.0.21: 0x160e0fc, 0x160e514
+        @"appType",      // App 1.0.37: 0x1960a2c, 0x1960e54; 1.0.21: 0x160e158, 0x160e570
+        ] containsObject:item.name]?item.name:TIOOTAFeedUnknownField;
 }
 static NSArray<NSString *> *FieldNames(NSString *target){NSMutableArray *names=[NSMutableArray new];
     for(NSURLQueryItem *item in QueryFields(target)?:@[])if(names.count<32)[names addObject:FieldName(item)];return names;}

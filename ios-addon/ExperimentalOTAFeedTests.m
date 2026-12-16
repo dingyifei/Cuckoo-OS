@@ -137,6 +137,11 @@ int main(int argc,const char **argv){@autoreleasepool{
         assert([[twice[@"fields"] valueForKey:@"name"] isEqual:(@[@"sn",@"cu",@"sn"])]&&[[twice[@"fields"] valueForKey:@"length"] isEqual:(@[@8,@1,@9])]&&!twice[@"fieldsUnreadable"]);
         NSDictionary *bare=TIOOTAFeedRequestRecord(@"GET",@"/g/xxxxxxxA78p2M?SECRETTOKEN",@{},90,nil,@"unknown")[@"fields"][0];
         assert([bare isEqual:(@{@"name":TIOOTAFeedUnknownField,@"nameLength":@11,@"length":@0})]);
+        // All twelve names the app's update check is built with are known; the two that only get shown keep no value.
+        NSArray *twelve=@[@"clientType",@"packageName",@"versionCode",@"fv",@"deviceType",@"appType",@"appVersion",@"glassesType",@"glassesOsVersion",@"sn",@"cu",@"packageType"];
+        NSString *full=[NSString stringWithFormat:@"/g/xxxxxxxA78p2M?%@=V",[twelve componentsJoinedByString:@"=V&"]];
+        NSArray *kept=TIOOTAFeedRequestRecord(@"GET",full,@{},90,nil,@"unknown")[@"fields"];
+        assert([[kept valueForKey:@"name"] isEqual:twelve]&&[kept[0] isEqual:(@{@"name":@"clientType",@"length":@1})]&&[kept[5] isEqual:(@{@"name":@"appType",@"length":@1})]);
         NSString *token=@"0123456789abcdef0123456789abcdef",*zip=[NSString stringWithFormat:@"/p/%@/%@.zip",token,TIO_FW_OTA_FOLDER];
         NSDictionary *d=TIOOTAFeedRequestRecord(@"GET",zip,@{@"host":@"x",@"range":@"bytes=5-19"},90,token,nil);
         assert([d[@"route"] isEqual:@"download"]&&[d[@"range"] isEqual:@"bytes=5-19"]&&!d[@"fields"]);
