@@ -468,16 +468,19 @@ static void TestChannelPolicy(void) {
     assert(!TIOWireLogMethodIsSizeOnly(@"rayneonet_sendMessage") && !TIOWireLogMethodIsSizeOnly(@"startAsr") && !TIOWireLogMethodIsSizeOnly(nil));
 }
 
-// The health channel in the log itself, from the glasses' side: the channel, the direction and a size, and nothing of what was in it.
+// The health channel in the log itself, both ways: the channel, the direction, the method and a size, and nothing of what was in it.
 static void TestHealthBySize(void) {
+    NSDictionary *steps = @{@"metrics": @[@{@"metricId": @"steps", @"status": @"ok", @"value": @48151, @"systemGoalValue": @48152}], @"heartRate": @"seventytwo"};
     NSURL *dir = TempDir(); Fresh(dir, 0, 0); assert(TIOWireLogStart());
-    NSData *steps = Envelope(@{@"steps": @48151, @"heartRate": @"seventytwo"});
-    TIOWireLogNativeToDart(@"rayneo_native_plugin/health_dashboard_events", steps);
+    TIOWireLogNativeToDart(@"rayneo_native_plugin/health_dashboard_events", Envelope(steps));
+    void (^ask)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"rayneo_native_plugin/health_dashboard", ^(__unused NSData *m, void (^reply)(NSData *)) { reply(Envelope(steps)); });
+    ask(MethodCall(@"queryHealthDashboardToday", @{@"goal": @48153}), ^(__unused NSData *d) {});
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet_event", Envelope(@{@"eventType": @"bleStateChanged", @"newState": @"authSuccess"}));
     TIOWireLogStop(); TIOWireLogDrainForTest();
-    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == 2);
-    assert([r[0][@"opaque"] isEqual:@YES] && [r[0][@"bytes"] isEqual:@(steps.length)] && ![r[0].description containsString:@"seventytwo"] && ![r[0].description containsString:@"heartRate"]);
-    assert(!r[1][@"opaque"] && [r[1].description containsString:@"authSuccess"]);
+    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == 4);
+    assert([r[0][@"bytes"] isEqual:@(Envelope(steps).length)] && [r[1][@"bytes"] isEqual:@(Envelope(steps).length)] && [r[2][@"method"] isEqual:@"queryHealthDashboardToday"]);
+    for (NSUInteger i = 0; i < 3; i++) { assert([r[i][@"opaque"] isEqual:@YES] && !r[i][@"value"] && !r[i][@"arguments"] && !r[i][@"data"]); for (NSString *t in @[@"seventytwo", @"steps", @"heartRate", @"goal"]) assert(![r[i].description containsString:t]); }
+    assert(!r[3][@"opaque"] && [r[3][@"value"][@"newState"] isEqual:@"authSuccess"]);
 }
 
 static void TestWriter(void) {
@@ -970,7 +973,7 @@ static void TestTextNames(void) {
         @"rayneo_venus_sdk_plugin/background_location_events", @"venus/app_launcher/v1", @"venus/app_package_metadata/v1", @"venus/background_runtime", @"venus/bugly_config", @"venus/phone_network",
         @"venus/volcengine_ab/v1", @"dev.flutter.pigeon.rayneo_resource_manager.ResourceManagerFlutterApi.onDownloadProgress", @"dev.flutter.pigeon.rayneo_venus_sdk_plugin.LocationForegroundHostApi.setLocationForegroundState"];
     NSArray<NSString *> *sizeOnly = @[@"com.rayneo.sdk/cloudsync/stream", @"com.rayneo.venus/push", @"com.rayneo.venus/push/msg", @"com.rayneo.venus/push/native_analytics", @"com.rayneo.venus/push/notification_opened",
-        @"rayneo_cloud_sync_plugin", @"rayneo_native_plugin/analytics_delivery", @"venus/arms_rum", @"venus/firebase_analytics", @"venus/umeng_analytics"];
+        @"rayneo_cloud_sync_plugin", @"rayneo_native_plugin/analytics_delivery", @"rayneo_native_plugin/health_dashboard", @"rayneo_native_plugin/health_dashboard_events", @"venus/arms_rum", @"venus/firebase_analytics", @"venus/umeng_analytics"];
     // Methods of com.rayneo/sdk and rayneo_venus_sdk_plugin, which carry both kinds.
     NSArray<NSString *> *textMethods = @[@"appendPluginLogs", @"flushPendingPluginLogs", @"startTranslate", @"restartTranslate", @"stopTranslate", @"initTmkTranslationEngineIfNeeded", @"setCaptionProtocolSid",
         @"setCaptionAudioOrigin", @"updateCaptionPresentationPolicy", @"completeCaptionPresentationSync", @"setupOnlineTTS", @"startOnlineTTS", @"stopOnlineTTS", @"destroyOnlineTTS", @"syncForegroundNotificationContext",
