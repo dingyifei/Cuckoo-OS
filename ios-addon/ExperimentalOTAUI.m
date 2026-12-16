@@ -452,7 +452,8 @@ static NSString *InfoBody(void) {
     NSMutableArray *groups=[NSMutableArray array];
     for (NSDictionary *section in self.checkSections) [groups addObject:[NSString stringWithFormat:@"%@:%@:%@",section[@"title"]?:@"",[section[@"rows"] componentsJoinedByString:@","],section[@"footer"]?:@""]];
     NSString *rows=[self listsChecks]?[groups componentsJoinedByString:@"|"]:[NSString stringWithFormat:@"%lu",(unsigned long)[self rowCount]];
-    return [NSString stringWithFormat:@"%ld|%@|%@",(long)self.step,self.snapshot[@"phase"],rows];
+    // The installer row shows its whole reason, so a longer one needs a new height.
+    return [NSString stringWithFormat:@"%ld|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],rows,[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@""];
 }
 
 - (NSString *)keyAt:(NSIndexPath *)path {
@@ -634,7 +635,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
 // Step 3's rows. The installer reading stands there only for a package that waits for it.
 - (NSArray<NSString *> *)installRows {
     NSMutableArray *rows=[NSMutableArray arrayWithObjects:@"version",@"directory",nil];
-    if ([self.snapshot[@"installerNeeded"] boolValue] && [self.snapshot[@"stage"] integerValue]==0) [rows addObject:@"installer"];
+    if ([self.snapshot[@"installerNeeded"] boolValue]) [rows addObject:@"installer"];
     [rows addObject:@"session"];
     if ([self.snapshot[@"stage"] integerValue]>=1) [rows addObject:@"after"];
     return rows;
@@ -642,7 +643,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
 // The same row on both steps, with its whole reason: what to do now stands only there.
 - (void)configureInstaller:(UITableViewCell *)cell {
     NSDictionary *s=self.snapshot;NSInteger tap=[s[@"installerTap"] integerValue];NSString *detail=s[@"installerText"];
-    if (tap && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(tap==1?@"ota.installer.button":@"flashDump.stop") identifier:@"ota-fix-installer" tag:5];
+    if (tap && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(tap==1?@"ota.installer.button":@"flashDump.stop") identifier:@"ota-fix-installer" tag:tap==1?5:6];
     cell.accessibilityIdentifier=@"ota-check-installer";
     [self finishCell:cell title:TIOText(@"flashDump.installer.read") detail:detail state:[s[@"installer"] integerValue]];
     cell.detailTextLabel.text=detail;
@@ -1003,8 +1004,8 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
         [self fixAutoUpdate];
     } else if (sender.tag==3) {
         [self openVersionInstructions];
-    } else if (sender.tag==5) {
-        if (!FixtureMode) TIOInstallerCheckTap();
+    } else if (sender.tag==5 || sender.tag==6) {   // what the button said, not what would fit by now
+        if (!FixtureMode) { if (sender.tag==5) TIOInstallerCheckRead(); else TIOInstallerCheckStop(); }
         [self refreshSnapshot];
     }
 #if TIO_WIRE_LOG

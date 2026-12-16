@@ -8,30 +8,37 @@ uint32_t TDGlassesCaps(void);BOOL TDGlassesAskStatus(void);   /* TDPhoneBridge.h
 
 static const NSTimeInterval StatusWait=6;   /* the status question gives up after 3 s (TDPhoneRun.m) */
 static BOOL Asking;static NSTimeInterval AskedAt;   /* a tap waits for the glasses' status */
-static NSString *Why;                               /* why that tap did not start a reading: a Localization key */
-static NSTimeInterval Now(void){return NSProcessInfo.processInfo.systemUptime;}
+static NSString *Why,*WhyPeer;static BOOL WhyKnown; /* why that tap did not start a reading, a Localization key; for these glasses, and whether their abilities were known */
+static NSTimeInterval Now(void){return clock_gettime_nsec_np(CLOCK_MONOTONIC)/1e9;}   /* goes on while the phone sleeps */
 static TIOFlashDump *Reader(void){return TIOInstallerMarkShared().reader;}
+static void Because(NSString *why){Why=why;WhyPeer=[TIOProtocolDevice() copy];WhyKnown=TDGlassesCaps()!=0;}
+static NSString *Reason(void){   /* a reason goes when the glasses come, go or say what they can do */
+ NSString *peer=TIOProtocolDevice();if(Why&&(WhyKnown!=(TDGlassesCaps()!=0)||!(peer==WhyPeer||[peer isEqual:WhyPeer])))Why=nil;
+ return Why?:Reader().problem;
+}
 
 TIOInstallerStand TIOInstallerCheckStand(void){
  uint32_t caps=TDGlassesCaps();return TIOInstallerStandFor(TIOInstallerCopyNow(),caps!=0,(caps&TD_CAP_FLASH_DUMP)!=0,Asking||Reader().running);
 }
 NSString *TIOInstallerCheckText(void){
- TIOInstallerStand stand=TIOInstallerCheckStand();NSString *why=Why?:Reader().problem;
+ TIOInstallerStand stand=TIOInstallerCheckStand();NSString *why=Reason();
  if((stand==TIOInstallerStandNotRead||stand==TIOInstallerStandNotKnown)&&why)return TIOText([why isEqual:@"flashDump.problem.noTemperature"]?@"flashDump.installer.noTemperature":why);
  return TIOText(TIOInstallerStandText(stand));
 }
-static void Read(void){Why=nil;if(![TIOInstallerMarkShared() read])Why=[Reader() refusal]?:Reader().problem;}
-void TIOInstallerCheckTap(void){
- if(Asking){Asking=NO;Why=@"flashDump.problem.stopped";return;}
- if(Reader().running){[Reader() cancel];return;}
+static void Read(void){Why=nil;if(![TIOInstallerMarkShared() read])Because([Reader() refusal]?:Reader().problem);}
+void TIOInstallerCheckStop(void){
+ if(Asking){Asking=NO;Because(@"flashDump.problem.stopped");}else [Reader() cancel];
+}
+void TIOInstallerCheckRead(void){
+ if(Asking||Reader().running)return;
  if(TDGlassesCaps()){Read();return;}
- Why=nil;if(!TDGlassesAskStatus()){Why=TIOProtocolDevice().length?@"ota.installer.noAnswer":@"flashDump.problem.away";return;}
- Asking=YES;AskedAt=Now();
+ Why=nil;if(!TIOProtocolDevice().length){Because(@"flashDump.problem.away");return;}
+ (void)TDGlassesAskStatus();Asking=YES;AskedAt=Now();   /* NO also says that an earlier question is still out: its answer will do */
 }
 /* The wait is looked at before the answer: a tap from long ago, with the page or the app away since, starts nothing. */
 void TIOInstallerCheckLook(void){
  if(!Asking)return;NSTimeInterval waited=Now()-AskedAt;
- if(waited<0||waited>=StatusWait){Asking=NO;Why=@"ota.installer.noAnswer";}
+ if(waited<0||waited>=StatusWait){Asking=NO;Because(@"ota.installer.noAnswer");}
  else if(TDGlassesCaps()){Asking=NO;Read();}
 }
 BOOL TIOInstallerMarkSend(NSData *carrier){
@@ -47,5 +54,10 @@ BOOL TIOInstallerCheckConsumeFile(NSDictionary *event){
 /* The gate refuses as long as nobody answers it, so a build without this file cannot authorize that install. */
 @interface TIOInstallerCheckSource:NSObject @end
 @implementation TIOInstallerCheckSource
-+ (void)load{TIOOTAFlashSetInstallerCheck(^NSString *{return TIOInstallerCopyNow()==TIOInstallerCopyA?nil:TIOInstallerCheckText();});}
++ (void)load{
+ TIOOTAFlashSetInstallerCheck(^NSString *(NSString *device){
+  if(TIOInstallerCopyNow()!=TIOInstallerCopyA)return TIOInstallerCheckText();
+  return [device isEqual:TIOProtocolDevice()]?nil:TIOText(@"ota.installer.otherGlasses");   /* the A is of the glasses that are connected now */
+ });
+}
 @end

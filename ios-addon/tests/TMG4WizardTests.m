@@ -63,18 +63,18 @@ static void Spared(NSString *version){
 static void Installer(void){
  if(!Needed()){assert(![Snapshot(YES)[@"installerNeeded"]boolValue]&&[Snapshot(YES)[@"canAuthorize"]boolValue]);return;}
  [GMark linkDown];GCaps=0;Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"ota.installer.notKnown");
- TIOInstallerCheckTap();Holds(TIOInstallerStandReading,TIOOTACheckPending,2,@"ota.installer.reading");Now+=7;TIOInstallerCheckLook();Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"ota.installer.noAnswer");
- GCaps=GCanRead;GResult=TDD_R_EARLY;TIOInstallerCheckTap();GAnswer(99);Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"flashDump.problem.early");GResult=0;
+ TIOInstallerCheckRead();Holds(TIOInstallerStandReading,TIOOTACheckPending,2,@"ota.installer.reading");Now+=7;TIOInstallerCheckLook();Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"ota.installer.noAnswer");
+ GCaps=GCanRead;GResult=TDD_R_EARLY;TIOInstallerCheckRead();GAnswer(99);Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"flashDump.problem.early");GResult=0;
  GRead(0x5a5a5a5a);Holds(TIOInstallerStandB,TIOOTACheckFail,0,@"ota.installer.b");GRead(1);Holds(TIOInstallerStandUnclear,TIOOTACheckFail,0,@"ota.installer.unclear");
  [GMark linkDown];GCaps=GCannot;Holds(TIOInstallerStandNoCapability,TIOOTACheckFail,0,@"ota.installer.noCapability");GCaps=GCanRead;
  // While a new reading runs the last A doesn't count, and neither does one from before a drop.
- GRead(0xffffffff);assert([Snapshot(YES)[@"canAuthorize"]boolValue]);TIOInstallerCheckTap();Holds(TIOInstallerStandReading,TIOOTACheckPending,2,@"ota.installer.reading");TIOInstallerCheckTap();GQuestions=[NSMutableArray new];Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"flashDump.problem.stopped");
+ GRead(0xffffffff);assert([Snapshot(YES)[@"canAuthorize"]boolValue]);TIOInstallerCheckRead();Holds(TIOInstallerStandReading,TIOOTACheckPending,2,@"ota.installer.reading");TIOInstallerCheckStop();GQuestions=[NSMutableArray new];Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"flashDump.problem.stopped");
  GRead(0xffffffff);[GMark linkDown];Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.notRead");
  // Without a check nobody is let through; a check off the main thread isn't asked.
  GRead(0xffffffff);__block BOOL away=YES;dispatch_semaphore_t done=dispatch_semaphore_create(0);dispatch_async(dispatch_get_global_queue(0,0),^{away=TIOOTAFlashAuthorize(NULL);dispatch_semaphore_signal(done);});dispatch_semaphore_wait(done,DISPATCH_TIME_FOREVER);assert(!away);
- TIOOTAFlashSetInstallerCheck(nil);assert(!TIOOTAFlashAuthorize(NULL)&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);TIOOTAFlashSetInstallerCheck(^NSString *{return TIOInstallerCopyNow()==TIOInstallerCopyA?nil:TIOInstallerCheckText();});
+ TIOOTAFlashSetInstallerCheck(nil);assert(!TIOOTAFlashAuthorize(NULL)&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){return TIOInstallerCopyNow()!=TIOInstallerCopyA?TIOInstallerCheckText():[d isEqual:TIOProtocolDevice()]?nil:TIOText(@"ota.installer.otherGlasses");});   // InstallerCheck.m's own, as its +load sets it
  // One A is for one authorization: taken back unused, the next one needs a new reading.
- NSError *e=nil;assert(TIOOTAFlashAuthorize(&e)&&!e&&![Snapshot(YES)[@"canAuthorize"]boolValue]);assert(TIOOTAFlashCancel());Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.notRead");
+ NSError *e=nil;assert(TIOOTAFlashAuthorize(&e)&&!e&&![Snapshot(YES)[@"canAuthorize"]boolValue]&&![Snapshot(YES)[@"installerNeeded"]boolValue]);assert(TIOOTAFlashCancel());Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.notRead");
  GRead(0xffffffff);assert([Snapshot(YES)[@"canAuthorize"]boolValue]);
 }
 static void Refused(void);static void Stopped(NSString *stop,NSString *messagePrefix);static NSString *Prefix(NSString *key);
@@ -223,7 +223,10 @@ int main(int argc,char **argv){@autoreleasepool{
  unsigned confirmations=0;NSError *error=nil;ReadA();assert([Snapshot(YES)[@"canAuthorize"]boolValue]);confirmations++;assert(Allow(&error)&&!error);assert(confirmations==1);assert([Snapshot(YES)[@"phase"]intValue]==TIOOTAPhaseAuthorized&&! [Snapshot(YES)[@"canAuthorize"]boolValue]);assert(!TIOOTAFlashAuthorize(nil));
  // Wrong peer cannot start an otherwise authorized transfer.
  assert(!Send(4,@{@"Mode":@2},nil,@"other-peer"));assert(TIOOTAFlashCancel());
- Observe(version,YES,@"other-peer");assert(Allow(nil));assert(!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));assert(TIOOTAFlashCancel());Observe(version,YES,@"fixture-peer");assert(Allow(nil));
+ Observe(version,YES,@"other-peer");
+ // The version came from other glasses than the A: refused, until the A is of those glasses too.
+ if(Needed()){NSError *e=nil;assert(!Allow(&e)&&[e.localizedDescription isEqual:TIOText(@"ota.installer.otherGlasses")]&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);GPeer=@"other-peer";assert(!TIOOTAFlashAuthorize(NULL));}
+ assert(Allow(nil));if(Needed())GPeer=@"fixture-peer";assert(!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));assert(TIOOTAFlashCancel());Observe(version,YES,@"fixture-peer");assert(Allow(nil));
  // A request the local server doesn't recognise, or a count that can't be read, between authorization and start: the start is refused,
  // the authorization is used up, and a new one is refused for as long as the stop stands. The reads still pass and end nothing.
  for(id foreign in @[@1,NSNull.null,@"0"]){
@@ -238,7 +241,7 @@ int main(int argc,char **argv){@autoreleasepool{
  ForeignRequests=@1;assert(!TIOOTAFlashCancel());
  NSDictionary *files=TIOCopyExperimentalOTAPayloads([NSURL fileURLWithPath:directory],TIOOTASelectedPackage(),nil);assert(files.count==TIO_FW_MEMBER_PINS.count);NSArray *manifest=[NSJSONSerialization JSONObjectWithData:files[@"OtaFileInfo.json"] options:0 error:nil];
  // Broken off here or not: no reading starts until the app does, and the A from before the transfer is gone.
- if([TRPTarget isEqual:@"Strix OS 1.0.7.22"]&&[version isEqual:@"Strix OS 1.0.6.11"]){NSUInteger sent=GSent.count;assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead);TIOInstallerCheckTap();assert(GSent.count==sent&&TIOInstallerCheckStand()==TIOInstallerStandNotRead&&[TIOInstallerCheckText() isEqual:TIOText(@"flashDump.problem.installing")]);}
+ if([TRPTarget isEqual:@"Strix OS 1.0.7.22"]&&[version isEqual:@"Strix OS 1.0.6.11"]){NSUInteger sent=GSent.count;assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead);TIOInstallerCheckRead();assert(GSent.count==sent&&TIOInstallerCheckStand()==TIOInstallerStandNotRead&&[TIOInstallerCheckText() isEqual:TIOText(@"flashDump.problem.installing")]);}
  assert(Send(5,@{@"OtaVersion":TRPTarget},nil,@"fixture-peer"));assert(Send(6,manifest,nil,@"fixture-peer"));unsigned slices=0;NSUInteger total=0;
  for(NSDictionary *row in manifest){NSData *file=files[row[@"Name"]];for(NSUInteger at=0;at<file.length;at+=51200){NSUInteger n=MIN((NSUInteger)51200,file.length-at);assert(Send(7,@{@"Name":row[@"Name"],@"Start":@(at),@"Size":@(n)},[file subdataWithRange:NSMakeRange(at,n)],@"fixture-peer"));slices++;total+=n;}}
  assert(slices==TIO_FW_PAYLOAD_SLICES&&total==TIO_FW_PAYLOAD_BYTES);assert([TIOOTAFlashStatus()[@"validatedSlices"]unsignedIntegerValue]==slices);

@@ -525,8 +525,8 @@ void TIOOTAFlashObserveLink(NSDictionary *event){
     if([up isKindOfClass:NSNumber.class]&&[up boolValue])return;
     @synchronized(NSProcessInfo.processInfo){ObservedHere=NO;}
 }
-static NSString *(^InstallerCheck)(void);
-void TIOOTAFlashSetInstallerCheck(NSString *(^check)(void)){@synchronized(NSProcessInfo.processInfo){InstallerCheck=[check copy];}}
+static NSString *(^InstallerCheck)(NSString *);
+void TIOOTAFlashSetInstallerCheck(NSString *(^check)(NSString *)){@synchronized(NSProcessInfo.processInfo){InstallerCheck=[check copy];}}
 BOOL TIOOTAInstallerCheckNeeded(NSDictionary *package,NSString *version,BOOL here){
     return [package[@"kind"] isEqual:@"STOCK"]&&![package[@"otaVersion"] isEqual:@"Strix OS 1.0.6.11"]&&!(here&&[version isEqual:@"Strix OS 1.0.7.22"]);
 }
@@ -562,8 +562,8 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     if(!host||![TIOOTAReleaseHosts() containsObject:host]){Error(error,TIOText(@"ota.authorize.release"));return NO;}
     // Asked in the same step that authorizes, because the answer is only of this connection and ends with the authorization.
     if(TIOOTAInstallerCheckNeeded(package,version,here)){
-        NSString *(^check)(void);@synchronized(NSProcessInfo.processInfo){check=InstallerCheck;}
-        NSString *no=check&&NSThread.isMainThread?check():TIOText(@"ota.installer.notRead");
+        NSString *(^check)(NSString *);@synchronized(NSProcessInfo.processInfo){check=InstallerCheck;}
+        NSString *no=check&&NSThread.isMainThread?check(device):TIOText(@"ota.installer.notRead");
         if(no){Error(error,no);return NO;}
     }
     return [Current() prepareDirectory:dir package:index device:device uptime:NSProcessInfo.processInfo.systemUptime error:error];

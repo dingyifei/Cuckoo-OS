@@ -10,7 +10,8 @@
 NS_ASSUME_NONNULL_BEGIN
 TIOInstallerStand TIOInstallerCheckStand(void);
 NSString *TIOInstallerCheckText(void);                       /* what stands under the row, in the UI language */
-void TIOInstallerCheckTap(void);                             /* reads, after asking for the glasses' status if that is not known; while it does, stops */
+void TIOInstallerCheckRead(void);                            /* a tap on Read: reads, after asking for the glasses' status if that is not known */
+void TIOInstallerCheckStop(void);                            /* a tap on Stop. Either does nothing when the row was drawn before the last change */
 void TIOInstallerCheckLook(void);                            /* once a second while the firmware page shows: goes on once the status is there */
 BOOL TIOInstallerMarkSend(NSData *carrier);                  /* the reader's way to the glasses, on every host */
 BOOL TIOInstallerCheckConsume(NSDictionary *event);          /* a reply, on a host without features. YES: it was the reading's */

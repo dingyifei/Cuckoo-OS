@@ -6,7 +6,8 @@
 #import "InstallerGlasses.h"
 static NSTimeInterval Now=100;
 NSTimeInterval TMG4Now(void){return Now;}
-static NSString *(^Gate)(void);void TIOOTAFlashSetInstallerCheck(NSString *(^check)(void)){Gate=[check copy];}   // the gate's side, filled by InstallerCheck.m's own +load
+static NSString *(^Asked)(NSString *);void TIOOTAFlashSetInstallerCheck(NSString *(^check)(NSString *)){Asked=[check copy];}   // the gate's side, filled by InstallerCheck.m's own +load
+static NSString *Gate(void){return Asked(GPeer);}
 static BOOL Says(NSString *key){NSString *t=TIOText(key);assert(t.length&&![t isEqual:key]);return [TIOInstallerCheckText() isEqual:t];}
 static const TDDCommand Record={.op=TDD_OP_SEGMENT,.session=9,.sequence=5,.region=TDD_REGION_NOR,.offset=0x180000,.length=512,.flags=TDD_F_CONFIRM};
 static BOOL Passes(TDDCommand q){return TIOInstallerMarkRequest(GRequest(q));}
@@ -19,7 +20,7 @@ static void Shut(uint32_t session,uint32_t sequence){
  assert([NSFileManager.defaultManager fileExistsAtPath:late[@"filePath"]]&&TIOInstallerCheckStand()==stand&&GSent.count==sent);assert([NSFileManager.defaultManager removeItemAtPath:late[@"filePath"] error:nil]);
 }
 int main(void){@autoreleasepool{
- TIOSetUILanguageOverride(@"en");(void)TIOInstallerMarkShared();assert(Gate);
+ TIOSetUILanguageOverride(@"en");(void)TIOInstallerMarkShared();assert(Asked);
  // 1. The filter, field by field: the whole request counts, not its operation.
  assert(Passes((TDDCommand){.op=TDD_OP_HELLO,.sequence=1})&&Passes(Record)&&Passes((TDDCommand){.op=TDD_OP_CANCEL,.session=9,.sequence=6}));
  for(unsigned r=0;r<TDD_REGIONS;r++)assert(Passes((TDDCommand){.op=TDD_OP_REGION,.session=9,.sequence=2,.region=(uint8_t)r}));
@@ -34,29 +35,37 @@ int main(void){@autoreleasepool{
  // 2. Before any tap: nothing is sent, the state says what to do, and the gate gets that text.
  assert(TIOInstallerCheckStand()==TIOInstallerStandNotKnown&&Says(@"ota.installer.notKnown")&&[Gate() isEqual:TIOInstallerCheckText()]);TIOInstallerCheckLook();Shut(9,1);assert(!GSent.count&&!GStatusAsked);
  // 3. A tap while the glasses' abilities are unknown asks first. No answer: the reason, and an answer that comes late starts nothing.
- TIOInstallerCheckTap();assert(GStatusAsked==1&&TIOInstallerCheckStand()==TIOInstallerStandReading&&Says(@"ota.installer.reading")&&Gate());
+ TIOInstallerCheckRead();assert(GStatusAsked==1&&TIOInstallerCheckStand()==TIOInstallerStandReading&&Says(@"ota.installer.reading")&&Gate());
  Now+=5;TIOInstallerCheckLook();assert(TIOInstallerCheckStand()==TIOInstallerStandReading);Now+=2;GCaps=GCanRead;TIOInstallerCheckLook();assert(!GMark.reader.running&&!GSent.count&&Says(@"ota.installer.noAnswer")&&Gate());
  // A second tap while it asks stops it. No connection for the question: its reason.
- GCaps=0;TIOInstallerCheckTap();TIOInstallerCheckTap();assert(Says(@"flashDump.problem.stopped"));GCaps=GCanRead;TIOInstallerCheckLook();assert(!GMark.reader.running&&!GSent.count);
- GCaps=0;GAnswersStatus=NO;TIOInstallerCheckTap();assert(TIOInstallerCheckStand()==TIOInstallerStandNotKnown&&Says(@"ota.installer.noAnswer"));GAnswersStatus=YES;
+ GCaps=0;TIOInstallerCheckRead();NSUInteger once=GStatusAsked;TIOInstallerCheckRead();assert(GStatusAsked==once);TIOInstallerCheckStop();assert(Says(@"flashDump.problem.stopped"));GCaps=GCanRead;TIOInstallerCheckLook();assert(!GMark.reader.running&&!GSent.count);
+ assert(Says(@"ota.installer.notRead"));   // the reason went when the glasses said what they can do
+ // An earlier question is still out, so no new one goes: its answer is waited for just the same. With no answer the reason, until other glasses come.
+ GCaps=0;GAnswersStatus=NO;TIOInstallerCheckRead();assert(TIOInstallerCheckStand()==TIOInstallerStandReading);Now+=6;TIOInstallerCheckLook();assert(TIOInstallerCheckStand()==TIOInstallerStandNotKnown&&Says(@"ota.installer.noAnswer"));GAnswersStatus=YES;
+ GPeer=nil;TIOInstallerCheckRead();assert(Says(@"flashDump.problem.away"));GPeer=@"fixture-peer";assert(Says(@"ota.installer.notKnown"));
  // The answer comes: the reading starts by itself, once, and sends its 13 requests and nothing else.
- TIOInstallerCheckTap();Now+=1;GCaps=GCanRead;TIOInstallerCheckLook();assert(GMark.reader.running&&GSent.count==1);TIOInstallerCheckLook();assert(GSent.count==1);
+ TIOInstallerCheckRead();Now+=1;GCaps=GCanRead;TIOInstallerCheckLook();assert(GMark.reader.running&&GSent.count==1);TIOInstallerCheckLook();assert(GSent.count==1);
  GAnswer(99);assert(GSent.count==12&&GFile&&Gate());uint32_t last=GCommand(GSent.lastObject).sequence;GDeliver();
  assert(GSent.count==13&&TIOInstallerCheckStand()==TIOInstallerStandA&&Says(@"ota.installer.a")&&!Gate());for(NSData *d in GSent)assert(TIOInstallerMarkRequest(d));assert(GCommand(GSent[11]).offset==0x180000);
  GQuestions=[NSMutableArray new];Shut(9,last);assert(!Gate());
+ // That A is of these glasses only. A tap on a Stop drawn before the end neither reads again nor loses it.
+ assert([Asked(@"other-peer") isEqual:TIOText(@"ota.installer.otherGlasses")]&&Asked(nil));NSUInteger all=GSent.count;TIOInstallerCheckStop();assert(!Gate()&&GSent.count==all);
 
  // 4. B and unclear stop; a refusal, a drop and other firmware leave no answer. The way is shut after each.
  GRead(0x5a5a5a5a);assert(TIOInstallerCheckStand()==TIOInstallerStandB&&Says(@"ota.installer.b")&&Gate());Shut(9,GCommand(GSent.lastObject).sequence);
  GRead(7);assert(TIOInstallerCheckStand()==TIOInstallerStandUnclear&&Says(@"ota.installer.unclear")&&Gate());Shut(9,GCommand(GSent.lastObject).sequence);
- GRead(0xffffffff);assert(!Gate());GResult=TDD_R_EARLY;TIOInstallerCheckTap();GAnswer(99);assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Says(@"flashDump.problem.early")&&Gate());Shut(0,GCommand(GSent.lastObject).sequence);GResult=0;
+ GRead(0xffffffff);assert(!Gate());GResult=TDD_R_EARLY;TIOInstallerCheckRead();GAnswer(99);assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Says(@"flashDump.problem.early")&&Gate());Shut(0,GCommand(GSent.lastObject).sequence);GResult=0;
  GRead(0xffffffff);[GMark linkDown];assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Says(@"ota.installer.notRead")&&Gate());
- TIOInstallerCheckTap();GAnswer(99);uint32_t broken=GCommand(GSent.lastObject).sequence;[GMark linkDown];GQuestions=[NSMutableArray new];GFile=nil;for(NSString *n in GInbox())[NSFileManager.defaultManager removeItemAtURL:[GBox URLByAppendingPathComponent:[@"tmp/ShareFileRecevier/" stringByAppendingString:n]] error:nil];assert(Says(@"flashDump.problem.dropped")&&Gate());Shut(9,broken);
+ TIOInstallerCheckRead();GAnswer(99);uint32_t broken=GCommand(GSent.lastObject).sequence;[GMark linkDown];GQuestions=[NSMutableArray new];GFile=nil;for(NSString *n in GInbox())[NSFileManager.defaultManager removeItemAtURL:[GBox URLByAppendingPathComponent:[@"tmp/ShareFileRecevier/" stringByAppendingString:n]] error:nil];assert(Says(@"flashDump.problem.dropped")&&Gate());Shut(9,broken);
  // Stop: the session is ended on the glasses, and what still comes of it is no answer.
- TIOInstallerCheckTap();GAnswer(99);uint32_t stopped=GCommand(GSent.lastObject).sequence;NSDictionary *late=GFile;GFile=nil;TIOInstallerCheckTap();assert(GCommand(GSent.lastObject).op==TDD_OP_CANCEL&&!GMark.reader.running&&Says(@"flashDump.problem.stopped"));
+ TIOInstallerCheckRead();GAnswer(99);uint32_t stopped=GCommand(GSent.lastObject).sequence;NSDictionary *late=GFile;GFile=nil;TIOInstallerCheckStop();assert(GCommand(GSent.lastObject).op==TDD_OP_CANCEL&&!GMark.reader.running&&Says(@"flashDump.problem.stopped"));
  assert(TIOInstallerCheckConsumeFile(late));GSpin();assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Gate());GQuestions=[NSMutableArray new];Shut(9,stopped);
 
+ // No answer in the middle: the engine's own limit ends it, and a late answer finds the way shut.
+ TIOInstallerCheckRead();GAnswer(4);uint32_t silent=GCommand(GSent.lastObject).sequence;for(int i=0;i<60&&GMark.reader.running;i++){Now++;[GMark.reader tick];}assert(Says(@"flashDump.problem.noAnswer")&&Gate());GQuestions=[NSMutableArray new];Shut(9,silent);
+
  // 5. While it runs: only answers and files of its own session, from its own glasses.
- TIOInstallerCheckTap();uint32_t hello=GCommand(GSent.lastObject).sequence;TDDReply greeting={.op=TDD_OP_HELLO,.session=9,.sequence=hello,.a=TDD_REGIONS,.b=TDD_SEGMENT_MAX};
+ TIOInstallerCheckRead();uint32_t hello=GCommand(GSent.lastObject).sequence;TDDReply greeting={.op=TDD_OP_HELLO,.session=9,.sequence=hello,.a=TDD_REGIONS,.b=TDD_SEGMENT_MAX};
  TDDReply other=greeting;other.sequence++;assert(!TIOInstallerCheckConsume(GReply(other,GPeer))&&!TIOInstallerCheckConsume(GReply(greeting,@"other glasses")));
  assert(!TIOInstallerCheckConsume(GReply((TDDReply){.op=TDD_OP_SEGMENT,.session=9,.sequence=hello},GPeer))&&!TIOInstallerCheckConsume(@{@"eventType":@"messageReceived"}));
  GAnswer(11);TDDCommand asked=GCommand(GSent.lastObject);assert(asked.op==TDD_OP_SEGMENT);
@@ -68,6 +77,6 @@ int main(void){@autoreleasepool{
 
  // 6. Glasses that have answered and cannot read it: a stop of its own, not a wait. An answer already read stays while they are silent.
  GCaps=0;assert(TIOInstallerCheckStand()==TIOInstallerStandA);[GMark linkDown];GCaps=GCannot;assert(TIOInstallerCheckStand()==TIOInstallerStandNoCapability&&Says(@"ota.installer.noCapability")&&Gate());
- NSUInteger n=GSent.count;TIOInstallerCheckTap();assert(GSent.count==n&&TIOInstallerCheckStand()==TIOInstallerStandNoCapability);
+ NSUInteger n=GSent.count;TIOInstallerCheckRead();assert(GSent.count==n&&TIOInstallerCheckStand()==TIOInstallerStandNoCapability);
  [NSFileManager.defaultManager removeItemAtURL:GBox error:nil];puts("PASS installer check: the request filter, a tap with and without the status, A, B, unclear, refused, dropped, stopped, no capability, only its own session, shut after every end");
 }return 0;}

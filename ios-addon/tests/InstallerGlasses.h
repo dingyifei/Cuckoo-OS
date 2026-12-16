@@ -7,7 +7,8 @@
 #import "TIOLanguage.h"
 #include "diagnostics.h"
 #import <CommonCrypto/CommonDigest.h>
-static NSString *const GPeer=@"fixture-peer";static NSURL *GBox;static uint32_t GCaps;static BOOL GAnswersStatus=YES,(^GInstalling)(void);
+static NSString *GPeer=@"fixture-peer";   // the glasses connected now
+static NSURL *GBox;static uint32_t GCaps;static BOOL GAnswersStatus=YES,(^GInstalling)(void);
 static NSUInteger GStatusAsked;static NSMutableArray<NSData *> *GSent,*GQuestions;static unsigned GResult;static uint32_t GSecond=0xffffffff;static NSDictionary *GFile;static TIOInstallerMark *GMark;
 static const uint32_t GCanRead=TD_CAP_FLASH_DUMP|1,GCannot=1;
 uint32_t TDGlassesCaps(void){return GCaps;}
@@ -19,7 +20,7 @@ TIOInstallerMark *TIOInstallerMarkShared(void){
  if(!GMark){
   GSent=[NSMutableArray new];GQuestions=[NSMutableArray new];GBox=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString]].URLByResolvingSymlinksInPath;
   assert([NSFileManager.defaultManager createDirectoryAtURL:[GBox URLByAppendingPathComponent:@"tmp/ShareFileRecevier"] withIntermediateDirectories:YES attributes:nil error:nil]);
-  GMark=[[TIOInstallerMark alloc]initWithSandbox:GBox];TIOFlashDump *r=GMark.reader;r.peer=^{return GPeer;};r.allowed=^BOOL{return YES;};r.installing=^BOOL{return GInstalling&&GInstalling();};
+  GMark=[[TIOInstallerMark alloc]initWithSandbox:GBox];TIOFlashDump *r=GMark.reader;r.peer=^{return GPeer;};r.allowed=^BOOL{return YES;};r.clock=^NSTimeInterval{return TMG4Now();};r.installing=^BOOL{return GInstalling&&GInstalling();};
   r.caps=^uint32_t{return GCaps;};r.firmware=^NSDictionary *{return GCaps?@{@"build":@"tmg26"}:nil;};r.send=^BOOL(NSData *d){return TIOInstallerMarkSend(d);};
  }
  return GMark;
@@ -47,5 +48,5 @@ static void GAnswer(unsigned most){
 }
 static void GDeliver(void){assert(GFile&&TIOInstallerCheckConsumeFile(GFile));GFile=nil;GSpin();}
 static void GRead(uint32_t second){   // one whole reading, from a tap on
- GCaps=GCanRead;GResult=0;GSecond=second;TIOInstallerCheckTap();assert(TIOInstallerCheckStand()==TIOInstallerStandReading);GAnswer(99);GDeliver();GAnswer(99);assert(!GMark.reader.running&&!GInbox().count);
+ GCaps=GCanRead;GResult=0;GSecond=second;TIOInstallerCheckRead();assert(TIOInstallerCheckStand()==TIOInstallerStandReading);GAnswer(99);GDeliver();GAnswer(99);assert(!GMark.reader.running&&!GInbox().count);
 }

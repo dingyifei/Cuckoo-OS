@@ -657,7 +657,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         'NSBundle.mainBundle.infoDictionary':'TMG4HostInfo()',
         'NSUserDefaults.standardUserDefaults.dictionaryRepresentation':'TMG4Prefs()'}
     # The installer reading before stock 1.0.7.22 goes onto glasses on 1.0.6.11, with the clock as the only seam; then inside the wizard.
-    installer_check=adapted_policy('installer-check.m','InstallerCheck.m',{'NSProcessInfo.processInfo.systemUptime':'TMG4Now()'})
+    installer_check=adapted_policy('installer-check.m','InstallerCheck.m',{'clock_gettime_nsec_np(CLOCK_MONOTONIC)/1e9':'TMG4Now()'})
     test('installer-check',['tests/InstallerCheckTests.m',installer_check,'InstallerMark.m','FlashDump.m','GlassesLogContract.m','A2UIProtocol.m','dump_codec.c'])
     for group,full_host in (('tmg4-wizard','1021'),('tmg4-wizard-1037','1037')):
         full_host,host_files,host_root,_sequence,host_versions,_totals=full_hosts[full_host]

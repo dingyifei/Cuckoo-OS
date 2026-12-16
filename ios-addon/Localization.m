@@ -1458,6 +1458,7 @@ static const TIOStringRow Rows[]={
     {"ota.installer.noCapability","This firmware can't tell which installer it uses. 1.0.7.22 is installed only over TMG26. Stop here.","此固件无法说明正在使用哪份安装程序。1.0.7.22 只能在 TMG26 上安装。请就此停止。"},
     {"ota.installer.notKnown","The glasses have not said yet what they can do. Wait a moment, then read.","眼镜尚未报告其功能。请稍等，然后读取。"},
     {"ota.installer.notRead","Read this before you install: only copy A may be in use. It takes a few seconds and reads nothing personal.","安装前请先读取：只有正在使用 A 时才能安装。只需几秒，不读取个人内容。"},
+    {"ota.installer.otherGlasses","The version was read from other glasses than the ones connected now. Open the RayNeo firmware page again and come back.","读取到的版本来自另一副眼镜，而不是当前连接的眼镜。请重新打开官方固件页，然后返回这里。"},
     {"ota.installer.reading","Reading…","正在读取…"},
     {"ota.installer.unclear","The mark says neither A nor B. Do not install anything. Stop and send a screenshot of this page.","标记既不是 A 也不是 B。请勿安装任何固件。请停止并发送此页面的截图。"},
     {"ota.package.bad","Verification failed","校验失败"},

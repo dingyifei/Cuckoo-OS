@@ -62,7 +62,7 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     TIOOTACheck directory = source[@"directoryOK"] == nil ? TIOOTACheckPending :
         [source[@"directoryOK"] boolValue] ? TIOOTACheckOK : TIOOTACheckFail;
 
-    BOOL installerNeeded = [flash[@"installerCheck"] boolValue];
+    BOOL installerNeeded = [flash[@"installerCheck"] boolValue] && stage == 0;   // the authorization has used the answer up
     NSDictionary *mark = Dictionary(source[@"installer"]);
     TIOInstallerStand stand = [Number(mark[@"stand"], @(TIOInstallerStandNotRead)) integerValue];
     TIOOTACheck installer = !installerNeeded || stand == TIOInstallerStandA ? TIOOTACheckOK :
