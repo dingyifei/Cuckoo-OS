@@ -73,8 +73,21 @@ static void Page(NSString *root){
  // Each reason a state brings has its own sentence, not the one for "something could not be checked".
  for(NSString *reason in @[@"VERIFIED",@"RUNNING",@"STALLED",@"OLDER",@"NOT_COMPLETE",@"NOT_KNOWN",@"REFUSED"])assert(Count(page,[NSString stringWithFormat:@"case TD_BKR_%@:return TIOText(",reason])==1);
 }
+// Every headline and sentence of a state is there in both languages, and no two states read the same.
+static void Texts(void){@autoreleasepool{
+ NSArray<NSArray<NSString *> *> *sets=@[
+  @[@"backup.verdict.complete",@"backup.verdict.verified",@"backup.verdict.running",@"backup.verdict.stalled",@"backup.verdict.previous",@"backup.verdict.notComplete",@"backup.verdict.cannotTell",@"backup.verdict.incomplete",@"backup.verdict.missing"],
+  @[@"backup.reason.none",@"backup.reason.none.any",@"backup.reason.verified",@"backup.reason.running",@"backup.reason.stalled",@"backup.reason.previous",@"backup.reason.notComplete",@"backup.reason.notKnown",@"backup.reason.refused",@"backup.reason.unsure"],
+  @[@"backup.footer",@"backup.footer.refresh"]];
+ for(NSString *lang in @[TIOLangEnglish,TIOLangChinese])for(NSArray<NSString *> *keys in sets){
+  NSMutableSet *texts=[NSMutableSet new];for(NSString *key in keys){NSString *text=TIOTextForLanguage(key,lang);assert(text.length&&![text isEqual:key]);[texts addObject:text];}
+  assert(texts.count==keys.count);
+ }
+ // The (i) names the headline as the page shows it.
+ for(NSString *lang in @[TIOLangEnglish,TIOLangChinese])assert([TIOTextForLanguage(@"backup.info.compared",lang)hasPrefix:[TIOTextForLanguage(@"backup.verdict.verified",lang)stringByAppendingString:@"\n"]]);
+}}
 int main(int argc,char **argv){@autoreleasepool{
  assert(argc==2);
- States();CopyLine();Page(@(argv[1]));
+ States();CopyLine();Page(@(argv[1]));Texts();
  puts("BackupRefresh PASS: headline, word for the wizard and state from an answer that counts now; the copy line never on 1.0.7.22");
 }return 0;}
