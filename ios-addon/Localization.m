@@ -1244,6 +1244,8 @@ static const TIOStringRow Rows[]={
     {"music.lyrics.error","Lyrics unavailable","歌词暂不可用"},
     {"music.lyrics.footer","Looks up lyrics on lrclib.net using only the song title, artist, and duration.","仅使用歌曲标题、歌手和时长从 lrclib.net 查询歌词。"},
     {"music.lyrics.instrumental","Instrumental","纯音乐"},
+    {"music.lyrics.lead","Lyrics lead","歌词提前"},
+    {"music.lyrics.lead.value","%@ s","%@ 秒"},
     {"music.lyrics.none","No synced lyrics","暂无同步歌词"},
     {"music.lyrics.off","Lyrics off","歌词已关闭"},
     {"music.lyrics.toggle","Synced lyrics","同步歌词"},

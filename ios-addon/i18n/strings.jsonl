@@ -866,6 +866,8 @@
 {"key":"music.lyrics.error","en":"Lyrics unavailable","zh":"歌词暂不可用"}
 {"key":"music.lyrics.footer","en":"Looks up lyrics on lrclib.net using only the song title, artist, and duration.","zh":"仅使用歌曲标题、歌手和时长从 lrclib.net 查询歌词。"}
 {"key":"music.lyrics.instrumental","en":"Instrumental","zh":"纯音乐"}
+{"key":"music.lyrics.lead","en":"Lyrics lead","zh":"歌词提前"}
+{"key":"music.lyrics.lead.value","en":"%@ s","zh":"%@ 秒"}
 {"key":"music.lyrics.none","en":"No synced lyrics","zh":"暂无同步歌词"}
 {"key":"music.lyrics.off","en":"Lyrics off","zh":"歌词已关闭"}
 {"key":"music.lyrics.toggle","en":"Synced lyrics","zh":"同步歌词"}
