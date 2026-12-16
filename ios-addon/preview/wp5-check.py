@@ -198,7 +198,12 @@ def check(out):
                     failures.append(f'{name}: malformed row')
                     continue
                 status = row.get('status', '')
-                if len(status) > limit:
+                # The installer row shows its whole reason on purpose (configureInstaller in ExperimentalOTAUI.m): what to do next stands
+                # only there. It wraps and has no limit, but it must be there and must not be shortened.
+                if row.get('id') == 'ota-check-installer':
+                    if not status.strip() or status.endswith('…'):
+                        failures.append(f'{name}: ota-check-installer does not show its whole text: {status!r}')
+                elif len(status) > limit:
                     failures.append(f'{name}: status too long for {row.get("id", "")}: {len(status)}>{limit}')
 
     for lang in ('en', 'zh'):
