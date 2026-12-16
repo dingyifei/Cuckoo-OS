@@ -133,6 +133,9 @@ int main(void){
   // failed; last status 0, hand-off 3 ms, 772 ms to completion. The TMG25 fix's labels: word 52's top byte is a completion or a
   // refused call's return, word 54 byte 2 every command answered without a write the iPhone saw.
   want[TMC_W_RC]=0x05000031u;want[TMC_W_RC_LIST]=0x0301001fu;want[TMC_W_RC_COUNTS]=0x00010405u;want[TMC_W_RC_LAST]=0x03040300u;
+  // Words 56-63: both halves and the two times distinct and not zero, so a dropped or swapped argument of the long row fails.
+  want[TMC_W_EU_KINDS]=1056|2056u<<16;want[TMC_W_EU_SAME]=1057|2057u<<16;want[TMC_W_ANCS_EVENTS]=1059|2059u<<16;want[TMC_W_UPLINK]=1060|2060u<<16;
+  want[TMC_W_UPLINK_FAST_MS]=61000;want[TMC_W_DARK_MS]=63000;
   for(unsigned pg=0;pg<TMC_PAGES;pg++){
    NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_COUNTERS&&q.on==pg);
    TMCPage c={.request=q.request,.page=(uint8_t)pg,.pages=TMC_PAGES};for(unsigned i=0;i<4;i++){unsigned k=pg*4+i;c.words[i]=k<TMC_WORDS?want[k]:0;}
@@ -149,7 +152,7 @@ int main(void){
   NSUInteger tms=0,pages=0;for(NSUInteger i=n0;i<Notes.count;i++){if([Notes[i][@"kind"] isEqual:@"media.tms"]&&[Notes[i][@"fields"][@"op"] isEqual:@(TMQ_COUNTERS)])tms++;if([Notes[i][@"kind"] isEqual:@"media.counters"])pages++;
    for(id v in [Notes[i][@"fields"] allValues])CHECK([v isKindOfClass:NSNumber.class]);}
   CHECK(tms==TMC_PAGES&&pages==TMC_PAGES+1);   // one stale page noted too
-  NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==9+13);Clean(nil);
+  NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==9+14);Clean(nil);   // 14: the wake-up row (words 56-63) with 16 pages
   NSDictionary *byLabel=ByLabel(gr);
   CHECK([byLabel[@"Feed glasses counters"] isEqual:([NSString stringWithFormat:@"0 s ago, %u pages",(unsigned)TMC_PAGES])]);
   CHECK([byLabel[@"Feed glasses diagnosis"] hasPrefix:@"AMS started earlier on this boot (1004 link(s) adopted, 1007 start(s)), but has not started since the last disconnect"]);   // the fixture's numbers: phase byte 0, starts non-zero
@@ -162,6 +165,8 @@ int main(void){
   CHECK([byLabel[@"Feed glasses steps"] isEqual:@"subscribe call at 1040 ms; subscribe done +1041 ms, track done +0 ms, player done +1042 ms; overdue 0"]);
   CHECK([byLabel[@"Feed glasses records sent"] isEqual:@"state 1027, title 1028, artist 1029, album 1030, track 1031; refused 1032, busy reads 1033"]);
   CHECK([byLabel[@"Feed glasses controls"] isEqual:@"Remote Command handle 0x0031 (lookup 0x00, subscribe completion or refused call 0x05); list 0x001f, notifications 3; writes 5, completions 4, answered without a write 1, failed 0; last status 0x00, hand-off 3 ms, write to completion 772 ms"]);
+  // Words 56-63, the wake-up measurement: 16-bit halves, full words, ms shown as whole seconds.
+  CHECK([byLabel[@"Feed glasses wake-ups"] isEqual:@"AMS updates: track 1056 (unchanged 1057), player 2056 (unchanged 2057), groups 1058; ANCS notifications 1059, writes 2059; feed send ticks 1060 (over BLE after 30 s quiet: 2060), BLE link windows 61 s; screen-off ticks 1062 over 63 s"]);
   // Not again within 5 s unless asked; again after.
   s0=CounterSends();Advance(1);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0);Advance(5);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0+1);
   // No answer: after 3 s the read stops and says so; tried again only 30 s later.
@@ -177,15 +182,17 @@ int main(void){
   //     52-55 never arrive, and the row says the firmware has none rather than show zeros.
   //     Not yet read, and with a handle missing on TMG25: "not found", and the diagnosis says there are no controls.
   { Advance(31);TIOMediaWireLogReadCounters(YES);uint32_t old24[TMC_WORDS];for(unsigned i=0;i<TMC_WORDS;i++)old24[i]=want[i];
-    for(unsigned pg=0;pg<TMC_PAGES-1;pg++){
+    const unsigned tmg24pages=TMC_W_RC/TMC_WORDS_PER_PAGE;   // 13: TMG24 has no words 52-55 (and none of the later pages)
+    for(unsigned pg=0;pg<tmg24pages;pg++){
      NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_COUNTERS&&q.on==pg);
-     TMCPage c={.request=q.request,.page=(uint8_t)pg,.pages=TMC_PAGES-1};for(unsigned i=0;i<4;i++)c.words[i]=old24[pg*4+i];
+     TMCPage c={.request=q.request,.page=(uint8_t)pg,.pages=tmg24pages};for(unsigned i=0;i<4;i++)c.words[i]=old24[pg*4+i];
      uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
      CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain();
     }
     NSDictionary *tmg24rows=ByLabel(TIOMediaWireLogRows());
     CHECK([tmg24rows[@"Feed glasses counters"] isEqual:@"0 s ago, 13 pages"]);
     CHECK([tmg24rows[@"Feed glasses controls"] isEqual:@"not available: the glasses' firmware has no remote commands (before TMG25)"]);
+    CHECK(tmg24rows[@"Feed glasses wake-ups"]==nil);   // words 56-63 never arrived: no row rather than zeros
     uint32_t norc[TMC_WORDS];for(unsigned i=0;i<TMC_WORDS;i++)norc[i]=want[i];
     norc[TMC_W_STATE]=TMR_LIVE_RUNNING|1u<<8|5u<<24;norc[TMC_W_RC]=0xff000000u;norc[TMC_W_RC_LIST]=0;norc[TMC_W_RC_COUNTS]=0;norc[TMC_W_RC_LAST]=0xffff00ffu;   // handle 0 after a lookup that returned 0
     Advance(31);TIOMediaWireLogReadCounters(YES);AnswerCounters(norc);NSDictionary *none=ByLabel(TIOMediaWireLogRows());
@@ -206,7 +213,18 @@ int main(void){
     }
     NSDictionary *eleven=ByLabel(TIOMediaWireLogRows());
     CHECK([eleven[@"Feed glasses counters"] isEqual:@"0 s ago, 11 pages"]&&[eleven[@"Feed glasses controls"] isEqual:@"not available: the glasses' firmware has no remote commands (before TMG25)"]);
-    printf("counter page 13: decoded on TMG25 (14 pages), not available on TMG24 (13 and 11 pages), no Remote Command or a failed lookup named in the diagnosis\n");
+    // TMG25 before the wake-up counters: 14 pages carry words 52-55 (the controls row) but not 56-63, so no wake-up row.
+    const unsigned tmg25pages=TMC_W_EU_KINDS/TMC_WORDS_PER_PAGE;   // 14
+    Advance(31);TIOMediaWireLogReadCounters(YES);
+    for(unsigned pg=0;pg<tmg25pages;pg++){
+     NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_COUNTERS&&q.on==pg);
+     TMCPage c={.request=q.request,.page=(uint8_t)pg,.pages=tmg25pages};for(unsigned i=0;i<4;i++)c.words[i]=old24[pg*4+i];
+     uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+     CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain();
+    }
+    NSDictionary *fourteen=ByLabel(TIOMediaWireLogRows());
+    CHECK([fourteen[@"Feed glasses counters"] isEqual:@"0 s ago, 14 pages"]&&[fourteen[@"Feed glasses controls"] hasPrefix:@"Remote Command handle 0x0031"]&&fourteen[@"Feed glasses wake-ups"]==nil);
+    printf("counter page 13: decoded on TMG25 (14 pages), not available on TMG24 (13 and 11 pages), no Remote Command or a failed lookup named in the diagnosis; the wake-up row only with 16 pages\n");
   }
   // 7c. The phone's own side (MediaRemote.h): the probe's answer and the last command's outcome, numbers and fixed words only.
   { TIOMediaRefresh();Advance(0.1);CHECK(RemoteSent.count>0);TMQCommand p=RemoteAt(RemoteSent.count-1);CHECK(p.command==TMQ_RC_PROBE);
