@@ -9,7 +9,7 @@
 #include "diagnostics.h"
 #include <assert.h>
 
-typedef struct {TLKSession session;uint8_t flags,fold,idle,wrong,unacked;uint8_t pin[4];BOOL motionSupported,motionOn,refuseMotion,blocked,mute;uint32_t nonce,delay;unsigned commands;TLKCommand last;} Glasses;
+typedef struct {TLKSession session;uint8_t flags,fold,idle,wrong,unacked;uint8_t pin[4];BOOL motionSupported,motionOn,refuseMotion,blocked,mute;uint32_t nonce,delay;unsigned commands;TLKCommand last;TLKReply sent; /* the last answer */ BOOL stays; /* an OK UNLOCK leaves the lock on */ } Glasses;
 static NSDictionary *Event(TLKReply r,NSString *peer){
  uint8_t raw[32],wire[74];tlk_reply_encode(raw,&r);tlk_carrier(wire,raw,true);
  return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":peer,@"payload":[NSData dataWithBytes:wire length:74]}};
@@ -20,7 +20,7 @@ static TLKReply Answer(Glasses *g,NSData *wire,double now){
  assert(tlk_uncarrier(wire.bytes,wire.length,raw,false)&&tlk_decode(raw,32,&q));g->commands++;g->last=q;
  unsigned r=g->blocked?TLK_R_BLOCKED:tlk_session(&g->session,&q,(uint32_t)(now*1000),++g->nonce);
  if(r==TLK_R_OK)switch(q.op){
-  case TLK_OP_UNLOCK:g->flags&=~TLK_F_LOCKED;g->wrong=0;g->delay=0;break;
+  case TLK_OP_UNLOCK:if(!g->stays)g->flags&=~TLK_F_LOCKED;g->wrong=0;g->delay=0;break;
   case TLK_OP_LOCK_NOW:if(g->flags&TLK_F_ENABLED)g->flags|=TLK_F_LOCKED;else r=TLK_R_REFUSED;break;
   case TLK_OP_SET_PIN:g->flags|=TLK_F_ENABLED;memcpy(g->pin,q.pin,4);g->wrong=0;break;
   case TLK_OP_SET_TIME:g->fold=q.fold_min;g->idle=q.idle_min;break;
@@ -51,7 +51,7 @@ static TLKReply Answer(Glasses *g,NSData *wire,double now){
   _peer=@"glasses-13";_now=1000;_caps=TD_CAPS_TMG13;_allowed=YES;_wires=[NSMutableArray new];
   g.fold=5;g.idle=5;__weak Fixture *w=self;
   _link=[[TIOGlassesLockLink alloc]initWithPeer:^{return w.peer;} allowed:^BOOL{return w.allowed;} clock:^{return w.now;} caps:^uint32_t{return w.caps;} send:^BOOL(NSData *d){
-   Fixture *f=w;[f.wires addObject:d];if(f->g.mute)return YES;TLKReply r=Answer(&f->g,d,f.now);[f.link consume:Event(r,f.peer)];return YES;}];
+   Fixture *f=w;[f.wires addObject:d];if(f->g.mute)return YES;TLKReply r=f->g.sent=Answer(&f->g,d,f.now);[f.link consume:Event(r,f.peer)];return YES;}];
  }
  return self;
 }
@@ -345,6 +345,11 @@ static void Unlocked(void){@autoreleasepool{
  [f.link unlock:f.cb];assert(f.link.lastResult==TLK_R_OK&&n==1&&doneFirst);
  [f.link lockNow:nil];[f.link setFold:5 idle:5 done:nil];[f.link setPin:@"1234" done:nil];[f.link acknowledgeFailures:nil];[f.link disable:nil];assert(n==1);
  f->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;[f.link query:nil];f->g.mute=YES;[f.link unlock:nil];[f.link cancel];assert(n==1);
+ /* The glasses' answer to one unlock arriving twice counts once. */
+ f->g.mute=NO;f->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;[f.link query:nil];[f.link unlock:nil];assert(n==2);
+ TLKReply twice=f->g.sent;assert(twice.op==TLK_OP_UNLOCK&&twice.result==TLK_R_OK);[f.link consume:Event(twice,f.peer)];assert(n==2);
+ /* OK, but still locked: not an unlock. */
+ f->g.stays=YES;f->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;[f.link query:nil];[f.link unlock:nil];assert(f.link.lastResult==TLK_R_OK&&n==2);
 }}
 int main(void){@autoreleasepool{
  Codec();

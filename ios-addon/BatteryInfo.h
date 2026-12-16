@@ -263,7 +263,7 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
 - (void)arm:(NSTimeInterval)after;
 /* A re-arm that could not finish: pending, and tried again 30 s later, at most 10 times per connection. */
 - (void)armLater;
-/* The glasses accepted an unlock. With a limit chosen (not off) that they have not confirmed: the capability bits are
+/* The glasses accepted an unlock. With a limit chosen (not off), whatever an earlier reply said: the capability bits are
  * asked for once when not known, then the limit is sent once. No retry, no status check and no resync follows, whatever
  * comes back: a failure only shows as Not saved. The other re-arms keep their own bounds. */
 - (void)unlocked;

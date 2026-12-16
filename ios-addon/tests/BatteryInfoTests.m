@@ -1061,8 +1061,8 @@ static void ReviewedArms(void){@autoreleasepool{
 /* C41: one accepted unlock gives at most one status question and one LIMIT, whatever comes back. The armer is wired as the
    app wires it; every `after` is run to its end, so a retry, a resync, a status check or a 30 s try would show. */
 static void AfterUnlock(void){@autoreleasepool{
- enum {Lost,Known,Has,Off,Unset,OldFirmware,NoAnswer,FileBusy,Flash,FlashLater,Blocked,Unsafe,Silent,SilentDown,SendFails,OtherValue,OtherGlasses,Reconnected,Cases};
- static const char *names[Cases]={"limit lost, abilities not known","abilities known","glasses have it","100 % chosen","nothing chosen","firmware without the limit","question not answered","question not sent","flash started","flash started after the question","command refused","command unsafe","command not answered","command not answered, link down","command not sent","answered with another level","other glasses after the question","reconnected after the question"};
+ enum {Lost,Known,Has,Restarted,Off,Unset,OldFirmware,NoAnswer,FileBusy,Flash,FlashLater,Blocked,Unsafe,Silent,SilentDown,SendFails,OtherValue,OtherGlasses,Reconnected,OffLater,Cases};
+ static const char *names[Cases]={"limit lost, abilities not known","abilities known","glasses have it","restarted without a link event","100 % chosen","nothing chosen","firmware without the limit","question not answered","question not sent","flash started","flash started after the question","command refused","command unsafe","command not answered","command not answered, link down","command not sent","answered with another level","other glasses after the question","reconnected after the question","100 % chosen after the question"};
  NSString *suite=OwnSuite(@"org.turboio.addon.battery.unlock");
  for(unsigned k=0;k<Cases;k++){
   Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];
@@ -1074,22 +1074,23 @@ static void AfterUnlock(void){@autoreleasepool{
   f.link.limitAnswered=^(const uint16_t *words){uint16_t w[TBA_WORDS];memcpy(w,words,sizeof w);if(k==OtherValue)w[TBL_W_TARGET]=60;[armer answered:w];};
   f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[armer refused:op flags:flags lost:lost];};
   f.link.linkState=^NSInteger{return k==SilentDown?0:1;};[armer noteDevice];
-  if(k==Has){[armer arm:0];while([later runOne]){}assert(f->g.hold.limit.target==80&&!armer.pending);}
+  if(k==Has||k==Restarted){[armer arm:0];while([later runOne]){}assert(f->g.hold.limit.target==80&&!armer.pending);if(k==Restarted)f->g.hold.limit.target=0;}
   else if(k!=Known){f.caps=0;[f.link forgetCaps];}
   NSUInteger before=f.wires.count;
   f.allowed=k!=Flash;f->g.blocked=k==Blocked;f->g.unsafe=k==Unsafe;f->g.mute=k==Silent||k==SilentDown;f->g.failSend=k==SendFails;
   [armer unlocked];
   if(k==FlashLater)f.allowed=NO;
+  if(k==OffLater)st.shown=TIOBatteryLimitOff;
   if(k==OtherGlasses)f.peer=@"other-glasses";
   if(k==Reconnected){st.shown=TIOBatteryLimitOff;[armer linkUp];st.shown=80;[armer newPeer];}
   unsigned ran=0;while([later runOne])assert(++ran<50);
   if(f.link.busy){WaitIdle(f.link);while([later runOne])assert(++ran<50);}
   unsigned sets=0,others=0;for(NSUInteger i=before;i<f.wires.count;i++){TBQCommand q=Wire(f.wires[i]);if(q.op==TBQ_OP_LIMIT&&q.target==80&&!q.flags)sets++;else others++;}
-  unsigned wantAsked=k==Known||k==Has||k==Off||k==Unset||k==Flash?0:1;
-  unsigned wantSets=k==Lost||k==Known||(k>=Blocked&&k<=SendFails)||k==OtherValue?1:0;
+  unsigned wantAsked=k==Known||k==Has||k==Restarted||k==Off||k==Unset||k==Flash?0:1;
+  unsigned wantSets=k==Lost||k==Known||k==Has||k==Restarted||(k>=Blocked&&k<=SendFails)||k==OtherValue?1:0;
   printf("unlock, %s: questions %u commands %u others %u pending %d\n",names[k],asked,sets,others,armer.pending);
   assert(asked==wantAsked&&sets==wantSets&&!others);
-  if(k==Lost||k==Known)assert(f->g.hold.limit.target==80&&!armer.pending&&[armer.armedPeer isEqual:f.peer]);
+  if(k==Lost||k==Known||k==Has||k==Restarted)assert(f->g.hold.limit.target==80&&!armer.pending&&[armer.armedPeer isEqual:f.peer]);
   else if(wantSets)assert(armer.pending);   /* the row says Not saved, with Retry */
  }
  /* Two unlocks before the question is answered: the later one counts, one command in all. */

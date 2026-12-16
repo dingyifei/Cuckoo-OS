@@ -423,13 +423,9 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
  if(!_capsRefresh||!_capsRefresh())return;
  __weak typeof(self) weak=self;_after(4,^{[weak sendAfterUnlock:peer mine:mine];});
 }
-/* A limit is chosen, not off, the last reply of this connection does not carry it, and a request may go out now. */
-- (BOOL)unlockOwes{
- if(!TIOBatteryLimitWireTarget(_setting.shown)||!_link.sendingAllowed)return NO;
- if(!_link.limitKnown)return YES;
- uint16_t words[TBA_WORDS];for(unsigned i=0;i<TBA_WORDS;i++)words[i]=[_link limitWord:i];
- return [_setting differsFromReply:words];
-}
+/* A limit is chosen, not off, and a request may go out now. An earlier reply that carried the limit doesn't count: it is
+   forgotten only when RayNeo reports the link up again, so glasses that restarted without that event would keep none. */
+- (BOOL)unlockOwes{return TIOBatteryLimitWireTarget(_setting.shown)&&_link.sendingAllowed;}
 - (void)sendAfterUnlock:(NSString *)peer mine:(NSUInteger)mine{
  __weak typeof(self) weak=self;
  _whenIdle(^{typeof(self) s=weak;
