@@ -152,6 +152,12 @@ FLASH_COPY={'flashcopy-new':(('No copy yet','尚无副本'),[['status','backup',
     'flashcopy-other':(('Complete, of other firmware','已完成，来自其他固件'),[['status','backup','run'],['personal'],['share','delete']],('Copy flash','复制闪存'),
         ("The glasses changed since this copy was started: they have other firmware or another recovery backup. A new copy is needed.",'这份副本开始后，眼镜已发生变化：固件或恢复备份与之前不同。需要重新复制。'),('58.1 MB','58.1 MB')),
     'flashcopy-temperature':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,('wait 5 minutes and try again','等待 5 分钟后再试')),
+    'flashcopy-noanswer':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,
+        ('No answer from the glasses. Turn Bluetooth off in Settings, wait 10 seconds and turn it on again. Never tap Unpair, Unbind, Remove or Forget This Device. Then try again.',
+         '眼镜没有回应。请在“设置”中关闭蓝牙，等待 10 秒后重新打开。切勿点按“解绑”“取消配对”“移除”或“忽略此设备”。然后再试。')),
+    'flashcopy-transfer':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,
+        ('A part did not arrive whole after three tries. If notifications or other glasses functions have stopped too, turn Bluetooth off in Settings, wait 10 seconds and turn it on again. Never tap Unpair, Unbind, Remove or Forget This Device. Then try again.',
+         '某一段尝试三次后仍未完整收到。如果通知或其他眼镜功能也停止响应，请在“设置”中关闭蓝牙，等待 10 秒后重新打开。切勿点按“解绑”“取消配对”“移除”或“忽略此设备”。然后再试。')),
     'flashcopy-installer-a':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None),
     'flashcopy-installer-b':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None)}
 # The installer's group ends the page on every one of them: the value, and why the mark cannot be read now.

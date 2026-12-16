@@ -20,13 +20,14 @@ static void Glasses(TIOFlashDump *dump,NSString *name);
  * running: a run that goes on, with the backup read and the next part open. finished: everything but personal data.
  * installing: the flash was started and the app not closed since, so the capabilities are unknown. other: a finished copy, the
  * glasses run other firmware now. temperature: the glasses answered the start with result 18. installer-a, installer-b: nothing
- * copied, and the installer mark read, with that answer. */
+ * copied, and the installer mark read, with that answer. noanswer: the glasses do not answer the start. transfer: they answer, but
+ * the part read for the comparison never arrives. Both go on from the copy of first. */
 TIOFlashDump *TIOFlashCopyFixture(NSString *name){
  NSFileManager *fm=NSFileManager.defaultManager;NSURL *box=Box();
  [fm removeItemAtURL:box error:nil];NSURL *home=[box URLByAppendingPathComponent:@"FlashDump"],*inbox=[box URLByAppendingPathComponent:@"tmp/ShareFileRecevier"];
  [fm createDirectoryAtURL:home withIntermediateDirectories:YES attributes:nil error:nil];[fm createDirectoryAtURL:inbox withIntermediateDirectories:YES attributes:nil error:nil];
  NSString *build=Build(@"26");
- NSDictionary<NSString *,NSNumber *> *kept=@{@"first":@2,@"running":@9,@"refused":@14,@"outdated":@14,@"finished":@(NSUIntegerMax),@"other":@(NSUIntegerMax)};
+ NSDictionary<NSString *,NSNumber *> *kept=@{@"first":@2,@"noanswer":@2,@"transfer":@2,@"running":@9,@"refused":@14,@"outdated":@14,@"finished":@(NSUIntegerMax),@"other":@(NSUIntegerMax)};
  if(kept[name]){
   NSArray<TIOFlashDumpPart *> *plan=TIOFlashDumpPlan(NO);NSString *zeros=SHA256([NSMutableData dataWithLength:TDD_SEGMENT_MAX]);NSMutableDictionary *rows=[NSMutableDictionary new];
   for(TIOFlashDumpPart *p in [plan subarrayWithRange:NSMakeRange(0,MIN(plan.count,kept[name].unsignedIntegerValue))])
@@ -37,7 +38,7 @@ TIOFlashDump *TIOFlashCopyFixture(NSString *name){
  }
  TIOFlashDump *dump=[[TIOFlashDump alloc]initWithDirectory:home sandbox:box];
  Glasses(dump,name);dump.recording=^BOOL{return [name isEqual:@"refused"];};
- if([name isEqual:@"running"]||[name isEqual:@"temperature"])[dump startWithPersonal:NO];
+ if([@[@"running",@"temperature",@"noanswer",@"transfer"] containsObject:name])[dump startWithPersonal:NO];
  return dump;
 }
 static void Glasses(TIOFlashDump *dump,NSString *name){
@@ -50,6 +51,7 @@ static void Glasses(TIOFlashDump *dump,NSString *name){
  // comparison's and one more) and leave the next one open.
  __block unsigned files=0;
  dump.send=^BOOL(NSData *carrier){
+  if([name isEqual:@"noanswer"])return YES;
   uint8_t raw[32];TDDCommand q;if(!tdd_uncarrier(carrier.bytes,carrier.length,raw,false)||!tdq_decode(raw,sizeof raw,&q))return NO;
   TDDReply r={.session=q.session,.sequence=q.sequence,.op=q.op,.region=q.region};
   if(q.op==TDD_OP_HELLO){if([name isEqual:@"temperature"])r.result=TDD_R_NO_TEMP;else{r.session=1;r.a=TDD_REGIONS;r.b=TDD_SEGMENT_MAX;}}
@@ -58,7 +60,7 @@ static void Glasses(TIOFlashDump *dump,NSString *name){
   else return YES;
   uint8_t out[74];tdr_encode(raw,&r);size_t n=tdd_carrier(out,raw,true);NSData *answer=[NSData dataWithBytes:out length:n];
   dispatch_async(dispatch_get_main_queue(),^{[weak consume:@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":Peer,@"payload":answer}}];});
-  if(q.op!=TDD_OP_SEGMENT||files==2)return YES;
+  if(q.op!=TDD_OP_SEGMENT||files==2||[name isEqual:@"transfer"])return YES;
   files++;NSMutableData *part=[NSMutableData dataWithLength:q.length];if(q.region==TDD_REGION_NOR){memset(part.mutableBytes,0xff,part.length);if([name isEqual:@"installer-b"])memset((char *)part.mutableBytes+4,0x5a,4);}   // the record: ffffffff, then the copy in use
   NSURL *file=[inbox URLByAppendingPathComponent:MD5(part)];[part writeToURL:file atomically:NO];
   NSDictionary *event=@{@"eventType":@"fileShareSuccess",@"role":@"receiver",@"taskId":[NSString stringWithFormat:@"74696f64756d7031%08x%08x",q.session,q.sequence],@"device":@{@"id":Peer},@"filePath":file.path,
@@ -66,6 +68,11 @@ static void Glasses(TIOFlashDump *dump,NSString *name){
   dispatch_async(dispatch_get_main_queue(),^{now+=Seconds;[weak fileEvent:event];});
   return YES;
  };
+ // The waits of these two, in steps longer than any limit of the engine, until it stops with its message.
+ if([name isEqual:@"noanswer"]||[name isEqual:@"transfer"])[NSTimer scheduledTimerWithTimeInterval:.05 repeats:YES block:^(NSTimer *t){
+  if(!weak.running){[t invalidate];return;}
+  if([name isEqual:@"noanswer"]||weak.state==TIOFlashDumpReceiving){now+=100;[weak tick];}
+ }];
 }
 // The mark of the same glasses. It comes after TIOFlashCopyFixture, which makes the folder.
 TIOInstallerMark *TIOInstallerMarkFixture(NSString *name){
