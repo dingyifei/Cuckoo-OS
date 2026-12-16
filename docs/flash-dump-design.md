@@ -91,7 +91,7 @@ The glasses keep two copies of their installer, A and B. Step 3 of the firmware 
 
 - An answer counts for one connection, one pair of glasses and one authorization. After a drop, a new connection or a cancelled authorization it is read again. An authorization that was not used yet ends with the connection too. A running transfer does not.
 - A drop that RayNeo AI reports with no event at all is not noticed until the next connection event.
-- Glasses that said on this connection that they run exactly 1.0.7.22 are not asked.
+- Glasses that said on this connection that they run exactly 1.0.7.22 are not asked, and only a release that lists that version installs anything on them (C40 does not). 1.0.7.22 switches the flash window off at every start, so an install there never reaches the copy in use.
 - RayNeo AI 1.0.37 runs none of our features, so this reading has its own narrow way to the glasses: only the exact requests of the reading go out, only its own replies and its own file are taken, and only while it runs. The wire log does not keep the file.
 
 The code is `ios-addon/InstallerCheck.m`; the question stands in `TIOOTAFlashAuthorize` (`ios-addon/ExperimentalOTAFlash.m`).

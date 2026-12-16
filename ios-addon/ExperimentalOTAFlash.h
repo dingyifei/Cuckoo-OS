@@ -101,14 +101,19 @@ BOOL TIOOTAFlashCancel(void);
 // Glasses on 1.0.6.11, TMG26 included, hold their installer twice, and an install of a newer stock version can overwrite the copy in use
 // (InstallerCheck.h). So for the stock package of another version TIOOTAFlashAuthorize asks `check` last, on the main thread, with the device it
 // would authorize: nil lets it go on, a text refuses with that text. Without a check, or off the main thread, that package is refused. The same question stands in
-// TIOOTAFlashStatus as installerCheck, also while the glasses' version is not read yet.
+// TIOOTAFlashStatus as installerCheck, also while the glasses' version is not read yet. Glasses that run 1.0.7.22 already are not asked by a
+// release that lists that version: 1.0.7.22 switches the flash window off at each start, so an install never reaches the copy in use
+// (firmware/tests/window_off_image_test.py holds TMG builds to it).
 void TIOOTAFlashSetInstallerCheck(NSString *_Nullable (^_Nullable check)(NSString *device));
-BOOL TIOOTAInstallerCheckNeeded(NSDictionary *_Nullable package);
+BOOL TIOOTAInstallerCheckNeeded(NSDictionary *_Nullable package, NSString *_Nullable version);
+// Whether a version read lets the package go on: the release must list it. A package of 1.0.7.22 counts 1.0.7.22 only when it was read on this
+// connection (here), and a TMG build newer than 1.0.6.11 goes onto no other version, whatever its list or the installer reading says.
+BOOL TIOOTAVersionFits(NSDictionary *_Nullable package, NSString *_Nullable version, BOOL here);
 // The glasses reported the very version that the stock package would install, and its release doesn't accept it (its acceptOsVersions):
 // there is nothing to install. Only the words go by this: the list alone refuses. TIOOTAFlashStatus has that version as alreadyRuns, else "".
 BOOL TIOOTAAlreadyRuns(NSDictionary *_Nullable package, NSString *_Nullable version);
 // Every decoded rayneonet event. One that tells of a drop or of a new connection, of any device, raises the
-// count below and takes back an unused authorization that rested on the question. Any thread. The count goes up, never down.
+// count below and takes back an unused authorization of a package newer than 1.0.6.11. Any thread. The count goes up, never down.
 void TIOOTAFlashObserveLink(NSDictionary *event);
 NSUInteger TIOOTAFlashLinkChanges(void);
 NSDictionary *TIOOTAFlashStatus(void);

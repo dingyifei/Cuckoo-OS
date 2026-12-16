@@ -13,6 +13,7 @@
 #import "TIOLanguage.h"
 #import <mach-o/loader.h>
 #include <assert.h>
+#include <stdatomic.h>
 #import "InstallerGlasses.h"
 static NSString *Home;
 static NSTimeInterval Now=100;
@@ -50,10 +51,19 @@ static void Says(NSString *type,NSString *word){TIOOTAFlashObserveLink(@{@"event
 static void State(NSString *word){Says(@"bleStateChanged",word);}
 // Every word RayNeo AI 1.0.37 knows but "authSuccess", spelled as it spells them, and one nobody knows.
 static NSArray *Words(void){return @[@"disconnected",@"connectFail",@"interrupt",@"connectTimeout",@"connectTimeoutMax",@"clientReady",@"authIng",@"authFailed",@"authInterrupt",@"connecting",@"connected",@"anything"];}
-// The question goes by the package alone, whatever the glasses run.
+// The question goes by the package, and by what the glasses run only where the release lists 1.0.7.22.
 static void Asked(void){
  NSDictionary *stock=@{@"kind":@"STOCK",@"otaVersion":@"Strix OS 1.0.7.22"},*older=@{@"kind":@"STOCK",@"otaVersion":@"Strix OS 1.0.6.11"},*ours=@{@"kind":@"TMG",@"otaVersion":@"Strix OS 1.0.7.22"};
- assert(TIOOTAInstallerCheckNeeded(stock)&&!TIOOTAInstallerCheckNeeded(older)&&!TIOOTAInstallerCheckNeeded(ours)&&!TIOOTAInstallerCheckNeeded(nil));
+ NSString *old=@"Strix OS 1.0.6.11",*new=@"Strix OS 1.0.7.22";
+ for(id v in @[NSNull.null,old,new,@""]){NSString *said=v==NSNull.null?nil:v;assert(TIOOTAInstallerCheckNeeded(stock,said)&&!TIOOTAInstallerCheckNeeded(older,said)&&!TIOOTAInstallerCheckNeeded(ours,said)&&!TIOOTAInstallerCheckNeeded(nil,said));}
+ // C41: a release that lists 1.0.7.22 doesn't ask glasses on exactly that version, and takes it only when read on this connection.
+ NSArray *both=@[old,new];NSMutableDictionary *back=[stock mutableCopy],*tmg=[ours mutableCopy],*tmg26=[@{@"kind":@"TMG",@"otaVersion":old,@"acceptOsVersions":@[@"Strix OS 1.0.5.12",old]} mutableCopy];back[@"acceptOsVersions"]=tmg[@"acceptOsVersions"]=both;
+ assert(!TIOOTAInstallerCheckNeeded(back,new)&&TIOOTAInstallerCheckNeeded(back,old)&&TIOOTAInstallerCheckNeeded(back,nil));
+ for(NSString *near in @[@"Strix OS 1.0.7.2",@"Strix OS 1.0.7.220",@"1.0.7.22",@"Strix OS 1.0.7.22 ",@"strix os 1.0.7.22"])assert(TIOOTAInstallerCheckNeeded(back,near)&&!TIOOTAVersionFits(back,near,YES)&&!TIOOTAVersionFits(tmg,near,YES));
+ for(NSDictionary *p in @[back,tmg])assert(TIOOTAVersionFits(p,new,YES)&&!TIOOTAVersionFits(p,new,NO)&&!TIOOTAVersionFits(p,nil,YES));
+ assert(TIOOTAVersionFits(back,old,YES)&&TIOOTAVersionFits(back,old,NO));   // then the installer question decides
+ // A TMG build on 1.0.7.22 never goes onto 1.0.6.11, not even when its list says so; whatever the installer reading said isn't asked.
+ for(NSNumber *here in @[@YES,@NO]){assert(!TIOOTAVersionFits(tmg,old,here.boolValue)&&TIOOTAVersionFits(tmg26,old,here.boolValue)&&TIOOTAVersionFits(tmg26,@"Strix OS 1.0.5.12",here.boolValue)&&!TIOOTAVersionFits(tmg26,new,here.boolValue)&&!TIOOTAVersionFits(nil,old,here.boolValue));}
 }
 // Glasses that run the stock package's version already: refused, because the release doesn't list that version, and told so. A release that
 // lists it installs it, and a TMG build that calls itself the same version is another firmware.
@@ -87,12 +97,24 @@ static void Installer(void){
  // The link drops after the answer, while the files are read: nothing stays authorized.
  NSError *late=nil;TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){(void)d;State(@"interrupt");return nil;});assert(!TIOOTAFlashAuthorize(&late)&&[late.localizedDescription isEqual:TIOText(@"ota.installer.dropped")]&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
  TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){return TIOInstallerCheckRefusal(d);});Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.notRead");GRead(0xffffffff);
+ // A start sent without pause from another thread meanwhile never goes out, also not in the moment before the connection is looked at again.
+ TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){(void)d;State(@"interrupt");return nil;});
+ for(int round=0;round<5;round++){
+  static atomic_bool stop,went;atomic_store(&stop,false);atomic_store(&went,false);dispatch_semaphore_t gone=dispatch_semaphore_create(0);
+  [NSThread detachNewThreadWithBlock:^{while(!atomic_load(&stop))@autoreleasepool{if(Send(4,@{@"Mode":@2},nil,@"fixture-peer"))atomic_store(&went,true);}dispatch_semaphore_signal(gone);}];
+  BOOL given=TIOOTAFlashAuthorize(NULL);atomic_store(&stop,true);dispatch_semaphore_wait(gone,DISPATCH_TIME_FOREVER);assert(!given&&!atomic_load(&went)&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
+ }
+ TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){return TIOInstallerCheckRefusal(d);});GRead(0xffffffff);
  // One A is for one authorization: taken back unused, the next one needs a new reading.
  NSError *e=nil;assert(TIOOTAFlashAuthorize(&e)&&!e&&![Snapshot(YES)[@"canAuthorize"]boolValue]&&![Snapshot(YES)[@"installerNeeded"]boolValue]);assert(TIOOTAFlashCancel());Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.notRead");
  GRead(0xffffffff);assert([Snapshot(YES)[@"canAuthorize"]boolValue]);
 }
 // An authorization of stock 1.0.7.22 that was not used ends with its connection; any other one stays, as before, and so does a running transfer.
 static void Dropped(void){
+ // The 15 minutes end while nobody touches anything: the page says so, whatever the package, and a start that comes now is refused.
+ NSString *over=TIOText(@"ota.install.expired");assert(Allow(NULL));Now+=899;assert([TIOOTAFlashStatus()[@"stage"]intValue]==1&&[Snapshot(YES)[@"installText"] isEqual:@""]);
+ Now+=1;NSDictionary *x=Snapshot(YES);assert([x[@"stage"]intValue]==0&&[x[@"revoked"] isEqual:over]&&[x[@"installText"] isEqual:over]&&[x[@"suggestedStep"]intValue]==3&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer")&&[TIOOTAFlashStatus()[@"failure"] isEqual:over]);
+ ReadA();x=Snapshot(YES);assert([x[@"canAuthorize"]boolValue]&&[x[@"installText"] isEqual:over]);assert(Allow(NULL)&&[Snapshot(YES)[@"revoked"] isEqual:@""]&&TIOOTAFlashCancel());
  BOOL bound=[TRPTarget isEqual:@"Strix OS 1.0.7.22"];assert(Allow(NULL));State(@"authSuccess");assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);for(NSString *word in Words())Says(@"mfiStateChanged",word);assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);State(@"interrupt");
  NSDictionary *s=TIOOTAFlashStatus();assert([s[@"stage"]intValue]==(bound?0:1)&&(!bound||[s[@"failure"] isEqual:TIOText(@"ota.installer.dropped")])&&Needed()==bound);
  if(bound){   // a start that comes afterwards is refused and doesn't overwrite the reason, on the page either

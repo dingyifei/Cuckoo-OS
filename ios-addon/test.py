@@ -705,7 +705,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         '#include <TargetConditionals.h>':'#include <TargetConditionals.h>\n#undef TARGET_OS_IPHONE\n#define TARGET_OS_IPHONE 1',
         '#import "DisplayPhoneUI.h"':'BOOL TDPPhonePauseForOTA(void);',
         'NSHomeDirectory()':'TMG4Home()',
-        'NSProcessInfo.processInfo.systemUptime':'TMG4Now()',
+        'clock_gettime_nsec_np(CLOCK_MONOTONIC)/1e9':'TMG4Now()',
         'NSBundle.mainBundle.infoDictionary':'TMG4HostInfo()',
         'NSUserDefaults.standardUserDefaults.dictionaryRepresentation':'TMG4Prefs()'}
     # The installer reading before stock 1.0.7.22 goes onto glasses on 1.0.6.11, with the clock as the only seam; then inside the wizard.

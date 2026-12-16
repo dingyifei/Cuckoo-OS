@@ -135,9 +135,10 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     // An authorization that ended unused left its reason on step 3, so the page opens there again. Only the recorded reason counts, never
     // "nothing is authorized": after a restart in the middle of a transfer that is so too, and then parts may have been sent.
     NSString *revoked = stage == 0 && [flash[@"revoked"] isKindOfClass:NSString.class] ? flash[@"revoked"] : @"";
-    BOOL backToInstall = revoked.length && installerNeeded && directory == TIOOTACheckOK;
+    BOOL expired = [revoked isEqual:TIOText(@"ota.install.expired")];   // says itself what is left to do, for every package
+    BOOL backToInstall = revoked.length && (installerNeeded || expired) && directory == TIOOTACheckOK;
     // What step 3 says about it: the reason, until the installer row is done; then what is left to do, which this alone does not allow.
-    NSString *installText = lasting ? revoked : !revoked.length ? @"" : canAuthorize ? TIOText(@"ota.install.again") : installer == TIOOTACheckOK ? @"" : revoked;
+    NSString *installText = lasting || expired ? revoked : !revoked.length ? @"" : canAuthorize ? TIOText(@"ota.install.again") : installer == TIOOTACheckOK ? @"" : revoked;
     NSInteger suggestedStep = stage >= 1 ? 3 : !canContinue ? 1 : backToInstall ? 3 : downloadRequired || directory != TIOOTACheckOK ? 2 : 3;
     NSMutableDictionary *snapshot = [@{
         @"package": @(package), @"source": @(downloadSource), @"protect": @(protect),

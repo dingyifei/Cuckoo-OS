@@ -1494,6 +1494,7 @@ static const TIOStringRow Rows[]={
     {"ota.install.confirm.action","Authorize","授权"},
     {"ota.install.confirm.message","Allows one firmware transfer. Keep the glasses at 80 percent or more and connected until RayNeo finishes. Recovery is not guaranteed.","仅允许一次固件传输。请保持眼镜电量不低于 80％ 并保持连接，直到 RayNeo 完成。不保证可恢复。"},
     {"ota.install.confirm.title","Install %@ on these glasses?","在这副眼镜上安装 %@？"},
+    {"ota.install.expired","The 15 minutes are over. No install was started and nothing was sent to the glasses. You can authorize it again.","15 分钟已过。未开始安装，也未向眼镜发送任何内容。您可以重新授权。"},
     {"ota.install.failed","Stopped: %@","已停止：%@"},
     {"ota.install.notAuthorized","Not authorized","未授权"},
     {"ota.install.refused","The glasses refused the update. Nothing was installed. Close RayNeo completely and open it again, then check the recovery backup.","眼镜拒绝了这次更新，未安装任何内容。请完全关闭并重新打开 RayNeo，然后检查恢复备份。"},
