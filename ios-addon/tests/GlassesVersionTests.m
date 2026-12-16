@@ -1,0 +1,58 @@
+// The Strix OS version read from RayNeo's own version reply, and the texts it picks (GlassesVersion.h).
+#import "GlassesVersion.h"
+#import "ProtocolContext.h"
+#include <assert.h>
+static void V(NSMutableData *d,NSUInteger n){do{uint8_t b=n&127;n>>=7;if(n)b|=128;[d appendBytes:&b length:1];}while(n);}
+static NSDictionary *Reply(NSUInteger business,NSUInteger type,id json,NSString *device){
+    NSMutableData *d=[NSMutableData new];V(d,8);V(d,1);V(d,16);V(d,type);NSData *j=[NSJSONSerialization dataWithJSONObject:json options:0 error:nil];V(d,26);V(d,j.length);[d appendData:j];
+    return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@(business),@"deviceId":device,@"payload":d}};
+}
+static void Link(BOOL up){TIOProtocolObserveLink(@{@"eventType":@"bleStateChanged",@"device":@{@"id":@"a",@"isConnected":@(up)}});}
+int main(int argc,char **argv){@autoreleasepool{
+    assert(argc==2);
+    for(NSString *v in @[@"Strix OS 1.0.6.11",@"1.0.6.11",@"Strix OS 1.0.5.12",@"Strix OS 1.0.4.12"])assert(TIOGlassesSystemFromVersion(v)==TIOGlassesSystemOld);
+    for(NSString *v in @[@"Strix OS 1.0.7.22",@"1.0.7.22"])assert(TIOGlassesSystemFromVersion(v)==TIOGlassesSystem10722);
+    for(id v in @[@"",@"Strix OS 1.0.6.12",@"1.0.7.15",@"1.0.7.220",@"1.0.8.1",@"1.0.6",@"1.0.6.11 ",@"TMG26",@1,NSNull.null])assert(TIOGlassesSystemFromVersion(v)==TIOGlassesSystemUnknown);
+    assert(TIOGlassesSystemFromVersion(nil)==TIOGlassesSystemUnknown);
+
+    // Only a type-1 reply of the glasses in use counts, and each one replaces the last.
+    id plugin=[NSObject new];NSDictionary *old=@{@"OsVersion":@"Strix OS 1.0.6.11",@"OtaValidationConfirmed":@YES},*new=@{@"OsVersion":@"Strix OS 1.0.7.22",@"OtaValidationConfirmed":@NO};
+    assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);
+    TIOGlassesVersionObserveEvent(Reply(9,1,old,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);   // RayNeo has not sent to any glasses yet
+    TIOProtocolObserveCall(plugin,@"rayneonet_sendMessage",@{@"deviceId":@"a"});assert(TIOGlassesSystemNow()==TIOGlassesSystemOld);
+    TIOGlassesVersionObserveEvent(Reply(15,1,new,@"a"));TIOGlassesVersionObserveEvent(Reply(9,5,new,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystemOld);
+    TIOGlassesVersionObserveEvent(Reply(9,1,new,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystem10722);
+    TIOGlassesVersionObserveEvent(Reply(9,1,@{},@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);
+    TIOGlassesVersionObserveEvent(Reply(9,1,old,@"b"));assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);   // other glasses
+    for(id junk in @[@{},@[],@{@"eventType":@"messageReceived"},@{@"eventType":@"messageReceived",@"message":@{@"businessId":@9}}])TIOGlassesVersionObserveEvent(junk);
+    // The link drops, as it does when an update restarts the glasses: unknown until the next reply.
+    Link(YES);TIOGlassesVersionObserveEvent(Reply(9,1,old,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystemOld);
+    Link(NO);assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);Link(YES);assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);
+    TIOGlassesVersionObserveEvent(Reply(9,1,new,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystem10722);
+
+    // Up to 1.0.6.11 every text is today's; on 1.0.7.22 and on an unknown version, the second one.
+    NSDictionary *table=TIOGlassesTextTable();
+    for(NSString *key in table){
+        assert([TIOGlassesTextKey(key,TIOGlassesSystemOld) isEqual:key]);
+        for(NSNumber *s in @[@(TIOGlassesSystemUnknown),@(TIOGlassesSystem10722)])assert([TIOGlassesTextKey(key,s.integerValue) isEqual:table[key]]&&![table[key] isEqual:key]);
+    }
+    NSString *turn=@"menu.wheel.perTurn";
+    assert([TIOGlassesTextKey(turn,TIOGlassesSystemOld) isEqual:turn]&&[TIOGlassesTextKey(turn,TIOGlassesSystemUnknown) isEqual:turn]&&![TIOGlassesTextKey(turn,TIOGlassesSystem10722) isEqual:turn]);
+    assert([TIOGlassesTextKey(@"menu.info.tiles",TIOGlassesSystem10722) isEqual:@"menu.info.tiles"]);
+
+    // No page shows one of these texts without asking for the version: its key is only ever passed to TIOGlassesTextKey.
+    NSString *root=@(argv[1]);NSUInteger pages=0;
+    for(NSString *f in [NSFileManager.defaultManager contentsOfDirectoryAtPath:root error:nil]){
+        if(![f hasSuffix:@".m"]||[f hasSuffix:@"Tests.m"]||[@[@"Localization.m",@"GlassesVersion.m"] containsObject:f])continue;
+        NSString *s=[NSString stringWithContentsOfFile:[root stringByAppendingPathComponent:f] encoding:NSUTF8StringEncoding error:nil];assert(s);
+        s=[s stringByReplacingOccurrencesOfString:@"/*i18n:id*/" withString:@""];
+        for(NSString *key in [table.allKeys arrayByAddingObject:turn]){
+            NSString *literal=[NSString stringWithFormat:@"@\"%@\"",key];
+            NSUInteger all=[s componentsSeparatedByString:literal].count-1,asked=[s componentsSeparatedByString:[@"TIOGlassesTextKey(" stringByAppendingString:literal]].count-1;
+            if(all!=asked){fprintf(stderr,"%s shows %s without the glasses' version\n",f.UTF8String,key.UTF8String);return 1;}
+            pages+=asked;
+        }
+    }
+    assert(pages==table.count+1);
+    puts("GlassesVersion PASS: the version reply of the glasses in use, cleared by a lost link, and the texts it picks");
+}return 0;}

@@ -4,6 +4,7 @@
 #import "MusicPlayer.h"
 #import "FocusBridge.h"
 #import "ExperimentalOTAFlash.h"
+#import "GlassesVersion.h"
 #import "ResearchUI.h"
 #import "TIOConfirm.h"
 #import "TIODesign.h"
@@ -129,7 +130,7 @@ static NSDictionary *Row(NSString *ident,NSString *kind,NSString *title,NSString
   Row(@"bench-timer-status",@"status",[self timerStateText],bridge.note,NO,nil)]]];
  // What to look for on the glasses.
  [sections addObject:[self section:@"bench.notes.header" footer:nil rows:@[
-  Row(@"bench-note-tile",@"info",TIOText(@"bench.notes.tile.title"),TIOText(@"bench.notes.tile.detail"),NO,nil),
+  Row(@"bench-note-tile",@"info",TIOText(@"bench.notes.tile.title"),TIOText(TIOGlassesTextKey(@"bench.notes.tile.detail",TIOGlassesSystemNow())),NO,nil),
   Row(@"bench-note-camera",@"info",TIOText(@"bench.notes.camera.title"),TIOText(@"bench.notes.camera.detail"),NO,nil),
   Row(@"bench-note-route",@"info",TIOText(@"bench.notes.route.title"),TIOText(@"bench.notes.route.detail"),NO,nil)]]];
  self.sections=sections;

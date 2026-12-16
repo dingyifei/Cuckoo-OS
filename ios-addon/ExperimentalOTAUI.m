@@ -4,6 +4,7 @@
 #import "ExperimentalOTAFeed.h"
 #import "ExperimentalOTAGuard.h"
 #import "ExperimentalOTAFlash.h"
+#import "GlassesVersion.h"
 #import "OTAWizardModel.h"
 #import "InstallerCheck.h"
 #import "HostCompatibility.h"
@@ -874,7 +875,8 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             else {detail=TIOText(@"ota.install.notAuthorized");state=TIOOTACheckPending;}
             cell.accessibilityIdentifier=@"ota-install-session";
         } else {
-            cell.textLabel.text=TIOOTAWizardRestartText(TIOHostProfile());
+            // After the flash the glasses run the package's version, so that version picks the text, not the one they run now.
+            cell.textLabel.text=[TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]?TIOOTAWizardRestartText(TIOHostProfile()):TIOText(TIOGlassesTextKey(@"ota.install.after",TIOGlassesSystemFromVersion(TIOOTASelectedPackage()[@"otaVersion"])));
             cell.detailTextLabel.text=@"";
             cell.textLabel.font=TIODesignFont(TIODesignTextStyleFootnote);
             cell.textLabel.textColor=TIODesignColor(TIODesignColorLabelSecondary);

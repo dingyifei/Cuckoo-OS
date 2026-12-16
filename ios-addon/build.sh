@@ -172,6 +172,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   ExperimentalOTAFeed.m \
   ExperimentalOTAUI.m \
   ProtocolContext.m \
+  GlassesVersion.m \
   ${nav_options[@]+"${nav_options[@]}"} \
   ${image_options[@]+"${image_options[@]}"} \
   ${apple_options[@]+"${apple_options[@]}"} \

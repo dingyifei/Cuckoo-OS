@@ -992,6 +992,7 @@ restart_dir=out/'protocol-restart-dir'
 if selected('protocol-restart'):
     import shutil
     shutil.rmtree(restart_dir,ignore_errors=True);restart_dir.mkdir()
+test('glasses-version',['tests/GlassesVersionTests.m','GlassesVersion.m','ProtocolContext.m','ExperimentalOTA.m','ExperimentalOTAFlash.m','ExperimentalOTAGuard.m','ExperimentalOTAFeed.m'],[P],['-lz'])
 test('protocol-restart',['ProtocolRestartTests.m', 'ProtocolContext.m', 'TodoProtocol.m'],argv=[],extra=['-fmodules', '-DNSHomeDirectory=TIOTestHome'],runs=[['write',restart_dir],['read',restart_dir]])
 test('recording-exports',['RecordingExportsTests.m', 'RecordingExports.m'],argv=[],extra=['-fmodules'])
 test('firmware-export',['tests/FirmwareExportTests.m','FirmwareExport.m'],argv=[args.firmware],extra=['-fmodules','-lz'])

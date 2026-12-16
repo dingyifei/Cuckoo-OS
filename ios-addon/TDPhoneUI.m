@@ -3,6 +3,7 @@
 #import "TIOLanguage.h"
 #import "LanguageFlag.h"
 #import "TIODesign.h"
+#import "GlassesVersion.h"
 #include "knob_calibration.h"
 #include "backup_word.h"
 /* The wheel step setting moved to Glasses › Menu and wheel (MenuLayoutUI.m); this page keeps the measurements. */
@@ -13,6 +14,7 @@
 @property(nonatomic) BOOL statusOnly;
 @property(nonatomic,strong) NSTimer *timer;
 @property(nonatomic,strong) UILabel *intro;
+@property(nonatomic) TIOGlassesSystem infoSystem; /* the Strix OS the page's (i) was written for */
 @end
 enum {TDSectionStatus,TDSectionBackup,TDSectionCalibration,TDSectionCapture,TDSectionResources,TDSectionIntegrity,TDSectionCount};
 enum {TDBackupRowVerdict,TDBackupRowManifest,TDBackupRowMembers,TDBackupRowSize,TDBackupRowAdopt,TDBackupRowSpace,TDBackupRowCount};
@@ -27,7 +29,7 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
 @implementation TDPanel
 - (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.diagnosticsRuntime");
  if(!self.statusOnly)self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(share)];
- TIOAttachInfo(self,TIOText(@"hub.row.diagnosticsRuntime"),TIOText(@"backup.info"));
+ self.infoSystem=TIOGlassesSystemNow();[self attachInfo];
  UILabel *intro=[[UILabel alloc]initWithFrame:CGRectMake(20,0,320,130)];intro.numberOfLines=0;intro.font=TIODesignFont(TIODesignTextStyleFootnote);intro.adjustsFontForContentSizeCategory=YES;intro.textColor=TIODesignColor(TIODesignColorLabelSecondary);
  self.intro=intro;[self updateIntro];
  self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=90;
@@ -53,7 +55,8 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
 - (NSIndexPath *)place:(NSIndexPath *)p{NSInteger part=[self part:p.section];return [NSIndexPath indexPathForRow:self.statusOnly&&part==TDSectionStatus&&p.row>=7?p.row+1:p.row inSection:part];}
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];if(!self.statusOnly)[self.runtime query];__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak refresh];}];}
 - (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.timer invalidate];self.timer=nil;[self.run checkpoint];}
-- (void)refresh{[self.run poll];[self.runtime poll];[self updateIntro];[self.tableView reloadData];}
+- (void)attachInfo{TIOAttachInfo(self,TIOText(@"hub.row.diagnosticsRuntime"),TIOText(TIOGlassesTextKey(@"backup.info",self.infoSystem)));}
+- (void)refresh{[self.run poll];[self.runtime poll];TIOGlassesSystem system=TIOGlassesSystemNow();if(system!=self.infoSystem){self.infoSystem=system;[self attachInfo];}[self updateIntro];[self.tableView reloadData];}
 static NSString *Value(id value){return !value||value==NSNull.null?TIOText(@"未测"):[value description];}
 static NSString *Bytes(id value){return !value||value==NSNull.null?TIOText(@"未测"):[NSByteCountFormatter stringFromByteCount:[value longLongValue] countStyle:NSByteCountFormatterCountStyleMemory];}
 static NSString *RuntimeState(NSString *state){return TIOText([@"tmg4.runtime.state." stringByAppendingString:state?:@"idle"]);}

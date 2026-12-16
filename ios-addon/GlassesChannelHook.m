@@ -10,6 +10,7 @@
 #import "DisplayDiagnostics.h"
 #endif
 #import "ProtocolContext.h"
+#import "GlassesVersion.h"
 #import "TodoProtocol.h"
 #import "A2UIProbe.h"
 #import "DashboardCard.h"
@@ -185,6 +186,7 @@ static void Send(id self,SEL cmd,NSString *channel,NSData *message,id reply){
                     if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);return;
                 }
                 dispatch_async(dispatch_get_main_queue(),^{TIOProtocolObserveEvent(e);if(!features)return;TIOBrightnessObserveEvent(e);TIOA2UIObserveEvent(e);TDCObserveEvent(e);TCEObserveEvent(e);TAPObserveEvent(e);TIOSubtitleObserveEvent(e);});
+                dispatch_async(dispatch_get_main_queue(),^{TIOGlassesVersionObserveEvent(e);});   // reads a copy; the event goes on unchanged
                 if(physical)dispatch_async(dispatch_get_main_queue(),^{TIOTodoObservePhysical(physical);});
             }
         }}@catch(NSException *e){}

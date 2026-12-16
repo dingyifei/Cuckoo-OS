@@ -2,6 +2,7 @@
 #import "TIOLanguage.h"
 #import "MenuLayout.h"
 #import "ProtocolContext.h"
+#import "GlassesVersion.h"
 #import "ExperimentalOTAFlash.h"
 #import "ResearchUI.h"
 #import "TIODesign.h"
@@ -154,6 +155,8 @@ typedef NS_ENUM(NSUInteger,TIOMenuLayoutSave){TIOMenuLayoutSaveNone,TIOMenuLayou
 @property(nonatomic,weak) UIStepper *stepper;
 @property(nonatomic,copy) NSString *wheelDrawn; /* what the wheel row last showed, so a tick that changes nothing leaves it (and VoiceOver focus) alone */
 @property(nonatomic) BOOL away; /* covered by a page pushed over it (Tile order): a settled step waits until this page is back */
+@property(nonatomic,copy) TIOGlassesSystem(^system)(void); /* the Strix OS the glasses run, which picks the page's texts */
+@property(nonatomic) TIOGlassesSystem drawnSystem; /* the one the texts on the page were picked for */
 @property(nonatomic) BOOL resume; /* a step settled or cut off while away: sent once the page has read the glasses again */
 #if TIO_UI_PREVIEW
 @property(nonatomic,copy) void(^previewAction)(TIOMenuLayoutUI *page); /* the fixture's change, made once the page is on screen */
@@ -164,7 +167,7 @@ static const double CountsPerTurn=2000; /* the board estimate the items-per-turn
 static NSUInteger ValidDetent(uint32_t d){return tml_detent_valid(d)?d:0;}
 static NSString *MenuFormat(NSString *key,...){va_list args;va_start(args,key);NSString *value=[[NSString alloc]initWithFormat:TIOText(key) arguments:args];va_end(args);return value;}
 /* "5.0 items per turn": one item per D counts, about 2000 / D items per turn. */
-static NSString *PerTurn(double detent){return detent>0?MenuFormat(/*i18n:id*/@"menu.wheel.perTurn",[NSString stringWithFormat:@"%.1f",CountsPerTurn/detent]):nil;}
+static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?MenuFormat(TIOGlassesTextKey(/*i18n:id*/@"menu.wheel.perTurn",system),[NSString stringWithFormat:@"%.1f",CountsPerTurn/detent]):nil;}
 @implementation TIOMenuLayoutUI
 - (void)viewDidLoad{
  [super viewDidLoad];self.title=TIOText(@"hub.row.menuLayout");TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=90;
@@ -172,6 +175,8 @@ static NSString *PerTurn(double detent){return detent>0?MenuFormat(/*i18n:id*/@"
  if(!self.firmware)self.firmware=^NSString *{return TDGlassesFirmware();};
  if(!self.refreshCaps)self.refreshCaps=^BOOL{return TDGlassesCapsRefresh();};
  if(!self.detent)self.detent=^uint32_t{return TDGlassesDetent();};
+ if(!self.system)self.system=^TIOGlassesSystem{return TIOGlassesSystemNow();};
+ self.drawnSystem=self.system();
  self.pick=3;
  self.lens=[TIOMenuLensView new];self.lens.translatesAutoresizingMaskIntoConstraints=NO;self.lens.accessibilityIdentifier=@"layout-preview";
  self.caption=[UILabel new];self.caption.translatesAutoresizingMaskIntoConstraints=NO;self.caption.numberOfLines=0;self.caption.text=TIOText(@"tmg8.layout.previewCaption");TIODesignStyleHeaderLabel(self.caption);
@@ -182,7 +187,7 @@ static NSString *PerTurn(double detent){return detent>0?MenuFormat(/*i18n:id*/@"
  self.layoutBox=[[UIStackView alloc]initWithArrangedSubviews:@[TIODesignSegmentedChoice(self.segments,TIOText(@"tmg8.layout.header")),self.saveLine]];self.layoutBox.axis=UILayoutConstraintAxisVertical;self.layoutBox.spacing=TIOSpace2;self.layoutBox.translatesAutoresizingMaskIntoConstraints=NO;
  self.step=[[TIOKnobStep alloc]initWithLink:self.link reported:^uint32_t{typeof(self) s=weak;return s.detent?s.detent():0;} refresh:^BOOL{typeof(self) s=weak;return s.refreshCaps?s.refreshCaps():NO;} clock:^double{return NSProcessInfo.processInfo.systemUptime;}];
  self.wheelCell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
- TIOAttachInfo(self,TIOText(@"hub.row.menuLayout"),[@[TIOText(@"menu.info.layout"),TIOText(@"menu.info.wheel"),TIOText(@"menu.info.tiles")] componentsJoinedByString:@"\n\n"]);
+ TIOAttachInfo(self,TIOText(@"hub.row.menuLayout"),[self infoText]);
  /* A real background cancels the reads (Link and TileLink); refresh only if this page is back on screen. */
  self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:nil back:^{typeof(self) s=weak;if(s.tilesVisible&&s.view.window)[s refresh];}];
  [self render];[self configureWheel];
@@ -259,8 +264,16 @@ static NSString *PerTurn(double detent){return detent>0?MenuFormat(/*i18n:id*/@"
  * page's (i). */
 - (NSString *)footer{return self.link.glassesReportTMG8Caps||![self firmwareKnown]?nil:TIOText(@"menu.layout.carouselNeedsFirmware");}
 - (NSString *)layoutName:(NSUInteger)rows{return TIOText(rows==TIOMenuLensCarousel?@"tmg8.layout.seg.carousel":rows==TIOMenuLensRows2?@"tmg8.layout.seg.rows2":@"tmg8.layout.seg.rows3");}
+- (NSString *)infoText{return [@[TIOText(TIOGlassesTextKey(@"menu.info.layout",self.drawnSystem)),TIOText(TIOGlassesTextKey(@"menu.info.wheel",self.drawnSystem)),TIOText(@"menu.info.tiles")] componentsJoinedByString:@"\n\n"];}
+/* The glasses' version can become known, or lapse, with the page open: its texts follow. Not under a finger on the stepper. */
+- (void)followSystem{
+ TIOGlassesSystem system=self.system();if(system==self.drawnSystem||self.stepper.tracking)return;
+ self.drawnSystem=system;TIOAttachInfo(self,TIOText(@"hub.row.menuLayout"),[self infoText]);
+ if(self.tableView.window)[UIView performWithoutAnimation:^{[self.tableView reloadSections:[NSIndexSet indexSetWithIndex:SectionWheel] withRowAnimation:UITableViewRowAnimationNone];}];
+}
 /* Everything that follows the link, the caps bit or the selection; cheap and idempotent, so the poll may call it. */
 - (void)render{
+ [self followSystem];
  BOOL tmg8=self.link.glassesReportTMG8Caps;
  /* The caps bit arrives with the status sample, usually after the layout reply: a stored carousel was read as the 2-row grid without it, so read it again once the bit changes. */
  if(tmg8!=self.syncedCaps&&!self.link.busy)[self sync];
@@ -318,17 +331,17 @@ static NSString *PerTurn(double detent){return detent>0?MenuFormat(/*i18n:id*/@"
 - (NSString *)wheelReason{return [self firmwareKnown]?TIOKitUnavailableReason(TIOKitUnavailableNeedsFirmware):TIOText(@"menu.wheel.unread");}
 - (NSString *)wheelSignature{
  BOOL on=self.step.enabled;
- return [NSString stringWithFormat:@"%d|%d|%lu|%lu|%ld|%@",on,on&&!self.link.busy&&self.step.state!=TIOKnobStepPending,(unsigned long)[self wheelShown],(unsigned long)[self reportedDetent],(long)[self wheelSaveState],on?@"":[self wheelReason]];
+ return [NSString stringWithFormat:@"%ld|%d|%d|%lu|%lu|%ld|%@",(long)self.drawnSystem,on,on&&!self.link.busy&&self.step.state!=TIOKnobStepPending,(unsigned long)[self wheelShown],(unsigned long)[self reportedDetent],(long)[self wheelSaveState],on?@"":[self wheelReason]];
 }
 - (void)configureWheel{
  UITableViewCell *c=self.wheelCell;NSString *title=TIOText(@"menu.wheel.step");__weak typeof(self) weak=self;
- if(!self.step.enabled){TIOKitUnavailableRow(c,title,[self wheelReason]);TIOKitRowSetDetail(c,PerTurn([self reportedDetent]));self.stepper=nil;}
+ if(!self.step.enabled){TIOKitUnavailableRow(c,title,[self wheelReason]);TIOKitRowSetDetail(c,PerTurn([self reportedDetent],self.drawnSystem));self.stepper=nil;}
  else{
   UIStepper *stepper=TIOKitStepperRow(c,title,[self wheelShown],TIOLensWheelDetentMin,TIOLensWheelDetentMax,TIOLensWheelDetentStep,^NSString *(double v){return [NSString stringWithFormat:@"%.0f",v];},^(double v){[weak wheelSettled:v];});
   /* Off while the link is busy or the glasses have not answered; the status line says Sending and VoiceOver hears the row dimmed. */
   stepper.enabled=!self.link.busy&&self.step.state!=TIOKnobStepPending;
   [stepper addTarget:self action:@selector(wheelStepped:) forControlEvents:UIControlEventValueChanged];self.stepper=stepper;
-  TIOKitRowSetDetail(c,PerTurn(stepper.value)); /* the stepper's value, which is a tap that has not settled yet when there is one */
+  TIOKitRowSetDetail(c,PerTurn(stepper.value,self.drawnSystem)); /* the stepper's value, which is a tap that has not settled yet when there is one */
   [self showWheelState];
  }
  c.accessibilityIdentifier=@"knob-step";self.wheelDrawn=[self wheelSignature];
@@ -347,7 +360,7 @@ static NSString *PerTurn(double detent){return detent>0?MenuFormat(/*i18n:id*/@"
  * taps settle (wheelSettled:). */
 - (void)wheelStepped:(UIStepper *)stepper{
  if(self.step.state==TIOKnobStepPending)return;
- [self.step reset];self.announced=self.step.state;TIOKitRowSetDetail(self.wheelCell,PerTurn(stepper.value));[self showWheelState];self.wheelDrawn=[self wheelSignature];
+ [self.step reset];self.announced=self.step.state;TIOKitRowSetDetail(self.wheelCell,PerTurn(stepper.value,self.drawnSystem));[self showWheelState];self.wheelDrawn=[self wheelSignature];
 }
 - (void)wheelSettled:(double)value{
  NSUInteger d=(NSUInteger)llround(value);if(!tml_detent_valid((unsigned)d)||self.step.state==TIOKnobStepPending||!self.step.enabled)return;
@@ -368,7 +381,7 @@ static NSString *PerTurn(double detent){return detent>0?MenuFormat(/*i18n:id*/@"
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s{return s==SectionLayout?TIOText(@"tmg8.layout.header"):s==SectionWheel?TIOText(@"menu.wheel.header"):s==SectionTiles?TIOText(@"menu.tiles.header"):nil;}
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{
  if(s==SectionLayout){self.drawnFooter=[self footer];return self.drawnFooter;}
- return s==SectionWheel?TIOText(@"menu.wheel.footer"):nil;
+ return s==SectionWheel?TIOText(TIOGlassesTextKey(@"menu.wheel.footer",self.drawnSystem)):nil;
 }
 /* How many tiles the menu shows, once the tile order has been read (Tile order and visibility); Camera always shows. */
 - (NSString *)tilesShown{
@@ -634,7 +647,7 @@ UIViewController *TIOMenuLayoutPreviewController(NSString *fixture){
  }];weakLink=link;
  TIOMenuLayoutUI *(^make)(void)=^TIOMenuLayoutUI *{
   TIOMenuLayoutUI *c=[[TIOMenuLayoutUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;
-  c.firmware=^NSString *{return runtime.glassesFirmware;};c.refreshCaps=^BOOL{return [runtime query];};c.detent=^uint32_t{return runtime.glassesDetent;};return c;
+  c.firmware=^NSString *{return runtime.glassesFirmware;};c.system=^TIOGlassesSystem{return TIOGlassesSystemOld;};c.refreshCaps=^BOOL{return [runtime query];};c.detent=^uint32_t{return runtime.glassesDetent;};return c;
  };
  TIOMenuLayoutUI *c=make();
  /* The user's change, made once the page has read the glasses: 450 with the stepper, or the 2-row layout. knob-tmg9-left taps 450 and leaves before
