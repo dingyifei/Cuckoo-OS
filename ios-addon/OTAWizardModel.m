@@ -179,6 +179,13 @@ NSDictionary *TIOOTAWizardDownloadButtons(NSDictionary *snapshot) {
     return buttons;
 }
 
+NSString *TIOOTAWizardPackageNote(NSDictionary *package, NSArray<NSDictionary *> *packages) {
+    if (![package[@"kind"] isEqual:@"STOCK"]) return @"";
+    if ([package[@"otaVersion"] isEqual:@"Strix OS 1.0.6.11"]) return TIOText(@"ota.package.stockNote");
+    for (NSDictionary *p in packages) if (![p[@"kind"] isEqual:@"STOCK"]) return @"";
+    return packages.count ? TIOText(@"ota.package.stockOnlyNote") : @"";
+}
+
 NSString *TIOOTAFormatClock(NSInteger seconds) {
     NSInteger bounded = MAX(0, seconds);
     return [NSString stringWithFormat:@"%ld:%02ld", (long)(bounded / 60), (long)(bounded % 60)];

@@ -64,6 +64,12 @@ static NSString *TIOFormat(NSString *key, ...) {
     return result;
 }
 
+// What the release lists. An entry that can't be used counts as one that isn't RayNeo's, so it makes no promise.
+static NSArray<NSDictionary *> *ReleasePackages(void) {
+    NSMutableArray *all=[NSMutableArray array];
+    for (NSUInteger i=0;i<TIOOTAPackageCount();i++) [all addObject:TIOOTAPackageAt(i)?:@{}];
+    return all;
+}
 static NSString *ShortStatus(NSString *value) {
     if (!value.length) return @"";
     NSUInteger limit=[TIOUILanguage() hasPrefix:@"zh"]?20:40;
@@ -421,7 +427,7 @@ static NSString *InfoBody(void) {
 // are all still running), then the version read while Install still waits for it, then in a wire-log build "Start recording
 // at launch" while it is off. The passed checks fold into one row.
 - (NSArray<NSDictionary *> *)checkSectionsFor:(NSDictionary *)s {
-    NSMutableArray *sections=[NSMutableArray arrayWithObject:@{@"title":TIOText(@"ota.package.pick"),@"rows":@[@"picker"],@"footer":[SelectedPackage()[@"kind"] isEqual:@"STOCK"]?TIOText(@"ota.package.stockNote"):@""}];
+    NSMutableArray *sections=[NSMutableArray arrayWithObject:@{@"title":TIOText(@"ota.package.pick"),@"rows":@[@"picker"],@"footer":TIOOTAWizardPackageNote(SelectedPackage(),ReleasePackages())}];
     NSMutableArray *lasting=[NSMutableArray array];
     for (NSDictionary *stop in s[@"lastingStops"]) [lasting addObject:[@"stop." stringByAppendingString:stop[@"stop"]]];
     if (lasting.count) [sections addObject:@{@"title":TIOText(@"ota.stop.title"),@"rows":lasting}];

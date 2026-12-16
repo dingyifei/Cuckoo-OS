@@ -271,8 +271,22 @@ static void CheckRestartText(void) {
     TIOSetUILanguageOverride(@"auto");
 }
 
+// The line under the firmware choice goes by the release's entries.
+static void CheckPackageNote(void) {
+    NSDictionary *tmg = @{@"kind":@"TMG", @"otaVersion":@"Strix OS 1.0.6.11"}, *old = @{@"kind":@"STOCK", @"otaVersion":@"Strix OS 1.0.6.11"}, *new = @{@"kind":@"STOCK", @"otaVersion":@"Strix OS 1.0.7.22"};
+    NSString *backup = TIOText(@"ota.package.stockNote"), *only = TIOText(@"ota.package.stockOnlyNote");
+    assert([TIOOTAWizardPackageNote(tmg, @[tmg, old]) isEqual:@""] && [TIOOTAWizardPackageNote(old, @[tmg, old]) isEqual:backup]);
+    assert([TIOOTAWizardPackageNote(new, @[new]) isEqual:only] && ![only isEqual:backup]);
+    assert([TIOOTAWizardPackageNote(new, @[tmg, new]) isEqual:@""] && [TIOOTAWizardPackageNote(new, @[@{}, new]) isEqual:@""] && [TIOOTAWizardPackageNote(new, @[]) isEqual:@""]);
+    for (NSString *language in @[TIOLangEnglish, TIOLangChinese]) {
+        NSString *text = TIOTextForLanguage(@"ota.package.stockOnlyNote", language);
+        assert([text containsString:@"RayNeo"] && [text containsString:@"TMG26"] && [TIOTextForLanguage(@"ota.install.confirm.message", language) containsString:@"80"]);
+    }
+}
+
 int main(void) {
     @autoreleasepool {
+        CheckPackageNote();
         CheckStops();
         CheckLastingStops();
         CheckRecordAtLaunch();

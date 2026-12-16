@@ -1474,6 +1474,7 @@ static const TIOStringRow Rows[]={
     {"ota.package.pick","Firmware to install","要安装的固件"},
     {"ota.package.stockName","Stock %@","原厂 %@"},
     {"ota.package.stockNote","Replaces the recovery backup that the move to 1.0.7.22 needs.","会替换升级到 1.0.7.22 所需的恢复备份。"},
+    {"ota.package.stockOnlyNote","This build holds only RayNeo's firmware and no TMG, so there is no way back to Cuckoo OS in it. The recovery backup on the glasses stays TMG26's.","此安装包只含 RayNeo 原厂固件，不含 TMG，因此无法用它恢复 咕咕OS 固件。眼镜上的恢复备份仍是 TMG26 的。"},
     {"ota.package.unknown","Unknown firmware package; nothing changed.","未知固件包；未做更改。"},
     {"ota.passed.hide","Hide","收起"},
     {"ota.passed.many","%ld checks passed","%ld 项检查已通过"},
