@@ -34,7 +34,7 @@ FOUNDATION_EXPORT NSURL *TMITunesSearchURL(NSString *title,NSString *artist,NSSt
 /* An artwork URL the phone will download: https on mzstatic.com or a subdomain, port 443, no user, password or fragment. */
 FOUNDATION_EXPORT BOOL TMITunesArtAllowed(NSURL *url);
 /* A search answer's usable results, in Apple's order: @{title, artist, album (strings), duration_ms (NSNumber, 0 unknown),
- * art (NSURL, artworkUrl100, allowed)}. A result that is not a song, or has no title, artist or allowed artwork, is left out.
+ * art (NSURL, artworkUrl100, allowed), compilation (BOOL: the album is credited to somebody else, "Various Artists" mostly)}. A result that is not a song, or has no title, artist or allowed artwork, is left out.
  * nil when the body is not a search answer (not JSON, or no results array). */
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TMITunesCandidates(NSData *body);
 /* The artwork of the candidate that is the song, or nil. song: title, artist, album, duration_ms, truncated (TMN_TRUNC_*).
@@ -45,8 +45,9 @@ FOUNDATION_EXPORT NSArray<NSDictionary *> *TMITunesCandidates(NSData *body);
  *   one is too or is named in a feat./ft./featuring/with part of the candidate's title ("Drake, WizKid" takes "Drake" with
  *   "One Dance (feat. Wizkid & Kyla)"); a second artist the candidate names nowhere gets no cover; in a cut field the last
  *   one needs only to start a name;
- * - and the folded albums are equal (a cut album: a start), or both durations are known and within 2 s.
- * Several pass: an album match first, then the smallest duration gap, then Apple's order. A song with no title or artist,
+ * - and the folded albums are equal (a cut album: a start), or both durations are known and within 2 s. A compilation needs the
+ *   album match, unless the song names no album.
+ * Several pass: an album match first, then an album of the artist's own, then the smallest duration gap, then Apple's order. A song with no title or artist,
  * or with neither a duration nor an album, gets nil. */
 FOUNDATION_EXPORT NSURL *TMITunesPick(NSArray<NSDictionary *> *candidates,NSDictionary *song);
 

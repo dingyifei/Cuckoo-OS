@@ -160,6 +160,17 @@ static void Parse(const char *dir){
  CHECK([Tag(TMITunesPick(found,Song(@"Morning Signal",@"Example Artist",@"First Album",201400,0))) isEqual:@"a1"]);
  NSArray *empty=TMITunesCandidates([NSData dataWithContentsOfFile:[root stringByAppendingPathComponent:@"search_empty.json"]]);
  CHECK(empty&&!empty.count&&!TMITunesPick(empty,Song(@"Morning Signal",@"Example Artist",@"First Album",201000,0)));
+ // A collection of many artists is marked: its album has an artist of its own who is none of the song's. Such a cover is taken only
+ // for its own album, or, after the artist's own ones, for a song that names no album.
+ NSDictionary *(^album)(NSString *,NSString *,int,NSString *)=^NSDictionary *(NSString *owner,NSString *name,int ms,NSString *tag){
+  NSMutableDictionary *r=[@{@"kind":@"song",@"trackName":@"Morning Signal",@"artistName":@"Example Artist & Guest Singer",@"collectionName":name,@"trackTimeMillis":@(ms),@"artworkUrl100":ArtURL(tag)} mutableCopy];
+  if(owner)r[@"collectionArtistName"]=owner;return r;};
+ NSArray *marked=TMITunesCandidates([NSJSONSerialization dataWithJSONObject:@{@"results":@[album(@"Various Artists",@"Hits 100",201000,@"hits"),album(@"Example Artist",@"First Album",201900,@"own"),album(nil,@"Other Album",202500,@"plain")]} options:0 error:nil]);
+ CHECK([[marked valueForKey:@"compilation"] isEqual:(@[@YES,@NO,@NO])]);
+ CHECK([Pick(marked,Song(@"Morning Signal",@"Example Artist",@"Unlisted Album",201000,0)) isEqual:@"own"]);   // not the collection, though its length is closer
+ CHECK(!Pick(@[marked[0]],Song(@"Morning Signal",@"Example Artist",@"Unlisted Album",201000,0)));
+ CHECK([Pick(marked,Song(@"Morning Signal",@"Example Artist",@"Hits 100",201000,0)) isEqual:@"hits"]);
+ CHECK([Pick(marked,Song(@"Morning Signal",@"Example Artist",@"",201000,0)) isEqual:@"own"]&&[Pick(@[marked[0]],Song(@"Morning Signal",@"Example Artist",@"",201000,0)) isEqual:@"hits"]);
  CHECK(!TMITunesCandidates([@"<html>busy</html>" dataUsingEncoding:NSUTF8StringEncoding])&&!TMITunesCandidates([@"[1,2]" dataUsingEncoding:NSUTF8StringEncoding])&&
        !TMITunesCandidates([@"{\"results\":7}" dataUsingEncoding:NSUTF8StringEncoding])&&!TMITunesCandidates(NSData.data)&&!TMITunesCandidates(nil));
  for(NSString *bad in @[@"http://is1-ssl.mzstatic.com/a.jpg",@"https://images.example.com/a.jpg",@"https://mzstatic.com.example.net/a.jpg",@"https://is1.mzstatic.com:8443/a.jpg",

@@ -166,7 +166,10 @@ NSArray<NSDictionary *> *TMITunesCandidates(NSData *body){
   NSURL *url=art.length&&art.length<=2048?[NSURL URLWithString:art]:nil;
   if(!title.length||!artist.length||!TMITunesArtAllowed(url))continue;
   double ms=[r[@"trackTimeMillis"] isKindOfClass:NSNumber.class]?[r[@"trackTimeMillis"] doubleValue]:0;if(!isfinite(ms)||ms<0||ms>86400000)ms=0;
-  [out addObject:@{@"title":title,@"artist":artist,@"album":Trim(r[@"collectionName"]),@"duration_ms":@((uint32_t)ms),@"art":url}];
+  // Apple names the album's artist only when it is not the song's. One that shares no name with it made a collection of many artists.
+  NSString *owner=Trim(r[@"collectionArtistName"]);
+  BOOL compilation=owner.length&&![[NSSet setWithArray:TMCoverArtists(owner)] intersectsSet:[NSSet setWithArray:TMCoverArtists(artist)]];
+  [out addObject:@{@"compilation":@(compilation),@"title":title,@"artist":artist,@"album":Trim(r[@"collectionName"]),@"duration_ms":@((uint32_t)ms),@"art":url}];
  }
  return out;
 }
@@ -212,7 +215,7 @@ NSURL *TMITunesPick(NSArray<NSDictionary *> *candidates,NSDictionary *song){
  BOOL stripped=NO;NSString *title=Fold(song[@"title"],NO,&stripped,(cut&TMN_TRUNC_TITLE)!=0),*titleTags=TMCoverFold(song[@"title"],YES),*album=TMCoverFold(song[@"album"],NO);
  NSArray<NSString *> *artists=TMCoverArtists(song[@"artist"]);NSString *artistField=TMCoverFold(song[@"artist"],YES);double duration=Number(song[@"duration_ms"]);
  if(!title.length||!artists.count||(!duration&&!album.length))return nil;
- NSURL *best;BOOL bestAlbum=NO;double bestGap=INFINITY;
+ NSURL *best;BOOL bestAlbum=NO,bestOwn=NO;double bestGap=INFINITY;
  for(NSDictionary *c in [candidates isKindOfClass:NSArray.class]?candidates:@[]){
   if(![c isKindOfClass:NSDictionary.class]||![c[@"art"] isKindOfClass:NSURL.class])continue;
   NSString *candidateTitle=TMCoverFold(c[@"title"],NO);
@@ -226,8 +229,9 @@ NSURL *TMITunesPick(NSArray<NSDictionary *> *candidates,NSDictionary *song){
   NSString *candidateAlbum=TMCoverFold(c[@"album"],NO);
   BOOL albumOK=album.length&&candidateAlbum.length&&((cut&TMN_TRUNC_ALBUM)?[candidateAlbum hasPrefix:album]:[candidateAlbum isEqual:album]);
   double length=Number(c[@"duration_ms"]),gap=duration&&length?fabs(duration-length):INFINITY;
-  if(!albumOK&&!(gap<=2000))continue;
-  if(!best||(albumOK&&!bestAlbum)||(albumOK==bestAlbum&&gap<bestGap)){best=c[@"art"];bestAlbum=albumOK;bestGap=gap;}
+  BOOL own=![c[@"compilation"] boolValue];
+  if(!albumOK&&(!(gap<=2000)||(!own&&album.length)))continue;   // a hits collection's cover is not the one of the album that plays
+  if(!best||(albumOK&&!bestAlbum)||(albumOK==bestAlbum&&((own&&!bestOwn)||(own==bestOwn&&gap<bestGap)))){best=c[@"art"];bestAlbum=albumOK;bestOwn=own;bestGap=gap;}
  }
  return TMITunesArtAllowed(best)?best:nil;
 }
