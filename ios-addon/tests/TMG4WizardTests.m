@@ -45,10 +45,11 @@ static void Holds(TIOInstallerStand stand,TIOOTACheck check,NSInteger tap,NSStri
  NSDictionary *s=Snapshot(YES);NSString *text=TIOText(key);NSError *e=nil;assert(text.length&&![text isEqual:key]&&TIOInstallerCheckStand()==stand&&[s[@"installerNeeded"]boolValue]&&[s[@"installer"]intValue]==check&&[s[@"installerTap"]intValue]==tap&&[s[@"installerText"] isEqual:text]);
  assert([s[@"canContinueFromCheck"]boolValue]&&![s[@"canAuthorize"]boolValue]&&!TIOOTAFlashAuthorize(&e)&&[e.localizedDescription isEqual:text]&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
 }
-static void Link(NSString *type,id connected){NSMutableDictionary *d=[@{@"id":@"fixture-peer"} mutableCopy];d[@"isConnected"]=connected;TIOOTAFlashObserveLink(@{@"eventType":type,@"device":d});}
+static void Link(NSString *type,id connected){NSMutableDictionary *d=[@{@"id":@"fixture-peer"} mutableCopy];d[@"isConnected"]=connected;TIOOTAFlashObserveLink(@{@"eventType":type,@"newState":[connected isEqual:@YES]?@"authSuccess":@"disconnected",@"device":d});}
 static void Says(NSString *type,NSString *word){TIOOTAFlashObserveLink(@{@"eventType":type,@"newState":word,@"device":@{@"id":@"fixture-peer",@"isConnected":@YES}});}
 static void State(NSString *word){Says(@"bleStateChanged",word);}
-static NSArray *Words(void){return @[@"disconnected",@"connectFail",@"interrupted",@"interrupt",@"connectTimeOut",@"authFailed",@"authInterrupt",@"connecting",@"connected"];}
+// Every word RayNeo AI 1.0.37 knows but "authSuccess", spelled as it spells them, and one nobody knows.
+static NSArray *Words(void){return @[@"disconnected",@"connectFail",@"interrupt",@"connectTimeout",@"connectTimeoutMax",@"clientReady",@"authIng",@"authFailed",@"authInterrupt",@"connecting",@"connected",@"anything"];}
 // Only glasses that said on this connection that they run exactly 1.0.7.22 are not asked.
 static void Spared(NSString *version){
  NSDictionary *stock=@{@"kind":@"STOCK",@"otaVersion":@"Strix OS 1.0.7.22"},*older=@{@"kind":@"STOCK",@"otaVersion":@"Strix OS 1.0.6.11"},*ours=@{@"kind":@"TMG",@"otaVersion":@"Strix OS 1.0.7.22"};
@@ -64,7 +65,9 @@ static void Spared(NSString *version){
  }
  for(NSString *word in Words()){State(word);assert(Needed());Observe(version,YES,@"fixture-peer");assert(!Needed());}
  for(NSString *word in Words()){Says(@"mfiStateChanged",word);assert(!Needed());}   // MFi comes and goes while BLE carries the link
- for(NSString *word in @[@"authSuccess",@"anything"]){State(word);assert(!Needed());}
+ State(@"authSuccess");assert(!Needed());
+ for(id word in @[NSNull.null,@7]){TIOOTAFlashObserveLink(@{@"eventType":@"bleStateChanged",@"newState":word,@"device":@{@"id":@"fixture-peer",@"isConnected":@YES}});assert(Needed());Observe(version,YES,@"fixture-peer");}
+ TIOOTAFlashObserveLink(@{@"eventType":@"bleStateChanged",@"device":@{@"id":@"fixture-peer",@"isConnected":@YES}});assert(Needed());Observe(version,YES,@"fixture-peer");assert(!Needed());   // no word
 }
 static void Installer(void){
  if(!Needed()){assert(![Snapshot(YES)[@"installerNeeded"]boolValue]&&[Snapshot(YES)[@"canAuthorize"]boolValue]);return;}
