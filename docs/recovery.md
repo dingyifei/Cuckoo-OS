@@ -58,7 +58,7 @@ They are the same as in [OTA.md](../ios-addon/OTA.md#three-rules) and hold for e
 >
 > **Five presses and a hold is the factory reset.** Never do it folded. Afterwards they may restart once or twice more by themselves; leave them alone. If holding does nothing, stop and tell us.
 
-On our 1.0.6.11 builds the hold takes about 10 seconds. Nobody has measured it on 1.0.7.22. If nothing has happened after 20 seconds (our choice), let go: that counts as "does nothing".
+On our builds for Strix OS 1.0.6.11 the hold takes about 10 seconds. Nobody has measured it on newer versions. If nothing has happened after 20 seconds (our choice), let go: that counts as "does nothing".
 
 ### Rule 2: after every flash
 
@@ -71,7 +71,8 @@ A dark display is normal. To look, press the knob once, briefly, and wait 5 seco
 
 | The glasses show | What you do |
 |---|---|
-| **Anything that stays:** home screen, PIN screen, "Update Failed", a logo, a small pair of glasses | **No restart, no new flash.** Photograph it, export the log, tell us |
+| Home screen, PIN screen, "Update Failed", or any other page | **No restart, no new flash.** Photograph it, export the log, tell us |
+| **A logo or a small pair of glasses that stays** | No restart, no new flash. **Tell us at once. Don't wait it out:** an empty battery acts like a restart |
 | They restart again and again: more than three times after the first restart (our choice) | Film it, tell us |
 | **Nothing, after both presses** | **First leave the knob alone for at least one full minute. Then** restart them **once** by rule 1. Wait another 30 minutes. Still not reconnected: stop, no second restart, tell us |
 
