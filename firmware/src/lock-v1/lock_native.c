@@ -604,6 +604,8 @@ int lock_hook_muse_start(void *recorder,unsigned type,void *callback){
  if(lock_refuse_can_wakeup()){TR("[TurboLock] muse start refused");return 0;}
  return stock_recorder_start(recorder,type,callback);
 }
+/* The assistant's second recorder, at its one call (lock_stock.h): the same answer as the gate on the first, openRecorder. */
+void lock_hook_normal_recorder(void){if(!lock_refuse_open_recorder())stock_normal_recorder();}
 /* screen_state_update(new_state, source), with the screen controller mutex held. It reads the lock's bytes, the PMU
  * clock and stock's fold state (MonitorManager getter, the input monitor's hall read, which logs), writes gate_fold_s and
  * lock_request, and calls no screen, nav or LVGL function. */

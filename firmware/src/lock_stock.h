@@ -90,6 +90,13 @@ extern void stock_muse_mic_stop(void);
    users keep stock's. A refusal returns 0: stock then ends the turn with its "request failed" error and frees the callback. */
 extern int stock_recorder_start(void *recorder, unsigned type, void *callback);
 int lock_hook_muse_start(void *recorder, unsigned type, void *callback);
+/* The assistant's second recorder, AudioAdapter openNormalRecorder: stock's "recorder start" takes it instead of openRecorder
+   when the wake word's recorder is not in use, and its sound goes to the phone without openRecorder's flag. It also takes
+   over a recorder that already runs. lock_hook_normal_recorder stands at its one call, in the assistant's state machine
+   (any thread; the result is unused, as openRecorder's is), and refuses as the gate on openRecorder does. Stock has the
+   assistant in its mute state while locked, which returns before both; this call is for the times when it has not. */
+extern void stock_normal_recorder(void);
+void lock_hook_normal_recorder(void);
 /* Runs with the screen controller mutex held: read lock state only, never call a screen or nav function. */
 bool lock_refuse_screen(uint32_t new_state, uint32_t source);
 /* Entry of the factory-reset worker (LVGL timer callback, UI thread). Stock arms it only after the ERPC reset reported

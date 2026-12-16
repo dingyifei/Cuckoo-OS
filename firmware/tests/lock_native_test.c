@@ -100,6 +100,8 @@ void stock_muse_mic_stop(void){
  muse_mic=false;if(muse_state==MUSE_FINISHING){muse_sent++;muse_state=MUSE_ON_PHONE;}
 }
 int stock_recorder_start(void *recorder,unsigned type,void *callback){assert(recorder==&muse_adapter&&type==6&&callback==&muse_sink);recorder_starts++;return recorder_result;}
+/* The assistant's second recorder (openNormalRecorder). */
+static int normal_opens;void stock_normal_recorder(void){normal_opens++;}
 /* The wheel topic: queued x values served as 16-byte records; topic_script, when set, answers instead (a scripted result per
  * read: -1, 0, a short or malformed length). */
 static int topic_reads;static int (*topic_script)(int,void *,size_t);
@@ -335,9 +337,28 @@ static void test_muse(void){
  muse_spy=NULL;muse_state=MUSE_NONE;muse_mic=false;
 }
 
+/* The assistant's second recorder opens exactly when the first one may: never while locked, on every way to lock. */
+static bool normal_recorder(void){int n=normal_opens;lock_hook_normal_recorder();assert(normal_opens==n||normal_opens==n+1);return normal_opens!=n;}
+static void test_normal_recorder(void){
+ TLKCommand pin={.pin={2,0,0,5}};
+ reset_world(false);LockCtl *c=boot();assert(c->svc.lock.state==TLK_OFF&&normal_recorder());
+ (void)op(TLK_OP_SET_PIN,&pin);assert(normal_recorder());
+ (void)op(TLK_OP_LOCK_NOW,NULL);assert(c->svc.lock.state==TLK_DARK&&!normal_recorder());
+ key(TIO_STOCK_KEY_CONFIRM);assert(c->svc.lock.state==TLK_ENTRY&&!normal_recorder());
+ (void)unlock();assert(normal_recorder());
+ /* The idle time has passed with the screen off: refused before the lock, which the next tick takes. */
+ screen=false;do_tick();assert(normal_recorder());pmu+=300;assert(!normal_recorder()&&c->svc.lock.state==TLK_UNLOCKED);do_tick();assert(c->svc.lock.state==TLK_DARK&&!normal_recorder());
+ /* Locked by the fold rule and folded again: stock's own switch-off is not needed for the refusal. */
+ (void)unlock();folded=true;screen=false;do_tick();pmu+=300;folded=false;do_tick();assert(c->svc.lock.state==TLK_DARK);folded=true;do_tick();assert(!normal_recorder());
+ /* A start that locks, and no lock state yet: refused in the first minute only. */
+ reset_world(true);c=boot();assert(c->svc.lock.state==TLK_DARK&&!normal_recorder());
+ reset_world(true);ms=5000;assert(!normal_recorder());ms=PENDING_UNTIL_MS;assert(normal_recorder());
+}
+
 int main(void){
  test_recall_end();
  test_muse();
+ test_normal_recorder();
  const uint8_t PIN[4]={2,0,0,5},BAD[4]={1,1,1,1};
  /* 1. No lock file (an upgrade from TMG12): Off, nothing is touched, every key and knob step reaches stock. */
  reset_world(false);LockCtl *c=boot();
@@ -647,5 +668,5 @@ int main(void){
   int b=media_boots;for(int i=0;i<3;i++){memset(lv_data,0,sizeof lv_data);lock_hook_key_read(NULL,lv_data);assert(!lock_anchor_any());}
   assert(media_boots==b+3&&media_made==3&&media_freed==3);for(unsigned i=0;i<media_made;i++)assert(!media_blocks[i]);
   timer_fail=false;media_alloc=false;memalign_hook=NULL;free_hook=NULL;media_made=media_freed=0;reset_world(true);}
- puts("PASS lock_native: boot off/locked/damaged, a running Live Rewind ended once per lock (phone, idle, fold, boot) after the gates and the dark panel, a running or waiting Muse voice turn cancelled the same way and none started while locked, the Live Rewind trigger gate and the knob idle lock before stock's read, key consume-and-drop with 0x3d/0x44 to stock, knob drain, PIN entry and notice, idle and fold locks via the screen gate, clock faults, phone ops and gates, anchor repair, reboot during a delay, factory reset clear, cover backstop, view opened after the cover layout, early start, stale key not an event, boot from the first LVGL-thread call, Pending until the first mounted read (late mount locked/Off, never mounted, phone while Pending, no re-entry), gates refuse with no lock in the first minute, factory reset with a failed bank, first-press grace on the PIN screen, the phone's Unlocked lights the panel, head motion (MOTION_ON sent fire-and-forget or refused, motion seen as use only while on), wake lock taken once per lit lock screen and released on every way out, cover raised over the focus-mode overlay only, failure notice dark after its untouched time and shown again at the next press");
+ puts("PASS lock_native: boot off/locked/damaged, a running Live Rewind ended once per lock (phone, idle, fold, boot) after the gates and the dark panel, a running or waiting Muse voice turn cancelled the same way and none started while locked, the assistant's second recorder refused as its first, the Live Rewind trigger gate and the knob idle lock before stock's read, key consume-and-drop with 0x3d/0x44 to stock, knob drain, PIN entry and notice, idle and fold locks via the screen gate, clock faults, phone ops and gates, anchor repair, reboot during a delay, factory reset clear, cover backstop, view opened after the cover layout, early start, stale key not an event, boot from the first LVGL-thread call, Pending until the first mounted read (late mount locked/Off, never mounted, phone while Pending, no re-entry), gates refuse with no lock in the first minute, factory reset with a failed bank, first-press grace on the PIN screen, the phone's Unlocked lights the panel, head motion (MOTION_ON sent fire-and-forget or refused, motion seen as use only while on), wake lock taken once per lit lock screen and released on every way out, cover raised over the focus-mode overlay only, failure notice dark after its untouched time and shown again at the next press");
 }
