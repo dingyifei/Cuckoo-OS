@@ -1,6 +1,6 @@
 # Cuckoo OS firmware
 
-> **EMU-ONLY-P723B: emulator only, not for any device.** This 1.0.7.22 port uses the TMG25 controls and Do Not Disturb overlay. It has no Bluetooth-core module and no head-motion support. The 1.0.7.22 newOnly block has 54 link.ld rows and 19 edits out of 46 total edits. It also holds the flash copy and the backup status word of TMG26, the Live Rewind lock rule, and the rule that locking ends a Muse voice turn; its main firmware has 10,138,248 bytes, so 101,752 of the 10,240,000 allowed are free. The release notes below describe the 1.0.6.11 base, not this emulator image.
+> **EMU-ONLY-P723C: emulator only, not for any device.** This 1.0.7.22 port uses the TMG25 controls and Do Not Disturb overlay. It has no Bluetooth-core module and no head-motion support. The 1.0.7.22 newOnly block has 54 link.ld rows and 19 edits out of 46 total edits. It also holds the flash copy and the backup status word of TMG26, the Live Rewind lock rule, and the rule that locking ends a Muse voice turn; its size is written after the repin. The release notes below describe the 1.0.6.11 base, not this emulator image.
 
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
