@@ -59,7 +59,8 @@ FOUNDATION_EXPORT BOOL TIOWireLogKeyIsSensitive(NSString *key);
 FOUNDATION_EXPORT NSArray<NSString *> *TIOWireLogIdentifierNames(void);
 // user_<digits> -> user_<n>, and app container UUIDs in paths -> <uuid>. Applied to every recorded string.
 FOUNDATION_EXPORT NSString *TIOWireLogScrubIdentifiers(NSString *s);
-// Glasses protocol frames keep their payload/data bytes in full (up to 64 KiB): rayneonet_sendMessage calls and
+// An update message (business 9) that carries a piece of a firmware file keeps the piece's name, start, size and SHA-256,
+// never its bytes. Other glasses protocol frames keep their payload/data bytes in full (up to 64 KiB): rayneonet_sendMessage calls and
 // their replies on a rayneo bridge channel, and receive events on the rayneonet event channel. Every other byte
 // field is written as length, SHA-256 and the first 32 bytes.
 // Exception, everywhere: a "set PIN" lock record is written as its kind, request number and length, and a "TLK:" record

@@ -352,6 +352,8 @@ static NSData *CapturedEvent(NSData *payload) {
     return d;
 }
 static NSData *Bytes300(void);
+static NSData *UpdateFrame(unsigned type, NSString *json, NSData *file);
+static NSData *ListFrame(void);
 static NSString *HexOf(NSData *d);
 static BOOL IsFull(NSDictionary *b, NSData *d);
 static void TestSpecFixtures(void) {
@@ -379,7 +381,7 @@ static void TestSpecFixtures(void) {
     assert([TIOWireLogDecodeMessage([NSData dataWithBytes:"\x00\x0c\x01\x06\x01k\x03\x01\x00\x00\x00" length:11], YES)[@"codec"] isEqual:@"raw"]);
 
     // The captured rayneonet receive event decodes as an envelope, on its own and through the recorder.
-    NSData *frame = Bytes300(), *event = CapturedEvent(frame);
+    NSData *frame = ListFrame(), *event = CapturedEvent(frame);
     assert([HexOf([event subdataWithRange:NSMakeRange(0, 32)]) isEqualToString:@"000d0207096576656e745479706507126d65737361676553656e645375636365"]);
     NSDictionary *e = TIOWireLogDecodeMessage(event, YES);
     assert([e[@"codec"] isEqual:@"envelope"] && [e[@"value"][@"eventType"] isEqual:@"messageSendSuccess"] && [e[@"value"][@"message"][@"businessId"] isEqual:@9]);
@@ -803,7 +805,7 @@ static void TestNewerShapes(void) {
     ((void (^)(id))wrapped)(@{@"type": @"send_success", @"result": [RayneoSendResult new], @"lost": @[]});
     ((void (^)(id))wrapped)(@{@"type": @"send_error", @"code": @-3}); // a second answer is forwarded, recorded once
     // Events: a new event type, a pigeon value (custom type 0x80) inside an envelope, a cut envelope, and garbage.
-    NSData *received = Envelope(@{@"eventType": @"received", @"message": @{@"businessId": @265, @"seq": @1, @"payload": [NSData dataWithBytes:"\xff" length:1]}});
+    NSData *received = Envelope(@{@"eventType": @"received", @"message": @{@"businessId": @276, @"seq": @1, @"payload": [NSData dataWithBytes:"\xff" length:1]}});
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet_event", received);
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet_event", [NSData dataWithBytes:"\x00\x0d\x01\x07\x01k\x80\x00" length:8]);
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet_event", [received subdataWithRange:NSMakeRange(0, received.length - 3)]);
@@ -912,17 +914,31 @@ static void TestMainThreadHop(void) {
 // Glasses protocol frames are recorded in full; the same bytes anywhere else keep only head + SHA-256 + len.
 static NSData *Bytes300(void) { NSMutableData *d = [NSMutableData dataWithLength:300]; for (int i = 0; i < 300; i++) ((uint8_t *)d.mutableBytes)[i] = (uint8_t)(i * 7 + 1); return d; }
 static NSString *HexOf(NSData *d) { NSMutableString *s = [NSMutableString new]; const uint8_t *p = d.bytes; for (NSUInteger i = 0; i < d.length; i++) [s appendFormat:@"%02x", p[i]]; return s; }
+static void AppendVar(NSMutableData *d, uint64_t v) { do { uint8_t b = v & 127; v >>= 7; if (v) b |= 128; [d appendBytes:&b length:1]; } while (v); }
+// An update message (business 9) as the app and the glasses build it: 1 version, 2 type, 3 JSON, 4 file bytes.
+static NSData *UpdateFrame(unsigned type, NSString *json, NSData *file) {
+    NSMutableData *d = [NSMutableData new]; NSData *j = [json dataUsingEncoding:NSUTF8StringEncoding];
+    AppendVar(d, 8); AppendVar(d, 1); AppendVar(d, 16); AppendVar(d, type);
+    if (j) { AppendVar(d, 26); AppendVar(d, j.length); [d appendData:j]; }
+    if (file) { AppendVar(d, 34); AppendVar(d, file.length); [d appendData:file]; }
+    return d;
+}
+// Type 6, the list of files (made up), longer than 254 bytes.
+static NSData *ListFrame(void) {
+    NSMutableArray *a = [NSMutableArray new]; for (int i = 0; i < 8; i++) [a addObject:[NSString stringWithFormat:@"{\"name\":\"made-up-%d.bin\",\"size\":%d}", i, 1000 + i]];
+    return UpdateFrame(6, [NSString stringWithFormat:@"[%@]", [a componentsJoinedByString:@","]], nil);
+}
 static BOOL IsFull(NSDictionary *b, NSData *d) { return [b[@"$hex"] isEqualToString:HexOf(d)] && [b[@"len"] isEqual:@(d.length)] && !b[@"truncated"] && [b[@"sha256"] isEqualToString:SHA(d)]; }
 static BOOL IsHead(NSDictionary *b, NSData *d) { return [b[@"$hex"] isEqualToString:HexOf([d subdataWithRange:NSMakeRange(0, 32)])] && [b[@"len"] isEqual:@(d.length)] && [b[@"truncated"] boolValue] && [b[@"sha256"] isEqualToString:SHA(d)]; }
 static void TestProtocolBytes(void) {
-    NSData *frame = Bytes300();
+    NSData *frame = ListFrame();
     assert(TIOWireLogIsProtocolCall(@"com.rayneo/sdk", @"rayneonet_sendMessage") && !TIOWireLogIsProtocolCall(@"com.rayneo/sdk", @"rayneonet_sendFile"));
     assert(!TIOWireLogIsProtocolCall(@"com.example/sdk", @"rayneonet_sendMessage") && !TIOWireLogIsProtocolCall(@"rayneo/account/login", @"rayneonet_sendMessage"));
     assert(TIOWireLogIsProtocolEventChannel(@"com.rayneo/sdk/rayneonet") && !TIOWireLogIsProtocolEventChannel(@"rayneo_venus_sdk_plugin/asr"));
     NSURL *dir = TempDir();
     Fresh(dir, 0, 0);
     TIOWireLogStart();
-    // 1. A business-9 sendMessage with a 300-byte payload, and its reply with a 300-byte data field: in full.
+    // 1. A business-9 sendMessage with the list of files as payload, and its reply with the same data field: in full.
     FlutterMethodCall *call = [FlutterMethodCall new]; call.method = @"rayneonet_sendMessage";
     call.arguments = @{@"businessId": @9, @"deviceId": @"AA:BB:CC:DD:EE:FF", @"payload": frame};
     ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, ^(__unused id v) {}))(@{@"success": @YES, @"data": frame, @"blob": frame});
@@ -1288,6 +1304,58 @@ static void TestAppIdentityShape(void) {
     assert([TIOWireLogJSON(noDigits) isEqualToString:noDigits]);
 }
 
+static NSString *AllText(void) {
+    NSString *all = @"";
+    for (NSURL *u in TIOWireLogFiles()) all = [all stringByAppendingString:[NSString stringWithContentsOfURL:u encoding:NSUTF8StringEncoding error:nil]];
+    return all;
+}
+// Firmware pieces: name, start, size and SHA-256 on every path, never the bytes (not even the 32 that other fields keep).
+// The file bytes here are made up. This fails when a piece is written like another glasses frame.
+static void TestFirmwarePieces(void) {
+    NSData *file = Bytes300();
+    NSString *json = @"{\"Name\":\"made-up.bin\",\"Start\":51200,\"Size\":300}";
+    NSData *piece = UpdateFrame(7, json, file);
+    BOOL (^isPiece)(NSDictionary *) = ^BOOL(NSDictionary *b) {
+        return [b isEqual:@{@"$update": @7, @"name": @"made-up.bin", @"start": @51200, @"size": @300, @"bytes": @300, @"len": @(piece.length), @"sha256": SHA(file)}];
+    };
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    id (^send)(id, id, id) = ^id(id business, id payload, id reply) {
+        FlutterMethodCall *call = [FlutterMethodCall new]; call.method = @"rayneonet_sendMessage"; call.arguments = @{@"businessId": business, @"payload": payload};
+        id wrapped = TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, ^(__unused id v) {});
+        TIOWireLogBridgeForwarded(wrapped, call);
+        ((void (^)(id))wrapped)(reply); return nil;
+    };
+    FlutterStandardTypedData *typed = [FlutterStandardTypedData new]; typed.data = piece; typed.type = 0;
+    NSMutableArray *numbers = [NSMutableArray new]; for (NSUInteger i = 0; i < file.length; i++) [numbers addObject:@(((const uint8_t *)file.bytes)[i])];
+    NSMutableData *cut = [[piece subdataWithRange:NSMakeRange(0, piece.length - 1)] mutableCopy], *unknown = [piece mutableCopy]; AppendVar(unknown, 56); AppendVar(unknown, 1);
+    send(@9, piece, @{@"success": @YES, @"data": piece, @"blob": piece});      // call, forwarded, result
+    send(@265, typed, piece);                                                  // 265 goes out as 9; the reply is the piece itself
+    for (id odd in @[cut, unknown, file, numbers, [file base64EncodedStringWithOptions:0]]) send(@9, odd, @{@"success": @NO});
+    NSDictionary *event = @{@"eventType": @"messageSendSuccess", @"message": @{@"businessId": @9, @"payload": piece}};   // the plugin repeats what was sent
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(event));
+    TIOWireLogNativeToDart(@"rayneo_venus_sdk_plugin/asr", Envelope(event));
+    void (^h)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"com.rayneo/other", ^(NSData *m, void (^reply)(NSData *)) { reply(Envelope(@YES)); });
+    h(MethodCall(@"rayneonet_sendMessage", @{@"businessId": @9, @"payload": piece}), ^(__unused NSData *r) {});
+    // Everything else of an update stays readable: the same type without file bytes, and the list of files.
+    NSData *plain = UpdateFrame(7, @"{\"Result\":0}", nil), *list = ListFrame();
+    send(@9, plain, nil); send(@9, list, @{@"data": plain});
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == 31);
+    assert(isPiece(r[0][@"arguments"][@"payload"]) && isPiece(r[1][@"arguments"][@"payload"]) && isPiece(r[2][@"value"][@"data"]) && isPiece(r[2][@"value"][@"blob"]) && [r[2][@"value"][@"success"] isEqual:@YES]);
+    assert(isPiece(r[3][@"arguments"][@"payload"]) && isPiece(r[4][@"arguments"][@"payload"]) && isPiece(r[5][@"value"]));
+    NSArray<NSData *> *oddBytes = @[cut, unknown, file];
+    for (NSUInteger i = 0; i < 3; i++) assert([r[6 + 3 * i][@"arguments"][@"payload"] isEqual:(@{@"$update": @"unreadable", @"len": @(oddBytes[i].length), @"sha256": SHA(oddBytes[i])})]);
+    assert([r[15][@"arguments"][@"payload"] isEqual:@"<redacted len=300>"] && [r[18][@"arguments"][@"payload"] isEqual:@"<redacted len=400>"]);
+    assert(isPiece(r[21][@"value"][@"message"][@"payload"]) && isPiece(r[22][@"value"][@"message"][@"payload"]));
+    NSUInteger other = [r[23][@"dir"] isEqual:@"d2n.call"] ? 23 : 24; assert(isPiece(r[other][@"arguments"][@"payload"]));
+    assert(IsFull(r[25][@"arguments"][@"payload"], plain) && IsFull(r[28][@"arguments"][@"payload"], list) && IsFull(r[30][@"value"][@"data"], plain));
+    // No eight bytes in a row of the file are in the log, as hex, as a list of numbers or as base64.
+    NSString *all = AllText(), *hex = HexOf(file), *b64 = [file base64EncodedStringWithOptions:0];
+    for (NSUInteger i = 0; i + 8 <= file.length; i += 8) assert(![all containsString:[hex substringWithRange:NSMakeRange(2 * i, 16)]]);
+    for (NSUInteger i = 0; i + 12 <= b64.length; i += 12) assert(![all containsString:[b64 substringWithRange:NSMakeRange(i, 12)]]);
+    assert(![all containsString:@"1,8,15,22"]);
+}
+
 // RayNeo AI's device snapshot names the glasses by a plain "id" (specs: the fourteen RNDevice fields; the values here are
 // the spec's synthetic snapshot D, not a real device). It is hidden wherever the snapshot travels, with or without the
 // other fields around it: the key rule hides every key that is just "id". This fails without that rule.
@@ -1335,6 +1403,7 @@ int main(void) {
         WatchPattern();
         TestDeviceRecordId();
         TestFreeTextSeparators();
+        TestFirmwarePieces();
         TestAppIdentity();
         TestAppIdentityFreeText();
         TestAppIdentityShape();

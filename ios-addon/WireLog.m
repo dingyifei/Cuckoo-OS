@@ -323,7 +323,8 @@ static NSDictionary *BytesObject(NSData *d, NSString *kind) { return BytesObject
 // rayneonet_sendMessage arguments and of the replies to it on the RayneoNet bridge, and of the frames in
 // the receive events on the rayneonet event channel (value.payload / value.message.payload, any
 // eventType). Matched on channel + method + field, never on size. These fields are re-encoded with the
-// full hex (up to kHexCap); every other byte field keeps head + SHA-256.
+// full hex (up to kHexCap); every other byte field keeps head + SHA-256. Pieces of a firmware file are the exception
+// (UpdatePiece below).
 static NSArray<NSString *> *ProtocolByteKeys(void) { return @[@"payload", @"data"]; }
 static BOOL ProtocolChannel(NSString *channel) { return [channel isKindOfClass:NSString.class] && [channel.lowercaseString containsString:@"rayneo"] && TIOWireLogClassifyChannel(channel) == TIOWireLogChannelFull; }
 BOOL TIOWireLogIsProtocolCall(NSString *channel, NSString *method) { return ProtocolChannel(channel) && [method isEqual:@"rayneonet_sendMessage"]; }
@@ -333,10 +334,74 @@ static NSDictionary *ProtocolBytes(id v) {
     if ([v isKindOfClass:TIOWireSnapTyped.class]) { TIOWireSnapTyped *t = v; return BytesObjectCapped(t.data, [@"typed:" stringByAppendingString:TypedName(t.type)], kHexCap); }
     return nil;
 }
-// `original` is the recorder's own snapshot or decoded tree (plain dictionaries), `encoded` its JV output.
-static void PromoteProtocolFields(id encoded, id original) {
+
+// ---- update messages (business 9): never the firmware itself ----
+// The plugin cuts the business id to one byte, so 265 goes out as 9 too.
+static BOOL IsUpdateBusiness(id n) { return [n isKindOfClass:NSNumber.class] && ([n longLongValue] & 0xff) == 9; }
+static BOOL FrameVar(const uint8_t *p, NSUInteger n, NSUInteger *at, uint64_t *v) {
+    *v = 0;
+    for (unsigned i = 0; i < 10; i++) { if (*at >= n) return NO; uint8_t b = p[(*at)++]; *v |= (uint64_t)(b & 127) << (i * 7); if (!(b & 128)) return YES; }
+    return NO;
+}
+// What to write in place of an update frame that carries file bytes: the piece's name, start and size as the frame says
+// them, how many bytes it holds and their SHA-256 (the same range of the file in the ZIP has the same one). Returns nil only
+// for a frame that was read to its end and holds no file bytes: that one is written like any other glasses frame. A frame
+// that cannot be read gives its length and SHA-256 alone. Fields: 1 version, 2 type, 3 JSON, 4 file bytes, 5 and 6 numbers
+// (TIOOTAFrame in ExperimentalOTAFlash.m reads the same form).
+static NSDictionary *UpdatePiece(NSData *frame) {
+    NSDictionary *unreadable = @{@"$update": @"unreadable", @"len": @(frame.length), @"sha256": SHA256Hex(frame)};
+    const uint8_t *p = frame.bytes; NSUInteger n = frame.length, at = 0; unsigned seen = 0; uint64_t type = 0;
+    NSData *json = nil, *file = nil;
+    while (at < n) {
+        uint64_t tag, v;
+        if (!FrameVar(p, n, &at, &tag) || !FrameVar(p, n, &at, &v)) return unreadable;
+        uint64_t field = tag >> 3, wire = tag & 7;
+        if (field < 1 || field > 6 || (seen & (1u << field))) return unreadable;
+        seen |= 1u << field;
+        if (field == 3 || field == 4) {
+            if (wire != 2 || v > n - at) return unreadable;
+            NSData *part = [frame subdataWithRange:NSMakeRange(at, (NSUInteger)v)]; at += (NSUInteger)v;
+            if (field == 3) json = part; else file = part;
+        } else if (wire != 0) return unreadable;
+        else if (field == 2) type = v;
+    }
+    if (!file.length) return nil;
+    NSMutableDictionary *out = [@{@"$update": @(type), @"len": @(n), @"bytes": @(file.length), @"sha256": SHA256Hex(file)} mutableCopy];
+    id d = json.length ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil] : nil;
+    if ([d isKindOfClass:NSDictionary.class]) {
+        id name = d[@"Name"], start = d[@"Start"], size = d[@"Size"];
+        if ([name isKindOfClass:NSString.class] && [name length] <= 128) out[@"name"] = RedactStringAt(name, 0);
+        if ([start isKindOfClass:NSNumber.class]) out[@"start"] = start;
+        if ([size isKindOfClass:NSNumber.class]) out[@"size"] = size;
+    }
+    return out;
+}
+// The replacement for one field of an update message, or nil to write the field as usual. Bytes are judged under every
+// name. A payload that is not bytes (a list of numbers, a text) is no form the app is known to use: only its length is kept.
+static id UpdateField(NSString *key, id v) {
+    NSData *bytes = [v isKindOfClass:NSData.class] ? v : [v isKindOfClass:TIOWireSnapTyped.class] ? [(TIOWireSnapTyped *)v data] : nil;
+    if (bytes) return UpdatePiece(bytes);
+    if (![ProtocolByteKeys() containsObject:key]) return nil;
+    BOOL typedList = [v isKindOfClass:NSDictionary.class] && ((NSDictionary *)v)[@"$typed"];
+    if (typedList) return RedactedMarker([((NSDictionary *)v)[@"len"] unsignedIntegerValue]);
+    if ([v isKindOfClass:NSArray.class] || ([v isKindOfClass:NSString.class] && [(NSString *)v length] > 64)) return RedactedMarker(ValueLength(v));
+    return nil;
+}
+// The reply to an update message: a map without a business id of its own.
+static id UpdateReply(id encoded, id original) {
+    id whole = UpdateField(nil, original);
+    if (whole) return whole;
+    if (![encoded isKindOfClass:NSMutableDictionary.class] || ![original isKindOfClass:NSDictionary.class]) return encoded;
+    for (NSString *k in (NSDictionary *)original) { id r = UpdateField(k, ((NSDictionary *)original)[k]); if (r) ((NSMutableDictionary *)encoded)[TIOWireLogScrubIdentifiers(k)] = r; }
+    return encoded;
+}
+// `original` is the recorder's own snapshot or decoded tree (plain dictionaries), `encoded` its JV output. `update`: the
+// fields belong to an update message, even when the map does not say so itself.
+static void PromoteProtocolFields(id encoded, id original, BOOL update) {
     if (![encoded isKindOfClass:NSMutableDictionary.class] || ![original isKindOfClass:NSDictionary.class]) return;
+    update = update || IsUpdateBusiness(((NSDictionary *)original)[@"businessId"]);
     for (NSString *k in ProtocolByteKeys()) {
+        if (update && UpdateField(k, ((NSDictionary *)original)[k])) continue;
         NSDictionary *full = ProtocolBytes(((NSDictionary *)original)[k]);
         if (full && [((NSDictionary *)encoded)[k] isKindOfClass:NSDictionary.class]) ((NSMutableDictionary *)encoded)[k] = full;
     }
@@ -351,13 +416,14 @@ static id JVDictionary(NSDictionary *d, int depth) {
     [pairs sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) { return [a[0] compare:b[0]]; }];
     NSMutableDictionary *out = [NSMutableDictionary dictionaryWithCapacity:pairs.count];
     NSUInteger count = 0;
+    BOOL update = IsUpdateBusiness(d[@"businessId"]);
     for (NSArray *p in pairs) {
         if (++count > kItemCap) { out[@"$truncated"] = @(pairs.count - kItemCap); break; }
         id val = p[1];
         BOOL hide = val != NSNull.null && (TIOWireLogKeyIsSensitive(p[0]) || (KeyIsSoft(p[0]) && LooksLikeCredential(val)));
         NSString *outKey = TIOWireLogScrubIdentifiers(p[0]);
         if (out[outKey]) outKey = [NSString stringWithFormat:@"%@#%lu", outKey, (unsigned long)count];
-        out[outKey] = hide ? RedactedMarker(ValueLength(val)) : JV(val, depth + 1);
+        out[outKey] = hide ? RedactedMarker(ValueLength(val)) : (update ? UpdateField(p[0], val) : nil) ?: JV(val, depth + 1);
     }
     return out;
 }
@@ -554,9 +620,9 @@ static NSDictionary *DecodeMessage(NSData *data, BOOL preferEnvelope, BOOL proto
     NSMutableDictionary *out = [JV(hit, 0) mutableCopy];
     if (protocolEvent && [hit[@"codec"] isEqual:@"envelope"]) {
         id value = hit[@"value"];
-        PromoteProtocolFields(out[@"value"], value);
+        PromoteProtocolFields(out[@"value"], value, NO);
         if ([value isKindOfClass:NSDictionary.class] && [out[@"value"] isKindOfClass:NSDictionary.class])
-            PromoteProtocolFields(out[@"value"][@"message"], ((NSDictionary *)value)[@"message"]);
+            PromoteProtocolFields(out[@"value"][@"message"], ((NSDictionary *)value)[@"message"], NO);
     }
     out[@"len"] = @(data.length);
     return out;
@@ -778,7 +844,9 @@ static void WLEnqueue(NSMutableDictionary *rec) {
                     [r removeObjectForKey:k];
                 }
                 [r removeObjectForKey:@"_est"];
-                if (protocolCall) { PromoteProtocolFields(r[@"arguments"], originalArguments); PromoteProtocolFields(r[@"value"], originalValue); }
+                BOOL update = [r[@"_update"] boolValue]; [r removeObjectForKey:@"_update"];
+                if (update && r[@"value"]) r[@"value"] = UpdateReply(r[@"value"], originalValue);
+                if (protocolCall) { PromoteProtocolFields(r[@"arguments"], originalArguments, NO); PromoteProtocolFields(r[@"value"], originalValue, update); }
                 if (bytes) {
                     // Unknown shapes (newer plugin builders, custom codec types) end up as raw hex, never as a lost session.
                     NSDictionary *d = nil;
@@ -972,8 +1040,13 @@ id TIOWireLogWrapBridgeResult(NSString *channel, id call, id result) {
         NSNumber *callSeq = rec[@"seq"];
         rec[@"method"] = methodName;
         NSUInteger bytes = 0;
+        BOOL update = NO; // an update message: its reply is checked for firmware bytes too
         if (sizeOnly) rec[@"opaque"] = @YES;
-        else { rec[@"_jv_arguments"] = Snap(WLCallField(call, @"arguments"), &bytes, 0); rec[@"_est"] = @(bytes); }
+        else {
+            id arguments = Snap(WLCallField(call, @"arguments"), &bytes, 0);
+            update = [arguments isKindOfClass:NSDictionary.class] && IsUpdateBusiness(arguments[@"businessId"]);
+            rec[@"_jv_arguments"] = arguments; rec[@"_est"] = @(bytes);
+        }
         WLEnqueue(rec);
         NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
         void (^original)(id) = result;
@@ -986,7 +1059,8 @@ id TIOWireLogWrapBridgeResult(NSString *channel, id call, id result) {
                 r[@"callSeq"] = callSeq; r[@"method"] = methodName;
                 r[@"latencyMs"] = @(round((NSProcessInfo.processInfo.systemUptime - t0) * 10000.0) / 10.0);
                 if (sizeOnly) r[@"opaque"] = @YES;
-                else { NSUInteger vb = 0; r[@"_jv_value"] = Snap(value, &vb, 0); r[@"_est"] = @(vb); }
+                if (update) r[@"_update"] = @YES;
+                if (!sizeOnly) { NSUInteger vb = 0; r[@"_jv_value"] = Snap(value, &vb, 0); r[@"_est"] = @(vb); }
                 WLEnqueue(r);
             } @catch (NSException *e) { Fail([NSString stringWithFormat:@"%@: %@", e.name, e.reason ?: @""]); }
         } copy];
