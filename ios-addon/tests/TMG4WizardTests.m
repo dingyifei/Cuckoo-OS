@@ -90,7 +90,10 @@ static void Installer(void){
 // An authorization of stock 1.0.7.22 that was not used ends with its connection; any other one stays, as before, and so does a running transfer.
 static void Dropped(void){
  BOOL bound=[TRPTarget isEqual:@"Strix OS 1.0.7.22"];assert(Allow(NULL));State(@"authSuccess");assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);for(NSString *word in Words())Says(@"mfiStateChanged",word);assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);State(@"interrupt");
- NSDictionary *s=TIOOTAFlashStatus();assert([s[@"stage"]intValue]==(bound?0:1)&&(!bound||[s[@"failure"] isEqual:TIOText(@"ota.installer.dropped")])&&Needed()==bound);if(!bound)assert(TIOOTAFlashCancel());
+ NSDictionary *s=TIOOTAFlashStatus();assert([s[@"stage"]intValue]==(bound?0:1)&&(!bound||[s[@"failure"] isEqual:TIOText(@"ota.installer.dropped")])&&Needed()==bound);
+ if(bound){   // a start that comes afterwards is refused and doesn't overwrite the reason, on the page either
+  assert(!Send(4,@{@"Mode":@2},nil,@"fixture-peer")&&[TIOOTAFlashStatus()[@"failure"] isEqual:TIOText(@"ota.installer.dropped")]&&[Snapshot(YES)[@"revoked"] isEqual:TIOText(@"ota.installer.dropped")]);}
+ if(!bound)assert(TIOOTAFlashCancel());
 }
 static void Refused(void);static void Stopped(NSString *stop,NSString *messagePrefix);static NSString *Prefix(NSString *key);
 // Folder collision: the official folder holds other bytes of the same names (RayNeo's own download of the

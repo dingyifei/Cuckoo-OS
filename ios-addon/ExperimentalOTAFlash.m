@@ -224,6 +224,7 @@ NSDictionary *TIOOTASelectedPackage(void){return TIOOTAPackageAt(TIOOTASelectedP
     // The capture made at authorization (stage 1) from the package selected then: its members, manifest, name,
     // OtaVersion and ZIP size. Cleared only by a cancel, which is refused once a transfer has started.
     NSDictionary<NSString *,NSData *> *_files;NSArray *_manifest;NSString *_device,*_failure,*_package,*_otaVersion;
+    NSString *_revoked;   // why an unused authorization ended by itself; kept until the next one, or the owner takes one back
     NSTimeInterval _deadline;NSUInteger _stage,_slices,_bytes,_zipBytes;BOOL _versionSent,_manifestSent;
 }
 - (BOOL)prepareDirectory:(NSURL *)directory device:(NSString *)device uptime:(NSTimeInterval)now error:(NSError **)error{
@@ -241,7 +242,7 @@ NSDictionary *TIOOTASelectedPackage(void){return TIOOTAPackageAt(TIOOTASelectedP
         id manifest=[NSJSONSerialization JSONObjectWithData:files[@"OtaFileInfo.json"] options:0 error:nil];
         if(![manifest isKindOfClass:NSArray.class]){Error(error,[NSString stringWithFormat:TIOText(@"ota.identity.payloadMismatch"),@"OtaFileInfo.json",TIOOTAPackageDisplayName(package)]);return NO;}
         _files=files;_manifest=manifest;_package=[package[@"name"] copy];_otaVersion=[package[@"otaVersion"] copy];_zipBytes=[package[@"zipBytes"] unsignedIntegerValue];
-        _device=[device copy];_deadline=now+900;_stage=1;_failure=nil;return YES;
+        _device=[device copy];_deadline=now+900;_stage=1;_failure=_revoked=nil;return YES;
     }
 }
 // The one place the selection changes (TIOOTASelectPackage calls it on the app's gate). Under this gate's lock, so it
@@ -270,7 +271,7 @@ NSDictionary *TIOOTASelectedPackage(void){return TIOOTAPackageAt(TIOOTASelectedP
         // The size query: at stage 0 for the selected package's ZIP, from stage 1 on for the captured package's only.
         NSUInteger size=_stage?_zipBytes:[TIOOTASelectedPackage()[@"zipBytes"] unsignedIntegerValue];
         if(t==3&&dict&&[j count]==1&&Number(j[@"OtaSize"],&n)&&size&&n==size&&!binary.length)return YES;
-        if(!_stage){if(t==4){NSString *name=TIOOTAPackageDisplayName(TIOOTASelectedPackage());_failure=[NSString stringWithFormat:TIOText(@"ota.identity.notAuthorized"),name,name];}return NO;}
+        if(!_stage){if(t==4){NSString *name=TIOOTAPackageDisplayName(TIOOTASelectedPackage());_failure=_revoked?:[NSString stringWithFormat:TIOText(@"ota.identity.notAuthorized"),name,name];}return NO;}
         if(_stage==3||!isfinite(now)||now<0)return NO;
         if(_stage==1&&now>=_deadline){[self cancel];return NO;}
         BOOL ok=[device isEqual:_device];
@@ -287,11 +288,11 @@ NSDictionary *TIOOTASelectedPackage(void){return TIOOTAPackageAt(TIOOTASelectedP
         if(t==4)_stage=2;if(t==5)_versionSent=YES;if(t==6)_manifestSent=YES;return YES;
     }
 }
-- (BOOL)cancel{@synchronized(self){if(_stage>=2)return NO;_stage=0;_files=nil;_manifest=nil;_device=nil;_package=nil;_otaVersion=nil;_zipBytes=0;_deadline=0;return YES;}}
+- (BOOL)cancel{@synchronized(self){if(_stage>=2)return NO;_stage=0;_files=nil;_manifest=nil;_device=nil;_package=nil;_otaVersion=nil;_zipBytes=0;_deadline=0;_revoked=nil;return YES;}}
 // Ends an authorization that has not been used: stage 1 goes back to 0 with the reason as the failure. At any other stage nothing
 // changes and the answer is NO, so a running transfer goes on.
-- (BOOL)revokeBeforeStart:(NSString *)reason{@synchronized(self){if(_stage!=1||![self cancel])return NO;_failure=[reason copy];return YES;}}
-- (NSDictionary *)status{@synchronized(self){return @{@"stage":@(_stage),@"authorized":@(_stage==1||_stage==2),@"started":@(_stage>=2),@"package":_package?:@"",@"versionMatched":@(_versionSent),@"manifestMatched":@(_manifestSent),@"validatedSlices":@(_slices),@"validatedSliceBytes":@(_bytes),@"failure":_failure?:@"",@"runtimeValidated":@NO};}}
+- (BOOL)revokeBeforeStart:(NSString *)reason{@synchronized(self){if(_stage!=1||![self cancel])return NO;_failure=_revoked=[reason copy];return YES;}}
+- (NSDictionary *)status{@synchronized(self){return @{@"stage":@(_stage),@"authorized":@(_stage==1||_stage==2),@"started":@(_stage>=2),@"package":_package?:@"",@"versionMatched":@(_versionSent),@"manifestMatched":@(_manifestSent),@"validatedSlices":@(_slices),@"validatedSliceBytes":@(_bytes),@"failure":_failure?:@"",@"revoked":_revoked?:@"",@"runtimeValidated":@NO};}}
 @end
 BOOL TIOOTAFlashBuild(void){
 #if TARGET_OS_IPHONE && TIO_OTA_FLASH_ENABLED
@@ -446,7 +447,7 @@ static BOOL Business9Call(id call){
 // A disconnect, unbind or unpair call forgets the version read and revokes a stage 1 grant.
 static void ObserveDisconnect(id method){
     if(![method isKindOfClass:NSString.class])return;
-    if([[method lowercaseString] containsString:@"disconnect"]||[[method lowercaseString] containsString:@"unbind"]||[[method lowercaseString] containsString:@"unpair"]){@synchronized(NSProcessInfo.processInfo){ObservedDevice=nil;ObservedVersion=nil;}[Current() cancel];}
+    if([[method lowercaseString] containsString:@"disconnect"]||[[method lowercaseString] containsString:@"unbind"]||[[method lowercaseString] containsString:@"unpair"]){@synchronized(NSProcessInfo.processInfo){ObservedDevice=nil;ObservedVersion=nil;}[Current() revokeBeforeStart:TIOText(@"ota.installer.dropped")];}
 }
 // The last refused business-9 frame, for a dry run on a new host (preparation-status.json,
 // flashGate.lastRefusedFrame): its type, the names of its JSON keys, the Mode (type 4), OtaSize (type 3)

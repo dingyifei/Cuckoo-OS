@@ -451,7 +451,7 @@ static NSString *InfoBody(void) {
     for (NSDictionary *section in self.checkSections) [groups addObject:[NSString stringWithFormat:@"%@:%@:%@",section[@"title"]?:@"",[section[@"rows"] componentsJoinedByString:@","],section[@"footer"]?:@""]];
     NSString *rows=[self listsChecks]?[groups componentsJoinedByString:@"|"]:[NSString stringWithFormat:@"%lu",(unsigned long)[self rowCount]];
     // The installer row shows its whole reason, so a longer one needs a new height.
-    return [NSString stringWithFormat:@"%ld|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],rows,[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@""];
+    return [NSString stringWithFormat:@"%ld|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingString:self.snapshot[@"revoked"]?:@""]];
 }
 
 - (NSString *)keyAt:(NSIndexPath *)path {
@@ -728,7 +728,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
     cell.selectionStyle=UITableViewCellSelectionStyleNone;
     cell.accessibilityIdentifier=nil;
     TIOOTACheck state=TIOOTACheckPending;
-    NSString *title=nil,*detail=nil;
+    NSString *title=nil,*detail=nil;BOOL whole=NO;   // whole: steps 2 and 3 show this text in full
     NSInteger row=path.row;
     if ([s[@"phase"] integerValue]==TIOOTAPhaseUnavailable) {
         title=TIOText(@"ota.unavailable");
@@ -836,7 +836,8 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             else if (stage==3) {
                 detail=TIOFormat(@"ota.install.failed",s[@"failure"]?:@"");
                 state=TIOOTACheckFail;cell.detailTextLabel.textColor=TIODesignColor(TIODesignColorStatusDanger);
-            } else {detail=TIOText(@"ota.install.notAuthorized");state=TIOOTACheckPending;}
+            } else if ([s[@"revoked"] length]) {detail=s[@"revoked"];state=TIOOTACheckAction;whole=YES;}   // why, for as long as nothing is authorized again
+            else {detail=TIOText(@"ota.install.notAuthorized");state=TIOOTACheckPending;}
             cell.accessibilityIdentifier=@"ota-install-session";
         } else {
             cell.textLabel.text=TIOOTAWizardRestartText(TIOHostProfile());
@@ -848,6 +849,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
         }
     }
     [self finishCell:cell title:title detail:detail state:state];
+    if (whole) cell.detailTextLabel.text=detail;
 }
 
 - (void)finishCell:(UITableViewCell *)cell title:(NSString *)title detail:(NSString *)detail state:(TIOOTACheck)state {

@@ -119,6 +119,7 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         @"phase": @(phase), @"stage": Number(flash[@"stage"], @0),
         @"validatedSlices": Number(flash[@"validatedSlices"], @0),
         @"failure": [flash[@"failure"] isKindOfClass:NSString.class] ? flash[@"failure"] : @"",
+        @"revoked": stage == 0 && [flash[@"revoked"] isKindOfClass:NSString.class] ? flash[@"revoked"] : @"",
         @"canDownload": @(canDownload), @"canContinueFromCheck": @(canContinue),
         @"canAuthorize": @(canAuthorize), @"suggestedStep": @(suggestedStep),
         @"stop": @(stop), @"stopKinds": stopKinds, @"lastingStops": lastingStops, @"stopMessage": [firstMessage isKindOfClass:NSString.class] ? firstMessage : @""
