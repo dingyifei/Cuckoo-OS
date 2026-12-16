@@ -10,7 +10,7 @@
  * and the overlay stands down (the stock list shows). */
 #include "../music-runtime-v1/menu_records.h"
 enum {FM_LIST_MAX=64,FM_LIST_STOCK=255};
-typedef struct {uint8_t count,records,id[FM_LIST_MAX];} FMList;   /* id: module tile id 0..5, or FM_LIST_STOCK (stock record or plug-in) */
+typedef struct {uint8_t count,records,id[FM_LIST_MAX];} FMList;   /* id: module tile id 0..6, or FM_LIST_STOCK (stock record or plug-in) */
 typedef struct {unsigned records,plug_begin,plug_end,plug_bytes,tile_begin,tile_end,tile_bytes,tile_obj,tile_label;} FMListLayout;
 static inline uint8_t *fm_list_ptr(const uint8_t *p,unsigned o){return *(uint8_t *const *)(const void *)(p+o);}
 /* Whole vector of `bytes`-sized entries: its count, or -1. An empty vector (both NULL) has 0. */

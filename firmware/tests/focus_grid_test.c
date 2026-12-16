@@ -21,11 +21,11 @@ static unsigned g_lang;
 unsigned tio_lang(void){return g_lang;}
 static FMView view;
 /* The label forms of focus_menu.c: 8 stock tiles (stock Navigation at id 4) with the 1.0.6.11 base, the TMG11 7 without, and on
- * 1.0.7.22 the six module tiles only (ids 0..5; stock's own items take their names from stock's list: the 1.0.7.22 form below). */
+ * 1.0.7.22 the seven module tiles only (ids 0..6; stock's own items take their names from stock's list: the 1.0.7.22 form below). */
 #if defined(TD_STOCK_10611) && TD_STOCK_10611
 static const unsigned menu_names[]={TT_GRID_0,TT_GRID_1,TT_GRID_2,TT_GRID_3,TT_GRID_NAVIGATION,TT_GRID_4,TT_GRID_5,TT_GRID_6,TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
 #elif defined(TD_STOCK_10722) && TD_STOCK_10722
-static const unsigned menu_names[]={TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
+static const unsigned menu_names[]={TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_TUNER,TT_TILE_APPS,TT_TILE_CAMERA};
 #else
 static const unsigned menu_names[]={TT_GRID_0,TT_GRID_1,TT_GRID_2,TT_GRID_3,TT_GRID_4,TT_GRID_5,TT_GRID_6,TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
 #endif
@@ -411,7 +411,7 @@ static void frame22(Fake *f,unsigned rows,unsigned selected,unsigned live){
 }
 int main(void){
  Fake *f=&fake;*f=(Fake){.idle=true};TNWidgets api={f,idle,create,create,label,place,buffer,text,visible,destroy,NULL,NULL};FMGridOps ops={name_at,source_at,image,bind,shrink,fit};uint32_t clock=10000;
- assert(FM_ITEMS==TT_ITEMS&&TT_ITEMS==6&&TT_STOCK==0);
+ assert(FM_ITEMS==TT_ITEMS&&TT_ITEMS==7&&TT_STOCK==0);
  assert(fm_view_open(&view,&api,f,attach,f,&ops,&menu)&&f->made==OPEN_OBJECTS&&view.grid==&ops&&view.menu==&menu);
  for(unsigned i=0;i<FM_CELLS;i++)assert(view.images[i]&&(uintptr_t)view.images[i]>36&&!f->visible[(uintptr_t)view.images[i]]&&!bound[(uintptr_t)view.images[i]]);
  assert(!f->visible[(uintptr_t)view.root]&&view.rows==3&&view.tiles.count==0);
@@ -419,11 +419,11 @@ int main(void){
  assert(!fm_view_rows(&view,FM_CAROUSEL)&&view.rows==3&&!fm_view_rows(&view,0)&&!fm_view_rows(&view,4)&&fm_view_rows(&view,2)&&fm_view_rows(&view,3));
  /* Nothing to draw before a list; no list hides the root. */
  assert(!fm_view_update(&view,0,0,0,clock)&&!fm_view_list(&view,NULL)&&!f->visible[(uintptr_t)view.root]);
- /* 17 ordered items: nine stock records, the six module records in the adopted order, two plug-ins. */
- const uint8_t order[]={5,3,0,2,4,1};
- build(9,order,6,2);assert(read_list(order,6)&&list.count==17&&list.records==15);
- for(unsigned i=0;i<17;i++)assert(list.id[i]==(i>=9&&i<15?order[i-9]:FM_LIST_STOCK));
- assert(fm_view_list(&view,&list)&&view.tiles.count==17&&view.selected<0);
+ /* 18 ordered items: nine stock records, the seven module records in the adopted order, two plug-ins. */
+ const uint8_t order[]={6,3,0,2,5,1,4};
+ build(9,order,7,2);assert(read_list(order,7)&&list.count==18&&list.records==16);
+ for(unsigned i=0;i<18;i++)assert(list.id[i]==(i>=9&&i<16?order[i-9]:FM_LIST_STOCK));
+ assert(fm_view_list(&view,&list)&&view.tiles.count==18&&view.selected<0);
  for(unsigned live=0;live<=TT_ALL;live+=TT_ALL)for(unsigned rows=2;rows<=3;rows++){
   assert(fm_view_active(&view,live)&&fm_view_rows(&view,rows));
   for(unsigned sel=0;sel<list.count;sel++){settle22(sel,&clock);frame22(f,rows,sel,live);}
@@ -452,22 +452,22 @@ int main(void){
  redraw(1,&clock);{const char *n=f->texts[(uintptr_t)view.name];assert(strlen(n)==47&&!memcmp(n,labels[1],47));}
  memset(labels[2],'s',60);labels[2][60]=0;redraw(2,&clock);{const char *n=f->texts[(uintptr_t)view.name];assert(strlen(n)==47&&!memcmp(n,labels[2],47));}
  label_of[3]=NULL;redraw(3,&clock);assert(!strcmp(f->texts[(uintptr_t)view.name],""));
- build(9,order,6,2);assert(read_list(order,6)&&fm_view_list(&view,&list));
+ build(9,order,7,2);assert(read_list(order,7)&&fm_view_list(&view,&list));
  /* A list that does not read (a partial tile vector): the view hides and draws nothing, and refuses to step. */
- settle22(4,&clock);menu.tiles_end--;{bool valid=read_list(order,6);assert(!valid);unsigned calls=f->text_calls;
+ settle22(4,&clock);menu.tiles_end--;{bool valid=read_list(order,7);assert(!valid);unsigned calls=f->text_calls;
   assert(!fm_view_list(&view,valid?&list:NULL)&&!fm_view_update(&view,0,0,0,clock)&&!fm_view_step(&view,clock+100));
   assert(!f->visible[(uintptr_t)view.root]&&f->text_calls==calls&&view.tiles.count==0);}
  /* Another list (three module records, two plug-ins): the view starts again with the new items; the same list again keeps the focus. */
- build(9,order,6,2);assert(read_list(order,6)&&fm_view_list(&view,&list));settle22(4,&clock);   /* a drawn frame on the first list */
+ build(9,order,7,2);assert(read_list(order,7)&&fm_view_list(&view,&list));settle22(4,&clock);   /* a drawn frame on the first list */
  const uint8_t three[]={5,0,3};build(9,three,3,2);assert(read_list(three,3)&&list.count==14&&list.records==12);
  assert(fm_view_list(&view,&list)&&view.selected<0&&fm_view_active(&view,TT_ALL));settle22(10,&clock);frame22(f,2,10,TT_ALL);
  assert(fm_view_list(&view,&list)&&view.selected==10);
  /* Module records only (an empty stock list), and stock records only after a failed records hook: both are lists the reader refuses or
   * reads exactly as they are. */
- build(0,order,6,0);assert(read_list(order,6)&&list.count==6&&fm_view_list(&view,&list));settle22(5,&clock);frame22(f,2,5,TT_ALL);
- build(9,NULL,0,0);assert(!read_list(order,6));
- /* Motion over the 17 items: the 16/120/160 ms timer wrap and interrupted motion, as in the other forms. */
- build(9,order,6,2);assert(read_list(order,6)&&fm_view_list(&view,&list));wrap_motion(&view);
+ build(0,order,7,0);assert(read_list(order,7)&&list.count==7&&fm_view_list(&view,&list));settle22(5,&clock);frame22(f,2,5,TT_ALL);
+ build(9,NULL,0,0);assert(!read_list(order,7));
+ /* Motion over the 18 items: the 16/120/160 ms timer wrap and interrupted motion, as in the other forms. */
+ build(9,order,7,2);assert(read_list(order,7)&&fm_view_list(&view,&list));wrap_motion(&view);
  /* The navigation title in band T of both grid layouts; the page dots give way to it and come back. */
  {TSLive l;memset(&l,0,sizeof l);l.phone=true;l.nav_active=true;l.nav_turn=true;l.nav_icon=TN_RIGHT;l.nav_turn_m=200;strcpy(l.nav_road,"Market St");NTTitle on,off;nt_title(&l,&on);memset(&off,0,sizeof off);assert(on.on);
   for(unsigned rows=2;rows<=3;rows++){assert(fm_view_rows(&view,rows));settle22(2,&clock);
@@ -485,6 +485,6 @@ int main(void){
  for(unsigned fail=1;fail<=OPEN_OBJECTS;fail++){*f=(Fake){.idle=true,.fail=fail};assert(!fm_view_open(&view,&api,f,attach,f,&ops,&menu));assert(!view.root);assert(f->destroyed==(fail==1?0:1));}
  *f=(Fake){.idle=true};assert(!fm_view_open(&view,&api,f,attach,f,NULL,&menu)&&f->made==0);
  free(menu.rec.begin);
- puts("PASS focus_grid 1.0.7.22: 17 ordered items (stock records, module records in the adopted order, plug-ins), stock names copied and cut at 47 bytes on a UTF-8 boundary, stock's pictures shrunk once per cell and drawn unscaled, plug-in icons bound only on change, scaled and centred in the icon box, both dimmed by focus, name-only without a source or header, module art and dots, no dots on stock items, LensMenu bands in 2 and 3 rows, no carousel, an unread list hides without drawing, a new list restarts, nine cells detached, motion wrap, navigation title, allocation failures");
+ puts("PASS focus_grid 1.0.7.22: 18 ordered items (stock records, module records in the adopted order, plug-ins), stock names copied and cut at 47 bytes on a UTF-8 boundary, stock's pictures shrunk once per cell and drawn unscaled, plug-in icons bound only on change, scaled and centred in the icon box, both dimmed by focus, name-only without a source or header, module art and dots, no dots on stock items, LensMenu bands in 2 and 3 rows, no carousel, an unread list hides without drawing, a new list restarts, nine cells detached, motion wrap, navigation title, allocation failures");
 }
 #endif

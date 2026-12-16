@@ -10,6 +10,13 @@
 #ifndef TIO_BOARD
 #define TIO_BOARD 1
 #endif
+/* The tuner page (src/tuner-v1) and its menu tile. It needs the microphone session of stock 1.0.7.22, so only that base has
+ * it; menu-grid-v2/tile_config.h takes its tile model from this. */
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#define TIO_TUNER 1
+#else
+#define TIO_TUNER 0
+#endif
 /* The board's stored record: the TBS:/TBR: message family, the bank files (turbo_board_v1_0/1.cfg), their load and save,
  * the session token, and the test strips and test clocks. Only an emuOnly tree has it (build.py defines TIO_EMU_ONLY=1
  * only there); a device tree draws the built-in layout only, and a TBS: message gets no answer. */

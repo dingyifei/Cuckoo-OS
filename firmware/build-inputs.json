@@ -2315,6 +2315,9 @@
       "source": "tuner-v1/tuner_pitch.c"
     },
     {
+      "source": "tuner-v1/tuner_service.c"
+    },
+    {
       "source": "tuner-v1/tuner_session.c"
     },
     {

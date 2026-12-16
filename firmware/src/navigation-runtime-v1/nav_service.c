@@ -240,6 +240,7 @@ void tn_message_dispatch(const TIONativeMessage *m){
 }
 void m8_hook_vm_event(void *event){
 #if TIO_MUSIC_RUNTIME
+ if(tu_service_event(event))return;   /* the board never opens the tuner, so it keeps no hold of it */
 #if TIO_BOARD
  /* TMG23 (risk R2): only while the board is on this boot (tb_guard_on: the guard's one decision, made at the first
   * BoardView construction; false before it and on a tripped boot). Otherwise TMG22's chain below, unchanged. */

@@ -224,9 +224,10 @@ static void *ptr(void *p,unsigned off){void *v;memcpy(&v,(uint8_t *)p+off,sizeof
 static void put(void *p,unsigned off,void *v){memcpy((uint8_t *)p+off,&v,sizeof v);}
 static M8NativeTail T;static bool UNARMED;static M8NativeTail *tail(void *a){return a==A&&!UNARMED?&T:NULL;}
 static int SLOT,FOCUS,MUSIC;static void *slot(void *a){(void)a;return &SLOT;}static void *focus(void *a){(void)a;return &FOCUS;}static void *music(void *a){(void)a;return &MUSIC;}
-static bool CAMERA_UP,APPS_UP,FOCUS_UP,MUSIC_UP,NAV_UP;static int PAGE_DELTA[6],PAGE_CALLS[6];
+static bool CAMERA_UP,APPS_UP,FOCUS_UP,MUSIC_UP,NAV_UP,TUNER_UP;static int PAGE_DELTA[6],PAGE_CALLS[6];
 static bool tc_native_visible(void *a){assert(a==A);return CAMERA_UP;}static void tc_native_wheel(void *a,int d){assert(a==A);PAGE_DELTA[0]+=d;PAGE_CALLS[0]++;}
 static bool tap_service_visible(void *a){assert(a==A);return APPS_UP;}static void tap_service_wheel(void *a,int d){assert(a==A);PAGE_DELTA[1]+=d;PAGE_CALLS[1]++;}
+bool tu_service_visible(void *a){assert(a==A);return TUNER_UP;}void tu_service_wheel(void *a,int d){assert(a==A);PAGE_DELTA[5]+=d;PAGE_CALLS[5]++;}
 static bool tf_slot_visible(void *a){assert(a==&FOCUS);return FOCUS_UP;}static void tf_slot_wheel(void *a,int d){assert(a==&FOCUS);PAGE_DELTA[2]+=d;PAGE_CALLS[2]++;}
 static bool tm_slot_visible(void *a){assert(a==&MUSIC);return MUSIC_UP;}static void tm_slot_wheel(void *a,int d){assert(a==&MUSIC);PAGE_DELTA[3]+=d;PAGE_CALLS[3]++;}
 static bool tn_slot_visible(void *a){assert(a==&SLOT);return NAV_UP;}
@@ -259,7 +260,7 @@ static void reset(int count,int start){
  cover(false);
  memset(A,0,sizeof A);memset(B,0,sizeof B);put(A+TIO_STOCK_MENU_MOTION,TIO_STOCK_MOTION_USER,A);put(B+TIO_STOCK_MENU_MOTION,TIO_STOCK_MOTION_USER,B);
  COUNT=count;POS=(float)start;*word(A,TIO_STOCK_MENU_SELECTED)=(uint32_t)start;memset(&T,0,sizeof T);UNARMED=false;
- CAMERA_UP=APPS_UP=FOCUS_UP=MUSIC_UP=NAV_UP=false;memset(PAGE_DELTA,0,sizeof PAGE_DELTA);memset(PAGE_CALLS,0,sizeof PAGE_CALLS);
+ CAMERA_UP=APPS_UP=FOCUS_UP=MUSIC_UP=NAV_UP=TUNER_UP=false;memset(PAGE_DELTA,0,sizeof PAGE_DELTA);memset(PAGE_CALLS,0,sizeof PAGE_CALLS);
  STOCK_CALLS=SYNCS=OBSERVES=0;SEQ=KNOB_SEQ=SYNC_SEQ=0;STOCK_LAST=0;STOCK_MOTION=NULL;
  *word(A,TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=(uint32_t)count;FAST=(TKFast){0};ASKS=0;MORE=0;
 }
@@ -290,21 +291,21 @@ int main(void){
   turn(A,sign*RATE);CHECK((int)*word(A,TIO_STOCK_MENU_SELECTED)==last);
  }
  /* 3. A module page up: the page gets the count and stock's list does not move; no fm_sync. The observer still sees it. */
- {bool *up[]={&CAMERA_UP,&APPS_UP,&FOCUS_UP,&MUSIC_UP};
-  for(unsigned k=0;k<5;k++)for(unsigned di=0;di<sizeof deltas/sizeof *deltas;di+=3){
-   snprintf(CASE,sizeof CASE,"page %u delta=%d",k,(int)deltas[di]);reset(17,5);if(k<4)*up[k]=true;else T.page=(M8Page *)(void *)B;
+ {bool *up[]={&CAMERA_UP,&APPS_UP,&FOCUS_UP,&MUSIC_UP,NULL,&TUNER_UP};
+  for(unsigned k=0;k<6;k++)for(unsigned di=0;di<sizeof deltas/sizeof *deltas;di+=3){
+   snprintf(CASE,sizeof CASE,"page %u delta=%d",k,(int)deltas[di]);reset(17,5);if(k!=4)*up[k]=true;else T.page=(M8Page *)(void *)B;
    turn(A,deltas[di]);CHECK(STOCK_CALLS==0&&SYNCS==0&&OBSERVES==1&&ASKS==0&&*word(A,TIO_STOCK_MENU_SELECTED)==5);
-   CHECK(PAGE_CALLS[k]==1&&PAGE_DELTA[k]==(int)deltas[di]);for(unsigned j=0;j<5;j++)if(j!=k)CHECK(PAGE_CALLS[j]==0);}}
+   CHECK(PAGE_CALLS[k]==1&&PAGE_DELTA[k]==(int)deltas[di]);for(unsigned j=0;j<6;j++)if(j!=k)CHECK(PAGE_CALLS[j]==0);}}
  /* the navigation page takes the knob for itself: nothing moves */
  snprintf(CASE,sizeof CASE,"navigation page");reset(17,5);NAV_UP=true;turn(A,600);CHECK(STOCK_CALLS==0&&SYNCS==0&&OBSERVES==1&&*word(A,TIO_STOCK_MENU_SELECTED)==5);
- for(unsigned j=0;j<5;j++)CHECK(PAGE_CALLS[j]==0);
+ for(unsigned j=0;j<6;j++)CHECK(PAGE_CALLS[j]==0);
  /* 3b. Stock's shortcut chooser over an open page: neither the page nor stock's list moves; when it goes, the page has the
   * knob again. Over the plain list the knob stays stock's, as in stock. */
- {bool *up[]={&CAMERA_UP,&APPS_UP,&FOCUS_UP,&MUSIC_UP,&NAV_UP};
-  for(unsigned k=0;k<6;k++){snprintf(CASE,sizeof CASE,"chooser over page %u",k);reset(17,5);if(k<5)*up[k]=true;else T.page=(M8Page *)(void *)B;
+ {bool *up[]={&CAMERA_UP,&APPS_UP,&FOCUS_UP,&MUSIC_UP,&NAV_UP,NULL,&TUNER_UP};
+  for(unsigned k=0;k<7;k++){snprintf(CASE,sizeof CASE,"chooser over page %u",k);reset(17,5);if(k!=5)*up[k]=true;else T.page=(M8Page *)(void *)B;
    cover(true);turn(A,900);turn(A,-900);CHECK(STOCK_CALLS==0&&SYNCS==0&&OBSERVES==2&&*word(A,TIO_STOCK_MENU_SELECTED)==5);
-   for(unsigned j=0;j<5;j++)CHECK(PAGE_CALLS[j]==0);
-   cover(false);turn(A,900);{int calls=0;for(unsigned j=0;j<5;j++)calls+=PAGE_CALLS[j];CHECK(calls==(k==4?0:1)&&STOCK_CALLS==0);}}
+   for(unsigned j=0;j<6;j++)CHECK(PAGE_CALLS[j]==0);
+   cover(false);turn(A,900);{int calls=0;for(unsigned j=0;j<6;j++)calls+=PAGE_CALLS[j];CHECK(calls==(k==4?0:1)&&STOCK_CALLS==0);}}
   snprintf(CASE,sizeof CASE,"chooser over the list");reset(17,5);cover(true);turn(A,900);CHECK(STOCK_CALLS==1&&STOCK_LAST==900&&SYNCS==1);}
  /* 4. An unarmed menu: stock's knob alone, unscaled; no observer, no page routing, no fm_sync. */
  for(int sign=-1;sign<=1;sign+=2){snprintf(CASE,sizeof CASE,"unarmed sign=%d",sign);reset(17,5);UNARMED=true;CAMERA_UP=true;T.page=(M8Page *)(void *)B;

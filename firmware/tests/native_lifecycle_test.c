@@ -113,8 +113,9 @@ static void *apps(void *p){(void)p;return &nav.apps;}
 static Slot *slot(void *p){(void)p;return unarmed?NULL:&nav;}
 static M8NativeTail *tail(void *p){return p&&!unarmed?&storage:NULL;}
 static void *manager_menu(void){return menu;}
-static unsigned module,stock_hides,stock_destroys,forgets;
+static unsigned tuner_hidden,module,stock_hides,stock_destroys,forgets;
 #define NOOP(name) static void name(void *p){(void)p;module++;}
+void tu_service_hidden(void *p){(void)p;module++;tuner_hidden++;}
 NOOP(tc_slot_hidden) NOOP(tap_service_hidden) NOOP(fm_hide) NOOP(native_unregister_wheel) NOOP(retire) NOOP(tf_slot_hidden) NOOP(tm_slot_hidden) NOOP(tn_slot_hidden) NOOP(tc_slot_destroy) NOOP(fm_destroy) NOOP(tap_menu_destroy) NOOP(tf_slot_destroy) NOOP(tm_slot_destroy) NOOP(td_slot_destroy) NOOP(tn_slot_destroy)
 static void stock_hide(void *p){assert(p==words);stock_hides++;}
 static void stock_destroy(void *p){assert(p==words);stock_destroys++;}
@@ -124,9 +125,10 @@ static unsigned native_event_code(void *p){(void)p;return event_code;}
 static unsigned native_event_key(void *p){(void)p;return event_key;}
 static unsigned stock_events;
 static bool stock_event(void *p,void *e){assert(p==words);(void)e;stock_events++;return true;}
-static bool camera_up,apps_up,focus_up,music_up,nav_up,back_blocked;
+static bool camera_up,apps_up,focus_up,tuner_up,music_up,nav_up,back_blocked;
 static bool tc_native_visible(void *p){assert(p==words);return camera_up;}
 static bool tap_service_visible(void *p){assert(p==words);return apps_up;}
+bool tu_service_visible(void *p){assert(p==words);return tuner_up;}
 static bool tm_slot_visible(void *p){assert(p==&nav.music);return music_up;}
 static bool tf_slot_visible(void *p){assert(p==&nav.focus);return focus_up;}
 static bool tn_slot_visible(Slot *p){assert(p==&nav||!p);return p&&nav_up;}
@@ -139,6 +141,7 @@ static bool stock_launch_id(const char *id){stock_launches++;stock_launched=id;r
 static void fm_sync(void *p){assert(p==words);syncs++;synced_after=opens;}
 static unsigned tc_slot_open(void *p){assert(p==&nav.camera);opened=TIO_TILE_CAMERA;opens++;return 1;}
 static unsigned tap_service_open(void *p){assert(p==words);opened=TIO_TILE_APPS;opens++;return 1;}
+bool tu_service_open(void *p){assert(p==words);opened=TIO_TILE_TUNER;opens++;return true;}
 static unsigned tf_slot_open(void *p){assert(p==&nav.focus);opened=TIO_TILE_FOCUS;opens++;return 1;}
 static unsigned tm_slot_open(void *p){assert(p==&nav.music);opened=TIO_TILE_MUSIC;opens++;return 1;}
 static unsigned tn_slot_open(Slot *p){assert(p==&nav);opened=TIO_TILE_NAVIGATION;opens++;return 1;}
@@ -157,7 +160,7 @@ static unsigned stock_tiles,hides,deletes;static int stock_tile_i=-1;static void
 /* Stock's per-tile builder makes tile i's object and image and stores them in the menu's tile vector: here the stub stores
  * stock_obj[i] and stock_img[i] (NULL for a part it does not make). The tests empty tile i before each call, so a read of
  * the tile before stock's builder runs sees NULL. */
-enum {STOCK_TILES=15};static void *stock_obj[STOCK_TILES],*stock_img[STOCK_TILES];
+enum {STOCK_TILES=16};static void *stock_obj[STOCK_TILES],*stock_img[STOCK_TILES];
 static void stock_tile(void *p,int i){assert(p==words&&i>=0&&i<STOCK_TILES);stock_tiles++;stock_tile_i=i;
  uint8_t *begin;memcpy(&begin,(uint8_t *)p+TIO_STOCK_MENU_TILE_BEGIN,sizeof begin);assert(begin);
  uint8_t *t=begin+(size_t)i*TIO_STOCK_MENU_TILE_BYTES;
@@ -176,26 +179,26 @@ static void tio_lv_obj_add_flag(void *o,uint32_t f){assert(f==TIO_STOCK_OBJ_FLAG
 static void put(void *p,unsigned off,void *v){memcpy((uint8_t *)p+off,&v,sizeof v);}
 static M8Records *vec(void){return (M8Records *)(void *)(words+TIO_STOCK_MENU_RECORDS);}
 enum {RECORD_TEXT=sizeof(uint8_t)};   /* a short-form record: its length byte, then the text */
-static const char *record_text[15];   /* the id stock passes for record i: that record's string text */
+static const char *record_text[16];   /* the id stock passes for record i: that record's string text */
 static const char *off_boundary;enum {RECORD_TWO=2};
 int main(void){
  storage.canary=1u;menu=words;{void *root=&menu_root;memcpy(words+TIO_STOCK_MENU_ROOT,&root,sizeof root);}
  /* Lifecycle, as on 1.0.6.11: hide and destroy cancel the knob first; an armed destroy tears the module down, then clears the canary. */
- calibrated=true;m8_hook_hide(words);assert(!calibrated&&canceled==1&&stock_hides==1);
- calibrated=true;unsigned before_module=module;m8_hook_destroy(words);assert(!calibrated&&canceled==2&&stock_destroys==1&&forgets==1&&module>before_module&&storage.canary==0);
- /* stock's records: nine synthetic ids, then the module's six in the adopted order (the records hook's helper) */
- static const uint8_t ids[]={5,3,0,2,4,1};
+ calibrated=true;m8_hook_hide(words);assert(!calibrated&&canceled==1&&stock_hides==1&&tuner_hidden==1);
+ calibrated=true;unsigned before_module=module;m8_hook_destroy(words);assert(!calibrated&&canceled==2&&stock_destroys==1&&forgets==1&&module>before_module&&tuner_hidden==2&&storage.canary==0);
+ /* stock's records: nine synthetic ids, then the module's seven in the adopted order (the records hook's helper) */
+ static const uint8_t ids[]={6,3,0,2,4,1,5};
  {M8Records *v=vec();v->begin=calloc(9,M8_RECORD_BYTES);assert(v->begin);v->end=v->cap=v->begin+9*M8_RECORD_BYTES;
   for(unsigned i=0;i<9;i++){char s[8];snprintf(s,sizeof s,"fx%u",i);size_t n=strlen(s);v->begin[i*M8_RECORD_BYTES]=(uint8_t)(2*n);memcpy(v->begin+i*M8_RECORD_BYTES+1,s,n+1);}
-  assert(m8_records_append(v,ids,6,malloc,free)==6&&m8_records_count(v)==15);
-  for(unsigned i=0;i<15;i++){const uint8_t *r=v->begin+(size_t)i*M8_RECORD_BYTES;record_text[i]=(const char *)r+RECORD_TEXT;}
+  assert(m8_records_append(v,ids,7,malloc,free)==7&&m8_records_count(v)==16);
+  for(unsigned i=0;i<16;i++){const uint8_t *r=v->begin+(size_t)i*M8_RECORD_BYTES;record_text[i]=(const char *)r+RECORD_TEXT;}
   /* Stock record 2 also holds, after its own id, bytes that read as a module record (Camera's): a pointer to them is inside the
    * vector but off a record boundary. */
   uint8_t *r2=v->begin+(size_t)RECORD_TWO*M8_RECORD_BYTES;const char *cam=m8_record_ids[TIO_TILE_CAMERA];size_t n2=m8_id_len((const char *)r2+RECORD_TEXT),nc=strlen(cam);
   uint8_t *fake=r2+RECORD_TEXT+n2+1;assert(fake+RECORD_TEXT+nc+1<=r2+M8_RECORD_BYTES);fake[0]=(uint8_t)(nc<<1);memcpy(fake+RECORD_TEXT,cam,nc+1);   /* short form: length << 1, the text, its NUL */
   off_boundary=(const char *)fake+RECORD_TEXT;assert(m8_record_tile(fake)==TIO_TILE_CAMERA&&tile_of(words,RECORD_TWO)<0);}
- for(int i=-1;i<17;i++)assert(tile_of(words,i)==(i>=9&&i<15?ids[i-9]:-1));
- /* The tile hook: a vector of 15 tiles at TIO_STOCK_MENU_TILE_BEGIN, each emptied before its call and filled by stock's
+ for(int i=-1;i<18;i++)assert(tile_of(words,i)==(i>=9&&i<16?ids[i-9]:-1));
+ /* The tile hook: a vector of 16 tiles at TIO_STOCK_MENU_TILE_BEGIN, each emptied before its call and filled by stock's
   * builder (the stub above) with its own object and image, so the hook can only read them after that call. A stock
   * record's tile is stock's alone. A module record's tile gets its image hidden and the glyph drawn as a child of the tile
   * object, each rect a child of the glyph. A tile with no object gets nothing more; one with no image gets only the glyph;
@@ -203,7 +206,7 @@ int main(void){
   * TIO_STOCK_MENU_TILE_IMAGE against this host model only, not that stock keeps the object and the image at those
   * offsets: TIO_STOCK_MENU_TILE_OBJ has its two stock witnesses in tests/stock_layout_test.py, and
   * TIO_STOCK_MENU_TILE_IMAGE has one there and a run-time second witness from the emulator read E4. */
- {enum {TILES=15};_Alignas(16) static uint8_t tiles[TILES*TIO_STOCK_MENU_TILE_BYTES];static int objects[TILES],images[TILES];uint8_t *at[TILES];
+ {enum {TILES=16};_Alignas(16) static uint8_t tiles[TILES*TIO_STOCK_MENU_TILE_BYTES];static int objects[TILES],images[TILES];uint8_t *at[TILES];
   _Static_assert(TILES==STOCK_TILES,"one stub entry per tile");
   for(unsigned i=0;i<TILES;i++){at[i]=tiles+i*TIO_STOCK_MENU_TILE_BYTES;stock_obj[i]=&objects[i];stock_img[i]=&images[i];}
   put(words,TIO_STOCK_MENU_TILE_BEGIN,tiles);put(words,TIO_STOCK_MENU_TILE_END,tiles+sizeof tiles);
@@ -220,11 +223,11 @@ int main(void){
   put(words,TIO_STOCK_MENU_TILE_BEGIN,NULL);put(words,TIO_STOCK_MENU_TILE_END,NULL);}
  /* Launch by id: a stock record goes to stock's launch with its own id; a module record opens that module, after the knob cancel, and
   * fm_sync runs after the page opened (the grid hides in the same event). The board notes the launch (its guard on). */
- for(unsigned i=0;i<15;i++){unsigned sl=stock_launches,o=opens,s=syncs,c=canceled,b=board_notes;opened=UINT32_MAX;
+ for(unsigned i=0;i<16;i++){unsigned sl=stock_launches,o=opens,s=syncs,c=canceled,b=board_notes;opened=UINT32_MAX;
   assert(m8_hook_launch_id(record_text[i]));assert(board_notes==b+1);
   if(i<9)assert(stock_launches==sl+1&&stock_launched==record_text[i]&&opens==o&&syncs==s&&canceled==c&&board_note==record_text[i]);
   else assert(stock_launches==sl&&opens==o+1&&opened==ids[i-9]&&syncs==s+1&&synced_after==opens&&canceled==c+1&&!strncmp(board_note,"Turbo",5));}
- assert(storage.page==(M8Page *)(void *)words&&storage.last_session==100&&reports==1&&last_trace==40);   /* the Display page opened once, session 100 */
+ assert(storage.page==(M8Page *)(void *)words&&storage.last_session==100&&reports==1&&last_trace==90);   /* the Display page opened once, session 100 */
  /* Not a record of the list: the same text elsewhere, a pointer off a record boundary, NULL: stock's launch. Unarmed, no menu, or the
   * board guard off: no module launch beyond the guard's rule. */
  {char copy[16];strcpy(copy,record_text[14]);unsigned sl=stock_launches,o=opens;
@@ -235,12 +238,12 @@ int main(void){
  /* The Display page needs a fresh session id: a wrapped one opens nothing (trace 38). */
  storage.page=NULL;storage.last_session=UINT32_MAX;{unsigned o=opens;assert(m8_hook_launch_id(record_text[9+2]));assert(opens==o&&last_trace==38&&!storage.page);}storage.last_session=0;
  /* m8_page_up: any module page, service or tail page is up. */
- assert(!m8_page_up(words));{bool *up[]={&camera_up,&apps_up,&focus_up,&music_up,&nav_up};for(unsigned k=0;k<5;k++){*up[k]=true;assert(m8_page_up(words));*up[k]=false;}}
+ assert(!m8_page_up(words));{bool *up[]={&camera_up,&apps_up,&focus_up,&music_up,&nav_up,&tuner_up};for(unsigned k=0;k<6;k++){*up[k]=true;assert(m8_page_up(words));*up[k]=false;}}
  storage.page=(M8Page *)(void *)words;assert(m8_page_up(words));storage.page=NULL;unarmed=true;camera_up=true;assert(!m8_page_up(words));camera_up=false;unarmed=false;
  /* Event: with no page up every key and every confirm goes to stock's list handler (which launches by id); a confirm while a module
   * service shows is swallowed, and with a page open the press goes to that page. */
  {unsigned s=stock_events,c=canceled;calibrated=true;assert(m8_hook_event(words,NULL));assert(stock_events==s+1&&!calibrated&&canceled==c+1);}
- {bool *up[]={&camera_up,&apps_up,&music_up};for(unsigned k=0;k<3;k++){unsigned s=stock_events;*up[k]=true;assert(m8_hook_event(words,NULL));assert(stock_events==s);*up[k]=false;}}
+ {bool *up[]={&camera_up,&apps_up,&music_up,&tuner_up};for(unsigned k=0;k<4;k++){unsigned s=stock_events;*up[k]=true;assert(m8_hook_event(words,NULL));assert(stock_events==s);*up[k]=false;}}
  back_blocked=true;{unsigned s=stock_events;assert(m8_hook_event(words,NULL)&&stock_events==s);}back_blocked=false;
  storage.page=(void *)words;{unsigned s=stock_events;assert(m8_hook_event(words,NULL));assert(knob_presses==1&&knob_wheels==0&&knob_page==words&&stock_events==s);}
  /* A page up: a key other than confirm and back never reaches stock's list (it would move the list under the page); back does. */

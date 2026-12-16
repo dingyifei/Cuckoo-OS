@@ -389,7 +389,7 @@ extern void *port_stock_new(size_t);
 extern void port_stock_delete(void *);
 extern void *stock_chooser(void);   /* stock's shortcut chooser, a static object; LVGL thread, as its show and close */
 void m8_hook_wheel(void *,int);   /* defined below; no parameter names, so the host drivers' text slices stay put */
-static const unsigned m8_tile_text[M8_RECORD_TILES]={TT_TILE_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
+static const unsigned m8_tile_text[M8_RECORD_TILES]={TT_TILE_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_TUNER,TT_TILE_APPS,TT_TILE_CAMERA};
 static M8Records *records(void *app){return (M8Records *)((uint8_t *)app+TIO_STOCK_MENU_RECORDS);}
 /* The module tile id of record i of an armed menu, or -1. */
 static int tile_of(void *app,int i){
@@ -399,7 +399,7 @@ static int tile_of(void *app,int i){
 /* True while a module page is up over the armed menu (the page routing of m8_hook_wheel takes the knob then). */
 void m8_grid_parent_refused(void){trace(160,0);}
 bool m8_page_up(void *app){M8NativeTail *t=tail(app);
-  return t&&(tc_native_visible(app)||tap_service_visible(app)||tf_slot_visible(focus(app))||tm_slot_visible(music(app))||t->page||tn_slot_visible(slot(app)));}
+  return t&&(tc_native_visible(app)||tap_service_visible(app)||tu_service_visible(app)||tf_slot_visible(focus(app))||tm_slot_visible(music(app))||t->page||tn_slot_visible(slot(app)));}
 /* Call sites of stock's record builder (menu build and rebuild), through an asm shim that passes the menu (r4 at both). */
 void m8_hook_records(M8Records *out,void *app){
   stock_records(out);if(!tail(app))return;
@@ -432,6 +432,7 @@ static void glyph(void *parent,int k){
     {{7,43,29,18},{9,7,25,12},{9,7,20,17},{9,7,15,22},{9,7,34,17},{9,7,39,22}},
     {{5,40,20,10},{5,34,48,6},{29,5,20,6},{12,8,12,46},{12,8,40,36}},
     {{34,3,15,15},{44,3,10,20},{3,28,8,23},{3,28,54,23},{44,3,10,51},{34,3,15,56},{3,18,31,25},{14,3,31,40},{4,10,30,5},{13,3,22,10},{13,3,32,8}},
+    {{5,30,18,5},{5,30,42,5},{29,5,18,33},{5,23,30,37},{3,14,9,12},{3,14,53,12}},   /* the tuner: a tuning fork */
     {{18,18,10,10},{18,18,35,10},{18,18,10,35},{18,18,35,35}},
     {{48,3,8,18},{48,3,8,50},{3,35,8,18},{3,35,53,18},{25,3,20,10},{3,10,20,10},{3,10,43,10},{20,3,23,27},{20,3,23,42},{3,18,23,27},{3,18,40,27}}};
   void *g=plain(parent,65,65);if(!g)return;
@@ -456,7 +457,7 @@ bool m8_hook_launch_id(const char *id){
     if(n>0&&r>=v->begin&&r<v->end&&(size_t)(r-v->begin)%TIO_STOCK_RECORD_BYTES==0)k=m8_record_tile(r);}
 #if TIO_BOARD
   if(t&&tb_guard_on()){   /* the board's last app, as on 1.0.6.11 (TMG23 R2: board on only) */
-    static const char *const board[M8_RECORD_TILES]={"TurboDisplay","TurboNavigation","TurboMusic","TurboFocus","TurboApps","TurboCamera"};
+    static const char *const board[M8_RECORD_TILES]={"TurboDisplay","TurboNavigation","TurboMusic","TurboFocus","TurboTuner","TurboApps","TurboCamera"};
     (void)tb_note_app(k>=0?board[k]:id);}
 #endif
   if(k<0)return stock_launch_id(id);
@@ -464,6 +465,7 @@ bool m8_hook_launch_id(const char *id){
   if(k==TIO_TILE_CAMERA){trace(120,tc_slot_open(camera_slot(app)));fm_sync(app);return true;}
   if(k==TIO_TILE_APPS){trace(90,tap_service_open(app));fm_sync(app);return true;}
   if(k==TIO_TILE_FOCUS){trace(70,tf_slot_open(focus(app)));fm_sync(app);return true;}
+  if(k==TIO_TILE_TUNER){trace(170,tu_service_open(app));fm_sync(app);return true;}
   if(k==TIO_TILE_MUSIC){trace(50,tm_slot_open(music(app)));fm_sync(app);return true;}
   if(k==TIO_TILE_NAVIGATION){trace(40,tn_slot_open(slot(app)));fm_sync(app);return true;}
   uint32_t sid=stream_tick();if(sid<=t->last_session)sid=t->last_session+1u;if(!sid){trace(38,0);return true;}
@@ -487,9 +489,10 @@ void m8_hook_knob(int32_t delta,void *motion){
 void m8_menu_rebuild(void *app){if(tail(app))stock_rebuild(app);}
 void m8_menu_relabel(void){void *app=manager_menu();if(tail(app))stock_labels(app);}
 #endif
-void m8_hook_hide(void *app){tgr_knob_cancel(app,stream_tick());if(!tail(app)){stock_hide(app);return;}tc_slot_hidden(camera_slot(app));tap_service_hidden(app);fm_hide(app);native_unregister_wheel(app);retire(app);tf_slot_hidden(focus(app));tm_slot_hidden(music(app));tn_slot_hidden(slot(app));stock_hide(app);}
+void m8_hook_hide(void *app){tgr_knob_cancel(app,stream_tick());if(!tail(app)){stock_hide(app);return;}tc_slot_hidden(camera_slot(app));tap_service_hidden(app);tu_service_hidden(app);fm_hide(app);native_unregister_wheel(app);retire(app);tf_slot_hidden(focus(app));tm_slot_hidden(music(app));tn_slot_hidden(slot(app));stock_hide(app);}
 void m8_hook_destroy(void *app){tgr_knob_cancel(app,stream_tick());M8NativeTail *t=tail(app);
   if(t){   /* armed: tear the module down, then disarm, so a hook stock_destroy reaches sees an unarmed menu */
+  tu_service_hidden(app);
   tc_slot_destroy(camera_slot(app));if(slot(app))slot(app)->camera=NULL;fm_destroy(app);
   native_unregister_wheel(app);retire(app);
   tap_menu_destroy(apps(app));if(slot(app))slot(app)->apps=NULL;
@@ -521,6 +524,7 @@ void m8_hook_wheel(void *app,int delta){
 #endif
   if(tc_native_visible(app)){tc_native_wheel(app,delta);return;}
   if(tap_service_visible(app)){tap_service_wheel(app,delta);return;}
+  if(tu_service_visible(app)){tu_service_wheel(app,delta);return;}
   if(tf_slot_visible(focus(app))){tf_slot_wheel(focus(app),delta);return;}
   if(tm_slot_visible(music(app))){tm_slot_wheel(music(app),delta);return;}
   if(t->page){m8_page_knob(t->page,delta,false);return;} /* only the open Display Test page sees it; no other page changes */
@@ -550,7 +554,7 @@ bool m8_hook_event(void *app,void *event){
   tgr_knob_cancel(app,stream_tick());
   if(tc_native_visible(app))return true;
   if(tf_back_blocked(slot(app),stream_tick()))return true;
-  if(tap_service_visible(app))return true;
+  if(tap_service_visible(app)||tu_service_visible(app))return true;
   if(t->page){m8_page_knob(t->page,0,true);return true;} /* swallowed as before; the open page also counts it */
   if(tm_slot_visible(music(app)))return true;
 #if !(defined(TD_STOCK_10722) && TD_STOCK_10722)

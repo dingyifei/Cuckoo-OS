@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "../image-upload-test/native_page.h"
+#include "../tuner-v1/tuner_service.h"
 #if TIO_DISPLAY_RUNTIME
 #include "../display-runtime-v1/native_display_page.h"
 typedef TDPNativePage M8Page;
@@ -51,8 +52,13 @@ static inline M8NativeTail *m8_tail(void *app){
 static inline bool m8_tail_canary_broken(void *app){
   if(!app)return false;uint32_t c=m8_tail_at(app)->canary;return c!=m8_tail_key(app)&&c!=0u&&c!=TIO_TAIL_FILL;
 }
-/* True when the module menu cannot take a page now: unarmed, or a Display page is open. */
+/* True when the module menu cannot take a page now: unarmed, or a Display page or the tuner is open. Every other page asks
+ * this before it opens. */
+#if TIO_TUNER
+static inline bool m8_tail_busy(void *app){M8NativeTail *t=m8_tail(app);return !t||t->page||tu_service_visible(app);}
+#else
 static inline bool m8_tail_busy(void *app){M8NativeTail *t=m8_tail(app);return !t||t->page;}
+#endif
 /* Zero the tail, then set the canary. */
 static inline void m8_tail_arm(void *app){
   M8NativeTail *t=m8_tail_at(app);

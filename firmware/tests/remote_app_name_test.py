@@ -241,7 +241,7 @@ def record_ids(path):
     head = re.search(r'm8_record_ids\[M8_RECORD_TILES\]\s*=\s*\{([^}]*)\}', path.read_text())
     assert head, 'menu_records.h: no m8_record_ids[M8_RECORD_TILES] initializer'
     ids = re.findall(r'"([^"\\]*)"', head.group(1))
-    assert len(ids) == 6 and len(set(ids)) == 6, 'menu_records.h: want six distinct record ids, found %d' % len(set(ids))
+    assert len(ids) == 7 and len(set(ids)) == 7, 'menu_records.h: want seven distinct record ids, found %d' % len(set(ids))
     return [i.encode() for i in ids]
 
 

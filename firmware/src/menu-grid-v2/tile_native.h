@@ -16,11 +16,12 @@ void fm_tiles_retry(void *);
 bool fm_tiles_hold(void *,bool page_up);
 void m8_menu_rebuild(void *),m8_menu_relabel(void);
 #endif
-/* The two banks of the stored tile record (tile_files.inc). 1.0.7.22: the version-3 model has its own two files, so the
- * version-2 files of a 1.0.6.11 build are never read or overwritten there, and are still there after a rollback. */
+/* The two banks of the stored tile record (tile_files.inc). 1.0.7.22: the version-4 model (with the tuner) has its own two
+ * files, so the version-2 files of a 1.0.6.11 build and the version-3 files of a 1.0.7.22 build without the tuner are never
+ * read or overwritten there, and are still there after a rollback. */
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
-#define TT_FILE_0 "/mnt/nand_data/turbo_tiles_v3_0.cfg"
-#define TT_FILE_1 "/mnt/nand_data/turbo_tiles_v3_1.cfg"
+#define TT_FILE_0 "/mnt/nand_data/turbo_tiles_v4_0.cfg"
+#define TT_FILE_1 "/mnt/nand_data/turbo_tiles_v4_1.cfg"
 #else
 #define TT_FILE_0 "/mnt/nand_data/turbo_tiles_v2_0.cfg"
 #define TT_FILE_1 "/mnt/nand_data/turbo_tiles_v2_1.cfg"

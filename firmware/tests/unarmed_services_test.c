@@ -143,7 +143,7 @@ int nav_force_off(void){n.force_off++;return 0;}
 void native_report_activity(void){n.activity++;}
 void native_log(unsigned a,unsigned b,unsigned c,unsigned d,const char *f,...){(void)a;(void)b;(void)c;(void)d;(void)f;n.logs++;}
 void fm_sync(void *app){(void)app;n.fm_syncs++;}
-bool tn_slot_visible(TNNavSlot *s){(void)s;return false;}
+bool tn_slot_visible(TNNavSlot *s){(void)s;return false;}bool tu_service_visible(void *p){assert(p==menu);return false;}
 
 /* ---- widgets: any call but the idle query counts ----------------------------------------------------------------- */
 static int widget_objects[8];

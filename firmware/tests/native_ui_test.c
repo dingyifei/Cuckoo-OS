@@ -265,9 +265,10 @@ int32_t tio_lv_obj_get_height(void *o){assert(o==&vm_parent);return parent_h;}
 void menu_opa(void *o,uint8_t opa,uint32_t selector){assert(selector==0);cell_opa[(uintptr_t)o]=opa;}
 void m8_grid_parent_refused(void){refusals++;}
 /* ---- the services: slot(), detail() and fm_menu_plain() are the production bodies; they see the services through these ---- */
-static bool camera_up,apps_up,nav_up,music_up,focus_up,parent_hidden,screen_on=true;
+static bool camera_up,apps_up,nav_up,music_up,focus_up,tuner_up,parent_hidden,screen_on=true;
 static bool tc_native_visible(void *p){assert(p==app);return camera_up;}
 static bool tap_service_visible(void *p){assert(p==app);return apps_up;}
+bool tu_service_visible(void *p){assert(p==app);return tuner_up;}
 static bool tn_slot_visible(TNNavSlot *s){assert(s==&nav);return nav_up;}
 static bool tm_slot_visible(void *s){assert(s==&music_slot);return music_up;}
 static bool tf_slot_visible(void *s){assert(s==&focus_slot);return focus_up;}
@@ -318,7 +319,7 @@ static FMControl *ctl(void){return nav.quad;}
 static unsigned size_of(unsigned rows){return rows==3?28:32;}
 static int cell_cx(unsigned cell){return 92+178*(int)(cell%3);}
 static int cell_top(unsigned rows,unsigned cell){return TIO_MENU_T1+2+(int)(cell/3)*(rows==3?36:58);}
-static const unsigned module_text[]={TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
+static const unsigned module_text[]={TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_TUNER,TT_TILE_APPS,TT_TILE_CAMERA};
 static FMList want;   /* the list as the model reads it: the item kinds the overlay must show */
 static void expect_list(void){assert(fm_list_read(app,&layout,adopted.ids,adopted.count,&want));}
 /* A drawn frame at `sel`: every cell of its page against stock's tiles. A stock record: the picture that
@@ -356,7 +357,7 @@ int main(void){
  tio_view_manager_global=vm;put(vm,TIO_STOCK_MANAGER_ROOT,&vm_parent);put(vm,TIO_STOCK_MANAGER_MENU,app);put(app,TIO_STOCK_MENU_ROOT,&menu_root);
  /* slot(), detail(), fm_menu_plain() as on 1.0.6.11: unarmed is busy and never plain; any open module page, service or tail page is busy. */
  unarmed=true;assert(!slot(app)&&detail(app)&&!fm_menu_plain(app));unarmed=false;assert(slot(app)==&nav&&!detail(app)&&fm_menu_plain(app));
- {bool *open[]={&camera_up,&apps_up,&nav_up,&music_up,&focus_up};for(unsigned i=0;i<5;i++){*open[i]=true;assert(detail(app)&&!fm_menu_plain(app));*open[i]=false;}}
+ {bool *open[]={&camera_up,&apps_up,&nav_up,&music_up,&focus_up,&tuner_up};for(unsigned i=0;i<6;i++){*open[i]=true;assert(detail(app)&&!fm_menu_plain(app));*open[i]=false;}}
  /* The tail page (Display Test) needs no slot block: a menu whose slot block could not be allocated is busy under it as well. */
  {static _Alignas(16) uint8_t page[64];tail_storage.page=(M8Page *)page;   /* detail() only tests the pointer */assert(detail(app)&&!fm_menu_plain(app));
   tail_storage.navigation=NULL;assert(!slot(app)&&detail(app)&&!fm_menu_plain(app));

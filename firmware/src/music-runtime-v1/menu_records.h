@@ -9,11 +9,11 @@
 #include <stddef.h>
 #include <stdbool.h>
 typedef struct {uint8_t *begin,*end,*cap;} M8Records;   /* stock's vector header: the builder's result and the menu's copy */
-enum {M8_RECORD_BYTES=20,M8_RECORD_MAX=64,M8_SHORT_MAX=10,M8_RECORD_TILES=6};
-/* One id per module tile id 0..5 (Display, Navigation, Music, Focus, My Apps, Camera; tile_config.h, version 3). */
-static const char *const m8_record_ids[M8_RECORD_TILES]={"tio.disp","tio.nav","tio.music","tio.focus","tio.apps","tio.cam"};
+enum {M8_RECORD_BYTES=20,M8_RECORD_MAX=64,M8_SHORT_MAX=10,M8_RECORD_TILES=7};
+/* One id per module tile id 0..6 (Display, Navigation, Music, Focus, Tuner, My Apps, Camera; tile_config.h, version 4). */
+static const char *const m8_record_ids[M8_RECORD_TILES]={"tio.disp","tio.nav","tio.music","tio.focus","tio.tuner","tio.apps","tio.cam"};
 static inline unsigned m8_id_len(const char *s){unsigned n=0;while(s[n])n++;return n;}
-/* The module tile id a record names (0..5), or -1. A long-form string is never one of ours. */
+/* The module tile id a record names (0..6), or -1. A long-form string is never one of ours. */
 static inline int m8_record_tile(const uint8_t *r){
  if(r[0]&1u)return -1;unsigned n=r[0]>>1;if(n>M8_SHORT_MAX)return -1;
  for(int k=0;k<M8_RECORD_TILES;k++){const char *id=m8_record_ids[k];if(m8_id_len(id)!=n)continue;

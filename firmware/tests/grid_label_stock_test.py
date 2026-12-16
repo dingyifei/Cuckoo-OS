@@ -52,9 +52,9 @@ language, a text stock's lookup does not know and so shows as given (DESIGN-STEP
    has the same second key as on 1.0.6.11 (`bl; cmp r0,#0; beq back; ldr r0,[pc,#imm]`).
 5. The language tables of step 2 and the zh-CN table of step 3: every key of the 9 entries and the index-6 second key
    are keys of the simplified-Chinese table, all distinct.
-6. The module side, parsed from the sources: focus_menu.c's 1.0.7.22 names[] holds the six module tiles only (so no
+6. The module side, parsed from the sources: focus_menu.c's 1.0.7.22 names[] holds the seven module tiles only (so no
    stock name has a module copy that could drift), and menu10.c's label-key hook answers from m8_tile_text[]. None of
-   those six texts, in either module language (en[] and zh[] of tio_text.c), is a key of any registered stock table, so
+   those seven texts, in either module language (en[] and zh[] of tio_text.c), is a key of any registered stock table, so
    stock's lookup misses and the tile shows the module's name.
 
 The test holds no stock address and no stock string; it prints only lengths and SHA-256.
@@ -71,7 +71,7 @@ SIMPLIFIED_CHINESE_TAG = b'zh-CN'   # BCP 47: language zh, region CN (simplified
 RULED_EXCEPTIONS = {}               # rank -> reason, only by a lead ruling
 BASES = ('1.0.6.11', '1.0.7.22')    # the stock bases this test has a chain for
 APP_TABLE_10722 = (9, 20)           # entries, entry bytes of stock 1.0.7.22's app table
-MODULE_TILES = 6                    # the module tiles of the 1.0.7.22 model (tile_config.h version 3)
+MODULE_TILES = 7                    # the module tiles of the 1.0.7.22 model (tile_config.h version 4)
 
 
 def load(path, name):

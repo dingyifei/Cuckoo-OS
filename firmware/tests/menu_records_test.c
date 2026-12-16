@@ -22,21 +22,22 @@ int main(void){
  CHECK(m8_record_tile(b)==-1&&m8_record_tile(b+20)==2&&m8_record_tile(b+40)==-1,"record_tile on short ids");
  uint8_t lg[20];put_long(lg,(char*)0,15);CHECK(m8_record_tile(lg)==-1,"a long-form record is never ours");
  uint8_t lg2[20];put_short(lg2,"tio.disp",0,0);lg2[0]|=1u;CHECK(m8_record_tile(lg2)==-1,"the long-form bit alone makes a record not ours, whatever its bytes");
- const uint8_t ids[]={5,0,3};
+ const uint8_t ids[]={6,0,4};
  fail_alloc=1;int r=m8_records_append(&v,ids,3,al,rl);CHECK(r==-1&&v.begin==b&&v.end==b+60&&!memcmp(b,before,60),"alloc failure leaves the vector as it was");
  fail_alloc=0;r=m8_records_append(&v,ids,3,al,rl);
  CHECK(r==3,"three module records written");
  CHECK(m8_records_count(&v)==5,"two stock records kept (our id dropped) + three ours");
  CHECK(!memcmp(v.begin,before,20)&&!memcmp(v.begin+20,before+40,20),"stock records byte-identical, in stock order");
- CHECK(m8_record_tile(v.begin+40)==5&&m8_record_tile(v.begin+60)==0&&m8_record_tile(v.begin+80)==3,"module records in the given order");
+ CHECK(m8_record_tile(v.begin+40)==6&&m8_record_tile(v.begin+60)==0&&m8_record_tile(v.begin+80)==4,"module records in the given order");
  uint32_t t,h;memcpy(&t,v.begin+40+12,4);memcpy(&h,v.begin+40+16,4);CHECK(t==0&&h==0,"type 0 and hide flag 0 (F2)");
  CHECK(v.begin[40]==(uint8_t)(7<<1)&&!memcmp(v.begin+41,"tio.cam",8),"short-form string: length<<1, text, NUL");
  CHECK(releases==1&&last_released==b&&v.cap==v.end,"old block released once; exact capacity");
  M8Records bad={v.begin,v.begin+30,v.begin+40};CHECK(m8_records_append(&bad,ids,1,al,rl)==-1,"a partial record is refused");
- const uint8_t badid[]={6};CHECK(m8_records_append(&v,badid,1,al,rl)==-1&&m8_records_count(&v)==5,"an id past 5 is refused");
+ CHECK(v.begin[80]==(uint8_t)(9<<1)&&!memcmp(v.begin+81,"tio.tuner",10),"the tuner's record");
+ const uint8_t badid[]={7};CHECK(m8_records_append(&v,badid,1,al,rl)==-1&&m8_records_count(&v)==5,"an id past 6 is refused");
  M8Records empty={0,0,0};r=m8_records_append(&empty,ids,2,al,rl);CHECK(r==2&&m8_records_count(&empty)==2&&releases==1,"empty stock list: ours only, nothing released");
  r=m8_records_append(&v,ids,3,al,rl);CHECK(r==3&&m8_records_count(&v)==5,"a second append replaces ours, never duplicates");
- for(unsigned k=0;k<6;k++)CHECK(m8_id_len(m8_record_ids[k])<=M8_SHORT_MAX,"every id short-form");
+ for(unsigned k=0;k<M8_RECORD_TILES;k++)CHECK(m8_id_len(m8_record_ids[k])<=M8_SHORT_MAX,"every id short-form");
  free(v.begin);free(empty.begin);
  printf("%s: %d failure(s)\n",fails?"FAIL":"PASS",fails);return fails!=0;
 }

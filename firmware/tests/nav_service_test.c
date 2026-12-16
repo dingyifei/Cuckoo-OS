@@ -126,6 +126,8 @@ bool focus_screen_on(void){return !dark;}
 unsigned tio_lang(void){return 0;}
 /* The other services (music, focus, apps, camera): never visible, never take an event. */
 bool tap_service_visible(void *p){(void)p;return false;}
+bool tu_service_visible(void *p){(void)p;return false;}
+static unsigned tuner_keys;static bool tuner_takes;bool tu_service_event(void *e){(void)e;tuner_keys++;return tuner_takes;}
 bool tm_slot_visible(TMMusicSlot *s){(void)s;return false;}
 bool tf_slot_visible(TFSlot *s){(void)s;return false;}
 #if TIO_BOARD
@@ -379,6 +381,9 @@ int main(void){
   assert(send(TN_UPDATE,81,3).result==TN_OK);top=NAVIGATION;
   now_ms=at+999;run_tick();assert(c->runtime.active&&c->runtime.hidden&&c->last_check==at&&trace_count==0);
   now_ms=at+1000;run_tick();assert(!c->runtime.active&&c->last_check==at+1000&&trace_count==1&&events_42(1)==1);finish();}
+
+ /* A key the tuner's page took goes nowhere else; any other goes on as before. */
+ {reset();const unsigned st=stock_events,asked=tuner_keys;tuner_takes=true;back_key();assert(tuner_keys==asked+1&&stock_events==st);tuner_takes=false;back_key();assert(tuner_keys==asked+2&&stock_events==st+1);finish();}
 
 #if TIO_BOARD
  /* 9. Board (review N2): the "page closed" input of tb_page_hold. Camera: a hold that leaves the page up (the

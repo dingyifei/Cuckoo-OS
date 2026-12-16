@@ -265,6 +265,12 @@ void tap_service_hidden(void *p){(void)p;module_calls++;}
 bool tap_service_visible(void *p){(void)p;return false;}
 void tap_service_wheel(void *p,int d){(void)p;(void)d;module_calls++;}
 bool tap_service_open(void *p){(void)p;module_calls++;return true;}
+#if TIO_TUNER
+void tu_service_hidden(void *p){(void)p;module_calls++;}
+bool tu_service_visible(void *p){(void)p;return false;}
+void tu_service_wheel(void *p,int d){(void)p;(void)d;module_calls++;}
+bool tu_service_open(void *p){(void)p;module_calls++;return true;}
+#endif
 TCSlot *tc_slot_create(void *p){(void)p;module_calls++;return &camera;}
 void tc_slot_destroy(TCSlot *s){(void)s;module_calls++;}
 void tc_slot_hidden(TCSlot *s){(void)s;module_calls++;}
@@ -480,7 +486,7 @@ int main(void){
   for(unsigned k=0;k<TIO_MENU_ITEMS;k++){unsigned id=TIO_MENU_LAST-k,s=stock_calls[S_LAUNCH],mc=module_calls;
     const char *text=record_text(list.begin+(STOCK_RECORDS+k)*M8_RECORD_BYTES);assert(!strcmp(text,m8_record_ids[id]));
     assert(m8_hook_launch_id(text)&&stock_calls[S_LAUNCH]==s&&module_calls>mc);
-    static const unsigned want[TIO_MENU_ITEMS]={[TIO_TILE_DISPLAY]=31,[TIO_TILE_NAVIGATION]=40,[TIO_TILE_MUSIC]=50,[TIO_TILE_FOCUS]=70,[TIO_TILE_APPS]=90,[TIO_TILE_CAMERA]=120};
+    static const unsigned want[TIO_MENU_ITEMS]={[TIO_TILE_DISPLAY]=31,[TIO_TILE_NAVIGATION]=40,[TIO_TILE_MUSIC]=50,[TIO_TILE_FOCUS]=70,[TIO_TILE_TUNER]=170,[TIO_TILE_APPS]=90,[TIO_TILE_CAMERA]=120};
     assert(trace_event==want[id]);
     launched=NULL;assert(m8_hook_launch_id(m8_record_ids[id])&&stock_calls[S_LAUNCH]==s+1&&launched==m8_record_ids[id]);}
   {unsigned s=stock_calls[S_LAUNCH];const char *text=record_text(list.begin);assert(m8_hook_launch_id(text)&&stock_calls[S_LAUNCH]==s+1&&launched==text);}
@@ -611,7 +617,7 @@ int main(void){
          "no count edit: stock's own constructor count %u and -1 word checked; armed after an in-bounds constructor; refused for all 7 combinations of an overrun, "
          "a moved -1 word and the module's count %d (nothing written back), a smashed canary (event 142 once per show, from no other hook) and after destroy; "
          "on an unarmed menu show, hide, event, records, tile, label key, launch by id, knob and message call stock once and nothing of the module, wheel, rebuild and relabel nothing; "
-         "armed: records append the six module records after stock's in the adopted order (150/6), stock's own rebuild is held while a module page is up (151), label keys and launch by id read the menu's own list; "
+         "armed: records append the seven module records after stock's in the adopted order (150/6), stock's own rebuild is held while a module page is up (151), label keys and launch by id read the menu's own list; "
          "an overrun over the canary gives 141 with the fill bit and 142 at every show; "
          "a second and third lifecycle on the same block and on another address print 140/141 as a first one, arm with their own address's key and reach nothing of an earlier life\n",
          sizeof(M8NativeTail),(size_t)TIO_TAIL_OFFSET,(unsigned)TIO_STOCK_MENU_CTOR_COUNT,(int)TIO_MENU_ITEMS);

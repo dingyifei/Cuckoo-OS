@@ -297,6 +297,7 @@ if selected('tmg4-host'):
         ctest('tuner-pitch',[FW/'tests/tuner_pitch_test.c',FW/'src/tuner-v1/tuner_pitch.c'],FW/'src')   # made-up strings: 2 cents, 100 ms, noise, two strings, and the readings of tests/tuner_model.py bit by bit
         ctest('tuner-page',[FW/'tests/tuner_page_test.c',FW/'src/tuner-v1/tuner_pitch.c',FW/'src/tuner-v1/tuner_session.c',FW/'src/tuner-v1/tuner_show.c'],FW/'src')   # every way the page can end gives the microphone back and wipes the sound
         ctest('tuner-view',[FW/'tests/tuner_view_test.c',FW/'src/tuner-v1/tuner_view.c',FW/'src/common-v1/tio_text.c'],FW/'src')   # the page's drawing: every state, both languages
+        run('tuner-service',['python3','-I',FW/'tests/tuner_service_host_test.py'])   # every way the page opens and ends, the knob, the panel, and that the two hooks leave every other session to stock
         run('tuner-stock',['python3','-I',FW/'tests/tuner_stock_test.py','--stock',tree_stock])   # what the two hooks rely on in the stock AP
         run('tuner-private',['python3','-I',FW/'tests/tuner_private_test.py'])   # no file, flash, log or phone message in src/tuner-v1
         run('tmg4-identity',['python3','-I',FW/'tests/identity_test.py'])
@@ -382,7 +383,7 @@ if selected('tmg4-host'):
         ctest('tmg12-tile-config-10611',[FW/'tests/tile_config_test.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src',['-DTD_STOCK_10611=1'])
         ctest('tmg12-menu-tiles-10611',[FW/'tests/menu_tiles_test.c'],FW/'src',['-DTD_STOCK_10611=1'])
         ctest('tmg12-grid-10611',[FW/'tests/focus_grid_test.c',FW/'src/focus-v1/focus_menu.c',FW/'src/common-v1/tio_text.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src',['-DTD_STOCK_10611=1'])
-        ctest('p722-grid-10722',[FW/'tests/focus_grid_test.c',FW/'src/focus-v1/focus_menu.c',FW/'src/common-v1/tio_text.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src',['-DTD_STOCK_10722=1'])   # the 1.0.7.22 Focus grid (port-1 step 4d): stock's own items from the list rule, ordered, with stock's label and image source, our six with our art and dots, grid layouts only
+        ctest('p722-grid-10722',[FW/'tests/focus_grid_test.c',FW/'src/focus-v1/focus_menu.c',FW/'src/common-v1/tio_text.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src',['-DTD_STOCK_10722=1','-DTIO_TUNER=1'])   # the 1.0.7.22 Focus grid (port-1 step 4d): stock's own items from the list rule, ordered, with stock's label and image source, our six with our art and dots, grid layouts only
         ctest('p722-menu-records',[FW/'tests/menu_records_test.c'],FW/'src')   # menu_records.h (1.0.7.22 records hook, step 4c): ours by short-form id only, stock's records kept in order byte for byte, ours appended in order, exact block, refusals, no duplicate on a second append
         ctest('p722-focus-list',[FW/'tests/focus_list_test.c'],FW/'src')   # focus_list.h (1.0.7.22 grid list rule, step 4d RD3): reads only a whole list the records hook built; every mismatch stands the overlay down
         ctest('tmg12-timer-wrap-10611',[FW/'tests/timer_wrap_test.c',FW/'src/menu-grid-v2/tile_config.c',FW/'src/menu-grid-v2/menu_config.c'],FW/'src',['-DTD_STOCK_10611=1'])
