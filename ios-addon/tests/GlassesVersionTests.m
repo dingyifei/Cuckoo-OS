@@ -1,6 +1,7 @@
 // The Strix OS version read from RayNeo's own version reply, and the texts it picks (GlassesVersion.h).
 #import "GlassesVersion.h"
 #import "ProtocolContext.h"
+#import "TIOLanguage.h"
 #include <assert.h>
 static void V(NSMutableData *d,NSUInteger n){do{uint8_t b=n&127;n>>=7;if(n)b|=128;[d appendBytes:&b length:1];}while(n);}
 static NSDictionary *Reply(NSUInteger business,NSUInteger type,id json,NSString *device){
@@ -39,6 +40,14 @@ int main(int argc,char **argv){@autoreleasepool{
     NSString *turn=@"menu.wheel.perTurn";
     assert([TIOGlassesTextKey(turn,TIOGlassesSystemOld) isEqual:turn]&&[TIOGlassesTextKey(turn,TIOGlassesSystemUnknown) isEqual:turn]&&![TIOGlassesTextKey(turn,TIOGlassesSystem10722) isEqual:turn]);
     assert([TIOGlassesTextKey(@"menu.info.tiles",TIOGlassesSystem10722) isEqual:@"menu.info.tiles"]);
+
+    // Both texts exist in every language and differ; the second one names the version it says something about.
+    NSMutableDictionary *pairs=[table mutableCopy];pairs[turn]=TIOGlassesTextKey(turn,TIOGlassesSystem10722);
+    for(NSString *key in pairs)for(NSString *lang in @[TIOLangEnglish,TIOLangChinese]){
+        NSString *first=TIOTextForLanguage(key,lang),*second=TIOTextForLanguage(pairs[key],lang);
+        assert(![second isEqual:pairs[key]]&&![second isEqual:first]);
+        if(table[key]&&![key isEqual:@"ota.install.after"])assert([second containsString:@"1.0.7.22"]);
+    }
 
     // No page shows one of these texts without asking for the version: its key is only ever passed to TIOGlassesTextKey.
     NSString *root=@(argv[1]);NSUInteger pages=0;
