@@ -1,11 +1,11 @@
 {
  "statement": "sequence seen on 2026-11-15 with RayNeo AI 1.0.21 (1)",
- "note": "Business-9 frames of the TMG12 flash, summarized from the wire log: tx is phone to glasses, rx is glasses to phone. The type 6 frame carries the pinned OtaFileInfo.json (its size and SHA-256 are given). Type 7 slices are summarized per file, in the order sent: each slice starts where the previous one ended and carries sliceBytes bytes, except the last. Progress frames (rx type 8) are left out. No device ids, payload bytes or raw log lines. The release-dependent fields (the type 3 OtaSize, the type 6 manifest SHA-256, the nuttx_ap.bin and nuttx_bth.bin plans and the totals) are the TMG25 ZIP's, derived from its bytes at the C38 pins; the frame order and every other field are the TMG12 recording.",
+ "note": "Business-9 frames of the TMG12 flash, summarized from the wire log: tx is phone to glasses, rx is glasses to phone. The type 6 frame carries the pinned OtaFileInfo.json (its size and SHA-256 are given). Type 7 slices are summarized per file, in the order sent: each slice starts where the previous one ended and carries sliceBytes bytes, except the last. Progress frames (rx type 8) are left out. No device ids, payload bytes or raw log lines. The release-dependent fields (the type 3 OtaSize, the type 6 manifest SHA-256, the nuttx_ap.bin and nuttx_bth.bin plans and the totals) are the TMG26 ZIP's, derived from its bytes at the C39 pins; the frame order and every other field are the TMG12 recording.",
  "host": "RayNeo AI 1.0.21 (1)",
  "businessId": 9,
  "sliceBytes": 51200,
- "totalSlices": 327,
- "totalSliceBytes": 16429906,
+ "totalSlices": 339,
+ "totalSliceBytes": 17076818,
  "steps": [
   {
    "d": "tx",
@@ -121,7 +121,7 @@
    "d": "tx",
    "type": 3,
    "json": {
-    "OtaSize": 9878997
+    "OtaSize": 10333562
    }
   },
   {
@@ -169,7 +169,7 @@
    "type": 6,
    "json": "pinned OtaFileInfo.json",
    "jsonBytes": 2886,
-   "jsonSha256": "1e456d1a82bc2aa46e6c588ce941043de7920900f91abf275400db7fb398b82c"
+   "jsonSha256": "2015ec51a4799532441e8df4495e216427487f48197b218bbb0db28ec6566089"
   },
   {
    "d": "tx",
@@ -193,10 +193,10 @@
    "d": "tx",
    "type": 7,
    "name": "nuttx_ap.bin",
-   "bytes": 8820552,
-   "slices": 173,
+   "bytes": 9467464,
+   "slices": 185,
    "first": 51200,
-   "last": 14152
+   "last": 46664
   },
   {
    "d": "tx",

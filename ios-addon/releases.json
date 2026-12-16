@@ -1,20 +1,20 @@
 {
   "schema": 1,
-  "note": "Phone release configurations. firmware/tools/phone_pins.py reads this file and the release ZIPs (paths relative to $TURBO_INPUTS) and writes FirmwarePins.h and firmware-pins-<name>.json; --check runs in the gate. Every release is named cN, is built on stock 1.0.6.11 and is built only for the 1.0.21 full host (1021-full). With exactly one release, a build that names none (no TIO_RELEASE, no --release) is that release. A release lists its packages: the first is a TMG build and is selected at every launch; a second one, labelled STOCK-<base>, is the base's stock package, which the owner can pick in the flash wizard instead. C38 is the only release configuration (released on 2026-12-15, tags app/c38 and fw/tmg25: C37's phone code plus album covers and remote commands for music from any app, without the Spotify Web API, with TMG25; the published release C37 + TMG24 is at the tags app/c37 and fw/tmg24 and is the way back): it carries TMG25 and stock 1.0.6.11, flashes either from the 1.0.21 full host, and accepts glasses on 1.0.5.12 (TMG11) or 1.0.6.11 for both.",
+  "note": "Phone release configurations. firmware/tools/phone_pins.py reads this file and the release ZIPs (paths relative to $TURBO_INPUTS) and writes FirmwarePins.h and firmware-pins-<name>.json; --check runs in the gate. Every release is named cN, is built on stock 1.0.6.11 and is built only for the 1.0.21 full host (1021-full). With exactly one release, a build that names none (no TIO_RELEASE, no --release) is that release. A release lists its packages: the first is a TMG build and is selected at every launch; a second one, labelled STOCK-<base>, is the base's stock package, which the owner can pick in the flash wizard instead. C39 is the only release configuration (a candidate, not approved for any device: C38's phone code plus the Flash copy page, the recovery backup's state and the spare Bluetooth file line, with TMG26; the published release C38 + TMG25 is at the tags app/c38 and fw/tmg25 and is the way back): it carries TMG26 and stock 1.0.6.11, flashes either from the 1.0.21 full host, and accepts glasses on 1.0.5.12 (TMG11) or 1.0.6.11 for both. Synced lyrics appear half a second earlier; how much is set on the Music page. Flash copy shows which installer copy the glasses use.",
   "releases": {
-    "c38": {
-      "builds": "C38 (released on 2026-12-15, tags app/c38 and fw/tmg25): C37's phone code with no switch for music from any app (the phone never sends the glasses a SET), album covers from the iTunes Search lookup, remote commands (TMQ1 op 3) from the glasses' keys and the Music page's buttons, and no Spotify Web API (the glasses' feed is the only song source; the stored Client ID and sign-in are deleted once), flashing TMG25 (TMG24 plus remote commands, music from any app always on, and Do Not Disturb in our art style; caps bit 15, as TMG24) or stock 1.0.6.11, picked in the wizard, from the 1.0.21 full host. The way back to TMG24 is C37 + TMG24 (tags app/c37 and fw/tmg24): C38 cannot flash TMG24, so going back starts with installing C37",
+    "c39": {
+      "builds": "C39 (candidate, not approved for any device): C38's phone code plus the preparation for firmware on 1.0.7.22: the Flash copy page (a copy of the glasses' flash over Bluetooth, kept on this iPhone), the state of the glasses' recovery backup and the spare Bluetooth file line on Glasses runtime, flashing TMG26 (TMG25 plus an embedded copy of stock's Bluetooth controller file for a start without it, the backup's state and the flash copy; caps bits 16 and 17, state bit 18) or stock 1.0.6.11, picked in the wizard, from the 1.0.21 full host. The way back to TMG25 is C38 + TMG25 (tags app/c38 and fw/tmg25): C39 cannot flash TMG25, so going back starts with installing C38",
       "hosts": [
         "1021-full"
       ],
       "stockBase": "1.0.6.11",
       "packages": [
         {
-          "label": "TMG25",
+          "label": "TMG26",
           "zip": {
-            "input": "tmg25/StrixOS-1.0.6.11-CuckooOS-TMG25-CANDIDATE-NOT-APPROVED.zip",
-            "bytes": 9878997,
-            "sha256": "aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7"
+            "input": "tmg26/StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip",
+            "bytes": 10333562,
+            "sha256": "ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650"
           },
           "acceptCurrent": [
             "1.0.5.12",
