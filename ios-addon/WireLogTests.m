@@ -2,6 +2,7 @@
 #import "MethodHookStages.h"
 #import "lock_codec.h"
 #import <CommonCrypto/CommonDigest.h>
+#import <objc/runtime.h>
 #include <assert.h>
 static NSString *SHA(NSData *d) {
     unsigned char md[CC_SHA256_DIGEST_LENGTH]; CC_SHA256(d.bytes, (CC_LONG)d.length, md);
@@ -1086,8 +1087,89 @@ static void TestNativeNote(void) {
     assert([r[1][@"kind"] isEqualToString:@"release"] && !r[1][@"fields"]);
 }
 
+// ---- the pattern for named values, before and after c39(33) ----
+// The pattern as it was before c39(33). It is here only to prove that nothing it hid can show again: the new one starts a name once per
+// run of name characters and takes it as a whole, which is faster but easy to get wrong. The old one needs minutes for a long run, so
+// the texts here are short. A later pattern may hide more than this one, never less.
+static NSString *const OldPattern = @"((?<![A-Za-z0-9_-])_?id(?:entifier)?|[A-Za-z0-9_-]*(?:token|secret|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api_?key|app_?key|access_?key|secret_?key|device[_-]?id|account[_-]?id|user[_-]?id|serial(?:_?number)?|mac_?address|uuid)[A-Za-z0-9_-]*"
+    "|(?<![A-Za-z0-9_-])(?:(?:[A-Za-z0-9]+_)?(?:sn|mac|imei|udid)|address|bluetooth_?address)"
+    "|(?<![A-Za-z0-9_-])[A-Za-z0-9]*[a-z0-9](?-i:Sn|SN|Mac|MAC|Imei|IMEI|Udid|UDID))"
+    "(\\\\?\"?\\s*[:=]\\s*(?:Optional\\(\\s*)*\\\\?\"?)(?!<redacted)([^\"&\\s,}\\\\\\]]{4,})";
+// The recorder's own pattern and every text that reaches it while the tests above run, taken as the recorder uses it.
+static NSRegularExpression *PairPattern;
+static NSMutableSet<NSString *> *PairTexts;
+static NSArray *(*PriorMatches)(id, SEL, NSString *, NSMatchingOptions, NSRange);
+static NSArray *WatchedMatches(NSRegularExpression *re, SEL cmd, NSString *text, NSMatchingOptions options, NSRange range) {
+    if ([re.pattern containsString:@"credential|ticket"]) @synchronized (PairTexts) { PairPattern = re; if (text.length <= 400) [PairTexts addObject:[text copy]]; }
+    return PriorMatches(re, cmd, text, options, range);
+}
+static Method MatchesMethod(void) { return class_getInstanceMethod(NSRegularExpression.class, @selector(matchesInString:options:range:)); }
+static void WatchPattern(void) { PairTexts = [NSMutableSet new]; PriorMatches = (void *)method_setImplementation(MatchesMethod(), (IMP)WatchedMatches); }
+static NSIndexSet *HiddenBy(NSRegularExpression *re, NSString *text) {
+    NSMutableIndexSet *out = [NSMutableIndexSet new];
+    for (NSTextCheckingResult *hit in [re matchesInString:text options:0 range:NSMakeRange(0, text.length)]) [out addIndexesInRange:[hit rangeAtIndex:3]];
+    return out;
+}
+static uint32_t Dice(uint32_t n) { static uint32_t x = 39; x = x * 1664525 + 1013904223; return (x >> 16) % n; }   // the same texts in every run
+static NSString *Pick(NSArray<NSString *> *a) { return a[Dice((uint32_t)a.count)]; }
+static NSString *NameRun(NSUInteger n) { static const char c[] = "abcdefXYZ0189_-"; NSMutableString *s = [NSMutableString new]; while (s.length < n) [s appendFormat:@"%c", c[Dice(sizeof c - 1)]]; return s; }
+static void TestOldPatternStillHidden(void) {
+    method_setImplementation(MatchesMethod(), (IMP)PriorMatches);
+    NSRegularExpression *old = [NSRegularExpression regularExpressionWithPattern:OldPattern options:NSRegularExpressionCaseInsensitive error:nil], *now = PairPattern;
+    assert(old && now && now != old);
+    NSArray<NSString *> *words = @[@"token", @"Secret", @"password", @"passwd", @"cookie", @"signature", @"credential", @"ticket", @"Authorization", @"authcode", @"api_key", @"appKey", @"access_key", @"secretkey", @"device-id",
+                                   @"deviceId", @"account_id", @"userId", @"serial", @"serialNumber", @"serial_number", @"mac_address", @"macAddress", @"UUID"];
+    NSArray<NSString *> *whole = @[@"id", @"_id", @"identifier", @"sn", @"SN", @"bt_mac", @"mac", @"imei", @"udid", @"address", @"bluetoothAddress", @"bluetooth_address", @"deviceMac", @"glassesSn", @"phoneIMEI", @"asn", @"machine", @"valid", @"task_id",
+                                   @"to\u212aen", @"\u017fecret", @"\u4ee4\u724ctoken"];   // letters that count as k and s when the case is ignored
+    NSArray<NSString *> *separators = @[@"=", @":", @" = ", @": ", @"\":\"", @"\\\":\\\"", @"=\"", @": Optional(\"", @" : Optional( Optional(", @"\n:\t", @" ", @"", @",", @"=="];
+    NSArray<NSString *> *values = @[@"secret99", @"R1234567", @"AA:BB:CC:DD:EE:FF", @"abc", @"a-b_c", @"0123456789abcdef", @"<redacted len=8>", @"token=secret99", @"\u4ee4\u724c12345"];
+    NSArray<NSString *> *around = @[@"", @" ", @"\"", @"{\"", @"&", @", ", @"-", @"_", @"x", @"/", @"\U0001F600", @"<CBPeripheral: 0x1, "];
+    NSMutableArray<NSString *> *made = [NSMutableArray new];
+    // Keys of every length from 1 to 300 characters, with the word at the start, inside and at the end.
+    for (NSUInteger n = 1; n <= 300; n++) for (int place = 0; place < 3; place++) {
+        NSString *word = Pick(words);
+        NSUInteger rest = n > word.length ? n - word.length : 0, before = place == 0 ? 0 : place == 2 ? rest : rest / 2;
+        NSString *key = [[[NameRun(before) stringByAppendingString:word] stringByAppendingString:NameRun(rest - before)] substringToIndex:n];
+        [made addObject:[NSString stringWithFormat:@"%@=secret99", key]];
+        if (n <= 100) [made addObject:[NSString stringWithFormat:@"%@%@%@%@%@", Pick(around), key, Pick(separators), Pick(values), Pick(around)]];
+    }
+    // Several names, separators and values in one text.
+    for (int i = 0; i < 3000; i++) {
+        NSMutableString *t = [NSMutableString new];
+        for (uint32_t k = 1 + Dice(4); k; k--) [t appendFormat:@"%@%@%@%@", Pick(around), Dice(3) ? Pick(Dice(2) ? words : whole) : NameRun(1 + Dice(20)), Pick(separators), Pick(values)];
+        [made addObject:t];
+    }
+    // The record of TestLockPIN. The recorder hides it before this pattern, so none of the texts above may hold it; here it is given to both
+    // patterns as it would look, alone and as a named value. Then the unlock record, which does reach the pattern, and the serial number forms.
+    TLKCommand q = {.request = 0x01020304, .token = 0x0a0b0c0d, .client = 0x11121314, .op = TLK_OP_SET_PIN, .pin = {7, 3, 9, 1}};
+    NSData *wire = LockWire(q);
+    NSString *carrier = [[NSString alloc] initWithData:wire encoding:NSUTF8StringEncoding], *record = [carrier substringFromIndex:10];
+    q.op = TLK_OP_UNLOCK;
+    NSString *unlock = [[NSString alloc] initWithData:LockWire(q) encoding:NSUTF8StringEncoding];
+    NSMutableArray<NSString *> *special = [NSMutableArray new];
+    for (NSString *v in @[carrier, record, HexOf(wire), [wire base64EncodedStringWithOptions:0], unlock, @"7391", @"R1234567", @"Optional(\"R1234567\")", @"<lock record, set PIN, request=16909060, len=74>"])
+        for (NSString *name in @[@"", @"pin=", @"token=", @"\"payload\":\"", @"sn: ", @"glassesSn=", @"serialNumber = ", @"a, deviceMac: "]) [special addObject:[name stringByAppendingString:v]];
+    for (NSString *t in PairTexts) assert(![t containsString:record] && ![t containsString:HexOf(wire)]);
+
+    NSArray<NSArray *> *groups = @[@[@"texts of these tests", PairTexts.allObjects], @[@"PIN and serial number forms", special], @[@"made-up texts", made]];
+    NSUInteger faults = 0;
+    for (NSArray *group in groups) {
+        NSUInteger hidden = 0;
+        for (NSString *t in group[1]) @autoreleasepool {
+            NSIndexSet *was = HiddenBy(old, t);
+            if (!was.count) continue;
+            hidden++;
+            if (![HiddenBy(now, t) containsIndexes:was] && ++faults <= 5) fprintf(stderr, "the old pattern hid more: %s\n", t.UTF8String);
+        }
+        printf("%s: %lu, the old pattern hides something in %lu\n", [group[0] UTF8String], (unsigned long)[group[1] count], (unsigned long)hidden);
+        assert(hidden >= 20);   // a group without hits would prove nothing
+    }
+    if (faults) { fprintf(stderr, "old and new pattern: %lu texts show more than before\n", (unsigned long)faults); abort(); }
+}
+
 int main(void) {
     @autoreleasepool {
+        WatchPattern();
         TestNativeNote();
         TestRedaction();
         TestJSON();
@@ -1107,6 +1189,7 @@ int main(void) {
         TestMainThreadHop();
         TestProtocolBytes();
         TestLockPIN();
+        TestOldPatternStillHidden();
         puts("WireLogTests: PASS");
     }
     return 0;
