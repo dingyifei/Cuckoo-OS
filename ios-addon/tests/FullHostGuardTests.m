@@ -176,15 +176,20 @@ static void AuthorizeRefused(NSString *reason){
     NSDictionary *s=TIOOTAFlashStatus();assert([s[@"stage"] intValue]==0);assert(![s[@"authorized"] boolValue]);
 }
 // One GET to the local feed, as RayNeo AI makes it; YES when it answered 200 with a JSON body.
+static NSString *FeedAnswer(uint16_t port,NSString *method,NSString *target);
 static BOOL FeedGet(uint16_t port,NSString *target){
+    NSString *text=FeedAnswer(port,@"GET",target);NSRange end=[text rangeOfString:@"\r\n\r\n"];
+    return [text hasPrefix:@"HTTP/1.1 200 "]&&end.location!=NSNotFound&&[NSJSONSerialization JSONObjectWithData:[[text substringFromIndex:NSMaxRange(end)] dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil]!=nil;
+}
+// The whole answer to one request; nil when the feed cannot be reached.
+static NSString *FeedAnswer(uint16_t port,NSString *method,NSString *target){
     int fd=socket(AF_INET,SOCK_STREAM,0);assert(fd>=0);
     struct sockaddr_in a={0};a.sin_len=sizeof(a);a.sin_family=AF_INET;a.sin_port=htons(port);a.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
-    if(connect(fd,(struct sockaddr *)&a,sizeof(a))){close(fd);return NO;}
-    NSData *q=[[NSString stringWithFormat:@"GET %@ HTTP/1.1\r\nHost: 127.0.0.1:%u\r\n\r\n",target,port] dataUsingEncoding:NSASCIIStringEncoding];
+    if(connect(fd,(struct sockaddr *)&a,sizeof(a))){close(fd);return nil;}
+    NSData *q=[[NSString stringWithFormat:@"%@ %@ HTTP/1.1\r\nHost: 127.0.0.1:%u\r\n\r\n",method,target,port] dataUsingEncoding:NSASCIIStringEncoding];
     assert(send(fd,q.bytes,q.length,0)==(ssize_t)q.length);
     NSMutableData *d=[NSMutableData new];uint8_t b[1024];ssize_t n;while((n=recv(fd,b,sizeof b,0))>0)[d appendBytes:b length:(NSUInteger)n];close(fd);
-    NSString *text=[[NSString alloc]initWithData:d encoding:NSUTF8StringEncoding];NSRange end=[text rangeOfString:@"\r\n\r\n"];
-    return [text hasPrefix:@"HTTP/1.1 200 "]&&end.location!=NSNotFound&&[NSJSONSerialization JSONObjectWithData:[[text substringFromIndex:NSMaxRange(end)] dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil]!=nil;
+    return [[NSString alloc]initWithData:d encoding:NSUTF8StringEncoding];
 }
 // C40: the stops are checked before the download window opens. The feed starts as on the phone (test.py's feed seams
 // for this group: the route file check above, port 0 instead of 18794, the home folder), then a foreign package in the
@@ -215,11 +220,20 @@ static void PreparationStops(void){
     assert(!began&&e&&[TIOOTAFlashStatus()[@"stops"] count]==0&&![TIOExperimentalOTAFeedStatus()[@"armed"] boolValue]);
     assert([NSFileManager.defaultManager removeItemAtPath:own error:nil]);
     uint16_t port=[TIOExperimentalOTAFeedStatus()[@"port"] unsignedShortValue];assert(port);
+    // RayNeo AI 1.0.37's own update check, with all its fields, is no stop.
+    assert(FeedGet(port,@"/g/xxxxxxxA78p2M?clientType=app&packageType=firmware&packageName=strix%20OS&glassesType=S3&deviceType=iOS&versionCode=01.00.06.0011&appVersion=1.0.37&sn=TEST_ONLY"));
+    feed=TIOExperimentalOTAFeedStatus();assert([feed[@"foreignRequests"] intValue]==0&&[feed[@"firmwareQueries"] intValue]==1&&!TIOOTAStopsIn(TIOOTAAppDownloadFolder(),feed,NO).count);
     assert(FeedGet(port,@"/g/xxxxxxxxxxCCXhB?sn=TEST_ONLY")&&[TIOExperimentalOTAFeedStatus()[@"foreignRequests"] intValue]==1);
     stops=TIOOTAStopsIn(TIOOTAAppDownloadFolder(),TIOExperimentalOTAFeedStatus(),NO);
     assert(stops.count==1&&[stops[0][@"stop"] isEqual:@"request"]);
     e=nil;assert(!TIOBeginExperimentalOTAPreparation(&e)&&[e.localizedDescription isEqual:stops[0][@"message"]]);
     assert([[TIOOTAFlashStatus()[@"stops"] valueForKey:@"stop"] isEqual:@[@"request"]]&&![TIOExperimentalOTAFeedStatus()[@"armed"] boolValue]);
+    // An update request refused for its method counts too, and the preparation's message has the new count.
+    assert([FeedAnswer(port,@"POST",@"/g/xxxxxxxA78p2M?packageType=firmware") hasPrefix:@"HTTP/1.1 405 "]);
+    feed=TIOExperimentalOTAFeedStatus();assert([feed[@"foreignRequests"] intValue]==2&&[feed[@"lastForeignRequest"][@"kind"] isEqual:@"refused"]);
+    NSString *before=stops[0][@"message"];stops=TIOOTAStopsIn(TIOOTAAppDownloadFolder(),feed,NO);
+    assert(stops.count==1&&[stops[0][@"stop"] isEqual:@"request"]&&![stops[0][@"message"] isEqual:before]);
+    e=nil;assert(!TIOBeginExperimentalOTAPreparation(&e)&&[e.localizedDescription isEqual:stops[0][@"message"]]);
     assert(![TIOOTAFlashStatus()[@"authorized"] boolValue]);
 }
 static NSString *const NoFeed=@"未确认本机下载来源与健康检查，未授权。";
