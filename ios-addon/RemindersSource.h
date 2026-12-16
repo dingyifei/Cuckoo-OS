@@ -18,7 +18,8 @@ FOUNDATION_EXPORT void TIORemindersRequestAccess(void (^done)(TIORemindersAccess
 // The reminder lists, [{id, title}], for the picker. Empty without full access.
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIORemindersLists(void);
 // The open reminders and those completed since the start of today, in the given lists (nil: every list), as
-// RemindersModel dictionaries. `done` runs on the main queue; nil without full access.
+// RemindersModel dictionaries. `done` runs on the main queue; nil without full access, when EventKit could not read
+// them, or when lists are given and none of them exists any more. Nil must never be taken for an empty list.
 FOUNDATION_EXPORT void TIORemindersFetch(NSArray<NSString *> *_Nullable listIDs,void (^done)(NSArray<NSDictionary *> *_Nullable reminders));
 // Sets one reminder's completion: found by its local id, else by its external id when exactly one reminder has it.
 FOUNDATION_EXPORT BOOL TIORemindersSetCompleted(NSString *identifier,NSString *ext,BOOL completed);

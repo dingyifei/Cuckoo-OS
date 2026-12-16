@@ -1273,6 +1273,7 @@ test('Reminders source: what the host tests cannot see',()=>{
  const source=fs.readFileSync(new URL('./RemindersSource.m',import.meta.url),'utf8');
  const once=s=>assert.equal(source.split(s).length-1,1,s);
  once('if(r.hasRecurrenceRules)d[@"occurrence"]=TIORemindersOccurrence(r.dueDateComponents);');   // which date a row is for
+ once('if(!picked.count){dispatch_async(dispatch_get_main_queue(),^{done(listIDs.count?nil:@[]);});return;}');   // chosen lists that are gone are not an empty list
 });
 test('real addon build carries the full 1.0.21 host gate',t=>{
  const addon=path.join(packageTestDirectory,'build/mapkit/TurboIOPrivateAddon.dylib');if(!fs.existsSync(addon))return t.skip('build the embedded addon first');

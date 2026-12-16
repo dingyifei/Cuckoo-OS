@@ -65,7 +65,8 @@ void TIORemindersFetch(NSArray<NSString *> *listIDs,void (^done)(NSArray<NSDicti
     if(listIDs){
         NSMutableArray *picked=[NSMutableArray array];
         for(NSString *ident in listIDs){EKCalendar *c=[store calendarWithIdentifier:ident];if(c)[picked addObject:c];}
-        if(!picked.count){dispatch_async(dispatch_get_main_queue(),^{done(@[]);});return;}
+        // None chosen is an empty list. Chosen ones that iOS no longer knows (a full sync gives new identifiers) are not.
+        if(!picked.count){dispatch_async(dispatch_get_main_queue(),^{done(listIDs.count?nil:@[]);});return;}
         lists=picked;
     }
     NSDate *today=[NSCalendar.currentCalendar startOfDayForDate:NSDate.date];
@@ -73,10 +74,11 @@ void TIORemindersFetch(NSArray<NSString *> *listIDs,void (^done)(NSArray<NSDicti
     NSPredicate *closed=[store predicateForCompletedRemindersWithCompletionDateStarting:today ending:NSDate.distantFuture calendars:lists];
     // Two fetches; EventKit answers each on its own queue. The rows are copied to plain values there.
     [store fetchRemindersMatchingPredicate:open completion:^(NSArray<EKReminder *> *a){
+        if(!a){dispatch_async(dispatch_get_main_queue(),^{done(nil);});return;}
         NSMutableArray *rows=[NSMutableArray array];for(EKReminder *r in a)[rows addObject:Plain(r)];
         [store fetchRemindersMatchingPredicate:closed completion:^(NSArray<EKReminder *> *b){
             for(EKReminder *r in b)[rows addObject:Plain(r)];
-            dispatch_async(dispatch_get_main_queue(),^{done(rows);});
+            dispatch_async(dispatch_get_main_queue(),^{done(b?rows:nil);});
         }];
     }];
 }
