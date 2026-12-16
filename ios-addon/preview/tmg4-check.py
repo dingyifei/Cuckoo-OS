@@ -151,7 +151,14 @@ FLASH_COPY={'flashcopy-new':(('No copy yet','尚无副本'),[['status','backup',
     'flashcopy-installing':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),('Close RayNeo completely and open it again after the flash.','刷写完成后，请彻底关闭 RayNeo 再重新打开。'),None),
     'flashcopy-other':(('Complete, of other firmware','已完成，来自其他固件'),[['status','backup','run'],['personal'],['share','delete']],('Copy flash','复制闪存'),
         ("The glasses changed since this copy was started: they have other firmware or another recovery backup. A new copy is needed.",'这份副本开始后，眼镜已发生变化：固件或恢复备份与之前不同。需要重新复制。'),('58.1 MB','58.1 MB')),
-    'flashcopy-temperature':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,('wait 5 minutes and try again','等待 5 分钟后再试'))}
+    'flashcopy-temperature':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,('wait 5 minutes and try again','等待 5 分钟后再试')),
+    'flashcopy-installer-a':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None),
+    'flashcopy-installer-b':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None)}
+# The installer's group ends the page on every one of them: the value, and why the mark cannot be read now.
+INSTALLER={'flashcopy-installer-a':(('A','A'),None),'flashcopy-installer-b':(('B','B'),None),
+    'flashcopy-older':(('Not read','未读取'),('Needs newer firmware','需要更新的固件')),
+    'flashcopy-running':(('Not read','未读取'),('Not while the flash copy runs.','复制闪存期间不可用。')),
+    'flashcopy-installing':(('Not read','未读取'),('Close RayNeo completely and open it again after the flash.','刷写完成后，请彻底关闭 RayNeo 再重新打开。'))}
 LOCALIZED_TITLE+=tuple(RUNTIME_BACKUP)+tuple(FLASH_COPY)+('push-diagnosticsRuntime',)
 
 def han(s):return any('㐀'<=c<='鿿' for c in s)
@@ -177,11 +184,14 @@ def check_runtime_backup(screen,report,lang,stem):
 def check_flash_copy(screen,report,lang,stem):
     tag=' in '+str(stem);i=lang=='zh-Hans';state,groups,run,why,detail=FLASH_COPY[screen];sections=report['sections']
     assert report['controllerClass']=='TIOFlashDumpPage','not the Flash copy page'+tag+': '+report['controllerClass']
-    assert [[r['id'] for r in s['rows']] for s in sections]==[['flash-dump-'+k for k in g] for g in groups],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
+    assert [[r['id'] for r in s['rows']] for s in sections]==[['flash-dump-'+k for k in g] for g in groups+[['installer','installer-read']]],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
     rows={r['id'][11:]:r for s in sections for r in s['rows']}
     assert rows['status']['axValue']==state[i] and (not detail or detail[i] in rows['status']['axLabel']),'the state and its detail'+tag+': '+rows['status']['axLabel']+' / '+rows['status']['axValue']
     # A word for why stands in the value, a sentence under the title (in the label).
     if run:assert (rows['run']['axLabel']==run[i] and rows['run'].get('axValue','')==(why[i] if why else '') or why and rows['run']['axLabel'].startswith(run[i]) and why[i].rstrip('.。') in rows['run']['axLabel']) and rows['run']['enabled']==(not why),'the start row'+tag+': '+str(rows['run'])
+    mark,no=INSTALLER.get(screen,(('Not read','未读取'),None));read=rows['installer-read'];title=('Read installer mark','读取安装程序标记')[i]
+    assert rows['installer']['axValue']==mark[i] and sections[3]['title']==('Installer','安装程序')[i],'the installer in use'+tag+': '+str(rows['installer'])
+    assert read['axLabel'].startswith(title) and read['enabled']==(not no) and (not no or no[i].rstrip('.。') in read['axLabel']+' '+read.get('axValue','')),'the row that reads the mark'+tag+': '+str(read)
     text=' '.join(r['axLabel']+' '+r['axValue'] for r in rows.values())+' '.join(s['footer'] for s in sections)
     assert 'flashDump.' not in text and (han(text) if i else not han(text)),'language'+tag
 def check_table(screen,report,lang,stem,size):

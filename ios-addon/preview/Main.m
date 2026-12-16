@@ -672,7 +672,8 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"flashcopy-"]) {
             // The real Flash copy page with canned glasses and a canned earlier run (FlashCopyFixtures.m); flashcopy-again is the
-            // out-of-date copy with the question of its one button open.
+            // out-of-date copy with the question of its one button open. flashcopy-installer-a and -b: the installer's section
+            // at the end of the page, with that answer.
             UIViewController *page=TIOFlashDumpPreviewController([screen isEqual:@"flashcopy-again"]?@"outdated":[screen substringFromIndex:10]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen isEqual:@"runtime"] || [screen isEqual:@"knob"] || [screen hasPrefix:@"runtime-"]) {
@@ -752,6 +753,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             BOOL backupGroup=[screen hasPrefix:@"runtime-backup"];
             if([screen isEqual:@"tiles"]||[screen isEqual:@"knob"]||backupGroup)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSInteger group=[screen isEqual:@"tiles"]?1:RowPath(table,backupGroup?@"backup-verdict":@"knob-start").section;if(table&&group){[table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:group] atScrollPosition:UITableViewScrollPositionTop animated:NO];CGPoint offset=table.contentOffset;offset.y=MAX(-table.adjustedContentInset.top,offset.y-36);[table setContentOffset:offset animated:NO];}});
             if([screen isEqual:@"runtime-spare-bluetooth"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSIndexPath *row=RowPath(table,@"runtime-spare-bluetooth");if(row)[table scrollToRowAtIndexPath:row atScrollPosition:UITableViewScrollPositionMiddle animated:NO];});
+            if([screen hasPrefix:@"flashcopy-installer-"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSIndexPath *row=RowPath(table,@"flash-dump-installer");if(row)[table scrollToRowAtIndexPath:row atScrollPosition:UITableViewScrollPositionMiddle animated:NO];});
             // The one button of an out-of-date copy, tapped: its confirm sheet opens.
             if([screen isEqual:@"flashcopy-again"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSIndexPath *row=RowPath(table,@"flash-dump-again");if(row)[table.delegate tableView:table didSelectRowAtIndexPath:row];});
             // More properties, tapped in the editor with a component selected.
