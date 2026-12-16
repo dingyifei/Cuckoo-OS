@@ -25,14 +25,14 @@ TIOFlashDump *TIOFlashCopyFixture(NSString *name){
   for(TIOFlashDumpPart *p in [plan subarrayWithRange:NSMakeRange(0,MIN(plan.count,kept[name].unsignedIntegerValue))])
    rows[[NSString stringWithFormat:@"%u.%x",p.region,p.offset]]=@{@"state":@"ok",@"region":@(p.region),@"offset":@(p.offset),@"length":@(p.length),@"corrected":@0,@"lost":@0,@"lostPages":@[],@"tries":@1,@"build":build,@"seconds":@(Seconds),@"at":@0,@"md5":@"",@"sha256":zeros};
   NSDictionary *m=@{@"format":@"tio-flash-dump-1",@"salt":Salt,@"peer":[SHA256([[Salt stringByAppendingString:Peer] dataUsingEncoding:NSUTF8StringEncoding]) substringToIndex:16],@"personal":@NO,@"drops":@0,@"runs":@1,@"startedAt":@0,
-   @"build":build,@"firmware":@"TMG26",@"segments":rows,@"measured":@{@"bytes":@(TDD_SEGMENT_MAX),@"seconds":@(Seconds)}};
+   @"build":build,@"segments":rows,@"measured":@{@"bytes":@(TDD_SEGMENT_MAX),@"seconds":@(Seconds)}};
   [[NSJSONSerialization dataWithJSONObject:m options:0 error:nil] writeToURL:[home URLByAppendingPathComponent:@"manifest.json"] atomically:YES];
  }
  TIOFlashDump *dump=[[TIOFlashDump alloc]initWithDirectory:home sandbox:box];__weak TIOFlashDump *weak=dump;
  __block NSTimeInterval now=1000;dump.clock=^{return now;};dump.room=^NSNumber *{return @(64ull<<30);};
  dump.peer=^{return Peer;};dump.allowed=^BOOL{return YES;};dump.recording=^BOOL{return [name isEqual:@"refused"];};
  dump.caps=^uint32_t{return [name isEqual:@"older"]?TD_CAPS_TMG24:TD_CAPS_SENT;};
- dump.firmware=^NSDictionary *{return @{@"build":[name isEqual:@"outdated"]?other:build,@"label":@"TMG26"};};
+ dump.firmware=^NSDictionary *{return @{@"build":[name isEqual:@"outdated"]?other:build};};
  // The glasses: each answer and file comes in a later turn of the main queue, as from a link. They send two parts whole (the
  // comparison's and one more) and leave the next one open.
  __block unsigned files=0;

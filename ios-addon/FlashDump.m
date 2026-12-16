@@ -192,7 +192,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 - (BOOL)startWithPersonal:(BOOL)personal{
  [self noteGlasses];if([self refusalWithPersonal:personal]){if(!self.running)[self tell];return NO;}
  _peerNow=self.peer();_build=[self buildNow];
- if(!_manifest){_manifest=[@{@"format":@"tio-flash-dump-1",@"salt":NSUUID.UUID.UUIDString,@"personal":@NO,@"drops":@0,@"runs":@0,@"segments":[NSMutableDictionary new],@"startedAt":@(floor(NSDate.date.timeIntervalSince1970))} mutableCopy];_manifest[@"peer"]=[self markOf:_peerNow];_manifest[@"build"]=_build;_manifest[@"firmware"]=self.firmware()[@"label"]?:@"";}
+ if(!_manifest){_manifest=[@{@"format":@"tio-flash-dump-1",@"salt":NSUUID.UUID.UUIDString,@"personal":@NO,@"drops":@0,@"runs":@0,@"segments":[NSMutableDictionary new],@"startedAt":@(floor(NSDate.date.timeIntervalSince1970))} mutableCopy];_manifest[@"peer"]=[self markOf:_peerNow];_manifest[@"build"]=_build;}
  if(personal)_manifest[@"personal"]=@YES;
  for(NSString *k in [self rows].allKeys)if([[self rows][k][@"state"] isEqual:@"unstable"]){[self unhash:[k intValue]];[[self rows] removeObjectForKey:k];}   /* tried again */
  _manifest[@"runs"]=@([_manifest[@"runs"] unsignedIntValue]+1);_plan=TIOFlashDumpPlan(self.personal);_problem=nil;_tries=0;_checked=0;_rate=0;_code=0;_run++;[_manifest removeObjectForKey:@"lastStop"];

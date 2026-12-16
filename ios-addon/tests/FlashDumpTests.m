@@ -55,7 +55,7 @@ bool dump_io_send(const uint8_t *p,size_t n){
 // ---- driving it
 static TIOFlashDump *Make(void){
  TIOFlashDump *d=[[TIOFlashDump alloc]initWithDirectory:[Box URLByAppendingPathComponent:@"Library/FlashDump"] sandbox:Box];
- d.peer=^{return Peer;};d.allowed=^BOOL{return YES;};d.caps=^uint32_t{return Caps;};d.firmware=^NSDictionary *{return Build?@{@"build":Build,@"label":@"TMG26"}:nil;};d.clock=^{return Now;};
+ d.peer=^{return Peer;};d.allowed=^BOOL{return YES;};d.caps=^uint32_t{return Caps;};d.firmware=^NSDictionary *{return Build?@{@"build":Build}:nil;};d.clock=^{return Now;};
  d.send=^BOOL(NSData *b){uint8_t raw[32];TDDCommand q;TDDReply r;assert(b.length==74&&tdd_uncarrier(b.bytes,74,raw,false)&&tdq_decode(raw,32,&q));
   if(q.op==TDD_OP_SEGMENT)[Asked addObject:[NSString stringWithFormat:@"%u.%x%@",q.region,q.offset,q.flags?@"!":@""]];dump_command(&State,&q,&r);dump_io_reply(&r);return YES;};return d;}
 // Runs the glasses, the events and the main queue until `until` holds or nothing moves.

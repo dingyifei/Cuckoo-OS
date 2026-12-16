@@ -30,7 +30,7 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 @property(nonatomic,copy) BOOL (^allowed)(void);                      /* app in front, no firmware flash under way */
 @property(nonatomic,copy) BOOL (^recording)(void);                    /* the wire log is recording */
 @property(nonatomic,copy) uint32_t (^caps)(void);
-@property(nonatomic,copy) NSDictionary<NSString *,NSString *> *_Nullable (^firmware)(void);   /* what the glasses say they run: label and build (64 hex digits); nil while unknown */
+@property(nonatomic,copy) NSDictionary<NSString *,NSString *> *_Nullable (^firmware)(void);   /* what the glasses say they run: build (64 hex digits); nil while unknown. No name: the status has only its format's, which releases share */
 @property(nonatomic,copy) BOOL (^send)(NSData *carrier);              /* business 15 */
 @property(nonatomic,copy) NSNumber *_Nullable (^room)(void);          /* free bytes on this phone, nil while unknown; by default the sandbox's volume */
 @property(nonatomic,copy) NSTimeInterval (^clock)(void);              /* monotonic */
