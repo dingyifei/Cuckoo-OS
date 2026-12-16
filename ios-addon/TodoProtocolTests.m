@@ -98,5 +98,9 @@ int main(void) {@autoreleasepool {
         changed=[created mutableCopy];changed[@"wireId"]=bad;
         assert(!TIOTodoNewCandidate(full(@[old]),full(@[old,changed]),created[@"title"]));
     }
+    // Creating by voice needs a stored YES; nothing stored and anything else means off.
+    assert(TIOTodoVoiceCreateAllowed(@YES)&&[TIOTodoVoiceCreateKey isEqual:@"TIOTodoVoiceCreate"]);
+    for(id stored in @[@NO,@1,@2,@"YES",@"1",@{},NSNull.null])assert(!TIOTodoVoiceCreateAllowed(stored));
+    assert(!TIOTodoVoiceCreateAllowed(nil));
     puts("PASS: native todo protocol; exact Int64 IDs, event direction, state validation, malformed packets, batched snapshots, explicit intent. Synthetic data only.");
 }return 0;}

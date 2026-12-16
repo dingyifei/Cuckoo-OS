@@ -57,6 +57,8 @@ void TIOTodoObserveNlp(id listener,id response){
 NSDictionary *TIOTodoRuntimeStatus(void){return @{@"installed":@(Installed),@"snapshots":@(Snapshots),@"taskEvents":@(TaskEvents),@"physicalEvents":@(PhysicalEvents),@"hasBaseline":@(Snapshot!=nil),@"hasTemplate":@(Template!=nil&&Listener!=nil),@"busy":@(Busy),@"state":TIOText(State)?:@"",@"testTitle":TestTitle?:@"",@"hasWireId":@(TestWire.length>0),@"physicalComplete":@(PhysicalComplete)};}
 void TIOTodoCreateFromTool(NSString *title,void (^completion)(NSDictionary *result)){
     if(!NSThread.isMainThread||!completion)return;
+    // Creating a to-do by voice is off. It never worked while the stock list could not be read; reading it must not turn it on.
+    if(!TIOTodoVoiceCreateAllowed([NSUserDefaults.standardUserDefaults objectForKey:TIOTodoVoiceCreateKey])){completion(@{@"status":@"not_ready"});return;}
     NSDictionary *valid=TIOTodoCreateIntent(@"task",@"create_task",@{@"task":@{@"content":title?:@""}});
     if(!valid||Busy||[NSUserDefaults.standardUserDefaults boolForKey:UnresolvedKey]||(TestTitle.length&&!TestWire.length)){completion(@{@"status":@"rejected"});return;}
     NSTimeInterval now=[NSDate.date timeIntervalSince1970];

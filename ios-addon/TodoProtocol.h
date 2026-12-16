@@ -19,6 +19,10 @@ FOUNDATION_EXPORT NSDictionary * _Nullable TIOTodoCreateIntent(NSString *domain,
 - (void)beginTurn;
 - (BOOL)observeDomain:(NSString *)domain intent:(NSString *)intent command:(NSString *)command params:(id)params session:(NSString *)session expectedSession:(NSString *)expected sameListener:(BOOL)same;
 @end
+// Whether the assistant's create_todo tool may submit a to-do (TIOTodoCreateFromTool). Off unless the stored value is
+// exactly YES: reading the RayNeo app's list must never be enough to switch it on. No page sets it.
+FOUNDATION_EXPORT NSString *const TIOTodoVoiceCreateKey;   // "TIOTodoVoiceCreate" in the app's user defaults
+FOUNDATION_EXPORT BOOL TIOTodoVoiceCreateAllowed(id _Nullable stored);
 // Conservative candidate only, NOT a binding or creation receipt. Both inputs
 // must be complete single-batch snapshots from the same device/session. Caller
 // must confirm causality before persisting a mapping; title equality alone does

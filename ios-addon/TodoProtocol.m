@@ -81,6 +81,11 @@ NSDictionary *TIOTodoCreateIntent(NSString *domain,NSString *intent,id params) {
     return @{@"title":title};
 }
 
+NSString *const TIOTodoVoiceCreateKey=@"TIOTodoVoiceCreate";
+BOOL TIOTodoVoiceCreateAllowed(id stored) {
+    return [stored isKindOfClass:NSNumber.class]&&CFGetTypeID((__bridge CFTypeRef)stored)==CFBooleanGetTypeID()&&[stored boolValue];
+}
+
 @implementation TIOTodoTurnGate
 - (void)beginTurn {_official=NO;}
 - (BOOL)observeDomain:(NSString *)domain intent:(NSString *)intent command:(NSString *)command params:(id)params session:(NSString *)session expectedSession:(NSString *)expected sameListener:(BOOL)same {

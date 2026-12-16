@@ -1118,6 +1118,19 @@ with zipfile.ZipFile(out/'TurboIO-local-only.ipa','w') as z:
   }
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+// Creating a to-do by voice is off by decision. Nothing compiles TodoRuntime.m for the host, so its source is read: the
+// gate stands before everything the tool does, and nothing else names the stored switch, so nothing sets it.
+test('the assistant cannot create a to-do: its gate comes first, and no file sets the switch',()=>{
+ const dir=new URL('./',import.meta.url),src=f=>fs.readFileSync(new URL(f,dir),'utf8'),runtime=src('TodoRuntime.m');
+ const at=runtime.indexOf('void TIOTodoCreateFromTool(');assert.ok(at>=0);
+ assert.deepEqual(runtime.slice(at).split('\n').map(s=>s.trim()).filter(s=>!s.startsWith('//')).slice(0,3),[
+  'void TIOTodoCreateFromTool(NSString *title,void (^completion)(NSDictionary *result)){',
+  'if(!NSThread.isMainThread||!completion)return;',
+  'if(!TIOTodoVoiceCreateAllowed([NSUserDefaults.standardUserDefaults objectForKey:TIOTodoVoiceCreateKey])){completion(@{@"status":@"not_ready"});return;}']);
+ const naming=fs.readdirSync(dir).filter(f=>/\.(m|mm|c|h)$/.test(f)&&!/Tests\.m$/.test(f)&&/TIOTodoVoiceCreate(?!Allowed)/.test(src(f))).sort();
+ assert.deepEqual(naming,['TodoProtocol.h','TodoProtocol.m','TodoRuntime.m']);
+ for(const f of ['TodoProtocol.m','TodoRuntime.m'])assert.equal(src(f).split('TIOTodoVoiceCreateKey').length-1,1,f);
+});
 test('real addon build carries the full 1.0.21 host gate',t=>{
  const addon=path.join(packageTestDirectory,'build/mapkit/TurboIOPrivateAddon.dylib');if(!fs.existsSync(addon))return t.skip('build the embedded addon first');
  assert.ok(packaging.validateFull1021Addon(runFixtureCommand('/usr/bin/nm',['-g',addon],{encoding:'utf8',maxBuffer:64*1024*1024}),fs.readFileSync(addon)));
