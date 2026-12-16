@@ -10,6 +10,13 @@ TIOInstallerCopy TIOInstallerCopyFromRecord(NSData *bytes){
  const uint8_t *p=bytes.bytes;uint32_t copy=Word(p+4);if(Word(p)!=0xffffffffu)return TIOInstallerCopyUnclear;
  return copy==0xffffffffu?TIOInstallerCopyA:copy==0x5a5a5a5au?TIOInstallerCopyB:TIOInstallerCopyUnclear;
 }
+BOOL TIOInstallerMarkRequest(NSData *carrier){
+ uint8_t raw[32];TDDCommand q;
+ if(![carrier isKindOfClass:NSData.class]||!tdd_uncarrier(carrier.bytes,carrier.length,raw,false)||!tdq_decode(raw,32,&q)||!q.sequence)return NO;
+ if(q.op==TDD_OP_SEGMENT)return q.session&&q.region==TDD_REGION_NOR&&q.offset==RecordAt&&q.length==RecordBytes&&q.flags==TDD_F_CONFIRM;
+ if(q.flags||q.offset||q.length)return NO;
+ return q.op==TDD_OP_HELLO?!q.session&&!q.region:q.op==TDD_OP_REGION?q.session&&q.region<TDD_REGIONS:q.op==TDD_OP_CANCEL&&q.session&&!q.region;
+}
 @implementation TIOInstallerMark{TIOInstallerCopy _found;NSString *_peer,*_build;}
 - (instancetype)initWithSandbox:(NSURL *)sandbox{
  if((self=[super init])){

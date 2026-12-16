@@ -6,8 +6,8 @@ void TIOProtocolObserveEvent(NSDictionary *event);
 // RayNeo's connection, as every sender of ours takes it: nil until the stock app has used it, and always nil when this
 // host runs no features (TIOHostFeaturesOn).
 id TIOProtocolPlugin(void);
-// The same connection on every host, for Glasses runtime alone (TDPhoneBridge.m), which then sends only its status question.
-// No other file may use it (package.test.mjs checks that).
+// The same connection on every host, for two files alone: Glasses runtime (TDPhoneBridge.m), which without features sends only its
+// status question, and the installer reading (InstallerCheck.m), which sends only its own requests. package.test.mjs checks that.
 id TIOProtocolStatusPlugin(void);
 NSString *TIOProtocolDevice(void);
 NSDictionary *TIOProtocolRoute(NSInteger business);
@@ -22,6 +22,8 @@ extern NSString *const TIOProtocolLinkDidChangeNotification;   // posted when TI
 // Posted at every such event whose device does not say isConnected YES, also while others are up; its object is that device's id.
 extern NSString *const TIOProtocolGlassesLostNotification;
 BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload);
+// The same over a connection the caller has from one of the two functions above; nil refuses.
+BOOL TIOProtocolDeliver(id plugin,NSInteger business,NSData *payload);
 // Version/device scoped, sanitized templates only. No payload text, paths,
 // device identifiers, credentials, old session IDs or live-ready flags on disk.
 NSDictionary *TIOProtocolTemplate(NSString *kind,NSString *device);

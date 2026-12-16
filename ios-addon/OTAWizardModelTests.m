@@ -14,15 +14,15 @@ static NSDictionary *Changed(NSDictionary *base, NSString *section, NSString *ke
 
 static void CheckFixtures(void) {
     NSArray<NSString *> *names = @[@"unavailable",@"missing-key",@"auto-on",@"ready-download",
-        @"download-open",@"stale-version",@"ready-authorize",@"authorized",@"installing",@"failed",@"full-directory"];
-    NSArray<NSNumber *> *phases = @[@0,@1,@1,@1,@1,@1,@1,@2,@3,@4,@1];
-    NSArray<NSNumber *> *steps = @[@0,@1,@1,@2,@2,@3,@3,@3,@3,@3,@2]; // 0 means no step assertion.
-    NSArray<NSNumber *> *download = @[@NO,@YES,@YES,@YES,@YES,@YES,@YES,@NO,@NO,@NO,@YES];
-    NSArray<NSNumber *> *continueFromCheck = @[@NO,@NO,@NO,@YES,@YES,@YES,@YES,@NO,@NO,@NO,@YES];
-    NSArray<NSNumber *> *authorize = @[@NO,@NO,@NO,@NO,@NO,@NO,@YES,@NO,@NO,@NO,@NO];
+        @"download-open",@"stale-version",@"ready-authorize",@"authorized",@"installing",@"failed",@"full-directory",@"installer-read",@"installer-b"];
+    NSArray<NSNumber *> *phases = @[@0,@1,@1,@1,@1,@1,@1,@2,@3,@4,@1,@1,@1];
+    NSArray<NSNumber *> *steps = @[@0,@1,@1,@2,@2,@3,@3,@3,@3,@3,@2,@3,@3]; // 0 means no step assertion.
+    NSArray<NSNumber *> *download = @[@NO,@YES,@YES,@YES,@YES,@YES,@YES,@NO,@NO,@NO,@YES,@YES,@YES];
+    NSArray<NSNumber *> *continueFromCheck = @[@NO,@NO,@NO,@YES,@YES,@YES,@YES,@NO,@NO,@NO,@YES,@YES,@YES];
+    NSArray<NSNumber *> *authorize = @[@NO,@NO,@NO,@NO,@NO,@NO,@YES,@NO,@NO,@NO,@NO,@NO,@NO];
     NSArray<NSString *> *hubKeys = @[@"ota.hub.unavailable",@"ota.hub.ready",@"ota.hub.ready",
         @"ota.hub.ready",@"ota.hub.download",@"ota.hub.ready",@"ota.hub.ready",
-        @"ota.hub.authorized",@"ota.hub.installing",@"ota.hub.failed",@"ota.hub.ready"];
+        @"ota.hub.authorized",@"ota.hub.installing",@"ota.hub.failed",@"ota.hub.ready",@"ota.hub.ready",@"ota.hub.ready"];
     assert([TIOOTAWizardFixtureNames() isEqualToArray:names]);
     for (NSUInteger i = 0; i < names.count; i++) {
         NSDictionary *inputs = TIOOTAWizardFixture(names[i]);

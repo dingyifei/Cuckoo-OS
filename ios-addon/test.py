@@ -656,6 +656,9 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         'NSProcessInfo.processInfo.systemUptime':'TMG4Now()',
         'NSBundle.mainBundle.infoDictionary':'TMG4HostInfo()',
         'NSUserDefaults.standardUserDefaults.dictionaryRepresentation':'TMG4Prefs()'}
+    # The installer reading before stock 1.0.7.22 goes onto glasses on 1.0.6.11, with the clock as the only seam; then inside the wizard.
+    installer_check=adapted_policy('installer-check.m','InstallerCheck.m',{'NSProcessInfo.processInfo.systemUptime':'TMG4Now()'})
+    test('installer-check',['tests/InstallerCheckTests.m',installer_check,'InstallerMark.m','FlashDump.m','GlassesLogContract.m','A2UIProtocol.m','dump_codec.c'])
     for group,full_host in (('tmg4-wizard','1021'),('tmg4-wizard-1037','1037')):
         full_host,host_files,host_root,_sequence,host_versions,_totals=full_hosts[full_host]
         seen.add(group)
@@ -663,7 +666,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
             # The full host (tests/FullHostFixture.h): the main image seam as in the guard groups.
             adapted=adapted_policy(group+'-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
             with collect(group):
-                built_wizard=run(group+'-build',flags+[P/'tests/TMG4WizardTests.m',P/'OTAWizardModel.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1',*full_host,'-o',out/group])
+                built_wizard=run(group+'-build',flags+[P/'tests/TMG4WizardTests.m',P/'OTAWizardModel.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,installer_check,P/'InstallerMark.m',P/'FlashDump.m',P/'GlassesLogContract.m',P/'A2UIProtocol.m',P/'dump_codec.c','-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1',*full_host,'-o',out/group])
                 for version in host_versions:
                     then(built_wizard,group+'-'+version[len('Strix OS '):],[out/group,host_files,host_root,version])
         else:skip(group,unselected(group))
@@ -984,7 +987,7 @@ test('glasses-log-contract',['GlassesLogContractTests.m', 'GlassesLogContract.m'
 test('glasses-log-gate',['GlassesLogGateTests.m', 'GlassesLogGate.m', 'GlassesLogContract.m', 'A2UIProtocol.m'],argv=[],extra=['-fmodules'])
 test('flash-dump',['tests/FlashDumpTests.m','FlashDump.m','InstallerMark.m','GlassesLogContract.m','A2UIProtocol.m','dump_codec.c']+['../firmware/src/dump-v1/dump_'+n+'.c' for n in ('core','list','proto','md5')],argv=[],extra=['-fmodules','-I',FW/'src/dump-v1'])   # against the firmware's own core: the order (file list and backup first), personal regions only with the owner's flag, no send without a tap, resume only on a tap, off after two drops, every digest, unreadable pages, a failed transfer, the table check; the installer mark: the rule, the exact requests, when the answer goes, every way it fails, beside a copy
 test('crash-record',['CrashRecordTests.m', 'CrashRecord.m'],argv=[],extra=['-fmodules'])
-catalyst_test('flash-dump-page',['tests/FlashDumpPageTests.m','FlashDumpUI.m','FlashDump.m','InstallerMark.m','GlassesLogContract.m','A2UIProtocol.m','dump_codec.c','SyslogPullUI.m','SyslogPull.m','AppPresence.m','TIOScreenHold.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],argv=[P],extra=['-DTIO_UI_PREVIEW=1'])   # the Flash copy page with the real UIKit: the glasses answer between drawing and a tap; "Out of date" stays; no deletion without a new start; the Sensor log beside a copy
+catalyst_test('flash-dump-page',['tests/FlashDumpPageTests.m','FlashDumpUI.m','FlashDump.m','InstallerMark.m','InstallerCheck.m','GlassesLogContract.m','A2UIProtocol.m','dump_codec.c','SyslogPullUI.m','SyslogPull.m','AppPresence.m','TIOScreenHold.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],argv=[P],extra=['-DTIO_UI_PREVIEW=1'])   # the Flash copy page with the real UIKit: the glasses answer between drawing and a tap; "Out of date" stays; no deletion without a new start; the Sensor log beside a copy
 test('screen-hold',['tests/ScreenHoldTests.m','TIOScreenHold.m'],argv=[P])   # one counted hold for "keep the screen on", and no other writer of the flag
 test('syslog-pull',['SyslogPullTests.m', 'SyslogPull.m'],argv=[],extra=['-fmodules'])
 test('wire-log',['WireLogTests.m', 'WireLog.m', 'lock_codec.c'],argv=[],extra=['-fmodules'])

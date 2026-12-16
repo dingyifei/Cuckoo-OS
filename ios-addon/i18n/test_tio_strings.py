@@ -324,7 +324,9 @@ class CommittedStringsTests(unittest.TestCase):
             '等待查询 TDP1；以真实回执判断固件能力',
             # Developer › Labs › Battery lab: the hold's rows are only there (BatteryInfoUI.m).
             'battery.hold.unsupported'),
-        'firmware and OTA':(),
+        'firmware and OTA':(
+            # The firmware page's installer row: it names the build to install first.
+            'ota.installer.noCapability',),
         'feature codes page':(),
         'not shown':(
             # The native navigation session's note: written only to the navigation trace and native-navigation-status.json,

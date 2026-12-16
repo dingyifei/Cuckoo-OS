@@ -96,8 +96,8 @@ NSString *TDGlassesFirmware(void){return Driver&&[Driver.peer isEqual:TIOProtoco
 BOOL TDGlassesReportTMG8Caps(void){return (TDGlassesCaps()&TD_CAP_MENU_CAROUSEL)!=0;}
 BOOL TDGlassesReportTMG9DetentCaps(void){return (TDGlassesCaps()&TD_CAP_KNOB_DETENT)!=0;}
 uint32_t TDGlassesDetent(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesDetent]:0;}
-BOOL TDGlassesCapsRefresh(void){
- if(!TIOHostFeaturesOn())return NO;   // asked for by features; without them only the page asks, on a tap
+BOOL TDGlassesCapsRefresh(void){return TIOHostFeaturesOn()&&TDGlassesAskStatus();}   // asked for by features; without them only a tap asks
+BOOL TDGlassesAskStatus(void){
  if(!Driver.task&&(!Driver||![Driver.peer isEqual:TIOProtocolDevice()])){[Driver.run stop:@"peer_context_changed"];Driver=[TDDriver new];}
  return [Driver.runtime query];
 }

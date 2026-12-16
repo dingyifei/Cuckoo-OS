@@ -83,6 +83,9 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 - (void)linkDown;
 /* A TDR: reply. YES: it was one. */
 - (BOOL)consume:(NSDictionary *)event;
+/* YES while a run is open and the event, a TDR: reply or a file event, is of its session: the greeting's answer, the answer to the last
+   question, or a file that session sent. */
+- (BOOL)expects:(NSDictionary *)event;
 /* A file event that TIOFlashDumpOwnsFile took. */
 - (void)fileEvent:(NSDictionary *)event;
 @end

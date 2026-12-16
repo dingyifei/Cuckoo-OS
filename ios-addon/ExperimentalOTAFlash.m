@@ -517,6 +517,12 @@ void TIOOTAFlashObserveEvent(NSDictionary *event){
         @synchronized(NSProcessInfo.processInfo){ObservedDevice=[m[@"deviceId"] copy];ObservedVersion=version;}
     }
 }
+static NSString *(^InstallerCheck)(void);
+void TIOOTAFlashSetInstallerCheck(NSString *(^check)(void)){@synchronized(NSProcessInfo.processInfo){InstallerCheck=[check copy];}}
+BOOL TIOOTAInstallerCheckNeeded(NSDictionary *package,NSString *version){
+    static NSString *const from=@"Strix OS 1.0.6.11";
+    return [package[@"kind"] isEqual:@"STOCK"]&&![package[@"otaVersion"] isEqual:from]&&(!version.length||[version isEqual:from]);
+}
 BOOL TIOOTAFlashAuthorize(NSError **error){
     NSDictionary *info=NSBundle.mainBundle.infoDictionary;
     // The exact full host (bundle, version, build, profile marker) and its pinned main image, checked once here:
@@ -547,6 +553,12 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     // its own message. A release with no list is for no host.
     NSString *host=TIOOTAReleaseHostName(info);
     if(!host||![TIOOTAReleaseHosts() containsObject:host]){Error(error,TIOText(@"ota.authorize.release"));return NO;}
+    // Asked in the same step that authorizes, because the answer is only of this connection and ends with the authorization.
+    if(TIOOTAInstallerCheckNeeded(package,version)){
+        NSString *(^check)(void);@synchronized(NSProcessInfo.processInfo){check=InstallerCheck;}
+        NSString *no=check&&NSThread.isMainThread?check():TIOText(@"ota.installer.notRead");
+        if(no){Error(error,no);return NO;}
+    }
     return [Current() prepareDirectory:dir package:index device:device uptime:NSProcessInfo.processInfo.systemUptime error:error];
 }
 BOOL TIOOTAFlashCancel(void){return [Current() cancel];}
@@ -554,4 +566,4 @@ NSDictionary *TIOOTAFlashStatus(void){NSMutableDictionary *s=[[Current() status]
     @synchronized(NSProcessInfo.processInfo){s[@"refusedFrames"]=@(RefusedFrames);if(LastRefused)s[@"lastRefusedFrame"]=LastRefused;s[@"stops"]=LastStops?:@[];}
     s[@"knownHost"]=@(TIOOTAKnownHost());s[@"automaticUpdateDisabled"]=@(TIOOTAAutoUpdateDisabled(NSUserDefaults.standardUserDefaults.dictionaryRepresentation));NSUInteger index=TIOOTASelectedPackageIndex();NSDictionary *package=TIOOTAPackageAt(index);s[@"selectedPackageIndex"]=@(index);s[@"selectedPackage"]=package[@"name"]?:@"";
     // A version read counts for the wizard only when the selected package accepts the version it reported.
-    @synchronized(NSProcessInfo.processInfo){s[@"recentTargetVersionRead"]=@(ObservedDevice.length>0&&ObservedVersion.length>0&&[package[@"acceptOsVersions"] containsObject:ObservedVersion]);}return s;}
+    @synchronized(NSProcessInfo.processInfo){s[@"recentTargetVersionRead"]=@(ObservedDevice.length>0&&ObservedVersion.length>0&&[package[@"acceptOsVersions"] containsObject:ObservedVersion]);s[@"installerCheck"]=@(TIOOTAInstallerCheckNeeded(package,ObservedVersion));}return s;}

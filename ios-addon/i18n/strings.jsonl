@@ -1069,6 +1069,14 @@
 {"key":"ota.install.confirm.title","en":"Install %@ on these glasses?","zh":"在这副眼镜上安装 %@？"}
 {"key":"ota.install.failed","en":"Stopped: %@","zh":"已停止：%@"}
 {"key":"ota.install.notAuthorized","en":"Not authorized","zh":"未授权"}
+{"key":"ota.installer.a","en":"A is in use. The install can go on.","zh":"正在使用 A，可以安装。"}
+{"key":"ota.installer.b","en":"B is in use. Do not install anything. Stop and send a screenshot of this page.","zh":"正在使用 B。请勿安装任何固件。请停止并发送此页面的截图。"}
+{"key":"ota.installer.button","en":"Read","zh":"读取"}
+{"key":"ota.installer.noCapability","en":"This firmware can't tell which installer it uses. Install TMG26 first, then read again.","zh":"此固件无法说明正在使用哪份安装程序。请先安装 TMG26，然后重新读取。"}
+{"key":"ota.installer.notKnown","en":"The glasses have not said yet what they can do. Wait a moment, then read.","zh":"眼镜尚未报告其功能。请稍等，然后读取。"}
+{"key":"ota.installer.notRead","en":"Read this before you install: only copy A may be in use. It takes a few seconds and reads nothing personal.","zh":"安装前请先读取：只有正在使用 A 时才能安装。只需几秒，不读取个人内容。"}
+{"key":"ota.installer.reading","en":"Reading…","zh":"正在读取…"}
+{"key":"ota.installer.unclear","en":"The mark says neither A nor B. Do not install anything. Stop and send a screenshot of this page.","zh":"标记既不是 A 也不是 B。请勿安装任何固件。请停止并发送此页面的截图。"}
 {"key":"ota.install.revoke","en":"Revoke authorization","zh":"撤销授权"}
 {"key":"ota.install.revoked","en":"Authorization revoked","zh":"已撤销授权"}
 {"key":"ota.install.sending","en":"Installing · %lu parts verified","zh":"安装中 · 已校验 %lu 个分片"}

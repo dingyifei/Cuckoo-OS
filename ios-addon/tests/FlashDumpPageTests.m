@@ -33,6 +33,8 @@ NSString *TIOProtocolDevice(void){return @"glasses-1";}
 static TIOProtocolLink Link=(TIOProtocolLink)0;static NSString *Runs;static BOOL (^Sent)(NSData *);   // what the app's own pair of runs sees, without a fixture
 TIOProtocolLink TIOProtocolLinkState(void){return Link;}
 BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){return business==15&&Sent&&Sent(payload);}
+id TIOProtocolStatusPlugin(void){return @"connection";} BOOL TIOProtocolDeliver(id plugin,NSInteger business,NSData *payload){return plugin&&TIOProtocolSendBusiness(business,payload);}
+BOOL TDGlassesAskStatus(void){return NO;} void TIOOTAFlashSetInstallerCheck(NSString *(^check)(void)){(void)check;}
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
 uint32_t TDGlassesCaps(void){return TD_CAPS_SENT;}
 NSString *TDGlassesBuild(void){return Runs;}

@@ -15,6 +15,7 @@ uint32_t TDGlassesDetent(void);
 /* Asks the glasses for a status sample so the two calls above can answer; false when a request cannot start now, and always
  * on a host without features. */
 BOOL TDGlassesCapsRefresh(void);
+BOOL TDGlassesAskStatus(void);   /* the same question on every host, only after a tap: Glasses runtime aside, the installer reading (InstallerCheck.h) */
 /* The firmware label of the connected glasses from their last status sample ("TMG6" covers TMG6 and TMG7), nil when unknown. */
 NSString *TDGlassesFirmware(void);
 extern NSString *const TDGlassesStatusDidChangeNotification;   /* main thread: the glasses answered a status question */

@@ -254,6 +254,10 @@
       "status": "run",
       "group": "screen-hold"
     },
+    "tests/InstallerCheckTests.m": {
+      "status": "run",
+      "group": "installer-check"
+    },
     "tests/FlashDumpTests.m": {
       "status": "run",
       "group": "flash-dump"

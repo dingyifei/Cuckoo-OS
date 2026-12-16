@@ -273,6 +273,15 @@ static NSString *Reason(unsigned r){
  }
 }
 - (void)refused:(unsigned)result{_code=result;[self stop:Reason(result)];}
+- (BOOL)expects:(NSDictionary *)event{
+ if(!self.running)return NO;TDDReply r;
+ if(Reply(event,&r)){
+  if(![event[@"message"][@"deviceId"] isEqual:_peerNow]||r.sequence!=_asked)return NO;
+  return _state==TIOFlashDumpGreeting?r.op==TDD_OP_HELLO:r.session==_session||(!r.session&&r.result!=TDD_R_OK);   /* a refusal need not name the session */
+ }
+ NSDictionary *d=event[@"device"];NSString *task=event[@"taskId"];
+ return _session&&TIOFlashDumpOwnsFile(event)&&[d isKindOfClass:NSDictionary.class]&&[d[@"id"] isEqual:_peerNow]&&[[task stringByReplacingOccurrencesOfString:@"-" withString:@""].lowercaseString hasPrefix:[NSString stringWithFormat:@"74696f64756d7031%08x",_session]];
+}
 - (BOOL)consume:(NSDictionary *)event{
  TDDReply r;if(!Reply(event,&r))return NO;
  if(!self.running||![event[@"message"][@"deviceId"] isEqual:_peerNow])return YES;

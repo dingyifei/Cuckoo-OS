@@ -32,6 +32,9 @@ FOUNDATION_EXPORT BOOL TIOOTAAutoUpdateFixable(NSDictionary *prefs);
 // recordAtLaunch is there only when the inputs have it (wire-log builds): OK while "Start recording at launch" is on, else
 // TIOOTACheckAction. It is shown and never holds a step. recordAtLaunchListed says where step 1 lists it: on its own (YES)
 // or with the passed checks.
+// installerNeeded is YES when the selected package waits for the installer reading (flash installerCheck, TIOOTAInstallerCheckNeeded).
+// installer is its check: OK only for copy A, or when it is not needed. The inputs' installer holds stand (TIOInstallerStand) and text;
+// without them it stays an action. installerText is the text, and installerTap says whether the row offers Read (1), Stop (2) or nothing (0).
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs);
 // The reason step 1 shows for one of lastingStops ("host" or "request"); nil when that stop does not stand.
 FOUNDATION_EXPORT NSString *TIOOTAWizardLastingStopText(NSDictionary *snapshot, NSString *kind);

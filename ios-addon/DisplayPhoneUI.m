@@ -10,6 +10,7 @@
 #import "GlassesLockUI.h"
 #import "FlashDump.h"
 #import "FlashDumpUI.h"
+#import "InstallerCheck.h"
 #import "BatteryInfoUI.h"
 #import "LanguageFlag.h"
 #import "MediaSwitch.h"
@@ -68,9 +69,9 @@ static BOOL OwnMessage(NSDictionary *event){
 }
 BOOL TDPPhoneConsumeEvent(NSDictionary *e){
  NSCAssert(NSThread.isMainThread,@"main only");
- // C40: without features only Glasses runtime reads. Any other message in our own formats still ends here, so the stock app
+ // C40: without features only Glasses runtime reads, and the installer reading while it runs. Any other message in our own formats still ends here, so the stock app
  // never sees one, but nothing of ours reacts to it: the music reader, for one, would answer it.
- if(!TIOHostFeaturesOn())return TDDiagnosticsConsume(e)||OwnMessage(e);
+ if(!TIOHostFeaturesOn())return TDDiagnosticsConsume(e)||TIOInstallerCheckConsume(e)||OwnMessage(e);
  CheckPeer();
  if(TIOLanguageFlagConsume(e))return YES;
  if(TIOMenuLayoutConsume(e))return YES;

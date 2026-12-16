@@ -29,6 +29,7 @@
 #import "GlassesLockUI.h"
 #import "GlassesLogProbe.h"
 #import "ImageUploadUI.h"
+#import "InstallerCheck.h"
 #import "LanguageFlag.h"
 #import "ListHold.h"
 #import "MediaSwitch.h"
@@ -77,6 +78,9 @@ BOOL TCCameraRouteReply(NSDictionary *e,void(^done)(BOOL)){if(![Tag(e) isEqual:@
 void TCCameraObserveConnection(NSDictionary *e){(void)e;See(@"camera connection");}
 BOOL TIOFlashDumpOwnsFile(NSDictionary *e){return [e[@"fileName"] isEqual:@"flash-copy.part"];}
 BOOL TIOFlashDumpConsumeFile(NSDictionary *e){if(!TIOFlashDumpOwnsFile(e))return NO;See(@"flash copy file");return YES;}
+static BOOL Reading;   // the installer reading (InstallerCheckTests.m) runs: only then it takes a reply; every dump file ends with it
+BOOL TIOInstallerCheckConsume(NSDictionary *e){if(!Reading||![Tag(e) isEqual:@"flash copy"])return NO;See(@"installer reading");return YES;}
+BOOL TIOInstallerCheckConsumeFile(NSDictionary *e){if(!TIOFlashDumpOwnsFile(e))return NO;See(@"installer file");return YES;}
 void TIOBrightnessObserveEvent(NSDictionary *e){(void)e;See(@"brightness");}
 void TIOA2UIObserveEvent(NSDictionary *e){(void)e;See(@"a2ui");}
 void TDCObserveEvent(NSDictionary *e){(void)e;See(@"dashboard card");}
@@ -178,6 +182,8 @@ int main(int argc,char **argv){@autoreleasepool{
   if(Features){if(![tag isEqual:@"camera"])CHECK([Seen containsObject:tag]);}
   else CHECK([Seen isEqual:([tag isEqual:@"diagnostics"]?@[@"diagnostics"]:@[])]);
  }
+ // While the installer reading runs it gets its replies without features too, and nothing else of ours wakes up. With features the copy's page routes them.
+ Reading=YES;for(NSString *tag in formats){Receive(Message(15,tag));CHECK(ToDart.count==0);if(!Features)CHECK([Seen isEqual:([tag isEqual:@"diagnostics"]?@[@"diagnostics"]:[tag isEqual:@"flash copy"]?@[@"installer reading"]:@[])]);else CHECK(![Seen containsObject:@"installer reading"]);}Reading=NO;
  // A display frame's answer: no page is open, so with features nobody takes it and the stock app gets it, as before.
  Receive(Message(15,@"display"));CHECK(ToDart.count==(Features?1:0));if(!Features)CHECK(Seen.count==0);
 
@@ -192,7 +198,7 @@ int main(int argc,char **argv){@autoreleasepool{
 
  // 4. Files. The stock app's own go on to it; a part of a flash copy ends here.
  Receive(File(@"lifelog.bin"));CHECK(ToDart.count==1);if(!Features)CHECK(Seen.count==0);else CHECK([Seen containsObject:@"apps"]&&[Seen containsObject:@"image file"]);
- Receive(File(@"flash-copy.part"));CHECK(ToDart.count==0);CHECK([Seen containsObject:@"flash copy file"]==Features);if(!Features)CHECK(Seen.count==0);
+ Receive(File(@"flash-copy.part"));CHECK(ToDart.count==0);CHECK([Seen containsObject:@"flash copy file"]==Features&&[Seen containsObject:@"installer file"]==!Features);if(!Features)CHECK(Seen.count==1);
 
  // 5. The connection state is followed on both; the camera's own reader only with features.
  Receive(LinkEvent(NO));CHECK(TIOProtocolLinkState()==TIOProtocolLinkDown&&ToDart.count==1);CHECK([Seen containsObject:@"camera connection"]==Features);

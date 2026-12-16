@@ -10,6 +10,35 @@ typedef NS_ENUM(NSInteger,TIOInstallerCopy){TIOInstallerCopyNotRead,TIOInstaller
 TIOInstallerCopy TIOInstallerCopyNow(void);
 /* The record's bytes: NotRead unless there are 512 of them. */
 TIOInstallerCopy TIOInstallerCopyFromRecord(NSData *_Nullable bytes);
+/* YES for one whole request of this reading and nothing else of the flash copy's protocol: the greeting, a row of the region table, the
+ * record (region 7, 0x180000, 512 bytes, with the confirm flag), the end of the session. Compared field by field. */
+BOOL TIOInstallerMarkRequest(NSData *carrier);
+/* Where the question before an install stands (InstallerCheck.h). Only A lets it go on. NotKnown: the glasses have not said yet what they
+ * can do, so wait and read. NoCapability: they have, and they cannot say which copy is in use. */
+typedef NS_ENUM(NSInteger,TIOInstallerStand){TIOInstallerStandNotRead,TIOInstallerStandNotKnown,TIOInstallerStandReading,TIOInstallerStandA,TIOInstallerStandB,TIOInstallerStandUnclear,TIOInstallerStandNoCapability};
+static inline TIOInstallerStand TIOInstallerStandFor(TIOInstallerCopy copy,BOOL answered,BOOL capable,BOOL reading){
+ if(reading)return TIOInstallerStandReading;
+ switch(copy){
+  case TIOInstallerCopyA:return TIOInstallerStandA;
+  case TIOInstallerCopyB:return TIOInstallerStandB;
+  case TIOInstallerCopyUnclear:return TIOInstallerStandUnclear;
+  case TIOInstallerCopyNotRead:break;
+ }
+ return !answered?TIOInstallerStandNotKnown:capable?TIOInstallerStandNotRead:TIOInstallerStandNoCapability;
+}
+/* A Localization key. */
+static inline NSString *TIOInstallerStandText(TIOInstallerStand stand){
+ switch(stand){
+  case TIOInstallerStandA:return @"ota.installer.a";
+  case TIOInstallerStandB:return @"ota.installer.b";
+  case TIOInstallerStandUnclear:return @"ota.installer.unclear";
+  case TIOInstallerStandNoCapability:return @"ota.installer.noCapability";
+  case TIOInstallerStandReading:return @"ota.installer.reading";
+  case TIOInstallerStandNotKnown:return @"ota.installer.notKnown";
+  case TIOInstallerStandNotRead:break;
+ }
+ return @"ota.installer.notRead";
+}
 
 @class TIOFlashDump;
 @interface TIOInstallerMark:NSObject

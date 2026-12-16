@@ -43,9 +43,9 @@ id TIOProtocolPlugin(void){return TIOHostFeaturesOn()?CurrentPlugin:nil;}
 id TIOProtocolStatusPlugin(void){return CurrentPlugin;}
 NSString *TIOProtocolDevice(void){return CurrentPlugin?CurrentDevice:nil;}
 NSDictionary *TIOProtocolRoute(NSInteger business){return TIOProtocolDevice()?@{@"deviceId":CurrentDevice,@"businessId":@(business)}:nil;}
-BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){
+BOOL TIOProtocolDeliver(id plugin,NSInteger business,NSData *payload){
     if(!NSThread.isMainThread||![payload isKindOfClass:NSData.class])return NO;
-    id plugin=TIOProtocolPlugin();Class td=NSClassFromString(@"FlutterStandardTypedData"),mc=NSClassFromString(@"FlutterMethodCall");SEL wrap=NSSelectorFromString(@"typedDataWithBytes:"),make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
+    Class td=NSClassFromString(@"FlutterStandardTypedData"),mc=NSClassFromString(@"FlutterMethodCall");SEL wrap=NSSelectorFromString(@"typedDataWithBytes:"),make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
     if(!plugin||![plugin respondsToSelector:handle]||![td respondsToSelector:wrap]||![mc respondsToSelector:make])return NO;
     NSMutableDictionary *args=[TIOProtocolRoute(business)mutableCopy];if(![args[@"deviceId"]isEqual:TIOProtocolDevice()])return NO;
     @try{
@@ -54,6 +54,7 @@ BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){
         ((void(*)(id,SEL,id,id))objc_msgSend)(plugin,handle,call,[^(id result){/* submission is not an ACK */} copy]);return YES;
     }@catch(NSException *e){return NO;}
 }
+BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){return TIOProtocolDeliver(TIOProtocolPlugin(),business,payload);}
 static BOOL Number(id v){return [v isKindOfClass:NSNumber.class]&&isfinite([v doubleValue])&&fabs([v doubleValue])<=100000;}
 NSDictionary *TIOProtocolSanitize(NSString *kind,NSDictionary *v){
     if(![v isKindOfClass:NSDictionary.class])return nil;

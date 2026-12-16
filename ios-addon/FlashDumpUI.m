@@ -2,7 +2,7 @@
 #import "FlashDump.h"
 #import "AppPresence.h"
 #import "ExperimentalOTAFlash.h"
-#import "InstallerMark.h"
+#import "InstallerCheck.h"
 #import "ProtocolContext.h"
 #import "TDPhoneBridge.h"
 #import "TIOConfirm.h"
@@ -52,7 +52,7 @@ static TIOFlashDump *Dump(void){
   __weak TIOFlashDump *weak=dump;
   /* No recording block: the wire log may run, the record holds nothing personal. */
   TIOInstallerMark *mark=TheMark=[[TIOInstallerMark alloc]initWithSandbox:home];TIOFlashDump *reader=mark.reader;
-  reader.peer=dump.peer;reader.allowed=dump.allowed;reader.installing=dump.installing;reader.caps=dump.caps;reader.firmware=dump.firmware;reader.send=dump.send;Pair(dump,mark);
+  reader.peer=dump.peer;reader.allowed=dump.allowed;reader.installing=dump.installing;reader.caps=dump.caps;reader.firmware=dump.firmware;reader.send=^BOOL(NSData *d){return TIOInstallerMarkSend(d);};Pair(dump,mark);
   dump.changed=reader.changed=^{
    BOOL on=Running().running;if(on!=(Clock!=nil)){
     [Clock invalidate];Clock=on?[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[Running() tick];if(Running().running)TIOScreenHold(@"flash-copy",YES);}]:nil;TIOScreenHold(@"flash-copy",on);}
@@ -69,6 +69,7 @@ static TIOFlashDump *Dump(void){
 }
 BOOL TIOFlashDumpRunning(void){return Running().running;}
 TIOInstallerCopy TIOInstallerCopyNow(void){return Mark().inUse;}
+TIOInstallerMark *TIOInstallerMarkShared(void){return Mark();}
 BOOL TIOFlashDumpConsume(NSDictionary *event){return TIOFlashDumpIsReply(event)&&[Running() consume:event];}
 BOOL TIOFlashDumpConsumeFile(NSDictionary *event){
  if(!TIOFlashDumpOwnsFile(event))return NO;

@@ -5,6 +5,7 @@
 #import "ExperimentalOTAGuard.h"
 #import "ExperimentalOTAFlash.h"
 #import "OTAWizardModel.h"
+#import "InstallerCheck.h"
 #import "HostCompatibility.h"
 #import "ResearchUI.h"
 #import "TIODesign.h"
@@ -130,7 +131,7 @@ static NSArray<NSString *> *ContinueChecks(void) { return @[@"package",@"source"
 @implementation TIOOTAWizard
 + (void)initialize {
     if (self!=TIOOTAWizard.class) return;
-    Inputs=^{ return @{@"flash":TIOOTAFlashStatus()?:@{},@"feed":TIOExperimentalOTAFeedStatus()?:@{},
+    Inputs=^{ return @{@"installer":@{@"stand":@(TIOInstallerCheckStand()),@"text":TIOInstallerCheckText()},@"flash":TIOOTAFlashStatus()?:@{},@"feed":TIOExperimentalOTAFeedStatus()?:@{},
 #if TIO_WIRE_LOG
                        @"recordAtLaunch":@(TIOWireLogAutoStartEnabled()),
 #endif
@@ -347,7 +348,7 @@ static NSString *InfoBody(void) {
     if (!FixtureMode && (self.step>=2 || [self.snapshot[@"suggestedStep"] integerValue]>=2)) [self startDirectoryCheck];
 }
 
-- (void)timerTick { [self refreshSnapshot]; }
+- (void)timerTick { if (!FixtureMode) TIOInstallerCheckLook(); [self refreshSnapshot]; }
 
 - (void)runChecksIfNeeded {
     if (FixtureMode) return;
@@ -417,7 +418,7 @@ static NSString *InfoBody(void) {
 
 // Step 1 lists first a stop that lasts for the whole launch, with its reason: nothing on the page can clear it, so it has no
 // Fix. Then only what needs the user: the checks Continue waits for that have not passed (titled Checking while they
-// are all still running), then the version read while Install still waits for it, then in a wire-log build "Start recording
+// are all still running), then the version read and the installer reading while Install still waits for them, then in a wire-log build "Start recording
 // at launch" while it is off. The passed checks fold into one row.
 - (NSArray<NSDictionary *> *)checkSectionsFor:(NSDictionary *)s {
     NSMutableArray *sections=[NSMutableArray arrayWithObject:@{@"title":TIOText(@"ota.package.pick"),@"rows":@[@"picker"],@"footer":[SelectedPackage()[@"kind"] isEqual:@"STOCK"]?TIOText(@"ota.package.stockNote"):@""}];
@@ -430,8 +431,10 @@ static NSString *InfoBody(void) {
         if (state==TIOOTACheckOK) [passed addObject:key]; else {[open addObject:key];if (state!=TIOOTACheckPending) needs=YES;}
     }
     if (open.count) [sections addObject:@{@"title":TIOText(needs?@"ota.group.needs":@"ota.state.pending"),@"rows":open}];
-    if ([s[@"version"] integerValue]==TIOOTACheckOK) [passed addObject:@"version"];
-    else [sections addObject:@{@"title":TIOText(@"ota.group.install"),@"rows":@[@"version"]}];
+    NSMutableArray *before=[NSMutableArray array];
+    if ([s[@"version"] integerValue]==TIOOTACheckOK) [passed addObject:@"version"]; else [before addObject:@"version"];
+    if ([s[@"installerNeeded"] boolValue]) [[s[@"installer"] integerValue]==TIOOTACheckOK?passed:before addObject:@"installer"];
+    if (before.count) [sections addObject:@{@"title":TIOText(@"ota.group.install"),@"rows":before}];
 #if TIO_WIRE_LOG
     // The wire log's own switch, apart from the checks: it holds no step.
     if (s[@"recordAtLaunch"]) {
@@ -626,7 +629,23 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
 - (NSUInteger)rowCount {
     if ([self.snapshot[@"phase"] integerValue]==TIOOTAPhaseUnavailable) return 1;
     if (self.step==2) return 3;
-    return [self.snapshot[@"stage"] integerValue]>=1?4:3;
+    return [self installRows].count;
+}
+// Step 3's rows. The installer reading stands there only for a package that waits for it.
+- (NSArray<NSString *> *)installRows {
+    NSMutableArray *rows=[NSMutableArray arrayWithObjects:@"version",@"directory",nil];
+    if ([self.snapshot[@"installerNeeded"] boolValue] && [self.snapshot[@"stage"] integerValue]==0) [rows addObject:@"installer"];
+    [rows addObject:@"session"];
+    if ([self.snapshot[@"stage"] integerValue]>=1) [rows addObject:@"after"];
+    return rows;
+}
+// The same row on both steps, with its whole reason: what to do now stands only there.
+- (void)configureInstaller:(UITableViewCell *)cell {
+    NSDictionary *s=self.snapshot;NSInteger tap=[s[@"installerTap"] integerValue];NSString *detail=s[@"installerText"];
+    if (tap && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(tap==1?@"ota.installer.button":@"flashDump.stop") identifier:@"ota-fix-installer" tag:5];
+    cell.accessibilityIdentifier=@"ota-check-installer";
+    [self finishCell:cell title:TIOText(@"flashDump.installer.read") detail:detail state:[s[@"installer"] integerValue]];
+    cell.detailTextLabel.text=detail;
 }
 
 - (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return [self listsChecks]?(NSInteger)self.checkSections.count:1; }
@@ -777,6 +796,8 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             detail=[self versionStatus];
             if (state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
             cell.accessibilityIdentifier=@"ota-check-version";
+        } else if ([key isEqual:@"installer"]) {
+            [self configureInstaller:cell];return;
         } else return;
     } else if (self.step==2) {
         if (row==0) {
@@ -798,15 +819,18 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             detail=[self directoryStatus];cell.accessibilityIdentifier=@"ota-download-directory";
         }
     } else {
-        if (row==0) {
+        NSArray<NSString *> *rows=[self installRows];NSString *key=row<(NSInteger)rows.count?rows[row]:nil;
+        if (!key) return;
+        if ([key isEqual:@"installer"]) { [self configureInstaller:cell];return; }
+        if ([key isEqual:@"version"]) {
             title=TIOText(@"ota.check.version");state=[s[@"version"] integerValue];
             detail=[self versionStatus];
             if (state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
             cell.accessibilityIdentifier=@"ota-install-version";
-        } else if (row==1) {
+        } else if ([key isEqual:@"directory"]) {
             title=TIOText(@"ota.download.verify");state=[s[@"directory"] integerValue];
             detail=[self directoryStatus];cell.accessibilityIdentifier=@"ota-install-directory";
-        } else if (row==2) {
+        } else if ([key isEqual:@"session"]) {
             NSInteger stage=[s[@"stage"] integerValue];
             title=TIOText(@"ota.step.install");
             if (stage==1) {detail=TIOText(@"ota.install.authorized");state=TIOOTACheckOK;}
@@ -979,6 +1003,9 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
         [self fixAutoUpdate];
     } else if (sender.tag==3) {
         [self openVersionInstructions];
+    } else if (sender.tag==5) {
+        if (!FixtureMode) TIOInstallerCheckTap();
+        [self refreshSnapshot];
     }
 #if TIO_WIRE_LOG
     // The same question as the switch on the Wire log page. It changes the next launch, not the recording now.

@@ -1,5 +1,6 @@
 #import "OTAWizardModel.h"
 #import "ExperimentalOTAFlash.h"
+#import "InstallerMark.h"
 #import "TIOLanguage.h"
 #import "HostCompatibility.h"
 #import <CoreFoundation/CoreFoundation.h>
@@ -61,6 +62,14 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     TIOOTACheck directory = source[@"directoryOK"] == nil ? TIOOTACheckPending :
         [source[@"directoryOK"] boolValue] ? TIOOTACheckOK : TIOOTACheckFail;
 
+    BOOL installerNeeded = [flash[@"installerCheck"] boolValue];
+    NSDictionary *mark = Dictionary(source[@"installer"]);
+    TIOInstallerStand stand = [Number(mark[@"stand"], @(TIOInstallerStandNotRead)) integerValue];
+    TIOOTACheck installer = !installerNeeded || stand == TIOInstallerStandA ? TIOOTACheckOK :
+        stand == TIOInstallerStandReading ? TIOOTACheckPending :
+        stand == TIOInstallerStandNotRead || stand == TIOInstallerStandNotKnown ? TIOOTACheckAction : TIOOTACheckFail;
+    NSInteger installerTap = installer == TIOOTACheckAction ? 1 : installer == TIOOTACheckPending ? 2 : 0;
+
     // The C40 stops. An unknown host (flash knownHost NO) and an unrecognised update request (feed foreignRequests
     // above 0) last for the whole launch, so they hold the wizard at step 1. A foreign package (flash stops, from the
     // last check) is shown but does not hold it: opening the download and authorizing check the folder again, and
@@ -92,7 +101,7 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     BOOL canDownload = package == TIOOTACheckOK && downloadSource == TIOOTACheckOK &&
         protect == TIOOTACheckOK && stage == 0 && !lasting;
     BOOL canContinue = canDownload && autoUpdate == TIOOTACheckOK;
-    BOOL canAuthorize = canContinue && version == TIOOTACheckOK && directory == TIOOTACheckOK && stage == 0;
+    BOOL canAuthorize = canContinue && version == TIOOTACheckOK && directory == TIOOTACheckOK && installer == TIOOTACheckOK && stage == 0;
     // On the full host the stock firmware page offers an update only while the loopback feed serves one,
     // that is while the download window is open. A stock OTA folder left by an earlier flash passes the
     // directory check but does not make the page offer anything, so step 2 is never skipped there.
@@ -102,6 +111,8 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         @"package": @(package), @"source": @(downloadSource), @"protect": @(protect),
         @"autoUpdate": @(autoUpdate), @"version": @(version), @"directory": @(directory),
         @"downloadRequired": @(downloadRequired),
+        @"installerNeeded": @(installerNeeded), @"installer": @(installer), @"installerTap": @(installerTap),
+        @"installerText": [mark[@"text"] isKindOfClass:NSString.class] ? mark[@"text"] : TIOText(TIOInstallerStandText(stand)),
         @"autoUpdateState": @(autoState), @"autoUpdateFixable": @(TIOOTAAutoUpdateFixable(prefs)),
         @"downloadArmed": @([feed[@"armed"] boolValue]),
         @"downloadSecondsLeft": Number(feed[@"remainingSeconds"], @0),
@@ -174,7 +185,8 @@ NSString *TIOOTAFormatClock(NSInteger seconds) {
 
 NSArray<NSString *> *TIOOTAWizardFixtureNames(void) {
     return @[@"unavailable", @"missing-key", @"auto-on", @"ready-download", @"download-open",
-             @"stale-version", @"ready-authorize", @"authorized", @"installing", @"failed", @"full-directory"];
+             @"stale-version", @"ready-authorize", @"authorized", @"installing", @"failed", @"full-directory",
+             @"installer-read", @"installer-b"];
 }
 
 NSDictionary *TIOOTAWizardFixture(NSString *name) {
@@ -190,15 +202,17 @@ NSDictionary *TIOOTAWizardFixture(NSString *name) {
     BOOL failed = [name isEqualToString:@"failed"];
     // Full host, with a stock OTA folder from an earlier flash already in the container.
     BOOL fullHostDirectory = [name isEqualToString:@"full-directory"];
+    // Stock 1.0.7.22 for glasses on 1.0.6.11, all but the installer reading done: not read yet, or copy B.
+    BOOL installerRead = [name isEqualToString:@"installer-read"], installerB = [name isEqualToString:@"installer-b"];
     NSInteger stage = authorized ? 1 : installing ? 2 : failed ? 3 : 0;
-    BOOL directoryReady = staleVersion || readyAuthorize || fullHostDirectory || stage >= 1;
-    BOOL recentVersion = readyAuthorize || stage >= 1;
+    BOOL directoryReady = staleVersion || readyAuthorize || fullHostDirectory || installerRead || installerB || stage >= 1;
+    BOOL recentVersion = readyAuthorize || installerRead || installerB || stage >= 1;
     NSDictionary *prefs = missingKey || unavailable ? @{} :
         @{@"flutter.fixture_ota_firmware_auto_update":autoOn ? (__bridge id)kCFBooleanTrue : (__bridge id)kCFBooleanFalse};
     NSDictionary *flash = @{@"flashBuild":@(!unavailable), @"stage":@(stage),
         @"recentTargetVersionRead":@(recentVersion),
         @"validatedSlices":@(installing ? 120 : 0), @"failure":failed ? @"unexpected slice" : @"",
-        @"fullHost":@(fullHostDirectory)};
+        @"fullHost":@(fullHostDirectory), @"installerCheck":@(installerRead || installerB)};
     NSDictionary *feed = @{@"bootstrapEligible":@(!unavailable), @"running":@(!unavailable),
         @"healthPassed":@(!unavailable), @"armed":@(downloadOpen),
         @"remainingSeconds":@(downloadOpen ? 600 : 0)};
@@ -206,5 +220,6 @@ NSDictionary *TIOOTAWizardFixture(NSString *name) {
         @"guard":@{@"transportHookReady":@(!unavailable)}, @"prefs":prefs,
         @"packageOK":@YES} mutableCopy];
     if (directoryReady) fixture[@"directoryOK"] = @YES;
+    if (installerRead || installerB) fixture[@"installer"] = @{@"stand":@(installerB ? TIOInstallerStandB : TIOInstallerStandNotRead)};
     return fixture;
 }

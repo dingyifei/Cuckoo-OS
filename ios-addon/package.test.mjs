@@ -558,7 +558,7 @@ test('download-only host: Load installs only the guard hook and sends nothing on
 // C40: every place that can hand a call to RayNeo's connection, and who gives it the connection. A new sender fails here until
 // someone has decided what it does on a host without features (1.0.37): taking TIOProtocolPlugin() is the safe answer, it is nil
 // there. Read from the sources, so it cannot see a call whose method name is put together at run time.
-test('the list of senders: 17 places, 8 callers of the shared one, one user of the status connection',()=>{
+test('the list of senders: 17 places, 8 callers of the shared one, two users of the status connection',()=>{
  const root=new URL('./',import.meta.url),files=[];
  const walk=dir=>{for(const e of fs.readdirSync(new URL(dir,root),{withFileTypes:true})){
   if(e.isDirectory()){if(!['build','tests','preview','node_modules'].includes(e.name))walk(dir+e.name+'/');}
@@ -591,7 +591,14 @@ test('the list of senders: 17 places, 8 callers of the shared one, one user of t
   assert.equal(/\bTIOProtocolPlugin\(/.test(t),from===own,f);assert.equal(/\bTIOProtocolStatusPlugin\(/.test(t),from===status||f==='ProtocolContext.m',f);
   if(from===seen)assert.match(t,/Plugin\s*=\s*plugin;/,f);
  }
- assert.deepEqual(names(/\bTIOProtocolStatusPlugin\(/),['ProtocolContext.h','ProtocolContext.m','TDPhoneBridge.m']);
+ assert.deepEqual(names(/\bTIOProtocolStatusPlugin\(/),['InstallerCheck.m','ProtocolContext.h','ProtocolContext.m','TDPhoneBridge.m']);
+ // The installer reading (InstallerCheck.m) is the second user: one line, behind "it runs" and the filter for its own requests
+ // (tests/InstallerCheckTests.m runs both). Nobody else calls that function, and nobody else hands a connection to the delivery.
+ assert.match(text.get('InstallerCheck.m'),/\nBOOL TIOInstallerMarkSend\(NSData \*carrier\)\{\n if\(!NSThread\.isMainThread\|\|!Reader\(\)\.running\|\|!TIOInstallerMarkRequest\(carrier\)\)return NO;\n return TIOProtocolDeliver\(TIOProtocolStatusPlugin\(\),15,carrier\);\n\}\n/);
+ assert.deepEqual(lines(/\bTIOProtocolStatusPlugin\(/)['InstallerCheck.m'],1);
+ assert.deepEqual(lines(/\bTIOProtocolDeliver\(/),{'InstallerCheck.m':1,'ProtocolContext.h':1,'ProtocolContext.m':2});
+ assert.deepEqual(lines(/\bTIOInstallerMarkSend\(/),{'FlashDumpUI.m':1,'InstallerCheck.h':1,'InstallerCheck.m':1});
+ assert.deepEqual(names(/\bTDGlassesAskStatus\(/),['InstallerCheck.m','TDPhoneBridge.h','TDPhoneBridge.m']);
  assert.match(text.get('ProtocolContext.m'),/\nid TIOProtocolPlugin\(void\)\{return TIOHostFeaturesOn\(\)\?CurrentPlugin:nil;\}\n/);
  // Those that remember it, and every other reader that a message could wake, sit behind the features check in the hook
  // (tests/FeaturesOffHookTests.m runs it).

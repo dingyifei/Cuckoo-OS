@@ -98,5 +98,11 @@ NSArray<NSDictionary *> *TIOOTAStopsIn(NSURL *otaRoot, NSDictionary *feed, BOOL 
 // TIOOTAStopsIn on the app's own folder and feed; NO with the first stop's message.
 BOOL TIOOTACheckStops(BOOL afterDownload, NSError **error);
 BOOL TIOOTAFlashCancel(void);
+// Glasses on 1.0.6.11, TMG26 included, hold their installer twice, and an install of a newer stock version can overwrite the copy in use
+// (InstallerCheck.h). So for the stock package of another version TIOOTAFlashAuthorize asks `check` last, on the main thread: nil lets it go
+// on, a text refuses with that text. Without a check, or off the main thread, that package is refused. The same question stands in
+// TIOOTAFlashStatus as installerCheck, also while the glasses' version is not read yet.
+void TIOOTAFlashSetInstallerCheck(NSString *_Nullable (^_Nullable check)(void));
+BOOL TIOOTAInstallerCheckNeeded(NSDictionary *_Nullable package, NSString *_Nullable version);
 NSDictionary *TIOOTAFlashStatus(void);
 BOOL TIOOTAFlashDisableAutoUpdate(void);

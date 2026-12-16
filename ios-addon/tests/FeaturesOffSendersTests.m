@@ -19,6 +19,9 @@ int main(int argc,char **argv){@autoreleasepool{
   if(Features){CHECK([Calls.lastObject isEqual:@"business 15"]&&[Payloads.lastObject isEqual:message]);sent++;}
  }
  CHECK(sent==(Features?callers.count:0));
+ // The installer reading (InstallerCheck.m) brings the status connection itself: the one other way out, the same on both. No connection, no call.
+ {NSData *request=[@"installer" dataUsingEncoding:NSUTF8StringEncoding];NSUInteger before=Calls.count;CHECK(TIOProtocolDeliver(TIOProtocolStatusPlugin(),15,request)&&Calls.count==before+1&&[Calls.lastObject isEqual:@"business 15"]&&[Payloads.lastObject isEqual:request]);
+  CHECK(TIOProtocolDeliver(TIOProtocolPlugin(),15,request)==Features&&!TIOProtocolDeliver(nil,15,request));}
  // After a drop nobody has the connection, the status question included; a new stock call brings it back the same way.
  TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":Peer});CHECK(!TIOProtocolPlugin()&&!TIOProtocolStatusPlugin()&&!TIOProtocolDevice());
  CHECK(!TIOProtocolSendBusiness(15,[NSData dataWithBytes:"x" length:1]));

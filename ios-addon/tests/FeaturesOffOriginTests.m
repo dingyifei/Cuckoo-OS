@@ -23,6 +23,7 @@
 #import "AppBridge.h"
 #import "FlashDump.h"
 #import "FlashDumpUI.h"
+#import "InstallerCheck.h"
 #import "GlassesLogProbe.h"
 #import "SyslogPullUI.h"
 #import "SubtitleHUD.h"
@@ -44,7 +45,16 @@ NSDictionary *TIOTodoPhysicalStatus(NSDictionary *e){(void)e;return nil;} void T
 void TIOA2UIObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;} void TIOGlassesLogObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;}
 void TIOSyslogObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;} void TIOSubtitleObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;}
 BOOL TIOGlassesLogBlockCall(id c){(void)c;return NO;} BOOL TIOGlassesLogConsumeEvent(NSDictionary *e){(void)e;return NO;} BOOL TIOSyslogCapturing(void){return NO;} void TIOSyslogObserveEvent(NSDictionary *e){(void)e;}
-BOOL TIOFlashDumpOwnsFile(NSDictionary *e){(void)e;return NO;} BOOL TIOFlashDumpConsumeFile(NSDictionary *e){(void)e;return NO;}
+BOOL TIOFlashDumpOwnsFile(NSDictionary *e){(void)e;return NO;} static NSUInteger DumpFiles;
+static BOOL DumpFile(NSDictionary *e){if(![[e[@"taskId"] description] hasPrefix:@"74696f64756d7031"])return NO;DumpFiles++;return YES;}
+BOOL TIOFlashDumpConsumeFile(NSDictionary *e){return DumpFile(e);} BOOL TIOInstallerCheckConsumeFile(NSDictionary *e){return DumpFile(e);}
+static NSMutableDictionary<NSData *,id> *Events;   // the codec's messages by their bytes
+@interface FlutterStandardMethodCodec:NSObject
+@end
+@implementation FlutterStandardMethodCodec
++ (instancetype)sharedInstance{static id c;static dispatch_once_t once;dispatch_once(&once,^{c=[self new];});return c;}
+- (id)decodeEnvelope:(NSData *)message{return Events[message];}
+@end
 void TIOStyleResearchCell(UITableViewCell *c){(void)c;} void TIOAttachInfo(UIViewController *v,NSString *t,NSString *b){(void)v;(void)t;(void)b;} void TIONotice(UIViewController *v,NSString *t,NSString *m){(void)v;(void)t;(void)m;}
 void TIOConfirm(UIViewController *h,NSString *t,NSString *m,NSString *a,BOOL d,void(^go)(void)){(void)h;(void)t;(void)m;(void)a;(void)d;(void)go;}
 NSDictionary *TIOExperimentalOTAFeedStatus(void){return @{};} BOOL TDPPhonePauseForOTA(void){return YES;}
@@ -63,8 +73,9 @@ NSString *TDGlassesBuildAfter(double uptime){(void)uptime;return Build;} BOOL TD
 // ---- The stock app ------------------------------------------------------------------------------------------------------------------
 static NSMutableArray *ToPlugin;
 static void BridgeMethod(id self,SEL cmd,id call,id result){(void)self;(void)cmd;[ToPlugin addObject:call];if(result)((void(^)(id))result)(@{@"success":@YES});}
-static void EngineSend(id self,SEL cmd,NSString *c,NSData *m,id r){(void)self;(void)cmd;(void)c;(void)m;(void)r;}
-static id Bridge;static void(^(*MakeStockReply)(void(^)(id)))(id);static NSUInteger Answers;
+static NSUInteger ToDart;
+static void EngineSend(id self,SEL cmd,NSString *c,NSData *m,id r){(void)self;(void)cmd;(void)c;(void)m;(void)r;ToDart++;}
+static id Bridge,Engine;static void(^(*MakeStockReply)(void(^)(id)))(id);static NSUInteger Answers;
 static void Send(NSString *method,NSDictionary *args,id reply){((void(*)(id,SEL,id,id))objc_msgSend)(Bridge,NSSelectorFromString(@"handleMethodCall:result:"),[FlutterMethodCall methodCallWithMethodName:method arguments:args],reply);Spin(0.01);}
 static void Stock(NSString *method,NSDictionary *args){NSUInteger before=Answers;Send(method,args,MakeStockReply(^(id v){(void)v;Answers++;}));CHECK(Answers==before+1);}
 static NSDictionary *Message(int business,NSData *payload){return @{@"deviceId":Peer,@"businessId":@(business),@"payload":[FlutterStandardTypedData typedDataWithBytes:payload]};}
@@ -92,7 +103,7 @@ int main(int argc,char **argv){@autoreleasepool{
  ToPlugin=[NSMutableArray new];TIOSetUILanguageOverride(@"en");
  Class bridge=objc_allocateClassPair(NSObject.class,"rayneo_venus_sdk_plugin.RayneoNetPluginBridge",0),engine=objc_allocateClassPair(NSObject.class,"FlutterEngine",0);
  class_addMethod(bridge,NSSelectorFromString(@"handleMethodCall:result:"),(IMP)BridgeMethod,"v@:@@");class_addMethod(engine,NSSelectorFromString(@"sendOnChannel:message:binaryReply:"),(IMP)EngineSend,"v@:@@@");
- objc_registerClassPair(bridge);objc_registerClassPair(engine);Bridge=[bridge new];
+ objc_registerClassPair(bridge);objc_registerClassPair(engine);Bridge=[bridge new];Engine=[engine new];Events=[NSMutableDictionary new];
  NSURL *logs=[NSURL fileURLWithPath:[Home stringByAppendingPathComponent:@"logs"]];TIOWireLogConfigure(logs,0,0);CHECK(TIOInstallGlassesChannelHook()&&TIOWireLogStart());
  if(Features)TIOListHoldStart();   // Addon.m Load: only with features on (package.test.mjs)
 
@@ -110,6 +121,15 @@ int main(int argc,char **argv){@autoreleasepool{
  Send(@"rayneonet_sendMessage",Message(15,[NSData data]),^(id v){(void)v;});CHECK(Traffic(@"stockCalls")==3&&Traffic(@"cuckooCalls")==1&&Traffic(@"unknownCalls")==1);
  CHECK(ToPlugin.count==5);
 
+ // The installer record's file, as it comes in on this host (InstallerCheck.m): its 512 bytes pass the recorder, which keeps nothing of
+ // the event, and then end at the hook. The same bytes in a file of RayNeo's are recorded and go on: so the check can fail.
+ NSMutableData *record=[NSMutableData dataWithLength:512];memset(record.mutableBytes,0xff,512);memcpy((char *)record.mutableBytes+4,"ZZZZ",4);
+ for(NSString *type in @[@"fileShareProgress",@"fileShareSuccess"])for(NSString *id_ in @[@"74696f64756d70310000000900000005",@"0123456789abcdef0123456789abcdef"]){
+  NSMutableData *m=[[NSString stringWithFormat:@"%@ %@ ",type,id_] dataUsingEncoding:NSUTF8StringEncoding].mutableCopy;[m appendData:record];Events[m]=@{@"eventType":type,@"role":@"receiver",@"taskId":id_,@"fileName":@"f.bin",@"device":@{@"id":Peer},@"chunkData":record};
+  NSUInteger dart=ToDart,files=DumpFiles;BOOL own=[id_ hasPrefix:@"7469"];((void(*)(id,SEL,id,id,id))objc_msgSend)(Engine,NSSelectorFromString(@"sendOnChannel:message:binaryReply:"),@"com.rayneo/sdk/rayneonet_event",m,nil);Spin(0.01);
+  CHECK(ToDart==dart+(own?0:1)&&DumpFiles==files+(own?1:0));
+ }
+
  // 3. The log says the same, for the call, its copy and its result.
  TIOWireLogStop();TIOWireLogDrainForTest();NSMutableArray *calls=[NSMutableArray new],*copies=[NSMutableArray new];NSMutableDictionary *bySeq=[NSMutableDictionary new];
  for(NSDictionary *r in Records(logs)){
@@ -117,6 +137,7 @@ int main(int argc,char **argv){@autoreleasepool{
   if([r[@"dir"] isEqual:@"d2n.forwarded"]){[copies addObject:r[@"origin"]];CHECK([bySeq[r[@"callSeq"]] isEqual:r[@"origin"]]);}
   if([r[@"dir"] isEqual:@"d2n.result"])CHECK([bySeq[r[@"callSeq"]] isEqual:r[@"origin"]]);
  }
+ NSUInteger events=0;for(NSDictionary *r in Records(logs))if([r[@"dir"] hasPrefix:@"n2d"])events++;CHECK(events==2);   // RayNeo's two file events, neither of ours
  CHECK([copies isEqual:@[@"rayneo"]]);   // the teleprompter file
  NSArray *apart=@[@"rayneo",@"rayneo",@"rayneo",@"unknown",@"cuckoo"],*kept=@[@"rayneo",@"rayneo",@"rayneo",@"cuckoo",@"unknown",@"cuckoo"];   // 1021: the kept list, sent on
  CHECK([calls isEqual:recorder?apart:kept]);
