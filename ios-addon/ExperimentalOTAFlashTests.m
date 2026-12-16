@@ -38,6 +38,10 @@ int main(int argc,const char **argv){@autoreleasepool{
     // Any other target version ends the session.
     for(NSString *other in @[@"Strix OS 1.0.5.5",@"Strix OS 1.0.5.12",@"Strix OS 1.0.4.12",@"1.0.5.12",@"Strix OS 1.0.5.6",@"Strix OS 1.0.6.11",@"1.0.6.11",@"Strix OS 1.0.7.22",@"1.0.7.22",@"Strix OS 1.0.7.2"]){if([other isEqual:Target])continue;
         TIOOTAFlashGate *probe=Ready(dir);assert([probe allows:start device:@"TEST_DEVICE" uptime:11]);assert(![probe allows:F(5,@{@"OtaVersion":other},nil) device:@"TEST_DEVICE" uptime:12]);assert([probe.status[@"stage"] intValue]==3);}
+    // After a good start and a wrong target the session stays closed: the right target and the manifest are refused too.
+    g=Ready(dir);assert([g allows:start device:@"TEST_DEVICE" uptime:11]);assert(![g allows:F(5,@{@"OtaVersion":@"Strix OS 9.9.9.9"},nil) device:@"TEST_DEVICE" uptime:12]);assert([g.status[@"failure"] length]>0);
+    assert(![g allows:version device:@"TEST_DEVICE" uptime:13]);assert(![g allows:info device:@"TEST_DEVICE" uptime:14]);
+    g=Ready(dir);assert([g allows:start device:@"TEST_DEVICE" uptime:11]);assert([g allows:version device:@"TEST_DEVICE" uptime:12]);assert([g allows:info device:@"TEST_DEVICE" uptime:13]);
     NSUInteger slices=0,total=0;
     for(NSDictionary *row in manifest){NSString *name=row[@"Name"];NSData *file=files[name];for(NSUInteger at=0;at<file.length;at+=51200){NSUInteger size=MIN((NSUInteger)51200,file.length-at);NSData *part=[file subdataWithRange:NSMakeRange(at,size)];assert([g allows:F(7,@{@"Name":name,@"Start":@(at),@"Size":@(size)},part) device:@"TEST_DEVICE" uptime:20]);slices++;total+=size;}}
     assert([g.status[@"validatedSlices"] unsignedIntegerValue]==slices);assert([g.status[@"validatedSliceBytes"] unsignedIntegerValue]==total);
