@@ -92,6 +92,7 @@ The steps name C39's screens. Glasses opens from the status card at the top of C
 12. Tap **Go to RayNeo**. In Software version, tap Start install.
 13. Wait. Keep both devices on and connected. The Install row reads "Installing · N parts verified". RayNeo finishes, then the glasses restart and reconnect.
     - **From here [rule 2](#rule-2-after-every-flash) applies.** Note the time when the glasses restart.
+    - RayNeo may close by itself just as the glasses restart for the install: a crash in RayNeo's own code while the link drops (seen on 2026-12-16 with C39 and TMG26). The install is not affected. Open RayNeo again; the install check finishes after the glasses reconnect.
     - If the transfer stops, [rule 3](#rule-3-a-transfer-that-stops) applies.
     - The wizard may say "When the glasses restart, close and reopen RayNeo." Wait until they have reconnected.
 14. **Relaunch the app after the flash.** Once the glasses have reconnected, and not earlier, close RayNeo completely (swipe it away) and open it again. Do this after every flash: until you do, music on the glasses stays dead, and Flash copy and Glasses runtime can't read the glasses.
