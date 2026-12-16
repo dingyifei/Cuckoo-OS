@@ -70,6 +70,10 @@ STEP_ONE = {
                                                'ota-check-autoUpdate'])], 4, 'ready', True),
     'step1-package-late': ([PICKER, NEEDS + (['ota-check-package'],), LATER, FOLDED], 3, 'needs', False),
 }
+# The installer row and the recovery backup row show their whole text on purpose (configureInstaller and configureLook in
+# ExperimentalOTAUI.m): what to do next stands only there. They wrap and have no limit, but the row must be there in these
+# fixtures, and its text must not be missing or shortened.
+WHOLE_TEXT = {'ota-check-installer': ('installer-read', 'installer-b'), 'ota-check-look': ('look-check', 'look-previous', 'look-busy')}
 FOLD_WORDS = {'en': ('{} checks passed', 'Show', 'Hide'), 'zh': ('{} 项检查已通过', '展开', '收起')}
 STOPPED = 'unexpected slice'   # the failed fixture's failure (OTAWizardModel.m), shown in full on the card
 
@@ -198,13 +202,16 @@ def check(out):
                     failures.append(f'{name}: malformed row')
                     continue
                 status = row.get('status', '')
-                # The installer row shows its whole reason on purpose (configureInstaller in ExperimentalOTAUI.m): what to do next stands
-                # only there. It wraps and has no limit, but it must be there and must not be shortened.
-                if row.get('id') == 'ota-check-installer':
+                if row.get('id') in WHOLE_TEXT:
                     if not status.strip() or status.endswith('…'):
-                        failures.append(f'{name}: ota-check-installer does not show its whole text: {status!r}')
+                        failures.append(f'{name}: {row["id"]} does not show its whole text: {status!r}')
                 elif len(status) > limit:
                     failures.append(f'{name}: status too long for {row.get("id", "")}: {len(status)}>{limit}')
+
+    for identifier, fixtures in WHOLE_TEXT.items():
+        for name in (f'ota-{fixture}-{lang}' for fixture in fixtures for lang in ('en', 'zh')):
+            if name in reports and not any(row.get('id') == identifier for section in reports[name].get('sections', []) for row in section.get('rows', []) if isinstance(row, dict)):
+                failures.append(f'{name}: {identifier} is missing')
 
     for lang in ('en', 'zh'):
         seen = set()
