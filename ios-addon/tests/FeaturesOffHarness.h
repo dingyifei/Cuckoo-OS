@@ -10,9 +10,11 @@ static unsigned Checks;
 #define CHECK(x) do { Checks++; if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();} } while(0)
 
 static BOOL Features;   // yes: every feature, as on the marked 1.0.21 app; no: the recorder's two, as 1.0.37 starts (FeatureList.h)
+static BOOL Gate;       // with Features: as on 1.0.37 once its names are on, so glasses that aren't known get nothing (the gate in ProtocolContext.h)
 static NSInteger Only=-1;   // with Features: this one feature and the recorder's two, nothing else
 BOOL TIOFeatureOn(TIOFeature f){return f==TIOFeature_base||f==TIOFeature_status||(Features&&(Only<0||f==Only));}
-NSString *TIOHostProfile(void){return Features?@"ios1021":@"ios1037";}   // Addon.m's
+BOOL TIOHostAsksFirst(void){return !Features||Gate;}
+NSString *TIOHostProfile(void){return TIOHostAsksFirst()?@"ios1037":@"ios1021";}   // Addon.m's
 
 @interface FlutterMethodCall:NSObject
 @property(nonatomic,copy) NSString *method;
@@ -51,6 +53,8 @@ static void StockConnects(void){
  if(!Calls){Calls=[NSMutableArray new];Payloads=[NSMutableArray new];}
  if(!Plugin)Plugin=[StockPlugin new];
  TIOProtocolObserveLink(LinkEvent(YES));TIOProtocolObserveCall(Plugin,@"rayneonet_sendMessage",@{@"deviceId":Peer,@"businessId":@20});
- CHECK([TIOProtocolDevice() isEqual:Peer]&&TIOProtocolLinkState()==TIOProtocolLinkUp);
+ CHECK([TIOProtocolConnectedDevice() isEqual:Peer]&&TIOProtocolLinkState()==TIOProtocolLinkUp);
 }
+// The glasses answered a tapped question, or their entry goes: what the gate follows.
+__unused static void Known(BOOL yes){if(yes)[TIOGlassesKnown.shared answered:Peer build:[@"" stringByPaddingToLength:64 withString:@"4" startingAtIndex:0] tapped:YES linkSeen:YES];else [TIOGlassesKnown.shared forget:Peer];}
 static void Spin(double seconds){CFRunLoopRunInMode(kCFRunLoopDefaultMode,seconds,false);}

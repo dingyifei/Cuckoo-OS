@@ -4,7 +4,7 @@
 #import "TIOLanguage.h"
 #import "KnownForTests.h"
 #include <assert.h>
-BOOL TIOFeatureOn(TIOFeature feature){return NO;}   // ProtocolContext.m asks it for senders; there are none here
+BOOL TIOFeatureOn(TIOFeature feature){return NO;} BOOL TIOHostAsksFirst(void){return NO;}   // ProtocolContext.m asks it for senders; there are none here
 static void V(NSMutableData *d,NSUInteger n){do{uint8_t b=n&127;n>>=7;if(n)b|=128;[d appendBytes:&b length:1];}while(n);}
 static NSDictionary *Reply(NSUInteger business,NSUInteger type,id json,NSString *device){
     NSMutableData *d=[NSMutableData new];V(d,8);V(d,1);V(d,16);V(d,type);NSData *j=[NSJSONSerialization dataWithJSONObject:json options:0 error:nil];V(d,26);V(d,j.length);[d appendData:j];

@@ -3,6 +3,7 @@
 // argv: off | on. Off: opening the page sends nothing and says so; one tap on Refresh status sends one file, the status question;
 // the language row, the wheel calibration, the collection, the integrity part and sharing are not there, and their commands do
 // not go out when the code behind them is called anyway; without an answer the page says what to do. On: the page as before C40.
+// gate: every name is on as on 1.0.37 one day. What a tapped question's ending does to the gate, with the real memory of known glasses.
 #import "FeaturesOffHarness.h"
 #import <UIKit/UIKit.h>
 #import "TDPhoneBridge.h"
@@ -18,7 +19,7 @@
 #import "GlassesVersion.h"
 #include "knob_calibration.h"
 
-NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
+static int Stage;NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(Stage)};}
 void TDPDiagRecord(NSString *event,NSDictionary *values){(void)event;(void)values;}
 BOOL TMMusicReply(NSDictionary *e,NSDictionary **out){(void)e;(void)out;return NO;}
 BOOL TNVDecodeReply(NSDictionary *e,TNReply *out){(void)e;(void)out;return NO;}
@@ -38,21 +39,61 @@ static NSArray<NSString *> *Titles(void){NSMutableArray *a=[NSMutableArray new];
 static void Tap(NSInteger section,NSInteger row){[Page tableView:Page.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:section]];Spin(0.05);}
 static TDCommand Last(void){TDCommand q={0};NSData *d=Payloads.lastObject;CHECK(d.length==TDQ_BYTES&&td_command_decode(d.bytes,d.length,&q));return q;}
 // The file went through, and the glasses with Cuckoo OS answer the last question.
-static void FileDone(void){CHECK(TDDiagnosticsConsume(@{@"eventType":@"fileShareSuccess",@"device":@{@"id":Peer},@"role":@"sender",@"taskId":[NSString stringWithFormat:@"native-%lu",(unsigned long)Calls.count],@"fileName":@"turbo-diagnostics.tdg"}));}
+static void FileEnds(BOOL well){Spin(0.05);/* RayNeo's answer to the call comes first */CHECK(TDDiagnosticsConsume(@{@"eventType":well?@"fileShareSuccess":@"fileShareFailed",@"device":@{@"id":Peer},@"role":@"sender",@"taskId":[NSString stringWithFormat:@"native-%lu",(unsigned long)Calls.count],@"fileName":@"turbo-diagnostics.tdg"}));}
+static void FileDone(void){FileEnds(YES);}
+static unsigned Result;static uint8_t BuildByte=0x44;static TDCommand Asked;   // Asked: an older question to answer instead of the last one
 static void Answer(uint32_t state){
- TDCommand q=Last();TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_SENT|state,.detent=TK_DETENT_DEFAULT};memset(s.build_sha,0x44,32);
+ TDCommand q=Asked.session?Asked:Last();TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_SENT|state,.detent=TK_DETENT_DEFAULT,.calibration_result=Result};memset(s.build_sha,BuildByte,32);
  uint8_t raw[TD_WIRE_BYTES];CHECK(td_encode(&s,raw,sizeof raw));NSMutableString *hex=[NSMutableString new];for(NSUInteger i=0;i<sizeof raw;i++)[hex appendFormat:@"%02x",raw[i]];
  NSData *json=[[NSString stringWithFormat:@"{\"cmd\":\"turbo_diagnostics_v1\",\"payload\":{\"data\":\"%@\"}}",hex] dataUsingEncoding:NSUTF8StringEncoding];CHECK(json.length==564);
  NSMutableData *pb=[NSMutableData dataWithBytes:(uint8_t[]){8,1,16,6,26,0xb4,4} length:7];[pb appendData:json];
  CHECK(TDDiagnosticsConsume(@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":Peer,@"payload":pb}}));
 }
 static void Refresh(void){Spin(1.2);}   // the page's own timer
+static BOOL InMemory(void){return [TIOGlassesKnown.shared known:Peer];}
+static void Gates(void){
+ TDRuntimeSession *(^session)(void)=^TDRuntimeSession *{return TDGlassesSession(NULL);};
+ // Opening the page asks nothing, and the automatic question is refused and leaves nothing open.
+ CHECK(Calls.count==0&&!TDGlassesCapsRefresh()&&Calls.count==0&&TDDiagnosticsPauseForOTA()&&Headers().count==3);
+ // 1. One tap, one file. The answer opens the gate, features may then ask by themselves, and a new page has every part and asks nothing.
+ Tap(0,0);CHECK(Calls.count==1&&Last().op==TDQ_STATUS&&!TIOGlassesOpen());FileDone();Answer(0);CHECK(TIOGlassesOpen()&&InMemory()&&TDGlassesCaps());
+ [Page viewWillDisappear:NO];Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];[Page viewWillAppear:NO];Spin(0.1);CHECK(Headers().count==6&&Calls.count==1);
+ CHECK(TDGlassesCapsRefresh()&&Calls.count==2);FileDone();Answer(0);CHECK(TIOGlassesOpen());
+ // 2. The entry goes: the features see no glasses at once, and calibration and collection go out no more. The page still shows the status.
+ Known(NO);CHECK(!TIOGlassesOpen()&&!TDGlassesCaps()&&!TDGlassesBuild()&&TDGlassesBackupLook()&&!TDGlassesCapsRefresh()&&![session() beginCalibration]&&Calls.count==2&&TDDiagnosticsPauseForOTA());
+ // 3. "Blocked" opens it: it names the build.
+ CHECK(TDGlassesAsk()==TDAskedOut&&Calls.count==3);FileDone();Result=TK_BLOCKED;Answer(0);Result=TK_OK;CHECK(TIOGlassesOpen()&&InMemory());
+ // 4. A build of zeros is not ours: it closes the gate, and opens none.
+ BuildByte=0;CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen()&&!InMemory());
+ CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen());BuildByte=0x44;
+ // 5. An answer to an older question opens nothing.
+ Asked=Last();CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen()&&session().pending);Asked=(TDCommand){0};Answer(0);CHECK(TIOGlassesOpen());
+ // 6. The file fails, or the link is lost: the entry stays, also when an answer comes after the loss; a lost link's answer makes none either.
+ CHECK(TDGlassesAsk()==TDAskedOut);FileEnds(NO);CHECK(session().ending==TDStatusNotDelivered&&TIOGlassesOpen()&&TDDiagnosticsPauseForOTA());
+ CHECK(TDGlassesAsk()==TDAskedOut);FileDone();TIOProtocolObserveLink(LinkEvent(NO));TIOProtocolObserveLink(LinkEvent(YES));Spin(4.2);CHECK(session().ending==TDStatusInterrupted&&TIOGlassesOpen());
+ Known(NO);CHECK(TDGlassesAsk()==TDAskedOut);TIOProtocolObserveLink(LinkEvent(NO));TIOProtocolObserveLink(LinkEvent(YES));FileDone();Answer(0);CHECK(session().ending==TDStatusAnswered&&!TIOGlassesOpen());
+ // 7. Silent. An automatic question that nobody answers costs known glasses nothing; a tapped one closes the gate, 3 s after the file's
+ //    end and not before; a tap on an open automatic question makes it a tapped one, without a second file.
+ Known(YES);NSUInteger calls=Calls.count;CHECK(TDGlassesCapsRefresh());FileDone();Spin(4.2);CHECK(session().ending==TDStatusSilent&&TIOGlassesOpen()&&Calls.count==calls+1);
+ CHECK(TDGlassesCapsRefresh()&&TDGlassesAsk()==TDAskedOut&&Calls.count==calls+2);Spin(3.5);CHECK(session().pending&&TIOGlassesOpen());FileDone();Spin(2);CHECK(session().pending&&TIOGlassesOpen());
+ Spin(2.2);CHECK(session().ending==TDStatusSilent&&!TIOGlassesOpen()&&!InMemory());
+ // 8. While an install is confirmed, started or stopped no question goes out, and the caller learns which it is.
+ calls=Calls.count;const TDAsked stages[]={TDAskedInstallConfirmed,TDAskedInstallStarted,TDAskedInstallStopped};
+ for(Stage=1;Stage<=3;Stage++)CHECK(TDGlassesAsk()==stages[Stage-1]&&Calls.count==calls);Stage=0;
+ // 9. The page was opened with one pair, RayNeo goes on to another: the tap asks the new one, and the page shows its answer.
+ TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":Peer});CHECK(TDGlassesAsk()==TDAskedNoGlasses);
+ Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];StockConnects();Tap(0,0);CHECK(Calls.count==calls+1&&[Page valueForKey:@"runtime"]==session());
+ // 10. No word of the file: RayNeo may still hold it, so it is stuck after 15 s, the wizard stays shut and the entry stays.
+ Known(YES);Spin(16.5);CHECK(session().ending==TDStatusStuck&&TIOGlassesOpen()&&!TDDiagnosticsPauseForOTA()&&TDGlassesAsk()==TDAskedNotNow);FileDone();CHECK(TDDiagnosticsPauseForOTA());
+ printf("PASS: the gate and the status question (%u checks)\n",Checks);
+}
 
 int main(int argc,char **argv){@autoreleasepool{
- CHECK(argc==2&&(!strcmp(argv[1],"off")||!strcmp(argv[1],"on")));Features=!strcmp(argv[1],"on");
+ CHECK(argc==2&&(!strcmp(argv[1],"off")||!strcmp(argv[1],"on")||!strcmp(argv[1],"gate")));Features=strcmp(argv[1],"off")!=0;Gate=!strcmp(argv[1],"gate");
  TIOSetUILanguageOverride(@"en");StockConnects();
  Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];[Page viewWillAppear:NO];Spin(1.3);   // its refresh timer runs once
  TDRuntimeSession *runtime=[Page valueForKey:@"runtime"];TDPhoneRun *run=[Page valueForKey:@"run"];
+ if(Gate){Gates();return 0;}
  NSArray *acting=@[@"language-sync",@"knob-start",@"knob-finish",@"knob-cancel",@"switch"];
  if(Features){
   // As before: the page asks at once, has its six parts, the share button and every action.
@@ -81,11 +122,10 @@ int main(int argc,char **argv){@autoreleasepool{
  // 4. The commands of the parts that are gone do not go out either, and none of them leaves the wizard closed.
  CHECK(![runtime beginCalibration]);[runtime finishCalibration];[runtime cancelCalibration];CHECK(![run start]);[run stop:@"user_stop"];CHECK(!TDGlassesCapsRefresh());Spin(0.1);
  CHECK(Calls.count==1&&TDDiagnosticsPauseForOTA());
- // 5. Glasses with the original firmware: no answer within 3 s. The page says what to do before the wizard, and the wizard stays
- //    closed while the file may still be under way.
+ // 5. Glasses with the original firmware: the file arrives, no answer within 3 s. The page says what to do before the wizard.
  Tap(0,0);CHECK(Calls.count==2&&Last().op==TDQ_STATUS&&[Intro() isEqual:TIOText(@"runtime.recorder.intro")]);
- Spin(4.2);CHECK(Calls.count==2&&runtime.unanswered&&[Intro() isEqual:TIOText(@"runtime.recorder.noAnswer")]&&[Intro() containsString:@"Close RayNeo completely"]);
- CHECK(!TDDiagnosticsPauseForOTA());
+ FileDone();Spin(4.2);CHECK(Calls.count==2&&runtime.unanswered&&runtime.ending==TDStatusSilent&&[Intro() isEqual:TIOText(@"runtime.recorder.noAnswer")]&&[Intro() containsString:@"Close RayNeo completely"]);
+ CHECK(TDDiagnosticsPauseForOTA());   // the file is through, so nothing holds the wizard back
  // 6. The page goes and comes back: nothing is asked, the advice is still there.
  [Page viewWillDisappear:NO];Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];[Page viewWillAppear:NO];Spin(1.2);
  CHECK(Calls.count==2&&[Intro() isEqual:TIOText(@"runtime.recorder.noAnswer")]);

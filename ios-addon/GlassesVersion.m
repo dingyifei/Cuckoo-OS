@@ -26,7 +26,7 @@ void TIOGlassesVersionObserveEvent(NSDictionary *e){
     Device=Version=nil;   // each reply replaces the last one
     if([v isKindOfClass:NSString.class]&&[d isKindOfClass:NSString.class]){Device=[d copy];Version=[v copy];}
 }
-TIOGlassesSystem TIOGlassesSystemNow(void){return Device&&[Device isEqual:TIOProtocolDevice()]?TIOGlassesSystemFromVersion(Version):TIOGlassesSystemUnknown;}
+TIOGlassesSystem TIOGlassesSystemNow(void){return Device&&[Device isEqual:TIOProtocolConnectedDevice()]?TIOGlassesSystemFromVersion(Version):TIOGlassesSystemUnknown;}
 NSDictionary<NSString *,NSString *> *TIOGlassesTextTable(void){return @{
     @"menu.info.layout":/*i18n:id*/@"menu.info.layout.any",
     @"menu.info.wheel":/*i18n:id*/@"menu.info.wheel.any",

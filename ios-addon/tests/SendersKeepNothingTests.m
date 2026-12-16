@@ -2,6 +2,8 @@
 // UIKit) and the real ProtocolContext.m. Each asks for RayNeo's connection when it sends, and none keeps the one the hook showed it:
 // off: their features are off, the pages are tapped after RayNeo's traffic went by, 0 calls;
 // on:  RayNeo now sends to other glasses than the page's route names: 0 calls; after a disconnect: 0; back again: one call each.
+// gate: the names are on as on 1.0.37 one day. RayNeo's traffic goes by while the glasses aren't known: 0 calls. Known, and
+// the entry gone again: 0. Known: one each, with the route from before.
 // Captions, the fourth that used to keep it: tests/CaptionObserverTests.m.
 #import "FeaturesOffHarness.h"
 #import <UIKit/UIKit.h>
@@ -29,10 +31,15 @@ static void TapCrash(void){UITableViewController *page=(UITableViewController *)
 static void None(const char *when){NSUInteger before=Calls.count;TapA2UI();TapSensor();TapCrash();if(Calls.count!=before)fprintf(stderr,"%s: %s\n",when,[Calls componentsJoinedByString:@","].UTF8String);CHECK(Calls.count==before);}
 
 int main(int argc,char **argv){@autoreleasepool{
- CHECK(argc==2&&(!strcmp(argv[1],"off")||!strcmp(argv[1],"on")));Features=!strcmp(argv[1],"on");
+ CHECK(argc==2&&(!strcmp(argv[1],"off")||!strcmp(argv[1],"on")||!strcmp(argv[1],"gate")));Features=strcmp(argv[1],"off")!=0;Gate=!strcmp(argv[1],"gate");
  CHECK(UIApplication.sharedApplication.applicationState==UIApplicationStateActive);   // no app object here, which reads as active
  None("before any traffic");StockConnects();StockSends(Peer,15);CHECK(TIOProtocolStatusPlugin()==Plugin);
  if(!Features){None("features off");puts("PASS: features off: traffic went by, three taps, 0 calls");return 0;}
+ if(Gate){
+  None("glasses not known");Known(YES);Known(NO);None("known for a moment");
+  Known(YES);TapA2UI();TapSensor();TapCrash();CHECK([Calls isEqual:(@[@"business 15",@"business 16",@"business 11"])]);
+  printf("PASS: gate: 0 calls while the glasses are not known, also after they were; one each once they are (%u checks)\n",Checks);return 0;
+ }
  // Two pairs of glasses: the routes name the first, RayNeo's connection the second.
  TIOProtocolObserveCall(Plugin,@"rayneonet_sendMessage",@{@"deviceId":@"glasses-2",@"businessId":@20});CHECK([TIOProtocolDevice() isEqual:@"glasses-2"]);None("other glasses");
  StockSends(Peer,15);TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":Peer});None("after a disconnect");

@@ -41,15 +41,39 @@ NSString *TDSpareBluetoothText(NSDictionary *status);
 /* How a page shows a status sample's firmware label. Everything from TMG6 on reports "TMG6", so there it reads "TMG6 or newer"; only the build code tells the builds apart. */
 NSString *TDFirmwareShown(NSString *label);
 NSString *TDReadTime(NSDate *at);
+/* How the last status question ended. A question waits up to TDStatusFileSeconds for the end of its file, because the glasses can
+ * answer only when they have all of it, and then TDAnswerSeconds for the answer. Calibration commands wait TDAnswerSeconds in all. */
+#define TDStatusFileSeconds 15
+#define TDAnswerSeconds 3
+typedef NS_ENUM(NSInteger,TDStatusEnding){
+ TDStatusNotEnded,     /* none asked yet, or one is out */
+ TDStatusAnswered,     /* whatever the answer said, "blocked" too */
+ TDStatusSilent,       /* the file arrived, the app stayed in front, the link was not reported down, and no answer came */
+ TDStatusNotDelivered, /* RayNeo reported the file as failed */
+ TDStatusStuck,        /* no end of the file in time, or RayNeo did not accept it */
+ TDStatusInterrupted,  /* the app left the front, the link went down, other glasses, or nothing was sent */
+};
 @interface TDRuntimeSession:NSObject
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(NSTimeInterval(^)(void))clock send:(BOOL(^)(TDCommand))send;
+/* The automatic question: refused while `open` says no. */
 - (BOOL)query;
+/* The question the owner tapped for (only TDGlassesAsk calls it); it doesn't ask `open`. While another status question is out that
+ * one counts as tapped, and nothing more is sent. NO: none is out. */
+- (BOOL)ask;
+@property(nonatomic,copy) BOOL(^open)(void);   /* nil: always */
+/* Called when a status question ends. build: the 64 hex digits of an answer ("blocked" names them too), nil for the other endings
+ * and for an answer after a lost link. tapped: the owner asked for it. */
+@property(nonatomic,copy) void(^ended)(TDStatusEnding ending,NSString *build,BOOL tapped);
+@property(nonatomic,readonly) TDStatusEnding ending;
 - (BOOL)beginCalibration;
 - (void)finishCalibration;
 - (void)cancelCalibration;
 - (void)invalidate;
 - (void)poll;
+/* The end of a question's file: it arrived (the glasses have TDAnswerSeconds from now), it failed, or RayNeo did not accept it. */
+- (void)fileDelivered;
 - (void)transportFailed;
+- (void)fileNotAccepted;
 /* The link went down (YES) or came up (NO), also for the same glasses: they may have restarted or been updated. status[@"backup"] is
  * then no longer the glasses' answer. It is one only while it answers the last status question on this connection: a new question,
  * a refused or failed one, a link change and invalidate end that. It holds "asking" while a question is out, then "older" and
@@ -89,8 +113,7 @@ NSString *TDReadTime(NSDate *at);
 - (NSString *)glassesBuildAfter:(NSTimeInterval)uptime;
 @property(nonatomic) BOOL fileBusy;
 @property(nonatomic,readonly) BOOL pending,holdsLease;
-/* The last status question got no answer: the 3 s passed, its file failed or could not go out, or it was dropped with the app
- * leaving the front. NO before the first question, while one is out and after an answer, whatever the answer said. */
+/* The last status question got no answer, whatever the ending. NO before the first question, while one is out and after an answer. */
 @property(nonatomic,readonly) BOOL unanswered;
 @property(nonatomic,readonly) NSDictionary *status;
 @end

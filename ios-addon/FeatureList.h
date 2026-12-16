@@ -61,5 +61,8 @@ FOUNDATION_EXPORT BOOL TIOFeatureOn(TIOFeature feature);
 FOUNDATION_EXPORT BOOL TIOFeatureOnForProfile(TIOFeature feature, NSString *profile);
 /* The name as it stands in the list, for tests and logs; nil for a number outside the list. */
 FOUNDATION_EXPORT NSString *TIOFeatureName(TIOFeature feature);
+/* On this host our features send nothing to glasses that Cuckoo OS doesn't know yet (the gate in ProtocolContext.h). 1.0.21: no. */
+FOUNDATION_EXPORT BOOL TIOHostAsksFirst(void);
+FOUNDATION_EXPORT BOOL TIOHostAsksFirstForProfile(NSString *profile);
 /* The names that are on in this process, for the load file: "all", or the names with commas, or "none". */
 FOUNDATION_EXPORT NSString *TIOFeatureNamesOn(void);

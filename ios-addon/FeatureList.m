@@ -23,13 +23,26 @@ BOOL TIOFeatureOnForProfile(TIOFeature feature, NSString *profile) {
     return NO;
 }
 
-BOOL TIOFeatureOn(TIOFeature feature) {
+BOOL TIOHostAsksFirstForProfile(NSString *profile) { return ![profile isEqual:TIO_HOST_PROFILE_1021_FULL]; }
+
+static NSString *Profile(void) {
     static NSString *profile; static dispatch_once_t once;
     dispatch_once(&once, ^{ profile = [TIOHostProfile() copy]; });
+    return profile;
+}
+
+BOOL TIOFeatureOn(TIOFeature feature) {
 #if TIO_UI_PREVIEW
-    if (!profile) return Listed(feature);   // the preview app is no host; its pages show everything unless it is told which host to play
+    if (!Profile()) return Listed(feature);   // the preview app is no host; its pages show everything unless it is told which host to play
 #endif
-    return TIOFeatureOnForProfile(feature, profile);
+    return TIOFeatureOnForProfile(feature, Profile());
+}
+
+BOOL TIOHostAsksFirst(void) {
+#if TIO_UI_PREVIEW
+    if (!Profile()) return NO;
+#endif
+    return TIOHostAsksFirstForProfile(Profile());
 }
 
 NSString *TIOFeatureNamesOn(void) {

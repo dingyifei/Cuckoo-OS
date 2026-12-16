@@ -72,8 +72,18 @@ static BOOL AllReadersOn(void){
  for(unsigned i=0;i<sizeof readers/sizeof readers[0];i++)if(!TIOFeatureOn(readers[i]))return NO;
  return YES;
 }
+/* What the gate asks before it closes (ProtocolContext.h): does something of ours still run on the glasses, or wait for their word?
+ * The checks of TDPPhonePauseForOTA, without those that keep their own lock and without the one that changes the session. */
+static BOOL RunsOnGlasses(void){
+ TAPPhoneBridge *apps=TIOFeatureOn(TIOFeature_apps)?TAPPhoneBridge.shared:nil;
+ return (TIOFeatureOn(TIOFeature_focus)&&!TFFocusIdleForOTA())||(TIOFeatureOn(TIOFeature_navigation)&&!TNVPauseForOTA())||(TIOFeatureOn(TIOFeature_music)&&!TMMusicPauseForOTA())||apps.busy||apps.needsReadback;
+}
+__attribute__((constructor)) static void AskBeforeClosing(void){TIOGlassesSetBusyCheck(^BOOL{return RunsOnGlasses();});}
 BOOL TDPPhoneConsumeEvent(NSDictionary *e){
  NSCAssert(NSThread.isMainThread,@"main only");
+ // Glasses that aren't known: only the status answer is read. The end of a file goes on to its owner below, or it would count as
+ // under way until RayNeo is closed and keep the wizard shut.
+ if(!TIOGlassesOpen()&&[e[@"eventType"] isEqual:@"messageReceived"])return TDDiagnosticsConsume(e)||OwnMessage(e);
  // Each reader under its feature's name; Glasses runtime reads on every host. A message of a feature that is off still ends here, so
  // the stock app never sees one, but nothing of ours reacts to it: the music reader, for one, would answer it.
  BOOL display=TIOFeatureOn(TIOFeature_display),music=TIOFeatureOn(TIOFeature_music);

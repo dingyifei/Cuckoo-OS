@@ -20,6 +20,10 @@ int main(void) { @autoreleasepool {
         assert(!TIOFeatureOnForProfile(f, nil));
     }
     assert(names.count == TIOFeatureCount);
+    // Only the 1.0.21 app sends to glasses that no tap has asked yet; a host nobody knows doesn't.
+    assert(!TIOHostAsksFirstForProfile(@"ios1021"));
+    for (id host in @[@"ios1037", @"ios1021-download", @"ios1037-download", @"ios1021 ", @""]) assert(TIOHostAsksFirstForProfile(host));
+    assert(TIOHostAsksFirstForProfile(nil));
     // The exact list for 1.0.37. Whoever switches a name on changes this line too.
     assert([on isEqual:([NSSet setWithArray:@[@"base", @"status"]])]);
     // Off in C41 for good.
@@ -27,7 +31,7 @@ int main(void) { @autoreleasepool {
     // A number outside the list is off and has no name.
     for (NSNumber *n in @[@(-1), @(TIOFeatureCount), @(NSIntegerMax)]) assert(!TIOFeatureOnForProfile(n.integerValue, @"ios1021") && !TIOFeatureName(n.integerValue));
     // The running host is asked once; a later change of the answer changes nothing.
-    assert(TIOFeatureOn(TIOFeature_status) && !TIOFeatureOn(TIOFeature_music) && Asked == 1);
+    assert(TIOFeatureOn(TIOFeature_status) && !TIOFeatureOn(TIOFeature_music) && TIOHostAsksFirst() && Asked == 1);
     assert([TIOFeatureNamesOn() isEqual:@"base,status"]);
     Host = @"ios1021";
     assert(!TIOFeatureOn(TIOFeature_music) && Asked == 1);

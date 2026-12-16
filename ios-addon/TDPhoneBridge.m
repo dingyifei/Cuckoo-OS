@@ -3,6 +3,7 @@
 #import "TDPhoneReply.h"
 #import "TIOGlassesFileTransport.h"
 #import "ProtocolContext.h"
+#import "GlassesKnown.h"
 #import "ExperimentalOTAFlash.h"
 #import "command.h"
 #import "MusicBridge.h"
@@ -27,14 +28,16 @@
 - (void)stop;
 - (BOOL)consume:(NSDictionary *)e;
 @end
-/* What may go to the glasses: every valid command where calibration and collection are on, only the status question elsewhere. */
-static BOOL Passes(NSData *packet){TDCommand q;return TIOFeatureOn(TIOFeature_runtimeTools)?td_command_decode(packet.bytes,packet.length,&q):TDStatusQuestion(packet);}
+/* What may go to the glasses: every valid command where calibration and collection are on and the glasses are known, only the status
+ * question elsewhere. */
+static BOOL Tools(void){return TIOFeatureOn(TIOFeature_runtimeTools)&&TIOGlassesOpen();}
+static BOOL Passes(NSData *packet){TDCommand q;return Tools()?td_command_decode(packet.bytes,packet.length,&q):TDStatusQuestion(packet);}
 @implementation TDDriver
 - (instancetype)init{if((self=[super init])){
- _peer=[TIOProtocolDevice() copy]?:@"";_store=[[TDPhoneStore alloc]initWithBuild:0 device:_peer];NSString *peer=_peer;
+ _peer=[TIOProtocolConnectedDevice() copy]?:@"";_store=[[TDPhoneStore alloc]initWithBuild:0 device:_peer];NSString *peer=_peer;
  NSURL *root=[NSURL fileURLWithPath:[NSHomeDirectory()stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/DiagnosticsTDG1"]];
- _transport=[[TIOGlassesFileTransport alloc]initWithRoot:root device:peer currentDevice:^{return TIOProtocolDevice();} call:^BOOL(NSString *method,NSDictionary *args,void(^done)(id)){
-  if(!peer.length||![peer isEqual:TIOProtocolDevice()]||[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0)return NO;
+ _transport=[[TIOGlassesFileTransport alloc]initWithRoot:root device:peer currentDevice:^{return TIOProtocolConnectedDevice();} call:^BOOL(NSString *method,NSDictionary *args,void(^done)(id)){
+  if(!peer.length||![peer isEqual:TIOProtocolConnectedDevice()]||[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0)return NO;
   id plugin=TIOProtocolStatusPlugin();Class cls=NSClassFromString(@"FlutterMethodCall");SEL make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
   if(!plugin||![cls respondsToSelector:make]||![plugin respondsToSelector:handle])return NO;
   @try{id c=((id(*)(id,SEL,id,id))objc_msgSend)(cls,make,method,args);((void(*)(id,SEL,id,id))objc_msgSend)(plugin,handle,c,[done copy]);return YES;}@catch(NSException *e){return NO;}
@@ -42,25 +45,32 @@ static BOOL Passes(NSData *packet){TDCommand q;return TIOFeatureOn(TIOFeature_ru
  __weak typeof(self) weak=self;
  NSURL *reports=[NSURL fileURLWithPath:[NSHomeDirectory()stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/DiagnosticsReports-v2"] isDirectory:YES];
  _run=[[TDPhoneRun alloc]initWithStore:_store root:reports clock:^{return NSProcessInfo.processInfo.systemUptime;} sendStart:^BOOL(uint32_t sid,uint32_t lease){return [weak start:sid lease:lease];} sendStop:^{[weak stop];}];
- _runtime=[[TDRuntimeSession alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{return UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]==0;} clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(TDCommand q){return [weak send:q];}];
- _timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer){(void)timer;TDDriver *s=weak;if(!s)return;if(s.run.active&&![s.peer isEqual:TIOProtocolDevice()])[s.run stop:@"peer_context_changed"];[s.run poll];[s.runtime poll];}];
+ _runtime=[[TDRuntimeSession alloc]initWithPeer:^{return TIOProtocolConnectedDevice();} allowed:^BOOL{return UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]==0;} clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(TDCommand q){return [weak send:q];}];
+ _runtime.open=^BOOL{return TIOGlassesOpen();};
+ /* What the memory of known glasses learns from a question; the other endings tell it nothing. */
+ _runtime.ended=^(TDStatusEnding ending,NSString *build,BOOL tapped){
+  if(!TIOHostAsksFirst())return;
+  if(ending==TDStatusAnswered&&build)[TIOGlassesKnown.shared answered:peer build:build tapped:tapped linkSeen:TIOProtocolLinkState()!=TIOProtocolLinkUnknown];
+  else if(ending==TDStatusSilent)[TIOGlassesKnown.shared silent:peer tapped:tapped];
+ };
+ _timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer){(void)timer;TDDriver *s=weak;if(!s)return;if(s.run.active&&(![s.peer isEqual:TIOProtocolConnectedDevice()]||!Tools()))[s.run stop:@"peer_context_changed"];[s.run poll];[s.runtime poll];}];
  _backgroundObserver=[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak.run event:@"app_background" fields:@{}];[weak.run checkpoint];[weak.runtime invalidate];}];
  _foregroundObserver=[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak.run poll];[weak.runtime poll];[weak.run event:@"app_foreground" fields:@{}];[weak.run checkpoint];}];
  _linkObserver=[NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak.runtime linkChanged:TIOProtocolLinkState()==TIOProtocolLinkDown];}];
  }return self;}
 - (void)dealloc{[_timer invalidate];if(_linkObserver)[NSNotificationCenter.defaultCenter removeObserver:_linkObserver];if(_backgroundObserver)[NSNotificationCenter.defaultCenter removeObserver:_backgroundObserver];if(_foregroundObserver)[NSNotificationCenter.defaultCenter removeObserver:_foregroundObserver];}
 - (BOOL)send:(TDCommand)q{
- if(self.task||![self.peer isEqual:TIOProtocolDevice()]||[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0)return NO;
+ if(self.task||![self.peer isEqual:TIOProtocolConnectedDevice()]||[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0)return NO;
  uint8_t raw[24];if(!td_command_encode(q,raw,24))return NO;
  if(!Passes([NSData dataWithBytes:raw length:24]))return NO;   // before anything is marked as under way: a file never sent must not hold the wizard
  NSString *task=NSUUID.UUID.UUIDString;self.task=task;self.nativeTask=nil;self.early=[NSMutableArray new];self.runtime.fileBusy=YES;__weak typeof(self) weak=self;
  [self.transport send:[NSData dataWithBytes:raw length:24] task:task submitted:^(BOOL ok,NSString *native){TDDriver *s=weak;if(!s||![s.task isEqual:task])return;
   [s.run event:@"file_submitted" fields:@{@"success":@(ok)}];
-  if(!ok){[s.runtime transportFailed];[s.run stop:@"submit_failed"];return;} // uncertain native ownership: keep file and block new transfers
+  if(!ok){[s.runtime fileNotAccepted];[s.run stop:@"submit_failed"];return;} // uncertain native ownership: keep file and block new transfers
   s.nativeTask=native;NSArray *events=[s.early copy];[s.early removeAllObjects];for(NSDictionary *e in events)[s consume:e];
  }];return YES;
 }
-- (BOOL)start:(uint32_t)s lease:(uint32_t)lease{if(self.task||![self.peer isEqual:TIOProtocolDevice()]||[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0)return NO;self.sid=s;self.pendingStop=NO;self.lastMusic=self.lastNavigation=nil;return [self send:(TDCommand){TDQ_START,s,1,lease}];}
+- (BOOL)start:(uint32_t)s lease:(uint32_t)lease{if(self.task||![self.peer isEqual:TIOProtocolConnectedDevice()]||[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0)return NO;self.sid=s;self.pendingStop=NO;self.lastMusic=self.lastNavigation=nil;return [self send:(TDCommand){TDQ_START,s,1,lease}];}
 - (void)stop{if(!self.sid)return;if(self.task){self.pendingStop=YES;return;}(void)[self send:(TDCommand){TDQ_STOP,self.sid,2,0}];}
 - (BOOL)consume:(NSDictionary *)e{
  if(![e isKindOfClass:NSDictionary.class])return NO;
@@ -80,7 +90,7 @@ static BOOL Passes(NSData *packet){TDCommand q;return TIOFeatureOn(TIOFeature_ru
  if(!self.nativeTask){if(self.early.count<8)[self.early addObject:e];return NO;}
  if(![e[@"taskId"]isEqual:self.nativeTask]||![e[@"fileName"]isEqual:@"turbo-diagnostics.tdg"])return NO;
  [self.run event:[type isEqual:@"fileShareFailed"]?@"file_failed":@"file_finished" fields:@{}];
- if([type isEqual:@"fileShareFailed"]){[self.runtime transportFailed];[self.run stop:@"transfer_failed"];}
+ if([type isEqual:@"fileShareFailed"]){[self.runtime transportFailed];[self.run stop:@"transfer_failed"];}else [self.runtime fileDelivered];
  [self.transport cleanup:self.task];self.task=self.nativeTask=nil;
  if(self.pendingStop){self.pendingStop=NO;[self stop];}self.runtime.fileBusy=self.task!=nil;return YES;
 }
@@ -91,9 +101,9 @@ uint32_t TDGlassesCaps(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevi
 NSString *TDGlassesBuild(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesBuild]:nil;}
 uint32_t TDGlassesCapsAfter(double uptime){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesCapsAfter:uptime]:0;}
 NSString *TDGlassesBuildAfter(double uptime){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesBuildAfter:uptime]:nil;}
-int TDGlassesBackupRefresh(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime backupRefresh]:-1;}
-NSString *TDGlassesBackupLook(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime backupLook]:nil;}
-NSString *TDGlassesFirmware(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesFirmware]:nil;}
+int TDGlassesBackupRefresh(void){return Driver&&[Driver.peer isEqual:TIOProtocolConnectedDevice()]?[Driver.runtime backupRefresh]:-1;}
+NSString *TDGlassesBackupLook(void){return Driver&&[Driver.peer isEqual:TIOProtocolConnectedDevice()]?[Driver.runtime backupLook]:nil;}
+NSString *TDGlassesFirmware(void){return Driver&&[Driver.peer isEqual:TIOProtocolConnectedDevice()]?[Driver.runtime glassesFirmware]:nil;}
 BOOL TDGlassesReportTMG8Caps(void){return (TDGlassesCaps()&TD_CAP_MENU_CAROUSEL)!=0;}
 BOOL TDGlassesReportTMG9DetentCaps(void){return (TDGlassesCaps()&TD_CAP_KNOB_DETENT)!=0;}
 uint32_t TDGlassesDetent(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesDetent]:0;}
@@ -103,20 +113,25 @@ static BOOL FeaturesAsk(void){
  for(unsigned i=0;i<sizeof asking/sizeof asking[0];i++)if(TIOFeatureOn(asking[i]))return YES;
  return NO;
 }
-BOOL TDGlassesCapsRefresh(void){return FeaturesAsk()&&TDGlassesAskStatus();}
-BOOL TDGlassesAskStatus(void){
- if(!Driver.task&&(!Driver||![Driver.peer isEqual:TIOProtocolDevice()])){[Driver.run stop:@"peer_context_changed"];Driver=[TDDriver new];}
- return [Driver.runtime query];
+/* The driver belongs to one pair; a file still under way keeps the old one. */
+static void Follow(void){if(!Driver||(!Driver.task&&![Driver.peer isEqual:TIOProtocolConnectedDevice()])){[Driver.run stop:@"peer_context_changed"];Driver=[TDDriver new];}}
+BOOL TDGlassesCapsRefresh(void){
+ if(!FeaturesAsk()||!TIOGlassesOpen())return NO;
+ Follow();return [Driver.runtime query];
 }
+TDAsked TDGlassesAsk(void){
+ switch([TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]){case 0:break;case 1:return TDAskedInstallConfirmed;case 2:return TDAskedInstallStarted;default:return TDAskedInstallStopped;}
+ if(!TIOProtocolConnectedDevice().length)return TDAskedNoGlasses;
+ Follow();return [Driver.runtime ask]?TDAskedOut:TDAskedNotNow;
+}
+TDRuntimeSession *TDGlassesSession(TDPhoneRun **run){if(run)*run=Driver.run;return Driver.runtime;}
 @interface TDDriver (TIOCaps) @end
 @implementation TDDriver (TIOCaps)
 /* The menu layout link reads the glasses' capability bits from the diagnostics status; it never asks for them itself. */
 + (void)load{TIOMenuLayoutSetCapsSource(^uint32_t{return TDGlassesCaps();});TIOMediaSetCapsSource(^uint32_t(double after){return TDGlassesCapsAfter(after);},^BOOL{return TDGlassesCapsRefresh();});}
 @end
 UIViewController *TDDiagnosticsController(void){
- if(Driver.task)return TDPhoneController(Driver.run,Driver.runtime,!TIOFeatureOn(TIOFeature_runtimeTools));
- if(!Driver||![Driver.peer isEqual:TIOProtocolDevice()]){[Driver.run stop:@"peer_context_changed"];Driver=[TDDriver new];}
- return TDPhoneController(Driver.run,Driver.runtime,!TIOFeatureOn(TIOFeature_runtimeTools));
+ Follow();return TDPhoneController(Driver.run,Driver.runtime,!Tools());
 }
 BOOL TDDiagnosticsConsume(NSDictionary *e){return Driver?[Driver consume:e]:TDPhoneReply(e)!=nil;}
 BOOL TDDiagnosticsPauseForOTA(void){if(!NSThread.isMainThread)return NO;return !Driver||(!Driver.task&&!Driver.run.active&&[Driver.runtime idleForOTA]);}

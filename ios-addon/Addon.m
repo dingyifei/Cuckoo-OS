@@ -252,7 +252,7 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
 - (instancetype)init {if((self=[super init])){_seenFinals=[NSMutableSet set];_captureEpoch=NSUUID.UUID.UUIDString;_history=[TIOConversationHistory new];_taskGate=[TIOTodoTurnGate new];}return self;}
 - (void)cancel {++_generation;[_request cancel];_request=nil;_ownsTurn=NO;_started=NO;_responseDone=NO;_responseTemplate=nil;_emitted=@"";_officialTTSAnswer=@"";_officialTTSActive=NO;[Prefs setObject:@"controller.cancel" forKey:@"ttsLastReset"];[VoiceTTS cancel];}
 - (BOOL)exitVoice {
-    if(!VoiceExitReady)return NO;
+    if(!VoiceExitReady||!TIOGlassesOpen())return NO;   // glasses that aren't known yet: RayNeo handles the sentence itself
     Class cls=NSClassFromString(@"rayneo_venus_sdk_plugin.VoiceAssistantHelper");
     id helper=((id(*)(id,SEL))objc_msgSend)(cls,NSSelectorFromString(@"shared"));
     if(!helper)return NO;
@@ -311,6 +311,7 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
     NSString *approved=[Prefs stringForKey:@"verifiedChatDomain"];
     if(!approved.length||![domain isEqual:approved]||!eligible)return NO;
     if(_ownsTurn)return YES;
+    if(!TIOGlassesOpen())return NO;   // no new turn for them; one already taken is finished, or RayNeo's page might wait for its end
     _responseTemplate=response;_ownsTurn=YES;_started=YES;_emitted=@"";NSUInteger gen=_generation;
     if([Prefs integerForKey:@"mode"]==1){
         NSString *test=[TIOText(@"私用模型测试 ") stringByAppendingString:[NSUUID.UUID.UUIDString substringToIndex:6]];
@@ -501,12 +502,12 @@ static NSInteger ModeBeforeTestReplies;
     // The pill follows the stock app's own link events (ProtocolContext.h): a device id alone stays set while the
     // glasses are out of range or off. Before the first such event in this process, a device the stock app has sent to
     // counts as connected, as the stock app only sends over a live link.
-    BOOL seen=TIOProtocolDevice().length>0;TIOProtocolLink link=TIOProtocolLinkState();
+    BOOL seen=TIOProtocolConnectedDevice().length>0;TIOProtocolLink link=TIOProtocolLinkState();
     BOOL connected=link==TIOProtocolLinkUp||(link==TIOProtocolLinkUnknown&&seen);
     info.status=connected?TIODesignStatusOk:TIODesignStatusNeutral;info.statusWord=TIOText(connected?@"hub.card.connected":@"hub.card.notConnected");
     info.opens=self.home;info.gauges=[self.page isEqual:TIOHubPageGlasses];
-    // A host with the flat list asks the glasses nothing for its card: name and pill only.
-    if (!seen||FlatHub()) return info;
+    // A host with the flat list asks the glasses nothing for its card, and glasses that aren't known say nothing: name and pill only.
+    if (!TIOProtocolDevice().length||FlatHub()) return info;
     NSString *lock=TIOGlassesLockHubStatus();
     if (lock.length) info.detail=[lock isEqual:TIOText(@"lock.state.off")]?TIOText(@"hub.card.lockOff"):lock;
     // C34: while the teleprompter list is held for these glasses, the card says so in place of the battery line; then
@@ -1217,7 +1218,7 @@ __attribute__((constructor)) static void Load(void) {
                 ^BOOL(id value,NSString *question,id listener){return [Controller takeLocalTurn:value question:question listener:listener];},
                 ^(id listener,id value){if(Controller.voiceExited)return;if(TIOTodoIsToolDispatching()){OriginalNlp(listener,NSSelectorFromString(@"onNlpResult:"),value);return;}TIOTodoObserveNlp(listener,value);if(![Controller receiveNlp:value listener:listener])OriginalNlp(listener,NSSelectorFromString(@"onNlpResult:"),[Controller observeOfficialVoice:value]);},
                 ^(id listener){if(Controller.voiceExited)return;[Controller completeOfficialVoice];if(![Prefs integerForKey:@"mode"]||!(Controller.listener==listener&&Controller.ownsTurn))OriginalComplete(listener,NSSelectorFromString(@"onResponseComplete"));},
-                ^{TIONoNetworkSnapshot *state=[TIONoNetworkSnapshot new];state.mode=[Prefs integerForKey:@"mode"];state.appleFallback=[Prefs boolForKey:@"appleFallback"];state.verified=[[Prefs stringForKey:@"verifiedChatDomain"] length]>0;state.hooksReady=HooksReady;state.voiceExitReady=VoiceExitReady;state.listener=Controller.listener;state.ownsTurn=Controller.ownsTurn;state.responseDone=Controller.responseDone;state.voiceExited=Controller.voiceExited;state.generation=Controller.generation;state.sid=Controller.sid?:@"";state.asr=Controller.asr?:@"";id timeout=[Prefs objectForKey:@"noNetworkTimeout"];state.timeout=[timeout isKindOfClass:NSNumber.class]?timeout:nil;state.stopHost=[Prefs boolForKey:@"noNetworkStopHost"];state.forceForeground=[Prefs boolForKey:@"noNetworkForceForeground"];return state;},
+                ^{TIONoNetworkSnapshot *state=[TIONoNetworkSnapshot new];state.mode=[Prefs integerForKey:@"mode"];state.appleFallback=[Prefs boolForKey:@"appleFallback"];state.verified=[[Prefs stringForKey:@"verifiedChatDomain"] length]>0;state.hooksReady=HooksReady;state.voiceExitReady=VoiceExitReady;state.listener=Controller.listener;state.ownsTurn=Controller.ownsTurn;state.responseDone=Controller.responseDone;state.voiceExited=Controller.voiceExited;state.generation=Controller.generation;state.sid=Controller.sid?:@"";state.asr=Controller.asr?:@"";id timeout=[Prefs objectForKey:@"noNetworkTimeout"];state.timeout=[timeout isKindOfClass:NSNumber.class]?timeout:nil;state.stopHost=[Prefs boolForKey:@"noNetworkStopHost"]&&TIOGlassesOpen();state.forceForeground=[Prefs boolForKey:@"noNetworkForceForeground"];return state;},
                 ^{id instance=((id(*)(id,SEL))objc_msgSend)(helper,NSSelectorFromString(@"shared"));if(instance)((void(*)(id,SEL))objc_msgSend)(instance,NSSelectorFromString(@"stopWorkflow"));});
 #endif
             if(valid){TIOInstallGlassesChannelHook();if(TIOFeatureOn(TIOFeature_todoList))TIOInstallTodoRuntime();}

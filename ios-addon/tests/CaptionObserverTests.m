@@ -56,7 +56,7 @@ static unsigned Confirms;
 void TIOConfirm(UIViewController *from,NSString *title,NSString *message,NSString *action,BOOL destructive,void(^confirmed)(void)){Confirms++;confirmed();}
 void TIOStyleResearchTable(UITableViewController *controller){}
 void TIOCloseResearch(UIViewController *source){}
-BOOL TIOFeatureOn(TIOFeature feature){return YES;}   // FeatureList.m's: ProtocolContext.m asks for the captions
+BOOL TIOFeatureOn(TIOFeature feature){return YES;} BOOL TIOHostAsksFirst(void){return NO;}   // FeatureList.m's: ProtocolContext.m asks for the captions
 
 // ---- Messages ---------------------------------------------------------------------------------------------------------------
 static void Number(NSMutableData *d,uint64_t n){do{uint8_t x=n&127;n>>=7;if(n)x|=128;[d appendBytes:&x length:1];}while(n);}

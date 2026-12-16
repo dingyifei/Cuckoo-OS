@@ -5,6 +5,7 @@
 #import "TIODesign.h"
 #import "GlassesVersion.h"
 #import "FeatureList.h"
+#import "TDPhoneBridge.h"
 #include "knob_calibration.h"
 #include "backup_word.h"
 /* The wheel step setting moved to Glasses › Menu and wheel (MenuLayoutUI.m); this page keeps the measurements. */
@@ -56,7 +57,12 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
 /* "Sync language now" (row 7) belongs to the glasses' language. Without it the Bluetooth line (8) follows the wheel step. */
 - (BOOL)languageRow{return !self.statusOnly&&(self.preview||TIOFeatureOn(TIOFeature_glassesLanguage));}
 - (NSIndexPath *)place:(NSIndexPath *)p{NSInteger part=[self part:p.section];return [NSIndexPath indexPathForRow:!self.languageRow&&part==TDSectionStatus&&p.row>=7?p.row+1:p.row inSection:part];}
-- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];if(!self.statusOnly)[self.runtime query];__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak refresh];}];}
+- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];if(!self.statusOnly&&!TIOHostAsksFirst())[self.runtime query];__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak refresh];}];}
+/* The page may be older than the glasses: opened before RayNeo reached them, or with the other pair. It shows the ones it asked. */
+- (void)ask{
+ if(self.preview){(void)[self.runtime ask];return;}
+ TDPhoneRun *run=nil;(void)TDGlassesAsk();TDRuntimeSession *runtime=TDGlassesSession(&run);if(runtime){self.runtime=runtime;self.run=run;}
+}
 - (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.timer invalidate];self.timer=nil;[self.run checkpoint];}
 - (void)attachInfo{
  NSString *info=TIOText(TIOGlassesTextKey(@"backup.info",self.infoSystem));
@@ -174,7 +180,7 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
 /* The capsules are buttons, not list rows: no hairline between them. Hide the separator with a zero-length one, exactly as wide as the cell (an inset larger than the cell draws the line in the margin outside the card). */
 - (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)p{(void)tableView;p=[self place:p];if(p.section==TDSectionCalibration&&p.row>=2)cell.separatorInset=UIEdgeInsetsMake(0,cell.bounds.size.width,0,0);}
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)p{
- [tableView deselectRowAtIndexPath:p animated:YES];p=[self place:p];if(p.section==TDSectionStatus&&p.row==0)[self.runtime query];else if(p.section==TDSectionStatus&&p.row==7){if(!self.preview)TIOLanguageFlagSync();}
+ [tableView deselectRowAtIndexPath:p animated:YES];p=[self place:p];if(p.section==TDSectionStatus&&p.row==0)[self ask];else if(p.section==TDSectionStatus&&p.row==7){if(!self.preview)TIOLanguageFlagSync();}
  else if(p.section==TDSectionCalibration){if(p.row==2)[self.runtime beginCalibration];else if(p.row==3)[self.runtime finishCalibration];else if(p.row==4)[self.runtime cancelCalibration];}[self refresh];
 }
 - (void)toggle:(UISwitch *)sender{

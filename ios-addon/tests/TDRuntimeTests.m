@@ -102,7 +102,7 @@ static void BackupAge(void){@autoreleasepool{
   now=160;assert([r.status[@"backup"][@"verdict"]unsignedIntValue]==TD_BACKUP_COMPLETE); // time alone does not end it while the connection stands
   switch(way){
    case 0:assert([r query]);break;                                             // asked again, no answer yet
-   case 1:assert([r query]);now=164;break;                                     // no answer in time
+   case 1:assert([r query]);now=176;break;                                     // no answer in time
    case 2:assert([r query]&&[r receive:reply(TK_BLOCKED) device:@"age"]);break; // the glasses refused
    case 3:send=NO;assert(![r query]);break;                                    // could not be sent
    case 4:r.fileBusy=YES;assert(![r query]);break;                             // refused here: a file is under way
@@ -153,7 +153,7 @@ static void SpareBluetooth(void){@autoreleasepool{
   void (^answer)(uint32_t,unsigned)=^(uint32_t bits,unsigned result){TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=q0.session,.sequence=q0.sequence,.caps=bits,.detent=TK_DETENT_DEFAULT,.calibration_result=result};
    uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w)&&[o receive:[NSData dataWithBytes:w length:sizeof w] device:@"sb"]);};
   assert([o query]);answer(TD_CAPS_TMG24|TD_STATE_OWN_BTC,TK_OK);NSString *fresh=TDSpareBluetoothText(o.status);assert([fresh isEqual:TIOText(@"runtime.bluetooth.spare")]);NSDate *at=o.status[@"spare"][@"read_at"];
-  switch(way){case 0:[o linkChanged:YES];break;case 1:[o linkChanged:NO];break;case 2:assert([o query]);now=104;break;case 3:assert([o query]);answer(TD_CAPS_TMG24,TK_BLOCKED);break;case 4:[o invalidate];break;case 5:allowed=NO;break;}
+  switch(way){case 0:[o linkChanged:YES];break;case 1:[o linkChanged:NO];break;case 2:assert([o query]);now=116;break;case 3:assert([o query]);answer(TD_CAPS_TMG24,TK_BLOCKED);break;case 4:[o invalidate];break;case 5:allowed=NO;break;}
   NSString *old=TDSpareBluetoothText(o.status);
   if(!(old&&![old isEqual:fresh]&&[old containsString:TDReadTime(at)])){fprintf(stderr,"spare way %u: %s\n",way,old.UTF8String);abort();}
   allowed=YES;now=200;[o poll];assert([o query]);answer(TD_CAPS_TMG24|TD_STATE_OWN_BTC,TK_OK);assert([TDSpareBluetoothText(o.status)isEqual:fresh]);
@@ -172,7 +172,43 @@ static void StateAfterInvalidate(void){
  assert([r query]);assert([r receive:Packet(q,TD_STATUS,TK_ABSENT,600,600) device:peer]&&[r.status[@"state"] isEqual:@"ready"]);[r invalidate];assert([r.status[@"state"] isEqual:@"unavailable"]);
  assert([r beginCalibration]);[r invalidate];assert([r.status[@"state"] isEqual:@"canceled"]);peer=@"other";
 }
+// How a status question ends, and what the memory of known glasses is told (TDPhoneBridge.m hands `ended` on).
+static void Endings(void){@autoreleasepool{
+ __block NSString *peer=@"end";__block TDCommand q;__block double now=100;__block BOOL allowed=YES,sends=YES,open=YES;__block unsigned sent=0;NSMutableArray *ends=[NSMutableArray new];
+ TDRuntimeSession *(^fresh)(void)=^TDRuntimeSession *{
+  now=100;allowed=sends=open=YES;sent=0;peer=@"end";[ends removeAllObjects];
+  TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return peer;} allowed:^BOOL{return allowed;} clock:^{return now;} send:^BOOL(TDCommand c){q=c;sent+=sends;return sends;}];
+  r.open=^BOOL{return open;};r.ended=^(TDStatusEnding e,NSString *build,BOOL tapped){[ends addObject:@[@(e),build?:@"",@(tapped)]];};return r;};
+ NSString *hex=[@"" stringByPaddingToLength:64 withString:@"ab" startingAtIndex:0];
+ BOOL (^last)(TDRuntimeSession *,TDStatusEnding,NSString *,BOOL)=^BOOL(TDRuntimeSession *r,TDStatusEnding e,NSString *build,BOOL tapped){return ends.count==1&&[ends[0] isEqual:(@[@(e),build,@(tapped)])]&&r.ending==e&&!r.pending&&r.unanswered==(e!=TDStatusAnswered);};
+ // Answered: before the file's end, a moment before the 3 s after it are over, and "blocked", which names the build too.
+ TDRuntimeSession *r=fresh();assert(r.ending==TDStatusNotEnded&&!r.unanswered&&[r ask]&&sent==1&&[r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&last(r,TDStatusAnswered,hex,YES));
+ r=fresh();assert([r ask]);now=105;[r fileDelivered];now=107.9;assert(r.pending&&[r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&last(r,TDStatusAnswered,hex,YES));
+ r=fresh();assert([r ask]);TDSample blocked={.build=TD_BUILD_TMG4,.kind=TD_STATUS,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_ALL,.detent=TK_DETENT_LEGACY,.calibration_result=TK_BLOCKED};memset(blocked.build_sha,0xab,32);
+ uint8_t wire[TD_WIRE_BYTES];assert(td_encode(&blocked,wire,sizeof wire)&&[r receive:[NSData dataWithBytes:wire length:sizeof wire] device:peer]&&last(r,TDStatusAnswered,hex,YES)&&[r.status[@"state"] isEqual:@"blocked"]);
+ // Silent: the file arrived and 3 s went by. A second word about the file does not give more time, and a late answer counts for nothing.
+ r=fresh();assert([r ask]);now=110;[r fileDelivered];now=112;[r fileDelivered];now=113;[r poll];assert(last(r,TDStatusSilent,@"",YES)&&![r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&ends.count==1);
+ // Stuck: no word of the file for 15 s, or RayNeo did not accept it. Not delivered: the file failed.
+ r=fresh();assert([r ask]);now=114.9;[r poll];assert(r.pending&&!r.idleForOTA&&!ends.count);now=115;[r poll];assert(last(r,TDStatusStuck,@"",YES));
+ r=fresh();assert([r ask]);[r fileNotAccepted];assert(last(r,TDStatusStuck,@"",YES));
+ r=fresh();assert([r ask]);[r transportFailed];assert(last(r,TDStatusNotDelivered,@"",YES));
+ // Interrupted: nothing was sent, the app left the front, the link went down (an answer after that names no build).
+ r=fresh();sends=NO;assert(![r ask]&&last(r,TDStatusInterrupted,@"",YES));
+ r=fresh();assert([r ask]);allowed=NO;[r poll];assert(last(r,TDStatusInterrupted,@"",YES));
+ r=fresh();assert([r ask]);[r fileDelivered];[r linkChanged:YES];[r linkChanged:NO];now=103;[r poll];assert(last(r,TDStatusInterrupted,@"",YES));
+ r=fresh();assert([r ask]);[r linkChanged:YES];assert([r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&last(r,TDStatusAnswered,@"",YES));
+ r=fresh();assert([r ask]);peer=@"other";[r poll];assert(!ends.count&&r.ending==TDStatusNotEnded&&!r.unanswered);   // other glasses were asked nothing
+ // Closed: the automatic question is refused and changes nothing; the tapped one goes out.
+ r=fresh();open=NO;assert(![r query]&&!sent&&!r.pending&&r.ending==TDStatusNotEnded&&[r ask]&&sent==1);
+ // A tap while an automatic question is out: nothing more is sent, and it counts as tapped. The next automatic one doesn't.
+ r=fresh();assert([r query]&&[r ask]&&sent==1);[r fileDelivered];now=103;[r poll];assert(last(r,TDStatusSilent,@"",YES));
+ [ends removeAllObjects];assert([r query]);[r fileDelivered];now=106;[r poll];assert(last(r,TDStatusSilent,@"",NO));
+ [ends removeAllObjects];assert([r query]&&[r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&last(r,TDStatusAnswered,hex,NO));
+ // A calibration command keeps its 3 s and ends no status question; a tap while it is out is refused.
+ r=fresh();assert([r beginCalibration]&&![r ask]&&sent==1);[r fileDelivered];now=103;[r poll];assert(!r.pending&&!ends.count&&r.ending==TDStatusNotEnded);
+}}
 int main(void){@autoreleasepool{
+ Endings();
  TestFirmwareShown();StateAfterInvalidate();StatusQuestionOnly();
  BackupWord();BackupAge();BackupKnown();SpareBluetooth();
  for(unsigned family=4;family<=6;family++){SampleBuild=(family<<16)|1;__block TDCommand q;TDRuntimeSession *check=[[TDRuntimeSession alloc]initWithPeer:^{return @"family";} allowed:^BOOL{return YES;} clock:^{return 100.;} send:^BOOL(TDCommand command){q=command;return YES;}];assert([check query]);assert([check receive:Packet(q,TD_STATUS,0,0,0) device:@"family"]);assert(([check.status[@"sample"][@"firmware"] isEqual:[NSString stringWithFormat:@"TMG%u",family]]));}SampleBuild=TD_BUILD_TMG4;

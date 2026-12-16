@@ -3,7 +3,7 @@
 #import "CaptionWire.h"
 #import "tests/KnownForTests.h"
 #include <assert.h>
-BOOL TIOFeatureOn(TIOFeature feature){return YES;}   // FeatureList.m's; a host with features off is in FeaturesOffSendersTests.m
+BOOL TIOFeatureOn(TIOFeature feature){return YES;} BOOL TIOHostAsksFirst(void){return NO;}   // FeatureList.m's; a host with features off is in FeaturesOffSendersTests.m
 static NSString *Root;
 // test.py defines NSHomeDirectory=TIOTestHome for every linked source.
 NSString *NSHomeDirectory(void){assert(Root.length);return Root;}

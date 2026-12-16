@@ -514,7 +514,7 @@ test('no starter, hook or private start value runs without its name',()=>{
 test('flat list hosts: no tiles, no gear, and only a row of the list opens',()=>{
  const addon=fs.readFileSync(new URL('./Addon.m',import.meta.url),'utf8');
  assert.match(addon,/\nstatic BOOL FlatHub\(void\)\{return TIOHubIsFlat\(TIOHostProfile\(\)\);\}\n/);
- assert.match(addon,/\n- \(BOOL\)home \{return !self\.page\.length&&!FlatHub\(\);\}\n/);assert.match(addon,/\n    if \(!seen\|\|FlatHub\(\)\) return info;\n/);
+ assert.match(addon,/\n- \(BOOL\)home \{return !self\.page\.length&&!FlatHub\(\);\}\n/);assert.match(addon,/\n    if \(!TIOProtocolDevice\(\)\.length\|\|FlatHub\(\)\) return info;\n/);
  const open=addon.slice(addon.indexOf('\n- (void)openKey:(NSString *)key {'),addon.indexOf('\n- (void)chooseAnswerMode {'));
  const check=open.indexOf('\n    if (!TIOHubPageOfKey(key,TIOHostProfile())) return;\n');assert.ok(check>0);
  for(const first of ['TIOFirmwareExportController()','TIOExperimentalOTAController()','TDDiagnosticsController()','TIOWireLogController()','performKey:key'])assert.ok(open.indexOf(first)>check,first);
@@ -632,8 +632,20 @@ function checkSenders(text){
  assert.deepEqual(lines(/\bTIOProtocolStatusPlugin\(/)['InstallerCheck.m'],1);
  assert.deepEqual(lines(/\bTIOProtocolDeliver\(/),{'InstallerCheck.m':1,'ProtocolContext.h':1,'ProtocolContext.m':2});
  assert.deepEqual(lines(/\bTIOInstallerMarkSend\(/),{'FlashDumpUI.m':1,'InstallerCheck.h':1,'InstallerCheck.m':1});
- assert.deepEqual(names(/\bTDGlassesAskStatus\(/),['InstallerCheck.m','TDPhoneBridge.h','TDPhoneBridge.m']);
- assert.match(text.get('ProtocolContext.m'),/\nid TIOProtocolPlugin\(TIOFeature feature\)\{return TIOFeatureOn\(feature\)\?CurrentPlugin:nil;\}\n/);
+ assert.match(text.get('ProtocolContext.m'),/\nid TIOProtocolPlugin\(TIOFeature feature\)\{return TIOFeatureOn\(feature\)&&TIOGlassesOpen\(\)\?CurrentPlugin:nil;\}\n/);
+ // The gate: glasses that aren't known are there for nobody but these files. One place closes it, and only answers and deletions in the
+ // memory of known glasses move it.
+ assert.match(text.get('ProtocolContext.m'),/\nNSString \*TIOProtocolDevice\(void\)\{return TIOGlassesOpen\(\)\?TIOProtocolConnectedDevice\(\):nil;\}\n/);
+ assert.deepEqual(names(/\bTIOProtocolConnectedDevice\(/),['Addon.m','GlassesVersion.m','ProtocolContext.h','ProtocolContext.m','TDPhoneBridge.m']);
+ assert.deepEqual(lines(/\bTIOProtocolConnectedDevice\(/)['Addon.m'],1);   // the hub's card
+ assert.deepEqual(names(/\bTIOGlassesKnown\.shared (answered|silent|known):/),['ProtocolContext.m','TDPhoneBridge.m']);
+ // The tapped question passes the closed gate. Two taps start it: Glasses runtime's and the installer reading's. The session's own -ask has one caller.
+ assert.deepEqual(names(/\bTDGlassesAsk\(/),['InstallerCheck.m','TDPhoneBridge.h','TDPhoneBridge.m','TDPhoneUI.m']);
+ assert.deepEqual(names(/\bruntime ask\]/),['TDPhoneBridge.m','TDPhoneUI.m']);assert.match(text.get('TDPhoneUI.m'),/if\(self\.preview\)\{\(void\)\[self\.runtime ask\];return;\}/);
+ assert.deepEqual(names(/\bTIOOTAFlashAuthorize\(/),['ExperimentalOTAFlash.h','ExperimentalOTAFlash.m','ExperimentalOTAUI.m']);
+ // Speech is no exception (Addon.m links in no test): no stop, no new turn and no stop without a network for glasses that aren't known.
+ const addon=text.get('Addon.m');assert.match(addon,/- \(BOOL\)exitVoice \{\n\s*if\(!VoiceExitReady\|\|!TIOGlassesOpen\(\)\)return NO;/);
+ assert.match(addon,/if\(_ownsTurn\)return YES;\n\s*if\(!TIOGlassesOpen\(\)\)return NO;/);assert.match(addon,/state\.stopHost=\[Prefs boolForKey:@"noNetworkStopHost"\]&&TIOGlassesOpen\(\);/);
  // Nobody keeps the connection but ProtocolContext.m: it is asked for at each send, so a feature that is switched off stops at once.
  // A route kept from RayNeo's own messages counts only while it names the glasses connected now.
  assert.deepEqual(lines(/\bstatic\s+(__weak\s+)?id\s+\w*[pP]lugin\s*[;=]/),{'ProtocolContext.m':1,[old]:1});   // the old copy is not compiled
@@ -667,6 +679,14 @@ test('the list of senders against itself: one sender left out never goes unnotic
    }
  }
  assert.equal(copies,25);   // 17 uses of the connection, 8 of the shared function
+ // And one in which a file looks at the glasses that are connected, known or not.
+ const allowed=['Addon.m','GlassesVersion.m','TDPhoneBridge.m'];copies=0;
+ for(const [f,t] of text){
+  if(f.startsWith('ProtocolContext.')||allowed.includes(f)||!/\bTIOProtocolDevice\(\)/.test(t))continue;
+  const copy=new Map(text);copy.set(f,t.replace(/\bTIOProtocolDevice\(\)/,'TIOProtocolConnectedDevice()'));copies++;
+  assert.throws(()=>checkSenders(copy),e=>[e.message,JSON.stringify(e.actual??'')].join().includes(f),f);
+ }
+ assert.equal(copies,24);
 });
 // Wire log port: the hook order is fixed. The stock-traffic evidence must read the original result block
 // (its origin check looks at where the block's code lives; the recorder's wrapper lives in the addon), the

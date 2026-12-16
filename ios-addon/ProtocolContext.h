@@ -4,13 +4,25 @@
 // saved session. Each operation must still require its own device response.
 void TIOProtocolObserveCall(id plugin,NSString *method,NSDictionary *args);
 void TIOProtocolObserveEvent(NSDictionary *event);
+// The gate. For our features, glasses that Cuckoo OS doesn't know aren't there: while it is closed, TIOProtocolPlugin() and
+// TIOProtocolDevice() answer nil. It is open while the pair RayNeo sends to has an entry in the memory of known glasses
+// (GlassesKnown.h), and always on a host that doesn't ask first (TIOHostAsksFirst). No message from the glasses opens it but the
+// answer to a status question that the owner tapped (TDGlassesAsk). Opening and closing post TIOProtocolDeviceDidChangeNotification.
+BOOL TIOGlassesOpen(void);
+// Closing it makes the features forget what still runs on the glasses, so the flash check would find them idle. The check given here
+// is asked first, while they still know; one YES is kept until the app is closed. Main thread.
+void TIOGlassesSetBusyCheck(BOOL(^running)(void));
+BOOL TIOGlassesBusyAtClosing(void);
 // RayNeo's connection, as every sender of ours takes it, under the sender's own name (FeatureList.h): nil until the stock app
-// has used it, and always nil while that feature is off on this host.
+// has used it, while that feature is off on this host and while the gate is closed.
 id TIOProtocolPlugin(TIOFeature feature);
 // The same connection on every host, for two files alone: Glasses runtime (TDPhoneBridge.m), which without features sends only its
 // status question, and the installer reading (InstallerCheck.m), which sends only its own requests. package.test.mjs checks that.
 id TIOProtocolStatusPlugin(void);
 NSString *TIOProtocolDevice(void);
+// The pair RayNeo sends to, known or not. Only for what must see glasses that aren't known yet: Glasses runtime, the hub's card,
+// the version read for texts, and the firmware wizard (package.test.mjs holds the list).
+NSString *TIOProtocolConnectedDevice(void);
 NSDictionary *TIOProtocolRoute(NSInteger business);
 extern NSString *const TIOProtocolDeviceDidChangeNotification;
 // The glasses link as the stock app's own channel reports it: its bleStateChanged and mfiStateChanged events carry the

@@ -8,20 +8,35 @@ NSString *const TIOProtocolDeviceDidChangeNotification=@"TIOProtocolDeviceDidCha
 static __weak id CurrentPlugin;
 static NSString *CurrentDevice;
 static BOOL Text(id v){return [v isKindOfClass:NSString.class]&&[v length]>0&&[v length]<=200;}
+static void Changed(void){dispatch_async(dispatch_get_main_queue(),^{[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolDeviceDidChangeNotification object:nil];});}
+static BOOL Open,RanAtClosing;static BOOL(^Running)(void);   // Open: the pair in CurrentDevice is known
+// The one function that closes the gate on glasses that are still connected, and so the one that asks what runs there.
+static void SetOpen(BOOL open){
+    if(Open&&!open&&CurrentPlugin&&Running&&Running())RanAtClosing=YES;
+    Open=open;
+}
+static BOOL Known(NSString *device){
+    if(!TIOHostAsksFirst())return NO;   // not asked there: TIOGlassesOpen()
+    static dispatch_once_t once;dispatch_once(&once,^{TIOGlassesKnown.shared.changed=^(NSString *pair,BOOL known){if([pair isEqual:CurrentDevice]){SetOpen(known);Changed();}};});
+    return [TIOGlassesKnown.shared known:device];
+}
+BOOL TIOGlassesOpen(void){return Open||!TIOHostAsksFirst();}
+void TIOGlassesSetBusyCheck(BOOL(^running)(void)){Running=[running copy];}
+BOOL TIOGlassesBusyAtClosing(void){return RanAtClosing;}
+// RayNeo has left the pair. No device is there for anyone then, as before there was a gate.
+static void Forget(void){CurrentPlugin=nil;CurrentDevice=nil;Open=NO;}
 void TIOProtocolObserveCall(id plugin,NSString *method,NSDictionary *args){
     if(![args isKindOfClass:NSDictionary.class])return;
-    if([method hasPrefix:@"rayneonet_"]&&([method.lowercaseString containsString:@"disconnect"]||[method.lowercaseString containsString:@"unbind"]||[method.lowercaseString containsString:@"unpair"])){[TIOGlassesKnown.shared linkLost:args[@"deviceId"]];if(!args[@"deviceId"]||[args[@"deviceId"] isEqual:CurrentDevice]){CurrentPlugin=nil;CurrentDevice=nil;}return;}
+    if([method hasPrefix:@"rayneonet_"]&&([method.lowercaseString containsString:@"disconnect"]||[method.lowercaseString containsString:@"unbind"]||[method.lowercaseString containsString:@"unpair"])){[TIOGlassesKnown.shared linkLost:args[@"deviceId"]];if(!args[@"deviceId"]||[args[@"deviceId"] isEqual:CurrentDevice])Forget();return;}
     if(![@[@"rayneonet_sendMessage",@"rayneonet_sendFile"] containsObject:method]||!plugin||!Text(args[@"deviceId"]))return;
-    NSString *previous=CurrentDevice;
-    CurrentPlugin=plugin;CurrentDevice=[args[@"deviceId"] copy];
-    if(CurrentDevice&&![CurrentDevice isEqual:previous])dispatch_async(dispatch_get_main_queue(),^{
-        [NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolDeviceDidChangeNotification object:nil];
-    });
+    if([args[@"deviceId"] isEqual:CurrentDevice]){CurrentPlugin=plugin;return;}
+    BOOL known=Known(args[@"deviceId"]);if(!known)SetOpen(NO);   // closes while the pair before is still there to be asked about
+    CurrentPlugin=plugin;CurrentDevice=[args[@"deviceId"] copy];SetOpen(known);Changed();
 }
 void TIOProtocolObserveEvent(NSDictionary *e){
     // Unknown events cannot establish a target or resurrect a dead plugin.
     if(![e isKindOfClass:NSDictionary.class])return;
-    if([e[@"eventType"] isEqual:@"messageReceived"]){id m=e[@"message"];if([m isKindOfClass:NSDictionary.class]&&CurrentDevice&&Text(m[@"deviceId"])&&![m[@"deviceId"] isEqual:CurrentDevice]){CurrentDevice=nil;CurrentPlugin=nil;}}
+    if([e[@"eventType"] isEqual:@"messageReceived"]){id m=e[@"message"];if([m isKindOfClass:NSDictionary.class]&&CurrentDevice&&Text(m[@"deviceId"])&&![m[@"deviceId"] isEqual:CurrentDevice])Forget();}
 }
 NSString *const TIOProtocolLinkDidChangeNotification=@"TIOProtocolLinkDidChange",*const TIOProtocolGlassesLostNotification=@"TIOProtocolGlassesLost";
 static NSMutableDictionary<NSString *,NSNumber *> *Links;   // device id -> isConnected, from the last link event of each
@@ -40,10 +55,12 @@ void TIOProtocolObserveLink(NSDictionary *e){
     if(TIOProtocolLinkState()!=before)[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];
     if(!up)[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolGlassesLostNotification object:d[@"id"]];
 }
-// A sender whose feature is off on this host gets no connection. Every sender asks here, at each send, and refuses when there is none.
-id TIOProtocolPlugin(TIOFeature feature){return TIOFeatureOn(feature)?CurrentPlugin:nil;}
+// A sender whose feature is off on this host, or whose glasses aren't known, gets no connection. Every sender asks here, at each
+// send, and refuses when there is none.
+id TIOProtocolPlugin(TIOFeature feature){return TIOFeatureOn(feature)&&TIOGlassesOpen()?CurrentPlugin:nil;}
 id TIOProtocolStatusPlugin(void){return CurrentPlugin;}
-NSString *TIOProtocolDevice(void){return CurrentPlugin?CurrentDevice:nil;}
+NSString *TIOProtocolConnectedDevice(void){return CurrentPlugin?CurrentDevice:nil;}
+NSString *TIOProtocolDevice(void){return TIOGlassesOpen()?TIOProtocolConnectedDevice():nil;}
 NSDictionary *TIOProtocolRoute(NSInteger business){return TIOProtocolDevice()?@{@"deviceId":CurrentDevice,@"businessId":@(business)}:nil;}
 BOOL TIOProtocolDeliver(id plugin,NSInteger business,NSData *payload){
     if(!NSThread.isMainThread||![payload isKindOfClass:NSData.class])return NO;

@@ -4,6 +4,8 @@
 // argv: off | on. Off: only the version read, the connection state and Glasses runtime read; a message or file in one of our own
 // formats ends at the hook without any reaction; everything else reaches the stock app once and unchanged, log traffic included;
 // the stock app's calls go through unchanged and none is held back. On: every reader is called, as before C40.
+// gate: the names are on, the glasses not known. Our own messages end at the hook and nobody reacts, only Glasses runtime reads; the end
+// of a file still reaches its owner. Known: every reader again. What runs on the glasses when the entry goes is noted, one case each.
 #import "FeaturesOffHarness.h"
 #import "GlassesChannelHook.h"
 // Every header the two files import, so that each stand-in below is checked against its real declaration.
@@ -66,7 +68,7 @@ FORMAT("battery",TIOBatteryIsReply,TIOBatteryConsume)
 FORMAT("flash copy",TIOFlashDumpIsReply,TIOFlashDumpConsume)
 FORMAT("any-app music",TIOMediaIsMessage,TIOMediaConsume)
 NSDictionary *TFDecodeReply(NSDictionary *e){return [Tag(e) isEqual:@"focus"]?e:nil;}
-BOOL TFFocusConsume(NSDictionary *e){if(![Tag(e) isEqual:@"focus"])return NO;See(@"focus");return YES;}
+BOOL TFFocusConsume(NSDictionary *e){if([e[@"fileName"] isEqual:@"focus.file"]){See(@"focus file");return YES;}if(![Tag(e) isEqual:@"focus"])return NO;See(@"focus");return YES;}
 NSData *TDPhoneReply(NSDictionary *e){return [Tag(e) isEqual:@"diagnostics"]?e[@"message"][@"payload"]:nil;}
 BOOL TDDiagnosticsConsume(NSDictionary *e){if(![Tag(e) isEqual:@"diagnostics"])return NO;See(@"diagnostics");return YES;}
 BOOL TMMusicReply(NSDictionary *e,NSDictionary **out){(void)out;return [Tag(e) isEqual:@"music"];}
@@ -122,14 +124,16 @@ NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
 void TIOOTARecordTransportHookReady(void){}
 // ---- The rest of DisplayPhoneUI.m's pages, not used here ------------------------------------------------------------------------
 static int Busy;   // which of these says that it is not idle (0: none)
-BOOL TCCameraIdleForOTA(void){return Busy!=1;} BOOL TDDiagnosticsPauseForOTA(void){return Busy!=2;} BOOL TFFocusIdleForOTA(void){return Busy!=3;}
-BOOL TMMusicPauseForOTA(void){return Busy!=4;} NSDictionary *TIOTodoRuntimeStatus(void){return @{};}
-BOOL TNVCanStart(void){return NO;} void TNVOffer(NSDictionary *f){(void)f;} BOOL TNVPauseForOTA(void){return Busy!=5;} void TNVPump(void){}
+BOOL TCCameraIdleForOTA(void){return Busy!=1;} BOOL TDDiagnosticsPauseForOTA(void){return Busy!=2;} static BOOL FocusRuns,MusicRuns,NavigationRuns,AppWaits;BOOL TFFocusIdleForOTA(void){return Busy!=3&&!FocusRuns;}
+BOOL TMMusicPauseForOTA(void){return Busy!=4&&!MusicRuns;} NSDictionary *TIOTodoRuntimeStatus(void){return @{};}
+BOOL TNVCanStart(void){return NO;} void TNVOffer(NSDictionary *f){(void)f;} BOOL TNVPauseForOTA(void){return Busy!=5&&!NavigationRuns;} void TNVPump(void){}
 BOOL TNVStart(NSDictionary *f){(void)f;return NO;} NSDictionary *TNVStatus(void){return @{};} void TNVStop(void){}
 UIViewController *TIOImageUploadLabController(void){return nil;}
 void TIOConfirm(UIViewController *h,NSString *t,NSString *m,NSString *a,BOOL d,void(^go)(void)){}
 @implementation TAPPhoneBridge
-+ (instancetype)shared{return nil;}
++ (instancetype)shared{static TAPPhoneBridge *b;static dispatch_once_t once;dispatch_once(&once,^{b=[TAPPhoneBridge new];});return b;}
+- (BOOL)busy{return NO;}
+- (BOOL)needsReadback{return AppWaits;}
 @end
 @implementation TDPPhoneSession
 @end
@@ -163,24 +167,44 @@ static id StockCall(int business){
  if(ToPlugin.count)CHECK(ToPlugin.count==1&&ToPlugin[0]==call);return answer;
 }
 
+// One process for each case: the note stays until the app is closed.
+static void Closing(NSString *what){
+ StockCall(20);Known(YES);CHECK(TIOGlassesOpen()&&!TIOGlassesBusyAtClosing());
+ FocusRuns=[what isEqual:@"focus"];NavigationRuns=[what isEqual:@"navigation"];MusicRuns=[what isEqual:@"music"];AppWaits=[what isEqual:@"app"];
+ Known(NO);CHECK(!TIOGlassesOpen()&&TIOGlassesBusyAtClosing()==![what isEqual:@"nothing"]);
+ printf("PASS: closing with %s running: %s\n",what.UTF8String,TIOGlassesBusyAtClosing()?"noted":"no note");
+}
 int main(int argc,char **argv){@autoreleasepool{
- CHECK(argc==2&&(!strcmp(argv[1],"off")||!strcmp(argv[1],"on")));Features=!strcmp(argv[1],"on");
+ CHECK(argc==2||(argc==3&&!strcmp(argv[1],"closing")));Gate=!strcmp(argv[1],"gate")||argc==3;Features=Gate||!strcmp(argv[1],"on");CHECK(Features||!strcmp(argv[1],"off"));
  Seen=[NSMutableArray new];ToPlugin=[NSMutableArray new];ToDart=[NSMutableArray new];Events=[NSMutableDictionary new];
  Class bridge=objc_allocateClassPair(NSObject.class,"rayneo_venus_sdk_plugin.RayneoNetPluginBridge",0),engine=objc_allocateClassPair(NSObject.class,"FlutterEngine",0);
  class_addMethod(bridge,NSSelectorFromString(@"handleMethodCall:result:"),(IMP)BridgeMethod,"v@:@@");class_addMethod(engine,NSSelectorFromString(@"sendOnChannel:message:binaryReply:"),(IMP)EngineSend,"v@:@@@");
  objc_registerClassPair(bridge);objc_registerClassPair(engine);CHECK(TIOInstallGlassesChannelHook());Bridge=[bridge new];Engine=[engine new];
 
+ if(argc==3){Closing(@(argv[2]));return 0;}
+ NSArray *formats=@[@"language",@"menu",@"lock",@"battery",@"flash copy",@"focus",@"diagnostics",@"music",@"any-app music",@"navigation",@"camera"];
+ if(Gate){
+  StockCall(20);CHECK(!TIOGlassesOpen()&&!TIOProtocolDevice()&&[TIOProtocolConnectedDevice() isEqual:Peer]);
+  for(NSString *tag in [formats arrayByAddingObject:@"display"]){
+   Receive(Message(15,tag));CHECK(ToDart.count==0&&!TIOGlassesOpen());   // it ends here, and no message opens the gate
+   for(NSString *other in formats)CHECK([Seen containsObject:other]==([other isEqual:tag]&&[tag isEqual:@"diagnostics"]));
+  }
+  Receive(File(@"focus.file"));CHECK(ToDart.count==0&&[Seen containsObject:@"focus file"]);Receive(File(@"flash-copy.part"));CHECK([Seen containsObject:@"flash copy file"]);
+  Receive(Message(20,@"stock"));CHECK(ToDart.count==1);Receive(Message(15,@"stock"));CHECK(ToDart.count==1);
+  Known(YES);CHECK(TIOGlassesOpen());for(NSString *tag in formats){Receive(Message(15,tag));CHECK(ToDart.count==0&&([tag isEqual:@"camera"]||[Seen containsObject:tag]));}
+  printf("PASS: gate: our messages end without a reaction, file ends reach their owner (%u checks)\n",Checks);return 0;
+ }
  // 1. The stock app's calls: forwarded as they came. The connection is remembered, for Glasses runtime only when features are off.
  CHECK([StockCall(20)[@"success"] isEqual:@YES]&&ToPlugin.count==1);
  CHECK([Seen isEqual:(Features?@[@"a2ui call",@"crash record call",@"sensor log call",@"captions call"]:@[])]);
- CHECK([TIOProtocolDevice() isEqual:Peer]&&TIOProtocolStatusPlugin()==Bridge&&TIOProtocolPlugin(TIOFeature_music)==(Features?Bridge:nil));
+ CHECK([TIOProtocolConnectedDevice() isEqual:Peer]&&TIOProtocolStatusPlugin()==Bridge&&TIOProtocolPlugin(TIOFeature_music)==(Features?Bridge:nil));
+ if(!Features)Known(YES);   // from here on it is the names that keep the readers still, not the gate
  StockCall(22);CHECK(ToPlugin.count==1&&[Seen containsObject:@"to-do list"]==Features);
  // A crash record fetch that C39 left open holds nothing back, and the answers reach the stock app.
  LogFetchOpen=YES;id answer=StockCall(11);CHECK(ToPlugin.count==(Features?0:1)&&[answer[@"success"] isEqual:@(!Features)]);
  Receive(Message(11,@"log"));CHECK(ToDart.count==(Features?0:1));LogFetchOpen=NO;
 
  // 2. Every format of ours ends at the hook. With features its reader runs; without, only Glasses runtime's does.
- NSArray *formats=@[@"language",@"menu",@"lock",@"battery",@"flash copy",@"focus",@"diagnostics",@"music",@"any-app music",@"navigation",@"camera"];
  for(NSString *tag in formats){
   Receive(Message(15,tag));CHECK(ToDart.count==0);
   if(Features){if(![tag isEqual:@"camera"])CHECK([Seen containsObject:tag]);}

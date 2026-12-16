@@ -4,7 +4,7 @@
 #import "ProtocolContext.h"
 #import "TIOLanguage.h"
 #include "diagnostics.h"
-uint32_t TDGlassesCaps(void);BOOL TDGlassesAskStatus(void);   /* TDPhoneBridge.h, which needs UIKit */
+uint32_t TDGlassesCaps(void);NSInteger TDGlassesAsk(void);   /* TDPhoneBridge.h, which needs UIKit */
 
 static const NSTimeInterval StatusWait=6;   /* the status question gives up after 3 s (TDPhoneRun.m) */
 static BOOL Asking;static NSTimeInterval AskedAt;   /* a tap waits for the glasses' status */
@@ -35,7 +35,7 @@ void TIOInstallerCheckRead(void){
  if(Asking||Reader().running)return;
  if(TDGlassesCaps()){Read();return;}
  Why=nil;if(!Connected().length){Because(@"flashDump.problem.away");return;}
- (void)TDGlassesAskStatus();Asking=YES;AskedAt=Now();   /* NO also says that an earlier question is still out: its answer will do */
+ (void)TDGlassesAsk();Asking=YES;AskedAt=Now();   /* NO also says that an earlier question is still out: its answer will do */
 }
 /* The wait is looked at before the answer: a tap from long ago, with the page or the app away since, starts nothing. */
 void TIOInstallerCheckLook(void){

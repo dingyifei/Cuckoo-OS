@@ -3,6 +3,9 @@
 // argv: off | on. The real MediaRuntime.m, MediaRemote.m, MediaSwitch.m, MediaFeed.m, MusicPlayer.m, MusicBridge.m, the file
 // transport, TDPhoneBridge.m and ProtocolContext.m, without TIOMediaStart. The messages are handed straight to the readers, so this
 // shows the one shared switch (TIOProtocolPlugin) on its own; FeaturesOffHookTests.m shows that the readers are not even called.
+// gate: the names are on as on 1.0.37 one day, the starter (TIOMediaStart) runs, the glasses are not known: 0 calls whatever comes, for
+// ten minutes. They become known: the starter asks by itself. Their entry goes: silence again. known: known from an earlier run, it asks
+// without any tap.
 // With features on the same messages must produce the remote question, a lens key and the music file: else this test shows nothing.
 #import "FeaturesOffHarness.h"
 #import "MusicPlayer.h"
@@ -84,12 +87,25 @@ static void LensKey(unsigned event,uint32_t request){
  CHECK(TMMusicReply(e,NULL)&&TMMusicConsume(e));Spin(0.4);
 }
 
+static void Gates(BOOL before){
+ if(before)Known(YES);
+ TIOMediaStart();StockConnects();Spin(0.05);
+ if(!before){
+  Song(1);LensKey(TM_RESUME,7);LensKey(TM_NEXT,8);TIOProtocolObserveLink(LinkEvent(NO));Advance(1);StockConnects();Song(2);LensKey(TM_PLAY,9);Advance(600);
+  [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];Advance(10);Spin(0.6);
+  CHECK(Calls.count==0&&!TIOGlassesOpen()&&!TDGlassesCapsRefresh());Known(YES);
+ }
+ CHECK(TIOGlassesOpen());Advance(10);CHECK([Calls isEqual:@[@"turbo-diagnostics.tdg"]]);   // the music starter's own question, no tap
+ Known(NO);Song(3);LensKey(TM_RESUME,20);Advance(600);Spin(0.6);CHECK(Calls.count==1);
+ printf("PASS: gate: the music starter and its readers, %s (%u checks)\n",before?"known before the start":"known later",Checks);
+}
 int main(int argc,char **argv){@autoreleasepool{
- CHECK(argc==2&&(!strcmp(argv[1],"off")||!strcmp(argv[1],"on")));Features=!strcmp(argv[1],"on");
+ CHECK(argc==2);Gate=!strcmp(argv[1],"gate")||!strcmp(argv[1],"known");Features=Gate||!strcmp(argv[1],"on");CHECK(Features||!strcmp(argv[1],"off"));
  // Nothing to clean up in a keychain, and no stored choice of this Mac's test home.
  NSUserDefaults *d=NSUserDefaults.standardUserDefaults;[d setVolatileDomain:@{TMMusicSpotifyCleanedKey:@YES,@"TurboMusicNetEaseCleanedV1":@YES,@"TurboMusicGlassesV1":@NO,@"TurboSpotifyLyricsV1":@NO,TMMusicCoversKey:@NO} forName:NSArgumentDomain];
  Timers=[NSMutableArray new];TIOMediaSetTimeSource(^double{return VNow;},^(double seconds,dispatch_block_t block){[Timers addObject:@[@(VNow+seconds),[block copy]]];});
- StockConnects();CHECK(Calls.count==0);
+ if(Gate){Gates(!strcmp(argv[1],"known"));return 0;}
+ StockConnects();CHECK(Calls.count==0);if(!Features)Known(YES);   // off is the names' doing here, not the gate's
  // 1. Music plays: the first record makes the phone ask whether the glasses take remote commands.
  Song(1);NSUInteger afterSong=Calls.count;AnswerRemote();
  // 2. The lens asks for the music page.

@@ -14,7 +14,7 @@ static NSURL *GBox;static uint32_t GCaps;static BOOL GAnswersStatus=YES,(^GInsta
 static NSUInteger GStatusAsked;static NSMutableArray<NSData *> *GSent,*GQuestions;static unsigned GResult;static uint32_t GSecond=0xffffffff;static NSDictionary *GFile;static TIOInstallerMark *GMark;
 static const uint32_t GCanRead=TD_CAP_FLASH_DUMP|1,GCannot=1;
 uint32_t TDGlassesCaps(void){return GCaps;}
-BOOL TDGlassesAskStatus(void){GStatusAsked++;return GAnswersStatus;}
+NSInteger TDGlassesAsk(void){GStatusAsked++;return !GAnswersStatus;}
 NSString *TIOProtocolDevice(void){return GPeer;}
 id TIOProtocolStatusPlugin(void){return @"connection";}
 BOOL TIOProtocolDeliver(id plugin,NSInteger business,NSData *payload){assert([plugin isEqual:@"connection"]&&business==15);[GSent addObject:payload];[GQuestions addObject:payload];return YES;}
