@@ -65,6 +65,8 @@ int main(void){@autoreleasepool{
     NSMutableArray *ids=[NSMutableArray array];for(unsigned i=1;i<=600;i++)[ids addObject:@(i)];
     NSArray *del=TIOTodoDeleteBodies(ids,5);
     assert(del.count==3&&[del[0][@"eventIDList"] count]==256&&[del[2][@"eventIDList"] count]==88&&[del[1][@"chunkId"] isEqual:@5]);
+    // Every message names its own to-do count: the glasses delete as many IDs as todoTotal says.
+    for(NSDictionary *d in del)assert([d[@"todoTotal"] isEqual:@([d[@"eventIDList"] count])]&&[d[@"scheduleTotal"] isEqual:@0]);
     assert(!TIOTodoDeleteBodies(@[],5)&&!TIOTodoDeleteBodies(@[@0],5)&&!TIOTodoDeleteBodies(@[@YES],5)&&!TIOTodoDeleteBodies(@[@1],0));
 
     // Receipt (type 14).

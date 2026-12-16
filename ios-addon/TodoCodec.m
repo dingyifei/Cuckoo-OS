@@ -73,7 +73,7 @@ NSArray<NSDictionary *> *TIOTodoDeleteBodies(NSArray<NSNumber *> *eventIDs,uint3
     NSMutableArray *out=[NSMutableArray array];
     for(NSUInteger i=0;i<eventIDs.count;i+=kDeleteIDs){
         NSArray *part=[eventIDs subarrayWithRange:NSMakeRange(i,MIN(kDeleteIDs,eventIDs.count-i))];
-        [out addObject:@{@"eventType":@1,@"chunkId":@(chunkId),@"eventIDList":part}];
+        [out addObject:@{@"chunkId":@(chunkId),@"scheduleTotal":@0,@"todoTotal":@(part.count),@"eventIDList":part}];
     }
     return out;
 }

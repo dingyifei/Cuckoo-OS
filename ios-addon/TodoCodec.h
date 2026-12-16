@@ -29,7 +29,9 @@ FOUNDATION_EXPORT NSDictionary *_Nullable TIOTodoRowBody(unsigned long long even
 FOUNDATION_EXPORT NSArray<NSDictionary *> *_Nullable TIOTodoListBodies(NSArray<NSDictionary *> *rows,uint32_t chunkId,NSUInteger budget);
 
 // Type 7, deletes by eventID: at most 256 IDs per message (the glasses ignore the rest). Nil for an empty or
-// invalid list. The stock delete body has keys this one may lack (not traced); the glasses answer with type 14.
+// invalid list. The glasses read scheduleTotal and todoTotal and take the first scheduleTotal IDs for the calendar, the
+// next todoTotal for to-dos and none after that, so a message without todoTotal deletes nothing. The glasses answer
+// with type 14.
 FOUNDATION_EXPORT NSArray<NSDictionary *> *_Nullable TIOTodoDeleteBodies(NSArray<NSNumber *> *eventIDs,uint32_t chunkId);
 
 // Type 14, the receipt of a delete: chunkId, successCount, todoTotal, scheduleTotal (numbers; -1 when absent) and
