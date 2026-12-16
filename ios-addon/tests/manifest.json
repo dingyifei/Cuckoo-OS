@@ -363,6 +363,10 @@
       "status": "run",
       "group": "assistant-audio"
     },
+    "tests/HermesTurnTests.m": {
+      "status": "run",
+      "group": "hermes-turn"
+    },
     "tests/LanguageFlagTests.m": {
       "status": "run",
       "group": "language-flag"
