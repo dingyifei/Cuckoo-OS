@@ -728,11 +728,24 @@ test('download-only addon gate: guard symbols and marker are required',()=>{
  }
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,Buffer.alloc(64)),/download_only_guard_missing:marker/);
  // G4: an addon built before the businessId width check (marker 01) is refused.
- assert.match(packaging.DOWNLOAD_ONLY_GUARD_MARKER,/GUARD-03; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed$/);
+ assert.match(packaging.DOWNLOAD_ONLY_GUARD_MARKER,/GUARD-04; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed$/);
  // D5: an addon built before the teleprompter allow-list (marker 02) is refused.
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,Buffer.from('ota guard=IOS1011-DOWNLOAD-GUARD-02; flag-independent; businessId above 255 refused; business 9 refused except the empty version query')),/download_only_guard_missing:marker/);
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,Buffer.from('ota guard=IOS1011-DOWNLOAD-GUARD-01; flag-independent; business 9 refused except the empty version query')),/download_only_guard_missing:marker/);
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,undefined),/marker/);
+ // C40: an addon built before the guard covered 1.0.37 (marker 03) is refused, alone or beside 04, in either order, by the
+ // packager and by the two scripts' own lines.
+ const now=packaging.DOWNLOAD_ONLY_GUARD_MARKER,old=now.replace('GUARD-04','GUARD-03'),nul=String.fromCharCode(0);assert.notEqual(old,now);
+ const cases=[[now,true],[now+nul+now,true],[old,false],[old+nul+now,false],[now+nul+old,false],['nothing',false],[now.replace('GUARD-04','GUARD-040'),false]];
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'guard-marker-'));
+ try{for(const [text,good] of cases){
+  const bytes=Buffer.concat([Buffer.alloc(16),Buffer.from(text),Buffer.alloc(16,255)]),file=path.join(dir,'addon');fs.writeFileSync(file,bytes);
+  if(good)assert.ok(packaging.validateDownloadOnlyAddon(symbols,bytes));else assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,bytes),/download_only_guard_(missing|stale):marker/);
+  for(const script of ['turbo-package.sh','turbo-gate.sh']){
+   const lines=fs.readFileSync(new URL('../scripts/'+script,import.meta.url),'utf8').split('\n').filter(l=>l.includes('DOWNLOAD-ONLY-GUARD-04'));assert.equal(lines.length,2,script);
+   const r=spawnSync('bash',['-c','set -euo pipefail\ncheck(){ local addon=$1\n'+lines.join('\n')+'\n}\ncheck "$1"','check',file]);assert.equal(r.status===0,good,script+': '+JSON.stringify(text));
+  }
+ }}finally{fs.rmSync(dir,{recursive:true,force:true});}
  const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8');
  assert.match(s,/if\(!host\.routePatch\)validateDownloadOnlyAddon\(symbols,fs\.readFileSync\(o\.addon\)\);/);
  assert.ok(s.indexOf('validateDownloadOnlyAddon(symbols,')<s.indexOf("fs.mkdirSync(destination"));

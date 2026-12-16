@@ -276,7 +276,8 @@ symbols_stage() {
     _TIOStockTeleprompterSendAllowed; do
     grep -Eq " $name\$" "$GATE/symbols.txt" || { echo "Missing download-only guard symbol $name" >&2; return 1; }
   done
-  grep -aFq 'ota guard=DOWNLOAD-ONLY-GUARD-03; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed' "$addon" || { echo 'Missing download-only guard marker' >&2; return 1; }
+  grep -aFq 'ota guard=DOWNLOAD-ONLY-GUARD-04; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed' "$addon" || { echo 'Missing download-only guard marker' >&2; return 1; }
+  [[ $(LC_ALL=C grep -aoE 'ota guard=[A-Z0-9-]*DOWNLOAD[A-Z-]*GUARD-[0-9]*' "$addon" | sort -u) == 'ota guard=DOWNLOAD-ONLY-GUARD-04' ]] || { echo 'an older download-only guard marker' >&2; return 1; }
   # The flag-independent full-host gate (every business-9 frame through the one gate on the full host) is in every build too.
   for name in _TIOOTAFullHost _TIOOTAFullHostGuardMarker _TIOOTAFlashBlockCallSnapshot _TIOOTAFlashAuthorize \
     _TIOOTAFlashNoteRefused _TIOFirmwareExportSafetyModelFull; do

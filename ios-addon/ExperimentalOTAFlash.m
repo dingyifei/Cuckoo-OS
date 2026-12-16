@@ -346,8 +346,9 @@ BOOL TIOOTAFlashDisableAutoUpdate(void){
 }
 static id Get(id obj,NSString *key){@try{return [obj valueForKey:key];}@catch(NSException *e){return nil;}}
 // Download-only host, 1.0.21/1 or 1.0.37/557 (G1). The refusal below is compiled in every
-// build and depends on no TIO_* flag.
-NSString *const TIOOTADownloadOnlyGuardMarker=@"ota guard=DOWNLOAD-ONLY-GUARD-03; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed; business 9 refused except the empty version query";
+// build and depends on no TIO_* flag. 04: it covers 1.0.37 too (c40(h2)); on that host an addon with 03 refuses nothing. Raise the
+// number, here and in the packager, the wrapper and the gate, whenever the guard covers more than before.
+NSString *const TIOOTADownloadOnlyGuardMarker=@"ota guard=DOWNLOAD-ONLY-GUARD-04; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed; business 9 refused except the empty version query";
 BOOL TIOOTADownloadOnlyHost(void){
     NSDictionary *info=NSBundle.mainBundle.infoDictionary;
     NSString *profile=TIOHostProfileFor(TIOHostMainImage(),info);id marker=info[@"TIOHostProfile"];

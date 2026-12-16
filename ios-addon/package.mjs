@@ -160,12 +160,15 @@ export function verifySignedStockApp(signed,stock,profileName){
 // G1/G2 gate for the download-only host: the built addon must carry the
 // flag-independent business-9 refusal, the hook target check and the panel's
 // safety model. Missing any of them fails closed before anything is signed.
-export const DOWNLOAD_ONLY_GUARD_MARKER='ota guard=DOWNLOAD-ONLY-GUARD-03; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed';
+export const DOWNLOAD_ONLY_GUARD_MARKER='ota guard=DOWNLOAD-ONLY-GUARD-04; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed';
 export const DOWNLOAD_ONLY_GUARD_SYMBOLS=Object.freeze(['_TIOOTAFlashBlockCall','_TIOOTADownloadOnlyHost','_TIOOTADownloadOnlyBlockCall','_TIOOTADownloadOnlyGuardMarker','_TIOInstallGlassesChannelHook','_TIOGlassesChannelHookFailure','_TIOChannelHookTargetFailure','_TIODownloadOnlyGuardActiveFor','_TIOFirmwareExportSafetyModel','_TIOHostDownloadOnlyGuardActive','_TIOStockTeleprompterSendAllowed']);
 export function validateDownloadOnlyAddon(symbols,addon){
   const names=new Set(String(symbols).split('\n').map(l=>l.trim().split(/\s+/).pop()));
   for(const name of DOWNLOAD_ONLY_GUARD_SYMBOLS)if(!names.has(name))throw Error('download_only_guard_missing:'+name);
   if(!Buffer.isBuffer(addon)||!addon.includes(Buffer.from(DOWNLOAD_ONLY_GUARD_MARKER)))throw Error('download_only_guard_missing:marker');
+  // Every guard marker in the addon is today's: one that also carries an older number is refused.
+  const own=DOWNLOAD_ONLY_GUARD_MARKER.split(';')[0];
+  for(const [m] of addon.toString('latin1').matchAll(/ota guard=[A-Z0-9-]*DOWNLOAD[A-Z-]*GUARD-\d*/g))if(m!==own)throw Error('download_only_guard_stale:marker');
   return true;
 }
 // Gate for the full 1.0.21 host: the addon must carry the flag-independent full-host gate (ExperimentalOTAFlash.m

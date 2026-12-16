@@ -434,7 +434,7 @@ int main(void){@autoreleasepool{
     Host=TFHFullInfo();
     NSString *sweep=[Bits copy];
     HostCases(NO);
-    assert([TIOOTADownloadOnlyGuardMarker containsString:@"DOWNLOAD-ONLY-GUARD-03"]&&[TIOOTADownloadOnlyGuardMarker containsString:@"stock teleprompter sendFile allow-listed"]);
+    assert([TIOOTADownloadOnlyGuardMarker containsString:@"DOWNLOAD-ONLY-GUARD-04"]&&[TIOOTADownloadOnlyGuardMarker containsString:@"stock teleprompter sendFile allow-listed"]);
     [FM removeItemAtPath:base error:nil];
     NSLog(@"PASS: stock teleprompter sendFile allow-list: %lu cases; flash build %s; sweep=%@",(unsigned long)Cases,flashBuild?"on":"off",Digest(sweep));
 }return 0;}

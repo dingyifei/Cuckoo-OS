@@ -213,7 +213,8 @@ download_only_guard() {
     _TIOStockTeleprompterSendAllowed; do
     grep -Eq " $name\$" <<<"$symbols" || { echo "missing $name" >&2; return 1; }
   done
-  grep -aFq 'ota guard=DOWNLOAD-ONLY-GUARD-03; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed' "$1" || { echo 'missing download-only guard marker' >&2; return 1; }
+  grep -aFq 'ota guard=DOWNLOAD-ONLY-GUARD-04; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed' "$1" || { echo 'missing download-only guard marker' >&2; return 1; }
+  [[ $(LC_ALL=C grep -aoE 'ota guard=[A-Z0-9-]*DOWNLOAD[A-Z-]*GUARD-[0-9]*' "$1" | sort -u) == 'ota guard=DOWNLOAD-ONLY-GUARD-04' ]] || { echo 'an older download-only guard marker' >&2; return 1; }
 }
 # The full 1.0.21 build needs the flag-independent full-host gate (its marker and the functions it names) and the
 # download-only guard, which takes over if the profile marker is ever missing.
