@@ -1,0 +1,46 @@
+# Hermes for the glasses: the server side
+
+Cuckoo OS can send your spoken questions to your own Hermes agent (Settings › Hermes). This page is what you do on the server first. The names of settings were read in Hermes' public source of October 2026, not tried on a server with the glasses; check them against the documentation of your version.
+
+**Why a profile of its own.** The key of Hermes' API server opens everything that Hermes may do, terminal included. So the glasses get a profile that can do little, with its own key. A lost phone then means changing one key. The price: this profile does not know what you told your main Hermes, unless you connect the same calendar, mail, notes or memory to it.
+
+**Why reading only.** The glasses hear people near you, and what they say can become a question. Hermes does not ask by itself before a tool sends or changes something.
+
+## Steps
+
+1. **Make a profile** for the glasses, for example `glasses`.
+2. **Switch on the API server** for it, with a new random key of at least 32 characters: letters, digits, `-` and `_`. Don't reuse the key of another profile.
+   - To reach several profiles at one address (`/p/glasses`), set `gateway.multiplex_profiles`. A profile with a port of its own works without it.
+3. **Put it on your private network only**, with HTTPS and a certificate the iPhone accepts. The phone reaches it through your VPN app. The app takes no plain HTTP, but it cannot tell whether an address is private: that is up to you.
+4. **Take Hermes' own tools away** except web search and web reading. Leave memory on only if you want this profile to keep notes about you.
+5. **Connect your calendar, mail and notes for reading.** For each tool server, list the reading tools under `tools.include` and nothing else.
+6. **On the phone**, open Settings › Hermes › Connection, enter `https://<server>/p/glasses` and the key, and tap Test connection. To avoid typing the key, put a file `CuckooHermes.json` into the RayNeo app's Documents folder and open the Hermes page; the file is read and deleted:
+
+   ```json
+   {"address": "https://<server>/p/glasses", "key": "<the key>"}
+   ```
+
+7. **Turn on Answer with Hermes** and ask something short. The choice goes back to RayNeo assistant each time the app starts.
+
+Test connection asks `GET /v1/capabilities` and needs `run_submission`, `run_events_sse`, `run_stop` and `runs_idempotency`. If it says "No Hermes at this address, or it is too old", look at that answer yourself: how it is laid out was not checked against a real server. Saving and asking work without the test.
+
+## Later: tools that send or change something
+
+Do this only after reading works, and one tool server at a time.
+
+1. Set `trust: untrusted` on every tool server that can write. Hermes then asks before each tool the server doesn't mark as read-only. Without this setting it runs them unasked.
+2. `trust` covers tool servers only, so Hermes' own writing tools stay off.
+3. **Test it on the server first**, with something harmless such as a mail to yourself. It must give an `approval.request`, and refusing must stop it.
+4. The question names the tool and the server, but not the recipient or the text. To see those on the phone, add a `pre_tool_call` hook that answers `{"action": "approve", "message": "To Anna: …"}`, with `fail_closed: true`. Such a hook must be allowed once on the server, and `approvals.mode` must not be `off`.
+
+The phone answers with "once" or "deny", never with "always". If nobody answers, Hermes refuses by itself, after five minutes by default.
+
+## What goes where
+
+| What | Where |
+|---|---|
+| Your voice, and the question as text | RayNeo's cloud, as without Hermes: it recognizes the speech |
+| The question, a short note on how to answer, a random conversation name | Your Hermes. It keeps the conversation and may write memories from it |
+| The last 25 questions and answers | The phone's memory, until the app quits |
+| The first 100 characters of a long task's answer | A notification, readable on the lock screen if your iPhone shows previews there |
+| The key | The phone's Keychain, until you tap Remove Hermes |
