@@ -170,6 +170,14 @@ int main(void){@autoreleasepool{
     // A route planned while the map runs: its streets are saved when the map ends, in the trip's folder, and the trip finds them.
     w=Fresh(YES,YES,&s);[s attachPage:page];[s pageWillAppear:page];[s showNearby];Plan(s,w,ModeWalk);assert(!Stores.count);[s endNearby];
     assert(Stores.count==1&&[Stores[0].lastPathComponent isEqual:@"RoadTiles"]&&[s.roadCoverage[@"tiles"][@"wanted"] intValue]);[s pageClosed];
+    // The line of the street after the next: a long name is shortened, and the metres stay.
+    w=Fresh(YES,NO,&s);[s showNearby];Streets(s,@[Street(@"Main",-690,0,690,0),Street(@"Kowloon Park Drive West",82,-300,82,300),Street(@"Saint Bartholomew Monastery Avenue North",170,-300,170,300)]);for(int i=0;i<3;i++)See(s,w,Walk(0,5,5,90,1.4,0));
+    NSString *far=Last(w)[@"road"],*met=Last(w)[@"turn"];assert([far containsString:@"Saint Bartholomew"]&&[far containsString:@"…"]&&[far hasSuffix:TIONavMeters(170)]&&[met hasPrefix:@"Kowloon"]&&![met containsString:@"…"]);[s endNearby];
+    // The words, in both languages, whole within what a scene carries.
+    NSDictionary *words=@{@"nav.near.walk":@[@"Walk a few steps for the direction",@"走几步即可判断方向"],@"nav.near.none":@[@"No street near",@"附近没有街道"],@"nav.near.noMap":@[@"No map here yet",@"此处还没有地图"],@"nav.near.off":@[@"Location is off for RayNeo AI",@"RayNeo AI 的定位已关闭"],
+        @"nav.near.then":@[@"then Elm · 140 m",@"然后 Elm · 140 m"],@"nav.near.ends":@[@"Street ends · Elm",@"道路尽头 · Elm"],@"nav.near.old":@[@"Position from Elm",@"Elm 的位置"]};
+    for(NSString *key in words)for(int i=0;i<2;i++){NSString *format=TIOTextForLanguage(key,i?TIOLangChinese:TIOLangEnglish),*said=[NSString stringWithFormat:format,@"Elm",@"140 m"];assert([said isEqual:words[key][i]]);
+        NSDictionary *one=@{@"phase":@"nearby",@"meters":@0,@"nearbyWays":@0,@"turn":said,@"road":said};TNScene t;assert(TNVScene(one,NO,&t)&&!strcmp(t.turn,said.UTF8String)&&!strcmp(t.road,said.UTF8String));}
     [u removePersistentDomainForName:domain];[NSFileManager.defaultManager removeItemAtPath:Home error:nil];
     puts("PASS the map without a route: asked once, started by the button or the glasses only, each state's words, 30 minutes after its page closed, End, older glasses, a trip in the same session or its own, location off");
 }return 0;}

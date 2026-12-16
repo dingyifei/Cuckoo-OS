@@ -955,6 +955,20 @@
 {"key":"nav.mode.drive","en":"Drive","zh":"驾车"}
 {"key":"nav.mode.walk","en":"Walk","zh":"步行"}
 {"key":"nav.more","en":"More","zh":"更多"}
+{"key":"nav.near.ask.message","en":"To draw the streets, this phone asks OpenFreeMap for the map of the area you are in, about 2 km wide. The area is sent, your exact position is not. The map stays on this phone for 24 hours.","zh":"为了画出街道，手机会向 OpenFreeMap 请求你所在区域（约 2 公里宽）的地图。发送的是区域，不是你的准确位置。地图在本机保留 24 小时。"}
+{"key":"nav.near.ask.title","en":"Show streets around you?","zh":"显示你周围的街道？"}
+{"key":"nav.near.ends","en":"Street ends · %@","zh":"道路尽头 · %@"}
+{"key":"nav.near.lost","en":"The glasses lost the map. Press on its page there, or open Navigation again, to bring it back.","zh":"眼镜上的地图已中断。在眼镜的地图页面上按一下，或重新打开“导航”，即可恢复。"}
+{"key":"nav.near.noFix","en":"No accurate position. Try again under the open sky.","zh":"没有准确的位置。请到空旷处再试。"}
+{"key":"nav.near.noMap","en":"No map here yet","zh":"此处还没有地图"}
+{"key":"nav.near.none","en":"No street near","zh":"附近没有街道"}
+{"key":"nav.near.off","en":"Location is off for RayNeo AI","zh":"RayNeo AI 的定位已关闭"}
+{"key":"nav.near.old","en":"Position from %@","zh":"%@ 的位置"}
+{"key":"nav.near.show","en":"Show where I am","zh":"显示我的位置"}
+{"key":"nav.near.then","en":"then %@ · %@","zh":"然后 %@ · %@"}
+{"key":"nav.near.title","en":"Map without a route","zh":"无路线时的地图"}
+{"key":"nav.near.wait","en":"Waiting for an accurate position…","zh":"正在等待准确的位置…"}
+{"key":"nav.near.walk","en":"Walk a few steps for the direction","zh":"走几步即可判断方向"}
 {"key":"nav.note.arrived","en":"Arrived at %@.","zh":"已到达%@。"}
 {"key":"nav.note.connectingMaps","en":"Connecting the glasses, then opening Apple Maps…","zh":"正在连接眼镜，然后打开 Apple 地图…"}
 {"key":"nav.note.ended","en":"Navigation ended.","zh":"导航已结束。"}
