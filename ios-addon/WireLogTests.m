@@ -532,7 +532,7 @@ static void TestWriter(void) {
     NSArray *r = Records(dir);
     assert(r.count == 2);
     assert([r[0][@"opaque"] boolValue] && [r[0][@"bytes"] isEqual:@(MethodCall(@"signIn", @{@"user": @"a", @"password": @"b"}).length)] && !r[0][@"arguments"] && !r[0][@"data"]);
-    assert([r[1][@"codec"] isEqualToString:@"raw"] && [r[1][@"data"][@"$hex"] isEqualToString:@"800102"]);
+    assert([r[1][@"codec"] isEqualToString:@"raw"] && [r[1][@"data"] isEqual:(@{@"$hidden": @"bytes", @"len": @3})]);
 
     // Off means off: nothing is written while stopped, and a stopped recorder writes no file at all.
     Fresh(dir = TempDir(), 0, 0);
@@ -873,7 +873,7 @@ static void TestNewerShapes(void) {
     assert([r[0][@"arguments"][@"businessId"] isEqual:@300] && [r[0][@"arguments"][@"chunk"] isEqual:(@{@"$hidden": @"numbers", @"len": @2})]);   // an unknown business number: hidden like a text
     assert([r[1][@"value"][@"type"] isEqualToString:@"send_success"] && [r[1][@"value"][@"result"][@"$class"] isEqualToString:@"RayneoSendResult"]);
     assert([r[2][@"eventType"] isEqualToString:@"received"] && [r[2][@"value"][@"message"][@"payload"][@"$hex"] isEqualToString:@"ff"]);
-    for (NSUInteger i = 3; i < 6; i++) assert([r[i][@"codec"] isEqualToString:@"raw"] && [r[i][@"data"][@"$hex"] length] > 0);
+    for (NSUInteger i = 3; i < 6; i++) assert([r[i][@"codec"] isEqualToString:@"raw"] && [r[i][@"data"] isEqual:(@{@"$hidden": @"bytes", @"len": r[i][@"len"]})]);
 }
 
 // Snap copies containers element by element and reads keys only after checking their class.
@@ -944,6 +944,8 @@ static NSString *FileText(void) {
 }
 // The record without the fields that differ from run to run, and without the origin (TestOrigin).
 static NSDictionary *Steady(NSDictionary *r) { NSMutableDictionary *m = [r mutableCopy]; [m removeObjectsForKeys:@[@"seq", @"mono", @"wall", @"thread", @"len", @"callSeq", @"latencyMs", @"origin"]]; return m; }
+// What the records say, without the clock, whose digits can be any number.
+static NSString *Bodies(NSArray<NSDictionary *> *records) { NSMutableArray *a = [NSMutableArray new]; for (NSDictionary *r in records) [a addObject:[Steady(r) description]]; return [a componentsJoinedByString:@"\n"]; }
 static int Differs(NSString *what, id got, id want) {
     if ([got isEqual:want]) return 0;
     fprintf(stderr, "%s:\n  got  %s\n  want %s\n", what.UTF8String, [[got description] UTF8String], [[want description] UTF8String]);
@@ -1086,7 +1088,7 @@ static void TestTextFrames(void) {
     NSString *chinese = @"\u4e70\u725b\u5976";
     NSData *todo = Frame(6, @"{\"eventList\":[{\"eventID\":7,\"title\":\"buy milk\",\"status\":0}],\"total\":1,\"isLastBatch\":true}", nil);
     NSData *caption = Frame(5, [NSString stringWithFormat:@"{\"sid\":\"s-1\",\"mode\":3,\"content\":{\"source_transcript\":\"milk\",\"target_translation\":\"%@\"}}", chinese], nil);
-    NSData *speech = Frame(0xa3, nil, Bytes300()), *plain = [@"buy milk" dataUsingEncoding:NSUTF8StringEncoding], *device = Frame(6, @"{\"cmd\":\"show\",\"title\":\"a song\"}", nil);
+    NSData *speech = Frame(0xa3, nil, Bytes300()), *plain = [@"buy milk" dataUsingEncoding:NSUTF8StringEncoding], *device = Frame(3, @"{\"cmd\":\"mic_status\",\"payload\":{\"data\":\"\",\"mode\":0,\"value\":1}}", nil);
     NSDictionary *todoShown = @{@"len": @(todo.length), @"version": @1, @"type": @6, @"message": @"{\"eventList\":[{\"eventID\":7,\"status\":0,\"title\":\"<redacted len=8>\"}],\"isLastBatch\":true,\"total\":1}"};
     NSDictionary *captionShown = @{@"len": @(caption.length), @"version": @1, @"type": @5, @"message": @"{\"content\":{\"source_transcript\":\"<redacted len=4>\",\"target_translation\":\"<redacted len=3>\"},\"mode\":3,\"sid\":\"s-1\"}"};
     NSDictionary *speechShown = @{@"len": @(speech.length), @"version": @1, @"type": @0xa3, @"data": @{@"$hidden": @"bytes", @"len": @300}}, *plainShown = @{@"$hidden": @"bytes", @"len": @8}, *listShown = @{@"$hidden": @"numbers", @"len": @8};
@@ -1171,15 +1173,12 @@ static void TestFramesOtherFields(void) {
     NSString *file = [rest description];
     for (NSString *t in @[@"milk", base64, HexOf(words), SHA(words)]) if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); abort(); }
 }
-// The dashboard's cards travel in launcher frames, which otherwise stay in full. A mail and a recommendation are written as their envelope.
+// The launcher's frames: in full only for the commands that LauncherFrame lists. A mail is written as its envelope, on every way.
+static NSString *Command(NSString *name, NSString *payload) { return [NSString stringWithFormat:@"{\"cmd\":\"%@\",\"payload\":%@}", name, payload]; }
 static void TestPrivateCards(void) {
-    NSString *(^command)(NSString *, NSString *) = ^(NSString *name, NSString *data) { return [NSString stringWithFormat:@"{\"cmd\":\"%@\",\"payload\":{\"data\":\"%@\",\"mode\":0,\"value\":0}}", name, data]; };
-    NSData *mail = Frame(18, command(@"mail_update", @"[{\\\"provider\\\":\\\"home\\\",\\\"unread\\\":2,\\\"mails\\\":[{\\\"sender\\\":\\\"Mum\\\",\\\"title\\\":\\\"milk\\\",\\\"preview\\\":\\\"buy milk\\\"}]}]"), [NSData data]);
+    NSData *mail = Frame(18, Command(@"mail_update", @"{\"data\":\"[{\\\"provider\\\":\\\"home\\\",\\\"unread\\\":2,\\\"mails\\\":[{\\\"sender\\\":\\\"Mum\\\",\\\"title\\\":\\\"milk\\\",\\\"preview\\\":\\\"buy milk\\\"}]}]\",\"mode\":0,\"value\":0}"), [NSData data]);
     NSDictionary *mailShown = @{@"version": @1, @"type": @18, @"len": @(mail.length), @"data": @{@"$hidden": @"bytes", @"len": @0},
-        @"message": @"{\"cmd\":\"mail_update\",\"payload\":{\"data\":\"[{\\\"mails\\\":[{\\\"preview\\\":\\\"<redacted len=8>\\\",\\\"sender\\\":\\\"<redacted len=3>\\\",\\\"title\\\":\\\"<redacted len=4>\\\"}],\\\"provider\\\":\\\"<redacted len=4>\\\",\\\"unread\\\":2}]\",\"mode\":0,\"value\":0}}"};
-    NSArray<NSData *> *hidden = @[Frame(18, command(@"recommend_update", @"milk"), nil), Frame(18, command(@"health_update", @"milk"), nil), Frame(19, command(@"mail_update", @"milk"), nil), Frame(18, @"{\"payload\":\"milk\"}", nil), Frame(18, nil, nil)];
-    NSArray<NSData *> *full = @[Frame(6, @"{\"cmd\":\"turbo_music_v1\",\"payload\":{\"data\":\"00ff\"}}", nil), Frame(18, command(@"weather_update", @"Paris"), nil), Frame(18, command(@"widget_install", @""), nil), Frame(19, command(@"dashboard_config", @""), nil),
-                                Frame(20, command(@"mail_update", @""), nil), Bytes300()];
+        @"message": @"{\"cmd\":\"mail_update\",\"payload\":{\"data\":\"[{\\\"mails\\\":[{\\\"preview\\\":\\\"<redacted len=8>\\\",\\\"sender\\\":\\\"<redacted len=3>\\\",\\\"title\\\":\\\"<redacted len=4>\\\"}],\\\"provider\\\":\\\"<redacted len=4>\\\",\\\"unread\\\":\\\"<hidden number>\\\"}]\",\"mode\":0,\"value\":0}}"};
     NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
     // 0 to 5: a mail as a call, the copy the guard passed on, a reply that repeats it, as typed data, as a list, and from the glasses.
     id wrapped = TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(mail), ^(__unused id v) {});
@@ -1188,18 +1187,149 @@ static void TestPrivateCards(void) {
     (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(Typed(mail)), ^(__unused id v) {});
     (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(Numbers(mail)), ^(__unused id v) {});
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @15, @"payload": mail}}));
-    for (NSData *d in hidden) (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(d), ^(__unused id v) {});
-    for (NSData *d in full) (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(d), ^(__unused id v) {});
     TIOWireLogStop(); TIOWireLogDrainForTest();
     NSArray<NSDictionary *> *r = Records(dir);
-    assert(r.count == 6 + hidden.count + full.count);
+    assert(r.count == 6);
     int failures = 0;
     for (NSUInteger i = 0; i < 6; i++) failures += Differs([NSString stringWithFormat:@"mail %lu", (unsigned long)i], i == 2 ? r[i][@"value"][@"data"] : i == 5 ? r[i][@"value"][@"message"][@"payload"] : r[i][@"arguments"][@"payload"], mailShown);
-    for (NSUInteger i = 0; i < hidden.count; i++) { NSDictionary *one = r[6 + i][@"arguments"][@"payload"]; if (one[@"$hex"] || one[@"sha256"] || !one[@"type"]) { fprintf(stderr, "card %lu not hidden\n", (unsigned long)i); failures++; } }
-    for (NSUInteger i = 0; i < full.count; i++) if (!IsFull(r[6 + hidden.count + i][@"arguments"][@"payload"], full[i])) { fprintf(stderr, "launcher frame %lu not in full\n", (unsigned long)i); failures++; }
     NSString *file = FileText();
     for (NSString *t in @[@"milk", @"Mum", HexOf([@"milk" dataUsingEncoding:NSUTF8StringEncoding]), SHA(mail), @"109,105,108,107"]) if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
     if (failures) { fprintf(stderr, "private cards: %d faults\n", failures); abort(); }
+}
+static NSData *Sequence(NSMutableData *d) { [d appendBytes:"\x28\x05\x30\x01" length:4]; return d; }   // 5 sequence, 6 mode
+// Every launcher command with something private in it, with a made-up word and a made-up number (48213) where the private part stands.
+// What is shown beside its type and length is given for some. Then what stays in full.
+static void TestLauncherFrames(void) {
+    NSString *song = @"544d4e31010200030700000071756e6365000000000000000000000012345678", *track = @"544d4e310105000107000000e8030000010101000000000000000000deadbeef";   // TMN1 title "qunce", and track
+    NSArray<NSArray *> *opened = @[   // type, JSON, what the JSON looks like in the log (or null: not compared)
+        @[@1, @"{\"generalStatus\":{\"battery\":81,\"brightness\":7,\"bluetoothAddress\":\"quince\",\"deviceName\":\"quince\",\"isCharging\":true,\"micStatus\":0,\"focusMode\":{\"start\":48213},\"lensDegree\":48213}}",
+          @"{\"generalStatus\":{\"battery\":81,\"bluetoothAddress\":\"<redacted len=6>\",\"brightness\":7,\"deviceName\":\"<redacted len=6>\",\"focusMode\":{\"start\":\"<hidden number>\"},\"isCharging\":true,\"lensDegree\":\"<hidden number>\",\"micStatus\":0}}"],
+        @[@4, @"{\"generalSettings\":{\"sn\":\"quince\",\"tableSn\":\"quince\",\"wakeupWord\":\"quince\"}}", NSNull.null],
+        @[@5, Command(@"device_name_change", @"{\"data\":\"quince\",\"mode\":0,\"value\":0}"), @"{\"cmd\":\"device_name_change\",\"payload\":{\"data\":\"<redacted len=6>\",\"mode\":0,\"value\":0}}"],
+        @[@78, Command(@"sync_user_name", @"{\"data\":\"quince\",\"mode\":0,\"value\":0}"), NSNull.null], @[@79, Command(@"sync_user_name_ack", @"{\"data\":\"quince\",\"mode\":0,\"value\":0}"), NSNull.null],
+        @[@78, Command(@"sync_account_info", @"{\"data\":48213,\"mode\":0,\"value\":48213}"), @"{\"cmd\":\"sync_account_info\",\"payload\":{\"data\":\"<hidden number>\",\"mode\":0,\"value\":\"<hidden number>\"}}"],
+        @[@76, Command(@"analytics_log", @"{\"data\":{\"package_name\":\"quince\",\"misscall\":48213,\"count\":3}}"), @"{\"cmd\":\"analytics_log\",\"payload\":{\"data\":{\"count\":\"<hidden number>\",\"misscall\":\"<hidden number>\",\"package_name\":\"<redacted len=6>\"}}}"],
+        @[@76, Command(@"umeng_report_bulk", @"{\"data\":[{\"conflict_app_name\":\"quince\"}]}"), NSNull.null],
+        @[@18, Command(@"weather_update", @"{\"data\":\"[{\\\"location\\\":\\\"quince\\\",\\\"temp\\\":48213}]\",\"mode\":0,\"value\":0}"), NSNull.null], @[@18, Command(@"current_weather_update", @"{\"data\":{\"location_id\":\"quince\"}}"), NSNull.null],
+        @[@18, Command(@"clock_update", @"{\"data\":[{\"location\":\"quince\"}]}"), NSNull.null], @[@18, Command(@"stock_update", @"{\"data\":[{\"name\":\"quince\",\"realtime\":48213}]}"), NSNull.null],
+        // A stock by its code, a mail's counter, a health value under the name of a count: nothing below "data" goes by its name.
+        @[@18, Command(@"stock_update", @"{\"data\":\"[{\\\"code\\\":\\\"quince\\\",\\\"total\\\":48213,\\\"is_open\\\":true}]\",\"mode\":0,\"value\":0}"),
+          @"{\"cmd\":\"stock_update\",\"payload\":{\"data\":\"[{\\\"code\\\":\\\"<redacted len=6>\\\",\\\"is_open\\\":\\\"<hidden number>\\\",\\\"total\\\":\\\"<hidden number>\\\"}]\",\"mode\":0,\"value\":0}}"],
+        @[@18, Command(@"health_update", @"{\"data\":[{\"type\":\"quince\",\"count\":48213,\"progress\":48213}],\"mode\":0,\"value\":1}"), NSNull.null],
+        @[@18, Command(@"widget_uninstall", @"{\"data\":{\"id\":\"quince\"}}"), NSNull.null], @[@6, Command(@"turbo_app_v1", @"{\"data\":\"71756e6365\"}"), NSNull.null],
+        @[@19, Command(@"dashboard_config", @"{\"data\":{\"stock\":[{\"name\":\"quince\"}]}}"), NSNull.null], @[@18, Command(@"dashboard_update", @"{\"data\":{\"news\":[\"quince\"]}}"), NSNull.null],
+        @[@18, Command(@"widget_install", @"{\"data\":{\"type\":\"a2ui\",\"name\":\"quince\",\"extras\":\"{\\\"text\\\":\\\"quince\\\"}\"}}"), NSNull.null],
+        @[@18, Command(@"recommend_update", @"{\"data\":{\"plate\":\"quince\"}}"), NSNull.null], @[@18, Command(@"news_update", @"{\"data\":[\"quince\"]}"), NSNull.null], @[@20, Command(@"mail_update", @"{\"data\":\"quince\"}"), NSNull.null],
+        // The Health app's numbers: value and target per measurement (RayNeo AI 1.0.37), as a map and as JSON in a text.
+        @[@18, Command(@"health_update", @"{\"data\":[{\"type\":\"step\",\"steps\":{\"target\":48213,\"value\":48213}}],\"mode\":0,\"value\":1}"),
+          @"{\"cmd\":\"health_update\",\"payload\":{\"data\":[{\"steps\":{\"target\":\"<hidden number>\",\"value\":\"<hidden number>\"},\"type\":\"<redacted len=4>\"}],\"mode\":0,\"value\":1}}"],
+        @[@18, Command(@"health_update", @"{\"data\":\"[{\\\"distance\\\":{\\\"value\\\":48213}}]\",\"mode\":0,\"value\":0}"), NSNull.null],
+        @[@24, Command(@"glass_preview", @"{\"data\":{\"scence\":2,\"app\":{\"name\":\"quince\",\"action\":1}}}"), @"{\"cmd\":\"glass_preview\",\"payload\":{\"data\":{\"app\":{\"action\":\"<hidden number>\",\"name\":\"<redacted len=6>\"},\"scence\":\"<hidden number>\"}}}"],
+        @[@99, Command(@"sync_apps", @"{\"data\":{\"version\":1,\"action\":2,\"apps\":[{\"pkgName\":\"quince\"}]}}"), @"{\"cmd\":\"sync_apps\",\"payload\":{\"data\":{\"action\":\"<hidden number>\",\"apps\":[{\"pkgName\":\"<redacted len=6>\"}],\"version\":\"<hidden number>\"}}}"],
+        @[@120, Command(@"later_version", @"{\"data\":\"quince\",\"amount\":48213}"), NSNull.null], @[@3, Command(@"mic_status", @"{\"value\":1},\"note\":\"quince\""), NSNull.null],
+        @[@6, Command(@"turbo_media_v1", [NSString stringWithFormat:@"{\"data\":\"%@\"}", song]), @"{\"cmd\":\"turbo_media_v1\",\"payload\":{\"data\":\"<redacted len=64>\"}}"],
+        @[@127, @"TCM:71756e6365", Len(14)]];
+    NSString *hex64 = [@"" stringByPaddingToLength:64 withString:@"0af1" startingAtIndex:0];
+    NSArray<NSData *> *full = @[Frame(2, Command(@"brightness_change", @"{\"data\":\"\",\"mode\":1,\"value\":5}"), [NSData data]), Frame(1, Command(@"request_general_status", @"{\"data\":\"\",\"mode\":0,\"value\":0}"), [NSData data]), Frame(5, Command(@"crown_config", @"{\"data\":\"{\\\"double\\\":1}\",\"mode\":0,\"value\":0}"), nil),
+        Frame(6, Command(@"turbo_music_v1", @"{\"data\":\"00ff\"}"), nil), Frame(6, Command(@"turbo_media_v1", [NSString stringWithFormat:@"{\"data\":\"%@\"}", track]), nil), Frame(127, [@"TBA:" stringByAppendingString:hex64], nil), Sequence([Frame(5, Command(@"head_gestures", @"{\"data\":\"\"}"), nil) mutableCopy]), Frame(127, [@"TMR:" stringByAppendingString:hex64], nil)];
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    for (NSArray *x in opened) TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @15, @"payload": Frame([x[0] unsignedIntegerValue], x[1], nil)}}));
+    for (NSData *d in full) (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(d), ^(__unused id v) {});
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"business_id": @"15", @"payload": full[0]}));   // the number as a text
+    (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(Numbers(full[0])), ^(__unused id v) {});
+    NSData *beside = Frame(3, Command(@"mic_status", @"{\"value\":1}"), [@"quince" dataUsingEncoding:NSUTF8StringEncoding]);   // a command of the list with bytes beside it
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @15, @"payload": beside}}));
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir);
+    assert(r.count == opened.count + full.count + 3);
+    int failures = 0;
+    for (NSUInteger i = 0; i < opened.count; i++) {
+        NSDictionary *one = r[i][@"value"][@"message"][@"payload"]; NSString *what = [NSString stringWithFormat:@"opened %@ %@", opened[i][0], opened[i][1]];
+        if (one[@"$hex"] || one[@"sha256"] || ![one[@"type"] isEqual:opened[i][0]] || ![one[@"len"] isEqual:@([Frame([opened[i][0] unsignedIntegerValue], opened[i][1], nil) length])]) { fprintf(stderr, "%s: not the envelope\n", what.UTF8String); failures++; }
+        if (opened[i][2] != NSNull.null) failures += Differs(what, one[@"message"], opened[i][2]);
+    }
+    // A page of a song's title keeps the 12 bytes before the text; another record of ours keeps its name.
+    failures += Differs(@"song record", r[opened.count - 2][@"value"][@"message"][@"payload"][@"record"], [song substringToIndex:24]);
+    failures += Differs(@"camera record", r[opened.count - 1][@"value"][@"message"][@"payload"][@"record"], @"TCM:");
+    for (NSUInteger i = 0; i < full.count; i++) if (!IsFull(r[opened.count + i][@"arguments"][@"payload"], full[i])) { fprintf(stderr, "launcher frame %lu not in full\n", (unsigned long)i); failures++; }
+    if (!IsFull(r[opened.count + full.count][@"value"][@"payload"], full[0])) { fprintf(stderr, "launcher frame with its number as a text not in full\n"); failures++; }
+    if (!IsFull(r[opened.count + full.count + 1][@"arguments"][@"payload"], full[0])) { fprintf(stderr, "launcher frame as a list not in full\n"); failures++; }
+    failures += Differs(@"bytes beside a command", r.lastObject[@"value"][@"message"][@"payload"], @{@"version": @1, @"type": @3, @"len": @(beside.length), @"message": @"{\"cmd\":\"mic_status\",\"payload\":{\"value\":\"<hidden number>\"}}", @"data": @{@"$hidden": @"bytes", @"len": @6}});
+    NSString *file = FileText();
+    if ([Bodies(r) containsString:@"48213"]) { fprintf(stderr, "a number in the log\n"); failures++; }
+    for (NSString *t in @[@"quince", HexOf([@"quince" dataUsingEncoding:NSUTF8StringEncoding]), HexOf([@"48213" dataUsingEncoding:NSUTF8StringEncoding]), @"71756e6365", HexOf([@"71756e6365" dataUsingEncoding:NSUTF8StringEncoding])])
+        if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
+    if (failures) { fprintf(stderr, "launcher frames: %d faults\n", failures); abort(); }
+}
+// A frame that cannot be read, or that comes in a form the link isn't known to use: its length, never its first bytes or a digest.
+static void TestUnreadableFrames(void) {
+    NSData *card = Frame(18, Command(@"mail_update", @"{\"data\":\"quince\"}"), nil), *caption = Frame(5, @"{\"text\":\"quince\"}", nil), *bare = [Command(@"mail_update", @"{\"data\":\"quince\"}") dataUsingEncoding:NSUTF8StringEncoding];
+    NSMutableData *fixed = [card mutableCopy]; [fixed appendBytes:"\x3d\0\0\0\0" length:5];                  // a field of four bytes
+    NSMutableData *later = [card mutableCopy]; [later appendBytes:"\x38\x05" length:2];                          // a field nobody knows
+    NSMutableData *noType = [NSMutableData dataWithBytes:"\x08\x01" length:2]; [noType appendData:[card subdataWithRange:NSMakeRange(4, card.length - 4)]];
+    NSData *cut = [card subdataWithRange:NSMakeRange(0, card.length - 3)];
+    NSMutableArray *gap = [Numbers(card) mutableCopy]; [gap addObject:NSNull.null];
+    FlutterStandardTypedData *wide = Typed(card); wide.type = 1;                                                // int32 values
+    NSArray *bytes = @[cut, fixed, later, noType, bare], *others = @[gap, @[Numbers(card)], [card base64EncodedStringWithOptions:0], wide];
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    // Point 6: a launcher frame that cannot be read, in all the ways a message goes. Then the same card in forms that are no bytes.
+    for (id payload in [bytes arrayByAddingObjectsFromArray:others]) {
+        id wrapped = TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(payload), ^(__unused id v) {});
+        TIOWireLogBridgeForwarded(wrapped, Send(payload));
+        ((void (^)(id))wrapped)(@{@"success": @YES, @"data": payload, @"echo": payload});
+        if (payload != wide) TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @15, @"payload": payload}}));
+    }
+    NSUInteger first = 9 * 4 - 1;
+    // Point 7: a whole message without one of the usual forms: no envelope, a broken one, a list, a bare text; then an error, whose own text
+    // stays, and a frame that answers a call without a number.
+    NSDictionary *event = @{@"eventType": @"messageReceived", @"message": @{@"businessId": @21, @"payload": caption}};
+    NSMutableData *plain = [NSMutableData new]; PutValue(plain, event);
+    NSMutableData *broken = [Envelope(event) mutableCopy]; PutByte(broken, 0xfe);
+    NSMutableData *error = [NSMutableData new]; PutByte(error, 1); PutValue(error, @"send"); PutValue(error, @"no channel"); PutValue(error, event);
+    for (NSData *d in @[plain, broken, Envelope(@[@"quince", @{@"payload": caption}]), Envelope(@"quince"), error]) TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", d);
+    FlutterMethodCall *noNumber = Send(caption); noNumber.arguments = @{@"payload": caption};
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", noNumber, ^(__unused id v) {}))(caption);
+    // Two numbers that disagree, and one spelled another way, as text.
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"businessId": @11, @"message": @{@"businessId": @21, @"payload": caption, @"title": @"quince"}}));
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"business_id": @"21", @"payload": caption, @"title": @"quince"}));
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"list": @[@{@"businessId": @21, @"title": @"quince"}]}));
+    // Two numbers in one map, each way round: no device frame, whichever of them comes first.
+    for (NSArray *x in @[@[@22, @11], @[@11, @22], @[@9, @21], @[@21, @16]])
+        TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": x[0], @"business_id": x[1], @"payload": caption}}));
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir);
+    assert(r.count == first + 14);
+    int failures = 0;
+    for (NSUInteger i = 0; i < bytes.count; i++) {
+        NSDictionary *shown = @{@"$hidden": @"bytes", @"len": @([(NSData *)bytes[i] length])};
+        NSArray *got = @[r[4 * i][@"arguments"][@"payload"], r[4 * i + 1][@"arguments"][@"payload"], r[4 * i + 2][@"value"][@"data"], r[4 * i + 2][@"value"][@"echo"], r[4 * i + 3][@"value"][@"message"][@"payload"]];
+        for (id one in got) failures += Differs([NSString stringWithFormat:@"unreadable %lu", (unsigned long)i], one, shown);
+    }
+    failures += Differs(@"no envelope", Steady(r[first]), @{@"dir": @"n2d.message", @"channel": @"com.rayneo/sdk/rayneonet", @"codec": @"message", @"data": @{@"$hidden": @"bytes", @"len": @(plain.length)}});
+    failures += Differs(@"broken envelope", r[first + 1][@"data"], @{@"$hidden": @"bytes", @"len": @(broken.length)});
+    failures += Differs(@"bare text", r[first + 3][@"value"], Len(6));
+    assert([r[first + 4][@"code"] isEqual:@"send"] && [r[first + 4][@"message"] isEqual:@"no channel"] && [r[first + 4][@"details"][@"eventType"] isEqual:@"messageReceived"]);
+    failures += Differs(@"number as text", r[first + 8][@"value"][@"title"], Len(6));
+    NSString *file = FileText();
+    for (NSString *t in @[@"quince", HexOf([@"quince" dataUsingEncoding:NSUTF8StringEncoding]), @"113,117,105", [[card base64EncodedStringWithOptions:0] substringToIndex:24], @"sha256", @"$hex"]) if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
+    if (failures) { fprintf(stderr, "unreadable frames: %d faults\n", failures); abort(); }
+}
+// Navigation (business 32) shows its type, its length and its field names, no text and no number. Pieces of a file (17, 18) and the numbers
+// nobody knows show no text. 11 (the log export) stays as it is.
+static void TestOtherBusinesses(void) {
+    NSData *route = Frame(0x26, @"{\"destination_name\":\"quince\",\"latitude\":48.2134,\"distance\":48213,\"simulated\":true,\"stops\":[{\"name\":\"quince\",\"lng\":48.2135}]}", [@"quince" dataUsingEncoding:NSUTF8StringEncoding]), *piece = [@"\n\x10quince, a script" dataUsingEncoding:NSUTF8StringEncoding];
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    for (NSArray *x in @[@[@32, route], @[@17, piece], @[@18, piece], @[@8, piece], @[@10, piece], @[@88, route], @[@11, piece]])
+        TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": x[0], @"payload": x[1], @"msgId": @"m-1"}}));
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == 7);
+    int failures = Differs(@"navigation", r[0][@"value"][@"message"], @{@"businessId": @32, @"msgId": @"m-1", @"payload": @{@"version": @1, @"type": @0x26, @"len": @(route.length), @"data": @{@"$hidden": @"bytes", @"len": @6},
+        @"message": @"{\"destination_name\":\"<redacted len=6>\",\"distance\":\"<hidden number>\",\"latitude\":\"<hidden number>\",\"simulated\":\"<hidden number>\",\"stops\":[{\"lng\":\"<hidden number>\",\"name\":\"<redacted len=6>\"}]}"}});
+    for (NSUInteger i = 1; i < 5; i++) failures += Differs([NSString stringWithFormat:@"business %@", r[i][@"value"][@"message"][@"businessId"]], r[i][@"value"][@"message"][@"payload"], @{@"$hidden": @"bytes", @"len": @(piece.length)});
+    if (!IsFull(r[6][@"value"][@"message"][@"payload"], piece)) { fprintf(stderr, "business 11 not in full\n"); failures++; }
+    NSMutableArray *rest = [r mutableCopy]; [rest removeLastObject];
+    for (NSString *t in @[@"quince", @"48213", @"48.213", HexOf([@"quince" dataUsingEncoding:NSUTF8StringEncoding]), @"sha256"]) if ([Bodies(rest) containsString:t]) { fprintf(stderr, "in the log: %s\n", t.UTF8String); failures++; }
+    if (failures) { fprintf(stderr, "other businesses: %d faults\n", failures); abort(); }
 }
 // Texts that take another way: the main plugin's event channel (captions, proactive AI), the app's log lines on the shared bridge, and the
 // monitoring channel, which sends the question along.
@@ -1336,7 +1466,7 @@ static void TestProtocolBytes(void) {
     NSData *event = Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @9, @"deviceId": @"AA:BB:CC:DD:EE:FF", @"payload": frame, @"note": @"Documents/user_77/x"}});
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", event);
     TIOWireLogNativeToDart(@"rayneo_resource_manager", event);
-    // 5. An undecodable 300-byte buffer on the rayneonet channel: head + hash.
+    // 5. An undecodable 300-byte buffer on the rayneonet channel: it could be any frame, so its length alone.
     NSMutableData *garbage = [frame mutableCopy]; ((uint8_t *)garbage.mutableBytes)[0] = 0xfe;
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", garbage);
     TIOWireLogStop(); TIOWireLogDrainForTest();
@@ -1349,7 +1479,7 @@ static void TestProtocolBytes(void) {
     assert(IsFull(r[6][@"value"][@"message"][@"payload"], frame) && [r[6][@"value"][@"message"][@"note"] isEqualToString:@"Documents/user_<n>/x"]);
     assert([r[6][@"value"][@"message"][@"deviceId"] isEqualToString:@"<redacted len=17>"]);
     assert(IsHead(r[7][@"value"][@"message"][@"payload"], frame));
-    assert([r[8][@"codec"] isEqualToString:@"raw"] && IsHead(r[8][@"data"], garbage));
+    assert([r[8][@"codec"] isEqualToString:@"raw"] && [r[8][@"data"] isEqual:(@{@"$hidden": @"bytes", @"len": @(garbage.length)})]);
 }
 
 // ---- lock records: a "set PIN" is logged as its kind, request number and length, wherever it turns up ----
@@ -2032,7 +2162,7 @@ int main(void) {
         TestPassivity();
         TestOrigin(); TestFlashCopySkipped();
         TestSizeOnly();
-        TestTextNames(); TestTextTraffic(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestOtherTrafficUnchanged();
+        TestTextNames(); TestTextTraffic(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestUnreadableFrames(); TestOtherBusinesses(); TestOtherTrafficUnchanged();
         TestNaming();
         TestBacklogBound();
         TestUnreadObjects();
