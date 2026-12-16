@@ -103,39 +103,55 @@ static BOOL Directory(NSURL *url){struct stat s;return url.isFileURL&&lstat(url.
 @end
 
 /* The recovery backup word (caps bit 17, only in a status reply): the verdict by the installer's own checks (backup_word.c) and
- * the numbers it rests on. "reported" is NO for glasses without the word; the verdict is then "cannot tell". */
+ * the numbers it rests on. "reported" is NO for glasses without the word; the verdict is then "cannot tell". manifest_known and
+ * adopt_known are NO when the glasses could not check: UNSURE does not say which check failed, so it counts against both, and on a
+ * partition without a volume answer an absent file says nothing. The page then claims neither "Not found" nor "Done". */
 static NSDictionary *RuntimeBackup(const TDSample *s){
  enum TDBackupReason reason;enum TDBackupVerdict verdict=td_backup_verdict(s,&reason);const TDBackupWord *b=&s->backup;
  if(!(s->extension_valid&TD_EXT_BACKUP))return @{@"reported":@NO,@"verdict":@(verdict),@"reason":@(reason)};
- return @{@"reported":@YES,@"verdict":@(verdict),@"reason":@(reason),@"flags":@(b->flags),@"items":@(b->items),@"members":@(b->members),@"present":@(b->present),
+ BOOL found=(b->flags&TD_BK_MANIFEST)!=0,checked=!(b->flags&TD_BK_UNSURE)&&(found||(b->flags&TD_BK_VOLUME));
+ return @{@"reported":@YES,@"manifest_known":@(found||checked),@"adopt_known":@(checked||(b->flags&(TD_BK_ADOPT_OWED|TD_BK_ADOPTING))),@"verdict":@(verdict),@"reason":@(reason),@"flags":@(b->flags),@"items":@(b->items),@"members":@(b->members),@"present":@(b->present),
   @"missing":@(b->missing),@"failed":@(b->failed),@"bytes":@(b->bytes),@"free_kib":(b->flags&TD_BK_VOLUME)?@(b->free_kib):NSNull.null,@"total_kib":(b->flags&TD_BK_VOLUME)?@(b->total_kib):NSNull.null,@"ms":@(b->ms)};
 }
 static NSDictionary *RuntimeSample(const TDSample *s){
  NSMutableString *hash=[NSMutableString new];for(unsigned i=0;i<32;i++)[hash appendFormat:@"%02x",s->build_sha[i]];
  NSArray *names=@[@"lv_configured_bytes",@"lv_used_bytes",@"lv_peak_bytes",@"lv_free_bytes",@"lv_largest_free_bytes",@"system_arena_bytes",@"system_used_bytes",@"system_peak_bytes",@"system_free_bytes",@"system_largest_free_bytes",@"instrumented_owned_bytes",@"instrumented_owned_peak_bytes",@"allocation_failures",@"rx_packets",@"rx_bytes",@"rx_max_ms",@"render_submissions",@"render_max_ms",@"errors"];
  NSMutableDictionary *metrics=[NSMutableDictionary new];for(NSUInteger i=0;i<names.count;i++)metrics[names[i]]=(s->valid&(1u<<i))?@(s->values[i]):NSNull.null;
- return @{@"firmware":s->build==TD_BUILD_TMG6?@"TMG6":s->build==TD_BUILD_TMG5?@"TMG5":@"TMG4",@"build":hash,@"caps":@(s->caps),@"nand_total":(s->extension_valid&TD_EXT_NAND)?@(s->nand_total):NSNull.null,@"nand_available":(s->extension_valid&TD_EXT_NAND)?@(s->nand_available):NSNull.null,@"language":(s->extension_valid&TD_EXT_LANGUAGE)?@(s->language):NSNull.null,@"language_source":(s->extension_valid&TD_EXT_LANGUAGE)?@(s->language_source):NSNull.null,@"tile_generation":(s->extension_valid&TD_EXT_TILES)?@(s->tile_generation):NSNull.null,@"detent":@(s->detent),@"settings_flags":@(s->settings_flags),@"metrics":metrics,@"backup":RuntimeBackup(s),@"own_btc":@((s->caps&TD_STATE_OWN_BTC)!=0)};
+ return @{@"firmware":s->build==TD_BUILD_TMG6?@"TMG6":s->build==TD_BUILD_TMG5?@"TMG5":@"TMG4",@"build":hash,@"caps":@(s->caps),@"nand_total":(s->extension_valid&TD_EXT_NAND)?@(s->nand_total):NSNull.null,@"nand_available":(s->extension_valid&TD_EXT_NAND)?@(s->nand_available):NSNull.null,@"language":(s->extension_valid&TD_EXT_LANGUAGE)?@(s->language):NSNull.null,@"language_source":(s->extension_valid&TD_EXT_LANGUAGE)?@(s->language_source):NSNull.null,@"tile_generation":(s->extension_valid&TD_EXT_TILES)?@(s->tile_generation):NSNull.null,@"detent":@(s->detent),@"settings_flags":@(s->settings_flags),@"metrics":metrics,@"own_btc":@((s->caps&TD_STATE_OWN_BTC)!=0)};
 }
 static NSDictionary *RuntimeCalibration(const TDSample *s){
  if(!(s->extension_valid&TD_EXT_CALIBRATION))return @{};
  return @{@"window":@(s->calibration_window),@"state":@(s->calibration_state),@"elapsed_ms":@(s->calibration_elapsed),@"samples":@(s->calibration_samples),@"net":@(s->calibration_net),@"absolute":@(s->calibration_absolute),@"sequence":@(s->calibration_sequence)};
+}
+NSString *TDBackupHeadline(NSDictionary *b){
+ if(!b[@"verdict"])return /*i18n:id*/@"backup.verdict.notChecked";
+ switch([b[@"verdict"]unsignedIntValue]){case TD_BACKUP_COMPLETE:return /*i18n:id*/@"backup.verdict.complete";case TD_BACKUP_INCOMPLETE:return /*i18n:id*/@"backup.verdict.incomplete";
+  case TD_BACKUP_MISSING:return /*i18n:id*/@"backup.verdict.missing";default:return /*i18n:id*/@"backup.verdict.cannotTell";}
 }
 @implementation TDRuntimeSession {
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);NSTimeInterval(^_clock)(void);BOOL(^_send)(TDCommand);
  NSString *_peer,*_state;NSDictionary *_sample,*_calibration;NSNumber *_estimate;
  BOOL _fileBusy,_pending,_holdsLease,_finishRequested,_cancelRequested,_startDeliveryUncertain;TDCommand _command;
  uint32_t _window;NSUInteger _epoch;NSTimeInterval _sentAt,_deadline,_leaseDeadline,_sampleAt;
+ /* The last backup answer, when it came (wall clock, for the page), and whether it still answers the last status question on this
+    connection. _linkLost: the link went down while a question was out, so its answer is from before. */
+ NSDictionary *_backup;NSDate *_backupAt;BOOL _backupCurrent,_linkLost;
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(NSTimeInterval(^)(void))clock send:(BOOL(^)(TDCommand))send{
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_clock=[clock copy];_send=[send copy];_peer=[peer()copy]?:@"";_state=@"idle";_sample=_calibration=@{};}return self;
 }
 - (void)invalidate{
- _pending=NO;_finishRequested=_cancelRequested=NO;_estimate=nil;_state=@"canceled";_calibration=@{};_epoch++;
- if(![_peer isEqual:_peerNow()]){_holdsLease=NO;_startDeliveryUncertain=NO;_sample=@{};_sampleAt=0;}
+ _pending=NO;_finishRequested=_cancelRequested=NO;_estimate=nil;_state=@"canceled";_calibration=@{};_epoch++;_backupCurrent=NO;
+ if(![_peer isEqual:_peerNow()]){_holdsLease=NO;_startDeliveryUncertain=NO;_sample=@{};_sampleAt=0;_backup=nil;_backupAt=nil;}
+}
+- (void)linkChanged:(BOOL)down{_backupCurrent=NO;if(down)_linkLost=YES;}
+- (NSDictionary *)backupAnswer{
+ if(_backupCurrent)return _backup;
+ return [_backup[@"reported"]boolValue]&&_backupAt?@{@"older":@YES,@"read_at":_backupAt}:@{};
 }
 - (BOOL)context{return _peer.length&&[_peer isEqual:_peerNow()]&&_allowed()&&isfinite(_clock());}
 - (BOOL)sendCommand:(TDCommand)q{
- if(![self context]||_pending||_fileBusy)return NO;NSTimeInterval now=_clock();_command=q;_pending=YES;_sentAt=now;_deadline=now+3;NSUInteger epoch=++_epoch;
+ if(![self context]||_pending||_fileBusy)return NO;NSTimeInterval now=_clock();_command=q;_pending=YES;_linkLost=NO;_sentAt=now;_deadline=now+3;NSUInteger epoch=++_epoch;
  _state=q.op==TDQ_STATUS?@"querying":q.op==TDQ_KNOB_START?@"starting":_cancelRequested?@"canceling":@"finishing";
  BOOL sent=_send(q);if(!sent&&_epoch==epoch&&_pending){_pending=NO;_state=@"unavailable";_finishRequested=NO;if(q.op==TDQ_KNOB_START&&!_fileBusy){_holdsLease=NO;_startDeliveryUncertain=NO;}}
  return sent;
@@ -146,7 +162,7 @@ static NSDictionary *RuntimeCalibration(const TDSample *s){
 - (void)poll{
  NSAssert(NSThread.isMainThread,@"main only");NSTimeInterval now=_clock();if(!isfinite(now)||![_peer isEqual:_peerNow()]||!_allowed()){[self invalidate];return;}
  if(_holdsLease&&now>=_leaseDeadline){_holdsLease=NO;_finishRequested=NO;_estimate=nil;if([@[@"starting",@"rotating",@"finishing",@"canceling"]containsObject:_state])_state=@"expired";}
- if(_pending&&(now<_sentAt||now>=_deadline)){_pending=NO;_finishRequested=NO;_estimate=nil;_state=@"unavailable";_epoch++;}
+ if(_pending&&(now<_sentAt||now>=_deadline)){_pending=NO;_finishRequested=NO;_estimate=nil;_state=@"unavailable";_epoch++;_backupCurrent=NO;}
  [self pumpFinish];
 }
 - (BOOL)sampleFresh{NSTimeInterval now=_clock();return _sampleAt>0&&isfinite(now)&&now>=_sampleAt&&now-_sampleAt<=TDGlassesCapsFreshSeconds;}
@@ -171,16 +187,16 @@ static NSDictionary *RuntimeCalibration(const TDSample *s){
 }
 - (NSDictionary *)status{
  [self poll];NSTimeInterval age=_sampleAt?_clock()-_sampleAt:-1;
- return @{@"state":_state,@"sample":_sample?:@{},@"calibration":_calibration?:@{},@"estimate":_estimate?:NSNull.null,@"pending":@(_pending),@"fileBusy":@(_fileBusy),@"holdsLease":@(_holdsLease),@"sampleAge":@(age>=0?age:-1)};
+ return @{@"state":_state,@"sample":_sample?:@{},@"backup":[self backupAnswer],@"calibration":_calibration?:@{},@"estimate":_estimate?:NSNull.null,@"pending":@(_pending),@"fileBusy":@(_fileBusy),@"holdsLease":@(_holdsLease),@"sampleAge":@(age>=0?age:-1)};
 }
-- (BOOL)query{[self poll];if(_pending||_fileBusy||![self context])return NO;uint32_t request=arc4random_uniform(UINT32_MAX-1)+1;return [self sendCommand:(TDCommand){TDQ_STATUS,request,1,0}];}
+- (BOOL)query{[self poll];_backupCurrent=NO;if(_pending||_fileBusy||![self context])return NO;uint32_t request=arc4random_uniform(UINT32_MAX-1)+1;return [self sendCommand:(TDCommand){TDQ_STATUS,request,1,0}];}
 - (BOOL)beginCalibration{
  [self poll];if(_pending||_fileBusy||_holdsLease||![self context])return NO;uint32_t next=arc4random_uniform(UINT32_MAX-1)+1;if(next==_window){next++;if(!next)next=1;}_window=next;_holdsLease=YES;_startDeliveryUncertain=YES;_leaseDeadline=_clock()+30;_finishRequested=_cancelRequested=NO;_estimate=nil;_calibration=@{};
  return [self sendCommand:(TDCommand){TDQ_KNOB_START,_window,1,TK_MAX_LEASE_MS}];
 }
 - (void)finishCalibration{[self poll];if(!_holdsLease)return;_finishRequested=YES;_cancelRequested=NO;[self pumpFinish];}
 - (void)cancelCalibration{[self poll];_estimate=nil;if(!_holdsLease){_state=@"canceled";return;}_finishRequested=_cancelRequested=YES;[self pumpFinish];}
-- (void)transportFailed{_pending=NO;_finishRequested=NO;_estimate=nil;_state=@"unavailable";_epoch++;}
+- (void)transportFailed{_backupCurrent=NO;_pending=NO;_finishRequested=NO;_estimate=nil;_state=@"unavailable";_epoch++;}
 - (BOOL)receive:(NSData *)packet device:(NSString *)device{
  [self poll];TDSample s;if(!_pending||![device isEqual:_peer]||![packet isKindOfClass:NSData.class]||!td_decode(packet.bytes,packet.length,&s)||s.kind==TD_SAMPLE||s.session!=_command.session||s.sequence!=_command.sequence||s.kind!=(_command.op==TDQ_STATUS?TD_STATUS:TD_CALIBRATION))return NO;
  TDCommand command=_command;_pending=NO;_epoch++;
@@ -191,7 +207,7 @@ static NSDictionary *RuntimeCalibration(const TDSample *s){
  _calibration=RuntimeCalibration(&s);
  if(![_calibration[@"window"]isEqual:@(_window)])_estimate=nil;
  if(s.calibration_result!=TK_OK){_state=s.calibration_result==TK_BLOCKED?(command.op==TDQ_STATUS?@"blocked":@"menuRequired"):s.calibration_result==TK_BUSY?@"busy":s.calibration_result==TK_OVERFLOW_RESULT?@"overflow":@"unavailable";_estimate=nil;if(s.calibration_window==_window&&s.calibration_state!=TK_ACTIVE)_holdsLease=NO;return YES;}
- if(command.op==TDQ_STATUS){_sample=RuntimeSample(&s);_sampleAt=_clock();if(_holdsLease&&(s.calibration_window!=_window||s.calibration_state!=TK_ACTIVE))_holdsLease=NO;_state=_holdsLease?@"rotating":@"ready";}
+ if(command.op==TDQ_STATUS){_sample=RuntimeSample(&s);_sampleAt=_clock();_backup=RuntimeBackup(&s);_backupAt=NSDate.date;_backupCurrent=!_linkLost;if(_holdsLease&&(s.calibration_window!=_window||s.calibration_state!=TK_ACTIVE))_holdsLease=NO;_state=_holdsLease?@"rotating":@"ready";}
  else if(s.calibration_state==TK_ACTIVE){_holdsLease=YES;_leaseDeadline=_clock()+(TK_MAX_LEASE_MS-s.calibration_elapsed)/1000.0;_state=_finishRequested?(_cancelRequested?@"canceling":@"finishing"):@"rotating";}
  else{
   _holdsLease=NO;_state=_cancelRequested?@"canceled":s.calibration_state==TK_FINISHED?@"finished":s.calibration_state==TK_EXPIRED?@"expired":s.calibration_state==TK_OVERFLOW?@"overflow":@"canceled";

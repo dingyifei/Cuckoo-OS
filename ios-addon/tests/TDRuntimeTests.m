@@ -67,12 +67,58 @@ static void BackupWord(void){@autoreleasepool{
   if(kind==1){s.extension_valid=TD_EXT_BACKUP;s.backup=(TDBackupWord){.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME,.items=16,.members=7,.present=7,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};}
   if(kind==2){s.extension_valid=TD_EXT_BACKUP;s.backup=(TDBackupWord){.flags=TD_BK_VOLUME,.free_kib=18000,.total_kib=18432,.ms=3};}
   uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w));assert([r receive:[NSData dataWithBytes:w length:sizeof w] device:@"bk"]);
-  NSDictionary *b=r.status[@"sample"][@"backup"];
+  NSDictionary *b=r.status[@"backup"];
   if(kind==0)assert(![b[@"reported"]boolValue]&&[b[@"verdict"]unsignedIntValue]==TD_BACKUP_CANNOT_TELL&&[b[@"reason"]unsignedIntValue]==TD_BKR_NOT_REPORTED&&!b[@"bytes"]);
   if(kind==1)assert([b[@"reported"]boolValue]&&[b[@"verdict"]unsignedIntValue]==TD_BACKUP_COMPLETE&&[b[@"bytes"]unsignedIntValue]==13115972u&&[b[@"total_kib"]unsignedIntValue]==18432&&[b[@"members"]unsignedIntValue]==7);
   if(kind==2)assert([b[@"verdict"]unsignedIntValue]==TD_BACKUP_MISSING&&[b[@"reason"]unsignedIntValue]==TD_BKR_NO_MANIFEST&&[b[@"free_kib"]unsignedIntValue]==18000);
  }
  (void)weak;
+}}
+// A verdict is shown only while it answers the last status question on this connection. Every way out of that leaves "older" and the
+// time, never a verdict or a number; the next answer brings the verdict back.
+static void BackupAge(void){@autoreleasepool{
+ const TDBackupWord whole={.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME,.items=16,.members=7,.present=7,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};
+ for(unsigned way=0;way<11;way++){
+  __block TDCommand sent;__block double now=100;__block BOOL allowed=YES,send=YES;__block NSString *peer=@"age";
+  TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return peer;} allowed:^BOOL{return allowed;} clock:^{return now;} send:^BOOL(TDCommand q){sent=q;return send;}];
+  NSData *(^reply)(unsigned)=^NSData *(unsigned result){TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=TD_CAPS_BACKUP,.detent=TK_DETENT_DEFAULT,.calibration_result=result};
+   if(result==TK_OK){s.extension_valid=TD_EXT_BACKUP;s.backup=whole;}uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w));return [NSData dataWithBytes:w length:sizeof w];};
+  assert(![r.status[@"backup"]count]&&[TDBackupHeadline(r.status[@"backup"])isEqual:@"backup.verdict.notChecked"]);NSDate *before=NSDate.date;
+  assert([r query]&&[r receive:reply(TK_OK) device:@"age"]);assert([r.status[@"backup"][@"verdict"]unsignedIntValue]==TD_BACKUP_COMPLETE);
+  now=160;assert([r.status[@"backup"][@"verdict"]unsignedIntValue]==TD_BACKUP_COMPLETE); // time alone does not end it while the connection stands
+  switch(way){
+   case 0:assert([r query]);break;                                             // asked again, no answer yet
+   case 1:assert([r query]);now=164;break;                                     // no answer in time
+   case 2:assert([r query]&&[r receive:reply(TK_BLOCKED) device:@"age"]);break; // the glasses refused
+   case 3:send=NO;assert(![r query]);break;                                    // could not be sent
+   case 4:r.fileBusy=YES;assert(![r query]);break;                             // refused here: a file is under way
+   case 5:[r transportFailed];break;
+   case 6:[r linkChanged:YES];break;                                           // out of range, a restart
+   case 7:[r linkChanged:NO];break;                                            // back: perhaps restarted or updated
+   case 8:allowed=NO;break;                                                    // an update started, or the app is not in front
+   case 9:[r invalidate];break;                                                // background
+   case 10:assert([r query]);[r linkChanged:YES];assert([r receive:reply(TK_OK) device:@"age"]);break; // the answer is from before the drop
+  }
+  NSDictionary *b=r.status[@"backup"];
+  if(!([b[@"older"]boolValue]&&!b[@"verdict"]&&!b[@"flags"]&&!b[@"present"]&&[b[@"read_at"]timeIntervalSinceDate:before]>=0)){fprintf(stderr,"way %u: %s\n",way,b.description.UTF8String);abort();}
+  assert([TDBackupHeadline(b)isEqual:@"backup.verdict.notChecked"]&&b.count==2); // "older" and the time: nothing else of the old answer can reach the page
+  allowed=send=YES;r.fileBusy=NO;now=200;[r poll];assert([r query]&&[r receive:reply(TK_OK) device:@"age"]&&[r.status[@"backup"][@"verdict"]unsignedIntValue]==TD_BACKUP_COMPLETE);
+  peer=@"other";assert(![r.status[@"backup"]count]); // other glasses inherit nothing, not even the time
+ }
+}}
+// What the detail rows may claim: "Not found" and "Done" only when the glasses could check.
+static void BackupKnown(void){@autoreleasepool{
+ const struct {uint32_t flags;BOOL manifest,adopt;} rows[]={
+  {TD_BK_VOLUME,YES,YES},{0,NO,NO},{TD_BK_UNSURE,NO,NO},{TD_BK_VOLUME|TD_BK_UNSURE,NO,NO},{TD_BK_MANIFEST|TD_BK_VOLUME|TD_BK_UNSURE,YES,NO},
+  {TD_BK_MANIFEST|TD_BK_TOO_BIG,YES,YES},{TD_BK_UNSURE|TD_BK_ADOPTING,NO,YES},{TD_BK_VOLUME|TD_BK_ADOPT_OWED,YES,YES}};
+ for(unsigned i=0;i<sizeof rows/sizeof *rows;i++){
+  __block TDCommand sent;TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return @"kn";} allowed:^BOOL{return YES;} clock:^{return 100.0;} send:^BOOL(TDCommand q){sent=q;return YES;}];assert([r query]);
+  TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=TD_CAPS_BACKUP,.detent=TK_DETENT_DEFAULT,.extension_valid=TD_EXT_BACKUP};
+  s.backup.flags=rows[i].flags;if(rows[i].flags&TD_BK_VOLUME){s.backup.free_kib=5000;s.backup.total_kib=18432;}
+  uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w)&&[r receive:[NSData dataWithBytes:w length:sizeof w] device:@"kn"]);
+  NSDictionary *b=r.status[@"backup"];assert([b[@"manifest_known"]boolValue]==rows[i].manifest&&[b[@"adopt_known"]boolValue]==rows[i].adopt);
+  if(rows[i].flags&TD_BK_UNSURE)assert([TDBackupHeadline(b)isEqual:@"backup.verdict.cannotTell"]); // a fresh answer that is unsure
+ }
 }}
 // Caps bit 18 (this start runs on the embedded Bluetooth controller file) reaches the page as own_btc, alone and with the backup bit, and
 // goes away with the next status without it.
@@ -87,7 +133,7 @@ static void SpareBluetooth(void){@autoreleasepool{
  }
 }}
 int main(void){@autoreleasepool{
- BackupWord();SpareBluetooth();
+ BackupWord();BackupAge();BackupKnown();SpareBluetooth();
  for(unsigned family=4;family<=6;family++){SampleBuild=(family<<16)|1;__block TDCommand q;TDRuntimeSession *check=[[TDRuntimeSession alloc]initWithPeer:^{return @"family";} allowed:^BOOL{return YES;} clock:^{return 100.;} send:^BOOL(TDCommand command){q=command;return YES;}];assert([check query]);assert([check receive:Packet(q,TD_STATUS,0,0,0) device:@"family"]);assert(([check.status[@"sample"][@"firmware"] isEqual:[NSString stringWithFormat:@"TMG%u",family]]));}SampleBuild=TD_BUILD_TMG4;
  RejectedStart();LeaseOrdering();GlassesCaps();
  __block NSString *peer=@"peer-one";__block BOOL allowed=YES;__block double now=100;__block TDCommand sent={0};__block unsigned sends=0;__block __weak TDRuntimeSession *weak=nil;

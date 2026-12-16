@@ -39,12 +39,9 @@ static NSString *Value(id value){return !value||value==NSNull.null?TIOText(@"未
 static NSString *Bytes(id value){return !value||value==NSNull.null?TIOText(@"未测"):[NSByteCountFormatter stringFromByteCount:[value longLongValue] countStyle:NSByteCountFormatterCountStyleMemory];}
 static NSString *RuntimeState(NSString *state){return TIOText([@"tmg4.runtime.state." stringByAppendingString:state?:@"idle"]);}
 /* The recovery backup (caps bit 17). Every line follows the installer's own checks (backup_word.c); see the section footer. */
-static NSString *BackupVerdict(NSDictionary *b){
- if(!b.count)return TIOText(@"未测");
- switch([b[@"verdict"]unsignedIntValue]){case TD_BACKUP_COMPLETE:return TIOText(@"backup.verdict.complete");case TD_BACKUP_INCOMPLETE:return TIOText(@"backup.verdict.incomplete");
-  case TD_BACKUP_MISSING:return TIOText(@"backup.verdict.missing");default:return TIOText(@"backup.verdict.cannotTell");}
-}
+/* "older": an answer to an earlier question, or from before the link changed. Only its time is shown, nothing of what it said. */
 static NSString *BackupReason(NSDictionary *b){
+ if([b[@"older"]boolValue])return RuntimeFormat(/*i18n:id*/@"backup.reason.older",[NSDateFormatter localizedStringFromDate:b[@"read_at"] dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle]);
  if(!b.count)return TIOText(@"backup.reason.notAsked");
  switch([b[@"reason"]unsignedIntValue]){
   case TD_BKR_NONE:return TIOText(@"backup.reason.none");case TD_BKR_NOT_REPORTED:return TIOText(@"backup.reason.notReported");
@@ -55,11 +52,11 @@ static NSString *BackupReason(NSDictionary *b){
   default:return TIOText(@"backup.reason.unsure");}
 }
 static UIColor *BackupColor(NSDictionary *b){
- unsigned v=[b[@"verdict"]unsignedIntValue];if(!b.count)return TIODesignColor(TIODesignColorLabel);
+ unsigned v=[b[@"verdict"]unsignedIntValue];if(!b[@"verdict"])return TIODesignColor(TIODesignColorLabel);
  return v==TD_BACKUP_COMPLETE?TIODesignColor(TIODesignColorStatusOk):v==TD_BACKUP_CANNOT_TELL?TIODesignColor(TIODesignColorStatusWarn):TIODesignColor(TIODesignColorStatusDanger);
 }
-static NSString *BackupManifest(uint32_t f){
- if(!(f&TD_BK_MANIFEST))return TIOText(@"backup.manifest.absent");
+static NSString *BackupManifest(NSDictionary *b,uint32_t f){
+ if(!(f&TD_BK_MANIFEST))return [b[@"manifest_known"]boolValue]?TIOText(@"backup.manifest.absent"):TIOText(@"backup.checkFailed");
  if(f&TD_BK_TOO_BIG)return TIOText(@"backup.manifest.tooBig");
  if(!(f&TD_BK_READ))return TIOText(@"backup.manifest.unreadable");
  if(!(f&TD_BK_ARRAY))return TIOText(@"backup.manifest.notArray");
@@ -107,14 +104,14 @@ static NSString *BackupManifest(uint32_t f){
   else if(p.row==8){c.textLabel.text=TIOText(@"runtime.bluetooth");c.detailTextLabel.text=TIOText(@"runtime.bluetooth.spare");c.detailTextLabel.textColor=TIODesignColor(TIODesignColorStatusWarn);c.accessibilityIdentifier=@"runtime-spare-bluetooth";}
   else{c.textLabel.text=TIOText(@"tmg4.runtime.sync");c.detailTextLabel.text=TIOText(@"tmg4.runtime.syncHint");c.accessibilityIdentifier=@"language-sync";c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);c.accessibilityTraits=UIAccessibilityTraitButton;c.selectionStyle=UITableViewCellSelectionStyleDefault;}
  }else if(p.section==TDSectionBackup){
-  NSDictionary *b=[sample[@"backup"]isKindOfClass:NSDictionary.class]?sample[@"backup"]:@{};BOOL word=[b[@"reported"]boolValue];uint32_t f=[b[@"flags"]unsignedIntValue];
-  NSString *none=b.count?TIOText(@"backup.notReported"):TIOText(@"未测");
-  if(p.row==TDBackupRowVerdict){c.textLabel.text=BackupVerdict(b);c.textLabel.textColor=BackupColor(b);c.textLabel.font=TIODesignFont(TIODesignTextStyleHeadline);c.detailTextLabel.text=BackupReason(b);c.accessibilityIdentifier=@"backup-verdict";}
-  else if(p.row==TDBackupRowManifest){c.textLabel.text=TIOText(@"backup.manifest");c.detailTextLabel.text=word?BackupManifest(f):none;}
+  NSDictionary *b=status[@"backup"];BOOL word=[b[@"reported"]boolValue];uint32_t f=[b[@"flags"]unsignedIntValue];
+  NSString *none=!b[@"verdict"]?TIOText(@"backup.verdict.notChecked"):word&&![b[@"manifest_known"]boolValue]?TIOText(@"backup.checkFailed"):TIOText(@"backup.notReported");
+  if(p.row==TDBackupRowVerdict){c.textLabel.text=TIOText(TDBackupHeadline(b));c.textLabel.textColor=BackupColor(b);c.textLabel.font=TIODesignFont(TIODesignTextStyleHeadline);c.detailTextLabel.text=BackupReason(b);c.accessibilityIdentifier=@"backup-verdict";}
+  else if(p.row==TDBackupRowManifest){c.textLabel.text=TIOText(@"backup.manifest");c.detailTextLabel.text=word?BackupManifest(b,f):none;}
   else if(p.row==TDBackupRowMembers){c.textLabel.text=TIOText(@"backup.members");c.detailTextLabel.text=word&&(f&TD_BK_ARRAY)?RuntimeFormat(/*i18n:id*/@"backup.members.format",[b[@"members"]unsignedIntValue],[b[@"present"]unsignedIntValue],[b[@"missing"]unsignedIntValue],[b[@"failed"]unsignedIntValue]):none;}
   else if(p.row==TDBackupRowSize){c.textLabel.text=TIOText(@"backup.size");c.detailTextLabel.text=word&&(f&TD_BK_ARRAY)?Bytes(b[@"bytes"]):none;}
-  else if(p.row==TDBackupRowAdopt){c.textLabel.text=TIOText(@"backup.adopt");c.detailTextLabel.text=!word?none:(f&TD_BK_ADOPTING)?TIOText(@"backup.adopt.running"):(f&TD_BK_ADOPT_OWED)?TIOText(@"backup.adopt.owed"):TIOText(@"backup.adopt.none");}
-  else{c.textLabel.text=TIOText(@"backup.space");c.detailTextLabel.text=word&&(f&TD_BK_VOLUME)?RuntimeFormat(/*i18n:id*/@"backup.space.format",Bytes(@([b[@"free_kib"]unsignedLongLongValue]*1024)),Bytes(@([b[@"total_kib"]unsignedLongLongValue]*1024))):none;}
+  else if(p.row==TDBackupRowAdopt){c.textLabel.text=TIOText(@"backup.adopt");c.detailTextLabel.text=!word?none:(f&TD_BK_ADOPTING)?TIOText(@"backup.adopt.running"):(f&TD_BK_ADOPT_OWED)?TIOText(@"backup.adopt.owed"):[b[@"adopt_known"]boolValue]?TIOText(@"backup.adopt.none"):TIOText(@"backup.checkFailed");}
+  else{c.textLabel.text=TIOText(@"backup.space");c.detailTextLabel.text=word&&(f&TD_BK_VOLUME)?RuntimeFormat(/*i18n:id*/@"backup.space.format",Bytes(@([b[@"free_kib"]unsignedLongLongValue]*1024)),Bytes(@([b[@"total_kib"]unsignedLongLongValue]*1024))):word?TIOText(@"backup.checkFailed"):none;}
  }else if(p.section==TDSectionCalibration){
   if(p.row==0){c.textLabel.text=TIOText(@"tmg4.knob.state");NSString *state=RuntimeState(status[@"state"]);if(cal[@"state"]&&[@[@"ready",@"querying",@"finished"]containsObject:status[@"state"]]){unsigned value=[cal[@"state"]unsignedIntValue];state=TIOText(value==TK_ACTIVE?@"tmg4.runtime.state.rotating":value==TK_FINISHED?@"tmg4.runtime.state.finished":value==TK_EXPIRED?@"tmg4.runtime.state.expired":value==TK_OVERFLOW?@"tmg4.runtime.state.overflow":@"tmg4.runtime.state.canceled");}c.detailTextLabel.text=cal.count?RuntimeFormat(/*i18n:id*/@"tmg4.knob.progress",state,Value(cal[@"samples"]),Value(cal[@"net"]),Value(cal[@"absolute"])):state;}
   else if(p.row==1){c.textLabel.text=TIOText(@"tmg4.knob.estimate");id value=status[@"estimate"];c.detailTextLabel.text=value&&value!=NSNull.null?RuntimeFormat(/*i18n:id*/@"tmg4.knob.result",value):TIOText(@"tmg4.knob.noEstimate");}
@@ -150,19 +147,26 @@ UIViewController *TDPhoneController(TDPhoneRun *run,TDRuntimeSession *runtime){
 
 #if TIO_UI_PREVIEW
 /* Fixtures: unavailable, normal, active, completed, on older TMG4-style glasses (600 counts); spare-bluetooth, on glasses that
- * started on the embedded Bluetooth controller file. The codec is the real one; only the glasses are
+ * started on the embedded Bluetooth controller file; backup (a complete one) and backup-older (the same, after a link drop). The codec is the real one; only the glasses are
  * simulated. The wheel step fixtures are on the Menu and wheel page (TIOMenuLayoutPreviewController). */
 UIViewController *TDPhonePreviewController(NSString *fixture){
- __block TKState knob={0};__block __weak TDRuntimeSession *weak=nil;BOOL unavailable=[fixture isEqual:@"unavailable"];
+ __block TKState knob={0};__block __weak TDRuntimeSession *weak=nil;BOOL unavailable=[fixture isEqual:@"unavailable"];__block BOOL answered=NO;
  TDRuntimeSession *runtime=[[TDRuntimeSession alloc]initWithPeer:^{return @"preview-runtime";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(TDCommand q){
   weak.fileBusy=YES;if(q.op==TDQ_KNOB_START)knob=(TKState){.window=q.session,.sequence=q.sequence,.start_sequence=q.sequence,.state=TK_ACTIVE,.lease_ms=30000,.elapsed=800,.samples=4,.net=2400,.absolute=2400};
   else if(q.op==TDQ_KNOB_STOP){knob.state=TK_FINISHED;knob.sequence=q.sequence;knob.elapsed=2000;knob.samples=8;knob.net=4800;knob.absolute=4800;}
   TDSample s={.build=TD_BUILD_TMG4,.kind=q.op==TDQ_STATUS?TD_STATUS:TD_CALIBRATION,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_ALL,.detent=TK_DETENT_LEGACY};memset(s.build_sha,0x44,32);
+  if([fixture hasPrefix:@"backup"]){
+   if([fixture isEqual:@"backup-older"]&&answered){weak.fileBusy=NO;return NO;}
+   answered=YES;s.build=TD_BUILD_TMG6;s.caps=TD_CAPS_BACKUP;s.detent=TK_DETENT_DEFAULT;s.extension_valid=TD_EXT_BACKUP;
+   s.backup=(TDBackupWord){.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME,.items=16,.members=7,.present=7,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};
+   uint8_t wire[TD_WIRE_BYTES];if(!td_encode(&s,wire,sizeof wire)){weak.fileBusy=NO;return NO;}[weak receive:[NSData dataWithBytes:wire length:sizeof wire] device:@"preview-runtime"];weak.fileBusy=NO;return YES;
+  }
   if([fixture isEqual:@"spare-bluetooth"]){s.build=TD_BUILD_TMG6;s.caps=TD_CAPS_BACKUP|TD_STATE_OWN_BTC;s.detent=TK_DETENT_DEFAULT;}
   if(!unavailable){s.extension_valid=TD_EXT_NAND|TD_EXT_TILES|TD_EXT_LANGUAGE;s.nand_total=536870912;s.nand_available=268435456;s.tile_generation=7;s.language=TIOGlassesLanguageCode(TIOUILanguage());s.language_source=2;s.settings_flags=3;s.valid=7;s.values[TD_LV_TOTAL]=16777216;s.values[TD_LV_USED]=4194304;s.values[TD_LV_PEAK]=5242880;}
   if(knob.window){s.extension_valid|=TD_EXT_CALIBRATION;s.calibration_state=knob.state;s.calibration_window=knob.window;s.calibration_elapsed=knob.elapsed;s.calibration_samples=knob.samples;s.calibration_net=knob.net;s.calibration_absolute=knob.absolute;s.calibration_sequence=knob.sequence;}
   uint8_t raw[TD_WIRE_BYTES];if(!td_encode(&s,raw,sizeof raw)){weak.fileBusy=NO;return NO;}[weak receive:[NSData dataWithBytes:raw length:sizeof raw] device:@"preview-runtime"];weak.fileBusy=NO;return YES;
  }];weak=runtime;
+ if([fixture isEqual:@"backup-older"]){[runtime query];[runtime linkChanged:YES];}
  if([fixture isEqual:@"completed"]||[fixture isEqual:@"active"]){[runtime beginCalibration];if([fixture isEqual:@"completed"])[runtime finishCalibration];}
  TDPhoneStore *store=[[TDPhoneStore alloc]initWithBuild:TD_BUILD_TMG4 device:@"preview-runtime"];
  NSURL *root=[NSURL fileURLWithPath:[NSTemporaryDirectory()stringByAppendingPathComponent:@"TurboRuntimePreviewReports"] isDirectory:YES];TDPhoneRun *run=[[TDPhoneRun alloc]initWithStore:store root:root clock:^{return NSProcessInfo.processInfo.systemUptime;} sendStart:^BOOL(uint32_t sid,uint32_t lease){(void)sid;(void)lease;return NO;} sendStop:^{}];

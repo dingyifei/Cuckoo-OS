@@ -26,6 +26,8 @@
 
 #include "command.h"
 // One-shot metadata and calibration ownership, independent of periodic samples.
+/* The headline (a strings.jsonl key) for status[@"backup"]: "Not checked" without an answer that counts now, else the verdict. */
+NSString *TDBackupHeadline(NSDictionary *backup);
 @interface TDRuntimeSession:NSObject
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(NSTimeInterval(^)(void))clock send:(BOOL(^)(TDCommand))send;
 - (BOOL)query;
@@ -35,6 +37,11 @@
 - (void)invalidate;
 - (void)poll;
 - (void)transportFailed;
+/* The link went down (YES) or came up (NO), also for the same glasses: they may have restarted or been updated. status[@"backup"] is
+ * then no longer the glasses' answer. It is one only while it answers the last status question on this connection: a new question,
+ * a refused or failed one, a link change and invalidate end that. From then on it holds "older" and "read_at" (NSDate), no verdict;
+ * it is empty when the glasses never reported one. */
+- (void)linkChanged:(BOOL)down;
 // Passive guard: never polls, cancels, or sends a queued command.
 - (BOOL)idleForOTA;
 - (BOOL)receive:(NSData *)packet device:(NSString *)device;

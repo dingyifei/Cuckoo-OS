@@ -15,7 +15,7 @@
 @property(nonatomic,strong) TDPhoneRun *run;
 @property(nonatomic,strong) TDRuntimeSession *runtime;
 @property(nonatomic,strong) NSTimer *timer;
-@property(nonatomic,strong) id backgroundObserver,foregroundObserver;
+@property(nonatomic,strong) id backgroundObserver,foregroundObserver,linkObserver;
 @property(nonatomic,copy) NSDictionary *lastMusic,*lastNavigation;
 @property(nonatomic,strong) TIOGlassesFileTransport *transport;
 @property(nonatomic,copy) NSString *peer,*task,*nativeTask;
@@ -44,8 +44,9 @@
  _timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer){(void)timer;TDDriver *s=weak;if(!s)return;if(s.run.active&&![s.peer isEqual:TIOProtocolDevice()])[s.run stop:@"peer_context_changed"];[s.run poll];[s.runtime poll];}];
  _backgroundObserver=[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak.run event:@"app_background" fields:@{}];[weak.run checkpoint];[weak.runtime invalidate];}];
  _foregroundObserver=[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak.run poll];[weak.runtime poll];[weak.run event:@"app_foreground" fields:@{}];[weak.run checkpoint];}];
+ _linkObserver=[NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak.runtime linkChanged:TIOProtocolLinkState()==TIOProtocolLinkDown];}];
  }return self;}
-- (void)dealloc{[_timer invalidate];if(_backgroundObserver)[NSNotificationCenter.defaultCenter removeObserver:_backgroundObserver];if(_foregroundObserver)[NSNotificationCenter.defaultCenter removeObserver:_foregroundObserver];}
+- (void)dealloc{[_timer invalidate];if(_linkObserver)[NSNotificationCenter.defaultCenter removeObserver:_linkObserver];if(_backgroundObserver)[NSNotificationCenter.defaultCenter removeObserver:_backgroundObserver];if(_foregroundObserver)[NSNotificationCenter.defaultCenter removeObserver:_foregroundObserver];}
 - (BOOL)send:(TDCommand)q{
  if(self.task||![self.peer isEqual:TIOProtocolDevice()]||[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0)return NO;
  uint8_t raw[24];if(!td_command_encode(q,raw,24))return NO;
