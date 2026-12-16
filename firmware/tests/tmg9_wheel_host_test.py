@@ -10,10 +10,11 @@ the real body's run must print no UBSan "runtime error".
 
 On a 1.0.7.22 tree (TD_STOCK_10722 in the base flags) the knob is stock's (port-1 rulings R6 and RD4): the driver slices menu10.c's
 m8_page_up, m8_hook_knob (the entry of stock's knob listener) and m8_hook_wheel (the observer and the page routing), checks in the
-source that the knob passes stock the raw count unscaled and calls fm_sync right after it, and that the wheel hook neither steps nor
-calls stock's wheel, then runs tests/tmg9_wheel_hook_test.c's 1.0.7.22 form on the real bodies. Three knob mutants must fail the same
-checks: fm_sync before stock's step, a doubled count, and the page check dropped; and so must the wheel hook without its look
-at stock's shortcut chooser."""
+source that the knob passes stock the raw count plus only what the fast-turn rule gives (tio_knob_counts, common-v1/knob_fast.h: 0 while
+the turn is slow or the setting is off) and calls fm_sync right after it, and that the wheel hook neither steps nor calls stock's wheel,
+then runs tests/tmg9_wheel_hook_test.c's 1.0.7.22 form on the real bodies. Four mutants must fail the same checks: fm_sync before
+stock's step, a doubled count, a doubled extra, and the page check dropped; and so
+must the wheel hook without its look at stock's shortcut chooser."""
 from pathlib import Path
 import argparse,importlib.util,subprocess,tempfile
 FW=Path(__file__).resolve().parents[1]
@@ -46,7 +47,7 @@ def code(text):
     """Source without comments and strings, so the checks look at code only."""
     import re
     return re.sub(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"',' ',text,flags=re.S)
-KNOB_NEXT='{stock_knob(delta,motion);fm_sync(app);}'
+KNOB_NEXT='stock_knob(delta+more,motion);fm_sync(app);}'
 CHOOSER='  if(m8_page_up(app)&&ptr(stock_chooser(),TIO_STOCK_CHOOSER_COVER))return;\n'
 def main_10722(out,menu,base):
     """1.0.7.22: m8_hook_knob passes stock the raw count and then syncs the grid; m8_hook_wheel only observes and routes pages."""
@@ -58,7 +59,8 @@ def main_10722(out,menu,base):
         return code(subprocess.run(['xcrun','clang','-E','-P',*base,'-I',str(FW/'src'),str(out/name)],check=True,capture_output=True,text=True).stdout)
     k,w=pp('knob_pp.c',knob),pp('wheel_pp.c',wheel)
     assert 'tgr_knob_observe(' in w and 'm8_page_knob(' in w,'the 1.0.7.22 m8_hook_wheel keeps the observer and the page routing'
-    assert k.count('stock_knob(')==2 and k.count('stock_knob(delta,motion)')==2,'m8_hook_knob must hand stock the raw count, unscaled, on both paths'
+    assert k.count('stock_knob(')==2 and k.count('stock_knob(delta,motion)')==1 and k.count('stock_knob(delta+more,motion)')==1,'m8_hook_knob must hand stock the raw count, with the rule\'s extra only over the armed list'
+    assert k.count('more')==2 and k.count('more=tio_knob_counts(delta,')==1,'the extra comes from tio_knob_counts and nothing else'
     assert KNOB_NEXT in knob and k.count('fm_sync(')==1 and KNOB_NEXT in k.replace(' ','').replace('\n',''),'m8_hook_knob must call fm_sync once, right after stock_knob'
     assert 'm8_hook_wheel(app,(int)delta)' in knob and 'm8_page_up(app)' in knob,'m8_hook_knob must route pages through m8_hook_wheel and m8_page_up'
     assert 'stock_wheel(' not in w and 'fm_wheel_step(' not in w and 'TIO_STOCK_MENU_SELECTED' not in w,'on 1.0.7.22 m8_hook_wheel neither steps nor reaches stock'
@@ -68,8 +70,9 @@ def main_10722(out,menu,base):
     print(real.stdout+real.stderr,end='')
     assert real.returncode==0,'the real m8_hook_knob and m8_hook_wheel bodies failed the stock model'
     assert 'runtime error' not in real.stderr,'the real bodies printed a UBSan report'
-    mutants=(('sync first',knob.replace(KNOB_NEXT,'{fm_sync(app);stock_knob(delta,motion);}')),
-             ('doubled count',knob.replace(KNOB_NEXT,'{stock_knob(delta*2,motion);fm_sync(app);}')),
+    mutants=(('sync first',knob.replace(KNOB_NEXT,'fm_sync(app);stock_knob(delta+more,motion);}')),
+             ('doubled count',knob.replace(KNOB_NEXT,'stock_knob(delta*2+more,motion);fm_sync(app);}')),
+             ('doubled extra',knob.replace(KNOB_NEXT,'stock_knob(delta+more*2,motion);fm_sync(app);}')),
              ('no page check',knob.replace('if(!m8_page_up(app))','if(1)')))
     counts=[]
     for name,text in mutants:

@@ -470,12 +470,17 @@ bool m8_hook_launch_id(const char *id){
   t->last_session=sid;bool ok=m8_page_open(ptr(app,TIO_STOCK_MENU_ROOT),sid,&t->page)!=NULL;native_report_activity();trace(31,ok);fm_sync(app);
   return true;
 }
-/* Entry of stock's knob listener (r0 = the raw count, r1 = the menu's motion state, its user word the menu). */
+/* Entry of stock's knob listener (r0 = the raw count, r1 = the menu's motion state, its user word the menu). Stock moves the list, by the raw
+ * count while the turn is slow; a fast turn over a long list gets extra counts on top (knob_fast.h through remote_native.c), in one call, so
+ * stock's own motion, ends and selection stay the only ones. */
+extern int32_t tio_knob_counts(int32_t delta,int index,int count,uint32_t now);
 void m8_hook_knob(int32_t delta,void *motion){
   void *app=(uint8_t *)motion-TIO_STOCK_MENU_MOTION;
   if(ptr(motion,TIO_STOCK_MOTION_USER)!=app||!tail(app)){stock_knob(delta,motion);return;}
   m8_hook_wheel(app,(int)delta);                     /* calibration observer and page routing (step 4b) */
-  if(!m8_page_up(app)){stock_knob(delta,motion);fm_sync(app);}
+  if(!m8_page_up(app)){
+    const int32_t more=tio_knob_counts(delta,(int)*word(app,TIO_STOCK_MENU_SELECTED),(int)*word(motion,TIO_STOCK_MOTION_COUNT),stream_tick());
+    stock_knob(delta+more,motion);fm_sync(app);}
 }
 /* Stock's own rebuild of an armed menu's list (a stored tile order or hide mask changed), and its relabel (the module's
  * language changed). Both are stock functions the menu already runs on its own events. */

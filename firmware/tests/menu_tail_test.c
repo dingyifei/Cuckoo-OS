@@ -186,6 +186,9 @@ static const char *launched;
 bool stock_launch_id(const char *id){stock_calls[S_LAUNCH]++;launched=id;return true;}
 static int32_t knob_delta;static void *knob_motion;
 void stock_knob(int32_t d,void *motion){stock_calls[S_KNOB]++;knob_delta=d;knob_motion=motion;}
+/* The fast-turn extra (global-remote-v1/remote_native.c), scripted; the rule itself is knob_fast_test.c's. */
+static int32_t knob_more;static unsigned knob_asks;static int knob_index,knob_count;
+int32_t tio_knob_counts(int32_t d,int index,int count,uint32_t now){(void)d;(void)now;knob_asks++;knob_index=index;knob_count=count;return knob_more;}
 void stock_rebuild(void *p){assert(p==app);stock_calls[S_REBUILD]++;}
 static uint8_t chooser[16];void *stock_chooser(void){return chooser;}   /* stock's shortcut chooser, never up here */
 void stock_labels(void *p){assert(p==app);stock_calls[S_LABELS]++;}
@@ -389,9 +392,9 @@ static void unarmed_hooks(bool destroyed,bool broken){
   for(unsigned k=0;k<M8_RECORD_TILES;k++){launched=NULL;ONCE(S_LAUNCH,assert(m8_hook_launch_id(m8_record_ids[k])&&launched==m8_record_ids[k]));}
   launched=NULL;ONCE(S_LAUNCH,assert(m8_hook_launch_id(stock_id(0))&&launched==stock_id(0)));
   /* the knob: stock's listener gets the raw count, unscaled, whether or not the motion state's user word names the menu */
-  {uint8_t *motion=app+TIO_STOCK_MENU_MOTION;void *was,*me=app;memcpy(&was,motion+TIO_STOCK_MOTION_USER,sizeof was);
+  {uint8_t *motion=app+TIO_STOCK_MENU_MOTION;void *was,*me=app;memcpy(&was,motion+TIO_STOCK_MOTION_USER,sizeof was);const unsigned asks=knob_asks;knob_more=-37;
    memcpy(motion+TIO_STOCK_MOTION_USER,&me,sizeof me);knob_delta=0;ONCE(S_KNOB,m8_hook_knob(-37,motion));assert(knob_delta==-37&&knob_motion==motion);
-   memcpy(motion+TIO_STOCK_MOTION_USER,&was,sizeof was);knob_delta=0;ONCE(S_KNOB,m8_hook_knob(41,motion));assert(knob_delta==41&&knob_motion==motion);}
+   memcpy(motion+TIO_STOCK_MOTION_USER,&was,sizeof was);knob_delta=0;ONCE(S_KNOB,m8_hook_knob(41,motion));assert(knob_delta==41&&knob_motion==motion&&knob_asks==asks);knob_more=0;}
   /* a rebuild stock starts itself is never held for an unarmed menu */
   SAME(assert(!m8_hook_rebuild_held(app)));
   /* stock's rebuild and relabel are not run for an unarmed menu */
@@ -483,7 +486,10 @@ int main(void){
   {unsigned s=stock_calls[S_LAUNCH];const char *text=record_text(list.begin);assert(m8_hook_launch_id(text)&&stock_calls[S_LAUNCH]==s+1&&launched==text);}
   /* the knob with no module page up: the routing, then stock's listener with the raw count, then the grid's sync */
   {uint8_t *motion=app+TIO_STOCK_MENU_MOTION;void *me=app;memcpy(motion+TIO_STOCK_MOTION_USER,&me,sizeof me);unsigned s=stock_calls[S_KNOB],mc=module_calls;
-   m8_hook_knob(-37,motion);assert(stock_calls[S_KNOB]==s+1&&knob_delta==-37&&knob_motion==motion&&module_calls==mc+1);}
+   m8_hook_knob(-37,motion);assert(stock_calls[S_KNOB]==s+1&&knob_delta==-37&&knob_motion==motion&&module_calls==mc+1);
+   /* a fast turn's extra rides in the same call, asked with stock's selected index and count */
+   knob_more=-74;m8_hook_knob(-37,motion);assert(stock_calls[S_KNOB]==s+2&&knob_delta==-111&&module_calls==mc+2);knob_more=0;
+   assert(knob_index==(int)*word_at(TIO_STOCK_MENU_SELECTED)&&knob_count==(int)*word_at(TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT));}
   /* a rebuild stock starts itself: it runs with no module page up (no line), and is held (trace 151) while one is */
   {unsigned h=holds,l=traces;assert(!m8_hook_rebuild_held(app)&&holds==h+1&&traces==l);
    m8_tail(app)->page=(M8Page *)(void *)&list;assert(m8_hook_rebuild_held(app)&&holds==h+2&&traces==l+1&&trace_event==151&&trace_result==0);
