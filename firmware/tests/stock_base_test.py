@@ -106,9 +106,9 @@ def main():
         assert flags==['-DTD_STOCK_10412=0']+['-DTD_STOCK_%s=%d'%(x.replace('.',''),x==b) for x in DEFINED]+(
             [] if b in DEFINED else ['-DTD_STOCK_%s=1'%b.replace('.','')]),flags
     refused(lambda:build.stock_defines('1.0.5.6'),'defines of an unknown base')
-    # 1.0.7.22 has no phone release: a tree on it must be emuOnly. Its AP cap is its own (the 1.0.6.11 module does not fit
+    # 1.0.7.22 is a phone release base, so a tree on it need not be emuOnly, and may. Its AP cap is its own (the 1.0.6.11 module does not fit
     # under 9,600,000 there), and it stays below the AP partition less the 8-byte trailer.
-    refused(lambda:build.emu_only({'stockBase':'1.0.7.22'}),'a 1.0.7.22 tree that is not emuOnly','emuOnly:')
+    assert build.emu_only({'stockBase':'1.0.7.22'}) is False
     assert build.emu_only({'stockBase':'1.0.7.22','emuOnly':True}) is True
     assert [build.ap_cap(b) for b in BASES]==[9_600_000]*3+[10_240_000] and set(build.STARTUP_DESCRIPTORS)==set(BASES)
     assert build.PARTITION_END-build.FLASH==10_420_224-8 and build.ap_cap('1.0.7.22')<build.PARTITION_END-build.FLASH
@@ -161,7 +161,7 @@ def main():
         files[b],rows=build.safe_zip(paths[b],pins[b],b)
         shape=build.package_shape(b);n=len(names[b])
         assert shape['base']==b and sorted(shape['payloads'])==names[b] and (shape['manifestRows'],shape['archiveEntries'],shape['unchangedPayloads'])==(n,n+1,n-1),(b,shape)
-        assert (shape['container'],shape['phoneRelease'])==(('canonical-members',True) if b=='1.0.6.11' else ('official',b!='1.0.7.22')),(b,shape)
+        assert (shape['container'],shape['phoneRelease'])==(('canonical-members',True) if b=='1.0.6.11' else ('official',True)),(b,shape)
         assert sorted(files[b])==sorted(names[b]+['OtaFileInfo.json']) and sorted(r['Name'] for r in rows)==names[b],b
         cores=build.core_identity(files[b],b)
         assert cores['buildVer']==b.rsplit('.',1)[1];revs.add(cores['revInfo'])

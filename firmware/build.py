@@ -74,9 +74,9 @@ STOCK_SHAPES = {
     '1.0.6.11': {'payloads': _PAYLOADS_10611,
                  'container': 'canonical-members', 'phoneRelease': True,
                  'stockZIPPath': ('inputs', 'tmg12-emu/stock/Strix-OS-1.0.6.11-members-canonical.zip')},
-    # 1.0.7.22: the official ZIP, kept outside the repository (pinned in tools/stock_zip.py OFFICIAL). Emulator only
-    # until the owner makes it a phone release base, so a tree on it must set emuOnly.
-    '1.0.7.22': {'payloads': _PAYLOADS_10722, 'container': 'official', 'phoneRelease': False,
+    # 1.0.7.22: the official ZIP, kept outside the repository (pinned in tools/stock_zip.py OFFICIAL). Emulator only until the
+    # owner made it a phone release base (the date and words are in the commit); that allows a candidate, no flash and no release.
+    '1.0.7.22': {'payloads': _PAYLOADS_10722, 'container': 'official', 'phoneRelease': True,
                  'stockZIPPath': ('inputs', 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip')}}
 EMU_NOTICE = 'EMULATOR ONLY - NOT FOR DEVICE'
 
