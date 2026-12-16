@@ -167,6 +167,18 @@ int main(void){@autoreleasepool{
 
  // The largest position a packet may carry, on a song whose length is not known.
  Publish(@"Endless",86399900,0,YES);CHECK(Sent()==TM_LEAD_POSITION_MAX_MS);
+ // The lens stops the position at the song's length, so an unknown one goes out as the largest (music-lead shows the lens with both).
+ CHECK([Packet[@"duration"] isEqual:@(TM_LEAD_POSITION_MAX_MS)]&&player.duration==0);
+ // Without a length and at rate 0 (a stream without an elapsed time) the position stands while the packet says playing: it is the length too,
+ // so the lens doesn't count on. A change of the rate alone goes out at once. Paused, the lens doesn't count: the largest length again.
+ void(^stream)(BOOL,double,uint32_t)=^(BOOL playing,double rate,uint32_t position){
+  Now=@{@"title":@"Stream",@"artist":@"Artist",@"album":@"",@"playing":@(playing),@"progress_ms":@(position),@"duration_ms":@0,@"rate":@(rate)};
+  [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];};
+ stream(YES,0,0);CHECK(Sent()==2500&&[Packet[@"duration"] isEqual:@2500]&&[Packet[@"playing"] boolValue]);
+ at=Count();stream(YES,1,0);CHECK(Only(at,0,1)&&Sent()==2500&&[Packet[@"duration"] isEqual:@(TM_LEAD_POSITION_MAX_MS)]);
+ stream(YES,0,0);CHECK(Only(at,0,2)&&[Packet[@"duration"] isEqual:@2500]);
+ stream(NO,0,120000);CHECK(Only(at,0,3)&&Sent()==122500&&[Packet[@"duration"] isEqual:@(TM_LEAD_POSITION_MAX_MS)]);
+ Publish(@"Known",1000,180000,YES);CHECK([Packet[@"duration"] isEqual:@180000]);
 
  [defaults removePersistentDomainForName:domain];
  if(Failed){fprintf(stderr,"music-lead-player: %u of %u checks failed\n",Failed,Checks);return 1;}

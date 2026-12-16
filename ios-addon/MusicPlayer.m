@@ -83,7 +83,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    TMPlayer *s=weak;if(!s)return @{};
    return @{@"title":s->_state?TMPlayerString(s->_state[@"title"]):TIOText(@"music.anyApp.idleTitle"),
             @"artist":s->_state?TMPlayerString(s->_state[@"artist"]):TIOText(@"music.anyApp.idleArtist"),
-            @"position":@(s.lensPosition),@"duration":@((uint32_t)(s.duration*1000)),
+            @"position":@(s.lensPosition),@"duration":@(s.lensDuration),
             @"playing":@(s.playing),@"mode":@(s.mode),@"request":@(s->_request)};
   };
   _bridge.command=^(NSDictionary *q){
@@ -174,6 +174,15 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 // The position as the lens gets it, in OPEN and CLOCK alike. Only the bridge's snapshot reads it: the phone's page, the keys and the
 // check for a clock that ran off (TMClockDrifted) go by self.position, the song's own.
 - (uint32_t)lensPosition{return TMLeadPosition((uint32_t)(self.position*1000),self.leadsLyrics?(uint32_t)self.lyricsLead:0);}
+// A song without a length that plays at rate 0: a stream that gives no elapsed time either (media_parse.c tmp_apply). Its position stands.
+static BOOL Standing(NSDictionary *song){return [song[@"playing"] boolValue]&&![song[@"duration_ms"] unsignedIntValue]&&[song[@"rate"] doubleValue]==0;}
+// The length as the lens gets it. The lens draws no length; it only stops the position there (music.c tm_position). A song whose app
+// gives no length (0) would stand at 0 for good and its lyrics with it, so it gets the largest length a packet may carry. While its position
+// stands, the length is that position: the lens counts on from every packet that says playing, and would run ahead and jump back.
+- (uint32_t)lensDuration{
+ uint32_t ms=(uint32_t)(self.duration*1000);if(!_fromGlasses||ms)return ms;
+ return Standing(_state)?self.lensPosition:TM_LEAD_POSITION_MAX_MS;
+}
 - (void)setCovers:(BOOL)value{[NSUserDefaults.standardUserDefaults setBool:value forKey:TMMusicCoversKey];[self syncCoverPreference];}
 - (NSArray *)idleLyrics{return @[@{@"ms":@0,@"text":TIOText(@"music.anyApp.idleArtist")}];}
 - (void)invalidateRequests{
@@ -274,7 +283,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  NSString *track=[@"glasses:" stringByAppendingString:TMPlayerTrackKey(state)];
  uint32_t oldDuration=[_state[@"duration_ms"] unsignedIntValue];BOOL refined=duration!=oldDuration;
  BOOL changed=![track isEqual:_trackID]||(refined&&(!oldDuration||fabs((double)duration-oldDuration)>2000));
- BOOL drifted=refined||TMClockDrifted(_sample,cur);
+ BOOL drifted=refined||Standing(state)!=Standing(_state)||TMClockDrifted(_sample,cur);
  if(changed)[self beginTrack:track];
  _fromGlasses=YES;_sample=cur;_state=state;_fetchedAt=at;_status=playing?TIOText(@"music.status.playing"):TIOText(@"music.status.paused");
  [self fetchGlassesLyrics];

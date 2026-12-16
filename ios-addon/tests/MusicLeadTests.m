@@ -63,6 +63,12 @@ int main(void){@autoreleasepool{
  const uint32_t start[]={0,1000,2500,6000},end[]={0,9000,10500};
  CHECK(Show(&position,++gen,start,4,0,TMLeadPosition(0,3000),200000,NO)&&tm_line(&position,0)==2);
  CHECK(Show(&position,++gen,end,3,0,TMLeadPosition(9500,3000),10000,NO)&&tm_line(&position,0)==1);
+ // A song of unknown length: with length 0 the lens stands at the first line for good; with the largest length it moves.
+ const uint32_t unknown[]={0,5000};
+ CHECK(Show(&position,++gen,unknown,2,0,1000,0,YES)&&tm_position(&position,9000)==0&&tm_line(&position,9000)==0);
+ CHECK(Show(&position,++gen,unknown,2,0,1000,TM_LEAD_POSITION_MAX_MS,YES)&&tm_position(&position,9000)==10000&&tm_line(&position,9000)==1);
+ // With the position as the length it stands there, however long the packet says playing.
+ CHECK(Show(&position,++gen,unknown,2,0,1000,1000,YES)&&tm_position(&position,20000)==1000&&tm_line(&position,20000)==0);
  if(Failed){fprintf(stderr,"music-lead: %u of %u checks failed\n",Failed,Checks);return 1;}
  printf("music-lead: PASS (%u checks)\n",Checks);
 }return 0;}
