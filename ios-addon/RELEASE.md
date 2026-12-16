@@ -30,7 +30,7 @@ C39 is C38 with:
 - **Not yet tried on glasses:** the spare Bluetooth file, the flash copy and the recovery backup status.
 - **The main firmware is 646,912 bytes larger than TMG25's.** No firmware of that size is known to have started on these glasses.
 - **Make no voice recording while a copy runs,** and no Lifelog recording or call either. Nobody has tried it, and neither the phone nor the glasses check for it.
-- **The copy does not run while the wire log records,** and it stops when recording starts. So no wire log shows a copy. If a copy stops, take a screenshot of the Flash copy page. It shows the reason only until the app closes or a new copy starts. **[ONLY WITH c39(19), commit 6448b01a; otherwise delete this bracket: The copied files keep the reason too, in `manifest.json`, until the next run starts, and the computer tool prints it as "last stop".]**
+- **The copy does not run while the wire log records,** and it stops when recording starts. So no wire log shows a copy. If a copy stops, take a screenshot of the Flash copy page. It shows the reason only until the app closes or a new copy starts. The copied files keep the reason too, in `manifest.json`, until the next run starts, and the computer tool prints it as "last stop".
 - **The copy needs the app in front and the glasses connected.** If either goes, it stops and waits for your tap. After two disconnects in a row it stays off until you switch it on again.
 - **The glasses refuse a copy** in the first 5 minutes after a start, while they are locked, not paired or updating, below 20 % without a charger, above 40 °C, and when a battery temperature cannot be read.
 - **How long a copy takes on glasses is not known.** Two short log transfers suggest 9 to 10 minutes without personal data and 23 to 26 minutes with it, plus the time for reading and pauses. On a slow link it can take hours.
@@ -480,7 +480,7 @@ Install the C34 wire-log IPA (table above, `3850efa8…`) over the app (never de
 **A. The teleprompter with documents (first, before anything else).** Keep at least two documents in the RayNeo app's teleprompter, one of them in Chinese if you have one.
 
 1. **Before the flash, glasses still on TMG21.** Connect. The glasses must stay up for at least two minutes: the hold is what keeps them up. The status line on Home's card says that teleprompter documents are not sent. The wire log shows `list.hold` lines with verdict `tmg21` and `hold`, and no `release`. Then, still connected, edit one document on the phone and add a short new one: the glasses stay up (the hold keeps these pushes too). If the glasses restart at any point here, stop: the hold failed; flash nothing and send the wire log.
-2. **Flash TMG22 from C34** as in [OTA.md](OTA.md), with TMG22 in place of TMG20 and C34 in place of C31. Same wizard, same checks; record the flash. (If the glasses are on TMG20, the hold releases at once; flash TMG22 the same way.)
+2. **Flash TMG22 from C34** as in [OTA.md](OTA.md) at the tag `app/c34`, with TMG22 in place of TMG20 and C34 in place of C31. Same wizard, same checks; record the flash. (If the glasses are on TMG20, the hold releases at once; flash TMG22 the same way.)
 3. **After the flash.** Turbo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG22 identity (`97776628…`) under `TMG6`. The wire log shows verdict `safe`, then `release` for each kept chunk. The notice is gone.
 4. **Stay connected for five minutes** with the documents in place: no restart, no slowdown. Disconnect and reconnect twice (Bluetooth off and on, on the iPhone): no restart.
 5. **Open the teleprompter on the glasses.** The list shows both documents, each with its title, date and preview, all in 12 px pixel text (titles at 2×).
@@ -719,7 +719,7 @@ Still unproven until this part runs: whether Playback keeps the car off its voic
 **C. Only if the owner chooses: flash TMG21 and look at the font.** Replaced by C34's device check, which flashes TMG22: do not flash TMG21.
 
 1. **Before the flash.** Turbo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG20 build identity (`43da81aa…`, table above) under `TMG6`.
-2. **Flash TMG21 from C33** as in [OTA.md](OTA.md), with TMG21 in place of TMG20 and C33 in place of C31 (OTA.md's steps already name C33's screens). Same wizard, same checks; record the flash.
+2. **Flash TMG21 from C33** as in [OTA.md](OTA.md) at the tag `app/c34`, with TMG21 in place of TMG20 and C33 in place of C31 (OTA.md's steps already name C33's screens). Same wizard, same checks; record the flash.
 3. **After the flash.** The same row shows the TMG21 build identity (`513d497d…`) under `TMG6`, the status format's name, which TMG20 shows too. If it still shows `43da81aa…`, TMG21 is not on the glasses. If it shows `513d497d…` but no 20 px text is pixel text, the shim did not run (or stock's own pixel font failed at init, which skips it): take the way back and do not test further.
 4. **Boot and stability.** The glasses boot. The menu, a notification, subtitles (Live Captions) and the teleprompter open without a restart or hang. The teleprompter and notification cards were not reached in the emulator, so this is their first run.
 5. **Legibility.** 12 px pixel text where 20 px text was, next to stock 18 px text, and 24 px titles at 2×. Is an 11 × 11 hanzi readable on the lens? How do the 1 bpp edges sit next to anti-aliased text? Is the line height right in layouts made for 20 px?
@@ -728,7 +728,7 @@ Still unproven until this part runs: whether Playback keeps the car off its voic
 
 ### Way back (C33 + TMG21)
 
-- **C31 + TMG20.** Install the C31 wire-log IPA (C31's table, `423a9aea…`) over the app. If the glasses are still on TMG20, that is all. If TMG21 was flashed, flash TMG20 from C31 as in [OTA.md](OTA.md). C33 cannot flash TMG20 (it carries only TMG21 and stock).
+- **C31 + TMG20.** Install the C31 wire-log IPA (C31's table, `423a9aea…`) over the app. If the glasses are still on TMG20, that is all. If TMG21 was flashed, flash TMG20 from C31 as in [OTA.md](OTA.md) at the tag `app/c34`. C33 cannot flash TMG20 (it carries only TMG21 and stock).
 - **Stock Strix OS 1.0.6.11, from C33.** Pick it in the wizard.
 
 ## Superseded candidate: C32 (never installed)

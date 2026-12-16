@@ -222,7 +222,7 @@ The wire log records the traffic between the RayNeo app's Dart layer and its nat
 - Glasses protocol frames are kept in full. Other byte fields keep only their length, SHA-256 and first 32 bytes. Credential-like values and device, account and user IDs are replaced before writing. Notification, caption and speech text is kept, so treat the files as private.
 - **Known limit: device IDs can still be in a file.** An ID is recognised by its name (`deviceId`, `device-id=`, `id`, `identifier = …`). One that stands alone in a text ("connected to <ID> now") or inside a glasses frame has no name to go by and stays. Remove such IDs by hand before you share a file.
 - Open Cuckoo › Settings › Developer › Wire log and switch on "Record channel traffic" to start it; it asks each time you switch it on, with what the file holds, and starts on "Record". "Start recording at launch" is off by default and asks the same way.
-- Files go to `Documents/turbo-wirelog/wirelog-<UTC time>.jsonl`, 20 MB per file and 200 MB in all; the oldest are dropped first. Use **Export logs** to share them.
+- Files go to `Documents/turbo-wirelog/wirelog-<UTC time>.jsonl`, 20 MB per file and 200 MB in all; the oldest are dropped first. Use **Export logs** to share them. They can hold device identifiers and message contents: share them only privately with the developer, never in a public issue.
 
 Tests: the `wire-log` group.
 
