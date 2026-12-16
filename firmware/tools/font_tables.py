@@ -2,8 +2,8 @@
 """Generate src/font-v1/font_tables.inc: the font test's 1 bpp LVGL fmt_txt tables, from Fusion Pixel 12px Mono.
 
 Font test 1 (TMG21, a private experiment) draws the 20 px and 24 px default-chain text from two chained tables per size,
-Latin first and then CJK, ahead of stock Roboto (src/font-v1/font_test.c). This tool writes the four chained tables,
-the clock tables, the board's 24 px and 48 px icon tables, their lv_font_t templates and the in-image notice, copies the font's licence
+Latin first and then CJK, ahead of stock Roboto (src/font-v1/font_test.c). This tool writes the two chained tables (12 px;
+the 24 px fonts use the same two, doubled when they are drawn), the clock tables, the board's 24 px and 48 px icon tables, their lv_font_t templates and the in-image notice, copies the font's licence
 texts next to them, and writes src/board-emu-v2/tb_icons.h (the icon and mark code points). Host only; standard library
 only; never connects to a device.
 
@@ -27,13 +27,14 @@ and in the tree, pinned by SHA-256 below (ICONS_SHA256):
 Tables:
   lat12  from the latin file: ASCII 0x20..0x7E, Latin-1 0xA0..0xFF (the font has no U+00AD) and the eight General
          Punctuation forms the latin file draws 6 px wide: U+2018 2019 201C 201D 2024 2025 2026 2027 (U+00B7 is in
-         Latin-1). 198 Latin glyphs, 4 cmaps. TMG23 (R1): lat12, lat24, cjk12 and cjk24 are byte for byte fw/tmg22's
+         Latin-1). 198 Latin glyphs, 4 cmaps. TMG23 (R1): lat12 and cjk12 are byte for byte fw/tmg22's
          (tests/font_tables_test.py compares them with the tag's file); the board's icons and marks are in tbi24 only.
   cjk12  from the zh_hans file: the target set of survey 05 = the 3,500 list, ASCII, ASCII punctuation, GB2312 row 1
          (the gb2312 codec at A1A1..A1FE) and U+FF01..FF5E: 3,781 code points, of which the font has 3,750. Code points
          it lacks are left out and fall through to the stock chain.
-  lat24, cjk24  the same glyphs doubled (expanded(t, 2)): each pixel a 2x2 block; box, offsets and advance x2; line
-         height 24, base 4.
+  lat24, cjk24  no tables, only the lv_font_t templates of the 24 px fonts (line height 24, base 4) over lat12 and
+         cjk12: font_test.c doubles box, offsets, advance and pixels when it draws. Through TMG26 both were stored
+         tables, the same glyphs doubled (expanded(t, 2)); --stored24 still writes those, as the tests' reference.
   clk72  the lat12 glyphs '0'..'9' and ':' expanded six times (expanded(t, 6)): each pixel a 6x6 block; box, offsets
          and advance x6; line height 72, base 12. Digit box 30x48, colon box 6x36 (ofs_x 12), advance 36. With
          CLOCK_PLAIN_ZERO (default, the owner's decision for clock digits only), its '0' is clock-digits.txt's
@@ -404,7 +405,8 @@ def build_table(glyphs, codes, scale):
     return bytes(bitmap), words, cmaps_for(codes)
 
 
-def tables():
+def tables(chain_scales=(1,)):
+    """The tables in file order. chain_scales (1, 2) adds the stored form of lat24 and cjk24 (stored24())."""
     members, licences, hanzi = load_inputs(inputs_dir(ARGS.inputs))
     lat, lat_props = parse_bdf(members['fusion-pixel-12px-monospaced-latin.bdf'])
     zh, zh_props = parse_bdf(members['fusion-pixel-12px-monospaced-zh_hans.bdf'])
@@ -434,13 +436,15 @@ def tables():
     base = lat_props['FONT_DESCENT']
     under = (lat_props['UNDERLINE_POSITION'], lat_props['UNDERLINE_THICKNESS'])
     out = []
-    for name, glyphs, codes, scales in (('lat', lat, lat_codes, (1, 2)), ('cjk', zh, cjk_codes, (1, 2)),
+    for name, glyphs, codes, scales in (('lat', lat, lat_codes, chain_scales), ('cjk', zh, cjk_codes, chain_scales),
                                         ('clk', clock if CLOCK_SCALE in PLAIN_ZERO_SCALES else lat, list(CLOCK_CODES),
                                          (CLOCK_SCALE,)),
                                         ('ico', lat_icons, icon_codes, (ICON48_SCALE,))):
         for scale in scales:
             out.append(dict(name='%s%d' % (name, 12 * scale), codes=codes, line=line * scale, base=base * scale,
                             under=(under[0] * scale, under[1] * scale), table=build_table(glyphs, codes, scale)))
+            if name in ('lat', 'cjk') and scale == 1:
+                out[-1]['twice'] = dict(name=name + '24', line=2 * line, base=2 * base, under=(2 * under[0], 2 * under[1]))
     # Board stage 3b: the clock tables, appended after ico48, so the tables before them stay byte for byte. The pixel
     # tables take the plain zero exactly as clk72 does (the `clock` glyphs follow CLOCK_PLAIN_ZERO).
     for scale in CLOCK_SCALES:
@@ -505,13 +509,22 @@ def render_table(d):
     return ''.join(t)
 
 
+def render_twice(d):
+    """The 24 px font template that shares a 12 px table; font_test.c's x2 callbacks do the doubling."""
+    w = d['twice']
+    return ('\n/* %s: the %s table, every measure and pixel doubled by font_test.c when it is drawn; line height %d, base '
+            'line %d */\nstatic const TFTFont tft_%s_font = TFT_FONT(&tft_%s_dsc, %d, %d, %d, %d);\n' % (
+                w['name'], d['name'], w['line'], w['base'], w['name'], d['name'], w['line'], w['base'], w['under'][0],
+                w['under'][1]))
+
+
 def render(ts):
     t = ['/* Generated by tools/font_tables.py; do not edit. Font test 1 (TMG21, a private experiment).\n',
          ' * Font Software: Fusion Pixel Font 12px Mono, release 2026.11.10 (latin and zh_hans BDF files),\n',
          ' * Copyright (c) 2022, TakWolf (https://takwolf.com), with glyphs from Ark Pixel Font, Cubic 11 and Galmuri.\n',
          ' * Licensed under the SIL Open Font License, Version 1.1; the licence texts are in LICENSES/ next to this file.\n',
-         ' * This file is a Modified Version of the Font Software (a subset converted to 1 bpp tables, doubled for 24 px,\n',
-         ' * digits and colon two, four, six and eight times for clocks%s, 46 TurboIO pixel icons added\n' % (
+         ' * This file is a Modified Version of the Font Software (a subset converted to 1 bpp tables, doubled for 24 px\n',
+         ' * when drawn, digits and colon two, four, six and eight times for clocks%s, 46 TurboIO pixel icons added\n' % (
              ' with a redrawn plain zero' if CLOCK_PLAIN_ZERO else ''),
          ' * at U+E000..U+E02D twice and four times in board-only icon tables, and 6 marks at U+E02E..U+E033 in the 24 px\n',
          ' * one). It is named turbo-px12 here and is not the original font. The segment and dot-matrix clock tables\n',
@@ -521,6 +534,8 @@ def render(ts):
          'TFT_NOTICE("%s");\n' % notice()]
     for d in ts:
         t.append(render_table(d))
+        if 'twice' in d:
+            t.append(render_twice(d))
     t.append('#endif\n')
     return ''.join(t)
 
@@ -529,7 +544,7 @@ def stored24():
     """{name: C text} of lat24 and cjk24 as stored tables: the lat12 and cjk12 glyphs, each pixel a 2 x 2 block, as
     font_tables.inc held them from TMG21 on. The tests compare the text drawn at 24 px with these tables."""
     out = {}
-    for d in tables()[0]:
+    for d in tables((1, 2))[0]:
         if d['name'] in ('lat24', 'cjk24'):
             out[d['name']] = render_table(d)
     return out
@@ -568,6 +583,9 @@ def sizes(ts):
         total += n
         print('%-6s glyphs %4d  bitmap %7d  glyph_dsc %6d  lists %5d  cmaps %2d  total %7d' % (
             d['name'], len(d['codes']), len(bitmap), 4 * len(words), lists, len(cmaps), n))
+        if 'twice' in d:
+            total += 0x24
+            print('%-6s uses the %s table; its template %d' % (d['twice']['name'], d['name'], 0x24))
     print('all tables %d B (before alignment)' % total)
 
 

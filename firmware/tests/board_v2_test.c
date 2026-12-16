@@ -195,7 +195,7 @@ __attribute__((unused)) static uint64_t tree_sig(const Obj *o, uint64_t h) {
   for (uint16_t i = 0; i < o->n; i++) h = tree_sig(o->kids[i], h);
   return h;
 }
-/* Fonts: menu_font(24,0) is the TMG22 node font (lat24, then cjk24); menu_font(48,0) a stock vector font (not drawn here). */
+/* Fonts: menu_font(24,0) is the module's 24 px node font (lat24, then cjk24: the 12 px tables, drawn doubled); menu_font(48,0) a stock vector font (not drawn here). */
 static TFTFont font24[2], font48;
 static int fail_create, fail_add_event, fail_heap, fail_font, fail_font24;
 void *tio_lv_obj_create_ex(void *p, uint32_t f) { (void)f; return fail_create ? NULL : new_obj(p, K_BOX); }
@@ -662,13 +662,17 @@ static void draw_label(const Obj *o, int ox, int oy) {
     const TFTFont *src = NULL;
     const uint32_t *gd = f ? glyph_of(f, cp, &src) : NULL;
     if (!gd) { printf("render: U+%04X not in the tables (label \"%s\")\n", cp, o->text); fails++; continue; }
-    uint32_t bi = gd[0] & 0xfffffu, adv = (gd[0] >> 20) / 16u;
-    int bw = (int)(gd[1] & 255u), bh = (int)(gd[1] >> 8 & 255u), gx = (int8_t)(gd[1] >> 16), gy = (int8_t)(gd[1] >> 24);
+    /* The 24 px text fonts use the 12 px tables and draw every measure and pixel twice as large (font-v1's doubling
+     * callbacks, tests/font_double_test.c); every other font here is drawn as it is stored. */
+    int by = src == &font24[0] || src == &font24[1] ? 2 : 1;
+    uint32_t bi = gd[0] & 0xfffffu, adv = (gd[0] >> 20) / 16u * (uint32_t)by;
+    int sw = (int)(gd[1] & 255u), bw = sw * by, bh = (int)(gd[1] >> 8 & 255u) * by;
+    int gx = (int8_t)(gd[1] >> 16) * by, gy = (int8_t)(gd[1] >> 24) * by;
     const uint8_t *bits = (const uint8_t *)((const TFTDsc *)src->dsc)->glyph_bitmap + bi;
     int y0 = top + (int)(f->line_height - f->base_line) - bh - gy;
     for (int r = 0; r < bh; r++)
       for (int c = 0; c < bw; c++) {
-        unsigned k = (unsigned)(r * bw + c);
+        unsigned k = (unsigned)(r / by * sw + c / by);
         if (!(bits[k / 8] >> (7 - k % 8) & 1u)) continue;
         int px = pen + gx + c, py = y0 + r;
         if (px < ox + o->x || px >= ox + o->x + o->w || py < top || py >= top + o->h) continue;   /* the label clips */

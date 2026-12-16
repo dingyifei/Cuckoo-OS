@@ -68,7 +68,43 @@ typedef struct {
   uint16_t bits;
 } TFTDsc;
 
+/* What the module's 24 px callbacks (font_test.c tft_glyph_dsc_x2, tft_glyph_bitmap_x2) write and read besides the font:
+   the glyph descriptor a font's descriptor callback fills, and the draw buffer LVGL makes for the glyph. Many stock
+   functions read both; the readers that matter here, read on 1.0.7.22 (decomp drain-20261215/features/text24/RESULT.md):
+   the letter placement and the draw buffer reshape in LVGL's label code, the fmt_txt callbacks, and the GPU's letter
+   callback. */
+#define TFT_ABI_GLYPH_OUT_FONT 0x0u     /* the font that answered: the chain walk writes it; a wrapper font puts its own base font there before it calls the base's bitmap callback */
+#define TFT_ABI_GLYPH_OUT_ADV_W 0x4u    /* whole px, u16 */
+#define TFT_ABI_GLYPH_OUT_BOX_W 0x6u    /* u16; LVGL makes the draw buffer box_w x box_h */
+#define TFT_ABI_GLYPH_OUT_BOX_H 0x8u    /* u16 */
+#define TFT_ABI_GLYPH_OUT_OFS_X 0xau    /* s16 */
+#define TFT_ABI_GLYPH_OUT_OFS_Y 0xcu    /* s16 */
+#define TFT_ABI_DRAW_BUF_STRIDE 0x8u    /* u16, bytes per row */
+#define TFT_ABI_DRAW_BUF_DATA 0x10u     /* the pixels: one byte each (A8) */
+typedef struct {
+  const TFTFont *resolved_font;
+  uint16_t adv_w, box_w, box_h;
+  int16_t ofs_x, ofs_y;
+} TFTGlyph;   /* the fields at the front; the callbacks touch nothing after them */
+typedef struct {
+  uint8_t magic, cf;
+  uint16_t flags, w, h, stride, reserved;
+  uint32_t data_size;
+  uint8_t *data;
+} TFTDrawBuf;
+/* The descriptor callback as stock calls it: (font, descriptor to fill, letter, next letter or 0); 0 when the font lacks
+   the letter. */
+typedef int (*TFTGlyphDescribe)(const TFTFont *font, TFTGlyph *out, uint32_t letter, uint32_t letter_next);
+
 #if UINTPTR_MAX == 0xffffffffu   /* the stock layout is 32-bit; the host tests run 64-bit */
+_Static_assert(offsetof(TFTGlyph, resolved_font) == TFT_ABI_GLYPH_OUT_FONT, "glyph descriptor font");
+_Static_assert(offsetof(TFTGlyph, adv_w) == TFT_ABI_GLYPH_OUT_ADV_W, "glyph descriptor adv_w");
+_Static_assert(offsetof(TFTGlyph, box_w) == TFT_ABI_GLYPH_OUT_BOX_W, "glyph descriptor box_w");
+_Static_assert(offsetof(TFTGlyph, box_h) == TFT_ABI_GLYPH_OUT_BOX_H, "glyph descriptor box_h");
+_Static_assert(offsetof(TFTGlyph, ofs_x) == TFT_ABI_GLYPH_OUT_OFS_X, "glyph descriptor ofs_x");
+_Static_assert(offsetof(TFTGlyph, ofs_y) == TFT_ABI_GLYPH_OUT_OFS_Y, "glyph descriptor ofs_y");
+_Static_assert(offsetof(TFTDrawBuf, stride) == TFT_ABI_DRAW_BUF_STRIDE, "draw buffer stride");
+_Static_assert(offsetof(TFTDrawBuf, data) == TFT_ABI_DRAW_BUF_DATA, "draw buffer data");
 _Static_assert(sizeof(TFTFont) == TIO_STOCK_LV_FONT_BYTES, "lv_font_t size");
 _Static_assert(offsetof(TFTFont, get_glyph_dsc) == TIO_STOCK_LV_FONT_GET_GLYPH_DSC, "lv_font_t get_glyph_dsc");
 _Static_assert(offsetof(TFTFont, get_glyph_bitmap) == TIO_STOCK_LV_FONT_GET_GLYPH_BITMAP, "lv_font_t get_glyph_bitmap");
@@ -102,7 +138,8 @@ _Static_assert(TFT_ABI_GLYPH_OFS_Y == sizeof(uint32_t) * 2 - sizeof(uint8_t), "g
 #define TFT_DSC(bitmap, glyph, cmaps, n) {(const uint8_t *)(bitmap), (glyph), (cmaps), NULL, 0, TFT_DSC_BITS(n)}
 #define TFT_CMAP_RUN(start, length, gid) {(start), (length), (gid), NULL, NULL, 0, TFT_ABI_CMAP_FORMAT0_TINY}
 #define TFT_CMAP_SPARSE(start, length, gid, list, n) {(start), (length), (gid), (list), NULL, (n), TFT_ABI_CMAP_SPARSE_TINY}
-/* A font template: the shim copies it to LVGL heap and fills in the two callbacks from LVGL's built-in font. */
+/* A font template: font_test.c copies it to LVGL heap and fills in the two callbacks: LVGL's built-in descriptor callback
+   and tft_glyph_bitmap, or for the 24 px pair tft_glyph_dsc_x2 and tft_glyph_bitmap_x2. */
 #define TFT_FONT(dsc, line, base, under_pos, under_thick) \
   {NULL, NULL, NULL, (line), (base), 0, (under_pos), (under_thick), (dsc), NULL, NULL}
 /* The copyright and licence notice, kept in the image next to the tables (OFL notice; see LICENSES/). */

@@ -40,12 +40,13 @@ The license obligations (OBLIGATIONS.md items 1 to 6):
       advance 8 (the half-width look is accepted; the layout measures with the same table).
 The linked AP holding the notice (O4 of the image side) is tests/notif_card_image_test.py check 6.
 R1, the system tables and the boot path:
-  - lat12, lat24, cjk12 and cjk24, the tables TMG22's shim installs in the 20 px and 24 px default chains at every boot,
-    are those of the tag fw/tmg22: their emitted C text equals the text of the tag's font_tables.inc (read with git show,
+  - lat12 and cjk12, the tables TMG22's shim installs in the 20 px default chain at every boot (and, doubled when drawn,
+    in the 24 px one), are those of the tag fw/tmg22: their emitted C text equals the text of the tag's font_tables.inc (read with git show,
     never retyped), and their full digest (every glyph record, the whole bitmap, every cmap, the metrics) equals the
     digest of the tag's tables (the approach of feat/tmg23's font_tables_test.py, R1);
-  - the font module's boot path (the shim, install, the board label's font request, the bitmap callback and its two
-    helpers) has fw/tmg22's text, so nothing of the card's runs at boot through it;
+  - in the font module's boot path the board label's font request, the bitmap callback and a helper have fw/tmg22's text,
+    and the shim, install and tft_is_ours (changed by text24) the text pinned in tests/font_tables_test.py, so nothing of
+    the card's runs at boot through it;
   - the card font's constructor (tft_card16_font_new) and its template (tft_uni16_font) are named only in font_test.c,
     font_test.h, font16_tables.inc and, for the constructor, notif-v1/notif_card.c, where it is called once, inside
     notif_card_font; the lock's card-font slot is named only in lock_native.c and notif_card.c.
@@ -92,8 +93,8 @@ TMG22_TAG = 'fw/tmg22'
 TMG22_COMMIT = '3774e9893c9783be3ec4e74579c29cf7e583958e'
 TMG22_INC = 'firmware/src/font-v1/font_tables.inc'
 TMG22_FONT_TEST = 'firmware/src/font-v1/font_test.c'
-CHAIN = ('lat12', 'lat24', 'cjk12', 'cjk24')
-BOOT_PATH = ('tft_glyph_bitmap', 'tft_is_ours', 'tft_stock_value', 'tft_board_font', 'install', 'tft_preload_shim')
+CHAIN = ('lat12', 'cjk12')
+BOOT_PATH = ('tft_glyph_bitmap', 'tft_stock_value', 'tft_board_font')   # the other three: T.BOOT_PATH_TEXT24
 # This test's own copies (the manager's licence check quotes the line; OBLIGATIONS.md items 2 and 3).
 COPYRIGHT_LINE = ('Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, '
                   'David Corbett, Ælla Chiana Moskopp, Rebecca Bettencourt, Minseo Lee, Ho-Seok Ee, et al.')
@@ -585,6 +586,8 @@ def source_check():
         for fn in BOOT_PATH:
             a, b = c_function(cur, fn), c_function(old, fn)
             check(a is not None and a == b, 'font_test.c %s differs from %s (the boot path must stay TMG22\'s)' % (fn, TMG22_TAG))
+        for fn, want in T.BOOT_PATH_TEXT24.items():
+            check(sha((c_function(cur, fn) or '').encode()) == want, 'font_test.c %s is not the reviewed text' % fn)
     allowed = {   # (pattern, files where it may occur)
         'a call or declaration of tft_card16_font_new': (r'\btft_card16_font_new\s*\(', {'font-v1/font_test.c', 'font-v1/font_test.h', 'notif-v1/notif_card.c'}),
         'the template tft_uni16_font': (r'\btft_uni16_font\b', {'font-v1/font_test.c', 'font-v1/font16_tables.inc'}),
@@ -642,7 +645,7 @@ def main():
           'O6 the 32 narrow symbols at 8 px (12 px in fw/tmg22); A1-A3 the additions blocks %s (all 3,755 GB2312 level 1 '
           'hanzi, the 18 symbols with O6b advances, the 24 pinned named exceptions); G1 %d cmaps, largest glyph_id_start %d, '
           'the guard refuses 512 cmaps and 65,536; G2 no Mn/Me/Cf selected, %d refused; R1: %s equal %s (C text and '
-          'digest: %s); the boot path has %s\'s text; the card font names checked in %d source files' % (
+          'digest: %s); the boot path has %s\'s text and text24\'s; the card font names checked in %d source files' % (
               n, listed, scanned, blocks, limits[0], limits[1], marks, ', '.join(CHAIN), TMG22_TAG,
               ', '.join('%s %s' % (k, v[:12]) for k, v in digests.items()), TMG22_TAG, files))
     return 0

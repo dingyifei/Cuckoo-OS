@@ -1,11 +1,13 @@
 /* Host test for font test 1's install path (src/font-v1/font_test.c) against stubbed stock: the preloader's state reset
  * runs first, once; then, per size, the punctuation wrapper is requested while the node still holds its stock font, and
  * the 20 px and 24 px default-chain nodes (route EN, regular) get Latin -> CJK -> their own stock font, from one LVGL
- * heap block per size, with the built-in font's glyph descriptor callback and the module's bitmap callback; a missing
+ * heap block per size. The 20 px pair has the built-in font's glyph descriptor callback and the module's bitmap callback;
+ * the 24 px pair uses the same two tables with the module's two doubling callbacks (text24; what they draw is
+ * tests/font_double_test.c). A missing
  * node, a node with no font, no wrapper (the request returns the stock font) or a failed allocation leaves that size
  * exactly as stock; nothing else is written. The bitmap callback (TMG22) returns NULL without calling stock when it gets
  * no draw buffer, as the teleprompter precache passes, and otherwise calls the built-in font's callback with the same
- * three arguments and returns its result. The board label's font request (TMG22, tft_board_font) passes its four
+ * three arguments and returns its result (20 px), or draws without a stock call (24 px). The board label's font request (TMG22, tft_board_font) passes its four
  * arguments to stock and returns stock's font; a stock font whose fallback is pair[1] gets the displaced font's own
  * fallback, one whose fallback is pair[0] gets the displaced font, and our font, a stock fallback and NULL are left
  * alone. The board's clock font (board3, tft_clock_font_new) is one heap lv_font_t: the clk72 template (line height 72,
@@ -118,6 +120,7 @@ static void reset(void)
 
 static void check_pair(const Node *n, const Node *before, const TFTFont *stock, int line, int base)
 {
+  int twice = line == 24;
   const TFTFont *lat = font_of(n);
   assert(lat && lat != stock);
   assert((const unsigned char *)lat >= heap && (const unsigned char *)lat < heap + sizeof heap);
@@ -126,7 +129,7 @@ static void check_pair(const Node *n, const Node *before, const TFTFont *stock, 
   assert(cjk->fallback == stock);
   assert(lat->get_glyph_bitmap == cjk->get_glyph_bitmap);
   for (const TFTFont *f = lat; f != stock; f = f->fallback) {
-    assert(f->get_glyph_dsc == glyph_dsc_cb);
+    assert(f->get_glyph_dsc && (f->get_glyph_dsc == glyph_dsc_cb) == !twice && f->get_glyph_dsc == lat->get_glyph_dsc);
     assert(f->get_glyph_bitmap && f->get_glyph_bitmap != tio_lv_font_builtin.get_glyph_bitmap);
     assert(f->release_glyph == NULL && f->user_data == NULL && f->subpx_kerning == 0);
     assert(f->line_height == line && f->base_line == base);
@@ -147,6 +150,9 @@ int main(void)
   assert(wrapper_calls == 2 && wrapper_sizes[0] == TIO_STOCK_FONT_SIZE_TEXT && wrapper_sizes[1] == TIO_STOCK_FONT_SIZE_TITLE);
   check_pair(&node20, &before20, &roboto20, 12, 2);
   check_pair(&node24, &before24, &roboto24, 24, 4);
+  /* both sizes use the same two tables; the bitmap callbacks tell them apart */
+  assert(font_of(&node20)->dsc == font_of(&node24)->dsc && font_of(&node20)->fallback->dsc == font_of(&node24)->fallback->dsc);
+  assert(font_of(&node20)->get_glyph_bitmap != font_of(&node24)->get_glyph_bitmap);
   /* the stock fonts themselves are untouched */
   assert(roboto20.fallback == &cn20 && roboto24.fallback == &cn24 && !wrap20.fallback && !wrap24.fallback);
 
@@ -176,7 +182,8 @@ int main(void)
   assert(reset_calls == 1 && alloc_calls == 2 && wrapper_calls == 2);
   assert(memcmp(&node20, &before20, sizeof node20) == 0 && memcmp(&node24, &before24, sizeof node24) == 0);
 
-  /* The bitmap callback: no draw buffer, no stock call and NULL; a buffer, the stock callback with the same arguments. */
+  /* The bitmap callback: no draw buffer, no stock call and NULL; a buffer, at 20 px the stock callback with the same
+     arguments, at 24 px the glyph itself: blocks of four lit bytes and no stock call. */
   reset();
   tft_preload_shim();
   for (int n = 0; n < 2; n++) {
@@ -186,6 +193,16 @@ int main(void)
     bitmap_calls = 0;
     assert(bitmap(glyph, 'A', NULL) == NULL && bitmap_calls == 0);
     assert(bitmap(glyph, 0x4e2d, NULL) == NULL && bitmap_calls == 0);
+    if (n) {
+      static uint8_t pixels[24 * 24];
+      TFTGlyph g = {.resolved_font = f};
+      TFTDrawBuf b = {.w = 24, .h = 24, .stride = 24, .data = pixels};
+      unsigned lit = 0;
+      assert(bitmap(&g, 'A', &b) == &b && bitmap_calls == 0);
+      for (unsigned i = 0; i < sizeof pixels; i++) lit += pixels[i] == 0xff;
+      assert(lit && lit % 4 == 0);
+      continue;
+    }
     assert(bitmap(glyph, 'A', buf) == buf && bitmap_calls == 1);
     assert(bitmap_glyph == glyph && bitmap_letter == 'A' && bitmap_buf == buf);
   }
@@ -252,10 +269,11 @@ int main(void)
   assert(tft_clock_font_new() == NULL && alloc_calls == 1);
 
   printf("PASS font install: the preloader's reset first, once; the punctuation wrapper requested per size while the "
-         "node holds stock; 20 and 24 px nodes get Latin -> CJK -> stock from one heap block each, with the built-in "
-         "font's descriptor callback and the module's bitmap callback, only the font word written; a missing node, an "
+         "node holds stock; 20 and 24 px nodes get Latin -> CJK -> stock from one heap block each over the same two tables, "
+         "the 20 px pair with the built-in font's descriptor callback and the module's bitmap callback, the 24 px pair "
+         "with the module's doubling callbacks, only the font word written; a missing node, an "
          "empty node, no wrapper or a failed allocation leaves that size stock; the bitmap callback returns NULL without "
-         "calling stock when it gets no draw buffer and otherwise forwards to stock; the board label's request passes "
+         "calling stock when it gets no draw buffer and otherwise forwards to stock (20 px) or draws the glyph (24 px); the board label's request passes "
          "its arguments through and gives a stock font that falls back into the pair the fallback stock gives it; the "
          "clock font is a new heap copy of the clk72 table with the same callbacks and no fallback, NULL when the "
          "allocation fails\n");

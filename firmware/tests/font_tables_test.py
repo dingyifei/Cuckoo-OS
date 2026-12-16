@@ -8,7 +8,10 @@ does (decomp si/future-surveys/05b-font-firmware-fit.md finding 8, checked again
 holds the code point answers (FORMAT0_TINY: glyph_id_start + offset; SPARSE_TINY: binary search of the u16 offsets),
 glyph_dsc word 0 = bitmap_index | adv_w << 20 (1/16 px), word 1 = box_w, box_h, ofs_x, ofs_y, and a 1 bpp bitmap runs
 MSB first across rows. Each decoded glyph is placed at its offsets and compared with the BDF glyph placed at its BBX
-(and, for the 24 px tables, with every BDF pixel doubled; for the clock table, every pixel six times). Every code point
+(and, for the 24 px reference tables, with every BDF pixel doubled; for the clock table, every pixel six times).
+text24: font_tables.inc holds the 12 px tables only; the 24 px fonts double them when they draw (src/font-v1/font_test.c).
+The 24 px tables the image stored before are the generator's stored24(), the reference tests/font_double_test.py compares
+the drawing with; here they are decoded and compared with the font file and fw/tmg22 as before. Every code point
 0..0xFFFF is looked up: a glyph is found exactly for the code points the table should hold.
 
 The board icons (assets/fonts/pixel-icons.txt, read here by a parser of its own) round-trip: each U+E000 + i glyph of
@@ -23,12 +26,13 @@ segment and dot-matrix tables equal clock-tables.txt glyph by glyph, with advanc
 lat24, cjk12 and cjk24 equal digests taken of the tables made before the general N x N expand replaced the fixed
 doubling (glyph_dsc words, bitmap bytes and cmaps up to the last font glyph).
 
-TMG23 (R1, board off = TMG22): lat12, lat24, cjk12 and cjk24, the tables the shim installs in the default chains at every
-boot, are byte for byte those of the tag fw/tmg22: their emitted C text equals the text of the tag's font_tables.inc
+TMG23 (R1, board off = TMG22): lat12 and cjk12, the tables the shim installs in the default chains at every boot, and the
+24 px reference are byte for byte those of the tag fw/tmg22: their emitted C text equals the text of the tag's font_tables.inc
 (read with git show, never retyped), and their full digest (every glyph record, the whole bitmap, every cmap, the metrics)
 equals the digest of the tag's tables. No table but tbi24 and ico48 holds a code point of U+E000..U+F8FF.
-Nothing the board adds to the font system runs at boot (source check, boot_path_check): the font module's boot path, the
-shim with install and the board label's font request with the bitmap callback, has fw/tmg22's text; the board's font
+Nothing the board adds to the font system runs at boot (source check, boot_path_check): in the font module's boot path the
+bitmap callback and the board label's font request with its helper have fw/tmg22's text, and the shim, install and
+tft_is_ours, which text24 changed, have the text pinned here; the board's font
 constructors and their templates are named only in font_test.c and the board tree; and the 24 px icon font is made only by
 tb_icon_label, after its update-mode return, under a cursor that only fill() makes in build mode (board.c).
 
@@ -54,7 +58,9 @@ TMG22_TAG = 'fw/tmg22'
 # the tag, so a moved or re-created local tag cannot change the baseline; tag_pin_check() fails if the tag points elsewhere
 TMG22_COMMIT = '3774e9893c9783be3ec4e74579c29cf7e583958e'
 TMG22_INC = 'firmware/src/font-v1/font_tables.inc'
-CHAIN = ('lat12', 'lat24', 'cjk12', 'cjk24')   # the tables the shim installs in the 20 px and 24 px default chains
+CHAIN = ('lat12', 'cjk12')   # the tables behind the 20 px and the 24 px default chains (text24: the 24 px one doubles them)
+STORED24 = ('lat24', 'cjk24')   # the 24 px tables the image stored through TMG26; font_tables.py stored24() makes them, the
+# reference of tests/font_double_test.py for what is drawn at 24 px. Not in font_tables.inc any more.
 MARKS = ('chev-left', 'chev-right', 'edge-left', 'edge-right', 'chev-up', 'layer-bar')   # board stage 4b: the last two
 PIXEL_CLOCKS = {'clk24': 2, 'clk48': 4, 'clk72': 6, 'clk96': 8}   # every pixel clock table (stage 3b adds all but clk72)
 DRAWN = {'seg34': ('segment', 'M'), 'seg51': ('segment', 'L'), 'seg68': ('segment', 'XL'),
@@ -234,7 +240,13 @@ def c_block(text, name):
     return m.group(0) if m else None
 
 
-BOOT_PATH = ('tft_glyph_bitmap', 'tft_is_ours', 'tft_stock_value', 'tft_board_font', 'install', 'tft_preload_shim')
+BOOT_PATH = ('tft_glyph_bitmap', 'tft_stock_value', 'tft_board_font')   # fw/tmg22's text
+BOOT_PATH_TEXT24 = {   # text24 changed these three (the 24 px pair's doubling callbacks): SHA-256 of their text, so that any
+    # later change of the boot path is made here too
+    'tft_is_ours': '7a0c3c0236db5812f0b467b5669220d1c0a821e281dab0faa9933a3f565b2aa7',
+    'install': '170e758d6770911a7076ac3a7b1703fae7a22cc5373378c8df94f88e9faa6a76',
+    'tft_preload_shim': '31a123fea45b30edbda75ba97b5720c0cf849063a4fe5ceb09de1b9206456659',
+}
 BOARD_FONTS = ('tft_icon24_font_new', 'tft_icon48_font_new', 'tft_digit_font_new', 'tft_clock_font_new', 'tft_tbi24_font',
                'tft_ico48_font', 'tft_clk24_font', 'tft_clk48_font', 'tft_clk72_font', 'tft_clk96_font', 'tft_seg34_font',
                'tft_seg51_font', 'tft_seg68_font', 'tft_dot28_font', 'tft_dot49_font', 'tft_dot63_font')
@@ -251,9 +263,12 @@ def boot_path_check():
     """R1, nothing of the board's at boot: see the module docstring. Returns the number of source files scanned, or None."""
     src = os.path.join(FW, 'src')
     rel = 'firmware/src/font-v1/font_test.c'
+    cur = open(os.path.join(src, 'font-v1', 'font_test.c'), encoding='utf-8').read()
+    for fn, want in BOOT_PATH_TEXT24.items():
+        got = hashlib.sha256((c_function(cur, fn) or '').encode()).hexdigest()
+        check(got == want, 'font_test.c %s is not the reviewed text (%s)' % (fn, got))
     git = subprocess.run(['git', '-C', FW, 'show', '%s:%s' % (TMG22_COMMIT, rel)], capture_output=True, text=True)
     if git.returncode == 0:
-        cur = open(os.path.join(src, 'font-v1', 'font_test.c'), encoding='utf-8').read()
         for fn in BOOT_PATH:
             a, b = c_function(cur, fn), c_function(git.stdout, fn)
             check(a is not None and a == b, 'font_test.c %s differs from %s (the boot path must stay TMG22\'s)' % (fn, TMG22_TAG))
@@ -339,6 +354,9 @@ def tmg22_check(text, tables):
             d = full_digest(tables[name])
             check(d == full_digest(old[name]), '%s: digest %s differs from %s\'s' % (name, d, TMG22_TAG))
             out[name] = d
+    for name, block in G.stored24().items():
+        check(name in STORED24 and block == c_block(git.stdout, name),
+              '%s: the generator\'s stored table differs from %s (the 24 px reference)' % (name, TMG22_TAG))
     return out
 
 
@@ -355,7 +373,7 @@ def main():
     zh, _ = G.parse_bdf(members['fusion-pixel-12px-monospaced-zh_hans.bdf'])
     text = open(INC, encoding='ascii').read()
     tables = parse_inc(text)
-    check(sorted(tables) == sorted({'cjk12', 'cjk24', 'clk72', 'ico48', 'lat12', 'lat24', 'tbi24'} | set(PIXEL_CLOCKS) | set(DRAWN)),
+    check(sorted(tables) == sorted({'cjk12', 'clk72', 'ico48', 'lat12', 'tbi24'} | set(PIXEL_CLOCKS) | set(DRAWN)),
           'tables: %s' % sorted(tables))
     check(hashlib.sha256(open(CLOCK_TXT, 'rb').read()).hexdigest() == G.CLOCK_DIGITS_SHA256, 'clock-digits.txt is not the pinned file')
     check(hashlib.sha256(open(CLOCK_TABLES_TXT, 'rb').read()).hexdigest() == G.CLOCK_TABLES_SHA256, 'clock-tables.txt is not the pinned file')
@@ -386,11 +404,13 @@ def main():
     plain = G.CLOCK_PLAIN_ZERO   # the generator's switch (OQ25): this test follows it (review S4)
     if plain:
         clock[0x30] = (zadv, (zw, zh_, zox, zoy), [int(r.replace('#', '1').replace('.', '0'), 2) for r in zrows])
+    stored = parse_inc('\n'.join(G.stored24().values()))   # the 24 px reference decodes to the font's pixels doubled
+    check(sorted(stored) == sorted(STORED24), 'stored24(): %s' % sorted(stored))
     want = {'lat12': (lat, lat_set, 1), 'lat24': (lat, lat_set, 2), 'cjk12': (zh, cjk_set, 1), 'cjk24': (zh, cjk_set, 2),
             'clk72': (clock, clk_set, 6), 'ico48': (lat_icons, icon_set, 4), 'tbi24': (lat_icons, icon_set | mark_set, 2)}
     glyphs = 0
     for name, (font, cps, scale) in want.items():
-        t = tables.get(name)
+        t = stored.get(name) if name in STORED24 else tables.get(name)
         if not check(t is not None, 'missing table ' + name):
             continue
         check(t['metrics'] == (12 * scale, 2 * scale, -2 * scale, scale), '%s metrics %s' % (name, t['metrics']))
@@ -416,8 +436,8 @@ def main():
             name, len(found), len(cps), sorted(found - cps)[:5], sorted(cps - found)[:5]))
         check(len(t['glyph']) == 2 * (len(cps) + 1), '%s: glyph_dsc has %d entries for %d glyphs' % (name, len(t['glyph']) // 2, len(cps)))
     for name, (n, ncmaps, digest) in PRE_EXPAND.items():
-        if name in tables:
-            check(font_digest(tables[name], n, ncmaps) == digest, '%s: the font records differ from the pre-expand tables' % name)
+        if name in tables or name in stored:
+            check(font_digest(tables.get(name) or stored[name], n, ncmaps) == digest, '%s: the font records differ from the pre-expand tables' % name)
     chain = tmg22_check(text, tables)
     scanned = boot_path_check() if chain is not None else None
     for name, t in tables.items():   # private use only in the board's own tables
@@ -521,16 +541,16 @@ def main():
             TMG22_TAG, ', '.join('%s %s' % (n, chain[n]) for n in CHAIN if n in chain)))
         print('R1 boot path: font_test.c %s equal %s\'s text; %d source files scanned: board fonts named only in font-v1 and '
               'the board tree; tft_icon24_font_new only in tb_icon_label, after its update-mode return; the one build-mode '
-              'cursor is fill()\'s' % (', '.join(BOOT_PATH), TMG22_TAG, scanned))
-    print('PASS font tables: font_tables.inc and tb_icons.h equal the regeneration; %d glyphs in 7 tables decode by '
-          'fmt_txt rules to the font file pixels (24 px doubled, clock x6) or the icon grids, with their advances; every '
+              'cursor is fill()\'s; %s have their text24 text' % (', '.join(BOOT_PATH), TMG22_TAG, scanned, ', '.join(BOOT_PATH_TEXT24)))
+    print('PASS font tables: font_tables.inc and tb_icons.h equal the regeneration; %d glyphs in 5 tables and the two '
+          'stored 24 px reference tables decode by fmt_txt rules to the font file pixels (24 px doubled, clock x6) or the icon grids, with their advances; every '
           'code point 0..0xFFFF finds a glyph exactly when its table should hold it; %s and no table but tbi24 and ico48 '
           'holds a private-use code point; %d icons '
           'round-trip at 2x (tbi24) and 4x (ico48); the %d marks round-trip in tbi24; the clock digits are the 12 px glyphs x6%s; the font records of lat12, lat24, cjk12 and cjk24 equal the '
           'pre-expand digests; notice and 4 licence texts present; stage 3b: %d clock glyphs in 10 tables equal the 12 px '
           'glyphs x2, x4, x6, x8%s, and the segment and dot-matrix drawings of clock-tables.txt, with their advances' % (
-              glyphs, 'lat12, lat24, cjk12 and cjk24 are byte for byte fw/tmg22\'s' if chain is not None else
-              'R1 SKIPPED (not a git checkout: lat12, lat24, cjk12 and cjk24 NOT compared with fw/tmg22, boot path NOT '
+              glyphs, 'lat12 and cjk12, and the 24 px reference, are byte for byte fw/tmg22\'s' if chain is not None else
+              'R1 SKIPPED (not a git checkout: lat12, cjk12 and the 24 px reference NOT compared with fw/tmg22, boot path NOT '
               'checked)', len(icons), len(MARKS), ' with the plain zero' if plain else ' (CLOCK_PLAIN_ZERO off: the font zero)', clock_glyphs,
               ' with the plain zero of clock-digits.txt' if plain else ' with the font zero (CLOCK_PLAIN_ZERO off)'))
     return 0

@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
-"""24 px text from the 12 px tables: every stored 24 px glyph (lat24, cjk24) is the 12 px glyph of the same code point
-(lat12, cjk12) with each pixel a 2 x 2 block, and with advance, box and offsets times two.
+"""24 px text from the 12 px tables: what font-v1 draws at 24 px equals the 24 px tables the image stored before, glyph by
+glyph and pixel by pixel.
 
 Host only; standard library only; no device I/O. Needs TURBO_INPUTS (the pinned font zip and list).
 
-The reference is the 24 px tables as they were stored in the image from TMG21 on. tools/font_tables.py still makes them
-(stored24()); their C text must have the SHA-256 below, taken from src/font-v1/font_tables.inc while it held them
-(tests/font_tables_test.py also compares them with fw/tmg22's file). Both sides are read from the C text with the
+The reference is the 24 px tables (lat24, cjk24) as they were stored in the image from TMG21 on. tools/font_tables.py
+still makes them (stored24()); their C text must have the SHA-256 below, taken from src/font-v1/font_tables.inc while it
+held them (tests/font_tables_test.py also compares them with fw/tmg22's file).
+
+1. The tables: every stored 24 px glyph is the 12 px glyph of the same code point with each pixel a 2 x 2 block. Both sides are read from the C text with the
 decoder of tests/font_tables_test.py, not from the generator's data. For every code point 0..0xFFFF both tables must
 answer with a glyph, or both with none; then the advance, the box and the offsets are compared, and every pixel of the
-24 px box, lit or dark.
+24 px box, lit or dark. And font_tables.inc holds no 24 px table any more, only the two font templates over the 12 px ones.
+2. The code: tests/font_double_test.c, compiled with src/font-v1/font_test.c and the reference, compares the draw buffers.
 
-Run: TURBO_INPUTS=<inputs> python3 -I tests/font_double_test.py
+Run: TURBO_INPUTS=<inputs> python3 -I tests/font_double_test.py [--tables-only]
+  --tables-only   part 1 alone (nothing is compiled); the last line then says that part 2 did not run
 """
 import hashlib
 import os
+import re
+import subprocess
 import sys
+import tempfile
 
 FW = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, os.path.join(FW, 'tools'))
@@ -69,6 +76,27 @@ def compare(small, big):
     return glyphs, pixels, area, bad
 
 
+def code(stored):
+    """Part 2: build and run tests/font_double_test.c with the tree's base flags and test.py's ctest flags."""
+    flags = subprocess.run([sys.executable, '-I', os.path.join(FW, 'tests', 'host_layout.py'), '--flags'],
+                           capture_output=True, text=True, check=True).stdout.split()
+    flags[-1] = os.path.join(FW, 'src', 'firmware_profile.h')   # --flags prints it relative to the repository
+    with tempfile.TemporaryDirectory(prefix='font-double-') as tmp:
+        with open(os.path.join(tmp, 'stored24.inc'), 'w', encoding='ascii') as f:
+            f.write(''.join(stored.values()))
+        exe = os.path.join(tmp, 'font_double')
+        build = ['xcrun', 'clang', '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-fsanitize=address,undefined',
+                 '-fno-sanitize-recover=undefined', *flags, '-I', os.path.join(FW, 'src'), '-I', tmp,
+                 os.path.join(FW, 'tests', 'font_double_test.c'), os.path.join(FW, 'src', 'font-v1', 'font_test.c'), '-o', exe]
+        for step, cmd in (('build', build), ('run', [exe])):
+            p = subprocess.run(cmd, capture_output=True, text=True)
+            if p.returncode:
+                print('FAIL 24 px doubling: the %s of font_double_test.c\n%s' % (step, (p.stdout + p.stderr)[-4000:]))
+                return 1
+        print(p.stdout.strip())
+        return 0 if 'PASS' in p.stdout else 1
+
+
 def main():
     if not os.environ.get('TURBO_INPUTS'):
         print('FAIL 24 px doubling: TURBO_INPUTS is not set')
@@ -81,8 +109,11 @@ def main():
         got = hashlib.sha256(stored[name].encode('ascii')).hexdigest()
         if got != want:
             fails.append('%s: the generator makes another stored table (%s)' % (name, got))
-        if T.c_block(text, name) != stored[name]:
-            fails.append('%s: font_tables.inc holds another stored table than the generator makes' % name)
+        small_name = name.replace('24', '12')
+        if not re.search(r'static const TFTFont tft_%s_font = TFT_FONT\(&tft_%s_dsc, 24, 4, -4, 2\);' % (name, small_name), text):
+            fails.append('%s: its font template over %s is missing from font_tables.inc' % (name, small_name))
+        if re.search(r'\btft_%s_(?!font\b)' % name, text):
+            fails.append('%s: font_tables.inc still holds a table of its own' % name)
     small, big = T.parse_inc(text), T.parse_inc('\n'.join(stored.values()))
     glyphs = pixels = area = 0
     for a, b, count in PAIRS:
@@ -97,10 +128,13 @@ def main():
     if fails:
         print('FAIL 24 px doubling:\n  ' + '\n  '.join(fails))
         return 1
-    print('PASS 24 px doubling: all %d stored 24 px glyphs (lat24 %d, cjk24 %d) are their 12 px glyphs doubled: the same '
+    print('tables ok: all %d stored 24 px glyphs (lat24 %d, cjk24 %d) are their 12 px glyphs doubled: the same '
           'code points, advance, box and offsets times two, and %d pixels compared one by one; the largest 24 px box has %d '
           'pixels' % (glyphs, PAIRS[0][2], PAIRS[1][2], pixels, area))
-    return 0
+    if '--tables-only' in sys.argv[1:]:
+        print('PASS 24 px doubling, the tables only; SKIP the drawing code (font_double_test.c was not compiled or run)')
+        return 0
+    return code(stored)
 
 
 if __name__ == '__main__':

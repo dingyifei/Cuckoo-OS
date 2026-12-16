@@ -17,8 +17,9 @@ How the text is found (no stock address or vendor text is written here):
     code a string such as en-US); the run of such pairs must be exactly one, with eleven distinct codes. A table's extent
     is the distance to the next table start (the last one takes the smallest such distance); each key must occur exactly
     once in each table as an 8-byte {key, value} entry;
-  - our code points are the cmaps of the lat24 and cjk24 tables in src/font-v1/font_tables.inc, the two fonts the 24 px
-    default-chain node holds ahead of stock (font_test.c install), decoded from the C text.
+  - our code points are the cmaps of the lat12 and cjk12 tables in src/font-v1/font_tables.inc, which the two fonts the
+    24 px default-chain node holds ahead of stock use (font_test.c install; they draw every glyph and advance doubled),
+    decoded from the C text.
 English (en-US) and Simplified Chinese (zh-CN) must have no missing code point; every other language is reported.
 
 The covered-language rule (owner ruling of 2026-12-14): the restyle applies only in the languages of dnd_covered in
@@ -70,7 +71,8 @@ CODE = re.compile(rb'[a-z]{2}-[A-Z]{2}')
 
 
 def our_code_points():
-    """The code points of the lat24 and cjk24 tables (font_tables.inc) with their advance widths in px, as LVGL's tiny
+    """The code points of the two 24 px fonts with their advance widths in px: the lat12 and cjk12 tables their templates
+    name (font_tables.inc), the advance doubled as font_test.c tft_glyph_dsc_x2 does. The tables are read as LVGL's tiny
     cmaps define them: a RUN cmap holds its whole range, a SPARSE cmap range_start plus each offset of its unicode list;
     the glyph of each is glyph_id_start plus its place there, and a glyph's first word holds the advance (1/16 px) in its
     top 12 bits."""
@@ -78,7 +80,8 @@ def our_code_points():
     lists = {m.group(1): [int(x, 0) for x in re.findall(r'0x[0-9a-fA-F]+|\d+', m.group(3))]
              for m in re.finditer(r'static const uint16_t (tft_\w+)\[(\d+)\] = \{([^}]*)\};', text)}
     points = {}
-    for table in ('lat24', 'cjk24'):
+    for font, table in (('lat24', 'lat12'), ('cjk24', 'cjk12')):
+        assert re.search(r'TFTFont tft_%s_font = TFT_FONT\(&tft_%s_dsc, 24,' % (font, table), text), 'font_tables.inc: no %s template' % font
         m = re.search(r'static const TFTCmap tft_%s_cmaps\[(\d+)\] = \{(.*?)\n\};' % table, text, re.S)
         assert m, 'font_tables.inc: no %s cmaps' % table
         g = re.search(r'static const uint32_t tft_%s_glyph\[(\d+)\] = \{(.*?)\};' % table, text, re.S)
@@ -98,10 +101,10 @@ def our_code_points():
             for k, c in enumerate(points_here):
                 advance = words[2 * (gid + k)] >> 20
                 assert advance and advance % 16 == 0, 'font_tables.inc: %s U+%04X advance' % (table, c)
-                got[c] = advance // 16
+                got[c] = 2 * (advance // 16)
             rows += 1
         assert rows == int(m.group(1)), 'font_tables.inc: %s cmap count' % table
-        points[table] = got
+        points[font] = got
     return points
 
 
@@ -278,7 +281,7 @@ def main():
             print('FAIL ' + f)
         return 1
     print('PASS dnd coverage: six keys found by hash and as literal words of the page builders, %d language tables from '
-          "stock's registration pool, our lat24 + cjk24 tables %d + %d code points; en-US %s and zh-CN %s: every label in our "
+          "stock's registration pool, our 24 px fonts lat24 + cjk24 with %d + %d code points; en-US %s and zh-CN %s: every label in our "
           'font; %d of %d languages fully ours' % (
               LANGUAGES, len(ours['lat24']), len(ours['cjk24']), results['en-US'], results['zh-CN'],
               sum(1 for r in results.values() if r == 'P' * len(KEYS)), LANGUAGES) +
