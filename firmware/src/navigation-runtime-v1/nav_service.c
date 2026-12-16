@@ -21,6 +21,7 @@ typedef struct {
  TNNavSlot *slot;void *app,*timer;
  uint32_t last_check,waiting_since,last_reply,last_clock;
  bool waiting,retired,pending,sent,cap_reply;
+ bool by_wearer,unfold;uint8_t back;uint32_t back_at;   /* a kept route's page (come_back): the wearer closed it, so it stays closed; opening it again may light the panel; the tries left, and when one last opened it */
  TNReply reply;
  int64_t eta_local;
  TNRState *stash;   /* TMG8: the map's data while the page is closed and the route goes on (non-NULL exactly while runtime.hidden) */
@@ -39,7 +40,7 @@ extern void nav_stop_event(void *);
 extern int tdp_rnlink_send(unsigned,const uint8_t *,unsigned,void *);
 extern void *fm_system(void *);
 extern int64_t fm_local_time(void *);
-extern bool focus_screen_on(void);
+extern bool focus_screen_on(void),lock_native_locked(void);
 extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
 static void trace(unsigned e,unsigned r){native_log(1,0,0,0,"[TurboMenu8] event=%u result=%u",e,r);}
 static int64_t local_time(void){void *m=nav_monitors(),*s=m?fm_system(m):NULL;return s?fm_local_time(s):0;}
@@ -58,6 +59,7 @@ static bool safe_home(void){
  * table too, so it must stay the one string literal in this function. Exact compare (same), no prefix match. */
 static bool stock_navigation(void){return same(nav_top_app(),"com.rayneo.liteos.navigation");}
 static bool owns(Control *c){return !c->retired&&c->slot&&c->app&&ptr(manager(),TIO_STOCK_MANAGER_MENU)==c->app&&word(manager(),TIO_STOCK_MANAGER_STATE)==1&&same(nav_top_app(),"com.rayneo.liteos.launcher");}
+static bool taken(Control *c){return !owns(c)||!safe_home();}   /* another page, a fold or the assistant is in the way of the open page */
 static bool available(void *ctx){Control *c=ctx;
 #if TIO_MUSIC_RUNTIME
  if(tap_service_visible(c->app))return false;
@@ -103,16 +105,22 @@ static void flush(Control *c){uint32_t now=stream_tick();if(!c->pending||(c->sen
 static void drop_stash(Control *c){if(c&&c->stash){stream_free(c->stash);c->stash=NULL;}}
 /* Ends everything: the session (if any), the power hold, the page. Used when the owner goes away or nothing can be kept. */
 static void retire(Control *c){if(!c)return;TNUI u=api(c);tn_local_exit(&c->runtime,&u);c->waiting=false;(void)tn_native_power(&c->power,TN_POWER_RELEASE,false);if(c->view)(void)tn_view_close(c->view);drop_stash(c);}
+static bool folded(void){void *m=nav_monitors(),*i=m?nav_input(m):NULL;return i&&nav_folded(i);}
+#define COME_BACK_TRIES 3u
+/* Another app, a fold or the assistant is there now, and will pass: never out of tries for that. */
+static void one_more(Control *c){if(!c->back&&!safe_home())c->back=1;}
 /* TMG8: the page closes (long press, the launcher hiding, the page lost to another owner). A live phone route is not ended with it: its data goes
  * on hidden, the power hold is released as always, and no widget, display wake or timer is added. If the map's data cannot be kept (no memory) or
- * there is no live route, it ends exactly as before. */
-static void close_page(Control *c){
+ * there is no live route, it ends exactly as before. A page the wearer closed (the Back key) stays closed; any other comes back (come_back). */
+static void close_page(Control *c,bool wearer){
  if(!c||c->runtime.hidden)return;   /* already closed: a hidden route is not touched when the launcher hides again */
  if(c->runtime.active&&!c->runtime.hidden&&c->runtime.connected&&!c->runtime.stale&&c->view&&c->view->open){
   TNRState *map=stream_memalign(8,sizeof *map);
   if(map&&tn_view_map_save(c->view,map)){
    TNUI u=api(c);
-   if(tn_detach(&c->runtime,&u)){drop_stash(c);c->stash=map;c->waiting=false;(void)tn_native_power(&c->power,TN_POWER_RELEASE,false);return;}
+   if(tn_detach(&c->runtime,&u)){drop_stash(c);c->stash=map;c->waiting=false;(void)tn_native_power(&c->power,TN_POWER_RELEASE,false);
+    if(!c->back_at||(uint32_t)(stream_tick()-c->back_at)>=10000)c->back=COME_BACK_TRIES;   /* closed again within 10 s of coming back: the same tries go on */
+    c->by_wearer=wearer;c->unfold=folded();one_more(c);return;}
   }
   if(map)stream_free(map);
  }
@@ -130,6 +138,19 @@ static bool resume(Control *c){
  if(!c->runtime.hidden)drop_stash(c);
  return ok;
 }
+/* Once a second while a route is kept without its page: after a call, an assistant answer, another app or folding, the page opens again by itself.
+ * It waits for what a phone START waits for (available: the launcher on top, unfolded, the assistant idle, none of our pages up), for the PIN, and
+ * for a lit panel. It lights the panel itself only after an unfold, never one that went dark for another reason. A try that fails may leave the app
+ * list up, and something may close the page at once for no reason seen here, so there are three; waiting is no try. After an interruption that is
+ * seen there is always one more (one_more). The last one waits until 10 s after the page last came back, so it can't flash on and off all trip. */
+static void come_back(Control *c){
+ if(c->by_wearer)return;one_more(c);
+ if(folded())c->unfold=true;else if(focus_screen_on())c->unfold=false;
+ if(!c->back||(c->back==1&&c->back_at&&(uint32_t)(stream_tick()-c->back_at)<10000))return;
+ if(c->view||!available(c)||lock_native_locked()||!(c->unfold||focus_screen_on()))return;
+ TNWidgets a=tn_lvgl_widgets();if(!a.idle(a.ctx))return;
+ c->back--;if(resume(c))c->back_at=stream_tick();
+}
 static void tick(void *timer){
  Control *c=*(Control **)((uint8_t *)timer+TIO_STOCK_TIMER_USER);if(!c)return;TNUI u=api(c);uint32_t now=stream_tick();
  if((c->runtime.active||c->waiting)&&(uint32_t)(now-c->last_check)>=1000){c->last_check=now;
@@ -140,8 +161,8 @@ static void tick(void *timer){
    * is not the top page (still running behind it, say) is not ended; other stock apps on top do not end a kept route
    * (as on TMG11). While a route is active this reads the top page once a second. A waiting page keeps the path below. */
   if(c->runtime.active&&stock_navigation()){bool kept=c->runtime.hidden;retire(c);trace(42,kept?1:2);}
-  else if(c->runtime.hidden){if(!paired())tn_disconnect(&c->runtime,&u);}   /* a background route has no page to own; it ends with its phone link */
-  else if(!owns(c)||!safe_home())close_page(c);
+  else if(c->runtime.hidden){if(!paired())tn_disconnect(&c->runtime,&u);else come_back(c);}   /* a background route has no page to own; it ends with its phone link */
+  else if(taken(c))close_page(c,false);
   else if(!paired())tn_disconnect(&c->runtime,&u);
  }
  if(c->runtime.active)tn_tick(&c->runtime,&u,now);
@@ -163,13 +184,13 @@ static Control *control(TNNavSlot *s){
  c->timer=stream_timer_create(tick,100,c);if(!c->timer){stream_free(c);return NULL;}s->control=c;return c;
 }
 TNNavSlot *tn_slot_create(void *app){TNNavSlot *s=stream_memalign(8,sizeof *s);if(s){memset(s,0,sizeof *s);s->app=app;}return s;}
-void tn_slot_hidden(TNNavSlot *s){if(s&&s->control)close_page(s->control);}
+void tn_slot_hidden(TNNavSlot *s){if(s&&s->control)close_page(s->control,false);}
 void tn_slot_destroy(TNNavSlot *s){if(!s)return;Control *c=s->control;if(c){retire(c);c->retired=true;c->slot=NULL;c->app=NULL;}stream_free(s);}
 bool tn_slot_visible(TNNavSlot *s){Control *c=s?s->control:NULL;return c&&c->view;}
 /* Tile state and the menu's navigation title (nav_live.h): read only, plain state, valid with the page closed. */
 void tn_slot_live(TNNavSlot *s,TSLive *out){Control *c=s?s->control:NULL;if(!c||!out)return;tn_live_fill(&c->runtime,stream_tick(),out);}
 bool tn_slot_open(TNNavSlot *s){Control *c=control(s);if(!c||!safe_home())return false;
- if(c->runtime.active)return c->runtime.hidden&&resume(c);   /* a route kept in the background reopens its page; a visible session has nothing to open */
+ if(c->runtime.active){c->back_at=0;return c->runtime.hidden&&resume(c);}   /* a route kept in the background reopens its page, with all its tries again; a visible session has nothing to open */
  TNScene empty;memset(&empty,0,sizeof empty);{const char *label=tio_text(TT_NAV_START,tio_lang());size_t n=strlen(label);if(n>TN_TURN_MAX)n=TN_TURN_MAX;memcpy(empty.turn,label,n);empty.turn[n]=0;};
  if(!enter(c,&empty))return false;c->waiting=true;c->waiting_since=stream_tick();
  if(!power(c,TN_POWER_WAKE_HOLD)){retire(c);return false;}return true;
@@ -193,6 +214,7 @@ void tn_message_dispatch(const TIONativeMessage *m){
  if(!app&&safe_home())app=nav_ensure_menu(vm);
  Control *c=control(slot_of(app));if(!c){emit((TNReply){.result=TN_BUSY,.sid=u32(m->data+8),.sequence=u32(m->data+12)});return;}
  flush(c);if(c->pending)return;
+ if(c->runtime.active&&!stock_navigation()&&taken(c))close_page(c,false);   /* as the next one-second check would: the kept route takes this file; "no session" would make the phone give it up for the trip */
  TNUI u=api(c);uint32_t previous=c->runtime.sequence,previous_sid=c->runtime.sid;
  const uint8_t *raw=m->data;uint32_t sid=u32(raw+8),seq=u32(raw+12),digest=u32(raw+20);
  if(raw[5]>=TNR_SCENE){
@@ -242,7 +264,7 @@ void m8_hook_vm_event(void *event){
  void *vm=stream_event_user(event),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);TNNavSlot *s=slot_of(app);Control *c=s?s->control:NULL;
  if(c&&c->view&&owns(c)&&native_event_code(event)==TIO_STOCK_EVENT_KEY){
   unsigned key=native_event_key(event);
-  if(key==TIO_STOCK_KEY_BACK){close_page(c);nav_stop_event(event);
+  if(key==TIO_STOCK_KEY_BACK){close_page(c,true);nav_stop_event(event);
 #if TIO_BOARD
    if(tb_guard_on())tb_page_hold(event,tb_hold_closed(TB_HOLD_NAV,true,false));   /* Board, stage 2: close_page always closes it; TMG23 (R2): board on only */
 #endif

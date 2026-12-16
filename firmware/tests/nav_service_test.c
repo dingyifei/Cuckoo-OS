@@ -99,22 +99,25 @@ int nav_force_off(void){sleeps++;return 0;}
 
 /* Launcher, phone link and input. */
 void *nav_ensure_menu(void *p){assert(p==vm);put_ptr(vm+TIO_STOCK_MANAGER_MENU,app);return app;}
-void nav_set_state(void *p,unsigned state){assert(p==vm);put_word(vm+TIO_STOCK_MANAGER_STATE,state);}
+static unsigned states_set;static bool state_stuck;   /* state_stuck: stock doesn't take the state, so no page can open */
+void nav_set_state(void *p,unsigned state){assert(p==vm);states_set++;if(!state_stuck)put_word(vm+TIO_STOCK_MANAGER_STATE,state);}
 void stock_vm_event(void *e){assert(e);stock_events++;}
 const char *nav_top_app(void){return top;}
 void *nav_monitors(void){return monitors;}
 void *nav_link(void *m){return linked?m:NULL;}
 void *nav_input(void *m){return m;}
 bool nav_bonded(void *l){return l!=NULL;}
-bool nav_folded(void *i){(void)i;return false;}
-bool tio_business_idle(void){return true;}
+static bool is_folded,talking,dark,pin;   /* folded; the assistant answers; the panel is off; the PIN lock is on */
+bool nav_folded(void *i){(void)i;return is_folded;}
+bool tio_business_idle(void){return !talking;}
+bool lock_native_locked(void){return pin;}
 int nav_connection(unsigned which){(void)which;return linked?1:0;}
 unsigned native_event_code(void *e){(void)e;return event_code;}
 unsigned native_event_key(void *e){(void)e;return event_key;}
 void nav_stop_event(void *e){assert(e);stops++;}
 void *fm_system(void *m){(void)m;return NULL;}
 int64_t fm_local_time(void *s){(void)s;return 0;}
-bool focus_screen_on(void){return true;}
+bool focus_screen_on(void){return !dark;}
 unsigned tio_lang(void){return 0;}
 /* The other services (music, focus, apps, camera): never visible, never take an event. */
 bool tap_service_visible(void *p){(void)p;return false;}
@@ -219,9 +222,64 @@ static void keep_by_back(void){
  run_tick();assert(!c->view&&c->runtime.hidden);   /* the closed page is reaped by the idle renderer */
 }
 
+/* nr(1): a page the wearer didn't close comes back by itself. away() passes n one-second checks, with the phone's UPDATE every ten. */
+static uint32_t seq_next;
+static void begin(uint32_t sid){is_folded=talking=dark=pin=state_stuck=false;reset();start_visible(sid);seq_next=3;states_set=0;}
+static void away(unsigned n){for(unsigned i=0;i<n;i++){if(i%10==0)assert(send(TN_UPDATE,ctl()->runtime.sid,seq_next++).result==TN_OK&&last.active);run_check();}}
+static bool kept(void){Control *c=ctl();return c->runtime.active&&c->runtime.hidden&&c->stash&&!held_token;}
+static bool shown(void){Control *c=ctl();return c->runtime.active&&!c->runtime.hidden&&c->view&&c->view->open&&!c->stash&&held_token;}
+static void page_comes_back(void){
+ /* Another page on top for ten minutes (a call, captions, the teleprompter), then the assistant: nothing happens while either is there. Then the same session is on the lens again. */
+ begin(201);unsigned h=holds;top=apps[1];run_check();assert(kept());away(600);assert(kept()&&holds==h&&!states_set);
+ top=LAUNCHER;talking=true;away(5);assert(kept()&&holds==h);talking=false;away(1);assert(shown()&&holds==h+1&&ctl()->runtime.sid==201);
+ away(30);assert(shown()&&holds==h+1);
+ /* Closed with the Back key it stays closed, also after a call, after the menu hides and after a fold; opened again by hand and covered by a call it comes back. */
+ keep_by_back();h=holds;away(5);assert(kept());top=apps[1];tn_slot_hidden(slot);away(5);top=LAUNCHER;away(5);is_folded=dark=true;away(3);is_folded=dark=false;away(5);
+ assert(kept()&&holds==h);assert(tn_slot_open(slot)&&shown());tn_slot_hidden(slot);top=apps[1];away(3);assert(kept());top=LAUNCHER;away(1);assert(shown());finish();
+ /* The panel went dark meanwhile: it isn't lit for the page, which comes once the wearer lights it. */
+ begin(202);top=apps[1];run_check();h=holds;dark=true;top=LAUNCHER;away(30);assert(kept()&&holds==h);dark=false;away(1);assert(shown());away(11);
+ /* Folded: dark and closed. Unfolded: the page is back and lights the panel. */
+ is_folded=dark=true;run_check();assert(kept());h=holds;away(30);assert(kept()&&holds==h);is_folded=false;away(1);assert(shown()&&holds==h+1);dark=false;away(11);
+ /* The fold came while another page had closed ours: the same. With the PIN lock on at the unfold: not before the PIN, also with the PIN screen lit. */
+ top=apps[1];run_check();assert(kept());is_folded=dark=true;away(3);top=LAUNCHER;is_folded=false;away(1);assert(shown());dark=false;away(11);
+ top=apps[1];run_check();assert(kept());is_folded=dark=true;away(3);top=LAUNCHER;pin=true;is_folded=false;h=holds;away(5);dark=false;away(5);assert(kept()&&holds==h);
+ pin=false;away(1);assert(shown());finish();
+ /* It can't open: three tries, not one a second for the rest of the trip. A busy renderer is waited for and is no try. */
+ begin(203);put_word(vm+TIO_STOCK_MANAGER_STATE,0);run_check();assert(kept());render_idle=false;away(10);assert(!states_set);
+ state_stuck=render_idle=true;away(60);assert(kept()&&states_set==3);state_stuck=false;away(5);assert(kept());assert(tn_slot_open(slot)&&shown());finish();
+ /* It opens, and something closes it at once, each time: three times too. One that stayed up for a while starts the count again. */
+ begin(206);h=holds;tn_slot_hidden(slot);for(unsigned i=0;i<60;i++){away(1);if(shown())tn_slot_hidden(slot);}assert(holds==h+3);away(1);assert(kept());
+ assert(tn_slot_open(slot));for(unsigned i=0;i<5;i++){away(11);tn_slot_hidden(slot);away(2);assert(shown());}finish();
+ /* Unfolded with the panel lit but the assistant busy; the panel goes dark before the assistant ends: that dark panel isn't lit either. */
+ begin(207);is_folded=dark=true;away(3);is_folded=dark=false;talking=true;away(3);dark=true;away(3);talking=false;h=holds;away(5);assert(kept()&&holds==h);dark=false;away(1);assert(shown());finish();
+ /* The trip ended, or the link went, while the page was away: there is nothing to come back. */
+ begin(204);top=apps[1];run_check();assert(send(TN_STOP,204,seq_next).result==TN_OK);top=LAUNCHER;for(unsigned i=0;i<5;i++)run_check();assert(!ctl()->runtime.active&&!ctl()->view&&!held_token);finish();
+ begin(205);top=apps[1];run_check();assert(kept());linked=false;run_check();linked=true;top=LAUNCHER;for(unsigned i=0;i<5;i++)run_check();assert(!ctl()->runtime.active&&!ctl()->view&&!held_token);finish();
+ /* The phone sends about a file a second, and one may land before the check that closes the page: the route takes it all the same (no session would make the phone give it up for the trip). */
+ for(unsigned i=0;i<3;i++){begin(208+i);if(i==0)talking=true;else if(i==1)is_folded=true;else top=apps[1];
+  assert(send(TNR_CLEAR,208+i,seq_next++).result==TN_OK&&last.active&&kept());assert(send(TN_UPDATE,208+i,seq_next++).result==TN_OK&&kept());
+  talking=is_folded=false;top=LAUNCHER;away(2);assert(shown());
+  if(i==2){top=apps[1];assert(send(TN_UPDATE,210,seq_next++).result==TN_OK&&kept());}finish();}
+ /* Under stock Navigation it isn't taken: the route ends there (O6), as a visible one. */
+ begin(214);top=NAVIGATION;assert(send(TNR_CLEAR,214,seq_next).result==TN_NO_SESSION);run_check();assert(!ctl()->runtime.active&&events_42(2)==1);finish();
+ /* Short questions to the assistant, each 6 s after the page came back, then another app that hides the menu first: the page comes back every time. */
+ begin(211);for(unsigned i=0;i<6;i++){talking=true;run_check();assert(kept());away(5);talking=false;away(1);assert(shown());away(6);}
+ for(unsigned i=0;i<6;i++){tn_slot_hidden(slot);top=apps[1];away(5);assert(kept());top=LAUNCHER;away(1);assert(shown());away(6);}
+ /* The assistant on and off every other second for minutes: the page doesn't flash each time, about once in 10 s; once it is quiet the page is back. */
+ h=holds;uint32_t t=now_ms;for(unsigned i=0;i<60;i++){talking=true;away(2);talking=false;away(2);}assert(holds-h>=10&&holds-h<=3+(now_ms-t)/10000);away(11);assert(shown());finish();
+ /* Also when the last interruption is over within a second, before the next check. A fold that short still lets the page light the panel. */
+ begin(213);for(unsigned i=0;i<6;i++){talking=true;run_check();assert(kept());talking=false;for(unsigned k=0;k<12&&!shown();k++)away(1);assert(shown());}away(11);
+ is_folded=dark=true;run_check();is_folded=false;away(11);assert(shown());finish();
+ /* The wearer opens Navigation again, by hand, after the tries are used up or after the Back key: the count starts again. */
+ begin(212);h=holds;tn_slot_hidden(slot);for(unsigned i=0;i<60&&holds<h+3;i++){away(1);if(shown())tn_slot_hidden(slot);}assert(kept());
+ assert(tn_slot_open(slot));tn_slot_hidden(slot);away(2);assert(shown());keep_by_back();assert(tn_slot_open(slot));top=apps[1];run_check();assert(kept());away(3);top=LAUNCHER;away(1);assert(shown());finish();
+ printf("PASS nav_service page: back by itself after another page, the assistant, a fold and the PIN, not after the Back key, not on a dark panel, three tries\n");
+}
+
 int main(void){
  const char *other1=apps[1],*other2=apps[5];
  assert(strcmp(other1,NAVIGATION)&&strcmp(other2,NAVIGATION)&&strcmp(other1,LAUNCHER)&&strcmp(other2,LAUNCHER)&&strcmp(other1,other2));
+ page_comes_back();
 
  /* 1. A kept route, then stock Navigation on top: ended at the one-second check, event 42 result 1 once; later route
   * messages get NO_SESSION, a START is BUSY while stock Navigation is on top and accepted (newer sid) after. */
