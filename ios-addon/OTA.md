@@ -28,6 +28,41 @@ The hashes, the known limits and the device status are in [RELEASE.md](RELEASE.m
 - The firmware now on the glasses has reconnected to the phone after its own flash. Without that the glasses have no backup to fall back to.
 - **After installing C39, and before the flash,** open Cuckoo › Settings › Developer › Glasses runtime and Flash copy. Both must open without an error. With TMG25 on the glasses, Flash copy says "Needs newer firmware" and Recovery backup says "Cannot tell".
 
+## Three rules
+
+They hold for every flash. "Tell us" means the developer.
+
+### Rule 1: restarting the glasses with the knob
+
+> Unfold the glasses. **No press shortly before the hold:** if you pressed the knob, for example to wake the display, don't touch it for at least one full minute. Then hold it down **once**, without a press first, until they restart.
+>
+> **Five presses and a hold is the factory reset.** Never do it folded. Afterwards they may restart once or twice more by themselves; leave them alone. If holding does nothing, stop and tell us.
+
+On our 1.0.6.11 builds the hold takes about 10 seconds. Nobody has measured it on 1.0.7.22. If nothing has happened after 20 seconds (our choice), let go: that counts as "does nothing".
+
+### Rule 2: after every flash
+
+> 1. **Leave RayNeo open and don't touch the glasses until the phone has reconnected.** No restart, no power-off, no case, no clip.
+> 2. **Then close RayNeo completely (swipe it away) and open it again.** Not earlier.
+> 3. Look at the version, and keep the glasses connected for 5 more minutes.
+> 4. **Not reconnected 30 minutes after they restarted? Look into the glasses first,** as below. 30 minutes is our choice, not a measured time.
+
+A dark display is normal. To look, press the knob once, briefly, and wait 5 seconds. Still dark: wait a minute and press once more. No further presses.
+
+| The glasses show | What you do |
+|---|---|
+| **Anything that stays:** home screen, PIN screen, "Update Failed", a logo, a small pair of glasses | **No restart, no new flash.** Photograph it, export the log, tell us |
+| They restart again and again: more than three times after the first restart (our choice) | Film it, tell us |
+| **Nothing, after both presses** | **First leave the knob alone for at least one full minute. Then** restart them **once** by rule 1. Wait another 30 minutes. Still not reconnected: stop, no second restart, tell us |
+
+### Rule 3: a transfer that stops
+
+> **Before the transfer started,** nothing was flashed. Export the log and tell us.
+>
+> **After it started, for any reason** (a call, the app closed, the link lost, "Stopped: …"), the glasses may have all files and install by themselves. So rule 2 applies. If the app was closed, open it again. Then look at the version, export the log and tell us. **No second try before our answer.**
+
+Why: the new firmware gets one start to confirm itself. Any restart before it confirms rolls it back, even if it is healthy. If it hung very early, it is not restarted by its own time limit, and the one restart in rule 2 starts the rollback (emulator only). If it had already confirmed, the restart simply starts it again. A rollback needs a backup from an earlier confirmed update. See [When an update goes wrong](../docs/recovery.md#what-happens-if).
+
 ## Flash
 
 The steps are the same for both packages. The first attempt is also the dry run. Before the transfer starts, the phone's gate refuses anything it does not expect, and nothing is flashed. If it refuses, go to [If the gate refuses](#if-the-gate-refuses).
@@ -37,7 +72,7 @@ The steps name C39's screens. Glasses opens from the status card at the top of C
 1. Install C39 over the existing app. It must be packaged with `--wire-log`, or the Wire log row in step 2 is missing.
 2. Open Cuckoo › Settings › Developer › Wire log. Switch on **Record channel traffic** and tap **Record** in the sheet that asks. Then switch on **Start recording at launch** and tap **Record at launch**. Keep a wire log of every flash; if the gate refuses, this log is what you send.
 3. In RayNeo › Glasses › Software version, switch Auto Update on, then off. This saves the setting the gate reads.
-4. Open Cuckoo › Glasses › Glasses firmware. Charge the glasses above 50% and keep them connected.
+4. Open Cuckoo › Glasses › Glasses firmware. Charge the glasses above 50%. Then take them off the clip or out of the case, unfold them, and keep them near the phone and connected.
 5. **Check** step: under **Firmware to install**, pick the package. TMG26 is selected each time the app starts; pick **Stock 1.0.6.11** only to go back to stock.
 6. The card at the top must read **Ready to continue**. The checks that passed fold into one row ("4 checks passed"); tap it to see them: the package reads "Verified on this phone", "Local download source" reads "Running", "Transfer protection" reads "On", and "Auto Update off" reads "Off". "Glasses version read" can wait under **Before install** until step 10. Tap **Continue**.
    - If "Auto Update off" is listed under **Needs you**, tap its **Fix** and follow the prompt.
@@ -51,17 +86,16 @@ The steps name C39's screens. Glasses opens from the status card at the top of C
 11. Tap **Authorize install**. Read the sheet that opens, then tap **Authorize**. The row reads "Authorized · tap Start install in RayNeo". This allows one transfer. Tap Start install within 15 minutes and keep the glasses connected; otherwise the authorization lapses and you authorize again.
 12. Tap **Go to RayNeo**. In Software version, tap Start install.
 13. Wait. Keep both devices on and connected. The Install row reads "Installing · N parts verified". RayNeo finishes, then the glasses restart and reconnect.
-    - **After the flash, leave the glasses alone until the phone has reconnected. Do not restart them, power them off or put them in the case before that.** The new firmware gets one start to confirm itself. Any restart before it confirms rolls it back, even if it is healthy.
-    - **If they are still without Bluetooth after 5 minutes, restart them once; that start rolls back to the previous build.** "Without Bluetooth" means that the phone has not reconnected. To restart them: unfolded, with no presses first, hold the knob until they restart. A rollback can restart them once or twice more. If the new firmware had already confirmed, it simply starts again. The 5 minutes are a margin we chose, not a measured time.
-    - **After that one restart, stop.** If the phone has not reconnected within another 5 minutes, do not restart them again. Export the wire log and tell the developer.
-    - The rollback needs a backup from an earlier confirmed update. Without one, the glasses stay in the installer and neither firmware starts. See [When an update goes wrong](../docs/recovery.md#what-happens-if).
-14. **Relaunch the app after the flash.** When the glasses have restarted, close the RayNeo app completely (swipe it away in the app switcher) and open it again. Do this after every flash: until you do, music on the glasses stays dead.
+    - **From here [rule 2](#rule-2-after-every-flash) applies.** Note the time when the glasses restart.
+    - If the transfer stops, [rule 3](#rule-3-a-transfer-that-stops) applies.
+    - The wizard may say "When the glasses restart, close and reopen RayNeo." Wait until they have reconnected.
+14. **Relaunch the app after the flash.** Once the glasses have reconnected, and not earlier, close RayNeo completely (swipe it away) and open it again. Do this after every flash: until you do, music on the glasses stays dead, and Flash copy and Glasses runtime can't read the glasses.
 
 To cancel before the transfer starts, tap **Revoke authorization**, or change the package under Firmware to install: a change while authorized cancels the authorization and returns to the Check step. Once the transfer has started, the package cannot change until RayNeo restarts.
 
 Every transfer needs a fresh authorization.
 
-If the Install row reads "Stopped: …" after the transfer started, do not try again. Restart the app and export the wire log (see below).
+If the Install row reads "Stopped: …" after the transfer started, follow [rule 3](#rule-3-a-transfer-that-stops). No second try before our answer.
 
 ## If the gate refuses
 
@@ -122,16 +156,16 @@ Recovery backup on the Glasses runtime page checks names, sizes and first bytes 
 | The Flash copy page says | What to do |
 |---|---|
 | "Out of date" | The firmware or the backup on the glasses changed since the copy began. Tap **Delete copy and start again** |
-| "The glasses could not read a battery temperature…" | Restart the glasses once, wait 5 minutes and try again. If it comes back, stop and send a screenshot of the page. Take it before you close the app or tap anything there: no log holds the reason |
+| "The glasses could not read a battery temperature…" | Restart the glasses once by [rule 1](#rule-1-restarting-the-glasses-with-the-knob), wait 5 minutes and try again. If it comes back, stop and send a screenshot of the page. Take it before you close the app or tap anything there: no log holds the reason |
 | "The glasses disconnected twice in a row…" | Check that the glasses work normally before you tap **Switch on again** |
 
 ## Going back
 
-The glasses roll back on their own only before the new firmware confirms: if they restart before that, or if Bluetooth advertising has not started within about 10 s of the firmware's update service starting. A firmware that hangs before that service starts is not restarted by this limit; if the glasses do not reconnect, restart them once, as in step 13 of [Flash](#flash). They roll back to the last update that confirmed, and only if one exists; with none they stay in the installer. Neither case has been seen on a device. See [When an update goes wrong](../docs/recovery.md). Otherwise the flashed firmware stays until you flash something else.
+The glasses roll back on their own only before the new firmware confirms: if they restart before that, or if Bluetooth advertising has not started within about 10 s of the firmware's update service starting. A firmware that hangs before that service starts is not restarted by this limit; if the glasses do not reconnect, follow [rule 2](#rule-2-after-every-flash): look into them first. They roll back to the last update that confirmed, and only if one exists; with none they stay in the installer. Neither case has been seen on a device. See [When an update goes wrong](../docs/recovery.md). Otherwise the flashed firmware stays until you flash something else.
 
 If only C39's phone side misbehaves, leave TMG26 on the glasses, export the wire log and wait for a corrected C39. It installs over the app; no flash is needed. Do not go back to C38 as a stopgap: it refuses TMG26's status.
 
-If the board, the card, Do Not Disturb or music from any app misbehaves, first turn them off with the boot guard: hold the knob about 10 seconds until the glasses restart, unfolded, with no presses first, four times, each within 15 minutes of a start that reached the home screen. All of them are then off, and the glasses behave like TMG22. Never press several times before holding (five presses and a hold is a factory reset), and never do it folded. The details, and how they come back, are in [RELEASE.md](RELEASE.md#way-back-c39--tmg26). If restarts keep coming with each notification, turn notification forwarding off on the phone. If only the charge limit misbehaves, choose 100 % (off) on the Charge limit page.
+If the board, the card, Do Not Disturb or music from any app misbehaves, first turn them off with the boot guard: restart the glasses with the knob by [rule 1](#rule-1-restarting-the-glasses-with-the-knob), four times, each within 15 minutes of a start that reached the home screen. All of them are then off, and the glasses behave like TMG22. The details, and how they come back, are in [RELEASE.md](RELEASE.md#way-back-c39--tmg26). If restarts keep coming with each notification, turn notification forwarding off on the phone. If only the charge limit misbehaves, choose 100 % (off) on the Charge limit page.
 
 If TMG26 itself has to go, pick one. Each of them replaces the recovery backup on the glasses, so a checked backup of TMG26 is gone afterwards.
 
@@ -141,7 +175,7 @@ If TMG26 itself has to go, pick one. Each of them replaces the recovery backup o
 
 All three are same-version flashes. The 1.0.6.11 installer compares no version, so it does not refuse one. Same-version flashes of TMG packages have worked since 2026-11-22. A stock flash has not been tried.
 
-All three need the phone link. If the glasses stop answering the phone, hold the knob down until they restart, then try again. After a restart the head-motion hook in the Bluetooth image is off until the phone reconnects.
+All three need the phone link. If the glasses stop answering the phone and no flash is under way, restart them by [rule 1](#rule-1-restarting-the-glasses-with-the-knob), then try again. After a restart the head-motion hook in the Bluetooth image is off until the phone reconnects.
 
 The lock record stays on the glasses through a flash, stock included. If you want the lock gone, turn it off in Cuckoo › Glasses › Glasses lock before you flash stock. If you forget the PIN, unlock from the phone and set a new one; with no phone, the stock factory reset removes the lock with everything else on the glasses.
 

@@ -32,7 +32,7 @@ These results come from 15 emulator runs: one clean update as a control, and 14 
 | If… | What the glasses do | How sure |
 |---|---|---|
 | The new firmware's update service starts, but the firmware does not confirm within about 10 s | They restart into the installer on their own, restore the backup and start it. The old firmware then reports a failed update. | Emulator only |
-| The new firmware hangs before its update service starts | The 10 s limit never starts, so it does not restart them. In one emulator run the firmware stayed stuck for 260 s, until the run ended; the hang itself is probably an effect of the emulator. In another, one restart from the same state rolled back to the backup. Restart the glasses once, as in [OTA.md](../ios-addon/OTA.md#flash), step 13. | Emulator only |
+| The new firmware hangs before its update service starts | The 10 s limit never starts, so it does not restart them. In one emulator run the firmware stayed stuck for 260 s, until the run ended; the hang itself is probably an effect of the emulator. In another, one restart from the same state rolled back to the backup. What to do: rule 2 in [OTA.md](../ios-addon/OTA.md#rule-2-after-every-flash), which looks into the glasses first. | Emulator only |
 | The new firmware crashes, or the glasses restart for any reason, before it confirms | One restart is enough. The next start goes to the installer, which restores the backup and starts it. The new firmware gets no second try. | Emulator only |
 | The package is corrupt | The phone app refuses a package whose files do not match the pinned hashes, before it sends anything. The installer itself checks no hash, and does not compare file sizes with the package list. In the emulator it wrote a corrupted image and a cut-short image without complaint, and a wrong checksum in the package list was ignored. The corrupted one crashed at start and was rolled back, as in the row above. The cut-short one crashed and then hung in a crash loop. It never restarted. A corrupt image that does not crash before it confirms would be confirmed and become the backup. | Phone check: device-tested. The rest: emulator only. The last sentence: not tested |
 | A restart interrupts the install | The installer starts the interrupted step again and finishes. The glasses end on the new firmware. | Emulator only |
@@ -48,24 +48,59 @@ These results come from 15 emulator runs: one clean update as a control, and 14 
 - **Hangs.** Whether a watchdog restarts glasses that hang in a crash loop is not known. If they do restart, we expect the same rollback as for a crash before the firmware confirms, but no run showed it.
 - **The screen.** What the glasses show while the installer runs is not known. Our display model does not show the installer's pictures.
 
+## Three rules
+
+They are the same as in [OTA.md](../ios-addon/OTA.md#three-rules) and hold for every flash. "Tell us" means the developer.
+
+### Rule 1: restarting the glasses with the knob
+
+> Unfold the glasses. **No press shortly before the hold:** if you pressed the knob, for example to wake the display, don't touch it for at least one full minute. Then hold it down **once**, without a press first, until they restart.
+>
+> **Five presses and a hold is the factory reset.** Never do it folded. Afterwards they may restart once or twice more by themselves; leave them alone. If holding does nothing, stop and tell us.
+
+On our 1.0.6.11 builds the hold takes about 10 seconds. Nobody has measured it on 1.0.7.22. If nothing has happened after 20 seconds (our choice), let go: that counts as "does nothing".
+
+### Rule 2: after every flash
+
+> 1. **Leave RayNeo open and don't touch the glasses until the phone has reconnected.** No restart, no power-off, no case, no clip.
+> 2. **Then close RayNeo completely (swipe it away) and open it again.** Not earlier.
+> 3. Look at the version, and keep the glasses connected for 5 more minutes.
+> 4. **Not reconnected 30 minutes after they restarted? Look into the glasses first,** as below. 30 minutes is our choice, not a measured time.
+
+A dark display is normal. To look, press the knob once, briefly, and wait 5 seconds. Still dark: wait a minute and press once more. No further presses.
+
+| The glasses show | What you do |
+|---|---|
+| **Anything that stays:** home screen, PIN screen, "Update Failed", a logo, a small pair of glasses | **No restart, no new flash.** Photograph it, export the log, tell us |
+| They restart again and again: more than three times after the first restart (our choice) | Film it, tell us |
+| **Nothing, after both presses** | **First leave the knob alone for at least one full minute. Then** restart them **once** by rule 1. Wait another 30 minutes. Still not reconnected: stop, no second restart, tell us |
+
+### Rule 3: a transfer that stops
+
+> **Before the transfer started,** nothing was flashed. Export the log and tell us.
+>
+> **After it started, for any reason** (a call, the app closed, the link lost, "Stopped: …"), the glasses may have all files and install by themselves. So rule 2 applies. If the app was closed, open it again. Then look at the version, export the log and tell us. **No second try before our answer.**
+
 ## Practical advice
 
 Before you flash:
 
-- Charge the glasses above 50%. Keep the glasses and the phone on and connected for the whole update.
+- Charge the glasses above 50%, then take them off the clip or out of the case. Keep the glasses and the phone on and connected for the whole update.
+- Read the three rules above.
 - Keep the Turbo build of the RayNeo app installed, and install every new build over it. It is the only flashing route we support. Deleting it wipes the pairing and the flash gate's state.
 - Flash only the pinned packages in [OTA.md](../ios-addon/OTA.md). The installer checks no hash, so the phone's check is the only tested one a corrupt package meets.
 - Do not interrupt the update. Wait until the glasses have restarted and reconnected to the phone.
-- After the flash, let the glasses start and reconnect before you restart them, power them off or put them in the case. A restart before the new firmware confirms rolls the update back, and with no backup it leaves them in the installer. (Emulator only.)
+- After the flash, follow rule 2. A restart before the new firmware confirms rolls the update back, and with no backup it leaves them in the installer. (Emulator only.)
 - To see whether the glasses hold a backup, open Turbo › Developer › Glasses runtime and look at **Recovery backup** (glasses that report caps bit 17 only). It says "Backup looks complete", "Backup looks incomplete", "Backup missing" or "Cannot tell", and why. It repeats the installer's own checks of the backup: the file list is there and parses, it lists the installer, every listed file is there and fits its place in flash, and the three system images start with the erased word the installer requires. It does not compare the bytes. The status word checks names, sizes and first bytes, so only the computer tool's COMPLETE opens a flash step. After an update the backup is written a few seconds after the new firmware confirms, so stay connected for 5 minutes before you read it. "Cannot tell" also covers a partition that is not mounted and any check that failed. A verdict is shown only for the current connection and the firmware that runs now: after a link drop, a restart, an update or a failed or refused refresh the page says "Not checked" and when the last answer was read. Refresh to ask again. The glasses only read files for this; nothing is written. (Host tests only so far; not tried in the emulator or on the glasses.)
 
 If something seems wrong:
 
-- **The glasses have not reconnected 5 minutes after the update restarted them.** Restart them once, as in [OTA.md](../ios-addon/OTA.md#flash), step 13. The 5 minutes are a margin we chose, not a measured time. With no backup from an earlier confirmed update, this can leave them in the installer. (Emulator only.)
-- **The glasses stop answering the phone** at any other time. Hold the knob down (a very long press) until they restart, then reconnect. (Device-tested on locked glasses.)
-- **They restart on their own once or twice after an update.** Wait. A rollback runs in the installer and needs one or two restarts. (Emulator only.)
+- **The glasses have not reconnected 30 minutes after the update restarted them.** Follow rule 2: look into the glasses first. The one restart there starts the rollback if the new firmware hung early. With no backup from an earlier confirmed update, it can leave them in the installer. (Emulator only.)
+- The glasses **lost power** during a transfer, an install or the first start. This is the one time to charge them before they have reconnected: charge them until they start by themselves, then leave them alone. Tell us whatever version they show.
+- **The glasses stop answering the phone** at any other time. Restart them by rule 1, then reconnect. (Device-tested on locked glasses.)
+- **They restart once or twice more by themselves after an update.** Wait. A rollback runs in the installer and needs one or two restarts. (Emulator only.)
 - **The flashed firmware misbehaves, but the glasses still talk to the phone.** Flash stock 1.0.6.11 from the phone app, as in [Going back](../ios-addon/OTA.md#going-back). Flashing TMG builds from the app is device-tested, and so is flashing while the glasses are locked. A stock flash from the app has not been tried on the glasses. In the emulator, an install from TMG15 to stock completed; TMG17 has the same installer, but that install has not been run from TMG17.
-- **They keep restarting and never come back to either firmware.** We have no tested way out of this. Stop, and tell the developer what you saw.
+- **They restart again and again** (more than three times after the first restart, our choice) **and never come back to either firmware.** We have no tested way out of this. Stop, and tell the developer what you saw.
 
 ## What survives a flash and a factory reset
 
