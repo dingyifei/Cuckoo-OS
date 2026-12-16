@@ -1,4 +1,5 @@
 #import "GlassesLogGate.h"
+#import "GlassesLogContract.h"
 #import "A2UIProbe.h"
 #include <assert.h>
 // Host tests for the crash record fetch's gate. Synthetic events only; no I/O.
@@ -93,6 +94,13 @@ int main(void) { @autoreleasepool {
     assert([g stockRequestForDevice:@"dev" persist:Yes] && [g.snapshot[@"orphanUntil"] isEqual:@0] && ![g stockRequestForDevice:@"dev" persist:Yes]);
     assert(!Consumed([g accept:Ack(@"dev", @0, late) at:1010]));
     assert([g beginForDevice:@"dev" persist:Yes] && ![g stockRequestForDevice:@"dev" persist:Yes]);   // not while a round is open
+
+    // The made-up answer for a request held back reads as the glasses' "failed", for its pair alone. An open round takes it for its
+    // own, so the hook hands it to the RayNeo app past the gate.
+    NSDictionary *made = TIOGlassesLogFailedAck(@"dev");
+    assert([TIOGlassesLogAck(made, @"dev")[@"status"] isEqual:@4] && [TIOGlassesLogAck(made, @"dev")[@"taskID"] isEqual:@""] && !TIOGlassesLogAck(made, @"other"));
+    g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
+    assert([g beginForDevice:@"dev" persist:Yes] && [[g accept:made][@"ack"][@"status"] isEqual:@4]);
 
     // Value 4 after value 0 within the round; a failed transfer.
     g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];

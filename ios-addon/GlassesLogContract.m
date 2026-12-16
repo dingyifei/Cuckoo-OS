@@ -32,6 +32,9 @@ NSDictionary *TIOGlassesLogAck(NSDictionary *event,NSString *deviceID){
     // Status codes are retained as numbers, not guessed as success/failure.
     return @{@"status":p[@"value"],@"taskID":[task length]?TIOGlassesLogTaskID(task):@"",@"sequence":pb[@"sequence"],@"archiveReceived":@NO};
 }
+NSDictionary *TIOGlassesLogFailedAck(NSString *deviceID){
+    return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@11,@"deviceId":deviceID,@"payload":TIOA2UIPacket(17,0,@{@"cmd":@"start_log_task_ack",@"payload":@{@"mode":@0,@"value":@4,@"data":@""}})}};
+}
 static int OpenBelow(NSString *root,NSString *relative,BOOL directory){
     if(!relative.length||relative.isAbsolutePath||[relative.pathComponents containsObject:@".."]||[relative.pathComponents containsObject:@"."])return -1;
     int fd=open(root.fileSystemRepresentation,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);NSArray *parts=relative.pathComponents;

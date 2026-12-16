@@ -57,6 +57,7 @@ CALLED = [
     (F, 'FlutterStandardTypedData', '+', 'typedDataWithBytes:', '@24@0:8@16', ('@', ['@']), 'ProtocolContext.m'),
     (F, 'FlutterStandardMethodCodec', '+', 'sharedInstance', '@16@0:8', ('@', []), 'GlassesChannelHook.m'),
     (F, 'FlutterStandardMethodCodec', '-', 'decodeEnvelope:', '@24@0:8@16', ('@', ['@']), 'GlassesChannelHook.m'),
+    (F, 'FlutterStandardMethodCodec', '-', 'encodeSuccessEnvelope:', '@24@0:8@16', ('@', ['@']), 'GlassesChannelHook.m'),
     # The stock FFmpegKit turns a recording into WAV. Only respondsToSelector: guards these at run time, never the types.
     # executeWithArguments: returns an FFmpegSession, whose superclass AbstractSession holds getReturnCode.
     (K, 'FFmpegKit', '+', 'executeWithArguments:', '@24@0:8@16', ('@', ['@']), 'RecordingTranscribe.m'),

@@ -5,7 +5,8 @@
 // formats ends at the hook without any reaction; everything else reaches the stock app once and unchanged, log traffic included;
 // the stock app's calls go through unchanged and none is held back. On: every reader is called, as before C40.
 // gate: the names are on, the glasses not known. Our own messages end at the hook and nobody reacts, only Glasses runtime reads; the end
-// of a file still reaches its owner. Known: every reader again. What runs on the glasses when the entry goes is noted, one case each.
+// of a file still reaches its owner. A log request of RayNeo's that an open crash record fetch holds back is refused, and then ends
+// with one made-up "failed" answer, which 1.0.21 (on) never gets. Known: every reader again. What runs on the glasses when the entry goes is noted, one case each.
 #import "FeaturesOffHarness.h"
 #import "GlassesChannelHook.h"
 // Every header the two files import, so that each stand-in below is checked against its real declaration.
@@ -30,6 +31,7 @@
 #import "FocusBridge.h"
 #import "GlassesLockUI.h"
 #import "GlassesLogProbe.h"
+#import "GlassesLogContract.h"
 #import "ImageUploadUI.h"
 #import "InstallerCheck.h"
 #import "LanguageFlag.h"
@@ -142,14 +144,16 @@ void TIOConfirm(UIViewController *h,NSString *t,NSString *m,NSString *a,BOOL d,v
 
 // ---- The stock app ---------------------------------------------------------------------------------------------------------------
 static NSMutableArray *ToPlugin,*ToDart;   // what reached RayNeo's plugin and the stock app's Dart side
+static NSString *DartChannel;static NSUInteger DartAtAnswer;   // the last message's channel; how many messages were there when a call was answered
 static void BridgeMethod(id self,SEL cmd,id call,id result){(void)self;(void)cmd;[ToPlugin addObject:call];if(result)((void(^)(id))result)(@{@"success":@YES});}
-static void EngineSend(id self,SEL cmd,NSString *channel,NSData *message,id reply){(void)self;(void)cmd;(void)channel;(void)reply;[ToDart addObject:message];}
+static void EngineSend(id self,SEL cmd,NSString *channel,NSData *message,id reply){(void)self;(void)cmd;(void)reply;DartChannel=channel;[ToDart addObject:message];}
 static NSMutableDictionary<NSData *,id> *Events;   // the codec's messages by their bytes
 @interface FlutterStandardMethodCodec:NSObject
 @end
 @implementation FlutterStandardMethodCodec
 + (instancetype)sharedInstance{static id c;static dispatch_once_t once;dispatch_once(&once,^{c=[self new];});return c;}
 - (id)decodeEnvelope:(NSData *)message{return Events[message];}
+- (NSData *)encodeSuccessEnvelope:(id)event{NSData *message=[@"made up" dataUsingEncoding:NSUTF8StringEncoding];Events[message]=event;return message;}
 @end
 static id Bridge,Engine;
 static void Receive(NSDictionary *event){
@@ -163,7 +167,7 @@ static NSDictionary *File(NSString *name){return @{@"eventType":@"fileShareSucce
 static id StockCall(int business){
  FlutterMethodCall *call=[FlutterMethodCall methodCallWithMethodName:@"rayneonet_sendMessage" arguments:@{@"deviceId":Peer,@"businessId":@(business),@"payload":[NSData data]}];
  [Seen removeAllObjects];[ToPlugin removeAllObjects];__block id answer=nil;
- ((void(*)(id,SEL,id,id))objc_msgSend)(Bridge,NSSelectorFromString(@"handleMethodCall:result:"),call,^(id value){answer=value;});Spin(0.005);
+ ((void(*)(id,SEL,id,id))objc_msgSend)(Bridge,NSSelectorFromString(@"handleMethodCall:result:"),call,^(id value){answer=value;DartAtAnswer=ToDart.count;});Spin(0.005);
  if(ToPlugin.count)CHECK(ToPlugin.count==1&&ToPlugin[0]==call);return answer;
 }
 
@@ -193,7 +197,12 @@ int main(int argc,char **argv){@autoreleasepool{
   Receive(File(@"focus.file"));CHECK(ToDart.count==0&&[Seen containsObject:@"focus file"]);Receive(File(@"flash-copy.part"));CHECK([Seen containsObject:@"flash copy file"]);
   Receive(Message(20,@"stock"));CHECK(ToDart.count==1);Receive(Message(15,@"stock"));CHECK(ToDart.count==1);
   Known(YES);CHECK(TIOGlassesOpen());for(NSString *tag in formats){Receive(Message(15,tag));CHECK(ToDart.count==0&&([tag isEqual:@"camera"]||[Seen containsObject:tag]));}
-  printf("PASS: gate: our messages end without a reaction, file ends reach their owner (%u checks)\n",Checks);return 0;
+  // The open fetch refuses RayNeo's log request, then its Dart side gets one failed answer for the pair, past the fetch, which would take it.
+  LogFetchOpen=YES;[ToDart removeAllObjects];id answer=StockCall(11);CHECK(ToPlugin.count==0&&[answer[@"success"] isEqual:@NO]&&DartAtAnswer==0&&ToDart.count==1&&[DartChannel isEqual:@"com.rayneo/rayneonet_event"]);
+  NSMutableDictionary *made=[Events[ToDart[0]] mutableCopy],*m=[made[@"message"] mutableCopy];CHECK([m[@"payload"] isKindOfClass:FlutterStandardTypedData.class]);m[@"payload"]=[m[@"payload"] data];made[@"message"]=m;
+  NSDictionary *ack=TIOGlassesLogAck(made,Peer);CHECK([ack[@"status"] isEqual:@4]&&[ack[@"taskID"] isEqual:@""]&&TIOGlassesLogConsumeEvent(made));
+  LogFetchOpen=NO;[ToDart removeAllObjects];StockCall(11);CHECK(ToPlugin.count==1&&ToDart.count==0);   // one that goes to the glasses gets theirs alone
+  printf("PASS: gate: our messages end without a reaction, file ends reach their owner, a held log request gets one failed answer (%u checks)\n",Checks);return 0;
  }
  // 1. The stock app's calls: forwarded as they came. The connection is remembered, for Glasses runtime only when features are off.
  CHECK([StockCall(20)[@"success"] isEqual:@YES]&&ToPlugin.count==1);
@@ -202,7 +211,8 @@ int main(int argc,char **argv){@autoreleasepool{
  if(!Features)Known(YES);   // from here on it is the names that keep the readers still, not the gate
  StockCall(22);CHECK(ToPlugin.count==1&&[Seen containsObject:@"to-do list"]==Features);
  // A crash record fetch that C39 left open holds nothing back, and the answers reach the stock app.
- LogFetchOpen=YES;id answer=StockCall(11);CHECK(ToPlugin.count==(Features?0:1)&&[answer[@"success"] isEqual:@(!Features)]);
+ Receive(Message(20,@"stock"));[ToDart removeAllObjects];
+ LogFetchOpen=YES;id answer=StockCall(11);CHECK(ToPlugin.count==(Features?0:1)&&[answer[@"success"] isEqual:@(!Features)]&&ToDart.count==0);   // 1.0.21 gets no made-up answer
  Receive(Message(11,@"log"));CHECK(ToDart.count==(Features?0:1));LogFetchOpen=NO;
 
  // 2. Every format of ours ends at the hook. With features its reader runs; without, only Glasses runtime's does.

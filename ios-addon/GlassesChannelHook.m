@@ -19,6 +19,7 @@
 #import "FlashDumpUI.h"
 #import "InstallerCheck.h"
 #import "GlassesLogProbe.h"
+#import "GlassesLogContract.h"
 #import "SyslogPullUI.h"
 #import "SubtitleHUD.h"
 #import "ExperimentalOTAGuard.h"
@@ -43,6 +44,20 @@ static void (*PriorSend)(id,SEL,id,id,id);
 static id Get(id o,NSString *k){@try{return [o valueForKey:k];}@catch(NSException *e){return nil;}}
 static NSData *Data(id v){if([v isKindOfClass:NSData.class])return v;if([NSStringFromClass([v class]) isEqual:@"FlutterStandardTypedData"]){id d=Get(v,@"data");if([d isKindOfClass:NSData.class])return d;}return nil;}
 static BOOL Installed;static NSString *InstallFailure;
+// C41: RayNeo AI 1.0.37 keeps a glasses log task whose request failed, as "perhaps sent", until the glasses answer; 1.0.21 drops it.
+// The glasses never saw a request that the crash record fetch held back, so nothing would end that task before the app restarts. Its
+// Dart side gets one made-up "failed" answer for the pair instead, after ours. Through PriorSend, past our own readers: the open
+// fetch would take it for its own answer.
+static __weak id EventEngine;static NSString *EventChannel;   // where RayNeo's last event went; main thread only
+static void EndHeldLogTask(NSString *device){
+    dispatch_async(dispatch_get_main_queue(),^{
+        NSMutableDictionary *event=[TIOGlassesLogFailedAck(device) mutableCopy],*m=[event[@"message"] mutableCopy];
+        m[@"payload"]=((id(*)(id,SEL,id))objc_msgSend)(NSClassFromString(@"FlutterStandardTypedData"),NSSelectorFromString(@"typedDataWithBytes:"),m[@"payload"]);event[@"message"]=m;
+        id codec=((id(*)(id,SEL))objc_msgSend)(NSClassFromString(@"FlutterStandardMethodCodec"),@selector(sharedInstance)),engine=EventEngine;
+        NSData *message=((id(*)(id,SEL,id))objc_msgSend)(codec,NSSelectorFromString(@"encodeSuccessEnvelope:"),event);
+        if(engine&&message)PriorSend(engine,NSSelectorFromString(@"sendOnChannel:message:binaryReply:"),EventChannel,message,nil);   // an empty message would end the stream
+    });
+}
 #if TIO_IMAGE_RX_LAB || TIO_DISPLAY_PHONE
 static BOOL RouteFileEvent(id event,BOOL(^consume)(NSDictionary *),void(^completion)(BOOL)){
  if(![event isKindOfClass:NSDictionary.class]||!consume||!completion||
@@ -135,7 +150,7 @@ static void MethodHook(id self,SEL cmd,id call,id result){
         ^(id forwarded,id reply){
         // Only the reader that remembers the glasses and the connection is always on (Glasses runtime needs both). Every other one
         // watches the calls under its feature's name, and only the crash record holds one back.
-        if(TIOFeatureOn(TIOFeature_crashRecord)&&TIOGlassesLogBlockCall(forwarded)){if(reply)((void(^)(id))reply)(@{@"success":@NO,@"message":@"Cuckoo OS crash record fetch is open: this log request is held back"});return;}
+        if(TIOFeatureOn(TIOFeature_crashRecord)&&TIOGlassesLogBlockCall(forwarded)){if(reply)((void(^)(id))reply)(@{@"success":@NO,@"message":@"Cuckoo OS crash record fetch is open: this log request is held back"});if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL])EndHeldLogTask(Get(forwarded,@"arguments")[@"deviceId"]);return;}
         {NSString *method=Get(forwarded,@"method");id args=Get(forwarded,@"arguments");if([args isKindOfClass:NSDictionary.class]){void(^work)(void)=^{TIOProtocolObserveCall(self,method,args);ObserveCall(self,method,args);};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);}}
         if(TIOFeatureOn(TIOFeature_todoList)&&[Get(forwarded,@"method") isEqual:@"rayneonet_sendMessage"]){id args=Get(forwarded,@"arguments");if([args isKindOfClass:NSDictionary.class]&&[args[@"businessId"] isEqual:@22]){void (^work)(void)=^{TIOTodoObserveSnapshotMessage(args);};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);}}
         // C34: a teleprompter list with entries waits until the glasses are known not to run TMG21 (ListHold.h).
@@ -156,7 +171,7 @@ static void Send(id self,SEL cmd,NSString *channel,NSData *message,id reply){
         // its feature's name. Messages and files in our own formats end here in any case; everything else goes on to the stock app.
         Class cls=NSClassFromString(@"FlutterStandardMethodCodec");
         @try{if([cls respondsToSelector:@selector(sharedInstance)]){id codec=((id(*)(id,SEL))objc_msgSend)(cls,@selector(sharedInstance));id event=((id(*)(id,SEL,id))objc_msgSend)(codec,NSSelectorFromString(@"decodeEnvelope:"),message);
-            if([event isKindOfClass:NSDictionary.class]){TIOOTAFlashObserveLink(event);dispatch_async(dispatch_get_main_queue(),^{if(TIOFeatureOn(TIOFeature_camera))TCCameraObserveConnection(event);TIOProtocolObserveLink(event);});NSMutableDictionary *copy=[event mutableCopy];id original=copy[@"message"];if([original isKindOfClass:NSDictionary.class]){NSMutableDictionary *m=[original mutableCopy];NSData *data=Data(m[@"payload"]);if(data)m[@"payload"]=data;copy[@"message"]=m;}
+            if([event isKindOfClass:NSDictionary.class]){TIOOTAFlashObserveLink(event);dispatch_async(dispatch_get_main_queue(),^{EventEngine=self;EventChannel=channel;if(TIOFeatureOn(TIOFeature_camera))TCCameraObserveConnection(event);TIOProtocolObserveLink(event);});NSMutableDictionary *copy=[event mutableCopy];id original=copy[@"message"];if([original isKindOfClass:NSDictionary.class]){NSMutableDictionary *m=[original mutableCopy];NSData *data=Data(m[@"payload"]);if(data)m[@"payload"]=data;copy[@"message"]=m;}
                 // The flash copy's own files first: no other reader of file events may take their bytes for its own.
                 if(TIOFeatureOn(TIOFeature_flashCopy)?TIOFlashDumpConsumeFile(copy):TIOInstallerCheckConsumeFile(copy)){if(reply)((void(^)(NSData *))reply)(nil);return;}
                 // Sensor log: read-only copy to the main queue, only while its one request is open; the event continues unchanged.
