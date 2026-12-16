@@ -30,7 +30,7 @@ C39 is C38 with:
 - **Not yet tried on glasses:** the spare Bluetooth file, the flash copy and the recovery backup status.
 - **The main firmware is 646,912 bytes larger than TMG25's.** No firmware of that size is known to have started on these glasses.
 - **Make no voice recording while a copy runs,** and no Lifelog recording or call either. Nobody has tried it, and neither the phone nor the glasses check for it.
-- **The copy does not run while the wire log records,** and it stops when recording starts. So no wire log shows a copy. If a copy stops, only the Flash copy page says why, until the app closes or a new copy starts: take a screenshot.
+- **The copy does not run while the wire log records,** and it stops when recording starts. So no wire log shows a copy. If a copy stops, take a screenshot of the Flash copy page. It shows the reason only until the app closes or a new copy starts. **[ONLY WITH c39(19), commit 6448b01a; otherwise delete this bracket: The copied files keep the reason too, in `manifest.json`, until the next run starts, and the computer tool prints it as "last stop".]**
 - **The copy needs the app in front and the glasses connected.** If either goes, it stops and waits for your tap. After two disconnects in a row it stays off until you switch it on again.
 - **The glasses refuse a copy** in the first 5 minutes after a start, while they are locked, not paired or updating, below 20 % without a charger, above 40 °C, and when a battery temperature cannot be read.
 - **How long a copy takes on glasses is not known.** Two short log transfers suggest 9 to 10 minutes without personal data and 23 to 26 minutes with it, plus the time for reading and pauses. On a slow link it can take hours.
