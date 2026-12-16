@@ -1,5 +1,17 @@
 #import "SubtitleHUDCore.h"
 #include <assert.h>
+// A message as the glasses build it: version 1, the type, then body as it stands.
+static NSData *Wire(NSUInteger type,NSData *body){
+    NSMutableData *d=[NSMutableData dataWithBytes:(uint8_t[]){8,1,16} length:3];NSUInteger n=type;
+    do{uint8_t x=n&127;n>>=7;if(n)x|=128;[d appendBytes:&x length:1];}while(n);
+    [d appendData:body];return d;
+}
+static NSData *Join(NSData *a,const uint8_t *b,NSUInteger n){NSMutableData *d=[a mutableCopy];[d appendBytes:b length:n];return d;}
+#define WITH(base,...) Join(base,(const uint8_t[]){__VA_ARGS__},sizeof((const uint8_t[]){__VA_ARGS__}))
+static NSData *JSONField(NSDictionary *j){
+    NSData *json=[NSJSONSerialization dataWithJSONObject:j options:0 error:nil];assert(json.length<128);
+    NSMutableData *d=[NSMutableData dataWithBytes:(uint8_t[]){26,(uint8_t)json.length} length:2];[d appendData:json];return d;
+}
 int main(void){@autoreleasepool{
     for(NSString *phase in @[@"idle",@"stopping",@"uncertain"]){assert(TIOCaptionInputAllowed(phase,NO,NO));assert(!TIOCaptionInputAllowed(phase,YES,NO));assert(!TIOCaptionInputAllowed(phase,NO,YES));}
     for(NSString *phase in @[@"starting",@"ready",@"unknown"])assert(!TIOCaptionInputAllowed(phase,NO,NO));
@@ -47,5 +59,14 @@ int main(void){@autoreleasepool{
     c.phase=@"idle";assert(!TIOSubtitleOutlastsInterruption(c));assert(!TIOSubtitleMaySend(5,c,NO,NO));   // a finished live caption no longer counts
     for(int nav=0;nav<2;nav++){TIOSubtitleTrial *d=[TIOSubtitleTrial new];d.send=t.send;assert(nav?[d startNavigationWithPreview:preview stop:stop now:3100]:[d startWithPreview:preview stop:stop now:3100]);
         assert(d.active&&!TIOSubtitleOutlastsInterruption(d));assert(!TIOSubtitleMaySend(5,d,NO,NO));assert(!TIOSubtitleMaySend(7,d,NO,NO));assert(TIOSubtitleMaySend(5,d,YES,NO));assert(TIOSubtitleMaySend(3,d,NO,NO));}
+    // The reader takes a sequence (field 5, key 0x28) and a mode (field 6, key 0x30), once each, as 32-bit numbers, and says the same as without.
+    NSData *ack=Wire(8,JSONField(@{@"sid":@"s",@"code":@1}));NSDictionary *plain=TIOSubtitleEnvelope(ack);
+    assert([plain isEqual:(@{@"type":@8,@"json":@{@"sid":@"s",@"code":@1},@"binaryBytes":@0})]);
+    for(NSData *d in @[WITH(ack,0x28,7),WITH(ack,0x30,2),WITH(ack,0x28,7,0x30,2),WITH(ack,0x28,0,0x30,0),WITH(ack,0x28,0xff,0xff,0xff,0xff,0x0f),WITH(ack,0x30,0xff,0xff,0xff,0xff,0x0f)])assert([TIOSubtitleEnvelope(d) isEqual:plain]);
+    // 5 or 6 twice; as bytes; above 32 bits; cut off; a field 7; a field 4 longer than the message.
+    for(NSData *d in @[WITH(ack,0x28,7,0x28,7),WITH(ack,0x30,2,0x30,2),WITH(ack,0x2a,1,7),WITH(ack,0x32,1,2),WITH(ack,0x28,0x80,0x80,0x80,0x80,0x10),WITH(ack,0x30,0x80,0x80,0x80,0x80,0x10),WITH(ack,0x28),WITH(ack,0x28,0x80),WITH(ack,0x38,1),WITH(ack,0x22,5,1)])assert(!TIOSubtitleEnvelope(d));
+    // A session gets ready on an answer that carries them.
+    TIOSubtitleTrial *f=[TIOSubtitleTrial new];f.send=t.send;assert([f startWithPreview:preview stop:stop now:4000]);
+    [f receive:TIOSubtitleEnvelope(WITH(Wire(8,JSONField(@{@"sid":f.sid,@"code":@1})),0x28,7,0x30,2)) now:4001];assert([f.phase isEqual:@"ready"]);
     NSLog(@"PASS subtitle HUD: original guards plus isolated live caption 0.5s/384bytes/20min; mock only.");
 }return 0;}

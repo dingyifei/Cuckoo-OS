@@ -1,17 +1,7 @@
 #import "TodoProtocol.h"
+#import "StockEnvelope.h"
 #import <CoreFoundation/CoreFoundation.h>
 
-static BOOL ReadVarUInt(const uint8_t *bytes,NSUInteger size,NSUInteger *cursor,uint64_t *value) {
-    *value=0;
-    for(unsigned i=0;i<10;i++) {
-        if(*cursor>=size)return NO;
-        uint8_t b=bytes[(*cursor)++];
-        if(i==9&&(b&0xfe))return NO;
-        *value|=(uint64_t)(b&127)<<(7*i);
-        if(!(b&128))return YES;
-    }
-    return NO;
-}
 static NSString *Integer(id value) {
     // JSON numeric IDs can exceed JavaScript's safe integer range. Keep exact
     // decimal text on the native -> HTTP boundary; never convert through double.
@@ -36,28 +26,10 @@ static NSDictionary *Object(id value) {
     return [obj isKindOfClass:NSDictionary.class]?obj:nil;
 }
 static NSDictionary *DecodeEnvelope(NSData *data,BOOL requireJSON) {
-    if(![data isKindOfClass:NSData.class]||!data.length||data.length>262144)return nil;
-    const uint8_t *bytes=data.bytes;NSUInteger cursor=0;NSMutableSet *seen=[NSMutableSet set];
-    uint64_t version=0,type=0;NSData *json=nil;
-    while(cursor<data.length) {
-        uint64_t key=0,value=0;
-        if(!ReadVarUInt(bytes,data.length,&cursor,&key))return nil;
-        uint64_t tag=key>>3,wire=key&7;
-        // 5 (sequence) and 6 (mode) are optional 32-bit numbers in the stock message. Checked, then ignored.
-        if(!tag||tag>6||[seen containsObject:@(tag)])return nil;
-        [seen addObject:@(tag)];
-        if(tag!=3&&tag!=4) {
-            if(wire!=0||!ReadVarUInt(bytes,data.length,&cursor,&value)||(tag>4&&value>UINT32_MAX))return nil;
-            if(tag==1)version=value;else if(tag==2)type=value;
-        } else {
-            if(wire!=2||!ReadVarUInt(bytes,data.length,&cursor,&value)||value>data.length-cursor)return nil;
-            if(tag==3)json=[data subdataWithRange:NSMakeRange(cursor,(NSUInteger)value)];
-            // Type 4/6 does not use binary content; reject unexpected nonempty data.
-            if(tag==4&&value)return nil;
-            cursor+=(NSUInteger)value;
-        }
-    }
-    if(version!=1||![seen containsObject:@2]||(requireJSON&&!json.length))return nil;
+    uint64_t type=0,binary=0;NSData *json=nil;
+    if(!TIOStockEnvelopeRead(data,&type,&json,&binary))return nil;
+    // Type 4/6 does not use binary content; reject unexpected nonempty data.
+    if(binary||(requireJSON&&!json.length))return nil;
     id obj=json.length?[NSJSONSerialization JSONObjectWithData:json options:0 error:nil]:@{};
     return [obj isKindOfClass:NSDictionary.class]?@{@"type":@(type),@"json":obj}:nil;
 }

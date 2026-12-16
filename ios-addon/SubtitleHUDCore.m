@@ -1,7 +1,7 @@
 #import "SubtitleHUDCore.h"
+#import "StockEnvelope.h"
 #import "TIOLanguage.h"
 BOOL TIOCaptionInputAllowed(NSString *phase,BOOL pending,BOOL externalConflict){return !pending&&!externalConflict&&[@[@"idle",@"stopping",@"uncertain"] containsObject:phase];}
-static BOOL Var(const uint8_t *b,NSUInteger n,NSUInteger *p,uint64_t *v){*v=0;for(unsigned i=0;i<10;i++){if(*p>=n)return NO;uint8_t x=b[(*p)++];if(i==9&&(x&254))return NO;*v|=(uint64_t)(x&127)<<(i*7);if(!(x&128))return YES;}return NO;}
 NSData *TIOSubtitlePacket(NSUInteger type,NSDictionary *j){
     if(![@[@3,@5,@7] containsObject:@(type)]||![j isKindOfClass:NSDictionary.class])return nil;
     NSData *d=[NSJSONSerialization dataWithJSONObject:j options:0 error:nil];if(!d||d.length>4096)return nil;
@@ -9,13 +9,7 @@ NSData *TIOSubtitlePacket(NSUInteger type,NSDictionary *j){
     do{uint8_t x=n&127;n>>=7;if(n)x|=128;[p appendBytes:&x length:1];}while(n);[p appendData:d];return p;
 }
 NSDictionary *TIOSubtitleEnvelope(NSData *d){
-    if(![d isKindOfClass:NSData.class]||!d.length||d.length>262144)return nil;
-    const uint8_t *b=d.bytes;NSUInteger p=0;uint64_t version=0,type=0,binary=0;NSData *json=nil;NSMutableSet *seen=[NSMutableSet new];
-    while(p<d.length){uint64_t k=0,v=0;if(!Var(b,d.length,&p,&k))return nil;uint64_t tag=k>>3,wire=k&7;
-        if(tag<1||tag>4||[seen containsObject:@(tag)])return nil;[seen addObject:@(tag)];
-        if(tag<3){if(wire||!Var(b,d.length,&p,&v))return nil;if(tag==1)version=v;else type=v;}
-        else{if(wire!=2||!Var(b,d.length,&p,&v)||v>d.length-p)return nil;if(tag==3)json=[d subdataWithRange:NSMakeRange(p,(NSUInteger)v)];else binary=v;p+=(NSUInteger)v;}}
-    if(version!=1||![seen containsObject:@2])return nil;
+    uint64_t type=0,binary=0;NSData *json=nil;if(!TIOStockEnvelopeRead(d,&type,&json,&binary))return nil;
     id j=json.length?[NSJSONSerialization JSONObjectWithData:json options:0 error:nil]:nil;
     // Keep type/binary length even when audio is not JSON. Never retain audio bytes.
     return @{@"type":@(type),@"json":[j isKindOfClass:NSDictionary.class]?j:@{},@"binaryBytes":@(binary)};
