@@ -149,7 +149,8 @@ def check_hold_patch():
     assert {k:e.get(k) for k in KEEPALIVE_EDIT}==KEEPALIVE_EDIT and int(e['address'],16)==KEEPALIVE,'the driver edit is not the keep-alive entry trampoline: %r'%e
     text=(FW/'trampolines.S').read_text()
     stock=re.search(r'^stock_keepalive:\n(.*?)\n(?=\.balign|\Z)',text,re.M|re.S)
-    assert stock and [l.strip() for l in stock.group(1).strip().splitlines()]==['.byte 0xf0,0xb5,0x83,0xb0','b.w resume_keepalive'],'stock_keepalive is not the four relocated bytes and the branch back'
+    # A comment before the next .balign belongs to what follows; any other line there, before or after it, is a third one and fails.
+    assert stock and [l.strip() for l in stock.group(1).strip().splitlines() if not l.startswith('@')]==['.byte 0xf0,0xb5,0x83,0xb0','b.w resume_keepalive'],'stock_keepalive is not the four relocated bytes and the branch back'
     hook=re.search(r'^hold_hook_keepalive:\n(.*?)(?=\n\.balign|\n@|\Z)',text,re.M|re.S)
     assert hook,'trampolines.S: hold_hook_keepalive not found'
     targets=re.findall(r'^\s*(?:bl|b\.w|b|blx|bx)\s+([A-Za-z_]\w*)',hook.group(1),re.M)
