@@ -68,7 +68,7 @@ HUB_PAGES={
  'hub-running':[],   # Home during a trip and a focus timer (PreviewFixtures.m TIOPreviewStartTrip)
  'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','reminders','glassesLanguage','textSize']),
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
- 'settings':[('Assistant','助手',['mode','api','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
+ 'settings':[('Assistant','助手',['mode','api','hermes','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
  'developer':[('Logs','日志',['glassesLog','sensorLog','flashDump']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters','notifCounts']),
               ('Tests','测试',['testReplies','ttsTest','todoTest']),
@@ -699,15 +699,15 @@ def check_kit(screen,report,lang,stem,size):
             assert result['hidden'],'the old result does not stand beside the error in the edited address'+tag
         if size==STANDARD_SIZE:assert rows['kit-form-switch-1-0']['switchOn'] is True and rows['kit-form-destructive-2']['axButton']==1,'switch and destructive rows'+tag
 # The choice pages that Settings rows open (Addon.m on TIOKitChoiceController), as the preview builds them: no Apple AI,
-# no endpoint, the default speed, the language left on Automatic. screen -> (English title, Chinese title, English options,
+# no endpoint, no Hermes, the default speed, the language left on Automatic. screen -> (English title, Chinese title, English options,
 # Chinese options, the checked option, the options that cannot be chosen, whether Play sample is on the page, the page's
 # one footer in English and Chinese or None). Language is the same page from Settings and from Glasses.
 SPEEDS=['0.9×','1.0×','1.2×','1.35×','1.5×']
 LANGUAGE_PAGE=('Language','语言',['Automatic','English','Chinese'],['自动','English','中文'],0,set(),False,('The glasses use the same language.','眼镜也使用同一语言。'))
 # push-mode-unset: Custom model chosen with no endpoint. The checkmark is on what answers, so with nothing answering no option
 # has it, Custom model keeps its reason, and the footer says what a question gets instead.
-CHOICE_PAGES={'push-mode':('Answer with','回答方式',['RayNeo assistant','Custom model'],['RayNeo 助手','自有模型'],0,{1},False,None),
-              'push-mode-unset':('Answer with','回答方式',['RayNeo assistant','Custom model'],['RayNeo 助手','自有模型'],-1,{1},False,
+CHOICE_PAGES={'push-mode':('Answer with','回答方式',['RayNeo assistant','Custom model','Hermes'],['RayNeo 助手','自有模型','Hermes'],0,{1,2},False,None),
+              'push-mode-unset':('Answer with','回答方式',['RayNeo assistant','Custom model','Hermes'],['RayNeo 助手','自有模型','Hermes'],-1,{1,2},False,
                                  ('Nothing can answer now, so questions get an error reply.','现在没有可用的回答方式，提问只会收到错误提示。')),
               'push-ttsSpeed':('Voice speed','朗读速度',SPEEDS,SPEEDS,2,set(),True,None),
               'push-language':LANGUAGE_PAGE,'push-glassesLanguage':LANGUAGE_PAGE}
@@ -886,8 +886,10 @@ CONFIRM_SCREENS={'confirm-capture':{'en':('Save Lifelog text?','Make sure everyo
                                    'zh-Hans':('删除副本并重新开始？','复制结束前请勿录音','删除副本并重新开始','取消')},
                 'tiles-restore':{'en':('Restore the built-in order?','The glasses get the built-in tile order with every tile shown.','Restore','Cancel'),
                                  'zh-Hans':('恢复内置顺序？','眼镜将恢复内置的入口顺序，并显示全部入口。','恢复','取消')}}
-INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','Web search','About me','Read answers aloud','Pause music','Save Lifelog text','Conversation memory'],'Done'),
-                               'zh-Hans':('设置',['回答方式','自有模型','联网搜索','关于我','朗读回答','暂停音乐','保存智记文字','对话上下文'],'完成')},
+INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','Hermes','Web search','About me','Read answers aloud','Pause music','Save Lifelog text','Conversation memory'],'Done'),
+                               'zh-Hans':('设置',['回答方式','自有模型','Hermes','联网搜索','关于我','朗读回答','暂停音乐','保存智记文字','对话上下文'],'完成')},
+              'info-hermes':{'en':('Hermes',['What it does','What is sent','Long tasks','Permission','Setting it up'],'Done'),
+                             'zh-Hans':('Hermes',['它做什么','会发送什么','耗时的任务','征求同意','如何设置'],'完成')},
               'info-clenchLab':{'en':('Clench Lab',['Lab sessions'],'Done'),'zh-Hans':('咬合实验',['实验记录'],'完成')},
               'info-knowledge':{'en':('Knowledge & agents',['Connect your knowledge'],'Done'),'zh-Hans':('知识库与 Agent',['连接你的知识'],'完成')},
               'info-menuLayout':{'en':('Menu and wheel',['Layout','Wheel step','Fast turns','Tile order and visibility','Picture'],'Done'),'zh-Hans':('菜单与滚轮',['布局','滚轮步长','快速转动','入口顺序与显示','示意图'],'完成')},
@@ -1176,6 +1178,27 @@ def check_knowledge(screen,report,lang,stem):
         agent=[r for r in rows if r['id']=='knowledge-agent']
         assert len(agent)==1 and agent[0]['axLabel']=='Agent' and agent[0]['axValue']==w['legacy'] and agent[0]['enabled'],'the stored agent says it has no executor'+tag+': '+str(agent)
         assert rows[0]['switchOn'] is False,'the knowledge tool is off without an executor'+tag
+# The Hermes page (HermesUI.m) without and with a connection, with made-up tasks (PreviewFixtures.m), and the page of the one
+# that waits for an OK: screen -> the rows in their groups.
+HERMES_USE=['hermes-connection','hermes-answer','hermes-new']
+HERMES_SCREENS={'push-hermes':[HERMES_USE],'push-hermes-saved':[HERMES_USE],'hermes-tasks':[['hermes-task-0','hermes-task-1'],HERMES_USE,['hermes-answer-0','hermes-answer-1']],
+                'hermes-permission':[['hermes-question'],['hermes-command','hermes-detail','hermes-allow','hermes-deny'],['hermes-state','hermes-stop']],
+                'hermes-connection':[['kit-form-address','kit-form-key'],['kit-form-destructive-1']]}
+HERMES_WORDS={'en':{'unset':'Not set','needs':'Not set up','working':'Working on it…','ok':'Needs your OK','allow':'Allow once','deny':"Don't allow",'stop':'Stop','form':'Connection'},
+              'zh-Hans':{'unset':'未设置','needs':'尚未设置','working':'正在处理…','ok':'需要你同意','allow':'允许一次','deny':'不允许','stop':'停止','form':'连接'}}
+def check_hermes(screen,report,lang,stem):
+    tag=' in '+str(stem);w=HERMES_WORDS[lang];rows={r['id']:r for s in report['sections'] for r in s['rows']};form=screen=='hermes-connection'
+    assert report['controllerClass']==('TIOKitFormController' if form else 'TIOHermesTaskPage' if screen=='hermes-permission' else 'TIOHermesPage'),'page'+tag+': '+report['controllerClass']
+    assert report['screen']==(w['form'] if form else 'Hermes') and [[r['id'] for r in s['rows']] for s in report['sections']]==HERMES_SCREENS[screen],'title and rows'+tag
+    if 'hermes-answer' in rows:
+        saved=screen!='push-hermes';assert rows['hermes-connection']['axValue']==('hermes.example' if saved else w['unset']),'connection'+tag
+        if saved:assert rows['hermes-answer']['switchOn'] is (screen=='hermes-tasks'),'the switch follows Answer with'+tag
+        else:assert rows['hermes-answer']['switchOn'] is None and rows['hermes-answer']['axDimmed']==1 and rows['hermes-answer']['axValue']==w['needs'],'greyed without a connection'+tag
+    if screen=='hermes-tasks':assert rows['hermes-task-0']['axLabel'].endswith(w['working']) and rows['hermes-task-1']['axLabel'].endswith(w['ok']),'states'+tag
+    if screen=='hermes-permission':
+        assert rows['hermes-command']['title']=='send_mail' and rows['hermes-detail']['title'] and [rows['hermes-'+k]['axLabel'] for k in ('allow','deny','stop')]==[w['allow'],w['deny'],w['stop']],'what Hermes wants, and the answers'+tag
+    text=' '.join(s['title']+' '+s['footer'] for s in report['sections'])+' '.join(str(r.get(k) or '') for r in rows.values() for k in ('title','axLabel','axValue'))
+    assert not re.search(r'\b(hub|kit|hermes)\.(?!example)[a-zA-Z]',text) and (han(text) if lang=='zh-Hans' else not han(text)),'page language'+tag+': '+text
 def check(root,screens):
     receipts=[]
     for screen in screens:
@@ -1210,6 +1233,7 @@ def check(root,screens):
             if screen in CAMERA_SCREENS or screen=='camera-quality':check_camera(screen,report,lang,stem)
             if screen in RECORDINGS_SCREENS:check_recordings(screen,report,lang,stem,size)
             if screen in KNOWLEDGE_SCREENS:check_knowledge(screen,report,lang,stem)
+            if screen in HERMES_SCREENS:check_hermes(screen,report,lang,stem)
             if screen in FOCUS_SCREENS or screen=='focus-minutes':check_focus(screen,report,lang,stem)
             if screen in TILE_SCREENS:check_tiles(screen,report,lang,stem)
             if screen in MUSIC_SCREENS:check_music(screen,report,lang,stem)

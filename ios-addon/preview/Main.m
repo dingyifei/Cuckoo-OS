@@ -118,6 +118,7 @@ extern BOOL TIOPreviewOpenHub(UINavigationController *hub,NSString *key);
 extern UIViewController *TIOPreviewRecordingsController(NSString *fixture);
 extern NSDictionary *TIOPreviewRemindersFacts(NSString *state);
 extern void TIOPreviewUseSavedSettings(void);
+extern void TIOPreviewUseHermes(BOOL tasks);
 extern void TIOPreviewStartTrip(void);
 extern void TIOPreviewHomeTabBar(UIWindow *window,NSArray<NSString *> *names,NSDictionary *notice);
 
@@ -215,7 +216,7 @@ static NSDictionary *KitRowFacts(UITableViewCell *cell) {
     // the Battery page's helper rows and Health table, whose cells are one element (the other battery pages' plain rows
     // add only their spoken words). notif-counts-: the value rows and Copy counts; a latest line is a plain row.
     NSString *identifier=cell.accessibilityIdentifier;
-    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-",@"battery-",@"flash-dump-",@"notif-counts-"]);
+    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-",@"battery-",@"flash-dump-",@"notif-counts-",@"hermes-"]);
     if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"music-",@"battery-health-"]) && !(helper && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
@@ -563,6 +564,10 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
     BOOL knowledgeScreen=[@[@"knowledge-agent",@"knowledge-legacy"] containsObject:screen];
     NSUserDefaults *knowledge=[[NSUserDefaults alloc] initWithSuiteName:@"io.turboio.official-knowledge"];
     if ([screen isEqual:@"knowledge-legacy"]) [knowledge setObject:@"Hermes" forKey:@"agent"]; else [knowledge removeObjectForKey:@"agent"];
+    // The Hermes page: hermes-tasks with made-up tasks, hermes-permission the page of the one that waits for an OK,
+    // hermes-connection its saved connection. push-hermes and push-hermes-saved are the page without and with one.
+    BOOL hermesScreen=[screen hasPrefix:@"hermes-"];
+    if (hermesScreen) TIOPreviewUseHermes(![screen isEqual:@"hermes-connection"]);
     // confirm-<row key> is that row's page with its switch turned on, so the switch's confirm sheet is open over it;
     // info-<page or row key> is that page with its (i) open.
     BOOL confirmScreen=[screen hasPrefix:@"confirm-"],infoScreen=[screen hasPrefix:@"info-"];
@@ -583,7 +588,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
         UINavigationController *navigation=nil;
         UIViewController *captionsPage=nil; // pushed from the hub after it is on screen
         UIViewController *recordingsPage=nil; // the same
-        if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||running||[screen isEqual:@"voice"]||pushScreen||pageScreen||cameraScreen||knowledgeScreen||confirmScreen||infoScreen)) {
+        if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||running||[screen isEqual:@"voice"]||pushScreen||pageScreen||cameraScreen||knowledgeScreen||hermesScreen||confirmScreen||infoScreen)) {
             if (wizard) TIOOTAWizardUseFixture(fixture?:@"ready-authorize");
             // --ota-package-late: the package check runs, then fails before the wizard's next tick, with the same rows open.
             if (wizard && HasArgument(@"--ota-package-late")) {
@@ -737,8 +742,8 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
                 BOOL zh=[TIOUILanguage() isEqual:TIOLangChinese];NSInteger minutes=[Argument(@"--trip-minutes")?:@"11" integerValue];
                 NSDictionary *notice=[screen isEqual:@"tray-arrived"]?@{@"running":@YES,@"minutesLeft":@-1,@"arrived":@YES}:@{@"running":@(minutes>=0),@"minutesLeft":@(minutes),@"arrived":@NO};
                 TIOPreviewHomeTabBar(self.window,zh?@[@"RayNeo",@"眼镜",@"记忆",@"发现"]:@[@"RayNeo",@"Glasses",@"Memory",@"Discover"],notice);
-            } else if ([screen isEqual:@"hub"] || [screen isEqual:@"voice"] || pushScreen || pageScreen || cameraScreen || knowledgeScreen || confirmScreen || infoScreen || HasArgument(@"--hub")) {
-                NSString *key=pushScreen?[screen substringWithRange:NSMakeRange(5,screen.length-5-(saved?6:0))]:pageScreen?screen:cameraScreen?@"camera":knowledgeScreen?@"knowledge":[screen isEqual:@"voice"]?@"settings":
+            } else if ([screen isEqual:@"hub"] || [screen isEqual:@"voice"] || pushScreen || pageScreen || cameraScreen || knowledgeScreen || hermesScreen || confirmScreen || infoScreen || HasArgument(@"--hub")) {
+                NSString *key=pushScreen?[screen substringWithRange:NSMakeRange(5,screen.length-5-(saved?6:0))]:pageScreen?screen:cameraScreen?@"camera":knowledgeScreen?@"knowledge":hermesScreen?@"hermes":[screen isEqual:@"voice"]?@"settings":
                     confirmScreen?confirmKey:infoScreen?[screen substringFromIndex:5]:Argument(@"--push");
                 if (key) SelectHubKey(navigation,key);
                 // As a user's tap would, once the page has settled: the row's switch, or the page's (i).
@@ -754,6 +759,8 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
                 if (cameraScreen) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{TCCameraPreviewFixture(navigation.topViewController,[screen substringFromIndex:7]);});
                 // The Agent row tapped, as a user opens the list.
                 if ([screen isEqual:@"knowledge-agent"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);[table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];});
+                NSString *hermesRow=[screen isEqual:@"hermes-connection"]?@"hermes-connection":[screen isEqual:@"hermes-permission"]?@"hermes-task-1":nil;
+                if (hermesRow) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSIndexPath *row=RowPath(table,hermesRow);if(row)[table.delegate tableView:table didSelectRowAtIndexPath:row];});
                 // --form-text <field key>=<text>: typed into the form page just opened, to look at its error line and Save.
                 NSString *typed=Argument(@"--form-text");NSRange split=typed?[typed rangeOfString:@"="]:NSMakeRange(NSNotFound,0);
                 if (split.location!=NSNotFound) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{

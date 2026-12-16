@@ -51,6 +51,10 @@ FOUNDATION_EXPORT NSNotificationName const TIOHermesDidChangeNotification;
 @property(nonatomic) TIOHermesRules rules;
 @property(nonatomic,copy) double (^clock)(void);
 @property(nonatomic,copy) void (^after)(double seconds, dispatch_block_t work);
+#if TIO_UI_PREVIEW
+// A made-up task for the preview: in the background, or ended with an answer or a problem. Nothing is asked of any server.
+- (void)previewTask:(NSString *)question wants:(nullable TIOHermesNews *)wants answer:(nullable NSString *)answer problem:(TIOHermesProblem)problem;
+#endif
 @end
 
 // The start of a text on one line: at most limit characters, then …

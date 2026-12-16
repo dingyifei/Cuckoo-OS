@@ -518,7 +518,7 @@ static BOOL FlatHub(void){return TIOHubIsFlat(TIOHostProfile());}
 static NSString *AboutBody(void){return TIOText(@"hub.info.body");}
 // The (i) of Settings and of Developer: one topic per row that needs more than its title, under the row's name.
 static NSString *PageHelp(NSString *page){
-    if ([page isEqual:TIOHubPageSettings]) return [@[TIOText(@"hub.info.topic.mode"),TIOText(@"hub.info.topic.api"),TIOText(@"hub.info.topic.search"),TIOText(@"hub.info.topic.aboutMe"),
+    if ([page isEqual:TIOHubPageSettings]) return [@[TIOText(@"hub.info.topic.mode"),TIOText(@"hub.info.topic.api"),TIOText(@"hub.info.topic.hermes"),TIOText(@"hub.info.topic.search"),TIOText(@"hub.info.topic.aboutMe"),
         TIOText(@"hub.info.topic.voice"),TIOText(@"hub.info.topic.pauseMusic"),TIOText(@"hub.info.topic.capture"),TIOText(@"hub.info.topic.history")] componentsJoinedByString:@"\n\n"];
     if ([page isEqual:TIOHubPageDeveloper]) {
         NSString *tools=TIOText(@"hub.info.topic.tools");
@@ -1241,6 +1241,10 @@ dispatch_block_t TIOGlassesFirmwareOpener(UIViewController *page) {
 // The push-<key>-saved screens (preview/Main.m): Custom model, Web search and About me with something saved.
 static BOOL PreviewSaved;
 void TIOPreviewUseSavedSettings(void){PreviewSaved=YES;}
+// The hermes- screens: its address and key saved, and with tasks also some made-up ones (PreviewFixtures.m).
+static BOOL PreviewHermes,PreviewHermesTasks;
+void TIOPreviewUseHermes(BOOL tasks){PreviewHermes=YES;PreviewHermesTasks=tasks;}
+extern void TIOPreviewFillHermes(TIOHermesClient *client);
 UIViewController *TIOCreateTurboPreview(void){
     Prefs=[[NSUserDefaults alloc]initWithSuiteName:@"io.turboio.research.preview"];
     [Prefs registerDefaults:@{@"appleFallback":@YES,@"mode":@0,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];
@@ -1258,6 +1262,13 @@ UIViewController *TIOCreateTurboPreview(void){
         [Prefs setObject:url forKey:@"endpoint"];[Prefs setObject:@"my-model" forKey:@"model"];[Prefs setInteger:2 forKey:@"mode"];StoreKey(url,@"preview");
         StoreKey(@"https://api.search.tinyfish.ai",@"preview");[Prefs setBool:YES forKey:@"tinyfishEnabled"];
         [Prefs setObject:@"Call me Alex. I design products in Toronto." forKey:@"aboutMe"];
+    }
+    for (NSString *name in @[@"hermesAddress",@"hermesRuns",@"hermesConversation"]) [Prefs removeObjectForKey:name];
+    if (PreviewSaved||PreviewHermes) {
+        NSString *address=@"https://hermes.example/p/glasses";
+        [Prefs setObject:address forKey:@"hermesAddress"];StoreKey(address,[@"" stringByPaddingToLength:40 withString:@"preview-" startingAtIndex:0]);
+        if (PreviewHermes) [Prefs setInteger:4 forKey:@"mode"];
+        if (PreviewHermesTasks) TIOPreviewFillHermes(Hermes());
     }
     TIOSetUserProfile([Prefs stringForKey:@"aboutMe"]);
     VoiceTTS=[TIOVoiceTTS new];VoiceTTS.fallbackLanguage=AddonUILanguage();VoiceTTS.willBeginTurn=^{TMMusicPauseForVoice();};

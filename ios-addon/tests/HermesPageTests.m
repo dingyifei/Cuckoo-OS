@@ -90,7 +90,8 @@ static UIView *In(UIView *v,NSString *ident){if([v.accessibilityIdentifier isEqu
 static void NotSetUp(void){
  Fresh(NO);UITableViewController *page=Page();
  CHECK([page.title isEqual:@"Hermes"]&&[Says(page,@"hermes-connection") isEqual:@"Connection|Not set"]);
- CHECK(!Switch(page,@"hermes-answer")&&[Says(page,@"hermes-answer") isEqual:@"Answer with Hermes|Needs address and key"]);
+ CHECK([Help isEqual:([@"Hermes|" stringByAppendingString:T(@"hub.hermes.info")])]);
+ CHECK(!Switch(page,@"hermes-answer")&&[Says(page,@"hermes-answer") isEqual:@"Answer with Hermes|Not set up"]);
  Keys[Own]=@"short";Address=Own;CHECK(!Switch(Page(),@"hermes-answer"));   // an address alone is not enough
 }
 

@@ -249,6 +249,16 @@ UIViewController *TIOPreviewCaptionsController(NSString *fixture) {
 // fixture content in both languages; the components' own words (End, Retry, Saved on the glasses...) come from TIOText.
 static NSString *KitWord(NSString *en,NSString *zh) {return [TIOUILanguage() isEqual:TIOLangChinese]?zh:en;}
 
+#import "HermesClient.h"
+// hermes-tasks and hermes-permission: one task at work, one that waits for the wearer's OK, and two that ended.
+void TIOPreviewFillHermes(TIOHermesClient *client) {
+    TIOHermesNews *wants=[TIOHermesNews new];wants.command=@"send_mail";wants.detail=KitWord(@"To Anna: I'm ten minutes late.",@"发给小安：我晚到十分钟。");
+    [client previewTask:KitWord(@"Find this month's invoices",@"找出这个月的发票") wants:nil answer:nil problem:TIOHermesNoProblem];
+    [client previewTask:KitWord(@"Tell Anna I'm running late",@"告诉小安我会晚到") wants:wants answer:nil problem:TIOHermesNoProblem];
+    [client previewTask:KitWord(@"What's on today?",@"今天有什么安排？") wants:nil answer:KitWord(@"Lunch with the team at one, the dentist at three. The evening is free.",@"一点和团队午餐，三点看牙医。晚上没有安排。") problem:TIOHermesNoProblem];
+    [client previewTask:KitWord(@"Sum up my notes",@"总结我的笔记") wants:nil answer:nil problem:TIOHermesRestarted];
+}
+
 static UIView *KitHeader(NSString *text) {
     UILabel *header=[UILabel new];header.text=text;header.numberOfLines=0;TIODesignStyleHeaderLabel(header);
     header.accessibilityTraits=UIAccessibilityTraitHeader;

@@ -173,7 +173,7 @@ NSArray<TIOKitRunningItem *> *TIOHermesStrips(TIOHermesClient *client,UIViewCont
 @property(nonatomic) TIOHermesHost *host;
 @end
 @implementation TIOHermesPage
-- (void)viewDidLoad {[super viewDidLoad];self.title=TIOText(@"hub.row.hermes");}
+- (void)viewDidLoad {[super viewDidLoad];self.title=TIOText(@"hub.row.hermes");TIOAttachInfo(self,self.title,TIOText(@"hub.hermes.info"));}
 - (TIOHermesRow *)rowOf:(TIOHermesTask *)t ident:(NSString *)ident detail:(NSString *)detail {
     __weak typeof(self) weak=self;
     return [TIOHermesRow row:ident fill:^(UITableViewCell *cell){TIOKitValueRow(cell,TaskTitle(t,100),nil);TIOKitRowSetDetail(cell,detail);}
