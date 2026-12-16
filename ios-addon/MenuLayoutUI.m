@@ -509,7 +509,7 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
  if(s==0)return [self tableView:t numberOfRowsInSection:0]?TIOText(@"tmg4.tiles.stock"):nil;
  return s==1?TIOText(@"tmg4.tiles.custom"):TIOText(@"tmg4.tiles.changes");
 }
-- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{(void)t;return s==1?TIOText(@"tmg4.tiles.instructions"):s==2?TIOTileReadNote(self.link.note,self.kept):nil;}
+- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{(void)t;return s==1?TIOText(@"tmg4.tiles.instructions"):s==2?TIOTileReadNote(self.link.note,self.kept&&[self hasReadTiles]):nil;}
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p{
  (void)t;UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];TIOStyleResearchCell(c);c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
  if(p.section==0){NSArray<NSNumber *> *stock=[self stockPictures];c.textLabel.text=p.row<(NSInteger)stock.count?TileName(stock[p.row].unsignedIntegerValue):nil;c.detailTextLabel.text=TIOText(@"tmg4.tiles.fixed");c.selectionStyle=UITableViewCellSelectionStyleNone;}
