@@ -148,8 +148,12 @@ static void SpareBluetooth(void){@autoreleasepool{
   assert(!TDSpareBluetoothText(o.status));
  }
 }}
+// Glasses from TMG6 on all report "TMG6": the page must not read like one old release.
+static void TestFirmwareShown(void){
+ assert([TDFirmwareShown(@"TMG6") hasPrefix:@"TMG6 "]&&![TDFirmwareShown(@"TMG6") isEqual:@"TMG6"]&&[TDFirmwareShown(@"TMG5") isEqual:@"TMG5"]&&[TDFirmwareShown(@"TMG4") isEqual:@"TMG4"]);
+}
 int main(void){@autoreleasepool{
- BackupWord();BackupAge();BackupKnown();SpareBluetooth();
+ TestFirmwareShown();BackupWord();BackupAge();BackupKnown();SpareBluetooth();
  for(unsigned family=4;family<=6;family++){SampleBuild=(family<<16)|1;__block TDCommand q;TDRuntimeSession *check=[[TDRuntimeSession alloc]initWithPeer:^{return @"family";} allowed:^BOOL{return YES;} clock:^{return 100.;} send:^BOOL(TDCommand command){q=command;return YES;}];assert([check query]);assert([check receive:Packet(q,TD_STATUS,0,0,0) device:@"family"]);assert(([check.status[@"sample"][@"firmware"] isEqual:[NSString stringWithFormat:@"TMG%u",family]]));}SampleBuild=TD_BUILD_TMG4;
  RejectedStart();LeaseOrdering();GlassesCaps();
  __block NSString *peer=@"peer-one";__block BOOL allowed=YES;__block double now=100;__block TDCommand sent={0};__block unsigned sends=0;__block __weak TDRuntimeSession *weak=nil;

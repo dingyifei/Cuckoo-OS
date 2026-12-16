@@ -129,6 +129,7 @@ NSString *TDBackupHeadline(NSDictionary *b){
   case TD_BACKUP_MISSING:return /*i18n:id*/@"backup.verdict.missing";default:return /*i18n:id*/@"backup.verdict.cannotTell";}
 }
 NSString *TDReadTime(NSDate *at){return [NSDateFormatter localizedStringFromDate:at dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle];}
+NSString *TDFirmwareShown(NSString *label){return [label isEqual:@"TMG6"]?[NSString stringWithFormat:TIOText(/*i18n:id*/@"tmg4.runtime.orNewer"),label]:label;}
 NSString *TDSpareBluetoothText(NSDictionary *status){
  NSDictionary *spare=status[@"spare"];if(!spare.count)return nil;
  return [spare[@"current"]boolValue]?TIOText(@"runtime.bluetooth.spare"):[NSString stringWithFormat:TIOText(/*i18n:id*/@"runtime.bluetooth.spareOlder"),TDReadTime(spare[@"read_at"])];

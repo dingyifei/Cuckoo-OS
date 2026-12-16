@@ -411,7 +411,7 @@ static NSString *InfoBody(void) {
 // Step 1 lists only what needs the user: the checks Continue waits for that have not passed (titled Checking while they
 // are all still running), then the version read while Install still waits for it. The passed checks fold into one row.
 - (NSArray<NSDictionary *> *)checkSectionsFor:(NSDictionary *)s {
-    NSMutableArray *sections=[NSMutableArray arrayWithObject:@{@"title":TIOText(@"ota.package.pick"),@"rows":@[@"picker"]}];
+    NSMutableArray *sections=[NSMutableArray arrayWithObject:@{@"title":TIOText(@"ota.package.pick"),@"rows":@[@"picker"],@"footer":[SelectedPackage()[@"kind"] isEqual:@"STOCK"]?TIOText(@"ota.package.stockNote"):@""}];
     NSMutableArray *open=[NSMutableArray array],*passed=[NSMutableArray array];BOOL needs=NO;
     for (NSString *key in ContinueChecks()) {
         TIOOTACheck state=[s[key] integerValue];
@@ -428,7 +428,7 @@ static NSString *InfoBody(void) {
 // Needs you, and only a reload redraws a section header.
 - (NSString *)layoutSignature {
     NSMutableArray *groups=[NSMutableArray array];
-    for (NSDictionary *section in self.checkSections) [groups addObject:[NSString stringWithFormat:@"%@:%@",section[@"title"]?:@"",[section[@"rows"] componentsJoinedByString:@","]]];
+    for (NSDictionary *section in self.checkSections) [groups addObject:[NSString stringWithFormat:@"%@:%@:%@",section[@"title"]?:@"",[section[@"rows"] componentsJoinedByString:@","],section[@"footer"]?:@""]];
     NSString *rows=[self listsChecks]?[groups componentsJoinedByString:@"|"]:[NSString stringWithFormat:@"%lu",(unsigned long)[self rowCount]];
     return [NSString stringWithFormat:@"%ld|%@|%@",(long)self.step,self.snapshot[@"phase"],rows];
 }
@@ -617,6 +617,11 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
     if ([self.snapshot[@"phase"] integerValue]==TIOOTAPhaseUnavailable) return TIOText(@"ota.title");
     if ([self listsChecks]) return section<(NSInteger)self.checkSections.count?self.checkSections[section][@"title"]:nil;
     return StepName(self.step);
+}
+// Under the picker, what a stock flash costs, only while the stock package is picked.
+- (NSString *)tableView:(__unused UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    NSString *text=[self listsChecks]&&section<(NSInteger)self.checkSections.count?self.checkSections[section][@"footer"]:nil;
+    return text.length?text:nil;
 }
 - (UITableViewCell *)tableView:(__unused UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
     BOOL fold=[[self keyAt:path] isEqual:@"passed"];

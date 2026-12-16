@@ -13,13 +13,14 @@ static const double Seconds=21.4;   // for one 2 MiB part
 /* new: nothing copied yet. older: the same on TMG25's capabilities. first: stopped after the first 2 MiB, with the time for the
  * rest. refused: a copy that cannot go on while the wire log records. outdated: the glasses run other firmware than the copy.
  * running: a run that goes on, with the backup read and the next part open. finished: everything but personal data.
- * temperature: the glasses answered the start with result 18. */
+ * installing: the flash was started and the app not closed since, so the capabilities are unknown. other: a finished copy, the
+ * glasses run other firmware now. temperature: the glasses answered the start with result 18. */
 TIOFlashDump *TIOFlashCopyFixture(NSString *name){
  NSFileManager *fm=NSFileManager.defaultManager;NSURL *box=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:@"FlashCopyPreview"].URLByStandardizingPath;
  [fm removeItemAtURL:box error:nil];NSURL *home=[box URLByAppendingPathComponent:@"FlashDump"],*inbox=[box URLByAppendingPathComponent:@"tmp/ShareFileRecevier"];
  [fm createDirectoryAtURL:home withIntermediateDirectories:YES attributes:nil error:nil];[fm createDirectoryAtURL:inbox withIntermediateDirectories:YES attributes:nil error:nil];
  NSString *build=[@"" stringByPaddingToLength:64 withString:@"26" startingAtIndex:0],*other=[@"" stringByPaddingToLength:64 withString:@"25" startingAtIndex:0];
- NSDictionary<NSString *,NSNumber *> *kept=@{@"first":@2,@"running":@9,@"refused":@14,@"outdated":@14,@"finished":@(NSUIntegerMax)};
+ NSDictionary<NSString *,NSNumber *> *kept=@{@"first":@2,@"running":@9,@"refused":@14,@"outdated":@14,@"finished":@(NSUIntegerMax),@"other":@(NSUIntegerMax)};
  if(kept[name]){
   NSArray<TIOFlashDumpPart *> *plan=TIOFlashDumpPlan(NO);NSString *zeros=SHA256([NSMutableData dataWithLength:TDD_SEGMENT_MAX]);NSMutableDictionary *rows=[NSMutableDictionary new];
   for(TIOFlashDumpPart *p in [plan subarrayWithRange:NSMakeRange(0,MIN(plan.count,kept[name].unsignedIntegerValue))])
@@ -30,9 +31,9 @@ TIOFlashDump *TIOFlashCopyFixture(NSString *name){
  }
  TIOFlashDump *dump=[[TIOFlashDump alloc]initWithDirectory:home sandbox:box];__weak TIOFlashDump *weak=dump;
  __block NSTimeInterval now=1000;dump.clock=^{return now;};dump.room=^NSNumber *{return @(64ull<<30);};
- dump.peer=^{return Peer;};dump.allowed=^BOOL{return YES;};dump.recording=^BOOL{return [name isEqual:@"refused"];};
- dump.caps=^uint32_t{return [name isEqual:@"older"]?TD_CAPS_TMG24:TD_CAPS_SENT;};
- dump.firmware=^NSDictionary *{return @{@"build":[name isEqual:@"outdated"]?other:build};};
+ dump.peer=^{return Peer;};dump.allowed=^BOOL{return YES;};dump.recording=^BOOL{return [name isEqual:@"refused"];};dump.installing=^BOOL{return [name isEqual:@"installing"];};
+ dump.caps=^uint32_t{return [name isEqual:@"installing"]?0:[name isEqual:@"older"]?TD_CAPS_TMG24:TD_CAPS_SENT;};
+ dump.firmware=^NSDictionary *{return @{@"build":[name isEqual:@"outdated"]||[name isEqual:@"other"]?other:build};};
  // The glasses: each answer and file comes in a later turn of the main queue, as from a link. They send two parts whole (the
  // comparison's and one more) and leave the next one open.
  __block unsigned files=0;

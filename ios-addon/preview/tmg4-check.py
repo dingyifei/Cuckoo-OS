@@ -144,10 +144,13 @@ RUNTIME_BACKUP['runtime-spare-bluetooth']=RUNTIME_BACKUP['runtime-backup'];RUNTI
 FLASH_COPY={'flashcopy-new':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None),
     'flashcopy-older':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),('Needs newer firmware','需要更新的固件'),None),
     'flashcopy-first':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,('takes up to about 11 min','最多约需 11 分钟')),
-    'flashcopy-refused':(('Not complete','未完成'),[['status','backup','run'],['personal'],['share','delete']],('Continue copying','继续复制'),('Not while the wire log is recording','通信记录录制期间不可用'),None),
+    'flashcopy-refused':(('Not complete','未完成'),[['status','backup','run'],['personal'],['share','delete']],('Continue copying','继续复制'),('Switch off Record channel traffic and Start recording at launch on the Wire log page.','请在“通信记录”页关闭“记录通道通信”和“启动时自动开始记录”。'),None),
     'flashcopy-outdated':(('Out of date','已过时'),[['status','again'],[],[]],None,None,('A new copy is needed','需要重新复制')),
     'flashcopy-running':(('Copying…','正在复制…'),[['status','backup','run'],[],[]],('Stop','停止'),None,('96 KB/s','96 KB/s')),
     'flashcopy-finished':(('Complete','已完成'),[['status','backup','run'],['personal'],['share','delete']],('Copy flash','复制闪存'),('Complete','已完成'),('58.1 MB','58.1 MB')),
+    'flashcopy-installing':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),('Close RayNeo completely and open it again after the flash.','刷写完成后，请彻底关闭 RayNeo 再重新打开。'),None),
+    'flashcopy-other':(('Complete, of other firmware','已完成，来自其他固件'),[['status','backup','run'],['personal'],['share','delete']],('Copy flash','复制闪存'),
+        ("The glasses changed since this copy was started: they have other firmware or another recovery backup. A new copy is needed.",'这份副本开始后，眼镜已发生变化：固件或恢复备份与之前不同。需要重新复制。'),('58.1 MB','58.1 MB')),
     'flashcopy-temperature':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,('wait 5 minutes and try again','等待 5 分钟后再试'))}
 LOCALIZED_TITLE+=tuple(RUNTIME_BACKUP)+tuple(FLASH_COPY)+('push-diagnosticsRuntime',)
 

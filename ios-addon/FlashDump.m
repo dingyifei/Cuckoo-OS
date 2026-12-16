@@ -83,7 +83,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 }
 - (instancetype)initWithDirectory:(NSURL *)directory sandbox:(NSURL *)sandbox{
  if((self=[super init])){
-  _directory=directory;_sandbox=sandbox;_sequence=0;_peer=^NSString *{return nil;};_allowed=^BOOL{return NO;};_recording=^BOOL{return NO;};_caps=^uint32_t{return 0;};_firmware=^NSDictionary *{return nil;};_room=^NSNumber *{NSNumber *n=nil;[sandbox getResourceValue:&n forKey:NSURLVolumeAvailableCapacityKey error:nil];return n;};_send=^BOOL(NSData *d){return NO;};
+  _directory=directory;_sandbox=sandbox;_sequence=0;_peer=^NSString *{return nil;};_allowed=^BOOL{return NO;};_installing=^BOOL{return NO;};_recording=^BOOL{return NO;};_caps=^uint32_t{return 0;};_firmware=^NSDictionary *{return nil;};_room=^NSNumber *{NSNumber *n=nil;[sandbox getResourceValue:&n forKey:NSURLVolumeAvailableCapacityKey error:nil];return n;};_send=^BOOL(NSData *d){return NO;};
   _clock=^NSTimeInterval{return NSProcessInfo.processInfo.systemUptime;};
   NSData *b=[NSData dataWithContentsOfURL:[self file:@"manifest.json"]];id m=b?[NSJSONSerialization JSONObjectWithData:b options:NSJSONReadingMutableContainers error:nil]:nil;
   if([m isKindOfClass:NSMutableDictionary.class]&&[m[@"format"] isEqual:@"tio-flash-dump-1"]&&[m[@"segments"] isKindOfClass:NSMutableDictionary.class]&&[m[@"peer"] isKindOfClass:NSString.class]&&[m[@"salt"] isKindOfClass:NSString.class])_manifest=m;
@@ -168,10 +168,11 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 - (NSString *)refusalNow{
  if(self.running)return @"flashDump.problem.running";
  if(!self.peer().length)return @"flashDump.problem.away";
+ if(self.installing())return @"flashDump.problem.installing";   /* before the caps: during an install they are unknown or of the old firmware */
+ if(!self.allowed())return @"flashDump.problem.notNow";
  if(!self.caps())return @"flashDump.problem.asking";
  if(!(self.caps()&TD_CAP_FLASH_DUMP))return @"flashDump.problem.caps";
  if(self.recording())return @"flashDump.problem.recording";
- if(!self.allowed())return @"flashDump.problem.notNow";
  return nil;
 }
 - (BOOL)roomFor:(uint64_t)bytes{NSNumber *room=self.room();return !room||room.unsignedLongLongValue>=bytes;}
@@ -324,7 +325,8 @@ static NSString *Reason(unsigned r){
 - (void)tick{
  if(!self.running)return;NSTimeInterval now=self.clock();
  if(![self.peer() isEqual:_peerNow]){[self linkDown];return;}
- if(self.recording()||!self.allowed()){[self cancelOnGlasses];[self stop:self.recording()?@"flashDump.problem.recording":@"flashDump.problem.notNow"];return;}
+ NSString *no=self.recording()?@"flashDump.problem.recording":self.installing()?@"flashDump.problem.installing":self.allowed()?nil:@"flashDump.problem.notNow";
+ if(no){[self cancelOnGlasses];[self stop:no];return;}
  if(_again){
   if(now-_busyFrom>=BusySeconds){[self cancelOnGlasses];_code=TDD_R_BUSY;[self stop:@"flashDump.problem.busy"];return;}
   if(now>=_again){BOOL sent=_state==TIOFlashDumpGreeting?[self command:(TDDCommand){.op=TDD_OP_HELLO}]:[self command:(TDDCommand){.op=TDD_OP_SEGMENT,.region=(uint8_t)_part.region,.offset=_part.offset,.length=_part.length,.flags=tdd_regions[_part.region].flags&TDD_RF_PRIVATE?TDD_F_CONFIRM:0}];if(!sent)[self stop:@"flashDump.problem.send"];}

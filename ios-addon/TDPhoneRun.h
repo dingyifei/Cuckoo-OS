@@ -31,6 +31,8 @@ NSString *TDBackupHeadline(NSDictionary *backup);
 /* The line "runs on the spare Bluetooth file" (caps bit 18) for a session's status, nil for none. It is a warning, so it stays when
  * its answer is no longer current and then says when that answer was read. */
 NSString *TDSpareBluetoothText(NSDictionary *status);
+/* How a page shows a status sample's firmware label. Everything from TMG6 on reports "TMG6", so there it reads "TMG6 or newer"; only the build code tells the builds apart. */
+NSString *TDFirmwareShown(NSString *label);
 NSString *TDReadTime(NSDate *at);
 @interface TDRuntimeSession:NSObject
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(NSTimeInterval(^)(void))clock send:(BOOL(^)(TDCommand))send;

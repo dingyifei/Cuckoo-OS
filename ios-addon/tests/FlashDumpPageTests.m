@@ -36,17 +36,18 @@ BOOL TDGlassesCapsRefresh(void){return YES;}
 
 // ---- The glasses and a copy of firmware a, its backup whole and the rest not
 static NSString *const Copied=@"aaaa",*const Newer=@"bbbb";
-static NSString *Peer=@"glasses-1",*Build;static uint32_t Caps;static BOOL Recording;static NSURL *Box;static TIOFlashDump *Dump;
+static NSString *Peer=@"glasses-1",*Build;static uint32_t Caps;static BOOL Recording,Installing;static NSURL *Box;static TIOFlashDump *Dump;
 static NSString *Mark(NSString *s){NSData *b=[s dataUsingEncoding:NSUTF8StringEncoding];unsigned char h[32];CC_SHA256(b.bytes,(CC_LONG)b.length,h);NSMutableString *o=[NSMutableString new];for(int i=0;i<8;i++)[o appendFormat:@"%02x",h[i]];return o;}
-static void Copy(BOOL outdated){
- NSMutableDictionary *rows=[NSMutableDictionary new];for(TIOFlashDumpPart *p in TIOFlashDumpPlan(NO))if(p.region==0||p.region==6)rows[[NSString stringWithFormat:@"%u.%x",p.region,p.offset]]=@{@"state":@"ok",@"build":Copied,@"sha256":@"",@"lost":@0};
+static void CopyOf(BOOL outdated,BOOL all){
+ NSMutableDictionary *rows=[NSMutableDictionary new];for(TIOFlashDumpPart *p in TIOFlashDumpPlan(NO))if(all||p.region==0||p.region==6)rows[[NSString stringWithFormat:@"%u.%x",p.region,p.offset]]=@{@"state":@"ok",@"build":Copied,@"sha256":@"",@"lost":@0};
  NSMutableDictionary *m=[@{@"format":@"tio-flash-dump-1",@"salt":@"s",@"peer":Mark(@"sglasses-1"),@"personal":@NO,@"drops":@0,@"runs":@1,@"build":Copied,@"segments":rows} mutableCopy];if(outdated)m[@"outdated"]=@YES;
  NSURL *home=[Box URLByAppendingPathComponent:@"FlashDump"];[NSFileManager.defaultManager createDirectoryAtURL:home withIntermediateDirectories:YES attributes:nil error:nil];
  CHECK([[NSJSONSerialization dataWithJSONObject:m options:0 error:nil] writeToURL:[home URLByAppendingPathComponent:@"manifest.json"] atomically:YES]);
 }
+static void Copy(BOOL outdated){CopyOf(outdated,NO);}
 TIOFlashDump *TIOFlashCopyFixture(NSString *name){   // FlashDumpUI.m's preview seam: an app start with what is on disk
  (void)name;Dump=[[TIOFlashDump alloc]initWithDirectory:[Box URLByAppendingPathComponent:@"FlashDump"] sandbox:Box];
- Dump.peer=^{return Peer;};Dump.allowed=^BOOL{return YES;};Dump.recording=^BOOL{return Recording;};Dump.caps=^uint32_t{return Caps;};
+ Dump.peer=^{return Peer;};Dump.allowed=^BOOL{return YES;};Dump.recording=^BOOL{return Recording;};Dump.installing=^BOOL{return Installing;};Dump.caps=^uint32_t{return Caps;};
  Dump.firmware=^NSDictionary *{return Build?@{@"build":Build}:nil;};Dump.room=^NSNumber *{return @(64ull<<30);};Dump.send=^BOOL(NSData *d){(void)d;return YES;};return Dump;
 }
 static void Known(NSString *build){Build=build;Caps=build?TD_CAPS_SENT:0;}
@@ -59,6 +60,8 @@ static NSIndexPath *Find(NSString *row){   // where the drawn table shows it
  for(NSInteger s=0;s<3;s++)for(NSInteger r=0;r<[Page tableView:Page.tableView numberOfRowsInSection:s];r++){NSIndexPath *p=[NSIndexPath indexPathForRow:r inSection:s];if([[Page tableView:Page.tableView cellForRowAtIndexPath:p].accessibilityIdentifier isEqual:[@"flash-dump-" stringByAppendingString:row]])return p;}
  return nil;
 }
+static void Words(UIView *v,NSMutableArray *to){if([v isKindOfClass:UILabel.class]&&((UILabel *)v).text.length)[to addObject:((UILabel *)v).text];for(UIView *w in v.subviews)Words(w,to);}
+static NSString *Shown(NSString *row){NSMutableArray *all=[NSMutableArray new];Words([Page tableView:Page.tableView cellForRowAtIndexPath:Find(row)],all);return [all componentsJoinedByString:@"|"];}
 static BOOL Tap(NSIndexPath *p){Asked=nil;Yes=nil;@try{[Page tableView:Page.tableView didSelectRowAtIndexPath:p];return YES;}@catch(NSException *e){fprintf(stderr,"the tap raised %s: %s\n",e.name.UTF8String,e.reason.UTF8String);return NO;}}
 static BOOL OutOfDate(void){return Find(@"again")&&!Find(@"share")&&!Find(@"delete")&&!Find(@"backup")&&!Find(@"personal");}
 
@@ -92,6 +95,18 @@ int main(int argc,char **argv){@autoreleasepool{
  Copy(YES);Known(Newer);Peer=nil;Open();CHECK(Tap(Find(@"again"))&&!Asked&&Dump.started);Peer=@"glasses-1";Recording=YES;Draw();CHECK(Tap(Find(@"again"))&&!Asked);Recording=NO;Draw();
  CHECK(Tap(Find(@"again"))&&Yes);Peer=nil;Yes();CHECK(Dump.started&&!Dump.problem);Peer=@"glasses-1";Draw();CHECK(Tap(Find(@"again"))&&Yes);Yes();CHECK(Dump.running&&!Dump.files.count);[Dump cancel];CHECK([Dump deleteDump]);
  Draw();CHECK(Tap(Find(@"run"))&&Yes);Peer=nil;Yes();CHECK(!Dump.running&&!Dump.started&&!Dump.problem);Peer=@"glasses-1";
+ }
+ // 3b. After "Start install" the status question is not sent until the app starts again: the page says what to do, whether the
+ // capabilities are unknown or still the old firmware's, and neither "Checking" nor "Needs newer firmware".
+ if(!only||[only isEqual:@"install"]){
+ Installing=YES;Known(nil);Open();for(int i=0;i<2;i++){NSString *t=Shown(@"run");CHECK([t containsString:TIOText(@"flashDump.problem.installing")]&&Tap(Find(@"run"))&&!Asked);Caps=TD_CAPS_TMG24;Build=@"cccc";Draw();}
+ Installing=NO;Draw();CHECK([Shown(@"run") containsString:TIOText(@"flashDump.problem.caps")]);
+ }
+ // 3c. A finished copy stays whole after a flash, but says that it is not of the firmware that runs now; Share and Delete stay.
+ if(!only||[only isEqual:@"other"]){
+ CopyOf(NO,YES);Known(Copied);Open();CHECK([Shown(@"status") containsString:TIOText(@"flashDump.state.finished")]&&![Shown(@"status") containsString:TIOText(@"flashDump.state.finishedOther")]);
+ Known(Newer);Draw();CHECK([Shown(@"status") containsString:TIOText(@"flashDump.state.finishedOther")]&&Find(@"share")&&Find(@"delete")&&Find(@"backup")&&!Find(@"again"));CHECK([Shown(@"run") containsString:TIOText(@"flashDump.problem.changed")]&&Tap(Find(@"run"))&&!Asked);
+ Peer=nil;Draw();CHECK([Shown(@"status") containsString:TIOText(@"flashDump.state.finishedOther")]);Peer=@"glasses-1";Known(Copied);Draw();CHECK(![Shown(@"status") containsString:TIOText(@"flashDump.state.finishedOther")]);CHECK([Dump deleteDump]);
  }
  // 4. The Sensor log beside a copy.
  if(!only||[only isEqual:@"log"]){

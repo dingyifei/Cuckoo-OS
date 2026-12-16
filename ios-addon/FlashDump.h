@@ -27,7 +27,8 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 
 @interface TIOFlashDump:NSObject
 @property(nonatomic,copy) NSString *_Nullable (^peer)(void);          /* the connected glasses' id, nil while they are away */
-@property(nonatomic,copy) BOOL (^allowed)(void);                      /* app in front, no firmware flash under way */
+@property(nonatomic,copy) BOOL (^allowed)(void);                      /* app in front */
+@property(nonatomic,copy) BOOL (^installing)(void);                   /* a firmware install was authorized or sent since the app started: no status question goes out until it starts again, so the caps are not to be had */
 @property(nonatomic,copy) BOOL (^recording)(void);                    /* the wire log is recording */
 @property(nonatomic,copy) uint32_t (^caps)(void);
 @property(nonatomic,copy) NSDictionary<NSString *,NSString *> *_Nullable (^firmware)(void);   /* what the glasses say they run: build (64 hex digits); nil while unknown. No name: the status has only its format's, which releases share */

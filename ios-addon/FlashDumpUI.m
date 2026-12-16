@@ -28,7 +28,8 @@ static TIOFlashDump *Dump(void){
   NSURL *home=[NSURL fileURLWithPath:NSHomeDirectory()];
   dump=[[TIOFlashDump alloc]initWithDirectory:[home URLByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/FlashDump" isDirectory:YES] sandbox:home];
   dump.peer=^NSString *{return TIOProtocolLinkState()==TIOProtocolLinkDown?nil:TIOProtocolDevice();};
-  dump.allowed=^BOOL{id stage=TIOOTAFlashStatus()[@"stage"];return UIApplication.sharedApplication.applicationState!=UIApplicationStateBackground&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;};
+  dump.allowed=^BOOL{id stage=TIOOTAFlashStatus()[@"stage"];return UIApplication.sharedApplication.applicationState!=UIApplicationStateBackground&&[stage isKindOfClass:NSNumber.class];};
+  dump.installing=^BOOL{id stage=TIOOTAFlashStatus()[@"stage"];return [stage isKindOfClass:NSNumber.class]&&[stage doubleValue]!=0;};
   dump.caps=^uint32_t{return TDGlassesCaps();};dump.firmware=^NSDictionary *{NSString *b=TDGlassesBuild();return b?@{@"build":b}:nil;};dump.send=^BOOL(NSData *d){return TIOProtocolSendBusiness(15,d);};
 #if TIO_WIRE_LOG
   dump.recording=^BOOL{return TIOWireLogActive();};
@@ -65,6 +66,7 @@ static BOOL Changed(TIOFlashDump *d){return d.started&&!d.running&&(d.outdated||
 static NSString *StateWord(TIOFlashDump *d){
  if(Changed(d))return TIOText(@"flashDump.state.outdated");
  if(d.running)return d.comparing||d.state==TIOFlashDumpGreeting||d.state==TIOFlashDumpChecking?TIOText(@"flashDump.state.checking"):TIOText(@"flashDump.state.reading");
+ if(d.finished&&d.otherFirmware)return TIOText(@"flashDump.state.finishedOther");   /* not a copy of what runs now */
  if(d.finished)return TIOText(d.unstable||d.lostPages?@"flashDump.state.gaps":@"flashDump.state.finished");
  return TIOText(d.started?@"flashDump.state.paused":@"flashDump.state.none");
 }
@@ -123,7 +125,7 @@ static NSString *StateDetail(TIOFlashDump *d){
  if([k isEqual:@"share"]){TIOKitActionRow(c,TIOText(@"flashDump.share"));return c;}
  if([k isEqual:@"stop"]){TIOKitActionRow(c,TIOText(@"flashDump.stop"));return c;}
  if([k isEqual:@"switchOn"]){TIOKitActionRow(c,TIOText(@"flashDump.switchOn"));return c;}
- NSString *title=TIOText([k isEqual:@"personal"]?@"flashDump.personal":d.started&&!d.finished?@"flashDump.resume":@"flashDump.start"),*no=[k isEqual:@"run"]&&d.finished&&!d.unstable?@"flashDump.state.finished":[d refusalWithPersonal:[k isEqual:@"personal"]];
+ NSString *title=TIOText([k isEqual:@"personal"]?@"flashDump.personal":d.started&&!d.finished?@"flashDump.resume":@"flashDump.start"),*no=[k isEqual:@"run"]&&d.finished&&d.otherFirmware?@"flashDump.problem.changed":[k isEqual:@"run"]&&d.finished&&!d.unstable?@"flashDump.state.finished":[d refusalWithPersonal:[k isEqual:@"personal"]];
  if(no)TIOKitUnavailableRow(c,title,TIOText(no));else TIOKitActionRow(c,title);
  return c;
 }

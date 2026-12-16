@@ -93,6 +93,7 @@ int main(void){@autoreleasepool{
  // Nothing is sent without a tap, and every refusal comes before any send.
  unsigned sends=0;(void)sends;[Dump tick];[Dump linkDown];assert(!Asked.count&&!Jobs.count&&!Later.count&&!State&&!Dump.started);
  Caps=TD_CAPS_TMG24;assert(![Dump startWithPersonal:NO]&&[[Dump refusal] isEqual:@"flashDump.problem.caps"]&&!Dump.problem);assert(![NSFileManager.defaultManager fileExistsAtPath:[Box URLByAppendingPathComponent:@"Library/FlashDump"].path]);Caps=TD_CAPS_SENT;NSString *was=Peer;Peer=nil;assert([[Dump refusal] isEqual:@"flashDump.problem.away"]);Peer=was;
+ for(int i=0;i<3;i++){Caps=i==0?0:i==1?TD_CAPS_TMG24:TD_CAPS_SENT;Dump.installing=^BOOL{return YES;};assert([[Dump refusal] isEqual:@"flashDump.problem.installing"]&&![Dump startWithPersonal:NO]);Dump.installing=^BOOL{return NO;};Dump.allowed=^BOOL{return NO;};assert([[Dump refusal] isEqual:@"flashDump.problem.notNow"]);Dump.allowed=^BOOL{return YES;};}   // before the caps, whatever they are
  Dump.recording=^BOOL{return YES;};assert([[Dump refusal] isEqual:@"flashDump.problem.recording"]);Dump.recording=^BOOL{return NO;};assert(!State&&!Dump.started&&![Dump refusal]);
  // A run, stopped by a tap after the backup; its files are right and private, the receiver's copies are gone.
  assert([Dump startWithPersonal:NO]&&![Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});assert(Dump.backupDone&&Dump.running&&!Dump.finished);[Dump cancel];Idle();assert([Dump.problem isEqual:@"flashDump.problem.stopped"]&&!State->open&&!Held&&!State->session);
