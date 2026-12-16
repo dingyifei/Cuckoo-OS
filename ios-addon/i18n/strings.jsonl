@@ -2706,6 +2706,7 @@
 {"key":"menu.tile.cuckooNav","en":"Cuckoo Nav","zh":"咕咕导航"}
 {"key":"menu.tile.pomodoro","en":"Pomodoro","zh":"番茄时钟"}
 {"key":"menu.tile.camera","en":"Camera","zh":"遥控拍照"}
+{"key":"menu.tile.tuner","en":"Tuner","zh":"调音器"}
 {"key":"menu.picture.unknown.a11y","en":"Glasses menu preview, %@, apps not read yet","zh":"眼镜菜单预览，%@，应用尚未读取"}
 {"key":"menu.info.picture","en":"Picture\nThe picture is approximate and shows only apps the phone knows are on your glasses. On Strix OS 1.0.7.22 it leaves out Muse and plug-in apps. Cuckoo apps appear once the tile order has been read. Empty squares mean the phone does not know yet which apps your glasses have.","zh":"示意图\n示意图仅供参考，只显示手机确认眼镜上已有的应用。在 Strix OS 1.0.7.22 上，不显示 Muse 和插件应用。读取入口顺序后才显示咕咕应用。空方块表示手机还不知道眼镜上有哪些应用。"}
 {"key":"bench.blocked","en":"A firmware transfer is running, so the test bench sends nothing.","zh":"固件传输进行中，测试台不会发送任何内容。"}

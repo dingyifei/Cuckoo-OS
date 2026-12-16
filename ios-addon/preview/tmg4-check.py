@@ -15,7 +15,7 @@ APPEARANCES=('light','dark')
 STANDARD_SIZE='UICTContentSizeCategoryL'
 AX_SIZE='UICTContentSizeCategoryAccessibilityXXXL'
 KNOB_STEP_SCREENS=('knob-tmg9','knob-tmg9-confirmed','knob-tmg9-failed','knob-tmg9-sending','knob-tmg9-left','knob-tmg8','knob-fast','knob-fast-saved','knob-fast-late')
-TABLE_SCREENS=('tiles','tiles-v2','tiles-v3','runtime','knob')
+TABLE_SCREENS=('tiles','tiles-v2','tiles-v3','tiles-v4','runtime','knob')
 # Screens whose navigation title is localized today; the others only assert the process language.
 BENCH_SCREENS=('push-testBench','bench-lyrics','bench-song','bench-card','bench-timer')
 # The Glasses lock page with canned glasses (docs/lock-design.md §4): screen -> (phase, switch on, the card's action id or None,
@@ -100,7 +100,7 @@ HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history
 HUB_SCREEN_VALUES={'settings-unset':{'en':{'mode':'No answer'},'zh-Hans':{'mode':'无法回答'}}}
 HUB_SCREEN_VALUES['settings-nokey']=HUB_SCREEN_VALUES['settings-unset']
 HUB_UNAVAILABLE=('exit','chargeLimit','textSize')
-LOCALIZED_TITLE=('tiles','tiles-v2','tiles-v3','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+tuple(BATTERY_CLOSED)+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings','info-clenchLab','info-knowledge')
+LOCALIZED_TITLE=('tiles','tiles-v2','tiles-v3','tiles-v4','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+tuple(BATTERY_CLOSED)+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings','info-clenchLab','info-knowledge')
 LOCALIZED_TITLE+=('layout-10722','layout-10722-rows','layout-unknown')
 LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved','push-aboutMe','push-aboutMe-saved')   # the form pages (FORM_PAGES below)
 # Glasses › Menu and wheel (MenuLayoutUI.m) with canned glasses: TMG8 (carousel stored), older glasses (three rows, Carousel disabled),
@@ -236,19 +236,21 @@ def check_notif_counts(screen,report,lang,stem):
 def check_table(screen,report,lang,stem,size):
     sections=report['sections'];text=' '.join([report['screen']]+[s['title'] for s in sections]+[str(r[k]) for s in sections for r in s['rows'] for k in ('title','status')])
     assert 'tmg4.' not in text,'untranslated key in '+str(stem)
-    if screen in ('tiles','tiles-v2','tiles-v3'):
+    if screen in ('tiles','tiles-v2','tiles-v3','tiles-v4'):
+        ours=7 if screen=='tiles-v4' else 6
         assert not report['editing'] or report['selectionWhileEditing'],'tile actions are unselectable while reordering'
-        assert len(sections)==3 and len(sections[0]['rows'])==(0 if screen=='tiles-v3' else 7)
+        assert len(sections)==3 and len(sections[0]['rows'])==(0 if screen in ('tiles-v3','tiles-v4') else 7)
         assert not any(r['movable'] for r in sections[0]['rows'])
-        custom=sections[1]['rows'];assert len(custom)==6 and all(r['movable'] for r in custom)
+        custom=sections[1]['rows'];assert len(custom)==ours and all(r['movable'] for r in custom)
         assert all(r["editingSwitch"] for r in custom if r["switchOn"] is not None),"editing mode hid visibility controls"
         # At accessibility sizes the rows legitimately scroll past the first screen.
         assert size==AX_SIZE or all(r["rendered"] for r in custom),"custom tile fixture must be visible"
-        switches=[r['switchOn'] for r in custom if r['switchOn'] is not None];assert len(switches)==5 and switches.count(False)==2 and switches.count(True)==3
+        switches=[r['switchOn'] for r in custom if r['switchOn'] is not None];assert len(switches)==ours-1 and switches.count(False)==2 and switches.count(True)==ours-3
         assert custom[0]['switchOn'] is None and custom[0]['accessory']==3,'Camera must stay visible in reversed fixture'
-        # Glasses that answer in version 3: our six, reversed, under the names the 1.0.7.22 menu shows.
+        # Glasses that answer in version 3: our six, reversed, under the names the 1.0.7.22 menu shows. Version 4 has the Tuner too.
         names={'en':['Camera','My Apps','Pomodoro','Music','Cuckoo Nav','Cuckoo Display'],'zh-Hans':['遥控拍照','我的应用','番茄时钟','音乐','咕咕导航','咕咕显示']}[lang]
-        assert screen!='tiles-v3' or [r['title'] for r in custom]==names,'tile names of 1.0.7.22 in '+str(stem)+': '+str([r['title'] for r in custom])
+        if screen=='tiles-v4':names.insert(2,{'en':'Tuner','zh-Hans':'调音器'}[lang])
+        assert screen not in ('tiles-v3','tiles-v4') or [r['title'] for r in custom]==names,'tile names of 1.0.7.22 in '+str(stem)+': '+str([r['title'] for r in custom])
         assert {r['id'] for r in sections[2]['rows']}=={'tiles-read','tiles-save','tiles-reset'}
         # The order was read, so Save is offered with Read and Restore (tiles-unread pins the other side).
         assert all(r['enabled'] for r in sections[2]['rows']),'Save, Read and Restore once the order was read in '+str(stem)

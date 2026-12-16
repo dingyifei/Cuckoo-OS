@@ -9,9 +9,9 @@ typedef NS_ENUM(NSUInteger, TIOMenuLensLayout) {TIOMenuLensCarousel=1,TIOMenuLen
 /* Lens intensity of an icon: lens-full, lens-mid or lens-track. */
 typedef NS_ENUM(uint8_t, TIOMenuLensInk) {TIOMenuLensInkFull=0,TIOMenuLensInkMid=1,TIOMenuLensInkTrack=2};
 typedef struct {uint8_t tile;CGFloat cx,cy,size;TIOMenuLensInk ink;} TIOMenuLensSlot;
-enum {TIOMenuLensIconCount=16,TIOMenuLensSlotMax=16};
-/* 13 and 14 are RayNeo's own Navigation and Translation on 1.0.7.22; 15 is an empty square, for glasses whose tiles are not known. */
-enum {TIOMenuLensStockNavigation=13,TIOMenuLensTranslation=14,TIOMenuLensUnknown=15};
+enum {TIOMenuLensIconCount=17,TIOMenuLensSlotMax=16};
+/* 13 and 14 are RayNeo's own Navigation and Translation on 1.0.7.22; 15 is an empty square, for glasses whose tiles are not known; 16 is our Tuner. */
+enum {TIOMenuLensStockNavigation=13,TIOMenuLensTranslation=14,TIOMenuLensUnknown=15,TIOMenuLensTuner=16};
 /* The menu icons by tile id (0 to 12 in the order of the glasses' icon table up to 1.0.6.11), our own drawings, drawn on a 48 x 48 grid with a 2.6 stroke,
  * round caps and joins, no fill. The outline of tile `tile`, or NULL when it is out of range. The path is shared and immortal. */
 CGPathRef TIOMenuLensIconPath(NSUInteger tile);

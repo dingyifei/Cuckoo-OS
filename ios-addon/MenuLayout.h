@@ -81,16 +81,16 @@ typedef NS_ENUM(NSUInteger,TIOTextSizeState){TIOTextSizeIdle,TIOTextSizeSending,
 - (void)retry;
 @end
 
-// Same one-shot transaction ownership as row settings; no optimistic save. A read sends one QUERY per known tile model (versions 3, 2, 1:
+// Same one-shot transaction ownership as row settings; no optimistic save. A read sends one QUERY per known tile model (versions 4, 3, 2, 1:
 // tile_models.h); the glasses answer only their own, and that reply sets `model`. After 1.5 s of silence it asks once more, one version at a time.
-// With no answer at all (about 6 s) model is 0, tiles is nil and nothing can be saved: no version is assumed. A SET goes out only in the model of the read that gave
-// its grant. Our six tiles are module indexes 0..5 (Display, Navigation, Music, Focus, My Apps, Camera) in every model.
+// With no answer at all (about 7 s) model is 0, tiles is nil and nothing can be saved: no version is assumed. A SET goes out only in the model of the read that gave
+// its grant. Our tiles are that model's module indexes (tile_models.h): six, or seven with the tuner in version 4.
 @interface TIOTileLayoutLink:NSObject
 @property(nonatomic,readonly) BOOL busy,ready;
 @property(nonatomic,readonly) NSUInteger model;           /* 1, 2 or 3 from the last decoded reply of the current peer; 0 when none */
 @property(nonatomic,readonly) BOOL answered;              /* the current peer answered the last question, a refusal included. `model` alone does not say so: it stays when a question cannot be sent */
 @property(nonatomic,readonly) NSUInteger stockCount;      /* that model's fixed stock tiles: 7, 8 or 0; 0 when model is 0 */
-@property(nonatomic,readonly) NSArray<NSNumber *> *tiles; /* our six as module indexes, in menu order; nil until read, and again when an answer comes in another model without an order */
+@property(nonatomic,readonly) NSArray<NSNumber *> *tiles; /* ours as that model's module indexes, in menu order; nil until read, and again when an answer comes in another model without an order */
 @property(nonatomic,readonly) NSUInteger hidden;          /* bit k hides module index k (k 0..4); Camera (5) never */
 @property(nonatomic,readonly) NSString *note;
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send;

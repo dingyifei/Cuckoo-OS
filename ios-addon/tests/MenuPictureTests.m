@@ -9,10 +9,10 @@ static const TIOGlassesSystem Systems[]={TIOGlassesSystemUnknown,TIOGlassesSyste
 
 static void Lists(void){
     enum {U=TIOMenuListUnknown,O=TIOMenuListOld,N=TIOMenuList10722};
-    // Rows: the system not known, old, 1.0.7.22. Columns: no answer, then tile versions 1, 2 and 3.
-    const TIOMenuList want[3][4]={{U,O,O,N},{O,O,O,U},{N,U,U,N}};
-    for(unsigned s=0;s<3;s++)for(NSUInteger model=0;model<4;model++)assert(TIOMenuListFor(Systems[s],model)==want[s][model]);
-    assert(TIOMenuListFor(TIOGlassesSystemUnknown,4)==U);   // a version this phone does not know
+    // Rows: the system not known, old, 1.0.7.22. Columns: no answer, then tile versions 1 to 4.
+    const TIOMenuList want[3][5]={{U,O,O,N,N},{O,O,O,U,U},{N,U,U,N,N}};
+    for(unsigned s=0;s<3;s++)for(NSUInteger model=0;model<5;model++)assert(TIOMenuListFor(Systems[s],model)==want[s][model]);
+    assert(TIOMenuListFor(TIOGlassesSystemUnknown,5)==U);   // a version this phone does not know
 }
 
 static void Tiles(void){
@@ -21,13 +21,19 @@ static void Tiles(void){
     NSArray *nine=@[@0,@14,@1,@2,@3,@13,@4,@5,@6];
     assert([TIOMenuPictureTiles(TIOMenuList10722,3,builtIn,0) isEqual:([nine arrayByAddingObjectsFromArray:@[@7,@8,@9,@10,@11,@12]])]);
     assert([TIOMenuPictureTiles(TIOMenuList10722,3,reversed,0x03) isEqual:([nine arrayByAddingObjectsFromArray:@[@12,@11,@10,@9]])]);   // Display and Navigation hidden
-    for(NSNumber *model in @[@0,@3])assert([TIOMenuPictureTiles(TIOMenuList10722,model.unsignedIntegerValue,None,0) isEqual:nine]);
+    // Version 4 has our Tuner between the Focus timer and My Apps; no other version ever draws it.
+    NSArray *seven4=@[@0,@1,@2,@3,@4,@5,@6],*sixteen=[nine arrayByAddingObjectsFromArray:@[@7,@8,@9,@10,@16,@11,@12]];
+    assert([TIOMenuPictureTiles(TIOMenuList10722,4,seven4,0) isEqual:sixteen]&&sixteen.count==TIOMenuLensSlotMax);
+    assert([TIOMenuPictureTiles(TIOMenuList10722,4,@[@6,@5,@4,@3,@2,@1,@0],0x21) isEqual:([nine arrayByAddingObjectsFromArray:@[@12,@16,@10,@9,@8]])]);   // Display and My Apps hidden
+    assert([TIOMenuPictureTiles(TIOMenuList10722,4,seven4,0x10) isEqual:([nine arrayByAddingObjectsFromArray:@[@7,@8,@9,@10,@11,@12]])]);   // Tuner hidden
+    assert([TIOMenuPictureTiles(TIOMenuList10722,3,seven4,0) isEqual:nine]&&[TIOMenuPictureTiles(TIOMenuList10722,4,builtIn,0) isEqual:nine]);   // an order of another version
+    for(NSNumber *model in @[@0,@3,@4])assert([TIOMenuPictureTiles(TIOMenuList10722,model.unsignedIntegerValue,None,0) isEqual:nine]);
     // An order that was read in another version, or that is not whole, is not this menu's.
     assert([TIOMenuPictureTiles(TIOMenuList10722,2,builtIn,0) isEqual:nine]&&[TIOMenuPictureTiles(TIOMenuList10722,0,builtIn,0) isEqual:nine]);
     assert([TIOMenuPictureTiles(TIOMenuList10722,3,@[@0,@1],0) isEqual:nine]);
     // Up to 1.0.6.11: the seven the phone knows; 1.0.6.11's fifth tile has no picture.
     NSArray *seven=@[@0,@1,@2,@3,@4,@5,@6];
-    for(NSUInteger model=0;model<4;model++)assert([TIOMenuPictureTiles(TIOMenuListOld,model,None,0) isEqual:seven]);
+    for(NSUInteger model=0;model<5;model++)assert([TIOMenuPictureTiles(TIOMenuListOld,model,None,0) isEqual:seven]);
     for(NSUInteger model=1;model<3;model++){
         assert([TIOMenuPictureTiles(TIOMenuListOld,model,builtIn,0) isEqual:([seven arrayByAddingObjectsFromArray:@[@7,@8,@9,@10,@11,@12]])]);
         assert([TIOMenuPictureTiles(TIOMenuListOld,model,reversed,0x04) isEqual:([seven arrayByAddingObjectsFromArray:@[@12,@11,@10,@8,@7]])]);   // Music hidden
@@ -35,9 +41,9 @@ static void Tiles(void){
     assert([TIOMenuPictureTiles(TIOMenuListOld,3,builtIn,0) isEqual:seven]);
     // Not known: no tile at all, whatever else is at hand.
     NSArray *squares=@[@15,@15,@15,@15,@15,@15,@15,@15,@15];
-    for(NSUInteger model=0;model<4;model++)assert([TIOMenuPictureTiles(TIOMenuListUnknown,model,builtIn,0) isEqual:squares]);
+    for(NSUInteger model=0;model<5;model++)assert([TIOMenuPictureTiles(TIOMenuListUnknown,model,builtIn,0) isEqual:squares]);
     // Each list can be drawn as it is, in every layout.
-    for(NSArray<NSNumber *> *list in @[TIOMenuPictureTiles(TIOMenuList10722,3,builtIn,0),TIOMenuPictureTiles(TIOMenuListOld,2,builtIn,0),squares])
+    for(NSArray<NSNumber *> *list in @[TIOMenuPictureTiles(TIOMenuList10722,3,builtIn,0),sixteen,TIOMenuPictureTiles(TIOMenuListOld,2,builtIn,0),squares])
         for(NSUInteger layout=1;layout<=3;layout++){
             uint8_t ids[TIOMenuLensSlotMax];assert(list.count<=TIOMenuLensSlotMax);
             for(NSUInteger i=0;i<list.count;i++)ids[i]=list[i].unsignedCharValue;
@@ -63,19 +69,19 @@ static void Carousel(void){
 static void Names(void){
     NSArray *now=@[@"menu.tile.voiceMemo",@"tmg4.tile.1",@"menu.tile.liveAnswers",@"menu.tile.todos",@"tmg4.tile.4",@"menu.tile.lifeLog",@"menu.tile.focus",
                    @"menu.tile.cuckooDisplay",@"menu.tile.cuckooNav",@"tmg4.tile.9",@"menu.tile.pomodoro",@"tmg4.tile.11",@"menu.tile.camera",
-                   @"tmg4.tile.8",@"menu.tile.translation",@"menu.wheel.unread"];
-    for(NSUInteger tile=0;tile<16;tile++){
+                   @"tmg4.tile.8",@"menu.tile.translation",@"menu.wheel.unread",@"menu.tile.tuner"];
+    for(NSUInteger tile=0;tile<17;tile++){
         assert([TIOMenuTileKey(tile,TIOMenuList10722) isEqual:now[tile]]);
         NSString *before=tile<13?[NSString stringWithFormat:@"tmg4.tile.%lu",(unsigned long)tile]:now[tile];
         assert([TIOMenuTileKey(tile,TIOMenuListOld) isEqual:before]&&[TIOMenuTileKey(tile,TIOMenuListUnknown) isEqual:before]);
     }
-    assert(!TIOMenuTileKey(16,TIOMenuList10722)&&!TIOMenuTileKey(16,TIOMenuListOld));
+    assert(!TIOMenuTileKey(17,TIOMenuList10722)&&!TIOMenuTileKey(17,TIOMenuListOld));
 }
 
-// Our six are called what the firmware of this tree calls them; RayNeo's nine what its 1.0.7.22 tables say, in English and Chinese.
+// Our six are called what the firmware of this tree calls them, the Tuner what the firmware with version 4 does (its TT_TILE_TUNER); RayNeo's nine what its 1.0.7.22 tables say, in English and Chinese.
 static void Words(NSString *root){
     NSDictionary *stock=@{@0:@[@"Voice Memo",@"录音"],@14:@[@"Translation",@"翻译"],@1:@[@"Live Captions",@"实时字幕"],@2:@[@"Live Answers",@"有问必答"],
-        @3:@[@"To-Dos",@"待办"],@13:@[@"Navigation",@"导航"],@4:@[@"Teleprompter",@"提词器"],@5:@[@"Life Log",@"全天智记"],@6:@[@"Focus",@"勿扰模式"]};
+        @3:@[@"To-Dos",@"待办"],@13:@[@"Navigation",@"导航"],@4:@[@"Teleprompter",@"提词器"],@5:@[@"Life Log",@"全天智记"],@6:@[@"Focus",@"勿扰模式"],@16:@[@"Tuner",@"调音器"]};
     NSArray *languages=@[TIOLangEnglish,TIOLangChinese];
     for(NSNumber *tile in stock)for(NSUInteger i=0;i<2;i++)
         assert([TIOTextForLanguage(TIOMenuTileKey(tile.unsignedIntegerValue,TIOMenuList10722),languages[i]) isEqual:stock[tile][i]]);

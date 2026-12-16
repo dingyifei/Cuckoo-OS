@@ -224,6 +224,10 @@
       "status": "run",
       "group": "menu-fast-turns-page"
     },
+    "tests/TileOrderPageTests.m": {
+      "status": "run",
+      "group": "tile-order-page"
+    },
     "tests/TextSizeRowTests.m": {
       "status": "run",
       "group": "text-size-row"

@@ -13,9 +13,9 @@ int main(void){@autoreleasepool{
   CGRect box=CGPathGetBoundingBox(path);assert(box.origin.x>=5&&box.origin.y>=4&&CGRectGetMaxX(box)<=43&&CGRectGetMaxY(box)<=43.01&&box.size.width>=20&&box.size.height>=20);
   assert(TIOMenuLensIconName(t).length);[names addObject:TIOMenuLensIconName(t)];
  }
- assert(names.count==16&&!TIOMenuLensIconPath(16)&&!TIOMenuLensIconName(16));
+ assert(names.count==17&&!TIOMenuLensIconPath(17)&&!TIOMenuLensIconName(17));
  assert([TIOMenuLensIconName(8)isEqual:@"navigation"]&&[TIOMenuLensIconName(9)isEqual:@"music"]&&[TIOMenuLensIconName(12)isEqual:@"camera"]);
- assert([TIOMenuLensIconName(TIOMenuLensStockNavigation)isEqual:@"stock-navigation"]&&[TIOMenuLensIconName(TIOMenuLensTranslation)isEqual:@"translation"]&&[TIOMenuLensIconName(TIOMenuLensUnknown)isEqual:@"unknown"]);
+ assert([TIOMenuLensIconName(TIOMenuLensStockNavigation)isEqual:@"stock-navigation"]&&[TIOMenuLensIconName(TIOMenuLensTranslation)isEqual:@"translation"]&&[TIOMenuLensIconName(TIOMenuLensUnknown)isEqual:@"unknown"]&&[TIOMenuLensIconName(TIOMenuLensTuner)isEqual:@"tuner"]);
  /* The parser: relative and absolute commands, arcs with touching flags, and refusal of malformed data. */
  CGPathRef p=TIOMenuLensCreatePath(@"M10 10h20v20H10z");assert(p&&CGRectEqualToRect(CGPathGetBoundingBox(p),CGRectMake(10,10,20,20)));CGPathRelease(p);
  p=TIOMenuLensCreatePath(@"M10 20a10 10 0 0 1 20 0");CGRect arc=CGPathGetBoundingBox(p);assert(p&&Near(arc.origin.x,10)&&Near(CGRectGetMaxX(arc),30)&&Near(arc.origin.y,10)&&Near(CGRectGetMaxY(arc),20));CGPathRelease(p);
@@ -61,5 +61,5 @@ int main(void){@autoreleasepool{
  /* Out-of-range input draws nothing. */
  assert(!Count(TIOMenuLensCarousel,13,13,s)&&!Count(TIOMenuLensCarousel,0,0,s)&&!Count((TIOMenuLensLayout)4,13,0,s)&&!TIOMenuLensSlots(TIOMenuLensCarousel,NULL,13,0,s));
  assert(Near(TIOMenuLensNameBaseline(TIOMenuLensCarousel),202)&&Near(TIOMenuLensNameBaseline(TIOMenuLensRows3),204)&&Near(TIOMenuLensStatusBaseline(),159)&&Near(TIOMenuLensClockBaseline(),38));
- puts("MenuLens PASS: 16 icon outlines on the 48 grid, SVG path parser, carousel 80/48/36 at 270 +- 124/214, wrap, grid pages, the one-tile carousel, empty squares");
+ puts("MenuLens PASS: 17 icon outlines on the 48 grid, SVG path parser, carousel 80/48/36 at 270 +- 124/214, wrap, grid pages, the one-tile carousel, empty squares");
 }}

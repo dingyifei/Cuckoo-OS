@@ -24,6 +24,6 @@ UIViewController *TIOTextSizeChoiceController(void);
  * is not sent, the second one is answered). */
 UIViewController *TIOMenuLayoutPreviewController(NSString *fixture);
 /* Tile order with canned glasses. fixture: @"" (an order read), @"unread" (the first read fails, then Save is tapped), @"leave" (an edit,
- * then Back), @"restore" (Restore tapped), @"v2" (1.0.6.11 glasses) or @"v3" (only the six custom tiles). */
+ * then Back), @"restore" (Restore tapped), @"v2" (1.0.6.11 glasses), @"v3" (only the six custom tiles) or @"v4" (the seven with Tuner). */
 UIViewController *TIOTileEditorPreviewController(NSString *fixture);
 #endif

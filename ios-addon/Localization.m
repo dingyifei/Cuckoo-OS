@@ -1254,6 +1254,7 @@ static const TIOStringRow Rows[]={
     {"menu.tile.pomodoro","Pomodoro","番茄时钟"},
     {"menu.tile.todos","To-Dos","待办"},
     {"menu.tile.translation","Translation","翻译"},
+    {"menu.tile.tuner","Tuner","调音器"},
     {"menu.tile.voiceMemo","Voice Memo","录音"},
     {"menu.tiles.discard.action","Discard","放弃更改"},
     {"menu.tiles.discard.message","The new order and visibility are not saved on the glasses.","新的顺序和显示设置尚未保存到眼镜。"},

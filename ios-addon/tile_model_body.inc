@@ -5,8 +5,8 @@ _Static_assert((int)TT_QUERY==TIO_TILE_QUERY && (int)TT_SET==TIO_TILE_SET &&
                (int)TT_OK==TIO_TILE_OK && (int)TT_BLOCKED==TIO_TILE_BLOCKED &&
                (int)TT_SESSION==TIO_TILE_SESSION && (int)TT_STORAGE==TIO_TILE_STORAGE &&
                (int)TT_UNAVAILABLE==TIO_TILE_UNAVAILABLE,"tile wire constants differ");
-_Static_assert((int)TT_MODULE==TIO_TILE_OURS && TT_CAMERA==TT_STOCK+TIO_TILE_CAMERA &&
-               (TT_HIDEABLE>>TT_STOCK)==TIO_TILE_HIDEABLE &&
+_Static_assert((int)TT_MODULE<=TIO_TILE_OURS_MAX && TT_CAMERA==TT_STOCK+TT_MODULE-1 &&
+               (TT_HIDEABLE>>TT_STOCK)==(1u<<(TT_MODULE-1))-1u &&
                TT_MIN_VISIBLE==TT_STOCK+1,"tile module layout differs");
 
 static bool encode(const TIOTileCommand *q,uint8_t wire[TIO_TILE_WIRE])
@@ -29,34 +29,34 @@ static bool decode(const uint8_t *wire,size_t n,TIOTileReply *out)
  return true;
 }
 
-static bool to_wire(const uint8_t tiles[TIO_TILE_OURS],unsigned hidden,uint16_t *rank,uint16_t *hide)
+static bool to_wire(const uint8_t *tiles,unsigned hidden,uint16_t *rank,uint16_t *hide)
 {
- if(!tiles||!rank||!hide||(hidden&~(unsigned)TIO_TILE_HIDEABLE))return false;
+ if(!tiles||!rank||!hide||(hidden&~(TT_HIDEABLE>>TT_STOCK)))return false;
  unsigned seen=0;
- for(unsigned i=0;i<TIO_TILE_OURS;i++){
+ for(unsigned i=0;i<TT_MODULE;i++){
   unsigned k=tiles[i];
-  if(k>=TIO_TILE_OURS||(seen&(1u<<k)))return false;
+  if(k>=TT_MODULE||(seen&(1u<<k)))return false;
   seen|=1u<<k;
  }
  TTConfig c;
  tt_default(&c);
- for(unsigned i=0;i<TIO_TILE_OURS;i++)c.order[TT_STOCK+i]=(uint8_t)(TT_STOCK+tiles[i]);
+ for(unsigned i=0;i<TT_MODULE;i++)c.order[TT_STOCK+i]=(uint8_t)(TT_STOCK+tiles[i]);
  c.hide=(uint16_t)(hidden<<TT_STOCK);
  if(!tt_rank(&c,rank))return false;
  *hide=c.hide;
  return true;
 }
 
-static bool from_wire(unsigned rank,unsigned hide,uint8_t tiles[TIO_TILE_OURS],unsigned *hidden)
+static bool from_wire(unsigned rank,unsigned hide,uint8_t *tiles,unsigned *hidden)
 {
  TTConfig c;
  if(!tiles||!hidden||!tt_unrank(rank,hide,&c))return false;
- for(unsigned i=0;i<TIO_TILE_OURS;i++)tiles[i]=(uint8_t)(c.order[TT_STOCK+i]-TT_STOCK);
+ for(unsigned i=0;i<TT_MODULE;i++)tiles[i]=(uint8_t)(c.order[TT_STOCK+i]-TT_STOCK);
  *hidden=hide>>TT_STOCK;
  return true;
 }
 
-const TIOTileModel TIO_TILE_MODEL_NAME={TT_VERSION,TT_ITEMS,TT_STOCK,encode,decode,to_wire,from_wire};
+const TIOTileModel TIO_TILE_MODEL_NAME={TT_VERSION,TT_ITEMS,TT_STOCK,TT_MODULE,encode,decode,to_wire,from_wire};
 
 #if TIO_UI_PREVIEW || TIO_TILE_GLASSES
 #include <stdlib.h>
@@ -129,7 +129,7 @@ static void *make(void)
  return g;
 }
 
-static bool preset(void *ctx,const uint8_t tiles[TIO_TILE_OURS],unsigned hidden)
+static bool preset(void *ctx,const uint8_t *tiles,unsigned hidden)
 {
  TileGlasses *g=ctx;
  uint16_t rank,hide;

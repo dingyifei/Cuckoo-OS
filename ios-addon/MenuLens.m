@@ -20,7 +20,8 @@ static NSString *const Icons[TIOMenuLensIconCount][2]={
  {@"camera",@"M11 14h6l3-5h8l3 5h6a5 5 0 0 1 5 5v17a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5V19a5 5 0 0 1 5-5zM17 27a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"},
  {@"stock-navigation",@"M24 43C16 33 11 26 11 19a13 13 0 0 1 26 0c0 7-5 14-13 24zM19 19a5 5 0 1 0 10 0a5 5 0 1 0 -10 0"},
  {@"translation",@"M7 24a17 17 0 1 0 34 0a17 17 0 1 0 -34 0M7 24h34M24 7c-10 10-10 24 0 34M24 7c10 10 10 24 0 34"},
- {@"unknown",@"M13 8h22a5 5 0 0 1 5 5v22a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5V13a5 5 0 0 1 5-5z"}
+ {@"unknown",@"M13 8h22a5 5 0 0 1 5 5v22a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5V13a5 5 0 0 1 5-5z"},
+ {@"tuner",@"M17 6v15a7 7 0 0 0 14 0V6M24 28v15M9 12c-2 4-2 8 0 12M39 12c2 4 2 8 0 12"}
 };
 
 typedef struct {const char *s;const char *end;BOOL bad;} Cursor;

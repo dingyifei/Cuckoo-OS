@@ -1,4 +1,4 @@
-/* Phone only: rename all 18 external symbols so the three models link together. */
+/* Phone only: rename all 18 external symbols so the four models link together. */
 #define TIO_TT_CAT2(a,b) a##b
 #define TIO_TT_CAT(a,b) TIO_TT_CAT2(a,b)
 #define tt_accept TIO_TT_CAT(TIO_TT_PREFIX,accept)

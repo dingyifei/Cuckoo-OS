@@ -152,6 +152,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   tile_model_v1.c \
   tile_model_v2.c \
   tile_model_v3.c \
+  tile_model_v4.c \
   Brightness.m \
   BrightnessCodec.m \
   camera-v1/camera.c \

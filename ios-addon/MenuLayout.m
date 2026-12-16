@@ -201,7 +201,7 @@ static const double TileSilence=1.5,TileSpacing=0.75,TileWait=3;
  NSAssert(NSThread.isMainThread,@"main only");if(self.busy){if(done)done();return;}
  _answered=NO;
  if(!_allowed()||!_peer.length||![_peer isEqual:_peerNow()]){_token=0;_note=TIOText(@"tmg4.tiles.connect");if(done)done();return;}
- uint8_t wire[3][TIO_TILE_WIRE];
+ uint8_t wire[TIO_TILE_VERSIONS][TIO_TILE_WIRE];
  for(NSUInteger i=0;i<n;i++){
   if(!models[i]->encode(&q,wire[i])){_note=TIOText(@"tmg4.tiles.invalid");if(done)done();return;}
  }
@@ -232,7 +232,7 @@ static const double TileSilence=1.5,TileSpacing=0.75,TileWait=3;
  BOOL sent=TIOTileModelProbe[i]->encode(&q,wire)&&_send([NSData dataWithBytes:wire length:sizeof wire]);
  if(_epoch!=epoch||!self.busy)return; /* answered while sending */
  if(!sent){_token=0;[self finishTile:TIOText(@"tmg4.tiles.uncertain")];return;}
- if(i+1<sizeof TIOTileModelProbe/sizeof TIOTileModelProbe[0])[self after:TileSpacing epoch:epoch run:^(TIOTileLayoutLink *s){[s askAgain:i+1 epoch:epoch];}];
+ if(i+1<TIO_TILE_VERSIONS)[self after:TileSpacing epoch:epoch run:^(TIOTileLayoutLink *s){[s askAgain:i+1 epoch:epoch];}];
  else [self after:TileWait epoch:epoch run:^(TIOTileLayoutLink *s){s->_token=0;s->_model=0;s->_tiles=nil;s->_hidden=0;[s finishTile:TIOText(@"tmg4.tiles.noAnswer")];}];
 }
 - (void)query:(void(^)(void))done{[self queryDisplayOnly:NO done:done];}
@@ -244,17 +244,17 @@ static const double TileSilence=1.5,TileSpacing=0.75,TileWait=3;
  if(![_peer isEqual:peer]){_model=0;_tiles=nil;_hidden=0;}
  _peer=peer;_token=0;_client=arc4random_uniform(UINT32_MAX-1)+1;
  TIOTileCommand q={.op=TIO_TILE_QUERY,.request=arc4random_uniform(UINT32_MAX-1)+1,.client=_client};
- [self sendTile:q models:TIOTileModelProbe count:3 done:done];
+ [self sendTile:q models:TIOTileModelProbe count:TIO_TILE_VERSIONS done:done];
 }
 - (void)saveTiles:(NSArray<NSNumber *> *)tiles hidden:(NSUInteger)hidden done:(void(^)(void))done{
  if(self.busy){if(done)done();return;}
  if(!self.ready){_token=0;_note=TIOText(@"tmg4.tiles.expired");if(done)done();return;}
  const TIOTileModel *m=TIOTileModelFor((unsigned)_model);
- uint8_t ids[TIO_TILE_OURS];uint16_t rank,hide;
- if(!m||![tiles isKindOfClass:NSArray.class]||tiles.count!=TIO_TILE_OURS||hidden>TIO_TILE_HIDEABLE)goto invalid;
- for(unsigned i=0;i<TIO_TILE_OURS;i++){
+ uint8_t ids[TIO_TILE_OURS_MAX];uint16_t rank,hide;
+ if(!m||![tiles isKindOfClass:NSArray.class]||tiles.count!=m->ours||hidden>UINT16_MAX)goto invalid;
+ for(unsigned i=0;i<m->ours;i++){
   NSNumber *v=tiles[i];
-  if(![v isKindOfClass:NSNumber.class]||v.unsignedIntegerValue>=TIO_TILE_OURS||v.doubleValue!=v.unsignedIntegerValue)goto invalid;
+  if(![v isKindOfClass:NSNumber.class]||v.unsignedIntegerValue>=m->ours||v.doubleValue!=v.unsignedIntegerValue)goto invalid;
   ids[i]=v.unsignedCharValue;
  }
  if(!m->to_wire(ids,(unsigned)hidden,&rank,&hide))goto invalid;
@@ -274,10 +274,10 @@ invalid:
  _model=m->version;_answered=YES;
  if(r.result!=TIO_TILE_OK){[self finishTile:TIOText(r.result==TIO_TILE_STORAGE?@"tmg4.tiles.storage":r.result==TIO_TILE_SESSION?@"tmg4.tiles.expired":r.result==TIO_TILE_UNAVAILABLE?@"tmg4.tiles.unavailable":@"tmg4.tiles.blocked")];return YES;}
  if(_op==TIO_TILE_SET&&(r.rank!=_targetRank||r.hide!=_targetHide||r.generation!=_expectedGeneration)){[self finishTile:TIOText(@"tmg4.tiles.uncertain")];return YES;}
- uint8_t ids[TIO_TILE_OURS];unsigned hidden;
+ uint8_t ids[TIO_TILE_OURS_MAX];unsigned hidden;
  if(!m->from_wire(r.rank,r.hide,ids,&hidden)){[self finishTile:TIOText(@"tmg4.tiles.invalid")];return YES;}
- NSMutableArray *tiles=[NSMutableArray arrayWithCapacity:TIO_TILE_OURS];
- for(unsigned i=0;i<TIO_TILE_OURS;i++)[tiles addObject:@(ids[i])];
+ NSMutableArray *tiles=[NSMutableArray arrayWithCapacity:m->ours];
+ for(unsigned i=0;i<m->ours;i++)[tiles addObject:@(ids[i])];
  _tiles=[tiles copy];_hidden=hidden;_rank=r.rank;_hideWire=r.hide;_generation=r.generation;_confirmedAt=now;if(_op==TIO_TILE_QUERY&&!_displayOnly)_token=r.token;
  [self finishTile:TIOText(_op==TIO_TILE_SET?@"tmg4.tiles.saved":@"tmg4.tiles.loaded")];return YES;
 }

@@ -635,7 +635,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             UIViewController *page=TIOGlassesTestBenchPreviewController([screen substringFromIndex:6]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen isEqual:@"tiles"] || [screen hasPrefix:@"tiles-"]) {
-            // Tile order with canned glasses: tiles, tiles-v2, tiles-v3, tiles-unread, tiles-kept, tiles-leave and tiles-restore (TIOTileEditorPreviewController).
+            // Tile order with canned glasses: tiles, tiles-v2, tiles-v3, tiles-v4, tiles-unread, tiles-kept, tiles-leave and tiles-restore (TIOTileEditorPreviewController).
             UIViewController *page=TIOTileEditorPreviewController([screen isEqual:@"tiles"]?@"":[screen substringFromIndex:6]);
             if([page isKindOfClass:UINavigationController.class])navigation=(UINavigationController *)page;else if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"focus-"]) {
@@ -762,7 +762,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
                 });
             }
             // The group to look at, scrolled to its header: tile order's tiles, the one-turn measurement, the recovery backup.
-            BOOL backupGroup=[screen hasPrefix:@"runtime-backup"];BOOL tileOrder=[screen isEqual:@"tiles"]||[screen isEqual:@"tiles-v2"]||[screen isEqual:@"tiles-v3"];
+            BOOL backupGroup=[screen hasPrefix:@"runtime-backup"];BOOL tileOrder=[screen isEqual:@"tiles"]||[screen isEqual:@"tiles-v2"]||[screen isEqual:@"tiles-v3"]||[screen isEqual:@"tiles-v4"];
             if(tileOrder||[screen isEqual:@"knob"]||backupGroup)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSInteger group=tileOrder?1:RowPath(table,backupGroup?@"backup-verdict":@"knob-start").section;if(table&&group){[table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:group] atScrollPosition:UITableViewScrollPositionTop animated:NO];CGPoint offset=table.contentOffset;offset.y=MAX(-table.adjustedContentInset.top,offset.y-36);[table setContentOffset:offset animated:NO];}});
             if([screen isEqual:@"runtime-spare-bluetooth"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSIndexPath *row=RowPath(table,@"runtime-spare-bluetooth");if(row)[table scrollToRowAtIndexPath:row atScrollPosition:UITableViewScrollPositionMiddle animated:NO];});
             if([screen hasPrefix:@"flashcopy-installer-"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSIndexPath *row=RowPath(table,@"flash-dump-installer");if(row)[table scrollToRowAtIndexPath:row atScrollPosition:UITableViewScrollPositionMiddle animated:NO];});
