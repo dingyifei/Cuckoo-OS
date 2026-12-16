@@ -28,7 +28,7 @@ FINE = ['static const int16_t t[2]={1,2};', 'static int f(int a){int b=a;return 
 def main():
     for m in MUTANTS: assert findings('mutant', m), 'a rule misses: '+m
     for m in FINE: assert not findings('fine', m), 'a rule is too strict: '+m
-    files = sorted(SRC.glob('*.[ch]')); assert [f.name for f in files] == ['tuner_'+n+e for n in ('pitch', 'session', 'show', 'view') for e in ('.c', '.h')], files
+    files = sorted(SRC.glob('*.[ch]')); assert [f.name for f in files] == ['tuner_'+n+e for n in ('pitch', 'session', 'show', 'stock', 'view') for e in ('.c', '.h')], files
     bad = [x for f in files for x in findings(f.name, f.read_text())]
     if bad: sys.exit('\n'.join(bad))
     print('PASS tuner privacy:', len(files), 'files, no file, flash, log, phone message or writable global')

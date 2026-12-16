@@ -14,7 +14,8 @@ typedef struct {
 } Stock;
 static Stock k;
 static void post(int m){assert(k.queued<8);k.queue[k.queued++]=m;}
-static int st_open(unsigned mode,TUEventFn e,TUSoundFn d,void *ctx){k.opens++;if(k.active)return -16;k.active=true;k.closing=false;k.mode=mode;k.event=e;k.sound=d;k.ctx=ctx;post(23);return 0;}
+static int st_open(unsigned mode,TUEventFn e,TUSoundFn d,void *ctx){k.opens++;if(mode>8||mode==7)return -22;   /* stock has a format text for the other modes only */
+ if(k.active)return -16;k.active=true;k.closing=false;k.mode=mode;k.event=e;k.sound=d;k.ctx=ctx;post(23);return 0;}
 static int st_close(void){k.closes++;if(k.lost_close){k.lost_close=false;return -11;}if(k.active&&!k.closing){k.closing=true;post(24);}return 0;}
 static bool st_allowed(void){return k.allowed;}
 static const TUStock stock={st_open,st_close,st_allowed};
@@ -39,7 +40,7 @@ static uint32_t finish(TUSession *s,uint32_t now,TUEnd want){
  for(unsigned i=0;i<TU_BLOCK/2;i++)assert(!s->block[i]);
  assert(!s->word&&!k.reading&&!k.active);free(s);focus();return now-from;
 }
-static void listening(TUSession *s,uint32_t now){assert(tu_session_open(s,&stock,now)&&k.mode==9&&!tu_session_poll(s,now));focus();assert(k.reading&&!k.wake_word);sound(110,150);assert(!tu_session_poll(s,now+150));}
+static void listening(TUSession *s,uint32_t now){assert(tu_session_open(s,&stock,now)&&k.mode==TU_MODE&&!tu_session_poll(s,now));focus();assert(k.reading&&!k.wake_word);sound(110,150);assert(!tu_session_poll(s,now+150));}
 static void every_end(void){
  TUSession *s;uint32_t n=0;TUReading r;
  /* the page ends while it listens; the wake word is back at once */

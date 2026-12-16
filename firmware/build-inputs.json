@@ -495,9 +495,27 @@
       "kind": "bl",
       "target": "tft_zh_font",
       "pad": 0
+    },
+    {
+      "offset": "0x75405c",
+      "address": "0x108e405c",
+      "before": "71f4b2fe",
+      "role": "Call site algo_mode",
+      "kind": "bl",
+      "target": "tuner_mode_shim",
+      "pad": 0
+    },
+    {
+      "offset": "0x753cec",
+      "address": "0x108e3cec",
+      "before": "fff758fe",
+      "role": "Call site algo_reader",
+      "kind": "bl",
+      "target": "tuner_reader_shim",
+      "pad": 0
     }
   ],
-  "editCount": 50,
+  "editCount": 52,
   "moduleBytes": 879436,
   "moduleVA": "0x10a64774",
   "moduleSHA256": "9d8b07fd49e4e82201d5f9d301206814aa37ab027fa08a6af08a313846d1daf0",
@@ -528,7 +546,7 @@
   "newOnly": {
     "base": "1.0.7.22",
     "stockAP": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed",
-    "note": "1.0.7.22-only stock rows (owner decision 2026-12-06, port-1 step S4): the menu as a list of app records (records, tiles, labels, launch by id and knob; steps 4b-4d), none with a 1.0.6.11 counterpart, with the three LVGL image calls of its tile icons, which the 1.0.6.11 tree never called (their 1.0.6.11 addresses were not sought), and the 20 rows the 1.0.6.11 to 1.0.7.22 table retires and carries here with the counterpart it found and two routes each (DESIGN-TABLE-R2 section 6; a resume row is carried with its edit). Written by tools/new_only_block.py from the pinned stock APs; the Call site tile context after is 36 bytes, not the tool's shortest 16, because the independent test's masked search needs 36. Those 36 bytes are 4 bytes of code, the 16-byte literal pool of the function that holds the site and the first 16 bytes of the next function, so the context covers a literal pool and runs past that function's end; it is pinned as exact stock bytes and occurs once in the AP, also with BL/B.W displacements masked. Also TMG25's four remote-command rows (ANCS's mutex literal, rnlink's queue post, the mutex lock and unlock): kept together here so the four controls pins, old counterparts and measured routes stay in one block. The independent rule derives all four. TMG25(18) moves the queue post and lock into the source branch's earlier table, not this port's frozen predecessor. Also the Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang', TMG25), which both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved. Also the read-only flash copy's rows and the backup status word's stat call (TMG26; docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py). Live Rewind lock rule (owner question 5 of the 1.0.7.22 device plan): the RecallController trigger entry, an entry trampoline with one BL caller (the screen-off crown wake), and its resume row, both with no 1.0.6.11 counterpart; pins from the pinned 1.0.7.22 AP by the new_only_block.py window rule. Also the two stock calls that end a running round when the lock engages (the controller getter, and the exit). The getter's pin is 62 bytes, not the tool's shortest 46, because the independent test's masked search needs it: 44 bytes of code, its 16-byte literal pool and the first instruction of the next function. Also the getter of stock's shortcut chooser, whose cover word tells the wheel hook that the chooser is over an open page. Lock rule for Muse voice turns (TMG27): the question whether a turn runs, stock's cancel and recorder stop, which the lock calls when it engages, and RecorderAdapter start with its one call in MuseChat's capture timer ('Call site muse_recorder_start'), refused while locked; only RecorderAdapter start has a 1.0.6.11 counterpart. Pins by the new_only_block.py window rule, also checked with the independent test's search. Lock rule for the assistant's second recorder: openNormalRecorder and its one call in the assistant's state machine ('Call site normal_recorder'), both with a 1.0.6.11 counterpart in an identical function; that base had no edit there. Recorder list guard (TMG27 must survive a damaged recordings list): stock's list load, RecorderService's store maker and rename, and the load's one call in RecorderService::init ('Call site rec_load'), which stops init before the store when the list is refused; the load and the call have no 1.0.6.11 counterpart (that init loads no list), the store maker and rename an identical one. Pins by the new_only_block.py window rule. Notification cards that are gone from the phone (TMG27): NotificationService's check whether a card may show, with its call for the first waiting card ('Call site notif_waiting'), stock's test whether a notification is a text, and ANCSAdapter's cancel with its call in the Removed event ('Call site ancs_removed'). The check, that call and the text test have a 1.0.6.11 counterpart, where that base had no edit; the cancel has none. Pins by the new_only_block.py window rule, but the cancel's is 22 bytes and the context before 'Call site notif_waiting' 20, not the tool's 16 and 18, because the independent test's masked search needs them. Text size: the punctuation wrapper getter and its one call in stock's language font getter ('Call site font_zh'), both with a 1.0.6.11 counterpart; that base had no edit there.",
+    "note": "1.0.7.22-only stock rows (owner decision 2026-12-06, port-1 step S4): the menu as a list of app records (records, tiles, labels, launch by id and knob; steps 4b-4d), none with a 1.0.6.11 counterpart, with the three LVGL image calls of its tile icons, which the 1.0.6.11 tree never called (their 1.0.6.11 addresses were not sought), and the 20 rows the 1.0.6.11 to 1.0.7.22 table retires and carries here with the counterpart it found and two routes each (DESIGN-TABLE-R2 section 6; a resume row is carried with its edit). Written by tools/new_only_block.py from the pinned stock APs; the Call site tile context after is 36 bytes, not the tool's shortest 16, because the independent test's masked search needs 36. Those 36 bytes are 4 bytes of code, the 16-byte literal pool of the function that holds the site and the first 16 bytes of the next function, so the context covers a literal pool and runs past that function's end; it is pinned as exact stock bytes and occurs once in the AP, also with BL/B.W displacements masked. Also TMG25's four remote-command rows (ANCS's mutex literal, rnlink's queue post, the mutex lock and unlock): kept together here so the four controls pins, old counterparts and measured routes stay in one block. The independent rule derives all four. TMG25(18) moves the queue post and lock into the source branch's earlier table, not this port's frozen predecessor. Also the Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang', TMG25), which both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved. Also the read-only flash copy's rows and the backup status word's stat call (TMG26; docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py). Live Rewind lock rule (owner question 5 of the 1.0.7.22 device plan): the RecallController trigger entry, an entry trampoline with one BL caller (the screen-off crown wake), and its resume row, both with no 1.0.6.11 counterpart; pins from the pinned 1.0.7.22 AP by the new_only_block.py window rule. Also the two stock calls that end a running round when the lock engages (the controller getter, and the exit). The getter's pin is 62 bytes, not the tool's shortest 46, because the independent test's masked search needs it: 44 bytes of code, its 16-byte literal pool and the first instruction of the next function. Also the getter of stock's shortcut chooser, whose cover word tells the wheel hook that the chooser is over an open page. Lock rule for Muse voice turns (TMG27): the question whether a turn runs, stock's cancel and recorder stop, which the lock calls when it engages, and RecorderAdapter start with its one call in MuseChat's capture timer ('Call site muse_recorder_start'), refused while locked; only RecorderAdapter start has a 1.0.6.11 counterpart. Pins by the new_only_block.py window rule, also checked with the independent test's search. Lock rule for the assistant's second recorder: openNormalRecorder and its one call in the assistant's state machine ('Call site normal_recorder'), both with a 1.0.6.11 counterpart in an identical function; that base had no edit there. Recorder list guard (TMG27 must survive a damaged recordings list): stock's list load, RecorderService's store maker and rename, and the load's one call in RecorderService::init ('Call site rec_load'), which stops init before the store when the list is refused; the load and the call have no 1.0.6.11 counterpart (that init loads no list), the store maker and rename an identical one. Pins by the new_only_block.py window rule. Notification cards that are gone from the phone (TMG27): NotificationService's check whether a card may show, with its call for the first waiting card ('Call site notif_waiting'), stock's test whether a notification is a text, and ANCSAdapter's cancel with its call in the Removed event ('Call site ancs_removed'). The check, that call and the text test have a 1.0.6.11 counterpart, where that base had no edit; the cancel has none. Pins by the new_only_block.py window rule, but the cancel's is 22 bytes and the context before 'Call site notif_waiting' 20, not the tool's 16 and 18, because the independent test's masked search needs them. Text size: the punctuation wrapper getter and its one call in stock's language font getter ('Call site font_zh'), both with a 1.0.6.11 counterpart; that base had no edit there. Tuner: stock's algo record session (open, close, its stop question, the end of its reader's loop and the two LDR literals that name its callback and context), the recorder's read, the microphone mode's getter and the microphone switch, with two call sites ('Call site algo_mode', 'Call site algo_reader') that change nothing for any other session.",
     "linkld": [
       {
         "symbol": "stock_records",
@@ -1437,6 +1455,114 @@
             "caller: two BL callers in either image, the general font getter and the language font getter at the same places (m, idx callers of 0x1064c72c and 0x1088d014)"
           ]
         }
+      },
+      {
+        "symbol": "stock_algo_open",
+        "address": "0x108e4275",
+        "bytes": "2de9f04f87b006af80460c4616469b46",
+        "what": "rayneo_audio_algo_record_open(r0 mode byte, r1 event callback, r2 sound callback, r3 context); r0 0 or a negative error",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "symbol": "stock_algo_close",
+        "address": "0x108e43b1",
+        "bytes": "f0b585b0144804af17f4d9f8134b1b78",
+        "what": "rayneo_audio_algo_record_close(); posts the stop to the focus thread; r0 0 or a negative error",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "symbol": "stock_algo_get_mode",
+        "address": "0x10555dc5",
+        "bytes": "90b583b0074c02af237806200093064a4ff47273",
+        "what": "the microphone mode's getter: r0 = the mode byte in force",
+        "counterpart": {
+          "old": "0x10507df5",
+          "oldBytes": [
+            16,
+            "b3ac9151987365685a35c1c37d523003797d8ecf5f6b8fc0486041f7914feab6"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the tuner, and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: its 36 bytes are the same instructions in either image but for the call and the log line number, 0x80 bytes after the setter in both (m, next-batch tuner RESULT.md)",
+            "caller: the media server calls it four times at the same distances, 0x104cf46e, +0x132, +0x140, +0x214 and 0x10515532 with the same three steps (m, next-batch tuner RESULT.md)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_algo_stopped",
+        "address": "0x108e39a1",
+        "bytes": "b0b5064c00af204617f4e1fd044b20461d780bf421fd2846b0bd00bf00e629181426e5192de9f04f",
+        "what": "the session's stop flag, read under its lock; r0 = the flag",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "symbol": "stock_algo_reader_end",
+        "address": "0x108e3d3d",
+        "bytes": "2e4817f416fc364b2c481c600bf456fb314ddff8e890fff725fe002839d0",
+        "what": "the reader thread's end of its loop, inside the function: r4 = the result; stores it, and posts message 25 unless the session is stopping",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "symbol": "stock_algo_event_ldr",
+        "address": "0x108e38eb",
+        "bytes": "2249224ad3f800a0224bd1f80080d2f80090",
+        "what": "16-bit LDR (literal) whose literal is the address of the session's event callback",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "symbol": "stock_algo_ctx_ldr",
+        "address": "0x108e38ed",
+        "bytes": "224ad3f800a0224bd1f80080d2f80090",
+        "what": "16-bit LDR (literal) whose literal is the address of the session's context",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "symbol": "stock_capture_read",
+        "address": "0x1095760b",
+        "bytes": "80b5134600af0a460021fff7a2fd80bd80b500af",
+        "what": "the recorder's read(r0 recorder, r1 buffer, r2 bytes): bytes read, 0 or negative; it waits at most 5 s",
+        "counterpart": {
+          "old": "0x1082df83",
+          "oldBytes": [
+            16,
+            "627a3930cba86da3b84ce17aa59e109035e042fda509df022566ac71d401447e"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the tuner, and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: its 18 bytes are equal with the call masked, and the call goes to the function 0x4ae bytes before it in either image, whose first 60 bytes occur once in each (m, next-batch tuner RESULT.md)",
+            "caller: the recorder thread of the media server calls it at 0x104cdd0e / 0x10513dbe and 0x104ce4e4 / 0x10514594, 0x7d6 bytes apart in either image (m, next-batch tuner RESULT.md)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_mic_on",
+        "address": "0x105b9695",
+        "bytes": "80b5054b00af1b7813b920f049fe80bd024b1878fbe7",
+        "what": "the microphone switch of the RayNeo app: r0 = 1 on, 0 off",
+        "counterpart": {
+          "old": "0x105848d9",
+          "oldBytes": [
+            16,
+            "4b65953d9324cebe60ef6aa362b9ee38d4edff367096201bd1be1d0e7967330d"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the tuner, and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: its 22 bytes are equal with the call masked and occur once in either image (m, next-batch tuner RESULT.md)",
+            "caller: AssistantService canWakeup calls it 0x13e bytes after its entry, 0x1057f172 / 0x105b3e36 (m, next-batch tuner RESULT.md)"
+          ]
+        }
       }
     ],
     "edits": [
@@ -1878,6 +2004,36 @@
             "place: 0x2a bytes into the language font getter, 0x106fabc4 / 0x1079b048, identical in the function map (m, MAP-AP-FUNCS.tsv)"
           ]
         }
+      },
+      {
+        "role": "Call site algo_mode",
+        "offset": "0x75405c",
+        "address": "0x108e405c",
+        "before": "71f4b2fe",
+        "pad": 0,
+        "callee": "stock_algo_get_mode",
+        "context": [
+          "73f0c0fadff8a091c9f80000002800f08580",
+          "4ff0010a504b1870504b98f8000083f800a0"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "role": "Call site algo_reader",
+        "offset": "0x753cec",
+        "address": "0x108e3cec",
+        "before": "fff758fe",
+        "pad": 0,
+        "callee": "stock_algo_stopped",
+        "context": [
+          "4a4b4ff000081e680bf488fbdff848a1",
+          "30b1002422e03146444880f0fdfde5e7"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
       }
     ]
   },
@@ -2154,6 +2310,21 @@
     },
     {
       "source": "rec-v1/rec_guard.c"
+    },
+    {
+      "source": "tuner-v1/tuner_pitch.c"
+    },
+    {
+      "source": "tuner-v1/tuner_session.c"
+    },
+    {
+      "source": "tuner-v1/tuner_show.c"
+    },
+    {
+      "source": "tuner-v1/tuner_stock.c"
+    },
+    {
+      "source": "tuner-v1/tuner_view.c"
     }
   ],
   "stockZIP": "2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b",

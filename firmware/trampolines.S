@@ -294,6 +294,47 @@ lock_hook_factory_reset:
  pop {r0-r4,lr}
  b.w stock_factory_reset
 
+@ The tuner's microphone (src/tuner-v1/tuner_stock.h; docs/tuner-design.md, "The microphone"), stock 1.0.7.22 only. Two call
+@ sites of stock's "algo record" session; with any other session than the tuner's both run the stock call as it came.
+@ mode: stock reads the microphone mode in force (Call site algo_mode), to put it back at the end, when the focus thread starts a
+@   session. r4 is the recorder's format text, and r8 the address of the session's mode byte; stock reads both only after this
+@   call. The tuner's session: our text, and mode 9, which makes stock choose the plain left microphone. All the rest is stock's:
+@   it sets the mode from that byte, and at the end it puts the earlier one back while the mode in force is still that byte's.
+@ reader: the first call in the loop of stock's reader thread (Call site algo_reader, "is it stopping?"). Stock has waited there for its
+@   "started" signal and holds the recorder in r9, the session number in r6 and its frame in r7. The tuner's session: the
+@   thread reads for the tuner until that ends, then goes to stock's own end of the loop (stock_algo_reader_end) with the result in r4, as
+@   stock's loop does: it stores the result, and after an error tells the focus thread. That code loads the other registers
+@   again, but for r6, r7 and r8 (0: no packets), which the call keeps.
+.balign 2
+.global tuner_mode_shim
+.type tuner_mode_shim,%function
+.thumb_func
+tuner_mode_shim:
+ push {r3,lr}
+ mov r0,r8
+ bl tuner_options           @ sets the byte, for a session of the tuner's only
+ cbz r0,1f
+ mov r4,r0
+1:
+ pop.w {r3,lr}
+ b.w stock_algo_get_mode
+.balign 2
+.global tuner_reader_shim
+.type tuner_reader_shim,%function
+.thumb_func
+tuner_reader_shim:
+ push {r4,lr}
+ mov r0,r9
+ bl tuner_reader
+ cmp r0,#1                  @ TU_NOT_OURS
+ beq 1f
+ mov r4,r0
+ add sp,#8
+ b.w stock_algo_reader_end
+1:
+ pop.w {r4,lr}
+ b.w stock_algo_stopped
+
 @ The neck-monitor RPMsg endpoint callback (stock gap_10662b64, rpmsg ept cb (ept, data, len, src, priv), run in the
 @ RPMsg receive path of the Bluetooth-core link: no lock, no wait here). A "motion seen" message from the Bluetooth
 @ core's motion hook (type 0x0002, payload length 12, lock-v1/lock_motion_wire.h) is counted by lock_motion_rx (a

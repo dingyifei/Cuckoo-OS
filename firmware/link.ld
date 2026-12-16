@@ -261,6 +261,15 @@ stock_ancs_cancel = 0x1084b90d;
 stock_notif_may_show = 0x1083c801;
 stock_notif_is_text = 0x10838f41;
 stock_punct_font = 0x1088d015;
+stock_algo_open = 0x108e4275;
+stock_algo_close = 0x108e43b1;
+stock_algo_get_mode = 0x10555dc5;
+stock_algo_stopped = 0x108e39a1;
+stock_algo_reader_end = 0x108e3d3d;
+stock_algo_event_ldr = 0x108e38eb;
+stock_algo_ctx_ldr = 0x108e38ed;
+stock_capture_read = 0x1095760b;
+stock_mic_on = 0x105b9695;
 
 SECTIONS {
  . = 0x10a64774;

@@ -18,7 +18,11 @@
  * No sound leaves this file: samples go into the detector and are overwritten, readings are a note. Nothing is written to a
  * file or sent to the phone (tests/tuner_private_test.py reads the sources for that). */
 #include "tuner_pitch.h"
-enum {TU_MODE=9,TU_BLOCK=480};                       /* stock has modes 0..8; 9 and above select the plain left microphone */
+enum {
+ TU_MODE=0,              /* what the session is opened with: open() takes only a mode that stock has a format text for */
+ TU_MIC_MODE=9,          /* what the first hook makes of it: above 8 stock selects the plain left microphone */
+ TU_BLOCK=480
+};
 /* Stock's events (FUN_108e38d4): what happened. All but STARTED and STUCK are last events. */
 typedef enum {TU_EV_STARTED=0,TU_EV_CLOSED=1,TU_EV_TAKEN=2,TU_EV_REFUSED=3,TU_EV_FAILED=4,TU_EV_STUCK=5} TUEvent;
 typedef enum {
