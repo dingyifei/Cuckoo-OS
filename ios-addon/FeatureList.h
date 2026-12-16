@@ -22,7 +22,7 @@
     X(battery,          YES, YES)  \
     X(chargeLimit,      YES, YES)  /* sends by itself */ \
     X(menu,             YES, YES)  \
-    X(display,          YES, NO)  \
+    X(display,          YES, YES)  \
     X(apps,             YES, NO)  \
     X(camera,           YES, NO)  \
     X(focus,            YES, NO)  \
