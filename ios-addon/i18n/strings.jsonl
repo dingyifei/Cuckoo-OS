@@ -809,6 +809,7 @@
 {"key":"hub.row.subtitleHUD","en":"Subtitle navigation","zh":"字幕导航"}
 {"key":"subtitleHUD.footer.leaveStops","en":"Leaving the app stops the test, even briefly for Control Center or a call.","zh":"离开 App 会停止测试，即使只是短暂打开控制中心或接听电话。"}
 {"key":"subtitleHUD.stop.background","en":"The app went to the background","zh":"应用进入后台"}
+{"key":"subtitleHUD.stop.tutorial","en":"RayNeo's caption tutorial started","zh":"RayNeo 字幕教程已开始"}
 {"key":"subtitleHUD.phase.idle","en":"Not running","zh":"未运行"}
 {"key":"subtitleHUD.phase.starting","en":"Starting…","zh":"正在启动…"}
 {"key":"subtitleHUD.phase.ready","en":"Ready","zh":"已就绪"}

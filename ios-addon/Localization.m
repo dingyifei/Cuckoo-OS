@@ -1601,6 +1601,7 @@ static const TIOStringRow Rows[]={
     {"subtitleHUD.phase.stopping","Stopping…","正在停止…"},
     {"subtitleHUD.phase.uncertain","Exit not confirmed","未确认退出"},
     {"subtitleHUD.stop.background","The app went to the background","应用进入后台"},
+    {"subtitleHUD.stop.tutorial","RayNeo's caption tutorial started","RayNeo 字幕教程已开始"},
     {"tmg4.knob.cancel","Cancel measurement","取消测量"},
     {"tmg4.knob.estimate","Counts per rotation estimate","每圈计数估算"},
     {"tmg4.knob.finish","Finish measurement","结束测量"},
