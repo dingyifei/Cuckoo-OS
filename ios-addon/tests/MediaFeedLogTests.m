@@ -284,6 +284,14 @@ int main(void){
   again[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8|1u<<16|6u<<24;again[TMC_W_OFF_PHASE]=1u<<8;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
   CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS paused or stopped on the current link: ANCS restarted discovery (Service Changed stops 1). The glasses resume by themselves at the iPhone's next answer; after a failure it waits for a reconnect."]);
+  // TMG27: a failed or a refused search stops AMS on its link too (phase STOPPED, no failure site). Without a Service Changed stop
+  // on this boot it is the cause; with one, the per-boot counts cannot tell, so both are named.
+  again[TMC_W_OFF_PHASE]=0;again[TMC_W_AMS_ABSENT]=1;again[TMC_W_DISCOVER_FAILS]=0;TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS stopped on the current link: the search for the iPhone's media service ended without it (1 on this boot) or was refused (0). The next connection searches again."]);
+  again[TMC_W_AMS_ABSENT]=0;again[TMC_W_DISCOVER_FAILS]=1;TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS stopped on the current link: the search for the iPhone's media service ended without it (0 on this boot) or was refused (1). The next connection searches again."]);
+  again[TMC_W_OFF_PHASE]=1u<<8;again[TMC_W_AMS_ABSENT]=2;TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS paused or stopped on the current link: ANCS restarted discovery (Service Changed stops 1). The glasses resume by themselves at the iPhone's next answer; after a failure it waits for a reconnect. Or the search for the iPhone's media service ended without it (2 on this boot) or was refused (1): then the next connection searches again."]);
   // Running and sending; running with every send refused; stopped by the deadline; refused.
   uint32_t run[TMC_WORDS];memcpy(run,gap,sizeof run);run[TMC_W_STATE]=TMR_LIVE_RUNNING|1u<<8|5u<<24;run[TMC_W_START_FIRES]=1;run[TMC_W_SEARCHES]=1;run[TMC_W_SENT_STATE]=3;
   run[TMC_W_RC]=0x31;   // TMG25: a Remote Command on this link (7b covers the case without one)
