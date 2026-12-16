@@ -175,10 +175,16 @@ class Image:
         while at + self.block - skip(len(starts) - 1) < size:
             at += self.block - skip(len(starts) - 1)
             starts.append(at)
-        parts, block = [], head
+        parts, block, blocks = [], head, {}
         for i in range(len(starts) - 1, -1, -1):
             end = min(size, starts[i + 1] if i + 1 < len(starts) else size)
             parts.append(self.read(block, skip(i), end - starts[i]))
+            blocks[i] = block, struct.unpack('<%dI' % (skip(i) // 4), self.read(block, 0, skip(i)))
             if i:
-                block = struct.unpack('<I', self.read(block, 0, 4))[0]
+                block = blocks[i][1][0]
+        # Pointer k of block i is block i - 2^k. The walk above needs only the first of each; littlefs takes the longest jump.
+        for i, (_, back) in blocks.items():
+            for k, to in enumerate(back):
+                if to != blocks[i - (1 << k)][0]:
+                    raise LittlefsError('%s: pointer %d of its block %d is wrong' % (path, k, i))
         return b''.join(reversed(parts))

@@ -121,13 +121,13 @@ def main():
                 z.writestr(k, v)
         files = {k: v for k, v in good.items() if k != 'images.bin'}
 
-        def expect(want, text, image, **kw):
+        def expect(want, text, image, zip='fw.zip', **kw):
             nonlocal n
             n += 1
             dump(t / str(n), image, **kw)
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                got = C.main([str(t / str(n)), '--zip', str(t / 'fw.zip')])
+                got = C.main([str(t / str(n)), '--zip', str(t / zip)])
             said = out.getvalue()
             assert got == want and said.rstrip().endswith('RESULT: ' + C.NAMES[want]) and text in said, (n, C.NAMES[got], C.NAMES[want], said)
         without = lambda name: {k: v for k, v in files.items() if k != name}
@@ -225,6 +225,26 @@ def main():
                 expect(result, text, both)
                 expect(3, own, lose(both, page), lost=[page])
         expect(3, own, whole, lost=[BLOCK // PAGE - 1])                                   # strict: the unused rest of such a block counts too
+        # Every back pointer of a file's blocks counts. The bytes come out right by the first one alone, but littlefs takes the longest jump.
+        long = {**good, 'nuttx_ap.bin': (hashlib.sha256(b'long').digest() * 40000)[:9 * BLOCK - 500]}
+        entry = json.loads(long[C.MANIFEST])
+        entry[0].update(Size=len(long['nuttx_ap.bin']), Md5=hashlib.md5(long['nuttx_ap.bin']).hexdigest())
+        long[C.MANIFEST] = json.dumps(entry).encode()
+        with zipfile.ZipFile(t / 'long.zip', 'w') as z:
+            for k, v in long.items():
+                z.writestr(k, v)
+        big = build({k: v for k, v in long.items() if k != 'images.bin'})
+        expect(0, 'nuttx_ap.bin: equal', big, zip='long.zip')
+        top = struct.unpack('<II', Image(big).files['/nuttx_ap.bin'][1])[0]               # its last block, index 8; contents() lays them in order
+        for index, count in ((2, 2), (4, 3), (6, 2), (8, 4)):
+            for k in range(count):
+                where = (top - 8 + index) * BLOCK + 4 * k
+                assert struct.unpack('<I', big[where:where + 4])[0] == top - 8 + index - (1 << k)
+                broken = big[:where] + struct.pack('<I', 140) + big[where + 4:]
+                expect(1, 'nuttx_ap.bin: damaged', broken, zip='long.zip')
+                if k:
+                    expect(1, 'pointer %d of its block %d is wrong' % (k, index), broken, zip='long.zip')
+        expect(3, 'nuttx_ap.bin: unreadable pages', lose(big, (top - 1) * BLOCK // PAGE), lost=[(top - 1) * BLOCK // PAGE], zip='long.zip')
         # An unreadable page with a file's block pointers: the zeros lead to block 0, and its revision count out of the partition.
         far = build(files, 1000)
         last = struct.unpack('<II', Image(far).files['/nuttx_ap.bin'][1])[0] * BLOCK // PAGE
