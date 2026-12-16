@@ -8,7 +8,6 @@
 #import "TIODesign.h"
 #import "ProtocolContext.h"
 #import <objc/message.h>
-static __weak id Plugin;
 static NSDictionary *Route,*Preview,*Stop;
 static NSString *Device,*ObservedSID;
 static BOOL Sending,ConfirmedIdle,PreviewAck,StopDifferentSID;
@@ -25,11 +24,11 @@ static NSData *Bytes(id o){if([o isKindOfClass:NSData.class])return o;id b=Get(o
 static void RestoreContext(void){
     if(Trial.active)return;NSString *d=TIOProtocolDevice();if(!d)return;
     if(![Device isEqual:d]){Preview=nil;Stop=nil;ObservedSID=nil;ConfirmedIdle=NO;Capturing=NO;}
-    Plugin=TIOProtocolPlugin();Route=TIOProtocolRoute(19);Device=d;
+    Route=TIOProtocolRoute(19);Device=d;
     if(Capturing)return;
     if(!Preview||!Stop){NSDictionary *saved=TIOProtocolTemplate(@"subtitle",d)?:TIOProtocolDefaultSubtitle();if(saved){ObservedSID=@"template";Preview=@{@"sid":ObservedSID,@"force":@NO,@"scope":@"temporary",@"config":saved[@"config"]};Stop=TIOCaptionExitBody(ObservedSID);}}
 }
-static BOOL Available(void){RestoreContext();return Plugin&&Preview&&Stop&&[Stop[@"sid"] isEqual:ObservedSID]&&[TIOProtocolDevice() isEqual:Device];}
+static BOOL Available(void){RestoreContext();return TIOProtocolPlugin()&&Preview&&Stop&&[Stop[@"sid"] isEqual:ObservedSID]&&[TIOProtocolDevice() isEqual:Device];}
 static void Save(void){
     // Private metadata only; no audio, official text, device ID, route or credentials.
     NSString *dir=[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/TurboIOResearch/subtitle-hud"];
@@ -45,16 +44,18 @@ static void Evidence(NSString *direction,NSDictionary *e){
     [Events addObject:r];if(Events.count>80)[Events removeObjectAtIndex:0];Save();
 }
 static BOOL Send(NSUInteger type,NSDictionary *j){
-    if(!NSThread.isMainThread||!Plugin||!Route||!Device||Sending||![TIOProtocolDevice() isEqual:Device])return NO;
+    if(!NSThread.isMainThread)return NO;
+    // The connection RayNeo uses now, asked for at each send: it can make a new one in mid-session.
+    id plugin=TIOProtocolPlugin();if(!plugin||!Route||!Device||Sending||![TIOProtocolDevice() isEqual:Device])return NO;
     if(type==5&&TextPending)return NO;
     UIApplicationState state=UIApplication.sharedApplication.applicationState;if(!TIOSubtitleMaySend(type,Trial,state==UIApplicationStateActive,state==UIApplicationStateBackground))return NO;
     Class td=NSClassFromString(@"FlutterStandardTypedData"),call=NSClassFromString(@"FlutterMethodCall");SEL typed=NSSelectorFromString(@"typedDataWithBytes:"),make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
-    NSData *data=TIOSubtitlePacket(type,j);if(!data||![td respondsToSelector:typed]||![call respondsToSelector:make]||![Plugin respondsToSelector:handle])return NO;
+    NSData *data=TIOSubtitlePacket(type,j);if(!data||![td respondsToSelector:typed]||![call respondsToSelector:make]||![plugin respondsToSelector:handle])return NO;
     NSMutableDictionary *args=[Route mutableCopy];args[@"businessId"]=@19;args[@"payload"]=((id(*)(id,SEL,id))objc_msgSend)(td,typed,data);
     id c=((id(*)(id,SEL,id,id))objc_msgSend)(call,make,@"rayneonet_sendMessage",args);NSString *sid=Trial.sid;Sending=YES;BOOL ok=YES;
     if(type==5){TextPending=YES;TextDeadline=Now()+8;}else if(type==3)TextPending=NO;
     Evidence(@"submit",TIOSubtitleEnvelope(data));
-    @try{((void(*)(id,SEL,id,id))objc_msgSend)(Plugin,handle,c,[^(id result){
+    @try{((void(*)(id,SEL,id,id))objc_msgSend)(plugin,handle,c,[^(id result){
         BOOL failure=([result isKindOfClass:NSDictionary.class]&&[result[@"success"] isEqual:@NO])||[NSStringFromClass([result class]) containsString:@"FlutterError"]||[result isEqual:@NO];
         if(type==5)dispatch_async(dispatch_get_main_queue(),^{if([Trial.sid isEqual:sid])TextPending=NO;});
         if(failure)dispatch_async(dispatch_get_main_queue(),^{if(![Trial.sid isEqual:sid])return;if(type==3){Trial.phase=@"uncertain";Trial.note=TIOText(@"SDK拒绝退出提交，请用实体按钮退出");Save();}else[Trial stop:TIOText(@"SDK拒绝提交") now:Now()];});
@@ -111,7 +112,7 @@ void TIOSubtitleObserveCall(id plugin,NSString *method,NSDictionary *args){
     ConfirmedIdle=NO;
     if([e[@"type"] isEqual:@1]||([Device length]&&![args[@"deviceId"] isEqual:Device])){Stop=nil;PreviewAck=NO;Capturing=YES;}
     if([e[@"type"] isEqual:@7]&&[j[@"scope"] isEqual:@"temporary"]&&[j[@"config"] isKindOfClass:NSDictionary.class]&&[j[@"config"][@"is_display"] isEqual:@YES]&&![j[@"force"] boolValue]){
-        Capturing=YES;Plugin=plugin;NSMutableDictionary *r=[args mutableCopy];[r removeObjectForKey:@"payload"];Route=r;Device=args[@"deviceId"];Preview=j;ObservedSID=sid;Stop=nil;SampleAt=Now();ConfirmedIdle=NO;PreviewAck=NO;StopDifferentSID=NO;Trial.note=TIOText(@"已抓到官方临时预览；退出后保存配置");
+        Capturing=YES;NSMutableDictionary *r=[args mutableCopy];[r removeObjectForKey:@"payload"];Route=r;Device=args[@"deviceId"];Preview=j;ObservedSID=sid;Stop=nil;SampleAt=Now();ConfirmedIdle=NO;PreviewAck=NO;StopDifferentSID=NO;Trial.note=TIOText(@"已抓到官方临时预览；退出后保存配置");
     }else if([args[@"deviceId"] isEqual:Device]&&[e[@"type"] isEqual:@3]&&PreviewAck&&Now()-SampleAt<120){
         NSDictionary *contract=TIOSubtitleStopContract(j,ObservedSID);
         if(contract){Stop=contract;Capturing=NO;StopDifferentSID=![sid isEqual:ObservedSID];ConfirmedIdle=NO;BOOL saved=TIOProtocolSaveTemplate(@"subtitle",Device,@{@"config":Preview[@"config"]});Trial.note=saved?TIOText(@"字幕配置已保存，重启无需重复采样；请确认镜片已退出"):TIOText(@"已取得本次配置；含未支持字段，未持久化");}
