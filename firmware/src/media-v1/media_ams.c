@@ -107,7 +107,7 @@ static void settle(TMAState *t, const TMAStock *s) {
   if (!t->conn) mask |= TMA_W_DISCOVER | TMA_W_NOTIFY;            /* no link of ours: nothing can arrive */
   mask &= t->ours;
   if ((t->ours & ~mask & ~TMA_W_DISCONNECT) == 0) mask |= t->ours & TMA_W_DISCONNECT;
-  if (mask & TMA_W_DISCONNECT) notif_gone_link_unseen();
+  if (mask & TMA_W_SUBSCRIBE) notif_gone_link_unseen();           /* it never goes back after the disconnect word, often long before it */
   if (mask) { s->restore(t->stock_ctx, mask); t->ours &= (uint8_t)~mask; }
 }
 

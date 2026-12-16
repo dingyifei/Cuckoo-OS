@@ -14,8 +14,8 @@ Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/O
 
 Everything else shows as in stock:
 - every text while message reply is on;
-- a card that came before the phone's link dropped, because the phone numbers its notifications anew on the next link;
-- every card while the glasses don't see such a drop. They see it through music from any app: from about 30 s after each start (a card that came before that shows), not with the board guard off, and not for the rest of a boot in which music from any app was stopped by a failure;
+- a card that came before the phone's link dropped, because the phone numbers its notifications anew on the next link. The same when stock subscribes to the phone's notifications again on a live link, as it does by itself after a failed fetch;
+- every card while the glasses don't see such a change. They see it through music from any app: from about 30 s after each start (a card that came before that shows), not with the board guard off, and not for the rest of a boot in which music from any app was stopped by a failure;
 - a card whose removal is older than the newest 32, after a long "Clear all";
 - a notification opened before its card arrived in the queue, a matter of milliseconds.
 

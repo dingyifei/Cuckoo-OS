@@ -82,8 +82,8 @@ const TMAStock *tmh_stock(void) { return &stock; }
 /* ---- fake ANCS originals: log what they get ---- */
 static Ev cur;                         /* the event being dispatched */
 static void logit(void) { assert(nlog < 256); ancs_log[nlog++] = cur; }
-static unsigned link_downs;   /* notif-v1/notif_gone.c: told of every disconnect, with or without our state */
-static bool link_seen;        /* and whether disconnects are seen at all: exactly while that word is ours (step, S1) */
+static unsigned link_downs;   /* notif-v1/notif_gone.c: told of every disconnect and of every subscribe completion that goes to stock */
+static bool link_seen;        /* and whether both are seen at all: exactly while the subscribe word is ours, the disconnect word goes back later (step, S1) */
 void notif_gone_link_down(void) { link_downs++; link_seen = true; }
 void notif_gone_link_unseen(void) { link_seen = false; }
 void tmh_orig_disconnect(void *c, const void *a) { (void)a; assert(c == cur.conn); logit(); }
@@ -108,13 +108,13 @@ static void step(void) {
     if (cur.conn && cur.conn == deleted) return;
     const uint8_t *u = cur.has_uuid ? cur.uuid : NULL;
     switch (cur.kind) {
-    case EV_DISCONNECT: if (table & TMA_W_DISCONNECT) { unsigned n = link_downs; tmh_disconnect(cur.conn, NULL); assert(link_downs == n + 1); } else tmh_orig_disconnect(cur.conn, NULL); break;
+    case EV_DISCONNECT: if (table & TMA_W_DISCONNECT) { unsigned n = link_downs, seen = anchor && (table & TMA_W_SUBSCRIBE); tmh_disconnect(cur.conn, NULL); assert(link_downs == n + seen); } else tmh_orig_disconnect(cur.conn, NULL); break;
     case EV_DISCOVER: if (table & TMA_W_DISCOVER) tmh_discover(cur.conn, cur.status, u, cur.start, cur.end); else tmh_orig_discover(cur.conn, cur.status, u, cur.start, cur.end); break;
     case EV_WRITE: if (table & TMA_W_WRITE) tmh_write(cur.conn, cur.status, cur.handle); else tmh_orig_write(cur.conn, cur.status, cur.handle); break;
-    case EV_SUBSCRIBE: if (table & TMA_W_SUBSCRIBE) tmh_subscribe(cur.conn, cur.status, cur.handle, cur.enable); else tmh_orig_subscribe(cur.conn, cur.status, cur.handle, cur.enable); break;
+    case EV_SUBSCRIBE: if (table & TMA_W_SUBSCRIBE) { unsigned n = link_downs, l = nlog; tmh_subscribe(cur.conn, cur.status, cur.handle, cur.enable); assert(!anchor || link_downs - n == nlog - l); } else tmh_orig_subscribe(cur.conn, cur.status, cur.handle, cur.enable); break;
     case EV_NOTIFY: if (table & TMA_W_NOTIFY) tmh_notify(cur.conn, cur.handle, cur.data, cur.len); else tmh_orig_notify(cur.conn, cur.handle, cur.data, cur.len); break;
     }
-    assert(link_seen == !!(table & TMA_W_DISCONNECT));
+    assert(link_seen == !!(table & TMA_W_SUBSCRIBE));
   }
 }
 
@@ -718,6 +718,11 @@ int main(void) {
       st.rc_box = TMA_BOX(3, st.generation, TMQ_RC_PAUSE, clock_ms); *(cases[k].pending ? &pending_hook : &busy_hook) = cases[k].hook;
       tma_rc_run(&st, &stock); run(); oracle(false);
       assert(!busy_hook && !pending_hook && !rc_writes && !st.rc_pending && st.rc_ctl == TMA_RC_RECORD(3, TMR_NOT_READY, cases[k].why)); } }
+
+  // Off with the subscribe word still ours, and the next event is the disconnect: every word goes back in that call, and the
+  // waiting cards' numbers (notif-v1) are not known from then on.
+  reset(); assert(tma_install(&st, publish, NULL)); ancs_connect(A); run(); assert(st.phase == TMA_READY && link_seen && (table & TMA_W_SUBSCRIBE));
+  tma_disable(&st); push(ev(EV_DISCONNECT, A)); run(); assert(!table && !link_seen);
 
   // Nothing is ever claimed before install.
   reset(); table = TMA_W_ALL; link_seen = true; ancs_connect(A); track(A, 2, "x"); queue[qt - 1].ours = false; run(); oracle(false); assert(!gatt_calls);
