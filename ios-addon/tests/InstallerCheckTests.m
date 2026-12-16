@@ -70,6 +70,10 @@ int main(void){@autoreleasepool{
  // The same when not even the first request is answered. The flash copy's text, Bluetooth off and on, is not for this row.
  TIOInstallerCheckRead();silent=GCommand(GSent.lastObject).sequence;for(int i=0;i<60&&GMark.reader.running;i++){Now++;[GMark.reader tick];}
  assert([GMark.reader.problem isEqual:@"flashDump.problem.noAnswer"]&&Says(@"ota.installer.noAnswer")&&![TIOInstallerCheckText() containsString:@"Bluetooth"]&&Gate());GQuestions=[NSMutableArray new];Shut(0,silent);
+ // And when the record is promised three times and its file never comes.
+ TIOInstallerCheckRead();for(int i=0;i<600&&GMark.reader.running;i++){GAnswer(99);GFile=nil;Now++;[GMark.reader tick];}
+ for(NSString *n in GInbox())assert([NSFileManager.defaultManager removeItemAtURL:[GBox URLByAppendingPathComponent:[@"tmp/ShareFileRecevier/" stringByAppendingString:n]] error:nil]);
+ assert([GMark.reader.problem isEqual:@"flashDump.problem.transfer"]&&Says(@"ota.installer.noAnswer")&&Gate());GQuestions=[NSMutableArray new];Shut(9,GCommand(GSent.lastObject).sequence);
 
  // 5. While it runs: only answers and files of its own session, from its own glasses.
  TIOInstallerCheckRead();uint32_t hello=GCommand(GSent.lastObject).sequence;TDDReply greeting={.op=TDD_OP_HELLO,.session=9,.sequence=hello,.a=TDD_REGIONS,.b=TDD_SEGMENT_MAX};

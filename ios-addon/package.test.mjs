@@ -1059,8 +1059,8 @@ test('the finished app holds one firmware ZIP for C40 and two for C39, under any
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
  const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8'),at=s.indexOf('  if(host.fullHost)validateBundledFirmware(app,release);');
  assert.ok(at>s.indexOf('path.join(app,STOCK_RESOURCE),stockFirmware')&&at<s.indexOf("run('codesign'")); // after the last ZIP, before signing
- // C40's report says what was done and names no one who approved it; C39's keeps its sentence.
- assert.match(s,/sourceNote:stockOnly\?'[^'`]*App\.framework is patched and the app re-signed\.':`[^`]*The owner approved patching App\.framework and re-signing it for the full \$\{host\.version\} build\.`/);
+ // C40's report says what was done and what the owner chose, and nothing about an approval to install; C39's keeps its sentence.
+ assert.match(s,/sourceNote:stockOnly\?'[^'`]*App\.framework is patched and the app re-signed\. The owner chose a flasher based on RayNeo AI 1\.0\.37 on 2026-12-14 \("use \.37 flasher"\), in answer to a question that described it as our re-signed 1\.0\.37 build\.':`[^`]*The owner approved patching App\.framework and re-signing it for the full \$\{host\.version\} build\.`/);
 });
 // The script itself, stopped by its own checks long before a build: an empty inputs folder and made-up settings.
 test('turbo-package.sh: which ZIP a release needs comes from its entry; a missing one stops the run',()=>{
