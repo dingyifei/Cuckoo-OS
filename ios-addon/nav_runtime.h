@@ -53,6 +53,10 @@ void tn_local_exit(TNRuntime *,const TNUI *);
  * tn_attach reopens the page from the kept scene without a new handshake; false leaves the session hidden (or ended, when it went stale). */
 bool tn_detach(TNRuntime *,const TNUI *);
 bool tn_attach(TNRuntime *,const TNUI *,uint32_t now);
+/* The instruction of a frame the phone sends while it has no position. The distance in that frame is the last one known and may be minutes old:
+ * neither the page nor the menu title shows it. Older firmware does not know the rule and goes on showing the number. */
+#define TN_NO_GPS "No GPS"
+bool tn_no_gps(const char *turn);
 size_t tn_encode(uint8_t *,size_t,enum TNOp,uint32_t sid,uint32_t sequence,const TNScene *);
 size_t tn_reply_encode(uint8_t *,size_t,TNReply);
 uint32_t tn_crc(const uint8_t *,size_t);

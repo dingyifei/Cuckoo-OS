@@ -18,6 +18,7 @@ static bool text_ok(const uint8_t *p,size_t n){
  }return true;
 }
 static size_t bounded(const char *s,size_t max){size_t n=0;while(n<=max&&s[n])n++;return n;}
+bool tn_no_gps(const char *turn){return turn&&!strcmp(turn,TN_NO_GPS);}
 static bool valid(const TNScene *s){
  if(!s||s->icon>=TN_ICON_COUNT||s->mode>TN_ALWAYS||s->point_count>TN_POINTS_MAX||s->heading>=360||
  s->position.x>1023||s->position.y>1023||s->distance_m>1000000||s->remaining_m>10000000||s->remaining_s>604800)return false;

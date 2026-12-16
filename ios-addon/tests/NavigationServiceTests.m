@@ -274,6 +274,21 @@ int main(void){@autoreleasepool{
     w.now+=6;[s locationManager:w.locator didUpdateLocations:@[Fix(lat,lon,60,300,10)]];assert(w.offers.count==offers+1&&[s.note isEqual:TIOText(@"nav.note.weak")]);
     w.now+=1;fix=Fix(lat,lon,5,300,10);before=NSDate.date.timeIntervalSince1970;[s locationManager:w.locator didUpdateLocations:@[fix]];after=NSDate.date.timeIntervalSince1970;
     assert(!s.note&&w.offers.count==offers+2);SameFrame(w.offers.lastObject,Expected(s.guide,&hint,lat,lon,300,10,w.now-MAX(0,-fix.timestamp.timeIntervalSinceNow),NO,NO,NO,@"Coit Tower"),before,after,0.5);
+    // No position at all (a tunnel). The glasses are told once, after 8 s at this speed, with the next turn kept as words;
+    // the map is held, the phone's own last numbers stay, and the next good fix brings guidance back.
+    NSDictionary *known=w.offers.lastObject;offers=w.offers.count;w.now+=7;[s tick];assert(w.offers.count==offers&&!s.note);
+    w.now+=2;[s tick];NSDictionary *blind=w.offers.lastObject;assert(w.offers.count==offers+1&&[s.note isEqual:TIOText(@"nav.note.weak")]);
+    assert([blind[@"turn"] isEqual:@"No GPS"]&&[blind[@"icon"] isEqual:@(TIOGuideIconUnknown)]&&[blind[@"tnrHold"] isEqual:@YES]);
+    NSString *still=[NSString stringWithFormat:@"%@ · %@",known[@"turn"],known[@"road"]];assert([known[@"road"] length]&&[blind[@"road"] isEqual:still]&&[s.display isEqual:known]);
+    TNScene words;assert(TNVScene(blind,NO,&words)&&words.icon==TN_UNKNOWN); // the glasses take it
+    assert(tn_no_gps(words.turn)&&[blind[@"meters"] isEqual:known[@"meters"]]&&TNVScene(known,NO,&words)&&!tn_no_gps(words.turn)); // the last distance goes along, and the glasses know not to show it
+    w.now+=60;[s tick];assert(w.offers.count==offers+1);
+    fix=Fix(lat,lon,5,300,10);before=NSDate.date.timeIntervalSince1970;[s locationManager:w.locator didUpdateLocations:@[fix]];after=NSDate.date.timeIntervalSince1970;
+    assert(!s.note&&w.offers.count==offers+2);SameFrame(w.offers.lastObject,Expected(s.guide,&hint,lat,lon,300,10,w.now-MAX(0,-fix.timestamp.timeIntervalSinceNow),NO,NO,NO,@"Coit Tower"),before,after,0.5);
+    // Standing still, where fixes may come seldom, it takes 20 s.
+    w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(lat,lon,5,300,0)]];offers=w.offers.count;w.now+=19;[s tick];assert(w.offers.count==offers);
+    w.now+=2;[s tick];assert(w.offers.count==offers+1&&[w.offers.lastObject[@"turn"] isEqual:@"No GPS"]);
+    w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(lat,lon,5,300,10)]];assert(!s.note&&[w.offers.lastObject[@"turn"] isEqual:known[@"turn"]]);
     // Three fixes well off the route: the third starts a reroute, and its frame says so.
     double far=Detour[0][0];
     for(int i=0;i<3;i++){w.now+=1;fix=Fix(far,Detour[0][1],5,0,10);before=NSDate.date.timeIntervalSince1970;[s locationManager:w.locator didUpdateLocations:@[fix]];after=NSDate.date.timeIntervalSince1970;
@@ -341,5 +356,5 @@ int main(void){@autoreleasepool{
     assert([TIOTextForLanguage(@"nav.busy.subtitleHUD",@"en") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"en")]&&[TIOTextForLanguage(@"nav.busy.subtitleHUD",@"zh") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"zh")]);
 
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
-    puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; nothing runs when idle, also after a page vanished without closing; End with no trip does nothing; Home's End sends one STOP; the return to the front clears the background flag; the busy note names Live captions or the subtitle navigation test");
+    puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; with no position the glasses say No GPS once and guidance returns with the next fix; nothing runs when idle, also after a page vanished without closing; End with no trip does nothing; Home's End sends one STOP; the return to the front clears the background flag; the busy note names Live captions or the subtitle navigation test");
 }return 0;}

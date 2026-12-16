@@ -139,7 +139,8 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
 @property(nonatomic,readwrite) BOOL planning,navigating,simulated,rerouting,arrived,glassesTried,inBackground;
 @property(nonatomic,readwrite) NSInteger mode;
 @property(nonatomic,readwrite) NSDictionary *display;
-@property BOOL weak,simPaused,glassesStarted;
+@property BOOL weak,simPaused,glassesStarted,positionLost; // positionLost: the glasses were told there is no GPS
+@property NSTimeInterval lastFixAt;                      // the last fix guidance used
 @property NSUInteger generation;
 @property NSInteger snapStep;
 @property TIOGuideRerouteState reroute;
@@ -246,9 +247,26 @@ static TIONavigationService *Shared;
     if(l.horizontalAccuracy>50){if(!self.weakSince)self.weakSince=now;if(now-self.weakSince>5&&!self.weak){self.weak=YES;self.note=TIOText(@"nav.note.weak");[self changed];}}
     else{self.weakSince=0;if(self.weak){self.weak=NO;self.note=nil;}}
     if(self.weak||l.horizontalAccuracy>80)return;
+    self.lastFixAt=now;if(self.positionLost){self.positionLost=NO;if([self.note isEqual:TIOText(@"nav.note.weak")])self.note=nil;[self traceEvent:@"position-back"];}
     self.fixes++;[self updateAt:l.coordinate.latitude lon:l.coordinate.longitude course:l.course speed:l.speed now:now];
     self.seams.glassesPump(); // timers may be coalesced in the background; fixes keep the glasses fed
     [self publish];
+}
+
+// No usable fix for a while (a tunnel, a garage, deep indoors). The last frame would otherwise stay on the glasses looking
+// current, and the keep-alive repeats it every 11 s, so "Turn right, 200 m" would still be there long after the turn. Say
+// so once, and keep what is still true: the next turn and its road. The glasses hide the distance of such a frame (TN_NO_GPS,
+// nav_runtime.h). Guidance comes back with the next good fix.
+static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s, and on foot or standing (where iOS may pause between fixes)
+- (void)checkPosition:(NSTimeInterval)now{
+    NSDictionary *d=self.display;if(!self.navigating||self.simulated||self.arrived||self.positionLost||!d)return;
+    if(now-self.lastFixAt<([d[@"navSpeed"] doubleValue]>3?kNoGPSMoving:kNoGPSSlow))return;
+    self.positionLost=YES;self.note=TIOText(@"nav.note.weak");[self traceEvent:@"position-lost"];
+    if(self.glassesStarted){
+        NSMutableDictionary *f=[d mutableCopy];NSString *turn=d[@"turn"],*road=d[@"road"];BOOL known=[d[@"icon"] integerValue]!=TIOGuideIconUnknown;
+        f[@"icon"]=@(TIOGuideIconUnknown);f[@"turn"]=@TN_NO_GPS;f[@"road"]=!known?@"":road.length?[NSString stringWithFormat:@"%@ · %@",turn,road]:turn; // glasses-facing wording, English like the rest of the frame
+        f[@"tnrHold"]=@YES;self.seams.glassesOffer(f);self.offers++;}
+    [self changed];
 }
 
 #pragma mark Destination
@@ -282,7 +300,7 @@ static TIONavigationService *Shared;
 - (void)startSimulated:(BOOL)sim mode:(NSInteger)mode{
     if(self.navigating||!self.guide||self.planning)return;
     if(!sim){CLAuthorizationStatus s=self.locator.authorizationStatus;if(s!=kCLAuthorizationStatusAuthorizedWhenInUse&&s!=kCLAuthorizationStatusAuthorizedAlways){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}}
-    self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
+    self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.positionLost=NO;self.lastFixAt=self.seams.clock();self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
     self.simElapsed=0;self.simLastTick=self.seams.clock();self.simPaused=NO;self.lastOffer=0;self.firstFrameAt=0;self.glassesStarted=NO;self.glassesTried=NO;self.display=nil;self.hasSimPosition=NO;self.pendingAlert=nil;
     self.glassesEverStarted=NO;self.autoStart=NO;self.glassesGone=NO;self.retryAt=0;self.retries=0;
     self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.roadMap.allowNetwork=self.roadMap.enabled;
@@ -408,7 +426,7 @@ static TIONavigationService *Shared;
         // The glasses accepted the attempt's START (committed, or acknowledged OK while its file result is pending): the window closes.
         else if(self.autoAwaiting&&[s[@"active"] boolValue]&&([s[@"snapshots"] unsignedIntegerValue]||[s[@"inFlightAck"] boolValue])){self.autoAwaiting=NO;self.autoUntil=0;[self traceEvent:@"glasses-accepted"];}
         if(self.glassesStarted&&self.retries&&[s[@"snapshots"] unsignedIntegerValue])self.retries=0;}
-    [self autoReconnect];[self slowRetry];
+    [self autoReconnect];[self slowRetry];if(self.lastFixAt)[self checkPosition:now]; // 0: no trip was started here (the preview's stub)
     if(self.openMapsPending)[self handOffWhenReady:now];
     if(self.navigating&&now-self.lastTrace>=2)[self traceEvent:@"tick"];
     [self.delegate navigationServiceTicked:self]; // the page's map-saving progress and its redraw

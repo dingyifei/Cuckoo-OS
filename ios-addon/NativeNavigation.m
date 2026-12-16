@@ -143,6 +143,7 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
   s->_submitted=YES;s->_nativeTask=[native copy];NSArray *early=[s->_early copy];s->_early=nil;for(NSDictionary *e in early)[s consume:e];[s finish];});return YES;
 }
 - (void)mapOffer:(NSDictionary *)frame{
+ if([frame[@"tnrHold"] isEqual:@YES])return; // words only, the position is lost: keep the map the glasses have (they dim it by themselves) instead of clearing it
  NSData *map=frame[@"tnrScene"],*pose=frame[@"tnrPose"];id at=frame[@"tnrPoseAt"];
  BOOL valid=[map isKindOfClass:NSData.class]&&[pose isKindOfClass:NSData.class]&&[at isKindOfClass:NSNumber.class]&&isfinite([at doubleValue])&&[at doubleValue]<=_clock()&&_clock()-[at doubleValue]<=4&&tnr_body_valid(TNR_SCENE,map.bytes,map.length)&&tnr_body_valid(TNR_POSE,pose.bytes,pose.length)&&U32(map.bytes)==U32(pose.bytes);
  if(!valid){_passingLatest=nil;_mapLatest=nil;_map2Latest=nil;_poseLatest=nil;return;}

@@ -37,7 +37,10 @@ int main(int argc,char **argv){@autoreleasepool{
   assert([s start:MapFrame() always:NO]);Settle();
   for(int i=0;i<6&&((const uint8_t *)wire.bytes)[5]!=TNR_POSE2;i++){now+=0.3;[s offer:MapFrame()];pose[4]++;[s pump];if(s.busy&&((const uint8_t *)wire.bytes)[5]!=TNR_POSE2)Settle();}
   assert(s.busy&&((const uint8_t *)wire.bytes)[5]==TNR_POSE2);
-  now+=4;[s pump];assert(s.active&&![s.status[@"failed"] boolValue]);Settle();assert(s.active&&[s.status[@"poses"] unsignedIntValue]==1);}
+  now+=4;[s pump];assert(s.active&&![s.status[@"failed"] boolValue]);Settle();assert(s.active&&[s.status[@"poses"] unsignedIntValue]==1);
+  // The phone lost its position: new words, marked to hold the map. The words go out and the map stays; an offer with no map and no mark clears it, as before.
+  NSMutableDictionary *held=[Frame(80) mutableCopy];held[@"turn"]=@"No GPS";held[@"tnrHold"]=@YES;now+=12;[s offer:held];[s pump];assert(s.busy&&((const uint8_t *)wire.bytes)[5]==TN_UPDATE);Settle();
+  unsigned quiet=n;now+=1.1;[s pump];assert(n==quiet&&!s.busy);[s offer:Frame(80)];[s pump];assert(n==quiet+1&&((const uint8_t *)wire.bytes)[5]==TNR_CLEAR);Settle();}
 
  // TMG8 background route state. The glasses close their page (long press, launcher hidden) but keep the route: every reply stays OK and active, only
  // awake is clear (the panel is not held). The phone has no page-closed signal, so its normal UPDATE and keep-alive cadence goes on unchanged.
