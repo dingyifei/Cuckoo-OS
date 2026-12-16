@@ -17,6 +17,10 @@ int main(void){
                        (TMClockSample){true,120000,120000,103}));
  assert(TMClockDrifted((TMClockSample){false,60000,120000,100},
                       (TMClockSample){false,1000,120000,110}));
- puts("PASS: MusicClock (10 cases)");
+ // A third of a second counts; what a song sent again is off by does not.
+ assert(TMClockDrifted(playing,(TMClockSample){true,13400,120000,103}));
+ assert(TMClockDrifted(playing,(TMClockSample){true,12600,120000,103}));
+ assert(!TMClockDrifted(playing,(TMClockSample){true,13050,120000,103}));
+ puts("PASS: MusicClock (13 cases)");
  return 0;
 }

@@ -285,7 +285,9 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  BOOL changed=![track isEqual:_trackID]||(refined&&(!oldDuration||fabs((double)duration-oldDuration)>2000));
  BOOL drifted=refined||Standing(state)!=Standing(_state)||TMClockDrifted(_sample,cur);
  if(changed)[self beginTrack:track];
- _fromGlasses=YES;_sample=cur;_state=state;_fetchedAt=at;_status=playing?TIOText(@"music.status.playing"):TIOText(@"music.status.paused");
+ // _sample is the clock the lens was last told, not the last one seen: several corrections too small to send add up until they are sent.
+ if(changed||drifted)_sample=cur;
+ _fromGlasses=YES;_state=state;_fetchedAt=at;_status=playing?TIOText(@"music.status.playing"):TIOText(@"music.status.paused");
  [self fetchGlassesLyrics];
  // A duration refined by 2 s or less keeps the ticket. With no cover, no lookup out and no retry waiting, the cached search is
  // picked again with it (no search request goes out), since the rule's 2 s window may now take a candidate. An artwork that
