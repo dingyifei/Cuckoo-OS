@@ -3,7 +3,6 @@
 #import "TDPhoneReply.h"
 #import "TIOGlassesFileTransport.h"
 #import "ProtocolContext.h"
-#import "HostCompatibility.h"
 #import "ExperimentalOTAFlash.h"
 #import "command.h"
 #import "MusicBridge.h"
@@ -28,8 +27,8 @@
 - (void)stop;
 - (BOOL)consume:(NSDictionary *)e;
 @end
-/* What may go to the glasses: every valid command with features on, only the status question without. */
-static BOOL Passes(NSData *packet){TDCommand q;return TIOHostFeaturesOn()?td_command_decode(packet.bytes,packet.length,&q):TDStatusQuestion(packet);}
+/* What may go to the glasses: every valid command where calibration and collection are on, only the status question elsewhere. */
+static BOOL Passes(NSData *packet){TDCommand q;return TIOFeatureOn(TIOFeature_runtimeTools)?td_command_decode(packet.bytes,packet.length,&q):TDStatusQuestion(packet);}
 @implementation TDDriver
 - (instancetype)init{if((self=[super init])){
  _peer=[TIOProtocolDevice() copy]?:@"";_store=[[TDPhoneStore alloc]initWithBuild:0 device:_peer];NSString *peer=_peer;
@@ -98,7 +97,13 @@ NSString *TDGlassesFirmware(void){return Driver&&[Driver.peer isEqual:TIOProtoco
 BOOL TDGlassesReportTMG8Caps(void){return (TDGlassesCaps()&TD_CAP_MENU_CAROUSEL)!=0;}
 BOOL TDGlassesReportTMG9DetentCaps(void){return (TDGlassesCaps()&TD_CAP_KNOB_DETENT)!=0;}
 uint32_t TDGlassesDetent(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesDetent]:0;}
-BOOL TDGlassesCapsRefresh(void){return TIOHostFeaturesOn()&&TDGlassesAskStatus();}   // asked for by features; without them only a tap asks
+/* Features ask for the glasses' abilities by themselves; while none of those that do is on, only the page asks, on a tap. */
+static BOOL FeaturesAsk(void){
+ const TIOFeature asking[]={TIOFeature_lock,TIOFeature_stayUnlocked,TIOFeature_battery,TIOFeature_chargeLimit,TIOFeature_menu,TIOFeature_flashCopy,TIOFeature_music,TIOFeature_listHold};
+ for(unsigned i=0;i<sizeof asking/sizeof asking[0];i++)if(TIOFeatureOn(asking[i]))return YES;
+ return NO;
+}
+BOOL TDGlassesCapsRefresh(void){return FeaturesAsk()&&TDGlassesAskStatus();}
 BOOL TDGlassesAskStatus(void){
  if(!Driver.task&&(!Driver||![Driver.peer isEqual:TIOProtocolDevice()])){[Driver.run stop:@"peer_context_changed"];Driver=[TDDriver new];}
  return [Driver.runtime query];
@@ -109,9 +114,9 @@ BOOL TDGlassesAskStatus(void){
 + (void)load{TIOMenuLayoutSetCapsSource(^uint32_t{return TDGlassesCaps();});TIOMediaSetCapsSource(^uint32_t(double after){return TDGlassesCapsAfter(after);},^BOOL{return TDGlassesCapsRefresh();});}
 @end
 UIViewController *TDDiagnosticsController(void){
- if(Driver.task)return TDPhoneController(Driver.run,Driver.runtime,!TIOHostFeaturesOn());
+ if(Driver.task)return TDPhoneController(Driver.run,Driver.runtime,!TIOFeatureOn(TIOFeature_runtimeTools));
  if(!Driver||![Driver.peer isEqual:TIOProtocolDevice()]){[Driver.run stop:@"peer_context_changed"];Driver=[TDDriver new];}
- return TDPhoneController(Driver.run,Driver.runtime,!TIOHostFeaturesOn());
+ return TDPhoneController(Driver.run,Driver.runtime,!TIOFeatureOn(TIOFeature_runtimeTools));
 }
 BOOL TDDiagnosticsConsume(NSDictionary *e){return Driver?[Driver consume:e]:TDPhoneReply(e)!=nil;}
 BOOL TDDiagnosticsPauseForOTA(void){if(!NSThread.isMainThread)return NO;return !Driver||(!Driver.task&&!Driver.run.active&&[Driver.runtime idleForOTA]);}

@@ -67,7 +67,7 @@ NSString *TIOWireLogStatusLine(void) {
 }
 
 // ---- screen ----
-// SecCalls stands last and only on a host without features: there no call of ours is expected but a tapped status question, and this
+// SecCalls stands last and on every host but the full 1.0.21 one: on 1.0.37 nothing of ours should go out before a tap, and this
 // is where the owner sees it. The two counts are since the launch, recording or not.
 enum { SecRecord, SecStart, SecFiles, SecCalls, SecCount };
 
@@ -98,7 +98,7 @@ enum { SecRecord, SecStart, SecFiles, SecCalls, SecCount };
 }
 - (void)viewWillDisappear:(BOOL)animated { [super viewWillDisappear:animated]; [self.refresh invalidate]; self.refresh = nil; }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return TIOHostFeaturesOn() ? SecCalls : SecCount; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return [TIOHostProfile() isEqual:TIO_HOST_PROFILE_1021_FULL] ? SecCalls : SecCount; }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == SecFiles || s == SecCalls ? 2 : 1; }
 // What the file holds is said once, in the confirm that turns recording on; the details are behind the (i).
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {

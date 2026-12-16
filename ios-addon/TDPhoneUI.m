@@ -4,6 +4,7 @@
 #import "LanguageFlag.h"
 #import "TIODesign.h"
 #import "GlassesVersion.h"
+#import "FeatureList.h"
 #include "knob_calibration.h"
 #include "backup_word.h"
 /* The wheel step setting moved to Glasses › Menu and wheel (MenuLayoutUI.m); this page keeps the measurements. */
@@ -52,8 +53,9 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
 }
 /* The sections on screen, as TDSection values. */
 - (NSInteger)part:(NSInteger)section{static const NSInteger parts[]={TDSectionStatus,TDSectionBackup,TDSectionResources};return self.statusOnly?parts[section]:section;}
-/* Without features the status part has no language row (7), so the Bluetooth line (8) follows the wheel step. */
-- (NSIndexPath *)place:(NSIndexPath *)p{NSInteger part=[self part:p.section];return [NSIndexPath indexPathForRow:self.statusOnly&&part==TDSectionStatus&&p.row>=7?p.row+1:p.row inSection:part];}
+/* "Sync language now" (row 7) belongs to the glasses' language. Without it the Bluetooth line (8) follows the wheel step. */
+- (BOOL)languageRow{return !self.statusOnly&&(self.preview||TIOFeatureOn(TIOFeature_glassesLanguage));}
+- (NSIndexPath *)place:(NSIndexPath *)p{NSInteger part=[self part:p.section];return [NSIndexPath indexPathForRow:!self.languageRow&&part==TDSectionStatus&&p.row>=7?p.row+1:p.row inSection:part];}
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];if(!self.statusOnly)[self.runtime query];__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak refresh];}];}
 - (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.timer invalidate];self.timer=nil;[self.run checkpoint];}
 - (void)attachInfo{
@@ -113,7 +115,7 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
  for(NSInteger row=0;row<TDBackupRowCount;row++)if(row!=TDBackupRowAdopt||copy)[rows addObject:@(row)];
  self.backupRows=rows;return rows.count;
 }
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.statusOnly?7:8)+(self.ownBluetoothFile?1:0):section==TDSectionBackup?[self countBackupRows]:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:3;}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.languageRow?8:7)+(self.ownBluetoothFile?1:0):section==TDSectionBackup?[self countBackupRows]:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:3;}
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section{(void)tableView;section=[self part:section];return @[TIOText(@"tmg4.runtime.status"),TIOText(@"backup.title"),TIOText(@"tmg4.knob.title"),TIOText(@"采集"),TIOText(@"资源与耗时"),TIOText(@"诊断完整性")][section];}
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.statusOnly?TIOText(@"runtime.recorder.footer"):TIOText(@"tmg4.runtime.footer")):section==TDSectionBackup?([self.runtime.status[@"backup"][@"refresh"]intValue]?TIOText(@"backup.footer.refresh"):TIOText(@"backup.footer")):section==TDSectionCalibration?TIOText(@"tmg4.knob.instructions"):nil;}
 /* Start, Finish and Cancel are capsule buttons: the one that moves the measurement forward is filled,

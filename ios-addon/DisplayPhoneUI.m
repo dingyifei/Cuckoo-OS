@@ -3,7 +3,6 @@
 #import "TIODesign.h"
 #import "TIOLanguage.h"
 #import "DisplayPhoneUI.h"
-#import "HostCompatibility.h"
 #import "AppBridge.h"
 #import "TodoRuntime.h"
 #import "MenuLayout.h"
@@ -67,23 +66,30 @@ static BOOL OwnMessage(NSDictionary *event){
  NSData *data=m[@"payload"];TDPReply r;
  return TIOLanguageFlagIsReply(event)||TIOMenuLayoutIsReply(event)||TIOGlassesLockIsReply(event)||TIOBatteryIsReply(event)||TIOFlashDumpIsReply(event)||TFDecodeReply(event)||TDPhoneReply(event)||TMMusicReply(event,NULL)||TIOMediaIsMessage(event)||TNVDecodeReply(event,NULL)||tdp_carrier_decode(15,data.bytes,data.length,&r);
 }
+// With every reader on, a message of ours that none of them takes goes on to the stock app, as it always did on 1.0.21.
+static BOOL AllReadersOn(void){
+ const TIOFeature readers[]={TIOFeature_glassesLanguage,TIOFeature_menu,TIOFeature_lock,TIOFeature_battery,TIOFeature_flashCopy,TIOFeature_focus,TIOFeature_music,TIOFeature_navigation,TIOFeature_display};
+ for(unsigned i=0;i<sizeof readers/sizeof readers[0];i++)if(!TIOFeatureOn(readers[i]))return NO;
+ return YES;
+}
 BOOL TDPPhoneConsumeEvent(NSDictionary *e){
  NSCAssert(NSThread.isMainThread,@"main only");
- // C40: without features only Glasses runtime reads, and the installer reading while it runs. Any other message in our own formats still ends here, so the stock app
- // never sees one, but nothing of ours reacts to it: the music reader, for one, would answer it.
- if(!TIOHostFeaturesOn())return TDDiagnosticsConsume(e)||TIOInstallerCheckConsume(e)||OwnMessage(e);
- CheckPeer();
- if(TIOLanguageFlagConsume(e))return YES;
- if(TIOMenuLayoutConsume(e))return YES;
- if(TIOGlassesLockConsume(e))return YES;
- if(TIOBatteryConsume(e))return YES;
- if(TIOFlashDumpConsume(e))return YES;
+ // Each reader under its feature's name; Glasses runtime reads on every host. A message of a feature that is off still ends here, so
+ // the stock app never sees one, but nothing of ours reacts to it: the music reader, for one, would answer it.
+ BOOL display=TIOFeatureOn(TIOFeature_display),music=TIOFeatureOn(TIOFeature_music);
+ if(display)CheckPeer();
+ if(TIOFeatureOn(TIOFeature_glassesLanguage)&&TIOLanguageFlagConsume(e))return YES;
+ if(TIOFeatureOn(TIOFeature_menu)&&TIOMenuLayoutConsume(e))return YES;
+ if((TIOFeatureOn(TIOFeature_lock)||TIOFeatureOn(TIOFeature_stayUnlocked))&&TIOGlassesLockConsume(e))return YES;
+ if((TIOFeatureOn(TIOFeature_battery)||TIOFeatureOn(TIOFeature_chargeLimit))&&TIOBatteryConsume(e))return YES;
+ if(TIOFeatureOn(TIOFeature_flashCopy)?TIOFlashDumpConsume(e):TIOInstallerCheckConsume(e))return YES;   // the installer reading takes its own answers also without the copy page
  if(TDDiagnosticsConsume(e))return YES;
- if(TFFocusConsume(e))return YES;
- if(TIOMediaConsume(e))return YES;
- if(TMMusicConsume(e))return YES;
- if(TNVConsume(e))return YES;
- return [Session consumeEvent:e];
+ if(TIOFeatureOn(TIOFeature_focus)&&TFFocusConsume(e))return YES;
+ if(music&&TIOMediaConsume(e))return YES;
+ if(music&&TMMusicConsume(e))return YES;
+ if(TIOFeatureOn(TIOFeature_navigation)&&TNVConsume(e))return YES;
+ if(display&&[Session consumeEvent:e])return YES;
+ return !AllReadersOn()&&OwnMessage(e);
 }
 BOOL TDPPhoneRouteReply(NSDictionary *event,void(^completion)(BOOL)){
  if(!OwnMessage(event))return NO;

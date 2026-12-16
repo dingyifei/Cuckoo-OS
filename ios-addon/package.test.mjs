@@ -639,9 +639,12 @@ test('the list of senders: 17 places, 8 callers of the shared one, two users of 
  assert.deepEqual(Object.fromEntries(Object.entries(used).map(([f,s])=>[f,[...s]])),Object.fromEntries(Object.entries(feature).map(([f,n])=>[f,[n.includes('(')?n:'TIOFeature_'+n]])));
  assert.match(text.get('BatteryInfoUI.m'),/q\.op==TBQ_OP_LIMIT\?TIOFeature_chargeLimit:TIOFeature_battery;/);
  assert.match(text.get('GlassesLockUI.m'),/q\.op==TLK_OP_MOTION_ON\?TIOFeature_stayUnlocked:TIOFeature_lock;/);
- // Those that remember it, and every other reader that a message could wake, sit behind the features check in the hook
- // (tests/FeaturesOffHookTests.m runs it).
- assert.match(text.get('GlassesChannelHook.m'),/TIOProtocolObserveCall\(self,method,args\);if\(!features\)return;TIOA2UIObserveCall\(self,method,args\);TIOGlassesLogObserveCall\(self,method,args\);TIOSyslogObserveCall\(self,method,args\);TIOSubtitleObserveCall\(self,method,args\);/);
+ // Those that remember it, and every other reader that a message could wake, ask for their feature's name in the hook
+ // (tests/FeaturesOffHookTests.m runs it with one name on at a time).
+ const hookText=text.get('GlassesChannelHook.m');
+ for(const [n,call] of [['cards','TIOA2UIObserveCall'],['crashRecord','TIOGlassesLogObserveCall'],['sensorLog','TIOSyslogObserveCall'],['captions','TIOSubtitleObserveCall']])
+  assert.ok(hookText.split(call+'(').length===2&&hookText.includes(`if(TIOFeatureOn(TIOFeature_${n}))${call}(plugin,method,args);`),call);
+ assert.match(hookText,/TIOProtocolObserveCall\(self,method,args\);ObserveCall\(self,method,args\);/);
 });
 // Wire log port: the hook order is fixed. The stock-traffic evidence must read the original result block
 // (its origin check looks at where the block's code lives; the recorder's wrapper lives in the addon), the
