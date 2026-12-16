@@ -15,6 +15,7 @@ static NSUInteger GStatusAsked;static NSMutableArray<NSData *> *GSent,*GQuestion
 static const uint32_t GCanRead=TD_CAP_FLASH_DUMP|1,GCannot=1;
 uint32_t TDGlassesCaps(void){return GCaps;}
 NSInteger TDGlassesAsk(void){GStatusAsked++;return !GAnswersStatus;}
+BOOL TDGlassesAsking(void){return GAnswersStatus;}   // the question is out until a test says otherwise
 NSString *TIOProtocolDevice(void){return GPeer;}
 id TIOProtocolStatusPlugin(void){return @"connection";}
 BOOL TIOProtocolDeliver(id plugin,NSInteger business,NSData *payload){assert([plugin isEqual:@"connection"]&&business==15);[GSent addObject:payload];[GQuestions addObject:payload];return YES;}

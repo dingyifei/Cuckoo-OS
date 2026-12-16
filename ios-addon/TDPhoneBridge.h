@@ -27,6 +27,7 @@ typedef NS_ENUM(NSInteger,TDAsked){
  TDAskedNotNow,           /* another file is under way, the app is not in front, or RayNeo did not take it */
 };
 TDAsked TDGlassesAsk(void);
+BOOL TDGlassesAsking(void);   /* a question is out */
 /* The session and run of the glasses last asked or shown; nil before. */
 TDRuntimeSession *TDGlassesSession(TDPhoneRun **run);
 /* The firmware label of the connected glasses from their last status sample ("TMG6" covers TMG6 and TMG7), nil when unknown. */

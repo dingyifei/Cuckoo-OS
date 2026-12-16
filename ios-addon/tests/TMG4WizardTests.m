@@ -73,7 +73,7 @@ static void Already(NSString *version){
 static void Installer(void){
  if(!Needed()){assert(![Snapshot(YES)[@"installerNeeded"]boolValue]&&[Snapshot(YES)[@"canAuthorize"]boolValue]);return;}
  [GMark linkDown];GCaps=0;Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"ota.installer.notKnown");
- TIOInstallerCheckRead();Holds(TIOInstallerStandReading,TIOOTACheckPending,2,@"ota.installer.reading");Now+=7;TIOInstallerCheckLook();Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"ota.installer.noAnswer");
+ TIOInstallerCheckRead();Holds(TIOInstallerStandReading,TIOOTACheckPending,2,@"ota.installer.reading");Now+=21;TIOInstallerCheckLook();Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"ota.installer.noAnswer");
  GCaps=GCanRead;GResult=TDD_R_EARLY;TIOInstallerCheckRead();GAnswer(99);Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"flashDump.problem.early");GResult=0;
  GRead(0x5a5a5a5a);Holds(TIOInstallerStandB,TIOOTACheckFail,0,@"ota.installer.b");GRead(1);Holds(TIOInstallerStandUnclear,TIOOTACheckFail,0,@"ota.installer.unclear");
  [GMark linkDown];GCaps=GCannot;Holds(TIOInstallerStandNoCapability,TIOOTACheckFail,0,@"ota.installer.noCapability");GCaps=GCanRead;

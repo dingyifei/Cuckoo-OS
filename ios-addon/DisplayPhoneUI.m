@@ -81,9 +81,9 @@ static BOOL RunsOnGlasses(void){
 __attribute__((constructor)) static void AskBeforeClosing(void){TIOGlassesSetBusyCheck(^BOOL{return RunsOnGlasses();});}
 BOOL TDPPhoneConsumeEvent(NSDictionary *e){
  NSCAssert(NSThread.isMainThread,@"main only");
- // Glasses that aren't known: only the status answer is read. The end of a file goes on to its owner below, or it would count as
+ // Glasses that aren't known: only the status answer is read, and the installer reading's own answers while it runs. The end of a file goes on to its owner below, or it would count as
  // under way until RayNeo is closed and keep the wizard shut.
- if(!TIOGlassesOpen()&&[e[@"eventType"] isEqual:@"messageReceived"])return TDDiagnosticsConsume(e)||OwnMessage(e);
+ if(!TIOGlassesOpen()&&[e[@"eventType"] isEqual:@"messageReceived"])return TDDiagnosticsConsume(e)||TIOInstallerCheckConsume(e)||OwnMessage(e);
  // Each reader under its feature's name; Glasses runtime reads on every host. A message of a feature that is off still ends here, so
  // the stock app never sees one, but nothing of ours reacts to it: the music reader, for one, would answer it.
  BOOL display=TIOFeatureOn(TIOFeature_display),music=TIOFeatureOn(TIOFeature_music);

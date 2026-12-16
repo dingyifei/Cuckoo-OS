@@ -66,7 +66,8 @@ BOOL TIOProtocolDeliver(id plugin,NSInteger business,NSData *payload){
     if(!NSThread.isMainThread||![payload isKindOfClass:NSData.class])return NO;
     Class td=NSClassFromString(@"FlutterStandardTypedData"),mc=NSClassFromString(@"FlutterMethodCall");SEL wrap=NSSelectorFromString(@"typedDataWithBytes:"),make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
     if(!plugin||![plugin respondsToSelector:handle]||![td respondsToSelector:wrap]||![mc respondsToSelector:make])return NO;
-    NSMutableDictionary *args=[TIOProtocolRoute(business)mutableCopy];if(![args[@"deviceId"]isEqual:TIOProtocolDevice()])return NO;
+    NSString *device=TIOProtocolConnectedDevice();if(!device)return NO;   // the connection given is the permission, also for glasses that aren't known
+    NSMutableDictionary *args=[@{@"deviceId":device,@"businessId":@(business)} mutableCopy];
     @try{
         args[@"payload"]=((id(*)(id,SEL,id))objc_msgSend)(td,wrap,payload);
         id call=((id(*)(id,SEL,id,id))objc_msgSend)(mc,make,@"rayneonet_sendMessage",args);

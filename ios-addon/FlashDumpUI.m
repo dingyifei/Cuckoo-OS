@@ -52,7 +52,8 @@ static TIOFlashDump *Dump(void){
   __weak TIOFlashDump *weak=dump;
   /* No recording block: the wire log may run, the record holds nothing personal. */
   TIOInstallerMark *mark=TheMark=[[TIOInstallerMark alloc]initWithSandbox:home];TIOFlashDump *reader=mark.reader;
-  reader.peer=dump.peer;reader.allowed=dump.allowed;reader.installing=dump.installing;reader.caps=dump.caps;reader.firmware=dump.firmware;reader.send=^BOOL(NSData *d){return TIOInstallerMarkSend(d);};mark.changes=^NSUInteger{return TIOOTAFlashLinkChanges();};Pair(dump,mark);
+  reader.peer=^NSString *{return TIOProtocolLinkState()==TIOProtocolLinkDown?nil:TIOProtocolConnectedDevice();};   /* it starts with the question that makes glasses known */
+  reader.allowed=dump.allowed;reader.installing=dump.installing;reader.caps=dump.caps;reader.firmware=dump.firmware;reader.send=^BOOL(NSData *d){return TIOInstallerMarkSend(d);};mark.changes=^NSUInteger{return TIOOTAFlashLinkChanges();};Pair(dump,mark);
   dump.changed=reader.changed=^{
    BOOL on=Running().running;if(on!=(Clock!=nil)){
     [Clock invalidate];Clock=on?[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[Running() tick];if(Running().running)TIOScreenHold(@"flash-copy",YES);}]:nil;TIOScreenHold(@"flash-copy",on);}

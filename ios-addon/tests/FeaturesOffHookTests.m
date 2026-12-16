@@ -189,6 +189,7 @@ int main(int argc,char **argv){@autoreleasepool{
    Receive(Message(15,tag));CHECK(ToDart.count==0&&!TIOGlassesOpen());   // it ends here, and no message opens the gate
    for(NSString *other in formats)CHECK([Seen containsObject:other]==([other isEqual:tag]&&[tag isEqual:@"diagnostics"]));
   }
+  Reading=YES;Receive(Message(15,@"flash copy"));CHECK(ToDart.count==0&&[Seen containsObject:@"installer reading"]);Reading=NO;   // the installer reading starts with the question that makes glasses known
   Receive(File(@"focus.file"));CHECK(ToDart.count==0&&[Seen containsObject:@"focus file"]);Receive(File(@"flash-copy.part"));CHECK([Seen containsObject:@"flash copy file"]);
   Receive(Message(20,@"stock"));CHECK(ToDart.count==1);Receive(Message(15,@"stock"));CHECK(ToDart.count==1);
   Known(YES);CHECK(TIOGlassesOpen());for(NSString *tag in formats){Receive(Message(15,tag));CHECK(ToDart.count==0&&([tag isEqual:@"camera"]||[Seen containsObject:tag]));}

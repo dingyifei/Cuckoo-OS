@@ -19,6 +19,8 @@ static void Gates(void){
  // What runs on the glasses is asked while the features still see them, and only when the gate closes on them.
  __block BOOL runs=NO;__block NSUInteger asked=0;TIOGlassesSetBusyCheck(^BOOL{asked++;CHECK(TIOGlassesOpen()&&TIOProtocolDevice());return runs;});
  StockConnects();Drained();CHECK(Posts==1);Shut();CHECK([TIOProtocolConnectedDevice() isEqual:Peer]&&TIOProtocolStatusPlugin()==Plugin);
+ // The installer reading brings the status connection and its own filter (InstallerCheck.m): it reaches glasses that aren't known.
+ {NSUInteger before=Calls.count;CHECK(TIOProtocolDeliver(TIOProtocolStatusPlugin(),15,[NSData dataWithBytes:"x" length:1])&&Calls.count==before+1);}
  // An answer to a question nobody tapped opens nothing. A tapped one does, and everyone who listens for the glasses hears it.
  [TIOGlassesKnown.shared answered:Peer build:[@"" stringByPaddingToLength:64 withString:@"4" startingAtIndex:0] tapped:NO linkSeen:YES];Drained();CHECK(Posts==1);Shut();
  Known(YES);Drained();CHECK(Posts==2);Free(Peer);CHECK(SendAll()==TIOFeatureCount&&asked==0);

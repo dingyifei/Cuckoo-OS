@@ -636,8 +636,8 @@ function checkSenders(text){
  // The gate: glasses that aren't known are there for nobody but these files. One place closes it, and only answers and deletions in the
  // memory of known glasses move it.
  assert.match(text.get('ProtocolContext.m'),/\nNSString \*TIOProtocolDevice\(void\)\{return TIOGlassesOpen\(\)\?TIOProtocolConnectedDevice\(\):nil;\}\n/);
- assert.deepEqual(names(/\bTIOProtocolConnectedDevice\(/),['Addon.m','GlassesVersion.m','ProtocolContext.h','ProtocolContext.m','TDPhoneBridge.m']);
- assert.deepEqual(lines(/\bTIOProtocolConnectedDevice\(/)['Addon.m'],1);   // the hub's card
+ assert.deepEqual(names(/\bTIOProtocolConnectedDevice\(/),['Addon.m','FlashDumpUI.m','GlassesVersion.m','ProtocolContext.h','ProtocolContext.m','TDPhoneBridge.m']);
+ assert.deepEqual(lines(/\bTIOProtocolConnectedDevice\(/)['Addon.m'],1);assert.match(text.get('FlashDumpUI.m'),/ dump\.peer=\^NSString \*\{return [^}]*:TIOProtocolDevice\(\);\};[\s\S]* reader\.peer=\^NSString \*\{return [^}]*:TIOProtocolConnectedDevice\(\);\};/,'FlashDumpUI.m: the copy takes known glasses only');   // the hub's card; the installer reading, not the copy
  assert.deepEqual(names(/\bTIOGlassesKnown\.shared (answered|silent|known):/),['ProtocolContext.m','TDPhoneBridge.m']);
  // The tapped question passes the closed gate. Two taps start it: Glasses runtime's and the installer reading's. The session's own -ask has one caller.
  assert.deepEqual(names(/\bTDGlassesAsk\(/),['InstallerCheck.m','TDPhoneBridge.h','TDPhoneBridge.m','TDPhoneUI.m']);
@@ -686,7 +686,7 @@ test('the list of senders against itself: one sender left out never goes unnotic
   const copy=new Map(text);copy.set(f,t.replace(/\bTIOProtocolDevice\(\)/,'TIOProtocolConnectedDevice()'));copies++;
   assert.throws(()=>checkSenders(copy),e=>[e.message,JSON.stringify(e.actual??'')].join().includes(f),f);
  }
- assert.equal(copies,24);
+ assert.equal(copies,25);   // InstallerCheck.m names it in a comment
 });
 // Wire log port: the hook order is fixed. The stock-traffic evidence must read the original result block
 // (its origin check looks at where the block's code lives; the recorder's wrapper lives in the addon), the

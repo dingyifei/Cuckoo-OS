@@ -124,6 +124,7 @@ TDAsked TDGlassesAsk(void){
  if(!TIOProtocolConnectedDevice().length)return TDAskedNoGlasses;
  Follow();return [Driver.runtime ask]?TDAskedOut:TDAskedNotNow;
 }
+BOOL TDGlassesAsking(void){return Driver.runtime.pending;}
 TDRuntimeSession *TDGlassesSession(TDPhoneRun **run){if(run)*run=Driver.run;return Driver.runtime;}
 @interface TDDriver (TIOCaps) @end
 @implementation TDDriver (TIOCaps)

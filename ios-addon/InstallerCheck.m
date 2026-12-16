@@ -4,9 +4,9 @@
 #import "ProtocolContext.h"
 #import "TIOLanguage.h"
 #include "diagnostics.h"
-uint32_t TDGlassesCaps(void);NSInteger TDGlassesAsk(void);   /* TDPhoneBridge.h, which needs UIKit */
+uint32_t TDGlassesCaps(void);NSInteger TDGlassesAsk(void);BOOL TDGlassesAsking(void);   /* TDPhoneBridge.h, which needs UIKit */
 
-static const NSTimeInterval StatusWait=6;   /* the status question gives up after 3 s (TDPhoneRun.m) */
+static const NSTimeInterval StatusWait=20;   /* the status question ends by itself, after 18 s at the latest (TDPhoneRun.h) */
 static BOOL Asking;static NSTimeInterval AskedAt;   /* a tap waits for the glasses' status */
 static NSString *Why,*WhyPeer;static BOOL WhyKnown; /* why that tap did not start a reading, a Localization key; for these glasses, and whether their abilities were known */
 static NSTimeInterval Now(void){return clock_gettime_nsec_np(CLOCK_MONOTONIC)/1e9;}   /* goes on while the phone sleeps */
@@ -35,13 +35,14 @@ void TIOInstallerCheckRead(void){
  if(Asking||Reader().running)return;
  if(TDGlassesCaps()){Read();return;}
  Why=nil;if(!Connected().length){Because(@"flashDump.problem.away");return;}
- (void)TDGlassesAsk();Asking=YES;AskedAt=Now();   /* NO also says that an earlier question is still out: its answer will do */
+ (void)TDGlassesAsk();Asking=YES;AskedAt=Now();   /* an earlier question still out counts as this one; if none went out, the next look ends the wait */
 }
 /* The wait is looked at before the answer: a tap from long ago, with the page or the app away since, starts nothing. */
 void TIOInstallerCheckLook(void){
  if(!Asking)return;NSTimeInterval waited=Now()-AskedAt;
  if(waited<0||waited>=StatusWait){Asking=NO;Because(@"ota.installer.noAnswer");}
  else if(TDGlassesCaps()){Asking=NO;Read();}
+ else if(!TDGlassesAsking()){Asking=NO;Because(@"ota.installer.noAnswer");}
 }
 BOOL TIOInstallerMarkSend(NSData *carrier){
  if(!NSThread.isMainThread||!Reader().running||!TIOInstallerMarkRequest(carrier))return NO;
