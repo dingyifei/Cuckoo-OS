@@ -102,7 +102,7 @@ bool tnr_position(const TNRState *s,uint32_t now,TNRPose *p){
 bool tnr_receive(TNRState *s,unsigned op,const uint8_t *p,size_t n,uint32_t now){
  if(!s||!tnr_body_valid(op,p,n))return false;
  if(op==TNR_PASSING){if(!s->valid||s->pending||nm_u32(p)!=s->scenes[s->bank].generation)return false;memcpy(s->passing,p+8,192);memcpy(s->passing_breaks,p+200,24);s->dirty=true;return true;}
- if(op==TNR_CLEAR){bool smooth=s->smooth;memset(s,0,sizeof *s);s->smooth=smooth;s->dirty=true;return true;}
+ if(op==TNR_CLEAR){bool smooth=s->smooth,ring=s->ring;memset(s,0,sizeof *s);s->smooth=smooth;s->ring=ring;s->dirty=true;return true;}
  if(op==TNR_SCENE||op==TNR_SCENE2){
   if((s->valid&&nm_u32(p)<=s->scenes[s->bank].generation)||(s->pending&&nm_u32(p)<=s->scenes[s->bank^1u].generation))return false;
   unsigned bank=s->bank^1u;TNRScene *d=&s->scenes[bank];memset(d,0,sizeof *d);d->generation=nm_u32(p);d->range=(uint16_t)nm_u16(p+4);d->path_count=(uint16_t)nm_u16(p+6);d->point_count=(uint16_t)nm_u16(p+8);unsigned first=0;
@@ -176,6 +176,9 @@ static void scale_draw(uint8_t *out,unsigned range,unsigned gray){
  for(unsigned x=5;x<=5+pixels;x++){out[137*TNR_W+x]=(uint8_t)gray;out[138*TNR_W+x]=(uint8_t)gray;}
  for(unsigned y=134;y<=140;y++){out[y*TNR_W+5]=(uint8_t)gray;out[y*TNR_W+5+pixels]=(uint8_t)gray;}
 }
+static void ring_draw(uint8_t *out,unsigned gray){   /* 12 px across, where the arrow stands */
+ for(int y=-8;y<=8;y++)for(int x=-8;x<=8;x++){int d=x*x+y*y;if(d>64)continue;dot(out,96+x,101+y,0,0,true);if(d>=17&&d<=49)dot(out,96+x,101+y,gray,d>=25&&d<=36?255:110,false);}
+}
 void tnr_draw(const TNRState *s,uint32_t now,uint8_t out[TNR_W*TNR_H]){
  memset(out,0,TNR_W*TNR_H);TNRPose p;if(!tnr_position(s,now,&p))return;const TNRScene *d=&s->scenes[s->bank];bool stale=tnr_stale(s,now);static const uint8_t gray[]={140,128,112,94,76,56,255};
  /* Phone sorts bridges/layers; highlighted route is always the final layer. */
@@ -186,7 +189,8 @@ void tnr_draw(const TNRState *s,uint32_t now,uint8_t out[TNR_W*TNR_H]){
    for(unsigned j=1;j<r->count;j++){TNRPoint a=screen(d->points[r->first+j-1],&p,d->range),b=screen(d->points[r->first+j],&p,d->range);if(r->flags&1||r->style==6)line(out,a,b,0,w+2,false,true,&budget);line(out,a,b,g,w,!!(r->flags&2),false,&budget);}
   }
  }
- unsigned marker_budget=512;TNRPoint tip={96,87},left={88,109},right={104,109};line(out,tip,left,stale?85:255,2,false,false,&marker_budget);line(out,left,right,stale?85:255,2,false,false,&marker_budget);line(out,right,tip,stale?85:255,2,false,false,&marker_budget);
+ unsigned marker_budget=512;if(s->ring)ring_draw(out,stale?85:255);
+ else{TNRPoint tip={96,87},left={88,109},right={104,109};line(out,tip,left,stale?85:255,2,false,false,&marker_budget);line(out,left,right,stale?85:255,2,false,false,&marker_budget);line(out,right,tip,stale?85:255,2,false,false,&marker_budget);}
  scale_draw(out,d->range,stale?85:230);
  if(stale)line(out,(TNRPoint){0,142},(TNRPoint){191,142},75,1,true,false,&marker_budget);
 }
