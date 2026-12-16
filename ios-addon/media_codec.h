@@ -119,10 +119,30 @@ enum {
   TMC_W_RC_LIST,         /* supported-command mask (16) | list known on this link (8) | Remote Command notifications (8) */
   TMC_W_RC_COUNTS,       /* writes issued (8) | their completions (8) | commands answered without a write the iPhone saw: stale, not ready, unsupported, busy, an older id, a refused call (8; a refused call is also in the first count) | completions with a non-zero status (8) */
   TMC_W_RC_LAST,         /* last completion status (8) | last hand-off, post to the control thread in ms (8) | last write to completion in ms (16) */
+  /* Appended for the music wake-up measurement (decomp dirty/future-20261214/music-wake-measure/MEASURE-MUSIC-WAKE.md); never
+   * renumber. Read-only counts since boot: read at the start and the end of a run and subtract. The 16-bit halves saturate
+   * at 0xffff (a run that starts with one there needs a restart first); the full words wrap. */
+  TMC_W_EU_KINDS = 56,   /* Entity Update notifications on our link, by the raw bytes: Track entity (16) | Player PlaybackInfo (16); the rest of TMC_W_NOTIFIES is other attributes or too short */
+  TMC_W_EU_SAME,         /* of those, applied and nothing changed: Track (16) | PlaybackInfo with the same state, rate and player presence, only elapsed (16) */
+  TMC_W_EU_GROUPS,       /* AMS notifications on our link (Entity Update or Remote Command) TMC_GROUP_MS or more after the previous one */
+  TMC_W_ANCS_EVENTS,     /* ANCS's own events on our link, passed to stock while the words are ours: notifications (16) | write completions (16) */
+  TMC_W_UPLINK,          /* LVGL ticks that sent at least one TMN1 record, over any link (16) | of those, sent over BLE TMC_LINK_IDLE_MS or more after the previous one over BLE (16) */
+  TMC_W_UPLINK_FAST_MS,  /* ms of the union of the TMC_LINK_IDLE_MS windows after each tick that sent over BLE (counted in full when the window opens) */
+  TMC_W_DARK_TICKS,      /* lock ticks (media_tick) that saw the screen off */
+  TMC_W_DARK_MS,         /* ms between two consecutive lock ticks that both saw the screen off, summed */
   TMC_WORDS,
   TMC_WORDS_PER_PAGE = 4,
   TMC_PAGES = (TMC_WORDS + TMC_WORDS_PER_PAGE - 1) / TMC_WORDS_PER_PAGE
 };
+/* The wake-up words' two spans: notifications closer than TMC_GROUP_MS share a group (a guess at one wake-up of the AP's
+ * client thread, not a measured one); TMC_LINK_IDLE_MS is the quiet time after which stock relaxes the RNLink GATT link to
+ * its slower interval (the glasses idle study, 2026-12-02), so a send after that much quiet may wake the link up again.
+ * Only traffic over BLE restarts that time, sent or received. While the iPhone's iAP2 session is open stock sends over
+ * Bluetooth Classic, so a run whose sends all went that way adds to the low half of TMC_W_UPLINK only: that says nothing
+ * about the Classic link.
+ * Opening the phone's Music page to read the words makes the glasses send the feed again: one tick more in each read, and
+ * over BLE also one send after quiet and TMC_LINK_IDLE_MS. Subtract them once per run. */
+enum { TMC_GROUP_MS = 1000, TMC_LINK_IDLE_MS = 30000 };
 enum { TMC_INSTALL_NONE = 0, TMC_INSTALL_DONE = 1, TMC_INSTALL_REFUSED_LITERALS = 2, TMC_INSTALL_REFUSED_WORDS = 3 };
 enum { TMC_BLOCK_STATUS = 1u, TMC_BLOCK_PHASE = 2u, TMC_BLOCK_EVIDENCE = 4u, TMC_BLOCK_BUSY = 8u, TMC_BLOCK_DISABLED = 16u };
 /* Why the last P4-resume check did not fire (DESIGN-v2.2.md §3): the ANCS completion's status; ANCS's +5 not 0; ours still
