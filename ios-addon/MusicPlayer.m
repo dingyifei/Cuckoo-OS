@@ -1,6 +1,7 @@
 #import "MusicPlayer.h"
 #import "MusicBridge.h"
 #import "MusicClock.h"
+#import "MusicLead.h"
 #import "MusicLyrics.h"
 #import "MusicCover.h"
 #import "CoverLookup.h"
@@ -46,6 +47,7 @@ static NSString *TMPlayerTrackKey(NSDictionary *state){
 #endif
 }
 NSString *const TMMusicCoversKey=@"TurboMusicCoversV1";   // Album covers for songs from the glasses (on unless turned off)
+NSString *const TMMusicLyricsLeadKey=@"TurboMusicLyricsLeadMsV1";
 NSString *const TMMusicSpotifyCleanedKey=@"TurboMusicSpotifyCleanedV1";
 NSNotificationName const TMPlayerControlDidChangeNotification=@"TMPlayerControlDidChange";
 static TMPlayer *Live;   // set once the player exists; the navigation pump asks without creating it
@@ -79,7 +81,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    TMPlayer *s=weak;if(!s)return @{};
    return @{@"title":s->_state?TMPlayerString(s->_state[@"title"]):TIOText(@"music.anyApp.idleTitle"),
             @"artist":s->_state?TMPlayerString(s->_state[@"artist"]):TIOText(@"music.anyApp.idleArtist"),
-            @"position":@((uint32_t)(s.position*1000)),@"duration":@((uint32_t)(s.duration*1000)),
+            @"position":@(s.lensPosition),@"duration":@((uint32_t)(s.duration*1000)),
             @"playing":@(s.playing),@"mode":@(s.mode),@"request":@(s->_request)};
   };
   _bridge.command=^(NSDictionary *q){
@@ -148,6 +150,27 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (BOOL)panelVisible{return _panelVisible;}
 - (void)setPanelVisible:(BOOL)value{_panelVisible=value;if(value)[self refreshNow];}
 - (BOOL)covers{return [NSUserDefaults.standardUserDefaults boolForKey:TMMusicCoversKey];}
+/* Lyrics lead (MusicLead.h). A change on the playing song is one clock packet: no new generation, so the cover stays, the rows are
+ * not sent again and a sleeping lens stays dark. With the page closed, or on a song the lead does not move, nothing is sent; the
+ * next packet has the new lead. */
+- (NSInteger)lyricsLead{
+ id stored=[NSUserDefaults.standardUserDefaults objectForKey:TMMusicLyricsLeadKey];BOOL number=[stored isKindOfClass:NSNumber.class];
+ return TMLeadRead(number,number?[stored longLongValue]:0);
+}
+- (void)setLyricsLead:(NSInteger)value{
+ NSInteger before=self.lyricsLead,lead=TMLeadRead(true,value);
+ [NSUserDefaults.standardUserDefaults setInteger:lead forKey:TMMusicLyricsLeadKey];
+ if(lead!=before&&self.leadsLyrics&&_bridge.active)[_bridge changed];
+}
+/* Whether the lead moves the song on the page: a song from the glasses' feed with lyrics on, not the demo song. A note ("No synced
+ * lyrics") is one row at 0 ms and has nothing to lead. A song whose rows are still looked up has the lead already: no clock packet
+ * follows the rows, so they would run late until the next one, up to 20 s. */
+- (BOOL)leadsLyrics{
+ return _fromGlasses&&!_demo&&_lyricsEnabled&&(_lyrics.count!=1||[_lyrics[0][@"ms"] unsignedIntValue]>0);
+}
+// The position as the lens gets it, in OPEN and CLOCK alike. Only the bridge's snapshot reads it: the phone's page, the keys and the
+// check for a clock that ran off (TMClockDrifted) go by self.position, the song's own.
+- (uint32_t)lensPosition{return TMLeadPosition((uint32_t)(self.position*1000),self.leadsLyrics?(uint32_t)self.lyricsLead:0);}
 - (void)setCovers:(BOOL)value{[NSUserDefaults.standardUserDefaults setBool:value forKey:TMMusicCoversKey];[self syncCoverPreference];}
 - (NSArray *)idleLyrics{return @[@{@"ms":@0,@"text":TIOText(@"music.anyApp.idleArtist")}];}
 - (void)invalidateRequests{

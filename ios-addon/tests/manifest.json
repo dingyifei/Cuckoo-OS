@@ -282,6 +282,14 @@
       "status": "run",
       "group": "music-lead"
     },
+    "tests/MusicLeadPlayerTests.m": {
+      "status": "run",
+      "group": "music-lead-player"
+    },
+    "tests/MusicLeadPacketTests.m": {
+      "status": "run",
+      "group": "music-lead-packets"
+    },
     "tests/NavigationGuidanceTests.m": {
       "status": "run",
       "group": "guidance"

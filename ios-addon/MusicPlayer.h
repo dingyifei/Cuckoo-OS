@@ -11,6 +11,8 @@ FOUNDATION_EXPORT void TMMusicPauseForVoice(void);
 FOUNDATION_EXPORT NSDictionary *TMMusicHubFacts(void);
 /* The Album covers setting (NSUserDefaults, YES unless the user turned it off): covers for songs from the glasses. */
 FOUNDATION_EXPORT NSString *const TMMusicCoversKey;
+/* The Lyrics lead setting (NSUserDefaults, whole milliseconds; not stored: the default, MusicLead.h). */
+FOUNDATION_EXPORT NSString *const TMMusicLyricsLeadKey;
 /* Set once the player removed what the Spotify Web API integration stored (C38): its keychain sign-in, Client ID and redirect. */
 FOUNDATION_EXPORT NSString *const TMMusicSpotifyCleanedKey;
 /* TMG25 controls: posted (main queue) when a command's state changed for the Music page's controls row and status line;
@@ -41,6 +43,9 @@ FOUNDATION_EXPORT NSNotificationName const TMPlayerControlDidChangeNotification;
 @property(nonatomic,readonly) BOOL shownPlaying;
 /* Album covers for songs from the glasses (TMMusicCoversKey, on by default). */
 @property(nonatomic) BOOL covers;
+/* How much earlier the lens shows each lyric line, in ms: 0 (off) to 3000 in steps of 250 (MusicLead.h). A change reaches a song
+ * that is on the lens as one clock packet: the page is not opened again and nothing is looked up. */
+@property(nonatomic) NSInteger lyricsLead;
 /* The controls row: a glasses song's Play or Pause (play:) and Next or Previous (step:) as op 3; nothing for anything else. */
 - (void)play:(BOOL)value;
 - (void)step:(NSInteger)delta;
