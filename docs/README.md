@@ -17,6 +17,7 @@ Status column:
 | [Developer ecosystem](DEVELOPER_ECOSYSTEM.md) | Current | Dashboard and mini-app SDKs: your server, your glasses apps |
 | [Porting flow](porting-flow.md) | Current | How Cuckoo OS moves to a new RayNeo firmware or app release |
 | [Glasses PIN lock](lock-design.md) | Current | The lock's design: what it protects against, the PIN screen, the firmware hooks and the phone side |
+| [Apple Reminders on the glasses](reminders.md) | Not built yet | What goes to the glasses, the limits, the order of the files and a release note ready to copy |
 | [Battery readout](battery-design.md) | Current | The Battery page and Battery lab: the rules, the chip reads, the wire format, the scaling, the hold, the log and the charge limit |
 | [Flash copy](flash-dump-design.md) | Current | Copying the glasses' flash to the phone, read-only: what it covers, how it works, the guard rails, and checking the recovery backup |
 | [iOS addon](../ios-addon/README.md) | Current | The phone addon: source, build, packaging and tests |
