@@ -524,7 +524,7 @@ test('a released assistant session goes back to SoloAmbient, and a running volum
  assert.ok(audio.includes('Class keys=KeysGiveUp()?NSClassFromString(@"Runner.VolumeKeyInterceptor"):Nil;'));assert.ok(audio.includes('\n    if(listen)OriginalKeyListen='));
  const from=audio.indexOf('\nTIOAssistantSpeech TIOAssistantAudioSpeechBegin('),speech=audio.slice(from,audio.indexOf('\n}\n',from));assert.ok(from>0);
  const found=speech.indexOf('NSString *category=session.category,*mode=session.mode;AVAudioSessionCategoryOptions options=session.categoryOptions;'),set=speech.indexOf('if(took&&!SetOurs(session,&categoryError))');
- assert.ok(found>0&&set>found);assert.ok(speech.includes('if(took&&KeysGiveUp())dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{\n            if(TIOAAPutsBack(took,Turn.owned,Uptime()-atomic_load(&LastPlayerEvent),Snapshot(session)))\n                [session setCategory:category mode:mode options:options error:nil];\n        });'));
+ assert.ok(found>0&&set>found);assert.ok(speech.includes('NSUInteger generation=took?++PutBackGeneration:0;\n        if(took&&KeysGiveUp())dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{\n            if(generation==PutBackGeneration&&TIOAAPutsBack(took,Turn.owned,Uptime()-atomic_load(&LastPlayerEvent),Snapshot(session)))\n                [session setCategory:category mode:mode options:options error:nil];\n        });'));
  assert.equal(speech.split('return noAudio();').length,3);assert.equal(speech.split('return TIOAssistantSpeechNoAudio;').length,2); // both ways out
 });
 // C40: a host with one flat list (download-only, 1.0.37) has no way to a page that is not in it. ResearchCatalogTests.m pins the list;

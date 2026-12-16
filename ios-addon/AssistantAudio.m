@@ -34,7 +34,7 @@ static atomic_int CreateWindow;
 static atomic_ulong Rewrites;
 // Main queue only.
 static TIOAATurn Turn;
-static NSUInteger TimerGeneration,WatchGeneration;
+static NSUInteger TimerGeneration,WatchGeneration,PutBackGeneration;
 static NSString *InstallState=@"not called";
 
 static double Uptime(void) {return NSProcessInfo.processInfo.systemUptime;}
@@ -293,9 +293,11 @@ TIOAssistantSpeech TIOAssistantAudioSpeechBegin(BOOL (^routeOK)(void)) {
         Note(@"speech.unmanaged",@{@"categoryError":@(categoryError.code)});return TIOAssistantSpeechUnmanaged;}
     // Nothing will play and no release comes: on 1.0.37 the session gets back what it had (our shape stops the volume keys). Not at once:
     // headphones may show up as a route only a moment later, and the next piece of the answer then finds our shape already set and is spoken.
+    // Only the newest one acts: after a release in between, an older one would come too early and with an older category.
     TIOAssistantSpeech (^noAudio)(void)=^TIOAssistantSpeech{
+        NSUInteger generation=took?++PutBackGeneration:0;
         if(took&&KeysGiveUp())dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{
-            if(TIOAAPutsBack(took,Turn.owned,Uptime()-atomic_load(&LastPlayerEvent),Snapshot(session)))
+            if(generation==PutBackGeneration&&TIOAAPutsBack(took,Turn.owned,Uptime()-atomic_load(&LastPlayerEvent),Snapshot(session)))
                 [session setCategory:category mode:mode options:options error:nil];
         });
         return TIOAssistantSpeechNoAudio;
