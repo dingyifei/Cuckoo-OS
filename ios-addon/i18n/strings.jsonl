@@ -3031,3 +3031,42 @@
 {"key":"notifCounts.none","en":"No notifications yet","zh":"尚无通知"}
 {"key":"notifCounts.none.detail","en":"Counts show here once the glasses receive a notification.","zh":"眼镜收到通知后，计数会显示在这里。"}
 {"key":"notifCounts.info","en":"What it counts\nFor each notification the glasses receive, they send a copy to the RayNeo app. This page counts those copies. Calls are not included.\n\nReached, not shown\nA counted notification reached the glasses. They may still not have shown it. They drop new notifications, and the ones still waiting, while folded, in Do Not Disturb or updating, and while the assistant, translation, captions, the teleprompter or the game Mini Block is open. They do not show them later. A notification that came while the glasses were away from the phone never reaches them, so it is missing here too.\n\nTime to arrive\nFrom the time on the notification until its copy reached this phone, in whole seconds.\n\nProbably cut short\nThe glasses ask the phone for at most 256 bytes of a title and 414 bytes of text, about 138 Chinese characters. A notification that fills this is counted as probably cut short.\n\nCharacters\nOther scripts are Japanese kana, Korean, Arabic, Hebrew, Indian scripts, Thai, Lao, Burmese and Khmer.\n\nLatest\nOne line for each of the last eight notifications: how long it took, the app's identifier, the lengths and what stood out. The text is never kept.\n\nPrivacy\nThe counts stay in memory until the RayNeo app closes. Nothing is saved or sent.","zh":"计数内容\n眼镜每收到一条通知，都会向 RayNeo 应用发送一份副本。本页统计这些副本，不包含来电。\n\n到达不等于显示\n计入的通知已到达眼镜，但眼镜不一定显示过。折叠、勿扰或更新期间，以及助手、翻译、字幕、提词器或游戏 Mini Block 打开时，眼镜会丢弃新通知和仍在等待的通知，之后也不会补显示。眼镜不在手机附近时来的通知不会送达眼镜，因此这里也没有。\n\n到达用时\n从通知上的时间到副本抵达这台手机为止，以整秒计。\n\n可能被截短\n眼镜向手机请求的标题最多 256 字节，正文最多 414 字节，约 138 个汉字。占满这一长度的通知会计为可能被截短。\n\n字符\n其他文字是指日文假名、韩文、阿拉伯文、希伯来文、印度各文字、泰文、老挝文、缅甸文和高棉文。\n\n最近\n最近八条通知各占一行：用时、应用标识符、长度和特别之处。通知文本从不保留。\n\n隐私\n计数只保存在内存中，RayNeo 应用关闭后即消失。不会保存或发送任何内容。"}
+{"key":"hub.row.reminders","en":"Reminders","zh":"提醒事项"}
+{"key":"reminders.access.allow","en":"Allow access","zh":"允许访问"}
+{"key":"reminders.access.blocked","en":"Not allowed on this iPhone","zh":"此 iPhone 不允许"}
+{"key":"reminders.access.footer","en":"iOS gives this access to the whole RayNeo AI app.","zh":"iOS 会把此权限授予整个 RayNeo AI 应用。"}
+{"key":"reminders.access.off","en":"Off","zh":"关闭"}
+{"key":"reminders.access.row","en":"Access to Reminders","zh":"提醒事项访问权限"}
+{"key":"reminders.access.settings","en":"Open iPhone Settings","zh":"打开 iPhone 设置"}
+{"key":"reminders.count.done","en":"Done today","zh":"今天已完成"}
+{"key":"reminders.count.dropped","en":"Left out","zh":"未包含"}
+{"key":"reminders.count.dropped.detail","en":"Only the first %@ by due date go.","zh":"只发送截止时间最早的 %@ 项。"}
+{"key":"reminders.count.failed","en":"The reminders could not be read.","zh":"无法读取提醒事项。"}
+{"key":"reminders.count.open","en":"Open","zh":"未完成"}
+{"key":"reminders.count.reading","en":"Reading…","zh":"正在读取…"}
+{"key":"reminders.count.size","en":"Size","zh":"大小"}
+{"key":"reminders.count.size.many","en":"%@ in %@ messages","zh":"%@，共 %@ 条消息"}
+{"key":"reminders.count.size.one","en":"%@ in %@ message","zh":"%@，共 %@ 条消息"}
+{"key":"reminders.count.untitled","en":"Without a title","zh":"没有标题"}
+{"key":"reminders.group.access","en":"Access","zh":"访问权限"}
+{"key":"reminders.group.count","en":"For the glasses","zh":"发送到眼镜的内容"}
+{"key":"reminders.group.lists","en":"Lists","zh":"列表"}
+{"key":"reminders.info.access","en":"Access\niOS gives access to Reminders to the whole RayNeo AI app, not only to Cuckoo. You can take it back in iPhone Settings. Titles go from the phone to the glasses over Bluetooth and nowhere else.","zh":"访问权限\n提醒事项的访问权限由 iOS 授予整个 RayNeo AI 应用，而不仅是咕咕。你可以在 iPhone 设置中收回。标题只会通过蓝牙从手机发送到眼镜，不会发送到其他地方。"}
+{"key":"reminders.info.order","en":"Order\nThe glasses put important reminders first, then the newest. With Due-date order they follow the due date instead, important ones still first. The dashboard on the glasses shows the first 18.","zh":"排序\n眼镜会先显示重要的提醒事项，然后按创建时间从新到旧排列。打开“按截止时间排序”后，改为按截止时间排列，重要的仍在最前。眼镜仪表盘显示前 18 项。"}
+{"key":"reminders.info.what","en":"What it does\nYour open reminders and those completed today become the to-do list on the glasses, instead of the one from the RayNeo app. Ticking a row on the glasses completes the reminder, also when the phone was away at that moment. The RayNeo calendar is not affected. When you switch this off, the reminders leave the glasses, and the RayNeo to-dos come back at the next connection.","zh":"功能说明\n未完成的提醒事项和今天完成的提醒事项会成为眼镜上的待办列表，取代 RayNeo 应用的待办。在眼镜上勾选一项，就会完成对应的提醒事项；勾选时手机不在身边也可以。RayNeo 日历不受影响。关闭后，提醒事项会从眼镜上移除，RayNeo 待办在下次连接时恢复。"}
+{"key":"reminders.lists.gone","en":"The chosen lists are gone","zh":"所选列表已不存在"}
+{"key":"reminders.lists.gone.detail","en":"Choose again. Until then nothing new goes to the glasses.","zh":"请重新选择。在此之前，不会向眼镜发送新内容。"}
+{"key":"reminders.lists.none","en":"No lists","zh":"没有列表"}
+{"key":"reminders.order.due","en":"Due-date order","zh":"按截止时间排序"}
+{"key":"reminders.order.footer","en":"Switching sends the whole list to the glasses again.","zh":"切换后会把整个列表重新发送到眼镜。"}
+{"key":"reminders.show","en":"Show on glasses","zh":"在眼镜上显示"}
+{"key":"reminders.show.action","en":"Show Reminders","zh":"显示提醒事项"}
+{"key":"reminders.show.footer","en":"Reminders take the place of the RayNeo to-dos on the glasses.","zh":"提醒事项会取代眼镜上的 RayNeo 待办。"}
+{"key":"reminders.show.message","en":"The RayNeo to-dos leave the glasses until you switch this off. If you ticked one while the phone was away and the RayNeo app has not read it yet, that tick is lost. Calendar events stay.","zh":"RayNeo 待办会从眼镜上移除，直到你关闭此开关。如果你在手机不在身边时勾选过待办，而 RayNeo 应用还没有读取，该勾选会丢失。日历事件会保留。"}
+{"key":"reminders.show.title","en":"Show Reminders on the glasses?","zh":"在眼镜上显示提醒事项？"}
+{"key":"reminders.state.clearing","en":"Removing reminders","zh":"正在移除提醒事项"}
+{"key":"reminders.state.clearing.detail","en":"The RayNeo to-dos come back after that.","zh":"完成后恢复 RayNeo 待办。"}
+{"key":"reminders.state.noAccess","en":"No access","zh":"无访问权限"}
+{"key":"reminders.state.notYet","en":"Not yet","zh":"尚未完成"}
+{"key":"reminders.state.sending","en":"Sending…","zh":"正在发送…"}
+{"key":"reminders.state.sent","en":"Last sent","zh":"上次发送"}
