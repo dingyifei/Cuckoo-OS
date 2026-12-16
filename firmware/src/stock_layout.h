@@ -336,6 +336,9 @@
 /* Phone link. */
 /* Phone link: the connection status bit that the stock send requires (the query returns nonzero when it is set). */
 #define TIO_STOCK_LINK_CONNECTED 0x80u
+/* Phone link: the connection status bit of the iPhone's iAP2 session. While it is set, stock sends to an iPhone over
+ * Bluetooth Classic, not over BLE. */
+#define TIO_STOCK_LINK_IAP2 0x40u
 /* Phone link: the business id that stock registers its payload receive callbacks on and sends its own payloads with. */
 #define TIO_STOCK_RNLINK_BUSINESS 15u
 

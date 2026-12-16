@@ -79,7 +79,9 @@
    "sha256=bfc1cee6c1f489c8813ce09000291f2a28fc1a691076fdc41276faa5f2bbcce0,len=20": 1,
    "sha256=87c3eda4cfc0a8a79569cff39103b679e3db33b5b8da2fc5ceb72d27b657fd02,len=15": 2,
    "sha256=b45153460fc4b5c5494f10ffb229b272928ad2250c90d17072357a9a1fdac4c0,len=13": 1,
-   "sha256=8d12b4558013e03e3a80e3bfdc3d7eeb93e4fafb6045cf06f9bb8da3faf419cb,len=33": 9
+   "sha256=8d12b4558013e03e3a80e3bfdc3d7eeb93e4fafb6045cf06f9bb8da3faf419cb,len=33": 9,
+   "sha256=d830715646f07520db8fcab39edd71a6f7d6a1a3f88b1bd80cb92339c06d01d6,len=33": 1,
+   "sha256=cbd6c2cf66173849961cebc4c763b929b0ade2fb034d2b2e4f8f1af5ea88655d,len=111": 2
   }
  },
  "moduleMessageIds": [
@@ -2313,6 +2315,52 @@
     }
    ],
    "why": "A second phone-link send routine asks the connection query for the same bit before it sends."
+  },
+  {
+   "constant": "TIO_STOCK_LINK_IAP2",
+   "n": 1,
+   "where": "str:sha256=d830715646f07520db8fcab39edd71a6f7d6a1a3f88b1bd80cb92339c06d01d6,len=33#0",
+   "at": 6,
+   "function": {
+    "where": "str:sha256=d830715646f07520db8fcab39edd71a6f7d6a1a3f88b1bd80cb92339c06d01d6,len=33#0",
+    "at": -40
+   },
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 0
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 8,
+     "shape": "bl",
+     "target": "link:nav_connection"
+    }
+   ],
+   "why": "The routine that picks the link of a phone send asks the connection query for this bit when the phone is an iPhone."
+  },
+  {
+   "constant": "TIO_STOCK_LINK_IAP2",
+   "n": 2,
+   "where": "str:sha256=cbd6c2cf66173849961cebc4c763b929b0ade2fb034d2b2e4f8f1af5ea88655d,len=111#0",
+   "at": -34,
+   "function": {
+    "where": "str:sha256=cbd6c2cf66173849961cebc4c763b929b0ade2fb034d2b2e4f8f1af5ea88655d,len=111#0",
+    "at": -198
+   },
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 0
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": -32,
+     "shape": "bl",
+     "target": "link:nav_connection"
+    }
+   ],
+   "why": "Stock's log line of all link states asks the connection query for this bit and prints it as the last one, iAP2."
   },
   {
    "constant": "TIO_STOCK_RNLINK_BUSINESS",

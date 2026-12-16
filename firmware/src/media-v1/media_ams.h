@@ -78,6 +78,11 @@ typedef struct {
     /* P4-resume, full width (the counter word saturates for display only). */
     uint32_t resumes, resumed_ready, resume_ms, pause_ms, resume_refusals;
     uint8_t resume_blocked, pause_phase;   /* the last refused check's TMC_RB_* bits (0: the last check fired); the phase of the last pause */
+    /* The wake-up measurement (TMC_W_EU_KINDS to TMC_W_ANCS_EVENTS), full width; the counter words saturate. Entity Update
+     * notifications by kind and those that changed nothing; AMS notification groups (last_notify_ms is the previous one's
+     * tick, have_notify once there was one); ANCS's own notifications and write completions passed on our link. */
+    uint32_t eu_track, eu_player, eu_track_same, eu_player_same, eu_groups, ancs_notifies, ancs_writes, last_notify_ms;
+    uint8_t have_notify;
   } cnt;
   void *stock_ctx;                     /* passed to every TMAStock call (device: the resolved stock addresses) */
   /* The snapshot, single writer, seqlock: odd while being written. */

@@ -727,6 +727,44 @@ int main(void) {
   // Nothing is ever claimed before install.
   reset(); table = TMA_W_ALL; link_seen = true; ancs_connect(A); track(A, 2, "x"); queue[qt - 1].ours = false; run(); oracle(false); assert(!gatt_calls);
 
+  // W1, the wake-up measurement (TMC_W_EU_KINDS to TMC_W_ANCS_EVENTS): Entity Update notifications by their raw kind, those
+  // applied with no change, groups TMC_GROUP_MS apart (Remote Command notifications included), and ANCS's own notifications
+  // and write completions on our link only. Counting changes no ownership: the oracle holds.
+  { reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.phase == TMA_READY && st.rc == RC);
+    uint32_t n0 = st.cnt.notifies, g0 = st.cnt.eu_groups, an0 = st.cnt.ancs_notifies, aw0 = st.cnt.ancs_writes;
+    assert(!st.cnt.eu_track && !st.cnt.eu_player && !st.cnt.eu_track_same && !st.cnt.eu_player_same && !g0 && !st.cnt.have_notify);
+    static const char play1[] = {0, 1, 0, '1', ',', '1', '.', '0', ',', '1', '2', '.', '5'}, play2[] = {0, 1, 0, '1', ',', '1', '.', '0', ',', '1', '4'},
+                      pause[] = {0, 1, 0, '0', ',', '2', '.', '0', ',', '1', '4'}, gone[] = {0, 1, 0}, queue_attr[] = {1, 0, 0, '3'}, shortf[] = {2}, list[] = {0, 1, 3};
+    clock_ms = 10000; track(A, 2, "Song"); track(A, 0, "Band"); run();                   /* one group: the first ever, then 0 ms */
+    assert(st.cnt.eu_track == 2 && !st.cnt.eu_track_same && st.cnt.eu_groups == g0 + 1 && st.cnt.last_notify_ms == 10000);
+    clock_ms = 10999; track(A, 2, "Song"); run();                                         /* the same title, 999 ms later: same group */
+    assert(st.cnt.eu_track == 3 && st.cnt.eu_track_same == 1 && st.cnt.eu_groups == g0 + 1);
+    clock_ms = 11999; push(note(A, EU, play1, sizeof play1, true)); run();                /* 1000 ms after the last: a new group */
+    assert(st.cnt.eu_player == 1 && !st.cnt.eu_player_same && st.cnt.eu_groups == g0 + 2);
+    clock_ms = 14000; push(note(A, EU, play2, sizeof play2, true)); run();                /* only elapsed moved */
+    assert(st.cnt.eu_player == 2 && st.cnt.eu_player_same == 1 && st.cnt.eu_groups == g0 + 3);
+    static const char faster[] = {0, 1, 0, '1', ',', '2', '.', '0', ',', '1', '4'};   /* the same state at another rate: a change */
+    clock_ms = 14050; push(note(A, EU, faster, sizeof faster, true)); run(); assert(st.cnt.eu_player == 3 && st.cnt.eu_player_same == 1);
+    clock_ms = 14100; push(note(A, EU, pause, sizeof pause, true)); push(note(A, EU, queue_attr, sizeof queue_attr, true));
+    push(note(A, EU, shortf, sizeof shortf, true)); run();                                 /* a pause at the same rate: a change; a Queue attribute and a short frame: neither kind */
+    assert(st.cnt.eu_player == 4 && st.cnt.eu_player_same == 1 && st.cnt.eu_track == 3 && st.cnt.eu_groups == g0 + 3);
+    assert(st.cnt.notifies == n0 + 9 && st.cnt.eu_track + st.cnt.eu_player == st.cnt.notifies - n0 - 2 && st.parse_errors == 1);
+    clock_ms = 14700; push(note(A, EU, gone, sizeof gone, true)); run();                  /* the player went away, state and rate stay as they were: a change */
+    assert(st.cnt.eu_player == 5 && st.cnt.eu_player_same == 1 && !st.snap.have_state);
+    clock_ms = 15300; track(A, 2, "Song"); run();                                         /* 600 ms after the last, 1300 after the group's first: the same group */
+    assert(st.cnt.eu_track == 4 && st.cnt.eu_track_same == 2 && st.cnt.eu_groups == g0 + 3);
+    clock_ms = 20000; push(note(A, RC, list, sizeof list, true)); run();                  /* a Remote Command list starts a group too */
+    assert(st.cnt.eu_groups == g0 + 4 && st.rcnt.notifies == 1 && st.cnt.notifies == n0 + 11);
+    // ANCS's own events: two notifications and one Control Point write completion on our link count, a subscribe completion
+    // is neither; the same on another link do not.
+    push(note(A, ANCS_NS, "n", 1, false)); push(note(A, ANCS_DS, "d", 1, false)); push(wr_done(A, ANCS_CP, 0, false)); push(sub_done(A, ANCS_NS, 0, false)); push(note(B, ANCS_NS, "m", 1, false)); push(wr_done(B, ANCS_CP, 0, false)); run();
+    assert(st.cnt.ancs_notifies == an0 + 2 && st.cnt.ancs_writes == aw0 + 1);
+    // Dropped while stopped: counted by kind, never as applied or unchanged.
+    st.phase = TMA_STOPPED; clock_ms = 20500; track(A, 2, "Song"); run(); st.phase = TMA_READY;
+    assert(st.cnt.eu_track == 5 && st.cnt.eu_track_same == 2 && st.cnt.notify_dropped == 1 && st.cnt.eu_groups == g0 + 4);
+    oracle(false);
+    puts("W1 wake-up counters: PASS"); }
+
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
        "disable with a pending op, missing anchor, malloc residual, P4-resume, second link, not installed; SR1-SR8 the Service Changed resume in each phase, spacing, bound, boot cap on unready resumes, disconnect, refusals, a failed resume write, notify purity; S14 stop then disable with a write due, "
        "stopped across a reconnect; R1-R9 a late step, the search included, only marked overdue (DEVICE-RESULT-2); D1-D10 stock's completion-first search order: advance on the result, one leading "

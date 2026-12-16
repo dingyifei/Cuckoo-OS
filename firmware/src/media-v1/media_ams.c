@@ -308,10 +308,17 @@ int tma_on_write(TMAState *t, const TMAStock *s, void *conn, uint8_t status, uin
   return own_completion(t, s, TMA_WRITE_PLAYER, TMA_READY, status);
 }
 
+/* The wake-up measurement: an AMS notification on our link TMC_GROUP_MS or more after the previous one starts a group. */
+static void notify_group(TMAState *t, const TMAStock *s) {
+  uint32_t now = s->now_ms(t->stock_ctx);
+  if (!t->cnt.have_notify || now - t->cnt.last_notify_ms >= TMC_GROUP_MS) t->cnt.eu_groups++;
+  t->cnt.last_notify_ms = now; t->cnt.have_notify = 1;
+}
+
 /* No GATT call, no allocation, no lock, no LVGL call on this path (M10). */
 int tma_on_notify(TMAState *t, const TMAStock *s, void *conn, uint16_t handle, const uint8_t *data, uint16_t len) {
   if (rc_ours(t, conn, handle)) {                                  /* the supported-command list: one RemoteCommandID per byte (TMG25) */
-    t->claimed++; t->rcnt.notifies++;
+    t->claimed++; t->rcnt.notifies++; notify_group(t, s);
     if (data && !__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) {
       uint32_t mask = TMA_RC_KNOWN;
       for (uint16_t i = 0; i < len; i++) if (data[i] <= TMQ_RC_LAST) mask |= 1u << data[i];   /* reserved IDs are ignored */
@@ -320,11 +327,17 @@ int tma_on_notify(TMAState *t, const TMAStock *s, void *conn, uint16_t handle, c
     return TMA_CLAIM;
   }
   if (!ours_conn(t, conn) || !t->eu || handle != t->eu) return TMA_PASS;
-  t->claimed++; t->cnt.notifies++;
+  t->claimed++; t->cnt.notifies++; notify_group(t, s);
+  /* By the raw EntityID and AttributeID, before the drop filter, so the kinds add up to at most TMC_W_NOTIFIES. */
+  bool track = data && len >= 2 && data[0] == 2, player = data && len >= 2 && data[0] == 0 && data[1] == 1;
+  if (track) t->cnt.eu_track++; else if (player) t->cnt.eu_player++;
   if (t->phase == TMA_STOPPED || __atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) || !data) { t->cnt.notify_dropped++; return TMA_CLAIM; }   /* drop filter */
   TMPSnapshot next = t->snap;
   uint32_t now=s->now_ms(t->stock_ctx);
   unsigned r = tmp_apply(&next, data, len, now);
+  /* Applied and nothing a phone would show changed: the same track, or the same state, rate and player (only elapsed moved). */
+  if (r == TMP_TRACK && next.track_generation == t->snap.track_generation) t->cnt.eu_track_same++;
+  if (r == TMP_STATE && next.have_state == t->snap.have_state && next.play == t->snap.play && next.rate100 == t->snap.rate100) t->cnt.eu_player_same++;
   if (r == TMP_BAD) {
     t->parse_errors++;
     t->cnt.bad_last=tmp_reject_code(data,len);
@@ -372,6 +385,7 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
     t->cnt.adoptions++;
   }
   if (conn != t->conn) { settle(t, s); return; }
+  if (kind == TMA_W_NOTIFY) t->cnt.ancs_notifies++; else if (kind == TMA_W_WRITE) t->cnt.ancs_writes++;   /* the wake-up measurement */
   /* C1 evidence: events the AP service delivers only for a discovered link. */
   if (((kind == TMA_W_SUBSCRIBE && status == 0) || kind == TMA_W_NOTIFY ||
        (kind == TMA_W_DISCOVER && was_completion && t->ancs_was_busy && busy == 0)) && !t->evidence) {

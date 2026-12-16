@@ -18,6 +18,7 @@ extern bool nav_bonded(void *);
 extern int nav_connection(unsigned), tdp_rnlink_send(unsigned, const uint8_t *, unsigned, void *);
 extern void native_log(unsigned, unsigned, unsigned, unsigned, const char *, ...);
 extern void tm_feedback_remote(unsigned);   /* music-runtime-v1/music_service.h: the Music page's feedback (TMG25) */
+extern bool focus_screen_on(void);          /* link.ld: 1 unless stock's screen-off flag is set; the lock tick reads it too */
 #include "media_files.inc"
 
 #define MEDIA_MAGIC 0x544d4431u   /* "TMD1" */
@@ -34,6 +35,11 @@ struct TMedia {
     uint8_t install, anchor;
     uint32_t guard_ms, install_ms, ready_ms, fail_ms, seen_ready, sent[5], send_fails, snapshot_busy, reads;
     uint32_t rc_refused;              /* TMG25: remote commands this thread answered without a post (not ready, unsupported, busy, an older id, a failed post) or took back stale */
+    /* The wake-up measurement (TMC_W_UPLINK to TMC_W_DARK_MS): ticks that sent a TMN1 record; of those over BLE (have_up,
+     * last_up_ms too) the ones after TMC_LINK_IDLE_MS of quiet and the union of the idle windows after them; and the lock
+     * ticks that saw the screen off with the time between them. */
+    uint32_t up_ticks, up_wakes, up_fast_ms, last_up_ms, off_ticks, off_ms, last_tick_ms;
+    uint8_t have_up, last_off;
   } cnt;
   /* TMG25 remote commands (TMQ1 op 3), LVGL thread only: the command in flight (one at a time) and the last reply, which a
    * retry of the same request gets again instead of a second command. late: the last posted command was answered
@@ -76,9 +82,25 @@ static void try_install(TMedia *m, bool anchor_present) {
   native_log(1, 0, 0, 0, "[TurboMedia] install=%u ms=%u", ok, stream_tick());
 }
 
+/* The wake-up measurement: a tick that sent at least one TMN1 record. A send TMC_LINK_IDLE_MS or more after the previous one
+ * (or the first) opens a whole window; a closer one extends the open window by the gap. Their sum is the windows' union.
+ * With iAP2 up stock has sent it over Bluetooth Classic, and the BLE link's idle timer did not restart: a tick, no window. */
+static void uplink_burst(TMedia *m, uint32_t now) {
+  m->cnt.up_ticks++;
+  if (nav_connection(TIO_STOCK_LINK_IAP2)) return;
+  uint32_t gap = now - m->cnt.last_up_ms;
+  if (!m->cnt.have_up || gap >= TMC_LINK_IDLE_MS) { m->cnt.up_wakes++; m->cnt.up_fast_ms += TMC_LINK_IDLE_MS; }
+  else m->cnt.up_fast_ms += gap;
+  m->cnt.have_up = 1; m->cnt.last_up_ms = now;
+}
+
 void media_tick(TMedia *m, bool anchor_present) {
   if (!m || m->magic != MEDIA_MAGIC) return;
   uint32_t now = stream_tick();
+  /* The wake-up measurement, before any return: does the lock tick keep running while the screen is off, and how often. */
+  { bool off = !focus_screen_on();
+    if (off) { m->cnt.off_ticks++; if (m->cnt.last_off) m->cnt.off_ms += now - m->cnt.last_tick_ms; }
+    m->cnt.last_off = off; m->cnt.last_tick_ms = now; }
   m->cnt.anchor = anchor_present;                     /* before any return: a displaced anchor that holds back install shows */
   if (!m->guard_seen) {
     if (!tb_guard_on()) return;                       /* LVGL thread only (C3); true only after the mark is written */
@@ -99,6 +121,7 @@ void media_tick(TMedia *m, bool anchor_present) {
   if (up && !m->was_linked) tmu_query(&m->up);        /* a new link: the phone cleared its feed, so send the whole set again */
   m->was_linked = up;
   if (!up) return;
+  bool burst = false;
   for (unsigned k = 0; k < TMU_PER_TICK; k++) {
     TMPSnapshot snap; bool stopped; TMNRecord r; uint8_t raw[32], pb[128];
     if (!tma_read(&m->ams, &snap, &stopped)) { m->cnt.snapshot_busy++; return; }   /* a write in progress: next tick */
@@ -107,7 +130,10 @@ void media_tick(TMedia *m, bool anchor_present) {
     if (n) {
       /* Stock returns the u16 sequence id (0 included) on success and a negative errno on failure (DEVICE-RESULT-1). */
       if (tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, pb, (unsigned)n, NULL) < 0) m->cnt.send_fails++;
-      else if (r.kind >= TMN_STATE && r.kind <= TMN_TRACK) m->cnt.sent[r.kind - TMN_STATE]++;
+      else {
+        if (!burst) { burst = true; uplink_burst(m, now); }      /* once per tick: the records of one tick go out together */
+        if (r.kind >= TMN_STATE && r.kind <= TMN_TRACK) m->cnt.sent[r.kind - TMN_STATE]++;
+      }
     }
   }
 }
@@ -179,6 +205,14 @@ static uint32_t counter(const TMedia *m, unsigned w) {
   case TMC_W_RC_LIST: { uint32_t l = __atomic_load_n(&a->rc_list, __ATOMIC_ACQUIRE); return (l & 0xffffu) | (l >> 31) << 16 | sat8(a->rcnt.notifies) << 24; }
   case TMC_W_RC_COUNTS: return b4(sat8(a->xcnt.writes), sat8(a->rcnt.completions), sat8(a->xcnt.refused + m->cnt.rc_refused), sat8(a->rcnt.errors));
   case TMC_W_RC_LAST: return b4(a->rcnt.last_status, sat8(a->xcnt.handoff_ms), 0, 0) | delta16(a->xcnt.write_ms, a->rcnt.done_ms) << 16;
+  case TMC_W_EU_KINDS: return sat16(a->cnt.eu_track) | sat16(a->cnt.eu_player) << 16;
+  case TMC_W_EU_SAME: return sat16(a->cnt.eu_track_same) | sat16(a->cnt.eu_player_same) << 16;
+  case TMC_W_EU_GROUPS: return a->cnt.eu_groups;
+  case TMC_W_ANCS_EVENTS: return sat16(a->cnt.ancs_notifies) | sat16(a->cnt.ancs_writes) << 16;
+  case TMC_W_UPLINK: return sat16(m->cnt.up_ticks) | sat16(m->cnt.up_wakes) << 16;
+  case TMC_W_UPLINK_FAST_MS: return m->cnt.up_fast_ms;
+  case TMC_W_DARK_TICKS: return m->cnt.off_ticks;
+  case TMC_W_DARK_MS: return m->cnt.off_ms;
   case TMC_W_SEARCH_PASSED: return b4(a->cnt.search_passed > 0xffffu ? 0xffu : a->cnt.search_passed, a->cnt.search_passed > 0xffffu ? 0xffu : a->cnt.search_passed >> 8,
                                          a->cnt.pre_busy > 255u ? 255u : a->cnt.pre_busy, a->cnt.pre_status);   /* 16 | 8 | 8, counts saturate */
   default: return 0;
