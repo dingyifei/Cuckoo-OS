@@ -34,7 +34,7 @@ FOUNDATION_EXPORT NSString *const TIOHubPageDeveloper;   /* @"developer" */
 /* The base rows (no host profile: the UI preview, the Mac tests, an unsupported app). */
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubCatalog(void);
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubSections(NSString *page);
-/* Rows for a host profile (TIOHostProfile()). The download-only profile "ios1021-download" gets only the stock firmware
+/* Rows for a host profile (TIOHostProfile()). A download-only profile ("ios1021-download", "ios1037-download") gets only the stock firmware
  * export and the language row (and the wire log row in a TIO_WIRE_LOG build), as one plain list on the root page: no TMG
  * flash wizard, no feature rows, no other page. The full profile "ios1021" gets TIOHubCatalog() plus the firmware export
  * row under Developer > Tools. Any other value gets TIOHubCatalog(). */

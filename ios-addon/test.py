@@ -700,8 +700,9 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         'stock-teleprompter':'3015ec9140ef4b2dfc2c0cfd31b789edede310ea38917c9247c6bcca58e968e7',
     }
     # flash_on_for: per flag set, whether the flash path is compiled in on the tested host (default: the download-only host's).
-    # host_named: the log must name the 1.0.21 host (the teleprompter test prints no host name).
-    def guard_group(name,argv,want,test_file='tests/DownloadOnlyGuardTests.m',extra_seams=None,flash_on_for=None,host_named=True):
+    # host_name: the app version the log must name (None: the teleprompter test prints no host name).
+    # host_defines: the fixture's host, for a host other than 1.0.21.
+    def guard_group(name,argv,want,test_file='tests/DownloadOnlyGuardTests.m',extra_seams=None,flash_on_for=None,host_name='1.0.21',host_defines=()):
         # Plans one job per flag set and a last job that compares the sweeps; call it inside collect(name).
         seams={**flash_seams,'TIOHostMainImage()':'TMG4MainImage()',**(extra_seams or {})}
         flash=adapted_policy(name+'-policy.m','ExperimentalOTAFlash.m',seams)
@@ -715,13 +716,13 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                 if config=='full' and not present or config=='noflags' and present:raise RuntimeError('guard flag set '+config+': '+flag)
             binary=name+'-'+config
             def one(config=config,binary=binary,defines=defines,sources=sources,flash_on=flash_on):
-                run(binary,[build(binary,flags+[P/test_file,P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',P/'DownloadOnlySafety.m',flash,feed,*sources,'-lz',*defines]),*argv])
+                run(binary,[build(binary,flags+[P/test_file,P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',P/'DownloadOnlySafety.m',flash,feed,*sources,'-lz',*defines,*host_defines]),*argv])
                 log=(out/(binary+'.log')).read_text()
                 if 'PASS' not in log:raise RuntimeError(binary+' did not report PASS')
                 sweeps[config]=re.search(r'sweep=([0-9a-f]{64})',log).group(1)
                 if ('flash build on' in log)!=(flash_on if flash_on_for is None else flash_on_for[config]):raise RuntimeError(binary+': unexpected flash build state')
                 if ('wirelog harness: ' in log)!=('-DTIO_WIRE_LOG=1' in defines):raise RuntimeError(binary+': wire log harness state does not match the build')
-                if host_named and ' 1.0.21 ' not in log:raise RuntimeError(binary+': the log does not name the 1.0.21 host')
+                if host_name and ' '+host_name+' ' not in log:raise RuntimeError(binary+': the log does not name the '+host_name+' host')
             configs.append(job(binary,one))
         def compare():
             if len(set(sweeps.values()))!=1:raise RuntimeError(name+': refusal differs between flag sets '+repr(sweeps))
@@ -734,12 +735,18 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     if selected('ios1021-download-guard'):
         with collect('ios1021-download-guard'):guard_group('ios1021-download-guard',[],GUARD_SWEEPS['download-only'])
     else:skip('ios1021-download-guard',unselected('ios1021-download-guard'))
+    # RayNeo AI 1.0.37/557: the same refusal, the same pinned sweep. The group also holds the full 1.0.37 marker to it:
+    # until that host has its own flash gate, a marked build is download-only too.
+    seen.add('ios1037-download-guard')
+    if selected('ios1037-download-guard'):
+        with collect('ios1037-download-guard'):guard_group('ios1037-download-guard',[],GUARD_SWEEPS['download-only'],host_name='1.0.37',host_defines=('-DTDH_HOST_1037=1',))
+    else:skip('ios1037-download-guard',unselected('ios1037-download-guard'))
     # D5: the stock teleprompter sendFile allow-list, same unchanged policy and the same flag sets.
     seen.add('stock-teleprompter')
     if selected('stock-teleprompter'):
         # R3: the test sets the OTA gate stage through this seam.
         stage_seam={'static NSUInteger GateStage(void){return ':'NSUInteger TMG4StageOverride(void);\nstatic NSUInteger GateStage(void){if(TMG4StageOverride()!=NSUIntegerMax)return TMG4StageOverride();return '}
-        with collect('stock-teleprompter'):guard_group('stock-teleprompter',[],GUARD_SWEEPS['stock-teleprompter'],'tests/StockTeleprompterSendTests.m',stage_seam,host_named=False)
+        with collect('stock-teleprompter'):guard_group('stock-teleprompter',[],GUARD_SWEEPS['stock-teleprompter'],'tests/StockTeleprompterSendTests.m',stage_seam,host_name=None)
     else:skip('stock-teleprompter',unselected('stock-teleprompter'))
     # Full 1.0.21 host (ios1021, C20 onward): every business-9 frame goes through the one flash gate in every
     # flag set, and at stage 0 its sweep is one pinned digest. With --app1021 the guard test checks the real

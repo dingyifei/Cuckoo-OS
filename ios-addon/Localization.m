@@ -882,6 +882,7 @@ static const TIOStringRow Rows[]={
     {"fwexport.hashing","Computing SHA-256 and MD5…","正在计算 SHA-256 和 MD5…"},
     {"fwexport.host","Host: %@","宿主：%@"},
     {"fwexport.host.download","RayNeo AI 1.0.21 (1) · download only","RayNeo AI 1.0.21 (1) · 仅下载"},
+    {"fwexport.host.download1037","RayNeo AI 1.0.37 (557) · download only","RayNeo AI 1.0.37 (557) · 仅下载"},
     {"fwexport.host.full","RayNeo AI 1.0.21 (1) · full","RayNeo AI 1.0.21 (1) · 完整版"},
     {"fwexport.banner.authorized","A TMG flash is authorized on this install. Start installs from the TMG wizard only.","本机已授权一次 TMG 刷写。只从 TMG 向导开始安装。"},
     {"fwexport.guard.authorized","Flash authorized: the TMG wizard decides","已授权刷写：由 TMG 向导决定"},

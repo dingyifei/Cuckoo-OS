@@ -44,7 +44,7 @@ The measurement hold came with C28 and TMG19 and is in Battery lab: "Measurement
 
 The page Cuckoo › Glasses › Glasses lock came with C24. Its state card locks and unlocks the glasses ("Lock now", "Unlock glasses"), and one group holds "Lock with PIN", the two lock times ("After folding", "When idle"), "Stay unlocked while worn" (on glasses that report head motion) and "Change PIN". The page talks to the lock in the firmware (TMG15 and later); on glasses without it, the page says so and sends nothing more. What the lock does is described in [firmware/README.md](../firmware/README.md) and [docs/lock-design.md](../docs/lock-design.md).
 
-The addon knows only RayNeo AI 1.0.21 (1). An older RayNeo app (1.0.2 to 1.0.11) gets no profile, no features and no flashing, and the packager refuses to build for it. The download-only build (`--host 1021`, profile `ios1021-download`) carries no firmware and cannot flash.
+The addon runs its features only on RayNeo AI 1.0.21 (1). It also recognizes 1.0.37 (557), as download-only: no features, no flashing, and no package is built for it. An older RayNeo app (1.0.2 to 1.0.11) gets no profile, no features and no flashing, and the packager refuses to build for it. The download-only build (`--host 1021`, profile `ios1021-download`) carries no firmware and cannot flash.
 
 The packager accepts only this stock 1.0.21 (1) input:
 

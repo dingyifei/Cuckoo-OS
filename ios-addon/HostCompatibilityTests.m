@@ -50,9 +50,38 @@ int main(void){@autoreleasepool{
             assert(!TIOHostDownloadOnlyImageMatches((const void *)&image,info));assert(!TIOHostFullExpectedUUID(info));assert(!TIOHostDownloadOnlyUUID(info));
         }
     }
+    // 1.0.37/557: download-only without its own marker, the full profile "ios1037" only with the exact marker. The two
+    // full hosts answer the OTA checks; features stay on the marked 1.0.21 image alone.
+    NSString *const U21=@"74DA0780-DCF0-384F-9E84-1AC12F56CDF5",*const U37=@"539482CD-EB3C-3A17-B4F2-620F527DF8A0";
+    NSUInteger full21=0,full37=0,features=0,cases=0;
+    for(NSString *uuid in @[U21,U37,@"539482CD-EB3C-3A17-B4F2-620F527DF8A1",@"22724C97-2EF9-388D-8E6A-6E051855A555"])
+    for(id bundle in @[@"com.rayneo.venus.pub",@"example.other",NSNull.null])
+    for(NSString *version in @[@"1.0.21",@"1.0.37",@"1.0.36",@"1.0.38",@"1.0.22",@""])
+    for(id build in @[@"1",@1,@"557",@557,@"556",@"558",@"2",@""])
+    for(id marker in @[NSNull.null,@"ios1021",[@"ios1021" mutableCopy],@"ios1037",[@"ios1037" mutableCopy],@"ios1021-download",@"ios1037-download",@"IOS1037",@"ios1037 ",@" ios1037",
+            @"ios1037-full",@"ios1036",@"ios1038",@"ios103",@"",@1037,@[@"ios1037"]]){
+        [[[NSUUID alloc]initWithUUIDString:uuid] getUUIDBytes:image.c.uuid];const void *h=&image;
+        NSMutableDictionary *i=[@{@"CFBundleShortVersionString":version,@"CFBundleVersion":build} mutableCopy];
+        if(bundle!=NSNull.null)i[@"CFBundleIdentifier"]=bundle;
+        if(marker!=NSNull.null)i[@"TIOHostProfile"]=marker;
+        BOOL app=[bundle isEqual:@"com.rayneo.venus.pub"];
+        BOOL info21=app&&[version isEqual:@"1.0.21"]&&[[build description] isEqual:@"1"],info37=app&&[version isEqual:@"1.0.37"]&&[[build description] isEqual:@"557"];
+        BOOL is21=info21&&[uuid isEqual:U21],is37=info37&&[uuid isEqual:U37],m21=[marker isEqual:@"ios1021"],m37=[marker isEqual:@"ios1037"];
+        NSString *want=is21?(m21?@"ios1021":@"ios1021-download"):is37?(m37?@"ios1037":@"ios1037-download"):nil,*got=TIOHostProfileFor(h,i);
+        assert(want?[got isEqual:want]:!got);
+        assert(TIOHostProfileIsDownloadOnly(got)==((is21&&!m21)||(is37&&!m37)));
+        assert(TIOHostFullImageMatches(h,i)==((is21&&m21)||(is37&&m37)));
+        assert(TIOHostFeatureImageMatches(h,i)==(is21&&m21));
+        NSString *feature=TIOHostFeatureExpectedUUID(i);assert(info21&&m21?[feature isEqual:U21]:!feature);
+        full21+=is21&&m21;full37+=is37&&m37;features+=TIOHostFeatureImageMatches(h,i);cases++;
+    }
+    // Both spellings of the build (string, number) and of the marker (constant, mutable) reach each full host.
+    assert(full21==4&&full37==4&&features==4&&cases==4*3*6*8*17);
+    assert(!TIOHostProfileIsDownloadOnly(nil)&&!TIOHostProfileIsDownloadOnly(@1)&&!TIOHostProfileIsDownloadOnly(@"ios1021")&&!TIOHostProfileIsDownloadOnly(@"ios1037"));
+    assert([TIOHostDownloadOnlyProfile(n) isEqual:@"ios1021-download"]&&[TIOHostDownloadOnlyProfile(@{}) isEqual:@"ios1021-download"]);
     // A build that is not the RayNeo app (the UI preview, the Mac tests) has no host profile either.
     [[[NSUUID alloc]initWithUUIDString:@"74DA0780-DCF0-384F-9E84-1AC12F56CDF5"] getUUIDBytes:image.c.uuid];
     NSDictionary *preview=@{@"CFBundleIdentifier":@"example.preview",@"CFBundleShortVersionString":@"1.0",@"CFBundleVersion":@"1"};
     assert(!TIOHostProfileFor((const void *)&image,preview));assert(!TIOHostFullImageMatches((const void *)&image,preview));
-    puts("PASS host version/build/UUID guards; 1.0.21/1 download-only profile exact; the full profile only on its exact marker and image; older releases and other apps match nothing");
+    puts("PASS host version/build/UUID guards; 1.0.21/1 and 1.0.37/557 download-only profiles exact; each full profile only on its exact marker and image; features on the full 1.0.21 host only; older releases and other apps match nothing");
 }}

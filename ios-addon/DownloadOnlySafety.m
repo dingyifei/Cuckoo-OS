@@ -1,4 +1,5 @@
 #import "DownloadOnlySafety.h"
+#import "HostCompatibility.h"
 
 static BOOL Signature(Method m,NSUInteger n){
     if(!m||method_getNumberOfArguments(m)!=n)return NO;
@@ -14,7 +15,7 @@ NSString *TIOChannelHookTargetFailure(Class bridge,Class engine){
     return nil;
 }
 BOOL TIODownloadOnlyGuardActiveFor(NSString *profile,BOOL hookInstalled,BOOL transportHookReady){
-    return [profile isEqual:@"ios1021-download"]&&hookInstalled&&transportHookReady;
+    return TIOHostProfileIsDownloadOnly(profile)&&hookInstalled&&transportHookReady;
 }
 static NSString *Unprivate(NSString *p){return [p hasPrefix:@"/private/"]?[p substringFromIndex:8]:p;}
 BOOL TIOChannelResultImageIsStock(NSString *imagePath,NSString *addonImagePath,NSString *bundlePath){

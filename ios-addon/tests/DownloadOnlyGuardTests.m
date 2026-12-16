@@ -153,16 +153,25 @@ static void AutoUpdateAgrees(void){
         @{@"a_ota_firmware_auto_update":@NO,@"b_ota_firmware_auto_update":@YES},@{@"a_ota_firmware_auto_update":@NO,@"b_ota_firmware_auto_update":@"false"},@{@"other":@YES}];
     for(NSDictionary *p in cases)assert((TIOAutoUpdateReadingFor(p)==TIOAutoUpdateReadingOff)==TIOOTAAutoUpdateDisabled(p));
 }
-// The download-only host: the 1.0.21/1 image with the packager's marker "ios1021-download".
-// test.py compares the sweep with its pinned digest.
+// The download-only host: the 1.0.21/1 image with the packager's marker "ios1021-download", or with
+// -DTDH_HOST_1037=1 the 1.0.37/557 image with "ios1037-download". test.py compares both sweeps with one pinned digest.
+#if TDH_HOST_1037
+#define TDH_NAME "1.0.37"
+#define TDH_VERSION @"1.0.37"
+#define TDH_BUILD @"557"
+#define TDH_UUID @"539482CD-EB3C-3A17-B4F2-620F527DF8A0"
+#define TDH_MARKER @"ios1037-download"
+#else
 #define TDH_NAME "1.0.21"
 #define TDH_VERSION @"1.0.21"
 #define TDH_BUILD @"1"
 #define TDH_UUID @"74DA0780-DCF0-384F-9E84-1AC12F56CDF5"
+#define TDH_MARKER @"ios1021-download"
+#endif
 int main(int argc,char **argv){@autoreleasepool{
     assert(argc==1||argc==3);
     Home=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
-    NSDictionary *d=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":TDH_VERSION,@"CFBundleVersion":TDH_BUILD,@"TIOHostProfile":@"ios1021-download"};
+    NSDictionary *d=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":TDH_VERSION,@"CFBundleVersion":TDH_BUILD,@"TIOHostProfile":TDH_MARKER};
     Image=FakeImage(TDH_UUID);
     NSData *runner=nil;
     if(argc==3){
@@ -170,11 +179,11 @@ int main(int argc,char **argv){@autoreleasepool{
         assert([real[@"CFBundleShortVersionString"] isEqual:TDH_VERSION]&&[real[@"CFBundleVersion"] isEqual:TDH_BUILD]);
         runner=[NSData dataWithContentsOfFile:@(argv[1]) options:NSDataReadingMappedIfSafe error:nil];assert(runner.length>4096);
         const struct mach_header *h=runner.bytes;
-        assert([TIOHostProfileFor(h,real) isEqual:@"ios1021-download"]);assert(TIOHostDownloadOnlyImageMatches(h,real));
+        assert([TIOHostProfileFor(h,real) isEqual:TDH_MARKER]);assert(TIOHostDownloadOnlyImageMatches(h,real));
         assert(!TIOHostFullImageMatches(h,real));assert(!TIOHostFullExpectedUUID(real));
         // The same image under another version and build (an older RayNeo AI release, say) has no profile at all.
         NSMutableDictionary *other=[real mutableCopy];other[@"CFBundleShortVersionString"]=@"1.0.7";other[@"CFBundleVersion"]=@"230";assert(!TIOHostProfileFor(h,other));
-        real[@"TIOHostProfile"]=@"ios1021-download";d=real; // what the packager adds
+        real[@"TIOHostProfile"]=TDH_MARKER;d=real; // what the packager adds
         Image=h;
     }
     Host=d;Prefs=@{@"fixture_ota_firmware_auto_update":@NO};
@@ -214,6 +223,18 @@ int main(int argc,char **argv){@autoreleasepool{
     Image=pinned;OnlyVersionQueryPasses();assert([Sweep() isEqual:sweep]);Host=d;
     assert(!Allowed(Frame(4,@{@"Mode":@4},nil),@"fixture-peer"));OnlyVersionQueryPasses();
     AutoUpdateAgrees();
+#if TDH_HOST_1037
+    // HOLD: the full 1.0.37 marker selects the same refusal until the 1.0.37 flash gate is written, on the pinned image
+    // and on an unknown one, with every other condition in place. So does the other host's marker on this image.
+    for(NSString *marker in @[@"ios1037",@"ios1021"])for(NSNumber *known in @[@YES,@NO]){
+        if(!known.boolValue&&[marker isEqual:@"ios1021"])continue; // that marker alone is the 1.0.21 gate's sign
+        NSMutableDictionary *m=[d mutableCopy];m[@"TIOHostProfile"]=marker;Host=m;Image=known.boolValue?pinned:FakeImage(@"00000000-0000-0000-0000-000000000001");
+        assert(!TIOOTAFullHost()&&!TIOOTAFlashProtected());OnlyVersionQueryPasses();assert([Sweep() isEqual:sweep]);Refused();
+        assert(!TIOHostFeatureImageMatches(Image,Host)&&!TIOHostFeatureExpectedUUID(Host));
+        NSError *held=nil;assert(!TIOBeginExperimentalOTAPreparation(&held)&&held);
+    }
+    Image=FakeImage(TFH_UUID); // the control below is the full 1.0.21 host
+#endif
     // Control: the harness does discriminate. The full host's markers on the same image select the
     // full host's flash gate at stage 0, not the download-only refusal: in every flag set the empty reads 1, 2
     // and 11 pass as well (no frame here carries the exact size query), so the sweep differs.

@@ -59,6 +59,9 @@ int main(void){@autoreleasepool{
     // The guard needs all three parts; no profile but the download-only one counts.
     for(NSString *profile in @[@"ios107",@"",@"ios1011",@"ios1011-download"])assert(!TIODownloadOnlyGuardActiveFor(profile,YES,YES));
     assert(!TIODownloadOnlyGuardActiveFor(nil,YES,YES));
+    // The 1.0.37 download-only profile reads the same; its full profile name does not.
+    assert(TIODownloadOnlyGuardActiveFor(@"ios1037-download",YES,YES)&&!TIODownloadOnlyGuardActiveFor(@"ios1037-download",YES,NO)&&!TIODownloadOnlyGuardActiveFor(@"ios1037-download",NO,YES));
+    assert(!TIODownloadOnlyGuardActiveFor(@"ios1037",YES,YES)&&!TIODownloadOnlyGuardActiveFor(@"ios1037-downloads",YES,YES));
     assert(!TIODownloadOnlyGuardActiveFor(@"ios1021-download",YES,NO));assert(!TIODownloadOnlyGuardActiveFor(@"ios1021-download",NO,YES));
     assert(![TIOFirmwareExportSafetyModel(@"ios1021-download",YES,NO,YES,off)[@"safe"] boolValue]);
     assert(![TIOFirmwareExportSafetyModel(nil,YES,YES,YES,off)[@"safe"] boolValue]);

@@ -17,7 +17,7 @@ BOOL TIOOTAFlashBuild(void);
 NSUInteger TIOOTAScopedSenderCount(void);
 BOOL TIOOTAFlashProtected(void);
 BOOL TIOOTAFlashBlockCall(id call);
-// Download-only 1.0.21/1 host: TIOOTAFlashBlockCall delegates to
+// Download-only host (1.0.21/1 or 1.0.37/557; a full 1.0.37 build counts as one for now): TIOOTAFlashBlockCall delegates to
 // TIOOTADownloadOnlyBlockCall there, whatever TIO_* flags the build has.
 FOUNDATION_EXPORT NSString *const TIOOTADownloadOnlyGuardMarker;
 BOOL TIOOTADownloadOnlyHost(void);

@@ -2609,6 +2609,7 @@
 {"key":"fwexport.hashing","en":"Computing SHA-256 and MD5…","zh":"正在计算 SHA-256 和 MD5…"}
 {"key":"fwexport.host","en":"Host: %@","zh":"宿主：%@"}
 {"key":"fwexport.host.download","en":"RayNeo AI 1.0.21 (1) · download only","zh":"RayNeo AI 1.0.21 (1) · 仅下载"}
+{"key":"fwexport.host.download1037","en":"RayNeo AI 1.0.37 (557) · download only","zh":"RayNeo AI 1.0.37 (557) · 仅下载"}
 {"key":"fwexport.host.unknown","en":"Not a supported download-only host","zh":"不是受支持的仅下载宿主"}
 {"key":"fwexport.rezip.failed","en":"Re-zip failed: %@","zh":"重新打包失败：%@"}
 {"key":"fwexport.rezip.message","en":"Cuckoo OS writes a new ZIP into its own folder and only reads RayNeo's files. The result is re-zipped, not the server's bytes, so its hash will differ from the server package.","zh":"咕咕OS 会在自己的目录中写入新的 ZIP，只读取官方文件。结果是重新打包的副本，不是服务器原始字节，哈希会与服务器固件包不同。"}

@@ -439,7 +439,7 @@ static void AlwaysOnHook(id self,SEL cmd,id value) {
 }
 
 // The download-only host keeps its one plain list on the root page: no tiles, no gear, no other page.
-static BOOL DownloadOnlyHub(void){return [TIOHostProfile() isEqual:@"ios1021-download"];}
+static BOOL DownloadOnlyHub(void){return TIOHostProfileIsDownloadOnly(TIOHostProfile());}
 // About Turbo: only what is about Turbo as a whole. Each other topic is behind the (i) of the page it is about, and the
 // build codes are under Developer › Feature codes.
 static NSString *AboutBody(void){return TIOText(@"hub.info.body");}
@@ -934,7 +934,7 @@ static NSInteger ModeBeforeTestReplies;
 #endif
     UIViewController *screen=nil;
     // The download-only host never shows the TMG flash wizard, even if a stale route asks for it.
-    if ([key isEqual:@"experimentalOTA"] && [TIOHostProfile() isEqual:@"ios1021-download"]) {TIONotice(self,TIOText(@"hub.row.experimentalOTA"),TIOText(@"fwexport.wizard.blocked"));return;}
+    if ([key isEqual:@"experimentalOTA"] && TIOHostProfileIsDownloadOnly(TIOHostProfile())) {TIONotice(self,TIOText(@"hub.row.experimentalOTA"),TIOText(@"fwexport.wizard.blocked"));return;}
     if ([key isEqual:@"firmwareExport"]) screen=TIOFirmwareExportController();
     else if ([key isEqual:@"experimentalOTA"]) screen=TIOExperimentalOTAController();
 #if TIO_MAPKIT_ENABLED
@@ -1137,17 +1137,17 @@ static BOOL Signature(Class cls,NSString *name,NSUInteger argc,const char *retur
 static const struct mach_header *MainImage(void) {return TIOHostMainImage();}
 // Feature hooks: the full 1.0.21/1 profile (packager marker TIOHostProfile=ios1021 on its pinned
 // image). Never the download-only build: the image without its exact marker does not match, and
-// neither does any other app version.
+// neither does any other app version, 1.0.37 included whatever its marker.
 static BOOL VersionMatches(void) {
     if(![NSBundle.mainBundle.bundleIdentifier isEqual:TargetBundle])return NO;
-    return TIOHostFullImageMatches(MainImage(),NSBundle.mainBundle.infoDictionary);
+    return TIOHostFeatureImageMatches(MainImage(),NSBundle.mainBundle.infoDictionary);
 }
 NSString *TIOHostProfile(void) {
     if(![NSBundle.mainBundle.bundleIdentifier isEqual:TargetBundle])return nil;
-    // Same test as the refusal (TIOOTADownloadOnlyHost): the pinned 1.0.21 image without its full
+    // Same test as the refusal (TIOOTADownloadOnlyHost): a pinned image without its full
     // marker OR the packager's download-only TIOHostProfile marker. Load, the hub catalog, the guard
     // row and the refusal must never disagree about the download-only host.
-    if(TIOOTADownloadOnlyHost())return @"ios1021-download";
+    if(TIOOTADownloadOnlyHost())return TIOHostDownloadOnlyProfile(NSBundle.mainBundle.infoDictionary);
     return TIOHostProfileFor(MainImage(),NSBundle.mainBundle.infoDictionary);
 }
 // The download-only host's only protection against an OTA session is the
@@ -1184,7 +1184,7 @@ __attribute__((constructor)) static void Load(void) {
             Prefs=[[NSUserDefaults alloc]initWithSuiteName:Domain];
             // The download-only host sends no addon-originated frame:
             // no language-flag push, no clench-lab restore.
-            BOOL downloadOnly=[TIOHostProfile() isEqual:@"ios1021-download"];
+            BOOL downloadOnly=TIOHostProfileIsDownloadOnly(TIOHostProfile());
             if(!downloadOnly)TIOLanguageFlagStart();
             if(!downloadOnly)TIOMediaStart();
             if(!downloadOnly)TIOGlassesLockStart();
@@ -1251,7 +1251,7 @@ __attribute__((constructor)) static void Load(void) {
             // The hook appends "stockTraffic=1; first stock call ..." to this file when a stock rayneonet call first passes it.
             // The image and the packager's marker should agree; say so when only one selects the download-only host.
             NSString *imageProfile=TIOHostProfileFor(MainImage(),NSBundle.mainBundle.infoDictionary),*markerProfile=NSBundle.mainBundle.infoDictionary[@"TIOHostProfile"];
-            if(downloadOnly&&!([imageProfile isEqual:@"ios1021-download"]&&[markerProfile isEqual:@"ios1021-download"]))[loadInfo appendFormat:@"HOST PROFILE MISMATCH: image=%@; marker=%@; treated as download-only\n",imageProfile?:@"none",[markerProfile isKindOfClass:NSString.class]?markerProfile:@"none"];
+            if(downloadOnly&&!(imageProfile&&[imageProfile isEqual:markerProfile]))[loadInfo appendFormat:@"HOST PROFILE MISMATCH: image=%@; marker=%@; treated as download-only\n",imageProfile?:@"none",[markerProfile isKindOfClass:NSString.class]?markerProfile:@"none"];
             // A failed hook on the download-only host leaves the stock OTA path unguarded: say so.
             if(downloadOnly&&!TIOGlassesChannelHookInstalled())[loadInfo appendFormat:@"DOWNLOAD-ONLY GUARD NOT ACTIVE: rayneonet hook install failed (%@); do not open the firmware page\n",TIOGlassesChannelHookFailure()];
             if(TIOOTAFullHost()&&!TIOGlassesChannelHookInstalled())[loadInfo appendFormat:@"FLASH GATE NOT ACTIVE: rayneonet hook install failed (%@); do not open the firmware page\n",TIOGlassesChannelHookFailure()];

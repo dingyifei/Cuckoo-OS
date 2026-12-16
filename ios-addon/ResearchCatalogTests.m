@@ -175,10 +175,9 @@ static void CheckAccounting(NSString *profile, BOOL fullHost) {
     for (NSString *key in removed) assert(![now containsObject:key]);
 }
 
-static void CheckDownloadOnly(void) {
+static void CheckDownloadOnly(NSString *profile) {
     // Unchanged from before: the export and the language row, and the passive wire log in a wire log build, as one
     // plain list on the root page; no TMG wizard, no feature row and no other page.
-    NSString *profile = @"ios1021-download";
     NSArray<NSDictionary *> *download = TIOHubCatalogForProfile(profile);
 #if TIO_WIRE_LOG
     NSArray *keys = @[@"firmwareExport",@"language",@"wireLog"];
@@ -341,7 +340,7 @@ int main(void) {
         NSMutableArray *withoutExport = [TIOHubCatalogForProfile(@"ios1021") mutableCopy];
         [withoutExport removeObject:RowForKey(withoutExport, @"firmwareExport")];
         assert([withoutExport isEqual:catalog]);
-        CheckDownloadOnly();
+        CheckDownloadOnly(@"ios1021-download");CheckDownloadOnly(@"ios1037-download");
         // The Display page went with its row: it had no control, so no page is left to title.
         assert([TIOTextForLanguage(@"hub.row.brightness", @"en") isEqualToString:@"hub.row.brightness"]);
         CheckTitles(catalog, 28);CheckTitles(TIOHubCatalogForProfile(@"ios1021"), 28);

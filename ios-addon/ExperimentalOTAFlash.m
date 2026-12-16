@@ -328,6 +328,8 @@ BOOL TIOOTAFlashProtected(void){
 #if TARGET_OS_IPHONE && TIO_DISPLAY_FLASH
     if(!TIOOTAHostMatches(NSBundle.mainBundle.infoDictionary))return NO;
 #endif
+    // A download-only host, the held 1.0.37 full host included, has no flash path: the feed offers nothing there.
+    if(TIOOTADownloadOnlyHost())return NO;
     return TIOOTAFlashBuild()&&[TIOOTAGuardStatus()[@"transportHookReady"] boolValue];
 }
 BOOL TIOOTAFlashDisableAutoUpdate(void){
@@ -343,13 +345,17 @@ BOOL TIOOTAFlashDisableAutoUpdate(void){
     [p synchronize];return YES;
 }
 static id Get(id obj,NSString *key){@try{return [obj valueForKey:key];}@catch(NSException *e){return nil;}}
-// Download-only 1.0.21/1 host (G1). The refusal below is compiled in every
+// Download-only host, 1.0.21/1 or 1.0.37/557 (G1). The refusal below is compiled in every
 // build and depends on no TIO_* flag.
 NSString *const TIOOTADownloadOnlyGuardMarker=@"ota guard=DOWNLOAD-ONLY-GUARD-03; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed; business 9 refused except the empty version query";
 BOOL TIOOTADownloadOnlyHost(void){
     NSDictionary *info=NSBundle.mainBundle.infoDictionary;
+    NSString *profile=TIOHostProfileFor(TIOHostMainImage(),info);id marker=info[@"TIOHostProfile"];
+    // HOLD (C40): the full 1.0.37 host is download-only too, by its image or by its marker alone, until its own flash
+    // gate is written and reviewed. Take this line out only together with that gate (TIOOTAFullHost).
+    if([profile isEqual:TIO_HOST_PROFILE_1037_FULL]||[marker isEqual:TIO_HOST_PROFILE_1037_FULL])return YES;
     // The packager's marker alone also counts: refusing more is the safe side.
-    return [TIOHostProfileFor(TIOHostMainImage(),info) isEqual:@"ios1021-download"]||[info[@"TIOHostProfile"] isEqual:@"ios1021-download"];
+    return TIOHostProfileIsDownloadOnly(profile)||TIOHostProfileIsDownloadOnly(marker);
 }
 // teleprompter (may be NULL) receives the checked snapshot when the call passes as the stock teleprompter send.
 static BOOL DownloadOnlyBlock(id call,NSDictionary **teleprompter){

@@ -1,6 +1,7 @@
 #import "ResearchCatalog.h"
 #import "TIOLanguage.h"
 #import "FirmwarePins.h"
+#import "HostCompatibility.h"
 
 NSString *const TIOHubPageHome=@"";
 NSString *const TIOHubPageGlasses=@"glasses";
@@ -108,7 +109,7 @@ static NSDictionary *RowDictionary(const TIOHubRowDefinition *row, NSString *pag
     return @{@"key":row->key, @"title":title, @"icon":row->icon, @"tint":@(row->tint), @"page":page, @"group":@(group), @"code":code};
 }
 
-// The firmware export row exists only on the 1.0.21 hosts. On the download-only host it and the language row are the
+// The firmware export row exists only on the known hosts. On the download-only host (1.0.21 or 1.0.37) it and the language row are the
 // whole root list, plus the wire log row when the build has it (TIO_WIRE_LOG=1): the recorder is passive and only reads
 // the channel. That host gets no other row and no other page: no TMG flash wizard, no feature rows. The full host
 // ("ios1021") gets every row, the export row under Developer > Tools. Everything else (no profile: the UI preview, the
@@ -132,7 +133,7 @@ NSString *TIOHubTileTitle(NSDictionary *row) {
 }
 
 NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *profile) {
-    BOOL downloadOnly = [profile isEqualToString:@"ios1021-download"];
+    BOOL downloadOnly = TIOHostProfileIsDownloadOnly(profile);
     BOOL fullHost = [profile isEqualToString:@"ios1021"];
     NSUInteger count = sizeof(Rows)/sizeof(Rows[0]);
     NSMutableArray<NSDictionary *> *catalog = [NSMutableArray arrayWithCapacity:count];

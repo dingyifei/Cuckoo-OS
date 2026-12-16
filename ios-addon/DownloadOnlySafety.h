@@ -1,7 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 
-// Pure safety state for the download-only 1.0.21/1 host. Foundation and the
+// Pure safety state for the download-only host (1.0.21/1 or 1.0.37/557). Foundation and the
 // Objective-C runtime only, so the host tests link it without UIKit or Addon.m.
 NS_ASSUME_NONNULL_BEGIN
 

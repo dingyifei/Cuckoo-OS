@@ -230,7 +230,7 @@
     "tests/DownloadOnlyGuardTests.m": {
       "status": "run",
       "group": "ios1021-download-guard",
-      "note": "Download-only 1.0.21/1 host (ios1021-download, C19 onward): every business-9 frame but the empty version query is refused, built in five TIO_* flag sets (full, flash, none, and full and none with the wire log recording every guard call through tests/WireLogGuardHarness.h) that must print the same sweep digest, equal to the digest pinned in test.py. The full host's marker on the same image is the control (the full host's gate at stage 0, whose sweep differs). With --app1021 it also runs as ios1021-host against the real 1.0.21 Runner."
+      "note": "Download-only 1.0.21/1 host (ios1021-download, C19 onward): every business-9 frame but the empty version query is refused, built in five TIO_* flag sets (full, flash, none, and full and none with the wire log recording every guard call through tests/WireLogGuardHarness.h) that must print the same sweep digest, equal to the digest pinned in test.py. The full host's marker on the same image is the control (the full host's gate at stage 0, whose sweep differs). With --app1021 it also runs as ios1021-host against the real 1.0.21 Runner. Built with -DTDH_HOST_1037=1 it runs as ios1037-download-guard (RayNeo AI 1.0.37/557, unmarked or with the marker ios1037) and must print the same digest."
     },
     "tests/FullHostGuardTests.m": {
       "status": "run",

@@ -11,10 +11,17 @@ const uuid1021='74da0780dcf0384f9e841ac12f56cdf5';
 const old107={info:{...info,CFBundleShortVersionString:'1.0.7',CFBundleVersion:'230'},uuid:'410defdbf93739eaacf2f616abff9d0b'};
 const old1011={info:{...info,CFBundleShortVersionString:'1.0.11',CFBundleVersion:'259'},uuid:'22724c972ef9388d8e6a6e051855a555'};
 const options={app:'/example/Runner.app',addon:'/example/addon.dylib',profile:'/example/profile.mobileprovision',out:'/example/new-ios1021-package',identity:'A'.repeat(40),device:'TEST-DEVICE-01',bundle:'com.rayneo.venus.pub',firmware:'/example/TMG12.zip','stock-firmware':'/example/stock.zip',host:'ios1021'};
-test('exact version, build and UUID of the one inspected host; mismatches and old hosts rejected',()=>{
+test('exact version, build and UUID of the inspected hosts; mismatches and old hosts rejected',()=>{
  assert.ok(inspectedHost(info,uuid1021));
  assert.equal(inspectedHost({...info,CFBundleVersion:'2'},uuid1021),null);
  assert.equal(inspectedHost(info,old1011.uuid),null);
+ // 1.0.37/557 is known as download-only; neither host's image passes under the other's version or build.
+ const info1037={...info,CFBundleShortVersionString:'1.0.37',CFBundleVersion:'557'},uuid1037='539482cdeb3c3a17b4f2620f527df8a0',h=inspectedHost(info1037,uuid1037);
+ assert.equal(h.profile,'ios1037-download');assert.equal(h.downloadOnly,true);assert.equal(h.staleSignature,true);
+ assert.equal(inspectedHost(info,uuid1037),null);assert.equal(inspectedHost(info1037,uuid1021),null);
+ for(const bad of [{CFBundleVersion:'556'},{CFBundleVersion:'558'},{CFBundleShortVersionString:'1.0.36'},{CFBundleIdentifier:'example.other'},{CFBundleExecutable:'Other'}])assert.equal(inspectedHost({...info1037,...bad},uuid1037),null);
+ const nat=fs.readFileSync(new URL('./HostCompatibility.h',import.meta.url),'utf8').match(/"1\.0\.37"\]&&\[build isEqual:@"557"\]\)return @"([0-9A-F-]{36})"/);
+ assert.ok(nat);assert.equal(nat[1].replaceAll('-','').toLowerCase(),uuid1037);
  // An old real host (1.0.2 to 1.0.11) is unknown now, so macho-embed refuses it like any unsupported app.
  for(const old of [old107,old1011,{info:{...info,CFBundleShortVersionString:'1.0.5',CFBundleVersion:'201'},uuid:'748fd301da603095a2449bd0558faca5'}])assert.equal(inspectedHost(old.info,old.uuid),null);
 });
@@ -262,6 +269,23 @@ test('host profile table: the two 1.0.21 rows only; ios1021-download has no rout
  assert.equal(h.profile,'ios1021-download');assert.equal(h.downloadOnly,true);assert.equal(h.staleSignature,true);
  assert.equal(inspectedHost({...info,CFBundleVersion:'2'},n.uuid),null);assert.equal(inspectedHost(old1011.info,n.uuid),null);
 });
+// Features run on the full 1.0.21 host only. The full-host check also knows 1.0.37 (for the OTA feed and the flash
+// authorization), so no feature file may ask it.
+test('feature code asks the feature host check, never the full-host check; the full 1.0.37 host is held as download-only',()=>{
+ const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8');
+ const version=src('Addon.m').match(/static BOOL VersionMatches\(void\) \{([\s\S]*?)\n\}/);assert.ok(version);
+ assert.match(version[1],/return TIOHostFeatureImageMatches\(MainImage\(\),NSBundle\.mainBundle\.infoDictionary\);/);
+ assert.match(src('AlwaysOnAudioNative.m'),/BOOL valid=TIOHostFeatureImageMatches\(/);assert.match(src('ProtocolContext.m'),/!TIOHostFeatureExpectedUUID\(i\)\)return nil;/);
+ const here=new URL('.',import.meta.url),users=[];
+ for(const f of fs.readdirSync(here,{recursive:true}))if(/\.(m|h|inc|mm)$/.test(f)&&!/^build\/|Tests?\.m$|^tests\/|^HostCompatibility\.h$/.test(f)&&/TIOHostFull(ImageMatches|ExpectedUUID|MarkerProfile)\(/.test(src(f)))users.push(f);
+ assert.deepEqual(users.sort(),['ExperimentalOTAFeed.m','ExperimentalOTAFlash.m']);
+ const header=src('HostCompatibility.h'),feature=header.slice(header.indexOf('static inline NSString *TIOHostFeatureExpectedUUID('),header.indexOf('static inline BOOL TIOHostDownloadOnlyImageMatches('));
+ assert.ok(feature.length>0);assert.doesNotMatch(feature,/1037|TIOHostFull/);
+ // Until the 1.0.37 flash gate lands: the refusal covers its image and its marker, and authorization knows 1.0.21 only.
+ const flash=src('ExperimentalOTAFlash.m'),held=flash.slice(flash.indexOf('BOOL TIOOTADownloadOnlyHost(void){'),flash.indexOf('static BOOL DownloadOnlyBlock('));
+ assert.match(held,/if\(\[profile isEqual:TIO_HOST_PROFILE_1037_FULL\]\|\|\[marker isEqual:TIO_HOST_PROFILE_1037_FULL\]\)return YES;/);
+ assert.match(flash,/BOOL TIOOTAFlashProtected\(void\)\{[\s\S]{0,400}?if\(TIOOTADownloadOnlyHost\(\)\)return NO;/);
+});
 test('download-only options take no firmware, candidate flag, release or product',()=>{
  validateOptions(optionsDL);
  for(const extra of [{firmware:'/example/TMG22.zip'},{product:'iPhone17,1'},{'experimental-ota':'TMG22'},{bundle:'example.other'},{release:'c39'}])assert.throws(()=>validateOptions({...optionsDL,...extra}));
@@ -409,11 +433,11 @@ test('full host: Load installs the gate hook on the full host',()=>{
 test('download-only host: Load installs only the guard hook and sends nothing on its own',()=>{
  const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8');
  const addon=src('Addon.m'),load=addon.slice(addon.indexOf('static void Load(void)'));
- assert.match(load,/BOOL downloadOnly=\[TIOHostProfile\(\) isEqual:@"ios1021-download"\];/);
+ assert.match(load,/BOOL downloadOnly=TIOHostProfileIsDownloadOnly\(TIOHostProfile\(\)\);/);
  // The profile uses the refusal's own host test (image OR packager marker) before the image-only
  // lookup, so Load installs the hook and the hub hides the full catalog whenever the refusal applies.
  const profile=addon.match(/NSString \*TIOHostProfile\(void\) \{([\s\S]*?)\n\}/);assert.ok(profile);
- assert.ok(profile[1].indexOf('if(TIOOTADownloadOnlyHost())return @"ios1021-download";')>0);
+ assert.ok(profile[1].indexOf('if(TIOOTADownloadOnlyHost())return TIOHostDownloadOnlyProfile(NSBundle.mainBundle.infoDictionary);')>0);
  assert.ok(profile[1].indexOf('if(TIOOTADownloadOnlyHost())')<profile[1].indexOf('TIOHostProfileFor(MainImage()'));
  assert.match(load,/HOST PROFILE MISMATCH: image=%@; marker=%@; treated as download-only/);
  assert.match(load,/if\(valid\)\{TIOInstallGlassesChannelHook\(\);TIOInstallTodoRuntime\(\);\}\n(?:\s*\/\/[^\n]*\n)*\s*else if\(downloadOnly\)TIOInstallGlassesChannelHook\(\);/);
