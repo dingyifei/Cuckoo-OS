@@ -31,6 +31,11 @@ FOUNDATION_EXPORT NSDictionary * _Nullable TIOCheckOfficialOTADirectory(NSURL *d
 // file of the folder a member some package pins (name, size and SHA-256). Everything else is foreign: hidden or
 // non-UTF-8 names, links and other file types, a newer or unknown version, more than 64 entries. Nothing is changed.
 FOUNDATION_EXPORT NSArray<NSString *> * _Nullable TIOOTAForeignPackagesIn(NSURL *otaRoot, BOOL afterDownload, NSError **error);
+// The same check as facts, for the page and the wire log; it changes nothing and stops nothing. afterDownload, readable, unexpected (the
+// names above) and entries: each thing in the folder and each file of the release's own folder, as {entry, kind (file, folder, other),
+// bytes (files), expected}. Other folders are named, never listed. A name that is no file, folder or ZIP name RayNeo's firmware uses has
+// every part that could be an ID or a serial number replaced by <id>. No file is quoted.
+FOUNDATION_EXPORT NSDictionary *TIOOTAFolderFacts(NSURL *otaRoot, BOOL afterDownload);
 // This build's release (a cN name from releases.json, today c39) and its official folder name (Strix_OS_<base>),
 // the same for every package of the release.
 FOUNDATION_EXPORT NSString *TIOOTARelease(void);

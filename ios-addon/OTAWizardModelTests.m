@@ -272,6 +272,29 @@ static void CheckRestartText(void) {
 }
 
 // The line under the firmware choice goes by the release's entries.
+static void CheckFolder(void) {
+    NSDictionary *clean = @{@"readable":@YES, @"unexpected":@[], @"afterDownload":@YES, @"entries":@[]};
+    for (NSString *name in TIOOTAWizardFixtureNames()) {
+        NSMutableDictionary *in = [TIOOTAWizardFixture(name) mutableCopy]; NSDictionary *plain = TIOOTAWizardSnapshot(in); NSInteger stage = [plain[@"stage"] integerValue];
+        assert([plain[@"folderText"] isEqual:@""]); in[@"folder"] = clean; assert([TIOOTAWizardSnapshot(in) isEqual:plain]);
+        for (NSDictionary *folder in @[@{@"readable":@YES, @"unexpected":@[@"a.zip"]}, @{@"readable":@NO, @"unexpected":@[]}, @{}]) {   // reported, and nothing else moves
+            in[@"folder"] = folder; NSMutableDictionary *s = [TIOOTAWizardSnapshot(in) mutableCopy]; NSString *text = s[@"folderText"];
+            assert(stage ? !text.length : [folder[@"readable"] isEqual:@YES] ? [text containsString:@"a.zip"] : [text isEqual:TIOText(@"ota.folder.unreadable")]);
+            s[@"folderText"] = @""; assert([s isEqual:plain]);
+        }
+    }
+    NSDictionary *in = @{@"flash":@{@"stage":@0}, @"folder":@{@"readable":@YES, @"unexpected":@[@"1.zip", @"2.zip", @"3.zip", @"4.zip", @"5.zip", @"6.zip"]}};
+    NSString *text = TIOOTAWizardSnapshot(in)[@"folderText"]; assert([text containsString:@"5.zip, …"] && ![text containsString:@"6.zip"]);
+    // The log's note: how many, never which; Auto Update in a word, never the account in the preference's name.
+    NSString *key = @"flutter.user_4711_ota_firmware_auto_update"; NSArray *entries = @[@{@"entry":@"<id>.zip", @"kind":@"file", @"bytes":@5, @"expected":@NO}];
+    NSDictionary *facts = @{@"readable":@YES, @"afterDownload":@NO, @"unexpected":@[@"serial123.zip"], @"entries":entries};
+    for (NSArray *row in @[@[@{key:@"false"}, @"off"], @[@{key:@"true"}, @"on"], @[@{}, @"not set"]]) {
+        NSDictionary *note = TIOOTAFolderNote(facts, row[0]);
+        assert([note isEqual:(@{@"readable":@YES, @"afterDownload":@NO, @"unexpected":@1, @"entries":entries, @"autoUpdate":row[1]})]);
+        assert(![note.description containsString:@"4711"] && ![note.description containsString:@"serial123"]);
+    }
+}
+
 static void CheckPackageNote(void) {
     NSDictionary *tmg = @{@"kind":@"TMG", @"otaVersion":@"Strix OS 1.0.6.11"}, *old = @{@"kind":@"STOCK", @"otaVersion":@"Strix OS 1.0.6.11"}, *new = @{@"kind":@"STOCK", @"otaVersion":@"Strix OS 1.0.7.22"};
     NSString *backup = TIOText(@"ota.package.stockNote"), *only = TIOText(@"ota.package.stockOnlyNote");
@@ -287,6 +310,7 @@ static void CheckPackageNote(void) {
 int main(void) {
     @autoreleasepool {
         CheckPackageNote();
+        CheckFolder();
         CheckStops();
         CheckLastingStops();
         CheckRecordAtLaunch();

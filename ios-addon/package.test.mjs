@@ -1003,3 +1003,14 @@ test('the wizard asks for the installer reading on step 3 alone',()=>{
  assert.match(body('- (NSArray<NSString *> *)installRows {','\n}\n'),/@"installer"/);
  assert.equal(t.split('[self configureInstaller:cell]').length,2);
 });
+// Unexpected files in RayNeo's download folder show when the page opens and right after the download, not first when Authorize refuses.
+// The page only reports them: the two refusals (TIOOTACheckStops) stand where they stood. Each look goes into the wire log.
+test('the firmware page looks at the download folder when it opens and after the download',()=>{
+ const t=fs.readFileSync(new URL('./ExperimentalOTAUI.m',import.meta.url),'utf8'),part=(from,to)=>{const i=t.indexOf(from),n=t.indexOf(to,i);assert.ok(i>0&&n>i,from);return t.slice(i,n);};
+ for(const m of ['- (void)viewWillAppear:(BOOL)animated {','- (void)didBecomeActive {'])assert.match(part(m,'\n}\n'),/\[self startFolderCheck\];/,m);
+ assert.match(part('- (void)startDirectoryCheck {','\n}\n'),/ok=CheckDirectory\(package,&error\);\n\s*NSDictionary \*folder=ok\?LookAtFolder\(YES\):nil;/);
+ assert.match(part('static NSDictionary *LookAtFolder(BOOL afterDownload) {','\n}\n'),/#if TIO_WIRE_LOG\n\s*TIOWireLogNativeNote\(@"ota\.folder",TIOOTAFolderNote\(facts,/);
+ assert.match(part('- (NSArray<NSDictionary *> *)checkSectionsFor:','\n}\n'),/@"rows":@\[@"folder"\]/);
+ const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8');
+ assert.equal(src('ExperimentalOTAFlash.m').split('if(!TIOOTACheckStops(YES,error))return NO;').length,2);assert.equal(src('ExperimentalOTAFeed.m').split('if(!TIOOTACheckStops(NO,error)){').length,2);
+});

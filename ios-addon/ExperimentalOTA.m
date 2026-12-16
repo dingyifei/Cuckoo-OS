@@ -232,6 +232,47 @@ NSArray<NSString *> *TIOOTAForeignPackagesIn(NSURL *otaRoot,BOOL afterDownload,N
     close(root);return [foreign copy];
 }
 
+// A name for the log. Names the release or RayNeo's version folders use stay; in others a part between separators that has digits and
+// letters, four digits or more, or only hex digits (8 or more) could name a device or a person's account, and an "@" anywhere hides all.
+static NSString *LoggedName(NSString *name){
+    BOOL zip=[name hasSuffix:@".zip"];NSString *stem=zip?[name substringToIndex:name.length-4]:name;NSUInteger v[4];
+    if([stem hasPrefix:@"Strix_OS_"]&&ParseVersion([stem substringFromIndex:9],v))return name;
+    for(NSUInteger i=0;i<TIOOTAPackageCount();i++)if(TIOOTAPackageAt(i)[@"memberPins"][name])return name;
+    NSString *shown=ShownName(name);if([shown containsString:@"@"])return @"<id>";
+    NSMutableString *out=[NSMutableString new];NSUInteger i=0;
+    NSCharacterSet *word=[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"];
+    while(i<shown.length){
+        NSUInteger start=i,digits=0,letters=0,hex=0;
+        while(i<shown.length&&[word characterIsMember:[shown characterAtIndex:i]]){unichar c=[shown characterAtIndex:i++];BOOL d=c>='0'&&c<='9';if(d)digits++;else letters++;if(d||(c>='a'&&c<='f')||(c>='A'&&c<='F'))hex++;}
+        if(i==start){[out appendFormat:@"%C",[shown characterAtIndex:i++]];continue;}
+        BOOL masked=(digits&&letters)||digits>=4||(hex==i-start&&hex>=8);
+        [out appendString:masked?@"<id>":[shown substringWithRange:NSMakeRange(start,i-start)]];
+    }
+    return out;
+}
+NSDictionary *TIOOTAFolderFacts(NSURL *otaRoot,BOOL afterDownload){
+    NSArray<NSString *> *foreign=TIOOTAForeignPackagesIn(otaRoot,afterDownload,nil);
+    NSMutableArray<NSDictionary *> *entries=[NSMutableArray new];NSString *release=TIO_FW_OTA_FOLDER;
+    void (^list)(NSURL *,NSString *)=^(NSURL *folder,NSString *prefix){
+        NSArray<NSString *> *names=[[NSFileManager.defaultManager contentsOfDirectoryAtPath:folder.path error:nil] sortedArrayUsingSelector:@selector(compare:)];
+        for(NSString *name in names){
+            if(entries.count>=130)break;
+            struct stat st;BOOL known=!lstat([folder.path stringByAppendingPathComponent:name].fileSystemRepresentation,&st);
+            NSString *kind=known&&S_ISREG(st.st_mode)?@"file":known&&S_ISDIR(st.st_mode)?@"folder":@"other";
+            // A folder with more than 64 things has one entry in the list above and no names, so there nothing counts as expected.
+            BOOL expected=foreign&&![foreign containsObject:[prefix stringByAppendingString:ShownName(name)]]&&![foreign containsObject:TIOText(@"ota.stop.tooMany")];
+            NSMutableDictionary *entry=[@{@"entry":[prefix stringByAppendingString:LoggedName(name)],@"kind":kind,@"expected":@(expected)} mutableCopy];
+            if([kind isEqual:@"file"])entry[@"bytes"]=@((unsigned long long)st.st_size);
+            [entries addObject:entry];
+        }
+    };
+    struct stat st;
+    if(otaRoot.isFileURL&&foreign){list(otaRoot,@"");
+        NSURL *own=[otaRoot URLByAppendingPathComponent:release isDirectory:YES];
+        if(!lstat(own.path.fileSystemRepresentation,&st)&&S_ISDIR(st.st_mode))list(own,[release stringByAppendingString:@"/"]);}
+    return @{@"afterDownload":@(afterDownload),@"readable":@(foreign!=nil),@"unexpected":foreign?:@[],@"entries":entries};
+}
+
 // The official ota/<folder> check for the package: every member it pins reads back as above.
 NSDictionary *TIOCheckOfficialOTADirectory(NSURL *directory,NSDictionary *package,NSError **error){
     NSDictionary *files=TIOCopyExperimentalOTAPayloads(directory,package,error);if(!files)return nil;

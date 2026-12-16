@@ -55,10 +55,31 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert([TIOOTAForeignPackagesIn(ota,NO,nil) isEqual:@[@"other.zip"]]);
     assert(!TIOOTAForeignPackagesIn([NSURL URLWithString:@"https://127.0.0.1/ota"],NO,&error)&&error);
     assert([TIOOTAForeignPackagesIn([root URLByAppendingPathComponent:@"missing"],YES,nil) isEqual:@[]]);
+    // The same look as facts: the same names are unexpected, every entry has its size, and only the log's names are masked.
+    NSURL *facts=[root URLByAppendingPathComponent:@"facts" isDirectory:YES],*own=[facts URLByAppendingPathComponent:TIOOTAReleaseFolder() isDirectory:YES];
+    assert([fm createDirectoryAtURL:own withIntermediateDirectories:YES attributes:nil error:nil]&&[fm createDirectoryAtURL:[facts URLByAppendingPathComponent:@"Strix_OS_1.0.5.12"] withIntermediateDirectories:NO attributes:nil error:nil]);
+    assert([data writeToURL:[facts URLByAppendingPathComponent:@"fota_1765432100000.bin"] atomically:NO]);
+    NSData *five=[@"12345" dataUsingEncoding:NSUTF8StringEncoding];
+    for(NSString *name in @[@"AB12CD34-9f3e77.txt",@"deadbeef.zip",@"someone@example.com.zip",@"left over.zip"])assert([five writeToURL:[facts URLByAppendingPathComponent:name] atomically:NO]);
+    assert([five writeToURL:[own URLByAppendingPathComponent:@"extra.bin"] atomically:NO]&&[five writeToURL:[[facts URLByAppendingPathComponent:@"Strix_OS_1.0.5.12"] URLByAppendingPathComponent:@"secret.bin"] atomically:NO]);
+    for(NSNumber *after in @[@NO,@YES]){
+        NSDictionary *f=TIOOTAFolderFacts(facts,after.boolValue);NSArray *foreign=TIOOTAForeignPackagesIn(facts,after.boolValue,nil);
+        assert([f[@"readable"] isEqual:@YES]&&[f[@"afterDownload"] isEqual:after]&&[f[@"unexpected"] isEqual:foreign]&&foreign.count==(after.boolValue?5:4));
+        NSMutableDictionary *by=[NSMutableDictionary new];NSUInteger wrong=0;for(NSDictionary *e in f[@"entries"]){by[e[@"entry"]]=e;if(![e[@"expected"] boolValue])wrong++;}
+        assert([f[@"entries"] count]==8&&wrong==foreign.count);
+        assert([by[@"fota_<id>.bin"] isEqual:(@{@"entry":@"fota_<id>.bin",@"kind":@"file",@"bytes":@(data.length),@"expected":@YES})]);
+        assert([by[@"Strix_OS_1.0.5.12"] isEqual:(@{@"entry":@"Strix_OS_1.0.5.12",@"kind":@"folder",@"expected":@YES})]&&[by[TIOOTAReleaseFolder()][@"expected"] isEqual:@YES]);
+        assert([by[@"left over.zip"] isEqual:(@{@"entry":@"left over.zip",@"kind":@"file",@"bytes":@5,@"expected":@NO})]&&by[@"<id>-<id>.txt"]&&by[@"<id>.zip"]&&by[@"<id>"]);
+        assert([by[[TIOOTAReleaseFolder() stringByAppendingString:@"/extra.bin"]][@"expected"] isEqual:@(!after.boolValue)]);
+        NSString *all=[f[@"entries"] description];for(NSString *no in @[@"AB12",@"9f3e",@"deadbeef",@"someone",@"1765432100000",@"secret",root.path])assert(![all containsString:no]);
+    }
+    NSDictionary *none=TIOOTAFolderFacts([root URLByAppendingPathComponent:@"missing"],YES);assert([none[@"readable"] isEqual:@YES]&&![none[@"entries"] count]&&![none[@"unexpected"] count]);
+    assert([TIOOTAFolderFacts(badFile,NO)[@"readable"] isEqual:@NO]);
     // More than 64 entries: one stop, without reading them.
     NSURL *many=[root URLByAppendingPathComponent:@"many" isDirectory:YES];assert([fm createDirectoryAtURL:many withIntermediateDirectories:NO attributes:nil error:nil]);
     for(int i=0;i<65;i++){NSString *name=[NSString stringWithFormat:@"Strix_OS_1.0.5.%d",i];assert([fm createDirectoryAtURL:[many URLByAppendingPathComponent:name] withIntermediateDirectories:NO attributes:nil error:nil]);}
     assert([TIOOTAForeignPackagesIn(many,NO,nil) count]==1);
+    for(NSDictionary *e in TIOOTAFolderFacts(many,NO)[@"entries"])assert([e[@"expected"] isEqual:@NO]);
     // Deletes only this test's UUID-named temporary directory.
     assert([fm removeItemAtURL:root error:nil]);
     NSLog(@"PASS: two packages (TMG default, stock second), each ZIP only under its own package, pinned candidate, invalid rejection, isolated copy, idempotence, corrupt existing copy preserved; no device IO");

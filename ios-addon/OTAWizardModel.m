@@ -32,8 +32,25 @@ BOOL TIOOTAAutoUpdateFixable(NSDictionary *prefs) {
     return NO;
 }
 
+NSDictionary *TIOOTAFolderNote(NSDictionary *facts, NSDictionary *prefs) {
+    NSMutableDictionary *note = [facts mutableCopy];
+    note[@"unexpected"] = @([facts[@"unexpected"] count]);
+    TIOAutoUpdateState state = TIOOTAAutoUpdateState(prefs);
+    note[@"autoUpdate"] = state == TIOAutoUpdateOff ? @"off" : state == TIOAutoUpdateOn ? @"on" : @"not set";
+    return note;
+}
+
 static NSDictionary *Dictionary(id value) { return [value isKindOfClass:NSDictionary.class] ? value : @{}; }
 static NSNumber *Number(id value, NSNumber *fallback) { return [value isKindOfClass:NSNumber.class] ? value : fallback; }
+
+static NSString *FolderText(id folder) {
+    if (![folder isKindOfClass:NSDictionary.class]) return @"";
+    if (![folder[@"readable"] isEqual:@YES]) return TIOText(@"ota.folder.unreadable");
+    NSArray *names = [folder[@"unexpected"] isKindOfClass:NSArray.class] ? folder[@"unexpected"] : @[];
+    if (!names.count) return @"";
+    NSArray *shown = names.count > 5 ? [[names subarrayWithRange:NSMakeRange(0, 5)] arrayByAddingObject:@"…"] : names;
+    return [NSString stringWithFormat:TIOText(@"ota.folder.unexpected"), [shown componentsJoinedByString:@", "]];
+}
 
 NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     NSDictionary *source = Dictionary(inputs);
@@ -120,6 +137,7 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         @"validatedSlices": Number(flash[@"validatedSlices"], @0),
         @"failure": [flash[@"failure"] isKindOfClass:NSString.class] ? flash[@"failure"] : @"",
         @"revoked": stage == 0 && [flash[@"revoked"] isKindOfClass:NSString.class] ? flash[@"revoked"] : @"",
+        @"folderText": stage == 0 ? FolderText(source[@"folder"]) : @"",
         @"canDownload": @(canDownload), @"canContinueFromCheck": @(canContinue),
         @"canAuthorize": @(canAuthorize), @"suggestedStep": @(suggestedStep),
         @"stop": @(stop), @"stopKinds": stopKinds, @"lastingStops": lastingStops, @"stopMessage": [firstMessage isKindOfClass:NSString.class] ? firstMessage : @""

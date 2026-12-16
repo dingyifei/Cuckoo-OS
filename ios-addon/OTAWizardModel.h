@@ -24,6 +24,9 @@ typedef NS_ENUM(NSInteger, TIOOTAPhase) {
 FOUNDATION_EXPORT TIOAutoUpdateState TIOOTAAutoUpdateState(NSDictionary *prefs);
 FOUNDATION_EXPORT NSUInteger TIOOTAAutoUpdateKeyCount(NSDictionary *prefs);
 FOUNDATION_EXPORT BOOL TIOOTAAutoUpdateFixable(NSDictionary *prefs);
+// A look at the folder for the wire log: its facts with the number of unexpected names in place of the names, and autoUpdate: on, off or
+// "not set". Never the preference's name, which holds an account.
+FOUNDATION_EXPORT NSDictionary *TIOOTAFolderNote(NSDictionary *facts, NSDictionary *prefs);
 // The snapshot also carries stop (TIOOTACheckFail while a C40 stop stands), stopKinds (host, request, package) and
 // stopMessage (the last check's first message); an unknown host or an unrecognised request blocks every step.
 // revoked says why an authorization ended by itself before the install started ("" when none did).
@@ -33,6 +36,8 @@ FOUNDATION_EXPORT BOOL TIOOTAAutoUpdateFixable(NSDictionary *prefs);
 // recordAtLaunch is there only when the inputs have it (wire-log builds): OK while "Start recording at launch" is on, else
 // TIOOTACheckAction. It is shown and never holds a step. recordAtLaunchListed says where step 1 lists it: on its own (YES)
 // or with the passed checks.
+// folderText is what the page says about unexpected files in RayNeo's download folder (the inputs' folder, TIOOTAFolderFacts), "" when there
+// are none or it wasn't looked at. It only reports: opening the download and authorizing look again themselves, and refuse.
 // installerNeeded is YES when the selected package waits for the installer reading (flash installerCheck, TIOOTAInstallerCheckNeeded)
 // and nothing is authorized yet.
 // installer is its check: OK only for copy A, or when it is not needed. The inputs' installer holds stand (TIOInstallerStand) and text;

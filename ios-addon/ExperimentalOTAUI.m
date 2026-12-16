@@ -70,6 +70,15 @@ static NSArray<NSDictionary *> *ReleasePackages(void) {
     for (NSUInteger i=0;i<TIOOTAPackageCount();i++) [all addObject:TIOOTAPackageAt(i)?:@{}];
     return all;
 }
+// Each look also goes into the wire log while that records, with Auto Update as the preferences have it: the log is what step by step
+// evidence is judged by. Names are masked there (TIOOTAFolderFacts); the page shows them as they are.
+static NSDictionary *LookAtFolder(BOOL afterDownload) {
+    NSDictionary *facts=TIOOTAFolderFacts(TIOOTAAppDownloadFolder(),afterDownload);
+#if TIO_WIRE_LOG
+    TIOWireLogNativeNote(@"ota.folder",TIOOTAFolderNote(facts,NSUserDefaults.standardUserDefaults.dictionaryRepresentation));
+#endif
+    return facts;
+}
 static NSString *ShortStatus(NSString *value) {
     if (!value.length) return @"";
     NSUInteger limit=[TIOUILanguage() hasPrefix:@"zh"]?20:40;
@@ -117,6 +126,7 @@ static NSArray<NSString *> *ContinueChecks(void) { return @[@"package",@"source"
 @property(nonatomic) BOOL initializedStep;
 @property(nonatomic) NSNumber *packageOK;
 @property(nonatomic) NSNumber *directoryOK;
+@property(nonatomic,copy) NSDictionary *folder;   // the last look at RayNeo's download folder (TIOOTAFolderFacts)
 @property(nonatomic) NSError *packageError;
 @property(nonatomic) NSError *directoryError;
 @property(nonatomic) BOOL packageMissing;
@@ -132,6 +142,7 @@ static NSArray<NSString *> *ContinueChecks(void) { return @[@"package",@"source"
 - (void)refreshSnapshot;
 - (void)startPackageVerification;
 - (void)startDirectoryCheck;
+- (void)startFolderCheck;
 @end
 
 @implementation TIOOTAWizard
@@ -335,6 +346,7 @@ static NSString *InfoBody(void) {
     RefreshReport();
     [self refreshSnapshot];
     [self runChecksIfNeeded];
+    [self startFolderCheck];
     if (!FixtureMode && (self.step>=2 || [self.snapshot[@"suggestedStep"] integerValue]>=2)) [self startDirectoryCheck];
     [self.timer invalidate];
     self.timer=[NSTimer timerWithTimeInterval:1 target:self selector:@selector(timerTick) userInfo:nil repeats:YES];
@@ -351,6 +363,7 @@ static NSString *InfoBody(void) {
     RefreshReport();
     [self refreshSnapshot];
     [self runChecksIfNeeded];
+    [self startFolderCheck];
     if (!FixtureMode && (self.step>=2 || [self.snapshot[@"suggestedStep"] integerValue]>=2)) [self startDirectoryCheck];
 }
 
@@ -368,6 +381,7 @@ static NSString *InfoBody(void) {
     NSMutableDictionary *inputs=[Inputs() mutableCopy]?:[NSMutableDictionary dictionary];
     if (self.packageOK) inputs[@"packageOK"]=self.packageOK;
     if (self.directoryOK) inputs[@"directoryOK"]=self.directoryOK;
+    if (self.folder) inputs[@"folder"]=self.folder;
     NSDictionary *next=TIOOTAWizardSnapshot(inputs);
     if (!self.initializedStep || !self.choseStep) {
         self.step=MAX(1,MIN(3,[next[@"suggestedStep"] integerValue]));
@@ -431,6 +445,7 @@ static NSString *InfoBody(void) {
     NSMutableArray *lasting=[NSMutableArray array];
     for (NSDictionary *stop in s[@"lastingStops"]) [lasting addObject:[@"stop." stringByAppendingString:stop[@"stop"]]];
     if (lasting.count) [sections addObject:@{@"title":TIOText(@"ota.stop.title"),@"rows":lasting}];
+    if ([s[@"folderText"] length]) [sections addObject:@{@"title":TIOText(@"ota.state.attention"),@"rows":@[@"folder"]}];
     NSMutableArray *open=[NSMutableArray array],*passed=[NSMutableArray array];BOOL needs=NO;
     for (NSString *key in ContinueChecks()) {
         TIOOTACheck state=[s[key] integerValue];
@@ -457,7 +472,7 @@ static NSString *InfoBody(void) {
     for (NSDictionary *section in self.checkSections) [groups addObject:[NSString stringWithFormat:@"%@:%@:%@",section[@"title"]?:@"",[section[@"rows"] componentsJoinedByString:@","],section[@"footer"]?:@""]];
     NSString *rows=[self listsChecks]?[groups componentsJoinedByString:@"|"]:[NSString stringWithFormat:@"%lu",(unsigned long)[self rowCount]];
     // The installer row shows its whole reason, so a longer one needs a new height.
-    return [NSString stringWithFormat:@"%ld|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingString:self.snapshot[@"revoked"]?:@""]];
+    return [NSString stringWithFormat:@"%ld|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingFormat:@"|%@|%@",self.snapshot[@"revoked"],self.snapshot[@"folderText"]]];
 }
 
 - (NSString *)keyAt:(NSIndexPath *)path {
@@ -773,6 +788,11 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             [self finishCell:cell title:TIOText([kind isEqual:@"host"]?@"ota.stop.host.title":@"ota.stop.request.title") detail:TIOOTAWizardLastingStopText(s,kind) state:TIOOTACheckFail];
             return;
         }
+        if ([key isEqual:@"folder"]) {
+            cell.accessibilityIdentifier=@"ota-check-folder";
+            [self finishCell:cell title:TIOText(@"ota.folder.title") detail:s[@"folderText"] state:TIOOTACheckAction];
+            return;
+        }
         // Each check with its full status and its one action, wherever it is listed.
         if ([key isEqual:@"package"]) {
             title=TIOFormat(@"ota.check.package",FirmwareName());
@@ -821,6 +841,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
         } else {
             title=TIOText(@"ota.download.verify");state=[s[@"directory"] integerValue];
             detail=[self directoryStatus];cell.accessibilityIdentifier=@"ota-download-directory";
+            if ([s[@"folderText"] length]) {detail=s[@"folderText"];state=TIOOTACheckAction;whole=YES;}
         }
     } else {
         NSArray<NSString *> *rows=[self installRows];NSString *key=row<(NSInteger)rows.count?rows[row]:nil;
@@ -834,6 +855,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
         } else if ([key isEqual:@"directory"]) {
             title=TIOText(@"ota.download.verify");state=[s[@"directory"] integerValue];
             detail=[self directoryStatus];cell.accessibilityIdentifier=@"ota-install-directory";
+            if ([s[@"folderText"] length]) {detail=s[@"folderText"];state=TIOOTACheckAction;whole=YES;}
         } else if ([key isEqual:@"session"]) {
             NSInteger stage=[s[@"stage"] integerValue];
             title=TIOText(@"ota.step.install");
@@ -976,11 +998,27 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
     NSDictionary *package=SelectedPackage();NSUInteger generation=SelectionGeneration();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         NSError *error=nil;BOOL ok=CheckDirectory(package,&error);
+        NSDictionary *folder=ok?LookAtFolder(YES):nil;   // while RayNeo still downloads or unpacks, other names come and go
         dispatch_async(dispatch_get_main_queue(), ^{
             self.directoryBusy=NO;
             if (generation!=SelectionGeneration()) { [self refreshSnapshot];return; }
             self.directoryOK=@(ok);self.directoryError=error;
+            if (folder) self.folder=folder;
             [self refreshSnapshot];
+        });
+    });
+}
+
+// When the page opens: what Authorize would refuse later shows now. Not while the download is open. A folder that already holds the whole
+// package is judged as after the download; startDirectoryCheck does that again when a download has just finished.
+- (void)startFolderCheck {
+    if (FixtureMode || self.actionBusy || [self.snapshot[@"stage"] integerValue]!=0 || [self.snapshot[@"downloadArmed"] boolValue]) return;
+    NSDictionary *package=SelectedPackage();NSUInteger generation=SelectionGeneration();
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        NSDictionary *folder=LookAtFolder(CheckDirectory(package,nil));
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (generation!=SelectionGeneration()) return;
+            self.folder=folder;[self refreshSnapshot];
         });
     });
 }
