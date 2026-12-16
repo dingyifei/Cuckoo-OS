@@ -327,6 +327,8 @@
 {"key":"kit.unavailable.firmware","en":"Needs newer firmware","zh":"需要更新的固件"}
 {"key":"kit.unavailable.firmwareDetail","en":"Update the glasses firmware, then open this page again.","zh":"请先更新眼镜固件，再打开此页面。"}
 {"key":"kit.unavailable.update","en":"Update firmware","zh":"更新固件"}
+{"key":"kit.unavailable.noAnswer","en":"The glasses didn't answer","zh":"眼镜没有回应"}
+{"key":"kit.unavailable.noAnswerDetail","en":"Keep them near this phone and try again in a minute.","zh":"请把眼镜放在这部手机附近，过一分钟再试。"}
 {"key":"lock.action.dismiss","en":"Dismiss","zh":"知道了"}
 {"key":"lock.action.lockNow","en":"Lock now","zh":"立即锁定"}
 {"key":"lock.action.read","en":"Read again","zh":"重新读取"}
@@ -337,6 +339,7 @@
 {"key":"lock.footer.always","en":"This phone can always unlock the glasses.","zh":"这部手机始终可以解锁眼镜。"}
 {"key":"lock.header.lock","en":"Lock","zh":"锁定"}
 {"key":"lock.idle.worn","en":"Also while worn","zh":"佩戴时也计时"}
+{"key":"lock.idle.noMotion","en":"Head motion isn't in this firmware yet. Worn glasses lock after this time too.","zh":"此固件暂不支持头部动作。佩戴时也会在这段时间后锁定。"}
 {"key":"lock.info.auto","en":"Automatic locking\nAfter folding: glasses folded for at least this long lock when they are unfolded. When idle: glasses not used for this long lock before their screen turns on again. Without head motion only knob and button use counts, so worn glasses also lock after the idle time. Choose 240 min to lock mainly when folded.","zh":"自动锁定\n折叠后：眼镜折叠达到这段时间后，再打开时会锁定。闲置时：眼镜在这段时间内没有使用，屏幕再次亮起前会锁定。没有头部动作时，只有旋钮和按键操作算作使用，所以即使正在佩戴，眼镜也会在闲置时间后锁定。选择 240 分钟可主要在折叠后锁定。"}
 {"key":"lock.info.title","en":"About the glasses lock","zh":"关于眼镜锁"}
 {"key":"lock.info.unlock","en":"Unlocking\nThe phone paired with the glasses can always unlock them, without the PIN. Change PIN does not ask for the old PIN, so it also helps when the PIN is forgotten.","zh":"解锁\n与眼镜配对的手机无需 PIN 即可随时解锁眼镜。更改 PIN 不需要旧 PIN，忘记 PIN 时也可以用它。"}
@@ -355,6 +358,7 @@
 {"key":"lock.note.storage","en":"The glasses could not save the setting. Try again.","zh":"眼镜无法保存设置，请重试。"}
 {"key":"lock.note.unavailable","en":"The glasses cannot answer right now. Try again.","zh":"眼镜暂时无法回应，请重试。"}
 {"key":"lock.note.unsupported","en":"These glasses do not have the lock. Update the glasses firmware first.","zh":"这副眼镜没有锁定功能，请先更新眼镜固件。"}
+{"key":"lock.note.updateStarted","en":"A glasses update was started. When it has finished, close RayNeo and open it again, then unlock.","zh":"已开始更新眼镜。更新完成后，请关闭 RayNeo 并重新打开，再解锁。"}
 {"key":"lock.off.action","en":"Turn off","zh":"关闭"}
 {"key":"lock.off.message","en":"The glasses will no longer ask for the PIN.","zh":"眼镜将不再要求输入 PIN。"}
 {"key":"lock.off.title","en":"Turn off the lock?","zh":"关闭锁定？"}
