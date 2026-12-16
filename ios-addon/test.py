@@ -942,6 +942,11 @@ selector_apps=[a for a in (args.app1021,args.app1037) if a]
 if (selected('host-selectors')) and selector_apps:
     with collect('host-selectors'):run('host-selectors',['python3','-I',P/'tests/host_selectors.py',P,*selector_apps])
 else:skip('host-selectors','needs --app1021 or --app1037' if not selector_apps else unselected('host-selectors'))
+# The Bluetooth state words of the flash gate's link rule, against the ones each stock app builds.
+seen.add('link-words')
+if (selected('link-words')) and selector_apps:
+    with collect('link-words'):run('link-words',['python3','-I',P/'tests/link_words.py',P,*selector_apps])
+else:skip('link-words','needs --app1021 or --app1037' if not selector_apps else unselected('link-words'))
 
 # WP0 step 7: previously orphaned tests.
 test('core',['Tests.m', 'Core.m'],argv=[],extra=['-fmodules', '-Wno-unused-parameter'])

@@ -1072,7 +1072,7 @@
 {"key":"ota.installer.a","en":"A is in use. The install can go on.","zh":"正在使用 A，可以安装。"}
 {"key":"ota.installer.b","en":"B is in use. Do not install anything. Stop and send a screenshot of this page.","zh":"正在使用 B。请勿安装任何固件。请停止并发送此页面的截图。"}
 {"key":"ota.installer.button","en":"Read","zh":"读取"}
-{"key":"ota.installer.dropped","en":"The connection to the glasses changed, so the install is no longer authorized. Check the firmware page again.","zh":"与眼镜的连接已变化，安装授权已取消。请重新检查固件页。"}
+{"key":"ota.installer.dropped","en":"The connection to the glasses changed, so the install is no longer authorized. Keep the glasses near the phone, wait one minute, then tap Read again.","zh":"与眼镜的连接已变化，安装授权已取消。请将眼镜放在手机旁，等待一分钟，再点“读取”。"}
 {"key":"ota.installer.noAnswer","en":"The glasses did not answer. Try again in a moment. If they already run 1.0.7.22, open the RayNeo firmware page again and come back.","zh":"眼镜没有回应，请稍后再试。如果眼镜已运行 1.0.7.22，请重新打开官方固件页，然后返回这里。"}
 {"key":"ota.installer.noCapability","en":"This firmware can't tell which installer it uses. 1.0.7.22 is installed only over TMG26. Stop here.","zh":"此固件无法说明正在使用哪份安装程序。1.0.7.22 只能在 TMG26 上安装。请就此停止。"}
 {"key":"ota.installer.notKnown","en":"The glasses have not said yet what they can do. Tap Read. If they already run 1.0.7.22, open the RayNeo firmware page again instead.","zh":"眼镜尚未报告其功能。请点“读取”。如果眼镜已运行 1.0.7.22，请改为重新打开官方固件页。"}

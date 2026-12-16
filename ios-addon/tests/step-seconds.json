@@ -224,6 +224,7 @@
   "hometab": 0.2,
   "host": 0.2,
   "host-selectors": 0.3,
+  "link-words": 0.3,
   "image-upload": 0.4,
   "image-upload-transport": 0.3,
   "ios1021-download-guard-flash": 1.0,

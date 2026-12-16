@@ -1457,7 +1457,7 @@ static const TIOStringRow Rows[]={
     {"ota.installer.a","A is in use. The install can go on.","正在使用 A，可以安装。"},
     {"ota.installer.b","B is in use. Do not install anything. Stop and send a screenshot of this page.","正在使用 B。请勿安装任何固件。请停止并发送此页面的截图。"},
     {"ota.installer.button","Read","读取"},
-    {"ota.installer.dropped","The connection to the glasses changed, so the install is no longer authorized. Check the firmware page again.","与眼镜的连接已变化，安装授权已取消。请重新检查固件页。"},
+    {"ota.installer.dropped","The connection to the glasses changed, so the install is no longer authorized. Keep the glasses near the phone, wait one minute, then tap Read again.","与眼镜的连接已变化，安装授权已取消。请将眼镜放在手机旁，等待一分钟，再点“读取”。"},
     {"ota.installer.noAnswer","The glasses did not answer. Try again in a moment. If they already run 1.0.7.22, open the RayNeo firmware page again and come back.","眼镜没有回应，请稍后再试。如果眼镜已运行 1.0.7.22，请重新打开官方固件页，然后返回这里。"},
     {"ota.installer.noCapability","This firmware can't tell which installer it uses. 1.0.7.22 is installed only over TMG26. Stop here.","此固件无法说明正在使用哪份安装程序。1.0.7.22 只能在 TMG26 上安装。请就此停止。"},
     {"ota.installer.notKnown","The glasses have not said yet what they can do. Tap Read. If they already run 1.0.7.22, open the RayNeo firmware page again instead.","眼镜尚未报告其功能。请点“读取”。如果眼镜已运行 1.0.7.22，请改为重新打开官方固件页。"},
