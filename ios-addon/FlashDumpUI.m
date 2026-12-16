@@ -137,21 +137,27 @@ static void Refused(UITableViewCell *c,NSString *title,NSString *key){
 - (void)viewDidDisappear:(BOOL)animated{[super viewDidDisappear:animated];[_look invalidate];_look=nil;}
 - (void)dealloc{[NSNotificationCenter.defaultCenter removeObserver:self];}
 /* The rows that fit the copy and the glasses now. The glasses' answers change this at any moment, so the table is never asked
- * about it directly: it draws, answers taps and writes its footers from _rows, taken when it reloads. */
+ * about it directly: it draws, answers taps and writes its footers from _rows, taken when it reloads. A group without rows
+ * isn't in the list: iOS keeps about 35 points for an empty section, whatever heights the table is given, and Installer stands
+ * below two that are often empty. So a group goes by its first row, never by its number. */
 - (NSArray<NSArray<NSString *> *> *)rowsNow{
- TIOFlashDump *d=Dump();NSArray *installer=@[@"installer",Mark().reader.running?@"installer-stop":@"installer-read"];if(Changed(d))return @[@[@"status",@"again"],@[],@[],installer];
- return @[@[@"status",@"backup",d.running?@"stop":d.switchedOff?@"switchOn":@"run"],d.running||d.personal||!d.backupDone?@[]:@[@"personal"],d.started&&!d.running?@[@"share",@"delete"]:@[],installer];
+ TIOFlashDump *d=Dump();NSArray *installer=@[@"installer",Mark().reader.running?@"installer-stop":@"installer-read"];if(Changed(d))return @[@[@"status",@"again"],installer];
+ NSMutableArray *all=[NSMutableArray arrayWithObject:@[@"status",@"backup",d.running?@"stop":d.switchedOff?@"switchOn":@"run"]];
+ if(!d.running&&!d.personal&&d.backupDone)[all addObject:@[@"personal"]];
+ if(d.started&&!d.running)[all addObject:@[@"share",@"delete"]];
+ [all addObject:installer];return all;
 }
 - (void)refresh{[Dump() noteGlasses];[Mark() noteGlasses];_rows=[self rowsNow];[self.tableView reloadData];}
-- (NSArray<NSString *> *)rows:(NSInteger)section{if(!_rows){[Dump() noteGlasses];_rows=[self rowsNow];}return _rows[(NSUInteger)section];}
+- (NSArray<NSArray<NSString *> *> *)groups{if(!_rows){[Dump() noteGlasses];_rows=[self rowsNow];}return _rows;}
+- (NSArray<NSString *> *)rows:(NSInteger)section{return [self groups][(NSUInteger)section];}
 - (BOOL)applies:(NSString *)row{[Dump() noteGlasses];for(NSArray *s in [self rowsNow])if([s containsObject:row])return YES;return NO;}
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)v{return 4;}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)v{return (NSInteger)[self groups].count;}
 - (NSInteger)tableView:(UITableView *)v numberOfRowsInSection:(NSInteger)s{return (NSInteger)[self rows:s].count;}
-/* A section without rows takes no room. iOS keeps space for its header and footer otherwise, and Installer stands below two that are often empty. */
-- (CGFloat)tableView:(UITableView *)v heightForHeaderInSection:(NSInteger)s{return [self rows:s].count?UITableViewAutomaticDimension:CGFLOAT_MIN;}
-- (CGFloat)tableView:(UITableView *)v heightForFooterInSection:(NSInteger)s{return [self rows:s].count?UITableViewAutomaticDimension:CGFLOAT_MIN;}
-- (NSString *)tableView:(UITableView *)v titleForHeaderInSection:(NSInteger)s{return s==3?TIOText(@"flashDump.installer.title"):nil;}
-- (NSString *)tableView:(UITableView *)v titleForFooterInSection:(NSInteger)s{return s==3?TIOText(@"flashDump.installer.footer"):s==0?TIOText(@"flashDump.footer"):s==1&&[self rows:1].count?TIOText(@"flashDump.personal.footer"):s==2&&[self rows:2].count?TIOText(@"flashDump.share.footer"):nil;}
+- (NSString *)tableView:(UITableView *)v titleForHeaderInSection:(NSInteger)s{return [[self rows:s].firstObject isEqual:@"installer"]?TIOText(@"flashDump.installer.title"):nil;}
+- (NSString *)tableView:(UITableView *)v titleForFooterInSection:(NSInteger)s{
+ NSString *first=[self rows:s].firstObject;
+ return TIOText([first isEqual:@"installer"]?@"flashDump.installer.footer":[first isEqual:@"personal"]?@"flashDump.personal.footer":[first isEqual:@"share"]?@"flashDump.share.footer":@"flashDump.footer");
+}
 - (UITableViewCell *)tableView:(UITableView *)v cellForRowAtIndexPath:(NSIndexPath *)p{
  NSString *k=[self rows:p.section][(NSUInteger)p.row];TIOFlashDump *d=Dump();UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:k];c.accessibilityIdentifier=[@"flash-dump-" stringByAppendingString:[k isEqual:@"stop"]||[k isEqual:@"switchOn"]?@"run":[k isEqual:@"installer-stop"]?@"installer-read":k];   /* one place in the table, three actions, and for the mark two */
  if([k isEqual:@"installer"]){TIOKitValueRow(c,TIOText(@"flashDump.installer"),MarkWord(Mark().inUse));TIOKitRowSetDetail(c,MarkDetail(Mark()));c.accessoryType=UITableViewCellAccessoryNone;c.selectionStyle=UITableViewCellSelectionStyleNone;return c;}

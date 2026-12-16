@@ -190,13 +190,13 @@ def check_runtime_backup(screen,report,lang,stem):
 def check_flash_copy(screen,report,lang,stem):
     tag=' in '+str(stem);i=lang=='zh-Hans';state,groups,run,why,detail=FLASH_COPY[screen];sections=report['sections']
     assert report['controllerClass']=='TIOFlashDumpPage','not the Flash copy page'+tag+': '+report['controllerClass']
-    assert [[r['id'] for r in s['rows']] for s in sections]==[['flash-dump-'+k for k in g] for g in groups+[['installer','installer-read']]],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
+    assert [[r['id'] for r in s['rows']] for s in sections]==[['flash-dump-'+k for k in g] for g in groups+[['installer','installer-read']] if g],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
     rows={r['id'][11:]:r for s in sections for r in s['rows']}
     assert rows['status']['axValue']==state[i] and (not detail or detail[i] in rows['status']['axLabel']),'the state and its detail'+tag+': '+rows['status']['axLabel']+' / '+rows['status']['axValue']
     # A word for why stands in the value, a sentence under the title (in the label).
     if run:assert (rows['run']['axLabel']==run[i] and rows['run'].get('axValue','')==(why[i] if why else '') or why and rows['run']['axLabel'].startswith(run[i]) and why[i].rstrip('.。') in rows['run']['axLabel']) and rows['run']['enabled']==(not why),'the start row'+tag+': '+str(rows['run'])
     mark,no=INSTALLER.get(screen,(('Not read','未读取'),None));read=rows['installer-read'];title=('Read installer mark','读取安装程序标记')[i]
-    assert rows['installer']['axValue']==mark[i] and sections[3]['title']==('Installer','安装程序')[i],'the installer in use'+tag+': '+str(rows['installer'])
+    assert rows['installer']['axValue']==mark[i] and sections[-1]['title']==('Installer','安装程序')[i],'the installer in use'+tag+': '+str(rows['installer'])
     assert read['axLabel'].startswith(title) and read['enabled']==(not no) and (not no or no[i].rstrip('.。') in read['axLabel']+' '+read.get('axValue','')),'the row that reads the mark'+tag+': '+str(read)
     text=' '.join(r['axLabel']+' '+r['axValue'] for r in rows.values())+' '.join(s['footer'] for s in sections)
     assert 'flashDump.' not in text and (han(text) if i else not han(text)),'language'+tag

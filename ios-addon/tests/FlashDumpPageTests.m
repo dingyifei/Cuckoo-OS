@@ -83,39 +83,48 @@ static void Known(NSString *build){Build=build;Caps=build?TD_CAPS_SENT:0;}
 static UITableViewController *Page;
 static UITableViewController *Open(void){Page=(UITableViewController *)TIOFlashDumpPreviewController(@"");[Page loadViewIfNeeded];[Page beginAppearanceTransition:YES animated:NO];[Page endAppearanceTransition];return Page;}
 static void Draw(void){((void(*)(id,SEL))[Page methodForSelector:NSSelectorFromString(@"refresh")])(Page,NSSelectorFromString(@"refresh"));}
+static NSInteger Groups(void){return [Page numberOfSectionsInTableView:Page.tableView];}
 static NSIndexPath *Find(NSString *row){   // where the drawn table shows it
- for(NSInteger s=0;s<3;s++)for(NSInteger r=0;r<[Page tableView:Page.tableView numberOfRowsInSection:s];r++){NSIndexPath *p=[NSIndexPath indexPathForRow:r inSection:s];if([[Page tableView:Page.tableView cellForRowAtIndexPath:p].accessibilityIdentifier isEqual:[@"flash-dump-" stringByAppendingString:row]])return p;}
+ for(NSInteger s=0;s<Groups()-1;s++)for(NSInteger r=0;r<[Page tableView:Page.tableView numberOfRowsInSection:s];r++){NSIndexPath *p=[NSIndexPath indexPathForRow:r inSection:s];if([[Page tableView:Page.tableView cellForRowAtIndexPath:p].accessibilityIdentifier isEqual:[@"flash-dump-" stringByAppendingString:row]])return p;}
  return nil;
 }
 static void Words(UIView *v,NSMutableArray *to){if([v isKindOfClass:UILabel.class]&&((UILabel *)v).text.length)[to addObject:((UILabel *)v).text];for(UIView *w in v.subviews)Words(w,to);}
 static NSString *Shown(NSString *row){NSMutableArray *all=[NSMutableArray new];Words([Page tableView:Page.tableView cellForRowAtIndexPath:Find(row)],all);return [all componentsJoinedByString:@"|"];}
 // The installer's two rows: always the last group, whatever the copy's groups hold.
+static NSIndexPath *Read(void){return [NSIndexPath indexPathForRow:1 inSection:Groups()-1];}
 static NSString *MarkRow(NSInteger row){
- CHECK([Page numberOfSectionsInTableView:Page.tableView]==4&&[Page tableView:Page.tableView numberOfRowsInSection:3]==2);UITableViewCell *c=[Page tableView:Page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:3]];
+ CHECK([Page tableView:Page.tableView numberOfRowsInSection:Groups()-1]==2);UITableViewCell *c=[Page tableView:Page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:Groups()-1]];
  CHECK([c.accessibilityIdentifier isEqual:row?@"flash-dump-installer-read":@"flash-dump-installer"]);NSMutableArray *all=[NSMutableArray new];Words(c,all);return [all componentsJoinedByString:@"|"];
 }
 static BOOL Says(NSInteger row,NSString *key){return [[MarkRow(row) componentsSeparatedByString:@"|"] containsObject:TIOText(key)];}
 static BOOL Tap(NSIndexPath *p){Asked=nil;Yes=nil;@try{[Page tableView:Page.tableView didSelectRowAtIndexPath:p];return YES;}@catch(NSException *e){fprintf(stderr,"the tap raised %s: %s\n",e.name.UTF8String,e.reason.UTF8String);return NO;}}
 static BOOL OutOfDate(void){return Find(@"again")&&!Find(@"share")&&!Find(@"delete")&&!Find(@"backup")&&!Find(@"personal");}
 
+/* The groups on screen, by their first row, each with its own footer and only the installer's with a title. No group is empty:
+ * iOS leaves a hole for one, whatever heights it is given. */
+static BOOL Grouped(NSArray<NSString *> *first){
+ NSDictionary *footer=@{@"status":@"flashDump.footer",@"personal":@"flashDump.personal.footer",@"share":@"flashDump.share.footer",@"installer":@"flashDump.installer.footer"};BOOL ok=Groups()==(NSInteger)first.count;
+ for(NSInteger s=0;ok&&s<Groups();s++){NSString *k=first[(NSUInteger)s],*title=[Page tableView:Page.tableView titleForHeaderInSection:s];
+  ok=[Page tableView:Page.tableView numberOfRowsInSection:s]>0&&[[Page tableView:Page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:s]].accessibilityIdentifier isEqual:[@"flash-dump-" stringByAppendingString:k]]&&[[Page tableView:Page.tableView titleForFooterInSection:s] isEqual:TIOText(footer[k])]&&([k isEqual:@"installer"]?[title isEqual:TIOText(@"flashDump.installer.title")]:!title);}
+ return ok;
+}
 int main(int argc,char **argv){@autoreleasepool{
  CHECK(argc==2);Box=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];[NSFileManager.defaultManager createDirectoryAtURL:Box withIntermediateDirectories:YES attributes:nil error:nil];
  NSString *only=NSProcessInfo.processInfo.environment[@"ONLY"];   // one part alone, for a run on older code
  // 0. The app's own copy and mark, before any fixture stands in for them.
- NSIndexPath *read=[NSIndexPath indexPathForRow:1 inSection:3];
  if(!only||[only isEqual:@"app"]){
  NSNotificationCenter *center=NSNotificationCenter.defaultCenter;Questions=[NSMutableArray new];Inbox=[[NSURL fileURLWithPath:NSHomeDirectory()] URLByAppendingPathComponent:@"tmp/ShareFileRecevier"];Sent=^BOOL(NSData *d){return Question(d);};
  CHECK(TIOInstallerCopyNow()==TIOInstallerCopyNotRead&&!TIOFlashDumpRunning());Link=TIOProtocolLinkUp;Runs=Newer;Page=(UITableViewController *)TIOFlashDumpController();[Page loadViewIfNeeded];
- void (^whole)(void)=^{CHECK(Tap(read)&&TIOFlashDumpRunning()&&TIOScreenHeld(@"flash-copy"));Answer(99);Deliver();CHECK(!TIOFlashDumpRunning()&&!TIOScreenHeld(@"flash-copy")&&NoFile()&&TIOInstallerCopyNow()==TIOInstallerCopyA&&Says(0,@"flashDump.installer.a"));};
+ void (^whole)(void)=^{CHECK(Tap(Read())&&TIOFlashDumpRunning()&&TIOScreenHeld(@"flash-copy"));Answer(99);Deliver();CHECK(!TIOFlashDumpRunning()&&!TIOScreenHeld(@"flash-copy")&&NoFile()&&TIOInstallerCopyNow()==TIOInstallerCopyA&&Says(0,@"flashDump.installer.a"));};
  whole();Link=TIOProtocolLinkDown;[center postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];Link=TIOProtocolLinkUp;CHECK(TIOInstallerCopyNow()==TIOInstallerCopyNotRead&&Says(0,@"flashDump.installer.notRead"));   // a short drop that is over when anybody asks
  // Two pairs of glasses: the link stays up when one of them is lost. Only the pair that was read counts.
  whole();[center postNotificationName:TIOProtocolGlassesLostNotification object:@"glasses-2"];CHECK(TIOInstallerCopyNow()==TIOInstallerCopyA);[center postNotificationName:TIOProtocolGlassesLostNotification object:@"glasses-1"];CHECK(TIOInstallerCopyNow()==TIOInstallerCopyNotRead&&Says(0,@"flashDump.installer.notRead"));
- CHECK(Tap(read));Answer(99);[center postNotificationName:TIOProtocolGlassesLostNotification object:@"glasses-1"];CHECK(!TIOFlashDumpRunning()&&!TIOScreenHeld(@"flash-copy")&&Says(0,@"flashDump.problem.dropped"));Deliver();CHECK(NoFile()&&TIOInstallerCopyNow()==TIOInstallerCopyNotRead);
+ CHECK(Tap(Read()));Answer(99);[center postNotificationName:TIOProtocolGlassesLostNotification object:@"glasses-1"];CHECK(!TIOFlashDumpRunning()&&!TIOScreenHeld(@"flash-copy")&&Says(0,@"flashDump.problem.dropped"));Deliver();CHECK(NoFile()&&TIOInstallerCopyNow()==TIOInstallerCopyNotRead);
  whole();Runs=Copied;[center postNotificationName:TDGlassesStatusDidChangeNotification object:nil];Runs=Newer;CHECK(TIOInstallerCopyNow()==TIOInstallerCopyNotRead);
- CHECK(Tap(read)&&TIOFlashDumpRunning());[center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];[center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];CHECK(!TIOFlashDumpRunning()&&TIOInstallerCopyNow()==TIOInstallerCopyNotRead);
- CHECK(Tap(read));Answer(4);Link=TIOProtocolLinkDown;[center postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];CHECK(!TIOFlashDumpRunning()&&Says(0,@"flashDump.problem.dropped")&&Says(1,@"flashDump.problem.away"));
+ CHECK(Tap(Read())&&TIOFlashDumpRunning());[center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];[center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];CHECK(!TIOFlashDumpRunning()&&TIOInstallerCopyNow()==TIOInstallerCopyNotRead);
+ CHECK(Tap(Read()));Answer(4);Link=TIOProtocolLinkDown;[center postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];CHECK(!TIOFlashDumpRunning()&&Says(0,@"flashDump.problem.dropped")&&Says(1,@"flashDump.problem.away"));
  // The app's own clock ends a run when the glasses are gone without a word; and nobody has to look at the page for an answer to go.
- Link=TIOProtocolLinkUp;CHECK(Tap(read));Answer(4);Link=TIOProtocolLinkDown;[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.3]];CHECK(!TIOFlashDumpRunning()&&Says(0,@"flashDump.problem.dropped"));Link=TIOProtocolLinkUp;
+ Link=TIOProtocolLinkUp;CHECK(Tap(Read()));Answer(4);Link=TIOProtocolLinkDown;[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.3]];CHECK(!TIOFlashDumpRunning()&&Says(0,@"flashDump.problem.dropped"));Link=TIOProtocolLinkUp;
  whole();[center removeObserver:Page];Page=nil;Runs=Copied;[center postNotificationName:TDGlassesStatusDidChangeNotification object:nil];Runs=Newer;CHECK(TIOInstallerCopyNow()==TIOInstallerCopyNotRead);
  NSString *source=[NSString stringWithContentsOfFile:[@(argv[1]) stringByAppendingPathComponent:@"FlashDumpUI.m"] encoding:NSUTF8StringEncoding error:nil];CHECK([source containsString:@"reader.peer="]&&![source containsString:@"reader.recording="]);   // the wire log may run
  Sent=nil;Runs=nil;[center postNotificationName:TDGlassesStatusDidChangeNotification object:nil];
@@ -124,7 +133,7 @@ int main(int argc,char **argv){@autoreleasepool{
  if(!only||[only isEqual:@"tap"]){
  for(NSString *row in @[@"delete",@"share",@"personal",@"run",@"backup",@"status"]){
   Copy(NO);Known(nil);Open();NSIndexPath *p=Find(row);CHECK(p);Known(Newer);
-  for(NSInteger s=0;s<3;s++){NSInteger n=[Page tableView:Page.tableView numberOfRowsInSection:s];BOOL whole=YES;CHECK(([Page tableView:Page.tableView heightForHeaderInSection:s]==CGFLOAT_MIN)==!n&&([Page tableView:Page.tableView heightForFooterInSection:s]==CGFLOAT_MIN)==!n);@try{(void)[Page tableView:Page.tableView titleForFooterInSection:s];for(NSInteger r=0;r<n;r++)(void)[Page tableView:Page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:r inSection:s]];}@catch(NSException *e){whole=NO;}CHECK(whole);}
+  for(NSInteger s=0;s<Groups();s++){NSInteger n=[Page tableView:Page.tableView numberOfRowsInSection:s];BOOL whole=YES;@try{(void)[Page tableView:Page.tableView titleForFooterInSection:s];for(NSInteger r=0;r<n;r++)(void)[Page tableView:Page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:r inSection:s]];}@catch(NSException *e){whole=NO;}CHECK(whole);}
   CHECK(Tap(p));if([row isEqual:@"status"])Draw();   // this row is in both tables and does nothing
   CHECK(!Asked&&!Page.presentedViewController&&OutOfDate()&&Dump.started);
  }
@@ -177,25 +186,25 @@ int main(int argc,char **argv){@autoreleasepool{
  for(int i=0;i<5;i++){
   if(i==0)[NSFileManager.defaultManager removeItemAtURL:[Box URLByAppendingPathComponent:@"FlashDump"] error:nil];else if(i<4)CopyOf(i==2,i==3);Recording=i==4;Known(i==2?Newer:Copied);Open();CHECK(i!=2||OutOfDate());
   if(i==1){for(int k=0;k<2;k++){CHECK([Dump startWithPersonal:NO]);[Dump linkDown];}Draw();CHECK(Dump.switchedOff);}
-  CHECK([[Page tableView:Page.tableView titleForHeaderInSection:3] isEqual:TIOText(@"flashDump.installer.title")]&&[[Page tableView:Page.tableView titleForFooterInSection:3] isEqual:TIOText(@"flashDump.installer.footer")]&&![Page tableView:Page.tableView titleForHeaderInSection:0]);
+  CHECK(Grouped(i==0||i==2?@[@"status",@"installer"]:@[@"status",@"personal",@"share",@"installer"]));
   CHECK(Says(0,@"flashDump.installer")&&Says(0,@"flashDump.installer.notRead")&&Says(1,@"flashDump.installer.read")&&![Installer.reader refusal]);
-  NSString *status=Shown(@"status");CHECK(Tap(read)&&!Asked&&TIOFlashDumpRunning());Draw();CHECK(Says(1,@"flashDump.stop")&&Says(0,@"flashDump.state.checking")&&[Shown(@"status") isEqual:status]);
+  NSString *status=Shown(@"status");CHECK(Tap(Read())&&!Asked&&TIOFlashDumpRunning());Draw();CHECK(Says(1,@"flashDump.stop")&&Says(0,@"flashDump.state.checking")&&[Shown(@"status") isEqual:status]);
   if(!i){CHECK([Shown(@"run") containsString:TIOText(@"flashDump.problem.reading")]&&Tap(Find(@"run"))&&!Asked&&!Dump.running);}   // the copy waits for it
   Answer(99);Deliver();CHECK(!TIOFlashDumpRunning()&&NoFile()&&Says(0,@"flashDump.installer.a")&&Says(1,@"flashDump.installer.read")&&TIOInstallerCopyNow()==TIOInstallerCopyA&&[Shown(@"status") isEqual:status]);
  }
  Recording=NO;Copy(NO);Known(Copied);Open();
- Record[1]=0x5a5a5a5a;CHECK(Tap(read));Answer(99);Deliver();CHECK(Says(0,@"flashDump.installer.b")&&TIOInstallerCopyNow()==TIOInstallerCopyB);
- Record[1]=0x1234;CHECK(Tap(read)&&TIOInstallerCopyNow()==TIOInstallerCopyNotRead);Answer(99);Deliver();CHECK(Says(0,@"flashDump.installer.unclear")&&Says(0,@"flashDump.installer.unclear.detail"));Record[1]=0xffffffff;
+ Record[1]=0x5a5a5a5a;CHECK(Tap(Read()));Answer(99);Deliver();CHECK(Says(0,@"flashDump.installer.b")&&TIOInstallerCopyNow()==TIOInstallerCopyB);
+ Record[1]=0x1234;CHECK(Tap(Read())&&TIOInstallerCopyNow()==TIOInstallerCopyNotRead);Answer(99);Deliver();CHECK(Says(0,@"flashDump.installer.unclear")&&Says(0,@"flashDump.installer.unclear.detail"));Record[1]=0xffffffff;
  // Refused by the glasses: the reason stands under the value, and the row can be tapped again. The copy's own line keeps its text.
  NSDictionary *why=@{@(TDD_R_EARLY):@"flashDump.problem.early",@(TDD_R_LOCKED):@"flashDump.problem.locked",@(TDD_R_NO_TEMP):@"flashDump.installer.noTemperature"};
- for(NSNumber *n in why){Result=n.unsignedIntValue;CHECK(Tap(read));Answer(99);Result=0;CHECK(Says(0,@"flashDump.installer.notRead")&&Says(0,why[n])&&Says(1,@"flashDump.installer.read")&&!Dump.problem);}
+ for(NSNumber *n in why){Result=n.unsignedIntValue;CHECK(Tap(Read()));Answer(99);Result=0;CHECK(Says(0,@"flashDump.installer.notRead")&&Says(0,why[n])&&Says(1,@"flashDump.installer.read")&&!Dump.problem);}
  // Not possible from here: away, an install, old firmware. A tap then asks and sends nothing.
- for(int i=0;i<3;i++){Peer=i==0?nil:@"glasses-1";Installing=i==1;if(i==2)Caps=TD_CAPS_TMG24;Draw();CHECK(Says(1,@[@"flashDump.problem.away",@"flashDump.problem.installing",@"flashDump.problem.caps"][(NSUInteger)i])&&Tap(read)&&!TIOFlashDumpRunning()&&!Questions.count);}Known(Copied);
+ for(int i=0;i<3;i++){Peer=i==0?nil:@"glasses-1";Installing=i==1;if(i==2)Caps=TD_CAPS_TMG24;Draw();CHECK(Says(1,@[@"flashDump.problem.away",@"flashDump.problem.installing",@"flashDump.problem.caps"][(NSUInteger)i])&&Tap(Read())&&!TIOFlashDumpRunning()&&!Questions.count);}Known(Copied);
  // Stop; a row drawn before the last answer; the file that comes late.
- Draw();CHECK(Tap(read));Answer(99);CHECK(Tap(read)&&!TIOFlashDumpRunning()&&Says(0,@"flashDump.problem.stopped"));Deliver();CHECK(NoFile()&&Says(0,@"flashDump.installer.notRead"));
- Draw();CHECK([Installer read]);CHECK(Tap(read)&&!TIOFlashDumpRunning());Questions=[NSMutableArray new];
+ Draw();CHECK(Tap(Read()));Answer(99);CHECK(Tap(Read())&&!TIOFlashDumpRunning()&&Says(0,@"flashDump.problem.stopped"));Deliver();CHECK(NoFile()&&Says(0,@"flashDump.installer.notRead"));
+ Draw();CHECK([Installer read]);CHECK(Tap(Read())&&!TIOFlashDumpRunning());Questions=[NSMutableArray new];
  // A copy that runs: the row waits, and neither a reply nor a file of the copy reaches the mark. An old answer stays.
- Draw();CHECK(Tap(read));Answer(99);Deliver();CHECK([Dump startWithPersonal:NO]);Draw();CHECK(Says(1,@"flashDump.installer.copying")&&Tap(read)&&!Installer.reader.running&&Dump.running&&TIOFlashDumpRunning()&&TIOInstallerCopyNow()==TIOInstallerCopyA);[Dump cancel];
+ Draw();CHECK(Tap(Read()));Answer(99);Deliver();CHECK([Dump startWithPersonal:NO]);Draw();CHECK(Says(1,@"flashDump.installer.copying")&&Tap(Read())&&!Installer.reader.running&&Dump.running&&TIOFlashDumpRunning()&&TIOInstallerCopyNow()==TIOInstallerCopyA);[Dump cancel];
  // The answer goes with the connection.
  Peer=nil;Draw();Peer=@"glasses-1";Draw();CHECK(Says(0,@"flashDump.installer.notRead")&&TIOInstallerCopyNow()==TIOInstallerCopyNotRead);CHECK([Dump deleteDump]);
  }
