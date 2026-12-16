@@ -43,7 +43,7 @@ static int f_discover(void *ctx, void *conn, const uint8_t *u) { (void)ctx; gatt
   if (discover_ret) return discover_ret;
   if (busy) queued_search++;                               /* would queue behind ANCS: C1 must make this impossible */
   /* Stock order (DEVICE-RESULT-1 §1-§2): the search's completion first, then one result per service group. Not found:
-     no callback at all. */
+     no callback at all on 1.0.6.11 (ams_present false), a completion with a status on 1.0.7.22 (search_status). */
   if (ams_present) { push(disc_done_status(conn, search_status, true));
     if (!search_status) for (unsigned g = 0; g < ams_groups; g++) push(disc_result(conn, tma_ams_uuid, (uint16_t)(AMS_START + 0x10 * g), (uint16_t)(AMS_END + 0x10 * g), true)); }
   return 0; }

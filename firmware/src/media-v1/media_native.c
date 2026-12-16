@@ -219,7 +219,7 @@ static unsigned rc_gate(const TMedia *m) {
 }
 static void rc_refuse(TMedia *m, TMRReply *r, uint8_t result, uint8_t status) { r->result = result; r->status = status; m->cnt.rc_refused++; rc_send(m, r); }
 /* TMG25 addendum: the outcome of the command answered TMR_NO_ANSWER, sent once as TMR_LATE when the glasses learn it: the
- * iPhone's answer (rc_done: 0 accepted, else its ATT status), or the control thread's later refusal (0xff) or refused call
+ * iPhone's answer (rc_done: 0 accepted, else the write status, media_codec.h), or the control thread's later refusal (0xff) or refused call
  * (its return). Nothing when the write was cleared with no answer (a disconnect: rc_pending 0, the control thread's record
  * SENT, no rc_done for it); the next post ends the wait too (rc_command). rc_pending is read before rc_done: the client
  * thread records the completion before it clears rc_pending (media_ams.c rc_written). Never asks the page for feedback:

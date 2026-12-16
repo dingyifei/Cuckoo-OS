@@ -97,7 +97,7 @@ typedef struct {
   uint16_t rc;
   uint8_t rc_sub;
   volatile uint8_t rc_pending, rc_ticket;
-  volatile uint32_t rc_done;           /* TMA_RC_RECORD(ticket, ATT status, 0) of the last claimed completion of a pending write */
+  volatile uint32_t rc_done;           /* TMA_RC_RECORD(ticket, write status (media_codec.h), 0) of the last claimed completion of a pending write */
   volatile uint32_t rc_list;
   struct {
     uint8_t find, sub_status, last_status;   /* client thread; 0xff until they happen, find and sub_status on this link. sub_status: the completion's, or a refused call's return (rc_subscribe) */
