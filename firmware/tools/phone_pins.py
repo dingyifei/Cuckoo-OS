@@ -2,11 +2,13 @@
 """Generate the phone's firmware pins for every release configuration from the exact release ZIPs.
 
 Input: ios-addon/releases.json (one entry per phone release, named cN: the stock base its
-packages are built on (1.0.6.11, the only base a phone release may have), its hosts, which must be exactly
-["1021-full"], the 1.0.21 full host, and its packages: a list of {label, zip {input, bytes, sha256}, acceptCurrent},
+packages are built on, its hosts, and its packages: a list of {label, zip {input, bytes, sha256}, acceptCurrent},
 the ZIP's path under $TURBO_INPUTS with its size and SHA-256 and the glasses versions that package may be flashed
-over). The first package is the default the phone selects at every launch and must be a TMG build; a second one, if
-listed, must be labelled STOCK-<base>. Any other label is refused.
+over). The base picks the release line (RELEASE_LINES), which fixes the rest. On 1.0.6.11 the hosts must be exactly
+["1021-full"], the 1.0.21 full host; the first package is the default the phone selects at every launch and must be a
+TMG build, and a second one, if listed, must be labelled STOCK-<base>. On 1.0.7.22 the hosts must be exactly
+["1037-full"], the 1.0.37 full host, and the only package is STOCK-1.0.7.22, RayNeo's own ZIP with the size and hash
+pinned here, for glasses on 1.0.6.11 or 1.0.7.22. Any other label, base, host or shape is refused.
 For every package this reads the ZIP, checks its manifest, its pinned identity, and that AP, APC1 and BTH all report
 the base (build.py's core_identity). A TMG package's non-AP members must be byte-for-byte the members of the stock ZIP
 of its base, except nuttx_bth.bin when the label's own build record pins a BTH image (a bth block): then it must be
@@ -69,10 +71,39 @@ ROOT = FW.parent
 ED = ROOT/'ios-addon'
 RELEASE_NAME = re.compile(r'c[0-9]+')
 VERSION = re.compile(r'([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)')
-# The one host name (turbo-package.sh --host) a release may list: the 1.0.21 full host.
-HOSTS = ('1021-full',)
-# The one stock base a phone release may be built on. The firmware tree's own stock-base knowledge stays in build.py.
-RELEASE_BASES = ('1.0.6.11',)
+# The phone release lines, one per stock base a phone release may be built on (the firmware tree's own stock-base
+# knowledge stays in build.py). Each line names:
+#   hosts   the hosts (turbo-package.sh --host) a release on it must list, exactly;
+#   shapes  the package kinds it may list, in order (the first is the default the phone selects at launch);
+#   accept  the glasses versions its packages may be flashed over (None: any well-formed version);
+#   stockPin  its STOCK package must be this ZIP, size and SHA-256 (None: it is compared with the stock ZIP file);
+#   phoneStock  true: the base's unchanged stock package may be a phone release package although the base is emulator only
+#           (phoneRelease false). It never lets a TMG build on the base through (phone_stock), and it needs stockPin. It
+#           lives here and not in build.py: build.py is hashed into the build identity that is compiled into the AP
+#           (build_input_identity), so a rule kept there would move the pinned module; this file is not a build input.
+#   rule    the refusal text for a shape that is not listed.
+RELEASE_LINES = {
+    # RayNeo AI 1.0.21 and stock 1.0.6.11: a TMG build, alone or with the base's stock package second.
+    '1.0.6.11': {'hosts': ('1021-full',), 'shapes': (('TMG',), ('TMG', 'STOCK')), 'accept': None, 'stockPin': None,
+                 'phoneStock': False,
+                 'rule': 'the first package must be a TMG build and a second one must be STOCK-1.0.6.11'},
+    # RayNeo AI 1.0.37 and stock 1.0.7.22 (C40, the recorder and stock flasher): RayNeo's own ZIP alone, for glasses on
+    # 1.0.6.11 or 1.0.7.22. A TMG build on this base, alone or beside the stock package, is refused: a later release that
+    # carries one needs its own reviewed change here.
+    '1.0.7.22': {'hosts': ('1037-full',), 'shapes': (('STOCK',),), 'accept': ('1.0.6.11', '1.0.7.22'),
+                 'stockPin': {'bytes': 10720077, 'sha256': '2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b'},
+                 'phoneStock': True, 'rule': 'the only package must be STOCK-1.0.7.22'},
+}
+RELEASE_BASES = tuple(RELEASE_LINES)
+# The stock package of a release base that the tree's build.py doesn't know (load_build).
+STOCK_PACKAGES = {'1.0.7.22': {
+    'stockZIPPath': 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip', 'payloads': (
+        'amap_rtos_sdk', 'bt_controller.bin', 'cb_fw_venus.bin', 'com.rayneo.gold_miner.rnp', 'com.rayneo.mini_block.rnp',
+        'com.rayneo.virtual_pet.rnp', 'fac_test_img.bin', 'images.bin', 'lotties.bin', 'nuttx_ap.bin', 'nuttx_apc1.bin',
+        'nuttx_audio.bin', 'nuttx_bth.bin', 'nuttx_ota.bin', 'ota_installer_progress.bin', 'pil_algo_up_demo_nand.dll',
+        'pil_algo_vad_demo.dll', 'pil_algo_wakeup_dll_nand.dll', 'smf.json')}}
+# Every host name any line allows; a release lists only its own line's.
+HOSTS = tuple(sorted({h for line in RELEASE_LINES.values() for h in line['hosts']}))
 TMG_LABEL = re.compile(r'TMG[0-9]+')
 # The fixed name each kind of package has inside the app bundle (package.mjs bundles it there, the addon reads it
 # back); the TMG name is the one the bundled release ZIP has always had.
@@ -250,6 +281,13 @@ def load_build(root=FW):
     spec = importlib.util.spec_from_file_location('phone_pins_build', root/'build.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    # A build.py that doesn't know a release base (this tree's knows no 1.0.7.22) learns its stock package here, in this
+    # process's copy only, and as emulator only: no build on it becomes a release. The file itself stays as it is.
+    for base, stock in STOCK_PACKAGES.items():
+        if base not in module.STOCK_BASES:
+            module.STOCK_BASES += (base,)
+            module.STOCK_SHAPES[base] = {'payloads': tuple(sorted(stock['payloads'])), 'container': 'official', 'phoneRelease': False,
+                                         'stockZIPPath': ('inputs', stock['stockZIPPath'])}
     return module
 
 
@@ -272,8 +310,9 @@ def load_releases(path):
         if not isinstance(spec, dict):
             raise ValueError(name + ': a release is an object')
         version_parts(spec.get('stockBase'))
-        if spec['stockBase'] not in RELEASE_BASES:
+        if spec['stockBase'] not in RELEASE_LINES:
             raise ValueError(name + ': a phone release is built only on stock ' + ' or '.join(RELEASE_BASES))
+        line = RELEASE_LINES[spec['stockBase']]
         # The release's ZIP and versions live in its packages; the single-package keys of the old schema are refused.
         for old in ('firmware', 'zip', 'acceptCurrent'):
             if old in spec:
@@ -296,14 +335,28 @@ def load_releases(path):
                 raise ValueError(name + ': ' + package['label'] + ': acceptCurrent must list distinct versions')
             for version in accept:
                 version_parts(version)
-        # The first package is the default the phone selects at launch: always the TMG build. A second one is the stock package.
-        if kinds[0] != 'TMG' or kinds[1:] not in ([], ['STOCK']):
-            raise ValueError(name + ': the first package must be a TMG build and a second one must be STOCK-' + spec['stockBase'])
+                if line['accept'] is not None and version not in line['accept']:
+                    raise ValueError(name + ': ' + package['label'] + ': a release on stock ' + spec['stockBase']
+                                     + ' accepts glasses only on ' + ' or '.join(line['accept']))
+        # The first package is the default the phone selects at launch; the line lists the shapes it allows.
+        if tuple(kinds) not in line['shapes']:
+            raise ValueError(name + ': ' + line['rule'])
         if len({p['zip']['sha256'] for p in packages}) != len(packages):
             raise ValueError(name + ': two packages share one ZIP')
-        if spec.get('hosts') != list(HOSTS):
-            raise ValueError(name + ': hosts must be exactly ' + json.dumps(list(HOSTS)))
+        if spec.get('hosts') != list(line['hosts']):
+            raise ValueError(name + ': hosts must be exactly ' + json.dumps(list(line['hosts'])))
     return data['releases']
+
+
+def refuse_unpinned_stock(name, spec):
+    """On a line with stockPin, a STOCK package's ZIP must be that ZIP, by size and SHA-256, whatever base the tree is on.
+    Every mode checks the ZIP's bytes against the package's own pin, so refusing the pin is enough; it runs before the
+    ZIP is read."""
+    line = RELEASE_LINES.get(spec['stockBase'])
+    if line is None or not line['stockPin'] or package_kind(spec['firmware'], spec['stockBase']) != 'STOCK':
+        return
+    if (spec['zip']['bytes'], spec['zip']['sha256']) != (line['stockPin']['bytes'], line['stockPin']['sha256']):
+        raise ValueError(name + ': ' + spec['firmware'] + ' is not the official stock ' + spec['stockBase'] + ' ZIP that phone_pins.py pins')
 
 
 def packages(spec):
@@ -321,13 +374,52 @@ def package_spec(spec, label=None):
     return found[0]
 
 
+def tree_label_for(spec, tree_label=None):
+    """The tree's release label, read only where a check needs it. A TMG package is compared with it. A STOCK package
+    on a stockPin line is not: a tree label is TMGn or EMU-ONLY-<NAME>, never STOCK-<base>, and its ZIP is the pinned
+    official stock ZIP, never a tree build. So such a package is also checked in an emuOnly tree, whose EMU-ONLY label
+    release_label() refuses to read (the private 1.0.7.22 port tree). Every other package reads the label as before."""
+    if tree_label:
+        return tree_label
+    line = RELEASE_LINES.get(spec['stockBase'])
+    if line is not None and line['stockPin'] and package_kind(spec['firmware'], spec['stockBase']) == 'STOCK':
+        return None
+    return release_label()
+
+
+def phone_release(build, base):
+    """build.py's phoneRelease for the base: a build on it may become a phone release. Only true or false is read."""
+    value = build.package_shape(base)['phoneRelease']
+    if not isinstance(value, bool):
+        raise ValueError('stock ' + base + ': build.py phoneRelease must be true or false')
+    return value
+
+
+def phone_stock(build, base):
+    """The base's unchanged stock package may be a phone release package: on every phoneRelease base, and on a base
+    whose release line sets phoneStock (1.0.7.22). phoneStock must be true or false and needs the line's stockPin, so
+    the package it lets through is always the pinned official ZIP. It never lets a TMG build through (phone_release)."""
+    release = phone_release(build, base)
+    line = RELEASE_LINES.get(base)
+    if line is None:
+        return release
+    if not isinstance(line.get('phoneStock'), bool):
+        raise ValueError('stock ' + base + ': the release line\'s phoneStock must be true or false')
+    if line['phoneStock'] and not line.get('stockPin'):
+        raise ValueError('stock ' + base + ': a release line with phoneStock needs stockPin')
+    return release or line['phoneStock']
+
+
 def refuse_emulator_only(name, spec, build=None, tree_spec=None, tree_label=None):
     """An emulator-only build never becomes a phone release: not on a base that has none, not under an EMU name, and
     not under an emuOnly tree's label or ZIP. Every mode runs this itself, before it reads the release ZIP."""
     build = build or load_build()
     tree_spec = tree_spec if tree_spec is not None else json.loads((FW/'build-inputs.json').read_text())
-    tree_label = tree_label or release_label()
-    if not build.package_shape(spec['stockBase'])['phoneRelease']:
+    tree_label = tree_label_for(spec, tree_label)
+    # A TMG build needs a phone release base (build.py phoneRelease). The base's unchanged stock package needs only
+    # phone_stock: phoneRelease, or its release line's phoneStock (1.0.7.22).
+    stock = package_kind(spec['firmware'], spec['stockBase']) == 'STOCK'
+    if not (phone_stock(build, spec['stockBase']) if stock else phone_release(build, spec['stockBase'])):
         raise ValueError(name + ': stock ' + spec['stockBase'] + ' has no phone release (emulator only)')
     if '-EMU-ONLY-' in spec['zip']['input']:
         raise ValueError(name + ': an -EMU-ONLY- ZIP cannot be a phone release')
@@ -378,6 +470,7 @@ def resolve(spec, inputs, name='release', build=None, tree_spec=None, tree_label
     the pinned ones, or unless its own shape and cores are on its stock base."""
     build = build or load_build()
     refuse_emulator_only(name, spec, build, tree_spec, tree_label)
+    refuse_unpinned_stock(name, spec)
     path = Path(inputs)/spec['zip']['input']
     raw = path.read_bytes()
     if len(raw) != spec['zip']['bytes'] or sha256(raw) != spec['zip']['sha256']:
@@ -394,8 +487,9 @@ def release_pins(name, spec, archive, build=None, tree_spec=None, tree_label=Non
     kind = package_kind(spec['firmware'], base)
     build = build or load_build()
     tree_spec = tree_spec if tree_spec is not None else json.loads((FW/'build-inputs.json').read_text())
-    tree_label = tree_label or release_label()
+    tree_label = tree_label_for(spec, tree_label)
     refuse_emulator_only(name, spec, build, tree_spec, tree_label)
+    refuse_unpinned_stock(name, spec)
     raw = Path(archive).read_bytes()
     if len(raw) != spec['zip']['bytes'] or sha256(raw) != spec['zip']['sha256']:
         raise ValueError(name + ': ZIP does not match releases.json')

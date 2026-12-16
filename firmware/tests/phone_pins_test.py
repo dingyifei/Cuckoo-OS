@@ -1,5 +1,5 @@
 """The phone pin generator (tools/phone_pins.py): version strings, release validation, the stock-base and tree checks,
-the two packages of a release (a TMG build first, the base's stock package second) and their label checks, the
+the two packages of a 1.0.6.11 release (a TMG build first, the base's stock package second) and their label checks, the
 emulator-only and superseded-ZIP refusals, rendering, and --check catching a changed or stale output.
 Usage: phone_pins_test.py ZIP [ZIP ...] (release ZIPs in any order; a release ZIP not given is read from $TURBO_INPUTS
 at its releases.json path). The tree checks read the build record of the first release's TMG label (tree_record), or a
@@ -393,11 +393,11 @@ def main():
     with tempfile.NamedTemporaryFile('w',suffix='.json',delete=False) as f:json.dump(one,f)
     try:assert [p['firmware'] for p in pp.packages(pp.load_releases(f.name)['c39'])]==['TMG26']
     finally:Path(f.name).unlink()
-    # The only host a release may list is the 1.0.21 full host.
-    for hosts in (['107'],['1011-full'],['107','1011-full'],['1021'],['1021-full','1011-full'],['1021-full','1021-full'],['1031-full'],[],'1021-full'):
+    # The only host a 1.0.6.11 release may list is the 1.0.21 full host; 1.0.7.22 is in phone_release_line_test.py.
+    for hosts in (['107'],['1011-full'],['107','1011-full'],['1021'],['1021-full','1011-full'],['1021-full','1021-full'],['1031-full'],['1037-full'],['1021-full','1037-full'],[],'1021-full'):
         bad_releases(lambda d:d['releases']['c39'].update(hosts=hosts),'hosts '+repr(hosts))
-    # The only stock base a release may have is 1.0.6.11.
-    for base in ('1.0.5.12','1.0.5.5','1.0.6.12'):bad_releases(lambda d:d['releases']['c39'].update(stockBase=base),'stock base '+base)
+    # Packages of 1.0.6.11 fit no other stock base, 1.0.7.22 included.
+    for base in ('1.0.5.12','1.0.5.5','1.0.6.12','1.0.7.22'):bad_releases(lambda d:d['releases']['c39'].update(stockBase=base),'stock base '+base)
     for i in (0,1):
         bad_releases(lambda d:P(d)[i].update(acceptCurrent=['1.0.5.12','1.0.5.12']),'duplicate accepted version')
         bad_releases(lambda d:P(d)[i].update(acceptCurrent=[]),'no accepted version')

@@ -470,6 +470,8 @@ if selected('pins'):
         # not given here are read from $TURBO_INPUTS.
         zips=[args.firmware]+([args.tree_firmware] if args.tree_firmware and args.tree_firmware.resolve()!=args.firmware.resolve() else [])
         run('pins-generator',['python3','-I',FW/'tests/phone_pins_test.py',*zips])
+        # Which releases may exist: 1.0.6.11 for 1021-full as before, 1.0.7.22 for 1037-full with RayNeo's own ZIP alone.
+        run('pins-release-lines',['python3','-I',FW/'tests/phone_release_line_test.py'])
 else:skip('pins',unselected('pins'))
 
 test('host',['HostCompatibilityTests.m'])
