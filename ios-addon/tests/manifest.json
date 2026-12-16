@@ -649,6 +649,14 @@
     "tests/backup_caps_test.c": {
       "status": "run",
       "group": "backup-caps"
+    },
+    "tests/near_roads_test.c": {
+      "status": "run",
+      "group": "near-roads"
+    },
+    "tests/NearRoadsMapTests.m": {
+      "status": "run",
+      "group": "near-roads-map"
     }
   }
 }

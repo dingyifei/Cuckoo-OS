@@ -529,6 +529,9 @@ test('navigation-trace',['tests/NavigationTraceTests.m','NavigationTrace.m'])
 # TNVPauseForOTA through the real NativeNavigationUI.m on a controlled clock: replacing a session whose file was never resolved keeps it NO until Turbo restarts.
 test('navigation-pause',['tests/NavigationPauseTests.m','NativeNavigationUI.m','NativeNavigation.m','TNVTransport.m','nav_runtime.c','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome'])
 test('tiles',['RoadTiles.m','tests/RoadTilesTests.m'])
+# Where am I without a route: the street, the way along it and the next intersection, on drawn corners and on two real city centres.
+test('near-roads',['near_roads.c','tests/near_roads_test.c'])
+test('near-roads-map',['near_roads.c','tests/NearRoadsMapTests.m'],[P/'tests/maps'])
 test('rate',['NativeNavigation.m','nav_runtime.c','tests/PoseRateTests.m'],extra=['-Dcalloc=TNVTestCalloc'])
 test('tmg5-navigation',['NativeNavigation.m','nav_runtime.c','NavigationGuidance.m','tests/TMG5NavigationTests.m'],extra=['-Dcalloc=TNVTestCalloc'])
 test('tmg5-roads',['RoadMap.m','nav_runtime.c','tests/TMG5RoadFilterTests.m'])
