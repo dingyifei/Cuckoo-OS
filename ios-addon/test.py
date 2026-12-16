@@ -583,9 +583,11 @@ test('runtime-status',['tests/TDRuntimeTests.m','TDPhoneRun.m','TDPhoneStore.m',
 # off must give 0 calls (no reader called), features on the calls (readers) of the 1.0.21 host, so a test that cannot fail shows up.
 # senders: the one switch, TIOProtocolPlugin, for every kind of message. reactions: the real music code answering the glasses.
 # hook: the real connection hook and router, who reads what, and that the stock app's own traffic is never changed.
+# runtime: the real Glasses runtime page: nothing on opening, one status question per tap, no other command.
 test('features-off-senders',['tests/FeaturesOffSendersTests.m','ProtocolContext.m'],runs=[['off'],['on']])
 catalyst_test('features-off-reactions',['tests/FeaturesOffReactionsTests.m','ProtocolContext.m','MediaRuntime.m','MediaRemote.m','MediaSwitch.m','MediaFeed.m','media_codec.c','MusicPlayer.m','MusicBridge.m','music.c','MusicLyrics.m','MusicCover.m','CoverLookup.m','TIOGlassesFileTransport.m','TDPhoneBridge.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','backup_word.c','knob_calibration.c','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','Security','-framework','CoreGraphics','-framework','ImageIO','-framework','NaturalLanguage'],runs=[['off'],['on']])
 catalyst_test('features-off-hook',['tests/FeaturesOffHookTests.m','GlassesChannelHook.m','DisplayPhoneUI.m','ProtocolContext.m','DownloadOnlySafety.m','TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-DTIO_DISPLAY_PHONE=1','-DTIO_IMAGE_RX_LAB=1','-DTIO_NATIVE_NAV=1','-DTIO_DISPLAY_FLASH=1','-framework','NaturalLanguage'],runs=[['off'],['on']])
+catalyst_test('features-off-runtime',['tests/FeaturesOffRuntimeTests.m','TDPhoneUI.m','TDPhoneBridge.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','TIOGlassesFileTransport.m','ProtocolContext.m','command.c','diagnostics.c','backup_word.c','knob_calibration.c','TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','NaturalLanguage'],runs=[['off'],['on']])
 # The old tmg5-native-status run re-ran the frozen TMG5 copy of native_status_host_test.py; with one firmware tree it would repeat tmg4-native-status exactly, so it is dropped.
 test('voice-tts',['VoiceTTSTests.m','VoiceTTSText.m'])
 test('assistant-audio',['tests/AssistantAudioTests.m','AssistantAudioCore.c'])

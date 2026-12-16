@@ -2865,3 +2865,6 @@
 {"key":"ota.stop.request.fields","en":"Fields in the last one: %@.","zh":"最近一次请求的字段：%@。"}
 {"key":"ota.stop.request.unknownField","en":"unknown field","zh":"未知字段"}
 {"key":"ota.stop.request.noFields","en":"The last one had no fields that could be read.","zh":"最近一次请求中没有可读取的字段。"}
+{"key":"runtime.recorder.intro","en":"Shows what the glasses last answered. Nothing is asked until you tap Refresh status.","zh":"显示眼镜最近一次的回答。点按“刷新状态”之前不会询问眼镜。"}
+{"key":"runtime.recorder.footer","en":"Refresh status sends one small file to the glasses. Only glasses with Cuckoo OS firmware answer it. Do not use it while you record the original firmware or just before you flash.","zh":"“刷新状态”会向眼镜发送一个小文件，只有装有 咕咕OS 固件的眼镜才会回答。记录原厂固件期间或刷写之前请勿使用。"}
+{"key":"runtime.recorder.noAnswer","en":"No answer. Close RayNeo completely and open it again before you use Glasses firmware. The original RayNeo firmware is not expected to answer.","zh":"没有回答。使用“眼镜固件”之前，请完全关闭并重新打开 RayNeo。RayNeo 原厂固件预计不会回答。"}

@@ -80,5 +80,8 @@ NSString *TDReadTime(NSDate *at);
 - (NSString *)glassesBuildAfter:(NSTimeInterval)uptime;
 @property(nonatomic) BOOL fileBusy;
 @property(nonatomic,readonly) BOOL pending,holdsLease;
+/* The last status question got no answer: the 3 s passed, its file failed or could not go out, or it was dropped with the app
+ * leaving the front. NO before the first question, while one is out and after an answer, whatever the answer said. */
+@property(nonatomic,readonly) BOOL unanswered;
 @property(nonatomic,readonly) NSDictionary *status;
 @end

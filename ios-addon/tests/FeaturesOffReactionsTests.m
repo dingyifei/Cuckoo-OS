@@ -31,7 +31,7 @@ BOOL TNVFileInFlight(void){return NO;}
 BOOL TNVDecodeReply(NSDictionary *e,TNReply *out){(void)e;(void)out;return NO;}
 static uint32_t(^MenuCaps)(void);
 void TIOMenuLayoutSetCapsSource(uint32_t(^caps)(void)){MenuCaps=[caps copy];}
-UIViewController *TDPhoneController(TDPhoneRun *run,TDRuntimeSession *runtime){(void)run;(void)runtime;return nil;}
+UIViewController *TDPhoneController(TDPhoneRun *run,TDRuntimeSession *runtime,BOOL statusOnly){(void)run;(void)runtime;(void)statusOnly;return nil;}
 // No request reaches the network: lyrics and covers get an error at once.
 TMHTTP TMDefaultHTTP(void){return ^(NSURLRequest *request,TMHTTPDone done){(void)request;done(nil,nil,[NSError errorWithDomain:@"test" code:1 userInfo:nil]);};}
 

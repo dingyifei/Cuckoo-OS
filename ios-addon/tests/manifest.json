@@ -520,6 +520,10 @@
       "status": "run",
       "group": "features-off-hook"
     },
+    "tests/FeaturesOffRuntimeTests.m": {
+      "status": "run",
+      "group": "features-off-runtime"
+    },
     "tests/backup_caps_test.c": {
       "status": "run",
       "group": "backup-caps"

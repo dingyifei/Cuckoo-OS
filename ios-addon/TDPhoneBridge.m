@@ -107,9 +107,9 @@ BOOL TDGlassesCapsRefresh(void){
 + (void)load{TIOMenuLayoutSetCapsSource(^uint32_t{return TDGlassesCaps();});TIOMediaSetCapsSource(^uint32_t(double after){return TDGlassesCapsAfter(after);},^BOOL{return TDGlassesCapsRefresh();});}
 @end
 UIViewController *TDDiagnosticsController(void){
- if(Driver.task)return TDPhoneController(Driver.run,Driver.runtime);
+ if(Driver.task)return TDPhoneController(Driver.run,Driver.runtime,!TIOHostFeaturesOn());
  if(!Driver||![Driver.peer isEqual:TIOProtocolDevice()]){[Driver.run stop:@"peer_context_changed"];Driver=[TDDriver new];}
- return TDPhoneController(Driver.run,Driver.runtime);
+ return TDPhoneController(Driver.run,Driver.runtime,!TIOHostFeaturesOn());
 }
 BOOL TDDiagnosticsConsume(NSDictionary *e){return Driver?[Driver consume:e]:TDPhoneReply(e)!=nil;}
 BOOL TDDiagnosticsPauseForOTA(void){if(!NSThread.isMainThread)return NO;return !Driver||(!Driver.task&&!Driver.run.active&&[Driver.runtime idleForOTA]);}

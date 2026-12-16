@@ -10,6 +10,7 @@
 @property(nonatomic,strong) TDPhoneRun *run;
 @property(nonatomic,strong) TDRuntimeSession *runtime;
 @property(nonatomic) BOOL preview;
+@property(nonatomic) BOOL statusOnly;
 @property(nonatomic,strong) NSTimer *timer;
 @property(nonatomic,strong) UILabel *intro;
 @end
@@ -25,10 +26,10 @@ static NSArray *Rows(void){return @[
 static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key);NSString *value=[[NSString alloc]initWithFormat:TIOText(key) arguments:args];va_end(args);return value;}
 @implementation TDPanel
 - (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.diagnosticsRuntime");
- self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(share)];
+ if(!self.statusOnly)self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(share)];
  TIOAttachInfo(self,TIOText(@"hub.row.diagnosticsRuntime"),TIOText(@"backup.info"));
  UILabel *intro=[[UILabel alloc]initWithFrame:CGRectMake(20,0,320,130)];intro.numberOfLines=0;intro.font=TIODesignFont(TIODesignTextStyleFootnote);intro.adjustsFontForContentSizeCategory=YES;intro.textColor=TIODesignColor(TIODesignColorLabelSecondary);
- intro.text=TIOText(@"tmg4.runtime.intro");self.intro=intro;
+ self.intro=intro;[self updateIntro];
  self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=90;
  UIView *header=[[UIView alloc]initWithFrame:CGRectMake(0,0,360,130)];intro.autoresizingMask=UIViewAutoresizingFlexibleWidth;[header addSubview:intro];self.tableView.tableHeaderView=header;
 }
@@ -40,9 +41,19 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
  title.textColor=look[NSForegroundColorAttributeName]?:TIODesignColor(TIODesignColorLabel);
  title.adjustsFontSizeToFitWidth=YES;title.minimumScaleFactor=.8;title.accessibilityTraits=UIAccessibilityTraitHeader;self.navigationItem.titleView=title;
 }
-- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];[self.runtime query];__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak refresh];}];}
+/* Without features the line on top says that nothing is asked before the tap, and after a question without an answer what to do:
+ * the question's file may still be under way, and the wizard stays closed until it is done or the app was restarted. */
+- (void)updateIntro{
+ NSString *text=!self.statusOnly?TIOText(@"tmg4.runtime.intro"):self.runtime.unanswered?TIOText(@"runtime.recorder.noAnswer"):TIOText(@"runtime.recorder.intro");
+ if([text isEqual:self.intro.text])return;self.intro.text=text;[self.view setNeedsLayout];
+}
+/* The sections on screen, as TDSection values. */
+- (NSInteger)part:(NSInteger)section{static const NSInteger parts[]={TDSectionStatus,TDSectionBackup,TDSectionResources};return self.statusOnly?parts[section]:section;}
+/* Without features the status part has no language row (7), so the Bluetooth line (8) follows the wheel step. */
+- (NSIndexPath *)place:(NSIndexPath *)p{NSInteger part=[self part:p.section];return [NSIndexPath indexPathForRow:self.statusOnly&&part==TDSectionStatus&&p.row>=7?p.row+1:p.row inSection:part];}
+- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];if(!self.statusOnly)[self.runtime query];__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak refresh];}];}
 - (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.timer invalidate];self.timer=nil;[self.run checkpoint];}
-- (void)refresh{[self.run poll];[self.runtime poll];[self.tableView reloadData];}
+- (void)refresh{[self.run poll];[self.runtime poll];[self updateIntro];[self.tableView reloadData];}
 static NSString *Value(id value){return !value||value==NSNull.null?TIOText(@"未测"):[value description];}
 static NSString *Bytes(id value){return !value||value==NSNull.null?TIOText(@"未测"):[NSByteCountFormatter stringFromByteCount:[value longLongValue] countStyle:NSByteCountFormatterCountStyleMemory];}
 static NSString *RuntimeState(NSString *state){return TIOText([@"tmg4.runtime.state." stringByAppendingString:state?:@"idle"]);}
@@ -71,14 +82,14 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
  if(!(f&TD_BK_ARRAY))return TIOText(@"backup.manifest.notArray");
  return (f&TD_BK_OTA_LISTED)?TIOText(@"backup.manifest.ok"):TIOText(@"backup.manifest.noInstaller");
 }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView{(void)tableView;return TDSectionCount;}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView{(void)tableView;return self.statusOnly?3:TDSectionCount;}
 /* One more row, last, only when the last status answer said that start ran on the embedded Bluetooth controller file (caps bit 18).
  * It stays when the answer gets old, then with its time.
  * Without the bit nothing is shown: older firmware cannot report it, so its absence says nothing. */
 - (BOOL)ownBluetoothFile{return TDSpareBluetoothText(self.runtime.status)!=nil;}
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;return section==TDSectionStatus?8+(self.ownBluetoothFile?1:0):section==TDSectionBackup?TDBackupRowCount:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:3;}
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section{(void)tableView;return @[TIOText(@"tmg4.runtime.status"),TIOText(@"backup.title"),TIOText(@"tmg4.knob.title"),TIOText(@"采集"),TIOText(@"资源与耗时"),TIOText(@"诊断完整性")][section];}
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{(void)tableView;return section==TDSectionStatus?TIOText(@"tmg4.runtime.footer"):section==TDSectionBackup?TIOText(@"backup.footer"):section==TDSectionCalibration?TIOText(@"tmg4.knob.instructions"):nil;}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.statusOnly?7:8)+(self.ownBluetoothFile?1:0):section==TDSectionBackup?TDBackupRowCount:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:3;}
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section{(void)tableView;section=[self part:section];return @[TIOText(@"tmg4.runtime.status"),TIOText(@"backup.title"),TIOText(@"tmg4.knob.title"),TIOText(@"采集"),TIOText(@"资源与耗时"),TIOText(@"诊断完整性")][section];}
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.statusOnly?TIOText(@"runtime.recorder.footer"):TIOText(@"tmg4.runtime.footer")):section==TDSectionBackup?TIOText(@"backup.footer"):section==TDSectionCalibration?TIOText(@"tmg4.knob.instructions"):nil;}
 /* Start, Finish and Cancel are capsule buttons: the one that moves the measurement forward is filled,
  * Cancel is soft, and an action that does not apply right now is dimmed and not tappable. */
 - (void)styleKnobAction:(UITableViewCell *)c row:(NSInteger)row status:(NSDictionary *)status calibration:(NSDictionary *)cal{
@@ -101,7 +112,7 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
  c.userInteractionEnabled=enabled;c.accessibilityTraits=UIAccessibilityTraitButton|(enabled?0:UIAccessibilityTraitNotEnabled);c.accessibilityLabel=title;c.accessibilityIdentifier=identifier;
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)p{
- (void)tableView;UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];c.selectionStyle=UITableViewCellSelectionStyleNone;c.detailTextLabel.textColor=UIColor.secondaryLabelColor;c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
+ (void)tableView;p=[self place:p];UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];c.selectionStyle=UITableViewCellSelectionStyleNone;c.detailTextLabel.textColor=UIColor.secondaryLabelColor;c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
  NSDictionary *status=self.runtime.status,*sample=status[@"sample"],*cal=status[@"calibration"];
  if(p.section==TDSectionStatus){
   if(p.row==0){c.textLabel.text=TIOText(@"tmg4.runtime.refresh");c.detailTextLabel.text=RuntimeState(status[@"state"]);c.accessibilityIdentifier=@"runtime-refresh";c.userInteractionEnabled=![status[@"pending"]boolValue]&&![status[@"fileBusy"]boolValue];c.textLabel.textColor=c.userInteractionEnabled?TIODesignColor(TIODesignColorAccent):TIODesignColor(TIODesignColorLabelTertiary);c.accessibilityTraits=UIAccessibilityTraitButton|(c.userInteractionEnabled?0:UIAccessibilityTraitNotEnabled);c.selectionStyle=UITableViewCellSelectionStyleDefault;}
@@ -132,9 +143,9 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
  return c;
 }
 /* The capsules are buttons, not list rows: no hairline between them. Hide the separator with a zero-length one, exactly as wide as the cell (an inset larger than the cell draws the line in the margin outside the card). */
-- (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)p{(void)tableView;if(p.section==TDSectionCalibration&&p.row>=2)cell.separatorInset=UIEdgeInsetsMake(0,cell.bounds.size.width,0,0);}
+- (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)p{(void)tableView;p=[self place:p];if(p.section==TDSectionCalibration&&p.row>=2)cell.separatorInset=UIEdgeInsetsMake(0,cell.bounds.size.width,0,0);}
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)p{
- [tableView deselectRowAtIndexPath:p animated:YES];if(p.section==TDSectionStatus&&p.row==0)[self.runtime query];else if(p.section==TDSectionStatus&&p.row==7){if(!self.preview)TIOLanguageFlagSync();}
+ [tableView deselectRowAtIndexPath:p animated:YES];p=[self place:p];if(p.section==TDSectionStatus&&p.row==0)[self.runtime query];else if(p.section==TDSectionStatus&&p.row==7){if(!self.preview)TIOLanguageFlagSync();}
  else if(p.section==TDSectionCalibration){if(p.row==2)[self.runtime beginCalibration];else if(p.row==3)[self.runtime finishCalibration];else if(p.row==4)[self.runtime cancelCalibration];}[self refresh];
 }
 - (void)toggle:(UISwitch *)sender{
@@ -151,21 +162,22 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
  a.completionWithItemsHandler=^(UIActivityType type,BOOL completed,NSArray *items,NSError *failure){(void)type;(void)completed;(void)items;(void)failure;[fm removeItemAtURL:dir error:nil];};[self presentViewController:a animated:YES completion:nil];
 }
 @end
-UIViewController *TDPhoneController(TDPhoneRun *run,TDRuntimeSession *runtime){
- TDPanel *p=[[TDPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];p.run=run;p.runtime=runtime;return p;
+UIViewController *TDPhoneController(TDPhoneRun *run,TDRuntimeSession *runtime,BOOL statusOnly){
+ TDPanel *p=[[TDPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];p.run=run;p.runtime=runtime;p.statusOnly=statusOnly;return p;
 }
 
 #if TIO_UI_PREVIEW
 /* Fixtures: unavailable, normal, active, completed, on older TMG4-style glasses (600 counts); spare-bluetooth, on glasses that
  * started on the embedded Bluetooth controller file; backup (a complete one), backup-missing, backup-incomplete (a listed file
- * is absent) and backup-unchecked (no answer yet); backup-older and spare-bluetooth-older (those two, after a link drop). The codec is the real one; only the glasses are simulated. The wheel step fixtures are on the Menu and wheel page (TIOMenuLayoutPreviewController). */
+ * is absent) and backup-unchecked (no answer yet); backup-older and spare-bluetooth-older (those two, after a link drop); recorder (the
+ * 1.0.37 host, before the first tap) and recorder-unanswered (after a question that got no answer). The codec is the real one; only the glasses are simulated. The wheel step fixtures are on the Menu and wheel page (TIOMenuLayoutPreviewController). */
 UIViewController *TDPhonePreviewController(NSString *fixture){
  __block TKState knob={0};__block __weak TDRuntimeSession *weak=nil;BOOL unavailable=[fixture isEqual:@"unavailable"];__block BOOL answered=NO;
  TDRuntimeSession *runtime=[[TDRuntimeSession alloc]initWithPeer:^{return @"preview-runtime";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(TDCommand q){
   weak.fileBusy=YES;if(q.op==TDQ_KNOB_START)knob=(TKState){.window=q.session,.sequence=q.sequence,.start_sequence=q.sequence,.state=TK_ACTIVE,.lease_ms=30000,.elapsed=800,.samples=4,.net=2400,.absolute=2400};
   else if(q.op==TDQ_KNOB_STOP){knob.state=TK_FINISHED;knob.sequence=q.sequence;knob.elapsed=2000;knob.samples=8;knob.net=4800;knob.absolute=4800;}
   TDSample s={.build=TD_BUILD_TMG4,.kind=q.op==TDQ_STATUS?TD_STATUS:TD_CALIBRATION,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_ALL,.detent=TK_DETENT_LEGACY};memset(s.build_sha,0x44,32);
-  if([fixture hasSuffix:@"-older"]&&answered){weak.fileBusy=NO;return NO;}
+  if([fixture isEqual:@"recorder-unanswered"]||([fixture hasSuffix:@"-older"]&&answered)){weak.fileBusy=NO;return NO;}
   answered=YES;
   if([fixture isEqual:@"backup-unchecked"]){weak.fileBusy=NO;return NO;}
   if([fixture hasPrefix:@"backup"]||[fixture hasPrefix:@"spare-bluetooth"]){
@@ -180,10 +192,11 @@ UIViewController *TDPhonePreviewController(NSString *fixture){
   uint8_t raw[TD_WIRE_BYTES];if(!td_encode(&s,raw,sizeof raw)){weak.fileBusy=NO;return NO;}[weak receive:[NSData dataWithBytes:raw length:sizeof raw] device:@"preview-runtime"];weak.fileBusy=NO;return YES;
  }];weak=runtime;
  if([fixture hasSuffix:@"-older"]){[runtime query];[runtime linkChanged:YES];}
+ if([fixture isEqual:@"recorder-unanswered"])[runtime query];
  if([fixture isEqual:@"completed"]||[fixture isEqual:@"active"]){[runtime beginCalibration];if([fixture isEqual:@"completed"])[runtime finishCalibration];}
  TDPhoneStore *store=[[TDPhoneStore alloc]initWithBuild:TD_BUILD_TMG4 device:@"preview-runtime"];
  NSURL *root=[NSURL fileURLWithPath:[NSTemporaryDirectory()stringByAppendingPathComponent:@"TurboRuntimePreviewReports"] isDirectory:YES];TDPhoneRun *run=[[TDPhoneRun alloc]initWithStore:store root:root clock:^{return NSProcessInfo.processInfo.systemUptime;} sendStart:^BOOL(uint32_t sid,uint32_t lease){(void)sid;(void)lease;return NO;} sendStop:^{}];
- TDPanel *panel=(TDPanel *)TDPhoneController(run,runtime);panel.preview=YES;
+ TDPanel *panel=(TDPanel *)TDPhoneController(run,runtime,[fixture hasPrefix:@"recorder"]);panel.preview=YES;
  return panel;
 }
 #endif

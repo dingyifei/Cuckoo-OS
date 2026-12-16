@@ -143,18 +143,20 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
  /* The last status answer: its backup part, whether it said that the glasses run on the spare Bluetooth file, when it came (wall
     clock, for the page), and whether it still answers the last status question on this connection. _linkLost: the link went down
     while a question was out, so its answer is from before. */
- NSDictionary *_backup;NSDate *_answerAt;BOOL _spare,_answerCurrent,_linkLost;
+ NSDictionary *_backup;NSDate *_answerAt;BOOL _spare,_answerCurrent,_linkLost,_unanswered;
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(NSTimeInterval(^)(void))clock send:(BOOL(^)(TDCommand))send{
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_clock=[clock copy];_send=[send copy];_peer=[peer()copy]?:@"";_state=@"idle";_sample=_calibration=@{};}return self;
 }
+- (BOOL)unanswered{[self poll];return _unanswered;}
 - (void)invalidate{
  /* Every link change and every time the app leaves the screen: only a measurement under way was canceled by it. Else the last
   * answer, if there is one, is just no longer current. */
  BOOL measuring=_holdsLease||(_pending&&_command.op!=TDQ_STATUS);
  _state=measuring?@"canceled":_sampleAt>0&&[_peer isEqual:_peerNow()]?@"unavailable":@"idle";
+ if(_pending&&_command.op==TDQ_STATUS)_unanswered=YES;
  _pending=NO;_finishRequested=_cancelRequested=NO;_estimate=nil;_calibration=@{};_epoch++;_answerCurrent=NO;
- if(![_peer isEqual:_peerNow()]){_holdsLease=NO;_startDeliveryUncertain=NO;_sample=@{};_sampleAt=0;_backup=nil;_answerAt=nil;_spare=NO;}
+ if(![_peer isEqual:_peerNow()]){_holdsLease=NO;_startDeliveryUncertain=NO;_sample=@{};_sampleAt=0;_backup=nil;_answerAt=nil;_spare=_unanswered=NO;}
 }
 - (void)linkChanged:(BOOL)down{_answerCurrent=NO;if(down)_linkLost=YES;}
 - (NSDictionary *)backupAnswer{
@@ -166,9 +168,9 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
 - (NSDictionary *)spareAnswer{return _spare&&_answerAt?@{@"current":@(_answerCurrent),@"read_at":_answerAt}:@{};}
 - (BOOL)context{return _peer.length&&[_peer isEqual:_peerNow()]&&_allowed()&&isfinite(_clock());}
 - (BOOL)sendCommand:(TDCommand)q{
- if(![self context]||_pending||_fileBusy)return NO;NSTimeInterval now=_clock();_command=q;_pending=YES;_linkLost=NO;_sentAt=now;_deadline=now+3;NSUInteger epoch=++_epoch;
+ if(![self context]||_pending||_fileBusy)return NO;NSTimeInterval now=_clock();_command=q;_pending=YES;_linkLost=_unanswered=NO;_sentAt=now;_deadline=now+3;NSUInteger epoch=++_epoch;
  _state=q.op==TDQ_STATUS?@"querying":q.op==TDQ_KNOB_START?@"starting":_cancelRequested?@"canceling":@"finishing";
- BOOL sent=_send(q);if(!sent&&_epoch==epoch&&_pending){_pending=NO;_state=@"unavailable";_finishRequested=NO;if(q.op==TDQ_KNOB_START&&!_fileBusy){_holdsLease=NO;_startDeliveryUncertain=NO;}}
+ BOOL sent=_send(q);if(!sent&&_epoch==epoch&&_pending){_pending=NO;_unanswered=q.op==TDQ_STATUS;_state=@"unavailable";_finishRequested=NO;if(q.op==TDQ_KNOB_START&&!_fileBusy){_holdsLease=NO;_startDeliveryUncertain=NO;}}
  return sent;
 }
 - (void)pumpFinish{
@@ -177,7 +179,7 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
 - (void)poll{
  NSAssert(NSThread.isMainThread,@"main only");NSTimeInterval now=_clock();if(!isfinite(now)||![_peer isEqual:_peerNow()]||!_allowed()){[self invalidate];return;}
  if(_holdsLease&&now>=_leaseDeadline){_holdsLease=NO;_finishRequested=NO;_estimate=nil;if([@[@"starting",@"rotating",@"finishing",@"canceling"]containsObject:_state])_state=@"expired";}
- if(_pending&&(now<_sentAt||now>=_deadline)){_pending=NO;_finishRequested=NO;_estimate=nil;_state=@"unavailable";_epoch++;_answerCurrent=NO;}
+ if(_pending&&(now<_sentAt||now>=_deadline)){_unanswered=_command.op==TDQ_STATUS;_pending=NO;_finishRequested=NO;_estimate=nil;_state=@"unavailable";_epoch++;_answerCurrent=NO;}
  [self pumpFinish];
 }
 - (BOOL)sampleFresh{NSTimeInterval now=_clock();return _sampleAt>0&&isfinite(now)&&now>=_sampleAt&&now-_sampleAt<=TDGlassesCapsFreshSeconds;}
@@ -211,7 +213,7 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
 }
 - (void)finishCalibration{[self poll];if(!_holdsLease)return;_finishRequested=YES;_cancelRequested=NO;[self pumpFinish];}
 - (void)cancelCalibration{[self poll];_estimate=nil;if(!_holdsLease){_state=@"canceled";return;}_finishRequested=_cancelRequested=YES;[self pumpFinish];}
-- (void)transportFailed{_answerCurrent=NO;_pending=NO;_finishRequested=NO;_estimate=nil;_state=@"unavailable";_epoch++;}
+- (void)transportFailed{if(_pending&&_command.op==TDQ_STATUS)_unanswered=YES;_answerCurrent=NO;_pending=NO;_finishRequested=NO;_estimate=nil;_state=@"unavailable";_epoch++;}
 - (BOOL)receive:(NSData *)packet device:(NSString *)device{
  [self poll];TDSample s;if(!_pending||![device isEqual:_peer]||![packet isKindOfClass:NSData.class]||!td_decode(packet.bytes,packet.length,&s)||s.kind==TD_SAMPLE||s.session!=_command.session||s.sequence!=_command.sequence||s.kind!=(_command.op==TDQ_STATUS?TD_STATUS:TD_CALIBRATION))return NO;
  TDCommand command=_command;_pending=NO;_epoch++;
