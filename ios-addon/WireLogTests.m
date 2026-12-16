@@ -1442,6 +1442,79 @@ static void TestPrivateNames(void) {
     for (NSString *t in @[@"quince", @"48.213", @"4.8213", @"private"]) if ([all containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
     if (failures) { fprintf(stderr, "private names: %d faults\n", failures); abort(); }
 }
+// Two events of the link that hold more than its state, and messages whose numbers differ or are missing. Made-up words.
+static void TestLinkMessages(void) {
+    // The report on a web request that the glasses made through the phone (both RayNeo AI versions), as a map and as JSON in a text.
+    NSDictionary *request = @{@"requestId": @"r-1", @"requestMsgId": @"12345", @"method": @"GET", @"targetHost": @"quince.example", @"targetPath": @"/geo/quince", @"success": @NO, @"failureStage": @"BRIDGE_RECEIVE", @"failureReason": @"MISSING_PAYLOAD", @"exceptionType": @"TimeoutException",
+        @"exceptionMessage": @"Timeout [url=https://quince.example/?q=quince]", @"nativeErrorDomain": @"NSURLErrorDomain", @"nativeErrorCode": @"-1001", @"proxyErrorCode": @"10504", @"bridgeFailureStage": @"NONE", @"bridgeFailureReason": @"NO_DEVICE", @"bridge_failure_reason": @"two words", @"bridgeExceptionType": @"RNError", @"bridgeExceptionMessage": @"quince", @"deliveryStatus": @"UNAVAILABLE", @"httpStatusCode": @504, @"phoneTotalDurationMs": @48213};
+    NSMutableDictionary *requestShown = [request mutableCopy];
+    requestShown[@"targetHost"] = Len(14); requestShown[@"targetPath"] = Len(11); requestShown[@"exceptionMessage"] = Len(46); requestShown[@"bridge_failure_reason"] = Len(9); requestShown[@"bridgeExceptionMessage"] = Len(6);
+    NSString *(^json)(NSDictionary *) = ^NSString *(NSDictionary *d) { return [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:d options:NSJSONWritingSortedKeys error:nil] encoding:NSUTF8StringEncoding]; };
+    NSString *link = @"com.rayneo/sdk/rayneonet", *word = @"quince";
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    for (id properties in @[request, json(request)]) TIOWireLogNativeToDart(link, Envelope(@{@"eventType": @"onRNAnalyticsEvent", @"eventId": @"netproxy_http_request_finished", @"properties": properties}));   // 0, 1
+    // 2 to 8: a failed file. What stands in quotation marks is its length; the apostrophe is none. 8: another event keeps its sentence.
+    NSArray<NSArray<NSString *> *> *sentences = @[@[@"The file \u201cquince.txt\u201d couldn\u2019t be opened.", @"The file \u201c<redacted len=10>\u201d couldn\u2019t be opened."], @[@"no \"quince\" or \"quince 2\" here", @"no \"<redacted len=20>\" here"],
+        @[@"\u672a\u80fd\u6253\u5f00\u300cquince\u300d\u3002", @"\u672a\u80fd\u6253\u5f00\u300c<redacted len=6>\u300d\u3002"], @[@"\u2018quince\u2019 is gone", @"\u2018<redacted len=6>\u2019 is gone"], @[@"lost \u201equince", @"lost \u201e<redacted len=6>"], @[@"The link couldn\u2019t be used (RNError 3).", @"The link couldn\u2019t be used (RNError 3)."]];
+    for (NSArray *x in sentences) TIOWireLogNativeToDart(link, Envelope(@{@"eventType": @"fileShareFailed", @"role": @"sender", @"taskId": @"t-1", @"error": @{@"message": x[0]}}));
+    TIOWireLogNativeToDart(link, Envelope(@{@"eventType": @"bleStateChanged", @"error": @{@"message": @"state \"off\""}}));
+    // 9 to 14: the call has one number, the map inside it or the reply another; then as it should be, with the same number or none inside.
+    NSData *mail = Frame(1, @"{\"title\":\"quince\"}", nil), *version = Frame(1, @"{}", nil);
+    NSDictionary *mailShown = @{@"version": @1, @"type": @1, @"len": @(mail.length), @"message": @"{\"title\":\"<redacted len=6>\"}"};
+    FlutterMethodCall *mixed = Send(version); mixed.arguments = @{@"businessId": @9, @"payload": mail, @"message": @{@"businessId": @21, @"payload": mail, @"title": word}};
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", mixed, ^(__unused id v) {}))(@{@"payload": mail});
+    FlutterMethodCall *asked = Send(version); asked.arguments = @{@"businessId": @9, @"payload": version};
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", asked, ^(__unused id v) {}))(@{@"businessId": @21, @"payload": mail, @"title": word});
+    FlutterMethodCall *same = Send(version); same.arguments = @{@"businessId": @9, @"message": @{@"businessId": @9, @"payload": version}};
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", same, ^(__unused id v) {}))(@{@"payload": version});
+    // 15 to 18: a reply that the bridge hook didn't record is judged by the number of its call, too. The reply is written first.
+    for (NSNumber *business in @[@21, @9]) {
+        void (^h)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"com.rayneo/sdk", ^(__unused NSData *m, void (^reply)(NSData *)) { reply(Envelope(@{@"ok": @YES, @"result": @"quince", @"message": @"sent"})); });
+        h(MethodCall(@"rayneonet_sendMessage", @{@"businessId": business, @"payload": business.intValue == 21 ? mail : version}), ^(__unused NSData *d) {});
+    }
+    // 19 and 20: bytes that look like a piece of firmware, in a text channel and without a number: neither their name nor a digest.
+    NSData *piece = UpdateFrame(1, @"{\"Name\":\"quince\",\"Start\":3}", [word dataUsingEncoding:NSUTF8StringEncoding]);
+    TIOWireLogNativeToDart(@"rayneo_venus_sdk_plugin/ask_ai_events", Envelope(@{@"blob": piece}));
+    TIOWireLogNativeToDart(link, Envelope(@{@"eventType": @"messageReceived", @"message": @{@"payload": piece}}));
+    // 21 and 22: a reply can't turn the call's frame into device traffic.
+    FlutterMethodCall *sent = Send(mail); sent.arguments = @{@"businessId": @21, @"payload": mail};
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", sent, ^(__unused id v) {}))(@{@"businessId": @9, @"payload": mail});
+    // 23 to 27: a report nobody knows, the known one with the number of a frame (navigation, launcher), and one as the answer to a mail.
+    NSDictionary *(^report)(NSDictionary *) = ^NSDictionary *(NSDictionary *more) { NSMutableDictionary *m = [@{@"eventType": @"onRNAnalyticsEvent", @"eventId": @"netproxy_http_request_finished", @"errorMessage": word, @"errorCode": @3, @"phoneTotalDurationMs": @4821} mutableCopy]; [m addEntriesFromDictionary:more]; return m; };
+    NSData *turn = Frame(1, @"{\"code\":4821}", nil);
+    TIOWireLogNativeToDart(link, Envelope(report(@{@"eventId": @"glasses_other"})));
+    TIOWireLogNativeToDart(link, Envelope(report(@{@"businessId": @32, @"payload": turn})));
+    TIOWireLogNativeToDart(link, Envelope(report(@{@"message": @{@"businessId": @15, @"payload": mail}})));
+    sent.arguments = @{@"businessId": @21, @"payload": mail};
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", sent, ^(__unused id v) {}))(report(@{}));
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == 28);
+    int failures = Differs(@"web request", r[0][@"value"], @{@"eventType": @"onRNAnalyticsEvent", @"eventId": @"netproxy_http_request_finished", @"properties": requestShown});
+    failures += Differs(@"web request, JSON", r[1][@"value"][@"properties"], json(requestShown));
+    for (NSUInteger i = 0; i < sentences.count; i++) failures += Differs(sentences[i][0], r[2 + i][@"value"][@"error"][@"message"], sentences[i][1]);
+    failures += Differs(@"another event", r[8][@"value"][@"error"][@"message"], @"state \"off\"");
+    failures += Differs(@"two numbers in a call", r[9][@"arguments"], @{@"businessId": @9, @"payload": mailShown, @"message": @{@"businessId": @21, @"payload": mailShown, @"title": Len(6)}});
+    failures += Differs(@"its reply", r[10][@"value"], @{@"payload": mailShown});
+    if (!IsFull(r[11][@"arguments"][@"payload"], version)) { fprintf(stderr, "device call not in full\n"); failures++; }
+    failures += Differs(@"reply with another number", r[12][@"value"], @{@"businessId": @21, @"payload": mailShown, @"title": Len(6)});
+    if (!IsFull(r[13][@"arguments"][@"message"][@"payload"], version) || !IsFull(r[14][@"value"][@"payload"], version)) { fprintf(stderr, "device frames with one number not in full\n"); failures++; }
+    failures += Differs(@"other path, reply to a mail", r[15][@"value"], @{@"ok": @YES, @"result": Len(6), @"message": @"sent"});
+    failures += Differs(@"other path, reply to an update", r[17][@"value"], @{@"ok": @YES, @"result": word, @"message": @"sent"});
+    NSDictionary *form = @{@"$update": @1, @"len": @(piece.length)};
+    failures += Differs(@"piece, text channel", r[19][@"value"][@"blob"], form);
+    failures += Differs(@"piece without a number", r[20][@"value"][@"message"][@"payload"], form);
+    failures += Differs(@"reply that says update", r[22][@"value"], @{@"businessId": @9, @"payload": mailShown});
+    NSString *no = @"<hidden number>";
+    NSDictionary *codes = report(@{@"errorMessage": Len(6), @"phoneTotalDurationMs": no});
+    NSMutableDictionary *other = [codes mutableCopy], *launcher = [codes mutableCopy]; other[@"eventId"] = @"glasses_other"; launcher[@"message"] = @{@"businessId": @15, @"payload": mailShown};
+    failures += Differs(@"a report nobody knows", r[23][@"value"], other);
+    failures += Differs(@"a report with a navigation number", r[24][@"value"], (@{@"eventType": Len(18), @"eventId": Len(30), @"errorMessage": Len(6), @"errorCode": no, @"phoneTotalDurationMs": no, @"businessId": no, @"payload": @{@"version": @1, @"type": @1, @"len": @(turn.length), @"message": @"{\"code\":\"<hidden number>\"}"}}));
+    failures += Differs(@"a report with a launcher number", r[25][@"value"], launcher);
+    failures += Differs(@"a report as the answer to a mail", r[27][@"value"], codes);
+    NSMutableArray *rest = [r mutableCopy]; [rest removeObjectAtIndex:17];
+    for (NSString *t in @[word, HexOf([word dataUsingEncoding:NSUTF8StringEncoding]), SHA([word dataUsingEncoding:NSUTF8StringEncoding]), SHA(piece)]) if ([[rest description] containsString:t]) { fprintf(stderr, "in the log: %s\n", t.UTF8String); failures++; }
+    if (failures) { fprintf(stderr, "messages of the link: %d faults\n", failures); abort(); }
+}
 // The same fields on traffic that carries no texts are written as before.
 static void TestOtherTrafficUnchanged(void) {
     NSString *channel = @"venus/background_runtime";
@@ -1975,9 +2048,10 @@ static void TestFirmwareUnknownForms(void) {
     assert([older[@"path"] containsString:@"/Application/<uuid>/Documents/"] && [older[@"lock"] hasPrefix:@"<lock record, unreadable"] && [older[@"url"] isEqualToString:@"<redacted len=400>"]);
     assert(IsFull(r[firstKept][@"value"][@"message"][@"payload"], longFrame) && [r[firstKept + 1][@"value"][@"payload"] isEqual:(@{@"$hidden": @"bytes", @"len": @2000})]);
     assert([r[firstKept + 2][@"value"][@"path"] isEqualToString:path] && [r[firstKept + 2][@"value"][@"list"] isEqual:(@[@1, @2, @3])]);
-    NSDictionary *unknown = r[35][@"value"];
-    for (NSDictionary *b in @[unknown[@"payload"], unknown[@"message"][@"blob"], r[37][@"value"][@"$error"][@"details"][@"frame"]])
-        assert([b[@"name"] isEqualToString:@"made-up.bin"] && [b[@"start"] isEqual:@51200] && [b[@"sha256"] isEqualToString:SHA(file)]);
+    // Without an id it only looks like a piece: its type and its length. In the error of an update call it is one.
+    NSDictionary *unknown = r[35][@"value"], *b = r[37][@"value"][@"$error"][@"details"][@"frame"], *form = @{@"$update": @7, @"len": @(piece.length)};
+    assert([unknown[@"message"][@"blob"] isEqual:form] && [unknown[@"payload"] isEqual:form]);
+    assert([b[@"name"] isEqualToString:@"made-up.bin"] && [b[@"start"] isEqual:@51200] && [b[@"sha256"] isEqualToString:SHA(file)]);
     NSString *all = AllText(), *hex = HexOf(file);
     for (NSUInteger i = 0; i + 8 <= file.length; i += 8) assert(![all containsString:[hex substringWithRange:NSMakeRange(2 * i, 16)]]);
     for (NSUInteger i = 0; i + 12 <= b64.length; i += 12) assert(![all containsString:[b64 substringWithRange:NSMakeRange(i, 12)]]);
@@ -2268,7 +2342,7 @@ int main(void) {
         TestPassivity();
         TestOrigin(); TestFlashCopySkipped();
         TestSizeOnly();
-        TestTextNames(); TestTextTraffic(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestUnreadableFrames(); TestOtherBusinesses(); TestPlaces(); TestPrivateNames(); TestOtherTrafficUnchanged();
+        TestTextNames(); TestTextTraffic(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestUnreadableFrames(); TestLinkMessages(); TestOtherBusinesses(); TestPlaces(); TestPrivateNames(); TestOtherTrafficUnchanged();
         TestNaming();
         TestBacklogBound();
         TestUnreadObjects();

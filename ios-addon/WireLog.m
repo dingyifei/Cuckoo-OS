@@ -532,8 +532,8 @@ static NSString *WithoutByteRuns(NSString *s) {
 // Update message: bytes are judged by UpdatePiece. A payload that is no bytes (a list, a longer text) is no form the app is
 // known to use, and neither are bytes written as numbers or inside a text under another name: only their length is kept.
 // What is below an update message, and the reply to one, belongs to it whatever other id it names.
-// No id at all: bytes are replaced only when they read as a piece with a name or a start, and numbers or byte runs in a
-// payload only above kUnknownCap. Another message: left alone.
+// No id at all: bytes are replaced only when they read as a piece with a name or a start, by the type and the length alone, and
+// numbers or byte runs in a payload only above kUnknownCap. Another message: left alone.
 // Still written, by design: runs of up to 64 characters and lists of up to 16 numbers.
 static id WithoutFirmware(id v, NSString *key, WLUpdate update, int depth) {
     if (!v || depth > kDepthCap) return v;
@@ -546,7 +546,12 @@ static id WithoutFirmware(id v, NSString *key, WLUpdate update, int depth) {
     NSData *bytes = [v isKindOfClass:NSData.class] ? v : [v isKindOfClass:TIOWireSnapTyped.class] ? [(TIOWireSnapTyped *)v data] : nil;
     if (bytes) {
         NSDictionary *piece = update == WLUpdateNo ? nil : UpdatePiece(bytes);
-        return piece && (isUpdate || piece[@"name"] || piece[@"start"]) ? piece : v;
+        if (!piece || isUpdate) return piece ?: v;
+        if (!piece[@"name"] && !piece[@"start"]) return v;
+        // It only looks like one: the name and a digest could be somebody's text.
+        NSMutableDictionary *form = [@{@"$update": piece[@"$update"], @"len": piece[@"len"]} mutableCopy];
+        if (piece[@"$lockRecord"]) form[@"$lockRecord"] = piece[@"$lockRecord"];
+        return OwnMark(form);
     }
     if (isUpdate) {
         if (map && ((NSDictionary *)v)[@"$typed"]) { id n = ((NSDictionary *)v)[@"len"]; return RedactedMarker([n isKindOfClass:NSNumber.class] ? [n unsignedIntegerValue] : 0); }
@@ -611,6 +616,13 @@ static id BusinessOf(id map) {
         found = found && ![found isEqual:n] ? @255 : n;
     }
     return found;
+}
+// One number from two places; two that differ count as an unknown one, so nothing is shown for either.
+static id OneBusiness(id a, id b) { return !a ? b : b && ![a isEqual:b] ? @255 : a; }
+// The number of a whole message: its own and that of the map under "message".
+static id MessageBusiness(id v) {
+    NSDictionary *map = [v isKindOfClass:NSDictionary.class] ? v : nil;
+    return OneBusiness(BusinessOf(map), BusinessOf(map[@"message"]));
 }
 // The bytes of a frame, as bytes or as a list of byte values; nil for anything else.
 static NSData *FrameBytes(id value) {
@@ -716,8 +728,41 @@ static void PromoteProtocolFields(id encoded, id original) {
         if (full) ((NSMutableDictionary *)encoded)[k] = full;
     }
 }
-// A value of the link (arguments, a reply, an event) as it is written.
-static id LinkValue(id v, id business) {
+// A failed file transfer gives iOS's own sentence, and that can quote the file's name: from the first quotation mark to the last one the
+// text is written as its length. The apostrophe of "couldn't" is the mark that closes a single quotation, so it counts only after an opening one.
+static id WithoutQuotes(id text) {
+    if (![text isKindOfClass:NSString.class]) return text;
+    NSString *s = text, *marks = @"\"\u201c\u201d\u201e\u201f\u00ab\u00bb\u2039\u203a\u300c\u300d\u300e\u300f\u2018";
+    NSRange first = [s rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:marks]];
+    if (first.location == NSNotFound) return s;
+    NSRange last = [s rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:[s characterAtIndex:first.location] == 0x2018 ? [marks stringByAppendingString:@"\u2019"] : marks] options:NSBackwardsSearch];
+    NSUInteger from = first.location + 1, to = last.location > first.location ? last.location : s.length;
+    return [s stringByReplacingCharactersInRange:NSMakeRange(from, to - from) withString:RedactedMarker(to - from)];
+}
+// Two events of the link hold more than its state. fileShareFailed: see above. onRNAnalyticsEvent reports each web request that the glasses
+// make through the phone, with its host, path and error text (netproxy_http_request_finished): text traffic. A report nobody knows, and one
+// that names a glasses business or answers a call that does (no such report is known), keeps codes at most.
+static BOOL IsReport(id v) { return [v isKindOfClass:NSDictionary.class] && [((NSDictionary *)v)[@"eventType"] isEqual:@"onRNAnalyticsEvent"]; }
+static WLShow ShowOfReport(NSDictionary *report, id business) {
+    if (business) return MIN(ShowOf(business), WLShowCodes);
+    return [report[@"eventId"] isEqual:@"netproxy_http_request_finished"] ? WLShowAll : WLShowCodes;
+}
+static id WithoutFailedName(id v) {
+    if (![v isKindOfClass:NSDictionary.class] || ![((NSDictionary *)v)[@"eventType"] isEqual:@"fileShareFailed"]) return v;
+    NSMutableDictionary *out = [(NSDictionary *)v mutableCopy];
+    for (NSString *k in @[@"error", @"message", @"errorMessage"]) {
+        id e = out[k];
+        if ([e isKindOfClass:NSDictionary.class] && ((NSDictionary *)e)[@"message"]) { NSMutableDictionary *m = [(NSDictionary *)e mutableCopy]; m[@"message"] = WithoutQuotes(m[@"message"]); out[k] = m; }
+        else if (e) out[k] = WithoutQuotes(e);
+    }
+    return out;
+}
+// A value of the link (arguments, a reply, an event) as it is written. given: the number of the call that a reply belongs to; numbers of its
+// own that differ from it, or from each other, count as an unknown one.
+static id LinkValue(id v, id given) {
+    id business = OneBusiness(given, MessageBusiness(v));
+    if (IsReport(v)) return TextSafe(v, nil, ShowOfReport(v, business), 1);
+    v = WithoutFailedName(v);
     if (business && !IsDeviceBusiness(business)) return FrameSafe(v, business, YES, 1);
     if (!business && ([v isKindOfClass:NSData.class] || [v isKindOfClass:TIOWireSnapTyped.class] || [v isKindOfClass:NSArray.class])) return TextSafe(v, nil, WLShowCodes, 1);   // it could be the frame itself
     id out = JV(v, 1);
@@ -879,9 +924,12 @@ static WLName KindOfName(NSString *key) {
                                       @"action", @"stage", @"state", @"statename", @"status", @"phase", @"code", @"errorcode", @"reasoncode", @"resultcode",
                                       @"reason", @"endreason", @"rawreason", @"stopreason", @"cmd", @"mode", @"enginemode", @"displaymode", @"layoutmode", @"domain", @"intent", @"sub",
                                       @"commandname", @"toolname", @"role", @"scope", @"business", @"direction", @"source", @"audiosource", @"audioorigin", @"lang", @"language",
-                                      @"languagecode", @"sourcelanguage", @"targetlanguage", @"transcriptionsourcelanguage", @"level", @"fileprefix", @"codec", @"method"]];
+                                      @"languagecode", @"sourcelanguage", @"targetlanguage", @"transcriptionsourcelanguage", @"level", @"fileprefix", @"codec", @"method",
+                                      // Why a web request of the glasses failed (onRNAnalyticsEvent).
+                                      @"failurestage", @"failurereason", @"exceptiontype", @"nativeerrordomain", @"bridgefailurestage", @"bridgefailurereason", @"bridgeexceptiontype", @"deliverystatus"]];
         ids = [NSSet setWithArray:@[@"sid", @"sessionid", @"runtimesessionid", @"dialogid", @"roundid", @"round", @"taskid", @"requestid", @"commandrequestid", @"queryid",
-                                    @"msgid", @"messageid", @"customid", @"streamid", @"eventid", @"proactivehintid", @"callid", @"traceid", @"version", @"businessid"]];
+                                    @"msgid", @"messageid", @"customid", @"streamid", @"eventid", @"proactivehintid", @"callid", @"traceid", @"version", @"businessid",
+                                    @"requestmsgid", @"proxyerrorcode", @"nativeerrorcode"]];
         // For numbers only: counts, and the states in the glasses' general status.
         counts = [NSSet setWithArray:@[@"count", @"total", @"index", @"seq", @"sequence", @"size", @"len", @"length", @"progress", @"priority", @"unread", @"battery", @"batttemp", @"brightness", @"lux",
                                        @"chargetype", @"hallstatus", @"micstatus", @"screenstatus"]];
@@ -1109,8 +1157,9 @@ static NSDictionary *TryMessage(NSData *d) {
 }
 
 // link: an event of the rayneonet channel, or a sendMessage call (or its reply) that the bridge hook did not record itself.
-// `asked`: for a reply, whose message its call was. Firmware is taken out first; the text rules then work on what is left.
-static NSDictionary *DecodeMessage(NSData *data, BOOL preferEnvelope, BOOL link, BOOL text, WLUpdate asked) {
+// For a reply, asked says whose message its call was, and question is the number of that call. Firmware is taken out first; the text rules
+// then work on what is left.
+static NSDictionary *DecodeMessage(NSData *data, BOOL preferEnvelope, BOOL link, BOOL text, WLUpdate asked, id question) {
     if (!data.length) return @{@"codec": @"empty", @"len": @0};
     NSDictionary *hit = nil;
     if (preferEnvelope) hit = TryEnvelope(data) ?: TryMethodCall(data) ?: TryMessage(data);
@@ -1122,16 +1171,15 @@ static NSDictionary *DecodeMessage(NSData *data, BOOL preferEnvelope, BOOL link,
     NSMutableDictionary *out = [(text ? TextSafe(hit, nil, WLShowAll, 0) : JV(hit, 0)) mutableCopy];
     if (text && hit[@"arguments"]) out[@"arguments"] = TextSafe(hit[@"arguments"], nil, WLShowAll, 1);   // the codec's own name, not a command's parameters
     NSString *body = [hit[@"codec"] isEqual:@"envelope"] ? @"value" : [hit[@"codec"] isEqual:@"methodCall"] ? @"arguments" : nil;
-    if (link && [hit[body ?: @""] isKindOfClass:NSDictionary.class] && !IsOwnMark(hit[body])) {
-        id value = hit[body], outer = BusinessOf(value), inner = BusinessOf(((NSDictionary *)value)[@"message"]);
-        out[body] = LinkValue(value, outer && inner && ![outer isEqual:inner] ? @255 : inner ?: outer);
-    } else if (link && body) out[body] = TextSafe(hit[body], nil, WLShowAll, 1);   // a list or a bare text is no form the link is known to use
+    // The number of the call only hides more here: a reply on this path that names none doesn't count as device traffic.
+    if (link && [hit[body ?: @""] isKindOfClass:NSDictionary.class] && !IsOwnMark(hit[body])) out[body] = LinkValue(hit[body], IsDeviceBusiness(question) && !MessageBusiness(hit[body]) ? nil : question);
+    else if (link && body) out[body] = TextSafe(hit[body], nil, WLShowAll, 1);   // a list or a bare text is no form the link is known to use
     else if (link && [hit[@"codec"] isEqual:@"errorEnvelope"]) { out[@"code"] = TextSafe(hit[@"code"], @"code", WLShowCodes, 1); out[@"details"] = TextSafe(hit[@"details"], nil, WLShowCodes, 1); }
     else if (link) out = [@{@"codec": hit[@"codec"], @"data": HiddenLockRecord(data) ?: HiddenBytes(data.length)} mutableCopy];   // no known form at all
     out[@"len"] = @(data.length);
     return out;
 }
-NSDictionary *TIOWireLogDecodeMessage(NSData *data, BOOL preferEnvelope) { return DecodeMessage(data, preferEnvelope, NO, NO, WLUpdateUnknown); }
+NSDictionary *TIOWireLogDecodeMessage(NSData *data, BOOL preferEnvelope) { return DecodeMessage(data, preferEnvelope, NO, NO, WLUpdateUnknown, nil); }
 
 // ============================================================ channel policy
 TIOWireLogChannelClass TIOWireLogClassifyChannel(NSString *channel) {
@@ -1373,7 +1421,7 @@ static void WLEnqueue(NSMutableDictionary *rec) {
                     if (!r[k]) continue;
                     @try { r[k] = WithoutFirmware(r[k], nil, [k isEqualToString:@"_jv_value"] ? call : WLUpdateUnknown, 0); } @catch (__unused id e) { r[k] = @{@"$unencodable": @YES}; }
                 }
-                id business = protocolCall ? r[@"_business"] ?: BusinessOf(r[@"_jv_arguments"]) : nil;
+                id business = r[@"_business"];
                 // Snapshots taken on the calling thread (_jv_x) are encoded and redacted here, off that thread.
                 for (NSString *k in [r.allKeys copy]) {
                     if (![k hasPrefix:@"_jv_"]) continue;
@@ -1387,7 +1435,7 @@ static void WLEnqueue(NSMutableDictionary *rec) {
                     // Unknown shapes (newer plugin builders, custom codec types) end up as their length, never as a lost session.
                     NSDictionary *d = nil;
                     NSData *question = r[@"_call"]; [r removeObjectForKey:@"_call"];
-                    @try { d = DecodeMessage(bytes, [r[@"_env"] boolValue], link, text, question ? UpdateInside(TryMethodCall(question)[@"arguments"], 0) : WLUpdateUnknown); } @catch (__unused id e) { d = nil; }
+                    @try { id asked = question ? TryMethodCall(question)[@"arguments"] : nil; d = DecodeMessage(bytes, [r[@"_env"] boolValue], link, text, asked ? UpdateInside(asked, 0) : WLUpdateUnknown, sendsFrame ? MessageBusiness(asked) : nil); } @catch (__unused id e) { d = nil; }
                     if (![d isKindOfClass:NSDictionary.class]) d = @{@"codec": @"raw", @"data": HiddenBytes(bytes.length), @"len": @(bytes.length)};
                     [r removeObjectForKey:@"_raw"]; [r removeObjectForKey:@"_env"]; [r removeObjectForKey:@"_proto"];
                     BOOL sizeOnly = [d[@"codec"] isEqual:@"methodCall"] && TIOWireLogMethodIsSizeOnly(PeekMethod(bytes)); // the name as it came, not as it is written
@@ -1585,7 +1633,7 @@ id TIOWireLogWrapBridgeResult(NSString *channel, id call, id result) {
             update = UpdateInside(arguments, 0);
             rec[@"_jv_arguments"] = arguments; rec[@"_est"] = @(bytes);
         }
-        id business = BusinessOf(rec[@"_jv_arguments"]);
+        id business = MessageBusiness(rec[@"_jv_arguments"]);
         WLEnqueue(rec);
         if (!result) return nil; // no reply block: the call stands alone, and stays a call without one
         NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;

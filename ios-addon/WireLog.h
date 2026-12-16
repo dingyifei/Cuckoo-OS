@@ -67,14 +67,14 @@ FOUNDATION_EXPORT NSArray<NSString *> *TIOWireLogIdentifierNames(void);
 // user_<digits> -> user_<n>, and app container UUIDs in paths -> <uuid>. Applied to every recorded string.
 FOUNDATION_EXPORT NSString *TIOWireLogScrubIdentifiers(NSString *s);
 // An update message (business 9) that carries a piece of a firmware file keeps the piece's name, start, size and SHA-256,
-// never its bytes (no SHA-256 when "TLK:" stands in it).
+// never its bytes (no SHA-256 when "TLK:" stands in it). Bytes that only look like one, without that business, keep their type and length.
 // The other glasses protocol frames (rayneonet_sendMessage calls and their replies on a rayneo bridge channel, and receive events on the
 // rayneonet event channel) keep their payload/data bytes in full, up to 64 KiB, only where they are known to hold nothing private: the
 // businesses update, log and pairing, and the launcher commands listed in LauncherFrame. Every other frame is written as its envelope:
 // version, type, its JSON with every text as its length, and the number of its bytes. A number in that JSON stays under the name of a code,
 // an id or a count; in speech and text frames under any name; in navigation frames never. A frame that cannot be read, a payload that is no
 // bytes, and a message in none of the usual forms are a length. The other fields of such a message follow the text rule; only the link's
-// own error texts stay. File pieces (chunkData) are a length. Byte fields outside the protocol are length, SHA-256 and the first 32 bytes.
+// own error texts stay. Business numbers that differ within a call, its message and its reply count as an unknown one. File pieces (chunkData) are a length. Byte fields outside the protocol are length, SHA-256 and the first 32 bytes.
 // Exception, everywhere: a "set PIN" lock record is written as its kind, request number and length, and a "TLK:" record
 // the codec refuses as its length.
 FOUNDATION_EXPORT BOOL TIOWireLogIsProtocolCall(NSString *channel, NSString *method);
