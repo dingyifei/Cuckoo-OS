@@ -248,11 +248,12 @@ static NSDictionary *HiddenLockRecord(NSData *d) {
         default: return nil;
     }
 }
-// The same for a text: the record itself, or "TLK:" spelled as hex, as a list of numbers or as Base64 of the carrier.
+// The same for a text: the record itself, or "TLK:" spelled as hex, as a list of numbers or as Base64, wherever in the encoded bytes
+// it starts: with 0, 1 or 2 bytes in front of a group of three the same four characters give three different texts.
 static NSString *HiddenLockText(NSString *s) {
     static NSRegularExpression *re; static dispatch_once_t o;
     dispatch_once(&o, ^{
-        re = [NSRegularExpression regularExpressionWithPattern:@"TLK:|VExLOj|\\b84\\s*,\\s*76\\s*,\\s*75\\s*,\\s*58\\b|(?i:54(?:[\\s,:-]|0x)*4c(?:[\\s,:-]|0x)*4b(?:[\\s,:-]|0x)*3a)" options:0 error:nil];
+        re = [NSRegularExpression regularExpressionWithPattern:@"TLK:|VExLOj|[FVl1]RMSz[opqr]|[BFJNRVZdhlptx159]UTEs6|\\b84\\s*,\\s*76\\s*,\\s*75\\s*,\\s*58\\b|(?i:54(?:[\\s,:-]|0x)*4c(?:[\\s,:-]|0x)*4b(?:[\\s,:-]|0x)*3a)" options:0 error:nil];
     });
     if (![re firstMatchInString:s options:0 range:NSMakeRange(0, s.length)]) return nil;
     uint32_t request = 0;
@@ -281,12 +282,13 @@ static NSDictionary *HiddenLockList(NSArray *a) { NSData *d = ListBytes(a); retu
 NSString *TIOWireLogScrubIdentifiers(NSString *s) {
     if (![s isKindOfClass:NSString.class] || s.length < 6) return s;
     BOOL user = [s rangeOfString:@"user_"].location != NSNotFound;
-    BOOL container = [s rangeOfString:@"/Application/"].location != NSNotFound || [s rangeOfString:@"/AppGroup/"].location != NSNotFound || [s rangeOfString:@"/PluginKitPlugin/"].location != NSNotFound;
+    BOOL container = [s rangeOfString:@"Application"].location != NSNotFound || [s rangeOfString:@"AppGroup"].location != NSNotFound || [s rangeOfString:@"PluginKitPlugin"].location != NSNotFound;
     if (!user && !container) return s;
     static NSRegularExpression *userRe, *containerRe; static dispatch_once_t o;
     dispatch_once(&o, ^{
-        userRe = [NSRegularExpression regularExpressionWithPattern:@"(?<![A-Za-z0-9])user_[0-9]+" options:0 error:nil];
-        containerRe = [NSRegularExpression regularExpressionWithPattern:@"(/(?:Application|AppGroup|PluginKitPlugin)/)[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}" options:0 error:nil];
+        userRe = [NSRegularExpression regularExpressionWithPattern:@"(?:(?<![A-Za-z0-9])|(?<=2[Ff]))user_[0-9]+" options:0 error:nil];
+        // The slash as it is, as JSON writes it inside a text (\/ or \u002f), and percent-encoded (%2F, %252F).
+        containerRe = [NSRegularExpression regularExpressionWithPattern:@"((?:/|\\\\u002[Ff]|%(?:25)*2[Ff])(?:Application|AppGroup|PluginKitPlugin)(?:\\\\*/|\\\\+u002[Ff]|%(?:25)*2[Ff]))[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}" options:0 error:nil];
     });
     NSString *out = s;
     if (user) out = [userRe stringByReplacingMatchesInString:out options:0 range:NSMakeRange(0, out.length) withTemplate:@"user_<n>"];
@@ -803,8 +805,8 @@ static id JV(id v, int depth) {
     NSString *desc = nil;
     @try { desc = [v description]; } @catch (__unused id e) { desc = nil; }
     if (![desc isKindOfClass:NSString.class]) return @{@"$class": cls, @"$desc": @"<description unavailable>"};
-    if (desc.length > 256) desc = [desc substringToIndex:256];
-    return @{@"$class": cls, @"$desc": RedactStringAt(desc, depth)};
+    desc = RedactStringAt(desc, depth);   // before it is cut: half an id is no longer seen as one
+    return @{@"$class": cls, @"$desc": desc.length > 256 ? [desc substringToIndex:256] : desc};
 }
 
 id TIOWireLogJSON(id value) { return JVRecord(value); }

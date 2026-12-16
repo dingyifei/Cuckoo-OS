@@ -1984,6 +1984,39 @@ static void TestFirmwareUnknownForms(void) {
     assert(![all containsString:@"1,8,15,22"] && ![all containsString:@"1, 8, 15, 22"]);
 }
 
+// An object the recorder does not know, with the description the test gives it.
+static NSString *LongNoteText;
+@interface TIOLongNote : NSObject
+@end
+@implementation TIOLongNote
+- (NSString *)description { return LongNoteText; }
+@end
+// An app container's id and a lock record in the forms that the older patterns missed: the slash as JSON or a URL writes it, an id that a
+// cut would halve, and a record as Base64 with one or two bytes in front of it. The ids and the PIN are made up.
+static void TestOddForms(void) {
+    NSString *uuid = @"0A1B2C3D-4E5F-6789-ABCD-EF0123456789";
+    NSArray<NSArray<NSString *> *> *forms = @[@[@"/", @"/"], @[@"\\/", @"\\/"], @[@"\\\\\\/", @"\\\\\\/"], @[@"%2F", @"%2F"], @[@"%2f", @"%2f"], @[@"%252F", @"%252F"], @[@"\\u002f", @"\\u002f"]];
+    int failures = 0;
+    for (NSArray<NSString *> *f in forms) for (NSString *folder in @[@"Application", @"AppGroup", @"PluginKitPlugin"]) {
+        NSString *text = [NSString stringWithFormat:@"got \"%@%@%@%@%@Documents%@user_98765%@a\"", f[0], folder, f[1], uuid, f[1], f[1], f[1]];
+        failures += Differs(text, TIOWireLogScrubIdentifiers(text), [[text stringByReplacingOccurrencesOfString:uuid withString:@"<uuid>"] stringByReplacingOccurrencesOfString:@"user_98765" withString:@"user_<n>"]);
+    }
+    NSString *other = [@"Application " stringByAppendingString:uuid];   // no path: left alone
+    failures += Differs(@"no path", TIOWireLogScrubIdentifiers(other), other);
+    // The id starts at character 240 of the description and would be cut at 256.
+    NSString *front = [[@"" stringByPaddingToLength:227 withString:@"-" startingAtIndex:0] stringByAppendingString:@"/Application/"];
+    LongNoteText = [NSString stringWithFormat:@"%@%@/x%@", front, uuid, front];
+    NSString *shown = TIOWireLogJSON([TIOLongNote new])[@"$desc"];
+    failures += Differs(@"cut description", shown, [[NSString stringWithFormat:@"%@<uuid>/x%@", front, front] substringToIndex:256]);
+    TLKCommand q = {.request = 0x01020304, .token = 0x0a0b0c0d, .client = 0x11121314, .op = TLK_OP_SET_PIN, .pin = {7, 3, 9, 1}};
+    for (NSUInteger before = 0; before < 6; before++) {
+        NSMutableData *d = [[@"\x07\x7f=\x01z" dataUsingEncoding:NSUTF8StringEncoding] mutableCopy]; [d setLength:before]; [d appendData:[LockWire(q) subdataWithRange:NSMakeRange(6, 68)]];
+        NSString *text = [d base64EncodedStringWithOptions:0];
+        failures += Differs([NSString stringWithFormat:@"lock record, %lu bytes in front", (unsigned long)before], TIOWireLogJSON(text), [NSString stringWithFormat:@"<lock record, unreadable, len=%lu>", (unsigned long)text.length]);
+    }
+    if (failures) { fprintf(stderr, "odd forms: %d faults\n", failures); abort(); }
+}
+
 // A lock record that sets a PIN, or one nobody can read, sent or answered as an update message: no hex, no checksum and no
 // digest of it on any path, whoever made the call. A digest is enough to try all 10,000 PINs.
 static void TestLockInUpdate(void) {
@@ -2000,8 +2033,6 @@ static void TestLockInUpdate(void) {
     void (^stock)(id) = ^(__unused id v) {}; StockBlock = stock;
     NSUInteger records = 0, firstPiece = NSNotFound;
     for (NSData *d in secret) for (id business in @[@9, @15, @"9", NSNull.null]) for (id payload in @[d, Typed(d), Numbers(d), [d base64EncodedStringWithOptions:0]]) {
-        // Base64 of a longer frame is known by its text only in an update: in another message the record can sit at any offset.
-        if ([payload isKindOfClass:NSString.class] && d != wire && d != broken && ![[business description] isEqualToString:@"9"]) continue;
         if (firstPiece == NSNotFound && d == secret[1]) firstPiece = records;
         FlutterMethodCall *c = Send(payload); c.arguments = @{@"businessId": business, @"payload": payload, @"other": payload};
         for (id reply in @[(id)stock, (id)^(__unused id v) {}]) {
@@ -2223,7 +2254,7 @@ int main(void) {
         TestCertificateAnswer();
         TestFirmwarePieces();
         TestFirmwareUnknownForms();
-        TestLockInUpdate();
+        TestLockInUpdate(); TestOddForms();
         TestAppIdentity();
         TestAppIdentityFreeText();
         TestAppIdentityShape();
