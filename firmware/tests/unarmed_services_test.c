@@ -111,7 +111,9 @@ typedef struct {unsigned code,key;void *user;} HostEvent;
 unsigned native_event_code(void *e){return ((HostEvent *)e)->code;}
 unsigned native_event_key(void *e){return ((HostEvent *)e)->key;}
 void *stream_event_user(void *e){return ((HostEvent *)e)->user;}
-void *stream_add_event(void *o,void (*cb)(void *),uint32_t code,void *user){(void)o;(void)cb;(void)code;(void)user;n.events_added++;return o;}
+static void (*page_deleted)(void *);static void *page_user;   /* the delete callback of the page made last */
+void *stream_add_event(void *o,void (*cb)(void *),uint32_t code,void *user){(void)o;n.events_added++;if(code==TIO_STOCK_EVENT_DELETE){page_deleted=cb;page_user=user;}return o;}
+static void root_deleted(void){void (*cb)(void *)=page_deleted;HostEvent e={TIO_STOCK_EVENT_DELETE,0,page_user};assert(cb);page_deleted=NULL;cb(&e);}   /* LVGL deletes that page's root */
 void nav_stop_event(void *e){(void)e;n.stops++;}
 
 /* ---- the environment: home, paired, unfolded, idle, screen on -------------------------------------------------- */
@@ -122,8 +124,9 @@ void *nav_monitors(void){return &monitors;}
 void *nav_link(void *m){assert(m==&monitors);return &link_object;}
 void *nav_input(void *m){assert(m==&monitors);return &input_object;}
 bool nav_bonded(void *l){assert(l==&link_object);return true;}
-int nav_connection(unsigned which){(void)which;return 1;}
-bool nav_folded(void *i){assert(i==&input_object);return false;}
+static bool link_lost,folded,hold_refused;   /* closed_case */
+int nav_connection(unsigned which){(void)which;return link_lost?0:1;}
+bool nav_folded(void *i){assert(i==&input_object);return folded;}
 static bool screen_on=true;
 bool focus_screen_on(void){return screen_on;}
 bool tio_business_idle(void){return true;}
@@ -132,7 +135,7 @@ const char *nav_top_app(void){return "com.rayneo.liteos.launcher";}
 unsigned tio_lang(void){return 0;}
 unsigned tio_knob_detent(void){return 400;}
 uint32_t tap_random(void){return 0x13572468u;}
-uint32_t nav_always_on(const char *who){(void)who;n.holds++;return 7;}
+uint32_t nav_always_on(const char *who){(void)who;n.holds++;return hold_refused?0:7;}
 void nav_release_always_on(const char *who,uint32_t token){(void)who;(void)token;n.releases++;}
 void nav_set_state(void *vm,unsigned state){(void)vm;(void)state;n.set_state++;}
 void nav_screen_on(bool on){(void)on;n.screen++;}
@@ -158,7 +161,8 @@ static void w_buffer(void *c,void *o,const uint8_t *b,unsigned w,unsigned h){(vo
 static void w_text(void *c,void *o,const char *s){(void)c;n.widgets++;
   for(unsigned i=0;i<4;i++)if(label_distinct&&o==&label_objects[i]){assert(strlen(s)<sizeof label_text[i]);strcpy(label_text[i],s);}}
 static void w_visible(void *c,void *o,bool v){(void)c;(void)o;(void)v;n.widgets++;}
-static void w_destroy(void *c,void *o){(void)c;(void)o;n.widgets++;}
+static bool destroy_tells;   /* closed_case: destroying a page calls its delete callback at once, as LVGL does */
+static void w_destroy(void *c,void *o){(void)c;(void)o;n.widgets++;if(destroy_tells&&page_deleted)root_deleted();}
 static void w_clip(void *c,void *o){(void)c;(void)o;n.widgets++;}
 static void w_color(void *c,void *o,uint32_t rgb){(void)c;n.widgets++;if(label_distinct&&o==&label_objects[2])track_rgb=rgb;}
 TNWidgets tn_lvgl_widgets(void){return (TNWidgets){NULL,w_idle,w_make,w_make,w_label,w_place,w_buffer,w_text,w_visible,w_destroy,w_clip,w_color};}
@@ -473,10 +477,11 @@ static void track_row_case(void){
 
 /* ---- the armed music page's feedback (TMG25, music_feedback.h) --------------------------------------------------------- */
 /* Through the real service: the page's timer draws each frame, and the tile and track text it hands over are read back. */
-static TIONativeMessage music_state(unsigned op,uint32_t seq,bool playing){
+static TIONativeMessage music_song(unsigned op,uint32_t song,uint32_t seq,bool playing){
   static uint8_t state[TM_STATE_BYTES],p[32+TM_STATE_BYTES];memset(state,0,sizeof state);state[8]=playing?1:0;
   memcpy(state+16,"Song",4);memcpy(state+112,"Band",4);
-  size_t len=tm_encode(p,sizeof p,op,0,9,1,seq,0,state,sizeof state);assert(len);return via_file("turbo-music.tmu",p,len,tm_file_receive);}
+  size_t len=tm_encode(p,sizeof p,op,0,9,song,seq,0,state,sizeof state);assert(len);return via_file("turbo-music.tmu",p,len,tm_file_receive);}
+static TIONativeMessage music_state(unsigned op,uint32_t seq,bool playing){return music_song(op,1,seq,playing);}
 static void dispatch_ok(TIONativeMessage m){tm_message_dispatch(&m);uint8_t r[32];assert(reply_data(r,sizeof r)==32&&r[5]==TM_ACK&&r[6]==TM_OK);}
 static void frame_at(uint32_t t){assert((int32_t)(t-clock_ms)>=0);clock_ms=t;run_timers();}   /* the page's timer at t: a frame when 33 ms have passed */
 /* The feedback kind the last frame shows: the word in the track row at lens-high and the glyph in the tile, always together;
@@ -558,12 +563,12 @@ static void feedback_case(void){
  * macro called TM_NEXT (1) once hid the event of that name (4), and a forward wheel step went out as 1, "resume". The lens
  * showed Next, which is all feedback_case looks at, and the song stayed. */
 static unsigned events_wrong;static uint32_t event_request;
-static uint32_t record(uint8_t r[32]){   /* the page's timer sends one record: its request id */
+static uint32_t record(uint8_t r[32],unsigned result){   /* the page's timer sends one record with this result: its request id */
   const unsigned replies=n.replies;run_timers();
-  assert(n.replies==replies+1&&reply_data(r,32)==32&&!memcmp(r,"TMA1",4)&&r[4]==1&&r[6]==TM_OK);
+  assert(n.replies==replies+1&&reply_data(r,32)==32&&!memcmp(r,"TMA1",4)&&r[4]==1&&r[6]==result);
   return r[20]|(uint32_t)r[21]<<8|(uint32_t)r[22]<<16|(uint32_t)r[23]<<24;}
 static void sends(const char *gesture,unsigned want){
-  uint8_t r[32];const uint32_t request=record(r);assert(request!=event_request);event_request=request;   /* a new request, not the last one again */
+  uint8_t r[32];const uint32_t request=record(r,TM_OK);assert(request!=event_request);event_request=request;   /* a new request, not the last one again */
   if(r[5]!=want){events_wrong++;fprintf(stderr,"music event: %s sent %u, want %u\n",gesture,r[5],want);}
 }
 static void event_case(void){
@@ -572,13 +577,67 @@ static void event_case(void){
   assert(tm_slot_open(&stale_music));sends("opening the page from the menu",1);
   clock_ms+=1000;dispatch_ok(music_state(TM_OPEN,seq++,true));
   tm_slot_wheel(&stale_music,400);sends("a forward wheel step",4);
-  clock_ms+=1000;{uint8_t r[32];assert(record(r)==event_request);}   /* not acknowledged: sent again as the same request, which the phone drops */
+  clock_ms+=1000;{uint8_t r[32];assert(record(r,TM_OK)==event_request);}   /* not acknowledged: sent again as the same request, which the phone drops */
   clock_ms+=1000;tm_slot_wheel(&stale_music,-400);sends("a backward wheel step",5);
   clock_ms+=1000;assert(tm_handle_event(&press));sends("a press while the song plays",3);
   clock_ms+=1000;dispatch_ok(music_state(TM_CLOCK,seq++,false));assert(tm_handle_event(&press));sends("a press while the song is paused",2);
   const unsigned off=n.force_off;clock_ms+=30100;run_timers();assert(n.force_off==off+1);   /* no contact for 30 s: asleep */
   clock_ms+=1000;assert(tm_handle_event(&press));sends("the press that wakes the page",1);
   assert(!events_wrong);
+}
+
+/* ---- how the armed music page tells the phone that it closed --------------------------------------------------------------- */
+/* Event 6. Result 0 (TM_OK) after the back key, 3 (TM_BUSY) when the page went by itself; the session's numbers, because the phone
+ * drops an event with others (ios-addon/MusicBridge.m consume); three copies, because a closed page gets no CLOCK that could acknowledge one. */
+static void armed(void){reset(SMASHED,false);m8_tail_at(menu)->canary^=1u;assert(m8_tail(menu));}
+static uint32_t word_at(const uint8_t *p){return p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
+static unsigned closed_copies(unsigned result,uint32_t song){   /* 12 s of the page's timer: how many copies of event 6 go out */
+  unsigned copies=0;
+  for(unsigned i=0;i<120;i++,clock_ms+=100){const unsigned replies=n.replies;run_timers();if(n.replies==replies)continue;
+    uint8_t r[32];assert(n.replies==replies+1&&reply_data(r,sizeof r)==32);
+    if(r[5]==6){assert(r[6]==result&&!(r[7]&3)&&word_at(r+8)==9&&word_at(r+12)==song);copies++;}}
+  return copies;}
+/* The ways a page goes without the back key: stock hides the menu, the glasses are folded, stock's menu object goes, LVGL deletes the root. */
+enum {WAY_HIDDEN,WAY_FOLDED,WAY_DESTROYED,WAY_DELETED,WAYS};
+static void goes(unsigned way){
+  if(way==WAY_HIDDEN)tm_slot_hidden(stale.music);
+  if(way==WAY_FOLDED)folded=true;
+  if(way==WAY_DESTROYED){tm_slot_destroy(stale.music);stale.music=NULL;}
+  if(way==WAY_DELETED)root_deleted();}
+static void press_back(void){HostEvent e=key(TIO_STOCK_KEY_BACK);assert(tm_handle_event(&e));}
+static void closed_case(void){
+  uint8_t r[32];
+  for(unsigned way=0;way<WAYS;way++)for(int song=0;song<2;song++){
+    armed();stale.music=tm_slot_create(menu);   /* a slot of its own: the menu's end frees it */
+    if(song)dispatch_ok(music_state(TM_OPEN,1,true));else assert(tm_slot_open(stale.music));   /* a song, or the waiting card */
+    assert(tm_slot_visible(stale.music));goes(way);
+    const unsigned copies=closed_copies(TM_BUSY,1);folded=false;
+    assert(!tm_slot_visible(stale.music));
+    /* A song's page says so, the waiting card has no session to end. The record of a menu that goes is sent once, then its controller is freed. */
+    assert(copies==(!song?0u:way==WAY_DESTROYED?1u:3u));}
+  armed();dispatch_ok(music_state(TM_OPEN,1,true));press_back();tm_slot_hidden(&stale_music);   /* the hide after it does not make it a close by itself */
+  assert(closed_copies(TM_OK,1)==3);
+  armed();dispatch_ok(music_state(TM_OPEN,1,true));dispatch_ok(music_message(TM_CLOSE,2));assert(!closed_copies(TM_BUSY,1)&&!tm_slot_visible(&stale_music));   /* the phone's own CLOSE */
+  // Closed by a hide and opened again from the menu: the phone gets the resume, and no more copies of the close.
+  armed();dispatch_ok(music_state(TM_OPEN,1,true));tm_slot_hidden(&stale_music);(void)record(r,TM_BUSY);assert(r[5]==6);
+  clock_ms+=100;assert(tm_slot_open(&stale_music));(void)record(r,TM_OK);assert(r[5]==1&&!closed_copies(TM_BUSY,1));
+  // The link goes for a second and the page with it. After the reconnect the phone opens the page for its next song, with or without a
+  // copy of the close before that OPEN: no copy may follow it, it would carry the new song's number and close the page for the phone.
+  for(int copy=0;copy<2;copy++){
+    armed();dispatch_ok(music_state(TM_OPEN,1,true));link_lost=true;clock_ms+=1000;const unsigned replies=n.replies;run_timers();
+    assert(n.replies==replies&&!tm_slot_visible(&stale_music));link_lost=false;clock_ms+=1000;
+    if(copy){(void)record(r,TM_BUSY);assert(r[5]==6&&word_at(r+12)==1);clock_ms+=100;}
+    dispatch_ok(music_song(TM_OPEN,2,2,true));assert(!closed_copies(TM_BUSY,2)&&tm_slot_visible(&stale_music));}
+  // The same for the back key while the next song's OPEN is on its way.
+  armed();dispatch_ok(music_state(TM_OPEN,1,true));press_back();(void)record(r,TM_OK);assert(r[5]==6);
+  clock_ms+=100;dispatch_ok(music_song(TM_OPEN,2,2,true));assert(!closed_copies(TM_OK,2)&&tm_slot_visible(&stale_music));
+  // The back key after that OPEN, then the same OPEN once more (the link repeats it): it opens nothing, and the close still goes out.
+  armed();dispatch_ok(music_state(TM_OPEN,1,true));dispatch_ok(music_song(TM_OPEN,2,2,true));press_back();(void)record(r,TM_OK);assert(r[5]==6);
+  clock_ms+=100;dispatch_ok(music_song(TM_OPEN,2,2,true));assert(!tm_slot_visible(&stale_music)&&closed_copies(TM_OK,2)==2);
+  // An OPEN whose page cannot come up (no power hold): BUSY is the whole answer, also when taking the half-made page down calls its delete callback.
+  armed();destroy_tells=hold_refused=true;{TIONativeMessage m=music_state(TM_OPEN,1,true);tm_message_dispatch(&m);}
+  assert(reply_data(r,sizeof r)==32&&r[5]==TM_ACK&&r[6]==TM_BUSY&&!page_deleted&&!tm_slot_visible(&stale_music));
+  destroy_tells=hold_refused=false;assert(!closed_copies(TM_BUSY,1));
 }
 
 int main(void){
@@ -594,6 +653,7 @@ int main(void){
   track_row_case();
   feedback_case();
   event_case();
+  closed_case();
   reset(FILL,false);
   printf("PASS unarmed services: app, camera, focus and music on %u unarmed menus (fill intact or canary smashed with stale slots, "
          "menu held or made by stock, and canary smashed under an open music or camera page): menu and stale slots byte-identical, "
@@ -603,6 +663,7 @@ int main(void){
          "the armed music page draws a wrapping track as one row that fits its label; "
          "TMG25 feedback on the armed page: a lens press, a wheel step, a phone command and a CLOCK flip show their glyph and word for 1000 ms, "
          "the press's own CLOCK is not shown again, also after a skip in between, nothing when asleep, on the wake press (nor what showed at the sleep), on back or on the waiting card, never a wake; "
-         "the armed music page sends the phone event 4 for a forward wheel step, 5 for a backward one, 3 or 2 for a press, 1 for opening and for the wake press\n",runs);
+         "the armed music page sends the phone event 4 for a forward wheel step, 5 for a backward one, 3 or 2 for a press, 1 for opening and for the wake press; "
+         "a page that goes without the back key sends event 6 with result 3, the back key with 0, at most three times, and none follows an OPEN\n",runs);
   return 0;
 }

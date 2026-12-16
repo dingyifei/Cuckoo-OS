@@ -27,7 +27,7 @@ typedef struct {
 typedef struct {
  char raw[TM_CUR_RAW];TMMusic music;TNWidgets api;TMMusicSlot *slot;void *app,*timer,*root,*canvas,*labels[TM_LABELS],*bar;
  Frame frames[2];unsigned front;uint32_t token,last_frame,last_check,last_event,last_wheel;
- uint32_t request_id,track_color;TIOHint hint;uint8_t event,event_tries,shown_slot,rows_px16;bool shown_ok,shown_next,retired,closing,waiting,focus_transition;TMInput input;
+ uint32_t request_id,track_color;TIOHint hint;uint8_t event,event_result,event_tries,shown_slot,rows_px16;bool shown_ok,shown_next,retired,closing,waiting,focus_transition;TMInput input;
  const void *card,*stock16;   /* the page's two 16 px fonts: turbo-px16 (NULL when the page keeps stock) and stock's, menu_font(16, 0) */
  TMFeedback fb;               /* TMG25: the glyph and word a command shows for TIO_FEEDBACK_MS (music_feedback.h) */
 } Control;
@@ -70,13 +70,19 @@ static void emit(Control *c,unsigned event,unsigned result,uint32_t sid,uint32_t
  unsigned len=sizeof prefix-1+64+sizeof suffix-1,pos=0;out[pos++]=8;out[pos++]=1;out[pos++]=16;out[pos++]=6;out[pos++]=26;if(len>=128){out[pos++]=(len&127)|128;out[pos++]=len>>7;}else out[pos++]=len;
  memcpy(out+pos,prefix,sizeof prefix-1);pos+=sizeof prefix-1;for(unsigned i=0;i<32;i++){out[pos++]=hex[raw[i]>>4];out[pos++]=hex[raw[i]&15];}memcpy(out+pos,suffix,sizeof suffix-1);pos+=sizeof suffix-1;(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,pos,NULL);
 }
-static void request(Control *c,unsigned event){if(!c)return;c->request_id++;if(!c->request_id)c->request_id=1;c->event=event;c->event_tries=0;c->last_event=0;}
+static void request(Control *c,unsigned event){if(!c)return;c->request_id++;if(!c->request_id)c->request_id=1;c->event=event;c->event_result=TM_OK;c->event_tries=0;c->last_event=0;}
 /* TMG25 feedback (music_feedback.h): armed only on an awake page that is not the waiting card, so it never wakes the display;
  * the page's timer draws it on its next frame. */
 static bool feedback_ok(const Control *c){return c&&c->root&&!c->closing&&c->music.awake&&!c->waiting;}
 static void feedback(Control *c,unsigned kind){if(feedback_ok(c))tm_fb_show(&c->fb,kind,stream_tick());}
-static void close_view(Control *c,bool notify){if(!c)return;release(c);c->music.active=c->music.awake=false;c->waiting=false;if(c->root)c->closing=true;if(notify)request(c,TM_VIEW_CLOSED);}
-static void deleted(void *e){Control *c=stream_event_user(e);if(!c)return;c->root=NULL;c->canvas=NULL;for(unsigned i=0;i<TM_LABELS;i++)c->labels[i]=NULL;close_view(c,false);c->closing=false;}
+/* Why the page closes, for the phone. TM_VIEW_CLOSED carries TM_OK after the back key, and TM_BUSY when the page went by itself (another app or
+ * page, the fold, a lost link): the phone can then tell the wearer's own close from the others. QUIET sends nothing: the phone knows, or there
+ * was no session to end. by_itself is asked before close_view, which ends the session. */
+enum {CLOSE_QUIET,CLOSE_BACK,CLOSE_ITSELF};
+static unsigned by_itself(const Control *c){return c->music.active?CLOSE_ITSELF:CLOSE_QUIET;}
+static void close_view(Control *c,unsigned why){if(!c)return;release(c);c->music.active=c->music.awake=false;c->waiting=false;if(c->root)c->closing=true;
+ if(why!=CLOSE_QUIET){request(c,TM_VIEW_CLOSED);if(why==CLOSE_ITSELF)c->event_result=TM_BUSY;}}
+static void deleted(void *e){Control *c=stream_event_user(e);if(!c)return;c->root=NULL;c->canvas=NULL;for(unsigned i=0;i<TM_LABELS;i++)c->labels[i]=NULL;close_view(c,by_itself(c));c->closing=false;}
 static void copy_text(char *out,size_t cap,const char *text){size_t n=strlen(text);if(n>=cap)n=cap-1;memcpy(out,text,n);out[n]=0;}
 /* The page's 16 px rows (band M's next lyric, band T's track and hint, and the current lyric's last fit step, TM_LABEL_CURRENT16) are made at
  * TIO_FONT_MIN, stock's 16 px font. On a boot whose board guard is on the page also gets turbo-px16: the card's font, made here when no card
@@ -171,26 +177,27 @@ static bool enter(Control *c){if(!owns(c)||!paired()||c->closing)return false;
  fail:c->api.destroy(NULL,c->root);c->root=NULL;release(c);return false;
 }
 static void tick(void *timer){Control *c=*(Control **)((uint8_t *)timer+TIO_STOCK_TIMER_USER);if(!c)return;uint32_t now=stream_tick();
- if(c->root&&!c->closing&&(uint32_t)(now-c->last_check)>=1000){c->last_check=now;if(!owns(c)||!paired())close_view(c,false);}
+ if(c->root&&!c->closing&&(uint32_t)(now-c->last_check)>=1000){c->last_check=now;if(!owns(c)||!paired())close_view(c,by_itself(c));}
  if(c->root&&!c->closing){if(c->music.awake&&((c->waiting&&(uint32_t)(now-c->music.wake_tick)>30000)||(!c->waiting&&tm_expired(&c->music,now)))){release(c);if(owns(c))(void)nav_force_off();c->music.awake=false;tm_fb_hide(&c->fb);}   /* asleep: no feedback left for the wake press */
   if(c->music.awake&&(uint32_t)(now-c->last_frame)>=33)(void)render(c,now);
  }
  if(c->closing&&c->api.idle(NULL)){if(c->root)c->api.destroy(NULL,c->root);c->root=NULL;c->closing=false;}
  if(c->event&&c->music.event_ack==c->request_id)c->event=0;
- if(c->event&&c->event_tries<10&&(!c->last_event||(uint32_t)(now-c->last_event)>=1000)&&paired()){emit(c,c->event,TM_OK,c->music.sid,c->music.generation,c->music.sequence);c->last_event=now;c->event_tries++;}
+ /* A closed page gets no CLOCK, so nothing ever acknowledges TM_VIEW_CLOSED: three copies, then it rests. */
+ if(c->event&&c->event_tries<(c->event==TM_VIEW_CLOSED?3:10)&&(!c->last_event||(uint32_t)(now-c->last_event)>=1000)&&paired()){emit(c,c->event,c->event_result,c->music.sid,c->music.generation,c->music.sequence);c->last_event=now;c->event_tries++;}
  if(c->retired&&!c->root&&c->api.idle(NULL)){stream_timer_delete(timer);stream_free(c);}
 }
 static Control *control(TMMusicSlot *s){if(!s||!s->app)return NULL;if(s->control)return s->control;Control *c=stream_memalign(64,sizeof *c);if(!c)return NULL;memset(c,0,sizeof *c);c->api=tn_lvgl_widgets();c->app=s->app;c->slot=s;c->request_id=stream_tick();c->timer=stream_timer_create(tick,33,c);if(!c->timer){stream_free(c);return NULL;}s->control=c;return c;}
 TMMusicSlot *tm_slot_create(void *app){TMMusicSlot *s=stream_memalign(8,sizeof *s);if(s){memset(s,0,sizeof *s);s->app=app;}return s;}
-void tm_slot_hidden(TMMusicSlot *s){if(s&&s->control){Control *c=s->control;if(c->focus_transition&&!c->root&&!c->retired)return;close_view(c,false);}}
-void tm_slot_destroy(TMMusicSlot *s){if(!s)return;Control *c=s->control;if(c){close_view(c,false);c->retired=true;c->slot=NULL;c->app=NULL;}stream_free(s);}
+void tm_slot_hidden(TMMusicSlot *s){if(s&&s->control){Control *c=s->control;if(c->focus_transition&&!c->root&&!c->retired)return;close_view(c,by_itself(c));}}
+void tm_slot_destroy(TMMusicSlot *s){if(!s)return;Control *c=s->control;if(c){close_view(c,by_itself(c));c->retired=true;c->slot=NULL;c->app=NULL;}stream_free(s);}
 bool tm_slot_visible(TMMusicSlot *s){Control *c=s?s->control:NULL;return c&&c->root;}
 /* Tile state: the last playing flag and title the phone sent, and how long ago it last spoke. Read only. */
 void tm_slot_live(TMMusicSlot *s,uint32_t now,TSLive *out){Control *c=s?s->control:NULL;if(!c||!out)return;out->music_playing=c->music.playing;out->music_age_ms=(uint32_t)(now-c->music.last_contact);out->music_title=c->music.title;}
 bool tm_slot_open(TMMusicSlot *s){Control *c=control(s);if(!c)return false;c->waiting=!c->music.active;if(!enter(c))return false;request(c,TM_RESUME);return true;}
 void tm_slot_wheel(TMMusicSlot *s,int delta){Control *c=s?s->control:NULL;if(!c||!c->root||c->closing)return;tio_hint_input(&c->hint,stream_tick());int step=tm_input_wheel(&c->input,delta,stream_tick());if(step){request(c,step>0?TM_NEXT:TM_PREV);feedback(c,step>0?TM_FB_NEXT:TM_FB_PREVIOUS);}}
 bool tm_handle_event(void *e){void *vm=stream_event_user(e);TMMusicSlot *s=slot_of(ptr(vm,TIO_STOCK_MANAGER_MENU));Control *c=s?s->control:NULL;if(!c||!c->root||!owns(c)||native_event_code(e)!=TIO_STOCK_EVENT_KEY)return false;unsigned key=native_event_key(e);
- if(key==TIO_STOCK_KEY_BACK)close_view(c,true);else if(key==TIO_STOCK_KEY_CONFIRM){tio_hint_input(&c->hint,stream_tick());if(tm_input_press(&c->input,stream_tick())){if(!c->music.awake){(void)wake(c);request(c,TM_RESUME);}   /* the wake press: no feedback */
+ if(key==TIO_STOCK_KEY_BACK)close_view(c,CLOSE_BACK);else if(key==TIO_STOCK_KEY_CONFIRM){tio_hint_input(&c->hint,stream_tick());if(tm_input_press(&c->input,stream_tick())){if(!c->music.awake){(void)wake(c);request(c,TM_RESUME);}   /* the wake press: no feedback */
   else{const bool pause=c->music.playing;request(c,pause?TM_PAUSE:TM_PLAY);feedback(c,pause?TM_FB_PAUSED:TM_FB_PLAYING);}}}else return false;nav_stop_event(e);return true;}
 TIOImageResult tm_file_receive(const TIONativeFile *f,TIOCopyEnqueue enqueue){static const char name[]="turbo-music.tmu";if(!f||memcmp(f->filename,name,sizeof name))return TIO_FOREIGN;TMPacket p;if(f->complete!=1||f->received!=f->declared||!tm_decode(f->data,f->received,&p))return TIO_BAD_SIZE;if(!enqueue)return TIO_UI_FAILED;TIONativeMessage m={.id=TM_MESSAGE,.data=f->data,.bytes=f->received,.release=NULL};return enqueue(TIO_STOCK_QUEUE_LAUNCHER,&m)==0?TIO_OK:TIO_BUSY;}
 bool tm_message_is_ours(const TIONativeMessage *m){return m&&m->id==TM_MESSAGE;}
@@ -198,7 +205,10 @@ void tm_message_dispatch(const TIONativeMessage *m){TMPacket q;if(!tm_message_is
  void *vm=manager(),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);if(!app&&home())app=nav_ensure_menu(vm);Control *c=control(slot_of(app));if(!c){emit(NULL,TM_ACK,TM_BUSY,q.sid,q.generation,q.sequence);return;}
  enum TMResult r=TM_OK;if(q.op==TM_OPEN&&(!home()||c->closing||tn_slot_visible(navslot(app))||m8_tail_busy(app)))r=TM_BUSY;
  bool duplicate=q.sid==c->music.sid&&q.sequence==c->music.sequence&&q.crc==c->music.last_crc,was_playing=c->music.playing;
- if(r==TM_OK){r=tm_receive(&c->music,&q,stream_tick());if(r==TM_OK&&!duplicate){if(q.op==TM_OPEN){c->waiting=false;if(!enter(c)){close_view(c,false);r=TM_BUSY;}}else if(q.op==TM_CLOSE)close_view(c,false);
+ if(r==TM_OK){r=tm_receive(&c->music,&q,stream_tick());if(r==TM_OK&&!duplicate){if(q.op==TM_OPEN){c->waiting=false;if(!enter(c)){close_view(c,CLOSE_QUIET);r=TM_BUSY;}
+    /* The answer to this OPEN says how the page is now. A "closed" still waiting is older, but would go out under the new song's number. */
+    if(c->event==TM_VIEW_CLOSED)c->event=0;}
+   else if(q.op==TM_CLOSE)close_view(c,CLOSE_QUIET);
    /* TMG25: a play/pause flip made anywhere else shows its feedback, unless it echoes the last play or pause shown (music_feedback.h). */
    else if(q.op==TM_CLOCK&&c->music.playing!=was_playing&&feedback_ok(c))(void)tm_fb_flip(&c->fb,c->music.playing,stream_tick());}}
  emit(c,TM_ACK,r,q.sid,q.generation,q.sequence);
