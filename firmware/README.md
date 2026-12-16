@@ -181,10 +181,10 @@ Everything in TMG12 is still there. TMG15 added the lock:
 - **While locked.** The display stays dark until the knob is pressed. A press shows the PIN screen, with the time and battery at the top. Notifications are not shown, then or later. The phone link keeps running.
 - **PIN entry.** Four digits, one at a time: turn the knob to change the digit, press to move on, and the fourth press submits. A long press steps back, then leaves. Entered digits show as dots.
 - **Wrong PINs.** Three free tries, then a wait of 30 s, 1 min, 5 min, and 15 min for every later try. The count survives a restart. Nothing is ever wiped. After the next unlock the glasses show "N wrong tries since last unlock", and so does the phone.
-- **Nothing can be started.** While locked, the keys, the double press, the wake word and the microphone are refused. The rebond hold and the factory-reset confirm pass through to stock.
+- **Nothing can be started on the glasses.** While locked, the keys, the double press and the wake word are refused, so the voice assistant can't be started there. The microphone itself isn't off: Life Log goes on recording, and the paired phone can start a recording in the Recorder app. The rebond hold and the factory-reset confirm pass through to stock.
 - **From the phone.** The phone that is paired and runs the addon can unlock, lock now, set or change the PIN, change the two times, and turn the lock off. There is no shared secret. After a phone unlock the glasses show "Unlocked" for 4 s once the panel is lit.
 - **Head motion.** With "Stay unlocked while worn" on, head motion counts as use, so worn glasses do not idle-lock. The signal comes from a hook in the Bluetooth core's head-up detector. The hook is off after every boot; the phone switches it on after it connects.
-- **Factory reset.** As far as we read, it doesn't remove the lock: the five-press gesture does nothing on Strix OS 1.0.6.11, and the resets that the phone can start leave the lock record alone. Not tried on the glasses.
+- **Factory reset.** No reset removes the lock. In stock 1.0.6.11 and 1.0.7.22 the five-press reset ends with "not implemented" and never reaches our code that clears the lock record, and the phone's resets leave the record alone. After a reset the old PIN still counts. To remove the lock, turn it off from the phone. This is read in the code, not tried on the glasses.
 
 ### What TMG16 and TMG17 change
 
