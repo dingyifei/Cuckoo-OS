@@ -46,7 +46,7 @@ static double probe(const NRMap *m,const NRRoad *r,uint32_t seg,NRPoint p,int di
 }
 static bool at_end(const NRMap *m,const NRRoad *r,NRPoint p){return apart(p,at(m,r,0))<=NR_TOUCH||apart(p,at(m,r,r->count-1))<=NR_TOUCH;}
 /* A road's name, or that of the name line lying along it. */
-static uint32_t name_at(const NRMap *m,uint32_t road,NRPoint p,double along){
+uint32_t nr_name_at(const NRMap *m,uint32_t road,NRPoint p,double along){
  if(m->roads[road].name)return m->roads[road].name;
  uint32_t name=0;double best=8;
  for(uint32_t i=0;i<m->road_count;i++){const NRRoad *r=&m->roads[i];if(!(r->flags&NR_NAME_ONLY)||!r->name)continue;
@@ -94,7 +94,7 @@ static bool contact(const NRMap *m,uint32_t own,NRPoint a,NRPoint b,double len,d
 static int straight_on(const NRMap *m,const Arm *arms,unsigned n,uint32_t own,uint32_t street,double way){
  int best=-1;double least=45;
  for(unsigned i=0;i<n;i++)if(arms[i].road==own)return (int)i;
- for(unsigned i=0;i<n;i++){double t=fabs(turn(way,arms[i].bearing));if(street&&t<=60&&name_at(m,arms[i].road,arms[i].start,arms[i].bearing)==street)return (int)i;if(t<=least){least=t;best=(int)i;}}
+ for(unsigned i=0;i<n;i++){double t=fabs(turn(way,arms[i].bearing));if(street&&t<=60&&nr_name_at(m,arms[i].road,arms[i].start,arms[i].bearing)==street)return (int)i;if(t<=least){least=t;best=(int)i;}}
  return best;
 }
 /* Records x when it is an intersection. `go` receives the arm the street goes on by, or -1. */
@@ -103,7 +103,7 @@ static bool junction(const NRMap *m,NRView *v,NRPoint x,uint32_t own,uint32_t st
  NRJunction q={.at=x,.metres=metres,.ends=*go<0};bool counts=!(m->roads[own].flags&NR_MINOR);unsigned cls=256;
  for(unsigned i=0;i<n;i++){
   q.arms|=(uint16_t)(1u<<((unsigned)((turned(arms[i].bearing-way)+11.25)/22.5)&15u));if((int)i==*go)continue;
-  const NRRoad *r=&m->roads[arms[i].road];uint32_t name=name_at(m,arms[i].road,arms[i].start,arms[i].bearing);
+  const NRRoad *r=&m->roads[arms[i].road];uint32_t name=nr_name_at(m,arms[i].road,arms[i].start,arms[i].bearing);
   if(!(r->flags&NR_MINOR)||name)counts=true;
   if(!name||name==street||name==q.cross)continue;
   if(!q.cross||r->cls<cls){q.cross_other=q.cross;q.cross=name;cls=r->cls;}else if(!q.cross_other)q.cross_other=name;
@@ -132,7 +132,7 @@ static void ahead(const NRMap *m,NRView *v,uint32_t road,uint32_t seg,int dir,NR
   else if(junction(m,v,p,road,street,way,gone,arms,k,&go))last=gone;
   if(go<0){if(v->count&&gone<last+2*NR_STUB)v->next[v->count-1].ends=true;break;}
   road=arms[go].road;seg=arms[go].seg;dir=arms[go].dir;p=arms[go].start;joined=gone;
-  uint32_t name=name_at(m,road,p,arms[go].bearing);if(name)street=name;
+  uint32_t name=nr_name_at(m,road,p,arms[go].bearing);if(name)street=name;
  }
 }
 /* The ways of both halves. The two ends of one side street lie a little apart: neighbours count as one way. */
@@ -146,7 +146,7 @@ static void other_half(const NRMap *m,NRView *v,double way){
  uint32_t road=0,seg=0;NRPoint on={0,0};double best=35,axis=0;if(!v->street)return;
  for(uint32_t i=0;i<m->road_count;i++){const NRRoad *r=&m->roads[i];if(i==v->road||!usable(r)||(r->flags&NR_MINOR))continue;
   for(uint32_t j=0;j+1<r->count;j++){NRPoint a=at(m,r,j),b=at(m,r,j+1);double t,d=foot(v->on,a,b,&t),g=bearing(a,b);NRPoint p=toward(a,b,t);
-   if(d<5||d>=best||axis_gap(g,way)>20||axis_gap(bearing(v->on,p),way)<60||name_at(m,i,p,g)!=v->street)continue;best=d;road=i;seg=j;on=p;axis=g;}
+   if(d<5||d>=best||axis_gap(g,way)>20||axis_gap(bearing(v->on,p),way)<60||nr_name_at(m,i,p,g)!=v->street)continue;best=d;road=i;seg=j;on=p;axis=g;}
  }
  if(best>=35)return;
  NRView far;memset(&far,0,sizeof far);far.way=way;far.street=v->street;ahead(m,&far,road,seg,fabs(turn(axis,way))<90?1:-1,on,v->street);
@@ -195,7 +195,7 @@ bool nr_look(const NRMap *m,NRTrack *k,const NRFix *f,NRView *v){
  if(heading>=0){double g=fabs(turn(c.axis,heading));if(g<=60)way=c.axis;else if(g>=120)way=turned(c.axis+180);}
  if(way<0&&kept&&k->way>=0)way=fabs(turn(c.axis,k->way))<90?c.axis:turned(c.axis+180);
  if(!kept||way<0||k->way<0||fabs(turn(k->way,way))>120)k->coming=k->passed=false;
- v->road=c.road;v->street=name_at(m,c.road,c.on,c.axis);v->on=c.on;v->offset=c.d;v->way=way;
+ v->road=c.road;v->street=nr_name_at(m,c.road,c.on,c.axis);v->on=c.on;v->offset=c.d;v->way=way;
  k->valid=true;k->on=c.on;k->axis=c.axis;k->way=way;k->name=v->street;
  if(way<0){v->state=NR_ON_ROAD;return true;}
  ahead(m,v,c.road,c.seg,fabs(turn(c.axis,way))<90?1:-1,c.on,v->street);v->way=way;other_half(m,v,way);

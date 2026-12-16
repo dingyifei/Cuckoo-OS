@@ -104,7 +104,8 @@ if [[ ${TIO_MAPKIT_ENABLED:-0} == 1 ]]; then
   NavigationService.m \
   NavigationTrace.m \
   MapKitNavigationUI.m \
-  RoadTiles.m)
+  RoadTiles.m \
+  near_roads.c)
 fi
 if [[ ${TIO_CLASSIC_BINDINGS:-0} == 1 ]]; then
   link_options+=(-Wl,-no_fixup_chains)

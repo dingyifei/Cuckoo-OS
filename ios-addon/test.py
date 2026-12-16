@@ -517,13 +517,13 @@ test('replay',['RoadMap.m','NativeNavigation.m','nav_runtime.c','tests/RoadMapTe
 test('tmg6-navigation',['NativeNavigation.m','nav_runtime.c','tests/TMG6NavigationTests.m'],extra=['-Dcalloc=TNVTestCalloc'])
 test('tmg6-route',['NavigationGuidance.m','RoadMap.m','nav_runtime.c','tests/TMG6RouteTests.m'])
 test('guidance',['NavigationGuidance.m','tests/NavigationGuidanceTests.m'])
-test('labels',['RoadMap.m','NavigationGuidance.m','RoadTiles.m','nav_runtime.c','tests/RoadMapLabelTests.m'],[],['-DTIO_MAPKIT_ENABLED=1'])
+test('labels',['RoadMap.m','near_roads.c','NavigationGuidance.m','RoadTiles.m','nav_runtime.c','tests/RoadMapLabelTests.m'],[],['-DTIO_MAPKIT_ENABLED=1'])
 # A trip belongs to the navigation service: it outlives the page and Turbo, ends only by End, another caller, arrival or lost location (each with its reason), offers the same frames, and nothing runs when idle.
-test('navigation-service',['tests/NavigationServiceTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
+test('navigation-service',['tests/NavigationServiceTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','near_roads.c','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
 # The glasses reconnect by themselves within bounds, a failed file blocks a new session for 90 s at most, and the trip summary other screens show.
-test('navigation-reconnect',['tests/NavigationReconnectTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
+test('navigation-reconnect',['tests/NavigationReconnectTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','near_roads.c','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
 # The Navigation page's Position choice: Live until the user picks Simulate, kept by the service across pages.
-test('navigation-source',['tests/NavigationSourceTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
+test('navigation-source',['tests/NavigationSourceTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','near_roads.c','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
 # The navigation trace is appended, never rewritten: a two-hour trip writes a few MB, one trip's file is capped, every trip has an end line.
 test('navigation-trace',['tests/NavigationTraceTests.m','NavigationTrace.m'])
 # TNVPauseForOTA through the real NativeNavigationUI.m on a controlled clock: replacing a session whose file was never resolved keeps it NO until Turbo restarts.
@@ -532,6 +532,9 @@ test('tiles',['RoadTiles.m','tests/RoadTilesTests.m'])
 # Where am I without a route: the street, the way along it and the next intersection, on drawn corners and on two real city centres.
 test('near-roads',['near_roads.c','tests/near_roads_test.c'])
 test('near-roads-map',['near_roads.c','tests/NearRoadsMapTests.m'],[P/'tests/maps'])
+# The map without a route: which streets the glasses get, their names in both languages, and the area's own tiles, kept 24 hours. Stand-in tile store, no request.
+test('road-map-nearby',['tests/RoadMapNearbyTests.m','RoadMap.m','near_roads.c','NavigationGuidance.m','RoadTiles.m','nav_runtime.c'],[P/'tests/maps'],['-DTIO_MAPKIT_ENABLED=1'])
+test('road-map-nearby-en',['tests/RoadMapNearbyTests.m','RoadMap.m','near_roads.c','NavigationGuidance.m','RoadTiles.m','nav_runtime.c'],[P/'tests/maps'],['-DTIO_MAPKIT_ENABLED=1','-UTIO_TEST_UI_LANGUAGE_ZH'])
 test('rate',['NativeNavigation.m','nav_runtime.c','tests/PoseRateTests.m'],extra=['-Dcalloc=TNVTestCalloc'])
 test('tmg5-navigation',['NativeNavigation.m','nav_runtime.c','NavigationGuidance.m','tests/TMG5NavigationTests.m'],extra=['-Dcalloc=TNVTestCalloc'])
 test('tmg5-roads',['RoadMap.m','nav_runtime.c','tests/TMG5RoadFilterTests.m'])

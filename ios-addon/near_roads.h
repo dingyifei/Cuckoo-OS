@@ -56,6 +56,8 @@ typedef struct {
  bool coming,passed;NRPoint coming_at,passed_at;uint32_t coming_cross,passed_cross;
 } NRTrack; /* all zero to start; the same one for every fix */
 bool nr_map_ok(const NRMap *);
+/* The name of one road at p, where it runs at the bearing `along`: its own, or that of the name line lying over it there; 0 none. */
+uint32_t nr_name_at(const NRMap *,uint32_t road,NRPoint p,double along);
 /* One fix. False (view all zero) only for a bad map or bad numbers. */
 bool nr_look(const NRMap *,NRTrack *,const NRFix *,NRView *);
 /* The caller moved the map's origin by (dx,dy) metres: what is remembered moves with it. */

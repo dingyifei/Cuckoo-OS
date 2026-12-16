@@ -93,6 +93,10 @@ NSArray *TIORoadTilesAlongRoute(NSArray *coords,unsigned z,double radius,NSUInte
   for(unsigned k=0;k<=n&&out.count<max;k++){double t=n?(double)k/n:0;cover(a+(c-a)*t,b+(d-b)*t);}}
  return out;
 }
+void TIORoadTilesExpire(NSURL *directory){
+ NSFileManager *fm=NSFileManager.defaultManager;
+ for(NSURL *u in [fm contentsOfDirectoryAtURL:directory includingPropertiesForKeys:@[NSURLContentModificationDateKey] options:0 error:nil]){NSDate *m=nil;[u getResourceValue:&m forKey:NSURLContentModificationDateKey error:nil];if(m&&-m.timeIntervalSinceNow>86400)[fm removeItemAtURL:u error:nil];}
+}
 @implementation TIORoadTileStore{
  NSURL *_dir;TIORoadTileFetch _fetch;NSString *_template;BOOL _templateBusy,_retryQueued;
  NSMutableArray *_queue;NSMutableSet *_queued,*_busy;NSMutableDictionary *_failedAt;NSUInteger _saved,_downloads,_epoch;unsigned long long _bytes;
@@ -101,8 +105,7 @@ static NSString *Key(NSArray *t){return [NSString stringWithFormat:@"%@-%@-%@",t
 - (instancetype)initWithDirectory:(NSURL *)directory fetch:(TIORoadTileFetch)fetch{
  if(!directory||!fetch||!(self=[super init]))return nil;_dir=directory;_fetch=[fetch copy];_retryAfter=30;_queue=[NSMutableArray new];_queued=[NSMutableSet new];_busy=[NSMutableSet new];_failedAt=[NSMutableDictionary new];
  NSFileManager *fm=NSFileManager.defaultManager;[fm createDirectoryAtURL:_dir withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];
- // A trip that never ended normally (crash, force quit) is forgotten after a day.
- for(NSURL *u in [fm contentsOfDirectoryAtURL:_dir includingPropertiesForKeys:@[NSURLContentModificationDateKey] options:0 error:nil]){NSDate *m=nil;[u getResourceValue:&m forKey:NSURLContentModificationDateKey error:nil];if(m&&-m.timeIntervalSinceNow>86400)[fm removeItemAtURL:u error:nil];}
+ TIORoadTilesExpire(_dir); // a trip that never ended normally (crash, force quit) is forgotten after a day
  _template=[NSString stringWithContentsOfURL:[_dir URLByAppendingPathComponent:@"template.txt"] encoding:NSUTF8StringEncoding error:nil];return self;
 }
 - (NSURL *)fileFor:(NSArray *)t{return [_dir URLByAppendingPathComponent:[Key(t) stringByAppendingString:@".tile"]];}

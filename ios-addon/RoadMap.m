@@ -4,6 +4,7 @@
 #if TIO_MAPKIT_ENABLED
 #import "NavigationGuidance.h"
 #import "RoadTiles.h"
+#include "near_roads.h"
 #define TIO_ROAD_REQUESTS 40
 #else
 #define TIO_ROAD_REQUESTS 6
@@ -68,16 +69,34 @@ static BOOL NearRoute(NSArray *part,NSArray *routes,NSUInteger *budget){
   }
  }return NO;
 }
+// The paths that fit one scene file, simplified, in the order given.
+static NSMutableArray *Fitting(NSArray *items){
+ NSMutableArray *selected=[NSMutableArray new];NSUInteger points=0;for(NSDictionary *item in items){NSArray *part=Simplify(item[@"points"]);if(selected.count>=TNR_MAX_PATHS||points+part.count>TNR_MAX_POINTS||16+8*(selected.count+1)+4*(points+part.count)+40*TNR_MAX_LABELS+12>TNR_MAX_BYTES-32)continue;points+=part.count;NSMutableDictionary *simple=[item mutableCopy];simple[@"points"]=part;[selected addObject:simple];}
+ return selected;
+}
+static NSMutableData *Packed(NSArray *selected,uint32_t generation,unsigned range){
+ NSUInteger points=0;for(NSDictionary *r in selected)points+=[r[@"points"] count];
+ NSMutableData *out=[NSMutableData dataWithLength:16+8*selected.count+4*points];uint8_t *b=out.mutableBytes;W32(b,generation);W16(b+4,range);W16(b+6,(unsigned)selected.count);W16(b+8,(unsigned)points);NSUInteger at=16+8*selected.count;
+ for(NSUInteger i=0;i<selected.count;i++){NSDictionary *r=selected[i];NSArray *part=r[@"points"];W16(b+16+8*i,(unsigned)part.count);b[18+8*i]=[r[@"style"] intValue];b[19+8*i]=[r[@"flags"] intValue];b[20+8*i]=(uint8_t)[r[@"layer"] intValue];for(NSArray *p in part){W16(b+at,[p[0] intValue]);W16(b+at+2,[p[1] intValue]);at+=4;}}
+ return out;
+}
 @implementation TIORoadMap{
  NSArray *(^_convert)(double,double);NSArray *_features,*_bbox,*_origin,*_regions,*_route;double _labelHeading,_sceneAt;NSData *_scene,*_scene2;uint32_t _generation;id _segment;NSString *_note;
  NSURLSession *_session;NSURLSessionDataTask *_task;NSMutableData *_received;NSTimeInterval _lastRequest;NSUInteger _requests,_epoch;BOOL _httpOK,_tileBusy,_partial,_retile;
 #if TIO_MAPKIT_ENABLED
- TIORoadTileStore *_store;
+ TIORoadTileStore *_store,*_areaStore;
+ // -nearby: the streets as plain lines in metres around _nearOrigin, made again when the features or the language change, and what the map shows of them.
+ NSArray *_nearFeatures,*_nearOrigin;NSMutableArray *_nearNames;NSString *_nearLanguage;NSMutableDictionary *_nearIds;NSMutableData *_nearPoints,*_nearRoads;double _nearEdge;NRTrack _track;
+ struct{BOOL valid;unsigned count;uint32_t street,cross[2];NRPoint at[2];}_shown;double _nearHeading;
 #endif
 }
 - (instancetype)initWithWGS84ToMap:(NSArray *(^)(double,double))convert{if((self=[super init])){_convert=[convert copy];_note=TIOText(@"路网关闭 · 保留原路线示意图");}return self;}
 - (NSString *)note{return _note?:@"";}
-- (void)reset{_epoch++;[_task cancel];[_session invalidateAndCancel];_task=nil;_session=nil;_received=nil;_tileBusy=NO;_partial=NO;_retile=NO;_regions=nil;_features=nil;_bbox=nil;_scene=nil;_scene2=nil;_origin=nil;_segment=nil;_route=nil;_requests=0;_lastRequest=0;self.allowNetwork=NO;_note=TIOText(@"路网缓存已清理");}
+- (void)reset{_epoch++;[_task cancel];[_session invalidateAndCancel];_task=nil;_session=nil;_received=nil;_tileBusy=NO;_partial=NO;_retile=NO;_regions=nil;_features=nil;_bbox=nil;_scene=nil;_scene2=nil;_origin=nil;_segment=nil;_route=nil;_requests=0;_lastRequest=0;self.allowNetwork=NO;_note=TIOText(@"路网缓存已清理");
+#if TIO_MAPKIT_ENABLED
+ _nearFeatures=_nearOrigin=nil;_nearNames=nil;_nearIds=nil;_nearPoints=_nearRoads=nil;_track=(NRTrack){0};_shown.valid=NO;_nearHeading=0;
+#endif
+}
 - (void)dealloc{[_session invalidateAndCancel];}
 - (NSArray *)wgs:(NSArray *)map{
  if(!LL(map))return nil;if(!_convert)return map;
@@ -116,7 +135,7 @@ static BOOL NearRoute(NSArray *part,NSArray *routes,NSUInteger *budget){
 - (NSDictionary *)coverageStatus {
  return @{@"regions":@(_regions.count),@"features":@(_features.count),@"requests":@(_requests),@"networkAllowed":@(self.allowNetwork),@"requestInFlight":@(_task!=nil||_tileBusy),@"requestLimit":@(TIO_ROAD_REQUESTS)
 #if TIO_MAPKIT_ENABLED
-  ,@"tiles":_store.status?:@{}
+  ,@"tiles":(self.area?_areaStore:_store).status?:@{}
 #endif
  };
 }
@@ -136,14 +155,20 @@ static BOOL NearRoute(NSArray *part,NSArray *routes,NSUInteger *budget){
 // Roads come from this trip's saved OpenFreeMap tiles. The whole route corridor is saved when the route is planned,
 // so streets keep drawing through dead zones; tiles around the car jump the queue when missing.
 // (The public Overpass servers took 30+ s or failed outright.)
+static NSURL *TileDirectory(NSString *name){return [[NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:[@"TurboIOPrivateAddon" stringByAppendingPathComponent:name] isDirectory:YES];}
+static NSURL *AreaDirectory(void){return TileDirectory(@"RoadArea");}
 - (TIORoadTileStore *)store{
- if(_store)return _store;
- NSURL *dir=[[NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"TurboIOPrivateAddon/RoadTiles" isDirectory:YES];
+ if(self.area)return _areaStore?:(_areaStore=[self storeAt:AreaDirectory()]);
+ return _store?:(_store=[self storeAt:TileDirectory(@"RoadTiles")]);
+}
++ (void)expireArea{TIORoadTilesExpire(AreaDirectory());}
+- (void)forgetArea{[_areaStore clear];NSFileManager *fm=NSFileManager.defaultManager;for(NSURL *u in [fm contentsOfDirectoryAtURL:AreaDirectory() includingPropertiesForKeys:nil options:0 error:nil])[fm removeItemAtURL:u error:nil];} // also what an earlier run of the app saved
+- (TIORoadTileStore *)storeAt:(NSURL *)dir{
  NSURLSessionConfiguration *c=NSURLSessionConfiguration.ephemeralSessionConfiguration;c.URLCache=nil;c.HTTPCookieStorage=nil;c.timeoutIntervalForRequest=15;c.timeoutIntervalForResource=30;c.HTTPMaximumConnectionsPerHost=4;c.HTTPAdditionalHeaders=@{@"User-Agent":@"TurboIO-TNR1-private-pilot/1.0"};
  NSURLSession *session=[NSURLSession sessionWithConfiguration:c];
- _store=[[TIORoadTileStore alloc]initWithDirectory:dir fetch:^(NSURL *url,void(^done)(NSData *)){[[session dataTaskWithURL:url completionHandler:^(NSData *d,NSURLResponse *r,NSError *e){
+ TIORoadTileStore *store=[[TIORoadTileStore alloc]initWithDirectory:dir fetch:^(NSURL *url,void(^done)(NSData *)){[[session dataTaskWithURL:url completionHandler:^(NSData *d,NSURLResponse *r,NSError *e){
   done(!e&&[r isKindOfClass:NSHTTPURLResponse.class]&&[(NSHTTPURLResponse *)r statusCode]==200&&[r.URL.host isEqual:@"tiles.openfreemap.org"]?d:nil);}] resume];}];
- __weak typeof(self) weak=self;_store.landed=^{TIORoadMap *m=weak;if(m&&m->_partial)m->_retile=YES;}; /* re-read only when a missing tile arrives, never on a timer */return _store;
+ __weak typeof(self) weak=self;store.landed=^{TIORoadMap *m=weak;if(m&&m->_partial)m->_retile=YES;}; /* re-read only when a missing tile arrives, never on a timer */return store;
 }
 // The corridor matches the +-700 m box read around the car, so with no signal every visible road is already saved.
 - (void)prefetchRoute:(NSArray *)coords{if(self.allowNetwork)[self.store want:TIORoadTilesAlongRoute(coords,14,700,3000) urgent:NO];}
@@ -152,6 +177,7 @@ static BOOL NearRoute(NSArray *part,NSArray *routes,NSUInteger *budget){
  NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;if(!self.allowNetwork||_tileBusy||(!_retile&&_lastRequest&&now-_lastRequest<2))return;
  double lat=[ll[0] doubleValue],lon=[ll[1] doubleValue],dlat=700/111319.49,dlon=dlat/MAX(.2,cos(lat*M_PI/180)); // scene clips at 500 m
  NSArray *bbox=@[@(lat-dlat),@(lon-dlon),@(lat+dlat),@(lon+dlon)],*tiles=TIORoadTilesCovering(bbox,14,9);if(!tiles.count)return;
+ if(self.area)[TIORoadMap expireArea]; // a tile saved a day ago is asked for again
  _tileBusy=YES;_retile=NO;_lastRequest=now;_requests++;NSUInteger epoch=_epoch;TIORoadTileStore *store=self.store;
  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
   NSMutableArray *keep=[NSMutableArray new],*minor=[NSMutableArray new],*missing=[NSMutableArray new];NSArray *small=@[@"service",@"track",@"path",@"footway",@"cycleway",@"steps",@"bridleway",@"pedestrian"];
@@ -220,10 +246,9 @@ static BOOL NearRoute(NSArray *part,NSArray *routes,NSUInteger *budget){
  }
  [items sortUsingComparator:^NSComparisonResult(id a,id b){return [a[@"rank"] compare:b[@"rank"]];}];
  NSMutableArray *route=[NSMutableArray new];for(NSArray *part in routeParts)if(part.count>=2)[route addObject:@{@"points":part,@"style":@6,@"flags":@0,@"layer":@8,@"rank":@0}];
- NSMutableArray *selected=[NSMutableArray new];NSUInteger points=0;for(NSDictionary *item in [route arrayByAddingObjectsFromArray:items]){NSArray *part=Simplify(item[@"points"]);if(selected.count>=TNR_MAX_PATHS||points+part.count>TNR_MAX_POINTS||16+8*(selected.count+1)+4*(points+part.count)+40*TNR_MAX_LABELS+12>TNR_MAX_BYTES-32)continue;points+=part.count;NSMutableDictionary *simple=[item mutableCopy];simple[@"points"]=part;[selected addObject:simple];}
+ NSMutableArray *selected=Fitting([route arrayByAddingObjectsFromArray:items]);
  [selected sortUsingComparator:^NSComparisonResult(id a,id b){if([a[@"style"] intValue]==6||[b[@"style"] intValue]==6)return [a[@"style"] intValue]==[b[@"style"] intValue]?NSOrderedSame:[a[@"style"] intValue]==6?NSOrderedDescending:NSOrderedAscending;return [a[@"layer"] compare:b[@"layer"]];}];
- if(!selected.count||!points||_generation==UINT32_MAX)return nil;NSMutableData *out=[NSMutableData dataWithLength:16+8*selected.count+4*points];uint8_t *b=out.mutableBytes;W32(b,++_generation);W16(b+4,320);W16(b+6,(unsigned)selected.count);W16(b+8,(unsigned)points);NSUInteger at=16+8*selected.count;
- for(NSUInteger i=0;i<selected.count;i++){NSDictionary *r=selected[i];NSArray *part=r[@"points"];W16(b+16+8*i,(unsigned)part.count);b[18+8*i]=[r[@"style"] intValue];b[19+8*i]=[r[@"flags"] intValue];b[20+8*i]=(uint8_t)[r[@"layer"] intValue];for(NSArray *p in part){W16(b+at,[p[0] intValue]);W16(b+at+2,[p[1] intValue]);at+=4;}}
+ if(!selected.count||_generation==UINT32_MAX)return nil;NSMutableData *out=Packed(selected,++_generation,320);
  /* Labels derive only from actual road tags. Keep at most four unique names,
   * with geographic anchors; firmware clips/culls collisions on every pose. */
  // Place names on visible points along actual road segments, not arbitrary end vertices.
@@ -276,4 +301,95 @@ static BOOL NearRoute(NSArray *part,NSArray *routes,NSUInteger *budget){
  out[@"tnrPassing"]=name.length?[NSString stringWithFormat:TIOText(@"nav.passing"),name]:@"";
  out[@"tnrScene"]=_scene;if(_scene2)out[@"tnrScene2"]=_scene2;out[@"tnrPose"]=[NSData dataWithBytes:pose length:12];out[@"tnrPoseAt"]=frame[@"tnrLocationAt"];double speed=[frame[@"navSpeed"] doubleValue];out[@"tnrSpeed"]=@((unsigned)lround(MIN(50.0,isfinite(speed)?MAX(0.0,speed):0.0)*4));return out;
 }
+#if TIO_MAPKIT_ENABLED
+#pragma mark Without a route
+static BOOL Tagged(id v){NSString *s=Text(v);return s.length&&![s isEqual:@"no"];}
+// Every street near here as a plain line for near_roads.c, in metres around the middle of the newest region.
+- (void)feed{
+ NSString *lang=TIOUILanguage();if(_nearFeatures==_features&&[lang isEqual:_nearLanguage])return;
+ BOOL zh=[lang isEqual:TIOLangChinese];NSArray *origin=@[@(([_bbox[0] doubleValue]+[_bbox[2] doubleValue])/2),@(([_bbox[1] doubleValue]+[_bbox[3] doubleValue])/2)];
+ if(_nearOrigin){NSArray *d=XY(origin,_nearOrigin);nr_shift(&_track,[d[0] doubleValue],[d[1] doubleValue]);}
+ NSArray *corner=XY(@[_bbox[2],_bbox[3]],origin);_nearEdge=_partial?0:MAX(0,MIN([corner[0] doubleValue],[corner[1] doubleValue])); // with a tile missing no street end is claimed
+ NSMutableData *points=[NSMutableData new],*roads=[NSMutableData new];if(!_nearIds){_nearIds=[NSMutableDictionary new];_nearNames=[NSMutableArray new];} // a name keeps its number: what _track remembers goes by it
+ for(NSDictionary *f in _features){
+  NSDictionary *p=f[@"properties"],*g=f[@"geometry"];NSString *h=Text(p[@"highway"]);
+  if(![p[@"kind"] isEqual:@"road"]||!h.length||![g[@"type"] isEqual:@"LineString"]||[Text(p[@"area"]) isEqual:@"yes"]||[@[@"construction",@"proposed",@"corridor"] containsObject:h])continue;
+  NSString *name=Text(p[zh?@"name:zh":@"name:en"]);if(!name.length)name=Text(p[@"name"]);if(!zh)name=TIOGuideAbbreviate(name);
+  NRRoad r={.first=(uint32_t)(points.length/sizeof(NRPoint)),.cls=(uint8_t)RoadStyle(h),.layer=(int8_t)MAX(-8,MIN(8,[Text(p[@"layer"]) intValue]))};
+  if(name.length){if(!_nearIds[name]){[_nearNames addObject:name];_nearIds[name]=@(_nearNames.count);}r.name=[_nearIds[name] unsignedIntValue];}
+  if(r.cls==5&&!([h isEqual:@"pedestrian"]&&name.length))r.flags|=NR_MINOR;
+  if([h hasPrefix:@"motorway"])r.flags|=NR_BARRED;if(Tagged(p[@"bridge"]))r.flags|=NR_BRIDGE;if(Tagged(p[@"tunnel"]))r.flags|=NR_TUNNEL;if([p[@"labelOnly"] isEqual:@YES])r.flags|=NR_NAME_ONLY;
+  for(id q in g[@"coordinates"]){
+   NSArray *ll=[q isKindOfClass:NSArray.class]&&[q count]==2?@[q[1],q[0]]:nil;if(LL(ll)&&_convert)ll=_convert([ll[0] doubleValue],[ll[1] doubleValue]);if(!LL(ll))continue;
+   NSArray *xy=XY(ll,origin);NRPoint at={[xy[0] doubleValue],[xy[1] doubleValue]};if(fabs(at.x)>20000||fabs(at.y)>20000)continue;[points appendBytes:&at length:sizeof at];r.count++;}
+  if(r.count<2){[points setLength:r.first*sizeof(NRPoint)];continue;}[roads appendBytes:&r length:sizeof r];
+ }
+ _nearFeatures=_features;_nearLanguage=lang;_nearOrigin=origin;_nearPoints=points;_nearRoads=roads;_shown.valid=NO;
+}
+- (NSString *)nearName:(uint32_t)name{return name&&name<=_nearNames.count?_nearNames[name-1]:@"";}
+// The map's streets by what they mean: the wearer's own (style 0), the next two met (2), large ones for orientation (5), no others.
+- (void)sceneNear:(const NRMap *)m view:(const NRView *)v{
+ NSArray *d=XY(_origin,_nearOrigin);double ox=[d[0] doubleValue],oy=[d[1] doubleValue];NSMutableArray *items=[NSMutableArray new];unsigned met=MIN(v->count,2u);
+ for(uint32_t i=0;i<m->road_count;i++){const NRRoad *r=&m->roads[i];if((r->flags&NR_NAME_ONLY)||((r->flags&NR_MINOR)&&i!=v->road))continue;
+  NSMutableArray *part=nil;int last=-1;
+  for(uint32_t j=0;j+1<r->count;j++){
+   NRPoint a=m->points[r->first+j],b=m->points[r->first+j+1],mid={(a.x+b.x)/2,(a.y+b.y)/2};int role=-1;
+   double x=a.x-ox,y=a.y-oy,xx=b.x-ox,yy=b.y-oy;BOOL in=!(MIN(x,xx)>330||MAX(x,xx)<-330||MIN(y,yy)>330||MAX(y,yy)<-330)&&Clip(&x,&y,&xx,&yy); // what a window of 320 m can show until the next scene
+   if(in){
+    uint32_t name=r->flags&NR_BARRED?0:nr_name_at(m,i,mid,atan2(b.x-a.x,b.y-a.y)*180/M_PI);
+    if(v->state>=NR_ON_ROAD&&!(r->flags&NR_BARRED)&&(v->street?name==v->street:i==v->road))role=0;
+    for(unsigned k=0;role<0&&k<met;k++){const NRJunction *q=&v->next[k];
+     if(name?name==q->cross||name==q->cross_other:!(r->flags&NR_BARRED)&&!q->cross&&SegmentDistance(q->at.x,q->at.y,a.x,a.y,b.x,b.y)<=3)role=2;}
+    if(role<0&&r->cls<=3)role=5;
+   }
+   if(role<0){part=nil;last=-1;continue;}
+   NSArray *from=@[@((int)lround(x*4)),@((int)lround(y*4))],*to=@[@((int)lround(xx*4)),@((int)lround(yy*4))];
+   if(role!=last||![part.lastObject isEqual:from]){part=[NSMutableArray arrayWithObject:from];last=role;
+    [items addObject:@{@"points":part,@"style":@(role),@"flags":@((r->flags&NR_BRIDGE?1:0)|(r->flags&NR_TUNNEL?2:0)),@"layer":@(r->layer),@"rank":@(role*10000+MIN(9999,SegmentDistance(0,0,x,y,xx,yy)))}];}
+   if(![part.lastObject isEqual:to])[part addObject:to];
+  }
+ }
+ [items filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *item,NSDictionary *bindings){return [item[@"points"] count]>=2;}]];
+ [items sortUsingComparator:^NSComparisonResult(id a,id b){return [a[@"rank"] compare:b[@"rank"]];}];
+ NSMutableArray *selected=Fitting(items);_scene=_scene2=nil;if(!selected.count||_generation==UINT32_MAX)return;
+ [selected sortUsingComparator:^NSComparisonResult(id a,id b){NSComparisonResult c=[a[@"layer"] compare:b[@"layer"]];return c?c:[b[@"style"] compare:a[@"style"]];}]; // the own street last
+ // The narrowest of three widths that holds the second street met: 101 of the map's 192 pixels lie ahead.
+ double far=met?v->next[met-1].metres+5:DBL_MAX;unsigned range=far<=180*101/192.?180:far<=250*101/192.?250:320;
+ NSMutableData *out=Packed(selected,++_generation,range),*v2=[out mutableCopy];uint8_t pose[12]={0};W32(pose,_generation);[v2 appendBytes:pose length:12];
+ if(tnr_body_valid(TNR_SCENE,out.bytes,out.length))_scene=out;if(_scene&&tnr_body_valid(TNR_SCENE2,v2.bytes,v2.length))_scene2=v2;
+}
+// The streets on the map stay until the intersections they were chosen for change, or 100 m on.
+- (BOOL)shows:(const NRView *)v{
+ unsigned n=MIN(v->count,2u);if(!_shown.valid||_shown.count!=n||_shown.street!=v->street)return NO;
+ for(unsigned i=0;i<n;i++)if(_shown.cross[i]!=v->next[i].cross||hypot(_shown.at[i].x-v->next[i].at.x,_shown.at[i].y-v->next[i].at.y)>15)return NO;
+ return YES;
+}
+- (NSDictionary *)nearby:(NSDictionary *)frame{
+ NSMutableDictionary *out=[frame mutableCopy];out[@"nearState"]=@(NR_NO_ROADS);
+ NSArray *position=frame[@"tnrLocation"];if(!self.enabled||!LL(position)||!N(frame[@"tnrLocationAt"],0,DBL_MAX))return out;
+ NSArray *wgs=[self wgs:position];if(!LL(wgs))return out;
+ BOOL covered=[self covers:wgs]||[self loadFixture:wgs];if(![self hasCoverage:wgs margin:300]||_retile)[self request:wgs];
+ if(!covered)return out;
+ [self feed];NRMap map={_nearPoints.bytes,_nearRoads.bytes,(uint32_t)(_nearPoints.length/sizeof(NRPoint)),(uint32_t)(_nearRoads.length/sizeof(NRRoad)),_nearEdge};
+ NSArray *xy=XY(position,_nearOrigin);NRFix fix={{[xy[0] doubleValue],[xy[1] doubleValue]},[frame[@"nearAccuracy"] doubleValue],[frame[@"navHeading"] doubleValue]};
+ if(fix.heading<0)_track.way=-1; // the caller has held the last one for as long as it counts: what is remembered of it goes too
+ NRView v;if(!nr_look(&map,&_track,&fix,&v))return out;
+ out[@"nearState"]=@(v.state);out[@"nearStreet"]=[self nearName:v.street];if(v.state==NR_WEAK)return out; // the caller keeps what it showed
+ if(v.count){out[@"nearCross"]=[self nearName:v.next[0].cross];out[@"nearMetres"]=@(v.next[0].metres);out[@"nearWays"]=@(v.next[0].arms);}
+ if(v.count>1){out[@"nearThen"]=[self nearName:v.next[1].cross];out[@"nearThenMetres"]=@(v.next[1].metres);}
+ if(v.state==NR_DEAD_END)out[@"nearEnd"]=@(v.end_metres);
+ double now=NSProcessInfo.processInfo.systemUptime;
+ if(!_scene||!_origin||Distance(position,_origin)>100||(![self shows:&v]&&now-_sceneAt>=2)){ // two seconds: a fix that flickers between two streets makes no stream of maps
+  _origin=position;_route=nil;_segment=nil;_sceneAt=now;[self sceneNear:&map view:&v];
+  _shown.valid=YES;_shown.count=MIN(v.count,2u);_shown.street=v.street;for(unsigned i=0;i<_shown.count;i++){_shown.cross[i]=v.next[i].cross;_shown.at[i]=v.next[i].at;}
+ }
+ if(!_scene)return out;
+ if(v.way>=0)_nearHeading=v.way;else if(fix.heading>=0)_nearHeading=fix.heading; // not known: the map stays turned as it was
+ NSArray *o=XY(_origin,_nearOrigin);NRPoint on=v.state>=NR_ON_ROAD?v.on:fix.at;double x=(on.x-[o[0] doubleValue])*4,y=(on.y-[o[1] doubleValue])*4;if(fabs(x)>2000||fabs(y)>2000)return out;
+ uint8_t pose[12]={0};W32(pose,_generation);W16(pose+4,(int)lround(x));W16(pose+6,(int)lround(y));W16(pose+8,(unsigned)lround(_nearHeading)%360);
+ double speed=v.way>=0?[frame[@"navSpeed"] doubleValue]:0;
+ out[@"tnrScene"]=_scene;if(_scene2)out[@"tnrScene2"]=_scene2;out[@"tnrPose"]=[NSData dataWithBytes:pose length:12];out[@"tnrPoseAt"]=frame[@"tnrLocationAt"];out[@"tnrSpeed"]=@((unsigned)lround(MIN(50.0,isfinite(speed)?MAX(0.0,speed):0.0)*4));
+ return out;
+}
+#endif
 @end

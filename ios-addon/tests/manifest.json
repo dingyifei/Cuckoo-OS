@@ -657,6 +657,10 @@
     "tests/NearRoadsMapTests.m": {
       "status": "run",
       "group": "near-roads-map"
+    },
+    "tests/RoadMapNearbyTests.m": {
+      "status": "run",
+      "group": "road-map-nearby"
     }
   }
 }
