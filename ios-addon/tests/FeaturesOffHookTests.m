@@ -172,7 +172,7 @@ int main(int argc,char **argv){@autoreleasepool{
  // 1. The stock app's calls: forwarded as they came. The connection is remembered, for Glasses runtime only when features are off.
  CHECK([StockCall(20)[@"success"] isEqual:@YES]&&ToPlugin.count==1);
  CHECK([Seen isEqual:(Features?@[@"a2ui call",@"crash record call",@"sensor log call",@"captions call"]:@[])]);
- CHECK([TIOProtocolDevice() isEqual:Peer]&&TIOProtocolStatusPlugin()==Bridge&&TIOProtocolPlugin()==(Features?Bridge:nil));
+ CHECK([TIOProtocolDevice() isEqual:Peer]&&TIOProtocolStatusPlugin()==Bridge&&TIOProtocolPlugin(TIOFeature_music)==(Features?Bridge:nil));
  StockCall(22);CHECK(ToPlugin.count==1&&[Seen containsObject:@"to-do list"]==Features);
  // A crash record fetch that C39 left open holds nothing back, and the answers reach the stock app.
  LogFetchOpen=YES;id answer=StockCall(11);CHECK(ToPlugin.count==(Features?0:1)&&[answer[@"success"] isEqual:@(!Features)]);

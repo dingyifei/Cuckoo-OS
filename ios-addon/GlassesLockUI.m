@@ -13,11 +13,16 @@
 #include "diagnostics.h"
 
 NSString *const TIOGlassesUnlockedNotification=@"TIOGlassesUnlocked";
+/* "Stay unlocked" is a feature of its own, because its command goes out without a tap. Everything else is the lock's. */
+static TIOFeature SenderOf(NSData *carrier){
+ uint8_t raw[32];TLKCommand q;
+ return tlk_uncarrier(carrier.bytes,carrier.length,raw,false)&&tlk_decode(raw,32,&q)&&q.op==TLK_OP_MOTION_ON?TIOFeature_stayUnlocked:TIOFeature_lock;
+}
 static TIOGlassesLockLink *Link(void){
  static TIOGlassesLockLink *link;static dispatch_once_t once;
  dispatch_once(&once,^{link=[[TIOGlassesLockLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
   id stage=TIOOTAFlashStatus()[@"stage"];return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
- } clock:^{return NSProcessInfo.processInfo.systemUptime;} caps:^uint32_t{return TDGlassesCaps();} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(15,data);}];
+ } clock:^{return NSProcessInfo.processInfo.systemUptime;} caps:^uint32_t{return TDGlassesCaps();} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(SenderOf(data),15,data);}];
  /* Read only: what the flash gate reports (stage 2 and 3). It leaves that only when RayNeo is opened again. */
  link.updateStarted=^BOOL{return [TIOOTAFlashStatus()[@"started"]isEqual:@YES];};
  link.seen=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.lock"];

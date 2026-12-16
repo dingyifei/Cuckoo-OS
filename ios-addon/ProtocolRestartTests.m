@@ -2,7 +2,7 @@
 #import "TodoProtocol.h"
 #import "CaptionWire.h"
 #include <assert.h>
-BOOL TIOHostFeaturesOn(void){return YES;}   // Addon.m's; the host without features is in FeaturesOffSendersTests.m
+BOOL TIOFeatureOn(TIOFeature feature){return YES;}   // FeatureList.m's; a host with features off is in FeaturesOffSendersTests.m
 static NSString *Root;
 // test.py defines NSHomeDirectory=TIOTestHome for every linked source.
 NSString *NSHomeDirectory(void){assert(Root.length);return Root;}
@@ -70,12 +70,12 @@ int main(int argc,char **argv){@autoreleasepool{
         }
         assert(!TIOProtocolSaveTemplate(@"subtitle",@"device-test",@{@"config":@{@"is_display":@YES,@"apiKey":@"must-not-store"}}));
         assert(!TIOProtocolTemplate(@"subtitle",@"another-device"));
-        assert(!TIOProtocolPlugin()&&!TIOProtocolDevice());
+        assert(!TIOProtocolPlugin(TIOFeature_base)&&!TIOProtocolDevice());
         for(NSString *p in [NSFileManager.defaultManager subpathsAtPath:Root]){if(![p hasSuffix:@".json"])continue;NSString *s=[NSString stringWithContentsOfFile:[Root stringByAppendingPathComponent:p] encoding:NSUTF8StringEncoding error:nil];assert(![s containsString:@"PRIVATE-OLD-ID"]&&![s containsString:@"deadbeef"]&&![s containsString:@"must-not-store"]&&![s containsString:@"device-test"]);}
         NSLog(@"PASS: sanitized protocol persistence, no raw device/session/private fields");
     }else{
         // A new process restores only sanitized templates, never live context.
-        assert(!TIOProtocolDevice()&&!TIOProtocolPlugin());
+        assert(!TIOProtocolDevice()&&!TIOProtocolPlugin(TIOFeature_base));
         NSDictionary *subtitle=TIOProtocolTemplate(@"subtitle",@"device-test");
         assert([subtitle[@"config"][@"font_size"] isEqual:@2]);
         assert([subtitle[@"config"][@"is_display"] isEqual:@YES]);
@@ -90,10 +90,10 @@ int main(int argc,char **argv){@autoreleasepool{
         }
         NSObject *plugin=[NSObject new];
         TIOProtocolObserveCall(plugin,@"rayneonet_sendMessage",@{@"businessId":@15,@"deviceId":@"device-test"});
-        assert(TIOProtocolPlugin()==plugin&&[TIOProtocolDevice() isEqual:@"device-test"]);
+        assert(TIOProtocolPlugin(TIOFeature_base)==plugin&&[TIOProtocolDevice() isEqual:@"device-test"]);
         assert([TIOProtocolRoute(22)[@"businessId"] isEqual:@22]);
         TIOProtocolObserveEvent(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"another-device"}});
-        assert(!TIOProtocolDevice()&&!TIOProtocolPlugin()&&!TIOProtocolRoute(22));
+        assert(!TIOProtocolDevice()&&!TIOProtocolPlugin(TIOFeature_base)&&!TIOProtocolRoute(22));
         NSLog(@"PASS: fresh process restores sanitized templates; live context is absent until observed and invalidated by a foreign device");
     }return 0;
 }}

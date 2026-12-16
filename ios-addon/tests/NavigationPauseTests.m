@@ -29,7 +29,7 @@ BOOL TMMusicPauseForOTA(void){return YES;}
 BOOL TMMusicFileInFlight(void){return NO;}
 BOOL TMMusicFileWaiting(void){return NO;}
 static id Plugin;
-id TIOProtocolPlugin(void){return Plugin;}
+id TIOProtocolPlugin(TIOFeature feature){return Plugin;}
 NSString *TIOProtocolDevice(void){return @"peer";}
 
 // ---- The clock -------------------------------------------------------------------------------------------------------------

@@ -8,8 +8,9 @@
 static unsigned Checks;
 #define CHECK(x) do { Checks++; if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();} } while(0)
 
-static BOOL Features;   // what Addon.m answers on the phone: yes on the marked 1.0.21 app, no on 1.0.37
-BOOL TIOHostFeaturesOn(void){return Features;}
+static BOOL Features;   // yes: every feature, as on the marked 1.0.21 app; no: the recorder's two, as 1.0.37 starts (FeatureList.h)
+static NSInteger Only=-1;   // with Features: this one feature and the recorder's two, nothing else
+BOOL TIOFeatureOn(TIOFeature f){return f==TIOFeature_base||f==TIOFeature_status||(Features&&(Only<0||f==Only));}
 
 @interface FlutterMethodCall:NSObject
 @property(nonatomic,copy) NSString *method;

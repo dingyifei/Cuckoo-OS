@@ -124,7 +124,7 @@ static double Now(void){return NSProcessInfo.processInfo.systemUptime;}
 static BOOL Gate(void){return [TIOOTAFlashStatus()[@"stage"]isEqual:@0]&&TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState);}
 static BOOL Send(NSData *wire,NSString *peer){
  if(!Gate()||![peer isEqual:TIOProtocolDevice()])return NO;
- id plugin=TIOProtocolPlugin();Class td=NSClassFromString(@"FlutterStandardTypedData"),mc=NSClassFromString(@"FlutterMethodCall");SEL wrap=NSSelectorFromString(@"typedDataWithBytes:"),make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
+ id plugin=TIOProtocolPlugin(TIOFeature_camera);Class td=NSClassFromString(@"FlutterStandardTypedData"),mc=NSClassFromString(@"FlutterMethodCall");SEL wrap=NSSelectorFromString(@"typedDataWithBytes:"),make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
  if(!plugin||![plugin respondsToSelector:handle]||![td respondsToSelector:wrap]||![mc respondsToSelector:make])return NO;
  NSMutableDictionary *args=[TIOProtocolRoute(15)mutableCopy];if(![args[@"deviceId"]isEqual:peer])return NO;
  args[@"payload"]=((id(*)(id,SEL,id))objc_msgSend)(td,wrap,wire);

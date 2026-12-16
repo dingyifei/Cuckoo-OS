@@ -39,7 +39,7 @@ NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
 #import "ProtocolContext.h"
 TIOProtocolLink TIOProtocolLinkState(void){return TIOProtocolLinkUp;}
 NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
-id TIOProtocolPlugin(void){return nil;}
+id TIOProtocolPlugin(TIOFeature feature){return nil;}
 NSString *TIOProtocolDevice(void){return @"peer";}
 void TDPDiagConfigure(NSURL *url){(void)url;}
 

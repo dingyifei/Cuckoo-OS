@@ -4,7 +4,7 @@
 #import "ProtocolContext.h"
 TIOProtocolLink TIOProtocolLinkState(void){return TIOProtocolLinkUp;}
 NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
-id TIOProtocolPlugin(void){return nil;} NSString *TIOProtocolDevice(void){return @"fixture";}
+id TIOProtocolPlugin(TIOFeature feature){return nil;} NSString *TIOProtocolDevice(void){return @"fixture";}
 void TDPDiagConfigure(NSURL *url){(void)url;}
 static void Put(uint8_t *p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(i*8));}
 static NSDictionary *Reply(unsigned flags,unsigned event){uint8_t raw[32]={'T','M','A','1',1};raw[5]=event;raw[7]=flags;Put(raw+28,tm_crc(raw,28));NSMutableString *hex=[NSMutableString new];for(unsigned i=0;i<32;i++)[hex appendFormat:@"%02x",raw[i]];

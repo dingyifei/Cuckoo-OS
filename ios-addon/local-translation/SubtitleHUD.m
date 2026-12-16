@@ -22,7 +22,7 @@ static NSData *Bytes(id o){if([o isKindOfClass:NSData.class])return o;id b=Get(o
 static void RestoreContext(void){
     if(Trial.active)return;NSString *d=TIOProtocolDevice();if(!d)return;
     if(![Device isEqual:d]){Preview=nil;Stop=nil;ObservedSID=nil;ConfirmedIdle=NO;Capturing=NO;}
-    Plugin=TIOProtocolPlugin();Route=TIOProtocolRoute(19);Device=d;
+    Plugin=TIOProtocolPlugin(TIOFeature_captions);Route=TIOProtocolRoute(19);Device=d;
     if(Capturing)return;
     if(!Preview||!Stop){NSDictionary *saved=TIOProtocolTemplate(@"subtitle",d)?:TIOProtocolDefaultSubtitle();if(saved){ObservedSID=@"template";Preview=@{@"sid":ObservedSID,@"force":@NO,@"scope":@"temporary",@"config":saved[@"config"]};Stop=@{@"sid":ObservedSID,@"reason_code":@10,@"text":@""};}}
 }

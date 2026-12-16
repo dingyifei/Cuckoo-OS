@@ -21,7 +21,7 @@ NSString *TIOProtocolDevice(void){return Peer;}
 TIOProtocolLink TIOProtocolLinkState(void){return Link;}
 NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
 static id Plugin;
-id TIOProtocolPlugin(void){return Plugin;}
+id TIOProtocolPlugin(TIOFeature feature){return Plugin;}
 void TDPDiagConfigure(NSURL *url){(void)url;}
 
 // ---- Virtual time and the link -----------------------------------------------------------------------------------------------

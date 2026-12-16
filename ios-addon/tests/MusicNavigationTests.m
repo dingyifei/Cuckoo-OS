@@ -43,7 +43,7 @@ static id Plugin;
 #import "ProtocolContext.h"
 TIOProtocolLink TIOProtocolLinkState(void){return TIOProtocolLinkUp;}
 NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
-id TIOProtocolPlugin(void){return Plugin;}
+id TIOProtocolPlugin(TIOFeature feature){return Plugin;}
 NSString *TIOProtocolDevice(void){return @"peer";}
 void TDPDiagConfigure(NSURL *url){(void)url;}
 // Music from any app (MediaRuntime.m) is not linked here: the feed is faked by FeedTrack below, the player's only song source.

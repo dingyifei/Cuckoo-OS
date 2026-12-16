@@ -29,7 +29,7 @@ static void Stop(NSString *s){Sequence=0;Generation++;Op=nil;Before=nil;SortBefo
 static BOOL OTABusy(void){id stage=TIOOTAFlashStatus()[@"stage"];return [stage isKindOfClass:NSNumber.class]&&[stage doubleValue]!=0;}
 static BOOL Send(NSDictionary *j,NSString *op){
  if(OTABusy()){Stop(TIOText(@"bench.blocked"));return NO;}   // nothing goes to the glasses while a firmware stage is running
- id plugin=TIOProtocolPlugin();if(Sequence||!j||!plugin||![Device isEqual:TIOProtocolDevice()]||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive){Stop(TIOText(@"未发送：请保持连接并停留前台，等待上一条回执"));return NO;}
+ id plugin=TIOProtocolPlugin(TIOFeature_cards);if(Sequence||!j||!plugin||![Device isEqual:TIOProtocolDevice()]||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive){Stop(TIOText(@"未发送：请保持连接并停留前台，等待上一条回执"));return NO;}
  uint32_t seq=0x40000000+arc4random_uniform(0x3fffffff);NSData *packet=TDCRequest(seq,j);
  Class type=NSClassFromString(@"FlutterStandardTypedData"),callClass=NSClassFromString(@"FlutterMethodCall");SEL typed=NSSelectorFromString(@"typedDataWithBytes:"),make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
  if(!packet||![type respondsToSelector:typed]||![callClass respondsToSelector:make]||![plugin respondsToSelector:handle]){Stop(TIOText(@"宿主接口不可用；没有发送"));return NO;}

@@ -100,7 +100,7 @@ static BOOL Setup(void){
  NSURL *root=[NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/DisplayTDP1-PHONE06"] isDirectory:YES];
  Transport=[[TDPPhoneTransport alloc]initWithRoot:root device:pinned currentDevice:^{return TIOProtocolDevice();} call:^BOOL(NSString *method,NSDictionary *args,void(^result)(id)){
   if(!NSThread.isMainThread||![TIOProtocolDevice() isEqual:pinned])return NO;
-  id plugin=TIOProtocolPlugin();Class cls=NSClassFromString(@"FlutterMethodCall");SEL make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
+  id plugin=TIOProtocolPlugin(TIOFeature_display);Class cls=NSClassFromString(@"FlutterMethodCall");SEL make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
   if(!plugin||![cls respondsToSelector:make]||![plugin respondsToSelector:handle])return NO;
   @try{id call=((id(*)(id,SEL,id,id))objc_msgSend)(cls,make,method,args);((void(*)(id,SEL,id,id))objc_msgSend)(plugin,handle,call,[result copy]);return YES;}@catch(NSException *e){return NO;}
  }];

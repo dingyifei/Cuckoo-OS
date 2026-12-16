@@ -585,9 +585,9 @@ test('download-only host: Load installs only the guard hook and sends nothing on
  assert.ok(check>0&&check<install.indexOf('method_setImplementation('));
  assert.doesNotMatch(hook,/static BOOL Sign\(/);
 });
-// C40: every place that can hand a call to RayNeo's connection, and who gives it the connection. A new sender fails here until
-// someone has decided what it does on a host without features (1.0.37): taking TIOProtocolPlugin() is the safe answer, it is nil
-// there. Read from the sources, so it cannot see a call whose method name is put together at run time.
+// Every place that can hand a call to RayNeo's connection, who gives it the connection, and under which feature's name
+// (FeatureList.h). A new sender fails here until someone has decided its name: it gets no connection while that name is off on
+// the host. Read from the sources, so it cannot see a call whose method name is put together at run time.
 test('the list of senders: 17 places, 8 callers of the shared one, two users of the status connection',()=>{
  const root=new URL('./',import.meta.url),files=[];
  const walk=dir=>{for(const e of fs.readdirSync(new URL(dir,root),{withFileTypes:true})){
@@ -629,7 +629,16 @@ test('the list of senders: 17 places, 8 callers of the shared one, two users of 
  assert.deepEqual(lines(/\bTIOProtocolDeliver\(/),{'InstallerCheck.m':1,'ProtocolContext.h':1,'ProtocolContext.m':2});
  assert.deepEqual(lines(/\bTIOInstallerMarkSend\(/),{'FlashDumpUI.m':1,'InstallerCheck.h':1,'InstallerCheck.m':1});
  assert.deepEqual(names(/\bTDGlassesAskStatus\(/),['InstallerCheck.m','TDPhoneBridge.h','TDPhoneBridge.m']);
- assert.match(text.get('ProtocolContext.m'),/\nid TIOProtocolPlugin\(void\)\{return TIOHostFeaturesOn\(\)\?CurrentPlugin:nil;\}\n/);
+ assert.match(text.get('ProtocolContext.m'),/\nid TIOProtocolPlugin\(TIOFeature feature\)\{return TIOFeatureOn\(feature\)\?CurrentPlugin:nil;\}\n/);
+ // The name each sender uses. Two take it from the command itself, so a repeat nobody tapped has the right one too.
+ const feature={'AppBridge.m':'apps','DashboardPhone.m':'cards','DisplayPhoneUI.m':'display','EditorTransport.m':'cards','FocusBridge.m':'focus','ImageUploadNative.m':'imageUpload','MenuLayoutUI.m':'menu',
+  'MusicBridge.m':'music','NativeNavigationUI.m':'navigation','SubtitleHUD.m':'captions','camera-v1/CameraUI.m':'camera','local-translation/SubtitleHUD.m':'captions',
+  'ClenchLabUI.m':'clench','FlashDumpUI.m':'flashCopy','LanguageFlagRuntime.m':'glassesLanguage','MediaRuntime.m':'music','BatteryInfoUI.m':'SenderOf(data)','GlassesLockUI.m':'SenderOf(data)'};
+ const used={};
+ for(const [f,t] of text)if(f!=='ProtocolContext.m'&&f!=='ProtocolContext.h')for(const m of t.matchAll(/\bTIOProtocol(?:Plugin|SendBusiness)\((SenderOf\(data\)|[^),]*)/g))(used[f]??=new Set()).add(m[1]);
+ assert.deepEqual(Object.fromEntries(Object.entries(used).map(([f,s])=>[f,[...s]])),Object.fromEntries(Object.entries(feature).map(([f,n])=>[f,[n.includes('(')?n:'TIOFeature_'+n]])));
+ assert.match(text.get('BatteryInfoUI.m'),/q\.op==TBQ_OP_LIMIT\?TIOFeature_chargeLimit:TIOFeature_battery;/);
+ assert.match(text.get('GlassesLockUI.m'),/q\.op==TLK_OP_MOTION_ON\?TIOFeature_stayUnlocked:TIOFeature_lock;/);
  // Those that remember it, and every other reader that a message could wake, sit behind the features check in the hook
  // (tests/FeaturesOffHookTests.m runs it).
  assert.match(text.get('GlassesChannelHook.m'),/TIOProtocolObserveCall\(self,method,args\);if\(!features\)return;TIOA2UIObserveCall\(self,method,args\);TIOGlassesLogObserveCall\(self,method,args\);TIOSyslogObserveCall\(self,method,args\);TIOSubtitleObserveCall\(self,method,args\);/);

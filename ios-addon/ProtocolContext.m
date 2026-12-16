@@ -39,8 +39,8 @@ void TIOProtocolObserveLink(NSDictionary *e){
     if(TIOProtocolLinkState()!=before)[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];
     if(!up)[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolGlassesLostNotification object:d[@"id"]];
 }
-// C40: with features off no sender of ours gets the connection. Every sender asks here and refuses when there is none.
-id TIOProtocolPlugin(void){return TIOHostFeaturesOn()?CurrentPlugin:nil;}
+// A sender whose feature is off on this host gets no connection. Every sender asks here, at each send, and refuses when there is none.
+id TIOProtocolPlugin(TIOFeature feature){return TIOFeatureOn(feature)?CurrentPlugin:nil;}
 id TIOProtocolStatusPlugin(void){return CurrentPlugin;}
 NSString *TIOProtocolDevice(void){return CurrentPlugin?CurrentDevice:nil;}
 NSDictionary *TIOProtocolRoute(NSInteger business){return TIOProtocolDevice()?@{@"deviceId":CurrentDevice,@"businessId":@(business)}:nil;}
@@ -55,7 +55,7 @@ BOOL TIOProtocolDeliver(id plugin,NSInteger business,NSData *payload){
         ((void(*)(id,SEL,id,id))objc_msgSend)(plugin,handle,call,[^(id result){/* submission is not an ACK */} copy]);return YES;
     }@catch(NSException *e){return NO;}
 }
-BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){return TIOProtocolDeliver(TIOProtocolPlugin(),business,payload);}
+BOOL TIOProtocolSendBusiness(TIOFeature feature,NSInteger business,NSData *payload){return TIOProtocolDeliver(TIOProtocolPlugin(feature),business,payload);}
 static BOOL Number(id v){return [v isKindOfClass:NSNumber.class]&&isfinite([v doubleValue])&&fabs([v doubleValue])<=100000;}
 NSDictionary *TIOProtocolSanitize(NSString *kind,NSDictionary *v){
     if(![v isKindOfClass:NSDictionary.class])return nil;

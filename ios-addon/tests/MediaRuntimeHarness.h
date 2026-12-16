@@ -35,7 +35,7 @@ static BOOL RefuseSend;   // the transport refuses (nothing recorded)
 static BOOL IsRemote(NSData *d){uint8_t raw[32];TMQCommand q;return tms_uncarrier(d.bytes,d.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_REMOTE;}
 NSString *TIOProtocolDevice(void){return Device;}
 TIOProtocolLink TIOProtocolLinkState(void){return Link;}
-BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){
+BOOL TIOProtocolSendBusiness(TIOFeature feature,NSInteger business,NSData *payload){
  if(RefuseSend)return NO;
  if(business==15)Business15++;
  if(IsRemote(payload)){[RemoteSent addObject:payload];[RemoteSentAt addObject:@(VNow)];}else{[Sent addObject:payload];[SentAt addObject:@(VNow)];}

@@ -268,7 +268,7 @@ static NSString *Clock(NSTimeInterval at){NSDateFormatter *f=[NSDateFormatter ne
 // Sent only; never shown as the glasses' state. Restore (mode 1) is always offered and needs no confirmation.
 - (void)wake:(NSInteger)mode{
  if(!WakeReady()){TIONotice(self,TIOText(@"clench.section.wake"),WakeBlockedText());return;}
- void(^send)(void)=^{NSData *packet=TIOClenchWakeupPacket(mode);BOOL ok=packet&&WakeReady()&&TIOProtocolSendBusiness(15,packet);if(ok)SaveWake(mode);[self.tableView reloadData];TIONotice(self,TIOText(@"clench.section.wake"),ok?TIOText(@"clench.wake.sent"):TIOText(@"clench.wake.failed"));};
+ void(^send)(void)=^{NSData *packet=TIOClenchWakeupPacket(mode);BOOL ok=packet&&WakeReady()&&TIOProtocolSendBusiness(TIOFeature_clench,15,packet);if(ok)SaveWake(mode);[self.tableView reloadData];TIONotice(self,TIOText(@"clench.section.wake"),ok?TIOText(@"clench.wake.sent"):TIOText(@"clench.wake.failed"));};
  if(mode==0)TIOConfirm(self,TIOText(@"clench.wake.confirm.title"),TIOText(@"clench.wake.confirm.message"),TIOText(@"clench.wake.confirm.action"),YES,send);else send();
 }
 @end

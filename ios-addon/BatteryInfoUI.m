@@ -15,11 +15,16 @@
 #include "diagnostics.h"
 #include <math.h>
 
+/* The charge limit's own command is a feature of its own, whoever sends it: a page, the re-arm or a repeat. Everything else is Battery's. */
+static TIOFeature SenderOf(NSData *carrier){
+ uint8_t raw[32];TBQCommand q;
+ return tba_uncarrier(carrier.bytes,carrier.length,raw,false)&&tbq_decode(raw,32,&q)&&q.op==TBQ_OP_LIMIT?TIOFeature_chargeLimit:TIOFeature_battery;
+}
 static TIOBatteryLink *Link(void){
  static TIOBatteryLink *link;static dispatch_once_t once;
  dispatch_once(&once,^{link=[[TIOBatteryLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
   id stage=TIOOTAFlashStatus()[@"stage"];return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
- } caps:^uint32_t{return TDGlassesCaps();} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(15,data);}];
+ } caps:^uint32_t{return TDGlassesCaps();} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(SenderOf(data),15,data);}];
  /* Control Center or a call only interrupts (AppPresence.h): a readout under way finishes; a real background ends it. */
  static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{[link cancel];} back:nil];
  /* Glasses that disconnect may come back with other firmware: their remembered capability bits go. */

@@ -74,7 +74,7 @@ static TIOMediaSwitchLink *Link(void){
    id stage=TIOOTAFlashStatus()[@"stage"];
    return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
   } clock:^{return Now();} send:^BOOL(NSData *data){
-   BOOL sent=TIOProtocolSendBusiness(15,data);Counts.requests++;if(!sent)Counts.requestsFailed++;
+   BOOL sent=TIOProtocolSendBusiness(TIOFeature_music,15,data);Counts.requests++;if(!sent)Counts.requestsFailed++;
 #if TIO_WIRE_LOG
    // The addon sends TMS: itself, past the channel the wire log records: note the request's numbers so it pairs with its reply.
    uint8_t raw[32];TMQCommand q;
@@ -171,7 +171,7 @@ static TIOMediaRemoteLink *Remote(void){
    id stage=TIOOTAFlashStatus()[@"stage"];
    return LinkLive()&&!AwaitLinkUp&&TIOMediaSupported()&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
   } clock:^{return Now();} after:^(double seconds,dispatch_block_t block){After(seconds,block);} send:^BOOL(NSData *data){
-   BOOL sent=TIOProtocolSendBusiness(15,data);Counts.remoteRequests++;if(!sent)Counts.remoteFailed++;
+   BOOL sent=TIOProtocolSendBusiness(TIOFeature_music,15,data);Counts.remoteRequests++;if(!sent)Counts.remoteFailed++;
 #if TIO_WIRE_LOG
    // As the switch query: the addon sends past the channel the wire log records, so the request's numbers are noted.
    uint8_t raw[32];TMQCommand q;
@@ -332,7 +332,7 @@ static void SendCounterPage(unsigned page){
  if(++CounterRequest==0)++CounterRequest;
  TMQCommand q={.request=CounterRequest,.op=TMQ_COUNTERS,.on=(uint8_t)page};uint8_t raw[32],wire[74];tmq_encode(raw,&q);tms_carrier(wire,raw,false);
  Glasses.request=q.request;Glasses.sentAt=Now();NSUInteger epoch=++Glasses.epoch;
- BOOL sent=TIOProtocolSendBusiness(15,[NSData dataWithBytes:wire length:sizeof wire]);
+ BOOL sent=TIOProtocolSendBusiness(TIOFeature_music,15,[NSData dataWithBytes:wire length:sizeof wire]);
  TIOWireLogNativeNote(@"media.tms",@{@"request":@(q.request),@"op":@(q.op),@"on":@(q.on),@"sent":@(sent)});
  if(!sent){Glasses.reading=NO;Glasses.tryAt=Now()+30;Post();return;}
  After(3,^{if(Glasses.reading&&Glasses.epoch==epoch){Glasses.reading=NO;Glasses.unanswered=YES;Glasses.tryAt=Now()+30;Post();}});

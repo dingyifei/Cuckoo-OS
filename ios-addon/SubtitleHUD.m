@@ -28,7 +28,7 @@ static void RestoreContext(void){
     if(Capturing)return;
     if(!Preview||!Stop){NSDictionary *saved=TIOProtocolTemplate(@"subtitle",d)?:TIOProtocolDefaultSubtitle();if(saved){PreviewAck=NO;ObservedSID=@"template";Preview=@{@"sid":ObservedSID,@"force":@NO,@"scope":@"temporary",@"config":saved[@"config"]};Stop=TIOCaptionExitBody(ObservedSID);}}
 }
-static BOOL Available(void){RestoreContext();return TIOProtocolPlugin()&&Preview&&Stop&&[Stop[@"sid"] isEqual:ObservedSID]&&[TIOProtocolDevice() isEqual:Device];}
+static BOOL Available(void){RestoreContext();return TIOProtocolPlugin(TIOFeature_captions)&&Preview&&Stop&&[Stop[@"sid"] isEqual:ObservedSID]&&[TIOProtocolDevice() isEqual:Device];}
 static void Save(void){
     // Private metadata only; no audio, official text, device ID, route or credentials.
     NSString *dir=[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/TurboIOResearch/subtitle-hud"];
@@ -46,7 +46,7 @@ static void Evidence(NSString *direction,NSDictionary *e){
 static BOOL Send(NSUInteger type,NSDictionary *j){
     if(!NSThread.isMainThread)return NO;
     // The connection RayNeo uses now, asked for at each send: it can make a new one in mid-session.
-    id plugin=TIOProtocolPlugin();if(!plugin||!Route||!Device||Sending||![TIOProtocolDevice() isEqual:Device])return NO;
+    id plugin=TIOProtocolPlugin(TIOFeature_captions);if(!plugin||!Route||!Device||Sending||![TIOProtocolDevice() isEqual:Device])return NO;
     if(type==5&&TextPending)return NO;
     UIApplicationState state=UIApplication.sharedApplication.applicationState;if(!TIOSubtitleMaySend(type,Trial,state==UIApplicationStateActive,state==UIApplicationStateBackground))return NO;
     Class td=NSClassFromString(@"FlutterStandardTypedData"),call=NSClassFromString(@"FlutterMethodCall");SEL typed=NSSelectorFromString(@"typedDataWithBytes:"),make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");

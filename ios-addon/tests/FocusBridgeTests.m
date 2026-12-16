@@ -95,7 +95,7 @@ NSString *NSHomeDirectory(void){return Root;}   // test.py defines NSHomeDirecto
 static NSString *Peer=@"peer";
 NSString *TIOProtocolDevice(void){return Peer;}
 static id Plugin;
-id TIOProtocolPlugin(void){return Plugin;}
+id TIOProtocolPlugin(TIOFeature feature){return Plugin;}
 static unsigned Stage;
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(Stage)};}
 static NSTimeInterval VNow=1000;

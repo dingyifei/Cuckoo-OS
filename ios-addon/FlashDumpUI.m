@@ -45,7 +45,7 @@ static TIOFlashDump *Dump(void){
   dump.peer=^NSString *{return TIOProtocolLinkState()==TIOProtocolLinkDown?nil:TIOProtocolDevice();};
   dump.allowed=^BOOL{id stage=TIOOTAFlashStatus()[@"stage"];return UIApplication.sharedApplication.applicationState!=UIApplicationStateBackground&&[stage isKindOfClass:NSNumber.class];};
   dump.installing=^BOOL{id stage=TIOOTAFlashStatus()[@"stage"];return [stage isKindOfClass:NSNumber.class]&&[stage doubleValue]!=0;};
-  dump.caps=^uint32_t{return TDGlassesCaps();};dump.firmware=^NSDictionary *{NSString *b=TDGlassesBuild();return b?@{@"build":b}:nil;};dump.send=^BOOL(NSData *d){return TIOProtocolSendBusiness(15,d);};
+  dump.caps=^uint32_t{return TDGlassesCaps();};dump.firmware=^NSDictionary *{NSString *b=TDGlassesBuild();return b?@{@"build":b}:nil;};dump.send=^BOOL(NSData *d){return TIOProtocolSendBusiness(TIOFeature_flashCopy,15,d);};
 #if TIO_WIRE_LOG
   dump.recording=^BOOL{return TIOWireLogActive();};
 #endif

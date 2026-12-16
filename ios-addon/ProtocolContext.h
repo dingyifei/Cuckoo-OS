@@ -1,11 +1,12 @@
 #import <Foundation/Foundation.h>
+#import "FeatureList.h"
 // Main-thread runtime context only. Neither a connected-state assertion nor a
 // saved session. Each operation must still require its own device response.
 void TIOProtocolObserveCall(id plugin,NSString *method,NSDictionary *args);
 void TIOProtocolObserveEvent(NSDictionary *event);
-// RayNeo's connection, as every sender of ours takes it: nil until the stock app has used it, and always nil when this
-// host runs no features (TIOHostFeaturesOn).
-id TIOProtocolPlugin(void);
+// RayNeo's connection, as every sender of ours takes it, under the sender's own name (FeatureList.h): nil until the stock app
+// has used it, and always nil while that feature is off on this host.
+id TIOProtocolPlugin(TIOFeature feature);
 // The same connection on every host, for two files alone: Glasses runtime (TDPhoneBridge.m), which without features sends only its
 // status question, and the installer reading (InstallerCheck.m), which sends only its own requests. package.test.mjs checks that.
 id TIOProtocolStatusPlugin(void);
@@ -21,7 +22,7 @@ TIOProtocolLink TIOProtocolLinkState(void);
 extern NSString *const TIOProtocolLinkDidChangeNotification;   // posted when TIOProtocolLinkState() changes
 // Posted at every such event whose device does not say isConnected YES, also while others are up; its object is that device's id.
 extern NSString *const TIOProtocolGlassesLostNotification;
-BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload);
+BOOL TIOProtocolSendBusiness(TIOFeature feature,NSInteger business,NSData *payload);
 // The same over a connection the caller has from one of the two functions above; nil refuses.
 BOOL TIOProtocolDeliver(id plugin,NSInteger business,NSData *payload);
 // Version/device scoped, sanitized templates only. No payload text, paths,
