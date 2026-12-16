@@ -635,6 +635,8 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     test('feed',[feed_test,*gate,'ExperimentalOTAFeed.m'],feed_argv,['-lz','-DTIO_OTA_FEED_ARMING_ENABLED=1'])
     # The same feed test in a wire-log build: every update check and our reply reach the recorder by route, field names and sizes.
     test('feed-wirelog',[feed_test,*gate,'ExperimentalOTAFeed.m','WireLog.m','lock_codec.c','DownloadOnlySafety.m'],feed_argv,['-lz','-fmodules','-DTIO_OTA_FEED_ARMING_ENABLED=1','-DTIO_WIRE_LOG=1'])
+    # The note about RayNeo's download folder, through the real recorder.
+    test('folder-note-wirelog',['tests/FolderNoteLogTests.m','OTAWizardModel.m',*gate,'ExperimentalOTAFeed.m','WireLog.m','lock_codec.c','DownloadOnlySafety.m'],[],['-lz','-fmodules','-DTIO_WIRE_LOG=1'])
     test('feed-restart',['tests/OTAFeedRestartTests.m',*gate,'ExperimentalOTAFeed.m'],[],['-lz'])
     test('wizard',['OTAWizardModelTests.m','OTAWizardModel.m',*gate,'ExperimentalOTAFeed.m'],[],['-lz'])
     def adapted_policy(name,file,substitutions):

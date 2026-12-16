@@ -454,7 +454,7 @@ test('gate: each release made for 1037-full is built there with the wire log; a 
   r=run(['c40',r37],['c41',r37],['c42',r37]);assert.notEqual(r.status,0);assert.equal(r.stdout,line('c40')+line('c41'));
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
  const groups=gate.match(/\nRELEASE_GROUPS=([a-z0-9,-]+)\n/)[1].split(',');assert.equal(new Set(groups).size,groups.length);
- for(const g of ['pins','archive','directory','flash','flash-sequence-1021','flash-sequence-1037','flash-packages','release-host','feed','feed-wirelog','feed-restart','wizard','tmg4-wizard','tmg4-wizard-1037','ios1021-full-guard','ios1021-full-edge','ios1037-full-guard','ios1037-full-edge','phone-ota-gate','firmware-export'])assert.ok(groups.includes(g),g);
+ for(const g of ['pins','archive','directory','flash','flash-sequence-1021','flash-sequence-1037','flash-packages','release-host','feed','feed-wirelog','folder-note-wirelog','feed-restart','wizard','tmg4-wizard','tmg4-wizard-1037','ios1021-full-guard','ios1021-full-edge','ios1037-full-guard','ios1037-full-edge','phone-ota-gate','firmware-export'])assert.ok(groups.includes(g),g);
 });
 // The full host's export panel model is pure and tested (DownloadOnlySafetyTests); pin the UI's call so
 // the guard row's green still needs the installed hook and a stock call seen in this launch.
