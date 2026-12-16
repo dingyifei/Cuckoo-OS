@@ -21,7 +21,7 @@ typedef NS_ENUM(NSInteger, TIOHubGroup) {
     TIOHubGroupTests,
     TIOHubGroupLabs,
     TIOHubGroupTools,
-    TIOHubGroupList,           /* the download-only host's one plain list (no title) */
+    TIOHubGroupList,           /* the one plain list of the download-only and the 1.0.37 host (no title) */
 };
 
 FOUNDATION_EXPORT NSString *const TIOHubPageHome;        /* @"" */
@@ -37,8 +37,12 @@ FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubSections(NSString *page);
 /* Rows for a host profile (TIOHostProfile()). A download-only profile ("ios1021-download", "ios1037-download") gets only the stock firmware
  * export and the language row (and the wire log row in a TIO_WIRE_LOG build), as one plain list on the root page: no TMG
  * flash wizard, no feature rows, no other page. The full profile "ios1021" gets TIOHubCatalog() plus the firmware export
- * row under Developer > Tools. Any other value gets TIOHubCatalog(). */
+ * row under Developer > Tools. The full profile "ios1037" gets one plain list on the root page: the flash wizard, the language, the wire log
+ * (TIO_WIRE_LOG build) and Glasses runtime, and no other page. Any other value gets TIOHubCatalog(). */
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *profile);
+/* YES when the root page is one plain list: the host then has no tiles, no gear and no other page, and only the keys of that list
+ * open anything. */
+FOUNDATION_EXPORT BOOL TIOHubIsFlat(NSString *profile);
 /* The groups of one page in order: group, title ("" for none), footer ("" for none) and rows. Empty for a page that does
  * not exist on that host. */
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubSectionsForProfile(NSString *page, NSString *profile);

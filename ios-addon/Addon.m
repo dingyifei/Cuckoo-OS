@@ -438,8 +438,8 @@ static void AlwaysOnHook(id self,SEL cmd,id value) {
     dispatch_async(ArchiveQueue,^{NSError *error=nil;BOOL ok=[Archive recordText:text round:identity role:role at:NSDate.date error:&error];dispatch_async(dispatch_get_main_queue(),^{Diagnostic=ok?TIOText(@"全天智记最终文字已保存到扩展本机归档"):TIOText(@"全天智记归档失败，官方数据未改");});});
 }
 
-// The download-only host keeps its one plain list on the root page: no tiles, no gear, no other page.
-static BOOL DownloadOnlyHub(void){return TIOHostProfileIsDownloadOnly(TIOHostProfile());}
+// The download-only host and the 1.0.37 host keep one plain list on the root page: no tiles, no gear, no other page.
+static BOOL FlatHub(void){return TIOHubIsFlat(TIOHostProfile());}
 // About Turbo: only what is about Turbo as a whole. Each other topic is behind the (i) of the page it is about, and the
 // build codes are under Developer › Feature codes.
 static NSString *AboutBody(void){return TIOText(@"hub.info.body");}
@@ -492,7 +492,7 @@ static NSInteger ModeBeforeTestReplies;
 @end
 
 @implementation TIOPanel
-- (BOOL)home {return !self.page.length&&!DownloadOnlyHub();}
+- (BOOL)home {return !self.page.length&&!FlatHub();}
 // The card says only what is already in memory: whether the glasses are connected now, the last lock QUERY, and the
 // last battery readout or charge limit reply. Showing it starts no read. It names no firmware: the glasses report only
 // their protocol family ("TMG6" from TMG6 to TMG20), not the build they run.
@@ -505,8 +505,8 @@ static NSInteger ModeBeforeTestReplies;
     BOOL connected=link==TIOProtocolLinkUp||(link==TIOProtocolLinkUnknown&&seen);
     info.status=connected?TIODesignStatusOk:TIODesignStatusNeutral;info.statusWord=TIOText(connected?@"hub.card.connected":@"hub.card.notConnected");
     info.opens=self.home;info.gauges=[self.page isEqual:TIOHubPageGlasses];
-    // The download-only host sends no addon frame and keeps the card it had: name and pill.
-    if (!seen||DownloadOnlyHub()) return info;
+    // A host with the flat list asks the glasses nothing for its card: name and pill only.
+    if (!seen||FlatHub()) return info;
     NSString *lock=TIOGlassesLockHubStatus();
     if (lock.length) info.detail=[lock isEqual:TIOText(@"lock.state.off")]?TIOText(@"hub.card.lockOff"):lock;
     // C34: while the teleprompter list is held for these glasses, the card says so in place of the battery line; then
@@ -629,7 +629,7 @@ static NSInteger ModeBeforeTestReplies;
     if (self.home) {[self.top setRunningItems:[self runningItems]];self.liveAt=NSProcessInfo.processInfo.systemUptime;[self followLive];}
     self.tableView.tableHeaderView=self.top;[self fitHeader];
 }
-// Home: the gear opens Settings, and the close button stays (TIOHubNavigation adds it). The download-only host has no
+// Home: the gear opens Settings, and the close button stays (TIOHubNavigation adds it). A host with the flat list has no
 // Settings, so its root keeps the (i) with the About Turbo text. Settings and Developer have their own (i).
 - (void)updateBar {
     UINavigationItem *item=self.navigationItem;
@@ -929,12 +929,14 @@ static NSInteger ModeBeforeTestReplies;
 - (void)openKey:(NSString *)key {
     // A row whose key names a page opens that page (Developer).
     if ([TIOHubSectionsForProfile(key,TIOHostProfile()) count]) {[self openPage:key];return;}
-#if TIO_APPLE_AI
-    if([key isEqual:@"appleAI"]){[self.navigationController pushViewController:TIOAppleAIController() animated:YES];return;}
-#endif
     UIViewController *screen=nil;
     // The download-only host never shows the TMG flash wizard, even if a stale route asks for it.
     if ([key isEqual:@"experimentalOTA"] && TIOHostProfileIsDownloadOnly(TIOHostProfile())) {TIONotice(self,TIOText(@"hub.row.experimentalOTA"),TIOText(@"fwexport.wizard.blocked"));return;}
+    // A host with the flat list opens the rows of that list and nothing else, whatever asks.
+    if (FlatHub() && !TIOHubPageOfKey(key,TIOHostProfile())) return;
+#if TIO_APPLE_AI
+    if([key isEqual:@"appleAI"]){[self.navigationController pushViewController:TIOAppleAIController() animated:YES];return;}
+#endif
     if ([key isEqual:@"firmwareExport"]) screen=TIOFirmwareExportController();
     else if ([key isEqual:@"experimentalOTA"]) screen=TIOExperimentalOTAController();
 #if TIO_MAPKIT_ENABLED

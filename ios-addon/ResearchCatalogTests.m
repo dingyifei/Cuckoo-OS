@@ -199,6 +199,34 @@ static void CheckDownloadOnly(NSString *profile) {
     CheckTitles(download, 28);
 }
 
+// The full 1.0.37 host (C40): exactly four rows in one plain list on the root page, three without the recorder; no export row, no
+// feature row, no other page. Counted against every key the 1.0.21 host can show, so a new row does not reach this host unseen.
+static void CheckRecorder(void) {
+    NSString *profile = @"ios1037";
+    NSArray<NSDictionary *> *rows = TIOHubCatalogForProfile(profile);
+#if TIO_WIRE_LOG
+    NSArray *keys = @[@"experimentalOTA",@"language",@"wireLog",@"diagnosticsRuntime"];
+#else
+    NSArray *keys = @[@"experimentalOTA",@"language",@"diagnosticsRuntime"];
+#endif
+    assert([[rows valueForKey:@"key"] isEqual:keys] && TIOHubIsFlat(profile));
+    CheckPage(@"", profile, @[@[@(TIOHubGroupList), keys]]);
+    assert([TIOHubSectionsForProfile(@"", profile).firstObject[@"title"] isEqualToString:@""]);
+    NSUInteger closed = 0;
+    for (NSDictionary *row in TIOHubCatalogForProfile(@"ios1021")) {
+        NSString *key = row[@"key"];
+        assert(TIOHubSectionsForProfile(key, profile).count == 0 && TIOHubPathToPage(key, profile) == nil); // no row is a page
+        if (![keys containsObject:key]) {assert(!TIOHubPageOfKey(key, profile));closed++;}
+        else {assert([TIOHubPageOfKey(key, profile) isEqualToString:@""]);NSDictionary *own = RowForKey(rows, key);assert([own[@"title"] isEqual:row[@"title"]] && [own[@"icon"] isEqual:row[@"icon"]]);}
+    }
+    assert(closed == TIOHubCatalogForProfile(@"ios1021").count - keys.count && closed > 40);
+    for (NSString *page in @[@"glasses",@"settings",@"developer"]) assert(TIOHubSectionsForProfile(page, profile).count == 0 && TIOHubPathToPage(page, profile) == nil);
+    assert([TIOHubPathToPage(@"", profile) isEqual:@[@""]]);
+    CheckTitles(rows, 28);
+    // The other hosts: flat only where it was, and a near miss of the name is not this host.
+    assert(TIOHubIsFlat(@"ios1021-download") && TIOHubIsFlat(@"ios1037-download") && !TIOHubIsFlat(@"ios1021") && !TIOHubIsFlat(nil) && !TIOHubIsFlat(@"IOS1037") && !TIOHubIsFlat(@"ios1037 "));
+}
+
 // Home's tiles: every title is one line, so the tiles have one height (at most 14 characters in English, 4 in Chinese at
 // the default size on a 402 pt phone), and each is its row's title. Live captions has that one name on its tile, its row,
 // the notices that say it cannot open and the navigation note that says it still runs.
@@ -340,7 +368,7 @@ int main(void) {
         NSMutableArray *withoutExport = [TIOHubCatalogForProfile(@"ios1021") mutableCopy];
         [withoutExport removeObject:RowForKey(withoutExport, @"firmwareExport")];
         assert([withoutExport isEqual:catalog]);
-        CheckDownloadOnly(@"ios1021-download");CheckDownloadOnly(@"ios1037-download");
+        CheckDownloadOnly(@"ios1021-download");CheckDownloadOnly(@"ios1037-download");CheckRecorder();
         // The Display page went with its row: it had no control, so no page is left to title.
         assert([TIOTextForLanguage(@"hub.row.brightness", @"en") isEqualToString:@"hub.row.brightness"]);
         CheckTitles(catalog, 28);CheckTitles(TIOHubCatalogForProfile(@"ios1021"), 28);

@@ -452,6 +452,17 @@ test('features off: no starter, hook or private start value runs without the fea
  assert.match(load,/\n            TIOStartExperimentalOTAFeedIfMarked\(\);\n/);assert.match(load,/\n            PollEntry\(50\);\n/);
  assert.match(load,/appendFormat:@"features=%d\\n",features\]/);
 });
+// C40: a host with one flat list (download-only, 1.0.37) has no way to a page that is not in it. ResearchCatalogTests.m pins the list;
+// here: the panel asks for it, and opening by key checks it before any screen is made.
+test('flat list hosts: no tiles, no gear, and only a row of the list opens',()=>{
+ const addon=fs.readFileSync(new URL('./Addon.m',import.meta.url),'utf8');
+ assert.match(addon,/\nstatic BOOL FlatHub\(void\)\{return TIOHubIsFlat\(TIOHostProfile\(\)\);\}\n/);
+ assert.match(addon,/\n- \(BOOL\)home \{return !self\.page\.length&&!FlatHub\(\);\}\n/);assert.match(addon,/\n    if \(!seen\|\|FlatHub\(\)\) return info;\n/);
+ const open=addon.slice(addon.indexOf('\n- (void)openKey:(NSString *)key {'),addon.indexOf('\n- (void)chooseAnswerMode {'));
+ const check=open.indexOf('\n    if (FlatHub() && !TIOHubPageOfKey(key,TIOHostProfile())) return;\n');assert.ok(check>0);
+ for(const first of ['TIOFirmwareExportController()','TIOExperimentalOTAController()','TDDiagnosticsController()','TIOWireLogController()','performKey:key'])assert.ok(open.indexOf(first)>check,first);
+ const apple=open.indexOf('TIOAppleAIController()');assert.ok(apple<0||apple>check);
+});
 // The download-only guard depends on Load() installing the rayneonet hook on the
 // download-only host; no host test links Addon.m, so pin the source shape here.
 test('download-only host: Load installs only the guard hook and sends nothing on its own',()=>{

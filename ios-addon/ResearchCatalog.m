@@ -124,6 +124,20 @@ static NSArray<NSString *> *DownloadOnlyKeys(void) {
 #endif
 }
 
+// The full 1.0.37 host ("ios1037", C40) flashes stock firmware and records. Its whole root list, in this order: the flash wizard, the
+// language, the wire log when the build has it, and Glasses runtime, which is read only there (TDPhoneUI.m). Features are off on that
+// host (TIOHostFeaturesOn), so no other row and no other page.
+static NSArray<NSString *> *RecorderKeys(void) {
+#if TIO_WIRE_LOG
+    return @[@"experimentalOTA", @"language", @"wireLog", @"diagnosticsRuntime"];
+#else
+    return @[@"experimentalOTA", @"language", @"diagnosticsRuntime"];
+#endif
+}
+
+static BOOL RecorderHost(NSString *profile) {return [profile isEqual:TIO_HOST_PROFILE_1037_FULL];}
+BOOL TIOHubIsFlat(NSString *profile) {return TIOHostProfileIsDownloadOnly(profile) || RecorderHost(profile);}
+
 NSArray<NSDictionary *> *TIOHubCatalog(void) {return TIOHubCatalogForProfile(nil);}
 
 // A tile's title fits one line, so every tile on Home has the same height. Each is its row's title: a function has one
@@ -133,12 +147,11 @@ NSString *TIOHubTileTitle(NSDictionary *row) {
 }
 
 NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *profile) {
-    BOOL downloadOnly = TIOHostProfileIsDownloadOnly(profile);
-    BOOL fullHost = [profile isEqualToString:@"ios1021"];
+    BOOL fullHost = [profile isEqualToString:@"ios1021"];   // not ios1037: that one is the recorder's short list
     NSUInteger count = sizeof(Rows)/sizeof(Rows[0]);
     NSMutableArray<NSDictionary *> *catalog = [NSMutableArray arrayWithCapacity:count];
-    if (downloadOnly) {
-        for (NSString *key in DownloadOnlyKeys()) {
+    if (TIOHubIsFlat(profile)) {
+        for (NSString *key in RecorderHost(profile) ? RecorderKeys() : DownloadOnlyKeys()) {
             for (NSUInteger index = 0; index < count; index++) {
                 if (![Rows[index].key isEqualToString:key]) continue;
                 [catalog addObject:RowDictionary(&Rows[index], TIOHubPageHome, TIOHubGroupList)];
