@@ -12,6 +12,8 @@
 //  2. TIONavigationService's automatic reconnect with an injected clock: attempts at 0, 3 and 8 s, at most three per
 //     return to the front, reset at the next return; none while not active, blocked, busy, with no trip, or once a
 //     session runs; the glasses coming back while in front. Glasses that Cuckoo OS hasn't asked yet (RayNeo AI 1.0.37).
+//     Then the slow retry: with the phone locked too, after 15, 30 and then every 60 s, for as long as the trip runs.
+//     Then an ordinary link drop: no try while it is down, 2 s after it is back, and not before the lost file is given up.
 //  3. The summary other screens show, in English and Chinese, and the change notification's pacing.
 // Built with -DTIO_MAPKIT_ENABLED=1 -DNSHomeDirectory=TIOTestHome.
 static NSString *Home;
@@ -70,6 +72,8 @@ static void BusyBound(void){
 - (void)requestWhenInUseAuthorization{}
 - (void)startUpdatingLocation{}
 - (void)stopUpdatingLocation{}
+- (void)setAllowsBackgroundLocationUpdates:(BOOL)allow{}         // CoreLocation refuses these in a plain test program
+- (void)setPausesLocationUpdatesAutomatically:(BOOL)pauses{}
 @end
 @interface FakeStep:MKRouteStep
 @property MKPolyline *line;
@@ -104,13 +108,14 @@ static FakeRoute *TripRoute(void){
 @interface World:NSObject
 @property NSTimeInterval now;
 @property NSString *app,*captions;
-@property BOOL accept,active,failed,busy,abandoned,canStart,idle,confirm,gone,unasked;   // gone: the failure was the glasses' NO_SESSION or STALE; unasked: the gate is closed on them
+@property BOOL accept,active,failed,busy,abandoned,canStart,idle,confirm,gone,background,linkUp,unasked;   // gone: the failure was the glasses' NO_SESSION or STALE; background: the location background mode; unasked: the gate is closed on them
+@property NSArray<NSNumber *> *retryGaps;   // nil: no slow retry, so the quick attempts are seen alone
 @property NSMutableArray<NSNumber *> *starts;   // the clock at each glasses start
 @property NSUInteger stops;
 @property NSMutableArray *answers;
 @end
 @implementation World
-- (instancetype)init{if((self=[super init])){_now=1000;_app=@"active";_captions=@"idle";_accept=YES;_canStart=YES;_confirm=YES;_starts=[NSMutableArray new];_answers=[NSMutableArray new];}return self;}
+- (instancetype)init{if((self=[super init])){_now=1000;_app=@"active";_captions=@"idle";_accept=YES;_canStart=YES;_confirm=YES;_linkUp=YES;_starts=[NSMutableArray new];_answers=[NSMutableArray new];}return self;}
 - (TIONavigationSeams *)seams{
     TIONavigationSeams *s=[TIONavigationSeams new];World *w=self;
     s.glassesStart=^BOOL(NSDictionary *frame){[w.starts addObject:@(w.now)];w.active=w.accept;w.failed=!w.accept;w.gone=NO;return w.accept;};
@@ -118,12 +123,13 @@ static FakeRoute *TripRoute(void){
     s.glassesPump=^{};
     s.glassesStop=^{w.stops++;w.active=NO;};
     s.glassesStatus=^NSDictionary *{return @{@"active":@(w.active),@"busy":@(w.busy),@"failed":@(w.failed),@"fileAbandoned":@(w.abandoned),@"sessionGone":@(w.gone),@"snapshots":@(w.active&&w.confirm?1:0)};};
-    s.glassesCanStart=^BOOL{return w.canStart&&!w.active&&(!w.busy||w.abandoned);};
+    s.glassesCanStart=^BOOL{return w.canStart&&w.linkUp&&!w.active&&(!w.busy||w.abandoned);};
+    s.linkUp=^BOOL{return w.linkUp;};
     s.glassesUnasked=^BOOL{return w.unasked;};
     s.captionsStatus=^NSDictionary *{return @{@"phase":w.captions};};
     s.clock=^NSTimeInterval{return w.now;};
     s.appState=^NSString *{return w.app;};
-    s.backgroundLocation=^BOOL{return NO;};
+    s.backgroundLocation=^BOOL{return w.background;};s.retryGaps=w.retryGaps;
     s.holdScreen=^(BOOL on){w.idle=on;};
     s.directions=^(MKDirectionsRequest *request,void(^done)(MKRoute *,NSError *)){[w.answers addObject:[done copy]];};
     s.openMaps=^BOOL(NSArray *items,NSDictionary *options){return YES;};
@@ -146,6 +152,10 @@ static void StartTrip(TIONavigationService *s,World *w,BOOL simulated){
     [s startSimulated:simulated mode:ModeWalk];assert(s.navigating);
 }
 static BOOL Near(NSNumber *a,double b){return fabs(a.doubleValue-b)<=0.11;}
+// A good fix at the trip's start: on a live trip only a fix makes a frame, and a start goes out with a frame.
+static void GiveFix(TIONavigationService *s){
+    [s locationManager:s.seams.locator didUpdateLocations:@[[[CLLocation alloc]initWithCoordinate:CLLocationCoordinate2DMake(Trip[0][0],Trip[0][1]) altitude:0 horizontalAccuracy:5 verticalAccuracy:-1 course:0 speed:1 timestamp:NSDate.date]]];
+}
 
 static void Reconnect(void){
     World *w=[World new];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
@@ -276,6 +286,78 @@ static void Unasked(void){
     assert(s.delegate==page);[s pageClosed];Gate(w,NO);GlassesFail(w);Run(s,w,0.1,nil);assert(Says(4)&&!s.takePendingAlert);
     Gate(w,YES);Run(s,w,1,nil);assert(w.starts.count==5&&w.active);GlassesFail(w);Run(s,w,0.1,nil);Gate(w,NO);assert(Says(5)&&!s.takePendingAlert);
     [s endTripWithReason:@"test"];assert(!s.takePendingAlert);
+    // A live trip in a GPS gap: the phone's own try is decided while the gate is open, and the gate closes before the next fix. The question too.
+    Gate(w,YES);[s pageWillAppear:page];StartTrip(s,w,NO);GiveFix(s);assert(w.starts.count==6&&w.active);
+    Leave(w);GlassesFail(w);Run(s,w,0.1,nil);Return(w);assert(!s.glassesTried&&s.reconnectAttempts==1);
+    Gate(w,NO);GiveFix(s);assert(s.glassesTried&&Says(6)&&[[s takePendingAlert] isEqual:question]);
+    Gate(w,YES);GiveFix(s);assert(w.starts.count==7&&w.active&&!s.takePendingAlert);[s endTripWithReason:@"test"];
+    assert(s.delegate==page); // the service holds the page weakly: this keeps it to the end
+}
+
+// The slow retry: what happens on a trip with the phone in a pocket. The quick attempts above need the app in front.
+static void SlowRetry(void){
+    assert([[TIONavigationSeams appSeams].retryGaps isEqual:(@[@15,@30,@60])]); // the app has it on
+    World *w=[World new];w.background=YES;w.retryGaps=@[@15,@30,@60];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
+    // Start, then straight to Apple Maps or the lock screen before the first frame: the glasses start all the same.
+    StartTrip(s,w,YES);Leave(w);Run(s,w,1,nil);assert(w.starts.count==1&&w.active&&s.summary.glasses==TIONavigationGlassesConnected);
+    // Locked, the link drops: nothing for 15 s, then one start, which the glasses accept.
+    GlassesFail(w);Run(s,w,14.5,nil);assert(w.starts.count==1&&s.summary.glasses==TIONavigationGlassesLost);
+    Run(s,w,1.5,nil);assert(w.starts.count==2&&w.active&&s.reconnectAttempts==0&&s.summary.glasses==TIONavigationGlassesConnected);
+    Run(s,w,60,nil);assert(w.starts.count==2); // connected: no more
+    // Refused each time: 15, 30, 60, 60 s apart and on, never an alert.
+    w.accept=NO;GlassesFail(w);NSTimeInterval last=w.now;Run(s,w,200,nil);
+    const double gaps[]={15,30,60,60};assert(w.starts.count==6);
+    for(int i=0;i<4;i++){double gap=w.starts[2+i].doubleValue-last;assert(gap>=gaps[i]&&gap<=gaps[i]+1);last=w.starts[2+i].doubleValue;}
+    assert(!s.takePendingAlert&&s.navigating);
+    // The link comes back during a long gap: the next try is 2 s away, not a minute.
+    Run(s,w,5,nil);NSUInteger n=w.starts.count;Post(@"TIOProtocolDeviceDidChange");w.accept=YES;Run(s,w,2.5,nil);assert(w.starts.count==n+1&&w.active);
+    Run(s,w,1,nil);
+    // While a start would be refused (the music page, a flash, no glasses) it waits without trying, and goes once nothing does.
+    n=w.starts.count;w.canStart=NO;GlassesFail(w);Run(s,w,200,nil);assert(w.starts.count==n);w.canStart=YES;Run(s,w,0.5,nil);assert(w.starts.count==n+1&&w.active);
+    w.captions=@"running";GlassesFail(w);Run(s,w,60,nil);assert(w.starts.count==n+1);w.captions=@"idle";Run(s,w,0.5,nil);assert(w.starts.count==n+2&&w.active);
+    // The glasses said the session is gone: left to the user, as before.
+    [s endTripWithReason:@"test"];StartTrip(s,w,YES);Run(s,w,1,nil);assert(w.active); // a new trip: the simulated one would arrive below
+    n=w.starts.count;w.gone=YES;GlassesFail(w);Run(s,w,300,nil);assert(w.starts.count==n&&s.summary.glasses==TIONavigationGlassesLost);
+    Return(w);Run(s,w,30,nil);assert(w.starts.count==n);assert([s reconnect]);Run(s,w,1,nil);assert(w.starts.count==n+1&&w.active);
+    // In front, once the return's window is over, a loss is retried too (a phone on a handlebar or in a car).
+    Run(s,w,130,nil);GlassesFail(w);Run(s,w,14.5,nil);assert(w.starts.count==n+1);Run(s,w,1.5,nil);assert(w.starts.count==n+2&&w.active&&s.reconnectAttempts==0);
+    // A trip's end stops it.
+    GlassesFail(w);Run(s,w,5,nil);[s endTripWithReason:@"test"];n=w.starts.count;Run(s,w,200,nil);assert(w.starts.count==n);
+    // Refused at the trip's start (the music page is open on the glasses): the alert is left, and when the page closes the
+    // glasses start by themselves; an alert nobody saw is withdrawn, since it is no longer true.
+    w.accept=NO;StartTrip(s,w,YES);Run(s,w,1,nil);assert(w.starts.count==n+1&&[s valueForKey:@"pendingAlert"]);
+    w.accept=YES;w.canStart=NO;Run(s,w,100,nil);assert(w.starts.count==n+1);w.canStart=YES;Run(s,w,0.5,nil);assert(w.starts.count==n+2&&w.active&&!s.takePendingAlert);
+    [s endTripWithReason:@"test"];
+    // Without the location background mode the app is about to be suspended: a fix that still comes behind the lock starts nothing, neither
+    // the trip's first start nor, after a loss, a retry. In front the first start goes with the next fix.
+    w.background=NO;StartTrip(s,w,NO);n=w.starts.count;Leave(w);GiveFix(s);assert(w.starts.count==n&&!s.glassesTried);
+    Return(w);GiveFix(s);assert(w.starts.count==n+1&&w.active);
+    Leave(w);GlassesFail(w);for(int i=0;i<10;i++){Run(s,w,10,nil);GiveFix(s);}assert(w.starts.count==n+1&&s.glassesTried);[s endTripWithReason:@"test"];
+}
+
+// An ordinary link drop, as ProtocolContext.m announces it: TIOProtocolLinkDidChange, with the device unchanged.
+static void SetLink(World *w,BOOL up){w.linkUp=up;Post(@"TIOProtocolLinkDidChange");}
+static void LinkDrop(void){
+    World *w=[World new];w.background=YES;w.retryGaps=@[@15,@30,@60];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
+    SetLink(w,NO);SetLink(w,YES);assert(![[s valueForKey:@"autoUntil"] doubleValue]&&![[s valueForKey:@"autoNextAt"] doubleValue]); // no trip: no window opens and no try is set
+    StartTrip(s,w,YES);Run(s,w,1,nil);Leave(w);assert(w.starts.count==1&&w.active);
+    // The phone in a pocket, the link gone for 10 s with a file on its way. The link is back long before the file is given up,
+    // and no START goes out until then: the route returns up to a minute and a half after the failure, not after 15 s.
+    GlassesFail(w);w.busy=YES;SetLink(w,NO);Run(s,w,10,nil);SetLink(w,YES);Run(s,w,79,nil);assert(w.starts.count==1&&s.summary.glasses==TIONavigationGlassesLost);
+    w.abandoned=YES;Run(s,w,0.5,nil);assert(w.starts.count==2&&w.active);w.busy=w.abandoned=NO;Run(s,w,1,nil);
+    // No file on its way, the link gone for 40 s: no try into the dead link, then one 2 s after it is back, though it was due long before.
+    GlassesFail(w);SetLink(w,NO);Run(s,w,40,nil);assert(w.starts.count==2);
+    SetLink(w,YES);Run(s,w,1.5,nil);assert(w.starts.count==2);Run(s,w,1,nil);assert(w.starts.count==3&&w.active&&s.reconnectAttempts==0);
+    // The same in front, where the quick attempts do it.
+    Return(w);Run(s,w,1,nil);GlassesFail(w);SetLink(w,NO);Run(s,w,5,nil);assert(w.starts.count==3&&s.reconnectAttempts==0);
+    SetLink(w,YES);Run(s,w,1.5,nil);assert(w.starts.count==3);Run(s,w,1,nil);assert(w.starts.count==4&&w.active&&s.reconnectAttempts==1);
+    // A link that returns under a running session starts nothing.
+    SetLink(w,NO);SetLink(w,YES);Run(s,w,5,nil);assert(w.starts.count==4&&s.reconnectAttempts==1);[s endTripWithReason:@"test"];
+    // A live trip in a tunnel: the retry is decided with the link up, then the link drops, and the next fix comes before it is back.
+    // Nothing goes into the dead link; the glasses read as lost, and the try goes with the first fix from 2 s after the link is back.
+    StartTrip(s,w,NO);GiveFix(s);assert(w.starts.count==5&&w.active);Leave(w);GlassesFail(w);Run(s,w,16,nil);assert(w.starts.count==5&&!s.glassesTried);
+    SetLink(w,NO);GiveFix(s);assert(w.starts.count==5&&s.glassesTried&&s.summary.glasses==TIONavigationGlassesLost&&[s.note isEqual:TIOText(@"nav.note.lost")]);
+    Run(s,w,30,nil);SetLink(w,YES);Run(s,w,1.5,nil);GiveFix(s);assert(w.starts.count==5);Run(s,w,1,nil);GiveFix(s);assert(w.starts.count==6&&w.active);[s endTripWithReason:@"test"];
 }
 
 static void Summary(void){
@@ -341,7 +423,7 @@ int main(void){@autoreleasepool{
     Home=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([NSFileManager.defaultManager createDirectoryAtPath:Home withIntermediateDirectories:NO attributes:nil error:nil]);
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{@"TurboMapKitNearbyRoadsV3":@NO} forName:NSArgumentDomain]; // roads off, nothing written
     TIOSetUILanguageOverride(@"en");
-    BusyBound();Reconnect();Unasked();Summary();
+    BusyBound();Reconnect();Unasked();SlowRetry();LinkDrop();Summary();
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
-    puts("PASS navigation reconnect: a failed file blocks a new session for 90 s and never two files are in flight; automatic attempts at 0, 3 and 8 s, at most three per return, none while inactive, blocked, busy, with no trip, once a session runs or after the glasses said the session is gone, and no window without a trip or after a trip ends; glasses not asked yet bring the hub's question at a start, behind Reconnect and when the gate closes during a trip, and the route once they answered; the trip summary in English and Chinese, announced at once for events and at most once a second for numbers");
+    puts("PASS navigation reconnect: a failed file blocks a new session for 90 s and never two files are in flight; automatic attempts at 0, 3 and 8 s, at most three per return, none while inactive, blocked, busy, with no trip, once a session runs or after the glasses said the session is gone, and no window without a trip or after a trip ends; the slow retry after 15, 30 and then every 60 s with the phone locked or in front, waiting while a start would be refused, none after a gone session or a trip's end; after a link drop no try while it is down, 2 s after it is back, and not before the lost file is given up; glasses not asked yet bring the hub's question at a start, behind Reconnect and when the gate closes during a trip, and the route once they answered; the trip summary in English and Chinese, announced at once for events and at most once a second for numbers");
 }return 0;}

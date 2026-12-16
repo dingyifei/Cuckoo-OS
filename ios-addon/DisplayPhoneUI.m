@@ -151,11 +151,13 @@ static void SaveNavStatus(void){
  NSString *path=[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/display-navigation-status.json"];
  [[NSJSONSerialization dataWithJSONObject:d options:NSJSONWritingSortedKeys error:nil] writeToFile:path options:NSDataWritingAtomic error:nil];[NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:path error:nil];
 }
+// No check that the app is in front: only the navigation service calls these two, during a trip, and it decides whether a START may
+// go out behind a lock or another app (NavigationService.m, -mayStartGlasses).
 BOOL TDPPhoneNavigationStart(NSDictionary *frame){
- if(NavFeed.active||Session.busy||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return NO;
+ if(NavFeed.active||Session.busy)return NO;
  [Session setForegroundActive:NO];return TNVStart(frame);
 }
-BOOL TDPPhoneNavigationCanStart(void){return !NavFeed.active&&!Session.busy&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&TNVCanStart();}
+BOOL TDPPhoneNavigationCanStart(void){return !NavFeed.active&&!Session.busy&&TNVCanStart();}
 void TDPPhoneNavigationOffer(NSDictionary *frame){TNVOffer(frame);}
 void TDPPhoneNavigationPump(void){TNVPump();}
 void TDPPhoneNavigationStop(void){TNVStop();}

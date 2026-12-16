@@ -31,6 +31,8 @@ BOOL TMMusicFileWaiting(void){return NO;}
 static id Plugin;
 id TIOProtocolPlugin(TIOFeature feature){return Plugin;}
 NSString *TIOProtocolDevice(void){return @"peer";}
+static TIOProtocolLink Link=TIOProtocolLinkUnknown;
+TIOProtocolLink TIOProtocolLinkState(void){return Link;}
 
 // ---- The clock -------------------------------------------------------------------------------------------------------------
 static NSTimeInterval Now=1000;
@@ -94,6 +96,8 @@ int main(int argc,char **argv){@autoreleasepool{
  assert(NSProcessInfo.processInfo.systemUptime==Now);
  Plugin=[FakePlugin new];
  assert(TNVPauseForOTA());   // no session yet
+ // An automatic try waits while the link is known to be down; no word about the link (as before its first event) does not stop it.
+ assert(TNVCanStart());Link=TIOProtocolLinkDown;assert(!TNVCanStart());Link=TIOProtocolLinkUp;assert(TNVCanStart());
 
  // Control. A failed session whose file gets its result before a new session starts leaves nothing behind: once the
  // new session ends the answer is YES again, as before the bound.

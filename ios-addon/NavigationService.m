@@ -19,6 +19,7 @@ static NSString *const UIApplicationWillResignActiveNotification=@"UIApplication
 static NSString *const UIApplicationDidBecomeActiveNotification=@"UIApplicationDidBecomeActiveNotification";
 static NSString *const UIApplicationDidEnterBackgroundNotification=@"UIApplicationDidEnterBackgroundNotification";
 static NSString *const TIOProtocolDeviceDidChangeNotification=@"TIOProtocolDeviceDidChange";
+static NSString *const TIOProtocolLinkDidChangeNotification=@"TIOProtocolLinkDidChange";
 #define kCLAuthorizationStatusAuthorizedWhenInUse ((CLAuthorizationStatus)4)
 #endif
 #include <math.h>
@@ -106,6 +107,7 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
     };
     s.openMaps=^BOOL(NSArray<MKMapItem *> *items,NSDictionary *options){return [MKMapItem openMapsWithItems:items launchOptions:options];};
     s.locator=[CLLocationManager new];
+    s.retryGaps=@[@15,@30,@60];
 #if TARGET_OS_IPHONE
     s.glassesStart=^BOOL(NSDictionary *frame){return TDPPhoneNavigationStart(frame);};
     s.glassesOffer=^(NSDictionary *frame){TDPPhoneNavigationOffer(frame);};
@@ -114,6 +116,7 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
     s.glassesStatus=^NSDictionary *{return TDPPhoneNavigationStatus();};
     s.glassesCanStart=^BOOL{return TDPPhoneNavigationCanStart();};
     s.glassesUnasked=^BOOL{return TIOGlassesUnasked();};
+    s.linkUp=^BOOL{return TIOProtocolLinkState()==TIOProtocolLinkUp;};
     s.captionsStatus=^NSDictionary *{return TIOSubtitleNavigationStatus();};
     s.appState=^NSString *{switch(UIApplication.sharedApplication.applicationState){case UIApplicationStateActive:return @"active";case UIApplicationStateInactive:return @"inactive";default:return @"background";}};
     // The host app is expected to declare the location background mode; check rather than assume, since
@@ -157,6 +160,9 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
 @property BOOL autoStart,glassesEverStarted,autoAwaiting; // autoAwaiting: an automatic attempt's session, START not yet accepted
 // The glasses answered that the trip's session is gone (sessionGone): no automatic reconnect until the user reconnects or starts a trip.
 @property BOOL glassesGone;
+// The slow retry: when the next attempt is due (0: none set), and the attempts since the glasses last accepted a frame.
+@property NSTimeInterval retryAt;
+@property NSUInteger retries;
 @property(nonatomic,readwrite,copy) NSString *endReason;
 @property(nonatomic,readwrite) NSDate *endedAt;
 @property TIONavigationSummary *posted;   // what the last notification announced
@@ -178,6 +184,7 @@ static TIONavigationService *Shared;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(becomeActive) name:UIApplicationDidBecomeActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(enterBackground) name:UIApplicationDidEnterBackgroundNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(glassesCameBack) name:TIOProtocolDeviceDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(linkChanged) name:TIOProtocolLinkDidChangeNotification object:nil];
     self.posted=[self summary];
     return self;
 }
@@ -277,7 +284,7 @@ static TIONavigationService *Shared;
     if(!sim){CLAuthorizationStatus s=self.locator.authorizationStatus;if(s!=kCLAuthorizationStatusAuthorizedWhenInUse&&s!=kCLAuthorizationStatusAuthorizedAlways){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}}
     self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
     self.simElapsed=0;self.simLastTick=self.seams.clock();self.simPaused=NO;self.lastOffer=0;self.firstFrameAt=0;self.glassesStarted=NO;self.glassesTried=NO;self.display=nil;self.hasSimPosition=NO;self.pendingAlert=nil;
-    self.glassesEverStarted=NO;self.autoStart=NO;self.glassesGone=NO;
+    self.glassesEverStarted=NO;self.autoStart=NO;self.glassesGone=NO;self.retryAt=0;self.retries=0;
     self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.roadMap.allowNetwork=self.roadMap.enabled;
     self.locator.desiredAccuracy=kCLLocationAccuracyBestForNavigation;self.locator.distanceFilter=kCLDistanceFilterNone;
     self.locator.activityType=self.mode==ModeDrive?CLActivityTypeAutomotiveNavigation:self.mode==ModeCycle?CLActivityTypeOtherNavigation:CLActivityTypeFitness;
@@ -303,7 +310,7 @@ static TIONavigationService *Shared;
     if(was){self.locator.desiredAccuracy=kCLLocationAccuracyBest;
         if(self.seams.backgroundLocation()){self.locator.allowsBackgroundLocationUpdates=NO;self.locator.pausesLocationUpdatesAutomatically=YES;}
         self.endReason=reason;self.endedAt=NSDate.date;[self endTrace:reason];}
-    self.openMapsPending=NO;self.autoUntil=0;self.autoAwaiting=NO; // no automatic reconnect after a trip ends
+    self.openMapsPending=NO;self.autoUntil=0;self.autoAwaiting=NO;self.retryAt=0;self.retries=0; // no automatic reconnect after a trip ends
     if(message)self.note=message;[self settle];[self changed]; // settle gives the screen back and, with no page, stops the tick and location
 }
 - (void)resignActive{
@@ -322,8 +329,19 @@ static TIONavigationService *Shared;
     // and a trip started later connects through its own start.
     self.reconnectAttempts=0;self.autoNextAt=0;if(self.navigating)[self openReconnectWindow];
 }
-// The glasses came back (a new or returning device). In front, attempts not yet spent may use them, keeping their spacing.
-- (void)glassesCameBack{if(self.navigating&&[self.seams.appState() isEqual:@"active"])[self openReconnectWindow];}
+// The app sends to a device again after it had let go of it, or to another one. In front, attempts not yet spent may use them, keeping their spacing.
+- (void)glassesCameBack{
+    if(!self.navigating)return;if([self.seams.appState() isEqual:@"active"])[self openReconnectWindow];
+    self.retries=0;if(self.retryAt)self.retryAt=MIN(self.retryAt,self.seams.clock()+2); // no need to wait out a long gap
+}
+// The link itself dropped or returned; the device stays the same, so the notice above does not come. Back: the next try is
+// 2 s away, in front too, however long one has been due. A START sent into a link that is still coming up can lose its file,
+// and that costs a minute and a half.
+- (void)linkChanged{
+    if(!self.navigating||!self.seams.linkUp||!self.seams.linkUp())return;NSTimeInterval next=self.seams.clock()+2;
+    self.retries=0;if(self.retryAt)self.retryAt=next;
+    if([self.seams.appState() isEqual:@"active"]){self.autoNextAt=MAX(self.autoNextAt,next);[self openReconnectWindow];}
+}
 - (void)openReconnectWindow{
     self.autoUntil=self.seams.clock()+kAutoWindow;
     if(self.navigating&&!self.arrived&&self.glassesTried&&!self.glassesStarted){
@@ -358,6 +376,22 @@ static TIONavigationService *Shared;
     self.reconnectAttempts++;self.autoNextAt=self.reconnectAttempts<kAutoAttempts?now+kAutoGaps[self.reconnectAttempts-1]:now;
     self.autoStart=YES;self.glassesTried=NO;self.firstFrameAt=0;self.note=TIOText(@"nav.note.reconnecting");[self traceEvent:@"auto-reconnect"];[self changed];
 }
+// The slow retry (NavigationService.h). It starts a session the way an automatic attempt does: the next frame sends it.
+// A glasses page that is still up with the old route answers BUSY until it has gone dark (about a minute on firmware
+// before the one that lets a newer START take over), so the attempts go on instead of stopping after three.
+- (void)slowRetry{
+    NSArray<NSNumber *> *gaps=self.seams.retryGaps;
+    if(!gaps.count||!self.navigating||self.arrived||self.simPaused||!self.glassesTried||self.glassesStarted||self.glassesGone){self.retryAt=0;return;}
+    if([self reconnectPending])return; // in front, the quick attempts of a return go first
+    NSTimeInterval now=self.seams.clock();
+    if(!self.retryAt){self.retryAt=now+gaps[MIN(self.retries,gaps.count-1)].doubleValue;return;}
+    if(now+0.001<self.retryAt||GlassesBusy(self.seams)||!self.seams.glassesCanStart||!self.seams.glassesCanStart())return; // waits; goes as soon as nothing refuses it
+    if(![self mayStartGlasses])return;
+    self.retries++;self.retryAt=0;self.autoStart=YES;self.glassesTried=NO;self.firstFrameAt=0;self.note=TIOText(@"nav.note.reconnecting");[self traceEvent:@"slow-retry"];[self changed];
+}
+// A START goes out while the app is in front, or behind a lock or another app when location keeps it running there. The
+// frames of a running session already go out that way. Without the background mode the process is about to be suspended.
+- (BOOL)mayStartGlasses{return [self.seams.appState() isEqual:@"active"]||self.seams.backgroundLocation();}
 // The timer calls this 10 times a second; a host test drives it directly.
 - (void)tick{
     [self checkPage];self.seams.glassesPump();NSTimeInterval now=self.seams.clock();
@@ -372,8 +406,9 @@ static TIONavigationService *Shared;
             [self traceEvent:@"glasses-lost" with:@{@"glassesNote":s[@"note"]?:@"",@"sessionGone":@(self.glassesGone)}]; // not a trip end; the session's note says why (deadline, device changed, file submit failed, the glasses' reply)
             if(self.navigating&&!self.arrived){if([self unasked])[self askFirst];else self.note=[self reconnectPending]?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.note.lost");}}
         // The glasses accepted the attempt's START (committed, or acknowledged OK while its file result is pending): the window closes.
-        else if(self.autoAwaiting&&[s[@"active"] boolValue]&&([s[@"snapshots"] unsignedIntegerValue]||[s[@"inFlightAck"] boolValue])){self.autoAwaiting=NO;self.autoUntil=0;[self traceEvent:@"glasses-accepted"];}}
-    [self autoReconnect];
+        else if(self.autoAwaiting&&[s[@"active"] boolValue]&&([s[@"snapshots"] unsignedIntegerValue]||[s[@"inFlightAck"] boolValue])){self.autoAwaiting=NO;self.autoUntil=0;[self traceEvent:@"glasses-accepted"];}
+        if(self.glassesStarted&&self.retries&&[s[@"snapshots"] unsignedIntegerValue])self.retries=0;}
+    [self autoReconnect];[self slowRetry];
     if(self.openMapsPending&&(self.glassesStarted||(self.glassesTried&&!self.glassesStarted)||now-self.openMapsAt>8)){self.openMapsPending=NO;[self openAppleMaps];}
     if(self.navigating&&now-self.lastTrace>=2)[self traceEvent:@"tick"];
     [self.delegate navigationServiceTicked:self]; // the page's map-saving progress and its redraw
@@ -405,10 +440,14 @@ static TIONavigationService *Shared;
     if(arrive)[self arriveWithFrame:frame];
 }
 - (void)startGlasses:(NSDictionary *)frame{
-    if(![self.seams.appState() isEqual:@"active"])return;self.glassesTried=YES;BOOL automatic=self.autoStart;self.autoStart=NO;
+    if(![self mayStartGlasses])return;self.glassesTried=YES;BOOL automatic=self.autoStart;self.autoStart=NO;
     NSString *busy=GlassesBusy(self.seams);if(busy){self.note=[[busy stringByAppendingString:@" "] stringByAppendingString:TIOText(@"nav.busy.suffix")];[self traceEvent:@"glasses-start" with:@{@"automatic":@(automatic),@"captionsBusy":@YES}];return;}
+    // The phone's own try was decided while nothing refused it, but it goes with the next fix, which a GPS gap can put minutes later.
+    // Ask again: a START into a link that dropped meanwhile loses its file. Not sent, it is due again as soon as nothing refuses it.
+    if(automatic&&!self.seams.glassesCanStart()){self.retryAt=self.seams.clock();if([self unasked])[self askFirst];else self.note=[self reconnectPending]?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.note.lost");[self traceEvent:@"glasses-start" with:@{@"automatic":@YES,@"held":@YES}];return;}
     self.glassesStarted=self.seams.glassesStart(frame);self.autoAwaiting=automatic&&self.glassesStarted; // the window stays open until the glasses accept (the tick)
     [self traceEvent:@"glasses-start" with:@{@"automatic":@(automatic),@"glassesNote":self.glassesStarted?@"":self.seams.glassesStatus()[@"note"]?:@""}];
+    if(self.glassesStarted&&[self.pendingAlert.firstObject isEqual:TIOText(@"nav.alert.glasses.title")])self.pendingAlert=nil; // "Glasses didn't start", left by an earlier try and not shown yet
     if(self.glassesStarted){self.glassesEverStarted=YES;if([self.note isEqual:TIOText(@"nav.note.reconnecting")])self.note=nil;}
     else if([self unasked])[self askFirst];
     else if(automatic)self.note=[self reconnectPending]?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.note.lost"); // no alert: the next attempt or the note says it

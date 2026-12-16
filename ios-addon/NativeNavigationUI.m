@@ -66,8 +66,10 @@ void TNVPump(void){
 }
 // What TNVStart would refuse before it touches anything: the music page, a session that cannot be replaced yet, a
 // firmware flash, no glasses. The navigation service asks this before an automatic reconnect, so it spends no attempt.
+// And a link known to be down: the file would be lost and block the next START for TNVAbandonFileSeconds. TNVStart itself does
+// not look at the link, so a start the user asks for still goes out if that state is ever wrong.
 BOOL TNVCanStart(void){
- return NSThread.isMainThread&&TMMusicPauseForOTA()&&(!Session||Session.replaceable)&&![TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue]&&TIOProtocolDevice().length;
+ return NSThread.isMainThread&&TMMusicPauseForOTA()&&(!Session||Session.replaceable)&&![TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue]&&TIOProtocolDevice().length&&TIOProtocolLinkState()!=TIOProtocolLinkDown;
 }
 BOOL TNVStart(NSDictionary *frame){
  NSCAssert(NSThread.isMainThread,@"main only");

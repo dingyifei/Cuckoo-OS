@@ -20,10 +20,12 @@ enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the 
 @property(nonatomic,copy) NSDictionary *(^glassesStatus)(void);
 @property(nonatomic,copy) BOOL(^glassesCanStart)(void);           // a start would not be refused before trying (music page, session, flash, no glasses)
 @property(nonatomic,copy) BOOL(^glassesUnasked)(void);            // TIOGlassesUnasked: connected, but Cuckoo OS hasn't asked them yet; never on RayNeo AI 1.0.21
+@property(nonatomic,copy) BOOL(^linkUp)(void);                    // the app reports the glasses connected (TIOProtocolLinkUp)
 @property(nonatomic,copy) NSDictionary *(^captionsStatus)(void);   // the captions session, which can hold the glasses
 @property(nonatomic,copy) NSTimeInterval(^clock)(void);            // system uptime
 @property(nonatomic,copy) NSString *(^appState)(void);             // active, inactive or background
 @property(nonatomic,copy) BOOL(^backgroundLocation)(void);         // the host app declares the location background mode
+@property(nonatomic,copy) NSArray<NSNumber *> *retryGaps;         // seconds before each slow retry of lost glasses, the last one repeating; nil: no slow retry
 @property(nonatomic,copy) void(^holdScreen)(BOOL on);             // TIOScreenHold
 @property(nonatomic,copy) void(^directions)(MKDirectionsRequest *request,void(^done)(MKRoute *route,NSError *error));
 @property(nonatomic,copy) BOOL(^openMaps)(NSArray<MKMapItem *> *items,NSDictionary *options);
@@ -125,6 +127,13 @@ NSString *TIONavTurnText(NSInteger icon);
 // would be refused, and never after the glasses answered that the session is gone (NO_SESSION or STALE: their page may
 // have been closed on purpose) until the user reconnects. A trip end closes the window. With two pairs: RayNeo turning to one that isn't asked
 // yet forgets that answer, so a return to the first pair may start the route there again.
+// The slow retry covers what those attempts do not: glasses lost with the phone locked or in a pocket, lost in front with
+// no return, or refused at the trip's start (the music page was open). One attempt after seams.retryGaps[0] seconds, then
+// further apart, for as long as the trip runs. The same refusals make it wait; it never follows a "session is gone"
+// either. In the background it needs the location background mode, which is what keeps the app running there.
+// After a lost link it is often later than that: while the lost session's file has no result no START may go out, until
+// the file sender gives the file up or TNVAbandonFileSeconds (90 s) have passed since the failure. Nothing is tried while
+// the link is known to be down, and the next try is 2 s after it is back.
 // Glasses that Cuckoo OS hasn't asked yet get nothing: a start, a lost session, the gate closing after one and -reconnect then leave the hub's question for the page.
 @property(nonatomic,readonly) NSUInteger reconnectAttempts;   // automatic attempts since the app last came to the front
 - (void)openAppleMapsAfterGlasses;   // after a live start: hand off to Apple Maps once the glasses session has had its try
