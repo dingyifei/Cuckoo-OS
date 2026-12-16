@@ -18,6 +18,6 @@ Give the ZIP that was flashed last: the glasses keep the package of the last fin
 Two rules for reading a result:
 
 - A COMPLETE or ABSENT from a version of this tool without the commit "dump(14)" counts only if the dump's manifest lists no lost page in region 6 (the backup area). Older versions could report an older state of the file system when an unreadable page hid the newer one. The glasses' own count decides: it is in each received file's name (`.u<lost>`, hexadecimal), and the phone copies it into the manifest, so the manifest of a copy made by the phone is good; a manifest that a test kit wrote itself is not.
-- READ ERROR is not a reason to dump again and take the better result. Stop, export, and ask.
+- READ ERROR is not a reason to dump again and take the better result. Stop, keep the copied files and this tool's output, and ask.
 
 `littlefs_read.py` is a read-only littlefs reader written from littlefs's public specification. `tests.py` makes its own images and needs no firmware.

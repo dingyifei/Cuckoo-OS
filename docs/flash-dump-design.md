@@ -71,4 +71,4 @@ A voice recording, Lifelog or a call during a copy: neither side has a rule for 
 
 ## Device checklist line for an unreadable temperature
 
-If the phone shows "The glasses could not read a battery temperature, so the copy stopped. Restart the glasses once, wait 5 minutes and try again. If this comes back, stop and send the log." (result 18): restart the glasses once, wait 5 minutes and try again; if it comes back, stop and send the log.
+If the phone shows "The glasses could not read a battery temperature, so the copy stopped. Restart the glasses once, wait 5 minutes and try again. If this comes back, stop and send a screenshot of this page." (result 18): restart the glasses once, wait 5 minutes and try again; if it comes back, stop and send a screenshot of the page. No log that can be sent holds the reason; the page shows it until the app closes or a new copy starts.
