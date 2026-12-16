@@ -2,9 +2,14 @@
 #define TFT_FONT_TEST_H
 #include "font_abi.h"
 /* Font test 1: the target of 'Call site font_preload' (build-inputs.json), in place of the preloader's state reset.
-   Runs the reset, then, per size, makes the punctuation wrapper and puts the pixel tables ahead of Roboto on the 20 px
+   Runs the reset, then, per size, makes the punctuation wrapper and puts the Medium font ahead of Roboto on the 18, 20
    and 24 px default-chain nodes. */
 void tft_preload_shim(void);
+/* The text size of RayNeo's pages (font_test.c has the table). Swaps the fonts at the nodes, so a page takes the new size
+   when it is next opened. 0 when the shim has not put the fonts in (yet); nothing is changed then. LVGL thread only, and
+   never in the start: Small makes a stock font (16 px) when no page has asked for it before. */
+enum { TFT_TEXT_SMALL, TFT_TEXT_MEDIUM };   /* menu_config.h TML_TEXT_* */
+int tft_text_size(unsigned size);
 /* TMG22: the target of 'Call site font_board_bold', in place of the board label's app_font_get: the same request, and a
    stock font that falls back into the pixel tables gets the fallback stock gives it. */
 const TFTFont *tft_board_font(int size, int pixel, int kind, int style);

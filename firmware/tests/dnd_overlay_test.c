@@ -37,7 +37,7 @@
 typedef struct { uint8_t bytes[TIO_STOCK_FONT_NODE_FONT + sizeof(void *)]; } Node;
 static Node node20, node24;
 static TFTFont roboto20, roboto24, cn20, cn24, wrap20, wrap24;
-static _Alignas(8) unsigned char heap[256];
+static _Alignas(8) unsigned char heap[1024];
 static size_t heap_used;
 static int font_calls;
 static const TFTFont *node_font(const Node *n);
@@ -65,6 +65,7 @@ void *tio_lv_malloc(size_t bytes)
   heap_used += (bytes + 7u) & ~(size_t)7u;
   return p;
 }
+void tio_lv_free(void *p) { (void)p; assert(!"nothing is freed here"); }
 static const TFTFont *node_font(const Node *n)
 {
   const TFTFont *f;

@@ -31,8 +31,8 @@ TMG23 (R1, board off = TMG22): lat12 and cjk12, the tables the shim installs in 
 (read with git show, never retyped), and their full digest (every glyph record, the whole bitmap, every cmap, the metrics)
 equals the digest of the tag's tables. No table but tbi24 and ico48 holds a code point of U+E000..U+F8FF.
 Nothing the board adds to the font system runs at boot (source check, boot_path_check): in the font module's boot path the
-bitmap callback and the board label's font request with its helper have fw/tmg22's text, and the shim, install and
-tft_is_ours, which text24 changed, have the text pinned here; the board's font
+bitmap callback and the board label's font request with its helper have fw/tmg22's text, and the shim, install with its
+two helpers and tft_is_ours, which text24 and the text size changed, have the text pinned here; the board's font
 constructors and their templates are named only in font_test.c and the board tree; and the 24 px icon font is made only by
 tb_icon_label, after its update-mode return, under a cursor that only fill() makes in build mode (board.c).
 
@@ -241,11 +241,13 @@ def c_block(text, name):
 
 
 BOOT_PATH = ('tft_glyph_bitmap', 'tft_stock_value', 'tft_board_font')   # fw/tmg22's text
-BOOT_PATH_TEXT24 = {   # text24 changed these three (the 24 px pair's doubling callbacks): SHA-256 of their text, so that any
-    # later change of the boot path is made here too
+BOOT_PATH_TEXT24 = {   # changed by text24 (the 24 px pair's doubling callbacks) and the text size: SHA-256 of their text, so that
+    # any later change of the boot path is made here too
     'tft_is_ours': '7a0c3c0236db5812f0b467b5669220d1c0a821e281dab0faa9933a3f565b2aa7',
-    'install': '170e758d6770911a7076ac3a7b1703fae7a22cc5373378c8df94f88e9faa6a76',
-    'tft_preload_shim': '31a123fea45b30edbda75ba97b5720c0cf849063a4fe5ceb09de1b9206456659',
+    'tft_slot': '889419e65619ea864b7bc0d9a1b133cc24c0c9003a61d8142aa8cacef73938fc',
+    'tft_make': '3f2f1c5899b94abb69e05c6915d417f1eb979d0e196adfcf883936601b6011bc',
+    'install': '467973127f0c46faf50050a2975bf3a73727233d7cab3a7b2e08335441ffee24',
+    'tft_preload_shim': '0723070699e751cb58194ed35352e8a09ea2caf7f2e92cf0a2e645da1545df67',
 }
 BOARD_FONTS = ('tft_icon24_font_new', 'tft_icon48_font_new', 'tft_digit_font_new', 'tft_clock_font_new', 'tft_tbi24_font',
                'tft_ico48_font', 'tft_clk24_font', 'tft_clk48_font', 'tft_clk72_font', 'tft_clk96_font', 'tft_seg34_font',

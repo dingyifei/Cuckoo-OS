@@ -45,8 +45,8 @@ R1, the system tables and the boot path:
     never retyped), and their full digest (every glyph record, the whole bitmap, every cmap, the metrics) equals the
     digest of the tag's tables (the approach of feat/tmg23's font_tables_test.py, R1);
   - in the font module's boot path the board label's font request, the bitmap callback and a helper have fw/tmg22's text,
-    and the shim, install and tft_is_ours (changed by text24) the text pinned in tests/font_tables_test.py, so nothing of
-    the card's runs at boot through it;
+    and the shim, install with its helpers and tft_is_ours the text pinned in tests/font_tables_test.py: since the text
+    size, the boot path puts turbo-px16 at the 18 and 20 px nodes, and the card's own font is still made at the first card;
   - the card font's constructor (tft_card16_font_new) and its template (tft_uni16_font) are named only in font_test.c,
     font_test.h, font16_tables.inc and, for the constructor, notif-v1/notif_card.c, where it is called once, inside
     notif_card_font; the lock's card-font slot is named only in lock_native.c and notif_card.c.

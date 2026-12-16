@@ -26,6 +26,9 @@ extern void *font_find_node(int route, int size, int style, void **first);
 /* lv_malloc (ap.f_5dac437b): LVGL heap. It takes no lock: LVGL thread only (the font manager init runs there). */
 extern void *tio_lv_malloc(size_t bytes);
 
+/* lv_free of a block of tio_lv_malloc. LVGL thread only. */
+extern void tio_lv_free(void *block);
+
 /* LVGL's built-in font (Montserrat 14, RAM): the one lv_font_t that stores the fmt_txt callbacks
    (lv_font_get_glyph_dsc_fmt_txt, lv_font_get_bitmap_fmt_txt). The module copies those two words from it: nothing
    calls them by address, so the rebase table cannot carry them as symbols of their own. */

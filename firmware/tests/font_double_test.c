@@ -107,6 +107,7 @@ const TFTFont *app_font_get(int size, int pixel, int kind, int style)
   return font_of(text ? &node20 : &node24);
 }
 void *tio_lv_malloc(size_t bytes) { return malloc(bytes); }
+void tio_lv_free(void *p) { free(p); }
 
 /* ---- the comparison ---- */
 #define GUARD 64u
@@ -189,7 +190,7 @@ int main(void)
   set_font(&node20, &roboto20);
   set_font(&node24, &roboto24);
   tft_preload_shim();
-  const TFTFont *lat20 = font_of(&node20), *cjk20 = lat20->fallback, *lat = font_of(&node24), *cjk = lat->fallback;
+  const TFTFont *lat20 = tft_page_font(20), *cjk20 = lat20->fallback, *lat = font_of(&node24), *cjk = lat->fallback;
   assert(lat20 != &roboto20 && lat != &roboto24 && cjk20->fallback == &roboto20 && cjk->fallback == &roboto24);
 
   /* The same line metrics as the stored fonts, and the 12 px tables behind them. */
@@ -221,7 +222,9 @@ int main(void)
   unsigned asked = no_buffer(lat, 1) + no_buffer(cjk, 1) + no_buffer(lat20, 0) + no_buffer(cjk20, 0);
   const TFTFont *card = tft_card16_font_new();
   assert(card && card->fallback == &roboto20);
-  asked += no_buffer(card, 0);
+  const TFTFont *medium20 = font_of(&node20);   /* the Medium text size's font of the 20 px node */
+  assert(medium20 != lat20 && medium20->dsc == card->dsc && medium20->fallback == &roboto20);
+  asked += no_buffer(card, 0) + no_buffer(medium20, 0);
 
   /* 4: the other fonts are drawn by stock's callbacks, as before. */
   const TFTFont *direct[] = {lat20, cjk20, card};

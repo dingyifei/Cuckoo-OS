@@ -53,6 +53,7 @@ void *tio_lv_malloc(size_t bytes)
   ls_allocs++;
   return malloc(bytes);
 }
+void tio_lv_free(void *p) { (void)p; assert(!"nothing is freed here"); }
 const TFTFont *app_font_get(int size, int pixel, int kind, int style)
 {
   assert(size == TIO_STOCK_FONT_SIZE_TEXT && pixel == 0 && kind == 0 && style == TIO_STOCK_FONT_STYLE_REGULAR);

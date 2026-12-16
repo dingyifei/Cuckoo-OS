@@ -37,7 +37,12 @@
    text24: the image holds the 12 px tables only. The 24 px pair uses the same two tables through callbacks of its own
    (tft_glyph_dsc_x2, tft_glyph_bitmap_x2), which double the glyph's measures and draw each of its pixels as a 2 x 2
    block. The pixels are those of the 24 px tables that were stored here before (tests/font_double_test.py). The 20 px
-   pair, the board's fonts and the notification card's 16 px font are drawn as before. */
+   pair, the board's fonts and the notification card's 16 px font are drawn as before.
+
+   Text size: the wearer chooses Small or Medium for RayNeo's pages (tft_text_size). The shim puts Medium in,
+   where and when it put the pair in before, and now for the 18 px node too: at 18 and 20 px turbo-px16 stands ahead of
+   the stock font, at 24 px the pair. What is said above about the 20 px pair holds at Small. The module's own pages ask
+   tft_page_font and keep the fonts they were drawn for. */
 #include <stdint.h>
 #include <string.h>
 #include "font_abi.h"
@@ -144,36 +149,115 @@ const TFTFont *tft_board_font(int size, int pixel, int kind, int style)
   return f;
 }
 
-/* Our own pages' font of a size (font_test.h). */
-void *tft_page_font(int size)
-{
-  return (void *)(uintptr_t)app_font_get(size, 0, 0, TIO_STOCK_FONT_STYLE_REGULAR);
-}
+/* ---- the text size of RayNeo's pages (font_test.h tft_text_size) ----
+   Stock picks a font by its size, for every page. The text size decides which font stands at the head of each node:
 
-/* twice: the templates use the 12 px tables for a 24 px font, so the fonts get the doubling callbacks. */
-static void install(int size, const TFTFont *latin, const TFTFont *cjk, int twice)
+     asked    Small                  Medium
+     16 px    12 px tables           stock
+     18 px    12 px tables           turbo-px16
+     20 px    12 px tables           turbo-px16
+     24 px    turbo-px16             the 12 px tables doubled
+
+   Each size's fonts are made once per boot, all in one heap block, and never freed or written again, so a page that is
+   open keeps valid fonts, and stock's 16 places for digit fonts (keyed by font) don't fill up with every change. Every
+   font but the Latin one falls back to the stock font it stands for. A change writes one pointer per size. */
+enum { TFT_F_LATIN, TFT_F_CJK, TFT_F_PX16, TFT_F_COUNT,
+       TFT_F_MIN_LATIN = TFT_F_COUNT, TFT_F_MIN_CJK, TFT_F_COUNT_TEXT };   /* the 20 px block also holds the 16 px node's 12 px pair */
+#define TFT_SIZE_MIN 16    /* stock has no node of this size until a page asks for it */
+#define TFT_SIZE_NOTE 18   /* a default-chain node of the font manager's init, as the 20 and 24 px ones */
+
+static const TFTFont **tft_slot(int size)
 {
   uint8_t *node = font_find_node(TFT_ABI_FONT_ROUTE_EN, size, TIO_STOCK_FONT_STYLE_REGULAR, NULL);
-  if (!node) return;
-  const TFTFont **slot = (const TFTFont **)(node + TIO_STOCK_FONT_NODE_FONT);
-  const TFTFont *stock = *slot;
+  return node ? (const TFTFont **)(node + TIO_STOCK_FONT_NODE_FONT) : NULL;
+}
+
+/* twice: the templates use the 12 px tables for a 24 px font, so the font gets the doubling callbacks. */
+static void tft_make(TFTFont *f, const TFTFont *tpl, const TFTFont *fallback, int twice)
+{
+  memcpy(f, tpl, sizeof(TFTFont));
+  f->get_glyph_dsc = twice ? (void (*)(void))tft_glyph_dsc_x2 : tio_lv_font_builtin.get_glyph_dsc;
+  f->get_glyph_bitmap = twice ? (void (*)(void))tft_glyph_bitmap_x2 : (void (*)(void))tft_glyph_bitmap;
+  f->fallback = fallback;
+}
+
+/* The block a node's head font belongs to, NULL for a stock font. A head is the block's Latin font or its turbo-px16. */
+static TFTFont *tft_block(const TFTFont *head)
+{
+  if (!tft_is_ours(head)) return NULL;
+  return (TFTFont *)(uintptr_t)head - (head->dsc == &tft_uni16_dsc ? TFT_F_PX16 : TFT_F_LATIN);
+}
+
+/* Makes a size's fonts and puts the Medium one at its node. */
+static void install(int size, const TFTFont *latin, const TFTFont *cjk, int twice)
+{
+  const TFTFont **slot = tft_slot(size), *stock = slot ? *slot : NULL;
   if (!stock) return;
   /* The punctuation wrapper of this size, made now, while the node still holds the stock font, so the wrapper takes it
      as its fallback and line metrics. When stock cannot make one, the request returns the default font itself: a
      wrapper made after the pair went in would then fall back into it, so this size stays stock. */
   const TFTFont *wrapper = app_font_get(size, 0, TFT_ABI_FONT_KIND_PUNCT, 0);
   if (!wrapper || wrapper == stock) return;
-  TFTFont *pair = tio_lv_malloc(sizeof(TFTFont) * 2);
-  if (!pair) return;
-  memcpy(&pair[0], latin, sizeof(TFTFont));
-  memcpy(&pair[1], cjk, sizeof(TFTFont));
-  for (int i = 0; i < 2; i++) {
-    pair[i].get_glyph_dsc = twice ? (void (*)(void))tft_glyph_dsc_x2 : tio_lv_font_builtin.get_glyph_dsc;
-    pair[i].get_glyph_bitmap = twice ? (void (*)(void))tft_glyph_bitmap_x2 : (void (*)(void))tft_glyph_bitmap;
+  size_t n = size == TIO_STOCK_FONT_SIZE_TEXT ? TFT_F_COUNT_TEXT : TFT_F_COUNT;
+  TFTFont *f = tio_lv_malloc(sizeof(TFTFont) * n);
+  if (!f) return;
+  f[n - 1].fallback = NULL;   /* the 16 px node's pair is not made yet (tft_min_size) */
+  tft_make(&f[TFT_F_CJK], cjk, stock, twice);
+  tft_make(&f[TFT_F_LATIN], latin, &f[TFT_F_CJK], twice);
+  tft_make(&f[TFT_F_PX16], &tft_uni16_font, stock, 0);
+  *slot = &f[twice ? TFT_F_LATIN : TFT_F_PX16];
+}
+
+/* The 16 px node. Only Small changes it, and stock makes it, with its Chinese one, when a page first asks. Stock's
+   request does not fail softly: when the LVGL heap has no room for a node (0x90 bytes each) it logs and loops for ever.
+   A page of stock's own risks that too; the setting must not, so the heap is first asked for more than the nodes need.
+   Without that room 16 px text stays stock's. The punctuation wrapper comes first here too, as in install: the
+   teleprompter asks it for its document at a size of its choice. */
+#define TFT_MIN_ROOM 4096u
+static void tft_min_size(int small)
+{
+  const TFTFont **text = tft_slot(TIO_STOCK_FONT_SIZE_TEXT), **slot = tft_slot(TFT_SIZE_MIN);
+  TFTFont *block = text ? tft_block(*text) : NULL, *pair = block ? &block[TFT_F_MIN_LATIN] : NULL;
+  if (!block) return;
+  if (!small) {
+    if (slot && *slot == pair) *slot = pair[1].fallback;
+    return;
   }
-  pair[1].fallback = stock;
-  pair[0].fallback = &pair[1];
-  *slot = &pair[0];
+  if (!pair[1].fallback) {   /* not made yet (install) */
+    void *room = tio_lv_malloc(TFT_MIN_ROOM);
+    if (!room) return;
+    tio_lv_free(room);
+    const TFTFont *stock = app_font_get(TFT_SIZE_MIN, 0, 0, TIO_STOCK_FONT_STYLE_REGULAR);
+    const TFTFont *wrapper = app_font_get(TFT_SIZE_MIN, 0, TFT_ABI_FONT_KIND_PUNCT, 0);
+    slot = tft_slot(TFT_SIZE_MIN);
+    if (!slot || !stock || *slot != stock || !wrapper || wrapper == stock) return;
+    tft_make(&pair[1], &tft_cjk12_font, stock, 0);
+    tft_make(&pair[0], &tft_lat12_font, &pair[1], 0);
+  }
+  *slot = pair;
+}
+
+int tft_text_size(unsigned size)
+{
+  static const uint8_t sizes[] = {TFT_SIZE_NOTE, TIO_STOCK_FONT_SIZE_TEXT, TIO_STOCK_FONT_SIZE_TITLE};
+  int small = size == TFT_TEXT_SMALL, ready = 0;
+  for (unsigned i = 0; i < sizeof sizes; i++) {
+    const TFTFont **slot = tft_slot(sizes[i]);
+    TFTFont *block = slot ? tft_block(*slot) : NULL;
+    if (!block) continue;   /* the fonts are not in yet, or this size stays stock */
+    *slot = &block[(sizes[i] == TIO_STOCK_FONT_SIZE_TITLE) == small ? TFT_F_PX16 : TFT_F_LATIN];
+    ready = 1;
+  }
+  tft_min_size(small);
+  return ready;
+}
+
+/* Our own pages' font of a size (font_test.h): what its node held before there was a text size. */
+void *tft_page_font(int size)
+{
+  const TFTFont *f = app_font_get(size, 0, 0, TIO_STOCK_FONT_STYLE_REGULAR), *block = tft_block(f);
+  if (block) f = size == TIO_STOCK_FONT_SIZE_TEXT || size == TIO_STOCK_FONT_SIZE_TITLE ? &block[TFT_F_LATIN] : block[TFT_F_CJK].fallback;
+  return (void *)(uintptr_t)f;
 }
 
 /* The board's clock fonts (font_test.h): one heap lv_font_t each, built like one font of the pair. tft_is_ours() is true for it
@@ -283,4 +367,5 @@ void tft_preload_shim(void)
   if (!tio_lv_font_builtin.get_glyph_dsc || !tio_lv_font_builtin.get_glyph_bitmap) return;
   install(TIO_STOCK_FONT_SIZE_TEXT, &tft_lat12_font, &tft_cjk12_font, 0);
   install(TIO_STOCK_FONT_SIZE_TITLE, &tft_lat24_font, &tft_cjk24_font, 1);
+  install(TFT_SIZE_NOTE, &tft_lat12_font, &tft_cjk12_font, 0);
 }
