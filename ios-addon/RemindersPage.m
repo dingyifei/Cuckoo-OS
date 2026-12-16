@@ -46,7 +46,7 @@ static NSDictionary *Counts(NSDictionary *facts){
     if([c[@"dropped"] integerValue]){NSString *why=TIOText(@"reminders.count.dropped.detail");
         [rows addObject:Row(@"dropped",@"value",TIOText(@"reminders.count.dropped"),@{@"value":Count(c[@"dropped"]),@"detail":[NSString stringWithFormat:why,Count(@(TIORemindersSendCap))]})];}
     if([c[@"untitled"] integerValue])[rows addObject:Row(@"untitled",@"value",TIOText(@"reminders.count.untitled"),@{@"value":Count(c[@"untitled"])})];
-    NSString *size=TIOText([c[@"messages"] integerValue]==1?@"reminders.count.size.one":@"reminders.count.size.many");
+    NSString *size=TIOText([c[@"messages"] integerValue]==1?/*i18n:id*/@"reminders.count.size.one":/*i18n:id*/@"reminders.count.size.many");
     NSString *bytes=[NSByteCountFormatter stringFromByteCount:[c[@"bytes"] longLongValue] countStyle:NSByteCountFormatterCountStyleFile];
     [rows addObject:Row(@"size",@"value",TIOText(@"reminders.count.size"),@{@"value":[NSString stringWithFormat:size,bytes,Count(c[@"messages"])]})];
     return Section(@"count",title,@"",rows);
@@ -82,7 +82,7 @@ NSArray<NSDictionary *> *TIORemindersPageSections(NSDictionary *facts){
 }
 NSString *TIORemindersPageInfo(void){
     NSMutableArray *parts=[NSMutableArray array];
-    for(NSString *k in @[@"reminders.info.what",@"reminders.info.order",@"reminders.info.access"])[parts addObject:TIOText(k)];
+    for(NSString *k in @[/*i18n:id*/@"reminders.info.what",/*i18n:id*/@"reminders.info.order",/*i18n:id*/@"reminders.info.access"])[parts addObject:TIOText(k)];
     return [parts componentsJoinedByString:@"\n\n"];
 }
 static BOOL ListID(id v){return [v isKindOfClass:NSString.class]&&[v length]>0&&[v length]<=1024;}

@@ -58,7 +58,13 @@
 - (void)switched:(NSDictionary *)row on:(BOOL)on{
     if(self.fixed)return;
     if(row[@"list"])TIORemindersSetList(row[@"list"],on);
-    else if([row[@"id"] isEqual:@"show"]){TIORemindersSetShown(on);TIOHubReload();}
+    else if([row[@"id"] isEqual:@"show"]&&on){
+        [self.tableView reloadData];   // the switch shows off until the question is answered
+        __weak typeof(self) weak=self;
+        TIOConfirm(self,TIOText(@"reminders.show.title"),TIOText(@"reminders.show.message"),TIOText(@"reminders.show.action"),NO,^{TIORemindersSetShown(YES);TIOHubReload();[weak read];});
+        return;
+    }
+    else if([row[@"id"] isEqual:@"show"]){TIORemindersSetShown(NO);TIOHubReload();}
     else if([row[@"id"] isEqual:@"due"])TIORemindersSetDueOrder(on);
     [self read];
 }

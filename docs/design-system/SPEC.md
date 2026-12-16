@@ -13,7 +13,7 @@ Cuckoo OS opens from Cuckoo in the RayNeo app's tab bar, or from the floating Cu
 | Place | Opened from | What it holds |
 |---|---|---|
 | Home (titled Cuckoo) | Cuckoo | What the glasses are doing and what you can start: the status card, a running strip for each thing that runs (a trip, the focus timer), and six tiles: Navigation, Camera remote, Focus timer, Music, Live captions, Recordings |
-| Glasses | The status card | The device and everything stored on it: Glasses firmware; Menu and wheel, Dashboard, My apps, Language on glasses; Glasses lock, Charge limit; Battery details |
+| Glasses | The status card | The device and everything stored on it: Glasses firmware; Menu and wheel, Dashboard, My apps, Reminders, Language on glasses; Glasses lock, Charge limit; Battery details |
 | Settings | The gear on Home | The phone app and the assistant: the groups Assistant, Voice, Privacy and data and App, then About Cuckoo OS and Developer |
 | Developer | The last row of Settings | The groups Logs, Status, Tests, Labs and Tools |
 
