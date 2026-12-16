@@ -5,6 +5,9 @@
 static TIONotifLedger *Shared;
 static TIOProtocolLink LastLink = TIOProtocolLinkUnknown;
 
+static NSDate *Since;
+NSDate *TIONotifLedgerCountingSince(void) { return Since ?: (Since = [NSDate date]); }
+
 static void LinkChanged(void) {
     TIOProtocolLink now = TIOProtocolLinkState();
     if (now == TIOProtocolLinkUp && LastLink != TIOProtocolLinkUp) [Shared linkUp];

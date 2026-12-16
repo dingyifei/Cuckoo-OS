@@ -294,6 +294,10 @@
       "status": "run",
       "group": "flash-dump-page"
     },
+    "tests/NotifReportTests.m": {
+      "status": "run",
+      "group": "notif-report"
+    },
     "tests/ScreenHoldTests.m": {
       "status": "run",
       "group": "screen-hold"

@@ -60,7 +60,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
                        @[@(TIOHubGroupApp), @[@"language",@"tray"]],
                        @[@(TIOHubGroupAbout), @[@"about",@"developer"]]],
         @"developer": @[@[@(TIOHubGroupLogs), logs],
-                        @[@(TIOHubGroupStatus), @[@"status",@"languageStatus",@"diagnosticsRuntime",@"tools",@"prompt",@"cameraCounters"]],
+                        @[@(TIOHubGroupStatus), @[@"status",@"languageStatus",@"diagnosticsRuntime",@"tools",@"prompt",@"cameraCounters",@"notifCounts"]],
                         @[@(TIOHubGroupTests), @[@"testReplies",@"ttsTest",@"todoTest"]],
                         @[@(TIOHubGroupLabs), labs],
                         @[@(TIOHubGroupTools), tools]],
@@ -163,11 +163,12 @@ static NSSet<NSString *> *OldKeys(BOOL fullHost) {
 // lists, Charge limit opens the Battery page's level list from Glasses, Battery lab holds the Battery page's
 // developer tools, and pauseMusic ("Pause music") is the switch for "Pause music for the assistant" (AssistantAudio.h).
 // Spotify sign-in (added in C11) went with the Spotify Web API in C38. Flash copy is the read-only flash dump.
+// Notification counts is the page of the notification ledger (NotifLedger.h).
 static void CheckAccounting(NSString *profile, BOOL fullHost) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
                                            @"thinking",@"apiTest",@"searchTest"]];
     NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray",@"cameraCounters",@"testReplies",
-                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump"]];
+                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump",@"notifCounts"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
     assert([now isEqualToSet:want]);
@@ -211,7 +212,7 @@ static void CheckFeatures(void) {
         @"lock":@[@"glassesLock"],@"chargeLimit":@[@"chargeLimit"],@"battery":@[@"glassesBattery",@"batteryLab"],
         @"voice":@[@"mode",@"api",@"aboutMe",@"tts",@"ttsSpeed",@"exit",@"capture",@"history",@"archive",@"tools",@"prompt",@"testReplies",@"ttsTest"],
         @"webSearch":@[@"search"],@"knowledge":@[@"knowledge"],@"assistantAudio":@[@"pauseMusic"],@"appleAI":@[@"appleAI"],@"tray":@[@"tray"],@"todoCreate":@[@"todoTest"],
-        @"crashRecord":@[@"glassesLog"],@"sensorLog":@[@"sensorLog"],@"flashCopy":@[@"flashDump"],@"display":@[@"displayPhone"],@"imageUpload":@[@"imageRXLab"],@"clench":@[@"clenchLab"],@"captions":@[@"subtitleHUD"]};
+        @"crashRecord":@[@"glassesLog"],@"sensorLog":@[@"sensorLog"],@"notifCounts":@[@"notifCounts"],@"flashCopy":@[@"flashDump"],@"display":@[@"displayPhone"],@"imageUpload":@[@"imageRXLab"],@"clench":@[@"clenchLab"],@"captions":@[@"subtitleHUD"]};
     NSMutableDictionary *nameOf = [NSMutableDictionary new];
     for (NSString *name in rowsOf) for (NSString *key in rowsOf[name]) {assert(!nameOf[key]);nameOf[key] = name;}
     NSArray<NSDictionary *> *all = TIOHubCatalogForProfile(@"ios1021");
@@ -219,11 +220,11 @@ static void CheckFeatures(void) {
     for (NSString *key in nameOf) assert(RowForKey(all, key) ? TIOHubFeatureOfKey(key) >= 0 : TIOHubFeatureOfKey(key) == -1);   // not in this build
     assert(TIOHubFeatureOfKey(@"unknown") == -1);
     // The hub asks glasses it doesn't know before it opens a page that sends to them, and before no other.
-    NSSet *phoneOnly = [NSSet setWithArray:@[@"base",@"status",@"glassesLanguage",@"voice",@"noNetwork",@"todoCreate",@"todoList",@"appleAI",@"knowledge",@"webSearch",@"assistantAudio",@"alwaysOn",@"recordings",@"localTranslation",@"tray"]];
+    NSSet *phoneOnly = [NSSet setWithArray:@[@"base",@"status",@"notifCounts",@"glassesLanguage",@"voice",@"noNetwork",@"todoCreate",@"todoList",@"appleAI",@"knowledge",@"webSearch",@"assistantAudio",@"alwaysOn",@"recordings",@"localTranslation",@"tray"]];
     for (NSDictionary *row in all) {NSString *key = row[@"key"];assert(TIOHubKeyUsesGlasses(key) == (![phoneOnly containsObject:nameOf[key]] && ![key isEqualToString:@"cameraCounters"]));}
     assert(!TIOHubKeyUsesGlasses(@"unknown"));
     // Without a row of their own: parts of other pages, and what only starts or reads.
-    NSSet *without = [NSSet setWithArray:@[@"runtimeTools",@"pages",@"stayUnlocked",@"noNetwork",@"todoList",@"alwaysOn",@"notifCounts"]];
+    NSSet *without = [NSSet setWithArray:@[@"runtimeTools",@"pages",@"stayUnlocked",@"noNetwork",@"todoList",@"alwaysOn"]];
     for (TIOFeature f = 0; f < TIOFeatureCount; f++) assert((rowsOf[TIOFeatureName(f)] == nil) == [without containsObject:TIOFeatureName(f)]);
     // One feature on at a time: exactly its rows, and everything on is the 1.0.21 list without the export.
     for (TIOFeature f = 0; f < TIOFeatureCount; f++) {
@@ -366,7 +367,7 @@ static void CheckValues(BOOL chinese) {
     // when their page leaves the screen), nor Music and Recordings without their own facts.
     for (NSString *key in @[@"tts",@"pauseMusic",@"capture",@"tray",@"testReplies",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",
                             @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"menuLayout",
-                            @"glassesBattery",@"batteryLab",@"glassesLog",@"flashDump",@"testBench",@"cameraCounters"])
+                            @"glassesBattery",@"batteryLab",@"glassesLog",@"flashDump",@"testBench",@"cameraCounters",@"notifCounts"])
         assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);
     // Bounded by composed characters, the ellipsis included: 40 in English, 20 in Chinese.
     NSString *longModel = [@"" stringByPaddingToLength:60 withString:@"m" startingAtIndex:0];

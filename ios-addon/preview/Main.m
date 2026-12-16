@@ -15,6 +15,7 @@
 #import "TIODesign.h"
 #import "camera-v1/CameraUI.h"
 #import "TIOKit.h"
+#import "NotifReportUI.h"
 #include <stdio.h>
 // Design-system gallery (docs/design-system): every token as TIODesign renders
 // it, following the system appearance. DESIGN_SELFTEST compares the compiled
@@ -210,9 +211,9 @@ static BOOL HasAnyPrefix(NSString *identifier,NSArray<NSString *> *prefixes) {
 static NSDictionary *KitRowFacts(UITableViewCell *cell) {
     // rec-: the Recordings page's rows, built from the same helpers; music-: the Music page's Screen timeout row. battery-:
     // the Battery page's helper rows and Health table, whose cells are one element (the other battery pages' plain rows
-    // add only their spoken words).
+    // add only their spoken words). notif-counts-: the value rows and Copy counts; a latest line is a plain row.
     NSString *identifier=cell.accessibilityIdentifier;
-    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-",@"battery-",@"flash-dump-"]);
+    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-",@"battery-",@"flash-dump-",@"notif-counts-"]);
     if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"music-",@"battery-health-"]) && !(helper && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
@@ -549,6 +550,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
     BOOL pushScreen=[screen hasPrefix:@"push-"];
     // push-<row key>-saved: the same screen with the preview's saved settings (TIOPreviewUseSavedSettings in Addon.m).
     BOOL saved=pushScreen&&[screen hasSuffix:@"-saved"];if (saved) TIOPreviewUseSavedSettings();
+    if ([screen isEqual:@"push-notifCounts-saved"]) TIONotifReportPreviewFill();   // the page with a few made-up arrivals
     BOOL pageScreen=[@[@"glasses",@"settings",@"developer"] containsObject:screen];
     // camera-running and camera-stopped are the camera page opened from Home in a state it reaches only with a camera and
     // glasses; camera-linklost is the running camera after the stock app reports its glasses' link lost; camera-quality is

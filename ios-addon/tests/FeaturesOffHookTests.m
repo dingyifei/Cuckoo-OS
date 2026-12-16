@@ -94,6 +94,7 @@ void TCEObserveEvent(NSDictionary *e){(void)e;See(@"dashboard editor");}
 void TAPObserveEvent(NSDictionary *e){(void)e;See(@"apps");}
 void TIOSubtitleObserveEvent(NSDictionary *e){(void)e;See(@"captions");}
 void TIONotifLedgerObserveEvent(NSDictionary *e){(void)e;See(@"notification counts");}
+NSDate *TIONotifLedgerCountingSince(void){return nil;}
 NSDictionary *TIOTodoPhysicalStatus(NSDictionary *e){(void)e;See(@"to-do status");return @{};}
 void TIOTodoObservePhysical(NSDictionary *p){(void)p;}
 void TIOTodoObserveSnapshotMessage(NSDictionary *a){(void)a;See(@"to-do list");}

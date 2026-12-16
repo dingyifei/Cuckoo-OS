@@ -73,6 +73,7 @@ static const TIOHubRowDefinition Rows[] = {
     {@"tools", @"wrench.and.screwdriver", 1, @"developer", TIOHubGroupStatus, @"", TIOFeature_voice},
     {@"prompt", @"text.bubble", 1, @"developer", TIOHubGroupStatus, @"", TIOFeature_voice},
     {@"cameraCounters", @"camera.viewfinder", 3, @"developer", TIOHubGroupStatus, @"", TIOFeature_camera},
+    {@"notifCounts", @"bell", 3, @"developer", TIOHubGroupStatus, @"", TIOFeature_notifCounts},
     // The test responder, which Answer with no longer lists.
     {@"testReplies", @"dice", 3, @"developer", TIOHubGroupTests, @"", TIOFeature_voice},
     {@"ttsTest", @"play.circle", 3, @"developer", TIOHubGroupTests, @"", TIOFeature_voice},

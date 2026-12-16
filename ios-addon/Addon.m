@@ -60,6 +60,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "AppUI.h"
 #import "EditorAI.h"
 #import "FlashDumpUI.h"
+#import "NotifReportUI.h"
 #import "GlassesLogProbe.h"
 #import "SyslogPullUI.h"
 #import "SubtitleHUD.h"
@@ -967,6 +968,7 @@ static NSInteger ModeBeforeTestReplies;
 #endif
     else if ([key isEqual:@"camera"]) screen=TCCameraController();
     else if ([key isEqual:@"cameraCounters"]) screen=TCCameraCountersController();
+    else if ([key isEqual:@"notifCounts"]) screen=TIONotifReportController();
     else if ([key isEqual:@"focus"]) screen=TIOFocusController();
     else if ([key isEqual:@"menuLayout"]) screen=TIOMenuLayoutController();
     else if ([key isEqual:@"glassesLock"]) screen=TIOGlassesLockController();

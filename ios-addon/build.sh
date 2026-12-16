@@ -236,6 +236,8 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   CrashRecord.m \
   NotifLedger.m \
   NotifLedgerHook.m \
+  NotifReport.m \
+  NotifReportUI.m \
   GlassesLogContract.m \
   GlassesLogGate.m \
   GlassesLogProbe.m \

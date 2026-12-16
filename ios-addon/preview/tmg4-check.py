@@ -70,7 +70,7 @@ HUB_PAGES={
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
- 'developer':[('Logs','日志',['glassesLog','sensorLog','flashDump']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters']),
+ 'developer':[('Logs','日志',['glassesLog','sensorLog','flashDump']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters','notifCounts']),
               ('Tests','测试',['testReplies','ttsTest','todoTest']),
               ('Labs','实验室',['batteryLab','testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
 # settings-unset: Settings with Custom model chosen and no endpoint (preview/Main.m), so Answer with says nothing answers.
@@ -179,7 +179,7 @@ INSTALLER={'flashcopy-installer-a':(('A','A'),None),'flashcopy-installer-b':(('B
     'flashcopy-older':(('Not read','未读取'),('Needs newer firmware','需要更新的固件')),
     'flashcopy-running':(('Not read','未读取'),('Not while the flash copy runs.','复制闪存期间不可用。')),
     'flashcopy-installing':(('Not read','未读取'),('Close RayNeo completely and open it again after the flash.','刷写完成后，请彻底关闭 RayNeo 再重新打开。'))}
-LOCALIZED_TITLE+=tuple(RUNTIME_BACKUP)+tuple(FLASH_COPY)+('push-diagnosticsRuntime',)
+LOCALIZED_TITLE+=tuple(RUNTIME_BACKUP)+tuple(FLASH_COPY)+('push-diagnosticsRuntime','push-notifCounts','push-notifCounts-saved')
 
 def han(s):return any('㐀'<=c<='鿿' for c in s)
 def matrix():
@@ -217,6 +217,22 @@ def check_flash_copy(screen,report,lang,stem):
     assert read['axLabel'].startswith(title) and read['enabled']==(not no) and (not no or no[i].rstrip('.。') in read['axLabel']+' '+read.get('axValue','')),'the row that reads the mark'+tag+': '+str(read)
     text=' '.join(r['axLabel']+' '+r['axValue'] for r in rows.values())+' '.join(s['footer'] for s in sections)
     assert 'flashDump.' not in text and (han(text) if i else not han(text)),'language'+tag
+# push-notifCounts-saved: what the preview's four made-up arrivals count (TIONotifReportPreviewFill): 1, 1, 7 and 40 s old.
+NOTIF_COUNTS={'push-notifCounts':{},'push-notifCounts-saved':{'total':'4','delayUnder2s':'2','delay2to5s':'0','delay5to30s':'1','delayOver30s':'1','delayUnknown':'0',
+    'bodyNearCap':'1','anyEmoji':'1','anyScript':'1','replacement':'0','repeatSameLink':'0','noName':'1','malformed':'0'}}
+def check_notif_counts(screen,report,lang,stem):
+    """Notification counts: no rows before the first arrival, then a value in every row and four latest lines without a title."""
+    tag=' in '+str(stem);zh=lang=='zh-Hans';sections=report['sections'];want=NOTIF_COUNTS[screen]
+    assert report['controllerClass']=='TIONotifReportPage','not the Notification counts page'+tag+': '+report['controllerClass']
+    if not want:assert not sections,'rows without an arrival'+tag;return
+    assert len(sections)==7,'five groups, the latest lines and Copy counts'+tag+': '+str(len(sections))
+    assert [r['id'] for r in sections[-2]['rows']]==['notif-counts-latest-'+str(n) for n in range(4)] and [r['id'] for r in sections[-1]['rows']]==['notif-counts-copy'],'latest lines and Copy counts'+tag
+    rows={r['id'][13:]:r for s in sections[:-2] for r in s['rows']}
+    assert all(r['title'] and r['status'] for r in rows.values()),'a row without its title or value'+tag
+    assert {k:rows[k]['status'] for k in want}==want,'counts'+tag+': '+str({k:rows[k]['status'] for k in want})
+    texts=[s['title'] for s in sections[:-1]]+[r['title'] for s in sections for r in s['rows']]
+    assert all(han(t)==zh for t in texts) and not any('notifCounts.' in t for t in texts),'language'+tag+': '+str([t for t in texts if han(t)!=zh])
+    assert not any('Example' in r['title'] for r in sections[-2]['rows']),'a notification title in the latest lines'+tag
 def check_table(screen,report,lang,stem,size):
     sections=report['sections'];text=' '.join([report['screen']]+[s['title'] for s in sections]+[str(r[k]) for s in sections for r in s['rows'] for k in ('title','status')])
     assert 'tmg4.' not in text,'untranslated key in '+str(stem)
@@ -1163,6 +1179,7 @@ def check(root,screens):
             if screen in TABLE_SCREENS:check_table(screen,report,lang,stem,size)
             if screen in RUNTIME_BACKUP:check_runtime_backup(screen,report,lang,stem)
             if screen in FLASH_COPY:check_flash_copy(screen,report,lang,stem)
+            if screen in NOTIF_COUNTS:check_notif_counts(screen,report,lang,stem)
             if screen=='editor-component':check_component(screen,report,lang,stem)
             if screen in LAYOUT_SCREENS:check_layout(screen,report,lang,stem,size)
             if screen in PANELS:check_panel(screen,report,lang,stem)
