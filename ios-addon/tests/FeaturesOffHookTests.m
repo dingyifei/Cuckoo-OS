@@ -255,8 +255,9 @@ int main(int argc,char **argv){@autoreleasepool{
   NSDictionary *formatOf=@{@"language":@(TIOFeature_glassesLanguage),@"menu":@(TIOFeature_menu),@"lock":@(TIOFeature_lock),@"battery":@(TIOFeature_battery),@"flash copy":@(TIOFeature_flashCopy),@"focus":@(TIOFeature_focus),@"music":@(TIOFeature_music),@"any-app music":@(TIOFeature_music),@"navigation":@(TIOFeature_navigation)};
   NSDictionary *eventOf=@{@"brightness":@(TIOFeature_display),@"display diagnostics":@(TIOFeature_display),@"a2ui":@(TIOFeature_cards),@"dashboard card":@(TIOFeature_cards),@"dashboard editor":@(TIOFeature_cards),@"apps":@(TIOFeature_apps),@"captions":@(TIOFeature_captions),@"to-do status":@(TIOFeature_todoList),@"sensor log":@(TIOFeature_sensorLog),@"clench event":@(TIOFeature_clench)};
   NSDictionary *callOf=@{@"a2ui call":@(TIOFeature_cards),@"crash record call":@(TIOFeature_crashRecord),@"sensor log call":@(TIOFeature_sensorLog),@"captions call":@(TIOFeature_captions),@"to-do list":@(TIOFeature_todoList)};
+  NSDictionary *alsoOf=@{@"language":@-1,@"menu":@-1,@"lock":@(TIOFeature_stayUnlocked),@"battery":@(TIOFeature_chargeLimit),@"flash copy":@-1,@"focus":@-1,@"music":@-1,@"any-app music":@-1,@"navigation":@-1};   // two rows have a name of their own and share a format
   for(Only=0;Only<TIOFeatureCount;Only++){
-   for(NSString *tag in formatOf){Receive(Message(15,tag));CHECK(ToDart.count==0);CHECK([Seen containsObject:tag]==([formatOf[tag]integerValue]==Only));}
+   for(NSString *tag in formatOf){Receive(Message(15,tag));CHECK(ToDart.count==0);CHECK([Seen containsObject:tag]==([formatOf[tag]integerValue]==Only||Only==[alsoOf[tag]integerValue]));}
    Receive(Message(15,@"diagnostics"));CHECK(ToDart.count==0&&[Seen containsObject:@"diagnostics"]);Receive(Message(15,@"display"));CHECK(ToDart.count==0);
    Receive(Message(20,@"stock"));CHECK(ToDart.count==1);for(NSString *who in eventOf)CHECK([Seen containsObject:who]==([eventOf[who]integerValue]==Only));
    StockCall(22);CHECK(ToPlugin.count==1);for(NSString *who in callOf)CHECK([Seen containsObject:who]==([callOf[who]integerValue]==Only));

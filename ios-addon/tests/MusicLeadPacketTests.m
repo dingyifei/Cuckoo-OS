@@ -15,7 +15,7 @@ static unsigned Checks,Failed;
 NSString *TIOProtocolDevice(void){return @"peer";}
 TIOProtocolLink TIOProtocolLinkState(void){return TIOProtocolLinkUp;}
 NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
-id TIOProtocolPlugin(void){return nil;}
+id TIOProtocolPlugin(TIOFeature feature){return nil;}
 void TDPDiagConfigure(NSURL *url){}
 void TDPDiagRecord(NSString *event,NSDictionary *numbers){}
 typedef struct{unsigned op;uint32_t sid,gen,seq;}Head;

@@ -45,7 +45,7 @@ int HookTestMain(int argc,char **argv);
 
 // ---- What the real parts link to beside the hook test's stand-ins ---------------------------------------------------------------
 NSUInteger TIOOTAFlashLinkChanges(void){return Drops;}
-static NSString *(^Gate)(NSString *);void TIOOTAFlashSetInstallerCheck(NSString *(^check)(NSString *)){Gate=[check copy];}
+static NSString *(^Refuses)(NSString *);void TIOOTAFlashSetInstallerCheck(NSString *(^check)(NSString *)){Refuses=[check copy];}
 void TIOMenuLayoutSetCapsSource(uint32_t(^caps)(void)){(void)caps;}
 void TIOMediaSetCapsSource(uint32_t(^caps)(double),BOOL(^refresh)(void)){(void)caps;(void)refresh;}
 void TIOLanguageFlagSync(void){}
@@ -105,7 +105,7 @@ int main(void){@autoreleasepool{
  class_addMethod(bridge,NSSelectorFromString(@"handleMethodCall:result:"),(IMP)Connection,"v@:@@");class_addMethod(engine,NSSelectorFromString(@"sendOnChannel:message:binaryReply:"),(IMP)EngineSend,"v@:@@@");
  objc_registerClassPair(bridge);objc_registerClassPair(engine);CHECK(TIOInstallGlassesChannelHook());Bridge=[bridge new];Engine=[engine new];
  Receive(LinkEvent(YES));StockCall(20);CHECK(Out.count==1&&!TIOProtocolDevice()&&[TIOProtocolConnectedDevice() isEqual:Peer]&&TIOProtocolLinkState()==TIOProtocolLinkUp&&!TIOProtocolPlugin(TIOFeature_flashCopy));   // connected, not known yet
- [Out removeAllObjects];[Kinds removeAllObjects];CHECK(Gate&&Gate(Peer));
+ [Out removeAllObjects];[Kinds removeAllObjects];CHECK(Refuses&&Refuses(Peer));
 
  // 1. No tap yet: nothing goes out, also when the page looks, and nothing that comes in is taken.
  TIOInstallerCheckLook();IgnoresAll(9,1);OthersGoOn();CHECK(Out.count==0&&TIOInstallerCheckStand()==TIOInstallerStandNotKnown);
@@ -125,15 +125,15 @@ int main(void){@autoreleasepool{
  TDDCommand record=Request(12);CHECK(record.region==TDD_REGION_NOR&&record.offset==0x180000&&record.length==512&&Out.count==13);
  Ignored(RecordFile(8,record.sequence,Peer));Ignored(RecordFile(9,record.sequence,@"glasses-2"));OthersGoOn();
  NSDictionary *own=RecordFile(9,record.sequence,Peer);Receive(own);Spin(0.05);
- CHECK(ToDart.count==0&&Seen.count==0&&!There(own)&&Out.count==14&&Request(13).op==TDD_OP_CANCEL&&TIOInstallerCheckStand()==TIOInstallerStandA&&!Gate(Peer)&&Gate(@"glasses-2"));
+ CHECK(ToDart.count==0&&Seen.count==0&&!There(own)&&Out.count==14&&Request(13).op==TDD_OP_CANCEL&&TIOInstallerCheckStand()==TIOInstallerStandA&&!Refuses(Peer)&&Refuses(@"glasses-2"));
 
  // 4. Over: the same session's late answers and its file again change nothing, and nothing more goes out by itself.
  IgnoresAll(9,record.sequence);IgnoresAll(9,Request(13).sequence);OthersGoOn();TIOInstallerCheckLook();Spin(1.2);CHECK(Out.count==14&&TIOInstallerCheckStand()==TIOInstallerStandA);
 
  // 5. The glasses go away in the middle of a second reading. The status is known, so it starts at once; its file comes too late.
  TIOInstallerCheckRead();CHECK(Out.count==15);for(NSUInteger i=14;i<=25;i++)Receive(AnswerTo(Request(i)));TDDCommand last=Request(25);CHECK(Out.count==26&&last.op==TDD_OP_SEGMENT);
- Receive(LinkEvent(NO));Spin(0.05);CHECK(ToDart.count==1&&!TIOInstallerMarkShared().reader.running&&Gate(Peer));
+ Receive(LinkEvent(NO));Spin(0.05);CHECK(ToDart.count==1&&!TIOInstallerMarkShared().reader.running&&Refuses(Peer));
  Receive(LinkEvent(YES));Spin(0.05);NSUInteger all=Out.count;for(NSUInteger i=26;i<all;i++)CHECK(Request(i).op==TDD_OP_CANCEL);
- IgnoresAll(9,last.sequence);TIOInstallerCheckLook();Spin(1.2);CHECK(Out.count==all&&Gate(Peer)&&TIOInstallerCopyNow()==TIOInstallerCopyNotRead);
+ IgnoresAll(9,last.sequence);TIOInstallerCheckLook();Spin(1.2);CHECK(Out.count==all&&Refuses(Peer)&&TIOInstallerCopyNow()==TIOInstallerCopyNotRead);
  printf("PASS: features off: one tap, the status question and 13 requests through the real hook; nothing else out, nothing else in (%u checks)\n",Checks);
 }return 0;}
