@@ -1,4 +1,4 @@
-// The real OTA wizard and gate on the full 1.0.21 host (tests/FullHostFixture.h), on the real
+// The real OTA wizard and gate on the full host (tests/FullHostFixture.h: 1.0.21 or 1.0.37), on the real
 // candidate files: the version read (kept until a disconnect call or a later reply replaces it), the
 // accepted versions, the folder check, Auto Update, the idle and health checks, one authorization,
 // the peer, every slice, and the stages that cannot be cancelled. No device I/O.
@@ -167,7 +167,7 @@ int main(int argc,char **argv){@autoreleasepool{
  ForeignRequests=@"0";Stopped(@"request",Prefix(@"ota.stop.request"));ForeignRequests=@0;
  // C40 stop 1: a foreign firmware package in the app's download folder.
  ForeignPackages(directory);
- // C40 stop 3 does not apply here: the full 1.0.21 host is known. (The unknown host is refused earlier, at the host check.)
+ // C40 stop 3 does not apply here: the full host is known. (The unknown host is refused earlier, at the host check.)
  assert([TIOOTAFlashStatus()[@"knownHost"] boolValue]);
  // One explicit confirmation boundary invokes the existing authorizer once.
  // Stage1 then makes the wizard's authorize action unavailable; no new UI or

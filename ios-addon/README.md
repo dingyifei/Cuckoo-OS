@@ -194,7 +194,7 @@ python3 test.py --firmware <the release's TMG ZIP> --stock-package <stock 1.0.6.
 - The gate passes `--layout-steps-done` (the `fw-layout` report: those steps are skipped here, with the reason) and `--tree-build` (the `fw-tree-pin` build). Without them, `test.py` runs those steps and builds the tree itself.
 - Logs and test binaries go to `build/tests`, or to `--out`, with `report.json` and `step-seconds.json`.
 
-The release groups are `pins`, `archive`, `directory`, `flash`, `flash-sequence-1021`, `flash-packages`, `feed`, `feed-restart`, `wizard`, `tmg4-wizard`, `ios1021-full-guard`, `ios1021-full-edge`, `phone-ota-gate` and `firmware-export`. `flash-sequence-1021` replays the request order recorded during the TMG12 flash of 2026-11-15, with TMG17's sizes. The lock page and its commands are in the `glasses-lock` group. The guard sweeps are compared with digests pinned in `test.py`.
+The release groups are `pins`, `archive`, `directory`, `flash`, `flash-sequence-1021`, `flash-sequence-1037`, `flash-packages`, `flash-packages-1037`, `feed`, `feed-restart`, `wizard`, `tmg4-wizard`, `tmg4-wizard-1037`, `ios1021-full-guard`, `ios1021-full-edge`, `ios1037-full-guard`, `ios1037-full-edge`, `phone-ota-gate` and `firmware-export`. `flash-sequence-1021` replays the request order recorded during the TMG12 flash of 2026-11-15, with TMG17's sizes. The lock page and its commands are in the `glasses-lock` group. The guard sweeps are compared with digests pinned in `test.py`.
 
 Run the packager tests with `node --test package.test.mjs`.
 

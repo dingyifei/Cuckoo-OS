@@ -1256,8 +1256,9 @@ __attribute__((constructor)) static void Load(void) {
             [loadInfo appendFormat:@"assistantAudio=%@\n",TIOAssistantAudioInstallState()];
             [loadInfo appendFormat:@"listHold=%@\n",TIOListHoldStatus()[@"started"]];
             [loadInfo appendFormat:@"hostProfile=%@; transportHook=%d; downloadOnlyGuard=%d; stockTraffic=%d\n%@\n",TIOHostProfile()?:@"none",TIOGlassesChannelHookInstalled(),TIOHostDownloadOnlyGuardActive(),TIOGlassesChannelStockTrafficSeen(),TIOOTADownloadOnlyGuardMarker];
-            // Full 1.0.21 host: every OTA frame goes through the flash gate; transfer frames need one authorization.
+            // Full host, 1.0.21 or 1.0.37: every OTA frame goes through the flash gate; transfer frames need one authorization.
             if(TIOOTAFullHost())[loadInfo appendFormat:@"fullHost=1\n%@\n",TIOOTAFullHostGuardMarker];
+            if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL])[loadInfo appendString:@"this build: RayNeo AI 1.0.37 with Cuckoo OS features off and the flash gate on; not download-only\n"];
             // The hook appends "stockTraffic=1; first stock call ..." to this file when a stock rayneonet call first passes it.
             // The image and the packager's marker should agree; say so when only one selects the download-only host.
             NSString *imageProfile=TIOHostProfileFor(MainImage(),NSBundle.mainBundle.infoDictionary),*markerProfile=NSBundle.mainBundle.infoDictionary[@"TIOHostProfile"];

@@ -432,7 +432,7 @@ cache_stage() {
 # The release groups of test.py: pins, archive, directory, gate, the recorded 1.0.21 flash sequence, feed, wizard and
 # full-host groups, compiled with the release's TIO_RELEASE define against its own ZIP and stock base.
 # flash-packages runs both packages of the release (TMG26 and stock 1.0.6.11) through the gate.
-RELEASE_GROUPS=pins,archive,directory,flash,flash-sequence-1021,flash-packages,feed,feed-restart,wizard,tmg4-wizard,ios1021-full-guard,ios1021-full-edge,phone-ota-gate,firmware-export
+RELEASE_GROUPS=pins,archive,directory,flash,flash-sequence-1021,flash-sequence-1037,flash-packages,flash-packages-1037,feed,feed-restart,wizard,tmg4-wizard,tmg4-wizard-1037,ios1021-full-guard,ios1021-full-edge,ios1037-full-guard,ios1037-full-edge,phone-ota-gate,firmware-export
 # One full test.py run for the first release (it includes every release group and the real 1.0.21 app's groups), then
 # the release groups alone for each other release, so no group runs twice for the same release. With one release
 # (C39) that is the full run only. test.py skips the layout steps fw-layout passed (--layout-steps-done) and reads the

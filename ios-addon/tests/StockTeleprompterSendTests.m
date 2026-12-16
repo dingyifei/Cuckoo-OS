@@ -425,12 +425,12 @@ int main(void){@autoreleasepool{
     NSString *home2=[base stringByAppendingPathComponent:NSUUID.UUID.UUIDString];Dir(home2);assert(realpath(home2.UTF8String,real));
     PureCases(@(real));
     EdgeCases(Home);
-    // 1.0.21 download-only host.
-    Host=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":@"1.0.21",@"CFBundleVersion":@"1",@"TIOHostProfile":@"ios1021-download"};
+    // The download-only host of the fixture's app version (1.0.21, or 1.0.37 with -DTFH_HOST_1037=1).
+    Host=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":TFH_VERSION,@"CFBundleVersion":TFH_BUILD,@"TIOHostProfile":TFH_DOWNLOAD_PROFILE};
     Image=FakeImage(TFH_UUID);
     HostCases(YES);TIOOTARecordTransportHookReady();HostCases(YES);
     BOOL flashBuild=TIOOTAFlashBuild(); // what test.py checks per flag set, as for ios1021-download-guard
-    // The full 1.0.21 host, at stage 0.
+    // The full host, at stage 0.
     Host=TFHFullInfo();
     NSString *sweep=[Bits copy];
     HostCases(NO);

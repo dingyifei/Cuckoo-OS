@@ -3,7 +3,7 @@
 // The exact full hosts: RayNeo AI 1.0.21/1 and 1.0.37/557, each with the packager's own TIOHostProfile marker.
 // On both, the two update addresses are patched and the local update server answers them. Matching this does NOT
 // allow a transfer by itself: TIOOTAFlashAuthorize also checks the pinned main image (TIOHostFullImageMatches) and
-// the other conditions, and it takes 1.0.21 only so far; see ExperimentalOTAFlash.m.
+// the other conditions; see ExperimentalOTAFlash.m.
 static inline BOOL TIOOTA1021HostMatches(NSDictionary *info) {
     return [info[@"CFBundleIdentifier"] isEqual:@"com.rayneo.venus.pub"] &&
         [info[@"CFBundleShortVersionString"] isEqual:@"1.0.21"] &&

@@ -6,8 +6,8 @@
 // The two known hosts: RayNeo AI 1.0.21/1 and 1.0.37/557. One image serves two profiles, told
 // apart only by the packager's Info.plist marker TIOHostProfile (both IPAs share the Runner UUID):
 //   "ios1021"           the full 1.0.21 build: features on, every TMG transfer frame through the flash gate;
-//   "ios1037"           the full 1.0.37 build: features off (TIOHostFeatureImageMatches is 1.0.21 only). It has no
-//                       flash gate yet, so TIOOTADownloadOnlyHost (ExperimentalOTAFlash.m) holds it as download-only;
+//   "ios1037"           the full 1.0.37 build: features off (TIOHostFeatureImageMatches is 1.0.21 only), every
+//                       transfer frame through the same flash gate;
 //   anything else, missing included: "ios1021-download" or "ios1037-download", the refusing download-only guard.
 // On a download-only profile the addon installs only the rayneonet channel hook,
 // which carries the OTA transfer guard. Exact version, build and UUID; no ranges.

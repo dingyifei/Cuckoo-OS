@@ -623,6 +623,8 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         adapted=out/name
         adapted.write_text('#import "tests/TMG4WizardHost.h"\n'+source)
         return adapted
+    # The wizard, the recorded sequence and the two packages run on each full host (tests/FullHostFixture.h): 1.0.21, and 1.0.37 with
+    # -DTFH_HOST_1037=1. Same sources, same files, same expected totals.
     flash_seams={
         '#include <TargetConditionals.h>':'#include <TargetConditionals.h>\n#undef TARGET_OS_IPHONE\n#define TARGET_OS_IPHONE 1',
         '#import "DisplayPhoneUI.h"':'BOOL TDPPhonePauseForOTA(void);',
@@ -630,72 +632,75 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         'NSProcessInfo.processInfo.systemUptime':'TMG4Now()',
         'NSBundle.mainBundle.infoDictionary':'TMG4HostInfo()',
         'NSUserDefaults.standardUserDefaults.dictionaryRepresentation':'TMG4Prefs()'}
-    seen.add('tmg4-wizard')
-    if selected('tmg4-wizard'):
-        # The full 1.0.21 host (tests/FullHostFixture.h): the main image seam as in the guard groups.
-        adapted=adapted_policy('tmg4-wizard-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
-        with collect('tmg4-wizard'):
-            built_wizard=run('tmg4-wizard-build',flags+[P/'tests/TMG4WizardTests.m',P/'OTAWizardModel.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-o',out/'tmg4-wizard'])
-            for version in release_versions:
-                then(built_wizard,'tmg4-wizard-'+version[len('Strix OS '):],[out/'tmg4-wizard',root/'candidate',root,version])
-    else:skip('tmg4-wizard',unselected('tmg4-wizard'))
+    for group,full_host in (('tmg4-wizard',()),('tmg4-wizard-1037',('-DTFH_HOST_1037=1',))):
+        seen.add(group)
+        if selected(group):
+            # The full host (tests/FullHostFixture.h): the main image seam as in the guard groups.
+            adapted=adapted_policy(group+'-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
+            with collect(group):
+                built_wizard=run(group+'-build',flags+[P/'tests/TMG4WizardTests.m',P/'OTAWizardModel.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1',*full_host,'-o',out/group])
+                for version in release_versions:
+                    then(built_wizard,group+'-'+version[len('Strix OS '):],[out/group,root/'candidate',root,version])
+        else:skip(group,unselected(group))
     # C40: whose call it is, through the real hook, gate, teleprompter hold and wire log: on the marked 1.0.37 host and on the 1.0.21 host.
     if selected('features-off-origin'):
         origin_policy=adapted_policy('features-off-origin-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
         catalyst_test('features-off-origin',['tests/FeaturesOffOriginTests.m','GlassesChannelHook.m','ProtocolContext.m','ListHold.m','ListHoldRules.m','WireLog.m','lock_codec.c','WireLogUI.m','DownloadOnlySafety.m','ExperimentalOTA.m','ExperimentalOTAGuard.m',origin_policy,'TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=[*release_define,'-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'],runs=[['1037'],['1021']],library='tests/StockReply.m')
     else:skip('features-off-origin',unselected('features-off-origin'))
     # The 1.0.21 flash sequence recorded on 2026-11-15 (tests/flash-sequence-1021.json), replayed through the
-    # same unchanged guard and gate on the full 1.0.21 host with the slices cut from this release's ZIP:
+    # same unchanged guard and gate on the full host with the slices cut from this release's ZIP:
     # every frame allowed, stage 2, 339 slices and 17,076,818 bytes; then each mutation in its own process
     # (stages 2 and 3 last until the app restarts), each refused.
-    seen.add('flash-sequence-1021')
-    if selected('flash-sequence-1021'):
-        adapted=adapted_policy('flash-sequence-1021-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
-        with collect('flash-sequence-1021','flash-sequence-1021: PASS (replay, 11 mutations, and the hook protection in a flash and a non-flash build)'):
-            built_sequence=run('flash-sequence-1021-build',flags+[P/'tests/FlashSequenceTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-o',out/'flash-sequence-1021'])
-            for mode in ('replay','no-auth','mode','version','manifest','early-slice','flip','unpinned','past-end','device','expired','second-start'):
-                def sequence_check(log,mode=mode):
-                    want='PASS flash sequence replay: ' if mode=='replay' else 'PASS flash sequence mutation '+mode+': refused'
-                    if want not in log or (mode=='replay' and 'stage 2 reached, 339 slices, 17076818 bytes' not in log):raise RuntimeError('flash-sequence-1021-'+mode+' did not report PASS')
-                then(built_sequence,'flash-sequence-1021-'+mode,[out/'flash-sequence-1021',root/'candidate',root,P/'tests/flash-sequence-1021.json',mode],sequence_check)
-            # The hook protection on its own refuses authorization: before the transport hook is ready, and in a
-            # build without TIO_OTA_FLASH_ENABLED (same sources, that one define left out).
-            built_noflash=run('flash-sequence-1021-noflash-build',flags+[P/'tests/FlashSequenceTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-o',out/'flash-sequence-1021-noflash'])
-            for binary,state,before in (('flash-sequence-1021','on',built_sequence),('flash-sequence-1021-noflash','off',built_noflash)):
-                def unprotected_check(log,binary=binary,state=state):
-                    if 'PASS flash sequence unprotected: authorization refused without the hook protection (flash build '+state+')' not in log:raise RuntimeError(binary+'-unprotected did not report PASS')
-                then(before,binary+'-unprotected',[out/binary,root/'candidate',root,P/'tests/flash-sequence-1021.json','unprotected'],unprotected_check)
-    else:skip('flash-sequence-1021',unselected('flash-sequence-1021'))
+    for group,full_host in (('flash-sequence-1021',()),('flash-sequence-1037',('-DTFH_HOST_1037=1',))):
+        seen.add(group)
+        if selected(group):
+            adapted=adapted_policy(group+'-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
+            with collect(group,group+': PASS (replay, 11 mutations, and the hook protection in a flash and a non-flash build)'):
+                built_sequence=run(group+'-build',flags+[P/'tests/FlashSequenceTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1',*full_host,'-o',out/group])
+                for mode in ('replay','no-auth','mode','version','manifest','early-slice','flip','unpinned','past-end','device','expired','second-start'):
+                    def sequence_check(log,mode=mode,group=group):
+                        want='PASS flash sequence replay: ' if mode=='replay' else 'PASS flash sequence mutation '+mode+': refused'
+                        if want not in log or (mode=='replay' and 'stage 2 reached, 339 slices, 17076818 bytes' not in log):raise RuntimeError(group+'-'+mode+' did not report PASS')
+                    then(built_sequence,group+'-'+mode,[out/group,root/'candidate',root,P/'tests/flash-sequence-1021.json',mode],sequence_check)
+                # The hook protection on its own refuses authorization: before the transport hook is ready, and in a
+                # build without TIO_OTA_FLASH_ENABLED (same sources, that one define left out).
+                built_noflash=run(group+'-noflash-build',flags+[P/'tests/FlashSequenceTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1',*full_host,'-o',out/(group+'-noflash')])
+                for binary,state,before in ((group,'on',built_sequence),(group+'-noflash','off',built_noflash)):
+                    def unprotected_check(log,binary=binary,state=state):
+                        if 'PASS flash sequence unprotected: authorization refused without the hook protection (flash build '+state+')' not in log:raise RuntimeError(binary+'-unprotected did not report PASS')
+                    then(before,binary+'-unprotected',[out/binary,root/'candidate',root,P/'tests/flash-sequence-1021.json','unprotected'],unprotected_check)
+        else:skip(group,unselected(group))
     # The two packages of the release (tests/FlashPackagesTests.m) through the same unchanged guard and gate with both
     # real ZIPs: the stock replay of the recorded sequence, cross refusals, sizes, selection changes, a fresh process,
     # and (with a test-only package table in a copy of ExperimentalOTA.m) the per-package version acceptance.
-    seen.add('flash-packages')
-    if selected('flash-packages'):
-        if not stock_label:raise RuntimeError('flash-packages: release '+args.release+' has no stock package')
-        # The stock slice totals, computed here from the stock ZIP in the recorded file order (not written out by hand).
-        fixture=json.loads((P/'tests/flash-sequence-1021.json').read_text());slice_bytes=fixture['sliceBytes']
-        with zipfile.ZipFile(stock_package) as z:sizes={i.filename:i.file_size for i in z.infolist()}
-        names=[s['name'] for s in fixture['steps'] if s.get('type')==7]
-        stock_slices=sum((sizes[n]+slice_bytes-1)//slice_bytes for n in names);stock_bytes=sum(sizes[n] for n in names)
-        say('flash-packages: stock slices in the recorded order: %d slices, %d bytes'%(stock_slices,stock_bytes))
-        adapted=adapted_policy('flash-packages-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
-        table=out/'flash-packages-ota.m'
-        source=(P/'ExperimentalOTA.m').read_text()
-        for old,new in {'static NSArray<NSDictionary *> *Packages(void){':'NSArray *TMG4TestPackages(NSArray *);\nstatic NSArray<NSDictionary *> *Packages(void){','packages=TIO_FW_PACKAGES;':'packages=TMG4TestPackages(TIO_FW_PACKAGES);'}.items():
-            assert source.count(old)==1,'package table seam changed: '+old
-            source=source.replace(old,new)
-        table.write_text(source)
-        with collect('flash-packages','flash-packages: PASS (stock replay %d slices %d bytes, cross refusals, sizes, selection changes, capture-time index check, fresh process, version per package)'%(stock_slices,stock_bytes)):
-            built_packages=run('flash-packages-build',flags+[P/'tests/FlashPackagesTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-o',out/'flash-packages'])
-            built_version=run('flash-packages-version-build',flags+[P/'tests/FlashPackagesTests.m',table,P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-DTIO_TEST_PACKAGE_TABLE=1','-o',out/'flash-packages-version'])
-            base=[root/'candidate',root/'stock-package',root,P/'tests/flash-sequence-1021.json']
-            for mode in ('fresh','stock-replay','tmg-stock-manifest','tmg-stock-slice','stock-tmg-manifest','stock-tmg-slice','size','select-stage1','select-stage2','select-stage3','index','version'):
-                binary='flash-packages-version' if mode=='version' else 'flash-packages'
-                def packages_check(log,mode=mode):
-                    if 'PASS flash packages '+mode not in log:raise RuntimeError('flash-packages-'+mode+' did not report PASS')
-                    if mode=='stock-replay' and ' %d slices, %d bytes'%(stock_slices,stock_bytes) not in log:raise RuntimeError('flash-packages-stock-replay: slice totals differ')
-                then(built_version if mode=='version' else built_packages,'flash-packages-'+mode,[out/binary,*base,mode]+([str(stock_slices),str(stock_bytes)] if mode=='stock-replay' else []),packages_check)
-    else:skip('flash-packages',unselected('flash-packages'))
+    for group,full_host in (('flash-packages',()),('flash-packages-1037',('-DTFH_HOST_1037=1',))):
+        seen.add(group)
+        if selected(group):
+            if not stock_label:raise RuntimeError(group+': release '+args.release+' has no stock package')
+            # The stock slice totals, computed here from the stock ZIP in the recorded file order (not written out by hand).
+            fixture=json.loads((P/'tests/flash-sequence-1021.json').read_text());slice_bytes=fixture['sliceBytes']
+            with zipfile.ZipFile(stock_package) as z:sizes={i.filename:i.file_size for i in z.infolist()}
+            names=[s['name'] for s in fixture['steps'] if s.get('type')==7]
+            stock_slices=sum((sizes[n]+slice_bytes-1)//slice_bytes for n in names);stock_bytes=sum(sizes[n] for n in names)
+            say(group+': stock slices in the recorded order: %d slices, %d bytes'%(stock_slices,stock_bytes))
+            adapted=adapted_policy(group+'-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
+            table=out/(group+'-ota.m')
+            source=(P/'ExperimentalOTA.m').read_text()
+            for old,new in {'static NSArray<NSDictionary *> *Packages(void){':'NSArray *TMG4TestPackages(NSArray *);\nstatic NSArray<NSDictionary *> *Packages(void){','packages=TIO_FW_PACKAGES;':'packages=TMG4TestPackages(TIO_FW_PACKAGES);'}.items():
+                assert source.count(old)==1,'package table seam changed: '+old
+                source=source.replace(old,new)
+            table.write_text(source)
+            with collect(group,group+': PASS (stock replay %d slices %d bytes, cross refusals, sizes, selection changes, capture-time index check, fresh process, version per package)'%(stock_slices,stock_bytes)):
+                built_packages=run(group+'-build',flags+[P/'tests/FlashPackagesTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1',*full_host,'-o',out/group])
+                built_version=run(group+'-version-build',flags+[P/'tests/FlashPackagesTests.m',table,P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1',*full_host,'-DTIO_TEST_PACKAGE_TABLE=1','-o',out/(group+'-version')])
+                base=[root/'candidate',root/'stock-package',root,P/'tests/flash-sequence-1021.json']
+                for mode in ('fresh','stock-replay','tmg-stock-manifest','tmg-stock-slice','stock-tmg-manifest','stock-tmg-slice','size','select-stage1','select-stage2','select-stage3','index','version'):
+                    binary=group+'-version' if mode=='version' else group
+                    def packages_check(log,mode=mode,group=group):
+                        if 'PASS flash packages '+mode not in log:raise RuntimeError(group+'-'+mode+' did not report PASS')
+                        if mode=='stock-replay' and ' %d slices, %d bytes'%(stock_slices,stock_bytes) not in log:raise RuntimeError(group+'-stock-replay: slice totals differ')
+                    then(built_version if mode=='version' else built_packages,group+'-'+mode,[out/binary,*base,mode]+([str(stock_slices),str(stock_bytes)] if mode=='stock-replay' else []),packages_check)
+        else:skip(group,unselected(group))
     # The guard groups: the same unchanged flash policy and feed with fake host info. G1: the refusal
     # must not depend on build flags. Each test is built in every flag set below; every build must print
     # the same sweep, and that sweep must equal the group's pinned digest.
@@ -757,8 +762,8 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     if selected('ios1021-download-guard'):
         with collect('ios1021-download-guard'):guard_group('ios1021-download-guard',[],GUARD_SWEEPS['download-only'])
     else:skip('ios1021-download-guard',unselected('ios1021-download-guard'))
-    # RayNeo AI 1.0.37/557: the same refusal, the same pinned sweep. The group also holds the full 1.0.37 marker to it:
-    # until that host has its own flash gate, a marked build is download-only too.
+    # RayNeo AI 1.0.37/557: the same refusal, the same pinned sweep. With the marker ios1037 it is a
+    # full host (ios1037-full-guard); with the other host's marker it stays download-only.
     seen.add('ios1037-download-guard')
     if selected('ios1037-download-guard'):
         with collect('ios1037-download-guard'):guard_group('ios1037-download-guard',[],GUARD_SWEEPS['download-only'],host_name='1.0.37',host_defines=('-DTDH_HOST_1037=1',))
@@ -770,20 +775,26 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         stage_seam={'static NSUInteger GateStage(void){return ':'NSUInteger TMG4StageOverride(void);\nstatic NSUInteger GateStage(void){if(TMG4StageOverride()!=NSUIntegerMax)return TMG4StageOverride();return '}
         with collect('stock-teleprompter'):guard_group('stock-teleprompter',[],GUARD_SWEEPS['stock-teleprompter'],'tests/StockTeleprompterSendTests.m',stage_seam,host_name=None)
     else:skip('stock-teleprompter',unselected('stock-teleprompter'))
-    # Full 1.0.21 host (ios1021, C20 onward): every business-9 frame goes through the one flash gate in every
-    # flag set, and at stage 0 its sweep is one pinned digest. With --app1021 the guard test checks the real
-    # Runner too. The edge test covers profile marker near misses, raw-JSON size queries, frame, payload and
+    seen.add('stock-teleprompter-1037')
+    if selected('stock-teleprompter-1037'):
+        stage_seam={'static NSUInteger GateStage(void){return ':'NSUInteger TMG4StageOverride(void);\nstatic NSUInteger GateStage(void){if(TMG4StageOverride()!=NSUIntegerMax)return TMG4StageOverride();return '}
+        with collect('stock-teleprompter-1037'):guard_group('stock-teleprompter-1037',[],GUARD_SWEEPS['stock-teleprompter'],'tests/StockTeleprompterSendTests.m',stage_seam,host_name=None,host_defines=('-DTFH_HOST_1037=1',))
+    else:skip('stock-teleprompter-1037',unselected('stock-teleprompter-1037'))
+    # Full hosts (ios1021, C20 onward; ios1037, C40, against the same two pins): every business-9 frame goes through the one flash gate in every
+    # flag set, and at stage 0 its sweep is one pinned digest. With --app1021 and --app1037 the guard test
+    # checks the real Runner too. The edge test covers profile marker near misses, raw-JSON size queries, frame, payload and
     # businessId shapes, and a record left by the retired arm step; known gaps print as XFAIL and abort as
     # XPASS once fixed. The authorized gate is run by tmg4-wizard and flash-sequence-1021.
     # The full-guard test also starts the feed as on the phone and checks that the C40 stops refuse the download
     # window (TIOBeginExperimentalOTAPreparation): its feed gets the route file check, port 0 and the home folder as seams.
     preparation_seams={'TIOOTARouteFileMatches(file,profile)':'TMG4RouteFileMatches(file,profile)','startOnPort:18794':'startOnPort:0','NSHomeDirectory()':'TMG4Home()'}
-    for name,test_file,real,want,feed_seams in (('ios1021-full-guard','tests/FullHostGuardTests.m',True,'full-guard',preparation_seams),('ios1021-full-edge','tests/FullHostEdgeTests.m',False,'full-edge',None)):
-        seen.add(name)
-        if selected(name):
-            full_flash={config:'-DTIO_OTA_FLASH_ENABLED=1' in defines for config,(defines,_s,_f) in guard_configs.items()}
-            with collect(name):guard_group(name,[args.app1021/'Runner',args.app1021/'Info.plist'] if real and args.app1021 else [],GUARD_SWEEPS[want],test_file,None,full_flash,feed_seams=feed_seams)
-        else:skip(name,unselected(name))
+    for profile,app,full_host in (('ios1021',args.app1021,()),('ios1037',args.app1037,('-DTFH_HOST_1037=1',))):
+        for name,test_file,real,want,feed_seams in ((profile+'-full-guard','tests/FullHostGuardTests.m',True,'full-guard',preparation_seams),(profile+'-full-edge','tests/FullHostEdgeTests.m',False,'full-edge',None)):
+            seen.add(name)
+            if selected(name):
+                full_flash={config:'-DTIO_OTA_FLASH_ENABLED=1' in defines for config,(defines,_s,_f) in guard_configs.items()}
+                with collect(name):guard_group(name,[app/'Runner',app/'Info.plist'] if real and app else [],GUARD_SWEEPS[want],test_file,None,full_flash,host_name='1.0.'+profile[5:],host_defines=full_host,feed_seams=feed_seams)
+            else:skip(name,unselected(name))
     # The stock host apps whose identity test.py pins, one row per stock app: the values package.mjs HOST_PROFILES,
     # patch-route.mjs ROUTE_PROFILES, HostCompatibility.h and host-compatibility.mjs hold, which the host groups below
     # compare against both the real app and those files. package.mjs has no 1.0.37 row yet ('packager':False): nothing is

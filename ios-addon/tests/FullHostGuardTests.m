@@ -1,4 +1,4 @@
-// Full 1.0.21/1 host (profile ios1021; tests/FullHostFixture.h): every business-9 frame goes through
+// Full host (1.0.21/1, profile ios1021; with -DTFH_HOST_1037=1 1.0.37/557, profile ios1037; tests/FullHostFixture.h): every business-9 frame goes through
 // the one flash gate, which at stage 0 passes only the empty reads 1, 2, 11 and the exact size query.
 // Runs the unchanged phone policy (ExperimentalOTAFlash.m / ExperimentalOTAFeed.m, adapted by test.py
 // exactly like ios1021-download-guard) against full-profile host info. No device, network or signing.
@@ -234,12 +234,12 @@ int main(int argc,char **argv){@autoreleasepool{
         NSData *runner=[NSData dataWithContentsOfFile:@(argv[1]) options:NSDataReadingMappedIfSafe error:nil];assert(runner.length>4096);
         const struct mach_header *h=runner.bytes;
         // The stock plist is the download-only profile; the packager's profile marker makes it the full one.
-        assert([TIOHostProfileFor(h,real) isEqual:@"ios1021-download"]);
+        assert([TIOHostProfileFor(h,real) isEqual:TFH_DOWNLOAD_PROFILE]);
         // Near-miss and retired markers leave it download-only.
         real[@"TIOHostProfile"]=TFH_NEAR_PROFILE;
-        assert([TIOHostProfileFor(h,real) isEqual:@"ios1021-download"]);assert(!TIOHostFullImageMatches(h,real));
+        assert([TIOHostProfileFor(h,real) isEqual:TFH_DOWNLOAD_PROFILE]);assert(!TIOHostFullImageMatches(h,real));
         real[@"TIOHostProfile"]=@"ios1011";
-        assert([TIOHostProfileFor(h,real) isEqual:@"ios1021-download"]);assert(!TIOHostFullImageMatches(h,real));
+        assert([TIOHostProfileFor(h,real) isEqual:TFH_DOWNLOAD_PROFILE]);assert(!TIOHostFullImageMatches(h,real));
         real[@"TIOHostProfile"]=TFH_PROFILE;
         assert([TIOHostProfileFor(h,real) isEqual:TFH_PROFILE]);assert(TIOHostFullImageMatches(h,real));
         full=real;Image=h;
@@ -264,7 +264,7 @@ int main(int argc,char **argv){@autoreleasepool{
     // Near-miss full hosts (this profile marker with another build, bundle or app version, or on another
     // image): the same gate at stage 0, the same sweep, and authorization refused at the host check.
     const struct mach_header *pinned=Image;
-    for(NSArray *kv in @[@[@"CFBundleVersion",TFH_NEXT_BUILD],@[@"CFBundleShortVersionString",TFH_NEAR_VERSION],@[@"CFBundleIdentifier",@"com.rayneo.venus"],@[@"CFBundleVersion",@1]]){
+    for(NSArray *kv in @[@[@"CFBundleVersion",TFH_NEXT_BUILD],@[@"CFBundleShortVersionString",TFH_NEAR_VERSION],@[@"CFBundleIdentifier",@"com.rayneo.venus"],@[@"CFBundleVersion",@(TFH_BUILD.integerValue)]]){
         NSMutableDictionary *m=[full mutableCopy];m[kv[0]]=kv[1];Host=m;
         assert(TIOOTAFullHost()&&!TFH_HOST_MATCHES(Host));Quick();assert([Sweep() isEqual:sweep]);AuthorizeRefused(NotHost);
     }
@@ -273,10 +273,11 @@ int main(int argc,char **argv){@autoreleasepool{
     Image=NULL;assert(TIOOTAFullHost());Quick();AuthorizeRefused(NotHost);
     Image=pinned;
     // The marker-less image is the download-only host (so is this image with a near-miss profile
-    // marker): only the version query passes.
+    // marker, or with the other full host's): only the version query passes.
     NSMutableDictionary *unmarked=[full mutableCopy];[unmarked removeObjectForKey:@"TIOHostProfile"];
-    for(NSDictionary *h in @[unmarked,({NSMutableDictionary *m=[full mutableCopy];m[@"TIOHostProfile"]=@"ios1021-download";m;}),
-        ({NSMutableDictionary *m=[unmarked mutableCopy];m[@"TIOHostProfile"]=TFH_NEAR_PROFILE;m;})]){
+    for(NSDictionary *h in @[unmarked,({NSMutableDictionary *m=[full mutableCopy];m[@"TIOHostProfile"]=TFH_DOWNLOAD_PROFILE;m;}),
+        ({NSMutableDictionary *m=[unmarked mutableCopy];m[@"TIOHostProfile"]=TFH_NEAR_PROFILE;m;}),
+        ({NSMutableDictionary *m=[unmarked mutableCopy];m[@"TIOHostProfile"]=TFH_OTHER_PROFILE;m;})]){
         Host=h;assert(TIOOTADownloadOnlyHost()&&!TIOOTAFullHost());
         assert(Allowed(Frame(1,nil,nil),@"fixture-peer"));assert(!Allowed(Frame(2,nil,nil),@"fixture-peer"));assert(!Allowed(Frame(3,@{@"OtaSize":@(TIO_FW_ZIP_BYTES)},nil),@"fixture-peer"));
         for(NSNumber *mode in @[@1,@2,@3,@4])assert(!Allowed(Frame(4,@{@"Mode":mode},nil),@"fixture-peer"));

@@ -1,5 +1,5 @@
 // The two packages of one release (TMG26 first, stock 1.0.6.11 second) through the real guard and gate
-// (ExperimentalOTAFlash.m, adapted by test.py like flash-sequence-1021) on the full 1.0.21 host
+// (ExperimentalOTAFlash.m, adapted by test.py like flash-sequence-1021) on the full host (tests/FullHostFixture.h: 1.0.21 or 1.0.37)
 // (tests/FullHostFixture.h), with both real release ZIPs unzipped by test.py. One run per mode, because stages 2
 // and 3 last until the process ends:
 //   fresh                  a new process selects TMG26, the first package;

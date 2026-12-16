@@ -71,7 +71,7 @@ FOUNDATION_EXPORT NSString *TIOAutoUpdateReadingName(TIOAutoUpdateReading state)
 // The panel never writes the host's preferences; it only reads them.
 FOUNDATION_EXPORT NSDictionary *TIOFirmwareExportSafetyModel(NSString *_Nullable profile, BOOL hookInstalled, BOOL transportHookReady, BOOL stockTrafficSeen, NSDictionary *_Nullable preferences);
 
-// The same panel model on the full 1.0.21 host (ios1021), where the guard is the
+// The same panel model on a full host (ios1021 or ios1037), where the guard is the
 // flash gate rather than the download-only refusal. guardActive is gateReady (the
 // transport hook ready on the full host).
 //   "ok"     no flash authorization open and a stock rayneonet call has passed the hook in

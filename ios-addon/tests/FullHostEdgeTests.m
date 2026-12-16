@@ -1,4 +1,4 @@
-// Edge cases for the full 1.0.21/1 host (profile ios1021, C20 onward; tests/FullHostFixture.h)
+// Edge cases for the full host (1.0.21/1, profile ios1021; with -DTFH_HOST_1037=1 1.0.37/557, profile ios1037; tests/FullHostFixture.h)
 // that tests/FullHostGuardTests.m does not already cover: the profile marker's near
 // misses, raw-JSON size queries, frame and payload shapes, businessId types, and a record
 // left by the retired arm step. Runs the unchanged phone policy (ExperimentalOTAFlash.m,
@@ -102,13 +102,13 @@ static NSString *Show(id v){
     return [[s stringByReplacingOccurrencesOfString:@"\n" withString:@"\\n"] stringByReplacingOccurrencesOfString:@"\0" withString:@"\\0"];
 }
 
-// --- Profile: this host's profile ("ios1021") only for the pinned image AND the exact NSString marker.
+// --- Profile: this host's profile only for the pinned image AND the exact NSString marker.
 static void ProfileCases(void){
     NSArray *misses=TFHMarkerMisses();
     for(id marker in misses){
         Host=With(Full,@"TIOHostProfile",marker);Image=Pinned;
         NSString *n=[NSString stringWithFormat:@"marker %@",Show(marker)];
-        Check("profile",[n stringByAppendingString:@" -> ios1021-download"],[TIOHostProfileFor(Image,Host) isEqual:@"ios1021-download"],YES);
+        Check("profile",[n stringByAppendingString:@" -> " TFH_DOWNLOAD_PROFILE],[TIOHostProfileFor(Image,Host) isEqual:TFH_DOWNLOAD_PROFILE],YES);
         Check("profile",[n stringByAppendingString:@" not an OTA host"],TIOOTAHostProfile(Host)!=nil,NO);
         Check("profile",[n stringByAppendingString:@" download-only guard"],TIOOTADownloadOnlyHost(),YES);
         Check("profile",[n stringByAppendingString:@" not the full host"],TIOOTAFullHost(),NO);

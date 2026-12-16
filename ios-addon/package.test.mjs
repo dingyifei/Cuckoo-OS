@@ -68,7 +68,7 @@ test('phone gates require exact host, healthy source and inspected new offsets',
  assert.match(snapshot,/if\(!full\)return !TIOOTAIsEmptyVersionQuery\(data\);\n\s*return !\[Current\(\) allows:data device:args\[@"deviceId"\] uptime:NSProcessInfo\.processInfo\.systemUptime\];/);
  // No per-frame host check: the exact host and its pinned image are checked once, first thing in TIOOTAFlashAuthorize.
  assert.doesNotMatch(snapshot,/TIOOTA1021HostMatches|TIOHostFullImageMatches|TIOOTAHostMatches/);
- assert.match(s,/BOOL TIOOTAFlashAuthorize\(NSError \*\*error\)\{\n[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if\(!TIOOTA1021HostMatches\(info\)\|\|!TIOHostFullImageMatches\(TIOHostMainImage\(\),info\)\)\{Error\(error,TIOText\(@"ota\.authorize\.host"\)\);return NO;\}/);
+ assert.match(s,/BOOL TIOOTAFlashAuthorize\(NSError \*\*error\)\{\n[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if\(!TIOOTAHostMatches\(info\)\|\|!TIOHostFullImageMatches\(TIOHostMainImage\(\),info\)\)\{Error\(error,TIOText\(@"ota\.authorize\.host"\)\);return NO;\}/);
  // No arm step, no routing marker and no raw-JSON key check remain.
  assert.doesNotMatch(s,/FlashArm|Disarm|ArmRequired|QueryRouting|ROUTING_MARKER|RawJSON/);
  assert.doesNotMatch(fs.readFileSync(new URL('./OTAHost.h',import.meta.url),'utf8'),/QueryRouting|ROUTING_MARKER|ArmHost/);
@@ -271,7 +271,7 @@ test('host profile table: the two 1.0.21 rows only; ios1021-download has no rout
 });
 // Features run on the full 1.0.21 host only. The full-host check also knows 1.0.37 (for the OTA feed and the flash
 // authorization), so no feature file may ask it.
-test('feature code asks the feature host check, never the full-host check; the full 1.0.37 host is held as download-only',()=>{
+test('feature code asks the feature host check, never the full-host check; the full 1.0.37 host takes the one flash gate, without features',()=>{
  const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8');
  const version=src('Addon.m').match(/static BOOL VersionMatches\(void\) \{([\s\S]*?)\n\}/);assert.ok(version);
  assert.match(version[1],/return TIOHostFeatureImageMatches\(MainImage\(\),NSBundle\.mainBundle\.infoDictionary\);/);
@@ -282,9 +282,12 @@ test('feature code asks the feature host check, never the full-host check; the f
  assert.deepEqual(users.sort(),['ExperimentalOTAFeed.m','ExperimentalOTAFlash.m']);
  const header=src('HostCompatibility.h'),feature=header.slice(header.indexOf('static inline NSString *TIOHostFeatureExpectedUUID('),header.indexOf('static inline BOOL TIOHostDownloadOnlyImageMatches('));
  assert.ok(feature.length>0);assert.doesNotMatch(feature,/1037|TIOHostFull/);
- // Until the 1.0.37 flash gate lands: the refusal covers its image and its marker, and authorization knows 1.0.21 only.
- const flash=src('ExperimentalOTAFlash.m'),held=flash.slice(flash.indexOf('BOOL TIOOTADownloadOnlyHost(void){'),flash.indexOf('static BOOL DownloadOnlyBlock('));
- assert.match(held,/if\(\[profile isEqual:TIO_HOST_PROFILE_1037_FULL\]\|\|\[marker isEqual:TIO_HOST_PROFILE_1037_FULL\]\)return YES;/);
+ // The marked 1.0.37 host takes the one flash gate: download-only is decided by the download-only profiles alone, and first.
+ const flash=src('ExperimentalOTAFlash.m'),refusing=flash.slice(flash.indexOf('BOOL TIOOTADownloadOnlyHost(void){'),flash.indexOf('static BOOL DownloadOnlyBlock('));
+ assert.match(refusing,/return TIOHostProfileIsDownloadOnly\(profile\)\|\|TIOHostProfileIsDownloadOnly\(marker\);/);assert.doesNotMatch(refusing,/_FULL/);
+ const fullHost=flash.slice(flash.indexOf('BOOL TIOOTAFullHost(void){'),flash.indexOf('BOOL TIOOTARayNeoHost(void)'));
+ assert.match(src('Addon.m'),/if\(\[TIOHostProfile\(\) isEqual:TIO_HOST_PROFILE_1037_FULL\]\)\[loadInfo appendString:@"this build: RayNeo AI 1\.0\.37 with Cuckoo OS features off and the flash gate on; not download-only\\n"\];/); // the load file
+ assert.match(fullHost,/^BOOL TIOOTAFullHost\(void\)\{\n    if\(TIOOTADownloadOnlyHost\(\)\)return NO;\n/);assert.match(fullHost,/@\[TIO_HOST_PROFILE_1021_FULL,TIO_HOST_PROFILE_1037_FULL\]/);
  assert.match(flash,/BOOL TIOOTAFlashProtected\(void\)\{[\s\S]{0,400}?if\(TIOOTADownloadOnlyHost\(\)\)return NO;/);
 });
 test('download-only options take no firmware, candidate flag, release or product',()=>{
@@ -405,8 +408,8 @@ test('wrappers: --host is required and is 1021 or 1021-full; --host 1021 package
 test('full host: the export panel passes the hook state and stock traffic to the guard row model',()=>{
  const ui=fs.readFileSync(new URL('./FirmwareExportUI.m',import.meta.url),'utf8');
  const model=ui.slice(ui.indexOf('static NSDictionary *SafetyModel(void){'),ui.indexOf('NSString *TIOFirmwareExportHubStatus(void){'));
- const full=model.slice(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1021_FULL]){'),model.indexOf('\n    }\n'));
- assert.ok(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1021_FULL]){')>0);
+ const full=model.slice(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1021_FULL]||[TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){'),model.indexOf('\n    }\n'));
+ assert.ok(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1021_FULL]||[TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){')>0);
  assert.equal([...model.matchAll(/TIOFirmwareExportSafetyModelFull\(/g)].length,1);
  assert.match(full,/return TIOFirmwareExportSafetyModelFull\(TIOGlassesChannelHookInstalled\(\)&&\[TIOOTAGuardStatus\(\)\[@"transportHookReady"\] boolValue\]&&TIOOTAFullHost\(\),\s*TIOGlassesChannelStockTrafficSeen\(\),\[TIOOTAFlashStatus\(\)\[@"authorized"\] boolValue\],NSUserDefaults\.standardUserDefaults\.dictionaryRepresentation\);/);
  assert.match(fs.readFileSync(new URL('./DownloadOnlySafety.h',import.meta.url),'utf8'),/TIOFirmwareExportSafetyModelFull\(BOOL gateReady, BOOL stockTrafficSeen, BOOL authorized, NSDictionary \*_Nullable preferences\);/);
@@ -708,7 +711,7 @@ test('download-only refusal comes first in TIOOTAFlashBlockCall and depends on n
  for(const f of ['static void ObserveDisconnect(','static BOOL Business9Call(','BOOL TIOOTAFullHost(void){']){const fn=flash.slice(flash.indexOf(f),flash.indexOf('\n}\n',flash.indexOf(f)));assert.ok(fn.length>0,f);assert.doesNotMatch(fn,/#if|TIO_[A-Z_]+_ENABLED|TIO_DISPLAY_|TIOOTAFlashBuild/);}
  assert.match(flash,/\nBOOL TIOOTAFlashBlockCall\(id call\)\{return TIOOTAFlashBlockCallSnapshot\(call,NULL\);\}\n/);
  assert.match(flash,/\nBOOL TIOOTADownloadOnlyBlockCall\(id call\)\{return DownloadOnlyBlock\(call,NULL\);\}\n/);
- const pure=flash.slice(flash.indexOf('NSString *const TIOOTADownloadOnlyGuardMarker'),flash.indexOf('// Full 1.0.21 host (profile ios1021)'));
+ const pure=flash.slice(flash.indexOf('NSString *const TIOOTADownloadOnlyGuardMarker'),flash.indexOf('// Full host (profile ios1021 on 1.0.21/1'));
  assert.ok(pure.length>0);assert.doesNotMatch(pure,/#if|TIO_[A-Z_]+_ENABLED|TIO_DISPLAY_|TIOOTAFlashBuild|ScopedFileSenders/);
  assert.ok(pure.includes(packaging.DOWNLOAD_ONLY_GUARD_MARKER));
  // The full-host region compiles in every build: no preprocessor branch, and it carries the packager's marker.

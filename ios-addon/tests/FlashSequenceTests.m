@@ -1,6 +1,6 @@
 // Replays the flash sequence recorded on 2026-11-15 with RayNeo AI 1.0.21 (1) (tests/flash-sequence-1021.json)
 // through the real guard and gate (ExperimentalOTAFlash.m, adapted by test.py like tmg4-wizard) on the full
-// 1.0.21 host (tests/FullHostFixture.h). The slices are cut from the release's unzipped --firmware ZIP, so the
+// 1.0.21 host, or with -DTFH_HOST_1037=1 the full 1.0.37 host (tests/FullHostFixture.h). The slices are cut from the release's unzipped --firmware ZIP, so the
 // fixture holds no payload bytes. One run per mode, because stages 2 and 3 last until the process ends:
 //   replay        every tx frame allowed, stage 2 reached, 339 slices and 17,076,818 bytes;
 //   no-auth       a transfer frame with no authorization;
@@ -85,7 +85,7 @@ int main(int argc,char **argv){@autoreleasepool{
     Host=TFHFullInfo();Image=FakeImage(TFH_UUID);Prefs=@{@"fixture_ota_firmware_auto_update":@NO};
     if([mode isEqual:@"unprotected"]){
         NSString *unprotected=TIOText(@"没有试刷构建与发送保护；未开放。");NSError *e=nil;
-        assert(TIOOTAFullHost()&&TIOOTA1021HostMatches(Host)&&TIOHostFullImageMatches(Image,Host)&&TIOOTAAutoUpdateDisabled(Prefs));
+        assert(TIOOTAFullHost()&&TFH_HOST_MATCHES(Host)&&TIOHostFullImageMatches(Image,Host)&&TIOOTAAutoUpdateDisabled(Prefs));
         NSDictionary *read=nil;for(NSDictionary *s in steps)if([s[@"d"] isEqual:@"rx"]&&[s[@"type"] isEqual:@1]){read=s[@"json"];break;}
         assert([read isKindOfClass:NSDictionary.class]);Receive(Frame(1,read,nil));
         if(TIOOTAFlashBuild()){

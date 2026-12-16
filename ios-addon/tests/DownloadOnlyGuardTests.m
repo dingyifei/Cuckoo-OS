@@ -11,6 +11,9 @@
 #import "TMG4WizardHost.h"
 #import "HostCompatibility.h"
 #import "OTAHost.h"
+#if TDH_HOST_1037
+#define TFH_HOST_1037 1 // the full host of the same app version, for the control at the end
+#endif
 #import "FullHostFixture.h"
 #import "ExperimentalOTAFlash.h"
 #import "ExperimentalOTAFeed.h"
@@ -223,20 +226,14 @@ int main(int argc,char **argv){@autoreleasepool{
     Image=pinned;OnlyVersionQueryPasses();assert([Sweep() isEqual:sweep]);Host=d;
     assert(!Allowed(Frame(4,@{@"Mode":@4},nil),@"fixture-peer"));OnlyVersionQueryPasses();
     AutoUpdateAgrees();
-#if TDH_HOST_1037
-    // HOLD: the full 1.0.37 marker selects the same refusal until the 1.0.37 flash gate is written, on the pinned image
-    // and on an unknown one, with every other condition in place. So does the other host's marker on this image.
-    for(NSString *marker in @[@"ios1037",@"ios1021"])for(NSNumber *known in @[@YES,@NO]){
-        if(!known.boolValue&&[marker isEqual:@"ios1021"])continue; // that marker alone is the 1.0.21 gate's sign
-        NSMutableDictionary *m=[d mutableCopy];m[@"TIOHostProfile"]=marker;Host=m;Image=known.boolValue?pinned:FakeImage(@"00000000-0000-0000-0000-000000000001");
-        // The marked build is an OTA host by name (its update addresses are ours), and still nothing is let through.
-        assert(TIOOTAHostMatches(Host)==[marker isEqual:@"ios1037"]);
-        assert(!TIOOTAFullHost()&&!TIOOTAFlashProtected());OnlyVersionQueryPasses();assert([Sweep() isEqual:sweep]);Refused();
+    // The other host's full marker on this image selects the same refusal, with every other condition in place. (This
+    // host's own full marker is the control below; on an image nobody knows, a full marker alone takes the full host's gate.)
+    {
+        NSMutableDictionary *m=[d mutableCopy];m[@"TIOHostProfile"]=TFH_OTHER_PROFILE;Host=m;Image=pinned;
+        assert(!TIOOTAHostMatches(Host)&&!TIOOTAFullHost()&&!TIOOTAFlashProtected());OnlyVersionQueryPasses();assert([Sweep() isEqual:sweep]);Refused();
         assert(!TIOHostFeatureImageMatches(Image,Host)&&!TIOHostFeatureExpectedUUID(Host));
-        NSError *held=nil;assert(!TIOBeginExperimentalOTAPreparation(&held)&&held);
+        NSError *e2=nil;assert(!TIOBeginExperimentalOTAPreparation(&e2)&&e2);
     }
-    Image=FakeImage(TFH_UUID); // the control below is the full 1.0.21 host
-#endif
     // Control: the harness does discriminate. The full host's markers on the same image select the
     // full host's flash gate at stage 0, not the download-only refusal: in every flag set the empty reads 1, 2
     // and 11 pass as well (no frame here carries the exact size query), so the sweep differs.

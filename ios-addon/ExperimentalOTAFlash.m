@@ -328,7 +328,7 @@ BOOL TIOOTAFlashProtected(void){
 #if TARGET_OS_IPHONE && TIO_DISPLAY_FLASH
     if(!TIOOTAHostMatches(NSBundle.mainBundle.infoDictionary))return NO;
 #endif
-    // A download-only host, the held 1.0.37 full host included, has no flash path: the feed offers nothing there.
+    // A download-only host has no flash path: the feed offers nothing there.
     if(TIOOTADownloadOnlyHost())return NO;
     return TIOOTAFlashBuild()&&[TIOOTAGuardStatus()[@"transportHookReady"] boolValue];
 }
@@ -352,9 +352,6 @@ NSString *const TIOOTADownloadOnlyGuardMarker=@"ota guard=DOWNLOAD-ONLY-GUARD-04
 BOOL TIOOTADownloadOnlyHost(void){
     NSDictionary *info=NSBundle.mainBundle.infoDictionary;
     NSString *profile=TIOHostProfileFor(TIOHostMainImage(),info);id marker=info[@"TIOHostProfile"];
-    // HOLD (C40): the full 1.0.37 host is download-only too, by its image or by its marker alone, until its own flash
-    // gate is written and reviewed. Take this line out only together with that gate (TIOOTAFullHost).
-    if([profile isEqual:TIO_HOST_PROFILE_1037_FULL]||[marker isEqual:TIO_HOST_PROFILE_1037_FULL])return YES;
     // The packager's marker alone also counts: refusing more is the safe side.
     return TIOHostProfileIsDownloadOnly(profile)||TIOHostProfileIsDownloadOnly(marker);
 }
@@ -377,7 +374,7 @@ static BOOL DownloadOnlyBlock(id call,NSDictionary **teleprompter){
     return blocked;
 }
 BOOL TIOOTADownloadOnlyBlockCall(id call){return DownloadOnlyBlock(call,NULL);}
-// Full 1.0.21 host (profile ios1021): every business-9 frame goes through the one gate (TIOOTAFlashGate)
+// Full host (profile ios1021 on 1.0.21/1, ios1037 on 1.0.37/557): every business-9 frame goes through the one gate (TIOOTAFlashGate)
 // in every build, whatever TIO_OTA_FLASH_ENABLED, TIO_DISPLAY_FLASH or TIO_DISPLAY_PHONE say. At stage 0
 // the gate passes only the empty reads 1, 2, 11 and the size query 3 for the bundled ZIP; types 4 to 7
 // need one authorization (TIOOTAFlashAuthorize), which only a flash build on the exact host can give.
@@ -385,12 +382,15 @@ NSString *const TIOOTAFullHostGuardMarker=@"ota guard=FULL-HOST-GATE-01; flag-in
 BOOL TIOOTAFullHost(void){
     if(TIOOTADownloadOnlyHost())return NO;
     NSDictionary *info=NSBundle.mainBundle.infoDictionary;
-    // Any one sign of a full build counts: refusing more is the safe side.
-    return [TIOHostProfileFor(TIOHostMainImage(),info) isEqual:TIO_HOST_PROFILE_1021_FULL]||[info[@"TIOHostProfile"] isEqual:TIO_HOST_PROFILE_1021_FULL];
+    NSString *profile=TIOHostProfileFor(TIOHostMainImage(),info);id marker=info[@"TIOHostProfile"];
+    // Any one sign of a full build counts: refusing more is the safe side. A known image with the other version's marker
+    // is download-only and was answered above. This opens no transfer: TIOOTAFlashAuthorize checks the exact host.
+    for(NSString *full in @[TIO_HOST_PROFILE_1021_FULL,TIO_HOST_PROFILE_1037_FULL])if([profile isEqual:full]||[marker isEqual:full])return YES;
+    return NO;
 }
 // The RayNeo AI app, any version (the bundle identifier only).
 BOOL TIOOTARayNeoHost(void){return [NSBundle.mainBundle.infoDictionary[@"CFBundleIdentifier"] isEqual:@"com.rayneo.venus.pub"];}
-// A host whose OTA guard profile this build knows: a download-only host (1.0.21/1 or 1.0.37/557) or the full 1.0.21 host.
+// A host whose OTA guard profile this build knows: a download-only host or a full host, 1.0.21/1 or 1.0.37/557.
 BOOL TIOOTAKnownHost(void){return TIOOTADownloadOnlyHost()||TIOOTAFullHost();}
 // ---- the C40 stops, checked before the download window opens and again at authorization ----
 static NSArray<NSDictionary *> *LastStops;
@@ -502,7 +502,7 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     NSDictionary *info=NSBundle.mainBundle.infoDictionary;
     // The exact full host (bundle, version, build, profile marker) and its pinned main image, checked once here:
     // the gate cannot leave stage 0 without this call, so frames are not checked against the host again.
-    if(!TIOOTA1021HostMatches(info)||!TIOHostFullImageMatches(TIOHostMainImage(),info)){Error(error,TIOText(@"ota.authorize.host"));return NO;}
+    if(!TIOOTAHostMatches(info)||!TIOHostFullImageMatches(TIOHostMainImage(),info)){Error(error,TIOText(@"ota.authorize.host"));return NO;}
     NSDictionary *feed=TIOExperimentalOTAFeedStatus();
     if(![feed[@"bootstrapEligible"] boolValue]||![feed[@"running"] boolValue]||![feed[@"healthPassed"] boolValue]){Error(error,TIOText(@"未确认本机下载来源与健康检查，未授权。"));return NO;}
 #if TARGET_OS_IPHONE && TIO_DISPLAY_PHONE
