@@ -1,4 +1,5 @@
 #import "SubtitleHUDCore.h"
+#import "CaptionWire.h"
 #include <assert.h>
 // A message as the glasses build it: version 1, the type, then body as it stands.
 static NSData *Wire(NSUInteger type,NSData *body){
@@ -68,5 +69,31 @@ int main(void){@autoreleasepool{
     // A session gets ready on an answer that carries them.
     TIOSubtitleTrial *f=[TIOSubtitleTrial new];f.send=t.send;assert([f startWithPreview:preview stop:stop now:4000]);
     [f receive:TIOSubtitleEnvelope(WITH(Wire(8,JSONField(@{@"sid":f.sid,@"code":@1})),0x28,7,0x30,2)) now:4001];assert([f.phase isEqual:@"ready"]);
+    // Audio is type 4 or 0x0e, with bytes and no JSON: it ends the session and is counted. 0x17 and 0x1a, which a session of
+    // 1.0.7.22 sends as well, and 0x05 and 0x24 don't.
+    const uint8_t sound[]={0x22,3,0xff,0,0x80};NSTimeInterval at=5000;
+    for(NSNumber *type in @[@4,@0x0e,@0x05,@0x17,@0x1a,@0x24]){
+        BOOL audio=type.intValue==4||type.intValue==0x0e;NSDictionary *e=TIOSubtitleEnvelope(Wire(type.unsignedIntegerValue,[NSData dataWithBytes:sound length:sizeof sound]));
+        assert([e[@"type"] isEqual:type]&&[e[@"binaryBytes"] isEqual:@3]&&[e[@"json"] isEqual:@{}]);assert(TIOCaptionIsAudio(e)==audio);
+        TIOSubtitleTrial *a=[TIOSubtitleTrial new];a.send=t.send;assert([a startLiveCaptionWithPreview:preview stop:stop now:at]);
+        NSUInteger before=sent.count;[a receive:e now:at+1];
+        assert([a.phase isEqual:audio?@"stopping":@"starting"]&&a.audioPackets==(audio?1:0)&&sent.count==before+(audio?1:0));
+        if(audio)assert([sent.lastObject[@"type"] isEqual:@3]);
+        at+=10;
+    }
+    // Only the numbers 1 and 2 are a yes.
+    for(NSArray *pair in @[@[@1,@YES],@[@2,@YES],@[@0,@NO],@[@3,@NO],@[@65,@NO],@[@YES,@NO],@[@"1",@NO],@[NSNull.null,@NO]]){
+        id code=pair[0];BOOL yes=[pair[1] boolValue];
+        TIOSubtitleTrial *a=[TIOSubtitleTrial new];a.send=t.send;assert([a startWithPreview:preview stop:stop now:at]);
+        [a receive:@{@"type":@8,@"json":@{@"sid":a.sid,@"code":code}} now:at+1];assert([a.phase isEqual:yes?@"ready":@"stopping"]);at+=10;
+    }
+    // What we send, written out, so that a change in CaptionWire.h is a change here as well.
+    assert([TIOCaptionTextBody(@"s",@"hello") isEqual:(@{@"sid":@"s",@"mode":@3,@"status":@0,@"content":@{@"source_transcript":@"hello"}})]);
+    assert([TIOCaptionExitBody(@"s") isEqual:(@{@"sid":@"s",@"reason_code":@10,@"text":@""})]);
+    // RayNeo's exit is read in the form we send, whatever that form is; a missing or other value is not an exit.
+    assert([TIOSubtitleStopContract(TIOCaptionExitBody(@"x"),@"s") isEqual:TIOCaptionExitBody(@"s")]);
+    for(NSDictionary *other in @[@{@"sid":@"x",@"reason_code":@10},@{@"sid":@"x",@"text":@""},@{@"reason_code":@10,@"text":@""},@{@"sid":@"",@"reason_code":@10,@"text":@""},
+        @{@"sid":@1,@"reason_code":@10,@"text":@""},@{@"sid":@"x",@"reason_code":@"10",@"text":@""},@{@"sid":@"x",@"reason_code":@YES,@"text":@""},@{@"sid":@"x",@"reason_code":@10,@"text":NSNull.null}])
+        assert(!TIOSubtitleStopContract(other,@"s"));
     NSLog(@"PASS subtitle HUD: original guards plus isolated live caption 0.5s/384bytes/20min; mock only.");
 }return 0;}

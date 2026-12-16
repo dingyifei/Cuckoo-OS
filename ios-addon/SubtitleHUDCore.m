@@ -1,4 +1,5 @@
 #import "SubtitleHUDCore.h"
+#import "CaptionWire.h"
 #import "StockEnvelope.h"
 #import "TIOLanguage.h"
 BOOL TIOCaptionInputAllowed(NSString *phase,BOOL pending,BOOL externalConflict){return !pending&&!externalConflict&&[@[@"idle",@"stopping",@"uncertain"] containsObject:phase];}
@@ -16,10 +17,7 @@ NSDictionary *TIOSubtitleEnvelope(NSData *d){
 }
 NSDictionary *TIOSubtitleStopContract(NSDictionary *j,NSString *sid){
     if(![j isKindOfClass:NSDictionary.class]||![sid isKindOfClass:NSString.class]||!sid.length||![j[@"sid"] isKindOfClass:NSString.class]||![j[@"sid"] length])return nil;
-    NSSet *keys=[NSSet setWithArray:j.allKeys];if(![keys isEqual:[NSSet setWithArray:@[@"sid",@"reason_code",@"text"]]])return nil;
-    id reason=j[@"reason_code"];
-    if(![reason isKindOfClass:NSNumber.class]||CFGetTypeID((__bridge CFTypeRef)reason)==CFBooleanGetTypeID()||![reason isEqual:@10]||![j[@"text"] isEqual:@""])return nil;
-    return @{@"sid":sid,@"reason_code":@10,@"text":@""};
+    return TIOCaptionIsExit(j)?TIOCaptionExitBody(sid):nil;
 }
 @implementation TIOSubtitleTrial { NSDictionary *_stop; BOOL _navigation; BOOL _liveCaption; }
 - (BOOL)navigation{return _navigation;}
@@ -39,7 +37,7 @@ NSDictionary *TIOSubtitleStopContract(NSDictionary *j,NSString *sid){
     NSArray *frames=@[TIOText(@"导航显示测试 7392\n前方右转 80米"),TIOText(@"导航显示测试 9264\n前方右转 60米"),TIOText(@"导航显示测试 3815\n前方右转 35米")];
     // Firmware parseDisplayText + mode3 renderer. status0 deliberately tests a
     // changing partial sentence, not final-history accumulation or ASR startup.
-    NSDictionary *j=@{@"sid":self.sid,@"mode":@3,@"status":@0,@"content":@{@"source_transcript":frames[self.frame]}};
+    NSDictionary *j=TIOCaptionTextBody(self.sid,frames[self.frame]);
     self.lastText=now;self.frame++;
     if(!self.send(5,j)){[self stop:TIOText(@"文字提交失败") now:now];return NO;}
     [self mark:@"ready" note:[NSString stringWithFormat:TIOText(@"第%lu段已提交（不是镜片回执）；请检查覆盖/追加、loading和常亮"),(unsigned long)self.frame]];return YES;
@@ -50,7 +48,7 @@ NSDictionary *TIOSubtitleStopContract(NSDictionary *j,NSString *sid){
 - (BOOL)sendNavigationText:(NSString *)text now:(NSTimeInterval)now{
     if(!_navigation||![self.phase isEqual:@"ready"]||self.frame>=(_liveCaption?2400:80)||now-self.began>=(_liveCaption?1200:240)||(self.frame&&now-self.lastText<(_liveCaption?0.5:3))||![text isKindOfClass:NSString.class]||!text.length||[text lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>384)return NO;
     self.lastText=now;self.frame++;
-    if(!self.send(5,@{@"sid":self.sid,@"mode":@3,@"status":@0,@"content":@{@"source_transcript":text}})){[self stop:TIOText(@"导航文字提交失败") now:now];return NO;}
+    if(!self.send(5,TIOCaptionTextBody(self.sid,text))){[self stop:TIOText(@"导航文字提交失败") now:now];return NO;}
     [self mark:@"ready" note:TIOText(@"导航文字已提交，非镜片渲染确认")];return YES;
 }
 - (BOOL)startLiveCaptionWithPreview:(NSDictionary *)p stop:(NSDictionary *)s now:(NSTimeInterval)now{
@@ -58,11 +56,10 @@ NSDictionary *TIOSubtitleStopContract(NSDictionary *j,NSString *sid){
 }
 - (void)receive:(NSDictionary *)e now:(NSTimeInterval)now{
     if(!self.active)return;
-    if([e[@"type"] isEqual:@4]){self.audioPackets++;[self stop:TIOText(@"同设备字幕音频消息出现，已停止纯显示实验") now:now];if(self.changed)self.changed();return;}
+    if(TIOCaptionIsAudio(e)){self.audioPackets++;[self stop:TIOText(@"同设备字幕音频消息出现，已停止纯显示实验") now:now];if(self.changed)self.changed();return;}
     NSDictionary *j=e[@"json"];if(![j[@"sid"] isEqual:self.sid])return;
     if([e[@"type"] isEqual:@8]&&[self.phase isEqual:@"starting"]){
-        id code=j[@"code"];BOOL ok=[code isKindOfClass:NSNumber.class]&&CFGetTypeID((__bridge CFTypeRef)code)!=CFBooleanGetTypeID()&&([code isEqual:@1]||[code isEqual:@2]);
-        if(ok)[self mark:@"ready" note:TIOText(@"同 SID 设置回执已收到；点发送A，不代表文字可见或无录音")];
+        if(TIOCaptionAckAccepted(j))[self mark:@"ready" note:TIOText(@"同 SID 设置回执已收到；点发送A，不代表文字可见或无录音")];
         else [self stop:TIOText(@"预览回执拒绝或格式未知，不强制抢占") now:now];
     }
     // Keep an inbound type3 as evidence only until its direction/semantics are

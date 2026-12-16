@@ -2,6 +2,7 @@
 #import "TIOConfirm.h"
 #import "TIOLanguage.h"
 #import "SubtitleHUDCore.h"
+#import "CaptionWire.h"
 #import "NavigationSubtitleHUD.h"
 #import "ResearchUI.h"
 #import "TIODesign.h"
@@ -26,7 +27,7 @@ static void RestoreContext(void){
     if(![Device isEqual:d]){Preview=nil;Stop=nil;ObservedSID=nil;ConfirmedIdle=NO;Capturing=NO;}
     Plugin=TIOProtocolPlugin();Route=TIOProtocolRoute(19);Device=d;
     if(Capturing)return;
-    if(!Preview||!Stop){NSDictionary *saved=TIOProtocolTemplate(@"subtitle",d)?:TIOProtocolDefaultSubtitle();if(saved){ObservedSID=@"template";Preview=@{@"sid":ObservedSID,@"force":@NO,@"scope":@"temporary",@"config":saved[@"config"]};Stop=@{@"sid":ObservedSID,@"reason_code":@10,@"text":@""};}}
+    if(!Preview||!Stop){NSDictionary *saved=TIOProtocolTemplate(@"subtitle",d)?:TIOProtocolDefaultSubtitle();if(saved){ObservedSID=@"template";Preview=@{@"sid":ObservedSID,@"force":@NO,@"scope":@"temporary",@"config":saved[@"config"]};Stop=TIOCaptionExitBody(ObservedSID);}}
 }
 static BOOL Available(void){RestoreContext();return Plugin&&Preview&&Stop&&[Stop[@"sid"] isEqual:ObservedSID]&&[TIOProtocolDevice() isEqual:Device];}
 static void Save(void){
@@ -114,8 +115,8 @@ void TIOSubtitleObserveEvent(NSDictionary *event){
     NSDictionary *m=event[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"deviceId"] isEqual:Device]||![m[@"businessId"] isEqual:@19])return;
     NSDictionary *e=TIOSubtitleEnvelope(Bytes(m[@"payload"]));if(!e)return;
     NSDictionary *j=e[@"json"];
-    if(!Trial.active&&[e[@"type"] isEqual:@8]&&[j[@"sid"] isEqual:ObservedSID]&&([j[@"code"] isEqual:@1]||[j[@"code"] isEqual:@2])&&CFGetTypeID((__bridge CFTypeRef)j[@"code"])!=CFBooleanGetTypeID())PreviewAck=YES;
-    if([e[@"type"] isEqual:@4]){ConfirmedIdle=NO;if(!Trial.active){PreviewAck=NO;Stop=nil;}}
+    if(!Trial.active&&[e[@"type"] isEqual:@8]&&[j[@"sid"] isEqual:ObservedSID]&&TIOCaptionAckAccepted(j))PreviewAck=YES;
+    if(TIOCaptionIsAudio(e)){ConfirmedIdle=NO;if(!Trial.active){PreviewAck=NO;Stop=nil;}}
     [Trial receive:e now:Now()];Evidence(@"receive",e);
 }
 @interface TIOSubtitlePanel:UITableViewController
