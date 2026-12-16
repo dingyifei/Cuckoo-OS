@@ -1105,6 +1105,17 @@ static void AfterUnlock(void){@autoreleasepool{
   locked=NO;while([later runOne]){}assert(!f.wires.count);
   [armer unlocked];while([later runOne]){}printf("unlock after ten tries: questions %u commands %u\n",asked-11,Limits(f,80));
   assert(asked==12&&f.wires.count==1&&Limits(f,80)==1&&f->g.hold.limit.target==80&&!armer.pending);}
+ /* Fast and slow tries all used up: a return to the app does nothing. The unlock sends once; when that LIMIT is refused,
+    the next return to the app sends again, because the unlock cleared the counters. */
+ {Fixture *f=[Fixture new];f.caps=0;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(suite,80);__weak Fixture *w=f;__block BOOL locked=YES;
+  TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{if(!locked)w.caps=TD_CAPS_TMG20;return YES;} changed:nil];
+  f.link.limitAnswered=^(const uint16_t *words){[armer answered:words];};
+  for(unsigned i=0;i<6;i++){[armer arm:2];while([later runOne]){}}
+  locked=NO;[armer arm:2];while([later runOne]){}assert(!f.wires.count);   /* used up: the return is silent */
+  f->g.blocked=YES;[armer unlocked];while([later runOne]){}assert(Limits(f,80)==1&&f.wires.count==1&&armer.pending);
+  f->g.blocked=NO;[armer arm:2];while([later runOne]){}
+  printf("unlock with all tries used up, refused, then a return to the app: commands %u\n",Limits(f,80));
+  assert(Limits(f,80)==2&&f->g.hold.limit.target==80&&!armer.pending);}
 }}
 int main(void){@autoreleasepool{signal(SIGABRT,FailedCheck);AfterUnlock();ReviewedArms();NextArms();
  Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();CutReadout();OffBlocked();

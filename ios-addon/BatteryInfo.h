@@ -265,7 +265,7 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
 - (void)armLater;
 /* The glasses accepted an unlock. With a limit chosen (not off), whatever an earlier reply said: the capability bits are
  * asked for once when not known, then the limit is sent once. No retry, no status check and no resync follows, whatever
- * comes back: a failure only shows as Not saved. The other re-arms keep their own bounds. */
+ * comes back: a failure only shows as Not saved. The counters of the other re-arms start again, with their own bounds. */
 - (void)unlocked;
 /* New glasses (another device id): the counters start again. */
 - (void)newPeer;

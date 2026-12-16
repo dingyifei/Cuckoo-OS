@@ -419,6 +419,9 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
 - (void)unlocked{
  NSUInteger mine=++_unlockEpoch;NSString *peer=_link.currentPeer;
  if(!peer.length||![self unlockOwes])return;
+ /* The tries used up while the glasses were locked are given back: if this one LIMIT is lost too, the next return to the
+    app or the next differing answer may send it again. Nothing is scheduled here. */
+ _slowRetries=0;_resyncs=0;_resyncAt=0;_refusedArms=0;
  if(_link.caps){[self sendAfterUnlock:peer mine:mine];return;}
  if(!_capsRefresh||!_capsRefresh())return;
  __weak typeof(self) weak=self;_after(4,^{[weak sendAfterUnlock:peer mine:mine];});
