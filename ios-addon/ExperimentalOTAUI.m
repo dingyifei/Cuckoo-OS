@@ -476,7 +476,7 @@ static NSString *InfoBody(void) {
     for (NSDictionary *section in self.checkSections) [groups addObject:[NSString stringWithFormat:@"%@:%@:%@",section[@"title"]?:@"",[section[@"rows"] componentsJoinedByString:@","],section[@"footer"]?:@""]];
     NSString *rows=[self listsChecks]?[groups componentsJoinedByString:@"|"]:[NSString stringWithFormat:@"%lu",(unsigned long)[self rowCount]];
     // The installer row shows its whole reason, so a longer one needs a new height.
-    return [NSString stringWithFormat:@"%ld|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingFormat:@"|%@|%@",self.snapshot[@"revoked"],self.snapshot[@"folderText"]]];
+    return [NSString stringWithFormat:@"%ld|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingFormat:@"|%@|%@",self.snapshot[@"installText"],self.snapshot[@"folderText"]]];
 }
 
 - (NSString *)keyAt:(NSIndexPath *)path {
@@ -868,7 +868,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             else if (stage==3) {
                 detail=TIOFormat(@"ota.install.failed",s[@"failure"]?:@"");
                 state=TIOOTACheckFail;cell.detailTextLabel.textColor=TIODesignColor(TIODesignColorStatusDanger);
-            } else if ([s[@"revoked"] length]) {detail=s[@"revoked"];state=TIOOTACheckAction;whole=YES;}   // why, for as long as nothing is authorized again
+            } else if ([s[@"installText"] length]) {detail=s[@"installText"];state=TIOOTACheckAction;whole=YES;}   // why, for as long as nothing is authorized again
             else {detail=TIOText(@"ota.install.notAuthorized");state=TIOOTACheckPending;}
             cell.accessibilityIdentifier=@"ota-install-session";
         } else {

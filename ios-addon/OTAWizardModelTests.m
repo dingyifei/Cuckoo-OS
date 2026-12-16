@@ -1,6 +1,7 @@
 #import "ExperimentalOTA.h"
 #import "OTAWizardModel.h"
 #import "ExperimentalOTAFlash.h"
+#import "InstallerMark.h"
 #import "TIOLanguage.h"
 #import <CoreFoundation/CoreFoundation.h>
 #include <assert.h>
@@ -272,6 +273,39 @@ static void CheckRestartText(void) {
     TIOSetUILanguageOverride(@"auto");
 }
 
+// An authorization of stock 1.0.7.22 that ended unused: the page opens on step 3, where the reason stands, and only there and then.
+static void CheckRevoked(void) {
+    NSDictionary *ready = Changed(Changed(TIOOTAWizardFixture(@"installer-read"), @"flash", @"fullHost", @YES), @"feed", @"foreignRequests", @0);
+    NSString *why = TIOText(@"ota.installer.dropped"), *again = TIOText(@"ota.install.again");
+    NSDictionary *(^at)(NSDictionary *, TIOInstallerStand) = ^(NSDictionary *in, TIOInstallerStand stand) {
+        NSMutableDictionary *m = [in mutableCopy]; m[@"installer"] = @{@"stand":@(stand)}; return TIOOTAWizardSnapshot(m); };
+    NSDictionary *ended = Changed(ready, @"flash", @"revoked", why), *s = at(ended, TIOInstallerStandNotRead);
+    assert([s[@"suggestedStep"] integerValue] == 3 && [s[@"installText"] isEqual:why] && ![s[@"canAuthorize"] boolValue]);
+    for (NSNumber *stand in @[@(TIOInstallerStandReading), @(TIOInstallerStandNotKnown), @(TIOInstallerStandB), @(TIOInstallerStandUnclear)])
+        assert([at(ended, stand.integerValue)[@"installText"] isEqual:why]);
+    // A is read again: the row no longer asks for a reading, and nothing is authorized by it.
+    s = at(ended, TIOInstallerStandA); assert([s[@"suggestedStep"] integerValue] == 3 && [s[@"installText"] isEqual:again] && [s[@"stage"] integerValue] == 0);
+    // It opens nothing: apart from the step and the texts the snapshot is the one without a reason, for every answer of the reading.
+    for (NSInteger stand = TIOInstallerStandNotRead; stand <= TIOInstallerStandNoCapability; stand++) {
+        NSMutableDictionary *with = [at(ended, stand) mutableCopy], *without = [at(ready, stand) mutableCopy];
+        assert([without[@"suggestedStep"] integerValue] == 2 && [without[@"installText"] isEqual:@""]);
+        for (NSString *k in @[@"suggestedStep", @"installText", @"revoked"]) { [with removeObjectForKey:k]; [without removeObjectForKey:k]; }
+        assert([with isEqual:without]);
+    }
+    s = at(Changed(ended, @"flash", @"recentTargetVersionRead", @NO), TIOInstallerStandA); assert([s[@"installText"] isEqual:@""] && ![s[@"canAuthorize"] boolValue]);   // the version row says what is missing
+    // RayNeo was restarted in the middle of a transfer: nothing is authorized and no reason is recorded, so step 2 as ever and no word about it.
+    for (id none in @[@"", @7, NSNull.null]) { s = at(Changed(Changed(ready, @"flash", @"revoked", none), @"flash", @"failure", @"x"), TIOInstallerStandNotRead); assert([s[@"suggestedStep"] integerValue] == 2 && [s[@"installText"] isEqual:@""]); }
+    // Not before the download is complete, not with an open check of step 1, and not while or after a transfer runs.
+    NSMutableDictionary *m = [ended mutableCopy]; m[@"directoryOK"] = @NO; assert([at(m, TIOInstallerStandNotRead)[@"suggestedStep"] integerValue] == 2);
+    [m removeObjectForKey:@"directoryOK"]; assert([at(m, TIOInstallerStandNotRead)[@"suggestedStep"] integerValue] == 2);
+    m = [ended mutableCopy]; m[@"prefs"] = @{}; assert([at(m, TIOInstallerStandNotRead)[@"suggestedStep"] integerValue] == 1);
+    for (NSInteger stage = 1; stage <= 3; stage++) assert([at(Changed(ended, @"flash", @"stage", @(stage)), TIOInstallerStandNotRead)[@"installText"] isEqual:@""]);
+    // The reason of an update request that nobody here knows stays, and holds the page at step 1.
+    s = at(Changed(ended, @"feed", @"foreignRequests", @1), TIOInstallerStandA); assert([s[@"suggestedStep"] integerValue] == 1 && [s[@"installText"] isEqual:why]);
+    // A package that waits for no reading has no row above to read in: as before.
+    s = TIOOTAWizardSnapshot(Changed(ended, @"flash", @"installerCheck", @NO)); assert([s[@"suggestedStep"] integerValue] == 2 && ![s[@"installText"] isEqual:why]);
+}
+
 // The line under the firmware choice goes by the release's entries.
 static void CheckFolder(void) {
     NSDictionary *clean = @{@"readable":@YES, @"unexpected":@[], @"afterDownload":@YES, @"entries":@[]};
@@ -316,7 +350,7 @@ static void CheckPackageNote(void) {
 int main(void) {
     @autoreleasepool {
         CheckPackageNote();
-        CheckFolder();
+        CheckFolder(); CheckRevoked();
         CheckStops();
         CheckLastingStops();
         CheckRecordAtLaunch();

@@ -123,7 +123,13 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     // that is while the download window is open. A stock OTA folder left by an earlier flash passes the
     // directory check but does not make the page offer anything, so step 2 is never skipped there.
     BOOL downloadRequired = [flash[@"fullHost"] boolValue];
-    NSInteger suggestedStep = stage >= 1 ? 3 : !canContinue ? 1 : downloadRequired || directory != TIOOTACheckOK ? 2 : 3;
+    // An authorization that ended unused left its reason on step 3, so the page opens there again. Only the recorded reason counts, never
+    // "nothing is authorized": after a restart in the middle of a transfer that is so too, and then parts may have been sent.
+    NSString *revoked = stage == 0 && [flash[@"revoked"] isKindOfClass:NSString.class] ? flash[@"revoked"] : @"";
+    BOOL backToInstall = revoked.length && installerNeeded && directory == TIOOTACheckOK;
+    // What step 3 says about it: the reason, until the installer row is done; then what is left to do, which this alone does not allow.
+    NSString *installText = lasting ? revoked : !revoked.length ? @"" : canAuthorize ? TIOText(@"ota.install.again") : installer == TIOOTACheckOK ? @"" : revoked;
+    NSInteger suggestedStep = stage >= 1 ? 3 : !canContinue ? 1 : backToInstall ? 3 : downloadRequired || directory != TIOOTACheckOK ? 2 : 3;
     NSMutableDictionary *snapshot = [@{
         @"package": @(package), @"source": @(downloadSource), @"protect": @(protect),
         @"autoUpdate": @(autoUpdate), @"version": @(version), @"directory": @(directory),
@@ -136,7 +142,7 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         @"phase": @(phase), @"stage": Number(flash[@"stage"], @0),
         @"validatedSlices": Number(flash[@"validatedSlices"], @0),
         @"failure": [flash[@"failure"] isKindOfClass:NSString.class] ? flash[@"failure"] : @"",
-        @"revoked": stage == 0 && [flash[@"revoked"] isKindOfClass:NSString.class] ? flash[@"revoked"] : @"",
+        @"revoked": revoked, @"installText": installText,
         @"folderText": stage == 0 ? FolderText(source[@"folder"]) : @"",
         @"canDownload": @(canDownload), @"canContinueFromCheck": @(canContinue),
         @"canAuthorize": @(canAuthorize), @"suggestedStep": @(suggestedStep),

@@ -95,7 +95,11 @@ static void Dropped(void){
  BOOL bound=[TRPTarget isEqual:@"Strix OS 1.0.7.22"];assert(Allow(NULL));State(@"authSuccess");assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);for(NSString *word in Words())Says(@"mfiStateChanged",word);assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);State(@"interrupt");
  NSDictionary *s=TIOOTAFlashStatus();assert([s[@"stage"]intValue]==(bound?0:1)&&(!bound||[s[@"failure"] isEqual:TIOText(@"ota.installer.dropped")])&&Needed()==bound);
  if(bound){   // a start that comes afterwards is refused and doesn't overwrite the reason, on the page either
-  assert(!Send(4,@{@"Mode":@2},nil,@"fixture-peer")&&[TIOOTAFlashStatus()[@"failure"] isEqual:TIOText(@"ota.installer.dropped")]&&[Snapshot(YES)[@"revoked"] isEqual:TIOText(@"ota.installer.dropped")]);}
+  assert(!Send(4,@{@"Mode":@2},nil,@"fixture-peer")&&[TIOOTAFlashStatus()[@"failure"] isEqual:TIOText(@"ota.installer.dropped")]&&[Snapshot(YES)[@"revoked"] isEqual:TIOText(@"ota.installer.dropped")]);
+  // The page opens where the reason stands; with A read again it says what is left to do, and nothing is authorized by that.
+  NSDictionary *p=Snapshot(YES);assert([p[@"suggestedStep"]intValue]==3&&[p[@"installText"] isEqual:TIOText(@"ota.installer.dropped")]&&![p[@"canAuthorize"]boolValue]&&[Snapshot(NO)[@"suggestedStep"]intValue]==2);
+  if(!Needed())abort();GRead(0xffffffff);p=Snapshot(YES);assert([p[@"suggestedStep"]intValue]==3&&[p[@"installText"] isEqual:TIOText(@"ota.install.again")]&&[p[@"stage"]intValue]==0&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));
+  assert(TIOOTAFlashCancel()&&[Snapshot(YES)[@"suggestedStep"]intValue]==2);}   // taken back by the owner: no reason, step 2
  if(!bound)assert(TIOOTAFlashCancel());
 }
 static void Refused(void);static void Stopped(NSString *stop,NSString *messagePrefix);static NSString *Prefix(NSString *key);
@@ -262,6 +266,11 @@ int main(int argc,char **argv){@autoreleasepool{
  assert(Send(4,@{@"Mode":@2},nil,@"fixture-peer"));assert([Snapshot(YES)[@"phase"]intValue]==TIOOTAPhaseInstalling);
  // From here on such a request changes nothing: the whole transfer below runs with one on record.
  ForeignRequests=@1;State(@"interrupt");assert(!TIOOTAFlashCancel()&&[TIOOTAFlashStatus()[@"stage"]intValue]==2);
+ // A drop here records no reason, so the page never says that nothing was installed: not now, and not after a restart, when a new gate stands at stage 0.
+ assert([TIOOTAFlashStatus()[@"revoked"] isEqual:@""]&&[Snapshot(YES)[@"installText"] isEqual:@""]);
+ {NSMutableDictionary *restarted=[TIOOTAFlashStatus() mutableCopy];[restarted addEntriesFromDictionary:[TIOOTAFlashGate new].status];assert([restarted[@"stage"]intValue]==0&&[restarted[@"revoked"] isEqual:@""]);
+  ForeignRequests=@0;NSDictionary *p=TIOOTAWizardSnapshot(@{@"installer":@{@"stand":@(TIOInstallerStandNotRead)},@"flash":restarted,@"feed":TIOExperimentalOTAFeedStatus(),@"guard":TIOOTAGuardStatus(),@"prefs":Prefs,@"packageOK":@YES,@"directoryOK":@YES});
+  assert([p[@"suggestedStep"]intValue]==2&&[p[@"installText"] isEqual:@""]);ForeignRequests=@1;}
  NSDictionary *files=TIOCopyExperimentalOTAPayloads([NSURL fileURLWithPath:directory],TIOOTASelectedPackage(),nil);assert(files.count==TIO_FW_MEMBER_PINS.count);NSArray *manifest=[NSJSONSerialization JSONObjectWithData:files[@"OtaFileInfo.json"] options:0 error:nil];
  // Broken off here or not: no reading starts until the app does, and the A from before the transfer is gone.
  if([TRPTarget isEqual:@"Strix OS 1.0.7.22"]&&[version isEqual:@"Strix OS 1.0.6.11"]){NSUInteger sent=GSent.count;assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead);TIOInstallerCheckRead();assert(GSent.count==sent&&TIOInstallerCheckStand()==TIOInstallerStandNotRead&&[TIOInstallerCheckText() isEqual:TIOText(@"flashDump.problem.installing")]);}

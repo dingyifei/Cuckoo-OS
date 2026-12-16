@@ -29,7 +29,8 @@ FOUNDATION_EXPORT BOOL TIOOTAAutoUpdateFixable(NSDictionary *prefs);
 FOUNDATION_EXPORT NSDictionary *TIOOTAFolderNote(NSDictionary *facts, NSDictionary *prefs);
 // The snapshot also carries stop (TIOOTACheckFail while a C40 stop stands), stopKinds (host, request, package) and
 // stopMessage (the last check's first message); an unknown host or an unrecognised request blocks every step.
-// revoked says why an authorization ended by itself before the install started ("" when none did).
+// revoked says why an authorization ended by itself before the install started ("" when none did). installText is what step 3 says about
+// it: that reason, or once the installer reading is done again that the install can be authorized again; "" when there is nothing to say.
 // lastingStops lists, for step 1, the stops that last for the whole launch, as {stop:"host"} and {stop:"request", count,
 // fieldNames}: of an unrecognised request the names of its fields only, never a value. It is empty while an install is
 // authorized or running.

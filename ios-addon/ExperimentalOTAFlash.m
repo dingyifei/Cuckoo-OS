@@ -580,7 +580,9 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     if(![Current() prepareDirectory:dir package:index device:device uptime:NSProcessInfo.processInfo.systemUptime error:error])return NO;
     // The files were read in between: a change of the connection meanwhile found nothing to take back.
     if(bound&&TIOOTAFlashLinkChanges()!=changes){
-        NSString *no=TIOText(@"ota.installer.dropped");[Current() revokeBeforeStart:no];Error(error,no);return NO;
+        NSString *no=TIOText(@"ota.installer.dropped");[Current() revokeBeforeStart:no];
+        // A start that slipped in between goes on, so there the text must not say that nothing was installed.
+        Error(error,[[Current() status][@"started"] boolValue]?TIOText(@"ota.package.locked"):no);return NO;
     }
     return YES;
 }

@@ -1167,6 +1167,10 @@ test('the wizard asks for the installer reading on step 3 alone',()=>{
  assert.doesNotMatch(body('- (NSArray<NSDictionary *> *)checkSectionsFor:','- (NSString *)keyAt:').replace(/- \(NSString \*\)[\s\S]*$/,''),/installer/);
  assert.match(body('- (NSArray<NSString *> *)installRows {','\n}\n'),/@"installer"/);
  assert.equal(t.split('[self configureInstaller:cell]').length,2);
+ // Its button does what it says: Read starts a reading, Stop ends it. Step 3's Install row and its height go by the same text.
+ assert.match(body('- (void)configureInstaller:','\n}\n'),/fixButton:TIOText\(tap==1\?@"ota\.installer\.button":@"flashDump\.stop"\) identifier:@"ota-fix-installer" tag:tap==1\?5:6\]/);
+ assert.match(t,/else if \(sender\.tag==5 \|\| sender\.tag==6\) \{[^\n]*\n\s*if \(!FixtureMode\) \{ if \(sender\.tag==5\) TIOInstallerCheckRead\(\); else TIOInstallerCheckStop\(\); \}/);
+ assert.match(t,/else if \(\[s\[@"installText"\] length\]\) \{detail=s\[@"installText"\];/);assert.match(body('- (NSString *)layoutSignature {','\n}\n'),/self\.snapshot\[@"installText"\]/);
 });
 // Unexpected files in RayNeo's download folder show when the page opens and right after the download, not first when Authorize refuses.
 // The page only reports them: the two refusals (TIOOTACheckStops) stand where they stood. Each look goes into the wire log.
