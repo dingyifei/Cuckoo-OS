@@ -218,6 +218,7 @@ NSUInteger TIOOTASelectionGeneration(void){@synchronized(SelectionLock()){return
 NSDictionary *TIOOTASelectedPackage(void){return TIOOTAPackageAt(TIOOTASelectedPackageIndex());}
 @interface TIOOTAFlashGate()
 - (BOOL)selectPackage:(NSUInteger)index error:(NSError **)error;
+- (BOOL)revokeBeforeStart:(NSString *)reason;
 @end
 @implementation TIOOTAFlashGate{
     // The capture made at authorization (stage 1) from the package selected then: its members, manifest, name,
@@ -287,6 +288,9 @@ NSDictionary *TIOOTASelectedPackage(void){return TIOOTAPackageAt(TIOOTASelectedP
     }
 }
 - (BOOL)cancel{@synchronized(self){if(_stage>=2)return NO;_stage=0;_files=nil;_manifest=nil;_device=nil;_package=nil;_otaVersion=nil;_zipBytes=0;_deadline=0;return YES;}}
+// Ends an authorization that has not been used: stage 1 goes back to 0 with the reason as the failure. At any other stage nothing
+// changes and the answer is NO, so a running transfer goes on.
+- (BOOL)revokeBeforeStart:(NSString *)reason{@synchronized(self){if(_stage!=1||![self cancel])return NO;_failure=[reason copy];return YES;}}
 - (NSDictionary *)status{@synchronized(self){return @{@"stage":@(_stage),@"authorized":@(_stage==1||_stage==2),@"started":@(_stage>=2),@"package":_package?:@"",@"versionMatched":@(_versionSent),@"manifestMatched":@(_manifestSent),@"validatedSlices":@(_slices),@"validatedSliceBytes":@(_bytes),@"failure":_failure?:@"",@"runtimeValidated":@NO};}}
 @end
 BOOL TIOOTAFlashBuild(void){
@@ -392,17 +396,22 @@ BOOL TIOOTAFullHost(void){
 BOOL TIOOTARayNeoHost(void){return [NSBundle.mainBundle.infoDictionary[@"CFBundleIdentifier"] isEqual:@"com.rayneo.venus.pub"];}
 // A host whose OTA guard profile this build knows: a download-only host or a full host, 1.0.21/1 or 1.0.37/557.
 BOOL TIOOTAKnownHost(void){return TIOOTADownloadOnlyHost()||TIOOTAFullHost();}
-// ---- the C40 stops, checked before the download window opens and again at authorization ----
+// ---- the C40 stops, checked before the download window opens and again at authorization; the request stop also at the start ----
 static NSArray<NSDictionary *> *LastStops;
 NSURL *TIOOTAAppDownloadFolder(void){return [NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/ota"] isDirectory:YES];}
+// The text of the request stop, or nil when the server's count can be read and is 0.
+static NSString *RequestStop(NSDictionary *feed,NSUInteger *count){
+    NSUInteger requests=0;BOOL read=[feed isKindOfClass:NSDictionary.class]&&Number(feed[@"foreignRequests"],&requests);
+    if(count)*count=requests;
+    return read&&!requests?nil:[NSString stringWithFormat:TIOText(@"ota.stop.request"),(unsigned long)MAX(requests,(NSUInteger)1)];
+}
 NSArray<NSDictionary *> *TIOOTAStopsIn(NSURL *otaRoot,NSDictionary *feed,BOOL afterDownload){
     NSMutableArray<NSDictionary *> *stops=[NSMutableArray new];
     // 3. A host the guard does not know.
     if(!TIOOTAKnownHost())[stops addObject:@{@"stop":@"host",@"message":TIOText(@"ota.stop.host")}];
     // 2. An update request the local server did not recognise, in this process (the count is never reset).
-    NSUInteger requests=0;
-    if(![feed isKindOfClass:NSDictionary.class]||!Number(feed[@"foreignRequests"],&requests)||requests)
-        [stops addObject:@{@"stop":@"request",@"count":@(requests),@"message":[NSString stringWithFormat:TIOText(@"ota.stop.request"),(unsigned long)MAX(requests,(NSUInteger)1)]}];
+    NSUInteger requests=0;NSString *request=RequestStop(feed,&requests);
+    if(request)[stops addObject:@{@"stop":@"request",@"count":@(requests),@"message":request}];
     // 1. A foreign firmware package in the app's download folder.
     NSError *error=nil;NSArray<NSString *> *foreign=TIOOTAForeignPackagesIn(otaRoot,afterDownload,&error);
     if(!foreign)[stops addObject:@{@"stop":@"package",@"names":@[],@"message":error.localizedDescription?:TIOText(@"ota.stop.folderUnreadable")}];
@@ -462,6 +471,15 @@ static void NoteRefused(id call){
 }
 // Called by the hook's guard stage (MethodHookStages.h) after a refusal; never throws.
 void TIOOTAFlashNoteRefused(id call){@try{NoteRefused(call);}@catch(__unused id e){}}
+// Between authorization and start the request stop still holds: a start frame (type 4) is refused, and the unused authorization ends,
+// when the server has met a request it doesn't recognise since. Nothing is asked once the transfer runs: breaking it off would leave the
+// glasses in the middle of a package. The server is asked here, outside the gate's lock: its status takes the process lock, which other
+// code holds while it asks the gate.
+static BOOL StartStopped(NSData *frame){
+    if(GateStage()!=1||![TIOOTAFrame(frame)[@"type"] isEqual:@4])return NO;
+    NSString *request=RequestStop(TIOExperimentalOTAFeedStatus(),NULL);
+    return request&&[Current() revokeBeforeStart:request];
+}
 BOOL TIOOTAFlashBlockCallSnapshot(id call,NSDictionary **teleprompter){
     if(teleprompter)*teleprompter=nil;
     if(TIOOTADownloadOnlyHost())return DownloadOnlyBlock(call,teleprompter);
@@ -481,6 +499,7 @@ BOOL TIOOTAFlashBlockCallSnapshot(id call,NSDictionary **teleprompter){
         id data=args[@"payload"];if(![data isKindOfClass:NSData.class])data=Get(data,@"data");
         // A flash build that is not the full host: only the empty version query.
         if(!full)return !TIOOTAIsEmptyVersionQuery(data);
+        if(StartStopped(data))return YES;
         return ![Current() allows:data device:args[@"deviceId"] uptime:NSProcessInfo.processInfo.systemUptime];
     }
     return FileCallBlock(method,args,teleprompter);

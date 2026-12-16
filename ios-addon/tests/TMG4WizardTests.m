@@ -181,7 +181,18 @@ int main(int argc,char **argv){@autoreleasepool{
  // Wrong peer cannot start an otherwise authorized transfer.
  assert(!Send(4,@{@"Mode":@2},nil,@"other-peer"));assert(TIOOTAFlashCancel());
  Observe(version,YES,@"other-peer");assert(TIOOTAFlashAuthorize(nil));assert(!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));assert(TIOOTAFlashCancel());Observe(version,YES,@"fixture-peer");assert(TIOOTAFlashAuthorize(nil));
- assert(Send(4,@{@"Mode":@2},nil,@"fixture-peer"));assert([Snapshot(YES)[@"phase"]intValue]==TIOOTAPhaseInstalling);assert(!TIOOTAFlashCancel());
+ // A request the local server doesn't recognise, or a count that can't be read, between authorization and start: the start is refused,
+ // the authorization is used up, and a new one is refused for as long as the stop stands. The reads still pass and end nothing.
+ for(id foreign in @[@1,NSNull.null,@"0"]){
+  ForeignRequests=foreign==NSNull.null?nil:foreign;assert(Send(1,nil,nil,@"fixture-peer")&&Send(3,@{@"OtaSize":@(TIO_FW_ZIP_BYTES)},nil,@"fixture-peer")&&[TIOOTAFlashStatus()[@"stage"]intValue]==1);
+  assert(!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));NSDictionary *after=TIOOTAFlashStatus();assert([after[@"stage"]intValue]==0&&![after[@"authorized"]boolValue]&&[after[@"package"] isEqual:@""]&&[after[@"failure"] hasPrefix:Prefix(@"ota.stop.request")]);
+  Stopped(@"request",Prefix(@"ota.stop.request"));assert(!Send(4,@{@"Mode":@2},nil,@"fixture-peer")&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
+  // Even with the count back at 0, which only a restart does, the old authorization doesn't come back.
+  ForeignRequests=@0;assert(!Send(4,@{@"Mode":@2},nil,@"fixture-peer")&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);assert(TIOOTAFlashAuthorize(nil));
+ }
+ assert(Send(4,@{@"Mode":@2},nil,@"fixture-peer"));assert([Snapshot(YES)[@"phase"]intValue]==TIOOTAPhaseInstalling);
+ // From here on such a request changes nothing: the whole transfer below runs with one on record.
+ ForeignRequests=@1;assert(!TIOOTAFlashCancel());
  NSDictionary *files=TIOCopyExperimentalOTAPayloads([NSURL fileURLWithPath:directory],TIOOTASelectedPackage(),nil);assert(files.count==TIO_FW_MEMBER_PINS.count);NSArray *manifest=[NSJSONSerialization JSONObjectWithData:files[@"OtaFileInfo.json"] options:0 error:nil];
  assert(Send(5,@{@"OtaVersion":TRPTarget},nil,@"fixture-peer"));assert(Send(6,manifest,nil,@"fixture-peer"));unsigned slices=0;NSUInteger total=0;
  for(NSDictionary *row in manifest){NSData *file=files[row[@"Name"]];for(NSUInteger at=0;at<file.length;at+=51200){NSUInteger n=MIN((NSUInteger)51200,file.length-at);assert(Send(7,@{@"Name":row[@"Name"],@"Start":@(at),@"Size":@(n)},[file subdataWithRange:NSMakeRange(at,n)],@"fixture-peer"));slices++;total+=n;}}

@@ -65,7 +65,9 @@ test('phone gates require exact host, healthy source and inspected new offsets',
  assert.ok(snapshot.indexOf('if(TIOOTADownloadOnlyHost())return DownloadOnlyBlock(')>0);
  assert.ok(snapshot.indexOf('if(TIOOTADownloadOnlyHost())return DownloadOnlyBlock(')<snapshot.indexOf('BOOL full=TIOOTAFullHost();'));
  assert.ok(snapshot.indexOf('BOOL full=TIOOTAFullHost();')<snapshot.indexOf('if(!full&&!TIOOTAFlashBuild())return NO;'));
- assert.match(snapshot,/if\(!full\)return !TIOOTAIsEmptyVersionQuery\(data\);\n\s*return !\[Current\(\) allows:data device:args\[@"deviceId"\] uptime:NSProcessInfo\.processInfo\.systemUptime\];/);
+ assert.match(snapshot,/if\(!full\)return !TIOOTAIsEmptyVersionQuery\(data\);\n\s*if\(StartStopped\(data\)\)return YES;\n\s*return !\[Current\(\) allows:data device:args\[@"deviceId"\] uptime:NSProcessInfo\.processInfo\.systemUptime\];/);
+ // The gate never asks the local server, whose status takes the process lock: code holding that lock asks the gate (a deadlock).
+ const gateClass=s.slice(s.indexOf('@implementation TIOOTAFlashGate{'),s.indexOf('BOOL TIOOTAFlashBuild(void){'));assert.ok(gateClass.length>2000);assert.doesNotMatch(gateClass,/TIOExperimentalOTAFeed|RequestStop|StartStopped|NSProcessInfo/);
  // No per-frame host check: the exact host and its pinned image are checked once, first thing in TIOOTAFlashAuthorize.
  assert.doesNotMatch(snapshot,/TIOOTA1021HostMatches|TIOHostFullImageMatches|TIOOTAHostMatches/);
  assert.match(s,/BOOL TIOOTAFlashAuthorize\(NSError \*\*error\)\{\n[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if\(!TIOOTAHostMatches\(info\)\|\|!TIOHostFullImageMatches\(TIOHostMainImage\(\),info\)\)\{Error\(error,TIOText\(@"ota\.authorize\.host"\)\);return NO;\}/);
