@@ -124,7 +124,7 @@ static void Refused(UITableViewCell *c,NSString *title,NSString *key){
  NSString *k=[self rows:p.section][(NSUInteger)p.row];TIOFlashDump *d=Dump();UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:k];c.accessibilityIdentifier=[@"flash-dump-" stringByAppendingString:[k isEqual:@"stop"]||[k isEqual:@"switchOn"]?@"run":k];   /* one place in the table, three actions */
  if([k isEqual:@"status"]||[k isEqual:@"backup"]){
   BOOL status=[k isEqual:@"status"];TIOKitValueRow(c,TIOText(status?@"flashDump.status":@"flashDump.backup"),status?StateWord(d):TIOText(d.backupDone?@"flashDump.backup.read":@"flashDump.backup.notRead"));
-  TIOKitRowSetDetail(c,status?StateDetail(d):d.backupDone?TIOText(@"flashDump.backup.check"):nil);c.accessoryType=UITableViewCellAccessoryNone;c.selectionStyle=UITableViewCellSelectionStyleNone;return c;
+  TIOKitRowSetDetail(c,status?StateDetail(d):d.backupDone&&!d.otherFirmware?TIOText(@"flashDump.backup.check"):nil);c.accessoryType=UITableViewCellAccessoryNone;c.selectionStyle=UITableViewCellSelectionStyleNone;return c;
  }
  if([k isEqual:@"again"]){NSString *no=[d refusalForNewCopy];if(no)Refused(c,TIOText(@"flashDump.again"),no);else TIOKitDestructiveRow(c,TIOText(@"flashDump.again"));return c;}
  if([k isEqual:@"delete"]){TIOKitDestructiveRow(c,TIOText(@"flashDump.delete"));return c;}

@@ -104,8 +104,8 @@ int main(int argc,char **argv){@autoreleasepool{
  }
  // 3c. A finished copy stays whole after a flash, but says that it is not of the firmware that runs now; Share and Delete stay.
  if(!only||[only isEqual:@"other"]){
- CopyOf(NO,YES);Known(Copied);Open();CHECK([Shown(@"status") containsString:TIOText(@"flashDump.state.finished")]&&![Shown(@"status") containsString:TIOText(@"flashDump.state.finishedOther")]);
- Known(Newer);Draw();CHECK([Shown(@"status") containsString:TIOText(@"flashDump.state.finishedOther")]&&Find(@"share")&&Find(@"delete")&&Find(@"backup")&&!Find(@"again"));CHECK([Shown(@"run") containsString:TIOText(@"flashDump.problem.changed")]&&Tap(Find(@"run"))&&!Asked);
+ CopyOf(NO,YES);Known(Copied);Open();CHECK([Shown(@"status") containsString:TIOText(@"flashDump.state.finished")]&&![Shown(@"status") containsString:TIOText(@"flashDump.state.finishedOther")]&&[Shown(@"backup") containsString:TIOText(@"flashDump.backup.check")]);
+ Known(Newer);Draw();CHECK(![Shown(@"backup") containsString:TIOText(@"flashDump.backup.check")]);CHECK([Shown(@"status") containsString:TIOText(@"flashDump.state.finishedOther")]&&Find(@"share")&&Find(@"delete")&&Find(@"backup")&&!Find(@"again"));CHECK([Shown(@"run") containsString:TIOText(@"flashDump.problem.changed")]&&Tap(Find(@"run"))&&!Asked);
  Peer=nil;Draw();CHECK([Shown(@"status") containsString:TIOText(@"flashDump.state.finishedOther")]);Peer=@"glasses-1";Known(Copied);Draw();CHECK(![Shown(@"status") containsString:TIOText(@"flashDump.state.finishedOther")]);CHECK([Dump deleteDump]);
  }
  // 4. The Sensor log beside a copy.

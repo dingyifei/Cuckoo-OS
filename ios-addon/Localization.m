@@ -781,7 +781,7 @@ static const TIOStringRow Rows[]={
     {"flashDump.problem.memory","The glasses have too little free memory. Try again later.","眼镜可用内存不足，请稍后再试。"},
     {"flashDump.problem.noAnswer","No answer from the glasses. Disconnect and reconnect them, then try again.","眼镜没有回应。请断开并重新连接眼镜后再试。"},
     {"flashDump.problem.noTemperature","The glasses could not read a battery temperature, so the copy stopped. Restart the glasses once, wait 5 minutes and try again. If this comes back, stop and send a screenshot of this page.","眼镜无法读取电池温度，复制已停止。请重启眼镜一次，等待 5 分钟后再试。若再次出现，请停止并发送此页面的截图。"},
-    {"flashDump.problem.notNow","Not while the app is in the background or firmware is being installed","应用在后台或正在安装固件时不可用"},
+    {"flashDump.problem.notNow","Not while the app is in the background","应用在后台时不可用"},
     {"flashDump.problem.off","Switched off after two drops","连续断开两次后已关闭"},
     {"flashDump.problem.other","This copy is from other glasses. Delete it to start a new one.","这份副本来自另一副眼镜。删除后可重新开始。"},
     {"flashDump.problem.recording","Switch off Record channel traffic and Start recording at launch on the Wire log page.","请在“通信记录”页关闭“记录通道通信”和“启动时自动开始记录”。"},

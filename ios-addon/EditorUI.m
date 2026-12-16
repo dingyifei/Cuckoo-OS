@@ -24,7 +24,10 @@ static NSNumber *Integer(NSString *s){NSScanner *scan=[NSScanner scannerWithStri
 @property NSArray *keys;
 @end
 @implementation TCEProperties
-- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"组件属性");TIOStyleResearchTable(self);self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithTitle:TIOText(@"common.done") style:UIBarButtonItemStylePlain target:self action:@selector(close)];TIODesignStyleBarAction(self.navigationItem.rightBarButtonItem);NSMutableArray *a=[@[@"x",@"y",@"w",@"h"]mutableCopy];NSString *k=_item[@"kind"];if([k isEqual:@"text"])[a addObjectsFromArray:@[@"text",@"font",@"align"]];if([k isEqual:@"icon"])[a addObject:@"icon"];if([k isEqual:@"progress"])[a addObject:@"value"];if([k hasSuffix:@"Chart"])[a addObject:@"points"];_keys=a;}
+- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"组件属性");
+ /* Between two buttons: the title does not grow with the text size, so it is not cut. */
+ UILabel *title=[UILabel new];title.text=self.title;title.font=[TIODesignFontWeight(TIODesignTextStyleHeadline,UIFontWeightSemibold) fontWithSize:UIFont.labelFontSize];title.textColor=TIODesignColor(TIODesignColorLabel);title.adjustsFontSizeToFitWidth=YES;title.minimumScaleFactor=.8;title.accessibilityTraits=UIAccessibilityTraitHeader;self.navigationItem.titleView=title;
+ TIOStyleResearchTable(self);self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithTitle:TIOText(@"common.done") style:UIBarButtonItemStylePlain target:self action:@selector(close)];TIODesignStyleBarAction(self.navigationItem.rightBarButtonItem);NSMutableArray *a=[@[@"x",@"y",@"w",@"h"]mutableCopy];NSString *k=_item[@"kind"];if([k isEqual:@"text"])[a addObjectsFromArray:@[@"text",@"font",@"align"]];if([k isEqual:@"icon"])[a addObject:@"icon"];if([k isEqual:@"progress"])[a addObject:@"value"];if([k hasSuffix:@"Chart"])[a addObject:@"points"];_keys=a;}
 - (void)close{[self dismissViewControllerAnimated:YES completion:nil];}
 - (void)replacePhoto{void(^run)(void)=_replaceImage;[self dismissViewControllerAnimated:YES completion:run];}
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];if(_replaceImage)self.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc]initWithTitle:TIOText(@"换图片") style:UIBarButtonItemStylePlain target:self action:@selector(replacePhoto)];}
