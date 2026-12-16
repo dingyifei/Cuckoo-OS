@@ -34,7 +34,9 @@ extern int ots_topic_read(int fd, void *buf, size_t len);
    lock_hook_wheel_read, which call stock_key_read / stock_wheel_read (trampolines.S) to run stock.
    1.0.7.22: stock's wheel read also hands each topic batch (copied, at most 8 records) to a 4-slot raw-sample listener
    table before the raw-wheel callback. The lock's drain (locked) and the card hold read the topic themselves, so those
-   listeners get nothing on those polls, as the raw broadcast gets nothing; which stock code registers there is open. */
+   listeners get nothing on those polls, as the raw broadcast gets nothing. The one registrant found is stock's input
+   monitor, which passes the samples on to the open page only while the screen is on and focus mode allows it: nothing that
+   should run while locked, and during a card hold the page under the card is meant to stay still. */
 void lock_hook_key_read(void *indev, void *data);
 void lock_hook_wheel_read(void *indev, void *data);
 extern void stock_key_read(void *indev, void *data);
@@ -53,7 +55,10 @@ void lock_motion_rx(void);
 int lock_hook_neck_rx(void *ept, void *data, size_t len, uint32_t src, void *priv);
 extern int stock_neck_rx(void *ept, void *data, size_t len, uint32_t src, void *priv);
 
-/* Entry-trampoline gates (trampolines.S). Return true to refuse the stock call. */
+/* Entry-trampoline gates (trampolines.S). Return true to refuse the stock call. The first three stand in the assistant
+   only: canWakeup, openRemoteAudioStream and openRecorder. Its second recorder and MuseChat's are refused at their calls
+   (lock_hook_normal_recorder, lock_hook_muse_start below). No gate of ours is on Life Log, the Recorder app, Conversation
+   Assist or Prompter, which open the microphone themselves and go on while locked as in stock (docs/lock-design.md §6a). */
 bool lock_refuse_can_wakeup(void);
 bool lock_refuse_open_remote_audio(void);
 bool lock_refuse_open_recorder(void);
