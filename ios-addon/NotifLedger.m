@@ -122,6 +122,7 @@ static NSString *const kCounterNames[] = {
     @"links", @"messages", @"mirrors", @"malformed", @"repairedUTF8", @"new", @"repeatSameLink", @"repeatNewLink", @"uidReuseSameLink",
     @"preExisting", @"silent", @"important", @"titleNearCap", @"subtitleNearCap", @"bodyNearCap", @"emptyAppName",
     @"nonASCII", @"cjk", @"kana", @"hangul", @"rtl", @"astral", @"emojiBMP", @"otherScript", @"replacement",
+    @"anyEmoji", @"anyScript", @"nameIsAppId",   // what the page shows: see NotifLedger.h counters
     @"delayKnown", @"delayUnknown", @"delayNegative", @"delayUnder2s", @"delay2to5s", @"delay5to30s", @"delayOver30s", @"delayMaxS", @"delaySumS",
     @"cat0", @"cat1", @"cat2", @"cat3", @"cat4", @"cat5", @"cat6", @"cat7", @"cat8", @"cat9", @"cat10", @"cat11", @"catOther",
 };
@@ -186,6 +187,7 @@ static NSData *Hash(NSArray<NSString *> *parts) {
     if (flags & 1) [self bump:@"silent"];
     if (flags & 2) [self bump:@"important"];
     if (!Str(m, @"appName").length) [self bump:@"emptyAppName"];
+    else if ([Str(m, @"appName") isEqualToString:app]) [self bump:@"nameIsAppId"];
     [self bump:(cat >= 0 && cat <= 11) ? [NSString stringWithFormat:@"cat%lld", cat] : @"catOther"];
 
     TIONotifFacts ft = TIONotifFactsForText(title, TIONotifTitleCap), fs = TIONotifFactsForText(sub, TIONotifSubtitleCap), fb = TIONotifFactsForText(body, TIONotifBodyCap);
@@ -198,6 +200,9 @@ static NSData *Hash(NSArray<NSString *> *parts) {
         {TIONotifTextRTL, @"rtl"}, {TIONotifTextAstral, @"astral"}, {TIONotifTextEmojiBMP, @"emojiBMP"}, {TIONotifTextOtherScript, @"otherScript"},
         {TIONotifTextReplacement, @"replacement"}};
     for (size_t k = 0; k < sizeof classes / sizeof classes[0]; k++) if (text & classes[k].bit) [self bump:classes[k].name];
+    const uint32_t emoji = TIONotifTextAstral | TIONotifTextEmojiBMP, script = TIONotifTextKana | TIONotifTextHangul | TIONotifTextRTL | TIONotifTextOtherScript;
+    if (text & emoji) [self bump:@"anyEmoji"];
+    if (text & script) [self bump:@"anyScript"];
 
     NSDate *created = TIONotifParseDate(stamp, _zone);
     NSNumber *known = nil;   // the delay in whole seconds, when there is one
@@ -234,7 +239,7 @@ static NSData *Hash(NSArray<NSString *> *parts) {
     if (fb.nearCap || ft.nearCap || fs.nearCap) [marks addObject:@"near-cap"];
     if (text & TIONotifTextAstral) [marks addObject:@"astral"];
     if (text & TIONotifTextEmojiBMP) [marks addObject:@"emoji"];
-    if (text & (TIONotifTextKana | TIONotifTextHangul | TIONotifTextRTL | TIONotifTextOtherScript)) [marks addObject:@"script"];
+    if (text & script) [marks addObject:@"script"];
     if (text & TIONotifTextReplacement) [marks addObject:@"bad-utf8"];
     if (flags & 4) [marks addObject:@"pre-existing"];
     if (note == TIONotifNoteRepeatSameLink) [marks addObject:@"repeat"];

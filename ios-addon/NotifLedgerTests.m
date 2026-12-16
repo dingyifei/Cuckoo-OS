@@ -219,7 +219,7 @@ static void ledger(void) {
     assert(l.recent.count == 8);                                              // capped at 8, newest first
     assert([l.recent.firstObject isEqual:(@{@"app": @"com.example.chat", @"delay": @0, @"title": @4, @"subtitle": @0, @"body": @414, @"marks": @[@"near-cap", @"astral"]})]);
     // every counter name is present
-    assert(l.counters.count == 47);
+    assert(l.counters.count == 50);
 }
 
 // One mirror per text class: the class reaches the counter of its own name and no other class counter (every class
@@ -275,6 +275,28 @@ static void repeatKey(void) {
     assert(C(l, @"new") == 6 && C(l, @"repeatSameLink") == 1 && C(l, @"repeatNewLink") == 0);
 }
 
+// The counters the page shows: an item with several emoji or script classes counts once, and a missing app name is told
+// from a present one whether it arrives empty (1.0.6.11) or as the app id (1.0.7.22).
+static void pageCounters(void) {
+    NSTimeZone *utc = [NSTimeZone timeZoneForSecondsFromGMT:0];
+    TIONotifLedger *l = [[TIONotifLedger alloc] initWithRecent:8 keys:64 zone:utc];
+    NSDate *t0 = TIONotifParseDate(@"20261214T213000", utc);
+    struct { NSString *text; long long emoji, script; } cases[] = {
+        {@"plain", 0, 0}, {@"café 字", 0, 0}, {@"\U0001F600", 1, 0}, {@"☀", 1, 0}, {@"\u23f0", 1, 0}, {@"\U0001F600☀", 1, 0},
+        {@"こ", 0, 1}, {@"안", 0, 1}, {@"ש", 0, 1}, {@"ส", 0, 1}, {@"こ안שส", 0, 1}, {@"こ☀\U0001F600", 1, 1}};
+    for (size_t k = 0; k < sizeof cases / sizeof cases[0]; k++) {
+        long long emoji = C(l, @"anyEmoji"), script = C(l, @"anyScript");
+        NSString *uid = [NSString stringWithFormat:@"p%zu", k];
+        assert([l noteMirror:Mirror(uid, uid, cases[k].text, @"20261214T213000", 0, 1) at:t0] == TIONotifNoteNew);
+        if (C(l, @"anyEmoji") - emoji != cases[k].emoji || C(l, @"anyScript") - script != cases[k].script) { fprintf(stderr, "page counters: case %zu\n", k); assert(0); }
+    }
+    assert(C(l, @"emptyAppName") == 0 && C(l, @"nameIsAppId") == 0);
+    NSMutableDictionary *m = [Mirror(@"n1", @"t", @"1", @"20261214T213000", 0, 1) mutableCopy]; m[@"appName"] = m[@"appId"];
+    assert([l noteMirror:m at:t0] == TIONotifNoteNew && C(l, @"nameIsAppId") == 1 && C(l, @"emptyAppName") == 0);
+    m = [Mirror(@"n2", @"t", @"2", @"20261214T213000", 0, 1) mutableCopy]; m[@"appName"] = @""; m[@"appId"] = @"";   // both empty: empty, not equal
+    assert([l noteMirror:m at:t0] == TIONotifNoteNew && C(l, @"nameIsAppId") == 1 && C(l, @"emptyAppName") == 1);
+}
+
 static void bounds(void) {
     NSTimeZone *utc = [NSTimeZone timeZoneForSecondsFromGMT:0];
     TIONotifLedger *l = [[TIONotifLedger alloc] initWithRecent:0 keys:2 zone:utc];   // 0 is raised to 1
@@ -285,12 +307,12 @@ static void bounds(void) {
     assert([l noteMirror:Mirror(@"0", @"t", @"0", @"20261214T213000", 0, 1) at:t0] == TIONotifNoteNew);
     assert([l noteMirror:Mirror(@"2", @"t", @"2", @"20261214T213000", 0, 1) at:t0] == TIONotifNoteRepeatSameLink);
     TIONotifLedger *d = [TIONotifLedger new];
-    assert(d.link == 0 && d.recent.count == 0 && d.counters.count == 47);
+    assert(d.link == 0 && d.recent.count == 0 && d.counters.count == 50);
     assert([d noteMirror:Mirror(@"1", @"t", @"b", @"20261214T213000", 0, 1) at:nil] == TIONotifNoteNew && C(d, @"delayUnknown") == 1);
 }
 
 int main(void) {
-    @autoreleasepool { facts(); dates(); pbmsg(); repair(); ledger(); classes(); repeatKey(); bounds(); }
+    @autoreleasepool { facts(); dates(); pbmsg(); repair(); ledger(); classes(); repeatKey(); pageCounters(); bounds(); }
     puts("NotifLedger: PASS");
     return 0;
 }

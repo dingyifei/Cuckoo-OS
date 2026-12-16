@@ -5,7 +5,7 @@
 // only byte lengths, script classes, the app id, the ANCS numbers and a hash used to spot repeats. Nothing is written
 // to disk. The stock glasses send this copy for every ANCS item except calls and items they drop as older than the
 // moment ANCS was enabled, and they send it before they decide to show, queue or drop the item (static reading of
-// stock 1.0.6.11, private notes), so an arrival here means "reached the glasses", not "shown on the lens".
+// stock 1.0.6.11 and 1.0.7.22, private notes), so an arrival here means "reached the glasses", not "shown on the lens".
 
 // Script classes of one text field. NonASCII is any code point above U+007F.
 typedef NS_OPTIONS(uint32_t, TIONotifText) {
@@ -28,7 +28,7 @@ typedef struct { NSUInteger bytes; uint32_t text; BOOL nearCap; } TIONotifFacts;
 FOUNDATION_EXPORT TIONotifFacts TIONotifFactsForText(NSString *text, NSUInteger capBytes);
 
 // The caps stock 1.0.6.11 asks iOS for in its Get Notification Attributes request (title 256, subtitle 256, message
-// 414 bytes; private notes, survey 02 finding 3).
+// 414 bytes; private notes, survey 02 finding 3). Stock 1.0.7.22 asks for the same three.
 FOUNDATION_EXPORT const NSUInteger TIONotifTitleCap, TIONotifSubtitleCap, TIONotifBodyCap;
 
 // The ANCS Date attribute as the glasses forward it, "yyyyMMdd'T'HHmmss" in the iPhone's local time; nil when the text
@@ -66,7 +66,10 @@ typedef NS_ENUM(NSInteger, TIONotifNote) {
 - (TIONotifNote)noteBusiness:(NSInteger)business payload:(NSData *)payload at:(NSDate *)now;
 // One SEND_ANCS JSON object (what noteBusiness: reads from the payload).
 - (TIONotifNote)noteMirror:(NSDictionary *)mirror at:(NSDate *)now;
-// Every counter by name (NSNumber values). Names are stable: see NotifLedger.m kCounterNames.
+// Every counter by name (NSNumber values). Names are stable: see NotifLedger.m kCounterNames. One item counts once in
+// anyEmoji (astral or emojiBMP) and once in anyScript (kana, hangul, rtl or otherScript), however many of those classes
+// it holds. A missing app name arrives in one of two ways: empty (emptyAppName), or, from glasses on 1.0.7.22, which put
+// the app id in its place, equal to the app id (nameIsAppId).
 - (NSDictionary<NSString *, NSNumber *> *)counters;
 // The recent arrivals, newest first, as facts without any text: app (the app id, empty when it is missing), delay (whole
 // seconds; not there when the date is unreadable or lies ahead), title, subtitle and body (lengths in bytes), and marks:
