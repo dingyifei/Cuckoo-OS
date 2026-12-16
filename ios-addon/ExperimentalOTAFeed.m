@@ -249,7 +249,7 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
     for(NSUInteger i=1;i<lines.count;i++){NSString *line=lines[i];NSRange colon=[line rangeOfString:@":"];if(colon.location==NSNotFound||colon.location==0){valid=NO;break;}NSString *name=[[line substringToIndex:colon.location] lowercaseString];if(headers[name])valid=NO;headers[name]=[[line substringFromIndex:colon.location+1] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];}
     NSString *method=first.count?first[0]:@"",*target=first.count>1?first[1]:@"";
     BOOL head=[method isEqual:@"HEAD"];
-    NSDictionary *response=nil;NSData *body=nil;NSString *mime=@"application/json";NSInteger code=200;NSDictionary *extra=@{};NSString *queryKind=nil;
+    NSDictionary *response=nil;NSData *body=nil;NSString *mime=@"application/json";NSInteger code=200;NSDictionary *extra=@{};NSString *queryKind=nil,*refusedFor=nil;   // refusedFor: one of five fixed words, never a value
 #if TIO_WIRE_LOG
     NSString *tokenAtRequest=nil;
 #endif
@@ -257,8 +257,9 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
 #if TIO_WIRE_LOG
         tokenAtRequest=_token;
 #endif
-        if(!valid||![headers[@"host"] isEqual:[NSString stringWithFormat:@"127.0.0.1:%u",_port]]||headers[@"transfer-encoding"]||(headers[@"content-length"]&&![headers[@"content-length"] isEqual:@"0"]))code=400;
-        else if(![method isEqual:@"GET"]&&!head)code=405;
+        refusedFor=!valid?@"malformed":![headers[@"host"] isEqual:[NSString stringWithFormat:@"127.0.0.1:%u",_port]]?@"host":headers[@"transfer-encoding"]?@"encoding":
+            headers[@"content-length"]&&![headers[@"content-length"] isEqual:@"0"]?@"length":![method isEqual:@"GET"]&&!head?@"method":nil;
+        if(refusedFor)code=[refusedFor isEqual:@"method"]?405:400;
         else if([target isEqual:@"/__tio_health"])response=@{@"alive":@YES,@"instance":_healthNonce};
         else if([QueryPaths() containsObject:[[target componentsSeparatedByString:@"?"] firstObject]]){
             _queries++;id data=NSNull.null;
@@ -293,8 +294,9 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
             }
             if(code<300)_downloads++;
         }else code=404;
-        // An update request refused before it was read (its method, headers or host) is just as unrecognised.
-        if((code==400||code==405)&&[QueryPaths() containsObject:[[target componentsSeparatedByString:@"?"] firstObject]]){queryKind=@"refused";[self foreignLocked:queryKind target:target];}
+        // An update request refused before it was read (its method, headers or host) is just as unrecognised. One too long,
+        // cut off or not UTF-8 has no address to tell it by and doesn't count; nothing is offered for it either.
+        if((code==400||code==405)&&[QueryPaths() containsObject:[[target componentsSeparatedByString:@"?"] firstObject]]){queryKind=@"refused";[self foreignLocked:queryKind target:target];NSMutableDictionary *last=[_lastForeignRequest mutableCopy];last[@"refusedFor"]=refusedFor;_lastForeignRequest=last;}
         if(code>=400){_rejected++;body=[NSData data];}
     }
     if(response)body=[NSJSONSerialization dataWithJSONObject:response options:0 error:nil];
@@ -306,11 +308,11 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
     if(![target isEqual:@"/__tio_health"]){
         NSDictionary *req=TIOOTAFeedRequestRecord(method,target,headers,request.length,tokenAtRequest,queryKind);
         TIOWireLogNativeNote(@"ota.feed.request",req);
-        NSMutableDictionary *rep=[TIOOTAFeedReplyRecord(code,head?0:body.length,response,extra) mutableCopy];rep[@"route"]=req[@"route"];
+        NSMutableDictionary *rep=[TIOOTAFeedReplyRecord(code,head?0:body.length,response,extra) mutableCopy];rep[@"route"]=req[@"route"];if(refusedFor)rep[@"refusedFor"]=refusedFor;
         TIOWireLogNativeNote(@"ota.feed.reply",rep);
     }
 #else
-    (void)queryKind;
+    (void)queryKind;(void)refusedFor;
 #endif
     TIORefreshExperimentalOTAReport();
 }

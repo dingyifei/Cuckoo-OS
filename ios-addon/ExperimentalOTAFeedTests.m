@@ -14,7 +14,7 @@
 static NSDictionary *Fetch(uint16_t port,NSString *method,NSString *target,NSString *extra){
     int fd=socket(AF_INET,SOCK_STREAM,0);assert(fd>=0);struct sockaddr_in a={0};a.sin_family=AF_INET;a.sin_port=htons(port);a.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
     struct timeval t={5,0};setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&t,sizeof(t));assert(connect(fd,(struct sockaddr *)&a,sizeof(a))==0);
-    NSData *req=[[NSString stringWithFormat:@"%@ %@ HTTP/1.1\r\nHost: 127.0.0.1:%u\r\n%@\r\n",method,target,port,extra?:@""] dataUsingEncoding:NSUTF8StringEncoding];assert(send(fd,req.bytes,req.length,0)==(ssize_t)req.length);
+    NSData *req=[[NSString stringWithFormat:@"%@ %@ HTTP/1.1\r\n%@%@\r\n",method,target,[extra hasPrefix:@"Host:"]?@"":[NSString stringWithFormat:@"Host: 127.0.0.1:%u\r\n",port],extra?:@""] dataUsingEncoding:NSUTF8StringEncoding];assert(send(fd,req.bytes,req.length,0)==(ssize_t)req.length);
     NSMutableData *all=[NSMutableData new];uint8_t buf[65536];ssize_t n;while((n=recv(fd,buf,sizeof(buf),0))>0){[all appendBytes:buf length:(NSUInteger)n];assert(all.length<16777216);}assert(n==0);close(fd);
     NSData *sep=[@"\r\n\r\n" dataUsingEncoding:NSASCIIStringEncoding];NSRange r=[all rangeOfData:sep options:0 range:NSMakeRange(0,all.length)];assert(r.location!=NSNotFound);
     NSString *header=[[NSString alloc]initWithData:[all subdataWithRange:NSMakeRange(0,r.location)] encoding:NSUTF8StringEncoding];NSData *body=[all subdataWithRange:NSMakeRange(NSMaxRange(r),all.length-NSMaxRange(r))];
@@ -51,13 +51,17 @@ int main(int argc,const char **argv){@autoreleasepool{
         NSString *seen=[[feed.status description] stringByAppendingString:[TIOOTAFeedRequestRecord(@"GET",[@"/g/xxxxxxxA78p2M?" stringByAppendingString:q],@{},90,nil,@"unknown") description]];
         assert(![seen containsString:@"TEST_ONLY"]&&![seen containsString:@"newField"]);}
     // Refused before it was read (method, host, headers): an update request all the same, so it counts. Other addresses don't.
-    assert([Fetch(port,@"POST",path,@"")[@"code"] intValue]==405);
-    assert([Fetch(port,@"GET",path,@"Host: evil.example\r\n")[@"code"] intValue]==400);
-    assert([Fetch(port,@"GET",path,@"Transfer-Encoding: chunked\r\n")[@"code"] intValue]==400);
+    #define RefusedFor(word) assert([feed.status[@"lastForeignRequest"][@"refusedFor"] isEqual:word])
+    assert(!feed.status[@"lastForeignRequest"][@"refusedFor"]);
+    assert([Fetch(port,@"POST",path,@"")[@"code"] intValue]==405);RefusedFor(@"method");
+    assert([Fetch(port,@"GET",path,@"Host: evil.example\r\n")[@"code"] intValue]==400);RefusedFor(@"host");
+    assert([Fetch(port,@"GET",path,@"X-Twice: 1\r\nx-twice: 2\r\n")[@"code"] intValue]==400);RefusedFor(@"malformed");
+    assert(![feed.status.description containsString:@"evil.example"]);
+    assert([Fetch(port,@"GET",path,@"Transfer-Encoding: chunked\r\n")[@"code"] intValue]==400);RefusedFor(@"encoding");
     assert([Fetch(port,@"GET",@"/../private",@"")[@"code"] intValue]==404);
-    assert([Fetch(port,@"GET",path,@"Content-Length: 1\r\n")[@"code"] intValue]==400);
-    assert([feed.status[@"foreignRequests"] unsignedIntegerValue]==odd+4&&[feed.status[@"lastForeignRequest"][@"kind"] isEqual:@"refused"]&&[feed.status[@"lastForeignRequest"][@"route"] isEqual:@"query-a"]);
-    assert([Fetch(port,@"POST",@"/private",@"")[@"code"] intValue]==405&&[feed.status[@"foreignRequests"] unsignedIntegerValue]==odd+4);
+    assert([Fetch(port,@"GET",path,@"Content-Length: 1\r\n")[@"code"] intValue]==400);RefusedFor(@"length");
+    assert([feed.status[@"foreignRequests"] unsignedIntegerValue]==odd+5&&[feed.status[@"lastForeignRequest"][@"kind"] isEqual:@"refused"]&&[feed.status[@"lastForeignRequest"][@"route"] isEqual:@"query-a"]);
+    assert([Fetch(port,@"POST",@"/private",@"")[@"code"] intValue]==405&&[feed.status[@"foreignRequests"] unsignedIntegerValue]==odd+5);
     assert(![feed armArchive:file lifetime:0 error:&error]);
     assert(TIOOTASelectedPackageIndex()==0&&TIOOTASelectionGeneration()==startGeneration);
 #if TIO_OTA_FEED_ARMING_ENABLED
@@ -65,7 +69,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert([feed armArchive:file lifetime:60 error:&error]);NSDictionary *metadata=Query(port,path)[@"data"];
     // Recognised requests that get no offer (an app check, a firmware check for other glasses) leave the window open.
     for(NSString *wrong in @[@"/g/xxxxxxxA78p2M?packageType=app",[path stringByReplacingOccurrencesOfString:Accepted()[0] withString:@"01.00.03.0015"]])assert(Query(port,wrong)[@"data"]==NSNull.null);
-    assert([feed.status[@"armed"] boolValue]&&[feed.status[@"foreignRequests"] unsignedIntegerValue]==odd+4&&[feed.status[@"otherVersionQueries"] intValue]==1);
+    assert([feed.status[@"armed"] boolValue]&&[feed.status[@"foreignRequests"] unsignedIntegerValue]==odd+5&&[feed.status[@"otherVersionQueries"] intValue]==1);
     // Every accepted current version gets the offer; every other known version gets nothing.
     for(NSString *code in @[@"01.00.03.0015",@"01.00.04.0012",@"01.00.05.0005",@"01.00.05.0012",@"01.00.05.0006",@"1.0.5.12",@"01.00.06.0011"]){
         NSString *query=[path stringByReplacingOccurrencesOfString:Accepted()[0] withString:code];
