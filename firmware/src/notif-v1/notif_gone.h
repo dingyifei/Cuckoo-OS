@@ -15,10 +15,12 @@ typedef struct { uint32_t uid, tick; } NotifGoneSlot;   /* tick 0 = empty */
 /* Zeroed at boot (it lives in lock-v1/lock_native.c LockCtl). Written by the Bluetooth client thread only, read by the
  * notification service's thread. */
 typedef struct {
+  uint32_t link_down;   /* tick of the last disconnect of the notification link, 0 = none seen (media-v1's hooks see it) */
   uint32_t next;
   NotifGoneSlot slot[NOTIF_GONE_SLOTS];
 } NotifGone;
 void notif_gone_cancel(uint32_t uid);                        /* for stock_ancs_cancel, at the Removed event's call */
 bool notif_gone_may_show(void *service, const void *item);   /* for stock_notif_may_show, at its two calls */
+void notif_gone_link_down(void);                             /* the notification link went down (media-v1/media_hooks.c) */
 NotifGone *lock_notif_gone_any(void);                        /* lock-v1/lock_native.c; NULL = everything as in stock */
 #endif

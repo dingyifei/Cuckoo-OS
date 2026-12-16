@@ -24,12 +24,14 @@ static bool item_uid(const uint8_t *item, uint32_t *uid) {
   return true;
 }
 /* Was this card's notification removed after the card came? The phone gives its numbers anew for every connection, so a
- * removal before the card says nothing about it. Both are compared as ages, so the tick may wrap. */
+ * removal before the card says nothing about it, and a removal after the last disconnect nothing about a card from before
+ * it. Everything is compared as an age, so the tick may wrap. */
 static bool gone(const NotifGone *g, const uint8_t *item) {
   uint32_t uid, came, now = stream_tick();
   memcpy(&came, item + TIO_STOCK_NOTIF_ITEM_TICK, sizeof came);
   uint32_t age = now - came;
-  if (!came || !item_uid(item, &uid)) return false;   /* 0: stock's "no time" */
+  uint32_t down = __atomic_load_n(&g->link_down, __ATOMIC_RELAXED);
+  if (!came || !item_uid(item, &uid) || (down && age >= now - down)) return false;   /* 0: stock's "no time" */
   for (unsigned i = 0; i < NOTIF_GONE_SLOTS; i++) {
     const NotifGoneSlot *s = &g->slot[i];
     uint32_t tick = __atomic_load_n(&s->tick, __ATOMIC_ACQUIRE);
@@ -39,6 +41,8 @@ static bool gone(const NotifGone *g, const uint8_t *item) {
   }
   return false;
 }
+static uint32_t tick_set(void) { uint32_t t = stream_tick(); return t ? t : 1u; }
+
 void notif_gone_cancel(uint32_t uid) {
   NotifGone *g = lock_notif_gone_any();
   if (g) {
@@ -46,8 +50,7 @@ void notif_gone_cancel(uint32_t uid) {
     __atomic_store_n(&s->tick, 0u, __ATOMIC_RELAXED);   /* the reader never pairs the new number with the old tick */
     __atomic_thread_fence(__ATOMIC_RELEASE);
     __atomic_store_n(&s->uid, uid, __ATOMIC_RELAXED);
-    uint32_t t = stream_tick();
-    __atomic_store_n(&s->tick, t ? t : 1u, __ATOMIC_RELEASE);
+    __atomic_store_n(&s->tick, tick_set(), __ATOMIC_RELEASE);
   }
   stock_ancs_cancel(uid);
 }
@@ -58,4 +61,8 @@ bool notif_gone_may_show(void *service, const void *item) {
     if (g && gone(g, b)) return false;
   }
   return stock_notif_may_show(service, item);
+}
+void notif_gone_link_down(void) {
+  NotifGone *g = lock_notif_gone_any();
+  if (g) __atomic_store_n(&g->link_down, tick_set(), __ATOMIC_RELAXED);
 }

@@ -89,6 +89,26 @@ static void times(void) {
   tick = 1000 + 30u * 86400000u;
   assert(!skipped(1, "11", tick - 10));
 }
+/* the phone gives its numbers anew after a reconnect: 42 may then be another notification */
+static void reconnect(void) {
+  boot();
+  removed(5, 1500);
+  tick = 2000;
+  notif_gone_link_down();
+  removed(42, 8000);
+  tick = 9000;
+  assert(!skipped(1, "42", 1000) && !skipped(1, "42", 2000));   /* waits since before the disconnect: shows */
+  assert(skipped(1, "42", 7000));                               /* came on this connection */
+  assert(!skipped(1, "5", 1000) && !skipped(1, "5", 7000));     /* an old removal says nothing after it */
+  boot();
+  tick = 0xffffff00u;
+  notif_gone_link_down();
+  removed(42, 10);   /* the tick has wrapped since */
+  tick = 20;
+  assert(!skipped(1, "42", 0xfffffe00u) && skipped(1, "42", 0xffffff80u) && skipped(1, "42", 5));
+  anchor = NULL;
+  notif_gone_link_down();   /* no lock state: nothing to note */
+}
 static void others(void) {
   boot();
   removed(7, 5000);
@@ -122,11 +142,13 @@ static void no_block(void) {
 int main(void) {
   burst();
   times();
+  reconnect();
   others();
   many();
   no_block();
   puts("PASS notif_gone: a waiting card is skipped once its notification was removed on the phone after the card came, and "
-       "only then: other numbers, a removal before the card, a wrapped tick, an old slot, other kinds, map: and long UIDs, more "
-       "than 32 removals and no lock state are stock's answer; stock's cancel runs for every removal");
+       "only then: other numbers, a removal before the card, a card from before a disconnect, a wrapped tick, an old slot, "
+       "other kinds, map: and long UIDs, more than 32 removals and no lock state are stock's answer; stock's cancel runs for "
+       "every removal");
   return 0;
 }

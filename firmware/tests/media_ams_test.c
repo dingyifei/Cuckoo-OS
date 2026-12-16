@@ -82,6 +82,8 @@ const TMAStock *tmh_stock(void) { return &stock; }
 /* ---- fake ANCS originals: log what they get ---- */
 static Ev cur;                         /* the event being dispatched */
 static void logit(void) { assert(nlog < 256); ancs_log[nlog++] = cur; }
+static unsigned link_downs;   /* notif-v1/notif_gone.c: told of every disconnect, with or without our state */
+void notif_gone_link_down(void) { link_downs++; }
 void tmh_orig_disconnect(void *c, const void *a) { (void)a; assert(c == cur.conn); logit(); }
 void tmh_orig_discover(void *c, uint8_t s, const uint8_t *u, uint16_t a, uint16_t b) {
   assert(c == cur.conn && s == cur.status && a == cur.start && b == cur.end && (u ? !memcmp(u, cur.uuid, 20) : !cur.has_uuid)); logit(); }
@@ -104,7 +106,7 @@ static void step(void) {
     if (cur.conn && cur.conn == deleted) return;
     const uint8_t *u = cur.has_uuid ? cur.uuid : NULL;
     switch (cur.kind) {
-    case EV_DISCONNECT: if (table & TMA_W_DISCONNECT) tmh_disconnect(cur.conn, NULL); else tmh_orig_disconnect(cur.conn, NULL); break;
+    case EV_DISCONNECT: if (table & TMA_W_DISCONNECT) { unsigned n = link_downs; tmh_disconnect(cur.conn, NULL); assert(link_downs == n + 1); } else tmh_orig_disconnect(cur.conn, NULL); break;
     case EV_DISCOVER: if (table & TMA_W_DISCOVER) tmh_discover(cur.conn, cur.status, u, cur.start, cur.end); else tmh_orig_discover(cur.conn, cur.status, u, cur.start, cur.end); break;
     case EV_WRITE: if (table & TMA_W_WRITE) tmh_write(cur.conn, cur.status, cur.handle); else tmh_orig_write(cur.conn, cur.status, cur.handle); break;
     case EV_SUBSCRIBE: if (table & TMA_W_SUBSCRIBE) tmh_subscribe(cur.conn, cur.status, cur.handle, cur.enable); else tmh_orig_subscribe(cur.conn, cur.status, cur.handle, cur.enable); break;

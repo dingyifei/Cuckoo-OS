@@ -1,5 +1,6 @@
 #include "media_hooks.h"
 #include "media_ams.h"
+#include "../notif-v1/notif_gone.h"
 /* Device: state through the lock anchor, originals as the pinned link.ld symbols (media_stock.h).
  * Host (TMA_HOST): the test provides the same five names and the state; nothing else differs. */
 TMAState *tmh_state(void);
@@ -27,6 +28,7 @@ void tmh_orig_notify(void *, uint16_t, const uint8_t *, uint16_t);
 void tmh_disconnect(void *conn, const void *addr) {
   TMAState *t = tmh_state();
   if (t) tma_on_disconnect(t, tmh_stock(), conn);   /* forgets the conn before stock frees it */
+  notif_gone_link_down();                           /* waiting cards from this link show: the next one has new numbers */
   O_DISCONNECT(conn, addr);
 }
 
