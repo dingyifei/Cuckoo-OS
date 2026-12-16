@@ -66,7 +66,10 @@ int main(void){@autoreleasepool{
  assert(TIOInstallerCheckConsumeFile(late));GSpin();assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Gate());GQuestions=[NSMutableArray new];Shut(9,stopped);
 
  // No answer in the middle: the engine's own limit ends it, and a late answer finds the way shut.
- TIOInstallerCheckRead();GAnswer(4);uint32_t silent=GCommand(GSent.lastObject).sequence;for(int i=0;i<60&&GMark.reader.running;i++){Now++;[GMark.reader tick];}assert(Says(@"flashDump.problem.noAnswer")&&Gate());GQuestions=[NSMutableArray new];Shut(9,silent);
+ TIOInstallerCheckRead();GAnswer(4);uint32_t silent=GCommand(GSent.lastObject).sequence;for(int i=0;i<60&&GMark.reader.running;i++){Now++;[GMark.reader tick];}assert(Says(@"ota.installer.noAnswer")&&Gate());GQuestions=[NSMutableArray new];Shut(9,silent);
+ // The same when not even the first request is answered. The flash copy's text, Bluetooth off and on, is not for this row.
+ TIOInstallerCheckRead();silent=GCommand(GSent.lastObject).sequence;for(int i=0;i<60&&GMark.reader.running;i++){Now++;[GMark.reader tick];}
+ assert([GMark.reader.problem isEqual:@"flashDump.problem.noAnswer"]&&Says(@"ota.installer.noAnswer")&&![TIOInstallerCheckText() containsString:@"Bluetooth"]&&Gate());GQuestions=[NSMutableArray new];Shut(0,silent);
 
  // 5. While it runs: only answers and files of its own session, from its own glasses.
  TIOInstallerCheckRead();uint32_t hello=GCommand(GSent.lastObject).sequence;TDDReply greeting={.op=TDD_OP_HELLO,.session=9,.sequence=hello,.a=TDD_REGIONS,.b=TDD_SEGMENT_MAX};
