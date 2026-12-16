@@ -68,6 +68,14 @@ NSData *stringDuration=[@"[{\"duration\":\"1\",\"syncedLyrics\":\"[00:01.00]line
 NSArray *parsed=TMParseLRC(@"[offset:+500]\n[00:01.00][00:02.00]two stamps");assert(parsed.count==2&&[parsed[0][@"ms"] integerValue]==500&&[parsed[1][@"ms"] integerValue]==1500);
 parsed=TMParseLRC(@"[offset: -250 ]\n[00:01.00]one");assert(parsed.count==1&&[parsed[0][@"ms"] integerValue]==1250);
 parsed=TMParseLRC(@"[offset:3000]\n[00:01.00]one");assert(parsed.count==1&&[parsed[0][@"ms"] integerValue]==0);
+// Two lines of one time are one row, in the file's order, unless they are the same or too long for the lens together. Lines that an
+// offset moves to 0 had different times and stay apart. A time before each word is not shown.
+parsed=TMParseLRC(@"[00:05.00]original\n[00:05.00]translation\n[00:09.00]same\n[00:09.00]same\n[00:01.00]first");
+assert(parsed.count==3&&[parsed[0][@"text"] isEqual:@"first"]&&[parsed[1][@"text"] isEqual:@"original / translation"]&&[parsed[1][@"ms"] integerValue]==5000&&[parsed[2][@"text"] isEqual:@"same"]);
+{NSString *long1=[@"" stringByPaddingToLength:130 withString:@"a" startingAtIndex:0],*long2=[@"" stringByPaddingToLength:130 withString:@"b" startingAtIndex:0];
+ parsed=TMParseLRC([NSString stringWithFormat:@"[00:05.00]%@\n[00:05.00]%@",long1,long2]);assert(parsed.count==1&&[parsed[0][@"text"] isEqual:long1]);}
+parsed=TMParseLRC(@"[offset:9000]\n[00:01.00]one\n[00:02.00]two");assert(parsed.count==2&&[parsed[0][@"ms"] integerValue]==0&&[parsed[1][@"ms"] integerValue]==0&&[parsed[1][@"text"] isEqual:@"two"]);
+parsed=TMParseLRC(@"[00:01.00]<00:01.00>word <00:01.50>by <00:02.00>word");assert(parsed.count==1&&[parsed[0][@"text"] isEqual:@"word by word"]);
 Call(@"lrclib_get_hit.json",@"hit",@"synced",1);
 Fixture=@"lrclib_get_instrumental.json"; // separate fake for instrumental shape
 Call(@"lrclib_get_instrumental.json",@"inst",@"instrumental",1);
