@@ -1,4 +1,5 @@
 #import "WireLog.h"
+#import "DownloadOnlySafety.h"
 #import "lock_codec.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -1054,14 +1055,15 @@ static id Snap(id v, NSUInteger *bytes, int depth) {
 static const void *kBridgeLink = &kBridgeLink;
 
 id TIOWireLogWrapBridgeResult(NSString *channel, id call, id result) {
-    if (!atomic_load(&gActive) || !result) return result;
+    if (!atomic_load(&gActive)) return result;
     @try {
+        NSString *origin = TIOChannelCallOrigin(result); // the original block: the wrapper below lives in the addon
         id method = WLCallField(call, @"method");
         NSString *methodName = WLPlain(method) && [method isKindOfClass:NSString.class] ? [method copy] : @"?";
         BOOL sizeOnly = TIOWireLogMethodIsSizeOnly(methodName), certificate = IsCertificateCall(methodName);
         NSMutableDictionary *rec = NewRecord(@"d2n.call", channel);
         NSNumber *callSeq = rec[@"seq"];
-        rec[@"method"] = methodName;
+        rec[@"method"] = methodName; rec[@"origin"] = origin;
         NSUInteger bytes = 0;
         BOOL update = NO; // an update message: its reply is checked for firmware bytes too
         if (sizeOnly) rec[@"opaque"] = @YES;
@@ -1071,6 +1073,7 @@ id TIOWireLogWrapBridgeResult(NSString *channel, id call, id result) {
             rec[@"_jv_arguments"] = arguments; rec[@"_est"] = @(bytes);
         }
         WLEnqueue(rec);
+        if (!result) return nil; // no reply block: the call stands alone, and stays a call without one
         NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
         void (^original)(id) = result;
         __block atomic_flag recorded = ATOMIC_FLAG_INIT;
@@ -1079,7 +1082,7 @@ id TIOWireLogWrapBridgeResult(NSString *channel, id call, id result) {
             if (!atomic_load(&gActive) || atomic_flag_test_and_set(&recorded)) return;
             @try {
                 NSMutableDictionary *r = NewRecord(@"d2n.result", channel);
-                r[@"callSeq"] = callSeq; r[@"method"] = methodName;
+                r[@"callSeq"] = callSeq; r[@"method"] = methodName; r[@"origin"] = origin;
                 r[@"latencyMs"] = @(round((NSProcessInfo.processInfo.systemUptime - t0) * 10000.0) / 10.0);
                 if (sizeOnly) r[@"opaque"] = @YES;
                 if (certificate) r[@"answer"] = CertificateAnswer(value);
@@ -1089,7 +1092,7 @@ id TIOWireLogWrapBridgeResult(NSString *channel, id call, id result) {
             } @catch (NSException *e) { Fail([NSString stringWithFormat:@"%@: %@", e.name, e.reason ?: @""]); }
         } copy];
         // Lets TIOWireLogBridgeForwarded link a forwarded call to this record.
-        objc_setAssociatedObject(wrapper, kBridgeLink, @{@"callSeq": callSeq, @"channel": channel ?: @"?"}, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(wrapper, kBridgeLink, @{@"callSeq": callSeq, @"channel": channel ?: @"?", @"origin": origin}, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return wrapper;
     } @catch (NSException *e) {
         Fail([NSString stringWithFormat:@"%@: %@", e.name, e.reason ?: @""]);
@@ -1105,7 +1108,7 @@ void TIOWireLogBridgeForwarded(id wrappedResult, id call) {
         id method = WLCallField(call, @"method");
         NSString *methodName = WLPlain(method) && [method isKindOfClass:NSString.class] ? [method copy] : @"?";
         NSMutableDictionary *r = NewRecord(@"d2n.forwarded", link[@"channel"]);
-        r[@"callSeq"] = link[@"callSeq"]; r[@"method"] = methodName;
+        r[@"callSeq"] = link[@"callSeq"]; r[@"method"] = methodName; r[@"origin"] = link[@"origin"];
         if (TIOWireLogMethodIsSizeOnly(methodName)) r[@"opaque"] = @YES;
         else { NSUInteger bytes = 0; r[@"_jv_arguments"] = Snap(WLCallField(call, @"arguments"), &bytes, 0); r[@"_est"] = @(bytes); }
         WLEnqueue(r);
@@ -1169,7 +1172,9 @@ id TIOWireLogWrapHandler(NSString *channel, id handler) {
         ctx.channel = channel;
         NSNumber *callSeq = nil; NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
         TIOWireReply wrapped = reply;
+        NSString *origin = nil;
         @try {
+            origin = TIOChannelCallOrigin(reply);
             callSeq = @(atomic_fetch_add(&gSeq, 1) + 1); // reserved now so the result can point at its call
             if (reply) {
                 __block atomic_flag recorded = ATOMIC_FLAG_INIT;
@@ -1178,7 +1183,7 @@ id TIOWireLogWrapHandler(NSString *channel, id handler) {
                     if (ctx.claimed || !atomic_load(&gActive) || atomic_flag_test_and_set(&recorded)) return;
                     @try {
                         NSMutableDictionary *r = NewRecord(@"d2n.result", channel);
-                        r[@"callSeq"] = callSeq;
+                        r[@"callSeq"] = callSeq; r[@"origin"] = origin;
                         r[@"latencyMs"] = @(round((NSProcessInfo.processInfo.systemUptime - t0) * 10000.0) / 10.0);
                         if (certificate) { r[@"opaque"] = @YES; r[@"method"] = peek; r[@"answer"] = CertificateAnswerFromReply(response); }
                         else if (sizeOnly) { r[@"opaque"] = @YES; r[@"bytes"] = @(response.length); if (peek) r[@"method"] = peek; }
@@ -1195,6 +1200,7 @@ id TIOWireLogWrapHandler(NSString *channel, id handler) {
         if (ctx.claimed || !atomic_load(&gActive)) return; // the bridge hook recorded this call itself
         @try {
             NSMutableDictionary *r = NewRecordSeq(@"d2n.call", channel, callSeq);
+            r[@"origin"] = origin;
             if (certificate) { r[@"opaque"] = @YES; r[@"method"] = peek; }
             else if (sizeOnly) { r[@"opaque"] = @YES; r[@"bytes"] = @(message.length); if (peek) r[@"method"] = peek; }
             else if (message.length) { r[@"_raw"] = [message copy]; r[@"_env"] = @NO; } else r[@"len"] = @0;

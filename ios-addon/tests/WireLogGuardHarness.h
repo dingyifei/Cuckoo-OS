@@ -34,6 +34,7 @@ static void WireHarnessFinish(void){
     assert([status[@"dropped"] unsignedLongLongValue]==0&&[status[@"disabledReason"] length]==0);
     NSUInteger calls=0,blockedReplies=0,priorReplies=0,forwarded=0;
     for(NSDictionary *r in WireHarnessRecords()){
+        if([r[@"dir"] hasPrefix:@"d2n."])assert([r[@"origin"] isEqual:@"cuckoo"]); // this binary's own reply block, read by the real TIOChannelCallOrigin
         if([r[@"dir"] isEqual:@"d2n.call"])calls++;
         else if([r[@"dir"] isEqual:@"d2n.forwarded"])forwarded++;
         else if([r[@"dir"] isEqual:@"d2n.result"]&&[r[@"value"] isEqual:WireHarnessPrior])priorReplies++;

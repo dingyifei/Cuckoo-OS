@@ -28,12 +28,8 @@
 #import "ListHold.h"
 #import "DownloadOnlySafety.h"
 #import "MethodHookStages.h"
-#include <dlfcn.h>
 #include <stdatomic.h>
 #include <os/lock.h>
-#if __has_feature(ptrauth_calls)
-#include <ptrauth.h>
-#endif
 #if TIO_WIRE_LOG
 #import "WireLog.h"
 #import "WireLogUI.h"
@@ -58,30 +54,13 @@ static BOOL RouteFileEvent(id event,BOOL(^consume)(NSDictionary *),void(^complet
 // block that Flutter.framework (or the Runner) built; the addon's senders call
 // -handleMethodCall:result: on the captured plugin with their own blocks or nil.
 // So the origin is read from where the result block's invoke function lives, not
-// from the call stack. The last stock invoke pointer is cached, so after the
-// first stock call the check is one class test and one pointer compare.
+// from the call stack (TIOChannelCallOrigin, DownloadOnlySafety.m).
 NSString *const TIOGlassesChannelStockTrafficNotification=@"TIOGlassesChannelStockTrafficSeen";
-static _Atomic(uint64_t) StockCalls,AddonCalls;static _Atomic(uintptr_t) StockInvoke;
+static _Atomic(uint64_t) StockCalls,AddonCalls;
 static os_unfair_lock EvidenceLock=OS_UNFAIR_LOCK_INIT;static NSTimeInterval FirstStockUptime;static NSString *FirstStockMethod;
-struct TIOBlockLayout{void *isa;int flags;int reserved;void *invoke;};
-static uintptr_t BlockInvoke(id result){
-    static Class block;static dispatch_once_t once;dispatch_once(&once,^{block=NSClassFromString(@"NSBlock");});
-    if(!result||!block||![result isKindOfClass:block])return 0;
-    void *invoke=((__bridge struct TIOBlockLayout *)result)->invoke;
-#if __has_feature(ptrauth_calls)
-    invoke=ptrauth_strip(invoke,ptrauth_key_function_pointer);
-#endif
-    return (uintptr_t)invoke;
-}
-static BOOL StockOrigin(id result){
-    uintptr_t invoke=BlockInvoke(result);if(!invoke)return NO;
-    if(invoke==atomic_load_explicit(&StockInvoke,memory_order_relaxed))return YES;
-    static NSString *addonImage,*bundle;static dispatch_once_t once;
-    dispatch_once(&once,^{Dl_info mine={0};if(dladdr((const void *)&BlockInvoke,&mine)&&mine.dli_fname)addonImage=@(mine.dli_fname);bundle=NSBundle.mainBundle.bundlePath;});
-    Dl_info theirs={0};if(!dladdr((const void *)invoke,&theirs)||!theirs.dli_fname)return NO;
-    if(!TIOChannelResultImageIsStock(@(theirs.dli_fname),addonImage,bundle))return NO;
-    atomic_store_explicit(&StockInvoke,invoke,memory_order_relaxed);return YES;
-}
+// One test for whose call it is (DownloadOnlySafety.h), shared with the wire log's origin field. Evidence only: nothing is
+// refused by it. A call that is not RayNeo's counts below as the addon's, a call without a reply block included.
+static BOOL StockOrigin(id result){return [TIOChannelCallOrigin(result) isEqual:TIOCallOriginRayNeo];}
 static void AppendLoadInfo(NSString *line){
     NSString *path=[NSTemporaryDirectory() stringByAppendingPathComponent:@"TurboIOPrivateAddon-load.txt"];
     NSFileHandle *file=[NSFileHandle fileHandleForWritingAtPath:path];if(!file)return;

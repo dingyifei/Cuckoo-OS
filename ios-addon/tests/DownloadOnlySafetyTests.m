@@ -8,6 +8,7 @@
 #import "DownloadOnlySafety.h"
 #import "TIOLanguage.h"
 #include <assert.h>
+#include <dlfcn.h>
 
 static Class Fake(NSString *name,NSString *selector,const char *types){
     Class c=objc_allocateClassPair(NSObject.class,name.UTF8String,0);assert(c);
@@ -28,6 +29,34 @@ static void Localized(NSDictionary *m){
         NSString *key=m[k];if(!key){assert([k isEqual:@"bannerKey"]);continue;}
         assert(![TIOTextForLanguage(key,TIOLangEnglish) isEqual:key]);assert(![TIOTextForLanguage(key,TIOLangChinese) isEqual:key]);
     }
+}
+// C40: whose call it is, one case per value, then what must never read as "cuckoo".
+static void CallOrigin(void){
+    id ours=^(__unused id value){};
+    // A block as another image would build it: its code is a function of Foundation, so Foundation stands for RayNeo's app.
+    static struct{unsigned long reserved,size;} descriptor={0,sizeof(struct{void *isa;int flags;int reserved;void *invoke;void *descriptor;})};
+    static struct{void *isa;int flags;int reserved;void *invoke;void *descriptor;} literal;
+    literal.isa=(__bridge void *)NSClassFromString(@"__NSGlobalBlock__");literal.flags=1<<28;literal.invoke=(void *)&NSStringFromClass;literal.descriptor=&descriptor;
+    id foreign=(__bridge id)(void *)&literal;
+    Dl_info info={0};assert(dladdr((const void *)&NSStringFromClass,&info)&&info.dli_fname);
+    NSString *image=@(info.dli_fname),*root=image.stringByDeletingLastPathComponent;
+    Dl_info mine={0};assert(dladdr((const void *)&CallOrigin,&mine)&&mine.dli_fname);NSString *self_=@(mine.dli_fname);
+    // rayneo: the reply block's code lives in the app bundle and not in the addon.
+    assert([TIOChannelCallOriginIn(foreign,self_,root) isEqual:@"rayneo"]);
+    // cuckoo: it lives in the addon.
+    assert([TIOChannelCallOrigin(ours) isEqual:@"cuckoo"]&&[TIOChannelCallOriginIn(ours,self_,root) isEqual:@"cuckoo"]&&[TIOChannelCallOriginIn(foreign,image,root) isEqual:@"cuckoo"]);
+    // Asked again, the kept answer is the same, with others in between: eight code addresses in a row of 16 bytes fill every
+    // place an answer is kept in, the one of our own block included.
+    for(int i=0;i<24;i++){
+        literal.invoke=(char *)&NSStringFromClass+16*(i%8);
+        assert([TIOChannelCallOrigin(ours) isEqual:@"cuckoo"]&&[TIOChannelCallOrigin(foreign) isEqual:@"unknown"]);
+    }
+    literal.invoke=(void *)&NSStringFromClass;
+    // unknown: no reply block.
+    assert([TIOChannelCallOrigin(nil) isEqual:@"unknown"]&&[TIOChannelCallOriginIn(nil,self_,root) isEqual:@"unknown"]);
+    // unknown too: a reply that is no block, a block from outside the app, and paths that cannot be read.
+    assert([TIOChannelCallOrigin(@"reply") isEqual:@"unknown"]&&[TIOChannelCallOrigin(foreign) isEqual:@"unknown"]);
+    assert([TIOChannelCallOriginIn(foreign,self_,@"/elsewhere") isEqual:@"unknown"]&&[TIOChannelCallOriginIn(foreign,nil,nil) isEqual:@"unknown"]);
 }
 int main(void){@autoreleasepool{
     NSDictionary *off=@{@"acct_ota_firmware_auto_update":@NO};
@@ -111,6 +140,7 @@ int main(void){@autoreleasepool{
     assert(!TIOChannelResultImageIsStock(@"/System/Library/Frameworks/UIKit.framework/UIKit",addon,bundle));
     assert(!TIOChannelResultImageIsStock(@"/private/var/containers/Bundle/Application/X/Runner.appx/Runner",addon,bundle));
     assert(!TIOChannelResultImageIsStock(nil,addon,bundle)&&!TIOChannelResultImageIsStock(@"",addon,bundle));
+    CallOrigin();
     assert(!TIOChannelResultImageIsStock(@"/var/containers/Bundle/Application/X/Runner.app/Runner",addon,nil));
 
     // G3: explicit off.

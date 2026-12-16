@@ -25,7 +25,9 @@ FOUNDATION_EXPORT void TIOWireLogMaybeAutoStart(void);
 // does not record it twice) and returns the channel name it arrived on.
 FOUNDATION_EXPORT NSString *TIOWireLogClaimBridgeCall(void);
 // Returns a block that forwards to `result` unchanged and records the call, the value and the latency.
-// Returns `result` itself when recording is off or result is nil.
+// Returns `result` itself when recording is off. With a nil result it records the call alone and returns nil.
+// Every d2n record (call, forwarded, result) carries `origin`: "rayneo", "cuckoo" or "unknown", as TIOChannelCallOrigin
+// (DownloadOnlySafety.h) reads it from the original reply block. Events and notes are no one's call and have none.
 FOUNDATION_EXPORT id TIOWireLogWrapBridgeResult(NSString *channel, id call, id result);
 // The guard replaced the call with a checked copy (the D5 teleprompter snapshot). Records what the plugin
 // actually receives as d2n.forwarded, linked by callSeq to the d2n.call that recorded the original.

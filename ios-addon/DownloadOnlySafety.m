@@ -1,5 +1,10 @@
 #import "DownloadOnlySafety.h"
 #import "HostCompatibility.h"
+#include <dlfcn.h>
+#include <stdatomic.h>
+#if __has_feature(ptrauth_calls)
+#include <ptrauth.h>
+#endif
 
 static BOOL Signature(Method m,NSUInteger n){
     if(!m||method_getNumberOfArguments(m)!=n)return NO;
@@ -24,6 +29,44 @@ BOOL TIOChannelResultImageIsStock(NSString *imagePath,NSString *addonImagePath,N
     if([addonImagePath isKindOfClass:NSString.class]&&[image isEqual:Unprivate(addonImagePath.stringByStandardizingPath)])return NO;
     if([image.lastPathComponent hasPrefix:@"Turbo"])return NO;
     return [image hasPrefix:[bundle stringByAppendingString:@"/"]];
+}
+NSString *const TIOCallOriginRayNeo=@"rayneo";
+NSString *const TIOCallOriginCuckoo=@"cuckoo";
+NSString *const TIOCallOriginUnknown=@"unknown";
+struct TIOBlockLayout{void *isa;int flags;int reserved;void *invoke;};
+static uintptr_t BlockInvoke(id reply){
+    static Class block;static dispatch_once_t once;dispatch_once(&once,^{block=NSClassFromString(@"NSBlock");});
+    if(!reply||!block||![reply isKindOfClass:block])return 0;
+    void *invoke=((__bridge struct TIOBlockLayout *)reply)->invoke;
+#if __has_feature(ptrauth_calls)
+    invoke=ptrauth_strip(invoke,ptrauth_key_function_pointer);
+#endif
+    return (uintptr_t)invoke;
+}
+static NSString *OriginOfInvoke(uintptr_t invoke,NSString *addonImage,NSString *bundle){
+    Dl_info theirs={0};if(!invoke||!dladdr((const void *)invoke,&theirs)||!theirs.dli_fname)return TIOCallOriginUnknown;
+    NSString *image=@(theirs.dli_fname);
+    if(TIOChannelResultImageIsStock(image,addonImage,bundle))return TIOCallOriginRayNeo;
+    NSString *plain=Unprivate(image.stringByStandardizingPath);
+    if(addonImage.length&&[plain isEqual:Unprivate(addonImage.stringByStandardizingPath)])return TIOCallOriginCuckoo;
+    BOOL bundled=bundle.length&&[plain hasPrefix:[Unprivate(bundle.stringByStandardizingPath) stringByAppendingString:@"/"]];
+    return bundled&&[plain.lastPathComponent hasPrefix:@"Turbo"]?TIOCallOriginCuckoo:TIOCallOriginUnknown;
+}
+NSString *TIOChannelCallOriginIn(id reply,NSString *addonImagePath,NSString *bundlePath){return OriginOfInvoke(BlockInvoke(reply),addonImagePath,bundlePath);}
+// The answers for the reply blocks seen lately are kept (one word per slot: the code address and the answer), so a repeated
+// call costs one class test and one compare.
+NSString *TIOChannelCallOrigin(id reply){
+    static _Atomic(uint64_t) seen[8];
+    uintptr_t invoke=BlockInvoke(reply);if(!invoke)return TIOCallOriginUnknown;
+    NSString *const answers[]={TIOCallOriginUnknown,TIOCallOriginRayNeo,TIOCallOriginCuckoo};
+    _Atomic(uint64_t) *slot=&seen[(invoke>>4)%8];uint64_t kept=atomic_load_explicit(slot,memory_order_relaxed);
+    if(kept>>2==invoke&&(kept&3)<3)return answers[kept&3];
+    static NSString *addonImage,*bundle;static dispatch_once_t once;
+    dispatch_once(&once,^{Dl_info mine={0};if(dladdr((const void *)&BlockInvoke,&mine)&&mine.dli_fname)addonImage=@(mine.dli_fname);bundle=NSBundle.mainBundle.bundlePath;});
+    NSString *origin=OriginOfInvoke(invoke,addonImage,bundle);
+    uint64_t code=origin==TIOCallOriginRayNeo?1:origin==TIOCallOriginCuckoo?2:0;
+    atomic_store_explicit(slot,(uint64_t)invoke<<2|code,memory_order_relaxed);
+    return origin;
 }
 NSString *TIODownloadOnlyGuardLevelFor(NSString *profile,BOOL hookInstalled,BOOL transportHookReady,BOOL stockTrafficSeen){
     if(!TIODownloadOnlyGuardActiveFor(profile,hookInstalled,transportHookReady))return @"danger";

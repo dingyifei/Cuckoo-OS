@@ -477,12 +477,16 @@ test('download-only host: Load installs only the guard hook and sends nothing on
  assert.match(stages,/if\(\[TIOMethodHookRead\(call,@"method"\) isEqual:@"rayneonet_sendFile"\]&&!NSThread\.isMainThread\)\{\n        dispatch_async\(dispatch_get_main_queue\(\),again\);return YES;/);
  assert.ok(stage.indexOf('TIOOTAFlashBlockCallSnapshot(')===stage.lastIndexOf('TIOOTAFlashBlockCallSnapshot('));
  assert.ok(!body.includes('TIOOTAFlashBlockCall'));
- // Only stock calls count: the origin is the image of the result block's invoke function, checked by
- // the tested TIOChannelResultImageIsStock; the addon's own senders count separately as addonCalls.
+ // Only stock calls count: the origin is the image of the result block's invoke function, read by the tested
+ // TIOChannelCallOrigin, the one test for it; the addon's own senders count separately as addonCalls.
  const record=hook.slice(hook.indexOf('static void RecordStockEvidence('),hook.indexOf('static void MethodHook('));
  assert.match(record,/\[method hasPrefix:@"rayneonet_"\]/);
  assert.match(record,/if\(!StockOrigin\(result\)\)\{atomic_fetch_add_explicit\(&AddonCalls,1,memory_order_relaxed\);return;\}/);
- assert.match(hook,/if\(!TIOChannelResultImageIsStock\(@\(theirs\.dli_fname\),addonImage,bundle\)\)return NO;/);
+ assert.match(hook,/static BOOL StockOrigin\(id result\)\{return \[TIOChannelCallOrigin\(result\) isEqual:TIOCallOriginRayNeo\];\}/);
+ // It is a record and never refuses a call: only the hook's evidence and the wire log ask it.
+ const root=new URL('.',import.meta.url),askers=fs.readdirSync(root,{recursive:true}).filter(f=>/\.(m|h|inc|mm)$/.test(f)&&!/^build\/|Tests?\.m$|^tests\/|^DownloadOnlySafety\.[mh]$/.test(f)&&/TIOChannelCallOrigin(In)?\(/.test(src(f))).sort();
+ assert.deepEqual(askers,['GlassesChannelHook.m','WireLog.m']);
+ assert.equal(hook.split('StockOrigin(').length,3);
  assert.match(hook,/Installed=YES;InstallFailure=nil;TIOOTARecordTransportHookReady\(\);/);
  // G2: the install resolves both targets through the tested check and swaps nothing on failure.
  const install=hook.slice(hook.indexOf('BOOL TIOInstallGlassesChannelHook(void)'));
@@ -605,8 +609,10 @@ test('wirelog-absent.sh fails on a TIO_WIRE_LOG=1 build',()=>{
   fs.writeFileSync(filler,c);
   const wire=path.join(dir,'wire.dylib'),plain=path.join(dir,'plain.dylib');
   const cc=(out,extra)=>{const r=spawnSync('xcrun',['clang','-dynamiclib','-O0','-fobjc-arc','-framework','Foundation','-o',out,filler,...extra],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);};
-  cc(wire,['-DTIO_WIRE_LOG=1','-I',packageTestDirectory,path.join(packageTestDirectory,'WireLog.m'),path.join(packageTestDirectory,'lock_codec.c')]);
-  cc(plain,[]);
+  // The recorder asks DownloadOnlySafety.m whose call it is; every build has that file, so the plain one gets it too.
+  const shared=['-fmodules','-framework','NaturalLanguage','-I',packageTestDirectory,...['DownloadOnlySafety.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'].map(f=>path.join(packageTestDirectory,f))];
+  cc(wire,['-DTIO_WIRE_LOG=1',...shared,path.join(packageTestDirectory,'WireLog.m'),path.join(packageTestDirectory,'lock_codec.c')]);
+  cc(plain,shared);
   const check=f=>spawnSync('bash',[path.join(packageTestDirectory,'../scripts/wirelog-absent.sh'),f],{encoding:'utf8'});
   const hit=check(wire);assert.equal(hit.status,1,hit.stdout+hit.stderr);assert.match(hit.stderr,/Unexpected wire log symbol/);
   const clean=check(plain);assert.equal(clean.status,0,clean.stderr);

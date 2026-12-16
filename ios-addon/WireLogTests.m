@@ -539,6 +539,33 @@ static void TestFlashCopySkipped(void) {
     NSArray *recs = Records(dir); assert(recs.count == 1 && [recs[0][@"eventType"] isEqual:@"fileShareProgress"] && [recs[0][@"value"][@"chunkData"][@"len"] isEqual:@(secret.length)]);
 }
 
+// Stands in for the real test (DownloadOnlySafety.m; its own group covers it): here the origin follows the block's identity.
+static id StockBlock;
+NSString *TIOChannelCallOrigin(id reply) { return !reply ? @"unknown" : reply == StockBlock ? @"rayneo" : @"cuckoo"; }
+// Each d2n record says whose call it is; a call without a reply block is recorded alone, as unknown, and stays without one.
+static void TestOrigin(void) {
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    FlutterMethodCall *call = [FlutterMethodCall new]; call.method = @"rayneonet_sendMessage"; call.arguments = @{@"businessId": @22};
+    __block int hits = 0; id stock = [^(__unused id v) { hits++; } copy], ours = [^(__unused id v) { hits += 10; } copy];
+    StockBlock = stock;
+    id w = TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, stock); TIOWireLogBridgeForwarded(w, call); ((void (^)(id))w)(@1);
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, ours))(@2);
+    assert(TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, nil) == nil);
+    call.method = @"refreshToken"; assert(TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, nil) == nil); // name only, as with a reply block
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"x"}));
+    // A handler on another channel: the reply block Flutter passes, then none.
+    void (^reply)(NSData *) = [^(__unused NSData *d) { hits += 100; } copy]; StockBlock = reply;
+    void (^h)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"rayneo_venus_sdk_plugin/asr", ^(__unused NSData *m, void (^r)(NSData *)) { if (r) r(nil); });
+    h(MethodCall(@"startAsr", @{}), reply); h(MethodCall(@"startAsr", @{}), nil);
+    StockBlock = nil; TIOWireLogStop(); TIOWireLogDrainForTest();
+    assert(hits == 111);
+    NSMutableArray *got = [NSMutableArray new];
+    for (NSDictionary *r in Records(dir)) [got addObject:[NSString stringWithFormat:@"%@ %@", r[@"dir"], r[@"origin"] ?: @"-"]];
+    assert([got isEqual:(@[@"d2n.call rayneo", @"d2n.forwarded rayneo", @"d2n.result rayneo", @"d2n.call cuckoo", @"d2n.result cuckoo", @"d2n.call unknown", @"d2n.call unknown",
+                           @"n2d.message -", @"d2n.result rayneo", @"d2n.call rayneo", @"d2n.call unknown"])]);
+    NSDictionary *token = Records(dir)[6]; assert([token[@"opaque"] isEqual:@YES] && !token[@"arguments"]);
+}
+
 static void TestPassivity(void) {
     NSURL *dir = TempDir();
     Fresh(dir, 0, 0);
@@ -1335,7 +1362,7 @@ static void TestCertificateAnswer(void) {
     TIOWireLogStop(); TIOWireLogDrainForTest();
     assert(hits == replies.count + 4);
     NSMutableArray *answers = [NSMutableArray new]; NSUInteger calls = 0;
-    NSSet *allowed = [NSSet setWithArray:@[@"seq", @"mono", @"wall", @"dir", @"channel", @"thread", @"method", @"opaque", @"callSeq", @"latencyMs", @"answer"]];
+    NSSet *allowed = [NSSet setWithArray:@[@"seq", @"mono", @"wall", @"dir", @"channel", @"thread", @"method", @"opaque", @"callSeq", @"latencyMs", @"answer", @"origin"]];
     for (NSDictionary *r in Records(dir)) {
         if (![r[@"method"] isEqual:@"rayneonet_registerAppIdentity"]) { assert(!r[@"answer"]); continue; }
         assert([[NSSet setWithArray:r.allKeys] isSubsetOfSet:allowed]);
@@ -1454,7 +1481,8 @@ int main(void) {
         TestDecoder();
         TestChannelPolicy();
         TestWriter();
-        TestPassivity(); TestFlashCopySkipped();
+        TestPassivity();
+        TestOrigin(); TestFlashCopySkipped();
         TestSizeOnly();
         TestNaming();
         TestBacklogBound();

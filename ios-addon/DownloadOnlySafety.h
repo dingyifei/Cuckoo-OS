@@ -23,6 +23,19 @@ FOUNDATION_EXPORT BOOL TIODownloadOnlyGuardActiveFor(NSString *_Nullable profile
 // "/private"; images named Turbo* belong to Turbo IO and never count.
 FOUNDATION_EXPORT BOOL TIOChannelResultImageIsStock(NSString *_Nullable imagePath, NSString *_Nullable addonImagePath, NSString *_Nullable bundlePath);
 
+// C40. Whose call it is, read from where the code of its reply block lives:
+//   "rayneo"  an image of the app bundle other than ours (TIOChannelResultImageIsStock): Flutter.framework or the Runner;
+//   "cuckoo"  the addon's own image, or another image named Turbo* in the app bundle;
+//   "unknown" no reply block, or a block from anywhere else. Such a call cannot be told apart and is never "cuckoo".
+// This is the one test for it: the wire log's origin field and the hook's counters both use it. It is a record, never a
+// reason to refuse a call. A RayNeo call the addon hands on later with a reply block of its own reads as "cuckoo".
+FOUNDATION_EXPORT NSString *const TIOCallOriginRayNeo;
+FOUNDATION_EXPORT NSString *const TIOCallOriginCuckoo;
+FOUNDATION_EXPORT NSString *const TIOCallOriginUnknown;
+FOUNDATION_EXPORT NSString *TIOChannelCallOrigin(id _Nullable reply);
+// The same test with the two paths given. For the host tests only.
+FOUNDATION_EXPORT NSString *TIOChannelCallOriginIn(id _Nullable reply, NSString *_Nullable addonImagePath, NSString *_Nullable bundlePath);
+
 // G2. The guard row's three states:
 //   "danger" no download-only guard (TIODownloadOnlyGuardActiveFor is NO)
 //   "warn"   guard installed but no stock rayneonet call has passed the hook yet
