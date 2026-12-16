@@ -135,7 +135,7 @@ static NSString *LensSymbol(NSInteger icon){
 @property NSArray<NSString *> *optionKeys;
 @property NSString *optionsKey;
 @property UILabel *titleLabel,*detailLabel,*metricsLabel,*glassesLabel;
-@property UIButton *startButton,*stopButton,*appleMapsButton;
+@property UIButton *startButton,*stopButton,*appleMapsButton,*nearbyButton;
 @property BOOL pickingStart,showingTrip;
 @property MKPolyline *line;
 @property MKPointAnnotation *destinationPin,*startPin,*simMarker;
@@ -240,6 +240,7 @@ static NSString *LensSymbol(NSInteger icon){
     self.startButton=[self action:TIOText(@"nav.start") icon:@"location.north.fill" selector:@selector(start) role:TIODesignButtonPrimary];
     self.stopButton=[self action:TIOText(@"nav.end") icon:@"stop.fill" selector:@selector(stopTapped) role:TIODesignButtonDestructive];
     self.appleMapsButton=[self action:TIOText(@"nav.appleMaps") icon:nil selector:@selector(appleMapsTapped) role:TIODesignButtonSecondary];
+    self.nearbyButton=[self action:TIOText(@"nav.near.show") icon:@"mappin.and.ellipse" selector:@selector(nearbyTapped) role:TIODesignButtonSecondary];
     self.buttonRow=[[UIStackView alloc]initWithArrangedSubviews:@[self.startButton,self.stopButton,self.appleMapsButton]];self.buttonRow.spacing=TIOSpace3;
     self.buttonRatio=[self.appleMapsButton.widthAnchor constraintEqualToAnchor:self.startButton.widthAnchor multiplier:.5];self.buttonRatio.priority=UILayoutPriorityDefaultHigh;self.buttonRatio.active=YES;
     // The details scroll; the actions (and the footnotes, until text grows large) sit in a footer under the scroll
@@ -248,7 +249,7 @@ static NSString *LensSymbol(NSInteger icon){
     // Options come before the lens preview, so the settings' state is on screen at rest (as drawn) and the preview is one scroll away.
     UIStackView *content=[[UIStackView alloc]initWithArrangedSubviews:@[self.titleRow,self.metricsLabel,self.optionsGroup,self.lensView]];self.sheetContent=content;
     content.axis=UILayoutConstraintAxisVertical;content.spacing=TIOSpace3-2;[content setCustomSpacing:2 afterView:self.titleRow];[content setCustomSpacing:TIOSpace5 afterView:self.optionsGroup];content.translatesAutoresizingMaskIntoConstraints=NO;
-    UIStackView *footer=[[UIStackView alloc]initWithArrangedSubviews:@[self.buttonRow,self.detailLabel,self.glassesLabel]];self.sheetFooter=footer;
+    UIStackView *footer=[[UIStackView alloc]initWithArrangedSubviews:@[self.nearbyButton,self.buttonRow,self.detailLabel,self.glassesLabel]];self.sheetFooter=footer;
     footer.axis=UILayoutConstraintAxisVertical;footer.spacing=TIOSpace3-2;footer.translatesAutoresizingMaskIntoConstraints=NO;
     for(UIView *v in @[self.titleLabel,self.metricsLabel,self.detailLabel,self.glassesLabel,self.optionsHeader,self.optionsFooter,self.optionsTable])[v setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
     UIScrollView *scroll=[UIScrollView new];scroll.translatesAutoresizingMaskIntoConstraints=NO;scroll.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;scroll.alwaysBounceVertical=NO;self.sheetScroll=scroll;
@@ -289,7 +290,7 @@ static NSString *LensSymbol(NSInteger icon){
     [self.pillHolder.widthAnchor constraintLessThanOrEqualToAnchor:self.titleRow.widthAnchor].active=YES;
     // With no trip running the service forgets the last plan and this page starts empty; during a trip it shows that trip.
     self.service=TIONavigationService.shared;[self.service attachPage:self];
-    if(!self.service.navigating)self.service.note=TIOText(@"nav.hint.search");
+    if(!self.service.navigating&&!self.service.note)self.service.note=TIOText(@"nav.hint.search"); // the map without a route keeps its own note
     [self showPlan];[self adaptLayout];[self refresh];
 }
 // Options header, rows and footer. The rows' text lines up with the header's, as in an inset group.
@@ -499,7 +500,8 @@ static NSString *LensSymbol(NSInteger icon){
 
 #pragma mark Navigation
 - (void)start{[self confirmDrive:^(TIOMapKitNavigationPanel *me){[me.service startSimulated:[me simulating] mode:me.modeControl.selectedSegmentIndex];}];}
-- (void)stopTapped{[self.service endTrip];}
+- (void)stopTapped{if(self.service.nearby)[self.service endNearby];else [self.service endTrip];}
+- (void)nearbyTapped{[self.service showNearby];}
 // Drive: every trip start first shows the "not for driving" warning, with Start and Cancel. Walk and Cycle start at once.
 - (void)confirmDrive:(void(^)(TIOMapKitNavigationPanel *me))go{
     if(self.modeControl.selectedSegmentIndex!=ModeDrive){go(self);return;}
@@ -581,12 +583,15 @@ static NSString *LensSymbol(NSInteger icon){
     }else if(s.guide&&!s.navigating){
         self.titleLabel.text=s.destinationName?:TIOText(@"nav.title.ready");self.detailLabel.text=s.note?:(sim?(s.hasSimStart?TIOText(@"nav.detail.simStart"):TIOText(@"nav.detail.simHere")):TIOText(@"nav.detail.live"));
         self.metricsLabel.text=[self metricsForSeconds:s.route.expectedTravelTime meters:s.route.distance];
+    }else if(s.nearby&&!s.planning){self.titleLabel.text=TIOText(@"nav.near.title");self.detailLabel.text=s.note?:@"";self.metricsLabel.text=nil;
     }else{self.titleLabel.text=s.destinationName?:TIOText(@"nav.search.placeholder");self.detailLabel.text=s.note?:@"";self.metricsLabel.text=nil;}
     self.metricsLabel.hidden=!self.metricsLabel.text.length;
     UIButtonConfiguration *c=self.startButton.configuration;c.title=s.planning?TIOText(@"nav.start.finding"):sim?TIOText(@"nav.start.simulation"):TIOText(@"nav.start");self.startButton.configuration=c;
-    self.startButton.hidden=s.navigating;self.startButton.enabled=s.guide&&!s.planning;self.stopButton.hidden=!s.navigating;
+    self.startButton.hidden=s.navigating;self.startButton.enabled=s.guide&&!s.planning;self.stopButton.hidden=!s.navigating&&!s.nearby;
+    // The map without a route: offered while no route is planned. While it runs, Start takes its place once there is a route.
+    self.nearbyButton.hidden=s.navigating||s.nearby||s.planning||s.guide;if(s.nearby&&!s.guide)self.startButton.hidden=YES;
     // Apple Maps only follows your real position, so the hand-off is for live routes.
-    self.appleMapsButton.hidden=s.navigating?s.simulated:sim;self.appleMapsButton.enabled=s.navigating||(s.guide&&!s.planning);
+    self.appleMapsButton.hidden=s.navigating?s.simulated:sim||(s.nearby&&!s.guide);self.appleMapsButton.enabled=s.navigating||(s.guide&&!s.planning);
     // While navigating the top card is just the search field showing the destination.
     self.modeControl.enabled=!s.navigating;self.modeControl.hidden=s.navigating;self.search.userInteractionEnabled=!s.navigating;
     self.glassesLabel.text=[self glassesText];[self updateGlassesPill];

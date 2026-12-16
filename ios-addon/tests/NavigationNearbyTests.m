@@ -1,0 +1,175 @@
+#define main NavigationServiceMain
+#include "NavigationServiceTests.m"
+#undef main
+#import "RoadMap.h"
+#import "RoadTiles.h"
+#include "nav_runtime.h"
+#include "near_roads.h"
+#import <objc/runtime.h>
+// The map without a route through TIONavigationService: who may start it, the question before the first request, what each state says, when it ends, and a
+// trip taking its place. The world, the locator and the page are those of NavigationServiceTests.m; the tile store is a stand-in and answers nothing.
+@interface TIORoadMap(Test)
+- (void)installFeatures:(NSArray *)features bbox:(NSArray *)bbox;
+@end
+// Records what CoreLocation would refuse in a process without the background mode.
+@interface NearLocator:FakeLocator
+@property BOOL behind;
+@end
+@implementation NearLocator
+- (void)setAllowsBackgroundLocationUpdates:(BOOL)on{self.behind=on;}
+@end
+static NSMutableArray<NSURL *> *Stores;static NSUInteger Fetches;
+static id StandIn(id self,SEL _cmd,NSURL *dir){
+    [Stores addObject:dir];NSURL *here=[[NSURL fileURLWithPath:Home] URLByAppendingPathComponent:dir.lastPathComponent isDirectory:YES];
+    return [[TIORoadTileStore alloc]initWithDirectory:here fetch:^(NSURL *url,void(^done)(NSData *)){Fetches++;done(nil);}];
+}
+static NSArray *Caches(id self,SEL _cmd,NSSearchPathDirectory d,NSSearchPathDomainMask m){return @[[[NSURL fileURLWithPath:Home] URLByAppendingPathComponent:@"Caches" isDirectory:YES]];}
+static NSMutableDictionary *Glasses;   // what the session reports
+static NSMutableArray<NSString *> *Asked;static void(^Yes)(void);static BOOL Compass,Background;static NSUInteger Musics;static BOOL Music;
+static TIONavigationSeams *Seams(World *w){
+    TIONavigationSeams *s=[w seams];BOOL(^start)(NSDictionary *)=s.glassesStart;void(^stop)(void)=s.glassesStop;
+    s.glassesStart=^BOOL(NSDictionary *f){BOOL ok=start(f);Glasses=[@{@"active":@(ok),@"busy":@NO,@"failed":@NO,@"snapshots":@1} mutableCopy];return ok;};
+    s.glassesStop=^{stop();Glasses[@"active"]=@NO;Glasses[@"pageUp"]=@NO;};s.glassesStatus=^NSDictionary *{return [Glasses copy]?:@{};};
+    s.glassesCanStart=^BOOL{return YES;};s.backgroundLocation=^BOOL{return Background;};s.compass=^(BOOL on){Compass=on;};s.musicOpen=^BOOL{return Music;};s.closeMusic=^{Musics++;Music=NO;};
+    s.confirm=^(NSString *title,NSString *message,NSString *action,void(^yes)(void)){[Asked addObject:title];assert(message.length&&action.length);Yes=yes;};return s;
+}
+static void Close(BOOL allow){void(^yes)(void)=Yes;Yes=nil;if(allow)yes();} // the sheet goes, as TIOConfirm's does: nothing holds the yes any more
+static const double Lat=37.78,Lon=-122.41;
+static CLLocationCoordinate2D At(double x,double y){return CLLocationCoordinate2DMake(Lat+y/111319.49,Lon+x/(111319.49*cos(Lat*M_PI/180)));}
+static CLLocation *Walk(double x,double y,double accuracy,double course,double speed,double age){
+    return [[CLLocation alloc]initWithCoordinate:At(x,y) altitude:0 horizontalAccuracy:accuracy verticalAccuracy:-1 course:course courseAccuracy:course<0?-1:5 speed:speed speedAccuracy:.1 timestamp:[NSDate dateWithTimeIntervalSinceNow:-age]];
+}
+static NSDictionary *Street(NSString *name,double x,double y,double xx,double yy){
+    CLLocationCoordinate2D a=At(x,y),b=At(xx,yy);return @{@"properties":@{@"kind":@"road",@"highway":@"residential",@"name":name},@"geometry":@{@"type":@"LineString",@"coordinates":@[@[@(a.longitude),@(a.latitude)],@[@(b.longitude),@(b.latitude)]]}};
+}
+static NSArray *Town(void){return @[Street(@"Main",-690,0,690,0),Street(@"Oak",82,-300,82,300),Street(@"Elm",170,-300,170,300)];}
+static void Streets(TIONavigationService *s,NSArray *features){CLLocationCoordinate2D a=At(-700,-700),b=At(700,700);[[s valueForKey:@"roadMap"] setValue:nil forKey:@"_regions"];[[s valueForKey:@"roadMap"] setValue:@NO forKey:@"_partial"];[[s valueForKey:@"roadMap"] installFeatures:features bbox:@[@(a.latitude),@(a.longitude),@(b.latitude),@(b.longitude)]];}
+static void See(TIONavigationService *s,World *w,CLLocation *l){w.now+=1;[s locationManager:w.locator didUpdateLocations:@[l]];}
+static NSDictionary *Last(World *w){return w.offers.lastObject;}
+static NSString *Say(NSString *key,NSString *a,NSString *b){return [NSString stringWithFormat:FormatText(key),a,b];}
+static void PageUp(TIONavigationService *s,BOOL up){Glasses[@"pageUp"]=@(up);[s tick];}
+
+static void Front(void){[NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationDidBecomeActiveNotification" object:nil];}
+static World *Fresh(BOOL allowed,BOOL roads,TIONavigationService *__strong *s){
+    NSUserDefaults *u=NSUserDefaults.standardUserDefaults;[u setBool:allowed forKey:@"TurboMapKitNearbyAreaV1"];[u setBool:roads forKey:@"TurboMapKitNearbyRoadsV3"];Glasses=nil;[Asked removeAllObjects];[Stores removeAllObjects];
+    World *w=[World new];w.locator=[NearLocator new];w.locator.status=kCLAuthorizationStatusAuthorizedAlways;*s=[[TIONavigationService alloc]initWithSeams:Seams(w)];return w;
+}
+static void Wait(TIONavigationService *s,World *w){for(int i=0;i<30;i++){w.now+=.3;[s tick];}} // a trip gives its streets five seconds before its START
+
+int main(void){@autoreleasepool{
+    Home=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([NSFileManager.defaultManager createDirectoryAtPath:Home withIntermediateDirectories:NO attributes:nil error:nil]);
+    Lifecycle=[NSMutableArray new];ReplayPaused=[NSMutableArray new];Stores=[NSMutableArray new];Asked=[NSMutableArray new];
+    method_setImplementation(class_getInstanceMethod(TIORoadMap.class,NSSelectorFromString(@"storeAt:")),(IMP)StandIn);
+    method_setImplementation(class_getInstanceMethod(NSFileManager.class,@selector(URLsForDirectory:inDomains:)),(IMP)Caches);
+    NSUserDefaults *u=NSUserDefaults.standardUserDefaults;NSString *domain=NSProcessInfo.processInfo.processName;[u removePersistentDomainForName:domain];
+    World *w=[World new];w.locator=[NearLocator new];w.locator.status=kCLAuthorizationStatusAuthorizedAlways;TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:Seams(w)];Page *page=[Page new];Spin(.1);
+
+    // Asked once, before the first request; without a yes nothing is asked for and nothing starts.
+    [s attachPage:page];[s pageWillAppear:page];[s showNearby];assert(Asked.count==1&&!s.nearby&&!s.areaAllowed&&!Stores.count&&!w.starts.count);
+    Close(YES);assert(s.nearby&&s.areaAllowed&&w.locator.updating&&Compass);
+    // With no position there is nothing to say. The first one goes out with its streets, or after two seconds without them.
+    w.now+=30;[s tick];assert(!w.starts.count);See(s,w,Walk(0,5,5,90,1.4,0));assert(!w.starts.count);Spin(.3);assert(Fetches&&Stores.count==1&&[Stores[0].lastPathComponent isEqual:@"RoadArea"]);
+    w.now+=2;[s tick];assert(w.starts.count==1&&[w.starts[0][@"phase"] isEqual:@"nearby"]&&[w.starts[0][@"turn"] isEqual:TIOText(@"nav.near.noMap")]&&![w.starts[0][@"nearbyAnswer"] boolValue]);
+    Streets(s,Town());PageUp(s,YES);See(s,w,Walk(0,5,5,90,1.4,0));NSDictionary *f=Last(w);
+    assert([f[@"meters"] isEqual:@80]&&[f[@"nearbyWays"] intValue]==0x1011&&![f[@"nearbyLost"] boolValue]&&[f[@"turn"] isEqual:@"Oak"]&&[f[@"tnrPassing"] isEqual:@"Main"]&&[f[@"road"] isEqual:Say(@"nav.near.then",@"Elm",TIONavMeters(170))]&&f[@"tnrScene"]&&f[@"tnrPose"]);
+    TNScene scene;assert(TNVScene(f,NO,&scene)&&scene.nearby&&scene.distance_m==80);
+    See(s,w,Walk(81.5,5,5,90,1.4,0));assert([Last(w)[@"meters"] isEqual:@0]&&[Last(w)[@"turn"] isEqual:@"Oak"]); // at the corner: no number
+    See(s,w,Walk(200,5,5,90,1.4,0));f=Last(w);assert([f[@"nearbyWays"] isEqual:@1]&&![f[@"turn"] length]&&![f[@"road"] length]&&[f[@"tnrPassing"] isEqual:@"Main"]); // nothing within 400 m: the way goes on
+    // Standing: the last way holds for a minute, then the ring and what to do.
+    See(s,w,Walk(0,5,5,90,1.4,0));w.now+=50;See(s,w,Walk(0,5,5,-1,0,0));assert([Last(w)[@"turn"] isEqual:@"Oak"]);
+    w.now+=15;[s setValue:@0 forKey:@"compassAt"];See(s,w,Walk(0,5,5,-1,0,0));f=Last(w);assert([f[@"nearbyLost"] boolValue]&&[f[@"turn"] isEqual:@"Main"]&&[f[@"road"] isEqual:TIOText(@"nav.near.walk")]&&![f[@"meters"] intValue]&&![f[@"tnrPassing"] length]);
+    // The phone in the hand has a compass; it says the way between two fixes, and not for longer than five seconds.
+    [s setValue:@270 forKey:@"compass"];[s setValue:@10 forKey:@"compassError"];[s setValue:@(w.now) forKey:@"compassAt"];w.now+=1;[s tick];assert(![Last(w)[@"nearbyLost"] boolValue]&&[Last(w)[@"nearbyWays"] intValue]);
+    // No position: after 10 s its time, with the glasses' map held; after a minute the words only.
+    See(s,w,Walk(0,5,5,90,1.4,0));NSDateFormatter *clock=[NSDateFormatter new];clock.dateFormat=@"HH:mm";clock.locale=[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];NSString *old=Say(@"nav.near.old",[clock stringFromDate:((CLLocation *)[s valueForKey:@"nearFix"]).timestamp],nil);
+    w.now+=5;[s tick];assert([Last(w)[@"turn"] isEqual:@"Oak"]&&[Last(w)[@"tnrHold"] boolValue]);See(s,w,Walk(0,5,80,90,1.4,0));assert([Last(w)[@"turn"] isEqual:@"Oak"]);w.now+=5;[s tick];
+    f=Last(w);assert([f[@"turn"] isEqual:old]&&[f[@"tnrHold"] boolValue]&&!f[@"tnrScene"]&&![f[@"meters"] intValue]);w.now+=50;[s tick];assert([Last(w)[@"turn"] isEqual:old]&&!Last(w)[@"tnrHold"]);
+    See(s,w,Walk(0,5,5,90,1.4,0));assert([Last(w)[@"turn"] isEqual:@"Oak"]);
+    See(s,w,Walk(-200,-150,5,90,1.4,0));assert([Last(w)[@"turn"] isEqual:TIOText(@"nav.near.none")]&&[Last(w)[@"nearbyLost"] boolValue]);
+    Streets(s,@[Street(@"Main",-400,0,90,0)]);See(s,w,Walk(5,5,5,90,1.4,0));See(s,w,Walk(10,5,5,90,1.4,0));See(s,w,Walk(10,5,5,90,1.4,0));assert([Last(w)[@"turn"] isEqual:Say(@"nav.near.ends",TIONavMeters(80),nil)]&&![Last(w)[@"nearbyWays"] intValue]);
+
+    // The page closes on the phone and the app goes away: it goes on, without the compass, and its streets stay. Home shows no trip.
+    Streets(s,Town());[s pageClosed];assert(s.nearby&&s.ticking&&w.locator.updating&&!s.summary.running);See(s,w,Walk(0,5,5,90,1.4,0));assert([Last(w)[@"turn"] isEqual:@"Oak"]);
+    w.app=@"background";[NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationWillResignActiveNotification" object:nil];assert(!Compass);
+    [NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationDidEnterBackgroundNotification" object:nil];assert(s.inBackground);
+    // Its page on the glasses closes: 30 minutes later it ends, with location; opened again in between they start anew.
+    PageUp(s,NO);w.now+=1700;[s tick];assert(s.nearby);PageUp(s,YES);PageUp(s,NO);w.now+=1799;[s tick];assert(s.nearby&&!w.stops);w.now+=2;[s tick];
+    assert(!s.nearby&&w.stops==1&&!w.locator.updating&&!s.ticking&&!s.display&&w.starts.count==1);
+    // And never comes back by itself.
+    w.app=@"active";[NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationDidBecomeActiveNotification" object:nil];[NSNotificationCenter.defaultCenter postNotificationName:@"TIOProtocolDeviceDidChange" object:nil];[s tick];assert(!s.nearby&&w.starts.count==1);
+
+    Background=YES; // the app may locate with the phone in a pocket
+    // The glasses ask: at once with the app in front, else when it comes there within a minute. One START for each question, marked as its answer; the yes stays.
+    [s glassesAsked];assert(s.nearby&&Asked.count==1&&Compass&&((NearLocator *)w.locator).behind);Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==2&&[w.starts[1][@"nearbyAnswer"] boolValue]&&[w.starts[1][@"turn"] isEqual:@"Oak"]);
+    [s glassesAsked];See(s,w,Walk(1,5,5,90,1.4,0));assert(w.starts.count==2&&w.stops==1);PageUp(s,YES);w.now+=1;[s tick];assert(![Last(w)[@"nearbyAnswer"] boolValue]); // pressed twice while the answer is on its way; then it is theirs
+    // The session is lost with the phone in a pocket. Nothing starts it again but the next press on the tile.
+    w.app=@"background";Glasses[@"failed"]=@YES;Glasses[@"active"]=@NO;[s tick];for(int i=0;i<40;i++){See(s,w,Walk(i,5,5,90,1.4,0));[s tick];}assert(s.nearby&&w.starts.count==2);
+    [s glassesAsked];assert(w.starts.count==3&&[w.starts[2][@"nearbyAnswer"] boolValue]);PageUp(s,YES);
+    // End stops everything at once.
+    [s endNearby];assert(!s.nearby&&w.stops==2&&!w.locator.updating&&!Compass&&!((NearLocator *)w.locator).behind);
+    [s glassesAsked];assert(!s.nearby);w.now+=59;w.app=@"active";[NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationDidBecomeActiveNotification" object:nil];assert(s.nearby);[s endNearby];
+    w.app=@"background";[s glassesAsked];w.now+=61;w.app=@"active";[NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationDidBecomeActiveNotification" object:nil];assert(!s.nearby);
+
+    // Refused at the start, it is over. Older glasses get the words for it, others the usual ones; only for the button, not for a press on the glasses.
+    [s attachPage:page];[s pageWillAppear:page];
+    for(int i=0;i<3;i++){[s takePendingAlert];if(i<2)[s showNearby];else [s glassesAsked];Streets(s,Town());NSUInteger n=w.starts.count;See(s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==n+1);
+        Glasses[@"active"]=@NO;Glasses[@"failed"]=@YES;Glasses[@"refused"]=@(i?TN_BUSY:TN_BAD_PACKET);[s tick];NSArray *alert=[s takePendingAlert];assert(!s.nearby);
+        assert(i==2?!alert:[alert[0] isEqual:TIOText(i?@"nav.alert.glasses.title":@"kit.unavailable.firmware")]);}
+    // The music page closes first, as for a trip.
+    Music=YES;[s showNearby];Streets(s,Town());NSUInteger starts=w.starts.count;See(s,w,Walk(0,5,5,90,1.4,0));assert(Musics==1&&w.starts.count==starts);See(s,w,Walk(0,5,5,90,1.4,0));See(s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==starts+1);
+
+    // A trip while its page is up: the same session, no second START and no STOP, and the trip's streets in their own folder.
+    [u setBool:YES forKey:@"TurboMapKitNearbyRoadsV3"];PageUp(s,YES);NSUInteger stops=w.stops;[Stores removeAllObjects];NSNumber *(^wanted)(void)=^NSNumber *{return s.roadCoverage[@"tiles"][@"wanted"];};NSNumber *before=wanted();Plan(s,w,ModeWalk);assert(s.nearby&&!Stores.count&&before.intValue&&[wanted() isEqual:before]);
+    [s startSimulated:YES mode:ModeWalk];assert(s.navigating&&!s.nearby&&Stores.count==1&&[Stores[0].lastPathComponent isEqual:@"RoadTiles"]&&!Compass);
+    w.now+=.3;[s tick];assert(w.starts.count==starts+1&&w.stops==stops&&[Last(w)[@"phase"] isEqual:@"navigating"]&&!Last(w)[@"tnrHold"]);
+    Glasses[@"snapshots"]=@5;w.now+=1;[s tick];assert(w.starts.count==starts+1&&w.stops==stops);[s endTrip];assert(w.stops==stops+1);
+    // The wearer had closed it a moment before: the trip's first answer says so, and it opens a page of its own.
+    [s showNearby];Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));starts=w.starts.count;PageUp(s,YES);[s startSimulated:YES mode:ModeWalk];w.now+=.3;[s tick];Glasses[@"snapshots"]=@5;Glasses[@"pageUp"]=@NO;stops=w.stops;
+    w.now+=1;[s tick];assert(w.stops==stops+1);Wait(s,w);assert(w.starts.count==starts+1&&[w.starts.lastObject[@"phase"] isEqual:@"navigating"]&&s.navigating);[s endTrip];
+    // Its page is known to be closed: the session ends first, and the trip starts as always.
+    [s showNearby];Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));starts=w.starts.count;stops=w.stops;PageUp(s,NO);[s startSimulated:YES mode:ModeWalk];assert(w.stops==stops+1);Wait(s,w);assert(w.starts.count==starts+1&&[w.starts.lastObject[@"phase"] isEqual:@"navigating"]);
+    // During a trip the button does nothing, and a question from the glasses brings the trip back to them.
+    [s showNearby];assert(!s.nearby);starts=w.starts.count;[s glassesAsked];assert(!s.nearby);Wait(s,w);assert(w.starts.count==starts+1&&[w.starts.lastObject[@"phase"] isEqual:@"navigating"]);[s endTrip];assert(!s.nearby);
+
+    // Location off: the page says it in the phone's alert; the glasses that asked get the words, and it ends when their page has closed.
+    [s pageClosed];w.locator.status=kCLAuthorizationStatusDenied;[s takePendingAlert];[s showNearby];assert(!s.nearby&&[[s takePendingAlert][0] isEqual:TIOText(@"nav.alert.location.title")]);
+    starts=w.starts.count;[s glassesAsked];assert(w.starts.count==starts+1&&[w.starts.lastObject[@"turn"] isEqual:TIOText(@"nav.near.off")]&&!w.locator.updating);PageUp(s,YES);w.now+=100;[s tick];assert(s.nearby);PageUp(s,NO);w.now+=16;[s tick];assert(!s.nearby);
+    w.locator.status=kCLAuthorizationStatusAuthorizedAlways;[s locationManagerDidChangeAuthorization:w.locator];
+    // Turning nearby roads off ends it, takes the yes back and deletes the area's map.
+    [s attachPage:page];[s pageWillAppear:page];[s showNearby];assert(s.nearby&&Asked.count==1);
+    NSURL *area=[[NSURL fileURLWithPath:Home] URLByAppendingPathComponent:@"Caches/TurboIOPrivateAddon/RoadArea" isDirectory:YES],*tile=[area URLByAppendingPathComponent:@"14-1-1.tile"];
+    assert([NSFileManager.defaultManager createDirectoryAtURL:area withIntermediateDirectories:YES attributes:nil error:nil]&&[@"x" writeToURL:tile atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+    [s setRoadsAllowed:NO];assert(!s.nearby&&!s.areaAllowed&&![NSFileManager.defaultManager fileExistsAtPath:tile.path]);[s showNearby];assert(Asked.count==2&&!s.nearby);Close(NO);[s pageClosed];
+    assert(!s.ticking&&!w.locator.updating);
+
+    // One question at a time: pressed again on the glasses, or the app back in front, with it open asks nothing more. After a No only a new press asks.
+    w=Fresh(NO,NO,&s);[s glassesAsked];w.now+=5;[s glassesAsked];Front();w.now+=5;[s glassesAsked];assert(Asked.count==1&&!s.nearby);Close(NO);w.now+=5;Front();assert(Asked.count==1);
+    // The yes came after more than a minute: it starts as the button does.
+    [s glassesAsked];assert(Asked.count==2);w.now+=62;Close(YES);assert(s.nearby);Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==1&&![w.starts[0][@"nearbyAnswer"] boolValue]);[s endNearby];
+    // The system's question for location doesn't use up the minute.
+    w=Fresh(YES,NO,&s);w.locator.status=kCLAuthorizationStatusNotDetermined;[s glassesAsked];for(int i=0;i<100;i++){w.now+=1;[s tick];}assert(s.nearby);
+    w.locator.status=kCLAuthorizationStatusAuthorizedAlways;[s locationManagerDidChangeAuthorization:w.locator];Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==1);[s endNearby];
+
+    // No good position: a word after five seconds, and after a minute it is over, with a word, so that nothing lights up later. The same for the glasses' question.
+    for(int i=0;i<2;i++){w=Fresh(YES,NO,&s);[s attachPage:page];[s pageWillAppear:page];if(i)[s glassesAsked];else [s showNearby];assert(!s.note);
+        for(int t=0;t<58;t++){See(s,w,Walk(0,5,80,-1,0,0));[s tick];}assert(s.nearby&&[s.note isEqual:TIOText(@"nav.near.wait")]);[s attachPage:page];assert([s.note isEqual:TIOText(@"nav.near.wait")]);
+        for(int t=0;t<4;t++){See(s,w,Walk(0,5,80,-1,0,0));[s tick];}assert(!s.nearby&&[s.note isEqual:TIOText(@"nav.near.noFix")]&&![s takePendingAlert]);See(s,w,Walk(0,5,5,90,1.4,0));w.now+=3;[s tick];assert(!w.starts.count);[s pageClosed];assert(!w.locator.updating);}
+    // A position in time: the word goes with the start.
+    w=Fresh(YES,NO,&s);[s showNearby];w.now+=10;[s tick];assert(s.note);Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==1&&!s.note);
+    // Standing still, iOS may leave out fixes: the words stay for 20 seconds.
+    PageUp(s,YES);See(s,w,Walk(0,5,5,-1,0,0));w.now+=19;[s tick];assert([Last(w)[@"turn"] isEqual:@"Oak"]);w.now+=2;[s tick];assert(![Last(w)[@"turn"] isEqual:@"Oak"]&&![Last(w)[@"nearbyWays"] intValue]);
+    // Lost on the glasses while the map runs: the page says how to bring it back, also one opened later. A press there does, and the word goes.
+    See(s,w,Walk(0,5,5,90,1.4,0));Glasses[@"failed"]=@YES;Glasses[@"active"]=Glasses[@"pageUp"]=@NO;[s tick];assert(s.nearby&&[s.note isEqual:TIOText(@"nav.near.lost")]&&w.starts.count==1);
+    [s attachPage:page];assert([s.note isEqual:TIOText(@"nav.near.lost")]);[s glassesAsked];assert(w.starts.count==2&&!s.note);
+    // A name too wide for the glasses, also for the line under the number, is shortened.
+    Streets(s,@[Street(@"Main",-690,0,690,0),Street(@"Saint Bartholomew Monastery Avenue North",82,-300,82,300)]);for(int i=0;i<3;i++)See(s,w,Walk(i,5,5,90,1.4,0));assert([Last(w)[@"turn"] hasPrefix:@"Saint"]&&[Last(w)[@"turn"] hasSuffix:@"…"]);[s endNearby];
+    // The same for the own street when the way is not known: it has the whole width left of the map.
+    w=Fresh(YES,NO,&s);[s showNearby];Streets(s,@[Street(@"Saint Bartholomew Monastery Avenue North",-690,0,690,0)]);See(s,w,Walk(0,5,5,-1,0,0));
+    f=w.starts.lastObject;assert(w.starts.count==1&&[f[@"nearbyLost"] boolValue]&&[f[@"turn"] hasPrefix:@"Saint"]&&[f[@"turn"] hasSuffix:@"…"]&&[f[@"road"] isEqual:TIOText(@"nav.near.walk")]);[s endNearby];
+
+    // A route planned while the map runs: its streets are saved when the map ends, in the trip's folder, and the trip finds them.
+    w=Fresh(YES,YES,&s);[s attachPage:page];[s pageWillAppear:page];[s showNearby];Plan(s,w,ModeWalk);assert(!Stores.count);[s endNearby];
+    assert(Stores.count==1&&[Stores[0].lastPathComponent isEqual:@"RoadTiles"]&&[s.roadCoverage[@"tiles"][@"wanted"] intValue]);[s pageClosed];
+    [u removePersistentDomainForName:domain];[NSFileManager.defaultManager removeItemAtPath:Home error:nil];
+    puts("PASS the map without a route: asked once, started by the button or the glasses only, each state's words, 30 minutes after its page closed, End, older glasses, a trip in the same session or its own, location off");
+}return 0;}

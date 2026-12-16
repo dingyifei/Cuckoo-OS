@@ -31,6 +31,8 @@ enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the 
 @property(nonatomic,copy) void(^holdScreen)(BOOL on);             // TIOScreenHold
 @property(nonatomic,copy) void(^directions)(MKDirectionsRequest *request,void(^done)(MKRoute *route,NSError *error));
 @property(nonatomic,copy) BOOL(^openMaps)(NSArray<MKMapItem *> *items,NSDictionary *options);
+@property(nonatomic,copy) void(^confirm)(NSString *title,NSString *message,NSString *action,void(^yes)(void)); // TIOConfirm over whatever is in front; holds `yes` no longer than the question is open
+@property(nonatomic,copy) void(^compass)(BOOL on);                // the locator's heading updates, which macOS doesn't have
 @property(nonatomic,strong) CLLocationManager *locator;
 + (instancetype)appSeams;
 @end
@@ -147,4 +149,17 @@ NSString *TIONavTurnText(NSInteger icon);
 - (void)openAppleMaps;
 - (BOOL)reconnect;                   // NO when the glasses are busy; then nothing was done
 - (void)tick;
+// The map without a route ("Show where I am"): the street, the next intersection and a few streets around, on the glasses' Navigation page.
+// It starts from the page's button, or when the wearer opens Navigation on the glasses with nothing running there (-glassesAsked); never by itself.
+// From the glasses it needs the app in front; a question that comes while it isn't waits a minute for it. The first time the streets of the area are
+// to be asked for, the user is asked (areaAllowed); turning nearby roads off takes that back.
+// The glasses close their page after two minutes; the session, with location, goes on for 30 minutes after that, so that the tile brings the page back
+// with the phone in a pocket. Nothing sent to the glasses a minute after the request (no good position, or they can't take it): it is over, so it never
+// opens there later by itself. Lost on the glasses, the note says how to bring it back there. -endNearby (the page's End) stops it at once. A trip takes its place, in the same session when the page is up.
+// Glasses with older firmware refuse it with an answer nothing else gets; the page then says so.
+@property(nonatomic,readonly) BOOL nearby;
+@property(nonatomic,readonly) BOOL areaAllowed;
+- (void)showNearby;
+- (void)glassesAsked;
+- (void)endNearby;
 @end
