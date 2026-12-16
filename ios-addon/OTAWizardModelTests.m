@@ -300,6 +300,11 @@ static void CheckRevoked(void) {
     s = at(Changed(gone, @"flash", @"recentTargetVersionRead", @NO), TIOInstallerStandNotRead);
     assert([s[@"installText"] isEqual:TIOText(@"ota.version.dropped")] && [s[@"suggestedStep"] integerValue] == 3 && ![s[@"canAuthorize"] boolValue]);
     s = at(gone, TIOInstallerStandNotRead); assert([s[@"installText"] isEqual:again] && [s[@"canAuthorize"] boolValue]);
+    // Bluetooth LE isn't up yet: said where the button is, which stays. Not over the reasons that stay, and not while something else is missing.
+    NSDictionary *early = Changed(ready, @"flash", @"waitsForBluetooth", @YES); NSString *waits = TIOText(@"ota.install.waits");
+    s = at(early, TIOInstallerStandA); assert([s[@"installText"] isEqual:waits] && [s[@"canAuthorize"] boolValue]);
+    assert([at(early, TIOInstallerStandNotRead)[@"installText"] isEqual:@""] && [at(Changed(early, @"flash", @"revoked", why), TIOInstallerStandA)[@"installText"] isEqual:waits]);
+    assert([at(Changed(Changed(early, @"flash", @"revoked", twice), @"flash", @"revokedKind", @"again"), TIOInstallerStandA)[@"installText"] isEqual:twice]);
     // It opens nothing: apart from the step and the texts the snapshot is the one without a reason, for every answer of the reading.
     for (NSInteger stand = TIOInstallerStandNotRead; stand <= TIOInstallerStandNoCapability; stand++) {
         NSMutableDictionary *with = [at(ended, stand) mutableCopy], *without = [at(ready, stand) mutableCopy];

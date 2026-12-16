@@ -36,8 +36,9 @@ static const struct mach_header *FakeImage(NSString *uuid){
 static void Var(NSMutableData *d,NSUInteger n){do{uint8_t b=n&127;n>>=7;if(n)b|=128;[d appendBytes:&b length:1];}while(n);}
 static NSData *Frame(NSUInteger type,id json){NSMutableData *d=[NSMutableData new];Var(d,8);Var(d,1);Var(d,16);Var(d,type);NSData *j=[NSJSONSerialization dataWithJSONObject:json options:0 error:nil];Var(d,26);Var(d,j.length);[d appendData:j];return d;}
 static void Reply(NSString *version,BOOL confirmed,NSString *peer){TIOOTAFlashObserveEvent(@{@"eventType":@"messageReceived",@"message":@{@"businessId":@9,@"deviceId":peer,@"payload":Frame(1,@{@"OsVersion":version,@"OtaValidationConfirmed":@(confirmed)})}});}
-static void Version(NSString *version){Reply(version,YES,Peer);}
-static void Drop(void){TIOOTAFlashObserveLink(@{@"eventType":@"bleStateChanged",@"newState":@"interrupt",@"device":@{@"id":Peer,@"isConnected":@YES}});}
+static void Word(NSString *word){TIOOTAFlashObserveLink(@{@"eventType":@"bleStateChanged",@"newState":word,@"device":@{@"id":Peer,@"isConnected":@YES}});}
+static void Version(NSString *version){Word(@"authSuccess");Reply(version,YES,Peer);}   // Bluetooth LE is up and the glasses said it
+static void Drop(void){Word(@"interrupt");}
 static BOOL Start(void){return !TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@9,@"deviceId":Peer,@"payload":Frame(4,@{@"Mode":@2})}});}
 static NSInteger Stage(void){return [TIOOTAFlashStatus()[@"stage"] integerValue];}
 static BOOL Read(void){return [TIOOTAFlashStatus()[@"recentTargetVersionRead"] boolValue];}
@@ -84,7 +85,18 @@ int main(int argc,char **argv){@autoreleasepool{
         Version(Old);assert([TIOOTAFlashStatus()[@"installerCheck"] boolValue]==!tmg&&Read()==!tmg&&Authorize(&why)==!tmg&&Asked==asked+!tmg);
         if(tmg)assert([why isEqual:recheck]&&Stage()==0&&!Start());else assert(Stage()==1&&TIOOTAFlashCancel());
     }
-    // 7. Once the transfer runs, neither the connection nor a reply breaks it off.
+    // 7. Over MFi alone, while RayNeo AI still tries Bluetooth LE: the page says to wait, the button stays, and an authorization that a try ends
+    // doesn't count as a dropped connection. An MFi event that names the state does the same as a word; one of other glasses says nothing.
+    NSString *waits=TIOText(@"ota.install.waits"),*again=TIOText(@"ota.install.again");assert(TIOOTASelectPackage(0,nil)&&Dropped>1);
+    for(int i=0;i<3;i++){
+        Word(@"connecting");Reply(New,YES,Peer);assert([Page()[@"canAuthorize"] boolValue]&&[Page()[@"installText"] isEqual:waits]);
+        assert(Authorize(NULL)&&Stage()==1&&[Page()[@"installText"] isEqual:@""]);Word(@"connected");
+        NSDictionary *s=TIOOTAFlashStatus(),*p=Page();assert([s[@"stage"] integerValue]==0&&[s[@"revoked"] isEqual:TIOText(@"ota.version.dropped")]&&[p[@"installText"] isEqual:s[@"revoked"]]&&!Start());
+        Reply(New,YES,Peer);assert([Page()[@"installText"] isEqual:waits]);Word(@"authSuccess");assert([Page()[@"installText"] isEqual:again]);
+    }
+    for(NSString *state in @[@"connecting",@"authSuccess"]){TIOOTAFlashObserveLink(@{@"eventType":@"mfiStateChanged",@"newState":@"connected",@"device":@{@"id":Peer,@"isConnected":@YES,@"bleState":state}});assert([Page()[@"installText"] isEqual:[state isEqual:@"connecting"]?waits:again]);}
+    TIOOTAFlashObserveLink(@{@"eventType":@"mfiStateChanged",@"newState":@"connected",@"device":@{@"id":@"other-peer",@"isConnected":@YES,@"bleState":@"connecting"}});assert([Page()[@"installText"] isEqual:again]);
+    // 8. Once the transfer runs, neither the connection nor a reply breaks it off.
     Version(New);assert(Authorize(NULL)&&Start()&&Stage()==2);Drop();Version(Old);Clock+=2000;assert(Stage()==2&&[TIOOTAFlashStatus()[@"revoked"] isEqual:@""]);
     [fm removeItemAtPath:Home error:nil];printf("PASS flash gate 1.0.7.22: stock and a TMG build on the version read on this connection; drops, other replies and early starts refused; deviceIO=false\n");
 }return 0;}

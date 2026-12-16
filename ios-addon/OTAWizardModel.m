@@ -141,7 +141,8 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     BOOL stays = lasting || [kind isEqual:@"expired"] || [kind isEqual:@"again"], readVersion = [kind isEqual:@"version"];
     BOOL backToInstall = revoked.length && (installerNeeded || stays || readVersion) && directory == TIOOTACheckOK;
     // What step 3 says about it: the reason, until its row is done; then what is left to do, which this alone does not allow.
-    NSString *installText = stays ? revoked : !revoked.length ? @"" : canAuthorize ? TIOText(@"ota.install.again") : installer == TIOOTACheckOK && !readVersion ? @"" : revoked;
+    BOOL waits = canAuthorize && [flash[@"waitsForBluetooth"] isEqual:@YES];   // only said: the button stays
+    NSString *installText = stays ? revoked : waits ? TIOText(@"ota.install.waits") : !revoked.length ? @"" : canAuthorize ? TIOText(@"ota.install.again") : installer == TIOOTACheckOK && !readVersion ? @"" : revoked;
     NSInteger suggestedStep = stage >= 1 ? 3 : !canContinue ? 1 : backToInstall ? 3 : downloadRequired || directory != TIOOTACheckOK ? 2 : 3;
     NSMutableDictionary *snapshot = [@{
         @"package": @(package), @"source": @(downloadSource), @"protect": @(protect),

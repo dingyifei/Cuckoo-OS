@@ -326,9 +326,11 @@ static NSTimeInterval Elapsed(void){return clock_gettime_nsec_np(CLOCK_MONOTONIC
 static TIOOTAFlashGate *Gate;static NSString *ObservedDevice,*ObservedVersion;static BOOL ObservedHere;   // read on this connection
 static NSString *ReportedVersion;   // the last reported version, accepted or not: for the page's words only (TIOOTAAlreadyRuns)
 static NSUInteger LinkChanges;   // how often a connection came or went
+static NSString *LowDevice,*LowWord;   // the last word about Bluetooth LE, and whose; "authSuccess" is the only one for a link that is up
 // What the last authorization of a package newer than 1.0.6.11 rests on: the connection (the count above at that time), the glasses and the
 // version they reported. GrantOther: they have said something else since. GrantAsked: it also needed the installer reading.
-static BOOL GrantOfConnection,GrantOther,GrantAsked;static NSUInteger GrantChanges,GrantsDropped;static NSString *GrantDevice,*GrantVersion;
+// GrantEarly: Bluetooth LE wasn't up yet, so RayNeo AI's next try ends it and nothing is wrong.
+static BOOL GrantOfConnection,GrantOther,GrantAsked,GrantEarly;static NSUInteger GrantChanges,GrantsDropped;static NSString *GrantDevice,*GrantVersion;
 BOOL TIOOTAAutoUpdateDisabled(NSDictionary *preferences){
     if(![preferences isKindOfClass:NSDictionary.class])return NO;
     NSUInteger found=0;
@@ -503,14 +505,17 @@ static BOOL StartStopped(NSData *frame){
 }
 typedef NS_ENUM(NSInteger,GrantEnd){GrantStands,GrantDropped,GrantContradicted};
 static GrantEnd GrantNow(void){@synchronized(NSProcessInfo.processInfo){return !GrantOfConnection?GrantStands:LinkChanges!=GrantChanges?GrantDropped:GrantOther?GrantContradicted:GrantStands;}}
+// Bluetooth LE is known not to be up for these glasses: they talk over MFi alone, and RayNeo AI tries again every 23 s.
+static BOOL WaitsForLow(NSString *device){@synchronized(NSProcessInfo.processInfo){return device&&[LowDevice isEqual:device]&&![LowWord isEqual:@"authSuccess"];}}
 // Takes back an unused authorization that no longer rests on what it was given for. The text names the row that is to be done again: the installer
-// reading, or the version when no reading was needed. The second dropped connection since launch says to stop trying and send the log.
+// reading, or the version when no reading was needed. The second dropped connection since launch says to stop trying and send the log; one before Bluetooth LE was up
+// is expected and doesn't count.
 static BOOL EndGrant(GrantEnd why){
-    BOOL again,asked;@synchronized(NSProcessInfo.processInfo){again=GrantsDropped>0;asked=GrantAsked;}
+    BOOL again,asked,early;@synchronized(NSProcessInfo.processInfo){early=GrantEarly;again=GrantsDropped>0&&!early;asked=GrantAsked;}
     if(why==GrantStands)return NO;
     if(why==GrantContradicted)return [Current() revokeBeforeStart:TIOText(@"ota.version.changed") kind:@"version"];
     if(![Current() revokeBeforeStart:TIOText(again?@"ota.installer.droppedAgain":asked?@"ota.installer.dropped":@"ota.version.dropped") kind:again?@"again":asked?@"dropped":@"version"])return NO;
-    @synchronized(NSProcessInfo.processInfo){GrantsDropped++;}
+    if(!early)@synchronized(NSProcessInfo.processInfo){GrantsDropped++;}
     return YES;
 }
 // The same for what the authorization rests on: it counts as given the moment the files are read, a little before TIOOTAFlashAuthorize looks
@@ -568,7 +573,12 @@ void TIOOTAFlashObserveLink(NSDictionary *event){
     // Known limit: while the glasses talk over MFi only, LE coming up looks the same and asks once more.
     // MFi's own words don't count: it opens and closes while the glasses talk over LE, also for a transfer, so there isConnected alone decides.
     id device=event[@"device"],up=[device isKindOfClass:NSDictionary.class]?device[@"isConnected"]:nil;
-    BOOL stands=![event[@"eventType"] isEqual:@"bleStateChanged"]||[event[@"newState"] isEqual:@"authSuccess"];
+    BOOL low=[event[@"eventType"] isEqual:@"bleStateChanged"];
+    if([device isKindOfClass:NSDictionary.class]&&[device[@"id"] isKindOfClass:NSString.class]){   // an MFi event names the Bluetooth LE state as well
+        id word=low?event[@"newState"]:device[@"bleState"];
+        if(low||[word isKindOfClass:NSString.class])@synchronized(NSProcessInfo.processInfo){LowDevice=[device[@"id"] copy];LowWord=[word isKindOfClass:NSString.class]?[word copy]:@"";}
+    }
+    BOOL stands=!low||[event[@"newState"] isEqual:@"authSuccess"];
     if(stands&&[up isKindOfClass:NSNumber.class]&&[up boolValue])return;
     BOOL grant;@synchronized(NSProcessInfo.processInfo){LinkChanges++;ObservedHere=NO;grant=GrantOfConnection;}
     if(grant)EndGrant(GrantDropped);   // nothing once the transfer runs
@@ -609,6 +619,7 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     // The last accepted version read, however old: a disconnect call or any later type-1 reply clears or replaces it.
     // The version it reported must be one the selected package accepts; the gate then captures that same package.
     NSString *device,*version,*reported;BOOL here;NSUInteger changes;@synchronized(NSProcessInfo.processInfo){device=ObservedDevice;version=ObservedVersion;here=ObservedHere;reported=ReportedVersion;changes=LinkChanges;}
+    BOOL early=WaitsForLow(device);
     NSUInteger index=TIOOTASelectedPackageIndex();NSDictionary *package=TIOOTAPackageAt(index);
     if(!package){Error(error,TIOText(@"ota.package.unknown"));return NO;}
     if(TIOOTAAlreadyRuns(package,reported)){Error(error,[NSString stringWithFormat:TIOText(@"ota.version.already"),reported]);return NO;}
@@ -630,7 +641,7 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
         if(no){Error(error,no);return NO;}
     }
     BOOL bound=![package[@"otaVersion"] isEqual:OldSystem];   // every package of a newer version
-    @synchronized(NSProcessInfo.processInfo){GrantOfConnection=bound;GrantAsked=asked;GrantChanges=changes;GrantDevice=device;GrantVersion=version;GrantOther=![ObservedDevice isEqual:device]||![ObservedVersion isEqual:version];}
+    @synchronized(NSProcessInfo.processInfo){GrantOfConnection=bound;GrantAsked=asked;GrantEarly=early;GrantChanges=changes;GrantDevice=device;GrantVersion=version;GrantOther=![ObservedDevice isEqual:device]||![ObservedVersion isEqual:version];}
     if(![Current() prepareDirectory:dir package:index device:device uptime:Elapsed() error:error])return NO;
     // The files were read in between: a change of the connection or another version reply meanwhile found nothing to take back.
     GrantEnd why=GrantNow();
@@ -645,5 +656,6 @@ BOOL TIOOTAFlashCancel(void){return [Current() cancel];}
 NSDictionary *TIOOTAFlashStatus(void){[Current() expire:Elapsed()];NSMutableDictionary *s=[[Current() status] mutableCopy];s[@"flashBuild"]=@(TIOOTAFlashBuild());s[@"fullHost"]=@(TIOOTAFullHost());
     @synchronized(NSProcessInfo.processInfo){s[@"refusedFrames"]=@(RefusedFrames);if(LastRefused)s[@"lastRefusedFrame"]=LastRefused;s[@"stops"]=LastStops?:@[];}
     s[@"knownHost"]=@(TIOOTAKnownHost());s[@"automaticUpdateDisabled"]=@(TIOOTAAutoUpdateDisabled(NSUserDefaults.standardUserDefaults.dictionaryRepresentation));NSUInteger index=TIOOTASelectedPackageIndex();NSDictionary *package=TIOOTAPackageAt(index);s[@"selectedPackageIndex"]=@(index);s[@"selectedPackage"]=package[@"name"]?:@"";
+    NSString *glasses;@synchronized(NSProcessInfo.processInfo){glasses=ObservedDevice;}s[@"waitsForBluetooth"]=@(![package[@"otaVersion"] isEqual:OldSystem]&&WaitsForLow(glasses));
     // A version read counts for the wizard only when the selected package accepts the version it reported.
     @synchronized(NSProcessInfo.processInfo){s[@"recentTargetVersionRead"]=@(ObservedDevice.length>0&&TIOOTAVersionFits(package,ObservedVersion,ObservedHere));s[@"alreadyRuns"]=TIOOTAAlreadyRuns(package,ReportedVersion)?ReportedVersion:@"";s[@"installerCheck"]=@(TIOOTAInstallerCheckNeeded(package,ObservedVersion));}return s;}
