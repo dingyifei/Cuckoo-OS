@@ -222,6 +222,16 @@
       "group": "firmware-export",
       "note": "Export panel logic: bounded, link-safe enumeration, SHA-256/MD5 checked against shasum and md5, re-zip only into the addon folder, sources unchanged."
     },
+    "tests/StockOnlyArchiveTests.m": {
+      "status": "run",
+      "group": "archive",
+      "note": "C40: the archive group of a release that holds RayNeo's own firmware alone (chosen by its entry in releases.json); also checks the unpacked folder, which the directory group does for the other releases."
+    },
+    "tests/StockOnlyFeedTests.m": {
+      "status": "run",
+      "group": "feed",
+      "note": "C40: the feed and feed-wirelog groups of a release that holds RayNeo's own firmware alone."
+    },
     "tests/StockTeleprompterSendTests.m": {
       "status": "run",
       "group": "stock-teleprompter",

@@ -29,13 +29,16 @@ if args.firmware_only:
 elif args.firmware is None:raise SystemExit('pass --firmware')
 only=set(args.only.split(',')) if args.only else None
 if args.firmware_only and only and only-FIRMWARE_GROUPS:raise SystemExit('--firmware-only runs only '+', '.join(sorted(FIRMWARE_GROUPS))+'; not: '+', '.join(sorted(only-FIRMWARE_GROUPS)))
+STOCK_ONLY_SKIPS={}   # filled below for a stock-only release: group -> why it has nothing to run
 def selected(name):
+    if name in STOCK_ONLY_SKIPS:return False
     # A group runs when --only (if given) names it and --half (if given) keeps its half.
     if only is not None and name not in only:return False
     if args.half=='firmware' and name not in FIRMWARE_GROUPS:return False
     if args.half=='phone' and name in FIRMWARE_GROUPS:return False
     return True
 def unselected(name):
+    if name in STOCK_ONLY_SKIPS:return STOCK_ONLY_SKIPS[name]
     if only is not None and name not in only:return 'not selected by --only'
     return args.half_reason or '--half '+args.half
 manifest=json.loads((P/'tests/manifest.json').read_text())['tests']
@@ -67,7 +70,7 @@ subprocess.run(['python3',FW/'build.py','--stock',tree_stock,'--audit',args.tree
 import importlib.util
 _spec=importlib.util.spec_from_file_location('layout_steps',FW/'tests/layout_steps.py');layout_steps=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(layout_steps)
 if args.layout_steps_done:layout_steps.read_report(args.layout_steps_done,tree_stock)
-if args.firmware_only:release=release_stock=None;release_versions=[];release_define=[]
+if args.firmware_only:release=release_stock=None;release_versions=[];release_define=[];stock_only=False
 else:
     # The phone groups test one release configuration: its ZIP (--firmware), its stock base and its version policy.
     # With no --release, the only release in releases.json; with several, --release is required.
@@ -77,16 +80,28 @@ else:
         args.release=next(iter(releases))
     if args.release not in releases:raise SystemExit('unknown release '+args.release)
     release=releases[args.release]
-    release_stock=show_stock_zip(release['stockBase'])
+    # A stock-only release (its first package is the base's stock package; phone_pins.py allows that on 1.0.7.22 alone): --firmware is
+    # RayNeo's own ZIP and there is no TMG build and no second package. The entry decides this, never a ZIP that is missing. Its form of
+    # the groups stands beside the old one; a group that needs a TMG build, two packages or the 1.0.21 host is skipped with that reason.
+    stock_only=release['packages'][0]['label']=='STOCK-'+release['stockBase']
+    if stock_only and args.stock_package:raise SystemExit('--stock-package: release '+args.release+' has one package, --firmware')
+    # The other stock firmware a stock-only release must refuse is 1.0.6.11, which its glasses run before the install.
+    release_stock=show_stock_zip('1.0.6.11' if stock_only else release['stockBase'])
     if not release_stock.is_file():raise SystemExit('stock ZIP not found: '+str(release_stock)+' (stock '+release['stockBase']+' of release '+args.release+')')
-    # The first package is the default (the TMG build) and is what --firmware is; the second is the stock package.
+    # The first package is the default (the TMG build; in a stock-only release the stock package) and is what --firmware is; the second is
+    # the stock package.
     release_packages=release['packages'];release_default=release_packages[0]
     release_versions=['Strix OS '+v for v in release_default['acceptCurrent']]
-    release_define=['-DTIO_RELEASE_%s=1'%args.release.upper()]
+    release_define=['-DTIO_RELEASE_%s=1'%args.release.upper()]+(['-DTIO_TEST_STOCK_ONLY=1','-DTFH_HOST_1037=1'] if stock_only else [])
     stock_label=next((p['label'] for p in release_packages[1:] if p['label'].startswith('STOCK-')),None)
-    stock_package=args.stock_package or release_stock
+    stock_package=args.firmware if stock_only else args.stock_package or release_stock
     if not stock_package.is_file():raise SystemExit('stock package ZIP not found: '+str(stock_package))
     print('release: '+args.release+' ('+release_default['label']+' on stock '+release['stockBase']+'; accepts '+', '.join(release_versions)+'; packages '+', '.join(p['label'] for p in release_packages)+')')
+if stock_only:
+    two='release '+args.release+' holds the stock package alone: no TMG build and no second package'
+    old='release '+args.release+' is made for '+', '.join(release['hosts'])+', not for 1.0.21'
+    STOCK_ONLY_SKIPS.update({'flash-packages':two,'directory':'release '+args.release+' holds the stock package alone: archive checks the folder too',
+        'flash-sequence-1021':old,'tmg4-wizard':old,'ios1021-full-guard':old,'ios1021-full-edge':old})
 out=(args.out or P/'build/tests').resolve();out.mkdir(parents=True,exist_ok=True)
 (out/'report.json').unlink(missing_ok=True)   # a report left by an earlier run never stands for this one
 # Jobs. While the module plans the run, run(), ctest() and test() each become a job, and jobs run up to JOBS at a time;
@@ -242,7 +257,7 @@ def catalyst_test(name,files,argv=(),extra=(),runs=None,library=None):
         skip(name,unselected(name));return
     sdk=subprocess.run(['xcrun','--sdk','macosx','--show-sdk-path'],capture_output=True,text=True).stdout.strip()   # Mac Catalyst's UIKit is in the macOS SDK's iOSSupport
     catalyst=['xcrun','--sdk','macosx','clang','-target','arm64-apple-ios16.0-macabi','-fobjc-arc','-fmodules','-isysroot',sdk,
-        '-iframework',sdk+'/System/iOSSupport/System/Library/Frameworks','-framework','Foundation','-framework','UIKit','-I',P]
+        '-iframework',sdk+'/System/iOSSupport/System/Library/Frameworks','-framework','Foundation','-framework','UIKit','-I',P,*release_define[:1]]
     def body():
         tail=[out/(name+'-library.dylib')] if library else []
         if library:run(name+'-library-build',catalyst+['-dynamiclib',P/library,'-o',tail[0]])
@@ -609,13 +624,17 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                 assert Path(member).name==member
                 (target/member).write_bytes(z.read(member))
     mark=len(jobs)   # every job planned in this block reads tmp, so the block waits for them before tmp goes
-    test('archive',['ExperimentalOTATests.m','ExperimentalOTA.m'],[args.firmware,stock_package],['-lz'])
+    # What a stock-only release must refuse: stock 1.0.6.11 and the tree's TMG build.
+    refused=[release_stock]+([args.tree_firmware] if args.tree_firmware else [])
+    if stock_only:test('archive',['tests/StockOnlyArchiveTests.m','ExperimentalOTA.m'],[args.firmware,root/'candidate',root/'stock',*refused],['-lz'])
+    else:test('archive',['ExperimentalOTATests.m','ExperimentalOTA.m'],[args.firmware,stock_package],['-lz'])
     test('directory',['ExperimentalOTADirectoryTests.m','ExperimentalOTA.m'],[root/'candidate',root/'stock'],['-lz'])
     gate=['ExperimentalOTA.m','ExperimentalOTAFlash.m','ExperimentalOTAGuard.m']
     test('flash',['ExperimentalOTAFlashTests.m',*gate,'ExperimentalOTAFeed.m'],[root/'candidate',root/'stock'],['-lz'])
-    test('feed',['ExperimentalOTAFeedTests.m',*gate,'ExperimentalOTAFeed.m'],[args.firmware,stock_package],['-lz','-DTIO_OTA_FEED_ARMING_ENABLED=1'])
+    feed_test,feed_argv=('tests/StockOnlyFeedTests.m',[args.firmware,*refused]) if stock_only else ('ExperimentalOTAFeedTests.m',[args.firmware,stock_package])
+    test('feed',[feed_test,*gate,'ExperimentalOTAFeed.m'],feed_argv,['-lz','-DTIO_OTA_FEED_ARMING_ENABLED=1'])
     # The same feed test in a wire-log build: every update check and our reply reach the recorder by route, field names and sizes.
-    test('feed-wirelog',['ExperimentalOTAFeedTests.m',*gate,'ExperimentalOTAFeed.m','WireLog.m','lock_codec.c','DownloadOnlySafety.m'],[args.firmware,stock_package],['-lz','-fmodules','-DTIO_OTA_FEED_ARMING_ENABLED=1','-DTIO_WIRE_LOG=1'])
+    test('feed-wirelog',[feed_test,*gate,'ExperimentalOTAFeed.m','WireLog.m','lock_codec.c','DownloadOnlySafety.m'],feed_argv,['-lz','-fmodules','-DTIO_OTA_FEED_ARMING_ENABLED=1','-DTIO_WIRE_LOG=1'])
     test('feed-restart',['tests/OTAFeedRestartTests.m',*gate,'ExperimentalOTAFeed.m'],[],['-lz'])
     test('wizard',['OTAWizardModelTests.m','OTAWizardModel.m',*gate,'ExperimentalOTAFeed.m'],[],['-lz'])
     def adapted_policy(name,file,substitutions):
@@ -629,9 +648,9 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         adapted.write_text('#import "tests/TMG4WizardHost.h"\n'+source)
         return adapted
     # The wizard and the recorded sequence run on each full host (tests/FullHostFixture.h): on 1.0.21 with this release's TMG build, and
-    # on 1.0.37 (-DTFH_HOST_1037=1) with stock 1.0.7.22, because authorization takes a release only on a host it was made for. No release
-    # for 1.0.37 exists yet, so that host gets test-only pins from the real generator (tests/stock1722_pins.py), put in front of the tree's
-    # FirmwarePins.h with -include. release-host tries every pairing, and the release with no list or a wrong one.
+    # on 1.0.37 (-DTFH_HOST_1037=1) with stock 1.0.7.22, because authorization takes a release only on a host it was made for. When
+    # another release is tested, that host gets the same pins from the real generator (tests/stock1722_pins.py), put in front of the tree's
+    # FirmwarePins.h with -include; the release C40 itself uses its own block. release-host tries every pairing, and the release with no list or a wrong one.
     host_groups=('tmg4-wizard-1037','flash-sequence-1037','release-host')
     pins_dir=out/'release-host-pins'
     if any(selected(g) for g in host_groups):
@@ -642,7 +661,13 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
             subprocess.run(['python3','-I',str(P/'tests/stock1722_pins.py'),str(stock1722),str(pins_dir/name),*names],check=True,stdout=subprocess.DEVNULL)
         # This release's own pins with its host list emptied, left out, or not a list of names.
         tree_pins=(P/'FirmwarePins.h').read_text()
-        for name,line in (('empty','#define TIO_FW_HOSTS @[]'),('missing',''),('word','#define TIO_FW_HOSTS @"1021-full"'),('mixed','#define TIO_FW_HOSTS @[@"1021-full",@1]'),('near','#define TIO_FW_HOSTS @[@"1021",@"1021-full ",@"ios1021"]')):
+        # The test-only pins are the ones of the release C40, value by value, as long as releases.json lists it.
+        made=[l for l in (pins_dir/'c40/FirmwarePins.h').read_text().splitlines() if l.startswith('#define TIO_FW_')]
+        if 'c40' in releases:
+            listed=re.split(r'(?m)^#(?:el)?if defined\(TIO_RELEASE_C40\)$',tree_pins)[1].split('\n#e',1)[0].strip().splitlines()
+            if listed!=made or len(made)<10:raise RuntimeError("tests/stock1722_pins.py no longer makes C40's pins")
+        own='1037' if stock_only else '1021'
+        for name,line in (('empty','#define TIO_FW_HOSTS @[]'),('missing',''),('word','#define TIO_FW_HOSTS @"%s-full"'%own),('mixed','#define TIO_FW_HOSTS @[@"%s-full",@1]'%own),('near','#define TIO_FW_HOSTS @[@"%s",@"%s-full ",@"ios%s"]'%(own,own,own))):
             changed,found=re.subn('(?m)^#define TIO_FW_HOSTS .*$',lambda m:line,tree_pins)
             if not found:raise RuntimeError('FirmwarePins.h has no TIO_FW_HOSTS')
             (pins_dir/name).mkdir(parents=True);(pins_dir/name/'FirmwarePins.h').write_text(changed)
@@ -650,7 +675,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         for target in (root/'stock1722',root/'host-1037/stock'):
             with zipfile.ZipFile(stock1722) as z:z.extractall(target)
         with open(root/'host-1037/stock/nuttx_ap.bin','r+b') as f:f.seek(50);byte=f.read(1)[0]^1;f.seek(50);f.write(bytes([byte]))
-    stock1722_pins=('-DTFH_HOST_1037=1','-include',pins_dir/'c40/FirmwarePins.h')
+    stock1722_pins=('-DTFH_HOST_1037=1',) if stock_only else ('-DTFH_HOST_1037=1','-include',pins_dir/'c40/FirmwarePins.h')
     full_hosts={'1021':((),root/'candidate',root,P/'tests/flash-sequence-1021.json',release_versions,(339,17076818)),
                 '1037':(stock1722_pins,root/'stock1722',root/'host-1037',pins_dir/'c40/flash-sequence.json',['Strix OS 1.0.6.11','Strix OS 1.0.7.22'],(382,19006400))}
     flash_seams={
@@ -742,12 +767,13 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         adapted=adapted_policy('release-host-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
         own_files=[root/'candidate']+([root/'stock-package'] if stock_label else [])
         cases=[('own',host,(host+'-full') in release['hosts'],own_files) for host in ('1021','1037')]
-        cases+=[('c40','1037',True,[root/'stock1722']),('c40','1021',False,[root/'stock1722']),('both','1021',True,[root/'stock1722']),('both','1037',True,[root/'stock1722'])]
-        cases+=[(name,'1021',False,own_files) for name in ('empty','missing','word','mixed','near')]
+        # The test-only pins are for a run of another release; in a run of C40 'own' is the same release with its own pins.
+        if not stock_only:cases+=[('c40','1037',True,[root/'stock1722']),('c40','1021',False,[root/'stock1722']),('both','1021',True,[root/'stock1722']),('both','1037',True,[root/'stock1722'])]
+        cases+=[(name,'1037' if stock_only else '1021',False,own_files) for name in ('empty','missing','word','mixed','near')]
         with collect('release-host'):
             for pins_name,host,allowed,folders in cases:
                 step='release-host-'+pins_name+'-'+host;want='allowed' if allowed else 'refused'
-                extra=(['-DTFH_HOST_1037=1'] if host=='1037' else [])+(['-include',pins_dir/pins_name/'FirmwarePins.h'] if pins_name!='own' else [])
+                extra=(['-DTFH_HOST_1037=1'] if host=='1037' else ['-UTFH_HOST_1037'])+(['-include',pins_dir/pins_name/'FirmwarePins.h'] if pins_name!='own' else [])
                 built_host=run(step+'-build',flags+extra+[P/'tests/ReleaseHostTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-o',out/step])
                 def host_check(log,step=step,want=want,host=host):
                     if 'PASS release host: ' not in log or 'on the full 1.0.%s host: %s, '%(host[2:],want) not in log:raise RuntimeError(step+' did not report '+want)

@@ -5,6 +5,9 @@
 // No device, network or signing.
 #import "FirmwareExport.h"
 #import "FirmwarePins.h"
+#ifndef TIO_TEST_STOCK_ONLY
+#define TIO_TEST_STOCK_ONLY 0   // test.py: 1 for a release that holds RayNeo's own ZIP alone (C40)
+#endif
 #import "TIOLanguage.h"
 #include <assert.h>
 #include <sys/stat.h>
@@ -107,11 +110,15 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert(!Entry(entries,@"Library/Application Support/ota/fota_1762400000.bin")[@"version"]&&!entries[ex][@"version"]);
     assert([TIOFirmwareExportVersion(@"StrixOS-1.0.5.5-TurboIO-TMG9-CANDIDATE-NOT-APPROVED.zip") isEqual:@"1.0.5.5"]&&[TIOFirmwareExportVersion(@"Strix OS 1.0.6") isEqual:@"1.0.6"]&&!TIOFirmwareExportVersion(@"fota_1.bin"));
     // Turbo candidates: the compiled-in pin and every recorded ZIP hash, case-insensitive; anything else is not one.
+#if TIO_TEST_STOCK_ONLY
+    assert([TIO_FW_DEFAULT_NAME hasPrefix:@"STOCK-"]&&!TIOFirmwareExportTurboCandidate(TIO_FW_DEFAULT_ZIP_SHA256)&&!TIOFirmwareExportTurboCandidate(TIO_FW_DEFAULT_ZIP_SHA256.uppercaseString));   // RayNeo's own
+#else
     assert([TIOFirmwareExportTurboCandidate(TIO_FW_DEFAULT_ZIP_SHA256) isEqual:TIO_FW_DEFAULT_NAME]&&[TIOFirmwareExportTurboCandidate(TIO_FW_DEFAULT_ZIP_SHA256.uppercaseString) isEqual:TIO_FW_DEFAULT_NAME]);
+#endif
     assert([TIOFirmwareExportTurboCandidate(@"def1afe2d5fdc7473147d34bd158fef3965685d1e1f57343c3753a556a7045cd") isEqual:@"TMG9"]&&[TIOFirmwareExportTurboCandidate(@"4a5973636329e8863a8ab7aaea4050a35d964916c3b125f63242b384e018cb6c") isEqual:@"TMG10"]&&[TIOFirmwareExportTurboCandidate(@"6ae710233feec65e23816f4c89e75584de5f1abdde1f0aa8d74c4a3535ca8473") isEqual:@"TMG2"]);
     assert(!TIOFirmwareExportTurboCandidate(Shasum(P(@"Library/Application Support/ota/Strix_OS_1.0.5.6.zip")))&&!TIOFirmwareExportTurboCandidate(nil)&&!TIOFirmwareExportTurboCandidate(@""));
     {NSError *e=nil;NSDictionary *h=TIOFirmwareExportHash([NSURL fileURLWithPath:leftZip],&e);assert(h&&!e);
-     if(argc>1)assert([TIOFirmwareExportTurboCandidate(h[@"sha256"]) hasPrefix:@"TMG"]);else assert(!TIOFirmwareExportTurboCandidate(h[@"sha256"]));}
+     if(argc>1&&!TIO_TEST_STOCK_ONLY)assert([TIOFirmwareExportTurboCandidate(h[@"sha256"]) hasPrefix:@"TMG"]);else assert(!TIOFirmwareExportTurboCandidate(h[@"sha256"]));}
 
     // Hashes agree with independent tools, for a multi-chunk file, a small file and an empty file.
     for(NSString *rel in @[@"Library/Application Support/ota/fota_1762400000.bin",@"Library/Application Support/ota/Strix_OS_1.0.5.6.zip",@"Library/Application Support/ota/extracted_1762400000/res/empty.bin"]){
