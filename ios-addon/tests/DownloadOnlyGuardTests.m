@@ -229,6 +229,8 @@ int main(int argc,char **argv){@autoreleasepool{
     for(NSString *marker in @[@"ios1037",@"ios1021"])for(NSNumber *known in @[@YES,@NO]){
         if(!known.boolValue&&[marker isEqual:@"ios1021"])continue; // that marker alone is the 1.0.21 gate's sign
         NSMutableDictionary *m=[d mutableCopy];m[@"TIOHostProfile"]=marker;Host=m;Image=known.boolValue?pinned:FakeImage(@"00000000-0000-0000-0000-000000000001");
+        // The marked build is an OTA host by name (its update addresses are ours), and still nothing is let through.
+        assert(TIOOTAHostMatches(Host)==[marker isEqual:@"ios1037"]);
         assert(!TIOOTAFullHost()&&!TIOOTAFlashProtected());OnlyVersionQueryPasses();assert([Sweep() isEqual:sweep]);Refused();
         assert(!TIOHostFeatureImageMatches(Image,Host)&&!TIOHostFeatureExpectedUUID(Host));
         NSError *held=nil;assert(!TIOBeginExperimentalOTAPreparation(&held)&&held);

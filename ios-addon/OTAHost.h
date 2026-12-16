@@ -1,18 +1,24 @@
 #import <Foundation/Foundation.h>
 
-// The TMG flash path runs ONLY on the exact full host: RayNeo AI 1.0.21/1 with the packager's
-// TIOHostProfile marker "ios1021". Matching this does NOT allow a transfer by itself:
-// TIOOTAFlashAuthorize also checks the pinned main image (TIOHostFullImageMatches) and the
-// other conditions; see ExperimentalOTAFlash.m.
+// The exact full hosts: RayNeo AI 1.0.21/1 and 1.0.37/557, each with the packager's own TIOHostProfile marker.
+// On both, the two update addresses are patched and the local update server answers them. Matching this does NOT
+// allow a transfer by itself: TIOOTAFlashAuthorize also checks the pinned main image (TIOHostFullImageMatches) and
+// the other conditions, and it takes 1.0.21 only so far; see ExperimentalOTAFlash.m.
 static inline BOOL TIOOTA1021HostMatches(NSDictionary *info) {
     return [info[@"CFBundleIdentifier"] isEqual:@"com.rayneo.venus.pub"] &&
         [info[@"CFBundleShortVersionString"] isEqual:@"1.0.21"] &&
         [info[@"CFBundleVersion"] isEqual:@"1"] &&
         [info[@"TIOHostProfile"] isEqual:@"ios1021"];
 }
-// "ios1021" or nil.
+static inline BOOL TIOOTA1037HostMatches(NSDictionary *info) {
+    return [info[@"CFBundleIdentifier"] isEqual:@"com.rayneo.venus.pub"] &&
+        [info[@"CFBundleShortVersionString"] isEqual:@"1.0.37"] &&
+        [info[@"CFBundleVersion"] isEqual:@"557"] &&
+        [info[@"TIOHostProfile"] isEqual:@"ios1037"];
+}
+// "ios1021", "ios1037" or nil.
 static inline NSString *TIOOTAHostProfile(NSDictionary *info) {
-    return TIOOTA1021HostMatches(info)?@"ios1021":nil;
+    return TIOOTA1021HostMatches(info)?@"ios1021":TIOOTA1037HostMatches(info)?@"ios1037":nil;
 }
 static inline BOOL TIOOTAHostMatches(NSDictionary *info) {return TIOOTAHostProfile(info)!=nil;}
 
@@ -20,6 +26,7 @@ static inline BOOL TIOOTAHostMatches(NSDictionary *info) {return TIOOTAHostProfi
 // strings and cached hashes, at the host's offsets. patch-route.mjs ROUTE_PROFILES holds the same table.
 static inline NSArray<NSNumber *> *TIOOTARouteOffsets(NSString *profile) {
     if([profile isEqual:@"ios1021"])return @[@46796656,@37435136];
+    if([profile isEqual:@"ios1037"])return @[@52951584,@43249952];
     return nil;
 }
 static inline BOOL TIOOTARouteFileMatches(NSString *file,NSString *profile) {

@@ -3,7 +3,7 @@
 full passed on exactly the same inputs. Only scripts/turbo-gate.sh at the commit level reads it; --candidate and
 --release never read it. Nothing here touches a device.
 
-  gate_cache.py check  HALF --inputs DIR --stock ZIP --toolchain IMAGE [--app1021 APP] --out KEYFILE
+  gate_cache.py check  HALF --inputs DIR --stock ZIP --toolchain IMAGE [--app1021 APP] [--app1037 APP] --out KEYFILE
   gate_cache.py record HALF --key KEYFILE --inputs DIR --report REPORT
 
 check computes the half's key into KEYFILE and exits 0 for a hit (a recorded pass with the same key), 1 for anything
@@ -110,6 +110,11 @@ def key(half, args):
         parts['app1021'] = {rel: sha_file(app / rel) if app and (app / rel).is_file() else 'absent' for rel in (
             'Info.plist', 'Runner', 'Frameworks/App.framework/App', 'Frameworks/Flutter.framework/Flutter',
             'Frameworks/RayneoNet.framework/RayneoNet')}
+        # Absent from the key when not given, so a gate without TURBO_APP1037 keeps its earlier keys.
+        if args.app1037:
+            parts['app1037'] = {rel: sha_file(Path(args.app1037) / rel) if (Path(args.app1037) / rel).is_file() else 'absent' for rel in (
+                'Info.plist', 'Runner', 'Frameworks/App.framework/App', 'Frameworks/Flutter.framework/Flutter',
+                'Frameworks/RayneoNet.framework/RayneoNet')}
         releases = json.loads((REPO / 'ios-addon/releases.json').read_text())['releases']
         stock = {}
         for name, release in releases.items():
@@ -186,6 +191,7 @@ def main():
     parser.add_argument('--stock')
     parser.add_argument('--toolchain')
     parser.add_argument('--app1021')
+    parser.add_argument('--app1037')
     parser.add_argument('--out')
     parser.add_argument('--key')
     parser.add_argument('--report')

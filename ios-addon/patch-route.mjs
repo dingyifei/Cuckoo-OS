@@ -11,6 +11,9 @@ export const ROUTE_PROFILES=Object.freeze({
   // the same two stock strings at the 1.0.21 offsets, with the same Dart lengths and cached hashes.
   ios1021:Object.freeze({host:'1.0.21',build:1,inputs:Object.freeze(['0a78cf75acdaf7b9d999cf27edd4ba7424640811e77cd309fc4c27fcb8c49273']),offsets:Object.freeze([46796656,37435136]),
     outputSHA:'cd8be91e82bdbc1c98b5dda4fa0d358b91a2187ea4571200760fac0c53cb7852'}),
+  // Full 1.0.37/557 (C40): the stock App, the same two stock strings, lengths and cached hashes at the 1.0.37 offsets.
+  ios1037:Object.freeze({host:'1.0.37',build:557,inputs:Object.freeze(['cd750c209a96628bbc4cadf5cc8914dfc06c2c2568a450bb27eee68aadb2c0b7']),offsets:Object.freeze([52951584,43249952]),
+    outputSHA:'ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a'}),
 });
 // The profile must be named; there is no default host.
 export function routeProfile(name){if(!Object.hasOwn(ROUTE_PROFILES,name))throw Error('Unknown route profile');return ROUTE_PROFILES[name];}
@@ -46,7 +49,7 @@ export function patch(input,profile){
   return {output,report:{host:p.host,build:p.build,profile,inputSHA:sha(input),outputSHA:sha(output),changes,instructionsChanged:false,deviceIO:false,runtimeValidated:false}};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  const [source,out,profile]=process.argv.slice(2);check(source&&out&&profile&&!fs.existsSync(out),'Usage: patch-route.mjs INPUT_APP NEW_OUTPUT_DIRECTORY PROFILE (ios1021)');
+  const [source,out,profile]=process.argv.slice(2);check(source&&out&&profile&&!fs.existsSync(out),'Usage: patch-route.mjs INPUT_APP NEW_OUTPUT_DIRECTORY PROFILE (ios1021 or ios1037)');
   const {output,report}=patch(fs.readFileSync(source),profile);fs.mkdirSync(out,{mode:0o700});
   fs.writeFileSync(path.join(out,'App'),output,{flag:'wx',mode:0o600});
   fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2)+'\n',{flag:'wx',mode:0o600});

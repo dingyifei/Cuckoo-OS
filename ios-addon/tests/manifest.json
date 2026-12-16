@@ -453,6 +453,11 @@
       "group": "ota-host-1021",
       "note": "Full 1.0.21 host (ios1021, C20 onward): the ios1021 host marker is exact, near misses and the retired 1.0.11 and 1.0.7 markers are refused; patch-route.mjs ios1021 on the stock 1.0.21 App gives the pinned output, refuses an input one byte off its pin, and the output is accepted only for ios1021 at the 1.0.21 offsets. Needs --app1021."
     },
+    "OTAHost1037Tests.m": {
+      "status": "run",
+      "group": "ota-host-1037",
+      "note": "Full 1.0.37 host (ios1037, C40): the ios1037 host marker is exact, near misses and the 1.0.21 marker are refused; patch-route.mjs ios1037 on the stock 1.0.37 App gives the pinned output, refuses an input one byte off its pin, and the output is accepted only for ios1037 at the 1.0.37 offsets. Needs --app1037; with --app1021 too, the patched 1.0.21 App is refused as ios1037."
+    },
     "tests/FlashPackagesTests.m": {
       "status": "run",
       "group": "flash-packages",

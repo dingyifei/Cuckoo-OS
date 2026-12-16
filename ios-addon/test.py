@@ -4,6 +4,7 @@ import argparse, concurrent.futures, contextlib, fnmatch, hashlib, json, os, re,
 P=Path(__file__).resolve().parent
 parser=argparse.ArgumentParser();parser.add_argument('--firmware',type=Path,help='the release ZIP under test (required unless --firmware-only)')
 parser.add_argument('--app1021',type=Path,help='stock 1.0.21/1 Runner.app (download-only and full host checks)')
+parser.add_argument('--app1037',type=Path,help='stock 1.0.37/557 Runner.app (identity, download-only guard, route and selector checks; the gate passes TURBO_APP1037 when package.env sets it)')
 parser.add_argument('--only',help='comma-separated test groups')
 parser.add_argument('--release',help='phone release configuration from releases.json (cN; default: the only release, when there is exactly one); --firmware must be its ZIP')
 parser.add_argument('--out',type=Path,help='log and binary directory (default build/tests)')
@@ -761,7 +762,8 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         else:skip(name,unselected(name))
     # The stock host apps whose identity test.py pins, one row per stock app: the values package.mjs HOST_PROFILES,
     # patch-route.mjs ROUTE_PROFILES, HostCompatibility.h and host-compatibility.mjs hold, which the host groups below
-    # compare against both the real app and those files. Only 1.0.21/1 has a row.
+    # compare against both the real app and those files. package.mjs has no 1.0.37 row yet ('packager':False): nothing is
+    # packaged for that host.
     HOST_APPS={
         'ios1021':{'version':'1.0.21','build':'1','uuid':'74DA0780-DCF0-384F-9E84-1AC12F56CDF5',
             'pins':{'Runner':'9a226b80d3e32b1ec496f45cd51d46bdf5251650225cec99824d9a897f1dd1f2',
@@ -769,7 +771,14 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                 'Frameworks/RayneoNet.framework/RayneoNet':'d8befe5f3144d21e4725bc27791c55954a210ee11e5738c197dbb1c18350bfa3',
                 'Frameworks/Flutter.framework/Flutter':'4c16499adee04bf904f7795f98e983b9fb593fb93b607ca7941761c2949f0e9a'},
             'routes':[(b'/xrlauncherapi/v1/signApi/gray/upgrade',46796656),(b'/xrlauncherhwapi/v1/signApi/gray/upgrade',37435136)],
-            'routeOutput':'cd8be91e82bdbc1c98b5dda4fa0d358b91a2187ea4571200760fac0c53cb7852'},
+            'routeOutput':'cd8be91e82bdbc1c98b5dda4fa0d358b91a2187ea4571200760fac0c53cb7852','packager':True},
+        'ios1037':{'version':'1.0.37','build':'557','uuid':'539482CD-EB3C-3A17-B4F2-620F527DF8A0',
+            'pins':{'Runner':'c14b1c5e830009b65f8242da40b39eb99f8aaf067cd4abb1534d8dac562677b5',
+                'Frameworks/App.framework/App':'cd750c209a96628bbc4cadf5cc8914dfc06c2c2568a450bb27eee68aadb2c0b7',
+                'Frameworks/RayneoNet.framework/RayneoNet':'b73c7eb4edf45bb10378aa48ca3614b0000667a6cee1eb837147438ee5d4705f',
+                'Frameworks/Flutter.framework/Flutter':'355b16dbfa62689dbba0cad3b6e3ebf3ef3fc3ec9ae190b06e131c5a88a366cd'},
+            'routes':[(b'/xrlauncherapi/v1/signApi/gray/upgrade',52951584),(b'/xrlauncherhwapi/v1/signApi/gray/upgrade',43249952)],
+            'routeOutput':'ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a','packager':False},
     }
     def host_identity_checks(profile,app):
         # The stock app against its HOST_APPS row, and the row against the packager's and the addon's copies.
@@ -779,10 +788,11 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         assert (info.get('CFBundleIdentifier'),info.get('CFBundleShortVersionString'),str(info.get('CFBundleVersion')),info.get('CFBundleExecutable'))==('com.rayneo.venus.pub',host['version'],host['build'],'Runner'),name+' Info.plist identity'
         assert not [k for k in info if k.startswith('TIO')] and 'UISupportedDevices' not in info,'stock '+name+' Info.plist expected'
         package=(P/'package.mjs').read_text()
+        assert ('  %s:Object.freeze({name:'%profile in package)==host['packager'],'package.mjs '+name+' row'
         for rel,want in host['pins'].items():
             got=hashlib.sha256((app/rel).read_bytes()).hexdigest()
             if got!=want:raise RuntimeError(name+' pin mismatch: '+rel)
-            assert want in package,'package.mjs '+name+' pin missing: '+rel
+            assert not host['packager'] or want in package,'package.mjs '+name+' pin missing: '+rel
         uuid=subprocess.run(['xcrun','dwarfdump','--uuid',app/'Runner'],capture_output=True,text=True,check=True).stdout.split()
         assert uuid[1]==host['uuid'] and uuid[2]=='(arm64)',name+' Runner UUID'
         image=(app/'Frameworks/App.framework/App').read_bytes()
@@ -791,16 +801,15 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         header=(P/'HostCompatibility.h').read_text();compat=(P/'host-compatibility.mjs').read_text()
         assert '"%s"]&&[build isEqual:@"%s"])return @"%s"'%(host['version'],host['build'],host['uuid']) in header
         assert "version:'%s',build:'%s',uuid:'%s'"%(host['version'],host['build'],host['uuid'].replace('-','').lower()) in compat
-    # The stock 1.0.21/1 app: the same pins as package.mjs (ios1021-download and ios1021 share them), the
-    # Runner UUID, the route records at the 1.0.21 offsets, and the download-only guard on the real Runner.
-    seen.add('ios1021-host')
-    if (selected('ios1021-host')) and args.app1021:
-        app=args.app1021
-        def host_checks():host_identity_checks('ios1021',app)
-        with collect('ios1021-host'):
-            job('ios1021-host-pins',host_checks)
-            guard_group('ios1021-host',[app/'Runner',app/'Info.plist'],GUARD_SWEEPS['download-only'])
-    else:skip('ios1021-host','needs --app1021' if not args.app1021 else unselected('ios1021-host'))
+    # Each stock host app: its HOST_APPS pins (1.0.21: the same as package.mjs, which ios1021-download and ios1021
+    # share), the Runner UUID, the route records at that host's offsets, and the download-only guard on the real Runner.
+    for profile,app,host_defines in (('ios1021',args.app1021,()),('ios1037',args.app1037,('-DTDH_HOST_1037=1',))):
+        name=profile+'-host';seen.add(name)
+        if selected(name) and app:
+            with collect(name):
+                job(name+'-pins',lambda profile=profile,app=app:host_identity_checks(profile,app))
+                guard_group(name,[app/'Runner',app/'Info.plist'],GUARD_SWEEPS['download-only'],host_name=HOST_APPS[profile]['version'],host_defines=host_defines)
+        else:skip(name,'needs --app'+profile[3:] if not app else unselected(name))
     wait([f for _,f in jobs[mark:]])
 
 for name,files in [('camera-link',['CameraLink.m','CameraProfiles.c']),('camera-image',['CameraImage.m']),('camera-capture',['CameraCapture.m'])]:
@@ -810,36 +819,42 @@ for name,files in [('camera-link',['CameraLink.m','CameraProfiles.c']),('camera-
 test('ota-guard',['ExperimentalOTAGuardTests.m', 'ExperimentalOTAGuard.m'],argv=[],extra=['-fmodules'])
 test('phone-ota-gate',['PhoneOTAGateTests.m', 'ExperimentalOTA.m', 'ExperimentalOTAFlash.m', 'ExperimentalOTAGuard.m', 'ExperimentalOTAFeed.m', 'DisplayPhoneTransport.m', 'DisplayDiagnostics.m', 'display_client.c', 'display_carrier.c', 'display_runtime.c'],argv=[],extra=['-fmodules', '-lz', '-DTIO_DISPLAY_PHONE=1', '-DTIO_DISPLAY_DIAGNOSTICS=1', '-DTIO_DISPLAY_FLASH=1', '-DTIO_OTA_FLASH_ENABLED=1', '-DTIO_OTA_FEED_ARMING_ENABLED=1'])
 test('image-upload-transport',['ImageUploadTransportTests.m', 'ImageUploadTransport.m', 'ImageUpload.m', 'ExperimentalOTA.m', 'ExperimentalOTAFlash.m', 'ExperimentalOTAGuard.m', 'ExperimentalOTAFeed.m'],argv=[],extra=['-fmodules', '-lz', '-DTIO_IMAGE_RX_LAB=1', '-DTIO_IMAGE_RX_WIDE=1'])
-# Full 1.0.21 host: patch-route.mjs (profile ios1021) on the stock App must give the pinned output, an
-# input one byte different must be refused before anything is written, and OTAHost.h must accept the
-# output only for ios1021, at the 1.0.21 offsets.
-seen.add('ota-host-1021')
-if (selected('ota-host-1021')) and args.app1021:
-    route_out=out/'ota-host-1021-route'
-    stock_app=args.app1021/'Frameworks/App.framework/App'
+# Each full host: patch-route.mjs on its stock App must give the pinned output, an input one byte different must be
+# refused before anything is written, and OTAHost.h must accept the output only for that profile, at that host's offsets.
+route_jobs={}
+def ota_host(profile,app):
+    host=HOST_APPS[profile];version=host['version'];name='ota-host-'+profile[3:]
+    route_out=out/(name+'-route');stock_app=app/'Frameworks/App.framework/App'
     def route_patch():
         shutil.rmtree(route_out,ignore_errors=True)
-        run('ota-host-1021-patch',['node',P/'patch-route.mjs',stock_app,route_out,'ios1021'])
-        host=HOST_APPS['ios1021']
-        if hashlib.sha256((route_out/'App').read_bytes()).hexdigest()!=host['routeOutput']:raise RuntimeError('1.0.21 route output does not match its pin')
+        run(name+'-patch',['node',P/'patch-route.mjs',stock_app,route_out,profile])
+        if hashlib.sha256((route_out/'App').read_bytes()).hexdigest()!=host['routeOutput']:raise RuntimeError(version+' route output does not match its pin')
         report=json.loads((route_out/'report.json').read_text())
-        assert report['profile']=='ios1021' and report['host']==host['version'] and [c['offset'] for c in report['changes']]==[o for _,o in host['routes']] and report['deviceIO'] is False
+        assert report['profile']==profile and report['host']==version and [c['offset'] for c in report['changes']]==[o for _,o in host['routes']] and report['deviceIO'] is False
         # One byte different (far from the two records): the input pin refuses it and no output folder appears.
-        near=out/'ota-host-1021-near-App';data=bytearray(stock_app.read_bytes());data[4096]^=1;near.write_bytes(bytes(data))
-        refused_out=out/'ota-host-1021-near-route';shutil.rmtree(refused_out,ignore_errors=True)
-        r=subprocess.run(['node',str(P/'patch-route.mjs'),str(near),str(refused_out),'ios1021'],capture_output=True,text=True)
-        (out/'ota-host-1021-near.log').write_text(r.stdout+r.stderr)
-        if r.returncode==0 or 'Wrong host image: requires pinned 1.0.21/1' not in r.stderr or refused_out.exists():raise RuntimeError('patch-route.mjs ios1021 accepted an input one byte off the pin')
+        near=out/(name+'-near-App');data=bytearray(stock_app.read_bytes());data[4096]^=1;near.write_bytes(bytes(data))
+        refused_out=out/(name+'-near-route');shutil.rmtree(refused_out,ignore_errors=True)
+        r=subprocess.run(['node',str(P/'patch-route.mjs'),str(near),str(refused_out),profile],capture_output=True,text=True)
+        (out/(name+'-near.log')).write_text(r.stdout+r.stderr)
+        if r.returncode==0 or 'Wrong host image: requires pinned '+version+'/'+host['build'] not in r.stderr or refused_out.exists():raise RuntimeError('patch-route.mjs '+profile+' accepted an input one byte off the pin')
         near.unlink()
-    test('ota-host-1021',['OTAHost1021Tests.m'],[stock_app,route_out/'App'],after=[job('ota-host-1021-patch',route_patch)])
-else:
-    skip('ota-host-1021','needs --app1021' if not args.app1021 else unselected('ota-host-1021'))
+    route_jobs[profile]=job(name+'-patch',route_patch)
+    argv,after=[stock_app,route_out/'App'],[route_jobs[profile]]
+    # With both apps, the 1.0.37 test also gets the patched 1.0.21 App, which it must refuse.
+    if profile=='ios1037' and 'ios1021' in route_jobs:argv.append(out/'ota-host-1021-route/App');after.append(route_jobs['ios1021'])
+    test(name,['OTAHost'+profile[3:]+'Tests.m'],argv,after=after)
+seen.add('ota-host-1021')
+if (selected('ota-host-1021')) and args.app1021:ota_host('ios1021',args.app1021)
+else:skip('ota-host-1021','needs --app1021' if not args.app1021 else unselected('ota-host-1021'))
+seen.add('ota-host-1037')
+if (selected('ota-host-1037')) and args.app1037:ota_host('ios1037',args.app1037)
+else:skip('ota-host-1037','needs --app1037' if not args.app1037 else unselected('ota-host-1037'))
 # Every host method the addon hooks or calls, with its exact type encoding, in each stock host given.
 seen.add('host-selectors')
-selector_apps=[a for a in (args.app1021,) if a]
+selector_apps=[a for a in (args.app1021,args.app1037) if a]
 if (selected('host-selectors')) and selector_apps:
     with collect('host-selectors'):run('host-selectors',['python3','-I',P/'tests/host_selectors.py',P,*selector_apps])
-else:skip('host-selectors','needs --app1021' if not selector_apps else unselected('host-selectors'))
+else:skip('host-selectors','needs --app1021 or --app1037' if not selector_apps else unselected('host-selectors'))
 
 # WP0 step 7: previously orphaned tests.
 test('core',['Tests.m', 'Core.m'],argv=[],extra=['-fmodules', '-Wno-unused-parameter'])

@@ -217,15 +217,24 @@ in_toolchain() { bash "$TCRUN" --ro "$STOCK" --rw "$GATE" -- "$@"; }
 rm -rf "$GATE/fw-build" "$GATE/tree-build" "$GATE/cache"
 # The external configuration is the only source of packaging inputs. The firmware-only gate reads none of it.
 # TURBO_APP1021 (the stock 1.0.21/1 Runner.app, a read-only test input) may also come from the environment; the
-# stages that need the real app (test, package-test, host1021) require it.
+# stages that need the real app (test, package-test, host1021) require it. TURBO_APP1037 (the stock 1.0.37/557 Runner.app)
+# comes the same way and is optional: when set, test.py and package.test.mjs check the 1.0.37 host on the real app too.
 if [[ $firmware_only == 0 ]]; then
   inherited_app1021=${TURBO_APP1021:-}
-  unset TURBO_PROFILE TURBO_SIGN_ID TURBO_DEVICE TURBO_APP1021
+  inherited_app1037=${TURBO_APP1037:-}
+  unset TURBO_PROFILE TURBO_SIGN_ID TURBO_DEVICE TURBO_APP1021 TURBO_APP1037
   [[ -f "$TURBO_INPUTS/package.env" ]] || { echo 'Missing external package.env' >&2; exit 1; }
   set -a
   source "$TURBO_INPUTS/package.env"
   set +a
   TURBO_APP1021=${TURBO_APP1021:-$inherited_app1021}
+  TURBO_APP1037=${TURBO_APP1037:-$inherited_app1037}
+fi
+# The optional second host app, as test.py and gate_cache.py arguments (none when it is not set).
+app1037_args=()
+if [[ $firmware_only == 0 && -n $TURBO_APP1037 ]]; then
+  [[ -d "$TURBO_APP1037" ]] || { echo 'TURBO_APP1037 is not a directory' >&2; exit 1; }
+  app1037_args=(--app1037 "$TURBO_APP1037")
 fi
 # The stock 1.0.21/1 app, for the stages that test or package against the real host.
 require_app1021() {
@@ -406,7 +415,7 @@ cache_stage() {
   for half in firmware phone; do
     set +e
     python3 -I "$REPO/scripts/gate_cache.py" check "$half" --inputs "$TURBO_INPUTS" --stock "$STOCK" --toolchain "$image" \
-      --app1021 "$TURBO_APP1021" --out "$GATE/cache/$half.key" >"$GATE/cache/$half.why"
+      --app1021 "$TURBO_APP1021" ${app1037_args[@]+"${app1037_args[@]}"} --out "$GATE/cache/$half.key" >"$GATE/cache/$half.why"
     rc=$?
     set -e
     if [[ $rc == 0 && $level == commit ]]; then
@@ -449,7 +458,7 @@ test_stage() {
     stock_args=()
     [[ -z $stock ]] || stock_args=(--stock-package "$stock")
     if [[ $name == "$first" ]]; then
-      python3 test.py --release "$name" --firmware "$zip" --tree-firmware "$tree" --tree-stock "$STOCK" --app1021 "$TURBO_APP1021" ${stock_args[@]+"${stock_args[@]}"} \
+      python3 test.py --release "$name" --firmware "$zip" --tree-firmware "$tree" --tree-stock "$STOCK" --app1021 "$TURBO_APP1021" ${app1037_args[@]+"${app1037_args[@]}"} ${stock_args[@]+"${stock_args[@]}"} \
         ${half_args[@]+"${half_args[@]}"}
     else
       rm -rf "build/tests-$name"
@@ -465,7 +474,7 @@ package_test_stage() {
   zip=$(first_release_zip)
   stock=$(stock_package_zip "$(first_release)")
   cd "$ED"
-  TIO_TEST_RELEASE_ZIP="$zip" TIO_TEST_STOCK_ZIP="$stock" IOS1021_TEST_APP="$TURBO_APP1021" node --test package.test.mjs apple-ai/package-resources.test.mjs local-translation/package-resources.test.mjs
+  TIO_TEST_RELEASE_ZIP="$zip" TIO_TEST_STOCK_ZIP="$stock" IOS1021_TEST_APP="$TURBO_APP1021" IOS1037_TEST_APP="$TURBO_APP1037" node --test package.test.mjs apple-ai/package-resources.test.mjs local-translation/package-resources.test.mjs
 }
 # The releases built for one packager host (releases.json hosts), space separated; empty when there is none.
 releases_for_host() {

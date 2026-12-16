@@ -397,7 +397,7 @@ test('wrappers: --host is required and is 1021 or 1021-full; --host 1021 package
  assert.match(gate,/\n    lane package package-test:package_test_stage host1021:host1021_stage\n/);
  assert.equal(gate.match(/test:test_stage/g).length,1);assert.match(gate,/\n    lane test test:test_stage\n/);assert.doesNotMatch(gate,/release_stage|--host 1011-full/);
  for(const fn of ['test_stage','package_test_stage','host1021_stage']){const body=gate.slice(gate.indexOf(fn+'() {'),gate.indexOf('\n}\n',gate.indexOf(fn+'() {')));assert.match(body,/^[^\n]*\n  require_app1021\n/,fn);}
- assert.match(gate,/IOS1021_TEST_APP="\$TURBO_APP1021" node --test package\.test\.mjs/);
+ assert.match(gate,/IOS1021_TEST_APP="\$TURBO_APP1021" IOS1037_TEST_APP="\$TURBO_APP1037" node --test package\.test\.mjs/);
 });
 // The full host's export panel model is pure and tested (DownloadOnlySafetyTests); pin the UI's call so
 // the guard row's green still needs the installed hook and a stock call seen in this launch.
@@ -801,10 +801,14 @@ test('full 1.0.21 profile: the C19 pins, its own route profile and markers, and 
  const r=routeProfile('ios1021');
  assert.deepEqual([...r.offsets],d.routes.map(([,o])=>o));assert.deepEqual([...r.inputs],[d.acceptedPairs[0][1]]);
  assert.equal(r.outputSHA,'cd8be91e82bdbc1c98b5dda4fa0d358b91a2187ea4571200760fac0c53cb7852');assert.equal(r.host,'1.0.21');assert.equal(r.build,1);
- // One route profile, ios1021, and one offset table in three places: patch-route.mjs, OTAHost.h and the download-only row.
- assert.deepEqual(Object.keys(ROUTE_PROFILES),['ios1021']);
+ // Two route profiles and one offset table in three places: patch-route.mjs, OTAHost.h and the download-only row (1.0.21).
+ assert.deepEqual(Object.keys(ROUTE_PROFILES),['ios1021','ios1037']);
+ const r37=routeProfile('ios1037');assert.equal(r37.host,'1.0.37');assert.equal(r37.build,557);assert.deepEqual([...r37.offsets],[52951584,43249952]);
+ assert.deepEqual([...r37.inputs],['cd750c209a96628bbc4cadf5cc8914dfc06c2c2568a450bb27eee68aadb2c0b7']);assert.equal(r37.outputSHA,'ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a');
+ // The route row packages nothing by itself: no packager row and no release names the 1.0.37 host.
+ assert.equal(Object.hasOwn(HOST_PROFILES,'ios1037'),false);
  for(const [name,want] of Object.entries(ROUTE_PROFILES)){const m=otaHost.match(new RegExp(`if\\(\\[profile isEqual:@"${name}"\\]\\)return @\\[@(\\d+),@(\\d+)\\];`));assert.ok(m,name);assert.deepEqual([+m[1],+m[2]],[...want.offsets]);}
- for(const bad of ['ios107','ios1011','ios1021-download','IOS1021','','__proto__',undefined])assert.throws(()=>routeProfile(bad),/Unknown route profile/,String(bad));
+ for(const bad of ['ios107','ios1011','ios1021-download','ios1037-download','ios1036','IOS1021','','__proto__',undefined])assert.throws(()=>routeProfile(bad),/Unknown route profile/,String(bad));
  // Releases: every release lists 1021-full only. It is accepted on ios1021 (named, or as the only release when none is
  // named) and refused on the download-only host.
  const m=await import('./package.mjs');
@@ -827,6 +831,22 @@ test('full 1.0.21 profile: the C19 pins, its own route profile and markers, and 
 test('real addon build carries the full 1.0.21 host gate',t=>{
  const addon=path.join(packageTestDirectory,'build/mapkit/TurboIOPrivateAddon.dylib');if(!fs.existsSync(addon))return t.skip('build the embedded addon first');
  assert.ok(packaging.validateFull1021Addon(runFixtureCommand('/usr/bin/nm',['-g',addon],{encoding:'utf8',maxBuffer:64*1024*1024}),fs.readFileSync(addon)));
+});
+test('real 1.0.37 input: the inspected image; route patch profile ios1037 gives the pinned output; one byte off the pin is refused',t=>{
+ const p=process.env.IOS1037_TEST_APP;if(!p)return t.skip('set IOS1037_TEST_APP');
+ const r=fs.readFileSync(p+'/Runner'),a=fs.readFileSync(p+'/Frameworks/App.framework/App');
+ const plist=JSON.parse(runFixtureCommand('plutil',['-convert','json','-o','-',p+'/Info.plist'],{encoding:'utf8'}));
+ assert.equal(inspectedHost(plist,inspectMachO(r).uuid).profile,'ios1037-download');
+ // No packager row: every packaging of this app is refused, under its own name or another host's.
+ for(const name of ['ios1037','ios1037-download'])assert.throws(()=>validateHost(plist,r,a,name),/unknown_host_profile/);
+ for(const name of ['ios1021','ios1021-download'])assert.throws(()=>validateHost(plist,r,a,name),/requires_original_ios1021_1/);
+ const {output,report}=patch(a,'ios1037');
+ assert.equal(sha256(output),routeProfile('ios1037').outputSHA);assert.equal(report.profile,'ios1037');assert.equal(report.host,'1.0.37');assert.equal(report.build,557);
+ assert.deepEqual(report.changes.map(c=>c.offset),[52951584,43249952]);assert.equal(report.deviceIO,false);assert.equal(output.length,a.length);
+ assert.ok(verifyRoute(output,'ios1037'));assert.throws(()=>verifyRoute(output,'ios1021'));assert.throws(()=>verifyRoute(a,'ios1037'));
+ assert.throws(()=>patch(a,'ios1021'),/requires pinned 1\.0\.21\/1/);assert.throws(()=>patch(output,'ios1037'),/requires pinned 1\.0\.37\/557/);
+ for(const at of [4096,52951584+3]){const near=Buffer.from(a);near[at]^=1;assert.throws(()=>patch(near,'ios1037'),/requires pinned 1\.0\.37\/557/,String(at));}
+ let differing=0;for(let i=0;i<a.length;i++)if(a[i]!==output[i])differing++;assert.ok(differing>0&&differing<=report.changes.reduce((n,c)=>n+c.bytes,0));
 });
 test('real 1.0.21 input: route patch profile ios1021 gives the pinned output; one byte off the pin is refused',t=>{
  const p=process.env.IOS1021_TEST_APP;if(!p)return t.skip('set IOS1021_TEST_APP');
