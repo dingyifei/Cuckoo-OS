@@ -274,6 +274,9 @@ if selected('tmg4-host'):
         ctest('backup-probe',[FW/'tests/backup_probe_test.c',FW/'src/diagnostics-v1/backup_probe.c',FW/'src/diagnostics-v1/backup_word.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')   # the backup status word on a fake file system
         run('backup-readonly',['python3','-I',FW/'tests/backup_readonly_test.py'])   # the backup word reaches files only read-only (source rule, with mutations)
         ctest('tmg8-caps',[FW/'tests/tmg8_caps_test.c',FW/'src/menu-grid-v2/menu_config.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')
+        setting=[FW/'tests/text_size_setting_test.c',FW/'src/menu-grid-v2/menu_config.c']
+        ctest('text-size-setting',setting,FW/'src')   # the text size: wire, two-bank record, older phones' commands and replies
+        ctest('text-size-setting-small',setting,FW/'src',['-DTML_TEXT_DEFAULT=TML_TEXT_SMALL'])   # the same with Small as the default: one constant decides it
         ctest('tmg9-stepping',[FW/'tests/tmg9_stepping_test.c'],FW/'src')
         ctest('knob-fast',[FW/'tests/knob_fast_test.c'],FW/'src')   # fast knob turns: the pure rule over turn sequences
         run('knob-fast-scope',['python3','-I',FW/'tests/knob_fast_scope_test.py'])   # who may speed up a knob turn: the app list and the board; never PIN entry, music, cards or our pages

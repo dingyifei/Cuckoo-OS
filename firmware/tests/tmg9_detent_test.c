@@ -104,15 +104,15 @@ static void decode_rules(void){
  tml_encode(raw,&set);assert(raw[7]==TML_PEER_TMG9&&u32(raw+24)==500&&raw[24]==0xf4&&raw[25]==0x01&&u32(raw+28)==tml_crc(raw,28)&&tml_decode(raw,sizeof raw,&q));
  assert(!tmg7_decode(raw,sizeof raw)&&!tmg8_decode(raw,sizeof raw)); /* frozen TMG7 and TMG8 glasses drop it: the phone must never send it to them */
  /* The same bytes with D patched in after the fact, with the CRC repaired, are refused unless the peer byte is TMG9 (or newer: knob_setting_test.c). */
- raw[7]=0;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q));raw[7]=1;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q));raw[7]=TML_PEER_FAST+1;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q));
+ raw[7]=0;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q));raw[7]=1;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q));raw[7]=TML_PEER_TEXT+1;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q));
  raw[7]=2;fix_crc(raw);assert(tml_decode(raw,sizeof raw,&q));raw[6]=0;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q)); /* rows 0 */
  /* Queries: caps 0, no D, nothing else. */
  TMLCommand qy={.op=TML_QUERY,.request=1,.client=7};tml_encode(raw,&qy);assert(tml_decode(raw,sizeof raw,&q)&&tmg7_decode(raw,sizeof raw)&&tmg8_decode(raw,sizeof raw));
  qy.caps=TML_PEER_TMG9;assert(!decodes(qy,&q));qy.caps=0;qy.detent=400;assert(!decodes(qy,&q));qy.detent=0;qy.rows=1;assert(!decodes(qy,&q));
  /* The carousel needs TMG8 or newer; a grid layout takes no peer byte (TMG7 form) or TMG9; TMG8 on a grid is still refused. */
  TMLCommand c={.op=TML_SET,.request=3,.client=7,.token=32,.rows=TML_CAROUSEL};
- for(unsigned caps=0;caps<=3;caps++){c.caps=(uint8_t)caps;assert(decodes(c,&q)==(caps>=1));}
- for(unsigned rows=2;rows<=3;rows++){c.rows=(uint8_t)rows;for(unsigned caps=0;caps<=3;caps++){c.caps=(uint8_t)caps;assert(decodes(c,&q)==(caps!=1));}}
+ for(unsigned caps=0;caps<=TML_PEER_TEXT;caps++){c.caps=(uint8_t)caps;assert(decodes(c,&q)==(caps>=1));}
+ for(unsigned rows=2;rows<=3;rows++){c.rows=(uint8_t)rows;for(unsigned caps=0;caps<=TML_PEER_TEXT;caps++){c.caps=(uint8_t)caps;assert(decodes(c,&q)==(caps!=1));}}
  /* A byte-for-byte TMG7/TMG8 command still decodes with D = 0 (older phones keep working against TMG9 glasses). */
  c=(TMLCommand){.op=TML_SET,.request=3,.client=7,.token=32,.rows=2};tml_encode(raw,&c);assert(tml_decode(raw,sizeof raw,&q)&&q.detent==0&&tmg7_decode(raw,sizeof raw)&&tmg8_decode(raw,sizeof raw));
  c=(TMLCommand){.op=TML_SET,.request=3,.client=7,.token=32,.rows=1,.caps=TML_PEER_TMG8};tml_encode(raw,&c);assert(tml_decode(raw,sizeof raw,&q)&&q.detent==0&&tmg8_decode(raw,sizeof raw));
@@ -131,7 +131,7 @@ static void handler_rules(void){
   {.op=TML_SET,.request=2,.client=7,.token=40,.rows=3,.caps=TML_PEER_TMG9,.detent=UINT32_MAX},
   {.op=TML_SET,.request=2,.client=7,.token=40,.rows=1,.caps=0},                              /* carousel without the peer byte */
   {.op=TML_SET,.request=2,.client=7,.token=40,.rows=3,.caps=TML_PEER_TMG8},                  /* grid with the TMG8 byte */
-  {.op=TML_SET,.request=2,.client=7,.token=40,.rows=3,.caps=4},                              /* unknown peer byte */
+  {.op=TML_SET,.request=2,.client=7,.token=40,.rows=3,.caps=TML_PEER_TEXT+1},                /* unknown peer byte */
  };
  for(unsigned i=0;i<sizeof bad/sizeof *bad;i++){
   assert(query(&st,&io,1000,40)==TML_OK&&st.token==40);

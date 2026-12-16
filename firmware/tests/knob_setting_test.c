@@ -25,15 +25,15 @@ static void wire(void){
  for(unsigned rows=0;rows<=4;rows++)for(unsigned detent=0;detent<=650;detent+=25)for(unsigned fast=0;fast<=5;fast++)for(unsigned caps=0;caps<=4;caps++){
   TMLCommand c={.op=TML_SET,.request=2,.client=7,.token=9,.rows=(uint8_t)rows,.caps=(uint8_t)caps,.detent=detent,.fast=(uint8_t)fast};
   tml_encode(raw,&c);const bool ok=tml_decode(raw,32,&q);
-  if(caps!=TML_PEER_FAST){if(fast)assert(!ok);continue;}                      /* the setting rides only with its own peer byte */
+  if(caps<TML_PEER_FAST){if(fast)assert(!ok);continue;}                       /* the setting rides only with its own peer byte and the newer one of the text size */
   const bool good=rows>=1&&rows<=3&&fast<=TML_FAST_LEVELS&&(!detent||tml_detent_valid(detent));
-  assert(ok==good);if(good)assert(q.rows==rows&&q.detent==detent&&q.fast==fast&&q.caps==TML_PEER_FAST);
+  assert(ok==good);if(good)assert(q.rows==rows&&q.detent==detent&&q.fast==fast&&q.caps==caps);
   if(good)assert(raw[7]>TML_PEER_TMG9);                                          /* TMG26 and older glasses refuse every peer byte above 2 */
  }
  /* a query may carry the peer byte and nothing else */
  TMLCommand ask={.op=TML_QUERY,.request=1,.client=7,.caps=TML_PEER_FAST};tml_encode(raw,&ask);assert(tml_decode(raw,32,&q)&&q.caps==TML_PEER_FAST&&!q.fast&&!q.detent);
  ask.fast=2;tml_encode(raw,&ask);assert(!tml_decode(raw,32,&q));ask.fast=0;ask.detent=400;tml_encode(raw,&ask);assert(!tml_decode(raw,32,&q));
- for(unsigned caps=TML_PEER_TMG8;caps<=4;caps++)if(caps!=TML_PEER_FAST){ask=(TMLCommand){.op=TML_QUERY,.request=1,.client=7,.caps=(uint8_t)caps};tml_encode(raw,&ask);assert(!tml_decode(raw,32,&q));}
+ for(unsigned caps=TML_PEER_TMG8;caps<=5;caps++)if(caps!=TML_PEER_FAST&&caps!=TML_PEER_TEXT){ask=(TMLCommand){.op=TML_QUERY,.request=1,.client=7,.caps=(uint8_t)caps};tml_encode(raw,&ask);assert(!tml_decode(raw,32,&q));}
  /* bits above the two halves' values are refused, not ignored */
  TMLCommand c={.op=TML_SET,.request=2,.client=7,.token=9,.rows=3,.caps=TML_PEER_FAST,.detent=400,.fast=1};tml_encode(raw,&c);raw[27]=1;crc(raw,28);assert(!tml_decode(raw,32,&q));
 }
