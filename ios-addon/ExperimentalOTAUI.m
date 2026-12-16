@@ -107,6 +107,48 @@ static NSArray<NSString *> *ContinueChecks(void) { return @[@"package",@"source"
 @end
 @implementation TIOWizardStepControl @end
 
+// A row whose button can stand under its text: at the accessibility text sizes a button beside the text takes half of the width.
+// Without such a button it is a plain cell. UIKit measures and lays out the words; the cell adds the button's height below them.
+@interface TIOOTACell : UITableViewCell
+@property(nonatomic) UIButton *fixUnder;
+@end
+@implementation TIOOTACell
+- (void)setFixUnder:(UIButton *)button {
+    if (_fixUnder==button) return;
+    [_fixUnder removeFromSuperview];_fixUnder=button;
+    if (button) {[self.contentView addSubview:button];self.isAccessibilityElement=NO;}
+    // VoiceOver reads the words, then the button.
+    self.accessibilityElements=button?@[self.textLabel,self.detailTextLabel,button]:nil;
+    [self setNeedsLayout];
+}
+// The button's own size, or with its title on more lines where the row is narrower than that.
+- (CGSize)fixSizeIn:(CGFloat)width {
+    CGFloat most=width-2*TIOSpace4;CGSize size=self.fixUnder.bounds.size;
+    if (size.width<=most) return size;
+    // Measured as text: a button fitted to a width answers with the height of one line.
+    UIButtonConfiguration *look=self.fixUnder.configuration;NSDirectionalEdgeInsets in=look.contentInsets;
+    CGRect title=[look.title boundingRectWithSize:CGSizeMake(most-in.leading-in.trailing,CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin|NSStringDrawingUsesFontLeading
+        attributes:@{NSFontAttributeName:TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold)} context:nil];
+    return CGSizeMake(most,MAX(ceil(title.size.height+in.top+in.bottom),TIOHitMin));
+}
+- (CGSize)systemLayoutSizeFittingSize:(CGSize)target withHorizontalFittingPriority:(UILayoutPriority)across verticalFittingPriority:(UILayoutPriority)down {
+    CGSize size=[super systemLayoutSizeFittingSize:target withHorizontalFittingPriority:across verticalFittingPriority:down];
+    if (self.fixUnder) size.height+=TIOSpace2+[self fixSizeIn:target.width].height;
+    return size;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (!self.fixUnder) return;
+    CGSize fix=[self fixSizeIn:self.contentView.bounds.size.width];
+    CGRect words=CGRectUnion(self.textLabel.frame,self.detailTextLabel.frame);
+    // The words stand where they would in a row without the button's height.
+    CGFloat top=(self.contentView.bounds.size.height-TIOSpace2-fix.height-words.size.height)/2,up=top-CGRectGetMinY(words);
+    for (UIView *view in @[self.imageView,self.textLabel,self.detailTextLabel]) view.frame=CGRectOffset(view.frame,0,up);
+    self.fixUnder.bounds=CGRectMake(0,0,fix.width,fix.height);
+    self.fixUnder.center=CGPointMake(CGRectGetMinX(self.detailTextLabel.frame)+fix.width/2,top+words.size.height+TIOSpace2+fix.height/2);
+}
+@end
+
 @interface TIOOTAWizard : UIViewController<UITableViewDataSource,UITableViewDelegate,UIDocumentPickerDelegate>
 @property(nonatomic) UITableView *tableView;
 @property(nonatomic) UIView *header;
@@ -480,7 +522,10 @@ static NSString *InfoBody(void) {
     for (NSDictionary *section in self.checkSections) [groups addObject:[NSString stringWithFormat:@"%@:%@:%@",section[@"title"]?:@"",[section[@"rows"] componentsJoinedByString:@","],section[@"footer"]?:@""]];
     NSString *rows=[self listsChecks]?[groups componentsJoinedByString:@"|"]:[NSString stringWithFormat:@"%lu",(unsigned long)[self rowCount]];
     // The installer row and the look show their whole text, so a longer one needs a new height.
-    return [NSString stringWithFormat:@"%ld|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingFormat:@"|%@|%@|%@",[self lookText],self.snapshot[@"installText"],[self.snapshot[@"folderText"] stringByAppendingString:self.snapshot[@"alreadyRuns"]]]];
+    // So does another text size, which the 1 s timer finds: measured inside the change itself, the page's header keeps the old size. And at the accessibility sizes a button that comes or goes, because it stands under the text.
+    NSString *size=self.traitCollection.preferredContentSizeCategory;
+    if ([self largeText]) size=[size stringByAppendingFormat:@":%@:%@:%d",self.snapshot[@"installerTap"],[self look][@"check"],self.actionBusy];
+    return [NSString stringWithFormat:@"%ld|%@|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],size,rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingFormat:@"|%@|%@|%@",[self lookText],self.snapshot[@"installText"],[self.snapshot[@"folderText"] stringByAppendingString:self.snapshot[@"alreadyRuns"]]]];
 }
 
 - (NSString *)keyAt:(NSIndexPath *)path {
@@ -682,10 +727,15 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
     NSMutableArray *lines=[NSMutableArray array];for (NSString *key in [self look][@"text"]) [lines addObject:TIOText(key)];
     return [lines componentsJoinedByString:@"\n"];
 }
+- (BOOL)largeText { return UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory); }
+// The button of a row that shows a long text: beside it, or under it at the accessibility text sizes.
+- (void)put:(UIButton *)button in:(UITableViewCell *)cell {
+    if ([self largeText] && [cell isKindOfClass:TIOOTACell.class]) ((TIOOTACell *)cell).fixUnder=button; else cell.accessoryView=button;
+}
 // With its whole text, as the installer reading. "Go on" is the page's second button.
 - (void)configureLook:(UITableViewCell *)cell {
     NSDictionary *view=[self look];NSString *text=[self lookText],*hold=view[@"hold"];
-    if (view[@"check"] && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(view[@"check"]) identifier:@"ota-fix-look" tag:7];
+    if (view[@"check"] && !self.actionBusy) [self put:[self fixButton:TIOText(view[@"check"]) identifier:@"ota-fix-look" tag:7] in:cell];
     cell.accessibilityIdentifier=@"ota-check-look";
     [self finishCell:cell title:TIOText(@"ota.look.title") detail:text state:[view[@"settled"] boolValue]?TIOOTACheckOK:[hold hasPrefix:@"asking"]?TIOOTACheckPending:TIOOTACheckAction];
     cell.detailTextLabel.text=text;
@@ -694,7 +744,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
 // With its whole reason: what to do now stands only there.
 - (void)configureInstaller:(UITableViewCell *)cell {
     NSDictionary *s=self.snapshot;NSInteger tap=[s[@"installerTap"] integerValue];NSString *detail=s[@"installerText"];
-    if (tap && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(tap==1?@"ota.installer.button":@"flashDump.stop") identifier:@"ota-fix-installer" tag:tap==1?5:6];
+    if (tap && !self.actionBusy) [self put:[self fixButton:TIOText(tap==1?@"ota.installer.button":@"flashDump.stop") identifier:@"ota-fix-installer" tag:tap==1?5:6] in:cell];
     cell.accessibilityIdentifier=@"ota-check-installer";
     [self finishCell:cell title:TIOText(@"flashDump.installer.read") detail:detail state:[s[@"installer"] integerValue]];
     cell.detailTextLabel.text=detail;
@@ -717,7 +767,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
 }
 - (UITableViewCell *)tableView:(__unused UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
     BOOL fold=[[self keyAt:path] isEqual:@"passed"];
-    UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:fold?UITableViewCellStyleValue1:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+    UITableViewCell *cell=[[TIOOTACell alloc] initWithStyle:fold?UITableViewCellStyleValue1:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     [self configureCell:cell at:path];
     return cell;
 }
@@ -769,6 +819,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
 - (void)configureCell:(UITableViewCell *)cell at:(NSIndexPath *)path {
     NSDictionary *s=self.snapshot;
     cell.accessoryView=nil;cell.detailTextLabel.accessibilityLabel=nil;
+    if ([cell isKindOfClass:TIOOTACell.class]) ((TIOOTACell *)cell).fixUnder=nil;
     cell.imageView.image=nil;
     cell.textLabel.textColor=TIODesignColor(TIODesignColorLabel);
     cell.detailTextLabel.textColor=TIODesignColor(TIODesignColorLabelSecondary);
