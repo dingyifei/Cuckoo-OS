@@ -367,6 +367,10 @@
       "status": "run",
       "group": "hermes-turn"
     },
+    "tests/HermesWireTests.m": {
+      "status": "run",
+      "group": "hermes-wire"
+    },
     "tests/LanguageFlagTests.m": {
       "status": "run",
       "group": "language-flag"

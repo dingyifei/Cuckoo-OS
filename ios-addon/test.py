@@ -659,6 +659,7 @@ catalyst_test('features-off-installer',['tests/FeaturesOffInstallerTests.m','Gla
 test('voice-tts',['VoiceTTSTests.m','VoiceTTSText.m'])
 test('assistant-audio',['tests/AssistantAudioTests.m','AssistantAudioCore.c'])
 test('hermes-turn',['tests/HermesTurnTests.m','HermesTurn.c'])
+test('hermes-wire',['tests/HermesWireTests.m','HermesWire.m'])
 with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     root=Path(tmp)
     for name,archive in [('stock',release_stock),('candidate',args.firmware),('stock-package',stock_package)]:
