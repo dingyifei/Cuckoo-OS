@@ -34,6 +34,8 @@ static void Gates(void){
  // RayNeo disconnects: no device, as ever; nobody is asked. Known glasses need no tap when they are back, and none after a restart.
  TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":Peer});Shut();CHECK(!TIOProtocolConnectedDevice()&&asked==3);Known(NO);Known(YES);CHECK(asked==3);
  Drained();NSUInteger before=Posts;StockConnects();Drained();Free(Peer);CHECK(Posts==before+1);
+ // RayNeo disconnects another pair: the gate stays open for the pair in use, and nobody is told or asked.
+ TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"device":@{@"id":@"glasses-2"}});Drained();Free(Peer);CHECK(Posts==before+1&&asked==3);
  // Something still runs when an install is authorized: kept for this run, also when the gate opens again.
  runs=YES;[TIOGlassesKnown.shared forgetAll];CHECK(asked==4&&TIOGlassesBusyAtClosing());Shut();runs=NO;Known(YES);CHECK(TIOGlassesOpen()&&TIOGlassesBusyAtClosing());
  [NSNotificationCenter.defaultCenter removeObserver:token];

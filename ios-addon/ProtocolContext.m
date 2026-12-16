@@ -25,9 +25,17 @@ void TIOGlassesSetBusyCheck(BOOL(^running)(void)){Running=[running copy];}
 BOOL TIOGlassesBusyAtClosing(void){return RanAtClosing;}
 // RayNeo has left the pair. No device is there for anyone then, as before there was a gate.
 static void Forget(void){CurrentPlugin=nil;CurrentDevice=nil;Open=NO;}
+// The pair a disconnect or unbond names: RayNeo puts it there as device {id, ...}, not as deviceId. nil: none that can be read.
+static NSString *NamedPair(NSDictionary *args){
+    id pair=args[@"deviceId"],device=args[@"device"];if(!Text(pair))pair=[device isKindOfClass:NSDictionary.class]?device[@"id"]:nil;
+    return Text(pair)?pair:nil;
+}
 void TIOProtocolObserveCall(id plugin,NSString *method,NSDictionary *args){
     if(![args isKindOfClass:NSDictionary.class])return;
-    if([method hasPrefix:@"rayneonet_"]&&([method.lowercaseString containsString:@"disconnect"]||[method.lowercaseString containsString:@"unbind"]||[method.lowercaseString containsString:@"unpair"])){[TIOGlassesKnown.shared linkLost:args[@"deviceId"]];if(!args[@"deviceId"]||[args[@"deviceId"] isEqual:CurrentDevice])Forget();return;}
+    if([method hasPrefix:@"rayneonet_"]&&([method.lowercaseString containsString:@"disconnect"]||[method.lowercaseString containsString:@"unbond"]||[method.lowercaseString containsString:@"unbind"]||[method.lowercaseString containsString:@"unpair"])){
+        // With two pairs RayNeo disconnects the other one too; the pair in use stays. Without a name it is everyone, as before.
+        NSString *pair=NamedPair(args);[TIOGlassesKnown.shared linkLost:pair];if(!pair||[pair isEqual:CurrentDevice])Forget();return;
+    }
     if(![@[@"rayneonet_sendMessage",@"rayneonet_sendFile"] containsObject:method]||!plugin||!Text(args[@"deviceId"]))return;
     if([args[@"deviceId"] isEqual:CurrentDevice]){CurrentPlugin=plugin;return;}
     BOOL known=Known(args[@"deviceId"]);if(!known)SetOpen(NO);   // closes while the pair before is still there to be asked about

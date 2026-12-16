@@ -46,6 +46,18 @@ int main(int argc,char **argv){@autoreleasepool{
     for(NSString *d in @[@"a",@"b"])TIOGlassesVersionObserveEvent(Reply(9,1,old,d));
     TIOProtocolObserveCall(plugin,@"rayneonet_sendMessage",@{@"deviceId":@"a"});assert([known versionOf:@"a"]&&[known versionOf:@"b"]);
     TIOProtocolObserveCall(plugin,@"rayneonet_disconnect",@{});assert(![known versionOf:@"a"]&&![known versionOf:@"b"]);
+    // Two pairs, the calls as RayNeo makes them: they name the pair in a device map. The other pair's takes nothing from the pair in
+    // use; its own forgets it, and so does one whose map has no id that can be read.
+    for(NSString *method in @[@"rayneonet_disconnect",@"rayneonet_unbondDevice"]){
+        for(id gone in @[@"a",@"",NSNull.null]){
+            for(NSString *d in @[@"b",@"a"])TIOGlassesVersionObserveEvent(Reply(9,1,old,d));
+            TIOProtocolObserveCall(plugin,@"rayneonet_sendMessage",@{@"deviceId":@"a"});
+            TIOProtocolObserveCall(plugin,method,@{@"device":@{@"id":@"b",@"name":@"RayNeo"},@"connectType":NSNull.null});
+            assert([TIOProtocolDevice() isEqual:@"a"]&&TIOProtocolStatusPlugin()==plugin&&[known versionOf:@"a"]&&![known versionOf:@"b"]&&TIOGlassesSystemNow()==TIOGlassesSystemOld);
+            TIOProtocolObserveCall(plugin,method,@{@"device":@{@"id":gone,@"name":@"RayNeo"},@"connectType":NSNull.null});
+            assert(!TIOProtocolDevice()&&!TIOProtocolStatusPlugin()&&![known versionOf:@"a"]);
+        }
+    }
     // The glasses' answer to the start of an install: only a refusal is kept, and it stays.
     for(NSDictionary *r in @[Reply(9,4,@{@"Result":@YES},@"a"),Reply(9,4,@{},@"a"),Reply(9,1,@{@"Result":@NO},@"a"),Reply(15,4,@{@"Result":@NO},@"a")]){TIOGlassesVersionObserveEvent(r);assert(!known.startRefused);}
     TIOGlassesVersionObserveEvent(Reply(9,4,@{@"Result":@NO},@"a"));assert(known.startRefused);
