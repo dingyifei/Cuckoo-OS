@@ -23,7 +23,7 @@
     X(chargeLimit,      YES, YES)  /* sends by itself */ \
     X(menu,             YES, YES)  \
     X(display,          YES, YES)  \
-    X(apps,             YES, NO)  \
+    X(apps,             YES, YES)  \
     X(camera,           YES, NO)  \
     X(focus,            YES, NO)  \
     X(cards,            YES, NO)  /* the dashboard editor, the developer dashboard, A2UI, the test bench's cards */ \
