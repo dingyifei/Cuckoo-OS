@@ -458,8 +458,23 @@ static void TestChannelPolicy(void) {
     assert(TIOWireLogClassifyChannel(@"com.rayneo.venus/push") == TIOWireLogChannelOpaque);
     assert(TIOWireLogClassifyChannel(@"com.rayneo.venus/push/msg") == TIOWireLogChannelOpaque);
     assert(TIOWireLogClassifyChannel(@"rayneo_native_plugin/analytics_delivery") == TIOWireLogChannelOpaque);
+    for (NSString *c in @[@"rayneo_native_plugin/health_dashboard", @"rayneo_native_plugin/health_dashboard_events"]) assert(TIOWireLogClassifyChannel(c) == TIOWireLogChannelOpaque);
+    // What a flash is judged by stays in full: the connection, the firmware update and the messages to the glasses (the folder note is no channel).
+    for (NSString *c in @[@"com.rayneo/sdk", @"com.rayneo/sdk/rayneonet", @"com.rayneo/sdk/rayneonet_event", @"rayneo_native_plugin", @"rayneo_venus_sdk_plugin"]) assert(TIOWireLogClassifyChannel(c) == TIOWireLogChannelFull);
     assert(TIOWireLogMethodIsSizeOnly(@"refreshToken") && TIOWireLogMethodIsSizeOnly(@"login") && TIOWireLogMethodIsSizeOnly(@"getAuthInfo") && TIOWireLogMethodIsSizeOnly(@"LOGIN_BY_CODE"));
     assert(!TIOWireLogMethodIsSizeOnly(@"rayneonet_sendMessage") && !TIOWireLogMethodIsSizeOnly(@"startAsr") && !TIOWireLogMethodIsSizeOnly(nil));
+}
+
+// The health channel in the log itself, from the glasses' side: the channel, the direction and a size, and nothing of what was in it.
+static void TestHealthBySize(void) {
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); assert(TIOWireLogStart());
+    NSData *steps = Envelope(@{@"steps": @48151, @"heartRate": @"seventytwo"});
+    TIOWireLogNativeToDart(@"rayneo_native_plugin/health_dashboard_events", steps);
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet_event", Envelope(@{@"eventType": @"bleStateChanged", @"newState": @"authSuccess"}));
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == 2);
+    assert([r[0][@"opaque"] isEqual:@YES] && [r[0][@"bytes"] isEqual:@(steps.length)] && ![r[0].description containsString:@"seventytwo"] && ![r[0].description containsString:@"heartRate"]);
+    assert(!r[1][@"opaque"] && [r[1].description containsString:@"authSuccess"]);
 }
 
 static void TestWriter(void) {
@@ -1609,7 +1624,7 @@ int main(void) {
         TestJSON();
         TestSpecFixtures();
         TestDecoder();
-        TestChannelPolicy();
+        TestChannelPolicy(); TestHealthBySize();
         TestWriter();
         TestPassivity();
         TestOrigin(); TestFlashCopySkipped();
