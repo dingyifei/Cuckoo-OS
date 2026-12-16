@@ -189,7 +189,7 @@ NSString *TIOOTAWizardLastingStopText(NSDictionary *snapshot, NSString *kind) {
 }
 
 NSString *TIOOTAWizardRestartText(NSString *profile) {
-    return [profile isEqual:TIO_HOST_PROFILE_1037_FULL] ? TIOText(@"ota.install.after.recorder") : TIOText(@"ota.install.after");
+    return [profile isEqual:TIO_HOST_PROFILE_1037_FULL] ? TIOText(@"ota.install.after.recorder") : nil;
 }
 NSString *TIOOTAWizardHubStatusKey(NSDictionary *snapshot) {
     switch ([snapshot[@"phase"] integerValue]) {

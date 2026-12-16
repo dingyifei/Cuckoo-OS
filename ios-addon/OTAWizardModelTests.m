@@ -262,14 +262,14 @@ static void CheckRecordAtLaunch(void) {
     }
 }
 
-// After an install: the 1.0.37 host keeps RayNeo open, for the wire log; every other host closes it completely and opens it again.
+// After an install: the 1.0.37 host keeps RayNeo open, for the wire log; on every other host the page picks the text by the package's version.
 static void CheckRestartText(void) {
     for (NSString *language in @[@"en",@"zh"]) {
         TIOSetUILanguageOverride(language);BOOL en=[language isEqual:@"en"];
         assert([TIOOTAWizardRestartText(@"ios1037") isEqualToString:en?@"When the glasses restart, leave RayNeo open until they have reconnected. Then close RayNeo completely, open it again and tap Refresh status once in Glasses runtime.":@"眼镜重启后，请保持 RayNeo 打开，直到眼镜重新连接。然后完全关闭并重新打开 RayNeo，并在“眼镜运行状态”中点按一次“刷新状态”。"]);
         for (NSString *other in @[@"ios1021",@"ios1021-download",@"ios1037-download",@"other",@""])
-            assert([TIOOTAWizardRestartText(other) isEqualToString:en?@"When the glasses have reconnected, close RayNeo completely and open it again.":@"眼镜重新连接后，请彻底关闭 RayNeo 再重新打开。"]);
-        assert([TIOOTAWizardRestartText(nil) isEqualToString:TIOText(@"ota.install.after")]);
+            assert(!TIOOTAWizardRestartText(other));
+        assert(!TIOOTAWizardRestartText(nil));
     }
     TIOSetUILanguageOverride(@"auto");
 }

@@ -903,7 +903,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             cell.accessibilityIdentifier=@"ota-install-session";
         } else {
             // After the flash the glasses run the package's version, so that version picks the text, not the one they run now.
-            cell.textLabel.text=[TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]?TIOOTAWizardRestartText(TIOHostProfile()):TIOText(TIOGlassesTextKey(@"ota.install.after",TIOGlassesSystemFromVersion(TIOOTASelectedPackage()[@"otaVersion"])));
+            cell.textLabel.text=TIOOTAWizardRestartText(TIOHostProfile())?:TIOText(TIOGlassesTextKey(@"ota.install.after",TIOGlassesSystemFromVersion(TIOOTASelectedPackage()[@"otaVersion"])));
             cell.detailTextLabel.text=@"";
             cell.textLabel.font=TIODesignFont(TIODesignTextStyleFootnote);
             cell.textLabel.textColor=TIODesignColor(TIODesignColorLabelSecondary);

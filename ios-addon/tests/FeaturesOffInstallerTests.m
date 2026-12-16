@@ -93,9 +93,9 @@ static void Ignored(NSDictionary *event){
 // the result "well", which they never send, and the answer itself with one byte changed. Nothing here reacts, and RayNeo AI gets it like any
 // other message that isn't ours.
 static void PassesOn(NSDictionary *event){
- NSUInteger sent=Out.count;TIOInstallerStand stand=TIOInstallerCheckStand();TIOInstallerCopy copy=TIOInstallerCopyNow();NSString *text=TIOInstallerCheckText(),*gate=Gate(Peer);BOOL running=TIOInstallerMarkShared().reader.running;
+ NSUInteger sent=Out.count;TIOInstallerStand stand=TIOInstallerCheckStand();TIOInstallerCopy copy=TIOInstallerCopyNow();NSString *text=TIOInstallerCheckText(),*gate=Refuses(Peer);BOOL running=TIOInstallerMarkShared().reader.running;
  CHECK(running&&gate.length);Receive(event);Spin(0.02);CHECK(ToDart.count==1);CHECK(Seen.count==0);CHECK(Out.count==sent);
- CHECK(TIOInstallerCheckStand()==stand&&TIOInstallerCopyNow()==copy);CHECK([TIOInstallerCheckText() isEqual:text]);CHECK([Gate(Peer) isEqual:gate]);CHECK(TIOInstallerMarkShared().reader.running);
+ CHECK(TIOInstallerCheckStand()==stand&&TIOInstallerCopyNow()==copy);CHECK([TIOInstallerCheckText() isEqual:text]);CHECK([Refuses(Peer) isEqual:gate]);CHECK(TIOInstallerMarkShared().reader.running);
 }
 static void PassesOnBoth(TDDCommand q){
  PassesOn(Reply((TDDReply){.op=TDD_OP_END,.result=TDD_R_OK,.session=9,.sequence=q.sequence,.region=q.region,.a=q.offset,.b=q.length}));
