@@ -130,11 +130,55 @@ NAV_WORDS={'en':{'header':'Options','footer':'The trip keeps running when you le
            'zh-Hans':{'header':'选项','footer':'离开本页后，行程仍会继续。','position':'位置','live':'实时','roads':'周边道路',
                       'display':'眼镜屏幕常亮','on':'开','off':'关','reconnect':'重新连接眼镜','steps':'路线步骤','about':'关于后台导航'}}
 
+# Developer › Glasses runtime: the recovery backup with canned glasses (TDPhoneUI.m TDPhonePreviewController): screen -> (the
+# verdict, the File list row, the Files to restore row). Every page has the group; glasses that do not report it say so.
+RUNTIME_BACKUP={'runtime-backup':(('Backup looks complete','备份看起来完整'),('Parses; lists the installer','可解析；列出了安装程序'),('7 listed · 7 present','列出 7 · 存在 7')),
+    'runtime-backup-missing':(('Backup missing','没有备份'),('Not found','未找到'),('Not reported','未报告')),
+    'runtime-backup-incomplete':(('Backup looks incomplete','备份看起来不完整'),('Parses; lists the installer','可解析；列出了安装程序'),('7 listed · 6 present · 1 missing','列出 7 · 存在 6 · 缺失 1')),
+    'runtime-backup-unchecked':(('Not checked','未检查'),('Not checked','未检查'),('Not checked','未检查')),
+    'runtime-backup-older':(('Not checked','未检查'),('Not checked','未检查'),('Not checked','未检查')),
+    'runtime-backup-unreported':(('Cannot tell','无法判断'),('Not reported','未报告'),('Not reported','未报告'))}
+RUNTIME_BACKUP['runtime-spare-bluetooth']=RUNTIME_BACKUP['runtime-backup'];RUNTIME_BACKUP['runtime']=RUNTIME_BACKUP['knob']=RUNTIME_BACKUP['runtime-backup-unreported']
+# Developer › Flash copy with canned glasses (FlashCopyFixtures.m): screen -> (state, rows of each group, the row that starts or
+# goes on: its title and, when it is greyed, why; a piece of the state's detail).
+FLASH_COPY={'flashcopy-new':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None),
+    'flashcopy-older':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),('Needs newer firmware','需要更新的固件'),None),
+    'flashcopy-first':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,('takes up to about 11 min','最多约需 11 分钟')),
+    'flashcopy-refused':(('Not complete','未完成'),[['status','backup','run'],['personal'],['share','delete']],('Continue copying','继续复制'),('Not while the wire log is recording','通信记录录制期间不可用'),None),
+    'flashcopy-outdated':(('Out of date','已过时'),[['status','again'],[],[]],None,None,('A new copy is needed','需要重新复制')),
+    'flashcopy-running':(('Copying…','正在复制…'),[['status','backup','run'],[],[]],('Stop','停止'),None,('96 KB/s','96 KB/s')),
+    'flashcopy-finished':(('Complete','已完成'),[['status','backup','run'],['personal'],['share','delete']],('Copy flash','复制闪存'),('Complete','已完成'),('58.1 MB','58.1 MB')),
+    'flashcopy-temperature':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,('wait 5 minutes and try again','等待 5 分钟后再试'))}
+LOCALIZED_TITLE+=tuple(RUNTIME_BACKUP)+tuple(FLASH_COPY)+('push-diagnosticsRuntime',)
+
 def han(s):return any('㐀'<=c<='鿿' for c in s)
 def matrix():
     """(suffix, language, appearance, content-size category) for every shot of a screen."""
     cells=[('-'+lang+'-'+look,lang,look,STANDARD_SIZE) for look in APPEARANCES for lang in LANGS]
     return cells+[('-en-light-ax','en','light',AX_SIZE)]
+def backup_group(report):
+    """The recovery backup's group on Glasses runtime, found by its verdict row."""
+    found=[s for s in report['sections'] if s['rows'] and s['rows'][0]['id']=='backup-verdict'];assert len(found)==1,'one recovery backup group'
+    return found[0]
+def check_component(screen,report,lang,stem):
+    """The editor's properties page of an icon, as its toolbar opens it: position, size and the icon."""
+    assert report['screen']==('组件属性' if lang=='zh-Hans' else 'Component properties') and [len(s['rows']) for s in report['sections']]==[5],'the component page in '+str(stem)+': '+report['screen']
+def check_runtime_backup(screen,report,lang,stem):
+    tag=' in '+str(stem);i=lang=='zh-Hans';rows=backup_group(report)['rows'];verdict,manifest,members=RUNTIME_BACKUP[screen]
+    assert len(rows)==6 and rows[0]['title']==verdict[i] and rows[0]['status'].strip(),'the verdict and its reason'+tag+': '+rows[0]['title']
+    assert rows[1]['status']==manifest[i] and rows[2]['status'].startswith(members[i]),'the file list and its files'+tag+': '+rows[1]['status']+' / '+rows[2]['status']
+    spare=[r for s in report['sections'] for r in s['rows'] if r['id']=='runtime-spare-bluetooth']
+    assert len(spare)==(screen=='runtime-spare-bluetooth'),'the Bluetooth line only on the spare file'+tag
+    if screen!='runtime' and screen!='knob':assert (spare or rows[:1])[0]['rendered'],'the row to look at is on screen'+tag
+def check_flash_copy(screen,report,lang,stem):
+    tag=' in '+str(stem);i=lang=='zh-Hans';state,groups,run,why,detail=FLASH_COPY[screen];sections=report['sections']
+    assert report['controllerClass']=='TIOFlashDumpPage','not the Flash copy page'+tag+': '+report['controllerClass']
+    assert [[r['id'] for r in s['rows']] for s in sections]==[['flash-dump-'+k for k in g] for g in groups],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
+    rows={r['id'][11:]:r for s in sections for r in s['rows']}
+    assert rows['status']['axValue']==state[i] and (not detail or detail[i] in rows['status']['axLabel']),'the state and its detail'+tag+': '+rows['status']['axLabel']+' / '+rows['status']['axValue']
+    if run:assert rows['run']['axLabel']==run[i] and rows['run']['enabled']==(not why) and rows['run'].get('axValue','')==(why[i] if why else ''),'the start row'+tag+': '+str(rows['run'])
+    text=' '.join(r['axLabel']+' '+r['axValue'] for r in rows.values())+' '.join(s['footer'] for s in sections)
+    assert 'flashDump.' not in text and (han(text) if i else not han(text)),'language'+tag
 def check_table(screen,report,lang,stem,size):
     sections=report['sections'];text=' '.join([report['screen']]+[s['title'] for s in sections]+[str(r[k]) for s in sections for r in s['rows'] for k in ('title','status')])
     assert 'tmg4.' not in text,'untranslated key in '+str(stem)
@@ -151,10 +195,13 @@ def check_table(screen,report,lang,stem,size):
         # The order was read, so Save is offered with Read and Restore (tiles-unread pins the other side).
         assert all(r['enabled'] for r in sections[2]['rows']),'Save, Read and Restore once the order was read in '+str(stem)
     else:
-        # Status, calibration, capture, resources, integrity. The wheel step moved to Glasses › Menu and wheel (check_layout).
-        assert len(sections)==5 and len(sections[0]['rows'])==8 and len(sections[1]['rows'])==5,'section shape in '+str(stem)
-        assert {r['id'] for r in sections[1]['rows'][2:]}=={'knob-start','knob-finish','knob-cancel'}
-        if screen=='knob':assert '4800' in sections[1]['rows'][1]['status'],'completed one-turn fixture missing'
+        # Status, recovery backup, calibration, capture, resources, integrity. These glasses do not report the backup; its group
+        # is there all the same and says so (check_runtime_backup). The wheel step moved to Glasses › Menu and wheel (check_layout).
+        knob=[s for s in sections if any(r['id']=='knob-start' for r in s['rows'])];assert len(knob)==1,'one calibration group in '+str(stem)
+        knob=knob[0]['rows']
+        assert len(sections)==6 and len(sections[0]['rows'])==8 and len(backup_group(report)['rows'])==6 and len(knob)==5,'section shape in '+str(stem)
+        assert {r['id'] for r in knob[2:]}=={'knob-start','knob-finish','knob-cancel'}
+        if screen=='knob':assert '4800' in knob[1]['status'],'completed one-turn fixture missing'
         assert not any(r['id'].startswith('knob-step') for s in sections for r in s['rows']),'the wheel step is still on the runtime page in '+str(stem)
         # The fixture's older TMG4-style glasses, and the D they report in the status rows.
         assert 'TMG4' in sections[0]['rows'][1]['status'] and '4'*8 in sections[0]['rows'][1]['status'],'wrong fixture glasses in '+str(stem)
@@ -746,13 +793,20 @@ CONFIRM_SCREENS={'confirm-capture':{'en':('Save Lifelog text?','Make sure everyo
                 # The confirms Tile order (tiles-leave, tiles-restore) ask before they act.
                 'tiles-leave':{'en':('Discard tile changes?','The new order and visibility are not saved on the glasses.','Discard','Cancel'),
                                'zh-Hans':('放弃入口的更改？','新的顺序和显示设置尚未保存到眼镜。','放弃更改','取消')},
+                # The out-of-date flash copy's one button (the sheet is long: check_confirm does not ask for a short one).
+                'flashcopy-again':{'en':('Delete the copy and start again?','make no voice recording until the copy has ended','Delete copy and start again','Cancel'),
+                                   'zh-Hans':('删除副本并重新开始？','复制结束前请勿录音','删除副本并重新开始','取消')},
                 'tiles-restore':{'en':('Restore the built-in order?','The glasses get the built-in tile order with every tile shown.','Restore','Cancel'),
                                  'zh-Hans':('恢复内置顺序？','眼镜将恢复内置的入口顺序，并显示全部入口。','恢复','取消')}}
 INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','Web search','About me','Read answers aloud','Pause music','Save Lifelog text','Conversation memory'],'Done'),
                                'zh-Hans':('设置',['回答方式','自有模型','联网搜索','关于我','朗读回答','暂停音乐','保存智记文字','对话上下文'],'完成')},
               'info-clenchLab':{'en':('Clench Lab',['Lab sessions'],'Done'),'zh-Hans':('咬合实验',['实验记录'],'完成')},
               'info-knowledge':{'en':('Knowledge & agents',['Connect your knowledge'],'Done'),'zh-Hans':('知识库与 Agent',['连接你的知识'],'完成')},
-              'info-menuLayout':{'en':('Menu and wheel',['Layout','Wheel step','Tile order and visibility'],'Done'),'zh-Hans':('菜单与滚轮',['布局','滚轮步长','入口顺序与显示'],'完成')}}
+              'info-menuLayout':{'en':('Menu and wheel',['Layout','Wheel step','Tile order and visibility'],'Done'),'zh-Hans':('菜单与滚轮',['布局','滚轮步长','入口顺序与显示'],'完成')},
+              'info-flashDump':{'en':('Flash copy',['What it is','Order and time','What it changes','What it leaves out','During a copy','When it does not run','Checking the backup','Privacy','If the glasses drop'],'Done'),
+                                'zh-Hans':('闪存副本',['这是什么','顺序和时间','会改变什么','不包含什么','复制期间','何时不会运行','检查备份','隐私','眼镜断开时'],'完成')},
+              'info-diagnosticsRuntime':{'en':('Glasses runtime',['Recovery backup','What is checked','After an update','Spare Bluetooth file'],'Done'),
+                                         'zh-Hans':('眼镜运行状态',['恢复备份','检查什么','更新之后','备用蓝牙文件'],'完成')}}
 def check_confirm(screen,report,lang,stem,size):
     tag=' in '+str(stem);title,warning,action,cancel=CONFIRM_SCREENS[screen][lang];facts={f['id']:f for f in report['kit']}
     assert report['controllerClass']=='TIOConfirmSheet' and report['screen']==title,'the confirm sheet is open'+tag+': '+report['controllerClass']+' '+report['screen']
@@ -767,7 +821,7 @@ def check_confirm(screen,report,lang,stem,size):
     # As tall as its words: at the usual text size the whole sheet, Cancel included, is in the lower half of the window,
     # under the page it asks about.
     height=report['windowSize'][1]
-    if size==STANDARD_SIZE:assert head['frame'][1]>height/2 and back['frame'][1]+back['frame'][3]<=height,'a short sheet'+tag+': '+str(head['frame'])+' of '+str(height)
+    if size==STANDARD_SIZE:assert (head['frame'][1]>height/2 or screen=='flashcopy-again') and back['frame'][1]+back['frame'][3]<=height,'a short sheet'+tag+': '+str(head['frame'])+' of '+str(height)
 # The same action runs on the same answer: confirm-<row>-answered taps the sheet's action, -cancelled its Cancel. Once the
 # sheet has gone the page is back on top, with the row's switch on only after the action.
 CONFIRM_ANSWERS={'confirm-capture-answered':('capture',True),'confirm-capture-cancelled':('capture',False)}
@@ -1040,6 +1094,9 @@ def check(root,screens):
             assert report['contentSizeCategory']==size,'wrong text size in '+str(stem)+': '+report['contentSizeCategory']
             if screen in LOCALIZED_TITLE:assert not han(report['screen']) if lang=='en' else han(report['screen']),'wrong UI language: '+str(stem)
             if screen in TABLE_SCREENS:check_table(screen,report,lang,stem,size)
+            if screen in RUNTIME_BACKUP:check_runtime_backup(screen,report,lang,stem)
+            if screen in FLASH_COPY:check_flash_copy(screen,report,lang,stem)
+            if screen=='editor-component':check_component(screen,report,lang,stem)
             if screen in LAYOUT_SCREENS:check_layout(screen,report,lang,stem,size)
             if screen in PANELS:check_panel(screen,report,lang,stem)
             if screen in BENCH_SCREENS:check_bench(screen,report,lang,stem,size)

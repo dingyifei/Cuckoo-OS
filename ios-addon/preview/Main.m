@@ -7,6 +7,7 @@
 #import "GlassesLockUI.h"
 #import "BatteryInfoUI.h"
 #import "TDPhoneUI.h"
+#import "FlashDumpUI.h"
 #import "GlassesTestBenchUI.h"
 #import "ResearchUI.h"
 #import "EditorUI.h"
@@ -188,6 +189,17 @@ static NSString *HeaderTitle(UITableView *table,NSInteger section) {
     return foldTitle?:@"";
 }
 
+// The section a screen scrolls to, found by one of its rows so another group above it does not move the picture.
+static NSIndexPath *RowPath(UITableView *table,NSString *identifier) {
+    id<UITableViewDataSource> ds=table.dataSource;if (!ds) return nil;
+    NSInteger sections=[ds respondsToSelector:@selector(numberOfSectionsInTableView:)]?[ds numberOfSectionsInTableView:table]:1;
+    for (NSInteger section=0;section<sections;section++) for (NSInteger row=0;row<[ds tableView:table numberOfRowsInSection:section];row++) {
+        NSIndexPath *path=[NSIndexPath indexPathForRow:row inSection:section];
+        if ([[ds tableView:table cellForRowAtIndexPath:path].accessibilityIdentifier isEqual:identifier]) return path;
+    }
+    NSLog(@"WP5_ROW_NOT_FOUND %@",identifier);return nil;
+}
+
 // What VoiceOver reads for a shared-building-block row (TIOKit.h): the cell's one element. The Turbo pages' rows (hub-)
 // and the rows of the pages built from the same row helpers: Glasses lock (lock-), Menu and wheel (knob-, layout-) and the
 // camera page (camera-), whose zoom row is its own one element.
@@ -200,7 +212,7 @@ static NSDictionary *KitRowFacts(UITableViewCell *cell) {
     // the Battery page's helper rows and Health table, whose cells are one element (the other battery pages' plain rows
     // add only their spoken words).
     NSString *identifier=cell.accessibilityIdentifier;
-    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-",@"battery-"]);
+    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-",@"battery-",@"flash-dump-"]);
     if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"music-",@"battery-health-"]) && !(helper && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
@@ -658,9 +670,17 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             // lock-unsupported and lock-none (the unavailable page: glasses without the lock, no glasses).
             UIViewController *page=TIOGlassesLockPreviewController([screen substringFromIndex:5]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
-        } else if ([screen isEqual:@"runtime"] || [screen isEqual:@"knob"]) {
-            // Developer › Glasses runtime; knob is its one-turn measurement, completed.
-            NSString *runtimeFixture=Argument(@"--runtime-fixture")?:([screen isEqual:@"knob"]?@"completed":@"normal");
+        } else if ([screen hasPrefix:@"flashcopy-"]) {
+            // The real Flash copy page with canned glasses and a canned earlier run (FlashCopyFixtures.m); flashcopy-again is the
+            // out-of-date copy with the question of its one button open.
+            UIViewController *page=TIOFlashDumpPreviewController([screen isEqual:@"flashcopy-again"]?@"outdated":[screen substringFromIndex:10]);
+            if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
+        } else if ([screen isEqual:@"runtime"] || [screen isEqual:@"knob"] || [screen hasPrefix:@"runtime-"]) {
+            // Developer › Glasses runtime; knob is its one-turn measurement, completed. runtime-backup and runtime-backup-<state> show
+            // the recovery backup (-unreported: glasses whose firmware does not report it), runtime-spare-bluetooth the Bluetooth
+            // line. push-diagnosticsRuntime and info-diagnosticsRuntime are the real page and its (i), without glasses.
+            NSString *part=[screen hasPrefix:@"runtime-"]?[screen substringFromIndex:8]:@"";
+            NSString *runtimeFixture=Argument(@"--runtime-fixture")?:([screen isEqual:@"knob"]?@"completed":!part.length||[part isEqual:@"backup-unreported"]?@"normal":part);
             UIViewController *page=TDPhonePreviewController(runtimeFixture);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen isEqual:@"music"]) {
@@ -728,7 +748,14 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
                     [form.model setText:[typed substringFromIndex:NSMaxRange(split)] forKey:[typed substringToIndex:split.location]];[form reloadForm];
                 });
             }
-            if([screen isEqual:@"tiles"]||[screen isEqual:@"knob"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);if(table){[table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1] atScrollPosition:UITableViewScrollPositionTop animated:NO];CGPoint offset=table.contentOffset;offset.y=MAX(-table.adjustedContentInset.top,offset.y-36);[table setContentOffset:offset animated:NO];}});
+            // The group to look at, scrolled to its header: tile order's tiles, the one-turn measurement, the recovery backup.
+            BOOL backupGroup=[screen hasPrefix:@"runtime-backup"];
+            if([screen isEqual:@"tiles"]||[screen isEqual:@"knob"]||backupGroup)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSInteger group=[screen isEqual:@"tiles"]?1:RowPath(table,backupGroup?@"backup-verdict":@"knob-start").section;if(table&&group){[table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:group] atScrollPosition:UITableViewScrollPositionTop animated:NO];CGPoint offset=table.contentOffset;offset.y=MAX(-table.adjustedContentInset.top,offset.y-36);[table setContentOffset:offset animated:NO];}});
+            if([screen isEqual:@"runtime-spare-bluetooth"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSIndexPath *row=RowPath(table,@"runtime-spare-bluetooth");if(row)[table scrollToRowAtIndexPath:row atScrollPosition:UITableViewScrollPositionMiddle animated:NO];});
+            // The one button of an out-of-date copy, tapped: its confirm sheet opens.
+            if([screen isEqual:@"flashcopy-again"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSIndexPath *row=RowPath(table,@"flash-dump-again");if(row)[table.delegate tableView:table didSelectRowAtIndexPath:row];});
+            // More properties, tapped in the editor with a component selected.
+            if([screen isEqual:@"editor-component"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{SEL open=NSSelectorFromString(@"properties");UIViewController *page=navigation.topViewController;if([page respondsToSelector:open])[UIApplication.sharedApplication sendAction:open to:page from:nil forEvent:nil];});
             if([screen isEqual:@"tiles"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.7*NSEC_PER_SEC)),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);[table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:2]];});
             if([screen isEqual:@"voice"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);id<UITableViewDataSource> ds=table.dataSource;for(NSInteger section=0;section<[ds numberOfSectionsInTableView:table];section++)for(NSInteger row=0;row<[ds tableView:table numberOfRowsInSection:section];row++){NSIndexPath *ip=[NSIndexPath indexPathForRow:row inSection:section];if([[[ds tableView:table cellForRowAtIndexPath:ip] accessibilityIdentifier] isEqual:@"hub-ttsSpeed"])[table scrollToRowAtIndexPath:ip atScrollPosition:UITableViewScrollPositionMiddle animated:NO];}});
             if (([screen isEqual:@"tokens"]||[screen isEqual:@"kit-home"])&&HasArgument(@"--scroll-bottom")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{Visit(navigation.topViewController.view,^(UIView *v){if([v isKindOfClass:UIScrollView.class]&&![v isKindOfClass:UITableView.class]){UIScrollView *sv=(UIScrollView *)v;[sv setContentOffset:CGPointMake(0,MAX(0,sv.contentSize.height-sv.bounds.size.height+sv.adjustedContentInset.bottom)) animated:NO];}});});
