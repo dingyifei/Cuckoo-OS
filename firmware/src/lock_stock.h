@@ -105,8 +105,9 @@ void lock_hook_normal_recorder(void);
 /* Runs with the screen controller mutex held: read lock state only, never call a screen or nav function. */
 bool lock_refuse_screen(uint32_t new_state, uint32_t source);
 /* Entry of the factory-reset worker (LVGL timer callback, UI thread). Stock arms it only after the ERPC reset reported
-   success, past every refusal check; the five-press + hold reset reaches it. Not reached: the phone's clear-all-data
-   reset (mode 2, applied after unbind) unless it goes through the same ERPC reset. */
+   success. As far as we read that never happens on 1.0.6.11 and 1.0.7.22: the five-press gesture is never allowed, and
+   its reset isn't implemented in these builds. The phone's resets don't come here either. So the lock record survives
+   every reset we know; docs/lock-design.md section 9 has the details. */
 void lock_on_factory_reset(void);
 
 #endif
