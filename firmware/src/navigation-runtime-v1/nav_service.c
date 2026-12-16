@@ -9,6 +9,7 @@
 #include "menu9.h"
 #include <string.h>
 #include "../focus-v1/focus_service.h"
+#include "../dnd-v1/dnd_up.h"
 #if TIO_MUSIC_RUNTIME
 #include "../music-runtime-v1/music_service.h"
 #endif
@@ -139,15 +140,15 @@ static bool resume(Control *c){
  return ok;
 }
 /* Once a second while a route is kept without its page: after a call, an assistant answer, another app or folding, the page opens again by itself.
- * It waits for what a phone START waits for (available: the launcher on top, unfolded, the assistant idle, none of our pages up), for the PIN, and
- * for a lit panel. It lights the panel itself only after an unfold, never one that went dark for another reason. A try that fails may leave the app
+ * It waits for what a phone START waits for (available: the launcher on top, unfolded, the assistant idle, none of our pages up), for the PIN, for
+ * Do Not Disturb's overlay to go (it takes every key, and the page's hold would keep the panel lit under it), and for a lit panel. It lights the panel itself only after an unfold, never one that went dark for another reason. A try that fails may leave the app
  * list up, and something may close the page at once for no reason seen here, so there are three; waiting is no try. After an interruption that is
  * seen there is always one more (one_more). The last one waits until 10 s after the page last came back, so it can't flash on and off all trip. */
 static void come_back(Control *c){
  if(c->by_wearer)return;one_more(c);
  if(folded())c->unfold=true;else if(focus_screen_on())c->unfold=false;
  if(!c->back||(c->back==1&&c->back_at&&(uint32_t)(stream_tick()-c->back_at)<10000))return;
- if(c->view||!available(c)||lock_native_locked()||!(c->unfold||focus_screen_on()))return;
+ if(c->view||!available(c)||lock_native_locked()||dnd_overlay_up()||!(c->unfold||focus_screen_on()))return;
  TNWidgets a=tn_lvgl_widgets();if(!a.idle(a.ctx))return;
  c->back--;if(resume(c))c->back_at=stream_tick();
 }

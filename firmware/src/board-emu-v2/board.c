@@ -64,6 +64,7 @@
 #include "../common-v1/tio_text.h"
 #include "../global-remote-v1/lang_flag.h"
 #include "../font-v1/font_test.h"
+#include "../dnd-v1/dnd_up.h"
 #if !TIO_BOARD
 #error "board-emu-v2 is the board system: firmware_profile.h TIO_BOARD 1 compiles it"
 #endif
@@ -128,7 +129,6 @@ extern bool stock_auto_brightness(void);                                    /* l
 #if TB_KEYS_IN_VM_CHAIN||TB_CLICK_IN_VM_CHAIN
 extern void nav_stop_event(void *);
 extern bool native_wake_overlay(void);
-extern void *volatile tio_focus_manager;
 #endif
 _Static_assert(TB_STOCK_SNAPSHOT_BYTES%4u==0u,"the snapshot buffer is whole words");
 _Static_assert(TIO_LENS_MID==0x007700u&&TIO_LENS_HIGH==0x00b000u&&TIO_LENS_FULL==0x00ff00u&&TIO_LENS_TRACK==0x003800u,
@@ -1580,19 +1580,11 @@ void tb_page_hold(void *event,bool closed){
   (void)event;(void)closed;
 #endif
 }
-#if TB_KEYS_IN_VM_CHAIN||TB_CLICK_IN_VM_CHAIN
-/* Stock focus mode's overlay root (manager -> overlay -> LVGL root, as lock-v1/lock_native.c reads it), shown or not. The
- * Do Not Disturb check of the fallback click path: an approximation of stock's own gate (inferred). */
-static bool dnd_overlay_up(void){
-  void *m=tio_focus_manager,*o=ptr(m,TIO_STOCK_FOCUS_MGR_OVERLAY),*r=ptr(o,TIO_STOCK_FOCUS_OVERLAY_ROOT);
-  return r&&!native_has_flag(r,TIO_STOCK_OBJ_FLAG_HIDDEN);
-}
-#endif
 /* m8_hook_vm_event's chain entry. Off (default): false; the wheel and the hold reach m8_hook_board_event behind stock's
  * gates and the click reaches m8_hook_vm_set_state. TB_KEYS_IN_VM_CHAIN (owner decision D1, v1): the wheel and the hold
  * are taken here in board state. TB_CLICK_IN_VM_CHAIN (stage 2's click fallback): the click is taken here in board state.
  * Both only after three checks: the screen is on (focus_screen_on, stock's screen gate), no wake overlay, no Do Not
- * Disturb overlay; when any fails, or the board did not use the key (a click on Main), stock handles it. */
+ * Disturb overlay (dnd-v1/dnd_up.h, an approximation of stock's own gate: inferred); when any fails, or the board did not use the key (a click on Main), stock handles it. */
 bool tb_vm_event(void *event){
 #if TB_KEYS_IN_VM_CHAIN||TB_CLICK_IN_VM_CHAIN
   void *vm=stream_event_user(event);

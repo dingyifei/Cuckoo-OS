@@ -111,6 +111,11 @@ static bool is_folded,talking,dark,pin;   /* folded; the assistant answers; the 
 bool nav_folded(void *i){(void)i;return is_folded;}
 bool tio_business_idle(void){return !talking;}
 bool lock_native_locked(void){return pin;}
+/* Do Not Disturb's overlay: stock's manager, its view and the view's root. Without a manager there is none. */
+static uint8_t dnd_manager[16],dnd_view[16],dnd_root[4];static bool dnd_hidden;
+void *volatile tio_focus_manager;
+bool native_has_flag(void *o,uint32_t flag){assert(o==dnd_root&&flag==TIO_STOCK_OBJ_FLAG_HIDDEN);return dnd_hidden;}
+static void dnd(bool up){dnd_hidden=!up;tio_focus_manager=dnd_manager;put_ptr(dnd_manager+TIO_STOCK_FOCUS_MGR_OVERLAY,dnd_view);put_ptr(dnd_view+TIO_STOCK_FOCUS_OVERLAY_ROOT,dnd_root);}
 int nav_connection(unsigned which){(void)which;return linked?1:0;}
 unsigned native_event_code(void *e){(void)e;return event_code;}
 unsigned native_event_key(void *e){(void)e;return event_key;}
@@ -286,7 +291,12 @@ static void page_comes_back(void){
  away(2);assert(kept());talking=false;away(1);assert(shown());
  /* The Back key while the page is still closing for the assistant: it stays closed. */
  talking=true;render_idle=false;assert(send(TNR_CLEAR,216,seq_next++).result==TN_OK&&kept()&&ctl()->view);back_key();render_idle=true;talking=false;h=holds;away(15);assert(kept()&&holds==h);finish();
- printf("PASS nav_service page: back by itself after another page, the assistant, a fold and the PIN, not after the Back key, not on a dark panel, three tries\n");
+ /* Do Not Disturb turned on while the page is away (by voice, so the page is closed for the assistant): the page doesn't come back under its overlay, on a lit
+  * panel or after an unfold, and takes no hold. Once the overlay is hidden it comes back; a call that ends after that changes nothing. */
+ begin(217);away(12);h=holds;talking=true;run_check();assert(kept());dnd(true);talking=false;away(30);assert(kept()&&holds==h&&!states_set);
+ is_folded=dark=true;away(5);is_folded=false;away(5);assert(kept()&&holds==h&&!states_set);dark=false;away(1);assert(kept());
+ dnd(false);away(1);assert(shown());away(12);top=apps[1];run_check();assert(kept());away(3);top=LAUNCHER;away(1);assert(shown());finish();tio_focus_manager=NULL;
+ printf("PASS nav_service page: back by itself after another page, the assistant, a fold and the PIN, not after the Back key, not on a dark panel, not under Do Not Disturb, three tries\n");
 }
 
 int main(void){
