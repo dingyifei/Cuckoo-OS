@@ -11,7 +11,7 @@
 //     never less, and a phone that starts sessions by that rule never has two navigation files in flight.
 //  2. TIONavigationService's automatic reconnect with an injected clock: attempts at 0, 3 and 8 s, at most three per
 //     return to the front, reset at the next return; none while not active, blocked, busy, with no trip, or once a
-//     session runs; the glasses coming back while in front.
+//     session runs; the glasses coming back while in front. Glasses that Cuckoo OS hasn't asked yet (RayNeo AI 1.0.37).
 //  3. The summary other screens show, in English and Chinese, and the change notification's pacing.
 // Built with -DTIO_MAPKIT_ENABLED=1 -DNSHomeDirectory=TIOTestHome.
 static NSString *Home;
@@ -104,7 +104,7 @@ static FakeRoute *TripRoute(void){
 @interface World:NSObject
 @property NSTimeInterval now;
 @property NSString *app,*captions;
-@property BOOL accept,active,failed,busy,abandoned,canStart,idle,confirm,gone;   // gone: the failure was the glasses' NO_SESSION or STALE
+@property BOOL accept,active,failed,busy,abandoned,canStart,idle,confirm,gone,unasked;   // gone: the failure was the glasses' NO_SESSION or STALE; unasked: the gate is closed on them
 @property NSMutableArray<NSNumber *> *starts;   // the clock at each glasses start
 @property NSUInteger stops;
 @property NSMutableArray *answers;
@@ -119,6 +119,7 @@ static FakeRoute *TripRoute(void){
     s.glassesStop=^{w.stops++;w.active=NO;};
     s.glassesStatus=^NSDictionary *{return @{@"active":@(w.active),@"busy":@(w.busy),@"failed":@(w.failed),@"fileAbandoned":@(w.abandoned),@"sessionGone":@(w.gone),@"snapshots":@(w.active&&w.confirm?1:0)};};
     s.glassesCanStart=^BOOL{return w.canStart&&!w.active&&(!w.busy||w.abandoned);};
+    s.glassesUnasked=^BOOL{return w.unasked;};
     s.captionsStatus=^NSDictionary *{return @{@"phase":w.captions};};
     s.clock=^NSTimeInterval{return w.now;};
     s.appState=^NSString *{return w.app;};
@@ -233,6 +234,50 @@ static void Reconnect(void){
     [s endTripWithReason:@"test"];
 }
 
+// The gate (ProtocolContext.h): while it is closed a start is refused, as without glasses. Opening and closing post the device notice.
+static void Gate(World *w,BOOL open){w.unasked=!open;w.canStart=w.accept=open;Post(@"TIOProtocolDeviceDidChange");}
+@interface Page:NSObject<TIONavigationServiceDelegate>
+@end
+@implementation Page
+- (void)navigationServiceChanged:(TIONavigationService *)service{}
+- (void)navigationServiceTicked:(TIONavigationService *)service{}
+- (void)navigationService:(TIONavigationService *)service simulatedTo:(CLLocationCoordinate2D)position{}
+- (void)navigationService:(TIONavigationService *)service foundRoute:(BOOL)reroute{}
+- (void)navigationServiceFirstFix:(TIONavigationService *)service{}
+- (void)navigationService:(TIONavigationService *)service showsUserLocation:(BOOL)shows{}
+@end
+static void Unasked(void){
+    World *w=[World new];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];Page *page=[Page new];
+    NSString *ask=TIOText(@"hub.ask.message");NSArray *question=@[TIOText(@"hub.ask.title"),ask];
+    BOOL (^Says)(NSUInteger)=^BOOL(NSUInteger starts){return w.starts.count==starts&&s.reconnectAttempts==0&&s.summary.glasses==TIONavigationGlassesLost&&[s.note isEqual:ask];};
+    [s attachPage:page];[s pageWillAppear:page];Gate(w,NO);
+    // Start: the hub's question in place of "check that the glasses are connected", once.
+    StartTrip(s,w,YES);Run(s,w,1,nil);assert(Says(1)&&[[s takePendingAlert] isEqual:question]);
+    Run(s,w,10,nil);assert(Says(1)&&!s.takePendingAlert);
+    // Reconnect glasses puts it again at once, also while an old file would make it say busy, and starts nothing.
+    w.busy=YES;assert([s reconnect]&&[[s takePendingAlert] isEqual:question]);w.busy=NO;Run(s,w,10,nil);assert(Says(1)&&!s.takePendingAlert);
+    // Other glasses, not asked either, and a return to the front: no "Reconnecting".
+    Gate(w,NO);assert(Says(1));Leave(w);Return(w);Run(s,w,10,nil);assert(Says(1)&&!s.takePendingAlert);
+    // The answer opens the gate: the route goes to the glasses by itself.
+    Gate(w,YES);assert(s.reconnectAttempts==1&&[s.note isEqual:TIOText(@"nav.note.reconnecting")]);
+    Run(s,w,1,nil);assert(w.starts.count==2&&w.active&&!s.note&&s.summary.glasses==TIONavigationGlassesConnected&&!s.takePendingAlert);
+    // The gate closes during the trip, which ends the session: the question, not "Lost the glasses connection".
+    Gate(w,NO);GlassesFail(w);Run(s,w,0.1,nil);assert(Says(2)&&[[s takePendingAlert] isEqual:question]);
+    Run(s,w,130,nil);assert(Says(2)&&!s.takePendingAlert);
+    // With all attempts spent and the session gone on the glasses, the answer to a question behind Reconnect still brings the route back.
+    [s setValue:@3 forKey:@"reconnectAttempts"];[s setValue:@YES forKey:@"glassesGone"];
+    assert([s reconnect]&&s.takePendingAlert);Gate(w,YES);Run(s,w,1,nil);assert(w.starts.count==3&&w.active);
+    // Lost first (glasses that restarted with another system, and said the session is gone), and the gate closes after that: the
+    // question too, once. Its answer brings "Reconnecting" while a start must wait, and then the route.
+    w.gone=YES;GlassesFail(w);Run(s,w,0.1,nil);assert([s.note isEqual:TIOText(@"nav.note.lost")]&&!s.takePendingAlert);
+    Gate(w,NO);assert(Says(3)&&[[s takePendingAlert] isEqual:question]);Gate(w,NO);Leave(w);Return(w);Run(s,w,10,nil);assert(Says(3)&&!s.takePendingAlert);
+    w.busy=YES;Gate(w,YES);assert([s.note isEqual:TIOText(@"nav.note.reconnecting")]);w.busy=NO;Run(s,w,1,nil);assert(w.starts.count==4&&w.active);
+    // No page on screen: the note alone, for the hub asks before it opens the page. Also when the gate closes after the loss.
+    assert(s.delegate==page);[s pageClosed];Gate(w,NO);GlassesFail(w);Run(s,w,0.1,nil);assert(Says(4)&&!s.takePendingAlert);
+    Gate(w,YES);Run(s,w,1,nil);assert(w.starts.count==5&&w.active);GlassesFail(w);Run(s,w,0.1,nil);Gate(w,NO);assert(Says(5)&&!s.takePendingAlert);
+    [s endTripWithReason:@"test"];assert(!s.takePendingAlert);
+}
+
 static void Summary(void){
     NSString *language=TIOUILanguageOverride();
     World *w=[World new];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
@@ -296,7 +341,7 @@ int main(void){@autoreleasepool{
     Home=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([NSFileManager.defaultManager createDirectoryAtPath:Home withIntermediateDirectories:NO attributes:nil error:nil]);
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{@"TurboMapKitNearbyRoadsV3":@NO} forName:NSArgumentDomain]; // roads off, nothing written
     TIOSetUILanguageOverride(@"en");
-    BusyBound();Reconnect();Summary();
+    BusyBound();Reconnect();Unasked();Summary();
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
-    puts("PASS navigation reconnect: a failed file blocks a new session for 90 s and never two files are in flight; automatic attempts at 0, 3 and 8 s, at most three per return, none while inactive, blocked, busy, with no trip, once a session runs or after the glasses said the session is gone, and no window without a trip or after a trip ends; the trip summary in English and Chinese, announced at once for events and at most once a second for numbers");
+    puts("PASS navigation reconnect: a failed file blocks a new session for 90 s and never two files are in flight; automatic attempts at 0, 3 and 8 s, at most three per return, none while inactive, blocked, busy, with no trip, once a session runs or after the glasses said the session is gone, and no window without a trip or after a trip ends; glasses not asked yet bring the hub's question at a start, behind Reconnect and when the gate closes during a trip, and the route once they answered; the trip summary in English and Chinese, announced at once for events and at most once a second for numbers");
 }return 0;}

@@ -11,6 +11,7 @@
 #import <UIKit/UIKit.h>
 #import "DisplayPhoneUI.h"
 #import "ProtocolContext.h"
+#import "ResearchUI.h"
 #else
 // The macOS host test has no UIKit; it posts the names UIKit uses. macOS has no when-in-use authorization, so the
 // host build gives the name iOS's value.
@@ -112,6 +113,7 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
     s.glassesStop=^{TDPPhoneNavigationStop();};
     s.glassesStatus=^NSDictionary *{return TDPPhoneNavigationStatus();};
     s.glassesCanStart=^BOOL{return TDPPhoneNavigationCanStart();};
+    s.glassesUnasked=^BOOL{return TIOGlassesUnasked();};
     s.captionsStatus=^NSDictionary *{return TIOSubtitleNavigationStatus();};
     s.appState=^NSString *{switch(UIApplication.sharedApplication.applicationState){case UIApplicationStateActive:return @"active";case UIApplicationStateInactive:return @"inactive";default:return @"background";}};
     // The host app is expected to declare the location background mode; check rather than assume, since
@@ -324,10 +326,23 @@ static TIONavigationService *Shared;
 - (void)glassesCameBack{if(self.navigating&&[self.seams.appState() isEqual:@"active"])[self openReconnectWindow];}
 - (void)openReconnectWindow{
     self.autoUntil=self.seams.clock()+kAutoWindow;
-    if(self.navigating&&!self.arrived&&self.glassesTried&&!self.glassesStarted&&[self reconnectPending]&&[self.note isEqual:TIOText(@"nav.note.lost")])self.note=TIOText(@"nav.note.reconnecting");
+    if(self.navigating&&!self.arrived&&self.glassesTried&&!self.glassesStarted){
+        NSString *lost=TIOText(@"nav.note.lost"),*again=TIOText(@"nav.note.reconnecting"),*ask=TIOText(@"hub.ask.message");
+        if([self unasked]){if([self.note isEqual:lost]||[self.note isEqual:again])[self askFirst];} // once: the note is the question's then
+        else if([self.note isEqual:lost]||[self.note isEqual:ask])self.note=[self reconnectPending]?again:lost;
+    }
     [self autoReconnect];[self changed];
 }
-- (BOOL)reconnectPending{return !self.glassesGone&&self.autoUntil>self.seams.clock()&&self.reconnectAttempts<kAutoAttempts&&[self.seams.appState() isEqual:@"active"];}
+// Glasses that are connected but not asked yet (the gate in ProtocolContext.h): nothing of ours reaches them, so no check of the
+// glasses and no reconnect helps. The note says so in the hub's words, and the page puts the hub's question; with no page on screen
+// the hub asks before it opens one. The answer comes as TIOProtocolDeviceDidChange, and -glassesCameBack brings the route back, with
+// all its attempts, and also after a session gone on the glasses: they are other glasses, or have another system since.
+- (BOOL)unasked{return self.seams.glassesUnasked&&self.seams.glassesUnasked();}
+- (void)askFirst{
+    self.note=TIOText(@"hub.ask.message");self.glassesGone=NO;self.reconnectAttempts=0;self.autoNextAt=0;
+    if(self.pageVisible)[self leaveAlert:TIOText(@"hub.ask.title") message:self.note];
+}
+- (BOOL)reconnectPending{return !self.glassesGone&&![self unasked]&&self.autoUntil>self.seams.clock()&&self.reconnectAttempts<kAutoAttempts&&[self.seams.appState() isEqual:@"active"];}
 // One automatic attempt, when one is due and nothing would refuse it. The tick, a return to the front and the glasses
 // coming back call this. An attempt does what Reconnect glasses does: the next frame starts the session.
 - (void)autoReconnect{
@@ -354,8 +369,8 @@ static TIONavigationService *Shared;
     }
     if(self.glassesStarted){NSDictionary *s=self.seams.glassesStatus();if([s[@"failed"] boolValue]||(![s[@"active"] boolValue]&&![s[@"busy"] boolValue])){self.glassesStarted=NO;self.autoAwaiting=NO;
             if([s[@"failed"] boolValue]&&[s[@"sessionGone"] boolValue])self.glassesGone=YES; // a reply, not a timeout or a lost link
-            if(self.navigating&&!self.arrived)self.note=[self reconnectPending]?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.note.lost");
-            [self traceEvent:@"glasses-lost" with:@{@"glassesNote":s[@"note"]?:@"",@"sessionGone":@(self.glassesGone)}];} // not a trip end; the session's note says why (deadline, device changed, file submit failed, the glasses' reply)
+            [self traceEvent:@"glasses-lost" with:@{@"glassesNote":s[@"note"]?:@"",@"sessionGone":@(self.glassesGone)}]; // not a trip end; the session's note says why (deadline, device changed, file submit failed, the glasses' reply)
+            if(self.navigating&&!self.arrived){if([self unasked])[self askFirst];else self.note=[self reconnectPending]?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.note.lost");}}
         // The glasses accepted the attempt's START (committed, or acknowledged OK while its file result is pending): the window closes.
         else if(self.autoAwaiting&&[s[@"active"] boolValue]&&([s[@"snapshots"] unsignedIntegerValue]||[s[@"inFlightAck"] boolValue])){self.autoAwaiting=NO;self.autoUntil=0;[self traceEvent:@"glasses-accepted"];}}
     [self autoReconnect];
@@ -395,6 +410,7 @@ static TIONavigationService *Shared;
     self.glassesStarted=self.seams.glassesStart(frame);self.autoAwaiting=automatic&&self.glassesStarted; // the window stays open until the glasses accept (the tick)
     [self traceEvent:@"glasses-start" with:@{@"automatic":@(automatic),@"glassesNote":self.glassesStarted?@"":self.seams.glassesStatus()[@"note"]?:@""}];
     if(self.glassesStarted){self.glassesEverStarted=YES;if([self.note isEqual:TIOText(@"nav.note.reconnecting")])self.note=nil;}
+    else if([self unasked])[self askFirst];
     else if(automatic)self.note=[self reconnectPending]?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.note.lost"); // no alert: the next attempt or the note says it
     else [self leaveAlert:TIOText(@"nav.alert.glasses.title") message:TIOText(@"nav.alert.glasses.message")];
 }
@@ -416,6 +432,7 @@ static TIONavigationService *Shared;
 
 #pragma mark Glasses and roads
 - (BOOL)reconnect{
+    if(self.glassesTried&&[self unasked]){[self traceEvent:@"reconnect-unasked"];[self askFirst];return YES;} // before "busy": waiting wouldn't help
     NSDictionary *status=self.seams.glassesStatus(); // a failed session's unresolved file blocks only until it is abandoned
     if([status[@"busy"] boolValue]&&![status[@"fileAbandoned"] boolValue]){[self traceEvent:@"reconnect-refused"];return NO;}
     if([self.seams.glassesStatus()[@"active"] boolValue])self.seams.glassesStop();

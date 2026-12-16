@@ -540,6 +540,15 @@ test('flat list hosts: no tiles, no gear, and only a row of the list opens',()=>
  for(const first of ['TIOFirmwareExportController()','TIOExperimentalOTAController()','TDDiagnosticsController()','TIOWireLogController()','performKey:key'])assert.ok(open.indexOf(first)>ask,first);
  const apple=open.indexOf('TIOAppleAIController()');assert.ok(apple<0||apple>check);
 });
+// C41: glasses that are connected but not asked yet. No host test links these pages; NavigationReconnectTests.m runs the trip's side.
+test('the hub and the Navigation page put the same question to glasses that are not asked yet',()=>{
+ const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8'),addon=src('Addon.m');
+ assert.match(addon,/\nBOOL TIOGlassesUnasked\(void\) \{return !TIOGlassesOpen\(\)&&TIOProtocolConnectedDevice\(\)\.length>0;\}\n/);
+ assert.match(addon,/\n- \(void\)askBefore:\(dispatch_block_t\)open \{\n    if \(!TIOGlassesUnasked\(\)\) \{open\(\);return;\}\n/);
+ assert.match(addon,/\nvoid TIOAskGlasses\(UIViewController \*page\) \{\n    if \(!TIOGlassesUnasked\(\)\) return;\n[^}]*TIOText\(@"hub\.ask\.title"\),TIOText\(@"hub\.ask\.message"\),TIOText\(@"hub\.ask\.ask"\),NO,\^\{\[panel askGlasses:\^\{\} from:page\];\}\);\n\}\n/);
+ assert.ok(src('NavigationService.m').includes('s.glassesUnasked=^BOOL{return TIOGlassesUnasked();};'));
+ assert.ok(src('MapKitNavigationUI.m').includes('if([pending[0] isEqual:TIOText(@"hub.ask.title")])TIOAskGlasses(self);else [self alert:'));
+});
 // The download-only guard depends on Load() installing the rayneonet hook on the
 // download-only host; no host test links Addon.m, so pin the source shape here.
 test('download-only host: Load installs only the guard hook and sends nothing on its own',()=>{

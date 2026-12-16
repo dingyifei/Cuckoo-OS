@@ -487,11 +487,12 @@ static NSInteger ModeBeforeTestReplies;
 @property(nonatomic) NSTimer *liveTimer;
 @property(nonatomic) NSTimeInterval liveAt;
 @property(nonatomic) BOOL liveQueued,onScreen;
-@property(nonatomic) NSTimer *askTimer;   // waits for the answer of -askGlasses:
+@property(nonatomic) NSTimer *askTimer;   // waits for the answer of -askGlasses:from:
 // Home's Recordings tile: the Audio list's count from the last read (each refresh reads it again, off the main queue).
 @property(nonatomic) NSNumber *recordingFiles;
 @property(nonatomic) BOOL countingRecordings;
 - (void)openKey:(NSString *)key;
+- (void)askGlasses:(dispatch_block_t)open from:(UIViewController *)page;
 @end
 
 @implementation TIOPanel
@@ -932,18 +933,18 @@ static NSInteger ModeBeforeTestReplies;
 // Glasses that are connected but not known yet: one question before a page that sends to them. Music, navigation, the focus timer and
 // others also work on the phone alone, so the page opens without it too.
 - (void)askBefore:(dispatch_block_t)open {
-    if (TIOGlassesOpen()||!TIOProtocolConnectedDevice().length) {open();return;}
+    if (!TIOGlassesUnasked()) {open();return;}
     [self.askTimer invalidate];__weak typeof(self) weak=self;   // an earlier tap no longer opens its page
-    TIOChoose(self,TIOText(@"hub.ask.title"),TIOText(@"hub.ask.message"),@[TIOText(@"hub.ask.ask"),TIOText(@"hub.ask.without")],NSNotFound,nil,^(NSInteger index){if (index==0) [weak askGlasses:open];else if (index==1) open();});
+    TIOChoose(self,TIOText(@"hub.ask.title"),TIOText(@"hub.ask.message"),@[TIOText(@"hub.ask.ask"),TIOText(@"hub.ask.without")],NSNotFound,nil,^(NSInteger index){if (index==0) [weak askGlasses:open from:weak];else if (index==1) open();});
 }
-// The answer opens the page, also "blocked", which names the build. Without one a notice says what to do. Leaving this page ends the wait, not the question.
-- (void)askGlasses:(dispatch_block_t)open {
-    NSString *refused=TDAskedText(TDGlassesAsk());if (refused) {TIONotice(self,TIOText(@"hub.ask.ask"),refused);return;}
-    [self.askTimer invalidate];[self linkChanged];__weak typeof(self) weak=self;
+// The answer opens the page, also "blocked", which names the build. Without one a notice says what to do. Leaving `page` ends the wait, not the question.
+- (void)askGlasses:(dispatch_block_t)open from:(UIViewController *)page {
+    NSString *refused=TDAskedText(TDGlassesAsk());if (refused) {TIONotice(page,TIOText(@"hub.ask.ask"),refused);return;}
+    [self.askTimer invalidate];[self linkChanged];__weak typeof(self) weak=self;__weak UIViewController *asked=page;
     self.askTimer=[NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer){
-        typeof(self) me=weak;if (!me.onScreen||me.navigationController.topViewController!=me) {[timer invalidate];return;}
+        UIViewController *from=asked;if (!from.viewIfLoaded.window||from.navigationController.topViewController!=from) {[timer invalidate];return;}
         NSString *problem=nil;if (!TIOGlassesOpen()&&!(problem=TDGlassesAskProblem())) return;   // still asking
-        [timer invalidate];[me linkChanged];if (problem) TIONotice(me,TIOText(@"hub.ask.ask"),problem);else open();
+        [timer invalidate];[weak linkChanged];if (problem) TIONotice(from,TIOText(@"hub.ask.ask"),problem);else open();
     }];
 }
 - (void)openSettings {[self openPage:TIOHubPageSettings];}
@@ -1081,6 +1082,13 @@ static NSInteger ModeBeforeTestReplies;
     if ([key isEqual:@"status"]) {NSString *message=[[TIOText(Diagnostic) stringByAppendingFormat:TIOText(@"\n官方完成回调：%lu；语音退出入口：%@"),(unsigned long)CompletionEvents,VoiceExitReady?TIOText(@"已校验"):TIOText(@"不可用")] copy];TIONotice(self,TIOText(@"hub.row.status"),message);[self.tableView reloadData];return;}
 }
 @end
+BOOL TIOGlassesUnasked(void) {return !TIOGlassesOpen()&&TIOProtocolConnectedDevice().length>0;}
+// No "without the glasses" here: the page is open already. The answer opens the gate, whose notice wakes what waits for the glasses.
+void TIOAskGlasses(UIViewController *page) {
+    if (!TIOGlassesUnasked()) return;
+    TIOPanel *panel=nil;for (UIViewController *under in page.navigationController.viewControllers) if ([under isKindOfClass:TIOPanel.class]) panel=(TIOPanel *)under;
+    TIOConfirm(page,TIOText(@"hub.ask.title"),TIOText(@"hub.ask.message"),TIOText(@"hub.ask.ask"),NO,^{[panel askGlasses:^{} from:page];});
+}
 // Update firmware on a page whose feature needs newer firmware: only where this host lists Glasses firmware, so the
 // download-only host, which never shows the flash wizard, gets no button.
 dispatch_block_t TIOGlassesFirmwareOpener(UIViewController *page) {

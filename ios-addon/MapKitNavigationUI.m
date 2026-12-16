@@ -402,7 +402,8 @@ static NSString *LensSymbol(NSInteger icon){
 // The service never presents anything: an alert its trip logic left waits until this page is on screen.
 - (void)showPendingAlert{
     if(!self.viewIfLoaded.window||self.presentedViewController)return;
-    NSArray<NSString *> *pending=[self.service takePendingAlert];if(pending.count==2)[self alert:pending[0] message:pending[1]];
+    NSArray<NSString *> *pending=[self.service takePendingAlert];if(pending.count!=2)return;
+    if([pending[0] isEqual:TIOText(@"hub.ask.title")])TIOAskGlasses(self);else [self alert:pending[0] message:pending[1]]; // the hub's question has a button
 }
 
 #pragma mark Service

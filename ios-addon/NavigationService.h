@@ -19,6 +19,7 @@ enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the 
 @property(nonatomic,copy) void(^glassesStop)(void);
 @property(nonatomic,copy) NSDictionary *(^glassesStatus)(void);
 @property(nonatomic,copy) BOOL(^glassesCanStart)(void);           // a start would not be refused before trying (music page, session, flash, no glasses)
+@property(nonatomic,copy) BOOL(^glassesUnasked)(void);            // TIOGlassesUnasked: connected, but Cuckoo OS hasn't asked them yet; never on RayNeo AI 1.0.21
 @property(nonatomic,copy) NSDictionary *(^captionsStatus)(void);   // the captions session, which can hold the glasses
 @property(nonatomic,copy) NSTimeInterval(^clock)(void);            // system uptime
 @property(nonatomic,copy) NSString *(^appState)(void);             // active, inactive or background
@@ -123,6 +124,7 @@ NSString *TIONavTurnText(NSInteger icon);
 // 3 s and 5 s after the attempt before), never while the app is not active, the captions hold the glasses or a start
 // would be refused, and never after the glasses answered that the session is gone (NO_SESSION or STALE: their page may
 // have been closed on purpose) until the user reconnects. A trip end closes the window.
+// Glasses that Cuckoo OS hasn't asked yet get nothing: a start, a lost session, the gate closing after one and -reconnect then leave the hub's question for the page.
 @property(nonatomic,readonly) NSUInteger reconnectAttempts;   // automatic attempts since the app last came to the front
 - (void)openAppleMapsAfterGlasses;   // after a live start: hand off to Apple Maps once the glasses session has had its try
 - (void)openAppleMaps;
