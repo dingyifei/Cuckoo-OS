@@ -60,6 +60,7 @@
 #include "tb_live.h"
 #include "tb_guard.h"
 #include "../common-v1/tio_ui.h"
+#include "../common-v1/knob_detent.h"
 #include "../common-v1/tio_text.h"
 #include "../global-remote-v1/lang_flag.h"
 #include "../font-v1/font_test.h"
@@ -1239,7 +1240,13 @@ static void hold_fire(void *bv,TBTail *t,unsigned app){
   if(!t->probe){t->fire=0;t->hold=TB_HOLD_IDLE;TLOG("[TurboBoard] fire dropped app=%u hold=1",app);return;}
   TLOG("[TurboBoard] hold fire app=%u",app);
 }
-/* Stage 4b (B7): one key in the schedule list. A wheel step scrolls one row, with the page-step lock, and stops at both ends;
+/* How far one wheel step goes over a list of `stops` positions: 1, or more while a fast turn is kept up (common-v1/knob_fast.h). The
+ * board gets stock's ready-made steps, not raw counts. Without a data copy there is no state and a step is one. */
+static unsigned knob_steps(TBTail *t,unsigned key,uint32_t now,unsigned stops){
+  return tkf_steps(t->data?&t->data->knob:NULL,key==TB_KEY_NEXT,now,stops<TKF_LONG?TKF_OFF:tio_knob_fast(now),stops);
+}
+/* Stage 4b (B7): one key in the schedule list. A wheel step scrolls one row, with the page-step lock, a fast turn two or
+ * three without it, and the list stops at both ends;
  * a click does nothing; the 1 s hold closes the list (its copy freed) and goes back to the page in the state it was opened
  * from (the tail's selection was never changed by the list). Other keys are stock's. */
 static bool list_key(void *bv,TBTail *t,unsigned key,uint32_t now,bool redraw){
@@ -1248,9 +1255,12 @@ static bool list_key(void *bv,TBTail *t,unsigned key,uint32_t now,bool redraw){
     /* REVIEW-1 S1: the drawing writes its clamp back; clamp here too, so a step never starts beyond the last full view. */
     if(n<=TB_SLIST_ROWS)first=0;else if(first>n-TB_SLIST_ROWS)first=n-TB_SLIST_ROWS;
     t->list=(uint8_t)(first+1u);
-    bool locked=t->step_ms&&(uint32_t)(now-t->step_ms)<TIO_WHEEL_LOCK_PAGE_MS;
-    bool moved=!locked&&(key==TB_KEY_NEXT?n>TB_SLIST_ROWS&&first+TB_SLIST_ROWS<n:first>0);
-    if(moved){t->list=(uint8_t)(key==TB_KEY_NEXT?first+2u:first);t->step_ms=now?now:1u;}
+    const uint32_t down=n>TB_SLIST_ROWS?n-TB_SLIST_ROWS-first:0u,left=key==TB_KEY_NEXT?down:first;   /* rows to the end this step goes to */
+    uint32_t rows=knob_steps(t,key,now,first+down+1u);
+    bool locked=rows<2u&&t->step_ms&&(uint32_t)(now-t->step_ms)<TIO_WHEEL_LOCK_PAGE_MS;   /* the lock drops an unwanted second step; a fast turn wants it */
+    if(rows>left)rows=left;
+    bool moved=!locked&&rows;
+    if(moved){t->list=(uint8_t)(key==TB_KEY_NEXT?first+rows+1u:first-rows+1u);t->step_ms=now?now:1u;}
     if(moved||redraw)rebuild_kept(bv,t);
     if(moved)TLOG("[TurboBoard] list first=%u n=%u",(unsigned)(t->list-1u),(unsigned)n);
     return true;
@@ -1321,7 +1331,17 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
    * rectangles (tb_rect_groups) in the header's mode; B5's click rule 1 asks whether there is one (in stage 4c alone the
    * click always opened the app list). Asked here only for a key that is not consumed above (the watched launch's click). */
   if(autom&&!t->edge&&!t->list)auto_stops(t,strip,&g,target);
+  /* A fast turn inside a long selection moves several stops and halts at the last one, its slower last steps too (tkf_was_fast):
+   * leaving the selection takes a new turn, after a pause. Page steps, the brightness stops and short selections never ask. Any
+   * other key ends the turn. */
+  const bool step=key==TB_KEY_NEXT||key==TB_KEY_PREV,fwd=key==TB_KEY_NEXT;
+  unsigned go=1;
+  if(step&&(stop||s.level!=TB_LV_PAGE)){
+    go=knob_steps(t,key,now,tb_sel_stops(&s,stop,&g,main));
+    if(t->data&&tkf_was_fast(&t->data->knob)&&tb_sel_leaves(&s,stop,&g,main,fwd)){if(redraw)rebuild_kept(bv,t);return true;}
+  }else if(t->data)tkf_stop(&t->data->knob);
   TBDo d=main?tb_main_key(&s,&stop,&g,key):tb_sel_key(&s,&g,!rec,key);
+  if(d.act==TB_DO_REDRAW&&go>1)tb_sel_more(&s,&g,fwd,go-1u);
   if(d.act==TB_DO_PAGE){
     int next=t->page+(key==TB_KEY_NEXT?1:-1);
     if(t->step_ms&&(uint32_t)(now-t->step_ms)<TIO_WHEEL_LOCK_PAGE_MS){if(redraw)rebuild_kept(bv,t);return true;}

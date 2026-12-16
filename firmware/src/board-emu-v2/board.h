@@ -26,6 +26,7 @@
 #include "tb_text.h"
 #include "tb_strip.h"
 #include "tb_select.h"
+#include "../common-v1/knob_fast.h"
 #include "tb_check.h"
 #include "tb_mainlay.h"
 #include "../focus-v1/tile_live.h"
@@ -275,7 +276,7 @@ _Static_assert(TB_STOCK_BOARD_BYTES%4u==0u,"the fill and its check walk 32-bit w
  * title only when the snapshot holds 12 or more events and all eight titled candidates have ended (or the local time
  * jumped back). Main then never draws a time without its title: the tick builds the page again, which reads the snapshot
  * (section 8 allows it at a build) and copies the titles afresh; until then, and if no title can be had, row B stays
- * empty. 1,992 bytes. */
+ * empty. 2,008 bytes (the knob turn is 16 of them). */
 /* Stage 4b (B3, B7): `list`, the schedule list's copy of every event's title (4,096 bytes on the heap, owned with the
  * TBData: board.c data_free frees it first), NULL while no list shows. */
 typedef struct { char title[TB_SCHED_MAX][TB_TXT]; } TBList;
@@ -297,6 +298,7 @@ struct TBData {
   uint32_t wx_gen;
   uint8_t wx_have;
   uint8_t wx_unit;
+  TKFast knob;   /* the knob turn under way in a selection or in the schedule list (common-v1/knob_fast.h); a new copy starts a new turn */
 };
 _Static_assert(sizeof(TBList)==4096u,"B7: 64 events of 64 bytes");
 _Static_assert(TB_EV_TITLES==TB_ROWS+TB_EV_CANDIDATES,"one title slot for each list row and each next-event candidate");

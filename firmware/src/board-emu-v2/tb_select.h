@@ -223,6 +223,29 @@ static inline TBDo tb_main_key(TBSel *s, uint8_t *stop, const TBGroups *g, unsig
   if (key != TB_KEY_CLICK) return tb_do(TB_DO_STOCK, 0);
   return tb_do(TB_DO_OPEN, g->block[g->start[s->group] + s->item]);
 }
+/* Fast knob turns (common-v1/knob_fast.h). A turn counts only inside a selection: a step at the page level is a page step. */
+/* How many stops the selection's level has: the groups (and Main's last stop), or the items of the group. */
+static inline unsigned tb_sel_stops(const TBSel *s, unsigned stop, const TBGroups *g, bool main)
+{
+  if (stop || s->level == TB_LV_GROUP) return g->n + (main ? 1u : 0u);
+  return s->level == TB_LV_ITEM ? tb_group_size(g, s->group) : 0u;
+}
+/* True when one step this way would leave the level the selection is on: a fast turn stops there instead. */
+static inline bool tb_sel_leaves(const TBSel *s, unsigned stop, const TBGroups *g, bool main, bool fwd)
+{
+  if (stop) return fwd;
+  if (s->level == TB_LV_PAGE || !tb_sel_valid(s, g)) return false;
+  if (s->level == TB_LV_ITEM) return fwd ? s->item + 1u >= tb_group_size(g, s->group) : s->item == 0;
+  return fwd ? !main && s->group + 1u >= g->n : s->group == 0;
+}
+/* Moves the selection up to `more` further stops on its level and stops at the level's last group or item. */
+static inline void tb_sel_more(TBSel *s, const TBGroups *g, bool fwd, unsigned more)
+{
+  if (s->level == TB_LV_PAGE || !tb_sel_valid(s, g)) return;
+  uint8_t *at = s->level == TB_LV_ITEM ? &s->item : &s->group;
+  const unsigned last = (s->level == TB_LV_ITEM ? tb_group_size(g, s->group) : g->n) - 1u;
+  for (; more && (fwd ? *at < last : *at > 0); more--) *at = (uint8_t)(fwd ? *at + 1 : *at - 1);
+}
 /* How a block is drawn under a selection. A selected group of one is drawn as its item (full, with the caret): a group of
  * one is an item (section 5). */
 enum { TB_ST_REST, TB_ST_DIM, TB_ST_GROUP, TB_ST_ITEM };

@@ -90,6 +90,9 @@ static bool host_block = true;
 static unsigned host_last_app;
 static int host_last_sets;
 unsigned tio_board_last_app(void) { return host_block ? host_last_app : 0u; }
+/* The fast-turn level (remote_native.c tio_knob_fast), off but in stage_knob_fast: every other step of these tests is one stop. */
+static unsigned host_fast;
+unsigned tio_knob_fast(uint32_t now) { (void)now; return host_fast; }
 void tio_board_last_app_set(unsigned app) { host_last_sets++; if (host_block && tb_app_rememberable(app)) host_last_app = app; }
 /* TMG23: the failure events' per-boot latch (tb_guard.c tio_board_log_first, the rule tbg_latch of tb_guard.h): a mask,
  * reset by the tests that count a failure event more than once; host_log_controller false stands for "no guard block yet"
@@ -145,7 +148,7 @@ typedef struct Obj {
   void *on_delete_user;
 } Obj;
 typedef struct { void *user; unsigned code, key; } FakeEvent;
-static Obj pool[80000];   /* stage 2: rebuilds per selection step (the model never reuses a deleted object); board6: 4b and 4c together need more */
+static Obj pool[90000];   /* stage 2: rebuilds per selection step (the model never reuses a deleted object); board6: 4b and 4c together need more; the fast-turn stage adds about 7,500 */
 static int npool, deletes;
 static void obj_sync(Obj *o) {
   void *sp = o->spec, *k = o->kids;
@@ -2147,6 +2150,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
 #include "board_v2_test_4m.inc"   /* stage 4 combined (board6, C6) */
 #include "board_v2_test_tmg23.inc"   /* TMG23: the failure events 161 to 166, once per boot */
 #include "board_v2_test_tmg24.inc"   /* TMG24: the day marker before a tomorrow event's title */
+#include "board_v2_test_knob.inc"    /* fast knob turns in a long selection and in the schedule list */
 
 /* ---- stage 3b (BUILD-STAGE3.md B8, items 4, 5, 7, 8 and 9 at module level), in the TB_TEST_CLOCKS builds ---- */
 /* The ink of one clock (its objects alone) as x0, y0, x1, y1 (inclusive); false when nothing is lit. */
@@ -2907,6 +2911,7 @@ int main(int argc, char **argv) {
   stage4m(bv, vm, dir);
   stage_tmg23_events(bv, vm);
   stage_tmg24_tomorrow(bv, vm, dir);
+  stage_knob_fast(bv, vm);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
 
   /* The stock 24 px font missing when Main's root dies: the clock font cannot be detached, so it is kept (not freed under its
