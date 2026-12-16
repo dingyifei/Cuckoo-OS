@@ -483,6 +483,24 @@ static void TestHealthBySize(void) {
     assert(!r[3][@"opaque"] && [r[3][@"value"][@"newState"] isEqual:@"authSuccess"]);
 }
 
+// The proof of the phone and the app in the log itself: call, answer and error by name and size. The field names are the app's, the values are made up.
+static void TestEvidenceBySize(void) {
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); assert(TIOWireLogStart());
+    NSData *proof = Envelope(@{@"evidence": @"quince-proof", @"available": @YES}), *ask = MethodCall(@"collect", @{@"clientDataHash": @"quince-hash", @"bindingValue": @"quince-binding"});
+    NSMutableData *error = [NSMutableData new]; PutByte(error, 1); PutValue(error, @"quince_failed"); PutValue(error, @"quince"); PutValue(error, NSNull.null);
+    for (NSData *answer in @[proof, error])
+        ((void (^)(NSData *, void (^)(NSData *)))TIOWireLogWrapHandler(@"rayneo_platform_integrity/evidence", ^(__unused NSData *m, void (^reply)(NSData *)) { reply(answer); }))(ask, ^(__unused NSData *d) {});
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == 4);
+    NSUInteger calls = 0, bytes = 0;
+    for (NSDictionary *one in r) {
+        assert([one[@"opaque"] isEqual:@YES] && !one[@"value"] && !one[@"arguments"] && !one[@"data"] && !one[@"code"] && !one[@"message"]);
+        calls += [one[@"method"] isEqual:@"collect"]; bytes += [one[@"bytes"] unsignedIntegerValue];
+        for (NSString *t in @[@"quince", @"clientDataHash", @"bindingValue", @"available"]) assert(![one.description containsString:t]);
+    }
+    assert(calls >= 2 && bytes == proof.length + error.length + 2 * ask.length);
+}
+
 static void TestWriter(void) {
     NSURL *dir = TempDir();
     Fresh(dir, 4000, 16000);
@@ -973,7 +991,7 @@ static void TestTextNames(void) {
         @"rayneo_venus_sdk_plugin/background_location_events", @"venus/app_launcher/v1", @"venus/app_package_metadata/v1", @"venus/background_runtime", @"venus/bugly_config", @"venus/phone_network",
         @"venus/volcengine_ab/v1", @"dev.flutter.pigeon.rayneo_resource_manager.ResourceManagerFlutterApi.onDownloadProgress", @"dev.flutter.pigeon.rayneo_venus_sdk_plugin.LocationForegroundHostApi.setLocationForegroundState"];
     NSArray<NSString *> *sizeOnly = @[@"com.rayneo.sdk/cloudsync/stream", @"com.rayneo.venus/push", @"com.rayneo.venus/push/msg", @"com.rayneo.venus/push/native_analytics", @"com.rayneo.venus/push/notification_opened",
-        @"rayneo_cloud_sync_plugin", @"rayneo_native_plugin/analytics_delivery", @"rayneo_native_plugin/health_dashboard", @"rayneo_native_plugin/health_dashboard_events", @"venus/arms_rum", @"venus/firebase_analytics", @"venus/umeng_analytics"];
+        @"rayneo_cloud_sync_plugin", @"rayneo_native_plugin/analytics_delivery", @"rayneo_native_plugin/health_dashboard", @"rayneo_native_plugin/health_dashboard_events", @"rayneo_platform_integrity/evidence", @"venus/arms_rum", @"venus/firebase_analytics", @"venus/umeng_analytics"];
     // Methods of com.rayneo/sdk and rayneo_venus_sdk_plugin, which carry both kinds.
     NSArray<NSString *> *textMethods = @[@"appendPluginLogs", @"flushPendingPluginLogs", @"startTranslate", @"restartTranslate", @"stopTranslate", @"initTmkTranslationEngineIfNeeded", @"setCaptionProtocolSid",
         @"setCaptionAudioOrigin", @"updateCaptionPresentationPolicy", @"completeCaptionPresentationSync", @"setupOnlineTTS", @"startOnlineTTS", @"stopOnlineTTS", @"destroyOnlineTTS", @"syncForegroundNotificationContext",
@@ -2366,7 +2384,7 @@ int main(void) {
         TestJSON();
         TestSpecFixtures();
         TestDecoder();
-        TestChannelPolicy(); TestHealthBySize();
+        TestChannelPolicy(); TestHealthBySize(); TestEvidenceBySize();
         TestWriter();
         TestPassivity();
         TestOrigin(); TestFlashCopySkipped();

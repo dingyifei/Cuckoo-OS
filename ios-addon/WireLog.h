@@ -47,7 +47,7 @@ FOUNDATION_EXPORT BOOL TIOInstallWireLogHook(void);
 typedef NS_ENUM(NSInteger, TIOWireLogChannelClass) {
     TIOWireLogChannelIgnored = 0, // not a rayneo / venus channel: never recorded
     TIOWireLogChannelFull,        // recorded in full
-    TIOWireLogChannelOpaque       // cloud, login, account, analytics, health or app-identity traffic: channel name and byte count only
+    TIOWireLogChannelOpaque       // cloud, login, account, analytics, health, app-identity or platform-integrity traffic: channel name and byte count only
 };
 FOUNDATION_EXPORT TIOWireLogChannelClass TIOWireLogClassifyChannel(NSString *channel);
 // Methods whose name contains token, login, auth, password, credential, secret or appidentity: name and size only, on any channel.

@@ -1240,7 +1240,8 @@ TIOWireLogChannelClass TIOWireLogClassifyChannel(NSString *channel) {
     if (!ours) return TIOWireLogChannelIgnored;
     // app_identity: the rayneo_app_identity/key channel of RayNeo AI 1.0.37 (a Keychain key per alias that signs a challenge).
     // health: its rayneo_native_plugin/health_dashboard and health_dashboard_events channels carry what the Health app knows of the owner.
-    for (NSString *t in @[@"http", @"login", @"account", @"oauth", @"passport", @"auth", @"cloud", @"userinfo", @"push", @"analytics", @"arms_rum", @"app_identity", @"health"])
+    // platform_integrity: its rayneo_platform_integrity/evidence channel (1.0.37), a proof of the phone and the app made for its registration.
+    for (NSString *t in @[@"http", @"login", @"account", @"oauth", @"passport", @"auth", @"cloud", @"userinfo", @"push", @"analytics", @"arms_rum", @"app_identity", @"platform_integrity", @"health"])
         if ([l containsString:t]) return TIOWireLogChannelOpaque;
     return TIOWireLogChannelFull;
 }
