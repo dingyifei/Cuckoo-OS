@@ -228,6 +228,8 @@ static void begin(uint32_t sid){is_folded=talking=dark=pin=state_stuck=false;res
 static void away(unsigned n){for(unsigned i=0;i<n;i++){if(i%10==0)assert(send(TN_UPDATE,ctl()->runtime.sid,seq_next++).result==TN_OK&&last.active);run_check();}}
 static bool kept(void){Control *c=ctl();return c->runtime.active&&c->runtime.hidden&&c->stash&&!held_token;}
 static bool shown(void){Control *c=ctl();return c->runtime.active&&!c->runtime.hidden&&c->view&&c->view->open&&!c->stash&&held_token;}
+/* The launcher shows its board, as stock does it: the state first, then the menu hides. */
+static void to_board(void){put_word(vm+TIO_STOCK_MANAGER_STATE,0);tn_slot_hidden(slot);}
 static void page_comes_back(void){
  /* Another page on top for ten minutes (a call, captions, the teleprompter), then the assistant: nothing happens while either is there. Then the same session is on the lens again. */
  begin(201);unsigned h=holds;top=apps[1];run_check();assert(kept());away(600);assert(kept()&&holds==h&&!states_set);
@@ -273,6 +275,17 @@ static void page_comes_back(void){
  /* The wearer opens Navigation again, by hand, after the tries are used up or after the Back key: the count starts again. */
  begin(212);h=holds;tn_slot_hidden(slot);for(unsigned i=0;i<60&&holds<h+3;i++){away(1);if(shown())tn_slot_hidden(slot);}assert(kept());
  assert(tn_slot_open(slot));tn_slot_hidden(slot);away(2);assert(shown());keep_by_back();assert(tn_slot_open(slot));top=apps[1];run_check();assert(kept());away(3);top=LAUNCHER;away(1);assert(shown());finish();
+ /* The wearer goes home, or turns Do Not Disturb on: closed as with the Back key, also after a call. Opened by hand and covered by a call it comes back. */
+ begin(215);away(12);h=holds;to_board();assert(kept());away(15);top=apps[1];away(3);top=LAUNCHER;away(15);assert(kept()&&holds==h);
+ assert(tn_slot_open(slot)&&shown());top=apps[1];run_check();assert(kept());away(3);top=LAUNCHER;away(1);assert(shown());
+ /* Not the wearer: the app that ended sends the launcher home right after the page came back; the assistant starts; the panel went off. */
+ to_board();away(2);assert(shown());away(12);talking=true;to_board();away(3);talking=false;away(1);assert(shown());away(12);
+ dark=true;to_board();away(20);assert(kept());dark=false;away(1);assert(shown());finish();
+ /* A page marked old after 30 s of silence, and an UPDATE just after the assistant starts: the route goes on. */
+ begin(216);now_ms+=31000;run_check();assert(ctl()->runtime.active&&ctl()->runtime.stale);talking=true;assert(send(TN_UPDATE,216,seq_next++).result==TN_OK&&last.active);
+ away(2);assert(kept());talking=false;away(1);assert(shown());
+ /* The Back key while the page is still closing for the assistant: it stays closed. */
+ talking=true;render_idle=false;assert(send(TNR_CLEAR,216,seq_next++).result==TN_OK&&kept()&&ctl()->view);back_key();render_idle=true;talking=false;h=holds;away(15);assert(kept()&&holds==h);finish();
  printf("PASS nav_service page: back by itself after another page, the assistant, a fold and the PIN, not after the Back key, not on a dark panel, three tries\n");
 }
 

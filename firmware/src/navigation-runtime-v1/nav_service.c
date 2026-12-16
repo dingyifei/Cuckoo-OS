@@ -184,7 +184,11 @@ static Control *control(TNNavSlot *s){
  c->timer=stream_timer_create(tick,100,c);if(!c->timer){stream_free(c);return NULL;}s->control=c;return c;
 }
 TNNavSlot *tn_slot_create(void *app){TNNavSlot *s=stream_memalign(8,sizeof *s);if(s){memset(s,0,sizeof *s);s->app=app;}return s;}
-void tn_slot_hidden(TNNavSlot *s){if(s&&s->control)close_page(s->control,false);}
+/* The menu is hidden and the launcher shows its board (stock writes the state first; another app coming leaves it at the list), with the panel lit and
+ * nothing in the way: the wearer went home (the double press set to Home) or turned Do Not Disturb on, which goes home too and then takes the Back key.
+ * That closes the page as the Back key does. Not just after it came back: the app that ended then may still be sending the launcher home. */
+static bool went_home(Control *c){return word(manager(),TIO_STOCK_MANAGER_STATE)==0&&safe_home()&&focus_screen_on()&&!(c->back_at&&(uint32_t)(stream_tick()-c->back_at)<2000);}
+void tn_slot_hidden(TNNavSlot *s){if(s&&s->control)close_page(s->control,went_home(s->control));}
 void tn_slot_destroy(TNNavSlot *s){if(!s)return;Control *c=s->control;if(c){retire(c);c->retired=true;c->slot=NULL;c->app=NULL;}stream_free(s);}
 bool tn_slot_visible(TNNavSlot *s){Control *c=s?s->control:NULL;return c&&c->view;}
 /* Tile state and the menu's navigation title (nav_live.h): read only, plain state, valid with the page closed. */
@@ -214,7 +218,7 @@ void tn_message_dispatch(const TIONativeMessage *m){
  if(!app&&safe_home())app=nav_ensure_menu(vm);
  Control *c=control(slot_of(app));if(!c){emit((TNReply){.result=TN_BUSY,.sid=u32(m->data+8),.sequence=u32(m->data+12)});return;}
  flush(c);if(c->pending)return;
- if(c->runtime.active&&!stock_navigation()&&taken(c))close_page(c,false);   /* as the next one-second check would: the kept route takes this file; "no session" would make the phone give it up for the trip */
+ if(c->runtime.active&&!c->runtime.stale&&!stock_navigation()&&taken(c))close_page(c,false);   /* as the next one-second check would: the kept route takes this file; "no session" would make the phone give it up for the trip. A page marked old can't be kept: its UPDATE revives it first, then the check keeps it */
  TNUI u=api(c);uint32_t previous=c->runtime.sequence,previous_sid=c->runtime.sid;
  const uint8_t *raw=m->data;uint32_t sid=u32(raw+8),seq=u32(raw+12),digest=u32(raw+20);
  if(raw[5]>=TNR_SCENE){
@@ -264,7 +268,7 @@ void m8_hook_vm_event(void *event){
  void *vm=stream_event_user(event),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);TNNavSlot *s=slot_of(app);Control *c=s?s->control:NULL;
  if(c&&c->view&&owns(c)&&native_event_code(event)==TIO_STOCK_EVENT_KEY){
   unsigned key=native_event_key(event);
-  if(key==TIO_STOCK_KEY_BACK){close_page(c,true);nav_stop_event(event);
+  if(key==TIO_STOCK_KEY_BACK){close_page(c,true);c->by_wearer=true;nav_stop_event(event);   /* also while the page is still closing for something else */
 #if TIO_BOARD
    if(tb_guard_on())tb_page_hold(event,tb_hold_closed(TB_HOLD_NAV,true,false));   /* Board, stage 2: close_page always closes it; TMG23 (R2): board on only */
 #endif
