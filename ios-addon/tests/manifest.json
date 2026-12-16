@@ -286,6 +286,15 @@
       "status": "run",
       "group": "screen-hold"
     },
+    "tests/FeaturesOffStartersTests.m": {
+      "status": "run",
+      "group": "features-off-starters"
+    },
+    "tests/FlashGate1722Tests.m": {
+      "status": "run",
+      "group": "flash-gate-1722",
+      "note": "C41: glasses on stock 1.0.7.22 through the real gate and the page's model on the full 1.0.37 host, with a test-only package table (stock 1.0.7.22 and the same files as a TMG build, both for 1.0.6.11 and 1.0.7.22). The version counts only on the connection on which it was read and takes the place of the installer reading; a drop, another version reply or an early start ends or refuses, also while the files are read; a TMG build never goes onto 1.0.6.11; a running transfer goes on."
+    },
     "tests/InstallerCheckTests.m": {
       "status": "run",
       "group": "installer-check"

@@ -287,14 +287,19 @@ static void CheckRevoked(void) {
     // A is read again: the row no longer asks for a reading, and nothing is authorized by it.
     s = at(ended, TIOInstallerStandA); assert([s[@"suggestedStep"] integerValue] == 3 && [s[@"installText"] isEqual:again] && [s[@"stage"] integerValue] == 0);
     // The second time the reason says not to authorize again, so it stays with A read too. The button is as before.
-    NSString *twice = TIOText(@"ota.installer.droppedAgain"); s = at(Changed(ready, @"flash", @"revoked", twice), TIOInstallerStandA);
+    NSString *twice = TIOText(@"ota.installer.droppedAgain"); s = at(Changed(Changed(ready, @"flash", @"revoked", twice), @"flash", @"revokedKind", @"again"), TIOInstallerStandA);
     assert([s[@"installText"] isEqual:twice] && [s[@"suggestedStep"] integerValue] == 3 && [s[@"canAuthorize"] boolValue]);
     // The 15 minutes are over: that reason stays until the next authorization and says itself what to do, also for a package that waits for no reading.
     NSString *over = TIOText(@"ota.install.expired");
     for (NSNumber *needed in @[@YES, @NO]) {
-        s = at(Changed(Changed(ready, @"flash", @"revoked", over), @"flash", @"installerCheck", needed), TIOInstallerStandA);
+        s = at(Changed(Changed(Changed(ready, @"flash", @"revoked", over), @"flash", @"revokedKind", @"expired"), @"flash", @"installerCheck", needed), TIOInstallerStandA);
         assert([s[@"installText"] isEqual:over] && [s[@"suggestedStep"] integerValue] == 3 && [s[@"canAuthorize"] boolValue]);
     }
+    // Glasses on 1.0.7.22 wait for no installer reading: the reason stands until their version is read again, then what is left to do.
+    NSDictionary *gone = Changed(Changed(Changed(ready, @"flash", @"revoked", TIOText(@"ota.version.dropped")), @"flash", @"revokedKind", @"version"), @"flash", @"installerCheck", @NO);
+    s = at(Changed(gone, @"flash", @"recentTargetVersionRead", @NO), TIOInstallerStandNotRead);
+    assert([s[@"installText"] isEqual:TIOText(@"ota.version.dropped")] && [s[@"suggestedStep"] integerValue] == 3 && ![s[@"canAuthorize"] boolValue]);
+    s = at(gone, TIOInstallerStandNotRead); assert([s[@"installText"] isEqual:again] && [s[@"canAuthorize"] boolValue]);
     // It opens nothing: apart from the step and the texts the snapshot is the one without a reason, for every answer of the reading.
     for (NSInteger stand = TIOInstallerStandNotRead; stand <= TIOInstallerStandNoCapability; stand++) {
         NSMutableDictionary *with = [at(ended, stand) mutableCopy], *without = [at(ready, stand) mutableCopy];

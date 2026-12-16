@@ -135,11 +135,13 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     // An authorization that ended unused left its reason on step 3, so the page opens there again. Only the recorded reason counts, never
     // "nothing is authorized": after a restart in the middle of a transfer that is so too, and then parts may have been sent.
     NSString *revoked = stage == 0 && [flash[@"revoked"] isKindOfClass:NSString.class] ? flash[@"revoked"] : @"";
-    BOOL expired = [revoked isEqual:TIOText(@"ota.install.expired")];   // says itself what is left to do, for every package
-    BOOL again = [revoked isEqual:TIOText(@"ota.installer.droppedAgain")];   // stays also with A read again: it says not to authorize
-    BOOL backToInstall = revoked.length && (installerNeeded || expired) && directory == TIOOTACheckOK;
-    // What step 3 says about it: the reason, until the installer row is done; then what is left to do, which this alone does not allow.
-    NSString *installText = lasting || expired || again ? revoked : !revoked.length ? @"" : canAuthorize ? TIOText(@"ota.install.again") : installer == TIOOTACheckOK ? @"" : revoked;
+    // The kind, not the text: the language may have changed since. Two reasons say themselves what to do and stay until the next authorization:
+    // the 15 minutes are over, and a second dropped connection, which says not to authorize. "version": the version is to be read again.
+    id kind = revoked.length ? flash[@"revokedKind"] : nil;
+    BOOL stays = lasting || [kind isEqual:@"expired"] || [kind isEqual:@"again"], readVersion = [kind isEqual:@"version"];
+    BOOL backToInstall = revoked.length && (installerNeeded || stays || readVersion) && directory == TIOOTACheckOK;
+    // What step 3 says about it: the reason, until its row is done; then what is left to do, which this alone does not allow.
+    NSString *installText = stays ? revoked : !revoked.length ? @"" : canAuthorize ? TIOText(@"ota.install.again") : installer == TIOOTACheckOK && !readVersion ? @"" : revoked;
     NSInteger suggestedStep = stage >= 1 ? 3 : !canContinue ? 1 : backToInstall ? 3 : downloadRequired || directory != TIOOTACheckOK ? 2 : 3;
     NSMutableDictionary *snapshot = [@{
         @"package": @(package), @"source": @(downloadSource), @"protect": @(protect),

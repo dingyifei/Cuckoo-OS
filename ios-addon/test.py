@@ -674,7 +674,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     # on 1.0.37 (-DTFH_HOST_1037=1) with stock 1.0.7.22, because authorization takes a release only on a host it was made for. When
     # another release is tested, that host gets the same pins from the real generator (tests/stock1722_pins.py), put in front of the tree's
     # FirmwarePins.h with -include; the release C40 itself uses its own block. release-host tries every pairing, and the release with no list or a wrong one.
-    host_groups=('tmg4-wizard-1037','flash-sequence-1037','release-host')
+    host_groups=('tmg4-wizard-1037','flash-sequence-1037','release-host','flash-gate-1722')
     pins_dir=out/'release-host-pins'
     if any(selected(g) for g in host_groups):
         stock1722=args.stock_1722 or (Path(os.environ['TURBO_INPUTS'])/'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip' if os.environ.get('TURBO_INPUTS') else None)
@@ -751,6 +751,25 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                         if 'PASS flash sequence unprotected: authorization refused without the hook protection (flash build '+state+')' not in log:raise RuntimeError(binary+'-unprotected did not report PASS')
                     then(before,binary+'-unprotected',[out/binary,host_files,root,sequence,'unprotected'],unprotected_check)
         else:skip(group,unselected(group))
+    # A copy of ExperimentalOTA.m whose package table comes from the test (TMG4TestPackages).
+    def package_table(group):
+        source=(P/'ExperimentalOTA.m').read_text()
+        for old,new in {'static NSArray<NSDictionary *> *Packages(void){':'NSArray *TMG4TestPackages(NSArray *);\nstatic NSArray<NSDictionary *> *Packages(void){','packages=TIO_FW_PACKAGES;':'packages=TMG4TestPackages(TIO_FW_PACKAGES);'}.items():
+            assert source.count(old)==1,'package table seam changed: '+old
+            source=source.replace(old,new)
+        table=out/(group+'-ota.m');table.write_text(source)
+        return table
+    # C41: a release that lists 1.0.7.22 on glasses that run it, through the real gate and the page's model on the 1.0.37 host, with a
+    # test-only package table over the files of stock 1.0.7.22: the version must be read on this connection, and what ends an authorization.
+    seen.add('flash-gate-1722')
+    if selected('flash-gate-1722'):
+        adapted=adapted_policy('flash-gate-1722-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
+        with collect('flash-gate-1722'):
+            built_gate=run('flash-gate-1722-build',flags+[P/'tests/FlashGate1722Tests.m',P/'OTAWizardModel.m',package_table('flash-gate-1722'),P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1',*stock1722_pins,'-o',out/'flash-gate-1722'])
+            def gate_check(log):
+                if 'PASS flash gate 1.0.7.22' not in log:raise RuntimeError('flash-gate-1722 did not report PASS')
+            then(built_gate,'flash-gate-1722',[out/'flash-gate-1722',root/'stock1722',root],gate_check)
+    else:skip('flash-gate-1722',unselected('flash-gate-1722'))
     # The two packages of the release (tests/FlashPackagesTests.m) through the same unchanged guard and gate with both
     # real ZIPs: the stock replay of the recorded sequence, cross refusals, sizes, selection changes, a fresh process,
     # and (with a test-only package table in a copy of ExperimentalOTA.m) the per-package version acceptance.
@@ -766,12 +785,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
             stock_slices=sum((sizes[n]+slice_bytes-1)//slice_bytes for n in names);stock_bytes=sum(sizes[n] for n in names)
             say(group+': stock slices in the recorded order: %d slices, %d bytes'%(stock_slices,stock_bytes))
             adapted=adapted_policy(group+'-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
-            table=out/(group+'-ota.m')
-            source=(P/'ExperimentalOTA.m').read_text()
-            for old,new in {'static NSArray<NSDictionary *> *Packages(void){':'NSArray *TMG4TestPackages(NSArray *);\nstatic NSArray<NSDictionary *> *Packages(void){','packages=TIO_FW_PACKAGES;':'packages=TMG4TestPackages(TIO_FW_PACKAGES);'}.items():
-                assert source.count(old)==1,'package table seam changed: '+old
-                source=source.replace(old,new)
-            table.write_text(source)
+            table=package_table(group)
             with collect(group,group+': PASS (stock replay %d slices %d bytes, cross refusals, sizes, selection changes, capture-time index check, fresh process, version per package)'%(stock_slices,stock_bytes)):
                 built_packages=run(group+'-build',flags+[P/'tests/FlashPackagesTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1',*full_host,'-o',out/group])
                 built_version=run(group+'-version-build',flags+[P/'tests/FlashPackagesTests.m',table,P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1',*full_host,'-DTIO_TEST_PACKAGE_TABLE=1','-o',out/(group+'-version')])

@@ -66,7 +66,7 @@ test('phone gates require exact host, healthy source and inspected new offsets',
  assert.ok(snapshot.indexOf('if(TIOOTADownloadOnlyHost())return DownloadOnlyBlock(')>0);
  assert.ok(snapshot.indexOf('if(TIOOTADownloadOnlyHost())return DownloadOnlyBlock(')<snapshot.indexOf('BOOL full=TIOOTAFullHost();'));
  assert.ok(snapshot.indexOf('BOOL full=TIOOTAFullHost();')<snapshot.indexOf('if(!full&&!TIOOTAFlashBuild())return NO;'));
- assert.match(snapshot,/if\(!full\)return !TIOOTAIsEmptyVersionQuery\(data\);\n\s*if\(StartStopped\(data\)\|\|StartOnOtherConnection\(data\)\)return YES;\n\s*return !\[Current\(\) allows:data device:args\[@"deviceId"\] uptime:Elapsed\(\)\];/);
+ assert.match(snapshot,/if\(!full\)return !TIOOTAIsEmptyVersionQuery\(data\);\n\s*NSUInteger grant=\[Current\(\) grant\];[^\n]*\n\s*if\(StartStopped\(data\)\|\|StartOnOtherGround\(data\)\)return YES;\n\s*return !\[Current\(\) allows:data device:args\[@"deviceId"\] uptime:Elapsed\(\) grant:grant\];/);
  assert.match(s,/static NSTimeInterval Elapsed\(void\)\{return clock_gettime_nsec_np\(CLOCK_MONOTONIC\)\/1e9;\}/);assert.doesNotMatch(s,/systemUptime/); // the 15 minutes go on while the phone sleeps
  // The gate never asks the local server, whose status takes the process lock: code holding that lock asks the gate (a deadlock).
  const gateClass=s.slice(s.indexOf('@implementation TIOOTAFlashGate{'),s.indexOf('BOOL TIOOTAFlashBuild(void){'));assert.ok(gateClass.length>2000);assert.doesNotMatch(gateClass,/TIOExperimentalOTAFeed|RequestStop|StartStopped|NSProcessInfo/);

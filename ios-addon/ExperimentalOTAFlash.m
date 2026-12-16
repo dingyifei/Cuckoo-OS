@@ -218,13 +218,17 @@ NSUInteger TIOOTASelectionGeneration(void){@synchronized(SelectionLock()){return
 NSDictionary *TIOOTASelectedPackage(void){return TIOOTAPackageAt(TIOOTASelectedPackageIndex());}
 @interface TIOOTAFlashGate()
 - (BOOL)selectPackage:(NSUInteger)index error:(NSError **)error;
-- (BOOL)revokeBeforeStart:(NSString *)reason;
+- (BOOL)revokeBeforeStart:(NSString *)reason kind:(NSString *)kind;
 - (void)expire:(NSTimeInterval)now;
+- (NSUInteger)grant;
+- (BOOL)allows:(NSData *)payload device:(NSString *)device uptime:(NSTimeInterval)now grant:(NSUInteger)grant;
 @end
 @implementation TIOOTAFlashGate{
     // The capture made at authorization (stage 1) from the package selected then: its members, manifest, name,
     // OtaVersion and ZIP size. Cleared only by a cancel, which is refused once a transfer has started.
     NSDictionary<NSString *,NSData *> *_files;NSArray *_manifest;NSString *_device,*_failure,*_package,*_otaVersion;
+    NSString *_revokedKind;   // "expired", "dropped", "again", "version" or "request": which page text goes with the reason below
+    NSUInteger _grants;   // how many authorizations there were
     NSString *_revoked;   // why an unused authorization ended by itself; kept until the next one, or the owner takes one back
     NSTimeInterval _deadline;NSUInteger _stage,_slices,_bytes,_zipBytes;BOOL _versionSent,_manifestSent;
 }
@@ -243,7 +247,7 @@ NSDictionary *TIOOTASelectedPackage(void){return TIOOTAPackageAt(TIOOTASelectedP
         id manifest=[NSJSONSerialization JSONObjectWithData:files[@"OtaFileInfo.json"] options:0 error:nil];
         if(![manifest isKindOfClass:NSArray.class]){Error(error,[NSString stringWithFormat:TIOText(@"ota.identity.payloadMismatch"),@"OtaFileInfo.json",TIOOTAPackageDisplayName(package)]);return NO;}
         _files=files;_manifest=manifest;_package=[package[@"name"] copy];_otaVersion=[package[@"otaVersion"] copy];_zipBytes=[package[@"zipBytes"] unsignedIntegerValue];
-        _device=[device copy];_deadline=now+900;_stage=1;_failure=_revoked=nil;return YES;
+        _device=[device copy];_deadline=now+900;_stage=1;_grants++;_failure=_revoked=_revokedKind=nil;return YES;
     }
 }
 // The one place the selection changes (TIOOTASelectPackage calls it on the app's gate). Under this gate's lock, so it
@@ -259,7 +263,12 @@ NSDictionary *TIOOTASelectedPackage(void){return TIOOTAPackageAt(TIOOTASelectedP
         return YES;
     }
 }
-- (BOOL)allows:(NSData *)payload device:(NSString *)device uptime:(NSTimeInterval)now{
+// The authorization that stands unused, by its number; 0 when there is none.
+- (NSUInteger)grant{@synchronized(self){return _stage==1?_grants:0;}}
+- (BOOL)allows:(NSData *)payload device:(NSString *)device uptime:(NSTimeInterval)now{@synchronized(self){return [self allows:payload device:device uptime:now grant:_grants];}}
+// grant: what -grant said before the caller's own checks. A start goes out only under that authorization, so one that was checked while nothing
+// was authorized, and then waited here while the files were read, is refused.
+- (BOOL)allows:(NSData *)payload device:(NSString *)device uptime:(NSTimeInterval)now grant:(NSUInteger)grant{
     @synchronized(self){
         NSDictionary *f=TIOOTAFrame(payload);NSUInteger t=[f[@"type"] unsignedIntegerValue];id j=f[@"json"];NSData *binary=f[@"binary"];
         BOOL dict=[j isKindOfClass:NSDictionary.class],empty=dict&&[j count]==0&&!binary.length;
@@ -276,7 +285,7 @@ NSDictionary *TIOOTASelectedPackage(void){return TIOOTAPackageAt(TIOOTASelectedP
         if(_stage==3||!isfinite(now)||now<0)return NO;
         [self expire:now];if(!_stage)return NO;
         BOOL ok=[device isEqual:_device];
-        if(t==4)ok=ok&&_stage==1&&dict&&[j count]==1&&Number(j[@"Mode"],&n)&&n==2&&!binary.length;
+        if(t==4)ok=ok&&_stage==1&&grant==_grants&&dict&&[j count]==1&&Number(j[@"Mode"],&n)&&n==2&&!binary.length;
         else if(t==5)ok=ok&&_stage==2&&dict&&_otaVersion.length&&[j isEqual:@{@"OtaVersion":_otaVersion}]&&!binary.length;
         else if(t==6)ok=ok&&_stage==2&&_versionSent&&[j isKindOfClass:NSArray.class]&&[j isEqual:_manifest]&&!binary.length;
         else if(t==7){
@@ -289,13 +298,13 @@ NSDictionary *TIOOTASelectedPackage(void){return TIOOTAPackageAt(TIOOTASelectedP
         if(t==4)_stage=2;if(t==5)_versionSent=YES;if(t==6)_manifestSent=YES;return YES;
     }
 }
-- (BOOL)cancel{@synchronized(self){if(_stage>=2)return NO;_stage=0;_files=nil;_manifest=nil;_device=nil;_package=nil;_otaVersion=nil;_zipBytes=0;_deadline=0;_revoked=nil;return YES;}}
+- (BOOL)cancel{@synchronized(self){if(_stage>=2)return NO;_stage=0;_files=nil;_manifest=nil;_device=nil;_package=nil;_otaVersion=nil;_zipBytes=0;_deadline=0;_revoked=_revokedKind=nil;return YES;}}
 // Ends an authorization that has not been used: stage 1 goes back to 0 with the reason as the failure. At any other stage nothing
 // changes and the answer is NO, so a running transfer goes on.
-- (BOOL)revokeBeforeStart:(NSString *)reason{@synchronized(self){if(_stage!=1||![self cancel])return NO;_failure=_revoked=[reason copy];return YES;}}
+- (BOOL)revokeBeforeStart:(NSString *)reason kind:(NSString *)kind{@synchronized(self){if(_stage!=1||![self cancel])return NO;_failure=_revoked=[reason copy];_revokedKind=[kind copy];return YES;}}
 // The 15 minutes are over and no start went out: the authorization ends with that as its reason.
-- (void)expire:(NSTimeInterval)now{@synchronized(self){if(_stage==1&&now>=_deadline)[self revokeBeforeStart:TIOText(@"ota.install.expired")];}}
-- (NSDictionary *)status{@synchronized(self){return @{@"stage":@(_stage),@"authorized":@(_stage==1||_stage==2),@"started":@(_stage>=2),@"package":_package?:@"",@"versionMatched":@(_versionSent),@"manifestMatched":@(_manifestSent),@"validatedSlices":@(_slices),@"validatedSliceBytes":@(_bytes),@"failure":_failure?:@"",@"revoked":_revoked?:@"",@"runtimeValidated":@NO};}}
+- (void)expire:(NSTimeInterval)now{@synchronized(self){if(_stage==1&&now>=_deadline)[self revokeBeforeStart:TIOText(@"ota.install.expired") kind:@"expired"];}}
+- (NSDictionary *)status{@synchronized(self){return @{@"stage":@(_stage),@"authorized":@(_stage==1||_stage==2),@"started":@(_stage>=2),@"package":_package?:@"",@"versionMatched":@(_versionSent),@"manifestMatched":@(_manifestSent),@"validatedSlices":@(_slices),@"validatedSliceBytes":@(_bytes),@"failure":_failure?:@"",@"revoked":_revoked?:@"",@"revokedKind":_revokedKind?:@"",@"runtimeValidated":@NO};}}
 @end
 BOOL TIOOTAFlashBuild(void){
 #if TARGET_OS_IPHONE && TIO_OTA_FLASH_ENABLED
@@ -310,13 +319,16 @@ BOOL TIOOTAFlashBuild(void){
     return NO;
 #endif
 }
-// The device and the reported OsVersion of the last accepted version read; cleared by a disconnect, unbind or unpair
-// call and by every new type-1 reply.
 // Goes on while the phone sleeps, so 15 minutes are 15 minutes.
 static NSTimeInterval Elapsed(void){return clock_gettime_nsec_np(CLOCK_MONOTONIC)/1e9;}
+// The device and the reported OsVersion of the last accepted version read; cleared by a disconnect, unbind or unpair
+// call and by every new type-1 reply.
 static TIOOTAFlashGate *Gate;static NSString *ObservedDevice,*ObservedVersion;static BOOL ObservedHere;   // read on this connection
 static NSString *ReportedVersion;   // the last reported version, accepted or not: for the page's words only (TIOOTAAlreadyRuns)
-static NSUInteger LinkChanges,GrantChanges;static BOOL GrantOfConnection;   // the last authorization is for the connection on which it was asked for, and the count below at that time
+static NSUInteger LinkChanges;   // how often a connection came or went
+// What the last authorization of a package newer than 1.0.6.11 rests on: the connection (the count above at that time), the glasses and the
+// version they reported. GrantOther: they have said something else since. GrantAsked: it also needed the installer reading.
+static BOOL GrantOfConnection,GrantOther,GrantAsked;static NSUInteger GrantChanges,GrantsDropped;static NSString *GrantDevice,*GrantVersion;
 BOOL TIOOTAAutoUpdateDisabled(NSDictionary *preferences){
     if(![preferences isKindOfClass:NSDictionary.class])return NO;
     NSUInteger found=0;
@@ -452,7 +464,7 @@ static BOOL Business9Call(id call){
 // A disconnect, unbind or unpair call forgets the version read and revokes a stage 1 grant.
 static void ObserveDisconnect(id method){
     if(![method isKindOfClass:NSString.class])return;
-    if([[method lowercaseString] containsString:@"disconnect"]||[[method lowercaseString] containsString:@"unbind"]||[[method lowercaseString] containsString:@"unpair"]){@synchronized(NSProcessInfo.processInfo){ObservedDevice=nil;ObservedVersion=nil;ReportedVersion=nil;}[Current() revokeBeforeStart:TIOText(@"ota.installer.dropped")];}
+    if([[method lowercaseString] containsString:@"disconnect"]||[[method lowercaseString] containsString:@"unbind"]||[[method lowercaseString] containsString:@"unpair"]){@synchronized(NSProcessInfo.processInfo){ObservedDevice=nil;ObservedVersion=nil;ReportedVersion=nil;}BOOL asked;@synchronized(NSProcessInfo.processInfo){asked=GrantAsked;}[Current() revokeBeforeStart:TIOText(asked?@"ota.installer.dropped":@"ota.version.dropped") kind:asked?@"dropped":@"version"];}
 }
 // The last refused business-9 frame, for a dry run on a new host (preparation-status.json,
 // flashGate.lastRefusedFrame): its type, the names of its JSON keys, the Mode (type 4), OtaSize (type 3)
@@ -486,23 +498,25 @@ void TIOOTAFlashNoteRefused(id call){@try{NoteRefused(call);}@catch(__unused id 
 static BOOL StartStopped(NSData *frame){
     if(GateStage()!=1||![TIOOTAFrame(frame)[@"type"] isEqual:@4])return NO;
     NSString *request=RequestStop(TIOExperimentalOTAFeedStatus(),NULL);
-    return request&&[Current() revokeBeforeStart:request];
+    return request&&[Current() revokeBeforeStart:request kind:@"request"];
 }
-// Takes back an unused authorization because the connection changed. The second time since launch the reason says to stop trying and send the log.
-static NSUInteger GrantsDropped;
-static BOOL DropGrant(void){
-    BOOL again;@synchronized(NSProcessInfo.processInfo){again=GrantsDropped>0;}
-    if(![Current() revokeBeforeStart:TIOText(again?@"ota.installer.droppedAgain":@"ota.installer.dropped")])return NO;
+typedef NS_ENUM(NSInteger,GrantEnd){GrantStands,GrantDropped,GrantContradicted};
+static GrantEnd GrantNow(void){@synchronized(NSProcessInfo.processInfo){return !GrantOfConnection?GrantStands:LinkChanges!=GrantChanges?GrantDropped:GrantOther?GrantContradicted:GrantStands;}}
+// Takes back an unused authorization that no longer rests on what it was given for. The text names the row that is to be done again: the installer
+// reading, or the version when no reading was needed. The second dropped connection since launch says to stop trying and send the log.
+static BOOL EndGrant(GrantEnd why){
+    BOOL again,asked;@synchronized(NSProcessInfo.processInfo){again=GrantsDropped>0;asked=GrantAsked;}
+    if(why==GrantStands)return NO;
+    if(why==GrantContradicted)return [Current() revokeBeforeStart:TIOText(@"ota.version.changed") kind:@"version"];
+    if(![Current() revokeBeforeStart:TIOText(again?@"ota.installer.droppedAgain":asked?@"ota.installer.dropped":@"ota.version.dropped") kind:again?@"again":asked?@"dropped":@"version"])return NO;
     @synchronized(NSProcessInfo.processInfo){GrantsDropped++;}
     return YES;
 }
-// The same for the connection: an authorization counts as given the moment the files are read, a little before TIOOTAFlashAuthorize looks
-// at the connection again. A start in between must not go out when the connection has changed.
-static BOOL StartOnOtherConnection(NSData *frame){
+// The same for what the authorization rests on: it counts as given the moment the files are read, a little before TIOOTAFlashAuthorize looks
+// again. A start in between must not go out when the connection or the reported version has changed.
+static BOOL StartOnOtherGround(NSData *frame){
     if(GateStage()!=1||![TIOOTAFrame(frame)[@"type"] isEqual:@4])return NO;
-    BOOL changed;@synchronized(NSProcessInfo.processInfo){changed=GrantOfConnection&&LinkChanges!=GrantChanges;}
-    if(changed)DropGrant();
-    return changed;
+    GrantEnd why=GrantNow();EndGrant(why);return why!=GrantStands;
 }
 BOOL TIOOTAFlashBlockCallSnapshot(id call,NSDictionary **teleprompter){
     if(teleprompter)*teleprompter=nil;
@@ -523,8 +537,9 @@ BOOL TIOOTAFlashBlockCallSnapshot(id call,NSDictionary **teleprompter){
         id data=args[@"payload"];if(![data isKindOfClass:NSData.class])data=Get(data,@"data");
         // A flash build that is not the full host: only the empty version query.
         if(!full)return !TIOOTAIsEmptyVersionQuery(data);
-        if(StartStopped(data)||StartOnOtherConnection(data))return YES;
-        return ![Current() allows:data device:args[@"deviceId"] uptime:Elapsed()];
+        NSUInteger grant=[Current() grant];   // before the checks: a start counts only for the authorization they looked at
+        if(StartStopped(data)||StartOnOtherGround(data))return YES;
+        return ![Current() allows:data device:args[@"deviceId"] uptime:Elapsed() grant:grant];
     }
     return FileCallBlock(method,args,teleprompter);
 }
@@ -535,12 +550,14 @@ void TIOOTAFlashObserveEvent(NSDictionary *event){
     NSDictionary *f=TIOOTAFrame(m[@"payload"]);id j=f[@"json"];
     // Every type-1 reply replaces the last read: it counts only when it names a version that at least one package
     // accepts and a confirmed last update. Authorization then checks that version against the selected package.
-    if([f[@"type"] isEqual:@1]){id said=[j isKindOfClass:NSDictionary.class]?j[@"OsVersion"]:nil;
-        @synchronized(NSProcessInfo.processInfo){ObservedDevice=nil;ObservedVersion=nil;ReportedVersion=[said isKindOfClass:NSString.class]?[[NSString alloc] initWithString:said]:nil;}}
-    if([f[@"type"] isEqual:@1]&&[j isKindOfClass:NSDictionary.class]&&AnyPackageAccepts(j[@"OsVersion"])&&[j[@"OtaValidationConfirmed"] isEqual:@YES]&&[m[@"deviceId"] isKindOfClass:NSString.class]){
-        NSString *version=[[NSString alloc] initWithString:j[@"OsVersion"]];
-        @synchronized(NSProcessInfo.processInfo){ObservedDevice=[m[@"deviceId"] copy];ObservedVersion=version;ObservedHere=YES;}
+    if(![f[@"type"] isEqual:@1])return;
+    BOOL dict=[j isKindOfClass:NSDictionary.class];NSString *said=dict&&[j[@"OsVersion"] isKindOfClass:NSString.class]?[[NSString alloc] initWithString:j[@"OsVersion"]]:nil;
+    BOOL counts=AnyPackageAccepts(said)&&[j[@"OtaValidationConfirmed"] isEqual:@YES]&&[m[@"deviceId"] isKindOfClass:NSString.class],other=NO;
+    @synchronized(NSProcessInfo.processInfo){
+        ObservedDevice=counts?[m[@"deviceId"] copy]:nil;ObservedVersion=counts?said:nil;ObservedHere=counts;ReportedVersion=said;
+        if(GrantOfConnection&&!(counts&&[ObservedDevice isEqual:GrantDevice]&&[said isEqual:GrantVersion]))GrantOther=other=YES;
     }
+    if(other)EndGrant(GrantContradicted);   // an unused authorization rests on what the glasses said; nothing once the transfer runs
 }
 void TIOOTAFlashObserveLink(NSDictionary *event){
     if(![event isKindOfClass:NSDictionary.class]||![@[@"bleStateChanged",@"mfiStateChanged"] containsObject:event[@"eventType"]])return;
@@ -553,7 +570,7 @@ void TIOOTAFlashObserveLink(NSDictionary *event){
     BOOL stands=![event[@"eventType"] isEqual:@"bleStateChanged"]||[event[@"newState"] isEqual:@"authSuccess"];
     if(stands&&[up isKindOfClass:NSNumber.class]&&[up boolValue])return;
     BOOL grant;@synchronized(NSProcessInfo.processInfo){LinkChanges++;ObservedHere=NO;grant=GrantOfConnection;}
-    if(grant)DropGrant();   // nothing once the transfer runs
+    if(grant)EndGrant(GrantDropped);   // nothing once the transfer runs
 }
 NSUInteger TIOOTAFlashLinkChanges(void){@synchronized(NSProcessInfo.processInfo){return LinkChanges;}}
 static NSString *(^InstallerCheck)(NSString *);
@@ -605,17 +622,19 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     NSString *host=TIOOTAReleaseHostName(info);
     if(!host||![TIOOTAReleaseHosts() containsObject:host]){Error(error,TIOText(@"ota.authorize.release"));return NO;}
     // Asked in the same step that authorizes, because the answer is only of this connection and ends with the authorization.
-    if(TIOOTAInstallerCheckNeeded(package,version)){
+    BOOL asked=TIOOTAInstallerCheckNeeded(package,version);
+    if(asked){
         NSString *(^check)(NSString *);@synchronized(NSProcessInfo.processInfo){check=InstallerCheck;}
         NSString *no=check&&NSThread.isMainThread?check(device):TIOText(@"ota.installer.notRead");
         if(no){Error(error,no);return NO;}
     }
     BOOL bound=![package[@"otaVersion"] isEqual:OldSystem];   // every package of a newer version
-    @synchronized(NSProcessInfo.processInfo){GrantOfConnection=bound;GrantChanges=changes;}
+    @synchronized(NSProcessInfo.processInfo){GrantOfConnection=bound;GrantAsked=asked;GrantChanges=changes;GrantDevice=device;GrantVersion=version;GrantOther=![ObservedDevice isEqual:device]||![ObservedVersion isEqual:version];}
     if(![Current() prepareDirectory:dir package:index device:device uptime:Elapsed() error:error])return NO;
-    // The files were read in between: a change of the connection meanwhile found nothing to take back.
-    if(bound&&TIOOTAFlashLinkChanges()!=changes){
-        DropGrant();NSDictionary *now=[Current() status];NSString *no=[now[@"revoked"] length]?now[@"revoked"]:TIOText(@"ota.installer.dropped");
+    // The files were read in between: a change of the connection or another version reply meanwhile found nothing to take back.
+    GrantEnd why=GrantNow();
+    if(why!=GrantStands){
+        EndGrant(why);NSDictionary *now=[Current() status];NSString *no=[now[@"revoked"] length]?now[@"revoked"]:TIOText(@"ota.installer.dropped");
         // A start that slipped in between goes on, so there the text must not say that nothing was installed.
         Error(error,[now[@"started"] boolValue]?TIOText(@"ota.package.locked"):no);return NO;
     }

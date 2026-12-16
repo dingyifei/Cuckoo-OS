@@ -1068,7 +1068,7 @@
 {"key":"ota.install.after","en":"When the glasses have reconnected, close RayNeo completely and open it again.","zh":"眼镜重新连接后，请彻底关闭 RayNeo 再重新打开。"}
 {"key":"ota.install.after.any","en":"When the glasses have restarted and reconnected, close RayNeo completely and open it again.","zh":"眼镜重启并重新连接后，请完全关闭 RayNeo，再重新打开。"}
 {"key":"ota.install.after.recorder","en":"When the glasses restart, leave RayNeo open until they have reconnected. Then close RayNeo completely, open it again and tap Refresh status once in Glasses runtime.","zh":"眼镜重启后，请保持 RayNeo 打开，直到眼镜重新连接。然后完全关闭并重新打开 RayNeo，并在“眼镜运行状态”中点按一次“刷新状态”。"}
-{"key":"ota.install.expired","en":"The 15 minutes are over. No install was started and nothing was sent to the glasses. You can authorize it again.","zh":"15 分钟已过。未开始安装，也未向眼镜发送任何内容。您可以重新授权。"}
+{"key":"ota.install.expired","en":"The 15 minutes are over. No install was started and nothing was sent to the glasses. To install, authorize again.","zh":"15 分钟已过。未开始安装，也未向眼镜发送任何内容。如需安装，请重新授权。"}
 {"key":"ota.install.again","en":"Not authorized yet. Tap Authorize install.","zh":"尚未重新授权。请点“授权安装”。"}
 {"key":"ota.install.authorize","en":"Authorize install","zh":"授权安装"}
 {"key":"ota.install.authorized","en":"Authorized · tap Start install in RayNeo","zh":"已授权 · 在 RayNeo 点开始安装"}
@@ -1120,6 +1120,8 @@
 {"key":"ota.title","en":"Glasses firmware","zh":"眼镜固件"}
 {"key":"ota.unavailable","en":"Firmware install isn't in this build.","zh":"此安装包不含固件安装功能。"}
 {"key":"ota.version.already","en":"These glasses already run %@. There is nothing to install.","zh":"眼镜已运行 %@，无需安装。"}
+{"key":"ota.version.changed","en":"The glasses now report something else about their firmware, so the authorization ended. Nothing was installed. Read the version again with Fix in the row above before you go on.","zh":"眼镜报告的固件信息已变化，授权已失效，未安装任何内容。请先点上方版本一行的“处理”重新读取版本，再继续。"}
+{"key":"ota.version.dropped","en":"The connection to the glasses changed, so the authorization ended. Nothing was installed this time. Keep the glasses near the phone and wait one minute. Then read the version again with Fix in the row above, and authorize again.","zh":"与眼镜的连接已变化，授权已失效，本次未安装任何内容。请将眼镜放在手机旁，等待一分钟，再点上方版本一行的“处理”重新读取版本，然后重新授权。"}
 {"key":"ota.version.stale","en":"Read it on the RayNeo firmware page","zh":"请在官方固件页读取"}
 {"key":"projectmanager · 只读查询","en":"projectmanager · Read-only query"}
 {"key":"subtitle-hud-v1.1\n%@ · %@\n预览样本：%@ 退出格式：%@\n已发%lu段 · 字幕音频消息%lu\n建立起计时%ld秒（不是镜片亮屏计时）","en":"subtitle-hud-v1.1\n%@ · %@\nPreview sample: %@ Exit format: %@\nSent %lu segments · Caption audio messages %lu\nSession age %ld sec (not glasses screen-on time)"}
