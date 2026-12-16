@@ -233,7 +233,7 @@ These TMG12 limits still apply:
 For the owner, with C39. Items 1 to 6 with the C39 wire log recording (Cuckoo › Settings › Developer › Wire log), item 7 with it off. If a step restarts or freezes the glasses, stop and see [Going back](../ios-addon/OTA.md#going-back).
 
 1. **C39 first, with TMG25 still on the glasses.** Glasses runtime and Flash copy open without an error, and Music works. Flash copy says "Needs newer firmware" and Recovery backup says "Cannot tell".
-2. **Flash TMG26 from C39.** After the flash, leave the glasses alone until the phone has reconnected. Do not restart them, power them off or put them in the case before that. If they are still without Bluetooth after 5 minutes, restart them once; that start rolls back to the previous build. If the phone has not reconnected within another 5 minutes, stop, export the wire log and tell the developer.
+2. **Flash TMG26 from C39.** After the flash, follow [rule 2](../ios-addon/OTA.md#rule-2-after-every-flash) of the flash guide. To restart the glasses, only [rule 1](../ios-addon/OTA.md#rule-1-restarting-the-glasses-with-the-knob).
 3. **The right build.** Glasses runtime shows the build identity that starts with `c01c0490`, and no Bluetooth line. If it says "Running on the spare Bluetooth file", stop and tell the developer.
 4. **The backup, first look.** Leave the glasses connected for more than 5 minutes, then refresh. Recovery backup says "Backup looks complete". If not, write down the verdict and the reason.
 5. **What TMG25 did still works:** the board, music with the keys and the phone's buttons, a notification card, the lock, the charge limit and Do Not Disturb.
