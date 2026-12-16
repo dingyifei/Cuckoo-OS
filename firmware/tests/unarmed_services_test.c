@@ -453,7 +453,7 @@ static void live_case(enum Shape shape){
 /* render draws the track row (title, " · ", artist) as one line of its 412 px label: a wrapped second line showed a 1 px strip
  * under the row in turbo-px16. Opened by the phone on an armed menu with a 31 hanzi title and a 20 hanzi artist (157 bytes,
  * about 800 px), drawn again by the page's timer once the control hint has gone; the text the track label (the third label
- * enter makes, TM_TRACK) last got must be one row that fits at turbo-px16's real widths (ASCII 8, other 16) and ends in the
+ * enter makes, TM_LABEL_TRACK) last got must be one row that fits at turbo-px16's real widths (ASCII 8, other 16) and ends in the
  * ellipsis. */
 static void track_row_case(void){
   reset(SMASHED,false);m8_tail_at(menu)->canary^=1u;assert(m8_tail(menu));   /* armed again: the armed life */
@@ -554,6 +554,35 @@ static void feedback_case(void){
   label_distinct=false;tm_slot_destroy(NULL);
 }
 
+/* ---- what the armed music page tells the phone -------------------------------------------------------------------------- */
+/* Each gesture's record is read as the phone gets it: the 32 bytes of TMA1, byte 5 the event. The numbers are the wire's
+ * (music.h TMEvent, ios-addon/music.h), written out so that no name in the service can stand for another value here: a label
+ * macro called TM_NEXT (1) once hid the event of that name (4), and a forward wheel step went out as 1, "resume". The lens
+ * showed Next, which is all feedback_case looks at, and the song stayed. */
+static unsigned events_wrong;static uint32_t event_request;
+static uint32_t record(uint8_t r[32]){   /* the page's timer sends one record: its request id */
+  const unsigned replies=n.replies;run_timers();
+  assert(n.replies==replies+1&&reply_data(r,32)==32&&!memcmp(r,"TMA1",4)&&r[4]==1&&r[6]==TM_OK);
+  return r[20]|(uint32_t)r[21]<<8|(uint32_t)r[22]<<16|(uint32_t)r[23]<<24;}
+static void sends(const char *gesture,unsigned want){
+  uint8_t r[32];const uint32_t request=record(r);assert(request!=event_request);event_request=request;   /* a new request, not the last one again */
+  if(r[5]!=want){events_wrong++;fprintf(stderr,"music event: %s sent %u, want %u\n",gesture,r[5],want);}
+}
+static void event_case(void){
+  reset(SMASHED,false);m8_tail_at(menu)->canary^=1u;assert(m8_tail(menu));   /* armed again: the armed life */
+  uint32_t seq=1;events_wrong=0;event_request=0;HostEvent press=key(TIO_STOCK_KEY_CONFIRM);
+  assert(tm_slot_open(&stale_music));sends("opening the page from the menu",1);
+  clock_ms+=1000;dispatch_ok(music_state(TM_OPEN,seq++,true));
+  tm_slot_wheel(&stale_music,400);sends("a forward wheel step",4);
+  clock_ms+=1000;{uint8_t r[32];assert(record(r)==event_request);}   /* not acknowledged: sent again as the same request, which the phone drops */
+  clock_ms+=1000;tm_slot_wheel(&stale_music,-400);sends("a backward wheel step",5);
+  clock_ms+=1000;assert(tm_handle_event(&press));sends("a press while the song plays",3);
+  clock_ms+=1000;dispatch_ok(music_state(TM_CLOCK,seq++,false));assert(tm_handle_event(&press));sends("a press while the song is paused",2);
+  const unsigned off=n.force_off;clock_ms+=30100;run_timers();assert(n.force_off==off+1);   /* no contact for 30 s: asleep */
+  clock_ms+=1000;assert(tm_handle_event(&press));sends("the press that wakes the page",1);
+  assert(!events_wrong);
+}
+
 int main(void){
   unsigned runs=0;
   /* SMASHED first: there a skipped canary check finds live slots and fails an assertion; in FILL it would follow the fill
@@ -566,6 +595,7 @@ int main(void){
   live_case(LIVE_MUSIC);live_case(LIVE_CAMERA);runs+=2;
   track_row_case();
   feedback_case();
+  event_case();
   reset(FILL,false);
   printf("PASS unarmed services: app, camera, focus and music on %u unarmed menus (fill intact or canary smashed with stale slots, "
          "menu held or made by stock, and canary smashed under an open music or camera page): menu and stale slots byte-identical, "
@@ -574,6 +604,7 @@ int main(void){
          "focus start/peek accepted with no page; only the app and focus singletons allocate, once; "
          "the armed music page draws a wrapping track as one row that fits its label; "
          "TMG25 feedback on the armed page: a lens press, a wheel step, a phone command and a CLOCK flip show their glyph and word for 1000 ms, "
-         "the press's own CLOCK is not shown again, also after a skip in between, nothing when asleep, on the wake press (nor what showed at the sleep), on back or on the waiting card, never a wake\n",runs);
+         "the press's own CLOCK is not shown again, also after a skip in between, nothing when asleep, on the wake press (nor what showed at the sleep), on back or on the waiting card, never a wake; "
+         "the armed music page sends the phone event 4 for a forward wheel step, 5 for a backward one, 3 or 2 for a press, 1 for opening and for the wake press\n",runs);
   return 0;
 }

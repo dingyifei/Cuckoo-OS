@@ -13,10 +13,12 @@
 #include <string.h>
 #include "../focus-v1/focus_service.h"
 #define TM_MESSAGE 0x544d5531u
-#define TM_CURRENT 0u
-#define TM_NEXT 1u
-#define TM_TRACK 2u
-#define TM_CURRENT16 3u   /* the current lyric's other font: one label per font, only the fitted one is shown */
+/* The page's labels, by index. Never a bare TM_ name: the index TM_NEXT (1) hid music.h's event TM_NEXT (4) from the code below, and a
+ * forward wheel step went out as TM_RESUME. */
+#define TM_LABEL_CURRENT 0u
+#define TM_LABEL_NEXT 1u
+#define TM_LABEL_TRACK 2u
+#define TM_LABEL_CURRENT16 3u   /* the current lyric's other font: one label per font, only the fitted one is shown */
 #define TM_LABELS 4u
 typedef struct {
  _Alignas(64) uint8_t pixels[TM_ART*TM_ART];
@@ -76,7 +78,7 @@ static void feedback(Control *c,unsigned kind){if(feedback_ok(c))tm_fb_show(&c->
 static void close_view(Control *c,bool notify){if(!c)return;release(c);c->music.active=c->music.awake=false;c->waiting=false;if(c->root)c->closing=true;if(notify)request(c,TM_VIEW_CLOSED);}
 static void deleted(void *e){Control *c=stream_event_user(e);if(!c)return;c->root=NULL;c->canvas=NULL;for(unsigned i=0;i<TM_LABELS;i++)c->labels[i]=NULL;close_view(c,false);c->closing=false;}
 static void copy_text(char *out,size_t cap,const char *text){size_t n=strlen(text);if(n>=cap)n=cap-1;memcpy(out,text,n);out[n]=0;}
-/* The page's 16 px rows (band M's next lyric, band T's track and hint, and the current lyric's last fit step, TM_CURRENT16) are made at
+/* The page's 16 px rows (band M's next lyric, band T's track and hint, and the current lyric's last fit step, TM_LABEL_CURRENT16) are made at
  * TIO_FONT_MIN, stock's 16 px font. On a boot whose board guard is on the page also gets turbo-px16: the card's font, made here when no card
  * has made it yet this boot (LVGL thread, after the guard's decision, never at boot) and kept for the rest of the boot, so the labels never
  * point at freed memory. Guard off, tripped or not decided yet, or no card font (no lock state, heap out): every row keeps stock's 16 px
@@ -84,7 +86,7 @@ static void copy_text(char *out,size_t cap,const char *text){size_t n=strlen(tex
 #define TM_ROW_NEXT 1u
 #define TM_ROW_TRACK 2u
 #define TM_ROW_CUR16 4u
-static void *row_label(Control *c,unsigned row){return c->labels[row==TM_ROW_NEXT?TM_NEXT:row==TM_ROW_TRACK?TM_TRACK:TM_CURRENT16];}
+static void *row_label(Control *c,unsigned row){return c->labels[row==TM_ROW_NEXT?TM_LABEL_NEXT:row==TM_ROW_TRACK?TM_LABEL_TRACK:TM_LABEL_CURRENT16];}
 /* A row's font is written only when its choice changes (rows_px16 holds the choice of the three rows), never on a frame that keeps it. */
 static void row_font(Control *c,unsigned row,bool px16){
  if(((c->rows_px16&row)!=0)==px16)return;
@@ -134,16 +136,16 @@ static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root
   if(fit.font==TIO_FONT_MIN)row_font(c,TM_ROW_CUR16,text_px16(f->current));}
  /* The current lyric is never truncated (LyricStack): the label of the fitted font takes the box, bottom-aligned on band B, growing up into
   * band M past two lines; the others are hidden and emptied. The next lyric's row is hidden whenever the lyric needs more than two lines. */
- {static const unsigned cur_label[TM_CUR_SLOTS]={TM_CURRENT,TM_CURRENT16};const unsigned on=tm_cur_slot(fit.font);
+ {static const unsigned cur_label[TM_CUR_SLOTS]={TM_LABEL_CURRENT,TM_LABEL_CURRENT16};const unsigned on=tm_cur_slot(fit.font);
   const TIORect r=fit.font==TIO_FONT_MIN?tm_cur_rect_lines(fit.lines,cur16_line(c)):tm_cur_rect_for(&fit);   /* the 16 px step at its font's real line height */
   /* Visibility is only written when the fit changes (this runs every 33 ms); hidden labels get an empty text so they never point at a retired frame. */
   if(!c->shown_ok||c->shown_slot!=on||c->shown_next!=fit.next){
    for(unsigned i=0;i<TM_CUR_SLOTS;i++){void *l=c->labels[cur_label[i]];if(i!=on)c->api.text_static(NULL,l,"");c->api.visible(NULL,l,i==on);}
-   if(!fit.next)c->api.text_static(NULL,c->labels[TM_NEXT],"");c->api.visible(NULL,c->labels[TM_NEXT],fit.next);
+   if(!fit.next)c->api.text_static(NULL,c->labels[TM_LABEL_NEXT],"");c->api.visible(NULL,c->labels[TM_LABEL_NEXT],fit.next);
    c->shown_slot=(uint8_t)on;c->shown_next=fit.next;c->shown_ok=true;}
   c->api.place(NULL,c->labels[cur_label[on]],r.x,r.y,r.w,r.h);c->api.text_static(NULL,c->labels[cur_label[on]],f->current);}
- if(fit.next)c->api.text_static(NULL,c->labels[TM_NEXT],f->next);c->api.text_static(NULL,c->labels[TM_TRACK],f->track);
- if(c->api.color&&color!=c->track_color){c->api.color(NULL,c->labels[TM_TRACK],color);c->track_color=color;}
+ if(fit.next)c->api.text_static(NULL,c->labels[TM_LABEL_NEXT],f->next);c->api.text_static(NULL,c->labels[TM_LABEL_TRACK],f->track);
+ if(c->api.color&&color!=c->track_color){c->api.color(NULL,c->labels[TM_LABEL_TRACK],color);c->track_color=color;}
  c->front=1-c->front;c->last_frame=now;return true;
 }
 static bool enter(Control *c){if(!owns(c)||!paired()||c->closing)return false;
