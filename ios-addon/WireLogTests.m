@@ -1422,6 +1422,104 @@ static void TestFirmwarePieces(void) {
     assert(![all containsString:@"1,8,15,22"]);
 }
 
+// The same for forms the app isn't known to use: the id beside the bytes, above them, in another branch, as text or under
+// another spelling, or no id at all; the bytes under any name, in lists, in an error, as numbers or as text. In none of the
+// records may the made-up file bytes stand, not even the first 32. Fails with the rule that looked only at the id's own map.
+static void TestFirmwareUnknownForms(void) {
+    NSData *file = Bytes300(), *piece = UpdateFrame(7, @"{\"Name\":\"made-up.bin\",\"Start\":51200,\"Size\":300}", file);
+    NSMutableData *cut = [[piece subdataWithRange:NSMakeRange(0, piece.length - 1)] mutableCopy];
+    NSString *b64 = [file base64EncodedStringWithOptions:0];
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    NSUInteger records = 0;
+    for (id bytes in @[piece, cut, Typed(piece), file, Numbers(file), b64, HexOf(file)]) {
+        for (NSDictionary *form in @[
+            @{@"eventType": @"sent", @"payload": bytes, @"message": @{@"businessId": @9}},          // the id in another branch
+            @{@"businessId": @9, @"message": @{@"parts": @[@{@"chunk": bytes}]}},                    // the id above, another name, in a list
+            @{@"businessId": @"9", @"payload": bytes}, @{@"business_id": @265, @"blob": bytes},      // as text; another spelling
+            @{@"list": @[@{@"businessId": @22, @"payload": @"text"}, @{@"businessId": @9, @"x": @[bytes]}]}]) {
+            if ([bytes isKindOfClass:FlutterStandardTypedData.class]) {                              // typed data only goes through the bridge
+                FlutterMethodCall *c = [FlutterMethodCall new]; c.method = @"rayneonet_sendMessage"; c.arguments = form;
+                TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", c, nil);
+            } else TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(form));
+            records++;
+        }
+    }
+    // No id anywhere: what reads as a named piece is one, and in full or not, nothing long is written on the protocol fields.
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"payload": piece, @"message": @{@"blob": piece}}));
+    // An error on an update call, and a reply on a channel without the bridge.
+    FlutterError *error = [FlutterError new]; error.code = @"send"; error.message = b64; error.details = @{@"frame": Typed(piece)};
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", ({ FlutterMethodCall *c = Send(@"x"); c.arguments = @{@"businessId": @9}; c; }), ^(__unused id v) {}))(error);
+    ((void (^)(NSData *, id))TIOWireLogWrapHandler(@"com.rayneo/other", ^(__unused NSData *m, void (^reply)(NSData *)) { reply(Envelope(@{@"data": piece})); }))(MethodCall(@"rayneonet_sendMessage", @{@"businessId": @9}), ^(__unused NSData *d) {});
+    records += 5;
+    NSUInteger firstKept = records;
+    // Not firmware, so written as before: another message in full, though it has the same form, and a path and a short list in an update.
+    NSMutableData *longFrame = [NSMutableData dataWithLength:2000]; memset(longFrame.mutableBytes, 0xfe, 2000);
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"message": @{@"businessId": @22, @"payload": longFrame}}));
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"payload": longFrame}));
+    NSString *path = @"/Documents/01234567-89AB-CDEF-0123-456789ABCDEF/rayneonet/receive/firmware/update";
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"businessId": @9, @"path": path, @"list": @[@1, @2, @3]}));
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == firstKept + 3);
+    assert(IsFull(r[firstKept][@"value"][@"message"][@"payload"], longFrame) && IsHead(r[firstKept + 1][@"value"][@"payload"], longFrame));
+    assert([r[firstKept + 2][@"value"][@"path"] isEqualToString:path] && [r[firstKept + 2][@"value"][@"list"] isEqual:(@[@1, @2, @3])]);
+    NSDictionary *unknown = r[35][@"value"];
+    for (NSDictionary *b in @[unknown[@"payload"], unknown[@"message"][@"blob"], r[37][@"value"][@"$error"][@"details"][@"frame"]])
+        assert([b[@"name"] isEqualToString:@"made-up.bin"] && [b[@"start"] isEqual:@51200] && [b[@"sha256"] isEqualToString:SHA(file)]);
+    NSString *all = AllText(), *hex = HexOf(file);
+    for (NSUInteger i = 0; i + 8 <= file.length; i += 8) assert(![all containsString:[hex substringWithRange:NSMakeRange(2 * i, 16)]]);
+    for (NSUInteger i = 0; i + 12 <= b64.length; i += 12) assert(![all containsString:[b64 substringWithRange:NSMakeRange(i, 12)]]);
+    assert(![all containsString:@"1,8,15,22"]);
+}
+
+// A lock record that sets a PIN, or one nobody can read, sent or answered as an update message: no hex, no checksum and no
+// digest of it on any path, whoever made the call. A digest is enough to try all 10,000 PINs.
+static void TestLockInUpdate(void) {
+    TLKCommand q = {.request = 0x01020304, .token = 0x0a0b0c0d, .client = 0x11121314, .op = TLK_OP_SET_PIN};
+    memcpy(q.pin, (const uint8_t[4]){7, 3, 9, 1}, 4);   // made up
+    NSData *wire = LockWire(q); NSMutableData *broken = [wire mutableCopy]; ((uint8_t *)broken.mutableBytes)[73] ^= 1;
+    NSString *json = @"{\"Name\":\"made-up.bin\",\"Start\":0}";
+    NSMutableArray<NSData *> *secret = [NSMutableArray new];
+    for (NSData *d in @[wire, broken]) {
+        NSMutableData *cut = [UpdateFrame(7, json, d) mutableCopy]; AppendVar(cut, 56); AppendVar(cut, 1);   // a field nobody knows
+        [secret addObjectsFromArray:@[d, UpdateFrame(7, json, d), cut]];
+    }
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    void (^stock)(id) = ^(__unused id v) {}; StockBlock = stock;
+    NSUInteger records = 0, firstPiece = NSNotFound;
+    for (NSData *d in secret) for (id business in @[@9, @15, @"9", NSNull.null]) for (id payload in @[d, Typed(d), Numbers(d), [d base64EncodedStringWithOptions:0]]) {
+        // Base64 of a longer frame is known by its text only in an update: in another message the record can sit at any offset.
+        if ([payload isKindOfClass:NSString.class] && d != wire && d != broken && ![[business description] isEqualToString:@"9"]) continue;
+        if (firstPiece == NSNotFound && d == secret[1]) firstPiece = records;
+        FlutterMethodCall *c = Send(payload); c.arguments = @{@"businessId": business, @"payload": payload, @"other": payload};
+        for (id reply in @[(id)stock, (id)^(__unused id v) {}]) {
+            id w = TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", c, reply);
+            TIOWireLogBridgeForwarded(w, c);
+            ((void (^)(id))w)(@{@"data": payload, @"echo": payload});
+            records += 3;
+        }
+        TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", c, nil); records++;
+        if ([payload isKindOfClass:NSData.class]) { TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"payload": payload, @"message": @{@"businessId": business, @"payload": payload}})); records++; }
+    }
+    StockBlock = nil;
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == records);
+    NSMutableSet *origins = [NSMutableSet new]; for (NSDictionary *one in r) if (one[@"origin"]) [origins addObject:one[@"origin"]];
+    assert([origins isEqual:([NSSet setWithArray:@[@"rayneo", @"cuckoo", @"unknown"]])]);
+    // A readable piece keeps its name and start; only the digest is missing.
+    NSDictionary *piece = r[firstPiece][@"arguments"][@"payload"];
+    assert([piece[@"name"] isEqualToString:@"made-up.bin"] && [piece[@"start"] isEqual:@0] && [piece[@"$lockRecord"] isEqualToString:@"unreadable"] && !piece[@"sha256"]);
+    NSString *all = AllText(); int failures = 0;
+    for (NSData *d in secret) {
+        NSString *hex = HexOf(d), *b64 = [d base64EncodedStringWithOptions:0];
+        if ([all containsString:SHA(d)]) { fprintf(stderr, "digest of a lock record\n"); failures++; }
+        for (NSUInteger i = 0; i + 16 <= hex.length; i += 2) if ([all rangeOfString:[hex substringWithRange:NSMakeRange(i, 16)] options:NSCaseInsensitiveSearch].location != NSNotFound) { fprintf(stderr, "bytes of a lock record at %lu\n", (unsigned long)i / 2); failures++; break; }
+        for (NSUInteger i = 0; i + 12 <= b64.length; i += 4) if ([all containsString:[b64 substringWithRange:NSMakeRange(i, 12)]]) { fprintf(stderr, "Base64 of a lock record at %lu\n", (unsigned long)i); failures++; break; }
+    }
+    NSString *text = [[NSString alloc] initWithData:wire encoding:NSUTF8StringEncoding];
+    for (NSString *part in @[[text substringFromIndex:66], [text substringWithRange:NSMakeRange(50, 16)]]) if ([all rangeOfString:part options:NSCaseInsensitiveSearch].location != NSNotFound) { fprintf(stderr, "text of a lock record\n"); failures++; }
+    if (failures) { fprintf(stderr, "lock record in an update: %d faults\n", failures); abort(); }
+}
+
 // RayNeo AI's device snapshot names the glasses by a plain "id" (specs: the fourteen RNDevice fields; the values here are
 // the spec's synthetic snapshot D, not a real device). It is hidden wherever the snapshot travels, with or without the
 // other fields around it: the key rule hides every key that is just "id". This fails without that rule.
@@ -1471,6 +1569,8 @@ int main(void) {
         TestFreeTextSeparators();
         TestCertificateAnswer();
         TestFirmwarePieces();
+        TestFirmwareUnknownForms();
+        TestLockInUpdate();
         TestAppIdentity();
         TestAppIdentityFreeText();
         TestAppIdentityShape();
