@@ -168,7 +168,7 @@ int main(int argc,char **argv){@autoreleasepool{
  Searches=[NSMutableArray new];
  SourceLyrics *lyrics=[[SourceLyrics alloc]initWithHTTP:^(NSURLRequest *req,TMHTTPDone done){
   [Searches addObject:req.URL];
-  NSData *body=[NSJSONSerialization dataWithJSONObject:@[@{@"syncedLyrics":@"[00:01]title only",@"duration":@200}] options:0 error:nil];
+  NSData *body=[NSJSONSerialization dataWithJSONObject:@[@{@"trackName":@"Title only",@"syncedLyrics":@"[00:01]title only",@"duration":@200}] options:0 error:nil];
   done(body,[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:SearchStatus HTTPVersion:nil headerFields:nil],nil);
  }];
  method_setImplementation(class_getClassMethod(TMLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return lyrics;}));
@@ -269,10 +269,10 @@ int main(int argc,char **argv){@autoreleasepool{
  was=Opens;Publish(@"Paused phone",195000,0,NO);BOOL pausedGlasses=player.glassesSource&&!player.playing&&Opens==was+1;
  printf("T3 idle card %d, a paused glasses song takes the page %d\n",neutral,pausedGlasses);
  assert(neutral&&pausedGlasses);
- // T6: a missing or empty title empties the page. An empty artist still looks up a real title.
+ // T6: a missing or empty title empties the page. An empty artist still looks up a real title while the length is known.
  Now=nil;[player refreshNow];BOOL gone=!player.song&&!player.glassesSource;
  Publish(@"",1500,0,YES);BOOL noTitle=!player.song;
- SearchStatus=429;Now=@{@"title":@"Title only",@"artist":@"",@"album":@"",@"playing":@YES,@"progress_ms":@0,@"duration_ms":@0,@"rate":@1};
+ SearchStatus=429;Now=@{@"title":@"Title only",@"artist":@"",@"album":@"",@"playing":@YES,@"progress_ms":@0,@"duration_ms":@200000,@"rate":@1};
  [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
  NSUInteger firstSearches=Searches.count;SearchStatus=200;
  OwnerTime+=19;[player refreshNow];Spin(.2);BOOL waitedToRetry=Searches.count==firstSearches;
