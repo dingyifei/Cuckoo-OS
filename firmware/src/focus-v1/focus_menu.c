@@ -82,6 +82,12 @@ static void icon(uint8_t *out,unsigned index,unsigned weight,unsigned fade,unsig
   out[(y+pad)*canvas+x+pad]=(uint8_t)(g*17*gain/255);
  }
 }
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+/* Stock's own tile: its shrunk picture at the brightness of the focus. Same gain as icon(), but it doesn't grow with the focus. */
+static void stock_icon(uint8_t *out,const uint8_t *levels,unsigned size,unsigned gain){
+ for(unsigned n=0;n<size*size;n++)out[n]=(uint8_t)(levels[n]*gain/255);
+}
+#endif
 static void dots(uint8_t *out,unsigned pages,unsigned page){
  memset(out,0,FM_PAGER_W*FM_PAGER_H);unsigned total=FM_DOT_ACTIVE+(pages-1)*(FM_DOT+FM_DOT_GAP);if(!pages||total>FM_PAGER_W)return;
  unsigned at=(FM_PAGER_W-total)/2;
@@ -192,15 +198,19 @@ static void render_grid(FMView *v,uint32_t now){
   unsigned id=show?v->tiles.id[index]:FM_LIST_STOCK;bool module=show&&id!=FM_LIST_STOCK;
   bool dot=module&&(v->live_mask>>id&1);v->api.visible(v->api.ctx,v->dots[i],dot);
   if(dot)v->api.place(v->api.ctx,v->dots[i],center(i)+(int)size/2+FM_STATE_GAP+offset,state_top(v,i),FM_STATE_W,FM_STATE_H);
-  v->api.visible(v->api.ctx,v->icons[i],module);v->api.visible(v->api.ctx,v->labels[i],show&&named&&i!=cell);
+  v->api.visible(v->api.ctx,v->labels[i],show&&named&&i!=cell);
   const void *src=show&&!module?v->grid->source(v->menu,index):NULL;void *image=v->images[i];
-  if(src!=v->sources[i]){v->grid->set_src(image,src);v->sources[i]=src;}
+  if(src!=v->sources[i]||(src&&size!=v->levels_size[i])){
+   const void *bound=v->grey[i]?NULL:v->sources[i];v->grey[i]=src&&v->grid->grey(src,size,v->levels[i]);
+   if((v->grey[i]?NULL:src)!=bound)v->grid->set_src(image,v->grey[i]?NULL:src);
+   v->sources[i]=src;v->levels_size[i]=(uint8_t)size;}
+  bool grey=src&&v->grey[i];v->api.visible(v->api.ctx,v->icons[i],module||grey);
   unsigned w=0,h=0,gain=(FM_LEVEL(TIO_LENS_MID)+(255-FM_LEVEL(TIO_LENS_MID))*v->weights[i]/256)*fade/256;
-  bool pictured=src&&v->grid->fit(image,src,size,gain,&w,&h);
+  bool pictured=src&&!grey&&v->grid->fit(image,src,size,gain,&w,&h);
   if(pictured){unsigned scale=size*256/(w>h?w:h);
    v->api.place(v->api.ctx,image,center(i)+offset-(int)(w*scale/256)/2,top(v,i)+((int)size-(int)(h*scale/256))/2,w,h);}
   v->api.visible(v->api.ctx,image,pictured);if(!show)continue;
-  if(module){icon(v->pixels[bank][i],id,v->weights[i],fade,size);
+  if(module||grey){if(module)icon(v->pixels[bank][i],id,v->weights[i],fade,size);else stock_icon(v->pixels[bank][i],v->levels[i],size,gain);
    v->api.place(v->api.ctx,v->icons[i],center(i)-(int)size/2+offset,top(v,i),size,size);
    v->api.buffer(v->api.ctx,v->icons[i],v->pixels[bank][i],size,size);}
 #else

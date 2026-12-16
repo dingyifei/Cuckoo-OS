@@ -7,6 +7,7 @@
 #include "../menu-grid-v2/tile_native.h"
 #include "focus_service.h"
 #include "tile_state.h"
+#include "tile_picture.h"
 #include "nav_title.h"
 #include "../navigation-runtime-v1/nav_lvgl.h"
 #include "../navigation-runtime-v1/menu9.h"
@@ -54,13 +55,14 @@ static const FMListLayout layout={TIO_STOCK_MENU_RECORDS,TIO_STOCK_MENU_PLUGINS,
 static void *tile_field(void *app,unsigned i,unsigned off){return ptr((uint8_t *)ptr(app,TIO_STOCK_MENU_TILE_BEGIN)+i*TIO_STOCK_MENU_TILE_BYTES,off);}
 static const char *item_label(void *app,unsigned i){return tio_lv_label_get_text(tile_field(app,i,TIO_STOCK_MENU_TILE_LABEL));}
 static const void *item_src(void *app,unsigned i){void *im=tile_field(app,i,TIO_STOCK_MENU_TILE_IMAGE);return im?tio_lv_image_get_src(im):NULL;}
+/* A picture that tile_picture.h doesn't take (a plug-in's icon, which is a file): the image cell shows stock's own source, scaled. */
 static bool fit_image(void *im,const void *src,unsigned side,unsigned gain,unsigned *w,unsigned *h){
  _Alignas(4) uint8_t header[TIO_STOCK_IMAGE_INFO_BYTES]={0};if(tio_lv_image_decoder_get_info(src,header)!=1)return false;
  uint16_t width,height;memcpy(&width,header+TIO_STOCK_IMAGE_INFO_W,2);memcpy(&height,header+TIO_STOCK_IMAGE_INFO_H,2);
  if(!width||!height)return false;*w=width;*h=height;tio_lv_image_set_pivot(im,0,0);
  tio_lv_image_set_scale(im,side*256/(width>height?width:height));menu_opa(im,(uint8_t)gain,0);return true;
 }
-static const FMGridOps grid_ops={item_label,item_src,tio_lv_image_create_ex,tio_lv_image_set_src,fit_image};
+static const FMGridOps grid_ops={item_label,item_src,tio_lv_image_create_ex,tio_lv_image_set_src,fm_tile_picture,fit_image};
 void fm_list_changing(void *app){TNNavSlot *s=slot(app);FMControl *c=s?s->quad:NULL;if(c){fm_view_detach(&c->view);c->selection=-1;}}
 #else
 /* 1.0.6.11, unchanged: every tile has a fixed row and is matched by construction. */

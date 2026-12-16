@@ -36,7 +36,8 @@ static void *label(void *p,void *parent,unsigned font){assert(font==16||font==18
 static void place(void *p,void *o,int x,int y,int w,int h){(void)p;(void)o;assert(x>=0&&y>=0&&x+w<=540&&y+h<=220);}
 #endif
 /* TMG9: the stock draw buffer rounds the pointer up to 64 (align_pointer_cb at 0x104a81b1), so a canvas buffer that is not 64 byte aligned is drawn from the next boundary. */
-static void buffer(void *p,void *o,const uint8_t *b,unsigned w,unsigned h){(void)p;(void)o;assert(b&&w&&h);if(((uintptr_t)b&63)!=0){fprintf(stderr,"UNALIGNED canvas buffer w=%u h=%u mod64=%u\n",w,h,(unsigned)((uintptr_t)b&63));abort();}}
+static const uint8_t *canvas_px[4096];   /* the buffer each canvas shows */
+static void buffer(void *p,void *o,const uint8_t *b,unsigned w,unsigned h){(void)p;assert(b&&w&&h&&(uintptr_t)o<4096);canvas_px[(uintptr_t)o]=b;if(((uintptr_t)b&63)!=0){fprintf(stderr,"UNALIGNED canvas buffer w=%u h=%u mod64=%u\n",w,h,(unsigned)((uintptr_t)b&63));abort();}}
 #if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 static void text(void *p,void *o,const char *s){(void)p;texts[(uintptr_t)o]=s;}
 static void visible(void *p,void *o,bool b){(void)p;shown[(uintptr_t)o]=b;}
@@ -198,6 +199,7 @@ int main(void){
  * tile_config.c are the real objects. stock_words_host.h widens every target word of those stock objects to a host word. */
 #include "menu-grid-v2/menu_config.h"
 #include "stock_words_host.h"
+#include "menu8-renderer.h"
 typedef struct {void *quad,*music,*focus,*camera;} TNNavSlot;
 static TNNavSlot nav;static int music_slot,focus_slot,camera_slot;
 enum {MAX_TILES=72,IDS=4096};
@@ -212,7 +214,9 @@ static void put32(void *base,unsigned off,uint32_t v){memcpy((uint8_t *)base+off
 /* ---- stock's list: records (stock's, then the module's in the adopted order), plug-ins, and one tile per item ---- */
 typedef struct {const char *text;} Label;typedef struct {const void *src;} StockImage;
 _Alignas(16) static uint8_t tile_mem[MAX_TILES*TIO_HOST_MENU_TILE_BYTES];_Alignas(16) static uint8_t plug_mem[MAX_TILES*TIO_HOST_PLUGIN_BYTES];
-static Label stock_labels[MAX_TILES];static StockImage stock_images[MAX_TILES];static int stock_objects[MAX_TILES],sources[MAX_TILES];static char label_text[MAX_TILES][64];
+static Label stock_labels[MAX_TILES];static StockImage stock_images[MAX_TILES];static int stock_objects[MAX_TILES];static M8Image sources[MAX_TILES];   /* a stock record's picture, or a plug-in's file name (its first byte) */
+static uint8_t picture[16*4+34*68];   /* I4, 68 x 68, every pixel colour 1: full green, opaque */
+static char label_text[MAX_TILES][64];
 static unsigned src_w[MAX_TILES],src_h[MAX_TILES];   /* the decoder's header of each source; 0 x 0: no header */
 static unsigned tile_count,plug_count;
 static M8Records *records(void){return (M8Records *)(void *)(app+TIO_STOCK_MENU_RECORDS);}
@@ -225,6 +229,7 @@ static void build(unsigned stock,const uint8_t *ids,unsigned count,unsigned plug
  plug_count=plugs;put(app,TIO_STOCK_MENU_PLUGINS,plugs?plug_mem:NULL);put(app,TIO_STOCK_MENU_PLUGINS_END,plugs?plug_mem+plugs*TIO_STOCK_PLUGIN_BYTES:NULL);
  tile_count=stock+count+plugs;assert(tile_count<=MAX_TILES);memset(tile_mem,0,sizeof tile_mem);
  for(unsigned i=0;i<tile_count;i++){snprintf(label_text[i],64,"Fixture %u",i);stock_labels[i].text=label_text[i];stock_images[i].src=&sources[i];src_w[i]=68-(i%3)*8;src_h[i]=68-(i%2)*20;
+  sources[i]=i<stock?(M8Image){.magic=0x19,.cf=9,.width=68,.height=68,.stride=34,.bytes=sizeof picture,.data=picture}:(M8Image){.magic='/'};
   put(tile_at(i),TIO_STOCK_MENU_TILE_OBJ,&stock_objects[i]);put(tile_at(i),TIO_STOCK_MENU_TILE_IMAGE,&stock_images[i]);put(tile_at(i),TIO_STOCK_MENU_TILE_LABEL,&stock_labels[i]);}
  put(app,TIO_STOCK_MENU_TILE_BEGIN,tile_count?tile_mem:NULL);put(app,TIO_STOCK_MENU_TILE_END,tile_count?tile_at(tile_count):NULL);
 }
@@ -243,16 +248,16 @@ static void destroy(void *p,void *o){(void)p;(void)o;destroyed_n++;note('D');}
 static TNWidgets widgets={NULL,idle,create,create,label,place,buffer,text,visible,destroy,NULL,NULL};
 static TNWidgets tn_lvgl_widgets(void){return widgets;}
 /* ---- stock LVGL rows the 1.0.7.22 block calls (link.ld names) ---- */
-static unsigned label_reads,src_reads,set_srcs,src_clears,image_creates,refusals;static const void *cell_src[IDS];static unsigned cell_scale[IDS],cell_pivots[IDS],cell_opa[IDS];
+static unsigned label_reads,src_reads,set_srcs,src_clears,image_creates,refusals;static const void *cell_src[IDS];static unsigned cell_scale[IDS],cell_pivots[IDS],cell_opa[IDS],scales;
 static int32_t parent_w=540,parent_h=220;
 const char *tio_lv_label_get_text(void *o){Label *l=o;assert(l>=stock_labels&&l<stock_labels+MAX_TILES);label_reads++;return l->text;}
 const void *tio_lv_image_get_src(void *o){StockImage *im=o;assert(im>=stock_images&&im<stock_images+MAX_TILES);src_reads++;return im->src;}
 void *tio_lv_image_create_ex(void *parent,unsigned flags){assert(flags==0&&parent);image_creates++;return create(NULL,parent);}
 void tio_lv_image_set_src(void *o,const void *src){assert((uintptr_t)o<IDS);cell_src[(uintptr_t)o]=src;set_srcs++;if(!src){src_clears++;note('S');}}
-void tio_lv_image_set_scale(void *o,unsigned s){cell_scale[(uintptr_t)o]=s;}
+void tio_lv_image_set_scale(void *o,unsigned s){cell_scale[(uintptr_t)o]=s;scales++;}
 void tio_lv_image_set_pivot(void *o,int x,int y){assert(x==0&&y==0);cell_pivots[(uintptr_t)o]++;}
 int tio_lv_image_decoder_get_info(const void *src,void *header){
- const int *s=src;assert(s>=sources&&s<sources+MAX_TILES);unsigned i=(unsigned)(s-sources);if(!src_w[i]&&!src_h[i])return 0;
+ const M8Image *s=src;assert(s>=sources&&s<sources+MAX_TILES);unsigned i=(unsigned)(s-sources);if(!src_w[i]&&!src_h[i])return 0;
  uint16_t w=(uint16_t)src_w[i],h=(uint16_t)src_h[i];memcpy((uint8_t *)header+TIO_STOCK_IMAGE_INFO_W,&w,sizeof w);memcpy((uint8_t *)header+TIO_STOCK_IMAGE_INFO_H,&h,sizeof h);return 1;
 }
 int32_t tio_lv_obj_get_width(void *o){assert(o==&vm_parent);return parent_w;}
@@ -316,9 +321,10 @@ static int cell_top(unsigned rows,unsigned cell){return TIO_MENU_T1+2+(int)(cell
 static const unsigned module_text[]={TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
 static FMList want;   /* the list as the model reads it: the item kinds the overlay must show */
 static void expect_list(void){assert(fm_list_read(app,&layout,adopted.ids,adopted.count,&want));}
-/* A drawn frame at `sel`: every cell of its page against stock's tiles. A stock record or plug-in: its image cell shows the source
- * stock's tile image has (tio_lv_image_get_src of [tile+image]), pivot 0,0, scaled by stock's own rule to the icon box and centred on
- * it, dimmed to the focus gain with menu_opa; its name is a copy of stock's label text ([tile+label]). A module record: its art and
+/* A drawn frame at `sel`: every cell of its page against stock's tiles. A stock record: the picture that
+ * stock's tile image has (tio_lv_image_get_src of [tile+image]), shrunk into the icon canvas at the focus gain, its image cell empty. A
+ * plug-in: its image cell shows that source, pivot 0,0, scaled by stock's own rule to the icon box and centred on it, dimmed to the
+ * focus gain with menu_opa. Both: the name is a copy of stock's label text ([tile+label]). A module record: its art and
  * name, no image. */
 static void drawn(unsigned sel){
  FMControl *c=ctl();assert(c&&c->view.root&&shown[(uintptr_t)c->view.root]&&c->view.selected==(int)sel&&c->selection==(int)sel);
@@ -328,9 +334,11 @@ static void drawn(unsigned sel){
  assert(!strcmp(texts[(uintptr_t)c->view.name],focused)&&texts[(uintptr_t)c->view.name]!=label_text[sel]);
  for(unsigned i=0;i<FM_CELLS;i++){
   const unsigned at=sel/per*per+i;const bool show=i<per&&at<want.count;const bool module=show&&want.id[at]!=FM_LIST_STOCK;const uintptr_t im=(uintptr_t)c->view.images[i],ic=(uintptr_t)c->view.icons[i];
-  assert(parent_of[im]==c->view.root&&shown[ic]==module);
-  const void *src=show&&!module?stock_images[at].src:NULL;assert(cell_src[im]==src);
-  const bool pictured=src&&(src_w[at]||src_h[at])&&src_w[at]&&src_h[at];assert(shown[im]==pictured);
+  const M8Image *src=show&&!module?stock_images[at].src:NULL;const bool grey=src&&src->magic==0x19&&src->cf==9;
+  assert(parent_of[im]==c->view.root&&shown[ic]==(module||grey));assert(cell_src[im]==(grey?NULL:(const void *)src));
+  if(grey){const uint8_t *q=canvas_px[ic];assert(pw[ic]==(int)size&&ph[ic]==(int)size&&px[ic]==cell_cx(i)-(int)size/2&&py[ic]==cell_top(rows,i));
+   for(unsigned k=0;k<size*size;k++)assert(q[k]==(i==cell?255u:0x77u));}
+  const bool pictured=src&&!grey&&(src_w[at]||src_h[at])&&src_w[at]&&src_h[at];assert(shown[im]==pictured);
   if(show)assert(!strcmp(texts[(uintptr_t)c->view.labels[i]],module?tio_text(module_text[want.id[at]],lang_now):label_text[at]));
   if(pictured){const unsigned w=src_w[at],h=src_h[at],scale=size*256/(w>h?w:h);
    assert(cell_scale[im]==scale&&cell_pivots[im]>0&&cell_opa[im]==(i==cell?255u:0x77u)&&pw[im]==(int)w&&ph[im]==(int)h);
@@ -342,7 +350,7 @@ static void stood_down(void){FMControl *c=ctl();assert(c&&c->view.root&&!shown[(
 static void sync_at(int sel){select_item(sel);now+=1100;fm_sync(app);if(ctl())(void)fm_view_step(&ctl()->view,now+400);}
 static void good(unsigned sel){expect_list();sync_at((int)sel);drawn(sel);}
 int main(void){
- static const uint8_t ids[]={5,3,0,2,4,1};
+ static const uint8_t ids[]={5,3,0,2,4,1};picture[5]=picture[7]=255;memset(picture+16*4,0x11,sizeof picture-16*4);
  adopted.count=6;memset(adopted.rank,255,sizeof adopted.rank);for(unsigned r=0;r<6;r++){adopted.ids[r]=ids[r];adopted.rank[ids[r]]=(uint8_t)r;}
  nav.music=&music_slot;nav.focus=&focus_slot;nav.camera=&camera_slot;tail_storage.navigation=&nav;
  tio_view_manager_global=vm;put(vm,TIO_STOCK_MANAGER_ROOT,&vm_parent);put(vm,TIO_STOCK_MANAGER_MENU,app);put(app,TIO_STOCK_MENU_ROOT,&menu_root);
@@ -371,12 +379,16 @@ int main(void){
  drawn(0);
  /* RD3 and the item callbacks: every item in both grid layouts, read from stock's tiles at each draw. */
  for(unsigned rows=3;rows>=2;rows--){c->desired_rows=rows;for(unsigned sel=0;sel<17;sel++){good(sel);assert(c->view.rows==rows);}}
- /* A tile without an image object, a source without a header, a zero-width header: that item shows its name only. */
+ /* The page of nine stock records draws nothing scaled. */
+ c->desired_rows=3;good(16);{unsigned n=scales;good(8);good(0);assert(scales==n);}c->desired_rows=2;good(0);
+ /* A tile without an image object, a source without a header, a zero-width header: that item shows its name only. A stock record whose
+  * picture has another format keeps the scaled image cell. */
  {uint8_t keep[sizeof(void *)];memcpy(keep,tile_at(1)+TIO_STOCK_MENU_TILE_IMAGE,sizeof keep);put(tile_at(1),TIO_STOCK_MENU_TILE_IMAGE,NULL);stock_images[1].src=NULL;
   unsigned reads=src_reads;good(2);assert(!shown[(uintptr_t)c->view.images[1]]&&!cell_src[(uintptr_t)c->view.images[1]]&&src_reads>reads);
   memcpy(tile_at(1)+TIO_STOCK_MENU_TILE_IMAGE,keep,sizeof keep);stock_images[1].src=&sources[1];}
- src_w[3]=src_h[3]=0;good(4);assert(!shown[(uintptr_t)c->view.images[3]]);src_w[3]=68;src_h[3]=48;
- src_w[4]=0;good(4);src_w[4]=60;good(4);
+ src_w[15]=src_h[15]=0;good(16);assert(!shown[(uintptr_t)c->view.images[3]]);src_w[15]=68;src_h[15]=48;
+ src_w[16]=0;good(16);src_w[16]=60;good(16);
+ {static const M8Image argb={.magic=0x19,.cf=16};M8Image keep=sources[3];sources[3]=argb;good(8);good(4);assert(shown[(uintptr_t)c->view.images[3]]&&!shown[(uintptr_t)c->view.icons[3]]);sources[3]=keep;good(8);good(4);}
  /* The labels are read again at each full refresh (stock's relabel changes the text only). */
  snprintf(label_text[0],64,"Renamed");good(1);snprintf(label_text[0],64,"Fixture 0");
  /* The list rule (RD3) at every sync: any of these stands the overlay down, and the next good list brings it back. */
@@ -441,6 +453,6 @@ int main(void){
  /* stock deletes the root (the menu goes): the deleted event unlinks the controller, the next tick frees it. */
  {Timer *t=timer_of(c->timer);delete_cb(&delete_cb);assert(!ctl()&&c->closing&&!c->app&&!c->view.root);run_timer(t);assert(!t->live&&frees==5);}
  assert(allocs==frees);free(records()->begin);
- puts("PASS native fm_sync 1.0.7.22: the grid over stock's own list through the stock offsets: P2 parent (manager menu, 540x220, trace 160), no controller in the carousel layout, stock names copied and sources bound, fitted and dimmed per item, the strict list rule and the index check stand down and recover, fm_list_changing and fm_destroy detach first, layout switches at once, one controller, deferred retirement");
+ puts("PASS native fm_sync 1.0.7.22: the grid over stock's own list through the stock offsets: P2 parent (manager menu, 540x220, trace 160), no controller in the carousel layout, stock names copied, stock pictures shrunk into the canvas and plug-in icons bound, fitted and dimmed per item, the strict list rule and the index check stand down and recover, fm_list_changing and fm_destroy detach first, layout switches at once, one controller, deferred retirement");
 }
 #endif

@@ -61,7 +61,7 @@ def main():
             for name in ('static const FMListLayout layout=','void fm_list_changing(void *app)','static void tick(void *t)','static bool room(void)','void fm_relayout(unsigned rows)','void fm_sync(void *app)','void fm_show(void *app)','void fm_hide(void *app)'):
                 assert region.count(name)==1,'focus_menu_native.c: want one %s in the slot()..fm_destroy slice'%name
             assert region.count('void fm_destroy(void *app)')==2,'focus_menu_native.c: want the 1.0.7.22 and the 1.0.6.11 fm_destroy in the slice'
-            (out/'focus_native_sync.inc').write_text('#include "common-v1/menu_wheel.h"\n#include "focus-v1/tile_state.h"\n'+control+'\n'+region+'\n')
+            (out/'focus_native_sync.inc').write_text('#include "common-v1/menu_wheel.h"\n#include "focus-v1/tile_state.h"\n#include "focus-v1/tile_picture.h"\n'+control+'\n'+region+'\n')
         else:
             (out/'focus_native_sync.inc').write_text('#include "common-v1/menu_wheel.h"\n#include "focus-v1/tile_state.h"\n'+control+'\n'+plain+'\n'+legacy+'\n'+live+'\n'+sync+'\n'+show+'\n')
         menu=(FW/'src/music-runtime-v1/menu10.c').read_text()

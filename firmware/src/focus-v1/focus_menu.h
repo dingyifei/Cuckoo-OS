@@ -28,6 +28,7 @@ typedef struct {
  const void *(*source)(void *menu,unsigned i);
  void *(*image)(void *parent,unsigned flags);
  void (*set_src)(void *,const void *);
+ bool (*grey)(const void *source,unsigned size,uint8_t *levels);   /* tile_picture.h; false: not stock's own kind of picture, the image cell draws it (set_src, fit) */
  bool (*fit)(void *image,const void *source,unsigned size,unsigned gain,unsigned *w,unsigned *h);
 } FMGridOps;
 #endif
@@ -39,7 +40,13 @@ typedef struct {
 #else
  TTVisible tiles;TNWidgets api;void *root,*icons[FM_CELLS],*labels[FM_CELLS],*dots[FM_CELLS],*caret,*status,*battery,*name,*page,*line,*title_arrow,*title_text;
 #endif
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ /* No carousel here, so no cpixels. levels: stock's picture in each cell, already shrunk to levels_size (tile_picture.h), at full
+  * brightness; made when the cell gets another source or the icon size changes, and dimmed into `pixels` at each draw. */
+ _Alignas(64) uint8_t pixels[2][FM_CELLS][FM_ICON*FM_ICON];uint8_t levels[FM_CELLS][FM_ICON*FM_ICON],levels_size[FM_CELLS];bool grey[FM_CELLS];
+#else
  union {_Alignas(64) uint8_t pixels[2][FM_CELLS][FM_ICON*FM_ICON];_Alignas(64) uint8_t cpixels[2][FM_CAR_BANK];};
+#endif
  _Alignas(64) uint8_t caret_px[FM_CARET_W*FM_CARET_H];
  _Alignas(64) uint8_t state_px[FM_STATE_W*FM_STATE_H];   /* the one state dot, shared by the nine dot canvases */
  _Alignas(64) uint8_t pager[2][FM_BANK64(36*4)];   /* bank 1 starts on a 64 byte boundary (tio_bank.h) */
@@ -56,7 +63,10 @@ typedef struct {
 } FMView;
 /* Every bank of every canvas buffer starts on a 64 byte boundary (the stock draw buffer rounds the pointer up to 64, see tio_bank.h). */
 #define FM_ON64(member) (offsetof(FMView,member)%64==0&&sizeof(((FMView *)0)->member[0])%64==0)
-_Static_assert(FM_ON64(pixels)&&sizeof(((FMView *)0)->pixels[0][0])%64==0&&FM_ON64(cpixels)&&FM_ON64(pager)&&FM_ON64(title_px),"FMView canvas banks must be 64 byte aligned");
+_Static_assert(FM_ON64(pixels)&&sizeof(((FMView *)0)->pixels[0][0])%64==0&&FM_ON64(pager)&&FM_ON64(title_px),"FMView canvas banks must be 64 byte aligned");
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
+_Static_assert(FM_ON64(cpixels),"FMView carousel banks must be 64 byte aligned");
+#endif
 _Static_assert(offsetof(FMView,caret_px)%64==0&&offsetof(FMView,state_px)%64==0,"FMView canvas buffers must be 64 byte aligned");
 _Static_assert(FM_CAR_BANK%64==0&&FM_BANK64(36*4)==192&&FM_BANK64(NT_ARROW*NT_ARROW)==384,"menu bank sizes");
 #if defined(TD_STOCK_10722) && TD_STOCK_10722

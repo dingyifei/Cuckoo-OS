@@ -333,8 +333,8 @@ int main(void){
  * adopted order (written by the records hook's helper, menu_records.h), plug-ins, and one tile per record and plug-in (object, image
  * source, label text). The pure list reader (focus_list.h) gets a host FMListLayout of this menu (offsetof); the stock offsets are
  * focus_menu_native.c's, tested in native_ui_test.c. This form tests focus_menu.c's 1.0.7.22 path: fm_view_open with the grid ops
- * (nine image cells), fm_view_list, render_grid's stock items (copied name, image cell with stock's source scaled to the cell, no
- * dot) and module items (name, art, dot), fm_view_detach; the carousel layout is stock's own list there, so the view refuses it. */
+ * (nine image cells), fm_view_list, render_grid's stock items (copied name, the tile's picture shrunk once and drawn unscaled in the
+ * icon canvas, or, when the shrinker doesn't take the picture, an image cell with stock's source scaled to the cell; no dot) and module items (name, art, dot), fm_view_detach; the carousel layout is stock's own list there, so the view refuses it. */
 typedef struct {void *object;const void *image;const char *label;} Tile;
 typedef struct {M8Records rec;uint8_t *plugins,*plugins_end;Tile *tiles,*tiles_end;} Menu;
 enum {PLUGIN_BYTES=40,MAX_ITEMS=64,OPEN_OBJECTS=45};   /* root, 8 widgets, per cell an icon, a name and a dot, and the nine image cells */
@@ -342,13 +342,20 @@ static const FMListLayout layout={offsetof(Menu,rec),offsetof(Menu,plugins),offs
 static Fake fake;static Menu menu;static Tile tiles[MAX_ITEMS];static char labels[MAX_ITEMS][80];static const char *label_of[MAX_ITEMS];static int sources[MAX_ITEMS];
 static uint8_t plugins[MAX_ITEMS*PLUGIN_BYTES];static FMList list;
 /* Per tile: does it have an image source, and the decoder's width and height of it (0: no header). */
-static bool source_on[MAX_ITEMS];static unsigned src_w[MAX_ITEMS],src_h[MAX_ITEMS];
+static bool source_on[MAX_ITEMS],taken[MAX_ITEMS];   /* taken: the shrinker takes the picture (a stock record); false: a plug-in's icon */
+static unsigned src_w[MAX_ITEMS],src_h[MAX_ITEMS];
 /* The grid ops' record: the source bound to each image cell, the bind calls and NULL binds, the fit calls and each cell's last side and gain. */
 static const void *bound[64];static unsigned binds,clears,fits,label_calls;static unsigned fit_side[64],fit_gain[64];
 static const char *name_at(void *ctx,unsigned i){assert(ctx==&menu&&menu.tiles&&i<(unsigned)(menu.tiles_end-menu.tiles));label_calls++;return label_of[i];}
 static const void *source_at(void *ctx,unsigned i){assert(ctx==&menu&&i<MAX_ITEMS);return source_on[i]?&sources[i]:NULL;}
 static void *image(void *parent,unsigned flags){assert(flags==0&&parent&&parent==view.root);return create(&fake,parent);}
 static void bind(void *o,const void *src){assert((uintptr_t)o<64);bound[(uintptr_t)o]=src;binds++;if(!src)clears++;}
+/* The shrinker's stand-in (the real one: tile_picture_test.c): one level per item, another for another size; counts its calls. */
+static unsigned shrinks;static unsigned level_of(unsigned i,unsigned size){return 100+i*5+(size==32);}
+static bool shrink(const void *src,unsigned size,uint8_t *levels){
+ assert(src&&(size==28||size==32));unsigned i=(unsigned)((const int *)src-sources);assert(i<MAX_ITEMS);if(!taken[i])return false;
+ shrinks++;memset(levels,(int)level_of(i,size),size*size);return true;
+}
 static bool fit(void *o,const void *src,unsigned side,unsigned gain,unsigned *w,unsigned *h){
  assert(o&&src&&bound[(uintptr_t)o]==src&&(side==28||side==32)&&gain<=255);fits++;   /* the cell shows that source before it is fitted */
  unsigned i=(unsigned)((const int *)src-sources);assert(i<MAX_ITEMS);fit_side[(uintptr_t)o]=side;fit_gain[(uintptr_t)o]=gain;
@@ -361,7 +368,7 @@ static void build(unsigned stock,const uint8_t *ids,unsigned count,unsigned plug
  if(count)assert(m8_records_append(&menu.rec,ids,count,malloc,free)==(int)count);
  if(plugs){menu.plugins=plugins;menu.plugins_end=plugins+plugs*PLUGIN_BYTES;}
  const unsigned n=stock+count+plugs;assert(n<=MAX_ITEMS);
- for(unsigned i=0;i<n;i++){snprintf(labels[i],80,"Fixture %u",i);label_of[i]=labels[i];tiles[i]=(Tile){&fake,&sources[i],labels[i]};source_on[i]=true;src_w[i]=68-(i%3)*8;src_h[i]=68-(i%2)*20;}
+ for(unsigned i=0;i<n;i++){snprintf(labels[i],80,"Fixture %u",i);label_of[i]=labels[i];tiles[i]=(Tile){&fake,&sources[i],labels[i]};source_on[i]=true;taken[i]=i<stock;src_w[i]=68-(i%3)*8;src_h[i]=68-(i%2)*20;}
  menu.tiles=n?tiles:NULL;menu.tiles_end=n?tiles+n:NULL;
 }
 static bool read_list(const uint8_t *ids,unsigned count){return fm_list_read((const uint8_t *)&menu,&layout,ids,count,&list);}
@@ -371,8 +378,9 @@ static int cell_top(unsigned rows,unsigned cell){return TIO_MENU_T1+2+(int)(cell
 static void settle22(unsigned sel,uint32_t *clock){*clock+=1000;assert(fm_view_update(&view,(int)sel,1704067200,75,*clock));(void)fm_view_step(&view,*clock+200);assert(!view.moving&&view.selected==(int)sel);}
 static void redraw(unsigned sel,uint32_t *clock){fm_view_suspend(&view);settle22(sel,clock);}
 /* One settled frame: the LensMenu bands as in the 1.0.6.11 form, then every cell: a module item shows its art (canvas), name and live
- * dot; a stock record or plug-in shows its image cell (stock's source bound, scaled to the icon box and centred on it, dimmed by the
- * focus gain), its copied name and never a dot; a cell past the list shows nothing and binds no source. */
+ * dot; a stock record shows its shrunk picture in the canvas, dimmed by the focus gain, and binds nothing to its image cell; a
+ * plug-in shows its image cell (stock's source bound, scaled to the icon box and centred on it, dimmed the same); both their copied
+ * name and never a dot; a cell past the list shows nothing and binds no source. */
 static void frame22(Fake *f,unsigned rows,unsigned selected,unsigned live){
  FMView *v=&view;const unsigned per=rows*3,cell=selected%per,size=rows==3?28:32;
  const uintptr_t status=(uintptr_t)v->status,battery=(uintptr_t)v->battery,name=(uintptr_t)v->name,page=(uintptr_t)v->page,caret=(uintptr_t)v->caret;
@@ -386,13 +394,15 @@ static void frame22(Fake *f,unsigned rows,unsigned selected,unsigned live){
   const unsigned at=selected/per*per+i;const bool show=i<per&&at<v->tiles.count;const unsigned id=show?list.id[at]:FM_LIST_STOCK;const bool module=show&&id!=FM_LIST_STOCK;
   const uintptr_t ic=(uintptr_t)v->icons[i],im=(uintptr_t)v->images[i],lb=(uintptr_t)v->labels[i],dt=(uintptr_t)v->dots[i];
   assert(v->tiles.id[at<FM_LIST_MAX?at:0]==list.id[at<FM_LIST_MAX?at:0]);
-  assert(f->visible[ic]==module&&f->visible[lb]==(show&&rows==2&&i!=cell)&&f->visible[dt]==(module&&(live>>id&1)));
+  const bool grey=show&&!module&&source_on[at]&&taken[at];
+  assert(f->visible[ic]==(module||grey)&&f->visible[lb]==(show&&rows==2&&i!=cell)&&f->visible[dt]==(module&&(live>>id&1)));
   if(show)assert(!strcmp(f->texts[lb],want_name(at)));
-  if(module){assert(f->x[ic]+(int)size/2==cell_cx(i)&&f->y[ic]==cell_top(rows,i)&&f->w[ic]==(int)size&&f->h[ic]==(int)size);}
+  if(module||grey){assert(f->x[ic]+(int)size/2==cell_cx(i)&&f->y[ic]==cell_top(rows,i)&&f->w[ic]==(int)size&&f->h[ic]==(int)size);}
   if(f->visible[dt])assert(f->x[dt]==cell_cx(i)+(int)size/2+1&&f->y[dt]==(cell_top(rows,i)-4<TIO_MENU_T1?TIO_MENU_T1:cell_top(rows,i)-4));
-  const bool pictured=show&&!module&&source_on[at]&&src_w[at]&&src_h[at];
+  if(grey){const unsigned want=level_of(at,size)*(i==cell?255u:0x77u)/255;assert(f->bw[ic]==size&&f->bh[ic]==size);for(unsigned p=0;p<size*size;p++)assert(f->buf[ic][p]==want);}
+  const bool pictured=show&&!module&&source_on[at]&&!taken[at]&&src_w[at]&&src_h[at];
   assert(f->visible[im]==pictured);
-  assert(bound[im]==(show&&!module&&source_on[at]?(const void *)&sources[at]:NULL));                       /* module items and empty cells bind no source */
+  assert(bound[im]==(show&&!module&&source_on[at]&&!taken[at]?(const void *)&sources[at]:NULL));                       /* a shrunk picture, module items and empty cells bind no source */
   if(pictured){const unsigned w=src_w[at],h=src_h[at],scale=size*256/(w>h?w:h),dw=w*scale/256,dh=h*scale/256;
    assert(f->w[im]==(int)w&&f->h[im]==(int)h&&dw<=size&&dh<=size&&(dw+1>=size||dh+1>=size));                   /* stock's method: the longer side fills the box */
    assert(f->x[im]==cell_cx(i)-(int)dw/2&&f->y[im]==cell_top(rows,i)+((int)size-(int)dh)/2&&f->y[im]>=TIO_MENU_T1&&f->y[im]+(int)dh<=TIO_MENU_M1);
@@ -400,7 +410,7 @@ static void frame22(Fake *f,unsigned rows,unsigned selected,unsigned live){
  }
 }
 int main(void){
- Fake *f=&fake;*f=(Fake){.idle=true};TNWidgets api={f,idle,create,create,label,place,buffer,text,visible,destroy,NULL,NULL};FMGridOps ops={name_at,source_at,image,bind,fit};uint32_t clock=10000;
+ Fake *f=&fake;*f=(Fake){.idle=true};TNWidgets api={f,idle,create,create,label,place,buffer,text,visible,destroy,NULL,NULL};FMGridOps ops={name_at,source_at,image,bind,shrink,fit};uint32_t clock=10000;
  assert(FM_ITEMS==TT_ITEMS&&TT_ITEMS==6&&TT_STOCK==0);
  assert(fm_view_open(&view,&api,f,attach,f,&ops,&menu)&&f->made==OPEN_OBJECTS&&view.grid==&ops&&view.menu==&menu);
  for(unsigned i=0;i<FM_CELLS;i++)assert(view.images[i]&&(uintptr_t)view.images[i]>36&&!f->visible[(uintptr_t)view.images[i]]&&!bound[(uintptr_t)view.images[i]]);
@@ -419,11 +429,20 @@ int main(void){
   for(unsigned sel=0;sel<list.count;sel++){settle22(sel,&clock);frame22(f,rows,sel,live);}
   assert(!fm_view_update(&view,(int)list.count,0,0,clock)&&!fm_view_update(&view,-1,0,0,clock));
  }
+ /* A picture is shrunk once for its cell: a turn of the knob shrinks nothing on the same page, and on the next page only that page's
+  * stock records (here 9..11 are module items); a redraw shrinks nothing, another icon size shrinks the page again. No page of stock
+  * records is drawn scaled. */
+ assert(fm_view_active(&view,0)&&fm_view_rows(&view,2));settle22(11,&clock);
+ {unsigned n=shrinks,ft=fits;for(unsigned sel=0;sel<6;sel++){settle22(sel,&clock);frame22(f,2,sel,0);assert(shrinks-n==6);}
+  redraw(5,&clock);assert(shrinks-n==6);settle22(6,&clock);frame22(f,2,6,0);assert(shrinks-n==9);settle22(7,&clock);assert(shrinks-n==9);
+  assert(fm_view_rows(&view,3));settle22(8,&clock);frame22(f,3,8,0);assert(shrinks-n==18&&fits==ft);}
  /* A cell's source is set only when it changes: a full redraw of the same page binds nothing new. */
  assert(fm_view_rows(&view,2)&&fm_view_active(&view,0));settle22(3,&clock);{unsigned b=binds;redraw(3,&clock);assert(binds==b);frame22(f,2,3,0);}
  /* No source (a tile without an image), or no image header (the decoder has no info, or w or h is 0): that item shows its name only. */
+ for(unsigned i=0;i<6;i++)taken[i]=false;fm_view_detach(&view);assert(fm_view_list(&view,&list));redraw(3,&clock);frame22(f,2,3,0);
  source_on[1]=false;{unsigned b=binds,c=clears,ft=fits;redraw(3,&clock);assert(binds==b+1&&clears==c+1&&fits==ft+5);frame22(f,2,3,0);}
  src_w[2]=0;redraw(3,&clock);frame22(f,2,3,0);src_w[2]=52;src_h[4]=0;redraw(3,&clock);frame22(f,2,3,0);source_on[1]=true;src_h[4]=68;redraw(3,&clock);frame22(f,2,3,0);
+ source_on[1]=false;taken[2]=true;for(unsigned i=3;i<6;i++)taken[i]=true;fm_view_detach(&view);assert(fm_view_list(&view,&list));redraw(3,&clock);frame22(f,2,3,0);source_on[1]=true;   /* mixed, one without a source */
  /* The language: module names follow the module language; stock's names are stock's text, as stock shows it. */
  g_lang=1;redraw(9,&clock);frame22(f,2,9,0);assert(strcmp(tio_text(menu_names[order[0]],1),tio_text(menu_names[order[0]],0)));g_lang=0;
  /* A stock name is copied into the view's bank, at most 47 bytes, cut at a UTF-8 boundary; no text is an empty name. */
@@ -466,6 +485,6 @@ int main(void){
  for(unsigned fail=1;fail<=OPEN_OBJECTS;fail++){*f=(Fake){.idle=true,.fail=fail};assert(!fm_view_open(&view,&api,f,attach,f,&ops,&menu));assert(!view.root);assert(f->destroyed==(fail==1?0:1));}
  *f=(Fake){.idle=true};assert(!fm_view_open(&view,&api,f,attach,f,NULL,&menu)&&f->made==0);
  free(menu.rec.begin);
- puts("PASS focus_grid 1.0.7.22: 17 ordered items (stock records, module records in the adopted order, plug-ins), stock names copied and cut at 47 bytes on a UTF-8 boundary, stock sources bound only on change, scaled and centred in the icon box, dimmed by focus, name-only without a source or header, module art and dots, no dots on stock items, LensMenu bands in 2 and 3 rows, no carousel, an unread list hides without drawing, a new list restarts, nine cells detached, motion wrap, navigation title, allocation failures");
+ puts("PASS focus_grid 1.0.7.22: 17 ordered items (stock records, module records in the adopted order, plug-ins), stock names copied and cut at 47 bytes on a UTF-8 boundary, stock's pictures shrunk once per cell and drawn unscaled, plug-in icons bound only on change, scaled and centred in the icon box, both dimmed by focus, name-only without a source or header, module art and dots, no dots on stock items, LensMenu bands in 2 and 3 rows, no carousel, an unread list hides without drawing, a new list restarts, nine cells detached, motion wrap, navigation title, allocation failures");
 }
 #endif

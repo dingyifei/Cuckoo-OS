@@ -40,6 +40,7 @@ STEPS = [
     ('macro_clash', None, py(T / 'macro_clash_test.py')),
     ('render_idle', 'tmg10-render-idle', py(T / 'render_idle_host_test.py', '--out', OUT)),
     ('native_ui', 'tmg4-native-ui', py(T / 'native_ui_host_test.py', '--out', OUT)),
+    ('tile_picture', None, py(T / 'tile_picture_host_test.py', '--stock', STOCK, '--out', OUT)),   # stock's tile pictures shrunk for the menu, against a second writing
     ('native_status', 'tmg4-native-status', py(T / 'native_status_host_test.py', '--out', OUT)),
     ('native', 'tmg4-native', py(T / 'native_host_test.py', '--out', OUT)),
     # TMG24: the board store's and the device tree's remote tests over the real remote_native.c (emuOnly store, device
