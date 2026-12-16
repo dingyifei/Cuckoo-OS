@@ -2,41 +2,50 @@
 .cpu cortex-m33
 .thumb
 .section .text.trampolines,"ax",%progbits
+@ Stock 1.0.7.22 menu entries (steps 4b and 4c): the prologues of show, hide, destroy and event, and the label_key
+@ and knob entries. Their edits and resume rows are 1.0.7.22 newOnly rows (S4); the carousel entries are retired.
 .balign 2
 .global stock_show
 .type stock_show,%function
 .thumb_func
 stock_show:
-.byte 0x90,0xb5,0x83,0xb0
+.byte 0x98,0xb5,0x43,0x6b
 b.w resume_show
 .balign 2
 .global stock_hide
 .type stock_hide,%function
 .thumb_func
 stock_hide:
-.byte 0xb0,0xb5,0x82,0xb0
+.byte 0x98,0xb5,0x4,0x46
 b.w resume_hide
 .balign 2
 .global stock_destroy
 .type stock_destroy,%function
 .thumb_func
 stock_destroy:
-.byte 0xf0,0xb5,0x4,0x46
-b.w resume_destroy
-.balign 2
-.global stock_wheel
-.type stock_wheel,%function
-.thumb_func
-stock_wheel:
 .byte 0x2d,0xe9,0xf0,0x41
-b.w resume_wheel
+b.w resume_destroy
 .balign 2
 .global stock_event
 .type stock_event,%function
 .thumb_func
 stock_event:
-.byte 0xb0,0xb5,0x82,0xb0
+.byte 0x2d,0xe9,0xf0,0x47
 b.w resume_event
+.balign 2
+.global stock_label_key
+.type stock_label_key,%function
+.thumb_func
+stock_label_key:
+.byte 0xb0,0xb5,0xd,0x1e
+b.w resume_label_key
+.balign 2
+.global stock_knob
+.type stock_knob,%function
+.thumb_func
+stock_knob:
+.byte 0xb0,0xb5,0x4b,0x6d
+b.w resume_knob
 .balign 2
 .global stock_message
 .type stock_message,%function
@@ -51,48 +60,6 @@ b.w resume_message
 stock_dc_text:
 .byte 0xf0,0xb5,0xc3,0xb0
 b.w resume_dc_text
-.balign 2
-.global stock_names
-.type stock_names,%function
-.thumb_func
-stock_names:
-.byte 0x2d,0xe9,0xf0,0x4f
-b.w resume_names
-.balign 2
-.global stock_dots
-.type stock_dots,%function
-.thumb_func
-stock_dots:
-.byte 0x2d,0xe9,0xf0,0x47
-b.w resume_dots
-.balign 2
-.global stock_delete_dots
-.type stock_delete_dots,%function
-.thumb_func
-stock_delete_dots:
-.byte 0x98,0xb5,0x4,0x46
-b.w resume_delete_dots
-.balign 2
-.global stock_lottie
-.type stock_lottie,%function
-.thumb_func
-stock_lottie:
-.byte 0xb0,0xb5,0x84,0xb0
-b.w resume_lottie
-.balign 2
-.global stock_app_id
-.type stock_app_id,%function
-.thumb_func
-stock_app_id:
-.byte 0x80,0xb5,0x0,0xaf
-b.w resume_app_id
-.balign 2
-.global stock_refresh_label
-.type stock_refresh_label,%function
-.thumb_func
-stock_refresh_label:
-.byte 0x2d,0xe9,0xf0,0x41
-b.w resume_refresh_label
 .balign 2
 .global stock_vm_event
 .type stock_vm_event,%function
@@ -173,29 +140,21 @@ stream_register_shim:
  bl lock_boot_early   /* PIN lock: start before the launcher's first content frame (docs/lock-design.md §7 boot) */
  pop.w {r0,lr}
  movs r4,#0
- ldr r0,=0x196dfaf4
+ ldr r0,=0x19610370
  ldr r3,=tio_hook_file
  str r3,[r0,#TIO_STOCK_FILE_CB_RECEIVE]
- ldr r3,=0x105a7d39
+ ldr r3,=0x105dfd79
  str r3,[r0]
  bx lr
 .ltorg
+@ Stock 1.0.7.22 records hook (step 4c, RC5): both builder call sites pass the out vector in r0 and hold the menu in r4.
 .balign 2
-.global m8_hook_frame_start
-.type m8_hook_frame_start,%function
+.global m8_records_shim
+.type m8_records_shim,%function
 .thumb_func
-m8_hook_frame_start:
-push {r1,r2,r3,lr}
-bl m8_impl_frame_start
-pop {r1,r2,r3,pc}
-.balign 2
-.global m8_hook_frame_index
-.type m8_hook_frame_index,%function
-.thumb_func
-m8_hook_frame_index:
-push {r1,r2,r3,lr}
-bl m8_impl_frame_index
-pop {r1,r2,r3,pc}
+m8_records_shim:
+mov r1,r4
+b.w m8_hook_records
 
 @ PIN lock gates (TMG13). Each stock entry above jumps here (build-inputs.json, Entry trampoline <name>). The gate saves
 @ r0-r3 (the stock arguments) and r4 (eight-byte stack alignment) with lr, so stack arguments stay where stock expects

@@ -7,7 +7,7 @@ Every stock object offset, size and id the tree uses has one name in src/stock_l
 by tests/stock_layout_test.py. This lint makes sure the code uses those names: a numeric literal (0 included) in one
 of the positions below is refused. Comments and the contents of string and character literals are blanked first. There
 is no allowance for literal arithmetic: a stride or width is written sizeof(uint32_t), for example
-ptr(app,TIO_STOCK_MENU_ROWS+sizeof(uint32_t)*i).
+ptr(app,TIO_STOCK_MENU_RECORDS+sizeof(uint32_t)*i).
 
 Literals are hex, binary, octal, decimal and floating. Line breaks are whitespace like any other. Redundant
 parentheses around a lone literal or identifier are ignored, so (0x98) reads as 0x98.
@@ -48,9 +48,10 @@ Rules (C files and headers unless noted):
   stockview a literal index or a literal added (either order) to a byte-pointer local initialised from a call of a
             link.ld (stock) function that returns a stock object, such as driver[9] or driver+6 after
             uint8_t *driver=tgr_indev_driver(d). The stock allocators in STOCK_ALLOCATORS return module memory and are
-            left out.
+            left out. (The self-test plants call tgr_indev_next, a link.ld row at every step of the 1.0.7.22 port;
+            tgr_indev_driver leaves link.ld with the 1.0.6.11 to 1.0.7.22 table and returns as a 1.0.7.22 newOnly row.)
   stride    a literal stride or scale next to a stock name: an additive expression holding a TIO_STOCK_* name and a
-            literal multiplier or shift (TIO_STOCK_MENU_ROWS+4*i, TIO_STOCK_MENU_DOTS+(i<<2)), also inside a macro
+            literal multiplier or shift (TIO_STOCK_MENU_RECORDS+4*i, TIO_STOCK_MENU_PLUGINS+(i<<2)), also inside a macro
             body; write the stride as sizeof(uint32_t), as above.
   stockarg  only in the built set: any literal in the argument of a stock call that STOCK_ARGS names (the LVGL delete
             event code, the hidden flag, the menu-open manager state, the phone link's connected bit and business
@@ -1335,10 +1336,10 @@ def self_test(fw, table):
                              '\nstatic bool tio_plant_event(void *e){return native_event_code(e)!=0xe;}\n')),
             ('stockview', 'src/global-remote-v1/remote_native.c', 'driver[9]',
              lambda: c.write('src/global-remote-v1/remote_native.c', c.read('src/global-remote-v1/remote_native.c') +
-                             '\nstatic int tio_plant_view(void *d){uint8_t *driver=tgr_indev_driver(d);return driver[9];}\n')),
-            ('stride', 'src/music-runtime-v1/menu10.c', 'TIO_STOCK_MENU_ROWS+4*i',
+                             '\nstatic int tio_plant_view(void *d){uint8_t *driver=tgr_indev_next(d);return driver[9];}\n')),
+            ('stride', 'src/music-runtime-v1/menu10.c', 'TIO_STOCK_MENU_RECORDS+4*i',
              lambda: c.write('src/music-runtime-v1/menu10.c', c.read('src/music-runtime-v1/menu10.c') +
-                             '\nstatic unsigned tio_plant_stride(unsigned i){return TIO_STOCK_MENU_ROWS+4*i;}\n')),
+                             '\nstatic unsigned tio_plant_stride(unsigned i){return TIO_STOCK_MENU_RECORDS+4*i;}\n')),
             ('stockarg', 'src/app-runtime-v1/app_service.c', 'nav_connection(0x80)',
              lambda: c.write('src/app-runtime-v1/app_service.c', c.read('src/app-runtime-v1/app_service.c') +
                              '\nstatic int tio_plant_arg(void){return nav_connection(0x80);}\n')),
@@ -1418,8 +1419,8 @@ def self_test(fw, table):
              append(app, 'static void tio_v31(int op){uint32_t key=op==1?0x3a:0x3b;struct {void *parameter;} ev;'
                          'ev.parameter=&key;(void)ev;}')),
             ('stockview', app, 'driver+6', append(app, 'static void *tio_v28(void *d){uint8_t *driver=(uint8_t *)'
-                                                       'tgr_indev_driver(d);return driver+6;}')),
-            ('stride', app, 'TIO_STOCK_MENU_DOTS+((i)<<2)', append(app, '#define TIO_V29_DOT(i) (TIO_STOCK_MENU_DOTS+((i)<<2))')),
+                                                       'tgr_indev_next(d);return driver+6;}')),
+            ('stride', app, 'TIO_STOCK_MENU_PLUGINS+((i)<<2)', append(app, '#define TIO_V29_DOT(i) (TIO_STOCK_MENU_PLUGINS+((i)<<2))')),
             ('stockarg', app, 'stream_add_event(o,f,36,o)',
              append(app, 'static void tio_v30(void *o,void (*f)(void *)){(void)stream_add_event(o,f,36,o);}')),
         ]
@@ -1442,10 +1443,10 @@ def self_test(fw, table):
                           ('src/app-runtime-v1/app_service.c',
                            '\nstatic int tio_plant_ok7(void){uint8_t *b=stream_memalign(64,8);return b?b[3]:0;}\n'),
                           ('src/app-runtime-v1/app_service.c',
-                           '\nstatic unsigned tio_plant_ok8(unsigned i){return TIO_STOCK_MENU_ROWS+sizeof(uint32_t)*i;}\n'),
+                           '\nstatic unsigned tio_plant_ok8(unsigned i){return TIO_STOCK_MENU_RECORDS+sizeof(uint32_t)*i;}\n'),
                           ('src/music-runtime-v1/menu10.c',
                            '\nstatic void *tio_plant_ok(void *app,unsigned i){return '
-                           'ptr(app,TIO_STOCK_MENU_ROWS+sizeof(uint32_t)*i);}\n'),
+                           'ptr(app,TIO_STOCK_MENU_RECORDS+sizeof(uint32_t)*i);}\n'),
                           ('src/music-runtime-v1/menu10.c',
                            '\nstatic void *tio_plant_ok2(void){return *(void **)(uintptr_t)%s;}\n' % owned)):
             c.write(rel, c.read(rel) + text)

@@ -1,7 +1,10 @@
 /* Font test 1 (TMG21, a private experiment; decomp si/future-surveys/10-font-test-proposal.md, font-test-1/SITES.md).
 
-   Once per boot, at the end of the stock font manager's init, the glyph preloader start calls its state reset; that one
-   call comes here instead ('Call site font_preload'). After running the reset exactly as stock does, and before the
+   Once per boot the glyph preloader start calls its state reset; that one call comes here instead ('Call site
+   font_preload'). On 1.0.6.11 the preloader start runs at the end of the stock font manager's init. On 1.0.7.22 it runs
+   after the first rendered frame (a one-shot display callback, then LVGL's async call), so a font stock handed out
+   before that frame stays stock until its object is made again, and with no display nothing is installed
+   (font_stock.h). After running the reset exactly as stock does, and before the
    preloader stores the node list or starts its timer, the 20 px and 24 px default-chain nodes (route EN, regular) get
    two 1 bpp tables ahead of their Roboto font:
 

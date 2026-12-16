@@ -56,11 +56,10 @@ typedef struct {
 } Counts;
 static Counts n;
 
-/* ---- the menu, the launcher chain and the stale slots ------------------------------------------------------------- */
+/* ---- the menu, the view manager singleton and the stale slots --------------------------------------------------- */
 _Alignas(16) static uint8_t menu[TIO_TAIL_END];
 _Alignas(16) static uint8_t manager_bytes[TIO_STOCK_MANAGER_STATE+sizeof(uint32_t)+TIO_STOCK_MANAGER_MENU+sizeof(void *)];
-_Alignas(16) static uint8_t launcher_bytes[TIO_STOCK_LAUNCHER_MANAGER+sizeof(void *)];
-void *tio_launcher_global=launcher_bytes;
+void *volatile tio_view_manager_global;
 static int menu_root;   /* stock's root object of the menu: a skipped check would build widgets under it */
 static TNNavSlot stale;static TMMusicSlot stale_music;static TFSlot stale_focus;static TCSlot stale_camera;static TAPMenu stale_apps;
 static bool manager_empty;   /* the manager holds no menu until nav_ensure_menu makes one */
@@ -256,8 +255,7 @@ static void reset(enum Shape shape,bool empty){
   memset(timers,0,sizeof timers);memset(&n,0,sizeof n);clock_ms+=100000;screen_on=true;reply_bytes=0;
   memset(menu,0x11,sizeof menu);
   {void *root=&menu_root;memcpy(menu+TIO_STOCK_MENU_ROOT,&root,sizeof root);}
-  memset(manager_bytes,0,sizeof manager_bytes);memset(launcher_bytes,0,sizeof launcher_bytes);
-  {void *vm=manager_bytes;memcpy(launcher_bytes+TIO_STOCK_LAUNCHER_MANAGER,&vm,sizeof vm);}
+  memset(manager_bytes,0,sizeof manager_bytes);tio_view_manager_global=manager_bytes;
   set_manager_menu(menu);   /* the armed life's menu is the manager's */
   if(shape==FILL)m8_tail_fill(menu);
   else{

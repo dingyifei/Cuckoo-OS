@@ -97,7 +97,7 @@ static void status(void *v,uint32_t frame){
 }
 static void invalidate(void *v){stream_invalidate(((TIONativePage *)v)->canvas);}
 static void tick(void *timer){
- /* Stock lv_timer_create at 0x104db610 (link.ld stream_timer_create) stores user_data at +0xc. */
+ /* Stock lv_timer_create at 0x105258f8 (link.ld stream_timer_create) stores user_data at +0xc. */
  TIONativePage *p=*(TIONativePage **)((uint8_t *)timer+12);
  if(!p)return;
  if(p->retired){

@@ -1,5 +1,6 @@
 @ Head-motion module for the Bluetooth core (nuttx_bth.bin, stock 1.0.6.11): the two entry stubs.
 @ docs/lock-design.md §7. Appended at the stock image's end (bth_link.ld); reached only from the two patched sites.
+#include "bth_profile.h"
 #include "bth_state.h"
 #include "lock_motion_wire.h"
 
@@ -20,7 +21,7 @@ bth_rx_hook:
     ldrb    r2, [r4]                    @ stock: the type's low byte
     cmp     r2, #TIO_MOTION_ON_TYPE
     beq     1f
-    cmp     r2, #0x37                   @ stock: the switch bound; the B.W keeps these flags for stock's bhi
+    cmp     r2, #BTH_RX_BOUND           @ stock: the switch bound (0x37; 0x48 on 1.0.7.22); flags kept for stock's bhi
     b.w     bth_rx_resume               @ 0x0c0aa95c
 1:  ldr     r3, [r4, #4]                @ msg->len (stock has bounded it: msg->len + 8 <= received)
     cmp     r3, #TIO_MOTION_ON_LEN

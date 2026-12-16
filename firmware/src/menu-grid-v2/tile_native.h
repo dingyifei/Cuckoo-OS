@@ -5,4 +5,21 @@ void fm_tile_snapshot(TTVisible *);
 unsigned fm_tile_count(void),fm_tile_id(unsigned),fm_tile_rank(unsigned);
 bool fm_tiles_apply(void *),fm_tiles_busy(void);
 void fm_tiles_forget(void *);
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+/* 1.0.7.22 (port-1 step 4c): the records hook adopts the stored tile order and hide mask for an armed menu (remote_native.c);
+ * a changed order reaches stock's list through stock's own rebuild, and a language change through its relabel (menu10.c). */
+bool fm_tiles_adopt(void *,TTVisible *);
+void fm_tiles_unadopt(void *);
+void fm_tiles_retry(void *);
+void m8_menu_rebuild(void *),m8_menu_relabel(void);
+#endif
+/* The two banks of the stored tile record (tile_files.inc). 1.0.7.22: the version-3 model has its own two files, so the
+ * version-2 files of a 1.0.6.11 build are never read or overwritten there, and are still there after a rollback. */
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#define TT_FILE_0 "/mnt/nand_data/turbo_tiles_v3_0.cfg"
+#define TT_FILE_1 "/mnt/nand_data/turbo_tiles_v3_1.cfg"
+#else
+#define TT_FILE_0 "/mnt/nand_data/turbo_tiles_v2_0.cfg"
+#define TT_FILE_1 "/mnt/nand_data/turbo_tiles_v2_1.cfg"
+#endif
 #endif

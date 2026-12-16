@@ -39,8 +39,8 @@ static const char *top;
 static bool linked,render_idle;
 static unsigned stock_events,stops,holds,releases,sleeps,timers_created,timers_deleted;
 static uint32_t held_token,token_seq,event_code,event_key;
-void *tio_launcher_global;
-_Alignas(16) static uint8_t app[TIO_TAIL_END],vm[64],launcher_object[TIO_STOCK_LAUNCHER_MANAGER+sizeof(void *)],monitors[16],menu_root[16];
+void *volatile tio_view_manager_global;
+_Alignas(16) static uint8_t app[TIO_TAIL_END],vm[64],monitors[16],menu_root[16];
 _Static_assert(TIO_STOCK_MANAGER_MENU+sizeof(void *)<=sizeof vm&&TIO_STOCK_MANAGER_STATE+sizeof(uint32_t)<=sizeof vm,"view manager model");
 static void *host_ptr(void *p,unsigned off){void *v=NULL;if(p)memcpy(&v,(uint8_t *)p+off,sizeof v);return v;}
 static void *host_timer_user(void *p){return ((HostTimer *)p)->user;}
@@ -178,9 +178,9 @@ static void reset(void){
  assert(!slot&&!timer.callback&&live_count()==0);
  now_ms=5000;top=LAUNCHER;linked=render_idle=true;stock_events=stops=holds=releases=sleeps=timers_created=timers_deleted=0;
  held_token=0;event_code=TIO_STOCK_EVENT_KEY;event_key=TIO_STOCK_KEY_BACK;object_count=roots_created=roots_deleted=0;trace_count=0;replies=0;
- memset(&last,0,sizeof last);memset(vm,0,sizeof vm);memset(launcher_object,0,sizeof launcher_object);memset(app,0,sizeof app);
+ memset(&last,0,sizeof last);memset(vm,0,sizeof vm);memset(app,0,sizeof app);
  put_ptr(app+TIO_STOCK_MENU_ROOT,menu_root);m8_tail_arm(app);
- put_ptr(launcher_object+TIO_STOCK_LAUNCHER_MANAGER,vm);tio_launcher_global=launcher_object;
+ tio_view_manager_global=vm;
  put_ptr(vm+TIO_STOCK_MANAGER_MENU,app);put_word(vm+TIO_STOCK_MANAGER_STATE,1);
  slot=tn_slot_create(app);assert(slot);m8_tail(app)->navigation=slot;allocations=frees=0;
 }

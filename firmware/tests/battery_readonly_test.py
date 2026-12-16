@@ -2,7 +2,7 @@
 charge hold keeps the rule: it can only skip stock's keep-alive write, through one entry trampoline, never add a write.
 
 Five checks, each on the real build inputs:
-  1. link.ld binds no MAX17335 write path of stock 1.0.6.11: none of the write primitives, the write-protect toggles,
+  1. link.ld binds no MAX17335 write path of the stock base (1.0.6.11 or 1.0.7.22, STOCK_TABLES): none of the write primitives, the write-protect toggles,
      and no function that calls them (FORBIDDEN: `idx.py --promoted callers` of 0x1061_f19c, 0x1061_f21c, 0x1061_c76c,
      0x1061_cc38 and 0x1061_cc44, plus the two manual-charge helpers that call the setters). Every link.ld symbol inside
      the driver's code span must be one of the four gauge read symbols or resume_keepalive (the hold's trampoline resume).
@@ -27,8 +27,16 @@ from pathlib import Path
 import argparse,importlib.util,json,re,tempfile
 FW=Path(__file__).resolve().parents[1]
 SOURCES=('battery-v1/battery_codec.c','battery-v1/battery_native.c','battery-v1/battery_service.c','battery-v1/battery_hold.c','battery-v1/battery_limit.c')
+# The stock addresses below are per stock base; the tree's build-inputs.json stockBase picks one table (STOCK).
 # Stock 1.0.6.11 entries (even addresses) of the gauge write path. Witness: idx.py --promoted callers, 2026-11-25.
-FORBIDDEN={
+# 1.0.7.22 (port lane battery-v1, 2026-12-10): each entry was matched to its 1.0.6.11 function by a capstone decode of
+# both images (normalized listings identical, or differing only in log line numbers, the 0x1002/0x1003 event codes
+# (0x1102/0x1103) and, in the interrupt-flag clear 0x1067_6028, the Status value 0x0000 -> 0x0020), and the caller
+# sets of the write primitive (22 BL), the double write (1), the record mutex (13 + 13) and the write-protect toggles
+# (2, 13 + 13) are the same functions in both images.
+STOCK_TABLES={
+ '1.0.6.11':dict(
+  FORBIDDEN={
     0x1061_f19c:'max17335 write primitive',0x1061_f21c:'max17335 double write (CommStat)',
     0x1061_c76c:'write-protect set (CommStat)',0x1061_cc38:'write-protect unlock',0x1061_cc44:'write-protect lock',
     0x1061_cc50:'setter',0x1061_ccf0:'keep-alive feed (Status := 0xffdf)',0x1061_cd7c:'setter',0x1061_ce14:'setter',
@@ -36,20 +44,44 @@ FORBIDDEN={
     0x1061_e564:'update_shadow_ram',0x1061_e6a8:'setter',0x1061_e7f4:'chip init (configuration writes)',
     0x1078_eb2c:'charge logic writer',0x1078_fd94:'charge logic writer',0x108a_6744:'console max17335 write',
     0x1078_f38c:'manual-charge helper',0x1078_f518:'manual-charge helper',
+  },
+  DRIVER_SPAN=(0x1061_c740,0x1061_f2ba),   # FUN_1061c740 (read wrapper) .. end of FUN_1061f21c (double write)
+  GAUGE={'gauge_read_raw':0x1061_f12d,'gauge_awake':0x1061_d569,'gauge_dev_left':0x1061_d549,'gauge_dev_right':0x1061_d559},
+  HOLD_LINK={'gauge_ticks':0x104a_73ed,'resume_keepalive':0x1061_ccf5,'gauge_charger_type':0x1079_05bd,'batt_shown_level':0x1065_0a41},
+  REPORT_SITE=0x1065_27a0,REPORT_BEFORE='fef74ef9',KEEPALIVE=0x1061_ccf0),
+ '1.0.7.22':dict(
+  FORBIDDEN={
+    0x1067_80a4:'max17335 write primitive',0x1067_8124:'max17335 double write (CommStat)',
+    0x1067_5670:'write-protect set (CommStat)',0x1067_5b3c:'write-protect unlock',0x1067_5b48:'write-protect lock',
+    0x1067_5b54:'setter',0x1067_5bf4:'keep-alive feed (Status := 0xffdf)',0x1067_5c80:'setter',0x1067_5d18:'setter',
+    0x1067_5e08:'setter',0x1067_5ea8:'setter',0x1067_6028:'setter (interrupt-flag clear; Status := 0x0020 in 1.0.7.22)',
+    0x1067_6a90:'interrupt handler (acknowledge writes)',
+    0x1067_746c:'update_shadow_ram',0x1067_75b0:'setter',0x1067_76fc:'chip init (configuration writes)',
+    0x1088_5330:'charge logic writer',0x1088_6598:'charge logic writer',0x109b_d240:'console max17335 write',
+    0x1088_5b90:'manual-charge helper',0x1088_5d1c:'manual-charge helper',
+  },
+  DRIVER_SPAN=(0x1067_5644,0x1067_81c2),   # the read wrapper (0x1067_5644) .. end of the double write (0x1067_8124 + 0x9e)
+  GAUGE={'gauge_read_raw':0x1067_8035,'gauge_awake':0x1067_646d,'gauge_dev_left':0x1067_644d,'gauge_dev_right':0x1067_645d},
+  HOLD_LINK={'gauge_ticks':0x104e_e3dd,'resume_keepalive':0x1067_5bf9,'gauge_charger_type':0x1088_6db1,'batt_shown_level':0x1089_80b9},
+  REPORT_SITE=0x1089_9778,REPORT_BEFORE='fef79efc',KEEPALIVE=0x1067_5bf4),
 }
-DRIVER_SPAN=(0x1061_c740,0x1061_f2ba)   # FUN_1061c740 (read wrapper) .. end of FUN_1061f21c (double write)
-GAUGE={'gauge_read_raw':0x1061_f12d,'gauge_awake':0x1061_d569,'gauge_dev_left':0x1061_d549,'gauge_dev_right':0x1061_d559}
+def stock_base():
+    base=json.loads((FW/'build-inputs.json').read_text()).get('stockBase')
+    assert base in STOCK_TABLES,'battery_readonly_test: no stock table for stockBase %r'%(base,)
+    return base
+STOCK=STOCK_TABLES[stock_base()]
+FORBIDDEN=STOCK['FORBIDDEN']
+DRIVER_SPAN=STOCK['DRIVER_SPAN']
+GAUGE=STOCK['GAUGE']
 # TMG19 charge hold: the system tick (outside the driver), the keep-alive trampoline's resume point (inside it: the
-# keep-alive's third instruction) and the one edit.
-HOLD_LINK={'gauge_ticks':0x104a_73ed,'resume_keepalive':0x1061_ccf5,
-    # TMG20 charge limit: SetChargerType's word through its getter (push; BASEPRI; ldr.w r5,[block,#0x118]; return), decomp
-    # batt CHARGE-LIMIT-RE-ANSWERS.md R2, re-read 2026-12-02 from the 1.0.6.11 bytes. A read, outside the driver.
-    'gauge_charger_type':0x1079_05bd,
-    # TMG20 report: the battery-level getter (memset; topic read; ldrb r0,[r7,#0x14]), R5.1. A read, outside the driver.
-    'batt_shown_level':0x1065_0a41}
-REPORT_SITE=0x1065_27a0   # the opcode-1 Batt Report's call of the battery-level getter
-REPORT_EDIT={'role':'Call site batt_report','kind':'bl','before':'fef74ef9','target':'battery_report_batt','pad':0}
-KEEPALIVE=0x1061_ccf0   # the keep-alive's entry (FORBIDDEN above): the one edit allowed on the driver
+# keep-alive's third instruction) and the one edit. TMG20 charge limit: SetChargerType's word through its getter (push;
+# BASEPRI; ldr.w r5,[block,#0x118]; return), decomp batt CHARGE-LIMIT-RE-ANSWERS.md R2, re-read 2026-12-02 from the
+# 1.0.6.11 bytes, the same body in 1.0.7.22; a read, outside the driver. TMG20 report: the battery-level getter (memset;
+# topic read; ldrb r0,[r7,#0x14]), R5.1, the same body in 1.0.7.22; a read, outside the driver.
+HOLD_LINK=STOCK['HOLD_LINK']
+REPORT_SITE=STOCK['REPORT_SITE']   # the opcode-1 Batt Report's call of the battery-level getter
+REPORT_EDIT={'role':'Call site batt_report','kind':'bl','before':STOCK['REPORT_BEFORE'],'target':'battery_report_batt','pad':0}
+KEEPALIVE=STOCK['KEEPALIVE']   # the keep-alive's entry (FORBIDDEN above): the one edit allowed on the driver
 KEEPALIVE_EDIT={'role':'Entry trampoline keepalive','kind':'bw','before':'f0b583b0','target':'hold_hook_keepalive','pad':0}
 ALLOWED_EXTERNAL=set(GAUGE)|{'gauge_ticks','gauge_charger_type','batt_shown_level','lock_hold_any','nav_monitors','nav_link','fm_system','tgr_ota_status','nav_bonded','nav_connection',
     'tdp_rnlink_send','memcpy','memset','memcmp','__aeabi_memcpy','__aeabi_memset','__aeabi_memclr','__aeabi_memcpy4',

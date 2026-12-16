@@ -13,6 +13,17 @@
 #define TMG4_INPUT_SHA_BYTES {0}
 #endif
 static const uint8_t build_sha[32]=TMG4_INPUT_SHA_BYTES;
+/* Build identity across stock bases. The status record stays TDG1 v2 with build TD_BUILD_TMG6 ("TMG6") on every base:
+ * released phones (C37 and older, ios-addon/diagnostics.c) refuse any other build value, any caps bit outside
+ * TD_CAPS_TMG24 and any nonzero byte in 232..251, so the record carries no base field. The base is told apart by
+ * build_sha (the build identity, which hashes stockBase, stockZIP and stockAP) and by stock's own SW_VER/BUILD_VER,
+ * which our image does not change. TD_CAPS_BUILT is the caps this image really has: TD_CAPS_TMG24 by default, a subset
+ * on a port image whose feature lanes are not all ported (-DTD_CAPS_BUILT=...). A subset is accepted by every
+ * released phone; a superset could never be, which the assertion keeps out. */
+#ifndef TD_CAPS_BUILT
+#define TD_CAPS_BUILT TD_CAPS_TMG24
+#endif
+_Static_assert((TD_CAPS_BUILT&~TD_CAPS_TMG24)==0,"TD_CAPS_BUILT must be a subset of what released phones accept for TMG6");
 typedef struct {TDDiagnostics d;TDLightOwner owner;TNNavSlot *slot;void *timer;uint32_t command_seq;uint64_t nand_total,nand_available;bool nand_valid;} Control;
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
 extern void stream_timer_delete(void *),*nav_monitors(void),*nav_link(void *);
@@ -26,7 +37,7 @@ extern void *tap_fs_fopen(const char *,const char *);
 extern size_t tap_fs_fread(void *,size_t,size_t,void *);
 extern const char *nav_top_app(void);
 static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
-static void *manager(void){return ptr(tio_launcher_global,TIO_STOCK_LAUNCHER_MANAGER);}
+static void *manager(void){return tio_view_manager();}
 static bool paired(void){void *m=nav_monitors(),*l=m?nav_link(m):NULL;return l&&nav_bonded(l)&&nav_connection(TIO_STOCK_LINK_CONNECTED)!=0;}
 static bool launcher(void){const char *s=nav_top_app();const char *n="com.rayneo.liteos.launcher";if(!s)return false;for(unsigned i=0;i<32;i++){if(s[i]!=n[i])return false;if(!n[i])return true;}return false;}
 static void emit(const TDSample *sample){
@@ -63,6 +74,8 @@ static void backup_word(TDBackupWord *out,BkData *data){
 }
 static void enrich(TDSample *s,const Control *c){
  memcpy(s->build_sha,build_sha,32);tgr_runtime_snapshot(s);
+ /* Drop caps this image does not carry; the detent then follows the caps the way td_decode checks it. */
+ s->caps&=TD_CAPS_BUILT;if(!(s->caps&TD_CAP_KNOB_DETENT))s->detent=(s->caps&TD_CAP_MENU_CAROUSEL)?TK_DETENT_RAW:TK_DETENT_LEGACY;
 #if TD_STOCK_10611
  if(btcfb_in_use())s->caps|=TD_STATE_OWN_BTC;
 #endif

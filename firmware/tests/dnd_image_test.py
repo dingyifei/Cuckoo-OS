@@ -24,7 +24,7 @@ Checks:
      B<c>, CBZ, CBNZ at every halfword of the stock part, at each instruction start of the module's code runs, and every
      aligned word as a stored pointer) finds exactly the three sites.
 
-  python3 -I firmware/tests/dnd_image_test.py --zip <firmware ZIP> --stock <stock 1.0.6.11 ZIP> [--llvm-bin DIR | --built DIR]
+  python3 -I firmware/tests/dnd_image_test.py --zip <firmware ZIP> --stock <stock 1.0.7.22 ZIP> [--llvm-bin DIR | --built DIR]
 """
 from pathlib import Path
 import argparse
@@ -57,12 +57,12 @@ SITES = {'Call site dnd_lottie': 'dnd_lottie_load', 'Call site dnd_refresh_ensur
 SITE_CALLEES = {'Call site dnd_lottie': 'stock_pack_load', 'Call site dnd_refresh_ensure': 'stock_dnd_refresh',
                 'Call site dnd_refresh_lang': 'stock_dnd_refresh'}
 # The stock function each site lies in: (its entry's distance before the site, its length, the SHA-256 of its stock bytes).
-ENCLOSING = {'Call site dnd_lottie': (0x18, 96, '659b8acb4c478a93570937df822e9fe127a2d9cf00d9043b75f469d9e0e87439'),
+ENCLOSING = {'Call site dnd_lottie': (0x18, 96, '5b0792b54e2a41fb87f94f0cb99855cd5ad8ea6fd5495f28686c13208d34c876'),
              'Call site dnd_refresh_ensure': (0x2a, 50, '00292e5dd9db1283aab3e6f27f401ec0042dd23ed6744621630a385998debab2'),
              'Call site dnd_refresh_lang': (0x18, 30, '717681b87ba37f9d94e57572b2322cfbb5932256277267562e60a7e416589b72')}
 # The callees: (length, SHA-256 of the stock bytes from the link.ld entry).
-CALLEES = {'stock_dnd_refresh': (102, '9ccd68b6e6d5f7fd8cc9cc06b5f774f88fd2ea38ac54a45f71f2ea8886e74d7d'),
-           'stock_pack_load': (540, '36d8995bcdd11aa70b62b13317227e98ce8417068b45f9078d6e3b6b8a03d40e')}
+CALLEES = {'stock_dnd_refresh': (102, '09a5f587d54332780a1bccdb77c0f76f9dd4a11d51db010ee5b437556d9eea25'),
+           'stock_pack_load': (540, '0b6240cb7302a9f83e8c6908a9b2b9f57b43e84d260e5cc7bfec291c2f1fe492')}
 ALLOWED_CALLS = {'stock_dnd_refresh', 'stock_pack_load', 'menu_font', 'menu_text_font', 'native_align',
                  'tio_lv_label_get_text', 'tft_text_covered', 'tb_guard_on', 'i18n_manager', 'i18n_current_code'}
 # The module's own helpers the hooks may call when the compiler keeps them out of line, each with the calls it may make.

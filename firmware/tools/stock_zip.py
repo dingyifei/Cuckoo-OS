@@ -41,6 +41,32 @@ PINS = {'1.0.6.11': {
   'container': {'sha256': '5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e', 'bytes': 9447267},
   'provenance': {'ownerRezip': {'name': 'Strix_OS_1.0.6.11-rezipped-20261112-224028.zip',
     'sha256': 'ecfd6ec3bd580f22a69c20f9be976b5429911eedea5b79cd1fcef6e402d1c0ea', 'bytes': 18315227}}}}
+# Bases whose stock ZIP is the official download, kept outside the repository (build.py STOCK_SHAPES stockZIPPath
+# 'inputs'). Same shape as PINS, read through pinned() only: `build` and `check` stay canonical-members only (verify
+# refuses an official base). 1.0.7.22: Strix-OS-1.0.7.22-original.zip, its 19 payloads and its manifest.
+OFFICIAL = {'1.0.7.22': {
+  'members': {
+    'amap_rtos_sdk': '1765d21ff32beafda370606932193ec23efc68f501acf47bb35333ea39e5185f',
+    'bt_controller.bin': '180613fd6999479576e11fe30fba8e40b753c07fe14e641b7b643223cfadcf8b',
+    'cb_fw_venus.bin': '8799f12071bdac082218e3601c24ab0989275fc2f7db74e37b8314a225c2cf7d',
+    'com.rayneo.gold_miner.rnp': '8877a1822eb9f77435f61858d2b4cbaad2ef7aa49e5438c01d9674460a1761e9',
+    'com.rayneo.mini_block.rnp': '9112a6aa879e8c3de59ab75d1556858b4ed6074b4d0098505a0a881a2e0d29cc',
+    'com.rayneo.virtual_pet.rnp': '1f6f6e09cfd23d6f7ede4890eb114e16b3a271cd4b478dc61b1b227d74a2623d',
+    'fac_test_img.bin': '6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d',
+    'images.bin': '33824e5d6fb46fca1ab1847d9e946a344d5ae62452f0e4414c46ca0a24a177dd',
+    'lotties.bin': 'fab3e1e7eb6912fd8dcab12567900813d97528bfcf53c0a7b42ed55557290d4c',
+    'nuttx_ap.bin': '65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed',
+    'nuttx_apc1.bin': '72611c7a617b5e5024dfbacb88cf17971dc1be673fd6baee8fa171adee902706',
+    'nuttx_audio.bin': '549a72c032595e3829da7d63b7e1fd13cceda1a55dfefa7a7cad02db5a9b42ab',
+    'nuttx_bth.bin': '81ef7a3216f91e3e52450c8bf397fda9f1c1d746fe2fddc4e69c8b2935525392',
+    'nuttx_ota.bin': '2d5f832f2c7638cdafad9af70d7e265de98f93549a518c73ac9b1a4d2df9d9c9',
+    'ota_installer_progress.bin': '6fd65d296a667e1a7d94ec129adfd26458a4008ef403b331f855192c36eb3e3f',
+    'OtaFileInfo.json': '0917975c7d5758d9b742c30c39b6c4592f9957c4930d26483fca0485ff9dfa70',
+    'pil_algo_up_demo_nand.dll': '8c375d5681c9e69a27306de614372adfd82ba502c0cb7b535261caa40e52bad9',
+    'pil_algo_vad_demo.dll': '70c2953731ac06d3461fbde09043c8a3df1c57cefd6e62a740280c47773cb48b',
+    'pil_algo_wakeup_dll_nand.dll': 'd1594cb8658b228e52c2606d02f1eab696d35a11ed42ddcb725e76a745f5550f',
+    'smf.json': 'ab7bb134ccda3b1ae9463956feb4f4af0157cee9fc56863787660e47d86301c4'},
+  'container': {'sha256': '2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b', 'bytes': 10720077}}}
 
 
 def sha(data):
@@ -54,8 +80,9 @@ def load_build():
 
 
 def pinned(base):
-    assert base in PINS, 'no pinned canonical stock for %r' % (base,)
-    return PINS[base]
+    """The pins of a base: PINS (canonical-members) or OFFICIAL (an official ZIP outside the repository)."""
+    assert base in PINS or base in OFFICIAL, 'no pinned stock for %r' % (base,)
+    return PINS[base] if base in PINS else OFFICIAL[base]
 
 
 def verify(path, base, build=None):

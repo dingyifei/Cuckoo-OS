@@ -110,6 +110,16 @@ bool tio_board_log_first(unsigned bit) { return tbg_latch(host_log_controller ? 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-const-variable"
 #include "font-v1/font_tables.inc"
+/* The view manager model: a buffer whose pointer is 4 bytes in (an unaligned word, as some tests want), big enough for the
+ * manager words board.c and this test touch on the tree's base. 64 bytes on 1.0.6.11; on 1.0.7.22 the return-home word
+ * is the last word (+0x48), so the buffer ends after it and holds the board and state words too. */
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#define BV2_VM_BYTES (4u + TIO_STOCK_MANAGER_RETURN_HOME + 4u)
+_Static_assert(4u + TIO_STOCK_MANAGER_RETURN_HOME + 4u <= BV2_VM_BYTES && 4u + TIO_STOCK_MANAGER_STATE + 4u <= BV2_VM_BYTES && 4u + TB_STOCK_MANAGER_BOARD + sizeof(void *) <= BV2_VM_BYTES,
+               "the view manager words fit the model");
+#else
+#define BV2_VM_BYTES 64
+#endif
 #pragma clang diagnostic pop
 
 static int fails, checks;
@@ -367,8 +377,7 @@ void *stock_board_apply(void *out, void *vm, uint32_t dirty, uint32_t layout, ui
   return out;
 }
 /* Stage 2: the stock calls of the click site, the launch and the back-to-board step. */
-static uint8_t launcher_obj[0x200];
-void *tio_launcher_global = launcher_obj;
+void *volatile tio_view_manager_global;   /* the stock ViewManager singleton (firmware_profile.h's tio_view_manager()) */
 static int set_state_calls, report_calls, open_calls, board_open_calls;
 static unsigned last_state, last_board_open;
 static void *last_state_vm;
@@ -838,7 +847,7 @@ static void s2_render(const char *dir, const char *name) {
 }
 static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   s2_vm = vm;
-  void *vmp = vm; memcpy(launcher_obj + TIO_STOCK_LAUNCHER_MANAGER, &vmp, sizeof vmp);
+  tio_view_manager_global = vm;
   vm_state(0);
   sample_data(false, false);
   m8_hook_board_show(bv);
@@ -889,7 +898,7 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   {
     uint8_t *b2 = port_allocate_board();
     CHECK(m8_hook_board_ctor(b2, 0, 0, 0, 0) == b2);
-    _Alignas(8) uint8_t vm2buf[64]; memset(vm2buf, 0, sizeof vm2buf);
+    _Alignas(8) uint8_t vm2buf[BV2_VM_BYTES]; memset(vm2buf, 0, sizeof vm2buf);
     uint8_t *vm2 = vm2buf + 4; void *b2p = b2; memcpy(vm2 + TB_STOCK_MANAGER_BOARD, &b2p, sizeof b2p);
     sc = set_state_calls;
     m8_hook_vm_set_state(vm2, 1);
@@ -2259,7 +2268,7 @@ static int clocks_main(const char *dir) {
   Obj *page = new_obj(NULL, K_BOX);
   root = new_obj(page, K_BOX);
   set_root(bv, root); set_board_byte(bv, TB_STOCK_BOARD_DEAD, 0);
-  _Alignas(8) uint8_t vmbuf[64]; memset(vmbuf, 0, sizeof vmbuf);
+  _Alignas(8) uint8_t vmbuf[BV2_VM_BYTES]; memset(vmbuf, 0, sizeof vmbuf);
   uint8_t *vm = vmbuf + 4;
   void *bvp = bv; memcpy(vm + TB_STOCK_MANAGER_BOARD, &bvp, sizeof bvp);
   s2_vm = vm;
@@ -2491,7 +2500,12 @@ int main(int argc, char **argv) {
 
   /* Allocation and constructor check: 0x320 bytes (stage 3a); an overrunning constructor leaves the board unarmed (plain stock). */
   /* The host is 64-bit, so this only checks the names; the tail size proof is board.h's _Static_assert in the 32-bit build. */
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+  /* 1.0.7.22: the stock BoardView is 0x2c8 bytes (the allocation edit's stock size), so the same 112-byte tail makes 0x338. */
+  CHECK(TB_ALLOC_BYTES == 0x338u && TB_TAIL_BYTES == 112u && TB_ALLOC_BYTES == TB_STOCK_BOARD_BYTES + TB_TAIL_BYTES);
+#else
   CHECK(TB_ALLOC_BYTES == 0x330u && TB_TAIL_BYTES == 112u);
+#endif
   ctor_bytes = TB_STOCK_BOARD_BYTES + 4;
   uint8_t *bad = port_allocate_board();
   CHECK(bad && last_new == TB_TAIL_END);
@@ -2519,7 +2533,7 @@ int main(int argc, char **argv) {
   root->flags = TIO_STOCK_OBJ_FLAG_HIDDEN;
   indicator->flags = TIO_STOCK_OBJ_FLAG_HIDDEN;
   set_root(bv, root); set_board_byte(bv, TB_STOCK_BOARD_DEAD, 0);
-  _Alignas(8) uint8_t vmbuf[64]; memset(vmbuf, 0, sizeof vmbuf);
+  _Alignas(8) uint8_t vmbuf[BV2_VM_BYTES]; memset(vmbuf, 0, sizeof vmbuf);
   uint8_t *vm = vmbuf + 4;
   void *bvp = bv; memcpy(vm + TB_STOCK_MANAGER_BOARD, &bvp, sizeof bvp);
 

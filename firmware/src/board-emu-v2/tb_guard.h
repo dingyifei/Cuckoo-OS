@@ -11,7 +11,12 @@
  * TBG_K - 1, so one unclean boot trips it again. A boot that finds one bank unreadable and the other good trips from the
  * good record at the worst case of the one step the unreadable bank may hold, written to the unreadable bank (round 2 G1,
  * round 3; see tbg_boot): an error trip, whose probation uses no retry, only from a readable record with no strike at
- * all. Another build's identity starts a fresh record, on that path too, before the trip. */
+ * all. Another build's identity starts a fresh record, on that path too, before the trip.
+ *
+ * A change of stock base is another build: the identity (build.py build_input_identity) covers stockBase, stockZIP and
+ * stockAP. The first boot of a 1.0.7.22 build over records a 1.0.6.11 build wrote therefore drops that build's count,
+ * trip and retries and starts at count 1, on (or, from a damaged bank, at count TBG_K: one unclean boot trips it). The
+ * record format and paths are unchanged. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>

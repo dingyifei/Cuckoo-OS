@@ -10,8 +10,10 @@ Two host ABI shims, the way native_status_host_test.py adapts its pinned pointer
 must occur exactly once, so a changed production line fails here instead of being skipped:
   - the timer's user word (a 32-bit target field) is read through host_timer_user();
   - ptr() reads a 32-bit target pointer field with a plain load; on a 64-bit host most of those fields (the menu root
-    at TIO_STOCK_MENU_ROOT, the launcher's manager at TIO_STOCK_LAUNCHER_MANAGER) are not 8-byte aligned, which UBSan
-    reports, so its body becomes an unaligned copy of the same bytes.
+    at TIO_STOCK_MENU_ROOT, for one) are not 8-byte aligned, which UBSan reports, so its body becomes an unaligned copy
+    of the same bytes.
+manager() takes the ViewManager from firmware_profile.h's tio_view_manager(), a plain load of the singleton, which the
+test defines as an aligned host global, so it is compiled as it is.
 
 The app names are not typed in the test: this driver reads remote_native.c's app list (the launcher first) and the one
 literal in input_allowed (stock Navigation, which tests/remote_app_name_test.py checks against the stock image) and

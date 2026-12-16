@@ -128,6 +128,10 @@ static TLKLoad load_kind(const TLKService *s){return s->lock.damaged?TLK_LOAD_DA
 static uint32_t now_s(void){int64_t t=pmu_rtc_epoch();return t>=PMU_MIN&&t<PMU_MAX?(uint32_t)t:0;}
 
 /* ---------------------------------------------------------------- head motion (docs/lock-design.md §7) */
+/* Head motion needs the Bluetooth core's module (bth-v1). A 1.0.7.22 tree carries none (owner decision D30, default
+ * P0: no bth block), so no "motion seen" ever arrives there and head motion is not offered: the status leaves
+ * TLK_F_MOTION_SUPPORTED clear and MOTION_ON is refused with nothing sent. */
+#define LOCK_MOTION (!TD_STOCK_10722)
 /* One "motion seen" from the Bluetooth core, called by lock_hook_neck_rx (trampolines.S) in the RPMsg receive path:
  * finds the state through the any-thread anchor and counts; the tick reads the count. Before the lock exists, or while
  * the anchor is displaced, the message is dropped (the tick puts the anchor back). */
@@ -334,7 +338,7 @@ static bool store_mounted(void){uint32_t w[16]={0};return !tap_fs_statfs(NAND_DA
  * unlocked brings back the panel the Pending dark turned off; the wake word is left to stock (Pending turned it off,
  * stock turns it on at its next return to running), so a user who keeps it off does not get it switched on. */
 static void adopt(LockCtl *c,const TLKService *n,bool mounted,bool folded){
- c->pending=false;c->svc=*n;c->svc.motion_supported=true;c->svc.motion_start=motion_start;
+ c->pending=false;c->svc=*n;c->svc.motion_supported=LOCK_MOTION;c->svc.motion_start=LOCK_MOTION?motion_start:NULL;
  if(folded)tlk_fold(&c->svc.lock,now_s());
  native_log(1,0,0,0,"[TurboLock] settle mounted=%u load=%u state=%u ms=%u",mounted,load_kind(&c->svc),c->svc.lock.state,stream_tick());
  if(!tlk_locked(&c->svc.lock)){c->kws_off=false;if(!folded){c->dark=0;cover_drop(c);nav_screen_on(true);}}
@@ -385,7 +389,7 @@ static LockCtl *lock_boot(void){
  if(!mounted&&load_kind(&c->svc)!=TLK_LOAD_GOOD){   /* Pending: dark, no record (a good record is taken even if statfs failed) */
   c->pending=true;tlk_boot(&c->svc.lock,TLK_LOAD_DAMAGED,NULL);c->svc.lock.damaged=false;c->svc.stored=(TLRStored){0,1};
  }
- c->svc.motion_supported=true;c->svc.motion_start=motion_start;c->motion_seen=c->motion_rx;
+ c->svc.motion_supported=LOCK_MOTION;c->svc.motion_start=LOCK_MOTION?motion_start:NULL;c->motion_seen=c->motion_rx;
  c->load_ms=stream_tick();
  c->media=media_boot();   /* TMG24 music: NULL leaves the feature off for this boot */
  native_log(1,0,0,0,"[TurboLock] boot mounted=%u load=%u state=%u ms=%u",mounted,load_kind(&c->svc),c->svc.lock.state,c->load_ms);

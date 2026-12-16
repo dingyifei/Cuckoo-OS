@@ -1,6 +1,8 @@
 #ifndef TFT_FONT_ABI_H
 #define TFT_FONT_ABI_H
-/* The stock 1.0.6.11 LVGL font ABI that font test 1 writes: the lv_font_t header, the fmt_txt descriptor and its cmaps.
+/* The stock LVGL font ABI that font test 1 writes (read on 1.0.6.11; on 1.0.7.22 the fmt_txt glyph descriptor callback,
+   the bitmap callback and the cmap lookup are the same instructions once branch targets and literal addresses are
+   masked, so the one-reader constants below carry over): the lv_font_t header, the fmt_txt descriptor and its cmaps.
    The structs below are asserted against src/stock_layout.h names where stock has two readers of the field, which
    tests/stock_layout_test.py proves from the stock image. The rest are read by one stock function only (this LVGL build
    has one fmt_txt reader per field: the cmap lookup, the glyph descriptor callback or the bitmap callback), so the rule

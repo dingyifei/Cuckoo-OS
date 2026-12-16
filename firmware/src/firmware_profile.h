@@ -18,9 +18,11 @@
 #else
 #define TIO_BOARD_STORE 0
 #endif
-/* Stock launcher page object pointer (the page that holds the launcher ViewManager), a RAM global named in link.ld
- * (rebase table linkld row). */
+/* The launcher's ViewManager for every module user, through tio_view_manager() (port decision D21): the stock ViewManager
+ * singleton (link.ld tio_view_manager_global, a table row on 1.0.6.11 and 1.0.7.22 alike), on every base. 1.0.7.22 keeps
+ * no Launcher global, so no base reads one. */
 #ifndef __ASSEMBLER__
-extern void *tio_launcher_global;
+extern void *volatile tio_view_manager_global;
+static inline void *tio_view_manager(void){return tio_view_manager_global;}
 #endif
 #endif

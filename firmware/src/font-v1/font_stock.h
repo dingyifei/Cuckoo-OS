@@ -1,16 +1,22 @@
 #ifndef TFT_FONT_STOCK_H
 #define TFT_FONT_STOCK_H
-/* Stock 1.0.6.11 functions and data font test 1 (font-v1) calls or reads. Each name is a link.ld symbol that entered the
+/* Stock functions and data font test 1 (font-v1) calls or reads. Each name is a link.ld symbol that entered the
    tree through the rebase table (REVIEWED_UNIVERSE_CHANGES addLinkld in tools/rebase_derive.py). Static evidence only
-   (decomp si/future-surveys/font-test-1/SITES.md and ABI.md, 05b-font-firmware-fit.md, 09a-latin-routing.md);
-   nothing here was checked on a device. */
+   (decomp si/future-surveys/font-test-1/SITES.md and ABI.md, 05b-font-firmware-fit.md, 09a-latin-routing.md; for
+   1.0.7.22, port-1 font-v1 PORT.md: the four functions below are the same instructions on
+   both bases once branch targets and literal addresses are masked); nothing here was checked on a device. */
 #include <stddef.h>
 
 typedef struct TFTFont TFTFont;
 
 /* The glyph preloader's state reset (gap_1079ddcc): takes no arguments, clears the preloader's counters and stamps the
    tick. Its one call, in the preloader start (lv_rayneo_fonts_preload_batch), is the patched call site 'Call site
-   font_preload'. The preloader start has one caller, the end of the font manager's init, so this runs once per boot. */
+   font_preload'. It runs once per boot. On 1.0.6.11 the preloader start's one caller is the end of the font manager's
+   init. On 1.0.7.22 the init instead registers a one-shot callback for the first rendered frame on the default display;
+   that callback removes itself and schedules the preloader start through LVGL's async call (LVGL thread). So the reset,
+   and the shim with it, runs after the first frame, and does not run at all when there is no display or the callback or
+   the async call cannot be set up (stock then logs one of its three lines saying the preload was skipped or could
+   not be set up): the fonts stay stock. */
 extern void font_preload_reset(void);
 
 /* rayneo_font_find_node (ap.f_c4e6b5e4): the manager node with this route, size and style, or NULL; it also records the

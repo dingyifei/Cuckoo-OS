@@ -11,7 +11,12 @@
  * tests/stock_layout_test.py checks every offset here against that builder.
  * This is an internal AP callback layout, NOT a packet sent by the phone. The
  * source and payload expire when the original callback returns. Never retain
- * either. */
+ * either.
+ * Strix 1.0.7.22 builds the same object (same builder bytes and offsets). Its
+ * dispatcher no longer walks the slot table under the table lock: it copies
+ * each live slot (0x30 bytes, a use count held) to its stack, calls +0x18 of
+ * the copy with the lock released, then drops the count. The callback still
+ * runs synchronously on the receiving thread, so the rules above hold. */
 typedef struct {
  const uint8_t *data;
  uint32_t declared;

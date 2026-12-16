@@ -33,6 +33,7 @@ extern bool tb_guard_on(void);   /* TMG23 (R2): the board is on this boot (board
 #endif
 extern const M8RenderAPI m8_native_api;
 extern void *stock_ctor(void *);
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 extern void stock_show(void *),stock_hide(void *),stock_destroy(void *),stock_wheel(void *,int);
 extern bool stock_event(void *,void *);
 extern void stock_names(void *),stock_dots(void *),stock_delete_dots(void *),stock_lottie(void *);
@@ -40,6 +41,16 @@ extern const char *stock_app_id(int);
 extern void stock_refresh_label(void *,int);
 extern void stock_message(void *,const TIONativeMessage *);
 extern void native_unregister_wheel(void *),native_snap(void *),native_report_activity(void);
+#else
+/* 1.0.7.22 (port-1 step 4b, ruling R6): only the four entry trampolines and the message trampoline stay. The knob
+ * listener lives in stock's motion controller, and stock's own hide, event and destroy unregister it; another call is
+ * not a no-op there (port-1 menu8-carousel-check F6), so the hooks below make none. */
+extern void stock_show(void *),stock_hide(void *),stock_destroy(void *);
+extern bool stock_event(void *,void *);
+extern void stock_message(void *,const TIONativeMessage *);
+extern void native_report_activity(void);
+static inline void native_unregister_wheel(void *app){(void)app;}
+#endif
 extern bool native_wake_overlay(void),native_has_flag(void *,uint32_t);
 extern unsigned native_event_code(void *),native_event_key(void *);
 extern void *native_label_create(void *);
@@ -68,9 +79,12 @@ static TCSlot *camera_slot(void *app){return slot(app)?slot(app)->camera:NULL;}
 static TAPMenu *apps(void *app){return slot(app)?slot(app)->apps:NULL;}
 static void *ptr(void *app,unsigned off){return *(void **)((uint8_t *)app+off);}
 static uint32_t *word(void *app,unsigned off){return (uint32_t *)((uint8_t *)app+off);}
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 static bool byte(void *app,unsigned off){return *((uint8_t *)app+off)!=0;}
 static int clamp(int v,int lo,int hi){return v<lo?lo:v>hi?hi:v;}
+#endif
 static void trace(unsigned e,unsigned r){native_log(1,0,0,0,"[TurboMenu8] event=%u result=%u",e,r);}
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 _Static_assert(TIO_STOCK_ITEMS==TIO_STOCK_MENU_TILES,"the module's stock tiles are stock's menu tiles");
 _Static_assert(TIO_STOCK_LAST_FRAME==TIO_STOCK_MENU_FIRST_FRAME+TIO_STOCK_MENU_FRAMES_PER_TILE*(TIO_STOCK_MENU_TILES-1),
                "the cross-fade starts at stock's own rest frame for its last tile");
@@ -80,11 +94,13 @@ static bool eligible(void *app){
     !native_has_flag(root,TIO_STOCK_OBJ_FLAG_HIDDEN) && !native_wake_overlay();
 }
 static void hidden(void *obj,bool hide){if(obj)m8_native_api.hidden(obj,hide);}
+#endif
 static void retire(void *app){
   M8NativeTail *t=tail(app);if(!t)return;
   if(t->page)m8_page_retire(t->page);
   t->page=NULL;
 }
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 static void clean_style(void *obj){
   menu_remove_styles(obj);
   tio_lv_obj_remove_flag(obj,2);tio_lv_obj_remove_flag(obj,16);
@@ -108,12 +124,13 @@ void m8_hook_render_slide(void *app){
  float value=*(float *)((uint8_t *)app+TIO_MENU_SCROLL_POSITION_OFFSET);
  (void)m8_hook_frame(app,tio_slide_frame(value,fm_tile_count()));
 }
+#endif
 /* The launcher's current menu: launcher -> manager -> menu. NULL when any link is missing. */
 static void *manager_menu(void){
- void *launcher=tio_launcher_global;
- void *manager=launcher?ptr(launcher,TIO_STOCK_LAUNCHER_MANAGER):NULL;
+ void *manager=tio_view_manager();
  return manager?ptr(manager,TIO_STOCK_MANAGER_MENU):NULL;
 }
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 /* Stock asks for the id of the manager's menu's selected item, and passes only the index. The hook finds that menu the
  * same way. When it finds a menu and that menu is unarmed, stock's own lookup answers, with no tile map applied. When
  * the chain names no menu, the module answers as it always has, so an armed menu never depends on the chain. */
@@ -159,6 +176,7 @@ void m8_hook_names(void *app){unsigned lang=tio_lang();if(!tail(app)){stock_name
   f->label=native_label_create(f->row);if(!f->label)return;clean_style(f->label);native_label_text(f->label,tio_text(TT_TILE_FOCUS,lang));
   if(font)menu_text_font(f->label,font,0);native_text_color(f->label,0x00ff00,0);menu_text_align(f->label,2,0);tio_lv_obj_set_size(f->label,260,26);native_align(f->label,9,0,0);
 }
+#endif
 void m8_refresh_tile_label(void *app,int index){unsigned lang=tio_lang();
   if(index==TIO_TILE_CAMERA){if(camera_slot(app)&&camera_slot(app)->label)native_label_text(camera_slot(app)->label,tio_text(TT_TILE_CAMERA,lang));return;}
   if(index==TIO_TILE_APPS){if(apps(app)&&apps(app)->label)native_label_text(apps(app)->label,tio_text(TT_TILE_APPS,lang));return;}
@@ -166,8 +184,11 @@ void m8_refresh_tile_label(void *app,int index){unsigned lang=tio_lang();
   if(index==TIO_TILE_MUSIC){if(music(app)&&music(app)->label)native_label_text(music(app)->label,tio_text(TT_TILE_MUSIC,lang));return;}
   if(index==TIO_TILE_NAVIGATION){if(slot(app)&&slot(app)->label)native_label_text(slot(app)->label,tio_text(TT_TILE_NAVIGATION,lang));return;}
   if(index==TIO_TILE_DISPLAY){M8NativeTail *t=tail(app);if(t&&t->label)native_label_text(t->label,tio_text(TT_TILE_DISPLAY,lang));return;}
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
   if(index>=0 && index<TIO_STOCK_ITEMS)stock_refresh_label(app,index);
+#endif
 }
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 void m8_hook_refresh_label(void *app,int rank){
   if(rank<0)return;
   if(!tail(app)){if(rank<(int)TIO_STOCK_MENU_TILES)stock_refresh_label(app,rank);return;}
@@ -290,6 +311,8 @@ bool m8_hook_frame(void *app,int frame){
   }
   m8_hook_indicator(app,frame,previous);fm_sync(app);return true;
 }
+#endif
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 /* Size check and arming, right after the real constructor on the block port_allocate_menu pre-filled:
  * (a) every word past the stock object still holds the fill, so the constructor wrote nothing there;
  * (b) the constructor's -1 label index is where stock_layout.h says;
@@ -314,9 +337,140 @@ void *m8_hook_ctor(void *app){
   trace(140,0);
   return app;
 }
+#else
+/* 1.0.7.22 (port-1 step 4b, ruling R5). Size check and arming, right after the real constructor on the block
+ * port_allocate_menu pre-filled:
+ * (a) every word past the stock object still holds the fill, so the constructor wrote nothing there;
+ * (b) the word the constructor leaves at -1 is -1 where stock_layout.h says (TIO_STOCK_MENU_CTOR_MARK);
+ * (c) the motion state's item count is the constructor's own (TIO_STOCK_MENU_CTOR_COUNT), so the motion state is where
+ *     stock_layout.h says. There is no count edit on 1.0.7.22: stock sets the count from its own tile list later.
+ * All three: arm the tail and create the module slots. Any check failed: write nothing, and the menu stays stock's
+ * alone (no hook below touches an unarmed menu beyond calling stock). */
+void *m8_hook_ctor(void *app){
+  stock_ctor(app);
+  unsigned failed=(m8_tail_fill_intact(app)?0u:1u)|(*word(app,TIO_STOCK_MENU_CTOR_MARK)==UINT32_MAX?0u:2u)|
+    (*word(app,TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)==TIO_STOCK_MENU_CTOR_COUNT?0u:4u);
+  if(failed){trace(141,failed);return app;}
+  m8_tail_arm(app);M8NativeTail *t=tail(app);
+  t->navigation=tn_slot_create(app);
+  if(slot(app)){slot(app)->music=tm_slot_create(app);slot(app)->focus=tf_slot_create(app);slot(app)->apps=tap_menu_create(app);slot(app)->camera=tc_slot_create(app);}
+  trace(140,0);
+  return app;
+}
+#endif
 /* An unarmed menu whose canary is broken (overwritten after arming, or by an overrun) logs event 142 once per show,
  * with no state kept; a never-armed menu with its fill intact and a destroyed one log nothing. */
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 void m8_hook_show(void *app){if(!tail(app)){if(m8_tail_canary_broken(app))trace(142,0);stock_show(app);return;}retire(app);stock_show(app);(void)fm_menu_rows();for(int i=TIO_STOCK_ITEMS;i<TIO_MENU_ITEMS;i++)m8_refresh_tile_label(app,i);m8_hook_label_index(app,(int)*word(app,TIO_STOCK_MENU_SELECTED));fm_show(app);}
+#else
+void m8_hook_show(void *app){if(!tail(app)){if(m8_tail_canary_broken(app))trace(142,0);stock_show(app);return;}retire(app);stock_show(app);(void)fm_menu_rows();fm_tiles_retry(app);(void)fm_tiles_apply(app);fm_show(app);}
+#endif
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+/* ---- 1.0.7.22, port-1 step 4c (decision D22 (b)): the module tiles live in stock's own app list ----
+ * records: every list stock builds (menu build and rebuild, the only two calls of its builder) gets the visible module
+ *   tiles appended after stock's records, in the stored order (menu_records.h); an unarmed menu gets stock's list only.
+ * tile:    after stock draws a module record's tile (its placeholder image), the module's glyph replaces the image.
+ * label:   stock asks for each record's label key; a module record answers with its name in the module's language, which
+ *   stock's text lookup does not know and so shows as given.
+ * launch:  stock's launch by id; a module id opens the module page, any other id goes to stock (after the board note).
+ * knob:    stock's knob listener; with a module page up the page takes the knob, otherwise stock moves its list.
+ * Every hook does stock's work only for an unarmed menu. */
+#include "menu_records.h"
+#include "../menu-grid-v2/tile_config.h"
+_Static_assert(TIO_MENU_ITEMS==M8_RECORD_TILES&&TIO_STOCK_RECORD_BYTES==M8_RECORD_BYTES&&TIO_STOCK_STRING_SHORT_MAX==M8_SHORT_MAX,
+               "one record id per module tile; the record and string layout of stock_layout.h");
+extern void stock_records(M8Records *),stock_tile(void *,int),stock_knob(int32_t,void *),stock_rebuild(void *),stock_labels(void *);
+extern const char *stock_label_key(void *,int);
+extern bool stock_launch_id(const char *);
+extern void *port_stock_new(size_t);
+extern void port_stock_delete(void *);
+void m8_hook_wheel(void *,int);   /* defined below; no parameter names, so the host drivers' text slices stay put */
+static const unsigned m8_tile_text[M8_RECORD_TILES]={TT_TILE_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
+static M8Records *records(void *app){return (M8Records *)((uint8_t *)app+TIO_STOCK_MENU_RECORDS);}
+/* The module tile id of record i of an armed menu, or -1. */
+static int tile_of(void *app,int i){
+  if(!tail(app)||i<0)return -1;int n=m8_records_count(records(app));
+  return i<n?m8_record_tile(records(app)->begin+(size_t)i*TIO_STOCK_RECORD_BYTES):-1;
+}
+/* True while a module page is up over the armed menu (the page routing of m8_hook_wheel takes the knob then). */
+void m8_grid_parent_refused(void){trace(160,0);}
+bool m8_page_up(void *app){M8NativeTail *t=tail(app);
+  return t&&(tc_native_visible(app)||tap_service_visible(app)||tf_slot_visible(focus(app))||tm_slot_visible(music(app))||t->page||tn_slot_visible(slot(app)));}
+/* Call sites of stock's record builder (menu build and rebuild), through an asm shim that passes the menu (r4 at both). */
+void m8_hook_records(M8Records *out,void *app){
+  stock_records(out);if(!tail(app))return;
+  fm_list_changing(app);
+  (void)fm_menu_rows();TTVisible v;fm_tile_snapshot(&v);(void)fm_tiles_adopt(app,&v);   /* the stored order and hide mask */
+  int r=m8_records_append(out,v.ids,v.count,port_stock_new,port_stock_delete);
+  if(r<0){tail(app)->errors|=8u;fm_tiles_unadopt(app);}trace(150,r<0?255u:(unsigned)r);
+}
+/* A plain child object, as the 1.0.6.11 carousel made them: no theme style, not clickable, not scrollable. */
+static void *plain(void *parent,int w,int h){
+  void *o=tio_lv_obj_create_ex(parent,0);if(!o)return NULL;
+  menu_remove_styles(o);tio_lv_obj_remove_flag(o,2);tio_lv_obj_remove_flag(o,16);tio_lv_obj_set_size(o,w,h);return o;
+}
+/* One rect of a glyph: a green block. */
+static bool rect(void *parent,int w,int h,int x,int y){
+  void *o=plain(parent,w,h);if(!o)return false;
+  tio_lv_obj_set_style_bg_color(o,0x00ff00,0);tio_lv_obj_set_style_bg_opa(o,255,0);native_align(o,1,x,y);return true;
+}
+/* The 1.0.6.11 carousel glyphs (65 x 65), by module tile id. */
+static void glyph(void *parent,int k){
+  static const int8_t art[][14][4]={
+    {{55,3,5,8},{55,3,5,54},{3,49,5,8},{3,49,57,8},{8,8,42,17},{5,6,13,43},{5,12,18,37},{5,19,23,30},{5,12,28,37},{5,7,33,42},{5,13,38,36},{5,7,43,42},{6,4,48,45}},
+    {{7,43,29,18},{9,7,25,12},{9,7,20,17},{9,7,15,22},{9,7,34,17},{9,7,39,22}},
+    {{5,40,20,10},{5,34,48,6},{29,5,20,6},{12,8,12,46},{12,8,40,36}},
+    {{34,3,15,15},{44,3,10,20},{3,28,8,23},{3,28,54,23},{44,3,10,51},{34,3,15,56},{3,18,31,25},{14,3,31,40},{4,10,30,5},{13,3,22,10},{13,3,32,8}},
+    {{18,18,10,10},{18,18,35,10},{18,18,10,35},{18,18,35,35}},
+    {{48,3,8,18},{48,3,8,50},{3,35,8,18},{3,35,53,18},{25,3,20,10},{3,10,20,10},{3,10,43,10},{20,3,23,27},{20,3,23,42},{3,18,23,27},{3,18,40,27}}};
+  void *g=plain(parent,65,65);if(!g)return;
+  native_align(g,2,0,2);
+  for(unsigned i=0;i<14&&art[k][i][0];i++)if(!rect(g,art[k][i][0],art[k][i][1],art[k][i][2],art[k][i][3])){tio_lv_obj_delete(g);return;}
+}
+/* Call site of stock's per-tile builder (r0 = menu, r1 = index, as stock passes them). */
+void m8_hook_tile(void *app,int i){
+  stock_tile(app,i);int k=tile_of(app,i);if(k<0)return;
+  uint8_t *tile=(uint8_t *)ptr(app,TIO_STOCK_MENU_TILE_BEGIN)+(size_t)i*TIO_STOCK_MENU_TILE_BYTES;
+  void *obj=ptr(tile,TIO_STOCK_MENU_TILE_OBJ),*image=ptr(tile,TIO_STOCK_MENU_TILE_IMAGE);if(!obj)return;
+  if(image)tio_lv_obj_add_flag(image,TIO_STOCK_OBJ_FLAG_HIDDEN);
+  glyph(obj,k);   /* a child of stock's tile object: stock deletes it with the tile */
+}
+/* Entry of stock's label key for record i: a module record's name, in the module's language. */
+const char *m8_hook_label_key(void *app,int i){int k=tile_of(app,i);return k<0?stock_label_key(app,i):tio_text(m8_tile_text[k],tio_lang());}
+/* Call site of stock's launch by id, after stock's type gate. this is not in a register there: the menu is the view
+ * manager's, and a module id must be the text of one of its own records. */
+bool m8_hook_launch_id(const char *id){
+  void *app=manager_menu();M8NativeTail *t=tail(app);int k=-1;
+  if(t&&id){M8Records *v=records(app);int n=m8_records_count(v);const uint8_t *r=(const uint8_t *)id-1;
+    if(n>0&&r>=v->begin&&r<v->end&&(size_t)(r-v->begin)%TIO_STOCK_RECORD_BYTES==0)k=m8_record_tile(r);}
+#if TIO_BOARD
+  if(t&&tb_guard_on()){   /* the board's last app, as on 1.0.6.11 (TMG23 R2: board on only) */
+    static const char *const board[M8_RECORD_TILES]={"TurboDisplay","TurboNavigation","TurboMusic","TurboFocus","TurboApps","TurboCamera"};
+    (void)tb_note_app(k>=0?board[k]:id);}
+#endif
+  if(k<0)return stock_launch_id(id);
+  tgr_knob_cancel(app,stream_tick());
+  if(k==TIO_TILE_CAMERA){trace(120,tc_slot_open(camera_slot(app)));fm_sync(app);return true;}
+  if(k==TIO_TILE_APPS){trace(90,tap_service_open(app));fm_sync(app);return true;}
+  if(k==TIO_TILE_FOCUS){trace(70,tf_slot_open(focus(app)));fm_sync(app);return true;}
+  if(k==TIO_TILE_MUSIC){trace(50,tm_slot_open(music(app)));fm_sync(app);return true;}
+  if(k==TIO_TILE_NAVIGATION){trace(40,tn_slot_open(slot(app)));fm_sync(app);return true;}
+  uint32_t sid=stream_tick();if(sid<=t->last_session)sid=t->last_session+1u;if(!sid){trace(38,0);return true;}
+  t->last_session=sid;bool ok=m8_page_open(ptr(app,TIO_STOCK_MENU_ROOT),sid,&t->page)!=NULL;native_report_activity();trace(31,ok);fm_sync(app);
+  return true;
+}
+/* Entry of stock's knob listener (r0 = the raw count, r1 = the menu's motion state, its user word the menu). */
+void m8_hook_knob(int32_t delta,void *motion){
+  void *app=(uint8_t *)motion-TIO_STOCK_MENU_MOTION;
+  if(ptr(motion,TIO_STOCK_MOTION_USER)!=app||!tail(app)){stock_knob(delta,motion);return;}
+  m8_hook_wheel(app,(int)delta);                     /* calibration observer and page routing (step 4b) */
+  if(!m8_page_up(app)){stock_knob(delta,motion);fm_sync(app);}
+}
+/* Stock's own rebuild of an armed menu's list (a stored tile order or hide mask changed), and its relabel (the module's
+ * language changed). Both are stock functions the menu already runs on its own events. */
+void m8_menu_rebuild(void *app){if(tail(app))stock_rebuild(app);}
+void m8_menu_relabel(void){void *app=manager_menu();if(tail(app))stock_labels(app);}
+#endif
 void m8_hook_hide(void *app){tgr_knob_cancel(app,stream_tick());if(!tail(app)){stock_hide(app);return;}tc_slot_hidden(camera_slot(app));tap_service_hidden(app);fm_hide(app);native_unregister_wheel(app);retire(app);tf_slot_hidden(focus(app));tm_slot_hidden(music(app));tn_slot_hidden(slot(app));stock_hide(app);}
 void m8_hook_destroy(void *app){tgr_knob_cancel(app,stream_tick());M8NativeTail *t=tail(app);
   if(t){   /* armed: tear the module down, then disarm, so a hook stock_destroy reaches sees an unarmed menu */
@@ -337,7 +491,12 @@ void m8_hook_destroy(void *app){tgr_knob_cancel(app,stream_tick());M8NativeTail 
 }
 void m8_hook_wheel(void *app,int delta){
   tgr_knob_observe(app,delta,stream_tick());
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
   M8NativeTail *t=tail(app);int target=FM_STEP_NO_CONTROL;   /* an unarmed menu: stock steps it */
+#else
+  M8NativeTail *t=tail(app);   /* 1.0.7.22 (ruling R6): the page routing only. No edit calls this until step 4c's knob
+                                 * wrapper; with no page open the knob stays stock's. */
+#endif
   if(t){
   if(tc_native_visible(app)){tc_native_wheel(app,delta);return;}
   if(tap_service_visible(app)){tap_service_wheel(app,delta);return;}
@@ -345,6 +504,7 @@ void m8_hook_wheel(void *app,int delta){
   if(tm_slot_visible(music(app))){tm_slot_wheel(music(app),delta);return;}
   if(t->page){m8_page_knob(t->page,delta,false);return;} /* only the open Display Test page sees it; no other page changes */
   if(tn_slot_visible(slot(app)))return;
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
   /* Hook-owned stepping (menu_wheel.h): one item per D raw counts, D the live detent, in every layout, and a step past either end is the wrap.
    * Stock never sees the delta (no 2x, no rounding): eligible() is the same gate stock_wheel applies first, so a delta it would drop is dropped here
    * before it can build a remainder. Same path as remote_native.c: stock native_snap re-seats the carousel from the selected index (TIO_STOCK_MENU_SELECTED), so that
@@ -352,11 +512,19 @@ void m8_hook_wheel(void *app,int delta){
   if(!eligible(app))return;
   target=fm_wheel_step(app,(int)*word(app,TIO_STOCK_MENU_SELECTED),(int)fm_tile_count(),delta,stream_tick());
   if(target>=0){*word(app,TIO_STOCK_MENU_SELECTED)=(uint32_t)target;*word(app,TIO_STOCK_MENU_FRAME)=UINT32_MAX;native_snap(app);return;}
+#endif
   }
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
   if(target==FM_STEP_NO_CONTROL)stock_wheel(app,delta); /* no controller to step with (no nav slot, closing, or fm_show made none: allocation failed, renderer busy, no room): the stock menu keeps its own rate, 600 counts per item */
+#endif
 }
 bool m8_hook_event(void *app,void *event){
   M8NativeTail *t=tail(app);
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+  /* 1.0.7.22 (port-1 step 4c): while a module page is up, stock's list handler gets no key but confirm (the page checks
+   * below) and back, so a knob step key cannot move its selection under the page. */
+  if(t&&native_event_code(event)==TIO_STOCK_EVENT_KEY&&native_event_key(event)!=TIO_STOCK_KEY_CONFIRM&&native_event_key(event)!=TIO_STOCK_KEY_BACK&&m8_page_up(app))return true;
+#endif
   if(!t || native_event_code(event)!=TIO_STOCK_EVENT_KEY || native_event_key(event)!=TIO_STOCK_KEY_CONFIRM)return stock_event(app,event);
   tgr_knob_cancel(app,stream_tick());
   if(tc_native_visible(app))return true;
@@ -364,6 +532,7 @@ bool m8_hook_event(void *app,void *event){
   if(tap_service_visible(app))return true;
   if(t->page){m8_page_knob(t->page,0,true);return true;} /* swallowed as before; the open page also counts it */
   if(tm_slot_visible(music(app)))return true;
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
   /* Preserve native eight-item eligibility and keyboard behavior exactly. */
 #if TIO_BOARD
   /* Board stage 4b (BUILD-STAGE4.md B6): a launch from the app list is remembered for the board's hold: the row's
@@ -394,6 +563,11 @@ bool m8_hook_event(void *app,void *event){
   bool ok=m8_page_open(ptr(app,TIO_STOCK_MENU_ROOT),sid,&t->page)!=NULL;
   native_report_activity();trace(31,ok);
   return true; /* Failure NEVER launches item 7 (Do Not Disturb). */
+#else
+  /* 1.0.7.22 (port-1 step 4b, ruling R6): stock launches every tile in its list; the module tiles' launch by id is
+   * step 4c's records and launch hooks. */
+  return stock_event(app,event);
+#endif
 }
 void tio_hook_file(const TIONativeFile *file){
   TIOImageResult apps=tap_service_file(file,stream_queue_send);if(apps!=TIO_FOREIGN)return;

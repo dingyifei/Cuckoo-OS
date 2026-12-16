@@ -29,7 +29,7 @@ static uint32_t word(const void *view, uint32_t off)
 }
 static void *slot(const void *view, uint32_t off) { return (void *)(uintptr_t)word(view, off); }
 
-/* The languages in which every Do Not Disturb label of stock 1.0.6.11 is drawn by the module's 24 px tables, by stock's
+/* The languages in which every Do Not Disturb label of stock 1.0.7.22 is drawn by the module's 24 px tables, by stock's
    own language codes. tests/dnd_coverage_test.py reads stock's tables and checks that this list is exactly those
    languages. The restyle applies only while the glasses use one of them (owner ruling of 2026-12-14: in every other
    language the overlay stays stock's). */

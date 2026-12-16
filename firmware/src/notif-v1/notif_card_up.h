@@ -26,7 +26,7 @@
 #error "TIO_HOLD_FAULT_TEST is 0, 1, 2 or 3"
 #endif
 
-/* The Notification singleton (a 0x3a0-byte heap object, the card's page): RAM word written only by getInstance, after the
+/* The Notification singleton (a 0x3a0-byte heap object on 1.0.6.11, 0x5dc on 1.0.7.22, the card's page): RAM word written only by getInstance, after the
    constructor, with the object or NULL; never freed or replaced (link.ld row, rebase table addLinkld RAM). */
 extern void *volatile tio_notif_page;
 

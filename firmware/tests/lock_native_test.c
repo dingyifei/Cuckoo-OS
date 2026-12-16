@@ -417,7 +417,18 @@ int main(void){
  assert(c->svc.lock.state==TLK_NOTICE);kid_add(foreign_obj);ms+=100;do_tick();assert(c->svc.lock.state==TLK_NOTICE&&!c->dark);kid_remove(foreign_obj);
  /* 14. Head motion: MOTION_ON sends "motion on" to the Bluetooth core (fire-and-forget, never waiting for queue room);
   * a send that is not queued refuses the op; "motion seen" counts as use only while motion is on; before MOTION_ON
-  * (after every boot) it changes nothing. */
+  * (after every boot) it changes nothing. On 1.0.7.22 (no Bluetooth core module, D30 P0) head motion is not offered:
+  * the status never claims it, MOTION_ON is refused with nothing sent, and a stray "motion seen" changes nothing. */
+#if TD_STOCK_10722
+ reset_world(false);c=boot();r=op(TLK_OP_SET_PIN,&pin);assert(r.result==TLK_R_OK&&!(r.flags&TLK_F_MOTION_SUPPORTED)&&!(r.flags&TLK_F_MOTION));
+ assert(!c->svc.motion_supported&&c->svc.motion_start==NULL);
+ r=unlock();assert(c->svc.lock.state==TLK_UNLOCKED);
+ neck_fail=false;neck_sends=0;r=op(TLK_OP_MOTION_ON,NULL);assert(r.result==TLK_R_REFUSED&&!(r.flags&(TLK_F_MOTION|TLK_F_MOTION_SUPPORTED))&&neck_sends==0&&!c->svc.motion_on);
+ screen=false;pmu+=200;lock_motion_rx();do_tick();assert(c->svc.lock.state==TLK_UNLOCKED&&c->motion_seen==c->motion_rx);
+ pmu+=100;assert(lock_refuse_screen(1,2));do_tick();assert(c->svc.lock.state==TLK_DARK);   /* the 300 s idle lock as without motion */
+ tio_key_interceptors=NULL;lock_motion_rx();   /* no lock state found: dropped, no crash */
+ reset_world(true);
+#else
  reset_world(false);c=boot();r=op(TLK_OP_SET_PIN,&pin);assert(r.result==TLK_R_OK&&(r.flags&TLK_F_MOTION_SUPPORTED)&&!(r.flags&TLK_F_MOTION));
  lock_motion_rx();screen=false;do_tick();pmu+=299;assert(!lock_refuse_screen(1,2));pmu+=1;assert(lock_refuse_screen(1,2));do_tick();assert(c->svc.lock.state==TLK_DARK);
  r=unlock();assert(c->svc.lock.state==TLK_UNLOCKED);
@@ -430,6 +441,7 @@ int main(void){
  r=op(TLK_OP_DISABLE,NULL);assert(r.result==TLK_R_OK&&c->svc.lock.state==TLK_OFF);neck_sends=0;r=op(TLK_OP_MOTION_ON,NULL);assert(r.result==TLK_R_REFUSED&&neck_sends==0);
  tio_key_interceptors=NULL;lock_motion_rx();   /* no lock state found: dropped, no crash */
  reset_world(true);
+#endif
  /* 21. The wake lock (TMG17): taken once when a time-limited lock screen is lit, never on the failure notice, and released
   *     on every way out: PIN unlock, phone unlock ("Unlocked" holds it, then releases), entry timeout, covered close, fold,
   *     back to dark, phone lock now, disable. Never two at once, never a release of a token not held. */

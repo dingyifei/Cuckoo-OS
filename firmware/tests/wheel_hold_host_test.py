@@ -19,7 +19,7 @@ test's small one (TB_TRACE 0).
 Usage: python3 -I firmware/tests/wheel_hold_host_test.py
 """
 from pathlib import Path
-import re, shutil, subprocess, sys, tempfile
+import importlib.util, re, shutil, subprocess, sys, tempfile
 
 FW = Path(__file__).resolve().parents[1]
 SRC = FW / 'src'
@@ -56,7 +56,15 @@ def run(cmd, what):
     return p.returncode == 0, out
 
 
-STOCK = ['-DTD_STOCK_10412=0', '-DTD_STOCK_1055=0', '-DTD_STOCK_10512=0', '-DTD_STOCK_10611=1']
+def base_defines():
+    """The tree's stock base defines (tests/host_layout.py: build.py's TD_STOCK_* for build-inputs.json stockBase)."""
+    spec = importlib.util.spec_from_file_location('wheel_hold_host_layout', FW / 'tests' / 'host_layout.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.defines()
+
+
+STOCK = base_defines()   # the tree's base, never a list typed here
 with tempfile.TemporaryDirectory(prefix='wheel-hold-') as tmp:
     tmp = Path(tmp)
     cc = ['xcrun', 'clang', '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-fsanitize=address,undefined',

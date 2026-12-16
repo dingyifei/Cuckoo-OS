@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 static int FAILS;
 #define CHECK(c) do{if(!(c)){FAILS++;if(FAILS<=12)fprintf(stderr,"FAIL line %d: %s (%s)\n",__LINE__,#c,CASE);}}while(0)
 static char CASE[160];
@@ -201,3 +202,100 @@ int main(void){
  printf("PASS tmg9 wheel hook: one item per D (300..600) through app[TIO_STOCK_MENU_SELECTED] + native_snap, %d items in %d D, wrap at both ends, remote step = D, ctrl.idx/view.selected/label/frame agree for carousel and 2/3 rows, the stock wheel never sees a delta, and an open page gets the wheel\n",(int)TT_ITEMS,(int)TT_ITEMS);
  return 0;
 }
+#else
+/* ---- 1.0.7.22 (port-1 steps 4b-4d, rulings R6 and RD4): the knob is stock's ------------------------------------------------------
+ * tmg9_wheel_host_test.py slices menu10.c's m8_hook_knob (the entry of stock's knob listener), m8_hook_wheel (the calibration observer
+ * and the page routing) and m8_page_up, unchanged, into wheel_hook.inc. The rules: with no module page up, stock's knob step gets the
+ * raw count unscaled (stock's own rate; no D stepping on 1.0.7.22) and fm_sync runs right after it in the same event, so the grid's
+ * focus is the selection stock stored in that step; with a page up the page gets the delta and stock's list does not move; an
+ * unarmed menu, or a motion state that is not this menu's, is stock's alone. The hook never writes the selected index itself.
+ * The stock model: a motion state at TIO_STOCK_MENU_MOTION whose user word (TIO_STOCK_MOTION_USER) is the menu; its step moves a float
+ * position by the count over a rate, clamps it to the items (no wrap), and stores the rounded index at TIO_STOCK_MENU_SELECTED when
+ * it changes. The rate is this model's (any positive rate will do: the hook must pass the count through, whatever stock does with it). */
+static int FAILS;
+#define CHECK(c) do{if(!(c)){FAILS++;if(FAILS<=12)fprintf(stderr,"FAIL line %d: %s (%s)\n",__LINE__,#c,CASE);}}while(0)
+static char CASE[160];
+_Alignas(16) static uint8_t A[TIO_STOCK_MENU_BYTES],B[TIO_STOCK_MENU_BYTES];   /* the menu object; another object whose motion state uses the same listener */
+static uint32_t *word(void *app,unsigned off){return (uint32_t *)(void *)((uint8_t *)app+off);}
+static void *ptr(void *p,unsigned off){void *v;memcpy(&v,(uint8_t *)p+off,sizeof v);return v;}
+static void put(void *p,unsigned off,void *v){memcpy((uint8_t *)p+off,&v,sizeof v);}
+static M8NativeTail T;static bool UNARMED;static M8NativeTail *tail(void *a){return a==A&&!UNARMED?&T:NULL;}
+static int SLOT,FOCUS,MUSIC;static void *slot(void *a){(void)a;return &SLOT;}static void *focus(void *a){(void)a;return &FOCUS;}static void *music(void *a){(void)a;return &MUSIC;}
+static bool CAMERA_UP,APPS_UP,FOCUS_UP,MUSIC_UP,NAV_UP;static int PAGE_DELTA[6],PAGE_CALLS[6];
+static bool tc_native_visible(void *a){assert(a==A);return CAMERA_UP;}static void tc_native_wheel(void *a,int d){assert(a==A);PAGE_DELTA[0]+=d;PAGE_CALLS[0]++;}
+static bool tap_service_visible(void *a){assert(a==A);return APPS_UP;}static void tap_service_wheel(void *a,int d){assert(a==A);PAGE_DELTA[1]+=d;PAGE_CALLS[1]++;}
+static bool tf_slot_visible(void *a){assert(a==&FOCUS);return FOCUS_UP;}static void tf_slot_wheel(void *a,int d){assert(a==&FOCUS);PAGE_DELTA[2]+=d;PAGE_CALLS[2]++;}
+static bool tm_slot_visible(void *a){assert(a==&MUSIC);return MUSIC_UP;}static void tm_slot_wheel(void *a,int d){assert(a==&MUSIC);PAGE_DELTA[3]+=d;PAGE_CALLS[3]++;}
+static bool tn_slot_visible(void *a){assert(a==&SLOT);return NAV_UP;}
+static void m8_page_knob(void *page,int32_t delta,bool press){assert(page==T.page&&!press);PAGE_DELTA[4]+=delta;PAGE_CALLS[4]++;}
+static uint32_t NOW=1000;static uint32_t stream_tick(void){return NOW;}
+static int OBSERVED,OBSERVES;static void tgr_knob_observe(void *a,int d,uint32_t n){assert(a==A&&n==NOW);OBSERVED=d;OBSERVES++;}   /* the calibration observer */
+static unsigned DETENTS;unsigned tio_knob_detent(void){DETENTS++;return 400;}   /* the hook-owned D of 1.0.6.11: never read on 1.0.7.22 */
+unsigned tio_lang(void){return 0;}   /* focus_menu.o reads the module language */
+/* stock's knob step (link.ld stock_knob), as the model above */
+enum {RATE=588};static int COUNT,STOCK_CALLS,SEQ,KNOB_SEQ;static int32_t STOCK_LAST;static void *STOCK_MOTION;static float POS;
+static void stock_knob(int32_t delta,void *motion){
+ STOCK_CALLS++;STOCK_LAST=delta;STOCK_MOTION=motion;KNOB_SEQ=++SEQ;if(motion!=A+TIO_STOCK_MENU_MOTION)return;
+ POS+=(float)delta/(float)RATE;if(POS<0)POS=0;if(POS>(float)(COUNT-1))POS=(float)(COUNT-1);
+ int idx=(int)(POS+0.5f);if((uint32_t)idx!=*word(A,TIO_STOCK_MENU_SELECTED))*word(A,TIO_STOCK_MENU_SELECTED)=(uint32_t)idx;
+}
+/* fm_sync (focus_menu_native.c): the grid reads [app+selected]; here it records what it saw and when */
+static int SYNCS,SYNC_SEQ,SYNC_SEEN;
+void fm_sync(void *app){assert(app==A);SYNCS++;SYNC_SEQ=SEQ;SYNC_SEEN=(int)*word(A,TIO_STOCK_MENU_SELECTED);}
+void m8_hook_wheel(void *,int);
+#include "wheel_hook.inc"
+static void reset(int count,int start){
+ memset(A,0,sizeof A);memset(B,0,sizeof B);put(A+TIO_STOCK_MENU_MOTION,TIO_STOCK_MOTION_USER,A);put(B+TIO_STOCK_MENU_MOTION,TIO_STOCK_MOTION_USER,B);
+ COUNT=count;POS=(float)start;*word(A,TIO_STOCK_MENU_SELECTED)=(uint32_t)start;memset(&T,0,sizeof T);UNARMED=false;
+ CAMERA_UP=APPS_UP=FOCUS_UP=MUSIC_UP=NAV_UP=false;memset(PAGE_DELTA,0,sizeof PAGE_DELTA);memset(PAGE_CALLS,0,sizeof PAGE_CALLS);
+ STOCK_CALLS=SYNCS=OBSERVES=0;SEQ=KNOB_SEQ=SYNC_SEQ=0;STOCK_LAST=0;STOCK_MOTION=NULL;
+}
+static void turn(void *menu,int32_t raw){m8_hook_knob(raw,(uint8_t *)menu+TIO_STOCK_MENU_MOTION);NOW+=5;}
+/* After one event of an armed menu with no page up: stock got the count once, unscaled, the observer saw it first, fm_sync ran once
+ * after stock's step and saw the index stock stored. */
+static void stock_moved(int32_t raw,int calls,int syncs,int observes){
+ CHECK(STOCK_CALLS==calls+1&&STOCK_LAST==raw&&STOCK_MOTION==A+TIO_STOCK_MENU_MOTION);
+ CHECK(OBSERVES==observes+1&&OBSERVED==(int)raw);
+ CHECK(SYNCS==syncs+1&&SYNC_SEQ==KNOB_SEQ&&SYNC_SEEN==(int)*word(A,TIO_STOCK_MENU_SELECTED));
+ CHECK((int)*word(A,TIO_STOCK_MENU_SELECTED)==(int)(POS+0.5f));
+}
+int main(void){
+ static const int32_t deltas[]={1,-1,8,-8,25,-25,50,-50,294,-294,587,-587,588,-588,600,-600,1000,-1000,1176,-1176,100000,-100000,INT32_MAX,INT32_MIN};
+ /* 1. Every count, from every item of every list size the grid can have (1..64 items): stock's step gets it unscaled, then the grid. */
+ for(int count=1;count<=64;count+=count<12?1:13)for(unsigned di=0;di<sizeof deltas/sizeof *deltas;di++)for(int start=0;start<count;start+=count/4+1){
+  snprintf(CASE,sizeof CASE,"count=%d delta=%d start=%d",count,(int)deltas[di],start);reset(count,start);
+  int c=STOCK_CALLS,s=SYNCS,o=OBSERVES;turn(A,deltas[di]);stock_moved(deltas[di],c,s,o);
+ }
+ /* 2. A gesture across the list and back: the grid's focus is stock's index after every event, tile by tile at stock's rate; at the
+  * ends stock clamps and the hook adds no wrap. */
+ for(int sign=-1;sign<=1;sign+=2)for(int chunk=25;chunk<=200;chunk+=175){
+  const int count=17,start=sign>0?0:count-1;snprintf(CASE,sizeof CASE,"gesture sign=%d chunk=%d",sign,chunk);reset(count,start);
+  int moves=0,last=start;
+  for(int e=0;e<(count+2)*RATE/chunk;e++){int c=STOCK_CALLS,s=SYNCS,o=OBSERVES;turn(A,sign*chunk);stock_moved(sign*chunk,c,s,o);
+   int at=(int)*word(A,TIO_STOCK_MENU_SELECTED);if(at!=last){CHECK(at==last+sign);moves++;last=at;}}
+  CHECK(moves==count-1&&last==(sign>0?count-1:0)&&SYNC_SEEN==last);   /* every tile once, ending at the far end: no wrap */
+  turn(A,sign*RATE);CHECK((int)*word(A,TIO_STOCK_MENU_SELECTED)==last);
+ }
+ /* 3. A module page up: the page gets the count and stock's list does not move; no fm_sync. The observer still sees it. */
+ {bool *up[]={&CAMERA_UP,&APPS_UP,&FOCUS_UP,&MUSIC_UP};
+  for(unsigned k=0;k<5;k++)for(unsigned di=0;di<sizeof deltas/sizeof *deltas;di+=3){
+   snprintf(CASE,sizeof CASE,"page %u delta=%d",k,(int)deltas[di]);reset(17,5);if(k<4)*up[k]=true;else T.page=(M8Page *)(void *)B;
+   turn(A,deltas[di]);CHECK(STOCK_CALLS==0&&SYNCS==0&&OBSERVES==1&&*word(A,TIO_STOCK_MENU_SELECTED)==5);
+   CHECK(PAGE_CALLS[k]==1&&PAGE_DELTA[k]==(int)deltas[di]);for(unsigned j=0;j<5;j++)if(j!=k)CHECK(PAGE_CALLS[j]==0);}}
+ /* the navigation page takes the knob for itself: nothing moves */
+ snprintf(CASE,sizeof CASE,"navigation page");reset(17,5);NAV_UP=true;turn(A,600);CHECK(STOCK_CALLS==0&&SYNCS==0&&OBSERVES==1&&*word(A,TIO_STOCK_MENU_SELECTED)==5);
+ for(unsigned j=0;j<5;j++)CHECK(PAGE_CALLS[j]==0);
+ /* 4. An unarmed menu: stock's knob alone, unscaled; no observer, no page routing, no fm_sync. */
+ for(int sign=-1;sign<=1;sign+=2){snprintf(CASE,sizeof CASE,"unarmed sign=%d",sign);reset(17,5);UNARMED=true;CAMERA_UP=true;T.page=(M8Page *)(void *)B;
+  turn(A,sign*900);CHECK(STOCK_CALLS==1&&STOCK_LAST==sign*900&&SYNCS==0&&OBSERVES==0&&PAGE_CALLS[0]==0&&PAGE_CALLS[4]==0);}
+ /* 5. A motion state that is not this menu's (its user word names another object): stock's alone. */
+ snprintf(CASE,sizeof CASE,"foreign motion");reset(17,5);turn(B,600);CHECK(STOCK_CALLS==1&&STOCK_LAST==600&&STOCK_MOTION==B+TIO_STOCK_MENU_MOTION&&SYNCS==0&&OBSERVES==0);
+ reset(17,5);put(A+TIO_STOCK_MENU_MOTION,TIO_STOCK_MOTION_USER,B);turn(A,600);CHECK(STOCK_CALLS==1&&SYNCS==0&&OBSERVES==0);
+ /* 6. m8_hook_wheel alone (the hook the knob calls first) never moves stock's list and never steps by D on 1.0.7.22. */
+ snprintf(CASE,sizeof CASE,"wheel hook");reset(17,5);m8_hook_wheel(A,1200);CHECK(STOCK_CALLS==0&&SYNCS==0&&OBSERVES==1&&*word(A,TIO_STOCK_MENU_SELECTED)==5);
+ CHECK(DETENTS==0);
+ if(FAILS){fprintf(stderr,"%d check(s) failed\n",FAILS);return 1;}
+ printf("PASS tmg9 wheel hook 1.0.7.22: stock's knob step gets every count unscaled (1..64 items, +-1..INT32 extremes) and fm_sync follows it in the same event with stock's index, tile by tile with no wrap; a module page takes the knob and the list stays; an unarmed menu or a foreign motion is stock's alone; no D stepping\n");
+ return 0;
+}
+#endif

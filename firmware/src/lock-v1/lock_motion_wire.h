@@ -4,7 +4,8 @@
  * (lock-v1) and the Bluetooth-core module (bth-v1). Both ride stock's neck-monitor RPMsg envelope:
  * u16 type at +0, u16 zero at +2, u32 payload length at +4, payload at +8 (stock allocates 0x408 bytes).
  * Stock switches on the low byte of the type only; both types are free in both directions on 1.0.6.11
- * (re/M3-STATIC.md Q4: BTH rx table, AP rx table).
+ * (re/M3-STATIC.md Q4: BTH rx table, AP rx table). 1.0.7.22: the AP rx table grew from 0x35 to 0x49 entries and type
+ * 0x0002 still takes the default (unsupported) target; the BTH rx table was not rechecked by the lock-v1 port lane.
  *
  * AP to BTH, "motion on": type 0x0008, length 8, payload u32 magic + u32 on (0 or 1). Sent fire-and-forget after
  * the phone's MOTION_ON; the BTH stores on != 0 in its enable word and replies nothing. A message of this type with

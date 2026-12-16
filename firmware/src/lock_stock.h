@@ -1,6 +1,7 @@
 #ifndef TIO_LOCK_STOCK_H
 #define TIO_LOCK_STOCK_H
-/* Stock 1.0.6.11 functions and data the PIN lock (lock-v1) calls or reads. Each name is a link.ld symbol that entered the
+/* Stock functions and data the PIN lock (lock-v1) calls or reads (1.0.6.11; the 1.0.7.22 addresses come from the rebase
+   table, the layout values from stock_layout.h). Each name is a link.ld symbol that entered the
    tree through the rebase table (REVIEWED_UNIVERSE_CHANGES addLinkld in tools/rebase_derive.py, addedCode/addedRam in
    tests/rebase_independent_test.py). Behaviour notes come from the static lock RE (SYMBOLS.md, HOOKS.md); nothing here
    was checked on a device. The entry-trampoline gates (trampolines.S, lock_hook_*) call the lock_refuse_* and
@@ -30,7 +31,10 @@ extern int ots_topic_read(int fd, void *buf, size_t len);
 
 /* The RayNeo keypad and wheel read callbacks (LVGL indev read_cb, void f(lv_indev_t *, lv_indev_data_t *)) are
    entry-patched: every call, from the indev slot or chained by NavigationWheelCapture, enters lock_hook_key_read /
-   lock_hook_wheel_read, which call stock_key_read / stock_wheel_read (trampolines.S) to run stock. */
+   lock_hook_wheel_read, which call stock_key_read / stock_wheel_read (trampolines.S) to run stock.
+   1.0.7.22: stock's wheel read also hands each topic batch (copied, at most 8 records) to a 4-slot raw-sample listener
+   table before the raw-wheel callback. The lock's drain (locked) and the card hold read the topic themselves, so those
+   listeners get nothing on those polls, as the raw broadcast gets nothing; which stock code registers there is open. */
 void lock_hook_key_read(void *indev, void *data);
 void lock_hook_wheel_read(void *indev, void *data);
 extern void stock_key_read(void *indev, void *data);

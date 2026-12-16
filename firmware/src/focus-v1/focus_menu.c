@@ -25,6 +25,11 @@ TIO_PAGES_CHECK;
 #if defined(TD_STOCK_10611) && TD_STOCK_10611
 static const unsigned names[]={TT_GRID_0,TT_GRID_1,TT_GRID_2,TT_GRID_3,TT_GRID_NAVIGATION,TT_GRID_4,TT_GRID_5,TT_GRID_6,TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
 static const uint8_t art[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13};
+#elif defined(TD_STOCK_10722) && TD_STOCK_10722
+/* 1.0.7.22: the six module tiles only (ids 0..5, tile_config.h). How the grid shows stock's own tiles is the Focus grid
+ * overlay's design, after the records hook (port-1 step 4b, "Not in 4b"). */
+static const unsigned names[]={TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
+static const uint8_t art[]={8,9,10,11,12,13};
 #else
 static const unsigned names[]={TT_GRID_0,TT_GRID_1,TT_GRID_2,TT_GRID_3,TT_GRID_4,TT_GRID_5,TT_GRID_6,TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
 static const uint8_t art[]={0,1,2,3,5,6,7,8,9,10,11,12,13};
@@ -49,6 +54,9 @@ static int caret_top(const FMView *v,unsigned cell){return top(v,cell)+(int)icon
 enum { FM_STATE_GAP=1, FM_STATE_RISE=4 };
 static int state_top(const FMView *v,unsigned cell){int y=top(v,cell)-FM_STATE_RISE;return y<TIO_MENU_T1?TIO_MENU_T1:y;}
 enum { FM_CAR_CX=270, FM_CAR_MAX=80, FM_MOVE_MS=160 };
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+static const int car_line_y[1]={146};
+#else
 static const unsigned car_side[FM_SLOTS]=FM_CAR_SIDES,car_at[FM_SLOTS]=FM_CAR_OFFSETS;
 _Static_assert(36*36<=FM_CAR_BANK-15936&&15936%64==0&&FM_CAR_BANK%64==0,"carousel slots fit one 64-aligned bank");
 _Static_assert(80*80<=6400&&64*64<=10496-6400&&48*48<=12800-10496&&42*42<=14592-12800&&36*36<=15936-14592&&36*36<=FM_CAR_BANK-15936,"carousel slot capacities");
@@ -56,6 +64,7 @@ _Static_assert(80*80<=6400&&64*64<=10496-6400&&48*48<=12800-10496&&42*42<=14592-
 static const int car_size[2][4]={{80,48,36,36},{64,40,32,32}},car_dx[2][4]={{0,124,214,300},{0,118,206,290}};
 static const int car_cy[2]={68,92},car_caret_y[2]={114,127},car_line_y[2]={146,140};
 static const int car_gain[4]={(int)FM_LEVEL(TIO_LENS_FULL),(int)FM_LEVEL(TIO_LENS_MID),(int)FM_LEVEL(TIO_LENS_TRACK),0};
+#endif
 static unsigned ease(uint32_t elapsed,unsigned duration){if(elapsed>=duration)return 256;unsigned t=(unsigned)(elapsed*256/duration),r=256-t;return 256-r*r*r/65536;}
 static int mix(int a,int b,unsigned q){return a+(b-a)*(int)q/256;}
 static void sample(FMView *v,uint32_t now){
@@ -98,6 +107,7 @@ static void title_place(FMView *v){
 }
 
 /* ---- Carousel -------------------------------------------------------------------------------------------------------- */
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 typedef struct {unsigned idx,a;int r;} CarItem;
 static int knot(const int *k,unsigned a){if(a>=768)return k[3];unsigned i=a>>8,f=a&255;return k[i]+(k[i+1]-k[i])*(int)f/256;}
 static unsigned car_count(const FMView *v){return v->tiles.count?v->tiles.count:1;}
@@ -161,6 +171,15 @@ static void render_car(FMView *v,uint32_t now){
  v->api.text_static(v->api.ctx,v->name,tio_text(names[v->tiles.ids[v->selected]],lang));
  v->api.visible(v->api.ctx,v->root,true);v->bank=bank;v->last_draw=now;v->dirty=false;
 }
+#endif
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+static const char *grid_name(FMView *v,unsigned index,unsigned lang,char bank[48]){
+ unsigned id=v->tiles.id[index];if(id!=FM_LIST_STOCK)return tio_text(names[id],lang);
+ const char *text=v->grid->label(v->menu,index);size_t n=0;
+ if(text){while(n<47&&text[n])n++;while(n&&((uint8_t)text[n]&0xc0)==0x80)n--;memcpy(bank,text,n);}
+ bank[n]=0;return bank;
+}
+#endif
 static void render_grid(FMView *v,uint32_t now){
  unsigned lang=tio_lang();
  sample(v,now);unsigned bank=v->bank^1;unsigned q=v->page_motion?ease(now-v->started,120):256;
@@ -169,6 +188,22 @@ static void render_grid(FMView *v,uint32_t now){
  v->api.place(v->api.ctx,v->caret,v->caret_x+offset,v->caret_y,FM_CARET_W,FM_CARET_H);
  for(unsigned i=0;i<FM_CELLS;i++){
   unsigned index=(unsigned)v->selected/cells*cells+i;bool show=i<cells&&index<v->tiles.count;
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+  unsigned id=show?v->tiles.id[index]:FM_LIST_STOCK;bool module=show&&id!=FM_LIST_STOCK;
+  bool dot=module&&(v->live_mask>>id&1);v->api.visible(v->api.ctx,v->dots[i],dot);
+  if(dot)v->api.place(v->api.ctx,v->dots[i],center(i)+(int)size/2+FM_STATE_GAP+offset,state_top(v,i),FM_STATE_W,FM_STATE_H);
+  v->api.visible(v->api.ctx,v->icons[i],module);v->api.visible(v->api.ctx,v->labels[i],show&&named&&i!=cell);
+  const void *src=show&&!module?v->grid->source(v->menu,index):NULL;void *image=v->images[i];
+  if(src!=v->sources[i]){v->grid->set_src(image,src);v->sources[i]=src;}
+  unsigned w=0,h=0,gain=(FM_LEVEL(TIO_LENS_MID)+(255-FM_LEVEL(TIO_LENS_MID))*v->weights[i]/256)*fade/256;
+  bool pictured=src&&v->grid->fit(image,src,size,gain,&w,&h);
+  if(pictured){unsigned scale=size*256/(w>h?w:h);
+   v->api.place(v->api.ctx,image,center(i)+offset-(int)(w*scale/256)/2,top(v,i)+((int)size-(int)(h*scale/256))/2,w,h);}
+  v->api.visible(v->api.ctx,image,pictured);if(!show)continue;
+  if(module){icon(v->pixels[bank][i],id,v->weights[i],fade,size);
+   v->api.place(v->api.ctx,v->icons[i],center(i)-(int)size/2+offset,top(v,i),size,size);
+   v->api.buffer(v->api.ctx,v->icons[i],v->pixels[bank][i],size,size);}
+#else
   v->api.visible(v->api.ctx,v->icons[i],show);v->api.visible(v->api.ctx,v->labels[i],show&&named&&i!=cell); /* the focused name lives in band B */
   bool dot=show&&(v->live_mask>>v->tiles.ids[index]&1);v->api.visible(v->api.ctx,v->dots[i],dot);
   if(!show)continue;
@@ -176,18 +211,36 @@ static void render_grid(FMView *v,uint32_t now){
   icon(v->pixels[bank][i],v->tiles.ids[index],v->weights[i],fade,size);
   v->api.place(v->api.ctx,v->icons[i],center(i)-(int)size/2+offset,top(v,i),size,size);
   v->api.buffer(v->api.ctx,v->icons[i],v->pixels[bank][i],size,size);
+#endif
   v->api.place(v->api.ctx,v->labels[i],center(i)-FM_CELL_W/2+offset,top(v,i)+(int)size+FM_LABEL_GAP,FM_CELL_W,FM_LABEL_H);
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+  v->api.text_static(v->api.ctx,v->labels[i],grid_name(v,index,lang,v->cell_names[bank][i]));
+#else
   v->api.text_static(v->api.ctx,v->labels[i],tio_text(names[v->tiles.ids[index]],lang));
+#endif
  }
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ v->api.text_static(v->api.ctx,v->name,grid_name(v,(unsigned)v->selected,lang,v->focus_name[bank]));
+#else
  v->api.text_static(v->api.ctx,v->name,tio_text(names[v->tiles.ids[v->selected]],lang));
+#endif
  dots(v->pager[bank],(v->tiles.count+cells-1)/cells,(unsigned)v->selected/cells);
  v->api.buffer(v->api.ctx,v->page,v->pager[bank],FM_PAGER_W,FM_PAGER_H);v->api.visible(v->api.ctx,v->page,!v->title_on);v->api.visible(v->api.ctx,v->line,false);title_place(v);v->api.visible(v->api.ctx,v->root,true);
  v->bank=bank;v->last_draw=now;v->dirty=false;
 }
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+static void render(FMView *v,uint32_t now){render_grid(v,now);}
+#else
 static void render(FMView *v,uint32_t now){if(v->rows==FM_CAROUSEL)render_car(v,now);else render_grid(v,now);}
+#endif
 static void tint(FMView *v,void *label,uint32_t rgb){if(v->api.color)v->api.color(v->api.ctx,label,rgb);}
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+bool fm_view_open(FMView *v,const TNWidgets *api,void *parent,bool (*attach)(void *,void *),void *owner,const FMGridOps *grid,void *menu){
+ if(!v||!api||!attach||!grid||!api->idle(api->ctx))return false;memset(v,0,sizeof *v);v->api=*api;v->selected=-1;v->grid=grid;v->menu=menu;
+#else
 bool fm_view_open(FMView *v,const TNWidgets *api,void *parent,bool (*attach)(void *,void *),void *owner){
  if(!v||!api||!attach||!api->idle(api->ctx))return false;memset(v,0,sizeof *v);v->api=*api;v->selected=-1;TTConfig defaults;tt_default(&defaults);tt_compact(&defaults,&v->tiles);
+#endif
  v->root=api->root(api->ctx,parent);if(!v->root)return false;
  if(!attach(v->root,owner)){api->destroy(api->ctx,v->root);v->root=NULL;return false;}
  api->place(api->ctx,v->root,0,0,540,220);v->rows=3;
@@ -207,17 +260,38 @@ bool fm_view_open(FMView *v,const TNWidgets *api,void *parent,bool (*attach)(voi
  for(unsigned y=0;y<FM_STATE_H;y++)for(unsigned x=0;x<FM_STATE_DOT;x++){bool corner=(y==0||y==FM_STATE_H-1)&&(x==0||x==FM_STATE_DOT-1);v->state_px[y*FM_STATE_W+x]=corner?0:(uint8_t)FM_LEVEL(TIO_LENS_MID);}
  for(unsigned i=0;i<FM_CELLS;i++){v->icons[i]=api->canvas(api->ctx,v->root);v->labels[i]=api->label(api->ctx,v->root,TIO_FONT_MIN);v->dots[i]=api->canvas(api->ctx,v->root);if(!v->icons[i]||!v->labels[i]||!v->dots[i])goto failed;tint(v,v->labels[i],TIO_LENS_MID);
   api->place(api->ctx,v->dots[i],0,0,FM_STATE_W,FM_STATE_H);api->buffer(api->ctx,v->dots[i],v->state_px,FM_STATE_W,FM_STATE_H);api->visible(api->ctx,v->dots[i],false);}
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ for(unsigned i=0;i<FM_CELLS;i++){v->images[i]=grid->image(v->root,0);if(!v->images[i])goto failed;api->visible(api->ctx,v->images[i],false);}
+#endif
  v->rows=0;if(!fm_view_rows(v,3))goto failed;
  api->visible(api->ctx,v->root,false);return true;
 failed:api->destroy(api->ctx,v->root);v->root=NULL;return false;
 }
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+void fm_view_detach(FMView *v){
+ if(!v||!v->root)return;
+ for(unsigned i=0;i<FM_CELLS;i++){v->grid->set_src(v->images[i],NULL);v->sources[i]=NULL;}
+ v->api.visible(v->api.ctx,v->root,false);v->tiles.count=0;fm_view_suspend(v);
+}
+bool fm_view_list(FMView *v,const FMList *list){
+ if(!v||!v->root)return false;
+ if(!list||!list->count){v->tiles.count=0;fm_view_suspend(v);v->api.visible(v->api.ctx,v->root,false);return false;}
+ if(v->tiles.count!=list->count||v->tiles.records!=list->records||memcmp(v->tiles.id,list->id,list->count)){
+  v->tiles=*list;fm_view_suspend(v);}
+ return true;
+}
+#else
 bool fm_view_tiles(FMView *v,const TTVisible *tiles){
  if(!v||!v->root||!tiles||tiles->count<TT_MIN_VISIBLE||tiles->count>TT_ITEMS||!v->api.idle(v->api.ctx))return false;
  unsigned seen=0;for(unsigned i=0;i<tiles->count;i++){unsigned id=tiles->ids[i];if(id>=TT_ITEMS||(seen&(1u<<id))||tiles->rank[id]!=i||(i<TT_STOCK&&id!=i))return false;seen|=1u<<id;}if(!(seen&(1u<<TT_CAMERA)))return false;
  for(unsigned id=0;id<TT_ITEMS;id++)if(!(seen&(1u<<id))&&tiles->rank[id]!=255)return false;
  if(v->tiles.count!=tiles->count||memcmp(v->tiles.ids,tiles->ids,sizeof v->tiles.ids)){v->tiles=*tiles;fm_view_suspend(v);}return true;
 }
+#endif
 bool fm_view_rows(FMView *v,unsigned rows){   /* 1 carousel, 2 or 3 grid rows */
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ if(rows==FM_CAROUSEL)return false;
+#endif
  if(!v||!v->root||rows<1||rows>3||!v->api.idle(v->api.ctx))return false;
  if(v->rows==rows)return true;
  v->rows=rows;fm_view_suspend(v);
@@ -234,7 +308,9 @@ bool fm_view_update(FMView *v,int selected,int64_t local,int battery,uint32_t no
  v->api.text_static(v->api.ctx,v->status,h);v->api.text_static(v->api.ctx,v->battery,pct);v->header_bank=b;
  if(selected!=v->selected){
   int old=v->selected;
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
   if(v->rows==FM_CAROUSEL){car_retarget(v,old,selected,now);v->selected=selected;render(v,now);return true;}
+#endif
   bool page=old>=0&&(unsigned)old/per(v)!=(unsigned)selected/per(v);
   /* The page slides the short way round, like the carousel: forward when the forward distance modulo the tile count is at most half of it (ties forward).
    * That makes a wrap a forward step last -> first, a backward one first -> last, and keeps a two-item wrap in the same direction (12 -> 1 is forward). */
@@ -254,10 +330,14 @@ void fm_view_suspend(FMView *v){if(v){v->moving=false;v->page_motion=false;v->se
 /* Route hook (navigation title active): the carousel makes room in band T. Called from the UI thread at the 1 Hz nav refresh. */
 bool fm_view_route(FMView *v,bool on,uint32_t now){
  if(!v||!v->root)return false;if(v->route==on)return true;v->route=on;
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ (void)now;return true;
+#else
  if(v->rows!=FM_CAROUSEL||v->selected<0)return true;   /* picked up when the carousel is next laid out */
  car_sample(v,now);v->car_from_p=v->car_p;v->car_from_w=v->car_w;v->car_to_w=on?256:0;
  if(v->reduce_motion){v->car_p=v->car_from_p=v->car_to_p;v->car_w=v->car_from_w=v->car_to_w;v->moving=false;}else{v->started=now;v->moving=true;}
  v->dirty=true;return true;
+#endif
 }
 /* Status line hook: the focused tile's live state. Cut at a UTF-8 character boundary, empty hides it. Needs an idle renderer. */
 bool fm_view_line(FMView *v,const char *text){

@@ -11,9 +11,11 @@ Host ABI shims, the way native_host_test.py and native_status_host_test.py adapt
 target a stock timer keeps its callback at TIO_STOCK_TIMER_CB and its user word at TIO_STOCK_TIMER_USER, four bytes
 apart; a 64-bit host pointer does not fit there, so those reads become calls to the test's host_timer_cb and
 host_timer_user. Each service's ptr() reads a 32-bit target pointer field with a plain load, which is not 8-byte aligned
-on a 64-bit host for most fields; its body becomes an unaligned copy of the same bytes. Every replaced text must be
-present, so a changed production line fails here. Every other line of the four files is compiled as it is. The tail is
-reached only through menu9.h's m8_tail and m8_tail_busy, which this driver checks too.
+on a 64-bit host for most fields; its body becomes an unaligned copy of the same bytes. Each service's manager() takes
+the ViewManager from firmware_profile.h's tio_view_manager(), a plain load of the singleton, which the test defines as
+an aligned host global, so it is compiled as it is. Every replaced text must be present, so a changed production line
+fails here. Every other line of the four files is compiled as it
+is. The tail is reached only through menu9.h's m8_tail and m8_tail_busy, which this driver checks too.
 
   python3 -I firmware/tests/unarmed_services_host_test.py [--out DIR]
 """

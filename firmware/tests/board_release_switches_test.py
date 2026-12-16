@@ -412,6 +412,9 @@ def inside(llvm):
             if after == text:
                 print('FAIL plant %s did not apply' % name); sys.exit(1)
             target.write_text(after)
+            if rel == 'build.py':   # a changed build.py reaches a build only through --repin, which drops identityCarryOver
+                inputs = json.loads((root / 'build-inputs.json').read_text()); inputs.pop('identityCarryOver', None)
+                (root / 'build-inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
             if extra:
                 (root / extra[0]).write_text(extra[1])
             f, _, _ = check(root, llvm)

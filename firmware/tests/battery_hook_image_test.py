@@ -39,12 +39,22 @@ from pathlib import Path
 import argparse,json,struct,subprocess,sys,tempfile,zipfile
 FW=Path(__file__).resolve().parents[1]
 FLASH=0x1019_0000
-ENTRY=0x1061_ccf0        # keep-alive entry (stock 1.0.6.11)
-RESUME=0x1061_ccf4       # its third instruction, where stock_keepalive goes back
-CALLER=0x1078_fa06       # the gauge worker's BL to the keep-alive
-RELOCATED=bytes.fromhex('f0b583b0')   # push {r4-r7,lr}; sub sp,#0xc
-REPORT_SITE=0x1065_27a0  # TMG20: the opcode-1 Batt Report's call of the battery-level getter (decomp R5.1)
-GETTER=0x1065_0a40       # the getter (batt_shown_level)
+# Per stock base (build-inputs.json stockBase). 1.0.7.22: port lane battery-v1, 2026-12-10, from capstone decodes of both
+# images: the keep-alive, its one caller (the worker, same body but two log line numbers) and the getter are the same code.
+STOCK_SITES={
+ # base: (keep-alive entry, its third instruction, the worker's BL, the Batt Report call, the getter)
+ '1.0.6.11':(0x1061_ccf0,0x1061_ccf4,0x1078_fa06,0x1065_27a0,0x1065_0a40),
+ '1.0.7.22':(0x1067_5bf4,0x1067_5bf8,0x1088_620a,0x1089_9778,0x1089_80b8),
+}
+def stock_base():
+    base=json.loads((FW/'build-inputs.json').read_text()).get('stockBase')
+    assert base in STOCK_SITES,'battery_hook_image_test: no stock sites for stockBase %r'%(base,)
+    return base
+ENTRY,RESUME,CALLER,REPORT_SITE,GETTER=STOCK_SITES[stock_base()]
+# ENTRY: keep-alive entry; RESUME: its third instruction, where stock_keepalive goes back; CALLER: the gauge worker's BL
+# to the keep-alive; REPORT_SITE: TMG20, the opcode-1 Batt Report's call of the battery-level getter (decomp R5.1);
+# GETTER: the getter (batt_shown_level)
+RELOCATED=bytes.fromhex('f0b583b0')   # push {r4-r7,lr}; sub sp,#0xc (both bases)
 MOV_R9_R0=0x4681         # the instruction after the call in stock: mov r9,r0
 
 def ap(zip_path):
