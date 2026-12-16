@@ -89,6 +89,19 @@ static void Ignored(NSDictionary *event){
  Receive(event);Spin(0.02);CHECK(ToDart.count==0);CHECK(Seen.count==0);CHECK(Out.count==sent);CHECK(TIOInstallerCheckStand()==stand);CHECK(TIOInstallerMarkShared().reader.running==running);
  if(event[@"filePath"])CHECK(There(event));
 }
+// No message of the glasses to our decoder, although it carries the session and the number that the reading waits for: "this part ended" with
+// the result "well", which they never send, and the answer itself with one byte changed. Nothing here reacts, and RayNeo AI gets it like any
+// other message that isn't ours.
+static void PassesOn(NSDictionary *event){
+ NSUInteger sent=Out.count;TIOInstallerStand stand=TIOInstallerCheckStand();TIOInstallerCopy copy=TIOInstallerCopyNow();NSString *text=TIOInstallerCheckText(),*gate=Gate(Peer);BOOL running=TIOInstallerMarkShared().reader.running;
+ CHECK(running&&gate.length);Receive(event);Spin(0.02);CHECK(ToDart.count==1);CHECK(Seen.count==0);CHECK(Out.count==sent);
+ CHECK(TIOInstallerCheckStand()==stand&&TIOInstallerCopyNow()==copy);CHECK([TIOInstallerCheckText() isEqual:text]);CHECK([Gate(Peer) isEqual:gate]);CHECK(TIOInstallerMarkShared().reader.running);
+}
+static void PassesOnBoth(TDDCommand q){
+ PassesOn(Reply((TDDReply){.op=TDD_OP_END,.result=TDD_R_OK,.session=9,.sequence=q.sequence,.region=q.region,.a=q.offset,.b=q.length}));
+ NSDictionary *whole=AnswerTo(q);NSMutableData *one=[[(FlutterStandardTypedData *)whole[@"message"][@"payload"] data] mutableCopy];
+ uint8_t *digit=(uint8_t *)one.mutableBytes+10+2*16;*digit=*digit=='0'?'1':'0';PassesOn(Business15(one));   // the first of the answer's numbers; its checksum no longer fits
+}
 static void IgnoresAll(uint32_t session,uint32_t sequence){
  // The last one tells how a part broke off, so it carries a reason: "ended well" is no message of the glasses and no reply to our decoder.
  for(unsigned op=TDD_OP_HELLO;op<=TDD_OP_END;op++)Ignored(Reply((TDDReply){.op=(uint8_t)op,.result=op==TDD_OP_END?TDD_R_TIMEOUT:TDD_R_OK,.session=session,.sequence=sequence}));
@@ -120,9 +133,9 @@ int main(void){@autoreleasepool{
  for(NSUInteger i=1;i<=12;i++){
   TDDCommand a=Request(i);CHECK(Out.count==i+1&&a.op==(i==1?TDD_OP_HELLO:i<12?TDD_OP_REGION:TDD_OP_SEGMENT));if(i>1&&i<12)CHECK(a.region==i-2);
   Ignored(Reply((TDDReply){.op=a.op,.session=9,.sequence=a.sequence+1,.region=a.region}));if(i>1)Ignored(Reply((TDDReply){.op=a.op,.session=8,.sequence=a.sequence,.region=a.region}));
-  Receive(AnswerTo(a));CHECK(ToDart.count==0&&Seen.count==0);
+  PassesOnBoth(a);Receive(AnswerTo(a));CHECK(ToDart.count==0&&Seen.count==0);
  }
- TDDCommand record=Request(12);CHECK(record.region==TDD_REGION_NOR&&record.offset==0x180000&&record.length==512&&Out.count==13);
+ TDDCommand record=Request(12);CHECK(record.region==TDD_REGION_NOR&&record.offset==0x180000&&record.length==512&&Out.count==13);PassesOnBoth(record);   // also while its file is on the way
  Ignored(RecordFile(8,record.sequence,Peer));Ignored(RecordFile(9,record.sequence,@"glasses-2"));OthersGoOn();
  NSDictionary *own=RecordFile(9,record.sequence,Peer);Receive(own);Spin(0.05);
  CHECK(ToDart.count==0&&Seen.count==0&&!There(own)&&Out.count==14&&Request(13).op==TDD_OP_CANCEL&&TIOInstallerCheckStand()==TIOInstallerStandA&&!Refuses(Peer)&&Refuses(@"glasses-2"));
