@@ -21,7 +21,7 @@
     X(stayUnlocked,     YES, YES)  /* the lock page's switch, which sends by itself */ \
     X(battery,          YES, YES)  \
     X(chargeLimit,      YES, YES)  /* sends by itself */ \
-    X(menu,             YES, NO)  \
+    X(menu,             YES, YES)  \
     X(display,          YES, NO)  \
     X(apps,             YES, NO)  \
     X(camera,           YES, NO)  \
