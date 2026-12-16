@@ -4,3 +4,6 @@ BOOL TIOFlashDumpConsumeFile(NSDictionary *event);
 BOOL TIOFlashDumpConsume(NSDictionary *event);   /* a TDR: reply; main thread */
 @class UIViewController;
 UIViewController *TIOFlashDumpController(void);
+#if TIO_UI_PREVIEW
+UIViewController *TIOFlashDumpPreviewController(NSString *fixture);
+#endif

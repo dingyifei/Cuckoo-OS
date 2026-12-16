@@ -15,7 +15,13 @@
 
 static NSString *const DumpChanged=@"TIOFlashDumpChanged";
 static NSTimer *Clock;   /* only while a run is open */
+#if TIO_UI_PREVIEW
+static TIOFlashDump *Canned;   /* the flashcopy- screens' copy */
+#endif
 static TIOFlashDump *Dump(void){
+#if TIO_UI_PREVIEW
+ if(Canned)return Canned;
+#endif
  static TIOFlashDump *dump;static dispatch_once_t once;
  dispatch_once(&once,^{
   NSURL *home=[NSURL fileURLWithPath:NSHomeDirectory()];
@@ -137,3 +143,10 @@ static NSString *StateDetail(TIOFlashDump *d){
 }
 @end
 UIViewController *TIOFlashDumpController(void){return [[TIOFlashDumpPage alloc]initWithStyle:UITableViewStyleInsetGrouped];}
+#if TIO_UI_PREVIEW
+extern TIOFlashDump *TIOFlashCopyFixture(NSString *name);   /* preview/FlashCopyFixtures.m */
+UIViewController *TIOFlashDumpPreviewController(NSString *fixture){
+ Canned=TIOFlashCopyFixture(fixture);Canned.changed=^{[NSNotificationCenter.defaultCenter postNotificationName:DumpChanged object:nil];};
+ return TIOFlashDumpController();
+}
+#endif

@@ -39,7 +39,7 @@ cmd=(xcrun --sdk iphonesimulator clang
   -DTIO_DISPLAY_FLASH=1 -DTIO_OTA_FLASH_ENABLED=1 -DTIO_OTA_FEED_ARMING_ENABLED=1
   '-DTIO_TARGET_BUNDLE_ID="com.rayneo.venus.pub"'
   -I. "-I$sdk/usr/include/libxml2"
-  "${sources[@]}" preview/Main.m preview/PreviewFixtures.m
+  "${sources[@]}" preview/Main.m preview/PreviewFixtures.m preview/FlashCopyFixtures.m
   "${frameworks[@]}" -lz -lsqlite3 -lxml2
   -o "$output/TurboPreview")
 # One exact argument per line; the command is executed from the array below.

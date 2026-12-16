@@ -172,6 +172,11 @@ UIViewController *TCEEditorController(void){return [[TCELibrary alloc]initWithSt
 #if TIO_UI_PREVIEW
 UIViewController *TCEPreviewController(NSString *kind){
  if([kind isEqual:@"draft"]){TCEEditor *e=[TCEEditor new];e.draft=TCETemplate(0,@"turbo_ui_card_preview");return e;}
+ if([kind isEqual:@"component"]){   /* an icon if the draft has one: its properties page has both bar buttons */
+  TCEEditor *e=[TCEEditor new];e.draft=TCETemplate(0,@"turbo_ui_card_preview");[e loadViewIfNeeded];
+  for(NSDictionary *c in e.draft[@"components"])if(!e.canvas.selected||[c[@"kind"]isEqual:@"icon"])e.canvas.selected=c[@"id"];
+  return e;
+ }
  if([kind isEqual:@"ai"])return [TCEGenerate new];
  if([kind isEqual:@"crop"]){
   UIGraphicsImageRenderer *r=[[UIGraphicsImageRenderer alloc]initWithSize:CGSizeMake(320,240)];
