@@ -106,6 +106,10 @@ The glasses are not a small phone. The field of view is about 23.5°, so the cen
 
 **9. Knob.** Every list moves one item per `lens-wheel-detent` raw counts. The token is a range: `min` 300, `max` 600, `step` 50, `default` 400 (about 5.0 items per ~2000-count turn at the default, 6.7 at 300, 3.3 at 600). The phone sets it inside that range, and the firmware, the wire format and the phone code all read the same four numbers (`TIO_WHEEL_DETENT_*`, `TML_DETENT_*`, `TIOLensWheelDetent*`). The menu wraps from the last item to the first; focus on a page clamps at its ends (see FocusCaret). Input lockouts are 200 ms on pages and 500 ms in music.
 
+On stock 1.0.7.22 the app list is stock's: it moves at stock's own rate and stops at both ends, and `lens-wheel-detent` applies inside our pages.
+
+**Fast turns.** In a list of eight stops or more, a turn that is kept up fast moves two items for one, three with the Strong setting (`firmware/src/common-v1/knob_fast.h`). The start of a turn (the first four items in the app list, so a quick flick moves as far as it always did; the first two steps on the board), a turn back, a pause and every slow turn are exact: it takes about 1,700 counts in one motion, most of a turn of the wheel, before anything speeds up. A fast turn stops at the end of the list, its slower last steps too; a new turn after a pause leaves a board selection. It applies to the app list, a board page's selection and the schedule list. It never applies to PIN entry, music, confirmations, cards, page steps or the brightness stops, where each step is a decision of its own; `firmware/tests/knob_fast_scope_test.py` holds the list. The phone sets it: Off, Normal (the default) or Strong.
+
 ## Iconography
 
 - **Phone:** SF Symbols only, in `label` or `accent`.

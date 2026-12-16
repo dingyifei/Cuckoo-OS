@@ -276,6 +276,7 @@ if selected('tmg4-host'):
         ctest('tmg8-caps',[FW/'tests/tmg8_caps_test.c',FW/'src/menu-grid-v2/menu_config.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')
         ctest('tmg9-stepping',[FW/'tests/tmg9_stepping_test.c'],FW/'src')
         ctest('knob-fast',[FW/'tests/knob_fast_test.c'],FW/'src')   # fast knob turns: the pure rule over turn sequences
+        run('knob-fast-scope',['python3','-I',FW/'tests/knob_fast_scope_test.py'])   # who may speed up a knob turn: the app list and the board; never PIN entry, music, cards or our pages
         ctest('knob-setting',[FW/'tests/knob_setting_test.c',FW/'src/menu-grid-v2/menu_config.c'],FW/'src')   # the fast-turn setting: wire, two-bank record, older glasses and phones
         ctest('tmg8-music-input',[FW/'src/music-runtime-v1/music_input_test.c'],FW/'src/music-runtime-v1')
         run('tmg8-icons',['python3','-I',FW/'tests/tmg8_icons_test.py'])
