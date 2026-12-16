@@ -1,4 +1,5 @@
 #import "WireLog.h"
+#import "lock_codec.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import <pthread.h>
@@ -147,6 +148,53 @@ static NSString *TypedName(NSUInteger t) {
     return t < names.count ? names[t] : @"?";
 }
 
+// ---- lock records: the PIN is never written ----
+// A "TLK:" record (lock_codec.h) that sets a PIN is logged as its kind, request number and length only. Its hex, its
+// checksum and any digest of it would each give the four digits away: there are only 10,000 PINs to try. Bytes that
+// hold "TLK:" but are not a record the codec accepts are hidden as unreadable. Every other valid record is kept.
+typedef NS_ENUM(NSInteger, WLLock) { WLLockNone, WLLockSetPIN, WLLockUnreadable };
+static WLLock LockRecordIn(NSData *d, uint32_t *request) {
+    if ([d rangeOfData:[NSData dataWithBytes:"TLK:" length:4] options:0 range:NSMakeRange(0, d.length)].location == NSNotFound) return WLLockNone;
+    uint8_t raw[32]; TLKCommand q;
+    if (!tlk_uncarrier(d.bytes, d.length, raw, false) || !tlk_decode(raw, sizeof raw, &q)) return WLLockUnreadable;
+    *request = q.request;
+    return q.op == TLK_OP_SET_PIN ? WLLockSetPIN : WLLockNone;
+}
+// What is written in place of the bytes, or nil when they may be written.
+static NSDictionary *HiddenLockRecord(NSData *d) {
+    uint32_t request = 0;
+    switch (LockRecordIn(d, &request)) {
+        case WLLockSetPIN: return @{@"$lockRecord": @"set PIN", @"request": @(request), @"len": @(d.length)};
+        case WLLockUnreadable: return @{@"$lockRecord": @"unreadable", @"len": @(d.length)};
+        default: return nil;
+    }
+}
+// The same for a text: the record itself, or "TLK:" spelled as hex, as a list of numbers or as Base64 of the carrier.
+static NSString *HiddenLockText(NSString *s) {
+    static NSRegularExpression *re; static dispatch_once_t o;
+    dispatch_once(&o, ^{
+        re = [NSRegularExpression regularExpressionWithPattern:@"TLK:|VExLOj|\\b84\\s*,\\s*76\\s*,\\s*75\\s*,\\s*58\\b|(?i:54(?:[\\s,:-]|0x)*4c(?:[\\s,:-]|0x)*4b(?:[\\s,:-]|0x)*3a)" options:0 error:nil];
+    });
+    if (![re firstMatchInString:s options:0 range:NSMakeRange(0, s.length)]) return nil;
+    uint32_t request = 0;
+    NSData *d = [s dataUsingEncoding:NSUTF8StringEncoding];
+    WLLock kind = d ? LockRecordIn(d, &request) : WLLockUnreadable;
+    if (kind == WLLockSetPIN) return [NSString stringWithFormat:@"<lock record, set PIN, request=%u, len=%lu>", request, (unsigned long)s.length];
+    if (kind == WLLockNone && tlk_uncarrier(d.bytes, d.length, (uint8_t[32]){0}, false)) return nil; // a valid record of another kind
+    return [NSString stringWithFormat:@"<lock record, unreadable, len=%lu>", (unsigned long)s.length];
+}
+// The same for a list of byte values (a Dart List<int> arrives as an array of numbers).
+static NSDictionary *HiddenLockList(NSArray *a) {
+    if (a.count < 4) return nil;
+    NSMutableData *d = [NSMutableData dataWithCapacity:a.count];
+    for (id e in a) {
+        if (![e isKindOfClass:NSNumber.class]) return nil;
+        long long x = [e longLongValue]; uint8_t b = x >= 0 && x <= 255 ? (uint8_t)x : 0;
+        [d appendBytes:&b length:1];
+    }
+    return HiddenLockRecord(d);
+}
+
 // The owner's numeric user folder (user_<digits>) and app container UUIDs in paths are masked in every
 // recorded string, whatever its length.
 NSString *TIOWireLogScrubIdentifiers(NSString *s) {
@@ -166,6 +214,8 @@ NSString *TIOWireLogScrubIdentifiers(NSString *s) {
 }
 
 static NSString *RedactStringAt(NSString *s, int depth) {
+    NSString *lock = HiddenLockText(s);
+    if (lock) return lock;
     s = TIOWireLogScrubIdentifiers(s);
     if (s.length < 7 || s.length > 262144) return s;   // "id=" and the shortest value masked below
     static NSRegularExpression *bearer, *jwt, *pair; static dispatch_once_t o;
@@ -234,6 +284,8 @@ static NSString *SHA256Hex(NSData *d) {
 }
 
 static NSDictionary *BytesObjectCapped(NSData *d, NSString *kind, NSUInteger cap) {
+    NSDictionary *lock = HiddenLockRecord(d); // before any hex or digest is made
+    if (lock) return lock;
     BOOL t = NO; NSString *hex = HexUpTo(d, cap, &t);
     NSMutableDictionary *m = [@{@"$hex": hex, @"len": @(d.length), @"sha256": SHA256Hex(d)} mutableCopy];
     if (kind) m[@"kind"] = kind;
@@ -301,6 +353,8 @@ static id JV(id v, int depth) {
     if ([v isKindOfClass:NSDictionary.class]) return JVDictionary(v, depth);
     if ([v isKindOfClass:NSArray.class] || [v isKindOfClass:NSSet.class]) {
         NSArray *a = [v isKindOfClass:NSSet.class] ? [(NSSet *)v allObjects] : v;
+        NSDictionary *lock = HiddenLockList(a);
+        if (lock) return lock;
         NSMutableArray *out = [NSMutableArray arrayWithCapacity:MIN(a.count, kItemCap)];
         for (id e in a) {
             if (out.count >= kItemCap) { [out addObject:@{@"$truncated": @(a.count - kItemCap)}]; break; }

@@ -681,8 +681,8 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         'flash':(['-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1'],[],True),
         'noflags':([],[],False),
         # Wire log on (tests/WireLogGuardHarness.h runs every guard call through the recorder): same digest required.
-        'wire-full':(['-DTIO_DISPLAY_PHONE=1','-DTIO_DISPLAY_DIAGNOSTICS=1','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-DTIO_WIRE_LOG=1'],phone_sources+[P/'WireLog.m'],True),
-        'wire-noflags':(['-DTIO_WIRE_LOG=1'],[P/'WireLog.m'],False),
+        'wire-full':(['-DTIO_DISPLAY_PHONE=1','-DTIO_DISPLAY_DIAGNOSTICS=1','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-DTIO_WIRE_LOG=1'],phone_sources+[P/'WireLog.m',P/'lock_codec.c'],True),
+        'wire-noflags':(['-DTIO_WIRE_LOG=1'],[P/'WireLog.m',P/'lock_codec.c'],False),
     }
     # The pinned sweep digests. They hash only the allow/refuse verdicts (no host names), and were the
     # 1.0.11 groups' digests when C19 and C20 were checked against them; a change here is a change in
@@ -869,7 +869,7 @@ test('crash-record',['CrashRecordTests.m', 'CrashRecord.m'],argv=[],extra=['-fmo
 catalyst_test('flash-dump-page',['tests/FlashDumpPageTests.m','FlashDumpUI.m','FlashDump.m','GlassesLogContract.m','A2UIProtocol.m','dump_codec.c','SyslogPullUI.m','SyslogPull.m','AppPresence.m','TIOScreenHold.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],argv=[P],extra=['-DTIO_UI_PREVIEW=1'])   # the Flash copy page with the real UIKit: the glasses answer between drawing and a tap; "Out of date" stays; no deletion without a new start; the Sensor log beside a copy
 test('screen-hold',['tests/ScreenHoldTests.m','TIOScreenHold.m'],argv=[P])   # one counted hold for "keep the screen on", and no other writer of the flag
 test('syslog-pull',['SyslogPullTests.m', 'SyslogPull.m'],argv=[],extra=['-fmodules'])
-test('wire-log',['WireLogTests.m', 'WireLog.m'],argv=[],extra=['-fmodules'])
+test('wire-log',['WireLogTests.m', 'WireLog.m', 'lock_codec.c'],argv=[],extra=['-fmodules'])
 test('image-upload',['ImageUploadTests.m', 'ImageUpload.m'],argv=[],extra=['-fmodules', '-DTIO_IMAGE_RX_LAB=1', '-DTIO_IMAGE_RX_WIDE=1', '-framework', 'ImageIO', '-framework', 'CoreGraphics'])
 
 # WP0 step 8: previously orphaned tests.

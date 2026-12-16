@@ -581,7 +581,7 @@ test('wirelog-absent.sh fails on a TIO_WIRE_LOG=1 build',()=>{
   fs.writeFileSync(filler,c);
   const wire=path.join(dir,'wire.dylib'),plain=path.join(dir,'plain.dylib');
   const cc=(out,extra)=>{const r=spawnSync('xcrun',['clang','-dynamiclib','-O0','-fobjc-arc','-framework','Foundation','-o',out,filler,...extra],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);};
-  cc(wire,['-DTIO_WIRE_LOG=1','-I',packageTestDirectory,path.join(packageTestDirectory,'WireLog.m')]);
+  cc(wire,['-DTIO_WIRE_LOG=1','-I',packageTestDirectory,path.join(packageTestDirectory,'WireLog.m'),path.join(packageTestDirectory,'lock_codec.c')]);
   cc(plain,[]);
   const check=f=>spawnSync('bash',[path.join(packageTestDirectory,'../scripts/wirelog-absent.sh'),f],{encoding:'utf8'});
   const hit=check(wire);assert.equal(hit.status,1,hit.stdout+hit.stderr);assert.match(hit.stderr,/Unexpected wire log symbol/);

@@ -58,6 +58,8 @@ FOUNDATION_EXPORT NSString *TIOWireLogScrubIdentifiers(NSString *s);
 // Glasses protocol frames keep their payload/data bytes in full (up to 64 KiB): rayneonet_sendMessage calls and
 // their replies on a rayneo bridge channel, and receive events on the rayneonet event channel. Every other byte
 // field is written as length, SHA-256 and the first 32 bytes.
+// Exception, everywhere: a "set PIN" lock record is written as its kind, request number and length, and a "TLK:" record
+// the codec refuses as its length.
 FOUNDATION_EXPORT BOOL TIOWireLogIsProtocolCall(NSString *channel, NSString *method);
 FOUNDATION_EXPORT BOOL TIOWireLogIsProtocolEventChannel(NSString *channel);
 // A redacted, JSON-safe copy of a Foundation / Flutter value tree.

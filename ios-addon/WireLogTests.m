@@ -1,5 +1,6 @@
 #import "WireLog.h"
 #import "MethodHookStages.h"
+#import "lock_codec.h"
 #import <CommonCrypto/CommonDigest.h>
 #include <assert.h>
 static NSString *SHA(NSData *d) {
@@ -928,6 +929,120 @@ static void TestProtocolBytes(void) {
     assert([r[8][@"codec"] isEqualToString:@"raw"] && IsHead(r[8][@"data"], garbage));
 }
 
+// ---- lock records: a "set PIN" is logged as its kind, request number and length, wherever it turns up ----
+static NSData *LockWire(TLKCommand q) { uint8_t raw[32], wire[74]; tlk_encode(raw, &q); tlk_carrier(wire, raw, false); return [NSData dataWithBytes:wire length:sizeof wire]; }
+static NSArray *Numbers(NSData *d) { NSMutableArray *a = [NSMutableArray new]; for (NSUInteger i = 0; i < d.length; i++) [a addObject:@(((const uint8_t *)d.bytes)[i])]; return a; }
+static FlutterStandardTypedData *Typed(NSData *d) { FlutterStandardTypedData *t = [FlutterStandardTypedData new]; t.data = d; return t; }
+static FlutterMethodCall *Send(id payload) { FlutterMethodCall *c = [FlutterMethodCall new]; c.method = @"rayneonet_sendMessage"; c.arguments = @{@"businessId": @15, @"payload": payload}; return c; }
+static void TestLockPIN(void) {
+    const uint8_t pin[4] = {7, 3, 9, 1};   // made up
+    TLKCommand q = {.request = 0x01020304, .token = 0x0a0b0c0d, .client = 0x11121314, .op = TLK_OP_SET_PIN};
+    memcpy(q.pin, pin, 4);
+    uint8_t raw[32]; tlk_encode(raw, &q);
+    NSData *wire = LockWire(q), *record = [NSData dataWithBytes:raw length:32];
+    NSString *text = [[NSString alloc] initWithData:wire encoding:NSUTF8StringEncoding], *list = [Numbers(wire) componentsJoinedByString:@", "];
+    // Records the codec does not accept: a wrong checksum, one byte short, a byte too many.
+    NSMutableData *badSum = [wire mutableCopy]; ((uint8_t *)badSum.mutableBytes)[73] ^= 1;
+    NSMutableData *longer = [wire mutableCopy]; [longer appendBytes:"\0" length:1];
+    NSMutableData *noise = [NSMutableData dataWithBytes:"\xfe" length:1]; [noise appendData:wire];
+    NSDictionary *hidden = @{@"$lockRecord": @"set PIN", @"request": @(q.request), @"len": @74};
+    NSDictionary *(^unreadable)(NSUInteger) = ^(NSUInteger n) { return @{@"$lockRecord": @"unreadable", @"len": @(n)}; };
+    NSString *(^lost)(NSString *) = ^(NSString *s) { return [NSString stringWithFormat:@"<lock record, unreadable, len=%lu>", (unsigned long)s.length]; };
+
+    NSURL *dir = TempDir();
+    Fresh(dir, 0, 0);
+    TIOWireLogStart();
+    void (^stock)(id) = ^(__unused id v) {};
+    NSMutableArray<NSArray *> *want = [NSMutableArray new]; // place, path, value
+    __block NSUInteger row = 0;
+    void (^expect)(NSString *, NSString *, id) = ^(NSString *place, NSString *path, id value) { [want addObject:@[place, @(row), path, value]]; };
+    // The call, its reply, an error and the forwarded copy.
+    void (^wrapped)(id) = TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(wire), stock);
+    expect(@"call", @"arguments.payload", hidden); row++;
+    TIOWireLogBridgeForwarded(wrapped, Send(wire));
+    expect(@"forwarded copy", @"arguments.payload", hidden); row++;
+    wrapped(@{@"success": @YES, @"data": wire, @"echo": wire, @"text": text});
+    expect(@"reply, protocol field", @"value.data", hidden); expect(@"reply, other field", @"value.echo", hidden);
+    expect(@"reply, text", @"value.text", @"<lock record, set PIN, request=16909060, len=74>"); row++;
+    wrapped = TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(Typed(wire)), stock);
+    expect(@"call, typed data", @"arguments.payload", hidden); row++;
+    FlutterError *error = [FlutterError new]; error.code = @"send"; error.message = [@"failed: " stringByAppendingString:text]; error.details = Typed(wire);
+    wrapped(error);
+    expect(@"error, message", @"value.$error.message", lost(error.message)); expect(@"error, details", @"value.$error.details", hidden); row++;
+    TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(Numbers(wire)), stock);
+    expect(@"call, list of numbers", @"arguments.payload", hidden); row++;
+    FlutterMethodCall *other = Send(wire); other.method = @"rayneonet_sendFile";
+    TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", other, stock);
+    expect(@"another method", @"arguments.payload", hidden); row++;
+    // The native side: an event that repeats the frame, as bytes and as text, and a message nobody can decode.
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"sent", @"payload": wire, @"message": @{@"payload": wire, @"list": Numbers(wire)}}));
+    expect(@"event", @"value.payload", hidden); expect(@"event, message", @"value.message.payload", hidden); expect(@"event, list", @"value.message.list", hidden); row++;
+    NSString *spaced = [HexOf(wire).uppercaseString stringByReplacingOccurrencesOfString:@"4C4B" withString:@"4C 4B"], *base64 = [wire base64EncodedStringWithOptions:0];
+    NSString *json = [NSString stringWithFormat:@"{\"p\":\"%@\"}", [[text substringFromIndex:6] stringByReplacingOccurrencesOfString:@":" withString:@"\\u003a"]];
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"hex": HexOf(wire), @"spaced": spaced, @"decimal": list, @"base64": base64, @"json": json}));
+    expect(@"event, hex text", @"value.hex", lost(HexOf(wire))); expect(@"event, spaced hex", @"value.spaced", lost(spaced));
+    expect(@"event, decimal text", @"value.decimal", lost(list)); expect(@"event, Base64", @"value.base64", lost(base64));
+    expect(@"event, JSON text", @"value.json", @"{\"p\":\"<lock record, unreadable, len=68>\"}"); row++;
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", noise);
+    expect(@"undecodable message", @"data", unreadable(75)); row++;
+    // A call on another channel, recorded by the handler wrapper; a native note.
+    ((void (^)(NSData *, id))TIOWireLogWrapHandler(@"rayneo_venus_sdk_plugin", ^(NSData *m, void (^reply)(NSData *)) { reply(m); }))(MethodCall(@"relay", @{@"payload": wire}), ^(__unused NSData *d) {});
+    expect(@"other channel, reply", @"arguments.payload", hidden); row++;
+    expect(@"other channel, call", @"arguments.payload", hidden); row++;
+    TIOWireLogNativeNote(@"lock", @{@"sent": wire});
+    expect(@"native note", @"fields.sent", hidden); row++;
+    // Broken records: length only.
+    for (NSData *d in @[badSum, [wire subdataWithRange:NSMakeRange(0, 73)], longer]) {
+        TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(d), stock);
+        expect(@"broken record", @"arguments.payload", unreadable(d.length)); row++;
+    }
+    NSUInteger firstReadable = row;
+    // Every other record stays in full.
+    NSMutableArray<NSData *> *readable = [NSMutableArray new];
+    for (uint8_t op = TLK_OP_QUERY; op <= TLK_OP_LAST; op++) if (op != TLK_OP_SET_PIN)
+        [readable addObject:LockWire((TLKCommand){.request = 5, .token = op == TLK_OP_QUERY ? 0 : 6, .client = 7, .op = op, .fold_min = 3, .idle_min = 4})];
+    uint8_t answer[32], answerWire[74]; tlk_reply_encode(answer, &(TLKReply){.request = q.request, .client = q.client, .op = TLK_OP_SET_PIN}); tlk_carrier(answerWire, answer, true);
+    [readable addObject:[NSData dataWithBytes:answerWire length:74]];
+    for (NSData *d in readable) TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(d), stock);
+    NSString *unlock = [[NSString alloc] initWithData:readable[1] encoding:NSUTF8StringEncoding];
+    TIOWireLogNativeNote(@"lock", @{@"text": unlock, @"plain": @"TLK is three letters", @"numbers": @[@84, @76, @75, @59]});
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+
+    NSArray<NSDictionary *> *r = Records(dir);
+    assert(r.count == firstReadable + readable.count + 1);
+    int failures = 0;
+    for (NSArray *w in want) {
+        id at = r[[w[1] unsignedIntegerValue]];
+        for (NSString *k in [w[2] componentsSeparatedByString:@"."]) at = [at isKindOfClass:NSDictionary.class] ? at[k] : nil;
+        if (![at isEqual:w[3]]) { fprintf(stderr, "lock record shown: %s\n", [w[0] UTF8String]); failures++; }
+    }
+    for (NSUInteger i = 0; i < readable.count; i++)
+        if (!IsFull(r[firstReadable + i][@"arguments"][@"payload"], readable[i])) { fprintf(stderr, "record %lu not in full\n", (unsigned long)i); failures++; }
+    NSDictionary *note = r.lastObject[@"fields"];
+    assert([note[@"text"] isEqualToString:unlock] && [note[@"plain"] isEqualToString:@"TLK is three letters"] && [note[@"numbers"] isEqual:(@[@84, @76, @75, @59])]);
+
+    // Nothing that gives the digits away is in the files. Export logs shares these same files (WireLogUI.m, TIOWireLogFiles).
+    NSString *recordText = [text substringFromIndex:10], *sum = [recordText substringFromIndex:56];
+    NSMutableArray<NSString *> *banned = [@[recordText, sum, [NSString stringWithFormat:@"%08x", tlk_crc(raw, 28)], [NSString stringWithFormat:@"%u", tlk_crc(raw, 28)], HexOf([sum dataUsingEncoding:NSUTF8StringEncoding]),
+        [recordText substringWithRange:NSMakeRange(40, 16)], HexOf([@"7391" dataUsingEncoding:NSUTF8StringEncoding]), [HexOf(wire) substringToIndex:64], @"55, 51, 57, 49", @"55,51,57,49"] mutableCopy];
+    for (NSData *d in @[wire, record, badSum, longer, noise, [wire subdataWithRange:NSMakeRange(0, 73)], MethodCall(@"relay", @{@"payload": wire}), [recordText dataUsingEncoding:NSUTF8StringEncoding]])
+        [banned addObjectsFromArray:@[SHA(d), [[d base64EncodedStringWithOptions:0] substringFromIndex:20]]];
+    NSArray<NSURL *> *shared = TIOWireLogFiles();
+    assert(shared.count == 1);
+    for (NSURL *u in shared) {
+        NSString *file = [NSString stringWithContentsOfURL:u encoding:NSUTF8StringEncoding error:nil];
+        assert(file.length);
+        for (NSString *b in banned) if ([file rangeOfString:b options:NSCaseInsensitiveSearch].location != NSNotFound) { fprintf(stderr, "in the file: %s\n", b.UTF8String); failures++; }
+    }
+    // The four digits themselves, outside the clock fields, which can hold any digits.
+    for (NSDictionary *one in r) {
+        NSMutableDictionary *m = [one mutableCopy]; [m removeObjectsForKeys:@[@"mono", @"wall", @"thread", @"latencyMs"]];
+        NSString *s = [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:m options:0 error:nil] encoding:NSUTF8StringEncoding];
+        if ([s containsString:@"7391"]) { fprintf(stderr, "digits in record %s\n", [[one[@"seq"] description] UTF8String]); failures++; }
+    }
+    if (failures) { fprintf(stderr, "lock PIN: %d faults\n", failures); abort(); }
+}
+
 // Native notes (the assistant audio session): written only while recording, with their kind and fields, and the
 // fields redacted like channel values.
 static void TestNativeNote(void) {
@@ -968,6 +1083,7 @@ int main(void) {
         TestPrivacy();
         TestMainThreadHop();
         TestProtocolBytes();
+        TestLockPIN();
         puts("WireLogTests: PASS");
     }
     return 0;
