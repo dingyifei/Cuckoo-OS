@@ -35,7 +35,7 @@
     X(voice,            YES, YES)  \
     X(noNetwork,        YES, YES)  \
     X(todoList,         YES, YES)  \
-    X(reminders,        YES, NO)  /* Apple Reminders as the glasses' to-do list; sends by itself once its page's switch is on */ \
+    X(reminders,        YES, YES) /* Apple Reminders as the glasses' to-do list; sends by itself once its page's switch is on */ \
     X(appleAI,          YES, YES)  \
     X(knowledge,        YES, YES)  \
     X(webSearch,        YES, YES)  \
