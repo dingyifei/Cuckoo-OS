@@ -14,6 +14,8 @@ from pathlib import Path
 import argparse,hashlib,importlib.util,json,re,tempfile,zipfile
 FW=Path(__file__).resolve().parents[1]
 SOURCES=tuple('dump-v1/dump_%s.c'%n for n in ('codec','md5','proto','core','list','native'))
+# Region bound, not a link target. As in new_only_test.py, separate digits in test-only addresses.
+FAST_RAM_BASE=0x10_0000
 # Even addresses, purpose and SHA-256 of the first eight bytes in the stock AP.
 # Keep the chip ID and failure trace forbidden too, though they are not themselves writes.
 FORBIDDEN={
@@ -69,7 +71,7 @@ EDIT={'role':'Call site dump_select','kind':'bl','address':hex(0x106a_19a2),'bef
 def check_entries(ap,entries):
     for addr,(purpose,digest) in entries.items():
         # The two startup copies containing the reviewed NOR functions.
-        if 0x100000<=addr<0x1155a0:off=0x6bf0+addr-0x100000
+        if FAST_RAM_BASE<=addr<0x1155a0:off=0x6bf0+addr-FAST_RAM_BASE
         elif 0x1155a0<=addr<0x1338a0:off=0x202ac+addr-0x1155a0
         else:off=addr-0x10190000
         assert 0<=off<=len(ap)-8 and hashlib.sha256(ap[off:off+8]).hexdigest()==digest, \
@@ -101,7 +103,7 @@ def check_link(text=None):
 def check_static(stock):
     check_stock(stock)
     n=check_link()
-    try:check_link((FW/'link.ld').read_text()+'\nextra_nor = 0x1086c051;\n')
+    try:check_link((FW/'link.ld').read_text()+'\nextra_nor = %#x;\n'%(0x1086_c050|1))
     except AssertionError as e:
         if 'extra_nor' not in str(e):raise
     else:raise AssertionError('accepted an extra NOR erase veneer in link.ld')

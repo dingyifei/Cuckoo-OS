@@ -83,13 +83,13 @@ def check(code,names,link,whole,base,made):
         if op=='movw' and m:pairs[m[1]]=int(m[2],0)
         elif op=='movt' and m:constants.append((a,int(m[2],0)<<16|pairs.get(m[1],0)))
         elif op=='.word':constants.append((a,int(ops,16)))
-        else:constants+=[(a,int(v,0)) for v in re.findall(r'#(0x[0-9a-f]+|\d+)\b',ops) if int(v,0)>=0x100000]
+        else:constants+=[(a,int(v,0)) for v in re.findall(r'#(0x[0-9a-f]+|\d+)\b',ops) if int(v,0)>=RO.FAST_RAM_BASE]
     for t,froms in calls.items():assert t in allowed or t in inside or t in lib,'%#x calls %#x, not on the read-only list'%(froms[0],t)
     missing=[n for a,n in allowed.items() if a not in calls];assert not missing,'never called from the module: %s'%missing
     windows=0;callees={t|1 for t in allowed}|{t|1 for t in inside}|{link[n] for n in RO.READS}
     for a,v in constants:
         # Stock code also executes from fast RAM. Reject code and Thumb pointers before any data exemptions.
-        assert not 0x100000<=(v&~1)<0x133b00,'%#x holds a fast-RAM code address %#x'%(a,v)
+        assert not RO.FAST_RAM_BASE<=(v&~1)<0x133b00,'%#x holds a fast-RAM code address %#x'%(a,v)
         if v==NOR_WINDOW:windows+=1;continue
         if not (0x10000000<=v<0x70000000 or 0xe0000000<=v<0xf0000000):continue   # flash, RAM, flash windows, peripherals, the core's own registers
         if v in callees or base<=v&~1<base+whole:continue
