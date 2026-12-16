@@ -309,6 +309,7 @@ BOOL TIOOTAFlashBuild(void){
 // The device and the reported OsVersion of the last accepted version read; cleared by a disconnect, unbind or unpair
 // call and by every new type-1 reply.
 static TIOOTAFlashGate *Gate;static NSString *ObservedDevice,*ObservedVersion;
+static BOOL ObservedHere;   // that read is of the connection that is up now: no device has reported a drop since
 BOOL TIOOTAAutoUpdateDisabled(NSDictionary *preferences){
     if(![preferences isKindOfClass:NSDictionary.class])return NO;
     NSUInteger found=0;
@@ -514,14 +515,20 @@ void TIOOTAFlashObserveEvent(NSDictionary *event){
     if([f[@"type"] isEqual:@1]){@synchronized(NSProcessInfo.processInfo){ObservedDevice=nil;ObservedVersion=nil;}}
     if([f[@"type"] isEqual:@1]&&[j isKindOfClass:NSDictionary.class]&&AnyPackageAccepts(j[@"OsVersion"])&&[j[@"OtaValidationConfirmed"] isEqual:@YES]&&[m[@"deviceId"] isKindOfClass:NSString.class]){
         NSString *version=[[NSString alloc] initWithString:j[@"OsVersion"]];
-        @synchronized(NSProcessInfo.processInfo){ObservedDevice=[m[@"deviceId"] copy];ObservedVersion=version;}
+        @synchronized(NSProcessInfo.processInfo){ObservedDevice=[m[@"deviceId"] copy];ObservedVersion=version;ObservedHere=YES;}
     }
+}
+void TIOOTAFlashObserveLink(NSDictionary *event){
+    if(![event isKindOfClass:NSDictionary.class]||![@[@"bleStateChanged",@"mfiStateChanged"] containsObject:event[@"eventType"]])return;
+    // Anything but a plain "connected" counts as a drop: then the question is asked once too often, never too seldom.
+    id device=event[@"device"],up=[device isKindOfClass:NSDictionary.class]?device[@"isConnected"]:nil;
+    if([up isKindOfClass:NSNumber.class]&&[up boolValue])return;
+    @synchronized(NSProcessInfo.processInfo){ObservedHere=NO;}
 }
 static NSString *(^InstallerCheck)(void);
 void TIOOTAFlashSetInstallerCheck(NSString *(^check)(void)){@synchronized(NSProcessInfo.processInfo){InstallerCheck=[check copy];}}
-BOOL TIOOTAInstallerCheckNeeded(NSDictionary *package,NSString *version){
-    static NSString *const from=@"Strix OS 1.0.6.11";
-    return [package[@"kind"] isEqual:@"STOCK"]&&![package[@"otaVersion"] isEqual:from]&&(!version.length||[version isEqual:from]);
+BOOL TIOOTAInstallerCheckNeeded(NSDictionary *package,NSString *version,BOOL here){
+    return [package[@"kind"] isEqual:@"STOCK"]&&![package[@"otaVersion"] isEqual:@"Strix OS 1.0.6.11"]&&!(here&&[version isEqual:@"Strix OS 1.0.7.22"]);
 }
 BOOL TIOOTAFlashAuthorize(NSError **error){
     NSDictionary *info=NSBundle.mainBundle.infoDictionary;
@@ -540,7 +547,7 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     if(!TIOOTAAutoUpdateDisabled(NSUserDefaults.standardUserDefaults.dictionaryRepresentation)){Error(error,TIOText(@"请先在官方眼镜软件版本页关闭自动更新；未读到明确关闭状态，不授予试刷权限。"));return NO;}
     // The last accepted version read, however old: a disconnect call or any later type-1 reply clears or replaces it.
     // The version it reported must be one the selected package accepts; the gate then captures that same package.
-    NSString *device,*version;@synchronized(NSProcessInfo.processInfo){device=ObservedDevice;version=ObservedVersion;}
+    NSString *device,*version;BOOL here;@synchronized(NSProcessInfo.processInfo){device=ObservedDevice;version=ObservedVersion;here=ObservedHere;}
     NSUInteger index=TIOOTASelectedPackageIndex();NSDictionary *package=TIOOTAPackageAt(index);
     if(!package){Error(error,TIOText(@"ota.package.unknown"));return NO;}
     if(!device.length||!version.length||![package[@"acceptOsVersions"] containsObject:version]){Error(error,[NSString stringWithFormat:TIOText(@"ota.version.recheck"),package[@"acceptVersionsText"]]);return NO;}
@@ -554,7 +561,7 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     NSString *host=TIOOTAReleaseHostName(info);
     if(!host||![TIOOTAReleaseHosts() containsObject:host]){Error(error,TIOText(@"ota.authorize.release"));return NO;}
     // Asked in the same step that authorizes, because the answer is only of this connection and ends with the authorization.
-    if(TIOOTAInstallerCheckNeeded(package,version)){
+    if(TIOOTAInstallerCheckNeeded(package,version,here)){
         NSString *(^check)(void);@synchronized(NSProcessInfo.processInfo){check=InstallerCheck;}
         NSString *no=check&&NSThread.isMainThread?check():TIOText(@"ota.installer.notRead");
         if(no){Error(error,no);return NO;}
@@ -566,4 +573,4 @@ NSDictionary *TIOOTAFlashStatus(void){NSMutableDictionary *s=[[Current() status]
     @synchronized(NSProcessInfo.processInfo){s[@"refusedFrames"]=@(RefusedFrames);if(LastRefused)s[@"lastRefusedFrame"]=LastRefused;s[@"stops"]=LastStops?:@[];}
     s[@"knownHost"]=@(TIOOTAKnownHost());s[@"automaticUpdateDisabled"]=@(TIOOTAAutoUpdateDisabled(NSUserDefaults.standardUserDefaults.dictionaryRepresentation));NSUInteger index=TIOOTASelectedPackageIndex();NSDictionary *package=TIOOTAPackageAt(index);s[@"selectedPackageIndex"]=@(index);s[@"selectedPackage"]=package[@"name"]?:@"";
     // A version read counts for the wizard only when the selected package accepts the version it reported.
-    @synchronized(NSProcessInfo.processInfo){s[@"recentTargetVersionRead"]=@(ObservedDevice.length>0&&ObservedVersion.length>0&&[package[@"acceptOsVersions"] containsObject:ObservedVersion]);s[@"installerCheck"]=@(TIOOTAInstallerCheckNeeded(package,ObservedVersion));}return s;}
+    @synchronized(NSProcessInfo.processInfo){s[@"recentTargetVersionRead"]=@(ObservedDevice.length>0&&ObservedVersion.length>0&&[package[@"acceptOsVersions"] containsObject:ObservedVersion]);s[@"installerCheck"]=@(TIOOTAInstallerCheckNeeded(package,ObservedVersion,ObservedHere));}return s;}

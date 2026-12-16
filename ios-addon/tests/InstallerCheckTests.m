@@ -35,10 +35,10 @@ int main(void){@autoreleasepool{
  assert(TIOInstallerCheckStand()==TIOInstallerStandNotKnown&&Says(@"ota.installer.notKnown")&&[Gate() isEqual:TIOInstallerCheckText()]);TIOInstallerCheckLook();Shut(9,1);assert(!GSent.count&&!GStatusAsked);
  // 3. A tap while the glasses' abilities are unknown asks first. No answer: the reason, and an answer that comes late starts nothing.
  TIOInstallerCheckTap();assert(GStatusAsked==1&&TIOInstallerCheckStand()==TIOInstallerStandReading&&Says(@"ota.installer.reading")&&Gate());
- Now+=5;TIOInstallerCheckLook();assert(TIOInstallerCheckStand()==TIOInstallerStandReading);Now+=2;GCaps=GCanRead;TIOInstallerCheckLook();assert(!GMark.reader.running&&!GSent.count&&Says(@"flashDump.problem.noAnswer")&&Gate());
+ Now+=5;TIOInstallerCheckLook();assert(TIOInstallerCheckStand()==TIOInstallerStandReading);Now+=2;GCaps=GCanRead;TIOInstallerCheckLook();assert(!GMark.reader.running&&!GSent.count&&Says(@"ota.installer.noAnswer")&&Gate());
  // A second tap while it asks stops it. No connection for the question: its reason.
  GCaps=0;TIOInstallerCheckTap();TIOInstallerCheckTap();assert(Says(@"flashDump.problem.stopped"));GCaps=GCanRead;TIOInstallerCheckLook();assert(!GMark.reader.running&&!GSent.count);
- GCaps=0;GAnswersStatus=NO;TIOInstallerCheckTap();assert(TIOInstallerCheckStand()==TIOInstallerStandNotKnown&&Says(@"flashDump.problem.noAnswer"));GAnswersStatus=YES;
+ GCaps=0;GAnswersStatus=NO;TIOInstallerCheckTap();assert(TIOInstallerCheckStand()==TIOInstallerStandNotKnown&&Says(@"ota.installer.noAnswer"));GAnswersStatus=YES;
  // The answer comes: the reading starts by itself, once, and sends its 13 requests and nothing else.
  TIOInstallerCheckTap();Now+=1;GCaps=GCanRead;TIOInstallerCheckLook();assert(GMark.reader.running&&GSent.count==1);TIOInstallerCheckLook();assert(GSent.count==1);
  GAnswer(99);assert(GSent.count==12&&GFile&&Gate());uint32_t last=GCommand(GSent.lastObject).sequence;GDeliver();

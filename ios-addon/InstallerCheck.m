@@ -25,13 +25,13 @@ void TIOInstallerCheckTap(void){
  if(Asking){Asking=NO;Why=@"flashDump.problem.stopped";return;}
  if(Reader().running){[Reader() cancel];return;}
  if(TDGlassesCaps()){Read();return;}
- Why=nil;if(!TDGlassesAskStatus()){Why=TIOProtocolDevice().length?@"flashDump.problem.noAnswer":@"flashDump.problem.away";return;}
+ Why=nil;if(!TDGlassesAskStatus()){Why=TIOProtocolDevice().length?@"ota.installer.noAnswer":@"flashDump.problem.away";return;}
  Asking=YES;AskedAt=Now();
 }
 /* The wait is looked at before the answer: a tap from long ago, with the page or the app away since, starts nothing. */
 void TIOInstallerCheckLook(void){
  if(!Asking)return;NSTimeInterval waited=Now()-AskedAt;
- if(waited<0||waited>=StatusWait){Asking=NO;Why=@"flashDump.problem.noAnswer";}
+ if(waited<0||waited>=StatusWait){Asking=NO;Why=@"ota.installer.noAnswer";}
  else if(TDGlassesCaps()){Asking=NO;Read();}
 }
 BOOL TIOInstallerMarkSend(NSData *carrier){

@@ -325,7 +325,7 @@ class CommittedStringsTests(unittest.TestCase):
             # Developer › Labs › Battery lab: the hold's rows are only there (BatteryInfoUI.m).
             'battery.hold.unsupported'),
         'firmware and OTA':(
-            # The firmware page's installer row: it names the build to install first.
+            # The firmware page's installer row: it names the one build 1.0.7.22 goes over.
             'ota.installer.noCapability',),
         'feature codes page':(),
         'not shown':(

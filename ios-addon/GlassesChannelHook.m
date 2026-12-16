@@ -144,7 +144,7 @@ static void Send(id self,SEL cmd,NSString *channel,NSData *message,id reply){
         BOOL features=TIOHostFeaturesOn();
         Class cls=NSClassFromString(@"FlutterStandardMethodCodec");
         @try{if([cls respondsToSelector:@selector(sharedInstance)]){id codec=((id(*)(id,SEL))objc_msgSend)(cls,@selector(sharedInstance));id event=((id(*)(id,SEL,id))objc_msgSend)(codec,NSSelectorFromString(@"decodeEnvelope:"),message);
-            if([event isKindOfClass:NSDictionary.class]){dispatch_async(dispatch_get_main_queue(),^{if(features)TCCameraObserveConnection(event);TIOProtocolObserveLink(event);});NSMutableDictionary *copy=[event mutableCopy];id original=copy[@"message"];if([original isKindOfClass:NSDictionary.class]){NSMutableDictionary *m=[original mutableCopy];NSData *data=Data(m[@"payload"]);if(data)m[@"payload"]=data;copy[@"message"]=m;}
+            if([event isKindOfClass:NSDictionary.class]){TIOOTAFlashObserveLink(event);dispatch_async(dispatch_get_main_queue(),^{if(features)TCCameraObserveConnection(event);TIOProtocolObserveLink(event);});NSMutableDictionary *copy=[event mutableCopy];id original=copy[@"message"];if([original isKindOfClass:NSDictionary.class]){NSMutableDictionary *m=[original mutableCopy];NSData *data=Data(m[@"payload"]);if(data)m[@"payload"]=data;copy[@"message"]=m;}
                 // The flash copy's own files first: no other reader of file events may take their bytes for its own.
                 if(features?TIOFlashDumpConsumeFile(copy):TIOInstallerCheckConsumeFile(copy)){if(reply)((void(^)(NSData *))reply)(nil);return;}
                 // Sensor log: read-only copy to the main queue, only while its one request is open; the event continues unchanged.

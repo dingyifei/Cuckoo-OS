@@ -45,10 +45,25 @@ static void Holds(TIOInstallerStand stand,TIOOTACheck check,NSInteger tap,NSStri
  NSDictionary *s=Snapshot(YES);NSString *text=TIOText(key);NSError *e=nil;assert(text.length&&![text isEqual:key]&&TIOInstallerCheckStand()==stand&&[s[@"installerNeeded"]boolValue]&&[s[@"installer"]intValue]==check&&[s[@"installerTap"]intValue]==tap&&[s[@"installerText"] isEqual:text]);
  assert([s[@"canContinueFromCheck"]boolValue]&&![s[@"canAuthorize"]boolValue]&&!TIOOTAFlashAuthorize(&e)&&[e.localizedDescription isEqual:text]&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
 }
+static void Link(NSString *type,id connected){NSMutableDictionary *d=[@{@"id":@"fixture-peer"} mutableCopy];d[@"isConnected"]=connected;TIOOTAFlashObserveLink(@{@"eventType":type,@"device":d});}
+// Only glasses that said on this connection that they run exactly 1.0.7.22 are not asked.
+static void Spared(NSString *version){
+ NSDictionary *stock=@{@"kind":@"STOCK",@"otaVersion":@"Strix OS 1.0.7.22"},*older=@{@"kind":@"STOCK",@"otaVersion":@"Strix OS 1.0.6.11"},*ours=@{@"kind":@"TMG",@"otaVersion":@"Strix OS 1.0.7.22"};
+ assert(!TIOOTAInstallerCheckNeeded(stock,@"Strix OS 1.0.7.22",YES)&&TIOOTAInstallerCheckNeeded(stock,@"Strix OS 1.0.7.22",NO)&&TIOOTAInstallerCheckNeeded(stock,nil,YES)&&TIOOTAInstallerCheckNeeded(stock,nil,NO));
+ for(NSString *v in @[@"Strix OS 1.0.6.11",@"Strix OS 1.0.7.2",@"Strix OS 1.0.7.23",@"Strix OS 1.0.7.220",@"1.0.7.22",@"Strix OS 1.0.7.22 ",@"strix os 1.0.7.22",@""])assert(TIOOTAInstallerCheckNeeded(stock,v,YES));
+ assert(!TIOOTAInstallerCheckNeeded(older,@"Strix OS 1.0.6.11",YES)&&!TIOOTAInstallerCheckNeeded(ours,@"Strix OS 1.0.7.22",NO)&&!TIOOTAInstallerCheckNeeded(nil,nil,NO));
+ if(![TRPTarget isEqual:@"Strix OS 1.0.7.22"]||![version isEqual:TRPTarget])return;
+ // Version read, link dropped, not read again: the read still counts as the version, but the install waits for the installer reading.
+ for(NSString *type in @[@"bleStateChanged",@"mfiStateChanged"])for(id down in @[@NO,NSNull.null]){
+  assert(!Needed()&&[Snapshot(YES)[@"canAuthorize"]boolValue]);Link(type,@YES);TIOOTAFlashObserveLink(@{@"eventType":@"batteryChanged"});assert(!Needed());
+  Link(type,down);Link(type,@YES);GCaps=0;assert([TIOOTAFlashStatus()[@"recentTargetVersionRead"]boolValue]&&Needed());Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"ota.installer.notKnown");
+  Observe(version,YES,@"fixture-peer");assert(!Needed()&&[Snapshot(YES)[@"canAuthorize"]boolValue]);
+ }
+}
 static void Installer(void){
  if(!Needed()){assert(![Snapshot(YES)[@"installerNeeded"]boolValue]&&[Snapshot(YES)[@"canAuthorize"]boolValue]);return;}
  [GMark linkDown];GCaps=0;Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"ota.installer.notKnown");
- TIOInstallerCheckTap();Holds(TIOInstallerStandReading,TIOOTACheckPending,2,@"ota.installer.reading");Now+=7;TIOInstallerCheckLook();Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"flashDump.problem.noAnswer");
+ TIOInstallerCheckTap();Holds(TIOInstallerStandReading,TIOOTACheckPending,2,@"ota.installer.reading");Now+=7;TIOInstallerCheckLook();Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"ota.installer.noAnswer");
  GCaps=GCanRead;GResult=TDD_R_EARLY;TIOInstallerCheckTap();GAnswer(99);Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"flashDump.problem.early");GResult=0;
  GRead(0x5a5a5a5a);Holds(TIOInstallerStandB,TIOOTACheckFail,0,@"ota.installer.b");GRead(1);Holds(TIOInstallerStandUnclear,TIOOTACheckFail,0,@"ota.installer.unclear");
  [GMark linkDown];GCaps=GCannot;Holds(TIOInstallerStandNoCapability,TIOOTACheckFail,0,@"ota.installer.noCapability");GCaps=GCanRead;
@@ -172,7 +187,7 @@ int main(int argc,char **argv){@autoreleasepool{
  assert(!TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@255,@"deviceId":@"fixture-peer",@"payload":Frame(4,@{@"Mode":@4},nil)}}));
  assert(Send(1,nil,nil,@"fixture-peer"));
  Observe(version,YES,@"fixture-peer");assert([TIOOTAFlashStatus()[@"recentTargetVersionRead"]boolValue]);
- assert(Needed()==([TRPTarget isEqual:@"Strix OS 1.0.7.22"]&&[version isEqual:@"Strix OS 1.0.6.11"]));ReadA();Installer();assert([Snapshot(YES)[@"canAuthorize"]boolValue]);
+ assert(Needed()==([TRPTarget isEqual:@"Strix OS 1.0.7.22"]&&[version isEqual:@"Strix OS 1.0.6.11"]));Spared(version);ReadA();Installer();assert([Snapshot(YES)[@"canAuthorize"]boolValue]);
  // The read has no time limit: an hour later it still counts. A disconnect call clears it, and so does any later
  // version reply that is not accepted.
  Now+=3600;assert([Snapshot(YES)[@"canAuthorize"]boolValue]);

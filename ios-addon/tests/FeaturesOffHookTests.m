@@ -115,6 +115,7 @@ BOOL TIOOTAFlashBlockCallSnapshot(id call,NSDictionary **t){(void)call;(void)t;r
 void TIOOTAFlashNoteRefused(id call){(void)call;}
 id TIOStockTeleprompterForwardCall(NSDictionary *s){(void)s;return nil;}
 void TIOOTAFlashObserveEvent(NSDictionary *e){(void)e;VersionReads++;}
+static NSUInteger Drops;void TIOOTAFlashObserveLink(NSDictionary *e){if([e[@"eventType"] isEqual:@"bleStateChanged"]&&![e[@"device"][@"isConnected"] boolValue])Drops++;}
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
 void TIOOTARecordTransportHookReady(void){}
 // ---- The rest of DisplayPhoneUI.m's pages, not used here ------------------------------------------------------------------------
@@ -201,7 +202,7 @@ int main(int argc,char **argv){@autoreleasepool{
  Receive(File(@"flash-copy.part"));CHECK(ToDart.count==0);CHECK([Seen containsObject:@"flash copy file"]==Features&&[Seen containsObject:@"installer file"]==!Features);if(!Features)CHECK(Seen.count==1);
 
  // 5. The connection state is followed on both; the camera's own reader only with features.
- Receive(LinkEvent(NO));CHECK(TIOProtocolLinkState()==TIOProtocolLinkDown&&ToDart.count==1);CHECK([Seen containsObject:@"camera connection"]==Features);
+ Receive(LinkEvent(NO));CHECK(TIOProtocolLinkState()==TIOProtocolLinkDown&&ToDart.count==1&&Drops==1);CHECK([Seen containsObject:@"camera connection"]==Features);
  if(!Features)CHECK(Seen.count==0);
  printf("PASS: features %s: %lu own formats, stock messages, files, calls and the link (%u checks)\n",argv[1],(unsigned long)formats.count,Checks);
 }return 0;}
