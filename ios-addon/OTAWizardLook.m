@@ -35,7 +35,7 @@ static NSString *Hold(void){
 NSDictionary *TIOOTALookInputs(void){
  if(!TIOHostAsksFirst())return @{@"lookNeeded":@NO};
  NSString *hold=Hold(),*pair=Pair();Current();   /* Hold looks at the session first, which may end a question */
- NSMutableDictionary *in=[@{@"lookNeeded":@YES,@"look":Look?:@{},@"lookKnown":@(pair&&([Answered containsObject:pair]||[TIOGlassesKnown.shared known:pair]))} mutableCopy];
+ NSMutableDictionary *in=[@{@"lookNeeded":@YES,@"startRefused":@(TIOGlassesKnown.shared.startRefused),@"look":Look?:@{},@"lookKnown":@(pair&&([Answered containsObject:pair]||[TIOGlassesKnown.shared known:pair]))} mutableCopy];
  in[@"lookDevice"]=pair;in[@"lookHold"]=hold;return in;
 }
 NSString *TIOOTALookCheck(void){return TDAskedText(TDGlassesAsk());}

@@ -2,7 +2,7 @@
 /* The wizard's look at the recovery backup on a host that asks first (TIOHostAsksFirst): the rules of OTAWizardModel.h, fed by the
  * status questions (TDPhoneBridge.h), also by those the wizard didn't ask. Nothing is stored; main thread only. */
 
-/* lookNeeded, look, lookDevice, lookKnown and lookHold for TIOOTAWizardSnapshot. */
+/* lookNeeded, look, lookDevice, lookKnown, lookHold and startRefused for TIOOTAWizardSnapshot. */
 NSDictionary *TIOOTALookInputs(void);
 /* "Check glasses": the tapped status question. nil when it is out, else why it isn't. */
 NSString *TIOOTALookCheck(void);

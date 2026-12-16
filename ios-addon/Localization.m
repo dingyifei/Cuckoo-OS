@@ -1497,6 +1497,7 @@ static const TIOStringRow Rows[]={
     {"ota.install.confirm.title","Install %@ on these glasses?","在这副眼镜上安装 %@？"},
     {"ota.install.failed","Stopped: %@","已停止：%@"},
     {"ota.install.notAuthorized","Not authorized","未授权"},
+    {"ota.install.refused","The glasses refused the update. Nothing was installed. Close RayNeo completely and open it again, then check the recovery backup.","眼镜拒绝了这次更新，未安装任何内容。请完全关闭并重新打开 RayNeo，然后检查恢复备份。"},
     {"ota.install.revoke","Revoke authorization","撤销授权"},
     {"ota.install.revoked","Authorization revoked","已撤销授权"},
     {"ota.install.sending","Installing · %lu parts verified","安装中 · 已校验 %lu 个分片"},

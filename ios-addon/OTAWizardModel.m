@@ -60,6 +60,10 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     NSDictionary *guard = Dictionary(source[@"guard"]);
     NSDictionary *prefs = Dictionary(source[@"prefs"]);
     NSInteger stage = [flash[@"stage"] integerValue];
+    // The glasses' no to the start, before any part of the package went out. The flash gate can't know it and stays "started" until RayNeo is
+    // closed; the page shows it as the stopped install it is.
+    BOOL refused = stage >= 2 && [source[@"startRefused"] isEqual:@YES] && ![flash[@"validatedSlices"] integerValue];
+    if (refused) stage = 3;
     BOOL flashBuild = [flash[@"flashBuild"] boolValue];
     TIOOTAPhase phase = !flashBuild ? TIOOTAPhaseUnavailable :
         stage == 0 ? TIOOTAPhaseReady :
@@ -144,9 +148,9 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         @"autoUpdateState": @(autoState), @"autoUpdateFixable": @(TIOOTAAutoUpdateFixable(prefs)),
         @"downloadArmed": @([feed[@"armed"] boolValue]),
         @"downloadSecondsLeft": Number(feed[@"remainingSeconds"], @0),
-        @"phase": @(phase), @"stage": Number(flash[@"stage"], @0),
+        @"phase": @(phase), @"stage": refused ? @(stage) : Number(flash[@"stage"], @0), @"startRefused": @(refused),
         @"validatedSlices": Number(flash[@"validatedSlices"], @0),
-        @"failure": [flash[@"failure"] isKindOfClass:NSString.class] ? flash[@"failure"] : @"",
+        @"failure": refused ? TIOText(@"ota.install.refused") : [flash[@"failure"] isKindOfClass:NSString.class] ? flash[@"failure"] : @"",
         @"revoked": revoked, @"installText": installText,
         @"folderText": stage == 0 ? FolderText(source[@"folder"]) : @"",
         @"canDownload": @(canDownload), @"canContinueFromCheck": @(canContinue),

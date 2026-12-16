@@ -47,6 +47,8 @@ FOUNDATION_EXPORT NSDictionary *TIOOTAFolderNote(NSDictionary *facts, NSDictiona
 // With lookNeeded in the inputs (anything but a plain NO) authorizing also needs a settled look at the recovery backup: look,
 // lookDevice (the glasses the install is for) and lookKnown (they answered before). The snapshot then has lookView
 // (TIOOTAWizardLookView); a look at other glasses counts as none, except that a lost "Go on" stays lost.
+// startRefused (the inputs' word that the glasses said no to the start) counts only while no part was sent: the snapshot then reads as a
+// stopped install with its own failure text.
 // lookHold names what stands before the look (TIOOTAWizardLookHold): nothing can be authorized then. Without lookNeeded nothing changes.
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs);
 // The reason step 1 shows for one of lastingStops ("host" or "request"); nil when that stop does not stand.

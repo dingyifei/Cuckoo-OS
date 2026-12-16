@@ -517,6 +517,22 @@ static void CheckLookInSnapshot(void) {
     assert([TIOOTAWizardSnapshot(inputs)[@"lookView"][@"text"] isEqual:@[@"ota.look.silentKnown"]]);
 }
 
+// The glasses' no to the start reads as a stopped install with what to do, but only before the first part went out and once one was started.
+static void CheckRefusedStart(void) {
+    for (NSString *name in TIOOTAWizardFixtureNames()) {
+        NSMutableDictionary *in = [TIOOTAWizardFixture(name) mutableCopy]; NSInteger stage = [in[@"flash"][@"stage"] integerValue]; BOOL sent = [in[@"flash"][@"validatedSlices"] integerValue] > 0;
+        NSDictionary *plain = TIOOTAWizardSnapshot(in); assert([plain[@"startRefused"] isEqual:@NO]);
+        for (id no in @[@NO, @"YES", NSNull.null]) { in[@"startRefused"] = no; assert([TIOOTAWizardSnapshot(in) isEqual:plain]); }
+        in[@"startRefused"] = @YES; NSDictionary *s = TIOOTAWizardSnapshot(in);
+        if (stage < 2 || sent) { assert([s isEqual:plain]); continue; }
+        assert([s[@"startRefused"] isEqual:@YES] && [s[@"stage"] isEqual:@3] && [s[@"phase"] integerValue] == TIOOTAPhaseFailed && [s[@"failure"] isEqual:TIOText(@"ota.install.refused")] && ![s[@"canAuthorize"] boolValue]);
+    }
+    NSMutableDictionary *in = [Changed(TIOOTAWizardFixture(@"installing"), @"flash", @"validatedSlices", @0) mutableCopy];
+    assert([TIOOTAWizardSnapshot(in)[@"stage"] isEqual:@2] && [TIOOTAWizardSnapshot(in)[@"phase"] integerValue] == TIOOTAPhaseInstalling);
+    in[@"startRefused"] = @YES; NSDictionary *s = TIOOTAWizardSnapshot(in);
+    assert([s[@"stage"] isEqual:@3] && [TIOOTAWizardHubStatusKey(s) isEqual:@"ota.hub.failed"] && [s[@"failure"] isEqual:TIOText(@"ota.install.refused")] && ![s[@"canDownload"] boolValue] && ![s[@"canAuthorize"] boolValue]);
+}
+
 // Every text the look can show is there in both languages, and the way out names its button as the button does.
 static void CheckLookTexts(void) {
     NSMutableSet<NSString *> *keys = [NSMutableSet setWithObject:@"ota.look.title"];
@@ -547,6 +563,7 @@ int main(void) {
         CheckLookTexts();
         CheckLook();
         CheckLookInSnapshot();
+        CheckRefusedStart();
         CheckStops();
         CheckLastingStops();
         CheckRecordAtLaunch();

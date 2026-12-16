@@ -672,7 +672,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
     if ([self.snapshot[@"installerNeeded"] boolValue]) [rows addObject:@"installer"];
     if ([self look]) [rows addObject:@"look"];
     [rows addObject:@"session"];
-    if ([self.snapshot[@"stage"] integerValue]>=1) [rows addObject:@"after"];
+    if ([self.snapshot[@"stage"] integerValue]>=1 && ![self.snapshot[@"startRefused"] boolValue]) [rows addObject:@"after"];   // nothing restarts after a refusal
     return rows;
 }
 // The recovery backup, before anything is authorized; nil where the host doesn't ask.
@@ -911,7 +911,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
         }
     }
     [self finishCell:cell title:title detail:detail state:state];
-    if (whole) cell.detailTextLabel.text=detail;
+    if (whole || ([cell.accessibilityIdentifier isEqual:@"ota-install-session"] && [s[@"startRefused"] boolValue])) cell.detailTextLabel.text=detail;   // after a refused start what to do now stands only there
 }
 
 - (void)finishCell:(UITableViewCell *)cell title:(NSString *)title detail:(NSString *)detail state:(TIOOTACheck)state {
