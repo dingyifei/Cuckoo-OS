@@ -108,23 +108,23 @@ static FakeRoute *TripRoute(void){
 @interface World:NSObject
 @property NSTimeInterval now;
 @property NSString *app,*captions;
-@property BOOL accept,active,failed,busy,abandoned,canStart,idle,confirm,gone,background,linkUp,unasked;   // gone: the failure was the glasses' NO_SESSION or STALE; background: the location background mode; unasked: the gate is closed on them
+@property BOOL accept,active,failed,busy,abandoned,canStart,idle,confirm,gone,background,linkUp,music,slowStop,unasked;   // gone: the failure was the glasses' NO_SESSION or STALE; background: the location background mode; unasked: the gate is closed on them
 @property NSArray<NSNumber *> *retryGaps;   // nil: no slow retry, so the quick attempts are seen alone
 @property NSMutableArray<NSNumber *> *starts;   // the clock at each glasses start
-@property NSUInteger stops,opens;   // opens: hand-offs to Apple Maps
+@property NSUInteger stops,opens,closes;   // opens: hand-offs to Apple Maps
 @property NSMutableArray *answers;
 @end
 @implementation World
 - (instancetype)init{if((self=[super init])){_now=1000;_app=@"active";_captions=@"idle";_accept=YES;_canStart=YES;_confirm=YES;_linkUp=YES;_starts=[NSMutableArray new];_answers=[NSMutableArray new];}return self;}
 - (TIONavigationSeams *)seams{
     TIONavigationSeams *s=[TIONavigationSeams new];World *w=self;
-    s.glassesStart=^BOOL(NSDictionary *frame){[w.starts addObject:@(w.now)];w.active=w.accept;w.failed=!w.accept;w.gone=NO;return w.accept;};
+    s.glassesStart=^BOOL(NSDictionary *frame){BOOL ok=w.accept&&!w.music;[w.starts addObject:@(w.now)];w.active=ok;w.failed=!ok;w.gone=NO;return ok;};
     s.glassesOffer=^(NSDictionary *frame){};
     s.glassesPump=^{};
-    s.glassesStop=^{w.stops++;w.active=NO;};
+    s.glassesStop=^{w.stops++;if(!w.slowStop)w.active=NO;}; // slowStop: the STOP is still on its way
     s.glassesStatus=^NSDictionary *{return @{@"active":@(w.active),@"busy":@(w.busy),@"failed":@(w.failed),@"fileAbandoned":@(w.abandoned),@"sessionGone":@(w.gone),@"snapshots":@(w.active&&w.confirm?1:0)};};
-    s.glassesCanStart=^BOOL{return w.canStart&&w.linkUp&&!w.active&&(!w.busy||w.abandoned);};
-    s.linkUp=^BOOL{return w.linkUp;};
+    s.glassesCanStart=^BOOL{return w.canStart&&!w.music&&w.linkUp&&!w.active&&(!w.busy||w.abandoned);};
+    s.linkUp=^BOOL{return w.linkUp;};s.musicOpen=^BOOL{return w.music;};s.closeMusic=^{w.closes++;};
     s.glassesUnasked=^BOOL{return w.unasked;};
     s.captionsStatus=^NSDictionary *{return @{@"phase":w.captions};};
     s.clock=^NSTimeInterval{return w.now;};
@@ -294,6 +294,9 @@ static void Unasked(void){
     // Apple Maps is to open, the START is handed over, and the gate closes before the glasses answer: the question alone, not "Glasses didn't start".
     w.confirm=NO;StartTrip(s,w,YES);[s openAppleMapsAfterGlasses];Run(s,w,1,nil);assert(w.starts.count==8&&w.active&&!w.opens);
     Gate(w,NO);GlassesFail(w);Run(s,w,1,nil);assert(Says(8)&&!w.opens&&[[s takePendingAlert] isEqual:question]);[s endTripWithReason:@"test"];
+    // The music page was up when the gate closed: the question comes at once, not after the 6 s a start waits for that page, which is asked to close all the same.
+    w.confirm=w.music=YES;StartTrip(s,w,YES);Run(s,w,0.5,nil);assert(w.closes==1&&Says(9)&&[[s takePendingAlert] isEqual:question]);
+    Gate(w,YES);Run(s,w,1,nil);assert(w.starts.count==9);w.music=NO;Run(s,w,0.5,nil);assert(w.starts.count==10&&w.active);[s endTripWithReason:@"test"];
     assert(s.delegate==page); // the service holds the page weakly: this keeps it to the end
 }
 
@@ -378,6 +381,39 @@ static void HandOff(void){
     StartTrip(s,w,YES);[s openAppleMapsAfterGlasses];Run(s,w,7.5,nil);assert(w.opens==1);Run(s,w,1,nil);assert(w.opens==2);[s endTripWithReason:@"test"];
 }
 
+// The glasses' music page is open when the user starts a trip: the phone closes it, and the route follows.
+static void MusicPage(void){
+    World *w=[World new];w.background=YES;w.retryGaps=@[@15,@30,@60];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
+    // Asked once, no start while the page is there, then one 1 s after it is gone; Apple Maps opens over a running route.
+    w.music=YES;StartTrip(s,w,YES);[s openAppleMapsAfterGlasses];Run(s,w,2,nil);
+    assert(w.closes==1&&!w.starts.count&&!w.opens&&!s.glassesTried&&s.summary.glasses==TIONavigationGlassesReconnecting);
+    w.music=NO;Run(s,w,0.8,nil);assert(!w.starts.count);Run(s,w,0.7,nil);assert(w.starts.count==1&&w.active&&w.opens==1&&w.closes==1&&!s.takePendingAlert);
+    [s endTripWithReason:@"test"];
+    // It does not close: after 6 s the start is refused, with the alert as before, and Apple Maps stays shut.
+    w.music=YES;StartTrip(s,w,YES);[s openAppleMapsAfterGlasses];Run(s,w,5.5,nil);assert(w.closes==2&&w.starts.count==1);
+    Run(s,w,1,nil);assert(w.starts.count==2&&w.opens==1&&[s.takePendingAlert.firstObject isEqual:TIOText(@"nav.alert.glasses.title")]);
+    // The phone's own tries close nothing and wait, however long the page is up; once it is gone the route comes.
+    Run(s,w,120,nil);assert(w.starts.count==2&&w.closes==2&&s.glassesTried);w.music=NO;Run(s,w,0.5,nil);assert(w.starts.count==3&&w.active);
+    // Reconnect glasses is the user's word again.
+    w.music=YES;assert([s reconnect]);Run(s,w,0.5,nil);assert(w.closes==3&&w.starts.count==3);
+    w.music=NO;Run(s,w,1.5,nil);assert(w.starts.count==4&&w.active);[s endTripWithReason:@"test"];
+    // So it is while a try of the phone's own still waits for a fix: the page is closed for it too.
+    StartTrip(s,w,NO);GiveFix(s);assert(w.starts.count==5&&w.active);GlassesFail(w);Run(s,w,16,nil);assert(!s.glassesTried);
+    w.music=YES;assert([s reconnect]);GiveFix(s);assert(w.closes==4&&w.starts.count==5&&!s.glassesTried);
+    w.music=NO;GiveFix(s);w.now+=1.1;GiveFix(s);assert(w.starts.count==6&&w.active);[s endTripWithReason:@"test"];
+    // Captions hold the glasses: the start is refused for them, and the music page is left alone.
+    w.music=YES;w.captions=@"running";StartTrip(s,w,YES);Run(s,w,2,nil);assert(w.closes==4&&s.glassesTried&&w.starts.count==6);[s endTripWithReason:@"test"];
+    // Reconnect glasses while the route runs: the old session's STOP is still on its way and would refuse the start. The start waits, no alert.
+    w.music=NO;w.captions=@"idle";StartTrip(s,w,YES);Run(s,w,1,nil);assert(w.starts.count==7&&w.active);
+    w.slowStop=YES;assert([s reconnect]&&w.active);Run(s,w,1,nil);assert(w.starts.count==7&&!s.glassesTried);
+    w.slowStop=NO;w.active=NO;Run(s,w,0.5,nil);assert(w.starts.count==8&&w.active&&!s.takePendingAlert);[s endTripWithReason:@"test"];
+    // A first fix 6 s after the tap, then a page that takes 5 s to close: Apple Maps does not open meanwhile, but on the answer to the start
+    // that follows, or 8 s after it without one.
+    w.music=YES;w.confirm=NO;NSUInteger n=w.opens;StartTrip(s,w,NO);[s openAppleMapsAfterGlasses];Run(s,w,6,nil);GiveFix(s);assert(w.closes==5);
+    Run(s,w,4,nil);assert(w.opens==n&&w.starts.count==8);w.music=NO;GiveFix(s);Run(s,w,1.1,nil);GiveFix(s);assert(w.starts.count==9);
+    Run(s,w,7.5,nil);assert(w.opens==n);Run(s,w,1,nil);assert(w.opens==n+1);[s endTripWithReason:@"test"];
+}
+
 static void Summary(void){
     NSString *language=TIOUILanguageOverride();
     World *w=[World new];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
@@ -441,7 +477,7 @@ int main(void){@autoreleasepool{
     Home=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([NSFileManager.defaultManager createDirectoryAtPath:Home withIntermediateDirectories:NO attributes:nil error:nil]);
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{@"TurboMapKitNearbyRoadsV3":@NO} forName:NSArgumentDomain]; // roads off, nothing written
     TIOSetUILanguageOverride(@"en");
-    BusyBound();Reconnect();Unasked();SlowRetry();LinkDrop();HandOff();Summary();
+    BusyBound();Reconnect();Unasked();SlowRetry();LinkDrop();HandOff();MusicPage();Summary();
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
-    puts("PASS navigation reconnect: a failed file blocks a new session for 90 s and never two files are in flight; automatic attempts at 0, 3 and 8 s, at most three per return, none while inactive, blocked, busy, with no trip, once a session runs or after the glasses said the session is gone, and no window without a trip or after a trip ends; the slow retry after 15, 30 and then every 60 s with the phone locked or in front, waiting while a start would be refused, none after a gone session or a trip's end; after a link drop no try while it is down, 2 s after it is back, and not before the lost file is given up; glasses not asked yet bring the hub's question at a start, behind Reconnect and when the gate closes during a trip, and the route once they answered; Apple Maps opens once the glasses accepted the start or after 8 s, never on a refusal; the trip summary in English and Chinese, announced at once for events and at most once a second for numbers");
+    puts("PASS navigation reconnect: a failed file blocks a new session for 90 s and never two files are in flight; automatic attempts at 0, 3 and 8 s, at most three per return, none while inactive, blocked, busy, with no trip, once a session runs or after the glasses said the session is gone, and no window without a trip or after a trip ends; the slow retry after 15, 30 and then every 60 s with the phone locked or in front, waiting while a start would be refused, none after a gone session or a trip's end; after a link drop no try while it is down, 2 s after it is back, and not before the lost file is given up; glasses not asked yet bring the hub's question at a start, behind Reconnect and when the gate closes during a trip, and the route once they answered; Apple Maps opens once the glasses accepted the start or after 8 s, never on a refusal; a start the user asked for closes the music page first and goes 1 s after it is gone, or is refused after 6 s; the trip summary in English and Chinese, announced at once for events and at most once a second for numbers");
 }return 0;}

@@ -2,6 +2,7 @@
 // closing (music_service.c: c->closing until the renderer is idle). An OPEN refused BUSY within 2 s of a completed CLOSE is
 // tried again 0.5 s later, at most 3 times; any other BUSY (the navigation page, no recent CLOSE) goes quiet as before. A
 // -reopen asked for while the CLOSE is in flight survives the CLOSE's completion; a -close asked for later wins over a retry.
+// -closeForTrip closes the page after a lost packet too.
 // Virtual time: the bridge's clock and the link run on VNow, the glasses model answers from music.c. No wall-clock waits.
 #import "MusicBridge.h"
 #import "ProtocolContext.h"
@@ -66,7 +67,7 @@ static TMMusic GM;
 static double ClosingFor,ClosingUntil=-1;  // a CLOSE leaves the page closing this long
 static BOOL OtherPage;                     // another page (navigation) holds the glasses: OPEN is always BUSY
 typedef struct{unsigned op,result;double at;uint32_t sid,seq,off,req;}Seen;
-static Seen Log[256];static unsigned Logged;
+static Seen Log[512];static unsigned Logged;
 static TMMusicBridge *TB;
 static void Deliver(void){
  while(Pending.count&&VNow-[Pending[0][@"at"]doubleValue]>=LinkDelay-1e-9){
@@ -74,7 +75,7 @@ static void Deliver(void){
   TMPacket p;CHECK(tm_decode(data.bytes,data.length,&p));enum TMResult r;
   if(p.op==TM_OPEN&&(OtherPage||VNow<ClosingUntil))r=TM_BUSY;
   else{r=tm_receive(&GM,&p,(uint32_t)(VNow*1000));if(p.op==TM_CLOSE&&r==TM_OK)ClosingUntil=VNow+ClosingFor;}
-  CHECK(Logged<256);Log[Logged++]=(Seen){p.op,r,VNow,p.sid,p.sequence,p.offset,(p.op==TM_OPEN||p.op==TM_CLOCK)?U32(p.data+12):0};
+  CHECK(Logged<512);Log[Logged++]=(Seen){p.op,r,VNow,p.sid,p.sequence,p.offset,(p.op==TM_OPEN||p.op==TM_CLOCK)?U32(p.data+12):0};
   [TB consume:FileEvent(f[@"native"])];[TB consume:MusicReply(TM_ACK,r,(GM.active?1:0)|(GM.awake?2:0),p.sid,p.generation,p.sequence,0)];
   Drain();
  }
@@ -248,6 +249,38 @@ int main(void){
   // ... and a -close while that OPEN is in flight: the BUSY answer goes quiet, no retry.
   Fresh();ClosingFor=60;at=Closed();Step(.2);[TB reopen];CHECK(TB.busy&&Pending.count==1&&Count(at,TM_OPEN,-1)==0);
   [TB close];Step(5);CHECK(Count(at,TM_OPEN,-1)==1&&!TB.active);
+
+  // 6. A trip's start closes the page (-closeForTrip) also after a lost packet, which fails the bridge. A clock was lost: one CLOSE.
+  Fresh();[TB changed];Drain();[Pending removeAllObjects];VNow+=16;[TB pump];CHECK(TB.busy&&!TB.active&&GM.active);
+  at=Logged;[TB closeForTrip];CHECK(TB.closing);Step(1);CHECK(Count(at,TM_CLOSE,-1)==1&&!GM.active&&!TB.active&&!TB.busy);
+  // The next song's OPEN was lost, so the glasses still show the song before: the second CLOSE names that one. A later OPEN works as before.
+  Fresh();LostOpen();CHECK(TB.busy&&GM.active);at=Logged;[TB closeForTrip];Step(1);
+  CHECK(Count(at,TM_CLOSE,TM_NO_SESSION)==1&&Count(at,TM_CLOSE,TM_OK)==1&&!GM.active&&!TB.active&&!TB.busy);
+  [TB reopen];Step(1);CHECK(GM.active&&TB.active&&!TB.busy);
+  // The glasses had closed the page themselves: nothing opens, and the bridge is at rest.
+  Fresh();LostOpen();GM.active=false;at=Logged;[TB closeForTrip];Step(1);
+  CHECK(Count(at,TM_CLOSE,TM_NO_SESSION)==2&&Count(at,TM_OPEN,-1)==0&&!TB.active&&!TB.busy);
+  // The same, and that OPEN had arrived, only its answer was lost: the second CLOSE is STALE, which is no failure here.
+  Fresh();[TB openWithCover:nil lyrics:nil];Drain();{NSData *d=Pending[0][@"data"];TMPacket p;CHECK(tm_decode(d.bytes,d.length,&p)&&tm_receive(&GM,&p,(uint32_t)(VNow*1000))==TM_OK);}
+  [Pending removeAllObjects];VNow+=16;[TB pump];GM.active=false;at=Logged;[TB closeForTrip];Step(1);
+  CHECK(Count(at,TM_CLOSE,TM_NO_SESSION)==1&&Count(at,TM_CLOSE,TM_STALE)==1&&!TB.active&&!TB.busy&&[TB.note isEqual:TIOText(@"music.bridge.noSession")]);
+  // No answer to this CLOSE either: after 4 s the phone forgets the page, so that the trip can start.
+  Fresh();LostOpen();[TB closeForTrip];Drain();CHECK(Pending.count==1);[Pending removeAllObjects];Step(3.9);CHECK(TB.busy);Step(.2);CHECK(!TB.busy&&!TB.active);
+  // Asked again while that CLOSE is out (Reconnect glasses tapped, a trip ended and begun again): it stays the same 4 s.
+  Fresh();LostOpen();[TB closeForTrip];Drain();[Pending removeAllObjects];Step(2);at=Logged;[TB closeForTrip];CHECK(TB.closing);Step(2.1);CHECK(!TB.busy&&!TB.active&&Logged==at);
+  // Show on glasses, or a new song, between the two CLOSEs: the page opens, and the next CLOSE names that page, not the old one.
+  for(int k=0;k<2;k++){
+   Fresh();LostOpen();at=Logged;[TB closeForTrip];for(int i=0;i<100&&!Count(at,TM_CLOSE,TM_NO_SESSION);i++)Step(.01);CHECK(TB.closing&&!TB.busy);
+   if(k)[TB openWithCover:nil lyrics:nil];else [TB reopen];Step(1);CHECK(GM.active&&TB.active&&Count(at,TM_CLOSE,-1)==1);
+   Closed();
+  }
+  // Only the answer to a part of the cover was lost, so the glasses have more of it than the phone knows. The next OPEN starts it over.
+  Fresh();[TB assetsCover:[NSMutableData dataWithLength:TM_COVER_BYTES] lyrics:nil];[TB pump];Drain();CHECK(Pending.count==1);
+  {NSData *d=Pending[0][@"data"];TMPacket p;CHECK(tm_decode(d.bytes,d.length,&p)&&p.op==TM_COVER&&tm_receive(&GM,&p,(uint32_t)(VNow*1000))==TM_OK);}
+  [Pending removeAllObjects];VNow+=16;[TB pump];[TB closeForTrip];Step(1);CHECK(!GM.active&&!TB.active);[TB reopen];Step(3);CHECK(GM.active&&GM.cover_ready&&TB.active);
+  // No packet lost, but the page is closed before the next song's OPEN has gone out: again the song before is the one to name.
+  Fresh();at=Logged;[TB changed];[TB openWithCover:nil lyrics:nil];[TB close];Step(1);
+  CHECK(Count(at,TM_CLOSE,TM_OK)==1&&Count(at,TM_OPEN,-1)==0&&!GM.active&&!TB.active);
 
   [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
   printf("music-bridge-busy: PASS (%u checks)\n",Checks);

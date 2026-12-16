@@ -54,6 +54,7 @@ FOUNDATION_EXPORT NSNotificationName const TMPlayerControlDidChangeNotification;
 - (void)pressControl:(NSInteger)which;
 - (void)showOnGlasses;
 - (void)hideGlasses;
+- (void)closeForTrip;   // hideGlasses for a trip the user starts; a music connection that failed is reset and gets its CLOSE too, it would refuse every start
 - (void)refreshNow;
 // Glasses test bench fixture (ds3 p2). Shows a made-up song on the glasses' music page through the normal TMU1 bridge. While it is up
 // the glasses' feed is not followed and the glasses' play/pause keys act on the demo song only. Only an OTA firmware stage blocks it (NO, status set).

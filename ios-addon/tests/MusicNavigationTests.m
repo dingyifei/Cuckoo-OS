@@ -12,6 +12,7 @@
 #import <objc/runtime.h>
 #import "NativeNavigationUI.h"
 #import "NativeNavigation.h"
+#import "NavigationNotice.h"
 #import "ProtocolContext.h"
 #import "TIOLanguage.h"
 #import "GlassesBench.h"
@@ -421,6 +422,38 @@ static void ExplicitRecovery(void){
  printf("X6 automatic OPENs %u, user OPEN with new sid %d\n",automatic,recovered);
  assert(automatic==0&&recovered&&MusicOps[TM_OPEN]==opens+1);FeedTrack=nil;
 }
+// A song change on a trip. The trip's start closes the music page, and while the route is away from the glasses nothing there keeps
+// the next song from opening it again; the route cannot start while it is up. Only the glasses' own Resume may open it.
+static void TripNotice(BOOL running){[NSNotificationCenter.defaultCenter postNotificationName:TIONavigationNoticeName object:nil userInfo:@{TIONavigationNoticeRunning:@(running)}];}
+static BOOL MusicShows(const char *title){return GM->active&&!strcmp(GM->title,title)&&!TMMusicFileInFlight()&&!Pending.count;}
+static BOOL MusicGone(void){return !GM->active&&TMMusicPauseForOTA()&&!Pending.count;}
+static void SongOnTrip(void){
+ TMPlayer *p=TMPlayer.shared;assert(SpinUntil(5,^BOOL{return !TMMusicFileInFlight()&&!Pending.count;}));ResetGlasses();TB=nil;
+ p.glasses=YES;FeedSong(@"Before");assert(SpinUntil(3,^BOOL{return MusicShows("Before");}));
+ // The start closes the page; a song that changes while the CLOSE is on its way does not bring it back.
+ unsigned opens=MusicOps[TM_OPEN];TripNotice(YES);[p hideGlasses];FeedSong(@"During the close");
+ assert(SpinUntil(3,^BOOL{return MusicGone();}));Spin(.6);assert(MusicOps[TM_OPEN]==opens&&TNVCanStart());
+ // The route runs, then the glasses lose it. The next song leaves the glasses free for the retry.
+ assert(TNVStart(Frame(90,3)));assert(SpinUntil(3,^BOOL{return NavPageVisible()&&![TNVStatus()[@"busy"] boolValue];}));
+ tn_init(&GN);TNVOffer(Frame(80,2));assert(SpinUntil(4,^BOOL{return [TNVStatus()[@"failed"] boolValue]&&![TNVStatus()[@"busy"] boolValue];}));
+ FeedSong(@"Route away");Spin(.6);assert(MusicOps[TM_OPEN]==opens&&MusicGone()&&TNVCanStart());
+ // Resume on the glasses opens the page, and an open page follows the songs.
+ Route(MusicReply(TM_RESUME,TM_OK,0,0,0,0,401));assert(SpinUntil(3,^BOOL{return MusicShows("Route away");}));
+ FeedSong(@"On the open page");assert(SpinUntil(3,^BOOL{return MusicShows("On the open page");}));
+ // After the trip a song opens it again.
+ [p hideGlasses];assert(SpinUntil(3,^BOOL{return MusicGone();}));TripNotice(NO);
+ FeedSong(@"After the trip");assert(SpinUntil(3,^BOOL{return MusicShows("After the trip");}));
+ puts("  a song change on a trip opens no music page, Resume does, and after the trip a song does");
+ p.glasses=NO;assert(SpinUntil(3,^BOOL{return MusicGone();}));
+ // A failed music connection holds its packet and refuses every trip start. The start the user asks for clears it.
+ p.glasses=YES;FeedSong(@"Fine");assert(SpinUntil(3,^BOOL{return MusicShows("Fine");}));
+ MusicOverride=^NSDictionary *(unsigned op,NSData *data){const uint8_t *b=data.bytes;return op==TM_OPEN?MusicReply(TM_ACK,TM_BAD,0,U32(b+8),U32(b+12),U32(b+16),0):nil;};
+ FeedSong(@"Stuck");assert(SpinUntil(3,^BOOL{return [p.bridgeStatus isEqual:[NSString stringWithFormat:TIOText(@"眼镜拒绝音乐包（%@）"),@(TM_BAD)]];}));MusicOverride=nil;
+ [p hideGlasses];Spin(.3);assert(!TMMusicPauseForOTA()&&!TNVCanStart());
+ // The glasses never took the song "Stuck", so the page of the song before is still up there, and it goes too.
+ assert(GM->active);[p closeForTrip];assert(SpinUntil(3,^BOOL{return MusicGone();})&&TNVCanStart());
+ p.glasses=NO;ResetGlasses();FeedTrack=nil;
+}
 int main(int argc,char **argv){@autoreleasepool{
  Root=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"music-nav-%d",getpid()]];
  [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
@@ -434,7 +467,8 @@ int main(int argc,char **argv){@autoreleasepool{
  puts("music bridge BUSY / NO_SESSION");BridgeTests();
  puts("navigation + music end to end");EndToEnd();
  puts("glasses test bench demo song");BenchTests();EmptyPageKeys();ExplicitRecovery();
+ puts("song changes on a trip");SongOnTrip();
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
- puts("PASS music while navigating: showOnGlasses with an active session, BUSY/NO_SESSION rest, one file in flight, STOP and urgent UPDATE never yield");
+ puts("PASS music while navigating: showOnGlasses with an active session, BUSY/NO_SESSION rest, one file in flight, STOP and urgent UPDATE never yield, a song change opens no music page during a trip");
 }return 0;}

@@ -6,6 +6,7 @@
 #import "MusicCover.h"
 #import "CoverLookup.h"
 #import "NativeNavigationUI.h"
+#import "NavigationNotice.h"
 #import "ExperimentalOTAFlash.h"
 #import "TIOLanguage.h"
 #import "MediaSwitch.h"
@@ -30,6 +31,7 @@ static NSString *TMPlayerTrackKey(NSDictionary *state){
  TMMusicBridge *_bridge;NSTimer *_timer;NSDictionary *_state;NSTimeInterval _fetchedAt;TMClockSample _sample;
  NSString *_trackID;NSUInteger _ticket,_sentTicket;UIImage *_cover;NSData *_gray;NSArray *_lyrics;NSString *_status;
  NSInteger _mode;BOOL _glasses,_panelVisible;uint32_t _request;
+ BOOL _trip;   // a navigation trip runs (NavigationNotice.h)
  // Track/asset generations (_ticket) and request revisions (_revision) have different lifetimes.
  NSUInteger _revision,_viewRevision,_resumeRevision,_resumeViewRevision;
  BOOL _resumePending,_lyricsEnabled,_coverLoading,_lyricsLoading;
@@ -109,6 +111,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(foreground:) name:UIApplicationWillEnterForegroundNotification object:nil];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(mediaChanged:) name:TIOMediaDidChangeNotification object:nil];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(remoteAnswered:) name:TIOMediaRemoteDidAnswerNotification object:nil];
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(tripChanged:) name:TIONavigationNoticeName object:nil];
  }
  return self;
 }
@@ -222,11 +225,17 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
 - (void)beginTrack:(NSString *)key{
  ++_ticket;_trackID=[key copy];_cover=nil;_gray=nil;_lyrics=nil;_coverLoading=_lyricsLoading=NO;
 }
+// Comes on the main thread at a trip's start, before the page is asked to close, at its end and while its numbers change.
+- (void)tripChanged:(NSNotification *)notification{_trip=[notification.userInfo[TIONavigationNoticeRunning] boolValue];}
+/* Whether a song change may bring the page up by itself. Not during a trip: the route cannot start while the music page is up, so a
+ * song that opened it while the route was away (a lost link, the second between the trip's CLOSE and its START) kept the route away.
+ * A page that is up (Resume on the glasses, the switch on the phone) follows the songs; one that is being closed stays closed. */
+- (BOOL)songMayOpen{return !_trip||(_bridge.active&&!_bridge.closing);}
 - (void)applyIdle{
  BOOL had=_state!=nil;
  if(had)[self beginTrack:nil];
  _fromGlasses=NO;_state=nil;_sample=(TMClockSample){.at=TMPlayerUptime()};_fetchedAt=_sample.at;_lyrics=[self idleLyrics];_status=nil;
- BOOL resumed=[self finishResume];if(had&&_bridge.active&&!resumed)[self showOnGlasses];
+ BOOL resumed=[self finishResume];if(had&&_bridge.active&&!resumed&&[self songMayOpen])[self showOnGlasses];
 }
 // The feed's song owns the page. With none (no song, a stopped feed, glasses that cannot feed it) the page is empty.
 - (void)chooseOwner{
@@ -275,7 +284,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  if(!changed&&refined&&duration&&!_cover&&!_coverLoading&&_coverTriedTicket==_ticket&&!(_coverRetryAt&&_coverRetryTicket==_ticket))
   [self fetchGlassesCover:YES searches:NO];
  else [self fetchGlassesCover:NO];
- BOOL resumed=[self finishResume];if(changed&&_glasses&&!resumed)[self showOnGlasses];
+ BOOL resumed=[self finishResume];if(changed&&_glasses&&!resumed&&[self songMayOpen])[self showOnGlasses];
  else if(!changed&&drifted)[_bridge changed];
 }
 // The lrclib path with the glasses' title, artist, album and duration.
@@ -447,6 +456,9 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  else if(event==TM_PAUSE)[self optimisticPlaying:NO];
 }
 - (void)hideGlasses{++_viewRevision;_resumePending=NO;[_bridge close];}
+// A failed bridge (a packet lost in a short link drop) keeps that packet, sends no CLOSE and counts as busy until the link changes again,
+// Resume or the switch: no trip could start on the glasses. The user's start is such a word too, and closes the page that may still be up there.
+- (void)closeForTrip{++_viewRevision;_resumePending=NO;[_bridge closeForTrip];}
 #if TIO_UI_PREVIEW
 /* The preview's song from another app with the TMG25 controls row: playing, the iPhone accepted a phone button's Play a moment
  * ago (the status line's word), every command in the list. Nothing is sent. */

@@ -20,6 +20,8 @@ enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the 
 @property(nonatomic,copy) NSDictionary *(^glassesStatus)(void);
 @property(nonatomic,copy) BOOL(^glassesCanStart)(void);           // a start would not be refused before trying (music page, session, flash, no glasses)
 @property(nonatomic,copy) BOOL(^glassesUnasked)(void);            // TIOGlassesUnasked: connected, but Cuckoo OS hasn't asked them yet; never on RayNeo AI 1.0.21
+@property(nonatomic,copy) BOOL(^musicOpen)(void);                 // the glasses' music page is open (or has a packet out): a start would be refused for it
+@property(nonatomic,copy) void(^closeMusic)(void);                // asks the glasses to close that page; the music plays on
 @property(nonatomic,copy) BOOL(^linkUp)(void);                    // the app reports the glasses connected (TIOProtocolLinkUp)
 @property(nonatomic,copy) NSDictionary *(^captionsStatus)(void);   // the captions session, which can hold the glasses
 @property(nonatomic,copy) NSTimeInterval(^clock)(void);            // system uptime
@@ -134,6 +136,10 @@ NSString *TIONavTurnText(NSInteger icon);
 // After a lost link it is often later than that: while the lost session's file has no result no START may go out, until
 // the file sender gives the file up or TNVAbandonFileSeconds (90 s) have passed since the failure. Nothing is tried while
 // the link is known to be down, and the next try is 2 s after it is back.
+// A start the user asked for (a new trip, Reconnect glasses) first closes the glasses' music page, which would refuse it, and
+// goes out 1 s after the page is gone (and once the STOP of a session it replaces is through). When it has not gone after 6 s the start is tried all the same and its refusal leaves the
+// alert. The automatic attempts never close anything, they wait while the page is up. So during a trip no new song opens it
+// (MusicPlayer.m, songMayOpen); only the user does, with Resume on the glasses or the switch on the phone.
 // Glasses that Cuckoo OS hasn't asked yet get nothing: a start, a lost session, the gate closing after one and -reconnect then leave the hub's question for the page.
 @property(nonatomic,readonly) NSUInteger reconnectAttempts;   // automatic attempts since the app last came to the front
 - (void)openAppleMapsAfterGlasses;   // after a live start: hand off to Apple Maps once the glasses accepted the start, or after 8 s without an answer; not when they refused it

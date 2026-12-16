@@ -69,6 +69,7 @@ static NSDictionary *Packet;                 // what the last OPEN or CLOCK said
 - (void)changed{Clocks++;Packet=self.snapshot();}
 - (void)assetsCover:(NSData *)cover lyrics:(NSArray *)lyrics{Rows+=lyrics.count>0;}
 - (void)close{Active=NO;}
+- (void)closeForTrip{Active=NO;}
 - (BOOL)recover{return YES;}
 - (void)pump{}
 - (BOOL)consume:(NSDictionary *)event{return NO;}

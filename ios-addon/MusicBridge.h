@@ -18,6 +18,7 @@ NSString *TMMusicIdleNote(TMGlassesMusic support);
 @property(nonatomic,readonly) BOOL fileInFlight,waiting;
 @property(nonatomic,copy) BOOL(^peerFileInFlight)(void);
 @property(nonatomic,readonly) BOOL active;
+@property(nonatomic,readonly) BOOL closing;   // a CLOSE was asked for and is not through yet; active still says YES
 @property(nonatomic,readonly) NSString *note;
 // Asked for the note while nothing is synced (set by the owner). Unset: unknown.
 @property(nonatomic,copy) TMGlassesMusic(^glassesMusic)(void);
@@ -30,5 +31,6 @@ NSString *TMMusicIdleNote(TMGlassesMusic support);
 - (void)reopen;
 - (void)changed;
 - (void)close;
+- (void)closeForTrip;   // -close for a trip's start. A failed session gets its CLOSE too, and is forgotten when no answer comes.
 - (BOOL)consume:(NSDictionary *)event;
 @end

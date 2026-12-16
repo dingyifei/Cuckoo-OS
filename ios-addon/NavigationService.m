@@ -10,6 +10,7 @@
 #if TARGET_OS_IPHONE
 #import <UIKit/UIKit.h>
 #import "DisplayPhoneUI.h"
+#import "MusicPlayer.h"
 #import "ProtocolContext.h"
 #import "ResearchUI.h"
 #else
@@ -116,6 +117,8 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
     s.glassesStatus=^NSDictionary *{return TDPPhoneNavigationStatus();};
     s.glassesCanStart=^BOOL{return TDPPhoneNavigationCanStart();};
     s.glassesUnasked=^BOOL{return TIOGlassesUnasked();};
+    s.musicOpen=^BOOL{return !TMMusicPauseForOTA();}; // never true during a firmware stage: no CLOSE is sent in one
+    s.closeMusic=^{[TMPlayer.shared closeForTrip];}; // this once: the saved "show on glasses" choice stays, and MusicPlayer.m lets no new song open the page during a trip
     s.linkUp=^BOOL{return TIOProtocolLinkState()==TIOProtocolLinkUp;};
     s.captionsStatus=^NSDictionary *{return TIOSubtitleNavigationStatus();};
     s.appState=^NSString *{switch(UIApplication.sharedApplication.applicationState){case UIApplicationStateActive:return @"active";case UIApplicationStateInactive:return @"inactive";default:return @"background";}};
@@ -167,6 +170,7 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
 // The slow retry: when the next attempt is due (0: none set), and the attempts since the glasses last accepted a frame.
 @property NSTimeInterval retryAt;
 @property NSUInteger retries;
+@property NSTimeInterval musicAskedAt,musicGoneAt; // the music page: when this start asked to close it, and when it was gone (0: not)
 @property(nonatomic,readwrite,copy) NSString *endReason;
 @property(nonatomic,readwrite) NSDate *endedAt;
 @property TIONavigationSummary *posted;   // what the last notification announced
@@ -330,7 +334,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     if(!sim){CLAuthorizationStatus s=self.locator.authorizationStatus;if(s!=kCLAuthorizationStatusAuthorizedWhenInUse&&s!=kCLAuthorizationStatusAuthorizedAlways){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}}
     self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.positionLost=NO;self.noRoute=NO;self.rest=(TIOGuideRest){0,0,-1};self.lastFixAt=self.anyFixAt=self.seams.clock();self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
     self.simElapsed=0;self.simLastTick=self.seams.clock();self.simPaused=NO;self.lastOffer=0;self.firstFrameAt=0;self.glassesStarted=NO;self.glassesTried=NO;self.display=nil;self.hasSimPosition=NO;self.pendingAlert=nil;
-    self.glassesEverStarted=NO;self.autoStart=NO;self.glassesGone=NO;self.retryAt=0;self.retries=0;
+    self.glassesEverStarted=NO;self.autoStart=NO;self.glassesGone=NO;self.retryAt=0;self.retries=0;self.musicAskedAt=0;
     self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.roadMap.allowNetwork=self.roadMap.enabled;
     self.locator.desiredAccuracy=kCLLocationAccuracyBestForNavigation;self.locator.distanceFilter=kCLDistanceFilterNone;
     self.locator.activityType=self.mode==ModeDrive?CLActivityTypeAutomotiveNavigation:self.mode==ModeCycle?CLActivityTypeOtherNavigation:CLActivityTypeFitness;
@@ -492,9 +496,25 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     else if(!self.glassesTried&&(!self.roadMap.enabled||frame[@"tnrScene"]||now-self.firstFrameAt>5))[self startGlasses:frame];
     if(arrive)[self arriveWithFrame:frame];
 }
+// YES while a start the user asked for waits for the glasses' music page to close. The page needs a moment after its answer
+// until it is off the glasses, and a START in that moment would be refused.
+static const NSTimeInterval kMusicWait=6,kMusicSettle=1;
+- (BOOL)waitsForMusic:(NSTimeInterval)now{
+    if(!self.seams.musicOpen||!self.seams.closeMusic)return NO;BOOL open=self.seams.musicOpen();
+    if(!self.musicAskedAt){if(!open)return NO;self.musicAskedAt=self.openMapsAt=now;self.musicGoneAt=0;self.seams.closeMusic();[self traceEvent:@"music-close"];return YES;}
+    if(now-self.musicAskedAt>=kMusicWait)return NO;
+    if(open){self.musicGoneAt=0;return YES;}
+    if(!self.musicGoneAt)self.musicGoneAt=now;return now-self.musicGoneAt<kMusicSettle;
+}
 - (void)startGlasses:(NSDictionary *)frame{
-    if(![self mayStartGlasses])return;self.glassesTried=YES;BOOL automatic=self.autoStart;self.autoStart=NO;
-    NSString *busy=GlassesBusy(self.seams);if(busy){self.note=[[busy stringByAppendingString:@" "] stringByAppendingString:TIOText(@"nav.busy.suffix")];[self traceEvent:@"glasses-start" with:@{@"automatic":@(automatic),@"captionsBusy":@YES}];return;}
+    if(![self mayStartGlasses])return;NSString *busy=GlassesBusy(self.seams);NSTimeInterval now=self.seams.clock();
+    // A start the user asked for waits for the music page, and for the old session's STOP (Reconnect glasses while the route runs, a trip
+    // right after another): until that is through, or its 8 s are over, the start would be refused with an alert.
+    // Glasses not asked yet answer neither: the hub's question comes at once, and the page closes when they have answered it.
+    if(!busy&&!self.autoStart&&([self waitsForMusic:now]||[self.seams.glassesStatus()[@"active"] boolValue])&&![self unasked])return; // glassesTried stays NO: the next frame asks again
+    if(self.musicAskedAt)self.openMapsAt=now; // Apple Maps waits for the close (above), and from here for the answer to this start
+    self.glassesTried=YES;BOOL automatic=self.autoStart;self.autoStart=NO;
+    if(busy){self.note=[[busy stringByAppendingString:@" "] stringByAppendingString:TIOText(@"nav.busy.suffix")];[self traceEvent:@"glasses-start" with:@{@"automatic":@(automatic),@"captionsBusy":@YES}];return;}
     // The phone's own try was decided while nothing refused it, but it goes with the next fix, which a GPS gap can put minutes later.
     // Ask again: a START into a link that dropped meanwhile loses its file. Not sent, it is due again as soon as nothing refuses it.
     if(automatic&&!self.seams.glassesCanStart()){self.retryAt=self.seams.clock();if([self unasked])[self askFirst];else self.note=[self reconnectPending]?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.note.lost");[self traceEvent:@"glasses-start" with:@{@"automatic":@YES,@"held":@YES}];return;}
@@ -540,7 +560,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     NSDictionary *status=self.seams.glassesStatus(); // a failed session's unresolved file blocks only until it is abandoned
     if([status[@"busy"] boolValue]&&![status[@"fileAbandoned"] boolValue]){[self traceEvent:@"reconnect-refused"];return NO;}
     if([self.seams.glassesStatus()[@"active"] boolValue])self.seams.glassesStop();
-    self.glassesStarted=NO;self.glassesTried=NO;self.glassesGone=NO;self.firstFrameAt=0;self.note=TIOText(@"nav.note.reconnecting");[self traceEvent:@"reconnect"];[self changed];return YES;
+    self.glassesStarted=NO;self.glassesTried=NO;self.autoStart=NO;self.glassesGone=NO;self.musicAskedAt=0;self.firstFrameAt=0;self.note=TIOText(@"nav.note.reconnecting");[self traceEvent:@"reconnect"];[self changed];return YES;
 }
 #pragma mark Published state
 - (TIONavigationGlasses)glassesState{
