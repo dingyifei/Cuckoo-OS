@@ -73,6 +73,11 @@ int main(int argc, char **argv) {
   /* TMG25 remote commands, page 13: words 52 to 55 as the controls lane's C1b run read them (all byte-packed). */
   TMCPage rc = {.request = 62, .page = 13, .pages = TMC_PAGES, .words = {0x00000031u, 0x0101001fu, 0x00010405u, 0x03040300u}}; tmc_encode(raw, &rc);
   tms_carrier(car, raw, true); hex("tmcrc", car, 74);
+  /* The wake-up measurement, pages 14 and 15: words 56 to 63 (two 16-bit counts in 56, 57, 59 and 60; the rest whole). */
+  TMCPage wk = {.request = 64, .page = 14, .pages = TMC_PAGES, .words = {0x00050024u, 0x00020003u, 21, 0x00040006u}}; tmc_encode(raw, &wk);
+  tms_carrier(car, raw, true); hex("tmcwake", car, 74);
+  TMCPage dk = {.request = 65, .page = 15, .pages = TMC_PAGES, .words = {0x00030009u, 100000, 720, 180000}}; tmc_encode(raw, &dk);
+  tms_carrier(car, raw, true); hex("tmcdark", car, 74);
   /* TMQ1 op 3: the probe, a phone Play, a lens Next; and one the codec encodes but tmq_decode refuses (Play with origin 0). */
   TMQCommand pr = {.request = 70, .op = TMQ_REMOTE, .command = TMQ_RC_PROBE, .origin = 0}; tmq_encode(raw, &pr); tms_carrier(car, raw, false); hex("probe70", car, 74);
   TMQCommand pl = {.request = 71, .op = TMQ_REMOTE, .command = TMQ_RC_PLAY, .origin = TMQ_FROM_PHONE}; tmq_encode(raw, &pl); tms_carrier(car, raw, false); hex("play71", car, 74);
@@ -219,7 +224,7 @@ def main():
             "21 %s rx TMN1 STATE gen=7 elapsed=12000 rate=1.00 play=playing flags=0" % (w % 21),
             "30 2026-12-10T01:03:30Z tx TMS set req=55 on=1 src=carrier",
             "31 2026-12-10T01:02:31Z rx TMR set req=55 on=1 result=ok live=running",
-            "32 2026-12-10T01:02:32Z rx TMC1 page=1/14 req=55 adoptions=1 evidence=2 evidence_kind=0x0000012c start_fires=70000",
+            "32 2026-12-10T01:02:32Z rx TMC1 page=1/16 req=55 adoptions=1 evidence=2 evidence_kind=0x0000012c start_fires=70000",
             "33 2026-12-10T01:03:33Z tx TMS counters req=56 page=1 src=carrier",
             "34 2026-12-10T01:02:34Z rx TMC1 page=1/10 req=56 adoptions=1 evidence=2 evidence_kind=0x0000012c start_fires=70000 src=note",
             "35 2026-12-10T01:02:35Z rx BAD invalid rec=TMR:",   # a TMC1 page tmc_decode refuses
@@ -232,16 +237,19 @@ def main():
         # 38 (result_ms) and 39 (search_passed, packed: printed as hex).
         sys.path.insert(0, HERE)
         import media_wirelog
-        assert len(media_wirelog.WORDS) == int(fx["tmcwords"]) == 56, (len(media_wirelog.WORDS), fx["tmcwords"])   # TMG25: 14 pages
+        assert len(media_wirelog.WORDS) == int(fx["tmcwords"]) == 64, (len(media_wirelog.WORDS), fx["tmcwords"])   # with the wake-up measurement: 16 pages
         last = os.path.join(tmp, "wirelog-last.jsonl")
         with open(last, "w") as f:
-            f.write(json.dumps(n2d(40, fx["tmc9"])) + "\n" + json.dumps(n2d(41, fx["tmclast"])) + "\n" + json.dumps(n2d(42, fx["tmcbadwords"])) + "\n" + json.dumps(n2d(43, fx["tmcresume"])) + "\n")
+            f.write(json.dumps(n2d(40, fx["tmc9"])) + "\n" + json.dumps(n2d(41, fx["tmclast"])) + "\n" + json.dumps(n2d(42, fx["tmcbadwords"])) + "\n" + json.dumps(n2d(43, fx["tmcresume"])) + "\n" +
+                    json.dumps(n2d(44, fx["tmcwake"])) + "\n" + json.dumps(n2d(45, fx["tmcdark"])) + "\n")
         got_last = run(last)
-        assert got_last[0] == "40 2026-12-10T01:02:40Z rx TMC1 page=9/14 req=58 claimed=5 switch_gen=4 result_ms=24270 search_passed=0x00000002", got_last
-        assert got_last[1] == ("41 2026-12-10T01:02:41Z rx TMC1 page=10/14 req=59 subscribe_ms=21329 done_deltas=0x00460c35 "
+        assert got_last[0] == "40 2026-12-10T01:02:40Z rx TMC1 page=9/16 req=58 claimed=5 switch_gen=4 result_ms=24270 search_passed=0x00000002", got_last
+        assert got_last[1] == ("41 2026-12-10T01:02:41Z rx TMC1 page=10/16 req=59 subscribe_ms=21329 done_deltas=0x00460c35 "
                                "player_overdue=0x02010041 overdue_ms=51329"), got_last
-        assert got_last[2].endswith("page=11/14 req=60 bad_first=0x3100ffff bad_last=0x0c050100 bad_last_ms=202 reserved_47=0"), got_last
-        assert got_last[3].endswith("page=12/14 req=61 resumes=0x00020003 resume_ms=123456 pause_ms=120000 resume_blocked=0x02031f08"), got_last
+        assert got_last[2].endswith("page=11/16 req=60 bad_first=0x3100ffff bad_last=0x0c050100 bad_last_ms=202 reserved_47=0"), got_last
+        assert got_last[3].endswith("page=12/16 req=61 resumes=0x00020003 resume_ms=123456 pause_ms=120000 resume_blocked=0x02031f08"), got_last
+        assert got_last[4].endswith("page=14/16 req=64 eu_kinds=0x00050024 eu_same=0x00020003 eu_groups=21 ancs_events=0x00040006"), got_last
+        assert got_last[5].endswith("page=15/16 req=65 uplink=0x00030009 uplink_fast_ms=100000 dark_ticks=720 dark_ms=180000"), got_last
 
         # TMG25 remote commands: counter page 13 (words 52-55, packed: hex) and every op 3 record, none BAD; result 11 is LATE.
         # A request for page 13 (TMQ1 op 2, byte 6 = 13) is a page the tool now knows. The phone's own op 3 note carries the
@@ -256,7 +264,7 @@ def main():
                 f.write(json.dumps(r) + "\n")
         got_remote = run(remote)
         want_remote = [
-            "50 2026-12-10T01:02:50Z rx TMC1 page=13/14 req=62 rc=0x00000031 rc_list=0x0101001f rc_counts=0x00010405 rc_last=0x03040300",
+            "50 2026-12-10T01:02:50Z rx TMC1 page=13/16 req=62 rc=0x00000031 rc_list=0x0101001f rc_counts=0x00010405 rc_last=0x03040300",
             "51 2026-12-10T01:03:51Z tx TMS remote req=70 cmd=probe origin=none src=carrier",
             "52 2026-12-10T01:02:52Z rx TMR remote req=70 cmd=probe origin=none result=ok status=0xff flags=3 supported=0x001f live=running",
             "53 2026-12-10T01:03:53Z tx TMS remote req=71 cmd=play origin=phone src=carrier",
