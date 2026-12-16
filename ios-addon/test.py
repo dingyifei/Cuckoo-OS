@@ -97,6 +97,10 @@ else:
     stock_package=args.firmware if stock_only else args.stock_package or release_stock
     if not stock_package.is_file():raise SystemExit('stock package ZIP not found: '+str(stock_package))
     print('release: '+args.release+' ('+release_default['label']+' on stock '+release['stockBase']+'; accepts '+', '.join(release_versions)+'; packages '+', '.join(p['label'] for p in release_packages)+')')
+    # The stock app of every host must be there: a full run answers for all releases, --only for the tested one.
+    _spec=importlib.util.spec_from_file_location('release_inputs',P/'tests/release_inputs.py');release_inputs=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(release_inputs)
+    _missing=release_inputs.missing(release['hosts'] if only else [h for r in releases.values() for h in r['hosts']],args,selected)
+    if _missing:raise SystemExit('\n'.join(_missing))
 if stock_only:
     two='release '+args.release+' holds the stock package alone: no TMG build and no second package'
     old='release '+args.release+' is made for '+', '.join(release['hosts'])+', not for 1.0.21'

@@ -195,6 +195,7 @@ python3 test.py --firmware <the release's TMG ZIP> --stock-package <stock 1.0.6.
 - `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c39 --package STOCK-1.0.6.11` prints its path.
 - `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. It defaults to `--firmware`.
 - `--only` takes a comma-separated list of groups. Leave it out to run every group. [tests/manifest.json](tests/manifest.json) lists every test file and its group.
+- The run stops when a release's host has no stock app and one of the groups it runs reads that app. Without `--only` this counts for every release in `releases.json`. The message names the option, the `package.env` name and the groups ([tests/release_inputs.py](tests/release_inputs.py)).
 - Steps run 8 at a time (`TIO_JOBS`), and `--serial` runs them one at a time, in order. The first failure stops new steps from starting, and the run ends naming each failed step.
 - Each step has a time limit: six times its time in [tests/step-seconds.json](tests/step-seconds.json), at least 120 s, or 600 s for a step not listed there. `TIO_TIMEOUT_SCALE` multiplies every limit. Each run writes its own times to `step-seconds.json` in its output folder. To re-measure, copy that file from a full gate run over `tests/step-seconds.json`.
 - `--half firmware` runs only the firmware groups (`tmg4-host`, `tmg9-wheel-hook`, `tmg9-detent`), and `--half phone` only the others; `--half-reason` is the reason recorded for the groups left out.
