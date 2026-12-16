@@ -375,7 +375,8 @@ void m8_hook_show(void *app){if(!tail(app)){if(m8_tail_canary_broken(app))trace(
  * label:   stock asks for each record's label key; a module record answers with its name in the module's language, which
  *   stock's text lookup does not know and so shows as given.
  * launch:  stock's launch by id; a module id opens the module page, any other id goes to stock (after the board note).
- * knob:    stock's knob listener; with a module page up the page takes the knob, otherwise stock moves its list.
+ * knob:    stock's knob listener; with a module page up the page takes the knob, otherwise stock moves its list. While stock's
+ *   shortcut chooser covers the page, the page gets nothing.
  * Every hook does stock's work only for an unarmed menu. */
 #include "menu_records.h"
 #include "../menu-grid-v2/tile_config.h"
@@ -386,6 +387,7 @@ extern const char *stock_label_key(void *,int);
 extern bool stock_launch_id(const char *);
 extern void *port_stock_new(size_t);
 extern void port_stock_delete(void *);
+extern void *stock_chooser(void);   /* stock's shortcut chooser, a static object; LVGL thread, as its show and close */
 void m8_hook_wheel(void *,int);   /* defined below; no parameter names, so the host drivers' text slices stay put */
 static const unsigned m8_tile_text[M8_RECORD_TILES]={TT_TILE_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
 static M8Records *records(void *app){return (M8Records *)((uint8_t *)app+TIO_STOCK_MENU_RECORDS);}
@@ -507,6 +509,11 @@ void m8_hook_wheel(void *app,int delta){
                                  * wrapper; with no page open the knob stays stock's. */
 #endif
   if(t){
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+  /* Stock's shortcut chooser can come up over an open page (a double press). It has the key focus, so its own knob steps
+   * and its press reach it as keys; the raw counts come here without a look at the focus. The page below must not move. */
+  if(m8_page_up(app)&&ptr(stock_chooser(),TIO_STOCK_CHOOSER_COVER))return;
+#endif
   if(tc_native_visible(app)){tc_native_wheel(app,delta);return;}
   if(tap_service_visible(app)){tap_service_wheel(app,delta);return;}
   if(tf_slot_visible(focus(app))){tf_slot_wheel(focus(app),delta);return;}

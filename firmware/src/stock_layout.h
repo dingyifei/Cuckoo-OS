@@ -78,6 +78,10 @@
 /* View manager: the return word; stock stores 1 there before it leaves the app list for the board, and its appear step
    reads it. */
 #define TIO_STOCK_MANAGER_RETURN_HOME 0x48u
+/* Shortcut chooser (new on 1.0.7.22; link.ld stock_chooser returns the one object): its full-screen cover, an LVGL object on
+   top of whatever the launcher shows. NULL unless the chooser is up: the show stores it, the close and the cover's delete
+   event clear it. */
+#define TIO_STOCK_CHOOSER_COVER 0x4u
 /* LVGL timer: the callback. */
 #define TIO_STOCK_TIMER_CB 0x8u
 /* LVGL timer: the user data. */

@@ -187,6 +187,7 @@ bool stock_launch_id(const char *id){stock_calls[S_LAUNCH]++;launched=id;return 
 static int32_t knob_delta;static void *knob_motion;
 void stock_knob(int32_t d,void *motion){stock_calls[S_KNOB]++;knob_delta=d;knob_motion=motion;}
 void stock_rebuild(void *p){assert(p==app);stock_calls[S_REBUILD]++;}
+static uint8_t chooser[16];void *stock_chooser(void){return chooser;}   /* stock's shortcut chooser, never up here */
 void stock_labels(void *p){assert(p==app);stock_calls[S_LABELS]++;}
 #endif
 

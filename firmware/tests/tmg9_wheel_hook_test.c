@@ -243,8 +243,12 @@ static void stock_knob(int32_t delta,void *motion){
 static int SYNCS,SYNC_SEQ,SYNC_SEEN;
 void fm_sync(void *app){assert(app==A);SYNCS++;SYNC_SEQ=SEQ;SYNC_SEEN=(int)*word(A,TIO_STOCK_MENU_SELECTED);}
 void m8_hook_wheel(void *,int);
+/* stock's shortcut chooser: up while its cover word is set */
+static uint8_t CHOOSER[TIO_STOCK_CHOOSER_COVER+sizeof(void *)];static void *stock_chooser(void){return CHOOSER;}
+static void cover(bool up){put(CHOOSER,TIO_STOCK_CHOOSER_COVER,up?CHOOSER:NULL);}
 #include "wheel_hook.inc"
 static void reset(int count,int start){
+ cover(false);
  memset(A,0,sizeof A);memset(B,0,sizeof B);put(A+TIO_STOCK_MENU_MOTION,TIO_STOCK_MOTION_USER,A);put(B+TIO_STOCK_MENU_MOTION,TIO_STOCK_MOTION_USER,B);
  COUNT=count;POS=(float)start;*word(A,TIO_STOCK_MENU_SELECTED)=(uint32_t)start;memset(&T,0,sizeof T);UNARMED=false;
  CAMERA_UP=APPS_UP=FOCUS_UP=MUSIC_UP=NAV_UP=false;memset(PAGE_DELTA,0,sizeof PAGE_DELTA);memset(PAGE_CALLS,0,sizeof PAGE_CALLS);
@@ -285,6 +289,14 @@ int main(void){
  /* the navigation page takes the knob for itself: nothing moves */
  snprintf(CASE,sizeof CASE,"navigation page");reset(17,5);NAV_UP=true;turn(A,600);CHECK(STOCK_CALLS==0&&SYNCS==0&&OBSERVES==1&&*word(A,TIO_STOCK_MENU_SELECTED)==5);
  for(unsigned j=0;j<5;j++)CHECK(PAGE_CALLS[j]==0);
+ /* 3b. Stock's shortcut chooser over an open page: neither the page nor stock's list moves; when it goes, the page has the
+  * knob again. Over the plain list the knob stays stock's, as in stock. */
+ {bool *up[]={&CAMERA_UP,&APPS_UP,&FOCUS_UP,&MUSIC_UP,&NAV_UP};
+  for(unsigned k=0;k<6;k++){snprintf(CASE,sizeof CASE,"chooser over page %u",k);reset(17,5);if(k<5)*up[k]=true;else T.page=(M8Page *)(void *)B;
+   cover(true);turn(A,900);turn(A,-900);CHECK(STOCK_CALLS==0&&SYNCS==0&&OBSERVES==2&&*word(A,TIO_STOCK_MENU_SELECTED)==5);
+   for(unsigned j=0;j<5;j++)CHECK(PAGE_CALLS[j]==0);
+   cover(false);turn(A,900);{int calls=0;for(unsigned j=0;j<5;j++)calls+=PAGE_CALLS[j];CHECK(calls==(k==4?0:1)&&STOCK_CALLS==0);}}
+  snprintf(CASE,sizeof CASE,"chooser over the list");reset(17,5);cover(true);turn(A,900);CHECK(STOCK_CALLS==1&&STOCK_LAST==900&&SYNCS==1);}
  /* 4. An unarmed menu: stock's knob alone, unscaled; no observer, no page routing, no fm_sync. */
  for(int sign=-1;sign<=1;sign+=2){snprintf(CASE,sizeof CASE,"unarmed sign=%d",sign);reset(17,5);UNARMED=true;CAMERA_UP=true;T.page=(M8Page *)(void *)B;
   turn(A,sign*900);CHECK(STOCK_CALLS==1&&STOCK_LAST==sign*900&&SYNCS==0&&OBSERVES==0&&PAGE_CALLS[0]==0&&PAGE_CALLS[4]==0);}
@@ -295,7 +307,7 @@ int main(void){
  snprintf(CASE,sizeof CASE,"wheel hook");reset(17,5);m8_hook_wheel(A,1200);CHECK(STOCK_CALLS==0&&SYNCS==0&&OBSERVES==1&&*word(A,TIO_STOCK_MENU_SELECTED)==5);
  CHECK(DETENTS==0);
  if(FAILS){fprintf(stderr,"%d check(s) failed\n",FAILS);return 1;}
- printf("PASS tmg9 wheel hook 1.0.7.22: stock's knob step gets every count unscaled (1..64 items, +-1..INT32 extremes) and fm_sync follows it in the same event with stock's index, tile by tile with no wrap; a module page takes the knob and the list stays; an unarmed menu or a foreign motion is stock's alone; no D stepping\n");
+ printf("PASS tmg9 wheel hook 1.0.7.22: stock's knob step gets every count unscaled (1..64 items, +-1..INT32 extremes) and fm_sync follows it in the same event with stock's index, tile by tile with no wrap; a module page takes the knob and the list stays, and under stock's shortcut chooser the page stays too; an unarmed menu or a foreign motion is stock's alone; no D stepping\n");
  return 0;
 }
 #endif

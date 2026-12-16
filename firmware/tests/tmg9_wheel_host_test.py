@@ -11,8 +11,9 @@ the real body's run must print no UBSan "runtime error".
 On a 1.0.7.22 tree (TD_STOCK_10722 in the base flags) the knob is stock's (port-1 rulings R6 and RD4): the driver slices menu10.c's
 m8_page_up, m8_hook_knob (the entry of stock's knob listener) and m8_hook_wheel (the observer and the page routing), checks in the
 source that the knob passes stock the raw count unscaled and calls fm_sync right after it, and that the wheel hook neither steps nor
-calls stock's wheel, then runs tests/tmg9_wheel_hook_test.c's 1.0.7.22 form on the real bodies. Three mutants must fail the same
-checks: fm_sync before stock's step, a doubled count, and the page check dropped."""
+calls stock's wheel, then runs tests/tmg9_wheel_hook_test.c's 1.0.7.22 form on the real bodies. Three knob mutants must fail the same
+checks: fm_sync before stock's step, a doubled count, and the page check dropped; and so must the wheel hook without its look
+at stock's shortcut chooser."""
 from pathlib import Path
 import argparse,importlib.util,subprocess,tempfile
 FW=Path(__file__).resolve().parents[1]
@@ -46,6 +47,7 @@ def code(text):
     import re
     return re.sub(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"',' ',text,flags=re.S)
 KNOB_NEXT='{stock_knob(delta,motion);fm_sync(app);}'
+CHOOSER='  if(m8_page_up(app)&&ptr(stock_chooser(),TIO_STOCK_CHOOSER_COVER))return;\n'
 def main_10722(out,menu,base):
     """1.0.7.22: m8_hook_knob passes stock the raw count and then syncs the grid; m8_hook_wheel only observes and routes pages."""
     page=menu[menu.index('bool m8_page_up(void *app){'):menu.index("\n/* Call sites of stock's record builder")]
@@ -75,6 +77,10 @@ def main_10722(out,menu,base):
         r=build(out,'wheel_hook_'+name.replace(' ','_')+'_test',page+'\n'+text+'\n'+wheel+'\n',base,objects)
         assert r.returncode!=0 and 'FAIL' in r.stderr,'the %s mutant must fail the stock-model checks'%name
         counts.append('%s %d'%(name,r.stderr.count('FAIL line')))
+    assert wheel.count(CHOOSER)==1,'m8_hook_wheel must drop the counts of an open page under the shortcut chooser'
+    r=build(out,'wheel_hook_no_chooser_check_test',page+'\n'+knob+'\n'+wheel.replace(CHOOSER,'')+'\n',base,objects)
+    assert r.returncode!=0 and 'FAIL' in r.stderr,'the mutant without the chooser check must fail the stock-model checks'
+    counts.append('no chooser check %d'%r.stderr.count('FAIL line'))
     print('PASS tmg9 wheel host 1.0.7.22: the real knob and wheel bodies pass; mutants fail it (%s lines of failures)'%', '.join(counts))
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--out',type=Path);args=parser.parse_args()

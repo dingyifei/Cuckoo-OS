@@ -85,7 +85,7 @@ RUNTIME_CONSTANTS = ('TIO_STOCK_MENU_CTOR_COUNT', 'TIO_STOCK_MENU_TILE_IMAGE')
 # and any derived header macro is refused. A port that needs it restores DERIVED_CONSTANT.
 DERIVED_CONSTANT = None
 # The number of context entries over all records, so that a dropped context is noticed.
-CONTEXT_ENTRIES = 150
+CONTEXT_ENTRIES = 152
 # One stock instruction witnesses one constant: records of two different constants may not name the same instruction
 # (a header value set to a neighbouring field's offset, with its witnesses moved onto that field's instructions, would
 # otherwise pass). A listed exception is a tuple of the record labels 'NAME#n' that share one instruction; a listed one

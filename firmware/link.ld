@@ -248,6 +248,7 @@ stock_rnl_free = 0x106b5ead;
 resume_recall_trigger = 0x107dd45d;
 stock_recall_controller = 0x107dbcf1;
 stock_recall_exit = 0x107dc9b5;
+stock_chooser = 0x10701a5d;
 
 SECTIONS {
  . = 0x10a64774;

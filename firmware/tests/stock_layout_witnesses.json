@@ -11,6 +11,8 @@
    "tio_notif_page": 4
   },
   "str": {
+   "sha256=d2080c70c672590ec1d0ebbdd6ab0c366362669d6ef1eb7f5ca96b4f3f03adaa,len=94": 1,
+   "sha256=d293c8d88dd7c800f6d3b482ae2730c34428a6c1ab23582297365b0e61b32e7a,len=88": 1,
    "sha256=9cce09bc79157b2ce09c05cc66922260288cf26ae9c29420b878384744abd99a,len=50": 33,
    "sha256=b9a5e75cffa442e5c92f19f36fdda86f725f004f935c80a0c6b07d950163a8e8,len=66": 1,
    "sha256=4851c92b621382b6aca62bd39003657f98bcab7443a8e3e0730c8448f6615abb,len=93": 1,
@@ -4756,6 +4758,54 @@
    },
    "transform": "id",
    "why": "the view manager constructor stores its parent argument in this field"
+  },
+  {
+   "constant": "TIO_STOCK_CHOOSER_COVER",
+   "n": 1,
+   "where": "str:sha256=d2080c70c672590ec1d0ebbdd6ab0c366362669d6ef1eb7f5ca96b4f3f03adaa,len=94#0",
+   "at": -152,
+   "function": {
+    "where": "str:sha256=d2080c70c672590ec1d0ebbdd6ab0c366362669d6ef1eb7f5ca96b4f3f03adaa,len=94#0",
+    "at": -318
+   },
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "bl",
+     "target": "link:tio_lv_obj_create_ex",
+     "at": -156
+    }
+   ],
+   "why": "the chooser's show stores the object it has just created, its cover, in this field"
+  },
+  {
+   "constant": "TIO_STOCK_CHOOSER_COVER",
+   "n": 2,
+   "where": "str:sha256=d293c8d88dd7c800f6d3b482ae2730c34428a6c1ab23582297365b0e61b32e7a,len=88#0",
+   "at": -26,
+   "function": {
+    "where": "str:sha256=d293c8d88dd7c800f6d3b482ae2730c34428a6c1ab23582297365b0e61b32e7a,len=88#0",
+    "at": -30
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 6,
+    "rn": 0
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "bl",
+     "target": "link:tio_lv_obj_delete",
+     "at": -4
+    }
+   ],
+   "why": "the chooser's close loads the cover from this field, clears the field and deletes the object"
   },
   {
    "constant": "TIO_STOCK_MENU_CTOR_COUNT",
