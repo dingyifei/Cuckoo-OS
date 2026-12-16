@@ -950,6 +950,7 @@ static const TIOStringRow Rows[]={
     {"hub.row.glassesLock","Glasses lock","眼镜锁"},
     {"hub.row.pauseMusic","Pause music","暂停音乐"},
     {"hub.status.languageStatus.blocked","Glasses busy","眼镜正忙"},
+    {"hub.status.languageStatus.noAnswer","No answer","眼镜未回应"},
     {"hub.status.languageStatus.unavailable","Unknown","未知"},
     {"imageUpload.state.closed","Closed on the glasses","眼镜端已关闭"},
     {"imageUpload.state.disconnected","Not connected","未连接"},

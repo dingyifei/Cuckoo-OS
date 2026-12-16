@@ -2765,6 +2765,7 @@
 {"key":"hub.status.off","en":"Off","zh":"关闭"}
 {"key":"hub.status.glassesLanguage.unsynced","en":"Not synced","zh":"未同步"}
 {"key":"hub.status.languageStatus.blocked","en":"Glasses busy","zh":"眼镜正忙"}
+{"key":"hub.status.languageStatus.noAnswer","en":"No answer","zh":"眼镜未回应"}
 {"key":"hub.status.languageStatus.unavailable","en":"Unknown","zh":"未知"}
 {"key":"hub.status.aboutMe.set","en":"Set","zh":"已设置"}
 {"key":"hub.search.footer","en":"Search terms go to TinyFish, so it is not for sensitive searches.","zh":"检索词会发送给 TinyFish，因此不适合敏感搜索。"}

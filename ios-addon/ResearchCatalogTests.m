@@ -278,7 +278,7 @@ static void CheckValues(BOOL chinese) {
     Expect(@"languageStatus", @{@"languageStatus":@"idle"}, w(@"Not synced", @"未同步"));
     Expect(@"languageStatus", @{@"languageStatus":@"sending"}, w(@"Sending…", @"正在发送…"));
     for (NSString *state in @[@"failed", @"storage"]) Expect(@"languageStatus", @{@"languageStatus":state}, w(@"Not saved", @"未保存"));
-    Expect(@"languageStatus", @{@"languageStatus":@"unsupported"}, w(@"Needs newer firmware", @"需要更新的固件"));
+    Expect(@"languageStatus", @{@"languageStatus":@"unsupported"}, w(@"No answer", @"眼镜未回应"));
     Expect(@"languageStatus", @{@"languageStatus":@"blocked"}, w(@"Glasses busy", @"眼镜正忙"));
     for (NSString *state in @[@"unavailable", @"some_new_state"]) Expect(@"languageStatus", @{@"languageStatus":state}, w(@"Unknown", @"未知"));
     Expect(@"languageStatus", @{@"languageStatus":@""}, nil);

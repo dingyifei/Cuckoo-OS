@@ -287,7 +287,7 @@ NSString *TIOHubValue(NSString *key, NSDictionary *facts) {
         // LanguageFlag.m's state names are for code and logs; "acked" only after the glasses stored the language.
         NSDictionary<NSString *, NSString *> *words = @{
             @"idle":TIOText(@"hub.status.glassesLanguage.unsynced"), @"sending":TIOText(@"kit.sending"), @"acked":TIOText(@"kit.saved"),
-            @"failed":TIOText(@"kit.notSaved"), @"storage":TIOText(@"kit.notSaved"), @"unsupported":TIOText(@"kit.unavailable.firmware"),
+            @"failed":TIOText(@"kit.notSaved"), @"storage":TIOText(@"kit.notSaved"), @"unsupported":TIOText(@"hub.status.languageStatus.noAnswer"),   /* LanguageFlag.m: 3 s of silence, whatever the firmware */
             @"blocked":TIOText(@"hub.status.languageStatus.blocked"), @"unavailable":TIOText(@"hub.status.languageStatus.unavailable")};
         id state = facts[@"languageStatus"];
         if ([state isKindOfClass:NSString.class] && [state length]) value = words[state] ?: TIOText(@"hub.status.languageStatus.unavailable");
