@@ -52,7 +52,7 @@ A preparation build for a later move to a newer Strix OS version. It adds nothin
 
 Install C39 first, then flash TMG26: C38 and older refuse TMG26's status. The way back is C38 first, then TMG25. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c39--tmg26).
 
-**[PENDING P4: the result of the owner's device check.]** So far the new features have run only in the emulator and in host tests. These do not show how they work on the glasses.
+TMG26 has not been flashed from C39 yet. So far the new features have run only in the emulator and in host tests. These do not show how they work on the glasses.
 
 <a id="music-controls-2026-12"></a>
 

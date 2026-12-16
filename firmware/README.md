@@ -228,7 +228,7 @@ These TMG12 limits still apply:
 
 ### TMG26 device check
 
-**[PENDING P4: the owner's result.]**
+TMG26 has not been flashed from C39 yet.
 
 For the owner, with C39. Items 1 to 6 with the C39 wire log recording (Cuckoo › Settings › Developer › Wire log), item 7 with it off. If a step restarts or freezes the glasses, stop and see [Going back](../ios-addon/OTA.md#going-back).
 

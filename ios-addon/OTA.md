@@ -4,7 +4,7 @@
 
 This guide flashes firmware onto the RayNeo iO glasses from the Cuckoo OS phone build, through RayNeo's own updater. You do every step yourself, on your own iPhone. Agents never install the app or flash the glasses. Flashing is high risk: a bad flash can leave the glasses unusable, and recovery is not guaranteed.
 
-## Current release: C39 + TMG26
+## C39 + TMG26
 
 C39 carries two firmware packages. You pick one in the wizard: TMG26, or stock Strix OS 1.0.6.11.
 
@@ -15,7 +15,7 @@ C39 carries two firmware packages. You pick one in the wizard: TMG26, or stock S
 
 The name of TMG26's ZIP keeps `CANDIDATE-NOT-APPROVED` even once the release is approved. The SHA-256 and the release line below decide, not the name.
 
-**[PENDING P1: released on (date), with the tags `app/c39` and `fw/tmg26`. Until this is filled in, the pair is a candidate: do not flash it.]**
+**C39 + TMG26 is a candidate and not released yet.** Until the owner releases it, C38 + TMG25 is the current release. Do not flash the candidate unless the owner has approved that flash.
 
 **Install C39 first, then flash TMG26.** C38 and older refuse TMG26's status.
 
@@ -174,7 +174,7 @@ If the board, the card, Do Not Disturb or music from any app misbehaves, first t
 
 If TMG26 itself has to go, pick one. Each of them replaces the recovery backup on the glasses, so a checked backup of TMG26 is gone afterwards.
 
-- **C38 + TMG25, the previous release.** Install C38 first, over the existing app (tag `app/c38`; its wire-log IPA is in [the C38 section](RELEASE.md#previous-release-c38--tmg25)), then flash TMG25 from it with the same steps. C39 cannot flash TMG25. Until the flash, C38 cannot read the glasses' status; its flash wizard does not read that status (read from the code, not tried). Cost: the spare Bluetooth file, the flash copy and the backup status are gone.
+- **C38 + TMG25.** Install C38 first, over the existing app (tag `app/c38`; its wire-log IPA is in [the C38 section](RELEASE.md#previous-release-c38--tmg25)), then flash TMG25 from it with the same steps. C39 cannot flash TMG25. Until the flash, C38 cannot read the glasses' status; its flash wizard does not read that status (read from the code, not tried). Cost: the spare Bluetooth file, the flash copy and the backup status are gone.
 - **Stock Strix OS 1.0.6.11, from C39.** Pick Stock 1.0.6.11 in the wizard and flash with the same steps. It restores the stock launcher and the stock Bluetooth image. Cost: the Cuckoo OS glasses features, the lock and music from the phone are gone until you flash TMG26 again, which C39 also does. Stock glasses give no build identity, so C39 keeps the teleprompter documents from them.
 - **A corrected TMG26.** Wait for the fix. It comes as a new phone build and flashes with the same steps. Cost: the wait.
 
@@ -188,7 +188,7 @@ The lock record stays on the glasses through a flash, stock included. If you wan
 
 ## Confirmed on a device
 
-- **[PENDING P4: the owner's flash of TMG26 from C39, its date and result.]**
+- TMG26 has not been flashed from C39 yet.
 - The flash steps worked for every firmware release from TMG15 to TMG25. The owner flashed TMG25 from C38 on 2026-12-15. The dated list of the older ones, up to TMG24, is in this file at the tag `app/c38`.
 - The update also completes with the glasses locked (2026-11-23).
 

@@ -67,7 +67,7 @@ This is a preparation build. It adds nothing you use every day. It prepares the 
 - **A spare Bluetooth file.** After a failed update to a newer Strix OS, the older firmware can be left without a Bluetooth file it accepts. TMG26 then starts Bluetooth from its own copy, and the phone says so.
 - **The wire log masks more device IDs.** An ID that stands alone in a text or inside a glasses frame can still be in a file, so remove such IDs before you share one.
 
-So far these features have run only in the emulator and in tests on a Mac, not on glasses. **[PENDING P4: what the owner reported from the device check of C39 + TMG26.]**
+So far these features have run only in the emulator and in tests on a Mac, not on glasses. TMG26 has not been flashed from C39 yet.
 
 ### What earlier releases added
 
