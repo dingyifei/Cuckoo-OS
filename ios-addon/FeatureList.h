@@ -31,7 +31,7 @@
     X(music,            YES, YES)  \
     X(navigation,       YES, YES)  \
     X(captions,         YES, NO)  \
-    X(voice,            YES, NO)  \
+    X(voice,            YES, YES)  \
     X(noNetwork,        YES, NO)  \
     X(todoList,         YES, NO)  \
     X(appleAI,          YES, NO)  \
