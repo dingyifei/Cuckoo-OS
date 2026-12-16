@@ -44,6 +44,7 @@ int main(void){@autoreleasepool{
  // An earlier question is still out, so no new one goes: its answer is waited for just the same. With no answer the reason, until other glasses come.
  GCaps=0;GAnswersStatus=NO;TIOInstallerCheckRead();assert(TIOInstallerCheckStand()==TIOInstallerStandReading);Now+=6;TIOInstallerCheckLook();assert(TIOInstallerCheckStand()==TIOInstallerStandNotKnown&&Says(@"ota.installer.noAnswer"));GAnswersStatus=YES;
  GPeer=nil;TIOInstallerCheckRead();assert(Says(@"flashDump.problem.away"));GPeer=@"fixture-peer";assert(Says(@"ota.installer.notKnown"));
+ for(NSNumber *caps in @[@0,@(GCanRead)]){GCaps=caps.unsignedIntValue;GAway=YES;TIOInstallerCheckRead();assert(Says(@"flashDump.problem.away")&&!GSent.count);GAway=NO;assert(Says(GCaps?@"ota.installer.notRead":@"ota.installer.notKnown"));}GCaps=0;
  // The answer comes: the reading starts by itself, once, and sends its 13 requests and nothing else.
  TIOInstallerCheckRead();Now+=1;GCaps=GCanRead;TIOInstallerCheckLook();assert(GMark.reader.running&&GSent.count==1);TIOInstallerCheckLook();assert(GSent.count==1);
  GAnswer(99);assert(GSent.count==12&&GFile&&Gate());uint32_t last=GCommand(GSent.lastObject).sequence;GDeliver();

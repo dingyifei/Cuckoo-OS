@@ -11,9 +11,10 @@ static BOOL Asking;static NSTimeInterval AskedAt;   /* a tap waits for the glass
 static NSString *Why,*WhyPeer;static BOOL WhyKnown; /* why that tap did not start a reading, a Localization key; for these glasses, and whether their abilities were known */
 static NSTimeInterval Now(void){return clock_gettime_nsec_np(CLOCK_MONOTONIC)/1e9;}   /* goes on while the phone sleeps */
 static TIOFlashDump *Reader(void){return TIOInstallerMarkShared().reader;}
-static void Because(NSString *why){Why=why;WhyPeer=[TIOProtocolDevice() copy];WhyKnown=TDGlassesCaps()!=0;}
+static NSString *Connected(void){return Reader().peer();}   /* nil while the link is down; TIOProtocolDevice() alone stays set */
+static void Because(NSString *why){Why=why;WhyPeer=[Connected() copy];WhyKnown=TDGlassesCaps()!=0;}
 static NSString *Reason(void){   /* a reason goes when the glasses come, go or say what they can do */
- NSString *peer=TIOProtocolDevice();if(Why&&(WhyKnown!=(TDGlassesCaps()!=0)||!(peer==WhyPeer||[peer isEqual:WhyPeer])))Why=nil;
+ NSString *peer=Connected();if(Why&&(WhyKnown!=(TDGlassesCaps()!=0)||!(peer==WhyPeer||[peer isEqual:WhyPeer])))Why=nil;
  return Why?:Reader().problem;
 }
 
@@ -32,7 +33,7 @@ void TIOInstallerCheckStop(void){
 void TIOInstallerCheckRead(void){
  if(Asking||Reader().running)return;
  if(TDGlassesCaps()){Read();return;}
- Why=nil;if(!TIOProtocolDevice().length){Because(@"flashDump.problem.away");return;}
+ Why=nil;if(!Connected().length){Because(@"flashDump.problem.away");return;}
  (void)TDGlassesAskStatus();Asking=YES;AskedAt=Now();   /* NO also says that an earlier question is still out: its answer will do */
 }
 /* The wait is looked at before the answer: a tap from long ago, with the page or the app away since, starts nothing. */
@@ -53,7 +54,7 @@ BOOL TIOInstallerCheckConsumeFile(NSDictionary *event){
 }
 NSString *TIOInstallerCheckRefusal(NSString *device){
  if(TIOInstallerCopyNow()!=TIOInstallerCopyA)return TIOInstallerCheckText();
- return [device isEqual:TIOProtocolDevice()]?nil:TIOText(@"ota.installer.otherGlasses");   /* the A is of the glasses that are connected now */
+ return [device isEqual:Connected()]?nil:TIOText(@"ota.installer.otherGlasses");   /* the A is of the glasses that are connected now */
 }
 /* The gate refuses as long as nobody answers it, so a build without this file cannot authorize that install. */
 @interface TIOInstallerCheckSource:NSObject @end
