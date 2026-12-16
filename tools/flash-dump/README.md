@@ -8,6 +8,8 @@ Offline, Python 3 standard library only. They read the folder that the phone's D
 
 After a transfer the glasses don't keep the ZIP's `OtaFileInfo.json` as it is. They write a shorter list: only the rows of the members they keep, same fields, same order, no spaces. The check accepts the ZIP's own list or exactly that shorter one, and its output says which one it found. Any other list is INCOMPLETE.
 
+Files in the backup that no kept row names are shown but not compared. They do no harm: the installer's restore goes through the rows of the backup's `OtaFileInfo.json` and opens only the files named there (read in the installer of 1.0.6.11, not tried with an extra file).
+
 | Result | Exit | Meaning |
 |---|---|---|
 | COMPLETE | 0 | `OtaFileInfo.json` (the backup's manifest) and every member that it keeps are there, each with the ZIP's bytes; for the list, the shorter form above counts too. A manifest that differs in one byte from both is INCOMPLETE, also when all members are right: the installer follows it |
@@ -15,9 +17,13 @@ After a transfer the glasses don't keep the ZIP's `OtaFileInfo.json` as it is. T
 | ABSENT | 2 | the partition is readable and holds no backup |
 | READ ERROR | 3 | the copy does not show it: a missing or changed part, a file system that does not check out, parts of different firmware, a manifest that does not name the firmware of the copy and of every part, or does not count the unreadable pages of each part of region 6, a copy the phone marked as outdated or after which it saw other firmware on the glasses, or an unreadable page where it matters. That includes every page of a folder's metadata blocks, used or not: an unreadable one can hide a newer state |
 
+**The answer is the last line, `RESULT: …`. No line that starts with `RESULT` means no answer, whatever the exit code:** Python itself ends with 1 or 2 when it cannot run the tool, for example with a wrong path, and those are not INCOMPLETE or ABSENT. An unexpected error inside the tool ends as READ ERROR, with the error's details above it.
+
 Two more exit codes mean that the backup was not judged: 4 for wrong arguments or `--help`, 5 for a ZIP that is missing, damaged, or not what its own `OtaFileInfo.json` says. With more than one `--zip`, one such ZIP is enough for 5. The intact ZIP of another firmware is not an error: the result is INCOMPLETE, and the output says that the backup is another package.
 
 Give the ZIP that was flashed last: the glasses keep the package of the last finished update. The output starts with the firmware the glasses reported and the times of the oldest and the newest part; hours between them are normal. If the phone's last run stopped on a problem, a line `last stop` gives the time, the app's name for the problem, the glasses' result number and the part; it changes no result. The backup is not judged, and the result is READ ERROR, when the file list and the parts of region 6 are of different firmware, when the manifest does not name the firmware of the copy or of a part (older phone builds did not write it), or when the phone found that the backup on the glasses changed after the copy began. Such a copy cannot be repaired: make a new one. The tool also checks every listed file against the backup's own manifest (size and MD5). To learn which firmware a backup holds, give more ZIPs with further `--zip` arguments; the result is for the first one. COMPLETE says that the files are right. It does not show that the glasses can restore from them.
+
+"Saw other firmware" is a mark that only the phone app from C39 on writes, and only after the glasses have told it another build than the copy's. A copy without the mark can still be older than the firmware on the glasses: compare the build and the times that the tool prints.
 
 Two rules for reading a result:
 
@@ -28,13 +34,13 @@ Two rules for reading a result:
 
     python3 -I tools/flash-dump/check_resource.py <folder> --zip <stock ZIP of the firmware on the glasses> [--zip <another>]
 
-The glasses have two resource areas, regions 3 and 4 of the copy, and each firmware accepts only its own `bt_controller.bin`. `check_resource.py` says which area is in use, prints the file's SHA-256 in both, and compares the one in use with the first ZIP's. Further ZIPs only name what an area holds. The last line is the result.
+The glasses have two resource areas, regions 3 and 4 of the copy, and each firmware accepts only its own `bt_controller.bin`. `check_resource.py` says which area is in use, prints the file's SHA-256 in both, and compares the one in use with the first ZIP's. Further ZIPs only name what an area holds. The last line is the result; as above, no line that starts with `RESULT` means no answer, whatever the exit code.
 
 | Last line | Exit | Meaning |
 |---|---|---|
 | `RESULT: RIGHT, …` | 0 | the area in use holds the first ZIP's file, byte for byte |
 | `RESULT: WRONG, …` | 1 | it holds another one, a damaged one or none |
-| `RESULT: CAN'T TELL, …` | 3 | the copy does not show it. This is not a pass |
+| `RESULT: CAN'T TELL, …` | 3 | the copy does not show it, or the tool met an unexpected error. This is not a pass |
 
 Exit code 4 means wrong arguments or `--help`, 5 a ZIP that cannot be used; nothing was judged then.
 

@@ -11,11 +11,15 @@ Signs that disagree, or a list that fits neither way, are never decided. One of 
   0 RIGHT       the area in use holds the first ZIP's bt_controller.bin, byte for byte
   1 WRONG       it holds another one, a damaged one or none
   3 CAN'T TELL  the copy does not show it: the area in use is not certain, a part is missing, changed, outdated or of other
-                firmware, its unreadable pages are not counted or lie where it matters, or the file system does not check out
+                firmware, the phone later saw other firmware on the glasses (only C39 and later write that down), its unreadable
+                pages are not counted or lie where it matters, or the file system does not check out. Also any unexpected error
+                of this tool
 If the list fits both ways (both areas hold the same files) and there is no NOR word, the area in use stays open; the result is then
 RIGHT or WRONG only when it is the same for both areas. There is no result with
   4             wrong arguments, or --help
   5             a ZIP that is missing, damaged, not what its own OtaFileInfo.json says, or without bt_controller.bin
+The answer is the last line of the output. No line that starts with RESULT means no answer, whatever the exit code: Python itself
+ends with 1 or 2 when it cannot run this file.
 Further ZIPs only name what an area holds. RIGHT says nothing about the rest of the area."""
 from pathlib import Path
 import argparse
@@ -24,7 +28,7 @@ import json
 import struct
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_backup import BAD_ARGUMENTS, BAD_ZIP, MANIFEST, about, package_of, sha
+from check_backup import BAD_ARGUMENTS, BAD_ZIP, MANIFEST, NO_ANSWER, about, guarded, package_of, say, sha
 from littlefs_read import Image, LittlefsError
 NAME, AREAS, BYTES, SEGMENT, PAGE = 'bt_controller.bin', {3: 'A', 4: 'B'}, 80 * 131072, 0x200000, 2048
 WORD, IS_B = 0x188044, 0x5a5a5a5a
@@ -47,7 +51,7 @@ def need(ok, why):
 def parts(folder):
     """{region: {offset: row}} of a copy that is of one firmware and not outdated (check_backup.py's rule, here for every region used)."""
     lines, why = about(folder)
-    print('\n'.join(lines))
+    say(*lines)
     need(not why, why)
     record, out = json.loads((folder / 'manifest.json').read_text()), {}
     for r in record['segments'].values():
@@ -142,7 +146,7 @@ def judge(folder, want, names):
                 NAME, len(data), sha(data), 'that of ' + names[sha(data)] if sha(data) in names else 'of none of the ZIPs given'))
         except Open as e:
             said = "can't tell: %s" % e
-        print('area %s (region %d): %s' % (AREAS[n], n, said))
+        say('area %s (region %d): %s' % (AREAS[n], n, said))
     word = nor_word(folder, rows)
     print('NOR word at %#x: %s' % (WORD, 'not in this copy (no region 7)' if word is None else '%#010x, area %s in use' % (word, 'B' if word == IS_B else 'A')))
     mounts, fits = listed(folder, rows), []
@@ -167,8 +171,8 @@ def judge(folder, want, names):
     return results.pop()
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(description='Which bt_controller.bin does the resource area in use hold?')
+def run(argv):
+    p = argparse.ArgumentParser(description='Which bt_controller.bin does the resource area in use hold?', epilog=NO_ANSWER)
     p.add_argument('dump', type=Path)
     p.add_argument('--zip', type=Path, required=True, action='append', help='the stock ZIP of the firmware on the glasses; more ZIPs only name what an area holds')
     try:
@@ -183,19 +187,23 @@ def main(argv=None):
             if NAME not in package or not row or len(package[NAME]) != row.get('Size') or hashlib.md5(package[NAME]).hexdigest() != str(row.get('Md5', '')).lower():
                 raise ValueError('has no %s as its own %s lists it' % (NAME, MANIFEST))
         except ValueError as e:
-            print('the ZIP %s %s' % (path.name, e))
+            say('the ZIP %s %s' % (path.name, e))
             print('RESULT: none, nothing was judged: give the right ZIP')
             return BAD_ZIP
         files.append(package[NAME])
         names.setdefault(sha(files[-1]), path.name)
-        print('ZIP: %s, sha256 %s; its %s: %d bytes, sha256 %s' % (path.name, digest, NAME, len(files[-1]), sha(files[-1])))
+        say('ZIP: %s, sha256 %s; its %s: %d bytes, sha256 %s' % (path.name, digest, NAME, len(files[-1]), sha(files[-1])))
     try:
         result = judge(a.dump, files[0], names)
     except Open as e:
-        print("can't tell: %s" % e)
+        say("can't tell: %s" % e)
         result = CANT_TELL
     print('RESULT: %s' % SAID[result])
     return result
+
+
+def main(argv=None):
+    return guarded(run, argv, SAID[CANT_TELL], CANT_TELL)
 
 
 if __name__ == '__main__':

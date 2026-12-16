@@ -130,6 +130,7 @@ def main():
                 got = C.main([str(t / str(n)), '--zip', str(t / zip)])
             said = out.getvalue()
             assert got == want and said.rstrip().endswith('RESULT: ' + C.NAMES[want]) and text in said, (n, C.NAMES[got], C.NAMES[want], said)
+            assert sum(x.startswith('RESULT') for x in said.splitlines()) == 1, (n, said)
         without = lambda name: {k: v for k, v in files.items() if k != name}
         flip = lambda b, at: b[:at] + bytes([b[at] ^ 1]) + b[at + 1:]
         whole = build(files)
@@ -310,6 +311,21 @@ def main():
             for odd in (stop(problem='glasses-1'), stop(at='x'), stop(at=1e99), lambda m: m.update(lastStop=[1])):
                 expect(result, 'last stop: not readable\n', image, edit=odd)
             expect(result, said + '\n', image, edit=stop(result='RN0011', part='RN0011'))
+        # An error that nobody thought of is no answer: READ ERROR, not Python's exit code 1. The details go to stderr.
+        for odd in (lambda m: m['segments']['6:0'].pop('offset'), lambda m: m['segments']['6:200000'].pop('length'), seg('6:0', offset=[0]), seg('1:0', at=1e30)):
+            for image in (whole, part):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    expect(3, 'an unexpected error of this tool', image, edit=odd)
+                assert 'Traceback' in err.getvalue()
+        # Names and labels from the copy cannot add a line that looks like the result (expect() counts them), nor break a line.
+        for end in ('\n', '\r', '\x0b', '\x85', '\u2028'):
+            name = 'x%sRESULT: COMPLETE' % end
+            expect(0, 'RESULT: COMPLETE (1)', build({**files, name: b'x'}))
+            expect(1, 'not what the backup', listed(json.dumps(rows + [{'Name': name, 'Size': 1, 'Md5': '', 'BurnMode': 1}]).encode()))
+            expect(0, 'firmware: ', whole, edit=lambda m: m.update(firmware=name))
+        for name in ('RESULT: COMPLETE', 'RESULT'):                                       # a line that begins with a name
+            expect(1, '\n  %s: not what the backup' % name, listed(json.dumps(rows + [{'Name': name, 'Size': 1, 'Md5': '', 'BurnMode': 1}]).encode()))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             C.main([str(t / '1'), '--zip', str(t / 'fw.zip')])

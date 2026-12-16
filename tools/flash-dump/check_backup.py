@@ -12,10 +12,13 @@ keep there (BurnMode 1 and 2) with the ZIP by SHA-256. One of four results, also
                 file list and the parts of region 6 are of different firmware, the manifest does not name the firmware of
                 the copy and of every part, or does not count the unreadable pages of each part of region 6, or the phone
                 found that the glasses' backup changed after the copy began, or later saw other firmware on them
+                (only C39 and later write that down). Also any unexpected error of this tool
 There is no result, and the backup was not judged, with
   4             wrong arguments, or --help
   5             a ZIP that is missing, damaged, or not what its own OtaFileInfo.json says
-COMPLETE says that the files are right. It does not say that the glasses can restore from them."""
+The answer is the last line of the output. No line that starts with RESULT means no answer, whatever the exit code: Python itself
+ends with 1 or 2 when it cannot run this file.
+COMPLETE says that the files are right. Files that the list does not name are not compared. It does not say that the glasses can restore from them."""
 from pathlib import Path
 import argparse
 import hashlib
@@ -23,6 +26,7 @@ import json
 import re
 import sys
 import time
+import traceback
 import zipfile
 import zlib
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -31,6 +35,15 @@ REGION, BYTES, SEGMENT, MANIFEST, INSTALLER = 6, 144 * 131072, 0x200000, 'OtaFil
 COMPLETE, INCOMPLETE, ABSENT, READ_ERROR, BAD_ARGUMENTS, BAD_ZIP = range(6)
 NAMES = ('COMPLETE', 'INCOMPLETE', 'ABSENT', 'READ ERROR')
 sha = lambda b: hashlib.sha256(b).hexdigest()
+
+NO_ANSWER = 'The answer is the last line. No line that starts with RESULT means no answer, whatever the exit code.'
+
+
+def say(*lines):
+    """Prints what may hold text from the copy: one line each, control characters escaped, and never a line that looks like the result."""
+    for line in lines:
+        line = ''.join(c if c.isprintable() else c.encode('unicode_escape').decode() for c in line)
+        print('  ' + line if line.startswith('RESULT') else line)
 
 
 def kept(manifest):
@@ -223,8 +236,8 @@ def check(image, lost, package):
     return (INCOMPLETE if bad else COMPLETE), lines + list(dict.fromkeys(bad))
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(description='Compare the recovery backup in a flash dump with a firmware ZIP.')
+def run(argv):
+    p = argparse.ArgumentParser(description='Compare the recovery backup in a flash dump with a firmware ZIP.', epilog=NO_ANSWER)
     p.add_argument('dump', type=Path)
     p.add_argument('--zip', type=Path, required=True, action='append', help='the firmware ZIP last flashed; give more to learn which one the backup holds')
     try:
@@ -236,25 +249,40 @@ def main(argv=None):
         try:
             packages.append((path, *package_of(path)))
         except ValueError as e:
-            print('the ZIP %s %s' % (path.name, e))
+            say('the ZIP %s %s' % (path.name, e))
             print('RESULT: none, the backup was not judged: give the right ZIP')
             return BAD_ZIP
     got, results = load(a.dump), []
     lines, mixed = about(a.dump)
-    print('\n'.join(lines))
+    say(*lines)
     got = mixed or got
     for path, package, digest in packages:
-        print('ZIP: %s, sha256 %s' % (path.name, digest))
+        say('ZIP: %s, sha256 %s' % (path.name, digest))
         result, lines = (READ_ERROR, [got]) if isinstance(got, str) else check(*got, package)
         results.append(result)
-        print('\n'.join(lines))
+        say(*lines)
         if len(a.zip) > 1:
             print('with this ZIP: %s' % NAMES[result])
     if COMPLETE in results:
-        print('the backup holds: %s' % a.zip[results.index(COMPLETE)].name)
+        say('the backup holds: %s' % a.zip[results.index(COMPLETE)].name)
     result = results[0]                                              # the first ZIP is the one that is expected
     print('RESULT: %s' % NAMES[result])
     return result
+
+
+def guarded(run, argv, name, result):
+    """run(argv). An error that nobody thought of gives no answer about the copy: it ends like one that the copy does not show."""
+    try:
+        return run(argv)
+    except Exception as e:
+        traceback.print_exc()
+        print('an unexpected error of this tool (%s): nothing was judged' % type(e).__name__)
+        print('RESULT: %s' % name)
+        return result
+
+
+def main(argv=None):
+    return guarded(run, argv, NAMES[READ_ERROR], READ_ERROR)
 
 
 if __name__ == '__main__':

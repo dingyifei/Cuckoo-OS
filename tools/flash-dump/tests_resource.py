@@ -85,6 +85,7 @@ def main():
             said = out.getvalue()
             last = 'RESULT: none' if want == 5 else 'RESULT: ' + R.SAID[want]
             assert got == want and text in said and said.rstrip().splitlines()[-1].startswith(last), (n, got, want, text, said)
+            assert sum(x.startswith('RESULT') for x in said.splitlines()) == 1, (n, said)
         # Both areas filled: by the list alone, by the NOR word too, and with A and B swapped.
         for nor in (None, 0xffffffff, 0, 0x5a5a5a5b):                                     # every value but one means A
             expect(0, 'in use: area A (region 3)', nor=nor)
@@ -153,6 +154,13 @@ def main():
             expect(3, 'could not open', listing='TIO-DUMP-INVENTORY 1\nx /mnt/nand_resource_backup\nend\n', nor=nor)
         expect(3, 'not the one the phone received', edit=lambda m: m['segments']['7.0'].update(sha256=B), nor=0)
         expect(3, 'the NOR part has unreadable pages', lost=[(7, 3)], nor=0)
+        # An error that nobody thought of is no answer, and a label from the copy cannot add a line that looks like the result.
+        for odd in (lambda m: m['segments']['3.0'].update(offset=[0]), lambda m: m['segments']['0.0'].update(at=1e30)):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                expect(3, 'an unexpected error of this tool', edit=odd)
+            assert 'Traceback' in err.getvalue()
+        expect(0, 'firmware: x', edit=lambda m: m.update(firmware='x\nRESULT: WRONG'))
         # ZIPs that cannot be used, and wrong arguments.
         package(t / 'without.zip', old, **{R.NAME: None})
         package(t / 'other.zip', old, **{R.NAME: new})
