@@ -297,6 +297,7 @@ if selected('tmg4-host'):
         ctest('tuner-pitch',[FW/'tests/tuner_pitch_test.c',FW/'src/tuner-v1/tuner_pitch.c'],FW/'src')   # made-up strings: 2 cents, 100 ms, noise, two strings, and the readings of tests/tuner_model.py bit by bit
         ctest('tuner-page',[FW/'tests/tuner_page_test.c',FW/'src/tuner-v1/tuner_pitch.c',FW/'src/tuner-v1/tuner_session.c',FW/'src/tuner-v1/tuner_show.c'],FW/'src')   # every way the page can end gives the microphone back and wipes the sound
         ctest('tuner-view',[FW/'tests/tuner_view_test.c',FW/'src/tuner-v1/tuner_view.c',FW/'src/common-v1/tio_text.c'],FW/'src')   # the page's drawing: every state, both languages
+        ctest('tuner-font',[FW/'tests/tuner_font_test.c',FW/'src/tuner-v1/tuner_view.c',FW/'src/navigation-runtime-v1/nav_lvgl.c',FW/'src/font-v1/font_test.c',FW/'src/common-v1/tio_text.c'],FW/'src',layout_steps.base_flags())   # the page keeps its fonts at both text sizes of RayNeo's pages, and they hold its words
         run('tuner-service',['python3','-I',FW/'tests/tuner_service_host_test.py'])   # every way the page opens and ends, the knob, the panel, and that the two hooks leave every other session to stock
         run('tuner-stock',['python3','-I',FW/'tests/tuner_stock_test.py','--stock',tree_stock])   # what the two hooks rely on in the stock AP
         run('tuner-private',['python3','-I',FW/'tests/tuner_private_test.py'])   # no file, flash, log or phone message in src/tuner-v1
