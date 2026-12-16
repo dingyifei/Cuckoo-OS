@@ -410,8 +410,10 @@ test('wrappers: --host is required and is 1021 or 1021-full; --host 1021 package
  assert.doesNotMatch(gate,/host1011|TURBO_APP107|TURBO_PATCHED_APP|TURBO_APP1011|TURBO_PRODUCT|TURBO_FIRMWARE|IOS107_TEST|IOS1011_TEST|--app107|--patched-app|--app1011/);
  // One test stage: the full test.py run for the first release (C39), the release groups alone for any other; the
  // real 1.0.21 app is required there, in the node tests and in the 1.0.21 package stage. The stages run in lanes:
- // host1021 after package-test in one lane (it rebuilds build/mapkit, which package-test reads), and test once.
- assert.match(gate,/\n    lane package package-test:package_test_stage host1021:host1021_stage\n/);
+ // host1021 and host1037 after package-test in one lane (they rebuild build/mapkit, which package-test reads), and test once.
+ assert.match(gate,/\n    lane package package-test:package_test_stage host1021:host1021_stage host1037:host1037_stage\n/);
+ // A stage that is left out is always named as skipped.
+ assert.equal([...gate.matchAll(/for name in [^;]*\bhost1021\b[^;]*;/g)].length,4);for(const [line] of gate.matchAll(/for name in [^;]*\bhost1021\b[^;]*;/g))assert.match(line,/ host1021 host1037\b/);
  assert.equal(gate.match(/test:test_stage/g).length,1);assert.match(gate,/\n    lane test test:test_stage\n/);assert.doesNotMatch(gate,/release_stage|--host 1011-full/);
  for(const fn of ['test_stage','package_test_stage','host1021_stage']){const body=gate.slice(gate.indexOf(fn+'() {'),gate.indexOf('\n}\n',gate.indexOf(fn+'() {')));assert.match(body,/^[^\n]*\n  require_app1021\n/,fn);}
  assert.match(gate,/IOS1021_TEST_APP="\$TURBO_APP1021" IOS1037_TEST_APP="\$TURBO_APP1037" node --test package\.test\.mjs/);
@@ -437,6 +439,22 @@ test('gate: a release for 1037-full needs the real 1.0.37 app; other releases do
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
  const calls=gate.split('\n').filter(l=>/^\s*python3 test\.py /.test(l)&&!l.includes('--firmware-only'));assert.equal(calls.length,2);
  for(const call of calls)assert.ok(call.includes('${app1037_args[@]+"${app1037_args[@]}"}'),call);
+});
+// C40: the 1.0.37 package path in the gate, run with a stand-in for turbo-package.sh; and the groups each release gets.
+test('gate: each release made for 1037-full is built there with the wire log; a failing build fails the stage',()=>{
+ const gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8'),part=(a,b)=>{const i=gate.indexOf(a),n=gate.indexOf(b,i);assert.ok(i>=0&&n>i,a);return gate.slice(i,n);};
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gate-host1037-'));fs.mkdirSync(path.join(dir,'scripts'));
+ fs.writeFileSync(path.join(dir,'scripts/turbo-package.sh'),'echo "$TURBO_APP1037 $*"; [[ $* != *c41* ]]\n');
+ const run=(...releases)=>{fs.writeFileSync(path.join(dir,'releases.json'),JSON.stringify({releases:Object.fromEntries(releases)}));
+  return spawnSync('bash',['-c','set -euo pipefail\nREPO=$1 ED=$1 TURBO_APP1037=/app37\n'+part('releases_for_host() {','# A release for 1.0.37')+part('host1037_stage() {','source_audit_stage() {')+'\nhost1037_stage','gate',dir],{encoding:'utf8'});};
+ const r21={hosts:['1021-full']},r37={hosts:['1037-full']},line=n=>`/app37 --host 1037-full --wire-log --release ${n} --build-only gate-1037-full-${n}\n`;
+ try{
+  let r=run(['c39',r21],['c40',r37]);assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,line('c40'));
+  r=run(['c39',r21]);assert.equal(r.status,0,r.stderr);assert.match(r.stdout,/nothing to build/);
+  r=run(['c40',r37],['c41',r37],['c42',r37]);assert.notEqual(r.status,0);assert.equal(r.stdout,line('c40')+line('c41'));
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ const groups=gate.match(/\nRELEASE_GROUPS=([a-z0-9,-]+)\n/)[1].split(',');assert.equal(new Set(groups).size,groups.length);
+ for(const g of ['pins','archive','directory','flash','flash-sequence-1021','flash-sequence-1037','flash-packages','release-host','feed','feed-wirelog','feed-restart','wizard','tmg4-wizard','tmg4-wizard-1037','ios1021-full-guard','ios1021-full-edge','ios1037-full-guard','ios1037-full-edge','phone-ota-gate','firmware-export'])assert.ok(groups.includes(g),g);
 });
 // The full host's export panel model is pure and tested (DownloadOnlySafetyTests); pin the UI's call so
 // the guard row's green still needs the installed hook and a stock call seen in this launch.
@@ -698,9 +716,10 @@ test('turbo-package.sh builds the addon fresh with the requested flags before si
  assert.ok(build<wrapper.indexOf('if [[ $host == 1021 ]]; then\n  [[ -f "$TURBO_PROFILE"'));
  assert.equal([...wrapper.matchAll(/build\.sh/g)].length,1);
  // Flag sets: the default is the gate's own build, --apple-ai keeps its earlier set, --wire-log only adds TIO_WIRE_LOG=1.
- const gateFlags=gate.match(/build_stage\(\) \{\n  cd "\$ED"\n  ([^\n]*)\\\n    ([^\n]*)\\\n    ([^\n]*) bash build\.sh embedded/);assert.ok(gateFlags);
+ const gateFlags=gate.match(/build_stage\(\) \{\n  local release\n  release=\$\(first_release\)\n  cd "\$ED"\n  ([^\n]*)\\\n    ([^\n]*)\\\n    ([^\n]*) bash build\.sh embedded/);assert.ok(gateFlags);
  const flags=t=>t.trim().split(/\s+/).filter(x=>x.startsWith('TIO_')).sort();
- const want=flags(gateFlags.slice(1).join(' '));
+ const named=flags(gateFlags.slice(1).join(' '));assert.equal(named.filter(f=>f.startsWith('TIO_RELEASE=')).join(),'TIO_RELEASE="$release"'); // the first release, named
+ const want=named.filter(f=>!f.startsWith('TIO_RELEASE='));
  const defaults=wrapper.match(/else\n  build_flags=\(([^)]*)\)\nfi/);assert.ok(defaults);
  assert.deepEqual(flags(defaults[1]),want);
  const apple=wrapper.match(/if \[\[ -n "\$apple_ai_out" \]\]; then\n  build_flags=\(([^)]*)\)/);assert.ok(apple);

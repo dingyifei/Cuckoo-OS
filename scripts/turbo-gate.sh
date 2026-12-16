@@ -261,11 +261,15 @@ private_stage() {
   (cd "$backup"; shasum -a 256 -c SHA256SUMS)
   for file in PrivateBootstrap.h PrivateBootstrap.m; do cmp "$backup/$file" "$ED/$file"; done
 }
+# The checked addon is the first release's (releases.json; today C39), like the full test.py run. Every other release's addon is built by the
+# package path of its own host (host1021, host1037).
 build_stage() {
+  local release
+  release=$(first_release)
   cd "$ED"
   TIO_MAPKIT_ENABLED=1 TIO_IMAGE_RX_LAB=1 TIO_IMAGE_RX_WIDE=1 \
     TIO_DISPLAY_PHONE=1 TIO_DISPLAY_FLASH=1 TIO_OTA_FLASH_ENABLED=1 \
-    TIO_CLASSIC_BINDINGS=1 bash build.sh embedded com.rayneo.venus.pub
+    TIO_CLASSIC_BINDINGS=1 TIO_RELEASE="$release" bash build.sh embedded com.rayneo.venus.pub
   # Localization.m must be exactly what i18n/strings.jsonl generates.
   python3 -I i18n/tio_strings.py gen --check
 }
@@ -370,7 +374,7 @@ release_list() {
   [[ -n $names ]] || { echo 'releases.json lists no release' >&2; return 1; }
   printf '%s\n' "$names"
 }
-# The release the full test.py run tests (the first in releases.json; today C39, the only one) and its checked ZIP.
+# The release the full test.py run tests (the first in releases.json; today C39) and its checked ZIP.
 first_release() {
   local names
   names=$(release_list) || return 1
@@ -441,13 +445,14 @@ cache_stage() {
     cat "$GATE/cache/$half.why"
   done
 }
-# The release groups of test.py: pins, archive, directory, gate, the recorded 1.0.21 flash sequence, feed, wizard and
+# The release groups of test.py: pins, archive, directory, gate, the recorded flash sequence, feed (with and without the wire log), wizard and
 # full-host groups, compiled with the release's TIO_RELEASE define against its own ZIP and stock base.
-# flash-packages runs both packages of the release (TMG26 and stock 1.0.6.11) through the gate.
-RELEASE_GROUPS=pins,archive,directory,flash,flash-sequence-1021,flash-sequence-1037,flash-packages,release-host,feed,feed-restart,wizard,tmg4-wizard,tmg4-wizard-1037,ios1021-full-guard,ios1021-full-edge,ios1037-full-guard,ios1037-full-edge,phone-ota-gate,firmware-export
+# flash-packages runs both packages of the release (TMG26 and stock 1.0.6.11) through the gate. test.py gives a stock-only release (C40) its
+# own form of these groups and skips, with the reason, what needs a TMG build or the 1.0.21 host; the release's entry decides that.
+RELEASE_GROUPS=pins,archive,directory,flash,flash-sequence-1021,flash-sequence-1037,flash-packages,release-host,feed,feed-wirelog,feed-restart,wizard,tmg4-wizard,tmg4-wizard-1037,ios1021-full-guard,ios1021-full-edge,ios1037-full-guard,ios1037-full-edge,phone-ota-gate,firmware-export
 # One full test.py run for the first release (it includes every release group and the real 1.0.21 app's groups), then
-# the release groups alone for each other release, so no group runs twice for the same release. With one release
-# (C39) that is the full run only. test.py skips the layout steps fw-layout passed (--layout-steps-done) and reads the
+# the release groups alone for each other release, so no group runs twice for the same release: the full
+# run is C39's, and C40 gets the release groups. test.py skips the layout steps fw-layout passed (--layout-steps-done) and reads the
 # tree build of fw-tree-pin (--tree-build).
 test_stage() {
   require_app1021
@@ -483,11 +488,13 @@ test_stage() {
 # The node tests, with the release ZIP and the real 1.0.21 app for the tests that read them.
 package_test_stage() {
   require_app1021
-  local zip stock
+  local zip stock stock1722= name names
   zip=$(first_release_zip)
   stock=$(stock_package_zip "$(first_release)")
+  names=$(releases_for_host 1037-full)
+  for name in $names; do stock1722=$(python3 -I "$PINS" --resolve "$name" --inputs "$TURBO_INPUTS"); done
   cd "$ED"
-  TIO_TEST_RELEASE_ZIP="$zip" TIO_TEST_STOCK_ZIP="$stock" IOS1021_TEST_APP="$TURBO_APP1021" IOS1037_TEST_APP="$TURBO_APP1037" node --test package.test.mjs apple-ai/package-resources.test.mjs local-translation/package-resources.test.mjs
+  TIO_TEST_STOCK1722_ZIP="$stock1722" TIO_TEST_RELEASE_ZIP="$zip" TIO_TEST_STOCK_ZIP="$stock" IOS1021_TEST_APP="$TURBO_APP1021" IOS1037_TEST_APP="$TURBO_APP1037" node --test package.test.mjs apple-ai/package-resources.test.mjs local-translation/package-resources.test.mjs
 }
 # The package path of both 1.0.21/1 hosts up to signing (--build-only): download-only (C19), and full for every
 # release built for 1021-full. The real app's test groups run in test_stage and package_test_stage.
@@ -499,6 +506,16 @@ host1021_stage() {
   [[ -n $names ]] || { echo 'host1021: no release in releases.json is built for 1021-full' >&2; return 1; }
   for name in $names; do
     bash "$REPO/scripts/turbo-package.sh" --host 1021-full --release "$name" --build-only "gate-1021-full-$name"
+  done
+}
+# The package path of the full 1.0.37 host up to signing (--build-only), for every release made for 1037-full (C40), with the wire log it
+# needs. Nothing to build when no release is made for that host.
+host1037_stage() {
+  local name names
+  names=$(releases_for_host 1037-full)
+  [[ -n $names ]] || { echo 'no release in releases.json is made for 1037-full: nothing to build'; return 0; }
+  for name in $names; do
+    TURBO_APP1037="$TURBO_APP1037" bash "$REPO/scripts/turbo-package.sh" --host 1037-full --wire-log --release "$name" --build-only "gate-1037-full-$name"
   done
 }
 source_audit_stage() {
@@ -621,7 +638,7 @@ if [[ $firmware_only == 1 ]]; then
   lanes_wait
   printf 'toolchain image: %s\n' "$(report_field toolchainImage)"
   printf 'fw-reproduce image: %s\n' "$(report_field fwReproduceImage)"
-  for name in private build symbols pins test package-test host1021 preview; do report skip "$name" '--firmware-only'; done
+  for name in private build symbols pins test package-test host1021 host1037 preview; do report skip "$name" '--firmware-only'; done
   report skip fw-tree-pin '--firmware-only (no release ZIP; fw-build made the plain build)'
   active=finish
   report finish PASS "$started" 0 ''
@@ -643,12 +660,12 @@ cache_firmware=
 cache_phone=
 if [[ $only_build == 1 ]]; then
   stage fw-layout fw_layout_stage
-  for name in toolchain cache fw-tree-pin test package-test host1021 source-audit preview; do report skip "$name" '--only-build'; done
+  for name in toolchain cache fw-tree-pin test package-test host1021 host1037 source-audit preview; do report skip "$name" '--only-build'; done
 elif [[ $skip_tests == 1 ]]; then
   active=lanes
   lane layout fw-layout:fw_layout_stage
   report skip toolchain '--skip-tests (no stage left that compiles firmware)'
-  for name in cache fw-tree-pin test package-test host1021; do report skip "$name" '--skip-tests'; done
+  for name in cache fw-tree-pin test package-test host1021 host1037; do report skip "$name" '--skip-tests'; done
   lane audit source-audit:source_audit_stage
   if [[ $preview == 1 ]]; then lane preview preview:preview_stage; else report skip preview 'not requested'; fi
   lanes_wait
@@ -664,7 +681,7 @@ else
   report set cacheFirmware "$cache_firmware"
   report set cachePhone "$cache_phone"
   # Lanes: the layout steps | the tree build (fw-tree-pin; at release, fw-build first and fw-audit after) |
-  # package-test, then host1021 (it rebuilds build/mapkit, which package-test reads) | the source audit | at release,
+  # package-test, then host1021 and host1037 (they rebuild build/mapkit, which package-test reads) | the source audit | at release,
   # fw-rebase and fw-reproduce | the previews. test starts once the layout steps and fw-tree-pin passed (it skips the
   # steps fw-layout ran and reads that build). A half the cache skips leaves out its stages and its test.py groups.
   active=lanes
@@ -679,9 +696,9 @@ else
     for name in fw-layout fw-tree-pin; do report skip "$name" "$cache_firmware"; done
   fi
   if [[ $run_phone == run ]]; then
-    lane package package-test:package_test_stage host1021:host1021_stage
+    lane package package-test:package_test_stage host1021:host1021_stage host1037:host1037_stage
   else
-    for name in package-test host1021; do report skip "$name" "$cache_phone"; done
+    for name in package-test host1021 host1037; do report skip "$name" "$cache_phone"; done
   fi
   lane audit source-audit:source_audit_stage
   if [[ $level == release ]]; then

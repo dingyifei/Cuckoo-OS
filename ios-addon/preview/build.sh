@@ -3,6 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 started=$SECONDS
 output=build/preview/TurboPreview.app
+# The release whose pins the preview carries: TIO_RELEASE=cN, or the first in releases.json (today C39). C40's pages need TIO_RELEASE=c40.
+release=${TIO_RELEASE:-$(python3 -I -c 'import json;print(next(iter(json.load(open("releases.json"))["releases"])))')}
+[[ $release =~ ^c[0-9]+$ ]] && python3 -I -c 'import json,sys;sys.exit(sys.argv[1] not in json.load(open("releases.json"))["releases"])' "$release" || { echo "PREVIEW BUILD FAIL: unknown release $release" >&2; exit 1; }
 mkdir -p "$output"
 
 # Remove only the AMap branch before deriving every product input.
@@ -38,6 +41,7 @@ cmd=(xcrun --sdk iphonesimulator clang
   -DTIO_DISPLAY_PHONE=1 -DTIO_DISPLAY_DIAGNOSTICS=1 -DTIO_NATIVE_NAV=1
   -DTIO_DISPLAY_FLASH=1 -DTIO_OTA_FLASH_ENABLED=1 -DTIO_OTA_FEED_ARMING_ENABLED=1
   '-DTIO_TARGET_BUNDLE_ID="com.rayneo.venus.pub"'
+  "-DTIO_RELEASE_$(printf '%s' "$release" | tr '[:lower:]' '[:upper:]')=1"
   -I. "-I$sdk/usr/include/libxml2"
   "${sources[@]}" preview/Main.m preview/PreviewFixtures.m preview/FlashCopyFixtures.m
   "${frameworks[@]}" -lz -lsqlite3 -lxml2
@@ -78,4 +82,4 @@ if ! "${swift_cmd[@]}" > build/preview/swift.log 2>&1; then
 fi
 codesign --force --sign - "$frameworks_dir/TurboAppleAI.dylib"
 codesign --force --sign - "$output"
-printf 'PREVIEW BUILD PASS: %s (%s seconds)\n' "$output" "$((SECONDS-started))"
+printf 'PREVIEW BUILD PASS: %s, release %s (%s seconds)\n' "$output" "$release" "$((SECONDS-started))"
