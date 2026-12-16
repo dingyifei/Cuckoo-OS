@@ -48,6 +48,56 @@ static BOOL Tmg8Accepts(NSData *wire){
  if(memcmp(p,"TMG2",4)||p[4]!=1||p[5]>1||p[7]>1||Le(p+24)||!Le(p+8)||!Le(p+20)||Le(p+28)!=tml_crc(p,28))return NO;
  return p[5]==TML_QUERY?(!p[6]&&!Le(p+12)&&!Le(p+16)&&!p[7]):((p[6]>=1&&p[6]<=3)&&Le(p+12)&&p[7]==(p[6]==1?1u:0u));
 }
+/* As Event, from glasses that store the fast-turn level `fast` (1 + the level). */
+static NSDictionary *FastEvent(TMLCommand q,unsigned rows,unsigned result,uint32_t token,uint8_t fast,NSString *peer){
+ TMLState state={.token=token,.stored={.rows=rows,.generation=1,.fast=fast}};uint8_t raw[32],wire[74];tml_reply(raw,&state,&q,result);tml_carrier(wire,raw,true);
+ return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":peer,@"payload":[NSData dataWithBytes:wire length:74]}};
+}
+/* Fast knob turns: older glasses never get the new peer byte, the others are asked for the level, and a level counts only once they confirmed it. */
+static void FastTurns(void){@autoreleasepool{
+ __block uint32_t caps=TD_CAPS_TMG9;__block NSString *peer=@"glasses-f";__block double now=400;__block NSMutableArray<NSData *> *wires=[NSMutableArray new];__block unsigned finished=0;__block TMLCommand q;
+ TIOMenuLayoutLink *link=[[TIOMenuLayoutLink alloc]initWithPeer:^{return peer;} allowed:^{return YES;} clock:^{return now;} caps:^uint32_t{return caps;} send:^BOOL(NSData *p){[wires addObject:p];return YES;}];
+ void(^done)(void)=^{finished++;};
+ void(^last)(void)=^{uint8_t raw[32];assert(wires.count&&tml_uncarrier(wires.lastObject.bytes,wires.lastObject.length,raw,false)&&tml_decode(raw,32,&q));};
+ /* Glasses without the bit: refused before anything is sent, with and without a ready token, and a query keeps its old form. */
+ assert(!link.glassesReportFastTurnCaps&&link.fastTurns==-1);
+ [link chooseFastTurns:TML_FAST_STRONG done:done];assert(finished==1&&!wires.count&&!link.busy&&link.note.length);
+ [link query:done];last();assert(q.op==TML_QUERY&&q.caps==0&&Tmg7Accepts(wires.lastObject));[link consume:Event(q,2,0,110,peer)];assert(link.ready&&link.fastTurns==-1);
+ [link chooseFastTurns:TML_FAST_STRONG done:done];assert(finished==3&&wires.count==1&&link.ready);
+ /* Glasses with the bit: the query asks for the level. */
+ assert(!link.fastTurnsUnread);
+ /* The bit arrives after that reply, as on a first visit to the page: the level is still unknown, and the link says one more query is due. */
+ caps|=TD_CAP_KNOB_FAST;[wires removeAllObjects];assert(link.glassesReportFastTurnCaps&&link.fastTurns==-1&&link.fastTurnsUnread);
+ [link query:done];assert(!link.fastTurnsUnread);last();assert(q.op==TML_QUERY&&q.caps==TML_PEER_FAST&&!q.fast&&!q.detent);
+ [link consume:FastEvent(q,2,0,111,TML_FAST_NORMAL+1,peer)];assert(link.ready&&link.rows==2&&link.fastTurns==TML_FAST_NORMAL&&!link.fastTurnsUnread);
+ /* Each level is a SET of its own with the confirmed layout; until the reply the confirmed level stays the old one. */
+ static const NSUInteger levels[]={TML_FAST_STRONG,TML_FAST_OFF,TML_FAST_NORMAL};NSInteger before=TML_FAST_NORMAL;
+ for(unsigned i=0;i<3;i++){
+  [link chooseFastTurns:levels[i] done:done];last();
+  if(i){assert(q.op==TML_QUERY&&q.caps==TML_PEER_FAST);[link consume:FastEvent(q,2,0,112+i,(uint8_t)(before+1),peer)];last();}
+  assert(q.op==TML_SET&&q.caps==TML_PEER_FAST&&q.rows==2&&q.fast==levels[i]+1&&!q.detent&&link.fastTurns==before);
+  [link consume:FastEvent(q,2,0,0,q.fast,peer)];assert(!link.busy&&link.rows==2&&link.fastTurns==(NSInteger)levels[i]);before=(NSInteger)levels[i];
+ }
+ /* Every other SET keeps its older form, and its reply, which names no level, leaves the known one. */
+ [link query:done];last();[link consume:FastEvent(q,2,0,120,TML_FAST_STRONG+1,peer)];
+ [link choose:3 done:done];last();assert(q.op==TML_SET&&q.caps==0&&!q.fast&&Tmg7Accepts(wires.lastObject));[link consume:FastEvent(q,3,0,0,TML_FAST_STRONG+1,peer)];assert(link.rows==3&&link.fastTurns==TML_FAST_STRONG);
+ [link query:done];last();[link consume:FastEvent(q,3,0,121,TML_FAST_STRONG+1,peer)];
+ [link chooseDetent:450 done:done];last();assert(q.caps==TML_PEER_TMG9&&q.detent==450&&!q.fast);[link consume:FastEvent(q,3,0,0,TML_FAST_STRONG+1,peer)];assert(link.rows==3&&link.fastTurns==TML_FAST_STRONG);
+ /* A level out of range is refused, sending nothing. */
+ NSUInteger sent=wires.count;unsigned calls=finished;[link chooseFastTurns:TML_FAST_LEVELS done:done];[link chooseFastTurns:NSUIntegerMax done:done];assert(wires.count==sent&&finished==calls+2&&!link.busy);
+ /* A reply that should name the level and does not, or names one unasked, confirms nothing. */
+ [link query:done];last();TMLCommand plain=q;plain.caps=0;[link consume:FastEvent(plain,3,0,122,TML_FAST_STRONG+1,peer)];assert(!link.busy&&!link.ready&&!link.rows);
+ [link query:done];last();[link consume:FastEvent(q,3,0,123,TML_FAST_STRONG+1,peer)];
+ [link choose:2 done:done];last();TMLCommand named=q;named.caps=TML_PEER_FAST;[link consume:FastEvent(named,2,0,0,TML_FAST_STRONG+1,peer)];assert(!link.busy&&!link.rows);
+ /* The glasses could not store it: nothing is confirmed, and the level known before stays. */
+ [link query:done];last();[link consume:FastEvent(q,2,0,124,TML_FAST_NORMAL+1,peer)];
+ [link chooseFastTurns:TML_FAST_OFF done:done];last();[link consume:FastEvent(q,2,TML_STORAGE,0,TML_FAST_NORMAL+1,peer)];assert(!link.busy&&!link.rows&&link.fastTurns==TML_FAST_NORMAL);
+ /* The bit goes away while the layout is read: the queued write is dropped. */
+ [wires removeAllObjects];[link chooseFastTurns:TML_FAST_OFF done:done];last();assert(q.op==TML_QUERY);caps=TD_CAPS_TMG9;[link consume:FastEvent(q,2,0,125,TML_FAST_NORMAL+1,peer)];assert(!link.busy&&wires.count==1);
+ /* Other glasses: the level of the ones before is not theirs. */
+ caps|=TD_CAP_KNOB_FAST;peer=@"glasses-g";assert(link.fastTurns==-1);
+ [link query:done];last();assert(link.fastTurns==-1);[link consume:FastEvent(q,3,0,126,TML_FAST_OFF+1,peer)];assert(link.fastTurns==TML_FAST_OFF);
+}}
 static void Detent(void){@autoreleasepool{
  __block uint32_t caps=TD_CAPS_TMG8;__block NSString *peer=@"glasses-9";__block double now=300;__block NSMutableArray<NSData *> *wires=[NSMutableArray new];__block unsigned finished=0;__block TMLCommand q;
  TIOMenuLayoutLink *link=[[TIOMenuLayoutLink alloc]initWithPeer:^{return peer;} allowed:^{return YES;} clock:^{return now;} caps:^uint32_t{return caps;} send:^BOOL(NSData *p){[wires addObject:p];return YES;}];
@@ -243,6 +293,7 @@ int main(void){@autoreleasepool{
  assert(!link.busy&&!link.ready&&!link.rows&&sends==count);
  Carousel();
  Detent();
+ FastTurns();
  Knob();
  Presence();
  puts("MenuLayout phone PASS: query-before-write, exact peer/request/op, ACK-not-submission, no queued writes, expiry, OTA/background cancel, timeout and no retry; an interruption does not end a read, a real background does and the page reads again after it");

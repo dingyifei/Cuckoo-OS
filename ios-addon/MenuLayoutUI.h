@@ -8,7 +8,9 @@ UIViewController *TIOTileEditorController(void);
 /* The page with canned glasses. fixture: @"tmg8" (TMG8 glasses, carousel stored), @"tmg7" (older glasses, three rows), @"layout-failed" (TMG8 glasses
  * refuse the 2-row layout), @"layout-unread" (nothing reaches the glasses), or a wheel step fixture: @"knob-tmg9" (TMG9 glasses, D = 400),
  * @"knob-tmg9-confirmed" (450 saved and read back), @"knob-tmg9-failed" (the glasses refuse the 450), @"knob-tmg9-sending" (450 sent, no answer yet),
- * @"knob-tmg9-left" (450 tapped, the page left before the tap settled and opened again), @"knob-tmg8" (TMG8 glasses, fixed at 300). */
+ * @"knob-tmg9-left" (450 tapped, the page left before the tap settled and opened again), @"knob-tmg8" (TMG8 glasses, fixed at 300), or a fast
+ * turns fixture: @"knob-fast" (Normal read from the glasses), @"knob-fast-saved" (Strong chosen and stored) or @"knob-fast-late" (the first read
+ * is not sent, the second one is answered). */
 UIViewController *TIOMenuLayoutPreviewController(NSString *fixture);
 /* Tile order with canned glasses. fixture: @"" (an order read), @"unread" (the first read fails, then Save is tapped), @"leave" (an edit,
  * then Back) or @"restore" (Restore tapped). */
