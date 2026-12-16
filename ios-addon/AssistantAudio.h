@@ -25,7 +25,7 @@ typedef NS_ENUM(NSInteger, TIOAssistantSpeech) {
     TIOAssistantSpeechUnmanaged = 0, // the setting is off, a call is active, the volume keys are on or the session is
                                      // someone else's: the caller activates the session as before
     TIOAssistantSpeechNoAudio,       // Playback set, but routeOK said no or activation failed: nothing plays (1.0.37:
-                                     // the session is put back as it was, unless an answer has it)
+                                     // the session is put back as it was 3 s later, unless an answer has it)
     TIOAssistantSpeechManaged,       // Playback set and active; call TIOAssistantAudioSpeechEnd when speech ends
 };
 // Sets Playback with no options, then asks routeOK (the route is read after the category is set), then activates.

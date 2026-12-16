@@ -123,7 +123,8 @@ NSString *TIONavTurnText(NSInteger icon);
 // running, a trip whose glasses session is not running gets it restarted, at most three times per return (at once, then
 // 3 s and 5 s after the attempt before), never while the app is not active, the captions hold the glasses or a start
 // would be refused, and never after the glasses answered that the session is gone (NO_SESSION or STALE: their page may
-// have been closed on purpose) until the user reconnects. A trip end closes the window.
+// have been closed on purpose) until the user reconnects. A trip end closes the window. With two pairs: RayNeo turning to one that isn't asked
+// yet forgets that answer, so a return to the first pair may start the route there again.
 // Glasses that Cuckoo OS hasn't asked yet get nothing: a start, a lost session, the gate closing after one and -reconnect then leave the hub's question for the page.
 @property(nonatomic,readonly) NSUInteger reconnectAttempts;   // automatic attempts since the app last came to the front
 - (void)openAppleMapsAfterGlasses;   // after a live start: hand off to Apple Maps once the glasses session has had its try

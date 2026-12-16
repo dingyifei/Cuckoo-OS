@@ -291,10 +291,13 @@ TIOAssistantSpeech TIOAssistantAudioSpeechBegin(BOOL (^routeOK)(void)) {
     BOOL took=!OursShape(Snapshot(session));
     if(took&&!SetOurs(session,&categoryError)){
         Note(@"speech.unmanaged",@{@"categoryError":@(categoryError.code)});return TIOAssistantSpeechUnmanaged;}
-    // Nothing will play and no release comes: on 1.0.37 the session gets back what it had (our shape stops the volume keys).
+    // Nothing will play and no release comes: on 1.0.37 the session gets back what it had (our shape stops the volume keys). Not at once:
+    // headphones may show up as a route only a moment later, and the next piece of the answer then finds our shape already set and is spoken.
     TIOAssistantSpeech (^noAudio)(void)=^TIOAssistantSpeech{
-        if(KeysGiveUp()&&TIOAAPutsBack(took,Turn.owned,Uptime()-atomic_load(&LastPlayerEvent),Snapshot(session)))
-            [session setCategory:category mode:mode options:options error:nil];
+        if(took&&KeysGiveUp())dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+            if(TIOAAPutsBack(took,Turn.owned,Uptime()-atomic_load(&LastPlayerEvent),Snapshot(session)))
+                [session setCategory:category mode:mode options:options error:nil];
+        });
         return TIOAssistantSpeechNoAudio;
     };
     // The route is read after the category is set, before anything is activated.
