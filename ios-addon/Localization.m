@@ -1589,7 +1589,7 @@ static const TIOStringRow Rows[]={
     {"ota.title","Glasses firmware","眼镜固件"},
     {"ota.unavailable","Firmware install isn't in this build.","此安装包不含固件安装功能。"},
     {"ota.version.already","These glasses already run %@. There is nothing to install.","眼镜已运行 %@，无需安装。"},
-    {"ota.version.changed","The glasses now report something else about their firmware, so the authorization ended. Nothing was installed. Read the version again with Fix in the row above before you go on.","眼镜报告的固件信息已变化，授权已失效，未安装任何内容。请先点上方版本一行的“处理”重新读取版本，再继续。"},
+    {"ota.version.changed","The glasses now report something else about their firmware, so the authorization ended. Nothing was installed. Check the rows above, and authorize again only when each one is done.","眼镜报告的固件信息已变化，授权已失效，未安装任何内容。请检查上方各行，全部完成后再重新授权。"},
     {"ota.version.dropped","The connection to the glasses changed, so the authorization ended. Nothing was installed this time. Keep the glasses near the phone and wait one minute. Then read the version again with Fix in the row above, and authorize again.","与眼镜的连接已变化，授权已失效，本次未安装任何内容。请将眼镜放在手机旁，等待一分钟，再点上方版本一行的“处理”重新读取版本，然后重新授权。"},
     {"ota.version.recheck","Open the RayNeo app firmware page first so the glasses report their version. A readback of %@ with the last update confirmed is required.","请先打开官方固件页，让眼镜报告版本；需要读到 %@ 且上次更新已确认。"},
     {"ota.version.stale","Read it on the RayNeo firmware page","请在官方固件页读取"},

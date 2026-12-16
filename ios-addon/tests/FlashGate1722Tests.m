@@ -21,7 +21,8 @@ NSDictionary *TMG4HostInfo(void){return Host;}
 NSDictionary *TMG4Prefs(void){return Prefs;}
 BOOL TDPPhonePauseForOTA(void){return YES;}
 const struct mach_header *TMG4MainImage(void){return Image;}
-NSDictionary *TIOExperimentalOTAFeedStatus(void){return @{@"bootstrapEligible":@YES,@"running":@YES,@"healthPassed":@YES,@"foreignRequests":@0};}
+static NSUInteger FeedLooks;static void (^AtStops)(void);   // runs once, at the second look at the feed: Authorize has noted the version and the connection by then
+NSDictionary *TIOExperimentalOTAFeedStatus(void){if(AtStops&&++FeedLooks==2){void (^b)(void)=AtStops;AtStops=nil;b();}return @{@"bootstrapEligible":@YES,@"running":@YES,@"healthPassed":@YES,@"foreignRequests":@0};}
 static NSString *const Old=@"Strix OS 1.0.6.11",*const New=@"Strix OS 1.0.7.22",*const Peer=@"fixture-peer";
 NSArray *TMG4TestPackages(NSArray *real){
     assert(real.count==1&&[real[0][@"kind"] isEqual:@"STOCK"]&&[real[0][@"otaVersion"] isEqual:New]);
@@ -73,7 +74,9 @@ int main(int argc,char **argv){@autoreleasepool{
         for(dispatch_block_t other in others){
             Version(New);assert(Authorize(NULL)&&Stage()==1);other();Ended(@"ota.version.changed");
             Version(New);AtNow=other;assert(!Authorize(&why)&&!AtNow&&[why isEqual:TIOText(@"ota.version.changed")]);Ended(@"ota.version.changed");
+            Version(New);FeedLooks=0;AtStops=other;assert(!Authorize(&why)&&!AtStops&&[why isEqual:TIOText(@"ota.version.changed")]);Ended(@"ota.version.changed");   // a moment earlier
         }
+        // Not covered: a start in the moment between the files and Authorize's second look (StartOnOtherGround); nothing here runs in between.
         // 5. A start that was checked before the authorization, or under an earlier one, doesn't go out under this one.
         Version(New);assert(Stage()==0);AtNow=^{assert(Authorize(NULL)&&Stage()==1);};assert(!Start()&&!AtNow&&Stage()==1);
         AtNow=^{assert(TIOOTAFlashCancel()&&Authorize(NULL)&&Stage()==1);};assert(!Start()&&!AtNow&&Stage()==1);assert(TIOOTAFlashCancel()&&Asked==asked);

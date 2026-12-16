@@ -461,7 +461,8 @@ static BOOL Business9Call(id call){
     NSString *method=Get(call,@"method");NSDictionary *args=Get(call,@"arguments");NSUInteger business=0;
     return [method isKindOfClass:NSString.class]&&[@"rayneonet_sendMessage" isEqualToString:method]&&[args isKindOfClass:NSDictionary.class]&&Business(args[@"businessId"],&business)&&business==9;
 }
-// A disconnect, unbind or unpair call forgets the version read and revokes a stage 1 grant.
+// A disconnect, unbind or unpair call forgets the version read and revokes a stage 1 grant. RayNeo AI did it on purpose, so it isn't counted as
+// a dropped connection (EndGrant).
 static void ObserveDisconnect(id method){
     if(![method isKindOfClass:NSString.class])return;
     if([[method lowercaseString] containsString:@"disconnect"]||[[method lowercaseString] containsString:@"unbind"]||[[method lowercaseString] containsString:@"unpair"]){@synchronized(NSProcessInfo.processInfo){ObservedDevice=nil;ObservedVersion=nil;ReportedVersion=nil;}BOOL asked;@synchronized(NSProcessInfo.processInfo){asked=GrantAsked;}[Current() revokeBeforeStart:TIOText(asked?@"ota.installer.dropped":@"ota.version.dropped") kind:asked?@"dropped":@"version"];}
