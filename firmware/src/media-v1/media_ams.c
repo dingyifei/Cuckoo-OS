@@ -197,9 +197,10 @@ void tma_on_disconnect(TMAState *t, const TMAStock *s, void *conn) {
  * word (DEVICE-RESULT-1 §1-§3: the SAL posts the completion before the results). So:
  * - the AMS result itself ends our search: with status 0, start != 0 and end >= start we go on to SUBSCRIBE at once;
  * - the one completion before it is ours and is claimed (counted), while ANCS's byte +5 is 0 (ANCS then ignores every
- *   discover event, so nothing it acts on is taken). With +5 == 1 it is ambiguous: passed, and tma_after's busy rule
- *   stops AMS on this link. A non-zero status fails the search at once, on this link only (stop_link). Test for
- *   non-zero, never for one code: 1.0.7.22 maps APC1's status in the AP (0x10944470), so "not found" (APC1's 0x0a) is 1;
+ *   discover event, so nothing it acts on is taken). With +5 == 1 and status 0 it is passed, and tma_after's busy rule
+ *   stops AMS on this link. A non-zero status fails the search at once, on this link only (stop_link), and is claimed
+ *   whatever +5 and the phase are, because a busy ANCS would act on it. Test for non-zero, never for one code: 1.0.7.22
+ *   maps APC1's status in the AP (0x10944470), so "not found" (APC1's 0x0a) is 1;
  * - no completion after our result is ever claimed: it belongs to ANCS (a Service Changed rediscovery), which would
  *   otherwise wait for it until the link drops. */
 static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, const uint8_t *uuid, uint16_t start, uint16_t end) {
@@ -216,17 +217,20 @@ static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
     settle(t, s);
     return TMA_CLAIM;
   }
-  /* The first busy pass while our completion is still owed is counted before the phase test: in the realistic Service
-   * Changed order ANCS's notify has already stopped AMS (STOPPED) when our completion arrives. By FIFO that first one is
-   * ours; if it were ANCS's, the count is one too many, the safe side for a warning. Behaviour is unchanged: passed. */
-  if (busy == 1 && t->search_issued && !t->result_seen && !t->pre_seen && !t->pre_passed) { t->pre_passed = 1; t->cnt.pre_busy++; }
-  if (t->phase != TMA_SEARCH || t->result_seen || t->pre_seen) return TMA_PASS;
-  /* busy is read in this callback, the one that decides; ANCS cannot change +5 before its own check in the same call. Passed
-   * while busy, a non-zero status would set ANCS's dev+6 latch (CHECK-DEVICE-RESULT-1, addendum) and end its discovery on this link: counted apart
-   * so a counter read shows it. pre_seen is not set: the event was not ours to take. This is the accepted residual: our own
-   * completion reaches a busy ANCS only if Service Changed starts between our search and its completion (+5 goes to 1 and
-   * tma_after stops AMS before the completion is dispatched); it is counted in cnt.pre_busy above. */
-  if (busy != 0) return TMA_PASS;
+  /* Our search's completion is still to come. Searches finish in the order they were asked for and ours goes out with +5 at 0,
+   * so the first completion after it is ours, also when a Service Changed has started ANCS's search (+5 at 1) and stopped
+   * AMS (STOPPED) in between: the realistic order. */
+  const bool owed = t->search_issued && !t->result_seen && !t->pre_seen && !t->pre_passed;
+  /* Failed: claimed in every phase. Passed to a busy ANCS it would set dev+6 (1.0.7.22: 0x106ae232), and ANCS would ignore its
+   * own answers (0x106ae1de) until its 5 s timer starts its search again (0x106ae6a6). Were it ANCS's own after all, claiming
+   * it costs the same: the timer starts the same retry whether dev+6 is set or not (0x106ae5dc..0x106ae6a6).
+   * Status 0: a busy ANCS then goes on only if its own range is there already, else it keeps waiting (0x106ae244..0x106ae2fa),
+   * so it is passed as before and counted once in cnt.pre_busy. busy is read in this callback, the one that decides; ANCS cannot
+   * change +5 before its own check in the same call. */
+  if (!owed || !status) {
+    if (owed && busy == 1) { t->pre_passed = 1; t->cnt.pre_busy++; }
+    if (t->phase != TMA_SEARCH || t->result_seen || t->pre_seen || busy != 0) return TMA_PASS;
+  }
   /* Claiming it leaves nothing of ours in flight below the AP: APC1 sends one search_cmpl event per search, carrying the whole
    * array, only after the procedure has ended (the cache answer or discover_end, which sets the link's state 2), and the AP
    * posts this completion from that one event. A status-0 completion with no result after it is that event with no AMS

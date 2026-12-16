@@ -49,7 +49,7 @@ typedef struct {
   uint8_t phase, ours;                 /* ours: words still swapped to wrappers (TMA_W_*) */
   uint8_t evidence, result_seen, search_issued, ancs_was_busy, stopped_flag;
   uint8_t pre_seen;                    /* our search's completion (it comes before the AMS result) was claimed */
-  uint8_t pre_passed;                  /* ... or was passed because ANCS was busy (counted once in cnt.pre_busy) */
+  uint8_t pre_passed;                  /* ... or was passed, with status 0, because ANCS was busy (counted once in cnt.pre_busy) */
   uint8_t pending;                     /* TMA_W_SUBSCRIBE or TMA_W_WRITE while our operation's completion is due; a stop keeps it */
   /* P4-resume (DESIGN-v2.2.md): a Service Changed pause keeps the EU and resumes with the two attribute writes on the same link.
    * Per link, reset at disconnect: the phase the pause stopped (0: not paused, or stopped until the link drops), resumes since the last
@@ -66,7 +66,7 @@ typedef struct {
     uint32_t adoptions, evidence, start_fires, start_blocked, searches, discover_fails, ams_results, pre_completions, ams_absent;
     uint32_t ready, stops, notifies, notify_dropped, ignored, applied;
     uint32_t result_ms, search_passed;  /* the accepted AMS result's tick; discover events passed while SEARCH */
-    uint32_t pre_busy;                   /* our leading completion passed because ANCS's +5 was 1 (SEARCH or after the busy stop) */
+    uint32_t pre_busy;                   /* our leading status-0 completion passed because ANCS's +5 was 1 (SEARCH or after the busy stop) */
     uint32_t subscribe_ms, subscribe_done_ms, track_done_ms, player_done_ms;   /* the last link's step ticks (0: not yet) */
     uint8_t evidence_kind, blocked_bits, find_status, subscribe_call, subscribe_status, eu_found;
     uint8_t track_call, track_status, player_call, player_status, fail_site, fail_phase, fail_status;

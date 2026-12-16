@@ -203,6 +203,18 @@ int main(void) {
   assert(st.cnt.pre_busy == 1 && st.pre_passed);   /* the leak is counted although AMS was already STOPPED (the realistic order) */
   busy = 1; push(disc_done(A, false)); run(); busy = 0; oracle(true); assert(leaks == 1 && st.cnt.pre_busy == 1);   /* ANCS's own next completion: not counted again */
 
+  // S2b: the same order, and our search failed. The completion is claimed although ANCS is busy and AMS already stopped: ANCS
+  // would take it for its own and ignore its real answers for up to 5 s. Only that one: ANCS's own failed completion, next in
+  // line, passes. Then the next link works.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "x", 1, false)); run();
+  ams_present = false; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
+  busy = 1; push(note(A, SC, "sc", 2, false)); run(); assert(st.phase == TMA_STOPPED && st.cnt.stops == 1);
+  push(disc_done_status(A, 1, true)); run(); oracle(false);
+  assert(st.cnt.pre_completions == 1 && st.cnt.pre_status == 1 && st.cnt.ams_absent == 1 && !st.cnt.pre_busy && st.phase == TMA_STOPPED && !st.disabled);
+  { unsigned n = nlog; push(disc_done_status(A, 1, false)); push(disc_result(A, u1801, 1, 9, false)); run(); busy = 0; oracle(false);
+    assert(nlog == n + 2 && st.cnt.pre_completions == 1); }
+  only_this_link(); oracle(false);
+
   // S3: ANCS re-subscribe crossing our subscribe; S4: ANCS Control Point write with status 3 while ours is pending.
   reset(); tma_install(&st, publish, NULL); ancs_connect(A);
   push(sub_done(A, ANCS_NS, 0, false)); push(wr_done(A, ANCS_CP, 3, false)); run(); oracle(false); assert(st.phase == TMA_READY);
@@ -381,19 +393,19 @@ int main(void) {
   assert(st.phase == TMA_READY && !st.cnt.pre_completions);
   busy = 1; push(note(A, SC, "sc", 2, false)); push(disc_done(A, false)); run(); busy = 0; oracle(false);   /* after our result: ANCS's own */
   assert(st.phase == TMA_STOPPED && !st.cnt.pre_busy);
-  // D3: the leading completion while ANCS's +5 is 1: passed (ambiguous), and AMS stops on this link (busy rule).
+  // D3: the leading completion with status 0 while ANCS's +5 is 1: passed, and AMS stops on this link (busy rule).
   reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
   busy = 1; push(disc_done(A, true)); run(); busy = 0; oracle(true);
   assert(leaks == 1 && st.phase == TMA_STOPPED && !st.cnt.pre_completions && st.cnt.stops == 1 && st.cnt.search_passed == 1);
   assert(st.cnt.pre_busy == 1 && !st.pre_seen && !st.cnt.fail_site);   /* recorded apart: a device read shows it */
   push(disc_result(A, tma_ams_uuid, AMS_START, AMS_END, true)); run(); oracle(true); assert(leaks == 1 && st.phase == TMA_STOPPED);   /* late result absorbed */
-  // The same with status 0x85: still passed (ambiguous: it could be ANCS's own), counted as passed while busy, and not a
-  // search failure of ours: AMS stops by the busy rule, the failure site stays empty.
+  // The same with status 0x85: claimed, not counted as passed, and AMS stops on this link because the search failed.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
-  busy = 1; push(disc_done_status(A, 0x85, true)); run(); busy = 0; oracle(true);
-  assert(leaks == 1 && st.phase == TMA_STOPPED && st.cnt.pre_busy == 1 && !st.cnt.pre_completions && st.cnt.pre_status == 0xff && !st.cnt.fail_site);
+  busy = 1; push(disc_done_status(A, 0x85, true)); run(); busy = 0; oracle(false);
+  assert(st.phase == TMA_STOPPED && !st.cnt.pre_busy && !st.cnt.search_passed && st.cnt.pre_completions == 1 && st.cnt.pre_status == 0x85 && st.cnt.ams_absent == 1);
+  only_this_link(); oracle(false);
   // Not in ANCS's slots (+5 read as -1): passed, and not a busy pass.
   reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); busy = -1; push(disc_done(A, false)); run(); busy = 0; oracle(false);
@@ -708,7 +720,7 @@ int main(void) {
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
        "disable with a pending op, missing anchor, malloc residual, P4-resume, second link, not installed; SR1-SR8 the Service Changed resume in each phase, spacing, bound, boot cap on unready resumes, disconnect, refusals, a failed resume write, notify purity; S14 stop then disable with a write due, "
        "stopped across a reconnect; R1-R9 a late step, the search included, only marked overdue (DEVICE-RESULT-2); D1-D10 stock's completion-first search order: advance on the result, one leading "
-       "completion claimed, a busy one passed and counted once per search, failed, refused and bad searches stop this link only, two groups, reconnect, another link; "
+       "completion claimed, a busy one with status 0 passed and counted once per search, a failed one never passed, failed, refused and bad searches stop this link only, two groups, reconnect, another link; "
        "RC1-RC12 TMG25 Remote Command: looked up on the first start, subscribed once per link at READY, its list, write and subscribe completions "
        "claimed whatever their status and never passed, the write word kept while a write is in flight, misses, a refused subscribe, resume, disconnect, a disable or disconnect inside the control thread's run)");
   return 0;
