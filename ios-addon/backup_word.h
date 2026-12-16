@@ -8,7 +8,7 @@ enum TDBackupReason {
  TD_BKR_NONE=0,          /* complete: every check passed */
  TD_BKR_NOT_REPORTED,    /* cannot tell: this status has no backup word (glasses without caps bit 17, or a periodic sample) */
  TD_BKR_ADOPT,           /* cannot tell: an adopt is owed or under way, so the backup is about to change */
- TD_BKR_NO_MANIFEST,     /* missing: no /mnt/nand_ota/OtaFileInfo.json */
+ TD_BKR_NO_MANIFEST,     /* missing: no /mnt/nand_ota/OtaFileInfo.json on a mounted partition */
  TD_BKR_TOO_BIG,         /* cannot tell: the manifest is larger than the glasses' reader */
  TD_BKR_UNREADABLE,      /* cannot tell: the manifest could not be read just now */
  TD_BKR_NOT_ARRAY,       /* incomplete: the manifest is not a JSON array */

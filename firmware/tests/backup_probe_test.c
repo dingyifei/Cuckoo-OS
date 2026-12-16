@@ -9,7 +9,7 @@
 
 typedef struct {const char *path;uint64_t size;const uint8_t *data;size_t len;int err;} File;   /* err: 0, or -5 (EIO) */
 #define FILES_MAX 48
-typedef struct {File f[FILES_MAX];unsigned n;uint32_t now,step,stats,reads,volumes;bool volume_ok;uint64_t total,available;const char *last_read;} FS;
+typedef struct {File f[FILES_MAX];unsigned n;uint32_t now,step,stats,reads,volumes;bool volume_ok,data_ok;uint64_t total,available;const char *last_read;} FS;
 static FS fs;
 static const uint8_t erased[4]={0xff,0xff,0xff,0xff},stamped[4]={0x1c,0xec,0x57,0xbe},manifest_text[]="";
 static File *find(const char *p){for(unsigned i=0;i<fs.n;i++)if(!strcmp(fs.f[i].path,p))return &fs.f[i];return NULL;}
@@ -18,7 +18,7 @@ static int f_read(void *ctx,const char *p,uint8_t *buf,size_t cap,size_t *got){
  (void)ctx;fs.reads++;fs.now+=fs.step;fs.last_read=p;File *f=find(p);if(!f)return TD_BK_ABSENT;if(f->err)return f->err;
  size_t n=f->len<cap?f->len:cap;memcpy(buf,f->data,n);*got=n;return 0;
 }
-static bool f_volume(void *ctx,const char *p,uint64_t *t,uint64_t *a){(void)ctx;fs.volumes++;assert(!strcmp(p,"/mnt/nand_ota"));if(!fs.volume_ok)return false;*t=fs.total;*a=fs.available;return true;}
+static bool f_volume(void *ctx,const char *p,uint64_t *t,uint64_t *a){(void)ctx;fs.volumes++;bool data=!strcmp(p,"/mnt/nand_data");assert(data||!strcmp(p,"/mnt/nand_ota"));if(!(data?fs.data_ok:fs.volume_ok))return false;*t=fs.total;*a=fs.available;return true;}
 static uint32_t f_clock(void *ctx){(void)ctx;return fs.now;}
 static const TDBackupIO io={f_stat,f_read,f_volume,f_clock,NULL};
 static void add(const char *path,uint64_t size,const uint8_t *data,size_t len){assert(fs.n<FILES_MAX);fs.f[fs.n++]=(File){path,size,data,len,0};}
@@ -45,7 +45,7 @@ static void write_manifest(const char *ota_mode){
 static void set_manifest(const char *text){File *f=find("/mnt/nand_ota/OtaFileInfo.json");size_t n=strlen(text);if(f){f->data=(const uint8_t *)text;f->len=n;f->size=n;}else add("/mnt/nand_ota/OtaFileInfo.json",n,(const uint8_t *)text,n);}
 /* A seeded backup: the manifest and every BurnMode 1/2 member, images with the erased start word. */
 static void seed(void){
- memset(&fs,0,sizeof fs);fs.step=1;fs.volume_ok=true;fs.total=144u*131072u;fs.available=fs.total-13200000u;
+ memset(&fs,0,sizeof fs);fs.step=1;fs.volume_ok=fs.data_ok=true;fs.total=144u*131072u;fs.available=fs.total-13200000u;
  write_manifest(NULL);set_manifest(manifest);
  for(unsigned i=0;i<STOCK_N;i++)if(stock[i].mode!=3){snprintf(paths[i],sizeof paths[i],"/mnt/nand_ota/%s",stock[i].name);add(paths[i],stock[i].size,erased,4);}
 }
@@ -68,12 +68,20 @@ int main(void){
  assert(w.flags==(TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME));
  assert(w.items==16&&w.members==7&&w.present==7&&!w.missing&&!w.failed&&w.bytes==13115972u);
  assert(w.total_kib==18432&&w.free_kib==(uint16_t)((144u*131072u-13200000u)/1024u));
- assert(fs.volumes==1&&fs.reads==4);   /* the manifest and the three image heads: nothing else is opened */
+ assert(fs.volumes==2&&fs.reads==4);   /* the manifest and the three image heads: nothing else is opened */
  expect(TD_BACKUP_COMPLETE,TD_BKR_NONE,"complete");
  /* 2. An emptied partition: missing. */
  seed();for(unsigned i=fs.n;i-->0;)drop(fs.f[i].path);
  w=probe();assert(w.flags==TD_BK_VOLUME&&!w.items&&!w.bytes);expect(TD_BACKUP_MISSING,TD_BKR_NO_MANIFEST,"emptied");
- fs.volume_ok=false;w=probe();assert(!w.flags&&!w.total_kib);expect(TD_BACKUP_MISSING,TD_BKR_NO_MANIFEST,"emptied, no volume");
+ /* A partition that is not mounted answers "no such file" for every path: never missing, never complete. */
+ fs.volume_ok=false;w=probe();assert(w.flags==TD_BK_UNSURE&&!w.total_kib);expect(TD_BACKUP_CANNOT_TELL,TD_BKR_UNSURE,"backup partition not mounted");
+ {TDSample d=through_wire((TDBackupWord){0});enum TDBackupReason r;assert(td_backup_verdict(&d,&r)==TD_BACKUP_CANNOT_TELL&&r==TD_BKR_UNSURE);}   /* the word of glasses from before this check: the phone's verdict alone decides */
+ seed();fs.data_ok=false;w=probe();assert(w.flags==(TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME|TD_BK_UNSURE));expect(TD_BACKUP_CANNOT_TELL,TD_BKR_UNSURE,"data partition not mounted");
+ drop("/mnt/nand_ota/nuttx_bth.bin");expect(TD_BACKUP_INCOMPLETE,TD_BKR_MEMBER_MISSING,"data partition not mounted, a member missing");
+ seed();for(unsigned i=fs.n;i-->0;)drop(fs.f[i].path);fs.data_ok=false;expect(TD_BACKUP_CANNOT_TELL,TD_BKR_UNSURE,"empty, data partition not mounted");
+ /* A whole, readable backup is complete even when the volume call fails: the files themselves show the mount. */
+ seed();fs.volume_ok=false;w=probe();assert(!(w.flags&TD_BK_UNSURE));expect(TD_BACKUP_COMPLETE,TD_BKR_NONE,"complete, no volume answer");
+ seed();fs.data_ok=false;add("/mnt/nand_data/ota/OtaFileInfo.json",10,NULL,0);expect(TD_BACKUP_COMPLETE,TD_BKR_NONE,"a staged package shows the data partition");
  /* 3. Members. */
  seed();drop("/mnt/nand_ota/nuttx_bth.bin");w=probe();assert(w.present==6&&w.missing==1);expect(TD_BACKUP_INCOMPLETE,TD_BKR_MEMBER_MISSING,"bth missing");
  seed();find("/mnt/nand_ota/nuttx_ap.bin")->data=stamped;w=probe();assert(w.failed==1);expect(TD_BACKUP_INCOMPLETE,TD_BKR_MEMBER_FAILS,"ap stamped");
@@ -139,6 +147,6 @@ int main(void){
   s.caps=TD_CAPS_BACKUP|(TD_BITS_KNOWN+1u);assert(!td_encode(&s,wire,sizeof wire));                                     /* the first bit past the list (firmware/status-bits.json) stays unknown */
   static TDDiagnostics dg;td_init(&dg,TD_BUILD_TMG6);assert(td_start(&dg,9,0,1000));TDSample live;assert(td_sample(&dg,10,true,NULL,NULL,NULL,&live)&&live.caps==TD_CAPS_BACKUP&&!live.extension_valid);
  }
- printf("backup probe PASS: complete, missing, incomplete (6 kinds), cannot tell (14 kinds), wire refusals; fake file system only\n");
+ printf("backup probe PASS: complete, missing, incomplete (6 kinds), cannot tell (17 kinds), wire refusals; fake file system only\n");
  (void)manifest_text;return 0;
 }

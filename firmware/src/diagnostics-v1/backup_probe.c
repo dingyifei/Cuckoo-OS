@@ -13,7 +13,8 @@
  *   JSON does not have, nesting deeper than 8; an item that is not an object, or has no string Name or no numeric
  *   BurnMode, or whose Name has an escape; a BurnMode with an exponent; more than TD_BK_MEMBERS_MAX members; a member
  *   name the installer tables do not hold (no known window); a joined path over 255 bytes; an empty member file; any
- *   file error other than "no such file". */
+ *   file error other than "no such file"; "no such file" on a partition whose volume does not answer (not mounted): for the
+ *   manifest, and for both adopt files. */
 #include "backup_probe.h"
 #ifdef TD_FREESTANDING
 void *memcpy(void *,const void *,size_t);
@@ -29,6 +30,7 @@ static const char manifest_path[]="/mnt/nand_ota/OtaFileInfo.json";
 static const char adopting_path[]="/mnt/nand_ota/.OtaFileInfo.json.adopting";
 static const char staged_manifest[]="/mnt/nand_data/ota/OtaFileInfo.json";
 static const char confirmed_marker[]="/mnt/nand_data/ota/OtaValidationConfirmed";
+static const char data_dir[]="/mnt/nand_data";
 
 /* Installer windows (stock nuttx_ota.bin 1.0.6.11, the same values in 1.0.7.22): the direct-bin table's part_len for
  * the four images, the nuttx_ota.bin slot, and the BurnMode 2 whitelist's length for smf.json and the VAD dll. */
@@ -191,10 +193,13 @@ void td_backup_probe(const TDBackupIO *io,void *scratch,size_t scratch_bytes,TDB
  if(staged==0&&marker==0)f|=TD_BK_ADOPT_OWED;else if(staged<0||marker<0)f|=TD_BK_UNSURE;
  r=io->stat(io->ctx,adopting_path,&size);if(r==0)f|=TD_BK_ADOPTING;else if(r<0)f|=TD_BK_UNSURE;
  uint64_t total=0,available=0;
+ /* On a partition that is not mounted every file is "absent". Either adopt file found shows that the data partition is there. */
+ if(staged!=0&&marker!=0&&!(io->volume(io->ctx,data_dir,&total,&available)&&total))f|=TD_BK_UNSURE;
+ total=available=0;
  if(io->volume(io->ctx,ota_dir,&total,&available)&&kib(total)&&available<=total){f|=TD_BK_VOLUME;out->total_kib=kib(total);out->free_kib=kib(available);}
  /* 1. The manifest. */
  r=io->stat(io->ctx,manifest_path,&size);
- if(r<0)f|=TD_BK_UNSURE;
+ if(r<0||(r!=0&&!(f&TD_BK_VOLUME)))f|=TD_BK_UNSURE;
  else if(r==0){
   f|=TD_BK_MANIFEST;size_t got=0;
   if(size>TD_BK_BUFFER)f|=TD_BK_TOO_BIG;

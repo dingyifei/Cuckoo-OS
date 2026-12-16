@@ -49,12 +49,16 @@ static int bk_read(void *ctx,const char *path,uint8_t *buf,size_t cap,size_t *go
  bool ok=true;while(*got<cap){size_t n=tap_fs_fread(buf+*got,1,cap-*got,f);if(n>cap-*got||tap_fs_ferror(f)){ok=false;break;}*got+=n;if(!n||tap_fs_feof(f))break;}
  if(tap_fs_fclose(f))ok=false;return ok?0:-1;
 }
-static bool bk_volume(void *ctx,const char *path,uint64_t *total,uint64_t *available){(void)ctx;uint32_t w[16]={0};return !tap_fs_statfs(path,w)&&td_nand_metrics(w,sizeof w,total,available);}
+typedef struct {bool valid;uint64_t total,available;} BkData;   /* ctx: /mnt/nand_data as this query has just read it, so it is not walked twice */
+static bool bk_volume(void *ctx,const char *path,uint64_t *total,uint64_t *available){
+ const BkData *data=ctx;if(path[sizeof "/mnt/nand_"-1]=='d'){if(!data->valid)return false;*total=data->total;*available=data->available;return true;}
+ uint32_t w[16]={0};return !tap_fs_statfs(path,w)&&td_nand_metrics(w,sizeof w,total,available);
+}
 static uint32_t bk_clock(void *ctx){(void)ctx;return stream_tick();}
 /* Only inside an explicit status query whose gate passed (tgr_runtime_allowed: no OTA running, bonded, connected), on the
  * launcher's executor; a heap scratch for the call, freed before the reply. A failed allocation reports UNSURE, reads nothing. */
-static void backup_word(TDBackupWord *out){
- static const TDBackupIO io={bk_stat,bk_read,bk_volume,bk_clock,NULL};
+static void backup_word(TDBackupWord *out,BkData *data){
+ const TDBackupIO io={bk_stat,bk_read,bk_volume,bk_clock,data};
  void *scratch=stream_memalign(8,TD_BK_SCRATCH);td_backup_probe(&io,scratch,scratch?TD_BK_SCRATCH:0,out);if(scratch)stream_free(scratch);
 }
 static void enrich(TDSample *s,const Control *c){
@@ -85,8 +89,9 @@ static void reply_query(void *app,Control *c,TDCommand q,bool gate){
   TDDiagnostics *d=stream_memalign(8,sizeof *d);if(!d)s.calibration_result=TK_UNAVAILABLE;else{
    td_init(d,TD_BUILD_TMG6);TDLightOwner owner={td_gettid()};uint32_t began=stream_tick();td_stock_light(&owner,d);s.probe_ms=stream_tick()-began;s.valid=d->valid;memcpy(s.values,d->values,sizeof s.values);stream_free(d);if(s.probe_ms>10)s.flags=1;
   }
-  uint64_t total,available;if(nand(&total,&available)){s.extension_valid|=TD_EXT_NAND;s.nand_total=total;s.nand_available=available;if(c){c->nand_total=total;c->nand_available=available;c->nand_valid=true;}}
-  backup_word(&backup);have_backup=true;
+  uint64_t total,available;BkData data;data.valid=nand(&total,&available);   /* no "={0}": it becomes a call to __aeabi_memclr8, which the module does not have */
+  if(data.valid){data.total=total;data.available=available;s.extension_valid|=TD_EXT_NAND;s.nand_total=total;s.nand_available=available;if(c){c->nand_total=total;c->nand_available=available;c->nand_valid=true;}}
+  backup_word(&backup,&data);have_backup=true;
  }else if(gate)s.calibration_result=(uint8_t)tgr_knob_command(app,&q,stream_tick());
  enrich(&s,NULL);if(have_backup&&(s.caps&TD_CAP_BACKUP_STATUS)){s.extension_valid|=TD_EXT_BACKUP;s.backup=backup;}emit(&s);   /* the word only with the caps bit that lets a phone decode it */
 }

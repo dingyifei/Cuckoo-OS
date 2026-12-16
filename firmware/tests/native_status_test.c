@@ -116,6 +116,7 @@ int main(void){
   send((TDCommand){TDQ_STATUS,41,1,0});enum TDBackupReason why;
   assert(last.backup.items==3&&last.backup.members==2&&last.backup.present==2&&last.backup.failed==1&&td_backup_verdict(&last,&why)==TD_BACKUP_INCOMPLETE&&why==TD_BKR_MEMBER_FAILS);   /* the 64-bit size is read whole */
   files[2].size=7967244;send((TDCommand){TDQ_STATUS,42,1,0});assert(last.backup.bytes==536384u+7967244u&&td_backup_verdict(&last,NULL)==TD_BACKUP_COMPLETE&&open_calls==3&&!open_writes&&bk_allocs==bk_frees);
+  {unsigned before=statfs_calls;bad_nand=true;send((TDCommand){TDQ_STATUS,48,1,0});assert(statfs_calls==before+1&&!(last.extension_valid&TD_EXT_NAND)&&(last.backup.flags&TD_BK_UNSURE)&&td_backup_verdict(&last,NULL)==TD_BACKUP_CANNOT_TELL);bad_nand=false;}   /* /mnt/nand_data does not answer: an adopt could be owed; asked once per query */
   files[nfiles++]=(HostFile){"/mnt/nand_data/ota/OtaFileInfo.json",10,NULL,0};files[nfiles++]=(HostFile){"/mnt/nand_data/ota/OtaValidationConfirmed",10,NULL,0};
   send((TDCommand){TDQ_STATUS,43,1,0});assert(td_backup_verdict(&last,&why)==TD_BACKUP_CANNOT_TELL&&why==TD_BKR_ADOPT);
   unsigned stats=stat_calls;runtime_allowed=false;send((TDCommand){TDQ_STATUS,44,1,0});assert(last.calibration_result==TK_BLOCKED&&!(last.extension_valid&TD_EXT_BACKUP)&&stat_calls==stats);runtime_allowed=true;   /* no word while the gate is shut (OTA running) */

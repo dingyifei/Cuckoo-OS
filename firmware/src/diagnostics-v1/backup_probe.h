@@ -1,6 +1,7 @@
 #ifndef TURBO_BACKUP_PROBE_H
 #define TURBO_BACKUP_PROBE_H
 /* The recovery backup status word: what the OTA installer would find in /mnt/nand_ota if it had to restore now.
+ * The status word checks names, sizes and first bytes, so only the computer tool's COMPLETE opens a flash step.
  * Read only by construction: the I/O table below has no write, remove, rename, mkdir, mount or sync entry, so this core
  * cannot change a file. It runs only inside an explicit status query (diagnostics_service.c), never on the boot path. */
 #include "diagnostics.h"
