@@ -104,7 +104,7 @@ static bool one_string(const TUPitch *p,uint32_t period){
  const int pairs=(int)((length+TU_STRIDE-1)/TU_STRIDE);
  /* one turn (2^32) divided by the period in samples: 2^48/period */
  const uint32_t step=ratio(0x80000000u,17,period);
- uint64_t e[TU_HARMONICS+1]={0},all=0;
+ uint64_t e[TU_HARMONICS+1],all=0;e[0]=0;   /* no "={0}": that calls __aeabi_memclr8, which the module does not have */
  for(unsigned h=1;h<=TU_HARMONICS;h++){e[h]=harmonic(p,step,h,pairs);all+=e[h];}
  if((e[1]+e[2])*TU_LOST<e[3]+e[4]+e[5]&&(period>TU_PAIRS||pair(e,all,3,4)||pair(e,all,3,5)))return false;
  for(unsigned d=2;d<=3;d++){uint64_t rest=0;for(unsigned h=1;h<=TU_HARMONICS;h++)if(h%d)rest+=e[h];if(rest*TU_ONLY<all)return false;}
