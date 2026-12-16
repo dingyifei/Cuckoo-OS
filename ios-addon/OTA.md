@@ -63,6 +63,8 @@ A dark display is normal. To look, press the knob once, briefly, and wait 5 seco
 > **Before the transfer started,** nothing was flashed. Export the log and tell us.
 >
 > **After it started, for any reason** (a call, the app closed, the link lost, "Stopped: …"), the glasses may have all files and install by themselves. So rule 2 applies. If the app was closed, open it again. Then look at the version, export the log and tell us. **No second try before our answer.**
+>
+> If you didn't see them restart, count the 30 minutes from the moment the transfer stopped. Not sure whether it had started? Act as if it had.
 
 Why: the new firmware gets one start to confirm itself. Any restart before it confirms rolls it back, even if it is healthy. If it hung very early, it is not restarted by its own time limit, and the one restart in rule 2 starts the rollback (emulator only). If it had already confirmed, the restart simply starts it again. A rollback needs a backup from an earlier confirmed update. See [When an update goes wrong](../docs/recovery.md#what-happens-if).
 

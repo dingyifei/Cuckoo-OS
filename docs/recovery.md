@@ -81,6 +81,8 @@ A dark display is normal. To look, press the knob once, briefly, and wait 5 seco
 > **Before the transfer started,** nothing was flashed. Export the log and tell us.
 >
 > **After it started, for any reason** (a call, the app closed, the link lost, "Stopped: …"), the glasses may have all files and install by themselves. So rule 2 applies. If the app was closed, open it again. Then look at the version, export the log and tell us. **No second try before our answer.**
+>
+> If you didn't see them restart, count the 30 minutes from the moment the transfer stopped. Not sure whether it had started? Act as if it had.
 
 ## Practical advice
 
