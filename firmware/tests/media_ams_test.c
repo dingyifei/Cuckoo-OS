@@ -83,7 +83,9 @@ const TMAStock *tmh_stock(void) { return &stock; }
 static Ev cur;                         /* the event being dispatched */
 static void logit(void) { assert(nlog < 256); ancs_log[nlog++] = cur; }
 static unsigned link_downs;   /* notif-v1/notif_gone.c: told of every disconnect, with or without our state */
-void notif_gone_link_down(void) { link_downs++; }
+static bool link_seen;        /* and whether disconnects are seen at all: exactly while that word is ours (step, S1) */
+void notif_gone_link_down(void) { link_downs++; link_seen = true; }
+void notif_gone_link_unseen(void) { link_seen = false; }
 void tmh_orig_disconnect(void *c, const void *a) { (void)a; assert(c == cur.conn); logit(); }
 void tmh_orig_discover(void *c, uint8_t s, const uint8_t *u, uint16_t a, uint16_t b) {
   assert(c == cur.conn && s == cur.status && a == cur.start && b == cur.end && (u ? !memcmp(u, cur.uuid, 20) : !cur.has_uuid)); logit(); }
@@ -112,6 +114,7 @@ static void step(void) {
     case EV_SUBSCRIBE: if (table & TMA_W_SUBSCRIBE) tmh_subscribe(cur.conn, cur.status, cur.handle, cur.enable); else tmh_orig_subscribe(cur.conn, cur.status, cur.handle, cur.enable); break;
     case EV_NOTIFY: if (table & TMA_W_NOTIFY) tmh_notify(cur.conn, cur.handle, cur.data, cur.len); else tmh_orig_notify(cur.conn, cur.handle, cur.data, cur.len); break;
     }
+    assert(link_seen == !!(table & TMA_W_DISCONNECT));
   }
 }
 
@@ -133,7 +136,7 @@ static void publish(void *ctx) { (void)ctx; table = TMA_W_ALL; }
 /* A long case outgrows the queue: check the oracle so far, then start the queue and the log again (nothing queued). */
 static void flush(void) { assert(qh == qt); oracle(false); qh = qt = nlog = 0; }
 static void reset(void) {
-  memset(&st, 0, sizeof st); qh = qt = nlog = 0; table = 0; anchor = true; busy = 0; ams_present = true; memset(our_status, 0, sizeof our_status);
+  memset(&st, 0, sizeof st); qh = qt = nlog = 0; table = 0; link_seen = false; anchor = true; busy = 0; ams_present = true; memset(our_status, 0, sizeof our_status);
   our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU; ams_groups = 1; search_status = 0; discover_ret = 0; hold = have_held = preempt = false;
   rc_find_ret = 0; rc_find_handle = RC; rc_finds = 0; rc_sub_status = rc_write_status = 0; rc_sub_ret = rc_write_ret = 0; rc_subs = rc_writes = 0; rc_last_cmd = 0xee;
   rc_hold = rc_have_held = false; busy_hook = pending_hook = NULL;
@@ -169,7 +172,7 @@ int main(void) {
   void *A = &conn_a, *B = &conn_b; TMPSnapshot snap; bool stopped;
 
   // S1: install, ANCS connects, AMS starts after cache-checked evidence, a title arrives.
-  reset(); assert(tma_install(&st, publish, NULL) && table == TMA_W_ALL);
+  reset(); assert(tma_install(&st, publish, NULL) && table == TMA_W_ALL && link_seen);
   ancs_connect(A); assert(st.phase == TMA_READY && st.eu == EU && !queued_search);
   track(A, 2, "Hello"); push(note(A, ANCS_NS, "n", 1, false)); run(); oracle(false);
   assert(tma_read(&st, &snap, &stopped) && snap.title_len == 5 && !memcmp(snap.title, "Hello", 5) && !stopped);
@@ -717,7 +720,7 @@ int main(void) {
       assert(!busy_hook && !pending_hook && !rc_writes && !st.rc_pending && st.rc_ctl == TMA_RC_RECORD(3, TMR_NOT_READY, cases[k].why)); } }
 
   // Nothing is ever claimed before install.
-  reset(); table = TMA_W_ALL; ancs_connect(A); track(A, 2, "x"); queue[qt - 1].ours = false; run(); oracle(false); assert(!gatt_calls);
+  reset(); table = TMA_W_ALL; link_seen = true; ancs_connect(A); track(A, 2, "x"); queue[qt - 1].ours = false; run(); oracle(false); assert(!gatt_calls);
 
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
        "disable with a pending op, missing anchor, malloc residual, P4-resume, second link, not installed; SR1-SR8 the Service Changed resume in each phase, spacing, bound, boot cap on unready resumes, disconnect, refusals, a failed resume write, notify purity; S14 stop then disable with a write due, "

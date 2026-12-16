@@ -24,13 +24,13 @@ static bool item_uid(const uint8_t *item, uint32_t *uid) {
 }
 /* Was this card's notification removed after the card came? The phone gives its numbers anew for every connection, so a
  * removal before the card says nothing about it, and a removal after the last disconnect nothing about a card from before
- * it. Everything is compared as an age, so the tick may wrap. */
+ * it. While nobody sees the disconnects no card is gone. Everything is compared as an age, so the tick may wrap. */
 static bool gone(const NotifGone *g, const uint8_t *item) {
   uint32_t uid, came, now = stream_tick();
   memcpy(&came, item + TIO_STOCK_NOTIF_ITEM_TICK, sizeof came);
   uint32_t age = now - came;
   uint32_t down = __atomic_load_n(&g->link_down, __ATOMIC_RELAXED);
-  if (!came || !item_uid(item, &uid) || (down && age >= now - down)) return false;   /* 0: stock's "no time" */
+  if (!came || !item_uid(item, &uid) || !down || age >= now - down) return false;   /* 0: stock's "no time" */
   for (unsigned i = 0; i < NOTIF_GONE_SLOTS; i++) {
     const NotifGoneSlot *s = &g->slot[i];
     uint32_t tick = __atomic_load_n(&s->tick, __ATOMIC_ACQUIRE);
@@ -69,4 +69,8 @@ bool notif_gone_may_show(void *service, const void *item) {
 void notif_gone_link_down(void) {
   NotifGone *g = lock_notif_gone_any();
   if (g) __atomic_store_n(&g->link_down, tick_set(), __ATOMIC_RELAXED);
+}
+void notif_gone_link_unseen(void) {
+  NotifGone *g = lock_notif_gone_any();
+  if (g) __atomic_store_n(&g->link_down, 0u, __ATOMIC_RELAXED);
 }

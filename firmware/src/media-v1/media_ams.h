@@ -2,8 +2,9 @@
 #define TIO_MEDIA_AMS_H
 /* AMS over ANCS's connection: the event-ownership core behind the five callback-table wrappers (DESIGN-v2.1.md §1-§4).
  * Pure: the stock GATT calls, ANCS's discovery byte and the word restores come in through TMAStock, so the host test
- * drives exactly this code. media_hooks.c is the thin device layer: it finds the state through the lock anchor and
- * passes everything this core does not claim to the pinned stock originals.
+ * drives exactly this code; only notif-v1/notif_gone.c is told directly, whether disconnects are seen. media_hooks.c is the
+ * thin device layer: it finds the state through the lock anchor and passes everything this core does not claim to the
+ * pinned stock originals.
  *
  * Threads. Every tma_on_* and tma_after runs on the bt client callback thread (stock's client dispatcher). tma_tick and
  * tma_install run on the LVGL thread; they write only `installed`, `disabled`, `install_done`, `deadline` (tma_tick clears

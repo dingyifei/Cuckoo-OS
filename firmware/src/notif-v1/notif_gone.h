@@ -7,21 +7,23 @@
  * number (UID) and the time of each removal the phone announces. The second asks stock whether the first waiting card may
  * show; when the card's notification was removed after the card came, the answer is no, and stock itself logs the card, counts
  * it as not shown, drops it and goes to the next. Stock's other call of the same question, for a card that arrives while the
- * display is free, stays stock's: such a card has just come, or is a text held while message reply is on, and those show as in
+ * display is free, stays stock's: such a card has just come, or is a text held while message reply is on, which shows as in
  * stock. No allocation, no message, no GATT call. */
 #include <stdbool.h>
 #include <stdint.h>
 #define NOTIF_GONE_SLOTS 32u
 typedef struct { uint32_t uid, tick; } NotifGoneSlot;   /* tick 0 = empty */
-/* Zeroed at boot (it lives in lock-v1/lock_native.c LockCtl). Written by the Bluetooth client thread only, read by the
- * notification service's thread. */
+/* Zeroed at boot (it lives in lock-v1/lock_native.c LockCtl). Written by the Bluetooth client thread (link_down also once by
+ * the LVGL thread, when the hooks go in), read by the notification service's thread. */
 typedef struct {
-  uint32_t link_down;   /* tick of the last disconnect of the notification link, 0 = none seen (media-v1's hooks see it) */
+  uint32_t link_down;   /* tick of the last disconnect of the notification link, or since when they are seen (media-v1's
+                           hooks); 0 = they are not seen, and every card shows */
   uint32_t next;
   NotifGoneSlot slot[NOTIF_GONE_SLOTS];
 } NotifGone;
 void notif_gone_cancel(uint32_t uid);                        /* for stock_ancs_cancel, at the Removed event's call */
 bool notif_gone_may_show(void *service, const void *item);   /* for stock_notif_may_show, for the first waiting card */
-void notif_gone_link_down(void);                             /* the notification link went down (media-v1/media_hooks.c) */
+void notif_gone_link_down(void);                             /* the link went down, or disconnects are seen from now on (media-v1) */
+void notif_gone_link_unseen(void);                           /* they are no longer seen (media-v1/media_ams.c settle) */
 NotifGone *lock_notif_gone_any(void);                        /* lock-v1/lock_native.c; NULL = everything as in stock */
 #endif

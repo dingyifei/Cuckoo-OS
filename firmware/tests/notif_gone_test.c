@@ -44,7 +44,10 @@ static void removed(uint32_t uid, uint32_t at) {
   notif_gone_cancel(uid);
   assert(cancels == c + 1 && cancelled == uid);   /* stock's own cancel always runs, with the same number */
 }
-static void boot(void) { memset(&block, 0, sizeof block); anchor = &block; stock = true; text = false; service[TIO_STOCK_NOTIF_SVC_TEXT_REPLY] = 0; tick = 1000; }
+/* the hooks go in at the tick `seen`; the cards below come after it */
+static void boot_seen(uint32_t seen) { memset(&block, 0, sizeof block); anchor = &block; stock = true; text = false; service[TIO_STOCK_NOTIF_SVC_TEXT_REPLY] = 0;
+  tick = seen; notif_gone_link_down(); tick = seen + 900; }
+static void boot(void) { boot_seen(100); }
 
 static void burst(void) {
   boot();
@@ -76,11 +79,11 @@ static void times(void) {
   removed(8, 5000);
   assert(skipped(1, "8", 1000));
   /* the tick wraps while the card waits */
-  boot();
+  boot_seen(0xffffff00u);
   removed(9, 5);
   tick = 100;
   assert(skipped(1, "9", 0xfffffff0u) && !skipped(1, "9", 50));
-  boot();
+  boot_seen(0xffffff00u);
   removed(10, 0);   /* kept as tick 1: 0 is an empty slot */
   tick = 100;
   assert(skipped(1, "10", 0xfffffff0u));
@@ -109,6 +112,20 @@ static void reconnect(void) {
   assert(!skipped(1, "42", 0xfffffe00u) && skipped(1, "42", 0xffffff80u) && skipped(1, "42", 5));
   anchor = NULL;
   notif_gone_link_down();   /* no lock state: nothing to note */
+  notif_gone_link_unseen();
+  /* Disconnects not seen: before the hooks are in, and after they are given back. 42 was removed on the next link, and the
+   * card from before it shows. */
+  boot();
+  memset(&block, 0, sizeof block);
+  removed(42, 9000);
+  assert(!skipped(1, "42", 1000));
+  tick = 9100;
+  notif_gone_link_down();   /* the hooks go in: the cards that came before stay stock's */
+  assert(!skipped(1, "42", 1000));
+  removed(43, 9500);
+  assert(skipped(1, "43", 9200));
+  notif_gone_link_unseen();
+  assert(!skipped(1, "43", 9200));
 }
 static void others(void) {
   boot();
@@ -158,7 +175,7 @@ int main(void) {
   many();
   no_block();
   puts("PASS notif_gone: a waiting card is skipped once its notification was removed on the phone after the card came, and "
-       "only then: other numbers, a removal before the card, a card from before a disconnect, a wrapped tick, an old slot, "
+       "only then: other numbers, a removal before the card, a card from before a disconnect, disconnects not seen, a wrapped tick, an old slot, "
        "other kinds, texts with message reply on, map: and long UIDs, more than 32 removals and no lock state are stock's answer; stock's cancel runs for "
        "every removal");
   return 0;

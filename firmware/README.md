@@ -14,13 +14,14 @@ Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/O
 
 Everything else shows as in stock:
 - every text while message reply is on;
-- a card that came before the phone's link dropped, because the phone numbers its notifications anew on the next link. With the board guard off the glasses don't see the drop, and the number alone decides;
+- a card that came before the phone's link dropped, because the phone numbers its notifications anew on the next link;
+- every card while the glasses don't see such a drop. They see it through music from any app: from about 30 s after each start (a card that came before that shows), not with the board guard off, and not for the rest of a boot in which music from any app was stopped by a failure;
 - a card whose removal is older than the newest 32, after a long "Clear all";
 - a notification opened before its card arrived in the queue, a matter of milliseconds.
 
 Cards that stock drops while the glasses are folded, in Do Not Disturb, or busy with the assistant, captions or a similar page are not brought back.
 
-**Device check.** With an app other than Messages (texts are skipped only while message reply is off): send yourself two messages in quick succession and open the second on the phone while the first is on the lens. The second doesn't show. Then three in a row with nothing opened: all three show. Then switch the phone's Bluetooth off and on, and get two new messages: both show.
+**Device check.** Wait about 30 s after a start, with the board guard on. With an app other than Messages (texts are skipped only while message reply is off): send yourself two messages in quick succession and open the second on the phone while the first is on the lens. The second doesn't show. Then three in a row with nothing opened: all three show. Then switch the phone's Bluetooth off and on, and get two new messages: both show.
 
 ## TMG26
 

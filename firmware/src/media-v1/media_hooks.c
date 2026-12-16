@@ -27,8 +27,9 @@ void tmh_orig_notify(void *, uint16_t, const uint8_t *, uint16_t);
 
 void tmh_disconnect(void *conn, const void *addr) {
   TMAState *t = tmh_state();
+  notif_gone_link_down();                           /* waiting cards from this link show: the next one has new numbers.
+                                                       First: the next call may give this word back (notif_gone_link_unseen) */
   if (t) tma_on_disconnect(t, tmh_stock(), conn);   /* forgets the conn before stock frees it */
-  notif_gone_link_down();                           /* waiting cards from this link show: the next one has new numbers */
   O_DISCONNECT(conn, addr);
 }
 

@@ -1,5 +1,6 @@
 #include "media_ams.h"
 #include "media_codec.h"
+#include "../notif-v1/notif_gone.h"
 #include <string.h>
 
 /* AMS UUIDs as stock bt_uuid_t: type 0x10 at +0, the 128-bit value little-endian at +4. */
@@ -49,6 +50,7 @@ bool tma_install(TMAState *t, void (*publish_words)(void *), void *ctx) {
   t->deadline = 0;
   __atomic_store_n(&t->installed, 1, __ATOMIC_RELEASE);           /* C3: publish before the word stores */
   publish_words(ctx);
+  notif_gone_link_down();                                          /* the disconnects are seen from here on */
   return true;
 }
 /* Sequentially consistent: with settle()'s load of disabled and then rc_pending, and the control thread's store of rc_pending
@@ -105,6 +107,7 @@ static void settle(TMAState *t, const TMAStock *s) {
   if (!t->conn) mask |= TMA_W_DISCOVER | TMA_W_NOTIFY;            /* no link of ours: nothing can arrive */
   mask &= t->ours;
   if ((t->ours & ~mask & ~TMA_W_DISCONNECT) == 0) mask |= t->ours & TMA_W_DISCONNECT;
+  if (mask & TMA_W_DISCONNECT) notif_gone_link_unseen();
   if (mask) { s->restore(t->stock_ctx, mask); t->ours &= (uint8_t)~mask; }
 }
 

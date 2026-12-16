@@ -63,6 +63,8 @@ int tma_ctl_post(uint8_t code) { posts++; post_code = code; return post_ret; }
 bool tma_stock_literals(TMAAddr *a) { (void)a; return literals_ok; }
 bool tma_words_stock(const TMAAddr *a) { (void)a; return words_ok; }
 void tma_words_publish(void *a) { (void)a; published++; }
+void notif_gone_link_down(void) {}   // notif-v1/notif_gone.c, tested by media_ams_test.c
+void notif_gone_link_unseen(void) {}
 
 #include "media-v1/media_native.c"
 
