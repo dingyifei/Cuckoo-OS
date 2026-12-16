@@ -24,6 +24,15 @@ int main(void){
   Play(5);CHECK(TIOMediaNowPlaying()!=nil);
   Stale=YES;CHECK(TIOMediaSupported()&&TIOMediaSourceAvailable());
   Play(6);CHECK(TIOMediaNowPlaying()!=nil&&[TIOMediaNowPlaying()[@"generation"]isEqual:@6]);
+  // A new song whose state record is still to come is marked, until that record: the player waits for it (MusicPlayer.m syncGlassesSource).
+  // Read right after the set, since the feed ends the wait after 0.4 s of the real clock.
+  {TMNRecord r={.kind=TMN_TRACK,.pages=1,.generation=7,.duration_ms=200000,.text_pages={1}};CHECK(TIOMediaConsume(MediaEvent(Device,&r)));
+   r=(TMNRecord){.kind=TMN_TITLE,.pages=1,.generation=7,.text={'B'}};NSDictionary *title=MediaEvent(Device,&r);
+   r=(TMNRecord){.kind=TMN_STATE,.pages=1,.generation=7,.play=TMN_PLAY_PLAYING,.rate100=100};NSDictionary *state=MediaEvent(Device,&r);
+   CHECK(TIOMediaConsume(title));NSDictionary *early=TIOMediaNowPlaying();
+   CHECK(TIOMediaConsume(state));NSDictionary *full=TIOMediaNowPlaying();Drain();
+   CHECK([early[@"generation"]isEqual:@7]&&[early[@"stateDue"]isEqual:@YES]);
+   CHECK([full[@"generation"]isEqual:@7]&&[full[@"stateDue"]isEqual:@NO]);}
   Advance(600);CHECK(TIOMediaSupported()&&TIOMediaSourceAvailable()&&TIOMediaNowPlaying()!=nil);
   CHECK(Sent.count==0&&Asks.count==0);   // nothing asked or sent while latched
 

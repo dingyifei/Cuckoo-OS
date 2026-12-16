@@ -52,6 +52,10 @@ static void Join(void){
  CHECK([f take:At(ra,ra.count-1)]);CHECK(f.changes==1&&f.feed.pendingSets==0);
  CHECK([f.feed.track[@"title"]isEqual:@"A title that is longer than 16"]&&[f.feed.track[@"artist"]isEqual:@"Artist"]&&[f.feed.track[@"album"]isEqual:@"Album"]);
  CHECK([f.feed.track[@"duration_ms"]isEqual:@215379]&&[f.feed.track[@"generation"]isEqual:@7]);
+ // The track waits for its own state record, one of another generation is not it, and the wait ends after 0.4 s without one.
+ TMNRecord st;memset(&st,0,sizeof st);st.kind=TMN_STATE;st.pages=1;st.play=TMN_PLAY_PLAYING;st.rate100=100;st.elapsed_ms=476;
+ CHECK(f.feed.stateDue);st.generation=6;[f take:st];CHECK(f.feed.stateDue);f.now+=.39;CHECK(f.feed.stateDue);f.now+=.02;CHECK(!f.feed.stateDue);f.now-=.41;
+ CHECK(f.feed.stateDue);st.generation=7;[f take:st];CHECK(!f.feed.stateDue);
  // Order inside a set does not matter; a resend of the current generation changes nothing.
  f=[FeedFixture new];for(NSInteger i=(NSInteger)ra.count-1;i>=0;i--)[f take:At(ra,(NSUInteger)i)];CHECK([f.feed.track[@"title"]isEqual:@"A title that is longer than 16"]&&f.changes==1);
  for(NSValue *v in ra){TMNRecord r;[v getValue:&r];[f take:r];}CHECK(f.changes==1&&f.feed.pendingSets==0);

@@ -296,6 +296,16 @@ int main(int argc,char **argv){@autoreleasepool{
  BOOL r5=player.glassesSource&&[player.song[@"name"] isEqual:@"Paused phone"];
  printf("R5 song recovered on first tick after demo: %d\n",r5);assert(r5);
 
+ // W1: a new song whose own position has not come yet: the page stays on the old song, and the next timer tick after the position is
+ // there opens the new one, once, at that position.
+ Publish(@"Before",200000,150000,YES);was=Opens;
+ Now=@{@"title":@"After",@"artist":@"Artist",@"album":@"Album",@"playing":@YES,@"progress_ms":@150100,@"duration_ms":@190000,@"rate":@1,@"stateDue":@YES};
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];[tick fire];
+ BOOL waits=[player.song[@"name"] isEqual:@"Before"]&&Opens==was;
+ Now=@{@"title":@"After",@"artist":@"Artist",@"album":@"Album",@"playing":@YES,@"progress_ms":@476,@"duration_ms":@190000,@"rate":@1,@"stateDue":@NO};
+ [tick fire];BOOL taken=[player.song[@"name"] isEqual:@"After"]&&Opens==was+1&&player.position<1;
+ printf("W1 a new song waits for its position %d, then opens once at it %d\n",waits,taken);assert(waits&&taken);
+
  // S2: losing the feed retires the previous ticket and its assets; a late lyrics answer for it is dropped.
  Publish(@"App A",175000,0,YES);assert(player.glassesSource&&LateLyrics);
  NSUInteger before=[[player valueForKey:@"ticket"] unsignedIntegerValue];

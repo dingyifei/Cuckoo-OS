@@ -251,7 +251,7 @@ NSDictionary *TIOMediaNowPlaying(void){
  // No song: no set, a set with no text (it cleared), or a feed the glasses marked stopped (only the feed's own flag hides it).
  TIOMediaFeed *f=Feed();NSDictionary *t=f.track,*s=f.state;if(FeedNotUpdating()||(![t[@"title"] length]&&![t[@"artist"] length]&&![t[@"album"] length]))return nil;
  double position=[f positionMsAt:NSProcessInfo.processInfo.systemUptime];
- return @{@"title":t[@"title"],@"artist":t[@"artist"],@"album":t[@"album"],@"duration_ms":t[@"duration_ms"],@"generation":t[@"generation"],@"truncated":t[@"truncated"]?:@0,
+ return @{@"title":t[@"title"],@"artist":t[@"artist"],@"album":t[@"album"],@"duration_ms":t[@"duration_ms"],@"generation":t[@"generation"],@"truncated":t[@"truncated"]?:@0,@"stateDue":@(f.stateDue),
           @"progress_ms":@(position<0?0:position),@"playing":@([s[@"playing"]boolValue]),@"rate":@(s?[s[@"stopped"]boolValue]?0:[s[@"rate"]doubleValue]:0)};
 }
 #if TIO_WIRE_LOG

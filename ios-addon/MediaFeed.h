@@ -20,6 +20,9 @@
 /* play (AMS state 0..3), playing (BOOL), rate (double), elapsed_ms, stopped (BOOL), at (clock seconds), generation; nil before
  * the first state record. */
 @property(nonatomic,readonly) NSDictionary *state;
+/* YES while the newest track waits for its own state record: the position here is still the song before's. The glasses send the
+ * state right behind the set, so this ends with the next message, or 0.4 s after the set when none comes (no player state). */
+@property(nonatomic,readonly) BOOL stateDue;
 @property(nonatomic,readonly) NSUInteger pendingSets;
 /* Counts for the wire-log build's feed rows: sets completed, sets dropped incomplete (a fourth pending set pushed the oldest
  * out, or three resend queries went unanswered), and resend queries asked for. */

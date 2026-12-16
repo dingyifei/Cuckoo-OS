@@ -37,7 +37,7 @@ static NSString *TMPlayerTrackKey(NSDictionary *state){
  BOOL _resumePending,_lyricsEnabled,_coverLoading,_lyricsLoading;
  BOOL _demo;   // the test bench's fake song is up: the feed is not followed
  BOOL _fromGlasses;   // the song on the page is the glasses' feed
- NSArray *_feedIdentity;
+ NSArray *_feedIdentity;BOOL _stateDue;   // _stateDue: the feed has a new song without its own position yet (syncGlassesSource)
  NSUInteger _lyricsRetryTicket;NSTimeInterval _lyricsRetryAt;
  // Album covers for a glasses song (CoverLookup.h): asked once per ticket (AMS sends many updates per song), one retry.
  BOOL _coversEnabled;NSUInteger _coverTriedTicket,_coverRetryTicket;NSTimeInterval _coverRetryAt;
@@ -105,8 +105,8 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
     s->_lyricsRetryAt=0;[s fetchAssets];
    }
    if(s->_coverRetryAt&&s->_coverRetryTicket==s->_ticket&&[s ownerTime]>=s->_coverRetryAt){s->_coverRetryAt=0;[s fetchGlassesCover:YES];}
-   // The glasses' song can be waiting for the caps or the switch reply; take it once both allow it.
-   if(!s->_demo&&!s->_feedIdentity&&[s feedSong])[s syncGlassesSource];
+   // The glasses' song can be waiting for the caps or the switch reply, or for its position; take it once both allow it.
+   if(!s->_demo&&(s->_stateDue||(!s->_feedIdentity&&[s feedSong])))[s syncGlassesSource];
   }];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(foreground:) name:UIApplicationWillEnterForegroundNotification object:nil];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(mediaChanged:) name:TIOMediaDidChangeNotification object:nil];
@@ -271,6 +271,9 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  if(_previewControls)return;
 #endif
  NSDictionary *g=[self feedSong];
+ // A new song comes a moment before its position. Taken at once it would open the page at the old song's position, and the packet that
+ // puts that right would go ahead of the lyrics (MusicBridge.m pump). So the page keeps the old song until the position is there.
+ _stateDue=[g[@"stateDue"] boolValue];if(_stateDue)return;
  _feedIdentity=g?@[g[@"title"],g[@"artist"],g[@"album"],g[@"duration_ms"],g[@"playing"]]:nil;   // the timer's "a song is waiting" check
  [self chooseOwner];
 }

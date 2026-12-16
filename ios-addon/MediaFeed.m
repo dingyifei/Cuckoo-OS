@@ -43,7 +43,7 @@ static NSString *Text(NSData *joined){
 @implementation TIOMediaFeed {
  double(^_clock)(void);void(^_query)(void);
  NSMutableDictionary<NSNumber *,TIOMediaSet *> *_sets;
- NSDictionary *_track,*_state;uint32_t _current;BOOL _hasCurrent,_scheduled;double _asked;
+ NSDictionary *_track,*_state;uint32_t _current;BOOL _hasCurrent,_scheduled;double _asked,_completedAt;
  NSUInteger _setsComplete,_setsDropped,_resendQueries;
 }
 - (instancetype)initWithClock:(double(^)(void))clock query:(void(^)(void))query{
@@ -51,6 +51,7 @@ static NSString *Text(NSData *joined){
 }
 - (NSDictionary *)track{return _track;}
 - (NSDictionary *)state{return _state;}
+- (BOOL)stateDue{return _track&&(!_state||![_state[@"generation"] isEqual:_track[@"generation"]])&&_clock()-_completedAt<.4;}
 - (NSUInteger)pendingSets{return _sets.count;}
 - (NSUInteger)setsComplete{return _setsComplete;}
 - (NSUInteger)setsDropped{return _setsDropped;}
@@ -109,7 +110,7 @@ static NSString *Text(NSData *joined){
  TMNRecord t=s.track;
  _track=@{@"title":[self field:0 of:s],@"artist":[self field:1 of:s],@"album":[self field:2 of:s],@"duration_ms":@(t.duration_ms),
           @"generation":@(t.generation),@"truncated":@(t.truncated)};
- _current=t.generation;_hasCurrent=YES;[_sets removeAllObjects];_setsComplete++;
+ _current=t.generation;_hasCurrent=YES;_completedAt=now;[_sets removeAllObjects];_setsComplete++;
  if(_changed)_changed();
  return YES;
 }
