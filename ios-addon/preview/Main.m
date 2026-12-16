@@ -344,7 +344,8 @@ static NSDictionary *ReportFor(UIViewController *controller) {
             NSMutableDictionary *facts=[layout mutableCopy];facts[@"segments"]=segments;layout=facts;
         }
         if([view.accessibilityIdentifier isEqual:@"layout-preview"]){
-            NSMutableDictionary *facts=[layout mutableCopy];facts[@"preview"]=view.accessibilityLabel?:@"";facts[@"previewIsElement"]=@(view.isAccessibilityElement);layout=facts;
+            NSMutableDictionary *facts=[layout mutableCopy];facts[@"preview"]=view.accessibilityLabel?:@"";facts[@"previewIsElement"]=@(view.isAccessibilityElement);
+            facts[@"previewTiles"]=[view valueForKey:@"visible"]?:@[];facts[@"previewSingle"]=[view valueForKey:@"single"];layout=facts;
         }
     });
     if(layout.count&&table){NSMutableDictionary *facts=[layout mutableCopy];facts[@"footer"]=[table.dataSource respondsToSelector:@selector(tableView:titleForFooterInSection:)]?[table.dataSource tableView:table titleForFooterInSection:1]?:@"":@"";layout=facts;}
@@ -645,6 +646,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if(page)navigation=[[UINavigationController alloc] initWithRootViewController:page];presented=navigation;
         } else if ([screen isEqual:@"layout"] || [screen hasPrefix:@"layout-"] || [screen hasPrefix:@"knob-"]) {
             // The real Menu and wheel page with canned glasses: layout = TMG8 glasses (carousel stored), layout-tmg7 = older glasses,
+            // layout-10722, layout-10722-rows and layout-unknown = Strix OS 1.0.7.22 or not known,
             // layout-failed, layout-unread and the wheel step's knob-tmg9, knob-tmg9-confirmed, knob-tmg9-failed, knob-tmg9-sending, knob-tmg9-left,
             // knob-tmg8 (see TIOMenuLayoutPreviewController).
             UIViewController *page=TIOMenuLayoutPreviewController([screen isEqual:@"layout"]?@"tmg8":[screen isEqual:@"layout-tmg7"]?@"tmg7":screen);

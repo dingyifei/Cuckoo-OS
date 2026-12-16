@@ -101,10 +101,12 @@ HUB_SCREEN_VALUES={'settings-unset':{'en':{'mode':'No answer'},'zh-Hans':{'mode'
 HUB_SCREEN_VALUES['settings-nokey']=HUB_SCREEN_VALUES['settings-unset']
 HUB_UNAVAILABLE=('exit','chargeLimit')
 LOCALIZED_TITLE=('tiles','tiles-v2','tiles-v3','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+tuple(BATTERY_CLOSED)+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings','info-clenchLab','info-knowledge')
+LOCALIZED_TITLE+=('layout-10722','layout-10722-rows','layout-unknown')
 LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved','push-aboutMe','push-aboutMe-saved')   # the form pages (FORM_PAGES below)
 # Glasses › Menu and wheel (MenuLayoutUI.m) with canned glasses: TMG8 (carousel stored), older glasses (three rows, Carousel disabled),
 # a refused layout, a layout read that could not be sent, and the wheel step fixtures.
-LAYOUT_SCREENS=('layout','layout-tmg7','layout-failed','layout-unread')+KNOB_STEP_SCREENS
+# The last three: glasses on Strix OS 1.0.7.22 (carousel, three rows), and glasses whose Strix OS and tiles are not known.
+LAYOUT_SCREENS=('layout','layout-tmg7','layout-failed','layout-unread')+KNOB_STEP_SCREENS+('layout-10722','layout-10722-rows','layout-unknown')
 SEGMENTS={'en':['Carousel','2 rows','3 rows'],'zh-Hans':['轮播','两排','三排']}
 PANELS={'nav':'TIOMapKitNavigationPanel','nav-active':'TIOMapKitNavigationPanel','captions':'TIOAppleCaptionPanel'}
 # The captions fixture runs with glasses sync on: the privacy pill says the caption text goes to the glasses.
@@ -215,6 +217,9 @@ def check_table(screen,report,lang,stem,size):
         assert size==AX_SIZE or all(r["rendered"] for r in custom),"custom tile fixture must be visible"
         switches=[r['switchOn'] for r in custom if r['switchOn'] is not None];assert len(switches)==5 and switches.count(False)==2 and switches.count(True)==3
         assert custom[0]['switchOn'] is None and custom[0]['accessory']==3,'Camera must stay visible in reversed fixture'
+        # Glasses that answer in version 3: our six, reversed, under the names the 1.0.7.22 menu shows.
+        names={'en':['Camera','My Apps','Pomodoro','Music','Cuckoo Nav','Cuckoo Display'],'zh-Hans':['遥控拍照','我的应用','番茄时钟','音乐','咕咕 导航','咕咕 显示']}[lang]
+        assert screen!='tiles-v3' or [r['title'] for r in custom]==names,'tile names of 1.0.7.22 in '+str(stem)+': '+str([r['title'] for r in custom])
         assert {r['id'] for r in sections[2]['rows']}=={'tiles-read','tiles-save','tiles-reset'}
         # The order was read, so Save is offered with Read and Restore (tiles-unread pins the other side).
         assert all(r['enabled'] for r in sections[2]['rows']),'Save, Read and Restore once the order was read in '+str(stem)
@@ -241,7 +246,20 @@ MENU_FIXTURES={'layout':(0,True,None,('off','6.7')),'layout-tmg7':(2,False,None,
     'knob-tmg9':(0,True,None,('on',400,'5.0',None,True)),'knob-tmg9-confirmed':(0,True,None,('on',450,'4.4','saved',True)),
     'knob-tmg9-failed':(0,True,None,('on',450,'4.4','notSaved',True)),'knob-tmg9-sending':(0,True,None,('on',450,'4.4','sending',False)),
     # 450 tapped and the page left before the tap settled: the page opened in its place reads 450 from the glasses, so the tap was sent on leaving.
-    'knob-tmg9-left':(0,True,None,('on',450,'4.4',None,True))}
+    'knob-tmg9-left':(0,True,None,('on',450,'4.4',None,True)),
+    'layout-10722':(0,True,None,('on',400,'5.0',None,True)),'layout-10722-rows':(2,True,None,('on',400,'5.0',None,True)),
+    'layout-unknown':(2,True,None,('on',400,'5.0',None,True))}
+# What the lens preview's summary says besides the layout: the tile in focus, or that the tiles were not read. layout-unread has only the
+# stock tiles of 1.0.6.11, because no order was read. layout-10722 hides Music, so RayNeo's first tile is in focus, under its new name.
+MENU_FOCUS={'layout-10722':{'en':'Voice Memo focused','zh-Hans':'焦点在录音'},'layout-unread':{'en':'Recorder focused','zh-Hans':'焦点在录音'},'layout-unknown':{'en':'apps not read yet','zh-Hans':'应用尚未读取'}}
+MENU_FOCUS_READ={'en':'Music focused','zh-Hans':'焦点在音乐'}
+# The tiles the picture draws, as picture ids (MenuLens.h): RayNeo's nine on 1.0.7.22, then ours reversed without the hidden ones; nine empty
+# squares once the link of glasses of unknown version has dropped.
+STOCK_10722=[0,14,1,2,3,13,4,5,6]
+MENU_TILES={'layout-10722':STOCK_10722+[12,11,10,8,7],'layout-10722-rows':STOCK_10722+[12,11,10,9],'layout-unknown':[15]*9}
+# The wheel's words on 1.0.7.22 and on glasses of unknown version (GlassesVersion.h): the footer, and on 1.0.7.22 the items per turn.
+MENU_FOOTER_ANY={'en':'Smaller steps move faster; on Strix OS 1.0.7.22 only inside Cuckoo pages.','zh-Hans':'步长越小，移动越快；在 Strix OS 1.0.7.22 上只在咕咕页面内有效。'}
+MENU_PER_TURN_PAGES={'en':'inside Cuckoo pages','zh-Hans':'在咕咕页面内'}
 MENU_WORDS={'en':{'layout':'Layout','wheel':'Wheel','tiles':'Tiles','step':'Wheel step','items':'items per turn','footer':'Smaller steps move the menu faster.','needs':'Needs newer firmware',
                   'carousel':'Carousel needs newer firmware.','unread':'Not read yet','tileRow':'Tile order and visibility','saved':'Saved on the glasses','notSaved':'Not saved','sending':'Sending…','notRead':'Not read'},
     'zh-Hans':{'layout':'布局','wheel':'滚轮','tiles':'入口','step':'滚轮步长','items':'每圈约','footer':'步长越小，菜单移动越快。','needs':'需要更新的固件',
@@ -261,6 +279,9 @@ def check_layout(screen,report,lang,stem,size):
     assert [bool(x['enabled']) for x in segments]==[carousel,True,True],'Carousel must be enabled only for TMG8 glasses'+tag
     assert facts['previewIsElement'] and facts['preview'].strip(),'lens preview must be one VoiceOver element'+tag
     assert SEGMENTS[lang][selected] in facts['preview'],'preview summary does not name the layout'+tag
+    assert MENU_FOCUS.get(screen,MENU_FOCUS_READ)[lang] in facts['preview'],'preview summary: the tile in focus, or that none is known'+tag+': '+facts['preview']
+    assert screen not in MENU_TILES or facts['previewTiles']==MENU_TILES[screen],'tiles in the picture'+tag+': '+str(facts['previewTiles'])
+    assert bool(facts['previewSingle'])==(screen=='layout-10722'),'one tile and no song line only in the carousel of 1.0.7.22'+tag
     # The layout footer says only why Carousel cannot be chosen; what each layout does is behind the page's (i).
     footer=facts.get('footer','')
     if carousel:assert footer=='','no layout footer while Carousel can be chosen'+tag+': '+footer
@@ -271,7 +292,8 @@ def check_layout(screen,report,lang,stem,size):
         unread=wheel[0]=='unread'
         assert footer==('' if unread else w['carousel']),'Carousel greyed: why, and only when the firmware is known'+tag+': '+footer
         assert not re.search(r'TMG[0-9]',footer),'a release code in the footnote'+tag+': '+footer
-    assert sections[2]['footer']==w['footer'],'wheel footer'+tag+': '+sections[2]['footer']
+    now=screen.startswith('layout-10722');footerAny=now or screen=='layout-unknown'
+    assert sections[2]['footer']==(MENU_FOOTER_ANY[lang] if footerAny else w['footer']),'wheel footer'+tag+': '+sections[2]['footer']
     # The layout's save line under the segments: one element that names the layout and its state; Retry only when not saved or not read.
     assert 'layout-save' in kit and 'layout-retry' in kit,'no layout save line'+tag
     save,retry=kit['layout-save'][0],kit['layout-retry'][0]
@@ -300,6 +322,7 @@ def check_layout(screen,report,lang,stem,size):
         shown=[f for f in kit.get('kit-row-retry',[]) if not f['hidden']]
         if size==STANDARD_SIZE:assert len(shown)==(1 if state=='notSaved' else 0),'Retry only when the step is not saved'+tag
         else:assert len(shown)<=(1 if state=='notSaved' else 0),'Retry only when the step is not saved'+tag
+    assert (MENU_PER_TURN_PAGES[lang] in label)==now,'items per turn inside our pages only on 1.0.7.22'+tag+': '+label
     tiles=sections[3]['rows'][0]
     assert tiles['axLabel']==w['tileRow'] and tiles['accessory']==1 and tiles['axButton']==1 and tiles['enabled'],'tile order row'+tag
     text=' '.join([report['screen'],footer,facts.get('preview','')]+[s['title']+' '+s['footer'] for s in sections]+[str(r.get(k) or '') for s in sections for r in s['rows'] for k in ('title','status','axLabel','axValue')])
@@ -826,7 +849,7 @@ INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','W
                                'zh-Hans':('设置',['回答方式','自有模型','联网搜索','关于我','朗读回答','暂停音乐','保存智记文字','对话上下文'],'完成')},
               'info-clenchLab':{'en':('Clench Lab',['Lab sessions'],'Done'),'zh-Hans':('咬合实验',['实验记录'],'完成')},
               'info-knowledge':{'en':('Knowledge & agents',['Connect your knowledge'],'Done'),'zh-Hans':('知识库与 Agent',['连接你的知识'],'完成')},
-              'info-menuLayout':{'en':('Menu and wheel',['Layout','Wheel step','Tile order and visibility'],'Done'),'zh-Hans':('菜单与滚轮',['布局','滚轮步长','入口顺序与显示'],'完成')},
+              'info-menuLayout':{'en':('Menu and wheel',['Layout','Wheel step','Tile order and visibility','Picture'],'Done'),'zh-Hans':('菜单与滚轮',['布局','滚轮步长','入口顺序与显示','示意图'],'完成')},
               'info-flashDump':{'en':('Flash copy',['What it is','Order and time','What it changes','What it leaves out','During a copy','When it does not run','Checking the backup','Privacy','If the glasses drop'],'Done'),
                                 'zh-Hans':('闪存副本',['这是什么','顺序和时间','会改变什么','不包含什么','复制期间','何时不会运行','检查备份','隐私','眼镜断开时'],'完成')},
               'info-diagnosticsRuntime':{'en':('Glasses runtime',['Recovery backup','What is checked','After an update','Spare Bluetooth file'],'Done'),

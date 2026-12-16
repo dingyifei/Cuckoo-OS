@@ -568,17 +568,17 @@ UIViewController *TIOTileEditorController(void){TIOTileEditor *c=[[TIOTileEditor
 #if TIO_UI_PREVIEW
 /* The preview link's send block owns these canned settings banks. */
 @interface TIOTilePreviewBanks:NSObject
-- (instancetype)initWithGlasses:(const TIOTileGlasses *)glasses;
+- (instancetype)initWithGlasses:(const TIOTileGlasses *)glasses hidden:(unsigned)hidden;
 - (BOOL)answer:(NSData *)data wire:(uint8_t *)wire;
 @end
 @implementation TIOTilePreviewBanks {
  const TIOTileGlasses *_glasses;
  void *_state;
 }
-- (instancetype)initWithGlasses:(const TIOTileGlasses *)glasses{
+- (instancetype)initWithGlasses:(const TIOTileGlasses *)glasses hidden:(unsigned)hidden{
  if(!(self=[super init]))return nil;
  _glasses=glasses;_state=glasses->make();const uint8_t reversed[TIO_TILE_OURS]={5,4,3,2,1,0};
- if(!_state||!glasses->preset(_state,reversed,0x03))return nil;
+ if(!_state||!glasses->preset(_state,reversed,hidden))return nil;
  return self;
 }
 - (void)dealloc{if(_state)_glasses->destroy(_state);}
@@ -587,12 +587,10 @@ UIViewController *TIOTileEditorController(void){TIOTileEditor *c=[[TIOTileEditor
  return _glasses->answer(_state,data.bytes,data.length,wire,now,99);
 }
 @end
-/* The page with canned glasses. fixture: @"" (a reversed order read, then Save as Main.m taps it), @"unread" (the first read cannot be sent,
- * the glasses answer later, and Save is tapped: nothing may be written), @"leave" (an edit, then Back: the discard question), @"restore"
- * (Restore tapped: its question), @"v2" (1.0.6.11 glasses) or @"v3" (only our six tiles). leave is pushed over a page, so it has a Back button. */
-UIViewController *TIOTileEditorPreviewController(NSString *fixture){
- BOOL unread=[fixture isEqual:@"unread"],leave=[fixture isEqual:@"leave"],restore=[fixture isEqual:@"restore"];__block NSUInteger sends=0;
- TIOTilePreviewBanks *banks=[[TIOTilePreviewBanks alloc]initWithGlasses:[fixture isEqual:@"v3"]?&TIOTileGlassesV3:[fixture isEqual:@"v2"]?&TIOTileGlassesV2:&TIOTileGlassesV1];
+/* A tile link with canned glasses: the order reversed, the modules of the mask hidden (0x03: Display and Navigation). With unread the first
+ * question cannot be sent; without glasses none can. */
+static TIOTileLayoutLink *PreviewTileLink(const TIOTileGlasses *glasses,unsigned hidden,BOOL unread){
+ __block NSUInteger sends=0;TIOTilePreviewBanks *banks=glasses?[[TIOTilePreviewBanks alloc]initWithGlasses:glasses hidden:hidden]:nil;
  __block __weak TIOTileLayoutLink *weak=nil;
  TIOTileLayoutLink *link=[[TIOTileLayoutLink alloc]initWithPeer:^{return @"preview-tiles";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){
   if(unread&&sends++==0)return NO;
@@ -602,7 +600,15 @@ UIViewController *TIOTileEditorPreviewController(NSString *fixture){
    NSDictionary *event=@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"preview-tiles",@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:sizeof wire]}};[weak consume:event];
   }
   return YES;
- }];weak=link;TIOTileEditor *c=[[TIOTileEditor alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;
+ }];weak=link;return link;
+}
+/* The page with canned glasses. fixture: @"" (a reversed order read, then Save as Main.m taps it), @"unread" (the first read cannot be sent,
+ * the glasses answer later, and Save is tapped: nothing may be written), @"leave" (an edit, then Back: the discard question), @"restore"
+ * (Restore tapped: its question), @"v2" (1.0.6.11 glasses) or @"v3" (only our six tiles). leave is pushed over a page, so it has a Back button. */
+UIViewController *TIOTileEditorPreviewController(NSString *fixture){
+ BOOL unread=[fixture isEqual:@"unread"],leave=[fixture isEqual:@"leave"],restore=[fixture isEqual:@"restore"];
+ TIOTileEditor *c=[[TIOTileEditor alloc]initWithStyle:UITableViewStyleInsetGrouped];
+ c.link=PreviewTileLink([fixture isEqual:@"v3"]?&TIOTileGlassesV3:[fixture isEqual:@"v2"]?&TIOTileGlassesV2:&TIOTileGlassesV1,0x03,unread);
  NSIndexPath *save=[NSIndexPath indexPathForRow:0 inSection:2],*reset=[NSIndexPath indexPathForRow:2 inSection:2];
  /* The third custom tile moved up one place, then the page's own read, as when the app comes back. */
  if([fixture isEqual:@"kept"])c.previewAction=^(TIOTileEditor *page){
@@ -629,11 +635,15 @@ UIViewController *TIOTileEditorPreviewController(NSString *fixture){
  * tmg8 (carousel stored, fixed step 300), tmg7 (three rows, no carousel, the 600 older glasses report), layout-failed (TMG8 glasses refuse the 2-row
  * layout), layout-unread (nothing reaches the glasses: neither the layout read nor the status request can be sent), knob-tmg9 (D = 400),
  * knob-tmg9-confirmed (450 saved and read back), knob-tmg9-failed (the glasses refuse 450), knob-tmg9-sending (450 sent, no answer yet),
- * knob-tmg9-left (450 tapped, the page left before it settled, opened again) and knob-tmg8 (as tmg8). */
+ * knob-tmg9-left (450 tapped, the page left before it settled, opened again) and knob-tmg8 (as tmg8). All of them run 1.0.6.11 and answer the
+ * tile question in version 2 (tmg7: version 1; layout-unread: not asked). layout-10722 (Strix OS 1.0.7.22, carousel stored, Music
+ * hidden instead) and layout-10722-rows (three rows) answer in version 3; layout-unknown (three rows) has no known system, and its link drops after
+ * the answer. */
 UIViewController *TIOMenuLayoutPreviewController(NSString *fixture){
- BOOL tmg9=[fixture hasPrefix:@"knob-tmg9"],tmg7=[fixture isEqual:@"tmg7"],refuse=[fixture isEqual:@"knob-tmg9-failed"]||[fixture isEqual:@"layout-failed"];
+ BOOL now=[fixture hasPrefix:@"layout-10722"],unknown=[fixture isEqual:@"layout-unknown"];
+ BOOL tmg9=now||unknown||[fixture hasPrefix:@"knob-tmg9"],tmg7=[fixture isEqual:@"tmg7"],refuse=[fixture isEqual:@"knob-tmg9-failed"]||[fixture isEqual:@"layout-failed"];
  BOOL mute=[fixture isEqual:@"knob-tmg9-sending"],unsent=[fixture isEqual:@"layout-unread"];
- __block uint32_t glassesD=tmg9?TK_DETENT_DEFAULT:tmg7?TK_DETENT_LEGACY:TK_DETENT_RAW;__block unsigned rows=tmg7?3:TML_CAROUSEL,generation=7;
+ __block uint32_t glassesD=tmg9?TK_DETENT_DEFAULT:tmg7?TK_DETENT_LEGACY:TK_DETENT_RAW;__block unsigned rows=tmg7||unknown||[fixture isEqual:@"layout-10722-rows"]?3:TML_CAROUSEL,generation=7;
  __block __weak TDRuntimeSession *weakRuntime=nil;__block __weak TIOMenuLayoutLink *weakLink=nil;
  TDRuntimeSession *runtime=[[TDRuntimeSession alloc]initWithPeer:^{return @"preview-layout";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(TDCommand q){
   if(q.op!=TDQ_STATUS||unsent)return NO;
@@ -648,9 +658,11 @@ UIViewController *TIOMenuLayoutPreviewController(NSString *fixture){
   TMLState state={.token=q.op==TML_QUERY?99:0,.stored={.rows=rows,.generation=generation}};uint8_t reply[32],wire[74];tml_reply(reply,&state,&q,result);tml_carrier(wire,reply,true);
   [weakLink consume:@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"preview-layout",@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}];return YES;
  }];weakLink=link;
+ TIOTileLayoutLink *tileLink=PreviewTileLink(unsent?NULL:now?&TIOTileGlassesV3:tmg7?&TIOTileGlassesV1:&TIOTileGlassesV2,[fixture isEqual:@"layout-10722"]?0x04:0x03,NO);
+ TIOGlassesSystem system=now?TIOGlassesSystem10722:unknown?TIOGlassesSystemUnknown:TIOGlassesSystemOld;
  TIOMenuLayoutUI *(^make)(void)=^TIOMenuLayoutUI *{
-  TIOMenuLayoutUI *c=[[TIOMenuLayoutUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;
-  c.firmware=^NSString *{return runtime.glassesFirmware;};c.system=^TIOGlassesSystem{return TIOGlassesSystemOld;};c.refreshCaps=^BOOL{return [runtime query];};c.detent=^uint32_t{return runtime.glassesDetent;};return c;
+  TIOMenuLayoutUI *c=[[TIOMenuLayoutUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;c.tileLink=tileLink;
+  c.firmware=^NSString *{return runtime.glassesFirmware;};c.system=^TIOGlassesSystem{return system;};c.refreshCaps=^BOOL{return [runtime query];};c.detent=^uint32_t{return runtime.glassesDetent;};return c;
  };
  TIOMenuLayoutUI *c=make();
  /* The user's change, made once the page has read the glasses: 450 with the stepper, or the 2-row layout. knob-tmg9-left taps 450 and leaves before
@@ -660,7 +672,8 @@ UIViewController *TIOMenuLayoutPreviewController(NSString *fixture){
   UIStepper *stepper=page.stepper;stepper.value=450;[stepper sendActionsForControlEvents:UIControlEventValueChanged];
   [page.navigationController setViewControllers:@[make()] animated:NO];
  };
- else if(tmg9&&![fixture isEqual:@"knob-tmg9"])c.previewAction=^(TIOMenuLayoutUI *page){page.draft=450;[page applyStep];[page.step poll];[page renderWheel];};
+ else if(unknown)c.previewAction=^(TIOMenuLayoutUI *page){(void)page;TIOProtocolObserveLink(@{@"eventType":@"bleStateChanged",@"device":@{@"id":@"preview-layout",@"isConnected":@NO}});};
+ else if([fixture hasPrefix:@"knob-tmg9-"])c.previewAction=^(TIOMenuLayoutUI *page){page.draft=450;[page applyStep];[page.step poll];[page renderWheel];};
  return c;
 }
 #endif

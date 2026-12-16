@@ -6,7 +6,9 @@ UIViewController *TIOMenuLayoutController(void);
 UIViewController *TIOTileEditorController(void);
 #if TIO_UI_PREVIEW
 /* The page with canned glasses. fixture: @"tmg8" (TMG8 glasses, carousel stored), @"tmg7" (older glasses, three rows), @"layout-failed" (TMG8 glasses
- * refuse the 2-row layout), @"layout-unread" (nothing reaches the glasses), or a wheel step fixture: @"knob-tmg9" (TMG9 glasses, D = 400),
+ * refuse the 2-row layout), @"layout-unread" (nothing reaches the glasses), @"layout-10722" and @"layout-10722-rows" (Strix OS 1.0.7.22, carousel or
+ * three rows), @"layout-unknown" (the Strix OS is not known, and the link dropped after the tiles were read), or a wheel step fixture:
+ * @"knob-tmg9" (TMG9 glasses, D = 400),
  * @"knob-tmg9-confirmed" (450 saved and read back), @"knob-tmg9-failed" (the glasses refuse the 450), @"knob-tmg9-sending" (450 sent, no answer yet),
  * @"knob-tmg9-left" (450 tapped, the page left before the tap settled and opened again), @"knob-tmg8" (TMG8 glasses, fixed at 300). */
 UIViewController *TIOMenuLayoutPreviewController(NSString *fixture);
