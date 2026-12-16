@@ -2636,6 +2636,13 @@
 {"key":"menu.wheel.perTurn","en":"%@ items per turn","zh":"每圈约 %@ 项"}
 {"key":"menu.wheel.footer","en":"Smaller steps move the menu faster.","zh":"步长越小，菜单移动越快。"}
 {"key":"menu.wheel.unread","en":"Not read yet","zh":"尚未读取"}
+{"key":"menu.wheel.fast","en":"Fast turns","zh":"快速转动"}
+{"key":"menu.wheel.fast.off","en":"Off","zh":"关闭"}
+{"key":"menu.wheel.fast.normal","en":"Normal","zh":"标准"}
+{"key":"menu.wheel.fast.strong","en":"Strong","zh":"强"}
+{"key":"menu.wheel.fast.offDetail","en":"Every turn moves at the same rate.","zh":"转得再快，移动速度也不变。"}
+{"key":"menu.wheel.fast.normalDetail","en":"A fast turn goes up to twice as far.","zh":"快速转动时，最多移动两倍距离。"}
+{"key":"menu.wheel.fast.strongDetail","en":"A fast turn goes up to three times as far.","zh":"快速转动时，最多移动三倍距离。"}
 {"key":"menu.layout.notRead","en":"Not read","zh":"未能读取"}
 {"key":"menu.layout.carouselNeedsFirmware","en":"Carousel needs newer firmware.","zh":"轮播需要更新的眼镜固件。"}
 {"key":"menu.tiles.header","en":"Tiles","zh":"入口"}
@@ -2648,6 +2655,7 @@
 {"key":"menu.tiles.restore.action","en":"Restore","zh":"恢复"}
 {"key":"menu.info.layout","en":"Layout\nCarousel shows one app at a time with its status, and the wheel moves from the last app back to the first. The grids show all apps on two or three rows, and a small dot marks the apps that are running. Carousel needs newer firmware on the glasses. A new layout shows the next time you open the menu: it does not close the app you are in or wake the display. The order of the apps stays the same, and the glasses keep the layout after a restart.","zh":"布局\n轮播一次显示一个应用及其状态，滚轮从最后一个应用会回到第一个。网格把所有应用排成两排或三排，小圆点表示正在运行的应用。轮播需要更新的眼镜固件。新布局在下次打开菜单时显示，不会退出当前应用，也不会唤醒屏幕。应用顺序不变，眼镜重启后仍保留布局。"}
 {"key":"menu.info.wheel","en":"Wheel step\nThe menu moves one item each time the wheel turns by this many counts. A full turn is about 2000 counts, so 400 moves about 5 items per turn; smaller steps move faster. When you stop tapping, the step is saved on the glasses and then confirmed by reading it back from them; nothing is retried by itself. With newer glasses firmware, lists wrap from the last item to the first; older firmware stops at the ends. Changing the step needs newer firmware on the glasses.","zh":"滚轮步长\n滚轮每转过这么多计数，菜单移动一项。转一整圈约 2000 计数，所以 400 约为每圈 5 项；步长越小，移动越快。停止点按后，步长会保存到眼镜，再从眼镜读回来确认；不会自动重试。较新的眼镜固件中，列表从最后一项回到第一项；较旧的固件停在首项和末项。调整步长需要更新的眼镜固件。"}
+{"key":"menu.info.fast","en":"Fast turns\nIn a long list, turning the wheel fast moves further. The start of a turn, a slow turn and a turn back move as before: it takes most of a wheel turn without a pause before anything speeds up. A fast turn stops at the end of the list. It works in the app list, in long selections on the dashboard and in a long schedule list. The lock PIN, music and the short lists are not affected. Fast turns need newer firmware on the glasses.","zh":"快速转动\n在较长的列表中，快速转动滚轮会移动得更远。刚开始转动、慢慢转动或往回转时，移动方式不变；要不停顿地转过大半圈才会加快。快速转动会停在列表末尾。它适用于应用列表、仪表盘上较长的选择和较长的日程列表。它不影响锁定 PIN、音乐和较短的列表。此功能需要更新的眼镜固件。"}
 {"key":"menu.info.tiles","en":"Tile order and visibility\nDrag the custom tiles into the order you want and switch off the ones you do not need; Camera always shows. Save stores the order on the glasses and checks the copy they keep. Open the menu on the glasses before you save.","zh":"入口顺序与显示\n拖动自定义入口调整顺序，关闭不需要的入口；相机始终显示。保存会把顺序存到眼镜上，并校验眼镜保留的副本。保存前请先在眼镜上打开主菜单。"}
 {"key":"bench.blocked","en":"A firmware transfer is running, so the test bench sends nothing.","zh":"固件传输进行中，测试台不会发送任何内容。"}
 {"key":"bench.blocked.title","en":"Sending is off","zh":"发送已关闭"}
