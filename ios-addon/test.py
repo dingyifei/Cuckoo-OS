@@ -234,7 +234,8 @@ def test(name,files,argv=(),extra=(),san=True,runs=None,after=()):
     groups.append(name)
     return job(name,body,after)
 catalyst_lock=threading.Lock()   # catalyst-home is one folder
-def catalyst_test(name,files,argv=(),extra=(),runs=None):
+def catalyst_test(name,files,argv=(),extra=(),runs=None,library=None):
+    # library: a source built as a dylib beside the test, for code that must live in another image; its path is the last argument.
     seen.add(name)
     if not selected(name):
         skip(name,unselected(name));return
@@ -242,11 +243,13 @@ def catalyst_test(name,files,argv=(),extra=(),runs=None):
     catalyst=['xcrun','--sdk','macosx','clang','-target','arm64-apple-ios16.0-macabi','-fobjc-arc','-fmodules','-isysroot',sdk,
         '-iframework',sdk+'/System/iOSSupport/System/Library/Frameworks','-framework','Foundation','-framework','UIKit','-I',P]
     def body():
+        tail=[out/(name+'-library.dylib')] if library else []
+        if library:run(name+'-library-build',catalyst+['-dynamiclib',P/library,'-o',tail[0]])
         run(name+'-build',catalyst+list(extra)+[P/f for f in files]+['-o',out/name])
         with catalyst_lock:
             home=out/'catalyst-home';(home/'Documents').mkdir(parents=True,exist_ok=True)
             for i,arguments in enumerate(runs if runs is not None else [argv]):
-                run(name+('-'+str(i+1) if runs is not None else ''),[out/name,*arguments],env={**os.environ,'CFFIXED_USER_HOME':str(home)})
+                run(name+('-'+str(i+1) if runs is not None else ''),[out/name,*arguments,*tail],env={**os.environ,'CFFIXED_USER_HOME':str(home)})
         say(name+': PASS')
     groups.append(name)
     return job(name,body)
@@ -636,6 +639,11 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
             for version in release_versions:
                 then(built_wizard,'tmg4-wizard-'+version[len('Strix OS '):],[out/'tmg4-wizard',root/'candidate',root,version])
     else:skip('tmg4-wizard',unselected('tmg4-wizard'))
+    # C40: whose call it is, through the real hook, gate, teleprompter hold and wire log: on the marked 1.0.37 host and on the 1.0.21 host.
+    if selected('features-off-origin'):
+        origin_policy=adapted_policy('features-off-origin-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
+        catalyst_test('features-off-origin',['tests/FeaturesOffOriginTests.m','GlassesChannelHook.m','ProtocolContext.m','ListHold.m','ListHoldRules.m','WireLog.m','lock_codec.c','WireLogUI.m','DownloadOnlySafety.m','ExperimentalOTA.m','ExperimentalOTAGuard.m',origin_policy,'TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=[*release_define,'-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'],runs=[['1037'],['1021']],library='tests/StockReply.m')
+    else:skip('features-off-origin',unselected('features-off-origin'))
     # The 1.0.21 flash sequence recorded on 2026-11-15 (tests/flash-sequence-1021.json), replayed through the
     # same unchanged guard and gate on the full 1.0.21 host with the slices cut from this release's ZIP:
     # every frame allowed, stage 2, 339 slices and 17,076,818 bytes; then each mutation in its own process

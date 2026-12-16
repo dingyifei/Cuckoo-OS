@@ -1251,7 +1251,8 @@ __attribute__((constructor)) static void Load(void) {
             [loadInfo appendString:@"display extension=MUSIC-OTA-PHONE-01; numeric diagnostics; OTA writes disabled; legacy N8W retained\n"];
 #endif
 #endif
-            [loadInfo appendFormat:@"features=%d\n",features];
+            NSDictionary *traffic=TIOGlassesChannelTrafficStatus();   // the hook adds a line at the first call of each kind
+            [loadInfo appendFormat:@"features=%d; cuckooCalls=%@; unknownCalls=%@\n",features,traffic[@"cuckooCalls"],traffic[@"unknownCalls"]];
             [loadInfo appendFormat:@"assistantAudio=%@\n",TIOAssistantAudioInstallState()];
             [loadInfo appendFormat:@"listHold=%@\n",TIOListHoldStatus()[@"started"]];
             [loadInfo appendFormat:@"hostProfile=%@; transportHook=%d; downloadOnlyGuard=%d; stockTraffic=%d\n%@\n",TIOHostProfile()?:@"none",TIOGlassesChannelHookInstalled(),TIOHostDownloadOnlyGuardActive(),TIOGlassesChannelStockTrafficSeen(),TIOOTADownloadOnlyGuardMarker];

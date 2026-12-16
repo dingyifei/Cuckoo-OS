@@ -524,6 +524,10 @@
       "status": "run",
       "group": "features-off-runtime"
     },
+    "tests/FeaturesOffOriginTests.m": {
+      "status": "run",
+      "group": "features-off-origin"
+    },
     "tests/backup_caps_test.c": {
       "status": "run",
       "group": "backup-caps"

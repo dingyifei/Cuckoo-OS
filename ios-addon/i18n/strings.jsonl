@@ -2747,6 +2747,8 @@
 {"key":"wirelog.pill.accessibility","en":"Wire log is recording","zh":"通信记录正在录制","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.record","en":"Record channel traffic","zh":"记录通道通信","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.status","en":"%lu records · %lu dropped · %@","zh":"%lu 条 · 丢弃 %lu · %@","if":"TIO_WIRE_LOG"}
+{"key":"wirelog.ownCalls","en":"Sent by Cuckoo OS since launch: %lu","zh":"启动后由 咕咕OS 发送：%lu","if":"TIO_WIRE_LOG"}
+{"key":"wirelog.unknownCalls","en":"Sender not known since launch: %lu","zh":"启动后来源未知：%lu","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.stopped.error","en":"Stopped itself after an error: %@","zh":"因错误已自行停止：%@","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.record.title","en":"Record channel traffic?","zh":"记录通道通信？","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.record.message","en":"The log holds what the app and the glasses send each other, including notification, caption and speech text. It stays on this phone until you share it.","zh":"日志会记录应用与眼镜之间互相发送的内容，包括通知、字幕和语音文字。它只保存在这台手机上，直到你分享。","if":"TIO_WIRE_LOG"}

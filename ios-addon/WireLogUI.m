@@ -4,6 +4,8 @@
 #import "TIOConfirm.h"
 #import "TIODesign.h"
 #import "ResearchUI.h"
+#import "HostCompatibility.h"
+#import "GlassesChannelHook.h"
 
 // TIOText carries a format attribute; these keys hold printf formats, so they go through a plain NSString.
 static NSString *Fmt(NSString *key) { NSString *f = TIOText(key); return f; }
@@ -65,7 +67,9 @@ NSString *TIOWireLogStatusLine(void) {
 }
 
 // ---- screen ----
-enum { SecRecord, SecStart, SecFiles, SecCount };
+// SecCalls stands last and only on a host without features: there no call of ours is expected but a tapped status question, and this
+// is where the owner sees it. The two counts are since the launch, recording or not.
+enum { SecRecord, SecStart, SecFiles, SecCalls, SecCount };
 
 @interface TIOWireLogPanel : UITableViewController
 @property (nonatomic, strong) NSTimer *refresh;
@@ -94,12 +98,13 @@ enum { SecRecord, SecStart, SecFiles, SecCount };
 }
 - (void)viewWillDisappear:(BOOL)animated { [super viewWillDisappear:animated]; [self.refresh invalidate]; self.refresh = nil; }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return SecCount; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == SecFiles ? 2 : 1; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return TIOHostFeaturesOn() ? SecCalls : SecCount; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == SecFiles || s == SecCalls ? 2 : 1; }
 // What the file holds is said once, in the confirm that turns recording on; the details are behind the (i).
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
     if (s == SecRecord) return nil;
     if (s == SecStart) return TIOText(@"wirelog.footer.start");
+    if (s == SecCalls) return nil;
     return TIOText(@"wirelog.footer.files");
 }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -122,6 +127,12 @@ enum { SecRecord, SecStart, SecFiles, SecCount };
         UISwitch *sw = [UISwitch new]; sw.on = TIOWireLogAutoStartEnabled(); sw.accessibilityLabel = cell.textLabel.text; sw.accessibilityIdentifier = @"wirelog-autostart";
         [sw addTarget:self action:@selector(toggleAutoStart:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = sw;
+    } else if (ip.section == SecCalls) {
+        NSDictionary *calls = TIOGlassesChannelTrafficStatus();
+        cell.textLabel.text = ip.row == 0 ? [NSString stringWithFormat:Fmt(@"wirelog.ownCalls"), (unsigned long)[calls[@"cuckooCalls"] unsignedLongLongValue]]
+            : [NSString stringWithFormat:Fmt(@"wirelog.unknownCalls"), (unsigned long)[calls[@"unknownCalls"] unsignedLongLongValue]];
+        cell.accessibilityIdentifier = ip.row == 0 ? @"wirelog-own-calls" : @"wirelog-unknown-calls";
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else if (ip.row == 0) {
         cell.textLabel.text = TIOText(@"wirelog.export");
         cell.detailTextLabel.text = [NSString stringWithFormat:Fmt(@"wirelog.files"), (unsigned long)[s[@"files"] unsignedIntegerValue],

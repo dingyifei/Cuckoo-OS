@@ -450,7 +450,7 @@ test('features off: no starter, hook or private start value runs without the fea
  const starts=[...load.matchAll(/\b(TIO\w*?(?:Start|Install)\w*)\(/g)].map(m=>m[1]).filter(n=>!/Installed|InstallState/.test(n));
  assert.deepEqual([...new Set(starts)].sort(),['TIOAssistantAudioInstall','TIOChargeLimitStart','TIOClenchLabInstallRecovery','TIOGlassesLockStart','TIOInstallGlassesChannelHook','TIOInstallTodoRuntime','TIOLanguageFlagStart','TIOListHoldStart','TIOMediaStart','TIONoNetworkInstall','TIOStartExperimentalOTAFeedIfMarked']);
  assert.match(load,/\n            TIOStartExperimentalOTAFeedIfMarked\(\);\n/);assert.match(load,/\n            PollEntry\(50\);\n/);
- assert.match(load,/appendFormat:@"features=%d\\n",features\]/);
+ assert.match(load,/appendFormat:@"features=%d; cuckooCalls=%@; unknownCalls=%@\\n",features,traffic\[@"cuckooCalls"\],traffic\[@"unknownCalls"\]\]/);
 });
 // C40: a host with one flat list (download-only, 1.0.37) has no way to a page that is not in it. ResearchCatalogTests.m pins the list;
 // here: the panel asks for it, and opening by key checks it before any screen is made.
@@ -513,15 +513,15 @@ test('download-only host: Load installs only the guard hook and sends nothing on
  assert.ok(stage.indexOf('TIOOTAFlashBlockCallSnapshot(')===stage.lastIndexOf('TIOOTAFlashBlockCallSnapshot('));
  assert.ok(!body.includes('TIOOTAFlashBlockCall'));
  // Only stock calls count: the origin is the image of the result block's invoke function, read by the tested
- // TIOChannelCallOrigin, the one test for it; the addon's own senders count separately as addonCalls.
+ // TIOChannelCallOrigin, the one test for it; the addon's own calls and the ones it cannot place count separately.
  const record=hook.slice(hook.indexOf('static void RecordStockEvidence('),hook.indexOf('static void MethodHook('));
  assert.match(record,/\[method hasPrefix:@"rayneonet_"\]/);
- assert.match(record,/if\(!StockOrigin\(result\)\)\{atomic_fetch_add_explicit\(&AddonCalls,1,memory_order_relaxed\);return;\}/);
- assert.match(hook,/static BOOL StockOrigin\(id result\)\{return \[TIOChannelCallOrigin\(result\) isEqual:TIOCallOriginRayNeo\];\}/);
+ assert.equal(hook.split('TIOChannelCallOrigin(result)').length,2);assert.match(record,/\*origin=TIOChannelCallOrigin\(result\);/);
+ const other=record.slice(record.indexOf('if(![origin isEqual:TIOCallOriginRayNeo]){'),record.indexOf('    if(![method isKindOfClass:NSString.class]||'));
+ assert.match(other,/BOOL ours=\[origin isEqual:TIOCallOriginCuckoo\];/);assert.match(other,/atomic_fetch_add_explicit\(ours\?&CuckooCalls:&UnknownCalls,1,memory_order_relaxed\)/);assert.match(other,/return;\n    \}\n$/);
  // It is a record and never refuses a call: only the hook's evidence and the wire log ask it.
  const root=new URL('.',import.meta.url),askers=fs.readdirSync(root,{recursive:true}).filter(f=>/\.(m|h|inc|mm)$/.test(f)&&!/^build\/|Tests?\.m$|^tests\/|^DownloadOnlySafety\.[mh]$/.test(f)&&/TIOChannelCallOrigin(In)?\(/.test(src(f))).sort();
  assert.deepEqual(askers,['GlassesChannelHook.m','WireLog.m']);
- assert.equal(hook.split('StockOrigin(').length,3);
  assert.match(hook,/Installed=YES;InstallFailure=nil;TIOOTARecordTransportHookReady\(\);/);
  // G2: the install resolves both targets through the tested check and swaps nothing on failure.
  const install=hook.slice(hook.indexOf('BOOL TIOInstallGlassesChannelHook(void)'));

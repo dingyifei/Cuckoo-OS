@@ -58,19 +58,26 @@ static BOOL RouteFileEvent(id event,BOOL(^consume)(NSDictionary *),void(^complet
 // So the origin is read from where the result block's invoke function lives, not
 // from the call stack (TIOChannelCallOrigin, DownloadOnlySafety.m).
 NSString *const TIOGlassesChannelStockTrafficNotification=@"TIOGlassesChannelStockTrafficSeen";
-static _Atomic(uint64_t) StockCalls,AddonCalls;
+static _Atomic(uint64_t) StockCalls,CuckooCalls,UnknownCalls;
 static os_unfair_lock EvidenceLock=OS_UNFAIR_LOCK_INIT;static NSTimeInterval FirstStockUptime;static NSString *FirstStockMethod;
-// One test for whose call it is (DownloadOnlySafety.h), shared with the wire log's origin field. Evidence only: nothing is
-// refused by it. A call that is not RayNeo's counts below as the addon's, a call without a reply block included.
-static BOOL StockOrigin(id result){return [TIOChannelCallOrigin(result) isEqual:TIOCallOriginRayNeo];}
 static void AppendLoadInfo(NSString *line){
     NSString *path=[NSTemporaryDirectory() stringByAppendingPathComponent:@"TurboIOPrivateAddon-load.txt"];
     NSFileHandle *file=[NSFileHandle fileHandleForWritingAtPath:path];if(!file)return;
     @try{[file seekToEndOfFile];[file writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];[file closeFile];}@catch(__unused NSException *e){}
 }
+// One test for whose call it is (TIOChannelCallOrigin, DownloadOnlySafety.h), shared with the wire log's origin field, so the counts
+// and the log say the same. Evidence only: nothing is refused by it. Every call of ours counts as cuckoo; a call that cannot be told
+// apart (no reply block, or one from elsewhere) counts as unknown, never as ours.
 static void RecordStockEvidence(id call,id result){
-    NSString *method=Get(call,@"method");if(![method isKindOfClass:NSString.class]||![method hasPrefix:@"rayneonet_"])return;
-    if(!StockOrigin(result)){atomic_fetch_add_explicit(&AddonCalls,1,memory_order_relaxed);return;}
+    NSString *method=Get(call,@"method"),*origin=TIOChannelCallOrigin(result);
+    if(![origin isEqual:TIOCallOriginRayNeo]){
+        BOOL ours=[origin isEqual:TIOCallOriginCuckoo];
+        if(atomic_fetch_add_explicit(ours?&CuckooCalls:&UnknownCalls,1,memory_order_relaxed)||TIOHostFeaturesOn())return;
+        // Without features none is expected before someone taps Refresh status: the load file names the first of each kind.
+        NSString *line=[NSString stringWithFormat:@"%@Calls=1; first %@ call %@ at uptime %.1f\n",origin,origin,[method isKindOfClass:NSString.class]?method:@"?",NSProcessInfo.processInfo.systemUptime];
+        dispatch_async(dispatch_get_main_queue(),^{AppendLoadInfo(line);});return;
+    }
+    if(![method isKindOfClass:NSString.class]||![method hasPrefix:@"rayneonet_"])return;
     if(atomic_fetch_add_explicit(&StockCalls,1,memory_order_relaxed))return;
     NSTimeInterval uptime=NSProcessInfo.processInfo.systemUptime;NSString *first=[method copy];
     os_unfair_lock_lock(&EvidenceLock);if(!FirstStockMethod){FirstStockUptime=uptime;FirstStockMethod=first;}os_unfair_lock_unlock(&EvidenceLock);
@@ -83,7 +90,7 @@ static void RecordStockEvidence(id call,id result){
 BOOL TIOGlassesChannelStockTrafficSeen(void){os_unfair_lock_lock(&EvidenceLock);BOOL seen=FirstStockMethod!=nil;os_unfair_lock_unlock(&EvidenceLock);return seen;}
 NSDictionary *TIOGlassesChannelTrafficStatus(void){
     os_unfair_lock_lock(&EvidenceLock);NSString *method=FirstStockMethod;NSTimeInterval uptime=FirstStockUptime;os_unfair_lock_unlock(&EvidenceLock);
-    NSMutableDictionary *d=[@{@"stockSeen":@(method!=nil),@"stockCalls":@(atomic_load(&StockCalls)),@"addonCalls":@(atomic_load(&AddonCalls))} mutableCopy];
+    NSMutableDictionary *d=[@{@"stockSeen":@(method!=nil),@"stockCalls":@(atomic_load(&StockCalls)),@"cuckooCalls":@(atomic_load(&CuckooCalls)),@"unknownCalls":@(atomic_load(&UnknownCalls))} mutableCopy];
     if(method){d[@"firstStockMethod"]=method;d[@"firstStockUptime"]=@(uptime);}
     return d;
 }

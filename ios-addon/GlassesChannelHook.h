@@ -9,5 +9,6 @@ FOUNDATION_EXPORT NSString *TIOGlassesChannelHookFailure(void);
 // reached MethodHook. The addon's own senders never count (see TIOChannelResultImageIsStock).
 FOUNDATION_EXPORT NSString *const TIOGlassesChannelStockTrafficNotification; // posted on main, once
 FOUNDATION_EXPORT BOOL TIOGlassesChannelStockTrafficSeen(void);
-// stockSeen, stockCalls, addonCalls, and once seen firstStockUptime (systemUptime) and firstStockMethod.
+// stockSeen, stockCalls, cuckooCalls (calls of this addon), unknownCalls (no reply block, or one from elsewhere; never counted as
+// ours), since the launch and by the wire log's own test for `origin` (TIOChannelCallOrigin); and once seen firstStockUptime (systemUptime) and firstStockMethod.
 FOUNDATION_EXPORT NSDictionary *TIOGlassesChannelTrafficStatus(void);

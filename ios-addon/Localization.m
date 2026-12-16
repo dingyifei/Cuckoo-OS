@@ -2862,6 +2862,7 @@ static const TIOStringRow Rows[]={
     {"wirelog.autostart.title","Record at every launch?","每次启动都记录？"},
     {"wirelog.delete.title","Delete all logs?","删除全部日志？"},
     {"wirelog.info.body","What is recorded\nWhat the app and the glasses send each other: notification text, caption and speech text and other glasses data appear in the file.\n\nWhat is masked\nValues under token, password, cookie, key, device ID, serial number and similar names are replaced before writing, your user folder and app container IDs are masked, and binary data keeps only its length, a SHA-256 and the first 32 bytes, except the glasses protocol frames (RayneoNet send and receive payloads), which are kept in full. A piece of a firmware file is written as its name, position, size and checksum only. Cloud, login and account channels are logged by size only.","记录的内容\n应用与眼镜之间互相发送的内容：通知文本、字幕与语音识别文本等眼镜数据会出现在文件中。\n\n遮盖的内容\ntoken、password、cookie、key、设备 ID、序列号等名称下的值在写入前会被替换，用户文件夹和应用容器 ID 会被遮盖，二进制数据只保留长度、SHA-256 和前 32 个字节，眼镜协议帧（RayneoNet 收发的 payload）除外，会完整保留。固件文件的数据块只记录名称、位置、大小和校验值。云端、登录和账号通道只记录大小。"},
+    {"wirelog.ownCalls","Sent by Cuckoo OS since launch: %lu","启动后由 咕咕OS 发送：%lu"},
     {"wirelog.pill","REC","录制"},
     {"wirelog.pill.accessibility","Wire log is recording","通信记录正在录制"},
     {"wirelog.record","Record channel traffic","记录通道通信"},
@@ -2879,6 +2880,7 @@ static const TIOStringRow Rows[]={
     {"wirelog.delete.message","Deletes every recorded log file on this phone.","删除这台手机上所有已记录的日志文件。"},
     {"wirelog.delete.running","Stop recording first.","请先停止记录。"},
     {"wirelog.footer.files","Files rotate at 20 MB and the folder is capped at 200 MB; the oldest go first. Use Export logs to share them. They are not included in iCloud or computer backups.","文件在 20 MB 时轮换，文件夹总量上限 200 MB，先删最旧的。请用“导出日志”分享。这些文件不会进入 iCloud 或电脑备份。"},
+    {"wirelog.unknownCalls","Sender not known since launch: %lu","启动后来源未知：%lu"},
 #endif
     {NULL,NULL,NULL}
 };
