@@ -130,7 +130,10 @@ static const NSTimeInterval TMBusyRetryWindow=2,TMBusyRetryGap=.5;static const u
    NSMutableDictionary *resume=[q mutableCopy];resume[@"event"]=@(TM_RESUME);q=resume;event=TM_RESUME;
   }
   if(event==TM_RESUME&&_failed&&![self recover])return YES;
-  if(![self setup])return YES;if(event!=TM_RESUME&&([q[@"sid"]unsignedIntValue]!=_sid||[q[@"generation"]unsignedIntValue]!=_gen))return YES;NSNumber *key=q[@"request"];if(![_commands containsObject:key]||(event==TM_RESUME&&!_active&&!_packet)){[_commands addObject:key];if(_commands.count>128)[_commands removeObjectAtIndex:0];if(event==TM_VIEW_CLOSED){_active=NO;_needOpen=NO;}if(self.command)self.command(q);}return YES;}
+  if(![self setup])return YES;if(event!=TM_RESUME&&([q[@"sid"]unsignedIntValue]!=_sid||[q[@"generation"]unsignedIntValue]!=_gen))return YES;NSNumber *key=q[@"request"];if(![_commands containsObject:key]||(event==TM_RESUME&&!_active&&!_packet)){[_commands addObject:key];if(_commands.count>128)[_commands removeObjectAtIndex:0];if(event==TM_VIEW_CLOSED){
+   // No CLOCK follows a close, so its NO_SESSION answer no longer sets these. A page that closed by itself (TM_BUSY, TMG27) may have lost its
+   // lyrics and cover with the glasses' menu: the next OPEN sends them again, as after NO_SESSION. The back key leaves them there.
+   _active=NO;_needOpen=NO;_note=TIOText(@"music.bridge.noSession");if([q[@"result"]unsignedIntValue]==TM_BUSY)_lostSession=YES;}if(self.command)self.command(q);}return YES;}
  if(!_packet||[q[@"sid"]unsignedIntValue]!=_sid||[q[@"generation"]unsignedIntValue]!=_sendingGen||[q[@"sequence"]unsignedIntValue]!=_seq)return YES;
  unsigned result=[q[@"result"]unsignedIntValue];
  if(result!=TM_OK){

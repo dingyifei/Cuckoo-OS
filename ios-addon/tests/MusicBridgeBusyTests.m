@@ -230,7 +230,7 @@ int main(void){
   CHECK(Count(at,TM_CLOSE,TM_OK)==1&&Count(at,TM_OPEN,TM_BUSY)==1&&Count(at,TM_OPEN,TM_OK)==1&&TB.active&&GM.active);
   // Off, on and off again while the CLOSE is in flight: the last word is close, so nothing follows the CLOSE.
   Fresh();at=Logged;[TB close];[TB reopen];[TB close];Step(5);CHECK(Count(at,TM_CLOSE,-1)==1&&Count(at,TM_OPEN,-1)==0&&!TB.active);
-  // The glasses closed the page on their own and said nothing (music_service.c tick: close_view without notify): the CLOSE
+  // The glasses closed the page on their own and said nothing (TMG26 and older): the CLOSE
   // is answered NO_SESSION. A -reopen during it still goes out, and that refusal starts no retry window.
   Fresh();GM.active=false;at=Logged;[TB close];[TB reopen];Step(2);
   CHECK(Count(at,TM_CLOSE,TM_NO_SESSION)==1&&Count(at,TM_OPEN,TM_OK)==1&&TB.active&&GM.active);
@@ -281,6 +281,21 @@ int main(void){
   // No packet lost, but the page is closed before the next song's OPEN has gone out: again the song before is the one to name.
   Fresh();at=Logged;[TB changed];[TB openWithCover:nil lyrics:nil];[TB close];Step(1);
   CHECK(Count(at,TM_CLOSE,TM_OK)==1&&Count(at,TM_OPEN,-1)==0&&!GM.active&&!TB.active);
+
+  // 7. The glasses say that the page closed (event 6): the note says so at once, and nothing more is sent. The back key (TM_OK) leaves the
+  // lyrics and the cover on the glasses, so opening the same song again sends neither. A page that closed by itself (TM_BUSY) can have gone
+  // together with the glasses' menu and all they held: opening the same song again sends both.
+  Logged=0;
+  for(int itself=0;itself<2;itself++){
+   Fresh();[TB assetsCover:[NSMutableData dataWithLength:TM_COVER_BYTES] lyrics:@[@{@"ms":@0,@"text":@"line"}]];Step(4);
+   NSString *closedNote=TIOText(@"music.bridge.noSession");CHECK(GM.lyrics_ready&&GM.cover_ready&&!TB.busy&&![TB.note isEqual:closedNote]);
+   GM.active=GM.awake=false;at=Logged;
+   [TB consume:MusicReply(TM_VIEW_CLOSED,itself?TM_BUSY:TM_OK,0,GM.sid,GM.generation,GM.sequence,80)];
+   CHECK(!TB.active&&[TB.note isEqual:closedNote]);Step(25);CHECK(Logged==at&&[TB.note isEqual:closedNote]);
+   if(itself)memset(&GM,0,sizeof GM);
+   [TB reopen];Step(4);CHECK(TB.active&&GM.active&&GM.lyrics_ready&&GM.cover_ready&&Count(at,TM_OPEN,-1)==1);
+   CHECK((Count(at,TM_LYRICS,-1)>0)==itself&&(Count(at,TM_COVER,-1)>0)==itself);
+  }
 
   [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
   printf("music-bridge-busy: PASS (%u checks)\n",Checks);
