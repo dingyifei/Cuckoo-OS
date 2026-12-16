@@ -2,7 +2,8 @@
 
 Written from littlefs's public on-disk specification (SPEC.md). It follows commits and their CRCs, create and delete
 splices, hard and soft tails, a pending move, inline and CTZ files. It repairs nothing: what does not check out raises
-LittlefsError. `pages` holds every page it had to rely on, so a caller can tell whether an unreadable page mattered."""
+LittlefsError. `pages` holds every page it had to rely on, so a caller can tell whether an unreadable page mattered. Of a
+metadata pair that is every page of both blocks: an unreadable one ends the log early, and an older state looks whole."""
 import struct
 import zlib
 
@@ -40,7 +41,9 @@ class Image:
         raw = self.data[block * self.block:(block + 1) * self.block]
         if len(raw) != self.block:
             raise LittlefsError('a metadata pointer leaves the partition (block %#x)' % block)
-        check, prior, at, good, tags, pending, used = crc(0xffffffff, raw[:4]), 0xffffffff, 4, False, [], [], 4
+        base = block * self.block
+        self.pages.update(range(base // self.page, (base + self.block) // self.page))
+        check, prior, at, good, tags, pending = crc(0xffffffff, raw[:4]), 0xffffffff, 4, False, [], []
         while at + 4 <= self.block:
             word = raw[at:at + 4]
             tag = struct.unpack('>I', word)[0] ^ prior
@@ -55,15 +58,13 @@ class Image:
                 if body < 4 or struct.unpack('<I', raw[at + 4:at + 8])[0] != check:
                     break
                 tags += pending
-                pending, good, used = [], True, at + 8
+                pending, good = [], True
                 prior = tag ^ (kind & 1) << 31
                 check, at = 0xffffffff, at + 4 + body
                 continue
             check = crc(check, raw[at + 4:at + 4 + body])
             pending.append((kind, ident, size, raw[at + 4:at + 4 + body]))
             prior, at = tag, at + 4 + body
-        base = block * self.block
-        self.pages.update(range(base // self.page, (base + used - 1) // self.page + 1))
         return (struct.unpack('<I', raw[:4])[0], tags) if good else None
 
     def _pair(self, pair):

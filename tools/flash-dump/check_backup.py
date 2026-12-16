@@ -82,8 +82,11 @@ def check(image, lost, package):
                 unsure.append('%s: unreadable pages' % name)
                 return None
             return data
-        except LittlefsError as e:
-            bad.append('%s: damaged (%s)' % (name, e))
+        except LittlefsError as e:                                  # an unreadable page with block pointers also ends here
+            if lost & fs.pages:
+                unsure.append('%s: unreadable pages' % name)
+            else:
+                bad.append('%s: damaged (%s)' % (name, e))
             return None
         finally:
             fs.pages |= before

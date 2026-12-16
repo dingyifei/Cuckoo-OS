@@ -12,11 +12,51 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_backup as C
 from littlefs_read import Image, LittlefsError, crc
-BLOCK, COUNT, PAGE = 131072, 144, 2048
+BLOCK, COUNT, PAGE, DELETE = 131072, 144, 2048, 0x4ff
 
 
-def build(files):
+def log(commits, revision=1):
+    """A metadata block. Each commit ends on a page of its own, as on the glasses: CRC tags fill the rest of its last page."""
+    raw, prior, start = bytearray(struct.pack('<I', revision)), 0xffffffff, 0
+
+    def put(kind, ident, size, body):
+        nonlocal prior
+        tag = kind << 20 | ident << 10 | size
+        raw.extend(struct.pack('>I', tag ^ prior) + body)
+        prior = tag
+    for tags in commits:
+        for kind, ident, body in tags:
+            put(kind, ident, 0x3ff if kind == DELETE else len(body), body)
+        left = -len(raw) % PAGE
+        left += PAGE if left < 8 else 0
+        while left:
+            size = left - 4 if left < 1012 else 1000                                      # never less than 8 bytes left over
+            tag = 0x500 << 20 | 0x3ff << 10 | size
+            put(0x500, 0x3ff, size, struct.pack('<I', crc(0xffffffff, raw[start:] + struct.pack('>I', tag ^ prior))) + b'\xff' * (size - 4))
+            start, left = len(raw), left - 4 - size
+    return bytes(raw)
+
+
+def build(files, revision=1):
     """A littlefs image with `files` at the root: one commit in block 0, contents as block lists from block 2."""
+    out, tags = contents(files)
+    return relog(out, log([tags], revision))
+
+
+def relog(image, first, second=b''):
+    """The image with these metadata logs in blocks 0 and 1."""
+    return first.ljust(BLOCK, b'\xff') + second.ljust(BLOCK, b'\xff') + bytes(image[2 * BLOCK:])
+
+
+def lose(image, *pages):
+    """The image as the glasses send it when these pages cannot be read: zeros in their place."""
+    for p in pages:
+        image = image[:p * PAGE] + bytes(PAGE) + image[(p + 1) * PAGE:]
+    return image
+
+
+def contents(files):
+    """(image without metadata, the tags of its root folder)"""
     out, free = bytearray(b'\xff' * BLOCK * COUNT), 2
     tags = [(0x401, 0, b''), (0x0ff, 0, b'littlefs'), (0x201, 0, struct.pack('<6I', 0x20000, BLOCK, COUNT, 128, 0x7fffffff, 1022))]
     for i, (name, data) in enumerate(sorted(files.items()), 1):
@@ -29,15 +69,7 @@ def build(files):
             prev.append(free)
             at, n, free = at + len(part), n + 1, free + 1
         tags += [(0x401, i, b''), (0x001, i, name.encode()), (0x202, i, struct.pack('<II', prev[-1] if prev else 0xffffffff, len(data)))]
-    raw, prior = bytearray(struct.pack('<I', 1)), 0xffffffff
-    for kind, ident, body in tags:
-        tag = kind << 20 | ident << 10 | len(body)
-        raw += struct.pack('>I', tag ^ prior) + body
-        prior = tag
-    raw += struct.pack('>I', (0x500 << 20 | 0x3ff << 10 | 4) ^ prior)
-    raw += struct.pack('<I', crc(0xffffffff, raw))
-    out[:len(raw)] = raw
-    return bytes(out)
+    return bytes(out), tags
 
 
 def package(seed=b'a'):
@@ -116,6 +148,35 @@ def main():
         expect(3, "file system's own records", whole, lost=[0])
         expect(3, 'could not be read', b'\xff' * len(whole), lost=[5])
         expect(0, 'nuttx_ap.bin: equal', whole, lost=[len(whole) // PAGE - 1])             # an unreadable page in free space
+        # An unreadable page in a metadata log hides the newer commits: the older state must not be reported as the present one.
+        data, tags = contents(files)
+        gone = [(DELETE, i, b'') for i in range(len(files), 0, -1)]
+        own = "file system's own records"
+        deleted = relog(data, log([tags, gone]))                                          # an update began: page 1 removes the backup
+        expect(2, 'none of the members', deleted)
+        expect(3, own, lose(deleted, 1), lost=[1])
+        written = relog(data, log([tags[:3], tags[3:]]))                                  # page 1 brings the backup
+        expect(0, 'nuttx_ap.bin: equal', written)
+        expect(3, own, lose(written, 1), lost=[1])
+        for newer in (0, 1):                                                              # the same with the newer state in the pair's other block
+            for now, before, result, text in ((tags[:3], tags, 2, 'none of the members'), (tags, tags[:3], 0, 'nuttx_ap.bin: equal')):
+                logs = log([before], 1), log([now], 2)
+                both = relog(data, logs[1 - newer], logs[newer])
+                expect(result, text, both)
+                expect(3, own, lose(both, newer * BLOCK // PAGE), lost=[newer * BLOCK // PAGE])
+                # The newer block's only commit is longer than a page and loses a later one: that block has no whole commit.
+                count = len([t for t in now if t[0] == 0x401])
+                long = [t for i in range(count, count + 4) for t in ((0x401, i, b''), (0x001, i, b'long%d' % i), (0x201, i, b'x' * 900))]
+                logs = log([before], 1), log([now + long], 2)
+                both, page = relog(data, logs[1 - newer], logs[newer]), newer * BLOCK // PAGE + 1
+                expect(result, text, both)
+                expect(3, own, lose(both, page), lost=[page])
+        expect(3, own, whole, lost=[BLOCK // PAGE - 1])                                   # strict: the unused rest of such a block counts too
+        # An unreadable page with a file's block pointers: the zeros lead to block 0, and its revision count out of the partition.
+        far = build(files, 1000)
+        last = struct.unpack('<II', Image(far).files['/nuttx_ap.bin'][1])[0] * BLOCK // PAGE
+        expect(0, 'nuttx_ap.bin: equal', far)
+        expect(3, 'nuttx_ap.bin: unreadable pages', lose(far, last), lost=[last])
         expect(3, 'no part at 0x200000', whole, drop=0x200000)
         expect(3, 'not the one the phone received', whole, change=0x200010)
         expect(3, 'cannot be read', flip(whole, 40))

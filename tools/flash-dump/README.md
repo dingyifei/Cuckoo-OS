@@ -11,8 +11,13 @@ Offline, Python 3 standard library only. They read the folder that the phone's D
 | COMPLETE | 0 | the manifest lists `nuttx_ota.bin` and the ZIP's members, and every member has the ZIP's bytes |
 | INCOMPLETE | 1 | part of a backup, a damaged one, or a whole backup of another package (it says which) |
 | ABSENT | 2 | the partition is readable and holds no backup |
-| READ ERROR | 3 | the copy does not show it: a missing or changed part, a file system that does not check out, or an unreadable page where it matters |
+| READ ERROR | 3 | the copy does not show it: a missing or changed part, a file system that does not check out, or an unreadable page where it matters. That includes every page of a folder's metadata blocks, used or not: an unreadable one can hide a newer state |
 
 Give the ZIP that was flashed last: the glasses keep the package of the last finished update. The tool also checks every listed file against the backup's own manifest (size and MD5). To learn which firmware a backup holds, give more ZIPs with further `--zip` arguments; the result is for the first one. COMPLETE says that the files are right. It does not show that the glasses can restore from them.
+
+Two rules for reading a result:
+
+- A COMPLETE or ABSENT from a version of this tool without the commit "dump(14)" counts only if the dump's manifest lists no lost page in region 6 (the backup area). Older versions could report an older state of the file system when an unreadable page hid the newer one.
+- READ ERROR is not a reason to dump again and take the better result. Stop, export, and ask.
 
 `littlefs_read.py` is a read-only littlefs reader written from littlefs's public specification. `tests.py` makes its own images and needs no firmware.
