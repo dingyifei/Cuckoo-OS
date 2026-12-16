@@ -4,13 +4,14 @@
 #import "TIOConfirm.h"
 #import "TIOLanguage.h"
 #import "TIODesign.h"
+#import "ProtocolContext.h"
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 #include <stdatomic.h>
 // Passive by construction: the only thing sent is the single request below. No 0x11 ack, no
 // reply, no change to the stock receiver's acceptance or MD5 handling. Results stay in memory
 // and in one local text file of probe lines; nothing is uploaded or shared from here.
-static __weak id Plugin;static NSDictionary *Route;static NSTimeInterval RouteAt,Started;static BOOL Injecting;
+static NSDictionary *Route;static NSTimeInterval RouteAt,Started;static BOOL Injecting;
 static _Atomic(BOOL) Armed;
 static NSString *Device,*TaskId,*Detail;
 static TIOSyslogAssembler *Asm;static NSDictionary *Notice;static NSData *DoneRaw;static NSArray *Lines;
@@ -34,7 +35,7 @@ static void Finish(void){
 BOOL TIOSyslogCapturing(void){return atomic_load(&Armed);}
 void TIOSyslogObserveCall(id plugin,NSString *method,NSDictionary *args){
  if(Injecting||![method isEqual:@"rayneonet_sendMessage"]||![args[@"deviceId"] isKindOfClass:NSString.class]||![args[@"businessId"] isKindOfClass:NSNumber.class])return;
- Device=args[@"deviceId"];Plugin=plugin;NSMutableDictionary *r=[args mutableCopy];[r removeObjectForKey:@"payload"];Route=r;RouteAt=NSDate.date.timeIntervalSince1970;
+ (void)plugin;Device=args[@"deviceId"];NSMutableDictionary *r=[args mutableCopy];[r removeObjectForKey:@"payload"];Route=r;RouteAt=NSDate.date.timeIntervalSince1970;
 }
 void TIOSyslogObserveEvent(NSDictionary *event){
  if(!atomic_load(&Armed)||![event isKindOfClass:NSDictionary.class])return;
@@ -63,18 +64,21 @@ void TIOSyslogObserveEvent(NSDictionary *event){
   if(Asm.data.length&&!Decoded)Finish(); // the stock receiver may reject the advertised md5; the bytes were still delivered
  }
 }
-static BOOL Ready(void){return Plugin&&Route&&Device.length&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&NSDate.date.timeIntervalSince1970-RouteAt<120;}
+/* RayNeo's connection is asked for at each send and never kept: it is there only while this feature may send. The route is that of the
+ * last call seen, so it counts only while it names the glasses connected now. */
+static id Connection(void){return Device&&[Device isEqual:TIOProtocolDevice()]?TIOProtocolPlugin(TIOFeature_sensorLog):nil;}
+static BOOL Ready(void){return Connection()&&Route&&Device.length&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&NSDate.date.timeIntervalSince1970-RouteAt<120;}
 /* While the flash copy runs the glasses' file sender is taken: they would announce the log and never send it. */
 static void Start(void){
  if(TIOFlashDumpRunning()){Changed(TIOText(@"common.ui.sensorLog.copying"));return;}
  if(!Ready()){Changed(TIOText(@"common.ui.sensorLog.state.notready"));return;}
- Class typed=NSClassFromString(@"FlutterStandardTypedData"),cls=NSClassFromString(@"FlutterMethodCall");SEL make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),bytes=NSSelectorFromString(@"typedDataWithBytes:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
- if(![typed respondsToSelector:bytes]||![cls respondsToSelector:make]||![Plugin respondsToSelector:handle]){Changed(TIOText(@"common.ui.sensorLog.state.abi"));return;}
+ id plugin=Connection();Class typed=NSClassFromString(@"FlutterStandardTypedData"),cls=NSClassFromString(@"FlutterMethodCall");SEL make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),bytes=NSSelectorFromString(@"typedDataWithBytes:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
+ if(![typed respondsToSelector:bytes]||![cls respondsToSelector:make]||![plugin respondsToSelector:handle]){Changed(TIOText(@"common.ui.sensorLog.state.abi"));return;}
  NSDictionary *req=TIOSyslogRequest();NSMutableDictionary *a=[Route mutableCopy];a[@"businessId"]=req[@"businessId"];a[@"payload"]=((id(*)(id,SEL,id))objc_msgSend)(typed,bytes,req[@"payload"]);
  id call=((id(*)(id,SEL,id,id))objc_msgSend)(cls,make,@"rayneonet_sendMessage",a);
  Asm=[TIOSyslogAssembler new];Notice=nil;DoneRaw=nil;Lines=nil;TaskId=nil;FileFailure=nil;ProgressEvents=0;Decoded=NO;atomic_store(&Armed,YES);
  Started=NSDate.date.timeIntervalSince1970;NSTimeInterval round=Started;Changed(TIOText(@"common.ui.sensorLog.state.requested"));
- Injecting=YES;@try{((void(*)(id,SEL,id,id))objc_msgSend)(Plugin,handle,call,[^(id r){dispatch_async(dispatch_get_main_queue(),^{BOOL ok=[r isKindOfClass:NSDictionary.class]&&[r[@"success"] isEqual:@YES];if(!ok&&Started==round&&!Notice)Changed(TIOText(@"common.ui.sensorLog.state.notaccepted"));});} copy]);}
+ Injecting=YES;@try{((void(*)(id,SEL,id,id))objc_msgSend)(plugin,handle,call,[^(id r){dispatch_async(dispatch_get_main_queue(),^{BOOL ok=[r isKindOfClass:NSDictionary.class]&&[r[@"success"] isEqual:@YES];if(!ok&&Started==round&&!Notice)Changed(TIOText(@"common.ui.sensorLog.state.notaccepted"));});} copy]);}
  @catch(NSException *e){Changed(TIOText(@"common.ui.sensorLog.state.exception"));}@finally{Injecting=NO;}
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,180*NSEC_PER_SEC),dispatch_get_main_queue(),^{
   if(Started!=round||Decoded||!atomic_load(&Armed))return;

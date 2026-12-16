@@ -29,7 +29,7 @@ NSString *const TDGlassesStatusDidChangeNotification=@"status";
 static NSString *Asked;static void (^Yes)(void);   // the last question
 void TIOConfirm(UIViewController *from,NSString *title,NSString *message,NSString *action,BOOL destructive,void(^confirmed)(void)){(void)from;(void)message;(void)action;(void)destructive;Asked=title;Yes=[confirmed copy];}
 void TIOAttachInfo(UIViewController *vc,NSString *title,NSString *body){(void)vc;(void)title;(void)body;}
-NSString *TIOProtocolDevice(void){return @"glasses-1";}
+NSString *TIOProtocolDevice(void){return @"glasses-1";} id TIOProtocolPlugin(TIOFeature feature){(void)feature;return nil;}
 static TIOProtocolLink Link=(TIOProtocolLink)0;static NSString *Runs;static BOOL (^Sent)(NSData *);   // what the app's own pair of runs sees, without a fixture
 TIOProtocolLink TIOProtocolLinkState(void){return Link;}
 BOOL TIOProtocolSendBusiness(TIOFeature feature,NSInteger business,NSData *payload){(void)feature;return business==15&&Sent&&Sent(payload);}

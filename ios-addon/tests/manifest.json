@@ -221,6 +221,11 @@
       "status": "run",
       "group": "feature-list"
     },
+    "tests/SendersKeepNothingTests.m": {
+      "status": "run",
+      "group": "senders-keep-nothing",
+      "note": "A2UI, crash record and sensor log with their real pages: 0 calls while their features are off, for other glasses and after a disconnect; one call each under their own name."
+    },
     "tests/FirmwareExportTests.m": {
       "status": "run",
       "group": "firmware-export",

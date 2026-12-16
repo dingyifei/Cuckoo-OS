@@ -1,13 +1,16 @@
 #import "A2UIProbe.h"
 #import "TIOLanguage.h"
 #import "TIOConfirm.h"
+#import "ProtocolContext.h"
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 // All state transitions run on main. Passive observation never sends a packet.
-static __weak id Plugin;
 static NSDictionary *Route,*Baseline,*BeforeBaseline;
 static NSString *Device,*Owned,*OwnedDevice,*Note=/*i18n:id*/@"请先在官方首页保持眼镜连接，再读取仪表盘基线";
 static NSTimeInterval RouteAt,BaselineAt;
+/* RayNeo's connection is asked for at each send and never kept: it is there only while this feature may send. The route is that of the
+ * last call seen, so it counts only while it names the glasses connected now. */
+static id Connection(void){return Device&&[Device isEqual:TIOProtocolDevice()]?TIOProtocolPlugin(TIOFeature_cards):nil;}
 static uint32_t PendingSequence;
 static NSString *PendingOperation;
 static BOOL Injecting,ReadRequested,TextAccepted;
@@ -22,13 +25,13 @@ static void Changed(NSString *event,NSDictionary *values){
     [NSNotificationCenter.defaultCenter postNotificationName:@"TIOA2UIChanged" object:nil];
 }
 static void LoadOwner(void){if(Owned)return;NSDictionary *o=[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:[Dir() stringByAppendingPathComponent:@"owner.json"]]?:NSData.data options:0 error:nil];if(TIOA2UIUninstall(o[@"id"])&&[o[@"device"] isKindOfClass:NSString.class]){Owned=o[@"id"];OwnedDevice=o[@"device"];NSDictionary *saved=[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:[Dir() stringByAppendingPathComponent:@"before-components.json"]]?:NSData.data options:0 error:nil];if([saved[@"device"] isEqual:OwnedDevice]&&[saved[@"id"] isEqual:Owned]&&TIOA2UIBaselinePreservesOthers(saved[@"baseline"],saved[@"baseline"],Owned))BeforeBaseline=saved[@"baseline"];} }
-static BOOL CanSend(BOOL query){return TIOA2UITransportAllowed(query,Plugin&&Route&&Device.length,UIApplication.sharedApplication.applicationState==UIApplicationStateActive,NSDate.date.timeIntervalSince1970-RouteAt,PendingSequence!=0);}
+static BOOL CanSend(BOOL query){return TIOA2UITransportAllowed(query,Connection()&&Route&&Device.length,UIApplication.sharedApplication.applicationState==UIApplicationStateActive,NSDate.date.timeIntervalSince1970-RouteAt,PendingSequence!=0);}
 static BOOL Ready(void){return CanSend(NO);}
 void TIOA2UIObserveCall(id plugin,NSString *method,NSDictionary *args){
     if(Injecting||![method isEqual:@"rayneonet_sendMessage"]||![args[@"businessId"] isEqual:@15]||![args[@"deviceId"] isKindOfClass:NSString.class])return;
     NSDictionary *e=TIOA2UIDecode(Bytes(args[@"payload"]));if(!e)return;
     NSString *device=args[@"deviceId"];if(Device&&![Device isEqual:device]){Route=nil;Baseline=nil;TextAccepted=NO;ReadRequested=NO;PendingSequence=0;Note=TIOText(@"连接目标变化，请重新读取基线");}
-    Device=device;Plugin=plugin;RouteAt=NSDate.date.timeIntervalSince1970;
+    (void)plugin;Device=device;RouteAt=NSDate.date.timeIntervalSince1970;
     NSMutableDictionary *r=[args mutableCopy];[r removeObjectForKey:@"payload"];Route=r;
     // No outgoing/incoming official content is saved by passive observation.
 }
@@ -37,8 +40,8 @@ static BOOL Send(NSDictionary *json,NSString *operation){
     if(!CanSend([operation isEqual:@"query"])||!json){Note=TIOText(@"未发送：先回官方首页建立连接；写入前须刷新基线，且上次请求不能仍在等待");Changed(@"not_sent",@{});return NO;}
     if(![operation isEqual:@"query"]&&(!Baseline||NSDate.date.timeIntervalSince1970-BaselineAt>=120)){Note=TIOText(@"未发送：确认期间基线已过期，请重新读取基线");Changed(@"stale_baseline",@{});return NO;}
     uint32_t seq=arc4random_uniform(0x3fffffff)+0x40000000;
-    NSData *packet=TIOA2UIPacket(18,seq,json);Class typed=NSClassFromString(@"FlutterStandardTypedData"),callClass=NSClassFromString(@"FlutterMethodCall");SEL typedSEL=NSSelectorFromString(@"typedDataWithBytes:"),make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
-    if(!packet||![typed respondsToSelector:typedSEL]||![callClass respondsToSelector:make]||![Plugin respondsToSelector:handle]){Note=TIOText(@"未发送：当前宿主缺少预期通信接口或测试包无效");Changed(@"host_unavailable",@{});return NO;}
+    id plugin=Connection();NSData *packet=TIOA2UIPacket(18,seq,json);Class typed=NSClassFromString(@"FlutterStandardTypedData"),callClass=NSClassFromString(@"FlutterMethodCall");SEL typedSEL=NSSelectorFromString(@"typedDataWithBytes:"),make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
+    if(!packet||![typed respondsToSelector:typedSEL]||![callClass respondsToSelector:make]||![plugin respondsToSelector:handle]){Note=TIOText(@"未发送：当前宿主缺少预期通信接口或测试包无效");Changed(@"host_unavailable",@{});return NO;}
     if(![operation isEqual:@"query"]&&![operation isEqual:@"uninstall"]&&!BeforeBaseline){
         if(!TIOA2UIBaselinePreservesOthers(Baseline,Baseline,Owned)){Note=TIOText(@"未发送：基线结构无法安全核对");Changed(@"invalid_baseline",@{});return NO;}
         BeforeBaseline=Baseline;Save(@"before-components.json",@{@"device":Device,@"id":Owned,@"baseline":BeforeBaseline});
@@ -47,7 +50,7 @@ static BOOL Send(NSDictionary *json,NSString *operation){
     id call=((id(*)(id,SEL,id,id))objc_msgSend)(callClass,make,@"rayneonet_sendMessage",args);
     PendingSequence=seq;PendingOperation=operation;Note=TIOText(@"已提交测试包，等待匹配序号的眼镜回执；尚不代表显示");
     Save([NSString stringWithFormat:@"request-%u.json",seq],@{@"businessId":@15,@"type":@18,@"sequence":@(seq),@"json":json});Changed(@"submit",@{@"sequence":@(seq),@"operation":operation,@"bytes":@(packet.length)});
-    Injecting=YES;@try{((void(*)(id,SEL,id,id))objc_msgSend)(Plugin,handle,call,[^(id result){dispatch_async(dispatch_get_main_queue(),^{BOOL success=[result isKindOfClass:NSDictionary.class]&&[result[@"success"] isEqual:@YES];Changed(@"transport_callback",@{@"sequence":@(seq),@"successField":@(success),@"resultClass":NSStringFromClass([result class])?:@"nil"});});} copy]);}@catch(NSException *e){PendingSequence=0;ReadRequested=NO;Note=TIOText(@"发送调用抛出异常；不要重复安装，请先读取配置核对");Changed(@"exception",@{});}Injecting=NO;
+    Injecting=YES;@try{((void(*)(id,SEL,id,id))objc_msgSend)(plugin,handle,call,[^(id result){dispatch_async(dispatch_get_main_queue(),^{BOOL success=[result isKindOfClass:NSDictionary.class]&&[result[@"success"] isEqual:@YES];Changed(@"transport_callback",@{@"sequence":@(seq),@"successField":@(success),@"resultClass":NSStringFromClass([result class])?:@"nil"});});} copy]);}@catch(NSException *e){PendingSequence=0;ReadRequested=NO;Note=TIOText(@"发送调用抛出异常；不要重复安装，请先读取配置核对");Changed(@"exception",@{});}Injecting=NO;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,20*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(PendingSequence==seq){PendingSequence=0;ReadRequested=NO;Note=TIOText(@"20秒未收到匹配回执，结果未知；不自动重传。先刷新基线，再决定清理");Changed(@"timeout",@{@"sequence":@(seq)});}});return YES;
 }
 void TIOA2UIObserveEvent(NSDictionary *event){

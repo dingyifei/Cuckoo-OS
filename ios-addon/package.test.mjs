@@ -589,7 +589,7 @@ test('download-only host: Load installs only the guard hook and sends nothing on
 // Every place that can hand a call to RayNeo's connection, who gives it the connection, and under which feature's name
 // (FeatureList.h). A new sender fails here until someone has decided its name: it gets no connection while that name is off on
 // the host. Read from the sources, so it cannot see a call whose method name is put together at run time.
-test('the list of senders: 17 places, 8 callers of the shared one, two users of the status connection',()=>{
+function senderSources(){
  const root=new URL('./',import.meta.url),files=[];
  const walk=dir=>{for(const e of fs.readdirSync(new URL(dir,root),{withFileTypes:true})){
   if(e.isDirectory()){if(!['build','tests','preview','node_modules'].includes(e.name))walk(dir+e.name+'/');}
@@ -597,11 +597,15 @@ test('the list of senders: 17 places, 8 callers of the shared one, two users of 
  }};
  walk('');assert.ok(files.length>300,String(files.length));
  const text=new Map(files.map(f=>[f,fs.readFileSync(new URL(f,root),'utf8')]));
+ return text;
+}
+function checkSenders(text){
+ const root=new URL('./',import.meta.url);
  const lines=re=>{const n={};for(const [f,t] of text)for(const l of t.split('\n'))if(re.test(l.replace(/^\s*\/\/.*/,'')))n[f]=(n[f]??0)+1;return n;};
- const own='TIOProtocolPlugin',seen='remembers it from the hook',status='TIOProtocolStatusPlugin';
+ const own='TIOProtocolPlugin',status='TIOProtocolStatusPlugin';
  const senders={'ProtocolContext.m':own,'AppBridge.m':own,'DashboardPhone.m':own,'DisplayPhoneUI.m':own,'EditorTransport.m':own,'FocusBridge.m':own,'ImageUploadNative.m':own,
   'MenuLayoutUI.m':own,'MusicBridge.m':own,'NativeNavigationUI.m':own,'SubtitleHUD.m':own,'camera-v1/CameraUI.m':own,
-  'A2UIProbe.m':seen,'GlassesLogProbe.m':seen,'SyslogPullUI.m':seen,'TDPhoneBridge.m':status};
+  'A2UIProbe.m':own,'GlassesLogProbe.m':own,'SyslogPullUI.m':own,'TDPhoneBridge.m':status};
  // Not compiled (build.sh takes SubtitleHUD.m), an older copy.
  const build=text.get('SubtitleHUD.m')&&fs.readFileSync(new URL('build.sh',root),'utf8');assert.doesNotMatch(build,/local-translation\/SubtitleHUD\.m/);
  const old='local-translation/SubtitleHUD.m',count=f=>f==='MenuLayoutUI.m'?2:1,want=Object.fromEntries([...Object.keys(senders),old].map(f=>[f,count(f)]));
@@ -620,7 +624,6 @@ test('the list of senders: 17 places, 8 callers of the shared one, two users of 
  for(const [f,from] of Object.entries(senders)){
   const t=text.get(f);
   assert.equal(/\bTIOProtocolPlugin\(/.test(t),from===own,f);assert.equal(/\bTIOProtocolStatusPlugin\(/.test(t),from===status||f==='ProtocolContext.m',f);
-  if(from===seen)assert.match(t,/Plugin\s*=\s*plugin;/,f);
  }
  assert.deepEqual(names(/\bTIOProtocolStatusPlugin\(/),['InstallerCheck.m','ProtocolContext.h','ProtocolContext.m','TDPhoneBridge.m']);
  // The installer reading (InstallerCheck.m) is the second user: one line, behind "it runs" and the filter for its own requests
@@ -631,21 +634,39 @@ test('the list of senders: 17 places, 8 callers of the shared one, two users of 
  assert.deepEqual(lines(/\bTIOInstallerMarkSend\(/),{'FlashDumpUI.m':1,'InstallerCheck.h':1,'InstallerCheck.m':1});
  assert.deepEqual(names(/\bTDGlassesAskStatus\(/),['InstallerCheck.m','TDPhoneBridge.h','TDPhoneBridge.m']);
  assert.match(text.get('ProtocolContext.m'),/\nid TIOProtocolPlugin\(TIOFeature feature\)\{return TIOFeatureOn\(feature\)\?CurrentPlugin:nil;\}\n/);
+ // Nobody keeps the connection but ProtocolContext.m: it is asked for at each send, so a feature that is switched off stops at once.
+ // A route kept from RayNeo's own messages counts only while it names the glasses connected now.
+ assert.deepEqual(lines(/\bstatic\s+(__weak\s+)?id\s+\w*[pP]lugin\s*[;=]/),{'ProtocolContext.m':1,[old]:1});   // the old copy is not compiled
+ for(const f of ['A2UIProbe.m','GlassesLogProbe.m','SyslogPullUI.m'])assert.match(text.get(f),/static id Connection\(void\)\s*\{\s*return Device\s*&&\s*\[Device isEqual:TIOProtocolDevice\(\)\]\s*\?\s*TIOProtocolPlugin\(/,f);
  // The name each sender uses. Two take it from the command itself, so a repeat nobody tapped has the right one too.
  const feature={'AppBridge.m':'apps','DashboardPhone.m':'cards','DisplayPhoneUI.m':'display','EditorTransport.m':'cards','FocusBridge.m':'focus','ImageUploadNative.m':'imageUpload','MenuLayoutUI.m':'menu',
-  'MusicBridge.m':'music','NativeNavigationUI.m':'navigation','SubtitleHUD.m':'captions','camera-v1/CameraUI.m':'camera','local-translation/SubtitleHUD.m':'captions',
+  'MusicBridge.m':'music','NativeNavigationUI.m':'navigation','SubtitleHUD.m':'captions','camera-v1/CameraUI.m':'camera','local-translation/SubtitleHUD.m':'captions','A2UIProbe.m':'cards','GlassesLogProbe.m':'crashRecord','SyslogPullUI.m':'sensorLog',
   'ClenchLabUI.m':'clench','FlashDumpUI.m':'flashCopy','LanguageFlagRuntime.m':'glassesLanguage','MediaRuntime.m':'music','BatteryInfoUI.m':'SenderOf(data)','GlassesLockUI.m':'SenderOf(data)'};
  const used={};
  for(const [f,t] of text)if(f!=='ProtocolContext.m'&&f!=='ProtocolContext.h')for(const m of t.matchAll(/\bTIOProtocol(?:Plugin|SendBusiness)\((SenderOf\(data\)|[^),]*)/g))(used[f]??=new Set()).add(m[1]);
  assert.deepEqual(Object.fromEntries(Object.entries(used).map(([f,s])=>[f,[...s]])),Object.fromEntries(Object.entries(feature).map(([f,n])=>[f,[n.includes('(')?n:'TIOFeature_'+n]])));
  assert.match(text.get('BatteryInfoUI.m'),/q\.op==TBQ_OP_LIMIT\?TIOFeature_chargeLimit:TIOFeature_battery;/);
  assert.match(text.get('GlassesLockUI.m'),/q\.op==TLK_OP_MOTION_ON\?TIOFeature_stayUnlocked:TIOFeature_lock;/);
- // Those that remember it, and every other reader that a message could wake, ask for their feature's name in the hook
+ // Those that follow RayNeo's messages, and every other reader that a message could wake, ask for their feature's name in the hook
  // (tests/FeaturesOffHookTests.m runs it with one name on at a time).
  const hookText=text.get('GlassesChannelHook.m');
  for(const [n,call] of [['cards','TIOA2UIObserveCall'],['crashRecord','TIOGlassesLogObserveCall'],['sensorLog','TIOSyslogObserveCall'],['captions','TIOSubtitleObserveCall']])
   assert.ok(hookText.split(call+'(').length===2&&hookText.includes(`if(TIOFeatureOn(TIOFeature_${n}))${call}(plugin,method,args);`),call);
  assert.match(hookText,/TIOProtocolObserveCall\(self,method,args\);ObserveCall\(self,method,args\);/);
+}
+test('the list of senders: 17 places, 8 callers of the shared one, two users of the status connection',()=>checkSenders(senderSources()));
+// The same check on copies of the sources in which one sender goes around its name: each copy must fail, and name that file.
+test('the list of senders against itself: one sender left out never goes unnoticed',()=>{
+ const text=senderSources();let copies=0;
+ for(const [f,t] of text){
+  if(f.startsWith('ProtocolContext.'))continue;
+  for(const [from,to] of [[/\bTIOProtocolPlugin\([^)]*\)/g,'TIOProtocolStatusPlugin()'],[/\bTIOProtocolSendBusiness\((?:SenderOf\(data\)|[^,()]*),/g,'TIOProtocolSendBusiness(TIOFeature_base,']])
+   for(const m of t.matchAll(from)){
+    const copy=new Map(text);copy.set(f,t.slice(0,m.index)+to+t.slice(m.index+m[0].length));copies++;
+    assert.throws(()=>checkSenders(copy),e=>[e.message,JSON.stringify(e.actual??''),JSON.stringify(e.expected??'')].join().includes(f),f+': '+m[0]);
+   }
+ }
+ assert.equal(copies,25);   // 17 uses of the connection, 8 of the shared function
 });
 // Wire log port: the hook order is fixed. The stock-traffic evidence must read the original result block
 // (its origin check looks at where the block's code lives; the recorder's wrapper lives in the addon), the

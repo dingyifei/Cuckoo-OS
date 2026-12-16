@@ -3,6 +3,7 @@
 #import "GlassesLogContract.h"
 #import "CrashRecord.h"
 #import "A2UIProbe.h"
+#import "ProtocolContext.h"
 #import "TIOConfirm.h"
 #import "TIOKit.h"
 #import "TIODesign.h"
@@ -28,7 +29,6 @@ static const NSTimeInterval kRouteFresh = 120, kAckWait = 90, kRoundWait = 600, 
 
 typedef NS_ENUM(NSInteger, TIOCrashPhase) { TIOCrashIdle, TIOCrashAsking, TIOCrashPreparing, TIOCrashReceiving, TIOCrashReading };
 
-static __weak id Plugin;
 static NSDictionary *Route;                       // the stock sendMessage arguments, payload removed
 static NSString *Device;
 static NSTimeInterval RouteAt, StockTaskAt, Started;
@@ -192,9 +192,14 @@ static void HandleDecision(NSDictionary *d) {
     if (!ack && Phase == TIOCrashPreparing) { Phase = TIOCrashReceiving; Changed(); }
 }
 
+/* RayNeo's connection is asked for at each send and never kept: it is there only while this feature may send. The route is that of the
+ * last call seen, so it counts only while it names the glasses connected now. */
+static id Connection(void) {
+    return Device && [Device isEqual:TIOProtocolDevice()] ? TIOProtocolPlugin(TIOFeature_crashRecord) : nil;
+}
 static BOOL Ready(void) {
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
-    return Plugin && Route && Device.length && UIApplication.sharedApplication.applicationState == UIApplicationStateActive && now - RouteAt >= 0 && now - RouteAt < kRouteFresh;
+    return Connection() && Route && Device.length && UIApplication.sharedApplication.applicationState == UIApplicationStateActive && now - RouteAt >= 0 && now - RouteAt < kRouteFresh;
 }
 static BOOL Busy(void) { return Phase != TIOCrashIdle || Gate().roundOpen; }
 
@@ -203,9 +208,10 @@ static void Start(void) {
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
     if (!Ready()) { Finish(@"crashRecord.problem.notReady", nil); return; }
     if (StockTaskAt > 0 && now - StockTaskAt < kStockQuiet) { Finish(@"crashRecord.problem.stock", nil); return; }
+    id plugin = Connection();
     Class typed = NSClassFromString(@"FlutterStandardTypedData"), cls = NSClassFromString(@"FlutterMethodCall");
     SEL make = NSSelectorFromString(@"methodCallWithMethodName:arguments:"), bytes = NSSelectorFromString(@"typedDataWithBytes:"), handle = NSSelectorFromString(@"handleMethodCall:result:");
-    if (![typed respondsToSelector:bytes] || ![cls respondsToSelector:make] || ![Plugin respondsToSelector:handle]) { Finish(@"crashRecord.problem.notSent", nil); return; }
+    if (![typed respondsToSelector:bytes] || ![cls respondsToSelector:make] || ![plugin respondsToSelector:handle]) { Finish(@"crashRecord.problem.notSent", nil); return; }
     NSString *device = Device;
     if (![Gate() beginForDevice:device persist:^BOOL(NSDictionary *next) { return SaveGate(next); }]) { Finish(@"crashRecord.problem.save", nil); return; }
     // The glasses read only the type; the JSON is the stock app's request, unchanged.
@@ -225,7 +231,7 @@ static void Start(void) {
     Injecting = YES;
     OwnCall = (__bridge void *)call;
     @try {
-        ((void (*)(id, SEL, id, id))objc_msgSend)(Plugin, handle, call, [^(id r) {
+        ((void (*)(id, SEL, id, id))objc_msgSend)(plugin, handle, call, [^(id r) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 // An unconfirmed send is not a failed one: the glasses may still answer. The 90 s wait decides.
                 BOOL sent = [r isKindOfClass:NSDictionary.class] && [r[@"success"] isEqual:@YES];
@@ -252,7 +258,7 @@ void TIOGlassesLogObserveCall(id plugin, NSString *method, NSDictionary *args) {
     if (!NSThread.isMainThread || ![method isEqual:@"rayneonet_sendMessage"] || ![args[@"deviceId"] isKindOfClass:NSString.class] || ![args[@"businessId"] isKindOfClass:NSNumber.class]) return;
     if (Injecting) return;
     BOOL wasReady = Ready();
-    Plugin = plugin;
+    (void)plugin;
     Device = args[@"deviceId"];
     NSMutableDictionary *r = [args mutableCopy];
     [r removeObjectForKey:@"payload"];
