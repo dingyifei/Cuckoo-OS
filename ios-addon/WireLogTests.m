@@ -123,6 +123,7 @@ static void TestRedactionDeviceIdText(void);
 static void TestRedactionIdentifier(void);
 static void TestRedactionIdInsideWords(void);
 static void TestRedactionSerialAndAddressText(void);
+static void TestRedactionLongRuns(void);
 static void TestRedaction(void) {
     for (NSString *k in @[@"token", @"accessToken", @"access_token", @"refresh-token", @"Authorization", @"password", @"apiKey", @"API_KEY", @"APIKey",
                           @"cookie", @"Cookies", @"signature", @"ticket", @"credential", @"secret", @"clientSecret", @"authToken", @"jwt",
@@ -175,6 +176,7 @@ static void TestRedaction(void) {
     TestRedactionIdentifier();
     TestRedactionIdInsideWords();
     TestRedactionSerialAndAddressText();
+    TestRedactionLongRuns();
 }
 
 
@@ -191,6 +193,27 @@ static void TestRedactionSerialAndAddressText(void) {
         assert([TIOWireLogJSON(t) isEqualToString:t]);
     for (NSString *k in @[@"address", @"bluetoothAddress", @"bluetooth_address"]) assert(TIOWireLogKeyIsSensitive(k));
     assert(!TIOWireLogKeyIsSensitive(@"addressBook"));
+}
+
+// A long text without a break (hex, Base64, one letter, credential words) must not hold the writer queue, and a name at its end is
+// still found. The time limit is far above what a slow machine needs here and far below what the old pattern took.
+static NSString *Run(NSString *unit, NSUInteger length) { return [@"" stringByPaddingToLength:length withString:unit startingAtIndex:0]; }
+static void TestRedactionLongRuns(void) {
+    NSMutableData *bytes = [NSMutableData dataWithLength:196608];
+    uint32_t x = 39; for (NSUInteger i = 0; i < bytes.length; i++) { x = x * 1664525 + 1013904223; ((uint8_t *)bytes.mutableBytes)[i] = (uint8_t)(x >> 24); }
+    NSMutableString *hex = [NSMutableString new]; for (NSUInteger i = 0; i < 131072; i++) [hex appendFormat:@"%02x", ((const uint8_t *)bytes.bytes)[i]];
+    NSString *base64 = [bytes base64EncodedStringWithOptions:0], *urlSafe = [[base64 stringByReplacingOccurrencesOfString:@"+" withString:@"-"] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
+    for (NSNumber *n in @[@8192, @262144]) {
+        NSUInteger length = n.unsignedIntegerValue;
+        for (NSString *t in @[Run(@"a", length), [hex substringToIndex:length], [base64 substringToIndex:length], [urlSafe substringToIndex:length], Run(@"token", length)]) {
+            NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
+            NSString *out = TIOWireLogJSON(t);
+            NSTimeInterval took = NSProcessInfo.processInfo.systemUptime - t0;
+            if (took > 10 || ![out isEqualToString:t]) { fprintf(stderr, "%lu characters of %s…: %.1f s\n", (unsigned long)length, [t substringToIndex:10].UTF8String, took); assert(0); }
+        }
+        for (NSString *run in @[Run(@"a", length - 32), [hex substringToIndex:length - 32], Run(@"token", length - 32)])
+            assert([TIOWireLogJSON([run stringByAppendingString:@"token=secret99"]) isEqualToString:[run stringByAppendingString:@"token=<redacted len=8>"]]);
+    }
 }
 
 static void TestRedactionMore(void) {

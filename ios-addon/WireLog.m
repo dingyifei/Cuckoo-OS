@@ -225,8 +225,10 @@ static NSString *RedactStringAt(NSString *s, int depth) {
         // name=value, name: value, "name":"value" and the same with escaped quotes, for names that contain a credential word or an
         // identifier (device_id, device-id, deviceId), and for a name that is just "id", "_id" or "identifier", as CoreBluetooth
         // prints it: "<CBPeripheral: 0x…, identifier = <UUID>, name = …>" (not valid, grid, task_id or bundleIdentifier).
+        // A name with a credential word is looked for once per run of name characters, from its start and as a whole, (?>…): tried
+        // again from every position, a long hex or Base64 text held the writer queue for minutes.
         pair = [NSRegularExpression regularExpressionWithPattern:
-            @"((?<![A-Za-z0-9_-])_?id(?:entifier)?|[A-Za-z0-9_-]*(?:token|secret|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api_?key|app_?key|access_?key|secret_?key|device[_-]?id|account[_-]?id|user[_-]?id|serial(?:_?number)?|mac_?address|uuid)[A-Za-z0-9_-]*"
+            @"((?<![A-Za-z0-9_-])_?id(?:entifier)?|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:token|secret|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api_?key|app_?key|access_?key|secret_?key|device[_-]?id|account[_-]?id|user[_-]?id|serial(?:_?number)?|mac_?address|uuid)[A-Za-z0-9_-]*)"
              "|(?<![A-Za-z0-9_-])(?:(?:[A-Za-z0-9]+_)?(?:sn|mac|imei|udid)|address|bluetooth_?address)"   // whole names: not asn, machine or snapshot
              "|(?<![A-Za-z0-9_-])[A-Za-z0-9]*[a-z0-9](?-i:Sn|SN|Mac|MAC|Imei|IMEI|Udid|UDID))"       // deviceMac, glassesSn
              "(\\\\?\"?\\s*[:=]\\s*(?:Optional\\(\\s*)*\\\\?\"?)(?!<redacted)([^\"&\\s,}\\\\\\]]{4,})"
