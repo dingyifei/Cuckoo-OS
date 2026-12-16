@@ -24,6 +24,14 @@
 static unsigned Checks;
 #define CHECK(x) do { Checks++; if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();} } while(0)
 
+// Where a source file calls a function: its one call outside comments and strings, else NSNotFound. The condition around it may change.
+static NSUInteger OnlyCall(NSString *source,NSString *name){
+ NSRegularExpression *quiet=[NSRegularExpression regularExpressionWithPattern:@"\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*'|//[^\\n]*|/\\*[\\s\\S]*?\\*/" options:0 error:nil];
+ NSString *code=[quiet stringByReplacingMatchesInString:source options:0 range:NSMakeRange(0,source.length) withTemplate:@" "];
+ NSRegularExpression *call=[NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"\\b%@\\s*\\(",name] options:0 error:nil];
+ NSArray<NSTextCheckingResult *> *all=[call matchesInString:code options:0 range:NSMakeRange(0,code.length)];return all.count==1?all[0].range.location:NSNotFound;
+}
+
 // ---- What the pages link to
 NSNotificationName const TIOProtocolLinkDidChangeNotification=@"link",TIOProtocolGlassesLostNotification=@"lost";
 NSString *const TDGlassesStatusDidChangeNotification=@"status";
@@ -175,8 +183,8 @@ int main(int argc,char **argv){@autoreleasepool{
  }
  // 4. The Sensor log beside a copy.
  if(!only||[only isEqual:@"log"]){
- NSString *hook=[NSString stringWithContentsOfFile:[@(argv[1]) stringByAppendingPathComponent:@"GlassesChannelHook.m"] encoding:NSUTF8StringEncoding error:nil];NSRange own=[hook rangeOfString:@"if(TIOFlashDumpConsumeFile(copy))"],log=[hook rangeOfString:@"if(TIOSyslogCapturing())"];
- CHECK(own.length&&log.length&&own.location<log.location);
+ NSString *hook=[NSString stringWithContentsOfFile:[@(argv[1]) stringByAppendingPathComponent:@"GlassesChannelHook.m"] encoding:NSUTF8StringEncoding error:nil];CHECK(hook.length);NSUInteger own=OnlyCall(hook,@"TIOFlashDumpConsumeFile"),log=OnlyCall(hook,@"TIOSyslogCapturing");
+ CHECK(own!=NSNotFound);CHECK(log!=NSNotFound);CHECK(own<log);
  Copy(NO);Known(Copied);Open();UITableViewController *page=(UITableViewController *)TIOSyslogPullController();[page loadViewIfNeeded];NSIndexPath *ask=[NSIndexPath indexPathForRow:1 inSection:0];Asked=nil;
  CHECK([Dump startWithPersonal:NO]);[page tableView:page.tableView didSelectRowAtIndexPath:ask];CHECK(!Asked);CHECK([[page tableView:page.tableView cellForRowAtIndexPath:ask].detailTextLabel.text isEqual:TIOText(@"common.ui.sensorLog.copying")]);
  [Dump cancel];[page tableView:page.tableView didSelectRowAtIndexPath:ask];CHECK(Asked);
