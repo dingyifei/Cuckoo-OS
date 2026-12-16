@@ -35,7 +35,7 @@ For the messages about the microphone the bar and the note are gone; only the wo
 
 The tile is called Tuner (调音器), is the fifth of our seven module tiles and can be hidden like the others. Sharps are written with # (F#). A note's name stays until the string is 60 cents away, so it doesn't flicker half way between two notes. A different note must be read twice (30 ms more), so going from one string to the next takes up to 123 ms.
 
-Knob: a turn moves A4 by 1 Hz, 430 to 450; it is 440 again at the next start and is not stored. A press or back closes the page. The screen stays on while a string is heard and for 30 s after.
+Knob: a turn moves A4 by 1 Hz, 430 to 450; it is 440 again at the next start and is not stored. A press or back closes the page. The screen stays on while a string is heard, also while the page asks to mute the other strings, and for 30 s after. Three minutes without a named note still close the page.
 
 ## The microphone
 

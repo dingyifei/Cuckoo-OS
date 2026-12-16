@@ -66,16 +66,16 @@ static void focus(void){   /* stock's focus thread catches up */
  if(!k.active)return;
  if(k.closing)last(TU_EV_CLOSED);else if(k.busy)last(TU_EV_REFUSED);else if(!k.reading){k.reading=true;k.event(k.ctx,TU_EV_STARTED,0);}
 }
-static uint32_t phase;static double hertz;static unsigned reads;
+static uint32_t phase,phase2;static double hertz,hertz2;static unsigned reads;
 int stock_capture_read(void *rec,void *to,size_t n){assert(rec==&k&&n==480);if(!reads--){k.closing=true;reads=0;}int16_t *b=to;for(unsigned i=0;i<240;i++){phase+=(uint32_t)(hertz*4294967296.0/TU_RATE);b[i]=(int16_t)(3000*sin(phase*6.283185307179586/4294967296.0));}return (int)n;}
 /* ---- driving it ---- */
-static void tick(void){now+=30;if(timer.cb){if(k.reading){int16_t b[240];for(int j=0;j<2;j++){for(unsigned i=0;i<240;i++){phase+=(uint32_t)(hertz*4294967296.0/TU_RATE);b[i]=hertz>0?(int16_t)(3000*sin(phase*6.283185307179586/4294967296.0)):0;}k.sound(k.ctx,b,sizeof b);}}timer.cb(&timer);}}
+static void tick(void){now+=30;if(timer.cb){if(k.reading){int16_t b[240];for(int j=0;j<2;j++){for(unsigned i=0;i<240;i++){phase+=(uint32_t)(hertz*4294967296.0/TU_RATE);b[i]=hertz>0?(int16_t)(3000*sin(phase*6.283185307179586/4294967296.0)):0;if(hertz2>0){phase2+=(uint32_t)(hertz2*4294967296.0/TU_RATE);b[i]+=(int16_t)(3000*sin(phase2*6.283185307179586/4294967296.0));}}k.sound(k.ctx,b,sizeof b);}}timer.cb(&timer);}}
 static void run(unsigned ms){for(unsigned t=0;t<ms;t+=30)tick();}
 static void put(uint8_t *at,void *p){memcpy(at,&p,sizeof p);}
 static void fresh(void){
  memset(menu,0,sizeof menu);memset(manager,0,sizeof manager);put(menu+TIO_STOCK_MENU_ROOT,&menu_root);m8_tail_arm(menu);m8_tail(menu)->navigation=&slot;slot=(TNNavSlot){0};
  tio_view_manager_global=manager;put(manager+TIO_STOCK_MANAGER_MENU,menu);top="com.rayneo.liteos.launcher";
- folded=other_page=false;screen=business=idle_now=true;hertz=0;k=(typeof(k)){.mic=true};syncs=0;
+ folded=other_page=false;screen=business=idle_now=true;hertz=hertz2=0;k=(typeof(k)){.mic=true};syncs=0;
 }
 static void listening(void){assert(tu_service_open(menu)&&tu_service_visible(menu)&&live==1&&hold);focus();run(60);assert(k.reading&&!strcmp(label(0),"Play a string")&&m8_tail_busy(menu));}   /* busy: no other page opens over it */
 static void over(void){focus();run(60);assert(!timer.cb&&!block&&!live&&!hold&&!tu_service_visible(menu)&&(!m8_tail(menu)||!m8_tail_busy(menu))&&!k.active);}
@@ -113,6 +113,11 @@ int main(void){
  /* the panel: held while a string sounds and 30 s after, then stock's own timeout runs; a new note holds it again */
  fresh();listening();run(29000);assert(hold);run(1500);assert(!hold&&tu_service_visible(menu));hertz=110;run(300);assert(hold);
  hertz=0;run(181000);focus();run(60);assert(!timer.cb&&!block&&!hold);   /* three minutes without a note: it ends by itself */
+ /* two strings, D and G, for longer than 30 s: no note has a name, but somebody is tuning, so the panel stays on; when they
+  * stop it is let go as after a note. Three minutes without a name end the page here too */
+ fresh();listening();hertz=146.83;hertz2=196;run(600);for(int i=0;i<1400;i++){tick();assert(!strcmp(label(0),"Mute the other strings")&&hold);}
+ hertz=hertz2=0;run(29000);assert(hold);run(4000);assert(!hold&&tu_service_visible(menu));tu_service_hidden(menu);over();
+ fresh();listening();hertz=146.83;hertz2=196;run(179000);assert(hold&&tu_service_visible(menu));run(1500);focus();run(60);assert(!timer.cb&&!block&&!hold);
  /* the knob: A4 for three seconds, from 430 to 450, and the note is judged by it */
  fresh();listening();tu_service_wheel(menu,400);tick();assert(!strcmp(label(0),"A4 = 441 Hz"));run(3060);assert(!strcmp(label(0),"Play a string"));
  for(int i=0;i<30;i++){tu_service_wheel(menu,400);run(300);}

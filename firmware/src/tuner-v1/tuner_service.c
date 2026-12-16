@@ -17,7 +17,7 @@
 #define TU_MAGIC 0x54554e31u
 enum {
  TU_TICK_MS=30,            /* one reading is 30 ms, so each is seen */
- TU_AWAKE_MS=30000,        /* the panel stays on this long after the last note; then stock's own timeout runs */
+ TU_AWAKE_MS=30000,        /* the panel stays on this long after the last string heard; then stock's own timeout runs */
  TU_A4_MS=3000,TU_A4=440,TU_A4_MIN=430,TU_A4_MAX=450
 };
 typedef struct {
@@ -69,6 +69,7 @@ static void tick(void *t){
  if(c->up&&(!owns(c->app)||!focus_screen_on()))down(c,now);
  if(c->listening){
   TUReading r;if(tu_session_reading(&c->session,&c->number,&r)&&tu_show_reading(&c->show,&r,c->a4*10,now)){tu_session_played(&c->session,now);c->heard=now;}
+  if(c->show.state==TU_SHOW_TWO)c->heard=now;   /* strings without a name: somebody is tuning */
   if(tu_session_poll(&c->session,now))c->listening=false;
  }
  if(c->up&&c->session.end==TU_END_IDLE)down(c,now);
