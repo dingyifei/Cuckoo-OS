@@ -50,6 +50,8 @@ bool nav_bonded(void *p) { return p != NULL; }
 bool lock_native_locked(void) { return false; }
 uint16_t *lock_knob_detent_slot(void) { return NULL; }   /* TMG24: no lock state, the detent is read from the files */
 bool lock_on_ui_thread(void) { return true; }   /* TMG24 F6: the inject's thread check */
+bool tb_guard_on(void){return false;}   /* the text size waits for it (native_remote_test.c) */
+int tft_text_size(unsigned size){(void)size;assert(!"no text size in this test");return 0;}
 bool lock_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 bool battery_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 void lock_boot_early(void) {}

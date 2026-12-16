@@ -51,6 +51,9 @@ static bool host_locked;bool lock_native_locked(void){return host_locked;}
 /* TMG24 F6: lock_on_ui_thread, the inject's thread check before the card predicate; true unless a test says otherwise. */
 static bool host_ui_thread=true;bool lock_on_ui_thread(void){return host_ui_thread;}
 static uint16_t host_knob_d;static bool host_no_lock;uint16_t *lock_knob_detent_slot(void){return host_no_lock?NULL:&host_knob_d;}
+/* The board guard's decision and the font module's text size (font-v1/font_test.c): 0 until its fonts are in. */
+static bool host_guard;bool tb_guard_on(void){return host_guard;}
+static bool host_fonts;static int text_size=-1;static unsigned text_calls;int tft_text_size(unsigned size){text_calls++;if(!host_fonts)return 0;text_size=(int)size;return 1;}
 bool lock_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return false;}
 bool battery_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return false;}
 /* TMG24 music (media-v1): the TMS: family is tested in media_codec_test.c; here it never claims a message. */
@@ -372,6 +375,27 @@ int main(void){
  /* Nothing to remember it by (no controller, or its settings not loaded yet): stock's rebuild runs, page or not. */
  reset();assert(!fm_tiles_hold(app,true)&&!find()&&allocations==0);assert(control()&&!fm_tiles_hold(app,true)&&!find()->held);
 #endif
+ /* The text size: a size stored by an earlier boot reaches the fonts from the timer, not from the load, after the guard has said
+  * on and the fonts are in, once. A SET is read back, kept and shown at the next tick; a SET of an older phone keeps it.
+  * The fast-turn level in the same record stays as it was through all of them. */
+ {reset();uint8_t rep[32];TMLStored stored=tml_load(&tml_io);assert(tml_store_text(&tml_io,&stored,3,0,1+TML_TEXT_SMALL)&&tml_store_knob(&tml_io,&stored,3,0,1+TML_FAST_STRONG));
+  TDSample st={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=1,.sequence=1};tgr_runtime_snapshot(&st);assert(st.caps&TD_CAP_TEXT_SIZE);   /* the bit that makes the phone ask */
+  host_guard=host_fonts=false;text_size=-1;text_calls=0;
+  assert(fm_menu_rows()==3&&!text_calls);
+  for(int i=0;i<30;i++)timer.callback(&timer);assert(!text_calls);                       /* the start: the guard has not decided */
+  host_guard=true;timer.callback(&timer);assert(text_calls==1&&text_size==-1);           /* the fonts are not in yet: asked again */
+  host_fonts=true;timer.callback(&timer);assert(text_calls==2&&text_size==TML_TEXT_SMALL);
+  for(int i=0;i<30;i++)timer.callback(&timer);assert(text_calls==2);
+  assert(layout_request((TMLCommand){.op=TML_QUERY,.request=60,.client=9,.caps=TML_PEER_TEXT},rep)&&rep[7]==TML_OK&&rep[27]==((1+TML_TEXT_SMALL)<<TML_TEXT_SHIFT|(1+TML_FAST_STRONG)));
+  assert(layout_request((TMLCommand){.op=TML_SET,.request=61,.client=9,.token=77,.generation=u32(rep+16),.rows=3,.caps=TML_PEER_TEXT,.text=1+TML_TEXT_MEDIUM},rep)&&rep[7]==TML_OK&&rep[27]==((1+TML_TEXT_MEDIUM)<<TML_TEXT_SHIFT|(1+TML_FAST_STRONG)));
+  assert(text_size==TML_TEXT_SMALL);timer.callback(&timer);assert(text_size==TML_TEXT_MEDIUM);
+  assert(layout_request((TMLCommand){.op=TML_QUERY,.request=62,.client=9,.caps=TML_PEER_TEXT},rep)&&layout_request((TMLCommand){.op=TML_SET,.request=63,.client=9,.token=77,.generation=u32(rep+16),.rows=3,.caps=TML_PEER_TEXT,.text=1+TML_TEXT_SMALL},rep)&&rep[7]==TML_OK);
+  timer.callback(&timer);assert(text_size==TML_TEXT_SMALL);
+  assert(layout_request((TMLCommand){.op=TML_QUERY,.request=64,.client=9},rep)&&!rep[27]&&layout_request((TMLCommand){.op=TML_SET,.request=65,.client=9,.token=77,.generation=u32(rep+16),.rows=2},rep)&&rep[7]==TML_OK&&!rep[27]);
+  timer.callback(&timer);assert(text_size==TML_TEXT_SMALL);
+  free(timer.user);timer=(HostTimer){0};text_size=-1;assert(fm_menu_rows()==2);timer.callback(&timer);assert(text_size==TML_TEXT_SMALL&&tio_knob_fast(now_ms)==TKF_STRONG);   /* a restart */
+  reset();text_size=-1;assert(fm_menu_rows()==3);timer.callback(&timer);assert(text_size==TML_TEXT_DEFAULT);                              /* nothing stored */
+ }
  reset();fail_alloc=true;assert(fm_menu_rows()==3&&!timer.user&&reads==0&&fm_tile_count()==TT_ITEMS);reset();fail_timer=true;assert(fm_menu_rows()==3&&!timer.user&&allocations==1&&frees==1&&reads==0);reset();cycle=true;assert(!control()&&nexts==512&&allocations==0);cycle=false;
  {bool was=tgr_runtime_allowed();host_locked=true;assert(!tgr_runtime_allowed());host_locked=false;assert(tgr_runtime_allowed()==was);}   /* locked: no remote, lease or settings family */
 #if defined(TD_STOCK_10722) && TD_STOCK_10722

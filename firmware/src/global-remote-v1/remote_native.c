@@ -19,6 +19,7 @@ extern void fm_language_changed(void),fm_sync(void *);
 /* TMG23 (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, sections 4.4 and 5): the shared card predicate
  * tio_card_up and the indev walk tio_indev_of_type (notif-v1/notif_card_up.c). */
 #include "notif-v1/notif_card_up.h"
+#include "font-v1/font_test.h"   /* tft_text_size */
 #include <stddef.h>
 #include <string.h>
 #if TIO_BOARD_STORE
@@ -35,6 +36,9 @@ extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_ne
 extern uint32_t stream_tick(void),tap_random(void);
 extern void *nav_monitors(void),*nav_input(void *),*nav_link(void *);
 extern void *fm_system(void *);
+#if TIO_BOARD
+extern bool tb_guard_on(void);   /* board-emu-v2/tb_guard.c: this boot's guard decision exists and is on */
+#endif
 extern bool lock_on_ui_thread(void);   /* lock-v1/lock_native.c (TMG24 F6): the caller is on the LVGL thread */
 extern unsigned tgr_ota_status(void *);
 extern bool nav_bonded(void *),nav_folded(void *),focus_screen_on(void);
@@ -52,7 +56,7 @@ extern unsigned tgr_indev_type(void *);
 extern bool tgr_intercept(void *);
 extern unsigned tgr_group_send(void *,uint32_t);
 extern void tgr_raw_wheel(const void *),tgr_sim_wheel(int);
-typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguageState language;TTState tiles;TTVisible active;void *menu_app;bool settings_loaded,pending,applying;TKState knob;unsigned synthetic_depth;
+typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguageState language;TTState tiles;TTVisible active;void *menu_app;bool settings_loaded,pending,applying,text_due;TKState knob;unsigned synthetic_depth;
  uint32_t remote_ms;bool remote_step;   /* when the phone remote last turned the knob (tio_knob_fast) */
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
  bool failed,held;   /* held: a rebuild of stock's waits for the open module page (fm_tiles_hold) */
@@ -159,7 +163,7 @@ unsigned tio_lang(void){Control *c=find();return c?c->language.lang:TLG_EN;}
  * there is one, else a read of the stored record with no side effects. */
 unsigned tio_lang_stored(void){Control *c=find();if(c&&c->settings_loaded)return c->language.lang;TLSStored st=tls_load(&tls_io);return st.lang==TLG_ZH?TLG_ZH:TLG_EN;}
 unsigned fm_menu_rows(void){Control *c=control();if(c&&!c->settings_loaded){
- c->menu.stored=tml_load(&tml_io);c->tiles.stored=tt_load(&tt_io);if(tlg_state_load(&c->language,&tls_io))fm_language_changed();c->tiles.loaded=true;c->settings_loaded=true;c->pending=true;
+ c->menu.stored=tml_load(&tml_io);c->tiles.stored=tt_load(&tt_io);if(tlg_state_load(&c->language,&tls_io))fm_language_changed();c->tiles.loaded=true;c->settings_loaded=true;c->pending=true;c->text_due=true;
  }return c?c->menu.stored.rows:3;} /* 1 carousel, 2 or 3 grid rows; tml_load only returns those */
 void fm_tile_snapshot(TTVisible *out){Control *c=find();if(c){*out=c->active;return;}TTConfig defaults;tt_default(&defaults);(void)tt_compact(&defaults,out);}
 unsigned fm_tile_count(void){Control *c=find();return c?c->active.count:TT_ITEMS;}
@@ -235,11 +239,22 @@ void tgr_runtime_snapshot(TDSample *s){
  tk_poll(&c->knob,stream_tick(),allowed()&&c->menu_app&&fm_menu_plain(c->menu_app));
  if(c->knob.window){s->extension_valid|=TD_EXT_CALIBRATION;s->calibration_state=c->knob.state;s->calibration_window=c->knob.window;s->calibration_elapsed=c->knob.elapsed;s->calibration_samples=c->knob.samples;s->calibration_net=c->knob.net;s->calibration_absolute=c->knob.absolute;s->calibration_sequence=c->knob.sequence;}
 }
+/* The stored text size goes to the fonts of RayNeo's pages here, from this file's own timer on the LVGL thread, and not
+ * where the record is read: that can be in the start, before the fonts are in. It waits for the board guard's decision,
+ * about 30 s after a start, so a start that keeps failing stays at the size the font module puts in by itself. */
+static void text_tick(Control *c){
+ _Static_assert((int)TFT_TEXT_SMALL==(int)TML_TEXT_SMALL&&(int)TFT_TEXT_MEDIUM==(int)TML_TEXT_MEDIUM,"one numbering of the text sizes");
+#if TIO_BOARD
+ if(c->text_due&&tb_guard_on()&&tft_text_size(tml_text(&c->menu.stored)))c->text_due=false;
+#else
+ (void)c;
+#endif
+}
 static void tick(void *t){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_USER);
 #if TIO_BOARD_STORE
  if(c)board_tick(c);   /* stage 4a: the token's expiry, and the 10 s load retry while the store is not ready */
 #endif
- if(c){bool ok=allowed();tk_poll(&c->knob,stream_tick(),ok&&c->menu_app&&fm_menu_plain(c->menu_app));if(!input_allowed()||(uint32_t)(stream_tick()-c->gate.seen)>15000)memset(&c->gate,0,sizeof c->gate);if(!ok||(uint32_t)(stream_tick()-c->menu.issued)>120000)c->menu.token=0;if(!ok||(uint32_t)(stream_tick()-c->tiles.issued)>120000)c->tiles.token=0;}
+ if(c){bool ok=allowed();tk_poll(&c->knob,stream_tick(),ok&&c->menu_app&&fm_menu_plain(c->menu_app));if(!input_allowed()||(uint32_t)(stream_tick()-c->gate.seen)>15000)memset(&c->gate,0,sizeof c->gate);if(!ok||(uint32_t)(stream_tick()-c->menu.issued)>120000)c->menu.token=0;if(!ok||(uint32_t)(stream_tick()-c->tiles.issued)>120000)c->tiles.token=0;text_tick(c);}
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
  /* A held rebuild when the page has closed: the grid's own timer is quicker, but the carousel layout has none, and most
   * pages close without an fm_sync. fm_sync runs it only over a plain menu. */
@@ -304,6 +319,7 @@ void tgr_native_message(const TIONativeMessage *m){
   /* IO failure may have committed a valid inactive bank: reconcile actual state,
    * but never report success until flush/fsync/readback all passed. */
   fm_relayout(c->menu.stored.rows);
+  if(r==TML_OK)c->text_due=true;   /* a query reads the record too */
   uint8_t out[74];tml_reply(raw,&c->menu,&layout,r);tml_carrier(out,raw,true);
   (void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,sizeof out,NULL);return;
  }

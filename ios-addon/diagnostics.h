@@ -50,8 +50,10 @@
 #define TD_CAP_BACKUP_STATUS (1u<<17)
 /* Fast knob turns in long lists have a setting (menu_config.h TML_PEER_FAST). */
 #define TD_CAP_KNOB_FAST (1u<<19)
+/* The text size of RayNeo's pages: the layout record and its messages carry it (menu_config.h TML_PEER_TEXT). */
+#define TD_CAP_TEXT_SIZE (1u<<20)
 /* What this glasses status says it can do; the state bits come on top of it. */
-#define TD_CAPS_SENT (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS|TD_CAP_KNOB_FAST)
+#define TD_CAPS_SENT (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS|TD_CAP_KNOB_FAST|TD_CAP_TEXT_SIZE)
 /* A state, not a capability: this start runs on the controller file embedded in the AP, because stock could not use
  * /mnt/nand_resource/bt_controller.bin (btc-fallback-v1). Clear on every healthy start. */
 #define TD_STATE_OWN_BTC (1u<<18)
