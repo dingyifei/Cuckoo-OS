@@ -10,7 +10,10 @@ keep there (BurnMode 1 and 2) with the ZIP by SHA-256. One of four results, also
   3 READ ERROR  the dump does not show it: region 6 is missing or damaged, an unreadable page lies where it matters, the
                 file list and the parts of region 6 are of different firmware, the manifest does not name the firmware of
                 the copy and of every part, or the phone found that the glasses' backup changed after the copy began
-(4: wrong arguments.) COMPLETE says that the files are right. It does not say that the glasses can restore from them."""
+There is no result, and the backup was not judged, with
+  4             wrong arguments, or --help
+  5             a ZIP that is missing, damaged, or not what its own OtaFileInfo.json says
+COMPLETE says that the files are right. It does not say that the glasses can restore from them."""
 from pathlib import Path
 import argparse
 import hashlib
@@ -19,10 +22,11 @@ import re
 import sys
 import time
 import zipfile
+import zlib
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from littlefs_read import Image, LittlefsError
 REGION, BYTES, SEGMENT, MANIFEST, INSTALLER = 6, 144 * 131072, 0x200000, 'OtaFileInfo.json', 'nuttx_ota.bin'
-COMPLETE, INCOMPLETE, ABSENT, READ_ERROR = range(4)
+COMPLETE, INCOMPLETE, ABSENT, READ_ERROR, BAD_ARGUMENTS, BAD_ZIP = range(6)
 NAMES = ('COMPLETE', 'INCOMPLETE', 'ABSENT', 'READ ERROR')
 sha = lambda b: hashlib.sha256(b).hexdigest()
 
@@ -33,6 +37,28 @@ def kept(manifest):
     if not isinstance(rows, list) or not all(isinstance(r, dict) and isinstance(r.get('Name'), str) for r in rows):
         raise ValueError('not a list of members')
     return {r['Name']: r for r in rows if r.get('BurnMode') in (1, 2)}
+
+
+def package_of(path):
+    """({member: bytes}, SHA-256) of a firmware ZIP that is whole: it opens, lists its members, has them, and each has its listed size and MD5."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            package = {n: z.read(n) for n in z.namelist()}
+        digest = sha(Path(path).read_bytes())
+    except (OSError, zipfile.BadZipFile, zlib.error, EOFError, ValueError, RuntimeError) as e:   # RuntimeError: also an unknown compression
+        raise ValueError('cannot be read (%s: %s)' % (type(e).__name__, e))
+    if MANIFEST not in package:
+        raise ValueError('has no %s: not a firmware ZIP' % MANIFEST)
+    try:
+        want = kept(package[MANIFEST])
+    except ValueError as e:
+        raise ValueError('its %s does not parse (%s)' % (MANIFEST, e))
+    if INSTALLER not in want:
+        raise ValueError('its %s does not list %s' % (MANIFEST, INSTALLER))
+    wrong = sorted(n for n, r in want.items() if n not in package or len(package[n]) != r.get('Size') or hashlib.md5(package[n]).hexdigest() != str(r.get('Md5', '')).lower())
+    if wrong:
+        raise ValueError('is not what its own %s says: %s' % (MANIFEST, ', '.join(wrong)))
+    return package, digest
 
 
 def last_stop(record):
@@ -102,10 +128,8 @@ def load(folder):
 
 
 def check(image, lost, package):
-    """(result, lines) for the partition image against {member: bytes} of the ZIP."""
+    """(result, lines) for the partition image against {member: bytes} of a ZIP that package_of() has accepted."""
     want = kept(package[MANIFEST])
-    if INSTALLER not in want or not all(n in package for n in want):
-        raise SystemExit('the ZIP does not list its own members (or not %s)' % INSTALLER)
     if image.count(b'\xff') == len(image):
         return (READ_ERROR, ['every readable byte is erased, but %d pages could not be read' % len(lost)]) if lost else (ABSENT, ['the partition was never written'])
     try:
@@ -191,16 +215,22 @@ def main(argv=None):
     p.add_argument('--zip', type=Path, required=True, action='append', help='the firmware ZIP last flashed; give more to learn which one the backup holds')
     try:
         a = p.parse_args(argv)
-    except SystemExit as e:
-        return 4 if e.code else 0
+    except SystemExit:
+        return BAD_ARGUMENTS                                         # --help too: 0 means COMPLETE and nothing else
+    packages = []
+    for path in a.zip:                                               # every ZIP before anything is judged
+        try:
+            packages.append((path, *package_of(path)))
+        except ValueError as e:
+            print('the ZIP %s %s' % (path.name, e))
+            print('RESULT: none, the backup was not judged: give the right ZIP')
+            return BAD_ZIP
     got, results = load(a.dump), []
     lines, mixed = about(a.dump)
     print('\n'.join(lines))
     got = mixed or got
-    for path in a.zip:
-        with zipfile.ZipFile(path) as z:
-            package = {n: z.read(n) for n in z.namelist()}
-        print('ZIP: %s, sha256 %s' % (path.name, sha(path.read_bytes())))
+    for path, package, digest in packages:
+        print('ZIP: %s, sha256 %s' % (path.name, digest))
         result, lines = (READ_ERROR, [got]) if isinstance(got, str) else check(*got, package)
         results.append(result)
         print('\n'.join(lines))

@@ -162,6 +162,36 @@ def main():
         with contextlib.redirect_stdout(out):
             assert C.main([str(t / 'two'), '--zip', str(t / 'fw.zip'), '--zip', str(t / 'other.zip')]) == 1   # the expected ZIP decides
         assert 'the backup holds: other.zip' in out.getvalue(), out.getvalue()
+        # A ZIP that cannot be used says nothing about the backup: no result and its own exit code, whatever the order and the copy.
+        raw = (t / 'fw.zip').read_bytes()
+        (t / 'short.zip').write_bytes(raw[:-100])
+        at = raw.index(good['nuttx_ap.bin'][:64]) + 5000
+        (t / 'flipped.zip').write_bytes(flip(raw, at))                                    # the ZIP's own CRC notices
+        (t / 'text.zip').write_text('not a ZIP')
+
+        def packed(name, **changes):
+            with zipfile.ZipFile(t / name, 'w') as z:
+                for k, v in {**good, **changes}.items():
+                    if v is not None:
+                        z.writestr(k, v)
+        packed('lacks.zip', **{'smf.json': None})
+        packed('mixed.zip', **{'smf.json': b'?' * 33})                                    # a whole ZIP around a wrong member
+        packed('nolist.zip', **{C.MANIFEST: None})
+        packed('badlist.zip', **{C.MANIFEST: b'{'})
+        packed('noinstaller.zip', **{C.MANIFEST: no_installer})
+        for name, text in (('absent.zip', 'cannot be read'), ('short.zip', 'cannot be read'), ('flipped.zip', 'cannot be read'), ('text.zip', 'cannot be read'),
+                           ('lacks.zip', 'own OtaFileInfo.json says: smf.json'), ('mixed.zip', 'own OtaFileInfo.json says: smf.json'), ('nolist.zip', 'has no OtaFileInfo.json'),
+                           ('badlist.zip', 'does not parse'), ('noinstaller.zip', 'does not list nuttx_ota.bin')):
+            for zips in ((name,), ('fw.zip', name), (name, 'fw.zip')):
+                for copy in ('1', 'two', 'nothing'):                                      # whole, another package's, no copy at all
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        got = C.main([str(t / copy)] + [x for z in zips for x in ('--zip', str(t / z))])
+                    said = out.getvalue()
+                    assert got == 5 and 'the ZIP %s ' % name in said and text in said and 'RESULT: none' in said and not any('RESULT: ' + r in said for r in C.NAMES), (zips, got, said)
+        for arguments in (['--help'], [], [str(t / '1')], [str(t / '1'), '--zap']):
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                assert C.main(arguments) == 4, arguments
         expect(2, 'never written', b'\xff' * len(whole))
         expect(2, 'none of the members', build({}))
         expect(2, 'none of the members', build({'note.txt': b'hello'}))
