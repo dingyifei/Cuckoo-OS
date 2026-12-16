@@ -9,7 +9,8 @@ are addresses computed at run time. The size, CRC, word count and fixed words in
 the stock file has that CRC and those words. The three LDR rows load the loader's buffer, its already-loaded byte, which
 only the loader uses, and the storage status word, which it tests first. On build.py: a changed, missing or doubled
 controller file is refused. On a built ZIP: in the loader and in its callers only the four hook
-bytes differ from stock, they call the thunk, and the AP holds the stock file exactly once, inside the module."""
+bytes differ from stock, they call the thunk, and the AP holds the stock file exactly once, inside the module. The thunk is
+pinned whole: it hands the error and the loader's two outputs on and the result back."""
 import argparse
 import importlib.util
 import json
@@ -165,6 +166,27 @@ def check_status_call(module, base, symbols):
     assert callers and all(re.search(r'\b%s\(' % re.escape(n), source) for n in callers), 'the diagnostics service does not call btcfb_in_use (callers: %s)' % callers
 
 
+def thunk_fault(ap, at, module, handler=None):
+    """What is wrong with the thunk at `at` (src/btc-fallback-v1/btc_fallback_thunk.S), or None. handler: btcfb_load_failed, when known."""
+    code = ap[at - FLASH:at - FLASH + 20]
+    if code[:2] != bytes.fromhex('08b5') or build.bl_target(at + 2, code[2:6]) != build.link_symbols()['btc_stock_trace'] & ~1:
+        return 'it does not start with push {r3, lr} and stock\'s log call'
+    if code[6:12] != bytes.fromhex('204631463a46'):
+        return 'it does not hand on the error (r4) and the loader\'s two outputs (r6, r7)'
+    to = build.bl_target(at + 12, code[12:16])
+    if to is None or not (module <= to < FLASH + len(ap)) or handler is not None and to != handler & ~1:
+        return 'it does not call btcfb_load_failed'
+    return None if code[16:] == bytes.fromhex('044608bd') else 'it does not put the result back in r4 and return'
+
+
+def check_thunk(ap, at, module, handler):
+    fault = thunk_fault(ap, at, module, handler)
+    assert not fault, 'the thunk: ' + fault
+    for i in range(0, 20, 2):                  # each halfword in turn as a NOP, then a return right after the log call
+        assert thunk_fault(ap[:at - FLASH + i] + b'\x00\xbf' + ap[at - FLASH + i + 2:], at, module, handler), 'a thunk without its halfword %d was accepted' % i
+    assert thunk_fault(ap[:at - FLASH + 6] + bytes.fromhex('08bd') + ap[at - FLASH + 8:], at, module, handler), 'a thunk that returns after the log call was accepted'
+
+
 def check_zip(path, built, stock_ap, data, site, start, end, pins):
     ap = zipfile.ZipFile(path).read('nuttx_ap.bin')
     for lo, hi in ((start - 0x14, end + 4 * POOL), (end + 4 * POOL, end + 0x178), (site - 0xd7dc, site - 0xd6e4)):   # loader, its caller, btdrv_start_bt
@@ -173,10 +195,10 @@ def check_zip(path, built, stock_ap, data, site, start, end, pins):
     to = build.bl_target(site, ap[site - FLASH:site - FLASH + 4])
     module = int(pins['moduleVA'], 16)
     assert to is not None and module <= to < FLASH + len(ap), 'the hook does not call the module'
-    first = struct.unpack_from('<H', ap, to - FLASH)[0]
-    assert first == 0xb508 and build.bl_target(to + 2, ap[to + 2 - FLASH:to + 6 - FLASH]) == build.link_symbols()['btc_stock_trace'] & ~1, 'the thunk does not start with stock\'s log call'
+    symbols = json.loads((built/'symbols.json').read_text()) if built else {}
+    check_thunk(ap, to, module, symbols.get('btcfb_load_failed'))
     if built:
-        symbols = json.loads((built/'symbols.json').read_text())
+        assert 'btcfb_load_failed' in symbols, 'the build has no btcfb_load_failed'
         assert symbols['btc_load_failed_thunk'] & ~1 == to, 'the hook does not call btc_load_failed_thunk'
         code = ap[module - FLASH:symbols['btcfb_file'] - FLASH]
         check_status_call(code, module, symbols)
@@ -213,7 +235,7 @@ def main():
     assert inside == [ROLE], 'other edits in the loader: %s' % inside
     tail = ''
     if a.zip:
-        tail = '; built: the hook calls %#x, the rest of the loader is stock, the file is in the AP once%s' % (check_zip(a.zip, a.built, ap, data, site, start, end, pins), ', the diagnostics service calls btcfb_in_use' if a.built else '')
+        tail = '; built: the hook calls %#x, the thunk hands the result back (11 broken ones refused), the rest of the loader is stock, the file is in the AP once%s' % (check_zip(a.zip, a.built, ap, data, site, start, end, pins), ', the diagnostics service calls btcfb_in_use' if a.built else '')
     print('PASS btc image: the hook at %#x is reached only from the loader\'s two error branches, nothing else in the AP points there; constants and literals are the loader\'s, the stock file passes them; 7 bad inputs refused%s' % (site, tail))
 
 
