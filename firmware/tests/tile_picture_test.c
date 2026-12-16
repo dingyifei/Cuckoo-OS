@@ -21,6 +21,7 @@ int main(int argc,char **argv){
  }
  fclose(in);assert(!fclose(to)&&n);
  M8Image p=good();uint8_t out[28*28];assert(fm_tile_picture(&p,28,out));
+ assert(!fm_tile_picture(&p,2,out));                                                /* no room inside the margin */
  assert(refuses(NULL));                                                            /* a tile without a picture */
  for(unsigned i=1;i<4;i++){static const char name[]="/x/icon.bin";char *s=malloc(sizeof name+i);assert(s);memcpy(s+i,name,sizeof name);assert(refuses(s+i));free(s);}   /* a plug-in's icon: a file name, at any address */
  {char *s=malloc(2);assert(s);memcpy(s,"A",2);assert(refuses(s));free(s);}

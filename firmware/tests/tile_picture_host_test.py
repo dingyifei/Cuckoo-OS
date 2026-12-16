@@ -3,7 +3,7 @@
 The C goes from an output pixel to the picture's pixels. This file goes the other way: each pixel of the picture, by its
 centre, belongs to one output pixel. Both must give the same bytes for the twelve launcher_applist_image_* pictures of the
 stock ZIP (read from it, never stored or printed) and for made-up ones: wide, tall, odd, with a longer row than needed,
-and smaller than the canvas, at both icon sizes of the grid.
+and smaller than the canvas, in both canvas sizes of the grid. One pixel on each side of the canvas stays black.
 
   python3 -I firmware/tests/tile_picture_host_test.py --stock <the tree's stock ZIP> [--out <dir>]
 """
@@ -14,6 +14,7 @@ import argparse, math, random, struct, subprocess, tempfile, zipfile
 FW = Path(__file__).resolve().parents[1]
 PREFIX = b'launcher_applist_image_'
 HALF = Fraction(1, 2)
+MARGIN = 1
 
 
 def stock_pictures(stock):
@@ -37,8 +38,9 @@ def made_up(w, h, stride, seed):
     return w, h, stride, bytes(r.randrange(256) for _ in range(64 + stride * h))
 
 
-def shrink(picture, size):
+def shrink(picture, canvas):
     w, h, stride, data = picture
+    size = canvas - 2 * MARGIN
     side = max(w, h)
     step = Fraction(side, size)
     owner = [math.ceil((i + HALF) / step) - 1 for i in range(side)]
@@ -49,12 +51,14 @@ def shrink(picture, size):
             pair = data[64 + y * stride + x // 2]
             colour = data[4 * (pair & 15 if x % 2 else pair >> 4):][:4]
             square[y + (side - h) // 2][x + (side - w) // 2] = math.floor(Fraction(colour[1] * colour[3], 255) + HALF)
-    out = bytearray()
+    out = bytearray(canvas * MARGIN)
     for rows in takes:
+        out += bytes(MARGIN)
         for columns in takes:
             values = [square[y][x] for y in rows for x in columns]
             out.append(math.floor(Fraction(sum(values), len(values)) + HALF))
-    return bytes(out)
+        out += bytes(MARGIN)
+    return bytes(out + bytes(canvas * MARGIN))
 
 
 def main():
@@ -80,7 +84,7 @@ def main():
         assert got[at:at + size * size] == shrink(picture, size), '%s at %d: the C and this file differ' % (name, size)
         at += size * size
     assert at == len(got)
-    print('PASS tile pictures: 12 stock and %d made-up pictures, at 28 and 32 px, the same from both writings' % (len(pictures) - 12))
+    print('PASS tile pictures: 12 stock and %d made-up pictures, at 26 and 30 px in canvases of 28 and 32, the same from both writings' % (len(pictures) - 12))
 
 
 if __name__ == '__main__':

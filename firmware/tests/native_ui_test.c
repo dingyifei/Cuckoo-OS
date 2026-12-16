@@ -322,7 +322,7 @@ static const unsigned module_text[]={TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_
 static FMList want;   /* the list as the model reads it: the item kinds the overlay must show */
 static void expect_list(void){assert(fm_list_read(app,&layout,adopted.ids,adopted.count,&want));}
 /* A drawn frame at `sel`: every cell of its page against stock's tiles. A stock record: the picture that
- * stock's tile image has (tio_lv_image_get_src of [tile+image]), shrunk into the icon canvas at the focus gain, its image cell empty. A
+ * stock's tile image has (tio_lv_image_get_src of [tile+image]), shrunk into the icon canvas at the focus gain, one black pixel on each side, its image cell empty. A
  * plug-in: its image cell shows that source, pivot 0,0, scaled by stock's own rule to the icon box and centred on it, dimmed to the
  * focus gain with menu_opa. Both: the name is a copy of stock's label text ([tile+label]). A module record: its art and
  * name, no image. */
@@ -337,7 +337,7 @@ static void drawn(unsigned sel){
   const M8Image *src=show&&!module?stock_images[at].src:NULL;const bool grey=src&&src->magic==0x19&&src->cf==9;
   assert(parent_of[im]==c->view.root&&shown[ic]==(module||grey));assert(cell_src[im]==(grey?NULL:(const void *)src));
   if(grey){const uint8_t *q=canvas_px[ic];assert(pw[ic]==(int)size&&ph[ic]==(int)size&&px[ic]==cell_cx(i)-(int)size/2&&py[ic]==cell_top(rows,i));
-   for(unsigned k=0;k<size*size;k++)assert(q[k]==(i==cell?255u:0x77u));}
+   for(unsigned k=0;k<size*size;k++){const unsigned x=k%size,y=k/size;const bool edge=!x||!y||x==size-1||y==size-1;assert(q[k]==(edge?0u:i==cell?255u:0x77u));}}
   const bool pictured=src&&!grey&&(src_w[at]||src_h[at])&&src_w[at]&&src_h[at];assert(shown[im]==pictured);
   if(show)assert(!strcmp(texts[(uintptr_t)c->view.labels[i]],module?tio_text(module_text[want.id[at]],lang_now):label_text[at]));
   if(pictured){const unsigned w=src_w[at],h=src_h[at],scale=size*256/(w>h?w:h);
