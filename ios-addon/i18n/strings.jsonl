@@ -626,6 +626,7 @@
 {"key":"common.ui.recordingText.notice.title","en":"Recording and Lifelog","zh":"录音与智记"}
 {"key":"common.ui.recordingText.send.action","en":"Send text","zh":"发送文字"}
 {"key":"common.ui.recordingText.send.title","en":"Send transcript text?","zh":"发送转写文字？"}
+{"key":"common.ui.sensorLog.copying","en":"Not while a flash copy is running","zh":"复制闪存期间不可用"}
 {"key":"common.ui.sensorLog.confirm.action","en":"Request once","zh":"请求一次"}
 {"key":"common.ui.sensorLog.confirm.message","en":"Asks the glasses for their system log once and reads the sensor lines out of it on this phone. Nothing is uploaded. Keep the official connection open.","zh":"向眼镜请求一次系统日志，并在本机读取其中的传感器行。不会上传任何内容。请保持官方连接。"}
 {"key":"common.ui.sensorLog.confirm.title","en":"Request the glasses log?","zh":"请求眼镜日志？"}

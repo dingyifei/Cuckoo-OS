@@ -661,6 +661,7 @@ static const TIOStringRow Rows[]={
     {"common.ui.sensorLog.confirm.action","Request once","请求一次"},
     {"common.ui.sensorLog.confirm.message","Asks the glasses for their system log once and reads the sensor lines out of it on this phone. Nothing is uploaded. Keep the official connection open.","向眼镜请求一次系统日志，并在本机读取其中的传感器行。不会上传任何内容。请保持官方连接。"},
     {"common.ui.sensorLog.confirm.title","Request the glasses log?","请求眼镜日志？"},
+    {"common.ui.sensorLog.copying","Not while a flash copy is running","复制闪存期间不可用"},
     {"common.ui.sensorLog.footer","Read-only. Sends one request and only watches the reply; the stock app still handles the file. Results stay on this phone. Pull soon after power-on, since the glasses log ring is small.","只读。只发送一次请求并旁听回复，文件仍由官方应用处理。结果只留在本机。请在眼镜开机后尽早读取，日志环形缓冲区很小。"},
     {"common.ui.sensorLog.lines","Sensor and crash lines","传感器和崩溃行"},
     {"common.ui.sensorLog.nomatch","The log decoded but holds no sensor or crash lines.","日志已解码，但没有传感器或崩溃行。"},

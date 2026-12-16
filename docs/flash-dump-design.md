@@ -46,6 +46,7 @@ The one hook sits where stock hands a file message to its sender. A message whos
 | A copy goes on only with the firmware and the backup it was started with: the build the glasses report must be the copy's, and part 6.0, which holds the folder records, is read again and must have the same SHA-256 | `refusalWithPersonal:`, `compare` in `FlashDump.m` | `FlashDumpTests.m` |
 | A phone that fills up stops the copy with its own message: before each part the phone must have room for that part twice and 16 MB more, and a part it cannot write is not asked for again | `ask`, `Keep` in `FlashDump.m` | `FlashDumpTests.m` |
 | Files are private to the app, not in phone backups, never uploaded; "Delete copy" also clears what the app's file receiver still holds of the copy | `FlashDump.m` | `FlashDumpTests.m` |
+| The Sensor log page asks for nothing while a copy runs, and the phone takes the copy's file events before any other reader of them | `SyslogPullUI.m`, `GlassesChannelHook.m` | `FlashDumpPageTests.m` |
 | Not while the wire log records, and the wire log keeps nothing of the copy's file events | `FlashDump.m`, `WireLog.m` | `FlashDumpTests.m`, `WireLogTests.m` |
 
 The dump sets one byte of stock's RAM: the sender's own "a file is being sent" flag, so that stock does not start a log transfer in the middle. It also asks for the short connection interval that stock's sender asks for, and gives both back at the end.

@@ -151,6 +151,8 @@ static void Send(id self,SEL cmd,NSString *channel,NSData *message,id reply){
         Class cls=NSClassFromString(@"FlutterStandardMethodCodec");
         @try{if([cls respondsToSelector:@selector(sharedInstance)]){id codec=((id(*)(id,SEL))objc_msgSend)(cls,@selector(sharedInstance));id event=((id(*)(id,SEL,id))objc_msgSend)(codec,NSSelectorFromString(@"decodeEnvelope:"),message);
             if([event isKindOfClass:NSDictionary.class]){dispatch_async(dispatch_get_main_queue(),^{TCCameraObserveConnection(event);TIOProtocolObserveLink(event);});NSMutableDictionary *copy=[event mutableCopy];id original=copy[@"message"];if([original isKindOfClass:NSDictionary.class]){NSMutableDictionary *m=[original mutableCopy];NSData *data=Data(m[@"payload"]);if(data)m[@"payload"]=data;copy[@"message"]=m;}
+                // The flash copy's own files first: no other reader of file events may take their bytes for its own.
+                if(TIOFlashDumpConsumeFile(copy)){if(reply)((void(^)(NSData *))reply)(nil);return;}
                 // Sensor log: read-only copy to the main queue, only while its one request is open; the event continues unchanged.
                 if(TIOSyslogCapturing()){NSDictionary *seen=[copy copy];dispatch_async(dispatch_get_main_queue(),^{TIOSyslogObserveEvent(seen);});}
 #if TIO_DISPLAY_PHONE
@@ -159,7 +161,6 @@ static void Send(id self,SEL cmd,NSString *channel,NSData *message,id reply){
 #if TIO_IMAGE_RX_LAB
                 TIOClenchTapEvent(copy,clenchArrival); // copies what it keeps; the event continues unchanged
 #endif
-                if(TIOFlashDumpConsumeFile(copy)){if(reply)((void(^)(NSData *))reply)(nil);return;}
                 if(TIOGlassesLogConsumeEvent(copy)){if(reply)((void(^)(NSData *))reply)(nil);return;}}
 #if TIO_IMAGE_RX_LAB || TIO_DISPLAY_PHONE
             // File results are siblings of messageReceived, not business messages.

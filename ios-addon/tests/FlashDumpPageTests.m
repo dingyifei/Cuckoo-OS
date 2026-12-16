@@ -1,13 +1,15 @@
-// The Flash copy page (FlashDumpUI.m) with the real UIKit (Mac Catalyst) and the real
+// The Flash copy page (FlashDumpUI.m) and the Sensor log page (SyslogPullUI.m) with the real UIKit (Mac Catalyst) and the real
 // FlashDump.m, driven through the table's data source and delegate. The glasses are the variables below. What it pins:
 // - the table's rows, taps and footers come from what was drawn: the glasses' answer between drawing and the tap never makes the
 //   page index rows that are gone, and a tap whose row no longer applies does nothing but draw the page again;
 // - "Out of date" stays while the glasses are away, the wire log records, their answer is old or the app was started again, until
 //   the same glasses report the copy's firmware or the copy is deleted;
-// - "Delete copy and start again" deletes nothing while no new copy could start, and a refused start leaves no line in Status.
+// - "Delete copy and start again" deletes nothing while no new copy could start, and a refused start leaves no line in Status;
+// - the Sensor log page refuses while a copy runs, and the channel hook takes the copy's file events before the Sensor log sees them.
 #import <UIKit/UIKit.h>
 #import "FlashDump.h"
 #import "FlashDumpUI.h"
+#import "SyslogPullUI.h"
 #import "ProtocolContext.h"
 #import "TIOLanguage.h"
 #include "diagnostics.h"
@@ -60,8 +62,8 @@ static NSIndexPath *Find(NSString *row){   // where the drawn table shows it
 static BOOL Tap(NSIndexPath *p){Asked=nil;Yes=nil;@try{[Page tableView:Page.tableView didSelectRowAtIndexPath:p];return YES;}@catch(NSException *e){fprintf(stderr,"the tap raised %s: %s\n",e.name.UTF8String,e.reason.UTF8String);return NO;}}
 static BOOL OutOfDate(void){return Find(@"again")&&!Find(@"share")&&!Find(@"delete")&&!Find(@"backup")&&!Find(@"personal");}
 
-int main(void){@autoreleasepool{
- Box=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];[NSFileManager.defaultManager createDirectoryAtURL:Box withIntermediateDirectories:YES attributes:nil error:nil];
+int main(int argc,char **argv){@autoreleasepool{
+ CHECK(argc==2);Box=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];[NSFileManager.defaultManager createDirectoryAtURL:Box withIntermediateDirectories:YES attributes:nil error:nil];
  NSString *only=NSProcessInfo.processInfo.environment[@"ONLY"];   // one part alone, for a run on older code
  // 1. The glasses answer between drawing and the tap: every row of the old table can be tapped, and none does anything.
  if(!only||[only isEqual:@"tap"]){
@@ -90,6 +92,15 @@ int main(void){@autoreleasepool{
  Copy(YES);Known(Newer);Peer=nil;Open();CHECK(Tap(Find(@"again"))&&!Asked&&Dump.started);Peer=@"glasses-1";Recording=YES;Draw();CHECK(Tap(Find(@"again"))&&!Asked);Recording=NO;Draw();
  CHECK(Tap(Find(@"again"))&&Yes);Peer=nil;Yes();CHECK(Dump.started&&!Dump.problem);Peer=@"glasses-1";Draw();CHECK(Tap(Find(@"again"))&&Yes);Yes();CHECK(Dump.running&&!Dump.files.count);[Dump cancel];CHECK([Dump deleteDump]);
  Draw();CHECK(Tap(Find(@"run"))&&Yes);Peer=nil;Yes();CHECK(!Dump.running&&!Dump.started&&!Dump.problem);Peer=@"glasses-1";
+ }
+ // 4. The Sensor log beside a copy.
+ if(!only||[only isEqual:@"log"]){
+ NSString *hook=[NSString stringWithContentsOfFile:[@(argv[1]) stringByAppendingPathComponent:@"GlassesChannelHook.m"] encoding:NSUTF8StringEncoding error:nil];NSRange own=[hook rangeOfString:@"if(TIOFlashDumpConsumeFile(copy))"],log=[hook rangeOfString:@"if(TIOSyslogCapturing())"];
+ CHECK(own.length&&log.length&&own.location<log.location);
+ Copy(NO);Known(Copied);Open();UITableViewController *page=(UITableViewController *)TIOSyslogPullController();[page loadViewIfNeeded];NSIndexPath *ask=[NSIndexPath indexPathForRow:1 inSection:0];Asked=nil;
+ CHECK([Dump startWithPersonal:NO]);[page tableView:page.tableView didSelectRowAtIndexPath:ask];CHECK(!Asked);CHECK([[page tableView:page.tableView cellForRowAtIndexPath:ask].detailTextLabel.text isEqual:TIOText(@"common.ui.sensorLog.copying")]);
+ [Dump cancel];[page tableView:page.tableView didSelectRowAtIndexPath:ask];CHECK(Asked);
+ CHECK([Dump startWithPersonal:NO]);Yes();CHECK([[page tableView:page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]].detailTextLabel.text isEqual:TIOText(@"common.ui.sensorLog.copying")]);[Dump cancel];   // a copy that started while the question was open
  }
  [NSFileManager.defaultManager removeItemAtURL:Box error:nil];printf("flash-dump-page: PASS (%u checks)\n",Checks);
 }return 0;}

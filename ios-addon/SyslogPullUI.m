@@ -1,5 +1,6 @@
 #import "SyslogPullUI.h"
 #import "SyslogPull.h"
+#import "FlashDumpUI.h"
 #import "TIOConfirm.h"
 #import "TIOLanguage.h"
 #import "TIODesign.h"
@@ -63,7 +64,9 @@ void TIOSyslogObserveEvent(NSDictionary *event){
  }
 }
 static BOOL Ready(void){return Plugin&&Route&&Device.length&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&NSDate.date.timeIntervalSince1970-RouteAt<120;}
+/* While the flash copy runs the glasses' file sender is taken: they would announce the log and never send it. */
 static void Start(void){
+ if(TIOFlashDumpRunning()){Changed(TIOText(@"common.ui.sensorLog.copying"));return;}
  if(!Ready()){Changed(TIOText(@"common.ui.sensorLog.state.notready"));return;}
  Class typed=NSClassFromString(@"FlutterStandardTypedData"),cls=NSClassFromString(@"FlutterMethodCall");SEL make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),bytes=NSSelectorFromString(@"typedDataWithBytes:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
  if(![typed respondsToSelector:bytes]||![cls respondsToSelector:make]||![Plugin respondsToSelector:handle]){Changed(TIOText(@"common.ui.sensorLog.state.abi"));return;}
@@ -91,7 +94,7 @@ static void Start(void){
  UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];c.textLabel.numberOfLines=c.detailTextLabel.numberOfLines=0;
  if(p.section==0){c.accessibilityIdentifier=[NSString stringWithFormat:@"sensor-log-%ld",(long)p.row];
   if(p.row==0){c.textLabel.text=TIOText(@"common.ui.sensorLog.status");c.detailTextLabel.text=Detail?:TIOText(@"common.ui.sensorLog.state.idle");}
-  else{c.textLabel.text=TIOText(@"common.ui.sensorLog.request");c.detailTextLabel.text=Ready()?TIOText(@"common.ui.sensorLog.ready"):TIOText(@"common.ui.sensorLog.notready");}
+  else{c.textLabel.text=TIOText(@"common.ui.sensorLog.request");c.detailTextLabel.text=TIOFlashDumpRunning()?TIOText(@"common.ui.sensorLog.copying"):Ready()?TIOText(@"common.ui.sensorLog.ready"):TIOText(@"common.ui.sensorLog.notready");}
   return c;}
  // One plain, selectable text block (long log lines wrap; select or long-press to copy), not one row per line.
  c.selectionStyle=UITableViewCellSelectionStyleNone;c.accessibilityIdentifier=@"sensor-log-lines";
@@ -103,6 +106,7 @@ static void Start(void){
  return c;
 }
 - (void)tableView:(UITableView *)v didSelectRowAtIndexPath:(NSIndexPath *)p{[v deselectRowAtIndexPath:p animated:YES];if(p.section!=0||p.row!=1)return;
+ if(TIOFlashDumpRunning()){[self refresh];return;}
  TIOConfirm(self,TIOText(@"common.ui.sensorLog.confirm.title"),TIOText(@"common.ui.sensorLog.confirm.message"),TIOText(@"common.ui.sensorLog.confirm.action"),NO,^{Start();});}
 @end
 UIViewController *TIOSyslogPullController(void){return [[TIOSyslogPullPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];}

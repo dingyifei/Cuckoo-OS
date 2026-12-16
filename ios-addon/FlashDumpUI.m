@@ -46,6 +46,7 @@ static TIOFlashDump *Dump(void){
  });
  return dump;
 }
+BOOL TIOFlashDumpRunning(void){return Dump().running;}
 BOOL TIOFlashDumpConsume(NSDictionary *event){return TIOFlashDumpIsReply(event)&&[Dump() consume:event];}
 BOOL TIOFlashDumpConsumeFile(NSDictionary *event){
  if(!TIOFlashDumpOwnsFile(event))return NO;
