@@ -1,0 +1,24 @@
+#ifndef NOTIF_GONE_H
+#define NOTIF_GONE_H
+/* A notification card that still waits its turn is skipped when its notification is already gone from the phone (opened or
+ * cleared there). A card already on the lens is not touched. Every doubt is stock's answer: the card shows.
+ *
+ * Three calls in stock code come here (build-inputs.json 'Call site ancs_removed', 'notif_waiting' and 'notif_arriving'). The
+ * first notes the number (UID) and the time of each removal the phone announces. The other two ask stock whether a card may
+ * show, for the first waiting card and for a card that arrives while the display is free; when the card's notification was
+ * removed after the card came, the answer is no, and stock itself logs the card, counts it as not shown, drops it and goes to
+ * the next. No allocation, no message, no GATT call. */
+#include <stdbool.h>
+#include <stdint.h>
+#define NOTIF_GONE_SLOTS 32u
+typedef struct { uint32_t uid, tick; } NotifGoneSlot;   /* tick 0 = empty */
+/* Zeroed at boot (it lives in lock-v1/lock_native.c LockCtl). Written by the Bluetooth client thread only, read by the
+ * notification service's thread. */
+typedef struct {
+  uint32_t next;
+  NotifGoneSlot slot[NOTIF_GONE_SLOTS];
+} NotifGone;
+void notif_gone_cancel(uint32_t uid);                        /* for stock_ancs_cancel, at the Removed event's call */
+bool notif_gone_may_show(void *service, const void *item);   /* for stock_notif_may_show, at its two calls */
+NotifGone *lock_notif_gone_any(void);                        /* lock-v1/lock_native.c; NULL = everything as in stock */
+#endif

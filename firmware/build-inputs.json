@@ -468,9 +468,36 @@
       "kind": "bl",
       "target": "rec_hook_load",
       "pad": 0
+    },
+    {
+      "offset": "0x6bd088",
+      "address": "0x1084d088",
+      "before": "fef740fc",
+      "role": "Call site ancs_removed",
+      "kind": "bl",
+      "target": "notif_gone_cancel",
+      "pad": 0
+    },
+    {
+      "offset": "0x6b4c10",
+      "address": "0x10844c10",
+      "before": "f7f7f6fd",
+      "role": "Call site notif_waiting",
+      "kind": "bl",
+      "target": "notif_gone_may_show",
+      "pad": 0
+    },
+    {
+      "offset": "0x6b7f72",
+      "address": "0x10847f72",
+      "before": "f4f745fc",
+      "role": "Call site notif_arriving",
+      "kind": "bl",
+      "target": "notif_gone_may_show",
+      "pad": 0
     }
   ],
-  "editCount": 47,
+  "editCount": 50,
   "moduleBytes": 879436,
   "moduleVA": "0x10a64774",
   "moduleSHA256": "9d8b07fd49e4e82201d5f9d301206814aa37ab027fa08a6af08a313846d1daf0",
@@ -501,7 +528,7 @@
   "newOnly": {
     "base": "1.0.7.22",
     "stockAP": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed",
-    "note": "1.0.7.22-only stock rows (owner decision 2026-12-06, port-1 step S4): the menu as a list of app records (records, tiles, labels, launch by id and knob; steps 4b-4d), none with a 1.0.6.11 counterpart, with the three LVGL image calls of its tile icons, which the 1.0.6.11 tree never called (their 1.0.6.11 addresses were not sought), and the 20 rows the 1.0.6.11 to 1.0.7.22 table retires and carries here with the counterpart it found and two routes each (DESIGN-TABLE-R2 section 6; a resume row is carried with its edit). Written by tools/new_only_block.py from the pinned stock APs; the Call site tile context after is 36 bytes, not the tool's shortest 16, because the independent test's masked search needs 36. Those 36 bytes are 4 bytes of code, the 16-byte literal pool of the function that holds the site and the first 16 bytes of the next function, so the context covers a literal pool and runs past that function's end; it is pinned as exact stock bytes and occurs once in the AP, also with BL/B.W displacements masked. Also TMG25's four remote-command rows (ANCS's mutex literal, rnlink's queue post, the mutex lock and unlock): kept together here so the four controls pins, old counterparts and measured routes stay in one block. The independent rule derives all four. TMG25(18) moves the queue post and lock into the source branch's earlier table, not this port's frozen predecessor. Also the Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang', TMG25), which both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved. Also the read-only flash copy's rows and the backup status word's stat call (TMG26; docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py). Live Rewind lock rule (owner question 5 of the 1.0.7.22 device plan): the RecallController trigger entry, an entry trampoline with one BL caller (the screen-off crown wake), and its resume row, both with no 1.0.6.11 counterpart; pins from the pinned 1.0.7.22 AP by the new_only_block.py window rule. Also the two stock calls that end a running round when the lock engages (the controller getter, and the exit). The getter's pin is 62 bytes, not the tool's shortest 46, because the independent test's masked search needs it: 44 bytes of code, its 16-byte literal pool and the first instruction of the next function. Also the getter of stock's shortcut chooser, whose cover word tells the wheel hook that the chooser is over an open page. Lock rule for Muse voice turns (TMG27): the question whether a turn runs, stock's cancel and recorder stop, which the lock calls when it engages, and RecorderAdapter start with its one call in MuseChat's capture timer ('Call site muse_recorder_start'), refused while locked; only RecorderAdapter start has a 1.0.6.11 counterpart. Pins by the new_only_block.py window rule, also checked with the independent test's search. Lock rule for the assistant's second recorder: openNormalRecorder and its one call in the assistant's state machine ('Call site normal_recorder'), both with a 1.0.6.11 counterpart in an identical function; that base had no edit there. Recorder list guard (TMG27 must survive a damaged recordings list): stock's list load, RecorderService's store maker and rename, and the load's one call in RecorderService::init ('Call site rec_load'), which stops init before the store when the list is refused; the load and the call have no 1.0.6.11 counterpart (that init loads no list), the store maker and rename an identical one. Pins by the new_only_block.py window rule.",
+    "note": "1.0.7.22-only stock rows (owner decision 2026-12-06, port-1 step S4): the menu as a list of app records (records, tiles, labels, launch by id and knob; steps 4b-4d), none with a 1.0.6.11 counterpart, with the three LVGL image calls of its tile icons, which the 1.0.6.11 tree never called (their 1.0.6.11 addresses were not sought), and the 20 rows the 1.0.6.11 to 1.0.7.22 table retires and carries here with the counterpart it found and two routes each (DESIGN-TABLE-R2 section 6; a resume row is carried with its edit). Written by tools/new_only_block.py from the pinned stock APs; the Call site tile context after is 36 bytes, not the tool's shortest 16, because the independent test's masked search needs 36. Those 36 bytes are 4 bytes of code, the 16-byte literal pool of the function that holds the site and the first 16 bytes of the next function, so the context covers a literal pool and runs past that function's end; it is pinned as exact stock bytes and occurs once in the AP, also with BL/B.W displacements masked. Also TMG25's four remote-command rows (ANCS's mutex literal, rnlink's queue post, the mutex lock and unlock): kept together here so the four controls pins, old counterparts and measured routes stay in one block. The independent rule derives all four. TMG25(18) moves the queue post and lock into the source branch's earlier table, not this port's frozen predecessor. Also the Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang', TMG25), which both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved. Also the read-only flash copy's rows and the backup status word's stat call (TMG26; docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py). Live Rewind lock rule (owner question 5 of the 1.0.7.22 device plan): the RecallController trigger entry, an entry trampoline with one BL caller (the screen-off crown wake), and its resume row, both with no 1.0.6.11 counterpart; pins from the pinned 1.0.7.22 AP by the new_only_block.py window rule. Also the two stock calls that end a running round when the lock engages (the controller getter, and the exit). The getter's pin is 62 bytes, not the tool's shortest 46, because the independent test's masked search needs it: 44 bytes of code, its 16-byte literal pool and the first instruction of the next function. Also the getter of stock's shortcut chooser, whose cover word tells the wheel hook that the chooser is over an open page. Lock rule for Muse voice turns (TMG27): the question whether a turn runs, stock's cancel and recorder stop, which the lock calls when it engages, and RecorderAdapter start with its one call in MuseChat's capture timer ('Call site muse_recorder_start'), refused while locked; only RecorderAdapter start has a 1.0.6.11 counterpart. Pins by the new_only_block.py window rule, also checked with the independent test's search. Lock rule for the assistant's second recorder: openNormalRecorder and its one call in the assistant's state machine ('Call site normal_recorder'), both with a 1.0.6.11 counterpart in an identical function; that base had no edit there. Recorder list guard (TMG27 must survive a damaged recordings list): stock's list load, RecorderService's store maker and rename, and the load's one call in RecorderService::init ('Call site rec_load'), which stops init before the store when the list is refused; the load and the call have no 1.0.6.11 counterpart (that init loads no list), the store maker and rename an identical one. Pins by the new_only_block.py window rule. Notification cards that are gone from the phone (TMG27): NotificationService's check whether a card may show, with its only two calls ('Call site notif_waiting', 'Call site notif_arriving'), and ANCSAdapter's cancel with its call in the Removed event ('Call site ancs_removed'). The check and its two calls have a 1.0.6.11 counterpart, where that base had no edit; the cancel has none. Pins by the new_only_block.py window rule, but the cancel's is 22 bytes and the context before 'Call site notif_waiting' 20, not the tool's 16 and 18, because the independent test's masked search needs them.",
     "linkld": [
       {
         "symbol": "stock_records",
@@ -1347,6 +1374,33 @@
             "name: the export of each image names its function at the address rename (m, idx fn rename on 1.0.6.11 and 1.0.7.22)"
           ]
         }
+      },
+      {
+        "symbol": "stock_ancs_cancel",
+        "address": "0x1084b90d",
+        "bytes": "80b500affff7e0ff2821054bd3f8002a01fb02339842",
+        "what": "ANCSAdapter: forgets a fetch or delivery that is still open for this UID; no result; 3 BL callers, the Removed event's is the call site below",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: in stock 1.0.6.11 the adapter's Removed branch takes the UID out of its two maps itself, with no call of a function of this kind (drain notif-skip RESULT.md)"
+        }
+      },
+      {
+        "symbol": "stock_notif_may_show",
+        "address": "0x1083c801",
+        "bytes": "b0b500af04460d46cef5d8f8a8b994f81032",
+        "what": "NotificationService: may this card show now (service, item), 0 or 1; 2 BL callers, the two call sites below",
+        "counterpart": {
+          "old": "0x10772f29",
+          "oldBytes": [
+            16,
+            "89d3eb7a7576da7fc41b9b32b87f023325bedeb344108fac7e999cd5d67035e6"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the skipped notification cards (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the same instructions with addresses masked, but for the service's state field (+0x208, now +0x210) and one more card kind (m, drain notif-skip RESULT.md)",
+            "callers: its only two BL callers in either image are NotificationService's tryShowNextItem and handleIncomingDisplayItem, each found by its own log texts (m, drain notif-skip RESULT.md)"
+          ]
+        }
       }
     ],
     "edits": [
@@ -1725,6 +1779,69 @@
         "counterpart": {
           "none": "no 1.0.6.11 counterpart: 1.0.6.11's RecorderService init (0x105f27ec) has no list load; the load and init's stop on a refused list are new in stock 1.0.7.22 (m, recorder-guard read/ disassembly of both inits)"
         }
+      },
+      {
+        "role": "Call site ancs_removed",
+        "offset": "0x6bd088",
+        "address": "0x1084d088",
+        "before": "fef740fc",
+        "pad": 0,
+        "callee": "stock_ancs_cancel",
+        "context": [
+          "fff7aefc18b1934a9368013393602046",
+          "0123cde902336a680221cde900325346"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: in stock 1.0.6.11 the adapter's Removed branch takes the UID out of its two maps itself, with no call of a function of this kind (drain notif-skip RESULT.md)"
+        }
+      },
+      {
+        "role": "Call site notif_waiting",
+        "offset": "0x6b4c10",
+        "address": "0x10844c10",
+        "before": "f7f7f6fd",
+        "pad": 0,
+        "callee": "stock_notif_may_show",
+        "context": [
+          "bd46bde8f08f07f11000fcf723fd204607f11001",
+          "0346002840f090808f4a014600920246"
+        ],
+        "counterpart": {
+          "old": "0x1077c212",
+          "oldBytes": [
+            16,
+            "6c301c18ef5dd3c4a51af372499bfce7a0b08a3df4b952742350c6eb7e851045"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the skipped notification cards (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "callee: one of the two BL callers of the same function in either image (m, drain notif-skip RESULT.md)",
+            "place: right after the first queued item is copied, and right before the log text of tryShowNextItem that the item is skipped by current conditions, in either image (m, drain notif-skip RESULT.md)"
+          ]
+        }
+      },
+      {
+        "role": "Call site notif_arriving",
+        "offset": "0x6b7f72",
+        "address": "0x10847f72",
+        "before": "f4f745fc",
+        "pad": 0,
+        "callee": "stock_notif_may_show",
+        "context": [
+          "2846f4f7adfe00287ff4bdae21462846",
+          "064600284ed16e4b0246014600930346"
+        ],
+        "counterpart": {
+          "old": "0x1077af02",
+          "oldBytes": [
+            16,
+            "d032e723c48822b198872e28a56fa59de287ddfee784a7f98355f30ea7a51752"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the skipped notification cards (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "callee: one of the two BL callers of the same function in either image (m, drain notif-skip RESULT.md)",
+            "place: in handleIncomingDisplayItem after the same four checks that the display is free, right before its log text for a skipped item, in either image (m, drain notif-skip RESULT.md)"
+          ]
+        }
       }
     ]
   },
@@ -1947,6 +2064,9 @@
     },
     {
       "source": "notif-v1/notif_scroll.c"
+    },
+    {
+      "source": "notif-v1/notif_gone.c"
     },
     {
       "source": "media-v1/media_codec.c"

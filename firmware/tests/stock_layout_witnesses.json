@@ -11,6 +11,9 @@
    "tio_notif_page": 4
   },
   "str": {
+   "sha256=914223360dd17b1e9912ddbb35b4215150563617128e24378c5d87d4d56648e8,len=115": 1,
+   "sha256=7033008c65607edfbfa8dd3a661a3d2782e15033ea359b2b52fb4f4123bc2563,len=117": 1,
+   "sha256=b879ba2a41538770a8fc3a03526bbba3eff950a05ec5328e5504571f748e393d,len=136": 1,
    "sha256=d2080c70c672590ec1d0ebbdd6ab0c366362669d6ef1eb7f5ca96b4f3f03adaa,len=94": 1,
    "sha256=d293c8d88dd7c800f6d3b482ae2730c34428a6c1ab23582297365b0e61b32e7a,len=88": 1,
    "sha256=9cce09bc79157b2ce09c05cc66922260288cf26ae9c29420b878384744abd99a,len=50": 33,
@@ -4030,6 +4033,118 @@
    },
    "transform": "id",
    "why": "The card layout reads the body label from this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_ITEM_KIND",
+   "n": 1,
+   "where": "link:stock_notif_may_show",
+   "at": 24,
+   "shape": "ldrb-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "the \"may this card show\" check reads the item's kind from this field and asks for a notification's reason only for kind 1"
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_ITEM_KIND",
+   "n": 2,
+   "where": "str:sha256=914223360dd17b1e9912ddbb35b4215150563617128e24378c5d87d4d56648e8,len=115#0",
+   "at": 38,
+   "function": {
+    "where": "str:sha256=914223360dd17b1e9912ddbb35b4215150563617128e24378c5d87d4d56648e8,len=115#0",
+    "at": -28
+   },
+   "shape": "ldrb-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 6
+   },
+   "transform": "id",
+   "why": "stock's own delete by UID skips each queued item whose kind in this field is not 1"
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_ITEM_UID",
+   "n": 1,
+   "where": "str:sha256=914223360dd17b1e9912ddbb35b4215150563617128e24378c5d87d4d56648e8,len=115#0",
+   "at": 44,
+   "function": {
+    "where": "str:sha256=914223360dd17b1e9912ddbb35b4215150563617128e24378c5d87d4d56648e8,len=115#0",
+    "at": -28
+   },
+   "shape": "ldrb-imm5",
+   "regs": {
+    "rt": 2,
+    "rn": 6
+   },
+   "transform": "id",
+   "why": "stock's own delete by UID reads the first byte of the queued item's UID string, which it then compares with the asked one"
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_ITEM_UID",
+   "n": 2,
+   "where": "str:sha256=7033008c65607edfbfa8dd3a661a3d2782e15033ea359b2b52fb4f4123bc2563,len=117#0",
+   "at": 60,
+   "function": {
+    "where": "str:sha256=7033008c65607edfbfa8dd3a661a3d2782e15033ea359b2b52fb4f4123bc2563,len=117#0",
+    "at": -832
+   },
+   "shape": "ldrb-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the arriving item's \"not shown\" path reads the first byte of its UID string for the event log"
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_ITEM_TICK",
+   "n": 1,
+   "where": "str:sha256=914223360dd17b1e9912ddbb35b4215150563617128e24378c5d87d4d56648e8,len=115#0",
+   "at": 148,
+   "function": {
+    "where": "str:sha256=914223360dd17b1e9912ddbb35b4215150563617128e24378c5d87d4d56648e8,len=115#0",
+    "at": -28
+   },
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 6
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "bl",
+     "target": "link:stream_tick",
+     "at": 144
+    }
+   ],
+   "why": "stock's own delete by UID takes the item's receive time from the tick it has just read, for the waiting time in the event log"
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_ITEM_TICK",
+   "n": 2,
+   "where": "str:sha256=b879ba2a41538770a8fc3a03526bbba3eff950a05ec5328e5504571f748e393d,len=136#0",
+   "at": 58,
+   "function": {
+    "where": "str:sha256=b879ba2a41538770a8fc3a03526bbba3eff950a05ec5328e5504571f748e393d,len=136#0",
+    "at": -80
+   },
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 7
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "bl",
+     "target": "link:stream_tick",
+     "at": 52
+    }
+   ],
+   "why": "the receive path stores the tick it has just read in the new item"
   },
   {
    "constant": "TIO_STOCK_NOTIF_SVC_DISPLAY_TIMER",

@@ -182,6 +182,13 @@
 #define TIO_STOCK_NOTIF_CARD_BODY 0x2b0u
 /* Notification page: the reply bar (the reply bar build makes it on the card object). */
 #define TIO_STOCK_NOTIF_CARD_REPLY_BAR 0x2b4u
+/* NotificationService, one card in its queue or on its way there (tryShowNextItem and handleIncomingDisplayItem pass it): the
+   kind (a byte): 1 a notification, 2 to 4 the other cards. */
+#define TIO_STOCK_NOTIF_ITEM_KIND 0x4u
+/* NotificationService item: the notification's UID, a libc++ string. From the phone (ANCS) it is the UID in decimal. */
+#define TIO_STOCK_NOTIF_ITEM_UID 0x10u
+/* NotificationService item: the tick (stream_tick) at which the glasses received it. */
+#define TIO_STOCK_NOTIF_ITEM_TICK 0x104u
 /* NotificationService: its display timer (an LVGL timer; NULL while none runs, cleared when a hide starts). */
 #define TIO_STOCK_NOTIF_SVC_DISPLAY_TIMER 0xa8u
 /* NotificationService: the focusTime setting in seconds (a byte), the display time after a knob step on the card. */

@@ -1,0 +1,61 @@
+/* notif_gone.h says what this is for. Stock's two functions below are the ones the three calls went to. */
+#include <string.h>
+#include "stock_layout.h"
+#include "notif-v1/notif_gone.h"
+extern uint32_t stream_tick(void);
+extern void stock_ancs_cancel(uint32_t uid);
+extern bool stock_notif_may_show(void *service, const void *item);
+enum { KIND_NOTIFICATION = 1 };
+
+/* The item's UID when it is one of the phone's numbers. A card made from a text's own message (message reply on) has "map:"
+ * and a handle there and keeps stock's answer: stock ties that handle to the phone's number only by the nearest time of
+ * arrival, so with two texts in a row it may be the other text's number, and an unread text would be lost. A string that is
+ * not in the short form (more than 10 characters) is no such number either. */
+static bool item_uid(const uint8_t *item, uint32_t *uid) {
+  const uint8_t *s = item + TIO_STOCK_NOTIF_ITEM_UID;
+  uint32_t n = s[0] >> 1, v = 0;
+  if ((s[0] & 1u) || !n || n > TIO_STOCK_STRING_SHORT_MAX) return false;
+  for (uint32_t i = 1; i <= n; i++) {
+    uint32_t d = (uint32_t)s[i] - '0';
+    if (d > 9u || v > (UINT32_MAX - d) / 10u) return false;
+    v = v * 10u + d;
+  }
+  *uid = v;
+  return true;
+}
+/* Was this card's notification removed after the card came? The phone gives its numbers anew for every connection, so a
+ * removal before the card says nothing about it. Both are compared as ages, so the tick may wrap. */
+static bool gone(const NotifGone *g, const uint8_t *item) {
+  uint32_t uid, came, now = stream_tick();
+  memcpy(&came, item + TIO_STOCK_NOTIF_ITEM_TICK, sizeof came);
+  uint32_t age = now - came;
+  if (!came || !item_uid(item, &uid)) return false;   /* 0: stock's "no time" */
+  for (unsigned i = 0; i < NOTIF_GONE_SLOTS; i++) {
+    const NotifGoneSlot *s = &g->slot[i];
+    uint32_t tick = __atomic_load_n(&s->tick, __ATOMIC_ACQUIRE);
+    if (!tick || __atomic_load_n(&s->uid, __ATOMIC_RELAXED) != uid) continue;
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    if (__atomic_load_n(&s->tick, __ATOMIC_RELAXED) == tick && now - tick <= age) return true;   /* else rewritten meanwhile */
+  }
+  return false;
+}
+void notif_gone_cancel(uint32_t uid) {
+  NotifGone *g = lock_notif_gone_any();
+  if (g) {
+    NotifGoneSlot *s = &g->slot[g->next++ % NOTIF_GONE_SLOTS];
+    __atomic_store_n(&s->tick, 0u, __ATOMIC_RELAXED);   /* the reader never pairs the new number with the old tick */
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    __atomic_store_n(&s->uid, uid, __ATOMIC_RELAXED);
+    uint32_t t = stream_tick();
+    __atomic_store_n(&s->tick, t ? t : 1u, __ATOMIC_RELEASE);
+  }
+  stock_ancs_cancel(uid);
+}
+bool notif_gone_may_show(void *service, const void *item) {
+  const uint8_t *b = item;
+  if (b[TIO_STOCK_NOTIF_ITEM_KIND] == KIND_NOTIFICATION) {
+    const NotifGone *g = lock_notif_gone_any();
+    if (g && gone(g, b)) return false;
+  }
+  return stock_notif_may_show(service, item);
+}

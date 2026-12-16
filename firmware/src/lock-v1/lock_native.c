@@ -7,6 +7,7 @@
 #include "lock_service.h"
 #include "../media-v1/media_native.h"
 #include "../dump-v1/dump_native.h"
+#include "../notif-v1/notif_gone.h"
 #include "lock_view.h"
 #include "lock_anchor.h"
 #include "../battery-v1/battery_hold.h"
@@ -118,6 +119,8 @@ typedef struct {
                          freed, so rnlink's threads find it through the anchor; never touched by the lock */
  void *notif_ctl;     /* the paging control block: allocated by the paging callback at the first gated, held KEY of this
                          LockCtl, reused for every later card (a rebuilt card included), never freed */
+ NotifGone notif_gone;   /* the last notifications removed on the phone (notif-v1/notif_gone.h): kept here for the same reason,
+                            zeroed at boot with the rest, never touched by the lock */
 } LockCtl;
 #define PENDING_UNTIL_MS 60000u   /* also the window in which the assistant and microphone gates refuse without a lock */
 #define PENDING_EVERY_MS 1000u
@@ -301,6 +304,9 @@ static LockCtl *any(void){LockCtl *c=lock_anchor_any();return c&&c->magic==LOCK_
 TBHold *lock_hold_any(void){LockCtl *c=any();return c?&c->charge_hold:NULL;}
 /* TMG24 music (media-v1): any thread through the anchor head, NULL while displaced; lock_media_ui on the UI thread. */
 void *lock_media_any(void){LockCtl *c=any();return c?c->media:NULL;}
+/* Any thread: the removed notifications (notif-v1/notif_gone.c), NULL before the lock exists or while its anchor is
+ * displaced; the cards then show as in stock. */
+NotifGone *lock_notif_gone_any(void){LockCtl *c=any();return c?&c->notif_gone:NULL;}
 /* UI thread: the head node (two loads) first, then our node anywhere in the list, then the timer scan. */
 static LockCtl *ui(void){
  LockCtl *c=any();if(c)return c;

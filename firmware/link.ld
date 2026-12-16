@@ -257,6 +257,8 @@ stock_normal_recorder = 0x105b69dd;
 stock_rec_load = 0x1062b709;
 stock_rec_store_new = 0x1061f6d5;
 stock_rename = 0x1090fba9;
+stock_ancs_cancel = 0x1084b90d;
+stock_notif_may_show = 0x1083c801;
 
 SECTIONS {
  . = 0x10a64774;

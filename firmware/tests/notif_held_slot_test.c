@@ -12,7 +12,8 @@
  * (d) the slot is zeroed at boot, keeps what the paging callback stores across the lock's own work (ticks, keys, a phone
  *     query, an unlock), and is found with the anchor displaced;
  * (e) the lock feature off (TLK_OFF): the slot exists and works the same (the lock switch is not a paging switch);
- * (f) a LockCtl made again (a new boot here): its slot is NULL and its record clear. */
+ * (f) a LockCtl made again (a new boot here): its slot is NULL and its record clear;
+ * (g) lock_notif_gone_any, the removed notifications' list in the same state (notif-v1/notif_gone.h). */
 #define main lock_native_test_main
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wreturn-type"   /* its main relies on main's implicit return 0; renamed, it is never called */
@@ -111,14 +112,43 @@ static void case_e_f(void)
   assert(d->notif_ctl == NULL && d->card_step == 0 && lock_notif_held_slot(NULL) == NULL);
 }
 
+/* The removed notifications' list (notif-v1/notif_gone.h) lives in the same state: none without a lock state or with the
+ * anchor displaced (any thread asks, so no list walk), empty at boot, and kept across the lock's own work. */
+static void case_g(void)
+{
+  reset_world(false);
+  assert(lock_notif_gone_any() == NULL && !lock_anchor_any());
+  LockCtl *c = hs_boot_locked();
+  NotifGone *g = lock_notif_gone_any(), none, kept;
+  memset(&none, 0, sizeof none);
+  assert(g == &c->notif_gone && !memcmp(g, &none, sizeof none));
+  memset(g, 0x5a, sizeof *g);
+  kept = *g;
+  for (int i = 0; i < 8; i++) {
+    ms += 250;
+    do_tick();
+  }
+  ms += 100;
+  key(TIO_STOCK_KEY_CONFIRM);
+  TLKReply r = unlock();
+  assert(r.result == TLK_R_OK && lock_notif_gone_any() == g && !memcmp(g, &kept, sizeof kept));
+  AnchorNode foreign = {.name = "foreign", .handler = NULL, .next = tio_key_interceptors};
+  tio_key_interceptors = &foreign;
+  assert(lock_notif_gone_any() == NULL);
+  tio_key_interceptors = foreign.next;
+  assert(lock_notif_gone_any() == g);
+}
+
 int main(void)
 {
   case_a();
   case_b_c();
   case_d();
   case_e_f();
+  case_g();
   puts("PASS notif_held_slot: the real lock_notif_held_slot: no lock state gives NULL and makes no lock; without the step "
        "record NULL; with it &notif_ctl and the record cleared (one-shot); the slot is zeroed at boot, kept across the lock's "
-       "own work and found with the anchor displaced; the same with TLK_OFF; a new LockCtl starts with both clear");
+       "own work and found with the anchor displaced; the same with TLK_OFF; a new LockCtl starts with both clear; "
+       "lock_notif_gone_any: NULL without a lock state or with the anchor displaced, empty at boot, kept by the lock's work");
   return 0;
 }
