@@ -1,4 +1,5 @@
 #import "ClenchLabUI.h"
+#import "TIOScreenHold.h"
 #if TIO_IMAGE_RX_LAB
 #import "ClenchLab.h"
 #import "AlwaysOnAudio.h"
@@ -26,20 +27,12 @@ static NSURL *ManualAttach;static NSUInteger ManualPolls;
 static const NSUInteger ManualAttachPolls=12;
 static NSTimer *RestoreTimer;
 static void ArmRestore(void);
-// C2-4/S2-02: a live camera or running navigation anywhere in the visible chain (under an alert too) saved the Lab's
-// "disabled" and restores it itself; the Lab then leaves the flag alone at the end instead of re-enabling auto-lock under it.
-static BOOL HoldsIdle(UIViewController *v){
- if([v isKindOfClass:UITabBarController.class])v=((UITabBarController *)v).selectedViewController;if([v isKindOfClass:UINavigationController.class])v=((UINavigationController *)v).topViewController;
- Class camera=NSClassFromString(@"TCView"),nav=NSClassFromString(@"TIOMapKitNavigationPanel");NSString *key=camera&&[v isKindOfClass:camera]?@"configuredIdle":(nav&&[v isKindOfClass:nav]?@"navigating":nil);
- return key&&[v respondsToSelector:NSSelectorFromString(key)]&&[[v valueForKey:key] boolValue];
-}
-static BOOL IdleHeldOnScreen(void){for(UIViewController *v=TIOTopController();v;v=v.presentingViewController)if(HoldsIdle(v))return YES;return NO;}
 static BOOL Ready(void){id stage=TIOOTAFlashStatus()[@"stage"];return UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;}
 static TIOClenchSession *Lab(void){
  static TIOClenchSession *lab;static dispatch_once_t once;
  dispatch_once(&once,^{
   TIOClenchConfig *c=[TIOClenchConfig standardConfig];c.dumpStatus=^NSDictionary *{return TIOAOStatus();};c.dumpConfigure=^BOOL(NSDictionary *x){return TIOAOConfigureDump(x);};c.device=^NSString *{return TIOProtocolDevice();};
-  c.idleTimerDisabled=^BOOL{return UIApplication.sharedApplication.idleTimerDisabled;};c.setIdleTimerDisabled=^(BOOL v){UIApplication.sharedApplication.idleTimerDisabled=v;};c.idleTimerHeldElsewhere=^BOOL{return IdleHeldOnScreen();};
+  c.idleTimerDisabled=^BOOL{return TIOScreenHeld(@"clench-lab");};c.setIdleTimerDisabled=^(BOOL v){TIOScreenHold(@"clench-lab",v);};   // the Lab's own hold: no other holder can end it, and it ends none
   lab=[[TIOClenchSession alloc]initWithConfig:c];AutoAttached=[NSMutableSet new];
   lab.changed=^{[NSNotificationCenter.defaultCenter postNotificationName:TIOClenchLabChangedNotification object:nil];};
   lab.stopPrompt=^(BOOL restored){[[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeWarning];TIONotice(nil,TIOText(@"clench.stopPrompt.title"),restored?TIOText(@"clench.stopPrompt.message"):TIOText(@"clench.stopPrompt.restoreFailed"));if(!restored)ArmRestore();};
@@ -64,7 +57,7 @@ static void ArmRestore(void){
 }
 // Two independent drivers: a 4 Hz timer and one-shot deadlines at the stop and receive limits.
 static void Arm(void){
- [Ticker invalidate];Ticker=[NSTimer timerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *t){[Lab() tick];if(Lab().phase!=TIOClenchPhaseCapturing){[t invalidate];if(Ticker==t)Ticker=nil;ArmRestore();}}];
+ [Ticker invalidate];Ticker=[NSTimer timerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *t){[Lab() tick];if(Lab().holdsIdleTimer)TIOScreenHold(@"clench-lab",YES);if(Lab().phase!=TIOClenchPhaseCapturing){[t invalidate];if(Ticker==t)Ticker=nil;ArmRestore();}}];
  [NSRunLoop.mainRunLoop addTimer:Ticker forMode:NSRunLoopCommonModes];NSString *sid=Lab().sessionId;
  for(NSNumber *at in @[@(Lab().config.stopRequestLimit),@(Lab().config.receiveLimit)])
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((at.doubleValue+0.05)*NSEC_PER_SEC)),dispatch_get_main_queue(),^{if([Lab().sessionId isEqual:sid])[Lab() tick];});

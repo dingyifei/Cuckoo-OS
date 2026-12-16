@@ -123,8 +123,7 @@ static FakeRoute *TripRoute(void){
     s.clock=^NSTimeInterval{return w.now;};
     s.appState=^NSString *{return w.app;};
     s.backgroundLocation=^BOOL{return NO;};
-    s.idleTimerDisabled=^BOOL{return w.idle;};
-    s.setIdleTimerDisabled=^(BOOL disabled){w.idle=disabled;};
+    s.holdScreen=^(BOOL on){w.idle=on;};
     s.directions=^(MKDirectionsRequest *request,void(^done)(MKRoute *,NSError *)){[w.answers addObject:[done copy]];};
     s.openMaps=^BOOL(NSArray *items,NSDictionary *options){return YES;};
     s.locator=[FakeLocator new];

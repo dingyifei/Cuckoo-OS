@@ -1,4 +1,5 @@
 #import "BatteryInfoUI.h"
+#import "TIOScreenHold.h"
 #import "TIOLanguage.h"
 #import "ProtocolContext.h"
 #import "ExperimentalOTAFlash.h"
@@ -37,7 +38,7 @@ static TIOBatteryRecorder *Recorder(void){
   NSURL *dir=[[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"TurboIO/BatteryLogs" isDirectory:YES];
   recorder=[[TIOBatteryRecorder alloc]initWithLink:Link() directory:dir clock:nil];
   __weak TIOBatteryRecorder *weak=recorder;
-  recorder.changed=^{UIApplication.sharedApplication.idleTimerDisabled=weak.recording;[NSNotificationCenter.defaultCenter postNotificationName:TIOBatteryLogChanged object:weak];};
+  recorder.changed=^{TIOScreenHold(@"battery-log",weak.recording);[NSNotificationCenter.defaultCenter postNotificationName:TIOBatteryLogChanged object:weak];};
   [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak stop:@"background"];}];
  });return recorder;
 }

@@ -87,10 +87,8 @@ typedef NS_ENUM(NSInteger, TIOClenchPhase) {TIOClenchPhaseIdle, TIOClenchPhaseCa
 // UIApplication.idleTimerDisabled, injected so the model stays Foundation-only. Auto-lock resigns the app, which ends a
 // capture; the Lab keeps the idle timer disabled while capturing. It turns it on only if it is off (at Start, or when another
 // holder turned it off mid-capture), and at the end turns it off only if the Lab turned it on and it is still on.
-// Known limitation, the same as between the MapKit navigation and camera holders (save at start, restore at end): a holder
-// that starts while the Lab holds the flag saves the Lab's "on" and writes it back when it ends, so auto-lock can stay off
-// after both have ended. idleTimerHeldElsewhere (optional) returns YES while such a holder is active (camera live or
-// navigation running on screen); the Lab then leaves the flag to it at the end instead of turning auto-lock back on under it.
+// In the app the two blocks are the Lab's own hold of TIOScreenHold.h, so no other holder can end it and it ends none.
+// idleTimerHeldElsewhere (optional) is for a plain flag without such holds: YES makes the Lab leave the flag on at the end.
 @property(nonatomic,copy,nullable) BOOL (^idleTimerDisabled)(void);
 @property(nonatomic,copy,nullable) void (^setIdleTimerDisabled)(BOOL disabled);
 @property(nonatomic,copy,nullable) BOOL (^idleTimerHeldElsewhere)(void);

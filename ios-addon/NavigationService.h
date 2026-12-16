@@ -23,8 +23,7 @@ enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the 
 @property(nonatomic,copy) NSTimeInterval(^clock)(void);            // system uptime
 @property(nonatomic,copy) NSString *(^appState)(void);             // active, inactive or background
 @property(nonatomic,copy) BOOL(^backgroundLocation)(void);         // the host app declares the location background mode
-@property(nonatomic,copy) BOOL(^idleTimerDisabled)(void);
-@property(nonatomic,copy) void(^setIdleTimerDisabled)(BOOL disabled);
+@property(nonatomic,copy) void(^holdScreen)(BOOL on);             // TIOScreenHold
 @property(nonatomic,copy) void(^directions)(MKDirectionsRequest *request,void(^done)(MKRoute *route,NSError *error));
 @property(nonatomic,copy) BOOL(^openMaps)(NSArray<MKMapItem *> *items,NSDictionary *options);
 @property(nonatomic,strong) CLLocationManager *locator;

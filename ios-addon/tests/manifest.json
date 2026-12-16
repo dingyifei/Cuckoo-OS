@@ -250,6 +250,10 @@
       "status": "run",
       "group": "flash-dump-page"
     },
+    "tests/ScreenHoldTests.m": {
+      "status": "run",
+      "group": "screen-hold"
+    },
     "tests/FlashDumpTests.m": {
       "status": "run",
       "group": "flash-dump"

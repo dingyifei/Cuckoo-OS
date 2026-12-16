@@ -8,6 +8,7 @@
 #import "TIODesign.h"
 #import "TIOKit.h"
 #import "TIOLanguage.h"
+#import "TIOScreenHold.h"
 #if TIO_WIRE_LOG
 #import "WireLog.h"
 #endif
@@ -35,7 +36,7 @@ static TIOFlashDump *Dump(void){
   __weak TIOFlashDump *weak=dump;
   dump.changed=^{
    BOOL on=weak.running;if(on!=(Clock!=nil)){
-    [Clock invalidate];Clock=on?[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak tick];}]:nil;UIApplication.sharedApplication.idleTimerDisabled=on;}
+    [Clock invalidate];Clock=on?[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak tick];if(weak.running)TIOScreenHold(@"flash-copy",YES);}]:nil;TIOScreenHold(@"flash-copy",on);}
    [NSNotificationCenter.defaultCenter postNotificationName:DumpChanged object:nil];
   };
   NSNotificationCenter *c=NSNotificationCenter.defaultCenter;

@@ -474,11 +474,7 @@ static void RecoverInterrupted(NSURL *root){
 // Auto-lock would resign the app and end the capture; a real app switch or a manual lock still does. The Lab sets
 // disabled=YES during capture (only when it is NO) and at the end sets it back to NO only if the Lab set it and it is still
 // YES. Whatever ended the capture, the hold ends with it.
-// Known limitation (C2-4/S2-02), shared with the MapKit navigation and camera holders, which save and restore the same
-// flag: a holder that starts while the Lab holds it saves the Lab's YES and writes that back when it ends, so auto-lock
-// can stay off after both have ended (until another holder or a relaunch resets it). If the Lab ends first it would turn
-// auto-lock back on under that holder; idleTimerHeldElsewhere (camera live or navigation running on screen) makes the
-// Lab leave the flag to it instead.
+// In the app this is the Lab's own hold (TIOScreenHold.h); idleTimerHeldElsewhere is not used there.
 - (void)holdIdleTimer{
  if(_idleHeld||!self.config.setIdleTimerDisabled)return;_idlePrior=self.config.idleTimerDisabled?self.config.idleTimerDisabled():NO;_idleHeld=YES;_idleUsed=YES;_idleRestored=NO;_idleSet=NO;_idleOutcome=nil;
  if(_idlePrior){[self note:@"idle-timer already disabled by another holder; left alone"];return;}

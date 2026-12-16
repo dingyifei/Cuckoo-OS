@@ -1,4 +1,5 @@
 #import "CameraUI.h"
+#import "../TIOScreenHold.h"
 #import "TIOLanguage.h"
 #import "CameraLink.h"
 #import "CameraImage.h"
@@ -95,7 +96,7 @@ static void Title(UIButton *button,NSString *title){UIButtonConfiguration *c=but
 @property(nonatomic,copy) NSString *failure;
 @property(nonatomic,copy) NSString *stopNote; /* why the camera stopped by itself (background, session interrupted); the button then says Start camera again */
 @property(nonatomic) unsigned phase;
-@property(nonatomic) BOOL wants,configured,capturing,previousIdle,configuredIdle,shutterReady;
+@property(nonatomic) BOOL wants,configured,capturing,shutterReady;
 @property(nonatomic) double countdown,reviewUntil,captureStartedAt,lastDiagnosticAt;
 - (void)stop;
 - (void)restartWait;
@@ -272,14 +273,14 @@ static BOOL Send(NSData *wire,NSString *peer){
    self.zoomSlider.maximumValue=MIN(6.0,self.device.maxAvailableVideoZoomFactor);self.zoomSlider.minimumValue=MAX(1.0,self.device.minAvailableVideoZoomFactor);self.zoomSlider.value=self.device.videoZoomFactor;
    self.peer=[TIOProtocolDevice()copy];NSString *peer=self.peer;__weak TCView *weak=self;self.link=[[TCCameraLink alloc]initWithPeer:peer sender:^BOOL(NSData *d){return Send(d,peer);} clock:^double{return Now();}];
    self.link.action=^(unsigned op,uint32_t v){TCView *s=weak;if(!s||!s.wants)return;if(op==TC_SHUTTER)[s shutter];else if(op==TC_ZOOM){s.zoomSlider.value=MAX(s.zoomSlider.minimumValue,MIN(s.zoomSlider.maximumValue,s.zoomSlider.value+(v?.1:-.1)));[s zoomChanged];}else if(op==TC_CANCEL){s.countdown=0;s.phase=TC_LIVE;s.countLabel.text=@"";}else if(op==TC_EXIT)[s stop];};
-   self.phase=TC_LIVE;self.previousIdle=UIApplication.sharedApplication.idleTimerDisabled;self.configuredIdle=YES;UIApplication.sharedApplication.idleTimerDisabled=YES;[self.link start];self.shutterReady=YES;[self updateButtons];
+   self.phase=TC_LIVE;TIOScreenHold(@"camera",YES);[self.link start];self.shutterReady=YES;[self updateButtons];
    self.timer=[NSTimer timerWithTimeInterval:.025 repeats:YES block:^(NSTimer *t){(void)t;[weak tick];}];[NSRunLoop.mainRunLoop addTimer:self.timer forMode:NSRunLoopCommonModes];
   });
  }});
 }
 - (void)stop{
  if(!self.wants&&!self.link.active)return;self.wants=NO;atomic_fetch_add(&_generation,1);atomic_store(&_wantFrames,false);self.countdown=0;self.countLabel.text=@"";self.shutterReady=NO;
- if(self.link.active)CameraCooldown=Now()+32;[self.link close];if(self.configuredIdle){UIApplication.sharedApplication.idleTimerDisabled=self.previousIdle;self.configuredIdle=NO;}
+ if(self.link.active)CameraCooldown=Now()+32;[self.link close];TIOScreenHold(@"camera",NO);
  AVCaptureSession *session=self.session;dispatch_async(self.captureQueue,^{[session stopRunning];});[self.preview removeFromSuperlayer];self.preview=nil;
  if(self.link)LastCounters=[self counters];
  [self updateButtons];if(!self.link.active){[self.timer invalidate];self.timer=nil;if(Active==self)Active=nil;}

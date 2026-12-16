@@ -1,4 +1,5 @@
 #import "NavigationService.h"
+#import "TIOScreenHold.h"
 #import "NavigationNotice.h"
 #import "TIOLanguage.h"
 #import "RoadMap.h"
@@ -116,8 +117,7 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
     // The host app is expected to declare the location background mode; check rather than assume, since
     // enabling background updates without it raises an exception.
     s.backgroundLocation=^BOOL{id m=[NSBundle.mainBundle objectForInfoDictionaryKey:@"UIBackgroundModes"];return [m isKindOfClass:NSArray.class]&&[m containsObject:@"location"];};
-    s.idleTimerDisabled=^BOOL{return UIApplication.sharedApplication.idleTimerDisabled;};
-    s.setIdleTimerDisabled=^(BOOL disabled){UIApplication.sharedApplication.idleTimerDisabled=disabled;};
+    s.holdScreen=^(BOOL on){TIOScreenHold(@"navigation",on);};
 #endif
     return s;
 }
@@ -142,7 +142,7 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
 @property TIORoadMap *roadMap;
 @property NSTimer *timer;
 @property CLLocationManager *locator;
-@property BOOL idleBefore,openMapsPending;
+@property BOOL openMapsPending;
 @property NSTimeInterval openMapsAt,lastTrace;
 @property NSUInteger offers,fixes;
 @property TIONavigationTrace *trace;   // made at the first trip start
@@ -214,7 +214,7 @@ static TIONavigationService *Shared;
     if(want&&!self.timer){__weak typeof(self) weak=self;self.timer=[NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *t){[weak tick];}];[NSRunLoop.mainRunLoop addTimer:self.timer forMode:NSRunLoopCommonModes];}
     if(!want){[self.timer invalidate];self.timer=nil;[self.locator stopUpdatingLocation];}
     BOOL hold=self.navigating&&self.pageVisible;
-    if(hold!=self.holdingScreen){self.holdingScreen=hold;if(hold){self.idleBefore=self.seams.idleTimerDisabled();self.seams.setIdleTimerDisabled(YES);}else self.seams.setIdleTimerDisabled(self.idleBefore);}
+    if(hold!=self.holdingScreen){self.holdingScreen=hold;self.seams.holdScreen(hold);}
 }
 
 #pragma mark Location
