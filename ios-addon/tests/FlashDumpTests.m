@@ -269,6 +269,9 @@ int main(void){@autoreleasepool{
  Seed(@[@1]);Go();Pump(^BOOL{return held().count==2;});assert(held().count==2&&Dump.state==TIOFlashDumpReceiving);[Dump cancel];Idle();assert([held() isEqual:@[stock]]);   // its event came after the stop
  Seed(@[@1]);Go();Pump(^BOOL{return Dump.state==TIOFlashDumpSaving;});assert(held().count==2);[Dump cancel];assert([Dump deleteDump]&&[held() isEqual:@[stock]]);Idle();   // deleted before its row was written
  assert([held() isEqual:@[stock]]&&!Dump.started&&![fm fileExistsAtPath:[Box URLByAppendingPathComponent:@"Library/FlashDump"].path]);
+ // A folder that can't be removed: the copy stays listed, unfinished, so it can be deleted again.
+ NSString *folder=[Box URLByAppendingPathComponent:@"Library/FlashDump"].path;assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});[Dump cancel];Idle();assert(Dump.backupDone&&!chmod(folder.fileSystemRepresentation,0500));
+ assert(![Dump deleteDump]&&Dump.started&&!Dump.backupDone&&!Dump.finished);assert(!chmod(folder.fileSystemRepresentation,0700)&&[Dump deleteDump]&&!Dump.started&&![fm fileExistsAtPath:folder]);
  assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});[Dump cancel];Idle();
  Seed(@[@1]);Go();BadName=YES;Seconds(60);BadName=NO;assert(Dump.unstable==1&&[held() isEqual:@[stock]]);   // its checks failed
  NSMutableDictionary *killed=Manifest();NSString *ours=@"0123456789ABCDEF0123456789ABCDEF";killed[@"received"]=@[ours,@"../other"];assert([[NSData dataWithBytes:"ours" length:4] writeToURL:[inbox URLByAppendingPathComponent:ours] atomically:YES]);
