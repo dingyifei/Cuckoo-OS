@@ -11,7 +11,7 @@ You build, sign and install the app yourself. No signed IPA is published. Agents
 | Phone build | C39, with firmware TMG26 |
 | Host app | RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
 | Packages | TMG26 (TMG25 plus the spare Bluetooth file, the flash copy and the recovery backup status, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
-| Release entry | `c39` in `releases.json` and pins in `firmware-pins-c39.json` [FILL: make this a link when the file exists; source: `firmware/tools/repin.sh --phone` for the c39 row] |
+| Release entry | `c39` in `releases.json` and pins in [firmware-pins-c39.json](firmware-pins-c39.json) |
 | TMG26 ZIP SHA-256 | `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` |
 
 **[PENDING P1: C39 + TMG26 is the current release (released on (date), tags `app/c39` and `fw/tmg26`). Until this is filled in, the pair is a candidate.]** Install C39 before you flash TMG26: C38 and older refuse its status, because it carries bits they do not know (16 and 17, and 18 while the spare Bluetooth file is in use; `diagnostics.h`). The previous release, C38 + TMG25 (released on 2026-12-15, tags `app/c38` and `fw/tmg25`), is the way back: C39 cannot flash TMG25, so install C38 and flash TMG25 from it.

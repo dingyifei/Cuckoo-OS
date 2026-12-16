@@ -49,7 +49,7 @@ C39 is C38 with:
 | C39 IPA, wire log (`--host 1021-full --wire-log`) | [FILL: file name, bytes, SHA-256, label; source: `turbo-package.sh` report of the C39 package] |
 | Build commit | [FILL: commit of the IPA and of the release gate; source: `turbo-package.sh` report and `turbo-gate.sh --release`] |
 
-Its pins are the `c39` entry of [releases.json](releases.json) and `firmware-pins-c39.json` [FILL: make this a link when the file exists; source: `firmware/tools/repin.sh --phone` for the c39 row].
+Its pins are the `c39` entry of [releases.json](releases.json) and [firmware-pins-c39.json](firmware-pins-c39.json).
 
 ### What was checked (C39 + TMG26)
 
@@ -137,7 +137,7 @@ C38 is C37 with:
 | C38 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 448,508,943 bytes, SHA-256 `4a7bfb1591467fb087efca51ec38bae9f09813b46c9e7ed56873c08826b7c1e2`, label `c38-tmg25-wirelog`; it bundles TMG25 `aadba870…` and stock `5821506f…` |
 | Build commit | `f21f9249ccce083d62eacb3a624698235178d19f` (c38(29)), for the IPA and for the release gate |
 
-Its pins are the `c38` entry of `releases.json` and `firmware-pins-c38.json`, at the tag `app/c38` (the tree's files now hold C39, the current release above).
+Its pins are the `c38` entry of `releases.json` and `firmware-pins-c38.json`, at the tag `app/c38` (the tree's files now hold C39).
 
 One earlier TMG25 ZIP is superseded: `f9219f538d6e0754dffa5ea17fae72b0f5ad66fc1585b0494afdc1b0e74a0aaa`, from before the firmware review's fixes. It has the same file name and was never pinned for a phone build. Never flash it.
 
@@ -305,7 +305,7 @@ Smaller findings left for TMG24 are listed in the decomp report (`emu/tmg23-boar
 | C36 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 448,462,115 bytes, SHA-256 `c08279b14a58c7c8ea2f082992d4622843f51c1241e53074fc549e1a2bfe4773` |
 | Build commit | `f1b3438` (the wire-log IPA); the tree's firmware build at it equals the pinned ZIP byte for byte |
 
-Its pins are the `c36` entry of `releases.json` and `firmware-pins-c36.json`, at the tag `app/c36` (the tree's files now hold C39, the current release above). `phone_pins.py` refuses the five earlier TMG23 builds as superseded (`9a9b8423…`, `fc7f0cc0…`, `e44840f2…`, `b0071bf0…`, `ce9e7129…`); none was ever installed, and none may be flashed.
+Its pins are the `c36` entry of `releases.json` and `firmware-pins-c36.json`, at the tag `app/c36` (the tree's files now hold C39). `phone_pins.py` refuses the five earlier TMG23 builds as superseded (`9a9b8423…`, `fc7f0cc0…`, `e44840f2…`, `b0071bf0…`, `ce9e7129…`); none was ever installed, and none may be flashed.
 
 ### What was checked (C36 + TMG23)
 
@@ -342,7 +342,7 @@ C35 is C34 with:
 - **Developer › Sensor log** also lists the crash lines the glasses print at boot ("crash marker already reported", "invalid log magic", "Previous crash captured" and three more), at most 20, with their own cap so they never push out the sensor lines.
 - **Wire-log builds** record each fetch as `crashRecord.*` native notes: the request, the answer's status, the archive's size, the read's result and counts, and why a fetch ended. The notes never carry the text, the device, the task id or a path. The wire log's own records of the glasses' answer and the file events do carry the task id and the receiver's file path, as they do for every message.
 
-C35 carries C34's two packages, the same TMG22 and stock 1.0.6.11 ZIPs. Its pins differ from C34's only in the release name: they are the `c35` entry of `releases.json` and `firmware-pins-c35.json`, at the tag `app/c35` (the tree's files now hold C39, the current release).
+C35 carries C34's two packages, the same TMG22 and stock 1.0.6.11 ZIPs. Its pins differ from C34's only in the release name: they are the `c35` entry of `releases.json` and `firmware-pins-c35.json`, at the tag `app/c35` (the tree's files now hold C39).
 
 | | |
 |---|---|
@@ -434,7 +434,7 @@ C34 is C33 with:
 | C34 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 448,243,889 bytes, SHA-256 `f718613bd427cc81fa63f1dca608e8f5827d9cf2524871d1f0ccc35318430df3` |
 | Build commit | `3774e98` (both IPAs, and the tags `app/c34` and `fw/tmg22`); the tree's firmware build at it equals the pinned ZIP byte for byte |
 
-Its pins are the `c34` entry of `releases.json` and `firmware-pins-c34.json`, at the tag `app/c34` (the tree's files now hold C39, the current release). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE). `phone_pins.py` refuses the TMG21 ZIP (`bdcdd08a…`) and the first TMG22 ZIP (`60df61ff…`).
+Its pins are the `c34` entry of `releases.json` and `firmware-pins-c34.json`, at the tag `app/c34` (the tree's files now hold C39). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE). `phone_pins.py` refuses the TMG21 ZIP (`bdcdd08a…`) and the first TMG22 ZIP (`60df61ff…`).
 
 ### What was checked (C34 + TMG22)
 
