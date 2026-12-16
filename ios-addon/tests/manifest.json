@@ -265,6 +265,10 @@
       "status": "run",
       "group": "glasses-version"
     },
+    "tests/GlassesKnownTests.m": {
+      "status": "run",
+      "group": "glasses-known"
+    },
     "tests/GlassesLockTests.m": {
       "status": "run",
       "group": "glasses-lock"
