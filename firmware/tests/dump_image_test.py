@@ -83,11 +83,13 @@ def check(code,names,link,whole,base,made):
         if op=='movw' and m:pairs[m[1]]=int(m[2],0)
         elif op=='movt' and m:constants.append((a,int(m[2],0)<<16|pairs.get(m[1],0)))
         elif op=='.word':constants.append((a,int(ops,16)))
-        else:constants+=[(a,int(v,16)) for v in re.findall(r'#(0x[0-9a-f]{8})\b',ops)]   # an immediate of any other instruction (orr r0, r3, #0x30000000)
+        else:constants+=[(a,int(v,0)) for v in re.findall(r'#(0x[0-9a-f]+|\d+)\b',ops) if int(v,0)>=0x100000]
     for t,froms in calls.items():assert t in allowed or t in inside or t in lib,'%#x calls %#x, not on the read-only list'%(froms[0],t)
     missing=[n for a,n in allowed.items() if a not in calls];assert not missing,'never called from the module: %s'%missing
     windows=0;callees={t|1 for t in allowed}|{t|1 for t in inside}|{link[n] for n in RO.READS}
     for a,v in constants:
+        # Stock code also executes from fast RAM. Reject code and Thumb pointers before any data exemptions.
+        assert not 0x100000<=(v&~1)<0x133b00,'%#x holds a fast-RAM code address %#x'%(a,v)
         if v==NOR_WINDOW:windows+=1;continue
         if not (0x10000000<=v<0x70000000 or 0xe0000000<=v<0xf0000000):continue   # flash, RAM, flash windows, peripherals, the core's own registers
         if v in callees or base<=v&~1<base+whole:continue
@@ -120,6 +122,10 @@ def main():
         refuse(what,code[:inside]+[(x,op,new)]+code[inside+1:],names,link,len(module),base,made)
     for what,ins in (('an indirect call',(x,'blx','r3')),('a jump through a register',(x,'bx','r3')),('a NAND controller address',(x,'.word','0x40198000')),('a RAM address',(x,'.word',hex(0x1975_dd50))),('the erase entry as a constant',(x,'.word',hex(erase|1))),('a second NOR window',(x,'.word','0x30000000'))):
         refuse(what,code[:inside]+[ins]+code[inside:],names,link,len(module),base,made)
+    # A data pointer can escape through a callback without a direct call in the dump.
+    for what,ins in (('fast-RAM word',[(x,'.word','0x12dae1')]),
+                     ('fast-RAM movw/movt',[(x,'movw','r0, #0xdae1'),(x,'movt','r0, #0x12')])):
+        refuse(what,code[:inside]+ins+code[inside:],names,link,len(module),base,made)
     # The range itself: a dump function elsewhere, a stranger between them, and a call changed in each single function.
     by={n:x for x,n in names.items() if got['start']<=x<got['end']};far=max(names)
     for n in ('temperature','dump_io_note','tdd_range'):
