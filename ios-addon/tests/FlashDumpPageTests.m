@@ -34,7 +34,7 @@ static TIOProtocolLink Link=(TIOProtocolLink)0;static NSString *Runs;static BOOL
 TIOProtocolLink TIOProtocolLinkState(void){return Link;}
 BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){return business==15&&Sent&&Sent(payload);}
 id TIOProtocolStatusPlugin(void){return @"connection";} BOOL TIOProtocolDeliver(id plugin,NSInteger business,NSData *payload){return plugin&&TIOProtocolSendBusiness(business,payload);}
-BOOL TDGlassesAskStatus(void){return NO;} void TIOOTAFlashSetInstallerCheck(NSString *(^check)(NSString *)){(void)check;}
+BOOL TDGlassesAskStatus(void){return NO;} NSUInteger TIOOTAFlashLinkChanges(void){return 0;} void TIOOTAFlashSetInstallerCheck(NSString *(^check)(NSString *)){(void)check;}
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
 uint32_t TDGlassesCaps(void){return TD_CAPS_SENT;}
 NSString *TDGlassesBuild(void){return Runs;}

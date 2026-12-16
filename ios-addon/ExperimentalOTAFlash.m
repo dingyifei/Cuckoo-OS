@@ -309,7 +309,8 @@ BOOL TIOOTAFlashBuild(void){
 // The device and the reported OsVersion of the last accepted version read; cleared by a disconnect, unbind or unpair
 // call and by every new type-1 reply.
 static TIOOTAFlashGate *Gate;static NSString *ObservedDevice,*ObservedVersion;
-static BOOL ObservedHere;   // that read is of the connection that is up now: no device has reported a drop since
+static BOOL ObservedHere;   // that read is of the connection that is up now
+static NSUInteger LinkChanges;static BOOL GrantOfConnection;   // the last authorization rested on the installer question, asked or spared
 BOOL TIOOTAAutoUpdateDisabled(NSDictionary *preferences){
     if(![preferences isKindOfClass:NSDictionary.class])return NO;
     NSUInteger found=0;
@@ -520,11 +521,16 @@ void TIOOTAFlashObserveEvent(NSDictionary *event){
 }
 void TIOOTAFlashObserveLink(NSDictionary *event){
     if(![event isKindOfClass:NSDictionary.class]||![@[@"bleStateChanged",@"mfiStateChanged"] containsObject:event[@"eventType"]])return;
-    // Anything but a plain "connected" counts as a drop: then the question is asked once too often, never too seldom.
-    id device=event[@"device"],up=[device isKindOfClass:NSDictionary.class]?device[@"isConnected"]:nil;
-    if([up isKindOfClass:NSNumber.class]&&[up boolValue])return;
-    @synchronized(NSProcessInfo.processInfo){ObservedHere=NO;}
+    // Anything but a plain "still connected" counts: then the question is asked once too often, never too seldom. A state word can tell of a
+    // loss while isConnected still says YES (the words of camera-v1/CameraLink.m), and a new connection may be the only sign of a missed drop.
+    static NSSet *words;static dispatch_once_t once;
+    dispatch_once(&once,^{words=[NSSet setWithArray:@[@"disconnected",@"connectFail",@"interrupted",@"interrupt",@"connectTimeOut",@"authFailed",@"authInterrupt",@"connecting",@"connected"]];});
+    id device=event[@"device"],up=[device isKindOfClass:NSDictionary.class]?device[@"isConnected"]:nil,state=event[@"newState"];
+    if([up isKindOfClass:NSNumber.class]&&[up boolValue]&&!([state isKindOfClass:NSString.class]&&[words containsObject:state]))return;
+    BOOL grant;@synchronized(NSProcessInfo.processInfo){ObservedHere=NO;LinkChanges++;grant=GrantOfConnection;}
+    if(grant)[Current() revokeBeforeStart:TIOText(@"ota.installer.dropped")];   // nothing once the transfer runs
 }
+NSUInteger TIOOTAFlashLinkChanges(void){@synchronized(NSProcessInfo.processInfo){return LinkChanges;}}
 static NSString *(^InstallerCheck)(NSString *);
 void TIOOTAFlashSetInstallerCheck(NSString *(^check)(NSString *)){@synchronized(NSProcessInfo.processInfo){InstallerCheck=[check copy];}}
 BOOL TIOOTAInstallerCheckNeeded(NSDictionary *package,NSString *version,BOOL here){
@@ -547,7 +553,7 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     if(!TIOOTAAutoUpdateDisabled(NSUserDefaults.standardUserDefaults.dictionaryRepresentation)){Error(error,TIOText(@"请先在官方眼镜软件版本页关闭自动更新；未读到明确关闭状态，不授予试刷权限。"));return NO;}
     // The last accepted version read, however old: a disconnect call or any later type-1 reply clears or replaces it.
     // The version it reported must be one the selected package accepts; the gate then captures that same package.
-    NSString *device,*version;BOOL here;@synchronized(NSProcessInfo.processInfo){device=ObservedDevice;version=ObservedVersion;here=ObservedHere;}
+    NSString *device,*version;BOOL here;NSUInteger changes;@synchronized(NSProcessInfo.processInfo){device=ObservedDevice;version=ObservedVersion;here=ObservedHere;changes=LinkChanges;}
     NSUInteger index=TIOOTASelectedPackageIndex();NSDictionary *package=TIOOTAPackageAt(index);
     if(!package){Error(error,TIOText(@"ota.package.unknown"));return NO;}
     if(!device.length||!version.length||![package[@"acceptOsVersions"] containsObject:version]){Error(error,[NSString stringWithFormat:TIOText(@"ota.version.recheck"),package[@"acceptVersionsText"]]);return NO;}
@@ -566,7 +572,14 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
         NSString *no=check&&NSThread.isMainThread?check(device):TIOText(@"ota.installer.notRead");
         if(no){Error(error,no);return NO;}
     }
-    return [Current() prepareDirectory:dir package:index device:device uptime:NSProcessInfo.processInfo.systemUptime error:error];
+    BOOL bound=TIOOTAInstallerCheckNeeded(package,nil,NO);
+    @synchronized(NSProcessInfo.processInfo){GrantOfConnection=bound;}
+    if(![Current() prepareDirectory:dir package:index device:device uptime:NSProcessInfo.processInfo.systemUptime error:error])return NO;
+    // The files were read in between: a change of the connection meanwhile found nothing to take back.
+    if(bound&&TIOOTAFlashLinkChanges()!=changes){
+        NSString *no=TIOText(@"ota.installer.dropped");[Current() revokeBeforeStart:no];Error(error,no);return NO;
+    }
+    return YES;
 }
 BOOL TIOOTAFlashCancel(void){return [Current() cancel];}
 NSDictionary *TIOOTAFlashStatus(void){NSMutableDictionary *s=[[Current() status] mutableCopy];s[@"flashBuild"]=@(TIOOTAFlashBuild());s[@"fullHost"]=@(TIOOTAFullHost());

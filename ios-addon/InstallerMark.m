@@ -17,10 +17,10 @@ BOOL TIOInstallerMarkRequest(NSData *carrier){
  if(q.flags||q.offset||q.length)return NO;
  return q.op==TDD_OP_HELLO?!q.session&&!q.region:q.op==TDD_OP_REGION?q.session&&q.region<TDD_REGIONS:q.op==TDD_OP_CANCEL&&q.session&&!q.region;
 }
-@implementation TIOInstallerMark{TIOInstallerCopy _found;NSString *_peer,*_build;}
+@implementation TIOInstallerMark{TIOInstallerCopy _found;NSString *_peer,*_build;NSUInteger _change;}
 - (instancetype)initWithSandbox:(NSURL *)sandbox{
  if((self=[super init])){
-  __weak TIOInstallerMark *weak=self;
+  __weak TIOInstallerMark *weak=self;_changes=^NSUInteger{return 0;};
   _reader=[[TIOFlashDump alloc]initWithSandbox:sandbox region:TDD_REGION_NOR offset:RecordAt length:RecordBytes taken:^(NSData *bytes){
    TIOInstallerMark *mark=weak;if(mark)mark->_found=TIOInstallerCopyFromRecord(bytes);
   }];
@@ -30,10 +30,10 @@ BOOL TIOInstallerMarkRequest(NSData *carrier){
 - (NSString *)buildNow{return self.reader.firmware()[@"build"];}
 - (BOOL)read{
  if([self.reader refusal])return NO;
- _found=TIOInstallerCopyNotRead;_peer=self.reader.peer();_build=[self buildNow];return [self.reader startWithPersonal:NO];
+ _found=TIOInstallerCopyNotRead;_peer=self.reader.peer();_build=[self buildNow];_change=self.changes();return [self.reader startWithPersonal:NO];
 }
 - (void)noteGlasses{   /* a build that is unknown for now is no change */
- NSString *build=[self buildNow];if(![self.reader.peer() isEqual:_peer]||(build&&![build isEqual:_build])||self.reader.installing())_found=TIOInstallerCopyNotRead;
+ NSString *build=[self buildNow];if(![self.reader.peer() isEqual:_peer]||(build&&![build isEqual:_build])||self.reader.installing()||self.changes()!=_change)_found=TIOInstallerCopyNotRead;
 }
 - (void)linkDown{_found=TIOInstallerCopyNotRead;[self.reader linkDown];}
 - (void)lost:(NSString *)glasses{if([glasses isEqual:_peer])[self linkDown];}

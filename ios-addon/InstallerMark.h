@@ -44,6 +44,7 @@ static inline NSString *TIOInstallerStandText(TIOInstallerStand stand){
 @interface TIOInstallerMark:NSObject
 - (instancetype)initWithSandbox:(NSURL *)sandbox;         /* the folder the stock receiver's files must lie in */
 @property(nonatomic,readonly) TIOFlashDump *reader;      /* its blocks, refusal, problem, cancel, tick, replies and file events */
+@property(nonatomic,copy) NSUInteger (^changes)(void);   /* how often a connection came or went (TIOOTAFlashLinkChanges): an answer is of one connection */
 @property(nonatomic,readonly) TIOInstallerCopy inUse;
 - (BOOL)read;                                             /* a tap. NO when it may not start: the reader's refusal says why */
 - (void)noteGlasses;                                      /* compares with what the glasses say now; sends nothing */

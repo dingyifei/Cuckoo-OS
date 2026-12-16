@@ -2,6 +2,7 @@
 // app's own entry points, with stand-ins for RayNeo's connection, the status question and the app's one reader (FlashDumpUI.m).
 // Everything the phone sends is kept in Sent, as the glasses would get it.
 #import "InstallerCheck.h"
+#import "ExperimentalOTAFlash.h"
 #import "FlashDump.h"
 #import "ProtocolContext.h"
 #import "TIOLanguage.h"
@@ -20,7 +21,7 @@ TIOInstallerMark *TIOInstallerMarkShared(void){
  if(!GMark){
   GSent=[NSMutableArray new];GQuestions=[NSMutableArray new];GBox=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString]].URLByResolvingSymlinksInPath;
   assert([NSFileManager.defaultManager createDirectoryAtURL:[GBox URLByAppendingPathComponent:@"tmp/ShareFileRecevier"] withIntermediateDirectories:YES attributes:nil error:nil]);
-  GMark=[[TIOInstallerMark alloc]initWithSandbox:GBox];TIOFlashDump *r=GMark.reader;r.peer=^{return GPeer;};r.allowed=^BOOL{return YES;};r.clock=^NSTimeInterval{return TMG4Now();};r.installing=^BOOL{return GInstalling&&GInstalling();};
+  GMark=[[TIOInstallerMark alloc]initWithSandbox:GBox];GMark.changes=^NSUInteger{return TIOOTAFlashLinkChanges();};TIOFlashDump *r=GMark.reader;r.peer=^{return GPeer;};r.allowed=^BOOL{return YES;};r.clock=^NSTimeInterval{return TMG4Now();};r.installing=^BOOL{return GInstalling&&GInstalling();};
   r.caps=^uint32_t{return GCaps;};r.firmware=^NSDictionary *{return GCaps?@{@"build":@"tmg26"}:nil;};r.send=^BOOL(NSData *d){return TIOInstallerMarkSend(d);};
  }
  return GMark;

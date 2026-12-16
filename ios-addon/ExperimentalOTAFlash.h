@@ -105,7 +105,9 @@ BOOL TIOOTAFlashCancel(void);
 // asked: exactly that version, read on this connection (here). After a drop the old reading no longer spares them the question.
 void TIOOTAFlashSetInstallerCheck(NSString *_Nullable (^_Nullable check)(NSString *device));
 BOOL TIOOTAInstallerCheckNeeded(NSDictionary *_Nullable package, NSString *_Nullable version, BOOL here);
-// Every decoded rayneonet event: one that says a device is no longer connected ends "read on this connection". Any thread.
+// Every decoded rayneonet event. One that tells of a drop or of a new connection, of any device, ends "read on this connection", raises the
+// count below and takes back an unused authorization that rested on the question. Any thread. The count goes up, never down.
 void TIOOTAFlashObserveLink(NSDictionary *event);
+NSUInteger TIOOTAFlashLinkChanges(void);
 NSDictionary *TIOOTAFlashStatus(void);
 BOOL TIOOTAFlashDisableAutoUpdate(void);

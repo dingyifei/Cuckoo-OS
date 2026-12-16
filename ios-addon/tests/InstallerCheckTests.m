@@ -8,6 +8,7 @@ static NSTimeInterval Now=100;
 NSTimeInterval TMG4Now(void){return Now;}
 static NSString *(^Asked)(NSString *);void TIOOTAFlashSetInstallerCheck(NSString *(^check)(NSString *)){Asked=[check copy];}   // the gate's side, filled by InstallerCheck.m's own +load
 static NSString *Gate(void){return Asked(GPeer);}
+static NSUInteger Changes;NSUInteger TIOOTAFlashLinkChanges(void){return Changes;}
 static BOOL Says(NSString *key){NSString *t=TIOText(key);assert(t.length&&![t isEqual:key]);return [TIOInstallerCheckText() isEqual:t];}
 static const TDDCommand Record={.op=TDD_OP_SEGMENT,.session=9,.sequence=5,.region=TDD_REGION_NOR,.offset=0x180000,.length=512,.flags=TDD_F_CONFIRM};
 static BOOL Passes(TDDCommand q){return TIOInstallerMarkRequest(GRequest(q));}
@@ -56,6 +57,8 @@ int main(void){@autoreleasepool{
  GRead(7);assert(TIOInstallerCheckStand()==TIOInstallerStandUnclear&&Says(@"ota.installer.unclear")&&Gate());Shut(9,GCommand(GSent.lastObject).sequence);
  GRead(0xffffffff);assert(!Gate());GResult=TDD_R_EARLY;TIOInstallerCheckRead();GAnswer(99);assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Says(@"flashDump.problem.early")&&Gate());Shut(0,GCommand(GSent.lastObject).sequence);GResult=0;
  GRead(0xffffffff);[GMark linkDown];assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Says(@"ota.installer.notRead")&&Gate());
+ GRead(0xffffffff);assert(!Gate());Changes++;assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Gate());   // a change of the connection that the link state does not show
+ TIOInstallerCheckRead();GAnswer(99);Changes++;GDeliver();assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Gate());GQuestions=[NSMutableArray new];   // or one in the middle
  TIOInstallerCheckRead();GAnswer(99);uint32_t broken=GCommand(GSent.lastObject).sequence;[GMark linkDown];GQuestions=[NSMutableArray new];GFile=nil;for(NSString *n in GInbox())[NSFileManager.defaultManager removeItemAtURL:[GBox URLByAppendingPathComponent:[@"tmp/ShareFileRecevier/" stringByAppendingString:n]] error:nil];assert(Says(@"flashDump.problem.dropped")&&Gate());Shut(9,broken);
  // Stop: the session is ended on the glasses, and what still comes of it is no answer.
  TIOInstallerCheckRead();GAnswer(99);uint32_t stopped=GCommand(GSent.lastObject).sequence;NSDictionary *late=GFile;GFile=nil;TIOInstallerCheckStop();assert(GCommand(GSent.lastObject).op==TDD_OP_CANCEL&&!GMark.reader.running&&Says(@"flashDump.problem.stopped"));
