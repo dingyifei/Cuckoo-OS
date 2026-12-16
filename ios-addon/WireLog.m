@@ -135,6 +135,56 @@ static BOOL LooksLikeCredential(id v) {
     return s.length >= 16 && [s rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location == NSNotFound;
 }
 
+// ---- names whose value is about the owner, on every channel ----
+// Where they are, the lens prescription, their name, and the names they gave to devices. Not credentials: a number under such a name is
+// written as hidden, without its length.
+static BOOL IsPlaceName(NSArray<NSString *> *words) {
+    static NSSet<NSString *> *place; static dispatch_once_t o;
+    dispatch_once(&o, ^{ place = [NSSet setWithArray:@[@"latitude", @"longitude", @"lat", @"lng", @"lon", @"latlng", @"latlon", @"altitude", @"coordinate", @"coordinates"]]; });
+    for (NSString *w in words) if ([place containsObject:w]) return YES;   // also centerLatitude, latitudeDelta
+    return NO;
+}
+// A map that describes a device (the fields of RayNeo's device record): its "name" is the one the owner chose.
+static BOOL IsDeviceRecord(NSDictionary *map) {
+    for (NSString *k in @[@"bondState", @"bleState", @"brState", @"mfiState", @"isConnected", @"isPair", @"glassesSn", @"mainBtMAC", @"deviceType"]) if (map[k]) return YES;
+    return NO;
+}
+// text: in text traffic speed and direction are the owner's anywhere, elsewhere only beside a position.
+static BOOL IsPrivateName(NSString *key, NSDictionary *map, BOOL text) {
+    NSArray<NSString *> *words = Words(key);
+    if (IsPlaceName(words) || [words containsObject:@"prescription"]) return YES;
+    NSString *joined = [words componentsJoinedByString:@""], *last = words.lastObject;
+    for (NSString *t in @[@"username", @"nickname", @"realname", @"devicename", @"glassesname", @"bluetoothname"]) if ([joined hasSuffix:t]) return YES;
+    if ([key isEqualToString:@"name"]) return IsDeviceRecord(map);
+    if (![@[@"speed", @"heading", @"bearing", @"course"] containsObject:last ?: @""]) return NO;
+    if (text) return YES;
+    for (id k in map) if ([k isKindOfClass:NSString.class] && IsPlaceName(Words(k))) return YES;
+    return NO;
+}
+static NSString *RedactedMarker(NSUInteger len);
+// {device: {name: …}} and {devices: [{name: …}]}, when the record has none of the fields above.
+static id WithoutDeviceName(id v) {
+    if ([v isKindOfClass:NSArray.class]) {
+        NSMutableArray *out = [NSMutableArray new]; for (id e in (NSArray *)v) [out addObject:WithoutDeviceName(e)];
+        return out;
+    }
+    id name = [v isKindOfClass:NSDictionary.class] ? ((NSDictionary *)v)[@"name"] : nil;
+    if (![name isKindOfClass:NSString.class]) return v;
+    NSMutableDictionary *out = [v mutableCopy]; out[@"name"] = RedactedMarker([(NSString *)name length]);
+    return out;
+}
+// A file's name is somebody's text. Its folder, its ending and a name that is only an id (RayNeo names scripts by UUID) stay.
+static BOOL OnlyOf(NSString *s, NSString *letters, NSUInteger most);
+static NSString *WithoutFileName(NSString *path) {
+    NSRange slash = [path rangeOfString:@"/" options:NSBackwardsSearch];
+    NSString *folder = slash.location == NSNotFound ? @"" : [path substringToIndex:slash.location + 1], *file = [path substringFromIndex:folder.length];
+    NSRange dot = [file rangeOfString:@"." options:NSBackwardsSearch];
+    NSString *ending = dot.location == NSNotFound ? @"" : [file substringFromIndex:dot.location], *stem = [file substringToIndex:file.length - ending.length];
+    if (!file.length || (stem.length >= 16 && OnlyOf(stem, @"0123456789abcdefABCDEF-", 64))) return path;
+    BOOL known = [@[@".txt", @".md", @".json", @".bin", @".img", @".zip", @".tar", @".gz", @".lz4", @".log", @".wav", @".mp3", @".m4a", @".aac", @".opus", @".ogg", @".pcm", @".png", @".jpg", @".jpeg", @".heic", @".pdf", @".doc", @".docx", @".srt", @".tap", @".db"] containsObject:ending.lowercaseString];
+    return [NSString stringWithFormat:@"%@%@%@", folder, RedactedMarker(file.length), known ? ending : @""];
+}
+
 static NSString *RedactedMarker(NSUInteger len) { return [NSString stringWithFormat:@"<redacted len=%lu>", (unsigned long)len]; }
 
 // Calling-thread copies of Flutter's typed data and error, made by Snap and encoded by JV on the writer queue.
@@ -353,9 +403,9 @@ static NSDictionary *BytesObject(NSData *d, NSString *kind) { return BytesObject
 typedef NS_ENUM(NSInteger, WLShow) { WLShowNone, WLShowCodes, WLShowAll };
 static id TextSafe(id v, NSString *key, WLShow show, int depth);
 static NSDictionary *TextBytes(NSData *d, WLShow show, int depth, NSString **json);
-static BOOL OnlyOf(NSString *s, NSString *letters, NSUInteger most);
 static NSDictionary *HiddenBytes(NSUInteger length);
 static BOOL IsFieldName(NSString *s);
+static BOOL IsMarker(id v);
 
 // ---- glasses protocol frames: device traffic is kept in full ----
 // The rayneonet glasses frames are what the wire log exists to record: the payload (or data) bytes of
@@ -695,7 +745,11 @@ static id JVDictionary(NSDictionary *d, int depth, BOOL text, WLShow show) {
         BOOL hide = val != NSNull.null && (TIOWireLogKeyIsSensitive(p[0]) || (KeyIsSoft(p[0]) && LooksLikeCredential(val)));
         NSString *outKey = text && !IsFieldName(p[0]) ? RedactedMarker([(NSString *)p[0] length]) : TIOWireLogScrubIdentifiers(p[0]);
         if (out[outKey]) outKey = [NSString stringWithFormat:@"%@#%lu", outKey, (unsigned long)count];
+        NSString *word = Words(p[0]).lastObject ?: @"";
+        if ([@[@"device", @"devices", @"peer", @"glasses"] containsObject:word]) val = WithoutDeviceName(val);
         if (hide) out[outKey] = RedactedMarker(ValueLength(val));
+        else if (val != NSNull.null && IsPrivateName(p[0], d, text)) out[outKey] = [val isKindOfClass:NSNumber.class] ? @"<hidden number>" : IsMarker(val) ? val : RedactedMarker(ValueLength(val));
+        else if (!text && [val isKindOfClass:NSString.class] && ([word isEqualToString:@"name"] || [word isEqualToString:@"path"]) && [[Words(p[0]) componentsJoinedByString:@""] hasSuffix:[@"file" stringByAppendingString:word]]) out[outKey] = WithoutFileName(JV(val, depth + 1));
         else if (text) out[outKey] = TextSafe(val, RuleName(d, p[0]), IsParameters(p[0]) || (show == WLShowCodes && [p[0] isEqual:@"data"]) ? WLShowNone : show, depth + 1);
         else if ([p[0] isEqual:@"chunkData"] && val != NSNull.null) out[outKey] = HiddenBytes(ValueLength(val));   // a piece of a file, also of a teleprompter script
         else out[outKey] = JV(val, depth + 1);
@@ -758,7 +812,7 @@ id TIOWireLogJSON(id value) { return JVRecord(value); }
 // ============================================================ text traffic: what people say, read and receive
 // On the channels and methods below no text is written, only its length. The rule is closed: a text is shown only under a known name
 // that holds a code (a state, a type, an id, a language) and only if it looks like one, so a field nobody knows is hidden. Field names,
-// numbers with a name, yes/no values, order and times stay. Bytes there are speech or text: length only, no first bytes, and no
+// numbers with a name (but not a position: IsPrivateName), yes/no values, order and times stay. Bytes there are speech or text: length only, no first bytes, and no
 // digest, because a short text is quickly guessed from its digest.
 BOOL TIOWireLogIsText(NSString *channel, NSString *method) {
     static NSArray<NSString *> *names; static dispatch_once_t o;
@@ -837,7 +891,7 @@ static BOOL IsShown(NSString *s, NSString *key) {
     WLName kind = KindOfName(key);
     return (kind == WLNameID || (kind == WLNameCode && !LooksLikeNumber(s))) && OnlyOf(s, WL_LETTERS @".:/#+-", 64) && !IsAddress(s);
 }
-static BOOL IsMarker(NSString *s) { return [s hasPrefix:@"<redacted len="] && [s hasSuffix:@">"] && OnlyOf([s substringWithRange:NSMakeRange(14, s.length - 15)], @"0123456789", 12); }
+static BOOL IsMarker(id v) { NSString *s = v; return [v isKindOfClass:NSString.class] && [s hasPrefix:@"<redacted len="] && [s hasSuffix:@">"] && OnlyOf([s substringWithRange:NSMakeRange(14, s.length - 15)], @"0123456789", 12); }
 static NSDictionary *HiddenBytes(NSUInteger length) { return @{@"$hidden": @"bytes", @"len": @(length)}; }
 static BOOL Varint(const uint8_t *p, NSUInteger n, NSUInteger *i, uint64_t *v) {
     *v = 0;

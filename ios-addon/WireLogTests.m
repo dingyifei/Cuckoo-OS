@@ -1126,7 +1126,7 @@ static void TestTextFrames(void) {
     NSArray *shown = @[speechShown, captionShown, todoShown, plainShown, plainShown];
     for (NSUInteger i = 0; i < shown.count; i++) failures += Differs([NSString stringWithFormat:@"received frame %lu", (unsigned long)i], r[5 + i][@"value"][@"message"][@"payload"], shown[i]);
     if (!IsFull(r[10][@"value"][@"message"][@"payload"], device)) { fprintf(stderr, "device frame not in full\n"); failures++; }
-    failures += Differs(@"event without a frame", r[11][@"value"], @{@"eventType": @"connected", @"device": @{@"name": @"left side"}, @"list": @[@1, @2, @3, @4]});
+    failures += Differs(@"event without a frame", r[11][@"value"], @{@"eventType": @"connected", @"device": @{@"name": Len(9)}, @"list": @[@1, @2, @3, @4]});
     failures += Differs(@"error reply", r[13][@"value"], @{@"$error": @{@"code": @"send", @"message": @"not connected", @"details": @{@"frame": plainShown}}});
     failures += Differs(@"bytes as the reply", r[15][@"value"], plainShown);
     for (NSDictionary *one in r) assert(!one[@"_business"] && !one[@"_method"]);
@@ -1406,6 +1406,38 @@ static void TestPlaces(void) {
     NSString *file = FileText(); NSMutableData *number = [NSMutableData new]; PutValue(number, @[@48.213482]);
     for (NSString *t in @[@"quince", @"walking", HexOf([@"quince" dataUsingEncoding:NSUTF8StringEncoding]), [HexOf(number) substringFromIndex:number.length * 2 - 16], @"sha256", @"$hex"]) if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
     if (failures) { fprintf(stderr, "places: %d faults\n", failures); abort(); }
+}
+// Names whose value is about the owner, on traffic that is recorded with its texts and on text traffic: the position, the lens prescription,
+// the user's name, the names of devices and files. What stands beside them stays.
+static void TestPrivateNames(void) {
+    NSDictionary *record = @{@"name": @"quince", @"deviceType": @6, @"bleState": @"clientReady", @"prescription": @{@"right": @-4.8213, @"pd": @48.213}, @"deviceName": @"quince"};
+    NSDictionary *recordShown = @{@"name": Len(6), @"deviceType": @6, @"bleState": @"clientReady", @"prescription": Len(2), @"deviceName": Len(6)};
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    FlutterMethodCall *call = [FlutterMethodCall new]; call.method = @"rayneonet_getConnectedDevices"; call.arguments = @{};
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, ^(__unused id v) {}))(@[record]);                                                                          // 0, 1
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"bleStateChanged", @"device": record, @"peer": @{@"name": @"quince"}, @"devices": @[@{@"name": @"quince"}], @"name": @"kept"}));   // 2
+    // 3: plain traffic. A direction beside a position is the owner's, a speed alone is a setting. A map of places would be one, too.
+    TIOWireLogNativeToDart(@"venus/background_runtime", Envelope(@{@"centerLatitude": @48.213, @"lon": @48.213, @"lat": @"48.213", @"heading": @48.213, @"coordinate": @{@"x": @48.213}, @"userName": @"quince", @"user_nick_name": @"quince", @"latencyMs": @12, @"platform": @"ios", @"player": @{@"speed": @2}}));
+    // 4 and 5: text traffic, where a number with a name stays, but not a position or a speed.
+    TIOWireLogNativeToDart(@"rayneo_venus_sdk_plugin", MethodCall(@"startProactiveAi", @{@"latitude": @48.213, @"longitude": @48.213, @"taskId": @"t-1", @"round": @3}));
+    TIOWireLogNativeToDart(@"rayneo_native_map_plugin", MethodCall(@"feedAmapNavigationLocation", @{@"location": @{@"latitude": @48.213, @"altitude": @48.213, @"speed": @48.213, @"bearing": @48.213, @"latitudeDelta": @48.213}, @"currentSpeed": @48.213, @"distance": @120, @"errorCode": @0, @"path": @[@[@48.213, @48.213]]}));
+    // 6: files. The folder, the ending and an id stay.
+    FlutterMethodCall *file = [FlutterMethodCall new]; file.method = @"rayneonet_sendFile"; file.arguments = @{@"filePath": @"/Documents/scripts/quince speech.txt", @"fileName": @"quince.private", @"taskId": @"t"};
+    (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", file, ^(__unused id v) {});
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"fileShareSuccess", @"fileName": @"11111111-2222-3333-4444-555555555555.txt", @"filePath": @"/tmp/quince"}));
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == 8);
+    NSString *no = @"<hidden number>";
+    int failures = Differs(@"list of devices", r[1][@"value"], @[recordShown]);
+    failures += Differs(@"event with a device", r[2][@"value"], @{@"eventType": @"bleStateChanged", @"device": recordShown, @"peer": @{@"name": Len(6)}, @"devices": @[@{@"name": Len(6)}], @"name": @"kept"});
+    failures += Differs(@"plain traffic", r[3][@"value"], @{@"centerLatitude": no, @"lon": no, @"lat": Len(6), @"heading": no, @"coordinate": Len(1), @"userName": Len(6), @"user_nick_name": Len(6), @"latencyMs": @12, @"platform": @"ios", @"player": @{@"speed": @2}});
+    failures += Differs(@"proactive AI", r[4][@"arguments"], @{@"latitude": no, @"longitude": no, @"taskId": @"t-1", @"round": @3});
+    failures += Differs(@"map", r[5][@"arguments"], @{@"location": @{@"latitude": no, @"altitude": no, @"speed": no, @"bearing": no, @"latitudeDelta": no}, @"currentSpeed": no, @"distance": @120, @"errorCode": @0, @"path": @[@{@"$hidden": @"numbers", @"len": @2}]});
+    failures += Differs(@"file sent", r[6][@"arguments"], @{@"filePath": @"/Documents/scripts/<redacted len=17>.txt", @"fileName": Len(14), @"taskId": @"t"});
+    failures += Differs(@"file received", r[7][@"value"], @{@"eventType": @"fileShareSuccess", @"fileName": @"11111111-2222-3333-4444-555555555555.txt", @"filePath": @"/tmp/<redacted len=6>"});
+    NSString *all = Bodies(r);
+    for (NSString *t in @[@"quince", @"48.213", @"4.8213", @"private"]) if ([all containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
+    if (failures) { fprintf(stderr, "private names: %d faults\n", failures); abort(); }
 }
 // The same fields on traffic that carries no texts are written as before.
 static void TestOtherTrafficUnchanged(void) {
@@ -2007,7 +2039,7 @@ static void TestDeviceRecordId(void) {
                            @"glassesSn": @"", @"allowNewAccountBind": @1, @"mfiSerialNumber": @"", @"advPairState": @2, @"prescription": @0};
     NSDictionary *one = TIOWireLogJSON(snap);
     assert([one[@"id"] isEqualToString:@"<redacted len=12>"]);
-    assert([one[@"name"] isEqualToString:@"Demo"] && [one[@"bondState"] isEqualToString:@"bonded"] && [one[@"deviceType"] isEqual:@6]);
+    assert([one[@"name"] isEqualToString:@"<redacted len=4>"] && [one[@"prescription"] isEqualToString:@"<hidden number>"] && [one[@"bondState"] isEqualToString:@"bonded"] && [one[@"deviceType"] isEqual:@6]);
     // As rayneonet_getConnectedDevices returns it, as an event's device map, as connect's arguments, and as JSON text.
     NSArray *list = TIOWireLogJSON(@[snap, snap]);
     assert([list[0][@"id"] isEqualToString:@"<redacted len=12>"] && [list[1][@"id"] isEqualToString:@"<redacted len=12>"]);
@@ -2202,7 +2234,7 @@ int main(void) {
         TestPassivity();
         TestOrigin(); TestFlashCopySkipped();
         TestSizeOnly();
-        TestTextNames(); TestTextTraffic(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestUnreadableFrames(); TestOtherBusinesses(); TestPlaces(); TestOtherTrafficUnchanged();
+        TestTextNames(); TestTextTraffic(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestUnreadableFrames(); TestOtherBusinesses(); TestPlaces(); TestPrivateNames(); TestOtherTrafficUnchanged();
         TestNaming();
         TestBacklogBound();
         TestUnreadObjects();
