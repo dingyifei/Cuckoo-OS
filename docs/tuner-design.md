@@ -35,7 +35,7 @@ For the messages about the microphone the bar and the note are gone; only the wo
 
 The tile is called Tuner (调音器), is the fifth of our seven module tiles and can be hidden like the others. Sharps are written with # (F#). A note's name stays until the string is 60 cents away, so it doesn't flicker half way between two notes. A different note must be read twice (30 ms more), so going from one string to the next takes up to 123 ms.
 
-Knob: a turn moves A4 by 1 Hz, 430 to 450; it is 440 again at the next start and is not stored. A press or back closes the page. The screen stays on while a string is heard, also while the page asks to mute the other strings, and for 30 s after. Three minutes without a named note still close the page.
+Knob: a turn moves A4 by 1 Hz, 430 to 450; it is 440 again at the next start and is not stored. A press or back closes the page. The screen stays on while a string is heard, also while the page asks to mute the other strings, and for 30 s after. In silence the glasses' own screen timeout (15 s) follows, and the page closes with the screen, about 45 s after the last string. Turning the knob only starts that timeout again. While something else keeps the screen on, such as strings without a name, three minutes without a named note close the page.
 
 ## The microphone
 
@@ -64,7 +64,8 @@ The page never frees its session itself. It calls `tu_session_close`, removes it
 | It is already in use | REFUSED; the page says so |
 | Microphone switch off, before or during | never opened, or close; the page says so |
 | Read error, no answer in 6 s, no sample for 6 s | FAILED or close; the page says so |
-| No note for 3 minutes, or open for 20 | close |
+| Silence for about 45 s | the screen goes off (30 s held by the tuner, then stock's 15 s), and the page closes with it |
+| No named note for 3 minutes with the screen on, or open for 20 | close |
 | Closed before it was open | stock drops the request; the microphone never opens |
 | Stock's stop fails, or the request is lost | asked again every 0.5 s; the memory stays until it worked |
 | Power off, restart | nothing is stored; the next start finds no session |
