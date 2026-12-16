@@ -371,7 +371,7 @@ def check_lock(screen,report,lang,stem,size):
     rows={r['id']:r for s in sections for r in s['rows']};facts={};[facts.setdefault(f['id'],f) for f in report['kit']]
     text=' '.join(str(r.get(k) or '') for r in rows.values() for k in ('title','status','axLabel','axValue'))+' '+' '.join(s['title']+' '+s['footer'] for s in sections)+' '+\
          ' '.join(str(f.get('label') or '') for f in report['kit'] if f['id'].startswith('lock-'))
-    assert 'lock.' not in text and 'hub.row.' not in text and not re.search(r'\bkit\.[a-z]',text),'untranslated key'+tag
+    assert 'hub.row.' not in text and not re.search(r'\b(lock|kit)\.[a-z]',text),'untranslated key'+tag   # a key, not a sentence that ends in "unlock."
     assert (han(text) if lang=='zh-Hans' else not han(text)),'page language'+tag
     # The card: its words are one element that starts with the state; its one action is a labelled button at least 44 pt tall.
     card=facts.get('lock-card');assert card and card['element'] and not card['hidden'],'state card'+tag
