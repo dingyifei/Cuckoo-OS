@@ -39,7 +39,7 @@
     X(webSearch,        YES, YES)  \
     X(assistantAudio,   YES, YES)  \
     X(alwaysOn,         YES, YES)  \
-    X(recordings,       YES, NO)  \
+    X(recordings,       YES, YES)  \
     X(localTranslation, YES, NO)  \
     /* Never in C41: the host app changed under them, or they are off by decision. */ \
     X(tray,             YES, NO)  \
