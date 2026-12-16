@@ -142,6 +142,11 @@ RUNTIME_BACKUP={'runtime-backup':(('Backup looks complete','备份看起来完�
     'runtime-backup-unchecked':(('Not checked','未检查'),('Not checked','未检查'),('Not checked','未检查')),
     'runtime-backup-older':(('Not checked','未检查'),('Not checked','未检查'),('Not checked','未检查')),
     'runtime-backup-unreported':(('Cannot tell','无法判断'),('Not reported','未报告'),('Not reported','未报告'))}
+# With a refresh state (glasses on 1.0.7.22): no row about a copy after the last update, and a footer of its own.
+RUNTIME_REFRESH={'runtime-backup-verified':(('Backup complete','备份完整'),('Parses; lists the installer','可解析；列出了安装程序'),('7 listed · 7 present','列出 7 · 存在 7')),
+    'runtime-backup-running':(('Backup in progress','正在备份'),('Not found','未找到'),('Not reported','未报告')),
+    'runtime-backup-previous':(("Older version's backup",'旧版本的备份'),('Parses; lists the installer','可解析；列出了安装程序'),('7 listed · 7 present','列出 7 · 存在 7'))}
+RUNTIME_BACKUP.update(RUNTIME_REFRESH)
 RUNTIME_BACKUP['runtime-spare-bluetooth']=RUNTIME_BACKUP['runtime-current']=RUNTIME_BACKUP['runtime-backup'];RUNTIME_BACKUP['runtime']=RUNTIME_BACKUP['knob']=RUNTIME_BACKUP['runtime-backup-unreported']
 # Developer › Flash copy with canned glasses (FlashCopyFixtures.m): screen -> (state, rows of each group, the row that starts or
 # goes on: its title and, when it is greyed, why; a piece of the state's detail).
@@ -185,7 +190,7 @@ def check_component(screen,report,lang,stem):
     assert report['screen']==('组件属性' if lang=='zh-Hans' else 'Properties') and [len(s['rows']) for s in report['sections']]==[5],'the component page in '+str(stem)+': '+report['screen']
 def check_runtime_backup(screen,report,lang,stem):
     tag=' in '+str(stem);i=lang=='zh-Hans';rows=backup_group(report)['rows'];verdict,manifest,members=RUNTIME_BACKUP[screen]
-    assert len(rows)==6 and rows[0]['title']==verdict[i] and rows[0]['status'].strip(),'the verdict and its reason'+tag+': '+rows[0]['title']
+    assert len(rows)==(5 if screen in RUNTIME_REFRESH else 6) and rows[0]['title']==verdict[i] and rows[0]['status'].strip(),'the verdict and its reason'+tag+': '+rows[0]['title']
     assert rows[1]['status']==manifest[i] and rows[2]['status'].startswith(members[i]),'the file list and its files'+tag+': '+rows[1]['status']+' / '+rows[2]['status']
     spare=[r for s in report['sections'] for r in s['rows'] if r['id']=='runtime-spare-bluetooth']
     assert len(spare)==(screen=='runtime-spare-bluetooth'),'the Bluetooth line only on the spare file'+tag
@@ -852,8 +857,8 @@ INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','W
               'info-menuLayout':{'en':('Menu and wheel',['Layout','Wheel step','Tile order and visibility','Picture'],'Done'),'zh-Hans':('菜单与滚轮',['布局','滚轮步长','入口顺序与显示','示意图'],'完成')},
               'info-flashDump':{'en':('Flash copy',['What it is','Order and time','What it changes','What it leaves out','During a copy','When it does not run','Checking the backup','Privacy','If the glasses drop'],'Done'),
                                 'zh-Hans':('闪存副本',['这是什么','顺序和时间','会改变什么','不包含什么','复制期间','何时不会运行','检查备份','隐私','眼镜断开时'],'完成')},
-              'info-diagnosticsRuntime':{'en':('Glasses runtime',['Recovery backup','What is checked','After an update','Spare Bluetooth file'],'Done'),
-                                         'zh-Hans':('眼镜运行状态',['恢复备份','检查什么','更新之后','备用蓝牙文件'],'完成')}}
+              'info-diagnosticsRuntime':{'en':('Glasses runtime',['Recovery backup','What is checked','After an update','Spare Bluetooth file','Backup complete'],'Done'),
+                                         'zh-Hans':('眼镜运行状态',['恢复备份','检查什么','更新之后','备用蓝牙文件','备份完整'],'完成')}}
 def check_confirm(screen,report,lang,stem,size):
     tag=' in '+str(stem);title,warning,action,cancel=CONFIRM_SCREENS[screen][lang];facts={f['id']:f for f in report['kit']}
     assert report['controllerClass']=='TIOConfirmSheet' and report['screen']==title,'the confirm sheet is open'+tag+': '+report['controllerClass']+' '+report['screen']

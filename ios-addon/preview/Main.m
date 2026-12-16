@@ -681,7 +681,8 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen isEqual:@"runtime"] || [screen isEqual:@"knob"] || [screen hasPrefix:@"runtime-"]) {
             // Developer › Glasses runtime; knob is its one-turn measurement, completed. runtime-backup and runtime-backup-<state> show
-            // the recovery backup (-unreported: glasses whose firmware does not report it), runtime-spare-bluetooth the Bluetooth
+            // the recovery backup (-unreported: glasses whose firmware does not report it; -verified, -running and -previous: glasses
+            // that send a refresh state), runtime-spare-bluetooth the Bluetooth
             // line, runtime-current the top of the page on current glasses. push-diagnosticsRuntime and info-diagnosticsRuntime are the real page and its (i), without glasses.
             NSString *part=[screen hasPrefix:@"runtime-"]?[screen substringFromIndex:8]:@"";
             NSString *runtimeFixture=Argument(@"--runtime-fixture")?:([screen isEqual:@"knob"]?@"completed":!part.length||[part isEqual:@"backup-unreported"]?@"normal":[part isEqual:@"current"]?@"backup":part);

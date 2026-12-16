@@ -196,7 +196,7 @@ UIViewController *TDPhoneController(TDPhoneRun *run,TDRuntimeSession *runtime,BO
 #if TIO_UI_PREVIEW
 /* Fixtures: unavailable, normal, active, completed, on older TMG4-style glasses (600 counts); spare-bluetooth, on glasses that
  * started on the embedded Bluetooth controller file; backup (a complete one), backup-missing, backup-incomplete (a listed file
- * is absent) and backup-unchecked (no answer yet); backup-older and spare-bluetooth-older (those two, after a link drop); recorder (the
+ * is absent) and backup-unchecked (no answer yet); backup-verified, backup-running and backup-previous, from glasses that send a state; backup-older and spare-bluetooth-older (those two, after a link drop); recorder (the
  * 1.0.37 host, before the first tap) and recorder-unanswered (after a question that got no answer). The codec is the real one; only the glasses are simulated. The wheel step fixtures are on the Menu and wheel page (TIOMenuLayoutPreviewController). */
 UIViewController *TDPhonePreviewController(NSString *fixture){
  __block TKState knob={0};__block __weak TDRuntimeSession *weak=nil;BOOL unavailable=[fixture isEqual:@"unavailable"];__block BOOL answered=NO;
@@ -210,6 +210,8 @@ UIViewController *TDPhonePreviewController(NSString *fixture){
   if([fixture hasPrefix:@"backup"]||[fixture hasPrefix:@"spare-bluetooth"]){
    s.build=TD_BUILD_TMG6;s.caps=TD_CAPS_SENT|([fixture hasPrefix:@"spare"]?TD_STATE_OWN_BTC:0);s.detent=TK_DETENT_DEFAULT;s.extension_valid=TD_EXT_BACKUP;
    s.backup=(TDBackupWord){.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME,.items=16,.members=7,.present=7,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};
+   if([fixture isEqual:@"backup-verified"]||[fixture isEqual:@"backup-previous"]){s.backup.items=7;td_backup_refresh_put(&s.backup,[fixture isEqual:@"backup-verified"]?TD_RF_VERIFIED:TD_RF_OLDER);}
+   if([fixture isEqual:@"backup-running"]){s.backup=(TDBackupWord){.flags=TD_BK_VOLUME,.free_kib=18300,.total_kib=18432,.ms=5};td_backup_refresh_put(&s.backup,TD_RF_RUNNING);}
    if([fixture isEqual:@"backup-missing"])s.backup=(TDBackupWord){.flags=TD_BK_VOLUME,.free_kib=18300,.total_kib=18432,.ms=5};
    if([fixture isEqual:@"backup-incomplete"]){s.backup.present=6;s.backup.missing=1;s.backup.bytes=3237000u;}
    uint8_t wire[TD_WIRE_BYTES];if(!td_encode(&s,wire,sizeof wire)){weak.fileBusy=NO;return NO;}[weak receive:[NSData dataWithBytes:wire length:sizeof wire] device:@"preview-runtime"];weak.fileBusy=NO;return YES;
