@@ -14,6 +14,7 @@ BOOL TIOBatteryConsume(NSDictionary *event);
  * 2 s apart. Sends nothing to glasses without TD_CAP_BATTERY_LIMIT. Also reads page 0 of each chip once per connection
  * for the Home card's levels (TIOBatteryLink readLevels), and again on a return to the app while none is known. */
 void TIOChargeLimitStart(void);
+void TIOBatteryLevelsStart(void);   /* the Home card's levels, read after a connection */
 /* Posted on the main queue whenever the charge limit's state changes: a change sent or answered, a reply, a retry. */
 FOUNDATION_EXPORT NSString *const TIOChargeLimitDidChangeNotification;
 /* The Glasses page's Charge limit row: the chosen level ("80%" or "Off"), why it cannot be chosen now (no glasses connected, their

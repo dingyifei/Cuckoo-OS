@@ -29,8 +29,7 @@ int main(int argc,char **argv){@autoreleasepool{
             @[@"CFBundleVersion",@"556"],@[@"CFBundleVersion",@"558"],@[@"CFBundleVersion",@"1"],@[@"CFBundleVersion",@557],@[@"CFBundleShortVersionString",@"1.0.21"],@[@"CFBundleShortVersionString",@"1.0.36"],@[@"CFBundleShortVersionString",@"1.0.38"]]){
         NSMutableDictionary *bad=[full mutableCopy];bad[kv[0]]=kv[1];assert(!TIOOTAHostProfile(bad));
     }
-    // Features stay off on this host.
-    assert(!TIOHostFeatureExpectedUUID(full)&&[TIOHostFullExpectedUUID(full) isEqual:@"539482CD-EB3C-3A17-B4F2-620F527DF8A0"]);
+    assert([TIOHostFullExpectedUUID(full) isEqual:@"539482CD-EB3C-3A17-B4F2-620F527DF8A0"]);
     assert([TIOOTARouteOffsets(@"ios1037") isEqual:(@[@52951584,@43249952])]);
     for(id p in @[@"ios1037-download",@"ios1036",@"ios1038",@"IOS1037",@""])assert(!TIOOTARouteOffsets(p));
     NSString *stock=@(argv[1]),*patched=@(argv[2]);

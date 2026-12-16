@@ -61,3 +61,5 @@ FOUNDATION_EXPORT BOOL TIOFeatureOn(TIOFeature feature);
 FOUNDATION_EXPORT BOOL TIOFeatureOnForProfile(TIOFeature feature, NSString *profile);
 /* The name as it stands in the list, for tests and logs; nil for a number outside the list. */
 FOUNDATION_EXPORT NSString *TIOFeatureName(TIOFeature feature);
+/* The names that are on in this process, for the load file: "all", or the names with commas, or "none". */
+FOUNDATION_EXPORT NSString *TIOFeatureNamesOn(void);

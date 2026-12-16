@@ -206,8 +206,8 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
         if(self.update)self.update(@"",YES,TIOWebStatusText(@"config.missing",TIOScriptLanguage(question,AddonUILanguage())));return;}
     // Optional provider extension, sent only when explicitly selected by user.
     NSMutableDictionary *body=[payload mutableCopy];if([Prefs boolForKey:@"deepseekDisableThinking"])body[@"thinking"]=@{@"type":@"disabled"};
-    NSString *searchKey=[Prefs boolForKey:@"tinyfishEnabled"]?ReadKey(@"https://api.search.tinyfish.ai"):@"";
-    TIOImportKnowledgeConnection();if(TIOKnowledgeEnabled()){TIOKnowledgeClient *client=[TIOKnowledgeClient new];self.cancelKnowledge=^{[client cancel];};self.knowledgeQuery=^(NSDictionary *input,BOOL statusOnly,void(^done)(NSDictionary *)){void(^completion)(NSDictionary *,NSString *)=^(NSDictionary *j,NSString *e){done(j?:@{@"status":@"failed"});};if(statusOnly)[client refreshLast:completion];else [client query:input completion:completion];};}
+    NSString *searchKey=TIOFeatureOn(TIOFeature_webSearch)&&[Prefs boolForKey:@"tinyfishEnabled"]?ReadKey(@"https://api.search.tinyfish.ai"):@"";
+    TIOImportKnowledgeConnection();if(TIOFeatureOn(TIOFeature_knowledge)&&TIOKnowledgeEnabled()){TIOKnowledgeClient *client=[TIOKnowledgeClient new];self.cancelKnowledge=^{[client cancel];};self.knowledgeQuery=^(NSDictionary *input,BOOL statusOnly,void(^done)(NSDictionary *)){void(^completion)(NSDictionary *,NSString *)=^(NSDictionary *j,NSString *e){done(j?:@{@"status":@"failed"});};if(statusOnly)[client refreshLast:completion];else [client query:input completion:completion];};}
     [self startEndpoint:url key:key payload:body searchKey:searchKey];
 }
 @end
@@ -322,7 +322,7 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
 #endif
         __weak typeof(self) weakSelf=self;
         TIOTodoSetChatContext(listener,response);
-        _request.createTodo=^(NSString *title,void (^completion)(NSDictionary *result)){TIOTodoCreateFromTool(title,completion);};
+        if(TIOFeatureOn(TIOFeature_todoCreate))_request.createTodo=^(NSString *title,void (^completion)(NSDictionary *result)){TIOTodoCreateFromTool(title,completion);};
         _requestQuestion=[_asr copy];_request.history=[_history snapshot];
         _request.update=^(NSString *text,BOOL done,NSString *error){[weakSelf emitText:text done:done error:error generation:gen];};
         [_request startQuestion:_asr];
@@ -932,8 +932,8 @@ static NSInteger ModeBeforeTestReplies;
     UIViewController *screen=nil;
     // The download-only host never shows the TMG flash wizard, even if a stale route asks for it.
     if ([key isEqual:@"experimentalOTA"] && TIOHostProfileIsDownloadOnly(TIOHostProfile())) {TIONotice(self,TIOText(@"hub.row.experimentalOTA"),TIOText(@"fwexport.wizard.blocked"));return;}
-    // A host with the flat list opens the rows of that list and nothing else, whatever asks.
-    if (FlatHub() && !TIOHubPageOfKey(key,TIOHostProfile())) return;
+    // Only a row this host shows opens its page, whatever asks: a row whose feature is off is not in the catalog.
+    if (!TIOHubPageOfKey(key,TIOHostProfile())) return;
 #if TIO_APPLE_AI
     if([key isEqual:@"appleAI"]){[self.navigationController pushViewController:TIOAppleAIController() animated:YES];return;}
 #endif
@@ -1137,14 +1137,6 @@ static BOOL Signature(Class cls,NSString *name,NSUInteger argc,const char *retur
 #import "HostCompatibility.h"
 #import "OTAHost.h"
 static const struct mach_header *MainImage(void) {return TIOHostMainImage();}
-// Feature hooks: the full 1.0.21/1 profile (packager marker TIOHostProfile=ios1021 on its pinned
-// image). Never the download-only build: the image without its exact marker does not match, and
-// neither does any other app version, 1.0.37 included whatever its marker.
-static BOOL VersionMatches(void) {
-    if(![NSBundle.mainBundle.bundleIdentifier isEqual:TargetBundle])return NO;
-    return TIOHostFeatureImageMatches(MainImage(),NSBundle.mainBundle.infoDictionary);
-}
-BOOL TIOHostFeaturesOn(void) {return VersionMatches();}
 NSString *TIOHostProfile(void) {
 #if TIO_UI_PREVIEW
     // -previewHostProfile ios1037 shows the pages as that host has them. No host test and no product build has this.
@@ -1171,7 +1163,7 @@ static BOOL AddEntry(void) {
     if(TIOInsideTurboHub(top)){Entry.hidden=YES;return YES;}
     if(!Entry){Entry=[UIButton buttonWithType:UIButtonTypeSystem];[Entry setTitle:TIOText(@"hub.entry") forState:UIControlStateNormal];Entry.accessibilityLabel=TIOText(@"hub.title");Entry.backgroundColor=TIODesignColor(TIODesignColorAccentFill);[Entry setTitleColor:TIODesignColor(TIODesignColorOnAccent) forState:UIControlStateNormal];Entry.titleLabel.font=TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold);Entry.layer.cornerRadius=TIOHitMin/2;[Entry addTarget:TIOEntryTarget.class action:@selector(show) forControlEvents:UIControlEventTouchUpInside];}
     Entry.hidden=NO;Entry.frame=CGRectMake(window.bounds.size.width-70,window.safeAreaInsets.top+80,58,TIOHitMin);[window addSubview:Entry];
-    if(VersionMatches())TIOStartHomeTabBridge(Entry,^{[TIOEntryTarget show];});
+    if(TIOFeatureOn(TIOFeature_tray))TIOStartHomeTabBridge(Entry,^{[TIOEntryTarget show];});
     return YES;
 }
 // Start as soon as the host window exists, so the tray can be on screen from
@@ -1187,21 +1179,20 @@ __attribute__((constructor)) static void Load(void) {
         @autoreleasepool {
             if(![NSBundle.mainBundle.bundleIdentifier isEqual:TargetBundle])return;
             TIOStartExperimentalOTAFeedIfMarked();
-            // Features, and with them everything of ours that starts sending by itself, belong to the full 1.0.21 host alone.
-            // The 1.0.37 host records and flashes stock firmware; the download-only and unknown hosts have nothing to start either.
-            BOOL features=VersionMatches();
-            if(features)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC),dispatch_get_main_queue(),^{TIOCaptionRunFixedProbeIfRequested();});
+            // Whatever of ours starts by itself asks for its feature's name (FeatureList.h), also the parts that send.
+            if(TIOFeatureOn(TIOFeature_captions))dispatch_after(dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC),dispatch_get_main_queue(),^{TIOCaptionRunFixedProbeIfRequested();});
             Prefs=[[NSUserDefaults alloc]initWithSuiteName:Domain];
             BOOL downloadOnly=TIOHostProfileIsDownloadOnly(TIOHostProfile());
-            if(features)TIOLanguageFlagStart();
-            if(features)TIOMediaStart();
-            if(features)TIOGlassesLockStart();
-            if(features)TIOChargeLimitStart();
+            if(TIOFeatureOn(TIOFeature_glassesLanguage))TIOLanguageFlagStart();
+            if(TIOFeatureOn(TIOFeature_music))TIOMediaStart();
+            if(TIOFeatureOn(TIOFeature_stayUnlocked))TIOGlassesLockStart();
+            if(TIOFeatureOn(TIOFeature_chargeLimit))TIOChargeLimitStart();
+            if(TIOFeatureOn(TIOFeature_battery))TIOBatteryLevelsStart();
             if(![Prefs boolForKey:@"ttsCloudRemoved"]){BOOL removed=StoreKey(@"",@"");[Prefs removeObjectForKey:@"ttsEngine"];if(removed)[Prefs setBool:YES forKey:@"ttsCloudRemoved"];} // ttsCloudRemoved: cleanup of the deleted Alibaba TTS Keychain item (account "") and engine pref; retry failed deletion next launch
             [Prefs registerDefaults:@{@"appleFallback":@YES,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];
             TIOSetUserProfile([Prefs stringForKey:@"aboutMe"]);
             Controller=[TIOController new];
-            if(features)ImportPrivateBootstrap();
+            if(TIOFeatureOn(TIOFeature_voice))ImportPrivateBootstrap();
             VoiceTTS=[TIOVoiceTTS new];VoiceTTS.fallbackLanguage=AddonUILanguage();VoiceTTS.willBeginTurn=^{TMMusicPauseForVoice();};
             // Research rows are explicit routes now, not a chain of table hooks.
             [Prefs registerDefaults:@{@"appleFallback":@YES,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];
@@ -1214,22 +1205,22 @@ __attribute__((constructor)) static void Load(void) {
 
 
             Class voice=NSClassFromString(@"rayneo_venus_sdk_plugin.AiResultListenerBridge"),ao=NSClassFromString(@"rayneo_venus_sdk_plugin.AlwaysOnResultListenerBridge");
-            BOOL valid=VersionMatches()&&Signature(voice,@"onAsrResult:isFinish:sessionId:",5,"v",@[@"@",@"Bc",@"@"])&&Signature(voice,@"onNlpResult:",3,"v",@[@"@"])&&Signature(voice,@"onResponseComplete",2,"v",@[])&&Signature(ao,@"onAlwaysOnResponse:",3,"v",@[@"@"]);
-            if(valid){OriginalAsr=(void *)method_setImplementation(class_getInstanceMethod(voice,NSSelectorFromString(@"onAsrResult:isFinish:sessionId:")),(IMP)AsrHook);OriginalNlp=(void *)method_setImplementation(class_getInstanceMethod(voice,NSSelectorFromString(@"onNlpResult:")),(IMP)NlpHook);OriginalComplete=(void *)method_setImplementation(class_getInstanceMethod(voice,NSSelectorFromString(@"onResponseComplete")),(IMP)CompleteHook);OriginalAlwaysOn=(void *)method_setImplementation(class_getInstanceMethod(ao,NSSelectorFromString(@"onAlwaysOnResponse:")),(IMP)AlwaysOnHook);HooksReady=YES;Diagnostic=TIOText(@"版本和 ObjC 回调签名匹配，等待真实事件");}else Diagnostic=TIOText(@"版本或 ABI 不匹配：未修改任何回调");
+            BOOL valid=TIOFeatureOn(TIOFeature_voice)&&Signature(voice,@"onAsrResult:isFinish:sessionId:",5,"v",@[@"@",@"Bc",@"@"])&&Signature(voice,@"onNlpResult:",3,"v",@[@"@"])&&Signature(voice,@"onResponseComplete",2,"v",@[])&&Signature(ao,@"onAlwaysOnResponse:",3,"v",@[@"@"]);
+            if(valid){OriginalAsr=(void *)method_setImplementation(class_getInstanceMethod(voice,NSSelectorFromString(@"onAsrResult:isFinish:sessionId:")),(IMP)AsrHook);OriginalNlp=(void *)method_setImplementation(class_getInstanceMethod(voice,NSSelectorFromString(@"onNlpResult:")),(IMP)NlpHook);OriginalComplete=(void *)method_setImplementation(class_getInstanceMethod(voice,NSSelectorFromString(@"onResponseComplete")),(IMP)CompleteHook);if(TIOFeatureOn(TIOFeature_alwaysOn))OriginalAlwaysOn=(void *)method_setImplementation(class_getInstanceMethod(ao,NSSelectorFromString(@"onAlwaysOnResponse:")),(IMP)AlwaysOnHook);HooksReady=YES;Diagnostic=TIOText(@"版本和 ObjC 回调签名匹配，等待真实事件");}else Diagnostic=TIOText(@"版本或 ABI 不匹配：未修改任何回调");
             Class helper=NSClassFromString(@"rayneo_venus_sdk_plugin.VoiceAssistantHelper");
             VoiceExitReady=valid&&Signature(object_getClass(helper),@"shared",2,"@",@[])&&Signature(helper,@"stopWorkflow",2,"v",@[])&&Signature(voice,@"onAudioRecordStart",2,"v",@[]);
             if(VoiceExitReady)OriginalAudioStart=(void *)method_setImplementation(class_getInstanceMethod(voice,NSSelectorFromString(@"onAudioRecordStart")),(IMP)AudioStartHook);
             // The answer player plays under Playback when "Pause music for the assistant" is on (AssistantAudio.h).
-            if(valid&&VoiceExitReady)TIOAssistantAudioInstall();
+            if(valid&&VoiceExitReady&&TIOFeatureOn(TIOFeature_assistantAudio))TIOAssistantAudioInstall();
 #if TIO_APPLE_AI
-            if(valid&&VoiceExitReady)TIONoNetworkInstall(voice,
+            if(valid&&VoiceExitReady&&TIOFeatureOn(TIOFeature_noNetwork))TIONoNetworkInstall(voice,
                 ^BOOL(id value,NSString *question,id listener){return [Controller takeLocalTurn:value question:question listener:listener];},
                 ^(id listener,id value){if(Controller.voiceExited)return;if(TIOTodoIsToolDispatching()){OriginalNlp(listener,NSSelectorFromString(@"onNlpResult:"),value);return;}TIOTodoObserveNlp(listener,value);if(![Controller receiveNlp:value listener:listener])OriginalNlp(listener,NSSelectorFromString(@"onNlpResult:"),[Controller observeOfficialVoice:value]);},
                 ^(id listener){if(Controller.voiceExited)return;[Controller completeOfficialVoice];if(![Prefs integerForKey:@"mode"]||!(Controller.listener==listener&&Controller.ownsTurn))OriginalComplete(listener,NSSelectorFromString(@"onResponseComplete"));},
                 ^{TIONoNetworkSnapshot *state=[TIONoNetworkSnapshot new];state.mode=[Prefs integerForKey:@"mode"];state.appleFallback=[Prefs boolForKey:@"appleFallback"];state.verified=[[Prefs stringForKey:@"verifiedChatDomain"] length]>0;state.hooksReady=HooksReady;state.voiceExitReady=VoiceExitReady;state.listener=Controller.listener;state.ownsTurn=Controller.ownsTurn;state.responseDone=Controller.responseDone;state.voiceExited=Controller.voiceExited;state.generation=Controller.generation;state.sid=Controller.sid?:@"";state.asr=Controller.asr?:@"";id timeout=[Prefs objectForKey:@"noNetworkTimeout"];state.timeout=[timeout isKindOfClass:NSNumber.class]?timeout:nil;state.stopHost=[Prefs boolForKey:@"noNetworkStopHost"];state.forceForeground=[Prefs boolForKey:@"noNetworkForceForeground"];return state;},
                 ^{id instance=((id(*)(id,SEL))objc_msgSend)(helper,NSSelectorFromString(@"shared"));if(instance)((void(*)(id,SEL))objc_msgSend)(instance,NSSelectorFromString(@"stopWorkflow"));});
 #endif
-            if(valid){TIOInstallGlassesChannelHook();TIOInstallTodoRuntime();}
+            if(valid){TIOInstallGlassesChannelHook();if(TIOFeatureOn(TIOFeature_todoList))TIOInstallTodoRuntime();}
             // Download-only host: no feature hooks, only the rayneonet channel hook so
             // TIOOTAFlashBlockCall refuses every OTA frame but the empty version query.
             else if(downloadOnly)TIOInstallGlassesChannelHook();
@@ -1238,12 +1229,12 @@ __attribute__((constructor)) static void Load(void) {
             // TIOInstallGlassesChannelHook returns at once if the hook is already in place.
             if(TIOOTAFullHost())TIOInstallGlassesChannelHook();
             // C34: a teleprompter list with entries waits for a build identity that is not TMG21's (ListHold.h).
-            if(features&&TIOGlassesChannelHookInstalled())TIOListHoldStart();
+            if(TIOFeatureOn(TIOFeature_listHold)&&TIOGlassesChannelHookInstalled())TIOListHoldStart();
 #if TIO_IMAGE_RX_LAB
-            if(features)TIOClenchLabInstallRecovery();
+            if(TIOFeatureOn(TIOFeature_clench))TIOClenchLabInstallRecovery();
 #endif
-            if(features)TCCameraReportLoaded();
-            NSMutableString *loadInfo=[NSMutableString stringWithFormat:@"setup reached; hooks=%d; version=%d; voiceClass=%d; alwaysOnClass=%d\n",valid,VersionMatches(),voice!=Nil,ao!=Nil];
+            if(TIOFeatureOn(TIOFeature_camera))TCCameraReportLoaded();
+            NSMutableString *loadInfo=[NSMutableString stringWithFormat:@"setup reached; hooks=%d; version=%d; voiceClass=%d; alwaysOnClass=%d\n",valid,TIOHostProfile()!=nil,voice!=Nil,ao!=Nil];
 #if TIO_DISPLAY_PHONE
 #if TIO_DISPLAY_FLASH
             [loadInfo appendString:@"display extension=TMG-OTA-PHONE-01; loopback restart recovery; OTA default locked\n"];
@@ -1252,13 +1243,13 @@ __attribute__((constructor)) static void Load(void) {
 #endif
 #endif
             NSDictionary *traffic=TIOGlassesChannelTrafficStatus();   // the hook adds a line at the first call of each kind
-            [loadInfo appendFormat:@"features=%d; cuckooCalls=%@; unknownCalls=%@\n",features,traffic[@"cuckooCalls"],traffic[@"unknownCalls"]];
+            [loadInfo appendFormat:@"features=%@; cuckooCalls=%@; unknownCalls=%@\n",TIOFeatureNamesOn(),traffic[@"cuckooCalls"],traffic[@"unknownCalls"]];
             [loadInfo appendFormat:@"assistantAudio=%@\n",TIOAssistantAudioInstallState()];
             [loadInfo appendFormat:@"listHold=%@\n",TIOListHoldStatus()[@"started"]];
             [loadInfo appendFormat:@"hostProfile=%@; transportHook=%d; downloadOnlyGuard=%d; stockTraffic=%d\n%@\n",TIOHostProfile()?:@"none",TIOGlassesChannelHookInstalled(),TIOHostDownloadOnlyGuardActive(),TIOGlassesChannelStockTrafficSeen(),TIOOTADownloadOnlyGuardMarker];
             // Full host, 1.0.21 or 1.0.37: every OTA frame goes through the flash gate; transfer frames need one authorization.
             if(TIOOTAFullHost())[loadInfo appendFormat:@"fullHost=1\n%@\n",TIOOTAFullHostGuardMarker];
-            if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL])[loadInfo appendString:@"this build: RayNeo AI 1.0.37 with Cuckoo OS features off and the flash gate on; not download-only\n"];
+            if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL])[loadInfo appendString:@"this build: RayNeo AI 1.0.37 with the flash gate on; not download-only\n"];
             // The hook appends "stockTraffic=1; first stock call ..." to this file when a stock rayneonet call first passes it.
             // The image and the packager's marker should agree; say so when only one selects the download-only host.
             NSString *imageProfile=TIOHostProfileFor(MainImage(),NSBundle.mainBundle.infoDictionary),*markerProfile=NSBundle.mainBundle.infoDictionary[@"TIOHostProfile"];

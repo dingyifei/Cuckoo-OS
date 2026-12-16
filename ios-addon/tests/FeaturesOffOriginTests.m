@@ -96,7 +96,7 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(argc==3&&(!strcmp(argv[1],"1037")||!strcmp(argv[1],"1021")));BOOL recorder=!strcmp(argv[1],"1037");Features=!recorder;
  void *library=dlopen(argv[2],RTLD_NOW);CHECK(library);MakeStockReply=dlsym(library,"StockReply");CHECK(MakeStockReply);
  Host=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":recorder?@"1.0.37":@"1.0.21",@"CFBundleVersion":recorder?@"557":@"1",@"TIOHostProfile":recorder?@"ios1037":@"ios1021"};
- Image=FakeImage(recorder?@"539482CD-EB3C-3A17-B4F2-620F527DF8A0":@"74DA0780-DCF0-384F-9E84-1AC12F56CDF5");CHECK(TIOHostFullImageMatches(Image,Host)&&TIOHostFeatureImageMatches(Image,Host)==Features);
+ Image=FakeImage(recorder?@"539482CD-EB3C-3A17-B4F2-620F527DF8A0":@"74DA0780-DCF0-384F-9E84-1AC12F56CDF5");CHECK(TIOHostFullImageMatches(Image,Host));
  NSFileManager *fm=NSFileManager.defaultManager;NSString *root=[NSTemporaryDirectory() stringByAppendingPathComponent:[@"origin-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  char real[PATH_MAX];CHECK([fm createDirectoryAtPath:root withIntermediateDirectories:YES attributes:nil error:nil]&&realpath(root.UTF8String,real));Home=@(real);
  NSString *load=[NSTemporaryDirectory() stringByAppendingPathComponent:@"TurboIOPrivateAddon-load.txt"];CHECK([@"" writeToFile:load atomically:YES encoding:NSUTF8StringEncoding error:nil]);

@@ -231,7 +231,7 @@ int main(int argc,char **argv){@autoreleasepool{
     {
         NSMutableDictionary *m=[d mutableCopy];m[@"TIOHostProfile"]=TFH_OTHER_PROFILE;Host=m;Image=pinned;
         assert(!TIOOTAHostMatches(Host)&&!TIOOTAFullHost()&&!TIOOTAFlashProtected());OnlyVersionQueryPasses();assert([Sweep() isEqual:sweep]);Refused();
-        assert(!TIOHostFeatureImageMatches(Image,Host)&&!TIOHostFeatureExpectedUUID(Host));
+        assert(!TIOHostFullImageMatches(Image,Host));
         NSError *e2=nil;assert(!TIOBeginExperimentalOTAPreparation(&e2)&&e2);
     }
     // Control: the harness does discriminate. The full host's markers on the same image select the

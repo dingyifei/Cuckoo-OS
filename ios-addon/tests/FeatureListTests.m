@@ -28,6 +28,7 @@ int main(void) { @autoreleasepool {
     for (NSNumber *n in @[@(-1), @(TIOFeatureCount), @(NSIntegerMax)]) assert(!TIOFeatureOnForProfile(n.integerValue, @"ios1021") && !TIOFeatureName(n.integerValue));
     // The running host is asked once; a later change of the answer changes nothing.
     assert(TIOFeatureOn(TIOFeature_status) && !TIOFeatureOn(TIOFeature_music) && Asked == 1);
+    assert([TIOFeatureNamesOn() isEqual:@"base,status"]);
     Host = @"ios1021";
     assert(!TIOFeatureOn(TIOFeature_music) && Asked == 1);
     puts("FeatureListTests: PASS");

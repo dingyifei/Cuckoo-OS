@@ -83,6 +83,20 @@ static TIOBatteryLevelsScheduler *Levels(void){
   after:^(NSTimeInterval t,dispatch_block_t b){dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(t*NSEC_PER_SEC)),dispatch_get_main_queue(),b);} done:^{Changed();}];});
  return levels;
 }
+/* The levels follow the link, the device id and the return to the app themselves (the link going down and up again keeps the id:
+   the readout from before is not these glasses' state now). The charge limit's re-arm hangs on the same link news. */
+static void LevelsObserve(void){
+ static dispatch_once_t once;
+ dispatch_once(&once,^{
+  [Levels() observe:NSNotificationCenter.defaultCenter linkChanged:TIOProtocolLinkDidChangeNotification deviceChanged:TIOProtocolDeviceDidChangeNotification
+   active:UIApplicationDidBecomeActiveNotification linkState:^NSInteger{return TIOProtocolLinkState();}];
+  Link().linkState=^NSInteger{return TIOProtocolLinkState();};
+ });
+}
+void TIOBatteryLevelsStart(void){
+ NSCAssert(NSThread.isMainThread,@"main only");static dispatch_once_t once;
+ dispatch_once(&once,^{LevelsObserve();if(TIOProtocolDevice().length)[Levels() start:3 tries:3];});
+}
 void TIOChargeLimitStart(void){
  NSCAssert(NSThread.isMainThread,@"main only");static dispatch_once_t once;
  dispatch_once(&once,^{
@@ -90,10 +104,7 @@ void TIOChargeLimitStart(void){
   [NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolDeviceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    (void)n;[Armer() deviceSet];   /* a new connection, or the same glasses back: the setting is sent again (TIOChargeLimitArmer) */
   }];
-  /* The Home card's levels read follows the link, the device id and the return to the app itself (the link going down
-     and up again keeps the id: the readout from before is not these glasses' state now). */
-  [Levels() observe:NSNotificationCenter.defaultCenter linkChanged:TIOProtocolLinkDidChangeNotification deviceChanged:TIOProtocolDeviceDidChangeNotification
-   active:UIApplicationDidBecomeActiveNotification linkState:^NSInteger{return TIOProtocolLinkState();}];
+  LevelsObserve();
   Link().limitAnswered=^(const uint16_t *words){[Armer() answered:words];[Levels() limitAnswered];};   /* and one redraw at the 10 s age-out */
   /* Charge safety: the glasses turn the limit off on any request that fails their gate, a READ_PAGE included (a levels
      read, a log sample, a readout). The link has dropped its last LIMIT reply, so no page says Saved or Held; the
@@ -101,8 +112,7 @@ void TIOChargeLimitStart(void){
      other refused request (a page, a hold, a log QUERY) re-arms here. Nothing before a level is chosen. */
   Link().refused=^(uint8_t op,uint8_t flags,BOOL lost){[Armer() refused:op flags:flags lost:lost];};
   /* c37(61): a request sent while the link is not up and lost may have been refused (and the limit turned off), and the
-     link coming up again sends the chosen limit again. */
-  Link().linkState=^NSInteger{return TIOProtocolLinkState();};
+     link coming up again sends the chosen limit again (LevelsObserve sets the link's state). */
   Levels().cameUp=^{[Armer() linkUp];};
   /* The link sends only while the app is in front: a connection made in the background is armed on the way back. */
   [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
@@ -110,7 +120,7 @@ void TIOChargeLimitStart(void){
   }];
   /* Locked glasses refuse the status question, so the re-arm's tries can be used up before they are unlocked. */
   [NSNotificationCenter.defaultCenter addObserverForName:TIOGlassesUnlockedNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[Armer() unlocked];}];
-  if(last.length){[Armer() arm:5];[Levels() start:3 tries:3];}
+  if(last.length)[Armer() arm:5];
  });
 }
 /* A change made on a page (a level chosen, its Retry, the report switch) and the re-send after each page readout: LimitSend,

@@ -26,5 +26,14 @@ BOOL TIOFeatureOnForProfile(TIOFeature feature, NSString *profile) {
 BOOL TIOFeatureOn(TIOFeature feature) {
     static NSString *profile; static dispatch_once_t once;
     dispatch_once(&once, ^{ profile = [TIOHostProfile() copy]; });
+#if TIO_UI_PREVIEW
+    if (!profile) return Listed(feature);   // the preview app is no host; its pages show everything unless it is told which host to play
+#endif
     return TIOFeatureOnForProfile(feature, profile);
+}
+
+NSString *TIOFeatureNamesOn(void) {
+    NSMutableArray *names = [NSMutableArray new];
+    for (TIOFeature f = 0; f < TIOFeatureCount; f++) if (TIOFeatureOn(f)) [names addObject:Features[f].name];
+    return names.count == TIOFeatureCount ? @"all" : names.count ? [names componentsJoinedByString:@","] : @"none";
 }

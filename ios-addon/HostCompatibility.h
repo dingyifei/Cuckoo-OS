@@ -5,8 +5,8 @@
 
 // The two known hosts: RayNeo AI 1.0.21/1 and 1.0.37/557. One image serves two profiles, told
 // apart only by the packager's Info.plist marker TIOHostProfile (both IPAs share the Runner UUID):
-//   "ios1021"           the full 1.0.21 build: features on, every TMG transfer frame through the flash gate;
-//   "ios1037"           the full 1.0.37 build: features off (TIOHostFeatureImageMatches is 1.0.21 only), every
+//   "ios1021"           the full 1.0.21 build: every feature on, every TMG transfer frame through the flash gate;
+//   "ios1037"           the full 1.0.37 build: the features that FeatureList.h names for it, every
 //                       transfer frame through the same flash gate;
 //   anything else, missing included: "ios1021-download" or "ios1037-download", the refusing download-only guard.
 // On a download-only profile the addon installs only the rayneonet channel hook,
@@ -56,20 +56,12 @@ static inline NSString *TIOHostFullMarkerProfile(NSDictionary *info) {
     return nil;
 }
 // The host's UUID, only with its full-profile marker. This and TIOHostFullImageMatches serve the OTA feed and the
-// flash authorization only. Features never ask them: they ask TIOHostFeatureImageMatches below.
+// flash authorization. Whether a feature runs is asked by its name (TIOFeatureOn, FeatureList.h), never here.
 static inline NSString *TIOHostFullExpectedUUID(NSDictionary *info) {
     return [info[@"CFBundleIdentifier"] isEqual:@"com.rayneo.venus.pub"]&&TIOHostFullMarkerProfile(info)?TIOHostDownloadOnlyUUID(info):nil;
 }
 static inline BOOL TIOHostFullImageMatches(const struct mach_header *h,NSDictionary *info) {
     return TIOHostImageUUIDIs(h,TIOHostFullExpectedUUID(info));
-}
-// Features (voice, to-do, captions, the tray, Always-On audio, the subtitle template) run on the full 1.0.21/1 host
-// only. Written without TIOHostFullMarkerProfile on purpose, so a new full host never turns them on by itself.
-static inline NSString *TIOHostFeatureExpectedUUID(NSDictionary *info) {
-    return [info[@"CFBundleIdentifier"] isEqual:@"com.rayneo.venus.pub"]&&TIOHost1021FullMarker(info)&&TIOHostIs1021(info)?TIOHostDownloadOnlyUUID(info):nil;
-}
-static inline BOOL TIOHostFeatureImageMatches(const struct mach_header *h,NSDictionary *info) {
-    return TIOHostImageUUIDIs(h,TIOHostFeatureExpectedUUID(info));
 }
 static inline BOOL TIOHostDownloadOnlyImageMatches(const struct mach_header *h,NSDictionary *info) {
     return [info[@"CFBundleIdentifier"] isEqual:@"com.rayneo.venus.pub"]&&TIOHostImageUUIDIs(h,TIOHostDownloadOnlyUUID(info));
@@ -104,10 +96,6 @@ static inline const struct mach_header *TIOHostMainImage(void) {
     });
     return image;
 }
-// Whether our features are on for the running host: YES on the full 1.0.21/1 build (marker and image), NO on 1.0.37 with or
-// without its marker, on every download-only build and on anything else. The same answer as TIOHostFeatureImageMatches for
-// this process. Defined in Addon.m; a host test or preview without Addon.m defines its own.
-FOUNDATION_EXPORT BOOL TIOHostFeaturesOn(void);
 // Profile of the running host's main executable image; nil when unknown. Defined in Addon.m.
 FOUNDATION_EXPORT NSString *TIOHostProfile(void);
 // YES only on the download-only host when the rayneonet transport hook that

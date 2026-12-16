@@ -282,24 +282,21 @@ test('host profile table: the two 1.0.21 rows and the full 1.0.37 row only; ios1
  assert.equal(h.profile,'ios1021-download');assert.equal(h.downloadOnly,true);assert.equal(h.staleSignature,true);
  assert.equal(inspectedHost({...info,CFBundleVersion:'2'},n.uuid),null);assert.equal(inspectedHost(old1011.info,n.uuid),null);
 });
-// Features run on the full 1.0.21 host only. The full-host check also knows 1.0.37 (for the OTA feed and the flash
-// authorization), so no feature file may ask it.
-test('feature code asks the feature host check, never the full-host check; the full 1.0.37 host takes the one flash gate, without features',()=>{
+// Whether a feature runs on a host is one line of FeatureList.h, asked by name. The image check serves the OTA feed, the flash
+// authorization and the one reader that takes a pointer out of the app's image.
+test('features ask by name, never for the host; the full 1.0.37 host takes the one flash gate',()=>{
  const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8');
- const version=src('Addon.m').match(/static BOOL VersionMatches\(void\) \{([\s\S]*?)\n\}/);assert.ok(version);
- assert.match(version[1],/return TIOHostFeatureImageMatches\(MainImage\(\),NSBundle\.mainBundle\.infoDictionary\);/);
- assert.match(src('Addon.m'),/\nBOOL TIOHostFeaturesOn\(void\) \{return VersionMatches\(\);\}\n/); // exported, the same answer
- assert.match(src('AlwaysOnAudioNative.m'),/BOOL valid=TIOHostFeatureImageMatches\(/);assert.match(src('ProtocolContext.m'),/!TIOHostFeatureExpectedUUID\(i\)\)return nil;/);
  const here=new URL('.',import.meta.url),users=[];
- for(const f of fs.readdirSync(here,{recursive:true}))if(/\.(m|h|inc|mm)$/.test(f)&&!/^build\/|Tests?\.m$|^tests\/|^HostCompatibility\.h$/.test(f)&&/TIOHostFull(ImageMatches|ExpectedUUID|MarkerProfile)\(/.test(src(f)))users.push(f);
- assert.deepEqual(users.sort(),['ExperimentalOTAFeed.m','ExperimentalOTAFlash.m']);
- const header=src('HostCompatibility.h'),feature=header.slice(header.indexOf('static inline NSString *TIOHostFeatureExpectedUUID('),header.indexOf('static inline BOOL TIOHostDownloadOnlyImageMatches('));
- assert.ok(feature.length>0);assert.doesNotMatch(feature,/1037|TIOHostFull/);
+ for(const f of fs.readdirSync(here,{recursive:true}))if(/\.(m|h|inc|mm)$/.test(f)&&!/^build\/|Tests?\.m$|^tests\/|^HostCompatibility\.h$/.test(f)){
+  const t=src(f);if(/TIOHostFull(ImageMatches|ExpectedUUID|MarkerProfile)\(/.test(t))users.push(f);assert.doesNotMatch(t,/TIOHostFeature|VersionMatches/,f);
+ }
+ assert.deepEqual(users.sort(),['AlwaysOnAudioNative.m','ExperimentalOTAFeed.m','ExperimentalOTAFlash.m']);
+ assert.match(src('AlwaysOnAudioNative.m'),/BOOL valid=TIOFeatureOn\(TIOFeature_alwaysOn\)&&TIOHostFullImageMatches\(/);assert.match(src('ProtocolContext.m'),/!TIOFeatureOn\(TIOFeature_captions\)\)return nil;/);
  // The marked 1.0.37 host takes the one flash gate: download-only is decided by the download-only profiles alone, and first.
  const flash=src('ExperimentalOTAFlash.m'),refusing=flash.slice(flash.indexOf('BOOL TIOOTADownloadOnlyHost(void){'),flash.indexOf('static BOOL DownloadOnlyBlock('));
  assert.match(refusing,/return TIOHostProfileIsDownloadOnly\(profile\)\|\|TIOHostProfileIsDownloadOnly\(marker\);/);assert.doesNotMatch(refusing,/_FULL/);
  const fullHost=flash.slice(flash.indexOf('BOOL TIOOTAFullHost(void){'),flash.indexOf('BOOL TIOOTARayNeoHost(void)'));
- assert.match(src('Addon.m'),/if\(\[TIOHostProfile\(\) isEqual:TIO_HOST_PROFILE_1037_FULL\]\)\[loadInfo appendString:@"this build: RayNeo AI 1\.0\.37 with Cuckoo OS features off and the flash gate on; not download-only\\n"\];/); // the load file
+ assert.match(src('Addon.m'),/if\(\[TIOHostProfile\(\) isEqual:TIO_HOST_PROFILE_1037_FULL\]\)\[loadInfo appendString:@"this build: RayNeo AI 1\.0\.37 with the flash gate on; not download-only\\n"\];/); // the load file
  assert.match(fullHost,/^BOOL TIOOTAFullHost\(void\)\{\n    if\(TIOOTADownloadOnlyHost\(\)\)return NO;\n/);assert.match(fullHost,/@\[TIO_HOST_PROFILE_1021_FULL,TIO_HOST_PROFILE_1037_FULL\]/);
  assert.match(flash,/BOOL TIOOTAFlashProtected\(void\)\{[\s\S]{0,400}?if\(TIOOTADownloadOnlyHost\(\)\)return NO;/);
 });
@@ -473,7 +470,7 @@ test('full host: the export panel passes the hook state and stock traffic to the
 test('full host: Load installs the gate hook on the full host',()=>{
  const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8');
  const addon=src('Addon.m'),load=addon.slice(addon.indexOf('static void Load(void)'));
- const valid=load.indexOf('if(valid){TIOInstallGlassesChannelHook();TIOInstallTodoRuntime();}');
+ const valid=load.indexOf('if(valid){TIOInstallGlassesChannelHook();if(TIOFeatureOn(TIOFeature_todoList))TIOInstallTodoRuntime();}');
  const full=load.indexOf('\n            if(TIOOTAFullHost())TIOInstallGlassesChannelHook();\n');
  assert.ok(valid>0&&full>valid,'full-host hook install missing or before the feature hooks');
  // Unconditional on the feature checks: the line is not part of an if/else chain on valid.
@@ -485,28 +482,32 @@ test('full host: Load installs the gate hook on the full host',()=>{
  assert.match(hook,/BOOL TIOInstallGlassesChannelHook\(void\)\{if\(Installed\)return YES;/);
  assert.match(hook,/Installed=YES;InstallFailure=nil;TIOOTARecordTransportHookReady\(\);/);
 });
-// C40: what starts by itself at launch runs on the full 1.0.21 host alone. No host test links Addon.m, so the shape is pinned here:
-// each starter, the private start values and the two self-tests stand once in the file, behind the features check, which is asked
-// once at the top of Load. The feed, the hook, the wire log and the entry button do not ask it: the 1.0.37 host needs them.
-test('features off: no starter, hook or private start value runs without the features check',()=>{
+// What starts by itself at launch asks for its feature's name. No host test links Addon.m, so the shape is pinned here: each
+// starter, the private start values and the two self-tests stand once in the file, behind their name. The feed, the hook, the wire
+// log and the entry button do not ask: every host needs them.
+test('no starter, hook or private start value runs without its name',()=>{
  const addon=fs.readFileSync(new URL('./Addon.m',import.meta.url),'utf8'),load=addon.slice(addon.indexOf('static void Load(void)'));
- const asked=load.indexOf('\n            BOOL features=VersionMatches();\n');assert.ok(asked>0);assert.equal([...load.matchAll(/\bfeatures\s*=(?!%d)/g)].length,1);
- const guarded=['TIOLanguageFlagStart()','TIOMediaStart()','TIOGlassesLockStart()','TIOChargeLimitStart()','ImportPrivateBootstrap()','TIOClenchLabInstallRecovery()','TCCameraReportLoaded()'];
- for(const call of guarded){
+ const guarded={'TIOLanguageFlagStart()':'glassesLanguage','TIOMediaStart()':'music','TIOGlassesLockStart()':'stayUnlocked','TIOChargeLimitStart()':'chargeLimit','TIOBatteryLevelsStart()':'battery',
+  'ImportPrivateBootstrap()':'voice','TIOClenchLabInstallRecovery()':'clench','TCCameraReportLoaded()':'camera'};
+ for(const [call,name] of Object.entries(guarded)){
   assert.equal(addon.replace(/static void \w+\(void\)\s*\{/g,'').split(call).length,2,'once: '+call);
-  const at=load.indexOf('\n            if(features)'+call+';');assert.ok(at>asked,call);
+  assert.ok(load.includes(`\n            if(TIOFeatureOn(TIOFeature_${name}))${call};`),call);
  }
- assert.equal(addon.split('TIOListHoldStart()').length,2);assert.ok(load.includes('\n            if(features&&TIOGlassesChannelHookInstalled())TIOListHoldStart();\n'));
- assert.equal(addon.split('TIOCaptionRunFixedProbeIfRequested()').length,2);assert.match(load,/\n            if\(features\)dispatch_after\([^\n]*TIOCaptionRunFixedProbeIfRequested\(\);\}\);\n/);
- // The voice, assistant-audio, no-network and to-do hooks stand behind `valid`, which starts with the same check.
- assert.match(load,/BOOL valid=VersionMatches\(\)&&/);
- for(const s of ['if(valid&&VoiceExitReady)TIOAssistantAudioInstall();','if(valid&&VoiceExitReady)TIONoNetworkInstall(','if(valid){TIOInstallGlassesChannelHook();TIOInstallTodoRuntime();}','VoiceExitReady=valid&&'])assert.equal(load.split(s).length,2,s);
- assert.match(addon,/if\(VersionMatches\(\)\)TIOStartHomeTabBridge\(/);
+ assert.equal(addon.split('TIOListHoldStart()').length,2);assert.ok(load.includes('\n            if(TIOFeatureOn(TIOFeature_listHold)&&TIOGlassesChannelHookInstalled())TIOListHoldStart();\n'));
+ assert.equal(addon.split('TIOCaptionRunFixedProbeIfRequested()').length,2);assert.match(load,/\n            if\(TIOFeatureOn\(TIOFeature_captions\)\)dispatch_after\([^\n]*TIOCaptionRunFixedProbeIfRequested\(\);\}\);\n/);
+ // The voice hooks stand behind `valid`, which starts with their name; what hangs on them asks for its own name too.
+ assert.match(load,/BOOL valid=TIOFeatureOn\(TIOFeature_voice\)&&/);
+ for(const s of ['if(valid&&VoiceExitReady&&TIOFeatureOn(TIOFeature_assistantAudio))TIOAssistantAudioInstall();','if(valid&&VoiceExitReady&&TIOFeatureOn(TIOFeature_noNetwork))TIONoNetworkInstall(',
+  'if(valid){TIOInstallGlassesChannelHook();if(TIOFeatureOn(TIOFeature_todoList))TIOInstallTodoRuntime();}','VoiceExitReady=valid&&','if(TIOFeatureOn(TIOFeature_alwaysOn))OriginalAlwaysOn='])assert.equal(load.split(s).length,2,s);
+ assert.match(addon,/if\(TIOFeatureOn\(TIOFeature_tray\)\)TIOStartHomeTabBridge\(/);
+ // What the assistant may use beside the model: the to-do tool is never offered while its name is off.
+ assert.equal(addon.split('createTodo=').length,2);assert.match(addon,/\n        if\(TIOFeatureOn\(TIOFeature_todoCreate\)\)_request\.createTodo=\^/);
+ assert.match(addon,/NSString \*searchKey=TIOFeatureOn\(TIOFeature_webSearch\)&&/);assert.match(addon,/if\(TIOFeatureOn\(TIOFeature_knowledge\)&&TIOKnowledgeEnabled\(\)\)\{TIOKnowledgeClient/);
  // Any other start call that Load gains has to be decided here.
  const starts=[...load.matchAll(/\b(TIO\w*?(?:Start|Install)\w*)\(/g)].map(m=>m[1]).filter(n=>!/Installed|InstallState/.test(n));
- assert.deepEqual([...new Set(starts)].sort(),['TIOAssistantAudioInstall','TIOChargeLimitStart','TIOClenchLabInstallRecovery','TIOGlassesLockStart','TIOInstallGlassesChannelHook','TIOInstallTodoRuntime','TIOLanguageFlagStart','TIOListHoldStart','TIOMediaStart','TIONoNetworkInstall','TIOStartExperimentalOTAFeedIfMarked']);
+ assert.deepEqual([...new Set(starts)].sort(),['TIOAssistantAudioInstall','TIOBatteryLevelsStart','TIOChargeLimitStart','TIOClenchLabInstallRecovery','TIOGlassesLockStart','TIOInstallGlassesChannelHook','TIOInstallTodoRuntime','TIOLanguageFlagStart','TIOListHoldStart','TIOMediaStart','TIONoNetworkInstall','TIOStartExperimentalOTAFeedIfMarked']);
  assert.match(load,/\n            TIOStartExperimentalOTAFeedIfMarked\(\);\n/);assert.match(load,/\n            PollEntry\(50\);\n/);
- assert.match(load,/appendFormat:@"features=%d; cuckooCalls=%@; unknownCalls=%@\\n",features,traffic\[@"cuckooCalls"\],traffic\[@"unknownCalls"\]\]/);
+ assert.match(load,/appendFormat:@"features=%@; cuckooCalls=%@; unknownCalls=%@\\n",TIOFeatureNamesOn\(\),traffic\[@"cuckooCalls"\],traffic\[@"unknownCalls"\]\]/);
 });
 // C40: a host with one flat list (download-only, 1.0.37) has no way to a page that is not in it. ResearchCatalogTests.m pins the list;
 // here: the panel asks for it, and opening by key checks it before any screen is made.
@@ -515,7 +516,7 @@ test('flat list hosts: no tiles, no gear, and only a row of the list opens',()=>
  assert.match(addon,/\nstatic BOOL FlatHub\(void\)\{return TIOHubIsFlat\(TIOHostProfile\(\)\);\}\n/);
  assert.match(addon,/\n- \(BOOL\)home \{return !self\.page\.length&&!FlatHub\(\);\}\n/);assert.match(addon,/\n    if \(!seen\|\|FlatHub\(\)\) return info;\n/);
  const open=addon.slice(addon.indexOf('\n- (void)openKey:(NSString *)key {'),addon.indexOf('\n- (void)chooseAnswerMode {'));
- const check=open.indexOf('\n    if (FlatHub() && !TIOHubPageOfKey(key,TIOHostProfile())) return;\n');assert.ok(check>0);
+ const check=open.indexOf('\n    if (!TIOHubPageOfKey(key,TIOHostProfile())) return;\n');assert.ok(check>0);
  for(const first of ['TIOFirmwareExportController()','TIOExperimentalOTAController()','TDDiagnosticsController()','TIOWireLogController()','performKey:key'])assert.ok(open.indexOf(first)>check,first);
  const apple=open.indexOf('TIOAppleAIController()');assert.ok(apple<0||apple>check);
 });
@@ -531,11 +532,11 @@ test('download-only host: Load installs only the guard hook and sends nothing on
  assert.ok(profile[1].indexOf('if(TIOOTADownloadOnlyHost())return TIOHostDownloadOnlyProfile(NSBundle.mainBundle.infoDictionary);')>0);
  assert.ok(profile[1].indexOf('if(TIOOTADownloadOnlyHost())')<profile[1].indexOf('TIOHostProfileFor(MainImage()'));
  assert.match(load,/HOST PROFILE MISMATCH: image=%@; marker=%@; treated as download-only/);
- assert.match(load,/if\(valid\)\{TIOInstallGlassesChannelHook\(\);TIOInstallTodoRuntime\(\);\}\n(?:\s*\/\/[^\n]*\n)*\s*else if\(downloadOnly\)TIOInstallGlassesChannelHook\(\);/);
+ assert.match(load,/if\(valid\)\{TIOInstallGlassesChannelHook\(\);if\(TIOFeatureOn\(TIOFeature_todoList\)\)TIOInstallTodoRuntime\(\);\}\n(?:\s*\/\/[^\n]*\n)*\s*else if\(downloadOnly\)TIOInstallGlassesChannelHook\(\);/);
  assert.equal([...addon.matchAll(/TIOInstallGlassesChannelHook\(\)/g)].length,3);
  // No addon-originated glasses frames on the download-only host.
- assert.equal([...addon.matchAll(/TIOLanguageFlagStart\(\)/g)].length,1);assert.match(load,/if\(features\)TIOLanguageFlagStart\(\);/);
- assert.equal([...addon.matchAll(/TIOClenchLabInstallRecovery\(\)/g)].length,1);assert.match(load,/if\(features\)TIOClenchLabInstallRecovery\(\);/);
+ assert.equal([...addon.matchAll(/TIOLanguageFlagStart\(\)/g)].length,1);assert.match(load,/if\(TIOFeatureOn\(TIOFeature_glassesLanguage\)\)TIOLanguageFlagStart\(\);/);
+ assert.equal([...addon.matchAll(/TIOClenchLabInstallRecovery\(\)/g)].length,1);assert.match(load,/if\(TIOFeatureOn\(TIOFeature_clench\)\)TIOClenchLabInstallRecovery\(\);/);
  // The guard row is green only when every part of the safety net is present. The
  // refusal is flag-independent (G1), so the predicate no longer asks for TIOOTAFlashBuild().
  const guard=addon.match(/BOOL TIOHostDownloadOnlyGuardActive\(void\) \{([\s\S]*?)\n\}/);assert.ok(guard);
