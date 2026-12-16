@@ -7,7 +7,7 @@ English | [中文](README-zh.md)
 An unofficial SDK and set of patched builds for RayNeo iO glasses. It has two parts:
 
 - **Phone addon.** Objective-C and C code that runs inside the RayNeo AI iPhone app. It adds music with lyrics from any app on your iPhone, Apple Maps navigation, a Pomodoro timer, your own AI model, dashboards and mini-apps.
-- **Glasses firmware.** Patched Strix OS builds for the glasses, built from one source tree. The current one adds controls for the music playing in any iPhone app, and a Do Not Disturb screen in the project's own style. It keeps the dashboard board, the 16 px notification card, the PIN lock, the battery pages and the pixel text of earlier releases.
+- **Glasses firmware.** Patched Strix OS builds for the glasses, built from one source tree. The current one prepares the glasses for a newer Strix OS version: it carries a spare Bluetooth file and can send a copy of its flash memory to the phone, so the recovery backup can be checked. It keeps the music controls, the Do Not Disturb screen, the dashboard board, the 16 px notification card, the PIN lock, the battery pages and the pixel text of earlier releases.
 
 It is for developers. It is not a finished product. If you just want to use the glasses, keep the official app and firmware.
 
@@ -44,50 +44,61 @@ A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 
 <a id="ios107-update"></a>
 
-## Current release: C38 + TMG25
+## Current release: C39 + TMG26
 
-C38 + TMG25 was released on 2026-12-15 (tags `app/c38` and `fw/tmg25`). Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C37 + TMG24, is the way back.
+**[PENDING P1: the release decision in the owner's own words, its date, and the tags `app/c39` and `fw/tmg26`. Until this is filled in, the pair is a candidate and not approved for any device.]**
 
-Always use the phone build and the firmware as a pair. C38 carries two packages, and you pick one in its flash wizard: TMG25, or stock Strix OS 1.0.6.11 to go back. C38 cannot flash TMG24: to go back to TMG24, install C37 first and flash TMG24 from it. Never flash TMG21 or a ZIP the release record calls superseded.
+Always use the phone build and the firmware as a pair. **Install C39 first, then flash TMG26:** C38 and older refuse TMG26's status. C39 carries two packages, and you pick one in its flash wizard: TMG26, or stock Strix OS 1.0.6.11 to go back. C39 cannot flash TMG25: to go back to TMG25, install C38 first and flash TMG25 from it. Never flash TMG21 or a ZIP the release record calls superseded.
 
 | | |
 |---|---|
-| Phone build | C38: RayNeo AI 1.0.21 (1), full build |
-| Firmware | TMG25: TMG24 plus remote commands for the playing app, their feedback on the Music page, and the restyled Do Not Disturb screen, on stock Strix OS 1.0.6.11 |
-| TMG25 ZIP SHA-256 | `aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7` |
+| Phone build | C39: RayNeo AI 1.0.21 (1), full build |
+| Firmware | TMG26: TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash and the recovery backup's status, on stock Strix OS 1.0.6.11 |
+| TMG26 ZIP SHA-256 | `572ed6d33360b0113e39a9ff7198d8c737199e346735697d37613ecdbba55fff` |
 
-Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C37 + TMG24, is the way back.
+Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C38 + TMG25, is the way back.
 
-New in TMG25 and C38:
+This is a preparation build. It adds nothing you use every day. It prepares the glasses for a later move to a newer Strix OS version, and lets you check their recovery backup first. New in TMG26 and C39:
+
+<a id="flash-copy"></a>
+
+- **Flash copy.** Cuckoo › Settings › Developer › Flash copy copies the glasses' own flash memory to your phone, so that the recovery backup in it can be checked on a computer. The glasses only read. After the first 2 MB the copy stops and shows how long the rest takes. Personal data is copied only if you add it. It is not a backup you can restore. **Make no voice recording while a copy runs:** nobody has tried it.
+- **Recovery backup.** The glasses keep a copy of the last confirmed update and fall back to it when a later update fails. Cuckoo › Settings › Developer › Glasses runtime now shows whether its files are there and start the right way. That is only a first look: **only COMPLETE from the [computer tool](tools/flash-dump/README.md) opens a flash step.**
+- **A spare Bluetooth file.** After a failed update to a newer Strix OS, the older firmware can be left without a Bluetooth file it accepts. TMG26 then starts Bluetooth from its own copy, and the phone says so.
+- **The wire log masks more device IDs.** An ID that stands alone in a text or inside a glasses frame can still be in a file, so remove such IDs before you share one.
+
+So far these features have run only in the emulator and in tests on a Mac, not on glasses. **[PENDING P4: what the owner reported from the device check of C39 + TMG26.]**
+
+### What earlier releases added
+
+C38 + TMG25 was released on 2026-12-15 (tags `app/c38` and `fw/tmg25`). New in TMG25 and C38:
 
 <a id="music-controls"></a>
 
-### Controls for the music that is playing
+#### Controls for the music that is playing
 
 - **On the glasses.** On the Music page, press the knob to pause or play; turn it for the next or the previous song. It works for whichever iPhone app is playing, and that app decides which commands it accepts. The keys go through the RayNeo app on the phone, so it must be running and connected.
 - **On the phone.** The Music page shows previous, play or pause, and next for the same song. A button is off when the app does not offer that command, and the status line says what became of the command. The buttons appear a few seconds after the glasses connect.
 - **You see the command on the glasses.** For one second the cover's place shows a symbol and the song's line shows Paused, Playing, Next or Previous. The lyrics stay. A press or a turn on the glasses shows it at once, before the app has answered; a button on the phone shows it once the iPhone has accepted the command.
 - **Music from any app is always on.** The switch is gone, and TMG25 ignores an Off stored by TMG24.
 
-### Album covers for every app
+#### Album covers for every app
 
 A song from another app now gets its cover, from Apple's iTunes Search. A song with no sure match gets none. The lookup sends the song's title, the artist and your phone's region to Apple. The switch Album covers on the phone's Music page turns it off; it is on by default.
 
-### No Spotify sign-in
+#### No Spotify sign-in
 
 You no longer need a Client ID or a sign-in. A song in the Spotify app shows and is controlled like any other app's. C38 no longer follows playback on another Spotify device, cannot start playback when nothing plays on this iPhone, and does not use Spotify's own covers. It deletes the stored Client ID and sign-in from the phone, so if you go back to C37 you set up Spotify again.
 
 <a id="do-not-disturb"></a>
 
-### Do Not Disturb in our style
+#### Do Not Disturb in our style
 
 The full-screen Do Not Disturb pages on the glasses get the menu's moon, a ring that fills while you hold the knob to leave, and the 24 px pixel font. The words are still RayNeo's, and so are the pages and the 3 s hold. This applies in English, Simplified Chinese, Spanish, French and Italian. In every other language the pages stay RayNeo's own. Known limit: if you switch to one of those other languages while Do Not Disturb is on, our art stays, with RayNeo's font, until Do Not Disturb ends.
 
 **If something goes wrong.** The boot guard now also covers the new Do Not Disturb look. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging, music from any app and the new look off, and the glasses behave like TMG22; they get a try back later. The full steps are in the [release record](ios-addon/RELEASE.md#way-back-c38--tmg25).
 
 The C38 IPA (wire log, `4a7bfb15…`) was installed over the existing app on the owner's phone on 2026-12-15 at 11:24 PST by the manager session, on the owner's word. The owner flashed TMG25 from it the same day. On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported.
-
-### What earlier releases added
 
 C37 + TMG24 was released on 2026-12-14 (tags `app/c37` and `fw/tmg24`). New in TMG24 and C37:
 
@@ -164,6 +175,7 @@ Each release is an annotated git tag. Run `git show <tag>` to see its ZIP SHA-25
 
 | Phone | Firmware | RayNeo AI host | Stock Strix OS | Tags |
 |---|---|---|---|---|
+| C38 | TMG25 | 1.0.21 (1) | 1.0.6.11 | `app/c38`, `fw/tmg25` |
 | C37 | TMG24 | 1.0.21 (1) | 1.0.6.11 | `app/c37`, `fw/tmg24` |
 | C36 | TMG23 | 1.0.21 (1) | 1.0.6.11 | `app/c36`, `fw/tmg23` |
 | C35 | TMG22 | 1.0.21 (1) | 1.0.6.11 | `app/c35`, `fw/tmg22` |
@@ -198,7 +210,7 @@ You need your own decrypted copy of RayNeo AI 1.0.21 (1), your own signing setup
 
 1. Run the check for each commit: `bash scripts/turbo-gate.sh`. It skips the firmware or phone checks when a recorded pass had the same inputs.
 2. Before packaging, run every check with no cache: `bash scripts/turbo-gate.sh --candidate`. For a release, `--release` adds the release-only firmware checks and the preview screenshots.
-3. Build and sign the tree's phone build (today C38): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
+3. Build and sign the tree's phone build (today C39): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
 The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Cuckoo OS code.

@@ -4,18 +4,20 @@
 
 This guide flashes firmware onto the RayNeo iO glasses from the Cuckoo OS phone build, through RayNeo's own updater. You do every step yourself, on your own iPhone. Agents never install the app or flash the glasses. Flashing is high risk: a bad flash can leave the glasses unusable, and recovery is not guaranteed.
 
-## Current release: C38 + TMG25
+## Current release: C39 + TMG26
 
-C38 carries two firmware packages. You pick one in the wizard: TMG25, or stock Strix OS 1.0.6.11.
+C39 carries two firmware packages. You pick one in the wizard: TMG26, or stock Strix OS 1.0.6.11.
 
 | Package | ZIP | SHA-256 |
 |---|---|---|
-| TMG25 (selected at every launch) | `StrixOS-1.0.6.11-CuckooOS-TMG25-CANDIDATE-NOT-APPROVED.zip` | `aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7` |
-| Stock 1.0.6.11 | `Strix-OS-1.0.6.11-members-canonical.zip` | in [RELEASE.md](RELEASE.md#previous-release-c37--tmg24) |
+| TMG26 (selected at every launch) | `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip` | `572ed6d33360b0113e39a9ff7198d8c737199e346735697d37613ecdbba55fff` |
+| Stock 1.0.6.11 | `Strix-OS-1.0.6.11-members-canonical.zip` | in [RELEASE.md](RELEASE.md#earlier-release-c37--tmg24) |
 
-C38 + TMG25 was released on 2026-12-15, with the tags `app/c38` and `fw/tmg25`.
+**[PENDING P1: released on (date), with the tags `app/c39` and `fw/tmg26`. Until this is filled in, the pair is a candidate: do not flash it.]**
 
-The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#current-release-c38--tmg25) and the `c38` entry in `releases.json` at the tag `app/c38`. C38 carries both, so there is nothing to fetch from anywhere else. C38 cannot flash TMG24 or older ([Going back](#going-back)).
+**Install C39 first, then flash TMG26.** C38 and older refuse TMG26's status.
+
+The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#current-release-c39--tmg26) and the `c39` entry in `releases.json` at the tag `app/c39`. C39 carries both, so there is nothing to fetch from anywhere else. C39 cannot flash TMG25 or older ([Going back](#going-back)).
 
 The hashes, the known limits and the device status are in [RELEASE.md](RELEASE.md). Locked glasses can be flashed; the update runs while they are locked. The steps for an older release are in this file at that release's `app/cN` tag.
 
@@ -23,32 +25,35 @@ The hashes, the known limits and the device status are in [RELEASE.md](RELEASE.m
 
 - RayNeo Auto Update is off. AI updates are off.
 - The RayNeo app (`com.rayneo.venus.pub`) stays installed. Install every new build over it. Never delete it: deleting it wipes the pairing and the flash gate's state.
+- The firmware now on the glasses has reconnected to the phone after its own flash. Without that the glasses have no backup to fall back to.
+- **After installing C39, and before the flash,** open Cuckoo › Settings › Developer › Glasses runtime and Flash copy. Both must open without an error. With TMG25 on the glasses, Flash copy says "Needs newer firmware" and Recovery backup says "Cannot tell".
 
 ## Flash
 
 The steps are the same for both packages. The first attempt is also the dry run. Before the transfer starts, the phone's gate refuses anything it does not expect, and nothing is flashed. If it refuses, go to [If the gate refuses](#if-the-gate-refuses).
 
-The steps name C38's screens. Glasses opens from the status card at the top of Cuckoo, and Developer is the last row of Settings, behind the gear.
+The steps name C39's screens. Glasses opens from the status card at the top of Cuckoo, and Developer is the last row of Settings, behind the gear.
 
-1. Install C38 over the existing app. It must be packaged with `--wire-log`, or the Wire log row in step 2 is missing.
+1. Install C39 over the existing app. It must be packaged with `--wire-log`, or the Wire log row in step 2 is missing.
 2. Open Cuckoo › Settings › Developer › Wire log. Switch on **Record channel traffic** and tap **Record** in the sheet that asks. Then switch on **Start recording at launch** and tap **Record at launch**. Keep a wire log of every flash; if the gate refuses, this log is what you send.
 3. In RayNeo › Glasses › Software version, switch Auto Update on, then off. This saves the setting the gate reads.
 4. Open Cuckoo › Glasses › Glasses firmware. Charge the glasses above 50% and keep them connected.
-5. **Check** step: under **Firmware to install**, pick the package. TMG25 is selected each time the app starts; pick **Stock 1.0.6.11** only to go back to stock.
+5. **Check** step: under **Firmware to install**, pick the package. TMG26 is selected each time the app starts; pick **Stock 1.0.6.11** only to go back to stock.
 6. The card at the top must read **Ready to continue**. The checks that passed fold into one row ("4 checks passed"); tap it to see them: the package reads "Verified on this phone", "Local download source" reads "Running", "Transfer protection" reads "On", and "Auto Update off" reads "Off". "Glasses version read" can wait under **Before install** until step 10. Tap **Continue**.
    - If "Auto Update off" is listed under **Needs you**, tap its **Fix** and follow the prompt.
    - If any other check is listed under **Needs you**, stop. Do not continue.
 7. **Download** step: tap **Open download for 15 min**. Then tap **Go to RayNeo**.
-8. In RayNeo › Glasses › Software version, tap Download. RayNeo offers "Cuckoo OS TMG25 PRIVATE EXPERIMENT", or "Stock 1.0.6.11" if you picked stock. Wait for "Ready to install". Do not tap Start install yet. Go back to Cuckoo.
-9. "Downloaded package" shows a check mark and reads "Every file matches TMG25", or "Every file matches Stock 1.0.6.11" with the stock package picked.
+8. In RayNeo › Glasses › Software version, tap Download. RayNeo offers "Cuckoo OS TMG26 PRIVATE EXPERIMENT", or "Stock 1.0.6.11" if you picked stock. Wait for "Ready to install". Do not tap Start install yet. Go back to Cuckoo.
+9. "Downloaded package" shows a check mark and reads "Every file matches TMG26", or "Every file matches Stock 1.0.6.11" with the stock package picked.
    - If it shows a red cross and a line that starts with a file name and "is missing from the…" (cut short on screen), see [Folder already in use](#folder-already-in-use-文件夹已被占用).
    - If the 15 minutes run out first, open the download window again and repeat step 8.
 10. Tap **Install** in the step bar at the top. "Glasses version read" must read "Read · <package> accepts it". If it reads "Read it on the RayNeo firmware page", tap **Fix**, then **Go to RayNeo** in the sheet that opens. Open RayNeo › Glasses › Software version so it reads the glasses, then come back. The read has no time limit. It is cleared when the glasses disconnect or the app restarts. Each new report replaces it, and a report counts only if it names Strix OS 1.0.5.12 or 1.0.6.11 with the last update confirmed.
 11. Tap **Authorize install**. Read the sheet that opens, then tap **Authorize**. The row reads "Authorized · tap Start install in RayNeo". This allows one transfer. Tap Start install within 15 minutes and keep the glasses connected; otherwise the authorization lapses and you authorize again.
 12. Tap **Go to RayNeo**. In Software version, tap Start install.
 13. Wait. Keep both devices on and connected. The Install row reads "Installing · N parts verified". RayNeo finishes, then the glasses restart and reconnect.
-    - **Until the glasses have reconnected to the phone, do not restart them, power them off or put them in the case.** The new firmware gets one start to confirm itself. Any restart before it confirms rolls it back.
-    - If they have not reconnected 5 minutes after they restarted, restart them once: unfolded, with no presses first, hold the knob until they restart. The 5 minutes are a margin we chose, not a measured time. If the new firmware had not confirmed, this start rolls back to the last update that confirmed. Then leave them alone: a rollback can restart them once or twice more.
+    - **After the flash, leave the glasses alone until the phone has reconnected. Do not restart them, power them off or put them in the case before that.** The new firmware gets one start to confirm itself. Any restart before it confirms rolls it back, even if it is healthy.
+    - **If they are still without Bluetooth after 5 minutes, restart them once; that start rolls back to the previous build.** "Without Bluetooth" means that the phone has not reconnected. To restart them: unfolded, with no presses first, hold the knob until they restart. A rollback can restart them once or twice more. If the new firmware had already confirmed, it simply starts again. The 5 minutes are a margin we chose, not a measured time.
+    - **After that one restart, stop.** If the phone has not reconnected within another 5 minutes, do not restart them again. Export the wire log and tell the developer.
     - The rollback needs a backup from an earlier confirmed update. Without one, the glasses stay in the installer and neither firmware starts. See [When an update goes wrong](../docs/recovery.md#what-happens-if).
 14. **Relaunch the app after the flash.** When the glasses have restarted, close the RayNeo app completely (swipe it away in the app switcher) and open it again. Do this after every flash: until you do, music on the glasses stays dead.
 
@@ -69,7 +74,7 @@ A refusal shows either as a message in the wizard, or as RayNeo's install failin
 
 ## Folder already in use (文件夹已被占用)
 
-RayNeo keeps downloaded firmware in `ota/Strix_OS_1.0.6.11` inside its container. Both packages use that folder. After a TMG25 flash it holds TMG25; after a stock flash, or after RayNeo's own stock download, it holds stock. If it holds the other package, RayNeo may reuse those files instead of downloading the one you picked. The folder check then fails, usually on `OtaFileInfo.json`, the first file it checks, and flashing stays locked. The screen shows the start of the message; the full line ("… is missing from the folder or does not match <package>; not sent.") is in the wire log.
+RayNeo keeps downloaded firmware in `ota/Strix_OS_1.0.6.11` inside its container. Both packages use that folder. It holds what you downloaded last: before the first TMG26 download that is usually TMG25, and after a stock flash, or after RayNeo's own stock download, it is stock. If it holds another package, RayNeo may reuse those files instead of downloading the one you picked. The folder check then fails, usually on `OtaFileInfo.json`, the first file it checks, and flashing stays locked. The screen shows the start of the message; the full line ("… is missing from the folder or does not match <package>; not sent.") is in the wire log.
 
 This cannot flash the wrong package. Authorization needs all 17 pinned files, `OtaFileInfo.json` included, to match the package you picked, byte for byte. Extra files in the folder are ignored.
 
@@ -82,25 +87,57 @@ This cannot flash the wrong package. Authorization needs all 17 pinned files, `O
 
 1. Relaunch the RayNeo app if you have not done it yet (step 14 above).
 2. RayNeo › Glasses › Software version shows Strix OS 1.0.6.11. If it shows another version, stop and tell the developer.
-3. After TMG25: Cuckoo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG25 build identity given in [RELEASE.md](RELEASE.md#current-release-c38--tmg25). After stock, the Cuckoo OS glasses features are gone.
-4. If the lock was on before the flash, the glasses start locked. Unlock with the PIN or from Cuckoo › Glasses › Glasses lock.
-5. Wait about 30 s after the glasses start. The dashboard then shows the board. Play a song in any app on the iPhone and open Music on the glasses: the song shows, and a press on the knob pauses it. Right after the glasses connect it can take longer.
-6. If you use a charge limit, check that Cuckoo › Glasses › Charge limit still shows your level. The phone sends it to the glasses again after the restart.
-7. Then run the device check in [firmware/README.md](../firmware/README.md#tmg25-device-check).
+3. After TMG26: Cuckoo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG26 build identity given in [RELEASE.md](RELEASE.md#current-release-c39--tmg26) (it starts with `c01c0490`). After stock, the Cuckoo OS glasses features are gone.
+4. After TMG26: the same page must have no Bluetooth line. If it says "Running on the spare Bluetooth file", do not flash again. Stop and tell the developer.
+5. If the lock was on before the flash, the glasses start locked. Unlock with the PIN or from Cuckoo › Glasses › Glasses lock.
+6. Wait about 30 s after the glasses start. The dashboard then shows the board. Play a song in any app on the iPhone and open Music on the glasses: the song shows, and a press on the knob pauses it. Right after the glasses connect it can take longer.
+7. If you use a charge limit, check that Cuckoo › Glasses › Charge limit still shows your level. The phone sends it to the glasses again after the restart.
+8. After TMG26: leave the glasses connected for more than 5 minutes, then refresh Glasses runtime. Recovery backup should say "Backup looks complete". That is a first look, not the check.
+9. Then run the device check in [firmware/README.md](../firmware/README.md#tmg26-device-check), and copy the flash as below.
+
+## Copy the flash and check the backup
+
+Do this once after TMG26. It shows whether the recovery backup on the glasses is right. The glasses only read for it. The copy is not a backup you can restore: there is no way to write it back.
+
+**Make no voice recording while a copy runs,** and no Lifelog recording or call either. Nobody has tried it, and neither the phone nor the glasses check for it.
+
+1. In Cuckoo › Settings › Developer › Wire log, switch **Record channel traffic** off. The copy does not run while the wire log records. Switch **Start recording at launch** off too, or the next start of the app switches recording on again.
+2. The glasses have been on for more than 5 minutes, are unlocked and connected, and are not being updated. Charging is fine.
+3. Open Cuckoo › Settings › Developer › **Flash copy**. Tap **Copy flash**, then **Copy flash** again in the sheet. Keep the app in front.
+4. After the first 2 MB the copy stops by itself and shows how long the rest takes. Tap **Continue copying**, and again in the sheet. The order is fixed: list of files, recovery backup, block map, fonts, the two resource areas. The page counts 58.1 MB.
+   - If the first number is more than 60 minutes, you can do it in two goes. Wait until Recovery backup says "Read", then tap **Stop**. Finished parts are kept. Go on another day with **Continue copying**, but before you flash anything else.
+5. Wait until "Copy" says "Complete". "Recovery backup: Read" alone is not enough, because the resource areas come last. If it says "Complete, with gaps", tell the developer.
+6. Tap **Share files** and send the files to your own computer.
+7. Check the backup there: `python3 -I tools/flash-dump/check_backup.py <folder> --zip <the TMG26 ZIP>`.
+8. Only if you want a complete copy: tap **Add personal data**, then **Continue**, then **Copy personal data**. These files hold your notes, recordings, pairing keys and PIN record. Share them only with your own computer.
+
+| The computer tool says | What it means |
+|---|---|
+| COMPLETE | Every firmware file in the backup equals the ZIP's, byte for byte. Only this opens a later flash step. Do not flash another 1.0.6.11 build after it: each flash replaces the backup |
+| INCOMPLETE or ABSENT | No later flash step. Tell the developer |
+| READ ERROR | Stop, keep the copied files, send the tool's output and wait. Do not copy again and take the better result |
+
+Recovery backup on the Glasses runtime page checks names, sizes and first bytes only. It never opens a flash step.
+
+| The Flash copy page says | What to do |
+|---|---|
+| "Out of date" | The firmware or the backup on the glasses changed since the copy began. Tap **Delete copy and start again** |
+| "The glasses could not read a battery temperature…" | Restart the glasses once, wait 5 minutes and try again. If it comes back, stop and send a screenshot of the page. Take it before you close the app or tap anything there: no log holds the reason |
+| "The glasses disconnected twice in a row…" | Check that the glasses work normally before you tap **Switch on again** |
 
 ## Going back
 
 The glasses roll back on their own only before the new firmware confirms: if they restart before that, or if Bluetooth advertising has not started within about 10 s of the firmware's update service starting. A firmware that hangs before that service starts is not restarted by this limit; if the glasses do not reconnect, restart them once, as in step 13 of [Flash](#flash). They roll back to the last update that confirmed, and only if one exists; with none they stay in the installer. Neither case has been seen on a device. See [When an update goes wrong](../docs/recovery.md). Otherwise the flashed firmware stays until you flash something else.
 
-If only C38's phone side misbehaves, install C37 over the app (tag `app/c37`; its wire-log IPA is in [the C37 section](RELEASE.md#previous-release-c37--tmg24)). No flash is needed: C37 can read TMG25's status (read from the code, not tried). With C37 the keys on the glasses do not control other apps' songs, and those songs have no cover. C38 deletes the stored Spotify Client ID and sign-in, so C37's Spotify controls need both again; [RELEASE.md](RELEASE.md#way-back-c38--tmg25) has the list. Do not install C36 or older and stay on TMG25: they refuse its status.
+If only C39's phone side misbehaves, leave TMG26 on the glasses, export the wire log and wait for a corrected C39. It installs over the app; no flash is needed. Do not go back to C38 as a stopgap: it refuses TMG26's status.
 
-If the board, the card, Do Not Disturb or music from any app misbehaves, first turn them off with the boot guard: hold the knob about 10 seconds until the glasses restart, unfolded, with no presses first, four times, each within 15 minutes of a start that reached the home screen. All of them are then off, and the glasses behave like TMG22. Never press several times before holding (five presses and a hold is a factory reset), and never do it folded. The details, and how they come back, are in [RELEASE.md](RELEASE.md#way-back-c38--tmg25). If restarts keep coming with each notification, turn notification forwarding off on the phone. If only the charge limit misbehaves, choose 100 % (off) on the Charge limit page.
+If the board, the card, Do Not Disturb or music from any app misbehaves, first turn them off with the boot guard: hold the knob about 10 seconds until the glasses restart, unfolded, with no presses first, four times, each within 15 minutes of a start that reached the home screen. All of them are then off, and the glasses behave like TMG22. Never press several times before holding (five presses and a hold is a factory reset), and never do it folded. The details, and how they come back, are in [RELEASE.md](RELEASE.md#way-back-c39--tmg26). If restarts keep coming with each notification, turn notification forwarding off on the phone. If only the charge limit misbehaves, choose 100 % (off) on the Charge limit page.
 
-If TMG25 itself has to go, pick one:
+If TMG26 itself has to go, pick one. Each of them replaces the recovery backup on the glasses, so a checked backup of TMG26 is gone afterwards.
 
-- **C37 + TMG24, the previous release.** Install C37 over the existing app, then flash TMG24 from it with the same steps. C38 cannot flash TMG24. TMG24's ZIP SHA-256 and build identity are in [the C37 section](RELEASE.md#previous-release-c37--tmg24). Cost: the controls for other apps' songs, their covers and the new Do Not Disturb look are gone. If music from any app was switched off before TMG25, it is off again. To use C37's Spotify controls, enter the Client ID and sign in to Spotify again.
-- **Stock Strix OS 1.0.6.11, from C38.** Pick Stock 1.0.6.11 in the wizard and flash with the same steps. It restores the stock launcher and the stock Bluetooth image. Cost: the Cuckoo OS glasses features, the lock and music from the phone are gone until you flash TMG25 again, which C38 also does. Stock glasses give no build identity, so C38 keeps the teleprompter documents from them.
-- **A corrected TMG25.** Wait for the fix. It comes as a new phone build and flashes with the same steps. Cost: the wait.
+- **C38 + TMG25, the previous release.** Install C38 first, over the existing app (tag `app/c38`; its wire-log IPA is in [the C38 section](RELEASE.md#previous-release-c38--tmg25)), then flash TMG25 from it with the same steps. C39 cannot flash TMG25. Until the flash, C38 cannot read the glasses' status; its flash wizard does not read that status (read from the code, not tried). Cost: the spare Bluetooth file, the flash copy and the backup status are gone.
+- **Stock Strix OS 1.0.6.11, from C39.** Pick Stock 1.0.6.11 in the wizard and flash with the same steps. It restores the stock launcher and the stock Bluetooth image. Cost: the Cuckoo OS glasses features, the lock and music from the phone are gone until you flash TMG26 again, which C39 also does. Stock glasses give no build identity, so C39 keeps the teleprompter documents from them.
+- **A corrected TMG26.** Wait for the fix. It comes as a new phone build and flashes with the same steps. Cost: the wait.
 
 All three are same-version flashes. The 1.0.6.11 installer compares no version, so it does not refuse one. Same-version flashes of TMG packages have worked since 2026-11-22. A stock flash has not been tried.
 
@@ -112,16 +149,18 @@ The lock record stays on the glasses through a flash, stock included. If you wan
 
 ## Confirmed on a device
 
-- **2026-12-15, C38 + TMG25.** The owner flashed TMG25 (`aadba870…`) from the released C38 IPA, installed the same day. On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported.
-- The flash steps worked for every firmware release from TMG15 to TMG24. The dated list is in this file at the tag `app/c37`.
+- **[PENDING P4: the owner's flash of TMG26 from C39, its date and result.]**
+- The flash steps worked for every firmware release from TMG15 to TMG25. The owner flashed TMG25 from C38 on 2026-12-15. The dated list of the older ones is in this file at the tag `app/c37`.
 - The update also completes with the glasses locked (2026-11-23).
 
 ## Not yet confirmed on a device
 
+- A flash of TMG26, a rollback from it, and a start on the spare Bluetooth file.
+- A flash copy, and the recovery backup status.
+- Flashing TMG25 from C38 while the glasses run TMG26.
 - A flash of the stock package.
-- That RayNeo 1.0.21 downloads again when the folder holds stock and you picked TMG25, or the other way round.
-- A flash of TMG25 from 1.0.5.12.
-- Running C37 with TMG25 on the glasses, and flashing TMG24 from C37 while the glasses run TMG25.
+- That RayNeo 1.0.21 downloads again when the folder holds another package than the one you picked.
+- A flash of TMG26 from 1.0.5.12.
 - The boot guard's off switch (four knob-hold restarts) and probation on the glasses; both ran only in the emulator.
 
 ## Why official updates are redirected

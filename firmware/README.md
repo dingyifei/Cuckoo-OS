@@ -6,13 +6,32 @@ There is one tree. The release label is the single line in [`RELEASE`](RELEASE).
 
 Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/OTA.md).
 
-## Flash copy (not in any release)
+## Current release: TMG26
 
-`src/dump-v1` lets the phone read the glasses' NAND and main NOR, region by region and read-only. It adds caps bit 16 (`TD_CAP_FLASH_DUMP`), one call-site edit (the file sender's entry) and bound stock routines that only read. The phone build that knows bit 16 must be installed first. Nothing of it runs before the first command from the phone's Flash copy page. Design, coverage and guard rails: [docs/flash-dump-design.md](../docs/flash-dump-design.md).
+**[PENDING P1: TMG26 was released with C39 on (date), tags `fw/tmg26` and `app/c39`. Until this is filled in, TMG26 is a candidate, not approved for any device.]**
 
-## Embedded Bluetooth controller file (not in any release)
+TMG26 is TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash for the phone, and the status of the recovery backup. It is a preparation build for a newer Strix OS version. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c39--tmg26), and the checklist is the [TMG26 device check](#tmg26-device-check). **C39 goes on the phone first:** C38 and older refuse TMG26's status. The previous release, C38 + TMG25, is the way back. C39 cannot flash TMG25, so going back starts with installing C38.
 
-Stock's AP starts Bluetooth only with its own version's `bt_controller.bin`. After a failed update the glasses can run 1.0.6.11 again with another version's file in the resource partition; stock then restarts for ever, without Bluetooth. `src/btc-fallback-v1` is meant to end that loop. It has been linked and run only in EMU-ONLY images in the emulator (queue jobs `lane-g-btcfb-*`), never on glasses, and no released phone build reads its status bit; the next one shows it as "Running on the spare Bluetooth file" on Developer › Glasses runtime.
+| | |
+| --- | --- |
+| Phone build | C39 (release `c39` in `ios-addon/releases.json`) |
+| ZIP SHA-256 | `572ed6d33360b0113e39a9ff7198d8c737199e346735697d37613ecdbba55fff` (10,333,545 bytes) |
+| `nuttx_ap.bin` | 9,467,464 bytes, 646,912 more than TMG25; 132,536 below the 9,600,000-byte limit; module 1,500,220 bytes |
+| Pinned copy | `$TURBO_INPUTS/tmg26/` |
+
+The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip`. `nuttx_bth.bin` is TMG25's. The status adds bit 16 (flash copy), bit 17 (recovery backup) and, only while the spare Bluetooth file is in use, bit 18; all are listed in [status-bits.json](status-bits.json).
+
+### What TMG26 adds
+
+**The recovery backup status** (`src/diagnostics-v1`). On a status query the glasses read the file list in the recovery backup and check each file's name, size and first bytes, as the update installer does, and send the result with the status. They only read. The check compares no contents, so only COMPLETE from [tools/flash-dump](../tools/flash-dump/README.md) opens a flash step.
+
+### Flash copy (TMG26)
+
+`src/dump-v1` lets the phone read the glasses' NAND and main NOR, region by region and read-only. It adds caps bit 16 (`TD_CAP_FLASH_DUMP`), one call-site edit (the file sender's entry) and bound stock routines that only read. C39, the first phone build that knows bit 16, must be installed first. Nothing of it runs before the first command from the phone's Flash copy page. Design, coverage and guard rails: [docs/flash-dump-design.md](../docs/flash-dump-design.md).
+
+### The spare Bluetooth file (TMG26)
+
+Stock's AP starts Bluetooth only with its own version's `bt_controller.bin`. After a failed update the glasses can run 1.0.6.11 again with another version's file in the resource partition; stock then restarts for ever, without Bluetooth. `src/btc-fallback-v1` is meant to end that loop. It has run in EMU-ONLY images in the emulator, never on glasses [FILL: and as TMG26 in the emulator; source: jobs `40-lane-g-t26-05-*`]. C39 is the first phone build that reads its status bit; it shows "Running on the spare Bluetooth file" on Developer › Glasses runtime.
 
 - `build.py` takes the file (632,384 bytes) from the pinned stock ZIP and links it at the end of the module's `.rodata`. It stops on any other size or SHA-256. The file is never in the tree. The audit checks that the AP holds it exactly once. Both happen only when the sources list in `build-inputs.json` names `btc-fallback-v1/btc_fallback.c`.
 - The one edit (`Call site btc_load_failed`) replaces the failure log call in stock's loader. Stock's own checks run first, unchanged. A start with a good file runs none of our code (`tests/btc_image_test.py`).
@@ -20,15 +39,15 @@ Stock's AP starts Bluetooth only with its own version's `bt_controller.bin`. Aft
 - After any other failure the module logs stock's line, copies the embedded file to stock's buffer and runs the same checks on it. If they fail too, stock fails as before. Nothing is written to storage.
 - While a start runs on the embedded file, the status carries bit 18 (`TD_STATE_OWN_BTC`). A phone that does not know the bit refuses the whole status during such a start, so the phone build that knows it goes on first. Every status bit is listed once in `status-bits.json`; take the next free bit there.
 
-## Current release: TMG25
+### TMG25, the previous release
 
 TMG25 was released with C38 on 2026-12-15 (tags `fw/tmg25` and `app/c38`). The owner flashed TMG25 from C38 on 2026-12-15.
 
-TMG25 is TMG24 plus remote commands for the playing iPhone app, their feedback on the Music page, music from any app that is always on, and the Do Not Disturb overlay in our art style. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c38--tmg25), and the checklist is the [TMG25 device check](#tmg25-device-check). The previous release, C37 + TMG24, is the way back. C38 cannot flash TMG24, so going back starts with installing C37.
+TMG25 is TMG24 plus remote commands for the playing iPhone app, their feedback on the Music page, music from any app that is always on, and the Do Not Disturb overlay in our art style. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#previous-release-c38--tmg25), and the checklist is the [TMG25 device check](#tmg25-device-check). C37 + TMG24 is the way back from it. C38 cannot flash TMG24, so going back starts with installing C37.
 
 | | |
 | --- | --- |
-| Phone build | C38 (release `c38` in `ios-addon/releases.json`) |
+| Phone build | C38 (release `c38` in `ios-addon/releases.json` at the tag `app/c38`) |
 | ZIP SHA-256 | `aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7` (9,878,997 bytes) |
 | `nuttx_ap.bin` | 8,820,552 bytes, 24,384 more than TMG24; 779,448 below the 9,600,000-byte limit; module 853,308 bytes |
 | Pinned copy | `$TURBO_INPUTS/tmg25/` |
@@ -45,9 +64,9 @@ The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-CuckooOS-TMG25-CANDIDATE-N
 
 **Do Not Disturb in our art style** (`src/dnd-v1`), [below](#do-not-disturb-in-our-art-style-tmg25). Before the guard decides, and on a boot it decides off, the overlay is stock's. Known limit: if the language switches to an uncovered one while Do Not Disturb is on, our art stays, with stock's font, until Do Not Disturb ends.
 
-### TMG24, the previous release
+### TMG24, an earlier release
 
-TMG24 was released with C37 on 2026-12-14 (tags `fw/tmg24` and `app/c37`). The owner flashed TMG24 from C37 on 2026-12-13. TMG24 is TMG23 plus music from any app (experimental, on by default, resuming after an iPhone Service Changed), the music page's rows at 16 px, the tomorrow marker on the board, the two charge-limit fixes and the knob fixes from the TMG23 card review. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#previous-release-c37--tmg24), and the owner's checklist is the [TMG24 device check](#tmg24-device-check). C36 + TMG23 is the way back from it. C37 cannot flash TMG23, and C36 refuses a TMG24 status, so going back starts with installing C36 and ends with flashing TMG23 from it.
+TMG24 was released with C37 on 2026-12-14 (tags `fw/tmg24` and `app/c37`). The owner flashed TMG24 from C37 on 2026-12-13. TMG24 is TMG23 plus music from any app (experimental, on by default, resuming after an iPhone Service Changed), the music page's rows at 16 px, the tomorrow marker on the board, the two charge-limit fixes and the knob fixes from the TMG23 card review. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#earlier-release-c37--tmg24), and the owner's checklist is the [TMG24 device check](#tmg24-device-check). C36 + TMG23 is the way back from it. C37 cannot flash TMG23, and C36 refuses a TMG24 status, so going back starts with installing C36 and ends with flashing TMG23 from it.
 
 | | |
 | --- | --- |
@@ -207,6 +226,25 @@ These TMG12 limits still apply:
 - The first "UI heap" interval after the Sensors page opens can be shorter than a second.
 - The Turbo Display page has no top-app check. Behind an app that opens without hiding the menu, the page stays until its deadline (60, 120 or 300 s).
 
+### TMG26 device check
+
+**[PENDING P4: the owner's result.]**
+
+For the owner, with C39. Items 1 to 6 with the C39 wire log recording (Cuckoo › Settings › Developer › Wire log), item 7 with it off. If a step restarts or freezes the glasses, stop and see [Going back](../ios-addon/OTA.md#going-back).
+
+1. **C39 first, with TMG25 still on the glasses.** Glasses runtime and Flash copy open without an error, and Music works. Flash copy says "Needs newer firmware" and Recovery backup says "Cannot tell".
+2. **Flash TMG26 from C39.** After the flash, leave the glasses alone until the phone has reconnected. Do not restart them, power them off or put them in the case before that. If they are still without Bluetooth after 5 minutes, restart them once; that start rolls back to the previous build. If the phone has not reconnected within another 5 minutes, stop, export the wire log and tell the developer.
+3. **The right build.** Glasses runtime shows the build identity that starts with `c01c0490`, and no Bluetooth line. If it says "Running on the spare Bluetooth file", stop and tell the developer.
+4. **The backup, first look.** Leave the glasses connected for more than 5 minutes, then refresh. Recovery backup says "Backup looks complete". If not, write down the verdict and the reason.
+5. **What TMG25 did still works:** the board, music with the keys and the phone's buttons, a notification card, the lock, the charge limit and Do Not Disturb.
+6. **A day of use:** no restart, no pairing prompt, no lost notification.
+7. **The copy.** Switch **Record channel traffic** off, and **Start recording at launch** too. Make no voice recording until the copy has ended. Open **Flash copy**, tap **Copy flash**, then **Copy flash** again in the sheet, and keep the app in front. After the first 2 MB it stops by itself: write down the time it shows. Tap **Continue copying**, and again in the sheet. Wait until "Copy" says "Complete", and write down how long it really took.
+8. **The check.** Tap **Share files** and send the files to your own computer. The computer tool, given TMG26's ZIP, says COMPLETE. On READ ERROR: stop, keep the copied files, send the tool's output and wait. Do not copy again and take the better result.
+9. **After the copy,** notifications and music still reach the glasses. If not, disconnect and reconnect them, and say so.
+10. **The personal data, only if a complete copy is wanted:** **Add personal data**, then **Continue**, then **Copy personal data**.
+
+Do not flash another 1.0.6.11 build after item 8: each flash replaces the backup. If the copy stops with a battery temperature that could not be read, restart the glasses once, wait 5 minutes and try again. If it comes back, stop and send a screenshot of the page, taken before you close the app or tap anything there.
+
 ### TMG25 device check
 
 On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported.
@@ -254,7 +292,7 @@ For the owner, with C37 installed and TMG24 flashed from it, and the C37 wire-lo
 15. Music from any app has no cover and no play, pause or skip from the phone, and it is off while the board guard is off.
 16. A plain C37 build (without the wire log) has no off switch for music from any app. The glasses keep the last stored value, so an Off set from the wire-log build stays off; otherwise only a boot-guard trip (which also turns the board off) or flashing TMG23 or stock turns it off.
 17. The charge limit's second known limit is narrowed, not fixed: a dead chip whose own keep-alive stalls for more than about 1 s can still restart the healthy chip's run ([docs/battery-design.md](../docs/battery-design.md)).
-18. The known limits in [RELEASE.md](../ios-addon/RELEASE.md#previous-release-c37--tmg24), and TMG23's, which still apply apart from the two TMG24 fixes.
+18. The known limits in [RELEASE.md](../ios-addon/RELEASE.md#earlier-release-c37--tmg24), and TMG23's, which still apply apart from the two TMG24 fixes.
 
 **If something goes wrong**
 
