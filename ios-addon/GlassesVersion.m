@@ -29,6 +29,7 @@ NSDictionary<NSString *,NSString *> *TIOGlassesTextTable(void){return @{
     @"menu.wheel.footer":/*i18n:id*/@"menu.wheel.footer.any",
     @"bench.notes.tile.detail":/*i18n:id*/@"bench.notes.tile.detail.any",
     @"backup.info":/*i18n:id*/@"backup.info.any",
+    @"backup.reason.none":/*i18n:id*/@"backup.reason.none.any",
     @"ota.install.after":/*i18n:id*/@"ota.install.after.any",
 };}
 NSString *TIOGlassesTextKey(NSString *key,TIOGlassesSystem system){

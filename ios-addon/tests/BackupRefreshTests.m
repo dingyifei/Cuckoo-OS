@@ -61,8 +61,20 @@ static void CopyLine(void){@autoreleasepool{
   assert(TDBackupShowsCopy(b,TIOGlassesSystemOld)==!state&&!TDBackupShowsCopy(b,TIOGlassesSystemUnknown)&&!TDBackupShowsCopy(b,TIOGlassesSystem10722));
  }
 }}
+// The page follows the rule: its rows come from TDBackupShowsCopy, and the copy line's title stands only in the cell of that row.
+static NSUInteger Count(NSString *text,NSString *part){return [text componentsSeparatedByString:part].count-1;}
+static void Page(NSString *root){
+ NSString *page=[NSString stringWithContentsOfFile:[root stringByAppendingPathComponent:@"TDPhoneUI.m"] encoding:NSUTF8StringEncoding error:nil];assert(page);
+ assert(Count(page,@"TDBackupShowsCopy(self.runtime.status[@\"backup\"],self.system)")==1&&Count(page,@"if(row!=TDBackupRowAdopt||copy)[rows addObject:@(row)];")==1);
+ assert(Count(page,@"section==TDSectionBackup?[self countBackupRows]:")==1&&Count(page,@"NSInteger row=self.backupRows[p.row].integerValue;")==1);
+ assert(Count(page,@"@\"backup.adopt\"")==1&&Count(page,@"else if(row==TDBackupRowAdopt){c.textLabel.text=TIOText(@\"backup.adopt\");")==1&&!Count(page,@"p.row==TDBackupRow"));
+ // The (i) says that this page compares no contents, so it also says what the glasses' own "Backup complete" means.
+ assert(Count(page,@"if(self.infoSystem!=TIOGlassesSystemOld)info=")==1&&Count(page,@"TIOText(@\"backup.info.compared\")")==1);
+ // Each reason a state brings has its own sentence, not the one for "something could not be checked".
+ for(NSString *reason in @[@"VERIFIED",@"RUNNING",@"STALLED",@"OLDER",@"NOT_COMPLETE",@"NOT_KNOWN",@"REFUSED"])assert(Count(page,[NSString stringWithFormat:@"case TD_BKR_%@:return TIOText(",reason])==1);
+}
 int main(int argc,char **argv){@autoreleasepool{
- assert(argc==2);(void)argv;
- States();CopyLine();
+ assert(argc==2);
+ States();CopyLine();Page(@(argv[1]));
  puts("BackupRefresh PASS: headline, word for the wizard and state from an answer that counts now; the copy line never on 1.0.7.22");
 }return 0;}

@@ -15,6 +15,7 @@
 @property(nonatomic,strong) NSTimer *timer;
 @property(nonatomic,strong) UILabel *intro;
 @property(nonatomic) TIOGlassesSystem infoSystem; /* the Strix OS the page's (i) was written for */
+@property(nonatomic,copy) NSArray<NSNumber *> *backupRows; /* the TDBackupRow values on screen, as last counted */
 @end
 enum {TDSectionStatus,TDSectionBackup,TDSectionCalibration,TDSectionCapture,TDSectionResources,TDSectionIntegrity,TDSectionCount};
 enum {TDBackupRowVerdict,TDBackupRowManifest,TDBackupRowMembers,TDBackupRowSize,TDBackupRowAdopt,TDBackupRowSpace,TDBackupRowCount};
@@ -29,7 +30,7 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
 @implementation TDPanel
 - (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.diagnosticsRuntime");
  if(!self.statusOnly)self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(share)];
- self.infoSystem=TIOGlassesSystemNow();[self attachInfo];
+ self.infoSystem=self.system;[self attachInfo];
  UILabel *intro=[[UILabel alloc]initWithFrame:CGRectMake(20,0,320,130)];intro.numberOfLines=0;intro.font=TIODesignFont(TIODesignTextStyleFootnote);intro.adjustsFontForContentSizeCategory=YES;intro.textColor=TIODesignColor(TIODesignColorLabelSecondary);
  self.intro=intro;[self updateIntro];
  self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=90;
@@ -55,28 +56,44 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
 - (NSIndexPath *)place:(NSIndexPath *)p{NSInteger part=[self part:p.section];return [NSIndexPath indexPathForRow:self.statusOnly&&part==TDSectionStatus&&p.row>=7?p.row+1:p.row inSection:part];}
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];if(!self.statusOnly)[self.runtime query];__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak refresh];}];}
 - (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.timer invalidate];self.timer=nil;[self.run checkpoint];}
-- (void)attachInfo{TIOAttachInfo(self,TIOText(@"hub.row.diagnosticsRuntime"),TIOText(TIOGlassesTextKey(@"backup.info",self.infoSystem)));}
-- (void)refresh{[self.run poll];[self.runtime poll];TIOGlassesSystem system=TIOGlassesSystemNow();if(system!=self.infoSystem){self.infoSystem=system;[self attachInfo];}[self updateIntro];[self.tableView reloadData];}
+- (void)attachInfo{
+ NSString *info=TIOText(TIOGlassesTextKey(@"backup.info",self.infoSystem));
+ if(self.infoSystem!=TIOGlassesSystemOld)info=[NSString stringWithFormat:@"%@\n\n%@",info,TIOText(@"backup.info.compared")];   /* only the glasses compare contents, and only from 1.0.7.22 on */
+ TIOAttachInfo(self,TIOText(@"hub.row.diagnosticsRuntime"),info);
+}
+/* The canned glasses of the preview run 1.0.6.11. */
+- (TIOGlassesSystem)system{return self.preview?TIOGlassesSystemOld:TIOGlassesSystemNow();}
+- (void)refresh{[self.run poll];[self.runtime poll];TIOGlassesSystem system=self.system;if(system!=self.infoSystem){self.infoSystem=system;[self attachInfo];}[self updateIntro];[self.tableView reloadData];}
 static NSString *Value(id value){return !value||value==NSNull.null?TIOText(@"未测"):[value description];}
 static NSString *Bytes(id value){return !value||value==NSNull.null?TIOText(@"未测"):[NSByteCountFormatter stringFromByteCount:[value longLongValue] countStyle:NSByteCountFormatterCountStyleMemory];}
 static NSString *RuntimeState(NSString *state){return TIOText([@"tmg4.runtime.state." stringByAppendingString:state?:@"idle"]);}
 /* The recovery backup (caps bit 17). Every line follows the installer's own checks (backup_word.c); see the section footer. */
 /* "older": an answer to an earlier question, or from before the link changed. Only its time is shown, nothing of what it said. */
-static NSString *BackupReason(NSDictionary *b){
+static NSString *BackupReason(NSDictionary *b,TIOGlassesSystem system){
  if([b[@"older"]boolValue])return RuntimeFormat(/*i18n:id*/@"backup.reason.older",TDReadTime(b[@"read_at"]));
  if([b[@"asking"]boolValue])return RuntimeState(@"querying");
  if(!b.count)return TIOText(@"backup.reason.notAsked");
  switch([b[@"reason"]unsignedIntValue]){
-  case TD_BKR_NONE:return TIOText(@"backup.reason.none");case TD_BKR_NOT_REPORTED:return TIOText(@"backup.reason.notReported");
-  case TD_BKR_ADOPT:return TIOText(@"backup.reason.adopt");case TD_BKR_NO_MANIFEST:return TIOText(@"backup.reason.noManifest");
+  case TD_BKR_NONE:return TIOText(TIOGlassesTextKey(@"backup.reason.none",system));case TD_BKR_NOT_REPORTED:return TIOText(@"backup.reason.notReported");
+  case TD_BKR_ADOPT:return system==TIOGlassesSystem10722?TIOText(@"backup.reason.unsure"):TIOText(@"backup.reason.adopt");case TD_BKR_NO_MANIFEST:return TIOText(@"backup.reason.noManifest");
   case TD_BKR_TOO_BIG:return TIOText(@"backup.reason.tooBig");case TD_BKR_UNREADABLE:return TIOText(@"backup.reason.unreadable");
   case TD_BKR_NOT_ARRAY:return TIOText(@"backup.reason.notArray");case TD_BKR_NO_INSTALLER:return TIOText(@"backup.reason.noInstaller");
   case TD_BKR_MEMBER_MISSING:return TIOText(@"backup.reason.memberMissing");case TD_BKR_MEMBER_FAILS:return TIOText(@"backup.reason.memberFails");
+  case TD_BKR_VERIFIED:return TIOText(@"backup.reason.verified");case TD_BKR_RUNNING:return TIOText(@"backup.reason.running");
+  case TD_BKR_STALLED:return TIOText(@"backup.reason.stalled");case TD_BKR_OLDER:return TIOText(@"backup.reason.previous");
+  case TD_BKR_NOT_COMPLETE:return TIOText(@"backup.reason.notComplete");case TD_BKR_NOT_KNOWN:return TIOText(@"backup.reason.notKnown");
+  case TD_BKR_REFUSED:return TIOText(@"backup.reason.refused");
   default:return TIOText(@"backup.reason.unsure");}
 }
-static UIColor *BackupColor(NSDictionary *b){
- unsigned v=[b[@"verdict"]unsignedIntValue];if(!b[@"verdict"])return TIODesignColor(TIODesignColorLabel);
- return v==TD_BACKUP_COMPLETE?TIODesignColor(TIODesignColorStatusOk):v==TD_BACKUP_CANNOT_TELL?TIODesignColor(TIODesignColorStatusWarn):TIODesignColor(TIODesignColorStatusDanger);
+/* Green only where it means "a failed update can be undone": all files compared, or a whole list up to 1.0.6.11, where the copy is
+ * the last confirmed update. Elsewhere a whole list may be an older version's. */
+static UIColor *BackupColor(NSDictionary *b,TIOGlassesSystem system){
+ if(!b[@"verdict"])return TIODesignColor(TIODesignColorLabel);
+ switch([b[@"verdict"]unsignedIntValue]){
+  case TD_BACKUP_COMPLETE:return [b[@"reason"]unsignedIntValue]==TD_BKR_VERIFIED||system==TIOGlassesSystemOld?TIODesignColor(TIODesignColorStatusOk):TIODesignColor(TIODesignColorLabel);
+  case TD_BACKUP_RUNNING:return TIODesignColor(TIODesignColorLabel);
+  case TD_BACKUP_CANNOT_TELL:case TD_BACKUP_OLDER:return TIODesignColor(TIODesignColorStatusWarn);
+  default:return TIODesignColor(TIODesignColorStatusDanger);}
 }
 static NSString *BackupManifest(NSDictionary *b,uint32_t f){
  if(!(f&TD_BK_MANIFEST))return [b[@"manifest_known"]boolValue]?TIOText(@"backup.manifest.absent"):TIOText(@"backup.checkFailed");
@@ -90,9 +107,15 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
  * It stays when the answer gets old, then with its time.
  * Without the bit nothing is shown: older firmware cannot report it, so its absence says nothing. */
 - (BOOL)ownBluetoothFile{return TDSpareBluetoothText(self.runtime.status)!=nil;}
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.statusOnly?7:8)+(self.ownBluetoothFile?1:0):section==TDSectionBackup?TDBackupRowCount:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:3;}
+/* Counting keeps the list, so a row can't change its meaning between its count and its cell when an answer ends in between. */
+- (NSInteger)countBackupRows{
+ NSMutableArray<NSNumber *> *rows=[NSMutableArray new];BOOL copy=TDBackupShowsCopy(self.runtime.status[@"backup"],self.system);
+ for(NSInteger row=0;row<TDBackupRowCount;row++)if(row!=TDBackupRowAdopt||copy)[rows addObject:@(row)];
+ self.backupRows=rows;return rows.count;
+}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.statusOnly?7:8)+(self.ownBluetoothFile?1:0):section==TDSectionBackup?[self countBackupRows]:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:3;}
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section{(void)tableView;section=[self part:section];return @[TIOText(@"tmg4.runtime.status"),TIOText(@"backup.title"),TIOText(@"tmg4.knob.title"),TIOText(@"采集"),TIOText(@"资源与耗时"),TIOText(@"诊断完整性")][section];}
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.statusOnly?TIOText(@"runtime.recorder.footer"):TIOText(@"tmg4.runtime.footer")):section==TDSectionBackup?TIOText(@"backup.footer"):section==TDSectionCalibration?TIOText(@"tmg4.knob.instructions"):nil;}
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.statusOnly?TIOText(@"runtime.recorder.footer"):TIOText(@"tmg4.runtime.footer")):section==TDSectionBackup?([self.runtime.status[@"backup"][@"refresh"]intValue]?TIOText(@"backup.footer.refresh"):TIOText(@"backup.footer")):section==TDSectionCalibration?TIOText(@"tmg4.knob.instructions"):nil;}
 /* Start, Finish and Cancel are capsule buttons: the one that moves the measurement forward is filled,
  * Cancel is soft, and an action that does not apply right now is dimmed and not tappable. */
 - (void)styleKnobAction:(UITableViewCell *)c row:(NSInteger)row status:(NSDictionary *)status calibration:(NSDictionary *)cal{
@@ -128,13 +151,14 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
   else if(p.row==8){c.textLabel.text=TIOText(@"runtime.bluetooth");c.detailTextLabel.text=TDSpareBluetoothText(status);c.detailTextLabel.textColor=TIODesignColor(TIODesignColorStatusWarn);c.accessibilityIdentifier=@"runtime-spare-bluetooth";}
   else{c.textLabel.text=TIOText(@"tmg4.runtime.sync");c.detailTextLabel.text=TIOText(@"tmg4.runtime.syncHint");c.accessibilityIdentifier=@"language-sync";c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);c.accessibilityTraits=UIAccessibilityTraitButton;c.selectionStyle=UITableViewCellSelectionStyleDefault;}
  }else if(p.section==TDSectionBackup){
+  NSInteger row=self.backupRows[p.row].integerValue;TIOGlassesSystem system=self.system;
   NSDictionary *b=status[@"backup"];BOOL word=[b[@"reported"]boolValue];uint32_t f=[b[@"flags"]unsignedIntValue];
   NSString *none=!b[@"verdict"]?TIOText(@"backup.verdict.notChecked"):word&&![b[@"manifest_known"]boolValue]?TIOText(@"backup.checkFailed"):TIOText(@"backup.notReported");
-  if(p.row==TDBackupRowVerdict){c.textLabel.text=TIOText(TDBackupHeadline(b));c.textLabel.textColor=BackupColor(b);c.textLabel.font=TIODesignFont(TIODesignTextStyleHeadline);c.detailTextLabel.text=BackupReason(b);c.accessibilityIdentifier=@"backup-verdict";}
-  else if(p.row==TDBackupRowManifest){c.textLabel.text=TIOText(@"backup.manifest");c.detailTextLabel.text=word?BackupManifest(b,f):none;}
-  else if(p.row==TDBackupRowMembers){c.textLabel.text=TIOText(@"backup.members");c.detailTextLabel.text=word&&(f&TD_BK_ARRAY)?RuntimeFormat(/*i18n:id*/@"backup.members.format",[b[@"members"]unsignedIntValue],[b[@"present"]unsignedIntValue],[b[@"missing"]unsignedIntValue],[b[@"failed"]unsignedIntValue]):none;}
-  else if(p.row==TDBackupRowSize){c.textLabel.text=TIOText(@"backup.size");c.detailTextLabel.text=word&&(f&TD_BK_ARRAY)?Bytes(b[@"bytes"]):none;}
-  else if(p.row==TDBackupRowAdopt){c.textLabel.text=TIOText(@"backup.adopt");c.detailTextLabel.text=!word?none:(f&TD_BK_ADOPTING)?TIOText(@"backup.adopt.running"):(f&TD_BK_ADOPT_OWED)?TIOText(@"backup.adopt.owed"):[b[@"adopt_known"]boolValue]?TIOText(@"backup.adopt.none"):TIOText(@"backup.checkFailed");}
+  if(row==TDBackupRowVerdict){c.textLabel.text=TIOText(TDBackupHeadline(b));c.textLabel.textColor=BackupColor(b,system);c.textLabel.font=TIODesignFont(TIODesignTextStyleHeadline);c.detailTextLabel.text=BackupReason(b,system);c.accessibilityIdentifier=@"backup-verdict";}
+  else if(row==TDBackupRowManifest){c.textLabel.text=TIOText(@"backup.manifest");c.detailTextLabel.text=word?BackupManifest(b,f):none;}
+  else if(row==TDBackupRowMembers){c.textLabel.text=TIOText(@"backup.members");c.detailTextLabel.text=word&&(f&TD_BK_ARRAY)?RuntimeFormat(/*i18n:id*/@"backup.members.format",[b[@"members"]unsignedIntValue],[b[@"present"]unsignedIntValue],[b[@"missing"]unsignedIntValue],[b[@"failed"]unsignedIntValue]):none;}
+  else if(row==TDBackupRowSize){c.textLabel.text=TIOText(@"backup.size");c.detailTextLabel.text=word&&(f&TD_BK_ARRAY)?Bytes(b[@"bytes"]):none;}
+  else if(row==TDBackupRowAdopt){c.textLabel.text=TIOText(@"backup.adopt");c.detailTextLabel.text=!word?none:(f&TD_BK_ADOPTING)?TIOText(@"backup.adopt.running"):(f&TD_BK_ADOPT_OWED)?TIOText(@"backup.adopt.owed"):[b[@"adopt_known"]boolValue]?TIOText(@"backup.adopt.none"):TIOText(@"backup.checkFailed");}
   else{c.textLabel.text=TIOText(@"backup.space");c.detailTextLabel.text=word&&(f&TD_BK_VOLUME)?RuntimeFormat(/*i18n:id*/@"backup.space.format",Bytes(@([b[@"free_kib"]unsignedLongLongValue]*1024)),Bytes(@([b[@"total_kib"]unsignedLongLongValue]*1024))):word?TIOText(@"backup.checkFailed"):none;}
  }else if(p.section==TDSectionCalibration){
   if(p.row==0){c.textLabel.text=TIOText(@"tmg4.knob.state");NSString *state=RuntimeState(status[@"state"]);if(cal[@"state"]&&[@[@"ready",@"querying",@"finished"]containsObject:status[@"state"]]){unsigned value=[cal[@"state"]unsignedIntValue];state=TIOText(value==TK_ACTIVE?@"tmg4.runtime.state.rotating":value==TK_FINISHED?@"tmg4.runtime.state.finished":value==TK_EXPIRED?@"tmg4.runtime.state.expired":value==TK_OVERFLOW?@"tmg4.runtime.state.overflow":@"tmg4.runtime.state.canceled");}c.detailTextLabel.text=cal.count?RuntimeFormat(/*i18n:id*/@"tmg4.knob.progress",state,Value(cal[@"samples"]),Value(cal[@"net"]),Value(cal[@"absolute"])):state;}
