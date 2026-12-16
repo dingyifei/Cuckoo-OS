@@ -84,6 +84,16 @@ class ToolTests(unittest.TestCase):
         with self.assertRaisesRegex(t.ToolError,'different brace depths'):
             self.source('void f(){\n#if FLAG\n}\n#endif\nShow(@"甲");\n')
 
+    def test_extern_c_for_cplusplus_is_read_as_a_pair(self):
+        opens='#ifdef __cplusplus\nextern "C" {\n#endif\n';closes='#ifdef __cplusplus\n}\n#endif\n'
+        body='static NSString *label=@"文件常量";\nvoid f(){ Show(@"本地显示"); }\n'
+        groups=self.source('#ifndef CORE_H\n#define CORE_H\n'+opens+body+closes+'#endif\n'+body,'Core.h')
+        self.assertEqual(['a' in g.reasons for g in groups],[True,False]*2)
+        self.assertEqual(groups[1].kind,'UNWRAPPED')
+        for broken in (opens+body,body+closes,closes+body+opens,opens+opens+body+closes,opens+body+'#ifdef OTHER\n}\n#endif\n',
+                       opens.replace('__cplusplus','OTHER')+body+closes.replace('__cplusplus','OTHER'),'#ifdef __cplusplus\nvoid g(){\n#endif\n'+body+closes):
+            with self.subTest(broken=broken),self.assertRaisesRegex(t.ToolError,'different brace depths'):self.source(broken,'Core.h')
+
     def test_every_comparison_method(self):
         for method in t.COMPARISON_METHODS:
             with self.subTest(method=method):self.assertIn('d', self.source(self.fn('[a '+method+':@"甲"];'))[0].reasons)

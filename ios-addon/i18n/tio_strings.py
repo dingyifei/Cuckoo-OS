@@ -158,6 +158,11 @@ def conditional_brace_depths(source, tokens):
     Each #elif/#else restarts at its matching #if entry depth. Branch exits
     must agree (including the implicit empty branch if there is no #else),
     otherwise file scope cannot safely be inferred and scanning fails closed.
+
+    One exception: a C header opens extern "C" { under #ifdef __cplusplus and
+    closes it under a second one. Neither brace exists in Objective-C, so what
+    stands between them keeps its depth. An opener without its closer, or the
+    other way round, still fails.
     """
     directives=[]
     for match in re.finditer(r'^[ \t]*#[ \t]*(if|ifdef|ifndef|elif|else|endif)\b[^\r\n]*',source,re.M):
@@ -165,18 +170,22 @@ def conditional_brace_depths(source, tokens):
         if any(t.start <= match.start()+len(match[0])-len(match[0].lstrip()) < t.end
                and t.kind in ('comment','objc','cstring','char') for t in tokens):continue
         directives.append((match.start(),match.end(),match[1]))
-    depths={};depth=0;stack=[];di=0
+    depths={};depth=0;stack=[];di=0;extern_c=0
     for token in tokens:
         while di<len(directives) and directives[di][0]<=token.start:
             start,end,command=directives[di];di+=1
-            if command in ('if','ifdef','ifndef'):stack.append([depth,[],False])
+            if command in ('if','ifdef','ifndef'):stack.append([depth,[],False,start,end])
             elif command in ('elif','else'):
                 if not stack:raise ToolError('unmatched #'+command)
                 frame=stack[-1];frame[1].append(depth);depth=frame[0]
                 if command=='else':frame[2]=True
             else:
                 if not stack:raise ToolError('unmatched #endif')
-                entry,exits,has_else=stack.pop();exits.append(depth)
+                entry,exits,has_else,opened,body=stack.pop();exits.append(depth)
+                if len(exits)==1 and re.fullmatch(r'\s*#\s*ifdef\s+__cplusplus\s*',source[opened:body]):
+                    code=re.sub(r'\s','',''.join(t.text for t in tokens if t.kind!='comment' and body<=t.start<start))
+                    if code=='extern"C"{':extern_c+=1;depth=entry;continue
+                    if code=='}' and extern_c:extern_c-=1;depth=entry;continue
                 if not has_else:exits.append(entry)
                 if len(set(exits))!=1:raise ToolError('conditional branches have different brace depths')
                 depth=exits[0]
@@ -184,6 +193,7 @@ def conditional_brace_depths(source, tokens):
         if token.kind not in ('comment','objc','cstring','char'):
             if token.text=='{':depth+=1
             elif token.text=='}':depth-=1
+    if extern_c:raise ToolError('conditional branches have different brace depths: extern "C" is not closed')
     return depths
 
 
