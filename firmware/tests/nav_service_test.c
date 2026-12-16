@@ -126,7 +126,7 @@ bool focus_screen_on(void){return !dark;}
 unsigned tio_lang(void){return 0;}
 /* The other services (music, focus, apps, camera): never visible, never take an event. */
 bool tap_service_visible(void *p){(void)p;return false;}
-bool tu_service_visible(void *p){(void)p;return false;}
+static bool tuner_up;bool tu_service_visible(void *p){(void)p;return tuner_up;}
 static unsigned tuner_keys;static bool tuner_takes;bool tu_service_event(void *e){(void)e;tuner_keys++;return tuner_takes;}
 bool tm_slot_visible(TMMusicSlot *s){(void)s;return false;}
 bool tf_slot_visible(TFSlot *s){(void)s;return false;}
@@ -298,7 +298,10 @@ static void page_comes_back(void){
  begin(217);away(12);h=holds;talking=true;run_check();assert(kept());dnd(true);talking=false;away(30);assert(kept()&&holds==h&&!states_set);
  is_folded=dark=true;away(5);is_folded=false;away(5);assert(kept()&&holds==h&&!states_set);dark=false;away(1);assert(kept());
  dnd(false);away(1);assert(shown());away(12);top=apps[1];run_check();assert(kept());away(3);top=LAUNCHER;away(1);assert(shown());finish();tio_focus_manager=NULL;
- printf("PASS nav_service page: back by itself after another page, the assistant, a fold and the PIN, not after the Back key, not on a dark panel, not under Do Not Disturb, three tries\n");
+ /* The tuner opened while the page is away: the page waits until the tuner is gone, and no try is used up. */
+ begin(218);away(12);h=holds;talking=true;run_check();assert(kept());tuner_up=true;talking=false;away(30);assert(kept()&&holds==h&&!states_set);
+ tuner_up=false;away(1);assert(shown());finish();
+ printf("PASS nav_service page: back by itself after another page, the assistant, a fold and the PIN, not after the Back key, not on a dark panel, not under Do Not Disturb, not over the tuner, three tries\n");
 }
 
 int main(void){
