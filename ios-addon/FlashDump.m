@@ -221,7 +221,9 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 - (void)cancel{if(!self.running)return;[self cancelOnGlasses];[self stop:@"flashDump.problem.stopped"];}
 - (void)switchOn{if(self.running||!_manifest)return;_manifest[@"drops"]=@0;_problem=nil;[self save];[self tell];}
 - (BOOL)deleteDump{
- if(self.running)return NO;for(NSString *name in [self received])[self forget:name];_manifest=nil;_problem=nil;_rate=0;_plan=TIOFlashDumpPlan(NO);NSFileManager *fm=NSFileManager.defaultManager;BOOL ok=![fm fileExistsAtPath:_directory.path]||[fm removeItemAtURL:_directory error:nil];[self tell];return ok;
+ if(self.running)return NO;for(NSString *name in [self received])[self forget:name];_manifest=nil;_problem=nil;_rate=0;_plan=TIOFlashDumpPlan(NO);NSFileManager *fm=NSFileManager.defaultManager;BOOL ok=NO;
+ /* A save that the stop left under way can make its one file while the folder is being removed, which then fails. It makes no folder, so a second try gets it all. */
+ for(int i=0;i<3&&!ok;i++)ok=![fm fileExistsAtPath:_directory.path]||[fm removeItemAtURL:_directory error:nil];[self tell];return ok;
 }
 /* What arrived and is not known to be gone from the receiver's folder, by name; kept in the manifest, so a later launch knows it too. */
 - (NSArray<NSString *> *)received{id a=_manifest[@"received"];return [a isKindOfClass:NSArray.class]?[a copy]:@[];}
