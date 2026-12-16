@@ -1,5 +1,6 @@
 #import "OTAWizardModel.h"
 #import "ExperimentalOTAFlash.h"
+#import "TIOLanguage.h"
 #import <CoreFoundation/CoreFoundation.h>
 #include <assert.h>
 
@@ -209,6 +210,35 @@ static void CheckStops(void) {
     assert([TIOOTAWizardSnapshot(Changed(base, @"flash", @"stops", @"junk"))[@"stop"] integerValue] == TIOOTACheckOK);
 }
 
+// A stop that lasts is named on step 1 with its reason: the app version by its own text, an unrecognised request by its
+// count and the names of its fields. No value of the request gets there, not even when the record carries one.
+static void CheckLastingStops(void) {
+    NSDictionary *base = TIOOTAWizardFixture(@"ready-authorize");
+    NSDictionary *s = TIOOTAWizardSnapshot(base);
+    assert([s[@"lastingStops"] isEqual:@[]] && !TIOOTAWizardLastingStopText(s, @"host") && !TIOOTAWizardLastingStopText(s, @"request"));
+    // A foreign package does not last: opening the download looks again.
+    s = TIOOTAWizardSnapshot(Changed(base, @"flash", @"stops", @[@{@"stop":@"package", @"message":@"m"}]));
+    assert([s[@"lastingStops"] isEqual:@[]]);
+    NSDictionary *unknown = Changed(base, @"flash", @"knownHost", @NO);
+    s = TIOOTAWizardSnapshot(unknown);
+    assert([s[@"lastingStops"] isEqual:(@[@{@"stop":@"host"}])] && [TIOOTAWizardLastingStopText(s, @"host") isEqual:TIOText(@"ota.stop.host")] && !TIOOTAWizardLastingStopText(s, @"request"));
+    NSDictionary *last = @{@"kind":@"unknown", @"route":@"query-b", @"fieldNames":@[@"sn", @"cu", @"sn", @7, @""], @"fields":@[@{@"name":@"sn", @"value":@"SECRET-1"}], @"sn":@"SECRET-2"};
+    NSDictionary *request = Changed(Changed(unknown, @"feed", @"foreignRequests", @3), @"feed", @"lastForeignRequest", last);
+    s = TIOOTAWizardSnapshot(request);
+    assert([s[@"lastingStops"] isEqual:(@[@{@"stop":@"host"}, @{@"stop":@"request", @"count":@3, @"fieldNames":@[@"sn", @"cu", @"sn"]}])]);
+    NSString *text = TIOOTAWizardLastingStopText(s, @"request");
+    NSString *reason = [NSString stringWithFormat:TIOText(@"ota.stop.request"), 3UL], *fields = [NSString stringWithFormat:TIOText(@"ota.stop.request.fields"), @"sn, cu, sn"];
+    assert([text hasPrefix:reason] && [text hasSuffix:fields]);
+    assert(![s.description containsString:@"SECRET"] && ![text containsString:@"SECRET"]);
+    for (id junk in @[@"sn=SECRET-3", @{}, @{@"fieldNames":@"sn=SECRET-3"}, @{@"fieldNames":@[]}]) {
+        s = TIOOTAWizardSnapshot(Changed(request, @"feed", @"lastForeignRequest", junk));
+        text = TIOOTAWizardLastingStopText(s, @"request");
+        assert([text hasSuffix:TIOText(@"ota.stop.request.noFields")] && ![text containsString:@"SECRET"] && ![s.description containsString:@"SECRET"]);
+    }
+    for (NSInteger stage = 0; stage <= 3; stage++)
+        assert([TIOOTAWizardSnapshot(Changed(request, @"flash", @"stage", @(stage)))[@"lastingStops"] count] == (NSUInteger)(stage == 1 || stage == 2 ? 0 : 2));
+}
+
 // "Start recording at launch": shown only when the inputs have it (a wire-log build), asks for the user while it is off,
 // and changes no step or button either way.
 static void CheckRecordAtLaunch(void) {
@@ -228,6 +258,7 @@ static void CheckRecordAtLaunch(void) {
 int main(void) {
     @autoreleasepool {
         CheckStops();
+        CheckLastingStops();
         CheckRecordAtLaunch();
         CheckFixtures();
         CheckFullHost();

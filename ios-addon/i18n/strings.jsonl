@@ -2859,3 +2859,8 @@
 {"key":"ota.stop.tooMany","en":"more than 64 entries","zh":"超过 64 项"}
 {"key":"ota.record.on","en":"On","zh":"已开启","if":"TIO_WIRE_LOG"}
 {"key":"ota.record.off","en":"Off. If RayNeo closes during the install, recording doesn't start again by itself.","zh":"已关闭。如果安装过程中 RayNeo 被关闭，记录不会自动重新开始。","if":"TIO_WIRE_LOG"}
+{"key":"ota.stop.title","en":"Firmware install is off","zh":"固件安装已关闭"}
+{"key":"ota.stop.host.title","en":"Unknown RayNeo AI version","zh":"未知的 RayNeo AI 版本"}
+{"key":"ota.stop.request.title","en":"Unknown update request","zh":"未知的升级请求"}
+{"key":"ota.stop.request.fields","en":"Fields in the last one: %@.","zh":"最近一次请求的字段：%@。"}
+{"key":"ota.stop.request.noFields","en":"The last one had no fields that could be read.","zh":"最近一次请求中没有可读取的字段。"}

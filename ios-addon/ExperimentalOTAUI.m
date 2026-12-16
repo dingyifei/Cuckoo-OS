@@ -414,11 +414,15 @@ static NSString *InfoBody(void) {
 
 - (BOOL)listsChecks { return self.step==1 && [self.snapshot[@"phase"] integerValue]!=TIOOTAPhaseUnavailable; }
 
-// Step 1 lists only what needs the user: the checks Continue waits for that have not passed (titled Checking while they
+// Step 1 lists first a stop that lasts for the whole launch, with its reason: nothing on the page can clear it, so it has no
+// Fix. Then only what needs the user: the checks Continue waits for that have not passed (titled Checking while they
 // are all still running), then the version read while Install still waits for it, then in a wire-log build "Start recording
 // at launch" while it is off. The passed checks fold into one row.
 - (NSArray<NSDictionary *> *)checkSectionsFor:(NSDictionary *)s {
     NSMutableArray *sections=[NSMutableArray arrayWithObject:@{@"title":TIOText(@"ota.package.pick"),@"rows":@[@"picker"],@"footer":[SelectedPackage()[@"kind"] isEqual:@"STOCK"]?TIOText(@"ota.package.stockNote"):@""}];
+    NSMutableArray *lasting=[NSMutableArray array];
+    for (NSDictionary *stop in s[@"lastingStops"]) [lasting addObject:[@"stop." stringByAppendingString:stop[@"stop"]]];
+    if (lasting.count) [sections addObject:@{@"title":TIOText(@"ota.stop.title"),@"rows":lasting}];
     NSMutableArray *open=[NSMutableArray array],*passed=[NSMutableArray array];BOOL needs=NO;
     for (NSString *key in ContinueChecks()) {
         TIOOTACheck state=[s[key] integerValue];
@@ -466,7 +470,8 @@ static NSString *InfoBody(void) {
 // Step 1's card: the version on the glasses and the one this app installs, over one summary pill. The pill reads the
 // Continue button's own state (updateButtons sets it first), so it never says something needs the user beside an enabled
 // Continue, nor that all is ready beside a disabled one; a disabled Continue with nothing to fix says checking, or the
-// install's stage, with the failure in full after a stopped install.
+// install's stage, with the failure in full after a stopped install. A stop that lasts comes before both: no fix and no
+// waiting turns Continue on.
 - (void)updateCard {
     NSDictionary *s=self.snapshot;
     BOOL unavailable=[s[@"phase"] integerValue]==TIOOTAPhaseUnavailable,show=[self listsChecks];
@@ -474,6 +479,7 @@ static NSString *InfoBody(void) {
     TIODesignStatus tone=TIODesignStatusNeutral;
     NSString *word=TIOText(@"ota.state.pending"),*tag=@"checking",*failure=@"";
     if (self.primary.enabled) {tone=TIODesignStatusOk;word=TIOText(@"ota.summary.ready");tag=@"ready";}
+    else if ([s[@"lastingStops"] count]) {tone=TIODesignStatusDanger;word=TIOText(@"ota.stop.title");tag=@"stop";}
     else if (need) {tone=TIODesignStatusWarn;word=need==1?TIOText(@"ota.summary.one"):TIOFormat(@"ota.summary.many",(long)need);tag=@"needs";}
     else if (stage>=1) {
         word=TIOText(TIOOTAWizardHubStatusKey(s));tag=stage==3?@"stopped":@"stage";
@@ -597,7 +603,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
         if (stage==1) secondaryTitle=TIOText(@"ota.install.revoke");
     }
     // "Fix the items above" only while step 1 lists something for the user to fix; otherwise the card says why.
-    BOOL showReason=self.step==1 && !primaryEnabled && [self needCount]>0;
+    BOOL showReason=self.step==1 && !primaryEnabled && [self needCount]>0 && ![s[@"lastingStops"] count];
     self.reason.hidden=!showReason;
     self.reason.text=showReason?TIOText(@"ota.continue.why"):nil;
     [self.primary setTitle:primaryTitle forState:UIControlStateNormal];
@@ -735,6 +741,12 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             return;
         }
 #endif
+        if ([key hasPrefix:@"stop."]) {
+            NSString *kind=[key substringFromIndex:5];
+            cell.accessibilityIdentifier=[@"ota-stop-" stringByAppendingString:kind];
+            [self finishCell:cell title:TIOText([kind isEqual:@"host"]?@"ota.stop.host.title":@"ota.stop.request.title") detail:TIOOTAWizardLastingStopText(s,kind) state:TIOOTACheckFail];
+            return;
+        }
         // Each check with its full status and its one action, wherever it is listed.
         if ([key isEqual:@"package"]) {
             title=TIOFormat(@"ota.check.package",FirmwareName());

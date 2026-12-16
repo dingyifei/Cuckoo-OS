@@ -1,5 +1,6 @@
 #import "OTAWizardModel.h"
 #import "ExperimentalOTAFlash.h"
+#import "TIOLanguage.h"
 #import <CoreFoundation/CoreFoundation.h>
 
 static BOOL IsAutoUpdateKey(id key) {
@@ -72,6 +73,19 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     if (unknownHost) [stopKinds addObject:@"host"];
     if (foreignRequest) [stopKinds addObject:@"request"];
     for (id s in stops) if ([s isKindOfClass:NSDictionary.class] && [s[@"stop"] isKindOfClass:NSString.class] && ![stopKinds containsObject:s[@"stop"]]) [stopKinds addObject:s[@"stop"]];
+    // What step 1 says about a stop that lasts. Not while an install is authorized or running: its rows then tell the state.
+    NSMutableArray<NSDictionary *> *lastingStops = [NSMutableArray array];
+    if (stage != 1 && stage != 2) {
+        if (unknownHost) [lastingStops addObject:@{@"stop":@"host"}];
+        if (foreignRequest) {
+            // Only the fields' names leave the feed's record of the request, as written (a field named twice stands twice:
+            // that alone makes a request unrecognised), at most 32; nothing else of it is read.
+            id names = Dictionary(feed[@"lastForeignRequest"])[@"fieldNames"]; NSMutableArray<NSString *> *fieldNames = [NSMutableArray array];
+            for (id n in [names isKindOfClass:NSArray.class] ? names : @[])
+                if ([n isKindOfClass:NSString.class] && [n length] && fieldNames.count < 32) [fieldNames addObject:n];
+            [lastingStops addObject:@{@"stop":@"request", @"count":feed[@"foreignRequests"], @"fieldNames":fieldNames}];
+        }
+    }
     id firstMessage = [stops.firstObject isKindOfClass:NSDictionary.class] ? stops.firstObject[@"message"] : nil;
 
     BOOL canDownload = package == TIOOTACheckOK && downloadSource == TIOOTACheckOK &&
@@ -95,7 +109,7 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         @"failure": [flash[@"failure"] isKindOfClass:NSString.class] ? flash[@"failure"] : @"",
         @"canDownload": @(canDownload), @"canContinueFromCheck": @(canContinue),
         @"canAuthorize": @(canAuthorize), @"suggestedStep": @(suggestedStep),
-        @"stop": @(stop), @"stopKinds": stopKinds, @"stopMessage": [firstMessage isKindOfClass:NSString.class] ? firstMessage : @""
+        @"stop": @(stop), @"stopKinds": stopKinds, @"lastingStops": lastingStops, @"stopMessage": [firstMessage isKindOfClass:NSString.class] ? firstMessage : @""
     } mutableCopy];
     // Whether the recorder starts again by itself when RayNeo AI is closed during an install. Anything but a plain YES is off.
     id atLaunch = source[@"recordAtLaunch"];
@@ -105,6 +119,18 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         snapshot[@"recordAtLaunchListed"] = @(!on);
     }
     return snapshot;
+}
+
+NSString *TIOOTAWizardLastingStopText(NSDictionary *snapshot, NSString *kind) {
+    for (NSDictionary *s in snapshot[@"lastingStops"]) {
+        if (![s[@"stop"] isEqual:kind]) continue;
+        if ([kind isEqual:@"host"]) return TIOText(@"ota.stop.host");
+        NSArray *names = s[@"fieldNames"];
+        NSString *reason = [NSString stringWithFormat:TIOText(@"ota.stop.request"), (unsigned long)[s[@"count"] unsignedIntegerValue]];
+        NSString *fields = names.count ? [NSString stringWithFormat:TIOText(@"ota.stop.request.fields"), [names componentsJoinedByString:@", "]] : TIOText(@"ota.stop.request.noFields");
+        return [NSString stringWithFormat:@"%@\n%@", reason, fields];
+    }
+    return nil;
 }
 
 NSString *TIOOTAWizardHubStatusKey(NSDictionary *snapshot) {

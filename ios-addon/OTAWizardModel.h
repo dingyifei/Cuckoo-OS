@@ -26,10 +26,15 @@ FOUNDATION_EXPORT NSUInteger TIOOTAAutoUpdateKeyCount(NSDictionary *prefs);
 FOUNDATION_EXPORT BOOL TIOOTAAutoUpdateFixable(NSDictionary *prefs);
 // The snapshot also carries stop (TIOOTACheckFail while a C40 stop stands), stopKinds (host, request, package) and
 // stopMessage (the last check's first message); an unknown host or an unrecognised request blocks every step.
+// lastingStops lists, for step 1, the stops that last for the whole launch, as {stop:"host"} and {stop:"request", count,
+// fieldNames}: of an unrecognised request the names of its fields only, never a value. It is empty while an install is
+// authorized or running.
 // recordAtLaunch is there only when the inputs have it (wire-log builds): OK while "Start recording at launch" is on, else
 // TIOOTACheckAction. It is shown and never holds a step. recordAtLaunchListed says where step 1 lists it: on its own (YES)
 // or with the passed checks.
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs);
+// The reason step 1 shows for one of lastingStops ("host" or "request"); nil when that stop does not stand.
+FOUNDATION_EXPORT NSString *TIOOTAWizardLastingStopText(NSDictionary *snapshot, NSString *kind);
 FOUNDATION_EXPORT NSString *TIOOTAWizardHubStatusKey(NSDictionary *snapshot);
 // Step 2 (download) buttons for a snapshot: primary/secondary are string keys (secondary absent when hidden),
 // primaryAction is "continue", "open" or "leave", secondaryAction is "stop" or "continue".
