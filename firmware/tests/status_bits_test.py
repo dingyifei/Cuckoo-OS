@@ -80,7 +80,7 @@ def check_refusals(bits, text):
     refused('a second name for a listed bit', check_side, 'test', bits, text + '\n#define TD_CAP_OTHER (1u<<%d)\n' % last['bit'])
     refused('a listed bit at another place', check_side, 'test', bits, text.replace('(1u<<%d)' % last['bit'], '(1u<<%d)' % (last['bit'] + 1)))
     refused('a listed name without a define', check_side, 'test', bits[:-1] + [dict(last, define='TD_CAP_OTHER')], text)
-    refused('a define in another form', check_side, 'test', bits, text + '\n#define TD_CAP_OTHER (1<<19)\n')
+    refused('a define in another form', check_side, 'test', bits, text + '\n#define TD_CAP_OTHER (1<<20)\n')
 
 
 def main():

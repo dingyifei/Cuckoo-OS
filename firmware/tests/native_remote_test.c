@@ -280,6 +280,29 @@ int main(void){
  /* Stock Navigation: the input gate admits the remote's knob and crown, while the settings, diagnostics and knob-lease gate stays shut there
   * (owner decision O2 (a)). An OTA in progress shuts both, inside stock Navigation too. */
  expected_knob=TK_ABSENT;
+ /* The fast-turn level (common-v1/knob_fast.h): stored beside D, kept with it in the lock's slot, set and read by a phone that uses the
+  * newer peer byte, and off while a remote step is on its way. */
+ {reset();assert(tio_knob_fast(now_ms)==TKF_LEVEL_DEFAULT&&!find()&&allocations==0&&writes==0);
+  {TDSample st={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=1,.sequence=1};tgr_runtime_snapshot(&st);assert(st.caps&TD_CAP_KNOB_FAST);}   /* the phone asks only when the glasses say so */
+  reset();TMLStored stored=tml_load(&tml_io);assert(tml_store_knob(&tml_io,&stored,3,450,TML_FAST_STRONG+1));
+  before=reads;assert(tio_knob_fast(now_ms)==TKF_STRONG&&reads>before);before=reads;
+  assert(tio_knob_fast(now_ms)==TKF_STRONG&&tio_knob_detent()==450&&tgr_knob_held(now_ms)==450&&reads==before&&!find()&&allocations==0);
+  uint8_t rep[32];assert(layout_request((TMLCommand){.op=TML_QUERY,.request=60,.client=9},rep)&&rep[27]==0);                  /* an older phone's reply keeps its bytes */
+  assert(layout_request((TMLCommand){.op=TML_QUERY,.request=61,.client=9,.caps=TML_PEER_FAST},rep)&&rep[7]==TML_OK&&rep[27]==TML_FAST_STRONG+1);
+  assert(layout_request((TMLCommand){.op=TML_SET,.request=62,.client=9,.token=77,.generation=u32(rep+16),.rows=3,.caps=TML_PEER_FAST,.fast=TML_FAST_OFF+1},rep)&&rep[7]==TML_OK&&rep[27]==TML_FAST_OFF+1);
+  assert(!find()->settings_loaded&&tio_knob_fast(now_ms)==TKF_OFF&&tio_knob_detent()==450);
+  assert(fm_menu_rows()==3&&layout_request((TMLCommand){.op=TML_QUERY,.request=63,.client=9,.caps=TML_PEER_FAST},rep));
+  assert(layout_request((TMLCommand){.op=TML_SET,.request=64,.client=9,.token=77,.generation=u32(rep+16),.rows=3,.caps=TML_PEER_FAST,.fast=TML_FAST_NORMAL+1},rep)&&rep[27]==TML_FAST_NORMAL+1);
+  before=reads;assert(tio_knob_fast(now_ms)==TKF_NORMAL&&reads==before);                                                      /* loaded: from the control state */
+  assert(inject(TGR_NEXT)==TGR_OK&&tio_knob_fast(now_ms)==TKF_OFF&&tio_knob_fast(now_ms+REMOTE_STEP_MS-1)==TKF_OFF&&tio_knob_fast(now_ms+REMOTE_STEP_MS)==TKF_NORMAL&&tio_knob_fast(now_ms)==TKF_NORMAL);
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+  /* the app list's counts: a fast turn gets extra counts once the list has moved TKF_EXACT tiles, a short list and a list without a control state never */
+  {int32_t more=0;for(int k=0;k<24;k++){now_ms+=16;const int32_t m=tio_knob_counts(90,5+(k<12?k/3:TKF_EXACT),20,now_ms);if(k<12)assert(!m);more+=m;}assert(more>=90*8&&more<=90*12);
+   now_ms+=16;assert(tio_knob_counts(-90,5+TKF_EXACT,20,now_ms)==0);
+   for(int k=0;k<24;k++){now_ms+=16;assert(!tio_knob_counts(90,2+(k<12?k/3:TKF_EXACT),TKF_LONG-1,now_ms));}
+   reset();for(int k=0;k<24;k++){now_ms+=16;assert(!tio_knob_counts(90,5+(k<12?k/3:TKF_EXACT),20,now_ms));}assert(!find()&&allocations==0);}
+#endif
+ }
  {reset();top_app="com.rayneo.liteos.navigation";assert(!tgr_runtime_allowed());
   assert(remote_request((TGRCommand){.op=TGR_HELLO,.request=1,.client=5})==TGR_OK&&find());
   unsigned seen=raw_callbacks;assert(remote_request((TGRCommand){.op=TGR_NEXT,.request=2,.session=77,.sequence=1,.tick=now_ms,.client=5})==TGR_OK&&raw_callbacks==seen+1&&(last_raw==600||last_raw==-600)&&last_sim==1);

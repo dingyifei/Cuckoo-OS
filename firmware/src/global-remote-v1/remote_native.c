@@ -6,6 +6,7 @@
 #include "remote.h"
 #include "language_state.h"
 #include "../common-v1/knob_detent.h"
+#include "../common-v1/knob_fast.h"
 #include "../diagnostics-v1/runtime_native.h"
 extern void fm_language_changed(void),fm_sync(void *);
 #include "../menu-grid-v2/menu_config.c"
@@ -52,8 +53,10 @@ extern bool tgr_intercept(void *);
 extern unsigned tgr_group_send(void *,uint32_t);
 extern void tgr_raw_wheel(const void *),tgr_sim_wheel(int);
 typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguageState language;TTState tiles;TTVisible active;void *menu_app;bool settings_loaded,pending,applying;TKState knob;unsigned synthetic_depth;
+ uint32_t remote_ms;bool remote_step;   /* when the phone remote last turned the knob (tio_knob_fast) */
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
  bool failed,held;   /* held: a rebuild of stock's waits for the open module page (fm_tiles_hold) */
+ TKFast fast;   /* the app list's knob turn (tio_knob_counts) */
 #endif
 #if TIO_BOARD_STORE
  TBCfgBlock *board;   /* stage 4a: the stored record's block (heap, made once, never freed); NULL until the board or its family needs it */
@@ -116,15 +119,36 @@ static Control *find(void){
  * without an I/O error is kept in the lock's heap state (lock_knob_detent_slot) until the next write through tml_io (menu_files.inc), so
  * the held knob path (tgr_knob_held) no longer reads the files on every read. A load with a read error is not kept and is read again
  * next time, as before; with no lock state (slot NULL) every read loads, as before. */
-static unsigned detent_of(Control *c){
+/* The kept word is the D in its low KNOB_D_BITS bits and the fast-turn level above them, as 1 + the level (0 reads as the default). */
+enum {KNOB_D_BITS=12};
+_Static_assert(TML_DETENT_MAX<(1<<KNOB_D_BITS)&&(TML_FAST_LEVELS<<KNOB_D_BITS)<=UINT16_MAX,"D and the level fit the kept word");
+_Static_assert((int)TML_FAST_LEVELS==(int)TKF_LEVELS&&(int)TML_FAST_DEFAULT==(int)TKF_LEVEL_DEFAULT,"the record and the rule share the levels");
+static unsigned knob_word(Control *c){
  TMLStored stored;uint16_t *kept=NULL;
  if(c&&c->settings_loaded)stored=c->menu.stored;
  else{kept=lock_knob_detent_slot();if(kept&&*kept)return *kept;stored=tml_load(&tml_io);}
  unsigned d=tml_detent(&stored);d=tml_detent_valid(d)?d:TML_DETENT_DEFAULT;
- if(kept&&stored.readable)*kept=(uint16_t)d;   /* 300..600: never 0 */
- return d;
+ const unsigned word=d|(tml_fast(&stored)+1u)<<KNOB_D_BITS;
+ if(kept&&stored.readable)*kept=(uint16_t)word;   /* D is 300..600: never 0 */
+ return word;
 }
+static unsigned detent_of(Control *c){return knob_word(c)&((1u<<KNOB_D_BITS)-1u);}
 unsigned tio_knob_detent(void){return detent_of(find());}
+/* The fast-turn level (knob_fast.h) for a knob event at `now`: the stored setting, and TKF_OFF while a step of the phone remote is on its
+ * way to the page, because the remote sends whole steps and each must stay one item. No control state is created and nothing is written. */
+#define REMOTE_STEP_MS 150u   /* the LVGL half of a remote step comes with a later knob poll */
+static unsigned fast_of(Control *c,uint32_t now){
+ if(c&&c->remote_step){if((uint32_t)(now-c->remote_ms)<REMOTE_STEP_MS)return TKF_OFF;c->remote_step=false;}
+ const unsigned level=knob_word(c)>>KNOB_D_BITS;return level?level-1u:TKF_LEVEL_DEFAULT;
+}
+unsigned tio_knob_fast(uint32_t now){return fast_of(find(),now);}
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+/* Raw counts over the app list (menu10.c m8_hook_knob): the extra counts for a fast turn, 0 without a control state. The turn's state is
+ * here and not in the grid's controller because the list also runs without the grid. */
+int32_t tio_knob_counts(int32_t delta,int index,int count,uint32_t now){
+ Control *c=find();return c?tkf_counts(&c->fast,delta,now,count<TKF_LONG?TKF_OFF:fast_of(c,now),index,count):0;
+}
+#endif
 /* TMG23 card hold (lock-v1 wheel_read_held, its only caller), LVGL thread, called on each held wheel read that read at least
  * one knob sample. The hold withholds the knob's raw counts from m8_hook_wheel, so a phone-started calibration session would
  * end FINISHED with a short count: an ACTIVE session is cancelled here instead (the phone reports "canceled", as for an
@@ -248,6 +272,7 @@ static unsigned inject(unsigned op){
    * the predicate reads G (tb_guard_on), which is safe only on the LVGL thread (tb_guard.c's store order); this file's
    * "UI thread" rule is checked first (lock_on_ui_thread: the held wheel read's task id), and off that thread, or before a
    * held read recorded it, the card counts as not up: the raw sample goes out, as on TMG22, and G is not read. */
+  if(c){c->remote_ms=stream_tick();c->remote_step=true;}
   native_report_activity();if(c)c->synthetic_depth++;if(!(lock_on_ui_thread()&&tio_card_up(d)))tgr_raw_wheel(&raw);tgr_sim_wheel(step);if(c)c->synthetic_depth--;return TGR_OK;
  }
  void *d=tio_indev_of_type(2),*group=d?tgr_indev_group(d):NULL;if(!group)return TGR_UNAVAILABLE;

@@ -109,7 +109,7 @@ typedef struct {
  int ui_tid;          /* TMG24 F6: the task id of the held wheel read, which LVGL's indev timer runs (the LVGL thread); 0 until
                          the first held read. lock_on_ui_thread compares the remote's inject with it before the card predicate,
                          so G (tb_guard_on) is never read off the LVGL thread there (tb_guard.c's store order needs that) */
- uint16_t knob_d;     /* TMG24: the knob detent D kept by global-remote-v1/remote_native.c detent_of before the menu loaded the
+ uint16_t knob_d;     /* TMG24: the knob detent D (and above its 12 bits the fast-turn level) kept by global-remote-v1/remote_native.c detent_of before the menu loaded the
                          settings (the first readable load), 0 = none; dropped by every menu file write (menu_files.inc). UI thread
                          only, zeroed at boot with the rest, never touched by the lock */
  void *media;         /* TMG24 music from any app (media-v1/media_native.h): its heap block, allocated at lock_boot next to

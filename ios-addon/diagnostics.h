@@ -48,13 +48,15 @@
 #define TD_CAP_FLASH_DUMP (1u<<16)
 /* The recovery backup status word (backup_probe.c): the glasses fill it on an explicit status query. */
 #define TD_CAP_BACKUP_STATUS (1u<<17)
-/* What a TMG26 glasses status says it can do; the state bits come on top of it. */
-#define TD_CAPS_SENT (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS)
+/* Fast knob turns in long lists have a setting (menu_config.h TML_PEER_FAST). */
+#define TD_CAP_KNOB_FAST (1u<<19)
+/* What this glasses status says it can do; the state bits come on top of it. */
+#define TD_CAPS_SENT (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS|TD_CAP_KNOB_FAST)
 /* A state, not a capability: this start runs on the controller file embedded in the AP, because stock could not use
  * /mnt/nand_resource/bt_controller.bin (btc-fallback-v1). Clear on every healthy start. */
 #define TD_STATE_OWN_BTC (1u<<18)
 /* What a TMG6-build status may carry: the one mask of the codec, so a new bit is added here and in the list only. */
-#define TD_BITS_KNOWN (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS|TD_STATE_OWN_BTC)
+#define TD_BITS_KNOWN (TD_CAPS_SENT|TD_STATE_OWN_BTC)
 enum {TD_SAMPLE=0,TD_STATUS=1,TD_CALIBRATION=2};
 enum {TD_EXT_NAND=1,TD_EXT_TILES=2,TD_EXT_LANGUAGE=4,TD_EXT_CALIBRATION=8,TD_EXT_BACKUP=16};
 /* Backup status word flags. Each says what the glasses saw on /mnt/nand_ota (and two files of /mnt/nand_data/ota), read only. */

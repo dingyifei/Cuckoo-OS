@@ -24,7 +24,7 @@ int main(void){
  memcpy(word,caps_only,sizeof word);put(word+164,16);put(word+232,0x4f);word[236]=16;word[237]=7;word[238]=7;put(word+240,13115972u);
  word[244]=0x00;word[245]=0x16;word[246]=0x00;word[247]=0x48;word[248]=42;crc(word);
 #if EXPECT_BACKUP
- CHECK(TD_CAP_BACKUP_STATUS==BIT17&&TD_CAPS_SENT==(TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|BIT17)&&TD_EXT_BACKUP==16);
+ CHECK(TD_CAP_BACKUP_STATUS==BIT17&&(TD_CAPS_SENT&(BIT17|TD_CAP_FLASH_DUMP))==(BIT17|TD_CAP_FLASH_DUMP)&&TD_EXT_BACKUP==16);
  CHECK(td_decode(caps_only,sizeof caps_only,&got)&&got.caps==(TD_CAPS_TMG24|BIT17)&&!got.extension_valid);
  CHECK(td_decode(word,sizeof word,&got)&&(got.extension_valid&TD_EXT_BACKUP)&&got.backup.items==16&&got.backup.members==7&&got.backup.present==7&&got.backup.bytes==13115972u&&got.backup.free_kib==0x1600&&got.backup.total_kib==0x4800&&got.backup.ms==42);
  TDSample mine;memset(&mine,0,sizeof mine);mine=got;uint8_t again[TD_WIRE_BYTES];CHECK(td_encode(&mine,again,sizeof again)&&!memcmp(again,word,sizeof word));
