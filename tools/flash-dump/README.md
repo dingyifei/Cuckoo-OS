@@ -11,9 +11,9 @@ Offline, Python 3 standard library only. They read the folder that the phone's D
 | COMPLETE | 0 | the manifest lists `nuttx_ota.bin` and the ZIP's members, and every member has the ZIP's bytes |
 | INCOMPLETE | 1 | part of a backup, a damaged one, or a whole backup of another package (it says which) |
 | ABSENT | 2 | the partition is readable and holds no backup |
-| READ ERROR | 3 | the copy does not show it: a missing or changed part, a file system that does not check out, or an unreadable page where it matters. That includes every page of a folder's metadata blocks, used or not: an unreadable one can hide a newer state |
+| READ ERROR | 3 | the copy does not show it: a missing or changed part, a file system that does not check out, parts of different firmware, or an unreadable page where it matters. That includes every page of a folder's metadata blocks, used or not: an unreadable one can hide a newer state |
 
-Give the ZIP that was flashed last: the glasses keep the package of the last finished update. The tool also checks every listed file against the backup's own manifest (size and MD5). To learn which firmware a backup holds, give more ZIPs with further `--zip` arguments; the result is for the first one. COMPLETE says that the files are right. It does not show that the glasses can restore from them.
+Give the ZIP that was flashed last: the glasses keep the package of the last finished update. The output starts with the firmware the glasses reported and the times of the oldest and the newest part; hours between them are normal. If the file list and the parts of region 6 are of different firmware, the result is READ ERROR. A manifest from an older phone build has no firmware, and the output says so. The tool also checks every listed file against the backup's own manifest (size and MD5). To learn which firmware a backup holds, give more ZIPs with further `--zip` arguments; the result is for the first one. COMPLETE says that the files are right. It does not show that the glasses can restore from them.
 
 Two rules for reading a result:
 

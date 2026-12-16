@@ -2,18 +2,20 @@
 
   python3 -I tools/flash-dump/check_backup.py <folder from the phone's Flash copy page> --zip <the firmware ZIP last flashed>
 
-Reads region 6 of the dump (the nand_ota partition, littlefs), finds OtaFileInfo.json and compares every member the glasses
+Prints the glasses' firmware and when the oldest and the newest part were read. Reads region 6 of the dump (the nand_ota partition, littlefs), finds OtaFileInfo.json and compares every member the glasses
 keep there (BurnMode 1 and 2) with the ZIP by SHA-256. One of four results, also as the exit code:
   0 COMPLETE    the manifest is there, lists nuttx_ota.bin and the ZIP's members, and every member has the ZIP's bytes
   1 INCOMPLETE  something of a backup is there, but not all of it, or not this ZIP's bytes
   2 ABSENT      the partition is readable and holds no backup (or was never written)
-  3 READ ERROR  the dump does not show it: region 6 is missing or damaged, or an unreadable page lies where it matters
+  3 READ ERROR  the dump does not show it: region 6 is missing or damaged, an unreadable page lies where it matters, or
+                the file list and the parts of region 6 are of different firmware
 (4: wrong arguments.) COMPLETE says that the files are right. It does not say that the glasses can restore from them."""
 from pathlib import Path
 import argparse
 import hashlib
 import json
 import sys
+import time
 import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from littlefs_read import Image, LittlefsError
@@ -29,6 +31,26 @@ def kept(manifest):
     if not isinstance(rows, list) or not all(isinstance(r, dict) and isinstance(r.get('Name'), str) for r in rows):
         raise ValueError('not a list of members')
     return {r['Name']: r for r in rows if r.get('BurnMode') in (1, 2)}
+
+
+def about(folder):
+    """(lines on the firmware and the times of the parts, why the dump cannot be judged or None)"""
+    try:
+        record = json.loads((Path(folder) / 'manifest.json').read_text())
+        rows = [r for r in record['segments'].values() if r.get('state') == 'ok']
+        times = sorted(r['at'] for r in rows if isinstance(r.get('at'), (int, float)))
+        build, parts = record.get('build'), {r.get('build') for r in rows if r.get('region') in (0, REGION)}
+    except (OSError, ValueError, KeyError, AttributeError, TypeError):
+        return [], None                                              # load() says what is wrong
+    when = lambda t: time.strftime('%Y-%m-%d %H:%M:%S %z', time.localtime(t))
+    lines = ['firmware: %s, build %s' % (record.get('firmware') or 'no label', build) if build else
+             'firmware: the manifest does not say (made by an older phone build): whether all parts are of one firmware is not known',
+             'parts read: %s' % ('oldest %s, newest %s' % (when(times[0]), when(times[-1])) if times else 'the manifest has no times')]
+    if record.get('outdated'):
+        lines.append('the phone found later that the glasses\' backup had changed: this copy shows an older state')
+    if len(parts | ({build} if parts else set())) > 1:
+        return lines, 'the file list and the parts of region 6 are of different firmware: %s' % ', '.join(sorted(str(p or 'not known') for p in parts | {build}))
+    return lines, None
 
 
 def load(folder):
@@ -148,6 +170,9 @@ def main(argv=None):
     except SystemExit as e:
         return 4 if e.code else 0
     got, results = load(a.dump), []
+    lines, mixed = about(a.dump)
+    print('\n'.join(lines))
+    got = mixed or got
     for path in a.zip:
         with zipfile.ZipFile(path) as z:
             package = {n: z.read(n) for n in z.namelist()}

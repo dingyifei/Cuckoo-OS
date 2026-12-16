@@ -200,6 +200,8 @@
 {"key":"crashRecord.state.receiving","en":"Receiving…","zh":"正在接收…"}
 {"key":"crashRecord.state.unreadable","en":"Unreadable","zh":"无法读取"}
 {"key":"crashRecord.status","en":"Status","zh":"状态"}
+{"key":"flashDump.again","en":"Delete copy and start again","zh":"删除副本并重新开始"}
+{"key":"flashDump.again.title","en":"Delete the copy and start again?","zh":"删除副本并重新开始？"}
 {"key":"flashDump.backup","en":"Recovery backup","zh":"恢复备份"}
 {"key":"flashDump.backup.check","en":"Compare it with your firmware ZIP on the computer (tools/flash-dump).","zh":"请在电脑上与固件 ZIP 比对（tools/flash-dump）。"}
 {"key":"flashDump.backup.notRead","en":"Not read yet","zh":"尚未读取"}
@@ -234,6 +236,7 @@
 {"key":"flashDump.problem.blocked","en":"The glasses are not paired, or an update is running.","zh":"眼镜未配对，或正在更新。"}
 {"key":"flashDump.problem.busy","en":"The glasses are still busy with the last part. Try again in a minute.","zh":"眼镜仍在处理上一段，请一分钟后再试。"}
 {"key":"flashDump.problem.caps","en":"Needs newer glasses firmware","zh":"需要更新的眼镜固件"}
+{"key":"flashDump.problem.changed","en":"The glasses changed since this copy was started: they have other firmware or another recovery backup. A new copy is needed.","zh":"这份副本开始后，眼镜已发生变化：固件或恢复备份与之前不同。需要重新复制。"}
 {"key":"flashDump.problem.dropped","en":"The glasses disconnected. Check that they work normally before you go on.","zh":"眼镜已断开。继续之前请确认眼镜工作正常。"}
 {"key":"flashDump.problem.dropped2","en":"The glasses disconnected twice in a row. The copy is switched off.","zh":"眼镜连续断开两次，已关闭复制。"}
 {"key":"flashDump.problem.early","en":"The glasses started less than five minutes ago. Try again later.","zh":"眼镜启动不到五分钟，请稍后再试。"}
@@ -274,6 +277,7 @@
 {"key":"flashDump.state.finished","en":"Complete","zh":"已完成"}
 {"key":"flashDump.state.gaps","en":"Complete, with gaps","zh":"已完成，但有缺失"}
 {"key":"flashDump.state.none","en":"No copy yet","zh":"尚无副本"}
+{"key":"flashDump.state.outdated","en":"Out of date","zh":"已过时"}
 {"key":"flashDump.state.paused","en":"Not complete","zh":"未完成"}
 {"key":"flashDump.state.reading","en":"Copying…","zh":"正在复制…"}
 {"key":"flashDump.status","en":"Copy","zh":"副本"}

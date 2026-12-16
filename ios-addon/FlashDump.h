@@ -30,6 +30,7 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 @property(nonatomic,copy) BOOL (^allowed)(void);                      /* app in front, no firmware flash under way */
 @property(nonatomic,copy) BOOL (^recording)(void);                    /* the wire log is recording */
 @property(nonatomic,copy) uint32_t (^caps)(void);
+@property(nonatomic,copy) NSDictionary<NSString *,NSString *> *_Nullable (^firmware)(void);   /* what the glasses say they run: label and build (64 hex digits); nil while unknown */
 @property(nonatomic,copy) BOOL (^send)(NSData *carrier);              /* business 15 */
 @property(nonatomic,copy) NSTimeInterval (^clock)(void);              /* monotonic */
 @property(nonatomic,copy,nullable) void (^changed)(void);
@@ -48,7 +49,11 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 @property(nonatomic,readonly) double measuredBytes,measuredSeconds;
 /* Seconds for what is still to copy at that speed, without or with the regions that hold personal data. */
 - (double)secondsLeftWithPersonal:(BOOL)personal;
-@property(nonatomic,readonly) BOOL started,finished,backupDone;       /* backupDone: regions 0 and 6 are complete */
+@property(nonatomic,readonly) BOOL started,finished,backupDone;       /* backupDone: regions 0 and 6 are complete; neither is ever YES while outdated */
+/* The glasses changed since this copy was started: its parts are of another firmware, or of none that is known, or the first
+   part of the backup region was read again and differs. Such a copy never goes on; only deleting it helps. */
+@property(nonatomic,readonly) BOOL outdated;
+@property(nonatomic,readonly) BOOL comparing;                         /* the first backup part is being read again, to compare it */
 @property(nonatomic,readonly) unsigned lostPages,unstable;
 @property(nonatomic,readonly,copy) NSArray<NSURL *> *files;           /* what the share sheet gets */
 /* nil when a run may start now, else the reason (a Localization key). */

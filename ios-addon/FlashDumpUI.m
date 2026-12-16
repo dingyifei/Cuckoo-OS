@@ -22,7 +22,7 @@ static TIOFlashDump *Dump(void){
   dump=[[TIOFlashDump alloc]initWithDirectory:[home URLByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/FlashDump" isDirectory:YES] sandbox:home];
   dump.peer=^NSString *{return TIOProtocolLinkState()==TIOProtocolLinkDown?nil:TIOProtocolDevice();};
   dump.allowed=^BOOL{id stage=TIOOTAFlashStatus()[@"stage"];return UIApplication.sharedApplication.applicationState!=UIApplicationStateBackground&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;};
-  dump.caps=^uint32_t{return TDGlassesCaps();};dump.send=^BOOL(NSData *d){return TIOProtocolSendBusiness(15,d);};
+  dump.caps=^uint32_t{return TDGlassesCaps();};dump.firmware=^NSDictionary *{NSString *b=TDGlassesBuild();return b?@{@"build":b,@"label":TDGlassesFirmware()?:@""}:nil;};dump.send=^BOOL(NSData *d){return TIOProtocolSendBusiness(15,d);};
 #if TIO_WIRE_LOG
   dump.recording=^BOOL{return TIOWireLogActive();};
 #endif
@@ -50,8 +50,12 @@ static NSString *Region(unsigned r){
  return r<TDD_REGIONS?TIOText(key[r]):@"";
 }
 static NSString *Megabytes(uint64_t n){return [NSString stringWithFormat:@"%.1f MB",n/1048576.0];}
+/* This copy cannot go on: the page offers only to delete it and start again. A finished copy of another firmware is whole, so
+ * it stays what it is until a part of it turns out not to match. */
+static BOOL Changed(TIOFlashDump *d){return d.started&&!d.running&&(d.outdated||(!d.finished&&[[d refusal] isEqual:@"flashDump.problem.changed"]));}
 static NSString *StateWord(TIOFlashDump *d){
- if(d.running)return d.state==TIOFlashDumpGreeting||d.state==TIOFlashDumpChecking?TIOText(@"flashDump.state.checking"):TIOText(@"flashDump.state.reading");
+ if(Changed(d))return TIOText(@"flashDump.state.outdated");
+ if(d.running)return d.comparing||d.state==TIOFlashDumpGreeting||d.state==TIOFlashDumpChecking?TIOText(@"flashDump.state.checking"):TIOText(@"flashDump.state.reading");
  if(d.finished)return TIOText(d.unstable||d.lostPages?@"flashDump.state.gaps":@"flashDump.state.finished");
  return TIOText(d.started?@"flashDump.state.paused":@"flashDump.state.none");
 }
@@ -60,7 +64,7 @@ static NSString *Measured(TIOFlashDump *d){
 }
 static NSString *WithMeasured(NSString *text){NSString *m=Measured(Dump());return m?[NSString stringWithFormat:@"%@\n\n%@",m,text]:text;}
 static NSString *StateDetail(TIOFlashDump *d){
- NSMutableArray *l=[NSMutableArray new];
+ NSMutableArray *l=[NSMutableArray new];if(Changed(d))return TIOText(@"flashDump.problem.changed");
  if(d.problem)[l addObject:TIOText(d.problem)];
  if(d.running)[l addObject:Region(d.currentRegion)];
  if(d.started)[l addObject:[NSString stringWithFormat:TIOText(@"flashDump.detail.amount"),Megabytes(d.bytesDone),Megabytes(d.bytesTotal)]];
@@ -89,7 +93,8 @@ static NSString *StateDetail(TIOFlashDump *d){
 - (void)dealloc{[NSNotificationCenter.defaultCenter removeObserver:self];}
 - (void)refresh{[self.tableView reloadData];}
 - (NSArray<NSString *> *)rows:(NSInteger)section{
- TIOFlashDump *d=Dump();if(section==0)return @[@"status",@"backup",@"run"];
+ TIOFlashDump *d=Dump();if(Changed(d))return section==0?@[@"status",@"again"]:@[];
+ if(section==0)return @[@"status",@"backup",@"run"];
  if(section==1)return d.running||d.personal||!d.backupDone?@[]:@[@"personal"];
  return d.started&&!d.running?@[@"share",@"delete"]:@[];
 }
@@ -102,6 +107,7 @@ static NSString *StateDetail(TIOFlashDump *d){
   BOOL status=[k isEqual:@"status"];TIOKitValueRow(c,TIOText(status?@"flashDump.status":@"flashDump.backup"),status?StateWord(d):TIOText(d.backupDone?@"flashDump.backup.read":@"flashDump.backup.notRead"));
   TIOKitRowSetDetail(c,status?StateDetail(d):d.backupDone?TIOText(@"flashDump.backup.check"):nil);c.accessoryType=UITableViewCellAccessoryNone;c.selectionStyle=UITableViewCellSelectionStyleNone;return c;
  }
+ if([k isEqual:@"again"]){TIOKitDestructiveRow(c,TIOText(@"flashDump.again"));return c;}
  if([k isEqual:@"delete"]){TIOKitDestructiveRow(c,TIOText(@"flashDump.delete"));return c;}
  if([k isEqual:@"share"]){TIOKitActionRow(c,TIOText(@"flashDump.share"));return c;}
  if([k isEqual:@"run"]&&d.running){TIOKitActionRow(c,TIOText(@"flashDump.stop"));return c;}
@@ -117,6 +123,7 @@ static NSString *StateDetail(TIOFlashDump *d){
   s.popoverPresentationController.sourceView=c?:self.view;s.popoverPresentationController.sourceRect=c?c.bounds:CGRectMake(CGRectGetMidX(self.view.bounds),CGRectGetMidY(self.view.bounds),1,1);[self presentViewController:s animated:YES completion:nil];return;
  }
  if([k isEqual:@"delete"]){TIOConfirm(self,TIOText(@"flashDump.delete.title"),TIOText(@"flashDump.delete.message"),TIOText(@"flashDump.delete"),YES,^{(void)[Dump() deleteDump];});return;}
+ if([k isEqual:@"again"]){TIOConfirm(self,TIOText(@"flashDump.again.title"),[NSString stringWithFormat:@"%@\n\n%@",TIOText(@"flashDump.delete.message"),TIOText(@"flashDump.confirm.messageFirst")],TIOText(@"flashDump.again"),YES,^{if([Dump() deleteDump])(void)[Dump() startWithPersonal:NO];});return;}
  if([k isEqual:@"run"]&&d.running){[d cancel];return;}
  if([k isEqual:@"run"]&&d.switchedOff){TIOConfirm(self,TIOText(@"flashDump.switchOn.title"),TIOText(@"flashDump.switchOn.message"),TIOText(@"flashDump.switchOn"),NO,^{[Dump() switchOn];});return;}
  BOOL personal=[k isEqual:@"personal"];

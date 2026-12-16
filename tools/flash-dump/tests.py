@@ -8,6 +8,7 @@ import json
 import struct
 import sys
 import tempfile
+import time
 import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_backup as C
@@ -80,8 +81,9 @@ def package(seed=b'a'):
     return z
 
 
-def dump(folder, image, lost=(), drop=None, change=None):
-    """What the phone saves for region 6: the image and its manifest rows. drop: a part that is missing."""
+def dump(folder, image, lost=(), drop=None, change=None, builds=None, flag=None):
+    """What the phone saves for region 6: the image and its manifest rows. drop: a part that is missing.
+    builds: the firmware of the copy, its file list and the parts of region 6 from 0xe00000 on; None: a manifest without any."""
     rows = {}
     for at in range(0, len(image), C.SEGMENT):
         n = min(C.SEGMENT, len(image) - at)
@@ -89,8 +91,18 @@ def dump(folder, image, lost=(), drop=None, change=None):
         if at != drop:
             rows['6:%x' % at] = {'region': 6, 'offset': at, 'length': n, 'state': 'ok', 'sha256': C.sha(image[at:at + n]), 'lost': len(pages), 'lostPages': pages[:8]}
     rows['1:0'] = {'region': 1, 'offset': 0, 'length': BLOCK, 'state': 'ok'}
+    rows['0.0'] = {'region': 0, 'offset': 0, 'length': 3000, 'state': 'ok'}
+    record = {'segments': rows}
+    for i, r in enumerate(rows.values()):
+        r['at'] = 1765800000 + 60 * i
+        if builds:
+            r['build'] = builds[1] if r['region'] == 0 else builds[2] if r['offset'] >= 0xe00000 else builds[0]
+    if builds:
+        record.update(build=builds[0], firmware='TMG26')
+    if flag:
+        record['outdated'] = True
     folder.mkdir()
-    (folder / 'manifest.json').write_text(json.dumps({'segments': rows}))
+    (folder / 'manifest.json').write_text(json.dumps(record))
     if change is not None:
         image = image[:change] + bytes([image[change] ^ 1]) + image[change + 1:]
     (folder / 'region-06.img').write_bytes(image)
@@ -180,6 +192,17 @@ def main():
         expect(3, 'no part at 0x200000', whole, drop=0x200000)
         expect(3, 'not the one the phone received', whole, change=0x200010)
         expect(3, 'cannot be read', flip(whole, 40))
+        # Parts of two firmware states are never judged, and the output says which firmware and when.
+        a, b = 'a' * 64, 'b' * 64
+        stamp = lambda s: time.strftime('%Y-%m-%d %H:%M:%S %z', time.localtime(s))
+        expect(0, 'firmware: TMG26, build ' + a, whole, builds=(a, a, a))
+        expect(0, 'oldest %s, newest %s' % (stamp(1765800000), stamp(1765800000 + 60 * 10)), whole, builds=(a, a, a))
+        expect(0, 'the manifest does not say', whole)
+        expect(0, 'this copy shows an older state', whole, builds=(a, a, a), flag=True)
+        for image in (whole, build({})):                                                  # COMPLETE and ABSENT without the rule
+            expect(3, 'different firmware', image, builds=(a, a, b))
+            expect(3, 'different firmware', image, builds=(a, b, a))
+        expect(3, 'not known', whole, builds=(a, None, a))
         (t / 'empty').mkdir()
         with contextlib.redirect_stdout(io.StringIO()):
             assert C.main([str(t / 'empty'), '--zip', str(t / 'fw.zip')]) == 3

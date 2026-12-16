@@ -5,11 +5,13 @@
 #include "../diagnostics.h"
 #include "dump_core.h"
 #include <assert.h>
+#import <CommonCrypto/CommonDigest.h>
 static NSTimeInterval Now=1000;static unsigned Gate,Reads,Sends;static BOOL Held,BadFile,Deaf,Mute,OtherTable;static uint32_t Caps=TD_CAPS_FLASH_DUMP;
-static NSString *Peer=@"glasses-1";static NSURL *Box;static TIOFlashDump *Dump;static TDDState *State;
+static NSString *Peer=@"glasses-1",*Build=@"build-a";static unsigned Backup;   // Backup: changed when the glasses' backup is
+static NSURL *Box;static TIOFlashDump *Dump;static TDDState *State;
 static NSMutableArray<NSData *> *Jobs;static NSMutableArray<dispatch_block_t> *Later;static NSMutableArray<NSString *> *Asked;
 // ---- the glasses
-static void page(uint32_t at,uint8_t *out,size_t n){memset(out,(int)(at/2048*31+7)&255,n);memcpy(out,&at,n<4?n:4);}
+static void page(uint32_t at,uint8_t *out,size_t n){memset(out,(int)(at/2048*31+7)&255,n);memcpy(out,&at,n<4?n:4);if(at==(241*64+5)*2048)out[9]^=(uint8_t)Backup;}
 uint32_t dump_io_ms(void){return (uint32_t)(Now*1000);}uint32_t dump_io_random(void){return arc4random();}
 void *dump_io_alloc(size_t a,size_t n){void *p;assert(!posix_memalign(&p,a<8?8:a,n));return p;}void dump_io_free(void *p){free(p);}
 void *dump_io_big(size_t n){return malloc(n);}void dump_io_big_free(void *p){free(p);}
@@ -52,7 +54,7 @@ bool dump_io_send(const uint8_t *p,size_t n){
 // ---- driving it
 static TIOFlashDump *Make(void){
  TIOFlashDump *d=[[TIOFlashDump alloc]initWithDirectory:[Box URLByAppendingPathComponent:@"Library/FlashDump"] sandbox:Box];
- d.peer=^{return Peer;};d.allowed=^BOOL{return YES;};d.caps=^uint32_t{return Caps;};d.clock=^{return Now;};
+ d.peer=^{return Peer;};d.allowed=^BOOL{return YES;};d.caps=^uint32_t{return Caps;};d.firmware=^NSDictionary *{return Build?@{@"build":Build,@"label":@"TMG26"}:nil;};d.clock=^{return Now;};
  d.send=^BOOL(NSData *b){uint8_t raw[32];TDDCommand q;TDDReply r;assert(b.length==74&&tdd_uncarrier(b.bytes,74,raw,false)&&tdq_decode(raw,32,&q));
   if(q.op==TDD_OP_SEGMENT)[Asked addObject:[NSString stringWithFormat:@"%u.%x%@",q.region,q.offset,q.flags?@"!":@""]];dump_command(&State,&q,&r);dump_io_reply(&r);return YES;};return d;}
 // Runs the glasses, the events and the main queue until `until` holds or nothing moves.
@@ -65,11 +67,16 @@ static void Pump(BOOL(^until)(void)){
  }
 }
 static void Idle(void){Pump(^BOOL{return !Dump.running&&!Jobs.count&&!Later.count;});}
+// A tap on Continue, up to the first part that is asked for after the comparison of part 6.0.
+static void Go(void){assert([Dump startWithPersonal:NO]);Pump(^BOOL{return !Dump.running||(!Dump.comparing&&Dump.state>=TIOFlashDumpAsking);});assert(Dump.running);}
 static void Seconds(unsigned n){for(unsigned i=0;i<n&&Dump.running;i++){Now++;dump_tick(State);[Dump tick];Pump(^BOOL{return !Jobs.count&&!Later.count;});}}
 static NSMutableDictionary *Manifest(void){return [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:[Box URLByAppendingPathComponent:@"Library/FlashDump/manifest.json"]] options:NSJSONReadingMutableContainers error:nil];}
 static void Fresh(void){assert([Dump deleteDump]);Asked=[NSMutableArray new];assert(!Dump.started&&!Dump.files.count);}
 // Marks every part but the given regions as kept, so a run has little left.
-static void Seed(NSArray<NSNumber *> *left){NSMutableDictionary *m=Manifest();for(TIOFlashDumpPart *p in TIOFlashDumpPlan(YES))m[@"segments"][[NSString stringWithFormat:@"%u.%x",p.region,p.offset]]=[left containsObject:@(p.region)]?nil:@{@"state":@"ok",@"lost":@0};
+static NSString *First(void){   // the SHA-256 of part 6.0 as the glasses send it now
+ NSMutableData *d=[NSMutableData dataWithLength:TDD_SEGMENT_MAX];for(uint32_t p=0;p<1024;p++)if(p!=3)page((241*64+p)*2048,(uint8_t *)d.mutableBytes+p*2048,2048);
+ unsigned char h[32];CC_SHA256(d.bytes,(CC_LONG)d.length,h);NSMutableString *s=[NSMutableString new];for(int i=0;i<32;i++)[s appendFormat:@"%02x",h[i]];return s;}
+static void Seed(NSArray<NSNumber *> *left){NSMutableDictionary *m=Manifest();for(TIOFlashDumpPart *p in TIOFlashDumpPlan(YES))m[@"segments"][[NSString stringWithFormat:@"%u.%x",p.region,p.offset]]=[left containsObject:@(p.region)]?nil:@{@"state":@"ok",@"lost":@0,@"build":Build,@"sha256":p.region==6&&!p.offset?First():@""};
  [[NSJSONSerialization dataWithJSONObject:m options:0 error:nil] writeToURL:[Box URLByAppendingPathComponent:@"Library/FlashDump/manifest.json"] atomically:YES];Dump=Make();}
 int main(void){@autoreleasepool{
  Box=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];[NSFileManager.defaultManager createDirectoryAtURL:Box withIntermediateDirectories:YES attributes:nil error:nil];Box=Box.URLByResolvingSymlinksInPath;
@@ -97,6 +104,21 @@ int main(void){@autoreleasepool{
  // A new launch keeps the manifest and starts nothing; a tap goes on with the first part not kept. Other glasses are refused.
  NSUInteger asked=Asked.count;Dump=Make();[Dump tick];Pump(^BOOL{return NO;});assert(Asked.count==asked&&Dump.started&&Dump.backupDone&&!Dump.running);
  Peer=@"glasses-2";assert([[Dump refusal] isEqual:@"flashDump.problem.other"]);Peer=was;Seed(@[@1,@5]);assert([Dump startWithPersonal:NO]);Idle();assert(!Dump.problem&&Dump.finished&&[Asked.lastObject isEqual:@"1.0"]);
+ // A copy goes on only with the firmware it was started with. Another version, an unknown one and a manifest without one are
+ // refused before anything is sent, and nothing is deleted.
+ NSURL *img=[Box URLByAppendingPathComponent:@"Library/FlashDump/region-06.img"];NSData *kept=[NSData dataWithContentsOfURL:img];
+ Seed(@[@1]);NSDictionary *rows=Manifest()[@"segments"];asked=Asked.count;assert(![Dump refusal]);
+ Build=@"build-b";assert([[Dump refusal] isEqual:@"flashDump.problem.changed"]&&![Dump startWithPersonal:NO]&&!Dump.running);Build=nil;assert([[Dump refusal] isEqual:@"flashDump.problem.asking"]&&![Dump startWithPersonal:NO]);Build=@"build-a";
+ assert(Asked.count==asked&&!Jobs.count&&[Manifest()[@"segments"] isEqual:rows]&&[[NSData dataWithContentsOfURL:img] isEqual:kept]);
+ Seed(@[]);assert(Dump.finished&&!Dump.outdated);NSMutableDictionary *old=Manifest();[old removeObjectForKey:@"build"];NSURL *list=[Box URLByAppendingPathComponent:@"Library/FlashDump/manifest.json"];
+ [[NSJSONSerialization dataWithJSONObject:old options:0 error:nil] writeToURL:list atomically:YES];Dump=Make();assert(Dump.outdated&&!Dump.finished&&!Dump.backupDone&&[[Dump refusal] isEqual:@"flashDump.problem.changed"]);
+ // Parts of two versions never read as complete, however they came together.
+ old[@"build"]=@"build-a";old[@"segments"][@"7.0"][@"build"]=@"build-b";[[NSJSONSerialization dataWithJSONObject:old options:0 error:nil] writeToURL:list atomically:YES];Dump=Make();assert(Dump.outdated&&!Dump.finished&&[[Dump refusal] isEqual:@"flashDump.problem.changed"]);
+ old[@"segments"][@"7.0"][@"build"]=@"build-a";[[NSJSONSerialization dataWithJSONObject:old options:0 error:nil] writeToURL:list atomically:YES];Dump=Make();assert(Dump.finished);
+ // The same version, but the backup changed since: part 6.0 is read again first, differs, and nothing else is asked for or written.
+ Seed(@[@1]);Backup=1;asked=Asked.count;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.changed"]&&Dump.outdated&&!Dump.finished&&!Dump.backupDone&&Asked.count==asked+1&&[Asked.lastObject isEqual:@"6.0"]&&!State->open&&!Held);
+ assert([Manifest()[@"segments"] isEqual:rows]&&[[NSData dataWithContentsOfURL:img] isEqual:kept]);Backup=0;Dump=Make();assert(Dump.outdated&&![Dump startWithPersonal:NO]&&Asked.count==asked+1);   // it stays refused
+ [old removeObjectForKey:@"outdated"];[[NSJSONSerialization dataWithJSONObject:old options:0 error:nil] writeToURL:list atomically:YES];Dump=Make();
  // The first run stops after the first whole segment and tells the time for the rest; a tap goes on, and no later run stops there.
  Fresh();asked=0;Lag=0.5;assert(!Dump.measuredSeconds&&![Dump secondsLeftWithPersonal:YES]&&[Dump startWithPersonal:NO]);Idle();assert(!Dump.problem&&!Dump.finished&&[Asked isEqual:(@[@"0.0",@"6.0"])]&&!State->open&&!State->session&&!Held);
  double left=0,every=0;for(TIOFlashDumpPart *p in plain)if(p.region&&!(p.region==6&&!p.offset))left+=p.length;for(TIOFlashDumpPart *p in all)if(p.region&&!(p.region==6&&!p.offset))every+=p.length;
@@ -107,12 +129,12 @@ int main(void){@autoreleasepool{
  // Personal regions: only after the owner confirmed, with the flag.
  assert([Dump startWithPersonal:YES]);Pump(^BOOL{return [Asked.lastObject hasPrefix:@"5."];});assert([Asked.lastObject isEqual:@"5.0!"]);[Dump cancel];Idle();
  // Two drops in a row switch it off; nothing restarts by itself when the glasses are back; a kept part clears the count.
- Seed(@[@3]);for(unsigned i=1;i<=2;i++){assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});Peer=nil;[Dump tick];assert(!Dump.running);Peer=was;asked=Asked.count;dump_job(State,DUMP_JOB_CANCEL,NULL);[Jobs removeAllObjects];[Later removeAllObjects];for(int k=0;k<400;k++){Now++;[Dump tick];}Pump(^BOOL{return NO;});assert(Asked.count==asked&&Dump.switchedOff==(i==2));}
+ Seed(@[@3]);for(unsigned i=1;i<=2;i++){Go();Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});Peer=nil;[Dump tick];assert(!Dump.running);Peer=was;asked=Asked.count;dump_job(State,DUMP_JOB_CANCEL,NULL);[Jobs removeAllObjects];[Later removeAllObjects];for(int k=0;k<400;k++){Now++;[Dump tick];}Pump(^BOOL{return NO;});assert(Asked.count==asked&&Dump.switchedOff==(i==2));}
  assert([Dump.problem isEqual:@"flashDump.problem.dropped2"]&&![Dump startWithPersonal:NO]&&[[Make() refusal] isEqual:@"flashDump.problem.off"]);[Dump switchOn];assert(![Dump refusal]);
  assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});[Dump linkDown];dump_job(State,DUMP_JOB_CANCEL,NULL);[Jobs removeAllObjects];[Later removeAllObjects];assert([Manifest()[@"drops"] isEqual:@1]);assert([Dump startWithPersonal:NO]);Idle();assert([Manifest()[@"drops"] isEqual:@0]&&Dump.finished);
  // A transfer that fails three times is marked and passed over; the backup never is.
- Seed(@[@1]);BadFile=YES;asked=Asked.count;assert([Dump startWithPersonal:NO]);Seconds(60);assert(Asked.count>=asked+3&&Asked.count<=asked+6&&Dump.unstable==1&&Dump.finished&&!Dump.problem);BadFile=NO;assert([Dump startWithPersonal:NO]);Idle();assert(!Dump.unstable);
- Seed(@[@0]);BadFile=YES;assert([Dump startWithPersonal:NO]);Seconds(60);BadFile=NO;assert([Dump.problem isEqual:@"flashDump.problem.transfer"]&&!Dump.finished&&!Dump.backupDone);
+ Seed(@[@1]);Go();BadFile=YES;asked=Asked.count-1;Seconds(60);assert(Asked.count>=asked+3&&Asked.count<=asked+6&&Dump.unstable==1&&Dump.finished&&!Dump.problem);BadFile=NO;assert([Dump startWithPersonal:NO]);Idle();assert(!Dump.unstable);
+ Seed(@[@0]);Go();BadFile=YES;Seconds(60);BadFile=NO;assert([Dump.problem isEqual:@"flashDump.problem.transfer"]&&!Dump.finished&&!Dump.backupDone);
  // Refusals of the glasses, a different table, no answer, a receiver that never asks.
  Gate=TDD_R_HOT;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.hot"]);Gate=TDD_R_NO_TEMP;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.noTemperature"]);Gate=0;
  OtherTable=YES;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.table"]);OtherTable=NO;
@@ -122,6 +144,6 @@ int main(void){@autoreleasepool{
  Seed(@[@1]);assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});assert(State->open);
  Seed(@[@1]);[Later removeAllObjects];asked=Asked.count;assert([Dump startWithPersonal:NO]);Pump(^BOOL{return NO;});assert(Dump.running&&Dump.state==TIOFlashDumpGreeting&&Asked.count==asked&&!Dump.problem);
  for(int k=0;k<4;k++){Now++;[Dump tick];Pump(^BOOL{return NO;});}assert(Dump.state==TIOFlashDumpGreeting&&Asked.count==asked);
- Now+=1.5;[Dump tick];Idle();assert(Dump.finished&&!Dump.problem&&Asked.count==asked+1);
+ Now+=1.5;[Dump tick];Idle();assert(Dump.finished&&!Dump.problem&&Asked.count==asked+2);
  Fresh();[NSFileManager.defaultManager removeItemAtURL:Box error:nil];puts("flash-dump: PASS");
 }return 0;}
