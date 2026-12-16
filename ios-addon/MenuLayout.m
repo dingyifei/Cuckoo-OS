@@ -132,7 +132,7 @@ static const double TileSilence=1.5,TileSpacing=0.75,TileWait=3;
 @implementation TIOTileLayoutLink {
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);double(^_clock)(void);BOOL(^_send)(NSData *);
  NSString *_peer,*_note;NSArray<NSNumber *> *_tiles;NSUInteger _hidden,_model,_epoch;uint32_t _request,_client,_token,_generation,_expectedGeneration;uint16_t _rank,_hideWire,_targetRank,_targetHide;uint8_t _op;
- double _confirmedAt,_sentAt;BOOL _displayOnly;void(^_done)(void);
+ double _confirmedAt,_sentAt;BOOL _displayOnly,_answered;void(^_done)(void);
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send{
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_clock=[clock copy];_send=[send copy];_note=TIOText(@"tmg4.tiles.readFirst");}return self;
@@ -140,14 +140,16 @@ static const double TileSilence=1.5,TileSpacing=0.75,TileWait=3;
 - (BOOL)busy{return _done!=nil;}
 - (BOOL)ready{double now=_clock();return _token&&[_peer isEqual:_peerNow()]&&_allowed()&&now>=_confirmedAt&&now-_confirmedAt<110;}
 - (NSUInteger)model{return [_peer isEqual:_peerNow()]?_model:0;}
+- (BOOL)answered{return _answered&&[_peer isEqual:_peerNow()];}
 - (NSUInteger)stockCount{const TIOTileModel *m=TIOTileModelFor((unsigned)self.model);return m?m->stock:0;}
 - (NSArray<NSNumber *> *)tiles{return [_peer isEqual:_peerNow()]?_tiles:nil;}
 - (NSUInteger)hidden{return [_peer isEqual:_peerNow()]?_hidden:0;}
 - (NSString *)note{return _note;}
 - (void)finishTile:(NSString *)note{_note=note;_request=0;_epoch++;void(^done)(void)=_done;_done=nil;if(done)done();}
-- (void)cancel{_token=0;_model=0;_tiles=nil;_hidden=0;[self finishTile:TIOText(@"tmg4.tiles.canceled")];}
+- (void)cancel{_answered=NO;_token=0;_model=0;_tiles=nil;_hidden=0;[self finishTile:TIOText(@"tmg4.tiles.canceled")];}
 - (void)sendTile:(TIOTileCommand)q models:(const TIOTileModel *const *)models count:(NSUInteger)n done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");if(self.busy){if(done)done();return;}
+ _answered=NO;
  if(!_allowed()||!_peer.length||![_peer isEqual:_peerNow()]){_token=0;_note=TIOText(@"tmg4.tiles.connect");if(done)done();return;}
  uint8_t wire[3][TIO_TILE_WIRE];
  for(NSUInteger i=0;i<n;i++){
@@ -217,7 +219,9 @@ invalid:
  if(!self.busy||![_peer isEqual:_peerNow()]||![event[@"message"][@"deviceId"]isEqual:_peer]||r.request!=_request||r.client!=_client||r.op!=_op)return YES;
  double now=_clock();if(!_allowed()||now<_sentAt||now-_sentAt>=3){[self cancel];return YES;}_token=0;
  if(_op==TIO_TILE_SET&&m->version!=_model){[self finishTile:TIOText(@"tmg4.tiles.uncertain")];return YES;}
- _model=m->version;
+ /* Other glasses software than at the last read, as after an update: its order is not this one's. */
+ if(_model!=m->version){_tiles=nil;_hidden=0;}
+ _model=m->version;_answered=YES;
  if(r.result!=TIO_TILE_OK){[self finishTile:TIOText(r.result==TIO_TILE_STORAGE?@"tmg4.tiles.storage":r.result==TIO_TILE_SESSION?@"tmg4.tiles.expired":r.result==TIO_TILE_UNAVAILABLE?@"tmg4.tiles.unavailable":@"tmg4.tiles.blocked")];return YES;}
  if(_op==TIO_TILE_SET&&(r.rank!=_targetRank||r.hide!=_targetHide||r.generation!=_expectedGeneration)){[self finishTile:TIOText(@"tmg4.tiles.uncertain")];return YES;}
  uint8_t ids[TIO_TILE_OURS];unsigned hidden;

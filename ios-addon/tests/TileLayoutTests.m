@@ -261,6 +261,50 @@ static void ReplyResults(void){
     }
 }
 
+// TMG26 was read, an update follows, and TMG27 first answers that its menu has not been opened.
+static void ErrorInAnotherModel(void){
+    NSMutableArray<NSData *> *frames=[NSMutableArray new];
+    __block BOOL sends=YES,allowed=YES;
+    __block NSString *peer=@"one";
+    TIOTileLayoutLink *link=[[TIOTileLayoutLink alloc]initWithPeer:^{return peer;}
+        allowed:^BOOL{return allowed;} clock:^{return 100.0;} send:^BOOL(NSData *d){if(sends)[frames addObject:d];return sends;}];
+    assert(!link.answered);
+    [link query:nil];
+    assert(!link.answered&&frames.count==3);
+    TIOTileCommand q=ReadCommand(&TIOTileGlassesV2,frames[1],TIO_TILE_QUERY);
+    TIOTileReply a={.request=q.request,.client=q.client,.token=7,.op=q.op,.count=13,.rank=719,.hide=0x100};
+    assert([link consume:Event(&TIOTileGlassesV2,a,@"one")]);
+    assert(link.answered&&link.model==2&&link.tiles.count==6&&link.hidden==0x01);
+
+    [link query:nil];
+    assert(!link.answered&&link.model==2&&link.tiles.count==6); // asked again: the order stays, the question is open
+    q=ReadCommand(&TIOTileGlassesV3,frames[3],TIO_TILE_QUERY);
+    a=(TIOTileReply){.request=q.request,.client=q.client,.op=q.op,.count=6,.result=TIO_TILE_UNAVAILABLE};
+    assert([link consume:Event(&TIOTileGlassesV3,a,@"one")]&&!link.busy);
+    assert(link.answered&&link.model==3&&!link.tiles&&link.hidden==0&&!link.ready);
+
+    // A good read, then a question that cannot be sent, or may not be asked: the model stays, answered does not.
+    a=V3Read(link,frames);
+    assert([link consume:Event(&TIOTileGlassesV3,a,@"one")]&&link.answered&&link.tiles.count==6);
+    sends=NO;
+    [link query:nil];
+    assert(!link.busy&&!link.answered&&link.model==3&&link.tiles.count==6);
+    sends=YES;
+    a=V3Read(link,frames);
+    assert([link consume:Event(&TIOTileGlassesV3,a,@"one")]&&link.answered);
+    allowed=NO;
+    [link query:nil];
+    assert(!link.busy&&!link.answered&&link.model==3);
+    allowed=YES;
+    a=V3Read(link,frames);
+    assert([link consume:Event(&TIOTileGlassesV3,a,@"one")]&&link.answered);
+    peer=@"two";
+    assert(!link.answered);   // other glasses
+    peer=@"one";
+    [link cancel];
+    assert(!link.answered&&link.model==0&&!link.tiles);
+}
+
 static void ReplyCorrelationAndSetACK(void){
     const TIOTileGlasses *g=&TIOTileGlassesV3;
     NSMutableArray<NSData *> *frames=[NSMutableArray new];
@@ -525,6 +569,7 @@ int main(void){
         ProbesAndSaves();
         EarlyCompletion();
         ReplyResults();
+        ErrorInAnotherModel();
         ReplyCorrelationAndSetACK();
         ShiftedHideGenerations();
         PeerResetAndNumberGuard();
@@ -532,7 +577,7 @@ int main(void){
         DisplayOnlyRead();
         LostQuestions();
         ReadsAndEdits();
-        NSLog(@"PASS tile phone: reply results; client/op correlation; rank/hide/generation ACKs; unchanged and changed shifted-hide saves; peer reset, cancel, per-send gate/peer and number guard; display-only read, busy skip and stale reply; lost questions asked once more one at a time, silence leaves no version and no save, a lost SET is not repeated; legacy and versioned probes");
+        NSLog(@"PASS tile phone: reply results; an error in another model drops the older order; whether the last question was answered; client/op correlation; rank/hide/generation ACKs; unchanged and changed shifted-hide saves; peer reset, cancel, per-send gate/peer and number guard; display-only read, busy skip and stale reply; lost questions asked once more one at a time, silence leaves no version and no save, a lost SET is not repeated; legacy and versioned probes");
     }
     return 0;
 }

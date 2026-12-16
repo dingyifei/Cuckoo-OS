@@ -56,8 +56,9 @@ extern const double TIOKnobStepDeadlineSeconds; /* from apply to the end of the 
 @interface TIOTileLayoutLink:NSObject
 @property(nonatomic,readonly) BOOL busy,ready;
 @property(nonatomic,readonly) NSUInteger model;           /* 1, 2 or 3 from the last decoded reply of the current peer; 0 when none */
+@property(nonatomic,readonly) BOOL answered;              /* the current peer answered the last question, a refusal included. `model` alone does not say so: it stays when a question cannot be sent */
 @property(nonatomic,readonly) NSUInteger stockCount;      /* that model's fixed stock tiles: 7, 8 or 0; 0 when model is 0 */
-@property(nonatomic,readonly) NSArray<NSNumber *> *tiles; /* our six as module indexes, in menu order; nil until read */
+@property(nonatomic,readonly) NSArray<NSNumber *> *tiles; /* our six as module indexes, in menu order; nil until read, and again when an answer comes in another model without an order */
 @property(nonatomic,readonly) NSUInteger hidden;          /* bit k hides module index k (k 0..4); Camera (5) never */
 @property(nonatomic,readonly) NSString *note;
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send;
