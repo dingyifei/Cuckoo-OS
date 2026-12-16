@@ -43,7 +43,7 @@ static NSDate *DueDate(NSDateComponents *k){
     if(c.hour==NSDateComponentUndefined){c.hour=0;c.minute=0;}   // a date without a time sorts at the start of its day
     return [cal dateFromComponents:c];
 }
-static NSDictionary *Plain(EKReminder *r){
+static NSDictionary *Plain(EKReminder *r,NSArray<NSString *> *chosen){
     NSMutableDictionary *d=[NSMutableDictionary dictionary];
     d[@"id"]=r.calendarItemIdentifier?:@"";
     d[@"ext"]=r.calendarItemExternalIdentifier?:@"";
@@ -55,19 +55,25 @@ static NSDictionary *Plain(EKReminder *r){
     if(r.hasRecurrenceRules)d[@"occurrence"]=TIORemindersOccurrence(r.dueDateComponents);
     if(r.creationDate)d[@"created"]=r.creationDate;
     if(r.lastModifiedDate)d[@"modified"]=r.lastModifiedDate;
+    if(chosen&&![chosen containsObject:r.calendar.calendarIdentifier?:@""])d[@"unchosen"]=@YES;
     return d;
 }
-void TIORemindersFetch(NSArray<NSString *> *listIDs,void (^done)(NSArray<NSDictionary *> *reminders)){
+void TIORemindersFetch(NSArray<NSString *> *listIDs,BOOL everyList,void (^done)(NSArray<NSDictionary *> *reminders)){
     if(!done)return;
     if(!Full()){dispatch_async(dispatch_get_main_queue(),^{done(nil);});return;}
     EKEventStore *store=Store();
-    NSArray<EKCalendar *> *lists=nil;
+    NSArray<EKCalendar *> *lists=nil;NSArray<NSString *> *chosen=nil;
     if(listIDs){
         NSMutableArray *picked=[NSMutableArray array];
         for(NSString *ident in listIDs){EKCalendar *c=[store calendarWithIdentifier:ident];if(c)[picked addObject:c];}
-        // None chosen is an empty list. Chosen ones that iOS no longer knows (a full sync gives new identifiers) are not.
-        if(!picked.count){dispatch_async(dispatch_get_main_queue(),^{done(listIDs.count?nil:@[]);});return;}
-        lists=picked;
+        if(everyList){
+            // A chosen list that iOS no longer knows may be there under a new identifier: then no list is called unchosen.
+            if(picked.count==listIDs.count)chosen=listIDs;
+        }else{
+            // None chosen is an empty list. Chosen ones that iOS no longer knows (a full sync gives new identifiers) are not.
+            if(!picked.count){dispatch_async(dispatch_get_main_queue(),^{done(listIDs.count?nil:@[]);});return;}
+            lists=picked;
+        }
     }
     NSDate *today=[NSCalendar.currentCalendar startOfDayForDate:NSDate.date];
     NSPredicate *open=[store predicateForIncompleteRemindersWithDueDateStarting:nil ending:nil calendars:lists];
@@ -75,9 +81,9 @@ void TIORemindersFetch(NSArray<NSString *> *listIDs,void (^done)(NSArray<NSDicti
     // Two fetches; EventKit answers each on its own queue. The rows are copied to plain values there.
     [store fetchRemindersMatchingPredicate:open completion:^(NSArray<EKReminder *> *a){
         if(!a){dispatch_async(dispatch_get_main_queue(),^{done(nil);});return;}
-        NSMutableArray *rows=[NSMutableArray array];for(EKReminder *r in a)[rows addObject:Plain(r)];
+        NSMutableArray *rows=[NSMutableArray array];for(EKReminder *r in a)[rows addObject:Plain(r,chosen)];
         [store fetchRemindersMatchingPredicate:closed completion:^(NSArray<EKReminder *> *b){
-            for(EKReminder *r in b)[rows addObject:Plain(r)];
+            for(EKReminder *r in b)[rows addObject:Plain(r,chosen)];
             dispatch_async(dispatch_get_main_queue(),^{done(b?rows:nil);});
         }];
     }];

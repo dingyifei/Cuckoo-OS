@@ -152,7 +152,8 @@ NSDictionary *TIORemindersPlanInOrder(NSArray<NSDictionary *> *reminders,NSDate 
 static NSDictionary *Find(NSDictionary *entry,NSDictionary *byID){
     NSDictionary *r=byID[entry[@"id"]];NSString *ext=entry[@"ext"];
     // The local identifier changes on a full sync; the external one does not. Only an unambiguous match counts.
-    if(!r&&ext.length)for(NSDictionary *c in byID.allValues)if([c[@"ext"] isEqual:ext]){if(r)return nil;r=c;}
+    // In a list that is not shown it is more likely a second copy than the reminder the row was for.
+    if(!r&&ext.length){for(NSDictionary *c in byID.allValues)if([c[@"ext"] isEqual:ext]){if(r)return nil;r=c;}if([r[@"unchosen"] boolValue])return nil;}
     // A repeating reminder that was completed stands at its next date: the row was for the one before.
     NSString *sent=entry[@"occurrence"],*now=r[@"occurrence"];
     return sent==now||[sent isEqual:now]?r:nil;

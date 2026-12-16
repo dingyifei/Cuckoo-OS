@@ -12,6 +12,9 @@ NS_ASSUME_NONNULL_BEGIN
 //   priority   0 none, 1 (highest) ... 9 (lowest), EventKit's scale; 1 to 4 is "high", and only that is important
 //   occurrence only when it repeats: the date it stands at (TIORemindersOccurrence). Completing it moves it on to the next.
 //
+//   unchosen   YES in a read of every list, when the reminder's list is not one the owner chose. Ticks only: a row sent
+//              before its list was switched off still finds it by id; the external identifier does not lead to it.
+//
 // The glasses' limits the plan keeps (stock 1.0.6.11, surveys 03 and 06a with their checks): at most 999 open to-dos
 // (more are dropped silently on the glasses), a stored title of at most 800 bytes, no due time, no repeat rule, no
 // list, no notes. eventID is read with strtoull, so any decimal up to 2^64-1 parses; the plan uses 53 bits so the ID

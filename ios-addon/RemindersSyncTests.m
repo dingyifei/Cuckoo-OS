@@ -65,6 +65,7 @@ static NSDictionary *Body(NSData *d){return TIOTodoEnvelope(d)[@"json"];}
 @property TIORemindersSync *sync;
 @property Glasses *glasses;
 @property NSMutableDictionary<NSString *,NSMutableDictionary *> *reminders;   // nil: EventKit does not answer
+@property NSSet<NSString *> *unchosen;   // reminders in lists that are switched off
 @property NSMutableArray<NSData *> *sent;
 @property NSMutableArray<NSDictionary *> *timers;
 @property NSDate *now;
@@ -91,8 +92,13 @@ static NSCalendar *UTC(void){NSCalendar *c=[NSCalendar calendarWithIdentifier:NS
         NSData *answer=[p.glasses take:payload];if(answer)p.sync.after(0.05,^{[p deliver:answer];});
         return YES;
     };
-    s.fetch=^(void (^done)(NSArray *)){
-        NSArray *a=nil;if(p.reminders){NSMutableArray *m=[NSMutableArray new];for(NSDictionary *r in p.reminders.allValues)[m addObject:[r copy]];a=m;}
+    s.fetch=^(BOOL everyList,void (^done)(NSArray *)){
+        NSMutableArray *a=p.reminders?[NSMutableArray new]:nil;
+        for(NSDictionary *r in p.reminders.allValues){
+            BOOL unchosen=[p.unchosen containsObject:r[@"id"]];if(unchosen&&!everyList)continue;
+            NSMutableDictionary *c=[r mutableCopy];if(unchosen)c[@"unchosen"]=@YES;
+            [a addObject:c];
+        }
         p.sync.after(0.01,^{done(a);});
     };
     s.complete=^BOOL(NSString *ident,__unused NSString *ext,BOOL completed){
@@ -310,7 +316,92 @@ static void TestSwitchedOff(void){
     assert(p.sync.mode==TIORemindersModeOff&&!p.sent.count);
 }
 
+// Ticked on the glasses while the phone was away: the time is the glasses' own, in milliseconds.
+static void Offline(Phone *p,NSString *title){
+    NSMutableDictionary *r=p.glasses.rows[[p.glasses idOf:title]];assert(r);
+    r[@"status"]=@1;r[@"offline"]=@((long long)(p.now.timeIntervalSince1970*1000));
+}
+static void TestOffline(void){
+    // Away, a tick, back: the reminder is completed before the list goes out, so one list is enough.
+    Phone *p=Running();[p.sync linkWentDown];p.linked=NO;[p wait:600];Offline(p,@"synthetic a");[p wait:600];
+    p.linked=YES;[p.sync linkCameUp];[p wait:60];
+    assert(p.completions==1&&[p.reminders[@"a"][@"completed"] isEqual:@YES]&&[p count:6]==2);
+    assert([[p.glasses titles:1] isEqual:@[@"synthetic a"]]&&[p.glasses titles:0].count==2);
+    // Seen again at the next connection: already done, nothing to write.
+    [p.sync linkCameUp];[p wait:60];assert(p.completions==1);
+    // Changed on the phone after the tick: the phone wins and the glasses show it open.
+    p=Running();[p.sync linkWentDown];p.linked=NO;Offline(p,@"synthetic a");[p wait:600];p.reminders[@"a"][@"modified"]=p.now;[p wait:600];
+    p.linked=YES;[p.sync linkCameUp];[p wait:60];assert(!p.completions&&[p.glasses titles:0].count==3&&![p.glasses titles:1].count);
+    // Ticked, then deleted on the phone: the row goes, though the glasses would keep it.
+    p=Running();[p.sync linkWentDown];p.linked=NO;Offline(p,@"synthetic a");[p wait:600];[p.reminders removeObjectForKey:@"a"];
+    p.linked=YES;[p.sync linkCameUp];[p wait:60];assert(!p.completions&&p.glasses.rows.count==2&&![p.glasses titles:1].count);
+    // Cannot be written: the glasses keep the tick, and it is written at a later connection.
+    p=Running();BOOL (^complete)(NSString *,NSString *,BOOL)=p.sync.complete;p.sync.complete=^BOOL(__unused NSString *i,__unused NSString *e,__unused BOOL c){return NO;};
+    [p.sync linkWentDown];p.linked=NO;[p wait:60];Offline(p,@"synthetic a");p.linked=YES;[p.sync linkCameUp];[p wait:60];
+    assert([p.reminders[@"a"][@"completed"] isEqual:@NO]&&[p.glasses titles:1].count==1);
+    p.sync.complete=complete;[p.sync linkCameUp];[p wait:60];assert(p.completions==1&&[p.reminders[@"a"][@"completed"] isEqual:@YES]);
+    // Ticked away and opened again on the glasses just after they answered: the reminder ends up open.
+    p=Running();NSString *a=[p.glasses idOf:@"synthetic a"];[p.sync linkWentDown];p.linked=NO;[p wait:60];Offline(p,@"synthetic a");p.linked=YES;[p.sync linkCameUp];
+    while(!p.sync.asked)[p wait:0.002];while(p.sync.asked)[p wait:0.002];
+    [p.glasses.rows[a] removeObjectForKey:@"offline"];[p tick:a done:NO];[p wait:60];
+    assert([p.reminders[@"a"][@"completed"] isEqual:@NO]&&[p.glasses titles:0].count==3);
+    // A change made while the glasses were being asked is in the list that goes out.
+    p=Running();NSUInteger asks=[p count:15];[p.sync linkCameUp];while([p count:15]==asks)[p wait:0.02];
+    [p add:@"d" made:0 due:9];[p wait:60];assert([p count:6]==2&&[p.glasses titles:0].count==4);
+}
+
+// Back at the glasses, twice: what the first connection leaves on them must not count at the second.
+static void BackTwice(Phone *p){for(int i=0;i<2;i++){[p.sync linkWentDown];p.linked=YES;[p.sync linkCameUp];[p wait:60];}}
+static void TestOfflineOther(void){
+    // A repeating reminder was done on the phone, then its old row was ticked away from it: the next date stays open.
+    Phone *p=Repeating();[p.sync linkWentDown];p.linked=NO;[p wait:600];[p set:p.reminders[@"a"] done:YES];[p wait:600];Offline(p,@"synthetic a");[p wait:60];
+    BackTwice(p);assert(!p.completions&&Moved(p)==1&&[p.glasses titles:0].count==3);
+    // Ticked only on the glasses, whose clock is 30 s ahead: one date is done, not two.
+    p=Repeating();[p.sync linkWentDown];p.linked=NO;[p wait:60];p.now=[p.now dateByAddingTimeInterval:30];Offline(p,@"synthetic a");p.now=[p.now dateByAddingTimeInterval:-28];
+    BackTwice(p);assert(p.completions==1&&Moved(p)==1&&[p.glasses titles:0].count==3);
+    // Two reminders with one external identifier, the ticked one deleted: the other one stays open, in a chosen list or not.
+    for(int other=0;other<2;other++){
+        p=Running();p.reminders[@"a"][@"ext"]=@"shared";p.reminders[@"b"][@"ext"]=@"shared";if(other)p.unchosen=[NSSet setWithObject:@"b"];
+        [p.sync check];[p wait:30];[p.sync linkWentDown];p.linked=NO;[p wait:60];Offline(p,@"synthetic a");[p.reminders removeObjectForKey:@"a"];[p wait:60];
+        BackTwice(p);assert(!p.completions&&[p.reminders[@"b"][@"completed"] isEqual:@NO]&&[p.glasses titles:0].count==(other?1:2)&&![p.glasses titles:1].count);
+    }
+    // A full sync gives every reminder and list a new identifier, so RemindersSource.m marks none as unchosen: a tick made
+    // before it is found by the external one, here while the switch goes off.
+    p=Running();[p.sync linkWentDown];p.linked=NO;[p wait:60];Offline(p,@"synthetic a");NSMutableDictionary *renamed=[NSMutableDictionary new];
+    for(NSMutableDictionary *r in p.reminders.allValues){r[@"id"]=[@"new " stringByAppendingString:r[@"id"]];renamed[r[@"id"]]=r;}
+    p.reminders=renamed;[p.sync turnOff];BackTwice(p);
+    assert(p.completions==1&&[renamed[@"new a"][@"completed"] isEqual:@YES]&&!p.glasses.rows.count&&p.sync.mode==TIORemindersModeOff);
+}
+
+// Ticks and the switch going off: the row is taken away only after its tick is in Reminders.
+static void TestSwitchedOffWithTicks(void){
+    // Ticked without the phone, then switched off before the glasses are back.
+    Phone *p=Running();[p.sync linkWentDown];p.linked=NO;[p wait:60];Offline(p,@"synthetic a");[p wait:60];[p.sync turnOff];
+    NSUInteger n=p.sent.count;p.linked=YES;[p.sync linkCameUp];[p wait:60];
+    assert(p.completions==1&&[p.reminders[@"a"][@"completed"] isEqual:@YES]&&!p.glasses.rows.count&&p.sync.mode==TIORemindersModeOff);
+    assert([[p.types subarrayWithRange:NSMakeRange(n,p.sent.count-n)] isEqual:(@[@9,@15,@6,@7])]);
+    // The same over a restart of the app.
+    p=Running();[p.sync linkWentDown];p.linked=NO;Offline(p,@"synthetic a");[p.sync turnOff];
+    Phone *q=[[Phone alloc]initWithMode:p.savedMode state:p.savedState];q.glasses=p.glasses;q.reminders=p.reminders;
+    [q.sync linkCameUp];[q wait:60];assert(q.completions==1&&!q.glasses.rows.count&&q.sync.mode==TIORemindersModeOff);
+    // Changed on the phone after the tick: the phone wins here too.
+    p=Running();[p.sync linkWentDown];p.linked=NO;Offline(p,@"synthetic a");[p wait:60];p.reminders[@"a"][@"modified"]=p.now;[p.sync turnOff];
+    p.linked=YES;[p.sync linkCameUp];[p wait:60];assert(!p.completions&&!p.glasses.rows.count&&p.sync.mode==TIORemindersModeOff);
+    // Ticked with the phone there, just before the switch and just after it.
+    p=Running();[p tick:[p.glasses idOf:@"synthetic a"] done:YES];[p.sync turnOff];[p tick:[p.glasses idOf:@"synthetic b"] done:YES];[p wait:60];
+    assert(p.completions==2&&!p.glasses.rows.count&&p.sync.mode==TIORemindersModeOff);
+    // Reminders that cannot be read or written do not keep the switch from working; that tick is lost.
+    p=Running();[p.sync linkWentDown];p.linked=NO;Offline(p,@"synthetic a");p.reminders=nil;[p.sync turnOff];
+    p.linked=YES;[p.sync linkCameUp];[p wait:60];assert(!p.completions&&!p.glasses.rows.count&&p.sync.mode==TIORemindersModeOff);
+    p=Running();[p.sync linkWentDown];p.linked=NO;Offline(p,@"synthetic a");p.sync.complete=^BOOL(__unused NSString *i,__unused NSString *e,__unused BOOL c){return NO;};[p.sync turnOff];
+    p.linked=YES;[p.sync linkCameUp];[p wait:60];assert([p.reminders[@"a"][@"completed"] isEqual:@NO]&&!p.glasses.rows.count&&p.sync.mode==TIORemindersModeOff);
+    // Ticked without the phone, then its list is switched off: the tick counts, and the row goes.
+    p=Running();[p.sync linkWentDown];p.linked=NO;Offline(p,@"synthetic a");p.unchosen=[NSSet setWithObject:@"a"];
+    p.linked=YES;[p.sync linkCameUp];[p wait:60];
+    assert(p.completions==1&&[p.reminders[@"a"][@"completed"] isEqual:@YES]&&[[p.glasses titles:0] isEqual:(@[@"synthetic b",@"synthetic c"])]&&![p.glasses titles:1].count);
+}
+
 int main(void){@autoreleasepool{
-    TestMessages();TestOffByDefault();TestTakeover();TestTicks();TestRepeating();TestFailures();TestSwitchedOff();
-    puts("PASS: reminders sync; held and taken messages, off by default, push order and batches, ticks, lost answers and links, switching off. Synthetic data only.");
+    TestMessages();TestOffByDefault();TestTakeover();TestTicks();TestRepeating();TestFailures();TestOffline();TestOfflineOther();TestSwitchedOff();TestSwitchedOffWithTicks();
+    puts("PASS: reminders sync; held and taken messages, off by default, push order and batches, ticks, ticks made without the phone, lost answers and links, switching off. Synthetic data only.");
 }return 0;}

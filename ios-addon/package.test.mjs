@@ -729,6 +729,8 @@ test('Reminders takeover: one hold in MethodHook, one consumer in Send, started 
  order(body,'^(id forwarded,id reply){','TIOProtocolObserveCall(self,method,args);','if(TIOFeatureOn(TIOFeature_reminders)&&TIORemindersHoldCall(forwarded,reply))return;','TIOTodoObserveSnapshotMessage(args)','PriorMethod(self,cmd,forwarded,reply);');
  order(send,'TIOTodoPhysicalStatus(e)','if(TIOFeatureOn(TIOFeature_reminders)&&TIORemindersConsume(e)){if(reply)((void(^)(NSData *))reply)(nil);return;}','TIOTodoObservePhysical(physical);');
  assert.match(src('Addon.m'),/\n            if\(TIOFeatureOn\(TIOFeature_reminders\)&&TIOGlassesChannelHookInstalled\(\)\)TIORemindersStart\(\);\n/);
+ // Ticks are looked up in every list.
+ assert.ok(src('RemindersRuntime.m').includes('        s.fetch=^(BOOL everyList,void (^done)(NSArray *)){TIORemindersFetch(Chosen(),everyList,done);};\n'));
  // Only the page's switch turns it on.
  assert.match(src('RemindersRuntime.m'),/initWithMode:\[Prefs\(\) integerForKey:ModeKey\]/);
  assert.equal([...src('RemindersRuntime.m').matchAll(/\[Sync turnOn\]/g)].length,1);
@@ -1286,6 +1288,10 @@ test('Reminders source: what the host tests cannot see',()=>{
  const source=fs.readFileSync(new URL('./RemindersSource.m',import.meta.url),'utf8');
  const once=s=>assert.equal(source.split(s).length-1,1,s);
  once('if(r.hasRecurrenceRules)d[@"occurrence"]=TIORemindersOccurrence(r.dueDateComponents);');   // which date a row is for
+ // A read of every list takes them all, and marks those that are not chosen, but only while every chosen list is still there.
+ once('NSArray<NSString *> *chosen=nil;');once('        if(everyList){\n');once('            if(picked.count==listIDs.count)chosen=listIDs;\n        }else{\n');
+ once('if(chosen&&![chosen containsObject:r.calendar.calendarIdentifier?:@""])d[@"unchosen"]=@YES;');
+ assert.equal(source.split('[rows addObject:Plain(r,chosen)];').length-1,2);
  once('if(!picked.count){dispatch_async(dispatch_get_main_queue(),^{done(listIDs.count?nil:@[]);});return;}');   // chosen lists that are gone are not an empty list
 });
 test('real addon build carries the full 1.0.21 host gate',t=>{

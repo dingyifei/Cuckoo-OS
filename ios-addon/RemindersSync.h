@@ -29,12 +29,14 @@ FOUNDATION_EXPORT TIORemindersEvent TIORemindersEventOf(NSData *payload,BOOL ask
 typedef NS_ENUM(NSInteger,TIORemindersMode){
     TIORemindersModeOff=0,   // the RayNeo app owns the list; nothing here runs
     TIORemindersModeOn,
-    TIORemindersModeClearing // switched off, but the reminders are still on the glasses: they go first, and only then may
-                             // the RayNeo app talk about to-dos again, so it never reads them back into its own list
+    TIORemindersModeClearing // switched off, but the reminders are still on the glasses: ticks made there are written to
+                             // Reminders, then the rows go, and only then may the RayNeo app talk about to-dos again, so
+                             // it never reads them back into its own list
 };
 
 // One push: the reminders are read; when the rows or the day changed, or the link came up, or a tick named no reminder,
-// the glasses are asked for their list (type 15), then get ours (type 6, one or more messages) and a delete (type 7)
+// the glasses are asked for their list (type 15), the rows ticked there without the phone are completed in Reminders,
+// and then the glasses get ours (type 6, one or more messages) and a delete (type 7)
 // for the done rows they would keep on their own. A question without an answer is asked three times; then the list goes
 // out without the delete, and once more at the next look. Changes during a push start another one after it. Anything that fails leaves the glasses as
 // they are and is tried again: after a while, at the next link, and at every later change.
@@ -45,7 +47,7 @@ typedef NS_ENUM(NSInteger,TIORemindersMode){
 // Set all of these before the first call.
 @property(nonatomic,copy) BOOL (^ready)(void);                 // glasses connected and nothing else (a firmware update) has the link
 @property(nonatomic,copy) BOOL (^send)(NSData *payload);       // one business 22 message; NO when it did not go out
-@property(nonatomic,copy) void (^fetch)(void (^done)(NSArray<NSDictionary *> *_Nullable reminders));   // nil: could not be read
+@property(nonatomic,copy) void (^fetch)(BOOL everyList,void (^done)(NSArray<NSDictionary *> *_Nullable reminders));   // everyList: the others too, marked `unchosen`; nil: could not be read
 @property(nonatomic,copy) BOOL (^complete)(NSString *ident,NSString *ext,BOOL completed);
 @property(nonatomic,copy) TIORemindersOrder (^order)(void);
 @property(nonatomic,copy) NSDate *(^now)(void);

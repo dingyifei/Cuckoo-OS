@@ -77,7 +77,7 @@ void TIORemindersStart(void){
         TIORemindersSync *s=[[TIORemindersSync alloc]initWithMode:[Prefs() integerForKey:ModeKey]];
         s.ready=^{return Ready();};
         s.send=^(NSData *payload){return SendOne(payload);};
-        s.fetch=^(void (^done)(NSArray *)){TIORemindersFetch(Chosen(),done);};
+        s.fetch=^(BOOL everyList,void (^done)(NSArray *)){TIORemindersFetch(Chosen(),everyList,done);};
         s.complete=^(NSString *ident,NSString *ext,BOOL completed){return TIORemindersSetCompleted(ident,ext,completed);};
         s.order=^{return Order();};
         s.now=^{return NSDate.date;};
@@ -111,7 +111,7 @@ void TIORemindersPageFacts(void (^done)(NSDictionary *facts)){
     NSDictionary *first=Facts();done(first);
     // The reminders themselves are read only once the switch is on, also when iOS gave the RayNeo app access before.
     if([first[@"access"] integerValue]!=TIORemindersAccessFull||Sync.mode!=TIORemindersModeOn)return;
-    TIORemindersFetch(Chosen(),^(NSArray *reminders){
+    TIORemindersFetch(Chosen(),NO,^(NSArray *reminders){
         NSMutableDictionary *facts=[Facts() mutableCopy];
         if(reminders)facts[@"counts"]=TIORemindersCounts(TIORemindersPlanInOrder(reminders,NSDate.date,NSCalendar.currentCalendar,TIORemindersSendCap,Order()));
         else facts[@"failed"]=@YES;

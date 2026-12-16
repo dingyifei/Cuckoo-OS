@@ -14,7 +14,7 @@ static NSUInteger Reads;   // how often the reminders themselves were read
 NSNotificationName const TIORemindersDidChangeNotification=@"TIORemindersDidChange";
 TIORemindersAccess TIORemindersAuthorization(void){return TIORemindersAccessFull;}
 NSArray<NSDictionary *> *TIORemindersLists(void){return @[@{@"id":@"L1",@"title":@"One"}];}
-void TIORemindersFetch(NSArray<NSString *> *lists,void(^done)(NSArray<NSDictionary *> *)){(void)lists;Reads++;dispatch_async(dispatch_get_main_queue(),^{done(@[@{@"id":@"r1",@"title":@"synthetic",@"completed":@NO}]);});}
+void TIORemindersFetch(NSArray<NSString *> *lists,BOOL everyList,void(^done)(NSArray<NSDictionary *> *)){(void)lists;(void)everyList;Reads++;dispatch_async(dispatch_get_main_queue(),^{done(@[@{@"id":@"r1",@"title":@"synthetic",@"completed":@NO}]);});}
 BOOL TIORemindersSetCompleted(NSString *ident,NSString *ext,BOOL completed){(void)ident;(void)ext;(void)completed;return YES;}
 void TIORemindersObserveChanges(void){}
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}

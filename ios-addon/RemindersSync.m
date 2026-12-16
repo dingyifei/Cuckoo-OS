@@ -87,11 +87,31 @@ static const NSUInteger AskTimes=3,RetryTimes=3;
     if(!self.ready())return;   // the next link, or the next change, comes back here
     NSUInteger run=++_run;_busy=YES;_again=NO;self.changed();
     __weak typeof(self) weak=self;
-    if(self.mode==TIORemindersModeClearing){[self ask:run times:AskTimes then:^(NSDictionary *reply){[weak clear:reply run:run];}];return;}
+    if(self.mode==TIORemindersModeClearing){
+        [self ask:run times:AskTimes then:^(NSDictionary *reply){[weak takeBack:reply run:run then:^{[weak clear:reply run:run];}];}];
+        return;
+    }
     [self plan:run then:^(NSDictionary *plan){
         typeof(self) s=weak;if(!s)return;
         if(!TIORemindersNeedsPush(s.state,plan,s->_fresh)){[s finish:run];return;}
-        [s ask:run times:AskTimes then:^(NSDictionary *reply){[weak push:plan reply:reply run:run];}];
+        [s ask:run times:AskTimes then:^(NSDictionary *reply){
+            [weak takeBack:reply run:run then:^{[weak plan:run then:^(NSDictionary *now){[weak push:now reply:reply run:run];}];}];
+        }];
+    }];
+}
+// What was ticked on the glasses while the phone was away goes into Reminders before the list goes out or is taken
+// away; before it goes out the list is read again, as the answer may have taken seconds. Every list is looked at: the
+// row may be from one that is no longer chosen. A reminder that cannot be written stays open on the phone and done on
+// the glasses, whose own rule keeps a tick that is newer than the row; when the list is taken away, that tick is lost.
+- (void)takeBack:(NSDictionary *)reply run:(NSUInteger)run then:(dispatch_block_t)then{
+    if(run!=_run)return;
+    if(!reply){then();return;}
+    __weak typeof(self) weak=self;
+    [self look:^(NSArray<NSDictionary *> *reminders){
+        typeof(self) s=weak;if(!s||run!=s->_run)return;
+        NSMutableDictionary *byID=[NSMutableDictionary dictionary];for(NSDictionary *r in reminders)if(r[@"id"])byID[r[@"id"]]=r;
+        for(NSDictionary *w in TIORemindersOfflineWrites(reply,TIORemindersStateMap(s.state),byID))s.complete(w[@"id"],w[@"ext"],[w[@"completed"] boolValue]);
+        then();
     }];
 }
 - (void)finish:(NSUInteger)run{
@@ -108,7 +128,7 @@ static const NSUInteger AskTimes=3,RetryTimes=3;
 }
 - (void)plan:(NSUInteger)run then:(void (^)(NSDictionary *plan))then{
     __weak typeof(self) weak=self;
-    self.fetch(^(NSArray<NSDictionary *> *reminders){
+    self.fetch(NO,^(NSArray<NSDictionary *> *reminders){
         typeof(self) s=weak;if(!s||run!=s->_run)return;
         s->_unread=!reminders;
         if(!reminders){[s finish:run];return;}   // no access or no answer is not an empty list: the glasses keep theirs
@@ -145,7 +165,8 @@ static const NSUInteger AskTimes=3,RetryTimes=3;
     }];
 }
 // Switched off: an empty list takes the open rows away, a delete the done ones. Only glasses that answered are known to
-// be there; without an answer the reminders count as still on them, and the RayNeo app waits.
+// be there; without an answer the reminders count as still on them, and the RayNeo app waits. Reminders that cannot be
+// read do not hold this up: the switch must also work after access was taken away.
 - (void)clear:(NSDictionary *)reply run:(NSUInteger)run{
     if(run!=_run)return;
     if(!reply){[self fail:run];return;}
@@ -186,7 +207,7 @@ static const NSUInteger AskTimes=3,RetryTimes=3;
 }
 - (void)nextLook{
     __weak typeof(self) weak=self;
-    self.fetch(^(NSArray<NSDictionary *> *reminders){
+    self.fetch(YES,^(NSArray<NSDictionary *> *reminders){
         typeof(self) s=weak;if(!s)return;
         void (^use)(NSArray<NSDictionary *> *)=s->_looks.firstObject;use(reminders);[s->_looks removeObjectAtIndex:0];
         if(s->_looks.count)[s nextLook];
@@ -199,10 +220,11 @@ static const NSUInteger AskTimes=3,RetryTimes=3;
         void (^answer)(NSDictionary *)=_answer;self.asked=NO;_answer=nil;if(answer)answer(reply);
         return;
     }
-    if(kind!=TIORemindersEventTick||!tick||self.mode!=TIORemindersModeOn)return;
+    // A tick counts until the rows are gone, also after the switch went off.
+    if(kind!=TIORemindersEventTick||!tick||self.mode==TIORemindersModeOff)return;
     __weak typeof(self) weak=self;
     [self look:^(NSArray<NSDictionary *> *reminders){
-        typeof(self) s=weak;if(!s||s.mode!=TIORemindersModeOn)return;
+        typeof(self) s=weak;if(!s||s.mode==TIORemindersModeOff)return;
         NSMutableDictionary *byID=[NSMutableDictionary dictionary];for(NSDictionary *r in reminders)if(r[@"id"])byID[r[@"id"]]=r;
         NSDictionary *write=reminders?TIORemindersTickWrite(tick,TIORemindersStateMap(s.state),byID):nil;
         // A tick that could not become a change in Reminders: the glasses get the list again and show what is true.
