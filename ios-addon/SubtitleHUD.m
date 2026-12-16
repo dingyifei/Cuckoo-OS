@@ -87,10 +87,18 @@ NSString *TIOSubtitleLiveCaptionStart(void){
     return [Trial startLiveCaptionWithPreview:Preview stop:Stop now:Now()]?Trial.sid:nil;
 }
 void TIOSubtitleNavigationStop(NSString *sid,NSString *reason){if(NSThread.isMainThread&&Trial.navigation&&[Trial.sid isEqual:sid])[Trial stop:reason now:Now()];}
+// RayNeo's caption tutorial, or a session started on the glasses, has the lens: ours ends. The learned preview and exit stay.
+static BOOL LensTaken(TIOCaptionFrame kind){
+    if(kind!=TIOCaptionFrameTutorial&&kind!=TIOCaptionFrameSession)return NO;
+    ConfirmedIdle=NO;[Trial stop:kind==TIOCaptionFrameTutorial?TIOText(@"subtitleHUD.stop.tutorial"):TIOText(@"官方字幕会话或设备变化，停止本次实验") now:Now()];return YES;
+}
 void TIOSubtitleObserveCall(id plugin,NSString *method,NSDictionary *args){
     if(!Sending)TIOProtocolObserveCall(plugin,method,args);
     if(Sending||![method isEqual:@"rayneonet_sendMessage"]||![args[@"businessId"] isEqual:@19]||![args[@"deviceId"] isKindOfClass:NSString.class])return;
     NSDictionary *e=TIOSubtitleEnvelope(Bytes(args[@"payload"])),*j=e[@"json"];if(!e)return;NSString *sid=j[@"sid"];
+    // Before the sid test: these messages may carry none.
+    TIOCaptionFrame kind=TIOCaptionFrameKind(e,NO);if(kind==TIOCaptionFrameQuiet)return;
+    if(LensTaken(kind)){if([args[@"deviceId"] isEqual:Device])Evidence(@"official-out",e);return;}
     if(![sid isKindOfClass:NSString.class]||!sid.length)return;
     Ensure();
     if(Trial.active){
@@ -115,6 +123,7 @@ void TIOSubtitleObserveEvent(NSDictionary *event){
     NSDictionary *m=event[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"deviceId"] isEqual:Device]||![m[@"businessId"] isEqual:@19])return;
     NSDictionary *e=TIOSubtitleEnvelope(Bytes(m[@"payload"]));if(!e)return;
     NSDictionary *j=e[@"json"];
+    LensTaken(TIOCaptionFrameKind(e,YES));
     if(!Trial.active&&[e[@"type"] isEqual:@8]&&[j[@"sid"] isEqual:ObservedSID]&&TIOCaptionAckAccepted(j))PreviewAck=YES;
     if(TIOCaptionIsAudio(e)){ConfirmedIdle=NO;if(!Trial.active){PreviewAck=NO;Stop=nil;}}
     [Trial receive:e now:Now()];Evidence(@"receive",e);

@@ -95,5 +95,17 @@ int main(void){@autoreleasepool{
     for(NSDictionary *other in @[@{@"sid":@"x",@"reason_code":@10},@{@"sid":@"x",@"text":@""},@{@"reason_code":@10,@"text":@""},@{@"sid":@"",@"reason_code":@10,@"text":@""},
         @{@"sid":@1,@"reason_code":@10,@"text":@""},@{@"sid":@"x",@"reason_code":@"10",@"text":@""},@{@"sid":@"x",@"reason_code":@YES,@"text":@""},@{@"sid":@"x",@"reason_code":@10,@"text":NSNull.null}])
         assert(!TIOSubtitleStopContract(other,@"s"));
+    // RayNeo's side: what takes the lens, what is only a question. Types above 127 are two bytes, and the tutorial's need no sid.
+    const uint8_t braces[]={26,2,'{','}'};NSData *empty=[NSData dataWithBytes:braces length:sizeof braces];
+    TIOCaptionFrame (^kind)(NSUInteger,BOOL)=^TIOCaptionFrame(NSUInteger type,BOOL inbound){
+        NSDictionary *e=TIOSubtitleEnvelope(Wire(type,empty));assert([e[@"type"] isEqual:@(type)]);return TIOCaptionFrameKind(e,inbound);};
+    const uint8_t tutorial[]={8,1,16,0xA3,1,26,2,'{','}'};assert([Wire(0xA3,empty) isEqual:[NSData dataWithBytes:tutorial length:sizeof tutorial]]);
+    for(int inbound=0;inbound<2;inbound++){
+        assert(kind(0xA3,inbound)==TIOCaptionFrameTutorial&&kind(0xA4,inbound)==TIOCaptionFrameTutorial);
+        assert(kind(0xA1,inbound)==TIOCaptionFrameQuiet&&kind(0xA2,inbound)==TIOCaptionFrameQuiet);
+        assert(kind(1,inbound)==(inbound?TIOCaptionFrameSession:TIOCaptionFrameOther)&&kind(2,inbound)==(inbound?TIOCaptionFrameSession:TIOCaptionFrameOther));
+        for(NSNumber *type in @[@3,@4,@5,@7,@8,@0x0e,@0x1a,@0xA0,@0xA5])assert(kind(type.unsignedIntegerValue,inbound)==TIOCaptionFrameOther);
+    }
+    assert(TIOCaptionFrameKind(TIOSubtitleEnvelope(Wire(2,JSONField(@{@"sid":@"s",@"code":@65}))),YES)==TIOCaptionFrameSession);
     NSLog(@"PASS subtitle HUD: original guards plus isolated live caption 0.5s/384bytes/20min; mock only.");
 }return 0;}

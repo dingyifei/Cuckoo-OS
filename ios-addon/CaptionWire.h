@@ -27,3 +27,18 @@ static inline NSDictionary *TIOCaptionExitBody(NSString *sid){
 }
 /* RayNeo's own exit counts as the end of its preview only in exactly that form. json has a sid (TIOSubtitleStopContract). */
 static inline BOOL TIOCaptionIsExit(NSDictionary *json){return [json isEqual:TIOCaptionExitBody(json[@"sid"])];}
+/* Messages that tell whether RayNeo's own captions have the lens. inbound: the message came from the glasses.
+ * Quiet: the tutorial question 0xA1 and its answer 0xA2, which RayNeo's home page exchanges by itself.
+ * Tutorial: 0xA3 starts or moves the caption tutorial and 0xA4 answers it, both ways, perhaps without a sid.
+ * Session: 1 and 2 from the glasses, with any code: a session of RayNeo's, or its handover to the tutorial (code 65).
+ * E4, "Types of all caption messages": 0xa3, 0xa4, 0x01 or 0x02 there would mean that our own preview causes them, and then
+ * the page would end every session of ours. Other types change nothing. */
+typedef NS_ENUM(NSInteger,TIOCaptionFrame){TIOCaptionFrameOther,TIOCaptionFrameQuiet,TIOCaptionFrameTutorial,TIOCaptionFrameSession};
+static inline TIOCaptionFrame TIOCaptionFrameKind(NSDictionary *envelope,BOOL inbound){
+    switch([envelope[@"type"] unsignedLongLongValue]){
+        case 0xA1:case 0xA2:return TIOCaptionFrameQuiet;
+        case 0xA3:case 0xA4:return TIOCaptionFrameTutorial;
+        case 1:case 2:return inbound?TIOCaptionFrameSession:TIOCaptionFrameOther;
+        default:return TIOCaptionFrameOther;
+    }
+}
