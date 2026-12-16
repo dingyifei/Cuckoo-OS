@@ -70,7 +70,7 @@ FOUNDATION_EXPORT NSString *TIOWireLogScrubIdentifiers(NSString *s);
 // never its bytes (no SHA-256 when "TLK:" stands in it). Bytes that only look like one, without that business, keep their type and length.
 // The other glasses protocol frames (rayneonet_sendMessage calls and their replies on a rayneo bridge channel, and receive events on the
 // rayneonet event channel) keep their payload/data bytes in full, up to 64 KiB, only where they are known to hold nothing private: the
-// businesses update, log and pairing, and the launcher commands listed in LauncherFrame. Every other frame is written as its envelope:
+// businesses capabilities, update, log and pairing, and the launcher commands listed in LauncherFrame. Every other frame is written as its envelope:
 // version, type, its JSON with every text as its length, and the number of its bytes. A number in that JSON stays under the name of a code,
 // an id or a count; in speech and text frames under any name; in navigation frames never. A frame that cannot be read, a payload that is no
 // bytes, and a message in none of the usual forms are a length. The other fields of such a message follow the text rule; only the link's

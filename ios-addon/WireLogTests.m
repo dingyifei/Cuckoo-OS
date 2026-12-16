@@ -1208,6 +1208,7 @@ static NSData *Sequence(NSMutableData *d) { [d appendBytes:"\x28\x05\x30\x01" le
 // What is shown beside its type and length is given for some. Then what stays in full.
 static void TestLauncherFrames(void) {
     NSString *song = @"544d4e31010200030700000071756e6365000000000000000000000012345678", *track = @"544d4e310105000107000000e8030000010101000000000000000000deadbeef";   // TMN1 title "qunce", and track
+    NSString *picture = @"TCM:54434d3101050000112233440700000000010000000000000000000098badcfe71756e636571756e6365";   // a camera record with a piece of a picture
     NSArray<NSArray *> *opened = @[   // type, JSON, what the JSON looks like in the log (or null: not compared)
         @[@1, @"{\"generalStatus\":{\"battery\":81,\"brightness\":7,\"bluetoothAddress\":\"quince\",\"deviceName\":\"quince\",\"isCharging\":true,\"micStatus\":0,\"focusMode\":{\"start\":48213},\"lensDegree\":48213}}",
           @"{\"generalStatus\":{\"battery\":81,\"bluetoothAddress\":\"<redacted len=6>\",\"brightness\":7,\"deviceName\":\"<redacted len=6>\",\"focusMode\":{\"start\":\"<hidden number>\"},\"isCharging\":true,\"lensDegree\":\"<hidden number>\",\"micStatus\":0}}"],
@@ -1235,10 +1236,14 @@ static void TestLauncherFrames(void) {
         @[@99, Command(@"sync_apps", @"{\"data\":{\"version\":1,\"action\":2,\"apps\":[{\"pkgName\":\"quince\"}]}}"), @"{\"cmd\":\"sync_apps\",\"payload\":{\"data\":{\"action\":\"<hidden number>\",\"apps\":[{\"pkgName\":\"<redacted len=6>\"}],\"version\":\"<hidden number>\"}}}"],
         @[@120, Command(@"later_version", @"{\"data\":\"quince\",\"amount\":48213}"), NSNull.null], @[@3, Command(@"mic_status", @"{\"value\":1},\"note\":\"quince\""), NSNull.null],
         @[@6, Command(@"turbo_media_v1", [NSString stringWithFormat:@"{\"data\":\"%@\"}", song]), @"{\"cmd\":\"turbo_media_v1\",\"payload\":{\"data\":\"<redacted len=64>\"}}"],
-        @[@127, @"TCM:71756e6365", Len(14)]];
+        // The answer to a card keeps its result. Not a result: a bigger number, a fraction, yes/no, or one with something beside it.
+        @[@19, Command(@"weather_update", @"{\"value\":3}"), @"{\"cmd\":\"weather_update\",\"payload\":{\"value\":3}}"], @[@19, Command(@"dashboard_update", @"{\"value\":0}"), @"{\"cmd\":\"dashboard_update\",\"payload\":{\"value\":0}}"],
+        @[@19, Command(@"health_update", @"{\"value\":48213}"), @"{\"cmd\":\"health_update\",\"payload\":{\"value\":\"<hidden number>\"}}"], @[@19, Command(@"health_update", @"{\"value\":7.5}"), @"{\"cmd\":\"health_update\",\"payload\":{\"value\":\"<hidden number>\"}}"],
+        @[@19, Command(@"health_update", @"{\"value\":72,\"unit\":\"quince\"}"), @"{\"cmd\":\"health_update\",\"payload\":{\"unit\":\"<redacted len=6>\",\"value\":\"<hidden number>\"}}"], @[@18, Command(@"health_update", @"{\"value\":72}"), @"{\"cmd\":\"health_update\",\"payload\":{\"value\":\"<hidden number>\"}}"],
+        @[@127, picture, Len(picture.length)], @[@127, @"TCM:71756e6365", Len(14)]];
     NSString *hex64 = [@"" stringByPaddingToLength:64 withString:@"0af1" startingAtIndex:0];
     NSArray<NSData *> *full = @[Frame(2, Command(@"brightness_change", @"{\"data\":\"\",\"mode\":1,\"value\":5}"), [NSData data]), Frame(1, Command(@"request_general_status", @"{\"data\":\"\",\"mode\":0,\"value\":0}"), [NSData data]), Frame(5, Command(@"crown_config", @"{\"data\":\"{\\\"double\\\":1}\",\"mode\":0,\"value\":0}"), nil),
-        Frame(6, Command(@"turbo_music_v1", @"{\"data\":\"00ff\"}"), nil), Frame(6, Command(@"turbo_media_v1", [NSString stringWithFormat:@"{\"data\":\"%@\"}", track]), nil), Frame(127, [@"TBA:" stringByAppendingString:hex64], nil), Sequence([Frame(5, Command(@"head_gestures", @"{\"data\":\"\"}"), nil) mutableCopy]), Frame(127, [@"TMR:" stringByAppendingString:hex64], nil)];
+        Frame(6, Command(@"turbo_music_v1", @"{\"data\":\"00ff\"}"), nil), Frame(6, Command(@"turbo_media_v1", [NSString stringWithFormat:@"{\"data\":\"%@\"}", track]), nil), Frame(127, [@"TBA:" stringByAppendingString:hex64], nil), Sequence([Frame(5, Command(@"head_gestures", @"{\"data\":\"\"}"), nil) mutableCopy]), Frame(127, [@"TMR:" stringByAppendingString:hex64], nil), Frame(127, [@"TCA:" stringByAppendingString:hex64], nil), Frame(127, [@"TCM:" stringByAppendingString:hex64], nil)];
     NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
     for (NSArray *x in opened) TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @15, @"payload": Frame([x[0] unsignedIntegerValue], x[1], nil)}}));
     for (NSData *d in full) (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(d), ^(__unused id v) {});
@@ -1255,8 +1260,10 @@ static void TestLauncherFrames(void) {
         if (one[@"$hex"] || one[@"sha256"] || ![one[@"type"] isEqual:opened[i][0]] || ![one[@"len"] isEqual:@([Frame([opened[i][0] unsignedIntegerValue], opened[i][1], nil) length])]) { fprintf(stderr, "%s: not the envelope\n", what.UTF8String); failures++; }
         if (opened[i][2] != NSNull.null) failures += Differs(what, one[@"message"], opened[i][2]);
     }
-    // A page of a song's title keeps the 12 bytes before the text; another record of ours keeps its name.
-    failures += Differs(@"song record", r[opened.count - 2][@"value"][@"message"][@"payload"][@"record"], [song substringToIndex:24]);
+    // A page of a song's title keeps the 12 bytes before the text, a piece of a picture the 28 bytes before the checksum; another record of
+    // ours keeps its name.
+    failures += Differs(@"song record", r[opened.count - 9][@"value"][@"message"][@"payload"][@"record"], [song substringToIndex:24]);
+    failures += Differs(@"picture", r[opened.count - 2][@"value"][@"message"][@"payload"][@"record"], [picture substringToIndex:60]);
     failures += Differs(@"camera record", r[opened.count - 1][@"value"][@"message"][@"payload"][@"record"], @"TCM:");
     for (NSUInteger i = 0; i < full.count; i++) if (!IsFull(r[opened.count + i][@"arguments"][@"payload"], full[i])) { fprintf(stderr, "launcher frame %lu not in full\n", (unsigned long)i); failures++; }
     if (!IsFull(r[opened.count + full.count][@"value"][@"payload"], full[0])) { fprintf(stderr, "launcher frame with its number as a text not in full\n"); failures++; }
@@ -1264,7 +1271,7 @@ static void TestLauncherFrames(void) {
     failures += Differs(@"bytes beside a command", r.lastObject[@"value"][@"message"][@"payload"], @{@"version": @1, @"type": @3, @"len": @(beside.length), @"message": @"{\"cmd\":\"mic_status\",\"payload\":{\"value\":\"<hidden number>\"}}", @"data": @{@"$hidden": @"bytes", @"len": @6}});
     NSString *file = FileText();
     if ([Bodies(r) containsString:@"48213"]) { fprintf(stderr, "a number in the log\n"); failures++; }
-    for (NSString *t in @[@"quince", HexOf([@"quince" dataUsingEncoding:NSUTF8StringEncoding]), HexOf([@"48213" dataUsingEncoding:NSUTF8StringEncoding]), @"71756e6365", HexOf([@"71756e6365" dataUsingEncoding:NSUTF8StringEncoding])])
+    for (NSString *t in @[@"quince", HexOf([@"quince" dataUsingEncoding:NSUTF8StringEncoding]), HexOf([@"48213" dataUsingEncoding:NSUTF8StringEncoding]), @"71756e6365", @"98badcfe", HexOf([@"71756e6365" dataUsingEncoding:NSUTF8StringEncoding])])
         if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
     if (failures) { fprintf(stderr, "launcher frames: %d faults\n", failures); abort(); }
 }
@@ -1322,19 +1329,21 @@ static void TestUnreadableFrames(void) {
     if (failures) { fprintf(stderr, "unreadable frames: %d faults\n", failures); abort(); }
 }
 // Navigation (business 32) shows its type, its length and its field names, no text and no number. Pieces of a file (17, 18) and the numbers
-// nobody knows show no text. 11 (the log export) stays as it is.
+// nobody knows show no text. 11 (the log export) stays as it is, and so does 6, the names and versions of functions.
 static void TestOtherBusinesses(void) {
     NSData *route = Frame(0x26, @"{\"destination_name\":\"quince\",\"latitude\":48.2134,\"distance\":48213,\"simulated\":true,\"stops\":[{\"name\":\"quince\",\"lng\":48.2135}]}", [@"quince" dataUsingEncoding:NSUTF8StringEncoding]), *piece = [@"\n\x10quince, a script" dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *functions = [@"{\"type\":3,\"capabilities\":[{\"app.aisubtitle.segment\":\"1.4.0.0\"}]}" dataUsingEncoding:NSUTF8StringEncoding];
     NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
-    for (NSArray *x in @[@[@32, route], @[@17, piece], @[@18, piece], @[@8, piece], @[@10, piece], @[@88, route], @[@11, piece]])
+    for (NSArray *x in @[@[@32, route], @[@17, piece], @[@18, piece], @[@8, piece], @[@10, piece], @[@88, route], @[@11, piece], @[@6, functions]])
         TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": x[0], @"payload": x[1], @"msgId": @"m-1"}}));
     TIOWireLogStop(); TIOWireLogDrainForTest();
-    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == 7);
+    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == 8);
     int failures = Differs(@"navigation", r[0][@"value"][@"message"], @{@"businessId": @32, @"msgId": @"m-1", @"payload": @{@"version": @1, @"type": @0x26, @"len": @(route.length), @"data": @{@"$hidden": @"bytes", @"len": @6},
         @"message": @"{\"destination_name\":\"<redacted len=6>\",\"distance\":\"<hidden number>\",\"latitude\":\"<hidden number>\",\"simulated\":\"<hidden number>\",\"stops\":[{\"lng\":\"<hidden number>\",\"name\":\"<redacted len=6>\"}]}"}});
     for (NSUInteger i = 1; i < 5; i++) failures += Differs([NSString stringWithFormat:@"business %@", r[i][@"value"][@"message"][@"businessId"]], r[i][@"value"][@"message"][@"payload"], @{@"$hidden": @"bytes", @"len": @(piece.length)});
     if (!IsFull(r[6][@"value"][@"message"][@"payload"], piece)) { fprintf(stderr, "business 11 not in full\n"); failures++; }
-    NSMutableArray *rest = [r mutableCopy]; [rest removeLastObject];
+    if (!IsFull(r[7][@"value"][@"message"][@"payload"], functions)) { fprintf(stderr, "business 6 not in full\n"); failures++; }
+    NSMutableArray *rest = [r mutableCopy]; [rest removeObjectsInRange:NSMakeRange(6, 2)];
     for (NSString *t in @[@"quince", @"48213", @"48.213", HexOf([@"quince" dataUsingEncoding:NSUTF8StringEncoding]), @"sha256"]) if ([Bodies(rest) containsString:t]) { fprintf(stderr, "in the log: %s\n", t.UTF8String); failures++; }
     if (failures) { fprintf(stderr, "other businesses: %d faults\n", failures); abort(); }
 }
@@ -1424,12 +1433,14 @@ static void TestPrivateNames(void) {
     // 4 and 5: text traffic, where a number with a name stays, but not a position or a speed.
     TIOWireLogNativeToDart(@"rayneo_venus_sdk_plugin", MethodCall(@"startProactiveAi", @{@"latitude": @48.213, @"longitude": @48.213, @"taskId": @"t-1", @"round": @3}));
     TIOWireLogNativeToDart(@"rayneo_native_map_plugin", MethodCall(@"feedAmapNavigationLocation", @{@"location": @{@"latitude": @48.213, @"altitude": @48.213, @"speed": @48.213, @"bearing": @48.213, @"latitudeDelta": @48.213}, @"currentSpeed": @48.213, @"distance": @120, @"errorCode": @0, @"path": @[@[@48.213, @48.213]]}));
-    // 6: files. The folder, the ending and an id stay.
+    // 6 and 7: files. The folder, the ending and an id stay. 8 to 15: our own files keep their names, a name that only begins like one doesn't.
     FlutterMethodCall *file = [FlutterMethodCall new]; file.method = @"rayneonet_sendFile"; file.arguments = @{@"filePath": @"/Documents/scripts/quince speech.txt", @"fileName": @"quince.private", @"taskId": @"t"};
     (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", file, ^(__unused id v) {});
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"fileShareSuccess", @"fileName": @"11111111-2222-3333-4444-555555555555.txt", @"filePath": @"/tmp/quince"}));
+    NSArray<NSString *> *ours = @[@"turbo-diagnostics.tdg", @"turbo-focus.tfp", @"turbo-music.tmu", @"turbo-navigation.tnv", @"turbo-display.tdp", @"turbo-app.tax", @"turbo-photo.timg"];
+    for (NSString *n in [ours arrayByAddingObject:@"turbo-music.tmu.quince"]) TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"fileShareSuccess", @"fileName": n, @"filePath": [@"/tmp/" stringByAppendingString:n]}));
     TIOWireLogStop(); TIOWireLogDrainForTest();
-    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == 8);
+    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == 16);
     NSString *no = @"<hidden number>";
     int failures = Differs(@"list of devices", r[1][@"value"], @[recordShown]);
     failures += Differs(@"event with a device", r[2][@"value"], @{@"eventType": @"bleStateChanged", @"device": recordShown, @"peer": @{@"name": Len(6)}, @"devices": @[@{@"name": Len(6)}], @"name": @"kept"});
@@ -1438,6 +1449,8 @@ static void TestPrivateNames(void) {
     failures += Differs(@"map", r[5][@"arguments"], @{@"location": @{@"latitude": no, @"altitude": no, @"speed": no, @"bearing": no, @"latitudeDelta": no}, @"currentSpeed": no, @"distance": @120, @"errorCode": @0, @"path": @[@{@"$hidden": @"numbers", @"len": @2}]});
     failures += Differs(@"file sent", r[6][@"arguments"], @{@"filePath": @"/Documents/scripts/<redacted len=17>.txt", @"fileName": Len(14), @"taskId": @"t"});
     failures += Differs(@"file received", r[7][@"value"], @{@"eventType": @"fileShareSuccess", @"fileName": @"11111111-2222-3333-4444-555555555555.txt", @"filePath": @"/tmp/<redacted len=6>"});
+    for (NSUInteger i = 0; i < ours.count; i++) failures += Differs(@"our own file", r[8 + i][@"value"], @{@"eventType": @"fileShareSuccess", @"fileName": ours[i], @"filePath": [@"/tmp/" stringByAppendingString:ours[i]]});
+    failures += Differs(@"not our own file", r[15][@"value"], @{@"eventType": @"fileShareSuccess", @"fileName": Len(22), @"filePath": @"/tmp/<redacted len=22>"});
     NSString *all = Bodies(r);
     for (NSString *t in @[@"quince", @"48.213", @"4.8213", @"private"]) if ([all containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
     if (failures) { fprintf(stderr, "private names: %d faults\n", failures); abort(); }

@@ -173,13 +173,15 @@ static id WithoutDeviceName(id v) {
     NSMutableDictionary *out = [v mutableCopy]; out[@"name"] = RedactedMarker([(NSString *)name length]);
     return out;
 }
-// A file's name is somebody's text. Its folder, its ending and a name that is only an id (RayNeo names scripts by UUID) stay.
+// A file's name is somebody's text. Its folder, its ending and a name that is only an id (RayNeo names scripts by UUID) stay, and so do the
+// fixed names of our own files, as whole names: they say which feature sent one.
 static BOOL OnlyOf(NSString *s, NSString *letters, NSUInteger most);
 static NSString *WithoutFileName(NSString *path) {
     NSRange slash = [path rangeOfString:@"/" options:NSBackwardsSearch];
     NSString *folder = slash.location == NSNotFound ? @"" : [path substringToIndex:slash.location + 1], *file = [path substringFromIndex:folder.length];
     NSRange dot = [file rangeOfString:@"." options:NSBackwardsSearch];
     NSString *ending = dot.location == NSNotFound ? @"" : [file substringFromIndex:dot.location], *stem = [file substringToIndex:file.length - ending.length];
+    if ([@[@"turbo-diagnostics.tdg", @"turbo-focus.tfp", @"turbo-music.tmu", @"turbo-navigation.tnv", @"turbo-display.tdp", @"turbo-app.tax", @"turbo-photo.timg"] containsObject:file]) return path;
     if (!file.length || (stem.length >= 16 && OnlyOf(stem, @"0123456789abcdefABCDEF-", 64))) return path;
     BOOL known = [@[@".txt", @".md", @".json", @".bin", @".img", @".zip", @".tar", @".gz", @".lz4", @".log", @".wav", @".mp3", @".m4a", @".aac", @".opus", @".ogg", @".pcm", @".png", @".jpg", @".jpeg", @".heic", @".pdf", @".doc", @".docx", @".srt", @".tap", @".db"] containsObject:ending.lowercaseString];
     return [NSString stringWithFormat:@"%@%@%@", folder, RedactedMarker(file.length), known ? ending : @""];
@@ -590,13 +592,14 @@ static id WithoutFirmware(id v, NSString *key, WLUpdate update, int depth) {
 static id JVRecord(id v) { return JV(WithoutFirmware(v, nil, WLUpdateUnknown, 0), 0); }
 
 // ---- what stays in full, and what is opened ----
-// The rule is closed. Three business numbers stay in full: 9 update (its firmware is taken out above), 11 the glasses' log and 16 pairing,
-// which the log export uses. The launcher (15) stays in full for the commands listed in LauncherFrame. Any other frame, also one with a
+// The rule is closed. Four business numbers stay in full: 6 capabilities (JSON without an envelope: names of functions and their versions,
+// such as app.aisubtitle.segment, both ways), 9 update (its firmware is taken out above), 11 the glasses' log and 16 pairing, which the log
+// export uses. The launcher (15) stays in full for the commands listed in LauncherFrame. Any other frame, also one with a
 // number nobody knows, is written as its envelope, and one that cannot be read as its length.
 static BOOL IsDeviceBusiness(id number) {
     if (![number isKindOfClass:NSNumber.class]) return NO;
     uint8_t b = (uint8_t)[number integerValue];   // the bridge keeps the low byte, too
-    return b == 9 || b == 11 || b == 16;
+    return b == 6 || b == 9 || b == 11 || b == 16;
 }
 // 13 assistant, 14 recorder, 19 captions, 20 teleprompter, 21 notifications, 22 to-dos, 23 to 27 proactive AI and its services, 29 Live
 // Rewind: their numbers are times, counters and ids, and stay. 32 navigation: any number can be a position, so the names alone stay.
@@ -645,8 +648,9 @@ static NSDictionary *LauncherFrame(NSData *frame) {
                                       @"battery_change", @"hall_state", @"mic_status", @"screen_status",
                                       // Our firmware's replies: fixed records of numbers. turbo_media_v1 has song texts, too: see below.
                                       @"turbo_music_v1", @"turbo_nav_v1", @"turbo_focus_v1", @"turbo_diagnostics_v1", @"turbo_display_v1", @"turbo_media_v1"]];
-        // Our firmware's 74-byte records (type 127): lock, battery, flash copy, language, media switch, menu, tiles. The camera's pictures are opened.
-        records = [NSSet setWithArray:@[@"TLK:", @"TKA:", @"TBQ:", @"TBA:", @"TDQ:", @"TDR:", @"TLG:", @"TLA:", @"TMS:", @"TMR:", @"TML:", @"TMA:", @"TTL:", @"TTA:"]];
+        // Our firmware's 74-byte records (type 127): lock, battery, flash copy, language, media switch, menu, tiles, and the camera's
+        // commands and answers, which are numbers. A camera record with a piece of a picture is longer: see below.
+        records = [NSSet setWithArray:@[@"TLK:", @"TKA:", @"TBQ:", @"TBA:", @"TDQ:", @"TDR:", @"TLG:", @"TLA:", @"TMS:", @"TMR:", @"TML:", @"TMA:", @"TTL:", @"TTA:", @"TCM:", @"TCA:"]];
     });
     NSString *json = nil;
     NSMutableDictionary *envelope = [TextBytes(frame, WLShowCodes, 0, &json) mutableCopy];
@@ -657,10 +661,17 @@ static NSDictionary *LauncherFrame(NSData *frame) {
         NSString *tag = [json substringToIndex:4];
         if ([records containsObject:tag] && json.length == 68 && OnlyOf([json substringFromIndex:4], @"0123456789abcdef", 64)) return nil;
         if ([tag hasSuffix:@":"] && OnlyOf([tag substringToIndex:3], @"ABCDEFGHIJKLMNOPQRSTUVWXYZ", 3)) envelope[@"record"] = tag;
+        // camera.h: "TCM1", version, operation, result, 0, then session, sequence and three numbers of 4 bytes each, checksum, picture. The first
+        // 28 bytes stay, the picture and the checksum over it don't.
+        if ([tag isEqualToString:@"TCM:"] && json.length > 68 && OnlyOf([json substringFromIndex:4], @"0123456789abcdef", 480) && [json hasPrefix:@"TCM:54434d3101"]) envelope[@"record"] = [json substringToIndex:60];
         return envelope;
     }
     id map = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
     id command = [map isKindOfClass:NSDictionary.class] ? ((NSDictionary *)map)[@"cmd"] : nil, payload = command ? ((NSDictionary *)map)[@"payload"] : nil;
+    // The glasses' answer to a card (type 19) is one small whole number, the result: 0 is yes. It stays when nothing else is in the answer.
+    id result = [envelope[@"type"] isEqual:@19] && [payload isKindOfClass:NSDictionary.class] && [(NSDictionary *)payload count] == 1 && [(NSDictionary *)map count] == 2 ? ((NSDictionary *)payload)[@"value"] : nil;
+    if ([command isKindOfClass:NSString.class] && [result isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)result) != CFBooleanGetTypeID() && fabs([result doubleValue]) < 1000 && [result doubleValue] == (double)[result integerValue])
+        envelope[@"message"] = [envelope[@"message"] stringByReplacingOccurrencesOfString:@"\"<hidden number>\"" withString:[result stringValue]];
     if (![command isKindOfClass:NSString.class] || ![plain containsObject:command] || [(NSDictionary *)map count] != (payload ? 2u : 1u)) return envelope;
     if (![command isEqualToString:@"turbo_media_v1"]) return nil;
     // media_codec.h: "TMN1", version, kind, page, pages, generation, 16 bytes, checksum. Kinds 1 (state) and 5 (track) are numbers, 2 to 4 are
