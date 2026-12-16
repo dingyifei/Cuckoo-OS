@@ -263,7 +263,7 @@ static const TIOStringRow Rows[]={
     {"battery.note.canceled","Reading stopped.","已停止读取。"},
     {"battery.note.connect","Connect the glasses to read their batteries.","请连接眼镜后再读取电池。"},
     {"battery.note.noReply","The glasses did not answer. Pull down to read again.","眼镜没有回应。下拉可重新读取。"},
-    {"battery.note.notNow","The batteries can't be reached now: a glasses update was started, or RayNeo was not in front. After an update, close RayNeo and open it again.","暂时无法访问电池：已开始更新眼镜，或 RayNeo 不在前台。更新完成后，请关闭 RayNeo 并重新打开。"},
+    {"battery.note.notNow","The batteries can't be reached now: a glasses update is prepared or was started, or RayNeo was not in front. After an update, close RayNeo and open it again.","暂时无法访问电池：已准备或开始更新眼镜，或 RayNeo 不在前台。更新完成后，请关闭 RayNeo 并重新打开。"},
     {"battery.note.readAt","Read at %@","读取时间 %@"},
     {"battery.note.readAtPull","Read at %@. Pull down to read again.","读取时间 %@。下拉可重新读取。"},
     {"battery.note.reading","Reading the batteries…","正在读取电池…"},

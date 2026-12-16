@@ -243,9 +243,9 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
   typeof(self) s=weak;if(s&&s->_epoch==epoch&&s.busy)[s noReply:failed probe:probe];
  });
 }
-/* Why nothing goes out: no glasses, or glasses are there but an update was started (the flash stage stays set until RayNeo
-   is opened again) or the app is not in front. */
-- (NSString *)closed{return TIOText(_peerNow().length&&!_allowed()?@"battery.note.notNow":@"battery.note.connect");}
+/* Why nothing goes out: no glasses, or glasses are there but an update is prepared or was started (the flash stage stays set
+   until RayNeo is opened again) or the app is not in front; or a page is due but other glasses are connected now. */
+- (NSString *)closed{return TIOText(!_peerNow().length?@"battery.note.connect":!_allowed()?@"battery.note.notNow":@"battery.note.canceled");}
 - (void)sendChip:(unsigned)chip page:(unsigned)page{
  if(!_allowed()||![_peer isEqual:_peerNow()]){[self finish:self.closed result:TIOBatteryResultNotSent];return;}
  /* The one place a TBQ: record is encoded, and only a record the glasses' own decoder accepts leaves the phone. */

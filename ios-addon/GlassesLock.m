@@ -87,8 +87,9 @@ static NSString *ResultNote(unsigned op,unsigned result){
  _note=note;_lastOp=_op;_lastResult=result;_request=0;_epoch++;void(^done)(void)=_done;_done=nil;if(done)done();
 }
 - (void)refuse:(NSString *)note op:(unsigned)op done:(void(^)(void))done{_note=note;_lastOp=op;_lastResult=TIOLockResultNotSent;if(done)done();}
-/* No change goes to glasses that have not shown the lock. Only glasses that answered without the lock bit are said to lack it. */
-- (NSString *)absent{return TIOText([_lacks isEqual:_peerNow()]?@"lock.note.unsupported":@"lock.note.noReply");}
+/* No change goes to glasses that have not shown the lock. Only glasses that answered without the lock bit are said to lack it, and only
+   glasses that are there to have been silent. */
+- (NSString *)absent{return TIOText(!self.connected?@"lock.note.connect":[_lacks isEqual:_peerNow()]?@"lock.note.unsupported":@"lock.note.noReply");}
 - (void)cancel{_token=0;if(self.busy)[self finish:TIOText(@"lock.note.canceled") result:TIOLockResultNoReply];}
 - (void)send:(TLKCommand)q done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");

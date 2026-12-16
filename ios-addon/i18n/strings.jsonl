@@ -106,7 +106,7 @@
 {"key":"battery.note.canceled","en":"Reading stopped.","zh":"已停止读取。"}
 {"key":"battery.note.connect","en":"Connect the glasses to read their batteries.","zh":"请连接眼镜后再读取电池。"}
 {"key":"battery.note.noReply","en":"The glasses did not answer. Pull down to read again.","zh":"眼镜没有回应。下拉可重新读取。"}
-{"key":"battery.note.notNow","en":"The batteries can't be reached now: a glasses update was started, or RayNeo was not in front. After an update, close RayNeo and open it again.","zh":"暂时无法访问电池：已开始更新眼镜，或 RayNeo 不在前台。更新完成后，请关闭 RayNeo 并重新打开。"}
+{"key":"battery.note.notNow","en":"The batteries can't be reached now: a glasses update is prepared or was started, or RayNeo was not in front. After an update, close RayNeo and open it again.","zh":"暂时无法访问电池：已准备或开始更新眼镜，或 RayNeo 不在前台。更新完成后，请关闭 RayNeo 并重新打开。"}
 {"key":"battery.note.readAt","en":"Read at %@","zh":"读取时间 %@"}
 {"key":"battery.note.readAtPull","en":"Read at %@. Pull down to read again.","zh":"读取时间 %@。下拉可重新读取。"}
 {"key":"battery.note.reading","en":"Reading the batteries…","zh":"正在读取电池…"}
