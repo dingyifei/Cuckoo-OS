@@ -1184,13 +1184,14 @@ BOOL TIOHostDownloadOnlyGuardActive(void) {
     return TIODownloadOnlyGuardActiveFor(TIOHostProfile(),TIOGlassesChannelHookInstalled(),[TIOOTAGuardStatus()[@"transportHookReady"] boolValue])&&
         TIOOTADownloadOnlyHost();
 }
-// YES once the host window exists and the entry (and, on the full host, the tray bridge) is in place.
+// YES once the host window exists and the entry (and, on a full host, the tray bridge) is in place. The bridge is also what hides
+// the button under RayNeo's native pages and the keyboard and shows it again, so it runs on 1.0.37 too, where the tray is off.
 static BOOL AddEntry(void) {
     UIViewController *top=TopController();UIWindow *window=top.view.window;if(!window)return NO;
     if(TIOInsideTurboHub(top)){Entry.hidden=YES;return YES;}
     if(!Entry){Entry=[UIButton buttonWithType:UIButtonTypeSystem];[Entry setTitle:TIOText(@"hub.entry") forState:UIControlStateNormal];Entry.accessibilityLabel=TIOText(@"hub.title");Entry.backgroundColor=TIODesignColor(TIODesignColorAccentFill);[Entry setTitleColor:TIODesignColor(TIODesignColorOnAccent) forState:UIControlStateNormal];Entry.titleLabel.font=TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold);Entry.layer.cornerRadius=TIOHitMin/2;[Entry addTarget:TIOEntryTarget.class action:@selector(show) forControlEvents:UIControlEventTouchUpInside];}
     Entry.hidden=NO;Entry.frame=CGRectMake(window.bounds.size.width-70,window.safeAreaInsets.top+80,58,TIOHitMin);[window addSubview:Entry];
-    if(TIOFeatureOn(TIOFeature_tray))TIOStartHomeTabBridge(Entry,^{[TIOEntryTarget show];});
+    if(TIOFeatureOn(TIOFeature_base))TIOStartHomeTabBridge(Entry,^{[TIOEntryTarget show];});
     return YES;
 }
 // Start as soon as the host window exists, so the tray can be on screen from

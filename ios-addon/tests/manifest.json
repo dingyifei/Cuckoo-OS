@@ -94,6 +94,10 @@
       "status": "run",
       "group": "hometab"
     },
+    "tests/HomeTabButtonTests.m": {
+      "status": "run",
+      "group": "hometab-button"
+    },
     "HostCompatibilityTests.m": {
       "status": "run",
       "group": "host"

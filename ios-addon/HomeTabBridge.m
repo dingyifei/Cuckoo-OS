@@ -1,4 +1,5 @@
 #import "HomeTabBridge.h"
+#import "FeatureList.h"
 #import "TIOLanguage.h"
 #import "HomeTabLayout.h"
 #import "NavigationNotice.h"
@@ -55,9 +56,9 @@ static BOOL AppActive(void){return UIApplication.sharedApplication.applicationSt
 static NSUserDefaults *LayoutStore(void){return [[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.hometabs"];}
 static NSString *const LayoutKey=@"lastLayout";
 // "Turbo in the tab bar" (Settings > App). Absent means on. An unconfirmed host tap turns the bar off until the app
-// restarts (enabled) and never writes this.
+// restarts (enabled) and never writes this. Where the tray's name is off (1.0.37), it is off whatever an earlier version stored.
 static NSString *const TrayKey=@"trayOn";
-BOOL TIOHomeTabTrayEnabled(void){id on=[LayoutStore() objectForKey:TrayKey];return [on isKindOfClass:NSNumber.class]?[on boolValue]:YES;}
+BOOL TIOHomeTabTrayEnabled(void){if(!TIOFeatureOn(TIOFeature_tray))return NO;id on=[LayoutStore() objectForKey:TrayKey];return [on isKindOfClass:NSNumber.class]?[on boolValue]:YES;}
 static NSString *StateText(const char *key){
     if(!strcmp(key,"off"))return TIOText(@"已临时恢复官方底栏（重启恢复扩展）");
     if(!strcmp(key,"covered"))return TIOText(@"详情、弹层或键盘显示中");

@@ -500,7 +500,9 @@ test('no starter, hook or private start value runs without its name',()=>{
  assert.match(load,/BOOL valid=TIOFeatureOn\(TIOFeature_voice\)&&/);
  for(const s of ['if(valid&&VoiceExitReady&&TIOFeatureOn(TIOFeature_assistantAudio))TIOAssistantAudioInstall();','if(valid&&VoiceExitReady&&TIOFeatureOn(TIOFeature_noNetwork))TIONoNetworkInstall(',
   'if(valid){TIOInstallGlassesChannelHook();if(TIOFeatureOn(TIOFeature_todoList))TIOInstallTodoRuntime();}','VoiceExitReady=valid&&','if(TIOFeatureOn(TIOFeature_alwaysOn))OriginalAlwaysOn='])assert.equal(load.split(s).length,2,s);
- assert.match(addon,/if\(TIOFeatureOn\(TIOFeature_tray\)\)TIOStartHomeTabBridge\(/);
+ // The tray bridge also hides the floating button under a native page, so both full hosts start it; without its name the tray stays
+ // off in it (tests/HomeTabButtonTests.m).
+ assert.equal(addon.split('TIOStartHomeTabBridge(').length,2);assert.match(addon,/\n    if\(TIOFeatureOn\(TIOFeature_base\)\)TIOStartHomeTabBridge\(Entry,/);
  // What the assistant may use beside the model: the to-do tool is never offered while its name is off.
  assert.equal(addon.split('createTodo=').length,2);assert.match(addon,/\n        if\(TIOFeatureOn\(TIOFeature_todoCreate\)\)_request\.createTodo=\^/);
  assert.match(addon,/NSString \*searchKey=TIOFeatureOn\(TIOFeature_webSearch\)&&/);assert.match(addon,/if\(TIOFeatureOn\(TIOFeature_knowledge\)&&TIOKnowledgeEnabled\(\)\)\{TIOKnowledgeClient/);
