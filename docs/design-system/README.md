@@ -117,7 +117,7 @@ On stock 1.0.7.22 the app list is stock's: it moves at stock's own rate and stop
   - Tile colors by section: Glasses `accent-fill`/`on-accent`, Assistant `tile-assistant`, Media `tile-media`, Developer `tile-developer`, each with a white glyph.
   - No custom image icons.
 - **Glasses:**
-  - Menu icons are 14 outline glyphs (8 stock tiles and 6 Cuckoo OS tiles on Strix OS 1.0.6.11) on a 48×48 grid with a 2.6-unit round stroke and no fills. The SVG sources are the single source of truth, encoded to 4 bpp in `focus_menu_icons.h`. They are drawn at 80px (carousel centre), 48 and 36px (carousel neighbours), 64, 40 and 32px in the carousel while a route runs, 32px (2-row grid) or 28px (3-row grid). The focused peak is at most 0.44 at 80px, under `lens-peak-max`; larger sizes thicken the strokes past it.
+  - Menu icons are 15 outline glyphs (8 stock tiles and 6 Cuckoo OS tiles on Strix OS 1.0.6.11; on 1.0.7.22 stock draws its own and there are 7 of ours, the tuner added) on a 48×48 grid with a 2.6-unit round stroke and no fills. The SVG sources are the single source of truth, encoded to 4 bpp in `focus_menu_icons.h`. They are drawn at 80px (carousel centre), 48 and 36px (carousel neighbours), 64, 40 and 32px in the carousel while a route runs, 32px (2-row grid) or 28px (3-row grid). The focused peak is at most 0.44 at 80px, under `lens-peak-max`; larger sizes thicken the strokes past it.
   - App and card icons are 1-bit (`mono1-msb`).
   - Turn arrows are drawn as 64×64 strokes 8px wide.
   - All of them are single-ink `lens-full`, or `lens-mid` when unfocused.
