@@ -32,7 +32,7 @@
     X(navigation,       YES, YES)  \
     X(captions,         YES, NO)  \
     X(voice,            YES, YES)  \
-    X(noNetwork,        YES, NO)  \
+    X(noNetwork,        YES, YES)  \
     X(todoList,         YES, NO)  \
     X(appleAI,          YES, NO)  \
     X(knowledge,        YES, NO)  \
