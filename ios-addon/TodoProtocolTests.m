@@ -1,4 +1,5 @@
 #import "TodoProtocol.h"
+#import "BrightnessCodec.h"
 #include <assert.h>
 static NSData *Packet(unsigned type,id object) {
     NSData *json=[NSJSONSerialization dataWithJSONObject:object options:0 error:nil];
@@ -6,6 +7,8 @@ static NSData *Packet(unsigned type,id object) {
     NSUInteger n=json.length;do{uint8_t b=n&127;n>>=7;if(n)b|=128;[data appendBytes:&b length:1];}while(n);
     [data appendData:json];return data;
 }
+static NSData *Plus(NSData *packet,const uint8_t *tail,NSUInteger size) {NSMutableData *d=[packet mutableCopy];[d appendBytes:tail length:size];return d;}
+#define PLUS(packet,...) ({const uint8_t tail[]={__VA_ARGS__};Plus(packet,tail,sizeof tail);})
 int main(void) {@autoreleasepool {
     TIOTodoTurnGate *gate=[TIOTodoTurnGate new];
     NSDictionary *params=@{@"task":@{@"content":@"合成待办"}};
@@ -44,9 +47,29 @@ int main(void) {@autoreleasepool {
     NSMutableData *duplicate=[packet mutableCopy];uint8_t version[]={8,1};[duplicate appendBytes:version length:2];assert(!TIOTodoEnvelope(duplicate));
     uint8_t overflow[]={8,1,16,4,26,255,255,255,255,255,255,255,255,255,2};assert(!TIOTodoEnvelope([NSData dataWithBytes:overflow length:sizeof(overflow)]));
     assert(!TIOTodoEnvelope(Packet(4,@[])));
+    // Fields 5 (sequence) and 6 (mode), one or both, zero or not: the message reads as it does without them.
+    NSDictionary *plain=TIOTodoEnvelope(packet);assert(([plain isEqual:@{@"type":@4,@"json":row}]));
+    for(NSData *framed in @[PLUS(packet,40,5),PLUS(packet,48,2),PLUS(packet,40,0,48,0),PLUS(packet,34,0,40,0xff,0xff,0xff,0xff,0x0f,48,2)]){
+        assert([TIOTodoEnvelope(framed) isEqual:plain]);
+        assert([TIOTodoPhysicalStatus(event(@"messageReceived",@22,framed)) isEqual:result]);
+    }
+    assert(!TIOTodoEnvelope(PLUS(packet,40,5,40,5))&&!TIOTodoEnvelope(PLUS(packet,48,2,48,2)));                     // repeated
+    assert(!TIOTodoEnvelope(PLUS(packet,42,0))&&!TIOTodoEnvelope(PLUS(packet,50,0))&&!TIOTodoEnvelope(PLUS(packet,45,0,0,0,0))); // not a number
+    assert(!TIOTodoEnvelope(PLUS(packet,40,0x80,0x80,0x80,0x80,0x10))&&!TIOTodoEnvelope(PLUS(packet,48,0x80,0x80,0x80,0x80,0x10))); // over 32 bits
+    assert(!TIOTodoEnvelope(PLUS(packet,40))&&!TIOTodoEnvelope(PLUS(packet,48,0x80)));                              // cut off
+    assert(!TIOTodoEnvelope(PLUS(packet,56,1))&&!TIOTodoEnvelope(PLUS(packet,40,5,48,2,56,1)));                     // field 7
+    assert(!TIOTodoEnvelope(PLUS(packet,34,1,0,40,5,48,2)));                                                       // binary content
+    // The brightness replies go through the same reader: type 3 after a change, type 1 after a question.
+    NSData *change=Packet(3,@{@"cmd":@"brightness_change",@"payload":@{@"value":@9,@"mode":@1}}),*status=Packet(1,@{@"generalStatus":@{@"brightness":@7}});
+    for(NSData *reply in @[change,status]){
+        NSDictionary *read=TIOBrightnessReply(event(@"messageReceived",@15,reply));assert([read[@"level"] isEqual:reply==change?@9:@7]);
+        assert([TIOBrightnessReply(event(@"messageReceived",@15,PLUS(reply,40,5,48,2))) isEqual:read]);
+        assert(!TIOBrightnessReply(event(@"messageReceived",@15,PLUS(reply,40,5,48,2,56,1))));
+    }
     NSDictionary *item=@{@"eventType":@1,@"status":@0,@"eventID":@9007199254740993LL,@"title":@"合成待办"};
     NSDictionary *snapshot=TIOTodoSnapshot(Packet(6,@{@"total":@2,@"isLastBatch":@NO,@"eventList":@[item]}));
     assert([snapshot[@"items"][0][@"wireId"] isEqual:@"9007199254740993"]&&![snapshot[@"isLastBatch"] boolValue]);
+    assert([TIOTodoSnapshot(PLUS(Packet(6,@{@"total":@2,@"isLastBatch":@NO,@"eventList":@[item]}),40,5,48,2)) isEqual:snapshot]);
     assert(!TIOTodoSnapshot(Packet(6,@{@"total":@2,@"isLastBatch":@YES,@"eventList":@[item,item]})));
     assert(!TIOTodoSnapshot(Packet(6,@{@"total":@0,@"isLastBatch":@YES,@"eventList":@[item]})));
     assert([TIOTodoCreateIntent(@"task",@"create_task",@{@"task":@{@"content":@" 合成待办 "}})[@"title"] isEqual:@"合成待办"]);

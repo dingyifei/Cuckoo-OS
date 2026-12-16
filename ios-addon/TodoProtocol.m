@@ -43,11 +43,12 @@ static NSDictionary *DecodeEnvelope(NSData *data,BOOL requireJSON) {
         uint64_t key=0,value=0;
         if(!ReadVarUInt(bytes,data.length,&cursor,&key))return nil;
         uint64_t tag=key>>3,wire=key&7;
-        if(!tag||tag>4||[seen containsObject:@(tag)])return nil;
+        // 5 (sequence) and 6 (mode) are optional 32-bit numbers in the stock message. Checked, then ignored.
+        if(!tag||tag>6||[seen containsObject:@(tag)])return nil;
         [seen addObject:@(tag)];
-        if(tag<=2) {
-            if(wire!=0||!ReadVarUInt(bytes,data.length,&cursor,&value))return nil;
-            if(tag==1)version=value;else type=value;
+        if(tag!=3&&tag!=4) {
+            if(wire!=0||!ReadVarUInt(bytes,data.length,&cursor,&value)||(tag>4&&value>UINT32_MAX))return nil;
+            if(tag==1)version=value;else if(tag==2)type=value;
         } else {
             if(wire!=2||!ReadVarUInt(bytes,data.length,&cursor,&value)||value>data.length-cursor)return nil;
             if(tag==3)json=[data subdataWithRange:NSMakeRange(cursor,(NSUInteger)value)];

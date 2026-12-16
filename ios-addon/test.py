@@ -987,7 +987,7 @@ test('web-search',['WebSearchTests.m', 'WebSearch.m', 'Core.m'],argv=[],extra=['
 test('research-catalog',['ResearchCatalogTests.m','ResearchCatalog.m'],[],['-framework','AppKit','-DTIO_MAPKIT_ENABLED=1','-DTIO_IMAGE_RX_LAB=1','-DTIO_DISPLAY_PHONE=1','-DTIO_DISPLAY_FLASH=1'])
 # A wire log build: the recorder row also shows on the download-only host.
 test('research-catalog-wire',['ResearchCatalogTests.m','ResearchCatalog.m'],[],['-framework','AppKit','-DTIO_MAPKIT_ENABLED=1','-DTIO_IMAGE_RX_LAB=1','-DTIO_DISPLAY_PHONE=1','-DTIO_DISPLAY_FLASH=1','-DTIO_WIRE_LOG=1'])
-test('todo-protocol',['TodoProtocolTests.m', 'TodoProtocol.m'],argv=[],extra=['-fmodules'])
+test('todo-protocol',['TodoProtocolTests.m', 'TodoProtocol.m', 'BrightnessCodec.m'],argv=[],extra=['-fmodules'])
 restart_dir=out/'protocol-restart-dir'
 if selected('protocol-restart'):
     import shutil
