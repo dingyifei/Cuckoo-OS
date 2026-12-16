@@ -501,10 +501,32 @@ static void CheckLookInSnapshot(void) {
     assert([TIOOTAWizardSnapshot(inputs)[@"lookView"][@"text"] isEqual:@[@"ota.look.silentKnown"]]);
 }
 
+// Every text the look can show is there in both languages, and the way out names its button as the button does.
+static void CheckLookTexts(void) {
+    NSMutableSet<NSString *> *keys = [NSMutableSet setWithObject:@"ota.look.title"];
+    NSMutableArray<NSDictionary *> *looks = [@[@{}, Do(nil, @"silent"), Do(Answer(nil, @"verified", YES), @"stale")] mutableCopy];
+    for (NSString *word in @[@"verified", @"previous", @"incomplete", @"unknown", @"running", @"stalled", @"blocked"])
+        for (NSNumber *tapped in @[@NO, @YES]) [looks addObject:Answer(nil, word, tapped.boolValue)];
+    for (NSDictionary *look in looks) for (NSNumber *known in @[@NO, @YES]) {
+        NSDictionary *view = TIOOTAWizardLookView(look, known.boolValue);
+        [keys addObjectsFromArray:view[@"text"]]; [keys addObject:view[@"check"]];
+        if (view[@"goOn"]) [keys addObject:view[@"goOn"]];
+        if (view[@"confirm"]) [keys addObjectsFromArray:view[@"confirm"]];
+    }
+    assert(keys.count == 21);
+    for (NSString *language in @[TIOLangEnglish, TIOLangChinese]) {
+        NSMutableSet *texts = [NSMutableSet set];
+        for (NSString *key in keys) { NSString *text = TIOTextForLanguage(key, language); assert(text.length && ![text isEqual:key]); [texts addObject:text]; }
+        assert(texts.count == keys.count);
+        assert([TIOTextForLanguage(@"ota.look.wayOut", language) containsString:TIOTextForLanguage(@"ota.look.goOn", language)]);
+    }
+}
+
 int main(void) {
     @autoreleasepool {
         CheckPackageNote();
         CheckFolder(); CheckRevoked(); CheckAlready();
+        CheckLookTexts();
         CheckLook();
         CheckLookInSnapshot();
         CheckStops();

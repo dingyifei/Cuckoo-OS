@@ -2772,6 +2772,27 @@
 {"key":"fwexport.host.full1037","en":"RayNeo AI 1.0.37 (557) · stock flashing only","zh":"RayNeo AI 1.0.37 (557) · 仅刷写原厂固件"}
 {"key":"ota.version.recheck","en":"Open the RayNeo app firmware page first so the glasses report their version. A readback of %@ with the last update confirmed is required.","zh":"请先打开官方固件页，让眼镜报告版本；需要读到 %@ 且上次更新已确认。"}
 {"key":"ota.authorize.host","en":"This is not a RayNeo AI build that Cuckoo OS can flash with. Nothing was authorized.","zh":"这不是 咕咕OS 可用于刷写的 RayNeo AI 版本，未授权。"}
+{"key":"ota.look.title","en":"Recovery backup","zh":"恢复备份"}
+{"key":"ota.look.none","en":"Not checked yet.","zh":"尚未检查。"}
+{"key":"ota.look.silent","en":"No answer. That is expected with RayNeo's original firmware.","zh":"没有回答。原厂固件不会回答，这是正常的。"}
+{"key":"ota.look.silentKnown","en":"No answer, although these glasses answered before. Check again.","zh":"没有回答，但这副眼镜以前回答过。请再次检查。"}
+{"key":"ota.look.stale","en":"The last answer no longer counts. Check again.","zh":"上次的回答已失效。请再次检查。"}
+{"key":"ota.look.blocked","en":"The glasses can't answer now. Unfold and unlock them, close the app on the lens, then try again.","zh":"眼镜暂时无法回应。请展开并解锁眼镜，关闭镜片上的应用，然后重试。"}
+{"key":"ota.look.verified","en":"The recovery backup is complete.","zh":"恢复备份完整。"}
+{"key":"ota.look.previous","en":"The recovery backup is for an older version. If this install fails, the glasses go back to it.","zh":"恢复备份属于旧版本。如果这次安装失败，眼镜会回到旧版本。"}
+{"key":"ota.look.incomplete","en":"The recovery backup is not complete.","zh":"恢复备份不完整。"}
+{"key":"ota.look.unknown","en":"Cuckoo OS can't tell whether the recovery backup is complete.","zh":"咕咕OS 无法判断恢复备份是否完整。"}
+{"key":"ota.look.risk","en":"If this install fails, the glasses may fall back to an older version, or to nothing.","zh":"如果这次安装失败，眼镜可能回到旧版本，也可能无法启动。"}
+{"key":"ota.look.running","en":"Wait for the recovery backup to finish. If it takes longer than 5 minutes, restart the glasses.","zh":"请等待恢复备份完成。如果超过 5 分钟，请重启眼镜。"}
+{"key":"ota.look.stalled","en":"Recovery backup stalled. Restart the glasses.","zh":"恢复备份停滞。请重启眼镜。"}
+{"key":"ota.look.wayOut","en":"If it stays like this: close RayNeo completely, open it again and choose Go on without checking.","zh":"如果一直如此：请完全关闭 RayNeo，重新打开，然后选择“不检查，继续”。"}
+{"key":"ota.look.check","en":"Check glasses","zh":"检查眼镜"}
+{"key":"ota.look.again","en":"Check again","zh":"再次检查"}
+{"key":"ota.look.goOn","en":"Go on without checking","zh":"不检查，继续"}
+{"key":"ota.look.goOnAnyway","en":"Go on anyway","zh":"仍然继续"}
+{"key":"ota.look.confirm.title","en":"Go on without a complete backup?","zh":"没有完整备份也继续？"}
+{"key":"ota.look.confirm.message","en":"Cuckoo OS doesn't know whether these glasses have a complete recovery backup. If this install fails, they may fall back to an older version, or to nothing.","zh":"咕咕OS 不知道这副眼镜是否有完整的恢复备份。如果这次安装失败，眼镜可能回到旧版本，也可能无法启动。"}
+{"key":"ota.look.confirm.known","en":"These glasses answered before. Check them first.","zh":"这副眼镜以前回答过。请先检查。"}
 {"key":"ota.authorize.release","en":"The firmware in this Cuckoo OS build is not meant for flashing from this version of RayNeo AI. Nothing was authorized.","zh":"此 咕咕OS 版本内的固件不适用于从当前 RayNeo AI 版本刷写，未授权。"}
 {"key":"fwexport.guard.authorized","en":"Flash authorized: the TMG wizard decides","zh":"已授权刷写：由 TMG 向导决定"}
 {"key":"fwexport.guard.authorized.detail","en":"A TMG flash is authorized on this install. Only frames that match the pinned package pass, and the authorization lapses after 15 minutes if no transfer starts.","zh":"本机已授权一次 TMG 刷写。只放行与固定包一致的帧；若 15 分钟内未开始传输，授权失效。"}
