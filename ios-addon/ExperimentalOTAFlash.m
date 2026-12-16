@@ -523,10 +523,12 @@ void TIOOTAFlashObserveLink(NSDictionary *event){
     if(![event isKindOfClass:NSDictionary.class]||![@[@"bleStateChanged",@"mfiStateChanged"] containsObject:event[@"eventType"]])return;
     // Anything but a plain "still connected" counts: then the question is asked once too often, never too seldom. A state word can tell of a
     // loss while isConnected still says YES (the words of camera-v1/CameraLink.m), and a new connection may be the only sign of a missed drop.
+    // Only Bluetooth's own words: MFi opens and closes while the glasses talk over BLE, also for a transfer, so there isConnected alone decides.
     static NSSet *words;static dispatch_once_t once;
     dispatch_once(&once,^{words=[NSSet setWithArray:@[@"disconnected",@"connectFail",@"interrupted",@"interrupt",@"connectTimeOut",@"authFailed",@"authInterrupt",@"connecting",@"connected"]];});
     id device=event[@"device"],up=[device isKindOfClass:NSDictionary.class]?device[@"isConnected"]:nil,state=event[@"newState"];
-    if([up isKindOfClass:NSNumber.class]&&[up boolValue]&&!([state isKindOfClass:NSString.class]&&[words containsObject:state]))return;
+    BOOL ble=[event[@"eventType"] isEqual:@"bleStateChanged"];
+    if([up isKindOfClass:NSNumber.class]&&[up boolValue]&&!(ble&&[state isKindOfClass:NSString.class]&&[words containsObject:state]))return;
     BOOL grant;@synchronized(NSProcessInfo.processInfo){ObservedHere=NO;LinkChanges++;grant=GrantOfConnection;}
     if(grant)[Current() revokeBeforeStart:TIOText(@"ota.installer.dropped")];   // nothing once the transfer runs
 }

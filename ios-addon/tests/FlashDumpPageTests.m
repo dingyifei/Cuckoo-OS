@@ -34,7 +34,7 @@ static TIOProtocolLink Link=(TIOProtocolLink)0;static NSString *Runs;static BOOL
 TIOProtocolLink TIOProtocolLinkState(void){return Link;}
 BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){return business==15&&Sent&&Sent(payload);}
 id TIOProtocolStatusPlugin(void){return @"connection";} BOOL TIOProtocolDeliver(id plugin,NSInteger business,NSData *payload){return plugin&&TIOProtocolSendBusiness(business,payload);}
-BOOL TDGlassesAskStatus(void){return NO;} NSUInteger TIOOTAFlashLinkChanges(void){return 0;} void TIOOTAFlashSetInstallerCheck(NSString *(^check)(NSString *)){(void)check;}
+BOOL TDGlassesAskStatus(void){return NO;} static NSUInteger Changes;NSUInteger TIOOTAFlashLinkChanges(void){return Changes;} void TIOOTAFlashSetInstallerCheck(NSString *(^check)(NSString *)){(void)check;}
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
 uint32_t TDGlassesCaps(void){return TD_CAPS_SENT;}
 NSString *TDGlassesBuild(void){return Runs;}
@@ -123,6 +123,7 @@ int main(int argc,char **argv){@autoreleasepool{
  whole();[center postNotificationName:TIOProtocolGlassesLostNotification object:@"glasses-2"];CHECK(TIOInstallerCopyNow()==TIOInstallerCopyA);[center postNotificationName:TIOProtocolGlassesLostNotification object:@"glasses-1"];CHECK(TIOInstallerCopyNow()==TIOInstallerCopyNotRead&&Says(0,@"flashDump.installer.notRead"));
  CHECK(Tap(Read()));Answer(99);[center postNotificationName:TIOProtocolGlassesLostNotification object:@"glasses-1"];CHECK(!TIOFlashDumpRunning()&&!TIOScreenHeld(@"flash-copy")&&Says(0,@"flashDump.problem.dropped"));Deliver();CHECK(NoFile()&&TIOInstallerCopyNow()==TIOInstallerCopyNotRead);
  whole();Runs=Copied;[center postNotificationName:TDGlassesStatusDidChangeNotification object:nil];Runs=Newer;CHECK(TIOInstallerCopyNow()==TIOInstallerCopyNotRead);
+ whole();Changes++;CHECK(TIOInstallerCopyNow()==TIOInstallerCopyNotRead);   // a connection that came or went, with no other word of it
  CHECK(Tap(Read())&&TIOFlashDumpRunning());[center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];[center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];CHECK(!TIOFlashDumpRunning()&&TIOInstallerCopyNow()==TIOInstallerCopyNotRead);
  CHECK(Tap(Read()));Answer(4);Link=TIOProtocolLinkDown;[center postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];CHECK(!TIOFlashDumpRunning()&&Says(0,@"flashDump.problem.dropped")&&Says(1,@"flashDump.problem.away"));
  // The app's own clock ends a run when the glasses are gone without a word; and nobody has to look at the page for an answer to go.

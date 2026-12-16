@@ -46,7 +46,8 @@ static void Holds(TIOInstallerStand stand,TIOOTACheck check,NSInteger tap,NSStri
  assert([s[@"canContinueFromCheck"]boolValue]&&![s[@"canAuthorize"]boolValue]&&!TIOOTAFlashAuthorize(&e)&&[e.localizedDescription isEqual:text]&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
 }
 static void Link(NSString *type,id connected){NSMutableDictionary *d=[@{@"id":@"fixture-peer"} mutableCopy];d[@"isConnected"]=connected;TIOOTAFlashObserveLink(@{@"eventType":type,@"device":d});}
-static void State(NSString *word){TIOOTAFlashObserveLink(@{@"eventType":@"bleStateChanged",@"newState":word,@"device":@{@"id":@"fixture-peer",@"isConnected":@YES}});}
+static void Says(NSString *type,NSString *word){TIOOTAFlashObserveLink(@{@"eventType":type,@"newState":word,@"device":@{@"id":@"fixture-peer",@"isConnected":@YES}});}
+static void State(NSString *word){Says(@"bleStateChanged",word);}
 static NSArray *Words(void){return @[@"disconnected",@"connectFail",@"interrupted",@"interrupt",@"connectTimeOut",@"authFailed",@"authInterrupt",@"connecting",@"connected"];}
 // Only glasses that said on this connection that they run exactly 1.0.7.22 are not asked.
 static void Spared(NSString *version){
@@ -62,6 +63,7 @@ static void Spared(NSString *version){
   Observe(version,YES,@"fixture-peer");assert(!Needed()&&[Snapshot(YES)[@"canAuthorize"]boolValue]);
  }
  for(NSString *word in Words()){State(word);assert(Needed());Observe(version,YES,@"fixture-peer");assert(!Needed());}
+ for(NSString *word in Words()){Says(@"mfiStateChanged",word);assert(!Needed());}   // MFi comes and goes while BLE carries the link
  for(NSString *word in @[@"authSuccess",@"anything"]){State(word);assert(!Needed());}
 }
 static void Installer(void){
@@ -78,13 +80,16 @@ static void Installer(void){
  // Without a check nobody is let through; a check off the main thread isn't asked.
  GRead(0xffffffff);__block BOOL away=YES;dispatch_semaphore_t done=dispatch_semaphore_create(0);dispatch_async(dispatch_get_global_queue(0,0),^{away=TIOOTAFlashAuthorize(NULL);dispatch_semaphore_signal(done);});dispatch_semaphore_wait(done,DISPATCH_TIME_FOREVER);assert(!away);
  TIOOTAFlashSetInstallerCheck(nil);assert(!TIOOTAFlashAuthorize(NULL)&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){return TIOInstallerCheckRefusal(d);});
+ // The link drops after the answer, while the files are read: nothing stays authorized.
+ NSError *late=nil;TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){(void)d;State(@"interrupt");return nil;});assert(!TIOOTAFlashAuthorize(&late)&&[late.localizedDescription isEqual:TIOText(@"ota.installer.dropped")]&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
+ TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){return TIOInstallerCheckRefusal(d);});Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.notRead");GRead(0xffffffff);
  // One A is for one authorization: taken back unused, the next one needs a new reading.
  NSError *e=nil;assert(TIOOTAFlashAuthorize(&e)&&!e&&![Snapshot(YES)[@"canAuthorize"]boolValue]&&![Snapshot(YES)[@"installerNeeded"]boolValue]);assert(TIOOTAFlashCancel());Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.notRead");
  GRead(0xffffffff);assert([Snapshot(YES)[@"canAuthorize"]boolValue]);
 }
 // An authorization of stock 1.0.7.22 that was not used ends with its connection; any other one stays, as before, and so does a running transfer.
 static void Dropped(void){
- BOOL bound=[TRPTarget isEqual:@"Strix OS 1.0.7.22"];assert(Allow(NULL));State(@"authSuccess");assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);State(@"interrupt");
+ BOOL bound=[TRPTarget isEqual:@"Strix OS 1.0.7.22"];assert(Allow(NULL));State(@"authSuccess");assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);for(NSString *word in Words())Says(@"mfiStateChanged",word);assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);State(@"interrupt");
  NSDictionary *s=TIOOTAFlashStatus();assert([s[@"stage"]intValue]==(bound?0:1)&&(!bound||[s[@"failure"] isEqual:TIOText(@"ota.installer.dropped")])&&Needed()==bound);if(!bound)assert(TIOOTAFlashCancel());
 }
 static void Refused(void);static void Stopped(NSString *stop,NSString *messagePrefix);static NSString *Prefix(NSString *key);
