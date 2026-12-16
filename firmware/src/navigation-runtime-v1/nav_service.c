@@ -26,6 +26,7 @@ typedef struct {
  TNReply reply;
  int64_t eta_local;
  TNRState *stash;   /* TMG8: the map's data while the page is closed and the route goes on (non-NULL exactly while runtime.hidden) */
+ uint32_t asked_at,seen_at;bool asked,again;   /* the map without a route: when the waiting page asked the phone for it, when its page opened or was last pressed, and a press on it once its phone had gone */
 } Control;
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
 extern void stream_timer_delete(void *),*stream_event_user(void *),*stream_add_event(void *,void (*)(void *),uint32_t,void *);
@@ -75,6 +76,7 @@ static void deleted(void *e){Control *c=stream_event_user(e);if(!c||!c->view)ret
 }
 static bool enter(void *ctx,const TNScene *s){
  Control *c=ctx;if(!c->slot||!safe_home())return false;
+ if(s->nearby&&s->remaining_m&&!c->waiting&&!c->runtime.active)return false;   /* the phone's answer to a waiting page the wearer has closed since */
  void *vm=manager();if(!vm||ptr(vm,TIO_STOCK_MANAGER_MENU)!=c->app)return false;
  /* Use native focus/visibility transition, never just unhide a hidden root. */
  nav_set_state(vm,TIO_STOCK_MANAGER_MENU_OPEN);if(!owns(c))return false;
@@ -132,6 +134,36 @@ static void close_page(Control *c,bool wearer){
  }
  retire(c);
 }
+/* The map without a route (a scene with nearby 1). It is there because the wearer opened it, so only the wearer opens it again: with its page closed, by
+ * the Back key, after two minutes, by going home, for another app or for the lock, the kept session just waits for the tile. It ends as a kept route
+ * does: under stock Navigation, with the phone's link, or on the phone's silence (tn_tick). */
+static bool nearby_kept(const Control *c){return c->runtime.active&&c->runtime.hidden&&c->runtime.scene.nearby;}
+static void nearby_kept_check(Control *c){if(stock_navigation()){retire(c);trace(42,1);}else if(!paired()){TNUI u=api(c);tn_disconnect(&c->runtime,&u);}}
+/* Every tick. The waiting page asks the phone for the map once when the tile opened it, and once for each press on it (both hold the panel; its minute
+ * without a press does not). The question is a reply to no packet: session and sequence 0, which a phone that doesn't know it drops. And the open page
+ * closes two minutes after it opened or was last pressed, as a route's page closes: the session stays for the tile. */
+/* What the waiting page says until the phone's map comes (tn_slot_open fills its own the same way). */
+static TNScene waiting_scene(void){
+ TNScene s;memset(&s,0,sizeof s);const char *label=tio_text(TT_NAV_START,tio_lang());size_t n=strlen(label);if(n>TN_TURN_MAX)n=TN_TURN_MAX;memcpy(s.turn,label,n);return s;
+}
+/* Pressed while the open map says its data is old: the phone's session is over or lost, and nothing starts it but the wearer. With the phone there again the
+ * session ends here, and the same page, still lit, becomes the waiting page, which asks for the map. A busy renderer, or no phone yet: the next tick. */
+static void nearby_again(Control *c,uint32_t now){
+ TNRuntime *r=&c->runtime;if(!r->active||r->hidden||!r->scene.nearby||(r->connected&&!r->stale)){c->again=false;return;}
+ TNWidgets a=tn_lvgl_widgets();if(!c->again||!c->power.token||!paired()||!owns(c)||!a.idle(a.ctx))return;
+ TNScene s=waiting_scene();r->active=r->connected=r->held=r->awake=r->stale=false;r->last_sid=r->sid;
+ (void)tn_view_map(c->view,TNR_CLEAR,NULL,0,now);(void)tn_view_clock(c->view,0,0,false);(void)render(c,&s,false);
+ c->again=c->asked=false;c->waiting=true;c->waiting_since=now;
+}
+static void nearby_tick(Control *c,uint32_t now){
+ nearby_again(c,now);
+ if(!c->waiting)c->asked=false;
+ else if(c->power.token&&(!c->asked||c->asked_at!=c->waiting_since)&&paired()){c->asked=true;c->asked_at=c->waiting_since;emit((TNReply){.result=TN_OK,.awake=true});}
+ const TNRuntime *r=&c->runtime;
+ if(!r->active||r->hidden||!r->scene.nearby){c->seen_at=now;return;}
+ if(r->button_valid&&(int32_t)(r->last_button-c->seen_at)>0)c->seen_at=r->last_button;
+ if((uint32_t)(now-c->seen_at)>=TN_NEARBY_MS)tn_slot_hidden(c->slot);
+}
 /* Frees a closed page's widgets once the renderer is idle; a busy renderer is retried on the next tick. */
 static void reap(Control *c){
  if(c->view&&!c->view->open){TNWidgets a=tn_lvgl_widgets();if(a.idle(a.ctx)&&tn_view_close(c->view)){TNView *v=c->view;c->view=NULL;stream_free(v);}}
@@ -160,6 +192,8 @@ static void come_back(Control *c){
 static void tick(void *timer){
  Control *c=*(Control **)((uint8_t *)timer+TIO_STOCK_TIMER_USER);if(!c)return;TNUI u=api(c);uint32_t now=stream_tick();
  if((c->runtime.active||c->waiting)&&(uint32_t)(now-c->last_check)>=1000){c->last_check=now;
+  if(nearby_kept(c))nearby_kept_check(c);
+  else
   /* Owner decision O6: a kept or visible route ends (retire: route, hold, page, map copy) when stock Navigation is the
    * top page at this check; trace event 42, result 1 for a kept route, 2 for a visible one. The phone learns of it from
    * the existing NO_SESSION reply to its next packet. Limits: the end comes at the next one-second check, so a look at
@@ -179,6 +213,7 @@ static void tick(void *timer){
   if(tn_view_clock(c->view,local_time(),c->eta_local,c->runtime.stale||!c->runtime.connected))c->last_clock=now;
  if(c->runtime.active&&c->view&&owns(c)&&focus_screen_on())(void)tn_view_map_tick(c->view,now);
  stream_timer_period(timer,c->runtime.active&&c->view&&owns(c)&&focus_screen_on()?33:250);
+ nearby_tick(c,now);
  if(c->waiting&&(uint32_t)(now-c->waiting_since)>=60000){(void)power(c,TN_POWER_RELEASE);(void)power(c,TN_POWER_SLEEP);c->waiting_since=now;}
  flush(c);
  reap(c);
@@ -280,7 +315,7 @@ void m8_hook_vm_event(void *event){
    if(tb_guard_on())tb_page_hold(event,tb_hold_closed(TB_HOLD_NAV,true,false));   /* Board, stage 2: close_page always closes it; TMG23 (R2): board on only */
 #endif
    return;}
-  if(key==TIO_STOCK_KEY_CONFIRM){TNUI u=api(c);if(c->runtime.active)(void)tn_button_wake(&c->runtime,&u,stream_tick());
+  if(key==TIO_STOCK_KEY_CONFIRM){TNUI u=api(c);if(c->runtime.active){(void)tn_button_wake(&c->runtime,&u,stream_tick());c->again=true;}
    else if(c->waiting){c->waiting_since=stream_tick();(void)power(c,TN_POWER_WAKE_HOLD);}nav_stop_event(event);return;}
  }
  stock_vm_event(event);

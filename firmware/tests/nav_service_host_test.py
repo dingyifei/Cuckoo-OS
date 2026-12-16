@@ -1,4 +1,4 @@
-"""Host the production navigation service: run tests/nav_service_test.c against the whole of nav_service.c.
+"""Host the production navigation service: run tests/nav_service_test.c and nav_service_nearby_test.c against the whole of nav_service.c.
 
 Host only, no device and no stock bytes. nav_service.c is compiled as it is, with the real nav_runtime.c (which
 includes nav_map.c), nav_view.c, nav_visual.c, nav_lvgl.c and common-v1/tio_text.c; the test stubs only stock
@@ -67,15 +67,16 @@ def main():
         (out/'nav_service_host.inc').write_text(source)
         apps, navigation = app_names()
         layout = load(FW/'tests'/'host_layout.py', 'nav_service_host_layout')
-        exe = out/'nav-service-test'
-        subprocess.run([*CC, *RUNTIME, *layout.flags(), '-DTN_TEST_APPS=' + apps, '-DTN_TEST_NAVIGATION="%s"' % navigation,
-                        '-I', str(out), '-I', str(NAV), '-I', str(FW/'src'), str(FW/'tests/nav_service_test.c'),
-                        *[str(NAV/f) for f in ('nav_runtime.c', 'nav_view.c', 'nav_visual.c', 'nav_lvgl.c')],
-                        str(FW/'src/common-v1/tio_text.c'), '-o', str(exe)], check=True)
-        r = subprocess.run([str(exe)], capture_output=True, text=True)
-        print(r.stdout + r.stderr, end='')
-        if r.returncode or 'PASS nav_service host' not in r.stdout:
-            raise SystemExit('nav_service host test failed')
+        for test, word in (('nav_service_test', 'PASS nav_service host'), ('nav_service_nearby_test', 'PASS nav_service nearby')):   # the second includes the first for its harness
+            exe = out/test
+            subprocess.run([*CC, *RUNTIME, *layout.flags(), '-DTN_TEST_APPS=' + apps, '-DTN_TEST_NAVIGATION="%s"' % navigation,
+                            '-I', str(out), '-I', str(NAV), '-I', str(FW/'src'), str(FW/'tests'/(test + '.c')),
+                            *[str(NAV/f) for f in ('nav_runtime.c', 'nav_view.c', 'nav_visual.c', 'nav_lvgl.c')],
+                            str(FW/'src/common-v1/tio_text.c'), '-o', str(exe)], check=True)
+            r = subprocess.run([str(exe)], capture_output=True, text=True)
+            print(r.stdout + r.stderr, end='')
+            if r.returncode or word not in r.stdout:
+                raise SystemExit(test + ' failed')
 
 
 if __name__ == '__main__':
