@@ -51,7 +51,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
     return @{
         @"": @[@[@(TIOHubGroupTiles), tiles]],
         @"glasses": @[@[@(TIOHubGroupFirmware), @[@"experimentalOTA"]],
-                      @[@(TIOHubGroupOnGlasses), @[@"menuLayout",@"dashboardEditor",@"developerApps",@"glassesLanguage"]],
+                      @[@(TIOHubGroupOnGlasses), @[@"menuLayout",@"dashboardEditor",@"developerApps",@"reminders",@"glassesLanguage"]],
                       @[@(TIOHubGroupProtect), @[@"glassesLock",@"chargeLimit"]],
                       @[@(TIOHubGroupDetails), @[@"glassesBattery"]]],
         @"settings": @[@[@(TIOHubGroupAssistant), @[@"mode",@"api",@"search",@"knowledge",@"aboutMe"]],
@@ -158,7 +158,7 @@ static NSSet<NSString *> *OldKeys(BOOL fullHost) {
 // summary, lifelog, lifelogText and lifelogAudio (Transcript cleanup is now an action on a text item and the Lifelog
 // rows a segment, all on the page the Recordings tile opens), thinking (Deep thinking is a switch on the Custom model
 // page), apiTest (Test connection on that page) and searchTest (Test search on the Web search page). The new rows are
-// the twelve added on purpose; tray ("Turbo in the tab bar") replaces the hidden press on the tray's TurboIO button,
+// the ones added on purpose; tray ("Turbo in the tab bar") replaces the hidden press on the tray's TurboIO button,
 // Camera counters holds what the camera page printed, testReplies is the test responder that Answer with no longer
 // lists, Charge limit opens the Battery page's level list from Glasses, Battery lab holds the Battery page's
 // developer tools, and pauseMusic ("Pause music") is the switch for "Pause music for the assistant" (AssistantAudio.h).
@@ -168,7 +168,7 @@ static void CheckAccounting(NSString *profile, BOOL fullHost) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
                                            @"thinking",@"apiTest",@"searchTest"]];
     NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray",@"cameraCounters",@"testReplies",
-                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump",@"notifCounts"]];
+                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump",@"notifCounts",@"reminders"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
     assert([now isEqualToSet:want]);
@@ -212,7 +212,7 @@ static void CheckFeatures(void) {
         @"lock":@[@"glassesLock"],@"chargeLimit":@[@"chargeLimit"],@"battery":@[@"glassesBattery",@"batteryLab"],
         @"voice":@[@"mode",@"api",@"aboutMe",@"tts",@"ttsSpeed",@"exit",@"capture",@"history",@"archive",@"tools",@"prompt",@"testReplies",@"ttsTest"],
         @"webSearch":@[@"search"],@"knowledge":@[@"knowledge"],@"assistantAudio":@[@"pauseMusic"],@"appleAI":@[@"appleAI"],@"tray":@[@"tray"],@"todoCreate":@[@"todoTest"],
-        @"crashRecord":@[@"glassesLog"],@"sensorLog":@[@"sensorLog"],@"notifCounts":@[@"notifCounts"],@"flashCopy":@[@"flashDump"],@"display":@[@"displayPhone"],@"imageUpload":@[@"imageRXLab"],@"clench":@[@"clenchLab"],@"captions":@[@"subtitleHUD"]};
+        @"crashRecord":@[@"glassesLog"],@"sensorLog":@[@"sensorLog"],@"notifCounts":@[@"notifCounts"],@"flashCopy":@[@"flashDump"],@"display":@[@"displayPhone"],@"imageUpload":@[@"imageRXLab"],@"clench":@[@"clenchLab"],@"captions":@[@"subtitleHUD"],@"reminders":@[@"reminders"]};
     NSMutableDictionary *nameOf = [NSMutableDictionary new];
     for (NSString *name in rowsOf) for (NSString *key in rowsOf[name]) {assert(!nameOf[key]);nameOf[key] = name;}
     NSArray<NSDictionary *> *all = TIOHubCatalogForProfile(@"ios1021");

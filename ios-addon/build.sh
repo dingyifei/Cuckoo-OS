@@ -205,6 +205,13 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   GlassesChannelHook.m \
   TodoProtocol.m \
   TodoRuntime.m \
+  TodoCodec.m \
+  RemindersModel.m \
+  RemindersPage.m \
+  RemindersRuntime.m \
+  RemindersSource.m \
+  RemindersUI.m \
+  -framework EventKit \
   AppPackage.m \
   AppTransport.m \
   AppBridge.m \

@@ -66,7 +66,7 @@ KIT_SCREENS=('kit-home','kit-settings','kit-choice','kit-form')
 HUB_PAGES={
  'hub':[],
  'hub-running':[],   # Home during a trip and a focus timer (PreviewFixtures.m TIOPreviewStartTrip)
- 'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','glassesLanguage']),
+ 'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','reminders','glassesLanguage']),
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],

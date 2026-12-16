@@ -35,6 +35,7 @@ static const TIOHubRowDefinition Rows[] = {
     {@"menuLayout", @"square.grid.3x3", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_menu},
     {@"dashboardEditor", @"rectangle.3.group", 0, @"glasses", TIOHubGroupOnGlasses, @"TCE1", TIOFeature_cards},
     {@"developerApps", @"square.stack.3d.up", 0, @"glasses", TIOHubGroupOnGlasses, @"TAP1", TIOFeature_apps},
+    {@"reminders", @"checkmark.circle", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_reminders},
     {@"glassesLanguage", @"textformat", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_glassesLanguage},
     {@"glassesLock", @"lock", 0, @"glasses", TIOHubGroupProtect, @"", TIOFeature_lock},
     {@"chargeLimit", @"bolt.circle", 0, @"glasses", TIOHubGroupProtect, @"", TIOFeature_chargeLimit},
@@ -184,7 +185,7 @@ BOOL TIOHubKeyUsesGlasses(NSString *key) {
         case TIOFeature_flashCopy: case TIOFeature_clench: case TIOFeature_crashRecord: case TIOFeature_sensorLog: case TIOFeature_lock:
         case TIOFeature_battery: case TIOFeature_chargeLimit: case TIOFeature_menu: case TIOFeature_display: case TIOFeature_apps:
         case TIOFeature_camera: case TIOFeature_focus: case TIOFeature_cards: case TIOFeature_music: case TIOFeature_navigation:
-        case TIOFeature_captions: case TIOFeature_imageUpload: return YES;
+        case TIOFeature_captions: case TIOFeature_imageUpload: case TIOFeature_reminders: return YES;
         default: return NO;   // Glasses runtime has its own tap, the language choice and the assistant work on the phone
     }
 }

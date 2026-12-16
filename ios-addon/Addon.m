@@ -22,6 +22,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "TodoProtocol.h"
 #import "MusicPlayer.h"
 #import "AssistantAudio.h"
+#import "RemindersUI.h"
 #import "TDPhoneBridge.h"
 #import "PrivateBootstrap.h"
 #if TIO_MAPKIT_ENABLED
@@ -976,6 +977,7 @@ static NSInteger ModeBeforeTestReplies;
     else if ([key isEqual:@"chargeLimit"]) {if (!TIOChargeLimitUnavailableReason()) screen=TIOChargeLimitChoiceController();}
     else if ([key isEqual:@"batteryLab"]) screen=TIOBatteryLabController();
     else if ([key isEqual:@"developerApps"]) screen=TAPAppsController();
+    else if ([key isEqual:@"reminders"]) screen=TIORemindersController();
     else if ([key isEqual:@"dashboardEditor"]) {
         TCEAIConfigure(^NSDictionary *{NSString *e=[Prefs stringForKey:@"endpoint"]?:@"";return @{@"endpoint":e,@"model":[Prefs stringForKey:@"model"]?:@"",@"key":ReadKey(e)?:@"",@"disableThinking":@([Prefs boolForKey:@"deepseekDisableThinking"])};});
         screen=TCEEditorController();

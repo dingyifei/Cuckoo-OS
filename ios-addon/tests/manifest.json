@@ -146,6 +146,10 @@
       "status": "run",
       "group": "reminders-model"
     },
+    "RemindersPageTests.m": {
+      "status": "run",
+      "group": "reminders-page"
+    },
     "ResearchCatalogTests.m": {
       "status": "run",
       "group": "research-catalog",

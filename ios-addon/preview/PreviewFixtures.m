@@ -10,6 +10,7 @@
 #import "TIOKit.h"
 #import "ResearchUI.h"
 #import "RecordingsUI.h"
+#import "RemindersSource.h"
 
 #if TIO_UI_PREVIEW
 // Canned data only: WP5 supplies UI injection. These fixtures never open grants.
@@ -453,3 +454,14 @@ UIViewController *TIOPreviewKitController(NSString *name) {
     return hub;
 }
 #endif
+
+// The Reminders page's facts (RemindersPage.h): reminders-ask and reminders-off, no access yet or switched off;
+// reminders-lists, read and counted; reminders-failed. Made-up list names and numbers.
+NSDictionary *TIOPreviewRemindersFacts(NSString *state){
+    if([state isEqual:@"ask"])return @{@"access":@(TIORemindersAccessNotDetermined)};
+    if([state isEqual:@"off"])return @{@"access":@(TIORemindersAccessDenied)};
+    NSMutableDictionary *facts=[@{@"access":@(TIORemindersAccessFull),@"lists":@[@{@"id":@"1",@"title":@"Groceries",@"on":@YES},@{@"id":@"2",@"title":@"Work",@"on":@YES},@{@"id":@"3",@"title":@"Gift ideas",@"on":@NO}]} mutableCopy];
+    if([state isEqual:@"failed"])facts[@"failed"]=@YES;
+    else facts[@"counts"]=@{@"open":@100,@"done":@3,@"dropped":@12,@"untitled":@1,@"bytes":@19350,@"messages":@3};
+    return facts;
+}

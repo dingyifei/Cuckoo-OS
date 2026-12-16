@@ -8,6 +8,7 @@
 #import "BatteryInfoUI.h"
 #import "TDPhoneUI.h"
 #import "FlashDumpUI.h"
+#import "RemindersUI.h"
 #import "GlassesTestBenchUI.h"
 #import "ResearchUI.h"
 #import "EditorUI.h"
@@ -115,6 +116,7 @@ extern NSDictionary *TIOPreviewKitSettleFacts(void);
 extern NSArray<NSString *> *TIOGlassesLockPreviewSent(void);
 extern BOOL TIOPreviewOpenHub(UINavigationController *hub,NSString *key);
 extern UIViewController *TIOPreviewRecordingsController(NSString *fixture);
+extern NSDictionary *TIOPreviewRemindersFacts(NSString *state);
 extern void TIOPreviewUseSavedSettings(void);
 extern void TIOPreviewStartTrip(void);
 extern void TIOPreviewHomeTabBar(UIWindow *window,NSArray<NSString *> *names,NSDictionary *notice);
@@ -674,6 +676,10 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             // lock-update (a glasses update was started), lock-nomotion (the worn switch on, glasses without head motion),
             // lock-unsupported and lock-none (the unavailable page: glasses without the lock, no glasses).
             UIViewController *page=TIOGlassesLockPreviewController([screen substringFromIndex:5]);
+            if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
+        } else if ([screen hasPrefix:@"reminders-"]) {
+            // The real Reminders page with made-up facts (PreviewFixtures.m TIOPreviewRemindersFacts); no EventKit.
+            UIViewController *page=TIORemindersPreviewController(TIOPreviewRemindersFacts([screen substringFromIndex:10]));
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"flashcopy-"]) {
             // The real Flash copy page with canned glasses and a canned earlier run (FlashCopyFixtures.m); flashcopy-again is the

@@ -1035,6 +1035,7 @@ test('research-catalog-wire',['ResearchCatalogTests.m','ResearchCatalog.m','Feat
 test('todo-protocol',['TodoProtocolTests.m', 'TodoProtocol.m', 'BrightnessCodec.m'],argv=[],extra=['-fmodules'])
 test('todo-codec',['TodoCodecTests.m', 'TodoCodec.m', 'TodoProtocol.m'],argv=[],extra=['-fmodules'])
 test('reminders-model',['RemindersModelTests.m', 'RemindersModel.m', 'TodoCodec.m', 'TodoProtocol.m'],argv=[],extra=['-fmodules'])
+test('reminders-page',['RemindersPageTests.m', 'RemindersPage.m', 'RemindersModel.m', 'TodoCodec.m', 'TodoProtocol.m'],argv=[],extra=['-fmodules'])
 restart_dir=out/'protocol-restart-dir'
 if selected('protocol-restart'):
     import shutil
