@@ -200,7 +200,7 @@ void tma_on_disconnect(TMAState *t, const TMAStock *s, void *conn) {
  *   discover event, so nothing it acts on is taken). With +5 == 1 and status 0 it is passed, and tma_after's busy rule
  *   stops AMS on this link. A non-zero status fails the search at once, on this link only (stop_link), and is claimed
  *   whatever +5 and the phase are, because a busy ANCS would act on it. Test for non-zero, never for one code: 1.0.7.22
- *   maps APC1's status in the AP (0x10944470), so "not found" (APC1's 0x0a) is 1;
+ *   maps APC1's status in the AP, so "not found" (APC1's 0x0a) is 1;
  * - no completion after our result is ever claimed: it belongs to ANCS (a Service Changed rediscovery), which would
  *   otherwise wait for it until the link drops. */
 static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, const uint8_t *uuid, uint16_t start, uint16_t end) {
@@ -221,10 +221,10 @@ static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
    * so the first completion after it is ours, also when a Service Changed has started ANCS's search (+5 at 1) and stopped
    * AMS (STOPPED) in between: the realistic order. */
   const bool owed = t->search_issued && !t->result_seen && !t->pre_seen && !t->pre_passed;
-  /* Failed: claimed in every phase. Passed to a busy ANCS it would set dev+6 (1.0.7.22: 0x106ae232), and ANCS would ignore its
-   * own answers (0x106ae1de) until its 5 s timer starts its search again (0x106ae6a6). Were it ANCS's own after all, claiming
-   * it costs the same: the timer starts the same retry whether dev+6 is set or not (0x106ae5dc..0x106ae6a6).
-   * Status 0: a busy ANCS then goes on only if its own range is there already, else it keeps waiting (0x106ae244..0x106ae2fa),
+  /* Failed: claimed in every phase. Passed to a busy ANCS it would set dev+6, and ANCS would ignore its
+   * own answers until its 5 s timer starts its search again. Were it ANCS's own after all, claiming
+   * it costs the same: the timer starts the same retry whether dev+6 is set or not.
+   * Status 0: a busy ANCS then goes on only if its own range is there already, else it keeps waiting,
    * so it is passed as before and counted once in cnt.pre_busy. busy is read in this callback, the one that decides; ANCS cannot
    * change +5 before its own check in the same call. */
   if (!owed || !status) {
@@ -240,7 +240,7 @@ static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
    * A service missing from APC1's cache: 1.0.6.11 gave no callback at all and the search went overdue; 1.0.7.22 searches
    * over the air (APC1 0x10cf1ed0) and ends with that search's status (0x10cf20aa), non-zero when the iPhone lists none. */
   t->pre_seen = 1; t->claimed++; t->cnt.pre_completions++; t->cnt.pre_status = status;   /* result_seen stays 0: status 0 is only counted */
-  if (status) { t->cnt.ams_absent++; stop_link(t); settle(t, s); }   /* no result follows a failed search (AP 0x10944abe) */
+  if (status) { t->cnt.ams_absent++; stop_link(t); settle(t, s); }   /* no result follows a failed search */
   return TMA_CLAIM;
 }
 
@@ -393,7 +393,7 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
       t->search_issued = 1; t->result_seen = t->pre_seen = t->pre_passed = 0; t->start = t->end = 0; t->phase = TMA_SEARCH; arm(t, s);
       int r = s->discover(t->stock_ctx, conn, tma_ams_uuid);
       /* Refused: no completion follows, so none is owed (search_issued 0). On 1.0.7.22 also when the link has just gone
-       * (AP 0x10944cec, APC1 0x10cf1e92); 1.0.6.11 hid that (0x1081a658). */
+       * (APC1 0x10cf1e92 has no record of it, and the AP passes that on); 1.0.6.11 hid that. */
       if (r) { t->cnt.discover_fails++; t->search_issued = 0; stop_link(t); }
     }
   }

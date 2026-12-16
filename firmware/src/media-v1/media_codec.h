@@ -35,7 +35,7 @@
  *         the TMR_WHY_* bits for TMR_NOT_READY, TMR_STALE_OLDER for an older request sent again; 0xff none) | 15 flags (TMR_RC_*) | 16 supported commands (u16, bit n =
  *         RemoteCommandID n; meaningful with TMR_RC_LIST) | 18..27 zero | 28 CRC.
  *   The write status is 0 when the iPhone accepted the write. Otherwise it depends on the glasses' stock firmware. 1.0.6.11
- *   passes the iPhone's ATT error code unchanged. 1.0.7.22 maps it first (AP 0x10944470): 2 gives 5, 3 gives 6, 5 gives 3,
+ *   passes the iPhone's ATT error code unchanged. 1.0.7.22 maps it first: 2 gives 5, 3 gives 6, 5 gives 3,
  *   6 gives 2, 0x0d gives 7, 0x0f gives 4, and every other code gives 1, also all above 0x0f, so a refusal by AMS itself
  *   or by the playing app no longer says why. Test it for zero or non-zero only.
  *   TMG24 drops op 3 without a reply (its decode takes ops 0 to 2 only); phones before C38 never send it, and their TMR1
