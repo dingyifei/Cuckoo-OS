@@ -149,6 +149,7 @@ static NSUInteger ValueLength(id v) {
 // the same record. That counts like yes, but unlike yes a map below that names another business stays out of it.
 typedef NS_ENUM(NSInteger, WLUpdate) { WLUpdateUnknown, WLUpdateNo, WLUpdateNear, WLUpdateYes };
 static id WithoutFirmware(id v, NSString *key, WLUpdate update, int depth);
+static WLUpdate UpdateInside(id v, int depth);
 static id JV(id v, int depth);
 
 // Calling-thread copies of Flutter's typed data and error, made by Snap and encoded by JV on the writer queue.
@@ -268,7 +269,8 @@ static NSString *RedactStringAt(NSString *s, int depth) {
     if (first < out.length && ([out characterAtIndex:first] == '{' || [out characterAtIndex:first] == '[') && depth < kDepthCap) {
         id parsed = [NSJSONSerialization JSONObjectWithData:[out dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
         if (parsed) {
-            id red = JV(WithoutFirmware(parsed, nil, WLUpdateUnknown, 0), depth + 1);
+            // Only an update message inside the text is searched: whether the text itself belongs to another message isn't known here.
+            id red = JV(UpdateInside(parsed, 0) == WLUpdateYes ? WithoutFirmware(parsed, nil, WLUpdateUnknown, 0) : parsed, depth + 1);
             NSData *a = [NSJSONSerialization dataWithJSONObject:parsed options:NSJSONWritingSortedKeys error:nil];
             NSData *b = [NSJSONSerialization isValidJSONObject:red] ? [NSJSONSerialization dataWithJSONObject:red options:NSJSONWritingSortedKeys error:nil] : nil;
             if (b && ![a isEqualToData:b]) out = [[NSString alloc] initWithData:b encoding:NSUTF8StringEncoding] ?: out;
@@ -409,25 +411,29 @@ static NSDictionary *UpdatePiece(NSData *frame) {
     return out;
 }
 static BOOL NumbersOnly(NSArray *a) { for (id e in a) if (![e isKindOfClass:NSNumber.class]) return NO; return YES; }
-// Bytes written as text: runs of 64 characters or more of hex or of one Base64 alphabet, and lists of more than 16 numbers,
-// each replaced by its length, wherever in the text they stand. A path stays readable: "/" ends a run of one alphabet, "-"
-// and "." a run of the other. One walk over the text for each of the three, so a long text costs no more than its length.
+// Bytes written as text: runs of more than 64 characters of hex or Base64, and lists of more than 16 numbers, each replaced
+// by its length, wherever in the text they stand. A SHA-256 (64 digits) stays. The four walks: both Base64 alphabets as one
+// run, unless it has "/" and also "-" or "_", as a path does; then each alphabet alone; then numbers. One walk each, so a
+// long text costs no more than its length.
+typedef NS_ENUM(int, WLRun) { WLRunAny, WLRunStandard, WLRunURL, WLRunNumbers, WLRunCount };
 static BOOL RunCharacter(unichar c, int kind) {
     if ((c >= '0' && c <= '9') || c == '\n' || c == '\r') return YES;   // Base64 in lines is one run
-    if (kind == 2) return c == ',' || c == ' ' || c == '\t';
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '=' || (kind == 0 ? c == '+' || c == '/' : c == '-' || c == '_');
+    if (kind == WLRunNumbers) return c == ',' || c == ' ' || c == '\t';
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '=') return YES;
+    // The backslash: JSON text writes "/" as "\/".
+    return (kind != WLRunURL && (c == '+' || c == '/' || c == '\\')) || (kind != WLRunStandard && (c == '-' || c == '_'));
 }
 static NSString *WithoutByteRuns(NSString *s) {
-    for (int kind = 0; kind < 3 && s.length >= 32; kind++) {
+    for (int kind = 0; kind < WLRunCount && s.length >= 32; kind++) {
         NSUInteger n = s.length, kept = 0;
         NSMutableData *d = [NSMutableData dataWithLength:n * sizeof(unichar)];
         unichar *c = d.mutableBytes; [s getCharacters:c range:NSMakeRange(0, n)];
         NSMutableString *out = nil;
         for (NSUInteger i = 0; i < n;) {
             if (!RunCharacter(c[i], kind)) { i++; continue; }
-            NSUInteger from = i, commas = 0;
-            for (; i < n && RunCharacter(c[i], kind); i++) commas += c[i] == ',';
-            if (kind == 2 ? commas < 16 : i - from < 64) continue;
+            NSUInteger from = i, commas = 0; BOOL slash = NO, dash = NO;
+            for (; i < n && RunCharacter(c[i], kind); i++) { commas += c[i] == ','; slash |= c[i] == '/'; dash |= c[i] == '-' || c[i] == '_'; }
+            if (kind == WLRunNumbers ? commas < 16 : i - from <= 64 || (slash && dash)) continue;
             if (!out) out = [NSMutableString new];
             [out appendString:[s substringWithRange:NSMakeRange(kept, from - kept)]];
             [out appendString:RedactedMarker(i - from)];
@@ -443,9 +449,9 @@ static NSString *WithoutByteRuns(NSString *s) {
 // Update message: bytes are judged by UpdatePiece. A payload that is no bytes (a list, a longer text) is no form the app is
 // known to use, and neither are bytes written as numbers or inside a text under another name: only their length is kept.
 // What is below an update message, and the reply to one, belongs to it whatever other id it names.
-// No id at all: bytes are replaced only when they read as a piece with a name or a start, and a payload that is a list or a
-// text only above kUnknownCap. Another message: left alone.
-// Still written, by design: texts under 64 characters and lists of up to 16 numbers.
+// No id at all: bytes are replaced only when they read as a piece with a name or a start, and numbers or byte runs in a
+// payload only above kUnknownCap. Another message: left alone.
+// Still written, by design: runs of up to 64 characters and lists of up to 16 numbers.
 static id WithoutFirmware(id v, NSString *key, WLUpdate update, int depth) {
     if (!v || depth > kDepthCap) return v;
     if ([v isKindOfClass:NSSet.class]) v = [(NSSet *)v allObjects]; // JV writes a set as a list too
@@ -462,10 +468,10 @@ static id WithoutFirmware(id v, NSString *key, WLUpdate update, int depth) {
     if (isUpdate) {
         if (map && ((NSDictionary *)v)[@"$typed"]) { id n = ((NSDictionary *)v)[@"len"]; return RedactedMarker([n isKindOfClass:NSNumber.class] ? [n unsignedIntegerValue] : 0); }
         if ([v isKindOfClass:NSArray.class] && (payload || ([(NSArray *)v count] > 16 && NumbersOnly(v)))) return RedactedMarker([(NSArray *)v count]);
-        if ([v isKindOfClass:NSString.class]) return payload && [(NSString *)v length] > 64 ? RedactedMarker([(NSString *)v length]) : WithoutByteRuns(v);
+        if ([v isKindOfClass:NSString.class]) return payload && [(NSString *)v length] > 64 ? RedactedMarker([(NSString *)v length]) : WithoutByteRuns(RedactStringAt(v, 0)); // first the rules that need the text whole: lock records, paths, named values
     } else if (update == WLUpdateUnknown && payload) {
-        if ([v isKindOfClass:NSArray.class] && [(NSArray *)v count] > kUnknownCap) return RedactedMarker([(NSArray *)v count]);
-        if ([v isKindOfClass:NSString.class] && [(NSString *)v length] > kUnknownCap) return RedactedMarker([(NSString *)v length]);
+        if ([v isKindOfClass:NSArray.class] && [(NSArray *)v count] > kUnknownCap && NumbersOnly(v)) return RedactedMarker([(NSArray *)v count]);
+        if ([v isKindOfClass:NSString.class] && [(NSString *)v length] > kUnknownCap) return WithoutByteRuns(RedactStringAt(v, 0));
     }
     if (map) {
         NSMutableDictionary *out = nil;
