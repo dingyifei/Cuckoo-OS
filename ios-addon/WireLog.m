@@ -651,6 +651,29 @@ BOOL TIOWireLogMethodIsSizeOnly(NSString *method) {
     return NO;
 }
 
+// The certificate calls: rayneonet_registerAppIdentity hands RayNeo AI 1.0.37's app certificate to its connection library,
+// rayneonet_clearAppIdentity takes it back. Their result is written as one word, "answered" or "error", on every path: no
+// size, no error code, no text. No record of the call at all means that the app had no certificate to hand over.
+static BOOL IsCertificateCall(NSString *method) { return [method isKindOfClass:NSString.class] && [method.lowercaseString containsString:@"appidentity"]; }
+// The reply as the bridge gives it. An error is Flutter's error object, its "not implemented" object, or a map that says
+// success or ok is false. Objects that are not plain are judged by class name only.
+static BOOL WLPlain(id o);
+static NSString *CertificateAnswer(id value) {
+    const char *name = value ? class_getName(object_getClass(value)) : "";
+    if (!strcmp(name, "FlutterError") || !strcmp(name, "NSObject")) return @"error";
+    if (WLPlain(value) && [value isKindOfClass:NSDictionary.class])
+        for (NSString *k in @[@"success", @"ok"]) {
+            id v = ((NSDictionary *)value)[k];
+            if (WLPlain(v) && [v isKindOfClass:NSNumber.class] && ![v boolValue]) return @"error";
+        }
+    return @"answered";
+}
+// The same from the encoded reply: an empty one means that nobody handles the call, and one that cannot be read is an error.
+static NSString *CertificateAnswerFromReply(NSData *reply) {
+    NSDictionary *d = TryEnvelope(reply);
+    return [d[@"codec"] isEqual:@"envelope"] ? CertificateAnswer(d[@"value"]) : @"error";
+}
+
 // ============================================================ writer (all state below lives on Q())
 static int wFd = -1;
 static unsigned long long wSize, wRotate = 20ull << 20, wCap = 200ull << 20;
@@ -1035,7 +1058,7 @@ id TIOWireLogWrapBridgeResult(NSString *channel, id call, id result) {
     @try {
         id method = WLCallField(call, @"method");
         NSString *methodName = WLPlain(method) && [method isKindOfClass:NSString.class] ? [method copy] : @"?";
-        BOOL sizeOnly = TIOWireLogMethodIsSizeOnly(methodName);
+        BOOL sizeOnly = TIOWireLogMethodIsSizeOnly(methodName), certificate = IsCertificateCall(methodName);
         NSMutableDictionary *rec = NewRecord(@"d2n.call", channel);
         NSNumber *callSeq = rec[@"seq"];
         rec[@"method"] = methodName;
@@ -1059,6 +1082,7 @@ id TIOWireLogWrapBridgeResult(NSString *channel, id call, id result) {
                 r[@"callSeq"] = callSeq; r[@"method"] = methodName;
                 r[@"latencyMs"] = @(round((NSProcessInfo.processInfo.systemUptime - t0) * 10000.0) / 10.0);
                 if (sizeOnly) r[@"opaque"] = @YES;
+                if (certificate) r[@"answer"] = CertificateAnswer(value);
                 if (update) r[@"_update"] = @YES;
                 if (!sizeOnly) { NSUInteger vb = 0; r[@"_jv_value"] = Snap(value, &vb, 0); r[@"_est"] = @(vb); }
                 WLEnqueue(r);
@@ -1140,6 +1164,7 @@ id TIOWireLogWrapHandler(NSString *channel, id handler) {
         NSString *peek = nil;
         BOOL sizeOnly = channelOpaque;
         @try { peek = PeekMethod(message); sizeOnly = sizeOnly || TIOWireLogMethodIsSizeOnly(peek); } @catch (__unused id e) { sizeOnly = YES; }
+        BOOL certificate = IsCertificateCall(peek);
         TIOWireLogContext *ctx = [TIOWireLogContext new];
         ctx.channel = channel;
         NSNumber *callSeq = nil; NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
@@ -1155,7 +1180,8 @@ id TIOWireLogWrapHandler(NSString *channel, id handler) {
                         NSMutableDictionary *r = NewRecord(@"d2n.result", channel);
                         r[@"callSeq"] = callSeq;
                         r[@"latencyMs"] = @(round((NSProcessInfo.processInfo.systemUptime - t0) * 10000.0) / 10.0);
-                        if (sizeOnly) { r[@"opaque"] = @YES; r[@"bytes"] = @(response.length); if (peek) r[@"method"] = peek; }
+                        if (certificate) { r[@"opaque"] = @YES; r[@"method"] = peek; r[@"answer"] = CertificateAnswerFromReply(response); }
+                        else if (sizeOnly) { r[@"opaque"] = @YES; r[@"bytes"] = @(response.length); if (peek) r[@"method"] = peek; }
                         else if (response.length) { r[@"_raw"] = [response copy]; r[@"_env"] = @YES; } else r[@"len"] = @0;
                         WLEnqueue(r);
                     } @catch (NSException *e) { Fail([NSString stringWithFormat:@"%@: %@", e.name, e.reason ?: @""]); }
@@ -1169,7 +1195,8 @@ id TIOWireLogWrapHandler(NSString *channel, id handler) {
         if (ctx.claimed || !atomic_load(&gActive)) return; // the bridge hook recorded this call itself
         @try {
             NSMutableDictionary *r = NewRecordSeq(@"d2n.call", channel, callSeq);
-            if (sizeOnly) { r[@"opaque"] = @YES; r[@"bytes"] = @(message.length); if (peek) r[@"method"] = peek; }
+            if (certificate) { r[@"opaque"] = @YES; r[@"method"] = peek; }
+            else if (sizeOnly) { r[@"opaque"] = @YES; r[@"bytes"] = @(message.length); if (peek) r[@"method"] = peek; }
             else if (message.length) { r[@"_raw"] = [message copy]; r[@"_env"] = @NO; } else r[@"len"] = @0;
             WLEnqueue(r);
         } @catch (NSException *e) { Fail([NSString stringWithFormat:@"%@: %@", e.name, e.reason ?: @""]); }

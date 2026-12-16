@@ -1309,6 +1309,45 @@ static NSString *AllText(void) {
     for (NSURL *u in TIOWireLogFiles()) all = [all stringByAppendingString:[NSString stringWithContentsOfURL:u encoding:NSUTF8StringEncoding error:nil]];
     return all;
 }
+// The certificate calls' results: "answered" or "error" on every path, and nothing else of the reply. This fails without
+// the answer, and when an error's code or text or a reply's size is written.
+static void TestCertificateAnswer(void) {
+    NSString *cert = @"UkMBAQQq7_Zx-4Lm9q7_Zx-4Lm9q7_Zx-4Lm9q7";
+    FlutterError *failed = [FlutterError new]; failed.code = @"APP_IDENTITY_REGISTER_FAILED"; failed.message = [@"refused " stringByAppendingString:cert]; failed.details = @{@"appCertWire": cert};
+    NSArray *replies = @[NSNull.null, @YES, @{@"ok": @YES, @"keyAlias": @"made-up"}, failed, [NSObject new], @{@"success": @NO, @"message": cert}, @{@"ok": @NO}];
+    NSArray *want = @[@"answered", @"answered", @"answered", @"error", @"error", @"error", @"error"];
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    __block NSUInteger hits = 0;
+    for (NSUInteger i = 0; i < replies.count; i++) {
+        FlutterMethodCall *call = [FlutterMethodCall new]; call.method = @"rayneonet_registerAppIdentity"; call.arguments = @{@"appCertWire": cert, @"keyAlias": @"made-up"};
+        id reply = replies[i] == NSNull.null ? nil : replies[i];
+        ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, ^(id v) { hits++; assert(v == reply); }))(reply);
+    }
+    // The same over the encoded path: an answer, an error envelope, an empty reply (nobody handles the call).
+    NSMutableData *bad = [NSMutableData new]; PutByte(bad, 1); PutValue(bad, @"APP_IDENTITY_REGISTER_FAILED"); PutValue(bad, cert); PutValue(bad, NSNull.null);
+    for (NSData *encoded in @[Envelope(@{@"keyAlias": @"made-up"}), bad, [NSData data]]) {
+        void (^h)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"com.rayneo/sdk", ^(NSData *m, void (^reply)(NSData *)) { reply(encoded.length ? encoded : nil); });
+        h(MethodCall(@"rayneonet_registerAppIdentity", @{@"appCertWire": cert}), ^(__unused NSData *r) { hits++; });
+    }
+    // Another method's result has no such word.
+    FlutterMethodCall *other = [FlutterMethodCall new]; other.method = @"rayneonet_getStatus"; other.arguments = @{};
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", other, ^(__unused id v) { hits++; }))(@1);
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    assert(hits == replies.count + 4);
+    NSMutableArray *answers = [NSMutableArray new]; NSUInteger calls = 0;
+    NSSet *allowed = [NSSet setWithArray:@[@"seq", @"mono", @"wall", @"dir", @"channel", @"thread", @"method", @"opaque", @"callSeq", @"latencyMs", @"answer"]];
+    for (NSDictionary *r in Records(dir)) {
+        if (![r[@"method"] isEqual:@"rayneonet_registerAppIdentity"]) { assert(!r[@"answer"]); continue; }
+        assert([[NSSet setWithArray:r.allKeys] isSubsetOfSet:allowed]);
+        if ([r[@"dir"] isEqual:@"d2n.result"]) [answers addObject:r[@"answer"]]; else { calls++; assert(!r[@"answer"]); }
+    }
+    assert(calls == replies.count + 3);
+    assert([[answers subarrayWithRange:NSMakeRange(0, want.count)] isEqual:want]);
+    assert([[answers subarrayWithRange:NSMakeRange(want.count, 3)] isEqual:(@[@"answered", @"error", @"error"])]);
+    NSString *all = AllText();
+    for (NSString *secret in @[cert, [cert substringToIndex:16], @"APP_IDENTITY_REGISTER_FAILED", @"refused", @"made-up"]) assert(![all containsString:secret]);
+}
+
 // Firmware pieces: name, start, size and SHA-256 on every path, never the bytes (not even the 32 that other fields keep).
 // The file bytes here are made up. This fails when a piece is written like another glasses frame.
 static void TestFirmwarePieces(void) {
@@ -1403,6 +1442,7 @@ int main(void) {
         WatchPattern();
         TestDeviceRecordId();
         TestFreeTextSeparators();
+        TestCertificateAnswer();
         TestFirmwarePieces();
         TestAppIdentity();
         TestAppIdentityFreeText();
