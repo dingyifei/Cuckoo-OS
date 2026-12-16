@@ -15,7 +15,7 @@
     X(pages,            YES, YES)  /* Home, Glasses, Settings and Developer instead of one plain list */ \
     X(flashCopy,        YES, YES)  \
     X(clench,           YES, YES)  \
-    X(crashRecord,      YES, NO)  \
+    X(crashRecord,      YES, YES)  \
     X(sensorLog,        YES, NO)  \
     X(lock,             YES, NO)  \
     X(stayUnlocked,     YES, NO)  /* the lock page's switch, which sends by itself */ \
