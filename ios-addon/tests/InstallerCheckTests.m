@@ -79,6 +79,10 @@ int main(void){@autoreleasepool{
  {TDDCommand wide=Record;wide.length=1024;wide.sequence=asked.sequence+1;NSUInteger n=GSent.count;assert(!TIOInstallerMarkSend(GRequest(wide))&&GSent.count==n);}   // open, but not for this
  GFile=own;GDeliver();assert(TIOInstallerCheckStand()==TIOInstallerStandA&&!GInbox().count);
 
+ // The stock app goes on to other glasses in the middle: an answer of the first ones starts no request to the others, and Stop sends them none.
+ TIOInstallerCheckRead();greeting.sequence=GCommand(GSent.lastObject).sequence;all=GSent.count;GPeer=@"other glasses";(void)TIOInstallerCheckConsume(GReply(greeting,@"fixture-peer"));assert(GSent.count==all&&!GMark.reader.running);GPeer=@"fixture-peer";GQuestions=[NSMutableArray new];
+ TIOInstallerCheckRead();GAnswer(4);all=GSent.count;GPeer=@"other glasses";TIOInstallerCheckStop();assert(GSent.count==all&&!GMark.reader.running);GPeer=@"fixture-peer";GQuestions=[NSMutableArray new];GRead(0xffffffff);
+
  // 6. Glasses that have answered and cannot read it: a stop of its own, not a wait. An answer already read stays while they are silent.
  GCaps=0;assert(TIOInstallerCheckStand()==TIOInstallerStandA);[GMark linkDown];GCaps=GCannot;assert(TIOInstallerCheckStand()==TIOInstallerStandNoCapability&&Says(@"ota.installer.noCapability")&&Gate());
  NSUInteger n=GSent.count;TIOInstallerCheckRead();assert(GSent.count==n&&TIOInstallerCheckStand()==TIOInstallerStandNoCapability);

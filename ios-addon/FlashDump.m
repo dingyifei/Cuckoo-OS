@@ -173,6 +173,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
  _run++;_state=TIOFlashDumpIdle;_comparing=NO;_session=0;_part=nil;_problem=problem;[self save];[self tell];
 }
 - (BOOL)command:(TDDCommand)q{
+ if(![self.peer() isEqual:_peerNow])return NO;   /* the stock app went on to other glasses: they get nothing of this run, not even its end */
  q.sequence=++_sequence;if(q.op!=TDD_OP_HELLO)q.session=_session;_asked=q.sequence;uint8_t raw[32],out[74];tdq_encode(raw,&q);size_t n=tdd_carrier(out,raw,false);
  _again=0;_since=self.clock();return self.send([NSData dataWithBytes:out length:n]);
 }
