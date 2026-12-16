@@ -1059,8 +1059,8 @@ test('the finished app holds one firmware ZIP for C40 and two for C39, under any
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
  const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8'),at=s.indexOf('  if(host.fullHost)validateBundledFirmware(app,release);');
  assert.ok(at>s.indexOf('path.join(app,STOCK_RESOURCE),stockFirmware')&&at<s.indexOf("run('codesign'")); // after the last ZIP, before signing
- // C40's report states no approval; C39's keeps its sentence.
- assert.match(s,/sourceNote:stockOnly\?'[^'`]*This report states no approval\.':`[^`]*The owner approved patching App\.framework and re-signing it for the full \$\{host\.version\} build\.`/);
+ // C40's report says what was done and names no one who approved it; C39's keeps its sentence.
+ assert.match(s,/sourceNote:stockOnly\?'[^'`]*App\.framework is patched and the app re-signed\.':`[^`]*The owner approved patching App\.framework and re-signing it for the full \$\{host\.version\} build\.`/);
 });
 // The script itself, stopped by its own checks long before a build: an empty inputs folder and made-up settings.
 test('turbo-package.sh: which ZIP a release needs comes from its entry; a missing one stops the run',()=>{
@@ -1082,6 +1082,40 @@ test('turbo-package.sh: which ZIP a release needs comes from its entry; a missin
    r=run([...args,'--build-only'],env);assert.equal(r.status,2,args.join(' ')+r.stderr);assert.match(r.stderr,want);}
   r=run(['--host','1037-full','--wire-log','--build-only']);assert.equal(r.status,1);assert.match(r.stderr,/package\.env must set TURBO_APP1037/);
   assert.deepEqual(fs.readdirSync(path.join(dir,'package-logs')).flatMap(n=>fs.readdirSync(path.join(dir,'package-logs',n))).filter(n=>n!=='harness-report.json'),[]); // nothing was built
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+// The check that turbo-package.sh makes on the signed IPA, cut out of the script and run on made-up packages: C39's two ZIPs and C40's one
+// pass, and any further firmware ZIP stops the run, whatever its name and wherever it is.
+test('turbo-package.sh: one more firmware ZIP in the signed IPA stops the run',()=>{
+ const text=fs.readFileSync(new URL('../scripts/turbo-package.sh',import.meta.url),'utf8'),head='run_logged report python3 - "$OUT" "$release" "$ED" "$full_profile" <<\'PY\'\n',at=text.indexOf(head);
+ assert.ok(at>0);const check=text.slice(at+head.length,text.indexOf('\nPY\n',at)+1),dir=fs.mkdtempSync(path.join(os.tmpdir(),'ipa-check-'));let n=0;
+ const zip=t=>Buffer.from('PK\x03\x04 made-up '+t+' OtaFileInfo.json','latin1'),stock=zip('stock'),tmg=zip('tmg'),other=zip('unknown');
+ const pack=`import pathlib,plistlib,sys,zipfile
+out=pathlib.Path(sys.argv[1]);app=out/'Payload/Runner.app';app.joinpath('Info.plist').write_bytes(plistlib.dumps({'TIOHostProfile':sys.argv[2]}))
+with zipfile.ZipFile(out/'TurboIO-local-only.ipa','w') as z:
+    for p in sorted(out.joinpath('Payload').rglob('*')): z.write(p,p.relative_to(out))
+`;
+ const run=(profile,files,report={})=>{
+  const out=path.join(dir,String(n++)),only=profile==='ios1037',app=path.join(out,'Payload/Runner.app');fs.mkdirSync(app,{recursive:true});
+  for(const [name,bytes] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(app,name)),{recursive:true});fs.writeFileSync(path.join(app,name),bytes);}
+  runFixtureCommand('python3',['-I','-c',pack,out,profile]);
+  const entry=(name,resource,bytes)=>({name,resource,zipBytes:bytes.length,zipSHA256:sha256(bytes)}),packages=only?[entry('STOCK-1.0.7.22','TurboStockFirmware.zip',stock)]:[entry('TMG','TurboWeReadCandidate.zip',tmg),entry('STOCK-1.0.6.11','TurboStockFirmware.zip',stock)];
+  fs.writeFileSync(path.join(out,'firmware-pins-x.json'),JSON.stringify({...packages[0],stockBase:only?'1.0.7.22':'1.0.6.11',packages}));
+  fs.writeFileSync(path.join(out,'report.json'),JSON.stringify({status:'SIGNED_NOT_DEVICE_ACCEPTED',release:'x',hostProfile:profile,flashAuthorized:false,routePatched:true,firmwareBundled:true,firmwareSHA256:packages[0].zipSHA256,packages,postSigningRouteVerified:true,
+   ipaSHA256:sha256(fs.readFileSync(path.join(out,'TurboIO-local-only.ipa'))),...(only?{stockOnly:true,contents:{en:'e',zh:'z'}}:{}),...report}));
+  return spawnSync('python3',['-I','-c',check,out,'x',out,profile],{encoding:'utf8'});
+ };
+ try{
+  const map=Buffer.from('PK\x03\x04 a map ZIP of RayNeo','latin1');
+  for(const [profile,own] of [['ios1037',{'TurboStockFirmware.zip':stock}],['ios1021',{'TurboWeReadCandidate.zip':tmg,'TurboStockFirmware.zip':stock}]]){
+   const all={...own,'notes.txt':Buffer.from('OtaFileInfo.json'),'Frameworks/A.framework/map.zip':map},count=Object.keys(own).length;
+   const good=run(profile,all);assert.equal(good.status,0,good.stderr);assert.match(good.stdout,/^[0-9a-f]{64}\n$/);
+   for(const name of ['other.zip','OTHER.ZIP','picture.png','Frameworks/A.framework/x','Frameworks/A.framework/other.zip'])for(const bytes of [other,stock]){
+    const bad=run(profile,{...all,[name]:bytes});assert.equal(bad.status,1,profile+' '+name);assert.match(bad.stderr,/^AssertionError: (other ZIPs in the app: |the signed IPA holds )/m,name);
+    if(!/zip$/i.test(name)||name.includes('/'))assert.match(bad.stderr,new RegExp(`holds ${count+1} firmware ZIPs, not the ${count} of the release: .*${name.replaceAll('.','\\.')}`));}
+   assert.match(run(profile,{...all,'map.zip':map}).stderr,/other ZIPs in the app: [^\n]*map\.zip/); // no ZIP of any kind beside them
+   assert.equal(run(profile,{...all,'TurboStockFirmware.zip':other}).status,1);assert.equal(run(profile,all,{packages:[]}).status,1);
+  }
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('real addon build carries the full 1.0.21 host gate',t=>{

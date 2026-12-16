@@ -356,6 +356,13 @@ with zipfile.ZipFile(out/'TurboIO-local-only.ipa') as ipa:
 # The app's top folder holds the release's ZIPs and no other.
 with zipfile.ZipFile(out/'TurboIO-local-only.ipa') as ipa: top=sorted(n.split('/')[-1] for n in ipa.namelist() if n.startswith('Payload/Runner.app/') and n.count('/')==2 and n.lower().endswith('.zip'))
 assert top==sorted(e['resource'] for e in entries), 'other ZIPs in the app: '+', '.join(top)
+# Nor is there another firmware ZIP in any folder or under any other name: it is told by what is in it, as in package.mjs (bundledFirmware).
+firmware=[]
+with zipfile.ZipFile(out/'TurboIO-local-only.ipa') as ipa:
+    for n in ipa.namelist():
+        with ipa.open(n) as stream:
+            if stream.read(4)==b'PK\x03\x04' and b'OtaFileInfo.json' in stream.read(): firmware.append(n)
+assert sorted(firmware)==sorted('Payload/Runner.app/'+e['resource'] for e in entries), 'the signed IPA holds %d firmware ZIPs, not the %d of the release: %s'%(len(firmware),len(entries),', '.join(sorted(firmware)))
 assert [(e['name'],e['zipSHA256']) for e in report['packages']]==[(e['name'],e['zipSHA256']) for e in entries], 'report lists other packages'
 assert report['postSigningRouteVerified'] is True, 'route records not verified after signing'
 digest=hashlib.sha256((out/'TurboIO-local-only.ipa').read_bytes()).hexdigest()
