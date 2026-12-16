@@ -251,11 +251,12 @@ static NSString *RedactStringAt(NSString *s, int depth) {
         // "id", "_id" or "identifier", as CoreBluetooth
         // prints it: "<CBPeripheral: 0x…, identifier = <UUID>, name = …>" (not valid, grid, task_id or bundleIdentifier).
         // A name with a credential word is looked for once per run of name characters, from its start and as a whole, (?>…): tried
-        // again from every position, a long hex or Base64 text held the writer queue for minutes.
+        // again from every position, a long hex or Base64 text held the writer queue for minutes. So a word that begins another one needs
+        // one branch for both (secret, secret.key): the first that fits stays, and the longer one is not tried any more.
         NSMutableArray<NSString *> *ids = [NSMutableArray new];
         for (NSArray<NSString *> *name in IdentifierNames()) [ids addObject:[name componentsJoinedByString:@"[_.-]?"]];
         NSString *pattern = [NSString stringWithFormat:
-            @"((?<![A-Za-z0-9_-])_?id(?:entifier)?|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:token|secret|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api[_.-]?key|app[_.-]?key|access[_.-]?key|secret[_.-]?key|%@|serial(?:[_.-]?number)?|mac[_.-]?address|uuid)[A-Za-z0-9_-]*)"
+            @"((?<![A-Za-z0-9_-])_?id(?:entifier)?|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:token|secret(?:[_.-]?key)?|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api[_.-]?key|app[_.-]?key|access[_.-]?key|%@|serial(?:[_.-]?number)?|mac[_.-]?address|uuid)[A-Za-z0-9_-]*)"
              "|(?<![A-Za-z0-9_-])(?:(?:[A-Za-z0-9]+_)?(?:sn|mac|imei|udid)|address|bluetooth_?address)"   // whole names: not asn, machine or snapshot
              "|(?<![A-Za-z0-9_-])[A-Za-z0-9]*[a-z0-9](?-i:Sn|SN|Mac|MAC|Imei|IMEI|Udid|UDID))"       // deviceMac, glassesSn
              "(\\\\?\"?\\s*[:=]\\s*(?:Optional\\(\\s*)*\\\\?\"?)(?!<redacted)([^\"&\\s,}\\\\\\]]{4,})",

@@ -1523,6 +1523,32 @@ static void TestFreeTextSeparators(void) {
         NSString *colon = TIOWireLogJSON([NSString stringWithFormat:@"note %@: abcdefgh1234, end", name]);
         assert([colon rangeOfString:@"abcdefgh1234"].location == NSNotFound);
     }
+    // One line for each name of the rule: its words run together or joined by _, . or -, before "=" and before ":". Nothing else changes.
+    for (NSArray<NSString *> *words in @[
+             @[@"api", @"key"],
+             @[@"app", @"key"],
+             @[@"access", @"key"],
+             @[@"secret", @"key"],
+             @[@"mac", @"address"],
+             @[@"key", @"alias"],
+             @[@"app", @"cert"],
+             @[@"serial", @"number"],
+             @[@"device", @"id"],
+             @[@"account", @"id"],
+             @[@"user", @"id"],
+             @[@"X-API", @"KEY"],   // as RayNeo AI 1.0.21 and 1.0.37 have it in their code
+         ])
+        for (NSString *between in @[@"", @"_", @".", @"-"]) {
+            NSString *name = [words componentsJoinedByString:between];
+            for (NSString *sign in @[@"=", @": "]) {
+                NSString *out = TIOWireLogJSON([NSString stringWithFormat:@"note {%@%@abcdefgh1234, end", name, sign]);
+                NSString *want = [NSString stringWithFormat:@"note {%@%@<redacted len=12>, end", name, sign];
+                if (![out isEqualToString:want]) { fprintf(stderr, "free text: %s\n", out.UTF8String); assert([out isEqualToString:want]); }
+            }
+        }
+    // "secret" alone begins "secret.key": the longer name is still found, alone, at the end of another name and before more of it.
+    for (NSString *name in @[@"client-secret.key", @"my.secret.key", @"secret.key-old", @"secret.key.alias", @"x-secret", @"secret"])
+        assert([TIOWireLogJSON([NSString stringWithFormat:@"note %@=abcdefgh1234 end", name]) isEqual:([NSString stringWithFormat:@"note %@=<redacted len=12> end", name])]);
     // Words with another word between them stay readable.
     assert([TIOWireLogJSON(@"note device-type-id=abcdefgh1234 end") isEqualToString:@"note device-type-id=abcdefgh1234 end"]);
 }
