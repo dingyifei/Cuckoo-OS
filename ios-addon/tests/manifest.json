@@ -532,6 +532,10 @@
       "status": "run",
       "group": "music-bridge-busy"
     },
+    "tests/FocusBridgeTests.m": {
+      "status": "run",
+      "group": "focus-reply"
+    },
     "tests/MediaTests.m": {
       "status": "run",
       "group": "media"

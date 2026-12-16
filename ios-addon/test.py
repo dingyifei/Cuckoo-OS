@@ -571,6 +571,12 @@ test('media-latch',['tests/MediaLatchTests.m','MediaRuntime.m','MediaSwitch.m','
 # per link after the latch.
 test('media-remote',['tests/MediaRemoteTests.m','MediaRuntime.m','MediaSwitch.m','MediaRemote.m','MediaFeed.m','media_codec.c'],extra=['-I',P/'tests/shims','-I',FW/'tests','-Wno-nullability-completeness','-framework','CoreGraphics'])
 test('music-bridge-busy',['tests/MusicBridgeBusyTests.m','MusicBridge.m','TIOGlassesFileTransport.m','music.c','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome'])   # an OPEN refused BUSY right after our own CLOSE is retried (0.5 s, 3 times, 2 s window); a reopen survives an in-flight CLOSE
+# The focus timer's answers: the reader and the bridge on messages made by the glasses' own emit() and business number.
+if selected('focus-reply'):
+    _lines=[l for f in ('stock_layout.h','focus-v1/focus_service.c') for l in (FW/'src'/f).read_text().split('\n') if l.startswith(('#define TIO_STOCK_RNLINK_BUSINESS ','static void emit(TFControl *c,'))]
+    if len(_lines)!=2:raise SystemExit('focus-reply: the firmware has no single emit() line and business number')
+    (out/'focus_emit.inc').write_text('\n'.join(_lines)+'\n')
+test('focus-reply',['tests/FocusBridgeTests.m','FocusBridge.m','TIOGlassesFileTransport.m','focus.c','tests/diagnostic_stub.m'],extra=['-I',out,'-DNSHomeDirectory=TIOTestHome'])
 test('media-feed-log',['tests/MediaFeedLogTests.m','MediaRuntime.m','MediaSwitch.m','MediaRemote.m','MediaFeed.m','media_codec.c'],extra=['-I',P/'tests/shims','-Wno-nullability-completeness','-framework','CoreGraphics','-DTIO_WIRE_LOG=1'])   # wire-log builds: the feed counters, the latch reason and the TMS: note, numbers only
 seen.add('flash-dump-tool')
 if selected('flash-dump-tool'):run('flash-dump-tool',['python3','-I',P.parent/'tools/flash-dump/tests.py'])   # the recovery backup check on images made there: complete, incomplete, absent, read error
