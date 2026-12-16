@@ -163,7 +163,7 @@ static Web *Accept(void) {   // the start accepted, its stream open
     Web *stream=Next(n+1);assert([Address(stream) hasSuffix:@"/events"]);[stream head:200 type:@"text/event-stream"];return stream;
 }
 static void NoLink(void) {for(NSUInteger n=Asked.count;!Controller.responseDone;n++){[Next(n) fail:NSURLErrorNotConnectedToInternet];Settle();Pass(Controller.responseDone?0:1);if(!Controller.responseDone&&Asked.count==n)Pass(7);}}
-static NSString *Line(NSString *key) {return TIOTextForLanguage(key,@"en");}
+static NSString *Line(NSString *key) {NSString *line=TIOTextForLanguage(key,@"en");assert(![line isEqual:key]);return line;}
 static NSMutableSet<NSString *> *Hosts;   // that a turn in mode 4 reached
 static void Reached(void) {for(Web *w in Asked){[Hosts addObject:w.request.URL.host];assert([[w.request valueForHTTPHeaderField:@"Authorization"] isEqual:[@"Bearer " stringByAppendingString:OwnKey]]);}}
 
@@ -224,8 +224,11 @@ static void Lines(void) {
     // Permission is given on the phone, not here.
     Fresh(4);Say(q);[Accept() say:Event(0,@"approval.request",@{@"request_id":@"q1",@"command":@"x"})];Over();SAME(Out,@[heard,Nlp(Line(@"hermes.needsOK"),YES),@"done"]);
     for(TIOHermesTask *t in Hermes().tasks)[t stop];StopArrives();
+    // Every problem has a line of its own, in both languages.
+    for(NSString *language in @[@"What",@"什么"]){NSMutableSet *lines=[NSMutableSet new];for(int p=TIOHermesNoConnection;p<=TIOHermesNotStopped;p++)[lines addObject:HermesProblemLine((TIOHermesProblem)p,language)];
+        assert(lines.count==TIOHermesNotStopped);for(NSString *line in lines)assert(![line hasPrefix:@"hermes."]);}
     // In the language of the question.
-    Fresh(4);[Prefs removeObjectForKey:@"hermesAddress"];Say(@"有什么新消息？");Over();SAME(Out[1],Nlp(TIOTextForLanguage(@"hub.mode.hermes.unset",@"zh"),YES));
+    Fresh(4);[Prefs removeObjectForKey:@"hermesAddress"];Say(@"有什么新消息？");Over();SAME(Out[1],Nlp(@"请先在“Hermes”中填写地址和密钥。",YES));
 }
 
 // An exit word, new speech and another choice stop an open answer. A task that goes on in the background is none of theirs.

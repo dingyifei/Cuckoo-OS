@@ -301,6 +301,23 @@
 {"key":"flashDump.switchOn","en":"Switch on again","zh":"重新开启"}
 {"key":"flashDump.switchOn.message","en":"The glasses disconnected twice in a row while copying. Go on only if they work normally now.","zh":"复制时眼镜连续断开两次。请确认眼镜现在工作正常后再继续。"}
 {"key":"flashDump.switchOn.title","en":"Switch the copy on again?","zh":"重新开启复制？"}
+{"key":"hermes.cut","en":"The rest is on the phone.","zh":"其余内容请在手机上查看。"}
+{"key":"hermes.later","en":"This takes longer. You'll get a notification.","zh":"需要更多时间，完成后会通知你。"}
+{"key":"hermes.laterNoLink","en":"Hermes can't be reached now. You'll get a notification once it can.","zh":"暂时连不上 Hermes，恢复后会通知你。"}
+{"key":"hermes.needsOK","en":"Hermes needs your OK. Open Cuckoo on the phone.","zh":"Hermes 需要你同意，请在手机上打开咕咕。"}
+{"key":"hermes.problem.busy","en":"Hermes is busy. Try again soon.","zh":"Hermes 正忙，请稍后再试。"}
+{"key":"hermes.problem.down","en":"Hermes isn't running properly.","zh":"Hermes 运行异常。"}
+{"key":"hermes.problem.failed","en":"Hermes couldn't finish this.","zh":"Hermes 未能完成。"}
+{"key":"hermes.problem.lost","en":"Hermes no longer knows this task.","zh":"Hermes 已找不到这个任务。"}
+{"key":"hermes.problem.noConnection","en":"No connection to Hermes.","zh":"无法连接 Hermes。"}
+{"key":"hermes.problem.notHermes","en":"No Hermes at this address, or it is too old.","zh":"此地址没有 Hermes，或版本过旧。"}
+{"key":"hermes.problem.notStopped","en":"Hermes never got the stop. The task may have gone on.","zh":"停止请求未送达 Hermes，任务可能仍在继续。"}
+{"key":"hermes.problem.rejected","en":"Hermes didn't accept the question.","zh":"Hermes 未接受这个问题。"}
+{"key":"hermes.problem.restarted","en":"Hermes restarted before it was done.","zh":"Hermes 在完成前重新启动了。"}
+{"key":"hermes.problem.stopped","en":"This was stopped on the server.","zh":"已在服务器上停止。"}
+{"key":"hermes.problem.token","en":"Hermes doesn't accept the key.","zh":"Hermes 不接受此密钥。"}
+{"key":"hermes.problem.tooMany","en":"Three tasks are still running, so this one is being stopped.","zh":"已有三个任务在运行，正在停止这个任务。"}
+{"key":"hermes.working","en":"Working on it…","zh":"正在处理…"}
 {"key":"hub.row.batteryLab","en":"Battery lab","zh":"电池实验室"}
 {"key":"hub.row.chargeLimit","en":"Charge limit","zh":"充电上限"}
 {"key":"hub.row.flashDump","en":"Flash copy","zh":"闪存副本"}
@@ -758,6 +775,7 @@
 {"key":"hub.mode.custom.detail","en":"Questions go to your endpoint.","zh":"问题会发到你的接口地址。"}
 {"key":"hub.mode.custom.unset","en":"Set an endpoint in Custom model first.","zh":"请先在“自有模型”中设置接口地址。"}
 {"key":"hub.mode.custom.noKey","en":"Save an API key in Custom model first.","zh":"请先在“自有模型”中保存 API 密钥。"}
+{"key":"hub.mode.hermes.unset","en":"Set the address and key in Hermes first.","zh":"请先在“Hermes”中填写地址和密钥。"}
 {"key":"hub.mode.none.footer","en":"Nothing can answer now, so questions get an error reply.","zh":"现在没有可用的回答方式，提问只会收到错误提示。"}
 {"key":"hub.mode.official.detail","en":"The app answers as it does today.","zh":"由 App 照常回答。"}
 {"key":"hub.notice.takeover.message","en":"Cuckoo OS answers from your next ordinary question. Commands, such as adding a to-do, stay with the RayNeo app.","zh":"从你的下一个普通问题开始由 咕咕OS 回答。添加待办等指令仍由 RayNeo App 处理。"}
