@@ -54,7 +54,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
                       @[@(TIOHubGroupOnGlasses), @[@"menuLayout",@"dashboardEditor",@"developerApps",@"reminders",@"glassesLanguage",@"textSize"]],
                       @[@(TIOHubGroupProtect), @[@"glassesLock",@"chargeLimit"]],
                       @[@(TIOHubGroupDetails), @[@"glassesBattery"]]],
-        @"settings": @[@[@(TIOHubGroupAssistant), @[@"mode",@"api",@"search",@"knowledge",@"aboutMe"]],
+        @"settings": @[@[@(TIOHubGroupAssistant), @[@"mode",@"api",@"hermes",@"search",@"knowledge",@"aboutMe"]],
                        @[@(TIOHubGroupVoice), @[@"tts",@"pauseMusic",@"ttsSpeed",@"exit"]],
                        @[@(TIOHubGroupPrivacy), @[@"capture",@"history",@"archive"]],
                        @[@(TIOHubGroupApp), @[@"language",@"tray"]],
@@ -163,12 +163,12 @@ static NSSet<NSString *> *OldKeys(BOOL fullHost) {
 // lists, Charge limit opens the Battery page's level list from Glasses, Battery lab holds the Battery page's
 // developer tools, and pauseMusic ("Pause music") is the switch for "Pause music for the assistant" (AssistantAudio.h).
 // Spotify sign-in (added in C11) went with the Spotify Web API in C38. Flash copy is the read-only flash dump.
-// Notification counts is the page of the notification ledger (NotifLedger.h).
+// Notification counts is the page of the notification ledger (NotifLedger.h). Hermes is the owner's own agent (HermesUI.h).
 static void CheckAccounting(NSString *profile, BOOL fullHost) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
                                            @"thinking",@"apiTest",@"searchTest"]];
     NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray",@"cameraCounters",@"testReplies",
-                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump",@"notifCounts",@"reminders",@"textSize"]];
+                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump",@"notifCounts",@"reminders",@"textSize",@"hermes"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
     assert([now isEqualToSet:want]);
@@ -210,7 +210,7 @@ static void CheckFeatures(void) {
         @"navigation":@[@"navigation"],@"camera":@[@"camera",@"cameraCounters"],@"focus":@[@"focus"],@"music":@[@"music",@"testBench"],@"localTranslation":@[@"localTranslation"],@"recordings":@[@"recordings"],
         @"menu":@[@"menuLayout",@"textSize"],@"cards":@[@"dashboardEditor",@"dashboardCard",@"a2ui"],@"apps":@[@"developerApps"],@"glassesLanguage":@[@"glassesLanguage",@"languageStatus"],
         @"lock":@[@"glassesLock"],@"chargeLimit":@[@"chargeLimit"],@"battery":@[@"glassesBattery",@"batteryLab"],
-        @"voice":@[@"mode",@"api",@"aboutMe",@"tts",@"ttsSpeed",@"exit",@"capture",@"history",@"archive",@"tools",@"prompt",@"testReplies",@"ttsTest"],
+        @"voice":@[@"mode",@"api",@"hermes",@"aboutMe",@"tts",@"ttsSpeed",@"exit",@"capture",@"history",@"archive",@"tools",@"prompt",@"testReplies",@"ttsTest"],
         @"webSearch":@[@"search"],@"knowledge":@[@"knowledge"],@"assistantAudio":@[@"pauseMusic"],@"appleAI":@[@"appleAI"],@"tray":@[@"tray"],@"todoCreate":@[@"todoTest"],
         @"crashRecord":@[@"glassesLog"],@"sensorLog":@[@"sensorLog"],@"notifCounts":@[@"notifCounts"],@"flashCopy":@[@"flashDump"],@"display":@[@"displayPhone"],@"imageUpload":@[@"imageRXLab"],@"clench":@[@"clenchLab"],@"captions":@[@"subtitleHUD"],@"reminders":@[@"reminders"]};
     NSMutableDictionary *nameOf = [NSMutableDictionary new];
@@ -312,6 +312,9 @@ static void CheckValues(BOOL chinese) {
 #if TIO_APPLE_AI
     Expect(@"mode", @{@"mode":@3}, w(@"Apple on-device", @"Apple 本机"));
 #endif
+    Expect(@"mode", @{@"mode":@4}, @"Hermes");
+    Expect(@"hermes", @{@"hermesReady":@YES}, w(@"Set", @"已设置"));
+    Expect(@"hermes", @{@"hermesReady":@NO}, w(@"Not set", @"未设置"));
     // The value is what answers now (TIOAnswerModeInEffect): -1 when a question gets only an error reply.
     Expect(@"mode", @{@"mode":@-1}, w(@"No answer", @"无法回答"));
     Expect(@"api", @{@"model":@"deepseek-chat"}, @"deepseek-chat");

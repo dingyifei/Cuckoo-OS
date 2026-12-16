@@ -18,6 +18,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "RecordingsUI.h"
 #import "WebSearch.h"
 #import "HermesClient.h"
+#import "HermesUI.h"
 #import "TodoRuntime.h"
 #import "GlassesChannelHook.h"
 #import "TodoProtocol.h"
@@ -143,12 +144,7 @@ static TIOHermesClient *Hermes(void){
 }
 // A line of ours on the glasses, in the language of the question, as the Custom model's are.
 static NSString *HermesLine(NSString *key,NSString *question){return TIOTextForLanguage(key,TIOScriptLanguage(question,AddonUILanguage()));}
-static NSString *HermesProblemLine(TIOHermesProblem problem,NSString *question){
-    static NSDictionary<NSNumber *,NSString *> *names;static dispatch_once_t once;
-    dispatch_once(&once,^{names=@{@(TIOHermesNoConnection):@"noConnection",@(TIOHermesBadToken):@"token",@(TIOHermesNotHermes):@"notHermes",@(TIOHermesBusy):@"busy",@(TIOHermesDown):@"down",
-        @(TIOHermesRejected):@"rejected",@(TIOHermesRunFailed):@"failed",@(TIOHermesRunStopped):@"stopped",@(TIOHermesRestarted):@"restarted",@(TIOHermesLost):@"lost",@(TIOHermesTooMany):@"tooMany",@(TIOHermesNotStopped):@"notStopped"};});
-    return HermesLine([@"hermes.problem." stringByAppendingString:names[@(problem)]?:@"failed"],question);
-}
+static NSString *HermesProblemLine(TIOHermesProblem problem,NSString *question){return HermesLine(TIOHermesProblemKey(problem),question);}
 static void ImportPrivateBootstrap(void){
     // User-requested private IPA only. Never log resource data or overwrite a
     // user's existing configuration. The resource remains extractable in IPA.
@@ -542,6 +538,45 @@ static NSInteger AnswerModeInEffect(NSInteger mode){
     BOOL ready=AnswerModeReady(mode),fallback=[Prefs boolForKey:@"appleFallback"];
     return TIOAnswerModeInEffect(mode,ready,AppleModelAvailableFor(mode,ready,fallback),fallback);
 }
+// The Hermes page's Save and the file below: nil, or the form's errors. One key at a time: another address takes the old
+// key and the old tasks along.
+static NSDictionary<NSString *,NSString *> *HermesSave(NSString *address,NSString *key){
+    NSURL *base=TIOHermesBase(address),*old=HermesAddress();
+    if(!base)return @{@"address":TIOText(@"hub.hermes.address.error")};
+    NSString *now=base.absoluteString,*oldKey=old?ReadKey(old.absoluteString):@"";
+    if(!TIOHermesKeyValid(key.length?key:ReadKey(now)))return @{@"key":TIOText(key.length?@"hub.hermes.key.error":@"hub.hermes.key.missing")};
+    if(key.length&&!StoreKey(now,key))return @{@"key":TIOText(@"hub.form.keychainFailed")};
+    [Controller cancel];
+    if(old&&![old isEqual:base]){[Hermes() forgetAllWithKey:oldKey];StoreKey(old.absoluteString,@"");}
+    [Prefs setObject:now forKey:@"hermesAddress"];return nil;
+}
+// The key goes first: if the Keychain keeps it, nothing else changes.
+static BOOL HermesRemove(void){
+    NSURL *base=HermesAddress();NSString *key=base?ReadKey(base.absoluteString):@"";
+    if(base&&!StoreKey(base.absoluteString,@""))return NO;
+    [Controller cancel];[Hermes() forgetAllWithKey:key];[Prefs removeObjectForKey:@"hermesAddress"];
+    if([Prefs integerForKey:@"mode"]==4)[Prefs setInteger:0 forKey:@"mode"];
+    return YES;
+}
+// Documents/CuckooHermes.json, {"address":…,"key":…}, saves typing the key. The file goes whether or not it is accepted, so
+// the key stays in the Keychain alone.
+static void HermesImport(void){
+    NSString *path=[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/CuckooHermes.json"];
+    NSDictionary *file=[NSFileManager.defaultManager attributesOfItemAtPath:path error:nil];if(![file[NSFileType] isEqual:NSFileTypeRegular])return;
+    NSData *data=[file[NSFileSize] unsignedLongLongValue]<=8192?[NSData dataWithContentsOfFile:path]:NSData.data;if(!data)return;
+    [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+    NSDictionary *j=data.length?[NSJSONSerialization JSONObjectWithData:data options:0 error:nil]:nil;
+    if([j isKindOfClass:NSDictionary.class])HermesSave(String(j[@"address"]),String(j[@"key"]));
+}
+static TIOHermesHost *HermesHost(void){
+    TIOHermesHost *host=[TIOHermesHost new];host.client=Hermes();host.address=^{return HermesAddress();};host.key=^(NSURL *base){return ReadKey(base.absoluteString);};
+    host.save=^(NSString *address,NSString *key){return HermesSave(address,key);};host.remove=^{return HermesRemove();};host.chosen=^BOOL{return [Prefs integerForKey:@"mode"]==4;};
+    return host;
+}
+// Clear conversation memory: also the conversation Hermes would go on with.
+static void ClearHistory(void){
+    [Controller cancel];[Controller.history clear];[Hermes() newConversation];[Prefs setInteger:0 forKey:@"mode"];
+}
 // The Answer with choice that Test replies replaced, for as long as the app runs (the choice itself starts at the RayNeo
 // assistant on every launch).
 static NSInteger ModeBeforeTestReplies;
@@ -659,6 +694,7 @@ static NSInteger ModeBeforeTestReplies;
     // Answer with names what answers now, which is not always what was chosen (AnswerModeInEffect).
     if ([key isEqual:@"mode"]) return @{@"mode":@(AnswerModeInEffect([Prefs integerForKey:@"mode"]))};
     if ([key isEqual:@"api"]) return @{@"model":[Prefs stringForKey:@"model"]?:@""};
+    if ([key isEqual:@"hermes"]) return @{@"hermesReady":@(HermesReady())};
     if ([key isEqual:@"search"]) return @{@"searchKey":@(ReadKey(@"https://api.search.tinyfish.ai").length>0),@"searchOn":@([Prefs boolForKey:@"tinyfishEnabled"])};
     if ([key isEqual:@"knowledge"]) return TIOKnowledgeEnabled()?@{@"knowledgeAgent":TIOSelectedAgent()}:@{};
     if ([key isEqual:@"aboutMe"]) return @{@"aboutMe":[Prefs stringForKey:@"aboutMe"]?:@""};
@@ -1119,7 +1155,7 @@ static NSInteger ModeBeforeTestReplies;
     if (screen) [self.navigationController pushViewController:screen animated:YES];
 }
 // Answer with: the mode values are 0 RayNeo assistant, 1 the test responder (Developer > Tests), 2 Custom model,
-// 3 Apple on-device and 4 Hermes (not in this list yet). Custom model needs a valid endpoint and its key first (CustomModelProblem): without them a turn
+// 3 Apple on-device and 4 Hermes, which needs its address and key (HermesReady). Custom model needs a valid endpoint and its key first (CustomModelProblem): without them a turn
 // stops before sending, so the option is greyed with what is missing. The checkmark
 // is on what answers now (AnswerModeInEffect): a stored choice that cannot work keeps its reason and loses the mark, and
 // when nothing answers, no option has it and the footer says what a question gets instead.
@@ -1134,6 +1170,9 @@ static NSInteger ModeBeforeTestReplies;
     [choices addObject:[availability[@"available"] boolValue]?[TIOKitChoice choiceWithTitle:TIOText(@"hub.status.mode.apple") detail:TIOText(@"hub.mode.apple.detail")]
                                                              :[TIOKitChoice unavailableChoiceWithTitle:TIOText(@"hub.status.mode.apple") reason:TIOAppleErrorMessage(availability[@"reason"])]];
 #endif
+    [modes addObject:@4];
+    [choices addObject:HermesReady()?[TIOKitChoice choiceWithTitle:TIOText(@"hub.status.mode.hermes") detail:TIOText(@"hub.mode.hermes.detail")]
+                                    :[TIOKitChoice unavailableChoiceWithTitle:TIOText(@"hub.status.mode.hermes") reason:TIOText(@"hub.mode.hermes.unset")]];
     NSInteger answering=AnswerModeInEffect([Prefs integerForKey:@"mode"]);
     NSUInteger current=answering<0?NSNotFound:[modes indexOfObject:@(answering)];__weak typeof(self) weak=self;
     TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:choices current:current==NSNotFound?-1:(NSInteger)current];
@@ -1157,10 +1196,15 @@ static NSInteger ModeBeforeTestReplies;
 - (void)performKey:(NSString *)key {
     if ([key isEqual:@"mode"]) {[self chooseAnswerMode];return;}
     if ([key isEqual:@"api"]) {[self configure];return;}
+    if ([key isEqual:@"hermes"]) {
+        HermesImport();
+        __weak typeof(self) weak=self;TIOHermesHost *host=HermesHost();host.choose=^(BOOL on){[weak setAnswerMode:on?4:0];};
+        [self.navigationController pushViewController:TIOHermesController(host) animated:YES];return;
+    }
     if ([key isEqual:@"search"]) {[self configureSearch];return;}
     if ([key isEqual:@"todoTest"]) {TIOOpenTodoRuntime(self);return;}
     if ([key isEqual:@"tools"]) {NSString *format=TIOText(@"hub.alert.tools.message");Alert(TIOText(@"hub.row.tools"),[NSString stringWithFormat:format,TIOKnowledgeEnabled()?TIOText(@"hub.info.tools.active"):TIOText(@"hub.info.tools.inactive")]);return;}
-    if ([key isEqual:@"history"]) {TIOConfirm(self,TIOText(@"hub.confirm.history.title"),TIOText(@"hub.alert.history.message"),TIOText(@"hub.confirm.history.action"),YES,^{[Controller cancel];[Controller.history clear];[Prefs setInteger:0 forKey:@"mode"];[self.tableView reloadData];});return;}
+    if ([key isEqual:@"history"]) {TIOConfirm(self,TIOText(@"hub.confirm.history.title"),TIOText(@"hub.alert.history.message"),TIOText(@"hub.confirm.history.action"),YES,^{ClearHistory();[self.tableView reloadData];});return;}
     if ([key isEqual:@"prompt"]) {Alert(TIOText(@"当前系统提示词"),TIOSystemPrompt([Prefs stringForKey:@"model"]?:TIOText(@"尚未配置")));return;}
     if ([key isEqual:@"archive"]) {dispatch_async(ArchiveQueue,^{NSError *error=nil;NSArray *urls=[Archive exportAt:NSDate.date error:&error];dispatch_async(dispatch_get_main_queue(),^{if(!urls){Alert(TIOText(@"暂无可分享文件"),error.localizedDescription?:TIOText(@"导出失败，原件未改。"));return;}UIActivityViewController *sheet=[[UIActivityViewController alloc]initWithActivityItems:urls applicationActivities:nil];sheet.popoverPresentationController.sourceView=self.view;sheet.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2,100,1,1);[self presentViewController:sheet animated:YES completion:nil];});});return;}
     if ([key isEqual:@"status"]) {NSString *message=[[TIOText(Diagnostic) stringByAppendingFormat:TIOText(@"\n官方完成回调：%lu；语音退出入口：%@"),(unsigned long)CompletionEvents,VoiceExitReady?TIOText(@"已校验"):TIOText(@"不可用")] copy];TIONotice(self,TIOText(@"hub.row.status"),message);[self.tableView reloadData];return;}
@@ -1319,6 +1363,8 @@ __attribute__((constructor)) static void Load(void) {
             TIOSetUserProfile([Prefs stringForKey:@"aboutMe"]);
             // Hermes tasks from before the app closed go on to their end, whoever answers now. Without one nothing is sent.
             if(TIOFeatureOn(TIOFeature_voice))[Hermes() restore];
+            // After them: a file with another address ends them.
+            if(TIOFeatureOn(TIOFeature_voice))HermesImport();
             // Do not automatically resume model takeover. Text capture remains opt-in and persistent.
             [Prefs setInteger:0 forKey:@"mode"]; // Keep the explicitly chosen text-save preference across launches.
             [Prefs removeObjectForKey:@"verifiedChatDomain"];

@@ -207,6 +207,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   HermesTurn.c \
   HermesWire.m \
   HermesClient.m \
+  HermesUI.m \
   GlassesChannelHook.m \
   TodoProtocol.m \
   TodoRuntime.m \

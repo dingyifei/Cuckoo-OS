@@ -112,6 +112,31 @@ static BOOL NeverLeft(NSURLSessionTask *task,NSError *error) {
     if(rows.count)[_store setObject:rows forKey:RunsKey];else [_store removeObjectForKey:RunsKey];
 }
 
+- (void)newConversation {[_store removeObjectForKey:ConversationKey];}
+- (void)forgetAllWithKey:(NSString *)key {
+    for(TIOHermesTask *t in _live){
+        [self close:t];t->_update=nil;t->_run.phase=TIOHermesEnded;
+        if(!t->_runID||!TIOHermesKeyValid(key))continue;
+        NSMutableURLRequest *r=[self request:TIOHermesRunURL(t->_base,t->_runID,@"stop") key:key];r.HTTPMethod=@"POST";
+        [[self.session dataTaskWithRequest:r] resume];
+    }
+    [_live removeAllObjects];[self save];[self newConversation];
+}
+// What an answer outside a run means; 0 without one.
+static TIOHermesProblem ProblemOf(NSInteger status) {
+    if(status>=200&&status<300)return TIOHermesNoProblem;
+    return !status?TIOHermesNoConnection:status==401||status==403?TIOHermesBadToken:status==429?TIOHermesBusy:status>=500?TIOHermesDown:TIOHermesNotHermes;
+}
+- (void)reach:(NSURLRequest *)request done:(void (^)(NSInteger status,NSData *body))done {
+    [[self.session dataTaskWithRequest:request completionHandler:^(NSData *data,NSURLResponse *response,NSError *error){
+        done(!error&&[response isKindOfClass:NSHTTPURLResponse.class]?((NSHTTPURLResponse *)response).statusCode:0,data);
+    }] resume];
+}
+- (void)testAddress:(NSURL *)base key:(NSString *)key done:(void (^)(TIOHermesProblem))done {
+    NSMutableURLRequest *r=[self request:[NSURL URLWithString:[base.absoluteString stringByAppendingString:@"/v1/capabilities"]] key:key];r.timeoutInterval=15;
+    [self reach:r done:^(NSInteger status,NSData *body){TIOHermesProblem problem=ProblemOf(status);done(problem||TIOHermesCapable(body)?problem:TIOHermesNotHermes);}];
+}
+
 - (void)take:(TIOHermesTask *)t event:(TIOHermesEvent)event code:(int)code wait:(double)wait {
     NSUInteger away=0;for(TIOHermesTask *other in _live)if(other!=t&&other.phase==TIOHermesAway)away++;
     t->_run.rules.mayLeave=away<AwayMost;
@@ -147,6 +172,11 @@ static BOOL NeverLeft(NSURLSessionTask *task,NSError *error) {
     }
     return _session;
 }
+- (NSMutableURLRequest *)request:(NSURL *)url key:(NSString *)key {
+    NSMutableURLRequest *r=[NSMutableURLRequest requestWithURL:url];
+    [r setValue:[@"Bearer " stringByAppendingString:key] forHTTPHeaderField:@"Authorization"];
+    [r setValue:@"application/json" forHTTPHeaderField:@"Accept"];return r;
+}
 - (void)send:(TIOHermesTask *)t kind:(TIOHermesRequest)kind {
     [self close:t];t->_kind=kind;
     NSURL *base=_address();NSString *key=[base isEqual:t->_base]?_key(base):nil;
@@ -158,15 +188,14 @@ static BOOL NeverLeft(NSURLSessionTask *task,NSError *error) {
     }
     NSString *part=kind==TIOHermesRequestStream?@"events":kind==TIOHermesRequestStop?@"stop":nil;
     NSURL *url=kind==TIOHermesRequestStart?[NSURL URLWithString:[base.absoluteString stringByAppendingString:@"/v1/runs"]]:TIOHermesRunURL(base,t->_runID,part);
-    NSMutableURLRequest *r=[NSMutableURLRequest requestWithURL:url];
-    [r setValue:[@"Bearer " stringByAppendingString:key] forHTTPHeaderField:@"Authorization"];
-    [r setValue:kind==TIOHermesRequestStream?@"text/event-stream":@"application/json" forHTTPHeaderField:@"Accept"];
+    NSMutableURLRequest *r=[self request:url key:key];
     if(kind==TIOHermesRequestStart){
         r.HTTPMethod=@"POST";r.HTTPBody=t->_body;[r setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
         [r setValue:t->_requestKey forHTTPHeaderField:@"Idempotency-Key"];
         [r setValue:t->_conversation forHTTPHeaderField:@"X-Hermes-Session-Key"];
     }else if(kind==TIOHermesRequestStop)r.HTTPMethod=@"POST";
     else if(kind==TIOHermesRequestStream){
+        [r setValue:@"text/event-stream" forHTTPHeaderField:@"Accept"];
         if(!t->_stream)t->_stream=[[TIOHermesStream alloc]initWithRunID:t->_runID];
         [t->_stream newConnection];
         if(t->_stream.lastSeq>=0)[r setValue:[NSString stringWithFormat:@"%ld",(long)t->_stream.lastSeq] forHTTPHeaderField:@"Last-Event-ID"];

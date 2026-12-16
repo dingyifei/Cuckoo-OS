@@ -259,9 +259,51 @@ static void OneAddress(void) {
     assert(Asked.count==1&&!c.tasks.count&&[Seen isEqual:(@[Saw(TIOHermesShowProblem,TIOHermesNoConnection,@"")])]);
 }
 
+// Remove, or another address: one stop each with the old key, and then nothing more, however long the app runs.
+static void Forgotten(void) {
+    TestClient *c=Fresh();TIOHermesTask *away=Ask(c,@"Look through my mail");Accept();Pass(25);assert(away.phase==TIOHermesAway);
+    NSString *name=[Store stringForKey:@"hermesConversation"];TIOHermesTask *open=Ask(c,@"Hello");[Last() answer:202 json:@{@"run_id":@"run_ffffffffffffffffffffffffffffffff"}];Next(4);
+    NSString *old=Key;Key=nil;Base=nil;NSUInteger seen=Seen.count;
+    [c forgetAllWithKey:old];Next(6);Key=old;
+    NSSet *stops=[NSSet setWithObjects:[Asked[4].request.URL.absoluteString stringByAppendingString:Header(Asked[4],@"Authorization")],[Asked[5].request.URL.absoluteString stringByAppendingString:Header(Asked[5],@"Authorization")],nil];
+    NSString *bearer=[@"Bearer " stringByAppendingString:old];
+    assert([stops isEqual:([NSSet setWithObjects:[NSString stringWithFormat:@"%@%@%@",Address,Stop,bearer],[NSString stringWithFormat:@"%@/v1/runs/run_ffffffffffffffffffffffffffffffff/stop%@",Address,bearer],nil])]);
+    for(int i=4;i<6;i++)assert([Asked[i].request.HTTPMethod isEqual:@"POST"]);
+    [Asked[4] answer:200 json:@{}];[Asked[5] fail:NSURLErrorNotConnectedToInternet];Settle();
+    [away stop];[open stop];Base=@"https://other.example";Pass(100000);
+    assert(Asked.count==6&&!Notes.count&&Seen.count==seen&&!c.tasks.count&&!Stored()&&away.phase==TIOHermesEnded);
+    // The next one starts under another name.
+    Base=Address;Ask(c,@"Hello");assert(![Header(Last(),@"X-Hermes-Session-Key") hasPrefix:name]);
+    // New conversation: another name too, and a task that runs goes on.
+    c=Fresh();away=Ask(c,@"Look through my mail");name=Header(Last(),@"X-Hermes-Session-Key");Accept();Pass(25);[c newConversation];
+    Ask(c,@"Hello");NSString *fresh=Header(Last(),@"X-Hermes-Session-Key");assert([fresh hasPrefix:@"glasses-"]&&![fresh hasPrefix:name]&&away.phase==TIOHermesAway&&Stored().count==1);
+}
+
+// The server answers with another address: whoever follows it carries the key there.
+static void Elsewhere(void) {
+    NSURL *there=[NSURL URLWithString:@"https://elsewhere.example/"];Server *s=Last();
+    [s.client URLProtocol:s wasRedirectedToRequest:[NSURLRequest requestWithURL:there] redirectResponse:[[NSHTTPURLResponse alloc]initWithURL:s.request.URL statusCode:302 HTTPVersion:@"HTTP/1.1" headerFields:@{@"Location":there.absoluteString}]];
+    Settle();[s head:302 fields:@{}];[s end];   // what is left of the answer when nobody follows
+}
+// Test connection asks what was typed, once, and says what is wrong.
+static void TestConnection(void) {
+    TestClient *c=Fresh();Base=nil;NSMutableArray *got=[NSMutableArray new];NSString *typed=[@"" stringByPaddingToLength:40 withString:@"typed-" startingAtIndex:0];
+    void (^ask)(void)=^{NSUInteger n=Asked.count;[c testAddress:TIOHermesBase(@"https://typed.example/p/x/") key:typed done:^(TIOHermesProblem p){[got addObject:@(p)];}];Next(n+1);
+        assert([Last().request.URL.absoluteString isEqual:@"https://typed.example/p/x/v1/capabilities"]&&[Last().request.HTTPMethod isEqual:@"GET"]&&[Header(Last(),@"Authorization") isEqual:[@"Bearer " stringByAppendingString:typed]]);};
+    NSDictionary *all=@{@"run_submission":@YES,@"run_events_sse":@YES,@"run_stop":@YES,@"runs_idempotency":@{@"supported":@YES}};
+    ask();[Last() answer:200 json:@{@"features":all}];Wait(^BOOL{return got.count==1;});
+    ask();[Last() answer:200 json:@{@"features":@{@"run_submission":@YES}}];Wait(^BOOL{return got.count==2;});
+    NSInteger statuses[]={401,403,404,302,429,502};for(NSUInteger i=0;i<6;i++){ask();[Last() answer:statuses[i] json:all];Wait(^BOOL{return got.count==3+i;});}
+    ask();[Last() fail:NSURLErrorTimedOut];Wait(^BOOL{return got.count==9;});
+    NSArray *want=@[@(TIOHermesNoProblem),@(TIOHermesNotHermes),@(TIOHermesBadToken),@(TIOHermesBadToken),@(TIOHermesNotHermes),@(TIOHermesNotHermes),@(TIOHermesBusy),@(TIOHermesDown),@(TIOHermesNoConnection)];
+    if(![got isEqual:want])fprintf(stderr,"%s\n",got.description.UTF8String);
+    assert([got isEqual:want]&&Asked.count==9&&!c.tasks.count&&!Stored());
+    ask();Elsewhere();Wait(^BOOL{return got.count==10;});Settle();assert([got[9] isEqual:@(TIOHermesNotHermes)]&&Asked.count==10);
+}
+
 int main(void) {@autoreleasepool {
     Key=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Suite=[NSString stringWithFormat:@"org.turboio.tests.hermes.%d",getpid()];
-    Answer();Starting();Refusals();Joining();Away();Four();Stopping();Restart();OneAddress();
+    Answer();Starting();Refusals();Joining();Away();Four();Stopping();Restart();OneAddress();Forgotten();TestConnection();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:Suite];
     // Once with the real clock and timers: a start that finds no link is tried again by itself.
     Fresh();TestClient *c=[[TestClient alloc]initWithStore:Store address:^{return TIOHermesBase(Address);} key:^(NSURL *base){return Key;}];

@@ -494,6 +494,8 @@ test('no starter, hook or private start value runs without its name',()=>{
   assert.equal(addon.replace(/static void \w+\(void\)\s*\{/g,'').split(call).length,2,'once: '+call);
   assert.ok(load.includes(`\n            if(TIOFeatureOn(TIOFeature_${name}))${call};`),call);
  }
+ // The Hermes page reads its connection file too, so this call stands twice; a launch reads it after the stored tasks are back.
+ assert.ok(load.includes('if(TIOFeatureOn(TIOFeature_voice))[Hermes() restore];\n            // After them: a file with another address ends them.\n            if(TIOFeatureOn(TIOFeature_voice))HermesImport();'));
  // C41: the teleprompter list hold (C34) is gone: nothing of it starts, and nothing holds a call back.
  assert.doesNotMatch(addon,/TIOListHold|ListHold\.h/);
  assert.equal(addon.split('TIOCaptionRunFixedProbeIfRequested()').length,2);assert.match(load,/\n            if\(TIOFeatureOn\(TIOFeature_captions\)\)dispatch_after\([^\n]*TIOCaptionRunFixedProbeIfRequested\(\);\}\);\n/);

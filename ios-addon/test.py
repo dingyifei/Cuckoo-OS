@@ -668,6 +668,7 @@ if _addon.count(_addon_end)!=1:raise SystemExit('hermes-assistant: Addon.m must 
 catalyst_test('hermes-assistant',['tests/HermesAssistantTests.m','HermesClient.m','HermesWire.m','HermesTurn.c','Core.m','WebSearch.m','TodoProtocol.m','BrightnessCodec.m','FeatureList.m','ResearchCatalog.m',
     'AppleAICore.m','NoNetworkTurn.m','NoNetworkTurnHost.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],
     extra=['-I',out,'-framework','Network','-framework','NaturalLanguage','-framework','Security','-DTIO_UI_PREVIEW=1','-DTIO_APPLE_AI=1'])
+catalyst_test('hermes-page',['tests/HermesPageTests.m','HermesUI.m','HermesClient.m','HermesWire.m','HermesTurn.c','TIODesign.m','TIOKit.m','TIOKitModel.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','NaturalLanguage'])
 with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     root=Path(tmp)
     for name,archive in [('stock',release_stock),('candidate',args.firmware),('stock-package',stock_package)]:

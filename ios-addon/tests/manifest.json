@@ -371,6 +371,10 @@
       "status": "run",
       "group": "hermes-client"
     },
+    "tests/HermesPageTests.m": {
+      "status": "run",
+      "group": "hermes-page"
+    },
     "tests/HermesTurnTests.m": {
       "status": "run",
       "group": "hermes-turn"

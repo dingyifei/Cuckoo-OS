@@ -176,7 +176,21 @@ static void Limits(void) {
     assert(![reader append:[NSData dataWithBytes:"data: \xff\n" length:8]]&&reader.failed);
 }
 
+// Test connection wants all four, wherever they stand; anything else is no Hermes this client can use.
+static void Capable(void) {
+    NSArray *names=@[@"run_submission",@"run_events_sse",@"run_stop",@"runs_idempotency"];NSMutableDictionary *all=[NSMutableDictionary new];
+    for(NSString *name in names)all[name]=@YES;
+    all[@"runs_idempotency"]=@{@"supported":@YES};
+    NSData *(^json)(id)=^(id j){return [NSJSONSerialization dataWithJSONObject:j options:0 error:nil];};
+    assert(TIOHermesCapable(json(all))&&TIOHermesCapable(json(@{@"object":@"x",@"features":all})));
+    for(NSString *name in names)for(id wrong in @[NSNull.null,@NO,@"yes",@{@"supported":@NO},@{}]){NSMutableDictionary *less=[all mutableCopy];less[name]=wrong;assert(!TIOHermesCapable(json(less))&&!TIOHermesCapable(json(@{@"features":less})));}
+    for(id j in @[@{},@[],@{@"features":@[]}])assert(!TIOHermesCapable(json(j)));
+    assert(!TIOHermesCapable(D(@"<html>"))&&!TIOHermesCapable(NSData.data));
+    NSMutableSet *keys=[NSMutableSet new];for(int p=TIOHermesNoConnection;p<=TIOHermesNotStopped;p++)[keys addObject:TIOHermesProblemKey((TIOHermesProblem)p)];assert(keys.count==TIOHermesNotStopped);
+}
+
 int main(void) {@autoreleasepool {
+    Capable();
     Addresses();Bodies();States();Streams();Joining();Notes();Limits();
     puts("hermes-wire: addresses, bodies, the event stream cut anywhere, joining again, and an answer that only grows");
 }return 0;}

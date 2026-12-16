@@ -46,6 +46,8 @@ static const TIOHubRowDefinition Rows[] = {
     {@"mode", @"sparkles", 1, @"settings", TIOHubGroupAssistant, @"", TIOFeature_voice},
     // Custom model's page has Deep thinking and Test connection; Web search's page has Test search.
     {@"api", @"cube", 1, @"settings", TIOHubGroupAssistant, @"", TIOFeature_voice},
+    // Hermes' page (HermesUI.m): the connection, the switch, what it works on and its last answers.
+    {@"hermes", @"paperplane", 1, @"settings", TIOHubGroupAssistant, @"", TIOFeature_voice},
     {@"search", @"globe", 1, @"settings", TIOHubGroupAssistant, @"", TIOFeature_webSearch},
     {@"knowledge", @"books.vertical", 1, @"settings", TIOHubGroupAssistant, @"", TIOFeature_knowledge},
     {@"aboutMe", @"person.text.rectangle", 1, @"settings", TIOHubGroupAssistant, @"", TIOFeature_voice},
@@ -292,12 +294,13 @@ NSString *TIOHubValue(NSString *key, NSDictionary *facts) {
     } else if ([key isEqual:@"mode"]) {
         // What answers now (Addon.m passes TIOAnswerModeInEffect): -1 when a question gets only an error reply.
         NSInteger mode = [facts[@"mode"] integerValue];
-        NSString *kind = mode < 0 ? @"none" : mode == 1 ? @"test" : mode == 2 ? @"custom" : @"official";
+        NSString *kind = mode < 0 ? @"none" : mode == 1 ? @"test" : mode == 2 ? @"custom" : mode == 4 ? @"hermes" : @"official";
 #if TIO_APPLE_AI
         if (mode == 3) kind = @"apple";
 #endif
         value = TIOText([@"hub.status.mode." stringByAppendingString:kind]);
     } else if ([key isEqual:@"api"]) value = [facts[@"model"] length] ? facts[@"model"] : TIOText(@"hub.status.api.unset");
+    else if ([key isEqual:@"hermes"]) value = TIOText([facts[@"hermesReady"] boolValue] ? @"hub.status.aboutMe.set" : @"hub.status.api.unset");
     else if ([key isEqual:@"search"]) value = TIOText(![facts[@"searchKey"] boolValue] ? @"hub.status.search.nokey" : [facts[@"searchOn"] boolValue] ? @"hub.status.on" : @"hub.status.off");
     else if ([key isEqual:@"knowledge"]) value = [facts[@"knowledgeAgent"] length] ? facts[@"knowledgeAgent"] : TIOText(@"hub.status.off");
     else if ([key isEqual:@"aboutMe"]) value = TIOText([facts[@"aboutMe"] length] ? @"hub.status.aboutMe.set" : @"hub.status.api.unset");

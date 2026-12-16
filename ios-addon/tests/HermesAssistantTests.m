@@ -17,6 +17,7 @@
 - (void)cancel {}
 @end
 void TIOImportKnowledgeConnection(void) {}
+@implementation TIOHermesHost @end   // the pages have a test of their own
 BOOL TIOKnowledgeEnabled(void) {return NO;}
 BOOL TIOGlassesOpen(void) {return YES;}
 NSString *TIOHostProfile(void) {return nil;}
@@ -248,6 +249,60 @@ static void Stops4(void) {
     for(TIOHermesTask *t in Hermes().tasks)[t stop];Settle();
 }
 
+// A run that went on in the background, as each of the cases below finds it.
+static void Background(void) {
+    Say(@"Look through my mail");Accept();Pass(25);assert(Controller.responseDone&&Hermes().tasks.count==1&&Hermes().tasks[0].phase==TIOHermesAway&&[Prefs arrayForKey:@"hermesRuns"].count==1);
+}
+// The one stop with the old key, and then nothing more.
+static void Dropped(NSUInteger asked) {
+    Web *stop=Next(asked+1);assert([Address(stop) isEqual:([NSString stringWithFormat:@"%@/v1/runs/%@/stop",Own,Run])]&&[[stop.request valueForHTTPHeaderField:@"Authorization"] isEqual:[@"Bearer " stringByAppendingString:OwnKey]]);
+    Ends(stop,200,@"{}");Pass(100000);assert(Asked.count==asked+1&&!Hermes().tasks.count&&![Prefs arrayForKey:@"hermesRuns"]);
+}
+// What the Hermes page saves and removes.
+static void Connection(void) {
+    NSString *other=@"https://other.example",*key=[@"" stringByPaddingToLength:40 withString:@"another-" startingAtIndex:0];
+    [Hermes() forgetAllWithKey:nil];   // what the cases before left
+    Fresh(0);StoreKey(Own,@"");[Prefs removeObjectForKey:@"hermesAddress"];
+    for(NSString *wrong in @[@"",@"http://hermes.example",@"https://hermes.example/v1/runs"])SAME(HermesSave(wrong,key).allKeys,@[@"address"]);
+    SAME(HermesSave(other,@"short"),(@{@"key":TIOText(@"hub.hermes.key.error")}));SAME(HermesSave(other,@""),(@{@"key":TIOText(@"hub.hermes.key.missing")}));
+    assert(!HermesReady()&&![Prefs stringForKey:@"hermesAddress"]&&!ReadKey(other).length&&AnswerModeInEffect(4)==-1);
+    assert(!HermesSave(@" https://hermes.example/p/glasses/ ",OwnKey)&&HermesReady()&&[HermesAddress().absoluteString isEqual:Own]&&[ReadKey(Own) isEqual:OwnKey]);
+    for(id value in Prefs.dictionaryRepresentation.allValues)assert(![[value description] containsString:OwnKey]);
+    // The same address without a key keeps both, and a task goes on.
+    Fresh(4);Background();NSUInteger asked=Asked.count;assert(!HermesSave(Own,@"")&&HermesReady()&&Hermes().tasks.count==1);
+    // Another address: the old key goes and its task with it.
+    assert(!HermesSave(other,key)&&!ReadKey(Own).length&&[ReadKey(other) isEqual:key]&&[HermesAddress().absoluteString isEqual:other]);Dropped(asked);
+    assert([Prefs integerForKey:@"mode"]==4);
+    // Remove takes everything and gives the answers back to RayNeo; another choice stays.
+    for(NSNumber *mode in @[@4,@2]){
+        Fresh(4);StoreKey(other,@"");Background();asked=Asked.count;[Prefs setObject:mode forKey:@"mode"];
+        assert(HermesRemove()&&!HermesReady()&&![Prefs stringForKey:@"hermesAddress"]&&![Prefs stringForKey:@"hermesConversation"]&&!ReadKey(Own).length);
+        assert([Prefs integerForKey:@"mode"]==(mode.integerValue==4?0:2));Dropped(asked);
+    }
+    assert(HermesRemove());
+    // An open answer is stopped first, and the stop has the key although it is gone by then.
+    Fresh(4);Say(@"What is new?");Accept();asked=Asked.count;assert(HermesRemove());Settle();assert(Asked.count>asked);
+    for(NSUInteger i=asked;i<Asked.count;i++)assert([Address(Asked[i]) hasSuffix:@"/stop"]);
+    assert([[Asked.lastObject.request valueForHTTPHeaderField:@"Authorization"] isEqual:[@"Bearer " stringByAppendingString:OwnKey]]&&!Hermes().tasks.count);
+    // Clear conversation memory: the next question starts a conversation, and a task goes on.
+    Fresh(4);Background();assert([Prefs stringForKey:@"hermesConversation"]);[Controller.history appendQuestion:@"a" answer:@"b" hermes:NO];ClearHistory();
+    assert(![Prefs stringForKey:@"hermesConversation"]&&![Controller.history snapshot].count&&![Prefs integerForKey:@"mode"]&&Hermes().tasks.count==1);HermesRemove();Settle();
+}
+// The file that saves typing: read once, gone each time, its key nowhere but in the Keychain.
+static void File(void) {
+    NSString *path=[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/CuckooHermes.json"];NSFileManager *files=NSFileManager.defaultManager;
+    NSData *(^json)(id)=^(id j){return [NSJSONSerialization dataWithJSONObject:j options:0 error:nil];};NSData *good=json(@{@"address":Own,@"key":OwnKey});
+    NSMutableData *big=[good mutableCopy];[big appendData:[[@"" stringByPaddingToLength:9000 withString:@" " startingAtIndex:0] dataUsingEncoding:NSUTF8StringEncoding]];
+    void (^none)(void)=^{Fresh(0);StoreKey(Own,@"");[Prefs removeObjectForKey:@"hermesAddress"];};
+    none();HermesImport();assert(!HermesReady());
+    assert([good writeToFile:path atomically:YES]);HermesImport();assert(HermesReady()&&[ReadKey(Own) isEqual:OwnKey]&&![files fileExistsAtPath:path]&&![Prefs integerForKey:@"mode"]);
+    for(NSData *refused in @[big,NSData.data,[@"no json" dataUsingEncoding:NSUTF8StringEncoding],json(@[Own,OwnKey]),json(@{@"address":Own}),json(@{@"address":@7,@"key":@[]}),json(@{@"address":@"http://hermes.example",@"key":OwnKey}),json(@{@"address":Own,@"key":@"short"})]){
+        none();assert([refused writeToFile:path atomically:YES]);HermesImport();assert(!HermesReady()&&![Prefs stringForKey:@"hermesAddress"]&&!ReadKey(Own).length&&![files fileExistsAtPath:path]);
+    }
+    // A refused file leaves what is saved.
+    Fresh(0);NSData *short1=json(@{@"address":@"https://other.example",@"key":@"short"});assert([short1 writeToFile:path atomically:YES]);HermesImport();assert(HermesReady()&&[HermesAddress().absoluteString isEqual:Own]&&![files fileExistsAtPath:path]);
+}
+
 int main(void) {@autoreleasepool {
     Method m=class_getClassMethod(NSURLSessionConfiguration.class,@selector(ephemeralSessionConfiguration));StockConfiguration=(void *)method_setImplementation(m,(IMP)OnlyWeb);
     Class helper=objc_allocateClassPair(NSObject.class,"rayneo_venus_sdk_plugin.VoiceAssistantHelper",0);
@@ -257,7 +312,7 @@ int main(void) {@autoreleasepool {
     NSString *suite=[NSString stringWithFormat:@"org.turboio.tests.assistant.%d",getpid()];Prefs=[[NSUserDefaults alloc]initWithSuiteName:suite];
     OwnKey=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Timers=[NSMutableArray new];
     Hermes().clock=^{return Now;};Hermes().after=^(double s,dispatch_block_t work){[Timers addObject:@[@(Now+s),[work copy]]];};
-    AsBefore();NeverCustom();Lines();Stops4();
+    AsBefore();NeverCustom();Lines();Stops4();Connection();File();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
     puts("hermes-assistant: the four older choices as before, Hermes' answers, lines and stops, and nothing of them to the Custom model");
 }return 0;}

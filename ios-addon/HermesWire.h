@@ -18,6 +18,12 @@ FOUNDATION_EXPORT NSData * _Nullable TIOHermesStartBody(NSString *question);
 // once or deny. Hermes also knows "session" and "always"; the phone never sends those.
 FOUNDATION_EXPORT NSData *TIOHermesApprovalBody(BOOL allow, NSString * _Nullable requestID);
 FOUNDATION_EXPORT NSString * _Nullable TIOHermesAcceptedRunID(NSData *body);
+// GET /v1/capabilities: whether this Hermes has what the client uses. The four names were read in Hermes' source; where in
+// the answer they stand was not, so they count at the top and under "features", as true or as an object with supported.
+FOUNDATION_EXPORT BOOL TIOHermesCapable(NSData *body);
+
+// The string key of a problem's line.
+FOUNDATION_EXPORT NSString *TIOHermesProblemKey(TIOHermesProblem problem);
 
 // One thing that happened to a run, from the stream or from a state answer.
 @interface TIOHermesNews : NSObject

@@ -52,6 +52,21 @@ NSString *TIOHermesAcceptedRunID(NSData *body) {
     return TIOHermesRunIDValid(ident)?ident:nil;
 }
 
+BOOL TIOHermesCapable(NSData *body) {
+    NSDictionary *j=Object(body),*features=[j[@"features"] isKindOfClass:NSDictionary.class]?j[@"features"]:@{};
+    for(NSString *name in @[@"run_submission",@"run_events_sse",@"run_stop",@"runs_idempotency"]){
+        id value=features[name]?:j[name];if([value isKindOfClass:NSDictionary.class])value=value[@"supported"];
+        if(![value isKindOfClass:NSNumber.class]||![value boolValue])return NO;
+    }
+    return YES;
+}
+NSString *TIOHermesProblemKey(TIOHermesProblem problem) {
+    static NSString *const names[]={[TIOHermesNoConnection]=@"noConnection",[TIOHermesBadToken]=@"token",[TIOHermesNotHermes]=@"notHermes",[TIOHermesBusy]=@"busy",[TIOHermesDown]=@"down",[TIOHermesRejected]=@"rejected",
+        [TIOHermesRunFailed]=@"failed",[TIOHermesRunStopped]=@"stopped",[TIOHermesRestarted]=@"restarted",[TIOHermesLost]=@"lost",[TIOHermesTooMany]=@"tooMany",[TIOHermesNotStopped]=@"notStopped"};
+    NSString *name=problem>0&&problem<sizeof names/sizeof *names?names[problem]:nil;
+    return [@"hermes.problem." stringByAppendingString:name?:@"failed"];
+}
+
 @implementation TIOHermesNews @end
 
 static TIOHermesNews *News(TIOHermesEvent event) {TIOHermesNews *news=[TIOHermesNews new];news.event=event;return news;}

@@ -76,6 +76,7 @@ FOUNDATION_EXPORT NSString *TIOHubLanguageFooter(NSString *profile);
  *   glassesLanguage the language flag link's status (TIOLanguageFlagStatus): a language only once the glasses confirmed it
  *   mode            NSNumber, the chosen responder
  *   model           the custom model's name
+ *   hermesReady     NSNumber BOOL: Hermes' address and key are saved
  *   searchKey, searchOn   NSNumber BOOLs: a TinyFish key is stored, web search is on
  *   knowledgeAgent  the agent answering knowledge queries, nil while the knowledge tools are off
  *   ttsSpeed        NSNumber, the voice speed multiplier

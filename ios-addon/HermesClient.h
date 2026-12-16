@@ -27,6 +27,13 @@ typedef void (^TIOHermesUpdate)(TIOHermesTask *task, unsigned show, TIOHermesPro
 - (nullable TIOHermesTask *)ask:(NSString *)question update:(TIOHermesUpdate)update;
 // Once, when the app starts: goes on with the runs that were stored. Without any it sends nothing.
 - (void)restore;
+// The next question starts another conversation. Hermes keeps the old one.
+- (void)newConversation;
+// Remove, or another address: each run that may still work gets one stop with the key it was started with, and nothing of
+// them is followed up or stored any longer.
+- (void)forgetAllWithKey:(nullable NSString *)key;
+// Test connection: one question to what was typed, before anything is saved. TIOHermesNoProblem: a Hermes the client can use.
+- (void)testAddress:(NSURL *)base key:(NSString *)key done:(void (^)(TIOHermesProblem problem))done;
 // For tests: the machine's times, the clock (seconds, going on while the phone sleeps) and the timer.
 @property(nonatomic) TIOHermesRules rules;
 @property(nonatomic,copy) double (^clock)(void);
