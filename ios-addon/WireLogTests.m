@@ -212,8 +212,35 @@ static void TestRedactionLongRuns(void) {
             NSTimeInterval took = NSProcessInfo.processInfo.systemUptime - t0;
             if (took > 10 || ![out isEqualToString:t]) { fprintf(stderr, "%lu characters of %s…: %.1f s\n", (unsigned long)length, [t substringToIndex:10].UTF8String, took); assert(0); }
         }
+        // A value, a token or a name of that length is hidden itself (a name stays), and what stands behind it is still found.
+        for (NSString *start in @[@"token=", @"note Bearer ", @"note eyJ", @"token.", @"session key: "]) {
+            NSString *out = TIOWireLogJSON([NSString stringWithFormat:@"%@%@.abcdefgh.ab session key: abcdefgh12 password=secret99 Bearer abcdefgh13 end", start, Run(@"a", length - 100)]);
+            BOOL found = YES; for (NSString *t in @[@"abcdefgh12", @"secret99", @"abcdefgh13"]) found = found && ![out containsString:t];
+            if (!found || (![start isEqualToString:@"token."] && out.length > 250)) { fprintf(stderr, "%lu characters after %s: not hidden, or nothing found behind them\n", (unsigned long)length, start.UTF8String); assert(0); }
+        }
+        // Names that are each the value of the one before: hidden, and as quick.
+        for (NSString *t in @[Run(@"secret: ", length), Run(@"token=", length)]) {
+            NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
+            NSString *out = TIOWireLogJSON(t);
+            NSTimeInterval took = NSProcessInfo.processInfo.systemUptime - t0;
+            if (took > 10 || [out isEqualToString:t]) { fprintf(stderr, "%lu characters of %s…: %.1f s\n", (unsigned long)length, [t substringToIndex:6].UTF8String, took); assert(0); }
+        }
         for (NSString *run in @[Run(@"a", length - 32), [hex substringToIndex:length - 32], Run(@"token", length - 32)])
             assert([TIOWireLogJSON([run stringByAppendingString:@"token=secret99"]) isEqualToString:[run stringByAppendingString:@"token=<redacted len=8>"]]);
+        // Spaces where the value should be, and user folders, whose mask is longer than they are.
+        for (NSString *t in @[[@"token=" stringByAppendingString:Run(@" ", length - 32)], [@"token" stringByAppendingString:Run(@"\n", length - 32)], [@"token=Optional(" stringByAppendingString:Run(@" ", length - 48)], Run(@"user_1 ", length - 32)]) {
+            NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
+            NSString *out = TIOWireLogJSON([t stringByAppendingString:@", password=secret99"]);
+            NSTimeInterval took = NSProcessInfo.processInfo.systemUptime - t0;
+            if (took > 10 || [out containsString:@"secret99"]) { fprintf(stderr, "%lu characters of %s…: %.1f s, or not hidden behind them\n", (unsigned long)length, [t substringToIndex:6].UTF8String, took); assert(0); }
+        }
+    }
+    // Longer than the patterns take, as it came or after the mask of the user folders: its length only.
+    for (NSString *t in @[[NSString stringWithFormat:@"token=quince1234 %@ password=secret99", Run(@"a", 300000)], [Run(@"user_1 ", 262100) stringByAppendingString:@" password=secret99"]]) {
+        NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
+        NSString *out = TIOWireLogJSON(t);
+        NSTimeInterval took = NSProcessInfo.processInfo.systemUptime - t0;
+        if (took > 10 || ![out isEqualToString:[NSString stringWithFormat:@"<redacted len=%lu>", (unsigned long)t.length]]) { fprintf(stderr, "%lu characters of %s…: %.1f s, or not its length\n", (unsigned long)t.length, [t substringToIndex:6].UTF8String, took); assert(0); }
     }
 }
 
@@ -2277,6 +2304,13 @@ static void TestFreeTextSeparators(void) {
         }
     // The second pass takes nothing back: the value of a name inside the value of another one stays hidden.
     for (NSString *t in @[@"session key: token: abcdefgh1234", @"token.old: secret: abcdefgh1234", @"device sn: password=abcdefgh1234"]) assert([TIOWireLogJSON(t) rangeOfString:@"abcdefgh1234"].location == NSNotFound);
+    // A listed name whose value is a listed name with a value: all of it is hidden, up to eight names deep, also with quotes. A last value that is too
+    // short to be one takes nothing back.
+    for (NSArray<NSString *> *row in @[@[@"note secret.key: token: abcdefgh1234 end", @"note secret.key: <redacted len=19> end"], @[@"api.key: token=abcdefgh1234, end", @"api.key: <redacted len=18>, end"],
+                                       @[@"sn: token: secret: abcdefgh1234 end", @"sn: <redacted len=27> end"], @[@"secret.key: session key: abcdefgh1234 end", @"secret.key: <redacted len=25> end"],
+                                       @[@"secret.key: token.old: abcdefgh1234 end", @"secret.key: <redacted len=23> end"], @[@"cut \"deviceId\": \"token\": \"abcdefgh1234\" end", @"cut \"deviceId\": \"<redacted len=21>\" end"],
+                                       @[@"note token: secret: ab end", @"note token: <redacted len=7> ab end"]])
+        if (![TIOWireLogJSON(row[0]) isEqual:row[1]]) { fprintf(stderr, "name in a name: %s\n", [TIOWireLogJSON(row[0]) UTF8String]); assert([TIOWireLogJSON(row[0]) isEqual:row[1]]); }
     // Ordinary text stays as it is.
     for (NSString *t in @[@"keyboard: qwertz-layout", @"session keyboard: qwertz-layout", @"sessionKeyboard=qwertz-layout", @"author code review: finished", @"author-code=reviewed", @"session started: 12:30:45", @"session.started: yesterday",
                           @"the design key: chartreuse", @"design-key=chartreuse", @"deviceSnapshot: complete", @"device snapshot: complete", @"device.snooze=tomorrow", @"deviceMachine=iPhone17", @"private keys are never logged", @"auth codec: opus-wide",
@@ -2295,11 +2329,12 @@ static NSString *const OldPattern = @"((?<![A-Za-z0-9_-])_?id(?:entifier)?|[A-Za
     "|(?<![A-Za-z0-9_-])[A-Za-z0-9]*[a-z0-9](?-i:Sn|SN|Mac|MAC|Imei|IMEI|Udid|UDID))"
     "(\\\\?\"?\\s*[:=]\\s*(?:Optional\\(\\s*)*\\\\?\"?)(?!<redacted)([^\"&\\s,}\\\\\\]]{4,})";
 // The recorder's own pattern and every text that reaches it while the tests above run, taken as the recorder uses it.
-static NSRegularExpression *PairPattern;
+static NSRegularExpression *PairPattern, *NestedPattern;
 static NSMutableSet<NSString *> *PairTexts;
 static NSArray *(*PriorMatches)(id, SEL, NSString *, NSMatchingOptions, NSRange);
 static NSArray *WatchedMatches(NSRegularExpression *re, SEL cmd, NSString *text, NSMatchingOptions options, NSRange range) {
-    // The first pass alone; the second one, which has "private" in it, runs on what the first one left.
+    // The first pass: its own pattern and the one for a name in a name, which hide what either finds. The other, with "private" in it, is not needed here.
+    if ([re.pattern containsString:@"{1,8}+"]) @synchronized (PairTexts) { NestedPattern = re; }
     if ([re.pattern containsString:@"credential|ticket"] && ![re.pattern containsString:@"private"]) @synchronized (PairTexts) { PairPattern = re; if (text.length <= 400) [PairTexts addObject:[text copy]]; }
     return PriorMatches(re, cmd, text, options, range);
 }
@@ -2316,7 +2351,7 @@ static NSString *NameRun(NSUInteger n) { static const char c[] = "abcdefXYZ0189_
 static void TestOldPatternStillHidden(void) {
     method_setImplementation(MatchesMethod(), (IMP)PriorMatches);
     NSRegularExpression *old = [NSRegularExpression regularExpressionWithPattern:OldPattern options:NSRegularExpressionCaseInsensitive error:nil], *now = PairPattern;
-    assert(old && now && now != old);
+    assert(old && now && now != old && NestedPattern);
     NSArray<NSString *> *words = @[@"token", @"Secret", @"password", @"passwd", @"cookie", @"signature", @"credential", @"ticket", @"Authorization", @"authcode", @"api_key", @"appKey", @"access_key", @"secretkey", @"device-id",
                                    @"deviceId", @"account_id", @"userId", @"serial", @"serialNumber", @"serial_number", @"mac_address", @"macAddress", @"UUID"];
     NSArray<NSString *> *whole = @[@"id", @"_id", @"identifier", @"sn", @"SN", @"bt_mac", @"mac", @"imei", @"udid", @"address", @"bluetoothAddress", @"bluetooth_address", @"deviceMac", @"glassesSn", @"phoneIMEI", @"asn", @"machine", @"valid", @"task_id",
@@ -2359,7 +2394,8 @@ static void TestOldPatternStillHidden(void) {
             NSIndexSet *was = HiddenBy(old, t);
             if (!was.count) continue;
             hidden++;
-            if (![HiddenBy(now, t) containsIndexes:was] && ++faults <= 5) fprintf(stderr, "the old pattern hid more: %s\n", t.UTF8String);
+            NSMutableIndexSet *both = [HiddenBy(now, t) mutableCopy]; [both addIndexes:HiddenBy(NestedPattern, t)];
+            if (![both containsIndexes:was] && ++faults <= 5) fprintf(stderr, "the old pattern hid more: %s\n", t.UTF8String);
         }
         printf("%s: %lu, the old pattern hides something in %lu\n", [group[0] UTF8String], (unsigned long)[group[1] count], (unsigned long)hidden);
         assert(hidden >= 20);   // a group without hits would prove nothing

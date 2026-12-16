@@ -301,9 +301,12 @@ NSString *TIOWireLogScrubIdentifiers(NSString *s) {
 static NSString *RedactStringAt(NSString *s, int depth) {
     NSString *lock = HiddenLockText(s);
     if (lock) return lock;
+    // A text longer than the patterns take is its length only, also when the mask of a user folder makes it that long: otherwise a token in it stays.
+    NSUInteger length = s.length;
     s = TIOWireLogScrubIdentifiers(s);
-    if (s.length < 7 || s.length > 262144) return s;   // "id=" and the shortest value masked below
-    static NSRegularExpression *bearer, *jwt, *identity, *pair, *more; static dispatch_once_t o;
+    if (s.length > 262144) return RedactedMarker(length);
+    if (length < 7) return s;   // "id=" and the shortest value masked below
+    static NSRegularExpression *bearer, *jwt, *identity, *pair, *more, *nested; static dispatch_once_t o;
     dispatch_once(&o, ^{
         bearer = [NSRegularExpression regularExpressionWithPattern:@"\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}" options:NSRegularExpressionCaseInsensitive error:nil];
         jwt = [NSRegularExpression regularExpressionWithPattern:@"\\beyJ[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]*" options:0 error:nil];
@@ -323,8 +326,10 @@ static NSString *RedactStringAt(NSString *s, int depth) {
              "|(?<![A-Za-z0-9_-])(?:(?:[A-Za-z0-9]+_)?(?:sn|mac|imei|udid)|address|bluetooth_?address)"   // whole names: not asn, machine or snapshot
              "|(?<![A-Za-z0-9_-])[A-Za-z0-9]*[a-z0-9](?-i:Sn|SN|Mac|MAC|Imei|IMEI|Udid|UDID)",       // deviceMac, glassesSn
             [ids componentsJoinedByString:@"|"]];
-        NSString *value =
-            @"(\\\\?\"?\\s*[:=]\\s*(?:Optional\\(\\s*)*\\\\?\"?)(?!<redacted)([^\"&\\s,}\\\\\\]]{4,})";
+        // "Four or more" is written as four and then any number: with {4,} and with ++ the engine keeps a state for each character, gives up at
+        // 100,000 to 200,000 of them, and then finds nothing from that value on. Spaces are [\s]*, not \s*, for the same reason.
+        NSString *part = @"[^\"&\\s,}\\\\\\]]", *one = [NSString stringWithFormat:@"(?!<redacted)%@{4}%@*", part, part];
+        NSString *between = @"\\\\?\"?[\\s]*[:=][\\s]*(?:Optional\\([\\s]*)*\\\\?\"?", *value = [NSString stringWithFormat:@"(%@)(%@)", between, one];
         pair = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"(%@)%@", names, value] options:NSRegularExpressionCaseInsensitive error:nil];
         // A second pass, after the first one: it can only hide more, also where the value of one of its names is itself a name with a value.
         // Names whose words may have a space between them, and then end there ("session keyboard" is no name): a key that is private or
@@ -334,7 +339,11 @@ static NSString *RedactStringAt(NSString *s, int depth) {
             @"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:(?:private|session|auth|(?:(?<![A-Za-z])sign|(?-i:(?<=[a-z0-9])Sign)))(?:[_.-]?key(?!board)| key(?![A-Za-z0-9]))"
              "|auth(?:[_.-]?code| code(?![A-Za-z0-9]))|bluetooth[ _.-]?address|device[ _.-]?(?:mac|sn)(?![A-Za-z0-9]))[A-Za-z0-9_-]*)";
         // And any name of either pass with one more word after a dot: token.value, device.id.old.
-        more = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"((?:%@)(?:\\.[A-Za-z0-9_-]++)?+|(?:%@)\\.[A-Za-z0-9_-]++)%@", spaced, names, value] options:NSRegularExpressionCaseInsensitive error:nil];
+        more = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"((?:%@)(?:\\.(?>[A-Za-z0-9_-][A-Za-z0-9_-]*))?+|(?:%@)\\.(?>[A-Za-z0-9_-][A-Za-z0-9_-]*))%@", spaced, names, value] options:NSRegularExpressionCaseInsensitive error:nil];
+        // A value ends at a space, a comma or a quotation mark. If it is itself one of these names with a value (secret.key: token: abcd), all of that
+        // is hidden. At most eight such names in a row, so that a long text of nothing else costs no more than its length.
+        NSString *any = [NSString stringWithFormat:@"(?:%@|%@)(?:\\.(?>[A-Za-z0-9_-][A-Za-z0-9_-]*))?+", spaced, names];
+        nested = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"(%@)(%@)((?:%@%@){1,8}+%@)", any, between, any, between, one] options:NSRegularExpressionCaseInsensitive error:nil];
     });
     NSString *out = s;
     // JSON carried inside a string value: parse it, redact it as a tree, and keep the result only if something changed.
@@ -357,11 +366,17 @@ static NSString *RedactStringAt(NSString *s, int depth) {
         for (NSTextCheckingResult *hit in hits.reverseObjectEnumerator) [m replaceCharactersInRange:hit.range withString:RedactedMarker(hit.range.length)];
         out = [m copy];
     }
-    for (NSRegularExpression *re in @[pair, more]) {
-        NSArray<NSTextCheckingResult *> *pairs = [re matchesInString:out options:0 range:NSMakeRange(0, out.length)];
-        if (!pairs.count) continue;
+    // First what any of the three finds in the same text, so that none takes away a name that another one needs; then the second pass on what is left.
+    // Most texts have no such name: for those it stays at two looks.
+    for (int round = 0; round < 2; round++) {
+        NSMutableIndexSet *hide = [NSMutableIndexSet new];
+        for (NSRegularExpression *re in round ? @[more] : @[pair, more, nested]) {
+            if (re == nested && !hide.count) break;   // the last name of such a row is found alone, too
+            for (NSTextCheckingResult *hit in [re matchesInString:out options:0 range:NSMakeRange(0, out.length)]) [hide addIndexesInRange:[hit rangeAtIndex:3]];
+        }
+        if (!hide.count) break;
         NSMutableString *m = [out mutableCopy];
-        for (NSTextCheckingResult *hit in pairs.reverseObjectEnumerator) { NSRange r = [hit rangeAtIndex:3]; [m replaceCharactersInRange:r withString:RedactedMarker(r.length)]; }
+        [hide enumerateRangesWithOptions:NSEnumerationReverse usingBlock:^(NSRange r, __unused BOOL *stop) { [m replaceCharactersInRange:r withString:RedactedMarker(r.length)]; }];
         out = [m copy];
     }
     return out;
