@@ -233,6 +233,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   SyslogPullUI.m \
   FlashDump.m \
   FlashDumpUI.m \
+  InstallerMark.m \
   dump_codec.c \
   RecordingExports.m \
   RecordingExportsUI.m \

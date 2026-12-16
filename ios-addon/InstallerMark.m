@@ -1,0 +1,34 @@
+#import "InstallerMark.h"
+#import "FlashDump.h"
+
+static const uint32_t RecordAt=0x180000,RecordBytes=512;   /* the smallest piece the region gives */
+static uint32_t Word(const uint8_t *p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
+/* The word at 4 names the copy. The word at 0 is ffffffff whenever the installer or the main firmware has written the record, and
+ * TMG26 refuses every install while it is anything else. So with another value there the answer is neither A nor B. */
+TIOInstallerCopy TIOInstallerCopyFromRecord(NSData *bytes){
+ if(bytes.length!=RecordBytes)return TIOInstallerCopyNotRead;
+ const uint8_t *p=bytes.bytes;uint32_t copy=Word(p+4);if(Word(p)!=0xffffffffu)return TIOInstallerCopyUnclear;
+ return copy==0xffffffffu?TIOInstallerCopyA:copy==0x5a5a5a5au?TIOInstallerCopyB:TIOInstallerCopyUnclear;
+}
+@implementation TIOInstallerMark{TIOInstallerCopy _found;NSString *_peer,*_build;}
+- (instancetype)initWithSandbox:(NSURL *)sandbox{
+ if((self=[super init])){
+  __weak TIOInstallerMark *weak=self;
+  _reader=[[TIOFlashDump alloc]initWithSandbox:sandbox region:TDD_REGION_NOR offset:RecordAt length:RecordBytes taken:^(NSData *bytes){
+   TIOInstallerMark *mark=weak;if(mark)mark->_found=TIOInstallerCopyFromRecord(bytes);
+  }];
+ }
+ return self;
+}
+- (NSString *)buildNow{return self.reader.firmware()[@"build"];}
+- (BOOL)read{
+ if([self.reader refusal])return NO;
+ _found=TIOInstallerCopyNotRead;_peer=self.reader.peer();_build=[self buildNow];return [self.reader startWithPersonal:NO];
+}
+- (void)noteGlasses{   /* a build that is unknown for now is no change */
+ NSString *build=[self buildNow];if(![self.reader.peer() isEqual:_peer]||(build&&![build isEqual:_build])||self.reader.installing())_found=TIOInstallerCopyNotRead;
+}
+- (void)linkDown{_found=TIOInstallerCopyNotRead;[self.reader linkDown];}
+- (void)lost:(NSString *)glasses{if([glasses isEqual:_peer])[self linkDown];}
+- (TIOInstallerCopy)inUse{[self noteGlasses];return _found;}
+@end

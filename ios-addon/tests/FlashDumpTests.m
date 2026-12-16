@@ -2,6 +2,7 @@
 // flash and a fake stock file receiver: offers, chunks, the file named by its MD5, the events. No device.
 #undef NDEBUG
 #import "../FlashDump.h"
+#import "../InstallerMark.h"
 #include "../diagnostics.h"
 #include "dump_core.h"
 #include <assert.h>
@@ -21,7 +22,8 @@ bool dump_io_post(uint8_t code,const TDDJob *j){NSMutableData *d=[NSMutableData 
 void *dump_io_nand(void){return &Now;}
 unsigned dump_io_nand_page(void *n,unsigned b,unsigned p,bool logical,uint8_t *out){(void)n;(void)logical;Reads++;page((b*64+p)*2048,out,2048);return b==241&&p==3?DUMP_PAGE_LOST:DUMP_PAGE_OK;}
 bool dump_io_nand_bad(void *n,unsigned b){(void)n;(void)b;return false;}unsigned dump_io_nand_map(void *n,unsigned b){(void)n;return b;}
-bool dump_io_nor(uint32_t at,void *o,size_t n){Reads++;page(at,o,n);return true;}
+static uint32_t Record[2];static BOOL NorFails;   // the installer record, as two words
+bool dump_io_nor(uint32_t at,void *o,size_t n){Reads++;if(NorFails)return false;page(at,o,n);if(at==0x180000)memcpy(o,Record,sizeof Record);return true;}
 bool dump_io_volume(const char *p,uint32_t v[4]){(void)p;v[0]=4096;v[1]=v[2]=v[3]=1;return true;}void *dump_io_dir(const char *p){(void)p;return NULL;}
 const char *dump_io_dir_next(void *d,bool *f){(void)d;(void)f;return NULL;}void dump_io_dir_end(void *d){(void)d;}bool dump_io_file_bytes(const char *p,uint32_t *n){(void)p;(void)n;return false;}
 void dump_io_note(const char *w,const TDDSegment *x,unsigned v){(void)w;(void)x;(void)v;}
@@ -79,9 +81,113 @@ static NSString *First(void){   // the SHA-256 of part 6.0 as the glasses send i
  unsigned char h[32];CC_SHA256(d.bytes,(CC_LONG)d.length,h);NSMutableString *s=[NSMutableString new];for(int i=0;i<32;i++)[s appendFormat:@"%02x",h[i]];return s;}
 static void Seed(NSArray<NSNumber *> *left){NSMutableDictionary *m=Manifest();for(TIOFlashDumpPart *p in TIOFlashDumpPlan(YES))m[@"segments"][[NSString stringWithFormat:@"%u.%x",p.region,p.offset]]=[left containsObject:@(p.region)]?nil:@{@"state":@"ok",@"lost":@0,@"build":Build,@"sha256":p.region==6&&!p.offset?First():@""};
  [[NSJSONSerialization dataWithJSONObject:m options:0 error:nil] writeToURL:[Box URLByAppendingPathComponent:@"Library/FlashDump/manifest.json"] atomically:YES];Dump=Make();}
+// ---- The installer mark (InstallerMark.m): one part of 512 bytes over the same protocol, beside a copy and without touching it.
+static TIOInstallerMark *NewMark(void){
+ TIOInstallerMark *m=[[TIOInstallerMark alloc]initWithSandbox:Box];TIOFlashDump *from=Make(),*r=m.reader;r.peer=from.peer;r.allowed=from.allowed;r.caps=from.caps;r.firmware=from.firmware;r.clock=from.clock;r.send=from.send;return m;
+}
+static NSArray *Inbox(void){return [NSFileManager.defaultManager contentsOfDirectoryAtPath:[Box URLByAppendingPathComponent:@"tmp/ShareFileRecevier"].path error:nil]?:@[];}
+static TIOInstallerCopy ReadMark(TIOInstallerMark *m,uint32_t first,uint32_t second){   // one whole reading
+ Record[0]=first;Record[1]=second;TIOFlashDump *was=Dump;Dump=m.reader;assert([m read]&&Dump.running&&m.inUse==TIOInstallerCopyNotRead);Idle();assert(!Dump.running&&!State->open&&!State->session&&!Held&&!Inbox().count);Dump=was;return m.inUse;
+}
+static void Work(void){while(Jobs.count){NSData *d=Jobs[0];[Jobs removeObjectAtIndex:0];TDDJob j={0};if(d.length>1)memcpy(&j,(const char *)d.bytes+1,sizeof j);dump_job(State,*(const uint8_t *)d.bytes,d.length>1?&j:NULL);}}   // the glasses are through with it, the phone has not heard yet
+static NSDictionary *Arrived(TIOInstallerMark *m){assert([m read]);Pump(^BOOL{return Inbox().count==1;});Work();[Later removeAllObjects];return FileEvent(@"fileShareSuccess");}   // a reading whose file is there, and the event that tells of it
+static uint32_t Le(const uint8_t *p){return p[0]|p[1]<<8|p[2]<<16|(uint32_t)p[3]<<24;}
+static void Installer(void){
+ const uint32_t A=0xffffffff,B=0x5a5a5a5a;NSString *peer=Peer,*build=Build;NSFileManager *fm=NSFileManager.defaultManager;NSURL *home=[Box URLByAppendingPathComponent:@"Library/FlashDump"];
+ // The rule: the second word names the copy, only beside ffffffff; a piece of another length says nothing.
+ TIOInstallerCopy (^rule)(uint32_t,uint32_t,NSUInteger)=^(uint32_t x,uint32_t y,NSUInteger n){NSMutableData *d=[NSMutableData dataWithLength:MAX(n,(NSUInteger)8)];memset(d.mutableBytes,0xff,d.length);memcpy(d.mutableBytes,&x,4);memcpy((char *)d.mutableBytes+4,&y,4);d.length=n;return TIOInstallerCopyFromRecord(d);};
+ assert(rule(A,A,512)==TIOInstallerCopyA&&rule(A,B,512)==TIOInstallerCopyB&&rule(A,0,512)==TIOInstallerCopyUnclear&&rule(A,0xfffffffe,512)==TIOInstallerCopyUnclear&&rule(A,0x5a5a5aff,512)==TIOInstallerCopyUnclear);
+ assert(rule(0,A,512)==TIOInstallerCopyUnclear&&rule(B,B,512)==TIOInstallerCopyUnclear&&rule(0xbe57ec1c,A,512)==TIOInstallerCopyUnclear);
+ for(NSNumber *n in @[@0,@8,@511,@513,@1024])assert(rule(A,A,n.unsignedIntegerValue)==TIOInstallerCopyNotRead);assert(TIOInstallerCopyFromRecord(nil)==TIOInstallerCopyNotRead);
+ // The three answers, and nothing of it on this phone afterwards: no folder, no manifest, no file of the receiver.
+ TIOInstallerMark *m=NewMark();assert(m.inUse==TIOInstallerCopyNotRead&&![m.reader refusal]);
+ assert(ReadMark(m,A,A)==TIOInstallerCopyA&&!m.reader.problem&&ReadMark(m,A,B)==TIOInstallerCopyB&&ReadMark(m,A,7)==TIOInstallerCopyUnclear&&ReadMark(m,0,A)==TIOInstallerCopyUnclear&&ReadMark(m,A,A)==TIOInstallerCopyA);
+ assert(![fm fileExistsAtPath:home.path]&&!m.reader.started&&!m.reader.files.count&&[Asked isEqual:(@[@"7.180000!",@"7.180000!",@"7.180000!",@"7.180000!",@"7.180000!"])]);
+ // The exact requests: hello, the ten table rows, one segment with the flag, the end of the session.
+ NSMutableArray<NSData *> *sent=[NSMutableArray new];BOOL (^send)(NSData *)=m.reader.send;m.reader.send=^BOOL(NSData *d){[sent addObject:d];return send(d);};ReadMark(m,A,A);assert(sent.count==13);
+ for(unsigned i=0;i<13;i++){
+  uint8_t raw[32],want[32]={'T','D','Q','1',1};assert(sent[i].length==74&&!memcmp(sent[i].bytes,"\x08\x01\x10\x7f\x1a\x44TDQ:",10)&&tdd_uncarrier(sent[i].bytes,74,raw,false));
+  want[5]=i==0?1:i<11?2:i==11?3:4;if(i&&i<11)want[6]=(uint8_t)(i-1);if(i)memcpy(want+8,raw+8,4);memcpy(want+12,raw+12,4);assert((i==0)==!Le(raw+8)&&(!i||Le(raw+12)>0));
+  if(i==11){want[6]=7;want[7]=1;want[18]=0x18;want[21]=2;}uint32_t c=~0u;for(unsigned k=0;k<28;k++){c^=want[k];for(unsigned b=0;b<8;b++)c=(c>>1)^(0xedb88320u&(0u-(c&1)));}c=~c;memcpy(want+28,&c,4);assert(!memcmp(raw,want,32));
+ }
+ m.reader.send=send;m.reader.room=^NSNumber *{return @0;};assert(ReadMark(m,A,A)==TIOInstallerCopyA);   // a full phone can read it too
+ // What is known goes with the connection: a drop, other glasses, other firmware, an install, a new reading. A build unknown for a while does not count.
+ [m linkDown];assert(m.inUse==TIOInstallerCopyNotRead&&!m.reader.problem);
+ assert(ReadMark(m,A,A)==TIOInstallerCopyA);[m lost:@"glasses-2"];assert(m.inUse==TIOInstallerCopyA);[m lost:peer];assert(m.inUse==TIOInstallerCopyNotRead&&!m.reader.problem);   // told of one pair; the app may still have others
+ assert(ReadMark(m,A,A)==TIOInstallerCopyA);Build=nil;assert(m.inUse==TIOInstallerCopyA);Build=@"build-b";assert(m.inUse==TIOInstallerCopyNotRead);Build=build;assert(m.inUse==TIOInstallerCopyNotRead);
+ assert(ReadMark(m,A,A)==TIOInstallerCopyA);Peer=@"glasses-2";assert(m.inUse==TIOInstallerCopyNotRead);Peer=peer;assert(m.inUse==TIOInstallerCopyNotRead);
+ assert(ReadMark(m,A,A)==TIOInstallerCopyA);Peer=nil;[m noteGlasses];Peer=peer;assert(m.inUse==TIOInstallerCopyNotRead);
+ __block BOOL installing=NO,front=YES;m.reader.installing=^BOOL{return installing;};m.reader.allowed=^BOOL{return front;};
+ assert(ReadMark(m,A,A)==TIOInstallerCopyA);installing=YES;assert(m.inUse==TIOInstallerCopyNotRead&&[[m.reader refusal] isEqual:@"flashDump.problem.installing"]&&![m read]);installing=NO;assert(m.inUse==TIOInstallerCopyNotRead);
+ assert(ReadMark(m,A,A)==TIOInstallerCopyA);front=NO;assert(![m read]&&m.inUse==TIOInstallerCopyA);front=YES;   // a tap that starts nothing changes nothing
+ // Refused by the glasses: the reason, and no answer, also when the last one was A.
+ Dump=m.reader;struct{unsigned gate;__unsafe_unretained NSString *why;} no[]={{TDD_R_LOCKED,@"locked"},{TDD_R_EARLY,@"early"},{TDD_R_BATTERY,@"battery"},{TDD_R_HOT,@"hot"},{TDD_R_NO_TEMP,@"noTemperature"},{TDD_R_BLOCKED,@"blocked"}};
+ for(unsigned i=0;i<sizeof no/sizeof *no;i++){assert(ReadMark(m,A,A)==TIOInstallerCopyA);Gate=no[i].gate;assert([m read]);Idle();assert(!Dump.running&&m.inUse==TIOInstallerCopyNotRead&&[Dump.problem isEqual:[@"flashDump.problem." stringByAppendingString:no[i].why]]);Gate=0;}
+ OtherTable=YES;assert([m read]);Idle();OtherTable=NO;assert([Dump.problem isEqual:@"flashDump.problem.table"]&&m.inUse==TIOInstallerCopyNotRead);
+ NorFails=YES;assert([m read]);Idle();NorFails=NO;assert([Dump.problem isEqual:@"flashDump.problem.storage"]&&m.inUse==TIOInstallerCopyNotRead&&!Held);
+ // Busy for a minute, no answer, a receiver that never asks.
+ assert([m read]);Pump(^BOOL{return State->open!=0;});[m.reader cancel];[Jobs removeAllObjects];[Later removeAllObjects];unsigned sends=Sends;assert([m read]);for(int i=0;i<70&&Dump.running;i++){Now++;[Dump tick];[Jobs removeAllObjects];while(Later.count){dispatch_block_t b=Later[0];[Later removeObjectAtIndex:0];b();}}
+ assert([Dump.problem isEqual:@"flashDump.problem.busy"]&&m.inUse==TIOInstallerCopyNotRead&&Sends==sends);dump_job(State,DUMP_JOB_CANCEL,NULL);[Later removeAllObjects];
+ Mute=YES;assert([m read]);Seconds(11);Mute=NO;Idle();assert([Dump.problem isEqual:@"flashDump.problem.noAnswer"]&&m.inUse==TIOInstallerCopyNotRead);
+ Asked=[NSMutableArray new];Deaf=YES;assert([m read]);Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});Seconds(400);Deaf=NO;Idle();assert([Dump.problem isEqual:@"flashDump.problem.transfer"]&&Asked.count==3&&m.inUse==TIOInstallerCopyNotRead&&!State->open&&!Held);
+ // A file that is short, long or of other bytes than its MD5, a name with a lost page or another place, a failed transfer: three tries, no answer, no file left.
+ void (^bad)(void (^)(NSMutableDictionary *,NSURL *))=^(void (^spoil)(NSMutableDictionary *,NSURL *)){
+  Record[0]=Record[1]=A;Asked=[NSMutableArray new];assert([m read]);
+  for(unsigned i=0;i<3;i++){Pump(^BOOL{return Inbox().count==1;});Work();
+   assert(Dump.running&&Inbox().count==1);[Later removeAllObjects];NSMutableDictionary *e=[FileEvent(@"fileShareSuccess") mutableCopy];spoil(e,[NSURL fileURLWithPath:e[@"filePath"]]);[Dump fileEvent:e];assert(!Inbox().count&&m.inUse==TIOInstallerCopyNotRead);}
+  Idle();assert([Dump.problem isEqual:@"flashDump.problem.transfer"]&&Asked.count==3&&m.inUse==TIOInstallerCopyNotRead&&!State->open&&!Held);
+ };
+ for(NSNumber *n in @[@8,@511,@513,@2048])bad(^(NSMutableDictionary *e,NSURL *u){NSMutableData *d=[NSMutableData dataWithLength:n.unsignedIntegerValue];memset(d.mutableBytes,0xff,d.length);unsigned char h[16];CC_MD5(d.bytes,(CC_LONG)d.length,h);NSMutableString *s=[NSMutableString new];for(int i=0;i<16;i++)[s appendFormat:@"%02X",h[i]];
+  NSURL *to=[u.URLByDeletingLastPathComponent URLByAppendingPathComponent:s];[fm removeItemAtURL:u error:nil];assert([d writeToURL:to atomically:NO]);e[@"filePath"]=to.path;});   // of another length, with its own right MD5
+ bad(^(NSMutableDictionary *e,NSURL *u){NSMutableData *d=[NSMutableData dataWithContentsOfURL:u];((uint8_t *)d.mutableBytes)[300]^=1;assert([d writeToURL:u atomically:NO]);});
+ bad(^(NSMutableDictionary *e,NSURL *u){e[@"fileName"]=[e[@"fileName"] stringByReplacingOccurrencesOfString:@".u0." withString:@".u1.p0."];assert(TIOFlashDumpName(e[@"fileName"])&&[TIOFlashDumpName(e[@"fileName"])[@"lost"] isEqual:@1]);});
+ bad(^(NSMutableDictionary *e,NSURL *u){e[@"fileName"]=[e[@"fileName"] stringByReplacingOccurrencesOfString:@".180000." withString:@".188000."];assert(TIOFlashDumpName(e[@"fileName"]));});
+ BadFile=YES;assert([m read]);Seconds(60);BadFile=NO;Idle();assert([Dump.problem isEqual:@"flashDump.problem.transfer"]&&m.inUse==TIOInstallerCopyNotRead);
+ // What ends it half-way: a drop, an install, the app leaving the screen, Stop. The file that still comes is removed and gives no answer.
+ for(int i=0;i<4;i++){
+  Record[0]=Record[1]=A;assert([m read]);Pump(^BOOL{return Inbox().count==1;});assert(Dump.running);installing=i==1;front=i!=2;if(i==0)[m linkDown];else if(i==3)[Dump cancel];else [Dump tick];installing=NO;front=YES;
+  assert(!Dump.running&&[Dump.problem isEqual:(@[@"flashDump.problem.dropped",@"flashDump.problem.installing",@"flashDump.problem.notNow",@"flashDump.problem.stopped"][i])]&&!Dump.switchedOff);Idle();assert(!Inbox().count&&m.inUse==TIOInstallerCopyNotRead);
+ }
+ for(int i=0;i<3;i++){assert([m read]);[m linkDown];assert(![Dump refusal]);[Jobs removeAllObjects];[Later removeAllObjects];}   // drops are not counted here
+ // A running reading takes only what is its own. An old file says A, the record now says B: the old one is removed in every state, and the answer is B.
+ NSDictionary *old,*mine;NSData *bytes;NSMutableDictionary *other;
+ for(TIOFlashDumpState s=TIOFlashDumpGreeting;s<=TIOFlashDumpReceiving;s++){
+  Record[1]=A;old=Arrived(m);bytes=[NSData dataWithContentsOfFile:old[@"filePath"]];[Dump cancel];Work();[Later removeAllObjects];
+  Record[1]=B;Asked=[NSMutableArray new];assert([m read]);Pump(^BOOL{return Dump.state>=s;});assert(Dump.state==s&&[bytes writeToFile:old[@"filePath"] atomically:YES]);
+  [Dump fileEvent:old];assert(Dump.running&&m.inUse==TIOInstallerCopyNotRead&&![fm fileExistsAtPath:old[@"filePath"]]);other=[old mutableCopy];other[@"eventType"]=@"fileShareFailed";[Dump fileEvent:other];assert(Dump.running);
+  Idle();assert(m.inUse==TIOInstallerCopyB&&Asked.count==1&&!Inbox().count);
+ }
+ // The first try's file during the second try; and an event that is told twice.
+ Record[1]=A;old=Arrived(m);bytes=[NSData dataWithContentsOfFile:old[@"filePath"]];other=[old mutableCopy];other[@"eventType"]=@"fileShareFailed";Record[1]=B;[Dump fileEvent:other];assert(Dump.state==TIOFlashDumpAsking&&[bytes writeToFile:old[@"filePath"] atomically:YES]);
+ [Dump fileEvent:old];assert(Dump.running&&m.inUse==TIOInstallerCopyNotRead&&!Inbox().count);Idle();assert(m.inUse==TIOInstallerCopyB);
+ Record[1]=A;old=Arrived(m);for(int i=0;i<2;i++){[Dump fileEvent:old];assert(!Dump.running&&m.inUse==TIOInstallerCopyA);}Idle();
+ // The end of a part, told by other glasses or of another session; a file of other glasses.
+ __block TDDCommand q;m.reader.send=^BOOL(NSData *d){uint8_t raw[32];assert(tdd_uncarrier(d.bytes,d.length,raw,false)&&tdq_decode(raw,32,&q));return send(d);};
+ assert([m read]);Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});
+ for(int i=0;i<2;i++){TDDReply r={.op=TDD_OP_END,.result=TDD_R_STORAGE,.region=7,.session=i?q.session^1:q.session,.sequence=q.sequence};uint8_t raw[32],out[74];tdr_encode(raw,&r);tdd_carrier(out,raw,true);
+  [Dump consume:@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":i?peer:@"glasses-2",@"payload":[NSData dataWithBytes:out length:74]}}];assert(Dump.running);}
+ Idle();assert(m.inUse==TIOInstallerCopyA);m.reader.send=send;Asked=[NSMutableArray new];mine=Arrived(m);bytes=[NSData dataWithContentsOfFile:mine[@"filePath"]];other=[mine mutableCopy];other[@"device"]=@{@"id":@"glasses-2"};
+ [Dump fileEvent:other];assert(Dump.running&&m.inUse==TIOInstallerCopyNotRead&&!Inbox().count&&[bytes writeToFile:mine[@"filePath"] atomically:YES]);[Dump fileEvent:mine];assert(m.inUse==TIOInstallerCopyA&&Asked.count==1);Idle();
+ // A reading ends when its own glasses are lost, not when others are.
+ mine=Arrived(m);[m lost:@"glasses-2"];assert(Dump.running);[m lost:peer];assert(!Dump.running&&[Dump.problem isEqual:@"flashDump.problem.dropped"]);[Dump fileEvent:mine];Idle();assert(m.inUse==TIOInstallerCopyNotRead&&!Inbox().count);
+ // Beside a copy: one at a time, and the copy keeps its state, its manifest and its drops.
+ Asked=[NSMutableArray new];TIOFlashDump *copy=Make();copy.other=^NSString *{return m.reader.running?@"mark":nil;};m.reader.other=^NSString *{return copy.running?@"copy":nil;};
+ Dump=copy;assert([copy startWithPersonal:NO]);Pump(^BOOL{return copy.backupDone;});assert([[m.reader refusal] isEqual:@"copy"]&&![m read]&&copy.running);[copy cancel];Idle();
+ NSDictionary *kept=Manifest();NSURL *list=[home URLByAppendingPathComponent:@"manifest.json"];NSData *file=[NSData dataWithContentsOfURL:list];NSUInteger before=Asked.count;assert(kept&&file&&!copy.finished);
+ Dump=m.reader;Record[0]=A;Record[1]=B;assert([m read]&&[[copy refusal] isEqual:@"mark"]&&[[copy refusalForNewCopy] isEqual:@"mark"]&&![copy startWithPersonal:NO]);Idle();assert(m.inUse==TIOInstallerCopyB&&![copy refusal]&&[[NSData dataWithContentsOfURL:list] isEqual:file]&&copy.backupDone&&!copy.running);
+ assert([m read]);Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});[m linkDown];Idle();assert([[NSData dataWithContentsOfURL:list] isEqual:file]&&!copy.switchedOff&&[copy.problem isEqual:@"flashDump.problem.stopped"]);
+ NSString *late=@"0123456789ABCDEF0123456789ABCDEF";NSURL *inbox=[Box URLByAppendingPathComponent:@"tmp/ShareFileRecevier"];for(TIOFlashDump *to in @[copy,m.reader]){assert([[NSData dataWithBytes:"late" length:4] writeToURL:[inbox URLByAppendingPathComponent:late] atomically:YES]);
+  [to fileEvent:@{@"eventType":@"fileShareSuccess",@"role":@"receiver",@"taskId":@"74696f64756d70310000000100000002",@"device":@{@"id":Peer},@"fileName":@"tio-dump1.00000001.00000002.7.180000.200.c0.u0.bin",@"filePath":[inbox URLByAppendingPathComponent:late].path}];assert(!Inbox().count);}
+ Dump=copy;assert([copy startWithPersonal:NO]);Pump(^BOOL{return !copy.running||Asked.count>before+4;});assert(copy.running&&[[Asked subarrayWithRange:NSMakeRange(before,4)] isEqual:(@[@"7.180000!",@"7.180000!",@"6.0",@"1.0"])]);[copy cancel];Idle();assert([Manifest()[@"segments"] count]>[kept[@"segments"] count]);
+ // A copy that is out of date or switched off after two drops does not stand in the way, and stays what it is.
+ for(int i=0;i<2;i++){NSMutableDictionary *d=Manifest();d[i?@"drops":@"outdated"]=i?@2:@YES;if(i)[d removeObjectForKey:@"outdated"];assert([[NSJSONSerialization dataWithJSONObject:d options:0 error:nil] writeToURL:list atomically:YES]);file=[NSData dataWithContentsOfURL:list];
+  copy=Make();copy.other=^NSString *{return m.reader.running?@"mark":nil;};m.reader.other=^NSString *{return copy.running?@"copy":nil;};assert(i?copy.switchedOff:copy.outdated);assert(ReadMark(m,A,A)==TIOInstallerCopyA&&[[NSData dataWithContentsOfURL:list] isEqual:file]&&(i?copy.switchedOff:copy.outdated));}
+ assert([copy deleteDump]);
+}
 int main(void){@autoreleasepool{
  Box=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];[NSFileManager.defaultManager createDirectoryAtURL:Box withIntermediateDirectories:YES attributes:nil error:nil];Box=Box.URLByResolvingSymlinksInPath;
  Jobs=[NSMutableArray new];Later=[NSMutableArray new];Asked=[NSMutableArray new];Dump=Make();
+ Installer();free(State);State=NULL;[Jobs removeAllObjects];[Later removeAllObjects];[Asked removeAllObjects];Dump=Make();
  // The plan: the file list and the backup first; personal regions only when confirmed; no part outside its region.
  NSArray<TIOFlashDumpPart *> *plain=TIOFlashDumpPlan(NO),*all=TIOFlashDumpPlan(YES);assert(plain[0].region==0);for(unsigned i=1;i<=9;i++)assert(plain[i].region==6);assert(plain[10].region!=6&&plain.count==1+9+1+10+5+5&&all.count==plain.count+8+34+2);
  uint64_t sum=0;for(TIOFlashDumpPart *p in all){BOOL personal=tdd_regions[p.region].flags&TDD_RF_PRIVATE;assert(tdd_range(p.region,p.offset,p.length,TDD_F_CONFIRM)==TDD_R_OK&&p.region!=TDD_REGION_NAND);if(p.region&&p.region!=7)sum+=p.length;if(!personal)assert(tdd_range(p.region,p.offset,p.length,0)==TDD_R_OK);}assert(sum==TDD_NAND_BYTES);

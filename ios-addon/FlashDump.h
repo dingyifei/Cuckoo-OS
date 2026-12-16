@@ -8,7 +8,9 @@
  * switches it on again (the guard against a crash loop that the phone drives).
  *
  * Order: region 0 (the list of files) and region 6 (the recovery backup) before anything else, then the rest, then, only
- * when the owner confirmed them, the regions with personal data. Main thread only, but TIOFlashDumpOwnsFile. */
+ * when the owner confirmed them, the regions with personal data. Main thread only, but TIOFlashDumpOwnsFile.
+ *
+ * The same run can read one small part outside any copy (initWithSandbox:region:…): InstallerMark.h does. */
 NS_ASSUME_NONNULL_BEGIN
 typedef NS_ENUM(NSInteger,TIOFlashDumpState){TIOFlashDumpIdle,TIOFlashDumpGreeting,TIOFlashDumpChecking,TIOFlashDumpAsking,TIOFlashDumpReceiving,TIOFlashDumpSaving};
 /* One segment of the plan. */
@@ -38,6 +40,11 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 @property(nonatomic,copy,nullable) void (^changed)(void);
 /* directory: the dump's private folder. sandbox: the folder the stock receiver's files must lie in. */
 - (instancetype)initWithDirectory:(NSURL *)directory sandbox:(NSURL *)sandbox;
+/* A reader of one small part instead of a copy. It has no folder, no manifest and no count of drops, and needs no free space.
+   startWithPersonal:NO reads the part once; taken gets its bytes when length, name and MD5 fit and no page was lost, after the
+   file has been removed. Everything else, the refusals too, is as for a copy. */
+- (instancetype)initWithSandbox:(NSURL *)sandbox region:(unsigned)region offset:(uint32_t)offset length:(uint32_t)length taken:(void (^)(NSData *bytes))taken;
+@property(nonatomic,copy) NSString *_Nullable (^other)(void);         /* why not now when another run has the glasses' dump: a Localization key, else nil */
 @property(nonatomic,readonly) TIOFlashDumpState state;
 @property(nonatomic,readonly) BOOL running,personal;
 @property(nonatomic,readonly) BOOL switchedOff;                       /* after two drops in a row */

@@ -71,6 +71,12 @@ static NSDictionary *Keep(NSURL *from,NSString *md5,NSString *_Nullable to,uint3
  ok=ok&&at==length&&[Hex(md,sizeof md) isEqual:md5];if(ok&&to&&fsync(out)){ok=NO;*local=errno;}close(in);if(out>=0)close(out);
  return ok?@{@"md5":Hex(md,sizeof md),@"sha256":Hex(sh,sizeof sh)}:nil;
 }
+/* The bytes of a small file, nil unless it is exactly length long and has that MD5. */
+static NSData *Small(NSURL *from,NSString *md5,uint32_t length){
+ int in=open(from.fileSystemRepresentation,O_RDONLY|O_NOFOLLOW);if(in<0)return nil;
+ NSMutableData *b=[NSMutableData dataWithLength:(NSUInteger)length+1];ssize_t n=read(in,b.mutableBytes,b.length);close(in);if(n!=(ssize_t)length)return nil;
+ b.length=length;unsigned char h[CC_MD5_DIGEST_LENGTH];CC_MD5(b.bytes,length,h);return [Hex(h,sizeof h) isEqual:md5]?b:nil;
+}
 
 /* The stock receiver keeps a finished file as tmp/ShareFileRecevier/<its MD5>, beside files that are not ours: only a path
    that an event with our transfer id named is ever removed there. */
@@ -79,13 +85,19 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 
 @implementation TIOFlashDump{
  NSURL *_directory,*_sandbox;NSMutableDictionary *_manifest;NSArray<TIOFlashDumpPart *> *_plan;TIOFlashDumpPart *_part;
+ TIOFlashDumpPart *_only;void (^_taken)(NSData *);   /* a reader of one part: no directory, and _manifest stays nil */
  uint32_t _session,_sequence,_asked;unsigned _checked,_tries,_code;NSTimeInterval _since,_again,_busyFrom,_partFrom;NSUInteger _run;NSString *_peerNow,*_build;double _rate;
 }
-- (instancetype)initWithDirectory:(NSURL *)directory sandbox:(NSURL *)sandbox{
+- (instancetype)initWithDirectory:(NSURL *)directory sandbox:(NSURL *)sandbox{return [self initAt:directory sandbox:sandbox];}
+- (instancetype)initWithSandbox:(NSURL *)sandbox region:(unsigned)region offset:(uint32_t)offset length:(uint32_t)length taken:(void (^)(NSData *))taken{
+ if((self=[self initAt:nil sandbox:sandbox])){_only=[[TIOFlashDumpPart alloc]initWithRegion:region offset:offset length:length];_taken=[taken copy];_plan=@[_only];}
+ return self;
+}
+- (instancetype)initAt:(NSURL *_Nullable)directory sandbox:(NSURL *)sandbox{
  if((self=[super init])){
-  _directory=directory;_sandbox=sandbox;_sequence=0;_peer=^NSString *{return nil;};_allowed=^BOOL{return NO;};_installing=^BOOL{return NO;};_recording=^BOOL{return NO;};_caps=^uint32_t{return 0;};_firmware=^NSDictionary *{return nil;};_room=^NSNumber *{NSNumber *n=nil;[sandbox getResourceValue:&n forKey:NSURLVolumeAvailableCapacityKey error:nil];return n;};_send=^BOOL(NSData *d){return NO;};
+  _directory=directory;_sandbox=sandbox;_sequence=0;_other=^NSString *{return nil;};_peer=^NSString *{return nil;};_allowed=^BOOL{return NO;};_installing=^BOOL{return NO;};_recording=^BOOL{return NO;};_caps=^uint32_t{return 0;};_firmware=^NSDictionary *{return nil;};_room=^NSNumber *{NSNumber *n=nil;[sandbox getResourceValue:&n forKey:NSURLVolumeAvailableCapacityKey error:nil];return n;};_send=^BOOL(NSData *d){return NO;};
   _clock=^NSTimeInterval{return NSProcessInfo.processInfo.systemUptime;};
-  NSData *b=[NSData dataWithContentsOfURL:[self file:@"manifest.json"]];id m=b?[NSJSONSerialization JSONObjectWithData:b options:NSJSONReadingMutableContainers error:nil]:nil;
+  NSData *b=directory?[NSData dataWithContentsOfURL:[self file:@"manifest.json"]]:nil;id m=b?[NSJSONSerialization JSONObjectWithData:b options:NSJSONReadingMutableContainers error:nil]:nil;
   if([m isKindOfClass:NSMutableDictionary.class]&&[m[@"format"] isEqual:@"tio-flash-dump-1"]&&[m[@"segments"] isKindOfClass:NSMutableDictionary.class]&&[m[@"peer"] isKindOfClass:NSString.class]&&[m[@"salt"] isKindOfClass:NSString.class])_manifest=m;
   _plan=TIOFlashDumpPlan(self.personal);
  }
@@ -94,6 +106,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 - (NSURL *)file:(NSString *)name{return [_directory URLByAppendingPathComponent:name];}
 - (NSString *)image:(unsigned)region{return region==TDD_REGION_INVENTORY?@"region-00-inventory.txt":[NSString stringWithFormat:@"region-%02u.img",region];}
 - (BOOL)save{
+ if(_only)return YES;   /* nothing of it is kept */
  NSFileManager *fm=NSFileManager.defaultManager;
  [fm createDirectoryAtURL:_directory withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];[_directory setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
  NSData *b=[NSJSONSerialization dataWithJSONObject:_manifest options:NSJSONWritingSortedKeys|NSJSONWritingPrettyPrinted error:nil];NSURL *u=[self file:@"manifest.json"];
@@ -167,6 +180,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 /* What stands against any run now, whatever copy is on this phone. */
 - (NSString *)refusalNow{
  if(self.running)return @"flashDump.problem.running";
+ NSString *other=self.other();if(other)return other;
  if(!self.peer().length)return @"flashDump.problem.away";
  if(self.installing())return @"flashDump.problem.installing";   /* before the caps: during an install they are unknown or of the old firmware */
  if(!self.allowed())return @"flashDump.problem.notNow";
@@ -175,7 +189,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
  if(self.recording())return @"flashDump.problem.recording";
  return nil;
 }
-- (BOOL)roomFor:(uint64_t)bytes{NSNumber *room=self.room();return !room||room.unsignedLongLongValue>=bytes;}
+- (BOOL)roomFor:(uint64_t)bytes{if(_only)return YES;NSNumber *room=self.room();return !room||room.unsignedLongLongValue>=bytes;}
 - (NSString *)refusalForNewCopy{
  NSString *no=[self refusalNow]?:[self buildNow]?nil:@"flashDump.problem.asking";if(no)return no;
  uint64_t need=SpareBytes,old=0;for(TIOFlashDumpPart *p in TIOFlashDumpPlan(NO))need+=p.length;for(TIOFlashDumpPart *p in _plan)if([self done:p])old+=p.length;   /* the old copy goes first */
@@ -193,10 +207,10 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 - (BOOL)startWithPersonal:(BOOL)personal{
  [self noteGlasses];if([self refusalWithPersonal:personal]){if(!self.running)[self tell];return NO;}
  _peerNow=self.peer();_build=[self buildNow];
- if(!_manifest){_manifest=[@{@"format":@"tio-flash-dump-1",@"salt":NSUUID.UUID.UUIDString,@"personal":@NO,@"drops":@0,@"runs":@0,@"segments":[NSMutableDictionary new],@"startedAt":@(floor(NSDate.date.timeIntervalSince1970))} mutableCopy];_manifest[@"peer"]=[self markOf:_peerNow];_manifest[@"build"]=_build;}
+ if(!_manifest&&!_only){_manifest=[@{@"format":@"tio-flash-dump-1",@"salt":NSUUID.UUID.UUIDString,@"personal":@NO,@"drops":@0,@"runs":@0,@"segments":[NSMutableDictionary new],@"startedAt":@(floor(NSDate.date.timeIntervalSince1970))} mutableCopy];_manifest[@"peer"]=[self markOf:_peerNow];_manifest[@"build"]=_build;}
  if(personal)_manifest[@"personal"]=@YES;
  for(NSString *k in [self rows].allKeys)if([[self rows][k][@"state"] isEqual:@"unstable"]){[self unhash:[k intValue]];[[self rows] removeObjectForKey:k];}   /* tried again */
- _manifest[@"runs"]=@([_manifest[@"runs"] unsignedIntValue]+1);_plan=TIOFlashDumpPlan(self.personal);_problem=nil;_tries=0;_checked=0;_rate=0;_code=0;_run++;[_manifest removeObjectForKey:@"lastStop"];
+ _manifest[@"runs"]=@([_manifest[@"runs"] unsignedIntValue]+1);if(!_only)_plan=TIOFlashDumpPlan(self.personal);_problem=nil;_tries=0;_checked=0;_rate=0;_code=0;_run++;[_manifest removeObjectForKey:@"lastStop"];
  if(![self save]){_problem=@"flashDump.problem.save";[self tell];return NO;}
  _sequence=arc4random_uniform(0x10000);_busyFrom=self.clock();[self enter:TIOFlashDumpGreeting];
  if(![self command:(TDDCommand){.op=TDD_OP_HELLO}]){[self stop:@"flashDump.problem.send"];return NO;}
@@ -245,7 +259,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 /* The segment did not arrive whole: asked for again, at most TriesMax times, then marked unstable and passed over. */
 - (void)again{
  if(++_tries<TriesMax){[self ask];return;}
- if(_comparing){[self cancelOnGlasses];[self stop:@"flashDump.problem.transfer"];return;}   /* the kept part stays */
+ if(_comparing||_only){[self cancelOnGlasses];[self stop:@"flashDump.problem.transfer"];return;}   /* the kept part stays; a reader has no next part */
  [self rows][_part.key]=[@{@"state":@"unstable",@"region":@(_part.region),@"offset":@(_part.offset),@"length":@(_part.length),@"tries":@(_tries)} mutableCopy];[self unhash:_part.region];
  if(_part.region==TDD_REGION_INVENTORY||_part.region==TDD_REGION_OTA){[[self rows] removeObjectForKey:_part.key];[self cancelOnGlasses];[self stop:@"flashDump.problem.transfer"];return;}   /* the backup is the reason to look: never passed over */
  if(![self save]){[[self rows] removeObjectForKey:_part.key];[self cancelOnGlasses];[self stop:@"flashDump.problem.save"];return;}
@@ -298,6 +312,10 @@ static NSString *Reason(unsigned r){
  NSURL *source=good?TIOGlassesLogLocalURL(@{@"filePath":event[@"filePath"]?:@"",@"fileName":event[@"fileName"]},_sandbox,TDD_SEGMENT_MAX):nil;
  NSString *md5=source.lastPathComponent.lowercaseString;   /* the stock receiver names the file by its MD5 */
  if(!source||md5.length!=32){[self drop:event];[self again];return;}
+ if(_only){
+  NSData *bytes=[n[@"lost"] unsignedIntValue]?nil:Small(source,md5,length);[self drop:event];if(!bytes){[self again];return;}
+  _taken(bytes);[self cancelOnGlasses];[self stop:nil];return;
+ }
  _manifest[@"received"]=[[self received] arrayByAddingObject:source.lastPathComponent];[self save];[self enter:TIOFlashDumpSaving];NSUInteger run=_run;double took=self.clock()-_partFrom;BOOL comparing=_comparing;NSString *to=comparing?nil:[self file:[self image:p.region]].path;
  BOOL last=list||[self wholeWith:p];unsigned tries=_tries+1;
  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
