@@ -14,7 +14,7 @@
     X(runtimeTools,     YES, YES)  /* Glasses runtime: calibration and collection */ \
     X(pages,            YES, YES)  /* Home, Glasses, Settings and Developer instead of one plain list */ \
     X(flashCopy,        YES, YES)  \
-    X(clench,           YES, NO)  \
+    X(clench,           YES, YES)  \
     X(crashRecord,      YES, NO)  \
     X(sensorLog,        YES, NO)  \
     X(lock,             YES, NO)  \
