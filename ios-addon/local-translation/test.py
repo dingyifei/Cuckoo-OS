@@ -28,9 +28,11 @@ def main():
              *[SRC/(f+'.swift') for f in ['CaptionAudioPipeline','CaptionAudioPipelineProbe','CaptionAudioPipelineTests']],
              '-o',exe]);run([exe,fixture])
         exe=out/'hud'
+        # The app's own caption reader and session, with its texts.
         run(['xcrun','clang','-fobjc-arc','-fmodules','-fsanitize=address,undefined','-Wno-incompatible-pointer-types',
-             '-framework','Foundation','-I',HERE,'-I',HERE.parent,HERE.parent/'TodoProtocol.m',
-             HERE/'SubtitleHUDCore.m',HERE/'SubtitleHUDTests.m','-o',exe]);run([exe])
+             '-framework','Foundation','-framework','NaturalLanguage','-DTIO_TEST_UI_LANGUAGE_ZH=1','-I',HERE.parent,
+             *[HERE.parent/(f+'.m') for f in ['TodoProtocol','SubtitleHUDCore','TIOLanguage','TIOTextLanguage','Localization']],
+             HERE/'SubtitleHUDTests.m','-o',exe]);run([exe])
         run(['node','--test',HERE/'package-resources.test.mjs',HERE.parent/'package.test.mjs'])
     print('PASS synthetic tests; not ASR accuracy or physical glasses acceptance')
 
