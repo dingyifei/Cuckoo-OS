@@ -20,6 +20,7 @@ static const NSUInteger kMaxPending = 8u << 20;                  // queued estim
 static const NSUInteger kHeadBytes = 32;                         // bytes kept as hex outside the glasses protocol; the rest only as length and SHA-256
 static const NSUInteger kHexCap = 65536;                         // glasses protocol frames: hex in full up to this per field
 static const NSUInteger kItemCap = 4096;
+static const NSUInteger kUnknownCap = 1024;                       // a payload in a record without any business id: in full only up to this
 static const int kDepthCap = 16;
 static NSString *const kAutoStartKey = @"TIOWireLogAutoStart";
 
@@ -144,8 +145,9 @@ static NSUInteger ValueLength(id v) {
     @try { return [[v description] length]; } @catch (__unused id e) { return 0; }
 }
 
-// Whose message a record holds. Unknown: no business id anywhere in it.
-typedef NS_ENUM(NSInteger, WLUpdate) { WLUpdateUnknown, WLUpdateNo, WLUpdateYes };
+// Whose message a record holds. Unknown: no business id anywhere in it. Near: an update message stands in another branch of
+// the same record. That counts like yes, but unlike yes a map below that names another business stays out of it.
+typedef NS_ENUM(NSInteger, WLUpdate) { WLUpdateUnknown, WLUpdateNo, WLUpdateNear, WLUpdateYes };
 static id WithoutFirmware(id v, NSString *key, WLUpdate update, int depth);
 static id JV(id v, int depth);
 
@@ -342,16 +344,18 @@ static NSDictionary *ProtocolBytes(id v) {
 // ---- update messages (business 9): never the firmware itself ----
 // The id may be a number or its digits as text. The plugin cuts it to one byte, so 265 goes out as 9 too.
 static WLUpdate UpdateByID(NSDictionary *d) {
+    WLUpdate found = WLUpdateUnknown;
     for (id k in d) {
         if (![k isKindOfClass:NSString.class] || [[(NSString *)k stringByReplacingOccurrencesOfString:@"_" withString:@""] caseInsensitiveCompare:@"businessid"] != NSOrderedSame) continue;
         id n = d[k];
         BOOL digits = [n isKindOfClass:NSString.class] && [(NSString *)n length] && [(NSString *)n rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789"].invertedSet].location == NSNotFound;
-        if (digits || [n isKindOfClass:NSNumber.class]) return ([n longLongValue] & 0xff) == 9 ? WLUpdateYes : WLUpdateNo;
+        if (digits || [n isKindOfClass:NSNumber.class]) { if (([n longLongValue] & 0xff) == 9) return WLUpdateYes; found = WLUpdateNo; }
     }
-    return WLUpdateUnknown;
+    return found;
 }
 // The same for a whole record: its own id, else what is inside it. One update message in it is enough for yes.
 static WLUpdate UpdateInside(id v, int depth) {
+    if ([v isKindOfClass:NSSet.class]) v = [(NSSet *)v allObjects];
     if (depth > kDepthCap) return WLUpdateUnknown;
     BOOL map = [v isKindOfClass:NSDictionary.class];
     WLUpdate found = map ? UpdateByID(v) : WLUpdateUnknown;
@@ -405,38 +409,63 @@ static NSDictionary *UpdatePiece(NSData *frame) {
     return out;
 }
 static BOOL NumbersOnly(NSArray *a) { for (id e in a) if (![e isKindOfClass:NSNumber.class]) return NO; return YES; }
-// More than 64 characters and nothing but hex or Base64: bytes written as text. Both Base64 alphabets count, but not mixed:
-// a path with an app container's UUID has "/" and "-" and stays readable.
-static BOOL BytesAsText(NSString *s) {
-    static NSCharacterSet *other, *url, *standard; static dispatch_once_t o;
-    dispatch_once(&o, ^{
-        other = [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=_-\r\n"].invertedSet;
-        url = [NSCharacterSet characterSetWithCharactersInString:@"-_"]; standard = [NSCharacterSet characterSetWithCharactersInString:@"+/"];
-    });
-    BOOL (^has)(NSCharacterSet *) = ^BOOL(NSCharacterSet *c) { return [s rangeOfCharacterFromSet:c].location != NSNotFound; };
-    return s.length > 64 && !has(other) && !(has(url) && has(standard));
+// Bytes written as text: runs of 64 characters or more of hex or of one Base64 alphabet, and lists of more than 16 numbers,
+// each replaced by its length, wherever in the text they stand. A path stays readable: "/" ends a run of one alphabet, "-"
+// and "." a run of the other. One walk over the text for each of the three, so a long text costs no more than its length.
+static BOOL RunCharacter(unichar c, int kind) {
+    if ((c >= '0' && c <= '9') || c == '\n' || c == '\r') return YES;   // Base64 in lines is one run
+    if (kind == 2) return c == ',' || c == ' ' || c == '\t';
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '=' || (kind == 0 ? c == '+' || c == '/' : c == '-' || c == '_');
+}
+static NSString *WithoutByteRuns(NSString *s) {
+    for (int kind = 0; kind < 3 && s.length >= 32; kind++) {
+        NSUInteger n = s.length, kept = 0;
+        NSMutableData *d = [NSMutableData dataWithLength:n * sizeof(unichar)];
+        unichar *c = d.mutableBytes; [s getCharacters:c range:NSMakeRange(0, n)];
+        NSMutableString *out = nil;
+        for (NSUInteger i = 0; i < n;) {
+            if (!RunCharacter(c[i], kind)) { i++; continue; }
+            NSUInteger from = i, commas = 0;
+            for (; i < n && RunCharacter(c[i], kind); i++) commas += c[i] == ',';
+            if (kind == 2 ? commas < 16 : i - from < 64) continue;
+            if (!out) out = [NSMutableString new];
+            [out appendString:[s substringWithRange:NSMakeRange(kept, from - kept)]];
+            [out appendString:RedactedMarker(i - from)];
+            kept = i;
+        }
+        if (out) { [out appendString:[s substringFromIndex:kept]]; s = out; }
+    }
+    return s;
 }
 // The one pass that takes firmware out of a record, before anything in it is encoded. Returns the tree with every piece
 // replaced, or the same object when there is nothing to replace. It goes through the whole record, so it doesn't matter how
 // deep the bytes sit, under which name, or whether the id stands beside them, above them or in another branch.
 // Update message: bytes are judged by UpdatePiece. A payload that is no bytes (a list, a longer text) is no form the app is
-// known to use, and neither are bytes written as numbers or as text under another name: only their length is kept.
-// No id at all: bytes are replaced only when they read as a piece with a name or a start. Another message: left alone.
+// known to use, and neither are bytes written as numbers or inside a text under another name: only their length is kept.
+// What is below an update message, and the reply to one, belongs to it whatever other id it names.
+// No id at all: bytes are replaced only when they read as a piece with a name or a start, and a payload that is a list or a
+// text only above kUnknownCap. Another message: left alone.
+// Still written, by design: texts under 64 characters and lists of up to 16 numbers.
 static id WithoutFirmware(id v, NSString *key, WLUpdate update, int depth) {
     if (!v || depth > kDepthCap) return v;
+    if ([v isKindOfClass:NSSet.class]) v = [(NSSet *)v allObjects]; // JV writes a set as a list too
     BOOL map = [v isKindOfClass:NSDictionary.class];
-    if (map) { WLUpdate own = UpdateByID(v); if (own != WLUpdateUnknown) update = own; }
-    if (update == WLUpdateUnknown && depth == 0) update = UpdateInside(v, 0);
+    WLUpdate own = map ? UpdateByID(v) : WLUpdateUnknown;
+    if (own == WLUpdateYes || (own == WLUpdateNo && update != WLUpdateYes)) update = own;
+    if (update == WLUpdateUnknown && depth == 0) { update = UpdateInside(v, 0); if (update == WLUpdateYes) update = WLUpdateNear; }
+    BOOL isUpdate = update == WLUpdateYes || update == WLUpdateNear, payload = [ProtocolByteKeys() containsObject:key];
     NSData *bytes = [v isKindOfClass:NSData.class] ? v : [v isKindOfClass:TIOWireSnapTyped.class] ? [(TIOWireSnapTyped *)v data] : nil;
     if (bytes) {
         NSDictionary *piece = update == WLUpdateNo ? nil : UpdatePiece(bytes);
-        return piece && (update == WLUpdateYes || piece[@"name"] || piece[@"start"]) ? piece : v;
+        return piece && (isUpdate || piece[@"name"] || piece[@"start"]) ? piece : v;
     }
-    if (update == WLUpdateYes) {
-        BOOL payload = [ProtocolByteKeys() containsObject:key];
-        if (map && ((NSDictionary *)v)[@"$typed"]) return RedactedMarker([((NSDictionary *)v)[@"len"] unsignedIntegerValue]);
+    if (isUpdate) {
+        if (map && ((NSDictionary *)v)[@"$typed"]) { id n = ((NSDictionary *)v)[@"len"]; return RedactedMarker([n isKindOfClass:NSNumber.class] ? [n unsignedIntegerValue] : 0); }
         if ([v isKindOfClass:NSArray.class] && (payload || ([(NSArray *)v count] > 16 && NumbersOnly(v)))) return RedactedMarker([(NSArray *)v count]);
-        if ([v isKindOfClass:NSString.class] && (payload ? [(NSString *)v length] > 64 : BytesAsText(v))) return RedactedMarker([(NSString *)v length]);
+        if ([v isKindOfClass:NSString.class]) return payload && [(NSString *)v length] > 64 ? RedactedMarker([(NSString *)v length]) : WithoutByteRuns(v);
+    } else if (update == WLUpdateUnknown && payload) {
+        if ([v isKindOfClass:NSArray.class] && [(NSArray *)v count] > kUnknownCap) return RedactedMarker([(NSArray *)v count]);
+        if ([v isKindOfClass:NSString.class] && [(NSString *)v length] > kUnknownCap) return RedactedMarker([(NSString *)v length]);
     }
     if (map) {
         NSMutableDictionary *out = nil;
@@ -469,7 +498,6 @@ static id JVRecord(id v) { return JV(WithoutFirmware(v, nil, WLUpdateUnknown, 0)
 // `original` is the recorder's own snapshot or decoded tree (plain dictionaries) after WithoutFirmware, `encoded` its JV
 // output: a piece is a dictionary there, so it is never written in full. Without any business id a frame is written in full
 // only up to kUnknownCap, since a longer one could be a piece in a form we don't know.
-static const NSUInteger kUnknownCap = 1024;
 static void PromoteProtocolFields(id encoded, id original, WLUpdate update) {
     if (![encoded isKindOfClass:NSMutableDictionary.class] || ![original isKindOfClass:NSDictionary.class]) return;
     for (NSString *k in ProtocolByteKeys()) {
@@ -682,14 +710,15 @@ static NSDictionary *TryMessage(NSData *d) {
     return ok ? @{@"codec": @"message", @"value": v} : nil;
 }
 
-static NSDictionary *DecodeMessage(NSData *data, BOOL preferEnvelope, BOOL protocolEvent) {
+// `asked`: for a reply, whose message its call was.
+static NSDictionary *DecodeMessage(NSData *data, BOOL preferEnvelope, BOOL protocolEvent, WLUpdate asked) {
     if (!data.length) return @{@"codec": @"empty", @"len": @0};
     NSDictionary *hit = nil;
     if (preferEnvelope) hit = TryEnvelope(data) ?: TryMethodCall(data) ?: TryMessage(data);
     else hit = TryMethodCall(data) ?: TryEnvelope(data) ?: TryMessage(data);
     if (!hit) hit = @{@"codec": @"raw", @"data": data}; // undecodable: head + SHA-256 only, whatever the channel
-    WLUpdate update = UpdateInside(hit, 0);
-    hit = WithoutFirmware(hit, nil, update, 0);
+    WLUpdate update = asked != WLUpdateUnknown ? asked : UpdateInside(hit, 0);
+    hit = WithoutFirmware(hit, nil, asked, 0);
     NSMutableDictionary *out = [JV(hit, 0) mutableCopy];
     if (protocolEvent && [hit[@"codec"] isEqual:@"envelope"]) {
         id value = hit[@"value"];
@@ -700,7 +729,7 @@ static NSDictionary *DecodeMessage(NSData *data, BOOL preferEnvelope, BOOL proto
     out[@"len"] = @(data.length);
     return out;
 }
-NSDictionary *TIOWireLogDecodeMessage(NSData *data, BOOL preferEnvelope) { return DecodeMessage(data, preferEnvelope, NO); }
+NSDictionary *TIOWireLogDecodeMessage(NSData *data, BOOL preferEnvelope) { return DecodeMessage(data, preferEnvelope, NO, WLUpdateUnknown); }
 
 // ============================================================ channel policy
 TIOWireLogChannelClass TIOWireLogClassifyChannel(NSString *channel) {
@@ -934,7 +963,7 @@ static void WLEnqueue(NSMutableDictionary *rec) {
                 WLUpdate call = r[@"_update"] ? [r[@"_update"] integerValue] : UpdateInside(r[@"_jv_arguments"], 0); [r removeObjectForKey:@"_update"];
                 for (NSString *k in @[@"_jv_arguments", @"_jv_value", @"_jv_fields"]) {
                     if (!r[k]) continue;
-                    @try { r[k] = WithoutFirmware(r[k], nil, call, 0); } @catch (__unused id e) { r[k] = @{@"$unencodable": @YES}; }
+                    @try { r[k] = WithoutFirmware(r[k], nil, [k isEqualToString:@"_jv_value"] ? call : WLUpdateUnknown, 0); } @catch (__unused id e) { r[k] = @{@"$unencodable": @YES}; }
                 }
                 id originalArguments = r[@"_jv_arguments"], originalValue = r[@"_jv_value"];
                 // Snapshots taken on the calling thread (_jv_x) are encoded and redacted here, off that thread.
@@ -946,11 +975,12 @@ static void WLEnqueue(NSMutableDictionary *rec) {
                     [r removeObjectForKey:k];
                 }
                 [r removeObjectForKey:@"_est"];
-                if (protocolCall) { PromoteProtocolFields(r[@"arguments"], originalArguments, call); PromoteProtocolFields(r[@"value"], originalValue, call); }
+                if (protocolCall) { PromoteProtocolFields(r[@"arguments"], originalArguments, call); PromoteProtocolFields(r[@"value"], originalValue, call != WLUpdateUnknown ? call : UpdateInside(originalValue, 0)); }
                 if (bytes) {
                     // Unknown shapes (newer plugin builders, custom codec types) end up as raw hex, never as a lost session.
                     NSDictionary *d = nil;
-                    @try { d = DecodeMessage(bytes, [r[@"_env"] boolValue], [r[@"_proto"] boolValue]); } @catch (__unused id e) { d = nil; }
+                    NSData *question = r[@"_call"]; [r removeObjectForKey:@"_call"];
+                    @try { d = DecodeMessage(bytes, [r[@"_env"] boolValue], [r[@"_proto"] boolValue], question ? UpdateInside(TryMethodCall(question)[@"arguments"], 0) : WLUpdateUnknown); } @catch (__unused id e) { d = nil; }
                     if (![d isKindOfClass:NSDictionary.class]) d = @{@"codec": @"raw", @"data": BytesObject(bytes, nil), @"len": @(bytes.length)};
                     [r removeObjectForKey:@"_raw"]; [r removeObjectForKey:@"_env"]; [r removeObjectForKey:@"_proto"];
                     BOOL sizeOnly = [d[@"codec"] isEqual:@"methodCall"] && TIOWireLogMethodIsSizeOnly(d[@"method"]);
@@ -1249,7 +1279,9 @@ id TIOWireLogWrapHandler(NSString *channel, id handler) {
         NSNumber *callSeq = nil; NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
         TIOWireReply wrapped = reply;
         NSString *origin = nil;
+        NSData *question = nil; // the call's own bytes: its reply is judged by them, on the writer queue
         @try {
+            if (reply && !sizeOnly && [message isKindOfClass:NSData.class]) question = [message copy];
             origin = TIOChannelCallOrigin(reply);
             callSeq = @(atomic_fetch_add(&gSeq, 1) + 1); // reserved now so the result can point at its call
             if (reply) {
@@ -1263,7 +1295,7 @@ id TIOWireLogWrapHandler(NSString *channel, id handler) {
                         r[@"latencyMs"] = @(round((NSProcessInfo.processInfo.systemUptime - t0) * 10000.0) / 10.0);
                         if (certificate) { r[@"opaque"] = @YES; r[@"method"] = peek; r[@"answer"] = CertificateAnswerFromReply(response); }
                         else if (sizeOnly) { r[@"opaque"] = @YES; r[@"bytes"] = @(response.length); if (peek) r[@"method"] = peek; }
-                        else if (response.length) { r[@"_raw"] = [response copy]; r[@"_env"] = @YES; } else r[@"len"] = @0;
+                        else if (response.length) { r[@"_raw"] = [response copy]; r[@"_env"] = @YES; if (question) { r[@"_call"] = question; r[@"_est"] = @(question.length); } } else r[@"len"] = @0;
                         WLEnqueue(r);
                     } @catch (NSException *e) { Fail([NSString stringWithFormat:@"%@: %@", e.name, e.reason ?: @""]); }
                 } copy];

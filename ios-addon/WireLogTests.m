@@ -1451,6 +1451,22 @@ static void TestFirmwareUnknownForms(void) {
     ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", ({ FlutterMethodCall *c = Send(@"x"); c.arguments = @{@"businessId": @9}; c; }), ^(__unused id v) {}))(error);
     ((void (^)(NSData *, id))TIOWireLogWrapHandler(@"com.rayneo/other", ^(__unused NSData *m, void (^reply)(NSData *)) { reply(Envelope(@{@"data": piece})); }))(MethodCall(@"rayneonet_sendMessage", @{@"businessId": @9}), ^(__unused NSData *d) {});
     records += 5;
+    // Firmware inside a longer text of an update message: after words, as numbers, in JSON, in lines of 64 characters.
+    NSString *lines = [file base64EncodedStringWithOptions:NSDataBase64Encoding64CharacterLineLength], *numbers = [Numbers(file) componentsJoinedByString:@", "];
+    for (NSString *text in @[[@"failed: " stringByAppendingString:b64], [@"frame " stringByAppendingString:HexOf(file)], numbers, lines,
+                             [NSString stringWithFormat:@"{\"part\":\"%@\",\"list\":[%@]}", b64, numbers]])
+        { TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"businessId": @9, @"note": text})); records++; }
+    // No id at all: a list or a text longer than the limit. The bytes are the file's, seven times.
+    NSMutableData *big = [NSMutableData new]; for (int i = 0; i < 7; i++) [big appendData:file];
+    for (id payload in @[Numbers(big), [big base64EncodedStringWithOptions:0]]) { TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"payload": payload})); records++; }
+    // The reply belongs to its call: on a channel without the bridge, and when it names another business id. Two spellings that disagree.
+    for (id part in @[cut, file, Numbers(file), b64, piece]) for (NSDictionary *answer in @[@{@"data": part}, @{@"businessId": @22, @"data": part}]) {
+        ((void (^)(NSData *, id))TIOWireLogWrapHandler(@"com.rayneo/other", ^(__unused NSData *m, void (^reply)(NSData *)) { reply(Envelope(answer)); }))(MethodCall(@"rayneonet_sendMessage", @{@"businessId": @9}), ^(__unused NSData *d) {});
+        FlutterMethodCall *c = Send(@"x"); c.arguments = @{@"businessId": @9, @"business_id": @22, @"payload": part};
+        ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", c, ^(__unused id v) {}))(answer);
+        records += 4;
+    }
+    TIOWireLogNativeNote(@"update", @{@"set": [NSSet setWithObject:@{@"businessId": @9, @"payload": piece}]}); records++;
     NSUInteger firstKept = records;
     // Not firmware, so written as before: another message in full, though it has the same form, and a path and a short list in an update.
     NSMutableData *longFrame = [NSMutableData dataWithLength:2000]; memset(longFrame.mutableBytes, 0xfe, 2000);
@@ -1468,7 +1484,7 @@ static void TestFirmwareUnknownForms(void) {
     NSString *all = AllText(), *hex = HexOf(file);
     for (NSUInteger i = 0; i + 8 <= file.length; i += 8) assert(![all containsString:[hex substringWithRange:NSMakeRange(2 * i, 16)]]);
     for (NSUInteger i = 0; i + 12 <= b64.length; i += 12) assert(![all containsString:[b64 substringWithRange:NSMakeRange(i, 12)]]);
-    assert(![all containsString:@"1,8,15,22"]);
+    assert(![all containsString:@"1,8,15,22"] && ![all containsString:@"1, 8, 15, 22"]);
 }
 
 // A lock record that sets a PIN, or one nobody can read, sent or answered as an update message: no hex, no checksum and no
