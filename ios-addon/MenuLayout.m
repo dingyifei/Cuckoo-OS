@@ -3,11 +3,14 @@
 #include "menu_config.h"
 #include "diagnostics.h"
 static uint32_t U32(const uint8_t *p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
+/* Byte 27 of a reply: 1 + the fast-turn level in its low half, 1 + the text size above it (menu_config.h). */
+static uint8_t FastOf(const uint8_t *p){return p[27]&((1u<<TML_TEXT_SHIFT)-1u);}
+static uint8_t TextOf(const uint8_t *p){return p[27]>>TML_TEXT_SHIFT;}
 static NSData *Reply(NSDictionary *e){
  if(![e isKindOfClass:NSDictionary.class]||![e[@"eventType"]isEqual:@"messageReceived"])return nil;
  id m=e[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"]isEqual:@15]||![m[@"deviceId"]isKindOfClass:NSString.class]||![m[@"payload"]isKindOfClass:NSData.class])return nil;
  NSData *wire=m[@"payload"];uint8_t p[32];
- if(!tml_uncarrier(wire.bytes,wire.length,p,true)||memcmp(p,"TMA2",4)||p[4]!=1||p[5]>1||p[6]<TML_CAROUSEL||p[6]>3||p[7]>TML_UNAVAILABLE||!U32(p+8)||!U32(p+20)||p[24]!=28||p[25]!=2||p[26]!=220||p[27]>TML_FAST_LEVELS||U32(p+28)!=tml_crc(p,28))return nil;
+ if(!tml_uncarrier(wire.bytes,wire.length,p,true)||memcmp(p,"TMA2",4)||p[4]!=1||p[5]>1||p[6]<TML_CAROUSEL||p[6]>3||p[7]>TML_UNAVAILABLE||!U32(p+8)||!U32(p+20)||p[24]!=28||p[25]!=2||p[26]!=220||FastOf(p)>TML_FAST_LEVELS||TextOf(p)>TML_TEXT_SIZES||U32(p+28)!=tml_crc(p,28))return nil;
  return [NSData dataWithBytes:p length:32];
 }
 BOOL TIOMenuLayoutIsReply(NSDictionary *e){return Reply(e)!=nil||TIOTileLayoutIsReply(e);}
@@ -17,7 +20,8 @@ void TIOMenuLayoutSetCapsSource(TIOGlassesCapsSource source){CapsSource=[source 
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);double(^_clock)(void);BOOL(^_send)(NSData *);TIOGlassesCapsSource _caps;
  NSString *_peer,*_note;uint32_t _token,_generation,_client,_request;NSUInteger _rows,_op,_target,_epoch;
  double _confirmedAt;void(^_done)(void);
- uint8_t _fast;BOOL _askedFast; /* 1 + the confirmed fast-turn level, 0 unknown; the request under way carries TML_PEER_FAST, so its reply must carry the level */
+ uint8_t _fast,_text; /* 1 + the confirmed fast-turn level and text size, 0 unknown */
+ uint8_t _asked; /* the peer byte of the request under way: its reply must name the level for TML_PEER_FAST, the level and the size for TML_PEER_TEXT, else neither */
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send{
  return [self initWithPeer:peer allowed:allowed clock:clock caps:^uint32_t{TIOGlassesCapsSource source=CapsSource;return source?source():0;} send:send];
@@ -30,12 +34,16 @@ void TIOMenuLayoutSetCapsSource(TIOGlassesCapsSource source){CapsSource=[source 
 - (BOOL)glassesReportFastTurnCaps{return _caps&&[_peerNow()length]&&(_caps()&TD_CAP_KNOB_FAST)!=0;}
 - (NSInteger)fastTurns{return [_peer isEqual:_peerNow()]?(NSInteger)_fast-1:-1;}
 - (BOOL)fastTurnsUnread{return !self.busy&&self.fastTurns<0&&self.glassesReportFastTurnCaps;}
+- (NSString *)peer{return _peerNow();}
+- (NSInteger)textSize{return [_peer isEqual:_peerNow()]?(NSInteger)_text-1:-1;}
+- (BOOL)glassesReportTextSizeCaps{if(!_caps||![_peerNow()length])return NO;uint32_t caps=_caps();return caps?(caps&TD_CAP_TEXT_SIZE)!=0:self.textSize>=0;}
+- (BOOL)textSizeUnread{return !self.busy&&self.textSize<0&&self.glassesReportTextSizeCaps;}
 - (BOOL)busy{return _done!=nil;}
 - (BOOL)ready{return _token&&[_peer isEqual:_peerNow()]&&_allowed()&&_clock()-_confirmedAt<110&&_clock()>=_confirmedAt;}
 - (NSUInteger)rows{return [_peer isEqual:_peerNow()]?_rows:0;}
 - (NSString *)note{return _note;}
 - (void)finish:(NSString *)note{_note=note;void(^d)(void)=_done;_done=nil;_request=0;_epoch++;if(d)d();}
-- (void)cancel{_token=0;_rows=0;[self finish:TIOText(@"操作已取消；重新读取眼镜布局，不补发旧设置")];}
+- (void)cancel{if(_done&&_op==TML_SET&&_asked==TML_PEER_TEXT)_text=0; /* a size under way: whether it was stored is not known */_token=0;_rows=0;[self finish:TIOText(@"操作已取消；重新读取眼镜布局，不补发旧设置")];}
 - (void)send:(TMLCommand)q done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  if(self.busy){if(done)done();return;}
@@ -46,21 +54,24 @@ void TIOMenuLayoutSetCapsSource(TIOGlassesCapsSource source){CapsSource=[source 
   * query that preceded it for the answer to this command (TIOKnobStep reads rows!=0 as "the glasses confirmed"). */
  q.caps=0;
  if(q.op!=TML_SET)q.detent=0;
- if(q.op==TML_SET&&q.rows==TML_CAROUSEL){if(!self.glassesReportTMG8Caps){_token=0;_rows=0;_note=TIOText(@"tmg8.layout.carouselNeedsTMG8");if(done)done();return;}q.caps=TML_PEER_TMG8;}
+ /* A text size goes on with an old status sample, as glassesReportTextSizeCaps does: glasses that have the size have the carousel. */
+ if(q.op==TML_SET&&q.rows==TML_CAROUSEL){if(!self.glassesReportTMG8Caps&&!(q.text&&self.glassesReportTextSizeCaps)){_token=0;_rows=0;_note=TIOText(@"tmg8.layout.carouselNeedsTMG8");if(done)done();return;}q.caps=TML_PEER_TMG8;}
  if(q.op==TML_SET&&q.detent){if(!self.glassesReportTMG9DetentCaps||!tml_detent_valid(q.detent)){_token=0;_rows=0;_note=TIOText(@"tmg9.layout.detentNeedsTMG9");if(done)done();return;}q.caps=TML_PEER_TMG9;}
- /* The fast-turn setting has its own peer byte, on a query (which asks for the level) and on a SET that writes it; every other SET keeps its older form. */
- if(q.op!=TML_SET){q.fast=0;if(self.glassesReportFastTurnCaps)q.caps=TML_PEER_FAST;}
+ /* The fast-turn setting and the text size have peer bytes of their own, on a query (which asks for them) and on a SET that writes one of them;
+  * every other SET keeps its older form. TML_PEER_TEXT asks for both. A SET names only the setting it writes: the glasses keep the other. */
+ if(q.op!=TML_SET){q.fast=q.text=0;if(self.glassesReportTextSizeCaps)q.caps=TML_PEER_TEXT;else if(self.glassesReportFastTurnCaps)q.caps=TML_PEER_FAST;}
  else if(q.fast){if(!self.glassesReportFastTurnCaps||q.fast>TML_FAST_LEVELS){_token=0;_rows=0;_note=TIOText(@"kit.unavailable.firmware");if(done)done();return;}q.caps=TML_PEER_FAST;}
- _askedFast=q.caps==TML_PEER_FAST;
+ else if(q.text){if(!self.glassesReportTextSizeCaps){_token=0;_rows=0;_note=TIOText(@"kit.unavailable.firmware");if(done)done();return;}q.caps=TML_PEER_TEXT;}
+ _asked=q.caps;
  uint8_t raw[32],wire[74];tml_encode(raw,&q);TMLCommand verify;
  if(!tml_decode(raw,32,&verify)){_token=0;_rows=0;_note=TIOText(@"布局请求校验失败");if(done)done();return;}
  tml_carrier(wire,raw,false);_request=q.request;_op=q.op;_target=q.rows;_done=done?[done copy]:[^(void){} copy];NSUInteger epoch=++_epoch;
  _note=q.op==TML_QUERY?TIOText(@"正在读取眼镜布局…"):TIOText(@"等待眼镜保存布局…");
  if(!_send([NSData dataWithBytes:wire length:74])){_token=0;_rows=0;[self finish:TIOText(@"发送未确认，请重新读取；没有自动重试")];return;}
- dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(self->_epoch==epoch&&self.busy){self->_token=0;self->_rows=0;[self finish:TIOText(@"眼镜未回执；需 TMG4 固件。结果未知，请重新读取，不自动重试")];}});
+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(self->_epoch==epoch&&self.busy){self->_token=0;self->_rows=0;if(self->_asked==TML_PEER_TEXT)self->_text=0;[self finish:TIOText(@"眼镜未回执；需 TMG4 固件。结果未知，请重新读取，不自动重试")];}});
 }
 - (void)query:(void(^)(void))done{
- if(self.busy){if(done)done();return;}if(![_peer isEqual:_peerNow()])_fast=0;_peer=[_peerNow() copy];_token=0;_rows=0;_client=arc4random_uniform(UINT32_MAX-1)+1;
+ if(self.busy){if(done)done();return;}if(![_peer isEqual:_peerNow()])_fast=_text=0;_peer=[_peerNow() copy];_token=0;_rows=0;_client=arc4random_uniform(UINT32_MAX-1)+1;
  TMLCommand q={.op=TML_QUERY,.request=arc4random_uniform(UINT32_MAX-1)+1,.client=_client};[self send:q done:done];
 }
 - (void)choose:(NSUInteger)rows done:(void(^)(void))done{
@@ -85,14 +96,21 @@ void TIOMenuLayoutSetCapsSource(TIOGlassesCapsSource source){CapsSource=[source 
  TMLCommand q={.op=TML_SET,.rows=(uint8_t)self.rows,.request=arc4random_uniform(UINT32_MAX-1)+1,.token=_token,.generation=_generation,.client=_client,.fast=(uint8_t)(level+1)};
  _token=0;[self send:q done:done];
 }
+- (void)chooseTextSize:(NSUInteger)size done:(void(^)(void))done{
+ if(size>=TML_TEXT_SIZES||!self.glassesReportTextSizeCaps){_note=TIOText(@"kit.unavailable.firmware");if(done)done();return;}
+ if(self.busy){if(done)done();return;}
+ if(!self.ready||!self.rows){__weak typeof(self) w=self;[self query:^{typeof(self) s=w;if(s.ready&&s.rows)[s chooseTextSize:size done:done];else if(done)done();}];return;}
+ TMLCommand q={.op=TML_SET,.rows=(uint8_t)self.rows,.request=arc4random_uniform(UINT32_MAX-1)+1,.token=_token,.generation=_generation,.client=_client,.text=(uint8_t)(size+1)};
+ _token=0;[self send:q done:done];
+}
 - (BOOL)consume:(NSDictionary *)e{
  NSData *d=Reply(e);if(!d)return NO;const uint8_t *p=d.bytes;
  if(!self.busy||![_peer isEqual:_peerNow()]||![e[@"message"][@"deviceId"]isEqual:_peer]||U32(p+8)!=_request||U32(p+20)!=_client||p[5]!=_op)return YES;
  if(!_allowed()){[self cancel];return YES;}
  _token=0;_rows=0;
  if(p[7]!=TML_OK){[self finish:p[7]==TML_STORAGE?TIOText(@"眼镜保存/读取失败，未确认修改；请重新读取"):p[7]==TML_SESSION?TIOText(@"设置凭证已过期，请重新读取"):TIOText(@"眼镜当前不允许修改布局（升级、折叠或非支持页面）")];return YES;}
- if((_op==TML_QUERY&&!U32(p+12))||(_op==TML_SET&&(U32(p+12)||p[6]!=_target))||(p[27]!=0)!=_askedFast){[self finish:TIOText(@"布局回执不一致，请重新读取")];return YES;}
- _rows=p[6];if(p[27])_fast=p[27];_generation=U32(p+16);_confirmedAt=_clock();if(_op==TML_QUERY)_token=U32(p+12);
+ if((_op==TML_QUERY&&!U32(p+12))||(_op==TML_SET&&(U32(p+12)||p[6]!=_target))||(FastOf(p)!=0)!=(_asked>=TML_PEER_FAST)||(TextOf(p)!=0)!=(_asked==TML_PEER_TEXT)){[self finish:TIOText(@"布局回执不一致，请重新读取")];return YES;}
+ _rows=p[6];if(FastOf(p))_fast=FastOf(p);if(TextOf(p))_text=TextOf(p);_generation=U32(p+16);_confirmedAt=_clock();if(_op==TML_QUERY)_token=U32(p+12);
  NSString *saved=_op==TML_SET?TIOText(@" · 已保存"):@"",*carousel=TIOText(@"tmg8.layout.confirmedCarousel");
  [self finish:_rows==TML_CAROUSEL?[NSString stringWithFormat:carousel,saved]:[NSString stringWithFormat:TIOText(@"眼镜已确认：%@排 · 每页%@项%@"),@(_rows),@(_rows*3),saved]];return YES;
 }
@@ -132,6 +150,23 @@ const double TIOKnobStepReadbackSeconds=8,TIOKnobStepDeadlineSeconds=20;
  if(now<_confirmedAt||now-_confirmedAt>TIOKnobStepReadbackSeconds){_state=TIOKnobStepFailed;_epoch++;return;}
  if(_refresh)(void)_refresh();
 }
+@end
+
+@implementation TIOTextSizeSetting {
+ TIOMenuLayoutLink *_link;void(^_changed)(void);TIOTextSizeState _state;NSUInteger _target;NSString *_peer;
+}
+- (instancetype)initWithLink:(TIOMenuLayoutLink *)link changed:(void(^)(void))changed{if((self=[super init])){_link=link;_changed=[changed copy];}return self;}
+- (TIOTextSizeState)state{return [_peer isEqual:_link.peer]?_state:TIOTextSizeIdle;}
+- (NSInteger)size{TIOTextSizeState s=self.state;return s==TIOTextSizeSending||s==TIOTextSizeFailed?(NSInteger)_target:_link.textSize;}
+- (void)read{if(_link.textSizeUnread)[_link query:_changed];}
+- (void)choose:(NSUInteger)size{
+ if(_state==TIOTextSizeSending)return;
+ _peer=[_link.peer copy];
+ if((NSInteger)size==_link.textSize){_state=TIOTextSizeIdle;_changed();return;}
+ _target=size;_state=TIOTextSizeSending;_changed();
+ [_link chooseTextSize:size done:^{self->_state=self->_link.rows&&self->_link.textSize==(NSInteger)size?TIOTextSizeSaved:TIOTextSizeFailed;self->_changed();}];
+}
+- (void)retry{if(self.state==TIOTextSizeFailed)[self choose:_target];}
 @end
 
 #include "tile_models.h"

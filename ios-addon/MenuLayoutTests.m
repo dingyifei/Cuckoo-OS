@@ -98,6 +98,99 @@ static void FastTurns(void){@autoreleasepool{
  caps|=TD_CAP_KNOB_FAST;peer=@"glasses-g";assert(link.fastTurns==-1);
  [link query:done];last();assert(link.fastTurns==-1);[link consume:FastEvent(q,3,0,126,TML_FAST_OFF+1,peer)];assert(link.fastTurns==TML_FAST_OFF);
 }}
+/* As Event, from glasses that store the text size `text` (1 + the size). */
+static NSDictionary *TextEvent(TMLCommand q,unsigned rows,unsigned result,uint32_t token,uint8_t text,NSString *peer){
+ TMLState state={.token=token,.stored={.rows=rows,.generation=1,.text=text}};uint8_t raw[32],wire[74];tml_reply(raw,&state,&q,result);tml_carrier(wire,raw,true);
+ return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":peer,@"payload":[NSData dataWithBytes:wire length:74]}};
+}
+/* The text size: older glasses never get the new peer byte, the others are asked for the size, and a size counts only once they named it back. */
+static void TextSize(void){@autoreleasepool{
+ __block uint32_t caps=TD_CAPS_TMG9;__block NSString *peer=@"glasses-t";__block double now=400;__block NSMutableArray<NSData *> *wires=[NSMutableArray new];__block unsigned changes=0;__block TMLCommand q;
+ TIOMenuLayoutLink *link=[[TIOMenuLayoutLink alloc]initWithPeer:^{return peer;} allowed:^{return YES;} clock:^{return now;} caps:^uint32_t{return caps;} send:^BOOL(NSData *p){[wires addObject:p];return YES;}];
+ TIOTextSizeSetting *row=[[TIOTextSizeSetting alloc]initWithLink:link changed:^{changes++;}];
+ void(^last)(void)=^{uint8_t raw[32];assert(wires.count&&tml_uncarrier(wires.lastObject.bytes,wires.lastObject.length,raw,false)&&tml_decode(raw,32,&q));};
+ /* Glasses without the bit: nothing is asked and a size is refused before anything is sent; a layout query keeps its old form. */
+ [row read];assert(!wires.count&&!link.glassesReportTextSizeCaps&&link.textSize==-1&&row.size==-1);
+ [link chooseTextSize:TML_TEXT_SMALL done:nil];assert(!wires.count&&!link.busy);
+ [link query:nil];last();assert(q.op==TML_QUERY&&!q.caps&&Tmg7Accepts(wires.lastObject));[link consume:Event(q,2,0,110,peer)];assert(link.ready&&link.textSize==-1);
+ /* The bit comes with a later status sample: one read brings the size, and no second one follows. */
+ caps|=TD_CAP_TEXT_SIZE;[wires removeAllObjects];[row read];last();assert(q.op==TML_QUERY&&q.caps==TML_PEER_TEXT&&!q.text&&!q.detent);
+ [link consume:TextEvent(q,2,0,111,0,peer)];assert(link.rows==2&&link.textSize==TML_TEXT_DEFAULT&&row.size==TML_TEXT_DEFAULT&&row.state==TIOTextSizeIdle&&changes==1);
+ [row read];[row choose:(NSUInteger)row.size];assert(wires.count==1&&row.state==TIOTextSizeIdle);
+ [link query:nil];last();[link consume:TextEvent(q,2,0,112,1+TML_TEXT_MEDIUM,peer)];
+ /* A choice goes out with the confirmed layout. The row shows it at once, as Sending, and as Saved when the glasses name it back. */
+ [row choose:TML_TEXT_SMALL];last();assert(q.op==TML_SET&&q.caps==TML_PEER_TEXT&&q.rows==2&&q.text==1+TML_TEXT_SMALL&&!q.detent&&q.token==112);
+ assert(row.state==TIOTextSizeSending&&row.size==TML_TEXT_SMALL&&link.textSize==TML_TEXT_MEDIUM);
+ [link consume:TextEvent(q,2,0,0,q.text,peer)];assert(row.state==TIOTextSizeSaved&&row.size==TML_TEXT_SMALL&&link.textSize==TML_TEXT_SMALL&&link.rows==2);
+ /* Every other SET keeps its older form, and its reply, which names no size, leaves the known one. */
+ [link query:nil];last();[link consume:TextEvent(q,2,0,113,1+TML_TEXT_SMALL,peer)];
+ [link choose:3 done:nil];last();assert(q.op==TML_SET&&!q.caps&&!q.text&&Tmg7Accepts(wires.lastObject));[link consume:TextEvent(q,3,0,0,1+TML_TEXT_SMALL,peer)];assert(link.rows==3&&link.textSize==TML_TEXT_SMALL);
+ /* The glasses could not store it: Not saved, the confirmed size stays known, and Retry asks and sends once more. */
+ [row choose:TML_TEXT_MEDIUM];last();assert(q.op==TML_QUERY);[link consume:TextEvent(q,3,0,114,1+TML_TEXT_SMALL,peer)];last();assert(q.op==TML_SET&&q.rows==3);
+ [link consume:TextEvent(q,3,TML_STORAGE,0,1+TML_TEXT_SMALL,peer)];assert(row.state==TIOTextSizeFailed&&row.size==TML_TEXT_MEDIUM&&link.textSize==TML_TEXT_SMALL);
+ [row retry];last();assert(row.state==TIOTextSizeSending&&q.op==TML_QUERY);[link consume:TextEvent(q,3,0,115,1+TML_TEXT_SMALL,peer)];last();
+ /* The glasses keep another size than the one sent: not saved. */
+ [link consume:TextEvent(q,3,0,0,1+TML_TEXT_SMALL,peer)];assert(row.state==TIOTextSizeFailed&&row.size==TML_TEXT_MEDIUM);
+ [row choose:TML_TEXT_SMALL];assert(row.state==TIOTextSizeIdle&&row.size==TML_TEXT_SMALL&&!link.busy);   /* back to what they have: nothing to send */
+ /* A reply that should name the size and does not, or names one unasked, confirms nothing. */
+ [link query:nil];last();TMLCommand plain=q;plain.caps=0;[link consume:TextEvent(plain,3,0,116,1+TML_TEXT_SMALL,peer)];assert(!link.busy&&!link.ready&&!link.rows);
+ [link query:nil];last();[link consume:TextEvent(q,3,0,117,1+TML_TEXT_SMALL,peer)];
+ [link choose:2 done:nil];last();TMLCommand named=q;named.caps=TML_PEER_TEXT;[link consume:TextEvent(named,2,0,0,1+TML_TEXT_SMALL,peer)];assert(!link.busy&&!link.rows);
+ /* A stale status sample (no caps) does not take the setting away; a fresh one without the bit does. */
+ caps=0;assert(link.glassesReportTextSizeCaps);caps=TD_CAPS_TMG9;assert(!link.glassesReportTextSizeCaps);caps|=TD_CAP_TEXT_SIZE;
+ /* A real background ends a write: whether it was stored is not known, so the size is read again. */
+ [link query:nil];last();[link consume:TextEvent(q,3,0,118,1+TML_TEXT_SMALL,peer)];[row choose:TML_TEXT_MEDIUM];assert(row.state==TIOTextSizeSending);
+ [link cancel];assert(row.state==TIOTextSizeFailed&&row.size==TML_TEXT_MEDIUM&&link.textSizeUnread);
+ [row read];last();assert(q.op==TML_QUERY);[link consume:TextEvent(q,3,0,119,1+TML_TEXT_MEDIUM,peer)];assert(link.textSize==TML_TEXT_MEDIUM);
+ /* No answer (older firmware again, with the sample stale): the size is forgotten, so the next question has the old form. */
+ caps=0;[link query:nil];last();assert(q.caps==TML_PEER_TEXT);NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+8;while(link.busy&&NSProcessInfo.processInfo.systemUptime<deadline)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
+ assert(!link.busy&&link.textSize==-1);[link query:nil];last();assert(!q.caps);[link cancel];caps=TD_CAPS_TMG9|TD_CAP_TEXT_SIZE;
+ /* Other glasses: neither the size nor the failed save of the ones before is theirs. */
+ [link query:nil];last();[link consume:TextEvent(q,3,0,120,1+TML_TEXT_SMALL,peer)];[row choose:TML_TEXT_MEDIUM];[link cancel];assert(row.state==TIOTextSizeFailed);
+ peer=@"glasses-u";assert(row.state==TIOTextSizeIdle&&row.size==-1);
+ puts("MenuLayout text size PASS: asked for and written only with the bit, saved only when the glasses name it back, older forms unchanged");
+}}
+/* Glasses that have both settings, with the real codec on their two-bank file. The two share a byte of the record and of the replies: a change of
+ * one never changes the other, neither what the glasses stored nor what the phone shows, and a SET names only the one it writes. */
+typedef struct {uint8_t p[2][20];int n[2];} Banks;
+static int ReadBank(void *ctx,unsigned bank,uint8_t *p,size_t cap){Banks *b=ctx;assert(b->n[bank]<=(int)cap);memcpy(p,b->p[bank],(size_t)b->n[bank]);return b->n[bank];}
+static bool WriteBank(void *ctx,unsigned bank,const uint8_t *p,size_t n){Banks *b=ctx;assert(n==20);memcpy(b->p[bank],p,n);b->n[bank]=20;return true;}
+static void LevelAndSize(void){@autoreleasepool{
+ static Banks banks;static TMLState state;static TMLIO io;io=(TMLIO){&banks,ReadBank,WriteBank};
+ __block BOOL silent=NO;__block uint32_t nonce=500,caps=TD_CAPS_SENT;__block TMLCommand q;__block __weak TIOMenuLayoutLink *weak=nil;
+ TIOMenuLayoutLink *link=[[TIOMenuLayoutLink alloc]initWithPeer:^{return @"glasses-b";} allowed:^{return YES;} clock:^{return 500.0;} caps:^uint32_t{return caps;} send:^BOOL(NSData *data){
+  uint8_t raw[32],wire[74];assert(tml_uncarrier(data.bytes,data.length,raw,false)&&tml_decode(raw,32,&q));assert(!q.fast||!q.text);
+  unsigned result=tml_accept(&state,&q,1000,++nonce,true,&io);if(silent)return YES;
+  tml_reply(raw,&state,&q,result);tml_carrier(wire,raw,true);
+  [weak consume:@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":@"glasses-b",@"payload":[NSData dataWithBytes:wire length:74]}}];return YES;
+ }];weak=link;
+ void(^holds)(NSInteger,NSInteger)=^(NSInteger level,NSInteger size){
+  TMLStored s=tml_load(&io);assert((NSInteger)tml_fast(&s)==level&&(NSInteger)tml_text(&s)==size);assert(link.rows&&link.fastTurns==level&&link.textSize==size);
+ };
+ /* One query brings both. */
+ assert(link.fastTurnsUnread&&link.textSizeUnread);[link query:nil];assert(q.caps==TML_PEER_TEXT&&!link.fastTurnsUnread&&!link.textSizeUnread);
+ NSInteger level=TML_FAST_DEFAULT,size=TML_TEXT_DEFAULT;holds(level,size);
+ for(NSInteger l=0;l<TML_FAST_LEVELS;l++)for(NSInteger z=0;z<TML_TEXT_SIZES;z++){
+  [link chooseFastTurns:(NSUInteger)(level=l) done:nil];holds(level,size);
+  [link chooseTextSize:(NSUInteger)(size=z) done:nil];holds(level,size);
+  [link chooseFastTurns:(NSUInteger)(level=(l+1)%TML_FAST_LEVELS) done:nil];holds(level,size);
+ }
+ /* The layout and the wheel step keep both. */
+ [link chooseFastTurns:(NSUInteger)(level=TML_FAST_STRONG) done:nil];[link chooseTextSize:(NSUInteger)(size=TML_TEXT_SMALL) done:nil];
+ [link choose:TML_CAROUSEL done:nil];holds(level,size);[link chooseDetent:450 done:nil];holds(level,size);
+ /* A write without an answer: only what it wrote is in doubt, and the next read says what the glasses have. */
+ [link query:nil];silent=YES;[link chooseFastTurns:(NSUInteger)(level=TML_FAST_OFF) done:nil];[link cancel];assert(link.textSize==size&&!link.textSizeUnread);
+ silent=NO;[link query:nil];holds(level,size);
+ silent=YES;[link chooseTextSize:(NSUInteger)(size=TML_TEXT_MEDIUM) done:nil];[link cancel];assert(link.textSizeUnread&&link.fastTurns==level);
+ silent=NO;[link query:nil];holds(level,size);
+ /* The page stays open until the status sample is old (no caps): a size is still saved, whatever the layout. A new carousel still needs the sample. */
+ for(NSUInteger rows=TML_CAROUSEL;rows<=3;rows++){
+  caps=TD_CAPS_SENT;[link choose:rows done:nil];holds(level,size);assert(link.rows==rows);
+  caps=0;[link chooseTextSize:(NSUInteger)(size=TML_TEXT_SMALL) done:nil];holds(level,size);[link chooseTextSize:(NSUInteger)(size=TML_TEXT_MEDIUM) done:nil];holds(level,size);assert(link.rows==rows);
+ }
+ [link choose:TML_CAROUSEL done:nil];assert(link.rows==3);
+ puts("MenuLayout level and size PASS: a change of one keeps the other, on the glasses and on the phone, and a size is saved with an old status sample too");
+}}
 static void Detent(void){@autoreleasepool{
  __block uint32_t caps=TD_CAPS_TMG8;__block NSString *peer=@"glasses-9";__block double now=300;__block NSMutableArray<NSData *> *wires=[NSMutableArray new];__block unsigned finished=0;__block TMLCommand q;
  TIOMenuLayoutLink *link=[[TIOMenuLayoutLink alloc]initWithPeer:^{return peer;} allowed:^{return YES;} clock:^{return now;} caps:^uint32_t{return caps;} send:^BOOL(NSData *p){[wires addObject:p];return YES;}];
@@ -294,6 +387,8 @@ int main(void){@autoreleasepool{
  Carousel();
  Detent();
  FastTurns();
+ TextSize();
+ LevelAndSize();
  Knob();
  Presence();
  puts("MenuLayout phone PASS: query-before-write, exact peer/request/op, ACK-not-submission, no queued writes, expiry, OTA/background cancel, timeout and no retry; an interruption does not end a read, a real background does and the page reads again after it");

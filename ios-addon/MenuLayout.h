@@ -21,6 +21,13 @@ void TIOMenuLayoutSetCapsSource(TIOGlassesCapsSource source);
 /* YES when these glasses report the setting, their level is not known and the link is free: the status sample came after the read that would
  * have asked for the level, so one more query brings it. */
 @property(nonatomic,readonly) BOOL fastTurnsUnread;
+/* YES when the connected glasses have the text size: they report TD_CAP_TEXT_SIZE, or the status sample has gone stale and they named a size before. */
+@property(nonatomic,readonly) BOOL glassesReportTextSizeCaps;
+/* The size of RayNeo's pages (menu_config.h TML_TEXT_*) these glasses last confirmed, -1 while none is known. */
+@property(nonatomic,readonly) NSInteger textSize;
+/* YES when these glasses have the text size, it is not known and the link is free: one query brings it. */
+@property(nonatomic,readonly) BOOL textSizeUnread;
+@property(nonatomic,readonly) NSString *peer;   /* the glasses connected now */
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send;
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock caps:(TIOGlassesCapsSource)caps send:(BOOL(^)(NSData *))send;
 - (void)query:(void(^)(void))done;
@@ -32,6 +39,9 @@ void TIOMenuLayoutSetCapsSource(TIOGlassesCapsSource source);
 /* Writes the fast-turn level with the layout the glasses confirmed, which it re-sends, as chooseDetent: does. The reply carries the level the
  * glasses stored, so fastTurns afterwards is the confirmation. Refused before anything is sent for glasses without the capability. */
 - (void)chooseFastTurns:(NSUInteger)level done:(void(^)(void))done;
+/* Writes the text size with the layout the glasses confirmed, which it re-sends, as chooseDetent: does. The reply names the size the glasses
+ * stored, so textSize afterwards is the confirmation. Refused before anything is sent for glasses without the text size. */
+- (void)chooseTextSize:(NSUInteger)size done:(void(^)(void))done;
 - (BOOL)consume:(NSDictionary *)event;
 - (void)cancel;
 @end
@@ -57,6 +67,18 @@ extern const double TIOKnobStepDeadlineSeconds; /* from apply to the end of the 
 - (void)poll;
 /* Back to Idle (a new draft value was chosen); ignored while pending. */
 - (void)reset;
+@end
+
+/* The Text size row: what it shows, and where a chosen size is. Nothing counts as saved before the glasses name the size back; no automatic retry. */
+typedef NS_ENUM(NSUInteger,TIOTextSizeState){TIOTextSizeIdle,TIOTextSizeSending,TIOTextSizeSaved,TIOTextSizeFailed};
+@interface TIOTextSizeSetting:NSObject
+@property(nonatomic,readonly) TIOTextSizeState state;   /* of the glasses connected now: a change of glasses makes it Idle */
+@property(nonatomic,readonly) NSInteger size;           /* the chosen size while it is being saved or was not saved, else the confirmed one; -1 unknown */
+/* changed: main thread, after every change of the two. */
+- (instancetype)initWithLink:(TIOMenuLayoutLink *)link changed:(void(^)(void))changed;
+- (void)read;   /* asks the glasses, only when their size is not known */
+- (void)choose:(NSUInteger)size;
+- (void)retry;
 @end
 
 // Same one-shot transaction ownership as row settings; no optimistic save. A read sends one QUERY per known tile model (versions 3, 2, 1:
