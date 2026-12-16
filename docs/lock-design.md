@@ -8,7 +8,7 @@ Releases: firmware TMG13 on stock 1.0.6.11 (modified `nuttx_ap.bin`), phone buil
 
 When the glasses have stayed folded for the fold delay, or have sat unfolded with the screen off and unused for the idle time, they lock. While locked the display shows nothing. A knob press brings up a PIN screen; four correct digits unlock. The phone paired with the glasses can also unlock from the addon. The phone link, and everything the phone and glasses do over it, keeps running underneath.
 
-It protects against a person who picks the glasses up. It does not protect against someone who reads the flash chip, and a factory reset removes it (with everything else stored on the glasses).
+It protects against a person who picks the glasses up. It does not protect against someone who reads the flash chip, and, as far as we read, a factory reset doesn't remove it.
 
 ## 1a. What it is for
 
@@ -151,8 +151,8 @@ Also:
 
 - **Wake word.** Stock already switches the wake-word engine off while folded and in sleep. While locked and unfolded, the design switches it off with stock's own switch to save power. That switch is not acknowledged, so it is a saving only; gates 2 and 3 are what guarantee nothing starts.
 - **Unlock must not replay input.** Events that arrived while locked are consumed and dropped, and the button queue is flushed at unlock. In the test, a gate that merely skipped the read let one stale event start the assistant at unlock.
-- **Stock gestures left alone:** five-press with the 3 s hold (factory reset) and the 5 s hold (rebond, which stock allows only while folded). Block C proposed consuming the rebond hold while locked; under the owner's scope it stays stock.
-- **Five-press alone opens stock's factory test page** (only when folded and charging). While locked the key read hook blanks the five-press event before stock's gesture handler sees it, so the page is not opened; the factory-reset arming happens before that and stays stock. The emulator round confirms both.
+- **Stock gestures left alone:** five-press with the 3 s hold (meant as the factory reset; as far as we read, it does nothing on Strix OS 1.0.6.11) and the 5 s hold (rebond, which stock allows only while folded). Block C proposed consuming the rebond hold while locked; under the owner's scope it stays stock.
+- **Five-press alone opens stock's factory test page** (only when folded and charging). While locked the key read hook blanks the five-press event before stock's gesture handler sees it, so the page is not opened; the factory-reset arming happens before that and stays stock. The emulator round confirms both. As far as we read, stock never arms it on Strix OS 1.0.6.11.
 - The phone page says "Locked", so the user knows why the assistant does not answer.
 
 Not shown in the emulator, so on the owner's device checklist: the wake word while locked (the emulator has no model of that processor), and a phone-started session while locked (the emulator's phone side cannot answer one). Both rest on reading the code. The stock callback on the wake-word audio stream (0x1058098c) was decoded: it drives no LED, vibration, sound or display; it forwards audio to the phone only while the recorder-open flag is set, which the openRecorder gate prevents.
@@ -243,7 +243,7 @@ Writes happen on settings changes, on wrong tries, and when wrong tries are clea
 |---|---|
 | Forgot the PIN | Change PIN from the paired phone |
 | Phone lost, PIN known | Unlock by knob. A new phone, once paired, can manage the lock. |
-| Phone lost and PIN forgotten | Pair a new phone and use Change PIN, or the stock factory reset: five knob presses, then a 3 s hold within 15 s. The five-press reset clears the lock (decision B): a patch on stock's factory-reset worker (0x105aa8e8) writes an "off" record, with a generation above the stored one, to both copies of the lock file, and switches the running lock Off, so one failed write or a missing reboot cannot bring the old record back. Stock arms that worker only after its own refusal checks (battery) passed and the reset was accepted, so a refused reset leaves the lock as it was. Whether the stock reset itself wipes any files is not established. The phone's "clear all data" reset (after unbind) does not pass this worker and does not clear the lock; the newly paired phone can unlock. No reset has been run. |
+| Phone lost and PIN forgotten | Pair a new phone that runs Cuckoo OS and unlock or use Change PIN. Don't count on a factory reset: as far as we read, none removes the lock. The five-press gesture does nothing on Strix OS 1.0.6.11, and the resets that the phone can start leave the lock record alone. Decision B, a patch on stock's factory-reset worker (0x105aa8e8) that writes an "off" record to both copies of the lock file, is built in and passes its host tests, but stock never starts that worker. No reset has been run on the glasses. |
 | A lock bug leaves the glasses dark | Unlock from the phone, or re-flash from the phone. The lock never touches the OTA path or the link. A re-flash of our firmware keeps the lock file; flashing stock 1.0.6.11 leaves it unread. |
 
 Because flashing our firmware again brings an old PIN back, the firmware README must say so.

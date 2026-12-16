@@ -182,7 +182,7 @@ All three are same-version flashes. The 1.0.6.11 installer compares no version, 
 
 All three need the phone link. If the glasses stop answering the phone and no flash is under way, restart them by [rule 1](#rule-1-restarting-the-glasses-with-the-knob), then try again. After a restart the head-motion hook in the Bluetooth image is off until the phone reconnects.
 
-The lock record stays on the glasses through a flash, stock included. If you want the lock gone, turn it off in Cuckoo › Glasses › Glasses lock before you flash stock. If you forget the PIN, unlock from the phone and set a new one; with no phone, the stock factory reset removes the lock with everything else on the glasses.
+The lock record stays on the glasses through a flash, stock included. If you want the lock gone, turn it off in Cuckoo › Glasses › Glasses lock before you flash stock. If you forget the PIN, unlock from the phone and set a new one. Don't count on a factory reset: as far as we read the firmware, none removes the lock, and the five-press gesture does nothing on Strix OS 1.0.6.11. Without a phone that runs Cuckoo OS, the PIN is the only way in that we know.
 
 **Last resort: RayNeo's next version through the plain App Store app.** It replaces the Cuckoo OS app, so the Cuckoo OS phone features are gone, and you must pair the glasses again.
 

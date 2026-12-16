@@ -180,7 +180,7 @@ Everything in TMG12 is still there. TMG15 added the lock:
 - **Nothing can be started.** While locked, the keys, the double press, the wake word and the microphone are refused. The rebond hold and the factory-reset confirm pass through to stock.
 - **From the phone.** The phone that is paired and runs the addon can unlock, lock now, set or change the PIN, change the two times, and turn the lock off. There is no shared secret. After a phone unlock the glasses show "Unlocked" for 4 s once the panel is lit.
 - **Head motion.** With "Stay unlocked while worn" on, head motion counts as use, so worn glasses do not idle-lock. The signal comes from a hook in the Bluetooth core's head-up detector. The hook is off after every boot; the phone switches it on after it connects.
-- **Factory reset.** The stock factory reset also deletes the lock record.
+- **Factory reset.** As far as we read, it doesn't remove the lock: the five-press gesture does nothing on Strix OS 1.0.6.11, and the resets that the phone can start leave the lock record alone. Not tried on the glasses.
 
 ### What TMG16 and TMG17 change
 
@@ -204,7 +204,7 @@ An edit's `role` in `build-inputs.json` is a key as well as a label: the baselin
 
 What was checked for TMG22 is in [RELEASE.md](../ios-addon/RELEASE.md#what-was-checked-c34--tmg22), for TMG20 in its previous-release section there, and for TMG19 in the C28 section of `ios-addon/RELEASE.md` at the tag `app/c31`. For the lock itself, the emulator ran it from boot on TMG15: fold and idle locking, PIN entry, wrong-PIN waits, phone commands over the emulated link, and every branch of the Bluetooth hook.
 
-Not checked on the glasses: the factory reset clearing the lock, a damaged lock record, and a restart with no phone in reach.
+Not checked on the glasses: that the lock stays through a factory reset, a damaged lock record, and a restart with no phone in reach.
 
 ### Known limits
 
