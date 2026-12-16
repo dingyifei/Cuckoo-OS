@@ -69,3 +69,8 @@ extern const double TIOKnobStepDeadlineSeconds; /* from apply to the end of the 
 - (void)cancel;
 @end
 BOOL TIOTileLayoutIsReply(NSDictionary *); /* a tile reply of any known model */
+/* What a successful read does to the order on the page. A tap on Read from glasses (asked) always shows the glasses' order.
+   A read the page makes by itself keeps an unsaved edit, unless the glasses now answer in another model. */
+BOOL TIOTileReadShowsGlasses(BOOL asked,BOOL edited,NSUInteger draftModel,NSUInteger model);
+/* The sentence under the buttons: the link's note, except that after a read which kept an unsaved edit it says so. */
+NSString *TIOTileReadNote(NSString *note,BOOL kept);

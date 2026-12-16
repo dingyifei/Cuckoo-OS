@@ -477,7 +477,7 @@ static void LostQuestions(void){
     assert(quietFrames.count==4&&cancelFrames.count==4&&lateFrames.count==4&&late.count==1);
     assert([lateLink consume:late[0]]&&lateLink.busy&&!lateLink.ready);
     [cancelled cancel];
-    Spin(4.6);
+    Spin(5.6);
 
     for(unsigned i=0;i<3;i++){
         unsigned version=i+1;
@@ -509,6 +509,15 @@ static void LostQuestions(void){
     TIOTileGlassesV2.destroy(lateState);TIOTileGlassesV3.destroy(quietState);
 }
 
+/* An unsaved edit on the page: a tap on Read from glasses replaces it, the page's own read keeps it and says so. */
+static void ReadsAndEdits(void){
+    NSString *loaded=TIOText(@"tmg4.tiles.loaded"),*kept=TIOText(@"tmg4.tiles.kept"),*saved=TIOText(@"tmg4.tiles.saved");
+    assert(![kept isEqual:loaded]&&![kept isEqual:@"tmg4.tiles.kept"]);
+    assert(TIOTileReadShowsGlasses(YES,YES,2,2)&&TIOTileReadShowsGlasses(YES,NO,2,2));
+    assert(!TIOTileReadShowsGlasses(NO,YES,2,2)&&TIOTileReadShowsGlasses(NO,NO,2,2)&&TIOTileReadShowsGlasses(NO,YES,2,3));
+    assert([TIOTileReadNote(loaded,YES) isEqual:kept]&&[TIOTileReadNote(loaded,NO) isEqual:loaded]);
+    assert([TIOTileReadNote(saved,YES) isEqual:saved]&&!TIOTileReadNote(nil,YES));   /* a later result keeps its own words */
+}
 int main(void){
     @autoreleasepool{
         LegacyV1();
@@ -522,6 +531,7 @@ int main(void){
         ProbeStopsOnGateOrPeerChange();
         DisplayOnlyRead();
         LostQuestions();
+        ReadsAndEdits();
         NSLog(@"PASS tile phone: reply results; client/op correlation; rank/hide/generation ACKs; unchanged and changed shifted-hide saves; peer reset, cancel, per-send gate/peer and number guard; display-only read, busy skip and stale reply; lost questions asked once more one at a time, silence leaves no version and no save, a lost SET is not repeated; legacy and versioned probes");
     }
     return 0;

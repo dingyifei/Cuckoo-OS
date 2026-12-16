@@ -423,6 +423,7 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
 @property(nonatomic) NSUInteger hidden;
 @property(nonatomic) NSUInteger draftModel; /* the model this draft was loaded from, 0 for the built-in order */
 @property(nonatomic) BOOL edited; /* the draft was changed on the page since the glasses' order was loaded into it */
+@property(nonatomic) BOOL kept; /* the latest read left an unsaved edit in place */
 @property(nonatomic) BOOL visible,readSucceeded; /* this editor is on screen and its latest read succeeded, respectively */
 @property(nonatomic,strong) TIOAppPresence *presence;
 #if TIO_UI_PREVIEW
@@ -432,7 +433,7 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
 @implementation TIOTileEditor
 - (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"tmg4.tiles.title");TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=62;self.tableView.editing=YES;self.tableView.allowsSelectionDuringEditing=YES;self.draft=[@[@0,@1,@2,@3,@4,@5]mutableCopy];
  /* A real background cancels the grant (TileLink). The draft remains visible if edited, but the controls wait for a
-  * successful read after foregrounding. An automatic or manual read replaces an edited draft only if the model changes. */
+  * successful read after foregrounding. Only a tap on Read from glasses, or another model, replaces an edited draft. */
  __weak typeof(self) weak=self;
  self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{weak.readSucceeded=NO;}
   back:^{typeof(self) s=weak;if(s.visible&&s.view.window)[s read];}];}
@@ -453,21 +454,21 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
  if(!self.edited)return NO;
  TIOConfirm(self,TIOText(@"menu.tiles.discard.title"),TIOText(@"menu.tiles.discard.message"),TIOText(@"menu.tiles.discard.action"),YES,leave);return YES;
 }
-- (void)loadDraft{self.draft=[self.link.tiles mutableCopy];self.hidden=self.link.hidden;self.draftModel=self.link.model;self.edited=NO;}
+- (void)loadDraft{self.draft=[self.link.tiles mutableCopy];self.hidden=self.link.hidden;self.draftModel=self.link.model;self.edited=self.kept=NO;}
 - (BOOL)hasReadTiles{return self.readSucceeded&&self.draftModel==self.link.model&&self.link.tiles.count==TIO_TILE_OURS;}
 - (BOOL)canChangeTiles{return self.visible&&[self hasReadTiles]&&!self.link.busy;}
-- (void)readWithCompletion:(void(^)(void))done{
+- (void)readAsked:(BOOL)asked completion:(void(^)(void))done{
  if(!self.visible||self.link.busy)return;
- self.readSucceeded=NO;__weak typeof(self) weak=self;
+ self.readSucceeded=self.kept=NO;__weak typeof(self) weak=self;
  [self.link query:^{
   typeof(self) s=weak;if(!s.visible)return;
   /* Retained tiles alone are not a successful read: only this QUERY can have given a fresh grant. */
   s.readSucceeded=s.link.ready&&s.link.model!=0&&s.link.tiles.count==TIO_TILE_OURS;
-  if(s.readSucceeded&&(!s.edited||s.draftModel!=s.link.model))[s loadDraft];
+  if(s.readSucceeded){if(TIOTileReadShowsGlasses(asked,s.edited,s.draftModel,s.link.model))[s loadDraft];else s.kept=YES;}
   [s.tableView reloadData];if(s.readSucceeded&&done)done();
  }];[self.tableView reloadData];
 }
-- (void)read{[self readWithCompletion:nil];}
+- (void)read{[self readAsked:NO completion:nil];}
 /* Save only after a successful editor read. Restore and save sends the built-in order on purpose, once confirmed. */
 - (void)save{if([self canChangeTiles])[self write];}
 - (void)applyRestore{
@@ -480,7 +481,7 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
  TIOConfirm(self,TIOText(@"menu.tiles.restore.title"),TIOText(@"menu.tiles.restore.message"),TIOText(@"menu.tiles.restore.action"),YES,^{
   typeof(self) s=weak;if(!s.visible||s.link.busy)return;
   if([s canChangeTiles]&&s.link.ready)[s applyRestore];
-  else [s readWithCompletion:^{[weak applyRestore];}];
+  else [s readAsked:NO completion:^{[weak applyRestore];}];
  });
 }
 - (void)write{
@@ -488,7 +489,7 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
  __weak typeof(self) weak=self;
  if(!self.link.ready){
   NSUInteger model=self.draftModel;
-  [self readWithCompletion:^{typeof(self) s=weak;if(s.draftModel==model&&s.link.ready)[s write];}];return;
+  [self readAsked:NO completion:^{typeof(self) s=weak;if(s.draftModel==model&&s.link.ready)[s write];}];return;
  }
  [self sendDraft];
 }
@@ -508,7 +509,7 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
  if(s==0)return [self tableView:t numberOfRowsInSection:0]?TIOText(@"tmg4.tiles.stock"):nil;
  return s==1?TIOText(@"tmg4.tiles.custom"):TIOText(@"tmg4.tiles.changes");
 }
-- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{(void)t;return s==1?TIOText(@"tmg4.tiles.instructions"):s==2?self.link.note:nil;}
+- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{(void)t;return s==1?TIOText(@"tmg4.tiles.instructions"):s==2?TIOTileReadNote(self.link.note,self.kept):nil;}
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p{
  (void)t;UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];TIOStyleResearchCell(c);c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
  if(p.section==0){NSArray<NSNumber *> *stock=[self stockPictures];c.textLabel.text=p.row<(NSInteger)stock.count?TileName(stock[p.row].unsignedIntegerValue):nil;c.detailTextLabel.text=TIOText(@"tmg4.tiles.fixed");c.selectionStyle=UITableViewCellSelectionStyleNone;}
@@ -545,7 +546,7 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
 - (void)tableView:(UITableView *)t moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to{(void)t;if(![self tableView:t canMoveRowAtIndexPath:from]||to.section!=1||from.row>=TIO_TILE_OURS||to.row>=TIO_TILE_OURS)return;NSNumber *tile=self.draft[from.row];[self.draft removeObjectAtIndex:from.row];[self.draft insertObject:tile atIndex:to.row];self.edited=YES;}
 /* The capsules are buttons, not list rows: no hairline between them. Hide the separator with a zero-length one, exactly as wide as the cell (an inset larger than the cell draws the line in the margin outside the card). */
 - (void)tableView:(UITableView *)t willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)p{(void)t;if(p.section==2)cell.separatorInset=UIEdgeInsetsMake(0,cell.bounds.size.width,0,0);}
-- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{[t deselectRowAtIndexPath:p animated:YES];if(p.section!=2)return;if(p.row==1)[self read];else if(p.row==0)[self save];else [self restore];}
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{[t deselectRowAtIndexPath:p animated:YES];if(p.section!=2)return;if(p.row==1)[self readAsked:YES completion:nil];else if(p.row==0)[self save];else [self restore];}
 @end
 UIViewController *TIOTileEditorController(void){TIOTileEditor *c=[[TIOTileEditor alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=TileLink();return c;}
 #if TIO_UI_PREVIEW

@@ -228,3 +228,5 @@ invalid:
  [self finishTile:TIOText(_op==TIO_TILE_SET?@"tmg4.tiles.saved":@"tmg4.tiles.loaded")];return YES;
 }
 @end
+BOOL TIOTileReadShowsGlasses(BOOL asked,BOOL edited,NSUInteger draftModel,NSUInteger model){return asked||!edited||draftModel!=model;}
+NSString *TIOTileReadNote(NSString *note,BOOL kept){return kept&&[note isEqual:TIOText(@"tmg4.tiles.loaded")]?TIOText(@"tmg4.tiles.kept"):note;}

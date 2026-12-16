@@ -1635,6 +1635,7 @@ static const TIOStringRow Rows[]={
     {"tmg4.tiles.fixed","Fixed position · always visible","固定位置 · 始终可见"},
     {"tmg4.tiles.instructions","Drag to reorder custom tiles. Switches control visibility; Camera stays visible. Save verifies a persistent copy on the glasses. Open the launcher first.","拖动可调整自定义入口顺序，开关控制显示，相机始终可见。保存会在眼镜上校验持久副本，请先打开主菜单。"},
     {"tmg4.tiles.invalid","Invalid tile configuration. Camera must remain visible.","入口设置无效，相机必须保持可见。"},
+    {"tmg4.tiles.kept","The glasses were read. Your unsaved order is still shown: Save to glasses sends it, Read from glasses replaces it.","已读取眼镜上的设置。此处仍显示您未保存的顺序：“保存到眼镜”会发送它，“读取眼镜设置”会替换它。"},
     {"tmg4.tiles.loaded","Saved configuration read. Drag custom tiles and choose which to show, then Save.","已读取保存的设置。拖动自定义入口并选择显示项，然后保存。"},
     {"tmg4.tiles.noAnswer","The glasses did not answer, so their saved tile order is not known and nothing was changed. Open the glasses menu and read again.","眼镜没有回答，无法得知已保存的入口顺序，也没有更改任何设置。请打开眼镜主菜单，再重新读取。"},
     {"tmg4.tiles.read","Read from glasses","读取眼镜设置"},
