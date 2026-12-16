@@ -146,9 +146,14 @@ def main():
     if tree_zip is None:raise SystemExit('give the ZIP '+where+' records ('+tree_label+') as an argument, or put it at its releases.json path')
     build=pp.load_build()
     stock1611=build.stock_zip_path('1.0.6.11');stock10512=build.stock_zip_path('1.0.5.12');stock1055=build.stock_zip_path('1.0.5.5')
-    # The one release, written out by hand: C39 on stock 1.0.6.11 for the 1.0.21 full host, with two packages: TMG26
+    # The two releases, written out by hand. C40 on stock 1.0.7.22 for the 1.0.37 full host, with one package, RayNeo's own
+    # ZIP (its rule and its pins have a test of their own, phone_release_line_test.py).
+    assert list(releases)==['c39','c40'],list(releases)
+    stock40=pp.package_spec(releases['c40']);stock40_zip=zip_of(stock40)
+    assert [(p['firmware'],p['kind'],p['stockBase'],p['hosts'],p['acceptCurrent'],p['zip']) for p in pp.packages(releases['c40'])]==[('STOCK-1.0.7.22','STOCK','1.0.7.22',['1037-full'],['1.0.6.11','1.0.7.22'],
+        {'input':'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip','bytes':10720077,'sha256':'2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b'})]
+    # C39 on stock 1.0.6.11 for the 1.0.21 full host, with two packages: TMG26
     # (the tree's own ZIP, the default) and stock 1.0.6.11 (the canonical stock ZIP, the same file build.py names).
-    assert list(releases)==['c39'],list(releases)
     release21=releases['c39'];c39=pp.package_spec(release21);stock21=pp.package_spec(release21,'STOCK-1.0.6.11');c21_zip=zip_of(c39)
     assert [p['label'] for p in release21['packages']]==['TMG26','STOCK-1.0.6.11'] and [p['kind'] for p in pp.packages(release21)]==['TMG','STOCK']
     assert (c39['firmware'],c39['stockBase'],release21['hosts'],c39['acceptCurrent'])==('TMG26','1.0.6.11',['1021-full'],['1.0.5.12','1.0.6.11'])
@@ -416,7 +421,7 @@ def main():
     # the default package's pins plus the policy at the top level, as before, and "packages" with both entries; there is
     # no firmware-pins.json.
     computed={'c39':[(pins,members,policy),(spins,smembers,spolicy)]}
-    out=pp.render(releases,computed);header=out['FirmwarePins.h']
+    out=pp.render({'c39':release21},computed);header=out['FirmwarePins.h']
     written=json.loads(out['firmware-pins-c39.json'])
     assert set(out)=={'FirmwarePins.h','firmware-pins-c39.json'} and {k:v for k,v in written.items() if k!='packages'}=={**pins,**policy}
     assert [e['name'] for e in written['packages']]==['TMG26','STOCK-1.0.6.11'] and [e['resource'] for e in written['packages']]==['TurboWeReadCandidate.zip','TurboStockFirmware.zip']
@@ -430,7 +435,7 @@ def main():
     # The hosts are releases.json's, in the header and in the JSON: flash authorization reads them (c40(4i)).
     assert '#define TIO_FW_HOSTS @[@"1021-full"]\n' in text and text.count('TIO_FW_HOSTS')==1 and written['hosts']==releases['c39']['hosts']==['1021-full']
     other_host=pp.release_pins('c39',{**c39,'hosts':['1037-full']},c21_zip,build,*T)[2]
-    assert other_host=={**policy,'hosts':['1037-full']} and b'#define TIO_FW_HOSTS @[@"1037-full"]\n' in pp.render(releases,{'c39':[(pins,members,other_host)]})['FirmwarePins.h']
+    assert other_host=={**policy,'hosts':['1037-full']} and b'#define TIO_FW_HOSTS @[@"1037-full"]\n' in pp.render({'c39':release21},{'c39':[(pins,members,other_host)]})['FirmwarePins.h']
     package_line=[line for line in text.splitlines() if line.startswith('#define TIO_FW_PACKAGES ')]
     assert len(package_line)==1 and package_line[0].count('@"memberPins":@{')==2 and package_line[0].index('@"name":@"TMG26"')<package_line[0].index('@"name":@"STOCK-1.0.6.11"')
     for entry_members in (members,smembers):
@@ -452,9 +457,10 @@ def main():
         tmp=Path(tmp);inputs=tmp/'inputs'
         target=inputs/c39['zip']['input'];target.parent.mkdir(parents=True);shutil.copyfile(c21_zip,target)
         stock_target=inputs/stock21['zip']['input'];stock_target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(stock21_zip,stock_target)
+        target40=inputs/stock40['zip']['input'];target40.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(stock40_zip,target40)
         out_dir=tmp/'out'
         # --resolve prints the first package's path, and --package names the other one.
-        for argv,want in ((['--resolve','c39'],target),(['--resolve','c39','--package','STOCK-1.0.6.11'],stock_target),(['--resolve','c39','--package','TMG26'],target)):
+        for argv,want in ((['--resolve','c39'],target),(['--resolve','c39','--package','STOCK-1.0.6.11'],stock_target),(['--resolve','c39','--package','TMG26'],target),(['--resolve','c40'],target40),(['--resolve','c40','--package','STOCK-1.0.7.22'],target40)):
             printed=io.StringIO()
             with contextlib.redirect_stdout(printed),contextlib.redirect_stderr(io.StringIO()):assert pp.main(['--inputs',str(inputs),*argv])==0,argv
             assert printed.getvalue()==str(want)+'\n',(argv,printed.getvalue())
@@ -462,6 +468,9 @@ def main():
             assert pp.main(['--inputs',str(inputs),'--write',str(out_dir)])==0
             assert pp.main(['--verify','c39','--zip',str(target),'--dir',str(out_dir)])==0
             assert pp.main(['--verify','c39','--package','STOCK-1.0.6.11','--zip',str(stock_target),'--dir',str(out_dir)])==0
+            assert pp.main(['--verify','c40','--zip',str(target40),'--dir',str(out_dir)])==0
+            for other in (target,stock_target):assert pp.main(['--verify','c40','--zip',str(other),'--dir',str(out_dir)])==1,other
+            for label in ('TMG26','STOCK-1.0.6.11'):assert pp.main(['--inputs',str(inputs),'--resolve','c40','--package',label])==1,label
             # Each ZIP only as its own package; an unknown label, or --package without --resolve/--verify, is refused.
             assert pp.main(['--verify','c39','--zip',str(stock_target),'--dir',str(out_dir)])==1
             assert pp.main(['--verify','c39','--package','STOCK-1.0.6.11','--zip',str(target),'--dir',str(out_dir)])==1
@@ -481,16 +490,22 @@ def main():
             (out_dir/'firmware-pins-c39.json').write_text(json.dumps(changed))
             assert pp.main(['--verify','c39','--zip',str(target),'--dir',str(out_dir)])==0
             assert pp.main(['--verify','c39','--package','STOCK-1.0.6.11','--zip',str(stock_target),'--dir',str(out_dir)])==1
-        assert sorted(p.name for p in out_dir.iterdir())==['FirmwarePins.h','firmware-pins-c39.json']
+        assert sorted(p.name for p in out_dir.iterdir())==['FirmwarePins.h','firmware-pins-c39.json','firmware-pins-c40.json']
     # --check: the committed files match; a changed byte or a stale release file (also the old firmware-pins.json) is caught.
     with tempfile.TemporaryDirectory(prefix='phone-pins-') as tmp:
         tmp=Path(tmp);inputs=tmp/'inputs'
         target=inputs/c39['zip']['input'];target.parent.mkdir(parents=True);shutil.copyfile(c21_zip,target)
         stock_target=inputs/stock21['zip']['input'];stock_target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(stock21_zip,stock_target)
+        target40=inputs/stock40['zip']['input'];target40.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(stock40_zip,target40)
         with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
             assert pp.main(['--inputs',str(inputs),'--check',str(ED)])==0
             work=tmp/'out';assert pp.main(['--inputs',str(inputs),'--write',str(work)])==0
-            for name in out:assert (work/name).read_bytes()==(ED/name).read_bytes(),name
+            assert sorted(p.name for p in work.iterdir())==['FirmwarePins.h','firmware-pins-c39.json','firmware-pins-c40.json']
+            for made in work.iterdir():assert made.read_bytes()==(ED/made.name).read_bytes(),made.name
+            # C39's own file and its block of the header are what C39 alone gives.
+            assert (ED/'firmware-pins-c39.json').read_bytes()==out['firmware-pins-c39.json']
+            alone=header.decode().split('#if defined(TIO_RELEASE_C39)\n',1)[1].split('#endif',1)[0];both=(ED/'FirmwarePins.h').read_text()
+            assert alone.startswith('#define TIO_FW_RELEASE @"c39"') and alone==both.split('#if defined(TIO_RELEASE_C39)\n',1)[1].split('#elif defined(TIO_RELEASE_C40)\n',1)[0]
             changed=bytearray((work/'FirmwarePins.h').read_bytes());changed[-3]^=1;(work/'FirmwarePins.h').write_bytes(changed)
             assert pp.main(['--inputs',str(inputs),'--check',str(work)])==1
             assert pp.main(['--inputs',str(inputs),'--write',str(work)])==0 and pp.main(['--inputs',str(inputs),'--check',str(work)])==0
