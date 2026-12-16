@@ -136,7 +136,7 @@ NSString *TIONavTurnText(NSInteger icon);
 // the link is known to be down, and the next try is 2 s after it is back.
 // Glasses that Cuckoo OS hasn't asked yet get nothing: a start, a lost session, the gate closing after one and -reconnect then leave the hub's question for the page.
 @property(nonatomic,readonly) NSUInteger reconnectAttempts;   // automatic attempts since the app last came to the front
-- (void)openAppleMapsAfterGlasses;   // after a live start: hand off to Apple Maps once the glasses session has had its try
+- (void)openAppleMapsAfterGlasses;   // after a live start: hand off to Apple Maps once the glasses accepted the start, or after 8 s without an answer; not when they refused it
 - (void)openAppleMaps;
 - (BOOL)reconnect;                   // NO when the glasses are busy; then nothing was done
 - (void)tick;

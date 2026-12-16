@@ -111,7 +111,7 @@ static FakeRoute *TripRoute(void){
 @property BOOL accept,active,failed,busy,abandoned,canStart,idle,confirm,gone,background,linkUp,unasked;   // gone: the failure was the glasses' NO_SESSION or STALE; background: the location background mode; unasked: the gate is closed on them
 @property NSArray<NSNumber *> *retryGaps;   // nil: no slow retry, so the quick attempts are seen alone
 @property NSMutableArray<NSNumber *> *starts;   // the clock at each glasses start
-@property NSUInteger stops;
+@property NSUInteger stops,opens;   // opens: hand-offs to Apple Maps
 @property NSMutableArray *answers;
 @end
 @implementation World
@@ -132,7 +132,7 @@ static FakeRoute *TripRoute(void){
     s.backgroundLocation=^BOOL{return w.background;};s.retryGaps=w.retryGaps;
     s.holdScreen=^(BOOL on){w.idle=on;};
     s.directions=^(MKDirectionsRequest *request,void(^done)(MKRoute *,NSError *)){[w.answers addObject:[done copy]];};
-    s.openMaps=^BOOL(NSArray *items,NSDictionary *options){return YES;};
+    s.openMaps=^BOOL(NSArray *items,NSDictionary *options){w.opens++;return YES;};
     s.locator=[FakeLocator new];
     return s;
 }
@@ -291,6 +291,9 @@ static void Unasked(void){
     Leave(w);GlassesFail(w);Run(s,w,0.1,nil);Return(w);assert(!s.glassesTried&&s.reconnectAttempts==1);
     Gate(w,NO);GiveFix(s);assert(s.glassesTried&&Says(6)&&[[s takePendingAlert] isEqual:question]);
     Gate(w,YES);GiveFix(s);assert(w.starts.count==7&&w.active&&!s.takePendingAlert);[s endTripWithReason:@"test"];
+    // Apple Maps is to open, the START is handed over, and the gate closes before the glasses answer: the question alone, not "Glasses didn't start".
+    w.confirm=NO;StartTrip(s,w,YES);[s openAppleMapsAfterGlasses];Run(s,w,1,nil);assert(w.starts.count==8&&w.active&&!w.opens);
+    Gate(w,NO);GlassesFail(w);Run(s,w,1,nil);assert(Says(8)&&!w.opens&&[[s takePendingAlert] isEqual:question]);[s endTripWithReason:@"test"];
     assert(s.delegate==page); // the service holds the page weakly: this keeps it to the end
 }
 
@@ -360,6 +363,21 @@ static void LinkDrop(void){
     Run(s,w,30,nil);SetLink(w,YES);Run(s,w,1.5,nil);GiveFix(s);assert(w.starts.count==5);Run(s,w,1,nil);GiveFix(s);assert(w.starts.count==6&&w.active);[s endTripWithReason:@"test"];
 }
 
+// Apple Maps after a start: only once the glasses have the trip, so a refusal is read here and not behind Apple Maps.
+static void HandOff(void){
+    World *w=[World new];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
+    w.confirm=NO;StartTrip(s,w,YES);[s openAppleMapsAfterGlasses];Run(s,w,1,nil);assert(w.starts.count==1&&!w.opens); // handed over, not answered
+    w.confirm=YES;Run(s,w,0.1,nil);assert(w.opens==1);Run(s,w,20,nil);assert(w.opens==1);[s endTripWithReason:@"test"];
+    // Refused on the phone (the music page): Turbo stays in front with its alert.
+    w.accept=NO;StartTrip(s,w,YES);[s openAppleMapsAfterGlasses];Run(s,w,20,nil);
+    assert(w.opens==1&&s.navigating&&[s.note isEqual:TIOText(@"nav.note.navigating")]&&[s.takePendingAlert.firstObject isEqual:TIOText(@"nav.alert.glasses.title")]);[s endTripWithReason:@"test"];
+    // Refused by the glasses' answer: the same, with an alert of its own.
+    w.accept=YES;w.confirm=NO;StartTrip(s,w,YES);[s openAppleMapsAfterGlasses];Run(s,w,1,nil);assert(w.active&&w.opens==1);
+    GlassesFail(w);Run(s,w,20,nil);assert(w.opens==1&&[s.note isEqual:TIOText(@"nav.note.lost")]&&[s.takePendingAlert.firstObject isEqual:TIOText(@"nav.alert.glasses.title")]);[s endTripWithReason:@"test"];
+    // No answer at all: Apple Maps opens after 8 s, as before.
+    StartTrip(s,w,YES);[s openAppleMapsAfterGlasses];Run(s,w,7.5,nil);assert(w.opens==1);Run(s,w,1,nil);assert(w.opens==2);[s endTripWithReason:@"test"];
+}
+
 static void Summary(void){
     NSString *language=TIOUILanguageOverride();
     World *w=[World new];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
@@ -423,7 +441,7 @@ int main(void){@autoreleasepool{
     Home=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([NSFileManager.defaultManager createDirectoryAtPath:Home withIntermediateDirectories:NO attributes:nil error:nil]);
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{@"TurboMapKitNearbyRoadsV3":@NO} forName:NSArgumentDomain]; // roads off, nothing written
     TIOSetUILanguageOverride(@"en");
-    BusyBound();Reconnect();Unasked();SlowRetry();LinkDrop();Summary();
+    BusyBound();Reconnect();Unasked();SlowRetry();LinkDrop();HandOff();Summary();
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
-    puts("PASS navigation reconnect: a failed file blocks a new session for 90 s and never two files are in flight; automatic attempts at 0, 3 and 8 s, at most three per return, none while inactive, blocked, busy, with no trip, once a session runs or after the glasses said the session is gone, and no window without a trip or after a trip ends; the slow retry after 15, 30 and then every 60 s with the phone locked or in front, waiting while a start would be refused, none after a gone session or a trip's end; after a link drop no try while it is down, 2 s after it is back, and not before the lost file is given up; glasses not asked yet bring the hub's question at a start, behind Reconnect and when the gate closes during a trip, and the route once they answered; the trip summary in English and Chinese, announced at once for events and at most once a second for numbers");
+    puts("PASS navigation reconnect: a failed file blocks a new session for 90 s and never two files are in flight; automatic attempts at 0, 3 and 8 s, at most three per return, none while inactive, blocked, busy, with no trip, once a session runs or after the glasses said the session is gone, and no window without a trip or after a trip ends; the slow retry after 15, 30 and then every 60 s with the phone locked or in front, waiting while a start would be refused, none after a gone session or a trip's end; after a link drop no try while it is down, 2 s after it is back, and not before the lost file is given up; glasses not asked yet bring the hub's question at a start, behind Reconnect and when the gate closes during a trip, and the route once they answered; Apple Maps opens once the glasses accepted the start or after 8 s, never on a refusal; the trip summary in English and Chinese, announced at once for events and at most once a second for numbers");
 }return 0;}

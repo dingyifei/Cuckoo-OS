@@ -409,7 +409,7 @@ static TIONavigationService *Shared;
         else if(self.autoAwaiting&&[s[@"active"] boolValue]&&([s[@"snapshots"] unsignedIntegerValue]||[s[@"inFlightAck"] boolValue])){self.autoAwaiting=NO;self.autoUntil=0;[self traceEvent:@"glasses-accepted"];}
         if(self.glassesStarted&&self.retries&&[s[@"snapshots"] unsignedIntegerValue])self.retries=0;}
     [self autoReconnect];[self slowRetry];
-    if(self.openMapsPending&&(self.glassesStarted||(self.glassesTried&&!self.glassesStarted)||now-self.openMapsAt>8)){self.openMapsPending=NO;[self openAppleMaps];}
+    if(self.openMapsPending)[self handOffWhenReady:now];
     if(self.navigating&&now-self.lastTrace>=2)[self traceEvent:@"tick"];
     [self.delegate navigationServiceTicked:self]; // the page's map-saving progress and its redraw
     [self publish];
@@ -461,6 +461,18 @@ static TIONavigationService *Shared;
 #pragma mark Apple Maps hand-off
 - (void)openAppleMapsAfterGlasses{
     self.openMapsPending=YES;self.openMapsAt=self.seams.clock();self.note=TIOText(@"nav.note.connectingMaps");[self changed];
+}
+// Handing the START to the file sender is not the glasses having it, and a refusal used to open Apple Maps at once, over
+// the message that said why the glasses stayed dark. So: open once the glasses answered OK, or after 8 s without an
+// answer; stay here when they refused.
+- (void)handOffWhenReady:(NSTimeInterval)now{
+    if(self.glassesTried&&!self.glassesStarted){
+        self.openMapsPending=NO;[self traceEvent:@"maps-held"];
+        if([self.note isEqual:TIOText(@"nav.note.connectingMaps")]){self.note=TIOText(@"nav.note.navigating");[self changed];}
+        else if(self.glassesEverStarted&&![self unasked])[self leaveAlert:TIOText(@"nav.alert.glasses.title") message:TIOText(@"nav.alert.glasses.message")]; // refused by the glasses' own answer; a refusal on the phone has left its alert already, and glasses not asked yet have the hub's question
+        return;}
+    NSDictionary *s=self.glassesStarted?self.seams.glassesStatus():nil;
+    if([s[@"snapshots"] unsignedIntegerValue]||[s[@"inFlightAck"] boolValue]||now-self.openMapsAt>8){self.openMapsPending=NO;[self openAppleMaps];}
 }
 - (void)openAppleMaps{
     if(!self.destination)return;NSString *mode=self.mode==ModeDrive?MKLaunchOptionsDirectionsModeDriving:self.mode==ModeCycle?MKLaunchOptionsDirectionsModeCycling:MKLaunchOptionsDirectionsModeWalking;
