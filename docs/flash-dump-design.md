@@ -66,7 +66,9 @@ Reading is not free of risk. A fault in a read can restart the glasses. Stock ma
 
 The phone reads region 0 and then region 6 before anything else. On the computer:
 
-    python3 -I tools/flash-dump/check_backup.py <copied folder> --zip <the firmware ZIP last flashed>
+    python3 -I tools/flash-dump/check_backup.py <copied folder> --zip <firmware ZIP>
+
+Which ZIP: on firmware for 1.0.6.11 the one flashed last. Stock 1.0.7.22 doesn't renew the backup, so glasses that moved to 1.0.7.22 normally still hold the package of the last 1.0.6.11 firmware that ran on them; give that ZIP first. The tool's README says why, and what the result is otherwise.
 
 The result is COMPLETE, INCOMPLETE, ABSENT or READ ERROR. See [the tool's README](../tools/flash-dump/README.md).
 

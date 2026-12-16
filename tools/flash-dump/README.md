@@ -25,6 +25,8 @@ Give the ZIP that was flashed last: the glasses keep the package of the last fin
 
 "Saw other firmware" is a mark that only the phone app from C39 on writes, and only after the glasses have told it another build than the copy's. A copy without the mark can still be older than the firmware on the glasses: compare the build and the times that the tool prints.
 
+**Which ZIP on Strix OS 1.0.7.22.** "Flashed last" is right for firmware on 1.0.6.11: it copies every update it has confirmed into the backup. Stock 1.0.7.22 makes no such copy. Glasses that moved to 1.0.7.22 normally still hold the package of the last 1.0.6.11 firmware that ran on them, for example the Cuckoo OS release they had before the move. Give that ZIP first, and the ZIP flashed last with a second `--zip`. With only the 1.0.7.22 ZIP the result is INCOMPLETE, and the output says "this is a whole backup of another package". That is expected there; it doesn't mean that the backup is damaged. Firmware for 1.0.7.22 that renews the backup itself says so in its release notes; once it has finished that, the ZIP flashed last is right again.
+
 Two rules for reading a result:
 
 - A COMPLETE or ABSENT from a version of this tool without the commit "dump(14)" counts only if the dump's manifest lists no lost page in region 6 (the backup area). Older versions could report an older state of the file system when an unreadable page hid the newer one. The glasses' own count decides: it is in each received file's name (`.u<lost>`, hexadecimal), and the phone copies it into the manifest, so the manifest of a copy made by the phone is good; a manifest that a test kit wrote itself is not.

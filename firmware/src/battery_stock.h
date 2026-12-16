@@ -1,8 +1,10 @@
 #ifndef TIO_BATTERY_STOCK_H
 #define TIO_BATTERY_STOCK_H
-/* Stock 1.0.6.11 functions the battery readout, the charge hold and the charge limit (battery-v1) call: the MAX17335
-   gauge driver's read path, the system tick and the charger type, nothing else. The hold also has one entry trampoline, on the driver's keep-alive
-   (trampolines.S hold_hook_keepalive); it never calls the keep-alive except through that trampoline's stock_keepalive.
+/* Stock functions the battery readout, the charge hold and the charge limit (battery-v1) call: the MAX17335 gauge
+   driver's read path, the system tick, the charger type and the displayed level, nothing else. On 1.0.6.11 and
+   1.0.7.22 they have the same instructions but for branch targets and literal words.
+   The hold also has one entry trampoline, on the driver's keep-alive (trampolines.S hold_hook_keepalive); it never calls
+   the keep-alive except through that trampoline's stock_keepalive.
    Each name is a link.ld symbol that entered the tree through the rebase table (REVIEWED_UNIVERSE_CHANGES addLinkld in
    tools/rebase_derive.py, addedCode in tests/rebase_independent_test.py). Static evidence only (decomp
    batt/READOUT-THREAD.md); nothing here was checked on a device.

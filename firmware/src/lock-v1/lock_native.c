@@ -243,7 +243,11 @@ static void sync_state(LockCtl *c,uint32_t now_ms){
   if(k<0){t->state=tlk_locked(t)?TLK_DARK:t->state;go_dark(c);c->locked=tlk_locked(t)?1:0;return;}   /* backstop: dark */
   /* k==0: the black cover is created but LVGL has not laid it out (so not drawn) yet. The panel stays as it is (dark
    * stays dark and gated) until a later sync finds it laid out: turning it on now would light the panel on the last
-   * frame stock drew under it (emulator runs LKF-F2b and LKF-B1: one dashboard frame, 45-90 ms, before the cover). */
+   * frame stock drew under it (emulator runs LKF-F2b and LKF-B1: one dashboard frame, 45-90 ms, before the cover).
+   * On 1.0.7.22 laid out does not mean drawn right after a start: stock switches drawing on only when its plug-in scan
+   * has ended, 0.3 to 0.7 s after the input loop starts (emulator logs; not measured on glasses). A press in that time
+   * can light the panel on the last picture before the PIN screen is drawn; the entry grace (TLK_ENTRY_GRACE_MS) drops
+   * the input of about that long. */
   if(k>0){
    bool was=c->dark;c->dark=0;
    TLVScene s;tlv_snapshot(&s,t,now_s(),now_ms);
