@@ -179,7 +179,7 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  if(!levels)[self endLevelsRead];
  if(self.busy){if(done)done();return;}
  NSString *peer=[_peerNow() copy];
- if(!_allowed()||!peer.length){_note=TIOText(@"battery.note.connect");_lastResult=TIOBatteryResultNotSent;if(done)done();return;}
+ if(!_allowed()||!peer.length){_note=self.closed;_lastResult=TIOBatteryResultNotSent;if(done)done();return;}
  if(self.unsupported){_note=TIOText(@"battery.note.unsupported");_lastResult=TIOBatteryResultNotSent;if(done)done();return;}
  if(![peer isEqual:_peer])_known=NO;_peer=peer;
  _pages=MIN((unsigned)TBA_PAGES,MAX(TIOBatteryPagesForCaps(self.caps),minimum));_holdOp=0;_steps=0;_step=0;_levelsRead=levels;
@@ -229,7 +229,7 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  uint8_t op=q.op;
  if(op==TBQ_OP_LIMIT){_limitTarget=q.target;_limitFlags=q.flags;}
  NSString *peer=[_peerNow() copy];
- if(!_allowed()||!peer.length){_note=TIOText(@"battery.note.connect");if(done)done();return;}
+ if(!_allowed()||!peer.length){_note=self.closed;if(done)done();return;}
  /* The one place a hold or limit record is encoded, and only one the glasses' own decoder accepts leaves the phone. */
  q.request=Request();TBQCommand verify;uint8_t raw[32],wire[74];
  NSString *failed=TIOText(op==TBQ_OP_LIMIT?@"battery.limit.failed":@"battery.hold.failed");
@@ -243,8 +243,11 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
   typeof(self) s=weak;if(s&&s->_epoch==epoch&&s.busy)[s noReply:failed probe:probe];
  });
 }
+/* Why nothing goes out: no glasses, or glasses are there but an update was started (the flash stage stays set until RayNeo
+   is opened again) or the app is not in front. */
+- (NSString *)closed{return TIOText(_peerNow().length&&!_allowed()?@"battery.note.notNow":@"battery.note.connect");}
 - (void)sendChip:(unsigned)chip page:(unsigned)page{
- if(!_allowed()||![_peer isEqual:_peerNow()]){[self finish:TIOText(@"battery.note.connect") result:TIOBatteryResultNotSent];return;}
+ if(!_allowed()||![_peer isEqual:_peerNow()]){[self finish:self.closed result:TIOBatteryResultNotSent];return;}
  /* The one place a TBQ: record is encoded, and only a record the glasses' own decoder accepts leaves the phone. */
  TBQCommand q={.request=Request(),.op=TBQ_OP_READ_PAGE,.chip=(uint8_t)chip,.page=(uint8_t)page},verify;uint8_t raw[32],wire[74];
  tbq_encode(raw,&q);if(!tbq_decode(raw,32,&verify)){[self finish:TIOText(@"battery.note.noReply") result:TIOBatteryResultNotSent];return;}

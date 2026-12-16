@@ -33,6 +33,9 @@ static TLKReply Answer(Glasses *g,NSData *wire,double now){
  return (TLKReply){.request=q.request,.client=q.client,.op=q.op,.result=(uint8_t)r,.flags=flags,.token=q.op==TLK_OP_QUERY&&r==TLK_R_OK?g->session.token:0,
   .fold_min=g->fold,.idle_min=g->idle,.wrong=g->wrong,.unacked=g->unacked,.delay_left=g->delay};
 }
+@interface TIOGlassesLockLink(Send)
+- (void)send:(TLKCommand)q done:(void(^)(void))done;
+@end
 @interface Fixture:NSObject
 @property(nonatomic,strong) TIOGlassesLockLink *link;
 @property(nonatomic,copy) NSString *peer;
@@ -140,6 +143,9 @@ static void Caps(void){@autoreleasepool{
  Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG9;
  assert(!f.link.supported);[f.link query:f.cb];[f.link unlock:f.cb];[f.link setPin:@"1234" done:f.cb];[f.link motionOn:f.cb];
  assert(f.done==4&&!f.wires.count&&f.link.lastResult==TIOLockResultNotSent&&[f.link.note isEqual:TIOText(@"lock.note.unsupported")]);
+ /* Glasses that only gave no answer are never said to lack the lock. */
+ {Fixture *m=[Fixture new];m.caps=0;m->g.mute=YES;[m.link query:nil];[m.link cancel];TLKCommand q={.op=TLK_OP_UNLOCK,.request=1,.client=1};[(id)m.link send:q done:m.cb];
+  assert(m.done==1&&m.wires.count==1&&[m.link.note isEqual:TIOText(@"lock.note.noReply")]);}
  f.caps=TD_CAPS_TMG13;f.peer=@"";assert(!f.link.supported); /* no connected glasses */
  f.peer=@"glasses-13";assert(f.link.supported);[f.link query:f.cb];assert(f.wires.count==1&&f.link.known);
  /* No memory (seen nil): the caps bit goes away (another firmware, a stale sample): the state stays readable, nothing more is sent. */

@@ -87,14 +87,14 @@ static NSString *ResultNote(unsigned op,unsigned result){
  _note=note;_lastOp=_op;_lastResult=result;_request=0;_epoch++;void(^done)(void)=_done;_done=nil;if(done)done();
 }
 - (void)refuse:(NSString *)note op:(unsigned)op done:(void(^)(void))done{_note=note;_lastOp=op;_lastResult=TIOLockResultNotSent;if(done)done();}
-/* No change goes to glasses that have not shown the lock: they said that they lack it, or they gave no answer. */
-- (NSString *)absent{return TIOText([_silent isEqual:_peerNow()]&&![_lacks isEqual:_peerNow()]?@"lock.note.noReply":@"lock.note.unsupported");}
+/* No change goes to glasses that have not shown the lock. Only glasses that answered without the lock bit are said to lack it. */
+- (NSString *)absent{return TIOText([_lacks isEqual:_peerNow()]?@"lock.note.unsupported":@"lock.note.noReply");}
 - (void)cancel{_token=0;if(self.busy)[self finish:TIOText(@"lock.note.canceled") result:TIOLockResultNoReply];}
 - (void)send:(TLKCommand)q done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  if(self.busy){if(done)done();return;}
  if(!_allowed()||!_peer.length||![_peer isEqual:_peerNow()]){_token=0;[self refuse:TIOText(self.updating&&self.connected?@"lock.note.updateStarted":@"lock.note.connect") op:q.op done:done];return;}
- if(!self.supported&&!(q.op==TLK_OP_QUERY&&self.probing)){_token=0;[self refuse:TIOText(@"lock.note.unsupported") op:q.op done:done];return;}
+ if(!self.supported&&!(q.op==TLK_OP_QUERY&&self.probing)){_token=0;[self refuse:self.absent op:q.op done:done];return;}
  /* The one place a TLK: record is encoded, and only a record the glasses' own decoder accepts leaves the phone. */
  uint8_t raw[32],wire[74];TLKCommand verify;tlk_encode(raw,&q);
  if(!tlk_decode(raw,32,&verify)){[self refuse:TIOText(@"lock.note.invalid") op:q.op done:done];return;}

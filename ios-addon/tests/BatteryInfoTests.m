@@ -172,7 +172,12 @@ static void Refusals(void){@autoreleasepool{
  /* No sample yet (0): tried anyway. */
  {Fixture *f=[Fixture new];f.caps=0;assert(!f.link.unsupported&&!f.link.supported);[f.link readAll:f.cb];assert(f.wires.count==8&&f.link.lastResult==TBA_R_OK);}
  /* Not allowed (flashing, app in background) or no glasses: nothing is sent. */
- {Fixture *f=[Fixture new];f.allowed=NO;[f.link readAll:f.cb];assert(f.done==1&&f.wires.count==0&&[f.link.note isEqual:TIOText(@"battery.note.connect")]);}
+ /* No glasses: connect them. Glasses there but an update started or the app not in front: that, never "connect". */
+ for(unsigned k=0;k<4;k++){Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f.peer=k&1?@"":f.peer;f.allowed=k<2;if(k==0)continue;
+  NSString *want=TIOText(k&1?@"battery.note.connect":@"battery.note.notNow");
+  [f.link readAll:f.cb];assert(f.done==1&&!f.wires.count&&[f.link.note isEqual:want]);[f.link limit:80 flags:0 done:f.cb];assert(f.done==2&&!f.wires.count&&[f.link.note isEqual:want]);}
+ assert(![TIOText(@"battery.note.notNow") isEqual:TIOText(@"battery.note.connect")]&&![TIOText(@"battery.note.notNow") isEqual:@"battery.note.notNow"]);
+ {Fixture *f=[Fixture new];f.allowed=NO;[f.link readAll:f.cb];assert(f.done==1&&f.wires.count==0&&[f.link.note isEqual:TIOText(@"battery.note.notNow")]);}
  {Fixture *f=[Fixture new];f.peer=@"";assert(!f.link.connected);[f.link readAll:f.cb];assert(f.wires.count==0);}
  /* The glasses refuse (OTA, not bonded): the readout ends at the first page, no value, never resent. */
  {Fixture *f=[Fixture new];f->g.blocked=YES;[f.link readAll:f.cb];
@@ -221,7 +226,7 @@ static void Hold(void){@autoreleasepool{
  /* TMG18 glasses, no glasses, not allowed: nothing is sent. */
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG18;[f.link hold:20 done:f.cb];assert(f.done==1&&!f.wires.count&&[f.link.note isEqual:TIOText(@"battery.hold.unsupported")]);}
  {Fixture *f=[Fixture new];f.peer=@"";[f.link hold:20 done:f.cb];assert(f.done==1&&!f.wires.count);}
- {Fixture *f=[Fixture new];f.allowed=NO;[f.link releaseHold:f.cb];assert(f.done==1&&!f.wires.count&&[f.link.note isEqual:TIOText(@"battery.note.connect")]);}
+ {Fixture *f=[Fixture new];f.allowed=NO;[f.link releaseHold:f.cb];assert(f.done==1&&!f.wires.count&&[f.link.note isEqual:TIOText(@"battery.note.notNow")]);}
  /* A duration the glasses would refuse never leaves the phone. */
  {Fixture *f=[Fixture new];[f.link hold:1201 done:f.cb];assert(f.done==1&&!f.wires.count&&[f.link.note isEqual:TIOText(@"battery.hold.failed")]);
   [f.link hold:0 done:f.cb];assert(f.done==2&&!f.wires.count);}
@@ -302,7 +307,7 @@ static void Limit(void){@autoreleasepool{
  /* TMG19 glasses, no glasses, not allowed, a target the glasses would refuse: nothing is sent. */
  {Fixture *f=[Fixture new];[f.link limit:80 flags:0 done:f.cb];assert(f.done==1&&!f.wires.count&&[f.link.note isEqual:TIOText(@"battery.limit.unsupported")]);}
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f.peer=@"";[f.link limit:80 flags:0 done:f.cb];assert(f.done==1&&!f.wires.count);}
- {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f.allowed=NO;[f.link limit:80 flags:0 done:f.cb];assert(f.done==1&&!f.wires.count&&[f.link.note isEqual:TIOText(@"battery.note.connect")]);}
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f.allowed=NO;[f.link limit:80 flags:0 done:f.cb];assert(f.done==1&&!f.wires.count&&[f.link.note isEqual:TIOText(@"battery.note.notNow")]);}
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link limit:82 flags:0 done:f.cb];assert(f.done==1&&!f.wires.count);
   [f.link limit:80 flags:TBL_F_FULL_SET|TBL_F_FULL_CLEAR done:f.cb];assert(f.done==2&&!f.wires.count);
   [f.link limit:80 flags:TBL_F_QUERY done:f.cb];assert(f.done==3&&!f.wires.count);}   /* a QUERY carries no target */
@@ -501,7 +506,7 @@ static void Presence(void){@autoreleasepool{
  Life(f,c,1,@"UIApplicationWillResignActiveNotification");assert(f.link.busy);
  Life(f,c,2,@"UIApplicationDidEnterBackgroundNotification");assert(link.away&&page.away&&!f.link.busy&&f.done==3&&f.link.lastResult==TIOBatteryResultNoReply);
  f->g.mute=NO;Late(f);assert(!f.link.busy&&f.wires.count==25);
- [f.link readAll:f.cb];assert(f.done==4&&f.wires.count==25&&[f.link.note isEqual:TIOText(@"battery.note.connect")]);
+ [f.link readAll:f.cb];assert(f.done==4&&f.wires.count==25&&[f.link.note isEqual:TIOText(@"battery.note.notNow")]);
  /* Active again after the background: the page reads again by itself, once. */
  Life(f,c,1,@"UIApplicationWillEnterForegroundNotification");assert(!back&&f.wires.count==25);
  Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&!page.away&&f.done==5&&f.wires.count==37&&f.link.lastResult==TBA_R_OK&&f.link.known);

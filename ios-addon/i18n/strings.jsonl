@@ -106,6 +106,7 @@
 {"key":"battery.note.canceled","en":"Reading stopped.","zh":"已停止读取。"}
 {"key":"battery.note.connect","en":"Connect the glasses to read their batteries.","zh":"请连接眼镜后再读取电池。"}
 {"key":"battery.note.noReply","en":"The glasses did not answer. Pull down to read again.","zh":"眼镜没有回应。下拉可重新读取。"}
+{"key":"battery.note.notNow","en":"The batteries can't be reached now: a glasses update was started, or RayNeo was not in front. After an update, close RayNeo and open it again.","zh":"暂时无法访问电池：已开始更新眼镜，或 RayNeo 不在前台。更新完成后，请关闭 RayNeo 并重新打开。"}
 {"key":"battery.note.readAt","en":"Read at %@","zh":"读取时间 %@"}
 {"key":"battery.note.readAtPull","en":"Read at %@. Pull down to read again.","zh":"读取时间 %@。下拉可重新读取。"}
 {"key":"battery.note.reading","en":"Reading the batteries…","zh":"正在读取电池…"}
@@ -1149,7 +1150,7 @@
 {"key":"tmg4.runtime.pendingMenu","en":"Waiting for the menu","zh":"等待菜单应用"}
 {"key":"tmg4.runtime.refresh","en":"Refresh status","zh":"刷新状态"}
 {"key":"tmg4.runtime.saved","en":"Saved on glasses","zh":"已保存在眼镜上"}
-{"key":"tmg4.runtime.state.blocked","en":"Glasses are not ready for this query","zh":"眼镜当前不允许此查询"}
+{"key":"tmg4.runtime.state.blocked","en":"The glasses can't answer now. Unfold and unlock them, close the app on the lens, then try again.","zh":"眼镜暂时无法回应。请展开并解锁眼镜，关闭镜片上的应用，然后重试。"}
 {"key":"tmg4.runtime.state.busy","en":"Another measurement is active","zh":"其他测量正在进行"}
 {"key":"tmg4.runtime.state.canceled","en":"Measurement canceled","zh":"测量已取消"}
 {"key":"tmg4.runtime.state.canceling","en":"Canceling measurement…","zh":"正在取消测量…"}
