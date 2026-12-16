@@ -22,13 +22,14 @@ bool tn_no_gps(const char *turn){return turn&&!strcmp(turn,TN_NO_GPS);}
 static bool valid(const TNScene *s){
  if(!s||s->icon>=TN_ICON_COUNT||s->mode>TN_ALWAYS||s->point_count>TN_POINTS_MAX||s->heading>=360||
  s->position.x>1023||s->position.y>1023||s->distance_m>1000000||s->remaining_m>10000000||s->remaining_s>604800)return false;
+ if(s->nearby>1||(s->nearby&&(s->remaining_m>1||s->remaining_s>=2*TN_NEARBY_LOST)))return false;
  size_t a=bounded(s->road,TN_ROAD_MAX),b=bounded(s->turn,TN_TURN_MAX);
  if(a>TN_ROAD_MAX||b>TN_TURN_MAX||!text_ok((const uint8_t *)s->road,a)||!text_ok((const uint8_t *)s->turn,b))return false;
  for(unsigned i=0;i<s->point_count;i++)if(s->points[i].x>1023||s->points[i].y>1023)return false;return true;
 }
 static bool decode_scene(TNScene *s,const uint8_t *p,size_t n){
- if(n<24||p[3]||p[1]>TN_POINTS_MAX||p[22]>TN_ROAD_MAX||p[23]>TN_TURN_MAX||n!=24u+p[22]+p[23]+4u*p[1])return false;
- memset(s,0,sizeof *s);s->icon=p[0];s->point_count=p[1];s->mode=p[2];s->distance_m=u32(p+4);s->remaining_m=u32(p+8);s->remaining_s=u32(p+12);
+ if(n<24||p[3]>1||p[1]>TN_POINTS_MAX||p[22]>TN_ROAD_MAX||p[23]>TN_TURN_MAX||n!=24u+p[22]+p[23]+4u*p[1])return false;
+ memset(s,0,sizeof *s);s->icon=p[0];s->point_count=p[1];s->mode=p[2];s->nearby=p[3];s->distance_m=u32(p+4);s->remaining_m=u32(p+8);s->remaining_s=u32(p+12);
  s->heading=u16(p+16);s->position=(TNPoint){u16(p+18),u16(p+20)};
  if(!text_ok(p+24,p[22])||!text_ok(p+24+p[22],p[23]))return false;
  memcpy(s->road,p+24,p[22]);memcpy(s->turn,p+24+p[22],p[23]);p+=24+p[22]+p[23];
@@ -46,7 +47,7 @@ size_t tn_encode(uint8_t *p,size_t cap,enum TNOp op,uint32_t sid,uint32_t seq,co
  if(op==TN_MODE){if(!s||s->mode>TN_ALWAYS)return 0;n++;}if(n>cap||n>TN_PACKET_MAX)return 0;
  memset(p,0,n);memcpy(p,"TNV1",4);p[4]=1;p[5]=(uint8_t)op;p32(p+8,sid);p32(p+12,seq);p32(p+16,(uint32_t)n-32);
  if(op==TN_MODE)p[32]=s->mode;
- if(op==TN_START||op==TN_UPDATE){uint8_t *q=p+32;q[0]=s->icon;q[1]=s->point_count;q[2]=s->mode;
+ if(op==TN_START||op==TN_UPDATE){uint8_t *q=p+32;q[0]=s->icon;q[1]=s->point_count;q[2]=s->mode;q[3]=s->nearby;
  p32(q+4,s->distance_m);p32(q+8,s->remaining_m);p32(q+12,s->remaining_s);p16(q+16,s->heading);p16(q+18,s->position.x);p16(q+20,s->position.y);q[22]=(uint8_t)a;q[23]=(uint8_t)b;
  memcpy(q+24,s->road,a);memcpy(q+24+a,s->turn,b);q+=24+a+b;
  for(unsigned i=0;i<s->point_count;i++){p16(q+4*i,s->points[i].x);p16(q+4*i+2,s->points[i].y);}}

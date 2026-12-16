@@ -28,6 +28,7 @@ typedef struct {
  char passing[192];uint8_t passing_breaks[24];
  TNRScene scenes[2];TNRPose from,target;
  uint32_t pose_at,last_draw,blend_ms,motion_ms;unsigned bank;bool valid,located,dirty,was_stale,pending,smooth;
+ bool ring;   /* the way ahead is not known: a ring in place of the arrow; set by the page, never by a map message */
 } TNRState;
 bool tnr_body_valid(unsigned op,const uint8_t *,size_t);
 bool tnr_receive(TNRState *,unsigned op,const uint8_t *,size_t,uint32_t now);

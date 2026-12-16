@@ -22,9 +22,16 @@ typedef struct {
  uint32_t distance_m,remaining_m,remaining_s;
  uint16_t heading;TNPoint position;
  uint8_t icon,point_count,mode;
+ uint8_t nearby; /* 1: no route, the page says where the wearer is (below); older glasses answer such a scene with TN_BAD_PACKET */
  char road[TN_ROAD_MAX+1],turn[TN_TURN_MAX+1];
  TNPoint points[TN_POINTS_MAX];
 } TNScene;
+/* A scene with nearby 1. distance_m: to the next intersection, 0 for no number. turn: the street met there, or, with neither a number nor a sign, one
+ * line for the whole width. road: the middle line, finished by the phone. remaining_s: the ways on at the intersection in bits 0 to 15 (bit 0 straight
+ * ahead, then clockwise every 22.5 degrees; 0 no sign), and TN_NEARBY_LOST while the way the wearer goes is not known: the map then has a ring in
+ * place of the arrow. remaining_m: 1 in a START that answers the glasses' request (a reply with session and sequence 0), else 0. */
+#define TN_NEARBY_LOST 0x10000u
+#define TN_NEARBY_MS 120000u   /* the page closes this long after it opened or was last pressed */
 typedef struct {
  void *ctx;
  bool (*available)(void *); /* native business/OTA/recording/assistant conflict gate */
