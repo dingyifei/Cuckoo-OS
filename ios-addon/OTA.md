@@ -10,7 +10,7 @@ C39 carries two firmware packages. You pick one in the wizard: TMG26, or stock S
 
 | Package | ZIP | SHA-256 |
 |---|---|---|
-| TMG26 (selected at every launch) | `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip` | `572ed6d33360b0113e39a9ff7198d8c737199e346735697d37613ecdbba55fff` |
+| TMG26 (selected at every launch) | `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip` | `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` |
 | Stock 1.0.6.11 | `Strix-OS-1.0.6.11-members-canonical.zip` | in [RELEASE.md](RELEASE.md#earlier-release-c37--tmg24) |
 
 The name of TMG26's ZIP keeps `CANDIDATE-NOT-APPROVED` even once the release is approved. The SHA-256 and the release line below decide, not the name.
@@ -126,7 +126,7 @@ This cannot flash the wrong package. Authorization needs all 17 pinned files, `O
 
 1. Relaunch the RayNeo app if you have not done it yet (step 14 above).
 2. RayNeo › Glasses › Software version shows Strix OS 1.0.6.11. If it shows another version, stop and tell the developer.
-3. After TMG26: Cuckoo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG26 build identity given in [RELEASE.md](RELEASE.md#current-release-c39--tmg26) (it starts with `c01c0490`). After stock, the Cuckoo OS glasses features are gone.
+3. After TMG26: Cuckoo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG26 build identity given in [RELEASE.md](RELEASE.md#current-release-c39--tmg26) (it starts with `c6f61124`). After stock, the Cuckoo OS glasses features are gone.
 4. After TMG26: the same page must have no Bluetooth line. If it says "Running on the spare Bluetooth file", do not flash again. Stop and tell the developer.
 5. If the lock was on before the flash, the glasses start locked. Unlock with the PIN or from Cuckoo › Glasses › Glasses lock.
 6. Wait about 30 s after the glasses start. The dashboard then shows the board. Play a song in any app on the iPhone and open Music on the glasses: the song shows, and a press on the knob pauses it. Right after the glasses connect it can take longer.

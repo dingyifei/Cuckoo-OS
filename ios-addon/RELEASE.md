@@ -41,10 +41,10 @@ C39 is C38 with:
 | | |
 |---|---|
 | Phone build | C39: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`) |
-| Packages | TMG26 ZIP `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip` (the pinned name keeps `CANDIDATE-NOT-APPROVED` even once the release is approved; the SHA-256 and the release line at the top decide), 10,333,545 bytes, SHA-256 `572ed6d33360b0113e39a9ff7198d8c737199e346735697d37613ecdbba55fff` (selected at every launch), and stock 1.0.6.11, the same file as in the previous release |
-| TMG26 `nuttx_ap.bin` | 9,467,464 bytes, SHA-256 `fbb70aa4161fc5efefb866e6eb9b8764a600f5d8b6038fd80b3b814dc0254065`; 646,912 bytes more than TMG25's, 632,384 of them the spare Bluetooth file; 132,536 below the 9,600,000-byte limit; module 1,500,220 bytes |
+| Packages | TMG26 ZIP `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip` (the pinned name keeps `CANDIDATE-NOT-APPROVED` even once the release is approved; the SHA-256 and the release line at the top decide), 10,333,562 bytes, SHA-256 `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` (selected at every launch), and stock 1.0.6.11, the same file as in the previous release |
+| TMG26 `nuttx_ap.bin` | 9,467,464 bytes, SHA-256 `676a1eacb80c54e32bd0616c173262c56b3d09ab5f3a4299a379bc20e7b86be3`; 646,912 bytes more than TMG25's, 632,384 of them the spare Bluetooth file; 132,536 below the 9,600,000-byte limit; module 1,500,220 bytes |
 | TMG26 `nuttx_bth.bin` | SHA-256 `8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd`, unchanged from TMG25 |
-| TMG26 build identity (status `build`) | `c01c049010a05656de13d9fe8dcd32e4c1bab87c290ea7511362f34cef0a3f51` |
+| TMG26 build identity (status `build`) | `c6f61124b80285e849aaeeccc5d165d9790193a4c1fdc76b036d053bef6af7bb` |
 | Toolchain | LLVM/LLD 23.1.6 |
 | C39 IPA, wire log (`--host 1021-full --wire-log`) | [FILL: file name, bytes, SHA-256, label; source: `turbo-package.sh` report of the C39 package] |
 | Build commit | [FILL: commit of the IPA and of the release gate; source: `turbo-package.sh` report and `turbo-gate.sh --release`] |

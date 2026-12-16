@@ -54,7 +54,7 @@ Always use the phone build and the firmware as a pair. **Install C39 first, then
 |---|---|
 | Phone build | C39: RayNeo AI 1.0.21 (1), full build |
 | Firmware | TMG26: TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash and the recovery backup's status, on stock Strix OS 1.0.6.11 |
-| TMG26 ZIP SHA-256 | `572ed6d33360b0113e39a9ff7198d8c737199e346735697d37613ecdbba55fff` |
+| TMG26 ZIP SHA-256 | `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` |
 
 Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C38 + TMG25, is the way back.
 

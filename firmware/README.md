@@ -15,7 +15,7 @@ TMG26 is TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' fla
 | | |
 | --- | --- |
 | Phone build | C39 (release `c39` in `ios-addon/releases.json`) |
-| ZIP SHA-256 | `572ed6d33360b0113e39a9ff7198d8c737199e346735697d37613ecdbba55fff` (10,333,545 bytes) |
+| ZIP SHA-256 | `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` (10,333,562 bytes) |
 | `nuttx_ap.bin` | 9,467,464 bytes, 646,912 more than TMG25; 132,536 below the 9,600,000-byte limit; module 1,500,220 bytes |
 | Pinned copy | `$TURBO_INPUTS/tmg26/` |
 
@@ -234,7 +234,7 @@ For the owner, with C39. Items 1 to 6 with the C39 wire log recording (Cuckoo â€
 
 1. **C39 first, with TMG25 still on the glasses.** Glasses runtime and Flash copy open without an error, and Music works. Flash copy says "Needs newer firmware" and Recovery backup says "Cannot tell".
 2. **Flash TMG26 from C39.** After the flash, follow [rule 2](../ios-addon/OTA.md#rule-2-after-every-flash) of the flash guide. To restart the glasses, only [rule 1](../ios-addon/OTA.md#rule-1-restarting-the-glasses-with-the-knob).
-3. **The right build.** Glasses runtime shows the build identity that starts with `c01c0490`, and no Bluetooth line. If it says "Running on the spare Bluetooth file", stop and tell the developer.
+3. **The right build.** Glasses runtime shows the build identity that starts with `c6f61124`, and no Bluetooth line. If it says "Running on the spare Bluetooth file", stop and tell the developer.
 4. **The backup, first look.** Leave the glasses connected for more than 5 minutes, then refresh. Recovery backup says "Backup looks complete". If not, write down the verdict and the reason.
 5. **What TMG25 did still works:** the board, music with the keys and the phone's buttons, a notification card, the lock, the charge limit and Do Not Disturb.
 6. **A day of use:** no restart, no pairing prompt, no lost notification.
