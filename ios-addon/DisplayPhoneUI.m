@@ -9,6 +9,8 @@
 #import "GlassesLockUI.h"
 #import "FlashDump.h"
 #import "FlashDumpUI.h"
+#import "GlassesShell.h"
+#import "GlassesShellUI.h"
 #import "InstallerCheck.h"
 #import "BatteryInfoUI.h"
 #import "LanguageFlag.h"
@@ -68,11 +70,11 @@ static BOOL OwnMessage(NSDictionary *event){
  if(![event isKindOfClass:NSDictionary.class]||![event[@"eventType"] isEqual:@"messageReceived"])return NO;
  NSDictionary *m=event[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"] isEqual:@15]||![m[@"payload"] isKindOfClass:NSData.class])return NO;
  NSData *data=m[@"payload"];TDPReply r;
- return TIOLanguageFlagIsReply(event)||TIOMenuLayoutIsReply(event)||TIOGlassesLockIsReply(event)||TIOBatteryIsReply(event)||TIOFlashDumpIsReply(event)||TFDecodeReply(event)||TDPhoneReply(event)||TMMusicReply(event,NULL)||TIOMediaIsMessage(event)||TNVDecodeReply(event,NULL)||tdp_carrier_decode(15,data.bytes,data.length,&r);
+ return TIOLanguageFlagIsReply(event)||TIOMenuLayoutIsReply(event)||TIOGlassesLockIsReply(event)||TIOBatteryIsReply(event)||TIOFlashDumpIsReply(event)||TIOGlassesShellIsReply(event)||TFDecodeReply(event)||TDPhoneReply(event)||TMMusicReply(event,NULL)||TIOMediaIsMessage(event)||TNVDecodeReply(event,NULL)||tdp_carrier_decode(15,data.bytes,data.length,&r);
 }
 // With every reader on, a message of ours that none of them takes goes on to the stock app, as it always did on 1.0.21.
 static BOOL AllReadersOn(void){
- const TIOFeature readers[]={TIOFeature_glassesLanguage,TIOFeature_menu,TIOFeature_lock,TIOFeature_battery,TIOFeature_flashCopy,TIOFeature_focus,TIOFeature_music,TIOFeature_navigation,TIOFeature_display};
+ const TIOFeature readers[]={TIOFeature_glassesLanguage,TIOFeature_menu,TIOFeature_lock,TIOFeature_battery,TIOFeature_flashCopy,TIOFeature_glassesShell,TIOFeature_focus,TIOFeature_music,TIOFeature_navigation,TIOFeature_display};
  for(unsigned i=0;i<sizeof readers/sizeof readers[0];i++)if(!TIOFeatureOn(readers[i]))return NO;
  return YES;
 }
@@ -97,6 +99,7 @@ BOOL TDPPhoneConsumeEvent(NSDictionary *e){
  if((TIOFeatureOn(TIOFeature_lock)||TIOFeatureOn(TIOFeature_stayUnlocked))&&TIOGlassesLockConsume(e))return YES;
  if((TIOFeatureOn(TIOFeature_battery)||TIOFeatureOn(TIOFeature_chargeLimit))&&TIOBatteryConsume(e))return YES;
  if(TIOFeatureOn(TIOFeature_flashCopy)?TIOFlashDumpConsume(e):TIOInstallerCheckConsume(e))return YES;   // the installer reading takes its own answers also without the copy page
+ if(TIOFeatureOn(TIOFeature_glassesShell)&&TIOGlassesShellConsume(e))return YES;
  if(TDDiagnosticsConsume(e))return YES;
  if(TIOFeatureOn(TIOFeature_focus)&&TFFocusConsume(e))return YES;
  if(music&&TIOMediaConsume(e))return YES;

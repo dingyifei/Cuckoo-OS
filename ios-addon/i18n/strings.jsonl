@@ -445,6 +445,81 @@
 {"key":"lock.worn.offAfterDrops","en":"Turned off: the glasses lost the connection twice right after head motion was switched on.","zh":"已关闭：开启头部动作后，眼镜连续两次断开连接。"}
 {"key":"lock.wrong.many","en":"%u wrong tries since last unlock","zh":"上次解锁后输错 %u 次"}
 {"key":"lock.wrong.one","en":"1 wrong try since last unlock","zh":"上次解锁后输错 1 次"}
+{"key":"shell.cmd.brstate","en":"Recovery backup refresh: counter, records and state","zh":"恢复备份刷新：计数、记录和状态"}
+{"key":"shell.cmd.cat","en":"Contents of one file, up to 64 KB","zh":"单个文件的内容，最多 64 KB"}
+{"key":"shell.cmd.df","en":"Free space of the three storage areas","zh":"三个存储区的剩余空间"}
+{"key":"shell.cmd.free","en":"Memory in use","zh":"内存占用"}
+{"key":"shell.cmd.log","en":"The end of the glasses' log, up to 16 KB","zh":"眼镜日志的末尾，最多 16 KB"}
+{"key":"shell.cmd.ls","en":"Files in a folder","zh":"文件夹中的文件"}
+{"key":"shell.cmd.peek32","en":"The chip's ID word","zh":"芯片 ID 字"}
+{"key":"shell.cmd.ps","en":"Tasks and their state","zh":"任务及其状态"}
+{"key":"shell.cmd.stat","en":"Type, size and mode of one path","zh":"单个路径的类型、大小和权限"}
+{"key":"shell.cmd.uptime","en":"Time since the start, and the clock","zh":"启动以来的时间和时钟"}
+{"key":"shell.cmd.version","en":"Build, stock version and release","zh":"构建、原厂版本和发布名称"}
+{"key":"shell.commands","en":"Commands","zh":"命令"}
+{"key":"shell.commands.footer","en":"ls and stat read below /mnt/nand_data, /mnt/nand_ota, /data, /etc, /proc and /tmp. cat reads files below /mnt/nand_ota, /mnt/nand_data/ota, /etc, /proc and /tmp, and the backup refresh's files. Never the recordings, the PIN lock's record or /dev.","zh":"ls 和 stat 可读取 /mnt/nand_data、/mnt/nand_ota、/data、/etc、/proc 和 /tmp 之下的内容。cat 可读取 /mnt/nand_ota、/mnt/nand_data/ota、/etc、/proc 和 /tmp 之下的文件，以及备份刷新的文件。从不读取录音、PIN 锁的记录或 /dev。"}
+{"key":"shell.confirm.action","en":"Turn on","zh":"开启"}
+{"key":"shell.confirm.message","en":"Each command you tap asks the glasses for facts, and its output can hold file names, file contents and the glasses' log. Nothing is sent until you tap a command.","zh":"你点按的每个命令都会向眼镜读取信息，输出可能包含文件名、文件内容和眼镜日志。在你点按命令之前不会发送任何内容。"}
+{"key":"shell.confirm.title","en":"Turn on read-only commands?","zh":"开启只读命令？"}
+{"key":"shell.detail.cut","en":"%@ · %lu bytes, cut at the command's limit","zh":"%@ · %lu 字节，已在该命令的上限处截断"}
+{"key":"shell.detail.done","en":"%@ · %lu bytes","zh":"%@ · %lu 字节"}
+{"key":"shell.info","en":"What it is\nEleven fixed commands that read facts from the glasses: their versions, memory, storage, files, tasks, log and recovery backup refresh. There is no free text: each command is a row.\n\nWhat it changes\nNothing on the glasses. The firmware part can only read, and only from a fixed list of folders and one fixed address.\n\nWhen it does not run\nWhile the glasses are away, during a firmware update or install, while the flash copy runs and while the glasses refresh their recovery backup. The glasses also refuse in the first 5 minutes after a start, while they are locked, and to phones that are not bonded and connected.\n\nWhat it leaves out\nThe recordings folder, the PIN lock's record and every device file.\n\nPrivacy\nOutput stays on this page and goes when you leave it. Save keeps one file on this phone, in this app's private folder. Nothing is uploaded or shared from here. Commands and output are not kept by the wire log.","zh":"这是什么\n十一个固定命令，用于从眼镜读取信息：版本、内存、存储、文件、任务、日志和恢复备份刷新。没有自由输入：每个命令是一行。\n\n会改变什么\n不会改变眼镜上的任何内容。固件部分只能读取，而且只能读取固定的文件夹列表和一个固定地址。\n\n何时不会运行\n眼镜未连接时、固件更新或安装期间、复制闪存期间，以及眼镜刷新恢复备份期间。眼镜启动后的 5 分钟内、锁定时，以及对未绑定或未连接的手机，眼镜也会拒绝。\n\n不包含什么\n录音文件夹、PIN 锁的记录和所有设备文件。\n\n隐私\n输出只留在本页，离开本页即清除。“保存”会在这台手机上本应用的私有文件夹中保留一个文件。不会上传或分享任何内容。通信记录不会保留命令和输出。"}
+{"key":"shell.log.message","en":"Bytes from the end of the log, up to 16384. Empty: 4096.","zh":"从日志末尾读取的字节数，最多 16384。留空：4096。"}
+{"key":"shell.output","en":"Output","zh":"输出"}
+{"key":"shell.output.empty","en":"No output.","zh":"没有输出。"}
+{"key":"shell.output.footer","en":"Kept only while this page is open. Save keeps one file on this phone; nothing is shared from here.","zh":"仅在本页打开时保留。“保存”会在这台手机上保留一个文件；此处不会分享任何内容。"}
+{"key":"shell.path.cat","en":"A file below /mnt/nand_ota, /mnt/nand_data/ota, /etc, /proc or /tmp, or a backup refresh file (/mnt/nand_data/turbo_br…).","zh":"/mnt/nand_ota、/mnt/nand_data/ota、/etc、/proc 或 /tmp 之下的文件，或备份刷新的文件（/mnt/nand_data/turbo_br…）。"}
+{"key":"shell.path.message","en":"A path below /mnt/nand_data, /mnt/nand_ota, /data, /etc, /proc or /tmp.","zh":"/mnt/nand_data、/mnt/nand_ota、/data、/etc、/proc 或 /tmp 之下的路径。"}
+{"key":"shell.problem.asking","en":"Checking the glasses' firmware…","zh":"正在检查眼镜固件…"}
+{"key":"shell.problem.away","en":"Not connected","zh":"未连接"}
+{"key":"shell.problem.backupRefresh","en":"Not while the glasses refresh their recovery backup. Try again once Glasses runtime says \"Backup complete\".","zh":"眼镜刷新恢复备份期间不可用。请在“眼镜运行状态”显示“备份完整”后再试。"}
+{"key":"shell.problem.caps","en":"Needs newer firmware","zh":"需要更新的固件"}
+{"key":"shell.problem.command","en":"No such command.","zh":"没有这个命令。"}
+{"key":"shell.problem.copying","en":"Not while the flash copy runs.","zh":"复制闪存期间不可用。"}
+{"key":"shell.problem.dropped","en":"The glasses went away.","zh":"眼镜已断开。"}
+{"key":"shell.problem.installing","en":"Close RayNeo completely and open it again after the flash.","zh":"刷写完成后，请彻底关闭 RayNeo 再重新打开。"}
+{"key":"shell.problem.long","en":"Paths are at most 80 characters.","zh":"路径最多 80 个字符。"}
+{"key":"shell.problem.noAnswer","en":"No answer from the glasses within 10 seconds.","zh":"眼镜在 10 秒内没有回应。"}
+{"key":"shell.problem.noPath","en":"Enter a path.","zh":"请输入路径。"}
+{"key":"shell.problem.notNow","en":"Not while the app is in the background","zh":"应用在后台时不可用"}
+{"key":"shell.problem.off","en":"Turn on Read-only commands first.","zh":"请先开启“只读命令”。"}
+{"key":"shell.problem.path","en":"This path is not allowed. It starts with /, has no . or .. parts and stays below the folders listed under Commands.","zh":"不允许此路径。路径以 / 开头，不含 . 或 .. 部分，并位于“命令”下列出的文件夹之内。"}
+{"key":"shell.problem.reply","en":"The glasses' answer did not fit the request.","zh":"眼镜的回应与请求不符。"}
+{"key":"shell.problem.running","en":"Wait for the command under way.","zh":"请等待正在运行的命令。"}
+{"key":"shell.problem.send","en":"Could not send to the glasses.","zh":"无法发送到眼镜。"}
+{"key":"shell.problem.stopped","en":"Stopped.","zh":"已停止。"}
+{"key":"shell.result.address","en":"The glasses refused this address.","zh":"眼镜拒绝了此地址。"}
+{"key":"shell.result.blocked","en":"The glasses answer only a bonded, connected phone.","zh":"眼镜只回应已绑定并已连接的手机。"}
+{"key":"shell.result.busy","en":"The glasses are still answering another request.","zh":"眼镜仍在回应另一个请求。"}
+{"key":"shell.result.command","en":"The glasses don't know this command.","zh":"眼镜不认识这个命令。"}
+{"key":"shell.result.copy","en":"Not while the flash copy runs.","zh":"复制闪存期间不可用。"}
+{"key":"shell.result.early","en":"Wait 5 minutes after the glasses start.","zh":"请在眼镜启动 5 分钟后再试。"}
+{"key":"shell.result.install","en":"Not while the glasses install an update.","zh":"眼镜安装更新期间不可用。"}
+{"key":"shell.result.invalid","en":"The glasses could not read the request.","zh":"眼镜无法读取该请求。"}
+{"key":"shell.result.io","en":"The glasses could not read it.","zh":"眼镜无法读取它。"}
+{"key":"shell.result.locked","en":"Unlock the glasses first.","zh":"请先解锁眼镜。"}
+{"key":"shell.result.long","en":"The path did not reach the glasses whole.","zh":"路径没有完整到达眼镜。"}
+{"key":"shell.result.notFile","en":"Not a regular file, or not a folder.","zh":"不是普通文件，或不是文件夹。"}
+{"key":"shell.result.notFound","en":"No such file or folder.","zh":"没有这个文件或文件夹。"}
+{"key":"shell.result.path","en":"The glasses refused this path.","zh":"眼镜拒绝了此路径。"}
+{"key":"shell.result.refresh","en":"Not while the glasses refresh their recovery backup.","zh":"眼镜刷新恢复备份期间不可用。"}
+{"key":"shell.result.session","en":"The glasses ended the session. Run the command again.","zh":"眼镜结束了会话。请再次运行该命令。"}
+{"key":"shell.result.tier","en":"The glasses refused the session.","zh":"眼镜拒绝了会话。"}
+{"key":"shell.result.update","en":"Not while the glasses update.","zh":"眼镜更新期间不可用。"}
+{"key":"shell.run","en":"Run","zh":"运行"}
+{"key":"shell.save","en":"Save","zh":"保存"}
+{"key":"shell.saveFailed","en":"Could not save","zh":"无法保存"}
+{"key":"shell.saved","en":"Saved on this phone","zh":"已保存在这台手机上"}
+{"key":"shell.state.done","en":"Done","zh":"完成"}
+{"key":"shell.state.failed","en":"Not done","zh":"未完成"}
+{"key":"shell.state.notNow","en":"Not now","zh":"暂不可用"}
+{"key":"shell.state.ready","en":"Ready","zh":"就绪"}
+{"key":"shell.state.running","en":"Asking the glasses…","zh":"正在询问眼镜…"}
+{"key":"shell.status","en":"Status","zh":"状态"}
+{"key":"shell.stop","en":"Stop","zh":"停止"}
+{"key":"shell.switch","en":"Read-only commands","zh":"只读命令"}
+{"key":"shell.switch.footer","en":"Commands that only read: versions, memory, storage, files, tasks and the log. Nothing changes on the glasses.","zh":"只读取信息的命令：版本、内存、存储、文件、任务和日志。眼镜上的任何内容都不会改变。"}
+{"key":"shell.unread","en":"Not read yet","zh":"尚未读取"}
 {"key":"实验来源宿主版本/UUID/标记不匹配","en":"Experimental source host version, UUID, or marker mismatch"}
 {"key":"实验查询路径或对象头不匹配，未启动服务","en":"Experimental query path or object header mismatch; service not started"}
 {"key":"10 分钟到期 · 本轮结束","en":"10-minute lease expired · Session ended"}
@@ -857,6 +932,7 @@
 {"key":"hub.row.experimentalOTA","en":"Glasses firmware","zh":"眼镜固件"}
 {"key":"hub.row.focus","en":"Focus timer","zh":"专注计时"}
 {"key":"hub.row.glassesLog","en":"Crash record","zh":"崩溃记录"}
+{"key":"hub.row.glassesShell","en":"Glasses shell","zh":"眼镜命令行"}
 {"key":"hub.row.history","en":"Conversation memory","zh":"对话上下文"}
 {"key":"hub.row.imageRXLab","en":"Image transfer","zh":"图片传输"}
 {"key":"imageUpload.state.notVerified","en":"Glasses not ready to receive","zh":"眼镜尚未就绪，无法接收"}

@@ -263,6 +263,10 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   InstallerMark.m \
   InstallerCheck.m \
   dump_codec.c \
+  GlassesShell.m \
+  GlassesShellUI.m \
+  GlassesShellSend.m \
+  shell_codec.c \
   RecordingExports.m \
   RecordingExportsUI.m \
   FirmwareExport.m \

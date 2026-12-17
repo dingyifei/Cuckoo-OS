@@ -706,6 +706,10 @@
     "tests/GlassesShellTests.m": {
       "status": "run",
       "group": "glasses-shell"
+    },
+    "tests/GlassesShellPageTests.m": {
+      "status": "run",
+      "group": "glasses-shell-page"
     }
   }
 }

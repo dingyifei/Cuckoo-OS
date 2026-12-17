@@ -66,6 +66,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "AppUI.h"
 #import "EditorAI.h"
 #import "FlashDumpUI.h"
+#import "GlassesShellUI.h"
 #import "NotifReportUI.h"
 #import "GlassesLogProbe.h"
 #import "SyslogPullUI.h"
@@ -876,6 +877,8 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
         else {TIOKitSaveState state=TIOChargeLimitSaveState();TIOKitValueRow(cell,title,TIOHubValue(key,[self factsForKey:key]));
             TIOKitRowSetDetail(cell,state==TIOKitSaveFailed?TIOChargeLimitNote():nil);TIOKitRowSetSaveState(cell,state,state==TIOKitSaveFailed?^{TIOChargeLimitRetry();}:nil);}
     }
+    // Greyed with the reason until the glasses report the shell's caps bit (GlassesShellUI.h).
+    else if ([key isEqual:@"glassesShell"]) {NSString *why=TIOGlassesShellUnavailableReason();if (why) TIOKitUnavailableRow(cell,title,why);else TIOKitValueRow(cell,title,nil);}
     else if ([key isEqual:@"textSize"]) {
         NSString *why=TIOTextSizeUnavailableReason();
         if (why) TIOKitUnavailableRow(cell,title,why);
@@ -1148,6 +1151,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
     else if ([key isEqual:@"glassesLog"]) screen=TIOGlassesLogController();
     else if ([key isEqual:@"sensorLog"]) screen=TIOSyslogPullController();
     else if ([key isEqual:@"flashDump"]) screen=TIOFlashDumpController();
+    else if ([key isEqual:@"glassesShell"]) {if (!TIOGlassesShellUnavailableReason()) screen=TIOGlassesShellController();}
 #if TIO_WIRE_LOG
     else if ([key isEqual:@"wireLog"]) screen=TIOWireLogController();
 #endif

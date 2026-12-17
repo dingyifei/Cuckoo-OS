@@ -14,6 +14,7 @@
     X(runtimeTools,     YES, YES)  /* Glasses runtime: calibration and collection */ \
     X(pages,            YES, YES)  /* Home, Glasses, Settings and Developer instead of one plain list */ \
     X(flashCopy,        YES, YES)  \
+    X(glassesShell,     YES, YES)  /* Developer > Glasses shell: read-only commands, sent only from a tap while its switch is on */ \
     X(clench,           YES, YES)  \
     X(crashRecord,      YES, YES)  \
     X(sensorLog,        YES, YES)  \
