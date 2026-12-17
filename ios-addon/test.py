@@ -297,7 +297,7 @@ if selected('tmg4-host'):
         ctest('tmg6-passing',[FW/'tests/tmg6_passing_test.c',FW/'src/navigation-runtime-v1/nav_runtime.c'],FW/'src')
         ctest('tmg4-diagnostics',[FW/'src/diagnostics-v1/diagnostics_test.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src/diagnostics-v1')
         ctest('backup-probe',[FW/'tests/backup_probe_test.c',FW/'src/diagnostics-v1/backup_probe.c',FW/'src/diagnostics-v1/backup_word.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')   # the backup status word on a fake file system
-        ctest('backup-refresh-codec',[FW/'tests/backup_refresh_test.c',FW/'src/diagnostics-v1/backup_word.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')   # the refresh state (flag bits 10 to 12): the wire, contradictions, the firmware's setter, verdicts
+        ctest('backup-refresh-codec',[FW/'tests/backup_refresh_test.c',P/'backup_word.c',P/'diagnostics.c'],P)   # the refresh state (flag bits 10 to 12): the wire, contradictions, the setter, verdicts; the phone's copies (1.0.6.11 firmware/src stays as pinned)
         run('backup-readonly',['python3','-I',FW/'tests/backup_readonly_test.py'])   # the backup word reaches files only read-only (source rule, with mutations)
         ctest('tmg8-caps',[FW/'tests/tmg8_caps_test.c',FW/'src/menu-grid-v2/menu_config.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')
         ctest('tmg9-stepping',[FW/'tests/tmg9_stepping_test.c'],FW/'src')

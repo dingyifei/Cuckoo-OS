@@ -1,6 +1,7 @@
 /* The refresh state of the backup word (flag bits 10 to 12): the wire (diagnostics.c), td_backup_refresh_put and the verdict
- * (backup_word.c). Host only. */
-#include "diagnostics-v1/backup_word.h"
+ * (backup_word.c). Host only. Compiled against the phone's copies (ios-addon/, -I ios-addon): the 1.0.6.11 tree's
+ * firmware/src/diagnostics-v1 stays as TMG26 was pinned, and the firmware side comes with the 1.0.7.22 line. */
+#include "backup_word.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
