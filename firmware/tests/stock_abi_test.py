@@ -90,6 +90,9 @@ NEW_ONLY_EDITS={'1.0.6.11':{'Call site board_show':'m8_hook_board_show','Initial
                             'Call site font_zh':'tft_zh_font',
                             # the tuner: stock's algo record session gives plain samples to a session of ours
                             'Call site algo_mode':'tuner_mode_shim','Call site algo_reader':'tuner_reader_shim',
+                            # EMU ONLY: the backup refresh's observer (src/recovery-v1/observe.c); not in a candidate
+                            'Call site re_init_log':'re_init_log','Call site re_confirm_log':'re_confirm_log',
+                            'Call site re_dispatch_log':'re_dispatch_log','Call site re_observe_idle':'re_observe_idle',
                             # the backup refresh (src/recovery-v1/hooks.c): the confirm, its stage cleanup, the update
                             # service's init and the two starts of a new update
                             'Call site br_confirm':'br_confirm_shim','Call site br_confirm_cleanup':'br_hook_confirm_cleanup',

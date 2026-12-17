@@ -1690,7 +1690,7 @@
       {
         "symbol": "re_idle_read",
         "address": "0x10868fc1",
-        "bytes": "b0b506200f4900af96f484fb2020fff719ff",
+        "bytes": "b0b506200f4900af96f484fb2020fff719ff0d4b",
         "what": "Observation only: read the stock status word once and return it unchanged.",
         "counterpart": {
           "old": "0x105dceb5",
@@ -2604,7 +2604,7 @@
         "pad": 0,
         "callee": "native_log",
         "context": [
-          "f5f7a9fc574b0120009300231a461946",
+          "584873f031f8f5f7a9fc574b0120009300231a461946",
           "07f015f8534d0446002833d1524b0246"
         ],
         "counterpart": {
@@ -2652,8 +2652,8 @@
         "pad": 0,
         "callee": "re_idle_read",
         "context": [
-          "588c1118e08e111890b587b002af0446",
-          "2b4b984207d003f1704303f57f0303f58673"
+          "0ef789f92046fff790fed7e700bf444e4550028e11186239df19708e1118588c1118e08e111890b587b002af0446",
+          "2b4b984207d003f1704303f57f0303f58673984206d10121"
         ],
         "counterpart": {
           "old": "0x105d9374",
