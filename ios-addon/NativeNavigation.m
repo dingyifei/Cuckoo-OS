@@ -96,6 +96,10 @@ static const NSTimeInterval kYieldWindow=0.4,kYieldCooldown=1.0,kKeepAlive=11;
 //    (TNVPauseForOTARule below); fileInFlight was already NO for a failed session; the farewell STOP still waits for
 //    the file's own result; and the file stays on disk (never deleted on timeout).
 const NSTimeInterval TNVAbandonFileSeconds=90;
+// The glasses that take a resume START (nav_runtime.h, TN_CAP_RESUME), as they said in the answer to a QUERY since Turbo started. The QUERY goes
+// out after the START, so what one session learns is for the next. Others refuse a flagged START: they never get one, and one that does refuse
+// is forgotten, so that the next try goes without the flag. Main thread only, as the sessions are.
+static NSMutableSet<NSString *> *ResumeDevices;
 @implementation TNVSession{
  NSString *_device,*_task,*_nativeTask,*_note;uint32_t _sid,_seq;NSTimeInterval(^_clock)(void);void(^_sender)(NSData *,NSString *,TNVSubmitted);void(^_cleanup)(NSString *);
  NSData *_packet,*_latest,*_committed,*_sending;NSMutableArray *_early;BOOL _active,_fileBusy,_ack,_submitted,_failed,_stopping,_always;
@@ -108,6 +112,7 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  BOOL _pageUp;unsigned _refused;   // from the last answer: the page is on the lens; and the answer that ended the session, 0 for none
  NSTimeInterval _yieldSince,_yieldHold;NSUInteger _yields;
  NSTimeInterval _failedAt;BOOL _gone;
+ BOOL _resume;   // the START says that the glasses already had this trip
  BOOL _linkWasDown;NSTimeInterval _quietUntil;   // the link at the last look; no farewell before _quietUntil
 }
 - (instancetype)initWithDevice:(NSString *)device session:(uint32_t)sid clock:(NSTimeInterval(^)(void))clock sender:(void(^)(NSData *,NSString *,TNVSubmitted))sender cleanup:(void(^)(NSString *))cleanup{if(!device.length||!sid||!clock||!sender)return nil;if((self=[super init])){_device=[device copy];_sid=sid;_clock=[clock copy];_sender=[sender copy];_cleanup=[cleanup copy];_note=TIOText(@"尚未开始");}return self;}
@@ -129,7 +134,7 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  _yieldSince=now;_yieldHold=now+kYieldWindow+kYieldCooldown;_yields++;return YES;
 }
 - (void)trace:(NSString *)event{if(!_trace)_trace=[NSMutableArray new];[_trace addObject:@{@"event":event,@"at":@(_clock()),@"seq":@(_seq),@"op":@(_op),@"ack":@(_ack),@"fileBusy":@(_fileBusy),@"submitted":@(_submitted),@"paused":@(_paused),@"pose2":@(_pose2)}];if(_trace.count>48)[_trace removeObjectAtIndex:0];}
-- (NSDictionary *)status{return @{@"active":@(_active),@"busy":@(self.busy),@"note":_note?:@"",@"snapshots":@(_count),@"session":@(_sid),@"sequence":@(_seq),@"always":@(_always),@"failed":@(_failed),@"maps":@(_maps),@"poses":@(_poses),@"mapBytes":@(_mapV2?_map2Latest.length:_mapLatest.length),@"mapPaths":@(_mapLatest.length>=16?U16((const uint8_t *)_mapLatest.bytes+6):0),@"mapLabels":@(_map2Latest.length>=16?U16((const uint8_t *)_map2Latest.bytes+10):0),@"mapMode":@(_extended),@"roadLabels":@(_mapV2),@"replayPaused":@(_paused),@"source":_source?:@"unknown",@"ackMs":@(_ackMs),@"fileMs":@(_fileMs),@"commitMs":@(_commitMs),@"poseAgeMs":@(_poseAgeMs),@"wireBytes":@(_wireBytes),@"files":@(_files),@"backoff":@(self.backoff),@"pose2":@(_pose2),@"pose2MaxErrorQm":@(_pose2MaxError),@"yields":@(_yields),@"inFlightOp":@(_packet?_op:0),@"inFlightAck":@(_ack),@"nativeFilePending":@(_fileBusy),@"fileAbandoned":@(self.fileAbandoned),@"sessionGone":@(_gone),@"pageUp":@(_pageUp),@"refused":@(_refused),@"trace":[_trace copy]?:@[]};}
+- (NSDictionary *)status{return @{@"active":@(_active),@"busy":@(self.busy),@"note":_note?:@"",@"snapshots":@(_count),@"session":@(_sid),@"sequence":@(_seq),@"always":@(_always),@"failed":@(_failed),@"maps":@(_maps),@"poses":@(_poses),@"mapBytes":@(_mapV2?_map2Latest.length:_mapLatest.length),@"mapPaths":@(_mapLatest.length>=16?U16((const uint8_t *)_mapLatest.bytes+6):0),@"mapLabels":@(_map2Latest.length>=16?U16((const uint8_t *)_map2Latest.bytes+10):0),@"mapMode":@(_extended),@"roadLabels":@(_mapV2),@"replayPaused":@(_paused),@"source":_source?:@"unknown",@"ackMs":@(_ackMs),@"fileMs":@(_fileMs),@"commitMs":@(_commitMs),@"poseAgeMs":@(_poseAgeMs),@"wireBytes":@(_wireBytes),@"files":@(_files),@"backoff":@(self.backoff),@"pose2":@(_pose2),@"pose2MaxErrorQm":@(_pose2MaxError),@"yields":@(_yields),@"inFlightOp":@(_packet?_op:0),@"inFlightAck":@(_ack),@"nativeFilePending":@(_fileBusy),@"fileAbandoned":@(self.fileAbandoned),@"sessionGone":@(_gone),@"pageUp":@(_pageUp),@"refused":@(_refused),@"resume":@(_resume),@"trace":[_trace copy]?:@[]};}
 - (void)fail:(NSString *)note{[self trace:@"failed"];if(!_failed)_failedAt=_clock();_active=NO;_failed=YES;_packet=nil;_note=note;/* preserve uncertain native file ownership */}
 - (void)finish{if(!_packet||!_ack||_fileBusy||!_submitted)return;unsigned op=_op;_commitMs=(_clock()-_lastWire)*1000;_packet=nil;_nativeTask=nil;_early=nil;if(_cleanup)_cleanup(_task);_task=nil;_next=_clock()+(_extended?0:1);
  if(_pose2&&_mirror&&op>=TNR_SCENE&&op<=TNR_POSE2){
@@ -147,7 +152,7 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  if(op==TN_STOP){_active=NO;_stopping=NO;_note=TIOText(@"眼镜已确认退出导航");}else _note=TIOText(@"原生导航已提交 · 镜片效果待确认");
 }
 - (BOOL)send:(enum TNOp)op scene:(NSData *)scene{
- if(self.busy||_failed||_seq==UINT32_MAX||[self peerHolds])return NO;uint8_t b[TNR_MAX_BYTES];size_t n=op>=TNR_SCENE?tnr_wrap(b,sizeof b,op,_sid,++_seq,scene.bytes,scene.length):tn_encode(b,sizeof b,op,_sid,++_seq,scene?(const TNScene *)scene.bytes:NULL);if(!n)return NO;
+ if(self.busy||_failed||_seq==UINT32_MAX||[self peerHolds])return NO;uint8_t b[TNR_MAX_BYTES];size_t n=op>=TNR_SCENE?tnr_wrap(b,sizeof b,op,_sid,++_seq,scene.bytes,scene.length):op==TN_START?tn_encode_start(b,sizeof b,_sid,++_seq,scene.bytes,_resume):tn_encode(b,sizeof b,op,_sid,++_seq,scene?(const TNScene *)scene.bytes:NULL);if(!n)return NO;
  _packet=[NSData dataWithBytes:b length:n];_wireBytes+=n;_files++;_task=NSUUID.UUID.UUIDString;_nativeTask=nil;_early=[NSMutableArray new];_ack=_submitted=NO;_fileBusy=YES;_op=op;_sending=op>=TNR_SCENE?[_packet subdataWithRange:NSMakeRange(32,_packet.length-32)]:[scene copy];_lastWire=_clock();if(op==TN_START||op==TN_UPDATE)_lastRefresh=_lastWire;_deadline=_lastWire+8;/* poses too: a slow background transfer is late, and failing loses STOP */NSString *task=_task;
  [self trace:@"send"];__weak typeof(self) weak=self;_sender(_packet,task,^(BOOL ok,NSString *native){TNVSession *s=weak;if(!s||![task isEqual:s->_task])return;
   if(!ok||![native isKindOfClass:NSString.class]||!native.length||native.length>256){s->_fileBusy=NO;[s fail:TIOText(@"文件提交失败；停止导航发送")];return;}
@@ -163,7 +168,7 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  _extended=YES;_mapLatest=[map copy];_poseLatest=[pose copy];_poseAt=[at doubleValue];
  _speedLatest=Number(frame[@"tnrSpeed"],TNR_MAX_SPEED)?[frame[@"tnrSpeed"] unsignedIntValue]:0;
 }
-- (BOOL)start:(NSDictionary *)frame always:(BOOL)always{if(_seq||_active||self.busy||_failed)return NO;TNScene s;if(!TNVScene(frame,always,&s))return NO;[self mapOffer:frame];_source=[@[@"offline-replay",@"amap-simulation",@"amap-realtime",@"mapkit-simulation",@"mapkit-realtime"] containsObject:frame[@"tnrSource"]]?frame[@"tnrSource"]:@"unknown";_always=always;_latest=[NSData dataWithBytes:&s length:sizeof s];_lastOffer=_clock();_active=YES;_linkWasDown=self.linkDown&&self.linkDown();_note=TIOText(@"正在请求自动打开原生导航");if(![self send:TN_START scene:_latest]){_active=NO;return NO;}return YES;}
+- (BOOL)start:(NSDictionary *)frame always:(BOOL)always{if(_seq||_active||self.busy||_failed)return NO;TNScene s;if(!TNVScene(frame,always,&s))return NO;[self mapOffer:frame];_source=[@[@"offline-replay",@"amap-simulation",@"amap-realtime",@"mapkit-simulation",@"mapkit-realtime"] containsObject:frame[@"tnrSource"]]?frame[@"tnrSource"]:@"unknown";_always=always;_latest=[NSData dataWithBytes:&s length:sizeof s];_lastOffer=_clock();_active=YES;_resume=[frame[@"resume"] isEqual:@YES]&&[ResumeDevices containsObject:_device];_linkWasDown=self.linkDown&&self.linkDown();_note=TIOText(@"正在请求自动打开原生导航");if(![self send:TN_START scene:_latest]){_active=NO;return NO;}return YES;}
 - (void)offer:(NSDictionary *)frame{if(!_active||_stopping)return;[self mapOffer:frame];TNScene s;if(!TNVScene(frame,_always,&s)){[self stop];return;}_latest=[NSData dataWithBytes:&s length:sizeof s];_lastOffer=_clock();}
 - (void)setAlways:(BOOL)always{_always=always;if(_latest){NSMutableData *d=[_latest mutableCopy];((TNScene *)d.mutableBytes)->mode=always?TN_ALWAYS:TN_SMART;_latest=d;}}
 // After a failure the glasses still show the last frame; send one STOP once no native file is uncertain.
@@ -248,9 +253,9 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  if(_clock()>=_deadline){[self fail:TIOText(@"收到迟到回执，未恢复发送")];return YES;}
  // NO_SESSION, STALE, or OK with the session not active: the glasses no longer hold this session (their page closed with no route kept, the route expired,
  // stock Navigation took over, they restarted). The phone cannot tell which, so it does not reconnect by itself after it.
- _pageUp=q.active&&q.awake;
+ _pageUp=q.active&&q.awake;if(q.result==TN_BAD_PACKET)[ResumeDevices removeObject:_device];
  if(q.result!=TN_OK||(_op!=TN_STOP&&!q.active)){_refused=q.result;_gone=q.result==TN_NO_SESSION||q.result==TN_STALE||q.result==TN_OK;[self fail:[NSString stringWithFormat:TIOText(@"眼镜拒绝导航（%u）；先退出其他任务后重新开启"),q.result]];return YES;}
- if(_op==TN_QUERY){if(!(caps&2)){[self fail:TIOText(@"tmg4.nav.requiresPose2")];return YES;}_mapV2=!!(caps&1);_passingCap=!!(caps&8);if(!_mirror)_mirror=calloc(1,sizeof *_mirror);if(!_mirror){[self fail:TIOText(@"tmg4.nav.noMirror")];return YES;}_mirror->smooth=!!(caps&4);_pose2=YES;}if(!_ack)_ackMs=(_clock()-_lastWire)*1000;_ack=YES;[self trace:@"ack"];[self finish];return YES;
+ if(_op==TN_QUERY){if(!(caps&2)){[self fail:TIOText(@"tmg4.nav.requiresPose2")];return YES;}_mapV2=!!(caps&1);_passingCap=!!(caps&8);if(!ResumeDevices)ResumeDevices=[NSMutableSet new];if(caps&TN_CAP_RESUME)[ResumeDevices addObject:_device];else [ResumeDevices removeObject:_device];if(!_mirror)_mirror=calloc(1,sizeof *_mirror);if(!_mirror){[self fail:TIOText(@"tmg4.nav.noMirror")];return YES;}_mirror->smooth=!!(caps&4);_pose2=YES;}if(!_ack)_ackMs=(_clock()-_lastWire)*1000;_ack=YES;[self trace:@"ack"];[self finish];return YES;
 }
 @end
 

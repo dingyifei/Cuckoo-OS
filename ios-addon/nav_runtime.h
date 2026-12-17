@@ -39,6 +39,11 @@ typedef struct {
  bool (*render)(void *,const TNScene *,bool stale); /* complete update in one UI turn */
  bool (*power)(void *,enum TNPower); /* own token only; never unlock another app */
  void (*leave)(void *); /* release native view ownership; no forced global screen off */
+ /* nav(12), both optional (NULL: a resume START opens the page as any START does). A resume START (TN_FLAG_RESUME) with no open page
+  * asks keep_closed; true means the wearer closed the page, and start_closed then takes the trip with its page closed (no available, enter
+  * or wake): the session starts hidden, as tn_detach leaves one. A false start_closed refuses the START (TN_UI_FAILED), the old session kept. */
+ bool (*keep_closed)(void *);
+ bool (*start_closed)(void *,const TNScene *);
 } TNUI;
 typedef struct {
  TNScene scene;
@@ -65,6 +70,14 @@ bool tn_attach(TNRuntime *,const TNUI *,uint32_t now);
 #define TN_NO_GPS "No GPS"
 bool tn_no_gps(const char *turn);
 size_t tn_encode(uint8_t *,size_t,enum TNOp,uint32_t sid,uint32_t sequence,const TNScene *);
+/* nav(12): header byte 6 is TN_FLAG_RESUME on a START that goes on a trip the glasses already took (a reconnect, a retry after a lost link),
+ * else 0; byte 7 is always 0. Any other value, or the flag on another op, is TN_BAD_PACKET. Glasses that take it say so with TN_CAP_RESUME
+ * in byte 24 of their QUERY reply (a little-endian word the phone reads whole; the caps are 15 without it, 31 with it); older glasses
+ * answer a flagged START with TN_BAD_PACKET. The CRC covers byte 6 as before. */
+#define TN_FLAG_RESUME 1u
+#define TN_CAP_RESUME 16u
+static inline bool tn_flags_ok(const uint8_t *p){return !p[7]&&(!p[6]||(p[5]==TN_START&&p[6]==TN_FLAG_RESUME));}
+size_t tn_encode_start(uint8_t *,size_t,uint32_t sid,uint32_t sequence,const TNScene *,bool resume);
 size_t tn_reply_encode(uint8_t *,size_t,TNReply);
 uint32_t tn_crc(const uint8_t *,size_t);
 bool tn_packet_valid(const uint8_t *,size_t);

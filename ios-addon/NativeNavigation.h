@@ -8,6 +8,8 @@ NSDictionary *TNVNormalizeCoordinates(NSArray *);
 extern const NSTimeInterval TNVAbandonFileSeconds;
 @interface TNVSession:NSObject
 - (instancetype)initWithDevice:(NSString *)device session:(uint32_t)sid clock:(NSTimeInterval(^)(void))clock sender:(void(^)(NSData *,NSString *,TNVSubmitted))sender cleanup:(void(^)(NSString *))cleanup;
+// frame[@"resume"]: @YES when the glasses already accepted this trip (a reconnect). The START says so to glasses that know the flag; with their
+// page closed by the wearer they then keep it closed and take the trip on the tile: an answer with active and without awake, which is accepted.
 - (BOOL)start:(NSDictionary *)frame always:(BOOL)always;
 - (void)offer:(NSDictionary *)frame;
 - (void)setAlways:(BOOL)always;

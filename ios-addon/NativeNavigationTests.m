@@ -4,7 +4,8 @@
 #include <assert.h>
 static uint32_t U32(const uint8_t *p){uint32_t v;memcpy(&v,p,4);return v;}
 static NSDictionary *Frame(unsigned n){return @{@"phase":@"navigating",@"icon":@3,@"meters":@(n),@"remainingMeters":@1200,@"remainingSeconds":@600,@"road":@"测试路",@"turn":@"前方右转",@"navPoints":@[@[@100,@900],@[@100,@500],@[@900,@500]],@"navHeading":@90};}
-static NSDictionary *AckAwake(NSData *packet,unsigned result,BOOL awake){const uint8_t *p=packet.bytes;uint8_t raw[32];tn_reply_encode(raw,32,(TNReply){.result=result,.sid=U32(p+8),.sequence=U32(p+12),.active=p[5]!=TN_STOP,.awake=awake});if(p[5]==TN_QUERY){raw[24]=3;uint32_t crc=tn_crc(raw,28);memcpy(raw+28,&crc,4);}NSMutableString *hex=[NSMutableString new];for(int i=0;i<32;i++)[hex appendFormat:@"%02x",raw[i]];NSData *json=[NSJSONSerialization dataWithJSONObject:@{@"cmd":@"turbo_nav_v1",@"payload":@{@"value":@0,@"mode":@0,@"data":hex}} options:0 error:nil];assert(json.length<128);uint8_t header[]={8,1,16,6,26,(uint8_t)json.length};NSMutableData *pb=[NSMutableData dataWithBytes:header length:6];[pb appendData:json];return @{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"test-peer",@"businessId":@15,@"payload":pb}};}
+static uint8_t Caps=3;   // byte 24 of the answer to a QUERY
+static NSDictionary *AckAwake(NSData *packet,unsigned result,BOOL awake){const uint8_t *p=packet.bytes;uint8_t raw[32];tn_reply_encode(raw,32,(TNReply){.result=result,.sid=U32(p+8),.sequence=U32(p+12),.active=p[5]!=TN_STOP,.awake=awake});if(p[5]==TN_QUERY){raw[24]=Caps;uint32_t crc=tn_crc(raw,28);memcpy(raw+28,&crc,4);}NSMutableString *hex=[NSMutableString new];for(int i=0;i<32;i++)[hex appendFormat:@"%02x",raw[i]];NSData *json=[NSJSONSerialization dataWithJSONObject:@{@"cmd":@"turbo_nav_v1",@"payload":@{@"value":@0,@"mode":@0,@"data":hex}} options:0 error:nil];assert(json.length<128);uint8_t header[]={8,1,16,6,26,(uint8_t)json.length};NSMutableData *pb=[NSMutableData dataWithBytes:header length:6];[pb appendData:json];return @{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"test-peer",@"businessId":@15,@"payload":pb}};}
 static NSDictionary *Ack(NSData *packet,unsigned result){return AckAwake(packet,result,YES);}
 static NSDictionary *File(NSString *task){return @{@"eventType":@"fileShareSuccess",@"device":@{@"id":@"test-peer"},@"taskId":task,@"fileName":@"turbo-navigation.tnv",@"role":@"sender"};}
 int main(int argc,char **argv){@autoreleasepool{
@@ -132,6 +133,28 @@ int main(int argc,char **argv){@autoreleasepool{
   NSDictionary *inactive=@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"test-peer",@"businessId":@15,@"payload":pb}};assert([s consume:inactive]);assert(s.failed&&s.sessionGone);}
  s=[[TNVSession alloc]initWithDevice:@"test-peer" session:61 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
  assert([s start:Frame(90) always:NO]);submit(YES,@"link");[s disconnect];assert(s.failed&&!s.sessionGone);
+ // A resumed trip (header byte 6 of the START). Only glasses whose QUERY answer had bit 16 get the flag, each pair for itself, and only when the
+ // caller says the glasses already had the trip; a refusal as a bad packet ends it. Their answer with the page closed (active, not awake) is accepted.
+ {uint8_t map[32]={0};map[0]=1;map[4]=320&255;map[5]=320>>8;map[6]=1;map[8]=2;map[16]=2;map[18]=6;int16_t pts[4]={0,0,40,40};memcpy(map+24,pts,8);uint8_t pose[12]={0};pose[0]=1;
+  NSMutableDictionary *f=[Frame(80) mutableCopy];f[@"tnrScene"]=[NSData dataWithBytes:map length:32];f[@"tnrPose"]=[NSData dataWithBytes:pose length:12];f[@"tnrPoseAt"]=@(now);
+  __block unsigned sid=700,n=0;__block uint8_t caps=0;__block TNVSession *r=nil;
+  NSDictionary *(^From)(NSDictionary *,NSString *)=^NSDictionary *(NSDictionary *e,NSString *device){NSMutableDictionary *c=[e mutableCopy],*m=[(e[@"message"]?:e[@"device"]) mutableCopy];m[e[@"message"]?@"deviceId":@"id"]=device;c[e[@"message"]?@"message":@"device"]=m;return c;};
+  void(^Answer)(NSString *,unsigned,BOOL)=^(NSString *device,unsigned result,BOOL awake){NSString *native=[NSString stringWithFormat:@"resume-%u",++n];submit(YES,native);
+   Caps=caps;[r consume:From(AckAwake(wire,result,awake),device)];Caps=3;[r consume:From(File(native),device)];};
+  // One session: its START's byte 6; the START answered with `result`; then, with the map, the QUERY.
+  unsigned(^Start)(NSString *,BOOL,unsigned,BOOL)=^unsigned(NSString *device,BOOL resume,unsigned result,BOOL awake){
+   r=[[TNVSession alloc]initWithDevice:device session:++sid clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){assert(tn_packet_valid(b.bytes,b.length));wire=b;task=t;submit=done;} cleanup:nil];
+   f[@"resume"]=resume?@YES:nil;f[@"tnrPoseAt"]=@(now);assert([r start:f always:NO]);const uint8_t *p=wire.bytes;assert(p[5]==TN_START&&!p[7]);unsigned flag=p[6];assert([r.status[@"resume"] boolValue]==(flag!=0));
+   Answer(device,result,awake);if(result==TN_OK){now+=1.1;[r pump];assert(((const uint8_t *)wire.bytes)[5]==TN_QUERY&&!((const uint8_t *)wire.bytes)[6]);Answer(device,TN_OK,awake);assert(r.active);}else assert(r.failed);
+   return flag;};
+  caps=15;assert(Start(@"old",YES,TN_OK,YES)==0);assert(Start(@"old",YES,TN_OK,YES)==0);   // glasses without the bit: as before
+  caps=31;assert(Start(@"new",YES,TN_OK,YES)==0);   // nothing is known of these yet
+  assert(Start(@"new",YES,TN_OK,NO)==TN_FLAG_RESUME&&!r.failed&&!r.sessionGone&&![r.status[@"pageUp"] boolValue]&&[r.status[@"snapshots"] unsignedIntValue]==1);   // taken with the page closed
+  assert(Start(@"new",NO,TN_OK,YES)==0);assert(Start(@"old",YES,TN_BUSY,YES)==0);   // a new trip; and the other pair inherits nothing
+  assert(Start(@"new",YES,TN_BUSY,YES)==TN_FLAG_RESUME);assert(Start(@"new",YES,TN_BAD_PACKET,YES)==TN_FLAG_RESUME&&!r.sessionGone);   // busy changes nothing; a bad packet does
+  assert(Start(@"new",YES,TN_OK,YES)==0);assert(Start(@"new",YES,TN_OK,YES)==TN_FLAG_RESUME);   // the next try goes without it, and its QUERY says again what they take
+  caps=15;assert(Start(@"new",YES,TN_OK,YES)==TN_FLAG_RESUME);assert(Start(@"new",YES,TN_OK,YES)==0);}
+
  // The link is reported down while a route runs.
  {__block BOOL down=NO;__block unsigned n=0;
   TNVSession *(^Make)(uint32_t)=^(uint32_t sid){TNVSession *k=[[TNVSession alloc]initWithDevice:@"test-peer" session:sid clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;n++;} cleanup:nil];k.linkDown=^{return down;};return k;};
