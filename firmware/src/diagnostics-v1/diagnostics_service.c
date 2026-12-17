@@ -6,6 +6,7 @@
 #include "../btc-fallback-v1/btc_fallback.h"
 #endif
 #include "backup_probe.h"
+#include "wear_probe.h"
 #include "../navigation-runtime-v1/menu9.h"
 #include <string.h>
 #define TD_MESSAGE 0x54444731u
@@ -96,7 +97,7 @@ TIOImageResult td_file_receive(const TIONativeFile *f,TIOCopyEnqueue enqueue){
 bool td_message_is_ours(const TIONativeMessage *m){return m&&m->id==TD_MESSAGE;}
 static void reply_query(void *app,Control *c,TDCommand q,bool gate){
  TDSample s;memset(&s,0,sizeof s);s.build=TD_BUILD_TMG6;s.session=q.session;s.sequence=q.sequence;s.tick_ms=stream_tick();s.kind=q.op==TDQ_STATUS?TD_STATUS:TD_CALIBRATION;s.caps=TD_CAPS_SENT;s.detent=TK_DETENT_DEFAULT;s.calibration_result=gate?TK_OK:TK_BLOCKED;
- TDBackupWord backup;bool have_backup=false;
+ TDBackupWord backup;bool have_backup=false;TDWearWord wear;bool have_wear=false;
  if(gate&&q.op==TDQ_STATUS){
   if(c){c->nand_valid=false;c->nand_total=c->nand_available=0;}
   /* One-shot RAM scratch is fixed-size heap state, not a new timer/controller. */
@@ -106,8 +107,10 @@ static void reply_query(void *app,Control *c,TDCommand q,bool gate){
   uint64_t total,available;BkData data;data.valid=nand(&total,&available);   /* no "={0}": it becomes a call to __aeabi_memclr8, which the module does not have */
   if(data.valid){data.total=total;data.available=available;s.extension_valid|=TD_EXT_NAND;s.nand_total=total;s.nand_available=available;if(c){c->nand_total=total;c->nand_available=available;c->nand_valid=true;}}
   backup_word(&backup,&data);have_backup=true;
+  have_wear=tw_status(&wear);   /* the wear-chip probe: its pass runs once per boot, at the first such query from TW_SETTLE_MS on */
  }else if(gate)s.calibration_result=(uint8_t)tgr_knob_command(app,&q,stream_tick());
- enrich(&s,NULL);if(have_backup&&(s.caps&TD_CAP_BACKUP_STATUS)){s.extension_valid|=TD_EXT_BACKUP;s.backup=backup;}emit(&s);   /* the word only with the caps bit that lets a phone decode it */
+ enrich(&s,NULL);if(have_backup&&(s.caps&TD_CAP_BACKUP_STATUS)){s.extension_valid|=TD_EXT_BACKUP;s.backup=backup;}
+ if(have_wear&&(s.caps&TD_CAP_WEAR_PROBE)){s.extension_valid|=TD_EXT_WEAR;s.wear=wear;}emit(&s);   /* the word only with the caps bit that lets a phone decode it */
 }
 void td_message_dispatch(const TIONativeMessage *m){
  TDCommand q;if(!td_message_is_ours(m)||m->release||m->reserved||m->context||!td_command_decode(m->data,m->bytes,&q)||!paired())return;

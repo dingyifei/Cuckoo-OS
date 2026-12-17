@@ -30,6 +30,6 @@ def main():
         subprocess.run(['xcrun','clang','-std=c11','-O1','-g','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-sanitize-recover=undefined','-DTD_DIAGNOSTICS_RUNTIME=1','-DTIO_MUSIC_RUNTIME=1',
             *host_layout().flags(),
             '-I',str(out),'-I',str(FW/'src/diagnostics-v1'),'-I',str(FW/'src'),str(FW/'tests/native_status_test.c'),
-            str(FW/'src/diagnostics-v1/diagnostics.c'),str(FW/'src/diagnostics-v1/backup_probe.c'),str(FW/'src/diagnostics-v1/backup_word.c'),str(FW/'src/diagnostics-v1/command.c'),str(FW/'src/diagnostics-v1/knob_calibration.c'),'-o',str(exe)],check=True)
+            str(FW/'src/diagnostics-v1/diagnostics.c'),str(FW/'src/diagnostics-v1/backup_probe.c'),str(FW/'src/diagnostics-v1/backup_word.c'),str(FW/'src/diagnostics-v1/wear_word.c'),str(FW/'src/diagnostics-v1/command.c'),str(FW/'src/diagnostics-v1/knob_calibration.c'),'-o',str(exe)],check=True)
         subprocess.run([str(exe)],check=True)
 if __name__=='__main__':main()

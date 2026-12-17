@@ -273,6 +273,7 @@ if selected('tmg4-host'):
         ctest('tmg4-diagnostics',[FW/'src/diagnostics-v1/diagnostics_test.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src/diagnostics-v1')
         ctest('backup-probe',[FW/'tests/backup_probe_test.c',FW/'src/diagnostics-v1/backup_probe.c',FW/'src/diagnostics-v1/backup_word.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')   # the backup status word on a fake file system
         run('backup-readonly',['python3','-I',FW/'tests/backup_readonly_test.py'])   # the backup word reaches files only read-only (source rule, with mutations)
+        ctest('wear-probe',[FW/'tests/wear_probe_test.c',FW/'src/diagnostics-v1/wear_probe.c',FW/'src/diagnostics-v1/wear_word.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')   # the wear-chip probe on fake I2C buses: allowed register reads only, controls, budget, once per boot, its wire word and verdict
         ctest('tmg8-caps',[FW/'tests/tmg8_caps_test.c',FW/'src/menu-grid-v2/menu_config.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')
         setting=[FW/'tests/text_size_setting_test.c',FW/'src/menu-grid-v2/menu_config.c']
         ctest('text-size-setting',setting,FW/'src')   # the text size: wire, two-bank record, older phones' commands and replies

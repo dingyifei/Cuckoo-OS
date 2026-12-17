@@ -270,6 +270,8 @@ stock_algo_event_ldr = 0x108e38eb;
 stock_algo_ctx_ldr = 0x108e38ed;
 stock_capture_read = 0x1095760b;
 stock_mic_on = 0x105b9695;
+stock_i2c_bus_open = 0x10975839;
+stock_i2c_bus_close = 0x109759a9;
 
 SECTIONS {
  . = 0x10a64774;
