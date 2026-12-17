@@ -91,6 +91,7 @@ STEPS = [
     ('notif_gone', 'tmg27-notif-gone', ctest([T / 'notif_gone_test.c', FW / 'src/notif-v1/notif_gone.c'], FW / 'src', [BASE])),
     ('media_native', 'tmg24-media-native', ctest([T / 'media_native_test.c', *(FW / 'src/media-v1' / f for f in ('media_ams.c', 'media_codec.c', 'media_store.c', 'media_uplink.c', 'media_parse.c'))], FW / 'src', [BASE])),
     ('dump_native', 'dump-native', ctest([T / 'dump_native_test.c', *(FW / 'src/dump-v1' / ('dump_%s.c' % n) for n in ('codec', 'proto', 'md5', 'core', 'list'))], FW / 'src', ['-I', FW / 'src/dump-v1', BASE])),
+    ('shell_native', 'shell-native', ctest([T / 'shell_native_test.c', *(FW / 'src/shell-v1' / ('shell_%s.c' % n) for n in ('core', 'codec'))], FW / 'src', [BASE])),
     # The recorder list guard against stand-ins, and one broken copy of it per rule, each of which must fail.
     ('rec_guard', None, py(T / 'rec_guard_host_test.py', '--out', OUT)),
 ]
