@@ -60,6 +60,10 @@ BOOL TIOOTAFileCallBlocked(NSString *method,BOOL scopedImage,NSUInteger stage){
 // TIOOTAFileCallBlocked. The stock app sends {deviceId, filePath, taskId} with
 // filePath <container>/Library/Application Support/user_<digits>/teleprompter/<UUID>
 // and taskId the same UUID; newer app versions may stage under Documents/user_<digits>/teleprompter/.
+// App 1.0.37 sends a cleaned copy instead when the script holds a character the glasses can't draw (an emoji, a star,
+// a check mark, the copyright sign): <UUID>.venus1-cache/<UUID> beside the script, with the same three keys.
+// That one further shape passes on 1.0.37 only, and only below Library/Application Support: 1.0.21 never makes
+// such a copy, and neither version sends one from Documents.
 // Limits beyond the observed shape, kept on purpose: deviceId at most 256
 // characters, at most 20 digits after user_, file name a UUID in one case.
 // Where the bytes go, from a static decomp read only (not checked on the
@@ -68,6 +72,7 @@ BOOL TIOOTAFileCallBlocked(NSString *method,BOOL scopedImage,NSUInteger stage){
 // 1 MiB RAM cap; no storage write was found, but indirect calls were not
 // resolved. 1.0.5.12 is inferred to behave the same.
 static const off_t TIOTeleprompterMaxBytes=1048576;
+static NSString *const TIOTeleprompterCopySuffix=@".venus1-cache";
 // A ZIP's end-of-central-directory record sits in the last 22 + 65535 bytes.
 static const off_t TIOTeleprompterEOCDWindow=65557;
 // Only objects of Foundation's or CoreFoundation's own classes: no subclass
@@ -161,10 +166,14 @@ static NSDictionary *TeleprompterCheck(NSString *container,NSString *method,id a
     for(NSString *prefix in @[container,root]){NSString *p=[prefix stringByAppendingString:@"/"];if([path hasPrefix:p]){suffix=[path substringFromIndex:p.length];break;}}
     if(!suffix)return nil;
     NSArray<NSString *> *c=[suffix componentsSeparatedByString:@"/"];NSUInteger user;
-    if(c.count==5&&[@"Library" isEqualToString:c[0]]&&[@"Application Support" isEqualToString:c[1]])user=2;
+    if(c.count>=5&&[@"Library" isEqualToString:c[0]]&&[@"Application Support" isEqualToString:c[1]])user=2;
     else if(c.count==4&&[@"Documents" isEqualToString:c[0]])user=1;
     else return nil;
-    if(!TeleprompterUser(c[user])||![@"teleprompter" isEqualToString:c[user+1]]||![task isEqualToString:c[user+2]])return nil;
+    // The script itself, or on 1.0.37 its cleaned copy, one folder down. The folder's name must be the task's, letter for letter.
+    // Below Documents the count above is exactly 4, so only the script itself passes there.
+    NSUInteger file=user+2;
+    if(c.count==file+2&&TIOHostIs1037(NSBundle.mainBundle.infoDictionary)&&[[task stringByAppendingString:TIOTeleprompterCopySuffix] isEqualToString:c[file]])file++;
+    if(c.count!=file+1||!TeleprompterUser(c[user])||![@"teleprompter" isEqualToString:c[user+1]]||![task isEqualToString:c[file]])return nil;
     // No symlink anywhere below the root, no "..", "." or "//": the resolved path is the path itself.
     NSString *expected=[[root stringByAppendingString:@"/"] stringByAppendingString:suffix];
     if(![expected isEqualToString:TeleprompterRealPath(path)])return nil;

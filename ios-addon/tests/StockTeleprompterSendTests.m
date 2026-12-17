@@ -1,6 +1,8 @@
 // D5: the stock teleprompter's rayneonet_sendFile is the one stock file send the
 // OTA guard lets through, on the 1.0.21 download-only host and on the full 1.0.21
-// host. Runs the unchanged phone policy (ExperimentalOTAFlash.m adapted by test.py
+// host, and on the two 1.0.37 hosts, where the cleaned copy of a script passes too
+// (below Library/Application Support only).
+// Runs the unchanged phone policy (ExperimentalOTAFlash.m adapted by test.py
 // exactly like ios1021-download-guard) against fake app containers in a temp directory.
 // No device, network or signing.
 //
@@ -324,12 +326,90 @@ static void EdgeCases(NSString *C){
      assert(!TIOOTAFileCallBlocked(OS(@"rayneonet_sendFile"),YES,0));assert(!TIOOTAFileCallBlocked(OS(@"rayneonet_connect"),NO,0));
      [Bits appendString:@"1"];Cases++;}
 }
+// The cleaned copy 1.0.37 sends of a script with a character the glasses can't draw: <taskId>.venus1-cache/<taskId>.
+// It passes below Library/Application Support only. Below Documents every copy is refused for its place alone, so the other
+// reasons (names, links, size, archives) are tested by the first half of the loop.
+// Sets the app version itself, so both test.py groups record the same verdicts for 1.0.37 and for 1.0.21.
+static void CopyCases(NSString *C){
+    char real[PATH_MAX];assert(realpath(C.UTF8String,real));NSString *R=@(real);
+    NSString *Other=@"11111111-2222-4333-8444-555555555555",*folder=[Lower stringByAppendingString:@".venus1-cache"],*copy=[NSString stringWithFormat:@"%@/%@",folder,Lower];
+    NSDictionary *(^Info)(NSString *,NSString *,NSString *)=^NSDictionary *(NSString *version,NSString *build,NSString *profile){
+        return @{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":version,@"CFBundleVersion":build,@"TIOHostProfile":profile};};
+    NSDictionary *on=Info(@"1.0.37",@"557",@"ios1037");
+    __block NSUInteger user=800; // a user folder per file, see PureCases
+    for(NSString *base in @[@"Library/Application Support",@"Documents"]){
+        NSString *(^Scripts)(void)=^NSString *(void){return [NSString stringWithFormat:@"%@/%@/user_%lu/teleprompter",C,base,(unsigned long)user++];};
+        NSString *(^New)(NSString *,NSData *)=^NSString *(NSString *tail,NSData *bytes){return Put([NSString stringWithFormat:@"%@/%@",Scripts(),tail],bytes);};
+        NSString *script=New(Lower,Text(64)),*good=New(copy,Text(4096));
+        BOOL support=[base hasPrefix:@"Library/"];void(^OnlySupport)(id)=^(id args){Expect(C,@"rayneonet_sendFile",args,0,support);};
+        // Below Library/Application Support the exact shape passes on 1.0.37, with either profile, both UUID cases, both spellings of the container, up to 1 MiB.
+        Host=on;OnlySupport(Args(good,Lower));OnlySupport(Args([good stringByReplacingOccurrencesOfString:C withString:R],Lower));
+        OnlySupport(Args(New([NSString stringWithFormat:@"%@.venus1-cache/%@",Upper,Upper],Text(8)),Upper));OnlySupport(Args(New(copy,Text(1048576)),Lower));
+        Allow(C,Args(script,Lower));
+        Host=Info(@"1.0.37",@"557",@"ios1037-download");OnlySupport(Args(good,Lower));
+        // Any other app version: the script passes as before, the copy doesn't.
+        for(NSDictionary *info in @[Info(@"1.0.21",@"1",@"ios1021"),Info(@"1.0.21",@"1",@"ios1021-download"),Info(@"1.0.21",@"1",@"ios1037"),Info(@"1.0.37",@"558",@"ios1037"),@{}]){
+            Host=info;Refuse(C,Args(good,Lower));Allow(C,Args(script,Lower));}
+        Host=on;
+        // Another OTA stage, a fourth key, another task.
+        for(NSUInteger stage=1;stage<=3;stage++)Expect(C,@"rayneonet_sendFile",Args(good,Lower),stage,NO);
+        {NSMutableDictionary *m=[Args(good,Lower) mutableCopy];m[@"type"]=@"1";Refuse(C,m);}
+        Refuse(C,Args(good,Other));Refuse(C,Args(good,Upper));Refuse(C,Args(good,folder));
+        // Names below teleprompter/, each a real file sent with the task Lower.
+        for(NSString *tail in @[
+            // Another id in the folder, in the file, in both, or in the other case.
+            [NSString stringWithFormat:@"%@.venus1-cache/%@",Other,Lower],[NSString stringWithFormat:@"%@/%@",folder,Other],[NSString stringWithFormat:@"%@.venus1-cache/%@",Other,Other],
+            [NSString stringWithFormat:@"%@.venus1-cache/%@",Upper,Lower],[NSString stringWithFormat:@"%@/%@",folder,Upper],
+            // Another suffix, none, or something before the id.
+            [NSString stringWithFormat:@"%@.VENUS1-CACHE/%@",Lower,Lower],[NSString stringWithFormat:@"%@.venus1-Cache/%@",Lower,Lower],[NSString stringWithFormat:@"%@.venus1-cach/%@",Lower,Lower],
+            [NSString stringWithFormat:@"%@.venus1-cache2/%@",Lower,Lower],[NSString stringWithFormat:@"%@.venus2-cache/%@",Lower,Lower],[NSString stringWithFormat:@"%@venus1-cache/%@",Lower,Lower],
+            [NSString stringWithFormat:@"%@.venus1-cache.building/%@",Lower,Lower],[NSString stringWithFormat:@"%@/%@",Lower,Lower],[NSString stringWithFormat:@".venus1-cache/%@",Lower],[NSString stringWithFormat:@"x%@",copy],
+            // One more level.
+            [NSString stringWithFormat:@"%@/sub/%@",folder,Lower],[NSString stringWithFormat:@"sub/%@",copy],[NSString stringWithFormat:@"%@/%@",folder,copy],
+            // The suffix without the copy's name, and the files RayNeo keeps beside the copy.
+            folder,[copy stringByAppendingString:@".map"],[copy stringByAppendingString:@".paragraphs"],[copy stringByAppendingString:@".checkpoints"],[copy stringByAppendingString:@".building"],[copy stringByAppendingString:@".venus1-cache"],
+        ])Refuse(C,Args(New(tail,Text(8)),Lower));
+        // Path spelling, the folder itself, and the way back to the script's place.
+        NSString *cache=good.stringByDeletingLastPathComponent;
+        Refuse(C,Args(cache,Lower));Refuse(C,Args([good stringByAppendingString:@"/"],Lower));
+        for(NSString *p in @[[NSString stringWithFormat:@"%@//%@",cache,Lower],[NSString stringWithFormat:@"%@/./%@",cache,Lower],[NSString stringWithFormat:@"%@/../%@/%@",cache,folder,Lower],
+            [NSString stringWithFormat:@"%@/../%@",cache,Lower]])Refuse(C,Args(p,Lower));
+        // Links: the file, the cache folder, a hard link.
+        {NSString *p=[NSString stringWithFormat:@"%@/%@",Scripts(),copy];Dir(p.stringByDeletingLastPathComponent);assert([FM createSymbolicLinkAtPath:p withDestinationPath:good error:nil]);Refuse(C,Args(p,Lower));
+         p=[NSString stringWithFormat:@"%@/%@",Scripts(),copy];Dir(p.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent);
+         assert([FM createSymbolicLinkAtPath:p.stringByDeletingLastPathComponent withDestinationPath:cache error:nil]);Refuse(C,Args(p,Lower));
+         NSString *twin=New(Lower,Text(8));p=[NSString stringWithFormat:@"%@/%@",Scripts(),copy];Dir(p.stringByDeletingLastPathComponent);assert(link(twin.UTF8String,p.UTF8String)==0);Refuse(C,Args(p,Lower));}
+        // Not a file, missing, empty, too large, an archive at the start or behind text.
+        {NSString *p=[NSString stringWithFormat:@"%@/%@",Scripts(),copy];Dir(p);Refuse(C,Args(p,Lower));
+         p=[NSString stringWithFormat:@"%@/%@",Scripts(),copy];Dir(p.stringByDeletingLastPathComponent);Refuse(C,Args(p,Lower));}
+        Refuse(C,Args(New(copy,[NSData data]),Lower));Refuse(C,Args(New(copy,Text(1048577)),Lower));
+        Refuse(C,Args(New(copy,Zip()),Lower));Refuse(C,Args(New(copy,Cat(Text(1000),Zip())),Lower));Refuse(C,Args(New(copy,[NSData dataWithBytes:"PK\x03\x04" length:4]),Lower));
+    }
+    // The copy anywhere else in the container.
+    for(NSString *folders in @[@"Library/Application Support/user_123",@"Library/Application Support/teleprompter",@"Library/Application Support/user_global/teleprompter",@"Library/Application Support/user_12a/teleprompter",
+        @"Library/Application Support/user_900/x/teleprompter",@"Library/Application Support/user_900/teleprompter_global",@"Library/Application Support/ota/user_900/teleprompter",@"Library/Caches/user_900/teleprompter",
+        @"Documents/teleprompter",@"Documents/user_900/x/teleprompter",@"tmp/user_900/teleprompter"])
+        Refuse(C,Args(Put([NSString stringWithFormat:@"%@/%@/%@",C,folders,copy],Text(8)),Lower));
+    Host=nil;
+}
 // The dispatching entry point on the given host: the teleprompter shape passes, the rest is unchanged.
 static void HostCases(BOOL downloadOnly){
     NSString *lib=[NSString stringWithFormat:@"%@/%@/%@",Home,Lib,Lower],*doc=[NSString stringWithFormat:@"%@/%@/%@",Home,Doc,Upper];
     NSDictionary *call=@{@"method":@"rayneonet_sendFile",@"arguments":Args(lib,Lower)};
     assert(TIOStockTeleprompterSendAllowed(@"rayneonet_sendFile",Args(lib,Lower),0));
     assert(!TIOStockTeleprompterSendAllowed(@"rayneonet_sendFile",Args(lib,Lower),1));
+    // The cleaned copy through the whole guard: passes on 1.0.37 at stage 0, refused on 1.0.21. Asserted, not recorded: the two groups share one digest.
+    BOOL copies=[TFH_VERSION isEqualToString:@"1.0.37"];
+    NSString *copy=Put([NSString stringWithFormat:@"%@/%@/%@.venus1-cache/%@",Home,Lib,Lower,Lower],Text(4096));
+    NSDictionary *copyCall=@{@"method":@"rayneonet_sendFile",@"arguments":Args(copy,Lower)},*copySnap=nil;
+    assert(TIOOTAFlashBlockCall(copyCall)==!copies);assert(TIOOTAFlashBlockCallSnapshot(copyCall,&copySnap)==!copies);
+    assert(copies?[copySnap isEqual:copyCall[@"arguments"]]:copySnap==nil);
+    // The same copy below Documents, where the script passes: refused on every host.
+    NSString *docCopy=Put([NSString stringWithFormat:@"%@/%@/%@.venus1-cache/%@",Home,Doc,Lower,Lower],Text(4096));
+    NSDictionary *docCall=@{@"method":@"rayneonet_sendFile",@"arguments":Args(docCopy,Lower)},*docSnap=@{};
+    assert(TIOOTAFlashBlockCall(docCall));assert(TIOOTAFlashBlockCallSnapshot(docCall,&docSnap)&&docSnap==nil);
+    for(NSUInteger stage=1;stage<=3;stage++){StageOverride=stage;assert(TIOOTAFlashBlockCall(copyCall)&&TIOOTAFlashBlockCall(docCall));}
+    StageOverride=NSUIntegerMax;
     NSArray *refusedCalls=@[
         @{@"method":@"rayneonet_sendFile",@"arguments":@{@"path":@"/tmp/x.zip"}},
         @{@"method":@"rayneonet_sendFile",@"arguments":@{@"deviceId":@"fixture-peer",@"filePath":lib,@"taskId":Lower,@"businessId":@17}},
@@ -425,6 +505,7 @@ int main(void){@autoreleasepool{
     NSString *home2=[base stringByAppendingPathComponent:NSUUID.UUID.UUIDString];Dir(home2);assert(realpath(home2.UTF8String,real));
     PureCases(@(real));
     EdgeCases(Home);
+    CopyCases(Home);
     // The download-only host of the fixture's app version (1.0.21, or 1.0.37 with -DTFH_HOST_1037=1).
     Host=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":TFH_VERSION,@"CFBundleVersion":TFH_BUILD,@"TIOHostProfile":TFH_DOWNLOAD_PROFILE};
     Image=FakeImage(TFH_UUID);

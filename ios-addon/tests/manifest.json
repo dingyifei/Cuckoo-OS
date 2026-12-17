@@ -292,7 +292,7 @@
     "tests/StockTeleprompterSendTests.m": {
       "status": "run",
       "group": "stock-teleprompter",
-      "note": "D5: the stock teleprompter rayneonet_sendFile is allow-listed on the 1.0.21 download-only host and the full 1.0.21 host only in its exact shape (three string keys, a regular non-ZIP file of 1 byte to 1 MiB at <container>/Library/Application Support/user_<digits>/teleprompter/<UUID> or <container>/Documents/user_<digits>/teleprompter/<UUID>, no symlink, taskId = UUID, OTA stage 0). Built in the same six TIO_* flag sets as ios1021-download-guard; every build must print the same sweep digest, equal to its pin. Also runs as stock-teleprompter-1037 on the two 1.0.37 hosts."
+      "note": "D5: the stock teleprompter rayneonet_sendFile is allow-listed on the 1.0.21 download-only host and the full 1.0.21 host only in its exact shape (three string keys, a regular non-ZIP file of 1 byte to 1 MiB at <container>/Library/Application Support/user_<digits>/teleprompter/<UUID> or <container>/Documents/user_<digits>/teleprompter/<UUID>, no symlink, taskId = UUID, OTA stage 0). On app 1.0.37 only, the cleaned copy <UUID>.venus1-cache/<UUID> passes too, below Library/Application Support and not below Documents. Built in the same six TIO_* flag sets as ios1021-download-guard; every build must print the same sweep digest, equal to its pin. Also runs as stock-teleprompter-1037 on the two 1.0.37 hosts."
     },
     "tests/DownloadOnlyGuardTests.m": {
       "status": "run",

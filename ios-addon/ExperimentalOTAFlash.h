@@ -28,6 +28,8 @@ BOOL TIOOTAFileCallBlocked(NSString *method, BOOL scopedImage, NSUInteger stage)
 // ZIP) at <container>/Library/Application Support/user_<digits>/teleprompter/<UUID>
 // or <container>/Documents/user_<digits>/teleprompter/<UUID> with no symlink,
 // taskId that UUID, and OTA stage 0. Flag-independent; both host profiles use it.
+// On app 1.0.37/557 only, also the cleaned copy that app makes of a script, below Library/Application Support and not
+// below Documents: <UUID>.venus1-cache/<UUID> in the same teleprompter folder, both the taskId. Every other condition is the same.
 // Also: no ZIP end-of-central-directory signature in the last 65557 bytes, deviceId
 // at most 256 characters, at most 20 digits after user_, plain Foundation objects only.
 BOOL TIOStockTeleprompterSendAllowed(NSString *method, id args, NSUInteger otaStage);

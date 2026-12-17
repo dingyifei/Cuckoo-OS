@@ -876,11 +876,14 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     # what the phone lets through and needs the owner's review. C21 re-pinned full-edge only: its arm
     # record cases are gone, its profile cases check the gate instead of the arm, and the duplicate-key
     # size queries now follow NSJSONSerialization (first value kept); full-guard is unchanged.
+    # C41 re-pinned stock-teleprompter: the sweep gained the cases of the cleaned script copy, which passes on 1.0.37 only and
+    # only below Library/Application Support. All earlier verdicts are the same.
+    # The owner approved that change on 2026-12-16 ("teleprompter yes").
     GUARD_SWEEPS={
         'download-only':'3f0768f86139352f3eb36673f9eb043a745b8aec721b45a1236fd21ccf119956',
         'full-guard':'dcfa63fb841521a143e97f22585e91037e3469b6a74ce12f883ac1e6528bf29b',
         'full-edge':'1e2873f03455be22d574a839e9c7fe33a858a2fdeef57d85b11d1a24fd830335',
-        'stock-teleprompter':'3015ec9140ef4b2dfc2c0cfd31b789edede310ea38917c9247c6bcca58e968e7',
+        'stock-teleprompter':'27ae17cd4eaf137602e9a5453528bf943a45e0d08e858a5f413a51f6fa560374',
     }
     # flash_on_for: per flag set, whether the flash path is compiled in on the tested host (default: the download-only host's).
     # host_name: the app version the log must name (None: the teleprompter test prints no host name).
