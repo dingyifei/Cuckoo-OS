@@ -10,6 +10,14 @@ clang "${flags[@]}" "$d/../backup_refresh_test.c" "${core[@]}" -o "$out/core"
 "$out/core"
 clang "${flags[@]}" "$d"/{test,flow}.c "$c"/{storage,worker,launcher}.c "${core[@]}" -o "$out/model"
 "$out/model"
+# Target adapters with every stock call stubbed (the VFS on the host file system under a scratch root).
+clang "${flags[@]}" "$d/target_test.c" "$c"/{target_io,target_launch,task_walk,storage,worker,launcher}.c "${core[@]}" \
+  "$c/../dump-v1/dump_md5.c" -o "$out/target"
+mkdir "$out/target-root"
+"$out/target" "$out/target-root"
+# ARM compile and link of the target code against link.ld; LLVM: an LLVM bin directory (default Homebrew's).
+mkdir "$out/target-check"
+python3 -I -B "$d/target_check.py" "$out/target-check" "${LLVM:-/opt/homebrew/opt/llvm/bin}"
 python3 -I -B "$d/../../../firmware-research/recovery-10722/verify_abi.py" "${2:?provide stock AP}"
 clang "${flags[@]}" -DTIO_EMU_ONLY=1 -DTD_STOCK_10722=1 "$d/observe_test.c" "$c/observe.c" -o "$out/observe"
 "$out/observe"
