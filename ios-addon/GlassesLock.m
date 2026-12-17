@@ -20,7 +20,11 @@ NSString *TIOLockPhaseTextId(TIOLockPhase phase){
  switch(phase){case TIOLockPhaseOff:return @"lock.state.off";case TIOLockPhaseUnlocked:return @"lock.state.unlocked";case TIOLockPhaseLocked:return @"lock.state.locked";default:return nil;}
 }
 NSString *TIOLockIdleDetailId(TIOLockModel m,BOOL wornWanted){return m.motionSupported?nil:wornWanted?@"lock.idle.noMotion":@"lock.idle.worn";}
-NSString *TIOLockMotionLineId(TIOLockModel m){return !m.motionSupported?nil:m.motionOn?@"lock.motion.on":@"lock.motion.offSinceRestart";}
+NSString *TIOLockMotionLineId(TIOLockModel m){return !m.motionSupported?@"lock.motion.unsupported":m.motionOn?@"lock.motion.on":@"lock.motion.offSinceRestart";}
+NSString *TIOLockIdleDetailText(TIOLockModel m,BOOL wornWanted){
+ NSString *idle=TIOLockIdleDetailId(m,wornWanted);if(!idle)return nil;
+ NSString *format=TIOText(@"lock.idle.withMotionLine");return [NSString stringWithFormat:format,TIOText(TIOLockMotionLineId(m)),TIOText(idle)];
+}
 BOOL TIOLockCapsSupported(uint32_t caps){return (caps&TD_CAP_PIN_LOCK)!=0;}
 BOOL TIOLockParsePin(NSString *text,uint8_t pin[4]){
  if(![text isKindOfClass:NSString.class]||text.length!=4)return NO;

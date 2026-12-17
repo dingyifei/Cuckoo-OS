@@ -341,12 +341,14 @@
 {"key":"lock.footer.always","en":"This phone can always unlock the glasses.","zh":"这部手机始终可以解锁眼镜。"}
 {"key":"lock.header.lock","en":"Lock","zh":"锁定"}
 {"key":"lock.idle.worn","en":"Also while worn","zh":"佩戴时也计时"}
-{"key":"lock.idle.noMotion","en":"Head motion isn't in this firmware yet. Worn glasses lock after this time too.","zh":"此固件暂不支持头部动作。佩戴时也会在这段时间后锁定。"}
+{"key":"lock.idle.noMotion","en":"Worn glasses lock after this time too.","zh":"佩戴时也会在这段时间后锁定。"}
+{"key":"lock.idle.withMotionLine","en":"%1$@. %2$@","zh":"%1$@。%2$@"}
 {"key":"lock.info.auto","en":"Automatic locking\nAfter folding: glasses folded for at least this long lock when they are unfolded. When idle: glasses not used for this long lock before their screen turns on again. Without head motion only knob and button use counts, so worn glasses also lock after the idle time. Choose 240 min to lock mainly when folded.","zh":"自动锁定\n折叠后：眼镜折叠达到这段时间后，再打开时会锁定。闲置时：眼镜在这段时间内没有使用，屏幕再次亮起前会锁定。没有头部动作时，只有旋钮和按键操作算作使用，所以即使正在佩戴，眼镜也会在闲置时间后锁定。选择 240 分钟可主要在折叠后锁定。"}
 {"key":"lock.info.title","en":"About the glasses lock","zh":"关于眼镜锁"}
 {"key":"lock.info.unlock","en":"Unlocking\nThe phone paired with the glasses can always unlock them, without the PIN. Change PIN does not ask for the old PIN, so it also helps when the PIN is forgotten.","zh":"解锁\n与眼镜配对的手机无需 PIN 即可随时解锁眼镜。更改 PIN 不需要旧 PIN，忘记 PIN 时也可以用它。"}
 {"key":"lock.info.worn","en":"Stay unlocked while worn\nUses head motion. Works after this phone has connected to the glasses. When off, the glasses lock after the idle time even while worn.","zh":"佩戴时保持解锁\n使用头部动作。本手机连接眼镜后生效。关闭时，即使正在佩戴，眼镜也会在闲置时间后锁定。"}
 {"key":"lock.minutes","en":"%u min","zh":"%u 分钟"}
+{"key":"lock.motion.unsupported","en":"Head motion: not supported on this firmware","zh":"头部动作：此固件不支持"}
 {"key":"lock.motion.on","en":"Head motion: on","zh":"头部动作：已开启"}
 {"key":"lock.motion.offSinceRestart","en":"Head motion: off since restart","zh":"头部动作：重启后未开启"}
 {"key":"lock.note.blocked","en":"The glasses refused: an update is running or they are not connected.","zh":"眼镜拒绝了请求：正在升级或未连接。"}

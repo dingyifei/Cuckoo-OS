@@ -449,8 +449,12 @@ static void Arming(void){@autoreleasepool{
 }}
 /* C41: the page's head-motion line comes from the reply flag. */
 static void MotionLine(void){
- TLKReply r={.op=TLK_OP_QUERY,.flags=TLK_F_ENABLED};TIOLockModel m=TIOLockModelFromReply(&r);assert(!TIOLockMotionLineId(m));
- r.flags|=TLK_F_MOTION_SUPPORTED;m=TIOLockModelFromReply(&r);assert([TIOLockMotionLineId(m) isEqual:@"lock.motion.offSinceRestart"]);
+ TLKReply r={.op=TLK_OP_QUERY,.flags=TLK_F_ENABLED};TIOLockModel m=TIOLockModelFromReply(&r);assert([TIOLockMotionLineId(m) isEqual:@"lock.motion.unsupported"]);
+ /* Without head motion the line stands under "When idle", before what that row said already (the preview check reads its end). */
+ for(int wanted=0;wanted<2;wanted++){NSString *t=TIOLockIdleDetailText(m,wanted),*tail=TIOText(wanted?@"lock.idle.noMotion":@"lock.idle.worn");
+  assert([t hasPrefix:TIOText(@"lock.motion.unsupported")]&&[t hasSuffix:tail]&&t.length>tail.length+TIOText(@"lock.motion.unsupported").length);}
+ assert(![TIOText(@"lock.motion.unsupported") isEqual:@"lock.motion.unsupported"]);
+ r.flags|=TLK_F_MOTION_SUPPORTED;m=TIOLockModelFromReply(&r);assert([TIOLockMotionLineId(m) isEqual:@"lock.motion.offSinceRestart"]&&!TIOLockIdleDetailText(m,NO)&&!TIOLockIdleDetailText(m,YES));
  r.flags|=TLK_F_MOTION;m=TIOLockModelFromReply(&r);assert([TIOLockMotionLineId(m) isEqual:@"lock.motion.on"]);
  assert([TIOText(@"lock.motion.on") length]&&![TIOText(@"lock.motion.on") isEqual:@"lock.motion.on"]&&![TIOText(@"lock.motion.offSinceRestart") isEqual:@"lock.motion.offSinceRestart"]);
 }

@@ -371,8 +371,8 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
    unsigned value=state==TIOKitSaveSending||state==TIOKitSaveFailed?(fold?self.wantFold:self.wantIdle):(fold?m.foldMin:m.idleMin);
    TIOKitValueRow(c,TIOText(fold?@"lock.row.fold":@"lock.row.idle"),Minutes(value));c.userInteractionEnabled=idle;
    /* Firmware without the motion hook counts knob and key input only: worn glasses lock at the idle time too. */
-   NSString *line=fold?nil:TIOLockIdleDetailId(m,self.motion.wanted);
-   [self showSave:state on:c detail:line?TIOText(line):nil retry:^{[w saveTimer:fold minutes:value];}];break;}
+   NSString *line=fold?nil:TIOLockIdleDetailText(m,self.motion.wanted);
+   [self showSave:state on:c detail:line retry:^{[w saveTimer:fold minutes:value];}];break;}
   case RowWorn:{
    /* The switch is kept on the phone, not on the glasses: no saved state, only why it is off or what the glasses refused. */
    UISwitch *toggle=TIOKitSwitchRow(c,TIOText(@"lock.row.worn"),self.motion.wanted,^(BOOL on){(void)on;});toggle.enabled=idle;

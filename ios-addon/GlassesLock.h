@@ -25,9 +25,12 @@ NSString *TIOLockPhaseTextId(TIOLockPhase phase);
 /* String id of the line under "When idle": nil for glasses with head motion; without it worn glasses lock too, and while
  * "Stay unlocked while worn" is on (wornWanted), whose row is then hidden, the line says why. */
 NSString *TIOLockIdleDetailId(TIOLockModel model,BOOL wornWanted);
-/* C41: string id of the lock page's head-motion line from the reply flag: "Head motion: on" or "Head motion: off since restart"
- * (the glasses forget it at every restart until MOTION_ON); nil for glasses without head motion. */
+/* C41: string id of the lock page's head-motion line from the reply flags: "Head motion: on" or "Head motion: off since restart"
+ * (the glasses forget it at every restart until MOTION_ON), or "Head motion: not supported on this firmware". */
 NSString *TIOLockMotionLineId(TIOLockModel model);
+/* C41: the line under "When idle" for glasses without head motion: the "not supported" line, then TIOLockIdleDetailId's text.
+ * nil for glasses with head motion (their worn row has the line). */
+NSString *TIOLockIdleDetailText(TIOLockModel model,BOOL wornWanted);
 /* YES when caps (diagnostics TD_CAP_*) carry TD_CAP_PIN_LOCK. */
 BOOL TIOLockCapsSupported(uint32_t caps);
 /* Four ASCII digits into pin[4]; NO for anything else. */
