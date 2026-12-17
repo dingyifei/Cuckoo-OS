@@ -227,16 +227,21 @@ GLASSES_SHELL={'shell-idle':([['status'],SHELL_COMMANDS],('Ready','就绪'),None
     'shell-error':([['status'],SHELL_COMMANDS],('Not done','未完成'),('Unlock the glasses first.','请先解锁眼镜。'),True)}
 LOCALIZED_TITLE+=tuple(GLASSES_SHELL)
 def check_glasses_shell(screen,report,lang,stem):
+    """What VoiceOver gets (the report's vo* fields, read from every row's own accessibility elements, preview/Main.m SpokenRowFacts)."""
     tag=' in '+str(stem);i=lang=='zh-Hans';groups,state,detail,enabled=GLASSES_SHELL[screen];sections=report['sections']
     assert report['controllerClass']=='TIOGlassesShellPage','not the Glasses shell page'+tag+': '+report['controllerClass']
     assert [[r['id'] for r in s['rows']] for s in sections]==[['glasses-shell-switch']]+[['glasses-shell-'+k for k in g] for g in groups],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
     rows={r['id'][14:]:r for s in sections for r in s['rows']}
     assert rows['switch']['switchOn'] is True,'the switch is on'+tag
-    assert rows['status']['axValue']==state[i] and (not detail or detail[i] in rows['status']['axLabel']),'the state and its detail'+tag+': '+rows['status']['axLabel']+' / '+rows['status']['axValue']
-    assert all(rows[c]['enabled']==enabled for c in SHELL_COMMANDS),'the commands'+tag+': '+str([(c,rows[c]['enabled']) for c in SHELL_COMMANDS])
-    if not enabled:assert all(rows[c].get('axValue','')==detail[i] for c in SHELL_COMMANDS),'why, at each command'+tag
+    assert all(r['voElements']==1 for k,r in rows.items() if k!='output'),'one element a row'+tag+': '+str({k:r['voElements'] for k,r in rows.items()})
+    assert rows['status']['voValue']==state[i] and (not detail or detail[i] in rows['status']['voLabel']),'the state and its detail'+tag+': '+rows['status']['voLabel']+' / '+rows['status']['voValue']
+    for c in SHELL_COMMANDS:   # every command row is spoken, and names its command first
+        assert rows[c]['voLabel'].startswith(c[4:]),'command '+c+' is not named in what VoiceOver reads'+tag+': '+repr(rows[c]['voLabel'])
+        assert rows[c]['enabled']==enabled and rows[c]['voDimmed']==(not enabled),'the command '+c+tag
+        if not enabled:assert rows[c]['voValue']==detail[i],'why, at '+c+tag+': '+rows[c]['voValue']
+    if 'output' in rows:assert rows['output']['voLabel'] and rows['save']['voLabel'] and rows['save']['voButton'],'output and Save are spoken'+tag
     assert [s['title'] for s in sections][2:4]==[('Commands','命令')[i]]+([('Output','输出')[i]] if 'output' in rows else []),'group titles'+tag
-    text=' '.join(r.get('axLabel','')+' '+r.get('axValue','') for r in rows.values())   # the output row is a text view: no helper element+' '.join(s['footer'] for s in sections)
+    text=' '.join(r['voLabel']+' '+r['voValue'] for k,r in rows.items() if k!='output')+' '.join(s['footer'] for s in sections)
     assert 'shell.' not in text and (han(text) if i else not han(text)),'language'+tag
 NOTIF_COUNTS={'push-notifCounts':{},'push-notifCounts-saved':{'total':'4','delayUnder2s':'2','delay2to5s':'0','delay5to30s':'1','delayOver30s':'1','delayUnknown':'0',
     'bodyNearCap':'1','anyEmoji':'1','anyScript':'1','replacement':'0','repeatSameLink':'0','noName':'1','malformed':'0'}}

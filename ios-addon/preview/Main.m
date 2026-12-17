@@ -215,16 +215,34 @@ static BOOL HasAnyPrefix(NSString *identifier,NSArray<NSString *> *prefixes) {
 static NSDictionary *KitRowFacts(UITableViewCell *cell) {
     // rec-: the Recordings page's rows, built from the same helpers; music-: the Music page's Screen timeout row. battery-:
     // the Battery page's helper rows and Health table, whose cells are one element (the other battery pages' plain rows
-    // add only their spoken words). notif-counts-: the value rows and Copy counts; a latest line is a plain row. glasses-shell-:
-    // the Glasses shell page's helper rows (its output row is a plain text view and records nothing here).
+    // add only their spoken words). notif-counts-: the value rows and Copy counts; a latest line is a plain row.
     NSString *identifier=cell.accessibilityIdentifier;
-    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-",@"battery-",@"flash-dump-",@"notif-counts-",@"hermes-",@"glasses-shell-"]);
+    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-",@"battery-",@"flash-dump-",@"notif-counts-",@"hermes-"]);
     if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"music-",@"battery-health-"]) && !(helper && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
     return @{@"axLabel":[element accessibilityLabel]?:@"",@"axValue":[element accessibilityValue]?:@"",
              @"axButton":@((traits&UIAccessibilityTraitButton)!=0),@"axSelected":@((traits&UIAccessibilityTraitSelected)!=0),
              @"axDimmed":@((traits&UIAccessibilityTraitNotEnabled)!=0),@"axAdjustable":@((traits&UIAccessibilityTraitAdjustable)!=0)};
+}
+
+// What VoiceOver gets from any row, whatever page or identifier: the elements the cell hands out (accessibilityElements), the
+// first one's computed label, value and traits; a cell that hands out none is read by its shown texts (labels and text views,
+// as UIKit composes a plain cell's label). Kept apart from KitRowFacts' ax fields so no other page's report changes.
+static NSDictionary *SpokenRowFacts(UITableViewCell *cell) {
+    NSArray *elements=cell.accessibilityElements;
+    if (elements.count) {
+        id element=elements.firstObject;UIAccessibilityTraits traits=[element accessibilityTraits];
+        return @{@"voElements":@(elements.count),@"voLabel":[element accessibilityLabel]?:@"",@"voValue":[element accessibilityValue]?:@"",
+                 @"voButton":@((traits&UIAccessibilityTraitButton)!=0),@"voDimmed":@((traits&UIAccessibilityTraitNotEnabled)!=0)};
+    }
+    NSMutableArray *texts=[NSMutableArray array];
+    Visit(cell.contentView,^(UIView *view){
+        if (EffectivelyHidden(view)) return;
+        NSString *text=[view isKindOfClass:UILabel.class]?((UILabel *)view).text:[view isKindOfClass:UITextView.class]?((UITextView *)view).text:nil;
+        if (text.length) [texts addObject:text];
+    });
+    return @{@"voElements":@0,@"voLabel":[texts componentsJoinedByString:@", "],@"voValue":@"",@"voButton":@NO,@"voDimmed":@(!cell.userInteractionEnabled)};
 }
 
 // The shared building blocks outside table rows (card, strips, tiles, form fields, footers, Save): label, value, traits and
@@ -310,7 +328,7 @@ static NSDictionary *ReportFor(UIViewController *controller) {
                                   @"accessory":@(table.editing?cell.editingAccessoryType:cell.accessoryType),
                                   @"editingSwitch":@([cell.editingAccessoryView isKindOfClass:UISwitch.class]),
                                   @"rendered":@([table cellForRowAtIndexPath:path]!=nil)} mutableCopy];
-                [row addEntriesFromDictionary:kitRow];[rows addObject:row];
+                [row addEntriesFromDictionary:kitRow];[row addEntriesFromDictionary:SpokenRowFacts(cell)];[rows addObject:row];
             }
             NSString *footer=[dataSource respondsToSelector:@selector(tableView:titleForFooterInSection:)]?[dataSource tableView:table titleForFooterInSection:section]:nil;
             // shownTitle: what the header on screen says (null when it is not on screen), which a missed reload leaves stale.
