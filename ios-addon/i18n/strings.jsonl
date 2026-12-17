@@ -402,6 +402,8 @@
 {"key":"lock.check.beforeMore","en":"%u s or more before it","zh":"锁定前至少 %u 秒"}
 {"key":"lock.check.noneBefore","en":"None before it","zh":"锁定前没有"}
 {"key":"lock.check.noLock","en":"No automatic lock since restart","zh":"重启后没有自动锁定"}
+{"key":"lock.check.waiting","en":"Motion reports had arrived but were not counted yet.","zh":"已收到动作报告，但尚未计入。"}
+{"key":"lock.check.late","en":"The glasses had not checked for %u s or more before it.","zh":"锁定前眼镜至少 %u 秒没有检查。"}
 {"key":"lock.check.noHook","en":"Not supported on this firmware","zh":"此固件不支持"}
 {"key":"lock.check.unsupported","en":"No answer: this firmware does not have this check","zh":"没有回应：此固件没有这项检查"}
 {"key":"lock.check.notRead","en":"Not read. Connect the glasses, then tap Refresh status.","zh":"未读取。请连接眼镜，然后点按“刷新状态”。"}

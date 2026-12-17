@@ -31,10 +31,10 @@ bool tlk_reply_decode(const uint8_t *p,size_t n,TLKReply *q){
  return true;
 }
 /* The check travels in the reply's own fields: bytes 20 fold_min, 21 idle_min, 22..23 wrong and unacked, 24..27 delay_left. */
-void tlk_diag_put(TLKReply *r,const TLKDiag *d){r->fold_min=d->motion;r->idle_min=d->locked;r->wrong=(uint8_t)d->lock_age;r->unacked=(uint8_t)(d->lock_age>>8);r->delay_left=d->age;}
+void tlk_diag_put(TLKReply *r,const TLKDiag *d){r->fold_min=d->motion;r->idle_min=d->lock;r->wrong=(uint8_t)d->lock_age;r->unacked=(uint8_t)(d->lock_age>>8);r->delay_left=d->age;}
 bool tlk_diag_get(const TLKReply *r,TLKDiag *d){
- TLKDiag v={.age=r->delay_left,.lock_age=(uint16_t)(r->wrong|r->unacked<<8),.motion=r->fold_min,.locked=r->idle_min};
- if(r->op!=TLK_OP_DIAG||r->result!=TLK_R_OK||r->token||v.motion>TLK_R_REFUSED+1||v.locked>1||(!v.locked&&v.lock_age!=TLK_DIAG_NO_LOCK_AGE))return false;
+ TLKDiag v={.age=r->delay_left,.lock_age=(uint16_t)(r->wrong|r->unacked<<8),.motion=r->fold_min,.lock=r->idle_min};
+ if(r->op!=TLK_OP_DIAG||r->result!=TLK_R_OK||r->token||v.motion>TLK_R_REFUSED+1||v.lock>7||(!(v.lock&TLK_DIAG_LOCKED)&&(v.lock||v.lock_age!=TLK_DIAG_NO_LOCK_AGE)))return false;
  *d=v;return true;
 }
 size_t tlk_carrier(uint8_t *p,const uint8_t *raw,bool reply){static const char h[]="0123456789abcdef";const uint8_t head[]={8,1,16,127,26,68};memcpy(p,head,6);memcpy(p+6,reply?"TKA:":"TLK:",4);for(unsigned i=0;i<32;i++){p[10+2*i]=h[raw[i]>>4];p[11+2*i]=h[raw[i]&15];}return 74;}

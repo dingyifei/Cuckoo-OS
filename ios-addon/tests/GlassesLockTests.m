@@ -471,7 +471,7 @@ static void Check(void){@autoreleasepool{
  assert(l.check==TIOLockCheckNotRead&&[Values(l) isEqual:@[TIOText(@"lock.check.notRead")]]&&!f.wires.count);
  /* One record: op 9, no token, no arguments. Nothing of the lock's own state, note or result changes. */
  f->g.flags=TLK_F_ENABLED;f->g.motionSupported=f->g.motionOn=YES;f->g.fold=7;f->g.idle=8;[l query:nil];TLKReply state=l.state;unsigned op=l.lastOp,result=l.lastResult;
- f->g.diag=(TLKDiag){.age=12,.lock_age=407,.motion=TLK_R_OK+1,.locked=1};[l readCheck];
+ f->g.diag=(TLKDiag){.age=12,.lock_age=407,.motion=TLK_R_OK+1,.lock=1};[l readCheck];
  uint8_t raw[32];TLKCommand q;assert(f.wires.count==2&&tlk_uncarrier(f.wires[1].bytes,74,raw,false)&&tlk_decode(raw,32,&q)&&q.op==TLK_OP_DIAG&&!q.token);
  assert(l.check==TIOLockCheckAnswered&&!l.busy&&!l.note&&l.lastOp==op&&l.lastResult==result);TLKReply same=l.state;assert(!memcmp(&state,&same,sizeof same)&&l.model.foldMin==7);
  assert([Values(l) isEqual:(@[@"On",@"Accepted",@"12 s ago",@"407 s before it"])]);
@@ -483,8 +483,13 @@ static void Check(void){@autoreleasepool{
   {{TLK_DIAG_NONE,TLK_DIAG_NO_LOCK_AGE,TLK_R_SESSION+1,0},{"lock.check.refused.session","lock.check.none","lock.check.noLock"}},
   {{TLK_DIAG_NONE,TLK_DIAG_NO_LOCK_AGE,TLK_R_STORAGE+1,0},{"lock.check.accepted","lock.check.none","lock.check.noLock"}}};
  for(unsigned i=0;i<sizeof words/sizeof *words;i++){f->g.diag=words[i].d;[l readCheck];NSArray *v=Values(l);for(unsigned k=0;k<3;k++)assert([v[k+1] isEqual:TIOText(@(words[i].row[k]))]&&![v[k+1] hasPrefix:@"lock."]);}
- f->g.diag=(TLKDiag){.age=0,.lock_age=0xfffe,.motion=TLK_R_INVALID+1,.locked=1};f->g.motionOn=NO;[l readCheck];assert([Values(l) isEqual:(@[@"Off",@"Refused: code 2",@"0 s ago",@"65534 s or more before it"])]);
+ f->g.diag=(TLKDiag){.age=0,.lock_age=0xfffe,.motion=TLK_R_INVALID+1,.lock=1};f->g.motionOn=NO;[l readCheck];assert([Values(l) isEqual:(@[@"Off",@"Refused: code 2",@"0 s ago",@"65534 s or more before it"])]);
  f->g.motionSupported=NO;[l readCheck];assert([Values(l)[0] isEqual:TIOText(@"lock.check.noHook")]);
+ /* What stood in the way at that lock: a line for each bit, none without one, also where no report came before it. */
+ NSString *waiting=@"Motion reports had arrived but were not counted yet.",*late=@"The glasses had not checked for 2 s or more before it.";
+ NSArray *bits=@[@[@1,@9,@"9 s before it"],@[@3,@9,[@"9 s before it\n" stringByAppendingString:waiting]],@[@5,@9,[@"9 s before it\n" stringByAppendingString:late]],
+  @[@7,@(TLK_DIAG_NO_LOCK_AGE),[NSString stringWithFormat:@"None before it\n%@\n%@",waiting,late]]];
+ for(NSArray *b in bits){f->g.diag=(TLKDiag){.age=1,.lock_age=(uint16_t)[b[1] unsignedIntValue],.lock=(uint8_t)[b[0] unsignedIntValue]};[l readCheck];assert([Values(l)[3] isEqual:b[2]]);}
  /* The glasses can't say, or the gate is closed: one line, no values. */
  f->g.diagResult=TLK_R_UNAVAILABLE;[l readCheck];assert([Values(l) isEqual:@[TIOText(@"lock.check.unknown")]]);f->g.diagResult=0;
  f->g.blocked=YES;[l readCheck];assert([Values(l) isEqual:@[TIOText(@"lock.note.blocked")]]);f->g.blocked=NO;
@@ -495,7 +500,7 @@ static void Check(void){@autoreleasepool{
  /* Only the answer to this question counts; a late one does too. */
  assert(tlk_uncarrier(f.wires.lastObject.bytes,74,raw,false)&&tlk_decode(raw,32,&q)&&q.op==TLK_OP_DIAG);
  TLKReply r={.op=q.op,.request=q.request,.client=q.client};TLKDiag d={.age=3,.lock_age=TLK_DIAG_NO_LOCK_AGE,.motion=1};tlk_diag_put(&r,&d);TLKReply bad=r;
- bad.request^=1;assert([l consume:Event(bad,f.peer)]);bad=r;bad.client^=1;[l consume:Event(bad,f.peer)];bad=r;bad.token=1;[l consume:Event(bad,f.peer)];bad=r;bad.idle_min=2;[l consume:Event(bad,f.peer)];[l consume:Event(r,@"other")];assert(l.check==TIOLockCheckAsking);
+ bad.request^=1;assert([l consume:Event(bad,f.peer)]);bad=r;bad.client^=1;[l consume:Event(bad,f.peer)];bad=r;bad.token=1;[l consume:Event(bad,f.peer)];for(unsigned i=2;i<16;i+=2){bad=r;bad.idle_min=(uint8_t)i;[l consume:Event(bad,f.peer)];}[l consume:Event(r,@"other")];assert(l.check==TIOLockCheckAsking);
  f.now+=9;[l consume:Event(r,f.peer)];assert(l.check==TIOLockCheckAnswered&&[Values(l)[2] isEqual:@"3 s ago"]);
  /* Between QUERY and MOTION_ON, and while a command is under way: both go their own way. */
  {Fixture *a=[Fixture new];a->g.flags=TLK_F_ENABLED;a->g.motionSupported=YES;a->g.diag=d;[a.link query:nil];[a.link readCheck];[a.link motionOn:nil];

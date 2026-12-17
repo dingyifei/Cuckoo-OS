@@ -45,7 +45,9 @@ NSArray<NSArray<NSString *> *> *TIOLockCheckRows(TIOLockCheck check,const TLKRep
  else if(!tlk_diag_get(r,&d))one=TIOText(r->result==TLK_R_BLOCKED?@"lock.note.blocked":@"lock.check.unknown");
  if(one)return @[@[TIOText(@"lock.check.row"),one,@"runtime-motion"]];
  TIOLockModel m=TIOLockModelFromReply(r);
- NSString *lock=!d.locked?TIOText(@"lock.check.noLock"):d.lock_age==TLK_DIAG_NO_LOCK_AGE?TIOText(@"lock.check.noneBefore"):Counted(d.lock_age==0xfffe?/*i18n:id*/@"lock.check.beforeMore":/*i18n:id*/@"lock.check.before",d.lock_age);
+ NSString *lock=!d.lock?TIOText(@"lock.check.noLock"):d.lock_age==TLK_DIAG_NO_LOCK_AGE?TIOText(@"lock.check.noneBefore"):Counted(d.lock_age==0xfffe?/*i18n:id*/@"lock.check.beforeMore":/*i18n:id*/@"lock.check.before",d.lock_age);
+ if(d.lock&TLK_DIAG_WAITING)lock=[NSString stringWithFormat:@"%@\n%@",lock,TIOText(@"lock.check.waiting")];
+ if(d.lock&TLK_DIAG_LATE)lock=[NSString stringWithFormat:@"%@\n%@",lock,Counted(/*i18n:id*/@"lock.check.late",TLK_DIAG_LATE_S)];
  return @[@[TIOText(@"lock.check.row"),TIOText(!m.motionSupported?@"lock.check.noHook":m.motionOn?@"hub.status.on":@"hub.status.off"),@"runtime-motion"],
   @[TIOText(@"lock.check.switchOn"),SwitchOnText(d.motion),@"runtime-motion-switch-on"],
   @[TIOText(@"lock.check.last"),d.age==TLK_DIAG_NONE?TIOText(@"lock.check.none"):Counted(/*i18n:id*/@"lock.check.ago",d.age),@"runtime-motion-last"],
