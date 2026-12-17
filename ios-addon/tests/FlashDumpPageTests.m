@@ -48,6 +48,7 @@ id TIOProtocolStatusPlugin(void){return @"connection";} BOOL TIOProtocolDeliver(
 TDAsked TDGlassesAsk(void){return TDAskedNotNow;} BOOL TDGlassesAsking(void){return NO;} NSString *TIOProtocolConnectedDevice(void){return @"glasses-1";} static NSUInteger Changes;NSUInteger TIOOTAFlashLinkChanges(void){return Changes;} void TIOOTAFlashSetInstallerCheck(NSString *(^check)(NSString *)){(void)check;}
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
 uint32_t TDGlassesCaps(void){return TD_CAPS_SENT;}
+int TDGlassesBackupRefresh(void){return -1;}   // no backup refresh known: no refusal from it (FlashDumpTests.m checks the rule)
 NSString *TDGlassesBuild(void){return Runs;}
 NSString *TDGlassesFirmware(void){return nil;}
 BOOL TDGlassesCapsRefresh(void){return YES;}

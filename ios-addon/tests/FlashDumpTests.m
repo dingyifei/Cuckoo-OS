@@ -275,6 +275,10 @@ int main(void){@autoreleasepool{
  Caps=TD_CAPS_TMG24;assert(![Dump startWithPersonal:NO]&&[[Dump refusal] isEqual:@"flashDump.problem.caps"]&&!Dump.problem);assert(![NSFileManager.defaultManager fileExistsAtPath:[Box URLByAppendingPathComponent:@"Library/FlashDump"].path]);Caps=TD_CAPS_SENT;NSString *was=Peer;Peer=nil;assert([[Dump refusal] isEqual:@"flashDump.problem.away"]);Peer=was;
  for(int i=0;i<3;i++){Caps=i==0?0:i==1?TD_CAPS_TMG24:TD_CAPS_SENT;Dump.installing=^BOOL{return YES;};assert([[Dump refusal] isEqual:@"flashDump.problem.installing"]&&![Dump startWithPersonal:NO]);Dump.installing=^BOOL{return NO;};Dump.allowed=^BOOL{return NO;};assert([[Dump refusal] isEqual:@"flashDump.problem.notNow"]);Dump.allowed=^BOOL{return YES;};}   // before the caps, whatever they are
  Dump.recording=^BOOL{return YES;};assert([[Dump refusal] isEqual:@"flashDump.problem.recording"]);Dump.recording=^BOOL{return NO;};assert(!State&&!Dump.started&&![Dump refusal]);
+ // C41 (W12a): a backup refresh running or stalled refuses with its own reason, before any send; every other state (and none) is no reason.
+ for(int state=-1;state<=TD_RF_REFUSED;state++){Dump.backupRefresh=^int{return state;};BOOL busy=state==TD_RF_RUNNING||state==TD_RF_STALLED;
+  assert(busy?[[Dump refusal] isEqual:@"flashDump.problem.backupRefresh"]&&![Dump startWithPersonal:NO]&&!Asked.count&&!Dump.started:![Dump refusal]);}
+ Dump.backupRefresh=^int{return -1;};assert(!State&&!Dump.started&&![Dump refusal]);
  // A run, stopped by a tap after the backup; its files are right and private, the receiver's copies are gone.
  assert([Dump startWithPersonal:NO]&&![Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});assert(Dump.backupDone&&Dump.running&&!Dump.finished);[Dump cancel];Idle();assert([Dump.problem isEqual:@"flashDump.problem.stopped"]&&!State->open&&!Held&&!State->session);
  assert([[Asked subarrayWithRange:NSMakeRange(0,3)] isEqual:(@[@"0.0",@"6.0",@"6.200000"])]);

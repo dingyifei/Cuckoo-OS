@@ -799,6 +799,7 @@ static const TIOStringRow Rows[]={
     {"flashDump.personal.title2","Keep these files private","请妥善保管这些文件"},
     {"flashDump.problem.asking","Checking the glasses' firmware…","正在检查眼镜固件…"},
     {"flashDump.problem.away","Not connected","未连接"},
+    {"flashDump.problem.backupRefresh","The glasses are refreshing their recovery backup and refuse a copy meanwhile. Try again once Glasses runtime says \"Backup complete\".","眼镜正在刷新恢复备份，期间会拒绝复制。请在“眼镜运行状态”显示“备份完整”后再试。"},
     {"flashDump.problem.battery","The glasses' battery is low and they are not charging.","眼镜电量不足且未在充电。"},
     {"flashDump.problem.blocked","The glasses are not paired, or an update is running.","眼镜未配对，或正在更新。"},
     {"flashDump.problem.busy","The glasses are still busy with the last part. Try again in a minute.","眼镜仍在处理上一段，请一分钟后再试。"},

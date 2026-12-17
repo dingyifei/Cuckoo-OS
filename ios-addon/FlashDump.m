@@ -104,7 +104,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 }
 - (instancetype)initAt:(NSURL *_Nullable)directory sandbox:(NSURL *)sandbox{
  if((self=[super init])){
-  _directory=directory;_sandbox=sandbox;_sequence=0;_other=^NSString *{return nil;};_peer=^NSString *{return nil;};_allowed=^BOOL{return NO;};_installing=^BOOL{return NO;};_recording=^BOOL{return NO;};_caps=^uint32_t{return 0;};_firmware=^NSDictionary *{return nil;};_room=^NSNumber *{NSNumber *n=nil;[sandbox getResourceValue:&n forKey:NSURLVolumeAvailableCapacityKey error:nil];return n;};_send=^BOOL(NSData *d){return NO;};
+  _directory=directory;_sandbox=sandbox;_sequence=0;_other=^NSString *{return nil;};_peer=^NSString *{return nil;};_allowed=^BOOL{return NO;};_installing=^BOOL{return NO;};_recording=^BOOL{return NO;};_backupRefresh=^int{return -1;};_caps=^uint32_t{return 0;};_firmware=^NSDictionary *{return nil;};_room=^NSNumber *{NSNumber *n=nil;[sandbox getResourceValue:&n forKey:NSURLVolumeAvailableCapacityKey error:nil];return n;};_send=^BOOL(NSData *d){return NO;};
   _clock=^NSTimeInterval{return NSProcessInfo.processInfo.systemUptime;};
   NSData *b=directory?[NSData dataWithContentsOfURL:[self file:@"manifest.json"]]:nil;id m=b?[NSJSONSerialization JSONObjectWithData:b options:NSJSONReadingMutableContainers error:nil]:nil;
   if([m isKindOfClass:NSMutableDictionary.class]&&[m[@"format"] isEqual:@"tio-flash-dump-1"]&&[m[@"segments"] isKindOfClass:NSMutableDictionary.class]&&[m[@"peer"] isKindOfClass:NSString.class]&&[m[@"salt"] isKindOfClass:NSString.class])_manifest=m;
@@ -201,6 +201,8 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
  if(!self.allowed())return @"flashDump.problem.notNow";
  if(!self.caps())return @"flashDump.problem.asking";
  if(!(self.caps()&TD_CAP_FLASH_DUMP))return @"flashDump.problem.caps";
+ /* C41 (W12a): the glasses refuse a copy while their backup refresh worker runs, stalled too (brf(24)); this says why first. */
+ int refresh=self.backupRefresh();if(refresh==TD_RF_RUNNING||refresh==TD_RF_STALLED)return @"flashDump.problem.backupRefresh";
  if(self.recording())return @"flashDump.problem.recording";
  return nil;
 }
