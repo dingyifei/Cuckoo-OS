@@ -52,8 +52,10 @@ static int read_at(void *ctx,unsigned i,uint32_t off,void *dst,unsigned n){
     if(n>BR_CHUNK||off>end||n>end-off||!checkpoint(w,n))return -1;
     return w->ops->live_read(w->ctx,off,dst,n)?(int)n:-1;
 }
+static uint32_t since(const RWTask *w){return w->ops->ms(w->ctx)-w->start;}
 static int put(void *ctx,unsigned i,uint32_t off,const void *p,unsigned n){
     RWTask *w=ctx;
+    if(i==BR_TEMP&&!off)w->copied_ms=since(w);
     /* p722(80) br_refresh only writes a counter through this worker after
      * publish() and the final ready check succeed. Never clear a reservation
      * before retiring verified payloads. Use a named before-clear callback
@@ -76,7 +78,12 @@ static bool erase(void *ctx,unsigned i){
     RWTask *w=ctx;
     return rs_erase(w->store,i);
 }
-static bool replace(void *ctx,unsigned a,unsigned b){return rs_replace(((RWTask *)ctx)->store,a,b);}
+static bool replace(void *ctx,unsigned a,unsigned b){
+    RWTask *w=ctx;
+    if(!rs_replace(w->store,a,b))return false;
+    if(a==BR_TEMP)w->published_ms=since(w);
+    return true;
+}
 static bool hash(void *ctx,unsigned i,const uint8_t *memory,unsigned bytes,uint8_t sha[32],uint8_t *md5){
     RWTask *w=ctx;
     if(!permitted(w)||!w->ops->hash_init(w->ctx,md5!=NULL))return false;
@@ -122,9 +129,8 @@ static bool live_hash(void *ctx,unsigned n,uint8_t sha[32],uint8_t md5[16]){
 }
 /* Will the rest be done in time? The rest: every replaced member read and written, then the whole set read back. Its time
  * is projected from the bytes and the time of the file work so far, and must fit one and a half times. KiB, and 1/64 ms. */
-static bool in_time(const RWTask *w,const BRPackage *p,unsigned replaced){
-    uint32_t rest=0,elapsed=w->ops->ms(w->ctx)-w->start,done=w->store->moved>>10;
-    for(unsigned i=0;i<BR_MANIFEST;i++)rest+=(p->member[i].bytes>>10)*(replaced&1u<<i?3:1)+3;
+static bool in_time(const RWTask *w,const RWEnter *e){
+    uint32_t rest=e->rest_kb,elapsed=e->at_ms,done=e->moved_kb;
     if(!done||elapsed>=RW_LIMIT_MS)return false;
     uint32_t each=((elapsed-w->live_ms)*64+done-1)/done;   /* under 2^24: elapsed is under the limit */
     uint32_t spare=(RW_LIMIT_MS-elapsed)/3*2;
@@ -134,11 +140,16 @@ static bool in_time(const RWTask *w,const BRPackage *p,unsigned replaced){
  * run was cut off in the window, and this one goes on under the ceiling. */
 static bool enter(void *ctx,const BRPackage *p,unsigned replaced){
     RWTask *w=ctx;
-    if(!rs_room(w->store,p,replaced))return false;
-    int manifest=rs_size(w->store,BR_DEST+BR_MANIFEST);
-    if(manifest<0&&manifest!=BR_ABSENT)return false;
-    if(manifest!=BR_ABSENT&&!in_time(w,p,replaced))return false;
-    if(!permitted(w))return false;
+    RWEnter e;memset(&e,0,sizeof e);
+    e.room=rs_room(w->store,p,replaced);e.free_blocks=w->store->backup.free;
+    int manifest=e.room?rs_size(w->store,BR_DEST+BR_MANIFEST):BR_ABSENT;
+    if(w->store->first_error)return false;
+    for(unsigned i=0;i<BR_MANIFEST;i++)e.rest_kb+=(p->member[i].bytes>>10)*(replaced&1u<<i?3:1)+3;
+    e.whole=manifest!=BR_ABSENT;e.at_ms=since(w);e.moved_kb=w->store->moved>>10;
+    e.ok=e.room&&(!e.whole||in_time(w,&e))&&permitted(w);
+    if(w->ops->entering)w->ops->entering(w->ctx,&e);
+    if(!e.ok)return false;
+    w->enter_ms=e.at_ms;
     __atomic_store_n(&w->exposed,1,__ATOMIC_RELEASE);
     return true;
 }
@@ -179,9 +190,11 @@ void *rw_worker_entry(void *ctx){
     w->store->checkpoint_ctx=NULL;
     if(!permitted(w))ok=false;
     const RWOps *ops=w->ops;void *platform=w->ctx;
-    RWEnd end={ok?RW_CURRENT:RW_INCOMPLETE,ops->ms(platform)-w->start,w->copied};
+    unsigned result=ok?RW_VERIFIED:(w->failure?w->failure:RW_FAILED);
+    RWEnd end={ok?RW_CURRENT:RW_INCOMPLETE,since(w),w->copied,result,w->store->first_error,w->live_ms,
+               w->store->moved>>10,w->enter_ms,w->copied_ms,w->published_ms};
     /* Last access to the task: the dispatcher can observe this even with no queue space. */
-    finish(w,ok?RW_VERIFIED:(w->failure?w->failure:RW_FAILED));
+    finish(w,result);
     if(ops->ended)ops->ended(platform,&end);
     return NULL;
 }

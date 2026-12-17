@@ -338,8 +338,10 @@ static void test_lines(BRTarget *t){
     brt_started(t);
     assert(t->stack_mark&&!strcmp(logged,"[BRF] worker ms=1234 tid=42 phase=start"));
     t->stack_mark=mark;
-    brt_ended(t,&(RWEnd){RW_CURRENT,5678,7});
-    assert(!strcmp(logged,"[BRF] worker ms=1234 tid=42 phase=end result=2 run_ms=5678 stack_peak=656 copied=7"));
+    brt_ended(t,&(RWEnd){RW_CURRENT,5678,7,RW_VERIFIED,0,11,60123,22,33,44});
+    assert(!strcmp(logged,"[BRF] worker ms=1234 tid=42 phase=end result=2 run_ms=5678 stack_peak=656 copied=7 why=2 err=0 nor_ms=11 moved_kb=60123 enter_ms=22 copied_ms=33 published_ms=44"));
+    brt_entering(t,&(RWEnter){false,true,true,90000,15000,45000,26});
+    assert(!strcmp(logged,"[BRF] enter ms=1234 tid=42 ok=0 room=1 old=1 at_ms=90000 moved_kb=15000 rest_kb=45000 free=26"));
     stack[4]=0;assert(brt_stack_peak(mark)==BRT_STACK_SCAN+BRT_STACK_ABOVE);   /* no fill: over the limit */
     assert(brt_stack_peak(0)>0x6000);
     printf("PASS lines: launch, worker start and end as lane D's judge reads them, stack figure from the fill, no fill fails the limit\n");

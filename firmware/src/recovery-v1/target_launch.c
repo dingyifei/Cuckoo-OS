@@ -72,5 +72,12 @@ void brt_started(void *ctx){
 void brt_ended(void *ctx,const RWEnd *end){
     BRTarget *t=ctx;
     unsigned peak=brt_stack_peak(t->stack_mark);
-    BRF("worker","phase=end result=%u run_ms=%u stack_peak=%u copied=%u",(unsigned)end->report,(unsigned)end->run_ms,peak,end->copied);
+    BRF("worker","phase=end result=%u run_ms=%u stack_peak=%u copied=%u why=%u err=%u nor_ms=%u moved_kb=%u enter_ms=%u copied_ms=%u published_ms=%u",
+        (unsigned)end->report,(unsigned)end->run_ms,peak,end->copied,end->result,end->error,end->live_ms,end->moved_kb,
+        end->enter_ms,end->copied_ms,end->published_ms);
+}
+void brt_entering(void *ctx,const RWEnter *e){
+    (void)ctx;
+    BRF("enter","ok=%u room=%u old=%u at_ms=%u moved_kb=%u rest_kb=%u free=%u",(unsigned)e->ok,(unsigned)e->room,(unsigned)e->whole,
+        (unsigned)e->at_ms,(unsigned)e->moved_kb,(unsigned)e->rest_kb,e->free_blocks);
 }

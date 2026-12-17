@@ -16,7 +16,15 @@ typedef void (*RWVisit)(RWEntry,void *);
 typedef void (*RWWalk)(void *,RWVisit,void *);
 enum RWResult { RW_WAIT, RW_RUNNING, RW_VERIFIED, RW_CANCELLED, RW_EXPIRED, RW_FAILED };
 /* report: the RWReport of this end (current or not complete). copied: backup members written and synced. */
-typedef struct { enum RWReport report; uint32_t run_ms; unsigned copied; } RWEnd;
+/* result, error: the RWResult and the store's first error. live_ms: the one pass over the running AP. moved_kb: file bytes
+ * read and written. The *_ms are ms from the start to: the old manifest's removal, the last member copied, the new
+ * manifest in place; 0 when the run didn't get there. */
+typedef struct {
+    enum RWReport report; uint32_t run_ms; unsigned copied;
+    unsigned result,error,live_ms,moved_kb,enter_ms,copied_ms,published_ms;
+} RWEnd;
+/* The decision right before the old manifest's removal (worker.c, enter). */
+typedef struct { bool ok,room,whole; uint32_t at_ms,moved_kb,rest_kb; unsigned free_blocks; } RWEnter;
 typedef struct {
     uint32_t (*ms)(void *);
     /* Positive decisions require the app thread AND a current service check.
@@ -42,6 +50,7 @@ typedef struct {
      * values only; it must not read or write the task. */
     void (*started)(void *);
     void (*ended)(void *,const RWEnd *);
+    void (*entering)(void *,const RWEnter *);
 } RWOps;
 typedef struct {
     BRWorker core;
@@ -52,7 +61,7 @@ typedef struct {
     unsigned phase,cancel,entered;
     uint32_t start,last_vote,live_ms; /* live_ms: spent on the running AP in NOR, not a measure of the files' speed */
     unsigned exposed; /* no whole old backup any more: the ceiling applies */
-    unsigned slice,copied;
+    unsigned slice,copied,enter_ms,copied_ms,published_ms;
     bool held;
     enum RWResult failure;
     uint8_t block[BR_CHUNK];

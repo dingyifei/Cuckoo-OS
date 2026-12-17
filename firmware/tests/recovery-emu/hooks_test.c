@@ -111,6 +111,7 @@ bool brt_spawn(void *c,unsigned stack,unsigned prio,RWEntry e,void *arg){
 }
 void brt_started(void *c){(void)c;}
 void brt_ended(void *c,const RWEnd *e){(void)c;(void)e;}
+void brt_entering(void *c,const RWEnter *e){(void)c;(void)e;}
 bool brt_live_read(void *c,unsigned o,void *p,unsigned n){(void)c;(void)o;(void)p;(void)n;return false;}
 bool brt_hash_init(void *c,bool m){(void)c;(void)m;return false;}
 bool brt_hash_update(void *c,const void *p,unsigned n){(void)c;(void)p;(void)n;return false;}

@@ -454,7 +454,9 @@ static bool hash_final(void *ctx,uint8_t sha[32],uint8_t *md5){
 static struct { unsigned starts,ends;RWEnd last; } lines;
 static void started(void *ctx){(void)ctx;lines.starts++;assert(!lines.ends||lines.starts>lines.ends);}
 static void ended(void *ctx,const RWEnd *end){(void)ctx;assert(++lines.ends<=lines.starts);lines.last=*end;}
-static const RWOps ops={now_ms,app_ready,should_stop,yield_ms,renew,release,spawn,live_read,hash_init,hash_update,hash_final,on_app,ordinary_ready,walk,started,ended};
+static RWEnter last_enter;
+static void entering(void *ctx,const RWEnter *e){(void)ctx;last_enter=*e;}
+static const RWOps ops={now_ms,app_ready,should_stop,yield_ms,renew,release,spawn,live_read,hash_init,hash_update,hash_final,on_app,ordinary_ready,walk,started,ended,entering};
 static bool admit(void){return rw_admit(&disk,&ops,NULL);}
 static bool end_update(void){return rw_end_update(&disk,&ops,NULL);}
 static bool submit(void *ctx){return rw_launch(ctx);}
@@ -707,6 +709,7 @@ static void window_tests(void){
     ready_fixture();launch_task();sim.slow=700;run_task();assert(rw_result(&task)==RW_VERIFIED);
     ready_fixture();launch_task();sim.slow=1300;run_task();
     assert(rw_result(&task)==RW_FAILED&&!task.exposed&&files[BR_DEST+BR_MANIFEST].n==2&&!disk.first_error);ordinary_update();
+    assert(!last_enter.ok&&last_enter.room&&last_enter.whole&&!lines.last.enter_ms&&lines.last.moved_kb);
     puts("PASS window: 180 s stop nothing once the manifest is gone, 360 s do, over three starts; a slow run never removes it");
 }
 /* Room before the manifest goes. Blocks of 4096: every new member takes 4 (12,400 or 12,600 bytes), the old ones are in the
@@ -745,6 +748,9 @@ static void worker_tests(void){
     assert(files[BR_DEST+BR_MANIFEST].n==64&&files[BR_ATTEMPTS].data[0]==0);
     for(unsigned i=0;i<BR_MANIFEST;i++)assert(files[i].n<0);
     assert(lines.last.report==RW_CURRENT&&lines.last.copied==BR_MANIFEST&&lines.last.run_ms);
+    assert(lines.last.result==RW_VERIFIED&&!lines.last.error&&lines.last.live_ms&&lines.last.live_ms<lines.last.enter_ms);
+    assert(lines.last.enter_ms<lines.last.copied_ms&&lines.last.copied_ms<lines.last.published_ms&&lines.last.published_ms<=lines.last.run_ms);
+    assert(last_enter.ok&&last_enter.room&&last_enter.whole&&last_enter.free_blocks==1000&&lines.last.moved_kb>last_enter.moved_kb+last_enter.rest_kb-30);
     assert(admit()&&!admit());
     unsigned yields=sim.sleeps;
     File untouched[BR_COUNT];memcpy(untouched,files+BR_DEST,sizeof untouched);
