@@ -539,6 +539,7 @@ test('flat list hosts: no tiles, no gear, and only a row of the list opens',()=>
  const open=addon.slice(addon.indexOf('\n- (void)openKey:(NSString *)key {'),addon.indexOf('\n- (void)chooseAnswerMode {'));
  const check=open.indexOf('\n    if (!TIOHubPageOfKey(key,TIOHostProfile())) return;\n');assert.ok(check>0);
  const ask=open.indexOf('\n    if (TIOHubKeyUsesGlasses(key)) {[self askBefore:^{[weak showKey:key];}];return;}\n    [self showKey:key];\n}\n');assert.ok(ask>check);
+ const cards=open.indexOf('\n    if (CardsRefused(key)) return;   // E3: glasses on 1.0.7.22 take no card (GlassesVersion.h)\n');assert.ok(cards>check&&ask>cards);   // C41: the card pages stay shut on 1.0.7.22
  assert.equal(addon.split('showKey:key]').length,3);   // no way to a page around the two checks
  for(const first of ['TIOFirmwareExportController()','TIOExperimentalOTAController()','TDDiagnosticsController()','TIOWireLogController()','performKey:key'])assert.ok(open.indexOf(first)>ask,first);
  const apple=open.indexOf('TIOAppleAIController()');assert.ok(apple<0||apple>check);

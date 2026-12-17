@@ -96,8 +96,9 @@ static NSDictionary *Row(NSString *ident,NSString *kind,NSString *title,NSString
   Row(@"bench-song-position",@"step",TIOText(@"bench.music.position"),[NSString stringWithFormat:positionOf,TGBClockText(self.position),TGBClockText(TGB_LYRIC_DURATION_MS)],NO,nil),
   Row(@"bench-song-stop",@"action",TIOText(@"bench.music.stop"),nil,YES,^{[w stopSong];}),
   Row(@"bench-song-status",@"status",songState,player.bridgeStatus,NO,nil)]]];
- // Dashboard card and the timer below: each only where its own feature is on, because it sends as that one.
- if(TIOFeatureOn(TIOFeature_cards)){
+ // Dashboard card and the timer below: each only where its own feature is on, because it sends as that one. The card
+ // also not on glasses that take none (GlassesVersion.h).
+ if(TIOFeatureOn(TIOFeature_cards)&&!TIOCardsRefusedByGlasses()){
  DCValues card=self.card;NSString *text=TGBCardText(&card);
  NSMutableArray *presets=[NSMutableArray new];
  for(NSString *preset in TGBCardPresetIDs()){

@@ -20,12 +20,12 @@ int main(int argc,char **argv){@autoreleasepool{
 
     // Only a type-1 reply of the glasses in use counts, and each one replaces the last.
     id plugin=[NSObject new];NSDictionary *old=@{@"OsVersion":@"Strix OS 1.0.6.11",@"OtaValidationConfirmed":@YES},*new=@{@"OsVersion":@"Strix OS 1.0.7.22",@"OtaValidationConfirmed":@NO};
-    assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);
+    assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown&&!TIOCardsRefusedByGlasses());   // the card pages stay while the system is unknown
     TIOGlassesVersionObserveEvent(Reply(9,1,old,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);   // RayNeo has not sent to any glasses yet
-    TIOProtocolObserveCall(plugin,@"rayneonet_sendMessage",@{@"deviceId":@"a"});assert(TIOGlassesSystemNow()==TIOGlassesSystemOld);
+    TIOProtocolObserveCall(plugin,@"rayneonet_sendMessage",@{@"deviceId":@"a"});assert(TIOGlassesSystemNow()==TIOGlassesSystemOld&&!TIOCardsRefusedByGlasses());
     TIOGlassesVersionObserveEvent(Reply(15,1,new,@"a"));TIOGlassesVersionObserveEvent(Reply(9,5,new,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystemOld);
-    TIOGlassesVersionObserveEvent(Reply(9,1,new,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystem10722);
-    TIOGlassesVersionObserveEvent(Reply(9,1,@{},@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);
+    TIOGlassesVersionObserveEvent(Reply(9,1,new,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystem10722&&TIOCardsRefusedByGlasses());   // E3: 1.0.7.22 takes no card
+    TIOGlassesVersionObserveEvent(Reply(9,1,@{},@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown&&!TIOCardsRefusedByGlasses());
     TIOGlassesVersionObserveEvent(Reply(9,1,old,@"b"));assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);   // other glasses
     for(id junk in @[@{},@[],@{@"eventType":@"messageReceived"},@{@"eventType":@"messageReceived",@"message":@{@"businessId":@9}}])TIOGlassesVersionObserveEvent(junk);
     // The link drops, as it does when an update restarts the glasses: unknown until the next reply.

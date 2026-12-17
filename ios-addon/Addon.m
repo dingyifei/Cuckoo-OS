@@ -50,6 +50,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "TIODesign.h"
 #import "ProtocolContext.h"
 #import "GlassesKnown.h"
+#import "GlassesVersion.h"
 #import "OTAWizardModel.h"
 #import "ExperimentalOTAGuard.h"
 #import "MenuLayoutUI.h"
@@ -588,6 +589,15 @@ static void ClearHistory(void){
 // assistant on every launch).
 static NSInteger ModeBeforeTestReplies;
 
+// The card rows, hidden for glasses that take no card (GlassesVersion.h); a group left with no row goes too.
+static BOOL CardsRefused(NSString *key){return TIOCardsRefusedByGlasses()&&[@[@"dashboardEditor",@"dashboardCard",@"a2ui"] containsObject:key];}
+static NSDictionary *WithoutRefusedCards(NSDictionary *group){
+    NSArray *rows=[group[@"rows"] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *row,NSDictionary *b){(void)b;return !CardsRefused(row[@"key"]);}]];
+    if (rows.count==[group[@"rows"] count]) return group;
+    if (!rows.count) return nil;
+    NSMutableDictionary *copy=[group mutableCopy];copy[@"rows"]=rows;return copy;
+}
+
 @interface TIOPanel : UITableViewController
 @property(nonatomic) TIORequest *testRequest;
 @property(nonatomic,copy) NSString *page;
@@ -768,7 +778,7 @@ static NSInteger ModeBeforeTestReplies;
 - (void)viewDidLayoutSubviews {[super viewDidLayoutSubviews];[self fitHeader];}
 - (void)refresh {
     NSString *profile=TIOHostProfile();NSMutableArray<NSDictionary *> *groups=[NSMutableArray new];NSArray<NSDictionary *> *tiles=@[];
-    for (NSDictionary *group in TIOHubSectionsForProfile(self.page,profile)) {if ([group[@"group"] integerValue]==TIOHubGroupTiles) tiles=group[@"rows"];else [groups addObject:group];}
+    for (NSDictionary *found in TIOHubSectionsForProfile(self.page,profile)) {NSDictionary *group=WithoutRefusedCards(found);if (!group) continue;if ([group[@"group"] integerValue]==TIOHubGroupTiles) tiles=group[@"rows"];else [groups addObject:group];}
     self.sections=groups;self.tileRows=tiles;
     // The Glasses lock row is always shown (device feedback 5: hiding it on a stale or refused caps sample lost Unlock
     // exactly while locked); its page explains when the glasses are missing or lack the lock. Only a page that has the
@@ -1081,6 +1091,7 @@ static NSInteger ModeBeforeTestReplies;
     if ([key isEqual:@"experimentalOTA"] && TIOHostProfileIsDownloadOnly(TIOHostProfile())) {TIONotice(self,TIOText(@"hub.row.experimentalOTA"),TIOText(@"fwexport.wizard.blocked"));return;}
     // Only a row this host shows opens its page, whatever asks: a row whose feature is off is not in the catalog.
     if (!TIOHubPageOfKey(key,TIOHostProfile())) return;
+    if (CardsRefused(key)) return;   // E3: glasses on 1.0.7.22 take no card (GlassesVersion.h)
     __weak typeof(self) weak=self;
     if (TIOHubKeyUsesGlasses(key)) {[self askBefore:^{[weak showKey:key];}];return;}
     [self showKey:key];
