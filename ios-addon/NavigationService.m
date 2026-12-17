@@ -170,6 +170,9 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
 // Automatic reconnect: the open window's end (0 when closed), the earliest next attempt, and whether the next start is one.
 @property(nonatomic,readwrite) NSUInteger reconnectAttempts;
 @property NSTimeInterval autoUntil,autoNextAt,lastPost;
+// glassesAccepted: the glasses took a START of this trip. Every later one, Reconnect glasses too, tells them that it goes on with a trip they had
+// (frame[@"resume"], NativeNavigation.h), so that a page the wearer closed stays closed. A new trip opens the page.
+@property BOOL glassesAccepted;
 @property BOOL autoStart,glassesEverStarted,autoAwaiting; // autoAwaiting: an automatic attempt's session, START not yet accepted
 // The glasses answered that the trip's session is gone (sessionGone): no automatic reconnect until the user reconnects or starts a trip.
 @property BOOL glassesGone;
@@ -353,7 +356,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     BOOL up=self.nearby&&[self leaveNearby];
     self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.positionLost=NO;self.noRoute=NO;self.rest=(TIOGuideRest){0,0,-1};self.lastFixAt=self.anyFixAt=self.seams.clock();self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
     self.simElapsed=0;self.simLastTick=self.seams.clock();self.simPaused=NO;self.lastOffer=0;self.firstFrameAt=0;self.glassesStarted=NO;self.glassesTried=NO;self.display=nil;self.hasSimPosition=NO;self.pendingAlert=nil;
-    self.glassesEverStarted=NO;self.autoStart=NO;self.glassesGone=NO;self.retryAt=0;self.retries=0;self.musicAskedAt=0;self.nearTook=NO;
+    self.glassesEverStarted=NO;self.glassesAccepted=NO;self.autoStart=NO;self.glassesGone=NO;self.retryAt=0;self.retries=0;self.musicAskedAt=0;self.nearTook=NO;
     self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.roadMap.allowNetwork=self.roadMap.enabled;
     if(up){self.glassesStarted=self.glassesTried=self.glassesEverStarted=self.nearTook=YES;self.nearCount=0;} // the page is up: the trip goes on in its session, a second START would be refused
     self.locator.desiredAccuracy=kCLLocationAccuracyBestForNavigation;self.locator.distanceFilter=kCLDistanceFilterNone;
@@ -382,7 +385,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     self.glassesStarted=NO;self.glassesTried=NO;[self.roadMap reset];if(was)[self.roadMap forgetSavedRoads]; // a trip's route corridor is not kept after it ends
     if(was){[self locateInFront];
         self.endReason=reason;self.endedAt=NSDate.date;[self endTrace:reason];}
-    self.openMapsPending=NO;self.autoUntil=0;self.autoAwaiting=NO;self.retryAt=0;self.retries=0; // no automatic reconnect after a trip ends
+    self.glassesAccepted=NO;self.openMapsPending=NO;self.autoUntil=0;self.autoAwaiting=NO;self.retryAt=0;self.retries=0; // no automatic reconnect after a trip ends
     if(message)self.note=message;[self settle];[self changed]; // settle gives the screen back and, with no page, stops the tick and location
 }
 - (void)locateInFront{
@@ -480,7 +483,11 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
             [self.delegate navigationService:self simulatedTo:self.simPosition]; // the page moves its marker and follows it
             [self updateAt:p.lat lon:p.lon course:p.heading speed:SimSpeed(self.mode) now:now];}
     }
-    if(self.glassesStarted&&!self.nearby){NSDictionary *s=self.seams.glassesStatus();if([s[@"failed"] boolValue]||(![s[@"active"] boolValue]&&![s[@"busy"] boolValue])){self.glassesStarted=NO;self.autoAwaiting=NO;
+    if(self.glassesStarted&&!self.nearby){NSDictionary *s=self.seams.glassesStatus();
+        // Also when the session failed since the last tick. Not while the trip runs in the map's session (nearTook): that START was not this trip's,
+        // and if its page turns out to be closed the trip's own START must open it (checkTakeover).
+        if(!self.nearTook&&([s[@"snapshots"] unsignedIntegerValue]||[s[@"inFlightAck"] boolValue]))self.glassesAccepted=YES;
+        if([s[@"failed"] boolValue]||(![s[@"active"] boolValue]&&![s[@"busy"] boolValue])){self.glassesStarted=NO;self.autoAwaiting=NO;
             if([s[@"failed"] boolValue]&&[s[@"sessionGone"] boolValue])self.glassesGone=YES; // a reply, not a timeout or a lost link
             [self traceEvent:@"glasses-lost" with:@{@"glassesNote":s[@"note"]?:@"",@"sessionGone":@(self.glassesGone)}]; // not a trip end; the session's note says why (deadline, device changed, file submit failed, the glasses' reply)
             if(self.navigating&&!self.arrived){if([self unasked])[self askFirst];else self.note=[self reconnectPending]?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.note.lost");}}
@@ -548,8 +555,9 @@ static const NSTimeInterval kMusicWait=6,kMusicSettle=1;
     // The phone's own try was decided while nothing refused it, but it goes with the next fix, which a GPS gap can put minutes later.
     // Ask again: a START into a link that dropped meanwhile loses its file. Not sent, it is due again as soon as nothing refuses it.
     if(automatic&&!self.seams.glassesCanStart()){self.retryAt=self.seams.clock();if([self unasked])[self askFirst];else self.note=[self reconnectPending]?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.note.lost");[self traceEvent:@"glasses-start" with:@{@"automatic":@YES,@"held":@YES}];return;}
+    BOOL resume=self.glassesAccepted;if(resume){NSMutableDictionary *again=[frame mutableCopy];again[@"resume"]=@YES;frame=again;}
     self.glassesStarted=self.seams.glassesStart(frame);self.autoAwaiting=automatic&&self.glassesStarted; // the window stays open until the glasses accept (the tick)
-    [self traceEvent:@"glasses-start" with:@{@"automatic":@(automatic),@"glassesNote":self.glassesStarted?@"":self.seams.glassesStatus()[@"note"]?:@""}];
+    [self traceEvent:@"glasses-start" with:@{@"automatic":@(automatic),@"resume":@(resume),@"glassesNote":self.glassesStarted?@"":self.seams.glassesStatus()[@"note"]?:@""}];
     if(self.glassesStarted&&[self.pendingAlert.firstObject isEqual:TIOText(@"nav.alert.glasses.title")])self.pendingAlert=nil; // "Glasses didn't start", left by an earlier try and not shown yet
     if(self.glassesStarted){self.glassesEverStarted=YES;if([self.note isEqual:TIOText(@"nav.note.reconnecting")])self.note=nil;}
     else if([self unasked])[self askFirst];

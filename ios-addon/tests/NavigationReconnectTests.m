@@ -108,21 +108,22 @@ static FakeRoute *TripRoute(void){
 @interface World:NSObject
 @property NSTimeInterval now;
 @property NSString *app,*captions;
-@property BOOL accept,active,failed,busy,abandoned,canStart,idle,confirm,gone,background,linkUp,music,slowStop,unasked;   // gone: the failure was the glasses' NO_SESSION or STALE; background: the location background mode; unasked: the gate is closed on them
+@property BOOL accept,active,failed,busy,abandoned,canStart,idle,confirm,gone,background,linkUp,music,slowStop,unasked,late;   // late: the failed session had its START taken; gone: the failure was the glasses' NO_SESSION or STALE; background: the location background mode; unasked: the gate is closed on them
 @property NSArray<NSNumber *> *retryGaps;   // nil: no slow retry, so the quick attempts are seen alone
 @property NSMutableArray<NSNumber *> *starts;   // the clock at each glasses start
+@property NSMutableArray<NSNumber *> *resumes;   // whether each said that the glasses already had the trip
 @property NSUInteger stops,opens,closes;   // opens: hand-offs to Apple Maps
 @property NSMutableArray *answers;
 @end
 @implementation World
-- (instancetype)init{if((self=[super init])){_now=1000;_app=@"active";_captions=@"idle";_accept=YES;_canStart=YES;_confirm=YES;_linkUp=YES;_starts=[NSMutableArray new];_answers=[NSMutableArray new];}return self;}
+- (instancetype)init{if((self=[super init])){_now=1000;_app=@"active";_captions=@"idle";_accept=YES;_canStart=YES;_confirm=YES;_linkUp=YES;_starts=[NSMutableArray new];_resumes=[NSMutableArray new];_answers=[NSMutableArray new];}return self;}
 - (TIONavigationSeams *)seams{
     TIONavigationSeams *s=[TIONavigationSeams new];World *w=self;
-    s.glassesStart=^BOOL(NSDictionary *frame){BOOL ok=w.accept&&!w.music;[w.starts addObject:@(w.now)];w.active=ok;w.failed=!ok;w.gone=NO;return ok;};
+    s.glassesStart=^BOOL(NSDictionary *frame){BOOL ok=w.accept&&!w.music;[w.starts addObject:@(w.now)];[w.resumes addObject:@([frame[@"resume"] isEqual:@YES])];w.active=ok;w.failed=!ok;w.gone=NO;return ok;};
     s.glassesOffer=^(NSDictionary *frame){};
     s.glassesPump=^{};
     s.glassesStop=^{w.stops++;if(!w.slowStop)w.active=NO;}; // slowStop: the STOP is still on its way
-    s.glassesStatus=^NSDictionary *{return @{@"active":@(w.active),@"busy":@(w.busy),@"failed":@(w.failed),@"fileAbandoned":@(w.abandoned),@"sessionGone":@(w.gone),@"snapshots":@(w.active&&w.confirm?1:0)};};
+    s.glassesStatus=^NSDictionary *{return @{@"active":@(w.active),@"busy":@(w.busy),@"failed":@(w.failed),@"fileAbandoned":@(w.abandoned),@"sessionGone":@(w.gone),@"snapshots":@((w.active&&w.confirm)||w.late?1:0)};};
     s.glassesCanStart=^BOOL{return w.canStart&&!w.music&&w.linkUp&&!w.active&&(!w.busy||w.abandoned);};
     s.linkUp=^BOOL{return w.linkUp;};s.musicOpen=^BOOL{return w.music;};s.closeMusic=^{w.closes++;};
     s.glassesUnasked=^BOOL{return w.unasked;};
@@ -366,6 +367,24 @@ static void LinkDrop(void){
     Run(s,w,30,nil);SetLink(w,YES);Run(s,w,1.5,nil);GiveFix(s);assert(w.starts.count==5);Run(s,w,1,nil);GiveFix(s);assert(w.starts.count==6&&w.active);[s endTripWithReason:@"test"];
 }
 
+// Which STARTs say that the glasses already had the trip: every one after they took one of this trip, and no other.
+static void Resume(void){
+    World *w=[World new];w.background=YES;w.retryGaps=@[@15,@30,@60];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
+    BOOL(^Said)(NSArray *)=^BOOL(NSArray *want){if(![w.resumes isEqual:want]){fprintf(stderr,"resumes %s\n",w.resumes.description.UTF8String);return NO;}return YES;};
+    // A first START, then a retry of one the glasses never took: neither goes on with anything.
+    w.confirm=NO;StartTrip(s,w,YES);Run(s,w,1,nil);assert(Said(@[@NO]));GlassesFail(w);Run(s,w,16,nil);assert(Said(@[@NO,@NO])&&w.active);
+    // They take that one. The link drops and comes back: the quick attempt in front says so.
+    w.confirm=YES;Run(s,w,1,nil);GlassesFail(w);SetLink(w,NO);Run(s,w,5,nil);SetLink(w,YES);Run(s,w,3,nil);assert(Said(@[@NO,@NO,@YES])&&w.active&&s.reconnectAttempts==1);
+    // So do the slow retry behind a lock, one after a retry that was not taken, and Reconnect glasses.
+    Run(s,w,1,nil);Leave(w);w.confirm=NO;GlassesFail(w);Run(s,w,16,nil);assert(Said(@[@NO,@NO,@YES,@YES]));GlassesFail(w);Run(s,w,31,nil);assert(Said(@[@NO,@NO,@YES,@YES,@YES]));
+    w.confirm=YES;Run(s,w,1,nil);w.app=@"active";assert([s reconnect]);Run(s,w,1,nil);assert(Said(@[@NO,@NO,@YES,@YES,@YES,@YES])&&w.active);
+    // A new trip is a new trip, also right after that one, and also when the last one never ended on the glasses.
+    [s endTripWithReason:@"test"];[w.resumes removeAllObjects];StartTrip(s,w,YES);Run(s,w,1,nil);assert(Said(@[@NO])&&w.active);
+    GlassesFail(w);[s endTripWithReason:@"test"];StartTrip(s,w,YES);Run(s,w,1,nil);assert(Said(@[@NO,@NO]));[s endTripWithReason:@"test"];
+    // Taken and lost again between two ticks: it was taken.
+    [w.resumes removeAllObjects];w.confirm=NO;StartTrip(s,w,YES);Run(s,w,1,nil);w.late=YES;GlassesFail(w);Run(s,w,0.1,nil);w.late=NO;Run(s,w,16,nil);assert(Said(@[@NO,@YES]));[s endTripWithReason:@"test"];
+}
+
 // Apple Maps after a start: only once the glasses have the trip, so a refusal is read here and not behind Apple Maps.
 static void HandOff(void){
     World *w=[World new];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
@@ -477,7 +496,7 @@ int main(void){@autoreleasepool{
     Home=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([NSFileManager.defaultManager createDirectoryAtPath:Home withIntermediateDirectories:NO attributes:nil error:nil]);
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{@"TurboMapKitNearbyRoadsV3":@NO} forName:NSArgumentDomain]; // roads off, nothing written
     TIOSetUILanguageOverride(@"en");
-    BusyBound();Reconnect();Unasked();SlowRetry();LinkDrop();HandOff();MusicPage();Summary();
+    BusyBound();Reconnect();Unasked();SlowRetry();LinkDrop();Resume();HandOff();MusicPage();Summary();
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
-    puts("PASS navigation reconnect: a failed file blocks a new session for 90 s and never two files are in flight; automatic attempts at 0, 3 and 8 s, at most three per return, none while inactive, blocked, busy, with no trip, once a session runs or after the glasses said the session is gone, and no window without a trip or after a trip ends; the slow retry after 15, 30 and then every 60 s with the phone locked or in front, waiting while a start would be refused, none after a gone session or a trip's end; after a link drop no try while it is down, 2 s after it is back, and not before the lost file is given up; glasses not asked yet bring the hub's question at a start, behind Reconnect and when the gate closes during a trip, and the route once they answered; Apple Maps opens once the glasses accepted the start or after 8 s, never on a refusal; a start the user asked for closes the music page first and goes 1 s after it is gone, or is refused after 6 s; the trip summary in English and Chinese, announced at once for events and at most once a second for numbers");
+    puts("PASS navigation reconnect: a failed file blocks a new session for 90 s and never two files are in flight; automatic attempts at 0, 3 and 8 s, at most three per return, none while inactive, blocked, busy, with no trip, once a session runs or after the glasses said the session is gone, and no window without a trip or after a trip ends; the slow retry after 15, 30 and then every 60 s with the phone locked or in front, waiting while a start would be refused, none after a gone session or a trip's end; every START after the glasses took one of the trip says so, Reconnect too, a first one or a new trip's does not; after a link drop no try while it is down, 2 s after it is back, and not before the lost file is given up; glasses not asked yet bring the hub's question at a start, behind Reconnect and when the gate closes during a trip, and the route once they answered; Apple Maps opens once the glasses accepted the start or after 8 s, never on a refusal; a start the user asked for closes the music page first and goes 1 s after it is gone, or is refused after 6 s; the trip summary in English and Chinese, announced at once for events and at most once a second for numbers");
 }return 0;}

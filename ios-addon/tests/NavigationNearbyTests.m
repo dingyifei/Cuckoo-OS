@@ -69,7 +69,7 @@ int main(void){@autoreleasepool{
     Close(YES);assert(s.nearby&&s.areaAllowed&&w.locator.updating&&Compass);
     // With no position there is nothing to say. The first one goes out with its streets, or after two seconds without them.
     w.now+=30;[s tick];assert(!w.starts.count);See(s,w,Walk(0,5,5,90,1.4,0));assert(!w.starts.count);Spin(.3);assert(Fetches&&Stores.count==1&&[Stores[0].lastPathComponent isEqual:@"RoadArea"]);
-    w.now+=2;[s tick];assert(w.starts.count==1&&[w.starts[0][@"phase"] isEqual:@"nearby"]&&[w.starts[0][@"turn"] isEqual:TIOText(@"nav.near.noMap")]&&![w.starts[0][@"nearbyAnswer"] boolValue]);
+    w.now+=2;[s tick];assert(w.starts.count==1&&[w.starts[0][@"phase"] isEqual:@"nearby"]&&[w.starts[0][@"turn"] isEqual:TIOText(@"nav.near.noMap")]&&!w.starts[0][@"resume"]&&![w.starts[0][@"nearbyAnswer"] boolValue]);
     Streets(s,Town());PageUp(s,YES);See(s,w,Walk(0,5,5,90,1.4,0));NSDictionary *f=Last(w);
     assert([f[@"meters"] isEqual:@80]&&[f[@"nearbyWays"] intValue]==0x1011&&![f[@"nearbyLost"] boolValue]&&[f[@"turn"] isEqual:@"Oak"]&&[f[@"tnrPassing"] isEqual:@"Main"]&&[f[@"road"] isEqual:Say(@"nav.near.then",@"Elm",TIONavMeters(170))]&&f[@"tnrScene"]&&f[@"tnrPose"]);
     TNScene scene;assert(TNVScene(f,NO,&scene)&&scene.nearby&&scene.distance_m==80);
@@ -122,10 +122,12 @@ int main(void){@autoreleasepool{
     [u setBool:YES forKey:@"TurboMapKitNearbyRoadsV3"];PageUp(s,YES);NSUInteger stops=w.stops;[Stores removeAllObjects];NSNumber *(^wanted)(void)=^NSNumber *{return s.roadCoverage[@"tiles"][@"wanted"];};NSNumber *before=wanted();Plan(s,w,ModeWalk);assert(s.nearby&&!Stores.count&&before.intValue&&[wanted() isEqual:before]);
     [s startSimulated:YES mode:ModeWalk];assert(s.navigating&&!s.nearby&&Stores.count==1&&[Stores[0].lastPathComponent isEqual:@"RoadTiles"]&&!Compass);
     w.now+=.3;[s tick];assert(w.starts.count==starts+1&&w.stops==stops&&[Last(w)[@"phase"] isEqual:@"navigating"]&&!Last(w)[@"tnrHold"]);
-    Glasses[@"snapshots"]=@5;w.now+=1;[s tick];assert(w.starts.count==starts+1&&w.stops==stops);[s endTrip];assert(w.stops==stops+1);
+    Glasses[@"snapshots"]=@5;w.now+=1;[s tick];assert(w.starts.count==starts+1&&w.stops==stops);
+    // Once the glasses showed the trip there, a reconnect goes on with it (NavigationReconnectTests.m has the other STARTs).
+    w.now+=1;[s tick];assert([s reconnect]);stops=w.stops;Wait(s,w);assert(w.starts.count==starts+2&&[w.starts.lastObject[@"resume"] isEqual:@YES]);[s endTrip];assert(w.stops==stops+1);
     // The wearer had closed it a moment before: the trip's first answer says so, and it opens a page of its own.
     [s showNearby];Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));starts=w.starts.count;PageUp(s,YES);[s startSimulated:YES mode:ModeWalk];w.now+=.3;[s tick];Glasses[@"snapshots"]=@5;Glasses[@"pageUp"]=@NO;stops=w.stops;
-    w.now+=1;[s tick];assert(w.stops==stops+1);Wait(s,w);assert(w.starts.count==starts+1&&[w.starts.lastObject[@"phase"] isEqual:@"navigating"]&&s.navigating);[s endTrip];
+    w.now+=1;[s tick];assert(w.stops==stops+1);Wait(s,w);assert(w.starts.count==starts+1&&[w.starts.lastObject[@"phase"] isEqual:@"navigating"]&&!w.starts.lastObject[@"resume"]&&s.navigating);[s endTrip]; // a new trip: no resume, or the glasses would keep the page closed
     // Its page is known to be closed: the session ends first, and the trip starts as always.
     [s showNearby];Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));starts=w.starts.count;stops=w.stops;PageUp(s,NO);[s startSimulated:YES mode:ModeWalk];assert(w.stops==stops+1);Wait(s,w);assert(w.starts.count==starts+1&&[w.starts.lastObject[@"phase"] isEqual:@"navigating"]);
     // During a trip the button does nothing, and a question from the glasses brings the trip back to them.
