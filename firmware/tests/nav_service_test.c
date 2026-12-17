@@ -47,6 +47,12 @@ static void *host_timer_user(void *p){return ((HostTimer *)p)->user;}
 static void put_ptr(uint8_t *at,void *p){memcpy(at,&p,sizeof p);}
 static void put_word(uint8_t *at,uint32_t v){memcpy(at,&v,sizeof v);}
 static uint32_t get_word(const uint8_t *at){uint32_t v;memcpy(&v,at,sizeof v);return v;}
+/* nav(11): does a frame's map canvas show the old map? Every inked pixel of old in the canvas middle (columns 48..143 and rows 0..99: inside the
+ * visible window, nav_view.c's columns 24..171, and above the scale rows 117..141, so the hand-off's blanking and the scale's move leave
+ * it as drawn) is there with the same value. A frame drawn from the scene alone has different ink there. */
+static bool old_ink(const uint8_t *frame,const uint8_t *old){bool any=false;
+ for(unsigned y=0;y<100;y++)for(unsigned x=48;x<144;x++){unsigned i=y*TN_MAP_W+x;if(old[i]){any=true;if(frame[i]!=old[i])return false;}}
+ return any;}
 
 /* Heap: every live block is listed, so a leak, a double free or a free of a foreign pointer fails. */
 #define BLOCKS 64
@@ -390,9 +396,13 @@ int main(void){
   * goes (the phone's map generations start again after a restart of the app), and the old session's packets find nothing. */
  {reset();start_visible(101);Control *c=ctl();assert(send_map(101,3,7).result==TN_OK&&c->view->map_state.valid);
   linked=false;run_check();assert(c->runtime.active&&!c->runtime.hidden&&c->runtime.stale&&!c->runtime.connected);linked=true;
-  TNView *view=c->view;unsigned h=holds,r0=releases;Reply r=send(TN_START,102,1);
+  TNView *view=c->view;unsigned h=holds,r0=releases;
+  /* nav(11): this is what the old map draws; the takeover's first frame must be drawn after the map is cleared, so it is not this */
+  static uint8_t old_map[TN_MAP_W*TN_MAP_H];tnr_draw(&view->map_state,view->map_now,old_map);assert(old_ink(old_map,old_map));
+  unsigned frame=view->active;Reply r=send(TN_START,102,1);
   assert(r.result==TN_OK&&r.active&&!c->runtime.stale&&c->runtime.connected&&c->runtime.sid==102&&c->view==view&&view->open&&roots_created==1&&roots_deleted==0);
   assert(held_token&&holds==h&&releases==r0&&!view->map_state.valid&&!view->map_state.pending&&trace_count==0);
+  assert(view->active!=frame&&!old_ink(view->frames[view->active].map,old_map));   /* the new trip's first frame: its own scene, not the old map */
   assert(send_map(102,2,1).result==TN_OK&&view->map_state.valid);
   r=send(TN_UPDATE,101,4);assert(r.result==TN_NO_SESSION);r=send(TN_START,101,5);assert(r.result==TN_BUSY&&c->runtime.sid==102);
   assert(send(TN_UPDATE,102,3).result==TN_OK&&last.active);finish();}
