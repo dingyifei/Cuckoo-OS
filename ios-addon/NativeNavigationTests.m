@@ -18,11 +18,12 @@ int main(int argc,char **argv){@autoreleasepool{
  NSMutableArray *trace=[NSMutableArray new];
  assert([s start:Frame(80) always:NO]);[trace addObject:[wire base64EncodedStringWithOptions:0]];assert(s.busy&&s.active&&sends==1);for(int i=0;i<100;i++)[s offer:Frame(i)];[s pump];assert(sends==1);
  assert(![s consume:File(@"sdk-native-1")]);assert([s consume:Ack(wire,0)]);assert(s.busy);submit(YES,@"sdk-native-1");assert(!s.busy&&cleanups==1);
- now+=1.1;[s pump];assert(sends==2);[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-2");assert([s consume:File(@"sdk-native-2")]);assert(s.busy);assert([s consume:Ack(wire,0)]);assert(!s.busy);
- now+=1.1;[s pump];assert(sends==2); // identical scene does not flood
- [s setAlways:YES];now+=1;[s pump];assert(sends==3);[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-3");[s consume:Ack(wire,0)];[s consume:File(@"sdk-native-3")];
- now+=20;[s pump];assert(sends==4&&((const uint8_t *)wire.bytes)[5]==TN_UPDATE);/* no offer for 20 s: the latest scene again (keep-alive), not a heartbeat */[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-4");[s consume:Ack(wire,0)];[s consume:File(@"sdk-native-4")];now+=1.1;[s pump];assert(sends==4);
- [s stop];assert(sends==5&&((const uint8_t *)wire.bytes)[5]==TN_STOP);[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-5");[s consume:Ack(wire,0)];[s consume:File(@"sdk-native-5")];assert(!s.active&&!s.busy&&cleanups==5);
+ [s pump];assert(sends==2&&((const uint8_t *)wire.bytes)[5]==TN_QUERY);submit(YES,@"sdk-query");[s consume:Ack(wire,0)];[s consume:File(@"sdk-query")];assert(!s.busy&&cleanups==2);   // what the glasses can do, asked once; the trip's own messages keep their times
+ now+=1.1;[s pump];assert(sends==3);[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-2");assert([s consume:File(@"sdk-native-2")]);assert(s.busy);assert([s consume:Ack(wire,0)]);assert(!s.busy);
+ now+=1.1;[s pump];assert(sends==3); // identical scene does not flood
+ [s setAlways:YES];now+=1;[s pump];assert(sends==4);[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-3");[s consume:Ack(wire,0)];[s consume:File(@"sdk-native-3")];
+ now+=20;[s pump];assert(sends==5&&((const uint8_t *)wire.bytes)[5]==TN_UPDATE);/* no offer for 20 s: the latest scene again (keep-alive), not a heartbeat */[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-4");[s consume:Ack(wire,0)];[s consume:File(@"sdk-native-4")];now+=1.1;[s pump];assert(sends==5);
+ [s stop];assert(sends==6&&((const uint8_t *)wire.bytes)[5]==TN_STOP);[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-5");[s consume:Ack(wire,0)];[s consume:File(@"sdk-native-5")];assert(!s.active&&!s.busy&&cleanups==6);
  assert(![s start:Frame(40) always:NO]); // Each START requires a new persisted monotonic SID.
  s=[[TNVSession alloc]initWithDevice:@"test-peer" session:11 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
  assert([s start:Frame(40) always:NO]);now+=9;[s pump];assert(!s.active&&s.busy&&s.failed&&!s.sessionGone&&![s.status[@"sessionGone"] boolValue]);submit(YES,@"late-task");[s consume:File(@"late-task")];[s consume:Ack(wire,0)];assert(!s.active&&!s.busy);assert(![s start:Frame(40) always:NO]); // a timeout is not the glasses' answer (sessionGone stays NO)
@@ -49,6 +50,7 @@ int main(int argc,char **argv){@autoreleasepool{
   s=[[TNVSession alloc]initWithDevice:@"test-peer" session:13 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;n++;} cleanup:nil];
   void(^Settle)(BOOL)=^(BOOL awake){NSString *native=[NSString stringWithFormat:@"bg-%u",n];submit(YES,native);[s consume:AckAwake(wire,0,awake)];[s consume:File(native)];assert(!s.busy);};
   assert([s start:Frame(90) always:NO]);Settle(YES);   // the page is open
+  [s pump];assert(((const uint8_t *)wire.bytes)[5]==TN_QUERY);Settle(YES);
   unsigned base=n;
   for(int i=0;i<40;i++){   // the page is closed: one UPDATE per changed scene, at most one a second, for 40 s of route
    now+=1.1;[s offer:Frame(89-i)];[s pump];
@@ -154,6 +156,31 @@ int main(int argc,char **argv){@autoreleasepool{
   assert(Start(@"new",YES,TN_BUSY,YES)==TN_FLAG_RESUME);assert(Start(@"new",YES,TN_BAD_PACKET,YES)==TN_FLAG_RESUME&&!r.sessionGone);   // busy changes nothing; a bad packet does
   assert(Start(@"new",YES,TN_OK,YES)==0);assert(Start(@"new",YES,TN_OK,YES)==TN_FLAG_RESUME);   // the next try goes without it, and its QUERY says again what they take
   caps=15;assert(Start(@"new",YES,TN_OK,YES)==TN_FLAG_RESUME);assert(Start(@"new",YES,TN_OK,YES)==0);}
+
+ // The same without a map: one QUERY after each START that was taken, so the next START of the trip knows what the glasses take.
+ {__block unsigned sid=900,n=0,asks=0;__block TNVSession *r=nil;unsigned(^Op)(void)=^unsigned{return ((const uint8_t *)wire.bytes)[5];};
+  NSDictionary *(^From)(NSDictionary *,NSString *)=^NSDictionary *(NSDictionary *e,NSString *device){NSMutableDictionary *c=[e mutableCopy],*m=[(e[@"message"]?:e[@"device"]) mutableCopy];m[e[@"message"]?@"deviceId":@"id"]=device;c[e[@"message"]?@"message":@"device"]=m;return c;};
+  void(^Answer)(NSString *,unsigned)=^(NSString *device,unsigned result){NSString *native=[NSString stringWithFormat:@"plain-%u",++n];submit(YES,native);[r consume:From(Ack(wire,result),device)];[r consume:From(File(native),device)];};
+  // START, its answer, then a minute of driving with a new distance every half second: the flag of the START, the QUERYs, and the longest wait between two UPDATEs.
+  __block NSTimeInterval gap=0,first=0;
+  unsigned(^Drive)(NSString *,uint8_t,unsigned)=^unsigned(NSString *device,uint8_t caps,unsigned result){
+   r=[[TNVSession alloc]initWithDevice:device session:++sid clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;if(((const uint8_t *)b.bytes)[5]==TN_QUERY)asks++;} cleanup:nil];
+   NSMutableDictionary *f=[Frame(500) mutableCopy];f[@"resume"]=@YES;asks=0;gap=first=0;Caps=caps;assert([r start:f always:NO]);unsigned flag=((const uint8_t *)wire.bytes)[6];assert(Op()==TN_START);Answer(device,result);
+   NSTimeInterval last=now;for(int i=0;i<1200&&r.active;i++){now+=.05;if(i%10==0)[r offer:Frame(499-i/10)];[r pump];if(r.busy){if(Op()==TN_UPDATE){gap=MAX(gap,now-last);if(!first)first=now-last;last=now;}now+=.2;Answer(device,TN_OK);}}Caps=3;return flag;};
+  assert(Drive(@"plain-new",31,TN_OK)==0&&asks==1&&r.active);assert(Drive(@"plain-new",31,TN_OK)==TN_FLAG_RESUME&&asks==1);
+  assert(Drive(@"plain-old",15,TN_OK)==0&&asks==1);assert(Drive(@"plain-old",15,TN_OK)==0&&asks==1);
+  assert(first<=1.06&&gap<=1.31);   // the first UPDATE 1 s after the START and then one a second, as without the question: it fits in the pause
+  assert(Drive(@"plain-no",31,TN_BUSY)==0&&asks==0&&r.failed);   // a START that was refused asks nothing
+  assert(Drive(@"plain-bare",0,TN_OK)==0&&asks==1&&r.active);   // glasses too old for a map keep a trip without one
+  // The map comes after the question: those still say no to it, others don't hear the question again.
+  uint8_t map[32]={0};map[0]=1;map[4]=320&255;map[5]=320>>8;map[6]=1;map[8]=2;map[16]=2;map[18]=6;int16_t pts[4]={0,0,40,40};memcpy(map+24,pts,8);uint8_t pose[12]={0};pose[0]=1;
+  NSMutableDictionary *f=[Frame(80) mutableCopy];f[@"tnrScene"]=[NSData dataWithBytes:map length:32];f[@"tnrPose"]=[NSData dataWithBytes:pose length:12];f[@"tnrPoseAt"]=@(now);now+=1.1;[r offer:f];[r pump];assert(r.failed&&asks==1);
+  (void)Drive(@"plain-new",31,TN_OK);f[@"tnrPoseAt"]=@(now);[r offer:f];for(int i=0;i<60&&![r.status[@"maps"] intValue];i++){now+=.1;[r pump];if(r.busy)Answer(@"plain-new",TN_OK);}assert(r.active&&asks==1&&[r.status[@"maps"] intValue]==1);
+  // Music that waits for the link goes first; a pause, a STOP or an overdue repeat too.
+  Caps=31;r=[[TNVSession alloc]initWithDevice:@"plain-new" session:++sid clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];__block BOOL waits=YES;r.peerWaiting=^{return waits;};
+  assert([r start:Frame(80) always:NO]);Answer(@"plain-new",TN_OK);[r pump];assert(!r.busy);waits=NO;now+=2;[r offer:Frame(80)];[r pump];assert(r.busy&&Op()==TN_QUERY);Answer(@"plain-new",TN_OK);   // later, while nothing has changed
+  r=[[TNVSession alloc]initWithDevice:@"plain-new" session:++sid clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];assert([r start:Frame(80) always:NO]);Answer(@"plain-new",TN_OK);[r setReplayPaused:YES];[r pump];assert(!r.busy);[r setReplayPaused:NO];now+=12;[r pump];assert(Op()==TN_UPDATE&&r.busy);Answer(@"plain-new",TN_OK);
+  now+=1.1;[r stop];assert(Op()==TN_STOP);Answer(@"plain-new",TN_OK);Caps=3;assert(!r.active);}
 
  // The link is reported down while a route runs.
  {__block BOOL down=NO;__block unsigned n=0;

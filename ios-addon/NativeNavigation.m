@@ -112,6 +112,7 @@ static NSMutableSet<NSString *> *ResumeDevices;
  BOOL _pageUp;unsigned _refused;   // from the last answer: the page is on the lens; and the answer that ended the session, 0 for none
  NSTimeInterval _yieldSince,_yieldHold;NSUInteger _yields;
  NSTimeInterval _failedAt;BOOL _gone;
+ BOOL _asked;   // the QUERY of a session without a map went out
  BOOL _resume;   // the START says that the glasses already had this trip
  BOOL _linkWasDown;NSTimeInterval _quietUntil;   // the link at the last look; no farewell before _quietUntil
 }
@@ -136,7 +137,7 @@ static NSMutableSet<NSString *> *ResumeDevices;
 - (void)trace:(NSString *)event{if(!_trace)_trace=[NSMutableArray new];[_trace addObject:@{@"event":event,@"at":@(_clock()),@"seq":@(_seq),@"op":@(_op),@"ack":@(_ack),@"fileBusy":@(_fileBusy),@"submitted":@(_submitted),@"paused":@(_paused),@"pose2":@(_pose2)}];if(_trace.count>48)[_trace removeObjectAtIndex:0];}
 - (NSDictionary *)status{return @{@"active":@(_active),@"busy":@(self.busy),@"note":_note?:@"",@"snapshots":@(_count),@"session":@(_sid),@"sequence":@(_seq),@"always":@(_always),@"failed":@(_failed),@"maps":@(_maps),@"poses":@(_poses),@"mapBytes":@(_mapV2?_map2Latest.length:_mapLatest.length),@"mapPaths":@(_mapLatest.length>=16?U16((const uint8_t *)_mapLatest.bytes+6):0),@"mapLabels":@(_map2Latest.length>=16?U16((const uint8_t *)_map2Latest.bytes+10):0),@"mapMode":@(_extended),@"roadLabels":@(_mapV2),@"replayPaused":@(_paused),@"source":_source?:@"unknown",@"ackMs":@(_ackMs),@"fileMs":@(_fileMs),@"commitMs":@(_commitMs),@"poseAgeMs":@(_poseAgeMs),@"wireBytes":@(_wireBytes),@"files":@(_files),@"backoff":@(self.backoff),@"pose2":@(_pose2),@"pose2MaxErrorQm":@(_pose2MaxError),@"yields":@(_yields),@"inFlightOp":@(_packet?_op:0),@"inFlightAck":@(_ack),@"nativeFilePending":@(_fileBusy),@"fileAbandoned":@(self.fileAbandoned),@"sessionGone":@(_gone),@"pageUp":@(_pageUp),@"refused":@(_refused),@"resume":@(_resume),@"trace":[_trace copy]?:@[]};}
 - (void)fail:(NSString *)note{[self trace:@"failed"];if(!_failed)_failedAt=_clock();_active=NO;_failed=YES;_packet=nil;_note=note;/* preserve uncertain native file ownership */}
-- (void)finish{if(!_packet||!_ack||_fileBusy||!_submitted)return;unsigned op=_op;_commitMs=(_clock()-_lastWire)*1000;_packet=nil;_nativeTask=nil;_early=nil;if(_cleanup)_cleanup(_task);_task=nil;_next=_clock()+(_extended?0:1);
+- (void)finish{if(!_packet||!_ack||_fileBusy||!_submitted)return;unsigned op=_op;_commitMs=(_clock()-_lastWire)*1000;_packet=nil;_nativeTask=nil;_early=nil;if(_cleanup)_cleanup(_task);_task=nil;if(op!=TN_QUERY||_extended)_next=_clock()+(_extended?0:1);
  if(_pose2&&_mirror&&op>=TNR_SCENE&&op<=TNR_POSE2){
   (void)tnr_receive(_mirror,op,_sending.bytes,_sending.length,MirrorMilliseconds(_lastWire+_ackMs/1000.0));
   if(op==TNR_SCENE||op==TNR_SCENE2)_sceneSinceCorrection=YES;
@@ -188,10 +189,15 @@ static NSMutableSet<NSString *> *ResumeDevices;
  if(dropped&&_active){[self disconnect];return;}
  if(_packet&&_clock()>=_deadline){[self fail:TIOText(@"导航协议超时；停止发送，请确认已刷TNV1固件并用实体键退出旧画面。")];return;}
  if(_wantFarewell&&_failed){[self farewell];return;}
+ // Without a map nothing needs the capabilities, but the next START of this trip does (_resume). So ask once, after the START was taken, in the
+ // second in which such a session sends nothing anyway, or while nothing has changed: the trip's own words don't wait for it.
+ if(_active&&!_extended&&!_asked&&_committed&&!_stopping&&!_paused&&!self.busy&&(_clock()<_next||([_latest isEqual:_committed]&&_clock()-_lastRefresh<kKeepAlive))&&![self peerHolds]&&![self yieldToPeer]){
+  _asked=[self send:TN_QUERY scene:nil];return;}
  if(!_active||self.busy||_clock()<_next||[self peerHolds])return;
  if(_stopping){[self send:TN_STOP scene:nil];return;}
  if(_paused)return;
  if(_extended&&!_probed){[self send:TN_QUERY scene:nil];return;}
+ if(_extended&&!_pose2){[self fail:TIOText(@"tmg4.nav.requiresPose2")];return;}   // asked before the map came
  // One in-flight file, one latest geometry and one latest pose. Never replay old locations.
  NSTimeInterval now=_clock();
  if(_extended&&_mapCommitted&&!_mapLatest){[self send:(enum TNOp)TNR_CLEAR scene:nil];return;}
@@ -255,7 +261,12 @@ static NSMutableSet<NSString *> *ResumeDevices;
  // stock Navigation took over, they restarted). The phone cannot tell which, so it does not reconnect by itself after it.
  _pageUp=q.active&&q.awake;if(q.result==TN_BAD_PACKET)[ResumeDevices removeObject:_device];
  if(q.result!=TN_OK||(_op!=TN_STOP&&!q.active)){_refused=q.result;_gone=q.result==TN_NO_SESSION||q.result==TN_STALE||q.result==TN_OK;[self fail:[NSString stringWithFormat:TIOText(@"眼镜拒绝导航（%u）；先退出其他任务后重新开启"),q.result]];return YES;}
- if(_op==TN_QUERY){if(!(caps&2)){[self fail:TIOText(@"tmg4.nav.requiresPose2")];return YES;}_mapV2=!!(caps&1);_passingCap=!!(caps&8);if(!ResumeDevices)ResumeDevices=[NSMutableSet new];if(caps&TN_CAP_RESUME)[ResumeDevices addObject:_device];else [ResumeDevices removeObject:_device];if(!_mirror)_mirror=calloc(1,sizeof *_mirror);if(!_mirror){[self fail:TIOText(@"tmg4.nav.noMirror")];return YES;}_mirror->smooth=!!(caps&4);_pose2=YES;}if(!_ack)_ackMs=(_clock()-_lastWire)*1000;_ack=YES;[self trace:@"ack"];[self finish];return YES;
+ if(_op==TN_QUERY){
+  if(!ResumeDevices)ResumeDevices=[NSMutableSet new];if(caps&TN_CAP_RESUME)[ResumeDevices addObject:_device];else [ResumeDevices removeObject:_device];
+  if(caps&2){_mapV2=!!(caps&1);_passingCap=!!(caps&8);if(!_mirror)_mirror=calloc(1,sizeof *_mirror);if(!_mirror){[self fail:TIOText(@"tmg4.nav.noMirror")];return YES;}_mirror->smooth=!!(caps&4);_pose2=YES;}
+  else if(_extended){[self fail:TIOText(@"tmg4.nav.requiresPose2")];return YES;}   // only a map needs it
+ }
+ if(!_ack)_ackMs=(_clock()-_lastWire)*1000;_ack=YES;[self trace:@"ack"];[self finish];return YES;
 }
 @end
 
