@@ -68,13 +68,14 @@ int main(void){
   bool good=result<=TSH_R_LAST;CHECK(tsr_decode(rec,n,&d)==good);
   if(good){CHECK(d.result==result&&d.session==r.session&&d.sequence==r.sequence&&d.cmd==7&&d.op==TSH_OP_RUN);
    if(result){CHECK(!d.length&&!d.offset&&!d.total&&!d.flags);}else CHECK(d.length==len&&!memcmp(d.payload,r.payload,len)&&d.offset==256&&d.total==70000&&d.flags==3);}
-  size_t w=tsr_envelope(wire,rec,n);CHECK(w==TSH_ENVELOPE_FIXED+2*n&&w<=TSH_WIRE_MAX);
-  CHECK(!memcmp(wire,"\x08\x01\x10\x06\x1a",5)&&(size_t)((wire[5]&127)|wire[6]<<7)==w-7&&(wire[5]&128));
-  CHECK(!memcmp(wire+7,"{\"cmd\":\"turbo_shell_v1\",\"payload\":{\"data\":\"",43)&&!memcmp(wire+w-3,"\"}}",3));
+  size_t w=tsr_envelope(wire,rec,n),head=46+2*n<128?6:7;CHECK(w==TSH_ENVELOPE_SIZE(n)&&w==head+46+2*n&&w<=TSH_WIRE_MAX);
+  CHECK(!memcmp(wire,"\x08\x01\x10\x06\x1a",5)&&(head==6?wire[5]==46+2*n:((size_t)((wire[5]&127)|wire[6]<<7)==w-7&&(wire[5]&128)&&wire[6]&&!(wire[6]&128))));
+  CHECK(!memcmp(wire+head,"{\"cmd\":\"turbo_shell_v1\",\"payload\":{\"data\":\"",43)&&!memcmp(wire+w-3,"\"}}",3));
+  if(head==6){uint8_t padded[TSH_WIRE_MAX];memcpy(padded,wire,5);padded[5]=(uint8_t)(wire[5]|128);padded[6]=0;memcpy(padded+7,wire+6,w-6);CHECK(!tsr_unenvelope(padded,w+1,back,&m));}   /* not minimal: refused */
   CHECK(tsr_unenvelope(wire,w,back,&m)&&m==n&&!memcmp(back,rec,n));
   if(good&&!result&&len){uint8_t bad[TSH_REPLY_MAX];memcpy(bad,rec,n);bad[n-1]^=1;CHECK(!tsr_decode(bad,n,&d));}   /* a payload byte changes the CRC */
-  {uint8_t bad[TSH_WIRE_MAX];memcpy(bad,wire,w);bad[w-4]='G';CHECK(!tsr_unenvelope(bad,w,back,&m));memcpy(bad,wire,w);bad[6]^=1;CHECK(!tsr_unenvelope(bad,w,back,&m));
-   memcpy(bad,wire,w);bad[10]='X';CHECK(!tsr_unenvelope(bad,w,back,&m));CHECK(!tsr_unenvelope(wire,w-1,back,&m)&&!tsr_unenvelope(wire,w-2,back,&m));}
+  {uint8_t bad[TSH_WIRE_MAX];memcpy(bad,wire,w);bad[w-4]='G';CHECK(!tsr_unenvelope(bad,w,back,&m));memcpy(bad,wire,w);bad[head-1]^=1;CHECK(!tsr_unenvelope(bad,w,back,&m));
+   memcpy(bad,wire,w);bad[head+3]='X';CHECK(!tsr_unenvelope(bad,w,back,&m));CHECK(!tsr_unenvelope(wire,w-1,back,&m)&&!tsr_unenvelope(wire,w-2,back,&m));}
   Cases++;
  }
  {TSHReply r,d;memset(&r,0,sizeof r);r.op=TSH_OP_RUN;r.cmd=1;r.sequence=1;r.length=4;uint8_t rec[TSH_REPLY_MAX];size_t n=tsr_encode(rec,&r);

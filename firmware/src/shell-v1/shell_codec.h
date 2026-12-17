@@ -13,7 +13,7 @@
  *   RUN: cmd on the path assembled last (if it takes one); arg = the byte offset of the page wanted (peek32: the address;
  *        log: the bytes wanted from the end, see tsh_log_window). part and data zero.
  * Reply (glasses to phone): {"cmd":"turbo_shell_v1","payload":{"data":"<hex>"}} behind the protobuf head
- * 08 01 10 06 1a <length varint>, the diagnostics reply's shape. The hex holds the record: 0 "TSR1" | 4 version 1 |
+ * 08 01 10 06 1a <length varint, minimal: one byte below 128>, the diagnostics reply's shape. The hex holds the record: 0 "TSR1" | 4 version 1 |
  * 5 result | 6 op | 7 cmd | 8 session | 12 sequence | 16 offset of this page | 20 total bytes (0xffffffff: unknown) |
  * 24 flags (u16: bit 0 last page, bit 1 truncated at the cap) | 26 payload length (u16, 0..256) | 28 CRC-32 of 0..27
  * and the payload | 32 the payload. A refused reply carries no payload. OPEN's payload: lease seconds, caps (bit 0 A).
@@ -64,8 +64,10 @@ enum {TSH_CMD_VERSION=1,TSH_CMD_UPTIME,TSH_CMD_FREE,TSH_CMD_DF,TSH_CMD_LS,TSH_CM
 #define TSH_RAW 32u                       /* request record and reply header */
 #define TSH_REPLY_MAX (TSH_RAW+TSH_PAGE)  /* 288 */
 #define TSH_CARRIER 74u
-#define TSH_ENVELOPE_FIXED 53u            /* a reply message without its hex: the 7-byte head, 43 + 3 bytes of JSON */
-#define TSH_WIRE_MAX 640u                 /* the largest reply message: 53 + 2*288 = 629 */
+#define TSH_JSON_FIXED 46u                /* the reply's JSON without its hex */
+/* A reply message of an n-byte record: 08 01 10 06 1a, the JSON's length as a minimal varint (one byte below 128), the JSON. */
+#define TSH_ENVELOPE_SIZE(n) (5u+(TSH_JSON_FIXED+2u*(n)<128u?1u:2u)+TSH_JSON_FIXED+2u*(n))
+#define TSH_WIRE_MAX 640u                 /* the largest reply message: TSH_ENVELOPE_SIZE(288) = 629 */
 typedef struct {uint32_t session,sequence,arg;uint8_t op,cmd,part,data[TSH_PIECE];} TSHRequest;
 typedef struct {uint32_t session,sequence,offset,total;uint16_t flags,length;uint8_t result,op,cmd,payload[TSH_PAGE];} TSHReply;
 /* A path being put together from PATH pieces. */
