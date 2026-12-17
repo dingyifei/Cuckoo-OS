@@ -702,6 +702,10 @@
     "tests/shell_codec_test.c": {
       "status": "run",
       "group": "shell-codec-phone"
+    },
+    "tests/GlassesShellTests.m": {
+      "status": "run",
+      "group": "glasses-shell"
     }
   }
 }

@@ -1,0 +1,224 @@
+// The glasses shell's phone side (GlassesShell.m) against made-up glasses that speak the shared codec (shell_codec.c): they
+// check each request as the firmware's rules do (tsq_rule, the path assembler and the path rules), keep a session and its
+// sequence, and serve canned output page by page as shell_core.c does (256 bytes, the last-page flag, the cap). No device.
+// This tree's firmware/ is TMG26's and has no shell core; the run against the real one waits for the trees to join.
+// What it pins: the switch is stored and off by default; every refusal before sending, in its order, sends nothing; OPEN once per
+// session, the path in pieces, RUN page by page to the last page or the cap; sequence numbers only rise; 10 s per answer; answers
+// of other glasses, other sessions or other requests change nothing; SESSION opens once more; a gate refusal ends the session;
+// CLOSE on close, on the switch going off, and after the answer that was open; log by bytes from the end; peek32's one address;
+// the saved file's modes; the output as text or hex.
+#undef NDEBUG
+#import "../GlassesShell.h"
+#include "../diagnostics.h"
+#include <assert.h>
+#include <sys/stat.h>
+static unsigned Checks;
+#define CHECK(x) do{Checks++;if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();}}while(0)
+
+// ---- the phone around the model
+static NSTimeInterval Now=1000;static NSString *Peer=@"glasses-1";static BOOL Front=YES,Installing,Copying;static int Refresh=-1;static uint32_t Caps=TD_CAPS_SENT;
+static NSMutableArray<NSData *> *Out;   // every carrier handed to the connection, in order
+static NSMutableArray<NSData *> *Pending;   // carriers the glasses have not read yet
+static BOOL SendFails;
+// ---- the glasses
+static uint32_t Session,LastSequence,Opens,Closes;static TSHPath Path;static BOOL Mute;
+static unsigned Gate=TSH_R_OK,SessionRefusals,ServeLast=1;   // ServeLast 0: never mark a last page (a glasses fault the phone must survive)
+static NSMutableDictionary<NSString *,NSData *> *Files;static NSData *Ring;static NSString *Other=@"glasses-2";
+static NSMutableArray<NSNumber *> *Args;   // RUN's arg, per request
+static NSData *Text(NSString *s){return [s dataUsingEncoding:NSUTF8StringEncoding];}
+static NSDictionary *Event(NSString *device,TSHReply r){
+ uint8_t raw[TSH_REPLY_MAX],wire[TSH_WIRE_MAX];size_t n=tsr_encode(raw,&r),m=tsr_envelope(wire,raw,n);assert(m);
+ return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":device,@"payload":[NSData dataWithBytes:wire length:m]}};
+}
+static NSData *Output(const TSHRequest *q){
+ switch(q->cmd){
+  case TSH_CMD_VERSION:return Text(@"build=4444 stock=1.0.7.22 label=EMU-ONLY-SHA1\n");
+  case TSH_CMD_PEEK32:return Text(@"0x40080000=0x00002003\n");
+  case TSH_CMD_LS:case TSH_CMD_STAT:case TSH_CMD_CAT:return Files[@(tsh_path_get(&Path))];
+  default:return Text(@"ms=600000 epoch=0\n");
+ }
+}
+// One page of a whole output, as shell_core.c serves it: the bytes at the offset, last when nothing follows, truncated at the cap.
+static void Page(NSData *all,uint32_t at,uint32_t cap,TSHReply *r){
+ uint32_t size=(uint32_t)MIN((NSUInteger)cap,all.length),n=at<size?MIN(TSH_PAGE,size-at):0;memcpy(r->payload,(const uint8_t *)all.bytes+at,n);
+ r->offset=at;r->length=(uint16_t)n;r->total=all.length>cap?cap:(uint32_t)all.length;
+ if(at+n>=size&&ServeLast)r->flags=(uint16_t)(TSH_F_LAST|(all.length>cap?TSH_F_TRUNCATED:0));
+ if(!ServeLast&&n<TSH_PAGE){r->length=TSH_PAGE;memset(r->payload+n,'z',TSH_PAGE-n);r->total=TSH_TOTAL_UNKNOWN;}   /* goes on past the cap */
+}
+static NSDictionary *Serve(NSData *carrier){
+ uint8_t raw[TSH_RAW];TSHRequest q;assert(TIOGlassesShellIsRequest(carrier)&&tsq_uncarrier(carrier.bytes,carrier.length,raw)&&tsq_decode(raw,TSH_RAW,&q)&&tsq_rule(&q)==TSH_R_OK);
+ assert(q.sequence>LastSequence);LastSequence=q.sequence;   // the phone's numbers only rise, sessions or not
+ TSHReply r={.session=q.session,.sequence=q.sequence,.op=q.op,.cmd=q.cmd};
+ if(q.op==TSH_OP_OPEN){Opens++;if(Gate){r.result=(uint8_t)Gate;r.session=0;return Event(Peer,r);}Session=arc4random()|1;r.session=Session;r.length=8;r.total=8;r.flags=TSH_F_LAST;uint32_t w[2]={TSH_LEASE_S,TSH_CAPS};memcpy(r.payload,w,8);tsh_path_reset(&Path);return Event(Peer,r);}
+ if(q.session!=Session||!Session){r.result=TSH_R_SESSION;return Event(Peer,r);}
+ if(SessionRefusals){SessionRefusals--;Session=0;r.result=TSH_R_SESSION;return Event(Peer,r);}
+ if(q.op==TSH_OP_CLOSE){Closes++;Session=0;return Event(Peer,r);}
+ if(Gate){r.result=(uint8_t)Gate;Session=0;return Event(Peer,r);}   // the glasses end the session on a gate failure
+ if(q.op==TSH_OP_PATH){r.result=(uint8_t)tsh_path_piece(&Path,&q);return Event(Peer,r);}
+ [Args addObject:@(q.arg)];
+ if(tsh_takes_path(q.cmd)){char normal[TSH_PATH_MAX+1];const char *p=tsh_path_get(&Path);
+  if(!p||tsh_path_rule(p,q.cmd,normal)!=TSH_R_OK){r.result=TSH_R_PATH;return Event(Peer,r);}
+  if(!Files[@(p)]){r.result=TSH_R_NOTFOUND;return Event(Peer,r);}}
+ if(q.cmd==TSH_CMD_PEEK32&&q.arg!=TSH_PEEK_CHIP_ID){r.result=TSH_R_ADDR;return Event(Peer,r);}
+ if(q.cmd==TSH_CMD_LOG){   // the first min(256, n) bytes of the last n, n from tsh_log_window; offset = arg, total = n
+  uint32_t n=tsh_log_window(q.arg,(uint32_t)Ring.length),page=MIN(n,TSH_PAGE);memcpy(r.payload,(const uint8_t *)Ring.bytes+Ring.length-n,page);
+  r.offset=q.arg;r.total=n;r.length=(uint16_t)page;if(n<=TSH_PAGE)r.flags=TSH_F_LAST;return Event(Peer,r);
+ }
+ Page(Output(&q),q.cmd==TSH_CMD_PEEK32?0:q.arg,tsh_cap(q.cmd),&r);if(q.cmd==TSH_CMD_PEEK32)r.offset=q.arg;return Event(Peer,r);
+}
+static TIOGlassesShell *Shell;
+// The glasses read what was sent and answer, until nothing is left. A mute pair reads and keeps quiet.
+static void Pump(void){while(Pending.count){NSData *c=Pending.firstObject;[Pending removeObjectAtIndex:0];NSDictionary *e=Serve(c);if(!Mute)CHECK([Shell consume:e]);}}
+static TSHRequest Sent(NSUInteger i){uint8_t raw[TSH_RAW];TSHRequest q;CHECK(tsq_uncarrier(Out[i].bytes,Out[i].length,raw)&&tsq_decode(raw,TSH_RAW,&q));return q;}
+static NSArray<NSNumber *> *Ops(NSUInteger from){NSMutableArray *a=[NSMutableArray new];for(NSUInteger i=from;i<Out.count;i++)[a addObject:@(Sent(i).op)];return a;}
+static NSString *Suite;
+static TIOGlassesShell *Make(void){
+ TIOGlassesShell *s=[[TIOGlassesShell alloc]initWithDefaults:[[NSUserDefaults alloc]initWithSuiteName:Suite]];
+ s.peer=^NSString *{return Peer;};s.allowed=^BOOL{return Front;};s.installing=^BOOL{return Installing;};s.copying=^BOOL{return Copying;};
+ s.backupRefresh=^int{return Refresh;};s.caps=^uint32_t{return Caps;};s.clock=^NSTimeInterval{return Now;};
+ s.send=^BOOL(NSData *d){if(SendFails)return NO;[Out addObject:d];[Pending addObject:d];return YES;};
+ return s;
+}
+static BOOL Run(unsigned cmd,NSString *path,uint32_t arg){BOOL ok=[Shell run:cmd path:path arg:arg];Pump();return ok;}
+
+static void Switch(void){
+ CHECK([TIOGlassesShellSuite isEqual:@"org.turboio.addon.shell"]&&[TIOGlassesShellReadOnlyKey isEqual:@"readOnlyOn"]);
+ CHECK(!Shell.readOnlyOn&&[[Shell refusal] isEqual:@"shell.problem.off"]);   // off unless turned on
+ CHECK(![Shell run:TSH_CMD_VERSION path:nil arg:0]&&Out.count==0&&[Shell.problem isEqual:@"shell.problem.off"]);
+ Shell.readOnlyOn=YES;CHECK(Out.count==0);   // turning it on sends nothing
+ CHECK(Make().readOnlyOn&&[[[NSUserDefaults alloc]initWithSuiteName:Suite] boolForKey:@"readOnlyOn"]);   // stored
+}
+// Each refusal alone, in the order the model asks them; none sends anything.
+static void Refusals(void){
+ struct {const char *key;void (^set)(BOOL);} rows[]={
+  {"shell.problem.away",^(BOOL on){Peer=on?nil:@"glasses-1";}},{"shell.problem.installing",^(BOOL on){Installing=on;}},
+  {"shell.problem.notNow",^(BOOL on){Front=!on;}},{"shell.problem.asking",^(BOOL on){Caps=on?0:TD_CAPS_SENT;}},
+  {"shell.problem.caps",^(BOOL on){Caps=on?TD_CAPS_SENT&~TD_CAP_SHELL_A:TD_CAPS_SENT;}},{"shell.problem.copying",^(BOOL on){Copying=on;}},
+  {"shell.problem.backupRefresh",^(BOOL on){Refresh=on?TD_RF_RUNNING:-1;}},{"shell.problem.backupRefresh",^(BOOL on){Refresh=on?TD_RF_STALLED:-1;}}};
+ const unsigned n=sizeof rows/sizeof rows[0];
+ for(unsigned i=0;i<n;i++){
+  rows[i].set(YES);CHECK([[Shell refusal] isEqual:@(rows[i].key)]);
+  for(unsigned j=i+1;j<n;j++){if(i==3&&j==4)continue;rows[j].set(YES);CHECK([[Shell refusal] isEqual:@(rows[i].key)]);rows[j].set(NO);rows[i].set(YES);}   // an earlier one goes first (3 and 4 are the same caps word)
+  CHECK(![Shell run:TSH_CMD_LS path:@"/tmp" arg:0]&&[Shell.problem isEqual:@(rows[i].key)]&&Out.count==0);rows[i].set(NO);
+ }
+ for(int state=TD_RF_NOT_KNOWN;state<=TD_RF_STALLED;state++){Refresh=state;CHECK(([Shell refusal]!=nil)==(state==TD_RF_RUNNING||state==TD_RF_STALLED));}Refresh=-1;
+ CHECK(![Shell refusal]&&[[Shell refusalForCommand:0 path:nil] isEqual:@"shell.problem.command"]&&[[Shell refusalForCommand:TSH_CMD_LAST+1 path:nil] isEqual:@"shell.problem.command"]);
+ // The path rules, before anything goes out: the shared codec's.
+ NSString *eighty=[@"/tmp/" stringByPaddingToLength:81 withString:@"a" startingAtIndex:0];
+ NSDictionary *paths=@{@"":@"shell.problem.noPath",@"tmp":@"shell.problem.path",@"/dev/rnsyslog":@"shell.problem.path",@"/mnt/nand_data/recordings/a.opus":@"shell.problem.path",
+  @"/mnt/nand_data/turbo_lock_v1_0.cfg":@"shell.problem.path",@"/etc/../mnt":@"shell.problem.path",@"/tmp/./x":@"shell.problem.path",@"/tmp/é":@"shell.problem.path",
+  [NSString stringWithFormat:@"/tmp/a%Cb",(unichar)0]:@"shell.problem.path",@"/sys":@"shell.problem.path",eighty:@"shell.problem.long"};
+ for(NSString *p in paths){CHECK([[Shell refusalForCommand:TSH_CMD_LS path:p] isEqual:paths[p]]);CHECK(![Shell run:TSH_CMD_STAT path:p arg:0]&&Out.count==0);}
+ CHECK([[Shell refusalForCommand:TSH_CMD_CAT path:@"/mnt/nand_data/x"] isEqual:@"shell.problem.path"]&&![Shell refusalForCommand:TSH_CMD_LS path:@"/mnt/nand_data/x"]);   // cat has the narrower roots
+ CHECK(![Shell refusalForCommand:TSH_CMD_VERSION path:@"/dev/x"]);   // a command without a path takes none
+ CHECK(!Shell.running&&!Shell.session&&Out.count==0);
+}
+static void Commands(void){
+ // version: OPEN, then one RUN at offset 0.
+ CHECK(Run(TSH_CMD_VERSION,nil,0)&&!Shell.running&&Shell.finished&&!Shell.problem&&[Shell.output isEqual:Output(&(TSHRequest){.cmd=TSH_CMD_VERSION})]);
+ CHECK([Ops(0) isEqual:(@[@(TSH_OP_OPEN),@(TSH_OP_RUN)])]&&Sent(0).arg==TSH_TIER_A&&!Sent(0).session&&Sent(1).session==Session&&Shell.session==Session&&Opens==1);
+ // ls: the same session, the path normalised and in pieces, then the pages of 600 bytes.
+ NSMutableString *list=[NSMutableString new];for(int i=0;i<30;i++)[list appendFormat:@"f %3d %013d\n",i,i];CHECK(list.length==600);
+ Files[@"/mnt/nand_ota"]=Text(list);NSUInteger from=Out.count;[Args removeAllObjects];
+ CHECK(Run(TSH_CMD_LS,@"/mnt//nand_ota/",0)&&Shell.finished&&[Shell.output isEqual:Text(list)]&&[Shell.path isEqual:@"/mnt/nand_ota"]&&!Shell.truncated);
+ CHECK([Ops(from) isEqual:(@[@(TSH_OP_PATH),@(TSH_OP_PATH),@(TSH_OP_RUN),@(TSH_OP_RUN),@(TSH_OP_RUN)])]&&Opens==1&&[Args isEqual:(@[@0,@256,@512])]);
+ CHECK(Sent(from).part==0x02&&Sent(from+1).part==0x12&&!memcmp(Sent(from).data,"/mnt/nan",8)&&!memcmp(Sent(from+1).data,"d_ota\0\0\0",8));
+ // cat: the glasses stop at 64 KiB and say so.
+ NSMutableData *big=[NSMutableData dataWithLength:70000];memset(big.mutableBytes,'q',big.length);Files[@"/tmp/big"]=big;[Args removeAllObjects];
+ CHECK(Run(TSH_CMD_CAT,@"/tmp/big",0)&&Shell.finished&&Shell.truncated&&Shell.output.length==65536&&Args.count==256);
+ // Glasses that never mark a last page: the phone stops at the cap by itself.
+ ServeLast=0;[Args removeAllObjects];CHECK(Run(TSH_CMD_CAT,@"/tmp/big",0)&&Shell.finished&&Shell.truncated&&Shell.output.length==65536&&Args.count==256);ServeLast=1;
+ // A file that isn't there: the glasses' word; the session stays.
+ uint32_t was=Shell.session;CHECK(Run(TSH_CMD_STAT,@"/tmp/none",0)&&!Shell.finished&&[Shell.problem isEqual:@"shell.result.notFound"]&&Shell.result==TSH_R_NOTFOUND&&Shell.session==was);
+ // peek32: its one address, whatever the page asks.
+ from=Out.count;CHECK(Run(TSH_CMD_PEEK32,nil,0x1234)&&Shell.finished&&Sent(from).arg==TSH_PEEK_CHIP_ID&&[Shell.output isEqual:Output(&(TSHRequest){.cmd=TSH_CMD_PEEK32})]);
+ // log: by bytes from the end. 1000 asked of a ring of 600: 600, 344, 88, and the output is the ring.
+ NSMutableData *ring=[NSMutableData dataWithLength:600];for(int i=0;i<600;i++)((uint8_t *)ring.mutableBytes)[i]=(uint8_t)('a'+i%26);Ring=ring;[Args removeAllObjects];
+ CHECK(Run(TSH_CMD_LOG,nil,1000)&&Shell.finished&&[Shell.output isEqual:Ring]&&[Args isEqual:(@[@1000,@344,@88])]);
+ [Args removeAllObjects];CHECK(Run(TSH_CMD_LOG,nil,0)&&[Args.firstObject isEqual:@(TSH_LOG_DEFAULT)]&&[Shell.output isEqual:Ring]);   // 0: the default, sent as a number
+ [Args removeAllObjects];CHECK(Run(TSH_CMD_LOG,nil,100000)&&[Args.firstObject isEqual:@16384]);   // never more than the cap
+ NSMutableData *long_=[NSMutableData dataWithLength:5000];memset(long_.mutableBytes,'l',5000);Ring=long_;[Args removeAllObjects];
+ CHECK(Run(TSH_CMD_LOG,nil,700)&&[Args isEqual:(@[@700,@444,@188])]&&Shell.output.length==700);
+}
+static void Answers(void){
+ // Another pair's answer, an answer to another request, an answer of another session: nothing changes.
+ Mute=YES;NSUInteger from=Out.count;CHECK([Shell run:TSH_CMD_UPTIME path:nil arg:0]&&Shell.running);Pump();
+ TSHRequest q=Sent(from);TSHReply r={.session=q.session,.sequence=q.sequence,.op=TSH_OP_RUN,.cmd=TSH_CMD_UPTIME,.length=3,.flags=TSH_F_LAST,.total=3};memcpy(r.payload,"bad",3);
+ CHECK([Shell consume:Event(Other,r)]&&Shell.running&&!Shell.output.length);
+ TSHReply s=r;s.sequence++;CHECK([Shell consume:Event(Peer,s)]&&Shell.running);
+ s=r;s.session^=1;CHECK([Shell consume:Event(Peer,s)]&&Shell.running);
+ s=r;s.op=TSH_OP_PATH;CHECK([Shell consume:Event(Peer,s)]&&Shell.running);
+ NSDictionary *notOurs=@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":Peer,@"payload":Text(@"{}")}};CHECK(![Shell consume:notOurs]&&Shell.running);   // not ours at all
+ // One request at a time: a second tap is refused while this one is open.
+ CHECK([[Shell refusal] isEqual:@"shell.problem.running"]&&![Shell run:TSH_CMD_VERSION path:nil arg:0]&&Out.count==from+1);
+ // 10 s for an answer.
+ Now+=9;[Shell tick];CHECK(Shell.running);Now+=1;[Shell tick];CHECK(!Shell.running&&[Shell.problem isEqual:@"shell.problem.noAnswer"]&&!Shell.session);
+ CHECK([Shell consume:Event(Peer,r)]&&!Shell.finished);   // too late
+ // The next command opens a new session.
+ Mute=NO;from=Out.count;uint32_t opens=Opens;CHECK(Run(TSH_CMD_UPTIME,nil,0)&&Shell.finished&&Opens==opens+1&&Sent(from).op==TSH_OP_OPEN);
+ // The glasses forgot the session: one new OPEN, then on; twice in a row is their word.
+ SessionRefusals=1;opens=Opens;CHECK(Run(TSH_CMD_VERSION,nil,0)&&Shell.finished&&Opens==opens+1);
+ SessionRefusals=2;opens=Opens;CHECK(Run(TSH_CMD_VERSION,nil,0)&&!Shell.finished&&[Shell.problem isEqual:@"shell.result.session"]&&Opens==opens+1&&!Shell.session);
+ // A gate on the glasses: their reason, and the session is gone.
+ SessionRefusals=0;CHECK(Run(TSH_CMD_VERSION,nil,0)&&Shell.finished&&Shell.session);
+ Gate=TSH_R_LOCKED;CHECK(Run(TSH_CMD_VERSION,nil,0)&&[Shell.problem isEqual:@"shell.result.locked"]&&Shell.result==TSH_R_LOCKED&&!Shell.session);
+ opens=Opens;CHECK(Run(TSH_CMD_VERSION,nil,0)&&[Shell.problem isEqual:@"shell.result.locked"]&&Opens==opens+1&&!Shell.session);   // refused at OPEN
+ const unsigned gates[]={TSH_R_BLOCKED,TSH_R_EARLY,TSH_R_UPDATE,TSH_R_INSTALL,TSH_R_REFRESH,TSH_R_COPY,TSH_R_TIER};
+ const char *words[]={"shell.result.blocked","shell.result.early","shell.result.update","shell.result.install","shell.result.refresh","shell.result.copy","shell.result.tier"};
+ for(unsigned i=0;i<sizeof gates/sizeof gates[0];i++){Gate=gates[i];CHECK(Run(TSH_CMD_FREE,nil,0)&&[Shell.problem isEqual:@(words[i])]&&!Shell.session);}
+ Gate=TSH_R_OK;
+ // The glasses go away mid-command, or an update starts, or the app leaves: the command ends.
+ Mute=YES;CHECK([Shell run:TSH_CMD_UPTIME path:nil arg:0]);Pump();[Shell linkDown];CHECK(!Shell.running&&[Shell.problem isEqual:@"shell.problem.dropped"]&&!Shell.session);Mute=NO;
+ CHECK(Run(TSH_CMD_UPTIME,nil,0)&&Shell.session);Mute=YES;CHECK([Shell run:TSH_CMD_UPTIME path:nil arg:0]);Pump();
+ Peer=@"glasses-3";[Shell tick];CHECK(!Shell.running&&[Shell.problem isEqual:@"shell.problem.dropped"]);Peer=@"glasses-1";Mute=NO;
+ CHECK(Run(TSH_CMD_UPTIME,nil,0)&&Shell.finished);Mute=YES;CHECK([Shell run:TSH_CMD_UPTIME path:nil arg:0]);Pump();
+ Installing=YES;[Shell tick];CHECK(!Shell.running&&[Shell.problem isEqual:@"shell.problem.installing"]);Installing=NO;Mute=NO;
+ // A send that fails ends the command at once.
+ SendFails=YES;CHECK(![Shell run:TSH_CMD_UPTIME path:nil arg:0]&&!Shell.running&&[Shell.problem isEqual:@"shell.problem.send"]);SendFails=NO;
+}
+static void Closing(void){
+ CHECK(Run(TSH_CMD_VERSION,nil,0)&&Shell.session&&Shell.output.length);uint32_t closes=Closes;NSUInteger from=Out.count;
+ [Shell close];Pump();CHECK(!Shell.session&&!Shell.output&&!Shell.command&&!Shell.problem&&Closes==closes+1&&[Ops(from) isEqual:@[@(TSH_OP_CLOSE)]]&&!Sent(from).cmd&&!Sent(from).arg);
+ [Shell close];CHECK(Out.count==from+1);   // nothing to close
+ // Closed while a request is open: CLOSE follows its answer, never before it.
+ CHECK(Run(TSH_CMD_VERSION,nil,0));Mute=YES;from=Out.count;CHECK([Shell run:TSH_CMD_UPTIME path:nil arg:0]);NSData *open=Pending.firstObject;[Pending removeAllObjects];
+ [Shell close];CHECK(!Shell.running&&Out.count==from+1);Mute=NO;closes=Closes;CHECK([Shell consume:Serve(open)]);Pump();CHECK(Closes==closes+1&&Sent(Out.count-1).op==TSH_OP_CLOSE&&!Shell.session&&!Shell.output);
+ // Stop: the same.
+ CHECK(Run(TSH_CMD_VERSION,nil,0));Mute=YES;CHECK([Shell run:TSH_CMD_UPTIME path:nil arg:0]);open=Pending.firstObject;[Pending removeAllObjects];
+ [Shell stop];CHECK(!Shell.running&&[Shell.problem isEqual:@"shell.problem.stopped"]);Mute=NO;closes=Closes;CHECK([Shell consume:Serve(open)]);Pump();CHECK(Closes==closes+1&&!Shell.session);
+ // The switch going off closes and forgets, and stays off.
+ CHECK(Run(TSH_CMD_VERSION,nil,0)&&Shell.session);closes=Closes;Shell.readOnlyOn=NO;Pump();
+ CHECK(Closes==closes+1&&!Shell.session&&!Shell.output&&!Make().readOnlyOn&&[[Shell refusal] isEqual:@"shell.problem.off"]);
+ Mute=YES;Shell.readOnlyOn=YES;CHECK([Shell run:TSH_CMD_UPTIME path:nil arg:0]);[Pending removeAllObjects];Shell.readOnlyOn=NO;CHECK(!Shell.running);Mute=NO;Shell.readOnlyOn=YES;
+ // A session idle for its lease is not used again.
+ CHECK(Run(TSH_CMD_VERSION,nil,0));uint32_t opens=Opens;Now+=TSH_LEASE_S;CHECK(Run(TSH_CMD_VERSION,nil,0)&&Opens==opens+1);
+}
+static void Saving(NSURL *box){
+ NSURL *folder=[box URLByAppendingPathComponent:@"GlassesShell"];[Shell close];CHECK(![Shell saveTo:folder]);   // nothing to save
+ CHECK(Run(TSH_CMD_VERSION,nil,0));NSURL *u=[Shell saveTo:folder];CHECK(u&&[[NSData dataWithContentsOfURL:u] isEqual:Shell.output]&&[u.lastPathComponent isEqual:@"last-output"]);
+ struct stat st;CHECK(!stat(u.fileSystemRepresentation,&st)&&(st.st_mode&0777)==0600&&!stat(folder.fileSystemRepresentation,&st)&&(st.st_mode&0777)==0700);
+ NSNumber *excluded;CHECK([folder getResourceValue:&excluded forKey:NSURLIsExcludedFromBackupKey error:nil]&&excluded.boolValue);
+ CHECK([Shell saveTo:folder]&&[[NSFileManager.defaultManager contentsOfDirectoryAtPath:folder.path error:nil] isEqual:@[@"last-output"]]);   // one file
+}
+static void Shown(void){
+ CHECK([TIOGlassesShellShown(Text(@"a\tb\nc")) isEqual:@"a\tb\nc"]&&[TIOGlassesShellShown([NSData data]) isEqual:@""]);
+ CHECK([TIOGlassesShellShown(Text(@"中文")) isEqual:@"中文"]);
+ NSData *cut=[Text(@"ab中") subdataWithRange:NSMakeRange(0,4)];CHECK([TIOGlassesShellShown(cut) isEqual:@"ab"]);   // a character the cap cut
+ CHECK([TIOGlassesShellShown([NSData dataWithBytes:"\x00\x01\xff" length:3]) isEqual:@"00000000  00 01 ff\n"]);
+ CHECK([TIOGlassesShellShown(Text(@"a\rb")) hasPrefix:@"00000000  61 0d 62"]);
+ for(unsigned i=0;i<TSH_CMD_LAST;i++)CHECK(TIOGlassesShellCommands[i]==i+1&&tsh_cap(TIOGlassesShellCommands[i])&&TIOGlassesShellName(i+1).length);
+ CHECK([TIOGlassesShellName(TSH_CMD_PEEK32) isEqual:@"peek32"]&&[TIOGlassesShellName(99) isEqual:@""]);
+ uint8_t raw[TSH_RAW],c[TSH_CARRIER];TSHRequest q={.op=TSH_OP_RUN,.cmd=TSH_CMD_PS,.session=5,.sequence=6};tsq_encode(raw,&q);tsq_carrier(c,raw);
+ CHECK(TIOGlassesShellIsRequest([NSData dataWithBytes:c length:74])&&!TIOGlassesShellIsRequest([NSData dataWithBytes:c length:73]));
+ q.cmd=99;tsq_encode(raw,&q);tsq_carrier(c,raw);CHECK(!TIOGlassesShellIsRequest([NSData dataWithBytes:c length:74]));
+ CHECK(!TIOGlassesShellIsRequest((NSData *)@"TSQ:")&&TIOGlassesShellIsReply(Event(Peer,(TSHReply){.sequence=1,.op=TSH_OP_RUN})));
+}
+int main(void){@autoreleasepool{
+ Suite=[@"org.turboio.addon.shell.test-" stringByAppendingString:NSUUID.UUID.UUIDString];Out=[NSMutableArray new];Pending=[NSMutableArray new];Files=[NSMutableDictionary new];Args=[NSMutableArray new];
+ NSURL *box=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:Suite]];
+ Shell=Make();
+ Switch();Refusals();Commands();Answers();Closing();Saving(box);Shown();
+ for(NSUInteger i=1;i<Out.count;i++)CHECK(Sent(i).sequence>Sent(i-1).sequence);   // across sessions too
+ [NSUserDefaults.standardUserDefaults removePersistentDomainForName:Suite];[NSFileManager.defaultManager removeItemAtURL:box error:nil];
+ printf("GlassesShellTests: PASS (%u checks, %lu requests)\n",Checks,(unsigned long)Out.count);
+}return 0;}
