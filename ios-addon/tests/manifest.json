@@ -204,6 +204,10 @@
       "status": "run",
       "group": "wire-log-hook"
     },
+    "tests/WireLogFlashCopyTests.m": {
+      "status": "run",
+      "group": "wire-log-flash-copy"
+    },
     "camera-v1/CameraCaptureTests.m": {
       "status": "run",
       "group": "camera-capture"
