@@ -13,7 +13,7 @@ typedef struct {
     /* Regular files only; no links/directories. BR_ABSENT only while the file's volume is mounted: a missing volume is
      * another error, so no caller can take it for a missing file. */
     int (*size)(void *,const char *);
-    int (*read_at)(void *,const char *,unsigned,void *,unsigned); /* checked close */
+    int (*read_at)(void *,const char *,unsigned,void *,unsigned); /* one small read with its own descriptor; not used by the store */
     int (*create)(void *,const char *,unsigned,unsigned);
     int (*write)(void *,int,const void *,unsigned);
     int (*sync)(void *,int);
@@ -22,12 +22,17 @@ typedef struct {
     int (*unlink)(void *,const char *);
     int (*rename)(void *,const char *,const char *);
     int (*prepare_retained_dir)(void *); /* ensure private directory, no pruning */
+    int (*open)(void *,const char *); /* for reading: a descriptor for close, at offset 0 */
+    int (*read)(void *,int,unsigned,void *,unsigned,bool seek); /* at this offset; seek: the descriptor is elsewhere */
 } RSVfs;
 typedef struct {
     const RSVfs *ops;
     void *ctx;
     unsigned first_error, file, written;
     int fd;
+    /* The one read descriptor, kept over a file's reads and closed before that file is written, renamed or removed: what is
+     * read back after a write comes from a new descriptor. Never open when a public call of the app task returns. */
+    int rfd;unsigned rfile,rat;
     bool attempted,reserved,fresh,invalid_attempt_tmp,transfer;
     /* Checked metadata consists of one small copied header plus, for the
      * two records, a slice of the worker's stable manifest buffer. */

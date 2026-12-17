@@ -61,19 +61,32 @@ static int checked_close(int fd,int rc){
     if(c&&rc>=0)rc=fail();
     return rc;
 }
+static int read_whole(int fd,void *dst,unsigned n){
+    unsigned at=0;
+    while(at<n){
+        int got=re_read(fd,(uint8_t *)dst+at,n-at);
+        if(got<0){if(*tap_fs_errno()==E_INTR)continue;return fail();}
+        if(!got)break;   /* end of file: a short count, which the store treats as an error */
+        at+=(unsigned)got;
+    }
+    return (int)at;
+}
 static int t_read_at(void *ctx,const char *path,unsigned off,void *dst,unsigned n){
     (void)ctx;
     int fd=re_open(path,O_READ);
     if(fd<0)return fail();
     if(re_seek(fd,off,0)!=(long long)off)return checked_close(fd,fail());
-    unsigned at=0;
-    while(at<n){
-        int got=re_read(fd,(uint8_t *)dst+at,n-at);
-        if(got<0){if(*tap_fs_errno()==E_INTR)continue;return checked_close(fd,fail());}
-        if(!got)break;   /* end of file: a short count, which the store treats as an error */
-        at+=(unsigned)got;
-    }
-    return checked_close(fd,(int)at);
+    return checked_close(fd,read_whole(fd,dst,n));
+}
+static int t_open(void *ctx,const char *path){
+    (void)ctx;
+    int fd=re_open(path,O_READ);
+    return fd<0?fail():fd;
+}
+static int t_read(void *ctx,int fd,unsigned off,void *dst,unsigned n,bool seek){
+    (void)ctx;
+    if(seek&&re_seek(fd,off,0)!=(long long)off)return fail();
+    return read_whole(fd,dst,n);
 }
 static int t_create(void *ctx,const char *path,unsigned flags,unsigned mode){
     (void)ctx;
@@ -114,7 +127,8 @@ static int t_prepare(void *ctx){
     return (st[2]&S_TYPE)==S_DIR?0:-E_IO;
 }
 static const RSVfs vfs={.mount=t_mount,.size=t_size,.read_at=t_read_at,.create=t_create,.write=t_write,.sync=t_sync,
-    .close=t_close,.sync_existing=t_sync_existing,.unlink=t_unlink,.rename=t_rename,.prepare_retained_dir=t_prepare};
+    .close=t_close,.sync_existing=t_sync_existing,.unlink=t_unlink,.rename=t_rename,.prepare_retained_dir=t_prepare,
+    .open=t_open,.read=t_read};
 const RSVfs *brt_vfs(void){return &vfs;}
 
 BRTarget *brt_alloc(void){

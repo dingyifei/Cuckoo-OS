@@ -27,7 +27,7 @@ static unsigned volume(unsigned i){
            i==BR_PUBLISHED||i==BR_PUBLISH_TMP?RS_OTA:RS_DATA;
 }
 void rs_init(RSStore *s,const RSVfs *ops,void *ctx){
-    *s=(RSStore){.ops=ops,.ctx=ctx,.fd=-1};
+    *s=(RSStore){.ops=ops,.ctx=ctx,.fd=-1,.rfd=-1};
 }
 static bool stop(RSStore *s,int error){
     if(!s->first_error)s->first_error=error<0?(unsigned)(-error):RS_IO;
@@ -55,14 +55,35 @@ int rs_size(RSStore *s,unsigned i){
     if(s->watching&&i==s->watch&&n!=(int)s->written){stop(s,-RS_IO);return -1;}
     return n;
 }
+static bool close_read(RSStore *s){
+    if(s->rfd>=0){
+        int fd=s->rfd;s->rfd=-1;
+        int rc=s->ops->close(s->ctx,fd);
+        if(rc)stop(s,rc);
+    }
+    return !s->first_error;
+}
+/* Before this file changes in any way. Another file's descriptor stays: a copy reads one file and writes the other. */
+static bool no_reader(RSStore *s,unsigned i){return s->rfd<0||s->rfile!=i||close_read(s);}
+static int read_some(RSStore *s,unsigned i,unsigned off,void *dst,unsigned n){
+    if(s->rfd>=0&&s->rfile!=i&&!close_read(s))return -RS_IO;
+    if(s->rfd<0){
+        int fd=s->ops->open(s->ctx,paths[i]);
+        if(fd<0)return fd;
+        s->rfd=fd;s->rfile=i;s->rat=0;
+    }
+    int got=s->ops->read(s->ctx,s->rfd,off,dst,n,off!=s->rat);
+    if(got>0)s->rat=off+(unsigned)got;
+    return got;
+}
 int rs_get(RSStore *s,unsigned i,unsigned off,void *dst,unsigned n){
     if(!dst||!n||n>BR_MANIFEST_MAX||!usable(s,i))return -1;
     unsigned at=0;
     while(at<n){
         unsigned len=n-at>BR_CHUNK?BR_CHUNK:n-at;
         if(!check(s,len)||off>UINT32_MAX-at-len)return -1;
-        int got=s->ops->read_at(s->ctx,paths[i],off+at,(uint8_t *)dst+at,len);
-        if(got!=(int)len){stop(s,got);return -1;}
+        int got=read_some(s,i,off+at,(uint8_t *)dst+at,len);
+        if(got!=(int)len){stop(s,got);close_read(s);return -1;}
         at+=len;
     }
     /* The core may retry a missing record on the other volume. A short
@@ -89,11 +110,12 @@ static bool close_fd(RSStore *s){
 bool rs_finish_io(RSStore *s){
     /* An unfinished writer is never success, even if close reports zero. */
     bool unfinished=s->fd>=0;
-    if(!close_fd(s))return false; /* retain a real close error before synthetic I/O */
+    bool closed=close_fd(s); /* retain a real close error before synthetic I/O */
+    if(!close_read(s)||!closed)return false;
     return !unfinished||stop(s,-RS_IO);
 }
 static bool unlink_checked(RSStore *s,unsigned i,bool allow_absent){
-    if(s->fd>=0||!usable(s,i))return false;
+    if(s->fd>=0||!usable(s,i)||!no_reader(s,i))return false;
     int rc=s->ops->unlink(s->ctx,paths[i]);
     if(rc&&!(allow_absent&&rc==BR_ABSENT))return stop(s,rc);
     if(rs_size(s,i)!=BR_ABSENT)return stop(s,-RS_IO);
@@ -119,7 +141,7 @@ int rs_put(RSStore *s,unsigned i,unsigned off,const void *src,unsigned n){
             if(existing!=BR_ABSENT&&(existing<0||!unlink_checked(s,i,false)))return -1;
         }else if(i<BR_DEST||i>=BR_DEST+BR_MANIFEST||
                  rs_size(s,BR_DEST+BR_MANIFEST)!=BR_ABSENT||rs_size(s,i)!=BR_ABSENT)return -1;
-        if(!check(s,0))return -1;
+        if(!check(s,0)||!no_reader(s,i))return -1;
         /* WRONLY|CREAT|EXCL on .22. Never truncate an existing temporary. */
         int fd=s->ops->create(s->ctx,paths[i],2u|4u|8u,0644);
         if(fd<0){stop(s,fd);return -1;}
@@ -148,7 +170,7 @@ int rs_put(RSStore *s,unsigned i,unsigned off,const void *src,unsigned n){
 bool rs_sync(RSStore *s,unsigned i){
     if(!usable(s,i)){close_fd(s);return false;}
     if(s->fd<0){
-        if(i<BR_DEST||i>=BR_DEST+BR_MANIFEST)return false;
+        if(i<BR_DEST||i>=BR_DEST+BR_MANIFEST||!no_reader(s,i))return false;
         int rc=s->ops->sync_existing(s->ctx,paths[i]);
         return rc==0||stop(s,rc);
     }
@@ -160,7 +182,7 @@ bool rs_sync(RSStore *s,unsigned i){
     return true;
 }
 static bool move_absent(RSStore *s,unsigned from,unsigned to,int n){
-    if(n<=0||s->fd>=0||volume(from)!=volume(to)||rs_size(s,to)!=BR_ABSENT||!check(s,0))return false;
+    if(n<=0||s->fd>=0||volume(from)!=volume(to)||rs_size(s,to)!=BR_ABSENT||!check(s,0)||!no_reader(s,from))return false;
     int rc=s->ops->rename(s->ctx,paths[from],paths[to]);
     if(rc)return stop(s,rc);
     if(s->watching&&s->watch==from){s->watch=to;s->renamed=true;}
@@ -210,7 +232,7 @@ static bool recover_counter(RSStore *s,bool fresh,uint8_t a[2]){
        rs_get(s,BR_ATTEMPTS,0,a,2)!=2)return false;
     return !memcmp(tmp,a,2)||stop(s,-RS_IO);
 }
-bool rs_reserve(RSStore *s,bool fresh){
+static bool reserve(RSStore *s,bool fresh){
     if(s->attempted||s->transfer)return false;
     s->attempted=true;
     if(!mounted(s,RS_DATA))return false;
@@ -239,6 +261,11 @@ bool rs_reserve(RSStore *s,bool fresh){
            rs_replace(s,BR_ATTEMPTS_TMP,BR_ATTEMPTS)&&
            rs_get(s,BR_ATTEMPTS,0,verify,2)==2&&(!memcmp(a,verify,2)||stop(s,-RS_IO));
     return s->reserved;
+}
+bool rs_reserve(RSStore *s,bool fresh){
+    bool granted=reserve(s,fresh);
+    if(!close_read(s))granted=s->reserved=false;
+    return granted;
 }
 bool rs_retain(RSStore *s){
     if(!s->reserved||!s->fresh)return false;

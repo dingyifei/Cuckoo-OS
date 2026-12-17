@@ -79,15 +79,18 @@ static unsigned retained(void){unsigned n=0;for(unsigned i=0;i<BR_MANIFEST;i++)n
 static int v_mount(void *c,unsigned v,unsigned *type){(void)c;(void)v;*type=RS_LITTLEFS;return 0;}
 static int v_size(void *c,const char *p){(void)c;if(IoFails)return -5;File *f=find(p);return f?f->n:BR_ABSENT;}
 static int v_read(void *c,const char *p,unsigned off,void *o,unsigned n){(void)c;File *f=find(p);if(!f||off+n>(unsigned)f->n)return -5;memcpy(o,f->data+off,n);return (int)n;}
+static char Reading[64];
+static int v_open(void *c,const char *p){(void)c;if(!find(p))return -2;snprintf(Reading,64,"%s",p);return 99;}
+static int v_fread(void *c,int fd,unsigned off,void *o,unsigned n,bool seek){(void)seek;assert(fd==99);return v_read(c,Reading,off,o,n);}
 static int v_create(void *c,const char *p,unsigned fl,unsigned m){(void)c;(void)fl;(void)m;if(find(p))return -17;make(p);for(int i=0;i<8;i++)if(!Fds[i]){Fds[i]=(int)(find(p)-Files)+1;return i+3;}abort();}
 static int v_write(void *c,int fd,const void *p,unsigned n){(void)c;File *f=Files+Fds[fd-3]-1;assert(f->n+(int)n<=8);memcpy(f->data+f->n,p,n);f->n+=(int)n;return (int)n;}
 static int v_sync(void *c,int fd){(void)c;(void)fd;return 0;}
-static int v_close(void *c,int fd){(void)c;Fds[fd-3]=0;return 0;}
+static int v_close(void *c,int fd){(void)c;if(fd==99){assert(Reading[0]);Reading[0]=0;return 0;}Fds[fd-3]=0;return 0;}
 static int v_sync_existing(void *c,const char *p){(void)c;return find(p)?0:-2;}
 static int v_unlink(void *c,const char *p){(void)c;File *f=find(p);if(!f)return BR_ABSENT;f->used=false;return 0;}
 static int v_rename(void *c,const char *a,const char *b){(void)c;File *f=find(a);if(!f)return BR_ABSENT;if(find(b))return -17;snprintf(f->name,64,"%s",b);return 0;}
 static int v_prepare(void *c){(void)c;return 0;}
-static const RSVfs Vfs={v_mount,v_size,v_read,v_create,v_write,v_sync,v_close,v_sync_existing,v_unlink,v_rename,v_prepare};
+static const RSVfs Vfs={v_mount,v_size,v_read,v_create,v_write,v_sync,v_close,v_sync_existing,v_unlink,v_rename,v_prepare,v_open,v_fread};
 
 /* ---------------------------------------------------------------- C1's platform half (target.h), faked */
 static RWEntry Table[64];static unsigned Spawns,Walks;static bool SpawnFails,NoHeap;

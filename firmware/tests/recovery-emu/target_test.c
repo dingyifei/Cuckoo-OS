@@ -199,6 +199,11 @@ static void test_vfs(BRTarget *t){
     assert(v->read_at(t,f,3,b,5)==5&&!memcmp(b,"34567",5));
     assert(v->read_at(t,f,8,b,5)==2);                        /* short at end of file: the store calls it an error */
     inject_close_fail=1;assert(v->read_at(t,f,0,b,4)==-EIO); /* a failed close fails the read */
+    /* the streaming pair: one descriptor, a seek only when asked for, the same end-of-file and EINTR rules */
+    int rd=v->open(t,f);assert(rd>=0&&v->open(t,"/mnt/nand_data/none")==BR_ABSENT);
+    inject_eintr_read=1;assert(v->read(t,rd,0,b,4,false)==4&&!memcmp(b,"0123",4));
+    assert(v->read(t,rd,4,b,4,false)==4&&!memcmp(b,"4567",4)&&v->read(t,rd,1,b,2,true)==2&&!memcmp(b,"12",2));
+    assert(v->read(t,rd,8,b,5,true)==2&&!v->close(t,rd));
     fd=v->create(t,"/mnt/nand_data/y.bin",2|4|8,0644);assert(fd>=0);
     inject_fsync_fail=1;assert(v->sync(t,fd)==-EIO);
     inject_close_fail=1;assert(v->close(t,fd)==-EIO);

@@ -6,14 +6,14 @@
 #include <setjmp.h>
 #include <string.h>
 
-enum { CAPACITY=10000 };
+enum { CAPACITY=16000 };
 typedef struct { int n; unsigned char data[CAPACITY]; } File;
 static File files[RS_FILES];
 static RSStore disk;
 static void (*at_unlink)(void);
 static void (*at_write)(void);
 static struct {
-    int fail_retire,fail_stage,fail_sync,fail_close,fail_write,fail_unlink,fail_rename,short_write,corrupt;
+    int fail_retire,fail_stage,fail_sync,fail_close,fail_write,fail_read_close,fail_unlink,fail_rename,short_write,corrupt;
     unsigned fs_type[2],last_read,changes,syncs,closes,moves,opens,flags;
     bool whole,tear_record,change_clear,lose_ota;
     bool fail_tmp_read,fail_counter_read,substitute_counter;
@@ -52,18 +52,33 @@ static int read_at(void *ctx,const char *p,unsigned off,void *dst,unsigned n){
     if(x.lose_ota&&x.last_read==BR_PUBLISHED)x.fs_type[RS_OTA]=0;
     return (int)n;
 }
+/* One reader at a time, never on a file that changes, and never one opened before the file's last change. */
+static struct { int file; unsigned at,born; } reader={-1,0,0};
+static unsigned age,changed[RS_FILES],reads,seeks,opened;
+static void changes(int i){assert(reader.file!=i);changed[i]=++age;}
+static int open_file(void *ctx,const char *p){
+    if(lost(p))return -2;
+    (void)ctx;int i=id(p);assert(reader.file<0);
+    if(files[i].n<0)return -2;
+    reader.file=i;reader.at=0;reader.born=++age;opened++;return 1000+i;
+}
+static int read_file(void *ctx,int fd,unsigned off,void *dst,unsigned n,bool seek){
+    assert(fd==1000+reader.file&&reader.born>changed[reader.file]&&n<=BR_CHUNK&&(seek||off==reader.at));
+    int got=read_at(ctx,rs_path((unsigned)reader.file),off,dst,n);
+    reads++;seeks+=seek;reader.at=off+n;return got;
+}
 static int create(void *ctx,const char *p,unsigned flags,unsigned mode){
     if(lost(p))return -2;
     (void)ctx;int i=id(p);assert(mode==0644);assert(flags==14);
     x.opens++;x.flags=flags;
     if(files[i].n>=0)return -17;
-    files[i].n=0;x.changes++;return i;
+    changes(i);files[i].n=0;x.changes++;return i;
 }
 static int write_fd(void *ctx,int fd,const void *src,unsigned n){
     (void)ctx;assert(n<=BR_CHUNK);
     if(at_write&&fd>=BR_DEST&&fd<BR_DEST+BR_MANIFEST)at_write();
     if(x.fail_write)return -x.fail_write;
-    File *f=files+fd;if(x.short_write)n--;
+    changes(fd);File *f=files+fd;if(x.short_write)n--;
     assert(f->n>=0&&(unsigned)f->n+n<=CAPACITY);
     memcpy(f->data+f->n,src,n);f->n+=(int)n;x.changes++;return (int)n;
 }
@@ -77,7 +92,8 @@ static int sync_fd(void *ctx,int fd){
     return -x.fail_sync;
 }
 static int close_fd(void *ctx,int fd){
-    (void)ctx;(void)fd;x.closes++;return -x.fail_close;
+    (void)ctx;if(fd>=1000){assert(fd==1000+reader.file);reader.file=-1;return -x.fail_read_close;}
+    x.closes++;return -x.fail_close;
 }
 static int sync_existing(void *ctx,const char *p){if(lost(p))return -2;return sync_fd(ctx,id(p));}
 static int remove_file(void *ctx,const char *p){
@@ -92,7 +108,7 @@ static int remove_file(void *ctx,const char *p){
         if(x.fail_retire)return -x.fail_retire;
     }
     if(files[i].n<0)return -2;
-    files[i].n=-1;x.changes++;return 0;
+    changes(i);files[i].n=-1;x.changes++;return 0;
 }
 static int move(void *ctx,const char *from,const char *to){
     if(lost(from))return -2;
@@ -100,7 +116,7 @@ static int move(void *ctx,const char *from,const char *to){
     assert(files[a].n>0&&files[b].n<0); /* VFS must never pre-unlink */
     if(x.fail_stage&&a==RS_STAGE+2)return -x.fail_stage;
     if(x.fail_rename)return -x.fail_rename;
-    files[b]=files[a];files[a].n=-1;x.moves++;x.changes++;
+    changes(a);changes(b);files[b]=files[a];files[a].n=-1;x.moves++;x.changes++;
     if(x.substitute_counter&&b==BR_ATTEMPTS){
         files[b].data[0]=0;files[b].data[1]=255;
     }
@@ -108,9 +124,9 @@ static int move(void *ctx,const char *from,const char *to){
 }
 static int prepare(void *ctx){(void)ctx;return 0;}
 static const RSVfs api={mount_info,size_of,read_at,create,write_fd,sync_fd,close_fd,
-                        sync_existing,remove_file,move,prepare};
+                        sync_existing,remove_file,move,prepare,open_file,read_file};
 static void reset(void){
-    memset(&x,0,sizeof x);at_write=NULL;calls=lose_at=0;
+    memset(&x,0,sizeof x);at_write=NULL;reader.file=-1;calls=lose_at=0;
     for(int i=0;i<RS_FILES;i++)files[i].n=-1;
     x.fs_type[0]=x.fs_type[1]=RS_LITTLEFS;
     rs_init(&disk,&api,NULL);
@@ -174,6 +190,10 @@ static void storage_tests(void){
     }
     reset();pair(BR_ATTEMPTS,3);x.fail_counter_read=true;
     assert(!rs_reserve(&disk,true)&&disk.first_error&&!disk.reserved&&!x.changes);
+    /* A read descriptor that won't close is an error of the store like any other, and no grant. */
+    reset();pair(BR_ATTEMPTS,1);x.fail_read_close=74;
+    assert(!rs_reserve(&disk,false)&&!disk.reserved&&disk.first_error==74&&reader.file<0);
+    reset();pair(BR_ATTEMPTS,1);assert(rs_reserve(&disk,false)&&reader.file<0&&disk.rfd<0);
     reset();pair(BR_ATTEMPTS,1);pair(BR_ATTEMPTS_TMP,1);
     assert(rs_reserve(&disk,false)&&files[BR_ATTEMPTS].data[0]==2&&x.flags==14);
     reset();pair(BR_ATTEMPTS,2);x.fail_rename=74;
@@ -437,11 +457,11 @@ static const RFOps integration={sample,stock_cleanup,submit,reserve_ready,copy_a
 static void ready_fixture(void){
     boot_fixture(true);memset(&sim,0,sizeof sim);sim.can_run=true;
     sim.dispatcher=pthread_self();sim.now=UINT32_MAX-60;
-    table=(BRTable){.ap_bytes=3100,.length=64,.md5_at=12};
+    table=(BRTable){.ap_bytes=12400,.length=64,.md5_at=12};
     memset(table.text,' ',table.length);memset(table.text+table.md5_at,'@',32);
     for(unsigned i=0,k=0;i<BR_MANIFEST;i++){
         File *f=files+RS_STAGE+i;
-        f->n=i==BR_AP?3100:3150;
+        f->n=i==BR_AP?12400:12600;
         memset(f->data,30+i,f->n);memset(f->data,255,4);
         if(i!=BR_AP){
             table.companion[k].bytes=f->n;
@@ -463,7 +483,7 @@ static void launch_task(void){
 }
 static void run_task(void){
     assert(tasks.slots[tasks.worker]==sim.entry);
-    sim.entry(sim.arg);
+    assert(reader.file<0);sim.entry(sim.arg);assert(reader.file<0&&disk.rfd<0);   /* nothing stays open, whatever the end */
     tasks.slots[tasks.worker]=NULL; /* kernel release, not just result publication */
 }
 static void second_boot(void){
@@ -517,7 +537,7 @@ static void interrupted_handoffs(void){
                     assert(rw_result(&task)==RW_VERIFIED&&admit());
                     for(unsigned i=0;i<BR_MANIFEST;i++){
                         assert(files[i].n<0&&files[RS_STAGE+i].n<0);
-                        assert(files[BR_DEST+i].n==(i==BR_AP?3100:3150));
+                        assert(files[BR_DEST+i].n==(i==BR_AP?12400:12600));
                     }
                 }
             }
@@ -538,7 +558,7 @@ static void replacement_tests(void){
     for(unsigned i=0;i<BR_MANIFEST;i++)pair(i,88);
     x.fail_stage=74;confirm_boot();
     assert(!sim.spawns&&disk.first_error==74&&cleanups==1);ordinary_update();
-    assert(files[0].n==3150&&files[2].n<0&&files[3].data[0]==88);
+    assert(files[0].n==12600&&files[2].n<0&&files[3].data[0]==88);
     x.fail_stage=0;second_boot();run_task();
     assert(rw_result(&task)==RW_FAILED&&files[BR_DEST+BR_MANIFEST].n==2);ordinary_update();
     /* A newly confirmed package replaces occupied names despite the cap. */
@@ -561,6 +581,7 @@ static void deadline_in_write(void){
     at_write=NULL;x.fail_close=74;
 }
 static void reboot_task(unsigned build){
+    reader.file=-1;   /* a restart closes everything */
     rs_init(&disk,&api,NULL);
     sim.spawns=sim.sleeps=sim.renews=sim.releases=0;
     task_boot();assert(rw_service_init(&slot,&task,&disk,&ops,NULL,&table,(uint8_t[32]){(uint8_t)build}));
@@ -633,7 +654,7 @@ static void lost_volume_tests(void){
         assert(disk.first_error&&rw_result(&task)!=RW_VERIFIED&&disk.fd<0);
         if(k<=app&&!data_only)assert(!sim.spawns);
         if(v==RS_OTA&&k<=app)assert(files[BR_DEST+BR_MANIFEST].n==2);
-        assert(files[BR_DEST+BR_MANIFEST].n!=64||files[BR_DEST+BR_VAD].n==3150);
+        assert(files[BR_DEST+BR_MANIFEST].n!=64||files[BR_DEST+BR_VAD].n==12600);
     }
     printf("PASS lost volume: either one before any of the %s file calls of a run is an error, never an absent file or a verified end\n",all>100?"more than 100":"few");
 }
@@ -667,7 +688,7 @@ static void worker_tests(void){
         if(files[BR_DEST+BR_MANIFEST].n==2)
             for(unsigned m=0;m<BR_MANIFEST;m++)assert(files[BR_DEST+m].n==2);
         if(files[BR_DEST+BR_MANIFEST].n==64)
-            for(unsigned m=0;m<BR_MANIFEST;m++)assert(files[BR_DEST+m].n==(m==BR_AP?3100:3150));
+            for(unsigned m=0;m<BR_MANIFEST;m++)assert(files[BR_DEST+m].n==(m==BR_AP?12400:12600));
     }
     ready_fixture();launch_task();rw_cancel(&task);run_task();
     assert(rw_result(&task)==RW_CANCELLED&&!sim.renews);ordinary_update();
