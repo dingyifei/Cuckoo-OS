@@ -130,4 +130,44 @@ static void binding(void){
  reset();disk.f[BR_AP].n--;assert(!br_bind(&worker,&pins,&bound));
  puts("PASS confirmed stage binds; wrong AP, companion, manifest, head or length refused");
 }
-int main(void){setup();binding();cuts();faults();records();return 0;}
+/* A partial or foreign repair must not open OTA admission or change the backup. */
+static void repair(void){
+ reset();assert(br_refresh(&worker,true,&package));
+ disk.f[BR_AP].n=0;disk.f[BR_DEST+BR_AP].data[8]^=1;
+ boot();assert(!br_refresh(&worker,true,NULL));
+ Disk before=disk;
+ BRSession auth={.peer=1,.connection=2,.request=3},foreign=auth;
+ foreign.connection++;
+ assert(!br_begin(&worker,NULL,package.build));
+ assert(!br_begin(&worker,&auth,(uint8_t[32]){0}));
+ assert(br_begin(&worker,&auth,package.build)&&!br_admit(&worker));
+ assert(!br_begin(&worker,&auth,package.build));
+ File *src=&initial.f[BR_AP];
+ assert(!br_data(&worker,&foreign,BR_AP,0,src->data,8));
+ assert(!br_data(&worker,&auth,BR_AP,1,src->data,8));
+ assert(!br_data(&worker,&auth,BR_COUNT,0,src->data,8));
+ assert(!br_data(&worker,&auth,BR_AP,0,src->data,BR_CHUNK+1));
+ assert(br_data(&worker,&auth,BR_AP,0,src->data,8));
+ assert(!br_data(&worker,&auth,BR_AP,0,src->data,8));
+ assert(!br_finish(&worker,&auth));br_cancel(&worker);
+ assert(!br_admit(&worker));
+ assert(!br_begin(&worker,&auth,package.build));
+ auth.request++;
+ assert(br_begin(&worker,&auth,package.build));
+ uint8_t bad[8]={0};
+ assert(br_data(&worker,&auth,BR_AP,0,bad,8));
+ assert(br_data(&worker,&auth,BR_AP,8,src->data+8,1024));
+ assert(!br_data(&worker,&auth,BR_AP,1032,src->data+1032,src->n-1032));
+ assert(!br_finish(&worker,&auth)&&!br_admit(&worker));
+ assert(!memcmp(&disk.f[BR_DEST],&before.f[BR_DEST],BR_COUNT*sizeof(File)));
+ auth.request++;assert(br_begin(&worker,&auth,package.build));
+ for(unsigned off=0;off<src->n;){
+  unsigned n=src->n-off<BR_CHUNK?src->n-off:BR_CHUNK;
+  assert(br_data(&worker,&auth,BR_AP,off,src->data+off,n));off+=n;
+ }
+ assert(!br_finish(&worker,&foreign));
+ assert(br_finish(&worker,&auth));expect_current();
+ reset();assert(!br_refresh(&worker,true,NULL));assert(!br_begin(&worker,&auth,package.build));
+ puts("PASS repair ownership, ordering, interrupted/corrupt data, recovery and lost records");
+}
+int main(void){setup();binding();cuts();faults();records();repair();return 0;}

@@ -140,3 +140,48 @@ bool br_refresh(BRWorker *w,bool confirmed,const BRPackage *trusted){
  }
  state(w,BR_REQUIRED);return false;
 }
+
+static bool owns(const BRWorker *w,const BRSession *s){
+ return br_state(w)==BR_REPAIRING&&s&&s->peer==w->session.peer&&
+        s->connection==w->session.connection&&s->request==w->session.request;
+}
+void br_cancel(BRWorker *w){
+ if(br_state(w)!=BR_REPAIRING)return;
+ w->io->erase(BR_INCOMING); /* never considered a source */
+ w->incoming=BR_COUNT;w->offset=0;state(w,BR_REQUIRED);
+}
+bool br_begin(BRWorker *w,const BRSession *s,const uint8_t build[32]){
+ if(br_state(w)!=BR_REQUIRED||!s||!s->peer||!s->connection||!s->request||
+    !build||memcmp(w->build,build,32))return false;
+ if(w->session.peer==s->peer&&w->session.connection==s->connection&&
+    s->request<=w->session.request)return false;
+ if(!recover(w,NULL))return false;
+ w->needed=0;
+ for(unsigned i=0;i<BR_COUNT;i++){
+  if(!matches(w->io,&w->package,i,i)&&!matches(w->io,&w->package,i,BR_DEST+i)&&
+     !matches(w->io,&w->package,i,BR_REPAIR+i))w->needed|=1u<<i;
+ }
+ w->session=*s;w->incoming=BR_COUNT;w->offset=0;state(w,BR_REPAIRING);
+ return true;
+}
+bool br_data(BRWorker *w,const BRSession *s,unsigned i,uint32_t at,const void *data,unsigned n){
+ if(!owns(w,s)||i>=BR_COUNT||!(w->needed&(1u<<i))||
+    (w->incoming!=BR_COUNT&&i!=w->incoming)||at!=w->offset||
+    !data||!n||n>BR_CHUNK||n>w->package.member[i].bytes-at)return false;
+ const BRIO *io=w->io;
+ if(io->put(BR_INCOMING,at,data,n)!=(int)n){br_cancel(w);return false;}
+ w->incoming=i;w->offset+=n;
+ if(w->offset==w->package.member[i].bytes){
+  if(!io->sync(BR_INCOMING)||!matches(io,&w->package,i,BR_INCOMING)||
+     !io->replace(BR_INCOMING,BR_REPAIR+i)){
+   br_cancel(w);return false;
+  }
+  w->needed&=~(1u<<i);w->incoming=BR_COUNT;w->offset=0;
+ }
+ return true;
+}
+bool br_finish(BRWorker *w,const BRSession *s){
+ if(!owns(w,s)||w->needed||w->incoming!=BR_COUNT)return false;
+ state(w,BR_CHECKING);
+ return br_refresh(w,true,NULL);
+}
