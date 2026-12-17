@@ -53,6 +53,10 @@ BOOL TDPPhoneAutomaticIdle(void){
  return YES;
 }
 BOOL TDPPhonePauseForOTA(void){
+ // C40: without features Glasses runtime is the only one of these pages there, and its diagnostics read is the only one asked. The others
+ // cannot be open, and asking creates them: the music player (its timer, observers and keychain cleanup) and the display diagnostics
+ // file, which then records every sendFile, the stock transfer's too. TDDiagnosticsPauseForOTA only reads the driver, if there is one.
+ if(!TIOHostFeaturesOn())return NSThread.isMainThread&&TDDiagnosticsPauseForOTA();
  if(!TCCameraIdleForOTA())return NO;
  if(!NSThread.isMainThread||!TFFocusIdleForOTA()||Session.busy||NavFeed.active||!TNVPauseForOTA()||!TDDiagnosticsPauseForOTA()||!TMMusicPauseForOTA())return NO;
  [Session setForegroundActive:NO];return YES;

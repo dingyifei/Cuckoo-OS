@@ -550,8 +550,11 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     if(!TIOOTAHostMatches(info)||!TIOHostFullImageMatches(TIOHostMainImage(),info)){Error(error,TIOText(@"ota.authorize.host"));return NO;}
     NSDictionary *feed=TIOExperimentalOTAFeedStatus();
     if(![feed[@"bootstrapEligible"] boolValue]||![feed[@"running"] boolValue]||![feed[@"healthPassed"] boolValue]){Error(error,TIOText(@"未确认本机下载来源与健康检查，未授权。"));return NO;}
+    // The app bridge is asked only on a host with features (Addon.m's TIOHostFeaturesOn: the feature image of 1.0.21): without them its
+    // page cannot be open, and asking creates it. TDPPhonePauseForOTA makes the same split for the other pages.
+    __unused BOOL features=TIOHostFeatureImageMatches(TIOHostMainImage(),info);
 #if TARGET_OS_IPHONE && TIO_DISPLAY_PHONE
-    if(TAPPhoneBridge.shared.busy||TAPPhoneBridge.shared.needsReadback){Error(error,TIOText(@"应用文件仍在传输或结果未知，先查询完成；未开放升级。"));return NO;}
+    if(features&&(TAPPhoneBridge.shared.busy||TAPPhoneBridge.shared.needsReadback)){Error(error,TIOText(@"应用文件仍在传输或结果未知，先查询完成；未开放升级。"));return NO;}
 #endif
     if(!TIOOTAFlashProtected()){Error(error,TIOText(@"没有试刷构建与发送保护；未开放。"));return NO;}
 #if TARGET_OS_IPHONE && TIO_DISPLAY_FLASH

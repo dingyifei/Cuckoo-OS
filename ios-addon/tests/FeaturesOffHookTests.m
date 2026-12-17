@@ -206,10 +206,11 @@ int main(int argc,char **argv){@autoreleasepool{
  Receive(LinkEvent(NO));CHECK(TIOProtocolLinkState()==TIOProtocolLinkDown&&ToDart.count==1&&Drops==1);CHECK([Seen containsObject:@"camera connection"]==Features);
  if(!Features)CHECK(Seen.count==0);
  // 6. The idle check that Authorize asks (the real one). With features off nothing of all the traffic above is left open in it, so it says
- // yes, again and again; each part that is busy still makes it say no, and so does another thread.
+ // yes, again and again; it asks Glasses runtime's diagnostics read alone, which still makes it say no while busy, and so does another
+ // thread. The other pages are not asked: they cannot be open there, and asking would create them.
  if(!Features){
   for(int i=0;i<3;i++)CHECK(TDPPhonePauseForOTA());
-  for(Busy=1;Busy<=5;Busy++)CHECK(!TDPPhonePauseForOTA());
+  for(Busy=1;Busy<=5;Busy++)CHECK(TDPPhonePauseForOTA()==(Busy!=2));   // 2: TDDiagnosticsPauseForOTA
   Busy=0;CHECK(TDPPhonePauseForOTA());
   __block BOOL other=YES;dispatch_semaphore_t done=dispatch_semaphore_create(0);[NSThread detachNewThreadWithBlock:^{other=TDPPhonePauseForOTA();dispatch_semaphore_signal(done);}];dispatch_semaphore_wait(done,DISPATCH_TIME_FOREVER);CHECK(!other);
  }

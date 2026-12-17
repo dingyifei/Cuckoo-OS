@@ -540,6 +540,11 @@
       "status": "run",
       "group": "features-off-reactions"
     },
+    "tests/FeaturesOffAuthorizeTests.m": {
+      "status": "run",
+      "group": "features-off-authorize",
+      "note": "C40: Authorize in the stock flash wizard on 1.0.37 asks only Glasses runtime whether it is idle (the real gate, the real TDPPhonePauseForOTA and the real Glasses runtime), so it starts no music player, app bridge or display diagnostics file, and still refuses while that page's diagnostics read runs; on the 1.0.21 host with features every page is asked as before and a busy one refuses."
+    },
     "tests/FeaturesOffHookTests.m": {
       "status": "run",
       "group": "features-off-hook"
