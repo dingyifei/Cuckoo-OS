@@ -18,6 +18,17 @@ int rf_observe_confirm(RFState *s,enum RFRecord previous,int stock_result){
     }
     return stock_result;
 }
+static void block(RFState *s){
+    s->store->reserved=false; /* a failed handoff cannot authorize another launch */
+    s->waiting=false;
+    s->blocked=true;
+}
+static void launch_reserved(RFState *s){
+    /* A poll after confirm uses the existing attempt, not another reservation. */
+    if(s->ops->copy_active(s->ctx)){s->waiting=true;return;}
+    s->waiting=false;
+    if(!rf_available(s->ops->sample(s->ctx))||!s->ops->launch_reserved(s->ctx))block(s);
+}
 static void attempt(RFState *s,bool confirm,bool eligible){
     if(s->consumed||s->blocked){
         if(confirm)s->ops->stock_cleanup(s->ctx);
@@ -26,14 +37,13 @@ static void attempt(RFState *s,bool confirm,bool eligible){
     s->consumed=true;
     s->waiting=false;
     bool fresh=s->fresh;s->fresh=false;
-    bool ok=rf_available(s->ops->sample(s->ctx))&&rs_reserve(s->store,fresh);
+    bool ok=rf_available(s->ops->sample(s->ctx))&&s->ops->reserve_ready(s->ctx)&&
+            rs_reserve(s->store,fresh);
     if(ok&&confirm&&fresh&&eligible)ok=rs_retain(s->store);
-    /* Even an indeterminate failure stops only OUR writes. */
+    /* Site A never asks about a copy until after retention and stock cleanup. */
     if(confirm)s->ops->stock_cleanup(s->ctx);
-    if(!ok||!rf_available(s->ops->sample(s->ctx))||!s->ops->launch_reserved(s->ctx)){
-        s->store->reserved=false; /* a failed handoff cannot authorize another launch */
-        s->blocked=true;
-    }
+    if(!ok)block(s);
+    else launch_reserved(s);
 }
 void rf_confirm_site(RFState *s,bool eligible){
     /* Site A: stock is about to clean up. Never call at marker retry (B). */
@@ -42,8 +52,13 @@ void rf_confirm_site(RFState *s,bool eligible){
     attempt(s,true,eligible);
 }
 void rf_poll(RFState *s){
-    if(!s->waiting||s->blocked||s->consumed)return;
-    if(!s->ops->sample(s->ctx).advertised)return;
+    if(!s->waiting||s->blocked)return;
+    if(s->consumed){
+        launch_reserved(s);
+        return;
+    }
+    /* Ordinary idle boot: no attempt spent while a copy is active. */
+    if(!s->ops->sample(s->ctx).advertised||s->ops->copy_active(s->ctx))return;
     attempt(s,false,false);
 }
 void rf_idle_site(RFState *s){

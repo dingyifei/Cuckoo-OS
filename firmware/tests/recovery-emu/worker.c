@@ -111,12 +111,16 @@ static bool memory_hash(void *ctx,const void *p,unsigned n,uint8_t sha[32]){
 static bool live_hash(void *ctx,unsigned n,uint8_t sha[32],uint8_t md5[16]){
     return n==((RWTask *)ctx)->io.table->ap_bytes&&hash(ctx,BR_LIVE,NULL,n,sha,md5);
 }
-void rw_init(RWTask *w,RSStore *s,const RWOps *ops,void *ctx,const BRTable *table,const uint8_t build[32]){
+bool rw_service_init(RWTask **slot,RWTask *w,RSStore *s,const RWOps *ops,void *ctx,
+                     const BRTable *table,const uint8_t build[32]){
+    if(!slot||*slot||!w)return false;
     memset(w,0,sizeof *w);w->ops=ops;w->ctx=ctx;w->store=s;
     w->io=(BRIO){.ctx=w,.size=size_of,.get=read_at,.put=put,.sync=sync_file,.erase=erase,
         .replace=replace,.digest=file_hash,.idle=ready,.advertising=ready,
         .take_confirm=no_confirm,.sha256=memory_hash,.table=table,.live_hashes=live_hash};
     br_init(&w->core,&w->io,build);
+    *slot=w;
+    return true;
 }
 static bool intact_previous(RWTask *w){
     const BRPackage *p=w->ops->previous?w->ops->previous(w->ctx):NULL;
@@ -129,9 +133,19 @@ static bool intact_previous(RWTask *w){
     }
     return true;
 }
-static void run(void *ctx){
+/* The host walker supplies the outer entry of each live task. It owns the
+ * iteration and scheduling exclusion. Do not retain the task or stop early. */
+static void compare_entry(RWEntry entry,void *out){
+    if(entry==rw_worker_entry)*(bool *)out=true;
+}
+bool rw_present(RWWalk walk,void *ctx){
+    bool found=false;
+    walk(ctx,compare_entry,&found);
+    return found;
+}
+void *rw_worker_entry(void *ctx){
     RWTask *w=ctx;
-    if(__atomic_exchange_n(&w->entered,1,__ATOMIC_ACQ_REL))return;
+    if(__atomic_exchange_n(&w->entered,1,__ATOMIC_ACQ_REL))return NULL;
     w->store->checkpoint=checkpoint;w->store->checkpoint_ctx=w;
     bool ok=checkpoint(w,0);
     if(ok)w->previous_intact=intact_previous(w);
@@ -146,18 +160,19 @@ static void run(void *ctx){
     if(w->store->first_error)w->previous_intact=false;
     /* Last access: the dispatcher can observe this even with no queue space. */
     finish(w,ok?RW_VERIFIED:(w->failure?w->failure:RW_FAILED));
+    return NULL;
 }
 bool rw_launch(RWTask *w){
     if(rw_result(w)!=RW_WAIT||!w->ops->on_app(w->ctx)||!w->ops->app_ready(w->ctx)||
        w->store->transfer||!w->store->reserved||
-       !w->io.table||w->store->first_error)return false;
+       !w->io.table||w->store->first_error||rw_present(w->ops->walk,w->ctx))return false;
+    w->start=w->ops->ms(w->ctx);
     unsigned expected=RW_WAIT;
     if(!__atomic_compare_exchange_n(&w->phase,&expected,RW_RUNNING,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))
         return false;
     w->store->reserved=false;
     w->core.reserved=true; /* transfer the durable attempt; do not increment twice */
-    w->start=w->ops->ms(w->ctx);
-    if(!w->ops->spawn(w->ctx,RW_STACK,RW_PRIORITY,run,w)){
+    if(!w->ops->spawn(w->ctx,RW_STACK,RW_PRIORITY,rw_worker_entry,w)){
         finish(w,RW_FAILED);return false;
     }
     return true;
@@ -172,16 +187,22 @@ enum RWReport rw_report(RWTask *w){
     if(phase==RW_VERIFIED)return RW_CURRENT;
     return phase!=RW_WAIT&&w->previous_intact?RW_OLDER:RW_INCOMPLETE;
 }
-bool rw_admit(RWTask *w){
-    /* A busy interlock only. Never synthesize BR_VERIFIED or supply a path.
-     * No worker may start under a transfer, or vice versa. */
-    if(!w->ops->on_app(w->ctx)||!w->ops->ordinary_ready||!w->ops->ordinary_ready(w->ctx)||w->store->transfer||
-       rw_result(w)==RW_RUNNING)return false;
-    w->store->transfer=true;
+enum RWReport rw_status(RWTask *visible,RWWalk walk,void *ctx){
+    if(visible&&rw_result(visible)==RW_RUNNING)return rw_report(visible);
+    /* A replacement can be visible while the original worker is not. */
+    if(rw_present(walk,ctx))return RW_WRITING;
+    return visible?rw_report(visible):RW_UNKNOWN;
+}
+bool rw_admit(RSStore *store,const RWOps *ops,void *ctx){
+    /* Stock eligibility and transfer ownership are separate from the
+     * recovery veto. No pointer to a reporting block is needed. */
+    if(!ops->on_app(ctx)||!ops->ordinary_ready||!ops->ordinary_ready(ctx)||
+       store->transfer||rw_present(ops->walk,ctx))return false;
+    store->transfer=true;
     return true;
 }
-bool rw_end_update(RWTask *w){
-    if(!w->ops->on_app(w->ctx)||!w->store->transfer)return false;
-    w->store->transfer=false;
+bool rw_end_update(RSStore *store,const RWOps *ops,void *ctx){
+    if(!ops->on_app(ctx)||!store->transfer)return false;
+    store->transfer=false;
     return true;
 }

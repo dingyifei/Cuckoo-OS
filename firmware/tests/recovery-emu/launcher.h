@@ -14,9 +14,7 @@ typedef struct {
     int (*name)(void *);
 } RLThreadOps;
 typedef struct {
-    void (*entry)(void *);
-    void *arg;
     int cleanup_error,name_error;
 } RLThread;
-bool rl_start(RLThread *,const RLThreadOps *,void *,unsigned,unsigned,void (*)(void *),void *);
+bool rl_start(RLThread *,const RLThreadOps *,void *,unsigned,unsigned,void *(*)(void *),void *);
 #endif

@@ -4,7 +4,11 @@
 
 enum { RW_STACK=32768, RW_PRIORITY=80, RW_WAKE_ID=0x1776, RW_WAKE_LEVEL=3,
        RW_WAKE_MS=1000, RW_SLICE=32768, RW_LIMIT_MS=180000 };
-enum RWReport { RW_INCOMPLETE, RW_OLDER, RW_CURRENT, RW_WRITING, RW_STALLED };
+/* Local outcomes only. The coordinated phone codec is not part of this model. */
+enum RWReport { RW_WRITING=1, RW_CURRENT=2, RW_OLDER=3, RW_INCOMPLETE=4, RW_STALLED=5, RW_UNKNOWN=6 };
+typedef void *(*RWEntry)(void *);
+typedef void (*RWVisit)(RWEntry,void *);
+typedef void (*RWWalk)(void *,RWVisit,void *);
 enum RWResult { RW_WAIT, RW_RUNNING, RW_VERIFIED, RW_CANCELLED, RW_EXPIRED, RW_FAILED };
 typedef struct {
     uint32_t (*ms)(void *);
@@ -17,7 +21,7 @@ typedef struct {
     bool (*release)(void *,unsigned key);
     /* Detached, explicit scheduling. False means no thread was created.
      * Failure to set a diagnostic name AFTER creation is not a spawn failure. */
-    bool (*spawn)(void *,unsigned stack,unsigned priority,void (*entry)(void *),void *);
+    bool (*spawn)(void *,unsigned stack,unsigned priority,RWEntry entry,void *);
     bool (*live_read)(void *,unsigned offset,void *,unsigned bytes);
     bool (*hash_init)(void *,bool with_md5);
     bool (*hash_update)(void *,const void *,unsigned bytes);
@@ -28,6 +32,7 @@ typedef struct {
     bool (*on_app)(void *);
     bool (*ordinary_ready)(void *);
     const BRPackage *(*previous)(void *);
+    RWWalk walk;
 } RWOps;
 typedef struct {
     BRWorker core;
@@ -42,12 +47,15 @@ typedef struct {
     enum RWResult failure;
     uint8_t block[BR_CHUNK];
 } RWTask;
-void rw_init(RWTask *,RSStore *,const RWOps *,void *,const BRTable *,const uint8_t build[32]);
+bool rw_service_init(RWTask **slot,RWTask *,RSStore *,const RWOps *,void *,const BRTable *,const uint8_t build[32]);
+void *rw_worker_entry(void *);
+bool rw_present(RWWalk,void *);
 bool rw_launch(RWTask *);
 void rw_cancel(RWTask *);
 enum RWResult rw_result(const RWTask *);
 /* Report and ordinary transfer transitions belong to the app dispatcher. */
 enum RWReport rw_report(RWTask *);
-bool rw_admit(RWTask *);
-bool rw_end_update(RWTask *);
+enum RWReport rw_status(RWTask *visible,RWWalk,void *);
+bool rw_admit(RSStore *,const RWOps *,void *);
+bool rw_end_update(RSStore *,const RWOps *,void *);
 #endif

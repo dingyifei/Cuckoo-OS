@@ -20,6 +20,8 @@ typedef struct {
     RFView (*sample)(void *);
     void (*stock_cleanup)(void *);
     bool (*launch_reserved)(void *);
+    bool (*reserve_ready)(void *); /* same owner and no worker in the table */
+    bool (*copy_active)(void *); /* session or open segment */
 } RFOps;
 typedef struct {
     const RFOps *ops;
@@ -28,7 +30,8 @@ typedef struct {
     bool observed, fresh, init_seen, confirm_seen;
     bool waiting, consumed, blocked;
 } RFState;
-/* Call new_boot once on a genuinely new boot, not on service re-registration. */
+/* Initialize only alongside a newly allocated service block. A repeated
+ * init with the same block preserves this state and its consumed flag. */
 void rf_new_boot(RFState *,const RFOps *,void *,RSStore *);
 bool rf_available(RFView);
 int rf_observe_confirm(RFState *,enum RFRecord previous,int stock_result);

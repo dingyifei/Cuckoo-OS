@@ -211,18 +211,26 @@ static void storage_tests(void){
 static RFState boot;
 static RFView view;
 static unsigned cleanups,starts;
+static bool copying,change_at_cleanup;
 static int startup_error;
 static void stock_cleanup(void *ctx){
     (void)ctx;cleanups++;
+    if(change_at_cleanup)view.pending_reply=5;
     for(int i=0;i<BR_MANIFEST;i++)files[RS_STAGE+i].n=-1;
 }
 static RFView sample(void *ctx){(void)ctx;return view;}
 static bool launch(void *ctx){
     (void)ctx;assert(files[BR_ATTEMPTS].n==2);starts++;return !startup_error;
 }
-static const RFOps hooks={sample,stock_cleanup,launch};
+static bool can_reserve(void *ctx){(void)ctx;return true;}
+static bool copy_active(void *ctx){
+    (void)ctx;
+    if(boot.confirm_seen)assert(cleanups==1); /* never consulted before retention */
+    return copying;
+}
+static const RFOps hooks={sample,stock_cleanup,launch,can_reserve,copy_active};
 static void boot_fixture(bool initially_ready){
-    reset();cleanups=starts=startup_error=0;at_unlink=NULL;
+    reset();cleanups=starts=startup_error=0;at_unlink=NULL;copying=change_at_cleanup=false;
     view=(RFView){.record=RF_IDLE,.advertised=initially_ready};
     rf_new_boot(&boot,&hooks,NULL,&disk);
     pair(BR_ATTEMPTS,0);
@@ -318,7 +326,7 @@ static struct {
     unsigned now, sleeps, renews, releases, spawns, cancel_after, fail_renew;
     int spawn_error, release_error;
     bool fail_audio_hash,audio_hash_failed;
-    void (*entry)(void *);
+    RWEntry entry;
     void *arg;
     pthread_t dispatcher;
     bool can_run,stop_at_yield,deny_ordinary;
@@ -327,21 +335,33 @@ static struct {
     CC_MD5_CTX md5;
     bool with_md5;
 } sim;
-static bool displaced;
-static unsigned ui_scans,miss_logs,busy_replies;
-static RWTask *head_task(void){return displaced?NULL:&task;}
-static RWTask *ui_task(void){ui_scans++;return &task;}
-static void missed(int tid){assert(tid==22);miss_logs++;}
+/* The kernel supplies a complete walk, not an array borrowed by the dispatcher.
+ * Change the capacity and position between walks. Keep a live unrelated task. */
+static struct {
+    RWEntry slots[2048];
+    unsigned count,worker,visits;
+} tasks;
+static void *other_entry(void *arg){return arg;}
+static void walk(void *ctx,RWVisit visit,void *arg){
+    (void)ctx;tasks.visits=0;
+    for(unsigned i=0;i<tasks.count;i++)if(tasks.slots[i]){
+        tasks.visits++;visit(tasks.slots[i],arg);
+    }
+}
+static RWTask *slot,*replacement;
+static void task_boot(void){
+    memset(&tasks,0,sizeof tasks);
+    tasks.count=128;tasks.worker=63;tasks.slots[7]=other_entry;
+    slot=replacement=NULL;
+}
+static unsigned busy_replies;
 static void busy(void *message){assert(message==&view);busy_replies++;}
 #include "dispatch.h"
-static bool transfer_busy(int tid){
-    const REDispatch ops={ui_task,head_task,missed,busy};
-    return re_transfer_busy(&ops,tid,11,&view);
-}
+static bool transfer_busy(void){return re_transfer_busy(walk,NULL,busy,&view);}
 static uint32_t now_ms(void *ctx){(void)ctx;return sim.now;}
 static bool on_app(void *ctx){(void)ctx;return pthread_equal(pthread_self(),sim.dispatcher);}
 static bool app_ready(void *ctx){
-    (void)ctx;return rf_available(view);
+    return slot==(ctx?(RWTask *)ctx:&task)&&!copying&&rf_available(view);
 }
 static bool should_stop(void *ctx){(void)ctx;return !sim.can_run;}
 static bool ordinary_ready(void *ctx){
@@ -363,10 +383,12 @@ static bool renew(void *ctx,unsigned key,unsigned level,unsigned ms){
 static bool release(void *ctx,unsigned key){
     (void)ctx;assert(key==0x1776);sim.releases++;return !sim.release_error;
 }
-static bool spawn(void *ctx,unsigned stack,unsigned priority,void (*entry)(void *),void *arg){
+static bool spawn(void *ctx,unsigned stack,unsigned priority,RWEntry entry,void *arg){
     (void)ctx;assert(stack==32768&&priority==80);
     sim.spawns++;
     if(sim.spawn_error)return false;
+    assert(rw_result(arg)==RW_RUNNING);
+    tasks.slots[tasks.worker]=entry;
     sim.entry=entry;sim.arg=arg;return true;
 }
 static bool live_read(void *ctx,unsigned off,void *p,unsigned n){
@@ -392,9 +414,12 @@ static bool hash_final(void *ctx,uint8_t sha[32],uint8_t *md5){
     return CC_SHA256_Final(sha,&sim.sha)&&(!md5||CC_MD5_Final(md5,&sim.md5));
 }
 #pragma clang diagnostic pop
-static const RWOps ops={now_ms,app_ready,should_stop,yield_ms,renew,release,spawn,live_read,hash_init,hash_update,hash_final,on_app,ordinary_ready,previous};
+static const RWOps ops={now_ms,app_ready,should_stop,yield_ms,renew,release,spawn,live_read,hash_init,hash_update,hash_final,on_app,ordinary_ready,previous,walk};
+static bool admit(void){return rw_admit(&disk,&ops,NULL);}
+static bool end_update(void){return rw_end_update(&disk,&ops,NULL);}
 static bool submit(void *ctx){return rw_launch(ctx);}
-static const RFOps integration={sample,stock_cleanup,submit};
+static bool reserve_ready(void *ctx){return ctx==slot&&!rw_present(walk,NULL);}
+static const RFOps integration={sample,stock_cleanup,submit,reserve_ready,copy_active};
 static void ready_fixture(void){
     boot_fixture(true);memset(&sim,0,sizeof sim);sim.can_run=true;
     sim.dispatcher=pthread_self();sim.now=UINT32_MAX-60;
@@ -413,21 +438,25 @@ static void ready_fixture(void){
         pair(BR_DEST+i,1);
     }
     pair(BR_DEST+BR_MANIFEST,1);
-    rw_init(&task,&disk,&ops,NULL,&table,(uint8_t[32]){42});
+    task_boot();assert(rw_service_init(&slot,&task,&disk,&ops,NULL,&table,(uint8_t[32]){42}));
     rf_new_boot(&boot,&integration,&task,&disk);
 }
 static void launch_task(void){
     confirm_boot();
     assert(sim.spawns==1&&sim.entry&&cleanups==1);
-    assert(rw_result(&task)==RW_RUNNING&&!rw_admit(&task));
+    assert(rw_result(&task)==RW_RUNNING&&!admit());
     assert(!rw_launch(&task)&&sim.spawns==1);
 }
-static void run_task(void){sim.entry(sim.arg);}
+static void run_task(void){
+    assert(tasks.slots[tasks.worker]==sim.entry);
+    sim.entry(sim.arg);
+    tasks.slots[tasks.worker]=NULL; /* kernel release, not just result publication */
+}
 static void second_boot(void){
     /* Stock already cleaned; idle and already advertising, no manifest in ota/. */
     rs_init(&disk,&api,NULL);
     sim.spawns=sim.sleeps=sim.renews=sim.releases=0;
-    rw_init(&task,&disk,&ops,NULL,&table,(uint8_t[32]){42});
+    task_boot();assert(rw_service_init(&slot,&task,&disk,&ops,NULL,&table,(uint8_t[32]){42}));
     rf_new_boot(&boot,&integration,&task,&disk);
     idle_boot(false);
     assert(sim.spawns==1);
@@ -436,10 +465,10 @@ static void ordinary_update(void){
     /* Failure must release the refresh interlock, not authorize an update.
      * No claim consumes backup state or returns a staged path. */
     assert(rw_result(&task)!=RW_RUNNING&&disk.fd<0);
-    sim.deny_ordinary=true;assert(!rw_admit(&task));
-    sim.deny_ordinary=false;assert(rw_admit(&task)&&!rw_admit(&task));
+    sim.deny_ordinary=true;assert(!admit());
+    sim.deny_ordinary=false;assert(admit()&&!admit());
     assert(!rw_launch(&task));
-    assert(rw_end_update(&task)&&!rw_end_update(&task));
+    assert(end_update()&&!end_update());
 }
 static void interrupted_handoffs(void){
     /* At every confirm cut, the idle cleanup drops the unmoved suffix.
@@ -471,7 +500,7 @@ static void interrupted_handoffs(void){
                     assert(!memcmp(original,files+BR_DEST,sizeof original));
                     for(unsigned i=0;i<split;i++)assert(files[i].n>0);
                 }else{
-                    assert(rw_result(&task)==RW_VERIFIED&&rw_admit(&task));
+                    assert(rw_result(&task)==RW_VERIFIED&&admit());
                     for(unsigned i=0;i<BR_MANIFEST;i++){
                         assert(files[i].n<0&&files[RS_STAGE+i].n<0);
                         assert(files[BR_DEST+i].n==(i==BR_AP?3100:3150));
@@ -513,30 +542,22 @@ static bool cut_write;
 static void deadline_in_write(void){
     assert(rw_report(&task)==RW_WRITING&&disk.fd>=0);
     sim.now+=RW_LIMIT_MS;
-    assert(rw_report(&task)==RW_STALLED&&!rw_admit(&task));
+    assert(rw_report(&task)==RW_STALLED&&transfer_busy()&&!admit());
     if(cut_write)longjmp(reboot,1); /* write never returns before this reset */
     at_write=NULL;x.fail_close=74;
 }
 static void reboot_task(unsigned build){
     rs_init(&disk,&api,NULL);
     sim.spawns=sim.sleeps=sim.renews=sim.releases=0;
-    rw_init(&task,&disk,&ops,NULL,&table,(uint8_t[32]){(uint8_t)build});
+    task_boot();assert(rw_service_init(&slot,&task,&disk,&ops,NULL,&table,(uint8_t[32]){(uint8_t)build}));
     rf_new_boot(&boot,&integration,&task,&disk);
 }
 static void way_out_tests(void){
     /* Transfer first: a late ready event cannot even reserve on its behalf. */
-    ready_fixture();assert(rw_admit(&task));idle_boot(false);
+    ready_fixture();assert(admit());idle_boot(false);
     assert(!sim.spawns&&!x.changes&&files[BR_ATTEMPTS].data[0]==0);
-    view.advertised=false;assert(rw_end_update(&task));
-    assert(rw_admit(&task)&&rw_end_update(&task));
-    ready_fixture();launch_task();displaced=true;
-    assert(transfer_busy(11)&&busy_replies==1&&ui_scans==1&&!miss_logs);
-    assert(transfer_busy(22)&&busy_replies==2&&ui_scans==1&&miss_logs==1);
-    assert(!rw_admit(&task));run_task();
-    assert(!transfer_busy(11)&&ui_scans==2&&busy_replies==2);
-    assert(rw_result(&task)==RW_VERIFIED);ordinary_update();
-    displaced=false;
-    assert(!transfer_busy(22)&&ui_scans==2&&miss_logs==1);
+    view.advertised=false;assert(end_update());
+    assert(admit()&&end_update());
     ready_fixture();launch_task();at_write=deadline_in_write;cut_write=false;
     unsigned closes=x.closes;
     run_task();
@@ -594,12 +615,12 @@ static void worker_tests(void){
     assert(rw_result(&task)==RW_VERIFIED&&sim.renews>1&&sim.sleeps&&sim.releases==1);
     assert(files[BR_DEST+BR_MANIFEST].n==64&&files[BR_ATTEMPTS].data[0]==0);
     for(unsigned i=0;i<BR_MANIFEST;i++)assert(files[i].n<0);
-    assert(rw_admit(&task)&&!rw_admit(&task));
+    assert(admit()&&!admit());
     unsigned yields=sim.sleeps;
     File untouched[BR_COUNT];memcpy(untouched,files+BR_DEST,sizeof untouched);
     second_boot();run_task();
     assert(rw_result(&task)==RW_VERIFIED&&!memcmp(untouched,files+BR_DEST,sizeof untouched));
-    assert(rw_admit(&task));
+    assert(admit());
     /* A digest failure on an existing published member must not be treated
      * as an absent member to overwrite with an identical retained one. */
     ready_fixture();launch_task();run_task();
@@ -661,10 +682,15 @@ static int create_thread(void *ctx,void *(*entry)(void *),void *arg){
     (void)ctx;
     if(step(6))return -1;
     launcher.created++;
+    assert(rw_result(&task)==RW_RUNNING);
+    tasks.slots[tasks.worker]=entry;
+    assert(transfer_busy());
     /* Normal host attributes and join in the harness only. Target scheduling
      * parameters are checked at the callback boundary, not used on the Mac. */
     if(launcher.use_thread)return pthread_create(&launcher.thread,NULL,entry,arg);
-    entry(arg);return 0;
+    entry(arg);
+    assert(transfer_busy()); /* outer function returned, record not released */
+    tasks.slots[tasks.worker]=NULL;return 0;
 }
 static int destroy_attr(void *ctx){
     (void)ctx;launcher.destroyed++;return launcher.fail==7?-1:0;
@@ -674,14 +700,14 @@ static int set_name(void *ctx){
 }
 static const RLThreadOps thread_ops={init_attr,set_stack,detach,explicit_sched,set_priority,create_thread,destroy_attr,set_name};
 static RLThread thread;
-static bool thread_spawn(void *ctx,unsigned stack,unsigned priority,void (*entry)(void *),void *arg){
+static bool thread_spawn(void *ctx,unsigned stack,unsigned priority,RWEntry entry,void *arg){
     (void)ctx;
     return rl_start(&thread,&thread_ops,NULL,stack,priority,entry,arg);
 }
 static void *try_control(void *out){
     bool *decisions=out;
     decisions[0]=rw_launch(&task);
-    decisions[1]=rw_admit(&task);
+    decisions[1]=admit();
     return NULL;
 }
 static void outside_dispatcher(void){
@@ -700,8 +726,8 @@ static void launcher_tests(void){
     assert(rw_launch(&task));run_task();
     assert(rw_result(&task)==RW_VERIFIED);
     outside_dispatcher();
-    view.busy[RF_ACTIVE]=1;assert(!rw_admit(&task));
-    view.busy[RF_ACTIVE]=0;assert(rw_admit(&task)&&!rw_admit(&task));
+    view.busy[RF_ACTIVE]=1;assert(!admit());
+    view.busy[RF_ACTIVE]=0;assert(admit()&&!admit());
     RWOps threaded=ops;threaded.spawn=thread_spawn;
     for(unsigned fail=0;fail<=8;fail++){
         ready_fixture();memset(&launcher,0,sizeof launcher);
@@ -712,7 +738,9 @@ static void launcher_tests(void){
             /* Polling neither blocks the dispatcher nor claims a second attempt. */
             assert(!rw_launch(&task));
             assert(!pthread_join(launcher.thread,NULL));
+            tasks.slots[tasks.worker]=NULL;
         }
+        assert(!transfer_busy());
         assert(launcher.destroyed==(fail!=1));
         if(fail>0&&fail<=6){
             assert(!launcher.created&&rw_result(&task)==RW_FAILED);ordinary_update();
@@ -746,4 +774,148 @@ static void review_cases(void){
     puts("PASS review: corrupt temporary, substituted count, lost mount, absent readiness, cancelled unlink, stale reservation");
 #undef EXPECT
 }
-int main(void){storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}
+/* The lookup fixtures express the old observation failure, never the decision.
+ * Replacing the lock does not itself reinitialize the service. */
+static RWTask *observed_block(unsigned foreign,unsigned timers,bool replacement_owner){
+    if(replacement_owner)return replacement;
+    if(foreign<64||(timers&&timers<=512))return slot;
+    return NULL;
+}
+static void slow_return(void){
+    at_write=NULL;
+    assert(disk.fd>=0&&rw_result(&task)==RW_RUNNING);
+    assert(sim.now>=299000&&sim.now<=478000);
+    sim.now=478000;assert(rw_report(&task)==RW_WRITING);
+    sim.now=601000;
+    assert(rw_report(&task)==RW_STALLED&&transfer_busy()&&!admit());
+    assert(rw_status(NULL,walk,NULL)==RW_WRITING);
+    sim.now=602000; /* write_fd finishes and the checked close follows */
+}
+static void reinit_tests(void){
+    static RWTask next;
+    static RSStore next_disk;
+    RFState next_flow;
+    const uint8_t build[32]={42};
+    ready_fixture();launch_task();
+    assert(!rw_service_init(&slot,&next,&disk,&ops,NULL,&table,build));
+    assert(slot==&task&&disk.attempted&&rw_result(slot)==RW_RUNNING);
+    run_task();
+    assert(!rw_service_init(&slot,&task,&disk,&ops,NULL,&table,build));
+    assert(rw_result(slot)==RW_VERIFIED&&disk.attempted&&sim.spawns==1);
+    for(unsigned during=0;during<=1;during++){
+        ready_fixture();launch_task();rw_cancel(&task);
+        if(!during)run_task();
+        /* The new owner and store have no first owner's volatile flags. */
+        slot=NULL;rs_init(&next_disk,&api,NULL);
+        assert(rw_service_init(&slot,&next,&next_disk,&ops,&next,&table,build));
+        rf_new_boot(&next_flow,&integration,slot,&next_disk);
+        rf_after_idle_init(&next_flow);
+        if(during){
+            assert(transfer_busy()&&sim.spawns==1&&!next_disk.attempted);
+            assert(files[BR_ATTEMPTS].data[0]==1);
+            run_task();
+        }else{
+            assert(sim.spawns==2&&files[BR_ATTEMPTS].data[0]==2);
+            assert(transfer_busy());run_task();
+        }
+        rf_poll(&next_flow);rf_after_idle_init(&next_flow);
+        assert(sim.spawns==(during?1u:2u));
+    }
+    puts("PASS re-init: keep reachable result, exclude overlap, re-read durable budget for new owner");
+}
+static void table_tests(void){
+    const unsigned missing[][3]={{64,0,0},{65,513,0},{0,0,1}};
+    for(unsigned i=0;i<3;i++){
+        ready_fixture();assert(!transfer_busy());
+        launch_task();
+        RWTask *original=slot;
+        if(i==2){
+            /* A new lock alone has no block. Only a new service init may bind one. */
+            slot=replacement;
+        }
+        RWTask *seen=observed_block(missing[i][0],missing[i][1],missing[i][2]);
+        assert(!seen&&rw_status(seen,walk,NULL)==RW_WRITING);
+        unsigned before=busy_replies;
+        assert(transfer_busy()&&busy_replies==before+1&&!admit());
+        tasks.slots[tasks.worker]=NULL;tasks.count=2048;tasks.worker=2047;
+        tasks.slots[128]=other_entry;tasks.slots[tasks.worker]=sim.entry;
+        assert(transfer_busy()&&tasks.visits==3);
+        sim.entry(sim.arg);
+        assert(rw_result(original)==RW_VERIFIED&&transfer_busy()&&!admit());
+        tasks.slots[tasks.worker]=NULL;
+        assert(!transfer_busy()&&rw_status(seen,walk,NULL)==RW_UNKNOWN);
+        ordinary_update();
+        if(i==2){
+            rf_after_idle_init(&boot);rf_poll(&boot);
+            assert(!replacement&&sim.spawns==1);
+        }
+    }
+    ready_fixture();sim.now=299000;launch_task();at_write=slow_return;
+    unsigned closed=x.closes;run_task();
+    assert(!at_write&&disk.fd<0&&x.closes>closed&&!transfer_busy());
+    ordinary_update();
+    ready_fixture();sim.spawn_error=1;confirm_boot();
+    assert(!transfer_busy()&&rw_result(&task)==RW_FAILED);ordinary_update();
+
+    /* No call to the worker, even across a wrap. The reader detects expiry.
+     * Restart discards the task table and the unreachable report is unknown. */
+    ready_fixture();sim.now=UINT32_MAX-100;launch_task();sim.now+=179999;
+    assert(rw_status(slot,walk,NULL)==RW_WRITING);
+    sim.now++;assert(rw_status(slot,walk,NULL)==RW_STALLED&&transfer_busy());
+    sim.now+=600000;assert(transfer_busy()&&!admit());
+    reboot_task(42);assert(!transfer_busy()&&rw_status(NULL,walk,NULL)==RW_UNKNOWN);
+    ordinary_update();
+
+    /* A separate matching task prevents launching despite a fresh, idle block. */
+    ready_fixture();assert(rs_reserve(&disk,true));
+    tasks.slots[12]=rw_worker_entry;
+    assert(!rw_launch(&task)&&!sim.spawns&&disk.reserved);
+    tasks.slots[12]=NULL;slot=NULL;
+    assert(!rw_launch(&task)&&!sim.spawns);
+    ready_fixture();copying=true;idle_boot(false);rf_poll(&boot);
+    assert(!sim.spawns&&!disk.attempted&&!x.changes&&!files[BR_ATTEMPTS].data[0]);
+    assert(boot.waiting&&!boot.consumed);
+    copying=false;rf_poll(&boot);rf_poll(&boot);
+    assert(sim.spawns==1&&files[BR_ATTEMPTS].data[0]==1);run_task();
+    ready_fixture();change_at_cleanup=true;confirm_boot();
+    assert(cleanups==1&&boot.blocked&&!disk.reserved&&!sim.spawns);
+    ready_fixture();copying=true;confirm_boot();view.pending_reply=5;
+    copying=false;rf_poll(&boot);view.pending_reply=0;rf_poll(&boot);
+    assert(boot.blocked&&!disk.reserved&&!sim.spawns&&files[BR_ATTEMPTS].data[0]==1);
+    /* Site A must not sacrifice the stage to a copy. A restart discards
+     * the volatile reservation but not the spent count or retained bytes. */
+    unsigned failures=0;
+    for(unsigned restart=0;restart<=1;restart++){
+        ready_fixture();copying=true;
+        File stage_before[BR_MANIFEST],backup_before[BR_COUNT];
+        memcpy(stage_before,files+RS_STAGE,sizeof stage_before);
+        memcpy(backup_before,files+BR_DEST,sizeof backup_before);
+        confirm_boot();unsigned changes=x.changes;
+        rf_poll(&boot);rf_poll(&boot);
+        assert(cleanups==1&&!sim.spawns&&boot.waiting&&x.changes==changes);
+        assert(!memcmp(backup_before,files+BR_DEST,sizeof backup_before));
+        if(!disk.reserved||files[BR_ATTEMPTS].data[0]!=1||
+           memcmp(stage_before,files,sizeof stage_before)){
+            fprintf(stderr,"FAIL confirm during copy (%s): stage or attempt missing\n",
+                    restart?"restart":"same boot");
+            failures++;
+        }
+        for(unsigned i=0;i<BR_MANIFEST;i++)assert(files[RS_STAGE+i].n<0);
+        if(restart){reboot_task(42);idle_boot(false);}
+        copying=false;rf_poll(&boot);rf_poll(&boot);
+        if(sim.spawns!=1||files[BR_ATTEMPTS].data[0]!=(restart?2:1)){
+            fprintf(stderr,"FAIL copy resumed on wrong attempt (restart=%u)\n",restart);
+            failures++;
+        }
+        if(sim.spawns){
+            run_task();
+            if(rw_result(&task)!=RW_VERIFIED){
+                fprintf(stderr,"FAIL no verified publication after copy (restart=%u)\n",restart);
+                failures++;
+            }
+        }
+    }
+    assert(!failures);
+    puts("PASS task table: unreachable owners, growth, slow return, teardown, spawn failure, restart, wrap, copy-first retry");
+}
+int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}
