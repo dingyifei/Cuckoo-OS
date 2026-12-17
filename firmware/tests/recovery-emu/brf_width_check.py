@@ -1,4 +1,4 @@
-"""Every [BRF] line the refresh can print fits 200 characters, with each field at its widest: %u as 4294967295, %d as
+"""Every [BRF] line the refresh can print, and every [TSH] line the glasses shell can print (src/shell-v1), fits 200 characters, with each field at its widest: %u as 4294967295, %d as
 -2147483648, %s as the longest string its argument can give (string literals in the argument, or the table a lookup reads).
 The whole formatted line counts, not stock's prefix. A %s whose values this check can't see, or another conversion, fails:
 widen a field and this fails too. Usage: brf_width_check.py <recovery-v1 dir>"""
@@ -95,7 +95,31 @@ def check(texts):
         worst.append((len(w),w))
         if len(w)>LIMIT:raise SystemExit('FAIL brf width: %d characters at the widest (%d at most): %s'%(len(w),LIMIT,w))
     return len(lines),max(worst)
+SHELL=src.parent/'shell-v1';SHELL_FILES=['shell_native.c','shell_core.c']
+def check_tsh(texts):
+    """The [TSH] lines: native_log calls whose format starts with [TSH]. At least one must be found."""
+    lines=[]
+    for name,t in zip(SHELL_FILES,texts):
+        for a in calls(t,'native_log'):
+            args=split_args(a)
+            if len(args)>4 and '[TSH]' in args[4]:
+                if not re.fullmatch(r'(\s*"(?:\\.|[^"\\])*")+\s*',args[4]):raise SystemExit('FAIL tsh width: %s: a [TSH] format that is not a literal'%name)
+                lines.append((name,''.join(literals(args[4])),args[5:]))
+    if not lines:raise SystemExit('FAIL tsh width: no [TSH] line found: the parser lost it')
+    worst=[]
+    for name,fmt,args in lines:
+        w=widest_line(fmt,args,texts,name+': '+fmt[:40]);worst.append((len(w),w))
+        if len(w)>LIMIT:raise SystemExit('FAIL tsh width: %d characters at the widest (%d at most): %s'%(len(w),LIMIT,w))
+    return len(lines),max(worst)
 def main():
+    shell=[strip_comments((SHELL/f).read_text()) for f in SHELL_FILES]
+    tn,(tlongest,_)=check_tsh(shell)
+    t=shell[0].replace('bytes=%u",','bytes=%u wide=%u%u%u%u%u%u%u%u%u%u%u%u",',1).replace('(unsigned)us,bytes);','(unsigned)us,bytes,1,2,3,4,5,6,7,8,9,10,11,12);',1)
+    assert t!=shell[0]
+    try:check_tsh([t]+shell[1:]);raise SystemExit('FAIL tsh width: a widened field was not refused')
+    except SystemExit as e:
+        if not str(e).startswith('FAIL tsh width: ') or 'not refused' in str(e):raise
+    print('PASS tsh width: %d [TSH] line(s), the longest %d characters at its widest (%d at most); a widened field is refused'%(tn,tlongest,LIMIT))
     texts=[strip_comments((src/f).read_text()) for f in FILES]
     n,(longest,line)=check(texts)
     # The check must fail when a field is widened: one more field on the longest line's source.
