@@ -260,6 +260,15 @@ static bool recover_counter(RSStore *s,bool fresh,uint8_t a[2]){
        rs_get(s,BR_ATTEMPTS,0,a,2)!=2)return false;
     return !memcmp(tmp,a,2)||stop(s,-RS_IO);
 }
+/* The seven retained files, by name. */
+static bool drop_retained(RSStore *s){
+    for(unsigned i=0;i<BR_MANIFEST;i++){
+        int n=rs_size(s,i);
+        if(n==BR_ABSENT)continue;
+        if(n<0||!unlink_checked(s,i,false))return false;
+    }
+    return true;
+}
 static bool reserve(RSStore *s,bool fresh){
     if(s->attempted||s->transfer)return false;
     s->attempted=true;
@@ -278,8 +287,13 @@ static bool reserve(RSStore *s,bool fresh){
     s->fresh=fresh;
     if(a[0]==3){
         /* A single volatile grant on a durable fresh confirmation. No
-         * reset of the budget; only successful publication clears it. */
+         * reset of the budget; only successful publication clears it.
+         * Capped otherwise: no worker runs before the next fresh confirm,
+         * so the retained set (some 16 MB) has no use left and goes, in the
+         * reservation's mount check. A repair from the phone after the cap
+         * must then send every file. */
         s->reserved=fresh;
+        if(!fresh)(void)drop_retained(s);
         return s->reserved;
     }
     ++a[0];a[1]=(uint8_t)~a[0];
@@ -319,10 +333,5 @@ bool rs_retain(RSStore *s){
  * the empty private directory for reuse; never enumerate arbitrary files. */
 bool rs_retire(RSStore *s){
     if(!rs_mounted(s))return false; /* the published set must still be there before its sources go */
-    for(unsigned i=0;i<BR_MANIFEST;i++){
-        int n=rs_size(s,i);
-        if(n==BR_ABSENT)continue;
-        if(n<0||!unlink_checked(s,i,false))return false;
-    }
-    return true;
+    return drop_retained(s);
 }

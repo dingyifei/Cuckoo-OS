@@ -16,6 +16,7 @@ static struct {
     int fail_retire,fail_stage,fail_sync,fail_close,fail_write,fail_read_close,fail_unlink,fail_rename,short_write,corrupt;
     unsigned fs_type[2],last_read,changes,syncs,closes,moves,opens,flags;
     uint32_t free;
+    unsigned released;   /* retained files removed at the cap */
     bool whole,tear_record,change_clear,lose_ota;
     bool fail_tmp_read,fail_counter_read,substitute_counter;
 } x;
@@ -103,12 +104,17 @@ static int close_fd(void *ctx,int fd){
     x.closes++;return -x.fail_close;
 }
 static int sync_existing(void *ctx,const char *p){if(lost(p))return -2;return sync_fd(ctx,id(p));}
+static bool capped_now(void){File *c=files+BR_ATTEMPTS;return c->n!=2||c->data[0]>=3||(c->data[0]^c->data[1])!=255;}
 static int remove_file(void *ctx,const char *p){
     if(lost(p))return -2;
     (void)ctx;int i=id(p);if(x.fail_unlink)return -x.fail_unlink;
     if(i<BR_MANIFEST&&files[RS_STAGE+i].n>0){
         /* Fresh replacement is private, not retirement after publication. */
         assert(files[BR_DEST+BR_MANIFEST].n==2&&disk.reserved);
+    }else if(i<BR_MANIFEST&&!disk.checkpoint&&capped_now()){   /* not inside a worker's run, at the cap */
+        /* Released at the cap: on the app task, no worker, nothing reserved, the counter at 3 or malformed. */
+        assert(!disk.reserved&&disk.attempted);
+        x.released++;
     }else if(i<BR_MANIFEST){
         assert(files[BR_PUBLISHED].n>0&&files[BR_RECORD].n>0&&files[BR_RECORD+1].n>0);
         assert(files[BR_DEST+BR_MANIFEST].n>2&&files[BR_ATTEMPTS].data[0]>0);
@@ -842,6 +848,40 @@ static void late_tests(void){
     }
     puts("PASS late failures: five after the counter's 0, each not complete in this start and settled in the next");
 }
+/* At the cap the retained set has no use left: the capped start removes it, so the next update's stage fits a data volume that
+ * couldn't hold both. Its own repair would have to bring every file. */
+static unsigned data_bytes(void){
+    unsigned n=0;
+    for(unsigned i=0;i<RS_FILES;i++)if(files[i].n>0&&rs_path(i)&&!strncmp(rs_path(i),"/mnt/nand_data/",15))n+=(unsigned)files[i].n;
+    return n;
+}
+static void cap_tests(void){
+    for(unsigned fails=0;fails<2;fails++){
+        ready_fixture();File package[BR_MANIFEST];memcpy(package,files+RS_STAGE,sizeof package);
+        x.free=0;launch_task();run_task();                      /* attempt 1: no room on the backup volume */
+        for(unsigned a=2;a<=3;a++){reboot_task(42);idle_boot(false);assert(sim.spawns==1);run_task();}
+        assert(files[BR_ATTEMPTS].data[0]==3&&rw_result(&task)==RW_FAILED);
+        unsigned held=0;for(unsigned i=0;i<BR_MANIFEST;i++){assert(files[i].n>0);held+=(unsigned)files[i].n;}
+        unsigned before=data_bytes(),stage_bytes=held;
+        unsigned capacity=before-held+stage_bytes+held/2;     /* nearly full: the set and a new stage don't both fit */
+        assert(before+stage_bytes>capacity);
+        x.free=1000;if(fails)x.fail_unlink=74;
+        reboot_task(42);x.released=0;idle_boot(false);
+        assert(!sim.spawns&&files[BR_ATTEMPTS].data[0]==3&&files[BR_DEST+BR_MANIFEST].n==2);   /* capped: no worker, old backup as it was */
+        if(fails){
+            assert(!x.released&&files[BR_AUDIO].n>0);x.fail_unlink=0;   /* an unlink that fails: tried again at the next capped start */
+            reboot_task(42);idle_boot(false);assert(!sim.spawns);
+        }
+        for(unsigned i=0;i<BR_MANIFEST;i++)assert(files[i].n<0);
+        assert(x.released==BR_MANIFEST&&data_bytes()+stage_bytes<=capacity);
+        reboot_task(42);idle_boot(false);assert(!sim.spawns&&x.released==BR_MANIFEST);   /* nothing left to release */
+        /* The next confirmed update: staged in the room that was freed, retained, published. */
+        reboot_task(42);memcpy(files+RS_STAGE,package,sizeof package);assert(data_bytes()<=capacity);
+        view.record=RF_IDLE;cleanups=0;launch_task();assert(files[BR_ATTEMPTS].data[0]==3);   /* the capped fresh grant */
+        run_task();assert(rw_result(&task)==RW_VERIFIED&&files[BR_ATTEMPTS].data[0]==0);
+    }
+    puts("PASS cap: the capped start releases the retained set, so the next update's stage fits a nearly full data volume");
+}
 /* Room before the manifest goes. Blocks of 4096: every new member takes 4 (12,400 or 12,600 bytes), the old ones are in the
  * directory (2 bytes) or take 4 as well. One member is written after the file it replaces is erased, two blocks stay free. */
 static void space_tests(void){
@@ -1185,4 +1225,4 @@ static void table_tests(void){
     assert(!failures);
     puts("PASS task table: unreachable owners, growth, slow return, teardown, spawn failure, restart, wrap, copy-first retry");
 }
-int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();window_tests();live_tests();receipt_tests();attempt_tests();late_tests();space_tests();lost_volume_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}
+int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();window_tests();live_tests();receipt_tests();attempt_tests();late_tests();cap_tests();space_tests();lost_volume_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}
