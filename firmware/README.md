@@ -56,7 +56,7 @@ The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-N
 - **Known limit: restarts.** Three restarts inside that last part leave no recovery backup until the next confirmed update.
 - **Known limit: one attempt left.** If three attempts have already failed when an update is confirmed, that update gets one more attempt. Then a single restart inside that last part leaves no recovery backup until the next confirmed update.
 - **Known limit: very slow writing.** The time check before the old backup is touched sees only how fast files are read. If the glasses write slower than about 50 KB/s, even the first attempt can lose the backup in that last part.
-- **After three failed attempts**, at the next start the glasses delete the copies they kept of that update's files, to free the space. A repair sent from the phone after that must send every file.
+- **After three failed attempts**, at the next start the glasses delete the copies they kept of that update's files, to free the space. No repair sent from the phone is wired in this build. If one is added, after that point it can't take files from those copies, and must send every file the backup doesn't already hold right.
 - **Known limit: a wrong file size.** If a backup file has the wrong size after a good refresh, the status says "not complete" and stays so until the next confirmed update. Neither an ordinary start nor a restart repairs it. The phone can't tell this from a failed refresh.
 
 ### Flash copy (TMG26)
