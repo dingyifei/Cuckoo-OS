@@ -8,7 +8,7 @@ flags=(-std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I "$c
 core=("$c/backup_refresh.c" "$c/backup_manifest.c")
 clang "${flags[@]}" "$d/../backup_refresh_test.c" "${core[@]}" -o "$out/core"
 "$out/core"
-clang "${flags[@]}" "$d"/{test,flow}.c "$c"/{storage,worker,launcher}.c "${core[@]}" -o "$out/model"
+clang "${flags[@]}" "$d"/test.c "$c"/{flow,storage,worker,launcher}.c "${core[@]}" -o "$out/model"
 "$out/model"
 # Target adapters with every stock call stubbed (the VFS on the host file system under a scratch root).
 clang "${flags[@]}" "$d/target_test.c" "$c"/{target_io,target_launch,task_walk,storage,worker,launcher}.c "${core[@]}" \
