@@ -6,7 +6,9 @@
 // - the switch is off until the owner confirms, is stored, and turning it on or off sends nothing but a CLOSE;
 // - without bit 22 every command is greyed with why, and a tap sends nothing; a command with a path asks for it first;
 // - a tap sends through the one sender under the feature's name, the answer fills the output group, Save writes one 0600 file;
-// - the sender takes only a valid TSQ: request and only while the update gate is at stage 0; the reader takes only our replies.
+// - the sender takes only a valid TSQ: request and only while the update gate is at stage 0, no flash copy runs and the backup
+//   refresh is neither running nor stuck; the reader takes only our replies;
+// - the page's 3 s look redraws only when something it shows changed, so a selection in the output survives.
 #import <UIKit/UIKit.h>
 #import "GlassesShell.h"
 #import "GlassesShellUI.h"
@@ -20,6 +22,7 @@
 #include "diagnostics.h"
 #include <sys/stat.h>
 #import <objc/message.h>
+#import <objc/runtime.h>
 static unsigned Checks;
 #define CHECK(x) do{Checks++;if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();}}while(0)
 
@@ -80,6 +83,13 @@ static void Flip(BOOL on){UITableViewCell *c=Cell(Find(@"switch"));UISwitch *s=(
 static NSArray<NSString *> *const Commands(void){return @[@"cmd-version",@"cmd-uptime",@"cmd-free",@"cmd-df",@"cmd-ls",@"cmd-stat",@"cmd-cat",@"cmd-ps",@"cmd-log",@"cmd-peek32",@"cmd-brstate"];}
 static NSUserDefaults *Stored(void){return [[NSUserDefaults alloc]initWithSuiteName:TIOGlassesShellSuite];}
 static TSHRequest Last(void){return Request(Sent.count-1);}
+// Table reloads, counted: the page's 3 s look must not redraw (and so drop a selection in the output) while nothing changed.
+static unsigned Reloads;
+static void CountReloads(void){
+ Method m=class_getInstanceMethod(UITableView.class,@selector(reloadData));IMP was=method_getImplementation(m);
+ method_setImplementation(m,imp_implementationWithBlock(^(UITableView *v){Reloads++;((void(*)(id,SEL))was)(v,@selector(reloadData));}));
+}
+static void Look(void){((void(*)(id,SEL))[Page methodForSelector:NSSelectorFromString(@"look")])(Page,NSSelectorFromString(@"look"));}
 
 int main(void){@autoreleasepool{
  Sent=[NSMutableArray new];Names=[NSMutableArray new];Stage=@{@"stage":@0};
@@ -108,6 +118,9 @@ int main(void){@autoreleasepool{
  Answer();CHECK(Sent.count==2&&Request(1).op==TSH_OP_RUN&&Request(1).cmd==TSH_CMD_VERSION&&Request(1).session==77);
  for(NSNumber *n in Names)CHECK(n.integerValue==TIOFeature_glassesShell);
  CHECK(!Find(@"stop")&&Find(@"output")&&Find(@"save")&&[Shown(@"output") containsString:@"label=EMU-ONLY-SHA1"]&&[Shown(@"status") containsString:TIOText(@"shell.state.done")]);
+ // The 3 s look redraws only what changed: with nothing new the output view stays, so a selection in it stays too (review FIX 3).
+ CountReloads();unsigned reloads=Reloads;Look();Look();CHECK(Reloads==reloads);
+ Caps=TD_CAPS_SENT&~TD_CAP_SHELL_A;Look();CHECK(Reloads==reloads+1);Caps=TD_CAPS_SENT;Look();CHECK(Reloads==reloads+2&&[Shown(@"output") containsString:@"label=EMU-ONLY-SHA1"]);
  // Save: one file, 0600, in a 0700 folder excluded from backup.
  Tap(@"save");NSURL *folder=[[NSURL fileURLWithPath:NSHomeDirectory()] URLByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/GlassesShell"],*file=[folder URLByAppendingPathComponent:@"last-output"];
  struct stat st;CHECK(!stat(file.fileSystemRepresentation,&st)&&(st.st_mode&0777)==0600&&!stat(folder.fileSystemRepresentation,&st)&&(st.st_mode&0777)==0700);

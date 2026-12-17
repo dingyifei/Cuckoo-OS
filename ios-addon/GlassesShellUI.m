@@ -83,7 +83,7 @@ static void ShellTraits(UITextField *f){
 }
 
 @interface TIOGlassesShellPage:UITableViewController @end
-@implementation TIOGlassesShellPage{NSTimer *_look;NSArray<NSArray<NSString *> *> *_rows;NSString *_lastPath,*_saved;}
+@implementation TIOGlassesShellPage{NSTimer *_look;NSArray<NSArray<NSString *> *> *_rows;NSString *_lastPath,*_saved;NSArray *_drawn;}
 - (void)viewDidLoad{
  [super viewDidLoad];self.title=TIOText(@"hub.row.glassesShell");TIOAttachInfo(self,TIOText(@"hub.row.glassesShell"),TIOText(@"shell.info"));
  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:ShellChanged object:nil];(void)Shell();
@@ -108,7 +108,14 @@ static void ShellTraits(UITextField *f){
  if(s.output.length||s.finished)[all addObject:s.running||!s.output.length?@[@"output"]:@[@"output",@"save"]];   /* a refused command shows no output group */
  return all;
 }
-- (void)refresh{_rows=[self rowsNow];[self.tableView reloadData];}
+/* Everything the table shows. refresh redraws only when it changed: a reload makes a new output view, which drops what the
+ * owner selected in it (the 3 s look and every status answer come here). reload redraws regardless. */
+- (NSArray *)drawnNow{
+ TIOGlassesShell *s=Shell();
+ return @[[self rowsNow],StateWord(s),StateDetail(s)?:@"",[s refusal]?:@"",_saved?:@"",@(s.output.length),@(s.output.hash),@(s.finished),@(s.truncated),@(s.readOnlyOn),TIOUILanguage()?:@""];
+}
+- (void)refresh{NSArray *now=[self drawnNow];if([now isEqual:_drawn])return;_drawn=now;_rows=[self rowsNow];[self.tableView reloadData];}
+- (void)reload{_drawn=nil;[self refresh];}
 - (NSArray<NSArray<NSString *> *> *)groups{if(!_rows)_rows=[self rowsNow];return _rows;}
 - (NSArray<NSString *> *)rows:(NSInteger)section{return [self groups][(NSUInteger)section];}
 - (BOOL)applies:(NSString *)row{for(NSArray *s in [self rowsNow])if([s containsObject:row])return YES;return NO;}
@@ -143,8 +150,8 @@ static unsigned CommandOf(NSString *row){for(unsigned i=0;i<TSH_CMD_LAST;i++)if(
  return c;
 }
 - (void)switched:(BOOL)on{
- if(!on){Shell().readOnlyOn=NO;_saved=nil;[self refresh];return;}
- [self refresh];   /* the switch stays off until the owner confirms */
+ if(!on){Shell().readOnlyOn=NO;_saved=nil;[self reload];return;}
+ [self reload];   /* the switch stays off until the owner confirms: drawn again although nothing changed */
  TIOConfirm(self,TIOText(@"shell.confirm.title"),TIOText(@"shell.confirm.message"),TIOText(@"shell.confirm.action"),NO,^{Shell().readOnlyOn=YES;});
 }
 - (void)ask:(unsigned)cmd{
@@ -162,7 +169,7 @@ static unsigned CommandOf(NSString *row){for(unsigned i=0;i<TSH_CMD_LAST;i++)if(
 }
 - (void)tableView:(UITableView *)v didSelectRowAtIndexPath:(NSIndexPath *)p{
  [v deselectRowAtIndexPath:p animated:YES];NSString *k=[self rows:p.section][(NSUInteger)p.row];TIOGlassesShell *s=Shell();
- if(![self applies:k]){[self refresh];return;}   /* drawn before the last change */
+ if(![self applies:k]){[self reload];return;}   /* drawn before the last change */
  if([k isEqual:@"stop"]){[s stop];return;}
  if([k isEqual:@"save"]){NSURL *u=[s saveTo:SaveFolder()];_saved=u?TIOText(@"shell.saved"):TIOText(@"shell.saveFailed");[self refresh];return;}
  unsigned cmd=CommandOf(k);if(!cmd)return;
