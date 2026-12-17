@@ -396,7 +396,7 @@ static void CheckLook(void) {
         @[@"incomplete", anyway, anyway, @NO, @[@"ota.look.incomplete", risk]],
         @[@"unknown", anyway, anyway, @NO, @[@"ota.look.unknown", risk]],
         @[@"running", @"", @"", @NO, @[@"ota.look.running"]],
-        @[@"stalled", check, @"", @NO, @[@"ota.look.stalled"]],
+        @[@"stalled", check, @"", @NO, @[@"ota.look.running"]],
         @[@"blocked", check, @"", @NO, @[@"ota.look.blocked"]]];
     for (NSArray *row in rows) for (NSNumber *tapped in @[@NO, @YES]) {
         NSDictionary *look = Answer(nil, row[0], tapped.boolValue), *view = TIOOTAWizardLookView(look, NO);
@@ -535,6 +535,23 @@ static void CheckLookInSnapshot(void) {
         assert((view[@"check"] != nil) == [hold isEqual:@"askingSelf"]);
     }
     [inputs removeObjectForKey:@"lookHold"];
+    // The 8-minute rule: running and stalled say to wait; once lookOverdue, the one "restart once" text, and nothing else changes.
+    for (NSString *word in @[@"running", @"stalled"]) for (NSNumber *tapped in @[@NO, @YES]) {
+        inputs[@"look"] = Answer(nil, word, tapped.boolValue); [inputs removeObjectForKey:@"lookOverdue"];
+        NSDictionary *wait = TIOOTAWizardSnapshot(inputs)[@"lookView"];
+        assert([[wait[@"text"] firstObject] isEqual:@"ota.look.running"] && [wait isEqual:TIOOTAWizardLookView(inputs[@"look"], NO)]);
+        inputs[@"lookOverdue"] = @NO; assert([TIOOTAWizardSnapshot(inputs)[@"lookView"] isEqual:wait]);
+        inputs[@"lookOverdue"] = @YES; NSMutableDictionary *late = [TIOOTAWizardSnapshot(inputs)[@"lookView"] mutableCopy];
+        assert([[late[@"text"] firstObject] isEqual:@"backup.reason.notComplete"] && [late[@"text"] count] == [wait[@"text"] count] && ![TIOOTAWizardSnapshot(inputs)[@"canAuthorize"] boolValue]);
+        NSMutableArray *t = [late[@"text"] mutableCopy]; t[0] = @"ota.look.running"; late[@"text"] = t; assert([late isEqual:wait]);
+        inputs[@"lookHold"] = @"asking"; assert([TIOOTAWizardSnapshot(inputs)[@"lookView"] isEqual:TIOOTAWizardLookHold(@"asking")]); [inputs removeObjectForKey:@"lookHold"];
+    }
+    for (NSString *word in @[@"verified", @"previous", @"incomplete", @"unknown", @"blocked"]) {   // the others don't wait, so they don't run late
+        inputs[@"look"] = Answer(nil, word, NO); inputs[@"lookOverdue"] = @YES; NSDictionary *v = TIOOTAWizardSnapshot(inputs)[@"lookView"];
+        assert([v isEqual:TIOOTAWizardLookView(inputs[@"look"], NO)] && ![v[@"text"] containsObject:@"backup.reason.notComplete"]);
+    }
+    for (NSString *lang in @[TIOLangEnglish, TIOLangChinese]) assert(![TIOTextForLanguage(@"ota.look.running", lang) containsString:@"5"] && [TIOTextForLanguage(@"backup.reason.notComplete", lang) containsString:@"8"]);
+    [inputs removeObjectForKey:@"lookOverdue"];
     inputs[@"look"] = Do(nil, @"silent"); inputs[@"lookKnown"] = @YES;
     assert([TIOOTAWizardSnapshot(inputs)[@"lookView"][@"text"] isEqual:@[@"ota.look.silentKnown"]]);
 }
@@ -569,7 +586,7 @@ static void CheckLookTexts(void) {
     }
     for (NSString *hold in @[@"busy", @"stuck", @"asking"]) [keys addObjectsFromArray:TIOOTAWizardLookHold(hold)[@"text"]];
     [keys addObject:TIOOTAWizardLookHold(@"strange")[@"text"][0]];
-    assert(keys.count == 26);
+    assert(keys.count == 25);   // stalled waits with running's text
     for (NSString *language in @[TIOLangEnglish, TIOLangChinese]) {
         NSMutableSet *texts = [NSMutableSet set];
         for (NSString *key in keys) { NSString *text = TIOTextForLanguage(key, language); assert(text.length && ![text isEqual:key]); [texts addObject:text]; }

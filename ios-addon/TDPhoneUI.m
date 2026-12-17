@@ -98,8 +98,11 @@ static NSString *BackupReason(NSDictionary *b,TIOGlassesSystem system){
   case TD_BKR_TOO_BIG:return TIOText(@"backup.reason.tooBig");case TD_BKR_UNREADABLE:return TIOText(@"backup.reason.unreadable");
   case TD_BKR_NOT_ARRAY:return TIOText(@"backup.reason.notArray");case TD_BKR_NO_INSTALLER:return TIOText(@"backup.reason.noInstaller");
   case TD_BKR_MEMBER_MISSING:return TIOText(@"backup.reason.memberMissing");case TD_BKR_MEMBER_FAILS:return TIOText(@"backup.reason.memberFails");
-  case TD_BKR_VERIFIED:return TIOText(@"backup.reason.verified");case TD_BKR_RUNNING:return TIOText(@"backup.reason.running");
-  case TD_BKR_STALLED:return TIOText(@"backup.reason.stalled");case TD_BKR_OLDER:return TIOText(@"backup.reason.previous");
+  case TD_BKR_VERIFIED:return TIOText(@"backup.reason.verified");
+  /* Running or stalled: wait, for up to 8 minutes from the first such answer on this connection (TDBackupWaitSeconds); then, and for
+   * "not complete" at any time, the one text that says to restart once. */
+  case TD_BKR_RUNNING:case TD_BKR_STALLED:return TIOText([b[@"overdue"]boolValue]?@"backup.reason.notComplete":@"backup.reason.running");
+  case TD_BKR_OLDER:return TIOText(@"backup.reason.previous");
   case TD_BKR_NOT_COMPLETE:return TIOText(@"backup.reason.notComplete");case TD_BKR_NOT_KNOWN:return TIOText(@"backup.reason.notKnown");
   case TD_BKR_REFUSED:return TIOText(@"backup.reason.refused");
   /* C41: the glasses' time ran out, with how far they got once the list was read. */

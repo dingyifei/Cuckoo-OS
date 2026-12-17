@@ -1,5 +1,6 @@
 #import "TDPhoneRun.h"
 #import "TIOLanguage.h"
+#include <float.h>
 #include <math.h>
 #include "backup_word.h"
 #include "wear_word.h"
@@ -179,6 +180,7 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
     clock, for the page), and whether it still answers the last status question on this connection. _linkLost: the link went down
     while a question was out, so its answer is from before. */
  NSDictionary *_backup;NSDate *_answerAt;BOOL _spare,_answerCurrent,_linkLost;
+ NSTimeInterval _waitSince;   /* when this connection first saw the backup running or stalled; 0: not now (TDBackupWaitSeconds) */
  /* The open or last status question: how it ended, whether its file arrived, whether the owner tapped for it. */
  TDStatusEnding _ending;BOOL _delivered,_tapped;NSDictionary *_identity;   /* firmware label and build of the last answer, "blocked" too */
 }
@@ -200,12 +202,15 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
  _state=measuring?@"canceled":_sampleAt>0&&[_peer isEqual:_peerNow()]?@"unavailable":@"idle";
  BOOL asked=_pending&&_command.op==TDQ_STATUS;
  _pending=NO;_finishRequested=_cancelRequested=NO;_estimate=nil;_calibration=@{};_epoch++;_answerCurrent=NO;
- if(![_peer isEqual:_peerNow()]){_holdsLease=NO;_startDeliveryUncertain=NO;_sample=_identity=@{};_sampleAt=0;_backup=nil;_answerAt=nil;_spare=NO;_ending=TDStatusNotEnded;asked=NO;}   /* other glasses: nothing was asked of them */
+ if(![_peer isEqual:_peerNow()]){_holdsLease=NO;_startDeliveryUncertain=NO;_sample=_identity=@{};_sampleAt=0;_backup=nil;_answerAt=nil;_spare=NO;_ending=TDStatusNotEnded;asked=NO;_waitSince=0;}   /* other glasses: nothing was asked of them */
  if(asked)[self end:TDStatusInterrupted build:nil];
 }
-- (void)linkChanged:(BOOL)down{_answerCurrent=NO;if(down)_linkLost=YES;}
+- (void)linkChanged:(BOOL)down{_answerCurrent=NO;_waitSince=0;if(down)_linkLost=YES;}
 - (NSDictionary *)backupAnswer{
- if(_answerCurrent)return _backup;
+ if(_answerCurrent){
+  if(!_waitSince)return _backup;
+  NSMutableDictionary *b=[_backup mutableCopy];b[@"overdue"]=@(_clock()-_waitSince>=TDBackupWaitSeconds);return b;
+ }
  if(_pending&&_command.op==TDQ_STATUS&&!_linkLost)return @{@"asking":@YES};
  return [_backup[@"reported"]boolValue]&&_answerAt?@{@"older":@YES,@"read_at":_answerAt}:@{};
 }
@@ -281,7 +286,9 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
  _calibration=RuntimeCalibration(&s);
  if(![_calibration[@"window"]isEqual:@(_window)])_estimate=nil;
  if(s.calibration_result!=TK_OK){_state=s.calibration_result==TK_BLOCKED?(command.op==TDQ_STATUS?@"blocked":@"menuRequired"):s.calibration_result==TK_BUSY?@"busy":s.calibration_result==TK_OVERFLOW_RESULT?@"overflow":@"unavailable";_estimate=nil;if(s.calibration_window==_window&&s.calibration_state!=TK_ACTIVE)_holdsLease=NO;if(command.op==TDQ_STATUS)[self answered:&s];return YES;}
- if(command.op==TDQ_STATUS){_sample=RuntimeSample(&s);_sampleAt=_clock();_backup=RuntimeBackup(&s);_spare=(s.caps&TD_STATE_OWN_BTC)!=0;_answerAt=NSDate.date;_answerCurrent=!_linkLost;if(_holdsLease&&(s.calibration_window!=_window||s.calibration_state!=TK_ACTIVE))_holdsLease=NO;_state=_holdsLease?@"rotating":@"ready";}
+ if(command.op==TDQ_STATUS){_sample=RuntimeSample(&s);_sampleAt=_clock();_backup=RuntimeBackup(&s);
+  int refresh=[_backup[@"refresh"]intValue];if(refresh!=TD_RF_RUNNING&&refresh!=TD_RF_STALLED)_waitSince=0;else if(!_waitSince)_waitSince=MAX(_clock(),DBL_MIN);
+  _spare=(s.caps&TD_STATE_OWN_BTC)!=0;_answerAt=NSDate.date;_answerCurrent=!_linkLost;if(_holdsLease&&(s.calibration_window!=_window||s.calibration_state!=TK_ACTIVE))_holdsLease=NO;_state=_holdsLease?@"rotating":@"ready";}
  else if(s.calibration_state==TK_ACTIVE){_holdsLease=YES;_leaseDeadline=_clock()+(TK_MAX_LEASE_MS-s.calibration_elapsed)/1000.0;_state=_finishRequested?(_cancelRequested?@"canceling":@"finishing"):@"rotating";}
  else{
   _holdsLease=NO;_state=_cancelRequested?@"canceled":s.calibration_state==TK_FINISHED?@"finished":s.calibration_state==TK_EXPIRED?@"expired":s.calibration_state==TK_OVERFLOW?@"overflow":@"canceled";

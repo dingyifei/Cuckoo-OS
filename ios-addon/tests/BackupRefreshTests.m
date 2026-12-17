@@ -5,14 +5,16 @@
 #include "diagnostics.h"
 #include "backup_word.h"
 #include <assert.h>
+#define OK(...) assert((__VA_ARGS__))
 #define LIST (TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME)
 static const TDBackupWord Whole={.flags=LIST,.items=7,.members=7,.present=7,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};
 static const TDBackupWord Absent={.flags=TD_BK_VOLUME,.free_kib=18000,.total_kib=18432,.ms=3};
 static TDCommand Sent;
 static NSString *Peer;
+static NSTimeInterval Now=100;   // the session's clock
 static TDRuntimeSession *Session(void){
  Peer=@"one";
- return [[TDRuntimeSession alloc]initWithPeer:^{return Peer;} allowed:^BOOL{return YES;} clock:^{return 100.0;} send:^BOOL(TDCommand q){Sent=q;return YES;}];
+ return [[TDRuntimeSession alloc]initWithPeer:^{return Peer;} allowed:^BOOL{return YES;} clock:^{return Now;} send:^BOOL(TDCommand q){Sent=q;return YES;}];
 }
 // A status answer whose word carries the state as these bits, whether or not it fits: the wire is patched after encoding.
 static NSData *Answer(const TDBackupWord *word,unsigned state){
@@ -71,7 +73,9 @@ static void Page(NSString *root){
  // The (i) says that this page compares no contents, so it also says what the glasses' own "Backup complete" means.
  assert(Count(page,@"if(self.infoSystem!=TIOGlassesSystemOld)info=")==1&&Count(page,@"TIOText(@\"backup.info.compared\")")==1);
  // Each reason a state brings has its own sentence, not the one for "something could not be checked".
- for(NSString *reason in @[@"VERIFIED",@"RUNNING",@"STALLED",@"OLDER",@"NOT_COMPLETE",@"NOT_KNOWN",@"REFUSED"])assert(Count(page,[NSString stringWithFormat:@"case TD_BKR_%@:return TIOText(",reason])==1);
+ for(NSString *reason in @[@"VERIFIED",@"OLDER",@"NOT_COMPLETE",@"NOT_KNOWN",@"REFUSED"])assert(Count(page,[NSString stringWithFormat:@"case TD_BKR_%@:return TIOText(",reason])==1);
+ // Running and stalled: wait, until the session says the 8 minutes are over; then the text of "not complete".
+ assert(Count(page,@"case TD_BKR_RUNNING:case TD_BKR_STALLED:return TIOText([b[@\"overdue\"]boolValue]?@\"backup.reason.notComplete\":@\"backup.reason.running\");")==1&&!Count(page,@"backup.reason.stalled"));
  // C41: running out of time has its own sentence, with the count once the list was read.
  assert(Count(page,@"case TD_BKR_TIME:return [b[@\"members\"]unsignedIntValue]?RuntimeFormat(/*i18n:id*/@\"backup.reason.time\",[b[@\"present\"]unsignedIntValue],[b[@\"members\"]unsignedIntValue]):TIOText(@\"backup.reason.timeList\");")==1);
 }
@@ -79,7 +83,7 @@ static void Page(NSString *root){
 static void Texts(void){@autoreleasepool{
  NSArray<NSArray<NSString *> *> *sets=@[
   @[@"backup.verdict.complete",@"backup.verdict.verified",@"backup.verdict.running",@"backup.verdict.stalled",@"backup.verdict.previous",@"backup.verdict.notComplete",@"backup.verdict.cannotTell",@"backup.verdict.incomplete",@"backup.verdict.missing"],
-  @[@"backup.reason.none",@"backup.reason.none.any",@"backup.reason.verified",@"backup.reason.running",@"backup.reason.stalled",@"backup.reason.previous",@"backup.reason.notComplete",@"backup.reason.notKnown",@"backup.reason.refused",@"backup.reason.unsure",@"backup.reason.time",@"backup.reason.timeList"],
+  @[@"backup.reason.none",@"backup.reason.none.any",@"backup.reason.verified",@"backup.reason.running",@"backup.reason.previous",@"backup.reason.notComplete",@"backup.reason.notKnown",@"backup.reason.refused",@"backup.reason.unsure",@"backup.reason.time",@"backup.reason.timeList"],
   @[@"backup.footer",@"backup.footer.refresh"]];
  for(NSString *lang in @[TIOLangEnglish,TIOLangChinese])for(NSArray<NSString *> *keys in sets){
   NSMutableSet *texts=[NSMutableSet new];for(NSString *key in keys){NSString *text=TIOTextForLanguage(key,lang);assert(text.length&&![text isEqual:key]);[texts addObject:text];}
@@ -87,9 +91,45 @@ static void Texts(void){@autoreleasepool{
  }
  // The (i) names the headline as the page shows it.
  for(NSString *lang in @[TIOLangEnglish,TIOLangChinese])assert([TIOTextForLanguage(@"backup.info.compared",lang)hasPrefix:[TIOTextForLanguage(@"backup.verdict.verified",lang)stringByAppendingString:@"\n"]]);
+ // The 8-minute rule's two texts, as ruled, and the restart text names the headline it waits for word for word.
+ OK([TIOTextForLanguage(@"backup.reason.running",TIOLangEnglish) isEqual:@"Wait for the recovery backup to finish. This can take up to 8 minutes."]&&[TIOTextForLanguage(@"backup.reason.running",TIOLangChinese) isEqual:@"请等待恢复备份完成，最多可能需要 8 分钟。"]);
+ OK([TIOTextForLanguage(@"backup.reason.notComplete",TIOLangEnglish) isEqual:[NSString stringWithFormat:@"Don't start a firmware update. Restart the glasses once and wait 8 minutes. If it still doesn't say \"%@\", don't restart again; tell us.",TIOTextForLanguage(@"backup.verdict.verified",TIOLangEnglish)]]);
+ OK([TIOTextForLanguage(@"backup.reason.notComplete",TIOLangChinese) isEqual:[NSString stringWithFormat:@"请不要开始固件更新。请重启眼镜一次，等待 8 分钟。如果仍未显示“%@”，请不要再次重启，并告诉我们。",TIOTextForLanguage(@"backup.verdict.verified",TIOLangChinese)]]);
+ OK([TIOTextForLanguage(@"ota.look.running",TIOLangEnglish) isEqual:TIOTextForLanguage(@"backup.reason.running",TIOLangEnglish)]);
+ for(NSString *lang in @[TIOLangEnglish,TIOLangChinese])for(NSString *key in @[@"backup.reason.running",@"backup.reason.notComplete",@"ota.look.running"])assert(![TIOTextForLanguage(key,lang) containsString:@"5"]);
+}}
+// The 8-minute rule (TDBackupWaitSeconds): "overdue" in the answer of a session, on its clock, and which text the page takes from it.
+static NSString *Reason(NSDictionary *b){unsigned r=[b[@"reason"]unsignedIntValue];return r==TD_BKR_NOT_COMPLETE||((r==TD_BKR_RUNNING||r==TD_BKR_STALLED)&&[b[@"overdue"]boolValue])?@"backup.reason.notComplete":r==TD_BKR_RUNNING||r==TD_BKR_STALLED?@"backup.reason.running":@"other";}
+static NSDictionary *Ask(TDRuntimeSession *r,unsigned state){assert([r query]&&[r receive:Answer(&Whole,state) device:@"one"]);return r.status[@"backup"];}
+static void Wait(void){@autoreleasepool{
+ OK(TDBackupWaitSeconds==480);
+ for(unsigned first=1;first<=5;first+=4){   // running, stalled
+  Now=1000;TDRuntimeSession *r=Session();NSDictionary *b=Ask(r,first);OK([b[@"overdue"]isEqual:@NO]&&[Reason(b) isEqual:@"backup.reason.running"]);
+  // The page redraws every second and asks the status again; no new answer is needed for the time to pass.
+  Now=1000+479;OK([Reason(r.status[@"backup"]) isEqual:@"backup.reason.running"]);Now=1000+479.999;OK([r.status[@"backup"][@"overdue"]isEqual:@NO]);
+  Now=1000+480;OK([Reason(r.status[@"backup"]) isEqual:@"backup.reason.notComplete"]);
+  // Answers that go on running or stalling keep the first time, either way round.
+  Now=1000+300;r=Session();Ask(r,first);Now+=200;b=Ask(r,first==1?5:1);OK([Reason(b) isEqual:@"backup.reason.running"]);Now+=280;OK([Reason(r.status[@"backup"]) isEqual:@"backup.reason.notComplete"]);
+  b=Ask(r,first);OK([Reason(b) isEqual:@"backup.reason.notComplete"]);
+  // An answer that is neither, then running again: the wait starts anew.
+  b=Ask(r,2);OK(!b[@"overdue"]&&[Reason(b) isEqual:@"other"]);b=Ask(r,first);OK([b[@"overdue"]isEqual:@NO]);Now+=479;OK([Reason(r.status[@"backup"]) isEqual:@"backup.reason.running"]);
+  Now+=1;OK([Reason(r.status[@"backup"]) isEqual:@"backup.reason.notComplete"]);
+  // A reconnect, down or up: the old answer is no longer current, and the next one waits anew.
+  for(unsigned down=0;down<2;down++){[r linkChanged:down];OK(![r.status[@"backup"][@"overdue"]boolValue]&&![r.status[@"backup"][@"reason"]boolValue]);b=Ask(r,first);OK([b[@"overdue"]isEqual:@NO]);Now+=480;OK([Reason(r.status[@"backup"]) isEqual:@"backup.reason.notComplete"]);}
+  // Other glasses: the same.
+  Peer=@"two";[r invalidate];Peer=@"one";[r invalidate];b=Ask(r,first);OK([b[@"overdue"]isEqual:@NO]);
+ }
+ // "Not complete" says so at once, and stays so; firmware without a refresh state (state 0) and the other states carry no "overdue".
+ Now=5000;TDRuntimeSession *r=Session();NSDictionary *b=Ask(r,4);OK(!b[@"overdue"]&&[Reason(b) isEqual:@"backup.reason.notComplete"]);Now+=10000;OK([Reason(r.status[@"backup"]) isEqual:@"backup.reason.notComplete"]);
+ for(unsigned state=0;state<8;state++)if(state!=1&&state!=5){r=Session();b=Ask(r,state);Now+=1000;b=r.status[@"backup"];OK(!b[@"overdue"]);}
+ r=Session();b=Ask(r,0);OK([b[@"reason"]unsignedIntValue]!=TD_BKR_RUNNING&&[b[@"reason"]unsignedIntValue]!=TD_BKR_STALLED&&[b[@"reason"]unsignedIntValue]!=TD_BKR_NOT_COMPLETE);
+ // A refusal (locked) is no answer about the backup and leaves the time: still overdue after it.
+ Now=9000;r=Session();Ask(r,1);Now+=480;OK([r query]);
+ TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=Sent.session,.sequence=Sent.sequence,.caps=TD_CAPS_SENT,.detent=TK_DETENT_DEFAULT,.calibration_result=TK_BLOCKED};uint8_t w[TD_WIRE_BYTES];
+ OK(td_encode(&s,w,sizeof w)&&[r receive:[NSData dataWithBytes:w length:sizeof w] device:@"one"]);b=Ask(r,1);OK([Reason(b) isEqual:@"backup.reason.notComplete"]);
 }}
 int main(int argc,char **argv){@autoreleasepool{
  assert(argc==2);
- States();CopyLine();Page(@(argv[1]));Texts();
+ States();CopyLine();Page(@(argv[1]));Texts();Wait();
  puts("BackupRefresh PASS: headline, word for the wizard and state from an answer that counts now; the copy line never on 1.0.7.22");
 }return 0;}

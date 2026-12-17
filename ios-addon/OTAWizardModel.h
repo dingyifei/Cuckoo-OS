@@ -50,6 +50,7 @@ FOUNDATION_EXPORT NSDictionary *TIOOTAFolderNote(NSDictionary *facts, NSDictiona
 // (TIOOTAWizardLookView); a look at other glasses counts as none, except that a lost "Go on" stays lost.
 // startRefused (the inputs' word that the glasses said no to the start) counts only while no part was sent: the snapshot then reads as a
 // stopped install with its own failure text.
+// lookOverdue: the glasses have said running or stalled for 8 minutes on this connection; that row then says to restart once.
 // lookHold names what stands before the look (TIOOTAWizardLookHold): nothing can be authorized then. Without lookNeeded nothing changes.
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs);
 // The reason step 1 shows for one of lastingStops ("host" or "request"); nil when that stop does not stand.

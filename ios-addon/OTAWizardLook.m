@@ -41,7 +41,9 @@ NSDictionary *TIOOTALookInputs(void){
  if(!TIOHostAsksFirst())return @{@"lookNeeded":@NO};
  NSString *hold=Hold(),*pair=Pair()?:TIOProtocolConnectedDevice();Current();   /* Hold looks at the session first, which may end a question */
  NSMutableDictionary *in=[@{@"lookNeeded":@YES,@"startRefused":@(TIOGlassesKnown.shared.startRefused),@"look":Look?:@{},@"lookKnown":@(pair&&([Answered containsObject:pair]||[TIOGlassesKnown.shared known:pair]))} mutableCopy];
- in[@"lookDevice"]=pair;in[@"lookHold"]=hold;in[@"lookSeen"]=Seen();return in;
+ in[@"lookDevice"]=pair;in[@"lookHold"]=hold;in[@"lookSeen"]=Seen();
+ in[@"lookOverdue"]=@(TDGlassesBackupLook()&&[TDGlassesSession(NULL).status[@"backup"][@"overdue"] boolValue]);   /* only an answer that counts now */
+ return in;
 }
 NSString *TIOOTALookCheck(void){return TDAskedText(TDGlassesAsk());}
 void TIOOTALookGoOn(NSDictionary *seen){

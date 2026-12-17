@@ -163,7 +163,14 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         @"stop": @(stop), @"stopKinds": stopKinds, @"lastingStops": lastingStops, @"stopMessage": [firstMessage isKindOfClass:NSString.class] ? firstMessage : @""
     } mutableCopy];
     if (lookNeeded) {
-        snapshot[@"lookView"] = source[@"lookHold"] ? TIOOTAWizardLookHold(source[@"lookHold"]) : TIOOTAWizardLookView(LookFor(Dictionary(source[@"look"]), source[@"lookDevice"]), [source[@"lookKnown"] isEqual:@YES]);
+        NSDictionary *look = LookFor(Dictionary(source[@"look"]), source[@"lookDevice"]);
+        NSDictionary *view = source[@"lookHold"] ? TIOOTAWizardLookHold(source[@"lookHold"]) : TIOOTAWizardLookView(look, [source[@"lookKnown"] isEqual:@YES]);
+        // Running or stalled for 8 minutes (lookOverdue, TDBackupWaitSeconds): the one text that says to restart once, as on Glasses runtime.
+        if (!source[@"lookHold"] && [source[@"lookOverdue"] isEqual:@YES] && [@[@"running", @"stalled"] containsObject:look[@"row"] ?: @""]) {
+            NSMutableArray *text = [view[@"text"] mutableCopy]; text[0] = @"backup.reason.notComplete";
+            NSMutableDictionary *timed = [view mutableCopy]; timed[@"text"] = text; view = timed;
+        }
+        snapshot[@"lookView"] = view;
     }
     // Whether the recorder starts again by itself when RayNeo AI is closed during an install. Anything but a plain YES is off.
     id atLaunch = source[@"recordAtLaunch"];
@@ -290,7 +297,7 @@ static NSDictionary *LookRow(NSDictionary *look) {
             @"stale":      @{@"text":@[@"ota.look.stale"], @"goOn":@"check"},
             @"notDelivered": @{@"text":@[@"runtime.ask.notDelivered"], @"goOn":@"check"},
             @"blocked":    @{@"text":@[@"ota.look.blocked"], @"goOn":@"check"},
-            @"stalled":    @{@"text":@[@"ota.look.stalled"], @"goOn":@"check"},
+            @"stalled":    @{@"text":@[@"ota.look.running"], @"goOn":@"check"},   // waits like running (the 8-minute rule)
             @"running":    @{@"text":@[@"ota.look.running"]},
             @"verified":   @{@"text":@[@"ota.look.verified"], @"good":@YES},
             @"previous":   @{@"text":@[@"ota.look.previous"], @"goOn":@"anyway"},

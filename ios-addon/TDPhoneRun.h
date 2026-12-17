@@ -87,7 +87,10 @@ NSString *TDStatusEndingText(TDStatusEnding ending);
  * a refused or failed one, a link change and invalidate end that. It holds "asking" while a question is out, then "older" and
  * "read_at" (NSDate), never a verdict; it is empty when the glasses never reported one. For status[@"spare"] see TDSpareBluetoothText.
  * With a verdict come "refresh" (a TDBackupRefresh, only from glasses that report a backup) and "look", one word for the firmware
- * wizard: verified, previous (a whole backup of an older version), incomplete, running, stalled or unknown. */
+ * wizard: verified, previous (a whole backup of an older version), incomplete, running, stalled or unknown. While the glasses say
+ * running or stalled (refresh state 1 or 5), "overdue" says whether TDBackupWaitSeconds have passed since the phone first saw one of
+ * the two on this connection (the session's clock). A link change, other glasses or an answer about the backup that is neither start
+ * the wait anew; a refusal (locked, folded) says nothing about the backup and leaves it. */
 - (void)linkChanged:(BOOL)down;
 /* The last two from an answer that counts now; else -1 and nil. */
 - (int)backupRefresh;
@@ -98,6 +101,8 @@ NSString *TDStatusEndingText(TDStatusEnding ending);
 /* A status sample says what the glasses can do only for this long: a reflash in between would change the caps bit, and a stale TMG8 bit must
  * not let a carousel layout reach a TMG7 decoder. The menu layout screen asks again well inside it (TDGlassesCapsRefreshSeconds). */
 #define TDGlassesCapsFreshSeconds 300
+/* A correct refresh of the recovery backup takes up to 6 minutes; after 8 the page says to restart the glasses once. */
+#define TDBackupWaitSeconds 480
 #define TDGlassesCapsRefreshSeconds 120
 /* Capability bits (diagnostics.h TD_CAP_*) from the last validated status sample of the current peer; 0 until one arrives,
  * once it is older than TDGlassesCapsFreshSeconds, and again as soon as the peer changes. A TMG7 or older peer never sets TD_CAP_MENU_CAROUSEL (the TMG8 bit). */
