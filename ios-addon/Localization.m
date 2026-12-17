@@ -1843,7 +1843,7 @@ static const TIOStringRow Rows[]={
     {"shell.cmd.uptime","Time since the start, and the clock","启动以来的时间和时钟"},
     {"shell.cmd.version","Build, stock version and release","构建、原厂版本和发布名称"},
     {"shell.commands","Commands","命令"},
-    {"shell.commands.footer","ls and stat read below /mnt/nand_data, /mnt/nand_ota, /data, /etc, /proc and /tmp. cat reads files below /mnt/nand_ota, /mnt/nand_data/ota, /etc, /proc and /tmp, and the backup refresh's files. Never the recordings, the PIN lock's record or /dev.","ls 和 stat 可读取 /mnt/nand_data、/mnt/nand_ota、/data、/etc、/proc 和 /tmp 之下的内容。cat 可读取 /mnt/nand_ota、/mnt/nand_data/ota、/etc、/proc 和 /tmp 之下的文件，以及备份刷新的文件。从不读取录音、PIN 锁的记录或 /dev。"},
+    {"shell.commands.footer","ls and stat read below /mnt/nand_data, /mnt/nand_ota, /data, /etc, /proc and /tmp. cat reads files below /mnt/nand_ota, /mnt/nand_data/ota, /etc and /tmp, only /proc/meminfo and /proc/<pid>/status under /proc, and the backup refresh's files. Never the recordings, the PIN lock's record or /dev.","ls 和 stat 可读取 /mnt/nand_data、/mnt/nand_ota、/data、/etc、/proc 和 /tmp 之下的内容。cat 可读取 /mnt/nand_ota、/mnt/nand_data/ota、/etc 和 /tmp 之下的文件，/proc 下仅 /proc/meminfo 和 /proc/<pid>/status，以及备份刷新的文件。从不读取录音、PIN 锁的记录或 /dev。"},
     {"shell.confirm.action","Turn on","开启"},
     {"shell.confirm.message","Each command you tap asks the glasses for facts, and its output can hold file names, file contents and the glasses' log. Nothing is sent until you tap a command.","你点按的每个命令都会向眼镜读取信息，输出可能包含文件名、文件内容和眼镜日志。在你点按命令之前不会发送任何内容。"},
     {"shell.confirm.title","Turn on read-only commands?","开启只读命令？"},
