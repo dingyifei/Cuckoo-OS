@@ -12,7 +12,8 @@
  * Every op but QUERY and DIAG needs the token from a QUERY by the same client within 120 s; a token is used once.
  * DIAG (TMG27) only reads: token 0 and bytes 20..27 zero in the command; it neither makes nor uses up a token. Its reply, and no
  * other, carries the head-motion check in bytes 20..27 (TLKDiag; tlk_diag_put, tlk_diag_get): 20 the last MOTION_ON since boot, 0
- * none arrived, else its TLK_R_* result + 1 | 21 1 once the glasses have locked by themselves since boot (idle or fold), else 0 |
+ * none arrived, else its TLK_R_* result + 1 | 21 TLK_DIAG_* bits about the last lock the
+ * glasses made by themselves (idle or fold), 0 none since boot |
  * 22 u16 seconds from the last motion report to the last such lock, at most 0xfffe; 0xffff no such lock, or no report before it |
  * 24 u32 seconds since the last motion report, 0xffffffff none since boot. Older glasses drop op 9 without an answer. */
 #include <stdbool.h>
@@ -24,10 +25,13 @@ enum {TLK_F_ENABLED=1,TLK_F_LOCKED=2,TLK_F_DAMAGED=4,TLK_F_MOTION=8,TLK_F_MOTION
 enum {TLK_TOKEN_MS=120000};
 #define TLK_DIAG_NONE 0xffffffffu   /* TLKDiag.age: no motion report since boot */
 #define TLK_DIAG_NO_LOCK_AGE 0xffffu
+/* TLKDiag.lock: the glasses have locked by themselves since boot; and, only with that, at the last such lock: motion reports had
+ * arrived that no tick had handled yet; the previous tick was TLK_DIAG_LATE_S or more before. */
+enum {TLK_DIAG_LOCKED=1,TLK_DIAG_WAITING=2,TLK_DIAG_LATE=4,TLK_DIAG_LATE_S=2};
 typedef struct {uint32_t request,token,client;uint8_t op,fold_min,idle_min,pin[4];} TLKCommand;
 typedef struct {uint32_t request,token,client,delay_left;uint8_t op,result,flags,fold_min,idle_min,wrong,unacked;} TLKReply;
 typedef struct {uint32_t token,client,issued;} TLKSession;
-typedef struct {uint32_t age;uint16_t lock_age;uint8_t motion,locked;} TLKDiag;   // bytes 24, 22, 20, 21 of a DIAG reply
+typedef struct {uint32_t age;uint16_t lock_age;uint8_t motion,lock;} TLKDiag;   // bytes 24, 22, 20, 21 of a DIAG reply
 uint32_t tlk_crc(const uint8_t *,size_t);
 void tlk_encode(uint8_t *,const TLKCommand *);
 bool tlk_decode(const uint8_t *,size_t,TLKCommand *);

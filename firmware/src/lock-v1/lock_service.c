@@ -21,12 +21,17 @@ static unsigned apply(TLKService *s,const TLKCommand *q,uint32_t now_s,uint32_t 
  }
 }
 void tlk_log_motion(TLKMotionLog *g,uint32_t now_ms,uint32_t now_s){g->seen=true;g->ms=now_ms;g->s=now_s;}
-static uint32_t motion_age(const TLKMotionLog *g,uint32_t now_ms,uint32_t now_s){
- if(!g->seen)return TLK_DIAG_NONE;
- uint32_t tick=(now_ms-g->ms)/1000u,pmu=g->s&&now_s>g->s?now_s-g->s:0;return tick>pmu?tick:pmu;
+void tlk_log_tick(TLKMotionLog *g,uint32_t now_ms,uint32_t now_s){g->tick_ms=now_ms;g->tick_s=now_s;}
+static uint32_t since(uint32_t ms,uint32_t s,uint32_t now_ms,uint32_t now_s){   // the longer of the two clocks
+ uint32_t tick=(now_ms-ms)/1000u,pmu=s&&now_s>s?now_s-s:0;return tick>pmu?tick:pmu;
 }
-void tlk_log_lock(TLKMotionLog *g,uint32_t now_ms,uint32_t now_s){
- uint32_t a=motion_age(g,now_ms,now_s);g->locked=true;g->lock_age=(uint16_t)(a==TLK_DIAG_NONE?TLK_DIAG_NO_LOCK_AGE:a<0xfffeu?a:0xfffeu);
+static uint32_t motion_age(const TLKMotionLog *g,uint32_t now_ms,uint32_t now_s){
+ return g->seen?since(g->ms,g->s,now_ms,now_s):TLK_DIAG_NONE;
+}
+void tlk_log_lock(TLKMotionLog *g,uint32_t now_ms,uint32_t now_s,bool waiting){
+ uint32_t a=motion_age(g,now_ms,now_s);
+ g->lock=(uint8_t)(TLK_DIAG_LOCKED|(waiting?TLK_DIAG_WAITING:0)|(since(g->tick_ms,g->tick_s,now_ms,now_s)>=TLK_DIAG_LATE_S?TLK_DIAG_LATE:0))&7u;
+ g->lock_age=(uint16_t)(a==TLK_DIAG_NONE?TLK_DIAG_NO_LOCK_AGE:a<0xfffeu?a:0xfffeu);
 }
 static uint8_t flags(const TLKService *s){
  const TLK *t=&s->lock;
@@ -35,7 +40,7 @@ static uint8_t flags(const TLKService *s){
 /* DIAG reads and changes nothing: no token, no delay restart, no record write. */
 static unsigned diag(const TLKService *s,const TLKCommand *q,TLKReply *out,uint32_t now_ms,uint32_t now_s,bool allowed){
  const TLKMotionLog *g=&s->log;
- TLKDiag d={.age=motion_age(g,now_ms,now_s),.lock_age=g->locked?g->lock_age:TLK_DIAG_NO_LOCK_AGE,.motion=g->motion,.locked=g->locked};
+ TLKDiag d={.age=motion_age(g,now_ms,now_s),.lock_age=g->lock?g->lock_age:TLK_DIAG_NO_LOCK_AGE,.motion=g->motion,.lock=g->lock};
  *out=(TLKReply){.request=q->request,.client=q->client,.op=q->op,.result=!allowed?TLK_R_BLOCKED:g->unsure?TLK_R_UNAVAILABLE:TLK_R_OK,.flags=flags(s)};
  tlk_diag_put(out,&d);return out->result;
 }

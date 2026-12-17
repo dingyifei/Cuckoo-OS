@@ -31,15 +31,17 @@ static void diag(void){
  for(unsigned i=20;i<28;i++)assert(!decodes(&q,i,1));   // an argument byte
  assert(!decodes(&q,6,1)&&!decodes(&q,5,10));
  // Where each value stands in the reply, and what the reader refuses.
- TLKReply r={.op=TLK_OP_DIAG,.request=7,.client=9,.flags=TLK_F_MOTION|TLK_F_MOTION_SUPPORTED},back;TLKDiag in={.age=0x01020304,.lock_age=0x0506,.motion=TLK_R_REFUSED+1,.locked=1},d;
+ TLKReply r={.op=TLK_OP_DIAG,.request=7,.client=9,.flags=TLK_F_MOTION|TLK_F_MOTION_SUPPORTED},back;TLKDiag in={.age=0x01020304,.lock_age=0x0506,.motion=TLK_R_REFUSED+1,.lock=1},d;
  tlk_diag_put(&r,&in);uint8_t raw[32];tlk_reply_encode(raw,&r);
  assert(!memcmp(raw+20,(uint8_t[]){7,1,6,5,4,3,2,1},8)&&raw[5]==9&&raw[7]==24&&tlk_reply_decode(raw,32,&back)&&tlk_diag_get(&back,&d));
- assert(d.age==in.age&&d.lock_age==in.lock_age&&d.motion==in.motion&&d.locked==1);
- back=r;back.fold_min=8;assert(!tlk_diag_get(&back,&d));back=r;back.idle_min=2;assert(!tlk_diag_get(&back,&d));back=r;back.idle_min=0;assert(!tlk_diag_get(&back,&d));
+ assert(d.age==in.age&&d.lock_age==in.lock_age&&d.motion==in.motion&&d.lock==1);
+ back=r;back.fold_min=8;assert(!tlk_diag_get(&back,&d));back=r;back.idle_min=0;assert(!tlk_diag_get(&back,&d));
+ for(unsigned i=0;i<256;i++){back=r;back.idle_min=(uint8_t)i;assert(tlk_diag_get(&back,&d)==(i==1||i==3||i==5||i==7));back.wrong=back.unacked=0xff;assert(tlk_diag_get(&back,&d)==(!i||i==1||i==3||i==5||i==7));}   // bits 1 and 2 only with bit 0
+
  back=r;back.token=1;assert(!tlk_diag_get(&back,&d));back=r;back.op=TLK_OP_QUERY;assert(!tlk_diag_get(&back,&d));back=r;back.result=TLK_R_UNAVAILABLE;assert(!tlk_diag_get(&back,&d));
  // Nothing since boot.
  Disk disk={.n={-1,-1}};TLRIO io={&disk,rd,wr};TLKService s;tlk_service_boot(&s,&io);
- d=check(&s,&io,1000,TLK_R_OK,&r);assert(!d.motion&&!d.locked&&d.lock_age==TLK_DIAG_NO_LOCK_AGE&&d.age==TLK_DIAG_NONE&&r.flags==0);
+ d=check(&s,&io,1000,TLK_R_OK,&r);assert(!d.motion&&!d.lock&&d.lock_age==TLK_DIAG_NO_LOCK_AGE&&d.age==TLK_DIAG_NONE&&r.flags==0);
  // Every MOTION_ON counts: without a good token, at a closed gate, refused, accepted.
  assert(cmd(&s,&io,TLK_OP_MOTION_ON,5,77,1100,&r,NULL,true)==TLK_R_SESSION);assert(check(&s,&io,1200,TLK_R_OK,&r).motion==TLK_R_SESSION+1);
  assert(cmd(&s,&io,TLK_OP_MOTION_ON,5,77,1300,&r,NULL,false)==TLK_R_BLOCKED);assert(check(&s,&io,1400,TLK_R_OK,&r).motion==TLK_R_BLOCKED+1);
@@ -55,15 +57,21 @@ static void diag(void){
  (void)check(&s,&io,2500,TLK_R_OK,&r);(void)check(&s,&io,2600,TLK_R_BLOCKED,&r);assert(!memcmp(&before,&s,sizeof s)&&!memcmp(&was,&disk,sizeof disk));
  s.lock.rec.wrong=0;
  // A lock before any report, then the age and the age at a lock, which stays.
- tlk_log_lock(&s.log,3000,1000003);d=check(&s,&io,3000,TLK_R_OK,&r);assert(d.locked&&d.lock_age==TLK_DIAG_NO_LOCK_AGE&&d.age==TLK_DIAG_NONE);
+ tlk_log_lock(&s.log,3000,1000003,false);d=check(&s,&io,3000,TLK_R_OK,&r);assert(d.lock&&d.lock_age==TLK_DIAG_NO_LOCK_AGE&&d.age==TLK_DIAG_NONE);
  tlk_log_motion(&s.log,10000,1000010);d=check(&s,&io,52000,TLK_R_OK,&r);assert(d.age==42&&d.lock_age==TLK_DIAG_NO_LOCK_AGE);
- tlk_log_lock(&s.log,310000,1000310);tlk_log_motion(&s.log,310000,1000310);d=check(&s,&io,313000,TLK_R_OK,&r);assert(d.age==3&&d.lock_age==300);
- tlk_log_lock(&s.log,310000+65533000u,0);assert(check(&s,&io,313000,TLK_R_OK,&r).lock_age==0xfffd);
- tlk_log_lock(&s.log,310000+65534000u,0);assert(check(&s,&io,313000,TLK_R_OK,&r).lock_age==0xfffe);tlk_log_lock(&s.log,310000+65600000u,0);assert(check(&s,&io,313000,TLK_R_OK,&r).lock_age==0xfffe);
+ tlk_log_lock(&s.log,310000,1000310,false);tlk_log_motion(&s.log,310000,1000310);d=check(&s,&io,313000,TLK_R_OK,&r);assert(d.age==3&&d.lock_age==300);
+ tlk_log_lock(&s.log,310000+65533000u,0,false);assert(check(&s,&io,313000,TLK_R_OK,&r).lock_age==0xfffd);
+ tlk_log_lock(&s.log,310000+65534000u,0,false);assert(check(&s,&io,313000,TLK_R_OK,&r).lock_age==0xfffe);tlk_log_lock(&s.log,310000+65600000u,0,false);assert(check(&s,&io,313000,TLK_R_OK,&r).lock_age==0xfffe);
  // The ms tick wraps; the PMU clock counts on through a sleep the tick missed, and counts only while valid and not set back.
- TLKMotionLog g={0};tlk_log_motion(&g,0xfffffc18u,0);tlk_log_lock(&g,4000,0);assert(g.lock_age==5);
- tlk_log_motion(&g,1000,5000);tlk_log_lock(&g,3000,5600);assert(g.lock_age==600);tlk_log_lock(&g,3000,0);assert(g.lock_age==2);tlk_log_lock(&g,3000,4000);assert(g.lock_age==2);
- tlk_log_motion(&g,1000,0);tlk_log_lock(&g,3000,5600);assert(g.lock_age==2);
+ TLKMotionLog g={0};tlk_log_motion(&g,0xfffffc18u,0);tlk_log_lock(&g,4000,0,false);assert(g.lock_age==5);
+ tlk_log_motion(&g,1000,5000);tlk_log_lock(&g,3000,5600,false);assert(g.lock_age==600);tlk_log_lock(&g,3000,0,false);assert(g.lock_age==2);tlk_log_lock(&g,3000,4000,false);assert(g.lock_age==2);
+ tlk_log_motion(&g,1000,0);tlk_log_lock(&g,3000,5600,false);assert(g.lock_age==2);
+ // The bits of the last such lock: reports waiting, and the previous tick 2 s or more before, on either clock. Each lock sets them anew.
+ _Static_assert(sizeof(TLKMotionLog)==20,"RAM of the log");
+ g=(TLKMotionLog){0};tlk_log_tick(&g,0xffffff00u,5000);
+ const struct {uint32_t ms,s;bool waiting;uint8_t want;} at[]={{0xffffff00u+1999,5001,false,1},{0xffffff00u+2000,5001,false,5},{0xffffff00u+250,5002,false,5},{0xffffff00u+250,5001,true,3},{0xffffff00u+250,5400,true,7},{0xffffff00u+2000,0,true,7},{0xffffff00u+250,4000,false,1}};
+ for(unsigned i=0;i<sizeof at/sizeof *at;i++){tlk_log_lock(&g,at[i].ms,at[i].s,at[i].waiting);assert(g.lock==at[i].want);}
+ s.log=g;s.log.lock=7;s.log.lock_age=9;d=check(&s,&io,2690,TLK_R_OK,&r);assert(d.lock==7&&d.lock_age==9);
  // Not the whole boot seen: said, not guessed.
  s.log.unsure=true;(void)check(&s,&io,2700,TLK_R_UNAVAILABLE,&r);s.log.unsure=false;
  // The other ops' replies carry what they always did, whatever the log holds.

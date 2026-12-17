@@ -329,10 +329,16 @@ static void muse_end(void){
 static void sync_by(LockCtl *c,uint32_t now_ms,bool self){   /* self: a lock taken here is the glasses' own (idle or fold), for DIAG */
  bool was=c->locked;
  sync_state(c,now_ms);
- if(c->locked&&!was&&self)tlk_log_lock(&c->svc.log,now_ms,now_s());
+ if(c->locked&&!was&&self)tlk_log_lock(&c->svc.log,now_ms,now_s(),c->motion_rx!=c->motion_seen);
  if(c->locked&&!was){TR("[TurboLock] recall end");stock_recall_exit(stock_recall_controller(),1,0);muse_end();}
 }
 static void sync(LockCtl *c,uint32_t now_ms){sync_by(c,now_ms,true);}
+/* The end of a tick for DIAG, after sync: at a lock taken in this tick its reports still counted as waiting, the previous tick as the
+ * last one, and a lock that a report itself set off keeps the gap before that report. seen: motion_rx as the tick read it. */
+static void tick_done(LockCtl *c,uint32_t seen,uint32_t ms,uint32_t s){
+ if(seen!=c->motion_seen){c->motion_seen=seen;tlk_log_motion(&c->svc.log,ms,s);}
+ tlk_log_tick(&c->svc.log,ms,s);
+}
 static void tick(void *);
 static LockCtl *any(void){LockCtl *c=lock_anchor_any();return c&&c->magic==LOCK_MAGIC?c:NULL;}
 /* The charge hold's state for battery-v1 (UI thread and the gauge work queue): NULL before the lock exists or while its
@@ -427,17 +433,17 @@ static void tick(void *timer){
  TLK *t=&c->svc.lock;uint32_t ms=stream_tick(),s=now_s();
  bool folded=fold_edge(c,s);
  t->screen_on=focus_screen_on();
- const uint32_t seen=c->motion_rx;const bool moved=seen!=c->motion_seen;c->motion_seen=seen;
+ const uint32_t seen=c->motion_rx;
  if(c->pending){   /* storage not mounted at boot: check once a second; the first mounted read settles the boot */
   if(ms>=PENDING_UNTIL_MS)pending_check(c,folded,true);
   else if((uint32_t)(ms-c->load_ms)>=PENDING_EVERY_MS){c->load_ms=ms;pending_check(c,folded,false);}
-  if(c->pending){sync(c,ms);if(moved)tlk_log_motion(&c->svc.log,ms,s);return;}
+  if(c->pending){sync(c,ms);tick_done(c,seen,ms,s);return;}
  }
  if(c->lock_request){c->lock_request=0;if(!tlk_locked(t)&&t->state!=TLK_OFF)(void)tlk_phone_lock(t);}
- if(moved){TR("[TurboLock] motion seen=%u on=%u state=%u",seen,c->svc.motion_on,t->state);if(c->svc.motion_on)tlk_motion(t,s);}
+ if(seen!=c->motion_seen){TR("[TurboLock] motion seen=%u on=%u state=%u",seen,c->svc.motion_on,t->state);if(c->svc.motion_on)tlk_motion(t,s);}
  tlk_tick(t,s,ms);
  sync(c,ms);persist(c);
- if(moved)tlk_log_motion(&c->svc.log,ms,s);   /* after sync: a lock that this very report set off keeps the gap before it */
+ tick_done(c,seen,ms,s);
  dump_native_tick(c->dump);   /* the flash dump: returns at once unless a session is open */
  media_tick(c->media,anchored);   /* TMG24 music: guard-gated install, timeout, uplink (media_native.c) */
 }
@@ -460,6 +466,7 @@ static LockCtl *lock_boot(void){
  native_log(1,0,0,0,"[TurboLock] boot mounted=%u load=%u state=%u ms=%u",mounted,load_kind(&c->svc),c->svc.lock.state,c->load_ms);
  c->timer=stream_timer_create(tick,LOCK_TICK_MS,c);
  /* Without a tick the lock cannot run its screens; a locked boot still goes dark and the phone can unlock. */
+ tlk_log_tick(&c->svc.log,c->load_ms,now_s());
  c->svc.log.unsure=!c->timer||c->load_ms>=PENDING_UNTIL_MS;   /* no tick to time reports, or a state made this late may be the second: DIAG says unavailable */
  c->was_folded=folded_now();if(c->was_folded&&!c->pending)tlk_fold(&c->svc.lock,now_s());
  bool anchored=lock_anchor_install(c);TR("[TurboLock] boot anchor=%u timer=%p tid=%d",anchored,c->timer,td_gettid());
