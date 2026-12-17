@@ -84,6 +84,9 @@ typedef struct {
  int before;            /* the counter before this boot's reservation (counter()) */
  uint32_t poll_ms;
  uint8_t status;        /* the last status value logged */
+ uint8_t light;         /* the light check's last answer logged */
+ TDBackupPass pass;     /* the status probe's pass (refresh.h); app task only */
+ BRPackage receipt;     /* for the pass: the set that this build's receipt names */
  bool polled,booted,reserve_logged,checked,status_logged,present;
 } BRHooks;
 

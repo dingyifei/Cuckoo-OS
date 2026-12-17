@@ -21,7 +21,7 @@ enum TDBackupReason {
  TD_BKR_MEMBER_FAILS,    /* incomplete: a member is larger than its window, or an image lacks the ff ff ff ff start */
  TD_BKR_UNSURE,          /* cannot tell: something could not be checked the installer's way, or the time budget ran out */
  /* From here on: the refresh state's own reason. */
- TD_BKR_VERIFIED,        /* complete: the glasses compared every file with the build they run */
+ TD_BKR_VERIFIED,        /* complete: the running build's backup; its contents were checked when it was written, now all files are there with the right sizes */
  TD_BKR_RUNNING,
  TD_BKR_STALLED,
  TD_BKR_OLDER,           /* older: a whole backup of an earlier build */

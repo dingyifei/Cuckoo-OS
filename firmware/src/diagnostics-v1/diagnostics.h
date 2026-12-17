@@ -84,9 +84,9 @@ enum {
  * without these values refuses every status whose state isn't 0, so the phone that knows them goes on first. */
 enum TDBackupRefresh {
  TD_RF_OLD_STYLE=0,       /* no state: only the installer's checks above */
- TD_RF_RUNNING=1,         /* the backup is being renewed or compared; its file list may be absent meanwhile */
- TD_RF_VERIFIED=2,        /* every file compared: the running build's backup */
- TD_RF_OLDER=3,           /* whole, but an earlier build's */
+ TD_RF_RUNNING=1,         /* the backup is being written or checked; its file list may be absent meanwhile */
+ TD_RF_VERIFIED=2,        /* the running build's backup: its contents were checked by hash when it was written; now every file is there with the right size */
+ TD_RF_OLDER=3,           /* whole, but an earlier build's; reserved: TMG27 never sends it */
  TD_RF_NOT_COMPLETE=4,
  TD_RF_STALLED=5,         /* running for longer than the limit; a restart of the glasses ends it */
  TD_RF_NOT_KNOWN=6,

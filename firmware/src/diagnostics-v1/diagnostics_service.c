@@ -70,10 +70,18 @@ static bool bk_volume(void *ctx,const char *path,uint64_t *total,uint64_t *avail
 }
 static uint32_t bk_clock(void *ctx){(void)ctx;return stream_tick();}
 /* Only inside an explicit status query whose gate passed (tgr_runtime_allowed: no OTA running, bonded, connected), on the
- * launcher's executor; a heap scratch for the call, freed before the reply. A failed allocation reports UNSURE, reads nothing. */
-static void backup_word(TDBackupWord *out,BkData *data){
- const TDBackupIO io={bk_stat,bk_read,bk_volume,bk_clock,data};
- void *scratch=stream_memalign(8,TD_BK_SCRATCH);td_backup_probe(&io,scratch,scratch?TD_BK_SCRATCH:0,out);if(scratch)stream_free(scratch);
+ * launcher's executor. The pass is the backup refresh's (recovery-v1/hooks.c), which drops it when the files may have changed;
+ * its heap scratch lives until the pass is done. Without one: this call only. A failed allocation reports UNSURE, reads
+ * nothing. Returns the state for the word. */
+static unsigned backup_word(TDBackupWord *out,BkData *data){
+ TDBackupPass once,*pass=br_light_pass();bool kept=pass!=NULL;if(!kept){memset(&once,0,sizeof once);pass=&once;}
+ const TDBackupIO io={bk_stat,bk_read,bk_volume,bk_clock,kept?br_light_known:NULL,data};
+ if(!td_backup_kept(&io,pass,out)){
+  if(!pass->scratch)pass->scratch=stream_memalign(8,TD_BK_SCRATCH);
+  td_backup_step(&io,pass,out);
+  if((!kept||pass->stage!=TD_BK_OPEN)&&pass->scratch){stream_free(pass->scratch);pass->scratch=NULL;}
+ }
+ return br_light_state(kept?pass:NULL,out);
 }
 static void enrich(TDSample *s,const Control *c){
  memcpy(s->build_sha,build_sha,32);tgr_runtime_snapshot(s);
@@ -107,8 +115,10 @@ static void reply_query(void *app,Control *c,TDCommand q,bool gate){
   }
   uint64_t total,available;BkData data;data.valid=nand(&total,&available);   /* no "={0}": it becomes a call to __aeabi_memclr8, which the module does not have */
   if(data.valid){data.total=total;data.available=available;s.extension_valid|=TD_EXT_NAND;s.nand_total=total;s.nand_available=available;if(c){c->nand_total=total;c->nand_available=available;c->nand_valid=true;}}
-  unsigned refresh=br_refresh_status();   /* before the probe: a worker that ends meanwhile gives "running" beside its finished files */
-  backup_word(&backup,&data);td_backup_refresh_put(&backup,refresh);have_backup=true;
+  unsigned refresh=br_refresh_status();
+  /* While the worker is there the files are its own: not looked at, and nothing said about them. */
+  if(refresh==TD_RF_RUNNING||refresh==TD_RF_STALLED){memset(&backup,0,sizeof backup);backup.flags=TD_BK_TIME;}else refresh=backup_word(&backup,&data);
+  td_backup_refresh_put(&backup,refresh);have_backup=true;
   have_wear=tw_status(&wear);   /* the wear-chip probe: its pass runs once per boot, at the first such query from TW_SETTLE_MS on */
  }else if(gate)s.calibration_result=(uint8_t)tgr_knob_command(app,&q,stream_tick());
  enrich(&s,NULL);if(have_backup&&(s.caps&TD_CAP_BACKUP_STATUS)){s.extension_valid|=TD_EXT_BACKUP;s.backup=backup;}

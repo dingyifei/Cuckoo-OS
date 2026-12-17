@@ -109,6 +109,10 @@ bool brt_spawn(void *c,unsigned stack,unsigned prio,RWEntry e,void *arg){
  assert(stack==RW_STACK&&prio==RW_PRIORITY&&e==rw_worker_entry&&arg==&((BRTarget *)c)->task);
  Spawns++;if(SpawnFails)return false;Table[9]=e;return true;
 }
+/* A stand-in: the real one is target_test.c's. */
+void brt_sha256_start(BRSha256 *s){memset(s,0,sizeof *s);}
+void brt_sha256_add(BRSha256 *s,const void *p,size_t n){const uint8_t *b=p;while(n--){s->h[s->bytes%8]=s->h[s->bytes%8]*31u+*b++;s->bytes++;}}
+void brt_sha256_end(BRSha256 *s,uint8_t out[32]){memcpy(out,s->h,32);}
 void brt_started(void *c){(void)c;}
 void brt_ended(void *c,const RWEnd *e){(void)c;(void)e;}
 void brt_entering(void *c,const RWEnter *e){(void)c;(void)e;}
@@ -182,7 +186,7 @@ static void fresh_confirm(bool inside){
  worker_ends(RW_VERIFIED);
  log_clear();ticks(1);assert(lines("at=tick present=0")==1&&lines("value=2")==1);
  ticks(3);assert(!lines("present=1")&&lines("[BRF] walk")==1&&lines("[BRF] status")==1);   /* no more walks after a no */
- assert(br_refresh_status()==RW_CURRENT);
+ assert(br_refresh_status()==RW_UNKNOWN);   /* no longer in the table: the light check answers */
  remote();br_hook_local_start(Ota);assert(Starts==1&&Locals==1&&Replies==1);
  /* A repeated service init keeps the block, its result and its spent attempt. */
  br_hook_service_init(Ota);assert(block()==t&&Inits==2&&Spawns==1&&rw_result(&t->task)==RW_VERIFIED);
@@ -269,6 +273,64 @@ static void settled_boot(void){
  puts("PASS settled start: this build's receipt means no attempt, no write and no worker; another build's, a damaged or a cut one doesn't");
 }
 
+/* The light check behind the status query: the probe's pass (tested in backup_probe_test.c) with this feature's `known` and
+ * state, and every event that drops it. */
+static int l_stat(void *c,const char *p,uint64_t *b){(void)c;File *f=find(p);if(!f)return TD_BK_ABSENT;*b=(uint64_t)f->n;return 0;}
+static int l_read(void *c,const char *p,uint8_t *b,size_t cap,size_t *got){(void)c;File *f=find(p);if(!f)return TD_BK_ABSENT;*got=(size_t)f->n<cap?(size_t)f->n:cap;memcpy(b,f->data,*got);return 0;}
+static bool l_volume(void *c,const char *p,uint64_t *t,uint64_t *a){(void)c;(void)p;*t=1<<24;*a=1<<20;return true;}
+static uint32_t LightCost;static uint32_t l_clock(void *c){(void)c;return Ms+=LightCost;}
+static unsigned light(TDBackupWord *w){
+ unsigned busy=br_refresh_status();if(busy!=RW_UNKNOWN)return busy;
+ TDBackupPass *p=br_light_pass();const TDBackupIO io={l_stat,l_read,l_volume,l_clock,br_light_known,NULL};if(!p)return RW_UNKNOWN;
+ if(!td_backup_kept(&io,p,w)){if(!p->scratch)p->scratch=stream_memalign(8,TD_BK_SCRATCH);td_backup_step(&io,p,w);if(p->stage!=TD_BK_OPEN){stream_free(p->scratch);p->scratch=NULL;}}
+ return br_light_state(p,w);
+}
+static void published(const uint8_t build[32]){
+ static const char man[]="[{\"Name\":\"nuttx_ap.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_apc1.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_audio.bin\",\"BurnMode\":1},"
+  "{\"Name\":\"nuttx_bth.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_ota.bin\",\"BurnMode\":1},{\"Name\":\"smf.json\",\"BurnMode\":2},{\"Name\":\"pil_algo_vad_demo.dll\",\"BurnMode\":2}]";
+ static uint8_t erased[64];memset(erased,0xff,sizeof erased);
+ struct {uint32_t tag;BRPackage p;uint32_t crc;} r;memset(&r,0,sizeof r);r.tag=0x42520200u+BR_PUBLISHED;memcpy(r.p.build,build,32);
+ for(unsigned i=0;i<BR_MANIFEST;i++){r.p.member[i].bytes=20+i;put(rs_path(BR_DEST+i),erased,(int)(20+i));}
+ put(rs_path(BR_DEST+BR_MANIFEST),man,(int)sizeof man-1);r.p.member[BR_MANIFEST].bytes=sizeof man-1;
+ BRSha256 s;brt_sha256_start(&s);brt_sha256_add(&s,man,sizeof man-1);brt_sha256_end(&s,r.p.member[BR_MANIFEST].sha);
+ uint32_t c=~0u;const uint8_t *b=(const uint8_t *)&r;for(unsigned i=0;i<sizeof r-4;i++){c^=b[i];for(int j=0;j<8;j++)c=(c>>1)^((0u-(c&1u))&0xedb88320u);}
+ r.crc=~c;put(rs_path(BR_PUBLISHED),&r,(int)sizeof r);
+}
+static void light_tests(void){
+ TDBackupWord w;uint8_t other_build[32];memcpy(other_build,build_id,32);other_build[0]^=1;
+ boot(BR_REC_IDLE,true);counter_put(1);published(build_id);br_hook_service_init(Ota);BRHooks *h=hooks_of(block());
+ assert(!Spawns&&h->flow.settled&&light(&w)==RW_CURRENT&&w.present==7&&h->pass.stage==TD_BK_DONE);
+ assert(lines("[BRF] light ms=")==1&&lines("value=2 members=7 present=7")==1);assert(light(&w)==RW_CURRENT&&lines("[BRF] light")==1);
+ Tid=82;assert(!br_light_pass()&&light(&w)==RW_UNKNOWN);Tid=81;   /* another task: nothing of ours is touched */
+ /* Unfinished: not known; every event drops it, done or not. */
+ for(unsigned half=0;half<2;half++)for(unsigned why=0;why<4;why++){
+  LightCost=half?300:0;(void)light(&w);assert(h->pass.stage==(half?TD_BK_OPEN:TD_BK_DONE)&&(h->pass.scratch!=NULL)==(half!=0));
+  if(half)assert(br_light_state(&h->pass,&w)==RW_UNKNOWN&&(w.flags&TD_BK_TIME));
+  if(why==0)remote();
+  if(why==1)br_hook_local_start(Ota);
+  if(why==2)(void)br_hook_confirm(BR_REC_IDLE);
+  if(why==3){h->present=true;ticks(1);}                                           /* the worker has left the table */
+  assert(!h->pass.stage&&!h->pass.scratch&&!h->pass.word.present);
+ }
+ LightCost=0;
+ /* A refused start changes nothing, so it keeps the result; a worker in the table is the answer itself. */
+ (void)light(&w);Table[9]=rw_worker_entry;remote();assert(h->pass.stage==TD_BK_DONE&&light(&w)==RW_WRITING);Table[9]=NULL;
+ /* Not this build's set: a size, the manifest, a file gone, another build's receipt, none. */
+ for(unsigned why=0;why<5;why++){
+  published(build_id);light_drop(block());
+  if(why==0)find(rs_path(BR_DEST+BR_AUDIO))->n++;
+  if(why==1){char *m=strstr((char *)find(rs_path(BR_DEST+BR_MANIFEST))->data,"audio.bin\",\"BurnMode\":1");assert(m);m[sizeof "audio.bin\",\"BurnMode\":"-1]='2';}   /* the same size, still a list of seven */
+  if(why==2)find(rs_path(BR_DEST+BR_VAD))->used=false;
+  if(why==3)published(other_build);
+  if(why==4)find(rs_path(BR_PUBLISHED))->used=false;
+  unsigned v=light(&w);assert(v==RW_INCOMPLETE);
+ }
+ /* Before the confirm of a new install nothing is said; its launch drops the pass. */
+ boot(BR_REC_PEND,false);published(other_build);stage();br_hook_service_init(Ota);h=hooks_of(block());assert(light(&w)==RW_UNKNOWN&&w.present==7&&h->pass.stage==TD_BK_DONE);
+ Ready=1;stock_confirm_pass();assert(Spawns==1&&!h->pass.stage&&light(&w)==RW_WRITING);
+ puts("PASS light check: verified only for this build's receipt, manifest and sizes; dropped at a transfer, the confirm, the worker's start and end");
+}
+
 static void stall(void){
  /* The reader computes stalled from the launch time and never stops the worker; the table still refuses. */
  boot(BR_REC_IDLE,true);counter_put(0);br_hook_service_init(Ota);ticks(1);assert(Spawns==1);
@@ -337,6 +399,7 @@ int main(void){
  confirm_rules();
  idle_boot();
  settled_boot();
+ light_tests();
  stall();
  store_lines();
  short_worker();

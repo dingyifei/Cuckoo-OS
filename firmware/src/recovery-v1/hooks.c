@@ -121,8 +121,14 @@ static void stock_cleanup(void *ctx){
  reserve_line(t);
  re_cleanup();
 }
+/* The backup's files may change from here on, or have changed: what the status probe found so far is about other files. */
+static void light_drop(BRTarget *t){
+ BRHooks *h=hooks_of(t);
+ if(h->pass.scratch)stream_free(h->pass.scratch);
+ memset(&h->pass,0,sizeof h->pass);
+}
 static bool launch(void *ctx){
- BRTarget *t=ctx;reserve_line(t);
+ BRTarget *t=ctx;reserve_line(t);light_drop(t);
  BRF("walk","at=launch present=%u",(unsigned)brt_worker_present());
  bool created=rw_launch(&t->task);
  hooks_of(t)->present=created;   /* so the poll asks the table at least once more, also after a worker that has ended by then */
@@ -137,11 +143,12 @@ static bool reserve_ready(void *ctx){
  return !present;
 }
 /* This build's own receipt on the backup volume: one size and one read, no statfs. Anything else, a read error too, is "no". */
-static bool settled(void *ctx){
- BRTarget *t=ctx;BRHooks *h=hooks_of(t);const char *path=rs_path(BR_PUBLISHED);uint8_t raw[BR_RECEIPT_BYTES];BRPackage p;
+static bool receipt(BRTarget *t,BRPackage *p){
+ BRHooks *h=hooks_of(t);const char *path=rs_path(BR_PUBLISHED);uint8_t raw[BR_RECEIPT_BYTES];
  return h->vfs.size(t,path)==(int)sizeof raw&&h->vfs.read_at(t,path,0,raw,sizeof raw)==(int)sizeof raw&&
-        br_receipt_fits(raw,sizeof raw,build_id,&p);
+        br_receipt_fits(raw,sizeof raw,build_id,p);
 }
+static bool settled(void *ctx){BRPackage p;return receipt(ctx,&p);}
 static const RFOps flow_ops={.sample=sample,.stock_cleanup=stock_cleanup,.launch_reserved=launch,
  .reserve_ready=reserve_ready,.copy_active=copy_active,.settled=settled};
 
@@ -199,6 +206,7 @@ void br_hook_service_init(void *ota){
 int br_hook_confirm(uint32_t previous_state){
  int ok=re_confirm();
  BRTarget *t=lock_refresh_any();BRHooks *h=hooks_of(t);
+ if(h&&on_app(t))light_drop(t);
  if(h&&on_app(t))(void)rf_observe_confirm(&h->flow,record_of(previous_state),ok);
  return ok;
 }
@@ -216,13 +224,14 @@ void br_hook_confirm_cleanup(void){
 /* ---------------------------------------------------------------- new starts: the task table only */
 static void refuse_remote(void *ota){(void)re_reply(ota,0);}   /* stock's negative type 4 reply, no cleanup */
 static void refuse_local(void *ota){(void)ota;}                /* stock drops a duplicate the same way: log, return */
+static void transfer_starts(void){BRTarget *t=lock_refresh_any();if(on_app(t))light_drop(t);}
 void br_hook_remote_start(void *ota,void *message){
  uint32_t from=stream_tick();
  bool refused=re_transfer_busy(brt_walk,NULL,refuse_remote,ota);
  BRF("walk","at=start present=%u",(unsigned)refused);
  BRF("admit","kind=remote present=%u verdict=%s",(unsigned)refused,refused?"refuse":"stock");
  BRF("hold","site=start us=%u",(stream_tick()-from)*1000u);
- if(!refused)re_start(ota,message);
+ if(!refused){transfer_starts();re_start(ota,message);}
 }
 void br_hook_local_start(void *ota){
  uint32_t from=stream_tick();
@@ -230,7 +239,7 @@ void br_hook_local_start(void *ota){
  BRF("walk","at=start present=%u",(unsigned)refused);
  BRF("admit","kind=local present=%u verdict=%s",(unsigned)refused,refused?"refuse":"stock");
  BRF("hold","site=start us=%u",(stream_tick()-from)*1000u);
- if(!refused)re_local(ota);
+ if(!refused){transfer_starts();re_local(ota);}
 }
 
 /* ---------------------------------------------------------------- report */
@@ -243,8 +252,35 @@ static unsigned report(BRTarget *t,bool present){
  return t&&rw_result(&t->task)!=RW_WAIT?rw_report(&t->task):RW_UNKNOWN;   /* no worker in this start: nothing known from one */
 }
 unsigned br_refresh_status(void){
- BRTarget *t=lock_refresh_any();
- return report(t,brt_worker_present());
+ BRTarget *t=lock_refresh_any();bool present=brt_worker_present();
+ if(present||(t&&rw_result(&t->task)==RW_RUNNING))return report(t,present);
+ return RW_UNKNOWN;
+}
+TDBackupPass *br_light_pass(void){BRTarget *t=lock_refresh_any();return on_app(t)?&hooks_of(t)->pass:NULL;}
+/* By name, as the manifest lists them. */
+static unsigned member_of(const char *name,size_t n){
+ for(unsigned i=0;i<BR_MANIFEST;i++){
+  const char *path=rs_path(BR_DEST+i)+sizeof "/mnt/nand_ota/"-1;size_t k=0;
+  while(k<n&&path[k]&&path[k]==name[k])k++;
+  if(k==n&&!path[k])return i;
+ }
+ return BR_MANIFEST;
+}
+bool br_light_known(void *ctx,const char *name,size_t n,const uint8_t *data,uint64_t bytes){
+ (void)ctx;BRTarget *t=lock_refresh_any();if(!on_app(t))return false;
+ BRPackage *p=&hooks_of(t)->receipt;
+ if(name){unsigned i=member_of(name,n);return i<BR_MANIFEST&&p->member[i].bytes==bytes;}
+ if(!receipt(t,p)||p->member[BR_MANIFEST].bytes!=bytes)return false;
+ BRSha256 s;uint8_t sha[32];brt_sha256_start(&s);brt_sha256_add(&s,data,(size_t)bytes);brt_sha256_end(&s,sha);
+ return !memcmp(sha,p->member[BR_MANIFEST].sha,sizeof sha);
+}
+unsigned br_light_state(const TDBackupPass *pass,const TDBackupWord *word){
+ if(!pass||word->flags&(TD_BK_TIME|TD_BK_UNSURE|TD_BK_ADOPT_OWED|TD_BK_ADOPTING|TD_BK_TOO_BIG))return TD_RF_NOT_KNOWN;
+ BRHooks *h=hooks_of(lock_refresh_any());
+ unsigned value=pass->match?TD_RF_VERIFIED:TD_RF_NOT_COMPLETE;
+ if(h&&!pass->match&&undecided(h))return TD_RF_NOT_KNOWN;   /* this start's refresh may still come */
+ if(h&&h->light!=value){h->light=(uint8_t)value;BRF("light","value=%u members=%u present=%u check_ms=%u",value,(unsigned)word->members,(unsigned)word->present,(unsigned)word->ms);}
+ return value;
 }
 bool br_copy_question(void){
  bool present=brt_worker_present();
@@ -266,6 +302,7 @@ void br_hook_tick(void *state){
  bool running=rw_result(&t->task)==RW_RUNNING,present=false;
  if(running||h->present){
   present=brt_worker_present();h->present=present;
+  if(!present)light_drop(t);   /* it has ended */
   BRF("walk","at=tick present=%u",(unsigned)present);
  }
  if(rw_result(&t->task)==RW_WAIT&&!present)return;   /* no worker in this start (yet): the light check answers the phone's question */

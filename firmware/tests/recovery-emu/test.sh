@@ -16,7 +16,7 @@ clang "${flags[@]}" "$d"/cost_test.c "$c"/{storage,worker}.c "${core[@]}" -o "$o
 # The hooks on stock (hooks.c) over the real flow, store and worker, as the candidate and as the emulator build compile them.
 for profile in "-DTD_STOCK_10722=1" "-DTD_STOCK_10722=1 -DTIO_EMU_ONLY=1"; do
   # shellcheck disable=SC2086
-  clang "${flags[@]}" $profile "$d/hooks_test.c" "$c"/{flow,storage,worker,launcher}.c "${core[@]}" -o "$out/hooks"
+  clang "${flags[@]}" $profile "$d/hooks_test.c" "$c"/{flow,storage,worker,launcher}.c "$c/../diagnostics-v1/backup_probe.c" "${core[@]}" -o "$out/hooks"
   "$out/hooks"
 done
 if clang -fsyntax-only -DTD_STOCK_10722=1 "$c/fault.c" 2>"$out/knob.log"; then

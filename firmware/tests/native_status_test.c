@@ -43,7 +43,8 @@ typedef struct {const char *path;uint64_t size;const uint8_t *data;size_t len;} 
 static HostFile files[12];static unsigned nfiles;static int host_errno;
 static HostFile *host_find(const char *path){for(unsigned i=0;i<nfiles;i++)if(!strcmp(files[i].path,path))return &files[i];return NULL;}
 int *tap_fs_errno(void){return &host_errno;}
-int stock_stat(const char *path,void *out){stat_calls++;HostFile *f=host_find(path);if(!f){host_errno=2;return -1;}memset(out,0xee,0x68);memcpy((uint8_t *)out+TIO_STOCK_STAT_BYTES,&f->size,8);return 0;}
+static uint32_t stat_ms;
+int stock_stat(const char *path,void *out){stat_calls++;now_ms+=stat_ms;HostFile *f=host_find(path);if(!f){host_errno=2;return -1;}memset(out,0xee,0x68);memcpy((uint8_t *)out+TIO_STOCK_STAT_BYTES,&f->size,8);return 0;}
 typedef struct {HostFile *f;size_t at;} HostStream;static HostStream stream;
 void *tap_fs_fopen(const char *path,const char *mode){open_calls++;if(strcmp(mode,"rb"))open_writes++;HostFile *f=host_find(path);if(!f){host_errno=2;return NULL;}assert(!stream.f);stream=(HostStream){f,0};return &stream;}
 size_t tap_fs_fread(void *buf,size_t one,size_t n,void *h){assert(h==&stream&&one==1);size_t k=stream.f->len-stream.at<n?stream.f->len-stream.at:n;memcpy(buf,stream.f->data+stream.at,k);stream.at+=k;return k;}
@@ -75,7 +76,12 @@ bool btcfb_in_use(void){return own_btc;}
 static unsigned wear_calls;static bool wear_have;static TDWearWord wear_word;
 bool tw_status(TDWearWord *out){wear_calls++;if(wear_have)*out=wear_word;return wear_have;}
 /* The backup refresh (recovery-v1/hooks.c, tested in recovery-emu/hooks_test.c): its state goes into flag bits 10 to 12. */
-static unsigned refresh_state,refresh_calls;unsigned br_refresh_status(void){refresh_calls++;return refresh_state;}
+static unsigned refresh_state=TD_RF_NOT_KNOWN,refresh_calls;unsigned br_refresh_status(void){refresh_calls++;return refresh_state;}
+/* The light check's half there (NULL: no block, so every query is on its own). */
+static TDBackupPass light,*light_at;static unsigned light_state;
+TDBackupPass *br_light_pass(void){return light_at;}
+bool br_light_known(void *ctx,const char *name,size_t n,const uint8_t *data,uint64_t bytes){(void)ctx;(void)name;(void)n;(void)data;(void)bytes;return true;}
+unsigned br_light_state(const TDBackupPass *p,const TDBackupWord *w){assert(p==light_at);return w->flags&TD_BK_TIME?TD_RF_NOT_KNOWN:light_state;}
 static unsigned nibble(uint8_t c){assert((c>='0'&&c<='9')||(c>='a'&&c<='f'));return c<='9'?c-'0':c-'a'+10;}
 int tdp_rnlink_send(unsigned business,const uint8_t *p,unsigned n,void *ctx){assert(business==15&&n==571&&!ctx&&!memcmp(p,(uint8_t[]){8,1,16,6,26,0xb4,4},7));uint8_t raw[256];for(unsigned i=0;i<256;i++)raw[i]=(uint8_t)(16*nibble(p[56+2*i])+nibble(p[57+2*i]));assert(td_decode(raw,sizeof raw,&last));emits++;return 0;}
 static int enqueue(unsigned channel,const TIONativeMessage *m){assert(channel==1&&m->id==TD_MESSAGE&&m->bytes==24);enqueues++;return 0;}
@@ -130,14 +136,24 @@ int main(void){
   files[2].size=7967244;send((TDCommand){TDQ_STATUS,42,1,0});assert(last.backup.bytes==536384u+7967244u&&td_backup_verdict(&last,NULL)==TD_BACKUP_COMPLETE&&open_calls==3&&!open_writes&&bk_allocs==bk_frees);
   {unsigned before=statfs_calls;bad_nand=true;send((TDCommand){TDQ_STATUS,48,1,0});assert(statfs_calls==before+1&&!(last.extension_valid&TD_EXT_NAND)&&(last.backup.flags&TD_BK_UNSURE)&&td_backup_verdict(&last,NULL)==TD_BACKUP_CANNOT_TELL);bad_nand=false;}   /* /mnt/nand_data does not answer: an adopt could be owed; asked once per query */
   /* The refresh's state beside the probe's word: every state as it is, "verified" only beside a whole seven-member list, else not known. */
-  {send((TDCommand){TDQ_STATUS,59,1,0});uint32_t word=last.backup.flags;assert(word);for(unsigned st=TD_RF_OLD_STYLE;st<=TD_RF_REFUSED;st++){refresh_state=st;unsigned asked=refresh_calls;send((TDCommand){TDQ_STATUS,60+st,1,0});
-    unsigned want=st==TD_RF_VERIFIED||st==TD_RF_REFUSED?TD_RF_NOT_KNOWN:st;assert(refresh_calls==asked+1&&td_backup_refresh(&last.backup)==want&&(last.backup.flags&~(uint32_t)TD_BK_REFRESH)==word);}
+  {send((TDCommand){TDQ_STATUS,59,1,0});uint32_t word=last.backup.flags;assert(word);for(unsigned st=TD_RF_OLD_STYLE;st<=TD_RF_REFUSED;st++){refresh_state=st==TD_RF_RUNNING||st==TD_RF_STALLED?st:TD_RF_NOT_KNOWN;light_state=st;unsigned asked=refresh_calls,stats=stat_calls;send((TDCommand){TDQ_STATUS,60+st,1,0});
+    unsigned want=st==TD_RF_VERIFIED||st==TD_RF_REFUSED?TD_RF_NOT_KNOWN:st;assert(refresh_calls==asked+1&&td_backup_refresh(&last.backup)==want);
+    if(refresh_state!=TD_RF_NOT_KNOWN)assert(stat_calls==stats&&(last.backup.flags&~(uint32_t)TD_BK_REFRESH)==TD_BK_TIME&&!last.backup.members);   /* the worker's files aren't touched */
+    else assert((last.backup.flags&~(uint32_t)TD_BK_REFRESH)==word);}
    static const char seven[]="[{\"Name\":\"nuttx_audio.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_ap.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_bth.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_apc1.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_ota.bin\",\"BurnMode\":1},{\"Name\":\"smf.json\",\"BurnMode\":2},{\"Name\":\"pil_algo_vad_demo.dll\",\"BurnMode\":2}]";
    static const char *const name[7]={"/mnt/nand_ota/nuttx_audio.bin","/mnt/nand_ota/nuttx_ap.bin","/mnt/nand_ota/nuttx_bth.bin","/mnt/nand_ota/nuttx_apc1.bin","/mnt/nand_ota/nuttx_ota.bin","/mnt/nand_ota/smf.json","/mnt/nand_ota/pil_algo_vad_demo.dll"};
    HostFile keep[3];memcpy(keep,files,sizeof keep);unsigned kept=nfiles;nfiles=0;
    files[nfiles++]=(HostFile){"/mnt/nand_ota/OtaFileInfo.json",sizeof seven-1,(const uint8_t *)seven,sizeof seven-1};for(unsigned i=0;i<7;i++)files[nfiles++]=(HostFile){name[i],4096,erased,4};
-   refresh_state=TD_RF_VERIFIED;send((TDCommand){TDQ_STATUS,70,1,0});assert(last.backup.present==7&&td_backup_refresh(&last.backup)==TD_RF_VERIFIED&&td_backup_verdict(&last,NULL)==TD_BACKUP_COMPLETE);
-   nfiles=kept;memcpy(files,keep,sizeof keep);refresh_state=0;}
+   refresh_state=TD_RF_NOT_KNOWN;light_state=TD_RF_VERIFIED;send((TDCommand){TDQ_STATUS,70,1,0});assert(last.backup.present==7&&td_backup_refresh(&last.backup)==TD_RF_VERIFIED&&td_backup_verdict(&last,NULL)==TD_BACKUP_COMPLETE);
+   /* Over several queries on the kept pass: the scratch stays until it is done, the files are closed between queries. */
+   light_at=&light;stat_ms=200;unsigned allocs0=bk_allocs,n=0,done=0;
+   do{send((TDCommand){TDQ_STATUS,71+n,1,0});n++;unsigned now=last.backup.present;assert(now>done&&!stream.f&&n<8);done=now;
+    assert(td_backup_refresh(&last.backup)==(done<7?TD_RF_NOT_KNOWN:TD_RF_VERIFIED)&&!(last.backup.flags&TD_BK_TIME)==(done==7)&&(bk_scratch!=NULL)==(done<7));
+   }while(done<7);
+   assert(n>1&&bk_allocs==allocs0+1&&bk_allocs==bk_frees);unsigned stats=stat_calls,opens=open_calls;send((TDCommand){TDQ_STATUS,80,1,0});
+   assert(stat_calls==stats+1&&open_calls==opens&&td_backup_refresh(&last.backup)==TD_RF_VERIFIED&&bk_allocs==allocs0+1);
+   light_at=NULL;stat_ms=0;light_state=0;
+   nfiles=kept;memcpy(files,keep,sizeof keep);refresh_state=TD_RF_NOT_KNOWN;}
   files[nfiles++]=(HostFile){"/mnt/nand_data/ota/OtaFileInfo.json",10,NULL,0};files[nfiles++]=(HostFile){"/mnt/nand_data/ota/OtaValidationConfirmed",10,NULL,0};
   send((TDCommand){TDQ_STATUS,43,1,0});assert(td_backup_verdict(&last,&why)==TD_BACKUP_CANNOT_TELL&&why==TD_BKR_ADOPT);
   unsigned stats=stat_calls,asked=refresh_calls;runtime_allowed=false;send((TDCommand){TDQ_STATUS,44,1,0});assert(last.calibration_result==TK_BLOCKED&&!(last.extension_valid&TD_EXT_BACKUP)&&stat_calls==stats&&refresh_calls==asked);runtime_allowed=true;   /* no word while the gate is shut (OTA running) */
