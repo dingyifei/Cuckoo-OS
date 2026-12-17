@@ -7,7 +7,7 @@ import struct
 import sys
 
 HERE = Path(__file__).resolve().parent
-FW = HERE.parents[1]
+FW = HERE.parents[1]/'firmware'
 BASE = 0x10190000
 
 def require(ok, what):
