@@ -77,10 +77,10 @@ void shell_io_note(unsigned op,unsigned cmd,unsigned result,uint32_t us,unsigned
  native_log(1,0,0,0,"[TSH] op=%u cmd=%u res=%u us=%u bytes=%u",op,cmd,result,(unsigned)us,bytes);
 }
 /* ---------------------------------------------------------------- the job, rnlink's control thread */
-static void run(uint8_t code,void *arg){(void)code;const TSHJob *j=arg;shell_job(j?j->state:NULL,j);}
+static void job_entry(uint8_t code,void *arg){(void)code;const TSHJob *j=arg;shell_job(j?j->state:NULL,j);}
 bool shell_io_post(const TSHJob *j){
  TSHJob *copy=stream_memalign(8,sizeof *copy);if(!copy)return false;*copy=*j;
- if(!stock_ctl_post(run,0,copy,(int)sizeof *copy,0))return true;   /* that thread frees the copy after the call */
+ if(!stock_ctl_post(job_entry,0,copy,(int)sizeof *copy,0))return true;   /* that thread frees the copy after the call */
  stream_free(copy);return false;
 }
 /* ---------------------------------------------------------------- reads */

@@ -35,7 +35,7 @@ static unsigned open_session(TSHState **sp,TSHReply *r,uint32_t sequence){
  r->session=id;r->length=8;r->total=8;r->flags=TSH_F_LAST;put32(r->payload,TSH_LEASE_S);put32(r->payload+4,TSH_CAPS);
  return TSH_R_OK;
 }
-static unsigned run(TSHState *s,const TSHRequest *q,uint32_t began){
+static unsigned run_request(TSHState *s,const TSHRequest *q,uint32_t began){
  unsigned g=shell_io_gate();if(g!=TSH_R_OK)return g;
  TSHJob j;memset(&j,0,sizeof j);j.state=s;j.session=q->session;j.sequence=q->sequence;j.arg=q->arg;j.cmd=q->cmd;
  if(tsh_takes_path(q->cmd)){
@@ -63,7 +63,7 @@ bool shell_request(TSHState **sp,const uint8_t *raw){
   s->sequence=q.sequence;s->last_ms=began;
   if(q.op==TSH_OP_CLOSE){end(s);r.flags=TSH_F_LAST;}
   else if(q.op==TSH_OP_PATH){result=tsh_path_piece(&s->path,&q);if(result==TSH_R_OK)r.flags=TSH_F_LAST;}
-  else result=run(s,&q,began);
+  else result=run_request(s,&q,began);
  }
  if(result==POSTED)return true;
  r.result=(uint8_t)result;reply_ui(&r,began);return true;
@@ -219,7 +219,7 @@ static void brstate(TSHState *s,Sink *k,uint32_t refresh){
  puts_(k,"\nreceipt=");r=shell_io_lstat(br_published,&mode,&bytes);
  if(r==-2)puts_(k,"absent");
  else{int fd=r?-1:shell_io_open(br_published);int n=fd<0?-1:fill(fd,b,BR_RECEIPT_BYTES+1);if(fd>=0)shell_io_close(fd);
-  puts_(k,n<0?"unreadable":n==BR_RECEIPT_BYTES&&shell_io_receipt(b,BR_RECEIPT_BYTES)?"fits":"other");puts_(k," bytes=");putu(k,n<0?0:(uint32_t)n);}
+  puts_(k,n<0?"unreadable":n==BR_RECEIPT_BYTES&&shell_io_receipt(b,BR_RECEIPT_BYTES)?"fits":"other");if(n>=0){puts_(k," bytes=");putu(k,(uint32_t)n);}}
  for(unsigned i=0;i<2;i++){
   puts_(k,"\nrecord");putu(k,i);puts_(k,"=");r=shell_io_lstat(br_records[i],&mode,&bytes);
   if(r==-2){puts_(k,"absent");continue;}
@@ -229,7 +229,7 @@ static void brstate(TSHState *s,Sink *k,uint32_t refresh){
   const uint8_t *c=b+BR_RECEIPT_BYTES-4;
   bool valid=n==BR_RECEIPT_BYTES&&b[0]==BR_RECORD+i&&b[1]==2&&b[2]=='R'&&b[3]=='B'&&
              ((uint32_t)c[0]|(uint32_t)c[1]<<8|(uint32_t)c[2]<<16|(uint32_t)c[3]<<24)==tsh_crc(b,BR_RECEIPT_BYTES-4);
-  puts_(k,"bytes=");putu(k,bytes);puts_(k," valid=");putu(k,valid);
+  puts_(k,"present bytes=");putu(k,bytes);puts_(k," valid=");putu(k,valid);
  }
  puts_(k,"\nretained:");
  void *d=shell_io_dir(RS_RETAINED_DIR);
