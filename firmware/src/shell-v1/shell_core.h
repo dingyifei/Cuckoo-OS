@@ -13,7 +13,15 @@
  * - rnlink's control thread runs the job (shell_job): it reads, builds the page, sends the reply and logs, and clears `busy`
  *   as its last step. It owns the work buffers while `busy` is set.
  * The state is one heap block, made at the first OPEN of a start and never freed (rnlink's thread finds it through the
- * lock's anchor); a session that ends only clears its words. */
+ * lock's anchor); a session that ends only clears its words.
+ * A job lost for TSH_BUSY_MS (30 s) frees the buffers for the next one: that is safe only because stock_ctl_post runs its
+ * jobs one at a time on that one thread, so a late job and a new one never overlap (INFERRED, the same assumption the flash
+ * dump's job makes; NOT CHECKED in stock's queue code).
+ *
+ * Races, all reads only: the backup refresh does not yield to a shell job (it yields to the flash copy; hooks.c is frozen),
+ * so a worker, an OTA start or a PIN lock can begin while a posted job runs. The job still finishes and sends its one page
+ * (a brstate page can then be torn: some files read before the worker wrote them, some after); the tick ends the session
+ * within a second, and brstate itself is refused while the worker runs or stalls. */
 #include "shell_codec.h"
 #include "../recovery-v1/backup_refresh.h"   /* BRPackage: the receipt check's out-parameter, kept in the state */
 #define TSH_EARLY_MS 300000u      /* no session in the first five minutes after a start (the dump's TDD_UPTIME_MS) */
