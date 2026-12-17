@@ -11,7 +11,9 @@
  * CLOSE when the page closes or the switch goes off. Answers from other glasses, of another session or to another request are
  * dropped. The output lives in RAM only and goes when the page closes; saveTo: writes one file on the owner's tap.
  *
- * The phone refuses first (refusalForCommand:path:), the glasses again with their own gate. Main thread only, but the functions. */
+ * The phone refuses first (refusalForCommand:path:), the glasses again with their own gate. An update, the flash copy and the
+ * backup refresh hold back every request, CLOSE included, not only a command's first: one that starts mid-command ends it, and a
+ * SESSION retry asks every refusal again before its new OPEN. Main thread only, but the functions. */
 NS_ASSUME_NONNULL_BEGIN
 FOUNDATION_EXPORT NSString *const TIOGlassesShellSuite;        /* org.turboio.addon.shell */
 FOUNDATION_EXPORT NSString *const TIOGlassesShellReadOnlyKey;  /* readOnlyOn */

@@ -52,7 +52,7 @@ static NSString *Reason(unsigned r){
 
 @implementation TIOGlassesShell{
  NSUserDefaults *_defaults;NSString *_peerNow;NSMutableData *_out;
- uint32_t _sequence,_asked,_lease,_offset,_wanted;uint8_t _askedOp;unsigned _piece,_pieces;BOOL _retried,_closeAfter;
+ uint32_t _sequence,_asked,_lease,_offset,_wanted;uint8_t _askedOp;unsigned _piece,_pieces;BOOL _retried,_closeAfter;NSString *_held;
  NSTimeInterval _since,_lastRequest;char _normal[TSH_PATH_MAX+1];
 }
 - (instancetype)initWithDefaults:(NSUserDefaults *)defaults{
@@ -74,9 +74,19 @@ static NSString *Reason(unsigned r){
 - (NSData *)output{return _out?[_out copy]:nil;}
 - (void)tell{if(self.changed)self.changed();}
 - (void)enter:(TIOGlassesShellState)state{_state=state;[self tell];}
-/* The one way a request goes out: to the glasses the command started with, with the next sequence number. */
+/* What holds every request back, CLOSE included: an update under way, the flash copy or installer reading, the backup refresh.
+ * The glasses' own gate refuses these too, but nothing of the shell may even reach them then (review round, BLOCKER 1). */
+- (NSString *)hold{
+ if(self.installing())return @"shell.problem.installing";
+ if(self.copying())return @"shell.problem.copying";
+ int refresh=self.backupRefresh();if(refresh==TD_RF_RUNNING||refresh==TD_RF_STALLED)return @"shell.problem.backupRefresh";
+ return nil;
+}
+/* The one way a request goes out: to the glasses the command started with, with the next sequence number, and only while nothing
+ * holds it back (hold): asked again for every request, so a copy or refresh that starts mid-command stops the next page. */
 - (BOOL)request:(TSHRequest)q{
  if(!_peerNow||![self.peer() isEqual:_peerNow])return NO;
+ if((_held=[self hold]))return NO;
  if(!++_sequence)++_sequence;
  q.sequence=_sequence;if(q.op!=TSH_OP_OPEN)q.session=_session;_asked=q.sequence;_askedOp=q.op;_since=_lastRequest=self.clock();
  uint8_t raw[TSH_RAW],out[TSH_CARRIER];tsq_encode(raw,&q);size_t n=tsq_carrier(out,raw);
@@ -86,13 +96,20 @@ static NSString *Reason(unsigned r){
 - (BOOL)end:(NSString *)problem{
  _state=TIOGlassesShellIdle;_problem=problem;_finished=!problem;[self tell];return NO;
 }
+/* A request that did not go out: held back (hold), or the send failed. */
+- (BOOL)unsent{NSString *why=_held?:@"shell.problem.send";_held=nil;return [self end:why];}
+/* CLOSE is held back like any request (hold): during a copy, a refresh or an update the session is only forgotten here, and the
+ * glasses end it after its lease (600 s); it holds nothing but a path. CLOSE is sent while the app is in the background: it reads
+ * nothing and frees the glasses' session at once. */
 - (void)closeSession{
  if(_session&&!self.running)(void)[self request:(TSHRequest){.op=TSH_OP_CLOSE}];   /* not answered here: the lease ends it anyway */
- _session=0;
+ _session=0;_held=nil;
 }
-- (NSString *)refusal{
+- (NSString *)refusal{return [self refusalWhileRunning:NO];}
+/* Everything that refuses a tap; while running (the SESSION retry) all of it but the request open now. */
+- (NSString *)refusalWhileRunning:(BOOL)running{
  if(!self.readOnlyOn)return @"shell.problem.off";
- if(self.running)return @"shell.problem.running";
+ if(!running&&self.running)return @"shell.problem.running";
  if(!self.peer().length)return @"shell.problem.away";
  if(self.installing())return @"shell.problem.installing";   /* before the caps: during an install they are unknown or of the old firmware */
  if(!self.allowed())return @"shell.problem.notNow";
@@ -129,7 +146,7 @@ static const char *PathText(NSString *path){
 - (BOOL)begin{
  if(_session)return [self opened];
  [self enter:TIOGlassesShellOpening];
- return [self request:(TSHRequest){.op=TSH_OP_OPEN,.arg=TSH_TIER_A}]||[self end:@"shell.problem.send"];
+ return [self request:(TSHRequest){.op=TSH_OP_OPEN,.arg=TSH_TIER_A}]||[self unsent];
 }
 - (BOOL)opened{
  if(!_pieces){[self enter:TIOGlassesShellRunning];return [self ask];}
@@ -137,17 +154,21 @@ static const char *PathText(NSString *path){
 }
 - (BOOL)piece{
  TSHRequest q={.op=TSH_OP_PATH,.part=(uint8_t)(_piece<<4|_pieces)};tsh_path_split(_normal,_piece,q.data);
- return [self request:q]||[self end:@"shell.problem.send"];
+ return [self request:q]||[self unsent];
 }
 /* The next page: by its offset, but log by the bytes still wanted from the end of the ring (tsh_log_window) and peek32 by its one address. */
 - (BOOL)ask{
  uint32_t arg=_command==TSH_CMD_LOG?_wanted:_command==TSH_CMD_PEEK32?TSH_PEEK_CHIP_ID:_offset;
- return [self request:(TSHRequest){.op=TSH_OP_RUN,.cmd=(uint8_t)_command,.arg=arg}]||[self end:@"shell.problem.send"];
+ return [self request:(TSHRequest){.op=TSH_OP_RUN,.cmd=(uint8_t)_command,.arg=arg}]||[self unsent];
 }
 - (void)refused:(unsigned)result{
  _result=result;
  if(result==TSH_R_SESSION||result==TSH_R_SEQUENCE){   /* the glasses ended the session (lease, a gate, a restart): once more with a new one */
-  _session=0;if(!_retried){_retried=YES;_result=0;_offset=0;_out=[NSMutableData new];[self begin];return;}
+  _session=0;
+  if(!_retried){   /* every refusal of a tap is asked again first, but the one of the command running now */
+   NSString *no=[self refusalWhileRunning:YES];if(no){[self end:no];return;}
+   _retried=YES;_result=0;_offset=0;_out=[NSMutableData new];[self begin];return;
+  }
  }
  if(result!=TSH_R_BUSY&&result!=TSH_R_PATH&&result!=TSH_R_NOTFOUND&&result!=TSH_R_NOTFILE&&result!=TSH_R_ADDR&&result!=TSH_R_IO)_session=0;   /* a gate or a malformed request: open a new one next time */
  [self end:Reason(result)];
@@ -197,7 +218,7 @@ static const char *PathText(NSString *path){
 - (void)tick{
  if(!self.running)return;
  if(![self.peer() isEqual:_peerNow]){[self linkDown];return;}
- NSString *no=!self.readOnlyOn?@"shell.problem.off":self.installing()?@"shell.problem.installing":self.allowed()?nil:@"shell.problem.notNow";
+ NSString *no=!self.readOnlyOn?@"shell.problem.off":[self hold]?:(self.allowed()?nil:@"shell.problem.notNow");
  if(no){[self letGo];[self end:no];return;}
  if(self.clock()-_since>=ReplySeconds){_session=0;[self end:@"shell.problem.noAnswer"];}   /* nothing to wait for: the lease ends it */
 }

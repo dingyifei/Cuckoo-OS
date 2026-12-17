@@ -32,9 +32,10 @@ TIOProtocolLink TIOProtocolLinkState(void){return Link;}
 NSString *TIOProtocolDevice(void){return Device;}
 BOOL TIOProtocolSendBusiness(TIOFeature feature,NSInteger business,NSData *payload){[Names addObject:@(feature)];CHECK(business==15);[Sent addObject:payload];return YES;}
 NSDictionary *TIOOTAFlashStatus(void){return Stage;}
-BOOL TIOFlashDumpRunning(void){return NO;}
+static BOOL Copying;static int Refresh=-1;
+BOOL TIOFlashDumpRunning(void){return Copying;}
 uint32_t TDGlassesCaps(void){return Caps;}
-int TDGlassesBackupRefresh(void){return -1;}
+int TDGlassesBackupRefresh(void){return Refresh;}
 BOOL TDGlassesCapsRefresh(void){CapsAsked++;return YES;}
 static NSString *Asked;static void (^Yes)(void);
 void TIOConfirm(UIViewController *from,NSString *title,NSString *message,NSString *action,BOOL destructive,void(^confirmed)(void)){(void)from;(void)message;(void)action;(void)destructive;Asked=title;Yes=[confirmed copy];}
@@ -116,6 +117,12 @@ int main(void){@autoreleasepool{
  NSData *request=Sent[1];NSUInteger before=Sent.count;
  for(NSDictionary *stage in @[@{@"stage":@1},@{@"stage":@2},@{@"stage":@3},@{}]){Stage=stage;CHECK(!TIOGlassesShellSend(request)&&Sent.count==before);}
  Stage=@{@"stage":@1};Draw();CHECK([Shown(@"cmd-uptime") containsString:TIOText(@"shell.problem.installing")]&&!Cell(Find(@"cmd-uptime")).userInteractionEnabled);Tap(@"cmd-uptime");CHECK(Sent.count==before);Stage=@{@"stage":@0};Draw();
+ // Nor while a flash copy runs or the backup refresh runs or is stuck, whatever the request, a CLOSE too (review round, BLOCKER 1).
+ uint8_t raw[TSH_RAW],carrier[TSH_CARRIER];tsq_encode(raw,&(TSHRequest){.op=TSH_OP_CLOSE,.session=77,.sequence=1});tsq_carrier(carrier,raw);NSData *close=[NSData dataWithBytes:carrier length:TSH_CARRIER];
+ Copying=YES;CHECK(!TIOGlassesShellSend(request)&&!TIOGlassesShellSend(close)&&Sent.count==before);Copying=NO;
+ for(int i=0;i<2;i++){Refresh=i?TD_RF_STALLED:TD_RF_RUNNING;CHECK(!TIOGlassesShellSend(request)&&!TIOGlassesShellSend(close)&&Sent.count==before);}
+ for(int state=TD_RF_OLD_STYLE;state<=TD_RF_NOT_KNOWN;state++)if(state!=TD_RF_RUNNING&&state!=TD_RF_STALLED){Refresh=state;CHECK(TIOGlassesShellSend(close)&&Sent.count==before+1);[Sent removeLastObject];[Names removeLastObject];}
+ Refresh=-1;
  CHECK(!TIOGlassesShellSend([request subdataWithRange:NSMakeRange(0,73)])&&!TIOGlassesShellSend([@"TDQ:" dataUsingEncoding:NSUTF8StringEncoding])&&Sent.count==before);
  CHECK(TIOGlassesShellSend(request)&&Sent.count==before+1);[Sent removeLastObject];[Names removeLastObject];
  CHECK(!TIOGlassesShellConsume(@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":Device,@"payload":request}}));   // a request is no reply

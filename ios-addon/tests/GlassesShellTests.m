@@ -6,7 +6,8 @@
 // session, the path in pieces, RUN page by page to the last page or the cap; sequence numbers only rise; 10 s per answer; answers
 // of other glasses, other sessions or other requests change nothing; SESSION opens once more; a gate refusal ends the session;
 // CLOSE on close, on the switch going off, and after the answer that was open; log by bytes from the end; peek32's one address;
-// the saved file's modes; the output as text or hex.
+// the saved file's modes; the output as text or hex; a flash copy or backup refresh that starts mid-command, or before a SESSION
+// retry, stops every further request, CLOSE included (review round; run one case alone with its name as the argument).
 #undef NDEBUG
 #import "../GlassesShell.h"
 #include "../diagnostics.h"
@@ -196,6 +197,44 @@ static void Closing(void){
  // A session idle for its lease is not used again.
  CHECK(Run(TSH_CMD_VERSION,nil,0));uint32_t opens=Opens;Now+=TSH_LEASE_S;CHECK(Run(TSH_CMD_VERSION,nil,0)&&Opens==opens+1);
 }
+// What may change while a command is out (review round, BLOCKER 1 and FIX 2). Each starts with an idle shell, the switch on, no session.
+static void Fresh(void){[Shell close];Pump();Copying=NO;Refresh=-1;Installing=NO;Front=YES;Peer=@"glasses-1";Mute=NO;Gate=TSH_R_OK;SessionRefusals=0;ServeLast=1;Shell.readOnlyOn=YES;
+ if(!Files[@"/tmp/big"]){NSMutableData *big=[NSMutableData dataWithLength:70000];memset(big.mutableBytes,'q',big.length);Files[@"/tmp/big"]=big;}}
+// The glasses answer only the next n requests waiting.
+static void Step(unsigned n){while(n--&&Pending.count){NSData *c=Pending.firstObject;[Pending removeObjectAtIndex:0];CHECK([Shell consume:Serve(c)]);}}
+// P1: a flash copy starts while a long cat pages: nothing more goes out, not even CLOSE, and the command ends with why.
+static void CopyMidCommand(void){
+ Fresh();
+ CHECK([Shell run:TSH_CMD_CAT path:@"/tmp/big" arg:0]);Step(4);CHECK(Shell.running&&Shell.state==TIOGlassesShellRunning);   // OPEN, PATH, RUN 0 and 256 answered: RUN 512 is out
+ Copying=YES;NSUInteger from=Out.count;Pump();
+ CHECK(Out.count==from&&!Shell.running&&[Shell.problem isEqual:@"shell.problem.copying"]&&!Shell.finished);
+ [Shell close];Pump();CHECK(Out.count==from);   // no CLOSE while the copy runs: the lease ends the session
+ // The same through the clock: a request open when the copy starts ends at the next tick, and its late answer sends nothing.
+ Fresh();Copying=NO;Mute=YES;CHECK([Shell run:TSH_CMD_UPTIME path:nil arg:0]);NSData *open=Pending.firstObject;[Pending removeAllObjects];Mute=NO;
+ Copying=YES;from=Out.count;[Shell tick];CHECK(!Shell.running&&[Shell.problem isEqual:@"shell.problem.copying"]);
+ CHECK([Shell consume:Serve(open)]);Pump();CHECK(Out.count==from);Copying=NO;
+}
+// P2: the backup refresh turns RUNNING, then STALLED, while a cat pages: the same.
+static void RefreshMidCommand(void){
+ for(int i=0;i<2;i++){int state=i?TD_RF_STALLED:TD_RF_RUNNING;
+  Fresh();CHECK([Shell run:TSH_CMD_CAT path:@"/tmp/big" arg:0]);Step(4);CHECK(Shell.running);
+  Refresh=state;NSUInteger from=Out.count;Pump();
+  CHECK(Out.count==from&&!Shell.running&&[Shell.problem isEqual:@"shell.problem.backupRefresh"]);
+  Fresh();Refresh=-1;Mute=YES;CHECK([Shell run:TSH_CMD_UPTIME path:nil arg:0]);[Pending removeAllObjects];Mute=NO;
+  Refresh=state;[Shell tick];CHECK(!Shell.running&&[Shell.problem isEqual:@"shell.problem.backupRefresh"]);Refresh=-1;
+ }
+}
+// P3: the glasses forget the session while a flash copy has started: no new OPEN; and the retry asks every refusal, not only the copy.
+static void RetryWhileCopying(void){
+ Fresh();SessionRefusals=1;CHECK([Shell run:TSH_CMD_VERSION path:nil arg:0]);Step(1);   // OPEN answered: RUN is out and will be refused SESSION
+ Copying=YES;NSUInteger from=Out.count,opens=Opens;Pump();
+ CHECK(Out.count==from&&Opens==opens&&!Shell.running&&[Shell.problem isEqual:@"shell.problem.copying"]);Copying=NO;
+ Fresh();SessionRefusals=1;CHECK([Shell run:TSH_CMD_VERSION path:nil arg:0]);Step(1);
+ Front=NO;from=Out.count;Pump();CHECK(Out.count==from&&[Shell.problem isEqual:@"shell.problem.notNow"]);Front=YES;
+ Fresh();SessionRefusals=1;CHECK([Shell run:TSH_CMD_VERSION path:nil arg:0]);Step(1);
+ Caps=TD_CAPS_SENT&~TD_CAP_SHELL_A;from=Out.count;Pump();CHECK(Out.count==from&&[Shell.problem isEqual:@"shell.problem.caps"]);Caps=TD_CAPS_SENT;
+ Fresh();SessionRefusals=1;opens=Opens;CHECK(Run(TSH_CMD_VERSION,nil,0)&&Shell.finished&&Opens==opens+2);   // nothing in the way: the retry still runs
+}
 static void Saving(NSURL *box){
  NSURL *folder=[box URLByAppendingPathComponent:@"GlassesShell"];[Shell close];CHECK(![Shell saveTo:folder]);   // nothing to save
  CHECK(Run(TSH_CMD_VERSION,nil,0));NSURL *u=[Shell saveTo:folder];CHECK(u&&[[NSData dataWithContentsOfURL:u] isEqual:Shell.output]&&[u.lastPathComponent isEqual:@"last-output"]);
@@ -216,11 +255,16 @@ static void Shown(void){
  q.cmd=99;tsq_encode(raw,&q);tsq_carrier(c,raw);CHECK(!TIOGlassesShellIsRequest([NSData dataWithBytes:c length:74]));
  CHECK(!TIOGlassesShellIsRequest((NSData *)@"TSQ:")&&TIOGlassesShellIsReply(Event(Peer,(TSHReply){.sequence=1,.op=TSH_OP_RUN})));
 }
-int main(void){@autoreleasepool{
+int main(int argc,char **argv){@autoreleasepool{
  Suite=[@"org.turboio.addon.shell.test-" stringByAppendingString:NSUUID.UUID.UUIDString];Out=[NSMutableArray new];Pending=[NSMutableArray new];Files=[NSMutableDictionary new];Args=[NSMutableArray new];
  NSURL *box=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:Suite]];
  Shell=Make();
- Switch();Refusals();Commands();Answers();Closing();Saving(box);Shown();
+ // Named cases alone (argv), after the switch: the review round's runs before and after its fixes.
+ struct {const char *name;void (*run)(void);} cases[]={{"copy",CopyMidCommand},{"refresh",RefreshMidCommand},{"retry",RetryWhileCopying}};
+ if(argc>1){Switch();for(int a=1;a<argc;a++)for(unsigned i=0;i<sizeof cases/sizeof cases[0];i++)if(!strcmp(argv[a],cases[i].name)){cases[i].run();printf("case %s: PASS\n",argv[a]);}return 0;}
+ Switch();Refusals();Commands();Answers();Closing();
+ for(unsigned i=0;i<sizeof cases/sizeof cases[0];i++)cases[i].run();
+ Fresh();Saving(box);Shown();
  for(NSUInteger i=1;i<Out.count;i++)CHECK(Sent(i).sequence>Sent(i-1).sequence);   // across sessions too
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:Suite];[NSFileManager.defaultManager removeItemAtURL:box error:nil];
  printf("GlassesShellTests: PASS (%u checks, %lu requests)\n",Checks,(unsigned long)Out.count);
