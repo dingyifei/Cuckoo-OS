@@ -122,12 +122,24 @@ One new command family, `TLK:` (phone to glasses, record magic `TLK1`) and `TKA:
 | DISABLE | Turns the lock off |
 | ACK_FAILURES | Clears the "wrong tries since last unlock" count |
 | MOTION_ON | Switches the motion hook on until the next reboot (§7). QUERY reports whether it is on. |
+| DIAG | From TMG27. Reads the head-motion check (below) and changes nothing |
 
 There is no keyed hash and no answer field. The protection is what the other commands already have: bonded, connected, a fresh token.
 
 The `TLK:` gate is: no OTA running, bonded, connected. It does not depend on fold state or on which app is on top. While locked, `TGR` input injection, the knob lease and all other settings commands are refused; `TLK:` is the only family that answers.
 
 The record layouts are in `firmware/src/lock-v1/lock_codec.h` (op numbers, result codes, reply flags). `TLK:` is a new family, so it needs no peer byte in the menu-layout family. A refused or mismatched token is spent, as in the menu-layout family. MOTION_ON answers "refused" until the firmware carries the motion hook (reply flag "motion supported").
+
+**DIAG** (op 9) answers one question: when worn glasses lock, was "motion on" refused, or did no motion reports arrive? The command carries no token and no arguments. It makes, uses up and clears no token, writes no record and touches neither the lock nor its timers, so it can go out between a QUERY and its MOTION_ON. The `TLK:` gate applies. Its reply is the usual 32-byte record with token 0 and these values in bytes 20 to 27; every other reply keeps its bytes:
+
+| Byte | Value |
+|---|---|
+| 20 | The last MOTION_ON since boot: 0 none arrived, else its result code + 1, also when the gate or the token refused it |
+| 21 | 1 once the glasses have locked by themselves since boot (idle or fold), else 0. The phone's LOCK_NOW and a locked boot don't count |
+| 22 to 23 | Seconds from the last motion report to the last such lock, at most 0xfffe. 0xffff: no such lock, or (byte 21 is 1) no report before it |
+| 24 to 27 | Seconds since the last motion report; 0xffffffff: none since boot |
+
+The values count only with result OK. "Unavailable" means that the glasses can't say: the lock has no tick, or its state was made a minute or more after the start and may not be the first. While the boot is Pending (§7) there is no answer. Firmware before TMG27 drops op 9 without an answer, so the phone takes silence for "not supported".
 
 A new capability bit (`TD_CAP_PIN_LOCK`, bit 11) tells the phone the firmware has the lock; both copies of the diagnostics codec change together.
 
@@ -211,6 +223,8 @@ Still to be shown in the emulator: carousel freeze with no backlog at unlock, ke
 - A reboot always returns the hook to off.
 
 *The rule.* The glasses lock once the last motion message and the last knob or key input are both older than the idle time. Once that has happened they are locked, even if they are then picked up. Motion never delays the fold lock. A display wake caused by a notification, a call or the phone does not count as use.
+
+*Checking it.* DIAG (§5) reports the last MOTION_ON, the last motion report and the gap before the last automatic lock. The tick stamps a report, not the receive path, so a time can be up to 250 ms late. Where the tick doesn't run (not established for the dark screen), a report that came meanwhile is stamped at the next tick: the last report then looks too recent, and the gap before a lock taken at that tick looks too long, because it counts from the last report the tick had handled. A report that itself sets off an overdue idle lock is not counted in that lock's gap. Ages take the longer of the millisecond tick and the PMU clock, since only the PMU clock is expected to count through sleep. While the PMU clock isn't valid, sleep may be missing from an age, and a forward correction of that clock adds to it.
 
 *While the hook is off* (switch off, or no phone has connected since boot) there is no motion signal, and only knob and key input count as use. The glasses then lock after the idle time even if worn. The phone page says so in its (i), and under When idle on glasses without head motion.
 

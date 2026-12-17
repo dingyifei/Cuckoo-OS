@@ -92,7 +92,7 @@ typedef struct {
  int32_t wheel_acc;uint32_t wheel_ms;
  bool was_folded;
  volatile uint32_t motion_rx;   /* "motion seen" messages counted by lock_motion_rx (RPMsg receive path, the only writer) */
- uint32_t motion_seen;          /* motion_rx at the last tick */
+ uint32_t motion_seen;          /* motion_rx at the last tick; the times DIAG reports are in svc.log */
  bool pending;      /* storage not mounted yet: the record is unknown, so dark and gated with no input (§7 boot) */
  uint32_t load_ms;  /* stream_tick of the last mount check */
  uint8_t tr_state;  /* the last state sync saw (trace builds) */
@@ -326,11 +326,13 @@ static void muse_end(void){
  * thread stock runs them on. They come last: the state, the gates and the dark panel (or, after a press, the PIN screen's
  * cover) are already in place, and the gates already refuse a new round or turn. With no round open stock's call only closes
  * what is closed; with no turn running Muse is left alone. */
-static void sync(LockCtl *c,uint32_t now_ms){
+static void sync_by(LockCtl *c,uint32_t now_ms,bool self){   /* self: a lock taken here is the glasses' own (idle or fold), for DIAG */
  bool was=c->locked;
  sync_state(c,now_ms);
+ if(c->locked&&!was&&self)tlk_log_lock(&c->svc.log,now_ms,now_s());
  if(c->locked&&!was){TR("[TurboLock] recall end");stock_recall_exit(stock_recall_controller(),1,0);muse_end();}
 }
+static void sync(LockCtl *c,uint32_t now_ms){sync_by(c,now_ms,true);}
 static void tick(void *);
 static LockCtl *any(void){LockCtl *c=lock_anchor_any();return c&&c->magic==LOCK_MAGIC?c:NULL;}
 /* The charge hold's state for battery-v1 (UI thread and the gauge work queue): NULL before the lock exists or while its
@@ -400,7 +402,7 @@ static bool store_mounted(void){uint32_t w[16]={0};return !tap_fs_statfs(NAND_DA
  * unlocked brings back the panel the Pending dark turned off; the wake word is left to stock (Pending turned it off,
  * stock turns it on at its next return to running), so a user who keeps it off does not get it switched on. */
 static void adopt(LockCtl *c,const TLKService *n,bool mounted,bool folded){
- c->pending=false;c->svc=*n;c->svc.motion_supported=LOCK_MOTION;c->svc.motion_start=LOCK_MOTION?motion_start:NULL;
+ const TLKMotionLog log=c->svc.log;c->pending=false;c->svc=*n;c->svc.log=log;c->svc.motion_supported=LOCK_MOTION;c->svc.motion_start=LOCK_MOTION?motion_start:NULL;
  if(folded)tlk_fold(&c->svc.lock,now_s());
  native_log(1,0,0,0,"[TurboLock] settle mounted=%u load=%u state=%u ms=%u",mounted,load_kind(&c->svc),c->svc.lock.state,stream_tick());
  if(!tlk_locked(&c->svc.lock)){c->kws_off=false;if(!folded){c->dark=0;cover_drop(c);nav_screen_on(true);}}
@@ -425,16 +427,17 @@ static void tick(void *timer){
  TLK *t=&c->svc.lock;uint32_t ms=stream_tick(),s=now_s();
  bool folded=fold_edge(c,s);
  t->screen_on=focus_screen_on();
+ const uint32_t seen=c->motion_rx;const bool moved=seen!=c->motion_seen;c->motion_seen=seen;
  if(c->pending){   /* storage not mounted at boot: check once a second; the first mounted read settles the boot */
   if(ms>=PENDING_UNTIL_MS)pending_check(c,folded,true);
   else if((uint32_t)(ms-c->load_ms)>=PENDING_EVERY_MS){c->load_ms=ms;pending_check(c,folded,false);}
-  if(c->pending){sync(c,ms);return;}
+  if(c->pending){sync(c,ms);if(moved)tlk_log_motion(&c->svc.log,ms,s);return;}
  }
  if(c->lock_request){c->lock_request=0;if(!tlk_locked(t)&&t->state!=TLK_OFF)(void)tlk_phone_lock(t);}
- uint32_t seen=c->motion_rx;
- if(seen!=c->motion_seen){c->motion_seen=seen;TR("[TurboLock] motion seen=%u on=%u state=%u",seen,c->svc.motion_on,t->state);if(c->svc.motion_on)tlk_motion(t,s);}
+ if(moved){TR("[TurboLock] motion seen=%u on=%u state=%u",seen,c->svc.motion_on,t->state);if(c->svc.motion_on)tlk_motion(t,s);}
  tlk_tick(t,s,ms);
  sync(c,ms);persist(c);
+ if(moved)tlk_log_motion(&c->svc.log,ms,s);   /* after sync: a lock that this very report set off keeps the gap before it */
  dump_native_tick(c->dump);   /* the flash dump: returns at once unless a session is open */
  media_tick(c->media,anchored);   /* TMG24 music: guard-gated install, timeout, uplink (media_native.c) */
 }
@@ -457,11 +460,12 @@ static LockCtl *lock_boot(void){
  native_log(1,0,0,0,"[TurboLock] boot mounted=%u load=%u state=%u ms=%u",mounted,load_kind(&c->svc),c->svc.lock.state,c->load_ms);
  c->timer=stream_timer_create(tick,LOCK_TICK_MS,c);
  /* Without a tick the lock cannot run its screens; a locked boot still goes dark and the phone can unlock. */
+ c->svc.log.unsure=!c->timer||c->load_ms>=PENDING_UNTIL_MS;   /* no tick to time reports, or a state made this late may be the second: DIAG says unavailable */
  c->was_folded=folded_now();if(c->was_folded&&!c->pending)tlk_fold(&c->svc.lock,now_s());
  bool anchored=lock_anchor_install(c);TR("[TurboLock] boot anchor=%u timer=%p tid=%d",anchored,c->timer,td_gettid());
  if(!anchored&&!c->timer){if(c->media)stream_free(c->media);c->magic=0;stream_free(c);return NULL;}   /* not findable again: retry next poll. The media block
   * goes too: no tick ran, so no AMS hook holds it and nothing else can reach it (its 'never freed' is for a published block). */
- sync(c,stream_tick());
+ sync_by(c,stream_tick(),false);
  return c;
 }
 static LockCtl *ui_or_boot(void){LockCtl *c=ui();return c?c:lock_boot();}
@@ -692,13 +696,14 @@ bool lock_native_message(const uint8_t *data,unsigned bytes){
  uint8_t raw[32];if(!tlk_uncarrier(data,bytes,raw,false))return false;
  TLKCommand q;if(!tlk_decode(raw,sizeof raw,&q))return true;
  LockCtl *c=ui_or_boot();if(!c||c->magic!=LOCK_MAGIC)return true;
- if(c->pending){pending_check(c,folded_now(),false);if(c->pending)return true;}   /* no record yet: no answer, the phone asks again */
- stored_refresh(c);
+ const bool diag=q.op==TLK_OP_DIAG;   /* only reads: none of the steps below that can change the lock, the record or the screen */
+ if(c->pending){if(!diag)pending_check(c,folded_now(),false);if(c->pending)return true;}   /* no record yet: no answer, the phone asks again */
+ if(!diag)stored_refresh(c);
  uint8_t salt[TLK_SALT_LEN];uint32_t a=tap_random(),b=tap_random();memcpy(salt,&a,4);memcpy(salt+4,&b,4);
  uint32_t ms=stream_tick();TLKReply r;
- c->svc.lock.screen_on=focus_screen_on();
+ if(!diag)c->svc.lock.screen_on=focus_screen_on();
  (void)tlk_service_command(&c->svc,&q,&r,ms,now_s(),q.op==TLK_OP_QUERY?tap_random():0,salt,tlk_allowed(),&tlr_io);
- sync(c,ms);
+ if(!diag)sync_by(c,ms,q.op!=TLK_OP_LOCK_NOW);
  uint8_t out[74];tlk_reply_encode(raw,&r);tlk_carrier(out,raw,true);(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,sizeof out,NULL);
  return true;
 }

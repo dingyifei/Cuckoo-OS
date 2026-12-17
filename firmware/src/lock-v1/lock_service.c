@@ -20,15 +20,36 @@ static unsigned apply(TLKService *s,const TLKCommand *q,uint32_t now_s,uint32_t 
  default:return TLK_R_INVALID;
  }
 }
+void tlk_log_motion(TLKMotionLog *g,uint32_t now_ms,uint32_t now_s){g->seen=true;g->ms=now_ms;g->s=now_s;}
+static uint32_t motion_age(const TLKMotionLog *g,uint32_t now_ms,uint32_t now_s){
+ if(!g->seen)return TLK_DIAG_NONE;
+ uint32_t tick=(now_ms-g->ms)/1000u,pmu=g->s&&now_s>g->s?now_s-g->s:0;return tick>pmu?tick:pmu;
+}
+void tlk_log_lock(TLKMotionLog *g,uint32_t now_ms,uint32_t now_s){
+ uint32_t a=motion_age(g,now_ms,now_s);g->locked=true;g->lock_age=(uint16_t)(a==TLK_DIAG_NONE?TLK_DIAG_NO_LOCK_AGE:a<0xfffeu?a:0xfffeu);
+}
+static uint8_t flags(const TLKService *s){
+ const TLK *t=&s->lock;
+ return (uint8_t)((t->rec.enabled?TLK_F_ENABLED:0)|(tlk_locked(t)?TLK_F_LOCKED:0)|(t->damaged?TLK_F_DAMAGED:0)|(s->motion_on?TLK_F_MOTION:0)|(s->motion_supported?TLK_F_MOTION_SUPPORTED:0));
+}
+/* DIAG reads and changes nothing: no token, no delay restart, no record write. */
+static unsigned diag(const TLKService *s,const TLKCommand *q,TLKReply *out,uint32_t now_ms,uint32_t now_s,bool allowed){
+ const TLKMotionLog *g=&s->log;
+ TLKDiag d={.age=motion_age(g,now_ms,now_s),.lock_age=g->locked?g->lock_age:TLK_DIAG_NO_LOCK_AGE,.motion=g->motion,.locked=g->locked};
+ *out=(TLKReply){.request=q->request,.client=q->client,.op=q->op,.result=!allowed?TLK_R_BLOCKED:g->unsure?TLK_R_UNAVAILABLE:TLK_R_OK,.flags=flags(s)};
+ tlk_diag_put(out,&d);return out->result;
+}
 unsigned tlk_service_command(TLKService *s,const TLKCommand *q,TLKReply *out,uint32_t now_ms,uint32_t now_s,uint32_t nonce,const uint8_t salt[TLK_SALT_LEN],bool allowed,const TLRIO *io){
+ if(q->op==TLK_OP_DIAG)return diag(s,q,out,now_ms,now_s,allowed);
  unsigned r;
  if(!allowed){s->session.token=0;r=TLK_R_BLOCKED;}
  else if((r=tlk_session(&s->session,q,now_ms,nonce))==TLK_R_OK){r=apply(s,q,now_s,now_ms,salt);if(!tlk_service_persist(s,io)&&r==TLK_R_OK)r=TLK_R_STORAGE;}
+ if(q->op==TLK_OP_MOTION_ON)s->log.motion=(uint8_t)(r+1);   // every one, also refused by the gate or the session
  TLK *t=&s->lock;uint32_t left=tlk_delay_left(t,now_s);
  if(t->dirty)tlk_service_persist(s,io);   // a delay restarted by the read above
  *out=(TLKReply){.request=q->request,.client=q->client,.op=q->op,.result=(uint8_t)r,.delay_left=left,
   .token=q->op==TLK_OP_QUERY&&r==TLK_R_OK?s->session.token:0,
-  .flags=(uint8_t)((t->rec.enabled?TLK_F_ENABLED:0)|(tlk_locked(t)?TLK_F_LOCKED:0)|(t->damaged?TLK_F_DAMAGED:0)|(s->motion_on?TLK_F_MOTION:0)|(s->motion_supported?TLK_F_MOTION_SUPPORTED:0)),
+  .flags=flags(s),
   .fold_min=t->rec.fold_min,.idle_min=t->rec.idle_min,.wrong=t->rec.wrong,.unacked=t->rec.unacked};
  return r;
 }

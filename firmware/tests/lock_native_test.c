@@ -236,9 +236,43 @@ static TLKReply phone(uint8_t op,uint32_t token,const TLKCommand *extra){
 static TLKReply op(uint8_t o,const TLKCommand *extra){TLKReply r=phone(TLK_OP_QUERY,0,NULL);assert(r.result==TLK_R_OK&&r.token);return phone(o,r.token,extra);}
 /* Phone unlock: while locked and unfolded the glasses show "Unlocked" for 2 s (panel on), then the state underneath. */
 static TLKReply unlock(void){TLKReply r=op(TLK_OP_UNLOCK,NULL);LockCtl *c=lock_anchor_any();if(c&&c->svc.lock.state==TLK_UNLOCKED_MSG){ms+=TLK_UNLOCKED_SHOW_MS;tick(timer_obj);}return r;}
+static TLKDiag diag_check(unsigned want){TLKReply r=phone(TLK_OP_DIAG,0,NULL);TLKDiag d={0};assert(r.result==want&&tlk_diag_get(&r,&d)==(want==TLK_R_OK));return d;}
+static void diag_pass(unsigned s){pmu+=s;ms+=s*1000;}
 static void enter_pin(const uint8_t pin[4]){
  ms+=TLK_ENTRY_GRACE_MS;   /* the PIN screen was lit by the last sync; input counts after the grace */
  for(unsigned i=0;i<4;i++){for(unsigned k=0;k<pin[i];k++)assert(wheel(-400,1)==0);assert(key(TIO_STOCK_KEY_CONFIRM)==0);}
+}
+
+/* DIAG: which locks count as the glasses' own, and the gap before them. */
+static void test_diag(void){
+ TLKCommand pin={.pin={2,0,0,5}};TLKDiag d;
+ reset_world(false);LockCtl *c=boot();d=diag_check(TLK_R_OK);assert(!d.motion&&!d.locked&&d.age==TLK_DIAG_NONE&&d.lock_age==TLK_DIAG_NO_LOCK_AGE);
+ (void)op(TLK_OP_SET_PIN,&pin);(void)op(TLK_OP_MOTION_ON,NULL);c->svc.motion_on=true;
+ /* The phone's lock is not the glasses' own. */
+ (void)op(TLK_OP_LOCK_NOW,NULL);assert(c->locked&&!diag_check(TLK_R_OK).locked);(void)unlock();
+ /* The idle rule at a wake (the screen gate asks, the tick locks) with no report at all, then after one 400 s ago. */
+ screen=false;do_tick();diag_pass(400);assert(lock_refuse_screen(1,2));do_tick();assert(c->locked);d=diag_check(TLK_R_OK);assert(d.locked&&d.lock_age==TLK_DIAG_NO_LOCK_AGE&&d.age==TLK_DIAG_NONE);
+ (void)unlock();lock_motion_rx();do_tick();screen=false;do_tick();diag_pass(400);assert(lock_refuse_screen(1,2));do_tick();assert(c->locked);diag_pass(7);d=diag_check(TLK_R_OK);assert(d.lock_age==400&&d.age==407);
+ /* A report that itself sets off the idle lock keeps the gap before it; the report is then the last one. */
+ (void)unlock();lock_motion_rx();do_tick();screen=false;c->svc.motion_on=true;do_tick();diag_pass(350);lock_motion_rx();do_tick();assert(c->locked);d=diag_check(TLK_R_OK);assert(d.lock_age==350&&d.age==0);
+ /* The fold rule; the phone's lock afterwards leaves the value. */
+ (void)unlock();folded=true;do_tick();diag_pass(500);folded=false;do_tick();assert(c->locked);unsigned at=diag_check(TLK_R_OK).lock_age;assert(at>=500&&at<510);
+ (void)unlock();(void)op(TLK_OP_LOCK_NOW,NULL);assert(diag_check(TLK_R_OK).lock_age==at);
+ /* A DIAG changes nothing the lock keeps, writes nothing and touches neither the screen nor a due lock. */
+ (void)unlock();lock_motion_rx();do_tick();screen=false;do_tick();diag_pass(400);{LockCtl was;memcpy(&was,c,sizeof was);int w=writes,on=screen_on_calls,off=force_off_calls;(void)diag_check(TLK_R_OK);
+  assert(!memcmp(&was,c,sizeof was)&&w==writes&&on==screen_on_calls&&off==force_off_calls&&!c->locked);}
+ /* Nor does it close a lock screen that something covers: that is for the next tick. */
+ screen=true;(void)op(TLK_OP_LOCK_NOW,NULL);ms+=100;(void)key(TIO_STOCK_KEY_CONFIRM);assert(c->svc.lock.state==TLK_ENTRY);kid_add(foreign_obj);(void)diag_check(TLK_R_OK);
+ assert(c->svc.lock.state==TLK_ENTRY&&!c->dark);do_tick();assert(c->svc.lock.state==TLK_DARK);kid_remove(foreign_obj);
+ /* Reports keep their time when a Pending boot settles; a DIAG does not settle it and gets no answer. */
+ reset_world(false);mounted=false;c=boot();assert(c->pending);ms+=250;pmu+=1;lock_motion_rx();do_tick();assert(c->svc.log.seen);
+ mounted=true;{TLKCommand q={.op=TLK_OP_DIAG,.request=1,.client=1};uint8_t raw[32],wire[74];tlk_encode(raw,&q);tlk_carrier(wire,raw,false);int n=replies;assert(lock_native_message(wire,74)&&replies==n&&c->pending);}
+ diag_pass(5);do_tick();assert(!c->pending&&diag_check(TLK_R_OK).age==5);
+ /* A locked boot is no lock of its own. No tick, or a state made late in the boot: unavailable. */
+ reset_world(false);(void)boot();(void)op(TLK_OP_SET_PIN,&pin);reset_world(true);c=boot();assert(c->locked&&!diag_check(TLK_R_OK).locked);
+ reset_world(false);timer_fail=true;(void)boot();(void)diag_check(TLK_R_UNAVAILABLE);timer_fail=false;
+ reset_world(false);ms=PENDING_UNTIL_MS;(void)boot();(void)diag_check(TLK_R_UNAVAILABLE);
+ reset_world(false);
 }
 
 /* A running Live Rewind ends when the lock engages. At the call the lock is complete: gates closed, panel off. */
@@ -363,6 +397,7 @@ static void test_normal_recorder(void){
 }
 
 int main(void){
+ test_diag();
  test_recall_end();
  test_muse();
  test_normal_recorder();
