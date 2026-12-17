@@ -154,7 +154,14 @@ static bool receipt(BRTarget *t,BRPackage *p){
  return h->vfs.size(t,path)==(int)sizeof raw&&h->vfs.read_at(t,path,0,raw,sizeof raw)==(int)sizeof raw&&
         br_receipt_fits(raw,sizeof raw,build_id,p);
 }
-static bool settled(void *ctx){BRPackage p;return receipt(ctx,&p);}
+/* And no attempt that began and didn't end well: the counter, as the init has just read it (h->before), is 0, or there is
+ * none because the user data was reset. A cut inside the counter's own replacement leaves it absent too, with the count in
+ * the temporary file: not settled. */
+static bool settled(void *ctx){
+ BRTarget *t=ctx;BRHooks *h=hooks_of(t);BRPackage p;
+ if(h->before!=0&&(h->before!=BR_C_ABSENT||h->vfs.size(t,rs_path(BR_ATTEMPTS_TMP))!=BR_ABSENT))return false;
+ return receipt(t,&p);
+}
 static const RFOps flow_ops={.sample=sample,.stock_cleanup=stock_cleanup,.launch_reserved=launch,
  .reserve_ready=reserve_ready,.copy_active=copy_active,.settled=settled};
 
@@ -169,7 +176,7 @@ static bool undecided(const BRHooks *h){return !h->flow.consumed&&!h->flow.block
 static BRTarget *bind(void *ota){
  BRHooks *h=stream_memalign(8,sizeof *h);if(!h)return NULL;
  BRTarget *t=brt_alloc();if(!t){stream_free(h);return NULL;}
- memset(h,0,sizeof *h);t->service=h;h->ota=ota;h->app_tid=td_gettid();
+ memset(h,0,sizeof *h);t->service=h;h->ota=ota;h->app_tid=td_gettid();h->before=BR_C_BAD;
  h->vfs=*brt_vfs();h->rename=h->vfs.rename;h->vfs.rename=file_rename;h->unlink=h->vfs.unlink;h->vfs.unlink=file_unlink;
  h->mount=h->vfs.mount;h->vfs.mount=file_mount;
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
@@ -202,7 +209,7 @@ void br_hook_service_init(void *ota){
  if(!h||!on_app(t))return;
  from=stream_tick();bool was=!undecided(h);
  enum RFRecord record=RF_UNKNOWN;int before=BR_C_BAD;
- if(!h->booted){record=record_now();before=counter(t);}   /* before rf_after_idle_init can reserve */
+ if(!h->booted){record=record_now();h->before=before=counter(t);}   /* before rf_after_idle_init can reserve */
  rf_after_idle_init(&h->flow);
  if(record!=RF_PEND&&record!=RF_ADOP)boot_line(h,h->flow.settled?"settled":h->flow.init_seen?"idle":"none",before);   /* PEND, ADOP: at site A */
  decided(h,was,from);
@@ -260,8 +267,9 @@ static unsigned report(BRTarget *t,bool present){
 }
 unsigned br_refresh_status(void){
  BRTarget *t=lock_refresh_any();bool present=brt_worker_present();
- if(present||(t&&rw_result(&t->task)==RW_RUNNING))return report(t,present);
- return RW_UNKNOWN;
+ /* A worker of this start that has ended in anything but a verified set has the last word in it: it hashed, the light check
+  * only looks at sizes. */
+ return present||(t&&rw_result(&t->task)!=RW_VERIFIED)?report(t,present):RW_UNKNOWN;
 }
 TDBackupPass *br_light_pass(void){BRTarget *t=lock_refresh_any();return on_app(t)?&hooks_of(t)->pass:NULL;}
 /* By name, as the manifest lists them. */
@@ -284,9 +292,11 @@ bool br_light_known(void *ctx,const char *name,size_t n,const uint8_t *data,uint
 unsigned br_light_state(const TDBackupPass *pass,const TDBackupWord *word){
  if(!pass||word->flags&(TD_BK_TIME|TD_BK_UNSURE|TD_BK_ADOPT_OWED|TD_BK_ADOPTING|TD_BK_TOO_BIG))return TD_RF_NOT_KNOWN;
  BRHooks *h=hooks_of(lock_refresh_any());
- unsigned value=pass->match?TD_RF_VERIFIED:TD_RF_NOT_COMPLETE;
- if(h&&!pass->match&&undecided(h))return TD_RF_NOT_KNOWN;   /* this start's refresh may still come */
- if(h&&h->light!=value){h->light=(uint8_t)value;BRF("light","value=%u members=%u present=%u check_ms=%u",value,(unsigned)word->members,(unsigned)word->present,(unsigned)word->ms);}
+ BRTarget *t=lock_refresh_any();
+ if(!h||undecided(h))return TD_RF_NOT_KNOWN;   /* this start's refresh may still come */
+ /* Names and sizes alone never say "verified": the last attempt must have ended well, in this start or before it. */
+ unsigned value=pass->match&&(h->flow.settled||rw_result(&t->task)==RW_VERIFIED)?TD_RF_VERIFIED:TD_RF_NOT_COMPLETE;
+ if(h->light!=value){h->light=(uint8_t)value;BRF("light","value=%u members=%u present=%u check_ms=%u",value,(unsigned)word->members,(unsigned)word->present,(unsigned)word->ms);}
  return value;
 }
 bool br_copy_question(void){

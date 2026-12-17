@@ -15,7 +15,8 @@ void *lock_refresh_any(void);
  * and the task-table question while a worker may be in it. state is the slot's value (NULL: returns at once). */
 void br_hook_tick(void *state);
 /* The worker's state for the status record, a TDBackupRefresh value (diagnostics-v1/diagnostics.h, bits 10 to 12): running or
- * stalled while a worker is in the task table, else not known, and then the light check below says it. */
+ * stalled while a worker is in the task table; not complete for the rest of a start whose worker ended without a verified set;
+ * else not known, and only then the light check below says it. */
 unsigned br_refresh_status(void);
 /* The light check, on the app task at a status query: is the running build's published set still there, with the manifest and
  * the sizes that its receipt names? It shares the status probe's one pass and adds one read, the receipt. The pass lives in

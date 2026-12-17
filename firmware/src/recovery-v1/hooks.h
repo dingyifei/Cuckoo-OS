@@ -82,7 +82,7 @@ typedef struct {
  void *ota;             /* stock's update service object, from the init call */
  int app_tid;           /* the task that bound the block: every start decision must run on it */
  unsigned moved;        /* stage -> retained renames that returned 0, counted for the retain line */
- int before;            /* the counter before this boot's reservation (counter()) */
+ int before;            /* the counter before this boot's reservation (counter()), read at the init and again at the reservation */
  uint32_t poll_ms;
  uint8_t status;        /* the last status value logged */
  uint8_t light;         /* the light check's last answer logged */

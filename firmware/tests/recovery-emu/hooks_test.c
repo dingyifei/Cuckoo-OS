@@ -78,7 +78,8 @@ static void unstage(void){for(unsigned i=0;i<BR_MANIFEST;i++){File *f=find(rs_pa
 static unsigned retained(void){unsigned n=0;for(unsigned i=0;i<BR_MANIFEST;i++)n+=find(rs_path(i))!=NULL;return n;}
 static unsigned Mounts;
 static int v_mount(void *c,unsigned v,RSVolume *m){(void)c;(void)v;Mounts++;Ms+=40;m->type=RS_LITTLEFS;m->block=131072;m->free=26;return 0;}
-static int v_size(void *c,const char *p){(void)c;if(IoFails)return -5;File *f=find(p);return f?f->n:BR_ABSENT;}
+static bool CounterFails;
+static int v_size(void *c,const char *p){(void)c;if(IoFails||(CounterFails&&!strcmp(p,rs_path(BR_ATTEMPTS))))return -5;File *f=find(p);return f?f->n:BR_ABSENT;}
 static int v_read(void *c,const char *p,unsigned off,void *o,unsigned n){(void)c;File *f=find(p);if(!f||off+n>(unsigned)f->n)return -5;memcpy(o,f->data+off,n);return (int)n;}
 static char Reading[64];
 static int v_open(void *c,const char *p){(void)c;if(!find(p))return -2;snprintf(Reading,64,"%s",p);return 99;}
@@ -261,16 +262,16 @@ static void settled_boot(void){
   uint32_t c=~0u;const uint8_t *b=(const uint8_t *)&r;
   for(unsigned i=0;i<sizeof r-4;i++){c^=b[i];for(int j=0;j<8;j++)c=(c>>1)^((0u-(c&1u))&0xedb88320u);}
   r.crc=~c;if(kind==2)r.crc^=1;
-  boot(kind==5?BR_REC_PEND:BR_REC_IDLE,kind!=4);counter_put(1);stage();
+  boot(kind==5?BR_REC_PEND:BR_REC_IDLE,kind!=4);counter_put(0);stage();
   put(rs_path(BR_PUBLISHED),&r,kind==3?(int)sizeof r-1:(int)sizeof r);
   br_hook_service_init(Ota);
   if(kind==5){stock_confirm_pass();assert(Spawns==1&&lines("grant=fresh")==1);continue;}   /* a new install asks for a full run */
   if(kind==4){assert(hooks_of(block())->flow.settled);Ready=1;}
   ticks(3);
   if(!kind||kind==4){
-   assert(!Spawns&&counter_get()==1&&!Fds[0]&&lines("grant=settled attempts=1")==1&&!lines("[BRF] reserve")&&!lines("[BRF] status")&&!lines("[BRF] walk"));
+   assert(!Spawns&&counter_get()==0&&!Fds[0]&&lines("grant=settled attempts=0")==1&&!lines("[BRF] reserve")&&!lines("[BRF] status")&&!lines("[BRF] walk"));
    remote();assert(Starts==1&&!Replies);
-  }else assert(Spawns==1&&counter_get()==2&&lines("grant=idle")==1);
+  }else assert(Spawns==1&&counter_get()==1&&lines("grant=idle")==1);
  }
  puts("PASS settled start: this build's receipt means no attempt, no write and no worker; another build's, a damaged or a cut one doesn't");
 }
@@ -300,7 +301,7 @@ static void published(const uint8_t build[32]){
 }
 static void light_tests(void){
  TDBackupWord w;uint8_t other_build[32];memcpy(other_build,build_id,32);other_build[0]^=1;
- boot(BR_REC_IDLE,true);counter_put(1);published(build_id);br_hook_service_init(Ota);BRHooks *h=hooks_of(block());
+ boot(BR_REC_IDLE,true);counter_put(0);published(build_id);br_hook_service_init(Ota);BRHooks *h=hooks_of(block());
  assert(!Spawns&&h->flow.settled&&light(&w)==RW_CURRENT&&w.present==7&&h->pass.stage==TD_BK_DONE);
  assert(lines("[BRF] light ms=")==1&&lines("value=2 members=7 present=7")==1);assert(light(&w)==RW_CURRENT&&lines("[BRF] light")==1);
  Tid=82;assert(!br_light_pass()&&light(&w)==RW_UNKNOWN);Tid=81;   /* another task: nothing of ours is touched */
@@ -330,6 +331,30 @@ static void light_tests(void){
  /* Before the confirm of a new install nothing is said; its launch drops the pass. */
  boot(BR_REC_PEND,false);published(other_build);stage();br_hook_service_init(Ota);h=hooks_of(block());assert(light(&w)==RW_UNKNOWN&&w.present==7&&h->pass.stage==TD_BK_DONE);
  Ready=1;stock_confirm_pass();assert(Spawns==1&&!h->pass.stage&&light(&w)==RW_WRITING);
+ /* A repeated install of this build: its receipt and all sizes fit, but the worker ended otherwise. That stands for the whole
+  * start; a verified end leaves the answer to the light check again. */
+ for(unsigned result=RW_VERIFIED;result<=RW_FAILED;result++){
+  boot(BR_REC_PEND,true);published(build_id);stage();br_hook_service_init(Ota);stock_confirm_pass();assert(Spawns==1);
+  worker_ends((enum RWResult)result);
+  LightCost=300;assert(light(&w)==(result==RW_VERIFIED?RW_UNKNOWN:RW_INCOMPLETE));LightCost=0;   /* at once, before any pass is done */
+  for(unsigned i=0;i<3;i++){if(i)ticks(2);assert(light(&w)==(result==RW_VERIFIED?RW_CURRENT:RW_INCOMPLETE));}
+ }
+ /* This build's receipt and every size fit; what the last attempt left in the counter decides. */
+ static const struct {int count,tmp;bool fails;unsigned spawns;bool settled;} left[]={
+  {0,-1,false,0,true},{-1,-1,false,0,true},                        /* a whole run; user data reset */
+  {1,-1,false,1,false},{2,-1,false,1,false},{3,-1,false,0,false},  /* an attempt failed or was cut: again, until the cap */
+  {-1,0,false,1,false},{-1,1,false,1,false},{-1,2,false,1,false},{-1,3,false,0,false},   /* cut inside the counter's replacement */
+  {-2,-1,false,0,false},{1,-1,true,0,false}};                      /* malformed; unreadable */
+ for(unsigned i=0;i<sizeof left/sizeof *left;i++){
+  boot(BR_REC_IDLE,false);published(build_id);CounterFails=left[i].fails;
+  if(left[i].count==-2)put(rs_path(BR_ATTEMPTS),"\1\1",2);else counter_put(left[i].count);
+  if(left[i].tmp>=0)put(rs_path(BR_ATTEMPTS_TMP),(uint8_t[]){(uint8_t)left[i].tmp,(uint8_t)~left[i].tmp},2);
+  br_hook_service_init(Ota);h=hooks_of(block());assert(h->flow.settled==left[i].settled);
+  assert(light(&w)==(left[i].settled?RW_CURRENT:RW_UNKNOWN));      /* before advertising: the refresh may still come */
+  Ready=1;ticks(2);assert(Spawns==left[i].spawns);
+  if(Spawns){assert(light(&w)==RW_WRITING);worker_ends(RW_FAILED);ticks(1);}
+  assert(light(&w)==(left[i].settled?RW_CURRENT:RW_INCOMPLETE)&&w.present==7);CounterFails=false;
+ }
  puts("PASS light check: verified only for this build's receipt, manifest and sizes; dropped at a transfer, the confirm, the worker's start and end");
 }
 

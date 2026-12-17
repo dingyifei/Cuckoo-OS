@@ -46,7 +46,14 @@ The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-N
 
 ### What TMG26 adds
 
-**The recovery backup status** (`src/diagnostics-v1`). On a status query the glasses read the file list in the recovery backup and check each file's name, size and first bytes, as the update installer does, and send the result with the status. They only read. The check compares no contents, so only COMPLETE from [tools/flash-dump](../tools/flash-dump/README.md) opens a flash step.
+**The recovery backup status** (`src/diagnostics-v1`). On a status query the glasses read the file list in the recovery backup and check each file's name, size and first bytes, as the update installer does, and send the result with the status. They only read. The check compares no contents, so only COMPLETE from [tools/flash-dump](../tools/flash-dump/README.md) opens a flash step. A query stops at 500 ms, but it always finishes at least one more file; the next query goes on from there. A finished result is kept until the files may have changed.
+
+**The backup refresh** (`src/recovery-v1`). After a confirmed update the glasses renew the recovery backup from that update's own files, in a background task. New updates are refused while it runs.
+
+- **What "verified" means.** The files were checked by hash when they were written, and they are still there with the right sizes. It is not a fresh check of their contents. After a user-data reset, an earlier failed check is forgotten. Only COMPLETE from tools/flash-dump opens a flash step.
+- **When it runs.** After a confirmed update, and at an ordinary start if the last attempt did not finish. After three failed attempts it stops until the next confirmed update.
+- **When it gives up.** Before the old backup is touched, the run stops if the new files would not fit or if it would probably take longer than 180 s; the old backup then stays whole. Once the old file list is removed, the limit is 360 s.
+- **Known limit.** Three restarts inside that last part leave no recovery backup until the next confirmed update.
 
 ### Flash copy (TMG26)
 

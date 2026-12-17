@@ -226,7 +226,7 @@ static bool last_published(BRWorker *w,Record *r){
  return io->size(io->ctx,BR_PUBLISHED)==(int)sizeof *r&&io->get(io->ctx,BR_PUBLISHED,0,r,sizeof *r)==(int)sizeof *r&&
         r->tag==0x42520200u+BR_PUBLISHED&&r->crc==checksum(r);
 }
-/* The reads of a run, at most three over the package: one to choose and check each source here, one to copy, one to read
+/* The reads of a run, at most three over the package (a file that a fitting receipt names wrongly is read once more): one to choose and check each source here, one to copy, one to read
  * the finished set back. The file already in the backup is tried first only when it should be the right one: this manifest
  * is published, or the last receipt names the same content. Otherwise it is last, so an old file of the same size isn't
  * hashed for nothing. BR_FILES: no good source. */
@@ -285,6 +285,9 @@ bool br_refresh(BRWorker *w,bool confirmed,const BRPackage *trusted){
  if(!confirmed||br_state(w)!=BR_CHECKING)return false;
  if(!reserve(w,false))return false;
  w->reserved=false;
+ /* The counter goes back to 0 last, when every file, the manifest and the receipt are in place and hashed. So 0 beside this
+  * build's receipt means a whole run, also when something after this line fails: this start then says "not complete", and
+  * the next one rightly "verified" without a worker. Any earlier end, a power cut too, leaves the counter above 0. */
  if(recover(w,trusted)&&ready(w)&&publish(w)&&ready(w)&&set_attempts(w->io,0)){
   state(w,BR_VERIFIED);return true;
  }

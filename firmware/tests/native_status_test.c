@@ -152,6 +152,7 @@ int main(void){
    }while(done<7);
    assert(n>1&&bk_allocs==allocs0+1&&bk_allocs==bk_frees);unsigned stats=stat_calls,opens=open_calls;send((TDCommand){TDQ_STATUS,80,1,0});
    assert(stat_calls==stats+1&&open_calls==opens&&td_backup_refresh(&last.backup)==TD_RF_VERIFIED&&bk_allocs==allocs0+1);
+   refresh_state=TD_RF_NOT_COMPLETE;send((TDCommand){TDQ_STATUS,81,1,0});assert(last.backup.present==7&&td_backup_refresh(&last.backup)==TD_RF_NOT_COMPLETE);   /* a failed worker's word stands over a light "verified" */
    light_at=NULL;stat_ms=0;light_state=0;
    nfiles=kept;memcpy(files,keep,sizeof keep);refresh_state=TD_RF_NOT_KNOWN;}
   files[nfiles++]=(HostFile){"/mnt/nand_data/ota/OtaFileInfo.json",10,NULL,0};files[nfiles++]=(HostFile){"/mnt/nand_data/ota/OtaValidationConfirmed",10,NULL,0};

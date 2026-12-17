@@ -58,6 +58,7 @@ static struct { int file; unsigned at,born; } reader={-1,0,0};
 static unsigned age,changed[RS_FILES],reads,seeks,opened;
 /* A restart right before the cut_at-th file change (counted from x.changes=0). */
 static jmp_buf reboot;static unsigned cut_at;
+static void (*on_zero)(void);   /* once, right after the counter went back to 0 */
 static void changes(int i){
     if(cut_at&&x.changes+1==cut_at)longjmp(reboot,1);
     assert(reader.file!=i);changed[i]=++age;
@@ -123,6 +124,7 @@ static int move(void *ctx,const char *from,const char *to){
     if(x.fail_stage&&a==RS_STAGE+2)return -x.fail_stage;
     if(x.fail_rename)return -x.fail_rename;
     changes(a);changes(b);files[b]=files[a];files[a].n=-1;x.moves++;x.changes++;
+    if(b==BR_ATTEMPTS&&!files[b].data[0]&&on_zero){void (*f)(void)=on_zero;on_zero=NULL;f();}
     if(x.substitute_counter&&b==BR_ATTEMPTS){
         files[b].data[0]=0;files[b].data[1]=255;
     }
@@ -368,6 +370,7 @@ static File live;
 static struct {
     unsigned now, sleeps, renews, releases, spawns, cancel_after, fail_renew;
     int spawn_error, release_error;
+    bool cancel_in_release;
     unsigned live_reads,fail_live;   /* this read of the running AP fails */
     unsigned stop_after,slow;   /* the stock veto at this yield; ms that each file hash chunk takes */
     bool fail_audio_hash,audio_hash_failed;
@@ -424,7 +427,7 @@ static bool renew(void *ctx,unsigned key,unsigned level,unsigned ms){
     sim.renews++;return sim.renews!=sim.fail_renew;
 }
 static bool release(void *ctx,unsigned key){
-    (void)ctx;assert(key==0x1776);sim.releases++;return !sim.release_error;
+    (void)ctx;assert(key==0x1776);sim.releases++;if(sim.cancel_in_release)rw_cancel(&task);return !sim.release_error;
 }
 static bool spawn(void *ctx,unsigned stack,unsigned priority,RWEntry entry,void *arg){
     (void)ctx;assert(stack==32768&&priority==80);
@@ -750,10 +753,15 @@ static bool receipt_fits(void){
     BRPackage p;File *f=files+BR_PUBLISHED;
     return f->n==BR_RECEIPT_BYTES&&br_receipt_fits(f->data,BR_RECEIPT_BYTES,(uint8_t[32]){42},&p);
 }
-/* The same build installed again over a damaged backup with its receipt, cut at every file change: the next ordinary start is
- * "settled" only while the manifest is there, and no receipt is ever on disk in the window. */
+/* hooks.c settled, for the model (hooks_test.c has its every case). */
+static bool would_settle(void){
+    File *c=files+BR_ATTEMPTS;
+    return receipt_fits()&&(c->n<0?files[BR_ATTEMPTS_TMP].n<0:c->n==2&&c->data[0]==0&&c->data[1]==255);
+}
+/* The same build installed again over a damaged backup with its receipt, cut at every file change: no receipt is ever on disk in
+ * the window, and the next ordinary start always runs a worker: the counter says that the attempt didn't end. */
 static void receipt_tests(void){
-    unsigned cuts=0,settled_starts=0,in_window=0;
+    unsigned cuts=0,in_window=0;
     for(unsigned at=1;;at++){
         ready_fixture();File package[BR_MANIFEST];memcpy(package,files+RS_STAGE,sizeof package);launch_task();run_task();
         assert(receipt_fits());for(unsigned i=0;i<BR_MANIFEST;i++)files[BR_DEST+i].data[77]^=1;
@@ -765,13 +773,73 @@ static void receipt_tests(void){
         if(!cut){assert(rw_result(&task)==RW_VERIFIED&&receipt_fits()&&x.changes==at-1);break;}
         cuts++;bool receipt=receipt_fits(),manifest=files[BR_DEST+BR_MANIFEST].n>0;
         assert(manifest||!receipt);in_window+=!manifest;
-        reboot_task(42);own_receipt=receipt;idle_boot(false);
-        if(receipt){assert(boot.settled&&!sim.spawns);settled_starts++;}
-        else{assert(sim.spawns==1);run_task();assert(rw_result(&task)==RW_VERIFIED&&receipt_fits());}
-        own_receipt=false;
+        reboot_task(42);own_receipt=would_settle();idle_boot(false);own_receipt=false;
+        assert(sim.spawns==1);run_task();assert(rw_result(&task)==RW_VERIFIED&&would_settle());
     }
-assert(cuts>20&&in_window>10&&settled_starts>0);
+assert(cuts>20&&in_window>10);
     printf("PASS receipt: cut at each of %u file changes of a repeated install, %u of them without a manifest, none with a receipt then\n",cuts,in_window);
+}
+/* The same build installed again over its own receipt. Every end but a whole run leaves the counter above 0, and then the next
+ * ordinary start isn't settled (hooks.c settled; hooks_test.c has the counter's every value). */
+enum { D_ROOM, D_SOURCE, D_READ, D_TIME, D_CANCEL, D_VETO, D_CUT, D_WAYS };
+static void reinstall(void){
+    ready_fixture();File package[BR_MANIFEST];memcpy(package,files+RS_STAGE,sizeof package);launch_task();run_task();
+    assert(would_settle());
+    reboot_task(42);memcpy(files+RS_STAGE,package,sizeof package);view.record=RF_IDLE;cleanups=0;launch_task();
+    assert(files[BR_ATTEMPTS].data[0]==1&&!would_settle());   /* spent before the worker runs */
+}
+static unsigned next_start(void){
+    sim.slow=sim.cancel_after=sim.stop_after=0;sim.fail_audio_hash=false;sim.can_run=true;x.free=1000;
+    reboot_task(42);own_receipt=would_settle();idle_boot(false);own_receipt=false;
+    assert(boot.settled==would_settle()||sim.spawns);
+    return sim.spawns;
+}
+static void attempt_tests(void){
+    for(unsigned way=0;way<D_WAYS;way++){
+        reinstall();files[BR_DEST+BR_AUDIO].data[40]^=1;File kept=files[BR_AUDIO];
+        for(unsigned failure=1;failure<=3;failure++){
+            if(way==D_ROOM)x.free=0;
+            if(way==D_SOURCE)files[BR_AUDIO].data[50]^=failure==1;
+            if(way==D_READ)sim.fail_audio_hash=true;
+            if(way==D_TIME)sim.slow=3000;
+            if(way==D_CANCEL)sim.cancel_after=2;
+            if(way==D_VETO)sim.stop_after=2;
+            if(way==D_CUT){
+                x.changes=0;cut_at=1;if(!setjmp(reboot)){run_task();assert(0);}
+                cut_at=0;tasks.slots[tasks.worker]=NULL;
+            }else{
+                run_task();assert(rw_result(&task)!=RW_VERIFIED&&rw_report(&task)==RW_INCOMPLETE&&!task.exposed);
+            }
+            assert(receipt_fits()&&files[BR_DEST+BR_MANIFEST].n>0&&files[BR_ATTEMPTS].data[0]==failure&&!would_settle());
+            if(failure==2&&way!=D_SOURCE){   /* a success afterwards */
+                File all[RS_FILES];memcpy(all,files,sizeof all);
+                assert(next_start()==1);run_task();assert(rw_result(&task)==RW_VERIFIED&&would_settle()&&!next_start());
+                memcpy(files,all,sizeof all);
+            }
+            assert(next_start()==(failure<3));
+        }
+        assert(!boot.settled);(void)kept;
+    }
+    puts("PASS attempts: a same-build install that fails or is cut before the window is tried again, never settled, and not at all after three");
+}
+/* After the counter's 0 everything is in place. What can still fail there: "not complete" in this start, settled in the next. */
+static unsigned late;
+static void late_failure(void){
+    if(late==0)x.fail_read_close=74;                 /* rs_finish_io */
+    if(late==1)x.fs_type[RS_OTA]=0x9fa0;             /* the last mount check */
+    if(late==2)sim.release_error=1;                  /* the wake vote */
+    if(late==3)sim.cancel_in_release=true;           /* the last permitted() */
+    if(late==4)x.fail_counter_read=true;             /* set_attempts' own read-back */
+}
+static void late_tests(void){
+    for(late=0;late<5;late++){
+        reinstall();on_zero=late_failure;run_task();assert(!on_zero);
+        assert(rw_result(&task)!=RW_VERIFIED&&rw_report(&task)==RW_INCOMPLETE);
+        assert((br_state(&task.core)==BR_VERIFIED)==(late!=4)&&files[BR_DEST+BR_MANIFEST].n==64);
+        x.fail_read_close=0;x.fs_type[RS_OTA]=RS_LITTLEFS;sim.release_error=0;sim.cancel_in_release=false;x.fail_counter_read=false;
+        assert(would_settle()&&!next_start()&&boot.settled);
+    }
+    puts("PASS late failures: five after the counter's 0, each not complete in this start and settled in the next");
 }
 /* Room before the manifest goes. Blocks of 4096: every new member takes 4 (12,400 or 12,600 bytes), the old ones are in the
  * directory (2 bytes) or take 4 as well. One member is written after the file it replaces is erased, two blocks stay free. */
@@ -1116,4 +1184,4 @@ static void table_tests(void){
     assert(!failures);
     puts("PASS task table: unreachable owners, growth, slow return, teardown, spawn failure, restart, wrap, copy-first retry");
 }
-int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();window_tests();live_tests();receipt_tests();space_tests();lost_volume_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}
+int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();window_tests();live_tests();receipt_tests();attempt_tests();late_tests();space_tests();lost_volume_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}
