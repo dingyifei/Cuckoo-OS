@@ -33,7 +33,7 @@ uint32_t shell_io_epoch(void)NEVER
 const uint8_t *shell_io_build(void)NEVER
 const char *shell_io_stock(void)NEVER
 const char *shell_io_label(void)NEVER
-bool shell_io_receipt(const uint8_t *d,unsigned n){(void)d;(void)n;NEVER}
+bool shell_io_receipt(const uint8_t *d,unsigned n,BRPackage *o){(void)d;(void)n;(void)o;NEVER}
 static unsigned rule(const char *p,unsigned cmd){char out[TSH_PATH_MAX+1];return tsh_path_rule(p,cmd,out);}
 int main(void){
  unsigned n=0;

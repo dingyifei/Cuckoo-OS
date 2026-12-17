@@ -125,4 +125,4 @@ const char *shell_io_label(void){
  return "release";   /* build.py names the label only in an EMU-ONLY tree */
 #endif
 }
-bool shell_io_receipt(const uint8_t *data,unsigned bytes){BRPackage p;return br_receipt_fits(data,bytes,build_id,&p);}
+bool shell_io_receipt(const uint8_t *data,unsigned bytes,BRPackage *out){return br_receipt_fits(data,bytes,build_id,out);}

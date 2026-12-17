@@ -15,6 +15,7 @@
  * The state is one heap block, made at the first OPEN of a start and never freed (rnlink's thread finds it through the
  * lock's anchor); a session that ends only clears its words. */
 #include "shell_codec.h"
+#include "../recovery-v1/backup_refresh.h"   /* BRPackage: the receipt check's out-parameter, kept in the state */
 #define TSH_EARLY_MS 300000u      /* no session in the first five minutes after a start (the dump's TDD_UPTIME_MS) */
 #define TSH_LEASE_MS (TSH_LEASE_S*1000u)
 #define TSH_CHECK_MS 1000u        /* the lock ticks every 250 ms; the session is checked once a second (the gate walks the task table) */
@@ -41,6 +42,8 @@ typedef struct TSHState {
  TSHPath path;                          /* UI thread */
  uint8_t record[TSH_REPLY_MAX],wire[TSH_WIRE_MAX];   /* job thread: its reply (the UI thread's own are small, on its stack) */
  char work[TSH_WORK],name[TSH_WORK];    /* job thread */
+ TSHReply reply;                        /* job thread: shell_job's reply, here and not on the control thread's stack */
+ BRPackage package;                     /* job thread: br_receipt_fits' out-parameter (shell_io_receipt), likewise */
 } TSHState;
 /* UI thread: one request off the wire (already uncarried). *state: in, the state or NULL; OPEN makes it. Replies to every
  * request but a RUN that was posted, whose reply the job sends. Returns false when the request was not even a record. */
@@ -79,5 +82,5 @@ uint32_t shell_io_epoch(void);                              /* wall clock second
 const uint8_t *shell_io_build(void);                        /* the build identity, 32 bytes */
 const char *shell_io_stock(void);                           /* the stock version */
 const char *shell_io_label(void);                           /* the release label */
-bool shell_io_receipt(const uint8_t *data,unsigned bytes);  /* br_receipt_fits for this build */
+bool shell_io_receipt(const uint8_t *data,unsigned bytes,BRPackage *out);   /* br_receipt_fits for this build; out: the state's */
 #endif

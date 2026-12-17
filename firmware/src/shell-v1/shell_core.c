@@ -237,10 +237,11 @@ static int ring_pass(TSHState *s,uint32_t skip,uint8_t *out,uint32_t want){
 }
 static unsigned logtail(TSHState *s,const TSHJob *j,TSHReply *r){
  int ringbytes=ring_pass(s,0,NULL,0);if(ringbytes<0)return TSH_R_IO;
- uint32_t asked=j->arg?j->arg:TSH_LOG_DEFAULT,n=tsh_log_window(j->arg,(uint32_t)ringbytes),page=n<TSH_PAGE?n:TSH_PAGE;
+ uint32_t n=tsh_log_window(j->arg,(uint32_t)ringbytes),page=n<TSH_PAGE?n:TSH_PAGE;
  int got=ring_pass(s,(uint32_t)ringbytes-n,r->payload,page);if(got<0)return TSH_R_IO;
  r->offset=j->arg;r->total=n;r->length=(uint16_t)got;
- r->flags=n<=TSH_PAGE?(uint16_t)(TSH_F_LAST|((asked>tsh_cap(TSH_CMD_LOG)&&(uint32_t)ringbytes>tsh_cap(TSH_CMD_LOG))?TSH_F_TRUNCATED:0u)):0u;
+ r->flags=n<=TSH_PAGE?TSH_F_LAST:0u;   /* never TRUNCATED: a page holds no memory of the first ask; total (at most the cap) tells
+                                          the phone that it got less than it asked for */
  return TSH_R_OK;
 }
 static void brstate(TSHState *s,Sink *k,uint32_t refresh){
@@ -252,7 +253,7 @@ static void brstate(TSHState *s,Sink *k,uint32_t refresh){
  puts_(k,"\nreceipt=");r=shell_io_lstat(br_published,&mode,&bytes);
  if(r==-2)puts_(k,"absent");
  else{int fd=r?-1:shell_io_open(br_published);int n=fd<0?-1:fill(fd,b,BR_RECEIPT_BYTES+1);if(fd>=0)shell_io_close(fd);
-  puts_(k,n<0?"unreadable":n==BR_RECEIPT_BYTES&&shell_io_receipt(b,BR_RECEIPT_BYTES)?"fits":"other");if(n>=0){puts_(k," bytes=");putu(k,(uint32_t)n);}}
+  puts_(k,n<0?"unreadable":n==BR_RECEIPT_BYTES&&shell_io_receipt(b,BR_RECEIPT_BYTES,&s->package)?"fits":"other");if(n>=0){puts_(k," bytes=");putu(k,(uint32_t)n);}}
  for(unsigned i=0;i<2;i++){
   puts_(k,"\nrecord");putu(k,i);puts_(k,"=");r=shell_io_lstat(br_records[i],&mode,&bytes);
   if(r==-2){puts_(k,"absent");continue;}
@@ -317,11 +318,11 @@ static unsigned command(TSHState *s,const TSHJob *j,TSHReply *r){
 }
 void shell_job(TSHState *s,const TSHJob *j){
  if(!s||!j)return;   /* never: the UI thread posts only with its block */
- TSHReply r;memset(&r,0,sizeof r);r.session=j->session;r.sequence=j->sequence;r.op=TSH_OP_RUN;r.cmd=j->cmd;
- r.result=(uint8_t)command(s,j,&r);
- if(r.result!=TSH_R_OK){r.length=0;r.flags=0;r.offset=r.total=0;}
- size_t n=tsr_encode(s->record,&r),w=tsr_envelope(s->wire,s->record,n);
+ TSHReply *r=&s->reply;memset(r,0,sizeof *r);r->session=j->session;r->sequence=j->sequence;r->op=TSH_OP_RUN;r->cmd=j->cmd;
+ r->result=(uint8_t)command(s,j,r);
+ if(r->result!=TSH_R_OK){r->length=0;r->flags=0;r->offset=r->total=0;}
+ size_t n=tsr_encode(s->record,r),w=tsr_envelope(s->wire,s->record,n);
  if(w)shell_io_send(s->wire,w);
- shell_io_note(TSH_OP_RUN,j->cmd,r.result,j->ui_ms*1000u,r.length);
+ shell_io_note(TSH_OP_RUN,j->cmd,r->result,j->ui_ms*1000u,r->length);
  __atomic_store_n(&s->busy,0u,__ATOMIC_RELEASE);   /* the last step: the buffers are the UI thread's again */
 }
