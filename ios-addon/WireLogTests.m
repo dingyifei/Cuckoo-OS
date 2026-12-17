@@ -265,8 +265,9 @@ static void TestRedactionMore(void) {
     assert([cut rangeOfString:@"abcdefghijkl"].location == NSNotFound);
     NSString *url = TIOWireLogJSON(@"https://h.example/x?access_token=abc123def456&foo=1&appKey=zzzzzzzz");
     assert([url rangeOfString:@"abc123def456"].location == NSNotFound && [url rangeOfString:@"zzzzzzzz"].location == NSNotFound && [url containsString:@"foo=1"]);
-    NSString *hdr = TIOWireLogJSON(@"Authorization: Bearer abcdefghijklmnop and more text");
-    assert([hdr rangeOfString:@"abcdefghijklmnop"].location == NSNotFound && [hdr containsString:@"and more text"]);
+    // C41 (M4): the header's value goes whole, to the end of its line; the next line stays.
+    NSString *hdr = TIOWireLogJSON(@"Authorization: Bearer abcdefghijklmnop and more text\nnext line stays");
+    assert([hdr isEqualToString:@"Authorization: <redacted len=37>\nnext line stays"]);
     assert([TIOWireLogJSON(@"the token count is high, nothing to hide here")  isEqualToString:@"the token count is high, nothing to hide here"]);
 }
 
@@ -2460,6 +2461,35 @@ static void TestOldPatternStillHidden(void) {
     if (faults) { fprintf(stderr, "old and new pattern: %lu texts show more than before\n", (unsigned long)faults); abort(); }
 }
 
+// C41 (M4): an Authorization value is hidden whole, to the end of its field or line, not only its first word; and Basic or Bearer with a
+// credential, without the name, to the end of the field. Every credential here is made up.
+static void TestC41AuthorizationWhole(void) {
+    NSString *basic = @"Basic dXNlcjpwYXNzd29yZA==", *bearer = @"Bearer abc.DEF-ghi_123 jkl";
+    for (NSString *value in @[basic, bearer]) {
+        NSString *hidden = [NSString stringWithFormat:@"<redacted len=%lu>", (unsigned long)value.length];
+        NSArray<NSArray<NSString *> *> *cases = @[
+            @[[@"Authorization: " stringByAppendingString:value], [@"Authorization: " stringByAppendingString:hidden]],
+            @[[NSString stringWithFormat:@"Authorization: %@\r\nHost: h.example", value], [NSString stringWithFormat:@"Authorization: %@\r\nHost: h.example", hidden]],
+            @[[NSString stringWithFormat:@"Proxy-Authorization=%@&x=1", value], [NSString stringWithFormat:@"Proxy-Authorization=%@&x=1", hidden]],
+            @[[NSString stringWithFormat:@"curl -H 'authorization: %@' x", value], [NSString stringWithFormat:@"curl -H 'authorization: %@' x", hidden]],
+            @[[NSString stringWithFormat:@"{\"Authorization\":\"%@\", \"x\":1", value], [NSString stringWithFormat:@"{\"Authorization\":\"%@\", \"x\":1", hidden]]];
+        for (NSArray<NSString *> *c in cases) {
+            NSString *out = TIOWireLogJSON(c[0]);
+            if (![out isEqualToString:c[1]]) { fprintf(stderr, "authorization: %s -> %s, want %s\n", c[0].UTF8String, out.UTF8String, c[1].UTF8String); assert(0); }
+        }
+    }
+    // A map's Authorization key was already hidden whole by the key rule.
+    assert([TIOWireLogJSON(@{@"Authorization": basic})[@"Authorization"] isEqualToString:@"<redacted len=26>"]);
+    // Without the name: the scheme, its credential and the rest of the field.
+    assert([TIOWireLogJSON(@"sent Basic dXNlcjpwYXNzd29yZA== twice, then stopped") isEqualToString:@"sent <redacted len=32>, then stopped"]);
+    // A Bearer word that is no credential hides only itself, as before the change.
+    assert([TIOWireLogJSON(@"bearer connected to the phone") isEqualToString:@"<redacted len=16> to the phone"]);
+    // Text that only mentions the words stays.
+    for (NSString *t in @[@"Bearer of good news, long text", @"basic mode on, more", @"the authorization page is open", @"authorizationStatus: 3",
+                          @"Basic settings changed on the glasses", @"basic information about the update"])
+        if (![TIOWireLogJSON(t) isEqualToString:t]) { fprintf(stderr, "authorization text changed: %s -> %s\n", t.UTF8String, [TIOWireLogJSON(t) UTF8String]); assert(0); }
+}
+
 // C41 (M3): contact, sign-in, network and place names are hidden by the key rule and in free text, as whole words only; a MAC address in
 // free text is hidden by its shape. Every value here is made up.
 static void TestC41PrivateNames(void) {
@@ -2541,6 +2571,7 @@ int main(void) {
         TestProtocolBytes();
         TestLockPIN();
         TestC41PrivateNames();
+        TestC41AuthorizationWhole();
         TestOldPatternStillHidden();
         puts("WireLogTests: PASS");
     }

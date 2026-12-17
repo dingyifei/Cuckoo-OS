@@ -371,9 +371,16 @@ static NSString *RedactStringAt(NSString *s, int depth) {
     s = TIOWireLogScrubIdentifiers(s);
     if (s.length > 262144) return RedactedMarker(length);
     if (length < 7) return s;   // "id=" and the shortest value masked below
-    static NSRegularExpression *bearer, *jwt, *identity, *mac, *pair, *more, *nested; static dispatch_once_t o;
+    static NSRegularExpression *authorization, *bearer, *jwt, *identity, *mac, *pair, *more, *nested; static dispatch_once_t o;
     dispatch_once(&o, ^{
-        bearer = [NSRegularExpression regularExpressionWithPattern:@"\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}" options:NSRegularExpressionCaseInsensitive error:nil];
+        // C41 (M4): an Authorization header's value is hidden whole, up to the end of its field or line (a quotation mark, a backslash, &, a
+        // comma, ; } ] or a line break): "Basic <base64>" and "Bearer <token> more" alike, not only their first word. The name ends in
+        // authorization (Proxy-Authorization, x_authorization; not authorizationStatus); group 1 is the value, the name stays.
+        authorization = [NSRegularExpression regularExpressionWithPattern:@"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*authori[sz]ation(?![A-Za-z0-9_-]))\\\\?\"?[\\s]*[:=][\\s]*(?:Optional\\([\\s]*)*\\\\?\"?((?!<redacted)[^\"'\\\\\\r\\n&,;}\\]]+)" options:NSRegularExpressionCaseInsensitive error:nil];
+        // Without such a name: Bearer or Basic and a credential, and the rest of its field. A credential is eight or more characters with a
+        // digit, +, / or = or a small letter before a capital in them, so "Basic settings changed" stays. A Bearer of any other eight or more
+        // characters hides just them, as before.
+        bearer = [NSRegularExpression regularExpressionWithPattern:@"\\b(?:Bearer|Basic)\\s+(?=[A-Za-z0-9._~+/=-]{8})(?=[A-Za-z0-9._~+/=-]*?(?-i:[0-9+/=]|[a-z][A-Z]))[^\"'\\\\\\r\\n&,;}\\]]*|\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}" options:NSRegularExpressionCaseInsensitive error:nil];
         // C41 (M3): a MAC address in free text, six hex pairs with one kind of separator, not inside a longer run of them (addr:AA:BB:…
         // and RayNeo-AA:BB:… are hidden; a seventh pair or a hex digit next to it is no MAC address).
         mac = [NSRegularExpression regularExpressionWithPattern:@"(?<![0-9A-Fa-f])(?<![0-9A-Fa-f]{2}[:-])[0-9A-Fa-f]{2}([:-])[0-9A-Fa-f]{2}(?:\\1[0-9A-Fa-f]{2}){4}(?![0-9A-Fa-f])(?![:-][0-9A-Fa-f]{2})" options:0 error:nil];
@@ -442,11 +449,14 @@ static NSString *RedactStringAt(NSString *s, int depth) {
             if (b && ![a isEqualToData:b]) out = [[NSString alloc] initWithData:b encoding:NSUTF8StringEncoding] ?: out;
         }
     }
-    for (NSRegularExpression *re in @[bearer, jwt, identity, mac]) {
+    for (NSRegularExpression *re in @[authorization, bearer, jwt, identity, mac]) {
         NSArray<NSTextCheckingResult *> *hits = [re matchesInString:out options:0 range:NSMakeRange(0, out.length)];
         if (!hits.count) continue;
         NSMutableString *m = [out mutableCopy];
-        for (NSTextCheckingResult *hit in hits.reverseObjectEnumerator) [m replaceCharactersInRange:hit.range withString:RedactedMarker(hit.range.length)];
+        for (NSTextCheckingResult *hit in hits.reverseObjectEnumerator) {
+            NSRange r = re == authorization ? [hit rangeAtIndex:1] : hit.range;   // the authorization rule keeps the name
+            [m replaceCharactersInRange:r withString:RedactedMarker(r.length)];
+        }
         out = [m copy];
     }
     // First what any of the three finds in the same text, so that none takes away a name that another one needs; then the second pass on what is left.
