@@ -398,6 +398,7 @@ if selected('tmg4-host'):
         ctest('tmg5-music',[FW/'src/music-runtime-v1/music_test.c',FW/'src/music-runtime-v1/music.c'],FW/'src/music-runtime-v1')
         ctest('tmg5-noncardinal',[FW/'tests/noncardinal_smoothing_test.c'],FW/'src')
         ctest('tmg5-smoothing',[FW/'tests/smoothing_test.c',FW/'src/navigation-runtime-v1/nav_runtime.c'],FW/'src')
+        ctest('nav-query',[FW/'tests/nav_query_test.c',FW/'src/navigation-runtime-v1/nav_runtime.c'],FW/'src')   # the QUERY the phone sends after every START changes nothing on a running route (against a twin that gets none)
         ctest('tmg4-prediction',[FW/'tests/pose_prediction_test.c',FW/'src/navigation-runtime-v1/nav_runtime.c'],FW/'src')
         layout_step('tmg4-native-ui')
         layout_step('tmg4-native-status')
