@@ -174,7 +174,8 @@ static const char *PathText(NSString *path){
   }
  }
  if(result!=TSH_R_BUSY&&result!=TSH_R_PATH&&result!=TSH_R_NOTFOUND&&result!=TSH_R_NOTFILE&&result!=TSH_R_ADDR&&result!=TSH_R_IO)_session=0;   /* a gate or a malformed request: open a new one next time */
- [self end:Reason(result)];
+ /* SPEC-A Amendment 2: under /proc/ the glasses cat only meminfo and <pid>/status; their PATH then says so, not the generic word */
+ [self end:result==TSH_R_PATH&&_command==TSH_CMD_CAT&&[_path hasPrefix:@"/proc/"]?@"shell.result.procPath":Reason(result)];
 }
 - (BOOL)consume:(NSDictionary *)event{
  TSHReply r;if(!Reply(event,&r))return NO;

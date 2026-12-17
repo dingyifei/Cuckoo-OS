@@ -59,6 +59,9 @@ static NSDictionary *Serve(NSData *carrier){
  [Args addObject:@(q.arg)];
  if(tsh_takes_path(q.cmd)){char normal[TSH_PATH_MAX+1];const char *p=tsh_path_get(&Path);
   if(!p||tsh_path_rule(p,q.cmd,normal)!=TSH_R_OK){r.result=TSH_R_PATH;return Event(Peer,r);}
+  if(q.cmd==TSH_CMD_CAT&&!strncmp(normal,"/proc/",6)){   // SPEC-A Amendment 2: cat under /proc/ reads only meminfo and <pid>/status
+   const char *rest=normal+6;size_t digits=strspn(rest,"0123456789");
+   if(strcmp(rest,"meminfo")&&!(digits&&!strcmp(rest+digits,"/status"))){r.result=TSH_R_PATH;return Event(Peer,r);}}
   if(!Files[@(p)]){r.result=TSH_R_NOTFOUND;return Event(Peer,r);}}
  if(q.cmd==TSH_CMD_PEEK32&&q.arg!=TSH_PEEK_CHIP_ID){r.result=TSH_R_ADDR;return Event(Peer,r);}
  if(q.cmd==TSH_CMD_LOG){   // the first min(256, n) bytes of the last n, n from tsh_log_window; offset = arg, total = n
@@ -242,6 +245,25 @@ static void LogRetry(void){
  SessionRefusals=1;Pump();
  CHECK(Shell.finished&&!Shell.truncated&&[Args isEqual:(@[@1000,@1000,@744,@488,@232])]&&[Shell.output isEqual:[Ring subdataWithRange:NSMakeRange(4000,1000)]]);
 }
+// SPEC-A Amendment 2: a cat under /proc/ that the glasses refuse with PATH says which /proc files they read; another PATH does not.
+static void ProcPath(void){
+ Fresh();Files[@"/proc/meminfo"]=Text(@"MemTotal: 1 kB\n");Files[@"/proc/12/status"]=Text(@"Name: init\n");Files[@"/proc/cpuinfo"]=Text(@"x\n");Files[@"/mnt/nand_ota/x"]=Text(@"x\n");
+ CHECK(Run(TSH_CMD_CAT,@"/proc/cpuinfo",0)&&!Shell.finished&&Shell.result==TSH_R_PATH&&[Shell.problem isEqual:@"shell.result.procPath"]);
+ CHECK(Run(TSH_CMD_CAT,@"/proc/meminfo",0)&&Shell.finished&&Run(TSH_CMD_CAT,@"/proc/12/status",0)&&Shell.finished);   // the two it reads
+ // A PATH for a cat outside /proc/ keeps the generic word. (cat /mnt/nand_data/x never reaches the glasses: the codec's cat roots
+ // refuse it on the phone, see Refusals; /mnt/nand_ota/x is a cat the phone sends.) The glasses' PATH is answered by hand.
+ Fresh();Mute=YES;CHECK([Shell run:TSH_CMD_CAT path:@"/mnt/nand_ota/x" arg:0]);Pump();Mute=NO;
+ TSHRequest q=Sent(Out.count-1);TSHReply r={.session=q.session,.sequence=q.sequence,.op=q.op,.cmd=q.cmd,.result=TSH_R_PATH};
+ CHECK([Shell consume:Event(Peer,r)]&&[Shell.problem isEqual:@"shell.result.path"]);
+ Fresh();Mute=YES;CHECK([Shell run:TSH_CMD_LS path:@"/proc/1" arg:0]);Pump();Mute=NO;q=Sent(Out.count-1);r=(TSHReply){.session=q.session,.sequence=q.sequence,.op=q.op,.cmd=q.cmd,.result=TSH_R_PATH};
+ CHECK([Shell consume:Event(Peer,r)]&&[Shell.problem isEqual:@"shell.result.path"]);   // only cat has the /proc rule
+}
+// NIT 3: the app leaves the front with a session open and no request: exactly one CLOSE goes out, by design (GlassesShell.h).
+static void BackgroundClose(void){
+ Fresh();CHECK(Run(TSH_CMD_VERSION,nil,0)&&Shell.session);NSUInteger from=Out.count;uint32_t closes=Closes;
+ Front=NO;[Shell stop];Pump();CHECK(Out.count==from+1&&Sent(from).op==TSH_OP_CLOSE&&Closes==closes+1&&!Shell.session);
+ [Shell stop];Pump();CHECK(Out.count==from+1);Front=YES;
+}
 static void Saving(NSURL *box){
  NSURL *folder=[box URLByAppendingPathComponent:@"GlassesShell"];[Shell close];CHECK(![Shell saveTo:folder]);   // nothing to save
  CHECK(Run(TSH_CMD_VERSION,nil,0));NSURL *u=[Shell saveTo:folder];CHECK(u&&[[NSData dataWithContentsOfURL:u] isEqual:Shell.output]&&[u.lastPathComponent isEqual:@"last-output"]);
@@ -271,7 +293,7 @@ int main(int argc,char **argv){@autoreleasepool{
  NSURL *box=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:Suite]];
  Shell=Make();
  // Named cases alone (argv), after the switch: the review round's runs before and after its fixes.
- struct {const char *name;void (*run)(void);} cases[]={{"copy",CopyMidCommand},{"refresh",RefreshMidCommand},{"retry",RetryWhileCopying},{"log-retry",LogRetry}};
+ struct {const char *name;void (*run)(void);} cases[]={{"copy",CopyMidCommand},{"refresh",RefreshMidCommand},{"retry",RetryWhileCopying},{"log-retry",LogRetry},{"proc-path",ProcPath},{"background-close",BackgroundClose}};
  if(argc>1){Switch();for(int a=1;a<argc;a++)for(unsigned i=0;i<sizeof cases/sizeof cases[0];i++)if(!strcmp(argv[a],cases[i].name)){cases[i].run();printf("case %s: PASS\n",argv[a]);}return 0;}
  Switch();Refusals();Commands();Answers();Closing();
  for(unsigned i=0;i<sizeof cases/sizeof cases[0];i++)cases[i].run();

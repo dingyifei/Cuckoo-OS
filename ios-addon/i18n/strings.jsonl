@@ -502,6 +502,7 @@
 {"key":"shell.result.notFile","en":"Not a regular file, or not a folder.","zh":"不是普通文件，或不是文件夹。"}
 {"key":"shell.result.notFound","en":"No such file or folder.","zh":"没有这个文件或文件夹。"}
 {"key":"shell.result.path","en":"The glasses refused this path.","zh":"眼镜拒绝了此路径。"}
+{"key":"shell.result.procPath","en":"The glasses read only /proc/meminfo and /proc/<pid>/status under /proc.","zh":"在 /proc 下，眼镜只读取 /proc/meminfo 和 /proc/<pid>/status。"}
 {"key":"shell.result.refresh","en":"Not while the glasses refresh their recovery backup.","zh":"眼镜刷新恢复备份期间不可用。"}
 {"key":"shell.result.session","en":"The glasses ended the session. Run the command again.","zh":"眼镜结束了会话。请再次运行该命令。"}
 {"key":"shell.result.tier","en":"The glasses refused the session.","zh":"眼镜拒绝了会话。"}

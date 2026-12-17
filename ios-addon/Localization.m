@@ -1888,6 +1888,7 @@ static const TIOStringRow Rows[]={
     {"shell.result.notFile","Not a regular file, or not a folder.","不是普通文件，或不是文件夹。"},
     {"shell.result.notFound","No such file or folder.","没有这个文件或文件夹。"},
     {"shell.result.path","The glasses refused this path.","眼镜拒绝了此路径。"},
+    {"shell.result.procPath","The glasses read only /proc/meminfo and /proc/<pid>/status under /proc.","在 /proc 下，眼镜只读取 /proc/meminfo 和 /proc/<pid>/status。"},
     {"shell.result.refresh","Not while the glasses refresh their recovery backup.","眼镜刷新恢复备份期间不可用。"},
     {"shell.result.session","The glasses ended the session. Run the command again.","眼镜结束了会话。请再次运行该命令。"},
     {"shell.result.tier","The glasses refused the session.","眼镜拒绝了会话。"},

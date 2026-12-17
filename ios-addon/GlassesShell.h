@@ -13,7 +13,8 @@
  *
  * The phone refuses first (refusalForCommand:path:), the glasses again with their own gate. An update, the flash copy and the
  * backup refresh hold back every request, CLOSE included, not only a command's first: one that starts mid-command ends it, and a
- * SESSION retry asks every refusal again before its new OPEN. Main thread only, but the functions. */
+ * SESSION retry asks every refusal again before its new OPEN. One exemption: the app leaving the front still sends CLOSE for an open
+ * session (stop), as it reads nothing and frees the glasses' session at once. Main thread only, but the functions. */
 NS_ASSUME_NONNULL_BEGIN
 FOUNDATION_EXPORT NSString *const TIOGlassesShellSuite;        /* org.turboio.addon.shell */
 FOUNDATION_EXPORT NSString *const TIOGlassesShellReadOnlyKey;  /* readOnlyOn */
