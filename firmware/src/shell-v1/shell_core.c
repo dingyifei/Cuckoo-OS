@@ -56,6 +56,10 @@ static bool proc_cat_ok(const char *path){
  return n&&n<=10&&len==n+sizeof "/status"-1&&!memcmp(e+n,"/status",sizeof "/status"-1);
 }
 static unsigned run_request(TSHState *s,const TSHRequest *q,uint32_t began){
+ /* The offset is bounded by the command's cap (SPEC-A Amendment 3 item 2), here before any read: the phone never asks past
+  * it, and a number at or above it would make cat read on through a file it cannot seek in. log's arg is the bytes wanted,
+  * peek32's the address. */
+ if(q->cmd!=TSH_CMD_LOG&&q->cmd!=TSH_CMD_PEEK32&&q->arg>=tsh_cap(q->cmd))return TSH_R_INVALID;
  unsigned g=admit();if(g!=TSH_R_OK)return g;
  TSHJob j;memset(&j,0,sizeof j);j.state=s;j.session=q->session;j.sequence=q->sequence;j.arg=q->arg;j.cmd=q->cmd;
  if(tsh_takes_path(q->cmd)){
@@ -99,7 +103,8 @@ void shell_tick(TSHState *s){
 /* The output of one command, built from its start every time: the page at `want` is kept, the rest only counted. Building
  * stops at the cap (truncated) or once a byte past the page is seen (more: not the last page, total not known). */
 typedef struct {uint8_t *page;uint32_t want,pos,cap;uint16_t got;bool truncated;} Sink;
-static bool done(const Sink *k){return k->truncated||k->pos>k->want+TSH_PAGE;}
+static bool beyond(const Sink *k){return k->pos>k->want&&k->pos-k->want>TSH_PAGE;}   /* past this page; never wraps */
+static bool done(const Sink *k){return k->truncated||beyond(k);}
 static void put(Sink *k,const void *p,size_t n){
  const uint8_t *b=p;
  for(size_t i=0;i<n&&!done(k);i++){
@@ -114,7 +119,7 @@ static void puto(Sink *k,uint32_t v){char d[11];unsigned n=0;do{d[n++]=(char)('0
 static void putx(Sink *k,uint32_t v){char d[8];for(unsigned i=0;i<8;i++)d[i]=hexdigit[v>>(28-4*i)&15u];put(k,d,8);}
 static void finish(const Sink *k,TSHReply *r){
  r->offset=k->want;r->length=k->got;
- if(k->pos>k->want+TSH_PAGE){r->total=TSH_TOTAL_UNKNOWN;return;}   /* more after this page */
+ if(beyond(k)){r->total=TSH_TOTAL_UNKNOWN;return;}   /* more after this page */
  r->total=k->pos;r->flags=(uint16_t)(TSH_F_LAST|(k->truncated?TSH_F_TRUNCATED:0u));
 }
 /* Read up to n bytes, as many reads as it takes: the count, or -1. */

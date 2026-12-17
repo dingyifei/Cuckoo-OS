@@ -184,7 +184,7 @@ int main(void){
  {static uint8_t out[70*1024];uint16_t f;uint32_t t;path("/tmp/big");size_t n=whole(TSH_CMD_CAT,out,sizeof out,&f,&t);
   CHECK(n==65536&&!memcmp(out,Big,n)&&f==(TSH_F_LAST|TSH_F_TRUNCATED)&&t==65536);
   CHECK(run_(TSH_CMD_CAT,256)==TSH_R_OK&&Last.total==65536&&!Last.flags&&!memcmp(Last.payload,Big+256,256));
-  CHECK(run_(TSH_CMD_CAT,65536)==TSH_R_OK&&!Last.length&&Last.flags==(TSH_F_LAST|TSH_F_TRUNCATED));
+  CHECK(run_(TSH_CMD_CAT,65536)==TSH_R_INVALID);   /* at the cap: refused (Amendment 3 item 2), the page before it is the last */
   CHECK(run_(TSH_CMD_CAT,65280)==TSH_R_OK&&Last.length==256&&Last.flags==(TSH_F_LAST|TSH_F_TRUNCATED)&&!memcmp(Last.payload,Big+65280,256));
   path("/proc/1/status");static uint8_t out2[70*1024];size_t m=whole(TSH_CMD_CAT,out2,sizeof out2,&f,&t);CHECK(m==65536&&!memcmp(out2,StatusBig,m)&&f==(TSH_F_LAST|TSH_F_TRUNCATED));
   CHECK(run_(TSH_CMD_CAT,512)==TSH_R_OK&&Last.total==TSH_TOTAL_UNKNOWN&&!memcmp(Last.payload,StatusBig+512,256));   /* /proc: size 0, so not known */
@@ -194,6 +194,16 @@ int main(void){
    for(size_t i=0;i<sizeof no/sizeof *no;i++){path(no[i]);CHECK(run_(TSH_CMD_CAT,0)==TSH_R_PATH);}}
   path("/proc/big");CHECK(run_(TSH_CMD_STAT,0)==TSH_R_OK);path("/proc");CHECK(run_(TSH_CMD_LS,0)==TSH_R_OK);path("/proc/7");CHECK(run_(TSH_CMD_LS,0)==TSH_R_OK);
   path("/tmp/a.txt");CHECK(run_(TSH_CMD_CAT,100)==TSH_R_OK&&!Last.length&&Last.flags==TSH_F_LAST);}   /* past the end */
+ /* Offsets from the phone are bounded by the cap (SPEC-A Amendment 3 item 2): at or past it, INVALID on the UI thread, before
+  * any read (no job is posted, nothing is opened). log (bytes wanted) and peek32 (an address) take other arguments. */
+ {unsigned opens=Opens;
+  path("/tmp");CHECK(run_(TSH_CMD_LS,0xffffff00u)==TSH_R_INVALID);
+  path("/tmp/big");CHECK(run_(TSH_CMD_CAT,0xfffffff0u)==TSH_R_INVALID);CHECK(run_(TSH_CMD_CAT,65536)==TSH_R_INVALID);
+  path("/proc/1/status");CHECK(run_(TSH_CMD_CAT,0xffffff00u)==TSH_R_INVALID);
+  CHECK(run_(TSH_CMD_PS,8192)==TSH_R_INVALID&&run_(TSH_CMD_BRSTATE,1024)==TSH_R_INVALID&&run_(TSH_CMD_VERSION,256)==TSH_R_INVALID);
+  CHECK(Opens==opens);
+  path("/tmp/big");CHECK(run_(TSH_CMD_CAT,65535)==TSH_R_OK&&Last.length==1&&Last.payload[0]==Big[65535]);
+  CHECK(run_(TSH_CMD_VERSION,255)==TSH_R_OK);}
  /* Paging of a built text: ls of a folder with many entries; the pages join, and the cap cuts. */
  {static char names[300][24];unsigned before=FsN;for(unsigned i=0;i<40;i++){snprintf(names[i],24,"/tmp/sub/file%02u",i);add(names[i],FILE_,"abc",3,0);}
   path("/tmp/sub");uint8_t out[4096];uint16_t f;uint32_t t;size_t n=whole(TSH_CMD_LS,out,sizeof out,&f,&t);
