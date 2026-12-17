@@ -238,12 +238,41 @@ static void Endings(void){@autoreleasepool{
  // A calibration command keeps its 3 s and ends no status question; a tap while it is out is refused.
  r=fresh();assert([r beginCalibration]&&![r ask]&&sent==1);[r fileDelivered];now=103;[r poll];assert(!r.pending&&!ends.count&&r.ending==TDStatusNotEnded);
 }}
+// C41 M1: fileOverdue counts from when the file under way left, not from the last status question. A collection run's START or STOP
+// (TDPhoneBridge.m send: sets fileBusy without a question) is not overdue at once, however old the last question is; it is after
+// TDStatusFileSeconds. A status question is overdue at the same moment as before.
+static void FileOverdue(void){
+ __block double now=100;__block TDCommand sent={0};__block __weak TDRuntimeSession *weak=nil;
+ TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return @"overdue";} allowed:^BOOL{return YES;} clock:^{return now;} send:^BOOL(TDCommand q){sent=q;weak.fileBusy=YES;return YES;}];weak=r;
+ // No question ever asked (_sentAt 0): a START file leaves at 1000.
+ now=1000;assert(!r.fileOverdue);r.fileBusy=YES;assert(!r.fileOverdue);now=1000+TDStatusFileSeconds-0.001;assert(!r.fileOverdue);now=1000+TDStatusFileSeconds;assert(r.fileOverdue);
+ r.fileBusy=YES;assert(r.fileOverdue);   // still the same file: no new stamp
+ r.fileBusy=NO;assert(!r.fileOverdue);
+ // A status question at 2000, answered; a STOP file at 3000 measures from 3000.
+ now=2000;assert([r query]&&r.fileBusy&&!r.fileOverdue);assert([r receive:Packet(sent,TD_STATUS,0,0,0) device:@"overdue"]);now=2001;r.fileBusy=NO;
+ now=3000;r.fileBusy=YES;assert(!r.fileOverdue);now=3000+TDStatusFileSeconds-0.001;assert(!r.fileOverdue);now=3000+TDStatusFileSeconds;assert(r.fileOverdue);r.fileBusy=NO;
+ // A status question whose file never ends: overdue at TDStatusFileSeconds after it was sent, as before.
+ now=4000;assert([r query]&&r.pending&&r.fileBusy);now=4000+TDStatusFileSeconds-0.001;assert(!r.fileOverdue&&r.pending);
+ now=4000+TDStatusFileSeconds;assert(r.fileOverdue&&!r.pending&&r.ending==TDStatusStuck);r.fileBusy=NO;assert(!r.fileOverdue);
+ // A delivered question without an answer: the file is done, so nothing is overdue; the question ends silent.
+ now=5000;assert([r query]);now=5001;r.fileBusy=NO;[r fileDelivered];now=5000+TDStatusFileSeconds+TDAnswerSeconds;assert(!r.fileOverdue&&r.ending==TDStatusSilent);
+}
+// C41 (p5j2): a STOP queued behind a file in flight (TDPhoneBridge.m: pendingStop) goes out from that file's terminal callback, by send:
+// -> fileStarted, while fileBusy is still YES; the callback then sets fileBusy=YES again. The STOP counts from its own start.
+static void QueuedStopOverdue(void){
+ __block double now=100;TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return @"queued";} allowed:^BOOL{return YES;} clock:^{return now;} send:^BOOL(TDCommand q){(void)q;return YES;}];
+ [r fileStarted];assert(r.fileBusy&&!r.fileOverdue);             // the START leaves at 100; stop() is queued meanwhile
+ now=110;[r fileStarted];r.fileBusy=YES;                          // its terminal at 110: the STOP leaves, then fileBusy=task!=nil
+ now=110+TDStatusFileSeconds-0.001;assert(r.fileBusy&&!r.fileOverdue);   // with the START's stamp it was overdue from 115
+ now=110+TDStatusFileSeconds;assert(r.fileOverdue);
+ r.fileBusy=NO;assert(!r.fileOverdue);
+}
 int main(void){@autoreleasepool{
  Endings();
  TestFirmwareShown();StateAfterInvalidate();StatusQuestionOnly();
  BackupWord();BackupAge();BackupKnown();SpareBluetooth();WearCheck();
  for(unsigned family=4;family<=6;family++){SampleBuild=(family<<16)|1;__block TDCommand q;TDRuntimeSession *check=[[TDRuntimeSession alloc]initWithPeer:^{return @"family";} allowed:^BOOL{return YES;} clock:^{return 100.;} send:^BOOL(TDCommand command){q=command;return YES;}];assert([check query]);assert([check receive:Packet(q,TD_STATUS,0,0,0) device:@"family"]);assert(([check.status[@"sample"][@"firmware"] isEqual:[NSString stringWithFormat:@"TMG%u",family]]));}SampleBuild=TD_BUILD_TMG4;
- RejectedStart();LeaseOrdering();GlassesCaps();
+ RejectedStart();LeaseOrdering();GlassesCaps();FileOverdue();QueuedStopOverdue();
  __block NSString *peer=@"peer-one";__block BOOL allowed=YES;__block double now=100;__block TDCommand sent={0};__block unsigned sends=0;__block __weak TDRuntimeSession *weak=nil;
  TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return peer;} allowed:^BOOL{return allowed;} clock:^{return now;} send:^BOOL(TDCommand q){sent=q;sends++;weak.fileBusy=YES;return YES;}];weak=r;
  assert([r query]&&r.pending&&r.fileBusy&&sent.op==TDQ_STATUS);unsigned pure_sends=sends;assert(![r idleForOTA]&&sends==pure_sends);TDCommand query=sent;TDCommand wrong=sent;wrong.sequence++;assert(![r receive:Packet(wrong,TD_STATUS,0,0,0) device:peer]);assert(![r receive:Packet(query,TD_STATUS,0,0,0) device:@"other"]);assert(![r receive:Packet(query,TD_SAMPLE,0,0,0) device:peer]);assert([r receive:Packet(query,TD_STATUS,0,0,0) device:peer]&&!r.pending&&!r.holdsLease);assert([Status(r)[@"sample"][@"nand_available"]unsignedLongLongValue]==64000);assert(![r query]&&sends==1);r.fileBusy=NO;

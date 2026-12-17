@@ -123,6 +123,9 @@ NSString *TDStatusEndingText(TDStatusEnding ending);
 /* glassesCaps, only from a sample that arrived at or after `uptime` (the clock's seconds), else 0. */
 - (uint32_t)glassesCapsAfter:(NSTimeInterval)uptime;
 @property(nonatomic) BOOL fileBusy;
+/* A new file of ours leaves now (TDPhoneBridge.m send:): busy, and fileOverdue counts from now, also when the one before has not ended
+ * yet (a STOP queued behind it goes out from the native terminal callback while fileBusy is still YES). */
+- (void)fileStarted;
 @property(nonatomic,readonly) BOOL pending,holdsLease;
 /* The last status question got no answer, whatever the ending. NO before the first question, while one is out and after an answer. */
 @property(nonatomic,readonly) BOOL unanswered;

@@ -176,6 +176,7 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
  NSString *_peer,*_state;NSDictionary *_sample,*_calibration;NSNumber *_estimate;
  BOOL _fileBusy,_pending,_holdsLease,_finishRequested,_cancelRequested,_startDeliveryUncertain;TDCommand _command;
  uint32_t _window;NSUInteger _epoch;NSTimeInterval _sentAt,_deadline,_leaseDeadline,_sampleAt;
+ NSTimeInterval _fileAt;   /* when the file under way left: fileBusy went from NO to YES (status question, knob or collection START/STOP) */
  /* The last status answer: its backup part, whether it said that the glasses run on the spare Bluetooth file, when it came (wall
     clock, for the page), and whether it still answers the last status question on this connection. _linkLost: the link went down
     while a question was out, so its answer is from before. */
@@ -191,7 +192,7 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
 - (BOOL)unanswered{return self.ending>TDStatusAnswered;}
 - (BOOL)tapped{return _tapped;}
 - (NSString *)peer{return _peer;}
-- (BOOL)fileOverdue{[self poll];return _fileBusy&&_clock()-_sentAt>=TDStatusFileSeconds;}
+- (BOOL)fileOverdue{[self poll];return _fileBusy&&_clock()-_fileAt>=TDStatusFileSeconds;}
 /* Last, when the session's own state is settled: the one told may close the gate, and features react to that. */
 /* No answer: what runs now may be other firmware, so the name and code of the last answer go. */
 - (void)end:(TDStatusEnding)ending build:(NSString *)build{_ending=ending;if(ending==TDStatusSilent)_identity=@{};if(_ended)_ended(ending,build,_tapped);}
@@ -249,8 +250,9 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
 - (BOOL)pending{[self poll];return _pending;}
 - (BOOL)holdsLease{[self poll];return _holdsLease;}
 - (BOOL)fileBusy{return _fileBusy;}
+- (void)fileStarted{_fileAt=_clock();_fileBusy=YES;}
 - (void)setFileBusy:(BOOL)busy{
- BOOL terminal=_fileBusy&&!busy;_fileBusy=busy;
+ BOOL terminal=_fileBusy&&!busy;if(!_fileBusy&&busy)_fileAt=_clock();_fileBusy=busy;
  // An unacknowledged START may execute as late as the native terminal callback.
  // A validated ACK already supplies its deadline and must never be renewed here.
  if(terminal&&_startDeliveryUncertain){_startDeliveryUncertain=NO;_holdsLease=YES;_leaseDeadline=_clock()+30;}

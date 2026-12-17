@@ -70,7 +70,7 @@ void TDGlassesSetEnded(void(^ended)(NSString *pair,TDStatusEnding ending,BOOL ta
  if(self.task||![self.peer isEqual:TIOProtocolConnectedDevice()]||[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0)return NO;
  uint8_t raw[24];if(!td_command_encode(q,raw,24))return NO;
  if(!Passes([NSData dataWithBytes:raw length:24]))return NO;   // before anything is marked as under way: a file never sent must not hold the wizard
- NSString *task=NSUUID.UUID.UUIDString;self.task=task;self.nativeTask=nil;self.early=[NSMutableArray new];self.runtime.fileBusy=YES;__weak typeof(self) weak=self;
+ NSString *task=NSUUID.UUID.UUIDString;self.task=task;self.nativeTask=nil;self.early=[NSMutableArray new];[self.runtime fileStarted];__weak typeof(self) weak=self;
  [self.transport send:[NSData dataWithBytes:raw length:24] task:task submitted:^(BOOL ok,NSString *native){TDDriver *s=weak;if(!s||![s.task isEqual:task])return;
   [s.run event:@"file_submitted" fields:@{@"success":@(ok)}];
   if(!ok){[s.runtime fileNotAccepted];[s.run stop:@"submit_failed"];return;} // uncertain native ownership: keep file and block new transfers
