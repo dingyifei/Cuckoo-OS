@@ -199,7 +199,6 @@ static void reset(void){
  tio_view_manager_global=vm;
  put_ptr(vm+TIO_STOCK_MANAGER_MENU,app);put_word(vm+TIO_STOCK_MANAGER_STATE,1);
  slot=tn_slot_create(app);assert(slot);m8_tail(app)->navigation=slot;allocations=frees=0;
- kept_closed=false;   /* nav(13): the wearer's choice is plain RAM that outlives a slot; each case starts as after a reboot */
 }
 /* The slot destroyed as the menu's destructor does; the service's timer then frees the controller and any page. */
 static void finish(void){
@@ -336,7 +335,8 @@ static void resume_closed(void){
  begin(301);assert(send_map(301,seq_next++,7).result==TN_OK&&ctl()->view->map_state.valid);keep_by_back();link_drop();unsigned h=holds;
  assert(closed_start(302,h,0)&&!ctl()->view);
  assert(send_map(302,2,1).result==TN_OK&&ctl()->stash->valid&&kept());seq_next=3;
- away(30);assert(kept()&&holds==h&&!states_set);   /* (j) come_back leaves it (Q10b) */
+ away(30);assert(kept()&&holds==h&&!states_set);   /* (j) come_back leaves it (Q10b), */
+ top=apps[1];away(3);top=LAUNCHER;away(3);is_folded=dark=true;away(3);is_folded=dark=false;away(3);assert(kept()&&holds==h&&!states_set);   /* also after another app and a fold, which give any other page one more try */
  link_drop();assert(closed_start(303,h,0));assert(send_map(303,2,1).result==TN_OK);   /* the choice outlives the session: again after another drop */
  assert(tn_slot_open(slot)&&shown()&&ctl()->view->map_state.valid&&states_set==1&&holds==h+1&&ctl()->runtime.sid==303);finish();
  /* (g) Going home, and Do Not Disturb (which goes home too): the same. */
@@ -349,6 +349,14 @@ static void resume_closed(void){
  /* (i) Another app closed the page (not the wearer): a resume opens it as today. */
  begin(340);top=apps[1];run_check();assert(kept()&&!ctl()->by_wearer);link_drop();top=LAUNCHER;
  assert(send_resume(341,1).result==TN_OK&&last.awake&&shown()&&states_set==1);finish();
+ /* Going home with no page up is no choice about the page: another app closed it, then the launcher shows its board (stock sends it home when
+  * an app ends); or the page was old and ended for the other app. A resume opens it. The Back key on a page still closing for another app does count. */
+ begin(343);top=apps[1];run_check();assert(kept()&&!ctl()->view);top=LAUNCHER;to_board();assert(kept()&&!ctl()->by_wearer);link_drop();
+ assert(send_resume(344,1).result==TN_OK&&last.awake&&shown()&&states_set==1);finish();
+ begin(345);linked=false;run_check();assert(ctl()->runtime.active&&ctl()->runtime.stale);top=apps[1];run_check();assert(!ctl()->runtime.active&&!ctl()->view);
+ top=LAUNCHER;linked=true;to_board();assert(send_resume(346,1).result==TN_OK&&last.awake&&shown());finish();
+ begin(347);tn_slot_hidden(slot);assert(kept()&&ctl()->view&&!ctl()->view->open&&!ctl()->by_wearer);back_key();assert(ctl()->by_wearer);run_tick();link_drop();h=holds;
+ assert(closed_start(348,h,0));finish();
  /* (j) Cleared whenever the page opens: Back, the tile opens the page, another app closes it, the link drops: a resume opens it. */
  begin(350);keep_by_back();assert(tn_slot_open(slot)&&shown());top=apps[1];run_check();assert(kept());link_drop();top=LAUNCHER;
  assert(send_resume(351,1).result==TN_OK&&shown());finish();
