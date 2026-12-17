@@ -8,7 +8,8 @@
  * accel sample, +0x60 sigma of |accel|. Both calls of the batch reader reach the patched BL with the same frame
  * (re/M3-STATIC.md Q3). A window counts as moving when any axis moved more than 0.3 m/s^2 inside it or since the
  * previous window, or sigma is above 0.05 m/s^2 (rotation keeps |accel| constant, so the per-axis test is the main
- * one). Moving, and 30 s or more after the last "motion seen", one message goes to the AP; nothing while still.
+ * one). Moving, and TIO_MOTION_SEEN_GAP_US (5 s; lock_motion_wire.h) or more after the last "motion seen", one
+ * message goes to the AP; nothing while still.
  * Bars are provisional (device calibration). */
 #include "bth_profile.h"
 #include "bth_state.h"
@@ -32,7 +33,7 @@ int bth_motion_body(int clk,struct bth_timespec *ts,const uint8_t *caller_sp);
 #define BATCH_SIGMA 0x60
 #define BAR_AXIS 0.3f
 #define BAR_SIGMA 0.05f
-#define RATE_US 30000000ull
+#define RATE_US TIO_MOTION_SEEN_GAP_US   /* lock_motion_wire.h: the one place the gap is set */
 
 static int moved(const float *a,const volatile float *b){
  for(int i=0;i<3;i++){float d=a[i]-b[i];if(d>BAR_AXIS||d<-BAR_AXIS)return 1;}
