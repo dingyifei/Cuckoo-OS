@@ -42,7 +42,7 @@
     X(assistantAudio,   YES, YES)  \
     X(alwaysOn,         YES, YES)  \
     X(recordings,       YES, YES)  \
-    X(localTranslation, YES, NO)  \
+    X(localTranslation, YES, YES)  \
     /* Never in C41: the host app changed under them, or they are off by decision. */ \
     X(tray,             YES, NO)  \
     X(todoCreate,       YES, NO)  \
