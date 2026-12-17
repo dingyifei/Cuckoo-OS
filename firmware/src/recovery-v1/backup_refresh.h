@@ -9,8 +9,8 @@
 enum { BR_AUDIO, BR_AP, BR_BTH, BR_APC1, BR_INSTALLER, BR_SMF, BR_VAD, BR_MANIFEST,
        BR_COUNT, BR_DEST=BR_COUNT, BR_TEMP=BR_DEST+BR_COUNT, BR_RECORD,
        BR_RECORD_TMP=BR_RECORD+2, BR_PUBLISHED=BR_RECORD_TMP+2, BR_PUBLISH_TMP,
-       BR_REPAIR, BR_INCOMING=BR_REPAIR+BR_COUNT, BR_LIVE, BR_FILES, BR_CHUNK=1024, BR_ABSENT=-2 };
-enum BRState { BR_UNKNOWN, BR_CHECKING, BR_REFRESHING, BR_VERIFIED, BR_REQUIRED, BR_REPAIRING };
+       BR_REPAIR, BR_INCOMING=BR_REPAIR+BR_COUNT, BR_LIVE, BR_ATTEMPTS, BR_ATTEMPTS_TMP, BR_FILES, BR_CHUNK=1024, BR_ABSENT=-2 };
+enum BRState { BR_UNKNOWN, BR_CHECKING, BR_REFRESHING, BR_VERIFIED, BR_REQUIRED, BR_REPAIRING, BR_TRANSFER };
 typedef struct { uint32_t bytes; uint8_t sha[32]; } BRMember;
 typedef struct { uint8_t build[32]; BRMember member[BR_COUNT]; } BRPackage;
 /* Single storage worker. size distinguishes ENOENT from I/O errors. put(0) truncates;
@@ -28,6 +28,11 @@ typedef struct {
  /* Require exactly the canonical seven rows, destinations and content MD5s.
   * Callback must compare against the actual source; never trust OTA runtime info. */
  bool (*manifest_matches)(void);
+ /* Read the stock record now, not a cached version-match flag. */
+ bool (*idle)(void);
+ bool (*advertising)(void);
+ /* Volatile, consumed once, set only by this boot's stock PEND -> idle confirm. */
+ bool (*take_confirm)(void);
 } BRIO;
 /* Supplied by an authenticated dispatcher on EVERY call. Not credentials,
  * not values to be taken on trust from a command payload. */
@@ -36,6 +41,7 @@ typedef struct {
  const BRIO *io;
  uint8_t build[32];
  unsigned state;
+ bool reserved;
  BRSession session;
  uint32_t offset;
  unsigned incoming,needed;

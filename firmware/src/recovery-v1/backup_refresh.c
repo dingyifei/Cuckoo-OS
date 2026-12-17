@@ -23,7 +23,7 @@ void br_init(BRWorker *w,const BRIO *io,const uint8_t build[32]){
 }
 bool br_admit(BRWorker *w){
  unsigned expected=BR_VERIFIED;
- return __atomic_compare_exchange_n(&w->state,&expected,BR_UNKNOWN,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
+ return __atomic_compare_exchange_n(&w->state,&expected,BR_TRANSFER,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
 }
 static bool valid(BRWorker *w,const BRPackage *p){
  if(memcmp(p->build,w->build,32))return false;
@@ -41,8 +41,39 @@ static bool matches(const BRIO *io,const BRPackage *p,unsigned index,unsigned fi
  if((index==BR_AP||index==BR_APC1||index==BR_BTH)&&!head(io,file,UINT32_MAX))return false;
  return io->digest(file,h)&&!memcmp(h,m->sha,32);
 }
+/* Only a clean absence on the confirming boot can start a new budget. */
+static int attempts(const BRIO *io){
+ uint8_t pair[2];
+ int size=io->size(BR_ATTEMPTS);
+ if(size==BR_ABSENT)return BR_ABSENT;
+ if(size!=2||io->get(BR_ATTEMPTS,0,pair,2)!=2||
+    pair[0]>3||(pair[0]^pair[1])!=255)return -1;
+ return pair[0];
+}
+static bool set_attempts(const BRIO *io,unsigned n){
+ uint8_t pair[2]={(uint8_t)n,(uint8_t)~n};
+ return io->put(BR_ATTEMPTS_TMP,0,pair,2)==2&&io->sync(BR_ATTEMPTS_TMP)&&
+        io->replace(BR_ATTEMPTS_TMP,BR_ATTEMPTS)&&attempts(io)==(int)n;
+}
+static bool ready(const BRWorker *w){
+ return w->io->advertising()&&w->io->idle();
+}
+static bool reserve(BRWorker *w,bool requested){
+ if(!ready(w))return false;
+ if(w->reserved)return !requested;
+ bool fresh=w->io->take_confirm();
+ int n=attempts(w->io);
+ if(n==BR_ABSENT&&fresh&&!requested)n=0;
+ if(n<0)n=3;
+ if((n==3&&!requested)||!set_attempts(w->io,n==3?3:(unsigned)n+1)){
+  state(w,BR_REQUIRED);return false;
+ }
+ w->reserved=true;
+ return true;
+}
 bool br_bind(BRWorker *w,const BRPackage *pins,BRPackage *bound){
  const BRIO *io=w->io;
+ if(br_state(w)!=BR_CHECKING||!reserve(w,false))return false;
  BRPackage p=*pins;
  int n=io->size(BR_MANIFEST);
  if(n<=0)return false;
@@ -135,8 +166,10 @@ static bool publish(BRWorker *w){
 }
 bool br_refresh(BRWorker *w,bool confirmed,const BRPackage *trusted){
  if(!confirmed||br_state(w)!=BR_CHECKING)return false;
- for(unsigned i=0;i<3;i++){
-  if(recover(w,trusted)&&publish(w)){state(w,BR_VERIFIED);return true;}
+ if(!reserve(w,false))return false;
+ w->reserved=false;
+ if(recover(w,trusted)&&ready(w)&&publish(w)&&ready(w)&&set_attempts(w->io,0)){
+  state(w,BR_VERIFIED);return true;
  }
  state(w,BR_REQUIRED);return false;
 }
@@ -147,7 +180,8 @@ static bool owns(const BRWorker *w,const BRSession *s){
 }
 void br_cancel(BRWorker *w){
  if(br_state(w)!=BR_REPAIRING)return;
- w->io->erase(BR_INCOMING); /* never considered a source */
+ w->reserved=false;
+ if(ready(w))w->io->erase(BR_INCOMING); /* never considered a source */
  w->incoming=BR_COUNT;w->offset=0;state(w,BR_REQUIRED);
 }
 bool br_begin(BRWorker *w,const BRSession *s,const uint8_t build[32]){
@@ -155,17 +189,19 @@ bool br_begin(BRWorker *w,const BRSession *s,const uint8_t build[32]){
     !build||memcmp(w->build,build,32))return false;
  if(w->session.peer==s->peer&&w->session.connection==s->connection&&
     s->request<=w->session.request)return false;
- if(!recover(w,NULL))return false;
+ if(!reserve(w,true))return false;
+ w->session=*s;
+ if(!recover(w,NULL)){w->reserved=false;return false;}
  w->needed=0;
  for(unsigned i=0;i<BR_COUNT;i++){
   if(!matches(w->io,&w->package,i,i)&&!matches(w->io,&w->package,i,BR_DEST+i)&&
      !matches(w->io,&w->package,i,BR_REPAIR+i))w->needed|=1u<<i;
  }
- w->session=*s;w->incoming=BR_COUNT;w->offset=0;state(w,BR_REPAIRING);
+ w->incoming=BR_COUNT;w->offset=0;state(w,BR_REPAIRING);
  return true;
 }
 bool br_data(BRWorker *w,const BRSession *s,unsigned i,uint32_t at,const void *data,unsigned n){
- if(!owns(w,s)||i>=BR_COUNT||!(w->needed&(1u<<i))||
+ if(!owns(w,s)||!ready(w)||i>=BR_COUNT||!(w->needed&(1u<<i))||
     (w->incoming!=BR_COUNT&&i!=w->incoming)||at!=w->offset||
     !data||!n||n>BR_CHUNK||n>w->package.member[i].bytes-at)return false;
  const BRIO *io=w->io;
@@ -181,7 +217,7 @@ bool br_data(BRWorker *w,const BRSession *s,unsigned i,uint32_t at,const void *d
  return true;
 }
 bool br_finish(BRWorker *w,const BRSession *s){
- if(!owns(w,s)||w->needed||w->incoming!=BR_COUNT)return false;
+ if(!owns(w,s)||!ready(w)||w->needed||w->incoming!=BR_COUNT)return false;
  state(w,BR_CHECKING);
  return br_refresh(w,true,NULL);
 }

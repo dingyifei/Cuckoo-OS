@@ -14,14 +14,16 @@ static BRPackage package;
 static BRWorker worker;
 static jmp_buf power;
 static unsigned cut,steps,failures;
-enum Fault { OK, SHORT_WRITE, BAD_READBACK, NO_SPACE, RENAME, LOST_SYNC };
+enum Fault { OK, SHORT_WRITE, BAD_READBACK, NO_SPACE, RENAME, LOST_SYNC, COUNTER_SYNC, RESET_DURING_CHECK };
 static enum Fault fault;
 
 static void boundary(void){
  if(++steps==cut)longjmp(power,1);
 }
 static int size_of(unsigned i){
- assert(i<BR_FILES);boundary();
+ assert(i<BR_FILES);
+ if(fault==RESET_DURING_CHECK&&i==BR_RECORD)longjmp(power,1);
+ boundary();
  return disk.f[i].n?(int)disk.f[i].n:BR_ABSENT;
 }
 static int get(unsigned i,uint32_t off,void *out,unsigned n){
@@ -36,6 +38,7 @@ static int put(unsigned i,uint32_t off,const void *in,unsigned n){
  memcpy(f->data+off,in,n);f->n=off+n;boundary();return (int)n;
 }
 static bool sync_file(unsigned i){
+ if(i==BR_ATTEMPTS_TMP&&fault==COUNTER_SYNC)return false;
  if(i==BR_DEST+1&&fault==LOST_SYNC){failures++;return false;}
  boundary();return true;
 }
@@ -52,7 +55,11 @@ static bool digest(unsigned i,unsigned char h[32]){
  boundary();return true;
 }
 static bool manifest_matches(void){return disk.f[BR_MANIFEST].data[4]==30+BR_MANIFEST;}
-static const BRIO io={size_of,get,put,sync_file,erase,rename_file,digest,manifest_matches};
+static bool idle_now=true,advertising_now=true,fresh_confirm;
+static bool idle(void){return idle_now;}
+static bool advertising(void){return advertising_now;}
+static bool take_confirm(void){bool was=fresh_confirm;fresh_confirm=false;return was;}
+static const BRIO io={size_of,get,put,sync_file,erase,rename_file,digest,manifest_matches,idle,advertising,take_confirm};
 static void invariant(void){
  File *m=&disk.f[BR_DEST+BR_MANIFEST];
  if(!m->n)return;
@@ -62,7 +69,7 @@ static void invariant(void){
   else assert(f->n==initial.f[i].n&&!memcmp(f->data,initial.f[i].data,f->n));
  }
 }
-static void boot(void){br_init(&worker,&io,package.build);assert(!br_admit(&worker));}
+static void boot(void){fresh_confirm=false;br_init(&worker,&io,package.build);assert(!br_admit(&worker));}
 static void setup(void){
  memset(&package,0,sizeof package);package.build[0]=42;
  for(unsigned i=0;i<BR_COUNT;i++){
@@ -73,6 +80,7 @@ static void setup(void){
  }
  disk.f[BR_LIVE]=disk.f[BR_AP];
  uint32_t stamp=0xbe57ec1c;memcpy(disk.f[BR_LIVE].data,&stamp,4);
+ disk.f[BR_ATTEMPTS]=(File){2,{0,255}};
  initial=disk;steps=0;
 }
 static void reset(void){disk=initial;fault=OK;failures=cut=steps=0;boot();}
@@ -94,7 +102,7 @@ static void cuts(void){
 static void faults(void){
  for(enum Fault f=SHORT_WRITE;f<=LOST_SYNC;f++){
   reset();fault=f;printf("fault %d\n",f);
-  assert(!br_refresh(&worker,true,&package));assert(failures>=3);
+  assert(!br_refresh(&worker,true,&package));assert(failures>=1);
   assert(br_state(&worker)==BR_REQUIRED&&!br_admit(&worker));invariant();
   fault=OK;boot();assert(br_refresh(&worker,true,NULL));expect_current();
  }
@@ -170,4 +178,67 @@ static void repair(void){
  reset();assert(!br_refresh(&worker,true,NULL));assert(!br_begin(&worker,&auth,package.build));
  puts("PASS repair ownership, ordering, interrupted/corrupt data, recovery and lost records");
 }
-int main(void){setup();binding();cuts();faults();records();repair();return 0;}
+static void same_build_pending(void){
+ reset();assert(br_refresh(&worker,true,&package));
+ boot();steps=0;
+ BRPackage bound;
+ idle_now=false;
+ assert(!br_bind(&worker,&package,&bound));
+ assert(!br_refresh(&worker,true,&package));
+ idle_now=true;advertising_now=false;
+ assert(!br_refresh(&worker,true,&package));
+ advertising_now=true;
+ assert(!br_refresh(&worker,false,&package));
+ assert(!br_admit(&worker)&&steps==0);
+ assert(br_refresh(&worker,true,&package));expect_current();
+ puts("PASS same-build reinstall pending: no storage access or admission");
+}
+static void provision(void){
+ reset();disk.f[BR_ATTEMPTS].n=0;fresh_confirm=true;
+ fault=RESET_DURING_CHECK;
+ if(!setjmp(power)){br_refresh(&worker,true,&package);assert(!"expected first check");}
+ assert(disk.f[BR_ATTEMPTS].data[0]==1);
+ fault=OK;
+ for(unsigned i=0;i<3;i++){
+  disk.f[BR_ATTEMPTS].n=0;boot();
+  assert(!br_refresh(&worker,true,&package)&&br_state(&worker)==BR_REQUIRED);
+  assert(!disk.f[BR_ATTEMPTS].n&&!disk.f[BR_RECORD].n);
+ }
+ reset();disk.f[BR_ATTEMPTS].n=0;fresh_confirm=true;fault=COUNTER_SYNC;
+ assert(!br_refresh(&worker,true,&package)&&!disk.f[BR_RECORD].n);
+ boot();fault=OK;assert(!br_refresh(&worker,true,&package));
+ assert(br_state(&worker)==BR_REQUIRED&&!disk.f[BR_RECORD].n);
+ reset();fresh_confirm=true;disk.f[BR_ATTEMPTS].data[1]^=1;
+ assert(!br_refresh(&worker,true,&package)&&br_state(&worker)==BR_REQUIRED);
+ reset();disk.f[BR_ATTEMPTS].n=0;fresh_confirm=true;
+ assert(br_refresh(&worker,true,&package));expect_current();
+ puts("PASS fresh confirm provisions once, failed creation and repeated counter loss cap retries");
+}
+static void retry_budget(void){
+ reset();fault=COUNTER_SYNC;
+ assert(!br_refresh(&worker,true,&package)&&br_state(&worker)==BR_REQUIRED);
+ assert(!disk.f[BR_RECORD].n);invariant();
+ reset();fault=RESET_DURING_CHECK;
+ for(volatile unsigned i=1;i<=3;i++){
+  boot();
+  if(!setjmp(power)){br_refresh(&worker,true,&package);assert(!"expected reset");}
+  assert(disk.f[BR_ATTEMPTS].data[0]==i);
+ }
+ fault=OK;boot();assert(!br_refresh(&worker,true,&package));
+ assert(br_state(&worker)==BR_REQUIRED&&!disk.f[BR_RECORD].n);
+ reset();disk.f[BR_ATTEMPTS].n=0;
+ assert(!br_refresh(&worker,true,&package)&&br_state(&worker)==BR_REQUIRED);
+ reset();fault=NO_SPACE;
+ for(unsigned i=1;i<=3;i++){
+  boot();assert(!br_refresh(&worker,true,&package));
+  assert(failures==i);
+ }
+ fault=OK;boot();assert(!br_refresh(&worker,true,&package));
+ assert(br_state(&worker)==BR_REQUIRED&&!br_admit(&worker));
+ BRSession request={1,1,1};
+ assert(br_begin(&worker,&request,package.build));
+ assert(br_finish(&worker,&request));expect_current();
+ boot();assert(br_refresh(&worker,true,NULL));expect_current();
+ puts("PASS three attempts across boots, explicit retry and reset on success");
+}
+int main(void){setup();same_build_pending();provision();retry_budget();binding();cuts();faults();records();repair();return 0;}
