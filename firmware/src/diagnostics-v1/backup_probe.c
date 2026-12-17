@@ -46,7 +46,7 @@ static bool head_checked(const uint8_t *name,size_t n){return same("nuttx_ap.bin
 /* ---- a bounded JSON reader: the grammar, plus Name and BurnMode of each root array item ---- */
 enum {J_OK,J_BAD,J_UNSURE};
 enum {MODE_NONE,MODE_INT,MODE_ODD};
-typedef struct {uint16_t name_off,name_len;uint8_t name_state,mode_state;int32_t mode;} Item;  /* name_state: 0 none, 1 plain, 2 escaped/odd */
+typedef struct {uint16_t name_off,name_len;uint8_t name_state,mode_state;int32_t mode;uint32_t bytes;} Item;  /* name_state: 0 none, 1 plain, 2 escaped/odd */
 typedef struct {
  const uint8_t *p;size_t n,i;int state;
  Item items[TD_BK_MEMBERS_MAX];unsigned count,members,overflow;bool odd_item,ota_listed,deep;
@@ -165,7 +165,7 @@ static uint32_t parse(J *j,const uint8_t *buf,size_t got,TDBackupWord *out){
  return f;
 }
 /* 4..6 for one member. False: it is in none of the counts (it could not be checked). */
-static bool member(const TDBackupIO *io,TDBackupPass *p,const Item *it,char *path,const uint8_t *buf){
+static bool member(const TDBackupIO *io,TDBackupPass *p,Item *it,char *path,const uint8_t *buf){
  TDBackupWord *out=&p->word;const size_t base=sizeof ota_dir-1;
  if(it->name_state!=1||!it->name_len||base+1+it->name_len>=PATH_MAX_BYTES){out->flags|=TD_BK_UNSURE;return false;}
  memcpy(path,ota_dir,base);path[base]='/';memcpy(path+base+1,buf+it->name_off,it->name_len);path[base+1+it->name_len]=0;
@@ -181,7 +181,7 @@ static bool member(const TDBackupIO *io,TDBackupPass *p,const Item *it,char *pat
   if(r!=0||got4>sizeof head)out->flags|=TD_BK_UNSURE;else if(got4<4||head[0]!=0xff||head[1]!=0xff||head[2]!=0xff||head[3]!=0xff)fail=true;
  }
  if(fail)out->failed++;
- if(p->match&&io->known(io->ctx,path+base+1,it->name_len,NULL,bytes))p->matched++;
+ it->bytes=bytes>0xffffffffu?0xffffffffu:(uint32_t)bytes;
  return true;
 }
 /* Everything before the members. */
@@ -203,7 +203,7 @@ static void begin(const TDBackupIO *io,TDBackupPass *p,J *j,uint8_t *buf){
   f|=TD_BK_MANIFEST;size_t got=0;p->size=size>0xffffffffu?0xffffffffu:(uint32_t)size;
   if(size>TD_BK_BUFFER)f|=TD_BK_TOO_BIG;
   else if(io->read(io->ctx,manifest_path,buf,TD_BK_BUFFER,&got)!=0||got!=size)f|=TD_BK_UNSURE;   /* unreadable now, or changed since the stat */
-  else{f|=TD_BK_READ;f|=parse(j,buf,got,out);p->match=io->known&&(f&TD_BK_ARRAY)&&io->known(io->ctx,NULL,0,buf,got);}
+  else{f|=TD_BK_READ;f|=parse(j,buf,got,out);}
  }
  out->flags=f;
 }
@@ -222,11 +222,17 @@ void td_backup_step(const TDBackupIO *io,TDBackupPass *p,TDBackupWord *out){
  J *j=p->scratch;char *path=(char *)p->scratch+sizeof(J);uint8_t *buf=(uint8_t *)p->scratch+(TD_BK_SCRATCH-TD_BK_BUFFER);
  uint32_t start=io->clock(io->ctx);
  if(p->stage!=TD_BK_OPEN){void *scratch=p->scratch;memset(p,0,sizeof *p);p->scratch=scratch;begin(io,p,j,buf);p->stage=TD_BK_OPEN;p->prep=elapsed(io,start);}else p->prep=0;
+ /* The receipt is one more file: when the preparation has used the whole budget, it waits for the next query. With seven
+  * members there is one, as this query then checks a single member. */
+ if(!p->asked&&(!io->known||elapsed(io,start)<TD_BK_BUDGET_MS)){
+  p->asked=true;p->match=io->known&&(p->word.flags&TD_BK_ARRAY)&&io->known(io->ctx,NULL,0,buf,p->size);
+ }
  bool counted=false;   /* the phone asks again only while the counts grow */
  while(p->next<j->members&&!(counted&&elapsed(io,start)>=TD_BK_BUDGET_MS))if(member(io,p,&j->items[p->next++],path,buf))counted=true;
  timed(p,elapsed(io,start));*out=p->word;
  if(p->next<j->members){out->flags|=TD_BK_TIME;return;}
- p->match=p->match&&p->word.members==7&&p->matched==7&&!p->word.missing&&!p->word.failed;
+ p->match=p->match&&p->word.members==7&&p->word.present==7&&!p->word.failed;
+ for(unsigned m=0;p->match&&m<j->members;m++)p->match=io->known(io->ctx,(const char *)buf+j->items[m].name_off,j->items[m].name_len,NULL,j->items[m].bytes);
  p->stage=p->word.flags&(TD_BK_UNSURE|TD_BK_ADOPT_OWED|TD_BK_ADOPTING)?TD_BK_NONE:TD_BK_DONE;
 }
 void td_backup_probe(const TDBackupIO *io,void *scratch,size_t scratch_bytes,TDBackupWord *out){

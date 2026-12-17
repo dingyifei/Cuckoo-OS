@@ -18,8 +18,8 @@ typedef struct {
  /* The volume's total and available bytes. */
  bool (*volume)(void *ctx,const char *path,uint64_t *total,uint64_t *available);
  uint32_t (*clock)(void *ctx);   /* ms */
- /* Is this what the running build's refresh published? name NULL: the whole manifest, data and bytes, once at the start of
-  * a pass. Else a member by name, with its size. NULL: nothing to compare with. */
+ /* Is this what the running build's refresh published? name NULL: the whole manifest, data and bytes, once in a pass; it may
+  * read a file. Then each member by name, with its size, when all are done; no file calls. NULL: nothing to compare with. */
  bool (*known)(void *ctx,const char *name,size_t n,const uint8_t *data,uint64_t bytes);
  void *ctx;
 } TDBackupIO;
@@ -27,7 +27,7 @@ typedef struct {
  * Zeroed before the first use and whenever the files may have changed (its scratch released first). */
 enum {TD_BK_NONE,TD_BK_OPEN,TD_BK_DONE};
 typedef struct {
- uint8_t stage,next,matched;bool match;   /* next: the first member not yet checked; matched: members that `known` knew */
+ uint8_t stage,next;bool asked,match;     /* next: the first member not yet checked; asked: `known` had the manifest */
  uint32_t prep;                           /* ms that the last query took before its first member: 0 when it went on or kept a result */
  uint32_t size,ms;                        /* the manifest's size at the start; the time of all queries of this pass */
  TDBackupWord word;                       /* the counts so far; they never go back within a pass */
