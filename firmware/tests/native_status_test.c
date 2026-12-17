@@ -81,6 +81,7 @@ static unsigned refresh_state=TD_RF_NOT_KNOWN,refresh_calls;unsigned br_refresh_
 static TDBackupPass light,*light_at;static unsigned light_state;
 TDBackupPass *br_light_pass(void){return light_at;}
 bool br_light_known(void *ctx,const char *name,size_t n,const uint8_t *data,uint64_t bytes){(void)ctx;(void)name;(void)n;(void)data;(void)bytes;return true;}
+static unsigned query_lines;static TDBackupWord query_word;void br_query_log(const TDBackupWord *w,uint32_t ms){(void)ms;query_lines++;query_word=*w;}
 unsigned br_light_state(const TDBackupPass *p,const TDBackupWord *w){assert(p==light_at);return w->flags&TD_BK_TIME?TD_RF_NOT_KNOWN:light_state;}
 static unsigned nibble(uint8_t c){assert((c>='0'&&c<='9')||(c>='a'&&c<='f'));return c<='9'?c-'0':c-'a'+10;}
 int tdp_rnlink_send(unsigned business,const uint8_t *p,unsigned n,void *ctx){assert(business==15&&n==571&&!ctx&&!memcmp(p,(uint8_t[]){8,1,16,6,26,0xb4,4},7));uint8_t raw[256];for(unsigned i=0;i<256;i++)raw[i]=(uint8_t)(16*nibble(p[56+2*i])+nibble(p[57+2*i]));assert(td_decode(raw,sizeof raw,&last));emits++;return 0;}
@@ -146,9 +147,9 @@ int main(void){
    files[nfiles++]=(HostFile){"/mnt/nand_ota/OtaFileInfo.json",sizeof seven-1,(const uint8_t *)seven,sizeof seven-1};for(unsigned i=0;i<7;i++)files[nfiles++]=(HostFile){name[i],4096,erased,4};
    refresh_state=TD_RF_NOT_KNOWN;light_state=TD_RF_VERIFIED;send((TDCommand){TDQ_STATUS,70,1,0});assert(last.backup.present==7&&td_backup_refresh(&last.backup)==TD_RF_VERIFIED&&td_backup_verdict(&last,NULL)==TD_BACKUP_COMPLETE);
    /* Over several queries on the kept pass: the scratch stays until it is done, the files are closed between queries. */
-   light_at=&light;stat_ms=200;unsigned allocs0=bk_allocs,n=0,done=0;
+   light_at=&light;stat_ms=200;unsigned allocs0=bk_allocs,n=0,done=0,queries=query_lines;
    do{send((TDCommand){TDQ_STATUS,71+n,1,0});n++;unsigned now=last.backup.present;assert(now>done&&!stream.f&&n<8);done=now;
-    assert(td_backup_refresh(&last.backup)==(done<7?TD_RF_NOT_KNOWN:TD_RF_VERIFIED)&&!(last.backup.flags&TD_BK_TIME)==(done==7)&&(bk_scratch!=NULL)==(done<7));
+    assert(query_lines==queries+n&&!memcmp(&query_word,&last.backup,sizeof query_word));assert(td_backup_refresh(&last.backup)==(done<7?TD_RF_NOT_KNOWN:TD_RF_VERIFIED)&&!(last.backup.flags&TD_BK_TIME)==(done==7)&&(bk_scratch!=NULL)==(done<7));
    }while(done<7);
    assert(n>1&&bk_allocs==allocs0+1&&bk_allocs==bk_frees);unsigned stats=stat_calls,opens=open_calls;send((TDCommand){TDQ_STATUS,80,1,0});
    assert(stat_calls==stats+1&&open_calls==opens&&td_backup_refresh(&last.backup)==TD_RF_VERIFIED&&bk_allocs==allocs0+1);

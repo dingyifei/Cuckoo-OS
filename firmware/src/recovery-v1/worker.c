@@ -145,7 +145,7 @@ static bool enter(void *ctx,const BRPackage *p,unsigned replaced){
     int manifest=e.room?rs_size(w->store,BR_DEST+BR_MANIFEST):BR_ABSENT;
     if(w->store->first_error)return false;
     for(unsigned i=0;i<BR_MANIFEST;i++)e.rest_kb+=(p->member[i].bytes>>10)*(replaced&1u<<i?3:1)+3;
-    e.whole=manifest!=BR_ABSENT;e.at_ms=since(w);e.moved_kb=w->store->moved>>10;
+    e.whole=manifest!=BR_ABSENT;e.at_ms=since(w);e.moved_kb=w->store->moved>>10;e.live_ms=w->live_ms;
     e.ok=e.room&&(!e.whole||in_time(w,&e))&&permitted(w);
     if(w->ops->entering)w->ops->entering(w->ctx,&e);
     if(!e.ok)return false;
@@ -192,7 +192,7 @@ void *rw_worker_entry(void *ctx){
     const RWOps *ops=w->ops;void *platform=w->ctx;
     unsigned result=ok?RW_VERIFIED:(w->failure?w->failure:RW_FAILED);
     RWEnd end={ok?RW_CURRENT:RW_INCOMPLETE,since(w),w->copied,result,w->store->first_error,w->live_ms,
-               w->store->moved>>10,w->enter_ms,w->copied_ms,w->published_ms};
+               w->store->moved>>10,w->enter_ms,w->copied_ms,w->published_ms,w->store->got>>10};
     /* Last access to the task: the dispatcher can observe this even with no queue space. */
     finish(w,result);
     if(ops->ended)ops->ended(platform,&end);

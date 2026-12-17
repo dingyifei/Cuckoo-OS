@@ -78,6 +78,7 @@ typedef struct {
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
  int (*write)(void *,int,const void *,unsigned);   /* the fault knob (fault.c): the real write, and what its file says */
  uint8_t fault;
+ bool fired;
 #endif
  void *ota;             /* stock's update service object, from the init call */
  int app_tid;           /* the task that bound the block: every start decision must run on it */
@@ -85,7 +86,8 @@ typedef struct {
  int before;            /* the counter before this boot's reservation (counter()), read at the init and again at the reservation */
  uint32_t poll_ms;
  uint8_t status;        /* the last status value logged */
- uint8_t light;         /* the light check's last answer logged */
+ uint32_t query;        /* the last query line's state and counts, packed (br_query_log) */
+ uint8_t query_same;    /* queries since then with the same */
  TDBackupPass pass;     /* the status probe's pass (refresh.h); app task only */
  bool stale;            /* atomic: another task saw a reason to drop the pass */
  BRPackage receipt;     /* for the pass: the set that this build's receipt names; before any pass, the init's check uses it */

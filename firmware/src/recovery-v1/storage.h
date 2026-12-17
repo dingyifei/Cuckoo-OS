@@ -31,6 +31,7 @@ typedef struct {
     const RSVfs *ops;
     void *ctx;
     unsigned first_error, file, written;
+    uint32_t got;      /* bytes read from files since rs_init */
     uint32_t moved;    /* bytes read from and written to files since rs_init */
     int fd;
     /* The one read descriptor, kept over a file's reads and closed before that file is written, renamed or removed: what is

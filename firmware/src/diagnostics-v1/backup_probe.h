@@ -28,6 +28,7 @@ typedef struct {
 enum {TD_BK_NONE,TD_BK_OPEN,TD_BK_DONE};
 typedef struct {
  uint8_t stage,next,matched;bool match;   /* next: the first member not yet checked; matched: members that `known` knew */
+ uint32_t prep;                           /* ms that the last query took before its first member: 0 when it went on or kept a result */
  uint32_t size,ms;                        /* the manifest's size at the start; the time of all queries of this pass */
  TDBackupWord word;                       /* the counts so far; they never go back within a pass */
  void *scratch;                           /* TD_BK_SCRATCH bytes, 4-byte aligned, from the caller: before td_backup_step, kept while OPEN */

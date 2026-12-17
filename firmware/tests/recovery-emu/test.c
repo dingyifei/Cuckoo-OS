@@ -879,7 +879,7 @@ static void worker_tests(void){
     assert(lines.last.report==RW_CURRENT&&lines.last.copied==BR_MANIFEST&&lines.last.run_ms);
     assert(lines.last.result==RW_VERIFIED&&!lines.last.error&&lines.last.live_ms&&lines.last.live_ms<lines.last.enter_ms);
     assert(lines.last.enter_ms<lines.last.copied_ms&&lines.last.copied_ms<lines.last.published_ms&&lines.last.published_ms<=lines.last.run_ms);
-    assert(last_enter.ok&&last_enter.room&&last_enter.whole&&last_enter.free_blocks==1000&&lines.last.moved_kb>last_enter.moved_kb+last_enter.rest_kb-30);
+    assert(last_enter.ok&&last_enter.room&&last_enter.whole&&last_enter.free_blocks==1000&&last_enter.live_ms==lines.last.live_ms&&lines.last.read_kb>lines.last.moved_kb/2&&lines.last.read_kb<lines.last.moved_kb&&lines.last.moved_kb>last_enter.moved_kb+last_enter.rest_kb-30);
     assert(admit()&&!admit());
     unsigned yields=sim.sleeps;
     File untouched[BR_COUNT];memcpy(untouched,files+BR_DEST,sizeof untouched);

@@ -120,6 +120,7 @@ static void reply_query(void *app,Control *c,TDCommand q,bool gate){
   if(refresh==TD_RF_RUNNING||refresh==TD_RF_STALLED){memset(&backup,0,sizeof backup);backup.flags=TD_BK_TIME;}
   else{unsigned light=backup_word(&backup,&data);if(refresh==TD_RF_NOT_KNOWN)refresh=light;}   /* never over what the worker found */
   td_backup_refresh_put(&backup,refresh);have_backup=true;
+  br_query_log(&backup,stream_tick()-s.tick_ms);
   have_wear=tw_status(&wear);   /* the wear-chip probe: its pass runs once per boot, at the first such query from TW_SETTLE_MS on */
  }else if(gate)s.calibration_result=(uint8_t)tgr_knob_command(app,&q,stream_tick());
  enrich(&s,NULL);if(have_backup&&(s.caps&TD_CAP_BACKUP_STATUS)){s.extension_valid|=TD_EXT_BACKUP;s.backup=backup;}

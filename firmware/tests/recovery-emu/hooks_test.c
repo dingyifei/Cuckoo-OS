@@ -286,7 +286,7 @@ static unsigned light(TDBackupWord *w){
  unsigned busy=br_refresh_status();if(busy!=RW_UNKNOWN)return busy;
  TDBackupPass *p=br_light_pass();const TDBackupIO io={l_stat,l_read,l_volume,l_clock,br_light_known,NULL};if(!p)return RW_UNKNOWN;
  if(!td_backup_kept(&io,p,w)){if(!p->scratch)p->scratch=stream_memalign(8,TD_BK_SCRATCH);td_backup_step(&io,p,w);if(p->stage!=TD_BK_OPEN){stream_free(p->scratch);p->scratch=NULL;}}
- return br_light_state(p,w);
+ unsigned v=br_light_state(p,w);td_backup_refresh_put(w,v);br_query_log(w,7);return v;
 }
 static void published(const uint8_t build[32]){
  static const char man[]="[{\"Name\":\"nuttx_ap.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_apc1.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_audio.bin\",\"BurnMode\":1},"
@@ -303,7 +303,8 @@ static void light_tests(void){
  TDBackupWord w;uint8_t other_build[32];memcpy(other_build,build_id,32);other_build[0]^=1;
  boot(BR_REC_IDLE,true);counter_put(0);published(build_id);br_hook_service_init(Ota);BRHooks *h=hooks_of(block());
  assert(!Spawns&&h->flow.settled&&light(&w)==RW_CURRENT&&w.present==7&&h->pass.stage==TD_BK_DONE);
- assert(lines("[BRF] light ms=")==1&&lines("value=2 members=7 present=7")==1);assert(light(&w)==RW_CURRENT&&lines("[BRF] light")==1);
+ assert(lines("[BRF] query ms=")==1&&lines("state=2 members=7 present=7 missing=0 failed=0 time=0 us=7000 prep_ms=0")==1);
+ for(unsigned i=1;i<=30;i++){assert(light(&w)==RW_CURRENT&&lines("[BRF] query")==1+i/10);}   /* unchanged: every tenth */
  Tid=82;assert(!br_light_pass()&&light(&w)==RW_UNKNOWN);Tid=81;   /* another task: nothing of ours is touched */
  /* Unfinished: not known; every event drops it, done or not. */
  for(unsigned half=0;half<2;half++)for(unsigned why=0;why<4;why++){
@@ -384,7 +385,9 @@ static void store_lines(void){
  assert(!v->rename(t,rs_path(BR_TEMP),rs_path(BR_DEST+BR_MANIFEST))&&lines("op=publish rc=0")==1);
  assert(!v->unlink(t,rs_path(BR_DEST+BR_MANIFEST))&&lines("op=remove rc=0")==1&&!find(rs_path(BR_DEST+BR_MANIFEST)));
  assert(v->rename(t,rs_path(BR_TEMP),rs_path(BR_DEST+BR_MANIFEST))==BR_ABSENT&&lines("op=publish rc=-2")==1&&!hooks_of(t)->moved);
- puts("PASS store lines: each record and the manifest's removal and publication, with the call's own result");
+ put(rs_path(BR_PUBLISH_TMP),"p",1);assert(v->unlink(t,rs_path(BR_PUBLISHED))==BR_ABSENT&&lines("[BRF] receipt ms=")==1);
+ assert(!v->rename(t,rs_path(BR_PUBLISH_TMP),rs_path(BR_PUBLISHED))&&!v->unlink(t,rs_path(BR_PUBLISHED))&&lines("[BRF] receipt ms=")==3);
+ puts("PASS store lines: each record, the manifest's and the receipt's removal and publication, with the call's own result");
 }
 
 static void short_worker(void){
@@ -403,7 +406,7 @@ static void copy_gate(void){
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
 static void knob(void){
  /* One worker-thread write through the block's table, with each knob file. The app task's counter write never meets it. */
- static const struct {const char *text;int want;} k[]={{NULL,1},{"stall\n",0},{"stall",0},{"error\n",-RS_IO},{"error",-RS_IO},{"erro",1},{"other\n",1},{"errors\n",1}};
+ static const struct {const char *text;int want;} k[]={{NULL,1},{"stall\n",0},{"stall",0},{"error\n",-RS_IO},{"error",-RS_IO},{"erro",1},{"other\n",1},{"errors\n",1},{"hangw",1},{"failw\n",1}};
  for(unsigned i=0;i<sizeof k/sizeof *k;i++){
   boot(BR_REC_IDLE,true);counter_put(1);if(k[i].text)put(BR_FAULT_PATH,k[i].text,(int)strlen(k[i].text));
   br_hook_service_init(Ota);ticks(1);assert(Spawns==1&&counter_get()==2&&!lines("[BRF] fault"));   /* the reservation was written */
@@ -415,10 +418,23 @@ static void knob(void){
    assert(stalled&&find("/w")->n==0&&lines("[BRF] fault ms=")==1&&lines("tid=82 knob=stall")==1);
    Tid=81;ticks(1);assert(lines("value=5")==1&&!t->task.cancel);remote();assert(!Starts&&Replies==1);   /* 400 s later: stalled, starts refused */
   }else{
-   assert(!stalled&&got==k[i].want&&find("/w")->n==(got==1)&&lines("knob=error")==(got<0));
+   assert(!stalled&&got==k[i].want&&find("/w")->n==(got==1)&&lines("knob=error")==(got<0)&&!t->task.exposed);   /* hangw and failw: not yet */
    assert(v->write(t,fd,"y",1)==k[i].want&&lines("[BRF] fault")==(got<0));   /* every later write too, one line */
   }
   assert(!k[i].text||find(BR_FAULT_PATH));   /* the file stays for the next boot */
+ }
+ /* hangw, failw: from the first member write after the old manifest's removal on. */
+ for(unsigned fails=0;fails<2;fails++){
+  boot(BR_REC_IDLE,true);counter_put(1);put(BR_FAULT_PATH,fails?"failw":"hangw\n",fails?5:6);br_hook_service_init(Ota);ticks(1);
+  BRTarget *t=block();const RSVfs *v=t->store.ops;int fd=v->create(t,"/w",14,0644);assert(fd>=0);Tid=82;
+  t->store.file=BR_RECORD_TMP;assert(v->write(t,fd,"a",1)==1);
+  t->store.file=BR_DEST;assert(v->write(t,fd,"b",1)==1);              /* a member, but the manifest is still there */
+  t->task.exposed=1;t->store.file=BR_TEMP;assert(v->write(t,fd,"c",1)==1&&!lines("[BRF] fault"));
+  t->store.file=BR_DEST+BR_AUDIO;Sleeps=0;SleepLimit=400;volatile bool stalled=false;
+  if(!setjmp(Stalled))assert(v->write(t,fd,"d",1)==-RS_IO);else stalled=true;
+  SleepLimit=0;assert(stalled==!fails&&find("/w")->n==3&&lines("[BRF] fault ms=")==1&&lines(fails?"knob=failw":"knob=hangw")==1);
+  if(fails){t->store.file=BR_TEMP;assert(v->write(t,fd,"e",1)==-RS_IO&&lines("[BRF] fault")==1);}   /* and every one after it */
+  Tid=81;
  }
  puts("PASS knob: the worker's first write stalls for ever or fails, by the file, read once; the app task's writes don't meet it");
 }

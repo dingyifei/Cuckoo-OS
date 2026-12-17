@@ -87,6 +87,7 @@ static int file_rename(void *ctx,const char *from,const char *to){
  if(!rc)for(unsigned i=0;i<BR_MANIFEST;i++)if(is(from,RS_STAGE+i)){h->moved++;break;}
  if(is(to,BR_RECORD)||is(to,BR_RECORD+1))BRF("record","which=%s rc=%d",is(to,BR_RECORD)?"data":"ota",rc);
  else if(is(to,BR_DEST+BR_MANIFEST))BRF("manifest","op=publish rc=%d",rc);
+ else if(is(to,BR_PUBLISHED))BRF("receipt","op=publish rc=%d",rc);
  return rc;
 }
 /* A statfs walks the whole volume; every one is logged with its time, the one on the app task at a reservation too. */
@@ -98,6 +99,7 @@ static int file_mount(void *ctx,unsigned vol,RSVolume *v){
 static int file_unlink(void *ctx,const char *path){
  int rc=hooks_of(ctx)->unlink(ctx,path);
  if(is(path,BR_DEST+BR_MANIFEST))BRF("manifest","op=remove rc=%d",rc);   /* -2: there was none */
+ if(is(path,BR_PUBLISHED))BRF("receipt","op=remove rc=%d",rc);
  return rc;
 }
 
@@ -305,8 +307,17 @@ unsigned br_light_state(const TDBackupPass *pass,const TDBackupWord *word){
  if(!h||undecided(h))return TD_RF_NOT_KNOWN;   /* this start's refresh may still come */
  /* Names and sizes alone never say "verified": the last attempt must have ended well, in this start or before it. */
  unsigned value=pass->match&&(h->flow.settled||rw_result(&t->task)==RW_VERIFIED)?TD_RF_VERIFIED:TD_RF_NOT_COMPLETE;
- if(h->light!=value){h->light=(uint8_t)value;BRF("light","value=%u members=%u present=%u check_ms=%u",value,(unsigned)word->members,(unsigned)word->present,(unsigned)word->ms);}
  return value;
+}
+void br_query_log(const TDBackupWord *w,uint32_t ms){
+ BRTarget *t=lock_refresh_any();if(!on_app(t))return;
+ BRHooks *h=hooks_of(t);unsigned state=td_backup_refresh(w),time=(w->flags&TD_BK_TIME)!=0;
+ /* At most 32 members (TD_BK_MEMBERS_MAX): 6 bits each. Bit 31: there was a line. */
+ uint32_t now=1u<<31|state<<28|time<<27|(uint32_t)w->members<<18|(uint32_t)w->present<<12|(uint32_t)w->missing<<6|w->failed;
+ if(now==h->query&&++h->query_same<10)return;
+ h->query=now;h->query_same=0;
+ BRF("query","state=%u members=%u present=%u missing=%u failed=%u time=%u us=%u prep_ms=%u",state,(unsigned)w->members,
+     (unsigned)w->present,(unsigned)w->missing,(unsigned)w->failed,time,(unsigned)ms*1000u,(unsigned)h->pass.prep);
 }
 bool br_copy_question(void){
  bool present=brt_worker_present();

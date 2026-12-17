@@ -213,7 +213,7 @@ bool td_backup_kept(const TDBackupIO *io,TDBackupPass *p,TDBackupWord *out){
  uint32_t start=io->clock(io->ctx);uint64_t size=0;int r=io->stat(io->ctx,manifest_path,&size);
  bool had=(p->word.flags&TD_BK_MANIFEST)!=0;
  if(had?r!=0||size!=p->size:r!=TD_BK_ABSENT)p->stage=TD_BK_NONE;
- if(p->stage==TD_BK_DONE){*out=p->word;return true;}
+ if(p->stage==TD_BK_DONE){p->prep=0;*out=p->word;return true;}
  timed(p,elapsed(io,start));return false;
 }
 void td_backup_step(const TDBackupIO *io,TDBackupPass *p,TDBackupWord *out){
@@ -221,7 +221,7 @@ void td_backup_step(const TDBackupIO *io,TDBackupPass *p,TDBackupWord *out){
  if(!p->scratch||((uintptr_t)p->scratch&3u)){p->stage=TD_BK_NONE;out->flags=TD_BK_UNSURE;return;}
  J *j=p->scratch;char *path=(char *)p->scratch+sizeof(J);uint8_t *buf=(uint8_t *)p->scratch+(TD_BK_SCRATCH-TD_BK_BUFFER);
  uint32_t start=io->clock(io->ctx);
- if(p->stage!=TD_BK_OPEN){void *scratch=p->scratch;memset(p,0,sizeof *p);p->scratch=scratch;begin(io,p,j,buf);p->stage=TD_BK_OPEN;}
+ if(p->stage!=TD_BK_OPEN){void *scratch=p->scratch;memset(p,0,sizeof *p);p->scratch=scratch;begin(io,p,j,buf);p->stage=TD_BK_OPEN;p->prep=elapsed(io,start);}else p->prep=0;
  bool counted=false;   /* the phone asks again only while the counts grow */
  while(p->next<j->members&&!(counted&&elapsed(io,start)>=TD_BK_BUDGET_MS))if(member(io,p,&j->items[p->next++],path,buf))counted=true;
  timed(p,elapsed(io,start));*out=p->word;

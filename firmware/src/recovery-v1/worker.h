@@ -17,14 +17,14 @@ typedef void (*RWWalk)(void *,RWVisit,void *);
 enum RWResult { RW_WAIT, RW_RUNNING, RW_VERIFIED, RW_CANCELLED, RW_EXPIRED, RW_FAILED };
 /* report: the RWReport of this end (current or not complete). copied: backup members written and synced. */
 /* result, error: the RWResult and the store's first error. live_ms: the one pass over the running AP. moved_kb: file bytes
- * read and written. The *_ms are ms from the start to: the old manifest's removal, the last member copied, the new
+ * read and written; read_kb: read only (1,024 bytes). The *_ms are ms from the start to: the old manifest's removal, the last member copied, the new
  * manifest in place; 0 when the run didn't get there. */
 typedef struct {
     enum RWReport report; uint32_t run_ms; unsigned copied;
-    unsigned result,error,live_ms,moved_kb,enter_ms,copied_ms,published_ms;
+    unsigned result,error,live_ms,moved_kb,enter_ms,copied_ms,published_ms,read_kb;
 } RWEnd;
 /* The decision right before the old manifest's removal (worker.c, enter). */
-typedef struct { bool ok,room,whole; uint32_t at_ms,moved_kb,rest_kb; unsigned free_blocks; } RWEnter;
+typedef struct { bool ok,room,whole; uint32_t at_ms,moved_kb,rest_kb; unsigned free_blocks,live_ms; } RWEnter;
 typedef struct {
     uint32_t (*ms)(void *);
     /* Positive decisions require the app thread AND a current service check.

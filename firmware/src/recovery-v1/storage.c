@@ -74,7 +74,7 @@ static int read_some(RSStore *s,unsigned i,unsigned off,void *dst,unsigned n){
         s->rfd=fd;s->rfile=i;s->rat=0;
     }
     int got=s->ops->read(s->ctx,s->rfd,off,dst,n,off!=s->rat);
-    if(got>0){s->rat=off+(unsigned)got;s->moved+=(unsigned)got;}
+    if(got>0){s->rat=off+(unsigned)got;s->moved+=(unsigned)got;s->got+=(unsigned)got;}
     return got;
 }
 int rs_get(RSStore *s,unsigned i,unsigned off,void *dst,unsigned n){

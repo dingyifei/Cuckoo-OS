@@ -25,8 +25,11 @@ unsigned br_refresh_status(void);
 TDBackupPass *br_light_pass(void);
 bool br_light_known(void *ctx,const char *name,size_t n,const uint8_t *data,uint64_t bytes);   /* TDBackupIO.known */
 /* The state for a word of this pass: verified, not complete, or not known (not done yet, something could not be checked, an
- * adopt is owed, no pass). A finished answer is logged when it changes. */
+ * adopt is owed, no pass). */
 unsigned br_light_state(const TDBackupPass *pass,const TDBackupWord *word);
+/* The log line of one status query, with the word as it is sent and the ms the query has held the app task so far. The same
+ * state and counts again are logged every tenth time only: the phone asks often while its page is open. */
+void br_query_log(const TDBackupWord *word,uint32_t ms);
 /* The flash copy's gate (dump-v1/dump_native.c dump_io_gate): is the refresh worker in the task table? A yes is logged. */
 bool br_copy_question(void);
 #endif
