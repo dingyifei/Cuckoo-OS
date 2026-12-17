@@ -3170,6 +3170,7 @@ static const TIOStringRow Rows[]={
     {"wirelog.pill.incomplete","REC · incomplete","录制 · 不完整"},
     {"wirelog.record","Record channel traffic","记录通道通信"},
     {"wirelog.record.action","Record","记录"},
+    {"wirelog.record.flashCopy","Not while Flash copy is reading the glasses.","闪存副本页正在读取眼镜时不可用。"},
     {"wirelog.record.message","The log holds what the app and the glasses send each other. What you say, answers, captions, to-dos, mail, notifications, names, places, song titles and health values are hidden or written only as their length. Times, such as the start of an appointment, can still be in it. It stays on this phone until you share it.","日志会记录应用与眼镜之间互相发送的内容。你说的话、回答、字幕、待办、邮件、通知、姓名、地点、歌名和健康数据会被隐藏或只记录长度。时间（例如日程的开始时间）仍可能出现。它只保存在这台手机上，直到你分享。"},
     {"wirelog.record.title","Record channel traffic?","记录通道通信？"},
     {"wirelog.status","%lu records · %lu dropped · %@","%lu 条 · 丢弃 %lu · %@"},

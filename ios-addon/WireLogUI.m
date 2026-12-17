@@ -6,6 +6,7 @@
 #import "ResearchUI.h"
 #import "HostCompatibility.h"
 #import "GlassesChannelHook.h"
+#import "FlashDumpUI.h"
 
 // TIOText carries a format attribute; these keys hold printf formats, so they go through a plain NSString.
 static NSString *Fmt(NSString *key) { NSString *f = TIOText(key); return f; }
@@ -163,12 +164,15 @@ enum { SecRecord, SecStart, SecFiles, SecCalls, SecCount };
     return cell;
 }
 // Turning recording on, now or at every launch, asks first: the switch goes back off and turns on only on Record.
-// Turning it off takes effect at once.
+// Turning it off takes effect at once. C41: not while a flash copy runs (or the installer mark is read), the other way round from
+// FlashDump's refusal (flashDump.problem.recording); asked again on Record, since a copy may have started meanwhile.
 - (void)toggleRecording:(UISwitch *)sw {
     if (!sw.on) { TIOWireLogStop(); TIOWireLogUIInstall(); [self refreshStatus]; return; }
     sw.on = NO;
+    if (TIOFlashDumpRunning()) { TIONotice(self, TIOText(@"wirelog.record"), TIOText(@"wirelog.record.flashCopy")); return; }
     __weak typeof(self) weak = self;
     TIOConfirm(self, TIOText(@"wirelog.record.title"), TIOText(@"wirelog.record.message"), TIOText(@"wirelog.record.action"), NO, ^{
+        if (TIOFlashDumpRunning()) { TIONotice(weak, TIOText(@"wirelog.record"), TIOText(@"wirelog.record.flashCopy")); return; }
         TIOWireLogStart(); TIOWireLogUIInstall(); [weak refreshStatus];
     });
 }
