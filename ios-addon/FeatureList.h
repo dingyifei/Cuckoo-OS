@@ -31,7 +31,7 @@
     X(glassesLanguage,  YES, YES)  \
     X(music,            YES, YES)  \
     X(navigation,       YES, YES)  \
-    X(captions,         YES, NO)  \
+    X(captions,         YES, YES)  \
     X(voice,            YES, YES)  \
     X(noNetwork,        YES, YES)  \
     X(todoList,         YES, YES)  \
