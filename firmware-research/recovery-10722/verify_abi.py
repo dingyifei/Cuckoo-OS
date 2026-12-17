@@ -14,10 +14,18 @@ def require(ok, what):
     if not ok:
         raise ValueError(what)
 
+def emulator_label(label):
+    """Only an emulator label (EMU-ONLY-<NAME>, as build.py EMU_LABEL) is the emulation profile; never a TMG or candidate name."""
+    return re.fullmatch(r'EMU-ONLY-[A-Z0-9]+',label) is not None and 'TMG' not in label
+
+# Labels this ledger must refuse. A later edit that widens emulator_label fails here (run by recovery-emu/test.sh).
+REFUSED_LABELS = ('TMG27', 'StrixOS-1.0.7.22-TurboIO-TMG27-1', 'StrixOS-1.0.7.22-TurboIO-TMG27-CANDIDATE-1',
+                  'TMG27-CANDIDATE', 'CANDIDATE', 'EMU-ONLY-TMG27', 'EMU-ONLY-P725-CANDIDATE', 'EMU-ONLY-', '')
+
 def check(ap, ledger):
     spec = json.loads((FW/'build-inputs.json').read_text())
     require(spec['emuOnly'] and spec['stockBase']=='1.0.7.22' and
-            re.fullmatch(r'EMU-ONLY-[A-Z0-9]+',(FW/'RELEASE').read_text().strip()) is not None,
+            emulator_label((FW/'RELEASE').read_text().strip()),
             'not the emulation profile')
     require(sha256(ap).hexdigest()==spec['stockAP']==ledger['stockAP'], 'wrong stock AP')
     def window(row):
@@ -65,6 +73,10 @@ def check(ap, ledger):
 if __name__=='__main__':
     data=Path(sys.argv[1]).read_bytes()
     abi=json.loads((HERE/'abi.json').read_text())
+    for label in REFUSED_LABELS:
+        require(not emulator_label(label), 'label accepted as the emulation profile: '+repr(label))
+    require(emulator_label('EMU-ONLY-P725'), 'emulator label refused')
+    print('PASS label: EMU-ONLY-P725 accepted;', len(REFUSED_LABELS), 'TMG, candidate and malformed labels refused')
     check(data,abi)
     for group in ['functions','calls','witnesses']:
         print('PASS',group,len(abi[group]))
