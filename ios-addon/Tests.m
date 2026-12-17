@@ -126,8 +126,16 @@ int main(void) { @autoreleasepool {
     NSURL *dir=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString]];
     TIOTranscriptArchive *a=[[TIOTranscriptArchive alloc] initWithDirectory:dir]; NSError *err=nil;
     assert(![a exportAt:NSDate.date error:&err]); err=nil;
+    // C41 (p5o): the journal is kept out of backups after its first write and after every rewrite (an atomic write drops the flag); its
+    // folder is not.
+    BOOL (^excluded)(NSURL *)=^BOOL(NSURL *u){NSNumber *v=nil;[[NSURL fileURLWithPath:u.path] getResourceValue:&v forKey:NSURLIsExcludedFromBackupKey error:nil];return v.boolValue;};
+    NSURL *journal=[dir URLByAppendingPathComponent:@"final-transcripts.json"];
     assert([a recordText:@"第一版" round:@"round1" role:@"0" at:NSDate.date error:&err]);
+    assert(excluded(journal) && !excluded(dir));
+    NSNumber *inode=[NSFileManager.defaultManager attributesOfItemAtPath:journal.path error:nil][NSFileSystemFileNumber];
     assert([a recordText:@"最终修正" round:@"round1" role:@"0" at:NSDate.date error:&err]);
+    assert(![[NSFileManager.defaultManager attributesOfItemAtPath:journal.path error:nil][NSFileSystemFileNumber] isEqual:inode]);   // a new file
+    assert(excluded(journal) && !excluded(dir));
     assert([a recordText:@"下一句" round:@"round2" role:@"0" at:NSDate.date error:&err]);
     NSArray *files=[a exportAt:NSDate.date error:&err]; assert(files.count==2);
     NSArray *rows=[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:files[1]] options:0 error:&err];

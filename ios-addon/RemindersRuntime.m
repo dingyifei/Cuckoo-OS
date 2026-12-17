@@ -28,11 +28,14 @@ static NSURL *StateFile(void){
     [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];
     return [NSURL fileURLWithPath:[dir stringByAppendingPathComponent:@"reminders-state.json"]];
 }
-static void Save(TIORemindersMode mode,NSDictionary *state){
-    NSData *data=state?TIORemindersStateEncode(state):nil;
-    // Readable after the first unlock: the glasses connect while the phone is in a pocket.
-    if(data)[data writeToURL:StateFile() options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil];
+void TIORemindersWriteStateFile(NSData *data){
+    // Readable after the first unlock: the glasses connect while the phone is in a pocket. Kept out of backups (C41): the atomic write
+    // replaces the file and drops the flag, so it is set again after every write. The folder keeps its own backup setting.
+    if(data){if([data writeToURL:StateFile() options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil])[StateFile() setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];}
     else [NSFileManager.defaultManager removeItemAtURL:StateFile() error:nil];
+}
+static void Save(TIORemindersMode mode,NSDictionary *state){
+    TIORemindersWriteStateFile(state?TIORemindersStateEncode(state):nil);
     [Prefs() setInteger:mode forKey:ModeKey];
 }
 static BOOL Ready(void){

@@ -12,6 +12,9 @@ FOUNDATION_EXPORT void TIORemindersSetList(NSString *list,BOOL on);
 FOUNDATION_EXPORT void TIORemindersSetShown(BOOL on);      // the takeover
 FOUNDATION_EXPORT void TIORemindersSetDueOrder(BOOL due);
 FOUNDATION_EXPORT NSString *_Nullable TIORemindersHubStatus(void);   // "On" or "Off"; nil where nothing can be taken over
+// Library/Application Support/TurboIOPrivateAddon/reminders-state.json: written (kept out of backups) or, for nil, removed. Save's
+// writer; a function of its own for the host test.
+FOUNDATION_EXPORT void TIORemindersWriteStateFile(NSData *_Nullable data);
 // Posted when what the page shows about the glasses may have changed.
 FOUNDATION_EXPORT NSNotificationName const TIORemindersStatusDidChangeNotification;
 
