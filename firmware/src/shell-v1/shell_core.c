@@ -42,7 +42,6 @@ static unsigned open_session(TSHState **sp,TSHReply *r,uint32_t sequence){
  r->session=id;r->length=8;r->total=8;r->flags=TSH_F_LAST;put32(r->payload,TSH_LEASE_S);put32(r->payload+4,TSH_CAPS);
  return TSH_R_OK;
 }
-static bool digits(const char *e);
 /* cat under /proc (SPEC-A Amendment 2): only /proc/meminfo and /proc/<pid>/status, the two reads shown not to wait (stock
  * AP 1.0.7.22: meminfo's read FUN_10917738 walks the heap under its lock, mm_mallinfo FUN_10504d58; the task status read
  * FUN_1091807c formats fields; HANDOFF section 6). Every other /proc file is refused PATH here, not in the shared codec: its
@@ -51,9 +50,10 @@ static bool proc_cat_ok(const char *path){
  static const char pre[]="/proc/";
  for(size_t i=0;i<sizeof pre-1;i++){char c=path[i];if(c>='A'&&c<='Z')c=(char)(c-'A'+'a');if(c!=pre[i])return true;}   /* not under /proc */
  const char *e=path+sizeof pre-1;
- if(!strcmp(e,"meminfo"))return true;
- const char *slash=strchr(e,'/');if(!slash||strcmp(slash,"/status"))return false;
- char pid[12];size_t n=(size_t)(slash-e);if(!n||n>=sizeof pid)return false;memcpy(pid,e,n);pid[n]=0;return digits(pid);
+ size_t len=strlen(e),n=0;   /* memcmp and strlen only: the module's freestanding string.h and the read-only list */
+ if(len==sizeof "meminfo"-1&&!memcmp(e,"meminfo",len))return true;
+ while(e[n]>='0'&&e[n]<='9')n++;
+ return n&&n<=10&&len==n+sizeof "/status"-1&&!memcmp(e+n,"/status",sizeof "/status"-1);
 }
 static unsigned run_request(TSHState *s,const TSHRequest *q,uint32_t began){
  unsigned g=admit();if(g!=TSH_R_OK)return g;
