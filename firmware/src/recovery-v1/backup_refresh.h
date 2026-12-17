@@ -1,0 +1,51 @@
+#ifndef BACKUP_REFRESH_H
+#define BACKUP_REFRESH_H
+#include <stdbool.h>
+#include <stdint.h>
+
+/* Logical file IDs only. No path or offset supplied by a phone reaches the filesystem.
+ * The first eight IDs are the confirmed source, followed by the same files in recovery.
+ * BR_TEMP is on the recovery volume. Record temporaries share their destination volume. */
+enum { BR_AUDIO, BR_AP, BR_BTH, BR_APC1, BR_INSTALLER, BR_SMF, BR_VAD, BR_MANIFEST,
+       BR_COUNT, BR_DEST=BR_COUNT, BR_TEMP=BR_DEST+BR_COUNT, BR_RECORD,
+       BR_RECORD_TMP=BR_RECORD+2, BR_PUBLISHED=BR_RECORD_TMP+2, BR_PUBLISH_TMP,
+       BR_REPAIR, BR_LIVE=BR_REPAIR+BR_COUNT, BR_FILES, BR_CHUNK=1024, BR_ABSENT=-2 };
+enum BRState { BR_UNKNOWN, BR_CHECKING, BR_REFRESHING, BR_VERIFIED, BR_REQUIRED, BR_REPAIRING };
+typedef struct { uint32_t bytes; uint8_t sha[32]; } BRMember;
+typedef struct { uint8_t build[32]; BRMember member[BR_COUNT]; } BRPackage;
+/* Single storage worker. size distinguishes ENOENT from I/O errors. put(0) truncates;
+ * put at later offsets appends. sync includes flush and checked close. erase (also OK
+ * when absent) and replace must commit the directory change before reporting success.
+ * digest reads the whole named file and returns SHA-256 or fails, never a prefix. */
+typedef struct {
+ int (*size)(unsigned);
+ int (*get)(unsigned,uint32_t,void *,unsigned);
+ int (*put)(unsigned,uint32_t,const void *,unsigned);
+ bool (*sync)(unsigned);
+ bool (*erase)(unsigned);
+ bool (*replace)(unsigned,unsigned);
+ bool (*digest)(unsigned,uint8_t [32]);
+ /* Require exactly the canonical seven rows, destinations and content MD5s.
+  * Callback must compare against the actual source; never trust OTA runtime info. */
+ bool (*manifest_matches)(void);
+} BRIO;
+typedef struct {
+ const BRIO *io;
+ uint8_t build[32];
+ unsigned state;
+ BRPackage package;
+ uint8_t buffer[BR_CHUNK];
+} BRWorker;
+void br_init(BRWorker *,const BRIO *,const uint8_t build[32]);
+enum BRState br_state(const BRWorker *);
+/* Atomic ownership: once admitted no refresh or second admission until reinitialization
+ * by the worker after transfer teardown and a fresh validation. */
+bool br_admit(BRWorker *);
+/* On a confirmed boot the AP length and companion pins come from trusted local
+ * inputs, not a manifest under examination. No AP digest is embedded in itself. */
+bool br_bind(BRWorker *,const BRPackage *pins,BRPackage *bound);
+/* trusted is optional and NEVER a phone-supplied descriptor. When provided it must
+ * already bind all seven files and the canonical filtered manifest to this confirmed
+ * image. Idle alone is not confirmation. No trusted descriptor: use durable records. */
+bool br_refresh(BRWorker *,bool confirmed,const BRPackage *trusted);
+#endif

@@ -1,0 +1,133 @@
+/* Host model: the durable bytes survive a cut but no worker state does.
+ * Any published manifest with even one wrong byte in a member is a failure. */
+#include "backup_refresh.h"
+#include <CommonCrypto/CommonDigest.h>
+#include <assert.h>
+#include <setjmp.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct { uint32_t n; unsigned char data[3100]; } File;
+typedef struct { File f[BR_FILES]; } Disk;
+static Disk disk, initial;
+static BRPackage package;
+static BRWorker worker;
+static jmp_buf power;
+static unsigned cut,steps,failures;
+enum Fault { OK, SHORT_WRITE, BAD_READBACK, NO_SPACE, RENAME, LOST_SYNC };
+static enum Fault fault;
+
+static void boundary(void){
+ if(++steps==cut)longjmp(power,1);
+}
+static int size_of(unsigned i){
+ assert(i<BR_FILES);boundary();
+ return disk.f[i].n?(int)disk.f[i].n:BR_ABSENT;
+}
+static int get(unsigned i,uint32_t off,void *out,unsigned n){
+ File *f=&disk.f[i];if(off>f->n||n>f->n-off)return -1;
+ memcpy(out,f->data+off,n);boundary();return (int)n;
+}
+static int put(unsigned i,uint32_t off,const void *in,unsigned n){
+ File *f=&disk.f[i];assert(i>=BR_DEST&&off<=sizeof f->data&&n<=sizeof f->data-off);
+ if(i==BR_DEST+1&&fault==NO_SPACE){failures++;return -1;}
+ if(i==BR_DEST+1&&fault==SHORT_WRITE){failures++;n--;}
+ if(off)assert(off==f->n);
+ memcpy(f->data+off,in,n);f->n=off+n;boundary();return (int)n;
+}
+static bool sync_file(unsigned i){
+ if(i==BR_DEST+1&&fault==LOST_SYNC){failures++;return false;}
+ boundary();return true;
+}
+static bool erase(unsigned i){
+ assert(i>=BR_DEST);disk.f[i].n=0;boundary();return true;
+}
+static bool rename_file(unsigned a,unsigned b){
+ if(b==BR_DEST+BR_MANIFEST&&fault==RENAME){failures++;return false;}
+ disk.f[b]=disk.f[a];disk.f[a].n=0;boundary();return true;
+}
+static bool digest(unsigned i,unsigned char h[32]){
+ File *f=&disk.f[i];CC_SHA256(f->data,f->n,h);
+ if(i==BR_DEST+1&&fault==BAD_READBACK&&f->n==package.member[1].bytes){failures++;h[0]^=1;}
+ boundary();return true;
+}
+static bool manifest_matches(void){return disk.f[BR_MANIFEST].data[4]==30+BR_MANIFEST;}
+static const BRIO io={size_of,get,put,sync_file,erase,rename_file,digest,manifest_matches};
+static void invariant(void){
+ File *m=&disk.f[BR_DEST+BR_MANIFEST];
+ if(!m->n)return;
+ for(unsigned i=0;i<BR_COUNT;i++){
+  File *f=&disk.f[BR_DEST+i];
+  if(m->n==1){assert(f->n==1&&f->data[0]==99);}
+  else assert(f->n==initial.f[i].n&&!memcmp(f->data,initial.f[i].data,f->n));
+ }
+}
+static void boot(void){br_init(&worker,&io,package.build);assert(!br_admit(&worker));}
+static void setup(void){
+ memset(&package,0,sizeof package);package.build[0]=42;
+ for(unsigned i=0;i<BR_COUNT;i++){
+  File *f=&disk.f[i];f->n=2049+i;
+  memset(f->data,30+i,f->n);memset(f->data,255,4);
+  package.member[i].bytes=f->n;digest(i,package.member[i].sha);
+  disk.f[BR_DEST+i]=(File){1,{99}};
+ }
+ disk.f[BR_LIVE]=disk.f[BR_AP];
+ uint32_t stamp=0xbe57ec1c;memcpy(disk.f[BR_LIVE].data,&stamp,4);
+ initial=disk;steps=0;
+}
+static void reset(void){disk=initial;fault=OK;failures=cut=steps=0;boot();}
+static void expect_current(void){
+ invariant();assert(disk.f[BR_DEST+BR_MANIFEST].n>1);
+ assert(br_state(&worker)==BR_VERIFIED&&br_admit(&worker));
+ assert(!br_admit(&worker)); /* a second transfer cannot claim this generation */
+}
+static void cuts(void){
+ reset();assert(br_refresh(&worker,true,&package));unsigned total=steps;expect_current();
+ for(unsigned k=1;k<=total;k++){
+  reset();cut=k;
+  if(!setjmp(power)){br_refresh(&worker,true,&package);assert(!"missed cut");}
+  cut=0;invariant();boot();
+  assert(br_refresh(&worker,true,&package));expect_current();
+ }
+ printf("PASS %u power cuts: no published mix, restart verifies\n",total);
+}
+static void faults(void){
+ for(enum Fault f=SHORT_WRITE;f<=LOST_SYNC;f++){
+  reset();fault=f;printf("fault %d\n",f);
+  assert(!br_refresh(&worker,true,&package));assert(failures>=3);
+  assert(br_state(&worker)==BR_REQUIRED&&!br_admit(&worker));invariant();
+  fault=OK;boot();assert(br_refresh(&worker,true,NULL));expect_current();
+ }
+ reset();assert(!br_refresh(&worker,false,&package));assert(steps==0);invariant();
+ reset();disk.f[2].data[125]^=1;assert(!br_refresh(&worker,true,&package));invariant();
+ assert(disk.f[BR_DEST+BR_MANIFEST].n==1);
+ puts("PASS short write, mismatch, no space, rename, sync, unconfirmed and corrupt source");
+}
+static void records(void){
+ for(unsigned mask=1;mask<=3;mask++){
+  reset();assert(br_refresh(&worker,true,&package));
+  for(unsigned i=0;i<2;i++)if(mask&(1u<<i))disk.f[BR_RECORD+i].data[13]^=1;
+  disk.f[0].n=0;boot();assert(br_refresh(&worker,true,NULL)==(mask!=3));
+  if(mask==3){assert(!br_admit(&worker));assert(br_state(&worker)==BR_REQUIRED);}
+  else expect_current();
+ }
+ reset();assert(br_refresh(&worker,true,&package));unsigned char other[32]={17};
+ br_init(&worker,&io,other);assert(!br_refresh(&worker,true,&package)&&!br_admit(&worker));
+ puts("PASS either receipt damaged, both lost without stage, wrong running identity");
+}
+static void binding(void){
+ BRPackage pins=package,bound;
+ memset(pins.member[BR_AP].sha,0,32);memset(&pins.member[BR_MANIFEST],0,sizeof(BRMember));
+ reset();assert(br_bind(&worker,&pins,&bound));assert(!memcmp(&bound,&package,sizeof bound));
+ assert(br_refresh(&worker,true,&bound));expect_current();
+ for(unsigned i=0;i<BR_COUNT;i++){
+  reset();disk.f[i].data[4]^=1;
+  assert(!br_bind(&worker,&pins,&bound));assert(!br_refresh(&worker,true,NULL));
+  assert(!br_admit(&worker)&&disk.f[BR_DEST+BR_MANIFEST].n==1);invariant();
+ }
+ reset();disk.f[BR_LIVE].data[0]^=1;assert(!br_bind(&worker,&pins,&bound));
+ reset();disk.f[BR_AP].data[0]^=1;assert(!br_bind(&worker,&pins,&bound));
+ reset();disk.f[BR_AP].n--;assert(!br_bind(&worker,&pins,&bound));
+ puts("PASS confirmed stage binds; wrong AP, companion, manifest, head or length refused");
+}
+int main(void){setup();binding();cuts();faults();records();return 0;}
