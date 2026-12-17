@@ -290,8 +290,11 @@ static bool reserve(RSStore *s,bool fresh){
          * reset of the budget; only successful publication clears it.
          * Capped otherwise: no worker runs before the next fresh confirm,
          * so the retained set (some 16 MB) has no use left and goes, in the
-         * reservation's mount check. A repair from the phone after the cap
-         * must then send every file. */
+         * reservation's mount check. (No phone-sent repair is wired in this
+         * build; one added later couldn't take files from retained copies
+         * after the cap.) A counter that can't be read is no cap: the store's
+         * error stops before this, and its sticky error would refuse the
+         * unlinks anyway. */
         s->reserved=fresh;
         if(!fresh)(void)drop_retained(s);
         return s->reserved;

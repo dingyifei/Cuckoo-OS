@@ -17,6 +17,8 @@ static struct {
     unsigned fs_type[2],last_read,changes,syncs,closes,moves,opens,flags;
     uint32_t free;
     unsigned released;   /* retained files removed at the cap */
+    unsigned lose_size;  /* file id + 1 whose size reads -EIO */
+    unsigned data_cap;   /* bytes the data volume holds (0: no limit); a write past it fails with ENOSPC */
     bool whole,tear_record,change_clear,lose_ota;
     bool fail_tmp_read,fail_counter_read,substitute_counter;
 } x;
@@ -41,6 +43,7 @@ static bool lost(const char *p){
 }
 static int size_of(void *ctx,const char *p){
     if(lost(p))return -5;
+    if(x.lose_size&&id(p)==(int)x.lose_size-1)return -5;   /* this file's size can't be read */
     (void)ctx;int n=files[id(p)].n;return n<0?-2:n;
 }
 static int read_at(void *ctx,const char *p,unsigned off,void *dst,unsigned n){
@@ -82,8 +85,17 @@ static int create(void *ctx,const char *p,unsigned flags,unsigned mode){
     if(files[i].n>=0)return -17;
     changes(i);files[i].n=0;x.changes++;return i;
 }
+static unsigned data_bytes(void){
+    unsigned n=0;
+    for(unsigned i=0;i<RS_FILES;i++)if(files[i].n>0&&rs_path(i)&&!strncmp(rs_path(i),"/mnt/nand_data/",15))n+=(unsigned)files[i].n;
+    return n;
+}
+static bool data_room(unsigned i,unsigned n){
+    return !x.data_cap||!rs_path(i)||strncmp(rs_path(i),"/mnt/nand_data/",15)||data_bytes()+n<=x.data_cap;
+}
 static int write_fd(void *ctx,int fd,const void *src,unsigned n){
     (void)ctx;assert(n<=BR_CHUNK);
+    if(!data_room((unsigned)fd,n))return -28;
     if(at_write&&fd>=BR_DEST&&fd<BR_DEST+BR_MANIFEST)at_write();
     if(x.fail_write)return -x.fail_write;
     changes(fd);File *f=files+fd;if(x.short_write)n--;
@@ -850,10 +862,13 @@ static void late_tests(void){
 }
 /* At the cap the retained set has no use left: the capped start removes it, so the next update's stage fits a data volume that
  * couldn't hold both. Its own repair would have to bring every file. */
-static unsigned data_bytes(void){
-    unsigned n=0;
-    for(unsigned i=0;i<RS_FILES;i++)if(files[i].n>0&&rs_path(i)&&!strncmp(rs_path(i),"/mnt/nand_data/",15))n+=(unsigned)files[i].n;
-    return n;
+/* Stock's transfer writing the next update's stage on the data volume, refused where it doesn't fit. */
+static bool stage_written(const File *package){
+    for(unsigned i=0;i<BR_MANIFEST;i++){
+        if(!data_room(RS_STAGE+i,(unsigned)package[i].n))return false;
+        files[RS_STAGE+i]=package[i];
+    }
+    return true;
 }
 static void cap_tests(void){
     for(unsigned fails=0;fails<2;fails++){
@@ -862,9 +877,8 @@ static void cap_tests(void){
         for(unsigned a=2;a<=3;a++){reboot_task(42);idle_boot(false);assert(sim.spawns==1);run_task();}
         assert(files[BR_ATTEMPTS].data[0]==3&&rw_result(&task)==RW_FAILED);
         unsigned held=0;for(unsigned i=0;i<BR_MANIFEST;i++){assert(files[i].n>0);held+=(unsigned)files[i].n;}
-        unsigned before=data_bytes(),stage_bytes=held;
-        unsigned capacity=before-held+stage_bytes+held/2;     /* nearly full: the set and a new stage don't both fit */
-        assert(before+stage_bytes>capacity);
+        /* Nearly full: room for a new stage and the run's few small writes, not for the retained set as well. */
+        assert(held>2048);x.data_cap=data_bytes()+2048;   /* the retained bytes must go for a stage of the same size to fit */
         x.free=1000;if(fails)x.fail_unlink=74;
         reboot_task(42);x.released=0;idle_boot(false);
         assert(!sim.spawns&&files[BR_ATTEMPTS].data[0]==3&&files[BR_DEST+BR_MANIFEST].n==2);   /* capped: no worker, old backup as it was */
@@ -873,12 +887,26 @@ static void cap_tests(void){
             reboot_task(42);idle_boot(false);assert(!sim.spawns);
         }
         for(unsigned i=0;i<BR_MANIFEST;i++)assert(files[i].n<0);
-        assert(x.released==BR_MANIFEST&&data_bytes()+stage_bytes<=capacity);
+        assert(x.released==BR_MANIFEST);
         reboot_task(42);idle_boot(false);assert(!sim.spawns&&x.released==BR_MANIFEST);   /* nothing left to release */
         /* The next confirmed update: staged in the room that was freed, retained, published. */
-        reboot_task(42);memcpy(files+RS_STAGE,package,sizeof package);assert(data_bytes()<=capacity);
+        reboot_task(42);assert(stage_written(package));
         view.record=RF_IDLE;cleanups=0;launch_task();assert(files[BR_ATTEMPTS].data[0]==3);   /* the capped fresh grant */
         run_task();assert(rw_result(&task)==RW_VERIFIED&&files[BR_ATTEMPTS].data[0]==0);
+        x.data_cap=0;
+    }
+    /* Without the release that stage would not have fitted. */
+    ready_fixture();{unsigned held=0;for(unsigned i=0;i<BR_MANIFEST;i++)held+=(unsigned)files[RS_STAGE+i].n;
+    File package[BR_MANIFEST];memcpy(package,files+RS_STAGE,sizeof package);launch_task();run_task();assert(rw_result(&task)==RW_VERIFIED);
+    for(unsigned i=0;i<BR_MANIFEST;i++)pair(i,i);   /* a retained set left in place */
+    x.data_cap=data_bytes()+held/2;assert(!stage_written(package));x.data_cap=0;}
+    /* A counter that can't be read is no cap: nothing is released. */
+    for(unsigned kind=0;kind<2;kind++){
+        ready_fixture();pair(BR_ATTEMPTS,3);for(unsigned i=0;i<BR_MANIFEST;i++)pair(i,i);
+        if(kind)x.fail_counter_read=true;else x.lose_size=BR_ATTEMPTS+1;
+        reboot_task(42);x.released=0;idle_boot(false);
+        assert(!sim.spawns&&!x.released);for(unsigned i=0;i<BR_MANIFEST;i++)assert(files[i].n==2);
+        x.fail_counter_read=false;x.lose_size=0;
     }
     puts("PASS cap: the capped start releases the retained set, so the next update's stage fits a nearly full data volume");
 }
