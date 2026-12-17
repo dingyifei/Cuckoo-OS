@@ -11,3 +11,10 @@ clang "${flags[@]}" "$d/../backup_refresh_test.c" "${core[@]}" -o "$out/core"
 clang "${flags[@]}" "$d"/{test,flow,storage,worker,launcher}.c "${core[@]}" -o "$out/model"
 "$out/model"
 python3 -I -B "$d/../../../firmware-research/recovery-10722/verify_abi.py" "${2:?provide stock AP}"
+clang "${flags[@]}" -DTIO_EMU_ONLY=1 -DTD_STOCK_10722=1 "$d/observe_test.c" "$c/observe.c" -o "$out/observe"
+"$out/observe"
+if clang -fsyntax-only -DTD_STOCK_10722=1 "$c/observe.c" 2>"$out/profile.log"; then
+  echo "FAIL observer accepted a non-emulator profile" >&2; exit 1
+fi
+grep -q 'The recovery observer is only for emulated' "$out/profile.log"
+echo 'PASS non-emulator profile rejected'

@@ -10,6 +10,9 @@
 #include "../notif-v1/notif_gone.h"
 #include "lock_view.h"
 #include "lock_anchor.h"
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
+#include "../recovery-v1/observe.h"
+#endif
 #include "../battery-v1/battery_hold.h"
 #include "../common-v1/knob_detent.h"
 #include "../common-v1/tio_ui.h"
@@ -127,6 +130,9 @@ typedef struct {
                             zeroed at boot with the rest, never touched by the lock */
  void *wear;          /* the wear-chip probe's word (diagnostics-v1/wear_probe.c): NULL until the first status query that runs
                          the pass, then never freed, so the boot has one answer; UI thread only, never touched by the lock */
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
+ REObservation *recovery;   /* observation only, valid for the published block’s lifetime */
+#endif
 } LockCtl;
 #define PENDING_UNTIL_MS 60000u   /* also the window in which the assistant and microphone gates refuse without a lock */
 #define PENDING_EVERY_MS 1000u
@@ -360,6 +366,9 @@ void *lock_media_any(void){LockCtl *c=any();return c?c->media:NULL;}
 /* Any thread: the removed notifications (notif-v1/notif_gone.c), NULL before the lock exists or while its anchor is
  * displaced; the cards then show as in stock. */
 NotifGone *lock_notif_gone_any(void){LockCtl *c=any();return c?&c->notif_gone:NULL;}
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
+const REObservation *lock_recovery_head(void){LockCtl *c=any();return c?c->recovery:NULL;}
+#endif
 /* UI thread: the head node (two loads) first, then our node anywhere in the list, then the timer scan. */
 static LockCtl *ui(void){
  LockCtl *c=any();if(c)return c;
@@ -440,6 +449,9 @@ static void tick(void *timer){
  /* The cross-thread anchor must stay at the head of the interceptor list; if it was displaced, go dark while locked
   * (the gates on other threads cannot see the lock meanwhile) and put it back. */
  bool anchored=lock_anchor_present(c);   /* sampled before the reinstall: media must see a displacement (media_native.c) */
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
+ re_observe_tick(c->recovery,anchored);
+#endif
  if(!anchored){TR("[TurboLock] anchor displaced locked=%u",c->locked);if(c->locked)go_dark(c);(void)lock_anchor_install(c);}
  TLK *t=&c->svc.lock;uint32_t ms=stream_tick(),s=now_s();
  bool folded=fold_edge(c,s);
@@ -474,6 +486,10 @@ static LockCtl *lock_boot(void){
  c->svc.motion_supported=LOCK_MOTION;c->svc.motion_start=LOCK_MOTION?motion_start:NULL;c->motion_seen=c->motion_rx;
  c->load_ms=stream_tick();
  c->media=media_boot();   /* TMG24 music: NULL leaves the feature off for this boot */
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
+ c->recovery=stream_memalign(8,sizeof *c->recovery);
+ re_observe_boot(c->recovery);
+#endif
  native_log(1,0,0,0,"[TurboLock] boot mounted=%u load=%u state=%u ms=%u",mounted,load_kind(&c->svc),c->svc.lock.state,c->load_ms);
  c->timer=stream_timer_create(tick,LOCK_TICK_MS,c);
  /* Without a tick the lock cannot run its screens; a locked boot still goes dark and the phone can unlock. */
@@ -481,7 +497,12 @@ static LockCtl *lock_boot(void){
  c->svc.log.unsure=!c->timer||c->load_ms>=PENDING_UNTIL_MS;   /* no tick to time reports, or a state made this late may be the second: DIAG says unavailable */
  c->was_folded=folded_now();if(c->was_folded&&!c->pending)tlk_fold(&c->svc.lock,now_s());
  bool anchored=lock_anchor_install(c);TR("[TurboLock] boot anchor=%u timer=%p tid=%d",anchored,c->timer,td_gettid());
- if(!anchored&&!c->timer){if(c->media)stream_free(c->media);c->magic=0;stream_free(c);return NULL;}   /* not findable again: retry next poll. The media block
+ if(!anchored&&!c->timer){
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
+  if(c->recovery)stream_free(c->recovery);
+#endif
+  if(c->media)stream_free(c->media);
+  c->magic=0;stream_free(c);return NULL;}   /* not findable again: retry next poll. The media block
   * goes too: no tick ran, so no AMS hook holds it and nothing else can reach it (its 'never freed' is for a published block). */
  sync_by(c,stream_tick(),false);
  return c;

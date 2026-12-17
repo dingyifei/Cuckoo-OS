@@ -273,6 +273,8 @@ stock_mic_on = 0x105b9695;
 stock_i2c_bus_open = 0x10975839;
 stock_i2c_bus_close = 0x109759a9;
 
+re_idle_read = 0x10868fc1;
+
 SECTIONS {
  . = 0x10a64774;
  __module_start = .;
