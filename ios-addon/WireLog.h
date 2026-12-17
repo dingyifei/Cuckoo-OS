@@ -70,6 +70,9 @@ FOUNDATION_EXPORT BOOL TIOWireLogMethodIsSizeOnly(NSString *method);
 // <redacted len=N>, bytes as their length. Only a code under a known name (type, state, sessionId, language, ...) stays. A text under an
 // unknown name, a number in a list, and everything in the parameters of a spoken command are hidden.
 FOUNDATION_EXPORT BOOL TIOWireLogIsText(NSString *channel, NSString *method);
+// C41: RayNeo's fixed words for why an update stopped (a closed list, WireLog.m), found in a text as whole tokens, at most four, each
+// once, in order. A text the rule above writes as its length keeps these beside it: "<redacted len=45 stop=start_ack_timeout>".
+FOUNDATION_EXPORT NSArray<NSString *> *TIOWireLogUpdateStopWords(NSString *text);
 
 // ---- exposed for the host tests ----
 FOUNDATION_EXPORT BOOL TIOWireLogKeyIsSensitive(NSString *key);

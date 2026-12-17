@@ -1407,6 +1407,42 @@ static void TestOtherBusinesses(void) {
 }
 // Texts that take another way: the main plugin's event channel (captions, proactive AI), the app's log lines on the shared bridge, and the
 // monitoring channel, which sends the question along.
+// C41 (manager, 12-16): RayNeo's fixed words for why an update stopped stay beside the length of a hidden text; a closed list, whole tokens.
+static void TestUpdateStopWords(void) {
+    assert([TIOWireLogUpdateStopWords(@"[FotaService] stop reason=start_ack_timeout") isEqual:@[@"start_ack_timeout"]]);
+    assert([TIOWireLogUpdateStopWords(@"file_missing:/var/mobile/milk.bin") isEqual:@[@"file_missing"]]);
+    assert([TIOWireLogUpdateStopWords(@"api_failed then gray_release_api_failed, api_failed") isEqual:(@[@"api_failed", @"gray_release_api_failed"])]);
+    for (NSString *no in @[@"xstart_ack_timeout", @"start_ack_timeout_2", @"Start_Ack_Timeout", @"start ack timeout", @"milk", @"", @"api_failed2"])
+        assert(TIOWireLogUpdateStopWords(no).count == 0);
+    assert(TIOWireLogUpdateStopWords(nil).count == 0 && TIOWireLogUpdateStopWords((NSString *)@5).count == 0);
+    NSString *five = @"ota_page_exit md5_check_failed reconnect_timeout api_failed device_not_connected";
+    assert([TIOWireLogUpdateStopWords(five) isEqual:(@[@"ota_page_exit", @"md5_check_failed", @"reconnect_timeout", @"api_failed"])]);
+    NSString *longLine = [[@"" stringByPaddingToLength:16385 withString:@"milk " startingAtIndex:0] stringByAppendingString:@" start_ack_timeout"];
+    assert(TIOWireLogUpdateStopWords(longLine).count == 0);   // a long text is not searched
+    // Through the recorder: a native log line and the app's own log lines keep the words, and nothing else of the line.
+    NSString *line = @"[FotaService] transfer stopped: start_ack_timeout, file_missing:/var/mobile/milk_receipt.bin by Paris";
+    NSString *app = @"[OTA] cancel ota_page_exit for Paris";
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    TIOWireLogNativeToDart(@"rayneo_native_common/logging", MethodCall(@"onNativeLog", @{@"level": @"warn", @"tag": @"FotaService", @"message": line, @"timestampMillis": @5}));
+    void (^handler)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"com.rayneo/sdk", ^(__unused NSData *m, void (^reply)(NSData *)) { reply(nil); });
+    handler(MethodCall(@"appendPluginLogs", @{@"logs": @[@{@"timestampMs": @6, @"level": @"INFO", @"source": @"flutter", @"message": app}, @{@"timestampMs": @7, @"level": @"INFO", @"source": @"flutter", @"message": @"buy milk"}, @{@"timestampMs": @8, @"level": @"INFO", @"source": @"flutter", @"message": @"verify: reconnect_timeout after Paris"}]}), ^(__unused NSData *d) {});
+    // A text that only looks like the mark, with a word from outside the list, is a text like any other.
+    TIOWireLogNativeToDart(@"rayneo_native_common/logging", MethodCall(@"onNativeLog", @{@"message": @"<redacted len=4 stop=milk>"}));
+    TIOWireLogNativeToDart(@"rayneo_native_common/logging", MethodCall(@"onNativeLog", @{@"message": @"<redacted len=4 stop=api_failed>"}));
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSMutableArray<NSDictionary *> *r = [NSMutableArray new];
+    for (NSDictionary *x in Records(dir)) if (![x[@"dir"] isEqual:@"d2n.result"]) [r addObject:x];   // the handler's empty reply
+    assert(r.count == 4);
+    int failures = Differs(@"native log line", r[0][@"arguments"], @{@"level": @"warn", @"tag": @"FotaService", @"message": [NSString stringWithFormat:@"<redacted len=%lu stop=start_ack_timeout,file_missing>", (unsigned long)line.length], @"timestampMillis": @5});
+    failures += Differs(@"app log lines", r[1][@"arguments"], @{@"logs": @[@{@"timestampMs": @6, @"level": @"INFO", @"source": @"flutter", @"message": [NSString stringWithFormat:@"<redacted len=%lu stop=ota_page_exit>", (unsigned long)app.length]},
+                                                                         @{@"timestampMs": @7, @"level": @"INFO", @"source": @"flutter", @"message": Len(8)},
+                                                                         @{@"timestampMs": @8, @"level": @"INFO", @"source": @"flutter", @"message": @"<redacted len=37 stop=reconnect_timeout>"}]});
+    failures += Differs(@"look-alike mark", r[2][@"arguments"], @{@"message": Len(26)});
+    failures += Differs(@"mark of the list", r[3][@"arguments"], @{@"message": @"<redacted len=4 stop=api_failed>"});
+    NSString *file = FileText();
+    for (NSString *t in @[@"Paris", @"milk", @"receipt", @"/var/mobile", @"transfer stopped", @"[OTA]"]) if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
+    if (failures) { fprintf(stderr, "update-stop words: %d faults\n", failures); abort(); }
+}
 static void TestTextOtherWays(void) {
     NSString *events = @"com.rayneo/sdk/vad_status", *said = @"remind me to buy milk", *line = @"[VA_EVENT_RECEIVED] IntentRaisedEvent | query=remind me to buy milk params={task: milk}";
     NSDictionary *logs = @{@"logs": @[@{@"timestampMs": @5, @"level": @"INFO", @"source": @"flutter", @"message": line, @"errorText": @"milk", @"stackTraceText": NSNull.null}]};
@@ -2425,7 +2461,7 @@ int main(void) {
         TestPassivity();
         TestOrigin(); TestFlashCopySkipped();
         TestSizeOnly();
-        TestTextNames(); TestTextTraffic(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestUnreadableFrames(); TestLinkMessages(); TestOtherBusinesses(); TestPlaces(); TestPrivateNames(); TestOtherTrafficUnchanged();
+        TestTextNames(); TestTextTraffic(); TestUpdateStopWords(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestUnreadableFrames(); TestLinkMessages(); TestOtherBusinesses(); TestPlaces(); TestPrivateNames(); TestOtherTrafficUnchanged();
         TestNaming();
         TestBacklogBound();
         TestUnreadObjects();

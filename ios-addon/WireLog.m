@@ -189,6 +189,40 @@ static NSString *WithoutFileName(NSString *path) {
 }
 
 static NSString *RedactedMarker(NSUInteger len) { return [NSString stringWithFormat:@"<redacted len=%lu>", (unsigned long)len]; }
+// C41 (manager, 12-16): a hidden text that holds one of RayNeo's own fixed words for why an update stopped keeps those words beside its
+// length, so a flash day can be read: "<redacted len=45 stop=start_ack_timeout>". The list is closed. Each word is a fixed token of
+// RayNeo AI 1.0.37's update code, named with its place in APP-FOTA-1.0.37.md (re-1.0.7.22/app-specs-1/app-fota-client): the failure
+// taxonomy (device_not_connected .. transfer_session_failed, section 6), the download and its checks (ota_page_exit,
+// invalid_download_url, md5_check_failed, package_integrity_check_failed; the manifest checks file_missing .. validation_exception, which
+// RayNeo follows with a colon and a file name, of which only the word is kept), the start (start_ack_timeout,
+// transfer_start_delivery_uncertain), the glasses' failure event (glass_handle_files_failed), the check after the restart
+// (post_reboot_version_match, version_mismatch_after_reconnect, reconnect_timeout) and the update check (api_failed). A word counts
+// only as a whole token (no letter, digit or "_" on either side); nothing else of the text is written, and at most four words, each once.
+static NSArray<NSString *> *UpdateStopWordsIn(NSString *s) {
+    static NSRegularExpression *re; static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSArray<NSString *> *words = @[@"device_not_connected", @"transfer_session_failed", @"gray_release_api_failed", @"package_integrity_check_failed",
+                                       @"post_reboot_verification_failed", @"ota_page_exit", @"invalid_download_url", @"md5_check_failed", @"file_missing",
+                                       @"file_size_mismatch", @"file_md5_mismatch", @"unsafe_manifest_path", @"manifest_invalid", @"validation_exception",
+                                       @"package_version_mismatch", @"start_ack_timeout", @"transfer_start_delivery_uncertain", @"glass_handle_files_failed",
+                                       @"post_reboot_version_match", @"version_mismatch_after_reconnect", @"reconnect_timeout", @"api_failed"];
+        re = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"(?<![A-Za-z0-9_])(%@)(?![A-Za-z0-9_])", [words componentsJoinedByString:@"|"]] options:0 error:nil];
+    });
+    // Cheap first: every word has a "_", and a log line is short. A longer text is not searched (its length alone is written).
+    if (![s isKindOfClass:NSString.class] || s.length > 16384 || [s rangeOfString:@"_"].location == NSNotFound) return nil;
+    NSMutableArray<NSString *> *found = [NSMutableArray new];
+    for (NSTextCheckingResult *hit in [re matchesInString:s options:0 range:NSMakeRange(0, s.length)]) {
+        NSString *w = [s substringWithRange:hit.range];
+        if (![found containsObject:w]) [found addObject:w];
+        if (found.count == 4) break;
+    }
+    return found.count ? found : nil;
+}
+static NSString *TextMarker(NSString *s) {
+    NSArray<NSString *> *stop = UpdateStopWordsIn(s);
+    return stop ? [NSString stringWithFormat:@"<redacted len=%lu stop=%@>", (unsigned long)s.length, [stop componentsJoinedByString:@","]] : RedactedMarker(s.length);
+}
+NSArray<NSString *> *TIOWireLogUpdateStopWords(NSString *text) { return UpdateStopWordsIn(text) ?: @[]; }
 
 // Calling-thread copies of Flutter's typed data and error, made by Snap and encoded by JV on the writer queue.
 @interface TIOWireSnapTyped : NSObject
@@ -1007,7 +1041,17 @@ static BOOL IsShown(NSString *s, NSString *key) {
     WLName kind = KindOfName(key);
     return (kind == WLNameID || (kind == WLNameCode && !LooksLikeNumber(s))) && OnlyOf(s, WL_LETTERS @".:/#+-", 64) && !IsAddress(s);
 }
-static BOOL IsMarker(id v) { NSString *s = v; return [v isKindOfClass:NSString.class] && [s hasPrefix:@"<redacted len="] && [s hasSuffix:@">"] && OnlyOf([s substringWithRange:NSMakeRange(14, s.length - 15)], @"0123456789", 12); }
+static BOOL IsMarker(id v) {
+    NSString *s = v;
+    if (![v isKindOfClass:NSString.class] || ![s hasPrefix:@"<redacted len="] || ![s hasSuffix:@">"]) return NO;
+    NSString *inner = [s substringWithRange:NSMakeRange(14, s.length - 15)];
+    NSRange stop = [inner rangeOfString:@" stop="];
+    if (stop.location == NSNotFound) return OnlyOf(inner, @"0123456789", 12);
+    // The C41 form: only words of the closed list after "stop=".
+    NSArray<NSString *> *words = [[inner substringFromIndex:NSMaxRange(stop)] componentsSeparatedByString:@","];
+    NSString *joined = [words componentsJoinedByString:@" "];
+    return OnlyOf([inner substringToIndex:stop.location], @"0123456789", 12) && words.count <= 4 && [UpdateStopWordsIn(joined) isEqualToArray:words];
+}
 static NSDictionary *HiddenBytes(NSUInteger length) { return @{@"$hidden": @"bytes", @"len": @(length)}; }
 static BOOL Varint(const uint8_t *p, NSUInteger n, NSUInteger *i, uint64_t *v) {
     *v = 0;
@@ -1056,9 +1100,9 @@ static id TextSafe(id v, NSString *key, WLShow show, int depth) {
             NSData *utf8 = [s dataUsingEncoding:NSUTF8StringEncoding];
             id parsed = utf8 ? [NSJSONSerialization JSONObjectWithData:utf8 options:0 error:nil] : nil, safe = parsed ? TextSafe(parsed, nil, show, depth + 1) : nil;
             NSData *json = safe && [NSJSONSerialization isValidJSONObject:safe] ? [NSJSONSerialization dataWithJSONObject:safe options:NSJSONWritingSortedKeys error:nil] : nil;
-            return (json ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : nil) ?: RedactedMarker(s.length);
+            return (json ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : nil) ?: TextMarker(s);   // "[FotaService] ..." is no JSON
         }
-        return show != WLShowNone && IsShown(s, key) ? RedactStringAt(s, depth) : RedactedMarker(s.length);
+        return show != WLShowNone && IsShown(s, key) ? RedactStringAt(s, depth) : TextMarker(s);
     }
     if ([v isKindOfClass:NSNumber.class] || [v isKindOfClass:NSDate.class]) {
         BOOL yesNo = [v isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)v) == CFBooleanGetTypeID();
