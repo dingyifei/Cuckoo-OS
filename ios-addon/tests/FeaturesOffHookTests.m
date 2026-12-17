@@ -133,14 +133,16 @@ NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
 void TIOOTARecordTransportHookReady(void){}
 // ---- The rest of DisplayPhoneUI.m's pages, not used here ------------------------------------------------------------------------
 static int Busy;   // which of these says that it is not idle (0: none)
-BOOL TCCameraIdleForOTA(void){return Busy!=1;} BOOL TDDiagnosticsPauseForOTA(void){return Busy!=2;} static BOOL FocusRuns,MusicRuns,NavigationRuns,AppWaits;BOOL TFFocusIdleForOTA(void){return Busy!=3&&!FocusRuns;}
-BOOL TMMusicPauseForOTA(void){return Busy!=4&&!MusicRuns;} NSDictionary *TIOTodoRuntimeStatus(void){return @{};}
+BOOL TCCameraIdleForOTA(void){return Busy!=1;} BOOL TDDiagnosticsPauseForOTA(void){return Busy!=2;} static BOOL FocusRuns,MusicRuns,NavigationRuns,AppWaits;static NSUInteger Made;   // questions that make the page they ask
+BOOL TFFocusIdleForOTA(void){Made++;return Busy!=3&&!FocusRuns;} BOOL TFFocusIdleForOTAIfMade(void){return Busy!=3;}
+BOOL TMMusicPauseForOTA(void){Made++;return Busy!=4&&!MusicRuns;} BOOL TMMusicPauseForOTAIfMade(void){return Busy!=4;} NSDictionary *TIOTodoRuntimeStatus(void){return @{};}
 BOOL TNVCanStart(void){return NO;} void TNVOffer(NSDictionary *f){(void)f;} BOOL TNVPauseForOTA(void){return Busy!=5&&!NavigationRuns;} void TNVPump(void){}
 BOOL TNVStart(NSDictionary *f){(void)f;return NO;} NSDictionary *TNVStatus(void){return @{};} void TNVStop(void){}
 UIViewController *TIOImageUploadLabController(void){return nil;}
 void TIOConfirm(UIViewController *h,NSString *t,NSString *m,NSString *a,BOOL d,void(^go)(void)){}
 @implementation TAPPhoneBridge
 + (instancetype)shared{static TAPPhoneBridge *b;static dispatch_once_t once;dispatch_once(&once,^{b=[TAPPhoneBridge new];});return b;}
++ (instancetype)askedForOTA{return nil;}
 - (BOOL)busy{return NO;}
 - (BOOL)needsReadback{return AppWaits;}
 @end
@@ -255,11 +257,12 @@ int main(int argc,char **argv){@autoreleasepool{
  Receive(LinkEvent(NO));CHECK(TIOProtocolLinkState()==TIOProtocolLinkDown&&ToDart.count==1&&Drops==1);CHECK([Seen containsObject:@"camera connection"]==Features);
  if(!Features)CHECK(Seen.count==0);
  // 6. The idle check that Authorize asks (the real one). With features off nothing of all the traffic above is left open in it, so it says
- // yes, again and again; each part that is busy still makes it say no, and so does another thread.
+ // yes, again and again; each part that is busy still makes it say no, its feature off or not, and so does another thread. The focus bridge
+ // and the music player are asked in the way that does not make them (features-off-authorize has the real ones).
  if(!Features){
-  for(int i=0;i<3;i++)CHECK(TDPPhonePauseForOTA());
+  Made=0;for(int i=0;i<3;i++)CHECK(TDPPhonePauseForOTA());
   for(Busy=1;Busy<=5;Busy++)CHECK(!TDPPhonePauseForOTA());
-  Busy=0;CHECK(TDPPhonePauseForOTA());
+  Busy=0;CHECK(TDPPhonePauseForOTA()&&Made==0);
   __block BOOL other=YES;dispatch_semaphore_t done=dispatch_semaphore_create(0);[NSThread detachNewThreadWithBlock:^{other=TDPPhonePauseForOTA();dispatch_semaphore_signal(done);}];dispatch_semaphore_wait(done,DISPATCH_TIME_FOREVER);CHECK(!other);
  }
  // 7. One name on at a time: only its readers run, whatever comes; and every format of ours still ends here, the display's too.

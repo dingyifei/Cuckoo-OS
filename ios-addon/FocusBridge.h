@@ -2,6 +2,8 @@
 FOUNDATION_EXPORT NSDictionary *TFDecodeReply(NSDictionary *);
 FOUNDATION_EXPORT BOOL TFFocusConsume(NSDictionary *);
 FOUNDATION_EXPORT BOOL TFFocusIdleForOTA(void);
+// The same for a feature that is off: asks the bridge only if it was made before, and never makes it.
+FOUNDATION_EXPORT BOOL TFFocusIdleForOTAIfMade(void);
 @interface TFFocusBridge:NSObject
 + (instancetype)shared;
 @property(readonly) NSDictionary *snapshot;

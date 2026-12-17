@@ -51,9 +51,13 @@ BOOL TDPPhoneAutomaticIdle(void){
     [TIOTodoRuntimeStatus()[@"busy"] boolValue])return NO;
  return YES;
 }
+// Part of the flash gate: every page is asked, whether its feature is on or off, and one that is busy refuses. The focus bridge and the music
+// player are made by the question itself, so with their feature off only one that was made before is asked: one that never was has nothing
+// running. The others (camera, display session, navigation, Glasses runtime) only look at what is there.
 BOOL TDPPhonePauseForOTA(void){
  if(!TCCameraIdleForOTA())return NO;
- if(!NSThread.isMainThread||!TFFocusIdleForOTA()||Session.busy||NavFeed.active||!TNVPauseForOTA()||!TDDiagnosticsPauseForOTA()||!TMMusicPauseForOTA())return NO;
+ if(!NSThread.isMainThread||!(TIOFeatureOn(TIOFeature_focus)?TFFocusIdleForOTA():TFFocusIdleForOTAIfMade())||Session.busy||NavFeed.active||!TNVPauseForOTA()||!TDDiagnosticsPauseForOTA())return NO;
+ if(!(TIOFeatureOn(TIOFeature_music)?TMMusicPauseForOTA():TMMusicPauseForOTAIfMade()))return NO;
  [Session setForegroundActive:NO];return YES;
 }
 static NSString *Peer;

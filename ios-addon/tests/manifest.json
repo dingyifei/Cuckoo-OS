@@ -654,6 +654,11 @@
       "status": "run",
       "group": "features-off-reactions"
     },
+    "tests/FeaturesOffAuthorizeTests.m": {
+      "status": "run",
+      "group": "features-off-authorize",
+      "note": "Authorize in the flash wizard asks every page of ours whether it is idle and makes none whose feature is off (the real gate, TDPPhonePauseForOTA, music player, focus bridge and app bridge): all features off, no object and no display diagnostics file appear; a busy page refuses with its feature on, and also when the feature is off by then."
+    },
     "tests/FeaturesOffHookTests.m": {
       "status": "run",
       "group": "features-off-hook"

@@ -769,6 +769,15 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         origin_policy=adapted_policy('features-off-origin-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
         catalyst_test('features-off-origin',['tests/FeaturesOffOriginTests.m','GlassesChannelHook.m','GlassesVersion.m','ProtocolContext.m','GlassesKnown.m','WireLog.m','lock_codec.c','WireLogUI.m','GlassesLogContract.m','A2UIProtocol.m','DownloadOnlySafety.m','ExperimentalOTA.m','ExperimentalOTAGuard.m',origin_policy,'TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=[*release_define,'-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'],runs=[['1037'],['1021']],library='tests/StockReply.m')
     else:skip('features-off-origin',unselected('features-off-origin'))
+    # C41: Authorize asks every page of ours whether it is idle and makes none whose feature is off: the real gate, the real
+    # TDPPhonePauseForOTA (its text from DisplayPhoneUI.m, which needs UIKit as a whole), music player, focus bridge and app bridge.
+    if selected('features-off-authorize'):
+        authorize_policy=adapted_policy('features-off-authorize-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
+        pause=re.findall(r'(?ms)^BOOL TDPPhonePauseForOTA\(void\)\{\n.*?^\}\n',(P/'DisplayPhoneUI.m').read_text())
+        if len(pause)!=1:raise RuntimeError('DisplayPhoneUI.m: TDPPhonePauseForOTA not found once')
+        (out/'pause_for_ota.inc').write_text(pause[0])
+        test('features-off-authorize',['tests/FeaturesOffAuthorizeTests.m',authorize_policy,'ExperimentalOTA.m','ExperimentalOTAGuard.m','AppBridge.m','AppTransport.m','AppPackage.m','app.c','FocusBridge.m','focus.c','MusicPlayer.m','MusicBridge.m','music.c','TIOGlassesFileTransport.m','DisplayDiagnostics.m','display_carrier.c','display_client.c','display_runtime.c'],extra=['-I',P/'tests/shims','-I',out,'-DNSHomeDirectory=TIOTestHome','-DTIO_DISPLAY_PHONE=1','-DTIO_NATIVE_NAV=1','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-lz','-framework','Security','-framework','CoreGraphics','-framework','ImageIO'])
+    else:skip('features-off-authorize',unselected('features-off-authorize'))
     # The 1.0.21 flash sequence recorded on 2026-11-15 (tests/flash-sequence-1021.json), replayed through the
     # same unchanged guard and gate on the full host with the slices cut from the host's firmware:
     # every frame allowed, stage 2, 339 slices and 17,076,818 bytes (1.0.7.22: 382 and 19,006,400); then each mutation in its own process

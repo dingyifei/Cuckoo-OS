@@ -14,7 +14,8 @@ NSDictionary *TFDecodeReply(NSDictionary *e){if(![e isKindOfClass:NSDictionary.c
  TIOGlassesFileTransport *_transport;NSString *_peer,*_task,*_native,*_note;NSData *_packet;NSDictionary *_snapshot;NSMutableArray *_early;
  uint32_t _sequence,_requestSID,_op,_result,_pendingOp,_pendingSID;BOOL _submitted,_ack,_fileDone;NSTimeInterval _deadline,_received,_queried;NSTimer *_timer;
 }
-+ (instancetype)shared{static TFFocusBridge *b;static dispatch_once_t once;dispatch_once(&once,^{b=[self new];});return b;}
+static TFFocusBridge *Made;   // set once the bridge exists
++ (instancetype)shared{static dispatch_once_t once;dispatch_once(&once,^{Made=[self new];});return Made;}
 - (NSDictionary *)snapshot{return _snapshot;}
 - (NSString *)note{return _note?:TIOText(@"眼镜独立计时 · 需要 TFP1 新固件");}
 - (BOOL)busy{return _packet!=nil;}
@@ -69,4 +70,5 @@ NSDictionary *TFDecodeReply(NSDictionary *e){if(![e isKindOfClass:NSDictionary.c
 }
 @end
 BOOL TFFocusConsume(NSDictionary *e){return [TFFocusBridge.shared consume:e];}
+BOOL TFFocusIdleForOTAIfMade(void){return !Made||TFFocusIdleForOTA();}
 BOOL TFFocusIdleForOTA(void){TFFocusBridge *b=TFFocusBridge.shared;unsigned s=[b.snapshot[@"status"]unsignedIntValue];return !b.busy&&s!=TF_RUNNING&&s!=TF_PAUSED;}

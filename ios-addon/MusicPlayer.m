@@ -516,6 +516,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
 NSDictionary *TMMusicHubFacts(void){return [Live hubFacts];}
 BOOL TMMusicConsume(NSDictionary *e){return [[TMPlayer shared]consume:e];}
 BOOL TMMusicPauseForOTA(void){return [[TMPlayer shared]otaIdle];}
+BOOL TMMusicPauseForOTAIfMade(void){return !Live||[Live otaIdle];}
 BOOL TMMusicFileInFlight(void){return [Live fileInFlight];}
 BOOL TMMusicFileWaiting(void){return [Live fileWaiting];}
 void TMMusicPauseForVoice(void){[[TMPlayer shared]pauseForVoice];}

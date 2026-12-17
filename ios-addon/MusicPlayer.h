@@ -2,6 +2,9 @@
 FOUNDATION_EXPORT UIViewController *TMMusicController(void);
 FOUNDATION_EXPORT BOOL TMMusicConsume(NSDictionary *);
 FOUNDATION_EXPORT BOOL TMMusicPauseForOTA(void);
+// The same for a feature that is off: asks the player only if it was made before, and never makes it (its timer, observers, keychain
+// cleanup and the display diagnostics file).
+FOUNDATION_EXPORT BOOL TMMusicPauseForOTAIfMade(void);
 // The shared BLE file link: one native file in flight across music and navigation.
 FOUNDATION_EXPORT BOOL TMMusicFileInFlight(void);
 FOUNDATION_EXPORT BOOL TMMusicFileWaiting(void);

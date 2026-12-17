@@ -620,7 +620,8 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     NSDictionary *feed=TIOExperimentalOTAFeedStatus();
     if(![feed[@"bootstrapEligible"] boolValue]||![feed[@"running"] boolValue]||![feed[@"healthPassed"] boolValue]){Error(error,TIOText(@"未确认本机下载来源与健康检查，未授权。"));return NO;}
 #if TARGET_OS_IPHONE && TIO_DISPLAY_PHONE
-    if(TAPPhoneBridge.shared.busy||TAPPhoneBridge.shared.needsReadback){Error(error,TIOText(@"应用文件仍在传输或结果未知，先查询完成；未开放升级。"));return NO;}
+    TAPPhoneBridge *apps=TAPPhoneBridge.askedForOTA;
+    if(apps.busy||apps.needsReadback){Error(error,TIOText(@"应用文件仍在传输或结果未知，先查询完成；未开放升级。"));return NO;}
 #endif
     if(!TIOOTAFlashProtected()){Error(error,TIOText(@"没有试刷构建与发送保护；未开放。"));return NO;}
 #if TARGET_OS_IPHONE && TIO_DISPLAY_FLASH

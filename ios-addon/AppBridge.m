@@ -11,7 +11,9 @@
  NSMutableArray *_early;uint32_t _pending,_last;unsigned _operation;NSUInteger _generation;
  BOOL _fileDone,_submitted,_ready,_uncertain;NSTimeInterval _readAt;
 }
-+ (instancetype)shared{static TAPPhoneBridge *b;static dispatch_once_t once;dispatch_once(&once,^{b=[TAPPhoneBridge new];});return b;}
+static TAPPhoneBridge *Made;   // set once the bridge exists
++ (instancetype)shared{static dispatch_once_t once;dispatch_once(&once,^{Made=[TAPPhoneBridge new];});return Made;}
++ (instancetype)askedForOTA{return TIOFeatureOn(TIOFeature_apps)?self.shared:Made;}
 - (BOOL)busy{return _pending!=0;}
 - (BOOL)needsReadback{return _uncertain;}
 - (NSString *)note{return _note?:TIOText(@"需 TAP1 实验固件。先查询四槽状态，再导入应用；此页不会刷机。");}

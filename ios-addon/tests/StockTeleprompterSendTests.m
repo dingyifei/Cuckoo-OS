@@ -90,6 +90,7 @@ static OddString *OS(NSString *s){OddString *o=[OddString new];o.chars=s;return 
 #import "AppBridge.h"
 @implementation TAPPhoneBridge
 + (instancetype)shared{return nil;}
++ (instancetype)askedForOTA{return nil;}
 - (void)query{}
 - (void)install:(NSDictionary *)package{}
 - (void)operate:(unsigned)op slot:(unsigned)slot expected:(NSDictionary *)target{}
