@@ -25,6 +25,7 @@
 
 BOOL TIOOTAAutoUpdateDisabled(NSDictionary *prefs){(void)prefs;return YES;}
 static int Backup=-1;   // the state of the recovery backup in the next answer (TDBackupRefresh), -1: none reported
+static BOOL Time;static uint8_t Present=7;   // the next answer's backup ran out of time, after this many of its 7 files
 static int Stage;NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(Stage)};}
 void TDPDiagRecord(NSString *event,NSDictionary *values){(void)event;(void)values;}
 BOOL TMMusicReply(NSDictionary *e,NSDictionary **out){(void)e;(void)out;return NO;}
@@ -52,7 +53,7 @@ static void FileDone(void){FileEnds(YES);}
 static unsigned Result;static uint8_t BuildByte=0x44;static TDCommand Asked;   // Asked: an older question to answer instead of the last one
 static void Answer(uint32_t state){
  TDCommand q=Asked.session?Asked:Last();TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_SENT|state,.detent=TK_DETENT_DEFAULT,.calibration_result=Result};memset(s.build_sha,BuildByte,32);
- if(Backup>=0){s.extension_valid=TD_EXT_BACKUP;s.backup=(TDBackupWord){.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME|(uint32_t)Backup<<TD_BK_REFRESH_SHIFT,.items=7,.members=7,.present=7,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};}
+ if(Backup>=0){s.extension_valid=TD_EXT_BACKUP;s.backup=(TDBackupWord){.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME|(Time?TD_BK_TIME:0)|(uint32_t)Backup<<TD_BK_REFRESH_SHIFT,.items=7,.members=7,.present=Present,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};}
  uint8_t raw[TD_WIRE_BYTES];CHECK(td_encode(&s,raw,sizeof raw));NSMutableString *hex=[NSMutableString new];for(NSUInteger i=0;i<sizeof raw;i++)[hex appendFormat:@"%02x",raw[i]];
  NSData *json=[[NSString stringWithFormat:@"{\"cmd\":\"turbo_diagnostics_v1\",\"payload\":{\"data\":\"%@\"}}",hex] dataUsingEncoding:NSUTF8StringEncoding];CHECK(json.length==564);
  NSMutableData *pb=[NSMutableData dataWithBytes:(uint8_t[]){8,1,16,6,26,0xb4,4} length:7];[pb appendData:json];
@@ -101,6 +102,15 @@ static void Gates(void){
  Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];StockConnects();Tap(0,0);CHECK(Calls.count==calls+1&&[Page valueForKey:@"runtime"]==session());
  // 10. No word of the file: RayNeo may still hold it, so it is stuck after 15 s, the wizard stays shut and the entry stays.
  Known(YES);Spin(16.5);CHECK(session().ending==TDStatusStuck&&TIOGlassesOpen()&&!TDDiagnosticsPauseForOTA()&&TDGlassesAsk()==TDAskedNotNow);FileDone();CHECK(TDDiagnosticsPauseForOTA());
+ // 11. C41 P5 (p5f): on this host the page asks nothing by itself, and an automatic answer that ran out of time starts no repeat; the
+ //     owner's tapped one does, one question about 1 s later, and the page says how far the check got. The same count again ends the
+ //     run with the ran-out-of-time text.
+ [Page viewWillAppear:NO];Spin(1.2);calls=Calls.count;
+ Backup=0;Time=YES;Present=3;CHECK(TDGlassesCapsRefresh()&&Calls.count==calls+1);FileDone();Answer(0);Spin(3.2);CHECK(Calls.count==calls+1);
+ Tap(0,0);CHECK(Calls.count==calls+2);FileDone();Answer(0);Spin(2.4);CHECK(Calls.count==calls+3&&Last().op==TDQ_STATUS);
+ CHECK(([Cell(1,0).detailTextLabel.text isEqual:[NSString stringWithFormat:TIOText(@"backup.reason.checking"),3u,7u]]));
+ FileDone();Answer(0);Spin(3.2);CHECK((Calls.count==calls+3&&[Cell(1,0).detailTextLabel.text isEqual:[NSString stringWithFormat:TIOText(@"backup.reason.time"),3u,7u]]));
+ Backup=-1;Time=NO;Present=7;
  printf("PASS: the gate and the status question (%u checks)\n",Checks);
 }
 
@@ -212,5 +222,7 @@ int main(int argc,char **argv){@autoreleasepool{
  // 6. The page goes and comes back: nothing is asked, the advice is still there.
  [Page viewWillDisappear:NO];Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];[Page viewWillAppear:NO];Spin(1.2);
  CHECK(Calls.count==2&&[Intro() isEqual:TIOText(@"ota.look.silent")]);
+ // 7. C41 P5: a tapped answer that ran out of time asks nothing more here: without the runtime tools nothing goes out by itself.
+ Backup=0;Time=YES;Present=3;Tap(0,0);CHECK(Calls.count==3);FileDone();Answer(0);Spin(3.2);CHECK(Calls.count==3);Backup=-1;Time=NO;Present=7;
  printf("PASS: features off: 0 calls on opening, one per tap, the status question alone (%u checks)\n",Checks);
 }return 0;}

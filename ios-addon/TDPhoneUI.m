@@ -79,10 +79,13 @@ static NSString *RuntimeState(NSString *state);
 - (void)readMotion{if(self.motionPart)TIOGlassesLockReadCheck();}
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];[self endRepeat];if(!self.statusOnly&&!TIOHostAsksFirst()){self.waiting=[self.runtime query]||self.runtime.pending;[self readMotion];}__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak stepRepeat];[weak refresh];}];}
 /* C41 P5: when the glasses ran out of time, the page asks again by itself, one tick (1 s) after each answer, TD_BACKUP_TRIES
- * questions in all. Only the 1 s timer calls this, only where the page asks by itself on opening, and only through query (never the
- * tapped ask). The run belongs to this visit: opening, a tap and closing end it (endRepeat), and the timer stops with the page. */
+ * questions in all. Only the 1 s timer calls this, and only through query (never the tapped ask). A run starts from an answer to
+ * this visit's own question: the one asked on opening, or on a host that asks first (1.0.37) the owner's tapped one; that host's
+ * first question still goes out only on a tap. Not where runtime tools are off (nothing goes out by itself there), and query's gate
+ * (TIOGlassesOpen) stops it for glasses that aren't known. The run belongs to this visit: opening, a tap and closing end it
+ * (endRepeat), and the timer stops with the page. */
 - (void)endRepeat{_repeat=(TDBackupRepeat){0};self.waiting=self.checking=self.gaveUp=NO;self.repeatAnswer=nil;}
-- (BOOL)repeats{return !self.preview&&!self.statusOnly&&!TIOHostAsksFirst();}
+- (BOOL)repeats{return !self.preview&&TIOFeatureOn(TIOFeature_runtimeTools);}
 - (void)stepRepeat{
  NSDictionary *b=self.runtime.status[@"backup"];
  if(_repeat.again){   /* the answer is still the current one: no link change, no other question since */
