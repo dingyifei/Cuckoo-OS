@@ -236,7 +236,7 @@ def check_glasses_shell(screen,report,lang,stem):
     assert all(rows[c]['enabled']==enabled for c in SHELL_COMMANDS),'the commands'+tag+': '+str([(c,rows[c]['enabled']) for c in SHELL_COMMANDS])
     if not enabled:assert all(rows[c].get('axValue','')==detail[i] for c in SHELL_COMMANDS),'why, at each command'+tag
     assert [s['title'] for s in sections][2:4]==[('Commands','命令')[i]]+([('Output','输出')[i]] if 'output' in rows else []),'group titles'+tag
-    text=' '.join(r['axLabel']+' '+r.get('axValue','') for r in rows.values())+' '.join(s['footer'] for s in sections)
+    text=' '.join(r.get('axLabel','')+' '+r.get('axValue','') for r in rows.values())   # the output row is a text view: no helper element+' '.join(s['footer'] for s in sections)
     assert 'shell.' not in text and (han(text) if i else not han(text)),'language'+tag
 NOTIF_COUNTS={'push-notifCounts':{},'push-notifCounts-saved':{'total':'4','delayUnder2s':'2','delay2to5s':'0','delay5to30s':'1','delayOver30s':'1','delayUnknown':'0',
     'bodyNearCap':'1','anyEmoji':'1','anyScript':'1','replacement':'0','repeatSameLink':'0','noName':'1','malformed':'0'}}

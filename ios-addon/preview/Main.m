@@ -215,9 +215,10 @@ static BOOL HasAnyPrefix(NSString *identifier,NSArray<NSString *> *prefixes) {
 static NSDictionary *KitRowFacts(UITableViewCell *cell) {
     // rec-: the Recordings page's rows, built from the same helpers; music-: the Music page's Screen timeout row. battery-:
     // the Battery page's helper rows and Health table, whose cells are one element (the other battery pages' plain rows
-    // add only their spoken words). notif-counts-: the value rows and Copy counts; a latest line is a plain row.
+    // add only their spoken words). notif-counts-: the value rows and Copy counts; a latest line is a plain row. glasses-shell-:
+    // the Glasses shell page's helper rows (its output row is a plain text view and records nothing here).
     NSString *identifier=cell.accessibilityIdentifier;
-    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-",@"battery-",@"flash-dump-",@"notif-counts-",@"hermes-"]);
+    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-",@"battery-",@"flash-dump-",@"notif-counts-",@"hermes-",@"glasses-shell-"]);
     if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"music-",@"battery-health-"]) && !(helper && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
