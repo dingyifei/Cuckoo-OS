@@ -229,8 +229,8 @@ void br_hook_local_start(void *ota){
 }
 
 /* ---------------------------------------------------------------- report */
-/* Ruling 3 point 6: the block's own report when it is reachable (stalled computed by the reader, which also asks the
- * worker to stop: rw_report), "running" for a worker in the table without one, else "not known". present: the task
+/* Ruling 3 point 6: the block's own report when it is reachable (stalled computed by the reader, for the limit
+ * that holds then: rw_report), "running" for a worker in the table without one, else "not known". present: the task
  * table's answer just taken. The RWReport values are the TDBackupRefresh values 1 to 6. */
 static unsigned report(BRTarget *t,bool present){
  if(t&&rw_result(&t->task)==RW_RUNNING)return rw_report(&t->task);

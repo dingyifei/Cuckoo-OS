@@ -246,14 +246,14 @@ static void idle_boot(void){
 }
 
 static void stall(void){
- /* The reader computes stalled from the launch time and asks the worker to stop; the table still refuses. */
+ /* The reader computes stalled from the launch time and never stops the worker; the table still refuses. */
  boot(BR_REC_IDLE,true);counter_put(0);br_hook_service_init(Ota);ticks(1);assert(Spawns==1);
  BRTarget *t=block();log_clear();
- Ms+=RW_LIMIT_MS;ticks(1);assert(lines("value=5")==1&&t->task.cancel==1);
+ Ms+=RW_LIMIT_MS;ticks(1);assert(lines("value=5")==1&&!t->task.cancel);
  remote();assert(!Starts&&Replies==1);assert(br_refresh_status()==RW_STALLED);
  /* Lost block (a replaced lock), worker still in the table: running. Worker gone: not known. */
  Slot=NULL;assert(br_refresh_status()==RW_WRITING);Table[9]=NULL;assert(br_refresh_status()==RW_UNKNOWN);
- puts("PASS stall: stalled after the limit with a stop request, refused until the worker leaves the table, running or not known without the block");
+ puts("PASS stall: stalled after the limit, only a report, refused until the worker leaves the table, running or not known without the block");
 }
 
 static void store_lines(void){
@@ -295,7 +295,7 @@ static void knob(void){
   SleepLimit=0;
   if(!k[i].want){
    assert(stalled&&find("/w")->n==0&&lines("[BRF] fault ms=")==1&&lines("tid=82 knob=stall")==1);
-   Tid=81;ticks(1);assert(lines("value=5")==1&&t->task.cancel==1);remote();assert(!Starts&&Replies==1);   /* 400 s later: stalled, starts refused */
+   Tid=81;ticks(1);assert(lines("value=5")==1&&!t->task.cancel);remote();assert(!Starts&&Replies==1);   /* 400 s later: stalled, starts refused */
   }else{
    assert(!stalled&&got==k[i].want&&find("/w")->n==(got==1)&&lines("knob=error")==(got<0));
    assert(v->write(t,fd,"y",1)==k[i].want&&lines("[BRF] fault")==(got<0));   /* every later write too, one line */

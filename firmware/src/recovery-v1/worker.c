@@ -10,10 +10,11 @@ static void finish(RWTask *w,enum RWResult result){
     __atomic_store_n(&w->phase,result,__ATOMIC_RELEASE);
 }
 void rw_cancel(RWTask *w){__atomic_store_n(&w->cancel,1,__ATOMIC_RELEASE);}
+static uint32_t limit(const RWTask *w){return __atomic_load_n(&w->exposed,__ATOMIC_ACQUIRE)?RW_CEILING_MS:RW_LIMIT_MS;}
 static bool permitted(RWTask *w){
     if(w->failure)return false;
     if(__atomic_load_n(&w->cancel,__ATOMIC_ACQUIRE))w->failure=RW_CANCELLED;
-    else if((uint32_t)(w->ops->ms(w->ctx)-w->start)>=RW_LIMIT_MS)w->failure=RW_EXPIRED;
+    else if((uint32_t)(w->ops->ms(w->ctx)-w->start)>=limit(w))w->failure=RW_EXPIRED;
     else if(w->store->first_error||w->ops->should_stop(w->ctx))w->failure=RW_FAILED;
     return !w->failure;
 }
@@ -115,12 +116,33 @@ static bool memory_hash(void *ctx,const void *p,unsigned n,uint8_t sha[32]){
     return p&&hash(ctx,0,p,n,sha,NULL);
 }
 static bool live_hash(void *ctx,unsigned n,uint8_t sha[32],uint8_t md5[16]){
-    return n==((RWTask *)ctx)->io.table->ap_bytes&&hash(ctx,BR_LIVE,NULL,n,sha,md5);
+    RWTask *w=ctx;
+    uint32_t from=w->ops->ms(w->ctx);
+    bool ok=n==w->io.table->ap_bytes&&hash(ctx,BR_LIVE,NULL,n,sha,md5);
+    w->live_ms+=w->ops->ms(w->ctx)-from;
+    return ok;
 }
-/* The last point where the old backup is still whole. */
+/* Will the rest be done in time? The rest: every replaced member read and written, then the whole set read back. Its time
+ * is projected from the bytes and the time of the file work so far, and must fit one and a half times. KiB, and 1/64 ms. */
+static bool in_time(const RWTask *w,const BRPackage *p,unsigned replaced){
+    uint32_t rest=0,elapsed=w->ops->ms(w->ctx)-w->start,done=w->store->moved>>10;
+    for(unsigned i=0;i<BR_MANIFEST;i++)rest+=(p->member[i].bytes>>10)*(replaced&1u<<i?3:1)+3;
+    if(!done||elapsed>=RW_LIMIT_MS)return false;
+    uint32_t each=((elapsed-w->live_ms)*64+done-1)/done;   /* under 2^24: elapsed is under the limit */
+    uint32_t spare=(RW_LIMIT_MS-elapsed)/3*2;
+    return !each||rest<=spare*64/each;
+}
+/* The last point where the old backup is still whole. Without a published manifest there is none to protect: an earlier
+ * run was cut off in the window, and this one goes on under the ceiling. */
 static bool enter(void *ctx,const BRPackage *p,unsigned replaced){
     RWTask *w=ctx;
-    return rs_room(w->store,p,replaced);
+    if(!rs_room(w->store,p,replaced))return false;
+    int manifest=rs_size(w->store,BR_DEST+BR_MANIFEST);
+    if(manifest<0&&manifest!=BR_ABSENT)return false;
+    if(manifest!=BR_ABSENT&&!in_time(w,p,replaced))return false;
+    if(!permitted(w))return false;
+    __atomic_store_n(&w->exposed,1,__ATOMIC_RELEASE);
+    return true;
 }
 bool rw_service_init(RWTask **slot,RWTask *w,RSStore *s,const RWOps *ops,void *ctx,
                      const BRTable *table,const uint8_t build[32]){
@@ -196,9 +218,9 @@ bool rw_launch(RWTask *w){
 enum RWReport rw_report(RWTask *w){
     enum RWResult phase=rw_result(w);
     if(phase==RW_RUNNING){
-        if((uint32_t)(w->ops->ms(w->ctx)-w->start)<RW_LIMIT_MS)return RW_WRITING;
-        rw_cancel(w); /* not a release: an outstanding call can still write */
-        return RW_STALLED;
+        /* Only a report: the worker keeps its own limit, and a cancel from here could hit it just after it passed `enter`.
+         * Admission stays closed until its thread is gone. */
+        return (uint32_t)(w->ops->ms(w->ctx)-w->start)<limit(w)?RW_WRITING:RW_STALLED;
     }
     if(phase==RW_VERIFIED)return RW_CURRENT;
     return phase!=RW_WAIT&&w->previous_intact?RW_OLDER:RW_INCOMPLETE;

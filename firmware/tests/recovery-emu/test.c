@@ -357,6 +357,7 @@ static File live;
 static struct {
     unsigned now, sleeps, renews, releases, spawns, cancel_after, fail_renew;
     int spawn_error, release_error;
+    unsigned stop_after,slow;   /* the stock veto at this yield; ms that each file hash chunk takes */
     bool fail_audio_hash,audio_hash_failed;
     RWEntry entry;
     void *arg;
@@ -406,7 +407,7 @@ static const BRPackage *previous(void *ctx){(void)ctx;return sim.previous;}
 static void yield_ms(void *ctx,unsigned ms){
     (void)ctx;assert(ms>=1);sim.sleeps++;sim.now+=ms;
     if(sim.cancel_after==sim.sleeps)rw_cancel(&task);
-    if(sim.stop_at_yield)sim.can_run=false;
+    if(sim.stop_at_yield||sim.stop_after==sim.sleeps)sim.can_run=false;
 }
 static bool renew(void *ctx,unsigned key,unsigned level,unsigned ms){
     (void)ctx;assert(key==0x1776&&level==3&&ms>0);
@@ -435,7 +436,7 @@ static bool hash_init(void *ctx,bool md5){
     return CC_SHA256_Init(&sim.sha)&&(!md5||CC_MD5_Init(&sim.md5));
 }
 static bool hash_update(void *ctx,const void *p,unsigned n){
-    (void)ctx;assert(n<=BR_CHUNK);sim.now+=4;
+    (void)ctx;assert(n<=BR_CHUNK);sim.now+=4+sim.slow;
     if(sim.fail_audio_hash&&x.last_read==BR_DEST+BR_AUDIO){
         sim.fail_audio_hash=false;sim.audio_hash_failed=true;return false;
     }
@@ -576,7 +577,8 @@ static jmp_buf reboot;
 static bool cut_write;
 static void deadline_in_write(void){
     assert(rw_report(&task)==RW_WRITING&&disk.fd>=0);
-    sim.now+=RW_LIMIT_MS;
+    sim.now+=RW_LIMIT_MS;assert(rw_report(&task)==RW_WRITING);   /* the old manifest is gone: not a reason to stop */
+    sim.now+=RW_CEILING_MS-RW_LIMIT_MS;
     assert(rw_report(&task)==RW_STALLED&&transfer_busy()&&!admit());
     if(cut_write)longjmp(reboot,1); /* write never returns before this reset */
     at_write=NULL;x.fail_close=74;
@@ -658,6 +660,41 @@ static void lost_volume_tests(void){
         assert(files[BR_DEST+BR_MANIFEST].n!=64||files[BR_DEST+BR_VAD].n==12600);
     }
     printf("PASS lost volume: either one before any of the %s file calls of a run is an error, never an absent file or a verified end\n",all>100?"more than 100":"few");
+}
+static uint32_t jump;
+static void time_jumps(void){assert(files[BR_DEST+BR_MANIFEST].n<0&&task.exposed);sim.now+=jump;at_write=NULL;}
+static void window_tests(void){
+    /* RULING: what the limits do right after the manifest's removal, over three starts. Change it here if the ruling does.
+     * 180 s: the run goes on and is verified. 360 s: it stops, three times, and there is no backup until the next
+     * confirmed update (the accepted limit); the capped start runs nothing and an ordinary update goes through. */
+    ready_fixture();launch_task();jump=RW_LIMIT_MS;at_write=time_jumps;run_task();
+    assert(rw_result(&task)==RW_VERIFIED&&files[BR_DEST+BR_MANIFEST].n==64&&files[BR_ATTEMPTS].data[0]==0);
+    ready_fixture();launch_task();jump=RW_CEILING_MS;
+    for(unsigned start=1;start<=3;start++){
+        if(start>1){reboot_task(42);idle_boot(false);}
+        assert(sim.spawns==1&&files[BR_ATTEMPTS].data[0]==start);at_write=time_jumps;run_task();
+        assert(rw_result(&task)==RW_EXPIRED&&files[BR_DEST+BR_MANIFEST].n<0&&rw_report(&task)==RW_INCOMPLETE);
+        for(unsigned i=0;i<BR_MANIFEST;i++)assert(files[i].n>0);   /* the sources survive every stop */
+        ordinary_update();
+    }
+    reboot_task(42);idle_boot(false);assert(!sim.spawns&&files[BR_DEST+BR_MANIFEST].n<0);ordinary_update();
+    /* An error, a cancel and the stock veto stop it in the window as before. */
+    for(unsigned why=0;why<3;why++){
+        ready_fixture();launch_task();jump=0;at_write=time_jumps;
+        if(why==0)x.fail_sync=74;
+        if(why==1)sim.cancel_after=9;
+        if(why==2)sim.stop_after=9;
+        run_task();assert(rw_result(&task)!=RW_VERIFIED&&(why==0||task.exposed));
+        sim.can_run=true;ordinary_update();
+    }
+    /* Out of time before the removal, at any yield: the old backup is whole. */
+    ready_fixture();launch_task();sim.now+=RW_LIMIT_MS-1;run_task();
+    assert(rw_result(&task)==RW_EXPIRED&&!task.exposed&&files[BR_DEST+BR_MANIFEST].n==2);ordinary_update();
+    /* The projection: enough time on the clock, but not for one and a half times the rest. */
+    ready_fixture();launch_task();sim.slow=700;run_task();assert(rw_result(&task)==RW_VERIFIED);
+    ready_fixture();launch_task();sim.slow=1300;run_task();
+    assert(rw_result(&task)==RW_FAILED&&!task.exposed&&files[BR_DEST+BR_MANIFEST].n==2&&!disk.first_error);ordinary_update();
+    puts("PASS window: 180 s stop nothing once the manifest is gone, 360 s do, over three starts; a slow run never removes it");
 }
 /* Room before the manifest goes. Blocks of 4096: every new member takes 4 (12,400 or 12,600 bytes), the old ones are in the
  * directory (2 bytes) or take 4 as well. One member is written after the file it replaces is erased, two blocks stay free. */
@@ -866,10 +903,11 @@ static void slow_return(void){
     assert(disk.fd>=0&&rw_result(&task)==RW_RUNNING);
     assert(sim.now>=299000&&sim.now<=478000);
     sim.now=478000;assert(rw_report(&task)==RW_WRITING);
-    sim.now=601000;
+    sim.now=601000;assert(rw_report(&task)==RW_WRITING);   /* five minutes: still inside the window's ceiling */
+    sim.now=661000;
     assert(rw_report(&task)==RW_STALLED&&transfer_busy()&&!admit());
     assert(rw_status(NULL,walk,NULL)==RW_WRITING);
-    sim.now=602000; /* write_fd finishes and the checked close follows */
+    sim.now=662000; /* write_fd finishes and the checked close follows */
 }
 static void reinit_tests(void){
     static RWTask next;
@@ -998,4 +1036,4 @@ static void table_tests(void){
     assert(!failures);
     puts("PASS task table: unreachable owners, growth, slow return, teardown, spawn failure, restart, wrap, copy-first retry");
 }
-int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();space_tests();lost_volume_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}
+int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();window_tests();space_tests();lost_volume_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}

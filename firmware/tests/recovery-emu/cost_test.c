@@ -95,6 +95,20 @@ static bool boot(bool fresh){
 static void show(const char *what){
  printf("%-34s statfs %3u  lstat %3u  opens %3u  read calls %6u  read %5.1f MB  written %5.1f MB  NOR %5.1f MB\n",what,c.statfs,c.lstat,c.opens,c.reads,c.read/1e6,c.wrote/1e6,c.nor/1e6);
 }
+/* Up to four starts of the worst case at one speed; returns the starts needed, 0 when it never verified. */
+static unsigned starts(const char *speed,bool print,bool *old_whole){
+ world(true);unsigned n=0;*old_whole=true;if(print)printf("%-24s",speed);
+ for(unsigned b=1;b<=4;b++){
+  now_us=0;if(!boot(b==1)){if(print)printf(" start %u: no attempt",b);break;}
+  rw_worker_entry(&task);bool done=rw_result(&task)==RW_VERIFIED,manifest=f[BR_DEST+BR_MANIFEST].d!=NULL;
+  assert(now_us<=RW_CEILING_MS*1000.0+2e6);
+  if(print)printf(" start %u: %s at %.0f s%s",b,done?"verified":"stopped",now_us/1e6,done?"":manifest?", old backup whole;":", NO BACKUP;");
+  if(done){n=b;break;}
+  if(!manifest)*old_whole=false;
+ }
+ if(print)puts("");
+ return n;
+}
 static void caps(void){assert(c.statfs<=10&&c.opens<=60&&c.read<=48000000&&c.nor<=11000000);}
 
 int main(int argc,char **argv){
@@ -118,6 +132,17 @@ int main(int argc,char **argv){
  memset(&c,0,sizeof c);assert(boot(false));rw_worker_entry(&task);
  assert(rw_result(&task)==RW_VERIFIED&&!task.copied);if(print)show("check only, nothing to write");
  caps();assert(c.read<package+20000u&&c.wrote<3000);
- printf("PASS cost: at most 10 statfs, 60 opens, 48 MB of files and 11 MB of NOR in a whole run; three passes over the package, one over the live AP\n");
+ /* Where the limits cut. KiB per us at 1 MB/s is 1024 us. NOR at 20 MB/s [assumed]. */
+ bool whole;char name[40];
+ for(double q=2;q<=14;q+=q<5?.5:3){
+  memset(&cost,0,sizeof cost);cost.call_us=q*1000;snprintf(name,sizeof name,"%.1f ms a read call",q);unsigned n=starts(name,print,&whole);assert(n==1||(!n&&whole));
+ }
+ for(double r=4;r>.15;r=r>1?r-1:r>.5?r-.1:r-.05){
+  memset(&cost,0,sizeof cost);cost.file_us_kb=1024/r;cost.nor_us_kb=51.2;snprintf(name,sizeof name,"%.2f MB/s read and write",r);
+  unsigned n=starts(name,print,&whole);assert(n==1||(!n&&whole));   /* in time at the first start, or the old backup stays */
+  if(r>=1)assert(n==1);
+ }
+ memset(&cost,0,sizeof cost);
+ printf("PASS cost: at most 10 statfs, 60 opens, 48 MB of files and 11 MB of NOR in a whole run; three passes over the package, one over the live AP; at any steady speed it is done at the first start or the old backup stays\n");
  return 0;
 }

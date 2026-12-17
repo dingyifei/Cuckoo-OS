@@ -74,7 +74,7 @@ static int read_some(RSStore *s,unsigned i,unsigned off,void *dst,unsigned n){
         s->rfd=fd;s->rfile=i;s->rat=0;
     }
     int got=s->ops->read(s->ctx,s->rfd,off,dst,n,off!=s->rat);
-    if(got>0)s->rat=off+(unsigned)got;
+    if(got>0){s->rat=off+(unsigned)got;s->moved+=(unsigned)got;}
     return got;
 }
 int rs_get(RSStore *s,unsigned i,unsigned off,void *dst,unsigned n){
@@ -188,7 +188,7 @@ int rs_put(RSStore *s,unsigned i,unsigned off,const void *src,unsigned n){
         if(!check(s,len)){close_fd(s);return -1;}
         int wrote=s->ops->write(s->ctx,s->fd,(const uint8_t *)src+at,len);
         if(wrote!=(int)len){stop(s,wrote);close_fd(s);return -1;}
-        s->written+=len;at+=len;
+        s->written+=len;at+=len;s->moved+=len;
     }
     return (int)n;
 }
