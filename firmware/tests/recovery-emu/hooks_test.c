@@ -1,0 +1,269 @@
+/* Host test of the backup refresh's stock side (src/recovery-v1/hooks.c) against stubs of stock 1.0.7.22, the lock's slot
+ * and C1's platform calls (target.h). The flow, worker, storage and core are the real ones; the worker thread itself is not
+ * run here (the model tests run it): a created worker is an entry in a fake task table, and its end is a stored result
+ * plus the entry's removal, as the kernel does it. What is checked: stock's calls run exactly as often as without the
+ * refresh (cleanup once per site A, the confirm's result unchanged, a start forwarded unless refused), admission asks the
+ * task table only, no block or another task means stock only, and the [BRF] lines of lib/brfjudge.py. */
+#include "hooks.h"
+#include <assert.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+/* hooks.c reads stock's advertising byte through br_literal, which accepts AP RAM addresses only. */
+static uint8_t Ready;
+static void *test_literal(const uint8_t *ins){assert(ins==br_ready_ldr);return &Ready;}
+#define br_literal test_literal
+#include "../../src/recovery-v1/hooks.c"
+#undef br_literal
+
+/* ---------------------------------------------------------------- log */
+static char Log[1<<16];static size_t LogAt;
+void native_log(unsigned a,unsigned b,unsigned c,unsigned d,const char *f,...){
+ (void)a;(void)b;(void)c;(void)d;va_list v;va_start(v,f);
+ int n=vsnprintf(Log+LogAt,sizeof Log-LogAt,f,v);va_end(v);
+ assert(n>0&&LogAt+(size_t)n+1<sizeof Log);LogAt+=(size_t)n;Log[LogAt++]='\n';Log[LogAt]=0;
+}
+static unsigned lines(const char *needle){unsigned n=0;for(const char *p=Log;(p=strstr(p,needle));p++)n++;return n;}
+static void log_clear(void){LogAt=0;Log[0]=0;}
+
+/* ---------------------------------------------------------------- stock */
+static uint32_t Ms=20000,State=BR_REC_IDLE,Magic=BR_REC_MAGIC;static int Tid=81,ConfirmOk=1,WordFails;static unsigned WordReads;
+static unsigned Confirms,Cleanups,Inits,Starts,Locals,Replies,LastReply=9;static bool ConfirmInInit;
+static uint8_t Ota[0x22190];
+uint32_t stream_tick(void){return Ms;}
+int td_gettid(void){return Tid;}
+void *stream_memalign(size_t a,size_t n){void *p;assert(!posix_memalign(&p,a<8?8:a,n));return p;}
+void stream_free(void *p){free(p);}
+const uint8_t br_ready_ldr[4];
+int re_word(unsigned at,uint32_t *out){
+ WordReads++;if(WordFails)return 0;
+ assert(at==BR_REC_MAGIC_AT||at==BR_REC_STATE_AT);*out=at==BR_REC_MAGIC_AT?Magic:State;return 1;
+}
+int re_confirm(void){Confirms++;if(ConfirmOk)State=BR_REC_IDLE;return ConfirmOk;}
+static void unstage(void);
+void re_cleanup(void){Cleanups++;unstage();}
+/* Stock's boot resume: with advertising already up, a PEND record is confirmed inside it (the validation timer arm's
+ * "handle immediately"), site A included. */
+void re_service_init(void *ota){
+ assert(ota==Ota);Inits++;
+ if(ConfirmInInit&&State==BR_REC_PEND){uint32_t r5=State;if(br_hook_confirm(r5))br_hook_confirm_cleanup();}
+}
+void re_start(void *ota,void *m){assert(ota==Ota&&m==&Starts);Starts++;}
+void re_local(void *ota){assert(ota==Ota);Locals++;}
+int re_reply(void *ota,int ok){assert(ota==Ota);Replies++;LastReply=(unsigned)ok;return 1;}
+static void stock_confirm_pass(void){uint32_t r5=State;if(br_hook_confirm(r5))br_hook_confirm_cleanup();}
+
+/* ---------------------------------------------------------------- the lock */
+static bool HaveLock=true;static void *Slot;static TDDState Dump;static bool DumpMade;
+void **lock_refresh_slot(void){return HaveLock?&Slot:NULL;}
+void *lock_refresh_any(void){return HaveLock?Slot:NULL;}
+void *lock_dump_any(void){return DumpMade?&Dump:NULL;}
+
+/* ---------------------------------------------------------------- files: a few small ones in memory */
+typedef struct {char name[64];uint8_t data[8];int n;bool used;} File;
+static File Files[40];static int Fds[8],IoFails;
+static File *find(const char *p){for(unsigned i=0;i<40;i++)if(Files[i].used&&!strcmp(Files[i].name,p))return Files+i;return NULL;}
+static File *make(const char *p){assert(!find(p));for(unsigned i=0;i<40;i++)if(!Files[i].used){memset(Files+i,0,sizeof *Files);Files[i].used=true;snprintf(Files[i].name,64,"%s",p);return Files+i;}abort();}
+static void put(const char *p,const void *d,int n){File *f=find(p);if(!f)f=make(p);memcpy(f->data,d,(size_t)n);f->n=n;}
+static void counter_put(int c){if(c<0){File *f=find(rs_path(BR_ATTEMPTS));if(f)f->used=false;return;}uint8_t a[2]={(uint8_t)c,(uint8_t)~c};put(rs_path(BR_ATTEMPTS),a,2);}
+static int counter_get(void){File *f=find(rs_path(BR_ATTEMPTS));return f&&f->n==2?f->data[0]:-1;}
+static void stage(void){for(unsigned i=0;i<BR_MANIFEST;i++)put(rs_path(RS_STAGE+i),"s",1);}
+static void unstage(void){for(unsigned i=0;i<BR_MANIFEST;i++){File *f=find(rs_path(RS_STAGE+i));if(f)f->used=false;}}
+static unsigned retained(void){unsigned n=0;for(unsigned i=0;i<BR_MANIFEST;i++)n+=find(rs_path(i))!=NULL;return n;}
+static int v_mount(void *c,unsigned v,unsigned *type){(void)c;(void)v;*type=RS_LITTLEFS;return 0;}
+static int v_size(void *c,const char *p){(void)c;if(IoFails)return -5;File *f=find(p);return f?f->n:BR_ABSENT;}
+static int v_read(void *c,const char *p,unsigned off,void *o,unsigned n){(void)c;File *f=find(p);if(!f||off+n>(unsigned)f->n)return -5;memcpy(o,f->data+off,n);return (int)n;}
+static int v_create(void *c,const char *p,unsigned fl,unsigned m){(void)c;(void)fl;(void)m;if(find(p))return -17;make(p);for(int i=0;i<8;i++)if(!Fds[i]){Fds[i]=(int)(find(p)-Files)+1;return i+3;}abort();}
+static int v_write(void *c,int fd,const void *p,unsigned n){(void)c;File *f=Files+Fds[fd-3]-1;assert(f->n+(int)n<=8);memcpy(f->data+f->n,p,n);f->n+=(int)n;return (int)n;}
+static int v_sync(void *c,int fd){(void)c;(void)fd;return 0;}
+static int v_close(void *c,int fd){(void)c;Fds[fd-3]=0;return 0;}
+static int v_sync_existing(void *c,const char *p){(void)c;return find(p)?0:-2;}
+static int v_unlink(void *c,const char *p){(void)c;File *f=find(p);if(!f)return BR_ABSENT;f->used=false;return 0;}
+static int v_rename(void *c,const char *a,const char *b){(void)c;File *f=find(a);if(!f)return BR_ABSENT;if(find(b))return -17;snprintf(f->name,64,"%s",b);return 0;}
+static int v_prepare(void *c){(void)c;return 0;}
+static const RSVfs Vfs={v_mount,v_size,v_read,v_create,v_write,v_sync,v_close,v_sync_existing,v_unlink,v_rename,v_prepare};
+
+/* ---------------------------------------------------------------- C1's platform half (target.h), faked */
+static RWEntry Table[64];static unsigned Spawns,Walks;static bool SpawnFails,NoHeap;
+BRTarget *brt_alloc(void){if(NoHeap)return NULL;BRTarget *t=stream_memalign(8,sizeof *t);memset(t,0,sizeof *t);return t;}
+const RSVfs *brt_vfs(void){return &Vfs;}
+uint32_t brt_ms(void *c){(void)c;return Ms;}
+void brt_sleep_ms(void *c,unsigned ms){(void)c;Ms+=ms;}
+bool brt_vote(void *c,unsigned k,unsigned l,unsigned ms){(void)c;(void)k;(void)l;(void)ms;return true;}
+bool brt_release(void *c,unsigned k){(void)c;(void)k;return true;}
+bool brt_spawn(void *c,unsigned stack,unsigned prio,RWEntry e,void *arg){
+ assert(stack==RW_STACK&&prio==RW_PRIORITY&&e==rw_worker_entry&&arg==&((BRTarget *)c)->task);
+ Spawns++;if(SpawnFails)return false;Table[9]=e;return true;
+}
+void brt_started(void *c){(void)c;}
+void brt_ended(void *c,const RWEnd *e){(void)c;(void)e;}
+bool brt_live_read(void *c,unsigned o,void *p,unsigned n){(void)c;(void)o;(void)p;(void)n;return false;}
+bool brt_hash_init(void *c,bool m){(void)c;(void)m;return false;}
+bool brt_hash_update(void *c,const void *p,unsigned n){(void)c;(void)p;(void)n;return false;}
+bool brt_hash_final(void *c,uint8_t s[32],uint8_t *m){(void)c;(void)s;(void)m;return false;}
+static void *other(void *a){return a;}
+void brt_walk(void *c,RWVisit visit,void *arg){(void)c;Walks++;for(unsigned i=0;i<64;i++)if(Table[i])visit(Table[i],arg);}
+bool brt_worker_present(void){return rw_present(brt_walk,NULL);}
+const BRTable br_image_table;
+
+/* ---------------------------------------------------------------- helpers */
+static BRTarget *block(void){return Slot;}
+static void worker_ends(enum RWResult r){__atomic_store_n(&block()->task.phase,r,__ATOMIC_RELEASE);Table[9]=NULL;}
+static void boot(uint32_t state,bool ready){
+ memset(Files,0,sizeof Files);memset(Fds,0,sizeof Fds);memset(Table,0,sizeof Table);Table[3]=other;
+ memset(Ota,0,sizeof Ota);memset(&Dump,0,sizeof Dump);
+ Slot=NULL;HaveLock=true;DumpMade=false;State=state;Magic=BR_REC_MAGIC;Ready=ready;Tid=81;ConfirmOk=1;WordFails=IoFails=0;
+ Confirms=Cleanups=Inits=Starts=Locals=Replies=Spawns=0;LastReply=9;SpawnFails=NoHeap=ConfirmInInit=false;Ms+=100000;
+ log_clear();
+}
+static void ticks(unsigned n){for(unsigned i=0;i<n;i++){Ms+=BR_POLL_MS;br_hook_tick(Slot);}}
+static void remote(void){br_hook_remote_start(Ota,&Starts);}
+
+static void no_block(void){
+ /* No lock yet: stock only, everywhere; the table still refuses starts. */
+ boot(BR_REC_PEND,true);HaveLock=false;stage();
+ br_hook_service_init(Ota);assert(Inits==1&&!Slot);
+ stock_confirm_pass();assert(Confirms==1&&Cleanups==1&&retained()==0&&!Spawns);
+ ConfirmOk=0;assert(br_hook_confirm(BR_REC_PEND)==0);ConfirmOk=7;assert(br_hook_confirm(BR_REC_PEND)==7);
+ br_hook_confirm_cleanup();assert(Cleanups==2);
+ br_hook_tick(NULL);remote();br_hook_local_start(Ota);assert(Starts==1&&Locals==1&&!Replies);
+ assert(br_refresh_status()==RW_UNKNOWN);
+ Table[20]=rw_worker_entry;   /* a worker of an earlier binding: running, and starts are refused */
+ assert(br_refresh_status()==RW_WRITING);
+ remote();br_hook_local_start(Ota);assert(Starts==1&&Locals==1&&Replies==1&&LastReply==0);
+ assert(lines("[BRF] admit ms=")==4&&lines("kind=remote present=1 verdict=refuse")==1&&lines("kind=local present=1 verdict=refuse")==1);
+ assert(!lines("[BRF] boot")&&!lines("[BRF] retain"));
+ /* A lock without a heap block for us: nothing. */
+ boot(BR_REC_IDLE,true);NoHeap=true;br_hook_service_init(Ota);assert(Inits==1&&!Slot&&!Spawns);
+ puts("PASS no block: stock only at every site, the table alone refuses starts, status running or not known");
+}
+
+static void fresh_confirm(bool inside){
+ /* A PEND start: stock confirms at the first advertising (or inside the init when it is up already). */
+ boot(BR_REC_PEND,inside);stage();ConfirmInInit=inside;
+ br_hook_service_init(Ota);
+ BRTarget *t=block();assert(t&&Inits==1&&hooks_of(t)->ota==Ota&&hooks_of(t)->app_tid==81);
+ if(!inside){
+  assert(!Confirms&&!lines("[BRF] boot")&&!Spawns);
+  ticks(3);assert(!Spawns&&!lines("[BRF] status"));   /* PEND: nothing to decide before the confirm */
+  Ready=1;stock_confirm_pass();
+ }
+ assert(Confirms==1&&Cleanups==1&&hooks_of(t)->flow.observed);
+ assert(retained()==BR_MANIFEST&&counter_get()==1&&Spawns==1&&Table[9]==rw_worker_entry);
+ assert(rw_result(&t->task)==RW_RUNNING&&t->task.core.reserved&&!t->store.reserved);
+ assert(lines("[BRF] boot ms=")==1&&lines("grant=fresh attempts=absent")==1);
+ assert(lines("[BRF] retain ms=")==1&&lines("moved=7/7 rc=0")==1);
+ assert(lines("[BRF] reserve ms=")==1&&lines("attempts=absent->1 volatile=0")==1);
+ assert(lines("walk ms=")==2&&lines("at=reserve present=0")==1&&lines("at=launch present=0")==1);
+ assert(lines("[BRF] check ms=")==1&&lines("hold ms=")>=1&&lines("site=A us=")==1);
+ /* While it runs: every new start refused before stock, by the table; continuations are not ours to see. */
+ log_clear();remote();br_hook_local_start(Ota);
+ assert(!Starts&&!Locals&&Replies==1&&LastReply==0&&lines("verdict=refuse")==2);
+ ticks(1);assert(lines("at=tick present=1")==1&&lines("[BRF] status ms=")==1&&lines("value=1")==1);
+ ticks(1);assert(lines("at=tick present=1")==2&&lines("[BRF] status")==1);   /* logged on change only */
+ /* A second site A in this boot (or a marker retry): stock's cleanup only. */
+ stage();br_hook_confirm_cleanup();assert(Cleanups==2&&Spawns==1&&lines("[BRF] retain")==0);
+ assert(br_refresh_status()==RW_WRITING);
+ worker_ends(RW_VERIFIED);
+ log_clear();ticks(1);assert(lines("at=tick present=0")==1&&lines("value=2")==1);
+ ticks(3);assert(!lines("present=1")&&lines("[BRF] walk")==1&&lines("[BRF] status")==1);   /* no more walks after a no */
+ assert(br_refresh_status()==RW_CURRENT);
+ remote();br_hook_local_start(Ota);assert(Starts==1&&Locals==1&&Replies==1);
+ /* A repeated service init keeps the block, its result and its spent attempt. */
+ br_hook_service_init(Ota);assert(block()==t&&Inits==2&&Spawns==1&&rw_result(&t->task)==RW_VERIFIED);
+ printf("PASS fresh confirm (%s): grant fresh, seven retained, one counted attempt, one worker; starts refused while it is in the table, then stock's\n",
+        inside?"inside the init":"at the first advertising");
+}
+
+static void confirm_rules(void){
+ /* The confirm's result comes back unchanged; only a PEND -> idle success is a fresh grant. */
+ boot(BR_REC_PEND,true);br_hook_service_init(Ota);BRHooks *h=hooks_of(block());
+ ConfirmOk=0;assert(br_hook_confirm(BR_REC_PEND)==0&&!h->flow.observed);
+ ConfirmOk=5;assert(br_hook_confirm(BR_REC_ADOP)==5&&!h->flow.observed);
+ assert(br_hook_confirm(BR_REC_IDLE)==5&&!h->flow.observed);
+ Tid=90;assert(br_hook_confirm(BR_REC_PEND)==5&&!h->flow.observed);   /* another task: stock only */
+ stage();br_hook_confirm_cleanup();assert(Cleanups==1&&retained()==0&&!h->flow.confirm_seen);
+ Tid=81;assert(br_hook_confirm(BR_REC_PEND)==5&&h->flow.observed);
+ /* ADOP confirm, no counter: no reservation, no move, stock's cleanup once. */
+ boot(BR_REC_ADOP,true);stage();br_hook_service_init(Ota);
+ assert(br_hook_confirm(BR_REC_ADOP)==1);br_hook_confirm_cleanup();
+ assert(Cleanups==1&&retained()==0&&!Spawns&&lines("grant=pend")==1&&lines("moved=0/7 rc=-1")==1);
+ ticks(1);assert(lines("value=4")==1);
+ /* A fresh confirm with a capped counter: the volatile grant, the counter untouched. */
+ boot(BR_REC_PEND,true);stage();counter_put(3);br_hook_service_init(Ota);stock_confirm_pass();
+ assert(Spawns==1&&counter_get()==3&&lines("attempts=3->3 volatile=1")==1);
+ /* Retention stops at a taken name it cannot clear: reported, stock's cleanup still once, no worker. */
+ boot(BR_REC_PEND,true);stage();IoFails=0;br_hook_service_init(Ota);
+ put(rs_path(BR_VAD),"o",1);File *f=find(rs_path(RS_STAGE+BR_VAD));f->used=false;   /* the last stage member lost */
+ stock_confirm_pass();assert(Cleanups==1&&!Spawns&&retained()==1&&lines("moved=0/7 rc=-1")==1);
+ /* A failed creation: no worker in the table, admission stays stock's. */
+ boot(BR_REC_PEND,true);stage();SpawnFails=true;br_hook_service_init(Ota);stock_confirm_pass();
+ assert(Spawns==1&&Cleanups==1&&rw_result(&block()->task)==RW_FAILED);
+ remote();assert(Starts==1&&!Replies);
+ puts("PASS confirm: result unchanged, fresh only for PEND -> idle on the app task, ADOP, capped volatile grant, lost member, failed creation");
+}
+
+static void idle_boot(void){
+ /* An idle record: wait for advertising, then reserve 0 -> 1 and launch from the LVGL timer. */
+ boot(BR_REC_IDLE,false);counter_put(0);br_hook_service_init(Ota);
+ assert(!Spawns&&lines("grant=idle attempts=0")==1&&!Cleanups);
+ WordReads=0;ticks(2);assert(!Spawns&&!WordReads);   /* no record read (each one logs) while not advertised */
+ Ready=1;ticks(1);assert(Spawns==1&&counter_get()==1&&lines("attempts=0->1 volatile=0")==1&&lines("site=tick")==1);
+ /* Polled at most once a second. */
+ unsigned w=Walks;Ms+=10;br_hook_tick(Slot);assert(Walks==w);
+ /* A copy session open: the attempt is not spent while it lasts. */
+ boot(BR_REC_IDLE,true);counter_put(1);DumpMade=true;Dump.session=5;br_hook_service_init(Ota);
+ ticks(3);assert(!Spawns&&counter_get()==1&&!lines("[BRF] reserve"));
+ Dump.session=0;Dump.open=1;ticks(1);assert(!Spawns);
+ Dump.open=0;ticks(1);assert(Spawns==1&&counter_get()==2);
+ /* A busy stock field or a pending reply: no attempt; the boot is decided and reports not complete. */
+ for(unsigned i=0;i<RF_BUSY_COUNT+1;i++){
+  static const uint32_t at[]={4,0x21cb0,0x21cb3,0x21cb4,0x21cc4,0x21cc5,0x21cc6,0x21cc7,0x21cf8,0x21cfb,0x21cfc,0x21cfd,BR_OTA_PENDING_REPLY+3};
+  boot(BR_REC_IDLE,true);counter_put(0);Ota[at[i]]=1;br_hook_service_init(Ota);ticks(2);
+  assert(!Spawns&&counter_get()==0&&lines("value=4")==1);
+ }
+ /* An unreadable record, or one without its magic, is not idle. */
+ boot(BR_REC_IDLE,true);WordFails=1;counter_put(0);br_hook_service_init(Ota);ticks(2);assert(!Spawns&&lines("grant=none")==1);
+ boot(BR_REC_IDLE,true);Magic=0;counter_put(0);br_hook_service_init(Ota);ticks(2);assert(!Spawns&&lines("grant=none")==1);
+ /* A tick on another task, and a block the slot no longer holds (a replaced lock), do nothing. */
+ boot(BR_REC_IDLE,true);counter_put(0);Ready=0;br_hook_service_init(Ota);Ready=1;
+ Tid=7;ticks(2);assert(!Spawns);Tid=81;void *t=Slot;Slot=NULL;br_hook_tick(t);assert(!Spawns);Slot=t;ticks(1);assert(Spawns==1);
+ puts("PASS idle boot: waits for advertising, a copy, busy stock fields and a positive record read; one poll a second on the app task");
+}
+
+static void stall(void){
+ /* The reader computes stalled from the launch time and asks the worker to stop; the table still refuses. */
+ boot(BR_REC_IDLE,true);counter_put(0);br_hook_service_init(Ota);ticks(1);assert(Spawns==1);
+ BRTarget *t=block();log_clear();
+ Ms+=RW_LIMIT_MS;ticks(1);assert(lines("value=5")==1&&t->task.cancel==1);
+ remote();assert(!Starts&&Replies==1);assert(br_refresh_status()==RW_STALLED);
+ /* Lost block (a replaced lock), worker still in the table: running. Worker gone: not known. */
+ Slot=NULL;assert(br_refresh_status()==RW_WRITING);Table[9]=NULL;assert(br_refresh_status()==RW_UNKNOWN);
+ puts("PASS stall: stalled after the limit with a stop request, refused until the worker leaves the table, running or not known without the block");
+}
+
+static void short_worker(void){
+ /* A worker that ends before the first poll: the table is still asked once after its end. */
+ boot(BR_REC_IDLE,true);counter_put(0);br_hook_service_init(Ota);assert(Spawns==1);worker_ends(RW_VERIFIED);
+ log_clear();ticks(3);assert(lines("[BRF] walk")==1&&lines("at=tick present=0")==1&&lines("value=2")==1);
+ puts("PASS short worker: the table is asked once after its end");
+}
+
+static void copy_gate(void){
+ boot(BR_REC_IDLE,true);assert(!br_copy_question()&&lines("at=copy present=0")==1);
+ Table[30]=rw_worker_entry;assert(br_copy_question()&&lines("at=copy present=1")==1);
+ puts("PASS copy gate question: the task table, logged");
+}
+
+int main(void){
+ no_block();
+ fresh_confirm(false);
+ fresh_confirm(true);
+ confirm_rules();
+ idle_boot();
+ stall();
+ short_worker();
+ copy_gate();
+ return 0;
+}

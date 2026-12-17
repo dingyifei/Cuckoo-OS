@@ -8,6 +8,7 @@
 #include "../media-v1/media_native.h"
 #include "../dump-v1/dump_native.h"
 #include "../notif-v1/notif_gone.h"
+#include "../recovery-v1/refresh.h"
 #include "lock_view.h"
 #include "lock_anchor.h"
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
@@ -130,6 +131,9 @@ typedef struct {
                             zeroed at boot with the rest, never touched by the lock */
  void *wear;          /* the wear-chip probe's word (diagnostics-v1/wear_probe.c): NULL until the first status query that runs
                          the pass, then never freed, so the boot has one answer; UI thread only, never touched by the lock */
+ void *refresh;       /* the backup refresh (recovery-v1/hooks.c): its heap block, bound by the update service's init through the
+                         anchor and never freed (a worker may hold it); NULL until then, and for a LockCtl made later, which so
+                         never starts a worker. The tick polls it; never touched by the lock */
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
  REObservation *recovery;   /* observation only, valid for the published block’s lifetime */
 #endif
@@ -453,6 +457,7 @@ static void tick(void *timer){
  re_observe_tick(c->recovery,anchored);
 #endif
  if(!anchored){TR("[TurboLock] anchor displaced locked=%u",c->locked);if(c->locked)go_dark(c);(void)lock_anchor_install(c);}
+ br_hook_tick(__atomic_load_n(&c->refresh,__ATOMIC_ACQUIRE));   /* the backup refresh's poll: returns at once without its block */
  TLK *t=&c->svc.lock;uint32_t ms=stream_tick(),s=now_s();
  bool folded=fold_edge(c,s);
  t->screen_on=focus_screen_on();
@@ -513,6 +518,10 @@ static LockCtl *ui_or_boot(void){LockCtl *c=ui();return c?c:lock_boot();}
 void **lock_dump_slot(void){LockCtl *c=ui();return c?&c->dump:NULL;}
 void **lock_wear_slot(void){LockCtl *c=ui();return c?&c->wear:NULL;}   /* the wear-chip probe (wear_probe.c), UI thread */
 void *lock_dump_any(void){LockCtl *c=any();return c?__atomic_load_n(&c->dump,__ATOMIC_ACQUIRE):NULL;}
+/* The backup refresh (recovery-v1/refresh.h): its slot and its block, both through the anchor head only, so the update
+ * service's init (any task) never scans UI data. NULL before the lock exists and while the anchor is displaced. */
+void **lock_refresh_slot(void){LockCtl *c=any();return c?&c->refresh:NULL;}
+void *lock_refresh_any(void){LockCtl *c=any();return c?__atomic_load_n(&c->refresh,__ATOMIC_ACQUIRE):NULL;}
 bool lock_native_open(void){const LockCtl *c=ui();return c&&!c->pending&&!c->locked&&!tlk_locked(&c->svc.lock);}
 void *lock_media_ui(void){LockCtl *c=ui();return c?c->media:NULL;}
 /* The early start: the launcher's link-callback registration (stream_register_shim, about 1.3 s before the first content

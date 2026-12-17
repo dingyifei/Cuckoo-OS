@@ -89,7 +89,12 @@ NEW_ONLY_EDITS={'1.0.6.11':{'Call site board_show':'m8_hook_board_show','Initial
                             # the text size: Simplified Chinese error and Do Not Disturb pages
                             'Call site font_zh':'tft_zh_font',
                             # the tuner: stock's algo record session gives plain samples to a session of ours
-                            'Call site algo_mode':'tuner_mode_shim','Call site algo_reader':'tuner_reader_shim'}}
+                            'Call site algo_mode':'tuner_mode_shim','Call site algo_reader':'tuner_reader_shim',
+                            # the backup refresh (src/recovery-v1/hooks.c): the confirm, its stage cleanup, the update
+                            # service's init and the two starts of a new update
+                            'Call site br_confirm':'br_confirm_shim','Call site br_confirm_cleanup':'br_hook_confirm_cleanup',
+                            'Call site br_service_init':'br_hook_service_init','Call site br_remote_start':'br_hook_remote_start',
+                            'Call site br_local_start':'br_hook_local_start'}}
 # trampolines.S m8_rebuild_shim leaves stock's list rebuild from inside it. That is right only while stock's bytes from the
 # rebuild's entry to the records call are exactly these: push {r4,r5,r7,lr}; mov r4,r0; sub sp,#16; add r7,sp,#0; adds r0,r7,#4.
 REBUILD_PROLOGUE='b0b5044684b000af381d'

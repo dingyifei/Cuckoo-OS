@@ -10,6 +10,12 @@ clang "${flags[@]}" "$d/../backup_refresh_test.c" "${core[@]}" -o "$out/core"
 "$out/core"
 clang "${flags[@]}" "$d"/test.c "$c"/{flow,storage,worker,launcher}.c "${core[@]}" -o "$out/model"
 "$out/model"
+# The hooks on stock (hooks.c) over the real flow, store and worker, as the candidate and as the emulator build compile them.
+for profile in "-DTD_STOCK_10722=1" "-DTD_STOCK_10722=1 -DTIO_EMU_ONLY=1"; do
+  # shellcheck disable=SC2086
+  clang "${flags[@]}" $profile "$d/hooks_test.c" "$c"/{flow,storage,worker,launcher}.c "${core[@]}" -o "$out/hooks"
+  "$out/hooks"
+done
 # Target adapters with every stock call stubbed (the VFS on the host file system under a scratch root).
 clang "${flags[@]}" "$d/target_test.c" "$c"/{target_io,target_launch,task_walk,storage,worker,launcher}.c "${core[@]}" \
   "$c/../dump-v1/dump_md5.c" -o "$out/target"

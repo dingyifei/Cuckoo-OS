@@ -385,6 +385,18 @@ hold_hook_keepalive:
  movs r0,#0
  bx lr
 
+@ Backup refresh (src/recovery-v1/hooks.h), stock 1.0.7.22 only: the validation confirm's one call ('Call site br_confirm').
+@ Its caller read the boot record's state into r5 just before (the PEND and ADOP compares) and keeps it there across the
+@ call; the confirm takes no argument. The shim hands r5 to br_hook_confirm as its argument and tail-calls it, so lr is
+@ the caller's and the confirm's result comes back unchanged. r5 is not written.
+.balign 2
+.global br_confirm_shim
+.type br_confirm_shim,%function
+.thumb_func
+br_confirm_shim:
+ mov r0,r5
+ b.w br_hook_confirm
+
 @ Board (src/board-emu-v2). Stolen prologues of the BoardView key handler and applyDashboardUpdate; neither is PC-relative.
 @ TMG23: BoardView::show is no longer entered through a trampoline: its one BL caller is retargeted ('Call site board_show')
 @ and the hook calls the stock entry (link.ld stock_board_show), because the 1.0.5.12 rebase cannot carry show + 4. The

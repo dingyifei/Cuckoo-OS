@@ -273,6 +273,15 @@ stock_mic_on = 0x105b9695;
 stock_i2c_bus_open = 0x10975839;
 stock_i2c_bus_close = 0x109759a9;
 
+re_confirm = 0x1086910d;
+re_cleanup = 0x108593ad;
+re_service_init = 0x10862571;
+re_start = 0x1085ed35;
+re_local = 0x10860a05;
+re_reply = 0x1085e8d9;
+re_word = 0x10868db1;
+br_ready_ldr = 0x1085bd99;
+
 re_idle_read = 0x10868fc1;
 
 re_open = 0x1090f589;

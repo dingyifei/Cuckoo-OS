@@ -201,6 +201,7 @@ TMedia *media_boot(void){media_boots++;if(!media_alloc)return NULL;void *m=strea
 static bool note_media_free(void *p){for(unsigned i=0;i<media_made;i++)if(media_blocks[i]==p){media_blocks[i]=NULL;media_freed++;}return false;}
 static void *no_anchor_node(size_t a,size_t n){if(n==sizeof(AnchorNode))return NULL;void *p=NULL;if(posix_memalign(&p,a<sizeof(void*)?sizeof(void*):a,n))return NULL;return p;}
 static int dump_ticks;void dump_native_tick(void *state){assert(!state);dump_ticks++;}   /* the flash dump (dump-v1): no state until a HELLO */
+static int refresh_ticks;static void *refresh_seen;void br_hook_tick(void *state){refresh_seen=state;refresh_ticks++;}   /* the backup refresh (recovery-v1): the slot's value, every tick */
 void media_tick(TMedia *m,bool anchor_present){assert(!m);media_anchor=anchor_present;media_ticks++;}
 
 /* ------------------------------------------------------------------ helpers */
@@ -558,9 +559,13 @@ int main(void){
  pmu=T0+5000;r=unlock();screen=false;pmu=(int64_t)1e12;assert(lock_refuse_screen(1,2));do_tick();assert(c->svc.lock.state==TLK_DARK);
  pmu=T0+6000;
  /* 9. Phone while locked: other families are refused (remote gate), TLK: answers; Lock now from the phone. */
- assert(lock_native_locked()&&!lock_native_open());r=unlock();assert(!lock_native_locked()&&lock_native_open()&&lock_dump_slot()==&c->dump&&!lock_dump_any()&&dump_ticks);r=op(TLK_OP_LOCK_NOW,NULL);assert(r.result==TLK_R_OK&&c->dark&&!screen&&!lock_native_open());
+ assert(lock_native_locked()&&!lock_native_open());r=unlock();assert(!lock_native_locked()&&lock_native_open()&&lock_dump_slot()==&c->dump&&!lock_dump_any()&&dump_ticks);
+ {static char block;void **slot=lock_refresh_slot();assert(slot==&c->refresh&&!*slot&&!lock_refresh_any());int n=refresh_ticks;do_tick();assert(refresh_ticks==n+1&&!refresh_seen);
+  *slot=&block;do_tick();assert(refresh_ticks==n+2&&refresh_seen==&block&&lock_refresh_any()==&block);}
+ r=op(TLK_OP_LOCK_NOW,NULL);assert(r.result==TLK_R_OK&&c->dark&&!screen&&!lock_native_open());
  /* 10. The anchor displaced (something inserted ahead of it): the tick goes dark while locked and puts it back. */
  static AnchorNode other;memset(&other,0,sizeof other);other.next=tio_key_interceptors;tio_key_interceptors=&other;
+ assert(!lock_refresh_slot()&&!lock_refresh_any());   /* the refresh's slot through the anchor head only: never found by a search */
  assert(!lock_anchor_any()&&(lock_refuse_can_wakeup()==(ms<PENDING_UNTIL_MS)));{uint32_t m0=ms;ms=PENDING_UNTIL_MS;assert(!lock_refuse_can_wakeup());ms=m0;}int offs=force_off_calls,mt=media_ticks;do_tick();assert(force_off_calls>offs||c->dark);
  assert(lock_anchor_any()==c&&((AnchorNode *)tio_key_interceptors)->next==&other&&other.next==NULL);
  assert(media_ticks==mt+1&&!media_anchor);mt=media_ticks;do_tick();assert(media_ticks==mt+1&&media_anchor);   /* media sees the displacement of this tick, then the repaired anchor */

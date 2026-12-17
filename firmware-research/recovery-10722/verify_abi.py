@@ -77,6 +77,22 @@ def check(ap, ledger):
     # with r1 = its saved argument (mov r1,r8; blx r6). task_walk.c depends on both.
     require(ap[0x104f0ffe-BASE:0x104f1000-BASE]==b'\xe3\x63' and
             ap[0x10964b12-BASE:0x10964b16-BASE]==b'\x41\x46\xb0\x47','task entry store or walker call')
+    # br_ready_ldr (hooks.c br_literal): ldr r3,[pc,#0x24] at 0x1085bd98 loads the word at 0x1085bdc0, and the next
+    # instruction, stlb r2,[r3] with r2 = 1, sets the byte there.
+    require(linked.get('br_ready_ldr',0x1085bd99)==0x1085bd99 and
+            ap[0x1085bd96-BASE:0x1085bd9e-BASE]==b'\x01\x22\x09\x4b\xc3\xe8\x8f\x2f' and
+            ((0x1085bd98+4)&~3)+9*4==0x1085bdc0,'advertising byte load')
+    # One object everywhere: the init (0x109eb3da), the remote dispatch (0x10868a44) and the local start (0x10868ae4) take
+    # r0 from the same getter, which returns the literal at 0x1085a14c. hooks.c reads the busy fields at offsets from it.
+    def bl_target(a):
+        lo,hi=struct.unpack_from('<HH',ap,a-BASE);s=(lo>>10)&1
+        d=((1^s^((hi>>13)&1))<<23)|((1^s^((hi>>11)&1))<<22)|((lo&1023)<<12)|((hi&2047)<<1)
+        return a+4+d-(s<<24)
+    require(all(bl_target(a)==0x1085a118 for a in (0x109eb3b8,0x10868a3c,0x10868ae0)) and
+            ap[0x109eb3bc-BASE:0x109eb3be-BASE]==b'\x04\x46' and ap[0x109eb3d8-BASE:0x109eb3da-BASE]==b'\x20\x46' and
+            ap[0x1086861e-BASE:0x10868620-BASE]==b'\x28\x46','one update service object')
+    # br_confirm_shim: the caller keeps the record state in r5 (mov r5,r0 after the idle read at 0x10862024).
+    require(bl_target(0x10862024)==0x10868fc0 and ap[0x10862028-BASE:0x1086202a-BASE]==b'\x05\x46','confirm state in r5')
 
 if __name__=='__main__':
     data=Path(sys.argv[1]).read_bytes()
