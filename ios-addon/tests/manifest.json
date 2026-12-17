@@ -698,6 +698,10 @@
     "tests/RoadMapNearbyTests.m": {
       "status": "run",
       "group": "road-map-nearby"
+    },
+    "tests/shell_codec_test.c": {
+      "status": "run",
+      "group": "shell-codec-phone"
     }
   }
 }

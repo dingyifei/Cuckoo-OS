@@ -589,6 +589,15 @@ catalyst_test('music-panel',['tests/MusicPanelTests.m','MusicUI.m','MusicControl
 catalyst_test('music-lead-row',['tests/MusicLeadRowTests.m','MusicUI.m'])   # the Lyrics lead row on the Music page: one kept cell, 0 to 3000 ms by 250, not rebuilt under a finger, greyed while lyrics are off
 catalyst_test('caption-observers',['tests/CaptionObserverTests.m','SubtitleHUD.m','SubtitleHUDCore.m','ProtocolContext.m','GlassesKnown.m','TIODesign.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'])   # the caption page's own code: what takes the lens ends our session, RayNeo's tutorial question doesn't, each send takes the connection in use
 test('glasses-bench',['tests/GlassesBenchTests.m','GlassesBench.m','card.c'])
+seen.add('shell-codec-phone')
+if selected('shell-codec-phone'):
+    # The glasses shell's codec table test (tests/shell_codec_test.c, the firmware's firmware/tests/shell_codec_test.c byte for byte) on
+    # the phone's copies: it includes "shell-v1/shell_codec.h" and "dump-v1/dump_codec.h", so those two are laid out under out first.
+    shell_inc=out/'shell-codec-phone-include'
+    for folder,name in (('shell-v1','shell_codec.h'),('dump-v1','dump_codec.h')):
+        (shell_inc/folder).mkdir(parents=True,exist_ok=True);shutil.copyfile(P/name,shell_inc/folder/name)
+    with collect('shell-codec-phone'):ctest('shell-codec-phone',[P/'tests/shell_codec_test.c',P/'shell_codec.c',P/'dump_codec.c'],shell_inc)   # TSQ1/TSR1 records, carrier and envelope, the dump's CRC, every result code, the path assembler in and out of order, every path rule of SPEC-A 5, compiled from ios-addon/
+else:skip('shell-codec-phone',unselected('shell-codec-phone'))
 seen.add('bench-layout')
 if selected('bench-layout'):
     with collect('bench-layout'):ctest('bench-layout',[P/'tests/GlassesBenchLayout_test.c'],FW/'src')   # the bench lyric fixtures under the firmware's own wrapping
