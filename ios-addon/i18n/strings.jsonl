@@ -468,7 +468,7 @@
 {"key":"shell.output","en":"Output","zh":"输出"}
 {"key":"shell.output.empty","en":"No output.","zh":"没有输出。"}
 {"key":"shell.output.footer","en":"Kept only while this page is open. Save keeps one file on this phone; nothing is shared from here.","zh":"仅在本页打开时保留。“保存”会在这台手机上保留一个文件；此处不会分享任何内容。"}
-{"key":"shell.path.cat","en":"A file below /mnt/nand_ota, /mnt/nand_data/ota, /etc, /proc or /tmp, or a backup refresh file (/mnt/nand_data/turbo_br…).","zh":"/mnt/nand_ota、/mnt/nand_data/ota、/etc、/proc 或 /tmp 之下的文件，或备份刷新的文件（/mnt/nand_data/turbo_br…）。"}
+{"key":"shell.path.cat","en":"A file below /mnt/nand_ota, /mnt/nand_data/ota, /etc or /tmp, /proc/meminfo or /proc/<pid>/status (nothing else under /proc), or a backup refresh file (/mnt/nand_data/turbo_br…).","zh":"/mnt/nand_ota、/mnt/nand_data/ota、/etc 或 /tmp 之下的文件，/proc/meminfo 或 /proc/<pid>/status（/proc 下仅此两项），或备份刷新的文件（/mnt/nand_data/turbo_br…）。"}
 {"key":"shell.path.message","en":"A path below /mnt/nand_data, /mnt/nand_ota, /data, /etc, /proc or /tmp.","zh":"/mnt/nand_data、/mnt/nand_ota、/data、/etc、/proc 或 /tmp 之下的路径。"}
 {"key":"shell.problem.asking","en":"Checking the glasses' firmware…","zh":"正在检查眼镜固件…"}
 {"key":"shell.problem.away","en":"Not connected","zh":"未连接"}

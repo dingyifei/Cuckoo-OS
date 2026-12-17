@@ -1854,7 +1854,7 @@ static const TIOStringRow Rows[]={
     {"shell.output","Output","输出"},
     {"shell.output.empty","No output.","没有输出。"},
     {"shell.output.footer","Kept only while this page is open. Save keeps one file on this phone; nothing is shared from here.","仅在本页打开时保留。“保存”会在这台手机上保留一个文件；此处不会分享任何内容。"},
-    {"shell.path.cat","A file below /mnt/nand_ota, /mnt/nand_data/ota, /etc, /proc or /tmp, or a backup refresh file (/mnt/nand_data/turbo_br…).","/mnt/nand_ota、/mnt/nand_data/ota、/etc、/proc 或 /tmp 之下的文件，或备份刷新的文件（/mnt/nand_data/turbo_br…）。"},
+    {"shell.path.cat","A file below /mnt/nand_ota, /mnt/nand_data/ota, /etc or /tmp, /proc/meminfo or /proc/<pid>/status (nothing else under /proc), or a backup refresh file (/mnt/nand_data/turbo_br…).","/mnt/nand_ota、/mnt/nand_data/ota、/etc 或 /tmp 之下的文件，/proc/meminfo 或 /proc/<pid>/status（/proc 下仅此两项），或备份刷新的文件（/mnt/nand_data/turbo_br…）。"},
     {"shell.path.message","A path below /mnt/nand_data, /mnt/nand_ota, /data, /etc, /proc or /tmp.","/mnt/nand_data、/mnt/nand_ota、/data、/etc、/proc 或 /tmp 之下的路径。"},
     {"shell.problem.asking","Checking the glasses' firmware…","正在检查眼镜固件…"},
     {"shell.problem.away","Not connected","未连接"},
