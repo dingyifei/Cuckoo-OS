@@ -19,27 +19,28 @@ struct BRTable;
  * when absent) and replace must commit the directory change before reporting success.
  * digest reads the whole named file and returns SHA-256 or fails, never a prefix. */
 typedef struct {
- int (*size)(unsigned);
- int (*get)(unsigned,uint32_t,void *,unsigned);
- int (*put)(unsigned,uint32_t,const void *,unsigned);
- bool (*sync)(unsigned);
- bool (*erase)(unsigned);
- bool (*replace)(unsigned,unsigned);
- bool (*digest)(unsigned,uint8_t [32]);
+ int (*size)(void *,unsigned);
+ int (*get)(void *,unsigned,uint32_t,void *,unsigned);
+ int (*put)(void *,unsigned,uint32_t,const void *,unsigned);
+ bool (*sync)(void *,unsigned);
+ bool (*erase)(void *,unsigned);
+ bool (*replace)(void *,unsigned,unsigned);
+ bool (*digest)(void *,unsigned,uint8_t [32]);
  /* Require exactly the canonical seven rows, destinations and content MD5s.
   * Callback must compare against the actual source; never trust OTA runtime info. */
- bool (*manifest_matches)(void);
+ bool (*manifest_matches)(void *);
  /* Read the stock record now, not a cached version-match flag. */
- bool (*idle)(void);
- bool (*advertising)(void);
+ bool (*idle)(void *);
+ bool (*advertising)(void *);
  /* Volatile, consumed once, set only by this boot's stock PEND -> idle confirm. */
- bool (*take_confirm)(void);
- bool (*sha256)(const void *,unsigned,uint8_t [32]);
+ bool (*take_confirm)(void *);
+ bool (*sha256)(void *,const void *,unsigned,uint8_t [32]);
  /* Local, never obtained from a repair session. The adapter hashes exactly
   * the running AP length with only the first word converted to erased bytes.
   * MD5 is used for the installer's JSON, not to authorize a payload. */
  const struct BRTable *table;
- bool (*live_hashes)(unsigned,uint8_t [32],uint8_t [16]);
+ bool (*live_hashes)(void *,unsigned,uint8_t [32],uint8_t [16]);
+ void *ctx; /* owned by this worker for its entire lifetime */
 } BRIO;
 /* Supplied by an authenticated dispatcher on EVERY call. Not credentials,
  * not values to be taken on trust from a command payload. */
