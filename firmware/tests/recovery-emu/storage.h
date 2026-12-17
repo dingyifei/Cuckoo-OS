@@ -1,0 +1,50 @@
+#ifndef RECOVERY_DRAFT_STORAGE_H
+#define RECOVERY_DRAFT_STORAGE_H
+#include "../../src/recovery-v1/backup_manifest.h"
+
+/* Draft only: there are no VFS symbol bindings in this directory. Normalize
+ * -1 + errno to negative errno immediately at the platform boundary. */
+enum { RS_DATA, RS_OTA, RS_STAGE=BR_FILES, RS_FILES=RS_STAGE+BR_MANIFEST,
+       RS_LITTLEFS=0x0a732923, RS_IO=5, RS_FULL=28 };
+typedef struct {
+    int (*mount)(void *,unsigned,unsigned *type);
+    int (*size)(void *,const char *); /* regular files only; no links/directories */
+    int (*read_at)(void *,const char *,unsigned,void *,unsigned); /* checked close */
+    int (*create)(void *,const char *,unsigned,unsigned);
+    int (*write)(void *,int,const void *,unsigned);
+    int (*sync)(void *,int);
+    int (*close)(void *,int);
+    int (*sync_existing)(void *,const char *); /* no truncate, fsync + checked close */
+    int (*unlink)(void *,const char *);
+    int (*rename)(void *,const char *,const char *);
+    int (*prepare_retained_dir)(void *); /* ensure private directory, no pruning */
+} RSVfs;
+typedef struct {
+    const RSVfs *ops;
+    void *ctx;
+    unsigned first_error, file, written;
+    int fd;
+    bool attempted,reserved,fresh,invalid_attempt_tmp,transfer;
+    /* Checked metadata consists of one small copied header plus, for the
+     * two records, a slice of the worker's stable manifest buffer. */
+    uint8_t header[sizeof(BRPackage)+2*sizeof(uint32_t)];
+    const uint8_t *suffix;
+    unsigned header_bytes,watch;
+    bool watching,renamed;
+    bool (*checkpoint)(void *,unsigned);
+    void *checkpoint_ctx;
+} RSStore;
+void rs_init(RSStore *,const RSVfs *,void *); /* once per boot, never per attempt */
+const char *rs_path(unsigned);
+int rs_size(RSStore *,unsigned);
+int rs_get(RSStore *,unsigned,unsigned,void *,unsigned);
+int rs_put(RSStore *,unsigned,unsigned,const void *,unsigned);
+bool rs_sync(RSStore *,unsigned);
+bool rs_erase(RSStore *,unsigned);
+bool rs_replace(RSStore *,unsigned,unsigned);
+bool rs_finish_io(RSStore *);
+bool rs_reserve(RSStore *,bool fresh_confirm);
+bool rs_retain(RSStore *);
+bool rs_retire(RSStore *);
+bool rs_mounted(RSStore *);
+#endif

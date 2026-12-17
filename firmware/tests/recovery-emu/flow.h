@@ -1,0 +1,41 @@
+#ifndef RECOVERY_DRAFT_FLOW_H
+#define RECOVERY_DRAFT_FLOW_H
+#include "storage.h"
+
+/* Only the serialized service dispatcher calls these functions. A platform
+ * binding must supply a validated record state, not map a read error to idle. */
+enum RFRecord { RF_UNKNOWN,RF_IDLE,RF_PEND,RF_ADOP };
+enum RFGuard {
+    RF_MODE, RF_ACTIVE, RF_TRANSFER_A, RF_TRANSFER_B, RF_REBOOT, RF_ROLLBACK,
+    RF_PREPARING, RF_RECOVERING, RF_BLOCKED, RF_LOCAL_FLOW, RF_LOCAL_PAGE,
+    RF_ZIP_WORKER, RF_BUSY_COUNT
+};
+typedef struct {
+    enum RFRecord record;
+    bool advertised; /* at least one successful start this boot, not current link state */
+    uint8_t busy[RF_BUSY_COUNT];
+    uint32_t pending_reply;
+} RFView;
+typedef struct {
+    RFView (*sample)(void *);
+    void (*stock_cleanup)(void *);
+    bool (*launch_reserved)(void *);
+} RFOps;
+typedef struct {
+    const RFOps *ops;
+    void *ctx;
+    RSStore *store;
+    bool observed, fresh, init_seen, confirm_seen;
+    bool waiting, consumed, blocked;
+} RFState;
+/* Call new_boot once on a genuinely new boot, not on service re-registration. */
+void rf_new_boot(RFState *,const RFOps *,void *,RSStore *);
+bool rf_available(RFView);
+int rf_observe_confirm(RFState *,enum RFRecord previous,int stock_result);
+void rf_confirm_site(RFState *,bool eligible);
+/* The cleanup site always passes through. A boot that skips the site calls
+ * rf_after_idle_init directly, without synthesizing a cleanup. */
+void rf_idle_site(RFState *);
+void rf_after_idle_init(RFState *);
+void rf_poll(RFState *);
+#endif

@@ -1,0 +1,187 @@
+/* Unlinked Q3 draft. Only the dispatcher launches and admits; workers do
+ * not post a message, touch the UI or rely on a reset notification. */
+#include "worker.h"
+#include <string.h>
+
+enum RWResult rw_result(const RWTask *w){
+    return __atomic_load_n(&w->phase,__ATOMIC_ACQUIRE);
+}
+static void finish(RWTask *w,enum RWResult result){
+    __atomic_store_n(&w->phase,result,__ATOMIC_RELEASE);
+}
+void rw_cancel(RWTask *w){__atomic_store_n(&w->cancel,1,__ATOMIC_RELEASE);}
+static bool permitted(RWTask *w){
+    if(w->failure)return false;
+    if(__atomic_load_n(&w->cancel,__ATOMIC_ACQUIRE))w->failure=RW_CANCELLED;
+    else if((uint32_t)(w->ops->ms(w->ctx)-w->start)>=RW_LIMIT_MS)w->failure=RW_EXPIRED;
+    else if(w->store->first_error||w->ops->should_stop(w->ctx))w->failure=RW_FAILED;
+    return !w->failure;
+}
+static bool checkpoint(void *ctx,unsigned bytes){
+    RWTask *w=ctx;
+    if(!permitted(w))return false;
+    bool yield=w->slice+bytes>RW_SLICE;
+    if(yield){
+        w->ops->sleep_ms(w->ctx,1);
+        w->slice=0;
+        if(!permitted(w))return false;
+    }
+    uint32_t now=w->ops->ms(w->ctx);
+    if(!w->held||yield||(uint32_t)(now-w->last_vote)>=RW_WAKE_MS/2){
+        if(!w->ops->vote(w->ctx,RW_WAKE_ID,RW_WAKE_LEVEL,RW_WAKE_MS)){
+            w->failure=RW_FAILED;
+            return false;
+        }
+        w->held=true;w->last_vote=now;
+    }
+    w->slice+=bytes;
+    return true;
+}
+static bool ready(void *ctx){return permitted(ctx);}
+static bool no_confirm(void *ctx){(void)ctx;return false;} /* consumed by the dispatcher's reservation */
+static int size_of(void *ctx,unsigned i){
+    RWTask *w=ctx;
+    if(i==BR_LIVE)return permitted(w)?(int)w->io.table->ap_bytes:-1;
+    return rs_size(w->store,i);
+}
+static int read_at(void *ctx,unsigned i,uint32_t off,void *dst,unsigned n){
+    RWTask *w=ctx;
+    if(i!=BR_LIVE)return rs_get(w->store,i,off,dst,n);
+    unsigned end=w->io.table->ap_bytes;
+    if(n>BR_CHUNK||off>end||n>end-off||!checkpoint(w,n))return -1;
+    return w->ops->live_read(w->ctx,off,dst,n)?(int)n:-1;
+}
+static int put(void *ctx,unsigned i,uint32_t off,const void *p,unsigned n){
+    RWTask *w=ctx;
+    /* p722(80) br_refresh only writes a counter through this worker after
+     * publish() and the final ready check succeed. Never clear a reservation
+     * before retiring verified payloads. Use a named before-clear callback
+     * when this draft is integrated with the core. */
+    if(i==BR_ATTEMPTS_TMP){
+        const uint8_t *pair=p;
+        if(off||n!=2||pair[0]!=0||pair[1]!=255||w->core.copies!=3||
+           !permitted(w)||!rs_retire(w->store))return -1;
+    }
+    return rs_put(w->store,i,off,p,n);
+}
+static bool sync_file(void *ctx,unsigned i){return rs_sync(((RWTask *)ctx)->store,i);}
+static bool erase(void *ctx,unsigned i){
+    RWTask *w=ctx;
+    /* Even an unsuccessful namespace operation can be indeterminate. */
+    if(i==BR_DEST+BR_MANIFEST)w->previous_intact=false;
+    return rs_erase(w->store,i);
+}
+static bool replace(void *ctx,unsigned a,unsigned b){return rs_replace(((RWTask *)ctx)->store,a,b);}
+static bool hash(void *ctx,unsigned i,const uint8_t *memory,unsigned bytes,uint8_t sha[32],uint8_t *md5){
+    RWTask *w=ctx;
+    if(!permitted(w)||!w->ops->hash_init(w->ctx,md5!=NULL))return false;
+    for(unsigned at=0;at<bytes;){
+        unsigned n=bytes-at<BR_CHUNK?bytes-at:BR_CHUNK;
+        const uint8_t *block=w->block;
+        if(memory){
+            if(!checkpoint(w,n))return false;
+            block=memory+at;
+        }else{
+            if(read_at(ctx,i,at,w->block,n)!=(int)n)return false;
+            if(i==BR_LIVE&&!at){
+                uint32_t word;
+                if(n<sizeof word)return false;
+                memcpy(&word,w->block,sizeof word);
+                if(word!=0xbe57ec1cu)return false;
+                memset(w->block,255,sizeof word); /* normalize only the scratch copy */
+            }
+        }
+        if(!w->ops->hash_update(w->ctx,block,n))return false;
+        at+=n;
+    }
+    return permitted(w)&&w->ops->hash_final(w->ctx,sha,md5);
+}
+static bool file_hash(void *ctx,unsigned i,uint8_t sha[32]){
+    int n=size_of(ctx,i);
+    if(n>0&&hash(ctx,i,NULL,(unsigned)n,sha,NULL))return true;
+    /* The core's false "matches" also represents a legitimate mismatch.
+     * Failed hashing must poison this attempt, not select another source. */
+    RWTask *w=ctx;
+    if(!w->failure)w->failure=RW_FAILED;
+    return false;
+}
+static bool memory_hash(void *ctx,const void *p,unsigned n,uint8_t sha[32]){
+    return p&&hash(ctx,0,p,n,sha,NULL);
+}
+static bool live_hash(void *ctx,unsigned n,uint8_t sha[32],uint8_t md5[16]){
+    return n==((RWTask *)ctx)->io.table->ap_bytes&&hash(ctx,BR_LIVE,NULL,n,sha,md5);
+}
+void rw_init(RWTask *w,RSStore *s,const RWOps *ops,void *ctx,const BRTable *table,const uint8_t build[32]){
+    memset(w,0,sizeof *w);w->ops=ops;w->ctx=ctx;w->store=s;
+    w->io=(BRIO){.ctx=w,.size=size_of,.get=read_at,.put=put,.sync=sync_file,.erase=erase,
+        .replace=replace,.digest=file_hash,.idle=ready,.advertising=ready,
+        .take_confirm=no_confirm,.sha256=memory_hash,.table=table,.live_hashes=live_hash};
+    br_init(&w->core,&w->io,build);
+}
+static bool intact_previous(RWTask *w){
+    const BRPackage *p=w->ops->previous?w->ops->previous(w->ctx):NULL;
+    if(!p||!memcmp(p->build,w->core.build,sizeof p->build))return false;
+    for(unsigned i=0;i<BR_COUNT;i++){
+        uint8_t digest[32];
+        int n=size_of(w,BR_DEST+i);
+        if(n<=0||(unsigned)n!=p->member[i].bytes||!file_hash(w,BR_DEST+i,digest)||
+           memcmp(digest,p->member[i].sha,sizeof digest))return false;
+    }
+    return true;
+}
+static void run(void *ctx){
+    RWTask *w=ctx;
+    if(__atomic_exchange_n(&w->entered,1,__ATOMIC_ACQ_REL))return;
+    w->store->checkpoint=checkpoint;w->store->checkpoint_ctx=w;
+    bool ok=checkpoint(w,0);
+    if(ok)w->previous_intact=intact_previous(w);
+    if(ok)ok=permitted(w)&&br_refresh(&w->core,true,NULL);
+    if(!rs_finish_io(w->store))ok=false;
+    if(ok&&!rs_mounted(w->store))ok=false;
+    if(w->held&&!w->ops->release(w->ctx,RW_WAKE_ID))ok=false;
+    w->held=false;
+    w->store->checkpoint=NULL;
+    w->store->checkpoint_ctx=NULL;
+    if(!permitted(w))ok=false;
+    if(w->store->first_error)w->previous_intact=false;
+    /* Last access: the dispatcher can observe this even with no queue space. */
+    finish(w,ok?RW_VERIFIED:(w->failure?w->failure:RW_FAILED));
+}
+bool rw_launch(RWTask *w){
+    if(rw_result(w)!=RW_WAIT||!w->ops->on_app(w->ctx)||!w->ops->app_ready(w->ctx)||
+       w->store->transfer||!w->store->reserved||
+       !w->io.table||w->store->first_error)return false;
+    unsigned expected=RW_WAIT;
+    if(!__atomic_compare_exchange_n(&w->phase,&expected,RW_RUNNING,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))
+        return false;
+    w->store->reserved=false;
+    w->core.reserved=true; /* transfer the durable attempt; do not increment twice */
+    w->start=w->ops->ms(w->ctx);
+    if(!w->ops->spawn(w->ctx,RW_STACK,RW_PRIORITY,run,w)){
+        finish(w,RW_FAILED);return false;
+    }
+    return true;
+}
+enum RWReport rw_report(RWTask *w){
+    enum RWResult phase=rw_result(w);
+    if(phase==RW_RUNNING){
+        if((uint32_t)(w->ops->ms(w->ctx)-w->start)<RW_LIMIT_MS)return RW_WRITING;
+        rw_cancel(w); /* not a release: an outstanding call can still write */
+        return RW_STALLED;
+    }
+    if(phase==RW_VERIFIED)return RW_CURRENT;
+    return phase!=RW_WAIT&&w->previous_intact?RW_OLDER:RW_INCOMPLETE;
+}
+bool rw_admit(RWTask *w){
+    /* A busy interlock only. Never synthesize BR_VERIFIED or supply a path.
+     * No worker may start under a transfer, or vice versa. */
+    if(!w->ops->on_app(w->ctx)||!w->ops->ordinary_ready||!w->ops->ordinary_ready(w->ctx)||w->store->transfer||
+       rw_result(w)==RW_RUNNING)return false;
+    w->store->transfer=true;
+    return true;
+}
+bool rw_end_update(RWTask *w){
+    if(!w->ops->on_app(w->ctx)||!w->store->transfer)return false;
+    w->store->transfer=false;
+    return true;
+}

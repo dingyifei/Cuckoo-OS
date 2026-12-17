@@ -1,0 +1,61 @@
+#include "flow.h"
+
+/* Host event boundary only. No target bindings. */
+void rf_new_boot(RFState *s,const RFOps *ops,void *ctx,RSStore *store){
+    *s=(RFState){.ops=ops,.ctx=ctx,.store=store};
+}
+bool rf_available(RFView view){
+    if(view.record!=RF_IDLE||!view.advertised||view.pending_reply)return false;
+    for(unsigned i=0;i<RF_BUSY_COUNT;i++)if(view.busy[i])return false;
+    return true;
+}
+int rf_observe_confirm(RFState *s,enum RFRecord previous,int stock_result){
+    /* First successful PEND transition, even if a later cache-marker retry
+     * re-enters confirm with idle. No I/O, no validation decision here. */
+    if(previous==RF_PEND&&stock_result&&!s->observed){
+        s->observed=true;
+        s->fresh=true;
+    }
+    return stock_result;
+}
+static void attempt(RFState *s,bool confirm,bool eligible){
+    if(s->consumed||s->blocked){
+        if(confirm)s->ops->stock_cleanup(s->ctx);
+        return;
+    }
+    s->consumed=true;
+    s->waiting=false;
+    bool fresh=s->fresh;s->fresh=false;
+    bool ok=rf_available(s->ops->sample(s->ctx))&&rs_reserve(s->store,fresh);
+    if(ok&&confirm&&fresh&&eligible)ok=rs_retain(s->store);
+    /* Even an indeterminate failure stops only OUR writes. */
+    if(confirm)s->ops->stock_cleanup(s->ctx);
+    if(!ok||!rf_available(s->ops->sample(s->ctx))||!s->ops->launch_reserved(s->ctx)){
+        s->store->reserved=false; /* a failed handoff cannot authorize another launch */
+        s->blocked=true;
+    }
+}
+void rf_confirm_site(RFState *s,bool eligible){
+    /* Site A: stock is about to clean up. Never call at marker retry (B). */
+    if(s->confirm_seen)return;
+    s->confirm_seen=true;
+    attempt(s,true,eligible);
+}
+void rf_poll(RFState *s){
+    if(!s->waiting||s->blocked||s->consumed)return;
+    if(!s->ops->sample(s->ctx).advertised)return;
+    attempt(s,false,false);
+}
+void rf_idle_site(RFState *s){
+    /* Stock first, with no readiness test or retention. */
+    s->ops->stock_cleanup(s->ctx);
+    rf_after_idle_init(s);
+}
+void rf_after_idle_init(RFState *s){
+    if(s->init_seen||s->confirm_seen||s->observed)return;
+    if(s->ops->sample(s->ctx).record!=RF_IDLE)return;
+    s->init_seen=true;
+    s->waiting=true;
+    /* Only verification waits for readiness, never stock cleanup. */
+    rf_poll(s);
+}

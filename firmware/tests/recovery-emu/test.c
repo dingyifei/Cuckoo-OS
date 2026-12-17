@@ -1,0 +1,749 @@
+/* Host-only fixtures. Storage operations have errno-style negative results.
+ * Tests exercise the draft through the same callback boundary as the target. */
+#include "storage.h"
+#include <assert.h>
+#include <stdio.h>
+#include <setjmp.h>
+#include <string.h>
+
+enum { CAPACITY=10000 };
+typedef struct { int n; unsigned char data[CAPACITY]; } File;
+static File files[RS_FILES];
+static RSStore disk;
+static void (*at_unlink)(void);
+static void (*at_write)(void);
+static struct {
+    int fail_retire,fail_stage,fail_sync,fail_close,fail_write,fail_unlink,fail_rename,short_write,corrupt;
+    unsigned fs_type[2],last_read,changes,syncs,closes,moves,opens,flags;
+    bool whole,tear_record,change_clear,lose_ota;
+    bool fail_tmp_read,fail_counter_read,substitute_counter;
+} x;
+static int id(const char *path){
+    for(int i=0;i<RS_FILES;i++){
+        const char *p=rs_path(i);
+        if(p&&!strcmp(p,path))return i;
+    }
+    assert(!"unknown storage path");return -1;
+}
+static int mount_info(void *ctx,unsigned volume,unsigned *type){
+    (void)ctx;assert(volume<2);
+    if(at_unlink&&x.whole&&volume==RS_OTA&&x.last_read==BR_RECORD+1&&files[BR_RECORD+1].n>0&&
+       files[BR_PUBLISHED].n<0)at_unlink();
+    *type=x.fs_type[volume];return 0;
+}
+static int size_of(void *ctx,const char *p){
+    (void)ctx;int n=files[id(p)].n;return n<0?-2:n;
+}
+static int read_at(void *ctx,const char *p,unsigned off,void *dst,unsigned n){
+    (void)ctx;x.last_read=(unsigned)id(p);File *f=files+x.last_read;
+    if(f->n<0||off+n>(unsigned)f->n)return -5;
+    if(x.fail_tmp_read&&x.last_read==BR_ATTEMPTS_TMP)return -5;
+    if(x.fail_counter_read&&x.last_read==BR_ATTEMPTS)return -5;
+    x.whole=off+n==(unsigned)f->n;
+    memcpy(dst,f->data+off,n);
+    if(x.lose_ota&&x.last_read==BR_PUBLISHED)x.fs_type[RS_OTA]=0;
+    return (int)n;
+}
+static int create(void *ctx,const char *p,unsigned flags,unsigned mode){
+    (void)ctx;int i=id(p);assert(mode==0644);assert(flags==14);
+    x.opens++;x.flags=flags;
+    if(files[i].n>=0)return -17;
+    files[i].n=0;x.changes++;return i;
+}
+static int write_fd(void *ctx,int fd,const void *src,unsigned n){
+    (void)ctx;assert(n<=BR_CHUNK);
+    if(at_write&&fd>=BR_DEST&&fd<BR_DEST+BR_MANIFEST)at_write();
+    if(x.fail_write)return -x.fail_write;
+    File *f=files+fd;if(x.short_write)n--;
+    assert(f->n>=0&&(unsigned)f->n+n<=CAPACITY);
+    memcpy(f->data+f->n,src,n);f->n+=(int)n;x.changes++;return (int)n;
+}
+static int sync_fd(void *ctx,int fd){
+    (void)ctx;x.syncs++;
+    if(x.tear_record&&fd==BR_RECORD_TMP){files[fd].data[0]^=1;x.tear_record=false;}
+    if(x.change_clear&&fd==BR_ATTEMPTS_TMP&&files[fd].data[0]==0){
+        files[fd].data[0]=3;files[fd].data[1]=252;
+    }
+    if(x.corrupt&&files[fd].n>0)files[fd].data[0]^=1;
+    return -x.fail_sync;
+}
+static int close_fd(void *ctx,int fd){
+    (void)ctx;(void)fd;x.closes++;return -x.fail_close;
+}
+static int sync_existing(void *ctx,const char *p){return sync_fd(ctx,id(p));}
+static int remove_file(void *ctx,const char *p){
+    (void)ctx;int i=id(p);if(x.fail_unlink)return -x.fail_unlink;
+    if(i<BR_MANIFEST&&files[RS_STAGE+i].n>0){
+        /* Fresh replacement is private, not retirement after publication. */
+        assert(files[BR_DEST+BR_MANIFEST].n==2&&disk.reserved);
+    }else if(i<BR_MANIFEST){
+        assert(files[BR_PUBLISHED].n>0&&files[BR_RECORD].n>0&&files[BR_RECORD+1].n>0);
+        assert(files[BR_DEST+BR_MANIFEST].n>2&&files[BR_ATTEMPTS].data[0]>0);
+        if(x.fail_retire)return -x.fail_retire;
+    }
+    if(files[i].n<0)return -2;
+    files[i].n=-1;x.changes++;return 0;
+}
+static int move(void *ctx,const char *from,const char *to){
+    (void)ctx;int a=id(from),b=id(to);
+    assert(files[a].n>0&&files[b].n<0); /* VFS must never pre-unlink */
+    if(x.fail_stage&&a==RS_STAGE+2)return -x.fail_stage;
+    if(x.fail_rename)return -x.fail_rename;
+    files[b]=files[a];files[a].n=-1;x.moves++;x.changes++;
+    if(x.substitute_counter&&b==BR_ATTEMPTS){
+        files[b].data[0]=0;files[b].data[1]=255;
+    }
+    return 0;
+}
+static int prepare(void *ctx){(void)ctx;return 0;}
+static const RSVfs api={mount_info,size_of,read_at,create,write_fd,sync_fd,close_fd,
+                        sync_existing,remove_file,move,prepare};
+static void reset(void){
+    memset(&x,0,sizeof x);at_write=NULL;
+    for(int i=0;i<RS_FILES;i++)files[i].n=-1;
+    x.fs_type[0]=x.fs_type[1]=RS_LITTLEFS;
+    rs_init(&disk,&api,NULL);
+}
+static void pair(unsigned i,unsigned n){
+    files[i].n=2;files[i].data[0]=(uint8_t)n;files[i].data[1]=(uint8_t)~n;
+}
+static void storage_tests(void){
+    reset();x.fs_type[RS_DATA]=0x9fa0;
+    assert(!rs_reserve(&disk,true)&&!x.changes);
+    reset();x.fs_type[RS_DATA]=0;
+    assert(!rs_reserve(&disk,true)&&!x.changes);
+    reset();assert(!rs_reserve(&disk,false)&&!x.changes);
+    /* A synced temporary left between unlink and rename is a spent count,
+     * not permission to provision. Finish its move even when already capped. */
+    for(unsigned fresh=0;fresh<=1;fresh++){
+        for(unsigned count=0;count<=3;count++){
+            reset();pair(BR_ATTEMPTS_TMP,count);
+            assert(rs_reserve(&disk,fresh)==(count<3||fresh));
+            assert(files[BR_ATTEMPTS_TMP].n<0&&files[BR_ATTEMPTS].n==2);
+            assert(files[BR_ATTEMPTS].data[0]==(count==3?3:count+1));
+            assert((files[BR_ATTEMPTS].data[0]^files[BR_ATTEMPTS].data[1])==255);
+            assert(x.moves==(count==3?1u:2u)&&!disk.first_error);
+        }
+        for(unsigned bad=0;bad<5;bad++){
+            reset();pair(BR_ATTEMPTS_TMP,2);
+            if(bad<3)files[BR_ATTEMPTS_TMP].n=(int[]){0,1,3}[bad];
+            if(bad==3)files[BR_ATTEMPTS_TMP].data[1]^=1;
+            if(bad==4)pair(BR_ATTEMPTS_TMP,4);
+            assert(rs_reserve(&disk,fresh)==(bool)fresh);
+            if(fresh)assert(files[BR_ATTEMPTS_TMP].n<0&&files[BR_ATTEMPTS].data[0]==1);
+            else assert(!x.changes&&files[BR_ATTEMPTS_TMP].n>=0&&files[BR_ATTEMPTS].n<0);
+        }
+    }
+    reset();pair(BR_ATTEMPTS_TMP,2);x.fail_tmp_read=true;
+    assert(!rs_reserve(&disk,true)&&disk.first_error==5&&!x.changes);
+    reset();pair(BR_ATTEMPTS_TMP,2);x.fail_rename=74;
+    assert(!rs_reserve(&disk,true)&&disk.first_error==74&&!x.changes);
+    reset();pair(BR_ATTEMPTS_TMP,4);x.fail_unlink=74;
+    assert(!rs_reserve(&disk,true)&&disk.first_error==74&&!x.changes);
+    reset();pair(BR_ATTEMPTS_TMP,2);x.substitute_counter=true;
+    assert(!rs_reserve(&disk,true)&&disk.first_error&&x.moves==1&&!x.opens);
+    reset();assert(rs_reserve(&disk,true));
+    assert(files[BR_ATTEMPTS].data[0]==1&&x.syncs==1&&x.closes==1);
+    for(unsigned n=2;n<=3;n++){
+        rs_init(&disk,&api,NULL);
+        assert(rs_reserve(&disk,false)&&files[BR_ATTEMPTS].data[0]==n);
+    }
+    rs_init(&disk,&api,NULL);assert(!rs_reserve(&disk,false));
+    for(unsigned kind=0;kind<4;kind++){
+        reset();pair(BR_ATTEMPTS,3);
+        if(kind==1)files[BR_ATTEMPTS].data[1]^=1;
+        if(kind==2)files[BR_ATTEMPTS].n=1;
+        if(kind==3)pair(BR_ATTEMPTS,4);
+        File before=files[BR_ATTEMPTS];
+        assert(rs_reserve(&disk,true)&&disk.reserved&&!x.changes);
+        assert(!rs_reserve(&disk,true));
+        rs_init(&disk,&api,NULL);
+        assert(!rs_reserve(&disk,false)&&!disk.reserved&&!x.changes);
+        assert(!memcmp(&before,&files[BR_ATTEMPTS],sizeof before));
+    }
+    reset();pair(BR_ATTEMPTS,3);x.fail_counter_read=true;
+    assert(!rs_reserve(&disk,true)&&disk.first_error&&!disk.reserved&&!x.changes);
+    reset();pair(BR_ATTEMPTS,1);pair(BR_ATTEMPTS_TMP,1);
+    assert(rs_reserve(&disk,false)&&files[BR_ATTEMPTS].data[0]==2&&x.flags==14);
+    reset();pair(BR_ATTEMPTS,2);x.fail_rename=74;
+    assert(!rs_reserve(&disk,false)&&files[BR_ATTEMPTS].n<0&&files[BR_ATTEMPTS_TMP].n==2);
+    x.fail_rename=0;rs_init(&disk,&api,NULL);assert(!rs_reserve(&disk,false));
+    assert(files[BR_ATTEMPTS].data[0]==3&&files[BR_ATTEMPTS_TMP].n<0);
+    for(unsigned fail=0;fail<6;fail++){
+        reset();pair(BR_ATTEMPTS,1);
+        if(fail==0){x.fail_write=74;x.fail_close=1;}
+        if(fail==1)x.fail_sync=74;
+        if(fail==2)x.fail_close=1;
+        if(fail==3)x.short_write=1;
+        if(fail==4)x.corrupt=1;
+        if(fail==5)x.fail_unlink=74;
+        assert(!rs_reserve(&disk,false)&&disk.first_error);
+        if(fail==0)assert(disk.first_error==74);
+        if(fail<5)assert(x.closes==1);
+        unsigned mutations=x.changes;
+        assert(!rs_erase(&disk,BR_ATTEMPTS)&&x.changes==mutations);
+        assert(files[BR_ATTEMPTS].data[0]==1);
+    }
+    reset();pair(BR_DEST+BR_MANIFEST,1);pair(BR_TEMP,2);
+    assert(!rs_replace(&disk,BR_TEMP,BR_DEST+BR_MANIFEST));
+    assert(files[BR_DEST+BR_MANIFEST].data[0]==1&&!x.changes);
+    reset();pair(BR_TEMP,2);
+    assert(!rs_replace(&disk,BR_TEMP,BR_ATTEMPTS)&&!x.changes);
+    reset();pair(BR_DEST+BR_MANIFEST,1);x.fail_unlink=74;
+    assert(!rs_erase(&disk,BR_DEST+BR_MANIFEST));x.fail_unlink=0;
+    assert(!rs_erase(&disk,BR_DEST)&&!x.changes);
+    for(unsigned split=0;split<=BR_MANIFEST;split++){
+        reset();pair(BR_DEST+BR_MANIFEST,1);
+        for(unsigned i=0;i<BR_MANIFEST;i++){
+            if(i<split)pair(i,99);
+            pair(RS_STAGE+i,i);
+        }
+        assert(rs_reserve(&disk,true)&&rs_retain(&disk)&&x.moves==8);
+        for(unsigned i=0;i<BR_MANIFEST;i++)
+            assert(files[i].data[0]==i&&files[RS_STAGE+i].n<0);
+    }
+    reset();pair(BR_AUDIO,1);pair(RS_STAGE+BR_AUDIO,2);
+    assert(rs_reserve(&disk,true));
+    assert(!rs_retain(&disk)&&files[BR_AUDIO].data[0]==1&&files[RS_STAGE+BR_AUDIO].n==2);
+    puts("PASS storage: mount type, interrupted counter (valid/invalid/fresh/capped/I/O), fresh writes, sticky faults, no overwrite and all eight stage splits");
+}
+#include "flow.h"
+static RFState boot;
+static RFView view;
+static unsigned cleanups,starts;
+static int startup_error;
+static void stock_cleanup(void *ctx){
+    (void)ctx;cleanups++;
+    for(int i=0;i<BR_MANIFEST;i++)files[RS_STAGE+i].n=-1;
+}
+static RFView sample(void *ctx){(void)ctx;return view;}
+static bool launch(void *ctx){
+    (void)ctx;assert(files[BR_ATTEMPTS].n==2);starts++;return !startup_error;
+}
+static const RFOps hooks={sample,stock_cleanup,launch};
+static void boot_fixture(bool initially_ready){
+    reset();cleanups=starts=startup_error=0;at_unlink=NULL;
+    view=(RFView){.record=RF_IDLE,.advertised=initially_ready};
+    rf_new_boot(&boot,&hooks,NULL,&disk);
+    pair(BR_ATTEMPTS,0);
+}
+static void stage(unsigned split){
+    for(unsigned i=0;i<BR_MANIFEST;i++)pair(i<split?i:RS_STAGE+i,i);
+}
+/* Stock decides whether cleanup runs. The draft only sees the aftermath. */
+static void idle_boot(bool cleanup){
+    if(cleanup)rf_idle_site(&boot);
+    else rf_after_idle_init(&boot);
+}
+static void confirm_boot(void){
+    assert(rf_observe_confirm(&boot,RF_PEND,1)==1);
+    rf_confirm_site(&boot,true);
+}
+static void flow_tests(void){
+    /* Idle cleanup always belongs to stock. Neither waiting for readiness
+     * nor rescuing a stage before cleanup is permitted, even if ready. */
+    for(unsigned early=0;early<=1;early++){
+        boot_fixture(early);stage(3);idle_boot(true);
+        assert(cleanups==1&&starts==early);
+        assert(files[RS_STAGE+3].n<0&&files[3].n<0&&x.moves==early);
+        view.advertised=true;rf_poll(&boot);
+        assert(cleanups==1&&starts==1&&x.moves==1);
+    }
+    /* On a no-cleanup boot, even leftover stage bytes belong to stock. */
+    for(unsigned early=0;early<=1;early++){
+        boot_fixture(early);stage(0);idle_boot(false);
+        assert(!cleanups&&starts==early);
+        view.advertised=true;rf_poll(&boot);rf_after_idle_init(&boot);rf_poll(&boot);
+        assert(starts==1&&!cleanups&&x.moves==1&&files[RS_STAGE].n==2&&files[0].n<0);
+    }
+    boot_fixture(false);idle_boot(true);
+    assert(cleanups==1&&!starts);view.advertised=true;rf_poll(&boot);
+    assert(starts==1&&cleanups==1);
+    /* A restart forgets pending verification; it cannot repeat stock cleanup. */
+    boot_fixture(false);stage(2);idle_boot(true);
+    rf_new_boot(&boot,&hooks,NULL,&disk);
+    view.advertised=true;rf_poll(&boot);assert(cleanups==1&&!starts);
+    idle_boot(false);assert(cleanups==1&&starts==1);
+    /* PEND and ADOP alone must not arm automatic work. */
+    boot_fixture(true);view.record=RF_PEND;files[BR_ATTEMPTS].n=-1;stage(0);
+    idle_boot(false);rf_poll(&boot);
+    assert(!starts&&!x.changes&&!cleanups);
+    assert(rf_observe_confirm(&boot,RF_PEND,0)==0);
+    assert(rf_observe_confirm(&boot,RF_PEND,7)==7);
+    view.record=RF_IDLE;
+    /* Cache marker fails: no confirm cleanup yet, then a failed and successful retry. */
+    rf_poll(&boot);assert(!x.changes&&!starts&&!cleanups);
+    assert(!rf_observe_confirm(&boot,RF_IDLE,0));
+    assert(rf_observe_confirm(&boot,RF_IDLE,1)==1);
+    /* Even repeated success observations (B) do not move files. Only
+     * reaching the actual confirm cleanup (A) can consume the latch. */
+    rf_poll(&boot);assert(!x.changes&&!starts&&!cleanups&&boot.fresh);
+    for(unsigned i=0;i<BR_MANIFEST;i++)assert(files[RS_STAGE+i].n==2&&files[i].n<0);
+    rf_confirm_site(&boot,true);rf_poll(&boot);
+    assert(cleanups==1&&starts==1&&files[BR_ATTEMPTS].data[0]==1&&!boot.fresh);
+    for(unsigned i=0;i<BR_MANIFEST;i++)assert(files[i].n==2&&files[i].data[0]==i);
+    boot_fixture(true);files[BR_ATTEMPTS].n=-1;pair(BR_ATTEMPTS_TMP,4);
+    idle_boot(false);
+    assert(boot.blocked&&disk.invalid_attempt_tmp&&!starts&&!x.changes&&!disk.reserved);
+    boot_fixture(true);files[BR_ATTEMPTS].n=-1;pair(BR_ATTEMPTS_TMP,4);
+    stage(0);confirm_boot();assert(starts==1&&cleanups==1&&files[BR_ATTEMPTS].data[0]==1);
+    boot_fixture(true);files[BR_ATTEMPTS].n=-1;
+    assert(rf_observe_confirm(&boot,RF_ADOP,1)==1);rf_confirm_site(&boot,true);
+    assert(!starts&&cleanups==1&&!x.changes);
+    for(unsigned i=0;i<RF_BUSY_COUNT;i++){
+        boot_fixture(true);view.busy[i]=1;idle_boot(true);
+        assert(!starts&&!x.changes&&cleanups==1);
+    }
+    const uint32_t pending[]={1,4,5,6,7,8,256,UINT32_MAX};
+    for(unsigned i=0;i<sizeof pending/sizeof *pending;i++){
+        boot_fixture(true);view.pending_reply=pending[i];idle_boot(false);
+        assert(!starts&&!x.changes&&!disk.reserved);
+    }
+    boot_fixture(true);stage(0);x.fail_stage=74;confirm_boot();
+    assert(!starts&&cleanups==1&&boot.blocked&&x.moves==3&&disk.first_error==74);
+    unsigned n=x.changes;rf_poll(&boot);assert(x.changes==n);
+    boot_fixture(true);startup_error=1;idle_boot(false);
+    rf_poll(&boot);assert(boot.blocked&&starts==1);
+    puts("PASS lifecycle: stock idle cleanup, early/late readiness, rollback, restart, confirmation retries, one launch");
+}
+
+#include "worker.h"
+#include <CommonCrypto/CommonDigest.h>
+#include <pthread.h>
+
+static RWTask task;
+static BRTable table;
+static File live;
+static struct {
+    unsigned now, sleeps, renews, releases, spawns, cancel_after, fail_renew;
+    int spawn_error, release_error;
+    bool fail_audio_hash,audio_hash_failed;
+    void (*entry)(void *);
+    void *arg;
+    pthread_t dispatcher;
+    bool can_run,stop_at_yield,deny_ordinary;
+    const BRPackage *previous;
+    CC_SHA256_CTX sha;
+    CC_MD5_CTX md5;
+    bool with_md5;
+} sim;
+static bool displaced;
+static unsigned ui_scans,miss_logs,busy_replies;
+static RWTask *head_task(void){return displaced?NULL:&task;}
+static RWTask *ui_task(void){ui_scans++;return &task;}
+static void missed(int tid){assert(tid==22);miss_logs++;}
+static void busy(void *message){assert(message==&view);busy_replies++;}
+#include "dispatch.h"
+static bool transfer_busy(int tid){
+    const REDispatch ops={ui_task,head_task,missed,busy};
+    return re_transfer_busy(&ops,tid,11,&view);
+}
+static uint32_t now_ms(void *ctx){(void)ctx;return sim.now;}
+static bool on_app(void *ctx){(void)ctx;return pthread_equal(pthread_self(),sim.dispatcher);}
+static bool app_ready(void *ctx){
+    (void)ctx;return rf_available(view);
+}
+static bool should_stop(void *ctx){(void)ctx;return !sim.can_run;}
+static bool ordinary_ready(void *ctx){
+    /* Represents unchanged stock and phone checks, independent of backup. */
+    (void)ctx;
+    return !sim.deny_ordinary&&
+           view.record==RF_IDLE&&!view.busy[RF_ACTIVE];
+}
+static const BRPackage *previous(void *ctx){(void)ctx;return sim.previous;}
+static void yield_ms(void *ctx,unsigned ms){
+    (void)ctx;assert(ms>=1);sim.sleeps++;sim.now+=ms;
+    if(sim.cancel_after==sim.sleeps)rw_cancel(&task);
+    if(sim.stop_at_yield)sim.can_run=false;
+}
+static bool renew(void *ctx,unsigned key,unsigned level,unsigned ms){
+    (void)ctx;assert(key==0x1776&&level==3&&ms>0);
+    sim.renews++;return sim.renews!=sim.fail_renew;
+}
+static bool release(void *ctx,unsigned key){
+    (void)ctx;assert(key==0x1776);sim.releases++;return !sim.release_error;
+}
+static bool spawn(void *ctx,unsigned stack,unsigned priority,void (*entry)(void *),void *arg){
+    (void)ctx;assert(stack==32768&&priority==80);
+    sim.spawns++;
+    if(sim.spawn_error)return false;
+    sim.entry=entry;sim.arg=arg;return true;
+}
+static bool live_read(void *ctx,unsigned off,void *p,unsigned n){
+    (void)ctx;assert(n<=BR_CHUNK);
+    if(off+n>(unsigned)live.n)return false;
+    memcpy(p,live.data+off,n);return true;
+}
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+static bool hash_init(void *ctx,bool md5){
+    (void)ctx;sim.with_md5=md5;
+    return CC_SHA256_Init(&sim.sha)&&(!md5||CC_MD5_Init(&sim.md5));
+}
+static bool hash_update(void *ctx,const void *p,unsigned n){
+    (void)ctx;assert(n<=BR_CHUNK);sim.now+=4;
+    if(sim.fail_audio_hash&&x.last_read==BR_DEST+BR_AUDIO){
+        sim.fail_audio_hash=false;sim.audio_hash_failed=true;return false;
+    }
+    return CC_SHA256_Update(&sim.sha,p,n)&&(!sim.with_md5||CC_MD5_Update(&sim.md5,p,n));
+}
+static bool hash_final(void *ctx,uint8_t sha[32],uint8_t *md5){
+    (void)ctx;assert(sim.with_md5==(md5!=NULL));
+    return CC_SHA256_Final(sha,&sim.sha)&&(!md5||CC_MD5_Final(md5,&sim.md5));
+}
+#pragma clang diagnostic pop
+static const RWOps ops={now_ms,app_ready,should_stop,yield_ms,renew,release,spawn,live_read,hash_init,hash_update,hash_final,on_app,ordinary_ready,previous};
+static bool submit(void *ctx){return rw_launch(ctx);}
+static const RFOps integration={sample,stock_cleanup,submit};
+static void ready_fixture(void){
+    boot_fixture(true);memset(&sim,0,sizeof sim);sim.can_run=true;
+    sim.dispatcher=pthread_self();sim.now=UINT32_MAX-60;
+    table=(BRTable){.ap_bytes=3100,.length=64,.md5_at=12};
+    memset(table.text,' ',table.length);memset(table.text+table.md5_at,'@',32);
+    for(unsigned i=0,k=0;i<BR_MANIFEST;i++){
+        File *f=files+RS_STAGE+i;
+        f->n=i==BR_AP?3100:3150;
+        memset(f->data,30+i,f->n);memset(f->data,255,4);
+        if(i!=BR_AP){
+            table.companion[k].bytes=f->n;
+            CC_SHA256(f->data,f->n,table.companion[k++].sha);
+        }else{
+            live=*f;uint32_t stamp=0xbe57ec1c;memcpy(live.data,&stamp,4);
+        }
+        pair(BR_DEST+i,1);
+    }
+    pair(BR_DEST+BR_MANIFEST,1);
+    rw_init(&task,&disk,&ops,NULL,&table,(uint8_t[32]){42});
+    rf_new_boot(&boot,&integration,&task,&disk);
+}
+static void launch_task(void){
+    confirm_boot();
+    assert(sim.spawns==1&&sim.entry&&cleanups==1);
+    assert(rw_result(&task)==RW_RUNNING&&!rw_admit(&task));
+    assert(!rw_launch(&task)&&sim.spawns==1);
+}
+static void run_task(void){sim.entry(sim.arg);}
+static void second_boot(void){
+    /* Stock already cleaned; idle and already advertising, no manifest in ota/. */
+    rs_init(&disk,&api,NULL);
+    sim.spawns=sim.sleeps=sim.renews=sim.releases=0;
+    rw_init(&task,&disk,&ops,NULL,&table,(uint8_t[32]){42});
+    rf_new_boot(&boot,&integration,&task,&disk);
+    idle_boot(false);
+    assert(sim.spawns==1);
+}
+static void ordinary_update(void){
+    /* Failure must release the refresh interlock, not authorize an update.
+     * No claim consumes backup state or returns a staged path. */
+    assert(rw_result(&task)!=RW_RUNNING&&disk.fd<0);
+    sim.deny_ordinary=true;assert(!rw_admit(&task));
+    sim.deny_ordinary=false;assert(rw_admit(&task)&&!rw_admit(&task));
+    assert(!rw_launch(&task));
+    assert(rw_end_update(&task)&&!rw_end_update(&task));
+}
+static void interrupted_handoffs(void){
+    /* At every confirm cut, the idle cleanup drops the unmoved suffix.
+     * The old backup is distinct, so only a full retained set can publish. */
+    File original[BR_COUNT];
+    for(unsigned split=0;split<=BR_MANIFEST;split++){
+        for(unsigned early=0;early<=1;early++){
+            ready_fixture();view.advertised=early;
+            memcpy(original,files+BR_DEST,sizeof original);
+            for(unsigned i=0;i<split;i++){
+                files[i]=files[RS_STAGE+i];files[RS_STAGE+i].n=-1;
+            }
+            idle_boot(true);
+            assert(cleanups==1&&sim.spawns==early&&x.moves==early);
+            for(unsigned i=0;i<BR_MANIFEST;i++){
+                assert(files[RS_STAGE+i].n<0);
+                assert((files[i].n>0)==(i<split));
+            }
+            if(!early)assert(!x.changes);
+            view.advertised=true;rf_poll(&boot);
+            assert(cleanups==1&&sim.spawns==1&&files[BR_ATTEMPTS].data[0]==1);
+            for(unsigned pass=1;pass<=2;pass++){
+                if(pass==2)second_boot();
+                run_task();
+                if(split<BR_MANIFEST){
+                    assert(rw_result(&task)==RW_FAILED&&br_state(&task.core)==BR_REQUIRED);
+                    assert(rw_report(&task)==RW_INCOMPLETE&&files[BR_ATTEMPTS].data[0]==pass);
+                    ordinary_update();
+                    assert(!memcmp(original,files+BR_DEST,sizeof original));
+                    for(unsigned i=0;i<split;i++)assert(files[i].n>0);
+                }else{
+                    assert(rw_result(&task)==RW_VERIFIED&&rw_admit(&task));
+                    for(unsigned i=0;i<BR_MANIFEST;i++){
+                        assert(files[i].n<0&&files[RS_STAGE+i].n<0);
+                        assert(files[BR_DEST+i].n==(i==BR_AP?3100:3150));
+                    }
+                }
+            }
+        }
+    }
+    ready_fixture();files[RS_STAGE+BR_BTH].data[22]^=1;
+    launch_task();run_task();
+    assert(rw_result(&task)==RW_FAILED);ordinary_update();
+    assert(files[BR_DEST+BR_MANIFEST].n==2&&files[BR_BTH].n>0);
+    puts("PASS integrated: 8 idle splits x early/late, second boots, lost suffix reports incomplete, foreign companion");
+}
+static void replacement_tests(void){
+    /* Missing last file must be seen before even the first stale unlink. */
+    ready_fixture();pair(BR_AUDIO,88);files[RS_STAGE+BR_VAD].n=-1;confirm_boot();
+    assert(!sim.spawns&&cleanups==1&&files[BR_AUDIO].data[0]==88);ordinary_update();
+    /* A failure between moves leaves an untrusted private mixture. */
+    ready_fixture();
+    for(unsigned i=0;i<BR_MANIFEST;i++)pair(i,88);
+    x.fail_stage=74;confirm_boot();
+    assert(!sim.spawns&&disk.first_error==74&&cleanups==1);ordinary_update();
+    assert(files[0].n==3150&&files[2].n<0&&files[3].data[0]==88);
+    x.fail_stage=0;second_boot();run_task();
+    assert(rw_result(&task)==RW_FAILED&&files[BR_DEST+BR_MANIFEST].n==2);ordinary_update();
+    /* A newly confirmed package replaces occupied names despite the cap. */
+    ready_fixture();pair(BR_ATTEMPTS,3);
+    for(unsigned i=0;i<BR_MANIFEST;i++)pair(i,88);
+    launch_task();assert(files[BR_ATTEMPTS].data[0]==3&&x.moves==7);
+    run_task();assert(rw_result(&task)==RW_VERIFIED&&files[BR_ATTEMPTS].data[0]==0);
+    /* No fresh transition: no retention even when a marker event is repeated. */
+    ready_fixture();pair(BR_AUDIO,88);rf_confirm_site(&boot,true);
+    assert(files[BR_AUDIO].data[0]==88&&cleanups==1);
+    puts("PASS replacement: full preflight, interrupted moves, fresh capped confirmation and no repeated grant");
+}
+static jmp_buf reboot;
+static bool cut_write;
+static void deadline_in_write(void){
+    assert(rw_report(&task)==RW_WRITING&&disk.fd>=0);
+    sim.now+=RW_LIMIT_MS;
+    assert(rw_report(&task)==RW_STALLED&&!rw_admit(&task));
+    if(cut_write)longjmp(reboot,1); /* write never returns before this reset */
+    at_write=NULL;x.fail_close=74;
+}
+static void reboot_task(unsigned build){
+    rs_init(&disk,&api,NULL);
+    sim.spawns=sim.sleeps=sim.renews=sim.releases=0;
+    rw_init(&task,&disk,&ops,NULL,&table,(uint8_t[32]){(uint8_t)build});
+    rf_new_boot(&boot,&integration,&task,&disk);
+}
+static void way_out_tests(void){
+    /* Transfer first: a late ready event cannot even reserve on its behalf. */
+    ready_fixture();assert(rw_admit(&task));idle_boot(false);
+    assert(!sim.spawns&&!x.changes&&files[BR_ATTEMPTS].data[0]==0);
+    view.advertised=false;assert(rw_end_update(&task));
+    assert(rw_admit(&task)&&rw_end_update(&task));
+    ready_fixture();launch_task();displaced=true;
+    assert(transfer_busy(11)&&busy_replies==1&&ui_scans==1&&!miss_logs);
+    assert(transfer_busy(22)&&busy_replies==2&&ui_scans==1&&miss_logs==1);
+    assert(!rw_admit(&task));run_task();
+    assert(!transfer_busy(11)&&ui_scans==2&&busy_replies==2);
+    assert(rw_result(&task)==RW_VERIFIED);ordinary_update();
+    displaced=false;
+    assert(!transfer_busy(22)&&ui_scans==2&&miss_logs==1);
+    ready_fixture();launch_task();at_write=deadline_in_write;cut_write=false;
+    unsigned closes=x.closes;
+    run_task();
+    assert(!at_write&&x.closes>closes&&disk.first_error==74);
+    assert(rw_report(&task)==RW_INCOMPLETE&&files[BR_DEST+BR_MANIFEST].n<0);
+    ordinary_update();
+
+    ready_fixture();launch_task();at_write=deadline_in_write;cut_write=true;
+    for(volatile unsigned attempt=1;attempt<=3;attempt++){
+        if(attempt>1){reboot_task(42);idle_boot(false);}
+        assert(sim.spawns==1&&files[BR_ATTEMPTS].data[0]==attempt);
+        if(!setjmp(reboot)){run_task();assert(!"write returned before reset");}
+        assert(rw_result(&task)==RW_RUNNING&&disk.fd>=0);
+    }
+    at_write=NULL;reboot_task(42);
+    assert(rw_report(&task)==RW_INCOMPLETE);
+    ordinary_update(); /* no inherited claim, even before verification */
+    idle_boot(false);
+    assert(boot.blocked&&!sim.spawns&&files[BR_ATTEMPTS].data[0]==3);
+    ordinary_update();
+
+    /* A new confirmed package is entitled to one try despite the old cap.
+     * Fail it, reboot and show that the volatile grant cannot recur. */
+    ready_fixture();pair(BR_ATTEMPTS,3);launch_task();sim.can_run=false;run_task();
+    assert(rw_result(&task)==RW_FAILED&&files[BR_ATTEMPTS].data[0]==3);
+    sim.can_run=true;ordinary_update();reboot_task(42);idle_boot(false);
+    assert(!sim.spawns&&boot.blocked);ordinary_update();
+
+    /* An independently known good predecessor, not just a receipt. */
+    for(unsigned variant=0;variant<4;variant++){
+        ready_fixture();launch_task();run_task();
+        assert(rw_report(&task)==RW_CURRENT);
+        BRPackage previous_set=task.core.package;
+        reboot_task(43);sim.previous=variant==1?NULL:&previous_set;
+        live.data[11]^=1;
+        if(variant==2)files[BR_DEST+BR_MANIFEST].data[1]^=1;
+        if(variant==3){
+            /* Matching new AP reaches the unlink, then stalls in the first copy. */
+            files[BR_AP]=files[BR_DEST+BR_AP];files[BR_AP].data[11]^=1;
+            at_write=deadline_in_write;cut_write=false;
+        }
+        idle_boot(false);assert(sim.spawns==1);run_task();
+        assert(rw_result(&task)!=RW_VERIFIED);
+        assert(rw_report(&task)==(variant==0?RW_OLDER:RW_INCOMPLETE));
+        if(variant==3)assert(!at_write&&files[BR_DEST+BR_MANIFEST].n<0);
+        ordinary_update();
+    }
+    puts("PASS way out: older proof, incomplete, stalled until close, three reset cuts, boot four, one fresh exception");
+}
+static void worker_tests(void){
+    ready_fixture();assert(!rw_launch(&task)&&!sim.spawns);
+    ready_fixture();sim.spawn_error=1;confirm_boot();
+    assert(rw_result(&task)==RW_FAILED&&boot.blocked);ordinary_update();
+    ready_fixture();launch_task();run_task();
+    assert(rw_result(&task)==RW_VERIFIED&&sim.renews>1&&sim.sleeps&&sim.releases==1);
+    assert(files[BR_DEST+BR_MANIFEST].n==64&&files[BR_ATTEMPTS].data[0]==0);
+    for(unsigned i=0;i<BR_MANIFEST;i++)assert(files[i].n<0);
+    assert(rw_admit(&task)&&!rw_admit(&task));
+    unsigned yields=sim.sleeps;
+    File untouched[BR_COUNT];memcpy(untouched,files+BR_DEST,sizeof untouched);
+    second_boot();run_task();
+    assert(rw_result(&task)==RW_VERIFIED&&!memcmp(untouched,files+BR_DEST,sizeof untouched));
+    assert(rw_admit(&task));
+    /* A digest failure on an existing published member must not be treated
+     * as an absent member to overwrite with an identical retained one. */
+    ready_fixture();launch_task();run_task();
+    for(unsigned i=0;i<BR_MANIFEST;i++)files[i]=files[BR_DEST+i];
+    second_boot();sim.fail_audio_hash=true;
+    unsigned before=x.moves;
+    run_task();
+    assert(sim.audio_hash_failed);
+    assert(rw_result(&task)==RW_FAILED&&x.moves==before);ordinary_update();
+    for(unsigned i=1;i<=yields;i++){
+        ready_fixture();launch_task();sim.cancel_after=i;run_task();
+        assert(rw_result(&task)==RW_CANCELLED&&sim.releases==1&&disk.fd<0);ordinary_update();
+        if(files[BR_DEST+BR_MANIFEST].n==2)
+            for(unsigned m=0;m<BR_MANIFEST;m++)assert(files[BR_DEST+m].n==2);
+        if(files[BR_DEST+BR_MANIFEST].n==64)
+            for(unsigned m=0;m<BR_MANIFEST;m++)assert(files[BR_DEST+m].n==(m==BR_AP?3100:3150));
+    }
+    ready_fixture();launch_task();rw_cancel(&task);run_task();
+    assert(rw_result(&task)==RW_CANCELLED&&!sim.renews);ordinary_update();
+    ready_fixture();launch_task();sim.fail_renew=1;run_task();
+    assert(rw_result(&task)==RW_FAILED&&!sim.releases);ordinary_update();
+    ready_fixture();launch_task();sim.fail_renew=2;run_task();
+    assert(rw_result(&task)==RW_FAILED&&sim.releases==1);ordinary_update();
+    ready_fixture();launch_task();sim.release_error=1;run_task();
+    assert(rw_result(&task)==RW_FAILED&&sim.releases==1);ordinary_update();
+    ready_fixture();launch_task();sim.can_run=false;run_task();
+    assert(rw_result(&task)==RW_FAILED);ordinary_update();
+    ready_fixture();launch_task();sim.stop_at_yield=true;run_task();
+    assert(sim.sleeps==1&&sim.releases==1&&rw_result(&task)==RW_FAILED);
+    sim.can_run=true;assert(!rw_launch(&task));ordinary_update();
+    ready_fixture();launch_task();sim.now+=RW_LIMIT_MS;run_task();
+    assert(rw_result(&task)==RW_EXPIRED);ordinary_update();
+    ready_fixture();launch_task();x.fail_retire=74;run_task();
+    assert(rw_result(&task)==RW_FAILED&&files[BR_ATTEMPTS].data[0]==1);ordinary_update();
+    ready_fixture();launch_task();x.fail_sync=74;run_task();
+    assert(rw_result(&task)==RW_FAILED&&disk.first_error==74&&disk.fd<0);ordinary_update();
+    ready_fixture();launch_task();live.data[9]^=1;run_task();
+    assert(rw_result(&task)==RW_FAILED&&files[BR_DEST+BR_MANIFEST].n==2);ordinary_update();
+    printf("PASS worker: real publication, %u yield cancellations, spawn/wake/expiry/fault failures, one admission\n",yields);
+}
+#include "launcher.h"
+#include <sched.h>
+#include <time.h>
+static struct {
+    unsigned step,fail,destroyed,created,named;
+    bool use_thread;
+    pthread_t thread;
+} launcher;
+static int step(unsigned expected){
+    assert(++launcher.step==expected);
+    return launcher.fail==expected?-1:0;
+}
+static int init_attr(void *ctx){(void)ctx;return step(1);}
+static int set_stack(void *ctx,unsigned value){(void)ctx;assert(value==32768);return step(2);}
+static int detach(void *ctx){(void)ctx;return step(3);}
+static int explicit_sched(void *ctx){(void)ctx;return step(4);}
+static int set_priority(void *ctx,unsigned value){(void)ctx;assert(value==80);return step(5);}
+static int create_thread(void *ctx,void *(*entry)(void *),void *arg){
+    (void)ctx;
+    if(step(6))return -1;
+    launcher.created++;
+    /* Normal host attributes and join in the harness only. Target scheduling
+     * parameters are checked at the callback boundary, not used on the Mac. */
+    if(launcher.use_thread)return pthread_create(&launcher.thread,NULL,entry,arg);
+    entry(arg);return 0;
+}
+static int destroy_attr(void *ctx){
+    (void)ctx;launcher.destroyed++;return launcher.fail==7?-1:0;
+}
+static int set_name(void *ctx){
+    (void)ctx;launcher.named++;return launcher.fail==8?-1:0;
+}
+static const RLThreadOps thread_ops={init_attr,set_stack,detach,explicit_sched,set_priority,create_thread,destroy_attr,set_name};
+static RLThread thread;
+static bool thread_spawn(void *ctx,unsigned stack,unsigned priority,void (*entry)(void *),void *arg){
+    (void)ctx;
+    return rl_start(&thread,&thread_ops,NULL,stack,priority,entry,arg);
+}
+static void *try_control(void *out){
+    bool *decisions=out;
+    decisions[0]=rw_launch(&task);
+    decisions[1]=rw_admit(&task);
+    return NULL;
+}
+static void outside_dispatcher(void){
+    bool decisions[2]={true,true};pthread_t other;
+    assert(!pthread_create(&other,NULL,try_control,decisions));
+    assert(!pthread_join(other,NULL));
+    assert(!decisions[0]&&!decisions[1]);
+}
+static void launcher_tests(void){
+    /* Stop at the handoff boundary with a real reservation and retained inputs. */
+    ready_fixture();assert(rs_reserve(&disk,true)&&rs_retain(&disk));
+    outside_dispatcher();
+    assert(!sim.spawns&&disk.reserved);
+    view.busy[RF_ACTIVE]=1;assert(!rw_launch(&task)&&disk.reserved);
+    view.busy[RF_ACTIVE]=0;
+    assert(rw_launch(&task));run_task();
+    assert(rw_result(&task)==RW_VERIFIED);
+    outside_dispatcher();
+    view.busy[RF_ACTIVE]=1;assert(!rw_admit(&task));
+    view.busy[RF_ACTIVE]=0;assert(rw_admit(&task)&&!rw_admit(&task));
+    RWOps threaded=ops;threaded.spawn=thread_spawn;
+    for(unsigned fail=0;fail<=8;fail++){
+        ready_fixture();memset(&launcher,0,sizeof launcher);
+        launcher.fail=fail;launcher.use_thread=fail==0;
+        task.ops=&threaded;
+        confirm_boot();
+        if(fail==0){
+            /* Polling neither blocks the dispatcher nor claims a second attempt. */
+            assert(!rw_launch(&task));
+            assert(!pthread_join(launcher.thread,NULL));
+        }
+        assert(launcher.destroyed==(fail!=1));
+        if(fail>0&&fail<=6){
+            assert(!launcher.created&&rw_result(&task)==RW_FAILED);ordinary_update();
+        }else{
+            assert(launcher.created==1&&launcher.named==1);
+            assert(rw_result(&task)==RW_VERIFIED&&!rw_launch(&task));
+            assert(thread.cleanup_error==(fail==7?-1:0)&&thread.name_error==(fail==8?-1:0));
+        }
+    }
+    puts("PASS launcher: app-only start and admission, attribute and creation errors, post-create ownership, separate host thread");
+}
+static void stop_before_unlink(void){
+    at_unlink=NULL;rw_cancel(&task);
+}
+static void review_cases(void){
+    unsigned errors=0;
+#define EXPECT(x) do{if(!(x)){fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#x);errors++;}}while(0)
+    ready_fixture();launch_task();x.tear_record=true;run_task();
+    EXPECT(!x.tear_record&&rw_result(&task)==RW_FAILED&&files[BR_DEST+BR_MANIFEST].n==2);
+    ready_fixture();launch_task();x.change_clear=true;run_task();
+    EXPECT(rw_result(&task)==RW_FAILED&&files[BR_ATTEMPTS].data[0]==1);
+    ready_fixture();launch_task();x.lose_ota=true;run_task();
+    EXPECT(!x.fs_type[RS_OTA]&&rw_result(&task)==RW_FAILED&&files[BR_AUDIO].n>0);
+    boot_fixture(false);stage(0);idle_boot(true);rf_poll(&boot);
+    EXPECT(cleanups==1&&!x.changes&&!starts&&files[RS_STAGE].n<0);
+    ready_fixture();launch_task();at_unlink=stop_before_unlink;run_task();
+    EXPECT(!at_unlink&&rw_result(&task)==RW_CANCELLED&&files[BR_DEST+BR_MANIFEST].n==2);
+    ready_fixture();pair(BR_AUDIO,1);files[RS_STAGE+BR_VAD].n=-1;confirm_boot();
+    EXPECT(boot.blocked&&!disk.reserved&&!rw_launch(&task)&&sim.spawns==0);
+    assert(!errors);
+    puts("PASS review: corrupt temporary, substituted count, lost mount, absent readiness, cancelled unlink, stale reservation");
+#undef EXPECT
+}
+int main(void){storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}
