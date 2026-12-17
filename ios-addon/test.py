@@ -1121,6 +1121,11 @@ test('tio-design',['TIODesignTests.m'],argv=[ROOT/'docs/design-system/tokens.jso
 test('tio-kit',['tests/TIOKitModelTests.m','TIOKitModel.m'],argv=[],extra=['-fmodules'])   # the shared building blocks' words, settle rule, choice and form state
 test('knowledge-agents',['tests/KnowledgeAgentTests.m','KnowledgeClient.m','TIOKitModel.m'],argv=[],extra=['-fmodules','-framework','Security'])   # only an agent with an executor can be chosen
 test('knowledge-import',['tests/KnowledgeImportTests.m','KnowledgeClient.m','TIOKitModel.m'],argv=[],extra=['-fmodules','-framework','Security','-DNSHomeDirectory=TIOTestHome'])   # a read import file is deleted, accepted or not
+# The features that make the phone ask for the glasses' status: each page that waits for caps has its feature in FeaturesAsk.
+seen.add('features-ask')
+if selected('features-ask'):
+    with collect('features-ask'):run('features-ask',['python3','-I',P/'tests/features_ask.py',P])
+else:skip('features-ask',unselected('features-ask'))
 seen.add('tio-design-literals')
 if selected('tio-design-literals'):
     with collect('tio-design-literals'):run('tio-design-literals',['python3','-I',P/'tests/design_literals.py',P])

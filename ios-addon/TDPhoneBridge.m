@@ -115,7 +115,7 @@ BOOL TDGlassesReportTMG9DetentCaps(void){return (TDGlassesCaps()&TD_CAP_KNOB_DET
 uint32_t TDGlassesDetent(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesDetent]:0;}
 /* Features ask for the glasses' abilities by themselves; while none of those that do is on, only the page asks, on a tap. */
 static BOOL FeaturesAsk(void){
- const TIOFeature asking[]={TIOFeature_lock,TIOFeature_stayUnlocked,TIOFeature_battery,TIOFeature_chargeLimit,TIOFeature_menu,TIOFeature_flashCopy,TIOFeature_music};
+ const TIOFeature asking[]={TIOFeature_lock,TIOFeature_stayUnlocked,TIOFeature_battery,TIOFeature_chargeLimit,TIOFeature_menu,TIOFeature_flashCopy,TIOFeature_glassesShell,TIOFeature_music};
  for(unsigned i=0;i<sizeof asking/sizeof asking[0];i++)if(TIOFeatureOn(asking[i]))return YES;
  return NO;
 }
