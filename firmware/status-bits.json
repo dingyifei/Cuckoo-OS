@@ -22,6 +22,7 @@
     {"bit": 18, "define": "TD_STATE_OWN_BTC", "meaning": "state, not a capability: this start runs on the embedded Bluetooth controller file"},
     {"bit": 19, "define": "TD_CAP_KNOB_FAST", "meaning": "fast knob turns in long lists, with a setting"},
     {"bit": 20, "define": "TD_CAP_TEXT_SIZE", "meaning": "text size of RayNeo's pages"},
-    {"bit": 21, "define": "TD_CAP_WEAR_PROBE", "meaning": "read-only wear-chip probe word in the status (TMG27)"}
+    {"bit": 21, "define": "TD_CAP_WEAR_PROBE", "meaning": "read-only wear-chip probe word in the status (TMG27)"},
+    {"bit": 22, "define": "TD_CAP_SHELL_A", "meaning": "glasses shell, Tier A: read-only commands over TSQ: and turbo_shell_v1 (shell-v1)"}
   ]
 }

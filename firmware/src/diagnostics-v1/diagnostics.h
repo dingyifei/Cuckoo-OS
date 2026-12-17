@@ -55,8 +55,10 @@
 /* The read-only wear-chip probe (wear_probe.c, TMG27): an explicit status query carries its result word. Bit 21: 19 and 20
  * are the knob's and the text size's. */
 #define TD_CAP_WEAR_PROBE (1u<<21)
+/* The glasses shell, Tier A: read-only commands over the TSQ: requests and turbo_shell_v1 replies (shell-v1). */
+#define TD_CAP_SHELL_A (1u<<22)
 /* What this glasses status says it can do; the state bits come on top of it. */
-#define TD_CAPS_SENT (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS|TD_CAP_KNOB_FAST|TD_CAP_TEXT_SIZE|TD_CAP_WEAR_PROBE)
+#define TD_CAPS_SENT (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS|TD_CAP_KNOB_FAST|TD_CAP_TEXT_SIZE|TD_CAP_WEAR_PROBE|TD_CAP_SHELL_A)
 /* A state, not a capability: this start runs on the controller file embedded in the AP, because stock could not use
  * /mnt/nand_resource/bt_controller.bin (btc-fallback-v1). Clear on every healthy start. */
 #define TD_STATE_OWN_BTC (1u<<18)
