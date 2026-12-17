@@ -2,7 +2,8 @@
  * only the stock addresses differ. build.py links it at the stock image's end minus its 8-byte trailer (code view
  * 0x0c1384f8; build-inputs.json bth.moduleVA) and checks the first bytes at every stock address below against
  * build-inputs.json bth.stockSymbols. Code addresses carry the Thumb bit. The module has no writable data: its state is
- * the fixed BTH RAM in bth_state.h, which has no 1.0.7.22 placement yet (port DESIGN.md: owner decision). */
+ * the fixed BTH RAM in bth_state.h (1.0.7.22: the enable word in the pad below trace ring A, the rest at the freed heap
+ * head). */
 bth_clock_gettime = 0x0c0347a1;     /* clock_gettime(clk, ts); body identical to 1.0.6.11's 0x0c034710 */
 bth_neck_alloc = 0x0c04bc49;        /* the allocator stock's neck senders call with (0x408, 1) */
 bth_free = 0x0c04bc71;              /* the free stock's neck senders call when a send fails */

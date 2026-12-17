@@ -822,6 +822,13 @@ def bth_edit_bytes(e, symbols):
     return new
 
 
+def bth_module_flags(spec):
+    """The AP compile's head-motion switch: a tree with no bth block in build-inputs.json gets -DTIO_BTH_MODULE=0, so
+    the lock (src/lock-v1/lock_native.c LOCK_MOTION) does not offer head motion that no Bluetooth core module serves.
+    A tree with the block adds nothing (the source's default is 1)."""
+    return [] if 'bth' in spec else ['-DTIO_BTH_MODULE=0']
+
+
 def build_bth(stock_bth, bth, llvm, out, repin, base=None):
     """The modified nuttx_bth.bin: stock minus its 8-byte trailer, the bth-v1 module, zero padding to 4 bytes, the
     stock trailer, and the pinned edits. Every stock byte below the trailer is stock's except the edits. The module's
@@ -1093,7 +1100,7 @@ def compile_flags(spec, twin=0):
         '-include',str(src/'firmware_profile.h'),'-DTIO_IMAGE_RX_WIDE=1',
         '-DTIO_DISPLAY_RUNTIME=1','-DTDP_FREESTANDING','-DTIO_ANIMATION_EXPERIMENT=1',
         '-DTIO_MUSIC_RUNTIME=1','-DTD_DIAGNOSTICS_RUNTIME=1','-DTD_FREESTANDING=1',
-        *stock_defines(stock_base(spec))]
+        *stock_defines(stock_base(spec)), *bth_module_flags(spec)]
     if emu:
         # Only an emuOnly tree compiles its EMU-only code (the board's stored record, its message family, the test strips and
         # trace lines: TIO_BOARD_STORE and TB_TRACE follow TIO_EMU_ONLY), and the image carries its EMU-ONLY label. The flags

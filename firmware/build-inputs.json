@@ -2402,5 +2402,87 @@
     {
       "path": "src/notif-v1/notif_geom_thunk.S"
     }
-  ]
+  ],
+  "bth": {
+    "moduleVA": "0x0c1384f8",
+    "sources": [
+      {
+        "path": "bth-v1/bth_motion.S"
+      },
+      {
+        "path": "bth-v1/bth_motion.c"
+      }
+    ],
+    "stockSymbols": {
+      "bth_clock_gettime": {
+        "address": "0x0c0347a1",
+        "bytes": "f0b585b0002900f0"
+      },
+      "bth_neck_alloc": {
+        "address": "0x0c04bc49",
+        "bytes": "034610b50a460749"
+      },
+      "bth_free": {
+        "address": "0x0c04bc71",
+        "bytes": "024b0146186800f0"
+      },
+      "bth_neck_send": {
+        "address": "0x0c0acaf1",
+        "bytes": "00b583b0019068b1"
+      },
+      "bth_rx_resume": {
+        "address": "0x0c0ac811",
+        "bytes": "26d8dfe802f0d125"
+      },
+      "bth_rx_unsupported": {
+        "address": "0x0c0ac861",
+        "bytes": "04205c499ef72ef9"
+      },
+      "bth_rx_done": {
+        "address": "0x0c0ac86b",
+        "bytes": "03b030bd616804f1"
+      }
+    },
+    "editCount": 4,
+    "edits": [
+      {
+        "offset": "0xac80c",
+        "address": "0x0c0ac80c",
+        "before": "2278482a",
+        "role": "Neck rx switch trampoline",
+        "kind": "bw",
+        "target": "bth_rx_hook",
+        "after": "86f062be"
+      },
+      {
+        "offset": "0xc52a8",
+        "address": "0x0c0c52a8",
+        "before": "6ff77afa",
+        "role": "Neck motion hook (clock_gettime call after the batch read)",
+        "kind": "bl",
+        "target": "bth_motion_hook",
+        "after": "71f022fc"
+      },
+      {
+        "offset": "0x2a1fc",
+        "address": "0x0c02a1fc",
+        "before": "d8e80423",
+        "role": "Hook enable word cleared at boot (.bss clear-end literal 0x2304e8d8 to 0x2304e8e0, the pad below trace ring A)",
+        "kind": "raw",
+        "after": "e0e80423"
+      },
+      {
+        "offset": "0x4e79c",
+        "address": "0x0c04e79c",
+        "before": "38ea0423",
+        "role": "Hook state kept out of the heap (heap-start literal 0x2304ea38 to 0x2304ea50)",
+        "kind": "raw",
+        "after": "50ea0423"
+      }
+    ],
+    "moduleBytes": 452,
+    "moduleSHA256": "127d0fbcaeeaf21234b4067941fd0237ff3f5ac512a6bbc4a5cd0aa1328a7845",
+    "BTHBytes": 1251308,
+    "BTHSHA256": "8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd"
+  }
 }

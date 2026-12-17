@@ -9,9 +9,11 @@
  * stock's own reset path zeroes these words at every boot: the hook is off after every boot and nothing is ever
  * stored.
  *
- * Stock 1.0.7.22 (DRAFT, not shipped: build-inputs.json has no bth block until the owner decides; the placement still
- * needs the emulator write watch and the owner's device check, private notes headmotion-1/_SYNTHESIS.md §3 and
- * PORT-BTH-10722.md). The old interval is inside stock's new .bss clear [0x230105b8, 0x2304e8d8), so the state is split:
+ * Stock 1.0.7.22 (since TMG27, owner decision 1 of 2026-12-16: the worn lock is folded + head motion; build-inputs.json
+ * bth block, its two raw edits are the literal moves below). The placement still needs the emulator write watch (no
+ * stock writer in either window) and the owner's device check C18; if the watch shows a stock writer, the tree ships
+ * without the bth block and the lock stops offering head motion (lock_native.c LOCK_MOTION). Private notes
+ * headmotion-1/_SYNTHESIS.md §3 and PORT-BTH-10722.md. The old interval is inside stock's new .bss clear [0x230105b8, 0x2304e8d8), so the state is split:
  *  - the enable word in the 8-byte pad [0x2304e8d8, 0x2304e8e0) between stock's .bss end and trace ring A. The build
  *    moves the .bss clear-end literal from 0x2304e8d8 to 0x2304e8e0, so stock's reset path zeroes it at every boot and
  *    the hook is off after every boot, as on 1.0.6.11;

@@ -136,10 +136,16 @@ static TLKLoad load_kind(const TLKService *s){return s->lock.damaged?TLK_LOAD_DA
 static uint32_t now_s(void){int64_t t=pmu_rtc_epoch();return t>=PMU_MIN&&t<PMU_MAX?(uint32_t)t:0;}
 
 /* ---------------------------------------------------------------- head motion (docs/lock-design.md §7) */
-/* Head motion needs the Bluetooth core's module (bth-v1). A 1.0.7.22 tree carries none (owner decision D30, default
- * P0: no bth block), so no "motion seen" ever arrives there and head motion is not offered: the status leaves
- * TLK_F_MOTION_SUPPORTED clear and MOTION_ON is refused with nothing sent. */
-#define LOCK_MOTION (!TD_STOCK_10722)
+/* Head motion needs the Bluetooth core's module (bth-v1). build.py passes -DTIO_BTH_MODULE=0 to a tree whose
+ * build-inputs.json has no bth block (the 1.0.5.x bases; a 1.0.7.22 tree that ships without the module): then no
+ * "motion seen" ever arrives and head motion is not offered: the status leaves TLK_F_MOTION_SUPPORTED clear and
+ * MOTION_ON is refused with nothing sent, so the phone says head motion is not supported. With a bth block (1.0.6.11
+ * since TMG14, 1.0.7.22 since TMG27) the define is absent and head motion is offered. Host compiles get 1 unless they
+ * pass the define. */
+#ifndef TIO_BTH_MODULE
+#define TIO_BTH_MODULE 1
+#endif
+#define LOCK_MOTION TIO_BTH_MODULE
 /* One "motion seen" from the Bluetooth core, called by lock_hook_neck_rx (trampolines.S) in the RPMsg receive path:
  * finds the state through the any-thread anchor and counts; the tick reads the count. Before the lock exists, or while
  * the anchor is displaced, the message is dropped (the tick puts the anchor back). */

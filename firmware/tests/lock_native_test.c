@@ -587,9 +587,10 @@ int main(void){
  assert(c->svc.lock.state==TLK_NOTICE);kid_add(foreign_obj);ms+=100;do_tick();assert(c->svc.lock.state==TLK_NOTICE&&!c->dark);kid_remove(foreign_obj);
  /* 14. Head motion: MOTION_ON sends "motion on" to the Bluetooth core (fire-and-forget, never waiting for queue room);
   * a send that is not queued refuses the op; "motion seen" counts as use only while motion is on; before MOTION_ON
-  * (after every boot) it changes nothing. On 1.0.7.22 (no Bluetooth core module, D30 P0) head motion is not offered:
-  * the status never claims it, MOTION_ON is refused with nothing sent, and a stray "motion seen" changes nothing. */
-#if TD_STOCK_10722
+  * (after every boot) it changes nothing. Built without the Bluetooth core module (-DTIO_BTH_MODULE=0: build.py, a tree
+  * with no bth block) head motion is not offered: the status never claims it, MOTION_ON is refused with nothing sent,
+  * and a stray "motion seen" changes nothing. */
+#if !LOCK_MOTION
  reset_world(false);c=boot();r=op(TLK_OP_SET_PIN,&pin);assert(r.result==TLK_R_OK&&!(r.flags&TLK_F_MOTION_SUPPORTED)&&!(r.flags&TLK_F_MOTION));
  assert(!c->svc.motion_supported&&c->svc.motion_start==NULL);
  r=unlock();assert(c->svc.lock.state==TLK_UNLOCKED);

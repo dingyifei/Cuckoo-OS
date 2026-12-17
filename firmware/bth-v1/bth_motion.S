@@ -63,7 +63,8 @@ bth_rx_hook:
 @ right after each window's batch read, now calls this. Entry: r0 = 1 (CLOCK_MONOTONIC), r1 = &ts, lr = 0x0c0bfe35,
 @ sp 8-aligned at a call site. Off: tail-branch to clock_gettime with r0, r1, lr and sp untouched, so the call is
 @ stock's (r2 is caller-saved and stock clobbers it in the call anyway). On: the body runs clock_gettime first and
-@ returns its result; r2 carries the caller's sp (the window's batch is at caller sp + 0xf0).
+@ returns its result; r2 carries the caller's sp (the window's batch is at caller sp + BTH_BATCH: 0xf0 on 1.0.6.11,
+@ 0xf8 on 1.0.7.22, where the patched BL is at 0x0c0c52a8 and clock_gettime at 0x0c0347a0).
 .balign 4
 .global bth_motion_hook
 .type bth_motion_hook,%function
