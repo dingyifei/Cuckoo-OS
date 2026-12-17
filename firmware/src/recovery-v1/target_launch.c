@@ -72,9 +72,13 @@ void brt_started(void *ctx){
 void brt_ended(void *ctx,const RWEnd *end){
     BRTarget *t=ctx;
     unsigned peak=brt_stack_peak(t->stack_mark);
-    BRF("worker","phase=end result=%u run_ms=%u stack_peak=%u copied=%u why=%u err=%u nor_ms=%u moved_kb=%u enter_ms=%u copied_ms=%u published_ms=%u read_kb=%u statfs=%u statfs_ms=%u sleep_ms=%u",
-        (unsigned)end->report,(unsigned)end->run_ms,peak,end->copied,end->result,end->error,end->live_ms,end->moved_kb,
-        end->enter_ms,end->copied_ms,end->published_ms,end->read_kb,end->statfs,end->statfs_ms,end->sleep_ms);
+    /* Three lines of at most 200 characters (brf_width_check.py), joined by part=: the fields in their old order. */
+    BRF("worker","phase=end part=1 result=%u run_ms=%u stack_peak=%u copied=%u why=%u",
+        (unsigned)end->report,(unsigned)end->run_ms,peak,end->copied,end->result);
+    BRF("worker","phase=end part=2 err=%u nor_ms=%u moved_kb=%u enter_ms=%u copied_ms=%u",
+        end->error,end->live_ms,end->moved_kb,end->enter_ms,end->copied_ms);
+    BRF("worker","phase=end part=3 published_ms=%u read_kb=%u statfs=%u statfs_ms=%u sleep_ms=%u",
+        end->published_ms,end->read_kb,end->statfs,end->statfs_ms,end->sleep_ms);
 }
 void brt_entering(void *ctx,const RWEnter *e){
     (void)ctx;

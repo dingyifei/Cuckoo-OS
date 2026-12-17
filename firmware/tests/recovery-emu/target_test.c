@@ -88,10 +88,11 @@ static uint32_t now_ms=1234;static unsigned slept_us;
 uint32_t stream_tick(void){return now_ms;}
 int re_sleep(unsigned us){slept_us=us;return 0;}
 int td_gettid(void){return 42;}
-static char logged[300];
+static char logged[300],lines3[1000];   /* the last line; and every line since lines3 was emptied */
 void native_log(unsigned level,unsigned a,unsigned b,unsigned c,const char *f,...){
     assert(level==1&&!a&&!b&&!c);
     va_list v;va_start(v,f);vsnprintf(logged,sizeof logged,f,v);va_end(v);
+    size_t at=strlen(lines3);snprintf(lines3+at,sizeof lines3-at,"%s\n",logged);
 }
 static int vote_rc,release_rc,votes;static unsigned vote_args[3];
 int re_vote(unsigned id,unsigned level,int ms){votes++;vote_args[0]=id;vote_args[1]=level;vote_args[2]=(unsigned)ms;return vote_rc;}
@@ -338,8 +339,10 @@ static void test_lines(BRTarget *t){
     brt_started(t);
     assert(t->stack_mark&&!strcmp(logged,"[BRF] worker ms=1234 tid=42 phase=start"));
     t->stack_mark=mark;
-    brt_ended(t,&(RWEnd){RW_CURRENT,5678,7,RW_VERIFIED,0,11,60123,22,33,44,45678,8765,9,4321});
-    assert(!strcmp(logged,"[BRF] worker ms=1234 tid=42 phase=end result=2 run_ms=5678 stack_peak=656 copied=7 why=2 err=0 nor_ms=11 moved_kb=60123 enter_ms=22 copied_ms=33 published_ms=44 read_kb=45678 statfs=9 statfs_ms=8765 sleep_ms=4321"));
+    lines3[0]=0;brt_ended(t,&(RWEnd){RW_CURRENT,5678,7,RW_VERIFIED,0,11,60123,22,33,44,45678,8765,9,4321});
+    assert(!strcmp(lines3,"[BRF] worker ms=1234 tid=42 phase=end part=1 result=2 run_ms=5678 stack_peak=656 copied=7 why=2\n"
+                          "[BRF] worker ms=1234 tid=42 phase=end part=2 err=0 nor_ms=11 moved_kb=60123 enter_ms=22 copied_ms=33\n"
+                          "[BRF] worker ms=1234 tid=42 phase=end part=3 published_ms=44 read_kb=45678 statfs=9 statfs_ms=8765 sleep_ms=4321\n"));
     brt_entering(t,&(RWEnter){false,true,true,90000,15000,45000,26,1200});
     assert(!strcmp(logged,"[BRF] enter ms=1234 tid=42 ok=0 room=1 old=1 at_ms=90000 moved_kb=15000 rest_kb=45000 free=26 nor_ms=1200"));
     stack[4]=0;assert(brt_stack_peak(mark)==BRT_STACK_SCAN+BRT_STACK_ABOVE);   /* no fill: over the limit */
