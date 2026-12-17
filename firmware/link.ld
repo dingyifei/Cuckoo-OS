@@ -275,6 +275,25 @@ stock_i2c_bus_close = 0x109759a9;
 
 re_idle_read = 0x10868fc1;
 
+re_open = 0x1090f589;
+re_close = 0x1090d8ed;
+re_read = 0x1090fb91;
+re_write = 0x109105bf;
+re_seek = 0x1090f251;
+re_lstat = 0x10910295;
+re_unlink = 0x10910485;
+re_attr_init = 0x104fb40d;
+re_attr_stack = 0x104fb457;
+re_attr_detach = 0x104fb443;
+re_attr_sched = 0x1096fc11;
+re_attr_priority = 0x104fb46b;
+re_create = 0x104fb4b1;
+re_attr_destroy = 0x104fb42d;
+re_sleep = 0x1050204d;
+re_vote = 0x10771211;
+re_release = 0x10771241;
+re_task_walk = 0x10964ab1;
+
 SECTIONS {
  . = 0x10a64774;
  __module_start = .;

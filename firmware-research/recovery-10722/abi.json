@@ -290,6 +290,16 @@
       "address": "0x10860be4",
       "length": 24,
       "sha256": "308dfca2b9b4794367537a575941f3e64a3d7f807e3421e565119e2cce374273"
+    },
+    "re_task_walk": {
+      "address": "0x10964ab0",
+      "length": 24,
+      "sha256": "566d6842961886f2f079f417477afd4b97128ca1ee3c9370e7946dbae8bc03ca"
+    },
+    "stock_nor_read": {
+      "address": "0x10506610",
+      "length": 24,
+      "sha256": "97d66571873011a8cf247cbf2eb0ea7fe125d96ece5acf45cce5630d01e2152c"
     }
   },
   "calls": {
@@ -959,6 +969,16 @@
       "address": "0x1085ee02",
       "length": 22,
       "sha256": "06c12cc630f4f331ac58ebc2547f35818417b2adcde5b0a83bd03048275e8feb"
+    },
+    "task_entry_store": {
+      "address": "0x104f0ff8",
+      "length": 8,
+      "sha256": "3bb8ccc8eb95f1e30f9d588aefa566eb2a89aac223e3cc548260c38730298fe3"
+    },
+    "task_walk_call": {
+      "address": "0x10964b08",
+      "length": 18,
+      "sha256": "c5db08c77420b91596027fb176b325596eef85b54ee47be1c6bbe81cf06a9ff9"
     }
   }
 }

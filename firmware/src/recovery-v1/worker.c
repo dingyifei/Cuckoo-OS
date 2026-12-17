@@ -1,4 +1,4 @@
-/* Unlinked Q3 draft. Only the dispatcher launches and admits; workers do
+/* Q3 worker over RWOps (on the target: target_launch.c, target_io.c and task_walk.c). Only the dispatcher launches and admits; workers do
  * not post a message, touch the UI or rely on a reset notification. */
 #include "worker.h"
 #include <string.h>

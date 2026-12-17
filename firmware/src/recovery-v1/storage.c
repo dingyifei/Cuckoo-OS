@@ -1,4 +1,4 @@
-/* Unlinked .22 storage draft. Q1 and CHECK-Q1: unlink/rename to an absent
+/* .22 storage over an RSVfs (on the target: target_io.c). Q1 and CHECK-Q1: unlink/rename to an absent
  * target commit the namespace. VFS rename-over-existing and O_TRUNC do not
  * have the semantics needed here. Only the current writer may own these names. */
 #include "storage.h"
@@ -10,7 +10,7 @@
     prefix "nuttx_bth.bin", prefix "nuttx_apc1.bin", prefix "nuttx_ota.bin", \
     prefix "smf.json", prefix "pil_algo_vad_demo.dll"
 static const char *const paths[RS_FILES]={
-    [BR_AUDIO]=MEMBER_NAMES(DATA "turbo_br_retained/"),
+    [BR_AUDIO]=MEMBER_NAMES(RS_RETAINED_DIR "/"),
     [BR_DEST]=MEMBER_NAMES(OTA), OTA "OtaFileInfo.json",
     [BR_TEMP]=OTA ".br-manifest.tmp",
     [BR_RECORD]=DATA "turbo_br.record", OTA ".br-record",

@@ -4,6 +4,8 @@
 
 /* Draft only: there are no VFS symbol bindings in this directory. Normalize
  * -1 + errno to negative errno immediately at the platform boundary. */
+/* The private directory on nand_data that holds the seven retained members (never under ota/). */
+#define RS_RETAINED_DIR "/mnt/nand_data/turbo_br_retained"
 enum { RS_DATA, RS_OTA, RS_STAGE=BR_FILES, RS_FILES=RS_STAGE+BR_MANIFEST,
        RS_LITTLEFS=0x0a732923, RS_IO=5, RS_FULL=28 };
 typedef struct {

@@ -69,6 +69,14 @@ def check(ap, ledger):
     require(word(0x108691fc)==word(0x10869008)==0x4f544156 and
             word(0x10862220)==word(0x1086262c)==0x50454e44 and
             word(0x1085bdc0)==0x19df3962 and word(0x1085a14c)==0x19d96e20,'record or service literals')
+    # Target worker (lane C1): every re_ link row except the observer's is a ledger function under the same name,
+    # so the generic check above ties its address to the ledger window.
+    for name in linked:
+        require(not name.startswith('re_') or name=='re_idle_read' or name in funcs,'link row not in the ledger: '+name)
+    # pthread setup stores the user entry at task record +0x3c (str r3,[r4,#0x3c]); the walker calls the handler
+    # with r1 = its saved argument (mov r1,r8; blx r6). task_walk.c depends on both.
+    require(ap[0x104f0ffe-BASE:0x104f1000-BASE]==b'\xe3\x63' and
+            ap[0x10964b12-BASE:0x10964b16-BASE]==b'\x41\x46\xb0\x47','task entry store or walker call')
 
 if __name__=='__main__':
     data=Path(sys.argv[1]).read_bytes()

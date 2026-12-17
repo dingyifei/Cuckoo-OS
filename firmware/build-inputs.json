@@ -588,7 +588,7 @@
   "newOnly": {
     "base": "1.0.7.22",
     "stockAP": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed",
-    "note": "1.0.7.22-only stock rows (owner decision 2026-12-06, port-1 step S4): the menu as a list of app records (records, tiles, labels, launch by id and knob; steps 4b-4d), none with a 1.0.6.11 counterpart, with the three LVGL image calls of its tile icons, which the 1.0.6.11 tree never called (their 1.0.6.11 addresses were not sought), and the 20 rows the 1.0.6.11 to 1.0.7.22 table retires and carries here with the counterpart it found and two routes each (DESIGN-TABLE-R2 section 6; a resume row is carried with its edit). Written by tools/new_only_block.py from the pinned stock APs; the Call site tile context after is 36 bytes, not the tool's shortest 16, because the independent test's masked search needs 36. Those 36 bytes are 4 bytes of code, the 16-byte literal pool of the function that holds the site and the first 16 bytes of the next function, so the context covers a literal pool and runs past that function's end; it is pinned as exact stock bytes and occurs once in the AP, also with BL/B.W displacements masked. Also TMG25's four remote-command rows (ANCS's mutex literal, rnlink's queue post, the mutex lock and unlock): kept together here so the four controls pins, old counterparts and measured routes stay in one block. The independent rule derives all four. TMG25(18) moves the queue post and lock into the source branch's earlier table, not this port's frozen predecessor. Also the Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang', TMG25), which both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved. Also the read-only flash copy's rows and the backup status word's stat call (TMG26; docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py). Live Rewind lock rule (owner question 5 of the 1.0.7.22 device plan): the RecallController trigger entry, an entry trampoline with one BL caller (the screen-off crown wake), and its resume row, both with no 1.0.6.11 counterpart; pins from the pinned 1.0.7.22 AP by the new_only_block.py window rule. Also the two stock calls that end a running round when the lock engages (the controller getter, and the exit). The getter's pin is 62 bytes, not the tool's shortest 46, because the independent test's masked search needs it: 44 bytes of code, its 16-byte literal pool and the first instruction of the next function. Also the getter of stock's shortcut chooser, whose cover word tells the wheel hook that the chooser is over an open page. Lock rule for Muse voice turns (TMG27): the question whether a turn runs, stock's cancel and recorder stop, which the lock calls when it engages, and RecorderAdapter start with its one call in MuseChat's capture timer ('Call site muse_recorder_start'), refused while locked; only RecorderAdapter start has a 1.0.6.11 counterpart. Pins by the new_only_block.py window rule, also checked with the independent test's search. Lock rule for the assistant's second recorder: openNormalRecorder and its one call in the assistant's state machine ('Call site normal_recorder'), both with a 1.0.6.11 counterpart in an identical function; that base had no edit there. Recorder list guard (TMG27 must survive a damaged recordings list): stock's list load, RecorderService's store maker and rename, and the load's one call in RecorderService::init ('Call site rec_load'), which stops init before the store when the list is refused; the load and the call have no 1.0.6.11 counterpart (that init loads no list), the store maker and rename an identical one. Pins by the new_only_block.py window rule. Notification cards that are gone from the phone (TMG27): NotificationService's check whether a card may show, with its call for the first waiting card ('Call site notif_waiting'), stock's test whether a notification is a text, and ANCSAdapter's cancel with its call in the Removed event ('Call site ancs_removed'). The check, that call and the text test have a 1.0.6.11 counterpart, where that base had no edit; the cancel has none. Pins by the new_only_block.py window rule, but the cancel's is 22 bytes and the context before 'Call site notif_waiting' 20, not the tool's 16 and 18, because the independent test's masked search needs them. Text size: the punctuation wrapper getter and its one call in stock's language font getter ('Call site font_zh'), both with a 1.0.6.11 counterpart; that base had no edit there. Tuner: stock's algo record session (open, close, its stop question, the end of its reader's loop and the two LDR literals that name its callback and context), the recorder's read, the microphone mode's getter and the microphone switch, with two call sites ('Call site algo_mode', 'Call site algo_reader') that change nothing for any other session. Wear-chip probe (TMG27 diagnostic, owner item 2 of 2026-12-16): the AP I2C bus open and close (bes_i2cbus_initialize, bes_i2cbus_uninitialize), both with a 1.0.6.11 counterpart in an identical function; the probe reads through the bus's own transfer, which it reaches from the bus, so no transfer row. Pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP.",
+    "note": "1.0.7.22-only stock rows (owner decision 2026-12-06, port-1 step S4): the menu as a list of app records (records, tiles, labels, launch by id and knob; steps 4b-4d), none with a 1.0.6.11 counterpart, with the three LVGL image calls of its tile icons, which the 1.0.6.11 tree never called (their 1.0.6.11 addresses were not sought), and the 20 rows the 1.0.6.11 to 1.0.7.22 table retires and carries here with the counterpart it found and two routes each (DESIGN-TABLE-R2 section 6; a resume row is carried with its edit). Written by tools/new_only_block.py from the pinned stock APs; the Call site tile context after is 36 bytes, not the tool's shortest 16, because the independent test's masked search needs 36. Those 36 bytes are 4 bytes of code, the 16-byte literal pool of the function that holds the site and the first 16 bytes of the next function, so the context covers a literal pool and runs past that function's end; it is pinned as exact stock bytes and occurs once in the AP, also with BL/B.W displacements masked. Also TMG25's four remote-command rows (ANCS's mutex literal, rnlink's queue post, the mutex lock and unlock): kept together here so the four controls pins, old counterparts and measured routes stay in one block. The independent rule derives all four. TMG25(18) moves the queue post and lock into the source branch's earlier table, not this port's frozen predecessor. Also the Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang', TMG25), which both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved. Also the read-only flash copy's rows and the backup status word's stat call (TMG26; docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py). Live Rewind lock rule (owner question 5 of the 1.0.7.22 device plan): the RecallController trigger entry, an entry trampoline with one BL caller (the screen-off crown wake), and its resume row, both with no 1.0.6.11 counterpart; pins from the pinned 1.0.7.22 AP by the new_only_block.py window rule. Also the two stock calls that end a running round when the lock engages (the controller getter, and the exit). The getter's pin is 62 bytes, not the tool's shortest 46, because the independent test's masked search needs it: 44 bytes of code, its 16-byte literal pool and the first instruction of the next function. Also the getter of stock's shortcut chooser, whose cover word tells the wheel hook that the chooser is over an open page. Lock rule for Muse voice turns (TMG27): the question whether a turn runs, stock's cancel and recorder stop, which the lock calls when it engages, and RecorderAdapter start with its one call in MuseChat's capture timer ('Call site muse_recorder_start'), refused while locked; only RecorderAdapter start has a 1.0.6.11 counterpart. Pins by the new_only_block.py window rule, also checked with the independent test's search. Lock rule for the assistant's second recorder: openNormalRecorder and its one call in the assistant's state machine ('Call site normal_recorder'), both with a 1.0.6.11 counterpart in an identical function; that base had no edit there. Recorder list guard (TMG27 must survive a damaged recordings list): stock's list load, RecorderService's store maker and rename, and the load's one call in RecorderService::init ('Call site rec_load'), which stops init before the store when the list is refused; the load and the call have no 1.0.6.11 counterpart (that init loads no list), the store maker and rename an identical one. Pins by the new_only_block.py window rule. Notification cards that are gone from the phone (TMG27): NotificationService's check whether a card may show, with its call for the first waiting card ('Call site notif_waiting'), stock's test whether a notification is a text, and ANCSAdapter's cancel with its call in the Removed event ('Call site ancs_removed'). The check, that call and the text test have a 1.0.6.11 counterpart, where that base had no edit; the cancel has none. Pins by the new_only_block.py window rule, but the cancel's is 22 bytes and the context before 'Call site notif_waiting' 20, not the tool's 16 and 18, because the independent test's masked search needs them. Text size: the punctuation wrapper getter and its one call in stock's language font getter ('Call site font_zh'), both with a 1.0.6.11 counterpart; that base had no edit there. Tuner: stock's algo record session (open, close, its stop question, the end of its reader's loop and the two LDR literals that name its callback and context), the recorder's read, the microphone mode's getter and the microphone switch, with two call sites ('Call site algo_mode', 'Call site algo_reader') that change nothing for any other session. Wear-chip probe (TMG27 diagnostic, owner item 2 of 2026-12-16): the AP I2C bus open and close (bes_i2cbus_initialize, bes_i2cbus_uninitialize), both with a 1.0.6.11 counterpart in an identical function; the probe reads through the bus's own transfer, which it reaches from the bus, so no transfer row. Pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP. Backup refresh worker on 1.0.7.22 (TMG27, lane C1): stock's VFS open, close, read, write, lseek, lstat and unlink, the pthread attribute calls, pthread_create, usleep, the timed wake vote and its release, and the task walker. Each is a ledger row of firmware-research/recovery-10722/abi.json under the same name; pins by new_only_block.py.",
     "linkld": [
       {
         "symbol": "stock_records",
@@ -1657,6 +1657,330 @@
           "routes": [
             "Same masked record reader, including the magic and status word reads (m, MAP-AP-FUNCS.tsv record read)",
             "Boot resume obtains the current state before comparing PEND and ADOP (c, CHECK-Q2 Q2-13)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_open",
+        "address": "0x1090f589",
+        "bytes": "0eb490b582b000af07f1140301460b48",
+        "what": "open(path, flags, mode) of NuttX's VFS: a descriptor, or -1 with errno set. Flags 1 read, 2 write, 3 both, 4 create, 8 exclusive, 0x20 truncate",
+        "counterpart": {
+          "old": "0x107e5555",
+          "oldBytes": [
+            16,
+            "06e35c7234fd002737bd9e245f76971c1cd37b5c3960da3c01b0f73d0f495455"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address open (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_close",
+        "address": "0x1090d8ed",
+        "bytes": "0022002390b5044683b0cde9002302af",
+        "what": "close(fd): 0, or -1 with errno set. littlefs syncs the file only on its last reference",
+        "counterpart": {
+          "old": "0x107e3cdd",
+          "oldBytes": [
+            16,
+            "03ff4ef764d1a433c136a7061fab3749906c018b94b9ea020598c799d5dc222b"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address close (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_read",
+        "address": "0x1090fb91",
+        "bytes": "80b582b000afc7e9001239460122fff7e9ff0837bd4680bd2de9f047",
+        "what": "read(fd, buffer, bytes): the count read, 0 at end of file, or -1 with errno set",
+        "counterpart": {
+          "old": "0x107e59fd",
+          "oldBytes": [
+            16,
+            "1aebefd7751bbb94f7f14b24db04fdac17bb072be08b09113a8db18ed7f6f4e8"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address read (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_write",
+        "address": "0x109105bf",
+        "bytes": "80b582b000afc7e9001239460122fff7e9ff0837bd4680bd0346",
+        "what": "write(fd, buffer, bytes): the count written, or -1 with errno set",
+        "counterpart": {
+          "old": "0x107e6293",
+          "oldBytes": [
+            16,
+            "1aebefd7751bbb94f7f14b24db04fdac17bb072be08b09113a8db18ed7f6f4e8"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address write (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_seek",
+        "address": "0x1090f251",
+        "bytes": "90b583b002af39690091fff7dbff0029",
+        "what": "lseek(fd, offset, whence): a 64-bit offset in r2:r3 and whence on the stack; the new 64-bit position, or -1",
+        "counterpart": {
+          "old": "0x107e521d",
+          "oldBytes": [
+            16,
+            "918b1a4ecd2b76d026f3b1b64bd8ec4d4f055ef3f5ba9fa278a2ac129d8cae5f"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address lseek (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_lstat",
+        "address": "0x10910295",
+        "bytes": "98b5002200affff7ddff041e05daeaf779f3644204604ff0ff34204698bd0000",
+        "what": "lstat(path, buffer): 0, or -1 with errno set. Mode at +8, a 64-bit size at +32 (the littlefs stat op)",
+        "counterpart": {
+          "old": "0x107e5fa1",
+          "oldBytes": [
+            16,
+            "55cd7bd38a9755ceb687ae6e94778aa5aa2a5ef2c965df81b173b5b029bbc2df"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address lstat (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_unlink",
+        "address": "0x10910485",
+        "bytes": "98b500affff790ff0446002c4ff0000005daeaf77ff2644204604ff0ff3098bd2de9f04f",
+        "what": "unlink(path): 0, or -1 with errno set (ENOENT when absent)",
+        "counterpart": {
+          "old": "0x107e6159",
+          "oldBytes": [
+            16,
+            "762795339dabb3789b6d0a1c887775dbdb9f5dff8634d676bc1af5c8f60c5d00"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address unlink (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_attr_init",
+        "address": "0x104fb40d",
+        "bytes": "80b5034600af38b1044a03ca18601068",
+        "what": "pthread_attr_init(attr): copies stock's 12-byte default attribute block; 0",
+        "counterpart": {
+          "old": "0x104b3fe5",
+          "oldBytes": [
+            16,
+            "79bf157ec60265921b561595192f944fdb3c4d749adcb95c34f77e868bfdcb46"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address pthread_attr_init (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_attr_stack",
+        "address": "0x104fb457",
+        "bytes": "80b500af20b1ff2902d98160002080bd",
+        "what": "pthread_attr_setstacksize(attr, bytes): 0, or an error below 256 bytes",
+        "counterpart": {
+          "old": "0x104b402f",
+          "oldBytes": [
+            16,
+            "a00206f77fd5bcd0119b092779b35b87775187acd8106565b8936835e0f9dc17"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address pthread_attr_setstacksize (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_attr_detach",
+        "address": "0x104fb443",
+        "bytes": "80b500af20b1012902d8c170002080bd",
+        "what": "pthread_attr_setdetachstate(attr, state): writes attribute byte +3; 1 is detached",
+        "counterpart": {
+          "old": "0x104b401b",
+          "oldBytes": [
+            16,
+            "2fa5204eb2444521177cc8244132b6f25374481e3b4aa1062d3ada26983f7f73"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "use: stock's update worker creator calls it with 1 before pthread_create (c, re-gaps/work/CHECK-Q3.md Q3-03)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_attr_sched",
+        "address": "0x1096fc11",
+        "bytes": "80b500af20b1012902d88170002080bd",
+        "what": "pthread_attr_setinheritsched(attr, value): writes attribute byte +2; 1 is explicit scheduling",
+        "counterpart": {
+          "old": "0x10845959",
+          "oldBytes": [
+            16,
+            "a0a0fff8a16daccdc7e0990b6b53ffe28af697dba73cf47f6cf12d0ffb1b53d7"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address pthread_attr_setinheritsched (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_attr_priority",
+        "address": "0x104fb46b",
+        "bytes": "80b500af20b119b10b680370002080bd",
+        "what": "pthread_attr_setschedparam(attr, param): stores the low byte of the first word of *param as the priority",
+        "counterpart": {
+          "old": "0x104b4043",
+          "oldBytes": [
+            16,
+            "7420623e18b4a50224a74f48263bb4f92eed43326dfb02815bb2f7e306d1d9ff"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address pthread_attr_setschedparam (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_create",
+        "address": "0x104fb4b1",
+        "bytes": "80b582b002af009313460a460146024869f0eef0bd4680bd95b44f100446",
+        "what": "pthread_create(thread, attr, entry, arg): 0 on success. The task record keeps the exact entry pointer at +0x3c",
+        "counterpart": {
+          "old": "0x104b4089",
+          "oldBytes": [
+            16,
+            "b083e6de2dc0d48290bc3a57ea48a3fb2e92fcb296af0ec45511d5bfc0a60cbf"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address pthread_create (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_attr_destroy",
+        "address": "0x104fb42d",
+        "bytes": "80b500af28b100230360436083601846",
+        "what": "pthread_attr_destroy(attr): 0",
+        "counterpart": {
+          "old": "0x104b4005",
+          "oldBytes": [
+            16,
+            "e47dca1b48aaaf25c8b4024539b6ee42707948c5e3f25a73708d9d001961564b"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address pthread_attr_destroy (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_sleep",
+        "address": "0x1050204d",
+        "bytes": "80b584b00146002300af88b10a4ab0fbf2f2",
+        "what": "usleep(microseconds)",
+        "counterpart": {
+          "old": "0x104bac25",
+          "oldBytes": [
+            16,
+            "39fded0c2f1b06c08f867dc67dfd4e02f2497d4cb513d5c46a27d75fae4790af"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address usleep (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_vote",
+        "address": "0x10771211",
+        "bytes": "80b5131e82b002af0cdc0193074b0320",
+        "what": "Timed wake vote (id, level, ms): ms must be above 0; 0 on success, a negative value on failure. Expires on an LVGL timer",
+        "counterpart": {
+          "old": "0x106f2069",
+          "oldBytes": [
+            16,
+            "ef54db2c5d0ee12a32b896e0e7de92115fcde17bd01648b79107f7e46022df32"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map aligns the two addresses, same size, a changed body (m, MAP-AP-FUNCS.tsv)",
+            "use: the timed acquire that checks ms > 0 and calls the shared vote core (c, re-gaps/work/CHECK-Q3.md Q3-20)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_release",
+        "address": "0x10771241",
+        "bytes": "2de9f04385b004af054600f0b1f80c28",
+        "what": "Release a wake vote (id): 0 when released or when none is held, negative on a bad id or a failed clock vote",
+        "counterpart": {
+          "old": "0x106f2099",
+          "oldBytes": [
+            16,
+            "d95b47e54dc49666a54fd3e6e757febedd54d35249bd2db6a5d3b67d35643d52"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map aligns the two addresses, same size, a changed body (m, MAP-AP-FUNCS.tsv)",
+            "use: stock's transfer releases its id 0x1773 through it (c, re-gaps/work/CHECK-Q3.md Q3-19)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_task_walk",
+        "address": "0x10964ab1",
+        "bytes": "2de9f84f0646884600afeff311858023",
+        "what": "Task walker (handler, arg): under the scheduler lock and BASEPRI 0x80 it calls handler(task record, arg) for every occupied slot of the live task table",
+        "counterpart": {
+          "old": "0x1083b391",
+          "oldBytes": [
+            16,
+            "05f3f6264f60d1cd19aa476f32d0932c8f8bac45f644f90f01d8d0f37eeaaefa"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "use: the assert task dump calls it with two handlers and argument 0 (c, re-gaps/work/TASK-TABLE.md)"
           ]
         }
       }
