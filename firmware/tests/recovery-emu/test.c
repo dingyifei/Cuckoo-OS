@@ -56,7 +56,12 @@ static int read_at(void *ctx,const char *p,unsigned off,void *dst,unsigned n){
 /* One reader at a time, never on a file that changes, and never one opened before the file's last change. */
 static struct { int file; unsigned at,born; } reader={-1,0,0};
 static unsigned age,changed[RS_FILES],reads,seeks,opened;
-static void changes(int i){assert(reader.file!=i);changed[i]=++age;}
+/* A restart right before the cut_at-th file change (counted from x.changes=0). */
+static jmp_buf reboot;static unsigned cut_at;
+static void changes(int i){
+    if(cut_at&&x.changes+1==cut_at)longjmp(reboot,1);
+    assert(reader.file!=i);changed[i]=++age;
+}
 static int open_file(void *ctx,const char *p){
     if(lost(p))return -2;
     (void)ctx;int i=id(p);assert(reader.file<0);
@@ -363,6 +368,7 @@ static File live;
 static struct {
     unsigned now, sleeps, renews, releases, spawns, cancel_after, fail_renew;
     int spawn_error, release_error;
+    unsigned live_reads,fail_live;   /* this read of the running AP fails */
     unsigned stop_after,slow;   /* the stock veto at this yield; ms that each file hash chunk takes */
     bool fail_audio_hash,audio_hash_failed;
     RWEntry entry;
@@ -430,7 +436,7 @@ static bool spawn(void *ctx,unsigned stack,unsigned priority,RWEntry entry,void 
 }
 static bool live_read(void *ctx,unsigned off,void *p,unsigned n){
     (void)ctx;assert(n<=BR_CHUNK);
-    if(off+n>(unsigned)live.n)return false;
+    if(++sim.live_reads==sim.fail_live||off+n>(unsigned)live.n)return false;
     memcpy(p,live.data+off,n);return true;
 }
 #pragma clang diagnostic push
@@ -579,7 +585,6 @@ static void replacement_tests(void){
     assert(files[BR_AUDIO].data[0]==88&&cleanups==1);
     puts("PASS replacement: full preflight, interrupted moves, fresh capped confirmation and no repeated grant");
 }
-static jmp_buf reboot;
 static bool cut_write;
 static void deadline_in_write(void){
     assert(rw_report(&task)==RW_WRITING&&disk.fd>=0);
@@ -711,6 +716,62 @@ static void window_tests(void){
     assert(rw_result(&task)==RW_FAILED&&!task.exposed&&files[BR_DEST+BR_MANIFEST].n==2&&!disk.first_error);ordinary_update();
     assert(!last_enter.ok&&last_enter.room&&last_enter.whole&&!lines.last.enter_ms&&lines.last.moved_kb);
     puts("PASS window: 180 s stop nothing once the manifest is gone, 360 s do, over three starts; a slow run never removes it");
+}
+/* The running AP is the only source of this build's identity: any doubt about it stops the run before a file changes. */
+static void live_tests(void){
+    File before[BR_COUNT];
+    ready_fixture();launch_task();run_task();unsigned reads=sim.live_reads;
+    assert(rw_result(&task)==RW_VERIFIED&&reads==5);   /* the first word, then 12,400 bytes */
+    for(unsigned why=0;why<reads+5;why++){
+        ready_fixture();
+        if(why<reads)sim.fail_live=why+1;
+        else memcpy(live.data,&(uint32_t[]){0,~0u,0xbe57ec1d,0x1cec57be,0x3e57ec1c}[why-reads],4);   /* an unstamped or wrong first word */
+        memcpy(before,files+BR_DEST,sizeof before);launch_task();run_task();
+        assert(rw_result(&task)==RW_FAILED&&!disk.first_error&&!task.exposed&&!task.copied);
+        assert(sim.live_reads==(why<reads?why+1:1));   /* no retry, and no hash of an image without the stamp */
+        assert(!memcmp(before,files+BR_DEST,sizeof before)&&files[BR_PUBLISHED].n<0);ordinary_update();
+        /* The retained files are still the sources of the next start. */
+        sim.fail_live=0;live.data[0]=0x1c;live.data[1]=0xec;live.data[2]=0x57;live.data[3]=0xbe;
+        second_boot();run_task();assert(rw_result(&task)==RW_VERIFIED);
+    }
+    /* Another length in the table: of the AP, or of the manifest (too short for its MD5 field, or over the buffer). */
+    for(unsigned why=0;why<8;why++){
+        ready_fixture();
+        if(why<5)table.ap_bytes=(unsigned[]){0,3,12399,12401,0x9f0001}[why];
+        else table.length=(unsigned[]){0,43,BR_MANIFEST_MAX+1}[why-5];
+        memcpy(before,files+BR_DEST,sizeof before);launch_task();run_task();
+        assert(rw_result(&task)==RW_FAILED&&!disk.first_error&&!task.exposed&&!task.copied);
+        assert(!memcmp(before,files+BR_DEST,sizeof before)&&files[BR_PUBLISHED].n<0);ordinary_update();
+    }
+    puts("PASS running AP: a wrong first word, every failed NOR read and a wrong table length leave the old set whole");
+}
+/* Is the receipt on disk this build's? */
+static bool receipt_fits(void){
+    BRPackage p;File *f=files+BR_PUBLISHED;
+    return f->n==BR_RECEIPT_BYTES&&br_receipt_fits(f->data,BR_RECEIPT_BYTES,(uint8_t[32]){42},&p);
+}
+/* The same build installed again over a damaged backup with its receipt, cut at every file change: the next ordinary start is
+ * "settled" only while the manifest is there, and no receipt is ever on disk in the window. */
+static void receipt_tests(void){
+    unsigned cuts=0,settled_starts=0,in_window=0;
+    for(unsigned at=1;;at++){
+        ready_fixture();File package[BR_MANIFEST];memcpy(package,files+RS_STAGE,sizeof package);launch_task();run_task();
+        assert(receipt_fits());for(unsigned i=0;i<BR_MANIFEST;i++)files[BR_DEST+i].data[77]^=1;
+        reboot_task(42);memcpy(files+RS_STAGE,package,sizeof package);view.record=RF_IDLE;cleanups=0;
+        launch_task();x.changes=0;cut_at=at;
+        bool cut=setjmp(reboot)!=0;
+        if(!cut)run_task();
+        cut_at=0;
+        if(!cut){assert(rw_result(&task)==RW_VERIFIED&&receipt_fits()&&x.changes==at-1);break;}
+        cuts++;bool receipt=receipt_fits(),manifest=files[BR_DEST+BR_MANIFEST].n>0;
+        assert(manifest||!receipt);in_window+=!manifest;
+        reboot_task(42);own_receipt=receipt;idle_boot(false);
+        if(receipt){assert(boot.settled&&!sim.spawns);settled_starts++;}
+        else{assert(sim.spawns==1);run_task();assert(rw_result(&task)==RW_VERIFIED&&receipt_fits());}
+        own_receipt=false;
+    }
+assert(cuts>20&&in_window>10&&settled_starts>0);
+    printf("PASS receipt: cut at each of %u file changes of a repeated install, %u of them without a manifest, none with a receipt then\n",cuts,in_window);
 }
 /* Room before the manifest goes. Blocks of 4096: every new member takes 4 (12,400 or 12,600 bytes), the old ones are in the
  * directory (2 bytes) or take 4 as well. One member is written after the file it replaces is erased, two blocks stay free. */
@@ -1055,4 +1116,4 @@ static void table_tests(void){
     assert(!failures);
     puts("PASS task table: unreachable owners, growth, slow return, teardown, spawn failure, restart, wrap, copy-first retry");
 }
-int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();window_tests();space_tests();lost_volume_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}
+int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();window_tests();live_tests();receipt_tests();space_tests();lost_volume_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}

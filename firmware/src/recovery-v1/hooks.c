@@ -89,6 +89,12 @@ static int file_rename(void *ctx,const char *from,const char *to){
  else if(is(to,BR_DEST+BR_MANIFEST))BRF("manifest","op=publish rc=%d",rc);
  return rc;
 }
+/* A statfs walks the whole volume; every one is logged with its time, the one on the app task at a reservation too. */
+static int file_mount(void *ctx,unsigned vol,RSVolume *v){
+ uint32_t from=stream_tick();int rc=hooks_of(ctx)->mount(ctx,vol,v);
+ BRF("statfs","vol=%s rc=%d us=%u",vol==RS_OTA?"ota":"data",rc,(stream_tick()-from)*1000u);
+ return rc;
+}
 static int file_unlink(void *ctx,const char *path){
  int rc=hooks_of(ctx)->unlink(ctx,path);
  if(is(path,BR_DEST+BR_MANIFEST))BRF("manifest","op=remove rc=%d",rc);   /* -2: there was none */
@@ -165,6 +171,7 @@ static BRTarget *bind(void *ota){
  BRTarget *t=brt_alloc();if(!t){stream_free(h);return NULL;}
  memset(h,0,sizeof *h);t->service=h;h->ota=ota;h->app_tid=td_gettid();
  h->vfs=*brt_vfs();h->rename=h->vfs.rename;h->vfs.rename=file_rename;h->unlink=h->vfs.unlink;h->vfs.unlink=file_unlink;
+ h->mount=h->vfs.mount;h->vfs.mount=file_mount;
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
  h->write=h->vfs.write;h->vfs.write=br_fault_write;
 #endif

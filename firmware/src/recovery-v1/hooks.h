@@ -74,6 +74,7 @@ typedef struct {
  RSVfs vfs;             /* brt_vfs() with rename and unlink logged (and stage moves counted); the store's ops */
  int (*rename)(void *,const char *,const char *);
  int (*unlink)(void *,const char *);
+ int (*mount)(void *,unsigned,RSVolume *);
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
  int (*write)(void *,int,const void *,unsigned);   /* the fault knob (fault.c): the real write, and what its file says */
  uint8_t fault;

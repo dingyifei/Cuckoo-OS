@@ -13,7 +13,7 @@ typedef struct {int n;uint8_t *d;} File;
 static File f[RS_FILES],live;
 static const unsigned bytes[BR_MANIFEST]={1461920,10150000,1279232,1449368,537376,24021,433452};   /* an update's members */
 static struct {unsigned statfs,lstat,opens,reads,writes,sleeps;uint64_t read,wrote,nor;} c;
-static struct {double call_us,file_us_kb,nor_us_kb;} cost;   /* per file read call; per KiB read or written; per KiB of NOR */
+static struct {double call_us,file_us_kb,nor_us_kb,write_us_kb;} cost;   /* per file read call; per KiB read or written; per KiB of NOR; per KiB written on top */
 static double now_us;
 static BRTable table;static RWTask task;static RSStore st;
 static int id(const char *p){for(int i=0;i<RS_FILES;i++){const char *q=rs_path((unsigned)i);if(q&&!strcmp(q,p))return i;}abort();}
@@ -32,7 +32,7 @@ static int read_(void *x,int fd,unsigned o,void *d,unsigned n,bool seek){
  memcpy(d,g->d+o,n);c.read+=n;passes(n);return (int)n;
 }
 static int create(void *x,const char *p,unsigned a,unsigned m){(void)x;(void)a;(void)m;c.opens++;int i=id(p);assert(!f[i].d);f[i].d=malloc(0x9f0000);f[i].n=0;return i;}
-static int write_(void *x,int fd,const void *s,unsigned n){(void)x;c.writes++;c.wrote+=n;memcpy(f[fd].d+f[fd].n,s,n);f[fd].n+=(int)n;passes(n);return (int)n;}
+static int write_(void *x,int fd,const void *s,unsigned n){(void)x;c.writes++;c.wrote+=n;memcpy(f[fd].d+f[fd].n,s,n);f[fd].n+=(int)n;passes(n);now_us+=cost.write_us_kb*n/1024;return (int)n;}
 static int sync_(void *x,int fd){(void)x;(void)fd;return 0;}
 static int close_(void *x,int fd){(void)x;(void)fd;return 0;}
 static int sync_old(void *x,const char *p){(void)x;(void)p;c.opens++;return 0;}
@@ -55,7 +55,9 @@ static bool hash_init(void *x,bool m){(void)x;with=m;CC_SHA256_Init(&sha);CC_MD5
 static bool hash_update(void *x,const void *p,unsigned n){(void)x;CC_SHA256_Update(&sha,p,n);if(with)CC_MD5_Update(&md5,p,n);return true;}
 static bool hash_final(void *x,uint8_t *s,uint8_t *m){(void)x;CC_SHA256_Final(s,&sha);if(m)CC_MD5_Final(m,&md5);return true;}
 static void walk(void *x,RWVisit v,void *a){(void)x;(void)v;(void)a;}
-static const RWOps ops={ms,yes,no,sleep_,vote,release,spawn,nor,hash_init,hash_update,hash_final,yes,yes,walk,NULL,NULL,NULL};
+static RWEnd last;
+static void ended(void *x,const RWEnd *e){(void)x;last=*e;}
+static const RWOps ops={ms,yes,no,sleep_,vote,release,spawn,nor,hash_init,hash_update,hash_final,yes,yes,walk,NULL,ended,NULL};
 
 static void fill(File *g,unsigned n,uint32_t seed){
  free(g->d);g->d=malloc(0x9f0000);g->n=(int)n;seed=seed*2654435761u+1;
@@ -108,7 +110,8 @@ static unsigned starts(const char *speed,bool print,bool *old_whole){
  if(print)puts("");
  return n;
 }
-static void caps(void){assert(c.statfs<=10&&c.opens<=60&&c.read<=48000000&&c.nor<=11000000);}
+static void caps_at(uint64_t files){assert(c.statfs<=10&&c.opens<=60&&c.read<=files&&c.nor<=11000000);}
+static void caps(void){caps_at(48000000);}
 
 int main(int argc,char **argv){
  bool print=argc>1&&!strcmp(argv[1],"table");
@@ -124,9 +127,14 @@ int main(int argc,char **argv){
  assert(rw_result(&task)==RW_VERIFIED&&task.copied==1);if(print)show("whole run, only the AP differs");
  caps();assert(c.wrote-bytes[BR_AP]<20000);
  /* A receipt that names the new content over files that don't have it is only a hint: they are hashed, refused, replaced. */
- world(false);receipt();for(unsigned i=0;i<BR_MANIFEST;i++)f[BR_DEST+i].d[99]^=1;
- memset(&c,0,sizeof c);assert(boot(true));rw_worker_entry(&task);
- assert(rw_result(&task)==RW_VERIFIED&&task.copied==BR_MANIFEST);
+ for(unsigned sized=0;sized<2;sized++){   /* the AP has another size; or all seven have the right one. Each damaged file is read once more */
+  world(false);if(sized)fill(f+BR_DEST+BR_AP,bytes[BR_AP],BR_AP+10);
+  receipt();for(unsigned i=0;i<BR_MANIFEST;i++)f[BR_DEST+i].d[99]^=1;
+  memset(&c,0,sizeof c);assert(boot(true));rw_worker_entry(&task);
+  assert(rw_result(&task)==RW_VERIFIED&&task.copied==BR_MANIFEST);
+  if(print)show(sized?"damaged, the receipt fits all":"damaged, the receipt fits six");
+  caps_at(62000000);
+ }
  /* A check of a backup that is already right. */
  memset(&c,0,sizeof c);assert(boot(false));rw_worker_entry(&task);
  assert(rw_result(&task)==RW_VERIFIED&&!task.copied);if(print)show("check only, nothing to write");
@@ -140,6 +148,16 @@ int main(int argc,char **argv){
   memset(&cost,0,sizeof cost);cost.file_us_kb=1024/r;cost.nor_us_kb=51.2;snprintf(name,sizeof name,"%.2f MB/s read and write",r);
   unsigned n=starts(name,print,&whole);assert(n==1||(!n&&whole));   /* in time at the first start, or the old backup stays */
   if(r>=1)assert(n==1);
+ }
+ /* Writes slower than reads: the projection knows the read rate only, so the window takes longer than it says. Verified at the
+  * first start, past 180 s or not, as long as the ceiling holds. */
+ static const struct {double mb,slower;} uneven[]={{1,4},{.5,4},{.5,8}};
+ for(unsigned i=0;i<sizeof uneven/sizeof *uneven;i++){
+  memset(&cost,0,sizeof cost);cost.file_us_kb=1024/uneven[i].mb;cost.nor_us_kb=51.2;cost.write_us_kb=cost.file_us_kb*(uneven[i].slower-1);
+  snprintf(name,sizeof name,"%.2f MB/s, writes 1/%.0f",uneven[i].mb,uneven[i].slower);unsigned n=starts(name,print,&whole);
+  if(print)printf("%-24s the window: %u to %u ms of %u\n","",last.enter_ms,last.published_ms,last.run_ms);
+  assert(n==1&&last.published_ms>last.enter_ms&&last.run_ms<RW_CEILING_MS);
+  if(!i)assert(last.run_ms<RW_LIMIT_MS);
  }
  memset(&cost,0,sizeof cost);
  printf("PASS cost: at most 10 statfs, 60 opens, 48 MB of files and 11 MB of NOR in a whole run; three passes over the package, one over the live AP; at any steady speed it is done at the first start or the old backup stays\n");

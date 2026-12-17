@@ -76,7 +76,8 @@ static int counter_get(void){File *f=find(rs_path(BR_ATTEMPTS));return f&&f->n==
 static void stage(void){for(unsigned i=0;i<BR_MANIFEST;i++)put(rs_path(RS_STAGE+i),"s",1);}
 static void unstage(void){for(unsigned i=0;i<BR_MANIFEST;i++){File *f=find(rs_path(RS_STAGE+i));if(f)f->used=false;}}
 static unsigned retained(void){unsigned n=0;for(unsigned i=0;i<BR_MANIFEST;i++)n+=find(rs_path(i))!=NULL;return n;}
-static int v_mount(void *c,unsigned v,RSVolume *m){(void)c;(void)v;m->type=RS_LITTLEFS;m->block=131072;m->free=26;return 0;}
+static unsigned Mounts;
+static int v_mount(void *c,unsigned v,RSVolume *m){(void)c;(void)v;Mounts++;Ms+=40;m->type=RS_LITTLEFS;m->block=131072;m->free=26;return 0;}
 static int v_size(void *c,const char *p){(void)c;if(IoFails)return -5;File *f=find(p);return f?f->n:BR_ABSENT;}
 static int v_read(void *c,const char *p,unsigned off,void *o,unsigned n){(void)c;File *f=find(p);if(!f||off+n>(unsigned)f->n)return -5;memcpy(o,f->data+off,n);return (int)n;}
 static char Reading[64];
@@ -173,6 +174,7 @@ static void fresh_confirm(bool inside){
  assert(lines("[BRF] boot ms=")==1&&lines("grant=fresh attempts=absent")==1);
  assert(lines("[BRF] retain ms=")==1&&lines("moved=7/7 rc=0")==1);
  assert(lines("[BRF] reserve ms=")==1&&lines("attempts=absent->1 volatile=0")==1);
+ assert(lines("[BRF] statfs ms=")==1&&lines("vol=data rc=0 us=40000")==1);   /* the app task asks one volume, once */
  assert(lines("walk ms=")==2&&lines("at=reserve present=0")==1&&lines("at=launch present=0")==1);
  assert(lines("[BRF] check ms=")==1&&lines("hold ms=")>=1&&lines("site=A us=")==1);
  /* While it runs: every new start refused before stock, by the table; continuations are not ours to see. */

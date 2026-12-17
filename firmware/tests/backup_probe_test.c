@@ -100,7 +100,7 @@ static void pass_tests(void){
  uint32_t stats=fs.stats,reads=fs.reads;for(unsigned i=0;i<5;i++){w=query();assert(!memcmp(&w,&all,sizeof w));}assert(fs.stats==stats+5&&fs.reads==reads&&fs.volumes==2&&allocs==1);
  start(170,170);n=finish(&w);assert(n>=3&&n<=4);
  start(900,170);w=query();assert(w.present==1&&(w.flags&TD_BK_TIME));n=1+finish(&w);assert(w.present==7&&pass.match&&n<=5);
- start(900,600);n=finish(&w);assert(n==7&&w.ms==900+7*600);
+ start(900,600);n=finish(&w);assert(n==7&&n<=1+8&&w.ms==900+7*600);   /* the first query and the phone's eight re-asks */
  /* A missing, a failed and an unreadable member in an unfinished pass: the three counts stay exact. */
  start(0,170);drop("/mnt/nand_ota/nuttx_audio.bin");find("/mnt/nand_ota/nuttx_ap.bin")->data=stamped;w=query();assert(w.missing==1&&w.present==2&&w.failed==1&&(w.flags&TD_BK_TIME));
  finish(&w);assert(w.missing==1&&w.present==6&&w.failed==1&&!pass.match);
