@@ -147,4 +147,8 @@ bool tlv_draw(TLKView *v,const TLVScene *s,unsigned lang){
  }
  v->drawn=true;return true;
 }
+TIORect tlv_label_rect(unsigned i){return label_rect(i<TLV_LABELS?i:TLV_B);}
+bool tlv_pin_text_covered(const void *font,unsigned lang,int (*covered)(const void *,const char *)){
+ return font&&covered&&covered(font,tio_text(TT_LOCK_HINT,lang))&&covered(font,TLV_PIN_STATUS_CHARS);
+}
 void tlv_close(TLKView *v){if(v&&v->open&&v->root)v->api.destroy(v->api.ctx,v->root);if(v)memset(v,0,sizeof *v);}

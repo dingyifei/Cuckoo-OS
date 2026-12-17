@@ -51,6 +51,10 @@ extern unsigned tio_lang_stored(void);
  * tio_card_up (stage 1 loads, then the off switch G = the board guard's decision, then the stock calls) and the card
  * features' one test switch TIO_HOLD_FAULT_TEST, both from this header. */
 #include "notif-v1/notif_card_up.h"
+#include "stock_layout.h"
+#include "font-v1/font_test.h"   /* TMG27: tft_text_covered, for the PIN screen's pixel font (pin_font below) */
+extern void *menu_font(int,int);
+extern void menu_text_font(void *,void *,uint32_t);
 extern void native_report_activity(void);
 /* global-remote-v1/remote_native.c, LVGL thread: one find(); cancels an ACTIVE phone-started knob calibration session (the
  * hold withholds its raw counts) and returns the live detent D (300..600), as tio_knob_detent() does. */
@@ -172,6 +176,26 @@ static void cover_drop(LockCtl *c){
  if(c->cover){tio_lv_obj_delete(c->cover);c->cover=NULL;layers_hidden(false);}
  c->status_read=false;
 }
+/* TMG27: the PIN screen's band T labels (hint, time, battery) in our pixel font. They are lens-label (18 px), and stock's 18 px
+ * node has no pixel tables (font-v1/font_test.c installs them on the 20 px and 24 px nodes only), so they take the 20 px
+ * default-chain font: lat12 then cjk12, line height 12, ahead of Roboto 20. Only when lock_view.c's tlv_pin_text_covered
+ * says that font is one of the module's tables and holds every text the three labels can show in this cover's language;
+ * otherwise (the pair not installed yet, as on 1.0.7.22 before the first frame, or a text it lacks) all three keep stock's
+ * 18 px font, as before. Each label keeps its box's x and width; its height becomes the font's line and it moves down by
+ * half the difference, so the 12 px line sits on the centre of the 22 px lens-label box (tio_hint_rect, TLV_STATUS_W).
+ * UI thread, right after tlv_open (the labels are new with every cover). */
+static int pin_covered(const void *font,const char *utf8){return tft_text_covered((const TFTFont *)font,utf8);}
+static void pin_font(LockCtl *c){
+ const TFTFont *f=(const TFTFont *)menu_font((int)TIO_STOCK_FONT_SIZE_TEXT,0);
+ if(!tlv_pin_text_covered(f,c->lang,pin_covered))return;
+ const int line=(int)f->line_height;if(line<8||line>TIO_LINE(TIO_FONT_LABEL))return;
+ static const unsigned ids[]={TLV_HINT,TLV_TIME,TLV_BATT};
+ for(unsigned i=0;i<sizeof ids/sizeof ids[0];i++){
+  void *o=c->view.labels[ids[i]];const TIORect r=tlv_label_rect(ids[i]);
+  menu_text_font(o,(void *)f,0);tio_lv_obj_set_size(o,r.w,line);native_align(o,1,r.x,r.y+(r.h-line)/2);
+ }
+ TR("[TurboLock] pin labels in the pixel font");
+}
 /* The cover: one black object on the sys layer with the top layer hidden, and the lock view created on it. The view's
  * root takes the cover's size, which LVGL applies at its next layout pass, so the view opens on a later call (the next
  * key, wheel step or 250 ms tick). Returns 1 ready, 0 waiting for the layout, -1 failed (the caller keeps the panel dark). */
@@ -190,6 +214,7 @@ static int cover_make(LockCtl *c){
   return 0;
  }
  TNWidgets w=tn_lvgl_widgets();if(!tlv_open(&c->view,&w,NULL,c->cover)){TR("[TurboLock] view open failed");cover_drop(c);return -1;}
+ pin_font(c);
  menu_text_align(c->view.labels[TLV_BATT],3,0);   /* battery right-aligned to the core edge, as on the launcher menu */
  menu_text_align(c->view.labels[TLV_M],2,0);menu_text_align(c->view.labels[TLV_B],2,0);   /* the message lines centred */
  c->view_open=true;return 1;
