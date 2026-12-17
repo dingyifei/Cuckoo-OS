@@ -369,15 +369,18 @@ static NSString *RedactStringAt(NSString *s, int depth) {
         // A second pass, after the first one: it can only hide more, also where the value of one of its names is itself a name with a value.
         // Names whose words may have a space between them, and then end there ("session keyboard" is no name): a key that is private or
         // signs, a session or auth key, an auth code, the device's MAC and serial number, the Bluetooth address. "sign" is a word of its
-        // own (not "design key"), or starts with a capital after a small letter. mac and sn end the name (not deviceSnapshot).
+        // own (not "design key"), or starts with a capital after a small letter. mac and sn end the name (not deviceSnapshot). And the first
+        // list's two-word names with a space: serial number, api, app, access and secret key (not "serial numbers", not "monkey key").
         NSString *spaced =
             @"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:(?:private|session|auth|(?:(?<![A-Za-z])sign|(?-i:(?<=[a-z0-9])Sign)))(?:[_.-]?key(?!board)| key(?![A-Za-z0-9]))"
-             "|auth(?:[_.-]?code| code(?![A-Za-z0-9]))|bluetooth[ _.-]?address|device[ _.-]?(?:mac|sn)(?![A-Za-z0-9]))[A-Za-z0-9_-]*)";
-        // And any name of either pass with one more word after a dot: token.value, device.id.old.
-        more = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"((?:%@)(?:\\.(?>[A-Za-z0-9_-][A-Za-z0-9_-]*))?+|(?:%@)\\.(?>[A-Za-z0-9_-][A-Za-z0-9_-]*))%@", spaced, names, value] options:NSRegularExpressionCaseInsensitive error:nil];
+             "|auth(?:[_.-]?code| code(?![A-Za-z0-9]))|bluetooth[ _.-]?address|device[ _.-]?(?:mac|sn)(?![A-Za-z0-9])"
+             "|(?:serial number|(?:api|app|access|secret) key)(?![A-Za-z0-9]))[A-Za-z0-9_-]*)";
+        // And any name of either pass with one or two more words after a dot: token.value, device.id.old, token.a.b. Two at most: with no
+        // limit, a run of "token.a" was tried to its end from every "token" in it (minutes for 256 KB).
+        more = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"((?:%@)(?:\\.(?>[A-Za-z0-9_-][A-Za-z0-9_-]*)){0,2}+|(?:%@)(?:\\.(?>[A-Za-z0-9_-][A-Za-z0-9_-]*)){1,2}+)%@", spaced, names, value] options:NSRegularExpressionCaseInsensitive error:nil];
         // A value ends at a space, a comma or a quotation mark. If it is itself one of these names with a value (secret.key: token: abcd), all of that
         // is hidden. At most eight such names in a row, so that a long text of nothing else costs no more than its length.
-        NSString *any = [NSString stringWithFormat:@"(?:%@|%@)(?:\\.(?>[A-Za-z0-9_-][A-Za-z0-9_-]*))?+", spaced, names];
+        NSString *any = [NSString stringWithFormat:@"(?:%@|%@)(?:\\.(?>[A-Za-z0-9_-][A-Za-z0-9_-]*)){0,2}+", spaced, names];
         nested = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"(%@)(%@)((?:%@%@){1,8}+%@)", any, between, any, between, one] options:NSRegularExpressionCaseInsensitive error:nil];
     });
     NSString *out = s;
