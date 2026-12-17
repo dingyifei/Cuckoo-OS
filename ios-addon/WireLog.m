@@ -89,6 +89,28 @@ static NSArray<NSArray<NSString *> *> *IdentifierNames(void) {
     dispatch_once(&o, ^{ n = @[@[@"device", @"id"], @[@"account", @"id"], @[@"user", @"id"], @[@"app", @"cert"], @[@"key", @"alias"]]; });
     return n;
 }
+// C41 (M3): names of the owner's contact, sign-in and network data, written as two words. Like IdentifierNames they go to both rules
+// (the key rule's run-together match and the free-text pair pattern), but they are no identifiers, so TIOWireLogIdentifierNames leaves
+// them out. One-word names of the same kind are PrivateWords.
+static NSArray<NSArray<NSString *> *> *PrivatePairNames(void) {
+    static NSArray *n; static dispatch_once_t o;
+    dispatch_once(&o, ^{ n = @[@[@"phone", @"number"], @[@"pass", @"code"], @[@"verify", @"code"], @[@"sms", @"code"]]; });
+    return n;
+}
+// Whole words that mark the value as the owner's: Wi-Fi network names, mail addresses, PINs and one-time codes. A word counts only
+// whole (pinned, shipping, telemetry stay readable). Places are IsPlaceName's and IsLocationValue's: they hide a number without its
+// length.
+static NSArray<NSString *> *PrivateWordList(void) {
+    return @[@"ssid", @"bssid", @"email", @"pin", @"otp", @"passcode", @"captcha"];
+}
+// A phone number's words count only as the last word of a name (phone, userPhone, contact_mobile, homeTel) or before "number"
+// (PrivatePairNames): RayNeo's phoneTotalDurationMs is a time, not a number to call.
+static NSArray<NSString *> *PhoneWordList(void) { return @[@"phone", @"mobile", @"tel"]; }
+static NSSet<NSString *> *PrivateWords(void) {
+    static NSSet *w; static dispatch_once_t o;
+    dispatch_once(&o, ^{ w = [NSSet setWithArray:PrivateWordList()]; });
+    return w;
+}
 NSArray<NSString *> *TIOWireLogIdentifierNames(void) {
     NSMutableArray<NSString *> *out = [NSMutableArray new];
     for (NSArray<NSString *> *name in IdentifierNames()) [out addObject:[name componentsJoinedByString:@"_"]];
@@ -105,12 +127,13 @@ BOOL TIOWireLogKeyIsSensitive(NSString *key) {
     NSArray<NSString *> *words = Words(key);
     NSMutableString *joined = [NSMutableString new];
     for (NSString *w in words) {
-        if ([HardWords() containsObject:w] || [IdentifierWords() containsObject:w]) return YES;
+        if ([HardWords() containsObject:w] || [IdentifierWords() containsObject:w] || [PrivateWords() containsObject:w]) return YES;
         [joined appendString:w];
     }
+    if ([PhoneWordList() containsObject:words.lastObject ?: @""]) return YES;
     // Device, account and user identifiers and RayNeo AI 1.0.37's app identity (IdentifierNames): deviceId, device_id,
     // accountId, userId, bindDeviceIdList, appCertWire, keyAlias.
-    for (NSArray<NSString *> *name in IdentifierNames()) if ([joined containsString:[name componentsJoinedByString:@""]]) return YES;
+    for (NSArray<NSString *> *name in [IdentifierNames() arrayByAddingObjectsFromArray:PrivatePairNames()]) if ([joined containsString:[name componentsJoinedByString:@""]]) return YES;
     // A key that is just "id" (id, ID, _id): the stock app passes device identifiers under it. taskId and businessId stay readable.
     if ([joined isEqualToString:@"id"]) return YES;
     // "identifier" alone: CBPeripheral and CBCentral carry the device's ID under it. bundleIdentifier stays readable.
@@ -144,6 +167,13 @@ static BOOL IsPlaceName(NSArray<NSString *> *words) {
     dispatch_once(&o, ^{ place = [NSSet setWithArray:@[@"latitude", @"longitude", @"lat", @"lng", @"lon", @"latlng", @"latlon", @"altitude", @"coordinate", @"coordinates"]]; });
     for (NSString *w in words) if ([place containsObject:w]) return YES;   // also centerLatitude, latitudeDelta
     return NO;
+}
+// C41 (M3): a location given as a text, a number or a list of them ("location": "48.21,16.48", [48.21, 16.48]). A map, or a list that
+// holds maps, keeps its shape: its fields are judged by their own names (latitude, speed …).
+static BOOL IsLocationValue(NSString *key, id val) {
+    if ([val isKindOfClass:NSDictionary.class] || ![Words(key) containsObject:@"location"]) return NO;
+    if ([val isKindOfClass:NSArray.class]) for (id e in (NSArray *)val) if ([e isKindOfClass:NSDictionary.class]) return NO;
+    return YES;
 }
 // A map that describes a device (the fields of RayNeo's device record): its "name" is the one the owner chose.
 static BOOL IsDeviceRecord(NSDictionary *map) {
@@ -341,9 +371,12 @@ static NSString *RedactStringAt(NSString *s, int depth) {
     s = TIOWireLogScrubIdentifiers(s);
     if (s.length > 262144) return RedactedMarker(length);
     if (length < 7) return s;   // "id=" and the shortest value masked below
-    static NSRegularExpression *bearer, *jwt, *identity, *pair, *more, *nested; static dispatch_once_t o;
+    static NSRegularExpression *bearer, *jwt, *identity, *mac, *pair, *more, *nested; static dispatch_once_t o;
     dispatch_once(&o, ^{
         bearer = [NSRegularExpression regularExpressionWithPattern:@"\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}" options:NSRegularExpressionCaseInsensitive error:nil];
+        // C41 (M3): a MAC address in free text, six hex pairs with one kind of separator, not inside a longer run of them (addr:AA:BB:…
+        // and RayNeo-AA:BB:… are hidden; a seventh pair or a hex digit next to it is no MAC address).
+        mac = [NSRegularExpression regularExpressionWithPattern:@"(?<![0-9A-Fa-f])(?<![0-9A-Fa-f]{2}[:-])[0-9A-Fa-f]{2}([:-])[0-9A-Fa-f]{2}(?:\\1[0-9A-Fa-f]{2}){4}(?![0-9A-Fa-f])(?![:-][0-9A-Fa-f]{2})" options:0 error:nil];
         jwt = [NSRegularExpression regularExpressionWithPattern:@"\\beyJ[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]*" options:0 error:nil];
         // The value shape of RayNeo AI 1.0.37's key alias, app_identity_v2:<digits>:<64 hex>, wherever it appears.
         identity = [NSRegularExpression regularExpressionWithPattern:@"app_identity_v2:[0-9]+:[0-9A-Fa-f]{64}" options:NSRegularExpressionCaseInsensitive error:nil];
@@ -355,12 +388,24 @@ static NSString *RedactStringAt(NSString *s, int depth) {
         // again from every position, a long hex or Base64 text held the writer queue for minutes. So a word that begins another one needs
         // one branch for both (secret, secret.key): the first that fits stays, and the longer one is not tried any more.
         NSMutableArray<NSString *> *ids = [NSMutableArray new];
-        for (NSArray<NSString *> *name in IdentifierNames()) [ids addObject:[name componentsJoinedByString:@"[_.-]?"]];
+        for (NSArray<NSString *> *name in [IdentifierNames() arrayByAddingObjectsFromArray:PrivatePairNames()]) [ids addObject:[name componentsJoinedByString:@"[_.-]?"]];
+        // C41 (M3): PrivateWords and the place words as whole words of a name, where Words() would split it: at its start, after _ or -,
+        // at a small-to-capital step (wifiSsid, userEmail) and before a capital that starts a word (SSIDName); and the same at the end
+        // (pinCode, PIN_CODE). Case is compared only there, (?-i:…): pinned, shipping, latency, telemetry and LATENCY stay readable.
+        // One look per run of name characters, from its start, (?>…), as for the credential words.
+        NSArray<NSString *> *wordList = [PrivateWordList() arrayByAddingObjectsFromArray:@[@"latitude", @"longitude", @"lat", @"lng", @"lon", @"location", @"coordinates?"]];
+        NSString *wordNames = [NSString stringWithFormat:
+            @"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*?(?-i:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))(?:%@)(?-i:(?![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])|(?=[A-Z][a-z]))[A-Za-z0-9_-]*)",
+            [wordList componentsJoinedByString:@"|"]];
+        NSString *phoneNames = [NSString stringWithFormat:
+            @"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*?(?-i:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))(?:%@)(?![A-Za-z0-9_-]))",
+            [PhoneWordList() componentsJoinedByString:@"|"]];
         NSString *names = [NSString stringWithFormat:
             @"(?<![A-Za-z0-9_-])_?id(?:entifier)?|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:token|secret(?:[_.-]?key)?|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api[_.-]?key|app[_.-]?key|access[_.-]?key|%@|serial(?:[_.-]?number)?|mac[_.-]?address|uuid)[A-Za-z0-9_-]*)"
              "|(?<![A-Za-z0-9_-])(?:(?:[A-Za-z0-9]+_)?(?:sn|mac|imei|udid)|address|bluetooth_?address)"   // whole names: not asn, machine or snapshot
-             "|(?<![A-Za-z0-9_-])[A-Za-z0-9]*[a-z0-9](?-i:Sn|SN|Mac|MAC|Imei|IMEI|Udid|UDID)",       // deviceMac, glassesSn
-            [ids componentsJoinedByString:@"|"]];
+             "|(?<![A-Za-z0-9_-])[A-Za-z0-9]*[a-z0-9](?-i:Sn|SN|Mac|MAC|Imei|IMEI|Udid|UDID)"        // deviceMac, glassesSn
+             "|%@|%@",
+            [ids componentsJoinedByString:@"|"], wordNames, phoneNames];
         // "Four or more" is written as four and then any number: with {4,} and with ++ the engine keeps a state for each character, gives up at
         // 100,000 to 200,000 of them, and then finds nothing from that value on. Spaces are [\s]*, not \s*, for the same reason.
         NSString *part = @"[^\"&\\s,}\\\\\\]]", *one = [NSString stringWithFormat:@"(?!<redacted)%@{4}%@*", part, part];
@@ -397,7 +442,7 @@ static NSString *RedactStringAt(NSString *s, int depth) {
             if (b && ![a isEqualToData:b]) out = [[NSString alloc] initWithData:b encoding:NSUTF8StringEncoding] ?: out;
         }
     }
-    for (NSRegularExpression *re in @[bearer, jwt, identity]) {
+    for (NSRegularExpression *re in @[bearer, jwt, identity, mac]) {
         NSArray<NSTextCheckingResult *> *hits = [re matchesInString:out options:0 range:NSMakeRange(0, out.length)];
         if (!hits.count) continue;
         NSMutableString *m = [out mutableCopy];
@@ -891,7 +936,7 @@ static id JVDictionary(NSDictionary *d, int depth, BOOL text, WLShow show) {
         NSString *word = Words(p[0]).lastObject ?: @"";
         if ([@[@"device", @"devices", @"peer", @"glasses"] containsObject:word]) val = WithoutDeviceName(val);
         if (hide) out[outKey] = RedactedMarker(ValueLength(val));
-        else if (val != NSNull.null && IsPrivateName(p[0], d, text)) out[outKey] = [val isKindOfClass:NSNumber.class] ? @"<hidden number>" : IsMarker(val) ? val : RedactedMarker(ValueLength(val));
+        else if (val != NSNull.null && (IsPrivateName(p[0], d, text) || IsLocationValue(p[0], val))) out[outKey] = [val isKindOfClass:NSNumber.class] ? @"<hidden number>" : IsMarker(val) ? val : RedactedMarker(ValueLength(val));
         else if (!text && [val isKindOfClass:NSString.class] && ([word isEqualToString:@"name"] || [word isEqualToString:@"path"]) && [[Words(p[0]) componentsJoinedByString:@""] hasSuffix:[@"file" stringByAppendingString:word]]) out[outKey] = WithoutFileName(JV(val, depth + 1));
         else if (text) out[outKey] = TextSafe(val, RuleName(d, p[0]), IsParameters(p[0]) || (show == WLShowCodes && [p[0] isEqual:@"data"]) ? WLShowNone : show, depth + 1);
         else if ([p[0] isEqual:@"chunkData"] && val != NSNull.null) out[outKey] = HiddenBytes(ValueLength(val));   // a piece of a file, also of a teleprompter script

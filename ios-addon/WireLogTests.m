@@ -2460,6 +2460,53 @@ static void TestOldPatternStillHidden(void) {
     if (faults) { fprintf(stderr, "old and new pattern: %lu texts show more than before\n", (unsigned long)faults); abort(); }
 }
 
+// C41 (M3): contact, sign-in, network and place names are hidden by the key rule and in free text, as whole words only; a MAC address in
+// free text is hidden by its shape. Every value here is made up.
+static void TestC41PrivateNames(void) {
+    NSArray<NSString *> *keys = @[@"ssid", @"SSID", @"wifiSsid", @"wifi_ssid", @"bssid", @"BSSID", @"phone", @"userPhone", @"phoneNumber", @"phone_number", @"phonenumber",
+                                  @"PHONE_NUMBER", @"mobile", @"contactMobile", @"tel", @"homeTel", @"email", @"userEmail", @"emailAddress", @"EMAIL", @"pin", @"pinCode", @"PIN_CODE",
+                                  @"otp", @"otpCode", @"passcode", @"passCode", @"verifyCode", @"verify_code", @"verifycode", @"smsCode", @"sms_code", @"captcha", @"captchaCode"];
+    for (NSString *k in keys) {
+        if (!TIOWireLogKeyIsSensitive(k)) { fprintf(stderr, "key not hidden: %s\n", k.UTF8String); assert(0); }
+        NSDictionary *j = TIOWireLogJSON(@{k: @"abcdefgh1234"});
+        assert([[j.allValues.firstObject description] hasPrefix:@"<redacted"]);
+    }
+    // Places: hidden by IsPlaceName and IsLocationValue (a number without its length), not by the key rule.
+    for (NSString *k in @[@"latitude", @"longitude", @"lat", @"lng", @"lon", @"location", @"coordinate", @"coordinates", @"userLocation"]) {
+        NSDictionary *j = TIOWireLogJSON(@{k: @"48.213482,16.482134", @"n": @{k: @48.213482}});
+        NSString *all = j.description;
+        if ([all containsString:@"48.21"]) { fprintf(stderr, "place not hidden: %s\n", k.UTF8String); assert(0); }
+    }
+    // A location as a list of numbers or texts goes too; a list of maps keeps its shape, its fields judged by their names.
+    for (id v in @[@[@48.213482, @16.482134], @[@"48.213482", @"16.482134"]]) assert(![[TIOWireLogJSON(@{@"location": v}) description] containsString:@"48.21"]);
+    NSDictionary *fix = TIOWireLogJSON(@{@"location": @[@{@"latitude": @48.213482, @"accuracy": @5}]});
+    assert([fix[@"location"][0][@"accuracy"] isEqual:@5] && [fix[@"location"][0][@"latitude"] isEqualToString:@"<hidden number>"]);
+    // Words that only look like them stay readable, as keys and as names in free text.
+    NSArray<NSString *> *benign = @[@"pinned", @"shipping", @"latency", @"LATENCY", @"telemetry", @"spinner", @"mapping", @"hotel", @"telnet", @"template", @"colon",
+                                    @"flat", @"plateau", @"pinyin", @"opinion", @"otpless", @"emails2", @"phoneTotalDurationMs", @"mobileNetwork", @"telCount"];
+    for (NSString *k in benign) {
+        if (TIOWireLogKeyIsSensitive(k)) { fprintf(stderr, "benign key hidden: %s\n", k.UTF8String); assert(0); }
+        NSString *t = [NSString stringWithFormat:@"note %@=abcdefgh1234 end", k];
+        if (![TIOWireLogJSON(t) isEqualToString:t]) { fprintf(stderr, "benign text changed: %s\n", t.UTF8String); assert(0); }
+    }
+    // Free text: each name, with = and with ": ", in a quoted pair, and camel or snake case.
+    for (NSString *k in [keys arrayByAddingObjectsFromArray:@[@"latitude", @"longitude", @"lat", @"lng", @"lon", @"location", @"coordinate", @"coordinates", @"userLocation", @"wifiSSIDName"]]) {
+        for (NSString *form in @[@"note %@=abcdefgh1234 end", @"note %@: abcdefgh1234 end", @"{\"%@\":\"abcdefgh1234\", \"x\":1"]) {
+            NSString *t = [NSString stringWithFormat:form, k], *out = TIOWireLogJSON(t);
+            if ([out containsString:@"abcdefgh1234"]) { fprintf(stderr, "free text not hidden: %s -> %s\n", t.UTF8String, out.UTF8String); assert(0); }
+            assert([out hasSuffix:@" end"] || [out hasSuffix:@"\"x\":1"]);
+        }
+    }
+    // MAC addresses in free text, by their shape; times, dates, UUIDs and IPv6 stay.
+    assert([TIOWireLogJSON(@"link to AA:BB:CC:DD:EE:0F up") isEqualToString:@"link to <redacted len=17> up"]);
+    assert([TIOWireLogJSON(@"peer aa-bb-cc-dd-ee-0f, rssi -60") isEqualToString:@"peer <redacted len=17>, rssi -60"]);
+    for (NSString *t in @[@"addr:AA:BB:CC:DD:EE:0F", @"bdAddr=AA:BB:CC:DD:EE:0F x", @"RayNeo-AA:BB:CC:DD:EE:0F"])
+        if ([TIOWireLogJSON(t) containsString:@"EE:0F"]) { fprintf(stderr, "MAC address not hidden: %s\n", t.UTF8String); assert(0); }
+    for (NSString *t in @[@"at 12:34:56 on 2026-12-17", @"id 11111111-2222-3333-4444-555555555555 x", @"ip fe80::1:2:3:4:5 x", @"mixed AA:BB-CC:DD:EE:FF x",
+                          @"seven AA:BB:CC:DD:EE:FF:11 x", @"before 1A:AA:BB:CC:DD:EE:FF x", @"ver 1.2.3.4.5.6 x"])
+        if (![TIOWireLogJSON(t) isEqualToString:t]) { fprintf(stderr, "not a MAC address, changed: %s\n", t.UTF8String); assert(0); }
+}
+
 int main(void) {
     @autoreleasepool {
         WatchPattern();
@@ -2493,6 +2540,7 @@ int main(void) {
         TestMainThreadHop();
         TestProtocolBytes();
         TestLockPIN();
+        TestC41PrivateNames();
         TestOldPatternStillHidden();
         puts("WireLogTests: PASS");
     }
