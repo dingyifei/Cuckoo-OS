@@ -19,7 +19,7 @@ static const uint8_t build_id[32]=TMG4_INPUT_SHA_BYTES;   /* the running build's
 _Static_assert((int)RW_WRITING==TD_RF_RUNNING&&(int)RW_CURRENT==TD_RF_VERIFIED&&(int)RW_OLDER==TD_RF_OLDER&&
                (int)RW_INCOMPLETE==TD_RF_NOT_COMPLETE&&(int)RW_STALLED==TD_RF_STALLED&&(int)RW_UNKNOWN==TD_RF_NOT_KNOWN,
                "RWReport is TDBackupRefresh 1 to 6");
-enum { BR_C_ABSENT=RF_COUNTER_ABSENT, BR_C_BAD=RF_COUNTER_BAD, BR_POLL_MS=1000 };
+enum { BR_C_ABSENT=RF_COUNTER_ABSENT, BR_C_BAD=RF_COUNTER_BAD, BR_POLL_MS=1000, BR_SETTLE_MS=2000 };
 
 static BRHooks *hooks_of(const BRTarget *t){return t?t->service:NULL;}
 static bool on_app(void *ctx){BRHooks *h=hooks_of(ctx);return h&&td_gettid()==h->app_tid;}
@@ -45,15 +45,15 @@ static uint32_t field(const uint8_t *ota,uint32_t at,unsigned bytes){
  uint32_t v=0;for(unsigned i=0;i<bytes;i++)v|=(uint32_t)((const volatile uint8_t *)ota)[at+i]<<8*i;
  return v;
 }
+static const struct {uint32_t at;uint8_t bytes;} ota_busy[RF_BUSY_COUNT]=BR_OTA_BUSY;   /* sample() and the busy getters */
 static RFView sample(void *ctx){
- static const struct {uint32_t at;uint8_t bytes;} busy[RF_BUSY_COUNT]=BR_OTA_BUSY;
  BRHooks *h=hooks_of(ctx);RFView v;memset(&v,0,sizeof v);
  if(!h||!h->ota){v.record=RF_UNKNOWN;return v;}
  v.advertised=advertised();
  if(!v.advertised&&h->flow.init_seen){v.record=RF_UNKNOWN;return v;}   /* the poll's wait for advertising: not available either
                                                                           way, and each record read writes two stock log lines */
  v.record=record_now();
- for(unsigned i=0;i<RF_BUSY_COUNT;i++)v.busy[i]=field(h->ota,busy[i].at,busy[i].bytes)!=0;
+ for(unsigned i=0;i<RF_BUSY_COUNT;i++)v.busy[i]=field(h->ota,ota_busy[i].at,ota_busy[i].bytes)!=0;
  v.pending_reply=field(h->ota,BR_OTA_PENDING_REPLY,4);
  return v;
 }
@@ -229,7 +229,10 @@ int br_hook_confirm(uint32_t previous_state){
  int ok=re_confirm();
  BRTarget *t=lock_refresh_any();BRHooks *h=hooks_of(t);
  light_stale();
- if(h&&on_app(t))(void)rf_observe_confirm(&h->flow,record_of(previous_state),ok);
+ if(h&&on_app(t)){
+  bool was=h->flow.observed;(void)rf_observe_confirm(&h->flow,record_of(previous_state),ok);
+  if(!was&&h->flow.observed)h->confirm_ms=stream_tick();   /* this boot's PEND -> idle: br_update_busy's settle window */
+ }
  return ok;
 }
 void br_hook_confirm_cleanup(void){
@@ -323,6 +326,28 @@ bool br_copy_question(void){
  bool present=brt_worker_present();
  if(present)BRF("walk","at=copy present=%u",1u);   /* asked at every command and each second of a long copy: only a yes is logged */
  return present;
+}
+
+/* ---------------------------------------------------------------- is an update under way? (refresh.h), app task only */
+/* Plain reads of stock's busy words, as sample() takes them: the mode byte, the eleven other busy fields, the pending reply. */
+static bool ota_fields_busy(const uint8_t *ota){
+ for(unsigned i=0;i<RF_BUSY_COUNT;i++)if(field(ota,ota_busy[i].at,ota_busy[i].bytes))return true;
+ return field(ota,BR_OTA_PENDING_REPLY,4)!=0;
+}
+/* This boot's block, when the caller is on the task that bound it; else NULL, and both getters answer busy. */
+static BRHooks *busy_block(void){
+ BRTarget *t=lock_refresh_any();BRHooks *h=hooks_of(t);
+ return h&&h->ota&&on_app(t)?h:NULL;
+}
+bool br_update_busy_cheap(void){
+ BRHooks *h=busy_block();
+ return !h||ota_fields_busy(h->ota);
+}
+bool br_update_busy(void){
+ BRHooks *h=busy_block();
+ if(!h||ota_fields_busy(h->ota))return true;
+ if(h->flow.observed&&(uint32_t)(stream_tick()-h->confirm_ms)<BR_SETTLE_MS)return true;   /* stock's cleanup after the confirm */
+ return record_now()!=RF_IDLE;   /* last: the only read that writes stock log lines; a failed read is not idle */
 }
 
 /* ---------------------------------------------------------------- the poll, on the lock's LVGL timer */

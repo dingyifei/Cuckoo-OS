@@ -413,6 +413,84 @@ static void copy_gate(void){
  puts("PASS copy gate question: the task table, a yes logged");
 }
 
+/* The update-busy getters (refresh.h): a truth table over stock's busy words and the boot record, the settle window after a
+ * PEND -> idle confirm, and proof that a call changes nothing: the block, the store, the files, the service object, the log,
+ * the task table and stock's counters are the same before and after, and the record is read exactly as often as stated. */
+typedef struct {BRHooks h;BRTarget t;File f[40];uint8_t ota[sizeof Ota];RWEntry table[64];size_t log;unsigned walks,mounts,spawns,calls[6];} Snap;
+static Snap *snap(Snap *s){
+ memset(s,0,sizeof *s);BRTarget *t=block();
+ if(t){memcpy(&s->t,t,sizeof *t);memcpy(&s->h,hooks_of(t),sizeof s->h);}
+ memcpy(s->f,Files,sizeof Files);memcpy(s->ota,Ota,sizeof Ota);memcpy(s->table,Table,sizeof Table);s->log=LogAt;s->walks=Walks;s->mounts=Mounts;s->spawns=Spawns;
+ unsigned c[6]={Confirms,Cleanups,Inits,Starts,Locals,Replies};memcpy(s->calls,c,sizeof c);
+ return s;
+}
+static bool (*const Getter[2])(void)={br_update_busy_cheap,br_update_busy};
+/* One call of getter g (0 cheap, 1 full): its answer, with nothing changed and reads record reads made. */
+static bool ask(unsigned g,unsigned reads){
+ static Snap a,b;snap(&a);unsigned r=WordReads;
+ bool busy=Getter[g]();
+ snap(&b);assert(!memcmp(&a,&b,sizeof a)&&WordReads==r+reads);
+ return busy;
+}
+/* Both getters: cheap answers want_cheap with no record read; full answers want_full with full_reads record reads. */
+static void both(bool want_cheap,bool want_full,unsigned full_reads){
+ assert(ask(0,0)==want_cheap);assert(ask(1,full_reads)==want_full);
+}
+static void busy_getters(void){
+ static const struct {uint32_t at;uint8_t bytes;} f[RF_BUSY_COUNT]=BR_OTA_BUSY;
+ /* No block, or another task: busy, nothing read. */
+ boot(BR_REC_IDLE,true);HaveLock=false;br_hook_service_init(Ota);assert(!Slot);both(true,true,0);
+ boot(BR_REC_IDLE,true);NoHeap=true;br_hook_service_init(Ota);assert(!Slot);both(true,true,0);
+ boot(BR_REC_IDLE,false);br_hook_service_init(Ota);assert(Slot);
+ Tid=82;both(true,true,0);Tid=81;
+ hooks_of(block())->ota=NULL;both(true,true,0);hooks_of(block())->ota=Ota;   /* no service object */
+ /* All clear and an idle record: not busy; the full one reads both record words. */
+ both(false,false,2);
+ /* Each busy field alone, each of its bytes, nonzero: both busy, no record read. The pending reply word's four bytes too. */
+ for(unsigned i=0;i<RF_BUSY_COUNT;i++)for(unsigned k=0;k<f[i].bytes;k++)for(unsigned v=1;v<256;v+=254){
+  Ota[f[i].at+k]=(uint8_t)v;both(true,true,0);Ota[f[i].at+k]=0;
+ }
+ assert(f[0].at==4&&f[0].bytes==1&&f[2].at==0x21cb2&&f[2].bytes==2);   /* RF_MODE first; the halfword covered byte by byte */
+ for(unsigned k=0;k<4;k++){Ota[BR_OTA_PENDING_REPLY+k]=1;both(true,true,0);Ota[BR_OTA_PENDING_REPLY+k]=0;}
+ /* Bytes beside the fields mean nothing to either. */
+ Ota[3]=Ota[5]=Ota[0x21cb1]=Ota[0x21cb5]=Ota[BR_OTA_PENDING_REPLY+4]=0xff;both(false,false,2);
+ Ota[3]=Ota[5]=Ota[0x21cb1]=Ota[0x21cb5]=Ota[BR_OTA_PENDING_REPLY+4]=0;
+ /* A record that isn't positively idle: cheap doesn't see it, full does. Bad magic stops after the first word. */
+ State=BR_REC_PEND;both(false,true,2);
+ State=BR_REC_ADOP;both(false,true,2);
+ State=0x12345678;both(false,true,2);
+ State=BR_REC_IDLE;Magic=0;both(false,true,1);Magic=BR_REC_MAGIC;
+ WordFails=1;both(false,true,1);WordFails=0;
+ both(false,false,2);
+ /* A busy field with a bad record: busy, and the record isn't read. */
+ State=BR_REC_PEND;Ota[4]=2;both(true,true,0);Ota[4]=0;State=BR_REC_IDLE;
+ assert(!lines("[BRF] walk at=copy"));
+ puts("PASS update busy truth table: each busy byte and the pending reply busy for both; PEND, ADOP, other, bad magic, failed read busy for full only; no block, no service object or another task busy with no read");
+
+ /* The settle window: a PEND start confirmed (with site A's own work after it, statfs time included). */
+ boot(BR_REC_PEND,false);stage();br_hook_service_init(Ota);BRHooks *h=hooks_of(block());
+ both(false,true,2);assert(!h->flow.observed);   /* the new image before its confirm: the record alone */
+ Ready=1;uint32_t at=Ms;stock_confirm_pass();assert(Confirms==1&&h->flow.observed&&h->confirm_ms==at&&Ms>at);
+ Ms=at+BR_SETTLE_MS-1;both(false,true,0);   /* 1999 ms: busy, no record read */
+ Ms=at+BR_SETTLE_MS;both(false,false,2);    /* 2000 ms: the record decides, and it is idle */
+ Ms=at+BR_SETTLE_MS+60000;both(false,false,2);
+ /* A cache-marker retry re-entering the confirm with idle moves no time. */
+ Ms+=5;assert(br_hook_confirm(BR_REC_IDLE)==1&&h->confirm_ms==at);both(false,false,2);
+ /* The window over the clock's wrap. */
+ boot(BR_REC_PEND,true);Ms=0xffffffffu-500;stage();br_hook_service_init(Ota);h=hooks_of(block());
+ at=Ms;stock_confirm_pass();assert(h->flow.observed&&h->confirm_ms==at);
+ Ms=at+BR_SETTLE_MS-1;assert(Ms<at);both(false,true,0);Ms=at+BR_SETTLE_MS;both(false,false,2);
+ Ms=20000;
+ /* No window: a failed confirm (the record stays PEND), an ADOP confirm, a confirm on another task. */
+ boot(BR_REC_PEND,true);br_hook_service_init(Ota);h=hooks_of(block());ConfirmOk=0;
+ assert(br_hook_confirm(BR_REC_PEND)==0&&!h->flow.observed&&!h->confirm_ms);both(false,true,2);
+ boot(BR_REC_ADOP,true);br_hook_service_init(Ota);h=hooks_of(block());
+ assert(br_hook_confirm(BR_REC_ADOP)==1&&!h->flow.observed&&!h->confirm_ms);both(false,false,2);
+ boot(BR_REC_PEND,true);br_hook_service_init(Ota);h=hooks_of(block());Tid=82;
+ assert(br_hook_confirm(BR_REC_PEND)==1);Tid=81;assert(!h->flow.observed&&!h->confirm_ms);both(false,false,2);
+ puts("PASS update busy window: 1999 ms after this boot's PEND -> idle confirm busy, 2000 ms not, also over the clock's wrap; none after a failed, ADOP or other-task confirm; no call changes anything");
+}
+
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
 static void knob(void){
  /* One worker-thread write through the block's table, with each knob file. The app task's counter write never meets it. */
@@ -462,6 +540,7 @@ int main(void){
  store_lines();
  short_worker();
  copy_gate();
+ busy_getters();
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
  knob();
 #endif

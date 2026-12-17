@@ -32,4 +32,19 @@ unsigned br_light_state(const TDBackupPass *pass,const TDBackupWord *word);
 void br_query_log(const TDBackupWord *word,uint32_t ms);
 /* The flash copy's gate (dump-v1/dump_native.c dump_io_gate): is the refresh worker in the task table? A yes is logged. */
 bool br_copy_question(void);
+/* Is a firmware update under way? For a gate that must refuse during one (the BT shell). App task only, as for
+ * br_copy_question: the task that bound the block (the update dispatcher's and the LVGL timers'). Both answer true with no
+ * read at all when there is no block, the block has no update service object, or the caller is on another task; so a
+ * boot whose slot could not be reached answers true for the whole boot. Neither changes refresh state, a counter, a file
+ * or a log, and neither asks the task table.
+ *   cheap: stock's busy words only, as the refresh's sample reads them: the mode byte (+4), the eleven other busy fields
+ *          and the pending reply word (hooks.h BR_OTA_BUSY, BR_OTA_PENDING_REPLY). No record read, no stock log line.
+ *          Doesn't see the boot of a new image until its confirm (the record is PEND there and the busy words are 0).
+ *   full:  cheap, or less than 2000 ms since this boot's PEND -> idle confirm (stock's cleanup after it; 1999 ms busy,
+ *          2000 ms not), or a boot record that isn't positively idle: a failed read, a missing magic, PEND, ADOP or any
+ *          other state. The record read is last and only when the rest says idle; stock's reader writes two log lines
+ *          per read, so ask once per admitted command, not on a timer. No window after a confirm that failed, came from
+ *          ADOP, or ran on another task (the record answers then). The window recurs for 2 s every 2^32 ms of uptime. */
+bool br_update_busy_cheap(void);
+bool br_update_busy(void);
 #endif

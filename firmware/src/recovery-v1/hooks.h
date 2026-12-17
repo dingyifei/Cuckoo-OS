@@ -91,6 +91,8 @@ typedef struct {
  TDBackupPass pass;     /* the status probe's pass (refresh.h); app task only */
  bool stale;            /* atomic: another task saw a reason to drop the pass */
  BRPackage receipt;     /* for the pass: the set that this build's receipt names; before any pass, the init's check uses it */
+ uint32_t confirm_ms;   /* stream_tick right after this boot's PEND -> idle confirm, valid once flow.observed is set;
+                           written only in br_hook_confirm, read only by br_update_busy (refresh.h) */
  bool polled,booted,reserve_logged,checked,status_logged,present;
 } BRHooks;
 
