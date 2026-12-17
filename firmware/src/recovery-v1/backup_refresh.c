@@ -210,20 +210,38 @@ static bool copy_file(BRWorker *w,unsigned i,unsigned src,unsigned dst){
   if(io->get(io->ctx,src,at,w->buffer,n)!=(int)n||io->put(io->ctx,dst,at,w->buffer,n)!=(int)n)return false;
   at+=n;
  }
- return io->sync(io->ctx,dst)&&matches(io,&w->package,i,dst);
+ return io->sync(io->ctx,dst); /* read back and hashed with the whole set, before the manifest is published */
+}
+/* The receipt of whatever build was published last. Only a hint where to look first: every file is hashed all the same. */
+static bool last_published(BRWorker *w,Record *r){
+ const BRIO *io=w->io;
+ return io->size(io->ctx,BR_PUBLISHED)==(int)sizeof *r&&io->get(io->ctx,BR_PUBLISHED,0,r,sizeof *r)==(int)sizeof *r&&
+        r->tag==0x42520200u+BR_PUBLISHED&&r->crc==checksum(r);
+}
+/* The reads of a run, at most three over the package: one to choose and check each source here, one to copy, one to read
+ * the finished set back. The file already in the backup is tried first only when it should be the right one: this manifest
+ * is published, or the last receipt names the same content. Otherwise it is last, so an old file of the same size isn't
+ * hashed for nothing. BR_FILES: no good source. */
+static unsigned source_of(BRWorker *w,unsigned i,bool published,const Record *last){
+ const unsigned kept=BR_DEST+i,from[]={kept,i,BR_REPAIR+i,kept};
+ bool first=published||(last&&!memcmp(&last->package.member[i],&w->package.member[i],sizeof(BRMember)));
+ for(unsigned k=first?0:1;k<(first?3u:4u);k++)if(matches(w->io,&w->package,i,from[k]))return from[k];
+ return BR_FILES;
 }
 static bool publish(BRWorker *w){
  const BRIO *io=w->io;unsigned source[BR_MANIFEST];
  const unsigned manifest=BR_DEST+BR_MANIFEST;
- bool changed=!matches(io,&w->package,BR_MANIFEST,manifest);
+ bool published=matches(io,&w->package,BR_MANIFEST,manifest),changed=!published;
+ Record r;
+ bool have=!published&&last_published(w,&r);
  for(unsigned i=0;i<BR_MANIFEST;i++){
-  if(matches(io,&w->package,i,BR_DEST+i)){source[i]=BR_DEST+i;continue;}
-  changed=true;
-  if(matches(io,&w->package,i,i))source[i]=i;
-  else if(matches(io,&w->package,i,BR_REPAIR+i))source[i]=BR_REPAIR+i;
-  else return false; /* preserve the old package when the source is unavailable */
+  source[i]=source_of(w,i,published,have?&r:NULL);
+  if(source[i]==BR_FILES)return false; /* preserve the old package when the source is unavailable */
+  changed|=source[i]!=BR_DEST+i;
  }
- if(!same_ap(w,source[BR_AP],w->package.member[BR_AP].bytes))return false;
+ /* With the build's table the AP's pin is the SHA-256 that from_image just took of the running AP, its stamp word set to
+  * the package's: a source that matches the pin is the running AP, byte for byte. A pin from a record needs the compare. */
+ if(!io->table&&!same_ap(w,source[BR_AP],w->package.member[BR_AP].bytes))return false;
  save_missing(w);
  if(!w->copies||!ready(w))return false;
  if(changed){
@@ -243,7 +261,6 @@ static bool publish(BRWorker *w){
   for(unsigned i=0;i<BR_MANIFEST;i++)if(!matches(io,&w->package,i,BR_DEST+i))return false;
   if(!ready(w)||!io->replace(io->ctx,BR_TEMP,manifest)||!matches(io,&w->package,BR_MANIFEST,manifest))return false;
  }
- Record r;
  enum ReadResult receipt=load(w,BR_PUBLISHED,&r);
  if(receipt==UNREADABLE)return false;
  if((receipt!=VALID||memcmp(&r.package,&w->package,sizeof w->package))&&
