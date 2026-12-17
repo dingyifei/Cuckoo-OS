@@ -64,7 +64,13 @@ static int put(void *ctx,unsigned i,uint32_t off,const void *p,unsigned n){
     }
     return rs_put(w->store,i,off,p,n);
 }
-static bool sync_file(void *ctx,unsigned i){return rs_sync(((RWTask *)ctx)->store,i);}
+static bool sync_file(void *ctx,unsigned i){
+    RWTask *w=ctx;
+    bool written=w->store->fd>=0&&i>=BR_DEST&&i<BR_DEST+BR_MANIFEST; /* else an unchanged member is synced again */
+    if(!rs_sync(w->store,i))return false;
+    w->copied+=written;
+    return true;
+}
 static bool erase(void *ctx,unsigned i){
     RWTask *w=ctx;
     /* Even an unsuccessful namespace operation can be indeterminate. */
@@ -146,6 +152,7 @@ bool rw_present(RWWalk walk,void *ctx){
 void *rw_worker_entry(void *ctx){
     RWTask *w=ctx;
     if(__atomic_exchange_n(&w->entered,1,__ATOMIC_ACQ_REL))return NULL;
+    if(w->ops->started)w->ops->started(w->ctx);
     w->store->checkpoint=checkpoint;w->store->checkpoint_ctx=w;
     bool ok=checkpoint(w,0);
     if(ok)w->previous_intact=intact_previous(w);
@@ -158,8 +165,11 @@ void *rw_worker_entry(void *ctx){
     w->store->checkpoint_ctx=NULL;
     if(!permitted(w))ok=false;
     if(w->store->first_error)w->previous_intact=false;
-    /* Last access: the dispatcher can observe this even with no queue space. */
+    const RWOps *ops=w->ops;void *platform=w->ctx;
+    RWEnd end={ok?RW_CURRENT:w->previous_intact?RW_OLDER:RW_INCOMPLETE,ops->ms(platform)-w->start,w->copied};
+    /* Last access to the task: the dispatcher can observe this even with no queue space. */
     finish(w,ok?RW_VERIFIED:(w->failure?w->failure:RW_FAILED));
+    if(ops->ended)ops->ended(platform,&end);
     return NULL;
 }
 bool rw_launch(RWTask *w){

@@ -10,6 +10,8 @@ typedef void *(*RWEntry)(void *);
 typedef void (*RWVisit)(RWEntry,void *);
 typedef void (*RWWalk)(void *,RWVisit,void *);
 enum RWResult { RW_WAIT, RW_RUNNING, RW_VERIFIED, RW_CANCELLED, RW_EXPIRED, RW_FAILED };
+/* report: the RWReport of this end (current, older or not complete). copied: backup members written and synced. */
+typedef struct { enum RWReport report; uint32_t run_ms; unsigned copied; } RWEnd;
 typedef struct {
     uint32_t (*ms)(void *);
     /* Positive decisions require the app thread AND a current service check.
@@ -33,6 +35,10 @@ typedef struct {
     bool (*ordinary_ready)(void *);
     const BRPackage *(*previous)(void *);
     RWWalk walk;
+    /* Optional, on the worker's own thread: before any storage call, and after the result is stored. ended gets
+     * values only; it must not read or write the task. */
+    void (*started)(void *);
+    void (*ended)(void *,const RWEnd *);
 } RWOps;
 typedef struct {
     BRWorker core;
@@ -42,7 +48,7 @@ typedef struct {
     void *ctx;
     unsigned phase,cancel,entered;
     uint32_t start,last_vote;
-    unsigned slice;
+    unsigned slice,copied;
     bool held,previous_intact;
     enum RWResult failure;
     uint8_t block[BR_CHUNK];

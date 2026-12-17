@@ -35,6 +35,7 @@ typedef struct BRTarget {
     TDDHash md5;
     bool with_md5,hashing;
     uint32_t attr[4];     /* stock pthread_attr_t: 12 bytes (stock default attribute block, re-gaps Q3.md), rounded up */
+    uintptr_t stack_mark; /* worker only: a frame address at its start */
     int tid;              /* pthread_t; not used after creation, never a test for admission */
     RLThread thread;      /* rl_start's result: cleanup and name errors after a successful create */
     void *service;        /* the dispatcher's own state; never read by target code */
@@ -67,9 +68,17 @@ bool brt_hash_final(void *,uint8_t sha[32],uint8_t *optional_md5);
  * entry word (TCB +0x3c) with rw_worker_entry and sets a flag; visit runs once afterwards, unmasked, with
  * rw_worker_entry when it was found. ctx is ignored (may be NULL). Normal task context only, never an interrupt. */
 void brt_walk(void *,RWVisit,void *);
+/* The worker's "[BRF] worker" log lines (phase=start, phase=end); brt_spawn logs "[BRF] launch rc=". */
+void brt_started(void *);
+void brt_ended(void *,const RWEnd *);
+/* Stock fills a new stack with BRT_STACK_FILL. Bytes used, from the first changed word of the BRT_STACK_SCAN bytes
+ * below mark, plus BRT_STACK_ABOVE for the frames above it. With no fill it reads as more than the 0x6000 limit. */
+#define BRT_STACK_FILL 0xdeadbeefu
+enum { BRT_STACK_SCAN=0x6800, BRT_STACK_ABOVE=256 };
+unsigned brt_stack_peak(uintptr_t mark);
 #define BRT_RWOPS_PLATFORM .ms=brt_ms,.sleep_ms=brt_sleep_ms,.vote=brt_vote,.release=brt_release,.spawn=brt_spawn, \
     .live_read=brt_live_read,.hash_init=brt_hash_init,.hash_update=brt_hash_update,.hash_final=brt_hash_final, \
-    .walk=brt_walk
+    .walk=brt_walk,.started=brt_started,.ended=brt_ended
 
 /* The admission question for new starts, refusals and the flash-copy gate: rw_present(brt_walk, NULL). It is a
  * snapshot, not a claim. Ask it on the same serialized app task that creates the worker. */

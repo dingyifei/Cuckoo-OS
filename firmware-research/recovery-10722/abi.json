@@ -979,6 +979,36 @@
       "address": "0x10964b08",
       "length": 18,
       "sha256": "c5db08c77420b91596027fb176b325596eef85b54ee47be1c6bbe81cf06a9ff9"
+    },
+    "stack_create": {
+      "address": "0x10507068",
+      "length": 54,
+      "sha256": "165741d92bcafafdf7691ea1ac2a70a46fcb979885353b0868ff8317621143a9"
+    },
+    "stack_given": {
+      "address": "0x105071b2",
+      "length": 48,
+      "sha256": "23c0f2b7d422634deb52cdb81e0b52cde6cc62837675a93393d8027d9941d691"
+    },
+    "stack_fill": {
+      "address": "0x10507228",
+      "length": 64,
+      "sha256": "408482eac85720374da9bedf624f9dd005961344a6af2abbe3f968bf402cda17"
+    },
+    "thread_start": {
+      "address": "0x10964650",
+      "length": 66,
+      "sha256": "d049ff2eb7ef769f88de05c4f905cc48d30b71b4004ab3ca11a38f6fb29b1f75"
+    },
+    "thread_start_user": {
+      "address": "0x104fb494",
+      "length": 24,
+      "sha256": "3ca068b26abca83de098e204cde2cfeb918e71bf5c1f7b3fcd0b7437ad0c8b0f"
+    },
+    "stack_locals": {
+      "address": "0x104f1bd0",
+      "length": 48,
+      "sha256": "dc0f030c80d96073d0e70ef80cb69a4ab7eb24ee846a088f7cef8cf5906ec544"
     }
   }
 }

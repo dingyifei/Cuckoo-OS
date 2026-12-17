@@ -81,6 +81,12 @@ int stock_nor_read(uint32_t address,void *out,size_t n){
 static uint32_t now_ms=1234;static unsigned slept_us;
 uint32_t stream_tick(void){return now_ms;}
 int re_sleep(unsigned us){slept_us=us;return 0;}
+int td_gettid(void){return 42;}
+static char logged[300];
+void native_log(unsigned level,unsigned a,unsigned b,unsigned c,const char *f,...){
+    assert(level==1&&!a&&!b&&!c);
+    va_list v;va_start(v,f);vsnprintf(logged,sizeof logged,f,v);va_end(v);
+}
 static int vote_rc,release_rc,votes;static unsigned vote_args[3];
 int re_vote(unsigned id,unsigned level,int ms){votes++;vote_args[0]=id;vote_args[1]=level;vote_args[2]=(unsigned)ms;return vote_rc;}
 int re_release(unsigned id){vote_args[0]=id;return release_rc;}
@@ -251,6 +257,7 @@ static void test_spawn(BRTarget *t){
     assert(brt_spawn(t,RW_STACK,RW_PRIORITY,rw_worker_entry,w));
     assert(!strcmp(trace,"init stack=32768 detach=1 explicit=1 priority=80 create destroy"));
     assert(created_entry==(void *)rw_worker_entry&&created_arg==w&&t->tid==7&&!t->thread.cleanup_error&&!t->thread.name_error);
+    assert(!strcmp(logged,"[BRF] launch ms=1234 tid=42 rc=0"));
     /* only the dedicated entry with its own block: nothing is called otherwise */
     trace[0]=0;
     assert(!brt_spawn(t,RW_STACK,RW_PRIORITY,other_entry,w)&&!trace[0]);
@@ -260,6 +267,7 @@ static void test_spawn(BRTarget *t){
     for(int at=1;at<=6;at++){
         trace[0]=0;fail_at=at;created_entry=NULL;
         assert(!brt_spawn(t,RW_STACK,RW_PRIORITY,rw_worker_entry,w)&&!created_entry);
+        if(at==6)assert(!strcmp(logged,"[BRF] launch ms=1234 tid=42 rc=-22"));
         assert(at==1?!strcmp(trace,"init"):strstr(trace,"destroy")!=NULL);
     }
     /* destroy failing after a successful create is not a failed creation */
@@ -293,6 +301,26 @@ static void test_walk(void){
     printf("PASS walk: the entry word at +0x3c only, empty and unfilled slots, one visit after the walk, unmasked\n");
 }
 
+/* the worker's two lines, and the stack figure over a stand-in stack */
+static void test_lines(BRTarget *t){
+    static uint32_t stack[BRT_STACK_SCAN/4+8];
+    enum { WORDS=BRT_STACK_SCAN/4 };
+    for(unsigned i=0;i<WORDS+8;i++)stack[i]=i<4?0:BRT_STACK_FILL;   /* below the scan: not ours to read */
+    uintptr_t mark=(uintptr_t)(stack+4+WORDS);
+    assert(brt_stack_peak(mark)==BRT_STACK_ABOVE);
+    stack[4+WORDS-100]=1;assert(brt_stack_peak(mark)==400+BRT_STACK_ABOVE);
+    stack[4+WORDS-50]=1;assert(brt_stack_peak(mark)==400+BRT_STACK_ABOVE);   /* the deepest one counts */
+    assert(brt_stack_peak(mark+3)==400+BRT_STACK_ABOVE);
+    brt_started(t);
+    assert(t->stack_mark&&!strcmp(logged,"[BRF] worker ms=1234 tid=42 phase=start"));
+    t->stack_mark=mark;
+    brt_ended(t,&(RWEnd){RW_CURRENT,5678,7});
+    assert(!strcmp(logged,"[BRF] worker ms=1234 tid=42 phase=end result=2 run_ms=5678 stack_peak=656 copied=7"));
+    stack[4]=0;assert(brt_stack_peak(mark)==BRT_STACK_SCAN+BRT_STACK_ABOVE);   /* no fill: over the limit */
+    assert(brt_stack_peak(0)>0x6000);
+    printf("PASS lines: launch, worker start and end as lane D's judge reads them, stack figure from the fill, no fill fails the limit\n");
+}
+
 int main(int argc,char **argv){
     assert(argc==2&&strlen(argv[1])<sizeof root-40);
     snprintf(root,sizeof root,"%s",argv[1]);
@@ -308,6 +336,7 @@ int main(int argc,char **argv){
     test_platform(t);
     test_spawn(t);
     test_walk();
+    test_lines(t);
     free(t);
     return 0;
 }

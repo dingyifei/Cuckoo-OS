@@ -414,7 +414,10 @@ static bool hash_final(void *ctx,uint8_t sha[32],uint8_t *md5){
     return CC_SHA256_Final(sha,&sim.sha)&&(!md5||CC_MD5_Final(md5,&sim.md5));
 }
 #pragma clang diagnostic pop
-static const RWOps ops={now_ms,app_ready,should_stop,yield_ms,renew,release,spawn,live_read,hash_init,hash_update,hash_final,on_app,ordinary_ready,previous,walk};
+static struct { unsigned starts,ends;RWEnd last; } lines;
+static void started(void *ctx){(void)ctx;lines.starts++;assert(!lines.ends||lines.starts>lines.ends);}
+static void ended(void *ctx,const RWEnd *end){(void)ctx;assert(++lines.ends<=lines.starts);lines.last=*end;}
+static const RWOps ops={now_ms,app_ready,should_stop,yield_ms,renew,release,spawn,live_read,hash_init,hash_update,hash_final,on_app,ordinary_ready,previous,walk,started,ended};
 static bool admit(void){return rw_admit(&disk,&ops,NULL);}
 static bool end_update(void){return rw_end_update(&disk,&ops,NULL);}
 static bool submit(void *ctx){return rw_launch(ctx);}
@@ -601,7 +604,7 @@ static void way_out_tests(void){
         }
         idle_boot(false);assert(sim.spawns==1);run_task();
         assert(rw_result(&task)!=RW_VERIFIED);
-        assert(rw_report(&task)==(variant==0?RW_OLDER:RW_INCOMPLETE));
+        assert(rw_report(&task)==(variant==0?RW_OLDER:RW_INCOMPLETE)&&lines.last.report==rw_report(&task));
         if(variant==3)assert(!at_write&&files[BR_DEST+BR_MANIFEST].n<0);
         ordinary_update();
     }
@@ -615,11 +618,12 @@ static void worker_tests(void){
     assert(rw_result(&task)==RW_VERIFIED&&sim.renews>1&&sim.sleeps&&sim.releases==1);
     assert(files[BR_DEST+BR_MANIFEST].n==64&&files[BR_ATTEMPTS].data[0]==0);
     for(unsigned i=0;i<BR_MANIFEST;i++)assert(files[i].n<0);
+    assert(lines.last.report==RW_CURRENT&&lines.last.copied==BR_MANIFEST&&lines.last.run_ms);
     assert(admit()&&!admit());
     unsigned yields=sim.sleeps;
     File untouched[BR_COUNT];memcpy(untouched,files+BR_DEST,sizeof untouched);
     second_boot();run_task();
-    assert(rw_result(&task)==RW_VERIFIED&&!memcmp(untouched,files+BR_DEST,sizeof untouched));
+    assert(rw_result(&task)==RW_VERIFIED&&!memcmp(untouched,files+BR_DEST,sizeof untouched)&&!lines.last.copied);
     assert(admit());
     /* A digest failure on an existing published member must not be treated
      * as an absent member to overwrite with an identical retained one. */
@@ -656,7 +660,7 @@ static void worker_tests(void){
     ready_fixture();launch_task();x.fail_retire=74;run_task();
     assert(rw_result(&task)==RW_FAILED&&files[BR_ATTEMPTS].data[0]==1);ordinary_update();
     ready_fixture();launch_task();x.fail_sync=74;run_task();
-    assert(rw_result(&task)==RW_FAILED&&disk.first_error==74&&disk.fd<0);ordinary_update();
+    assert(rw_result(&task)==RW_FAILED&&disk.first_error==74&&disk.fd<0&&lines.last.report==RW_INCOMPLETE);ordinary_update();
     ready_fixture();launch_task();live.data[9]^=1;run_task();
     assert(rw_result(&task)==RW_FAILED&&files[BR_DEST+BR_MANIFEST].n==2);ordinary_update();
     printf("PASS worker: real publication, %u yield cancellations, spawn/wake/expiry/fault failures, one admission\n",yields);

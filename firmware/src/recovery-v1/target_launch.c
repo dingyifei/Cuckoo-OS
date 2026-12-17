@@ -10,6 +10,9 @@
 
 extern uint32_t stream_tick(void);
 extern int re_sleep(unsigned us);
+extern int td_gettid(void);
+extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
+#define BRF(event,format,...) native_log(1,0,0,0,"[BRF] " event " ms=%u tid=%d " format,(unsigned)stream_tick(),td_gettid(),__VA_ARGS__)
 extern int re_vote(unsigned id,unsigned level,int ms),re_release(unsigned id);
 extern int re_attr_init(void *),re_attr_stack(void *,unsigned),re_attr_detach(void *,int),re_attr_sched(void *,int),
            re_attr_priority(void *,const int *),re_create(int *,const void *,void *(*)(void *),void *),
@@ -33,7 +36,12 @@ static int a_priority(void *ctx,unsigned priority){
     int param[2]={(int)priority,0};   /* struct sched_param: stock reads its first word */
     return priority>255?-1:re_attr_priority(t->attr,param);
 }
-static int a_create(void *ctx,void *(*entry)(void *),void *arg){BRTarget *t=ctx;return re_create(&t->tid,t->attr,entry,arg);}
+static int a_create(void *ctx,void *(*entry)(void *),void *arg){
+    BRTarget *t=ctx;
+    int rc=re_create(&t->tid,t->attr,entry,arg);
+    BRF("launch","rc=%d",rc);
+    return rc;
+}
 static int a_destroy(void *ctx){BRTarget *t=ctx;return re_attr_destroy(t->attr);}
 static int a_name(void *ctx){(void)ctx;return 0;}   /* no name: pthread_setname_np is not bound */
 static const RLThreadOps thread_ops={.init=a_init,.stack=a_stack,.detach=a_detach,.explicit_sched=a_sched,
@@ -43,4 +51,26 @@ bool brt_spawn(void *ctx,unsigned stack,unsigned priority,RWEntry entry,void *ar
     BRTarget *t=ctx;
     if(!t||entry!=rw_worker_entry||arg!=&t->task)return false;
     return rl_start(&t->thread,&thread_ops,t,stack,priority,entry,arg);
+}
+
+/* Stock fills a new thread's whole stack with the pattern before the thread runs, then takes 64 bytes at its low end for
+ * thread-local data; the startup frames above our entry push 24 bytes (read in the .22 AP: the stack_* and
+ * thread_start* witnesses of firmware-research/recovery-10722). The scan stays inside RW_STACK. */
+_Static_assert(BRT_STACK_SCAN+4096<=RW_STACK&&BRT_STACK_SCAN>0x6000,"the stack scan leaves the stack or hides the limit");
+unsigned brt_stack_peak(uintptr_t mark){
+    mark&=~(uintptr_t)3;
+    unsigned left=BRT_STACK_SCAN;
+    if(mark>BRT_STACK_SCAN)
+        while(left&&*(const volatile uint32_t *)(mark-left)==BRT_STACK_FILL)left-=4;
+    return left+BRT_STACK_ABOVE;
+}
+void brt_started(void *ctx){
+    BRTarget *t=ctx;
+    t->stack_mark=(uintptr_t)__builtin_frame_address(0);
+    BRF("worker","phase=%s","start");
+}
+void brt_ended(void *ctx,const RWEnd *end){
+    BRTarget *t=ctx;
+    unsigned peak=brt_stack_peak(t->stack_mark);
+    BRF("worker","phase=end result=%u run_ms=%u stack_peak=%u copied=%u",(unsigned)end->report,(unsigned)end->run_ms,peak,end->copied);
 }
