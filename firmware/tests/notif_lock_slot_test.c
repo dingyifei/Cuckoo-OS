@@ -27,6 +27,7 @@
  *      switch.
  * Built with the tree's base flags, like tmg13-lock-native. */
 #define main lock_native_test_main
+#define LOCK_NATIVE_TEST_LABEL_SETTERS   /* menu_text_font is below, with the font side's stock */
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wreturn-type"   /* its main relies on main's implicit return 0; renamed, it is never called */
 #include "lock_native_test.c"
@@ -218,7 +219,9 @@ static void case_d(void)
   assert(lock_card_font_slot() == slot && c->card_font == f1);   /* the lock never touches the slot */
   /* onInit: notif_create builds the card again: four NEW labels, each given the same font; no second font, no free. */
   const TFTFont *f2 = ls_card_build();
-  assert(f2 == f1 && c->card_font == f1 && ls_allocs == 1 && ls_font_requests == 1 && ls_fonts == 8 && ls_modes == 8);
+  /* Two font requests: the card's one, and the PIN screen's (pin_font in lock_native.c asks tft_page_font when the key opened the
+     cover; here that is stock's font, not ours, so the PIN labels keep stock's font and no label setter runs for them). */
+  assert(f2 == f1 && c->card_font == f1 && ls_allocs == 1 && ls_font_requests == 2 && ls_fonts == 8 && ls_modes == 8);
   for (int i = 4; i < 8; i++) assert(ls_font_obj[i] == ls_label(i) && ls_font_set[i] == f1);
   for (int i = 0; i < 4; i++) assert(ls_font_obj[i] != ls_font_obj[i + 4]);   /* the labels were re-created */
   assert(memcmp(&snap, f1, sizeof snap) == 0);   /* read after the rebuild: still allocated (ASan) and unchanged */

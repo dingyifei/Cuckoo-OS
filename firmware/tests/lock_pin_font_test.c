@@ -1,11 +1,12 @@
 /* Host test for TMG27's PIN screen font (lock-v1/lock_native.c pin_font, lock_view.c tlv_pin_text_covered): every text the
- * PIN screen's band T labels show, in English and Chinese, is drawn wholly from the 20 px default chain's pixel tables
- * (font-v1/font_test.c: lat12, then cjk12), and fits its box at their advances.
+ * PIN screen's band T labels show, in English and Chinese, is drawn wholly from our own pages' 20 px font (tft_page_font,
+ * font-v1/font_test.c: lat12, then cjk12 and ext12), and fits its box at their advances. pinfont(2): that font is the same at
+ * Small and at Medium, and after a change of the text size, while the 20 px node stock's own pages ask changes with it.
  *
- * The real tables, the real install (tft_preload_shim against stubbed stock nodes, as tests/font_install_test.c) and the
+ * The real tables, the real install (tft_preload_shim and tft_text_size against stubbed stock nodes, as tests/tuner_font_test.c) and the
  * real coverage check (tft_text_covered) are used; the texts are the ones tlv_layout writes, for the hint (shown) and the
  * time and battery (after the hint), over valid and invalid times and battery levels. The check also says no for stock's
- * font (pair not installed), a NULL font, and a text with a code point the tables lack, so lock_native.c falls back to
+ * font (tft_page_font before the install), a NULL font, and a text with a code point the tables lack, so lock_native.c falls back to
  * stock's 18 px font for all three labels in those cases.
  *
  *   cc -std=c11 -Wall -Wextra $(python3 -I firmware/tests/host_layout.py --flags) -I firmware/src \
@@ -20,12 +21,25 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Stubbed stock, as tests/font_install_test.c: two default-chain nodes holding a stock font each, wrappers, LVGL heap. */
-typedef struct { uint8_t bytes[TIO_STOCK_FONT_NODE_FONT + sizeof(void *)]; } Node;
-static Node node20, node24;
-static TFTFont roboto20, roboto24, wrap20, wrap24;
-static _Alignas(8) unsigned char heap[256];
-static size_t heap_used;
+/* Stubbed stock, as tests/tuner_font_test.c: one default-chain node per size holding a stock font, the punctuation wrappers,
+ * the LVGL heap. app_font_get answers with the node's font, as stock's does. */
+enum { SIZES = 4 };
+static const int px[SIZES] = {16, 18, 20, 24};
+static uint8_t node[SIZES][TIO_STOCK_FONT_NODE_FONT + sizeof(void *)];
+static TFTFont stock[SIZES], wrap[SIZES];
+static int at(int size)
+{
+  for (int i = 0; i < SIZES; i++)
+    if (px[i] == size) return i;
+  assert(!"a size stock does not have");
+  return 0;
+}
+static const TFTFont *node_font(int size)
+{
+  const TFTFont *f;
+  memcpy(&f, node[at(size)] + TIO_STOCK_FONT_NODE_FONT, sizeof f);
+  return f;
+}
 static void glyph_dsc_cb(void) {}
 static const void *glyph_bitmap_cb(const void *glyph, uint32_t letter, void *draw_buf)
 {
@@ -38,28 +52,17 @@ void *font_find_node(int route, int size, int style, void **first)
 {
   (void)route; (void)style;
   if (first) *first = NULL;
-  return size == TIO_STOCK_FONT_SIZE_TEXT ? &node20 : size == TIO_STOCK_FONT_SIZE_TITLE ? &node24 : NULL;
+  return node[at(size)];
 }
 const TFTFont *app_font_get(int size, int pixel, int kind, int style)
 {
-  (void)pixel; (void)kind; (void)style;
-  return size == TIO_STOCK_FONT_SIZE_TEXT ? &wrap20 : &wrap24;
+  assert(!pixel && !style);
+  return kind ? &wrap[at(size)] : node_font(size);
 }
-void *tio_lv_malloc(size_t bytes)
-{
-  assert(heap_used + bytes <= sizeof heap);
-  void *p = heap + heap_used;
-  heap_used += (bytes + 7u) & ~(size_t)7u;
-  return p;
-}
+const TFTFont *stock_punct_font(int size) { return &wrap[at(size)]; }
+void *tio_lv_malloc(size_t bytes) { return malloc(bytes); }
+void tio_lv_free(void *p) { free(p); }
 unsigned tio_lang(void) { return 0; }
-static const TFTFont *font_of(const Node *n)
-{
-  const TFTFont *f;
-  memcpy(&f, n->bytes + TIO_STOCK_FONT_NODE_FONT, sizeof f);
-  return f;
-}
-static void set_font(Node *n, const TFTFont *f) { memcpy(n->bytes + TIO_STOCK_FONT_NODE_FONT, &f, sizeof f); }
 
 static int covered(const void *font, const char *utf8) { return tft_text_covered((const TFTFont *)font, utf8); }
 
@@ -116,17 +119,30 @@ static void check_text(const TFTFont *font, const char *s, unsigned label, unsig
 static _Alignas(64) TLKView view;
 int main(void)
 {
-  set_font(&node20, &roboto20);
-  set_font(&node24, &roboto24);
-  /* Before the pair is installed the 20 px node holds stock's font: not ours, so the labels keep stock's 18 px font. */
-  for (unsigned lang = 0; lang < 2; lang++) assert(!tlv_pin_text_covered(font_of(&node20), lang, covered));
+  for (int i = 0; i < SIZES; i++) {
+    const TFTFont *f = &stock[i];
+    memcpy(node[i] + TIO_STOCK_FONT_NODE_FONT, &f, sizeof f);
+  }
+  /* Before the fonts are installed, our pages' 20 px font is stock's: not ours, so the labels keep stock's 18 px font. */
+  assert(tft_page_font(TIO_STOCK_FONT_SIZE_TEXT) == &stock[at(20)]);
+  for (unsigned lang = 0; lang < 2; lang++) assert(!tlv_pin_text_covered(tft_page_font(TIO_STOCK_FONT_SIZE_TEXT), lang, covered));
   tft_preload_shim();
-  const TFTFont *f = font_of(&node20);
-  assert(f != &roboto20 && f->line_height == 12 && f->line_height <= (int32_t)TIO_LINE(TIO_FONT_LABEL));
+  const TFTFont *f = tft_page_font(TIO_STOCK_FONT_SIZE_TEXT);
+  assert(f != &stock[at(20)] && f->line_height == 12 && f->line_height <= (int32_t)TIO_LINE(TIO_FONT_LABEL));
+  /* The text size of RayNeo's pages: the 20 px node changes with it, the PIN screen's font doesn't. */
+  const TFTFont *nodes[2];
+  for (unsigned size = 0; size < 2; size++) {
+    assert(tft_text_size(size));
+    nodes[size] = node_font(20);
+    assert(tft_page_font(TIO_STOCK_FONT_SIZE_TEXT) == f);
+  }
+  assert(nodes[TFT_TEXT_SMALL] != nodes[TFT_TEXT_MEDIUM] && nodes[TFT_TEXT_MEDIUM] != f && nodes[TFT_TEXT_MEDIUM]->line_height != 12);
   assert(!tlv_pin_text_covered(NULL, 0, covered) && !tlv_pin_text_covered(f, 0, NULL));
   assert(!tft_text_covered(f, "\xf0\x9f\x94\x92"));   /* a code point the tables lack (U+1F512): the check can say no */
 
+  for (unsigned size = 0; size < 2; size++)
   for (unsigned lang = 0; lang < 2; lang++) {
+    assert(tft_text_size(size) && tft_page_font(TIO_STOCK_FONT_SIZE_TEXT) == f);
     assert(tlv_pin_text_covered(f, lang, covered));
     /* The texts tlv_layout writes on the PIN screen: the hint first, then time and battery once it has faded. */
     static const int64_t times[] = {0, 946684799, 946684800, 1765000000, 1765039199, 4102444800LL, 4102444801LL};
@@ -149,6 +165,6 @@ int main(void)
   const TIORect h = tlv_label_rect(TLV_HINT), tm = tlv_label_rect(TLV_TIME);
   printf("hint box %dx%d at (%d,%d), status boxes %dx%d; font line %d, labels moved down %d\n", h.w, h.h, h.x, h.y, tm.w, tm.h,
          (int)f->line_height, (h.h - (int)f->line_height) / 2);
-  printf("PASS lock_pin_font (%d texts)\n", checked);
+  printf("PASS lock_pin_font (%d texts, at Small and Medium; the 20 px node changes with the size, the PIN font does not)\n", checked);
   return 0;
 }

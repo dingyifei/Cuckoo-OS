@@ -185,6 +185,13 @@ static int logs;void native_log(unsigned a,unsigned b,unsigned c,unsigned d,cons
 
 #include "../src/lock-v1/lock_anchor.c"
 #include "../src/lock-v1/lock_native.c"
+/* pin_font (TMG27): no pixel font here, so the PIN labels keep stock's font; lock_pin_font_test.c tests the font side. Weak, because
+ * notif_lock_slot_test.c includes this file and links the real font-v1/font_test.c. */
+__attribute__((weak)) void *tft_page_font(int size){(void)size;return NULL;}
+__attribute__((weak)) int tft_text_covered(const TFTFont *font,const char *utf8){(void)font;(void)utf8;return 0;}
+#ifndef LOCK_NATIVE_TEST_LABEL_SETTERS   /* notif_lock_slot_test.c has its own, in the same file */
+void menu_text_font(void *o,void *font,uint32_t part){(void)o;(void)font;(void)part;}
+#endif
 /* TMG24 music (media-v1, tested by media_ams_test.c and media_codec_test.c): the lock only allocates the block and ticks it.
    A NULL block leaves the feature off, as an allocation failure does on the glasses. With media_alloc set, the block is a real
    allocation (media_native.c media_boot: stream_memalign), so a leaked one shows up in media_blocks. */

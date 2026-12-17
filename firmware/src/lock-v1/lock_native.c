@@ -52,8 +52,7 @@ extern unsigned tio_lang_stored(void);
  * features' one test switch TIO_HOLD_FAULT_TEST, both from this header. */
 #include "notif-v1/notif_card_up.h"
 #include "stock_layout.h"
-#include "font-v1/font_test.h"   /* TMG27: tft_text_covered, for the PIN screen's pixel font (pin_font below) */
-extern void *menu_font(int,int);
+#include "font-v1/font_test.h"   /* TMG27: tft_page_font and tft_text_covered, for the PIN screen's pixel font (pin_font below) */
 extern void menu_text_font(void *,void *,uint32_t);
 extern void native_report_activity(void);
 /* global-remote-v1/remote_native.c, LVGL thread: one find(); cancels an ACTIVE phone-started knob calibration session (the
@@ -176,9 +175,10 @@ static void cover_drop(LockCtl *c){
  if(c->cover){tio_lv_obj_delete(c->cover);c->cover=NULL;layers_hidden(false);}
  c->status_read=false;
 }
-/* TMG27: the PIN screen's band T labels (hint, time, battery) in our pixel font. They are lens-label (18 px), and stock's 18 px
- * node has no pixel tables (font-v1/font_test.c installs them on the 20 px and 24 px nodes only), so they take the 20 px
- * default-chain font: lat12 then cjk12, line height 12, ahead of Roboto 20. Only when lock_view.c's tlv_pin_text_covered
+/* TMG27: the PIN screen's band T labels (hint, time, battery) in our pixel font. They are lens-label (18 px); they take our own
+ * pages' 20 px font, tft_page_font (font-v1/font_test.c): lat12 then cjk12 (and ext12), line height 12, ahead of Roboto 20, at
+ * Small and at Medium alike, so the text size the wearer chose for RayNeo's pages doesn't change them (pinfont(2); the 20 px
+ * node itself holds the 16 px font at Medium). Only when lock_view.c's tlv_pin_text_covered
  * says that font is one of the module's tables and holds every text the three labels can show in this cover's language;
  * otherwise (the pair not installed yet, as on 1.0.7.22 before the first frame, or a text it lacks) all three keep stock's
  * 18 px font, as before. Each label keeps its box's x and width; its height becomes the font's line and it moves down by
@@ -186,7 +186,7 @@ static void cover_drop(LockCtl *c){
  * UI thread, right after tlv_open (the labels are new with every cover). */
 static int pin_covered(const void *font,const char *utf8){return tft_text_covered((const TFTFont *)font,utf8);}
 static void pin_font(LockCtl *c){
- const TFTFont *f=(const TFTFont *)menu_font((int)TIO_STOCK_FONT_SIZE_TEXT,0);
+ const TFTFont *f=(const TFTFont *)tft_page_font((int)TIO_STOCK_FONT_SIZE_TEXT);
  if(!tlv_pin_text_covered(f,c->lang,pin_covered))return;
  const int line=(int)f->line_height;if(line<8||line>TIO_LINE(TIO_FONT_LABEL))return;
  static const unsigned ids[]={TLV_HINT,TLV_TIME,TLV_BATT};
