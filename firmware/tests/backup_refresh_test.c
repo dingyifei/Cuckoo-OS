@@ -1,6 +1,6 @@
 /* Host model: the durable bytes survive a cut but no worker state does.
  * Any published manifest with even one wrong byte in a member is a failure. */
-#include "backup_refresh.h"
+#include "backup_manifest.h"
 #include <CommonCrypto/CommonDigest.h>
 #include <assert.h>
 #include <setjmp.h>
@@ -62,7 +62,17 @@ static bool idle(void){return idle_now;}
 static bool advertising(void){return advertising_now;}
 static bool take_confirm(void){bool was=fresh_confirm;fresh_confirm=false;return was;}
 static bool sha256(const void *p,unsigned n,uint8_t h[32]){return CC_SHA256(p,n,h)!=NULL;}
-static const BRIO io={size_of,get,put,sync_file,erase,rename_file,digest,manifest_matches,idle,advertising,take_confirm,sha256};
+static bool live_hashes(unsigned n,uint8_t sha[32],uint8_t md5[16]){
+ File live=disk.f[BR_LIVE];if(n!=live.n||n<4)return false;
+ memset(live.data,255,4);
+ /* Only for the package-format compatibility field. */
+ #pragma clang diagnostic push
+ #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+ CC_MD5(live.data,n,md5);
+ #pragma clang diagnostic pop
+ return sha256(live.data,n,sha);
+}
+static BRIO io={size_of,get,put,sync_file,erase,rename_file,digest,manifest_matches,idle,advertising,take_confirm,sha256,NULL,live_hashes};
 static void invariant(void){
  File *m=&disk.f[BR_DEST+BR_MANIFEST];
  if(!m->n)return;
@@ -249,6 +259,48 @@ static void repair(void){
  reset();assert(!br_refresh(&worker,true,NULL));assert(!br_begin(&worker,&auth,package.build));
  puts("PASS repair ownership, ordering, interrupted/corrupt data, recovery and lost records");
 }
+static void recordless(void){
+ reset();
+ BRTable table={.ap_bytes=package.member[BR_AP].bytes,.length=64,.md5_at=16};
+ for(unsigned i=0,k=0;i<BR_MANIFEST;i++)if(i!=BR_AP)table.companion[k++]=package.member[i];
+ memset(table.text,' ',table.length);memset(table.text+16,'@',32);
+ uint8_t sha[32],md5[16],rendered[BR_MANIFEST_MAX];
+ assert(live_hashes(table.ap_bytes,sha,md5));
+ assert(br_render_manifest(&table,sizeof table,md5,rendered)==table.length);
+ File old=initial.f[BR_MANIFEST];initial.f[BR_MANIFEST].n=table.length;
+ memcpy(initial.f[BR_MANIFEST].data,rendered,table.length);
+ io.table=&table;
+ for(unsigned i=0;i<BR_COUNT;i++)disk.f[i].n=0;
+ BRSession request={7,1,1};
+ assert(!br_refresh(&worker,true,NULL)&&!br_admit(&worker));
+ assert(br_begin(&worker,&request,package.build));
+ assert(worker.needed==(1u<<BR_MANIFEST)-1u);
+ assert(!br_data(&worker,&request,BR_MANIFEST,0,initial.f[BR_MANIFEST].data,4));
+ /* A different package is rejected before any old backup member is changed. */
+ assert(br_data(&worker,&request,BR_BTH,0,initial.f[BR_AUDIO].data,1024));
+ assert(br_data(&worker,&request,BR_BTH,1024,initial.f[BR_BTH].data+1024,1024));
+ assert(!br_data(&worker,&request,BR_BTH,2048,initial.f[BR_BTH].data+2048,initial.f[BR_BTH].n-2048));
+ assert(!br_admit(&worker));invariant();
+ request.request++;
+ assert(br_begin(&worker,&request,package.build));
+ for(unsigned i=0;i<BR_MANIFEST;i++){
+  File *f=&initial.f[i];
+  for(unsigned at=0;at<f->n;){
+   unsigned n=f->n-at<BR_CHUNK?f->n-at:BR_CHUNK;
+   assert(br_data(&worker,&request,i,at,f->data+at,n));at+=n;
+  }
+ }
+ assert(br_finish(&worker,&request));expect_current();
+ assert(disk.f[BR_RECORD].n&&disk.f[BR_RECORD+1].n);
+ boot();assert(br_refresh(&worker,true,NULL));expect_current();
+ table.companion[0].sha[0]^=1;
+ boot();assert(!br_refresh(&worker,true,NULL)&&!br_admit(&worker));
+ table.companion[0].sha[0]^=1;
+ disk.f[BR_LIVE].data[4]^=1;
+ boot();assert(!br_refresh(&worker,true,NULL)&&!br_admit(&worker));
+ io.table=NULL;initial.f[BR_MANIFEST]=old;
+ puts("PASS both records and stage lost: wrong companion refused, seven payloads restore, no phone manifest");
+}
 static void same_build_pending(void){
  reset();assert(br_refresh(&worker,true,&package));
  boot();steps=0;
@@ -312,4 +364,4 @@ static void retry_budget(void){
  boot();assert(br_refresh(&worker,true,NULL));expect_current();
  puts("PASS three attempts across boots, explicit retry and reset on success");
 }
-int main(void){setup();uncertain_records();conflicting_records();stored_manifests();same_build_pending();provision();retry_budget();binding();cuts();faults();records();repair();return 0;}
+int main(void){setup();recordless();uncertain_records();conflicting_records();stored_manifests();same_build_pending();provision();retry_budget();binding();cuts();faults();records();repair();return 0;}

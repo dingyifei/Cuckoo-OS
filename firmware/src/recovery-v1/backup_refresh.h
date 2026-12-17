@@ -13,6 +13,7 @@ enum { BR_AUDIO, BR_AP, BR_BTH, BR_APC1, BR_INSTALLER, BR_SMF, BR_VAD, BR_MANIFE
 enum BRState { BR_UNKNOWN, BR_CHECKING, BR_REFRESHING, BR_VERIFIED, BR_REQUIRED, BR_REPAIRING, BR_TRANSFER };
 typedef struct { uint32_t bytes; uint8_t sha[32]; } BRMember;
 typedef struct { uint8_t build[32]; BRMember member[BR_COUNT]; } BRPackage;
+struct BRTable;
 /* Single storage worker. size distinguishes ENOENT from I/O errors. put(0) truncates;
  * put at later offsets appends. sync includes flush and checked close. erase (also OK
  * when absent) and replace must commit the directory change before reporting success.
@@ -34,6 +35,11 @@ typedef struct {
  /* Volatile, consumed once, set only by this boot's stock PEND -> idle confirm. */
  bool (*take_confirm)(void);
  bool (*sha256)(const void *,unsigned,uint8_t [32]);
+ /* Local, never obtained from a repair session. The adapter hashes exactly
+  * the running AP length with only the first word converted to erased bytes.
+  * MD5 is used for the installer's JSON, not to authorize a payload. */
+ const struct BRTable *table;
+ bool (*live_hashes)(unsigned,uint8_t [32],uint8_t [16]);
 } BRIO;
 /* Supplied by an authenticated dispatcher on EVERY call. Not credentials,
  * not values to be taken on trust from a command payload. */

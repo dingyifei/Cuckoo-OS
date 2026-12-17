@@ -1,4 +1,4 @@
-#include "backup_refresh.h"
+#include "backup_manifest.h"
 #include <string.h>
 
 /* Scratch model: all calls except br_state and br_admit belong to one worker.
@@ -71,6 +71,20 @@ static bool reserve(BRWorker *w,bool requested){
  w->reserved=true;
  return true;
 }
+static bool same_ap(BRWorker *w,unsigned file,unsigned bytes){
+ const BRIO *io=w->io;
+ int n=(int)bytes;
+ if(n<4||io->size(file)!=n||io->size(BR_LIVE)!=n||
+    !head(io,file,UINT32_MAX)||!head(io,BR_LIVE,0xbe57ec1cu))return false;
+ for(int at=4;at<n;){
+  int chunk=n-at<BR_CHUNK/2?n-at:BR_CHUNK/2;
+  uint8_t *other=w->buffer+BR_CHUNK/2;
+  if(io->get(file,at,w->buffer,chunk)!=chunk||io->get(BR_LIVE,at,other,chunk)!=chunk||
+     memcmp(w->buffer,other,chunk))return false;
+  at+=chunk;
+ }
+ return true;
+}
 bool br_bind(BRWorker *w,const BRPackage *pins,BRPackage *bound){
  const BRIO *io=w->io;
  if(br_state(w)!=BR_CHECKING||!reserve(w,false))return false;
@@ -80,16 +94,7 @@ bool br_bind(BRWorker *w,const BRPackage *pins,BRPackage *bound){
  p.member[BR_MANIFEST].bytes=(uint32_t)n;
  if(!valid(w,&p)||!io->manifest_matches())return false;
  for(unsigned i=0;i<BR_MANIFEST;i++)if(i!=BR_AP&&!matches(io,&p,i,i))return false;
- n=(int)p.member[BR_AP].bytes;
- if(n<4||io->size(BR_AP)!=n||io->size(BR_LIVE)!=n||
-    !head(io,BR_AP,UINT32_MAX)||!head(io,BR_LIVE,0xbe57ec1cu))return false;
- for(int at=4;at<n;){
-  int chunk=n-at<BR_CHUNK/2?n-at:BR_CHUNK/2;
-  uint8_t *other=w->buffer+BR_CHUNK/2;
-  if(io->get(BR_AP,at,w->buffer,chunk)!=chunk||io->get(BR_LIVE,at,other,chunk)!=chunk||
-     memcmp(w->buffer,other,chunk))return false;
-  at+=chunk;
- }
+ if(!same_ap(w,BR_AP,p.member[BR_AP].bytes))return false;
  if(!io->digest(BR_AP,p.member[BR_AP].sha)||!io->digest(BR_MANIFEST,p.member[BR_MANIFEST].sha))return false;
  *bound=p;return true;
 }
@@ -137,6 +142,29 @@ static bool save(BRWorker *w,unsigned file,unsigned tmp){
         (!n||io->put(tmp,sizeof r,w->manifest,n)==(int)n)&&io->sync(tmp)&&
         exact_record(w,tmp,&r,n)&&io->replace(tmp,file)&&exact_record(w,file,&r,n);
 }
+/* Select identity from this boot's live AP and the exact companion table.
+ * Neither a missing record nor a phone-selected build can relax those pins.
+ * When a record exists, use its saved bytes after checking the template. */
+static bool from_image(BRWorker *w){
+ const BRIO *io=w->io;
+ const BRTable *t=io->table;
+ BRPackage p={0};uint8_t md5[16];
+ memcpy(p.build,w->build,sizeof p.build);
+ p.member[BR_AP].bytes=t->ap_bytes;
+ for(unsigned i=0,k=0;i<BR_MANIFEST;i++)if(i!=BR_AP)p.member[i]=t->companion[k++];
+ p.member[BR_MANIFEST].bytes=t->length;
+ if(!valid(w,&p)||t->ap_bytes<4||io->size(BR_LIVE)!=(int)t->ap_bytes||
+    !head(io,BR_LIVE,0xbe57ec1cu)||!io->live_hashes||
+    !io->live_hashes(t->ap_bytes,p.member[BR_AP].sha,md5))return false;
+ if(w->copies){
+  if(!br_check_manifest(t,md5,w->manifest,w->package.member[BR_MANIFEST].bytes))return false;
+ }else if(!br_render_manifest(t,sizeof *t,md5,w->manifest))return false;
+ if(!io->sha256(w->manifest,t->length,p.member[BR_MANIFEST].sha))return false;
+ if((w->copies&&memcmp(&w->package,&p,sizeof p))||
+    (w->have_reference&&memcmp(&w->reference,&p,sizeof p)))return false;
+ w->package=p;
+ return true;
+}
 static bool recover(BRWorker *w,const BRPackage *trusted){
  Record r;
  /* An explicit repair may not forget a descriptor rejected during
@@ -155,10 +183,10 @@ static bool recover(BRWorker *w,const BRPackage *trusted){
   w->package=r.package;w->copies|=1u<<i;
  }
  if(trusted&&w->copies&&memcmp(trusted,&w->package,sizeof *trusted))return false;
- if(w->copies){
-  /* A corrupt suffix in slot two could have overwritten slot one's bytes. */
-  return w->copies!=1||read_manifest(w,&w->package,BR_RECORD,sizeof r)==VALID;
- }
+ /* A corrupt suffix in slot two could have overwritten slot one's bytes. */
+ if(w->copies==1&&read_manifest(w,&w->package,BR_RECORD,sizeof r)!=VALID)return false;
+ if(w->io->table)return from_image(w);
+ if(w->copies)return true;
  if(trusted){
   w->package=*trusted;
   enum ReadResult result=read_manifest(w,trusted,BR_MANIFEST,0);
@@ -195,6 +223,7 @@ static bool publish(BRWorker *w){
   else if(matches(io,&w->package,i,BR_REPAIR+i))source[i]=BR_REPAIR+i;
   else return false; /* preserve the old package when the source is unavailable */
  }
+ if(!same_ap(w,source[BR_AP],w->package.member[BR_AP].bytes))return false;
  save_missing(w);
  if(!w->copies||!ready(w))return false;
  if(changed){
@@ -267,6 +296,7 @@ bool br_data(BRWorker *w,const BRSession *s,unsigned i,uint32_t at,const void *d
  w->incoming=i;w->offset+=n;
  if(w->offset==w->package.member[i].bytes){
   if(!io->sync(BR_INCOMING)||!matches(io,&w->package,i,BR_INCOMING)||
+     (i==BR_AP&&!same_ap(w,BR_INCOMING,w->offset))||
      !io->replace(BR_INCOMING,BR_REPAIR+i)){
    br_cancel(w);return false;
   }
