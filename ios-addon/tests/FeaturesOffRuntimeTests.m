@@ -32,6 +32,8 @@ BOOL TNVDecodeReply(NSDictionary *e,TNReply *out){(void)e;(void)out;return NO;}
 void TIOMenuLayoutSetCapsSource(uint32_t(^caps)(void)){(void)caps;}
 void TIOMediaSetCapsSource(uint32_t(^caps)(double),BOOL(^refresh)(void)){(void)caps;(void)refresh;}
 TIOGlassesSystem TIOGlassesSystemNow(void){return TIOGlassesSystemOld;} NSString *TIOGlassesTextKey(NSString *key,TIOGlassesSystem system){(void)system;return key;}   // glasses on 1.0.6.11: the page has its old rows and texts
+static NSUInteger MotionReads;void TIOGlassesLockReadCheck(void){MotionReads++;}
+NSArray<NSArray<NSString *> *> *TIOGlassesLockCheckRows(void){return @[@[@"Head motion",@"On",@"runtime-motion"]];}
 static NSUInteger Synced;void TIOLanguageFlagSync(void){Synced++;}
 void TIONotice(UIViewController *h,NSString *t,NSString *m){(void)h;(void)t;(void)m;}
 void TIOAttachInfo(UIViewController *vc,NSString *title,NSString *body){(void)vc;(void)title;(void)body;}   // the (i) beside the share button
@@ -64,8 +66,8 @@ static void Gates(void){
  CHECK(Calls.count==0&&!TDGlassesCapsRefresh()&&Calls.count==0&&TDDiagnosticsPauseForOTA()&&Headers().count==3);
  // 1. One tap, one file. The answer opens the gate, features may then ask by themselves, and a new page has every part and asks nothing.
  Tap(0,0);CHECK(Calls.count==1&&Last().op==TDQ_STATUS&&!TIOGlassesOpen());FileDone();Answer(0);CHECK(TIOGlassesOpen()&&InMemory()&&TDGlassesCaps());
- Refresh();CHECK(Headers().count==6&&Page.navigationItem.rightBarButtonItem&&Calls.count==1);   // the same page, now whole
- [Page viewWillDisappear:NO];Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];[Page viewWillAppear:NO];Spin(0.1);CHECK(Headers().count==6&&Calls.count==1);
+ Refresh();CHECK(Headers().count==7&&Page.navigationItem.rightBarButtonItem&&Calls.count==1);   // the same page, now whole
+ [Page viewWillDisappear:NO];Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];[Page viewWillAppear:NO];Spin(0.1);CHECK(Headers().count==7&&Calls.count==1&&!MotionReads);   // opening asks nothing here, the head-motion check neither
  CHECK(TDGlassesCapsRefresh()&&Calls.count==2);FileDone();Answer(0);CHECK(TIOGlassesOpen());
  // 2. The entry goes: the features see no glasses at once, and calibration and collection go out no more. The page still shows the status.
  Known(NO);CHECK(!TIOGlassesOpen()&&!TDGlassesCaps()&&!TDGlassesBuild()&&TDGlassesBackupLook()&&!TDGlassesCapsRefresh()&&![session() beginCalibration]&&Calls.count==2&&TDDiagnosticsPauseForOTA());
@@ -172,15 +174,16 @@ int main(int argc,char **argv){@autoreleasepool{
  if(Gate){Gates();return 0;}
  NSArray *acting=@[@"language-sync",@"knob-start",@"knob-finish",@"knob-cancel",@"switch"];
  if(Features){
-  // As before: the page asks at once, has its six parts, the share button and every action.
+  // As before: the page asks at once, has its six parts and the head-motion check, the share button and every action.
   CHECK([Calls isEqual:@[@"turbo-diagnostics.tdg"]]&&Last().op==TDQ_STATUS);
-  CHECK(Headers().count==6&&Page.navigationItem.rightBarButtonItem!=nil&&[Intro() isEqual:TIOText(@"tmg4.runtime.intro")]);
+  CHECK(Headers().count==7&&[Page tableView:Page.tableView numberOfRowsInSection:6]==1&&[Cell(6,0).accessibilityIdentifier isEqual:@"runtime-motion"]&&MotionReads==1);Refresh();CHECK(MotionReads==1);   // the page's redraw asks nothing
+  CHECK(Page.navigationItem.rightBarButtonItem!=nil&&[Intro() isEqual:TIOText(@"tmg4.runtime.intro")]);
   CHECK([[Page tableView:Page.tableView titleForFooterInSection:0] isEqual:TIOText(@"tmg4.runtime.footer")]);
   for(NSString *a in acting)CHECK([Titles() containsObject:a]);CHECK([Page tableView:Page.tableView numberOfRowsInSection:0]==8);
   FileDone();Answer(TD_STATE_OWN_BTC);CHECK([Cell(0,8).accessibilityIdentifier isEqual:@"runtime-spare-bluetooth"]&&[Page tableView:Page.tableView numberOfRowsInSection:0]==10&&[Cell(0,9).accessibilityIdentifier isEqual:@"runtime-wear"]);Tap(0,9);CHECK(Calls.count==1);   // the wear line does nothing
-  Tap(0,0);FileDone();Answer(0);CHECK(Calls.count==2&&[Page tableView:Page.tableView numberOfRowsInSection:0]==9&&[Cell(0,8).accessibilityIdentifier isEqual:@"runtime-wear"]);   // without the Bluetooth line it stands one row higher
+  Tap(6,0);CHECK(MotionReads==1);Tap(0,0);CHECK(MotionReads==2);FileDone();Answer(0);CHECK(Calls.count==2&&[Page tableView:Page.tableView numberOfRowsInSection:0]==9&&[Cell(0,8).accessibilityIdentifier isEqual:@"runtime-wear"]);   // without the Bluetooth line it stands one row higher
   Tap(0,7);CHECK(Synced==1);Tap(2,2);CHECK(Calls.count==3&&Last().op==TDQ_KNOB_START);
-  printf("PASS: features on: the page asks when it opens and keeps its six parts (%u checks)\n",Checks);return 0;
+  printf("PASS: features on: the page asks when it opens and keeps its six parts, with the head-motion check after them (%u checks)\n",Checks);return 0;
  }
  // 1. Open, unused: nothing went out, and the line on top says so. Three parts, nothing that acts but Refresh status, no share.
  CHECK(Calls.count==0&&TDDiagnosticsPauseForOTA());CHECK([Intro() isEqual:TIOText(@"runtime.recorder.intro")]&&[Intro() containsString:@"Nothing is asked until you tap"]);
@@ -190,7 +193,7 @@ int main(int argc,char **argv){@autoreleasepool{
  for(NSString *a in acting)CHECK(![Titles() containsObject:a]);CHECK(![Titles() containsObject:TIOText(@"tmg4.runtime.sync")]);
  // 2. Every row but the first does nothing when tapped.
  for(NSInteger s=0;s<3;s++)for(NSInteger r=0;r<[Page tableView:Page.tableView numberOfRowsInSection:s];r++)if(s||r)Tap(s,r);
- CHECK(Calls.count==0&&Synced==0);
+ CHECK(Calls.count==0&&Synced==0&&!MotionReads);
  // 3. One tap, one file: the status question. Glasses with Cuckoo OS answer it; the Bluetooth line then stands in the last row.
  Tap(0,0);CHECK([Calls isEqual:@[@"turbo-diagnostics.tdg"]]&&Last().op==TDQ_STATUS);CHECK([Intro() isEqual:TIOText(@"runtime.recorder.intro")]);
  Tap(0,0);CHECK(Calls.count==1);   // one question at a time

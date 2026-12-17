@@ -1808,7 +1808,7 @@ static void TestLockPIN(void) {
     // Every other record stays in full.
     NSMutableArray<NSData *> *readable = [NSMutableArray new];
     for (uint8_t op = TLK_OP_QUERY; op <= TLK_OP_LAST; op++) if (op != TLK_OP_SET_PIN)
-        [readable addObject:LockWire((TLKCommand){.request = 5, .token = op == TLK_OP_QUERY ? 0 : 6, .client = 7, .op = op, .fold_min = 3, .idle_min = 4})];
+        [readable addObject:LockWire((TLKCommand){.request = 5, .token = op == TLK_OP_QUERY || op == TLK_OP_DIAG ? 0 : 6, .client = 7, .op = op, .fold_min = 3, .idle_min = 4})];
     uint8_t answer[32], answerWire[74]; tlk_reply_encode(answer, &(TLKReply){.request = q.request, .client = q.client, .op = TLK_OP_SET_PIN}); tlk_carrier(answerWire, answer, true);
     [readable addObject:[NSData dataWithBytes:answerWire length:74]];
     for (NSData *d in readable) TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(d), stock);

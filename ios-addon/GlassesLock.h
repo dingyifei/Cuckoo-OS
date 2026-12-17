@@ -31,6 +31,11 @@ NSString *TIOLockMotionLineId(TIOLockModel model);
 /* C41: the line under "When idle" for glasses without head motion: the "not supported" line, then TIOLockIdleDetailId's text.
  * nil for glasses with head motion (their worn row has the line). */
 NSString *TIOLockIdleDetailText(TIOLockModel model,BOOL wornWanted);
+/* C41, Developer › Glasses runtime: the head-motion check (TLK_OP_DIAG), read only. Silence means that the firmware has no such check
+ * (glasses before TMG27 drop the question); it is no error and nothing is asked again by itself. */
+typedef NS_ENUM(NSUInteger,TIOLockCheck){TIOLockCheckNotRead,TIOLockCheckAsking,TIOLockCheckAnswered,TIOLockCheckNoAnswer};
+/* The rows for it, each @[title, value, accessibility id]. reply: for TIOLockCheckAnswered. */
+NSArray<NSArray<NSString *> *> *TIOLockCheckRows(TIOLockCheck check,const TLKReply *reply);
 /* YES when caps (diagnostics TD_CAP_*) carry TD_CAP_PIN_LOCK. */
 BOOL TIOLockCapsSupported(uint32_t caps);
 /* Four ASCII digits into pin[4]; NO for anything else. */
@@ -86,6 +91,11 @@ extern const double TIOLockTokenUseSeconds; /* a QUERY token is used only this l
 - (void)acknowledgeFailures:(void(^)(void))done;
 /* Only when the glasses report "motion supported"; otherwise it ends at once with lastResult TLK_R_REFUSED and nothing sent. */
 - (void)motionOn:(void(^)(void))done;
+/* Asks for the head-motion check once. Apart from the commands above: it takes no token, doesn't count as busy and leaves state, note,
+ * lastOp and lastResult alone, so it can't get in the way of a QUERY and the MOTION_ON after it. Keeps `allowed` (never quiet). */
+- (void)readCheck;
+@property(nonatomic,readonly) TIOLockCheck check;   /* of the connected glasses */
+@property(nonatomic,readonly) TLKReply checkReply;
 - (BOOL)consume:(NSDictionary *)event;
 - (void)cancel;
 /* C41 (owner, 2026-12-16): while `allowed` says no, QUERY and MOTION_ON may still go out when this says yes. GlassesLockUI.m makes

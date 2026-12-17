@@ -25,6 +25,32 @@ NSString *TIOLockIdleDetailText(TIOLockModel m,BOOL wornWanted){
  NSString *idle=TIOLockIdleDetailId(m,wornWanted);if(!idle)return nil;
  NSString *format=TIOText(@"lock.idle.withMotionLine");return [NSString stringWithFormat:format,TIOText(TIOLockMotionLineId(m)),TIOText(idle)];
 }
+static NSString *Counted(NSString *key,unsigned seconds){return [NSString stringWithFormat:TIOText(key),seconds];}
+/* The answer to the last MOTION_ON. STORAGE comes after the glasses had switched it on. */
+static NSString *SwitchOnText(unsigned motion){
+ if(!motion)return TIOText(@"lock.check.none");
+ switch(motion-1){
+  case TLK_R_OK:case TLK_R_STORAGE:return TIOText(@"lock.check.accepted");
+  case TLK_R_BLOCKED:return TIOText(@"lock.check.refused.blocked");
+  case TLK_R_SESSION:return TIOText(@"lock.check.refused.session");
+  case TLK_R_REFUSED:return TIOText(@"lock.check.refused.glasses");
+  default:return Counted(/*i18n:id*/@"lock.check.refused.code",motion-1);
+ }
+}
+NSArray<NSArray<NSString *> *> *TIOLockCheckRows(TIOLockCheck check,const TLKReply *r){
+ TLKDiag d;NSString *one=nil;
+ if(check==TIOLockCheckAsking)one=TIOText(@"lock.note.reading");
+ else if(check==TIOLockCheckNoAnswer)one=TIOText(@"lock.check.unsupported");
+ else if(check!=TIOLockCheckAnswered||!r)one=TIOText(@"lock.check.notRead");
+ else if(!tlk_diag_get(r,&d))one=TIOText(r->result==TLK_R_BLOCKED?@"lock.note.blocked":@"lock.check.unknown");
+ if(one)return @[@[TIOText(@"lock.check.row"),one,@"runtime-motion"]];
+ TIOLockModel m=TIOLockModelFromReply(r);
+ NSString *lock=!d.locked?TIOText(@"lock.check.noLock"):d.lock_age==TLK_DIAG_NO_LOCK_AGE?TIOText(@"lock.check.noneBefore"):Counted(d.lock_age==0xfffe?/*i18n:id*/@"lock.check.beforeMore":/*i18n:id*/@"lock.check.before",d.lock_age);
+ return @[@[TIOText(@"lock.check.row"),TIOText(!m.motionSupported?@"lock.check.noHook":m.motionOn?@"hub.status.on":@"hub.status.off"),@"runtime-motion"],
+  @[TIOText(@"lock.check.switchOn"),SwitchOnText(d.motion),@"runtime-motion-switch-on"],
+  @[TIOText(@"lock.check.last"),d.age==TLK_DIAG_NONE?TIOText(@"lock.check.none"):Counted(/*i18n:id*/@"lock.check.ago",d.age),@"runtime-motion-last"],
+  @[TIOText(@"lock.check.lock"),lock,@"runtime-motion-lock"]];
+}
 BOOL TIOLockCapsSupported(uint32_t caps){return (caps&TD_CAP_PIN_LOCK)!=0;}
 BOOL TIOLockParsePin(NSString *text,uint8_t pin[4]){
  if(![text isKindOfClass:NSString.class]||text.length!=4)return NO;
@@ -38,6 +64,11 @@ static BOOL Reply(NSDictionary *e,TLKReply *out){
  if(out)*out=r;return YES;
 }
 BOOL TIOGlassesLockIsReply(NSDictionary *e){return Reply(e,NULL);}
+/* The one place a TLK: record is encoded, and only a record the glasses' own decoder accepts leaves the phone: nil for any other. */
+static NSData *Wire(TLKCommand q){
+ uint8_t raw[32],wire[74];TLKCommand verify;tlk_encode(raw,&q);if(!tlk_decode(raw,32,&verify))return nil;
+ tlk_carrier(wire,raw,false);return [NSData dataWithBytes:wire length:74];
+}
 static uint32_t Nonzero(void){return arc4random_uniform(UINT32_MAX-1)+1;}
 static NSString *ResultNote(unsigned op,unsigned result){
  switch(result){
@@ -55,6 +86,7 @@ static NSString *ResultNote(unsigned op,unsigned result){
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);double(^_clock)(void);uint32_t(^_caps)(void);BOOL(^_send)(NSData *);
  NSString *_peer,*_note,*_silent,*_lacks;BOOL _known;TLKReply _state;uint32_t _token,_client,_request;uint8_t _op;unsigned _lastOp,_lastResult;
  double _tokenAt,_sentAt;NSUInteger _epoch;void(^_done)(void);
+ NSString *_checkPeer;uint32_t _checkRequest,_checkClient;double _checkAt;TLKReply _checkReply;BOOL _checkAnswered;   /* the head-motion check; _checkRequest: asked, not answered */
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock caps:(uint32_t(^)(void))caps send:(BOOL(^)(NSData *))send{
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_clock=[clock copy];_caps=[caps copy];_send=[send copy];_lastResult=TIOLockResultNotSent;}return self;
@@ -99,20 +131,38 @@ static NSString *ResultNote(unsigned op,unsigned result){
    glasses that could have been asked to have been silent. */
 - (NSString *)closed{return TIOText(self.updating&&self.connected?@"lock.note.updateStarted":@"lock.note.connect");}
 - (NSString *)absent{return self.connected&&[_lacks isEqual:_peerNow()]?TIOText(@"lock.note.unsupported"):!self.connected||!_allowed()?self.closed:TIOText(@"lock.note.noReply");}
-- (void)cancel{_token=0;if(self.busy)[self finish:TIOText(@"lock.note.canceled") result:TIOLockResultNoReply];}
-- (void)leave{if(self.busy&&(_op==TLK_OP_QUERY||_op==TLK_OP_MOTION_ON)&&_quiet&&_quiet())return;[self cancel];}
+- (void)readCheck{
+ NSAssert(NSThread.isMainThread,@"main only");
+ if(self.check==TIOLockCheckAsking)return;
+ _checkRequest=0;_checkAnswered=NO;_checkPeer=[_peerNow() copy];if(!self.supported||!_allowed())return;
+ _checkRequest=Nonzero();_checkClient=Nonzero();_checkAt=_clock();uint32_t request=_checkRequest;
+ NSData *wire=Wire((TLKCommand){.op=TLK_OP_DIAG,.request=_checkRequest,.client=_checkClient});
+ if((!wire||!_send(wire))&&_checkRequest==request)_checkRequest=0;
+}
+- (TIOLockCheck)check{
+ if(self.updating||![_checkPeer isEqual:_peerNow()])return TIOLockCheckNotRead;
+ if(_checkAnswered)return TIOLockCheckAnswered;
+ if(!_checkRequest)return TIOLockCheckNotRead;
+ double now=_clock();return now>=_checkAt&&now-_checkAt<TIOLockReplySeconds?TIOLockCheckAsking:TIOLockCheckNoAnswer;   /* no timer: the page reads this as it draws */
+}
+- (TLKReply)checkReply{return self.check==TIOLockCheckAnswered?_checkReply:(TLKReply){0};}
+/* A late answer still counts: it is better than "no answer", and nothing follows from it. */
+- (void)checked:(TLKReply)r from:(NSString *)device{
+ TLKDiag d;if(!_checkRequest||r.request!=_checkRequest||r.client!=_checkClient||r.token||![device isEqual:_checkPeer]||![_checkPeer isEqual:_peerNow()]||(r.result==TLK_R_OK&&!tlk_diag_get(&r,&d)))return;
+ _checkRequest=0;_checkReply=r;_checkAnswered=YES;
+}
+- (void)cancel{_checkRequest=0;_token=0;if(self.busy)[self finish:TIOText(@"lock.note.canceled") result:TIOLockResultNoReply];}
+- (void)leave{_checkRequest=0;if(self.busy&&(_op==TLK_OP_QUERY||_op==TLK_OP_MOTION_ON)&&_quiet&&_quiet())return;[self cancel];}
 - (void)send:(TLKCommand)q done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  if(self.busy){if(done)done();return;}
  if(![self allows:q.op]||!_peer.length||![_peer isEqual:_peerNow()]){_token=0;[self refuse:self.closed op:q.op done:done];return;}
  if(!self.supported&&!(q.op==TLK_OP_QUERY&&self.probing)){_token=0;[self refuse:self.absent op:q.op done:done];return;}
- /* The one place a TLK: record is encoded, and only a record the glasses' own decoder accepts leaves the phone. */
- uint8_t raw[32],wire[74];TLKCommand verify;tlk_encode(raw,&q);
- if(!tlk_decode(raw,32,&verify)){[self refuse:TIOText(@"lock.note.invalid") op:q.op done:done];return;}
- tlk_carrier(wire,raw,false);
+ NSData *wire=Wire(q);
+ if(!wire){[self refuse:TIOText(@"lock.note.invalid") op:q.op done:done];return;}
  _request=q.request;_client=q.client;_op=q.op;_sentAt=_clock();_done=done?[done copy]:[^{} copy];NSUInteger epoch=++_epoch;
  _note=TIOText(q.op==TLK_OP_QUERY?@"lock.note.reading":@"lock.note.sending");
- BOOL sent=_send([NSData dataWithBytes:wire length:74]);if(_epoch!=epoch||!self.busy)return;
+ BOOL sent=_send(wire);if(_epoch!=epoch||!self.busy)return;
  if(!sent){_token=0;[self finish:TIOText(@"lock.note.noReply") result:TIOLockResultNotSent];return;}
  __weak typeof(self) weak=self;
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(TIOLockReplySeconds*NSEC_PER_SEC)),dispatch_get_main_queue(),^{typeof(self) s=weak;if(s&&s->_epoch==epoch&&s.busy){s->_token=0;if(s->_op==TLK_OP_QUERY&&s.probing)s->_silent=[s->_peer copy];[s finish:TIOText(@"lock.note.noReply") result:TIOLockResultNoReply];}});
@@ -151,6 +201,7 @@ static NSString *ResultNote(unsigned op,unsigned result){
 }
 - (BOOL)consume:(NSDictionary *)event{
  TLKReply r;if(!Reply(event,&r))return NO;
+ if(r.op==TLK_OP_DIAG){[self checked:r from:event[@"message"][@"deviceId"]];return YES;}   /* its bytes 20 to 27 are no lock state */
  if(!self.busy||![_peer isEqual:_peerNow()]||![event[@"message"][@"deviceId"]isEqual:_peer]||r.request!=_request||r.client!=_client||r.op!=_op)return YES;
  double now=_clock();if(![self allows:_op]||now<_sentAt||now-_sentAt>=TIOLockReplySeconds){[self cancel];return YES;}
  _token=0;

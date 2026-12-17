@@ -49,6 +49,8 @@ static NSString *(^Refuses)(NSString *);void TIOOTAFlashSetInstallerCheck(NSStri
 void TIOMenuLayoutSetCapsSource(uint32_t(^caps)(void)){(void)caps;}
 void TIOMediaSetCapsSource(uint32_t(^caps)(double),BOOL(^refresh)(void)){(void)caps;(void)refresh;}
 void TIOLanguageFlagSync(void){}
+void TIOGlassesLockReadCheck(void){}
+NSArray<NSArray<NSString *> *> *TIOGlassesLockCheckRows(void){return @[];}
 TIOGlassesSystem TIOGlassesSystemNow(void){return TIOGlassesSystemOld;} NSString *TIOGlassesTextKey(NSString *key,TIOGlassesSystem system){(void)system;return key;}
 void TIONotice(UIViewController *h,NSString *t,NSString *m){(void)h;(void)t;(void)m;}
 void TIOAttachInfo(UIViewController *vc,NSString *title,NSString *body){(void)vc;(void)title;(void)body;}

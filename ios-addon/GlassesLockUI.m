@@ -58,6 +58,8 @@ static TIOLockMotion *Motion(void){
  dispatch_once(&once,^{motion=[[TIOLockMotion alloc]initWithDefaults:[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.lock"] clock:^{return NSProcessInfo.processInfo.systemUptime;}];});return motion;
 }
 BOOL TIOGlassesLockConsume(NSDictionary *e){return [Link() consume:e];}
+void TIOGlassesLockReadCheck(void){[Link() readCheck];}
+NSArray<NSArray<NSString *> *> *TIOGlassesLockCheckRows(void){TIOGlassesLockLink *l=Link();TLKReply r=l.checkReply;return TIOLockCheckRows(l.check,&r);}
 BOOL TIOGlassesLockHubVisible(void){TIOGlassesLockLink *l=Link();return l.supported||l.undecided;}
 NSString *TIOGlassesLockHubStatus(void){NSString *key=TIOLockPhaseTextId(Link().model.phase);return key?TIOText(key):nil;}
 void TIOGlassesLockHubRefresh(void){

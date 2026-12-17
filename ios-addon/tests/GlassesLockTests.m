@@ -9,7 +9,7 @@
 #include "diagnostics.h"
 #include <assert.h>
 
-typedef struct {TLKSession session;uint8_t flags,fold,idle,wrong,unacked;uint8_t pin[4];BOOL motionSupported,motionOn,refuseMotion,blocked,mute;uint32_t nonce,delay;unsigned commands;TLKCommand last;TLKReply sent; /* the last answer */ BOOL stays; /* an OK UNLOCK leaves the lock on */ } Glasses;
+typedef struct {TLKSession session;uint8_t flags,fold,idle,wrong,unacked;uint8_t pin[4];BOOL motionSupported,motionOn,refuseMotion,blocked,mute;uint32_t nonce,delay;unsigned commands;TLKCommand last;TLKReply sent; /* the last answer */ BOOL stays; /* an OK UNLOCK leaves the lock on */ BOOL older; /* firmware without DIAG: no answer to it */ TLKDiag diag;unsigned diagResult; } Glasses;
 static NSDictionary *Event(TLKReply r,NSString *peer){
  uint8_t raw[32],wire[74];tlk_reply_encode(raw,&r);tlk_carrier(wire,raw,true);
  return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":peer,@"payload":[NSData dataWithBytes:wire length:74]}};
@@ -18,6 +18,10 @@ static NSDictionary *Event(TLKReply r,NSString *peer){
 static TLKReply Answer(Glasses *g,NSData *wire,double now){
  uint8_t raw[32];TLKCommand q;assert(wire.length==74&&!memcmp((const uint8_t *)wire.bytes+6,"TLK:",4));
  assert(tlk_uncarrier(wire.bytes,wire.length,raw,false)&&tlk_decode(raw,32,&q));g->commands++;g->last=q;
+ if(q.op==TLK_OP_DIAG){   /* reads only: the session is left alone, as in lock_service.c */
+  TLKReply d={.request=q.request,.client=q.client,.op=q.op,.result=(uint8_t)(g->blocked?TLK_R_BLOCKED:g->diagResult),.flags=(uint8_t)(g->flags|(g->motionOn?TLK_F_MOTION:0)|(g->motionSupported?TLK_F_MOTION_SUPPORTED:0))};
+  tlk_diag_put(&d,&g->diag);return d;
+ }
  unsigned r=g->blocked?TLK_R_BLOCKED:tlk_session(&g->session,&q,(uint32_t)(now*1000),++g->nonce);
  if(r==TLK_R_OK)switch(q.op){
   case TLK_OP_UNLOCK:if(!g->stays)g->flags&=~TLK_F_LOCKED;g->wrong=0;g->delay=0;break;
@@ -33,6 +37,7 @@ static TLKReply Answer(Glasses *g,NSData *wire,double now){
  return (TLKReply){.request=q.request,.client=q.client,.op=q.op,.result=(uint8_t)r,.flags=flags,.token=q.op==TLK_OP_QUERY&&r==TLK_R_OK?g->session.token:0,
   .fold_min=g->fold,.idle_min=g->idle,.wrong=g->wrong,.unacked=g->unacked,.delay_left=g->delay};
 }
+static uint8_t OpOf(NSData *wire){uint8_t raw[32];TLKCommand q;assert(tlk_uncarrier(wire.bytes,wire.length,raw,false)&&tlk_decode(raw,32,&q));return q.op;}
 @interface TIOGlassesLockLink(Send)
 - (void)send:(TLKCommand)q done:(void(^)(void))done;
 @end
@@ -51,7 +56,7 @@ static TLKReply Answer(Glasses *g,NSData *wire,double now){
   _peer=@"glasses-13";_now=1000;_caps=TD_CAPS_TMG13;_allowed=YES;_wires=[NSMutableArray new];
   g.fold=5;g.idle=5;__weak Fixture *w=self;
   _link=[[TIOGlassesLockLink alloc]initWithPeer:^{return w.peer;} allowed:^BOOL{return w.allowed;} clock:^{return w.now;} caps:^uint32_t{return w.caps;} send:^BOOL(NSData *d){
-   Fixture *f=w;[f.wires addObject:d];if(f->g.mute)return YES;TLKReply r=f->g.sent=Answer(&f->g,d,f.now);[f.link consume:Event(r,f.peer)];return YES;}];
+   Fixture *f=w;[f.wires addObject:d];if(f->g.mute||(f->g.older&&OpOf(d)==TLK_OP_DIAG))return YES;TLKReply r=f->g.sent=Answer(&f->g,d,f.now);[f.link consume:Event(r,f.peer)];return YES;}];
  }
  return self;
 }
@@ -458,6 +463,53 @@ static void MotionLine(void){
  r.flags|=TLK_F_MOTION;m=TIOLockModelFromReply(&r);assert([TIOLockMotionLineId(m) isEqual:@"lock.motion.on"]);
  assert([TIOText(@"lock.motion.on") length]&&![TIOText(@"lock.motion.on") isEqual:@"lock.motion.on"]&&![TIOText(@"lock.motion.offSinceRestart") isEqual:@"lock.motion.offSinceRestart"]);
 }
+/* C41: the head-motion check of Developer › Glasses runtime. */
+static NSArray<NSString *> *Values(TIOGlassesLockLink *l){TLKReply r=l.checkReply;NSMutableArray *a=[NSMutableArray new];for(NSArray *row in TIOLockCheckRows(l.check,&r))[a addObject:row[1]];return a;}
+static void Check(void){@autoreleasepool{
+ NSString *before=TIOUILanguage();TIOSetUILanguageOverride(@"en");
+ Fixture *f=[Fixture new];TIOGlassesLockLink *l=f.link;
+ assert(l.check==TIOLockCheckNotRead&&[Values(l) isEqual:@[TIOText(@"lock.check.notRead")]]&&!f.wires.count);
+ /* One record: op 9, no token, no arguments. Nothing of the lock's own state, note or result changes. */
+ f->g.flags=TLK_F_ENABLED;f->g.motionSupported=f->g.motionOn=YES;f->g.fold=7;f->g.idle=8;[l query:nil];TLKReply state=l.state;unsigned op=l.lastOp,result=l.lastResult;
+ f->g.diag=(TLKDiag){.age=12,.lock_age=407,.motion=TLK_R_OK+1,.locked=1};[l readCheck];
+ uint8_t raw[32];TLKCommand q;assert(f.wires.count==2&&tlk_uncarrier(f.wires[1].bytes,74,raw,false)&&tlk_decode(raw,32,&q)&&q.op==TLK_OP_DIAG&&!q.token);
+ assert(l.check==TIOLockCheckAnswered&&!l.busy&&!l.note&&l.lastOp==op&&l.lastResult==result);TLKReply same=l.state;assert(!memcmp(&state,&same,sizeof same)&&l.model.foldMin==7);
+ assert([Values(l) isEqual:(@[@"On",@"Accepted",@"12 s ago",@"407 s before it"])]);
+ /* The words of each value. */
+ const struct {TLKDiag d;const char *row[3];} words[]={
+  {{TLK_DIAG_NONE,TLK_DIAG_NO_LOCK_AGE,0,0},{"lock.check.none","lock.check.none","lock.check.noLock"}},
+  {{TLK_DIAG_NONE,TLK_DIAG_NO_LOCK_AGE,TLK_R_REFUSED+1,1},{"lock.check.refused.glasses","lock.check.none","lock.check.noneBefore"}},
+  {{TLK_DIAG_NONE,TLK_DIAG_NO_LOCK_AGE,TLK_R_BLOCKED+1,0},{"lock.check.refused.blocked","lock.check.none","lock.check.noLock"}},
+  {{TLK_DIAG_NONE,TLK_DIAG_NO_LOCK_AGE,TLK_R_SESSION+1,0},{"lock.check.refused.session","lock.check.none","lock.check.noLock"}},
+  {{TLK_DIAG_NONE,TLK_DIAG_NO_LOCK_AGE,TLK_R_STORAGE+1,0},{"lock.check.accepted","lock.check.none","lock.check.noLock"}}};
+ for(unsigned i=0;i<sizeof words/sizeof *words;i++){f->g.diag=words[i].d;[l readCheck];NSArray *v=Values(l);for(unsigned k=0;k<3;k++)assert([v[k+1] isEqual:TIOText(@(words[i].row[k]))]&&![v[k+1] hasPrefix:@"lock."]);}
+ f->g.diag=(TLKDiag){.age=0,.lock_age=0xfffe,.motion=TLK_R_INVALID+1,.locked=1};f->g.motionOn=NO;[l readCheck];assert([Values(l) isEqual:(@[@"Off",@"Refused: code 2",@"0 s ago",@"65534 s or more before it"])]);
+ f->g.motionSupported=NO;[l readCheck];assert([Values(l)[0] isEqual:TIOText(@"lock.check.noHook")]);
+ /* The glasses can't say, or the gate is closed: one line, no values. */
+ f->g.diagResult=TLK_R_UNAVAILABLE;[l readCheck];assert([Values(l) isEqual:@[TIOText(@"lock.check.unknown")]]);f->g.diagResult=0;
+ f->g.blocked=YES;[l readCheck];assert([Values(l) isEqual:@[TIOText(@"lock.note.blocked")]]);f->g.blocked=NO;
+ /* Older firmware: no answer, so "does not have this check" after 3 s, nothing asked again by itself, and the lock works on. */
+ f->g.older=YES;NSUInteger n=f.wires.count;[l readCheck];assert(f.wires.count==n+1&&l.check==TIOLockCheckAsking);[l readCheck];assert(f.wires.count==n+1);
+ f.now+=TIOLockReplySeconds;assert(l.check==TIOLockCheckNoAnswer&&[Values(l) isEqual:@[TIOText(@"lock.check.unsupported")]]&&f.wires.count==n+1);[l query:nil];assert(l.lastResult==TLK_R_OK&&l.known);
+ [l readCheck];assert(l.check==TIOLockCheckAsking);f->g.older=NO;
+ /* Only the answer to this question counts; a late one does too. */
+ assert(tlk_uncarrier(f.wires.lastObject.bytes,74,raw,false)&&tlk_decode(raw,32,&q)&&q.op==TLK_OP_DIAG);
+ TLKReply r={.op=q.op,.request=q.request,.client=q.client};TLKDiag d={.age=3,.lock_age=TLK_DIAG_NO_LOCK_AGE,.motion=1};tlk_diag_put(&r,&d);TLKReply bad=r;
+ bad.request^=1;assert([l consume:Event(bad,f.peer)]);bad=r;bad.client^=1;[l consume:Event(bad,f.peer)];bad=r;bad.token=1;[l consume:Event(bad,f.peer)];bad=r;bad.idle_min=2;[l consume:Event(bad,f.peer)];[l consume:Event(r,@"other")];assert(l.check==TIOLockCheckAsking);
+ f.now+=9;[l consume:Event(r,f.peer)];assert(l.check==TIOLockCheckAnswered&&[Values(l)[2] isEqual:@"3 s ago"]);
+ /* Between QUERY and MOTION_ON, and while a command is under way: both go their own way. */
+ {Fixture *a=[Fixture new];a->g.flags=TLK_F_ENABLED;a->g.motionSupported=YES;a->g.diag=d;[a.link query:nil];[a.link readCheck];[a.link motionOn:nil];
+  assert(a.wires.count==3&&OpOf(a.wires[1])==TLK_OP_DIAG&&OpOf(a.wires[2])==TLK_OP_MOTION_ON&&a.link.lastResult==TLK_R_OK&&a->g.motionOn);
+  a->g.mute=YES;[a.link query:nil];assert(a.link.busy);a->g.mute=NO;[a.link readCheck];assert(a.link.busy&&a.link.check==TIOLockCheckAnswered);[a.link cancel];}
+ /* Nothing goes out in the background (quiet too), to glasses without the lock or to none; other glasses inherit nothing. */
+ {Fixture *a=[Fixture new];a.link.quiet=^BOOL{return YES;};a.allowed=NO;[a.link readCheck];a.allowed=YES;a.caps=TD_CAPS_TMG13&~TD_CAP_PIN_LOCK;[a.link readCheck];a.caps=TD_CAPS_TMG13;a.peer=nil;[a.link readCheck];assert(!a.wires.count&&a.link.check==TIOLockCheckNotRead);}
+ f.peer=@"glasses-other";assert(l.check==TIOLockCheckNotRead);
+ /* The app leaves: the question is dropped, not called unsupported. */
+ f.peer=@"glasses-13";f->g.older=YES;[l readCheck];[l leave];f.now+=9;assert(l.check==TIOLockCheckNotRead);
+ l.quiet=^BOOL{return YES;};f->g.mute=YES;[l query:nil];[l readCheck];assert(l.busy&&l.check==TIOLockCheckAsking);[l leave];assert(l.busy&&l.check==TIOLockCheckNotRead);[l cancel];f->g.mute=NO;   /* a QUERY goes on in the background, the check doesn't */
+ /* Chinese has its own words. */
+ TIOSetUILanguageOverride(@"zh");f->g.older=NO;f->g.diag=d;[l readCheck];assert([Values(l)[2] isEqual:@"3 秒前"]);TIOSetUILanguageOverride(before);
+}}
 int main(void){@autoreleasepool{
  Codec();
  Unlocked();
@@ -476,5 +528,6 @@ int main(void){@autoreleasepool{
  FlashWatch();
  Arming();
  MotionLine();
- puts("GlassesLock phone PASS: C41 background QUERY and MOTION_ON only, the update block until a restart, automatic arming with retries, the head-motion line; an interruption does not end a request, a real background does and the page reads again after it; shared codec records, query-then-change with a fresh token, exact reply matching, no resend, caps bit 11 gate, caps sample stale or refused while locked: row shown, Unlock works, first contact while locked: QUERY proves the lock, no answer: The glasses didn't answer, Needs newer firmware only after a status without the lock, an update started: nothing sent and what to do, the idle line without head motion, MOTION_ON refused, early-drop counter, state to page model");
+ Check();
+ puts("GlassesLock phone PASS: the head-motion check beside the lock's own exchange, its words, older firmware; C41 background QUERY and MOTION_ON only, the update block until a restart, automatic arming with retries, the head-motion line; an interruption does not end a request, a real background does and the page reads again after it; shared codec records, query-then-change with a fresh token, exact reply matching, no resend, caps bit 11 gate, caps sample stale or refused while locked: row shown, Unlock works, first contact while locked: QUERY proves the lock, no answer: The glasses didn't answer, Needs newer firmware only after a status without the lock, an update started: nothing sent and what to do, the idle line without head motion, MOTION_ON refused, early-drop counter, state to page model");
 }return 0;}

@@ -7,6 +7,7 @@
 #import "FeatureList.h"
 #import "TDPhoneBridge.h"
 #import "ProtocolContext.h"
+#import "GlassesLockUI.h"
 #include "knob_calibration.h"
 #include "backup_word.h"
 /* The wheel step setting moved to Glasses › Menu and wheel (MenuLayoutUI.m); this page keeps the measurements. */
@@ -20,8 +21,9 @@
 @property(nonatomic,strong) UILabel *intro;
 @property(nonatomic) TIOGlassesSystem infoSystem; /* the Strix OS the page's (i) was written for */
 @property(nonatomic,copy) NSArray<NSNumber *> *backupRows; /* the TDBackupRow values on screen, as last counted */
+@property(nonatomic,copy) NSArray<NSArray<NSString *> *> *motionRows; /* the head-motion check's rows, as last counted */
 @end
-enum {TDSectionStatus,TDSectionBackup,TDSectionCalibration,TDSectionCapture,TDSectionResources,TDSectionIntegrity,TDSectionCount};
+enum {TDSectionStatus,TDSectionBackup,TDSectionCalibration,TDSectionCapture,TDSectionResources,TDSectionIntegrity,TDSectionMotion,TDSectionCount};
 enum {TDBackupRowVerdict,TDBackupRowManifest,TDBackupRowMembers,TDBackupRowSize,TDBackupRowAdopt,TDBackupRowSpace,TDBackupRowCount};
 static NSArray *Rows(void){return @[
  @[@"lv_configured_bytes",TIOText(@"LVGL 配置容量"),@"B"],@[@"lv_used_bytes",TIOText(@"LVGL 当前用量"),@"B"],@[@"lv_peak_bytes",TIOText(@"LVGL 历史峰值"),@"B"],
@@ -65,11 +67,15 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
  NSInteger part=[self part:p.section],row=p.row;if(part==TDSectionStatus){if(!self.languageRow&&row>=7)row++;if(!self.ownBluetoothFile&&row>=8)row++;}
  return [NSIndexPath indexPathForRow:row inSection:part];
 }
-- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];if(!self.statusOnly&&!TIOHostAsksFirst())[self.runtime query];__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak refresh];}];}
+/* C41: the head-motion check (GlassesLock.h) is the last part, where the lock is on. It is asked for with the status question and at no
+ * other time; the page's redraw only shows what is known. */
+- (BOOL)motionPart{return !self.statusOnly&&!self.preview&&TIOFeatureOn(TIOFeature_lock);}
+- (void)readMotion{if(self.motionPart)TIOGlassesLockReadCheck();}
+- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];if(!self.statusOnly&&!TIOHostAsksFirst()){[self.runtime query];[self readMotion];}__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak refresh];}];}
 /* The page may be older than the glasses: opened before RayNeo reached them, or with the other pair. It shows the ones it asked. */
 - (void)ask{
  if(self.preview){(void)[self.runtime ask];return;}
- TDPhoneRun *run=nil;self.refused=TDAskedText(TDGlassesAsk());TDRuntimeSession *runtime=TDGlassesSession(&run);if(runtime){self.runtime=runtime;self.run=run;}[self refresh];
+ TDPhoneRun *run=nil;self.refused=TDAskedText(TDGlassesAsk());TDRuntimeSession *runtime=TDGlassesSession(&run);if(runtime){self.runtime=runtime;self.run=run;}[self readMotion];[self refresh];
 }
 - (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.timer invalidate];self.timer=nil;[self.run checkpoint];}
 - (void)attachInfo{
@@ -126,7 +132,7 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
  if(!(f&TD_BK_ARRAY))return TIOText(@"backup.manifest.notArray");
  return (f&TD_BK_OTA_LISTED)?TIOText(@"backup.manifest.ok"):TIOText(@"backup.manifest.noInstaller");
 }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView{(void)tableView;return self.statusOnly?3:TDSectionCount;}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView{(void)tableView;return self.statusOnly?3:self.motionPart?TDSectionCount:TDSectionMotion;}
 /* One more row, last, only when the last status answer said that start ran on the embedded Bluetooth controller file (caps bit 18).
  * It stays when the answer gets old, then with its time.
  * Without the bit nothing is shown: older firmware cannot report it, so its absence says nothing. */
@@ -139,9 +145,9 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
  for(NSInteger row=0;row<TDBackupRowCount;row++)if(row!=TDBackupRowAdopt||copy)[rows addObject:@(row)];
  self.backupRows=rows;return rows.count;
 }
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.languageRow?8:7)+(self.ownBluetoothFile?1:0)+(self.wearRow?1:0):section==TDSectionBackup?[self countBackupRows]:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:3;}
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section{(void)tableView;section=[self part:section];return @[TIOText(@"tmg4.runtime.status"),TIOText(@"backup.title"),TIOText(@"tmg4.knob.title"),TIOText(@"采集"),TIOText(@"资源与耗时"),TIOText(@"诊断完整性")][section];}
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.statusOnly?TIOText(@"runtime.recorder.footer"):TIOText(@"tmg4.runtime.footer")):section==TDSectionBackup?([self.runtime.status[@"backup"][@"refresh"]intValue]?TIOText(@"backup.footer.refresh"):TIOText(@"backup.footer")):section==TDSectionCalibration?TIOText(@"tmg4.knob.instructions"):nil;}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.languageRow?8:7)+(self.ownBluetoothFile?1:0)+(self.wearRow?1:0):section==TDSectionBackup?[self countBackupRows]:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:section==TDSectionMotion?(self.motionRows=TIOGlassesLockCheckRows()).count:3;}
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section{(void)tableView;section=[self part:section];return @[TIOText(@"tmg4.runtime.status"),TIOText(@"backup.title"),TIOText(@"tmg4.knob.title"),TIOText(@"采集"),TIOText(@"资源与耗时"),TIOText(@"诊断完整性"),TIOText(@"lock.check.row")][section];}
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.statusOnly?TIOText(@"runtime.recorder.footer"):TIOText(@"tmg4.runtime.footer")):section==TDSectionBackup?([self.runtime.status[@"backup"][@"refresh"]intValue]?TIOText(@"backup.footer.refresh"):TIOText(@"backup.footer")):section==TDSectionCalibration?TIOText(@"tmg4.knob.instructions"):section==TDSectionMotion?TIOText(@"lock.check.footer"):nil;}
 /* Start, Finish and Cancel are capsule buttons: the one that moves the measurement forward is filled,
  * Cancel is soft, and an action that does not apply right now is dimmed and not tappable. */
 - (void)styleKnobAction:(UITableViewCell *)c row:(NSInteger)row status:(NSDictionary *)status calibration:(NSDictionary *)cal{
@@ -194,6 +200,7 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
   else{[self styleKnobAction:c row:p.row-2 status:status calibration:cal];}
  }else if(p.section==TDSectionCapture){if(p.row==0){c.textLabel.text=TIOText(@"自动采集 10 分钟");UISwitch *toggle=[UISwitch new];toggle.on=self.run.active;[toggle addTarget:self action:@selector(toggle:) forControlEvents:UIControlEventValueChanged];c.accessoryView=toggle;}else if(p.row==1){c.textLabel.text=self.run.status;c.detailTextLabel.text=[NSString stringWithFormat:TIOText(@"已记录 %lu 条 · 剩余 %.0f 秒"),(unsigned long)self.run.store.count,self.run.remaining];}else{c.textLabel.text=self.run.saveStatus;c.detailTextLabel.text=TIOText(@"每轮独立保存 · 最多 100 轮，不覆盖旧报告");}}
  else if(p.section==TDSectionResources){NSArray *row=Rows()[p.row];NSDictionary *metrics=self.run.active&&self.run.store.age<5?self.run.store.latest[@"metrics"]:sample[@"metrics"];id value=metrics[row[0]];c.textLabel.text=row[1];c.detailTextLabel.text=!value||value==NSNull.null?TIOText(@"未测"):[NSString stringWithFormat:@"%@ %@",value,row[2]];}
+ else if(p.section==TDSectionMotion){NSArray<NSString *> *row=self.motionRows[p.row];c.textLabel.text=row[0];c.detailTextLabel.text=row[1];c.accessibilityIdentifier=row[2];}
  else{NSString *key=@[@"probe_ms",@"ring_overwritten",@"sequence"][p.row];c.textLabel.text=@[TIOText(@"本次采样耗时（毫秒）"),TIOText(@"眼镜事件环覆盖数"),TIOText(@"最新采样序号")][p.row];c.detailTextLabel.text=Value(self.run.store.latest[key]);}
  return c;
 }

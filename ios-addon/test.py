@@ -454,7 +454,7 @@ if selected('shared-sources'):
         shared_exceptions[name]='phone header; the firmware/src copy is an unused leftover'
     # C41 (c41(fw1)): the 1.0.6.11 firmware tree stays TMG26's, so these firmware copies are pinned to a1bdc2b2 by SHA-256 below;
     # the phone copies carry C41 (refresh state, TD_BKR_TIME, the wear word, tile codec version 4, the layout record's fast turns and text
-    # size, navigation scenes without a route, the wake-up counters) until the trees join.
+    # size, navigation scenes without a route, the wake-up counters, the lock's head-motion check) until the trees join.
     tmg26_copies={'diagnostics.c':'c519e0261605df8f8ddefad9744ffb4ace67dcb9293d39a50d418a7b301532aa','diagnostics.h':'84012e040ada6d7c0ec66e47253973af365f90afb19ef05ae0f04adc423d9ef6',
                   'backup_word.c':'b5c470958a8f4e70dde1c7588c725c42758e1158fdb108602056720aaa3697c2','backup_word.h':'b246ae0ad9cb165331347d6d4f447ad8e5f2bf034d62aae98d0cf20b63a79d00',
                   'tile_config.c':'efda7fd838e706635b4b6fe1737f09ee3db0b37d1b854178aaa16cc295b7f490','tile_config.h':'e8a89cf053d1780a0d292cf68b7c682fe6a4f772f5b9acd0ea078797c7f4684f',
@@ -464,7 +464,9 @@ if selected('shared-sources'):
                   'nav_runtime.h':'75b2b0df51a5e87e13b61ba204d18b39260f0d7706f9216ab9ebcc2f8f7a90b7',
                   'nav_map.c':'6b756cfcec01a397184f50439f4dc68f22f764a4c28219e7a3044dc0b3362d8f',
                   'nav_map.h':'a28a55375795f7df3bdddecda8e03786278ef86d4d2912d4c083c646d4dff6f7',
-                  'media_codec.h':'f1d665b231d2d00e293d8d562b725a9c064be159a444e6a2b96c4e8d82d5f878'}
+                  'media_codec.h':'f1d665b231d2d00e293d8d562b725a9c064be159a444e6a2b96c4e8d82d5f878',
+                  'lock_codec.c':'a101e1325f98394ec05f2f11245445681d0c52ff19cbcfcc6acb41ecb8d0aa7e',
+                  'lock_codec.h':'4d19c8062d492d4f059cda207c15921047f090bbeed75c3b89ebac95e1f0e267'}
     for name in tmg26_copies:
         shared_exceptions[name]="1.0.6.11 firmware tree stays TMG26's (moduleBytes pin); phone copies carry C41 until the trees join"
     def c_sources(root):

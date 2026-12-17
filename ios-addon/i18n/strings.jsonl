@@ -387,6 +387,26 @@
 {"key":"lock.motion.unsupported","en":"Head motion: not supported on this firmware","zh":"头部动作：此固件不支持"}
 {"key":"lock.motion.on","en":"Head motion: on","zh":"头部动作：已开启"}
 {"key":"lock.motion.offSinceRestart","en":"Head motion: off since restart","zh":"头部动作：重启后未开启"}
+{"key":"lock.check.row","en":"Head motion","zh":"头部动作"}
+{"key":"lock.check.switchOn","en":"Last switch-on","zh":"最近一次开启"}
+{"key":"lock.check.last","en":"Last motion","zh":"最近一次动作"}
+{"key":"lock.check.lock","en":"Motion before the last automatic lock","zh":"最近一次自动锁定前的动作"}
+{"key":"lock.check.none","en":"None since restart","zh":"重启后没有"}
+{"key":"lock.check.accepted","en":"Accepted","zh":"已接受"}
+{"key":"lock.check.refused.blocked","en":"Refused: an update was running, or the glasses were not connected or paired","zh":"已拒绝：当时正在升级，或眼镜未连接、未配对"}
+{"key":"lock.check.refused.session","en":"Refused: the request had expired","zh":"已拒绝：请求已过期"}
+{"key":"lock.check.refused.glasses","en":"Refused: the lock was off, or the glasses could not start head motion","zh":"已拒绝：当时锁定功能已关闭，或眼镜无法启动头部动作"}
+{"key":"lock.check.refused.code","en":"Refused: code %u","zh":"已拒绝：代码 %u"}
+{"key":"lock.check.ago","en":"%u s ago","zh":"%u 秒前"}
+{"key":"lock.check.before","en":"%u s before it","zh":"锁定前 %u 秒"}
+{"key":"lock.check.beforeMore","en":"%u s or more before it","zh":"锁定前至少 %u 秒"}
+{"key":"lock.check.noneBefore","en":"None before it","zh":"锁定前没有"}
+{"key":"lock.check.noLock","en":"No automatic lock since restart","zh":"重启后没有自动锁定"}
+{"key":"lock.check.noHook","en":"Not supported on this firmware","zh":"此固件不支持"}
+{"key":"lock.check.unsupported","en":"No answer: this firmware does not have this check","zh":"没有回应：此固件没有这项检查"}
+{"key":"lock.check.notRead","en":"Not read. Connect the glasses, then tap Refresh status.","zh":"未读取。请连接眼镜，然后点按“刷新状态”。"}
+{"key":"lock.check.unknown","en":"The glasses can't tell: they may not have watched since their restart.","zh":"眼镜无法判断：重启后可能没有全程记录。"}
+{"key":"lock.check.footer","en":"Read together with the status; the times are as of that moment. Reading changes nothing on the glasses.","zh":"与状态一起读取，时间以读取时为准。读取不会更改眼镜上的任何内容。"}
 {"key":"lock.note.blocked","en":"The glasses refused: an update is running or they are not connected.","zh":"眼镜拒绝了请求：正在升级或未连接。"}
 {"key":"lock.note.canceled","en":"Canceled. Nothing will be resent; read the glasses again.","zh":"已取消。不会补发；请重新读取眼镜。"}
 {"key":"lock.note.connect","en":"Connect the glasses, keep this app in front, and finish any update first.","zh":"请连接眼镜、保持 App 前台，并先结束升级。"}

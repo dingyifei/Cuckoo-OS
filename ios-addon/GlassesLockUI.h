@@ -16,6 +16,9 @@ void TIOGlassesLockHubRefresh(void);
 /* "Stay unlocked while worn": on every connection, while the switch is on, send MOTION_ON to glasses that report
  * "motion supported", and count early link drops (§7). Nothing is sent while the switch is off. */
 void TIOGlassesLockStart(void);
+/* Developer › Glasses runtime, its part "Head motion" (GlassesLock.h, TIOLockCheck): asks the glasses once, and the rows as of now. */
+void TIOGlassesLockReadCheck(void);
+NSArray<NSArray<NSString *> *> *TIOGlassesLockCheckRows(void);
 #if TIO_UI_PREVIEW
 /* fixture: @"off", @"unlocked", @"locked", @"wrong" (locked, 3 wrong tries since the last unlock), @"saved" and @"failed"
  * (unlocked, After folding set to 10 min on the page: stored, or answered "could not save"), @"unread" (no answer to
