@@ -9,6 +9,8 @@
 // - the sender takes only a valid TSQ: request and only while the update gate is at stage 0, no flash copy runs and the backup
 //   refresh is neither running nor stuck; the reader takes only our replies;
 // - the page's 3 s look redraws only when something it shows changed, so a selection in the output survives.
+// - a path or byte count typed in the alert is what Run sends (Cancel sends nothing); leaving the page sends CLOSE and forgets
+//   the output, a sheet over it does neither.
 #import <UIKit/UIKit.h>
 #import "GlassesShell.h"
 #import "GlassesShellUI.h"
@@ -89,6 +91,18 @@ static void CountReloads(void){
  Method m=class_getInstanceMethod(UITableView.class,@selector(reloadData));IMP was=method_getImplementation(m);
  method_setImplementation(m,imp_implementationWithBlock(^(UITableView *v){Reloads++;((void(*)(id,SEL))was)(v,@selector(reloadData));}));
 }
+// Alerts the page presents, caught before UIKit (there is no window to show them in).
+static UIAlertController *Alert;
+static void CatchAlerts(void){
+ Method m=class_getInstanceMethod(UIViewController.class,@selector(presentViewController:animated:completion:));
+ method_setImplementation(m,imp_implementationWithBlock(^(UIViewController *from,UIViewController *shown,BOOL animated,void(^done)(void)){(void)from;(void)animated;(void)done;if([shown isKindOfClass:UIAlertController.class])Alert=(UIAlertController *)shown;}));
+}
+// Types into the alert and taps its action with this title, as UIKit would.
+static void AlertTap(NSString *text,NSString *title){
+ CHECK(Alert&&Alert.textFields.count==1);Alert.textFields.firstObject.text=text;
+ for(UIAlertAction *a in Alert.actions)if([a.title isEqual:title]){void(^h)(UIAlertAction *)=[a valueForKey:@"handler"];if(h)h(a);}
+ Alert=nil;
+}
 static void Look(void){((void(*)(id,SEL))[Page methodForSelector:NSSelectorFromString(@"look")])(Page,NSSelectorFromString(@"look"));}
 
 int main(void){@autoreleasepool{
@@ -146,6 +160,26 @@ int main(void){@autoreleasepool{
  // The glasses go away while a command is open: it ends with why.
  Tap(@"cmd-uptime");CHECK(Find(@"stop"));Link=TIOProtocolLinkDown;[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];
  CHECK(!Find(@"stop")&&[Shown(@"status") containsString:TIOText(@"shell.problem.dropped")]);Link=TIOProtocolLinkUp;Read=Sent.count;
+ // A command with a path: the alert's Run sends the path the owner typed, in pieces, then RUN; Cancel sends nothing (review NIT 5).
+ CatchAlerts();before=Sent.count;Tap(@"cmd-ls");AlertTap(@"/mnt/nand_ota",TIOText(@"common.cancel"));CHECK(Sent.count==before);
+ Tap(@"cmd-ls");CHECK([Alert.message isEqual:TIOText(@"shell.path.message")]);AlertTap(@"/mnt//nand_ota/",TIOText(@"shell.run"));
+ CHECK(Sent.count>before);Answer();
+ {NSMutableArray *ops=[NSMutableArray new];for(NSUInteger i=before;i<Sent.count;i++)if(Request(i).op!=TSH_OP_OPEN)[ops addObject:@(Request(i).op)];
+  CHECK([ops isEqual:(@[@(TSH_OP_PATH),@(TSH_OP_PATH),@(TSH_OP_RUN)])]&&Last().cmd==TSH_CMD_LS&&!Find(@"stop")&&[Shown(@"status") containsString:@"ls /mnt/nand_ota"]);}
+ Tap(@"cmd-log");CHECK([Alert.message isEqual:TIOText(@"shell.log.message")]);before=Sent.count;AlertTap(@"300",TIOText(@"shell.run"));
+ CHECK(Sent.count==before+1&&Last().op==TSH_OP_RUN&&Last().cmd==TSH_CMD_LOG&&Last().arg==300);Answer();
+ Tap(@"cmd-log");before=Sent.count;AlertTap(@"",TIOText(@"shell.run"));CHECK(Sent.count==before+1&&Last().arg==TSH_LOG_DEFAULT);Answer();
+ // Leaving the page: CLOSE, and the output is forgotten. Without a window UIKit runs no pop, so the page's class is swapped for one
+ // whose isMovingFromParentViewController says YES, as a pop sets it, and the disappearance is driven by hand.
+ Tap(@"cmd-version");Answer();CHECK(Find(@"output"));
+ Class page=object_getClass(Page),moving=objc_allocateClassPair(page,"GlassesShellPageLeaving",0);
+ class_addMethod(moving,@selector(isMovingFromParentViewController),imp_implementationWithBlock(^BOOL(id me){(void)me;return YES;}),"B@:");objc_registerClassPair(moving);
+ before=Sent.count;object_setClass(Page,moving);[Page beginAppearanceTransition:NO animated:NO];[Page endAppearanceTransition];object_setClass(Page,page);
+ CHECK(Sent.count==before+1&&Last().op==TSH_OP_CLOSE&&Last().session==77);Draw();CHECK(!Find(@"output")&&[Shown(@"status") containsString:TIOText(@"shell.state.ready")]);
+ // A sheet over the page, or the app in the background, is no leaving: nothing is sent and the output stays.
+ [Page beginAppearanceTransition:YES animated:NO];[Page endAppearanceTransition];Tap(@"cmd-version");Answer();before=Sent.count;
+ [Page beginAppearanceTransition:NO animated:NO];[Page endAppearanceTransition];CHECK(Sent.count==before&&Find(@"output"));
+ [Page beginAppearanceTransition:YES animated:NO];[Page endAppearanceTransition];
  // Off: the output goes and the session is closed (a new one is opened after the drop, then closed).
  Tap(@"cmd-version");Answer();CHECK(Find(@"output"));before=Sent.count;
  Flip(NO);CHECK(!Asked&&Groups()==1&&![Stored() boolForKey:@"readOnlyOn"]&&Sent.count==before+1&&Last().op==TSH_OP_CLOSE&&Last().session==77);
