@@ -901,6 +901,69 @@ def audit_bth(base, bth_image, bth):
             'bthWhitelistedPatches': len(bth['edits'])}
 
 
+# Recovery format shared with src/recovery-v1/backup_manifest.h. These are
+# package-form digests, not hashes of installed cores with boot stamps.
+RECOVERY_MEMBERS = ('nuttx_audio.bin', 'nuttx_ap.bin', 'nuttx_bth.bin', 'nuttx_apc1.bin',
+                    'nuttx_ota.bin', 'smf.json', 'pil_algo_vad_demo.dll')
+RECOVERY_TABLE_BYTES = 224 + 8192
+
+
+def recovery_table(files, rows, ap_bytes):
+    """Generate from this build's companions. The AP contributes only its final length."""
+    selected = [r.copy() for r in rows if r['BurnMode'] in (1, 2)]
+    if (tuple(r['Name'] for r in selected) != RECOVERY_MEMBERS or
+            [r['BurnMode'] for r in selected] != [1]*5 + [2]*2 or not 4 <= ap_bytes < AP_CAP_10722):
+        raise ValueError('recovery: unexpected member order, burn mode or AP size')
+    pins = bytearray(struct.pack('<I', ap_bytes))
+    for row in selected:
+        if row['Name'] == 'nuttx_ap.bin':
+            row.update(Size=ap_bytes, Md5='@'*32)
+        else:
+            payload = files[row['Name']]
+            pins += struct.pack('<I32s', len(payload), hashlib.sha256(payload).digest())
+            row.update(Size=len(payload), Md5=sha(payload, 'md5'))
+    template = (json.dumps(selected, indent=2)+'\n').encode()
+    if len(template) > 8192 or template.count(b'@'*32) != 1:
+        raise ValueError('recovery: ambiguous digest field or oversized manifest')
+    pins += struct.pack('<HH', len(template), template.index(b'@'*32))
+    return bytes(pins) + template.ljust(8192, b'\0')
+
+
+def check_recovery_table(files, rows, table):
+    """Reconstruct from the linked table and compare with the actual archive's filtered JSON."""
+    ap = files['nuttx_ap.bin']
+    if table != recovery_table(files, rows, len(ap)):
+        raise ValueError('recovery: linked table does not describe the packaged companions or AP length')
+    length, slot = struct.unpack_from('<HH', table, 220)
+    rendered = bytearray(table[224:224+length])
+    rendered[slot:slot+32] = sha(ap, 'md5').encode()
+    full = files['OtaFileInfo.json']
+    if full != (json.dumps(rows, indent=2)+'\n').encode():
+        raise ValueError('recovery: noncanonical ZIP manifest')
+    expected = [r for r in rows if r['BurnMode'] in (1, 2)]
+    if rendered != (json.dumps(expected, indent=2)+'\n').encode():
+        raise ValueError('recovery: regenerated manifest differs from the packaged firmware rows')
+
+
+def recovery_object(files, rows, objects, llvm, flags, out):
+    """Size once with the fixed allocation. The normal link must give exactly this AP length."""
+    data, asm, obj = out/'recovery.bin', out/'recovery.S', out/'recovery.o'
+    data.write_bytes(bytes(RECOVERY_TABLE_BYTES))
+    asm.write_text('.section .rodata.br_image,"a",%progbits\n.balign 4\n.global br_image_table\n'
+                   '.type br_image_table,%object\nbr_image_table:\n.incbin "'+str(data)+'"\n'
+                   '.size br_image_table, .-br_image_table\n')
+    compile_table = [llvm/'clang', *flags, '-c', asm, '-o', obj]
+    run(compile_table)
+    layout = out/'recovery-layout.elf'
+    run([llvm/'ld.lld', '-T', HERE/'link.ld', '--entry=m8_hook_ctor', *objects, obj, '-o', layout])
+    binary = out/'recovery-layout.bin'
+    run([llvm/'llvm-objcopy', '-O', 'binary', layout, binary])
+    ap_bytes = (len(files['nuttx_ap.bin']) + binary.stat().st_size + 3) & ~3
+    data.write_bytes(recovery_table(files, rows, ap_bytes))
+    run(compile_table)
+    return obj
+
+
 def changed_payloads(spec):
     """The members a build changes: always the AP; the Bluetooth core too when build-inputs.json has a bth block."""
     return ['nuttx_ap.bin'] + (['nuttx_bth.bin'] if 'bth' in spec else [])
@@ -927,6 +990,11 @@ def audit(stock_path, candidate_path, spec, twin=0):
     check_stock_members(stock, spec, stock_base_name)
     files, after = safe_zip(candidate_path, spec['archive']['sha256'], stock_base_name)
     ap = files['nuttx_ap.bin']
+    if stock_base_name == '1.0.7.22':
+        table = recovery_table(files, after, len(ap))
+        if ap.count(table) != 1:
+            raise ValueError('recovery: expected one exact companion table in the packaged AP')
+        check_recovery_table(files, after, table)
     base = stock['nuttx_ap.bin']
     assert sha(base) == spec['stockAP'], 'pin mismatch: stockAP'
     check_emu_overlay(spec, base, emu)
@@ -1226,6 +1294,12 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
         run([llvm/'clang',*flags,'-c',asm,'-o',obj]); objects.append(obj)
     if compile_only:
         return {'compiled':len(objects), 'deviceIO':False}
+    # Finish the six companion images before linking the AP, including a
+    # patched BTH if present. A fresh object is made for every build.
+    if 'bth' in spec:
+        stock['nuttx_bth.bin'] = build_bth(stock['nuttx_bth.bin'], spec['bth'], llvm, out, repin, stock_base(spec))
+    if base_name == '1.0.7.22':
+        objects.append(recovery_object(stock, rows, objects, llvm, flags, out))
     elf = out/'module.elf'
     run([llvm/'ld.lld','-T',HERE/'link.ld','--entry=m8_hook_ctor',*objects,'-o',elf])
     assert not run([llvm/'llvm-nm','-u',elf]).strip(), 'Undefined module symbols'
@@ -1283,12 +1357,14 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
         pin(e,'after',new.hex(),out_pins,'edit %s after' % e['role'])
         ap[offset:offset+len(new)] = new
     assert len(ap) < cap
+    if base_name == '1.0.7.22':
+        pos = symbols['br_image_table'] - FLASH
+        if pos < at or ap[pos:pos+RECOVERY_TABLE_BYTES] != recovery_table(stock, rows, len(ap)):
+            raise ValueError('recovery: final layout drift or stale table at the linked symbol')
     assert cap - len(ap) == room['moduleHeadroom']
     pin(spec,'APBytes',len(ap),out_pins)
     pin(spec,'APSHA256',sha(ap),out_pins)
     stock['nuttx_ap.bin'] = bytes(ap)
-    if 'bth' in spec:
-        stock['nuttx_bth.bin'] = build_bth(stock['nuttx_bth.bin'], spec['bth'], llvm, out, repin, stock_base(spec))
     for row in rows:
         if row['Name'] in changed_payloads(spec):
             data = stock[row['Name']]; row.update(Size=len(data),Md5=sha(data,'md5'))
