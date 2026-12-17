@@ -148,8 +148,8 @@ static const char *const en[TT_COUNT]={
  [TT_BOARD_KM]="{n} km",
 };
 static const char *const zh[TT_COUNT]={
- [TT_TILE_DISPLAY]="咕咕 显示",
- [TT_TILE_NAVIGATION]="咕咕 导航",
+ [TT_TILE_DISPLAY]="咕咕显示",
+ [TT_TILE_NAVIGATION]="咕咕导航",
  [TT_TILE_MUSIC]="音乐",
  [TT_TILE_FOCUS]="番茄时钟",
  [TT_TILE_TUNER]="调音器",
