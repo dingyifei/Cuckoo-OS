@@ -1064,6 +1064,7 @@ catalyst_test('flash-dump-page',['tests/FlashDumpPageTests.m','FlashDumpUI.m','F
 test('screen-hold',['tests/ScreenHoldTests.m','TIOScreenHold.m'],argv=[P])   # one counted hold for "keep the screen on", and no other writer of the flag
 test('syslog-pull',['SyslogPullTests.m', 'SyslogPull.m'],argv=[],extra=['-fmodules'])
 test('wire-log',['WireLogTests.m', 'WireLog.m', 'lock_codec.c'],argv=[],extra=['-fmodules'])
+test('wire-log-hook',['tests/WireLogHookTests.m','WireLog.m','lock_codec.c'],extra=['-fmodules','-DTIO_WIRE_LOG=1'],runs=[['both'],['plain'],['queue'],['none']])   # C41: the handler hook whole, in part and not at all: the automatic start still records, the REC pill and the Wire log page say incomplete unless both setters are replaced, and which handlers go unwrapped
 test('image-upload',['ImageUploadTests.m', 'ImageUpload.m'],argv=[],extra=['-fmodules', '-DTIO_IMAGE_RX_LAB=1', '-DTIO_IMAGE_RX_WIDE=1', '-framework', 'ImageIO', '-framework', 'CoreGraphics'])
 
 # WP0 step 8: previously orphaned tests.

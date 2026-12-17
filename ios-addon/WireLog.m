@@ -1,6 +1,7 @@
 #import "WireLog.h"
 #import "DownloadOnlySafety.h"
 #import "lock_codec.h"
+#import "TIOLanguage.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import <pthread.h>
@@ -1559,6 +1560,7 @@ NSDictionary *TIOWireLogLiveStatus(void) {
     [Lock() lock];
     NSDictionary *s = @{@"active": @(atomic_load(&gActive)), @"records": @(atomic_load(&gRecords)), @"dropped": @(atomic_load(&gDropped)),
                         @"bytes": @(atomic_load(&gBytes)), @"file": gCurrentFile ?: @"", @"disabledReason": gDisabledReason ?: @"",
+                        @"incomplete": @(TIOWireLogRecordingIncomplete()), @"hookParts": @(TIOWireLogHookParts()),
                         @"wrappedChannels": [gWrapped.allObjects sortedArrayUsingSelector:@selector(compare:)] ?: @[]};
     [Lock() unlock];
     return s;
@@ -1864,19 +1866,32 @@ static Method CheckedSetter(NSString *selector, unsigned args) {
     return okReturn ? m : NULL;
 }
 
+// Both parts are kept apart (C41): one replaced setter is not a complete recorder. Recording may still run with one part, or
+// with none (the bridge hook and sendOnChannel still record), but TIOWireLogHookParts tells the mark and the page it is incomplete.
+static atomic_int gHookParts;
 BOOL TIOInstallWireLogHook(void) {
-    static BOOL installed2, installed3;
     ObserveBackground();
-    if (!installed2) {
+    int parts = atomic_load(&gHookParts);
+    if (!(parts & TIOWireLogHookPlain)) {
         Method m = CheckedSetter(@"setMessageHandlerOnChannel:binaryMessageHandler:", 4);
-        if (m) { PriorSetHandler = (void *)method_setImplementation(m, (IMP)SetHandlerHook); installed2 = YES; }
+        if (m) { PriorSetHandler = (void *)method_setImplementation(m, (IMP)SetHandlerHook); parts |= TIOWireLogHookPlain; }
     }
-    if (!installed3) {
+    if (!(parts & TIOWireLogHookTaskQueue)) {
         Method m = CheckedSetter(@"setMessageHandlerOnChannel:binaryMessageHandler:taskQueue:", 5);
-        if (m) { PriorSetHandlerQ = (void *)method_setImplementation(m, (IMP)SetHandlerQHook); installed3 = YES; }
+        if (m) { PriorSetHandlerQ = (void *)method_setImplementation(m, (IMP)SetHandlerQHook); parts |= TIOWireLogHookTaskQueue; }
     }
-    return installed2 || installed3;
+    atomic_store(&gHookParts, parts);
+    return parts == TIOWireLogHookComplete;
 }
+NSInteger TIOWireLogHookParts(void) { return atomic_load(&gHookParts); }
+BOOL TIOWireLogRecordingIncomplete(void) { return atomic_load(&gHookParts) != TIOWireLogHookComplete; }
+NSString *TIOWireLogPillText(void) {
+    return [NSString stringWithFormat:@"● %@", TIOText(TIOWireLogRecordingIncomplete() ? @"wirelog.pill.incomplete" : @"wirelog.pill")];
+}
+NSString *TIOWireLogPillAccessibility(void) {
+    return TIOText(TIOWireLogRecordingIncomplete() ? @"wirelog.pill.accessibility.incomplete" : @"wirelog.pill.accessibility");
+}
+NSString *TIOWireLogIncompleteLine(void) { return TIOWireLogRecordingIncomplete() ? TIOText(@"wirelog.incomplete") : nil; }
 
 // ============================================================ test support
 void TIOWireLogConfigure(NSURL *directory, unsigned long long rotateBytes, unsigned long long capBytes) {

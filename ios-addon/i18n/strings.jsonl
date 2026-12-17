@@ -2810,6 +2810,9 @@
 {"key":"hub.status.wireLog.on","en":"Recording · %lu records","zh":"录制中 · %lu 条","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.pill","en":"REC","zh":"录制","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.pill.accessibility","en":"Wire log is recording","zh":"通信记录正在录制","if":"TIO_WIRE_LOG"}
+{"key":"wirelog.pill.incomplete","en":"REC · incomplete","zh":"录制 · 不完整","if":"TIO_WIRE_LOG"}
+{"key":"wirelog.pill.accessibility.incomplete","en":"Wire log is recording, but not everything","zh":"通信记录正在录制，但不完整","if":"TIO_WIRE_LOG"}
+{"key":"wirelog.incomplete","en":"Incomplete: the recorder isn't hooked into every channel handler, so some calls from the app to its plugins are missing from the log.","zh":"不完整：记录器没有接入所有通道处理程序，日志中会缺少应用发给插件的部分调用。","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.record","en":"Record channel traffic","zh":"记录通道通信","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.status","en":"%lu records · %lu dropped · %@","zh":"%lu 条 · 丢弃 %lu · %@","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.ownCalls","en":"Sent by Cuckoo OS since launch: %lu","zh":"启动后由 咕咕OS 发送：%lu","if":"TIO_WIRE_LOG"}

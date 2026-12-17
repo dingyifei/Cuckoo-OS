@@ -180,6 +180,10 @@
       "status": "run",
       "group": "wire-log"
     },
+    "tests/WireLogHookTests.m": {
+      "status": "run",
+      "group": "wire-log-hook"
+    },
     "camera-v1/CameraCaptureTests.m": {
       "status": "run",
       "group": "camera-capture"

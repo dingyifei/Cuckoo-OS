@@ -842,6 +842,20 @@ test('wirelog-absent.sh fails on a TIO_WIRE_LOG=1 build',()=>{
   assert.equal(piped.status,1,'the piped form should miss the match here, or this test proves nothing');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+// C41: the REC pill and the Wire log page show what WireLog.m says about the hook (tests/WireLogHookTests.m checks those texts in
+// every hook state); the pill takes its text and VoiceOver label from there each second, the page its line on the first row.
+test('wire log: the REC pill and the page say when the recording is incomplete',()=>{
+ const ui=fs.readFileSync(new URL('./WireLogUI.m',import.meta.url),'utf8');
+ const sync=ui.slice(ui.indexOf('static void SyncPillText(void) {'),ui.indexOf('static void SyncPill(void) {'));
+ assert.match(sync,/NSString \*text = TIOWireLogPillText\(\);/);assert.match(sync,/PillLabel\.accessibilityLabel = TIOWireLogPillAccessibility\(\);/);
+ const pill=ui.slice(ui.indexOf('static void SyncPill(void) {'),ui.indexOf('void TIOWireLogUIInstall(void) {'));
+ assert.match(pill,/if \(Pill\) \{ SyncPillText\(\);/);assert.match(pill,/PillLabel = label;\n    SyncPillText\(\);/);
+ assert.doesNotMatch(ui,/TIOText\(@"wirelog\.pill/);
+ const row=ui.slice(ui.indexOf('if (ip.section == SecRecord) {'),ui.indexOf('} else if (ip.section == SecStart) {'));
+ assert.match(row,/NSString \*incomplete = TIOWireLogIncompleteLine\(\);\n        if \(incomplete\) detail = /);assert.match(row,/cell\.detailTextLabel\.text = detail;/);
+ const hook=fs.readFileSync(new URL('./GlassesChannelHook.m',import.meta.url),'utf8');
+ assert.match(hook,/\(void\)TIOInstallWireLogHook\(\);TIOWireLogMaybeAutoStart\(\);TIOWireLogUIInstall\(\);/);
+});
 // G1: on the download-only host TIOOTAFlashBlockCall delegates before any flag-dependent code.
 test('download-only refusal comes first in TIOOTAFlashBlockCall and depends on no flag',()=>{
  const flash=fs.readFileSync(new URL('./ExperimentalOTAFlash.m',import.meta.url),'utf8');

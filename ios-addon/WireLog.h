@@ -7,9 +7,9 @@
 FOUNDATION_EXPORT BOOL TIOWireLogActive(void);
 FOUNDATION_EXPORT BOOL TIOWireLogStart(void);
 FOUNDATION_EXPORT void TIOWireLogStop(void);
-// active, records, dropped, bytes, file, files, totalBytes, disabledReason, wrappedChannels
+// active, records, dropped, bytes, file, files, totalBytes, disabledReason, incomplete, hookParts, wrappedChannels
 FOUNDATION_EXPORT NSDictionary *TIOWireLogStatus(void);
-// Counters only: no directory listing, safe to call from UI code often (active, records, dropped, bytes, file, disabledReason).
+// Counters only: no directory listing, safe to call from UI code often (active, records, dropped, bytes, file, disabledReason, incomplete, hookParts).
 FOUNDATION_EXPORT NSDictionary *TIOWireLogLiveStatus(void);
 FOUNDATION_EXPORT NSURL *TIOWireLogDirectory(void);
 // Asks the writer queue to flush, then calls done on the main queue.
@@ -41,7 +41,20 @@ FOUNDATION_EXPORT void TIOWireLogNativeToDart(NSString *channel, NSData *message
 FOUNDATION_EXPORT void TIOWireLogNativeNote(NSString *kind, NSDictionary *fields);
 // Wraps a FlutterBinaryMessageHandler for a matching channel; returns it unchanged otherwise.
 FOUNDATION_EXPORT id TIOWireLogWrapHandler(NSString *channel, id handler);
+// Replaces FlutterEngine's two handler setters. YES only when both are replaced; each part is kept on its own.
 FOUNDATION_EXPORT BOOL TIOInstallWireLogHook(void);
+// Which setters are replaced: plain (setMessageHandlerOnChannel:binaryMessageHandler:) and taskQueue (the same with taskQueue:).
+// The plain one is enough for handlers set without a task queue; handlers set with one go past the plain hook.
+typedef NS_OPTIONS(NSInteger, TIOWireLogHookPart) { TIOWireLogHookPlain = 1, TIOWireLogHookTaskQueue = 2, TIOWireLogHookComplete = 3 };
+FOUNDATION_EXPORT NSInteger TIOWireLogHookParts(void);
+// YES while either setter is not replaced (also before TIOInstallWireLogHook ran): messages to the handlers it would wrap are
+// not recorded. Recording may still run; the REC mark and the Wire log page say it is incomplete. Also in the status as "incomplete".
+FOUNDATION_EXPORT BOOL TIOWireLogRecordingIncomplete(void);
+// The REC pill's text and VoiceOver label ("● REC", or the incomplete form), and the Wire log page's line, nil while complete (C41).
+// Here and not in WireLogUI.m so that a host test without UIKit reads exactly what the pill and the page show.
+FOUNDATION_EXPORT NSString *TIOWireLogPillText(void);
+FOUNDATION_EXPORT NSString *TIOWireLogPillAccessibility(void);
+FOUNDATION_EXPORT NSString *TIOWireLogIncompleteLine(void);
 
 // ---- channel policy ----
 typedef NS_ENUM(NSInteger, TIOWireLogChannelClass) {

@@ -11,24 +11,34 @@
 static NSString *Fmt(NSString *key) { NSString *f = TIOText(key); return f; }
 
 // ---- recording pill: a click-through window above everything, shown while the recorder is active ----
+// While a handler setter is not hooked the pill says the recording is incomplete (C41), and grows to fit that text.
 static UIWindow *Pill;
+static UILabel *PillLabel;
 
 static CGRect PillFrame(UIWindowScene *scene) {
     UIWindow *host = scene.keyWindow ?: scene.windows.firstObject;
-    return CGRectMake(8 + host.safeAreaInsets.left, 2 + host.safeAreaInsets.top, 64, 18);
+    CGFloat width = 64;
+    if (PillLabel) width = MAX(width, ceil([PillLabel sizeThatFits:CGSizeMake(CGFLOAT_MAX, 18)].width) + 16);
+    return CGRectMake(8 + host.safeAreaInsets.left, 2 + host.safeAreaInsets.top, width, 18);
+}
+
+static void SyncPillText(void) {
+    NSString *text = TIOWireLogPillText();
+    if ([PillLabel.text isEqualToString:text]) return;
+    PillLabel.text = text;
+    PillLabel.accessibilityLabel = TIOWireLogPillAccessibility();
 }
 
 static void SyncPill(void) {
     BOOL on = TIOWireLogActive();
     if (!on) { Pill.hidden = YES; return; }
-    if (Pill) { Pill.frame = PillFrame(Pill.windowScene); Pill.hidden = NO; return; }
+    if (Pill) { SyncPillText(); Pill.frame = PillFrame(Pill.windowScene); Pill.hidden = NO; return; }
     UIWindowScene *scene = nil;
     for (UIScene *s in UIApplication.sharedApplication.connectedScenes)
         if ([s isKindOfClass:UIWindowScene.class] && s.activationState != UISceneActivationStateUnattached) { scene = (UIWindowScene *)s; break; }
     if (!scene) return; // no scene yet: the poll below retries
     // The window is only as big as the pill and never key, so it cannot take over the status bar or any touches.
     UIWindow *w = [[UIWindow alloc] initWithWindowScene:scene];
-    w.frame = PillFrame(scene);
     w.windowLevel = UIWindowLevelAlert + 100;
     w.userInteractionEnabled = NO;
     w.backgroundColor = UIColor.clearColor;
@@ -37,16 +47,17 @@ static void SyncPill(void) {
     w.rootViewController = vc;
     UILabel *label = [[UILabel alloc] initWithFrame:vc.view.bounds];
     label.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    label.text = [NSString stringWithFormat:@"● %@", TIOText(@"wirelog.pill")];
     label.font = TIODesignFontWeight(TIODesignTextStyleCaption, UIFontWeightBold);
     label.textColor = TIODesignColor(TIODesignColorOnAccent);
     label.backgroundColor = TIODesignColor(TIODesignColorStatusDanger);
     label.textAlignment = NSTextAlignmentCenter;
     label.layer.cornerRadius = 9; label.layer.masksToBounds = YES;
     label.isAccessibilityElement = YES;
-    label.accessibilityLabel = TIOText(@"wirelog.pill.accessibility");
     label.accessibilityIdentifier = @"wirelog-pill";
     [vc.view addSubview:label];
+    PillLabel = label;
+    SyncPillText();
+    w.frame = PillFrame(scene);
     w.hidden = NO;
     Pill = w;
 }
@@ -117,8 +128,12 @@ enum { SecRecord, SecStart, SecFiles, SecCalls, SecCount };
     if (ip.section == SecRecord) {
         cell.textLabel.text = TIOText(@"wirelog.record");
         NSString *why = s[@"disabledReason"];
-        cell.detailTextLabel.text = why.length ? [NSString stringWithFormat:Fmt(@"wirelog.stopped.error"), why]
+        NSString *detail = why.length ? [NSString stringWithFormat:Fmt(@"wirelog.stopped.error"), why]
             : [NSString stringWithFormat:Fmt(@"wirelog.status"), (unsigned long)[s[@"records"] unsignedLongLongValue], (unsigned long)[s[@"dropped"] unsignedLongLongValue], [s[@"file"] length] ? s[@"file"] : @"-"];
+        // Said whether or not it records, so the owner knows before switching it on (C41).
+        NSString *incomplete = TIOWireLogIncompleteLine();
+        if (incomplete) detail = [NSString stringWithFormat:@"%@\n%@", detail, incomplete];
+        cell.detailTextLabel.text = detail;
         UISwitch *sw = [UISwitch new]; sw.on = active; sw.accessibilityLabel = cell.textLabel.text; sw.accessibilityIdentifier = @"wirelog-switch";
         [sw addTarget:self action:@selector(toggleRecording:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = sw;

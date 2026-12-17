@@ -213,7 +213,8 @@ static void Send(id self,SEL cmd,NSString *channel,NSData *message,id reply){
 // swapped, Installed stays NO and the reason is kept for the load info and the UI.
 BOOL TIOInstallGlassesChannelHook(void){if(Installed)return YES;Class bridge=NSClassFromString(@"rayneo_venus_sdk_plugin.RayneoNetPluginBridge"),engine=NSClassFromString(@"FlutterEngine");NSString *failure=TIOChannelHookTargetFailure(bridge,engine);if(failure){InstallFailure=failure;return NO;}Method method=class_getInstanceMethod(bridge,NSSelectorFromString(@"handleMethodCall:result:"));Method send=class_getInstanceMethod(engine,NSSelectorFromString(@"sendOnChannel:message:binaryReply:"));PriorMethod=(void *)method_setImplementation(method,(IMP)MethodHook);PriorSend=(void *)method_setImplementation(send,(IMP)Send);Installed=YES;InstallFailure=nil;TIOOTARecordTransportHookReady();
 #if TIO_WIRE_LOG
-    TIOInstallWireLogHook();TIOWireLogMaybeAutoStart();TIOWireLogUIInstall();
+    // Each setter's result stays in WireLog.m: recording may start with one or none, and the REC pill and the page then say incomplete.
+    (void)TIOInstallWireLogHook();TIOWireLogMaybeAutoStart();TIOWireLogUIInstall();
 #endif
     return YES;}
 BOOL TIOGlassesChannelHookInstalled(void){return Installed;}
