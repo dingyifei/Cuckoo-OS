@@ -36,3 +36,11 @@ enum TDBackupVerdict td_backup_verdict(const TDSample *s,enum TDBackupReason *re
  if(state==TD_RF_NOT_COMPLETE)return say(TD_BACKUP_INCOMPLETE,TD_BKR_NOT_COMPLETE,reason);
  return say(TD_BACKUP_CANNOT_TELL,state==TD_RF_NOT_KNOWN?TD_BKR_NOT_KNOWN:TD_BKR_REFUSED,reason);
 }
+enum TDBackupStep td_backup_repeat_answer(TDBackupRepeat *r,const TDBackupWord *b){
+ unsigned n=td_backup_done(b),state=td_backup_refresh(b);bool same=r->tries&&n==r->done;
+ r->again=false;r->tries++;r->done=n;r->members=b->members;
+ if(!(b->flags&TD_BK_TIME)||(state!=TD_RF_OLD_STYLE&&state!=TD_RF_NOT_KNOWN)||b->missing||b->failed)return TD_BKS_STOP;
+ if(r->tries>=TD_BACKUP_TRIES||same)return TD_BKS_GAVE_UP;
+ r->again=true;return TD_BKS_AGAIN;
+}
+bool td_backup_repeat_go(TDBackupRepeat *r,bool open,bool link,bool updating){bool go=r->again&&open&&link&&!updating;r->again=false;return go;}

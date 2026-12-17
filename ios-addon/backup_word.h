@@ -33,4 +33,19 @@ enum TDBackupReason {
 };
 /* The verdict of one decoded status sample (td_decode's output); *reason when reason is not NULL. */
 enum TDBackupVerdict td_backup_verdict(const TDSample *s,enum TDBackupReason *reason);
+/* C41 P5, phone only: Glasses runtime asks again by itself when the glasses' time ran out. Files done: n = present + missing (a
+ * failed file is one of the present ones, so it is not added). The page keeps one TDBackupRepeat per visit, zeroed when it opens,
+ * on a tap and when it closes. Only the word's flags and counts are read: in state 6 the verdict says "not known" even with
+ * TD_BK_TIME, and an answer of 7 of 7 may still carry it. */
+#define TD_BACKUP_TRIES 8u   /* status questions in one run, the first one included */
+enum TDBackupStep {TD_BKS_STOP=0,TD_BKS_AGAIN=1,TD_BKS_GAVE_UP=2};
+typedef struct {unsigned tries,done,members;bool again;} TDBackupRepeat;
+static inline unsigned td_backup_done(const TDBackupWord *b){return (unsigned)b->present+b->missing;}
+/* One answer's word. AGAIN: ask once more, about 1 s later. GAVE_UP: the time ran out again, in the last of TD_BACKUP_TRIES
+ * questions or with n the same as in the answer before (the ran-out-of-time text). STOP: any other answer, shown as it is: the
+ * check is complete, missing or failed above 0, or a refresh state other than 0 or 6. A count that falls back goes on. */
+enum TDBackupStep td_backup_repeat_answer(TDBackupRepeat *r,const TDBackupWord *b);
+/* About 1 s after AGAIN: true to send the question now. Only with the page open, the link up and no update started; anything else
+ * ends the run, and so does a call without AGAIN before it. */
+bool td_backup_repeat_go(TDBackupRepeat *r,bool open,bool link,bool updating);
 #endif

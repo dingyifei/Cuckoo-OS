@@ -679,6 +679,10 @@
       "status": "run",
       "group": "backup-caps"
     },
+    "tests/backup_repeat_test.c": {
+      "status": "run",
+      "group": "backup-repeat"
+    },
     "tests/near_roads_test.c": {
       "status": "run",
       "group": "near-roads"

@@ -650,6 +650,10 @@ if selected('backup-caps'):
         ctest('backup-caps-this',[P/'tests/backup_caps_test.c',P/'diagnostics.c'],P,['-DEXPECT_BACKUP=1'])
         ctest('backup-caps-'+released.replace('/','-'),[P/'tests/backup_caps_test.c',released_dir/'diagnostics.c'],released_dir,['-DEXPECT_BACKUP=0'])
 else:skip('backup-caps',unselected('backup-caps'))
+seen.add('backup-repeat')
+if selected('backup-repeat'):
+    with collect('backup-repeat'):ctest('backup-repeat',[P/'tests/backup_repeat_test.c',P/'backup_word.c',P/'diagnostics.c'],P)   # C41 P5: Glasses runtime asks again when the glasses ran out of time (n = present + missing, eight questions at most)
+else:skip('backup-repeat',unselected('backup-repeat'))
 test('backup-refresh',['tests/BackupRefreshTests.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','backup_word.c','wear_word.c','knob_calibration.c'],[P])   # the refresh state of the recovery backup: session, the copy line
 test('runtime-status',['tests/TDRuntimeTests.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','backup_word.c','wear_word.c','knob_calibration.c'])
 # C40: the 1.0.37 host runs no features, and nothing of ours may go to the glasses by itself there. Each test runs twice: features

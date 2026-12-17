@@ -67,7 +67,7 @@ static void CopyLine(void){@autoreleasepool{
 static NSUInteger Count(NSString *text,NSString *part){return [text componentsSeparatedByString:part].count-1;}
 static void Page(NSString *root){
  NSString *page=[NSString stringWithContentsOfFile:[root stringByAppendingPathComponent:@"TDPhoneUI.m"] encoding:NSUTF8StringEncoding error:nil];assert(page);
- assert(Count(page,@"TDBackupShowsCopy(self.runtime.status[@\"backup\"],self.system)")==1&&Count(page,@"if(row!=TDBackupRowAdopt||copy)[rows addObject:@(row)];")==1);
+ assert(Count(page,@"TDBackupShowsCopy(self.backupShown,self.system)")==1&&Count(page,@"if(row!=TDBackupRowAdopt||copy)[rows addObject:@(row)];")==1);
  assert(Count(page,@"section==TDSectionBackup?[self countBackupRows]:")==1&&Count(page,@"NSInteger row=self.backupRows[p.row].integerValue;")==1);
  assert(Count(page,@"@\"backup.adopt\"")==1&&Count(page,@"else if(row==TDBackupRowAdopt){c.textLabel.text=TIOText(@\"backup.adopt\");")==1&&!Count(page,@"p.row==TDBackupRow"));
  // The (i) says that this page compares no contents, so it also says what the glasses' own "Backup complete" means.
@@ -78,12 +78,15 @@ static void Page(NSString *root){
  assert(Count(page,@"case TD_BKR_RUNNING:case TD_BKR_STALLED:return TIOText([b[@\"overdue\"]boolValue]?@\"backup.reason.notComplete\":@\"backup.reason.running\");")==1&&!Count(page,@"backup.reason.stalled"));
  // C41: running out of time has its own sentence, with the count once the list was read.
  assert(Count(page,@"case TD_BKR_TIME:return [b[@\"members\"]unsignedIntValue]?RuntimeFormat(/*i18n:id*/@\"backup.reason.time\",[b[@\"present\"]unsignedIntValue],[b[@\"members\"]unsignedIntValue]):TIOText(@\"backup.reason.timeList\");")==1);
+ // C41 P5: the repeat runs on the page's 1 s timer only, asks only through query, and closing the page ends it.
+ assert(Count(page,@"[weak stepRepeat];[weak refresh];")==1&&Count(page,@"[self stepRepeat]")==0&&Count(page,@"[self.timer invalidate];self.timer=nil;[self endRepeat];")==1);
+ assert(Count(page,@"td_backup_repeat_go(&_repeat,self.repeats&&self.timer!=nil,link,updating)&&[self.runtime query]")==1&&Count(page,@"td_backup_repeat_go(")==1);
 }
 // Every headline and sentence of a state is there in both languages, and no two states read the same.
 static void Texts(void){@autoreleasepool{
  NSArray<NSArray<NSString *> *> *sets=@[
   @[@"backup.verdict.complete",@"backup.verdict.verified",@"backup.verdict.running",@"backup.verdict.stalled",@"backup.verdict.previous",@"backup.verdict.notComplete",@"backup.verdict.cannotTell",@"backup.verdict.incomplete",@"backup.verdict.missing"],
-  @[@"backup.reason.none",@"backup.reason.none.any",@"backup.reason.verified",@"backup.reason.running",@"backup.reason.previous",@"backup.reason.notComplete",@"backup.reason.notKnown",@"backup.reason.refused",@"backup.reason.unsure",@"backup.reason.time",@"backup.reason.timeList"],
+  @[@"backup.reason.none",@"backup.reason.none.any",@"backup.reason.verified",@"backup.reason.running",@"backup.reason.previous",@"backup.reason.notComplete",@"backup.reason.notKnown",@"backup.reason.refused",@"backup.reason.unsure",@"backup.reason.time",@"backup.reason.timeList",@"backup.reason.checking"],
   @[@"backup.footer",@"backup.footer.refresh"]];
  for(NSString *lang in @[TIOLangEnglish,TIOLangChinese])for(NSArray<NSString *> *keys in sets){
   NSMutableSet *texts=[NSMutableSet new];for(NSString *key in keys){NSString *text=TIOTextForLanguage(key,lang);assert(text.length&&![text isEqual:key]);[texts addObject:text];}

@@ -8,6 +8,7 @@
 #import "TDPhoneBridge.h"
 #import "ProtocolContext.h"
 #import "GlassesLockUI.h"
+#import "ExperimentalOTAFlash.h"
 #include "knob_calibration.h"
 #include "backup_word.h"
 /* The wheel step setting moved to Glasses › Menu and wheel (MenuLayoutUI.m); this page keeps the measurements. */
@@ -22,6 +23,10 @@
 @property(nonatomic) TIOGlassesSystem infoSystem; /* the Strix OS the page's (i) was written for */
 @property(nonatomic,copy) NSArray<NSNumber *> *backupRows; /* the TDBackupRow values on screen, as last counted */
 @property(nonatomic,copy) NSArray<NSArray<NSString *> *> *motionRows; /* the head-motion check's rows, as last counted */
+/* C41 P5, the repeat of a backup check that ran out of time (td_backup_repeat_answer): a question of this visit is out (waiting), the
+ * answer the run rests on, and whether it is still checking or gave up. */
+@property(nonatomic) BOOL waiting,checking,gaveUp;
+@property(nonatomic,strong) NSDictionary *repeatAnswer;
 @end
 enum {TDSectionStatus,TDSectionBackup,TDSectionCalibration,TDSectionCapture,TDSectionResources,TDSectionIntegrity,TDSectionMotion,TDSectionCount};
 enum {TDBackupRowVerdict,TDBackupRowManifest,TDBackupRowMembers,TDBackupRowSize,TDBackupRowAdopt,TDBackupRowSpace,TDBackupRowCount};
@@ -33,7 +38,8 @@ static NSArray *Rows(void){return @[
  @[@"allocation_failures",TIOText(@"分配失败"),TIOText(@"次")],@[@"rx_packets",TIOText(@"接收包数"),TIOText(@"包")],@[@"rx_bytes",TIOText(@"接收数据量"),@"B"],@[@"rx_max_ms",TIOText(@"接收处理最大耗时"),@"ms"],
  @[@"render_submissions",TIOText(@"渲染提交数（非 FPS）"),TIOText(@"次")],@[@"render_max_ms",TIOText(@"提交最大耗时"),@"ms"],@[@"errors",TIOText(@"扩展错误计数"),TIOText(@"次")]];}
 static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key);NSString *value=[[NSString alloc]initWithFormat:TIOText(key) arguments:args];va_end(args);return value;}
-@implementation TDPanel
+static NSString *RuntimeState(NSString *state);
+@implementation TDPanel{TDBackupRepeat _repeat;}
 - (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.diagnosticsRuntime");
  [self shareButton];
  self.infoSystem=self.system;[self attachInfo];
@@ -71,13 +77,41 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
  * other time; the page's redraw only shows what is known. */
 - (BOOL)motionPart{return !self.statusOnly&&!self.preview&&TIOFeatureOn(TIOFeature_lock);}
 - (void)readMotion{if(self.motionPart)TIOGlassesLockReadCheck();}
-- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];if(!self.statusOnly&&!TIOHostAsksFirst()){[self.runtime query];[self readMotion];}__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak refresh];}];}
+- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];[self endRepeat];if(!self.statusOnly&&!TIOHostAsksFirst()){self.waiting=[self.runtime query]||self.runtime.pending;[self readMotion];}__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak stepRepeat];[weak refresh];}];}
+/* C41 P5: when the glasses ran out of time, the page asks again by itself, one tick (1 s) after each answer, TD_BACKUP_TRIES
+ * questions in all. Only the 1 s timer calls this, only where the page asks by itself on opening, and only through query (never the
+ * tapped ask). The run belongs to this visit: opening, a tap and closing end it (endRepeat), and the timer stops with the page. */
+- (void)endRepeat{_repeat=(TDBackupRepeat){0};self.waiting=self.checking=self.gaveUp=NO;self.repeatAnswer=nil;}
+- (BOOL)repeats{return !self.preview&&!self.statusOnly&&!TIOHostAsksFirst();}
+- (void)stepRepeat{
+ NSDictionary *b=self.runtime.status[@"backup"];
+ if(_repeat.again){   /* the answer is still the current one: no link change, no other question since */
+  BOOL link=TIOProtocolLinkState()!=TIOProtocolLinkDown&&b==self.repeatAnswer,updating=[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0;
+  if(td_backup_repeat_go(&_repeat,self.repeats&&self.timer!=nil,link,updating)&&[self.runtime query])self.waiting=YES;else [self endRepeat];
+  return;
+ }
+ if(!self.waiting||self.runtime.pending)return;
+ self.waiting=NO;if(![b[@"reported"]boolValue]){[self endRepeat];return;}   /* no answer, an older one, or glasses without the word */
+ TDBackupWord w={.flags=[b[@"flags"]unsignedIntValue],.members=[b[@"members"]unsignedCharValue],.present=[b[@"present"]unsignedCharValue],.missing=[b[@"missing"]unsignedCharValue],.failed=[b[@"failed"]unsignedCharValue]};
+ enum TDBackupStep step=self.repeats?td_backup_repeat_answer(&_repeat,&w):TD_BKS_STOP;
+ self.repeatAnswer=b;self.checking=step==TD_BKS_AGAIN;self.gaveUp=step==TD_BKS_GAVE_UP;
+}
+/* While the run checks, the backup part keeps the answer it rests on (a question out reads "asking"). */
+- (NSDictionary *)backupShown{return self.checking?self.repeatAnswer:self.runtime.status[@"backup"];}
+/* The run's own reason line, nil for the answer's own: "Checking, n of 7" while it runs; once it gave up, and while that answer is
+ * on screen, the ran-out-of-time text (also in state 6, whose verdict says "not known"). Without the file list: no count. */
+- (NSString *)repeatReason:(NSDictionary *)b{
+ unsigned n=_repeat.done,members=_repeat.members;
+ if(self.checking)return members?RuntimeFormat(/*i18n:id*/@"backup.reason.checking",n,members):RuntimeState(@"querying");
+ if(self.gaveUp&&b==self.repeatAnswer)return members?RuntimeFormat(/*i18n:id*/@"backup.reason.time",n,members):TIOText(@"backup.reason.timeList");
+ return nil;
+}
 /* The page may be older than the glasses: opened before RayNeo reached them, or with the other pair. It shows the ones it asked. */
 - (void)ask{
  if(self.preview){(void)[self.runtime ask];return;}
- TDPhoneRun *run=nil;self.refused=TDAskedText(TDGlassesAsk());TDRuntimeSession *runtime=TDGlassesSession(&run);if(runtime){self.runtime=runtime;self.run=run;}[self readMotion];[self refresh];
+ [self endRepeat];TDPhoneRun *run=nil;self.refused=TDAskedText(TDGlassesAsk());TDRuntimeSession *runtime=TDGlassesSession(&run);if(runtime){self.runtime=runtime;self.run=run;}self.waiting=!self.refused;[self readMotion];[self refresh];
 }
-- (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.timer invalidate];self.timer=nil;[self.run checkpoint];}
+- (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.timer invalidate];self.timer=nil;[self endRepeat];[self.run checkpoint];}
 - (void)attachInfo{
  NSString *info=TIOText(TIOGlassesTextKey(@"backup.info",self.infoSystem));
  if(self.infoSystem!=TIOGlassesSystemOld)info=[NSString stringWithFormat:@"%@\n\n%@",info,TIOText(@"backup.info.compared")];   /* only the glasses check contents, when they write the backup, and only from 1.0.7.22 on */
@@ -141,7 +175,7 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
 - (BOOL)wearRow{return TDWearText(self.runtime.status[@"sample"])!=nil;}
 /* Counting keeps the list, so a row can't change its meaning between its count and its cell when an answer ends in between. */
 - (NSInteger)countBackupRows{
- NSMutableArray<NSNumber *> *rows=[NSMutableArray new];BOOL copy=TDBackupShowsCopy(self.runtime.status[@"backup"],self.system);
+ NSMutableArray<NSNumber *> *rows=[NSMutableArray new];BOOL copy=TDBackupShowsCopy(self.backupShown,self.system);
  for(NSInteger row=0;row<TDBackupRowCount;row++)if(row!=TDBackupRowAdopt||copy)[rows addObject:@(row)];
  self.backupRows=rows;return rows.count;
 }
@@ -186,9 +220,9 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
   else{c.textLabel.text=TIOText(@"tmg4.runtime.sync");c.detailTextLabel.text=TIOText(@"tmg4.runtime.syncHint");c.accessibilityIdentifier=@"language-sync";c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);c.accessibilityTraits=UIAccessibilityTraitButton;c.selectionStyle=UITableViewCellSelectionStyleDefault;}
  }else if(p.section==TDSectionBackup){
   NSInteger row=self.backupRows[p.row].integerValue;TIOGlassesSystem system=self.system;
-  NSDictionary *b=status[@"backup"];BOOL word=[b[@"reported"]boolValue];uint32_t f=[b[@"flags"]unsignedIntValue];
+  NSDictionary *b=self.backupShown;BOOL word=[b[@"reported"]boolValue];uint32_t f=[b[@"flags"]unsignedIntValue];
   NSString *none=!b[@"verdict"]?TIOText(@"backup.verdict.notChecked"):word&&![b[@"manifest_known"]boolValue]?TIOText(@"backup.checkFailed"):TIOText(@"backup.notReported");
-  if(row==TDBackupRowVerdict){c.textLabel.text=TIOText(TDBackupHeadline(b));c.textLabel.textColor=BackupColor(b,system);c.textLabel.font=TIODesignFont(TIODesignTextStyleHeadline);c.detailTextLabel.text=BackupReason(b,system);c.accessibilityIdentifier=@"backup-verdict";}
+  if(row==TDBackupRowVerdict){c.textLabel.text=TIOText(TDBackupHeadline(b));c.textLabel.textColor=BackupColor(b,system);c.textLabel.font=TIODesignFont(TIODesignTextStyleHeadline);c.detailTextLabel.text=[self repeatReason:b]?:BackupReason(b,system);c.accessibilityIdentifier=@"backup-verdict";}
   else if(row==TDBackupRowManifest){c.textLabel.text=TIOText(@"backup.manifest");c.detailTextLabel.text=word?BackupManifest(b,f):none;}
   else if(row==TDBackupRowMembers){c.textLabel.text=TIOText(@"backup.members");c.detailTextLabel.text=word&&(f&TD_BK_ARRAY)?RuntimeFormat(/*i18n:id*/@"backup.members.format",[b[@"members"]unsignedIntValue],[b[@"present"]unsignedIntValue],[b[@"missing"]unsignedIntValue],[b[@"failed"]unsignedIntValue]):none;}
   else if(row==TDBackupRowSize){c.textLabel.text=TIOText(@"backup.size");c.detailTextLabel.text=word&&(f&TD_BK_ARRAY)?Bytes(b[@"bytes"]):none;}

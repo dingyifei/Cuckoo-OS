@@ -3019,6 +3019,7 @@
 {"key":"backup.reason.memberFails","en":"A file is larger than its place in flash, or a system image does not start the way the installer requires.","zh":"某个文件超出它在闪存中的位置，或某个系统镜像的开头不符合安装程序的要求。"}
 {"key":"backup.reason.unsure","en":"Something could not be checked the way the installer checks it.","zh":"有些项目无法按安装程序的方式检查。"}
 {"key":"backup.reason.time","en":"The glasses ran out of time and checked %1$u of %2$u files. This says nothing about the others. Refresh to try again.","zh":"眼镜检查超时，%2$u 个文件只检查了 %1$u 个。这不代表其余文件有问题。请刷新重试。"}
+{"key":"backup.reason.checking","en":"The glasses ran out of time. Checking again: %1$u of %2$u files so far.","zh":"眼镜检查超时，正在重新检查：%2$u 个文件已检查 %1$u 个。"}
 {"key":"backup.reason.timeList","en":"The glasses ran out of time before they had read the file list. Refresh to try again.","zh":"眼镜在读完文件清单之前就超时了。请刷新重试。"}
 {"key":"backup.reason.verified","en":"This is the backup of the version the glasses run. Its contents were checked when it was written, and all files are still there with the right sizes.","zh":"这是眼镜当前运行版本的备份。写入时已校验文件内容；现在所有文件都还在，大小正确。"}
 {"key":"backup.reason.running","en":"Wait for the recovery backup to finish. This can take up to 8 minutes.","zh":"请等待恢复备份完成，最多可能需要 8 分钟。"}

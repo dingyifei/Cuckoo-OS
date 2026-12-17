@@ -167,6 +167,7 @@ static const TIOStringRow Rows[]={
     {"backup.members.format","%u listed · %u present · %u missing · %u fail a check","列出 %u · 存在 %u · 缺失 %u · 未通过检查 %u"},
     {"backup.notReported","Not reported","未报告"},
     {"backup.reason.adopt","The copy after the last update is still owed or under way, so the backup is about to change. Refresh in a few minutes.","上次更新后的复制尚未完成或正在进行，备份即将改变。请几分钟后再刷新。"},
+    {"backup.reason.checking","The glasses ran out of time. Checking again: %1$u of %2$u files so far.","眼镜检查超时，正在重新检查：%2$u 个文件已检查 %1$u 个。"},
     {"backup.reason.memberFails","A file is larger than its place in flash, or a system image does not start the way the installer requires.","某个文件超出它在闪存中的位置，或某个系统镜像的开头不符合安装程序的要求。"},
     {"backup.reason.memberMissing","A file the list names is not in the backup.","清单列出的某个文件不在备份里。"},
     {"backup.reason.noInstaller","The file list does not list the installer (nuttx_ota.bin), which a rollback needs.","文件清单里没有安装程序（nuttx_ota.bin），回滚需要它。"},
