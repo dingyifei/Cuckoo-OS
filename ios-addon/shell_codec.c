@@ -1,14 +1,15 @@
 #include "shell_codec.h"
 #include <string.h>
-/* The places the path rules refuse, found in our sources and the stock 1.0.7.22 AP (idx.py --release 1.0.7.22 --promoted):
- * - The recordings folder /mnt/nand_data/recordings: rec-v1/rec_guard.c:13 (REC_LIST in it); the stock string
- *   '/mnt/nand_data/recordings' (0x1806eec1, loaded by FUN_106278f4 and FUN_1062e254; 0x1824634c, loaded by the OTA
- *   transfer's "clear recordings" at FUN_10859438) and '/mnt/nand_data/recordings/recordings_info.json' (0x1806f0a1,
- *   FUN_10627b88 and FUN_1062b708). No other recordings folder is named in the AP's strings.
+/* The places the path rules refuse, found in our sources and the stock 1.0.7.22 AP (idx.py --release 1.0.7.22 --promoted;
+ * the string addresses: the bt-shell fw HANDOFF, section 5):
+ * - The recordings folder /mnt/nand_data/recordings: rec-v1/rec_guard.c:13 (REC_LIST in it); two stock copies of the string
+ *   '/mnt/nand_data/recordings' (one loaded by FUN_106278f4 and FUN_1062e254, one by the OTA transfer's "clear recordings"
+ *   at FUN_10859438) and '/mnt/nand_data/recordings/recordings_info.json' (FUN_10627b88 and FUN_1062b708). No other
+ *   recordings folder is named in the AP's strings.
  * - The PIN lock record /mnt/nand_data/turbo_lock_v1_0.cfg and _1.cfg (lock-v1/lock_files.inc:2): refused as the name
  *   prefix /mnt/nand_data/turbo_lock, so both banks and any later one are covered.
- * - Sound files: stock records to /tmp/record.wav, /tmp/speaker.wav and /tmp/auth.wav (AP strings 0x18027bec, 0x18027994,
- *   0x1802817c) and keeps .pcm, .opus and .wav files in /mnt/nand_data; cat refuses every .wav, .pcm and .opus name.
+ * - Sound files: stock records to /tmp/record.wav, /tmp/speaker.wav and /tmp/auth.wav (three AP strings) and keeps .pcm,
+ *   .opus and .wav files in /mnt/nand_data; cat refuses every .wav, .pcm and .opus name.
  * The refused names are matched without regard to case, so a case-folding file system can't reach them by another spelling. */
 static const char recordings[]="/mnt/nand_data/recordings",lock_record[]="/mnt/nand_data/turbo_lock";
 static const char *const tree_roots[]={"/mnt/nand_data","/mnt/nand_ota","/data","/etc","/proc","/tmp"};   /* ls, stat */

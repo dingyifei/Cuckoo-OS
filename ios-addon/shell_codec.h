@@ -19,7 +19,8 @@
  * and the payload | 32 the payload. A refused reply carries no payload. OPEN's payload: lease seconds, caps (bit 0 A).
  *
  * Paging is stateless: the glasses rebuild the result for every RUN and send the 256 bytes at the offset; the phone asks
- * for offset+256 until the last-page flag. Past a command's cap the glasses stop and set truncated on the last page.
+ * for offset+256 until the last-page flag. Past a command's cap the glasses stop and set truncated on the last page; log
+ * never sets truncated (its window is at most the cap, tsh_log_window, and the reply's total says how much it holds).
  *
  * Paths (tsh_path_rule): the phone refuses first, the glasses again, with these same rules. */
 #include <stdbool.h>
@@ -35,7 +36,7 @@ enum {TSH_R_OK=0,
       TSH_R_LOCKED,      /* the PIN lock is closed */
       TSH_R_EARLY,       /* less than 300 s since the start */
       TSH_R_UPDATE,      /* stock's OTA status is not 0 */
-      TSH_R_INSTALL,     /* stock's install is busy: reserved until the install check is decided */
+      TSH_R_INSTALL,     /* stock's install is busy (br_update_busy), asked only after every other gate check passed */
       TSH_R_REFRESH,     /* the backup refresh worker is there (or, for brstate, running or stalled) */
       TSH_R_COPY,        /* a flash copy session or segment is open */
       TSH_R_PATH,        /* the path is refused by the rules */
