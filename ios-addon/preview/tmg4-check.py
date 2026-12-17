@@ -70,7 +70,7 @@ HUB_PAGES={
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','hermes','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
- 'developer':[('Logs','日志',['glassesLog','sensorLog','flashDump']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters','notifCounts']),
+ 'developer':[('Logs','日志',['glassesLog','sensorLog','flashDump']),('Status','状态',['status','languageStatus','diagnosticsRuntime','glassesShell','tools','prompt','cameraCounters','notifCounts']),
               ('Tests','测试',['testReplies','ttsTest','todoTest']),
               ('Labs','实验室',['batteryLab','testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
 # settings-unset: Settings with Custom model chosen and no endpoint (preview/Main.m), so Answer with says nothing answers.
@@ -93,13 +93,13 @@ TRAY_ARRIVED={'en':{'badge':'Arrived','turbo':'Cuckoo, you have arrived'},'zh-Ha
 HUB_ACTIONS={'ttsTest','archive'}
 # Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory, the
 # RayNeo assistant answering. With no glasses the charge limit cannot be chosen (the Battery page's guard), so its row is
-# greyed with why.
-HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version','chargeLimit':'Not connected','textSize':'Not connected','mode':'RayNeo assistant'},
-            'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用','chargeLimit':'未连接','textSize':'未连接','mode':'RayNeo 助手'}}
+# greyed with why; the glasses shell's row too (GlassesShellUI.h), until glasses report its caps bit.
+HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version','chargeLimit':'Not connected','textSize':'Not connected','glassesShell':'Not connected','mode':'RayNeo assistant'},
+            'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用','chargeLimit':'未连接','textSize':'未连接','glassesShell':'未连接','mode':'RayNeo 助手'}}
 # Values a screen's own state changes: Answer with names what answers, and with Custom model chosen but no endpoint nothing does.
 HUB_SCREEN_VALUES={'settings-unset':{'en':{'mode':'No answer'},'zh-Hans':{'mode':'无法回答'}}}
 HUB_SCREEN_VALUES['settings-nokey']=HUB_SCREEN_VALUES['settings-unset']
-HUB_UNAVAILABLE=('exit','chargeLimit','textSize')
+HUB_UNAVAILABLE=('exit','chargeLimit','textSize','glassesShell')
 LOCALIZED_TITLE=('tiles','tiles-v2','tiles-v3','tiles-v4','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+tuple(BATTERY_CLOSED)+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings','info-clenchLab','info-knowledge')
 LOCALIZED_TITLE+=('layout-10722','layout-10722-rows','layout-unknown')
 LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved','push-aboutMe','push-aboutMe-saved')   # the form pages (FORM_PAGES below)
@@ -217,7 +217,27 @@ def check_flash_copy(screen,report,lang,stem):
     assert read['axLabel'].startswith(title) and read['enabled']==(not no) and (not no or no[i].rstrip('.。') in read['axLabel']+' '+read.get('axValue','')),'the row that reads the mark'+tag+': '+str(read)
     text=' '.join(r['axLabel']+' '+r['axValue'] for r in rows.values())+' '.join(s['footer'] for s in sections)
     assert 'flashDump.' not in text and (han(text) if i else not han(text)),'language'+tag
-# push-notifCounts-saved: what the preview's four made-up arrivals count (TIONotifReportPreviewFill): 1, 1, 7 and 40 s old.
+# Developer › Glasses shell with canned glasses (GlassesShellFixtures.m): screen -> (the groups after the switch, the status value, a
+# text in the status, the commands enabled). The switch is on in all four; refused: glasses without caps bit 22, every command greyed
+# with the word; result: ls of /mnt/nand_ota answered, its output and Save; error: the locked glasses refused, no output group.
+SHELL_COMMANDS=['cmd-'+c for c in ('version','uptime','free','df','ls','stat','cat','ps','log','peek32','brstate')]
+GLASSES_SHELL={'shell-idle':([['status'],SHELL_COMMANDS],('Ready','就绪'),None,True),
+    'shell-refused':([['status'],SHELL_COMMANDS],('Not now','暂不可用'),('Needs newer firmware','需要更新的固件'),False),
+    'shell-result':([['status'],SHELL_COMMANDS,['output','save']],('Done','完成'),('ls /mnt/nand_ota','ls /mnt/nand_ota'),True),
+    'shell-error':([['status'],SHELL_COMMANDS],('Not done','未完成'),('Unlock the glasses first.','请先解锁眼镜。'),True)}
+LOCALIZED_TITLE+=tuple(GLASSES_SHELL)
+def check_glasses_shell(screen,report,lang,stem):
+    tag=' in '+str(stem);i=lang=='zh-Hans';groups,state,detail,enabled=GLASSES_SHELL[screen];sections=report['sections']
+    assert report['controllerClass']=='TIOGlassesShellPage','not the Glasses shell page'+tag+': '+report['controllerClass']
+    assert [[r['id'] for r in s['rows']] for s in sections]==[['glasses-shell-switch']]+[['glasses-shell-'+k for k in g] for g in groups],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
+    rows={r['id'][14:]:r for s in sections for r in s['rows']}
+    assert rows['switch']['switchOn'] is True,'the switch is on'+tag
+    assert rows['status']['axValue']==state[i] and (not detail or detail[i] in rows['status']['axLabel']),'the state and its detail'+tag+': '+rows['status']['axLabel']+' / '+rows['status']['axValue']
+    assert all(rows[c]['enabled']==enabled for c in SHELL_COMMANDS),'the commands'+tag+': '+str([(c,rows[c]['enabled']) for c in SHELL_COMMANDS])
+    if not enabled:assert all(rows[c].get('axValue','')==detail[i] for c in SHELL_COMMANDS),'why, at each command'+tag
+    assert [s['title'] for s in sections][2:4]==[('Commands','命令')[i]]+([('Output','输出')[i]] if 'output' in rows else []),'group titles'+tag
+    text=' '.join(r['axLabel']+' '+r.get('axValue','') for r in rows.values())+' '.join(s['footer'] for s in sections)
+    assert 'shell.' not in text and (han(text) if i else not han(text)),'language'+tag
 NOTIF_COUNTS={'push-notifCounts':{},'push-notifCounts-saved':{'total':'4','delayUnder2s':'2','delay2to5s':'0','delay5to30s':'1','delayOver30s':'1','delayUnknown':'0',
     'bodyNearCap':'1','anyEmoji':'1','anyScript':'1','replacement':'0','repeatSameLink':'0','noName':'1','malformed':'0'}}
 def check_notif_counts(screen,report,lang,stem):
@@ -1213,6 +1233,7 @@ def check(root,screens):
             if screen in TABLE_SCREENS:check_table(screen,report,lang,stem,size)
             if screen in RUNTIME_BACKUP:check_runtime_backup(screen,report,lang,stem)
             if screen in FLASH_COPY:check_flash_copy(screen,report,lang,stem)
+            if screen in GLASSES_SHELL:check_glasses_shell(screen,report,lang,stem)
             if screen in NOTIF_COUNTS:check_notif_counts(screen,report,lang,stem)
             if screen=='editor-component':check_component(screen,report,lang,stem)
             if screen in LAYOUT_SCREENS:check_layout(screen,report,lang,stem,size)

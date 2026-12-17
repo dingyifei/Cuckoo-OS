@@ -8,6 +8,7 @@
 #import "BatteryInfoUI.h"
 #import "TDPhoneUI.h"
 #import "FlashDumpUI.h"
+#import "GlassesShellUI.h"
 #import "RemindersUI.h"
 #import "GlassesTestBenchUI.h"
 #import "ResearchUI.h"
@@ -692,6 +693,11 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             // at the end of the page, with that answer.
             UIViewController *page=TIOFlashDumpPreviewController([screen isEqual:@"flashcopy-again"]?@"outdated":[screen substringFromIndex:10]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
+        } else if ([screen hasPrefix:@"shell-"]) {
+            // The real Glasses shell page with canned glasses (GlassesShellFixtures.m): shell-idle ready, shell-refused glasses without
+            // the shell's caps bit, shell-result an ls answered (scrolled to its output), shell-error a cat the locked glasses refused.
+            UIViewController *page=TIOGlassesShellPreviewController([screen substringFromIndex:6]);
+            if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen isEqual:@"runtime"] || [screen isEqual:@"knob"] || [screen hasPrefix:@"runtime-"]) {
             // Developer › Glasses runtime; knob is its one-turn measurement, completed. runtime-backup and runtime-backup-<state> show
             // the recovery backup (-unreported: glasses whose firmware does not report it; -verified, -running and -previous: glasses
@@ -773,6 +779,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if(tileOrder||[screen isEqual:@"knob"]||backupGroup)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSInteger group=tileOrder?1:RowPath(table,backupGroup?@"backup-verdict":@"knob-start").section;if(table&&group){[table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:group] atScrollPosition:UITableViewScrollPositionTop animated:NO];CGPoint offset=table.contentOffset;offset.y=MAX(-table.adjustedContentInset.top,offset.y-36);[table setContentOffset:offset animated:NO];}});
             if([screen isEqual:@"runtime-spare-bluetooth"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSIndexPath *row=RowPath(table,@"runtime-spare-bluetooth");if(row)[table scrollToRowAtIndexPath:row atScrollPosition:UITableViewScrollPositionMiddle animated:NO];});
             if([screen hasPrefix:@"flashcopy-installer-"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSIndexPath *row=RowPath(table,@"flash-dump-installer");if(row)[table scrollToRowAtIndexPath:row atScrollPosition:UITableViewScrollPositionMiddle animated:NO];});
+            if([screen isEqual:@"shell-result"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSIndexPath *row=RowPath(table,@"glasses-shell-output");if(row)[table scrollToRowAtIndexPath:row atScrollPosition:UITableViewScrollPositionMiddle animated:NO];});
             // The one button of an out-of-date copy, tapped: its confirm sheet opens.
             if([screen isEqual:@"flashcopy-again"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);NSIndexPath *row=RowPath(table,@"flash-dump-again");if(row)[table.delegate tableView:table didSelectRowAtIndexPath:row];});
             // More properties, tapped in the editor with a component selected.
