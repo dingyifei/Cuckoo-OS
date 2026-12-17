@@ -206,7 +206,7 @@ static void TestRedactionLongRuns(void) {
     NSString *base64 = [bytes base64EncodedStringWithOptions:0], *urlSafe = [[base64 stringByReplacingOccurrencesOfString:@"+" withString:@"-"] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
     for (NSNumber *n in @[@8192, @262144]) {
         NSUInteger length = n.unsignedIntegerValue;
-        for (NSString *t in @[Run(@"a", length), [hex substringToIndex:length], [base64 substringToIndex:length], [urlSafe substringToIndex:length], Run(@"token", length), Run(@"session key ", length), Run(@"private-key.", length)]) {
+        for (NSString *t in @[Run(@"a", length), [hex substringToIndex:length], [base64 substringToIndex:length], [urlSafe substringToIndex:length], Run(@"token", length), Run(@"session key ", length), Run(@"private-key.", length), Run(@"serial number ", length), Run(@"api key ", length), Run(@"token.a", length)]) {
             NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
             NSString *out = TIOWireLogJSON(t);
             NSTimeInterval took = NSProcessInfo.processInfo.systemUptime - t0;
@@ -1582,6 +1582,24 @@ static void TestFreeTextSeparators(void) {
                           @"the design key: chartreuse", @"design-key=chartreuse", @"deviceSnapshot: complete", @"device snapshot: complete", @"device.snooze=tomorrow", @"deviceMachine=iPhone17", @"private keys are never logged", @"auth codec: opus-wide",
                           @"monkey.island: adventure", @"business.kind: firmware", @"bluetooth state: connected", @"the key is signed"])
         if (![TIOWireLogJSON(t) isEqualToString:t]) { fprintf(stderr, "ordinary text: %s\n", [TIOWireLogJSON(t) UTF8String]); assert([TIOWireLogJSON(t) isEqualToString:t]); }
+    // The first list's two-word names with a space between the words too, and any name with two more words after a dot.
+    unsigned wrong = 0;   // every row is tried and printed before the check
+    for (NSArray<NSString *> *row in @[
+             @[@"Serial Number: abcdefgh1234", @"Serial Number: <redacted len=12>"],
+             @[@"API key: abcdefgh1234", @"API key: <redacted len=12>"],
+             @[@"secret key = abcdefgh1234", @"secret key = <redacted len=12>"],
+             @[@"access key: abcdefgh1234", @"access key: <redacted len=12>"],
+             @[@"app key: abcdefgh1234", @"app key: <redacted len=12>"],
+             @[@"Device Serial Number: abcdefgh1234", @"Device Serial Number: <redacted len=12>"],
+             @[@"token.a.b=abcdefgh1234", @"token.a.b=<redacted len=12>"],
+             @[@"token.a.b: abcdefgh1234", @"token.a.b: <redacted len=12>"],
+         ]) {
+        NSString *out = TIOWireLogJSON(row[0]);
+        if (![out isEqualToString:row[1]]) { fprintf(stderr, "first list, spaced or dotted: %s\n", out.UTF8String); wrong++; }
+    }
+    for (NSString *t in @[@"note key: abcdefgh1234", @"the monkey key: abcdefgh1234", @"session keyboard: abcdefgh1234", @"serial numbers: abcdefgh1234"])
+        if (![TIOWireLogJSON(t) isEqualToString:t]) { fprintf(stderr, "ordinary text: %s\n", [TIOWireLogJSON(t) UTF8String]); wrong++; }
+    assert(wrong == 0);
     // Words with another word between them stay readable.
     assert([TIOWireLogJSON(@"note device-type-id=abcdefgh1234 end") isEqualToString:@"note device-type-id=abcdefgh1234 end"]);
 }
