@@ -299,6 +299,9 @@ static void File(void) {
     for(NSData *refused in @[big,NSData.data,[@"no json" dataUsingEncoding:NSUTF8StringEncoding],json(@[Own,OwnKey]),json(@{@"address":Own}),json(@{@"address":@7,@"key":@[]}),json(@{@"address":@"http://hermes.example",@"key":OwnKey}),json(@{@"address":Own,@"key":@"short"})]){
         none();assert([refused writeToFile:path atomically:YES]);HermesImport();assert(!HermesReady()&&![Prefs stringForKey:@"hermesAddress"]&&!ReadKey(Own).length&&![files fileExistsAtPath:path]);
     }
+    // A file that cannot be read goes too (C41 M2: before, a failed read returned before the remove).
+    none();assert([good writeToFile:path atomically:YES]&&[files setAttributes:@{NSFilePosixPermissions:@0} ofItemAtPath:path error:nil]);
+    assert(![NSData dataWithContentsOfFile:path]);HermesImport();assert(!HermesReady()&&!ReadKey(Own).length&&![files fileExistsAtPath:path]);
     // A refused file leaves what is saved.
     Fresh(0);NSData *short1=json(@{@"address":@"https://other.example",@"key":@"short"});assert([short1 writeToFile:path atomically:YES]);HermesImport();assert(HermesReady()&&[HermesAddress().absoluteString isEqual:Own]&&![files fileExistsAtPath:path]);
 }

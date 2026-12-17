@@ -566,13 +566,13 @@ static BOOL HermesRemove(void){
     if([Prefs integerForKey:@"mode"]==4)[Prefs setInteger:0 forKey:@"mode"];
     return YES;
 }
-// Documents/CuckooHermes.json, {"address":…,"key":…}, saves typing the key. The file goes whether or not it is accepted, so
-// the key stays in the Keychain alone.
+// Documents/CuckooHermes.json, {"address":…,"key":…}, saves typing the key. The file goes whether or not it is accepted, and
+// also when it cannot be read, so the key stays in the Keychain alone.
 static void HermesImport(void){
     NSString *path=[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/CuckooHermes.json"];
     NSDictionary *file=[NSFileManager.defaultManager attributesOfItemAtPath:path error:nil];if(![file[NSFileType] isEqual:NSFileTypeRegular])return;
-    NSData *data=[file[NSFileSize] unsignedLongLongValue]<=8192?[NSData dataWithContentsOfFile:path]:NSData.data;if(!data)return;
-    [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+    NSData *data=[file[NSFileSize] unsignedLongLongValue]<=8192?[NSData dataWithContentsOfFile:path]:NSData.data;
+    [NSFileManager.defaultManager removeItemAtPath:path error:nil];if(!data)return;
     NSDictionary *j=data.length?[NSJSONSerialization JSONObjectWithData:data options:0 error:nil]:nil;
     if([j isKindOfClass:NSDictionary.class])HermesSave(String(j[@"address"]),String(j[@"key"]));
 }
