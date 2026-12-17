@@ -74,7 +74,7 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
 - (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.timer invalidate];self.timer=nil;[self.run checkpoint];}
 - (void)attachInfo{
  NSString *info=TIOText(TIOGlassesTextKey(@"backup.info",self.infoSystem));
- if(self.infoSystem!=TIOGlassesSystemOld)info=[NSString stringWithFormat:@"%@\n\n%@",info,TIOText(@"backup.info.compared")];   /* only the glasses compare contents, and only from 1.0.7.22 on */
+ if(self.infoSystem!=TIOGlassesSystemOld)info=[NSString stringWithFormat:@"%@\n\n%@",info,TIOText(@"backup.info.compared")];   /* only the glasses check contents, when they write the backup, and only from 1.0.7.22 on */
  TIOAttachInfo(self,TIOText(@"hub.row.diagnosticsRuntime"),info);
 }
 /* The canned glasses of the preview run 1.0.6.11. */
@@ -106,7 +106,7 @@ static NSString *BackupReason(NSDictionary *b,TIOGlassesSystem system){
   case TD_BKR_TIME:return [b[@"members"]unsignedIntValue]?RuntimeFormat(/*i18n:id*/@"backup.reason.time",[b[@"present"]unsignedIntValue],[b[@"members"]unsignedIntValue]):TIOText(@"backup.reason.timeList");
   default:return TIOText(@"backup.reason.unsure");}
 }
-/* Green only where it means "a failed update can be undone": all files compared, or a whole list up to 1.0.6.11, where the copy is
+/* Green only where it means "a failed update can be undone": contents checked when the backup was written, or a whole list up to 1.0.6.11, where the copy is
  * the last confirmed update. Elsewhere a whole list may be an older version's. */
 static UIColor *BackupColor(NSDictionary *b,TIOGlassesSystem system){
  if(!b[@"verdict"])return TIODesignColor(TIODesignColorLabel);
