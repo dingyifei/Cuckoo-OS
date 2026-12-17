@@ -7,6 +7,7 @@
 #endif
 #include "backup_probe.h"
 #include "wear_probe.h"
+#include "../recovery-v1/refresh.h"
 #include "../navigation-runtime-v1/menu9.h"
 #include <string.h>
 #define TD_MESSAGE 0x54444731u
@@ -106,7 +107,8 @@ static void reply_query(void *app,Control *c,TDCommand q,bool gate){
   }
   uint64_t total,available;BkData data;data.valid=nand(&total,&available);   /* no "={0}": it becomes a call to __aeabi_memclr8, which the module does not have */
   if(data.valid){data.total=total;data.available=available;s.extension_valid|=TD_EXT_NAND;s.nand_total=total;s.nand_available=available;if(c){c->nand_total=total;c->nand_available=available;c->nand_valid=true;}}
-  backup_word(&backup,&data);have_backup=true;
+  unsigned refresh=br_refresh_status();   /* before the probe: a worker that ends meanwhile gives "running" beside its finished files */
+  backup_word(&backup,&data);td_backup_refresh_put(&backup,refresh);have_backup=true;
   have_wear=tw_status(&wear);   /* the wear-chip probe: its pass runs once per boot, at the first such query from TW_SETTLE_MS on */
  }else if(gate)s.calibration_result=(uint8_t)tgr_knob_command(app,&q,stream_tick());
  enrich(&s,NULL);if(have_backup&&(s.caps&TD_CAP_BACKUP_STATUS)){s.extension_valid|=TD_EXT_BACKUP;s.backup=backup;}

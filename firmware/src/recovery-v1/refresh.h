@@ -16,6 +16,6 @@ void br_hook_tick(void *state);
 /* The refresh state for the status record, a TDBackupRefresh value (diagnostics-v1/diagnostics.h, bits 10 to 12): from
  * the block when it is reachable, else from the task table (running) or not known. */
 unsigned br_refresh_status(void);
-/* The flash copy's gate (dump-v1/dump_native.c dump_io_gate): is the refresh worker in the task table? Logged. */
+/* The flash copy's gate (dump-v1/dump_native.c dump_io_gate): is the refresh worker in the task table? A yes is logged. */
 bool br_copy_question(void);
 #endif

@@ -64,7 +64,8 @@ READS={'stock_find_mtd':0x1092_2bfd,'stock_inode_release':0x1092_2a61,'stock_nan
 SHARED={'fm_battery_level','fm_battery_monitor','fm_system','gauge_awake','gauge_charger_type','gauge_dev_left','gauge_dev_right','gauge_read_raw',
     'native_log','nav_bonded','nav_connection','nav_link','nav_monitors','stock_ctl_post','stream_free','stream_memalign','stream_tick','tap_fs_statfs',
     'tap_random','tdp_rnlink_send','tgr_ota_status'}
-OURS={'lock_dump_any','lock_dump_slot','lock_native_open'}                # lock-v1/lock_native.c
+OURS={'lock_dump_any','lock_dump_slot','lock_native_open',                # lock-v1/lock_native.c
+      'br_copy_question'}                                                  # recovery-v1/hooks.c: the gate's task-table question
 LIBRARY={'memcpy','memset','memcmp','strlen'}
 EXTERNAL=set(READS)|SHARED|OURS|LIBRARY
 EDIT={'role':'Call site dump_select','kind':'bl','address':hex(0x106a_19a2),'before':'00f08ffe','target':'dump_hook_select','pad':0}

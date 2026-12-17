@@ -74,6 +74,8 @@ bool btcfb_in_use(void){return own_btc;}
  * its word and where the word goes. */
 static unsigned wear_calls;static bool wear_have;static TDWearWord wear_word;
 bool tw_status(TDWearWord *out){wear_calls++;if(wear_have)*out=wear_word;return wear_have;}
+/* The backup refresh (recovery-v1/hooks.c, tested in recovery-emu/hooks_test.c): its state goes into flag bits 10 to 12. */
+static unsigned refresh_state,refresh_calls;unsigned br_refresh_status(void){refresh_calls++;return refresh_state;}
 static unsigned nibble(uint8_t c){assert((c>='0'&&c<='9')||(c>='a'&&c<='f'));return c<='9'?c-'0':c-'a'+10;}
 int tdp_rnlink_send(unsigned business,const uint8_t *p,unsigned n,void *ctx){assert(business==15&&n==571&&!ctx&&!memcmp(p,(uint8_t[]){8,1,16,6,26,0xb4,4},7));uint8_t raw[256];for(unsigned i=0;i<256;i++)raw[i]=(uint8_t)(16*nibble(p[56+2*i])+nibble(p[57+2*i]));assert(td_decode(raw,sizeof raw,&last));emits++;return 0;}
 static int enqueue(unsigned channel,const TIONativeMessage *m){assert(channel==1&&m->id==TD_MESSAGE&&m->bytes==24);enqueues++;return 0;}
@@ -127,9 +129,18 @@ int main(void){
   assert(last.backup.items==3&&last.backup.members==2&&last.backup.present==2&&last.backup.failed==1&&td_backup_verdict(&last,&why)==TD_BACKUP_INCOMPLETE&&why==TD_BKR_MEMBER_FAILS);   /* the 64-bit size is read whole */
   files[2].size=7967244;send((TDCommand){TDQ_STATUS,42,1,0});assert(last.backup.bytes==536384u+7967244u&&td_backup_verdict(&last,NULL)==TD_BACKUP_COMPLETE&&open_calls==3&&!open_writes&&bk_allocs==bk_frees);
   {unsigned before=statfs_calls;bad_nand=true;send((TDCommand){TDQ_STATUS,48,1,0});assert(statfs_calls==before+1&&!(last.extension_valid&TD_EXT_NAND)&&(last.backup.flags&TD_BK_UNSURE)&&td_backup_verdict(&last,NULL)==TD_BACKUP_CANNOT_TELL);bad_nand=false;}   /* /mnt/nand_data does not answer: an adopt could be owed; asked once per query */
+  /* The refresh's state beside the probe's word: every state as it is, "verified" only beside a whole seven-member list, else not known. */
+  {send((TDCommand){TDQ_STATUS,59,1,0});uint32_t word=last.backup.flags;assert(word);for(unsigned st=TD_RF_OLD_STYLE;st<=TD_RF_REFUSED;st++){refresh_state=st;unsigned asked=refresh_calls;send((TDCommand){TDQ_STATUS,60+st,1,0});
+    unsigned want=st==TD_RF_VERIFIED||st==TD_RF_REFUSED?TD_RF_NOT_KNOWN:st;assert(refresh_calls==asked+1&&td_backup_refresh(&last.backup)==want&&(last.backup.flags&~(uint32_t)TD_BK_REFRESH)==word);}
+   static const char seven[]="[{\"Name\":\"nuttx_audio.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_ap.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_bth.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_apc1.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_ota.bin\",\"BurnMode\":1},{\"Name\":\"smf.json\",\"BurnMode\":2},{\"Name\":\"pil_algo_vad_demo.dll\",\"BurnMode\":2}]";
+   static const char *const name[7]={"/mnt/nand_ota/nuttx_audio.bin","/mnt/nand_ota/nuttx_ap.bin","/mnt/nand_ota/nuttx_bth.bin","/mnt/nand_ota/nuttx_apc1.bin","/mnt/nand_ota/nuttx_ota.bin","/mnt/nand_ota/smf.json","/mnt/nand_ota/pil_algo_vad_demo.dll"};
+   HostFile keep[3];memcpy(keep,files,sizeof keep);unsigned kept=nfiles;nfiles=0;
+   files[nfiles++]=(HostFile){"/mnt/nand_ota/OtaFileInfo.json",sizeof seven-1,(const uint8_t *)seven,sizeof seven-1};for(unsigned i=0;i<7;i++)files[nfiles++]=(HostFile){name[i],4096,erased,4};
+   refresh_state=TD_RF_VERIFIED;send((TDCommand){TDQ_STATUS,70,1,0});assert(last.backup.present==7&&td_backup_refresh(&last.backup)==TD_RF_VERIFIED&&td_backup_verdict(&last,NULL)==TD_BACKUP_COMPLETE);
+   nfiles=kept;memcpy(files,keep,sizeof keep);refresh_state=0;}
   files[nfiles++]=(HostFile){"/mnt/nand_data/ota/OtaFileInfo.json",10,NULL,0};files[nfiles++]=(HostFile){"/mnt/nand_data/ota/OtaValidationConfirmed",10,NULL,0};
   send((TDCommand){TDQ_STATUS,43,1,0});assert(td_backup_verdict(&last,&why)==TD_BACKUP_CANNOT_TELL&&why==TD_BKR_ADOPT);
-  unsigned stats=stat_calls;runtime_allowed=false;send((TDCommand){TDQ_STATUS,44,1,0});assert(last.calibration_result==TK_BLOCKED&&!(last.extension_valid&TD_EXT_BACKUP)&&stat_calls==stats);runtime_allowed=true;   /* no word while the gate is shut (OTA running) */
+  unsigned stats=stat_calls,asked=refresh_calls;runtime_allowed=false;send((TDCommand){TDQ_STATUS,44,1,0});assert(last.calibration_result==TK_BLOCKED&&!(last.extension_valid&TD_EXT_BACKUP)&&stat_calls==stats&&refresh_calls==asked);runtime_allowed=true;   /* no word while the gate is shut (OTA running) */
   snapshot_caps=TD_CAPS_TMG9;send((TDCommand){TDQ_STATUS,45,1,0});assert(emits>0&&last.sequence==1&&last.session==45&&!(last.extension_valid&TD_EXT_BACKUP));   /* no bit 17: no word */
   snapshot_caps=TD_CAPS_SENT;fail_heap=true;send((TDCommand){TDQ_STATUS,46,1,0});assert(last.backup.flags==TD_BK_UNSURE&&td_backup_verdict(&last,NULL)==TD_BACKUP_CANNOT_TELL);fail_heap=false;
   stats=stat_calls;send((TDCommand){TDQ_START,47,1,600000});assert(slot.diagnostics&&last.kind==TD_SAMPLE&&!(last.extension_valid&TD_EXT_BACKUP));now_ms+=1000;timer.callback(&timer);assert(last.kind==TD_SAMPLE&&!(last.extension_valid&TD_EXT_BACKUP)&&stat_calls==stats);

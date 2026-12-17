@@ -5,12 +5,17 @@
 #include "hooks.h"
 #include "dispatch.h"
 #include "../dump-v1/dump_core.h"
+#include "../diagnostics-v1/diagnostics.h"
 #include <string.h>
 #ifndef TMG4_INPUT_SHA_BYTES
 #define TMG4_INPUT_SHA_BYTES {0}
 #endif
 static const uint8_t build_id[32]=TMG4_INPUT_SHA_BYTES;   /* the running build's identity (build.py stamp_text) */
 #define BRF(event,format,...) native_log(1,0,0,0,"[BRF] " event " ms=%u tid=%d " format,stream_tick(),td_gettid(),__VA_ARGS__)
+/* The worker's report goes into the status record as it is. */
+_Static_assert((int)RW_WRITING==TD_RF_RUNNING&&(int)RW_CURRENT==TD_RF_VERIFIED&&(int)RW_OLDER==TD_RF_OLDER&&
+               (int)RW_INCOMPLETE==TD_RF_NOT_COMPLETE&&(int)RW_STALLED==TD_RF_STALLED&&(int)RW_UNKNOWN==TD_RF_NOT_KNOWN,
+               "RWReport is TDBackupRefresh 1 to 6");
 enum { BR_C_ABSENT=-2, BR_C_BAD=-1, BR_POLL_MS=1000 };
 
 static BRHooks *hooks_of(const BRTarget *t){return t?t->service:NULL;}
@@ -71,9 +76,19 @@ static const char *counter_text(int c){
 }
 
 /* ---------------------------------------------------------------- the file calls the store uses */
-static int count_rename(void *ctx,const char *from,const char *to){
+/* App thread (the retention and the attempt counter) and worker thread (the rest), never both at once: the app thread's last
+ * file call comes before the worker is created. The lines name what the store did; the store checks the result itself. */
+static bool is(const char *path,unsigned id){return !strcmp(path,rs_path(id));}
+static int file_rename(void *ctx,const char *from,const char *to){
  BRHooks *h=hooks_of(ctx);int rc=h->rename(ctx,from,to);
- if(!rc)for(unsigned i=0;i<BR_MANIFEST;i++)if(!strcmp(from,rs_path(RS_STAGE+i))){h->moved++;break;}
+ if(!rc)for(unsigned i=0;i<BR_MANIFEST;i++)if(is(from,RS_STAGE+i)){h->moved++;break;}
+ if(is(to,BR_RECORD)||is(to,BR_RECORD+1))BRF("record","which=%s rc=%d",is(to,BR_RECORD)?"data":"ota",rc);
+ else if(is(to,BR_DEST+BR_MANIFEST))BRF("manifest","op=publish rc=%d",rc);
+ return rc;
+}
+static int file_unlink(void *ctx,const char *path){
+ int rc=hooks_of(ctx)->unlink(ctx,path);
+ if(is(path,BR_DEST+BR_MANIFEST))BRF("manifest","op=remove rc=%d",rc);   /* -2: there was none */
  return rc;
 }
 
@@ -134,7 +149,7 @@ static BRTarget *bind(void *ota){
  BRHooks *h=stream_memalign(8,sizeof *h);if(!h)return NULL;
  BRTarget *t=brt_alloc();if(!t){stream_free(h);return NULL;}
  memset(h,0,sizeof *h);t->service=h;h->ota=ota;h->app_tid=td_gettid();
- h->vfs=*brt_vfs();h->rename=h->vfs.rename;h->vfs.rename=count_rename;h->write=h->vfs.write;
+ h->vfs=*brt_vfs();h->rename=h->vfs.rename;h->vfs.rename=file_rename;h->unlink=h->vfs.unlink;h->vfs.unlink=file_unlink;
  rs_init(&t->store,&h->vfs,t);
  RWTask *none=NULL;
  if(!rw_service_init(&none,&t->task,&t->store,&br_ops,t,&br_image_table,build_id))return NULL;   /* not reached: none is empty */
@@ -222,7 +237,7 @@ unsigned br_refresh_status(void){
 }
 bool br_copy_question(void){
  bool present=brt_worker_present();
- BRF("walk","at=copy present=%u",(unsigned)present);
+ if(present)BRF("walk","at=copy present=%u",1u);   /* asked at every command and each second of a long copy: only a yes is logged */
  return present;
 }
 

@@ -243,6 +243,19 @@ static void stall(void){
  puts("PASS stall: stalled after the limit with a stop request, refused until the worker leaves the table, running or not known without the block");
 }
 
+static void store_lines(void){
+ /* The store's own calls through the block's table: each record and the manifest are named with the call's result. */
+ boot(BR_REC_IDLE,false);br_hook_service_init(Ota);BRTarget *t=block();const RSVfs *v=t->store.ops;log_clear();
+ put(rs_path(BR_RECORD_TMP),"r",1);put(rs_path(BR_RECORD_TMP+1),"r",1);put(rs_path(BR_TEMP),"m",1);
+ assert(v->unlink(t,rs_path(BR_DEST+BR_MANIFEST))==BR_ABSENT&&lines("[BRF] manifest ms=")==1&&lines("op=remove rc=-2")==1);
+ assert(!v->rename(t,rs_path(BR_RECORD_TMP),rs_path(BR_RECORD))&&lines("[BRF] record ms=")==1&&lines("which=data rc=0")==1);
+ assert(!v->rename(t,rs_path(BR_RECORD_TMP+1),rs_path(BR_RECORD+1))&&lines("which=ota rc=0")==1);
+ assert(!v->rename(t,rs_path(BR_TEMP),rs_path(BR_DEST+BR_MANIFEST))&&lines("op=publish rc=0")==1);
+ assert(!v->unlink(t,rs_path(BR_DEST+BR_MANIFEST))&&lines("op=remove rc=0")==1&&!find(rs_path(BR_DEST+BR_MANIFEST)));
+ assert(v->rename(t,rs_path(BR_TEMP),rs_path(BR_DEST+BR_MANIFEST))==BR_ABSENT&&lines("op=publish rc=-2")==1&&!hooks_of(t)->moved);
+ puts("PASS store lines: each record and the manifest's removal and publication, with the call's own result");
+}
+
 static void short_worker(void){
  /* A worker that ends before the first poll: the table is still asked once after its end. */
  boot(BR_REC_IDLE,true);counter_put(0);br_hook_service_init(Ota);assert(Spawns==1);worker_ends(RW_VERIFIED);
@@ -251,9 +264,9 @@ static void short_worker(void){
 }
 
 static void copy_gate(void){
- boot(BR_REC_IDLE,true);assert(!br_copy_question()&&lines("at=copy present=0")==1);
+ boot(BR_REC_IDLE,true);unsigned w=Walks;assert(!br_copy_question()&&Walks==w+1&&!lines("at=copy"));   /* a no isn't logged */
  Table[30]=rw_worker_entry;assert(br_copy_question()&&lines("at=copy present=1")==1);
- puts("PASS copy gate question: the task table, logged");
+ puts("PASS copy gate question: the task table, a yes logged");
 }
 
 int main(void){
@@ -263,6 +276,7 @@ int main(void){
  confirm_rules();
  idle_boot();
  stall();
+ store_lines();
  short_worker();
  copy_gate();
  return 0;

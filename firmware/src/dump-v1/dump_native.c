@@ -9,6 +9,7 @@
 #include "dump_native.h"
 #include "dump_stock.h"
 #include "battery_stock.h"
+#include "../recovery-v1/refresh.h"
 #include <string.h>
 #define NOT_FROM_HERE (-1)
 /* ---------------------------------------------------------------- messages and the clock, UI thread */
@@ -42,6 +43,8 @@ unsigned dump_io_gate(void){
  if(!lock_native_open())return TDD_R_LOCKED;
  if(stream_tick()<TDD_UPTIME_MS)return TDD_R_EARLY;
  if(!powered())return TDD_R_BATTERY;
+ if(br_copy_question())return TDD_R_BLOCKED;   /* the backup refresh is running: a copy now would mix two states. Asked at every command
+                                                  and each second of an open segment, so a segment ends if a worker appears */
  return warmth();   /* last, so NO_TEMP means that everything else passed */
 }
 bool dump_native_message(const uint8_t *data,unsigned bytes){

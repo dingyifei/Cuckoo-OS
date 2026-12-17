@@ -71,9 +71,9 @@ static inline void *br_literal(const uint8_t *ins_thumb){
 /* BRTarget.service: this feature's half of the block, made with it at the binding and never freed. */
 typedef struct {
  RFState flow;          /* the dispatcher (flow.c); app task only */
- RSVfs vfs;             /* brt_vfs() with rename counted (and, EMU-ONLY, the fault knob's write); the store's ops */
+ RSVfs vfs;             /* brt_vfs() with rename and unlink logged (and stage moves counted); the store's ops */
  int (*rename)(void *,const char *,const char *);
- int (*write)(void *,int,const void *,unsigned);
+ int (*unlink)(void *,const char *);
  void *ota;             /* stock's update service object, from the init call */
  int app_tid;           /* the task that bound the block: every start decision must run on it */
  unsigned moved;        /* stage -> retained renames that returned 0, counted for the retain line */
