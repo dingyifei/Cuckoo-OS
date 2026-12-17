@@ -25,7 +25,7 @@ RayNeo（雷鸟）iO 眼镜的非官方 SDK 和一组修改版构建。它分两
 | **导航。** Apple 地图逐向导航，显示下一个转弯、距离和一张小路线图。 | <img src="docs/images/readme/glasses-navigation.png" width="400" alt="眼镜导航：100 米后右转进入 Market St，附路线图"> | <img src="docs/images/readme/phone-navigation.png" width="170" alt="手机页面：地图上的路线，附眼镜页面预览"> |
 | **音乐与歌词。** iPhone 上任意应用正在播放的歌曲和同步歌词；当前句在最下面，也最亮。 | <img src="docs/images/readme/glasses-music.png" width="400" alt="眼镜歌词：顶部是曲名，当前句在底部"> | <img src="docs/images/readme/phone-music.png" width="170" alt="手机页面：正在播放的歌曲和播放控制，以及音乐设置"> |
 | **专注计时。** 在眼镜上运行的番茄钟。 | <img src="docs/images/readme/glasses-focus.png" width="400" alt="眼镜专注计时：剩余 18:42，第 2 轮，共 4 轮"> | <img src="docs/images/readme/phone-focus.png" width="170" alt="手机页面：专注计时，可选 15、25、45 分钟"> |
-| **仪表盘。** 一张你自己排版的卡片，数据来自你自己的数据源。 | <img src="docs/images/readme/glasses-dashboard.png" width="400" alt="眼镜仪表盘卡片：三行文字和三个仪表"> | <img src="docs/images/readme/phone-dashboard.png" width="170" alt="手机页面：仪表盘编辑器"> |
+| **仪表盘。** 一张你自己排版的卡片，数据来自你自己的数据源（运行 1.0.7.22 的眼镜不支持）。 | <img src="docs/images/readme/glasses-dashboard.png" width="400" alt="眼镜仪表盘卡片：三行文字和三个仪表"> | <img src="docs/images/readme/phone-dashboard.png" width="170" alt="手机页面：仪表盘编辑器"> |
 | **小应用。** 用应用 SDK 做的小页面；旋钮移动焦点，按下即选择。 | <img src="docs/images/readme/glasses-mini-app.png" width="400" alt="眼镜小应用：一个通勤页面，有两个选项"> | |
 | **眼镜锁。** 用旋钮输入 4 位 PIN。眼镜折叠或闲置后会上锁。 | <img src="docs/images/readme/glasses-lock.png" width="400" alt="眼镜 PIN 界面：已输入的两位显示为圆点，第三位 7 位于横条上方"> | <img src="docs/images/readme/phone-lock.png" width="170" alt="手机页面：眼镜锁，包含“立即锁定”和两个锁定时间"> |
 | **助手与字幕。** 用你自己的 AI 模型驱动眼镜助手，以及带翻译的实时字幕。 | | <img src="docs/images/readme/phone-captions.png" width="170" alt="手机页面：中英文实时字幕"> |
