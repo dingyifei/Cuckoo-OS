@@ -150,7 +150,7 @@ int main(void){
   assert(td_encode(&b,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d)&&td_wear_verdict(&d,&r)==TD_WEAR_NOT_REPORTED&&r==TD_WR_PENDING);   /* bit 21, no word yet */
   b.caps=TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS;assert(td_encode(&b,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d)&&td_wear_verdict(&d,&r)==TD_WEAR_NOT_REPORTED&&r==TD_WR_OLD_GLASSES);   /* TMG26 glasses */
   b=s;b.caps=TD_CAPS_SENT|(TD_BITS_KNOWN+1u);assert(!encodes(b));                              /* the first bit past the list stays unknown */
-  assert(TD_BITS_KNOWN+1u==1u<<22);   /* bits 0..21 on the join: 19 and 20 are build 2's, 21 the probe's */
+  assert(TD_BITS_KNOWN+1u==1u<<23);   /* bits 0..22: 19 and 20 are build 2's, 21 the probe's, 22 the shell's caps bit (TD_CAP_SHELL_A) */
  }
  printf("wear probe PASS: none found, found (SX9210-like and a second chip), controls on port 1, control missing, bus not opened, time out, bus broken, once per boot, early/no lock/no heap, the wire's refusals; fake buses only\n");
  return 0;

@@ -41,7 +41,8 @@ def functions(built):
         for line in run('xcrun','llvm-objdump','--syms',o).splitlines():
             m=re.match(r'^[0-9a-f]{8} .{6}F \S+\s+[0-9a-f]{8} (?:\.hidden )?(\S+)$',line)
             if m:out.append(m[1])
-    assert len(out)>40 and 'tsh_crc' in out and 'shell_io_chip_id' in out and 'command' in out,'the object listing was not understood'
+    # Only global names: the compiler may inline a static one (command goes into shell_job in the real build).
+    assert len(out)>40 and {'tsh_crc','shell_io_chip_id','shell_job','shell_request'}<=set(out),'the object listing was not understood'
     return out
 def extent(names,made):
     """(first, end): the unbroken run of shell functions around tsh_crc."""
@@ -149,6 +150,7 @@ def refusals(code,names,link,whole,base,made,got):
     k=next(i for i,(y,op,ops) in enumerate(code) if y>=by['shell_io_chip_id']);refuse('a second load in shell_io_chip_id',*args(code[:k]+[(code[k][0],'ldr','r1, [r0, #0x4]')]+code[k:]))
     # Entries from outside.
     outside=next(i for i,(y,op,ops) in enumerate(code) if not got['start']<=y<got['end'] and op=='bl')
+    # job_entry is the one static name used here: its address is handed to stock's queue, so it is always emitted.
     for n in ('shell_job','shell_request','job_entry','shell_io_chip_id'):refuse('a call into '+n+' from outside',*args(code[:outside]+[(code[outside][0],'bl','0x%x'%by[n])]+code[outside+1:]))
     # The range: a shell function elsewhere, a stranger between them, and a call changed in each single function.
     far=max(names)+0x100
