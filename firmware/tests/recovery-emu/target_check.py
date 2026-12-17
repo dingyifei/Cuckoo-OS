@@ -8,8 +8,9 @@ build's br_image_table, and checks:
   - nothing is undefined, so every stock call resolves to a link.ld row;
   - every link.ld row the objects call is a ledger function of firmware-research/recovery-10722/abi.json at the same
     address (by name, or for the tree's older rows by address), or one of the tree's shared runtime rows;
-  - rw_worker_entry has exactly one definition, a global function in .text (build.module_functions), and no other
-    function symbol shares its address, and build.py's link passes no --icf (nothing folds it);
+  - build.recovery_entry (which build() runs on the real module) finds rw_worker_entry defined once, a global function
+    in .text that shares its address with no other, and refuses four planted symbol tables; build.py's link passes
+    no --icf (nothing folds it);
   - the walk's initializer and the spawn check both use rw_worker_entry with its Thumb bit (movw/movt or a .rodata
     word), and the masked handler is a few instructions with no call;
   - the linked .text and .rodata sizes, the AP cost of this code without the table.
@@ -109,9 +110,17 @@ def check(build, llvm, lld, elf, called, ledger):
     assert all(n in defined_here for n in module), 'unresolved module symbols: %s' % module
     data = elf.read_bytes()
     sections, rows = build.elf_symbols(data)
-    entry = build.module_functions(sections, rows, ['rw_worker_entry'])['rw_worker_entry']
-    twins = [r[0] for r in rows if r[3] == build.STT_FUNC and r[1] & ~1 == entry & ~1 and r[0] != 'rw_worker_entry']
-    assert not twins, 'other function symbols at the worker entry: %s' % twins
+    entry = build.recovery_entry(sections, rows)
+    row = next(r for r in rows if r[0] == 'rw_worker_entry')
+    for why, planted in (('an alias', rows + [('folded', *row[1:])]),
+                         ('a static function at the address', rows + [('folded', row[1], 0, *row[3:])]),
+                         ('a second definition', rows + [row]),
+                         ('no definition', [r for r in rows if r is not row])):
+        try:
+            build.recovery_entry(sections, planted)
+        except AssertionError:
+            continue
+        raise AssertionError('recovery_entry accepted ' + why)
     assert '--icf' not in (FW/'build.py').read_text(), 'build.py links with --icf'
     # file offset of a .text address: from the section header of .text
     shoff = struct.unpack_from('<I', data, 0x20)[0]

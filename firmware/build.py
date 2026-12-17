@@ -1227,6 +1227,18 @@ def module_functions(sections, rows, names):
     return out
 
 
+def recovery_entry(sections, rows):
+    """rw_worker_entry's address in the linked module. The task table names the backup refresh's worker by this one
+    pointer, so it must be a single global function (module_functions) and no other function may share its address
+    (an alias, or equal functions folded by the linker)."""
+    entry = module_functions(sections, rows, ['rw_worker_entry'])['rw_worker_entry']
+    shared = sorted(r[0] for r in rows if r[0] != 'rw_worker_entry' and r[3] == STT_FUNC and r[4] == '.text' and
+                    r[1] & ~1 == entry & ~1)
+    if shared:
+        raise AssertionError('module symbol rw_worker_entry: %s at the same address %#x' % (', '.join(shared), entry))
+    return entry
+
+
 def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     spec = load_spec()
     emu = emu_only(spec)
@@ -1318,6 +1330,8 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     for name, value in functions.items():   # llvm-nm prints a Thumb function without its bit 0
         if name not in symbols or symbols[name] != value & ~1:
             raise AssertionError('module symbol %s: the ELF symbol table says %#x, llvm-nm %r' % (name, value, symbols.get(name)))
+    if any(row['source'] == 'recovery-v1/worker.c' for row in spec['sources']):
+        recovery_entry(*elf_symbols(elf.read_bytes()))
     run([llvm/'llvm-objcopy','-O','binary',elf,out/'module.bin'])
     module = (out/'module.bin').read_bytes()
     module_va = int(spec['moduleVA'],16)
