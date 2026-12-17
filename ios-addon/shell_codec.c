@@ -83,22 +83,23 @@ bool tsq_uncarrier(const uint8_t *p,size_t n,uint8_t *raw){
  memcpy(raw,d,TSH_RAW);return true;
 }
 static const char prefix[]="{\"cmd\":\"turbo_shell_v1\",\"payload\":{\"data\":\"",suffix[]="\"}}";
-_Static_assert(7+sizeof prefix-1+sizeof suffix-1==TSH_ENVELOPE_FIXED&&TSH_ENVELOPE_FIXED+2*TSH_REPLY_MAX<=TSH_WIRE_MAX,"the largest reply fits");
+_Static_assert(sizeof prefix-1+sizeof suffix-1==TSH_JSON_FIXED&&TSH_ENVELOPE_SIZE(TSH_REPLY_MAX)<=TSH_WIRE_MAX,"the largest reply fits");
 size_t tsr_envelope(uint8_t *out,const uint8_t *record,size_t n){
  if(n<TSH_RAW||n>TSH_REPLY_MAX)return 0;
- size_t len=sizeof prefix-1+2*n+sizeof suffix-1,pos=0;   /* 109..622: always two varint bytes */
- out[pos++]=8;out[pos++]=1;out[pos++]=16;out[pos++]=6;out[pos++]=26;out[pos++]=(uint8_t)((len&127)|128);out[pos++]=(uint8_t)(len>>7);
+ size_t len=TSH_JSON_FIXED+2*n,pos=0;   /* 110..622: one varint byte up to a 40-byte record, then two */
+ out[pos++]=8;out[pos++]=1;out[pos++]=16;out[pos++]=6;out[pos++]=26;
+ if(len<128)out[pos++]=(uint8_t)len;else{out[pos++]=(uint8_t)((len&127)|128);out[pos++]=(uint8_t)(len>>7);}
  memcpy(out+pos,prefix,sizeof prefix-1);pos+=sizeof prefix-1;
  for(size_t i=0;i<n;i++){out[pos++]=(uint8_t)hexdigit[record[i]>>4];out[pos++]=(uint8_t)hexdigit[record[i]&15];}
  memcpy(out+pos,suffix,sizeof suffix-1);return pos+sizeof suffix-1;
 }
 bool tsr_unenvelope(const uint8_t *p,size_t n,uint8_t *record,size_t *got){
- const size_t fixed=7+sizeof prefix-1+sizeof suffix-1;
- if(!p||!record||!got||n<fixed+2*TSH_RAW||n>fixed+2*TSH_REPLY_MAX||(n-fixed)%2)return false;
- size_t len=n-7,bytes=(n-fixed)/2;
- if(p[0]!=8||p[1]!=1||p[2]!=16||p[3]!=6||p[4]!=26||p[5]!=(uint8_t)((len&127)|128)||p[6]!=(uint8_t)(len>>7))return false;
- if(memcmp(p+7,prefix,sizeof prefix-1)||memcmp(p+n-(sizeof suffix-1),suffix,sizeof suffix-1))return false;
- const uint8_t *h=p+7+sizeof prefix-1;
+ if(!p||!record||!got||n<6||p[0]!=8||p[1]!=1||p[2]!=16||p[3]!=6||p[4]!=26)return false;
+ size_t len=p[5],head=6;
+ if(len&128){if(n<7||!p[6]||p[6]&128)return false;len=(len&127)|(size_t)p[6]<<7;head=7;if(len<128)return false;}   /* minimal only */
+ if(n!=head+len||len<TSH_JSON_FIXED+2*TSH_RAW||len>TSH_JSON_FIXED+2*TSH_REPLY_MAX||(len-TSH_JSON_FIXED)%2)return false;
+ if(memcmp(p+head,prefix,sizeof prefix-1)||memcmp(p+n-(sizeof suffix-1),suffix,sizeof suffix-1))return false;
+ const uint8_t *h=p+head+sizeof prefix-1;size_t bytes=(len-TSH_JSON_FIXED)/2;
  for(size_t i=0;i<bytes;i++){int a=hex(h[2*i]),b=hex(h[2*i+1]);if(a<0||b<0)return false;record[i]=(uint8_t)(a*16+b);}
  *got=bytes;return true;
 }
