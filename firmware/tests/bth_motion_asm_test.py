@@ -15,6 +15,11 @@ and str rA,[rB{,#off}]. Anything else a walk meets leaves its destination regist
 unknown register or of an unknown value never equals an expected store, so the test fails on it. The "off" path of the
 stub (type 0x08, on = 0) jumps over every store but the enable word's, so the linear order is the "on" order.
 
+It also reads bth_motion_hook, the gate in front of the motion body: its first three instructions must load the enable
+word's address from the pool, load the word and cbnz on it. On 1.0.7.22 the last-send time and the previous sample sit
+in RAM that holds garbage after a boot, so the gate reading any other word than the one the "on" path stores last would
+let the body run on that garbage while the phone has not sent "on" (and the hook must be off after every boot).
+
   python3 -I firmware/tests/bth_motion_asm_test.py [--bth-dir DIR]     (DIR: a copy of firmware/bth-v1, to try a change)
 
 Host only: Xcode's clang and llvm-objdump (xcrun). No firmware image is built and nothing touches a device.
@@ -91,6 +96,18 @@ def stores(obj):
     return found
 
 
+def gate(obj, pool):
+    """bth_motion_hook's first three instructions as (enable address or None, ok): ldr rX,=ENABLE; ldr rX,[rX]; cbnz rX."""
+    text = subprocess.run(['xcrun', 'llvm-objdump', '-d', '--no-show-raw-insn', '--disassemble-symbols=bth_motion_hook', str(obj)],
+                          capture_output=True, text=True, check=True).stdout
+    ins = [(m.group(2), m.group(3).strip()) for m in (re.match(r'\s+([0-9a-f]+):\s+(\S+)\s*(.*)', l) for l in text.splitlines()) if m]
+    if len(ins) < 3 or ins[0][0] != 'ldr' or not (lit := re.match(r'(r\d+), \[pc, #\S+\]\s+@ (0x[0-9a-f]+)', ins[0][1])):
+        return None, False
+    reg, address = lit.group(1), struct.unpack_from('<I', pool, int(lit.group(2), 16))[0]
+    ok = ins[1] == ('ldr', '%s, [%s]' % (reg, reg)) and ins[2][0] == 'cbnz' and ins[2][1].startswith(reg + ',')
+    return address, ok
+
+
 fails = []
 with tempfile.TemporaryDirectory(prefix='bth-motion-asm-') as tmp:
     for base, defines, want in EXPECTED:
@@ -100,6 +117,12 @@ with tempfile.TemporaryDirectory(prefix='bth-motion-asm-') as tmp:
         if r.returncode:
             fails.append('%s: bth_motion.S does not assemble: %s' % (base, r.stderr.strip()))
             continue
+        enable, ok = gate(obj, section_bytes(obj, SECTION))
+        if not ok or enable != want[-1][0]:
+            fails.append('%s: bth_motion_hook does not gate the body on the enable word %s (reads %s, sequence %s)' %
+                         (base, hex(want[-1][0]), '?' if enable is None else hex(enable), 'ok' if ok else 'not ldr/ldr/cbnz'))
+        else:
+            print('ok   %s: bth_motion_hook runs the body only while the word at %s is nonzero' % (base, hex(enable)))
         got = stores(obj)
         if got != want:
             fmt = lambda s: ', '.join('%s<-%s' % ('?' if a is None else hex(a), '?' if v is None else hex(v)) for a, v in s)
@@ -112,4 +135,4 @@ for f in fails:
 if fails:
     sys.exit(1)
 print('bth_motion_asm_test: PASS (the assembled rx stub primes prev with NaN, on 1.0.7.22 zeroes the last-send time before '
-      'the enable store, and on 1.0.6.11 stores nothing to it)')
+      'the enable store, and on 1.0.6.11 stores nothing to it; the motion hook gates the body on that enable word)')
