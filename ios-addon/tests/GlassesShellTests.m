@@ -65,7 +65,7 @@ static NSDictionary *Serve(NSData *carrier){
   uint32_t n=tsh_log_window(q.arg,(uint32_t)Ring.length),page=MIN(n,TSH_PAGE);memcpy(r.payload,(const uint8_t *)Ring.bytes+Ring.length-n,page);
   r.offset=q.arg;r.total=n;r.length=(uint16_t)page;if(n<=TSH_PAGE)r.flags=TSH_F_LAST;return Event(Peer,r);
  }
- Page(Output(&q),q.cmd==TSH_CMD_PEEK32?0:q.arg,tsh_cap(q.cmd),&r);if(q.cmd==TSH_CMD_PEEK32)r.offset=q.arg;return Event(Peer,r);
+ Page(Output(&q),q.cmd==TSH_CMD_PEEK32?0:q.arg,tsh_cap(q.cmd),&r);return Event(Peer,r);   // peek32's reply has offset 0 (SPEC-A Amendment 1 item 5)
 }
 static TIOGlassesShell *Shell;
 // The glasses read what was sent and answer, until nothing is left. A mute pair reads and keeps quiet.
@@ -248,6 +248,10 @@ static void Saving(NSURL *box){
  struct stat st;CHECK(!stat(u.fileSystemRepresentation,&st)&&(st.st_mode&0777)==0600&&!stat(folder.fileSystemRepresentation,&st)&&(st.st_mode&0777)==0700);
  NSNumber *excluded;CHECK([folder getResourceValue:&excluded forKey:NSURLIsExcludedFromBackupKey error:nil]&&excluded.boolValue);
  CHECK([Shell saveTo:folder]&&[[NSFileManager.defaultManager contentsOfDirectoryAtPath:folder.path error:nil] isEqual:@[@"last-output"]]);   // one file
+ // 0600 whatever the umask, and a save that cannot write leaves no side file.
+ mode_t was=umask(0);CHECK([Shell saveTo:folder]&&!stat(u.fileSystemRepresentation,&st)&&(st.st_mode&0777)==0600);umask(was);
+ NSFileManager *fm=NSFileManager.defaultManager;CHECK([fm removeItemAtURL:u error:nil]&&[fm createDirectoryAtURL:u withIntermediateDirectories:NO attributes:nil error:nil]);   // in the way
+ CHECK(![Shell saveTo:folder]&&[[fm contentsOfDirectoryAtPath:folder.path error:nil] isEqual:@[@"last-output"]]);[fm removeItemAtURL:u error:nil];
 }
 static void Shown(void){
  CHECK([TIOGlassesShellShown(Text(@"a\tb\nc")) isEqual:@"a\tb\nc"]&&[TIOGlassesShellShown([NSData data]) isEqual:@""]);

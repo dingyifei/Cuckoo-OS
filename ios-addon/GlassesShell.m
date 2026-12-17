@@ -1,5 +1,8 @@
 #import "GlassesShell.h"
 #include "diagnostics.h"
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 NSString *const TIOGlassesShellSuite=@"org.turboio.addon.shell";
 NSString *const TIOGlassesShellReadOnlyKey=@"readOnlyOn";
@@ -226,8 +229,14 @@ static const char *PathText(NSString *path){
  NSData *d=self.output;if(!d.length||self.running)return nil;NSFileManager *fm=NSFileManager.defaultManager;
  if(![fm createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil])return nil;
  [fm setAttributes:@{NSFilePosixPermissions:@0700} ofItemAtPath:folder.path error:nil];[folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
- NSURL *u=[folder URLByAppendingPathComponent:@"last-output"];
- if(![d writeToURL:u options:NSDataWritingAtomic error:nil]||![fm setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:u.path error:nil])return nil;
+ /* Created at 0600 from the start, in a side file renamed over the old one when whole: never readable by others, never half
+  * written; on any failure the side file goes. */
+ NSURL *u=[folder URLByAppendingPathComponent:@"last-output"];NSString *part=[u.path stringByAppendingString:@".part"];
+ int fd=open(part.fileSystemRepresentation,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW|O_CLOEXEC,0600);if(fd<0)return nil;
+ BOOL ok=fchmod(fd,0600)==0;const uint8_t *b=d.bytes;size_t left=d.length;
+ while(ok&&left){ssize_t n=write(fd,b,left);if(n<0&&errno==EINTR)continue;if(n<=0)ok=NO;else{b+=n;left-=(size_t)n;}}
+ if(close(fd))ok=NO;
+ if(!ok||rename(part.fileSystemRepresentation,u.fileSystemRepresentation)){unlink(part.fileSystemRepresentation);return nil;}
  return u;
 }
 @end
