@@ -46,6 +46,8 @@ typedef struct {
     const uint8_t *suffix;
     unsigned header_bytes,watch;
     bool watching,renamed;
+    uint32_t (*clock)(void *);   /* ms, the worker's: with it, the mount checks are timed (mount_ms, mounts) */
+    uint32_t mount_ms;unsigned mounts;
     bool (*checkpoint)(void *,unsigned);
     void *checkpoint_ctx;
 } RSStore;

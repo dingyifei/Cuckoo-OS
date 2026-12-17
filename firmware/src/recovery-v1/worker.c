@@ -10,6 +10,7 @@ static void finish(RWTask *w,enum RWResult result){
     __atomic_store_n(&w->phase,result,__ATOMIC_RELEASE);
 }
 void rw_cancel(RWTask *w){__atomic_store_n(&w->cancel,1,__ATOMIC_RELEASE);}
+static uint32_t clock_of(void *ctx){RWTask *w=ctx;return w->ops->ms(w->ctx);}
 static uint32_t limit(const RWTask *w){return __atomic_load_n(&w->exposed,__ATOMIC_ACQUIRE)?RW_CEILING_MS:RW_LIMIT_MS;}
 static bool permitted(RWTask *w){
     if(w->failure)return false;
@@ -127,14 +128,20 @@ static bool live_hash(void *ctx,unsigned n,uint8_t sha[32],uint8_t md5[16]){
     w->live_ms+=w->ops->ms(w->ctx)-from;
     return ok;
 }
-/* Will the rest be done in time? The rest: every replaced member read and written, then the whole set read back. Its time
- * is projected from the bytes and the time of the file work so far, and must fit one and a half times. KiB, and 1/64 ms. */
+/* Will the rest be done in time? The rest: every replaced member read and written, then the whole set read back, and the
+ * mount checks still to come. The file time per KiB comes from the file work so far, without the NOR pass and the mount
+ * checks (a statfs walks a whole volume: its time says nothing about reading files); a mount check to come costs what one
+ * has cost so far. All of it must fit one and a half times. KiB, and 1/64 ms. */
+enum { RW_LATER_MOUNTS=5 };   /* the publication's, the retirement's two and the worker end's two */
 static bool in_time(const RWTask *w,const RWEnter *e){
-    uint32_t rest=e->rest_kb,elapsed=e->at_ms,done=e->moved_kb;
+    uint32_t rest=e->rest_kb,elapsed=e->at_ms,done=e->moved_kb,other=w->live_ms+w->store->mount_ms;
     if(!done||elapsed>=RW_LIMIT_MS)return false;
-    uint32_t each=((elapsed-w->live_ms)*64+done-1)/done;   /* under 2^24: elapsed is under the limit */
+    uint32_t files=elapsed>other?elapsed-other:0;
+    uint32_t each=(files*64+done-1)/done;   /* under 2^24: elapsed is under the limit */
     uint32_t spare=(RW_LIMIT_MS-elapsed)/3*2;
-    return !each||rest<=spare*64/each;
+    uint32_t mounts=w->store->mounts?w->store->mount_ms/w->store->mounts*RW_LATER_MOUNTS:0;
+    if(mounts>=spare)return false;
+    return !each||rest<=(spare-mounts)*64/each;
 }
 /* The last point where the old backup is still whole. Without a published manifest there is none to protect: an earlier
  * run was cut off in the window, and this one goes on under the ceiling. */
@@ -178,7 +185,7 @@ void *rw_worker_entry(void *ctx){
     RWTask *w=ctx;
     if(__atomic_exchange_n(&w->entered,1,__ATOMIC_ACQ_REL))return NULL;
     if(w->ops->started)w->ops->started(w->ctx);
-    w->store->checkpoint=checkpoint;w->store->checkpoint_ctx=w;
+    w->store->checkpoint=checkpoint;w->store->checkpoint_ctx=w;w->store->clock=clock_of;
     bool ok=checkpoint(w,0);
     if(ok)ok=rs_mounted(w->store);
     if(ok)ok=permitted(w)&&br_refresh(&w->core,true,NULL);
@@ -186,7 +193,7 @@ void *rw_worker_entry(void *ctx){
     if(ok&&!rs_mounted(w->store))ok=false;
     if(w->held&&!w->ops->release(w->ctx,RW_WAKE_ID))ok=false;
     w->held=false;
-    w->store->checkpoint=NULL;
+    w->store->checkpoint=NULL;w->store->clock=NULL;
     w->store->checkpoint_ctx=NULL;
     if(!permitted(w))ok=false;
     const RWOps *ops=w->ops;void *platform=w->ctx;

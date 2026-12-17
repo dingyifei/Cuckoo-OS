@@ -13,7 +13,7 @@ typedef struct {int n;uint8_t *d;} File;
 static File f[RS_FILES],live;
 static const unsigned bytes[BR_MANIFEST]={1461920,10150000,1279232,1449368,537376,24021,433452};   /* an update's members */
 static struct {unsigned statfs,lstat,opens,reads,writes,sleeps;uint64_t read,wrote,nor;} c;
-static struct {double call_us,file_us_kb,nor_us_kb,write_us_kb;} cost;   /* per file read call; per KiB read or written; per KiB of NOR; per KiB written on top */
+static struct {double call_us,file_us_kb,nor_us_kb,write_us_kb,data_statfs_us;} cost;   /* per file read call; per KiB read or written; per KiB of NOR; per KiB written on top */
 static double now_us;
 static BRTable table;static RWTask task;static RSStore st;
 static int id(const char *p){for(int i=0;i<RS_FILES;i++){const char *q=rs_path((unsigned)i);if(q&&!strcmp(q,p))return i;}abort();}
@@ -21,7 +21,7 @@ static void drop(int i){free(f[i].d);f[i].d=NULL;}
 static void passes(unsigned n){now_us+=cost.file_us_kb*n/1024;}
 /* Any open counts, for reading, for writing and for a sync of an existing file. */
 /* The owner's backup partition: 144 blocks, 118 in use with the old set. */
-static int mount(void *x,unsigned v,RSVolume *m){(void)x;(void)v;c.statfs++;m->type=RS_LITTLEFS;m->block=131072;m->free=26;return 0;}
+static int mount(void *x,unsigned v,RSVolume *m){(void)x;c.statfs++;if(v==RS_DATA)now_us+=cost.data_statfs_us;m->type=RS_LITTLEFS;m->block=131072;m->free=26;return 0;}
 static int size(void *x,const char *p){(void)x;c.lstat++;int i=id(p);return f[i].d?f[i].n:BR_ABSENT;}
 static int read_at(void *x,const char *p,unsigned o,void *d,unsigned n){(void)x;(void)p;(void)o;(void)d;(void)n;abort();}
 static int reading;
@@ -158,6 +158,14 @@ int main(int argc,char **argv){
   if(print)printf("%-24s the window: %u to %u ms of %u\n","",last.enter_ms,last.published_ms,last.run_ms);
   assert(n==1&&last.published_ms>last.enter_ms&&last.run_ms<RW_CEILING_MS);
   if(!i)assert(last.run_ms<RW_LIMIT_MS);
+ }
+ /* A statfs of the data volume walks the owner's recordings: seconds each, but no measure of the file speed. At 20 s each
+  * the five still to come, with the files and the margin of 1.5, no longer fit: the old backup stays. */
+ static const struct {double mb,statfs_s;unsigned want;} walks[]={{1,10,1},{1,15,1},{1,20,0},{.4,10,0},{.25,5,0}};
+ for(unsigned i=0;i<sizeof walks/sizeof *walks;i++){
+  memset(&cost,0,sizeof cost);cost.file_us_kb=1024/walks[i].mb;cost.nor_us_kb=1024/3.6;cost.data_statfs_us=walks[i].statfs_s*1e6;
+  snprintf(name,sizeof name,"%.2f MB/s, statfs %.0f s",walks[i].mb,walks[i].statfs_s);unsigned n=starts(name,print,&whole);
+  assert(n==walks[i].want&&whole);
  }
  memset(&cost,0,sizeof cost);
  printf("PASS cost: at most 10 statfs, 60 opens, 48 MB of files and 11 MB of NOR in a whole run; three passes over the package, one over the live AP; at any steady speed it is done at the first start or the old backup stays\n");

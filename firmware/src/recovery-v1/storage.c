@@ -42,7 +42,9 @@ static bool check(RSStore *s,unsigned bytes){
 static bool mounted(RSStore *s,unsigned vol){
     RSVolume v;memset(&v,0,sizeof v);
     if(!check(s,0))return false;
+    uint32_t from=s->clock?s->clock(s->checkpoint_ctx):0;
     int rc=s->ops->mount(s->ctx,vol,&v);
+    if(s->clock){s->mount_ms+=s->clock(s->checkpoint_ctx)-from;s->mounts++;}
     if(rc||v.type!=RS_LITTLEFS)return stop(s,rc);
     if(vol==RS_OTA)s->backup=v;
     return check(s,0); /* cancellation can occur during a VFS call */
