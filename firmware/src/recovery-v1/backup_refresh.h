@@ -46,7 +46,8 @@ typedef struct {
  BRSession session;
  uint32_t offset;
  unsigned incoming,needed;
- BRPackage package;
+ BRPackage package,reference;
+ bool have_reference;
  /* No manifest-sized objects on the worker stack. */
  uint8_t buffer[BR_CHUNK],manifest[BR_MANIFEST_MAX];
  unsigned copies;

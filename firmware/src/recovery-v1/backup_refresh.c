@@ -96,19 +96,25 @@ bool br_bind(BRWorker *w,const BRPackage *pins,BRPackage *bound){
 /* Each source record is a checked header followed by the exact manifest.
  * Its CRC covers the length and SHA-256 of that suffix. The publication
  * receipt is header-only and can never substitute for a full rehash. */
-static bool read_manifest(BRWorker *w,const BRPackage *p,unsigned file,unsigned offset){
+enum ReadResult { UNREADABLE, INVALID, VALID };
+static enum ReadResult read_manifest(BRWorker *w,const BRPackage *p,unsigned file,unsigned offset){
  const BRMember *m=&p->member[BR_MANIFEST];
- uint8_t sha[32];
- return m->bytes&&m->bytes<=sizeof w->manifest&&
-        w->io->size(file)==(int)(offset+m->bytes)&&
-        w->io->get(file,offset,w->manifest,m->bytes)==(int)m->bytes&&
-        w->io->sha256(w->manifest,m->bytes,sha)&&!memcmp(sha,m->sha,sizeof sha);
+ uint8_t sha[32];int n=w->io->size(file);
+ if(n==BR_ABSENT)return INVALID;
+ if(n<0)return UNREADABLE;
+ if(!m->bytes||m->bytes>sizeof w->manifest||n!=(int)(offset+m->bytes))return INVALID;
+ if(w->io->get(file,offset,w->manifest,m->bytes)!=(int)m->bytes||
+    !w->io->sha256(w->manifest,m->bytes,sha))return UNREADABLE;
+ return memcmp(sha,m->sha,sizeof sha)?INVALID:VALID;
 }
-static bool load(BRWorker *w,unsigned file,Record *r){
- const BRIO *io=w->io;
- if(io->size(file)<(int)sizeof *r||io->get(file,0,r,sizeof *r)!=sizeof *r||
-    r->tag!=0x42520200u+file||r->crc!=checksum(r)||!valid(w,&r->package))return false;
- if(file==BR_PUBLISHED)return io->size(file)==sizeof *r;
+static enum ReadResult load(BRWorker *w,unsigned file,Record *r){
+ const BRIO *io=w->io;int n=io->size(file);
+ if(n==BR_ABSENT)return INVALID;
+ if(n<0)return UNREADABLE;
+ if(n<(int)sizeof *r)return INVALID;
+ if(io->get(file,0,r,sizeof *r)!=sizeof *r)return UNREADABLE;
+ if(r->tag!=0x42520200u+file||r->crc!=checksum(r)||!valid(w,&r->package))return INVALID;
+ if(file==BR_PUBLISHED)return n==sizeof *r?VALID:INVALID;
  return read_manifest(w,&r->package,file,sizeof *r);
 }
 static bool exact_record(BRWorker *w,unsigned file,const Record *r,unsigned bytes){
@@ -133,26 +139,37 @@ static bool save(BRWorker *w,unsigned file,unsigned tmp){
 }
 static bool recover(BRWorker *w,const BRPackage *trusted){
  Record r;
+ /* An explicit repair may not forget a descriptor rejected during
+  * startup. The reference belongs to this boot, never to the phone. */
+ if(trusted){
+  if(!valid(w,trusted)||(w->have_reference&&memcmp(trusted,&w->reference,sizeof *trusted)))return false;
+  w->reference=*trusted;w->have_reference=true;
+ }
+ trusted=w->have_reference?&w->reference:NULL;
  w->copies=0;
  for(unsigned i=0;i<2;i++){
-  if(!load(w,BR_RECORD+i,&r))continue;
+  enum ReadResult result=load(w,BR_RECORD+i,&r);
+  if(result==UNREADABLE)return false;
+  if(result==INVALID)continue;
   if(w->copies&&memcmp(&w->package,&r.package,sizeof r.package))return false;
   w->package=r.package;w->copies|=1u<<i;
  }
- if(trusted&&(!valid(w,trusted)||(w->copies&&memcmp(trusted,&w->package,sizeof *trusted))))return false;
+ if(trusted&&w->copies&&memcmp(trusted,&w->package,sizeof *trusted))return false;
  if(w->copies){
   /* A corrupt suffix in slot two could have overwritten slot one's bytes. */
-  return w->copies!=1||read_manifest(w,&w->package,BR_RECORD,sizeof r);
+  return w->copies!=1||read_manifest(w,&w->package,BR_RECORD,sizeof r)==VALID;
  }
  if(trusted){
   w->package=*trusted;
-  return read_manifest(w,trusted,BR_MANIFEST,0);
+  enum ReadResult result=read_manifest(w,trusted,BR_MANIFEST,0);
+  if(result!=INVALID)return result==VALID;
  }
- if(!load(w,BR_PUBLISHED,&r))return false;
+ if(load(w,BR_PUBLISHED,&r)!=VALID||
+    (trusted&&memcmp(trusted,&r.package,sizeof *trusted)))return false;
  for(unsigned i=0;i<BR_MANIFEST;i++)
   if(!matches(w->io,&r.package,i,BR_DEST+i))return false;
  w->package=r.package;
- return read_manifest(w,&w->package,BR_DEST+BR_MANIFEST,0);
+ return read_manifest(w,&w->package,BR_DEST+BR_MANIFEST,0)==VALID;
 }
 static void save_missing(BRWorker *w){
  for(unsigned i=0;i<2;i++)
@@ -198,7 +215,9 @@ static bool publish(BRWorker *w){
   if(!ready(w)||!io->replace(BR_TEMP,manifest)||!matches(io,&w->package,BR_MANIFEST,manifest))return false;
  }
  Record r;
- if((!load(w,BR_PUBLISHED,&r)||memcmp(&r.package,&w->package,sizeof w->package))&&
+ enum ReadResult receipt=load(w,BR_PUBLISHED,&r);
+ if(receipt==UNREADABLE)return false;
+ if((receipt!=VALID||memcmp(&r.package,&w->package,sizeof w->package))&&
     !save(w,BR_PUBLISHED,BR_PUBLISH_TMP))return false;
  save_missing(w);
  return w->copies==3;

@@ -14,7 +14,7 @@ static BRPackage package;
 static BRWorker worker;
 static jmp_buf power;
 static unsigned cut,steps,failures;
-enum Fault { OK, SHORT_WRITE, BAD_READBACK, NO_SPACE, RENAME, LOST_SYNC, COUNTER_SYNC, RESET_DURING_CHECK, RECORD_FULL };
+enum Fault { OK, SHORT_WRITE, BAD_READBACK, NO_SPACE, RENAME, LOST_SYNC, COUNTER_SYNC, RESET_DURING_CHECK, RECORD_FULL, READ_ERROR };
 static enum Fault fault;
 
 static void boundary(void){
@@ -27,6 +27,7 @@ static int size_of(unsigned i){
  return disk.f[i].n?(int)disk.f[i].n:BR_ABSENT;
 }
 static int get(unsigned i,uint32_t off,void *out,unsigned n){
+ if(fault==READ_ERROR&&i==BR_RECORD+1){fault=OK;return -1;}
  File *f=&disk.f[i];if(off>f->n||n>f->n-off)return -1;
  memcpy(out,f->data+off,n);boundary();return (int)n;
 }
@@ -141,6 +142,23 @@ static void stored_manifests(void){
  assert(!memcmp(prior,disk.f+BR_DEST,sizeof prior));
  assert(disk.f[BR_RECORD].n&&disk.f[BR_RECORD+1].n);
  puts("PASS manifest bytes in both records, one torn, delayed second copy, receipt-only rollback");
+}
+static void uncertain_records(void){
+ reset();assert(br_refresh(&worker,true,&package));
+ BRPackage conflicting=package;conflicting.member[BR_AUDIO].sha[0]^=1;
+ boot();assert(!br_refresh(&worker,true,&conflicting));
+ BRSession auth={1,1,1};
+ assert(!br_begin(&worker,&auth,package.build)&&!br_admit(&worker));
+ reset();assert(br_refresh(&worker,true,&package));
+ boot();fault=READ_ERROR;
+ File saved=disk.f[BR_RECORD+1];
+ assert(!br_refresh(&worker,true,&package));
+ assert(!memcmp(&saved,&disk.f[BR_RECORD+1],sizeof saved));
+ fault=OK;boot();assert(br_refresh(&worker,true,&package));expect_current();
+ disk.f[BR_RECORD].n=disk.f[BR_RECORD+1].n=0;
+ for(unsigned i=0;i<BR_COUNT;i++)disk.f[i].n=0;
+ boot();assert(br_refresh(&worker,true,&package));expect_current();
+ puts("PASS trusted conflict retained, read failure closed, trusted rollback without staging");
 }
 static void conflicting_records(void){
  reset();assert(br_refresh(&worker,true,&package));
@@ -294,4 +312,4 @@ static void retry_budget(void){
  boot();assert(br_refresh(&worker,true,NULL));expect_current();
  puts("PASS three attempts across boots, explicit retry and reset on success");
 }
-int main(void){setup();conflicting_records();stored_manifests();same_build_pending();provision();retry_budget();binding();cuts();faults();records();repair();return 0;}
+int main(void){setup();uncertain_records();conflicting_records();stored_manifests();same_build_pending();provision();retry_budget();binding();cuts();faults();records();repair();return 0;}
