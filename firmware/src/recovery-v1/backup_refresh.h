@@ -9,7 +9,7 @@
 enum { BR_AUDIO, BR_AP, BR_BTH, BR_APC1, BR_INSTALLER, BR_SMF, BR_VAD, BR_MANIFEST,
        BR_COUNT, BR_DEST=BR_COUNT, BR_TEMP=BR_DEST+BR_COUNT, BR_RECORD,
        BR_RECORD_TMP=BR_RECORD+2, BR_PUBLISHED=BR_RECORD_TMP+2, BR_PUBLISH_TMP,
-       BR_REPAIR, BR_INCOMING=BR_REPAIR+BR_COUNT, BR_LIVE, BR_ATTEMPTS, BR_ATTEMPTS_TMP, BR_FILES, BR_CHUNK=1024, BR_ABSENT=-2 };
+       BR_REPAIR, BR_INCOMING=BR_REPAIR+BR_COUNT, BR_LIVE, BR_ATTEMPTS, BR_ATTEMPTS_TMP, BR_FILES, BR_CHUNK=1024, BR_MANIFEST_MAX=8192, BR_ABSENT=-2 };
 enum BRState { BR_UNKNOWN, BR_CHECKING, BR_REFRESHING, BR_VERIFIED, BR_REQUIRED, BR_REPAIRING, BR_TRANSFER };
 typedef struct { uint32_t bytes; uint8_t sha[32]; } BRMember;
 typedef struct { uint8_t build[32]; BRMember member[BR_COUNT]; } BRPackage;
@@ -33,6 +33,7 @@ typedef struct {
  bool (*advertising)(void);
  /* Volatile, consumed once, set only by this boot's stock PEND -> idle confirm. */
  bool (*take_confirm)(void);
+ bool (*sha256)(const void *,unsigned,uint8_t [32]);
 } BRIO;
 /* Supplied by an authenticated dispatcher on EVERY call. Not credentials,
  * not values to be taken on trust from a command payload. */
@@ -46,7 +47,9 @@ typedef struct {
  uint32_t offset;
  unsigned incoming,needed;
  BRPackage package;
- uint8_t buffer[BR_CHUNK];
+ /* No manifest-sized objects on the worker stack. */
+ uint8_t buffer[BR_CHUNK],manifest[BR_MANIFEST_MAX];
+ unsigned copies;
 } BRWorker;
 void br_init(BRWorker *,const BRIO *,const uint8_t build[32]);
 enum BRState br_state(const BRWorker *);
@@ -61,7 +64,7 @@ bool br_bind(BRWorker *,const BRPackage *pins,BRPackage *bound);
  * image. Idle alone is not confirmation. No trusted descriptor: use durable records. */
 bool br_refresh(BRWorker *,bool confirmed,const BRPackage *trusted);
 /* Only after a failed refresh on a confirmed boot. One sequential file at a
- * time. The adapter cancels on disconnect, expiry or loss of authorization. */
+ * time, payloads only (0..6). The adapter cancels on disconnect, expiry or loss of authorization. */
 bool br_begin(BRWorker *,const BRSession *,const uint8_t build[32]);
 bool br_data(BRWorker *,const BRSession *,unsigned index,uint32_t offset,const void *,unsigned bytes);
 bool br_finish(BRWorker *,const BRSession *);

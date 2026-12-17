@@ -6,7 +6,7 @@
  * damage; authority comes from the confirmed package binding, never from a CRC. */
 typedef struct { uint32_t tag; BRPackage package; uint32_t crc; } Record;
 _Static_assert(sizeof(Record)==328,"receipt layout");
-static const uint32_t limits[BR_COUNT]={0x1d0000,0x9f0000,0x180000,0x200000,0xa0000,0x8000,0xf3000,8192};
+static const uint32_t limits[BR_COUNT]={0x1d0000,0x9f0000,0x180000,0x200000,0xa0000,0x8000,0xf3000,BR_MANIFEST_MAX};
 static uint32_t checksum(const Record *r){
  const uint8_t *p=(const uint8_t *)r;
  uint32_t c=~0u;
@@ -93,33 +93,70 @@ bool br_bind(BRWorker *w,const BRPackage *pins,BRPackage *bound){
  if(!io->digest(BR_AP,p.member[BR_AP].sha)||!io->digest(BR_MANIFEST,p.member[BR_MANIFEST].sha))return false;
  *bound=p;return true;
 }
+/* Each source record is a checked header followed by the exact manifest.
+ * Its CRC covers the length and SHA-256 of that suffix. The publication
+ * receipt is header-only and can never substitute for a full rehash. */
+static bool read_manifest(BRWorker *w,const BRPackage *p,unsigned file,unsigned offset){
+ const BRMember *m=&p->member[BR_MANIFEST];
+ uint8_t sha[32];
+ return m->bytes&&m->bytes<=sizeof w->manifest&&
+        w->io->size(file)==(int)(offset+m->bytes)&&
+        w->io->get(file,offset,w->manifest,m->bytes)==(int)m->bytes&&
+        w->io->sha256(w->manifest,m->bytes,sha)&&!memcmp(sha,m->sha,sizeof sha);
+}
 static bool load(BRWorker *w,unsigned file,Record *r){
  const BRIO *io=w->io;
- return io->size(file)==sizeof *r&&io->get(file,0,r,sizeof *r)==sizeof *r&&
-        r->tag==0x42520100u+file&&r->crc==checksum(r)&&valid(w,&r->package);
+ if(io->size(file)<(int)sizeof *r||io->get(file,0,r,sizeof *r)!=sizeof *r||
+    r->tag!=0x42520200u+file||r->crc!=checksum(r)||!valid(w,&r->package))return false;
+ if(file==BR_PUBLISHED)return io->size(file)==sizeof *r;
+ return read_manifest(w,&r->package,file,sizeof *r);
+}
+static bool exact_record(BRWorker *w,unsigned file,const Record *r,unsigned bytes){
+ const BRIO *io=w->io;
+ Record check;
+ if(io->size(file)!=(int)(sizeof *r+bytes)||io->get(file,0,&check,sizeof check)!=sizeof check||
+    memcmp(r,&check,sizeof check))return false;
+ for(unsigned at=0;at<bytes;){
+  unsigned n=bytes-at<BR_CHUNK?bytes-at:BR_CHUNK;
+  if(io->get(file,sizeof *r+at,w->buffer,n)!=(int)n||memcmp(w->buffer,w->manifest+at,n))return false;
+  at+=n;
+ }
+ return true;
 }
 static bool save(BRWorker *w,unsigned file,unsigned tmp){
  const BRIO *io=w->io;Record r;
- r.tag=0x42520100u+file;r.package=w->package;r.crc=checksum(&r);
- if(io->put(tmp,0,&r,sizeof r)!=sizeof r||!io->sync(tmp))return false;
- Record check;
- return io->size(tmp)==sizeof r&&io->get(tmp,0,&check,sizeof check)==sizeof check&&
-        !memcmp(&r,&check,sizeof r)&&io->replace(tmp,file)&&load(w,file,&check)&&!memcmp(&r,&check,sizeof r);
+ unsigned n=file==BR_PUBLISHED?0:w->package.member[BR_MANIFEST].bytes;
+ r.tag=0x42520200u+file;r.package=w->package;r.crc=checksum(&r);
+ return io->put(tmp,0,&r,sizeof r)==sizeof r&&
+        (!n||io->put(tmp,sizeof r,w->manifest,n)==(int)n)&&io->sync(tmp)&&
+        exact_record(w,tmp,&r,n)&&io->replace(tmp,file)&&exact_record(w,file,&r,n);
 }
 static bool recover(BRWorker *w,const BRPackage *trusted){
- Record r;bool have=false,good[2];
+ Record r;
+ w->copies=0;
  for(unsigned i=0;i<2;i++){
-  good[i]=load(w,BR_RECORD+i,&r);
-  if(!good[i])continue;
-  if(have&&memcmp(&w->package,&r.package,sizeof r.package))return false;
-  w->package=r.package;have=true;
+  if(!load(w,BR_RECORD+i,&r))continue;
+  if(w->copies&&memcmp(&w->package,&r.package,sizeof r.package))return false;
+  w->package=r.package;w->copies|=1u<<i;
+ }
+ if(trusted&&(!valid(w,trusted)||(w->copies&&memcmp(trusted,&w->package,sizeof *trusted))))return false;
+ if(w->copies){
+  /* A corrupt suffix in slot two could have overwritten slot one's bytes. */
+  return w->copies!=1||read_manifest(w,&w->package,BR_RECORD,sizeof r);
  }
  if(trusted){
-  if(!valid(w,trusted)||(have&&memcmp(trusted,&w->package,sizeof *trusted)))return false;
   w->package=*trusted;
- }else if(!have)return false;
- for(unsigned i=0;i<2;i++)if(!good[i]&&!save(w,BR_RECORD+i,BR_RECORD_TMP+i))return false;
- return true;
+  return read_manifest(w,trusted,BR_MANIFEST,0);
+ }
+ if(!load(w,BR_PUBLISHED,&r))return false;
+ for(unsigned i=0;i<BR_MANIFEST;i++)
+  if(!matches(w->io,&r.package,i,BR_DEST+i))return false;
+ w->package=r.package;
+ return read_manifest(w,&w->package,BR_DEST+BR_MANIFEST,0);
+}
+static void save_missing(BRWorker *w){
+ for(unsigned i=0;i<2;i++)
+  if(!(w->copies&(1u<<i))&&save(w,BR_RECORD+i,BR_RECORD_TMP+i))w->copies|=1u<<i;
 }
 static bool copy_file(BRWorker *w,unsigned i,unsigned src,unsigned dst){
  const BRIO *io=w->io;uint32_t end=w->package.member[i].bytes;
@@ -131,21 +168,19 @@ static bool copy_file(BRWorker *w,unsigned i,unsigned src,unsigned dst){
  return io->sync(dst)&&matches(io,&w->package,i,dst);
 }
 static bool publish(BRWorker *w){
- const BRIO *io=w->io;unsigned source[BR_COUNT];bool changed=false;
- for(unsigned i=0;i<BR_COUNT;i++){
+ const BRIO *io=w->io;unsigned source[BR_MANIFEST];
+ const unsigned manifest=BR_DEST+BR_MANIFEST;
+ bool changed=!matches(io,&w->package,BR_MANIFEST,manifest);
+ for(unsigned i=0;i<BR_MANIFEST;i++){
   if(matches(io,&w->package,i,BR_DEST+i)){source[i]=BR_DEST+i;continue;}
   changed=true;
   if(matches(io,&w->package,i,i))source[i]=i;
   else if(matches(io,&w->package,i,BR_REPAIR+i))source[i]=BR_REPAIR+i;
   else return false; /* preserve the old package when the source is unavailable */
  }
- const unsigned manifest=BR_DEST+BR_MANIFEST;
+ save_missing(w);
+ if(!w->copies||!ready(w))return false;
  if(changed){
-  /* Even if the manifest already matched, invalidation will remove it. */
-  if(source[BR_MANIFEST]==manifest){
-   if(!copy_file(w,BR_MANIFEST,manifest,BR_REPAIR+BR_MANIFEST))return false;
-   source[BR_MANIFEST]=BR_REPAIR+BR_MANIFEST;
-  }
   state(w,BR_REFRESHING);
   if(!io->erase(manifest)||io->size(manifest)!=BR_ABSENT)return false;
   for(unsigned i=0;i<BR_MANIFEST;i++){
@@ -156,13 +191,17 @@ static bool publish(BRWorker *w){
    }
    if(!io->erase(BR_DEST+i)||!copy_file(w,i,source[i],BR_DEST+i))return false;
   }
-  if(!copy_file(w,BR_MANIFEST,source[BR_MANIFEST],BR_TEMP))return false;
+  unsigned n=w->package.member[BR_MANIFEST].bytes;
+  if(io->put(BR_TEMP,0,w->manifest,n)!=(int)n||!io->sync(BR_TEMP)||
+     !matches(io,&w->package,BR_MANIFEST,BR_TEMP))return false;
   for(unsigned i=0;i<BR_MANIFEST;i++)if(!matches(io,&w->package,i,BR_DEST+i))return false;
-  if(!io->replace(BR_TEMP,manifest)||!matches(io,&w->package,BR_MANIFEST,manifest))return false;
+  if(!ready(w)||!io->replace(BR_TEMP,manifest)||!matches(io,&w->package,BR_MANIFEST,manifest))return false;
  }
  Record r;
- return (load(w,BR_PUBLISHED,&r)&&!memcmp(&r.package,&w->package,sizeof w->package))||
-        save(w,BR_PUBLISHED,BR_PUBLISH_TMP);
+ if((!load(w,BR_PUBLISHED,&r)||memcmp(&r.package,&w->package,sizeof w->package))&&
+    !save(w,BR_PUBLISHED,BR_PUBLISH_TMP))return false;
+ save_missing(w);
+ return w->copies==3;
 }
 bool br_refresh(BRWorker *w,bool confirmed,const BRPackage *trusted){
  if(!confirmed||br_state(w)!=BR_CHECKING)return false;
@@ -193,7 +232,7 @@ bool br_begin(BRWorker *w,const BRSession *s,const uint8_t build[32]){
  w->session=*s;
  if(!recover(w,NULL)){w->reserved=false;return false;}
  w->needed=0;
- for(unsigned i=0;i<BR_COUNT;i++){
+ for(unsigned i=0;i<BR_MANIFEST;i++){
   if(!matches(w->io,&w->package,i,i)&&!matches(w->io,&w->package,i,BR_DEST+i)&&
      !matches(w->io,&w->package,i,BR_REPAIR+i))w->needed|=1u<<i;
  }
@@ -201,7 +240,7 @@ bool br_begin(BRWorker *w,const BRSession *s,const uint8_t build[32]){
  return true;
 }
 bool br_data(BRWorker *w,const BRSession *s,unsigned i,uint32_t at,const void *data,unsigned n){
- if(!owns(w,s)||!ready(w)||i>=BR_COUNT||!(w->needed&(1u<<i))||
+ if(!owns(w,s)||!ready(w)||i>=BR_MANIFEST||!(w->needed&(1u<<i))||
     (w->incoming!=BR_COUNT&&i!=w->incoming)||at!=w->offset||
     !data||!n||n>BR_CHUNK||n>w->package.member[i].bytes-at)return false;
  const BRIO *io=w->io;

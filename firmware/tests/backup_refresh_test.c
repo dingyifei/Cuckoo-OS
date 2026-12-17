@@ -14,7 +14,7 @@ static BRPackage package;
 static BRWorker worker;
 static jmp_buf power;
 static unsigned cut,steps,failures;
-enum Fault { OK, SHORT_WRITE, BAD_READBACK, NO_SPACE, RENAME, LOST_SYNC, COUNTER_SYNC, RESET_DURING_CHECK };
+enum Fault { OK, SHORT_WRITE, BAD_READBACK, NO_SPACE, RENAME, LOST_SYNC, COUNTER_SYNC, RESET_DURING_CHECK, RECORD_FULL };
 static enum Fault fault;
 
 static void boundary(void){
@@ -32,6 +32,7 @@ static int get(unsigned i,uint32_t off,void *out,unsigned n){
 }
 static int put(unsigned i,uint32_t off,const void *in,unsigned n){
  File *f=&disk.f[i];assert(i>=BR_DEST&&off<=sizeof f->data&&n<=sizeof f->data-off);
+ if(i==BR_RECORD_TMP+1&&fault==RECORD_FULL&&disk.f[BR_DEST+BR_MANIFEST].n==1){failures++;return -1;}
  if(i==BR_DEST+1&&fault==NO_SPACE){failures++;return -1;}
  if(i==BR_DEST+1&&fault==SHORT_WRITE){failures++;n--;}
  if(off)assert(off==f->n);
@@ -59,7 +60,8 @@ static bool idle_now=true,advertising_now=true,fresh_confirm;
 static bool idle(void){return idle_now;}
 static bool advertising(void){return advertising_now;}
 static bool take_confirm(void){bool was=fresh_confirm;fresh_confirm=false;return was;}
-static const BRIO io={size_of,get,put,sync_file,erase,rename_file,digest,manifest_matches,idle,advertising,take_confirm};
+static bool sha256(const void *p,unsigned n,uint8_t h[32]){return CC_SHA256(p,n,h)!=NULL;}
+static const BRIO io={size_of,get,put,sync_file,erase,rename_file,digest,manifest_matches,idle,advertising,take_confirm,sha256};
 static void invariant(void){
  File *m=&disk.f[BR_DEST+BR_MANIFEST];
  if(!m->n)return;
@@ -111,11 +113,59 @@ static void faults(void){
  assert(disk.f[BR_DEST+BR_MANIFEST].n==1);
  puts("PASS short write, mismatch, no space, rename, sync, unconfirmed and corrupt source");
 }
+static void stored_manifests(void){
+ reset();assert(br_refresh(&worker,true,&package));
+ File *original=&initial.f[BR_MANIFEST];
+ for(unsigned i=0;i<2;i++){
+  File *copy=&disk.f[BR_RECORD+i];
+  assert(copy->n>=original->n);
+  assert(!memcmp(copy->data+copy->n-original->n,original->data,original->n));
+ }
+ /* Neither the stage nor the destination supplies the manifest. A torn
+  * second copy must not overwrite the first one's bytes in worker memory. */
+ disk.f[BR_MANIFEST].n=disk.f[BR_DEST+BR_MANIFEST].n=0;
+ File *second=&disk.f[BR_RECORD+1];
+ second->data[second->n-1]^=1;
+ boot();assert(br_refresh(&worker,true,NULL));expect_current();
+ assert(!memcmp(second->data+second->n-original->n,original->data,original->n));
+ /* Space for copy two may be freed only when the previous package is retired. */
+ reset();fault=RECORD_FULL;assert(br_refresh(&worker,true,&package));expect_current();
+ assert(failures&&disk.f[BR_RECORD].n&&disk.f[BR_RECORD+1].n);
+ /* A valid publication receipt plus the complete matching destination
+  * can restore both records on rollback, without any staged member. */
+ reset();assert(br_refresh(&worker,true,&package));
+ disk.f[BR_RECORD].n=disk.f[BR_RECORD+1].n=0;
+ for(unsigned i=0;i<BR_COUNT;i++)disk.f[i].n=0;
+ File prior[BR_COUNT];memcpy(prior,disk.f+BR_DEST,sizeof prior);
+ boot();assert(br_refresh(&worker,true,NULL));expect_current();
+ assert(!memcmp(prior,disk.f+BR_DEST,sizeof prior));
+ assert(disk.f[BR_RECORD].n&&disk.f[BR_RECORD+1].n);
+ puts("PASS manifest bytes in both records, one torn, delayed second copy, receipt-only rollback");
+}
+static void conflicting_records(void){
+ reset();assert(br_refresh(&worker,true,&package));
+ File original=disk.f[BR_RECORD];
+ /* Same build identity, two individually valid copies with different members. */
+ reset();BRPackage other=package;
+ disk.f[BR_AUDIO].data[10]^=1;
+ assert(digest(BR_AUDIO,other.member[BR_AUDIO].sha));
+ assert(br_refresh(&worker,true,&other));
+ disk.f[BR_RECORD]=original;boot();
+ assert(!br_refresh(&worker,true,NULL)&&!br_admit(&worker));
+ /* A different build's valid record is stale, not a conflict. */
+ reset();other=package;other.build[0]^=1;
+ br_init(&worker,&io,other.build);assert(br_refresh(&worker,true,&other));
+ File stale=disk.f[BR_RECORD];
+ reset();assert(br_refresh(&worker,true,&package));
+ disk.f[BR_RECORD]=stale;boot();assert(br_refresh(&worker,true,NULL));expect_current();
+ assert(!memcmp(disk.f[BR_RECORD].data,original.data,original.n));
+ puts("PASS disagreeing current records refused, stale record replaced");
+}
 static void records(void){
  for(unsigned mask=1;mask<=3;mask++){
   reset();assert(br_refresh(&worker,true,&package));
   for(unsigned i=0;i<2;i++)if(mask&(1u<<i))disk.f[BR_RECORD+i].data[13]^=1;
-  disk.f[0].n=0;boot();assert(br_refresh(&worker,true,NULL)==(mask!=3));
+  disk.f[BR_PUBLISHED].n=disk.f[0].n=0;boot();assert(br_refresh(&worker,true,NULL)==(mask!=3));
   if(mask==3){assert(!br_admit(&worker));assert(br_state(&worker)==BR_REQUIRED);}
   else expect_current();
  }
@@ -142,6 +192,7 @@ static void binding(void){
 static void repair(void){
  reset();assert(br_refresh(&worker,true,&package));
  disk.f[BR_AP].n=0;disk.f[BR_DEST+BR_AP].data[8]^=1;
+ disk.f[BR_MANIFEST].n=disk.f[BR_DEST+BR_MANIFEST].n=0;
  boot();assert(!br_refresh(&worker,true,NULL));
  Disk before=disk;
  BRSession auth={.peer=1,.connection=2,.request=3},foreign=auth;
@@ -153,6 +204,8 @@ static void repair(void){
  File *src=&initial.f[BR_AP];
  assert(!br_data(&worker,&foreign,BR_AP,0,src->data,8));
  assert(!br_data(&worker,&auth,BR_AP,1,src->data,8));
+ assert(worker.needed==(1u<<BR_AP));
+ assert(!br_data(&worker,&auth,BR_MANIFEST,0,src->data,8));
  assert(!br_data(&worker,&auth,BR_COUNT,0,src->data,8));
  assert(!br_data(&worker,&auth,BR_AP,0,src->data,BR_CHUNK+1));
  assert(br_data(&worker,&auth,BR_AP,0,src->data,8));
@@ -241,4 +294,4 @@ static void retry_budget(void){
  boot();assert(br_refresh(&worker,true,NULL));expect_current();
  puts("PASS three attempts across boots, explicit retry and reset on success");
 }
-int main(void){setup();same_build_pending();provision();retry_budget();binding();cuts();faults();records();repair();return 0;}
+int main(void){setup();conflicting_records();stored_manifests();same_build_pending();provision();retry_budget();binding();cuts();faults();records();repair();return 0;}
