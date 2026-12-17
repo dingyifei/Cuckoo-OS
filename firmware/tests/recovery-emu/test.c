@@ -31,10 +31,18 @@ static int mount_info(void *ctx,unsigned volume,unsigned *type){
        files[BR_PUBLISHED].n<0)at_unlink();
     *type=x.fs_type[volume];return 0;
 }
+/* The volume that goes away before file call number lose_at (counted from 1) answers nothing from then on, not "absent". */
+static unsigned calls,lose_at,lose_volume;
+static bool lost(const char *p){
+    if(++calls==lose_at)x.fs_type[lose_volume]=0;
+    return x.fs_type[!strncmp(p,"/mnt/nand_ota/",14)?RS_OTA:RS_DATA]!=RS_LITTLEFS;
+}
 static int size_of(void *ctx,const char *p){
+    if(lost(p))return -5;
     (void)ctx;int n=files[id(p)].n;return n<0?-2:n;
 }
 static int read_at(void *ctx,const char *p,unsigned off,void *dst,unsigned n){
+    if(lost(p))return -2;   /* stock's open on a missing volume: ENOENT, which is an error to the store */
     (void)ctx;x.last_read=(unsigned)id(p);File *f=files+x.last_read;
     if(f->n<0||off+n>(unsigned)f->n)return -5;
     if(x.fail_tmp_read&&x.last_read==BR_ATTEMPTS_TMP)return -5;
@@ -45,6 +53,7 @@ static int read_at(void *ctx,const char *p,unsigned off,void *dst,unsigned n){
     return (int)n;
 }
 static int create(void *ctx,const char *p,unsigned flags,unsigned mode){
+    if(lost(p))return -2;
     (void)ctx;int i=id(p);assert(mode==0644);assert(flags==14);
     x.opens++;x.flags=flags;
     if(files[i].n>=0)return -17;
@@ -70,8 +79,9 @@ static int sync_fd(void *ctx,int fd){
 static int close_fd(void *ctx,int fd){
     (void)ctx;(void)fd;x.closes++;return -x.fail_close;
 }
-static int sync_existing(void *ctx,const char *p){return sync_fd(ctx,id(p));}
+static int sync_existing(void *ctx,const char *p){if(lost(p))return -2;return sync_fd(ctx,id(p));}
 static int remove_file(void *ctx,const char *p){
+    if(lost(p))return -2;
     (void)ctx;int i=id(p);if(x.fail_unlink)return -x.fail_unlink;
     if(i<BR_MANIFEST&&files[RS_STAGE+i].n>0){
         /* Fresh replacement is private, not retirement after publication. */
@@ -85,6 +95,7 @@ static int remove_file(void *ctx,const char *p){
     files[i].n=-1;x.changes++;return 0;
 }
 static int move(void *ctx,const char *from,const char *to){
+    if(lost(from))return -2;
     (void)ctx;int a=id(from),b=id(to);
     assert(files[a].n>0&&files[b].n<0); /* VFS must never pre-unlink */
     if(x.fail_stage&&a==RS_STAGE+2)return -x.fail_stage;
@@ -99,7 +110,7 @@ static int prepare(void *ctx){(void)ctx;return 0;}
 static const RSVfs api={mount_info,size_of,read_at,create,write_fd,sync_fd,close_fd,
                         sync_existing,remove_file,move,prepare};
 static void reset(void){
-    memset(&x,0,sizeof x);at_write=NULL;
+    memset(&x,0,sizeof x);at_write=NULL;calls=lose_at=0;
     for(int i=0;i<RS_FILES;i++)files[i].n=-1;
     x.fs_type[0]=x.fs_type[1]=RS_LITTLEFS;
     rs_init(&disk,&api,NULL);
@@ -610,6 +621,22 @@ static void way_out_tests(void){
     }
     puts("PASS way out: older proof, incomplete, stalled until close, three reset cuts, boot four, one fresh exception");
 }
+/* Either volume goes away before any one file call of a whole run: always an error that stays for the boot, never a
+ * verified end, and never a manifest removed or written for a reason the missing volume gave. */
+static void lost_volume_tests(void){
+    ready_fixture();confirm_boot();unsigned app=calls;run_task();unsigned all=calls;
+    assert(rw_result(&task)==RW_VERIFIED&&app>10&&all>app+50);
+    for(unsigned v=RS_DATA;v<=RS_OTA;v++)for(unsigned k=1;k<=all;k++){
+        ready_fixture();lose_at=k;lose_volume=v;confirm_boot();
+        if(sim.spawns)run_task();
+        bool data_only=v==RS_OTA&&k<=app;   /* the app task doesn't touch the other volume: the worker finds it gone */
+        assert(disk.first_error&&rw_result(&task)!=RW_VERIFIED&&disk.fd<0);
+        if(k<=app&&!data_only)assert(!sim.spawns);
+        if(v==RS_OTA&&k<=app)assert(files[BR_DEST+BR_MANIFEST].n==2);
+        assert(files[BR_DEST+BR_MANIFEST].n!=64||files[BR_DEST+BR_VAD].n==3150);
+    }
+    printf("PASS lost volume: either one before any of the %s file calls of a run is an error, never an absent file or a verified end\n",all>100?"more than 100":"few");
+}
 static void worker_tests(void){
     ready_fixture();assert(!rw_launch(&task)&&!sim.spawns);
     ready_fixture();sim.spawn_error=1;confirm_boot();
@@ -922,4 +949,4 @@ static void table_tests(void){
     assert(!failures);
     puts("PASS task table: unreachable owners, growth, slow return, teardown, spawn failure, restart, wrap, copy-first retry");
 }
-int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}
+int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();lost_volume_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}

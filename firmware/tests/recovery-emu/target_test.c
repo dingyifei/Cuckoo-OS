@@ -45,8 +45,13 @@ int re_write(int fd,const void *b,unsigned n){
     return (int)write(fd,b,n);
 }
 long long re_seek(int fd,long long off,int whence){return lseek(fd,off,whence);}
+static int gone_ota;   /* 1: a bare mount directory, 2: no directory at all; every path below it is ENOENT */
 int re_lstat(const char *path,void *out){
     char p[1024];struct stat st;
+    if(gone_ota&&!strncmp(path,"/mnt/nand_ota",13)){
+        if(path[13]||gone_ota==2){errno=ENOENT;return -1;}
+        memset(out,0,40*4);((uint32_t *)out)[2]=0x4124;return 0;
+    }
     if(lstat(host(path,p),&st))return -1;
     uint32_t *w=out;memset(w,0x5a,40*4);   /* stock's own words beyond the ones read are not ours to trust */
     w[2]=(uint32_t)st.st_mode;w[8]=(uint32_t)st.st_size;w[9]=(uint32_t)((uint64_t)st.st_size>>32);
@@ -56,8 +61,9 @@ int re_unlink(const char *path){char p[1024];return unlink(host(path,p));}
 int stock_rename(const char *a,const char *b){char p[1024],q[1024];return rename(host(a,p),host(b,q));}
 int tap_fs_fsync(int fd){if(inject_fsync_fail){inject_fsync_fail=0;errno=EIO;return -1;}return fsync(fd);}
 int tap_fs_mkdir(const char *path,unsigned mode){char p[1024];return mkdir(host(path,p),(mode_t)mode);}
+static unsigned statfs_calls;
 int tap_fs_statfs(const char *path,void *out){
-    uint32_t *w=out;
+    uint32_t *w=out;statfs_calls++;
     if(!strcmp(path,"/mnt/nand_data")||(!strcmp(path,"/mnt/nand_ota")&&!unmounted_ota)){w[0]=RS_LITTLEFS;return 0;}
     if(!strcmp(path,"/mnt/nand_ota")){w[0]=0x9fa0;return 0;}   /* a bare mount directory */
     errno=ENOENT;return -1;
@@ -168,6 +174,17 @@ static void test_vfs(BRTarget *t){
     assert(!v->mount(t,RS_DATA,&type)&&type==RS_LITTLEFS);
     unmounted_ota=1;assert(!v->mount(t,RS_OTA,&type)&&type==0x9fa0);unmounted_ota=0;   /* store refuses the type */
     assert(v->mount(t,7,&type)==-5);
+    /* "No such file" is absent only on a mounted volume, at no cost of a statfs there; on a missing one it is an error. */
+    put_file("/mnt/nand_ota/there","x");
+    unsigned walks=statfs_calls;
+    assert(v->size(t,"/mnt/nand_ota/none")==BR_ABSENT&&statfs_calls==walks);
+    for(gone_ota=1;gone_ota<=2;gone_ota++){
+        unmounted_ota=1;assert(v->size(t,"/mnt/nand_ota/none")==-5&&v->size(t,"/mnt/nand_ota/there")==-5);
+        assert(v->size(t,"/mnt/nand_data/none")==BR_ABSENT);
+    }
+    gone_ota=1;unmounted_ota=0;                              /* a root of unknown shape: statfs decides */
+    assert(v->size(t,"/mnt/nand_ota/none")==BR_ABSENT);
+    gone_ota=0;assert(v->size(t,"/elsewhere/none")==-5&&!v->unlink(t,"/mnt/nand_ota/there"));
     const char *f="/mnt/nand_data/x.bin";
     assert(v->size(t,f)==BR_ABSENT&&v->read_at(t,f,0,(uint8_t[4]){0},4)==BR_ABSENT);
     assert(v->size(t,"/mnt/nand_data")==-5);                 /* a directory is an error, never absent */
@@ -194,7 +211,7 @@ static void test_vfs(BRTarget *t){
     put_file(RS_RETAINED_DIR,"not a directory");
     assert(v->prepare_retained_dir(t)==-5);
     assert(!unlink(host(RS_RETAINED_DIR,p)));
-    printf("PASS vfs: mount type, absent vs error, exclusive create, EINTR and short writes, read at offset, checked close and fsync, rename, unlink, private directory\n");
+    printf("PASS vfs: mount type, absent vs error, a missing volume never absent, exclusive create, EINTR and short writes, read at offset, checked close and fsync, rename, unlink, private directory\n");
 }
 
 static void test_store(BRTarget *t){

@@ -15,7 +15,7 @@ extern int tap_fs_fsync(int),tap_fs_mkdir(const char *,unsigned),tap_fs_statfs(c
 extern int stock_nor_read(uint32_t address,void *out,size_t bytes);
 extern void *stream_memalign(size_t,size_t);
 
-enum { O_READ=1, O_WRITE=2, O_BOTH=3, E_IO=5, E_INTR=4, E_EXIST=17, S_TYPE=0xf000, S_FILE=0x8000, S_DIR=0x4000,
+enum { O_READ=1, O_WRITE=2, O_BOTH=3, E_IO=5, E_INTR=4, E_EXIST=17, S_TYPE=0xf000, S_FILE=0x8000, S_DIR=0x4000, S_WRITE=0222,
        STAT_WORDS=40 /* more than stock's struct stat; littlefs clears 104 bytes of it */ };
 static const char *const volumes[]={[RS_DATA]="/mnt/nand_data",[RS_OTA]="/mnt/nand_ota"};
 
@@ -29,10 +29,30 @@ static int t_mount(void *ctx,unsigned volume,unsigned *type){
     *type=w[0];
     return 0;
 }
-/* Regular files only, up to INT32_MAX bytes. A link, directory or device is an error, never absent. */
+/* Is the volume that holds this path mounted? For the answer "no such file" only, where statfs (a walk over the whole
+ * volume) would be too slow to ask each time. Stock's lstat of a mounted littlefs root gives a directory of mode 0777 (no
+ * mode attribute on the root); of a bare mount directory it gives 0444, and none at all when the directory is gone (the
+ * stat_* witnesses of firmware-research/recovery-10722). So a directory with a write bit is a mounted volume; anything
+ * else is left to statfs. */
+static bool on_mounted(const char *path){
+    for(unsigned v=RS_DATA;v<=RS_OTA;v++){
+        unsigned n=0;
+        while(volumes[v][n]&&path[n]==volumes[v][n])n++;
+        if(volumes[v][n]||path[n]!='/')continue;
+        uint32_t st[STAT_WORDS]={0};unsigned type=0;
+        if(!re_lstat(volumes[v],st)&&(st[2]&S_TYPE)==S_DIR&&st[2]&S_WRITE)return true;
+        return !t_mount(NULL,v,&type)&&type==RS_LITTLEFS;
+    }
+    return false;
+}
+/* Regular files only, up to INT32_MAX bytes. A link, directory or device is an error, never absent; so is any file of a
+ * volume that is not mounted, for which stock's path search says "no such file" too. */
 static int t_size(void *ctx,const char *path){
     (void)ctx;uint32_t st[STAT_WORDS]={0};
-    if(re_lstat(path,st))return fail();
+    if(re_lstat(path,st)){
+        int rc=fail();
+        return rc==BR_ABSENT&&!on_mounted(path)?-E_IO:rc;
+    }
     if((st[2]&S_TYPE)!=S_FILE||st[9]||st[8]>0x7fffffffu)return -E_IO;
     return (int)st[8];
 }

@@ -155,6 +155,7 @@ void *rw_worker_entry(void *ctx){
     if(w->ops->started)w->ops->started(w->ctx);
     w->store->checkpoint=checkpoint;w->store->checkpoint_ctx=w;
     bool ok=checkpoint(w,0);
+    if(ok)ok=rs_mounted(w->store);
     if(ok)w->previous_intact=intact_previous(w);
     if(ok)ok=permitted(w)&&br_refresh(&w->core,true,NULL);
     if(!rs_finish_io(w->store))ok=false;

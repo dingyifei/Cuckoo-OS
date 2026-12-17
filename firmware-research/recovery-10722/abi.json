@@ -1009,6 +1009,46 @@
       "address": "0x104f1bd0",
       "length": 48,
       "sha256": "dc0f030c80d96073d0e70ef80cb69a4ab7eb24ee846a088f7cef8cf5906ec544"
+    },
+    "stat_bare_inode": {
+      "address": "0x10910144",
+      "length": 60,
+      "sha256": "778646656b31d83ce5a6dc57446bb1596efc7bcc01a62a47a9d1ad34b1b9c280"
+    },
+    "stat_bare_mode": {
+      "address": "0x109101c6",
+      "length": 6,
+      "sha256": "852315df8a8474fd5a2d466579a2bf53102cbb17a16f21eb7054fff61436801d"
+    },
+    "stat_lfs_no_attribute": {
+      "address": "0x1091b012",
+      "length": 24,
+      "sha256": "6b1484fb286ce14733fe5b06942d6506807d8ab93b0f0a0baab5e95af145c5f2"
+    },
+    "stat_lfs_directory": {
+      "address": "0x1091b0ce",
+      "length": 14,
+      "sha256": "3b7f3e9d48622303e3735a69e993fb7b167ea5562c167793dd516c037d0343a8"
+    },
+    "getattr_none": {
+      "address": "0x1091d27c",
+      "length": 12,
+      "sha256": "6b65f5727439a8ca72f8c2c862aa989e6196a20511682cc3711aa2a88ab8ba7c"
+    },
+    "statfs_lfs_fields": {
+      "address": "0x1091b39c",
+      "length": 98,
+      "sha256": "52d72d0115970bc90e3688e8559f84a61187f891bd5c6ab91227ade7ceeed160"
+    },
+    "statfs_lfs_used": {
+      "address": "0x10920414",
+      "length": 10,
+      "sha256": "59bf5a5f94ec011ae44ccf2f45e2e3e84578e22ef0af6f342a79d50f197bc769"
+    },
+    "statfs_lfs_count": {
+      "address": "0x1091d880",
+      "length": 34,
+      "sha256": "eb4d433b011785e671aa52ebf499a8bbee5516cc549e6ddafba8a602826d346a"
     }
   }
 }

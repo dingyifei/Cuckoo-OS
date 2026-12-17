@@ -10,7 +10,9 @@ enum { RS_DATA, RS_OTA, RS_STAGE=BR_FILES, RS_FILES=RS_STAGE+BR_MANIFEST,
        RS_LITTLEFS=0x0a732923, RS_IO=5, RS_FULL=28 };
 typedef struct {
     int (*mount)(void *,unsigned,unsigned *type);
-    int (*size)(void *,const char *); /* regular files only; no links/directories */
+    /* Regular files only; no links/directories. BR_ABSENT only while the file's volume is mounted: a missing volume is
+     * another error, so no caller can take it for a missing file. */
+    int (*size)(void *,const char *);
     int (*read_at)(void *,const char *,unsigned,void *,unsigned); /* checked close */
     int (*create)(void *,const char *,unsigned,unsigned);
     int (*write)(void *,int,const void *,unsigned);

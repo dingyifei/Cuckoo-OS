@@ -36,25 +36,27 @@ static bool stop(RSStore *s,int error){
 static bool check(RSStore *s,unsigned bytes){
     return !s->first_error&&(!s->checkpoint||s->checkpoint(s->checkpoint_ctx,bytes));
 }
-static bool mounted(RSStore *s,unsigned i){
+/* Stock's statfs walks the whole volume to count its blocks, so it is asked once before each group of operations: the
+ * reservation, the worker's start, the manifest's removal, its publication, the retirement and the worker's end. In between
+ * a volume that went away shows as an error, never as a missing file: size's contract (RSVfs). */
+static bool mounted(RSStore *s,unsigned vol){
     unsigned type=0;
-    if(!rs_path(i)||!check(s,0))return false;
-    int rc=s->ops->mount(s->ctx,volume(i),&type);
+    if(!check(s,0))return false;
+    int rc=s->ops->mount(s->ctx,vol,&type);
     if(rc||type!=RS_LITTLEFS)return stop(s,rc);
     return check(s,0); /* cancellation can occur during a VFS call */
 }
-bool rs_mounted(RSStore *s){
-    return mounted(s,BR_ATTEMPTS)&&mounted(s,BR_PUBLISHED);
-}
+bool rs_mounted(RSStore *s){return mounted(s,RS_DATA)&&mounted(s,RS_OTA);}
+static bool usable(RSStore *s,unsigned i){return rs_path(i)&&check(s,0);}
 int rs_size(RSStore *s,unsigned i){
-    if(!mounted(s,i))return -1;
+    if(!usable(s,i))return -1;
     int n=s->ops->size(s->ctx,paths[i]);
     if(n<0&&n!=BR_ABSENT){stop(s,n);return -1;}
     if(s->watching&&i==s->watch&&n!=(int)s->written){stop(s,-RS_IO);return -1;}
     return n;
 }
 int rs_get(RSStore *s,unsigned i,unsigned off,void *dst,unsigned n){
-    if(!dst||!n||n>BR_MANIFEST_MAX||!mounted(s,i))return -1;
+    if(!dst||!n||n>BR_MANIFEST_MAX||!usable(s,i))return -1;
     unsigned at=0;
     while(at<n){
         unsigned len=n-at>BR_CHUNK?BR_CHUNK:n-at;
@@ -91,7 +93,7 @@ bool rs_finish_io(RSStore *s){
     return !unfinished||stop(s,-RS_IO);
 }
 static bool unlink_checked(RSStore *s,unsigned i,bool allow_absent){
-    if(s->fd>=0||!mounted(s,i))return false;
+    if(s->fd>=0||!usable(s,i))return false;
     int rc=s->ops->unlink(s->ctx,paths[i]);
     if(rc&&!(allow_absent&&rc==BR_ABSENT))return stop(s,rc);
     if(rs_size(s,i)!=BR_ABSENT)return stop(s,-RS_IO);
@@ -99,7 +101,9 @@ static bool unlink_checked(RSStore *s,unsigned i,bool allow_absent){
 }
 bool rs_erase(RSStore *s,unsigned i){
     if(i<BR_DEST||i>BR_DEST+BR_MANIFEST)return false;
-    if(i!=BR_DEST+BR_MANIFEST&&rs_size(s,BR_DEST+BR_MANIFEST)!=BR_ABSENT)return false;
+    if(i==BR_DEST+BR_MANIFEST){
+        if(s->fd>=0||!rs_mounted(s))return false; /* the sources are on the other volume */
+    }else if(rs_size(s,BR_DEST+BR_MANIFEST)!=BR_ABSENT)return false;
     return unlink_checked(s,i,true);
 }
 static bool temporary(unsigned i){
@@ -107,7 +111,7 @@ static bool temporary(unsigned i){
            i==BR_TEMP||i==BR_PUBLISH_TMP;
 }
 int rs_put(RSStore *s,unsigned i,unsigned off,const void *src,unsigned n){
-    if(!src||!n||n>BR_MANIFEST_MAX||!mounted(s,i))return -1;
+    if(!src||!n||n>BR_MANIFEST_MAX||!usable(s,i))return -1;
     if(!off){
         if(s->fd>=0||s->watching)return -1;
         if(temporary(i)){
@@ -142,7 +146,7 @@ int rs_put(RSStore *s,unsigned i,unsigned off,const void *src,unsigned n){
     return (int)n;
 }
 bool rs_sync(RSStore *s,unsigned i){
-    if(!mounted(s,i)){close_fd(s);return false;}
+    if(!usable(s,i)){close_fd(s);return false;}
     if(s->fd<0){
         if(i<BR_DEST||i>=BR_DEST+BR_MANIFEST)return false;
         int rc=s->ops->sync_existing(s->ctx,paths[i]);
@@ -175,7 +179,7 @@ bool rs_replace(RSStore *s,unsigned from,unsigned to){
          (from==BR_PUBLISH_TMP&&to==BR_PUBLISHED)||
          (from==BR_ATTEMPTS_TMP&&to==BR_ATTEMPTS)))return false;
     if(s->fd>=0)return false;
-    if(from!=BR_TEMP&&(!s->watching||s->watch!=from))return false;
+    if(from==BR_TEMP?!mounted(s,RS_OTA):!s->watching||s->watch!=from)return false;
     int n=rs_size(s,from);
     if(n<=0)return false;
     if(from==BR_ATTEMPTS_TMP){
@@ -209,6 +213,7 @@ static bool recover_counter(RSStore *s,bool fresh,uint8_t a[2]){
 bool rs_reserve(RSStore *s,bool fresh){
     if(s->attempted||s->transfer)return false;
     s->attempted=true;
+    if(!mounted(s,RS_DATA))return false;
     int n=rs_size(s,BR_ATTEMPTS);
     uint8_t a[2]={0,255},verify[2];
     if(n==BR_ABSENT){
@@ -236,8 +241,8 @@ bool rs_reserve(RSStore *s,bool fresh){
     return s->reserved;
 }
 bool rs_retain(RSStore *s){
-    if(!s->reserved||!s->fresh||!mounted(s,BR_AUDIO))return false;
-    s->fresh=false;
+    if(!s->reserved||!s->fresh)return false;
+    s->fresh=false; /* the same group as the reservation, in the same call of the app task: its mount check holds */
     /* Metadata only, no hash or copy on the dispatcher. Every input must
      * exist before the first old private name is removed. */
     int sizes[BR_MANIFEST];
@@ -258,11 +263,11 @@ bool rs_retain(RSStore *s){
 /* Only after verified publication, both records and the receipt. Leave
  * the empty private directory for reuse; never enumerate arbitrary files. */
 bool rs_retire(RSStore *s){
+    if(!rs_mounted(s))return false; /* the published set must still be there before its sources go */
     for(unsigned i=0;i<BR_MANIFEST;i++){
-        if(!rs_mounted(s))return false;
         int n=rs_size(s,i);
         if(n==BR_ABSENT)continue;
         if(n<0||!unlink_checked(s,i,false))return false;
     }
-    return rs_mounted(s);
+    return true;
 }
