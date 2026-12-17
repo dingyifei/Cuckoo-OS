@@ -115,7 +115,10 @@ static const char *PathText(NSString *path){
 }
 - (BOOL)run:(unsigned)cmd path:(NSString *)path arg:(uint32_t)arg{
  NSString *no=[self refusalForCommand:cmd path:path];
- if(no){if(!self.running){_problem=no;_finished=NO;[self tell];}return NO;}
+ if(no){   /* the status then names the command that was refused, with no output of an earlier one */
+  if(!self.running){_command=tsh_cap(cmd)?cmd:0;_path=nil;_out=nil;_problem=no;_result=0;_finished=_truncated=NO;[self tell];}
+  return NO;
+ }
  if(_closeAfter){_closeAfter=NO;_session=0;}   /* the answer to the request left open would come too late to close with */
  _peerNow=self.peer();_command=cmd;_out=[NSMutableData new];_finished=_truncated=_retried=NO;_problem=nil;_result=0;_offset=0;_path=nil;_pieces=0;
  if(tsh_takes_path(cmd)){(void)tsh_path_rule(PathText(path),cmd,_normal);_path=@(_normal);_pieces=tsh_path_count(_normal);}

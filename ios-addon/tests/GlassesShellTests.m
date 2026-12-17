@@ -109,9 +109,12 @@ static void Refusals(void){
   @"/mnt/nand_data/turbo_lock_v1_0.cfg":@"shell.problem.path",@"/etc/../mnt":@"shell.problem.path",@"/tmp/./x":@"shell.problem.path",@"/tmp/é":@"shell.problem.path",
   [NSString stringWithFormat:@"/tmp/a%Cb",(unichar)0]:@"shell.problem.path",@"/sys":@"shell.problem.path",eighty:@"shell.problem.long"};
  for(NSString *p in paths){CHECK([[Shell refusalForCommand:TSH_CMD_LS path:p] isEqual:paths[p]]);CHECK(![Shell run:TSH_CMD_STAT path:p arg:0]&&Out.count==0);}
+ CHECK(Shell.command==TSH_CMD_STAT&&!Shell.path&&!Shell.output&&!Shell.finished);   // the refused tap is what the status names
  CHECK([[Shell refusalForCommand:TSH_CMD_CAT path:@"/mnt/nand_data/x"] isEqual:@"shell.problem.path"]&&![Shell refusalForCommand:TSH_CMD_LS path:@"/mnt/nand_data/x"]);   // cat has the narrower roots
  CHECK(![Shell refusalForCommand:TSH_CMD_VERSION path:@"/dev/x"]);   // a command without a path takes none
  CHECK(!Shell.running&&!Shell.session&&Out.count==0);
+ // A refused tap: the status names that command, and no output stands under it.
+ Peer=nil;CHECK(Run(TSH_CMD_VERSION,nil,0)==NO&&[Shell.problem isEqual:@"shell.problem.away"]&&Shell.command==TSH_CMD_VERSION&&!Shell.output);Peer=@"glasses-1";
 }
 static void Commands(void){
  // version: OPEN, then one RUN at offset 0.
