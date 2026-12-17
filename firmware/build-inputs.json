@@ -2850,6 +2850,30 @@
     },
     {
       "source": "recovery-v1/observe.c"
+    },
+    {
+      "source": "recovery-v1/backup_refresh.c"
+    },
+    {
+      "source": "recovery-v1/backup_manifest.c"
+    },
+    {
+      "source": "recovery-v1/storage.c"
+    },
+    {
+      "source": "recovery-v1/worker.c"
+    },
+    {
+      "source": "recovery-v1/launcher.c"
+    },
+    {
+      "source": "recovery-v1/target_io.c"
+    },
+    {
+      "source": "recovery-v1/target_launch.c"
+    },
+    {
+      "source": "recovery-v1/task_walk.c"
     }
   ],
   "stockZIP": "2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b",
