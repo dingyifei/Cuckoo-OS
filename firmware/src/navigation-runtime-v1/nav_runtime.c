@@ -36,7 +36,7 @@ static bool decode_scene(TNScene *s,const uint8_t *p,size_t n){
  for(unsigned i=0;i<s->point_count;i++)s->points[i]=(TNPoint){u16(p+4*i),u16(p+4*i+2)};return valid(s);
 }
 bool tn_packet_valid(const uint8_t *p,size_t n){
- if(!p||n<32||n>TN_PACKET_MAX||memcmp(p,"TNV1",4)||p[4]!=1||p[6]||p[7]||u32(p+24)||u32(p+28)||!u32(p+8)||!u32(p+12)||u32(p+16)!=n-32||u32(p+20)!=wire_crc(p,n))return false;
+ if(!p||n<32||n>TN_PACKET_MAX||memcmp(p,"TNV1",4)||p[4]!=1||!tn_flags_ok(p)||u32(p+24)||u32(p+28)||!u32(p+8)||!u32(p+12)||u32(p+16)!=n-32||u32(p+20)!=wire_crc(p,n))return false;
  unsigned op=p[5];if(op>=TNR_SCENE&&op<=TNR_PASSING)return tnr_body_valid(op,p+32,n-32);if(op<TN_START||op>TN_QUERY)return false;
  if(op==TN_START||op==TN_UPDATE){TNScene s;return decode_scene(&s,p+32,n-32);}
  return op==TN_MODE?n==33&&p[32]<=TN_ALWAYS:n==32;
@@ -52,6 +52,9 @@ size_t tn_encode(uint8_t *p,size_t cap,enum TNOp op,uint32_t sid,uint32_t seq,co
  memcpy(q+24,s->road,a);memcpy(q+24+a,s->turn,b);q+=24+a+b;
  for(unsigned i=0;i<s->point_count;i++){p16(q+4*i,s->points[i].x);p16(q+4*i+2,s->points[i].y);}}
  p32(p+20,wire_crc(p,n));return n;
+}
+size_t tn_encode_start(uint8_t *p,size_t cap,uint32_t sid,uint32_t seq,const TNScene *s,bool resume){
+ size_t n=tn_encode(p,cap,TN_START,sid,seq,s);if(n&&resume){p[6]=TN_FLAG_RESUME;p32(p+20,wire_crc(p,n));}return n;
 }
 static TNReply reply(const TNRuntime *r,enum TNResult e){return (TNReply){e,r->sid,r->sequence,r->active,r->awake,r->stale,r->scene.mode};}
 static bool api(const TNUI *u){return u&&u->available&&u->enter&&u->render&&u->power&&u->leave;}
@@ -104,7 +107,7 @@ bool tn_button_wake(TNRuntime *r,const TNUI *u,uint32_t now){
 }
 static TNReply handle(TNRuntime *r,const TNUI *u,const uint8_t *p,size_t n,uint32_t now,bool paired){
  if(!r)return (TNReply){.result=TN_BAD_PACKET};if(!paired)return reply(r,TN_UNAUTHORIZED);
- if(!api(u)||!p||n<32||n>TN_PACKET_MAX||memcmp(p,"TNV1",4)||p[4]!=1||p[6]||p[7]||u32(p+24)||u32(p+28)||u32(p+16)!=n-32||u32(p+20)!=wire_crc(p,n))return reply(r,TN_BAD_PACKET);
+ if(!api(u)||!p||n<32||n>TN_PACKET_MAX||memcmp(p,"TNV1",4)||p[4]!=1||!tn_flags_ok(p)||u32(p+24)||u32(p+28)||u32(p+16)!=n-32||u32(p+20)!=wire_crc(p,n))return reply(r,TN_BAD_PACKET);
  unsigned op=p[5];uint32_t sid=u32(p+8),seq=u32(p+12),digest=u32(p+20);
  if(!sid||!seq||op<TN_START||op>TN_QUERY)return reply(r,TN_BAD_PACKET);
  if(sid==r->sid&&seq==r->sequence&&digest==r->digest)return reply(r,(enum TNResult)r->last_result); /* does NOT renew anything */
@@ -119,13 +122,17 @@ static TNReply handle(TNRuntime *r,const TNUI *u,const uint8_t *p,size_t n,uint3
   if(r->active&&!r->hidden&&sid<=r->sid)return reply(r,TN_BUSY);
   if(r->active&&sid<=r->sid)return reply(r,TN_STALE);   /* a background route is only replaced by a newer one */
   if(sid<=r->last_sid)return reply(r,TN_STALE);
-  if(!u->available(u->ctx))return reply(r,TN_BUSY);
-  if(!u->enter(u->ctx,&next))return reply(r,TN_UI_FAILED);
+  /* nav(12): a resumed trip the wearer keeps closed (keep_closed) starts with its page closed; an open page is still taken over */
+  bool closed=p[6]&&!(r->active&&!r->hidden)&&u->keep_closed&&u->start_closed&&u->keep_closed(u->ctx);
+  if(closed){if(!u->start_closed(u->ctx,&next))return reply(r,TN_UI_FAILED);}
+  else{if(!u->available(u->ctx))return reply(r,TN_BUSY);
+  if(!u->enter(u->ctx,&next))return reply(r,TN_UI_FAILED);}
   if(r->hidden){r->last_sid=r->sid;r->active=r->connected=r->awake=r->held=r->hidden=false;}   /* the old data session is replaced (its power hold was released at detach) */
   else if(r->active)r->last_sid=r->sid;   /* the open page goes on with the new session; so does its power hold */
   memcpy(&r->scene,&next,sizeof next);r->sid=sid;r->active=r->connected=true;r->stale=r->button_valid=false;
   r->last_link=r->last_update=now;
-  if(!wake(r,u)){tn_local_exit(r,u);return reply(r,TN_UI_FAILED);}
+  if(closed)r->hidden=true;   /* no page, no hold: the tile shows the trip and opens it (tn_attach) */
+  else if(!wake(r,u)){tn_local_exit(r,u);return reply(r,TN_UI_FAILED);}
  }else{
   if(!r->active||sid!=r->sid)return reply(r,TN_NO_SESSION);
   if(op==TN_UPDATE){

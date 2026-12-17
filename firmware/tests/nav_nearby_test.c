@@ -17,7 +17,7 @@ static void leave(void *p){((Page *)p)->leave++;}
 static TNScene here(void){TNScene s={.nearby=1,.distance_m=80,.remaining_s=0x1010};strcpy(s.turn,"Cameron Rd");strcpy(s.road,"then Humphreys Ave \xc2\xb7 140 m");return s;}
 static TNScene route(void){TNScene s={.icon=TN_RIGHT,.distance_m=80,.remaining_m=1200,.remaining_s=480};strcpy(s.turn,"Turn right");strcpy(s.road,"Market St");return s;}
 static TNReply send(TNRuntime *r,Page *g,enum TNOp op,uint32_t seq,const TNScene *s,uint32_t now){
- uint8_t b[512];size_t n=tn_encode(b,sizeof b,op,7,seq,s);assert(n);TNUI u={g,yes,enter,render,power,leave};return tn_receive(r,&u,b,n,now,true);
+ uint8_t b[512];size_t n=tn_encode(b,sizeof b,op,7,seq,s);assert(n);TNUI u={g,yes,enter,render,power,leave,NULL,NULL};return tn_receive(r,&u,b,n,now,true);
 }
 static void codec(void){
  uint8_t b[512];TNScene s=here();size_t n=tn_encode(b,sizeof b,TN_START,7,1,&s);assert(n&&b[32+3]==1&&tn_packet_valid(b,n));

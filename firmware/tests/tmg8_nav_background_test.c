@@ -14,7 +14,7 @@ static bool enter(void *p,const TNScene *s){assert(s);Mock *m=p;if(m->fail)retur
 static bool render(void *p,const TNScene *s,bool stale){(void)stale;assert(s);((Mock *)p)->render++;return true;}
 static bool power(void *p,enum TNPower a){Mock *m=p;if(a==TN_POWER_WAKE_HOLD)m->wake++;else if(a==TN_POWER_RELEASE)m->release++;else m->sleep++;return true;}
 static void leave(void *p){((Mock *)p)->leave++;}
-static TNUI api(Mock *m){return (TNUI){m,available,enter,render,power,leave};}
+static TNUI api(Mock *m){return (TNUI){m,available,enter,render,power,leave,NULL,NULL};}
 static TNScene scene(unsigned icon,uint32_t meters,uint32_t remaining,const char *road){
  TNScene s;memset(&s,0,sizeof s);s.icon=(uint8_t)icon;s.distance_m=meters;s.remaining_m=remaining;s.remaining_s=480;s.point_count=2;s.position=(TNPoint){500,500};
  s.points[0]=(TNPoint){500,1000};s.points[1]=(TNPoint){500,500};snprintf(s.road,sizeof s.road,"%s",road);strcpy(s.turn,"Turn");return s;}

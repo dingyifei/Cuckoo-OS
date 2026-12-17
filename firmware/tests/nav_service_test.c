@@ -174,7 +174,7 @@ static unsigned events_42(unsigned result){unsigned n=0;for(unsigned i=0;i<trace
 
 /* Replies: the TNA1 record decoded from the JSON command the service sends on channel 15. */
 typedef struct {unsigned result;bool active,awake;uint32_t sid,seq;} Reply;
-static Reply last;static unsigned replies;
+static Reply last;static unsigned replies;static uint32_t last_caps;   /* nav(12): the reply's word at byte 24 (the QUERY reply's caps) */
 static unsigned nibble(uint8_t ch){assert((ch>='0'&&ch<='9')||(ch>='a'&&ch<='f'));return ch<='9'?ch-'0':ch-'a'+10u;}
 static uint32_t le32(const uint8_t *p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
 int tdp_rnlink_send(unsigned business,const uint8_t *p,unsigned n,void *ctx){
@@ -184,7 +184,7 @@ int tdp_rnlink_send(unsigned business,const uint8_t *p,unsigned n,void *ctx){
  assert(found&&at+64<=n);uint8_t raw[32];
  for(unsigned i=0;i<32;i++)raw[i]=(uint8_t)(16*nibble(p[at+2*i])+nibble(p[at+2*i+1]));
  assert(!memcmp(raw,"TNA1",4)&&tn_crc(raw,28)==le32(raw+28));
- last=(Reply){raw[5],(raw[6]&1)!=0,(raw[6]&2)!=0,le32(raw+8),le32(raw+12)};replies++;return 0;
+ last=(Reply){raw[5],(raw[6]&1)!=0,(raw[6]&2)!=0,le32(raw+8),le32(raw+12)};last_caps=le32(raw+24);replies++;return 0;
 }
 
 /* ---- harness -------------------------------------------------------------------------------------------------- */
@@ -229,6 +229,12 @@ static Reply send_map(uint32_t sid,uint32_t seq,uint32_t generation){
  unsigned before=replies;tn_message_dispatch(&m);assert(replies==before+1&&last.sid==sid&&last.seq==seq);return last;
 }
 static void back_key(void){HostEvent e={vm};m8_hook_vm_event(&e);}
+/* nav(12): a START with TN_FLAG_RESUME (the phone goes on a trip the glasses took), and a header byte set by hand with the CRC made right. */
+static Reply send_resume(uint32_t sid,uint32_t seq){
+ uint8_t b[512];TNScene s=scene(100+seq);size_t n=tn_encode_start(b,sizeof b,sid,seq,&s,true);assert(n&&b[6]==TN_FLAG_RESUME);
+ now_ms+=150;TIONativeMessage m={.id=TN_MESSAGE_ID,.data=b,.bytes=(uint32_t)n};unsigned before=replies;tn_message_dispatch(&m);assert(replies==before+1&&last.sid==sid&&last.seq==seq);return last;
+}
+static void reheader(uint8_t *b,size_t n,unsigned at,uint8_t v){uint8_t c[512];assert(n<=sizeof c);b[at]=v;memcpy(c,b,n);memset(c+20,0,4);uint32_t x=tn_crc(c,n);for(unsigned i=0;i<4;i++)b[20+i]=(uint8_t)(x>>(8*i));}
 /* A visible route: START accepted, the page open and owned, the hold taken. */
 static void start_visible(uint32_t sid){
  Reply r=send(TN_START,sid,1);Control *c=ctl();
@@ -406,6 +412,18 @@ int main(void){
   assert(send_map(102,2,1).result==TN_OK&&view->map_state.valid);
   r=send(TN_UPDATE,101,4);assert(r.result==TN_NO_SESSION);r=send(TN_START,101,5);assert(r.result==TN_BUSY&&c->runtime.sid==102);
   assert(send(TN_UPDATE,102,3).result==TN_OK&&last.active);finish();}
+
+ /* nav(12) (k): the QUERY reply's caps carry TN_CAP_RESUME, 15 then 31 (one byte of the reply's word at 24; other replies keep it 0). The
+  * service's own envelope takes the flag on a START only: an UPDATE, a map message or a START with another value, each with a right CRC, gets
+  * no reply at all, as any packet the envelope refuses; the flagged START is taken (here the open page's takeover). */
+ {reset();start_visible(121);assert(last_caps==0);assert(send(TN_QUERY,121,3).result==TN_OK&&last_caps==31u&&(last_caps&TN_CAP_RESUME));
+  assert(send(TN_UPDATE,121,4).result==TN_OK&&last_caps==0);
+  const struct {unsigned op;uint8_t v;} bad[]={{TN_UPDATE,TN_FLAG_RESUME},{TN_HEARTBEAT,TN_FLAG_RESUME},{TNR_CLEAR,TN_FLAG_RESUME},{TN_START,2}};
+  for(unsigned i=0;i<sizeof bad/sizeof *bad;i++){uint8_t b[512];TNScene s=scene(90);
+   size_t n=bad[i].op==TNR_CLEAR?tnr_wrap(b,sizeof b,TNR_CLEAR,121,5,NULL,0):tn_encode(b,sizeof b,(enum TNOp)(bad[i].op==TN_START?TN_START:bad[i].op),bad[i].op==TN_START?122:121,5,&s);
+   assert(n);reheader(b,n,6,bad[i].v);now_ms+=150;TIONativeMessage m={.id=TN_MESSAGE_ID,.data=b,.bytes=(uint32_t)n};unsigned before=replies;tn_message_dispatch(&m);
+   assert(replies==before&&ctl()->runtime.sid==121&&ctl()->runtime.sequence==4);}
+  Reply r=send_resume(122,1);assert(r.result==TN_OK&&r.active&&ctl()->runtime.sid==122&&!ctl()->runtime.hidden&&held_token);finish();}
 
  /* 8. The gate: 999 ms after the previous check nothing ends; at 1000 ms it ends. */
  {reset();start_visible(81);keep_by_back();Control *c=ctl();run_check();uint32_t at=c->last_check;
