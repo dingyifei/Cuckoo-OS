@@ -10,11 +10,12 @@
   3. Every 32-bit constant in the range (literal words, movw/movt pairs, immediates) that is an address is the NOR read window's
      base (once), one of the two LDR rows, a callee, or inside the module itself: no peripheral, RAM or other stock address.
   4. From the rest of the module the dump is entered at dump_native_message, dump_native_tick and the range rule's table
-     only; stock enters it at dump_hook_select.
+     only; stock enters it at dump_hook_select. One exception: the backup refresh's three hash adapters (recovery-v1/target_io.c
+     brt_hash_*) use the three MD5 functions, which read no flash.
   5. --zip: the AP in the ZIP ends with this module.bin, and its call site at 0x106a_19a2 goes to dump_hook_select.
 The checks are then repeated on altered copies of the listing, which must all be refused."""
 from pathlib import Path
-import argparse,importlib.util,re,struct,subprocess,zipfile
+import argparse,bisect,importlib.util,re,struct,subprocess,zipfile
 FW=Path(__file__).resolve().parents[1];FLASH=0x10190000
 s=importlib.util.spec_from_file_location('dump_readonly_test',FW/'tests/dump_readonly_test.py');RO=importlib.util.module_from_spec(s);s.loader.exec_module(RO)
 NOR_WINDOW=0x30000000
@@ -52,7 +53,9 @@ def extent(names,made):
     return order[i],order[j+1]
 def target(ops):
     m=re.match(r'(?:\w+, )?0x([0-9a-f]+)\b',ops);return int(m[1],16) if m else None
+MD5_ENTRIES={'tdd_md5_start','tdd_md5_add','tdd_md5_end'};MD5_CALLERS={'brt_hash_init','brt_hash_update','brt_hash_final'}
 def check(code,names,link,whole,base,made):
+    order=sorted(names);caller=lambda a:names[order[bisect.bisect_right(order,a)-1]]
     by={}
     for a,n in names.items():by.setdefault(n,[]).append(a)
     one=lambda n:by[n][0] if len(by.get(n,()))==1 else (_ for _ in ()).throw(AssertionError('%s is not in the module exactly once'%n))
@@ -73,7 +76,7 @@ def check(code,names,link,whole,base,made):
         if re.match(r'(bl?|b(eq|ne|hs|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)|cbn?z)(\.w|\.n)?$',op):
             t=target(ops);assert t is not None or not mine,'%#x %s %s'%(a,op,ops)
             if mine and not first<=t<end:calls.setdefault(t,[]).append(a)
-            if not mine and t is not None and first<=t<end:assert names.get(t) in ('dump_native_message','dump_native_tick'),'%#x enters the dump at %#x'%(a,t)
+            if not mine and t is not None and first<=t<end:assert names.get(t) in ('dump_native_message','dump_native_tick') or names.get(t) in MD5_ENTRIES and caller(a) in MD5_CALLERS,'%#x enters the dump at %#x'%(a,t)
         elif mine and op in ('tbb','tbh'):tables+=1
         elif mine:
             assert not (op.startswith('blx') or (op.startswith('bx') and ops!='lr')),'indirect call at %#x: %s %s'%(a,op,ops)
@@ -126,6 +129,12 @@ def main():
     for what,ins in (('fast-RAM word',[(x,'.word','0x12dae1')]),
                      ('fast-RAM movw/movt',[(x,'movw','r0, #0xdae1'),(x,'movt','r0, #0x12')])):
         refuse(what,code[:inside]+ins+code[inside:],names,link,len(module),base,made)
+    # Entries from outside: the MD5 exception holds for its three callers only, and gives them no other entry.
+    at={n:x for x,n in names.items()}
+    def outside(n):
+        stop=min(y for y in names if y>at[n]);return next(k for k,(y,op,ops) in enumerate(code) if at[n]<=y<stop and op=='bl')
+    for what,n,to in (('MD5 called from the lock','lock_native_open','tdd_md5_add'),('a NOR read from a hash adapter','brt_hash_update','dump_io_nor'),('the gate from a hash adapter','brt_hash_update','dump_io_gate')):
+        k=outside(n);refuse(what,code[:k]+[(code[k][0],'bl','0x%x'%at[to])]+code[k+1:],names,link,len(module),base,made)
     # The range itself: a dump function elsewhere, a stranger between them, and a call changed in each single function.
     by={n:x for x,n in names.items() if got['start']<=x<got['end']};far=max(names)
     for n in ('temperature','dump_io_note','tdd_range'):
