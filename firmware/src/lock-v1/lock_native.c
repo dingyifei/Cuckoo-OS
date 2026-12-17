@@ -52,7 +52,7 @@ extern unsigned tio_lang_stored(void);
  * features' one test switch TIO_HOLD_FAULT_TEST, both from this header. */
 #include "notif-v1/notif_card_up.h"
 #include "stock_layout.h"
-#include "font-v1/font_test.h"   /* TMG27: tft_page_font and tft_text_covered, for the PIN screen's pixel font (pin_font below) */
+#include "font-v1/font_test.h"   /* TMG27: tft_page_font16 and tft_text_covered, for the PIN screen's pixel font (pin_font below) */
 extern void menu_text_font(void *,void *,uint32_t);
 extern void native_report_activity(void);
 /* global-remote-v1/remote_native.c, LVGL thread: one find(); cancels an ACTIVE phone-started knob calibration session (the
@@ -183,18 +183,19 @@ static void cover_drop(LockCtl *c){
  if(c->cover){tio_lv_obj_delete(c->cover);c->cover=NULL;layers_hidden(false);}
  c->status_read=false;
 }
-/* TMG27: the PIN screen's band T labels (hint, time, battery) in our pixel font. They are lens-label (18 px); they take our own
- * pages' 20 px font, tft_page_font (font-v1/font_test.c): lat12 then cjk12 (and ext12), line height 12, ahead of Roboto 20, at
- * Small and at Medium alike, so the text size the wearer chose for RayNeo's pages doesn't change them (pinfont(2); the 20 px
- * node itself holds the 16 px font at Medium). Only when lock_view.c's tlv_pin_text_covered
- * says that font is one of the module's tables and holds every text the three labels can show in this cover's language;
- * otherwise (the pair not installed yet, as on 1.0.7.22 before the first frame, or a text it lacks) all three keep stock's
- * 18 px font, as before. Each label keeps its box's x and width; its height becomes the font's line and it moves down by
- * half the difference, so the 12 px line sits on the centre of the 22 px lens-label box (tio_hint_rect, TLV_STATUS_W).
+/* TMG27: the PIN screen's band T labels (hint, time, battery) in our pixel font. They are lens-label (18 px); pinfont(3) gives
+ * them turbo-px16, tft_page_font16 (font-v1/font_test.c): the 16 px Unifont cell, line height 18, from the 20 px node's block, at
+ * Small and at Medium alike, so the text size the wearer chose for RayNeo's pages doesn't change them. (pinfont(1) and (2) used
+ * the 12 px tables; the owner asked for about 16 px.) Only when lock_view.c's tlv_pin_text_covered says that font is one of the
+ * module's tables and holds every text the three labels can show in this cover's language; otherwise (the fonts not installed
+ * yet, as on 1.0.7.22 before the first frame, or a text it lacks) all three keep stock's 18 px font, as before. Each label keeps
+ * its box's x and width; its height becomes the font's line and it moves down by half the difference, so the 18 px line (ink in
+ * its rows 1 to 16) sits 2 px down, on the centre of the 22 px lens-label box (tio_hint_rect, TLV_STATUS_W). Widths at 8 px per
+ * Latin cell and 16 px per hanzi: hint 208 px (English) and 200 px (Chinese) of 460, time 40 and battery at most 32 of 64.
  * UI thread, right after tlv_open (the labels are new with every cover). */
 static int pin_covered(const void *font,const char *utf8){return tft_text_covered((const TFTFont *)font,utf8);}
 static void pin_font(LockCtl *c){
- const TFTFont *f=(const TFTFont *)tft_page_font((int)TIO_STOCK_FONT_SIZE_TEXT);
+ const TFTFont *f=(const TFTFont *)tft_page_font16();
  if(!tlv_pin_text_covered(f,c->lang,pin_covered))return;
  const int line=(int)f->line_height;if(line<8||line>TIO_LINE(TIO_FONT_LABEL))return;
  static const unsigned ids[]={TLV_HINT,TLV_TIME,TLV_BATT};

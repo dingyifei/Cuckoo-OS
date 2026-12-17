@@ -22,6 +22,13 @@ const TFTFont *tft_zh_font(int size, const char *language);
    their text with width tables of their own, so their fonts stay the ones those tables were made for, whatever text size the wearer chose for
    RayNeo's pages (tft_text_size): stock's at 16 and 18 px, the 12 px tables at 20 px, the same doubled at 24 px. LVGL thread only. */
 void *tft_page_font(int size);
+/* pinfont(3): turbo-px16 (tft_uni16, line height 18, base line 3) for our own pages, whatever the text size: the 16 px font the start
+   made in the 20 px node's block (install), which Medium puts at that node and Small leaves unused. Its fallback is the node's stock
+   font (Roboto 20), so callers check their text with tft_text_covered first, which sees turbo-px16 alone. NULL while the 20 px node
+   holds a stock font (the start has not put the fonts in, as on 1.0.7.22 before the first frame, or that size stayed stock). One
+   font request (the 20 px node's), no allocation, nothing written. LVGL thread only. The PIN screen (lock-v1/lock_native.c pin_font)
+   draws its band T labels in it. */
+void *tft_page_font16(void);
 /* board3 (EMU-only board): the 72 px pixel clock, digits '0'..'9' and ':' (tft_clk72 in font_tables.inc, the lat12 glyphs
    six times; digit box 30x48, advance 36). Returns a new lv_font_t in LVGL heap: a copy of the clk72 template with the
    built-in font's glyph descriptor callback and the module's bitmap callback, and no fallback (a code point outside the

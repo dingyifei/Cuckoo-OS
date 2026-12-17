@@ -1,12 +1,14 @@
 /* Host test for TMG27's PIN screen font (lock-v1/lock_native.c pin_font, lock_view.c tlv_pin_text_covered): every text the
- * PIN screen's band T labels show, in English and Chinese, is drawn wholly from our own pages' 20 px font (tft_page_font,
- * font-v1/font_test.c: lat12, then cjk12 and ext12), and fits its box at their advances. pinfont(2): that font is the same at
- * Small and at Medium, and after a change of the text size, while the 20 px node stock's own pages ask changes with it.
+ * PIN screen's band T labels show, in English and Chinese, is drawn wholly from turbo-px16 (pinfont(3): tft_page_font16,
+ * font-v1/font_test.c, the 16 px table in the 20 px node's block, line height 18), and fits its box at its advances: hint 208 px
+ * (English) and 200 px (Chinese) of 460, time 40 and battery at most 32 of 64; the 18 px line sits 2 px down in the 22 px boxes.
+ * The font is the same at Small and at Medium, and after a change of the text size, while the 20 px node stock's own pages ask
+ * changes with it (the 12 px pair at Small, this same font at Medium).
  *
  * The real tables, the real install (tft_preload_shim and tft_text_size against stubbed stock nodes, as tests/tuner_font_test.c) and the
  * real coverage check (tft_text_covered) are used; the texts are the ones tlv_layout writes, for the hint (shown) and the
- * time and battery (after the hint), over valid and invalid times and battery levels. The check also says no for stock's
- * font (tft_page_font before the install), a NULL font, and a text with a code point the tables lack, so lock_native.c falls back to
+ * time and battery (after the hint), over valid and invalid times and battery levels. Before the install tft_page_font16 gives
+ * NULL, and the check says no for a NULL font and a text with a code point the table lacks, so lock_native.c falls back to
  * stock's 18 px font for all three labels in those cases.
  *
  *   cc -std=c11 -Wall -Wextra $(python3 -I firmware/tests/host_layout.py --flags) -I firmware/src \
@@ -123,26 +125,28 @@ int main(void)
     const TFTFont *f = &stock[i];
     memcpy(node[i] + TIO_STOCK_FONT_NODE_FONT, &f, sizeof f);
   }
-  /* Before the fonts are installed, our pages' 20 px font is stock's: not ours, so the labels keep stock's 18 px font. */
-  assert(tft_page_font(TIO_STOCK_FONT_SIZE_TEXT) == &stock[at(20)]);
-  for (unsigned lang = 0; lang < 2; lang++) assert(!tlv_pin_text_covered(tft_page_font(TIO_STOCK_FONT_SIZE_TEXT), lang, covered));
+  /* Before the fonts are installed there is no turbo-px16 to give, so the labels keep stock's 18 px font. */
+  assert(tft_page_font16() == NULL);
+  for (unsigned lang = 0; lang < 2; lang++) assert(!tlv_pin_text_covered(tft_page_font16(), lang, covered));
   tft_preload_shim();
-  const TFTFont *f = tft_page_font(TIO_STOCK_FONT_SIZE_TEXT);
-  assert(f != &stock[at(20)] && f->line_height == 12 && f->line_height <= (int32_t)TIO_LINE(TIO_FONT_LABEL));
-  /* The text size of RayNeo's pages: the 20 px node changes with it, the PIN screen's font doesn't. */
+  const TFTFont *f = tft_page_font16();
+  assert(f && f->line_height == 18 && f->base_line == 3 && f->line_height <= (int32_t)TIO_LINE(TIO_FONT_LABEL));
+  assert(f->fallback == &stock[at(20)]);   /* turbo-px16 alone on the module's side: the coverage check sees no 12 px table */
+  /* The text size of RayNeo's pages: the 20 px node changes with it (the 12 px pair at Small, turbo-px16 at Medium), the PIN
+     screen's font doesn't. */
   const TFTFont *nodes[2];
   for (unsigned size = 0; size < 2; size++) {
     assert(tft_text_size(size));
     nodes[size] = node_font(20);
-    assert(tft_page_font(TIO_STOCK_FONT_SIZE_TEXT) == f);
+    assert(tft_page_font16() == f);
   }
-  assert(nodes[TFT_TEXT_SMALL] != nodes[TFT_TEXT_MEDIUM] && nodes[TFT_TEXT_MEDIUM] != f && nodes[TFT_TEXT_MEDIUM]->line_height != 12);
+  assert(nodes[TFT_TEXT_SMALL] != f && nodes[TFT_TEXT_SMALL]->line_height == 12 && nodes[TFT_TEXT_MEDIUM] == f);
   assert(!tlv_pin_text_covered(NULL, 0, covered) && !tlv_pin_text_covered(f, 0, NULL));
-  assert(!tft_text_covered(f, "\xf0\x9f\x94\x92"));   /* a code point the tables lack (U+1F512): the check can say no */
+  assert(!tft_text_covered(f, "\xf0\x9f\x94\x92"));   /* a code point the table lacks (U+1F512): the check can say no */
 
   for (unsigned size = 0; size < 2; size++)
   for (unsigned lang = 0; lang < 2; lang++) {
-    assert(tft_text_size(size) && tft_page_font(TIO_STOCK_FONT_SIZE_TEXT) == f);
+    assert(tft_text_size(size) && tft_page_font16() == f);
     assert(tlv_pin_text_covered(f, lang, covered));
     /* The texts tlv_layout writes on the PIN screen: the hint first, then time and battery once it has faded. */
     static const int64_t times[] = {0, 946684799, 946684800, 1765000000, 1765039199, 4102444800LL, 4102444801LL};
@@ -162,9 +166,20 @@ int main(void)
       }
     check_text(f, TLV_PIN_STATUS_CHARS, TLV_HINT, lang);
   }
+  /* The measured widths (8 px per Latin cell and the middle dot, 16 px per hanzi and fullwidth colon). */
+  assert(widest[0][TLV_HINT] == 208 && widest[1][TLV_HINT] == 200);
+  for (unsigned lang = 0; lang < 2; lang++) assert(widest[lang][TLV_TIME] == 40 && widest[lang][TLV_BATT] == 32);
+  /* pin_font's placement: each label keeps its box's x and width, takes the font's line as its height and moves down by half the
+     difference: 2 px in the 22 px lens-label boxes. */
+  static const unsigned ids[] = {TLV_HINT, TLV_TIME, TLV_BATT};
+  for (unsigned i = 0; i < 3; i++) {
+    const TIORect r = tlv_label_rect(ids[i]);
+    assert(r.h == 22 && (r.h - (int)f->line_height) / 2 == 2 && r.y + (r.h - (int)f->line_height) / 2 + (int)f->line_height <= r.y + r.h);
+  }
+  assert(tlv_label_rect(TLV_TIME).w == 64 && tlv_label_rect(TLV_BATT).w == 64 && tlv_label_rect(TLV_HINT).w == 460);
   const TIORect h = tlv_label_rect(TLV_HINT), tm = tlv_label_rect(TLV_TIME);
   printf("hint box %dx%d at (%d,%d), status boxes %dx%d; font line %d, labels moved down %d\n", h.w, h.h, h.x, h.y, tm.w, tm.h,
          (int)f->line_height, (h.h - (int)f->line_height) / 2);
-  printf("PASS lock_pin_font (%d texts, at Small and Medium; the 20 px node changes with the size, the PIN font does not)\n", checked);
+  printf("PASS lock_pin_font (%d texts in turbo-px16, at Small and Medium; the 20 px node changes with the size, the PIN font does not)\n", checked);
   return 0;
 }

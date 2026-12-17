@@ -278,6 +278,13 @@ void *tft_page_font(int size)
   return (void *)(uintptr_t)f;
 }
 
+/* pinfont(3): turbo-px16 from the 20 px node's block, at Small and Medium alike (font_test.h). */
+void *tft_page_font16(void)
+{
+  TFTFont *block = tft_block(app_font_get(TIO_STOCK_FONT_SIZE_TEXT, 0, 0, TIO_STOCK_FONT_STYLE_REGULAR));
+  return block ? (void *)&block[TFT_F_PX16] : NULL;
+}
+
 /* The board's clock fonts (font_test.h): one heap lv_font_t each, built like one font of the pair. tft_is_ours() is true for it
    too (it carries the module's bitmap callback); nothing in stock falls back into it, so tft_board_font never meets it. */
 static const TFTFont *tft_font_copy(const TFTFont *tpl)

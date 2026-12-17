@@ -219,8 +219,8 @@ static void case_d(void)
   assert(lock_card_font_slot() == slot && c->card_font == f1);   /* the lock never touches the slot */
   /* onInit: notif_create builds the card again: four NEW labels, each given the same font; no second font, no free. */
   const TFTFont *f2 = ls_card_build();
-  /* Two font requests: the card's one, and the PIN screen's (pin_font in lock_native.c asks tft_page_font when the key opened the
-     cover; here that is stock's font, not ours, so the PIN labels keep stock's font and no label setter runs for them). */
+  /* Two font requests: the card's one, and the PIN screen's (pin_font in lock_native.c asks tft_page_font16, one 20 px request,
+     when the key opened the cover; here the node holds stock's font, so it gives NULL and no label setter runs for the PIN labels). */
   assert(f2 == f1 && c->card_font == f1 && ls_allocs == 1 && ls_font_requests == 2 && ls_fonts == 8 && ls_modes == 8);
   for (int i = 4; i < 8; i++) assert(ls_font_obj[i] == ls_label(i) && ls_font_set[i] == f1);
   for (int i = 0; i < 4; i++) assert(ls_font_obj[i] != ls_font_obj[i + 4]);   /* the labels were re-created */
