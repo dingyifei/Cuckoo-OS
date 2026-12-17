@@ -1,6 +1,7 @@
 #ifndef TURBO_BACKUP_WORD_H
 #define TURBO_BACKUP_WORD_H
-/* The phone's reading of the backup status word (shared byte for byte with ios-addon/backup_word.{c,h}). The verdict follows
+/* The phone's reading of the backup status word. Since C41 not byte for byte the firmware's copy (firmware/src/diagnostics-v1 stays
+ * TMG26's until the trees join): this one adds TD_BKR_TIME. The verdict follows
  * the OTA installer's own usability checks, in the order the installer meets them; see backup_probe.c for the list. */
 #include "diagnostics.h"
 enum TDBackupVerdict {
@@ -19,7 +20,7 @@ enum TDBackupReason {
  TD_BKR_NO_INSTALLER,    /* incomplete: nuttx_ota.bin with BurnMode 1 is not listed */
  TD_BKR_MEMBER_MISSING,  /* incomplete: a listed member's file is absent */
  TD_BKR_MEMBER_FAILS,    /* incomplete: a member is larger than its window, or an image lacks the ff ff ff ff start */
- TD_BKR_UNSURE,          /* cannot tell: something could not be checked the installer's way, or the time budget ran out */
+ TD_BKR_UNSURE,          /* cannot tell: something could not be checked the installer's way (the budget running out: TD_BKR_TIME) */
  /* From here on: the refresh state's own reason. */
  TD_BKR_VERIFIED,        /* complete: the glasses compared every file with the build they run */
  TD_BKR_RUNNING,
@@ -28,6 +29,7 @@ enum TDBackupReason {
  TD_BKR_NOT_COMPLETE,    /* incomplete: the glasses say so, the file list shows no fault */
  TD_BKR_NOT_KNOWN,       /* cannot tell: the glasses don't know which build the backup is for */
  TD_BKR_REFUSED,         /* cannot tell: the state contradicts the rest of the word */
+ TD_BKR_TIME,            /* cannot tell: the time budget ran out before every member was checked (TD_BK_TIME; C41, phone copy only) */
 };
 /* The verdict of one decoded status sample (td_decode's output); *reason when reason is not NULL. */
 enum TDBackupVerdict td_backup_verdict(const TDSample *s,enum TDBackupReason *reason);

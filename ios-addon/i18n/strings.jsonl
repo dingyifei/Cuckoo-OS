@@ -2914,6 +2914,8 @@
 {"key":"backup.reason.memberMissing","en":"A file the list names is not in the backup.","zh":"清单列出的某个文件不在备份里。"}
 {"key":"backup.reason.memberFails","en":"A file is larger than its place in flash, or a system image does not start the way the installer requires.","zh":"某个文件超出它在闪存中的位置，或某个系统镜像的开头不符合安装程序的要求。"}
 {"key":"backup.reason.unsure","en":"Something could not be checked the way the installer checks it.","zh":"有些项目无法按安装程序的方式检查。"}
+{"key":"backup.reason.time","en":"The glasses ran out of time and checked %1$u of %2$u files. This says nothing about the others. Refresh to try again.","zh":"眼镜检查超时，%2$u 个文件只检查了 %1$u 个。这不代表其余文件有问题。请刷新重试。"}
+{"key":"backup.reason.timeList","en":"The glasses ran out of time before they had read the file list. Refresh to try again.","zh":"眼镜在读完文件清单之前就超时了。请刷新重试。"}
 {"key":"backup.reason.verified","en":"The glasses compared every file. The backup matches the version they run.","zh":"眼镜已比对所有文件，备份与当前运行的版本一致。"}
 {"key":"backup.reason.running","en":"Wait for the recovery backup to finish. If it takes longer than 5 minutes, restart the glasses.","zh":"请等待恢复备份完成。如果超过 5 分钟，请重启眼镜。"}
 {"key":"backup.reason.stalled","en":"Restart the glasses, then refresh.","zh":"请重启眼镜，然后刷新。"}

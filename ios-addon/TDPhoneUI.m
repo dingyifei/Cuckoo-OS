@@ -98,6 +98,8 @@ static NSString *BackupReason(NSDictionary *b,TIOGlassesSystem system){
   case TD_BKR_STALLED:return TIOText(@"backup.reason.stalled");case TD_BKR_OLDER:return TIOText(@"backup.reason.previous");
   case TD_BKR_NOT_COMPLETE:return TIOText(@"backup.reason.notComplete");case TD_BKR_NOT_KNOWN:return TIOText(@"backup.reason.notKnown");
   case TD_BKR_REFUSED:return TIOText(@"backup.reason.refused");
+  /* C41: the glasses' time ran out, with how far they got once the list was read. */
+  case TD_BKR_TIME:return [b[@"members"]unsignedIntValue]?RuntimeFormat(/*i18n:id*/@"backup.reason.time",[b[@"present"]unsignedIntValue],[b[@"members"]unsignedIntValue]):TIOText(@"backup.reason.timeList");
   default:return TIOText(@"backup.reason.unsure");}
 }
 /* Green only where it means "a failed update can be undone": all files compared, or a whole list up to 1.0.6.11, where the copy is

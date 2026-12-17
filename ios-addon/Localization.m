@@ -183,6 +183,8 @@ static const TIOStringRow Rows[]={
     {"backup.reason.refused","The answer about the backup contradicts itself. Refresh to ask again.","关于备份的回答自相矛盾。请刷新以重新询问。"},
     {"backup.reason.running","Wait for the recovery backup to finish. If it takes longer than 5 minutes, restart the glasses.","请等待恢复备份完成。如果超过 5 分钟，请重启眼镜。"},
     {"backup.reason.stalled","Restart the glasses, then refresh.","请重启眼镜，然后刷新。"},
+    {"backup.reason.time","The glasses ran out of time and checked %1$u of %2$u files. This says nothing about the others. Refresh to try again.","眼镜检查超时，%2$u 个文件只检查了 %1$u 个。这不代表其余文件有问题。请刷新重试。"},
+    {"backup.reason.timeList","The glasses ran out of time before they had read the file list. Refresh to try again.","眼镜在读完文件清单之前就超时了。请刷新重试。"},
     {"backup.reason.tooBig","The file list is larger than the glasses can check.","文件清单太大，眼镜无法检查。"},
     {"backup.reason.unreadable","The file list could not be read just now. Refresh to try again.","刚才无法读取文件清单。请刷新重试。"},
     {"backup.reason.unsure","Something could not be checked the way the installer checks it.","有些项目无法按安装程序的方式检查。"},

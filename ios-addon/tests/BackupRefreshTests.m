@@ -72,12 +72,14 @@ static void Page(NSString *root){
  assert(Count(page,@"if(self.infoSystem!=TIOGlassesSystemOld)info=")==1&&Count(page,@"TIOText(@\"backup.info.compared\")")==1);
  // Each reason a state brings has its own sentence, not the one for "something could not be checked".
  for(NSString *reason in @[@"VERIFIED",@"RUNNING",@"STALLED",@"OLDER",@"NOT_COMPLETE",@"NOT_KNOWN",@"REFUSED"])assert(Count(page,[NSString stringWithFormat:@"case TD_BKR_%@:return TIOText(",reason])==1);
+ // C41: running out of time has its own sentence, with the count once the list was read.
+ assert(Count(page,@"case TD_BKR_TIME:return [b[@\"members\"]unsignedIntValue]?RuntimeFormat(/*i18n:id*/@\"backup.reason.time\",[b[@\"present\"]unsignedIntValue],[b[@\"members\"]unsignedIntValue]):TIOText(@\"backup.reason.timeList\");")==1);
 }
 // Every headline and sentence of a state is there in both languages, and no two states read the same.
 static void Texts(void){@autoreleasepool{
  NSArray<NSArray<NSString *> *> *sets=@[
   @[@"backup.verdict.complete",@"backup.verdict.verified",@"backup.verdict.running",@"backup.verdict.stalled",@"backup.verdict.previous",@"backup.verdict.notComplete",@"backup.verdict.cannotTell",@"backup.verdict.incomplete",@"backup.verdict.missing"],
-  @[@"backup.reason.none",@"backup.reason.none.any",@"backup.reason.verified",@"backup.reason.running",@"backup.reason.stalled",@"backup.reason.previous",@"backup.reason.notComplete",@"backup.reason.notKnown",@"backup.reason.refused",@"backup.reason.unsure"],
+  @[@"backup.reason.none",@"backup.reason.none.any",@"backup.reason.verified",@"backup.reason.running",@"backup.reason.stalled",@"backup.reason.previous",@"backup.reason.notComplete",@"backup.reason.notKnown",@"backup.reason.refused",@"backup.reason.unsure",@"backup.reason.time",@"backup.reason.timeList"],
   @[@"backup.footer",@"backup.footer.refresh"]];
  for(NSString *lang in @[TIOLangEnglish,TIOLangChinese])for(NSArray<NSString *> *keys in sets){
   NSMutableSet *texts=[NSMutableSet new];for(NSString *key in keys){NSString *text=TIOTextForLanguage(key,lang);assert(text.length&&![text isEqual:key]);[texts addObject:text];}

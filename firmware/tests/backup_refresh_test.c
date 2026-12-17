@@ -69,10 +69,14 @@ int main(void){
  {TDBackupWord w=whole;w.flags|=TD_BK_TIME;td_backup_refresh_put(&w,TD_RF_VERIFIED);CHECK(td_backup_refresh(&w)==TD_RF_NOT_KNOWN&&(w.flags&TD_BK_TIME));}
  /* 4. The verdict. Running, stalled and verified don't look at the list; a definite fault wins over the others. */
  const TDBackupWord missing=bad[8],faulty=bad[4];TDBackupWord unsure=whole,owed=whole;unsure.flags|=TD_BK_UNSURE;owed.flags|=TD_BK_ADOPT_OWED;
+ /* C41: the time budget ran out after 3 of 7 members (as on real flash), with UNSURE too, and before the list was read. */
+ TDBackupWord timed=whole,timedUnsure,timedList=whole;timed.flags|=TD_BK_TIME;timed.present=3;timedUnsure=timed;timedUnsure.flags|=TD_BK_UNSURE;
+ timedList.flags=(timedList.flags|TD_BK_TIME)&~(TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED);timedList.items=timedList.members=timedList.present=0;timedList.bytes=0;
  const struct {const char *name;TDBackupWord w;enum TDBackupVerdict v;enum TDBackupReason r;bool fault;} lists[]={
   {"whole list",whole,TD_BACKUP_COMPLETE,TD_BKR_NONE,false},{"no list",missing,TD_BACKUP_MISSING,TD_BKR_NO_MANIFEST,true},
   {"a file absent",faulty,TD_BACKUP_INCOMPLETE,TD_BKR_MEMBER_MISSING,true},{"unsure",unsure,TD_BACKUP_CANNOT_TELL,TD_BKR_UNSURE,false},
-  {"copy owed",owed,TD_BACKUP_CANNOT_TELL,TD_BKR_ADOPT,false}};
+  {"copy owed",owed,TD_BACKUP_CANNOT_TELL,TD_BKR_ADOPT,false},{"out of time",timed,TD_BACKUP_CANNOT_TELL,TD_BKR_TIME,false},
+  {"out of time, unsure",timedUnsure,TD_BACKUP_CANNOT_TELL,TD_BKR_TIME,false},{"out of time, no list",timedList,TD_BACKUP_CANNOT_TELL,TD_BKR_TIME,false}};
  for(unsigned i=0;i<sizeof lists/sizeof *lists;i++){
   const char *name=lists[i].name;TDBackupWord w=lists[i].w;bool f=lists[i].fault;
 #define OR(V,R) (f?lists[i].v:(V)),(f?lists[i].r:(R))
@@ -87,6 +91,6 @@ int main(void){
  }
  /* A sample that never went through the decoder can't pass as verified either. */
  s=sample(with(faulty,TD_RF_VERIFIED));CHECK(td_backup_verdict(&s,NULL)!=TD_BACKUP_COMPLETE);
- puts("backup refresh PASS: seven states through the wire, contradictions cost only the state, the setter always encodes, verdicts by state and list");
+ puts("backup refresh PASS: seven states through the wire, contradictions cost only the state, the setter always encodes, verdicts by state and list, out of time apart");
  return 0;
 }
