@@ -169,6 +169,11 @@ FLASH_COPY={'flashcopy-new':(('No copy yet','尚无副本'),[['status','backup',
          '某一段尝试三次后仍未完整收到。如果通知或其他眼镜功能也停止响应，请在“设置”中关闭蓝牙，等待 10 秒后重新打开。切勿点按“解绑”“取消配对”“移除”或“忽略此设备”。然后再试。')),
     'flashcopy-installer-a':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None),
     'flashcopy-installer-b':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None)}
+# C41: the amount as c41(o2) writes it (flashDump.detail.amount): what is there, of the 58.1 MB, with a whole percent that reads 100
+# only for a whole copy. Every screen of a started copy that hasn't changed under it shows it.
+FLASH_AMOUNT={'en':r'\d+\.\d MB of 58\.1 MB \((\d+) %\)','zh-Hans':r'\d+\.\d MB / 58\.1 MB（(\d+)%）'}
+FLASH_AMOUNT_SCREENS={'flashcopy-first':False,'flashcopy-refused':False,'flashcopy-running':False,'flashcopy-noanswer':False,'flashcopy-transfer':False,
+                      'flashcopy-finished':True,'flashcopy-other':True}   # True: the whole copy, 100 %
 # The installer's group ends the page on every one of them: the value, and why the mark cannot be read now.
 INSTALLER={'flashcopy-installer-a':(('A','A'),None),'flashcopy-installer-b':(('B','B'),None),
     'flashcopy-older':(('Not read','未读取'),('Needs newer firmware','需要更新的固件')),
@@ -202,6 +207,9 @@ def check_flash_copy(screen,report,lang,stem):
     assert [[r['id'] for r in s['rows']] for s in sections]==[['flash-dump-'+k for k in g] for g in groups+[['installer','installer-read']] if g],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
     rows={r['id'][11:]:r for s in sections for r in s['rows']}
     assert rows['status']['axValue']==state[i] and (not detail or detail[i] in rows['status']['axLabel']),'the state and its detail'+tag+': '+rows['status']['axLabel']+' / '+rows['status']['axValue']
+    if screen in FLASH_AMOUNT_SCREENS:
+        found=re.search(FLASH_AMOUNT[lang],rows['status']['axLabel']);assert found,'the amount with its percent'+tag+': '+rows['status']['axLabel']
+        assert (int(found.group(1))==100)==FLASH_AMOUNT_SCREENS[screen],'100 % only for a whole copy'+tag+': '+found.group(0)
     # A word for why stands in the value, a sentence under the title (in the label).
     if run:assert (rows['run']['axLabel']==run[i] and rows['run'].get('axValue','')==(why[i] if why else '') or why and rows['run']['axLabel'].startswith(run[i]) and why[i].rstrip('.。') in rows['run']['axLabel']) and rows['run']['enabled']==(not why),'the start row'+tag+': '+str(rows['run'])
     mark,no=INSTALLER.get(screen,(('Not read','未读取'),None));read=rows['installer-read'];title=('Read installer mark','读取安装程序标记')[i]
