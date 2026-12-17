@@ -46,7 +46,7 @@ static void run_job(void){CHECK(PostArg);void *a=PostArg;PostArg=NULL;unsigned s
 /* ------------------------------------------------------------------ the file system */
 enum {DIR_=0x41ed,FILE_=0x81a4,LINK_=0xa1ff,CHR_=0x21b6};
 typedef struct {const char *path;uint32_t mode;const uint8_t *data;uint32_t bytes;bool noseek;} Node;
-static uint8_t Big[70*1024],Record0[BR_RECEIPT_BYTES],Receipt[BR_RECEIPT_BYTES],Ring[TSH_LOG_READ_MAX+4096];static uint32_t RingBytes=5000;
+static char StatusBig[70*1024];static uint8_t Big[70*1024],Record0[BR_RECEIPT_BYTES],Receipt[BR_RECEIPT_BYTES],Ring[TSH_LOG_READ_MAX+4096];static uint32_t RingBytes=5000;
 static const char Meminfo[]="                   total       used       free    maxused    maxfree  nused  nfree name\n       1000        600        400        700        300     10      5 Umem\n";
 static const char Status1[]="Name:       Idle Task\nType:       Kernel thread\nGroup:      0\nState:      Running\nFlags:      N--\nPriority:   0 (0)\nScheduler:  SCHED_FIFO\n";
 static const char Status7[]="Name:       rnlink\nType:       Task\nState:      Waiting,Semaphore\nPriority:   120 (120)\n";
@@ -81,7 +81,8 @@ static void fs(void){
  for(unsigned i=0;i<sizeof Ring;i++)Ring[i]=(uint8_t)('a'+i%26);
  add("/tmp",DIR_,NULL,0,0);add("/tmp/a.txt",FILE_,"hello",5,0);add("/tmp/sub",DIR_,NULL,0,0);add("/tmp/sub/x",FILE_,"x",1,0);add("/tmp/big",FILE_,Big,sizeof Big,0);
  add("/tmp/link",LINK_,NULL,0,0);add("/tmp/link/x",FILE_,"no",2,0);add("/tmp/record.wav",FILE_,"RIFF",4,0);
- add("/proc",DIR_,NULL,0,0);add("/proc/1",DIR_,NULL,0,0);add("/proc/1/status",FILE_,Status1,sizeof Status1-1,1);add("/proc/7",DIR_,NULL,0,0);add("/proc/7/status",FILE_,Status7,sizeof Status7-1,1);
+ add("/proc",DIR_,NULL,0,0);add("/proc/1",DIR_,NULL,0,0);memset(StatusBig,'#',sizeof StatusBig);memcpy(StatusBig,Status1,sizeof Status1-1);for(size_t i=sizeof Status1;i<sizeof StatusBig;i+=64)StatusBig[i]='\n';
+ add("/proc/1/status",FILE_,StatusBig,sizeof StatusBig,1);add("/proc/7",DIR_,NULL,0,0);add("/proc/7/status",FILE_,Status7,sizeof Status7-1,1);
  add("/proc/meminfo",FILE_,Meminfo,sizeof Meminfo-1,1);add("/proc/self",DIR_,NULL,0,0);add("/proc/big",FILE_,Big,sizeof Big,1);
  add("/mnt",DIR_,NULL,0,0);add("/mnt/nand_data",DIR_,NULL,0,0);add("/mnt/nand_ota",DIR_,NULL,0,0);
  add("/mnt/nand_data/turbo_br.attempts",FILE_,Attempts,2,0);add("/mnt/nand_data/turbo_br.record",FILE_,Record0,BR_RECEIPT_BYTES,0);
@@ -185,8 +186,13 @@ int main(void){
   CHECK(run_(TSH_CMD_CAT,256)==TSH_R_OK&&Last.total==65536&&!Last.flags&&!memcmp(Last.payload,Big+256,256));
   CHECK(run_(TSH_CMD_CAT,65536)==TSH_R_OK&&!Last.length&&Last.flags==(TSH_F_LAST|TSH_F_TRUNCATED));
   CHECK(run_(TSH_CMD_CAT,65280)==TSH_R_OK&&Last.length==256&&Last.flags==(TSH_F_LAST|TSH_F_TRUNCATED)&&!memcmp(Last.payload,Big+65280,256));
-  path("/proc/big");static uint8_t out2[70*1024];size_t m=whole(TSH_CMD_CAT,out2,sizeof out2,&f,&t);CHECK(m==65536&&!memcmp(out2,Big,m)&&f==(TSH_F_LAST|TSH_F_TRUNCATED));
-  CHECK(run_(TSH_CMD_CAT,512)==TSH_R_OK&&Last.total==TSH_TOTAL_UNKNOWN&&!memcmp(Last.payload,Big+512,256));   /* /proc: size 0, so not known */
+  path("/proc/1/status");static uint8_t out2[70*1024];size_t m=whole(TSH_CMD_CAT,out2,sizeof out2,&f,&t);CHECK(m==65536&&!memcmp(out2,StatusBig,m)&&f==(TSH_F_LAST|TSH_F_TRUNCATED));
+  CHECK(run_(TSH_CMD_CAT,512)==TSH_R_OK&&Last.total==TSH_TOTAL_UNKNOWN&&!memcmp(Last.payload,StatusBig+512,256));   /* /proc: size 0, so not known */
+  /* cat under /proc: meminfo and <pid>/status only (SPEC-A Amendment 2); ls and stat of /proc stay allowed. */
+  path("/proc/meminfo");CHECK(run_(TSH_CMD_CAT,0)==TSH_R_OK&&Last.length>0);
+  {const char *no[]={"/proc/big","/proc/cpuinfo","/proc/fs/usage","/proc/12x/stat","/proc/7/stat","/proc/7/status/x","/proc//status","/proc/self/status","/PROC/big","/proc/meminfo2"};
+   for(size_t i=0;i<sizeof no/sizeof *no;i++){path(no[i]);CHECK(run_(TSH_CMD_CAT,0)==TSH_R_PATH);}}
+  path("/proc/big");CHECK(run_(TSH_CMD_STAT,0)==TSH_R_OK);path("/proc");CHECK(run_(TSH_CMD_LS,0)==TSH_R_OK);path("/proc/7");CHECK(run_(TSH_CMD_LS,0)==TSH_R_OK);
   path("/tmp/a.txt");CHECK(run_(TSH_CMD_CAT,100)==TSH_R_OK&&!Last.length&&Last.flags==TSH_F_LAST);}   /* past the end */
  /* Paging of a built text: ls of a folder with many entries; the pages join, and the cap cuts. */
  {static char names[300][24];unsigned before=FsN;for(unsigned i=0;i<40;i++){snprintf(names[i],24,"/tmp/sub/file%02u",i);add(names[i],FILE_,"abc",3,0);}

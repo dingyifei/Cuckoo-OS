@@ -42,12 +42,26 @@ static unsigned open_session(TSHState **sp,TSHReply *r,uint32_t sequence){
  r->session=id;r->length=8;r->total=8;r->flags=TSH_F_LAST;put32(r->payload,TSH_LEASE_S);put32(r->payload+4,TSH_CAPS);
  return TSH_R_OK;
 }
+static bool digits(const char *e);
+/* cat under /proc (SPEC-A Amendment 2): only /proc/meminfo and /proc/<pid>/status, the two reads shown not to wait (stock
+ * AP 1.0.7.22: meminfo's read FUN_10917738 walks the heap under its lock, mm_mallinfo FUN_10504d58; the task status read
+ * FUN_1091807c formats fields; HANDOFF section 6). Every other /proc file is refused PATH here, not in the shared codec: its
+ * read was not checked and could hold the control thread. ls and stat of /proc stay allowed (ps needs the listing). */
+static bool proc_cat_ok(const char *path){
+ static const char pre[]="/proc/";
+ for(size_t i=0;i<sizeof pre-1;i++){char c=path[i];if(c>='A'&&c<='Z')c=(char)(c-'A'+'a');if(c!=pre[i])return true;}   /* not under /proc */
+ const char *e=path+sizeof pre-1;
+ if(!strcmp(e,"meminfo"))return true;
+ const char *slash=strchr(e,'/');if(!slash||strcmp(slash,"/status"))return false;
+ char pid[12];size_t n=(size_t)(slash-e);if(!n||n>=sizeof pid)return false;memcpy(pid,e,n);pid[n]=0;return digits(pid);
+}
 static unsigned run_request(TSHState *s,const TSHRequest *q,uint32_t began){
  unsigned g=admit();if(g!=TSH_R_OK)return g;
  TSHJob j;memset(&j,0,sizeof j);j.state=s;j.session=q->session;j.sequence=q->sequence;j.arg=q->arg;j.cmd=q->cmd;
  if(tsh_takes_path(q->cmd)){
   const char *p=tsh_path_get(&s->path);if(!p)return s->path.count?TSH_R_LONG:TSH_R_PATH;   /* half a path, or none */
   unsigned rule=tsh_path_rule(p,q->cmd,j.path);if(rule!=TSH_R_OK)return rule;
+  if(q->cmd==TSH_CMD_CAT&&!proc_cat_ok(j.path))return TSH_R_PATH;
  }
  if(q->cmd==TSH_CMD_PEEK32&&q->arg!=TSH_PEEK_CHIP_ID)return TSH_R_ADDR;
  if(q->cmd==TSH_CMD_BRSTATE){j.refresh=shell_io_refresh();if(j.refresh==TD_RF_RUNNING||j.refresh==TD_RF_STALLED)return TSH_R_REFRESH;}   /* the files are the worker's */
