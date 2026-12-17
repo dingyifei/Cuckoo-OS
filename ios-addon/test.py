@@ -451,6 +451,13 @@ if selected('shared-sources'):
                  'DisplayPhoneTransport.h','DisplayPhoneUI.h','DisplayReplyObserver.h','NativeNavigation.h',
                  'TDPhoneBridge.h','TDPhoneReply.h','TDPhoneRun.h','TDPhoneStore.h','TDPhoneUI.h']:
         shared_exceptions[name]='phone header; the firmware/src copy is an unused leftover'
+    # C41 (c41(fw1)): the 1.0.6.11 firmware tree stays TMG26's, so these firmware copies are pinned to a1bdc2b2 by SHA-256 below;
+    # the phone copies carry C41 (refresh state, tile codec version 3, TD_BKR_TIME) until the trees join.
+    tmg26_copies={'diagnostics.c':'c519e0261605df8f8ddefad9744ffb4ace67dcb9293d39a50d418a7b301532aa','diagnostics.h':'84012e040ada6d7c0ec66e47253973af365f90afb19ef05ae0f04adc423d9ef6',
+                  'backup_word.c':'b5c470958a8f4e70dde1c7588c725c42758e1158fdb108602056720aaa3697c2','backup_word.h':'b246ae0ad9cb165331347d6d4f447ad8e5f2bf034d62aae98d0cf20b63a79d00',
+                  'tile_config.c':'efda7fd838e706635b4b6fe1737f09ee3db0b37d1b854178aaa16cc295b7f490','tile_config.h':'e8a89cf053d1780a0d292cf68b7c682fe6a4f772f5b9acd0ea078797c7f4684f'}
+    for name in tmg26_copies:
+        shared_exceptions[name]="1.0.6.11 firmware tree stays TMG26's (moduleBytes pin); phone copies carry C41 until the trees join"
     def c_sources(root):
         found={}
         for path in root.rglob('*'):
@@ -467,6 +474,11 @@ if selected('shared-sources'):
     if missing:raise RuntimeError('required shared source missing: '+', '.join(missing))
     stale=sorted(set(shared_exceptions)-set(common))
     if stale:raise RuntimeError('shared-sources exception no longer on both sides, remove it: '+', '.join(stale))
+    # The exception can't hide a firmware change: each of those firmware copies must still be a1bdc2b2's bytes.
+    for name,want in tmg26_copies.items():
+        if len(fw_sources[name])!=1:raise RuntimeError('shared source name is ambiguous: '+name)
+        got=hashlib.sha256(fw_sources[name][0].read_bytes()).hexdigest()
+        if got!=want:raise RuntimeError('firmware copy changed from TMG26 (a1bdc2b2): '+str(fw_sources[name][0].relative_to(ROOT))+' '+got)
     compared=0
     for name in common:
         if name in shared_exceptions:continue
