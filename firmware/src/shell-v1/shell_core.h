@@ -15,13 +15,13 @@
  * The state is one heap block, made at the first OPEN of a start and never freed (rnlink's thread finds it through the
  * lock's anchor); a session that ends only clears its words.
  * A job lost for TSH_BUSY_MS (30 s) frees the buffers for the next one: that is safe only because stock's control thread
- * runs its jobs one at a time, so a late job and a new one never overlap. Stock AP 1.0.7.22 (idx.py, SEEN):
- * rnlink_ctl_thread_init FUN_106aa074 sets a 16 KiB stack (mov.w r1,#0x4000 at 0x106aa1c4 into pthread_attr_setstacksize
- * at 0x106aa1ca) and starts "rayneo_link_ctl_thread" with pthread_create at 0x106aa200, entry FUN_106aa6d0. That entry is
- * one loop: receive one 16-byte message (FUN_106aa698, mq_receive), call its callback (blx r3 at 0x106aa736), free the
+ * runs its jobs one at a time, so a late job and a new one never overlap. Stock AP 1.0.7.22 (idx.py, SEEN; the instruction
+ * addresses: the bt-shell fw HANDOFF, Round 3 item 3): rnlink_ctl_thread_init FUN_106aa074 sets a 16 KiB stack (mov.w
+ * r1,#0x4000 into pthread_attr_setstacksize) and starts "rayneo_link_ctl_thread" with pthread_create, entry FUN_106aa6d0.
+ * That entry is one loop: receive one 16-byte message (FUN_106aa698, mq_receive), call its callback (blx r3), free the
  * message (FUN_106aa6b8), repeat. stock_ctl_post (FUN_106aa9c4) sends on "/rnlink_ctl_mq", the name the loop's queue is
- * opened by (FUN_106aa61c); that they are the same kernel queue is INFERRED from the name. Our worst chain on that thread
- * is 488 bytes of static frames (shell_job 136 + br_receipt_fits 352, -fstack-usage), well inside 16 KiB.
+ * opened by (FUN_106aa61c); that they are the same kernel queue is INFERRED from the name. Our worst chain on that thread is
+ * 488 bytes of static frames (shell_job 136 + br_receipt_fits 352, -fstack-usage), well inside 16 KiB.
  *
  * Races, all reads only: the backup refresh does not yield to a shell job (it yields to the flash copy; hooks.c is frozen),
  * so a worker, an OTA start or a PIN lock can begin while a posted job runs. The job still finishes and sends its one page
@@ -32,8 +32,9 @@
 #define TSH_EARLY_MS 300000u      /* no session in the first five minutes after a start (the dump's TDD_UPTIME_MS) */
 #define TSH_LEASE_MS (TSH_LEASE_S*1000u)
 #define TSH_CHECK_MS 1000u        /* the lock ticks every 250 ms; the session is checked once a second (the gate walks the task table) */
-/* log: stock's ring is 0xffff8 bytes (its device state, AP data 0x182981ac +4, read by idx.py). A pass that reads this much
- * has not found the end: the ring is not the one known here, or it is filling faster than it is read; the request fails. */
+/* log: stock's ring is 0xffff8 bytes (its device state +4, read by idx.py; the bt-shell fw HANDOFF, section 6). A pass that
+ * reads this much has not found the end: the ring is not the one known here, or it is filling faster than it is read; the
+ * request fails. */
 #define TSH_LOG_READ_MAX 0x140000u
 #define TSH_WORK 1024u            /* the job's line and file buffer, and the log's read size (stock copies it under BASEPRI 0x80) */
 #define TSH_BUSY_MS 30000u        /* a job that has not answered after this long is taken as lost (rnlink's control thread runs

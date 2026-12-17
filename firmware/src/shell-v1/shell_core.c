@@ -223,13 +223,13 @@ static unsigned ps(TSHState *s,Sink *k){
 }
 /* log: the ring is read twice, each time from its oldest byte (stock gives every reader its own place in it and never waits
  * in its read: what is there, or 0): once to count it, once to the window. -1: it could not be read, or no end was found.
- * Stock AP 1.0.7.22, static reading with P/si/index/idx.py (--release 1.0.7.22): FUN_104f67d4 registers "/dev/rnsyslog"
- * (string 0x1801c594) with the file operations at 0x181dfd74: open FUN_104f6494, read FUN_104f66f0, overrun skip
- * FUN_104f63a0. open allocates a 0x20-byte reader of its own (FUN_1050251c(0x20)), starts it at the oldest byte and links it
- * into the device's reader list under BASEPRI 0x80; read takes its place from that open's private pointer (filep +0x14),
- * moves it past lapped bytes (FUN_104f63a0), copies what is there under BASEPRI 0x80 and returns the count, 0 when nothing
- * is new: no semaphore or wait on that path (it asserts if called from an interrupt). The ring is 0xffff8 bytes at
- * 0x182a0860 (private data 0x182981ac); TSH_LOG_READ_MAX bounds a pass that never meets the end. */
+ * Stock AP 1.0.7.22, static reading with P/si/index/idx.py (--release 1.0.7.22; the data addresses: the bt-shell fw HANDOFF,
+ * section 6): FUN_104f67d4 registers "/dev/rnsyslog" with its file operations: open FUN_104f6494, read FUN_104f66f0, overrun
+ * skip FUN_104f63a0. open allocates a 0x20-byte reader of its own (FUN_1050251c(0x20)), starts it at the oldest byte and
+ * links it into the device's reader list under BASEPRI 0x80; read takes its place from that open's private pointer (filep
+ * +0x14), moves it past lapped bytes (FUN_104f63a0), copies what is there under BASEPRI 0x80 and returns the count, 0 when
+ * nothing is new: no semaphore or wait on that path (it asserts if called from an interrupt). The ring is 0xffff8 bytes (the
+ * size in the device's private data); TSH_LOG_READ_MAX bounds a pass that never meets the end. */
 static int ring_pass(TSHState *s,uint32_t skip,uint8_t *out,uint32_t want){
  int fd=shell_io_open(ring);if(fd<0)return -1;
  uint32_t seen=0,got=0;bool end=false;

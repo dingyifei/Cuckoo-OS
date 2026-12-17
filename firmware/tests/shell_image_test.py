@@ -134,7 +134,7 @@ def main():
 def refusals(code,names,link,whole,base,made,got):
     args=lambda c=code,n=names:(c,n,link,whole,base,made)
     inside=next(i for i,(x,op,ops) in enumerate(code) if got['start']<x<got['end'] and op=='bl');x,op,ops=code[inside]
-    for what,new in (('a call to the NAND erase','0x%x'%0x104b_7a4a),('a call to the NAND block write','0x%x'%0x1097_660c),('a call to open for writing (re_write)',hex(link['re_write']&~1) if 're_write' in link else '0x1090fff0')):
+    for what,new in (('a call to the NAND erase','0x%x'%0x104b_7a4a),('a call to the NAND block write','0x%x'%0x1097_660c),('a call to open for writing (re_write)',hex(link['re_write']&~1) if 're_write' in link else '0x%x'%0x1090_fff0)):
         refuse(what,*args(code[:inside]+[(x,op,new)]+code[inside+1:]))
     for what,ins in (('an indirect call',(x,'blx','r3')),('a jump through a register',(x,'bx','r3')),('a NAND controller address',(x,'.word','0x40198000')),
                      ('a RAM address',(x,'.word',hex(0x1975_dd50))),('a stock flash address (ioctl)',(x,'.word',hex(0x1090_f14f))),('a second peripheral word',(x,'.word','0x40080004')),
