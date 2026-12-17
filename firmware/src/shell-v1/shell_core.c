@@ -46,14 +46,26 @@ static unsigned open_session(TSHState **sp,TSHReply *r,uint32_t sequence){
  * AP 1.0.7.22: meminfo's read FUN_10917738 walks the heap under its lock, mm_mallinfo FUN_10504d58; the task status read
  * FUN_1091807c formats fields; HANDOFF section 6). Every other /proc file is refused PATH here, not in the shared codec: its
  * read was not checked and could hold the control thread. ls and stat of /proc stay allowed (ps needs the listing). */
+/* path starts with root, case-folded (root is lower case); at: what follows it. */
+static bool folded_prefix(const char *path,const char *root,size_t n){
+ for(size_t i=0;i<n;i++){char c=path[i];if(c>='A'&&c<='Z')c=(char)(c-'A'+'a');if(c!=root[i])return false;}
+ return true;
+}
 static bool proc_cat_ok(const char *path){
  static const char pre[]="/proc/";
- for(size_t i=0;i<sizeof pre-1;i++){char c=path[i];if(c>='A'&&c<='Z')c=(char)(c-'A'+'a');if(c!=pre[i])return true;}   /* not under /proc */
+ if(!folded_prefix(path,pre,sizeof pre-1))return true;   /* not under /proc */
  const char *e=path+sizeof pre-1;
  size_t len=strlen(e),n=0;   /* memcmp and strlen only: the module's freestanding string.h and the read-only list */
  if(len==sizeof "meminfo"-1&&!memcmp(e,"meminfo",len))return true;
  while(e[n]>='0'&&e[n]<='9')n++;
  return n&&n<=10&&len==n+sizeof "/status"-1&&!memcmp(e+n,"/status",sizeof "/status"-1);
+}
+/* /tmp/db and everything below it, for ls, stat and cat (SPEC-A Amendment 3): stock makes it on tmpfs (FUN_10a595c8 mkdir;
+ * FUN_10a59600 and FUN_10a59650 open under it, the latter beside "ro." property names; 1.0.7.22, idx.py): a key-value
+ * store of settings (INFERRED). Refused here, glasses side, like the /proc rule; the shared codec is unchanged. */
+static bool tmp_db(const char *path){
+ static const char db[]="/tmp/db";
+ return folded_prefix(path,db,sizeof db-1)&&(path[sizeof db-1]==0||path[sizeof db-1]=='/');
 }
 static unsigned run_request(TSHState *s,const TSHRequest *q,uint32_t began){
  /* The offset is bounded by the command's cap (SPEC-A Amendment 3 item 2), here before any read: the phone never asks past
@@ -65,7 +77,7 @@ static unsigned run_request(TSHState *s,const TSHRequest *q,uint32_t began){
  if(tsh_takes_path(q->cmd)){
   const char *p=tsh_path_get(&s->path);if(!p)return s->path.count?TSH_R_LONG:TSH_R_PATH;   /* half a path, or none */
   unsigned rule=tsh_path_rule(p,q->cmd,j.path);if(rule!=TSH_R_OK)return rule;
-  if(q->cmd==TSH_CMD_CAT&&!proc_cat_ok(j.path))return TSH_R_PATH;
+  if((q->cmd==TSH_CMD_CAT&&!proc_cat_ok(j.path))||tmp_db(j.path))return TSH_R_PATH;
  }
  if(q->cmd==TSH_CMD_PEEK32&&q->arg!=TSH_PEEK_CHIP_ID)return TSH_R_ADDR;
  if(q->cmd==TSH_CMD_BRSTATE){j.refresh=shell_io_refresh();if(j.refresh==TD_RF_RUNNING||j.refresh==TD_RF_STALLED)return TSH_R_REFRESH;}   /* the files are the worker's */
