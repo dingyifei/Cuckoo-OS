@@ -371,7 +371,7 @@ static NSString *RedactStringAt(NSString *s, int depth) {
     s = TIOWireLogScrubIdentifiers(s);
     if (s.length > 262144) return RedactedMarker(length);
     if (length < 7) return s;   // "id=" and the shortest value masked below
-    static NSRegularExpression *authorization, *bearer, *jwt, *identity, *mac, *pair, *more, *nested; static dispatch_once_t o;
+    static NSRegularExpression *authorization, *whole, *bearer, *jwt, *identity, *mac, *pair, *more, *nested; static dispatch_once_t o;
     dispatch_once(&o, ^{
         // C41 (M4): an Authorization header's value is hidden whole, up to the end of its field or line (a quotation mark, a backslash, &, a
         // comma, ; } ] or a line break): "Basic <base64>" and "Bearer <token> more" alike, not only their first word. The name ends in
@@ -401,18 +401,18 @@ static NSString *RedactStringAt(NSString *s, int depth) {
         // (pinCode, PIN_CODE). Case is compared only there, (?-i:…): pinned, shipping, latency, telemetry and LATENCY stay readable.
         // One look per run of name characters, from its start, (?>…), as for the credential words.
         NSArray<NSString *> *wordList = [PrivateWordList() arrayByAddingObjectsFromArray:@[@"latitude", @"longitude", @"lat", @"lng", @"lon", @"location", @"coordinates?"]];
-        NSString *wordNames = [NSString stringWithFormat:
-            @"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*?(?-i:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))(?:%@)(?-i:(?![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])|(?=[A-Z][a-z]))[A-Za-z0-9_-]*)",
-            [wordList componentsJoinedByString:@"|"]];
+        NSString *wordShape = @"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*?(?-i:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))(?:%@)(?-i:(?![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])|(?=[A-Z][a-z]))[A-Za-z0-9_-]*)";
+        NSString *wordNames = [NSString stringWithFormat:wordShape, [wordList componentsJoinedByString:@"|"]];
         NSString *phoneNames = [NSString stringWithFormat:
             @"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*?(?-i:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))(?:%@)(?![A-Za-z0-9_-]))",
             [PhoneWordList() componentsJoinedByString:@"|"]];
-        NSString *names = [NSString stringWithFormat:
+        // C41 (p5l3): credNames, the credential and identifier names, also go to the whole rule below; names adds the p5l words and places.
+        NSString *credNames = [NSString stringWithFormat:
             @"(?<![A-Za-z0-9_-])_?id(?:entifier)?|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:token|secret(?:[_.-]?key)?|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api[_.-]?key|app[_.-]?key|access[_.-]?key|%@|serial(?:[_.-]?number)?|mac[_.-]?address|uuid)[A-Za-z0-9_-]*)"
              "|(?<![A-Za-z0-9_-])(?:(?:[A-Za-z0-9]+_)?(?:sn|mac|imei|udid)|address|bluetooth_?address)"   // whole names: not asn, machine or snapshot
-             "|(?<![A-Za-z0-9_-])[A-Za-z0-9]*[a-z0-9](?-i:Sn|SN|Mac|MAC|Imei|IMEI|Udid|UDID)"        // deviceMac, glassesSn
-             "|%@|%@",
-            [ids componentsJoinedByString:@"|"], wordNames, phoneNames];
+             "|(?<![A-Za-z0-9_-])[A-Za-z0-9]*[a-z0-9](?-i:Sn|SN|Mac|MAC|Imei|IMEI|Udid|UDID)",       // deviceMac, glassesSn
+            [ids componentsJoinedByString:@"|"]];
+        NSString *names = [NSString stringWithFormat:@"%@|%@|%@", credNames, wordNames, phoneNames];
         // "Four or more" is written as four and then any number: with {4,} and with ++ the engine keeps a state for each character, gives up at
         // 100,000 to 200,000 of them, and then finds nothing from that value on. Spaces are [\s]*, not \s*, for the same reason.
         NSString *part = @"[^\"&\\s,}\\\\\\]]", *one = [NSString stringWithFormat:@"(?!<redacted)%@{4}%@*", part, part];
@@ -427,6 +427,27 @@ static NSString *RedactStringAt(NSString *s, int depth) {
             @"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:(?:private|session|auth|(?:(?<![A-Za-z])sign|(?-i:(?<=[a-z0-9])Sign)))(?:[_.-]?key(?!board)| key(?![A-Za-z0-9]))"
              "|auth(?:[_.-]?code| code(?![A-Za-z0-9]))|bluetooth[ _.-]?address|device[ _.-]?(?:mac|sn)(?![A-Za-z0-9])"
              "|(?:serial number|(?:api|app|access|secret) key)(?![A-Za-z0-9]))[A-Za-z0-9_-]*)";
+        // C41 (p5l2): the contact, network, PIN and code names (PrivateWords, the phone words, PrivatePairNames) hide their whole value:
+        // spaces, ' and ; included, up to a double quotation mark, a backslash, &, a comma, } ] or a line break, so "phone: +1 555 123 4567",
+        // "ssid: My Home Wifi" and "email: o'brien@example.com" go whole. Group 1 is the value, the name stays. It is found together with
+        // pair, more and nested (below) and their ranges are hidden as one, so it never hides less than they do. Places keep the pair rule.
+        NSMutableArray<NSString *> *pairNames = [NSMutableArray new];
+        for (NSArray<NSString *> *name in PrivatePairNames()) [pairNames addObject:[name componentsJoinedByString:@"[_.-]?"]];
+        // C41 (p5l3, narrowed by p5l3b): and the secret names and the identifiers that wirelog.info.body says are replaced, when they END the
+        // name: token, password, passwd, cookie, secret, credential, signature, ticket, authorization, auth code, the api/app/access/secret/
+        // session/private/auth/sign key names, device/account/user id, serial number, and sn and mac as words of their own (glassesSn,
+        // device_mac; not asn). "token: abcd efgh" and "Cookie: sid=abcd1234; auth=efgh5678" go whole. A name with more words after it
+        // (authorizationStatus, tokenCount, cookieEnabled) and bare id, identifier, address, uuid, imei and udid keep the pair rule, whose
+        // value is one token: "id=2 at=copy" keeps "at=copy". Places stay on the pair rule too.
+        // C41 (p5l3c): a secret word may end the name with a plural s or a value suffix (cookies, credentials, secrets, tokenValue,
+        // api_key_values); the identifiers (device/account/user id, serial number, sn, mac) take no suffix.
+        NSString *credWhole =
+            @"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*?(?:(?:token|passw(?:or)?d|cookie|secret|credential|signature|ticket|authori[sz]ation|auth[ _.-]?code"
+             "|(?:api|app|access|secret|session|private|auth|(?<![A-Za-z])sign|(?-i:(?<=[a-z0-9])Sign))[ _.-]?key)(?:s|[_.-]?values?)?"   // C41 (p5l3c): cookies, credentials, tokenValue
+             "|(?:device|account|user)[ _.-]?id|serial[ _.-]?number|(?-i:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z]))(?:sn|mac))(?![A-Za-z0-9_-]))";
+        NSString *wholeNames = [NSString stringWithFormat:@"%@|%@|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:%@)[A-Za-z0-9_-]*)|%@",
+            [NSString stringWithFormat:wordShape, [PrivateWordList() componentsJoinedByString:@"|"]], phoneNames, [pairNames componentsJoinedByString:@"|"], credWhole];
+        whole = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"(?:%@)%@((?!<redacted)[^\"\\\\\\r\\n&,}\\]]+)", wholeNames, between] options:NSRegularExpressionCaseInsensitive error:nil];
         // And any name of either pass with one or two more words after a dot: token.value, device.id.old, token.a.b. Two at most: with no
         // limit, a run of "token.a" was tried to its end from every "token" in it (minutes for 256 KB).
         more = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"((?:%@)(?:\\.(?>[A-Za-z0-9_-][A-Za-z0-9_-]*)){0,2}+|(?:%@)(?:\\.(?>[A-Za-z0-9_-][A-Za-z0-9_-]*)){1,2}+)%@", spaced, names, value] options:NSRegularExpressionCaseInsensitive error:nil];
@@ -449,23 +470,17 @@ static NSString *RedactStringAt(NSString *s, int depth) {
             if (b && ![a isEqualToData:b]) out = [[NSString alloc] initWithData:b encoding:NSUTF8StringEncoding] ?: out;
         }
     }
-    for (NSRegularExpression *re in @[authorization, bearer, jwt, identity, mac]) {
-        NSArray<NSTextCheckingResult *> *hits = [re matchesInString:out options:0 range:NSMakeRange(0, out.length)];
-        if (!hits.count) continue;
-        NSMutableString *m = [out mutableCopy];
-        for (NSTextCheckingResult *hit in hits.reverseObjectEnumerator) {
-            NSRange r = re == authorization ? [hit rangeAtIndex:1] : hit.range;   // the authorization rule keeps the name
-            [m replaceCharactersInRange:r withString:RedactedMarker(r.length)];
-        }
-        out = [m copy];
-    }
-    // First what any of the three finds in the same text, so that none takes away a name that another one needs; then the second pass on what is left.
+    // First what any of these finds in the same text, so that none takes away a name or a value that another one needs and the union is
+    // hidden: the value shapes (bearer, jwt, identity, mac: the whole match), the authorization and whole rules (their group 1) and pair,
+    // more and nested (group 3). C41 (p5l3): the value shapes were a pass of their own before, and a value that began with their marker
+    // was then skipped by the rest ("Authorization: Basic ab;cd" kept ";cd"). Then the second pass on what is left.
     // Most texts have no such name: for those it stays at two looks.
     for (int round = 0; round < 2; round++) {
         NSMutableIndexSet *hide = [NSMutableIndexSet new];
-        for (NSRegularExpression *re in round ? @[more] : @[pair, more, nested]) {
+        for (NSRegularExpression *re in round ? @[more] : @[bearer, jwt, identity, mac, authorization, whole, pair, more, nested]) {
             if (re == nested && !hide.count) break;   // the last name of such a row is found alone, too
-            for (NSTextCheckingResult *hit in [re matchesInString:out options:0 range:NSMakeRange(0, out.length)]) [hide addIndexesInRange:[hit rangeAtIndex:3]];
+            NSUInteger group = re == authorization || re == whole ? 1 : re == pair || re == more || re == nested ? 3 : 0;
+            for (NSTextCheckingResult *hit in [re matchesInString:out options:0 range:NSMakeRange(0, out.length)]) [hide addIndexesInRange:[hit rangeAtIndex:group]];
         }
         if (!hide.count) break;
         NSMutableString *m = [out mutableCopy];
