@@ -60,7 +60,8 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 /* Bytes of flash kept and to keep of the plan the manifest was started with, without the list of files; the measured rate, 0 until a segment arrived. */
 @property(nonatomic,readonly) uint64_t bytesDone,bytesTotal;
 /* For the page alone: bytesDone and what came of the part that arrives now, counted from its own transfer's progress events
- * (the bytes of their chunkData, the receiver's own count; at most the part's length). It goes back to bytesDone when the part
+ * (the bytes of their chunkData, the receiver's own count; without chunkData, as on RayNeo AI 1.0.37, the event's integer `progress`
+ * as a share of the part; at most the part's length). It goes back to bytesDone when the part
  * is asked for again, the next part is asked for, or the run ends, and is never saved, resumed from or written anywhere. tick
  * tells `changed` when it moved, so the page draws it at most once a second and never per chunk. */
 @property(nonatomic,readonly) uint64_t bytesShown;

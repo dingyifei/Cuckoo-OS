@@ -199,6 +199,10 @@ static NSDictionary *Progress(NSString *task,NSString *role,NSString *device,id 
  return TIOFlashDumpEventForMain(e);
 }
 static NSData *Bytes(NSUInteger n){return [NSMutableData dataWithLength:n];}
+static NSDictionary *Percent(NSString *task,NSString *role,NSString *device,id progress){   // C41: an event without chunkData, as RayNeo AI 1.0.37 may send it
+ NSMutableDictionary *e=[@{@"eventType":@"fileShareProgress",@"role":role,@"taskId":task,@"device":@{@"id":device}} mutableCopy];if(progress)e[@"progress"]=progress;
+ return TIOFlashDumpEventForMain(e);
+}
 static void Open(void){Seed(@[@3]);Go();Uuid=nil;Pump(^BOOL{return Uuid&&Dump.state==TIOFlashDumpReceiving;});[Jobs removeAllObjects];[Later removeAllObjects];assert(Uuid&&Dump.state==TIOFlashDumpReceiving);}   // part 3.0 is open; the glasses wait
 static void Close(void){if(Dump.running)[Dump cancel];dump_job(State,DUMP_JOB_CANCEL,NULL);Idle();assert(!Dump.running&&!State->open&&!Jobs.count&&!Later.count);}   // the glasses' part ends too
 static void Shown(void){
@@ -218,8 +222,16 @@ static void Shown(void){
  // Not of this part: another transfer, the sender's side, other glasses, a stock file; an event without a chunk, or with a count sent along.
  NSString *own=[[Uuid stringByReplacingOccurrencesOfString:@"-" withString:@""] lowercaseString],*other=[[own substringToIndex:31] stringByAppendingString:[own hasSuffix:@"0"]?@"1":@"0"];
  for(NSDictionary *e in @[Progress(other,@"receiver",Peer,Bytes(40960)),Progress(Uuid,@"sender",Peer,Bytes(40960)),Progress(Uuid,@"receiver",@"glasses-2",Bytes(40960)),
-   Progress(@"0123456789abcdef0123456789abcdef",@"receiver",Peer,Bytes(40960)),Progress(Uuid,@"receiver",Peer,nil),TIOFlashDumpEventForMain(sent)])[Dump fileEvent:e];
+   Progress(@"0123456789abcdef0123456789abcdef",@"receiver",Peer,Bytes(40960)),Percent(Uuid,@"receiver",Peer,nil),TIOFlashDumpEventForMain(sent),
+   Percent(other,@"receiver",Peer,@90),Percent(Uuid,@"sender",Peer,@90),Percent(Uuid,@"receiver",@"glasses-2",@90)])[Dump fileEvent:e];
  assert(Dump.bytesShown==done+410600&&Dump.running);
+ // C41: without chunkData the integer progress (received bytes times 100 over the file's size) moves the amount to that share of the
+ // part, never back; a lower one, zero, a negative one or no number leaves it.
+ [Dump fileEvent:Percent(Uuid,@"receiver",Peer,@50)];assert(Dump.bytesShown==done+length/2);
+ for(id low in @[@10,@0,@-5,@"75",[NSNull null],@(NAN)])[Dump fileEvent:Percent(Uuid,@"receiver",Peer,low)];assert(Dump.bytesShown==done+length/2);
+ [Dump fileEvent:Percent(Uuid,@"receiver",Peer,@75)];assert(Dump.bytesShown==done+length*3/4);
+ [Dump fileEvent:Percent(Uuid,@"receiver",Peer,@250)];assert(Dump.bytesShown==done+length);   // counted twice: at most the part
+ Close();Open();Dump.changed=^{tells++;};assert(Dump.bytesShown==done);manifest=[NSData dataWithContentsOfURL:list];left=[Dump secondsLeftWithPersonal:NO];   // a new run of the same part
  // At most the part's length: the receiver counts a piece sent twice again.
  [Dump fileEvent:Progress(Uuid,@"receiver",Peer,Bytes(3*TDD_SEGMENT_MAX))];assert(Dump.bytesShown==done+length);
  // None of it is kept: the manifest, what is done, the time left, the part's row.

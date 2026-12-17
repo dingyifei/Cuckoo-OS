@@ -370,10 +370,17 @@ static NSString *Reason(unsigned r){
  });
 }
 /* A progress event of the part that arrives now: its chunk's bytes, for bytesShown alone. The receiver counts what comes in, a
-   piece sent twice too, so the count stops at the part's length. No `changed` here: tick tells it. */
+   piece sent twice too, so the count stops at the part's length. No `changed` here: tick tells it.
+   C41: an event without chunkData (not recorded on RayNeo AI 1.0.37) falls back to its integer `progress`, the receiver's own
+   received bytes times 100 over the file's size (ios-file-share-and-protobuf.md C27, C28): the amount moves to that share of the
+   part, never back, and never past its end (a piece sent twice counts there too). */
 - (void)arrived:(NSDictionary *)event{
- id n=event[TIOFlashDumpChunkBytesKey];if(![event[@"role"] isEqual:@"receiver"]||![n isKindOfClass:NSNumber.class]||[n longLongValue]<=0||![self arrivingCounts])return;
- _arriving=MIN(_arriving+[n unsignedLongLongValue],(uint64_t)_part.length);
+ if(![event[@"role"] isEqual:@"receiver"]||![self arrivingCounts])return;
+ id n=event[TIOFlashDumpChunkBytesKey];
+ if([n isKindOfClass:NSNumber.class]){if([n longLongValue]>0)_arriving=MIN(_arriving+[n unsignedLongLongValue],(uint64_t)_part.length);return;}
+ id percent=event[@"progress"];if(![percent isKindOfClass:NSNumber.class]||!isfinite([percent doubleValue])||[percent doubleValue]<=0)return;
+ uint64_t share=(uint64_t)((double)_part.length*MIN([percent doubleValue],100.0)/100.0);
+ _arriving=MAX(_arriving,MIN(share,(uint64_t)_part.length));
 }
 - (void)tick{
  if(!self.running)return;NSTimeInterval now=self.clock();
