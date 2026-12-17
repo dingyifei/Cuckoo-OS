@@ -105,9 +105,15 @@ def check(code,names,link,whole,base,made):
     load=[c for c in code if by['shell_io_chip_id'][0]<=c[0]<min(x for x in order if x>by['shell_io_chip_id'][0]) and c[1].startswith('ldr') and '[' in c[2] and 'pc' not in c[2]]
     assert len(load)==1,'shell_io_chip_id: %d loads through a register, not one'%len(load)
     return dict(start=first,end=end,functions=sum(1 for a in names if first<=a<end),calls={allowed.get(t) or ours.get(t) or lib.get(t):len(f) for t,f in calls.items()},tables=tables,constants=len(constants),holders=sorted(holders))
-# The sources' own string literals that a compiler may load as words: four bytes of their text; and the CRC polynomial.
+# The sources' own string literals that a compiler may load as words when it copies a short literal: the aligned four-byte
+# chunks of their text from its start (offsets 0, 4, 8, ...), never one in the peripheral range 0x40000000..0x5fffffff (a
+# printable chunk there would hide a peripheral address); and the CRC polynomial. LITERAL_WINDOWS: every window, for the
+# refusals below.
 SRC=''.join((FW/'src'/x).read_text() for x in RO.SOURCES)+(FW/'src/shell-v1/shell_codec.h').read_text()+(FW/'src/shell-v1/shell_core.h').read_text()
-TEXT={struct.unpack('<I',t[i:i+4].encode())[0] for t in re.findall(r'"([ -~]*?)"',SRC) for i in range(len(t)-3) if t.isascii()}|{0xedb88320}
+LITERALS=[t for t in re.findall(r'"([ -~]*?)"',SRC) if t.isascii()]
+PERIPHERAL=range(0x40000000,0x60000000)
+LITERAL_WINDOWS={struct.unpack('<I',t[i:i+4].encode())[0] for t in LITERALS for i in range(len(t)-3)}
+TEXT={v for v in (struct.unpack('<I',t[i:i+4].encode())[0] for t in LITERALS for i in range(0,len(t)-3,4)) if v not in PERIPHERAL}|{0xedb88320}
 def refuse(what,*a):
     try:check(*a)
     except AssertionError:refuse.count+=1;return
@@ -132,7 +138,9 @@ def refusals(code,names,link,whole,base,made,got):
         refuse(what,*args(code[:inside]+[(x,op,new)]+code[inside+1:]))
     for what,ins in (('an indirect call',(x,'blx','r3')),('a jump through a register',(x,'bx','r3')),('a NAND controller address',(x,'.word','0x40198000')),
                      ('a RAM address',(x,'.word',hex(0x1975_dd50))),('a stock flash address (ioctl)',(x,'.word',hex(0x1090_f14f))),('a second peripheral word',(x,'.word','0x40080004')),
-                     ('a fast-RAM word',(x,'.word','0x12dae1'))):
+                     ('a fast-RAM word',(x,'.word','0x12dae1')),
+                     *[('a literal window in the peripheral range (%#x)'%v,(x,'.word',hex(v))) for v in sorted(LITERAL_WINDOWS&set(PERIPHERAL))[:1]],
+                     *[('a literal window not at a 4-byte step (%#x)'%v,(x,'.word',hex(v))) for v in sorted(w for w in LITERAL_WINDOWS-TEXT if w not in PERIPHERAL and 0x10000000<=w<0x70000000)[:1]]):
         refuse(what,*args(code[:inside]+[ins]+code[inside:]))
     # 0x40080000 in a function other than the three.
     by={n:y for y,n in names.items() if got['start']<=y<got['end']}

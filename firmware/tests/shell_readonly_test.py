@@ -35,7 +35,8 @@ LIBRARY={'memcpy','memset','memcmp','strlen'}
 EXTERNAL=set(READS)|SHARED|OURS|LIBRARY
 WRITES=re.compile(r'\b(re_write|re_unlink|stock_rename|tap_fs_mkdir|tap_fs_fsync|tap_fs_fwrite|tap_fs_fflush|tap_fs_fopen|tap_fs_fileno|'
                   r'fwrite|fopen|unlink|remove|rename|mkdir|rmdir|fsync|fflush|sync|truncate|ftruncate|mount|umount|ioctl|creat|'
-                  r'stock_nand_\w+|stock_nor_\w+|stock_ft_\w+|dump_io_\w+)\s*\(')
+                  r'stock_nand_\w+|stock_nor_\w+|stock_ft_\w+|dump_io_\w+|'
+                  r'write|pwrite|\w*_write|\w*_unlink|\w*_remove|\w*_rename|\w*_mkdir|\w*_rmdir|\w*_truncate|\w*_f?sync)\s*\(')   # any prefix's write family
 def code(text):
     """The text without comments and with every string literal emptied."""
     text=re.sub(r'/\*.*?\*/|//[^\n]*','',text,flags=re.S);return re.sub(r'"(?:\\.|[^"\\])*"','""',text)
@@ -71,7 +72,8 @@ def source_rule():
     alter('SH_READ 2',texts={native:t.replace('SH_READ=1','SH_READ=2')})
     alter('a second re_open',texts={native:t.replace('void shell_io_close(int fd)','int x(void){return re_open("/tmp/x",SH_READ);}\nvoid shell_io_close(int fd)')})
     alter('SH_READ elsewhere',texts={native:t.replace('void shell_io_close(int fd)','int y=SH_READ;\nvoid shell_io_close(int fd)')})
-    for call in ('re_write(fd,p,n)','re_unlink(path)','stock_rename(a,b)','tap_fs_fopen(path,"wb")','tap_fs_mkdir(path,0)','ioctl(fd,1,0)','tap_fs_fsync(fd)','dump_io_nor(0,p,1)'):
+    for call in ('re_write(fd,p,n)','re_unlink(path)','stock_rename(a,b)','tap_fs_fopen(path,"wb")','tap_fs_mkdir(path,0)','ioctl(fd,1,0)','tap_fs_fsync(fd)','dump_io_nor(0,p,1)',
+                 'write(fd,p,n)','tap_fs_write(fd,p,n)','tap_fs_unlink(path)','stock_remove(path)','tap_fs_rename(a,b)','stock_mkdir(path)','tap_fs_truncate(path,0)','stock_sync()'):
         alter(call,texts={native:t.replace('void shell_io_close(int fd){','void shell_io_close(int fd){(void)'+call+';')})
     alter('a fourth source',folder=folder|{'shell_more.c'})
     alter('an unlisted source',spec=dict(spec,sources=[r for r in spec['sources'] if r['source']!='shell-v1/shell_core.c']))
