@@ -87,7 +87,8 @@ typedef struct {
  uint8_t status;        /* the last status value logged */
  uint8_t light;         /* the light check's last answer logged */
  TDBackupPass pass;     /* the status probe's pass (refresh.h); app task only */
- BRPackage receipt;     /* for the pass: the set that this build's receipt names */
+ bool stale;            /* atomic: another task saw a reason to drop the pass */
+ BRPackage receipt;     /* for the pass: the set that this build's receipt names; before any pass, the init's check uses it */
  bool polled,booted,reserve_logged,checked,status_logged,present;
 } BRHooks;
 

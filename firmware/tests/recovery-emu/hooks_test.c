@@ -316,6 +316,11 @@ static void light_tests(void){
   assert(!h->pass.stage&&!h->pass.scratch&&!h->pass.word.present);
  }
  LightCost=0;
+ /* The same events on another task: that task leaves the pass alone, and the next query drops it. */
+ for(unsigned why=0;why<3;why++){
+  (void)light(&w);Tid=82;if(why==0)remote();if(why==1)br_hook_local_start(Ota);if(why==2)(void)br_hook_confirm(BR_REC_IDLE);
+  assert(h->pass.stage==TD_BK_DONE&&h->stale);Tid=81;assert(br_light_pass()==&h->pass&&!h->pass.stage&&!h->stale);
+ }
  /* A refused start changes nothing, so it keeps the result; a worker in the table is the answer itself. */
  (void)light(&w);Table[9]=rw_worker_entry;remote();assert(h->pass.stage==TD_BK_DONE&&light(&w)==RW_WRITING);Table[9]=NULL;
  /* Not this build's set: a size, the manifest, a file gone, another build's receipt, none. */

@@ -130,8 +130,14 @@ static void stock_cleanup(void *ctx){
 /* The backup's files may change from here on, or have changed: what the status probe found so far is about other files. */
 static void light_drop(BRTarget *t){
  BRHooks *h=hooks_of(t);
+ __atomic_store_n(&h->stale,false,__ATOMIC_RELEASE);
  if(h->pass.scratch)stream_free(h->pass.scratch);
  memset(&h->pass,0,sizeof h->pass);
+}
+/* From stock's calls, whatever task they come on: the pass itself belongs to the app task. */
+static void light_stale(void){
+ BRTarget *t=lock_refresh_any();if(!t)return;
+ if(on_app(t))light_drop(t);else __atomic_store_n(&hooks_of(t)->stale,true,__ATOMIC_RELEASE);
 }
 static bool launch(void *ctx){
  BRTarget *t=ctx;reserve_line(t);light_drop(t);
@@ -158,9 +164,9 @@ static bool receipt(BRTarget *t,BRPackage *p){
  * none because the user data was reset. A cut inside the counter's own replacement leaves it absent too, with the count in
  * the temporary file: not settled. */
 static bool settled(void *ctx){
- BRTarget *t=ctx;BRHooks *h=hooks_of(t);BRPackage p;
+ BRTarget *t=ctx;BRHooks *h=hooks_of(t);
  if(h->before!=0&&(h->before!=BR_C_ABSENT||h->vfs.size(t,rs_path(BR_ATTEMPTS_TMP))!=BR_ABSENT))return false;
- return receipt(t,&p);
+ return receipt(t,&h->receipt);
 }
 static const RFOps flow_ops={.sample=sample,.stock_cleanup=stock_cleanup,.launch_reserved=launch,
  .reserve_ready=reserve_ready,.copy_active=copy_active,.settled=settled};
@@ -220,7 +226,7 @@ void br_hook_service_init(void *ota){
 int br_hook_confirm(uint32_t previous_state){
  int ok=re_confirm();
  BRTarget *t=lock_refresh_any();BRHooks *h=hooks_of(t);
- if(h&&on_app(t))light_drop(t);
+ light_stale();
  if(h&&on_app(t))(void)rf_observe_confirm(&h->flow,record_of(previous_state),ok);
  return ok;
 }
@@ -238,14 +244,13 @@ void br_hook_confirm_cleanup(void){
 /* ---------------------------------------------------------------- new starts: the task table only */
 static void refuse_remote(void *ota){(void)re_reply(ota,0);}   /* stock's negative type 4 reply, no cleanup */
 static void refuse_local(void *ota){(void)ota;}                /* stock drops a duplicate the same way: log, return */
-static void transfer_starts(void){BRTarget *t=lock_refresh_any();if(on_app(t))light_drop(t);}
 void br_hook_remote_start(void *ota,void *message){
  uint32_t from=stream_tick();
  bool refused=re_transfer_busy(brt_walk,NULL,refuse_remote,ota);
  BRF("walk","at=start present=%u",(unsigned)refused);
  BRF("admit","kind=remote present=%u verdict=%s",(unsigned)refused,refused?"refuse":"stock");
  BRF("hold","site=start us=%u",(stream_tick()-from)*1000u);
- if(!refused){transfer_starts();re_start(ota,message);}
+ if(!refused){light_stale();re_start(ota,message);}
 }
 void br_hook_local_start(void *ota){
  uint32_t from=stream_tick();
@@ -253,7 +258,7 @@ void br_hook_local_start(void *ota){
  BRF("walk","at=start present=%u",(unsigned)refused);
  BRF("admit","kind=local present=%u verdict=%s",(unsigned)refused,refused?"refuse":"stock");
  BRF("hold","site=start us=%u",(stream_tick()-from)*1000u);
- if(!refused){transfer_starts();re_local(ota);}
+ if(!refused){light_stale();re_local(ota);}
 }
 
 /* ---------------------------------------------------------------- report */
@@ -271,7 +276,11 @@ unsigned br_refresh_status(void){
   * only looks at sizes. */
  return present||(t&&rw_result(&t->task)!=RW_VERIFIED)?report(t,present):RW_UNKNOWN;
 }
-TDBackupPass *br_light_pass(void){BRTarget *t=lock_refresh_any();return on_app(t)?&hooks_of(t)->pass:NULL;}
+TDBackupPass *br_light_pass(void){
+ BRTarget *t=lock_refresh_any();if(!on_app(t))return NULL;
+ if(__atomic_load_n(&hooks_of(t)->stale,__ATOMIC_ACQUIRE))light_drop(t);
+ return &hooks_of(t)->pass;
+}
 /* By name, as the manifest lists them. */
 static unsigned member_of(const char *name,size_t n){
  for(unsigned i=0;i<BR_MANIFEST;i++){
