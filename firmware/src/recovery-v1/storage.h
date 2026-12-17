@@ -1,6 +1,6 @@
 #ifndef RECOVERY_DRAFT_STORAGE_H
 #define RECOVERY_DRAFT_STORAGE_H
-#include "../../src/recovery-v1/backup_manifest.h"
+#include "backup_manifest.h"
 
 /* Draft only: there are no VFS symbol bindings in this directory. Normalize
  * -1 + errno to negative errno immediately at the platform boundary. */

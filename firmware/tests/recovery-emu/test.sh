@@ -8,7 +8,7 @@ flags=(-std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I "$c
 core=("$c/backup_refresh.c" "$c/backup_manifest.c")
 clang "${flags[@]}" "$d/../backup_refresh_test.c" "${core[@]}" -o "$out/core"
 "$out/core"
-clang "${flags[@]}" "$d"/{test,flow,storage,worker,launcher}.c "${core[@]}" -o "$out/model"
+clang "${flags[@]}" "$d"/{test,flow}.c "$c"/{storage,worker,launcher}.c "${core[@]}" -o "$out/model"
 "$out/model"
 python3 -I -B "$d/../../../firmware-research/recovery-10722/verify_abi.py" "${2:?provide stock AP}"
 clang "${flags[@]}" -DTIO_EMU_ONLY=1 -DTD_STOCK_10722=1 "$d/observe_test.c" "$c/observe.c" -o "$out/observe"
