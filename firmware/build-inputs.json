@@ -3071,6 +3071,9 @@
       "source": "recovery-v1/hooks.c"
     },
     {
+      "source": "recovery-v1/fault.c"
+    },
+    {
       "source": "recovery-v1/observe.c"
     }
   ],

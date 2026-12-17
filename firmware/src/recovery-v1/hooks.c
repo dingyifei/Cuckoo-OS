@@ -4,6 +4,9 @@
  * contract (lane D, lib/brfjudge.py LINES); "us" values have the resolution of stream_tick, whole milliseconds. */
 #include "hooks.h"
 #include "dispatch.h"
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
+#include "fault.h"
+#endif
 #include "../dump-v1/dump_core.h"
 #include "../diagnostics-v1/diagnostics.h"
 #include <string.h>
@@ -150,6 +153,9 @@ static BRTarget *bind(void *ota){
  BRTarget *t=brt_alloc();if(!t){stream_free(h);return NULL;}
  memset(h,0,sizeof *h);t->service=h;h->ota=ota;h->app_tid=td_gettid();
  h->vfs=*brt_vfs();h->rename=h->vfs.rename;h->vfs.rename=file_rename;h->unlink=h->vfs.unlink;h->vfs.unlink=file_unlink;
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
+ h->write=h->vfs.write;h->vfs.write=br_fault_write;
+#endif
  rs_init(&t->store,&h->vfs,t);
  RWTask *none=NULL;
  if(!rw_service_init(&none,&t->task,&t->store,&br_ops,t,&br_image_table,build_id))return NULL;   /* not reached: none is empty */

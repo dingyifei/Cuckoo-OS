@@ -16,6 +16,11 @@ for profile in "-DTD_STOCK_10722=1" "-DTD_STOCK_10722=1 -DTIO_EMU_ONLY=1"; do
   clang "${flags[@]}" $profile "$d/hooks_test.c" "$c"/{flow,storage,worker,launcher}.c "${core[@]}" -o "$out/hooks"
   "$out/hooks"
 done
+if clang -fsyntax-only -DTD_STOCK_10722=1 "$c/fault.c" 2>"$out/knob.log"; then
+  echo "FAIL fault knob accepted a non-emulator profile" >&2; exit 1
+fi
+grep -q 'fault knob is only for emulator images' "$out/knob.log"
+echo 'PASS fault knob refuses a non-emulator profile'
 # Target adapters with every stock call stubbed (the VFS on the host file system under a scratch root).
 clang "${flags[@]}" "$d/target_test.c" "$c"/{target_io,target_launch,task_walk,storage,worker,launcher}.c "${core[@]}" \
   "$c/../dump-v1/dump_md5.c" -o "$out/target"

@@ -74,6 +74,10 @@ typedef struct {
  RSVfs vfs;             /* brt_vfs() with rename and unlink logged (and stage moves counted); the store's ops */
  int (*rename)(void *,const char *,const char *);
  int (*unlink)(void *,const char *);
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
+ int (*write)(void *,int,const void *,unsigned);   /* the fault knob (fault.c): the real write, and what its file says */
+ uint8_t fault;
+#endif
  void *ota;             /* stock's update service object, from the init call */
  int app_tid;           /* the task that bound the block: every start decision must run on it */
  unsigned moved;        /* stage -> retained renames that returned 0, counted for the retain line */

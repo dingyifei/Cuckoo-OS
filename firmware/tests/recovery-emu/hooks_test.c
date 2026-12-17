@@ -16,6 +16,11 @@ static void *test_literal(const uint8_t *ins){assert(ins==br_ready_ldr);return &
 #define br_literal test_literal
 #include "../../src/recovery-v1/hooks.c"
 #undef br_literal
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
+#include "../../src/recovery-v1/fault.c"
+#include <setjmp.h>
+static jmp_buf Stalled;static unsigned Sleeps,SleepLimit;
+#endif
 
 /* ---------------------------------------------------------------- log */
 static char Log[1<<16];static size_t LogAt;
@@ -89,7 +94,12 @@ static RWEntry Table[64];static unsigned Spawns,Walks;static bool SpawnFails,NoH
 BRTarget *brt_alloc(void){if(NoHeap)return NULL;BRTarget *t=stream_memalign(8,sizeof *t);memset(t,0,sizeof *t);return t;}
 const RSVfs *brt_vfs(void){return &Vfs;}
 uint32_t brt_ms(void *c){(void)c;return Ms;}
-void brt_sleep_ms(void *c,unsigned ms){(void)c;Ms+=ms;}
+void brt_sleep_ms(void *c,unsigned ms){
+ (void)c;Ms+=ms;
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
+ if(SleepLimit&&++Sleeps>=SleepLimit)longjmp(Stalled,1);   /* the only way out of a stall */
+#endif
+}
 bool brt_vote(void *c,unsigned k,unsigned l,unsigned ms){(void)c;(void)k;(void)l;(void)ms;return true;}
 bool brt_release(void *c,unsigned k){(void)c;(void)k;return true;}
 bool brt_spawn(void *c,unsigned stack,unsigned prio,RWEntry e,void *arg){
@@ -269,6 +279,30 @@ static void copy_gate(void){
  puts("PASS copy gate question: the task table, a yes logged");
 }
 
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
+static void knob(void){
+ /* One worker-thread write through the block's table, with each knob file. The app task's counter write never meets it. */
+ static const struct {const char *text;int want;} k[]={{NULL,1},{"stall\n",0},{"stall",0},{"error\n",-RS_IO},{"error",-RS_IO},{"erro",1},{"other\n",1},{"errors\n",1}};
+ for(unsigned i=0;i<sizeof k/sizeof *k;i++){
+  boot(BR_REC_IDLE,true);counter_put(1);if(k[i].text)put(BR_FAULT_PATH,k[i].text,(int)strlen(k[i].text));
+  br_hook_service_init(Ota);ticks(1);assert(Spawns==1&&counter_get()==2&&!lines("[BRF] fault"));   /* the reservation was written */
+  BRTarget *t=block();const RSVfs *v=t->store.ops;int fd=v->create(t,"/w",14,0644);assert(fd>=0);
+  Tid=82;Sleeps=0;SleepLimit=400;volatile bool stalled=false;int got=99;
+  if(!setjmp(Stalled))got=v->write(t,fd,"x",1);else stalled=true;
+  SleepLimit=0;
+  if(!k[i].want){
+   assert(stalled&&find("/w")->n==0&&lines("[BRF] fault ms=")==1&&lines("tid=82 knob=stall")==1);
+   Tid=81;ticks(1);assert(lines("value=5")==1&&t->task.cancel==1);remote();assert(!Starts&&Replies==1);   /* 400 s later: stalled, starts refused */
+  }else{
+   assert(!stalled&&got==k[i].want&&find("/w")->n==(got==1)&&lines("knob=error")==(got<0));
+   assert(v->write(t,fd,"y",1)==k[i].want&&lines("[BRF] fault")==(got<0));   /* every later write too, one line */
+  }
+  assert(!k[i].text||find(BR_FAULT_PATH));   /* the file stays for the next boot */
+ }
+ puts("PASS knob: the worker's first write stalls for ever or fails, by the file, read once; the app task's writes don't meet it");
+}
+#endif
+
 int main(void){
  no_block();
  fresh_confirm(false);
@@ -279,5 +313,8 @@ int main(void){
  store_lines();
  short_worker();
  copy_gate();
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY
+ knob();
+#endif
  return 0;
 }
