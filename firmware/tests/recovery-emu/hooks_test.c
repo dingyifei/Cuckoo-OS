@@ -358,6 +358,7 @@ static void light_tests(void){
   br_hook_service_init(Ota);h=hooks_of(block());assert(h->flow.settled==left[i].settled);
   assert(light(&w)==(left[i].settled?RW_CURRENT:RW_UNKNOWN));      /* before advertising: the refresh may still come */
   Ready=1;ticks(2);assert(Spawns==left[i].spawns);
+  if(Spawns)assert(!h->pass.stage&&!h->pass.scratch);   /* the pass of the query above is gone with the launch */
   if(Spawns){assert(light(&w)==RW_WRITING);worker_ends(RW_FAILED);ticks(1);}
   assert(light(&w)==(left[i].settled?RW_CURRENT:RW_INCOMPLETE)&&w.present==7);CounterFails=false;
  }
