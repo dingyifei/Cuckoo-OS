@@ -235,6 +235,13 @@ static void RetryWhileCopying(void){
  Caps=TD_CAPS_SENT&~TD_CAP_SHELL_A;from=Out.count;Pump();CHECK(Out.count==from&&[Shell.problem isEqual:@"shell.problem.caps"]);Caps=TD_CAPS_SENT;
  Fresh();SessionRefusals=1;opens=Opens;CHECK(Run(TSH_CMD_VERSION,nil,0)&&Shell.finished&&Opens==opens+2);   // nothing in the way: the retry still runs
 }
+// P4: a log whose session is lost on its second page starts again with the bytes first asked for, not fewer.
+static void LogRetry(void){
+ Fresh();NSMutableData *ring=[NSMutableData dataWithLength:5000];for(int i=0;i<5000;i++)((uint8_t *)ring.mutableBytes)[i]=(uint8_t)('A'+i%26);Ring=ring;
+ [Args removeAllObjects];CHECK([Shell run:TSH_CMD_LOG path:nil arg:1000]);Step(2);   // OPEN and the first page answered: the page of 744 is out
+ SessionRefusals=1;Pump();
+ CHECK(Shell.finished&&!Shell.truncated&&[Args isEqual:(@[@1000,@1000,@744,@488,@232])]&&[Shell.output isEqual:[Ring subdataWithRange:NSMakeRange(4000,1000)]]);
+}
 static void Saving(NSURL *box){
  NSURL *folder=[box URLByAppendingPathComponent:@"GlassesShell"];[Shell close];CHECK(![Shell saveTo:folder]);   // nothing to save
  CHECK(Run(TSH_CMD_VERSION,nil,0));NSURL *u=[Shell saveTo:folder];CHECK(u&&[[NSData dataWithContentsOfURL:u] isEqual:Shell.output]&&[u.lastPathComponent isEqual:@"last-output"]);
@@ -260,7 +267,7 @@ int main(int argc,char **argv){@autoreleasepool{
  NSURL *box=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:Suite]];
  Shell=Make();
  // Named cases alone (argv), after the switch: the review round's runs before and after its fixes.
- struct {const char *name;void (*run)(void);} cases[]={{"copy",CopyMidCommand},{"refresh",RefreshMidCommand},{"retry",RetryWhileCopying}};
+ struct {const char *name;void (*run)(void);} cases[]={{"copy",CopyMidCommand},{"refresh",RefreshMidCommand},{"retry",RetryWhileCopying},{"log-retry",LogRetry}};
  if(argc>1){Switch();for(int a=1;a<argc;a++)for(unsigned i=0;i<sizeof cases/sizeof cases[0];i++)if(!strcmp(argv[a],cases[i].name)){cases[i].run();printf("case %s: PASS\n",argv[a]);}return 0;}
  Switch();Refusals();Commands();Answers();Closing();
  for(unsigned i=0;i<sizeof cases/sizeof cases[0];i++)cases[i].run();

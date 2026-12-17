@@ -52,7 +52,7 @@ static NSString *Reason(unsigned r){
 
 @implementation TIOGlassesShell{
  NSUserDefaults *_defaults;NSString *_peerNow;NSMutableData *_out;
- uint32_t _sequence,_asked,_lease,_offset,_wanted;uint8_t _askedOp;unsigned _piece,_pieces;BOOL _retried,_closeAfter;NSString *_held;
+ uint32_t _sequence,_asked,_lease,_offset,_wanted,_logArg;uint8_t _askedOp;unsigned _piece,_pieces;BOOL _retried,_closeAfter;NSString *_held;
  NSTimeInterval _since,_lastRequest;char _normal[TSH_PATH_MAX+1];
 }
 - (instancetype)initWithDefaults:(NSUserDefaults *)defaults{
@@ -139,7 +139,7 @@ static const char *PathText(NSString *path){
  if(_closeAfter){_closeAfter=NO;_session=0;}   /* the answer to the request left open would come too late to close with */
  _peerNow=self.peer();_command=cmd;_out=[NSMutableData new];_finished=_truncated=_retried=NO;_problem=nil;_result=0;_offset=0;_path=nil;_pieces=0;
  if(tsh_takes_path(cmd)){(void)tsh_path_rule(PathText(path),cmd,_normal);_path=@(_normal);_pieces=tsh_path_count(_normal);}
- _wanted=cmd==TSH_CMD_LOG?(arg?MIN(arg,tsh_cap(TSH_CMD_LOG)):TSH_LOG_DEFAULT):0;
+ _wanted=_logArg=cmd==TSH_CMD_LOG?(arg?MIN(arg,tsh_cap(TSH_CMD_LOG)):TSH_LOG_DEFAULT):0;   /* _logArg: what a retry asks for again */
  if(_session&&self.clock()-_lastRequest>=_lease-LeaseMargin)_session=0;   /* the glasses have let it go, or are about to */
  return [self begin];
 }
@@ -167,7 +167,7 @@ static const char *PathText(NSString *path){
   _session=0;
   if(!_retried){   /* every refusal of a tap is asked again first, but the one of the command running now */
    NSString *no=[self refusalWhileRunning:YES];if(no){[self end:no];return;}
-   _retried=YES;_result=0;_offset=0;_out=[NSMutableData new];[self begin];return;
+   _retried=YES;_result=0;_offset=0;_wanted=_logArg;_out=[NSMutableData new];[self begin];return;
   }
  }
  if(result!=TSH_R_BUSY&&result!=TSH_R_PATH&&result!=TSH_R_NOTFOUND&&result!=TSH_R_NOTFILE&&result!=TSH_R_ADDR&&result!=TSH_R_IO)_session=0;   /* a gate or a malformed request: open a new one next time */
