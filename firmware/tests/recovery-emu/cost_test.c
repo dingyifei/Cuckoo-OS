@@ -166,6 +166,7 @@ int main(int argc,char **argv){
   memset(&cost,0,sizeof cost);cost.file_us_kb=1024/walks[i].mb;cost.nor_us_kb=1024/3.6;cost.data_statfs_us=walks[i].statfs_s*1e6;
   snprintf(name,sizeof name,"%.2f MB/s, statfs %.0f s",walks[i].mb,walks[i].statfs_s);unsigned n=starts(name,print,&whole);
   assert(n==walks[i].want&&whole);
+  if(n)assert(last.statfs==9&&last.statfs_ms>=4*walks[i].statfs_s*1000);   /* the worker's nine, four of them on the data volume */
  }
  memset(&cost,0,sizeof cost);
  printf("PASS cost: at most 10 statfs, 60 opens, 48 MB of files and 11 MB of NOR in a whole run; three passes over the package, one over the live AP; at any steady speed it is done at the first start or the old backup stays\n");

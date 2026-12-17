@@ -22,6 +22,7 @@ enum RWResult { RW_WAIT, RW_RUNNING, RW_VERIFIED, RW_CANCELLED, RW_EXPIRED, RW_F
 typedef struct {
     enum RWReport report; uint32_t run_ms; unsigned copied;
     unsigned result,error,live_ms,moved_kb,enter_ms,copied_ms,published_ms,read_kb;
+    unsigned statfs_ms,statfs,sleep_ms;   /* all mount checks of the run and their time; the time in its yields */
 } RWEnd;
 /* The decision right before the old manifest's removal (worker.c, enter). */
 typedef struct { bool ok,room,whole; uint32_t at_ms,moved_kb,rest_kb; unsigned free_blocks,live_ms; } RWEnter;
@@ -61,7 +62,7 @@ typedef struct {
     unsigned phase,cancel,entered;
     uint32_t start,last_vote,live_ms; /* live_ms: spent on the running AP in NOR, not a measure of the files' speed */
     unsigned exposed; /* no whole old backup any more: the ceiling applies */
-    unsigned slice,copied,enter_ms,copied_ms,published_ms;
+    unsigned slice,copied,enter_ms,copied_ms,published_ms,slept_ms;
     bool held;
     enum RWResult failure;
     uint8_t block[BR_CHUNK];

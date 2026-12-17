@@ -24,7 +24,9 @@ static bool checkpoint(void *ctx,unsigned bytes){
     if(!permitted(w))return false;
     bool yield=w->slice+bytes>RW_SLICE;
     if(yield){
+        uint32_t from=w->ops->ms(w->ctx);
         w->ops->sleep_ms(w->ctx,1);
+        w->slept_ms+=w->ops->ms(w->ctx)-from;   /* a 1 ms sleep may last a scheduler tick */
         w->slice=0;
         if(!permitted(w))return false;
     }
@@ -199,7 +201,8 @@ void *rw_worker_entry(void *ctx){
     const RWOps *ops=w->ops;void *platform=w->ctx;
     unsigned result=ok?RW_VERIFIED:(w->failure?w->failure:RW_FAILED);
     RWEnd end={ok?RW_CURRENT:RW_INCOMPLETE,since(w),w->copied,result,w->store->first_error,w->live_ms,
-               w->store->moved>>10,w->enter_ms,w->copied_ms,w->published_ms,w->store->got>>10};
+               w->store->moved>>10,w->enter_ms,w->copied_ms,w->published_ms,w->store->got>>10,
+               w->store->mount_ms,w->store->mounts,w->slept_ms};
     /* Last access to the task: the dispatcher can observe this even with no queue space. */
     finish(w,result);
     if(ops->ended)ops->ended(platform,&end);
