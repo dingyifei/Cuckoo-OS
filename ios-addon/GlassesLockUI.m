@@ -9,6 +9,7 @@
 #import "TDPhoneBridge.h"
 #import "TDPhoneRun.h"
 #import "AppPresence.h"
+#import "GlassesKnown.h"
 #include "lock_codec.h"
 #include "diagnostics.h"
 
@@ -18,17 +19,38 @@ static TIOFeature SenderOf(NSData *carrier){
  uint8_t raw[32];TLKCommand q;
  return tlk_uncarrier(carrier.bytes,carrier.length,raw,false)&&tlk_decode(raw,32,&q)&&q.op==TLK_OP_MOTION_ON?TIOFeature_stayUnlocked:TIOFeature_lock;
 }
+/* C41: a started update blocks the lock until the glasses have restarted (TIOLockFlashWatch). Read only: the flash gate is asked,
+ * never changed. Stage 1 (authorized, nothing sent yet) blocks as before. */
+static TIOLockFlashWatch *FlashWatch(void){
+ static TIOLockFlashWatch *watch;static dispatch_once_t once;
+ dispatch_once(&once,^{watch=[TIOLockFlashWatch new];
+  /* A link lost while an update is started: the first half of "the glasses have restarted". */
+  [NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolGlassesLostNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
+   NSDictionary *flash=TIOOTAFlashStatus();
+   [watch linkLost:n.object started:[flash[@"started"] isEqual:@YES] pieces:[flash[@"validatedSlices"] unsignedIntegerValue]];
+  }];
+ });
+ return watch;
+}
+static BOOL FlashBlocks(void){
+ NSDictionary *flash=TIOOTAFlashStatus();id stage=flash[@"stage"];if(![stage isKindOfClass:NSNumber.class])return YES;
+ if([stage doubleValue]==0)return NO;if([stage doubleValue]<2)return YES;
+ NSString *pair=TIOProtocolDevice();   /* nil for glasses that aren't known: blocked, and nothing is sent to them anyway */
+ return [FlashWatch() blocks:pair started:YES pieces:[flash[@"validatedSlices"] unsignedIntegerValue] version:[TIOGlassesKnown.shared versionOf:pair]];
+}
 static TIOGlassesLockLink *Link(void){
  static TIOGlassesLockLink *link;static dispatch_once_t once;
  dispatch_once(&once,^{link=[[TIOGlassesLockLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
-  id stage=TIOOTAFlashStatus()[@"stage"];return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
+  return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&!FlashBlocks();
  } clock:^{return NSProcessInfo.processInfo.systemUptime;} caps:^uint32_t{return TDGlassesCaps();} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(SenderOf(data),15,data);}];
- /* Read only: what the flash gate reports (stage 2 and 3). It leaves that only when RayNeo is opened again. */
- link.updateStarted=^BOOL{return [TIOOTAFlashStatus()[@"started"]isEqual:@YES];};
+ /* QUERY and MOTION_ON also from the background (owner, 12-16); the rest needs the app in front. */
+ link.quiet=^BOOL{return !FlashBlocks();};
+ /* Read only: what the flash gate reports (stage 2 and 3), until the glasses have restarted after it. */
+ link.updateStarted=^BOOL{return [TIOOTAFlashStatus()[@"started"]isEqual:@YES]&&FlashBlocks();};
  link.seen=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.lock"];
  link.unlocked=^{[NSNotificationCenter.defaultCenter postNotificationName:TIOGlassesUnlockedNotification object:nil];};
  /* Control Center or a call only interrupts (AppPresence.h): a request under way finishes; a real background ends it. */
- static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{[link cancel];} back:nil];
+ static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{[link leave];} back:nil];
  });return link;
 }
 static TIOLockMotion *Motion(void){
@@ -55,9 +77,26 @@ static void SendMotion(TIOGlassesLockLink *link,TIOLockMotion *motion,void(^done
   if(done)done();
  }];
 }
+/* The one automatic arming (TIOLockArming). open: known glasses (TIOProtocolDevice is nil otherwise, decision 15) that have shown
+ * the lock. */
+static TIOLockArming *Arming(void){
+ static TIOLockArming *arming;static dispatch_once_t once;
+ dispatch_once(&once,^{arming=[[TIOLockArming alloc]initWithLink:Link() motion:Motion() peer:^{return TIOProtocolDevice();} open:^BOOL{return TIOProtocolDevice().length>0&&TIOGlassesLockHubVisible();}
+  later:^(double seconds,dispatch_block_t work){dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(seconds*NSEC_PER_SEC)),dispatch_get_main_queue(),work);}];});
+ return arming;
+}
 void TIOGlassesLockStart(void){
  NSCAssert(NSThread.isMainThread,@"main only");static dispatch_once_t once;
  dispatch_once(&once,^{
+  NSNotificationCenter *center=NSNotificationCenter.defaultCenter;
+  /* C41: arm again when the app becomes active, and when the link comes back up (same glasses, for example after a restart). */
+  [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[Arming() arm];}];
+  __block NSUInteger upEpoch=0;
+  [center addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
+   (void)n;NSUInteger mine=++upEpoch;if(TIOProtocolLinkState()!=TIOProtocolLinkUp)return;
+   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(mine==upEpoch&&TIOProtocolLinkState()==TIOProtocolLinkUp)[Arming() arm];});
+  }];
+  (void)FlashWatch();   /* watches link losses from launch on */
   __block NSString *last=[TIOProtocolDevice() copy];__block NSUInteger epoch=0;
   [NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolDeviceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    (void)n;NSString *peer=[TIOProtocolDevice() copy];if([peer isEqual:last]||(!peer.length&&!last.length))return;
@@ -66,9 +105,9 @@ void TIOGlassesLockStart(void){
    /* Give the connection a moment, make sure the capability bits are known, then send it once. */
    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC),dispatch_get_main_queue(),^{
     if(mine!=epoch||![TIOProtocolDevice() isEqual:peer])return;
-    if(TIOGlassesLockHubVisible()){SendMotion(Link(),Motion(),nil);return;}
+    if(TIOGlassesLockHubVisible()){[Arming() arm];return;}
     if(!TDGlassesCapsRefresh())return;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(mine==epoch&&[TIOProtocolDevice() isEqual:peer]&&TIOGlassesLockHubVisible())SendMotion(Link(),Motion(),nil);});
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(mine==epoch&&[TIOProtocolDevice() isEqual:peer]&&TIOGlassesLockHubVisible())[Arming() arm];});
    });
   }];
  });
@@ -339,7 +378,9 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
    UISwitch *toggle=TIOKitSwitchRow(c,TIOText(@"lock.row.worn"),self.motion.wanted,^(BOOL on){(void)on;});toggle.enabled=idle;
    [toggle addTarget:self action:@selector(wornChanged:) forControlEvents:UIControlEventValueChanged];
    BOOL failed=self.origin==LockFromWorn&&idle&&!(self.link.lastOp==TLK_OP_MOTION_ON&&self.link.lastResult==TLK_R_OK);
-   TIOKitRowSetDetail(c,self.motion.offAfterDrops?TIOText(@"lock.worn.offAfterDrops"):failed?self.link.note:nil);break;}
+   /* C41: else what the glasses' last reply says about head motion ("on", or "off since restart"). */
+   NSString *state=self.link.known?TIOLockMotionLineId(m):nil;
+   TIOKitRowSetDetail(c,self.motion.offAfterDrops?TIOText(@"lock.worn.offAfterDrops"):failed?self.link.note:state?TIOText(state):nil);break;}
   case RowChangePin:
    TIOKitValueRow(c,TIOText(@"lock.row.changePin"),nil);c.userInteractionEnabled=idle;
    [self showSave:[self saveFrom:LockFromPin op:TLK_OP_SET_PIN] on:c detail:nil retry:^{[w askPin:LockFromPin];}];break;

@@ -351,6 +351,109 @@ static void Unlocked(void){@autoreleasepool{
  /* OK, but still locked: not an unlock. */
  f->g.stays=YES;f->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;[f.link query:nil];[f.link unlock:nil];assert(f.link.lastResult==TLK_R_OK&&n==2);
 }}
+/* C41 (owner, 12-16): with the app in the background (allowed NO) only QUERY and MOTION_ON go out, and only while quiet says so;
+ * every other command keeps the foreground rule. Leaving the foreground keeps such a request; it ends the others. */
+static unsigned Ops(Fixture *f,unsigned op){unsigned n=0;for(NSData *w in f.wires){uint8_t raw[32];TLKCommand q;if(tlk_uncarrier(w.bytes,w.length,raw,false)&&tlk_decode(raw,32,&q)&&q.op==op)n++;}return n;}
+static void Background(void){@autoreleasepool{
+ Fixture *f=[Fixture new];f->g.flags=TLK_F_ENABLED;f->g.motionSupported=YES;__block BOOL quiet=YES;f.link.quiet=^BOOL{return quiet;};
+ f.allowed=NO;
+ [f.link query:f.cb];assert(f.wires.count==1&&f.link.lastResult==TLK_R_OK&&f.link.known);
+ [f.link motionOn:f.cb];assert(Ops(f,TLK_OP_MOTION_ON)==1&&f.link.lastOp==TLK_OP_MOTION_ON&&f.link.lastResult==TLK_R_OK&&f.link.model.motionOn);
+ for(unsigned op=TLK_OP_UNLOCK;op<=TLK_OP_ACK_FAILURES;op++)assert(![f.link allows:op]);
+ assert([f.link allows:TLK_OP_QUERY]&&[f.link allows:TLK_OP_MOTION_ON]);
+ unsigned n=(unsigned)f.wires.count;f->g.flags|=TLK_F_LOCKED;
+ [f.link unlock:f.cb];[f.link lockNow:f.cb];[f.link setPin:@"1234" done:f.cb];[f.link setFold:5 idle:5 done:f.cb];[f.link disable:f.cb];[f.link acknowledgeFailures:f.cb];
+ /* Each reads a token (a QUERY may go), then stops before its command. */
+ for(unsigned op=TLK_OP_UNLOCK;op<=TLK_OP_ACK_FAILURES;op++)assert(Ops(f,op)==0);
+ assert(f.wires.count==n+6&&Ops(f,TLK_OP_QUERY)==f.wires.count-1);
+ /* quiet NO (an update blocks): nothing at all. */
+ quiet=NO;n=(unsigned)f.wires.count;[f.link query:f.cb];[f.link motionOn:f.cb];assert(f.wires.count==n&&f.link.lastResult==TIOLockResultNotSent);
+ assert(![f.link allows:TLK_OP_QUERY]&&![f.link allows:TLK_OP_MOTION_ON]);
+ /* In front again: everything as before. */
+ f.allowed=YES;[f.link unlock:f.cb];assert(Ops(f,TLK_OP_UNLOCK)==1&&f.link.lastResult==TLK_R_OK);
+ /* leave: a QUERY under way that quiet allows goes on and its reply counts; an UNLOCK under way ends. */
+ quiet=YES;f->g.mute=YES;[f.link query:f.cb];assert(f.link.busy);[f.link leave];assert(f.link.busy);
+ f.allowed=NO;Late(f);assert(!f.link.busy&&f.link.lastOp==TLK_OP_QUERY&&f.link.lastResult==TLK_R_OK);
+ f.allowed=YES;f->g.mute=NO;[f.link query:nil];f->g.mute=YES;[f.link unlock:f.cb];assert(f.link.busy);[f.link leave];assert(!f.link.busy&&f.link.lastResult==TIOLockResultNoReply);
+ quiet=NO;f->g.mute=YES;[f.link query:f.cb];assert(f.link.busy);[f.link leave];assert(!f.link.busy);
+ /* Without quiet (nil) nothing changes: the old rule. */
+ Fixture *o=[Fixture new];o->g.flags=TLK_F_ENABLED;o.allowed=NO;[o.link query:o.cb];[o.link motionOn:o.cb];assert(o.wires.count==0);
+ o.allowed=YES;o->g.mute=YES;[o.link query:o.cb];[o.link leave];assert(!o.link.busy);
+}}
+/* C41: a started update blocks until the glasses have restarted: a link lost while started, no piece since, a version on the new link. */
+static void FlashWatch(void){@autoreleasepool{
+ TIOLockFlashWatch *w=[TIOLockFlashWatch new];
+ assert(![w blocks:@"a" started:NO pieces:0 version:nil]&&![w blocks:nil started:NO pieces:9 version:nil]);
+ assert([w blocks:@"a" started:YES pieces:0 version:@"Strix OS 1.0.6.11"]);   /* started, no loss yet: the transfer may run */
+ [w linkLost:@"a" started:NO pieces:0];assert([w blocks:@"a" started:YES pieces:0 version:@"Strix OS 1.0.6.11"]);   /* lost before the start */
+ [w linkLost:@"a" started:YES pieces:40];
+ assert([w blocks:@"a" started:YES pieces:40 version:nil]&&[w blocks:@"a" started:YES pieces:40 version:@""]);   /* back, but no version told yet */
+ assert(![w blocks:@"a" started:YES pieces:40 version:@"Strix OS 1.0.6.11"]);   /* restarted */
+ assert([w blocks:@"b" started:YES pieces:40 version:@"Strix OS 1.0.6.11"]&&[w blocks:nil started:YES pieces:40 version:@"x"]);   /* other glasses */
+ assert([w blocks:@"a" started:YES pieces:41 version:@"Strix OS 1.0.6.11"]);   /* a piece went out since: the transfer went on */
+ assert([w blocks:@"a" started:YES pieces:40 version:@"Strix OS 1.0.6.11"]);   /* and that stays until the next loss */
+ [w linkLost:@"a" started:YES pieces:41];assert(![w blocks:@"a" started:YES pieces:41 version:@"Strix OS 1.0.6.11"]);
+}}
+/* C41: TIOLockArming, with the simulated glasses and a clock of its own for the retries. */
+@interface ArmFixture:Fixture
+@property(nonatomic,strong) TIOLockMotion *motion;
+@property(nonatomic,strong) TIOLockArming *arming;
+@property(nonatomic,strong) NSMutableArray<NSArray *> *later;   /* [seconds, block] */
+@property(nonatomic) BOOL open;
+@property(nonatomic,strong) NSUserDefaults *defaults;
+@end
+@implementation ArmFixture
+- (instancetype)init{
+ if((self=[super init])){
+  NSString *suite=@"turboio.test.lock-arming";_defaults=[[NSUserDefaults alloc]initWithSuiteName:suite];[_defaults removePersistentDomainForName:suite];
+  __weak ArmFixture *w=self;_later=[NSMutableArray new];_open=YES;
+  _motion=[[TIOLockMotion alloc]initWithDefaults:_defaults clock:^{return w.now;}];_motion.wanted=YES;
+  _arming=[[TIOLockArming alloc]initWithLink:self.link motion:_motion peer:^{return w.peer;} open:^BOOL{return w.open;} later:^(double seconds,dispatch_block_t work){[w.later addObject:@[@(seconds),[work copy]]];}];
+  g.flags=TLK_F_ENABLED;g.motionSupported=YES;
+ }
+ return self;
+}
+- (void)runLater{NSArray *jobs=[_later copy];[_later removeAllObjects];for(NSArray *j in jobs)((dispatch_block_t)j[1])();}
+- (void)dealloc{[_defaults removePersistentDomainForName:@"turboio.test.lock-arming"];}
+@end
+static void Arming(void){@autoreleasepool{
+ /* Switch on, lock on, motion supported but off: QUERY, then MOTION_ON with its token; the early-drop rule counts it. */
+ ArmFixture *f=[ArmFixture new];[f.arming arm];
+ assert(f.wires.count==2&&Ops(f,TLK_OP_QUERY)==1&&Ops(f,TLK_OP_MOTION_ON)==1&&f->g.motionOn&&f.link.lastResult==TLK_R_OK);
+ assert(f.later.count==1&&[f.later[0][0] doubleValue]==TIOLockEarlyDropSeconds+1&&f.arming.retries==0);
+ f.now+=5;[f.motion linkDropped];assert(f.motion.earlyDrops==1);   /* counted as the page's MOTION_ON is */
+ /* Already on: the QUERY alone. */
+ [f.later removeAllObjects];[f.arming arm];assert(f.wires.count==3&&Ops(f,TLK_OP_MOTION_ON)==1&&!f.later.count);
+ /* Lock off, switch off, or not open: nothing more than the read, or nothing. */
+ {ArmFixture *a=[ArmFixture new];a->g.flags=0;[a.arming arm];assert(a.wires.count==1&&!a->g.motionOn);}
+ {ArmFixture *a=[ArmFixture new];a.motion.wanted=NO;[a.arming arm];assert(a.wires.count==0);}
+ {ArmFixture *a=[ArmFixture new];a.open=NO;[a.arming arm];assert(a.wires.count==0&&!a.later.count);}   /* decision 15: unknown glasses get nothing */
+ {ArmFixture *a=[ArmFixture new];a->g.motionSupported=NO;[a.arming arm];assert(a.wires.count==1&&Ops(a,TLK_OP_MOTION_ON)==0&&!a.later.count);}
+ /* The glasses refuse MOTION_ON outright: no retry. */
+ {ArmFixture *a=[ArmFixture new];a->g.refuseMotion=YES;[a.arming arm];assert(Ops(a,TLK_OP_MOTION_ON)==1&&a.link.lastResult==TLK_R_REFUSED&&!a.later.count);}
+ /* In the background (allowed NO, quiet YES): the same two records. */
+ {ArmFixture *a=[ArmFixture new];a.allowed=NO;a.link.quiet=^BOOL{return YES;};[a.arming arm];assert(a.wires.count==2&&a->g.motionOn);}
+ /* Blocked: tried again after TIOLockArmRetrySeconds, at most TIOLockArmRetries times; a new trigger starts the count over. */
+ {ArmFixture *a=[ArmFixture new];a->g.blocked=YES;[a.arming arm];assert(a.wires.count==1&&a.later.count==1&&[a.later[0][0] doubleValue]==TIOLockArmRetrySeconds);
+  for(NSUInteger i=1;i<=TIOLockArmRetries;i++){[a runLater];assert(a.wires.count==1+i);}
+  assert(!a.later.count&&a.arming.retries==TIOLockArmRetries);
+  a->g.blocked=NO;[a.arming arm];assert(a->g.motionOn&&a.arming.retries==0);}
+ /* Nothing sent (an update blocks, quiet NO in the background): tried again, and goes once the block is gone. */
+ {ArmFixture *a=[ArmFixture new];__block BOOL quiet=NO;a.allowed=NO;a.link.quiet=^BOOL{return quiet;};[a.arming arm];
+  assert(a.wires.count==0&&a.link.lastResult==TIOLockResultNotSent&&a.later.count==1);quiet=YES;[a runLater];assert(a.wires.count==2&&a->g.motionOn);}
+ /* Busy (a read under way): tried again later, nothing sent now. */
+ {ArmFixture *a=[ArmFixture new];a->g.mute=YES;[a.link query:nil];assert(a.link.busy);[a.arming arm];assert(a.wires.count==1&&a.later.count==1);
+  [a.link cancel];a->g.mute=NO;[a runLater];assert(a->g.motionOn);}
+ /* A trigger that comes while a retry waits replaces it: one chain, not two. */
+ {ArmFixture *a=[ArmFixture new];a->g.blocked=YES;[a.arming arm];[a.arming arm];assert(a.later.count==2);a->g.blocked=NO;[a runLater];assert(Ops(a,TLK_OP_MOTION_ON)==1);}
+}}
+/* C41: the page's head-motion line comes from the reply flag. */
+static void MotionLine(void){
+ TLKReply r={.op=TLK_OP_QUERY,.flags=TLK_F_ENABLED};TIOLockModel m=TIOLockModelFromReply(&r);assert(!TIOLockMotionLineId(m));
+ r.flags|=TLK_F_MOTION_SUPPORTED;m=TIOLockModelFromReply(&r);assert([TIOLockMotionLineId(m) isEqual:@"lock.motion.offSinceRestart"]);
+ r.flags|=TLK_F_MOTION;m=TIOLockModelFromReply(&r);assert([TIOLockMotionLineId(m) isEqual:@"lock.motion.on"]);
+ assert([TIOText(@"lock.motion.on") length]&&![TIOText(@"lock.motion.on") isEqual:@"lock.motion.on"]&&![TIOText(@"lock.motion.offSinceRestart") isEqual:@"lock.motion.offSinceRestart"]);
+}
 int main(void){@autoreleasepool{
  Codec();
  Unlocked();
@@ -365,5 +468,9 @@ int main(void){@autoreleasepool{
  Motion();
  Model();
  Presence();
- puts("GlassesLock phone PASS: an interruption does not end a request, a real background does and the page reads again after it; shared codec records, query-then-change with a fresh token, exact reply matching, no resend, caps bit 11 gate, caps sample stale or refused while locked: row shown, Unlock works, first contact while locked: QUERY proves the lock, no answer: The glasses didn't answer, Needs newer firmware only after a status without the lock, an update started: nothing sent and what to do, the idle line without head motion, MOTION_ON refused, early-drop counter, state to page model");
+ Background();
+ FlashWatch();
+ Arming();
+ MotionLine();
+ puts("GlassesLock phone PASS: C41 background QUERY and MOTION_ON only, the update block until a restart, automatic arming with retries, the head-motion line; an interruption does not end a request, a real background does and the page reads again after it; shared codec records, query-then-change with a fresh token, exact reply matching, no resend, caps bit 11 gate, caps sample stale or refused while locked: row shown, Unlock works, first contact while locked: QUERY proves the lock, no answer: The glasses didn't answer, Needs newer firmware only after a status without the lock, an update started: nothing sent and what to do, the idle line without head motion, MOTION_ON refused, early-drop counter, state to page model");
 }return 0;}

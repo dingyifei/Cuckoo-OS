@@ -856,6 +856,31 @@ test('wire log: the REC pill and the page say when the recording is incomplete',
  const hook=fs.readFileSync(new URL('./GlassesChannelHook.m',import.meta.url),'utf8');
  assert.match(hook,/\(void\)TIOInstallWireLogHook\(\);TIOWireLogMaybeAutoStart\(\);TIOWireLogUIInstall\(\);/);
 });
+// C41 (owner, 12-16): the lock page's link as GlassesLockUI.m builds it. tests/GlassesLockTests.m runs the link, TIOLockFlashWatch and
+// TIOLockArming; this checks that the page wires them: the foreground only for `allowed`, QUERY and MOTION_ON through `quiet`, a started
+// update blocking until the glasses restarted, `leave` on a real background, and the triggers of the automatic arming.
+test('lock: background head motion, the update block until a restart, and the arming triggers are wired',()=>{
+ const ui=fs.readFileSync(new URL('./GlassesLockUI.m',import.meta.url),'utf8');
+ const link=ui.slice(ui.indexOf('static TIOGlassesLockLink *Link(void){'),ui.indexOf('static TIOLockMotion *Motion(void){'));
+ assert.match(link,/allowed:\^BOOL\{\n  return TIOAppPresenceAllows\(UIApplication\.sharedApplication\.applicationState\)&&!FlashBlocks\(\);\n \}/);
+ assert.match(link,/link\.quiet=\^BOOL\{return !FlashBlocks\(\);\};/);
+ assert.match(link,/link\.updateStarted=\^BOOL\{return \[TIOOTAFlashStatus\(\)\[@"started"\]isEqual:@YES\]&&FlashBlocks\(\);\};/);
+ assert.match(link,/left:\^\{\[link leave\];\} back:nil\];/);assert.doesNotMatch(link,/\[link cancel\]/);
+ assert.match(link,/send:\^BOOL\(NSData \*data\)\{return TIOProtocolSendBusiness\(SenderOf\(data\),15,data\);\}/);
+ const blocks=ui.slice(ui.indexOf('static BOOL FlashBlocks(void){'),ui.indexOf('static TIOGlassesLockLink *Link(void){'));
+ assert.match(blocks,/if\(\[stage doubleValue\]==0\)return NO;if\(\[stage doubleValue\]<2\)return YES;/);
+ assert.match(blocks,/NSString \*pair=TIOProtocolDevice\(\);/);
+ assert.match(blocks,/\[FlashWatch\(\) blocks:pair started:YES pieces:\[flash\[@"validatedSlices"\] unsignedIntegerValue\] version:\[TIOGlassesKnown\.shared versionOf:pair\]\]/);
+ assert.match(ui,/addObserverForName:TIOProtocolGlassesLostNotification object:nil queue:NSOperationQueue\.mainQueue usingBlock:\^\(NSNotification \*n\)\{\n   NSDictionary \*flash=TIOOTAFlashStatus\(\);\n   \[watch linkLost:n\.object started:\[flash\[@"started"\] isEqual:@YES\] pieces:\[flash\[@"validatedSlices"\] unsignedIntegerValue\]\];/);
+ // The arming: known glasses only (TIOProtocolDevice is nil for others, decision 15), and its three triggers.
+ assert.match(ui,/open:\^BOOL\{return TIOProtocolDevice\(\)\.length>0&&TIOGlassesLockHubVisible\(\);\}/);
+ const start=ui.slice(ui.indexOf('void TIOGlassesLockStart(void){'),ui.indexOf('typedef NS_ENUM(NSInteger,TIOLockRow)'));
+ assert.match(start,/addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue\.mainQueue usingBlock:\^\(NSNotification \*n\)\{\(void\)n;\[Arming\(\) arm\];\}\]/);
+ assert.match(start,/if\(mine==upEpoch&&TIOProtocolLinkState\(\)==TIOProtocolLinkUp\)\[Arming\(\) arm\];/);
+ assert.equal(start.split('[Arming() arm]').length-1,4);assert.doesNotMatch(start,/SendMotion\(/);assert.match(start,/\(void\)FlashWatch\(\);/);
+ // The worn row's line from the reply flag.
+ assert.match(ui,/NSString \*state=self\.link\.known\?TIOLockMotionLineId\(m\):nil;/);
+});
 // G1: on the download-only host TIOOTAFlashBlockCall delegates before any flag-dependent code.
 test('download-only refusal comes first in TIOOTAFlashBlockCall and depends on no flag',()=>{
  const flash=fs.readFileSync(new URL('./ExperimentalOTAFlash.m',import.meta.url),'utf8');

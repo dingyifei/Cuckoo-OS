@@ -2,7 +2,8 @@
 #import "TIOLanguage.h"
 #include "diagnostics.h"
 
-const double TIOLockReplySeconds=3,TIOLockTokenUseSeconds=110,TIOLockEarlyDropSeconds=60;
+const double TIOLockReplySeconds=3,TIOLockTokenUseSeconds=110,TIOLockEarlyDropSeconds=60,TIOLockArmRetrySeconds=15;
+const NSUInteger TIOLockArmRetries=3;
 
 TIOLockModel TIOLockModelFromReply(const TLKReply *r){
  TIOLockModel m={0};if(!r)return m;
@@ -19,6 +20,7 @@ NSString *TIOLockPhaseTextId(TIOLockPhase phase){
  switch(phase){case TIOLockPhaseOff:return @"lock.state.off";case TIOLockPhaseUnlocked:return @"lock.state.unlocked";case TIOLockPhaseLocked:return @"lock.state.locked";default:return nil;}
 }
 NSString *TIOLockIdleDetailId(TIOLockModel m,BOOL wornWanted){return m.motionSupported?nil:wornWanted?@"lock.idle.noMotion":@"lock.idle.worn";}
+NSString *TIOLockMotionLineId(TIOLockModel m){return !m.motionSupported?nil:m.motionOn?@"lock.motion.on":@"lock.motion.offSinceRestart";}
 BOOL TIOLockCapsSupported(uint32_t caps){return (caps&TD_CAP_PIN_LOCK)!=0;}
 BOOL TIOLockParsePin(NSString *text,uint8_t pin[4]){
  if(![text isKindOfClass:NSString.class]||text.length!=4)return NO;
@@ -82,7 +84,9 @@ static NSString *ResultNote(unsigned op,unsigned result){
 - (NSString *)note{return _note;}
 - (unsigned)lastOp{return _lastOp;}
 - (unsigned)lastResult{return _lastResult;}
-- (BOOL)ready{double now=_clock();return _token&&[_peer isEqual:_peerNow()]&&_allowed()&&now>=_tokenAt&&now-_tokenAt<TIOLockTokenUseSeconds;}
+/* C41 (owner, 12-16): QUERY and MOTION_ON may also go out while only the foreground is missing (quiet); every other op keeps allowed. */
+- (BOOL)allows:(unsigned)op{return _allowed()||((op==TLK_OP_QUERY||op==TLK_OP_MOTION_ON)&&_quiet&&_quiet());}
+- (BOOL)readyFor:(unsigned)op{double now=_clock();return _token&&[_peer isEqual:_peerNow()]&&[self allows:op]&&now>=_tokenAt&&now-_tokenAt<TIOLockTokenUseSeconds;}
 - (void)finish:(NSString *)note result:(unsigned)result{
  _note=note;_lastOp=_op;_lastResult=result;_request=0;_epoch++;void(^done)(void)=_done;_done=nil;if(done)done();
 }
@@ -92,10 +96,11 @@ static NSString *ResultNote(unsigned op,unsigned result){
 - (NSString *)closed{return TIOText(self.updating&&self.connected?@"lock.note.updateStarted":@"lock.note.connect");}
 - (NSString *)absent{return self.connected&&[_lacks isEqual:_peerNow()]?TIOText(@"lock.note.unsupported"):!self.connected||!_allowed()?self.closed:TIOText(@"lock.note.noReply");}
 - (void)cancel{_token=0;if(self.busy)[self finish:TIOText(@"lock.note.canceled") result:TIOLockResultNoReply];}
+- (void)leave{if(self.busy&&(_op==TLK_OP_QUERY||_op==TLK_OP_MOTION_ON)&&_quiet&&_quiet())return;[self cancel];}
 - (void)send:(TLKCommand)q done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  if(self.busy){if(done)done();return;}
- if(!_allowed()||!_peer.length||![_peer isEqual:_peerNow()]){_token=0;[self refuse:self.closed op:q.op done:done];return;}
+ if(![self allows:q.op]||!_peer.length||![_peer isEqual:_peerNow()]){_token=0;[self refuse:self.closed op:q.op done:done];return;}
  if(!self.supported&&!(q.op==TLK_OP_QUERY&&self.probing)){_token=0;[self refuse:self.absent op:q.op done:done];return;}
  /* The one place a TLK: record is encoded, and only a record the glasses' own decoder accepts leaves the phone. */
  uint8_t raw[32],wire[74];TLKCommand verify;tlk_encode(raw,&q);
@@ -116,7 +121,7 @@ static NSString *ResultNote(unsigned op,unsigned result){
 - (void)perform:(TLKCommand)q done:(void(^)(void))done{
  if(self.busy){if(done)done();return;}
  if(!self.supported&&!self.undecided){[self refuse:self.absent op:q.op done:done];return;}
- if(!self.ready){__weak typeof(self) weak=self;[self query:^{typeof(self) s=weak;if(s.ready)[s perform:q done:done];else if(done)done();}];return;}
+ if(![self readyFor:q.op]){__weak typeof(self) weak=self;[self query:^{typeof(self) s=weak;if([s readyFor:q.op])[s perform:q done:done];else if(done)done();}];return;}
  q.request=Nonzero();q.client=_client;q.token=_token;_token=0;[self send:q done:done];
 }
 - (void)unlock:(void(^)(void))done{[self perform:(TLKCommand){.op=TLK_OP_UNLOCK} done:done];}
@@ -134,7 +139,7 @@ static NSString *ResultNote(unsigned op,unsigned result){
 - (void)motionOn:(void(^)(void))done{
  if(self.busy){if(done)done();return;}
  if(!self.supported&&!self.undecided){[self refuse:self.absent op:TLK_OP_MOTION_ON done:done];return;}
- if(!self.ready){__weak typeof(self) weak=self;[self query:^{typeof(self) s=weak;if(s.ready)[s motionOn:done];else if(done)done();}];return;}
+ if(![self readyFor:TLK_OP_MOTION_ON]){__weak typeof(self) weak=self;[self query:^{typeof(self) s=weak;if([s readyFor:TLK_OP_MOTION_ON])[s motionOn:done];else if(done)done();}];return;}
  /* The firmware answers "refused" until it carries the motion hook (milestone 3); a fresh QUERY that does not report
   * "motion supported" ends here, as refused, with nothing more sent. */
  if(!(_state.flags&TLK_F_MOTION_SUPPORTED)){_token=0;_note=TIOText(@"lock.note.motionRefused");_lastOp=TLK_OP_MOTION_ON;_lastResult=TLK_R_REFUSED;if(done)done();return;}
@@ -143,7 +148,7 @@ static NSString *ResultNote(unsigned op,unsigned result){
 - (BOOL)consume:(NSDictionary *)event{
  TLKReply r;if(!Reply(event,&r))return NO;
  if(!self.busy||![_peer isEqual:_peerNow()]||![event[@"message"][@"deviceId"]isEqual:_peer]||r.request!=_request||r.client!=_client||r.op!=_op)return YES;
- double now=_clock();if(!_allowed()||now<_sentAt||now-_sentAt>=TIOLockReplySeconds){[self cancel];return YES;}
+ double now=_clock();if(![self allows:_op]||now<_sentAt||now-_sentAt>=TIOLockReplySeconds){[self cancel];return YES;}
  _token=0;
  /* A QUERY that succeeded carries the token; nothing else ever does. */
  if((r.op==TLK_OP_QUERY&&r.result==TLK_R_OK&&!r.token)||(r.op!=TLK_OP_QUERY&&r.token)){[self finish:TIOText(@"lock.note.noReply") result:TIOLockResultNoReply];return YES;}
@@ -169,5 +174,54 @@ static NSString *ResultNote(unsigned op,unsigned result){
  double now=_clock();NSUInteger drops=now>=_acceptedAt&&now-_acceptedAt<TIOLockEarlyDropSeconds?self.earlyDrops+1:0;_acceptedAt=0;
  [_defaults setInteger:(NSInteger)drops forKey:@"earlyDrops"];
  if(drops>=2&&self.wanted){[_defaults setBool:NO forKey:@"stayUnlockedWorn"];[_defaults setBool:YES forKey:@"offAfterDrops"];[_defaults setInteger:0 forKey:@"earlyDrops"];}
+}
+@end
+
+@implementation TIOLockFlashWatch {NSMutableDictionary<NSString *,NSNumber *> *_lost;}
+- (void)linkLost:(NSString *)pair started:(BOOL)started pieces:(NSUInteger)pieces{
+ if(![pair isKindOfClass:NSString.class]||!pair.length||!started)return;
+ if(!_lost)_lost=[NSMutableDictionary new];_lost[[pair copy]]=@(pieces);
+}
+- (BOOL)blocks:(NSString *)pair started:(BOOL)started pieces:(NSUInteger)pieces version:(NSString *)version{
+ if(!started)return NO;
+ NSNumber *at=[pair isKindOfClass:NSString.class]?_lost[pair]:nil;if(!at)return YES;
+ if(at.unsignedIntegerValue!=pieces){[_lost removeObjectForKey:pair];return YES;}
+ return ![version isKindOfClass:NSString.class]||!version.length;
+}
+@end
+
+static BOOL Retryable(unsigned result){return result==TIOLockResultNotSent||result==TLK_R_BLOCKED||result==TLK_R_UNAVAILABLE||result==TLK_R_SESSION;}
+@implementation TIOLockArming {TIOGlassesLockLink *_link;TIOLockMotion *_motion;NSString *(^_peer)(void);BOOL(^_open)(void);void(^_later)(double,dispatch_block_t);NSUInteger _epoch,_retries;}
+- (instancetype)initWithLink:(TIOGlassesLockLink *)link motion:(TIOLockMotion *)motion peer:(NSString *(^)(void))peer open:(BOOL(^)(void))open later:(void(^)(double,dispatch_block_t))later{
+ if((self=[super init])){_link=link;_motion=motion;_peer=[peer copy];_open=[open copy];_later=[later copy];}return self;
+}
+- (NSUInteger)retries{return _retries;}
+- (void)arm{_retries=0;_epoch++;[self attempt];}
+- (void)retry{
+ if(_retries>=TIOLockArmRetries)return;_retries++;NSUInteger mine=++_epoch;__weak typeof(self) weak=self;
+ _later(TIOLockArmRetrySeconds,^{typeof(self) s=weak;if(s&&s->_epoch==mine)[s attempt];});
+}
+- (void)attempt{
+ if(!_motion.wanted||!_open())return;
+ if(_link.busy){[self retry];return;}
+ __weak typeof(self) weak=self;TIOGlassesLockLink *link=_link;
+ [link query:^{typeof(self) s=weak;if(!s)return;
+  if(link.lastOp!=TLK_OP_QUERY||link.lastResult!=TLK_R_OK){if(Retryable(link.lastResult))[s retry];return;}
+  TIOLockModel m=link.model;if(!s->_motion.wanted||!m.lockOn||!m.motionSupported||m.motionOn)return;
+  [s motionOn];
+ }];
+}
+- (void)motionOn{
+ if(!_open())return;
+ __weak typeof(self) weak=self;TIOGlassesLockLink *link=_link;TIOLockMotion *motion=_motion;
+ [link motionOn:^{typeof(self) s=weak;if(!s)return;
+  if(link.lastOp==TLK_OP_MOTION_ON&&link.lastResult==TLK_R_OK){
+   /* The early-drop rule, as the page's own MOTION_ON counts it. */
+   [motion motionAccepted];NSString *peer=s->_peer();
+   s->_later(TIOLockEarlyDropSeconds+1,^{typeof(self) t=weak;if(t&&[t->_peer() isEqual:peer])[motion linkSurvived];});
+   return;
+  }
+  if(Retryable(link.lastResult))[s retry];
+ }];
 }
 @end

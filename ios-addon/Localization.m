@@ -1191,6 +1191,8 @@ static const TIOStringRow Rows[]={
     {"lock.info.unlock","Unlocking\nThe phone paired with the glasses can always unlock them, without the PIN. Change PIN does not ask for the old PIN, so it also helps when the PIN is forgotten.","解锁\n与眼镜配对的手机无需 PIN 即可随时解锁眼镜。更改 PIN 不需要旧 PIN，忘记 PIN 时也可以用它。"},
     {"lock.info.worn","Stay unlocked while worn\nUses head motion. Works after this phone has connected to the glasses. When off, the glasses lock after the idle time even while worn.","佩戴时保持解锁\n使用头部动作。本手机连接眼镜后生效。关闭时，即使正在佩戴，眼镜也会在闲置时间后锁定。"},
     {"lock.minutes","%u min","%u 分钟"},
+    {"lock.motion.offSinceRestart","Head motion: off since restart","头部动作：重启后未开启"},
+    {"lock.motion.on","Head motion: on","头部动作：已开启"},
     {"lock.note.blocked","The glasses refused: an update is running or they are not connected.","眼镜拒绝了请求：正在升级或未连接。"},
     {"lock.note.canceled","Canceled. Nothing will be resent; read the glasses again.","已取消。不会补发；请重新读取眼镜。"},
     {"lock.note.connect","Connect the glasses, keep this app in front, and finish any update first.","请连接眼镜、保持 App 前台，并先结束升级。"},

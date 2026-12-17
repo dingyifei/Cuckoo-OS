@@ -25,6 +25,9 @@ NSString *TIOLockPhaseTextId(TIOLockPhase phase);
 /* String id of the line under "When idle": nil for glasses with head motion; without it worn glasses lock too, and while
  * "Stay unlocked while worn" is on (wornWanted), whose row is then hidden, the line says why. */
 NSString *TIOLockIdleDetailId(TIOLockModel model,BOOL wornWanted);
+/* C41: string id of the lock page's head-motion line from the reply flag: "Head motion: on" or "Head motion: off since restart"
+ * (the glasses forget it at every restart until MOTION_ON); nil for glasses without head motion. */
+NSString *TIOLockMotionLineId(TIOLockModel model);
 /* YES when caps (diagnostics TD_CAP_*) carry TD_CAP_PIN_LOCK. */
 BOOL TIOLockCapsSupported(uint32_t caps);
 /* Four ASCII digits into pin[4]; NO for anything else. */
@@ -51,8 +54,9 @@ extern const double TIOLockTokenUseSeconds; /* a QUERY token is used only this l
 @property(nonatomic,strong) NSUserDefaults *seen;
 /* Glasses are connected (a peer). */
 @property(nonatomic,readonly) BOOL connected;
-/* A glasses update was started since the app was opened. From then on allowed stays NO until RayNeo is opened again, so
- * nothing is sent, the page says what to do, and the state read before the update is no longer known. nil: never. */
+/* A glasses update was started since the app was opened. From then on allowed stays NO until RayNeo is opened again, or (C41)
+ * until the glasses have restarted after it (TIOLockFlashWatch, in GlassesLockUI.m's allowed, quiet and this block), so nothing is
+ * sent, the page says what to do, and the state read before the update is no longer known. nil: never. */
 @property(nonatomic,copy) BOOL(^updateStarted)(void);
 @property(nonatomic,readonly) BOOL updating;   /* what updateStarted says now */
 /* Needs newer firmware only for glasses whose status said that they have no lock. Glasses that gave no answer at all get
@@ -81,6 +85,14 @@ extern const double TIOLockTokenUseSeconds; /* a QUERY token is used only this l
 - (void)motionOn:(void(^)(void))done;
 - (BOOL)consume:(NSDictionary *)event;
 - (void)cancel;
+/* C41 (owner, 2026-12-16): while `allowed` says no, QUERY and MOTION_ON may still go out when this says yes. GlassesLockUI.m makes
+ * `allowed` the foreground and no blocking update, and this the second part alone, so head motion can be switched on with the app in
+ * the background. UNLOCK, LOCK_NOW, SET_PIN, SET_TIME, DISABLE and ACK_FAILURES keep `allowed`. nil: no exception. Everything still
+ * leaves only through `send`, the one function on business 15, and so through the gate of known glasses (C41 decision 15). */
+@property(nonatomic,copy) BOOL(^quiet)(void);
+- (BOOL)allows:(unsigned)op;
+/* The app entered the background: like cancel, but a QUERY or MOTION_ON that `quiet` allows goes on. */
+- (void)leave;
 @end
 BOOL TIOGlassesLockIsReply(NSDictionary *event);
 
@@ -97,4 +109,30 @@ extern const double TIOLockEarlyDropSeconds;
 - (void)motionAccepted;   /* the glasses answered OK to MOTION_ON */
 - (void)linkDropped;      /* the glasses link went away (peer changed or gone) */
 - (void)linkSurvived;     /* call when the link is still up: 60 s after an accepted MOTION_ON the count starts over */
+@end
+
+/* C41: when a glasses update that was started stops blocking the lock. The flash gate stays "started" until RayNeo is opened again
+ * (ExperimentalOTAFlash.m, not changed for this), but once the glasses have restarted nothing of that session can still be under way.
+ * Restarted means: their link was lost while the update was started, no update piece was let through since, and they have told RayNeo
+ * their OS version on the new link (TIOGlassesKnown versionOf:, which a lost link clears). A piece let through after the loss means
+ * the transfer went on: blocked again until the next loss. Main thread. */
+@interface TIOLockFlashWatch:NSObject
+/* The pair's link was reported down. started: the flash gate at stage 2 or 3; pieces: its validatedSlices. */
+- (void)linkLost:(NSString *)pair started:(BOOL)started pieces:(NSUInteger)pieces;
+/* NO when nothing is started, else YES until the pair has restarted as above. version: the version told on the current link, or nil. */
+- (BOOL)blocks:(NSString *)pair started:(BOOL)started pieces:(NSUInteger)pieces version:(NSString *)version;
+@end
+
+/* C41: switches head motion on again by itself (WORN-LOCK.md section 5, points 1 and 3). Each trigger (the app became active, the
+ * link came up, other glasses) reads the state (QUERY) and sends MOTION_ON only if the reply says the lock is on and motion is
+ * supported but off while "Stay unlocked while worn" is on: the page's own rule, made automatic. A refused or busy attempt (the link
+ * busy, nothing sent, or the glasses answering blocked, unavailable or session) is tried again after TIOLockArmRetrySeconds, at most
+ * TIOLockArmRetries times per trigger. open: the glasses are known and connected (decision 15) and have shown the lock; while it says
+ * no nothing is sent. later: dispatch_after on the main queue (a test passes its own). */
+extern const double TIOLockArmRetrySeconds;
+extern const NSUInteger TIOLockArmRetries;
+@interface TIOLockArming:NSObject
+- (instancetype)initWithLink:(TIOGlassesLockLink *)link motion:(TIOLockMotion *)motion peer:(NSString *(^)(void))peer open:(BOOL(^)(void))open later:(void(^)(double seconds,dispatch_block_t work))later;
+- (void)arm;
+@property(nonatomic,readonly) NSUInteger retries;   /* retries scheduled since the last trigger */
 @end
