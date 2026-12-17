@@ -34,6 +34,14 @@ typedef struct {
 } RFState;
 /* Initialize only alongside a newly allocated service block. A repeated
  * init with the same block preserves this state and its consumed flag. */
+/* The attempt counter's part of "settled" (amendment 3.3, the counter rule): the last attempt ended well. counter: 0 to 3, or
+ * RF_COUNTER_ABSENT, or RF_COUNTER_BAD (malformed, unreadable, or a volume that isn't mounted). temporary_absent matters
+ * only for an absent counter: a cut inside the counter's replacement leaves the count in the temporary file. The receipt's
+ * part is br_receipt_fits. One copy for hooks.c and the model test. */
+enum { RF_COUNTER_ABSENT=-2, RF_COUNTER_BAD=-1 };
+static inline bool rf_counter_settled(int counter,bool temporary_absent){
+    return counter==0||(counter==RF_COUNTER_ABSENT&&temporary_absent);
+}
 void rf_new_boot(RFState *,const RFOps *,void *,RSStore *);
 bool rf_available(RFView);
 int rf_observe_confirm(RFState *,enum RFRecord previous,int stock_result);

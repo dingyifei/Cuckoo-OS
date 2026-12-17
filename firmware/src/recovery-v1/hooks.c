@@ -19,7 +19,7 @@ static const uint8_t build_id[32]=TMG4_INPUT_SHA_BYTES;   /* the running build's
 _Static_assert((int)RW_WRITING==TD_RF_RUNNING&&(int)RW_CURRENT==TD_RF_VERIFIED&&(int)RW_OLDER==TD_RF_OLDER&&
                (int)RW_INCOMPLETE==TD_RF_NOT_COMPLETE&&(int)RW_STALLED==TD_RF_STALLED&&(int)RW_UNKNOWN==TD_RF_NOT_KNOWN,
                "RWReport is TDBackupRefresh 1 to 6");
-enum { BR_C_ABSENT=-2, BR_C_BAD=-1, BR_POLL_MS=1000 };
+enum { BR_C_ABSENT=RF_COUNTER_ABSENT, BR_C_BAD=RF_COUNTER_BAD, BR_POLL_MS=1000 };
 
 static BRHooks *hooks_of(const BRTarget *t){return t?t->service:NULL;}
 static bool on_app(void *ctx){BRHooks *h=hooks_of(ctx);return h&&td_gettid()==h->app_tid;}
@@ -167,7 +167,7 @@ static bool receipt(BRTarget *t,BRPackage *p){
  * the temporary file: not settled. */
 static bool settled(void *ctx){
  BRTarget *t=ctx;BRHooks *h=hooks_of(t);
- if(h->before!=0&&(h->before!=BR_C_ABSENT||h->vfs.size(t,rs_path(BR_ATTEMPTS_TMP))!=BR_ABSENT))return false;
+ if(!rf_counter_settled(h->before,h->before!=BR_C_ABSENT||h->vfs.size(t,rs_path(BR_ATTEMPTS_TMP))==BR_ABSENT))return false;   /* the temporary is looked at only for an absent counter */
  return receipt(t,&h->receipt);
 }
 static const RFOps flow_ops={.sample=sample,.stock_cleanup=stock_cleanup,.launch_reserved=launch,

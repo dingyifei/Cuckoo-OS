@@ -753,10 +753,11 @@ static bool receipt_fits(void){
     BRPackage p;File *f=files+BR_PUBLISHED;
     return f->n==BR_RECEIPT_BYTES&&br_receipt_fits(f->data,BR_RECEIPT_BYTES,(uint8_t[32]){42},&p);
 }
-/* hooks.c settled, for the model (hooks_test.c has its every case). */
+/* hooks.c settled, for the model, through the same rf_counter_settled (hooks_test.c has its every case). */
 static bool would_settle(void){
     File *c=files+BR_ATTEMPTS;
-    return receipt_fits()&&(c->n<0?files[BR_ATTEMPTS_TMP].n<0:c->n==2&&c->data[0]==0&&c->data[1]==255);
+    int counter=c->n<0?RF_COUNTER_ABSENT:c->n==2&&c->data[0]<=3&&(c->data[0]^c->data[1])==255?c->data[0]:RF_COUNTER_BAD;
+    return receipt_fits()&&rf_counter_settled(counter,files[BR_ATTEMPTS_TMP].n<0);
 }
 /* The same build installed again over a damaged backup with its receipt, cut at every file change: no receipt is ever on disk in
  * the window, and the next ordinary start always runs a worker: the counter says that the attempt didn't end. */
