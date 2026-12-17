@@ -514,7 +514,7 @@ static NSInteger ModeBeforeTestReplies;
     NSString *lock=TIOGlassesLockHubStatus();
     if (lock.length) info.detail=[lock isEqual:TIOText(@"lock.state.off")]?TIOText(@"hub.card.lockOff"):lock;
     NSInteger left=TIOKitNoBattery,right=TIOKitNoBattery;NSString *line=nil;
-    TIOBatteryCachedState(&left,&right,&line,NO);
+    TIOBatteryCachedState(&left,&right,&line);
     info.leftPercent=left>=0?left:TIOKitNoBattery;info.rightPercent=right>=0?right:TIOKitNoBattery;info.statusLine=line;
     return info;
 }

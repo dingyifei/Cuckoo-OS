@@ -376,10 +376,6 @@ NSString *TIOBatteryLevelsLine(NSString *line,TIOBatteryLevels v){
  if(!v.oldWords)return line;NSString *age=TIOText(@"battery.gauge.lastRead");
  return line.length?[NSString stringWithFormat:@"%@ · %@",line,age]:age;
 }
-TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
- TIOBatteryLevels v=TIOBatteryCardLevels(l);
- return replaced&&v.oldWords?(TIOBatteryLevels){{-1,-1},NO,{NO,NO}}:v;
-}
 @implementation TIOChargeLimitArmer{TIOBatteryLink *_link;TIOChargeLimitSetting *_setting;void(^_whenIdle)(dispatch_block_t);void(^_after)(NSTimeInterval,dispatch_block_t);
  BOOL(^_capsRefresh)(void);void(^_changed)(void);NSUInteger _armEpoch;unsigned _slowRetries,_resyncs,_refusedArms;double _resyncAt,_armDue;NSString *_lastPeer;BOOL _probeAnswered,_onceAnswered;NSUInteger _unlockEpoch;}
 - (instancetype)initWithLink:(TIOBatteryLink *)link setting:(TIOChargeLimitSetting *)setting whenIdle:(void(^)(dispatch_block_t))whenIdle after:(void(^)(NSTimeInterval,dispatch_block_t))after capsRefresh:(BOOL(^)(void))capsRefresh changed:(void(^)(void))changed{

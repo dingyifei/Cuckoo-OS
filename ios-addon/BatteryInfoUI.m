@@ -270,8 +270,10 @@ static NSString *LimitCharger(TIOBatteryLink *l){
  return Fmt(@"battery.limit.charger.asked",type,age,Fmt(@"battery.value.percent",Num(answer,0)));
 }
 
-void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line,BOOL lineTaken){
- TIOBatteryLink *l=Link();TIOBatteryLevels v=TIOBatteryCardLevelsForLine(l,lineTaken);
+/* C41: the line is the card's own since the list-hold notice is gone (c41(o1)), so levels from the last charge always show with
+   "Last levels the glasses read" (C37(58)'s switch for a taken line had no caller that passed YES any more). */
+void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line){
+ TIOBatteryLink *l=Link();TIOBatteryLevels v=TIOBatteryCardLevels(l);
  if(left)*left=v.level[0];if(right)*right=v.level[1];
  /* Off on the glasses: they charge as stock does and report no charger, so there is no state worth a line. */
  if(line)*line=TIOBatteryLevelsLine(l.limitKnown&&[l limitWord:TBL_W_TARGET]?LimitStatusNow(l):nil,v);

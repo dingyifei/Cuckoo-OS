@@ -881,6 +881,13 @@ test('lock: background head motion, the update block until a restart, and the ar
  // The worn row's line from the reply flag.
  assert.match(ui,/NSString \*state=self\.link\.known\?TIOLockMotionLineId\(m\):nil;/);
 });
+// C41: nothing takes the Home card's battery line any more (c41(o1)), so the card's levels are TIOBatteryCardLevels alone.
+test('battery: the Home card reads its levels without a lineTaken switch',()=>{
+ const ui=fs.readFileSync(new URL('./BatteryInfoUI.m',import.meta.url),'utf8'),addon=fs.readFileSync(new URL('./Addon.m',import.meta.url),'utf8');
+ assert.match(ui,/\nvoid TIOBatteryCachedState\(NSInteger \*left,NSInteger \*right,NSString \*\*line\)\{\n TIOBatteryLink \*l=Link\(\);TIOBatteryLevels v=TIOBatteryCardLevels\(l\);/);
+ assert.match(addon,/TIOBatteryCachedState\(&left,&right,&line\);/);
+ for(const f of ['BatteryInfo.h','BatteryInfo.m','BatteryInfoUI.h','BatteryInfoUI.m','Addon.m'])assert.doesNotMatch(fs.readFileSync(new URL('./'+f,import.meta.url),'utf8'),/lineTaken|CardLevelsForLine/,f);
+});
 // G1: on the download-only host TIOOTAFlashBlockCall delegates before any flag-dependent code.
 test('download-only refusal comes first in TIOOTAFlashBlockCall and depends on no flag',()=>{
  const flash=fs.readFileSync(new URL('./ExperimentalOTAFlash.m',import.meta.url),'utf8');
