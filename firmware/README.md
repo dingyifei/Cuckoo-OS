@@ -23,6 +23,12 @@ Cards that stock drops while the glasses are folded, in Do Not Disturb, or busy 
 
 **Device check.** Wait about 30 s after a start, with the board guard on. With an app other than Messages (texts are skipped only while message reply is off): send yourself two messages in quick succession and open the second on the phone while the first is on the lens. The second doesn't show. Then three in a row with nothing opened: all three show. Then switch the phone's Bluetooth off and on, and get two new messages: both show.
 
+## The street map without a route (not in any release)
+
+**Navigation map without a route (1.0.7.22 tree, nm(2) to nm(5), not in any release).** The Navigation tile opens the waiting page, which asks the phone for the map once, and again on each press. A phone that knows the question answers with a scene marked "no route" (byte 3 of the scene, `src/navigation-runtime-v1/nav_runtime.c`). The page then shows the street map at the right with a ring in place of the arrow, the next intersection with its metres and the street met, and a small sign of the ways on. It has no trip line and no arrival time. After 30 s without the phone it says the data is old, and a press on an old map asks the phone again. The page closes two minutes after it opened or was last pressed. Only the tile brings it back, never the come-back of a route's page. A route that starts takes the page over. Without the phone's map, after five seconds the waiting page says "No position" and "Open RayNeo AI on the phone". Old phones never send the mark, so they see what they always did. Old glasses refuse it with BAD_PACKET before they change anything, which tells the phone.
+
+**Device check.** With a phone that has the map: open the Navigation tile with no route running. The street map comes with the next intersection. Leave it for two minutes: it closes and doesn't come back by itself. Open the tile again: it is back. Start a route on the phone: the route takes the page over.
+
 ## TMG26
 
 **C39 + TMG26 is a candidate and not released yet.** Until the owner releases it, C38 + TMG25 is the current release. Do not flash the candidate unless the owner has approved that flash.
