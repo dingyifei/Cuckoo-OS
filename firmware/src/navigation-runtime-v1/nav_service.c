@@ -74,7 +74,11 @@ static void deleted(void *e){Control *c=stream_event_user(e);if(!c||!c->view)ret
  if(c->runtime.hidden)return;   /* our own close of a kept route's page: its data session goes on */
  c->runtime.active=false;c->runtime.last_sid=c->runtime.sid;
 }
-static bool enter(void *ctx,const TNScene *s){
+/* nav(13): the wearer closed the page (the Back key, going home, Do Not Disturb: close_page's wearer) and hasn't opened it since. A resume START
+ * (TN_FLAG_RESUME: the phone goes on a trip the glasses took, after a lost link, a retry or Reconnect glasses) then starts with the page closed.
+ * Set by close_page, cleared by every page that opens (enter); it outlives the session and the menu object, not a reboot (plain RAM). */
+static bool kept_closed;
+static bool open_page(void *ctx,const TNScene *s){
  Control *c=ctx;if(!c->slot||!safe_home())return false;
  if(s->nearby&&s->remaining_m&&!c->waiting&&!c->runtime.active)return false;   /* the phone's answer to a waiting page the wearer has closed since */
  void *vm=manager();if(!vm||ptr(vm,TIO_STOCK_MANAGER_MENU)!=c->app)return false;
@@ -93,10 +97,20 @@ static bool enter(void *ctx,const TNScene *s){
  if(!stream_add_event(v->root,deleted,TIO_STOCK_EVENT_DELETE,c)){(void)tn_view_close(v);c->view=NULL;stream_free(v);return false;}
  return true;
 }
+static bool enter(void *ctx,const TNScene *s){if(!open_page(ctx,s))return false;kept_closed=false;return true;}
 static bool render(void *ctx,const TNScene *s,bool stale){Control *c=ctx;return owns(c)&&c->view&&tn_view_update(c->view,s,stale);}
 static bool power(void *ctx,enum TNPower a){Control *c=ctx;return tn_native_power(&c->power,a,owns(c));}
 static void leave(void *ctx){Control *c=ctx;c->waiting=false;if(c->view)(void)tn_view_close(c->view);}
-static TNUI api(Control *c){return (TNUI){c,available,enter,render,power,leave,NULL,NULL};}
+static void drop_stash(Control *c){if(c&&c->stash){stream_free(c->stash);c->stash=NULL;}}
+/* nav(13): the runtime asks only with no route page open, and any page that opened (enter) cleared the choice. Not under stock Navigation:
+ * O6 would end the route at once; the START gets today's BUSY. */
+static bool keep_closed(void *ctx){(void)ctx;return kept_closed&&!stock_navigation();}
+/* The resumed trip is kept as after the Back key: a fresh copy for its map, closed by the wearer (come_back leaves it), no tries. The tile opens it. */
+static bool start_closed(void *ctx,const TNScene *s){
+ Control *c=ctx;(void)s;TNRState *map=stream_memalign(8,sizeof *map);if(!map)return false;memset(map,0,sizeof *map);
+ drop_stash(c);c->stash=map;c->waiting=false;c->by_wearer=true;c->back=0;c->unfold=false;return true;
+}
+static TNUI api(Control *c){return (TNUI){c,available,enter,render,power,leave,keep_closed,start_closed};}
 static void emit_caps(TNReply reply,bool capabilities){
  uint8_t raw[32],out[180];if(!tn_reply_encode(raw,sizeof raw,reply))return;
  if(capabilities&&reply.result==TN_OK){raw[24]=15|TN_CAP_RESUME;uint32_t crc=tn_crc(raw,28);for(unsigned i=0;i<4;i++)raw[28+i]=(uint8_t)(crc>>(8*i));}
@@ -110,7 +124,6 @@ static void emit(TNReply reply){emit_caps(reply,false);}
 static void flush(Control *c){uint32_t now=stream_tick();if(!c->pending||(c->sent&&(uint32_t)(now-c->last_reply)<100))return;
  c->pending=false;c->sent=true;c->last_reply=now;emit_caps(c->reply,c->cap_reply);
 }
-static void drop_stash(Control *c){if(c&&c->stash){stream_free(c->stash);c->stash=NULL;}}
 /* Ends everything: the session (if any), the power hold, the page. Used when the owner goes away or nothing can be kept. */
 static void retire(Control *c){if(!c)return;TNUI u=api(c);tn_local_exit(&c->runtime,&u);c->waiting=false;(void)tn_native_power(&c->power,TN_POWER_RELEASE,false);if(c->view)(void)tn_view_close(c->view);drop_stash(c);}
 static bool folded(void){void *m=nav_monitors(),*i=m?nav_input(m):NULL;return i&&nav_folded(i);}
@@ -121,7 +134,8 @@ static void one_more(Control *c){if(!c->back&&!safe_home())c->back=1;}
  * on hidden, the power hold is released as always, and no widget, display wake or timer is added. If the map's data cannot be kept (no memory) or
  * there is no live route, it ends exactly as before. A page the wearer closed (the Back key) stays closed; any other comes back (come_back). */
 static void close_page(Control *c,bool wearer){
- if(!c||c->runtime.hidden)return;   /* already closed: a hidden route is not touched when the launcher hides again */
+ if(!c)return;if(wearer)kept_closed=true;   /* nav(13), also with no route and for a page already closing */
+ if(c->runtime.hidden)return;   /* already closed: a hidden route is not touched when the launcher hides again */
  if(c->runtime.active&&!c->runtime.hidden&&c->runtime.connected&&!c->runtime.stale&&c->view&&c->view->open){
   TNRState *map=stream_memalign(8,sizeof *map);
   if(map&&tn_view_map_save(c->view,map)){

@@ -199,6 +199,7 @@ static void reset(void){
  tio_view_manager_global=vm;
  put_ptr(vm+TIO_STOCK_MANAGER_MENU,app);put_word(vm+TIO_STOCK_MANAGER_STATE,1);
  slot=tn_slot_create(app);assert(slot);m8_tail(app)->navigation=slot;allocations=frees=0;
+ kept_closed=false;   /* nav(13): the wearer's choice is plain RAM that outlives a slot; each case starts as after a reboot */
 }
 /* The slot destroyed as the menu's destructor does; the service's timer then frees the controller and any page. */
 static void finish(void){
@@ -323,10 +324,48 @@ static void page_comes_back(void){
  printf("PASS nav_service page: back by itself after another page, the assistant, a fold and the PIN, not after the Back key, not on a dark panel, not under Do Not Disturb, not over the tuner, three tries\n");
 }
 
+/* nav(13): a resume START (TN_FLAG_RESUME) never opens a page the wearer closed (Back, home, Do Not Disturb), and come_back doesn't either.
+ * The trip is taken with its page closed: no state change, no hold; the tile shows it, its map goes into the kept copy, and a tile press
+ * opens the page with that map. A START without the flag opens, and so does a resume after another app closed the page. */
+static void link_drop(void){linked=false;run_check();assert(!ctl()->runtime.active&&!ctl()->stash);linked=true;}
+static bool closed_start(uint32_t sid,unsigned h,unsigned st){
+ Reply r=send_resume(sid,1);Control *c=ctl();TSLive live;memset(&live,0,sizeof live);tn_slot_live(slot,&live);
+ return r.result==TN_OK&&r.active&&!r.awake&&kept()&&c->runtime.sid==sid&&c->by_wearer&&!c->back&&!c->stash->valid&&holds==h&&states_set==st&&!held_token&&live.nav_active&&live.nav_turn;}
+static void resume_closed(void){
+ /* (f) Back, the link drops (the kept route ends), the phone resumes: launcher stays, tile live, map into the copy, the tile press opens it with its map. */
+ begin(301);assert(send_map(301,seq_next++,7).result==TN_OK&&ctl()->view->map_state.valid);keep_by_back();link_drop();unsigned h=holds;
+ assert(closed_start(302,h,0)&&!ctl()->view);
+ assert(send_map(302,2,1).result==TN_OK&&ctl()->stash->valid&&kept());seq_next=3;
+ away(30);assert(kept()&&holds==h&&!states_set);   /* (j) come_back leaves it (Q10b) */
+ link_drop();assert(closed_start(303,h,0));assert(send_map(303,2,1).result==TN_OK);   /* the choice outlives the session: again after another drop */
+ assert(tn_slot_open(slot)&&shown()&&ctl()->view->map_state.valid&&states_set==1&&holds==h+1&&ctl()->runtime.sid==303);finish();
+ /* (g) Going home, and Do Not Disturb (which goes home too): the same. */
+ for(unsigned i=0;i<2;i++){begin(310+10*i);away(12);if(i)dnd(true);to_board();assert(kept());link_drop();h=holds;
+  assert(closed_start(311+10*i,h,0));away(15);assert(kept()&&holds==h&&!states_set);
+  if(i)dnd(false);assert(tn_slot_open(slot)&&shown());finish();}
+ tio_focus_manager=NULL;
+ /* (h) After the Back key a START without the flag (a new trip) opens the page. */
+ begin(330);keep_by_back();link_drop();h=holds;assert(send(TN_START,331,1).result==TN_OK&&last.awake&&shown()&&states_set==1&&holds==h+1);finish();
+ /* (i) Another app closed the page (not the wearer): a resume opens it as today. */
+ begin(340);top=apps[1];run_check();assert(kept()&&!ctl()->by_wearer);link_drop();top=LAUNCHER;
+ assert(send_resume(341,1).result==TN_OK&&last.awake&&shown()&&states_set==1);finish();
+ /* (j) Cleared whenever the page opens: Back, the tile opens the page, another app closes it, the link drops: a resume opens it. */
+ begin(350);keep_by_back();assert(tn_slot_open(slot)&&shown());top=apps[1];run_check();assert(kept());link_drop();top=LAUNCHER;
+ assert(send_resume(351,1).result==TN_OK&&shown());finish();
+ /* Reconnect glasses (Q10a: STOP, then a resume): stays closed. */
+ begin(355);keep_by_back();assert(send(TN_STOP,355,seq_next++).result==TN_OK&&!ctl()->runtime.active);h=holds;assert(closed_start(356,h,0));finish();
+ /* The waiting page (no trip) left by the Back key counts too; under stock Navigation the resume gets today's BUSY (O6), and is taken closed after. */
+ is_folded=talking=dark=pin=state_stuck=false;reset();assert(tn_slot_open(slot));back_key();run_tick();assert(!ctl()->view);states_set=0;h=holds;
+ top=NAVIGATION;assert(send_resume(360,1).result==TN_BUSY&&!ctl()->runtime.active&&!states_set);top=LAUNCHER;
+ assert(closed_start(361,h,0));assert(tn_slot_open(slot)&&shown());finish();
+ printf("PASS nav_service resume (nav(13)): a resume START keeps a page the wearer closed closed (Back, home, Do Not Disturb, Reconnect, no trip), tile and map kept, the tile opens it; no flag or another app: it opens\n");
+}
+
 int main(void){
  const char *other1=apps[1],*other2=apps[5];
  assert(strcmp(other1,NAVIGATION)&&strcmp(other2,NAVIGATION)&&strcmp(other1,LAUNCHER)&&strcmp(other2,LAUNCHER)&&strcmp(other1,other2));
  page_comes_back();
+ resume_closed();
 
  /* 1. A kept route, then stock Navigation on top: ended at the one-second check, event 42 result 1 once; later route
   * messages get NO_SESSION, a START is BUSY while stock Navigation is on top and accepted (newer sid) after. */
