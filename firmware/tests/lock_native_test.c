@@ -298,6 +298,40 @@ static void test_diag(void){
  reset_world(false);
 }
 
+/* The head-up race (DIAG3-FINAL): a report the tick has not counted yet. Idle time 5 min; "frozen": stream_tick stood still. */
+static void sleep_s(unsigned s,bool frozen){pmu+=s;if(!frozen)ms+=s*1000;}
+static LockCtl *used_at(int line){LockCtl *c=in_use();c->svc.motion_on=true;screen=true;(void)key(TIO_STOCK_KEY_CONFIRM);screen=false;do_tick();if(c->svc.lock.last_use_s!=(uint32_t)pmu){fprintf(stderr,"use %u pmu %u state %u line %d\n",c->svc.lock.last_use_s,(unsigned)pmu,c->svc.lock.state,line);abort();}return c;}
+#define used() used_at(__LINE__)   /* used now, dark, the tick just ran */
+static bool head_up_at(int line){LockCtl *c=lock_anchor_any();bool no=lock_refuse_screen(1,2);if(!no)screen=true;do_tick();if(c->locked!=no){fprintf(stderr,"head-up line %d: refused %d locked %d state %u\n",line,no,c->locked,c->svc.lock.state);abort();}return !no;}
+#define head_up() head_up_at(__LINE__)
+static void test_head_up(void){
+ TLKCommand pin={.pin={2,0,0,5}};reset_world(false);LockCtl *c=boot();(void)op(TLK_OP_SET_PIN,&pin);(void)lock_refuse_screen(1,2);TLKDiag d;
+ /* 1. One report 1 s before the idle time runs out, the head-up 0.1 s after it ran out: open, and the report counts from then. */
+ used();sleep_s(299,false);lock_motion_rx();ms+=1100;pmu+=1;assert(head_up());d=diag_check(TLK_R_OK);if(d.age||d.lock){fprintf(stderr,"age %u lock %u\n",d.age,d.lock);abort();}   /* DIAG stamps the report when the tick counts it */
+ screen=false;do_tick();sleep_s(298,false);assert(head_up());screen=false;do_tick();sleep_s(2,false);assert(!head_up());locked_as(1|4);
+ /* 2. One report after it ran out: locked; the report was waiting at the lock. */
+ used();sleep_s(301,false);lock_motion_rx();sleep_s(1,false);assert(!head_up());locked_as(1|2|4);
+ /* 3. Two reports waiting, an hour apart, ms frozen between them: no rescue. */
+ used();sleep_s(100,false);lock_motion_rx();sleep_s(3600,true);lock_motion_rx();ms+=100;assert(!head_up());locked_as(1|2|4);
+ used();sleep_s(280,false);lock_motion_rx();sleep_s(15,false);lock_motion_rx();sleep_s(10,false);assert(!head_up());   /* two, the last inside the time: the rule as before, too */
+ /* 4. ms frozen across a long sleep, then one report: the PMU time since the last use decides. */
+ used();sleep_s(1000,true);lock_motion_rx();ms+=100;assert(!head_up());locked_as(1|2|4);
+ /* darktick's sequence: a wake, the tick runs, a report comes just after it; the head-up 20 s later. */
+ used();sleep_s(290,false);do_tick();lock_motion_rx();sleep_s(20,false);assert(head_up());
+ used();sleep_s(290,false);do_tick();lock_motion_rx();sleep_s(20,true);assert(!head_up());locked_as(1|2|4);
+ /* The assistant's gate and the tick itself take the same rule. */
+ used();sleep_s(299,false);lock_motion_rx();ms+=1100;pmu+=1;assert(!lock_refuse_can_wakeup());do_tick();assert(!c->locked&&c->svc.lock.last_use_s==(uint32_t)pmu-1);
+ /* No MOTION_ON, no valid clock, a report counted already: no rescue. */
+ used();c->svc.motion_on=false;sleep_s(299,false);lock_motion_rx();ms+=1100;pmu+=1;assert(!head_up());
+ used();sleep_s(299,false);lock_motion_rx();ms+=1100;int64_t was=pmu+1;pmu=0;assert(lock_refuse_screen(1,2));do_tick();pmu=was;assert(c->locked);
+ used();sleep_s(100,false);lock_motion_rx();do_tick();sleep_s(301,false);assert(!head_up());locked_as(1|4);   /* counted by a tick: not waiting, so nothing to rescue */
+ used();sleep_s(290,false);lock_motion_rx();ms+=1000;pmu-=400;assert(!head_up());      /* the clock set back past the last use */
+ used();folded=true;do_tick();sleep_s(301,false);lock_motion_rx();folded=false;lock_boot_early();assert(c->locked);   /* the fold rule: a report changes nothing */
+ (void)op(TLK_OP_LOCK_NOW,NULL);TLK k=c->svc.lock;lock_motion_rx();assert(!memcmp(&k,&c->svc.lock,sizeof k));do_tick();assert(c->locked);   /* locked */
+ (void)key(TIO_STOCK_KEY_CONFIRM);assert(c->svc.lock.state==TLK_ENTRY);lock_motion_rx();do_tick();assert(c->svc.lock.state==TLK_ENTRY);   /* the PIN screen */
+ reset_world(false);
+}
+
 /* A running Live Rewind ends when the lock engages. At the call the lock is complete: gates closed, panel off. */
 static void recall_at_lock(void){LockCtl *c=lock_anchor_any();assert(c&&tlk_locked(&c->svc.lock)&&c->locked&&c->dark&&!screen&&lock_refuse_recall());}
 static void recall_ended(int exits,int messages){
@@ -422,6 +456,7 @@ static void test_normal_recorder(void){
 int main(void){
  test_diag();
  test_diag_bits();
+ test_head_up();
  test_recall_end();
  test_muse();
  test_normal_recorder();

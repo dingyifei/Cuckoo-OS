@@ -93,6 +93,7 @@ typedef struct {
  bool was_folded;
  volatile uint32_t motion_rx;   /* "motion seen" messages counted by lock_motion_rx (RPMsg receive path, the only writer) */
  uint32_t motion_seen;          /* motion_rx at the last tick; the times DIAG reports are in svc.log */
+ volatile uint32_t rx_ms;       /* stream_tick of the latest report, written by lock_motion_rx before it counts */
  bool pending;      /* storage not mounted yet: the record is unknown, so dark and gated with no input (§7 boot) */
  uint32_t load_ms;  /* stream_tick of the last mount check */
  uint8_t tr_state;  /* the last state sync saw (trace builds) */
@@ -149,7 +150,7 @@ static uint32_t now_s(void){int64_t t=pmu_rtc_epoch();return t>=PMU_MIN&&t<PMU_M
 /* One "motion seen" from the Bluetooth core, called by lock_hook_neck_rx (trampolines.S) in the RPMsg receive path:
  * finds the state through the any-thread anchor and counts; the tick reads the count. Before the lock exists, or while
  * the anchor is displaced, the message is dropped (the tick puts the anchor back). */
-void lock_motion_rx(void){LockCtl *c=lock_anchor_any();if(c&&c->magic==LOCK_MAGIC)c->motion_rx++;}
+void lock_motion_rx(void){LockCtl *c=lock_anchor_any();if(c&&c->magic==LOCK_MAGIC){c->rx_ms=stream_tick();__atomic_fetch_add(&c->motion_rx,1u,__ATOMIC_RELEASE);}}
 /* "Motion on" to the Bluetooth core's hook, fire-and-forget: stock's neck envelope, a timed send that never waits for
  * room, no ACK wait. Called for the phone's MOTION_ON (UI thread). The core's enable word is zero after every boot, so
  * the phone sends this after each connection; a repeat is harmless. */
@@ -339,6 +340,16 @@ static void tick_done(LockCtl *c,uint32_t seen,uint32_t ms,uint32_t s){
  if(seen!=c->motion_seen){c->motion_seen=seen;tlk_log_motion(&c->svc.log,ms,s);}
  tlk_log_tick(&c->svc.log,ms,s);
 }
+/* A report that came before the tick could count it (the head-up race): when exactly one is waiting and motion is on, the latest
+ * time it can have arrived, PMU seconds; 0 for none. stream_tick may stand still in deep sleep, so ms only bound how recent the
+ * report is: it came no later than now_s - (now_ms - its ms)/1000. It counts as use there only if that is still inside the idle
+ * time after the last use. Two or more waiting, a read torn by a report arriving meanwhile (the count is read twice), no
+ * valid clock, a clock set back past the last use: 0, the rule as before. */
+static uint32_t rescue(const LockCtl *c,const TLK *t,uint32_t s){
+ const uint32_t n=__atomic_load_n(&c->motion_rx,__ATOMIC_ACQUIRE),at=c->rx_ms,back=(stream_tick()-at)/1000u,idle=(uint32_t)t->rec.idle_min*60u;
+ if(!c->svc.motion_on||n-c->motion_seen!=1u||__atomic_load_n(&c->motion_rx,__ATOMIC_ACQUIRE)!=n||back>=idle)return 0;
+ const uint32_t r=s-back;return t->last_use_s&&r-t->last_use_s<idle?r:0;   /* unsigned: no valid clock (s 0), or r before the last use, wraps and fails */
+}
 static void tick(void *);
 static LockCtl *any(void){LockCtl *c=lock_anchor_any();return c&&c->magic==LOCK_MAGIC?c:NULL;}
 /* The charge hold's state for battery-v1 (UI thread and the gauge work queue): NULL before the lock exists or while its
@@ -440,7 +451,7 @@ static void tick(void *timer){
   if(c->pending){sync(c,ms);tick_done(c,seen,ms,s);return;}
  }
  if(c->lock_request){c->lock_request=0;if(!tlk_locked(t)&&t->state!=TLK_OFF)(void)tlk_phone_lock(t);}
- if(seen!=c->motion_seen){TR("[TurboLock] motion seen=%u on=%u state=%u",seen,c->svc.motion_on,t->state);if(c->svc.motion_on)tlk_motion(t,s);}
+ if(seen!=c->motion_seen){TR("[TurboLock] motion seen=%u on=%u state=%u",seen,c->svc.motion_on,t->state);if(c->svc.motion_on){const uint32_t at=rescue(c,t,s);tlk_motion(t,at?at:s);}}
  tlk_tick(t,s,ms);
  sync(c,ms);persist(c);
  tick_done(c,seen,ms,s);
@@ -646,7 +657,7 @@ bool lock_refuse_can_wakeup(void){
  if(c->locked)return true;
  const TLK *t=&c->svc.lock;if(t->state!=TLK_UNLOCKED&&t->state!=TLK_NOTICE)return false;
  uint32_t s=now_s();
- if(fold_passed(c,t,s)||tlk_idle_due(t,s)){c->lock_request=1;return true;}
+ if(fold_passed(c,t,s)||(tlk_idle_due(t,s)&&!rescue(c,t,s))){c->lock_request=1;return true;}
  return false;
 }
 bool lock_refuse_open_remote_audio(void){return lock_refuse_can_wakeup();}
@@ -675,7 +686,7 @@ bool lock_refuse_screen(uint32_t state,uint32_t source){
  if(c->dark){TR("[TurboLock] screen on refused (dark) src=%u",source);return true;}
  if(t->state!=TLK_UNLOCKED&&t->state!=TLK_NOTICE)return false;
  uint32_t s=now_s();
- if(tlk_idle_passed(t,s)||fold_passed(c,t,s)){c->lock_request=1;return true;}
+ if((tlk_idle_passed(t,s)&&!rescue(c,t,s))||fold_passed(c,t,s)){c->lock_request=1;return true;}
  return false;
 }
 /* The stock factory-reset worker (patched entry, an LVGL timer callback; stock arms it only after its refusal checks
