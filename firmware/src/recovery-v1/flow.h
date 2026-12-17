@@ -31,6 +31,7 @@ typedef struct {
     bool observed, fresh, init_seen, confirm_seen;
     bool waiting, consumed, blocked;
     bool settled; /* no attempt, no counter write and no worker in this start */
+    bool adopted; /* a confirm from ADOP: no automatic work in this start (DESIGN.md, Dec 15 ruling 1) */
 } RFState;
 /* Initialize only alongside a newly allocated service block. A repeated
  * init with the same block preserves this state and its consumed flag. */

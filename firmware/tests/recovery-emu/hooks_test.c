@@ -52,7 +52,7 @@ void re_cleanup(void){Cleanups++;unstage();}
  * "handle immediately"), site A included. */
 void re_service_init(void *ota){
  assert(ota==Ota);Inits++;
- if(ConfirmInInit&&State==BR_REC_PEND){uint32_t r5=State;if(br_hook_confirm(r5))br_hook_confirm_cleanup();}
+ if(ConfirmInInit&&(State==BR_REC_PEND||State==BR_REC_ADOP)){uint32_t r5=State;if(br_hook_confirm(r5))br_hook_confirm_cleanup();}
 }
 void re_start(void *ota,void *m){assert(ota==Ota&&m==&Starts);Starts++;}
 void re_local(void *ota){assert(ota==Ota);Locals++;}
@@ -197,6 +197,7 @@ static void fresh_confirm(bool inside){
         inside?"inside the init":"at the first advertising");
 }
 
+static void published(const uint8_t build[32]);
 static void confirm_rules(void){
  /* The confirm's result comes back unchanged; only a PEND -> idle success is a fresh grant. */
  boot(BR_REC_PEND,true);br_hook_service_init(Ota);BRHooks *h=hooks_of(block());
@@ -211,6 +212,14 @@ static void confirm_rules(void){
  assert(br_hook_confirm(BR_REC_ADOP)==1);br_hook_confirm_cleanup();
  assert(Cleanups==1&&retained()==0&&!Spawns&&lines("grant=pend")==1&&lines("moved=0/7 rc=-1")==1);
  ticks(1);assert(!lines("[BRF] status"));   /* no worker in this start: the light check answers the phone */
+ /* ADOP confirm with any counter and with this build's receipt: no worker, no counter write, stock's cleanup once. Advertising
+  * already up (inside the init) or later. */
+ for(int count=0;count<=3;count++)for(unsigned inside=0;inside<2;inside++){
+  boot(BR_REC_ADOP,inside);stage();counter_put(count);published(build_id);ConfirmInInit=inside;br_hook_service_init(Ota);
+  if(!inside){Ready=1;assert(br_hook_confirm(BR_REC_ADOP)==1);br_hook_confirm_cleanup();}
+  ticks(3);remote();
+  assert(Confirms==1&&Cleanups==1&&!Spawns&&counter_get()==count&&retained()==0&&hooks_of(block())->flow.adopted&&Starts==1&&!Replies);
+ }
  /* A fresh confirm with a capped counter: the volatile grant, the counter untouched. */
  boot(BR_REC_PEND,true);stage();counter_put(3);br_hook_service_init(Ota);stock_confirm_pass();
  assert(Spawns==1&&counter_get()==3&&lines("attempts=3->3 volatile=1")==1);

@@ -12,6 +12,9 @@ bool rf_available(RFView view){
 int rf_observe_confirm(RFState *s,enum RFRecord previous,int stock_result){
     /* First successful PEND transition, even if a later cache-marker retry
      * re-enters confirm with idle. No I/O, no validation decision here. */
+    /* ADOP: left by an older firmware's adopt (stock 1.0.7.22 writes no ADOP: its AP writes RBK! and idle, its installer
+     * PEND). Nothing automatic follows it, whatever the counter says. */
+    if(previous==RF_ADOP)s->adopted=true;
     if(previous==RF_PEND&&stock_result&&!s->observed){
         s->observed=true;
         s->fresh=true;
@@ -36,6 +39,10 @@ static void attempt(RFState *s,bool confirm,bool eligible){
     }
     s->consumed=true;
     s->waiting=false;
+    if(s->adopted){
+        if(confirm)s->ops->stock_cleanup(s->ctx);
+        return;
+    }
     bool fresh=s->fresh;s->fresh=false;
     bool ok=rf_available(s->ops->sample(s->ctx))&&s->ops->reserve_ready(s->ctx)&&
             rs_reserve(s->store,fresh);
