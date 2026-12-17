@@ -140,8 +140,8 @@ static void Looks(void){
  // 5. While the confirm is open an automatic question goes out, and its answer says "running": refused both times. The gate isn't asked.
  CheckAnswers(TD_RF_VERIFIED);CHECK(Can()&&TDGlassesCapsRefresh());int asked=Authorized;CHECK([Refused(YES) isEqual:TIOText(@"ota.look.reading")]&&Wizard()[@"lookView"][@"check"]);
  Backup=TD_RF_RUNNING;FileDone();Answer(0);CHECK([Refused(YES) isEqual:changed]&&Says(@"ota.look.running")&&!GoOn()&&Authorized==asked);
- // 6. Stalled: the automatic answer leaves "Go on" as it was, a tapped one takes it. A tap on an open automatic question counts as tapped.
- CheckAnswers(TD_RF_VERIFIED);CHECK(TDGlassesCapsRefresh());Backup=TD_RF_STALLED;FileDone();Answer(0);CHECK(Says(@"ota.look.running")&&[GoOn() isEqual:@"ota.look.goOn"]);
+ // 6. Stalled (C41): an automatic answer takes "Go on" away as a tapped one does. A tap on an open automatic question counts as tapped.
+ CheckAnswers(TD_RF_VERIFIED);CHECK(TDGlassesCapsRefresh());Backup=TD_RF_STALLED;FileDone();Answer(0);CHECK(Says(@"ota.look.running")&&!GoOn()&&!Can());
  NSUInteger calls=Calls.count;CHECK(TDGlassesCapsRefresh()&&!TIOOTALookCheck()&&Calls.count==calls+1&&!Wizard()[@"lookView"][@"check"]);FileDone();Answer(0);CHECK(Says(@"ota.look.running")&&!GoOn());
  // 7. "Blocked" names no backup and doesn't get old.
  CheckAnswers(TD_RF_VERIFIED);CHECK(!TIOOTALookCheck());FileDone();Result=TK_BLOCKED;Backup=-1;Answer(0);Result=TK_OK;CHECK(Says(@"ota.look.blocked")&&!GoOn());[TDGlassesSession(NULL) invalidate];CHECK(Says(@"ota.look.blocked"));

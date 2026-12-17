@@ -297,7 +297,7 @@ static NSDictionary *LookRow(NSDictionary *look) {
             @"stale":      @{@"text":@[@"ota.look.stale"], @"goOn":@"check"},
             @"notDelivered": @{@"text":@[@"runtime.ask.notDelivered"], @"goOn":@"check"},
             @"blocked":    @{@"text":@[@"ota.look.blocked"], @"goOn":@"check"},
-            @"stalled":    @{@"text":@[@"ota.look.running"], @"goOn":@"check"},   // waits like running (the 8-minute rule)
+            @"stalled":    @{@"text":@[@"ota.look.running"]},   // waits like running (the 8-minute rule), and never leads on to an update
             @"running":    @{@"text":@[@"ota.look.running"]},
             @"verified":   @{@"text":@[@"ota.look.verified"], @"good":@YES},
             @"previous":   @{@"text":@[@"ota.look.previous"], @"goOn":@"anyway"},
@@ -327,10 +327,14 @@ static NSDictionary *LookFor(NSDictionary *look, id device) {
     return LookGone(look, device) ? @{@"device":device, @"row":@"stale", @"goOnGone":look[@"goOnGone"]} : @{};
 }
 
-// Which answers take "Go on" away. "Stalled" and "blocked" only after a question the owner tapped: known glasses are asked
-// automatically soon after RayNeo starts, and a pair that stays stalled could otherwise never get an update.
+// Which answers take "Go on" away. "Running" and "stalled" always (C41): the glasses keep admission closed while the refresh
+// worker is in their task table, and a stalled worker is, so an Authorize then fails at the glasses anyway. A restart removes
+// the worker; after the third attempt no worker starts and the state is "not complete", not "stalled". So a pair can't stay
+// stalled across a restart, and the way out is to restart once and wait 8 minutes (backup.reason.notComplete), not "Go on".
+// "Blocked" (folded, locked or an app on the lens) only after a question the owner tapped: known glasses are asked
+// automatically soon after RayNeo starts.
 static BOOL LookTakesGoOn(NSString *row, BOOL tapped) {
-    return [row isEqual:@"running"] || (tapped && ([row isEqual:@"stalled"] || [row isEqual:@"blocked"]));
+    return [row isEqual:@"running"] || [row isEqual:@"stalled"] || (tapped && [row isEqual:@"blocked"]);
 }
 
 NSDictionary *TIOOTAWizardLookNext(NSDictionary *look, NSDictionary *event) {

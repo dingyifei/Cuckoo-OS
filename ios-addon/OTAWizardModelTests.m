@@ -396,12 +396,12 @@ static void CheckLook(void) {
         @[@"incomplete", anyway, anyway, @NO, @[@"ota.look.incomplete", risk]],
         @[@"unknown", anyway, anyway, @NO, @[@"ota.look.unknown", risk]],
         @[@"running", @"", @"", @NO, @[@"ota.look.running"]],
-        @[@"stalled", check, @"", @NO, @[@"ota.look.running"]],
+        @[@"stalled", @"", @"", @NO, @[@"ota.look.running"]],
         @[@"blocked", check, @"", @NO, @[@"ota.look.blocked"]]];
     for (NSArray *row in rows) for (NSNumber *tapped in @[@NO, @YES]) {
         NSDictionary *look = Answer(nil, row[0], tapped.boolValue), *view = TIOOTAWizardLookView(look, NO);
         NSString *goOn = row[tapped.boolValue ? 2 : 1];
-        BOOL stuck = tapped.boolValue && ([row[0] isEqual:@"stalled"] || [row[0] isEqual:@"blocked"]);
+        BOOL stuck = tapped.boolValue && [row[0] isEqual:@"blocked"];
         assert([view[@"text"] isEqual:stuck ? [row[4] arrayByAddingObject:wayOut] : row[4]]);
         assert([(view[@"goOn"] ?: @"") isEqual:goOn] && [view[@"check"] isEqual:@"ota.look.again"] && [view[@"settled"] isEqual:row[3]]);
         assert((view[@"confirm"] != nil) == [goOn isEqual:check]);   // "Go on anyway" stands under its warning, so it asks nothing more
@@ -422,10 +422,10 @@ static void CheckLook(void) {
     // "Not checked" is about no glasses yet, so the choice names them.
     NSDictionary *none = Do(nil, @"stale");
     assert([none[@"row"] isEqual:@"none"] && TIOOTAWizardLookSettled(Do(nil, @"goOn"), @"A") && !TIOOTAWizardLookSettled(Do(nil, @"goOn"), @"B") && TIOOTAWizardLookSettled(Do(none, @"goOn"), @"A") && TIOOTAWizardLookSettled(Do(Do(none, @"goOn"), @"silent"), @"A"));
-    // An answer that no longer counts: not "not checked", and the same choice as there. Only running has taken "Go on" away here.
+    // An answer that no longer counts: not "not checked", and the same choice as there. Only running and stalled have taken "Go on" away here.
     for (NSString *word in @[@"verified", @"previous", @"incomplete", @"unknown", @"running", @"stalled", @"blocked", @"perfect"]) {
         NSDictionary *look = Do(Answer(nil, word, NO), @"stale"), *view = TIOOTAWizardLookView(look, NO);
-        BOOL running = [word isEqual:@"running"];
+        BOOL running = [word isEqual:@"running"] || [word isEqual:@"stalled"];
         assert([view[@"text"] isEqual:running ? (@[@"ota.look.stale", wayOut]) : @[@"ota.look.stale"]] && [view[@"check"] isEqual:@"ota.look.again"]);
         assert([(view[@"goOn"] ?: @"") isEqual:running ? @"" : check] && !TIOOTAWizardLookSettled(look, @"A") && [Do(look, @"stale") isEqual:look]);
         assert(TIOOTAWizardLookSettled(Do(Do(look, @"goOn"), @"silent"), @"A") == !running);
@@ -465,6 +465,23 @@ static void CheckLook(void) {
             assert([Offered(look) isEqual:anyway] && !TIOOTAWizardLookSettled(look, @"A") && TIOOTAWizardLookSettled(Do(look, @"goOn"), @"A"));
         }
     }
+    // C41: "stalled" never leads on to an update, from an automatic question or a tapped one: no "Go on", no confirm, a "Go on"
+    // tapped on it makes no choice, and an earlier choice is gone with it. Its text is the 8-minute one, without the way out.
+    for (NSNumber *tapped in @[@NO, @YES]) {
+        NSDictionary *stalled = Answer(nil, @"stalled", tapped.boolValue), *view = TIOOTAWizardLookView(stalled, NO), *known = TIOOTAWizardLookView(stalled, YES);
+        assert(!view[@"goOn"] && !view[@"confirm"] && !known[@"goOn"] && !known[@"confirm"] && [view[@"settled"] isEqual:@NO] && !TIOOTAWizardLookSettled(stalled, @"A"));
+        assert([view[@"text"] isEqual:@[@"ota.look.running"]] && [stalled[@"goOnGone"] isEqual:@[@"A"]]);
+        NSDictionary *tappedOn = Do(stalled, @"goOn");
+        assert(![tappedOn[@"choice"] boolValue] && !TIOOTAWizardLookSettled(tappedOn, @"A"));
+        NSDictionary *after = Answer(Do(Answer(nil, @"previous", YES), @"goOn"), @"stalled", tapped.boolValue);
+        assert(![after[@"choice"] boolValue] && !Offered(after) && !TIOOTAWizardLookSettled(after, @"A") && !TIOOTAWizardLookSettled(Do(after, @"goOn"), @"A"));
+    }
+    assert([TIOTextForLanguage(@"ota.look.running", TIOLangEnglish) isEqual:@"Wait for the recovery backup to finish. This can take up to 8 minutes."]);
+    assert([TIOTextForLanguage(@"ota.look.running", TIOLangChinese) isEqual:@"请等待恢复备份完成，最多可能需要 8 分钟。"]);
+    assert([TIOTextForLanguage(@"backup.reason.notComplete", TIOLangEnglish) isEqual:@"Don't start a firmware update. Restart the glasses once and wait 8 minutes. If it still doesn't say \"Backup complete\", don't restart again; tell us."]);
+    assert([TIOTextForLanguage(@"backup.reason.notComplete", TIOLangChinese) isEqual:@"请不要开始固件更新。请重启眼镜一次，等待 8 分钟。如果仍未显示“备份完整”，请不要再次重启，并告诉我们。"]);
+    // "Running" as before, from either question.
+    for (NSNumber *tapped in @[@NO, @YES]) { NSDictionary *running = Answer(nil, @"running", tapped.boolValue); assert(!Offered(running) && !TIOOTAWizardLookSettled(Do(running, @"goOn"), @"A")); }
     // A choice ends with the row it was made on; the same answer again keeps it.
     NSDictionary *chosen = Do(Answer(nil, @"previous", YES), @"goOn");
     assert(TIOOTAWizardLookSettled(Answer(chosen, @"previous", NO), @"A"));
