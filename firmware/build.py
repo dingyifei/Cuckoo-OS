@@ -1239,6 +1239,20 @@ def recovery_entry(sections, rows):
     return entry
 
 
+# Test code of the backup refresh that only an emulator image may hold: its observer (src/recovery-v1/observe.c, with its
+# link.ld row re_idle_read) and its fault knob (src/recovery-v1/fault.c).
+EMU_ONLY_SYMBOL = re.compile(r're_observe\w*|re_(init|confirm|dispatch)_log|re_idle_read|lock_recovery_head|br_fault\w*')
+EMU_ONLY_TEXT = (b'[BRobs]', b'turbo_br.fault', b'[BRF] fault')
+
+
+def refuse_emu_code(symbols, module, emu):
+    """Raises when a module that is not emuOnly holds a symbol or a string of that test code (symbols: every name of the
+    linked module, link.ld rows included)."""
+    left = sorted(n for n in symbols if EMU_ONLY_SYMBOL.fullmatch(n)) + [t.decode() for t in EMU_ONLY_TEXT if t in module]
+    if left and not emu:
+        raise AssertionError('emulator-only code in a module that is not emuOnly: ' + ', '.join(left))
+
+
 def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     spec = load_spec()
     emu = emu_only(spec)
@@ -1334,6 +1348,7 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
         recovery_entry(*elf_symbols(elf.read_bytes()))
     run([llvm/'llvm-objcopy','-O','binary',elf,out/'module.bin'])
     module = (out/'module.bin').read_bytes()
+    refuse_emu_code(symbols, module, emu)
     module_va = int(spec['moduleVA'],16)
     assert symbols['__module_start'] == module_va, 'pin mismatch: moduleVA'
     assert symbols['__module_end'] - module_va == len(module)
