@@ -15,6 +15,7 @@ static void (*at_write)(void);
 static struct {
     int fail_retire,fail_stage,fail_sync,fail_close,fail_write,fail_read_close,fail_unlink,fail_rename,short_write,corrupt;
     unsigned fs_type[2],last_read,changes,syncs,closes,moves,opens,flags;
+    uint32_t free;
     bool whole,tear_record,change_clear,lose_ota;
     bool fail_tmp_read,fail_counter_read,substitute_counter;
 } x;
@@ -25,11 +26,11 @@ static int id(const char *path){
     }
     assert(!"unknown storage path");return -1;
 }
-static int mount_info(void *ctx,unsigned volume,unsigned *type){
+static int mount_info(void *ctx,unsigned volume,RSVolume *v){
     (void)ctx;assert(volume<2);
     if(at_unlink&&x.whole&&volume==RS_OTA&&x.last_read==BR_RECORD+1&&files[BR_RECORD+1].n>0&&
        files[BR_PUBLISHED].n<0)at_unlink();
-    *type=x.fs_type[volume];return 0;
+    v->type=x.fs_type[volume];v->block=4096;v->free=x.free;return 0;
 }
 /* The volume that goes away before file call number lose_at (counted from 1) answers nothing from then on, not "absent". */
 static unsigned calls,lose_at,lose_volume;
@@ -128,7 +129,7 @@ static const RSVfs api={mount_info,size_of,read_at,create,write_fd,sync_fd,close
 static void reset(void){
     memset(&x,0,sizeof x);at_write=NULL;reader.file=-1;calls=lose_at=0;
     for(int i=0;i<RS_FILES;i++)files[i].n=-1;
-    x.fs_type[0]=x.fs_type[1]=RS_LITTLEFS;
+    x.fs_type[0]=x.fs_type[1]=RS_LITTLEFS;x.free=1000;
     rs_init(&disk,&api,NULL);
 }
 static void pair(unsigned i,unsigned n){
@@ -658,6 +659,33 @@ static void lost_volume_tests(void){
     }
     printf("PASS lost volume: either one before any of the %s file calls of a run is an error, never an absent file or a verified end\n",all>100?"more than 100":"few");
 }
+/* Room before the manifest goes. Blocks of 4096: every new member takes 4 (12,400 or 12,600 bytes), the old ones are in the
+ * directory (2 bytes) or take 4 as well. One member is written after the file it replaces is erased, two blocks stay free. */
+static void space_tests(void){
+    for(unsigned big=0;big<=1;big++){
+        unsigned enough=(big?0:7*4)+RS_SPARE;
+        for(int d=-1;d<=0;d++){
+            ready_fixture();if(big)for(unsigned i=0;i<BR_MANIFEST;i++)files[BR_DEST+i].n=12300;
+            x.free=(uint32_t)((int)enough+d);File before=files[BR_DEST];
+            launch_task();run_task();
+            if(!d){assert(rw_result(&task)==RW_VERIFIED);continue;}
+            assert(rw_result(&task)==RW_FAILED&&!disk.first_error&&files[BR_DEST+BR_MANIFEST].n==2);
+            assert(!memcmp(&before,&files[BR_DEST],sizeof before));ordinary_update();
+            /* The next start finds room: the retained files are still there. */
+            x.free=enough;second_boot();run_task();assert(rw_result(&task)==RW_VERIFIED);
+        }
+    }
+    /* A volume that reports no usable block size is an error, not a small one. */
+    static const BRPackage none;
+    ready_fixture();assert(rs_room(&disk,&none,0));
+    /* Step by step, not as a sum: the first member must fit before the second one's old file is gone. */
+    ready_fixture();x.free=3;files[BR_DEST].n=1;files[BR_DEST+1].n=12300;
+    BRPackage p={0};p.member[0].bytes=p.member[1].bytes=12400;
+    assert(!rs_room(&disk,&p,3)&&!disk.first_error);x.free=6;assert(rs_room(&disk,&p,3));
+    /* 16,384 bytes need a fifth block for the list pointers. */
+    ready_fixture();p.member[0].bytes=16384;x.free=6;assert(!rs_room(&disk,&p,1));x.free=7;assert(rs_room(&disk,&p,1));
+    puts("PASS space: one block short stops with the old set whole, step by step, two to spare, list pointers counted");
+}
 static void worker_tests(void){
     ready_fixture();assert(!rw_launch(&task)&&!sim.spawns);
     ready_fixture();sim.spawn_error=1;confirm_boot();
@@ -970,4 +998,4 @@ static void table_tests(void){
     assert(!failures);
     puts("PASS task table: unreachable owners, growth, slow return, teardown, spawn failure, restart, wrap, copy-first retry");
 }
-int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();lost_volume_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}
+int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();space_tests();lost_volume_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}

@@ -61,10 +61,10 @@ int re_unlink(const char *path){char p[1024];return unlink(host(path,p));}
 int stock_rename(const char *a,const char *b){char p[1024],q[1024];return rename(host(a,p),host(b,q));}
 int tap_fs_fsync(int fd){if(inject_fsync_fail){inject_fsync_fail=0;errno=EIO;return -1;}return fsync(fd);}
 int tap_fs_mkdir(const char *path,unsigned mode){char p[1024];return mkdir(host(path,p),(mode_t)mode);}
-static unsigned statfs_calls;
+static unsigned statfs_calls,statfs_avail=26,statfs_high;
 int tap_fs_statfs(const char *path,void *out){
     uint32_t *w=out;statfs_calls++;
-    if(!strcmp(path,"/mnt/nand_data")||(!strcmp(path,"/mnt/nand_ota")&&!unmounted_ota)){w[0]=RS_LITTLEFS;return 0;}
+    if(!strcmp(path,"/mnt/nand_data")||(!strcmp(path,"/mnt/nand_ota")&&!unmounted_ota)){memset(w,0,64);w[0]=RS_LITTLEFS;w[2]=131072;w[4]=144;w[6]=26;w[8]=statfs_avail;w[9]=statfs_high;return 0;}
     if(!strcmp(path,"/mnt/nand_ota")){w[0]=0x9fa0;return 0;}   /* a bare mount directory */
     errno=ENOENT;return -1;
 }
@@ -170,10 +170,12 @@ static void test_hash(BRTarget *t){
 }
 
 static void test_vfs(BRTarget *t){
-    const RSVfs *v=brt_vfs();unsigned type=0;
-    assert(!v->mount(t,RS_DATA,&type)&&type==RS_LITTLEFS);
-    unmounted_ota=1;assert(!v->mount(t,RS_OTA,&type)&&type==0x9fa0);unmounted_ota=0;   /* store refuses the type */
-    assert(v->mount(t,7,&type)==-5);
+    const RSVfs *v=brt_vfs();RSVolume m={0};
+    assert(!v->mount(t,RS_DATA,&m)&&m.type==RS_LITTLEFS&&m.block==131072&&m.free==26);
+    unmounted_ota=1;assert(!v->mount(t,RS_OTA,&m)&&m.type==0x9fa0);unmounted_ota=0;   /* store refuses the type */
+    assert(v->mount(t,7,&m)==-5);
+    /* counts that make no sense (more used than there is: the high word is -1) mean no room */
+    statfs_avail=~0u;statfs_high=~0u;assert(!v->mount(t,RS_OTA,&m)&&!m.free);statfs_high=0;assert(!v->mount(t,RS_OTA,&m)&&!m.free);statfs_avail=26;
     /* "No such file" is absent only on a mounted volume, at no cost of a statfs there; on a missing one it is an error. */
     put_file("/mnt/nand_ota/there","x");
     unsigned walks=statfs_calls;

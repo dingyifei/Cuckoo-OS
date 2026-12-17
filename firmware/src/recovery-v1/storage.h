@@ -8,8 +8,10 @@
 #define RS_RETAINED_DIR "/mnt/nand_data/turbo_br_retained"
 enum { RS_DATA, RS_OTA, RS_STAGE=BR_FILES, RS_FILES=RS_STAGE+BR_MANIFEST,
        RS_LITTLEFS=0x0a732923, RS_IO=5, RS_FULL=28 };
+/* What one statfs says. free: blocks that a write can take, 0 when the answer makes no sense. */
+typedef struct { unsigned type; uint32_t block,free; } RSVolume;
 typedef struct {
-    int (*mount)(void *,unsigned,unsigned *type);
+    int (*mount)(void *,unsigned,RSVolume *);
     /* Regular files only; no links/directories. BR_ABSENT only while the file's volume is mounted: a missing volume is
      * another error, so no caller can take it for a missing file. */
     int (*size)(void *,const char *);
@@ -33,6 +35,8 @@ typedef struct {
     /* The one read descriptor, kept over a file's reads and closed before that file is written, renamed or removed: what is
      * read back after a write comes from a new descriptor. Never open when a public call of the app task returns. */
     int rfd;unsigned rfile,rat;
+    RSVolume backup;   /* the backup volume at its last mount check */
+    bool checked;      /* that check was rs_room's, for the manifest's removal right after it */
     bool attempted,reserved,fresh,invalid_attempt_tmp,transfer;
     /* Checked metadata consists of one small copied header plus, for the
      * two records, a slice of the worker's stable manifest buffer. */
@@ -56,4 +60,9 @@ bool rs_reserve(RSStore *,bool fresh_confirm);
 bool rs_retain(RSStore *);
 bool rs_retire(RSStore *);
 bool rs_mounted(RSStore *);
+/* Right before the published manifest is removed, instead of rs_erase's own mount check: both volumes are mounted, and the
+ * backup volume can take every member of `replaced` (bit per member), each written after the file it replaces is erased,
+ * with RS_SPARE blocks left. False without an error: too little room. */
+enum { RS_SPARE=2 };
+bool rs_room(RSStore *,const BRPackage *,unsigned replaced);
 #endif

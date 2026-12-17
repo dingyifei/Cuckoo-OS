@@ -22,11 +22,13 @@ static const char *const volumes[]={[RS_DATA]="/mnt/nand_data",[RS_OTA]="/mnt/na
 /* -1 and errno, or any other negative: -errno, never 0 or a positive value. */
 static int fail(void){int e=*tap_fs_errno();return e>0?-e:-E_IO;}
 
-static int t_mount(void *ctx,unsigned volume,unsigned *type){
+/* littlefs statfs (the statfs_* witnesses): type +0, block size +8, then 64-bit counts: all blocks +16, available +32. */
+static int t_mount(void *ctx,unsigned volume,RSVolume *v){
     (void)ctx;uint32_t w[16]={0};
     if(volume>RS_OTA)return -E_IO;
     if(tap_fs_statfs(volumes[volume],w))return fail();
-    *type=w[0];
+    v->type=w[0];v->block=w[2];
+    v->free=w[5]||w[9]||w[8]>w[4]?0:w[8];
     return 0;
 }
 /* Is the volume that holds this path mounted? For the answer "no such file" only, where statfs (a walk over the whole
@@ -39,9 +41,9 @@ static bool on_mounted(const char *path){
         unsigned n=0;
         while(volumes[v][n]&&path[n]==volumes[v][n])n++;
         if(volumes[v][n]||path[n]!='/')continue;
-        uint32_t st[STAT_WORDS]={0};unsigned type=0;
+        uint32_t st[STAT_WORDS]={0};RSVolume m;
         if(!re_lstat(volumes[v],st)&&(st[2]&S_TYPE)==S_DIR&&st[2]&S_WRITE)return true;
-        return !t_mount(NULL,v,&type)&&type==RS_LITTLEFS;
+        return !t_mount(NULL,v,&m)&&m.type==RS_LITTLEFS;
     }
     return false;
 }

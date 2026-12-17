@@ -20,7 +20,8 @@ static int id(const char *p){for(int i=0;i<RS_FILES;i++){const char *q=rs_path((
 static void drop(int i){free(f[i].d);f[i].d=NULL;}
 static void passes(unsigned n){now_us+=cost.file_us_kb*n/1024;}
 /* Any open counts, for reading, for writing and for a sync of an existing file. */
-static int mount(void *x,unsigned v,unsigned *t){(void)x;(void)v;c.statfs++;*t=RS_LITTLEFS;return 0;}
+/* The owner's backup partition: 144 blocks, 118 in use with the old set. */
+static int mount(void *x,unsigned v,RSVolume *m){(void)x;(void)v;c.statfs++;m->type=RS_LITTLEFS;m->block=131072;m->free=26;return 0;}
 static int size(void *x,const char *p){(void)x;c.lstat++;int i=id(p);return f[i].d?f[i].n:BR_ABSENT;}
 static int read_at(void *x,const char *p,unsigned o,void *d,unsigned n){(void)x;(void)p;(void)o;(void)d;(void)n;abort();}
 static int reading;

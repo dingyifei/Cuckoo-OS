@@ -40,6 +40,9 @@ typedef struct {
   * MD5 is used for the installer's JSON, not to authorize a payload. */
  const struct BRTable *table;
  bool (*live_hashes)(void *,unsigned,uint8_t [32],uint8_t [16]);
+ /* Right before the published manifest is removed (replaced: a bit per member to be written): may this run go on? False
+  * stops it with the old set whole. NULL: always. */
+ bool (*enter)(void *,const BRPackage *,unsigned replaced);
  void *ctx; /* owned by this worker for its entire lifetime */
 } BRIO;
 /* Supplied by an authenticated dispatcher on EVERY call. Not credentials,

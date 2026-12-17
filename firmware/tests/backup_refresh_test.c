@@ -72,7 +72,7 @@ static bool live_hashes(void *ctx,unsigned n,uint8_t sha[32],uint8_t md5[16]){as
  #pragma clang diagnostic pop
  return sha256(&disk,live.data,n,sha);
 }
-static BRIO io={size_of,get,put,sync_file,erase,rename_file,digest,manifest_matches,idle,advertising,take_confirm,sha256,NULL,live_hashes,&disk};
+static BRIO io={size_of,get,put,sync_file,erase,rename_file,digest,manifest_matches,idle,advertising,take_confirm,sha256,NULL,live_hashes,NULL,&disk};
 static void invariant(void){
  File *m=&disk.f[BR_DEST+BR_MANIFEST];
  if(!m->n)return;

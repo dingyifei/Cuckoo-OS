@@ -40,10 +40,11 @@ static bool check(RSStore *s,unsigned bytes){
  * reservation, the worker's start, the manifest's removal, its publication, the retirement and the worker's end. In between
  * a volume that went away shows as an error, never as a missing file: size's contract (RSVfs). */
 static bool mounted(RSStore *s,unsigned vol){
-    unsigned type=0;
+    RSVolume v;memset(&v,0,sizeof v);
     if(!check(s,0))return false;
-    int rc=s->ops->mount(s->ctx,vol,&type);
-    if(rc||type!=RS_LITTLEFS)return stop(s,rc);
+    int rc=s->ops->mount(s->ctx,vol,&v);
+    if(rc||v.type!=RS_LITTLEFS)return stop(s,rc);
+    if(vol==RS_OTA)s->backup=v;
     return check(s,0); /* cancellation can occur during a VFS call */
 }
 bool rs_mounted(RSStore *s){return mounted(s,RS_DATA)&&mounted(s,RS_OTA);}
@@ -124,9 +125,33 @@ static bool unlink_checked(RSStore *s,unsigned i,bool allow_absent){
 bool rs_erase(RSStore *s,unsigned i){
     if(i<BR_DEST||i>BR_DEST+BR_MANIFEST)return false;
     if(i==BR_DEST+BR_MANIFEST){
-        if(s->fd>=0||!rs_mounted(s))return false; /* the sources are on the other volume */
+        if(s->fd>=0||(!s->checked&&!rs_mounted(s)))return false; /* the sources are on the other volume */
+        s->checked=false;
     }else if(rs_size(s,BR_DEST+BR_MANIFEST)!=BR_ABSENT)return false;
     return unlink_checked(s,i,true);
+}
+/* Blocks of a file this long: what littlefs takes for a new one, with the list pointers at the start of its blocks (under
+ * 8 bytes a block); for an existing one the least it can hold, as small files may sit in the directory's own blocks. */
+static uint32_t blocks_for(uint32_t bytes,uint32_t block){
+    uint32_t n=bytes/block+(bytes%block!=0);
+    return n*block-bytes<8*n?n+1:n;
+}
+static uint32_t blocks_of(uint32_t bytes,uint32_t block){return bytes<=block/8?0:bytes/block+(bytes%block!=0);}
+bool rs_room(RSStore *s,const BRPackage *p,unsigned replaced){
+    s->checked=false;
+    if(!rs_mounted(s))return false;
+    if(s->backup.block<512||s->backup.block>0x1000000)return stop(s,-RS_IO);
+    uint32_t left=s->backup.free;
+    for(unsigned i=0;i<BR_MANIFEST;i++)if(replaced&1u<<i){
+        int old=rs_size(s,BR_DEST+i);
+        if(old<0&&old!=BR_ABSENT)return false;
+        if(old>0)left+=blocks_of((uint32_t)old,s->backup.block);
+        uint32_t need=blocks_for(p->member[i].bytes,s->backup.block);
+        if(left<need+RS_SPARE)return false;
+        left-=need;
+    }
+    s->checked=true;
+    return true;
 }
 static bool temporary(unsigned i){
     return i==BR_ATTEMPTS_TMP||i==BR_RECORD_TMP||i==BR_RECORD_TMP+1||

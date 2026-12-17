@@ -231,20 +231,23 @@ static unsigned source_of(BRWorker *w,unsigned i,bool published,const Record *la
 static bool publish(BRWorker *w){
  const BRIO *io=w->io;unsigned source[BR_MANIFEST];
  const unsigned manifest=BR_DEST+BR_MANIFEST;
+ unsigned replaced=0;
  bool published=matches(io,&w->package,BR_MANIFEST,manifest),changed=!published;
  Record r;
  bool have=!published&&last_published(w,&r);
  for(unsigned i=0;i<BR_MANIFEST;i++){
   source[i]=source_of(w,i,published,have?&r:NULL);
   if(source[i]==BR_FILES)return false; /* preserve the old package when the source is unavailable */
-  changed|=source[i]!=BR_DEST+i;
+  if(source[i]!=BR_DEST+i)replaced|=1u<<i;
  }
  /* With the build's table the AP's pin is the SHA-256 that from_image just took of the running AP, its stamp word set to
   * the package's: a source that matches the pin is the running AP, byte for byte. A pin from a record needs the compare. */
  if(!io->table&&!same_ap(w,source[BR_AP],w->package.member[BR_AP].bytes))return false;
  save_missing(w);
  if(!w->copies||!ready(w))return false;
+ changed|=replaced!=0;
  if(changed){
+  if(io->enter&&!io->enter(io->ctx,&w->package,replaced))return false;
   state(w,BR_REFRESHING);
   if(!io->erase(io->ctx,manifest)||io->size(io->ctx,manifest)!=BR_ABSENT)return false;
   for(unsigned i=0;i<BR_MANIFEST;i++){

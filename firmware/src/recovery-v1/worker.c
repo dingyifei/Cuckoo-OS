@@ -117,13 +117,18 @@ static bool memory_hash(void *ctx,const void *p,unsigned n,uint8_t sha[32]){
 static bool live_hash(void *ctx,unsigned n,uint8_t sha[32],uint8_t md5[16]){
     return n==((RWTask *)ctx)->io.table->ap_bytes&&hash(ctx,BR_LIVE,NULL,n,sha,md5);
 }
+/* The last point where the old backup is still whole. */
+static bool enter(void *ctx,const BRPackage *p,unsigned replaced){
+    RWTask *w=ctx;
+    return rs_room(w->store,p,replaced);
+}
 bool rw_service_init(RWTask **slot,RWTask *w,RSStore *s,const RWOps *ops,void *ctx,
                      const BRTable *table,const uint8_t build[32]){
     if(!slot||*slot||!w)return false;
     memset(w,0,sizeof *w);w->ops=ops;w->ctx=ctx;w->store=s;
     w->io=(BRIO){.ctx=w,.size=size_of,.get=read_at,.put=put,.sync=sync_file,.erase=erase,
         .replace=replace,.digest=file_hash,.idle=ready,.advertising=ready,
-        .take_confirm=no_confirm,.sha256=memory_hash,.table=table,.live_hashes=live_hash};
+        .take_confirm=no_confirm,.sha256=memory_hash,.table=table,.live_hashes=live_hash,.enter=enter};
     br_init(&w->core,&w->io,build);
     *slot=w;
     return true;

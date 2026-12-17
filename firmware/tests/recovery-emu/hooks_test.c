@@ -76,7 +76,7 @@ static int counter_get(void){File *f=find(rs_path(BR_ATTEMPTS));return f&&f->n==
 static void stage(void){for(unsigned i=0;i<BR_MANIFEST;i++)put(rs_path(RS_STAGE+i),"s",1);}
 static void unstage(void){for(unsigned i=0;i<BR_MANIFEST;i++){File *f=find(rs_path(RS_STAGE+i));if(f)f->used=false;}}
 static unsigned retained(void){unsigned n=0;for(unsigned i=0;i<BR_MANIFEST;i++)n+=find(rs_path(i))!=NULL;return n;}
-static int v_mount(void *c,unsigned v,unsigned *type){(void)c;(void)v;*type=RS_LITTLEFS;return 0;}
+static int v_mount(void *c,unsigned v,RSVolume *m){(void)c;(void)v;m->type=RS_LITTLEFS;m->block=131072;m->free=26;return 0;}
 static int v_size(void *c,const char *p){(void)c;if(IoFails)return -5;File *f=find(p);return f?f->n:BR_ABSENT;}
 static int v_read(void *c,const char *p,unsigned off,void *o,unsigned n){(void)c;File *f=find(p);if(!f||off+n>(unsigned)f->n)return -5;memcpy(o,f->data+off,n);return (int)n;}
 static char Reading[64];
