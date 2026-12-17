@@ -47,11 +47,17 @@ static TIOGlassesShell *Shell(void){
  return shell;
 }
 BOOL TIOGlassesShellConsume(NSDictionary *event){return TIOGlassesShellIsReply(event)&&[Shell() consume:event];}
+/* The status question for unread caps, as the Flash copy page asks it: not while a flash copy or installer reading runs, and not
+ * while the update gate is past stage 0 (or unknown). */
+static BOOL MayAskCaps(void){
+ if(TIOFlashDumpRunning())return NO;
+ id stage=TIOOTAFlashStatus()[@"stage"];return [stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
+}
 /* Glasses whose caps are not known yet are asked, as the Flash copy page asks: the status question, not a shell command. */
 NSString *TIOGlassesShellUnavailableReason(void){
  if(!TIOProtocolDevice().length)return TIOKitUnavailableReason(TIOKitUnavailableNotConnected);
  uint32_t caps=TDGlassesCaps();
- if(!caps){static NSTimeInterval asked;NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;if(asked<=0||now-asked>=20){asked=now;(void)TDGlassesCapsRefresh();}return TIOText(@"shell.unread");}
+ if(!caps){static NSTimeInterval asked;NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;if(MayAskCaps()&&(asked<=0||now-asked>=20)){asked=now;(void)TDGlassesCapsRefresh();}return TIOText(@"shell.unread");}
  return caps&TD_CAP_SHELL_A?nil:TIOKitUnavailableReason(TIOKitUnavailableNeedsFirmware);
 }
 static NSURL *SaveFolder(void){return [[NSURL fileURLWithPath:NSHomeDirectory()] URLByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/GlassesShell" isDirectory:YES];}
@@ -90,7 +96,7 @@ static void ShellTraits(UITextField *f){
 }
 - (void)look{
  static NSTimeInterval asked;NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
- if(Shell().readOnlyOn&&!Shell().running&&!TDGlassesCaps()&&TIOProtocolDevice().length&&(asked<=0||now-asked>=20)){asked=now;(void)TDGlassesCapsRefresh();}
+ if(Shell().readOnlyOn&&!Shell().running&&!TDGlassesCaps()&&TIOProtocolDevice().length&&MayAskCaps()&&(asked<=0||now-asked>=20)){asked=now;(void)TDGlassesCapsRefresh();}
  [self refresh];
 }
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self look];__weak typeof(self) weak=self;[_look invalidate];_look=[NSTimer scheduledTimerWithTimeInterval:3 repeats:YES block:^(NSTimer *t){(void)t;[weak look];}];}
@@ -112,7 +118,7 @@ static void ShellTraits(UITextField *f){
  * owner selected in it (the 3 s look and every status answer come here). reload redraws regardless. */
 - (NSArray *)drawnNow{
  TIOGlassesShell *s=Shell();
- return @[[self rowsNow],StateWord(s),StateDetail(s)?:@"",[s refusal]?:@"",_saved?:@"",@(s.output.length),@(s.output.hash),@(s.finished),@(s.truncated),@(s.readOnlyOn),TIOUILanguage()?:@""];
+ return @[[self rowsNow],StateWord(s),StateDetail(s)?:@"",[s refusal]?:@"",_saved?:@"",@(s.output.length),s.output?:NSNull.null,@(s.finished),@(s.truncated),@(s.readOnlyOn),TIOUILanguage()?:@""];
 }
 - (void)refresh{NSArray *now=[self drawnNow];if([now isEqual:_drawn])return;_drawn=now;_rows=[self rowsNow];[self.tableView reloadData];}
 - (void)reload{_drawn=nil;[self refresh];}

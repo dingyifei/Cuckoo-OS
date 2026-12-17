@@ -110,7 +110,10 @@ int main(void){@autoreleasepool{
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:TIOGlassesShellSuite];
  // The Developer row.
  Device=nil;CHECK([TIOGlassesShellUnavailableReason() isEqual:TIOKitUnavailableReason(TIOKitUnavailableNotConnected)]);
- Device=@"glasses-1";Caps=0;CHECK([TIOGlassesShellUnavailableReason() isEqual:TIOText(@"shell.unread")]&&CapsAsked==1);CHECK(TIOGlassesShellUnavailableReason()&&CapsAsked==1);   // asked once in 20 s
+ // Not while a flash copy runs or the update gate is past stage 0, as Flash copy's page (fix check NIT 2); the row still says why.
+ Device=@"glasses-1";Caps=0;Copying=YES;CHECK([TIOGlassesShellUnavailableReason() isEqual:TIOText(@"shell.unread")]&&CapsAsked==0);Copying=NO;
+ Stage=@{@"stage":@2};CHECK(TIOGlassesShellUnavailableReason()&&CapsAsked==0);Stage=@{};CHECK(TIOGlassesShellUnavailableReason()&&CapsAsked==0);Stage=@{@"stage":@0};
+ CHECK([TIOGlassesShellUnavailableReason() isEqual:TIOText(@"shell.unread")]&&CapsAsked==1);CHECK(TIOGlassesShellUnavailableReason()&&CapsAsked==1);   // asked once in 20 s
  Caps=TD_CAPS_SENT&~TD_CAP_SHELL_A;CHECK([TIOGlassesShellUnavailableReason() isEqual:TIOKitUnavailableReason(TIOKitUnavailableNeedsFirmware)]);
  Caps=TD_CAPS_SENT;CHECK(!TIOGlassesShellUnavailableReason());
  // Off: the switch alone. On asks first, and stays off until the answer.
@@ -135,6 +138,9 @@ int main(void){@autoreleasepool{
  // The 3 s look redraws only what changed: with nothing new the output view stays, so a selection in it stays too (review FIX 3).
  CountReloads();unsigned reloads=Reloads;Look();Look();CHECK(Reloads==reloads);
  Caps=TD_CAPS_SENT&~TD_CAP_SHELL_A;Look();CHECK(Reloads==reloads+1);Caps=TD_CAPS_SENT;Look();CHECK(Reloads==reloads+2&&[Shown(@"output") containsString:@"label=EMU-ONLY-SHA1"]);
+ // The page's own look asks for unread caps, but not during a copy or an update either (fix check NIT 2).
+ Caps=0;unsigned asked=CapsAsked;Copying=YES;Look();CHECK(CapsAsked==asked);Copying=NO;Stage=@{@"stage":@1};Look();CHECK(CapsAsked==asked);Stage=@{@"stage":@0};
+ Look();CHECK(CapsAsked==asked+1);Caps=TD_CAPS_SENT;Look();
  // Save: one file, 0600, in a 0700 folder excluded from backup.
  Tap(@"save");NSURL *folder=[[NSURL fileURLWithPath:NSHomeDirectory()] URLByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/GlassesShell"],*file=[folder URLByAppendingPathComponent:@"last-output"];
  struct stat st;CHECK(!stat(file.fileSystemRepresentation,&st)&&(st.st_mode&0777)==0600&&!stat(folder.fileSystemRepresentation,&st)&&(st.st_mode&0777)==0700);
