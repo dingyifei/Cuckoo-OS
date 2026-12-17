@@ -1,9 +1,8 @@
 #include "backup_word.h"
 static enum TDBackupVerdict say(enum TDBackupVerdict v,enum TDBackupReason r,enum TDBackupReason *out){if(out)*out=r;return v;}
-enum TDBackupVerdict td_backup_verdict(const TDSample *s,enum TDBackupReason *reason){
- if(!s||s->kind!=TD_STATUS||!(s->extension_valid&TD_EXT_BACKUP)||!(s->caps&TD_CAP_BACKUP_STATUS))return say(TD_BACKUP_CANNOT_TELL,TD_BKR_NOT_REPORTED,reason);
- const TDBackupWord *b=&s->backup;uint32_t f=b->flags;bool unsure=(f&(TD_BK_UNSURE|TD_BK_TIME))!=0;
- if(f&(TD_BK_ADOPT_OWED|TD_BK_ADOPTING))return say(TD_BACKUP_CANNOT_TELL,TD_BKR_ADOPT,reason);
+/* The installer's own checks. */
+static enum TDBackupVerdict files(const TDBackupWord *b,enum TDBackupReason *reason){
+ uint32_t f=b->flags;bool unsure=(f&(TD_BK_UNSURE|TD_BK_TIME))!=0;
  /* 1. The installer's access test. An error other than "no such file" leaves the flag clear and sets UNSURE. "No such file"
   * without the volume's answer is what a partition that is not mounted gives; glasses from before that check do not set UNSURE. */
  if(!(f&TD_BK_MANIFEST))return unsure||!(f&TD_BK_VOLUME)?say(TD_BACKUP_CANNOT_TELL,TD_BKR_UNSURE,reason):say(TD_BACKUP_MISSING,TD_BKR_NO_MANIFEST,reason);
@@ -18,4 +17,19 @@ enum TDBackupVerdict td_backup_verdict(const TDSample *s,enum TDBackupReason *re
  if(!(f&TD_BK_OTA_LISTED))return unsure?say(TD_BACKUP_CANNOT_TELL,TD_BKR_UNSURE,reason):say(TD_BACKUP_INCOMPLETE,TD_BKR_NO_INSTALLER,reason);
  if(unsure||b->present!=b->members)return say(TD_BACKUP_CANNOT_TELL,TD_BKR_UNSURE,reason);
  return say(TD_BACKUP_COMPLETE,TD_BKR_NONE,reason);
+}
+enum TDBackupVerdict td_backup_verdict(const TDSample *s,enum TDBackupReason *reason){
+ if(!s||s->kind!=TD_STATUS||!(s->extension_valid&TD_EXT_BACKUP)||!(s->caps&TD_CAP_BACKUP_STATUS))return say(TD_BACKUP_CANNOT_TELL,TD_BKR_NOT_REPORTED,reason);
+ const TDBackupWord *b=&s->backup;unsigned state=td_backup_refresh_fits(b)?td_backup_refresh(b):TD_RF_REFUSED;
+ if(state==TD_RF_OLD_STYLE)return b->flags&(TD_BK_ADOPT_OWED|TD_BK_ADOPTING)?say(TD_BACKUP_CANNOT_TELL,TD_BKR_ADOPT,reason):files(b,reason);
+ /* Under way: the file list may be absent on purpose, so nothing is read from it. */
+ if(state==TD_RF_RUNNING)return say(TD_BACKUP_RUNNING,TD_BKR_RUNNING,reason);
+ if(state==TD_RF_STALLED)return say(TD_BACKUP_STALLED,TD_BKR_STALLED,reason);
+ if(state==TD_RF_VERIFIED)return say(TD_BACKUP_COMPLETE,TD_BKR_VERIFIED,reason);
+ /* A definite fault of the files says more than the states below. */
+ enum TDBackupReason why;enum TDBackupVerdict v=files(b,&why);
+ if(v==TD_BACKUP_MISSING||v==TD_BACKUP_INCOMPLETE)return say(v,why,reason);
+ if(state==TD_RF_OLDER)return say(TD_BACKUP_OLDER,TD_BKR_OLDER,reason);
+ if(state==TD_RF_NOT_COMPLETE)return say(TD_BACKUP_INCOMPLETE,TD_BKR_NOT_COMPLETE,reason);
+ return say(TD_BACKUP_CANNOT_TELL,state==TD_RF_NOT_KNOWN?TD_BKR_NOT_KNOWN:TD_BKR_REFUSED,reason);
 }

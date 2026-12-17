@@ -128,7 +128,7 @@ static bool sample_valid(const TDSample *s){
  return backup_valid(s)&&wear_valid(s);
 }
 bool td_encode(const TDSample *s,uint8_t *p,size_t n){
- if(!p||n!=TD_WIRE_BYTES||!sample_valid(s))return false;memset(p,0,n);memcpy(p,"TDG1",4);p[4]=2;p[5]=s->kind;p[6]=0;p[7]=1;
+ if(!p||n!=TD_WIRE_BYTES||!sample_valid(s)||!td_backup_refresh_fits(&s->backup))return false;memset(p,0,n);memcpy(p,"TDG1",4);p[4]=2;p[5]=s->kind;p[6]=0;p[7]=1;
  put(p+8,s->session);put(p+12,s->sequence);put(p+16,s->tick_ms);put(p+20,s->probe_ms);put(p+24,s->valid);put(p+28,s->build);
  for(unsigned i=0;i<TD_METRICS;i++)put(p+32+4*i,s->values[i]);put(p+112,s->event_count);put(p+116,s->events_lost);put(p+120,s->flags);
  memcpy(p+124,s->build==TD_BUILD_TMG6?"TMG6":s->build==TD_BUILD_TMG5?"TMG5":"TMG4",4);memcpy(p+128,s->build_sha,32);put(p+160,s->caps);put(p+164,s->extension_valid);put64(p+168,s->nand_total);put64(p+176,s->nand_available);put(p+184,s->tile_generation);put(p+188,s->detent);
@@ -146,6 +146,8 @@ bool td_decode(const uint8_t *p,size_t n,TDSample *s){
  v.language=p[192];v.language_source=p[193];v.calibration_state=p[194];v.calibration_result=p[195];v.calibration_window=get(p+196);v.calibration_elapsed=get(p+200);v.calibration_samples=get(p+204);v.calibration_net=signed64(get64(p+208));v.calibration_absolute=get64(p+216);v.calibration_sequence=get(p+224);v.settings_flags=get(p+228);
  v.backup.flags=get(p+232);v.backup.items=p[236];v.backup.members=p[237];v.backup.present=p[238];v.backup.failed=p[239];v.backup.bytes=get(p+240);v.backup.free_kib=get16(p+244);v.backup.total_kib=get16(p+246);v.backup.ms=get16(p+248);v.backup.missing=p[250];
  if(v.extension_valid&TD_EXT_WEAR){v.wear.word=v.values[TD_RESERVED];v.values[TD_RESERVED]=0;}v.wear.status=p[251];
+ /* A state that the rest of the word contradicts costs only the state, not the whole status with its capability bits. */
+ if(!td_backup_refresh_fits(&v.backup))v.backup.flags|=TD_BK_REFRESH;
  if(!sample_valid(&v))return false;*s=v;return true;
 }
 bool td_nand_metrics(const void *data,size_t bytes,uint64_t *total,uint64_t *available){

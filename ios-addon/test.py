@@ -272,6 +272,7 @@ if selected('tmg4-host'):
         ctest('tmg6-passing',[FW/'tests/tmg6_passing_test.c',FW/'src/navigation-runtime-v1/nav_runtime.c'],FW/'src')
         ctest('tmg4-diagnostics',[FW/'src/diagnostics-v1/diagnostics_test.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src/diagnostics-v1')
         ctest('backup-probe',[FW/'tests/backup_probe_test.c',FW/'src/diagnostics-v1/backup_probe.c',FW/'src/diagnostics-v1/backup_word.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')   # the backup status word on a fake file system
+        ctest('backup-refresh-codec',[FW/'tests/backup_refresh_codec_test.c',FW/'src/diagnostics-v1/backup_word.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')   # the refresh state (flag bits 10 to 12): the wire, contradictions, the firmware's setter, verdicts
         run('backup-readonly',['python3','-I',FW/'tests/backup_readonly_test.py'])   # the backup word reaches files only read-only (source rule, with mutations)
         ctest('wear-probe',[FW/'tests/wear_probe_test.c',FW/'src/diagnostics-v1/wear_probe.c',FW/'src/diagnostics-v1/wear_word.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')   # the wear-chip probe on fake I2C buses: allowed register reads only, controls, budget, once per boot, its wire word and verdict
         ctest('tmg8-caps',[FW/'tests/tmg8_caps_test.c',FW/'src/menu-grid-v2/menu_config.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')

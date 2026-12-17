@@ -76,7 +76,21 @@ enum {
  TD_BK_TOO_BIG=1u<<7,     /* the manifest is larger than the reader's buffer: not parsed */
  TD_BK_UNSURE=1u<<8,      /* something could not be checked the installer's way (see backup_probe.c); never a pass */
  TD_BK_TIME=1u<<9,        /* the time budget ran out before every member was checked */
- TD_BK_ALL=0x3ffu
+ TD_BK_REFRESH=7u<<10,    /* bits 10 to 12: a TDBackupRefresh */
+ TD_BK_ALL=0x1fffu
+};
+#define TD_BK_REFRESH_SHIFT 10u
+/* What the glasses know about the backup beyond the flags above. Firmware that doesn't keep the backup itself sends 0. A phone
+ * without these values refuses every status whose state isn't 0, so the phone that knows them goes on first. */
+enum TDBackupRefresh {
+ TD_RF_OLD_STYLE=0,       /* no state: only the installer's checks above */
+ TD_RF_RUNNING=1,         /* the backup is being renewed or compared; its file list may be absent meanwhile */
+ TD_RF_VERIFIED=2,        /* every file compared: the running build's backup */
+ TD_RF_OLDER=3,           /* whole, but an earlier build's */
+ TD_RF_NOT_COMPLETE=4,
+ TD_RF_STALLED=5,         /* running for longer than the limit; a restart of the glasses ends it */
+ TD_RF_NOT_KNOWN=6,
+ TD_RF_REFUSED=7          /* never sent: td_decode's result for a state that the rest of the word contradicts */
 };
 typedef struct {
  uint32_t flags,bytes;          /* bytes: the sizes of the present members, summed (saturates) */
@@ -109,6 +123,20 @@ enum {
 #define TW_W_WHO(w) (((w)>>16)&0xffu)
 #define TW_W_REV(w) ((w)>>24)
 typedef struct {uint32_t word;uint8_t status;} TDWearWord;
+static inline unsigned td_backup_refresh(const TDBackupWord *b){return (b->flags&TD_BK_REFRESH)>>TD_BK_REFRESH_SHIFT;}
+/* "Verified" needs the whole filtered list: seven members, all there, nothing left open. Any other state goes with any word. */
+static inline bool td_backup_refresh_fits(const TDBackupWord *b){
+ const uint32_t need=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED,open=TD_BK_ADOPT_OWED|TD_BK_ADOPTING|TD_BK_TOO_BIG|TD_BK_UNSURE|TD_BK_TIME;
+ unsigned state=td_backup_refresh(b);if(state!=TD_RF_VERIFIED)return state!=TD_RF_REFUSED;
+ return (b->flags&(need|open))==need&&b->members==7&&b->present==7&&!b->missing&&!b->failed;
+}
+/* For the firmware, after td_backup_probe. td_encode refuses a word that doesn't fit and the glasses then send nothing, so a
+ * state that doesn't fit (a probe that ran out of time, say) goes out as "not known". */
+static inline void td_backup_refresh_put(TDBackupWord *b,unsigned state){
+ if(state>=TD_RF_REFUSED)state=TD_RF_NOT_KNOWN;
+ b->flags=(b->flags&~(uint32_t)TD_BK_REFRESH)|state<<TD_BK_REFRESH_SHIFT;
+ if(!td_backup_refresh_fits(b))b->flags=(b->flags&~(uint32_t)TD_BK_REFRESH)|(uint32_t)TD_RF_NOT_KNOWN<<TD_BK_REFRESH_SHIFT;
+}
 #define TD_MAX_LEASE_MS 600000u
 enum TDMetric {
  TD_LV_TOTAL, TD_LV_USED, TD_LV_PEAK, TD_LV_FREE, TD_LV_MAX_BLOCK,
