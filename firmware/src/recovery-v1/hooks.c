@@ -105,9 +105,8 @@ static bool should_stop(void *ctx){
  BRHooks *h=hooks_of(ctx);
  return !h||!h->ota||field(h->ota,4,1)||field(h->ota,BR_OTA_PENDING_REPLY,4);
 }
-static const BRPackage *no_previous(void *ctx){(void)ctx;return NULL;}   /* no trusted descriptor on the glasses */
 static const RWOps br_ops={BRT_RWOPS_PLATFORM,.app_ready=app_ready,.should_stop=should_stop,.on_app=on_app,
- .ordinary_ready=NULL,.previous=no_previous};
+ .ordinary_ready=NULL};
 
 /* ---------------------------------------------------------------- the dispatcher's stock half (RFOps), app task */
 static void reserve_line(BRTarget *t){
@@ -137,8 +136,14 @@ static bool reserve_ready(void *ctx){
  h->before=counter(t);
  return !present;
 }
+/* This build's own receipt on the backup volume: one size and one read, no statfs. Anything else, a read error too, is "no". */
+static bool settled(void *ctx){
+ BRTarget *t=ctx;BRHooks *h=hooks_of(t);const char *path=rs_path(BR_PUBLISHED);uint8_t raw[BR_RECEIPT_BYTES];BRPackage p;
+ return h->vfs.size(t,path)==(int)sizeof raw&&h->vfs.read_at(t,path,0,raw,sizeof raw)==(int)sizeof raw&&
+        br_receipt_fits(raw,sizeof raw,build_id,&p);
+}
 static const RFOps flow_ops={.sample=sample,.stock_cleanup=stock_cleanup,.launch_reserved=launch,
- .reserve_ready=reserve_ready,.copy_active=copy_active};
+ .reserve_ready=reserve_ready,.copy_active=copy_active,.settled=settled};
 
 /* One flow step: the startup check's time when this step decided the boot (a reservation, or none). */
 static void decided(BRHooks *h,bool was,uint32_t from){
@@ -185,7 +190,7 @@ void br_hook_service_init(void *ota){
  enum RFRecord record=RF_UNKNOWN;int before=BR_C_BAD;
  if(!h->booted){record=record_now();before=counter(t);}   /* before rf_after_idle_init can reserve */
  rf_after_idle_init(&h->flow);
- if(record!=RF_PEND&&record!=RF_ADOP)boot_line(h,h->flow.init_seen?"idle":"none",before);   /* PEND, ADOP: at site A */
+ if(record!=RF_PEND&&record!=RF_ADOP)boot_line(h,h->flow.settled?"settled":h->flow.init_seen?"idle":"none",before);   /* PEND, ADOP: at site A */
  decided(h,was,from);
  BRF("hold","site=init us=%u",(ours+stream_tick()-from)*1000u);
 }
@@ -235,7 +240,7 @@ void br_hook_local_start(void *ota){
 static unsigned report(BRTarget *t,bool present){
  if(t&&rw_result(&t->task)==RW_RUNNING)return rw_report(&t->task);
  if(present)return RW_WRITING;
- return t?rw_report(&t->task):RW_UNKNOWN;
+ return t&&rw_result(&t->task)!=RW_WAIT?rw_report(&t->task):RW_UNKNOWN;   /* no worker in this start: nothing known from one */
 }
 unsigned br_refresh_status(void){
  BRTarget *t=lock_refresh_any();
@@ -263,7 +268,7 @@ void br_hook_tick(void *state){
   present=brt_worker_present();h->present=present;
   BRF("walk","at=tick present=%u",(unsigned)present);
  }
- if(undecided(h)&&rw_result(&t->task)==RW_WAIT)return;   /* nothing to report before the boot's decision */
+ if(rw_result(&t->task)==RW_WAIT&&!present)return;   /* no worker in this start (yet): the light check answers the phone's question */
  unsigned value=report(t,present);
  if(!h->status_logged||value!=h->status){h->status_logged=true;h->status=(uint8_t)value;BRF("status","value=%u",value);}
 }

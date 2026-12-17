@@ -70,6 +70,7 @@ void rf_after_idle_init(RFState *s){
     if(s->init_seen||s->confirm_seen||s->observed)return;
     if(s->ops->sample(s->ctx).record!=RF_IDLE)return;
     s->init_seen=true;
+    if(s->ops->settled(s->ctx)){s->settled=s->consumed=true;return;}
     s->waiting=true;
     /* Only verification waits for readiness, never stock cleanup. */
     rf_poll(s);

@@ -74,8 +74,6 @@ static bool sync_file(void *ctx,unsigned i){
 }
 static bool erase(void *ctx,unsigned i){
     RWTask *w=ctx;
-    /* Even an unsuccessful namespace operation can be indeterminate. */
-    if(i==BR_DEST+BR_MANIFEST)w->previous_intact=false;
     return rs_erase(w->store,i);
 }
 static bool replace(void *ctx,unsigned a,unsigned b){return rs_replace(((RWTask *)ctx)->store,a,b);}
@@ -155,17 +153,6 @@ bool rw_service_init(RWTask **slot,RWTask *w,RSStore *s,const RWOps *ops,void *c
     *slot=w;
     return true;
 }
-static bool intact_previous(RWTask *w){
-    const BRPackage *p=w->ops->previous?w->ops->previous(w->ctx):NULL;
-    if(!p||!memcmp(p->build,w->core.build,sizeof p->build))return false;
-    for(unsigned i=0;i<BR_COUNT;i++){
-        uint8_t digest[32];
-        int n=size_of(w,BR_DEST+i);
-        if(n<=0||(unsigned)n!=p->member[i].bytes||!file_hash(w,BR_DEST+i,digest)||
-           memcmp(digest,p->member[i].sha,sizeof digest))return false;
-    }
-    return true;
-}
 /* The host walker supplies the outer entry of each live task. It owns the
  * iteration and scheduling exclusion. Do not retain the task or stop early. */
 static void compare_entry(RWEntry entry,void *out){
@@ -183,7 +170,6 @@ void *rw_worker_entry(void *ctx){
     w->store->checkpoint=checkpoint;w->store->checkpoint_ctx=w;
     bool ok=checkpoint(w,0);
     if(ok)ok=rs_mounted(w->store);
-    if(ok)w->previous_intact=intact_previous(w);
     if(ok)ok=permitted(w)&&br_refresh(&w->core,true,NULL);
     if(!rs_finish_io(w->store))ok=false;
     if(ok&&!rs_mounted(w->store))ok=false;
@@ -192,9 +178,8 @@ void *rw_worker_entry(void *ctx){
     w->store->checkpoint=NULL;
     w->store->checkpoint_ctx=NULL;
     if(!permitted(w))ok=false;
-    if(w->store->first_error)w->previous_intact=false;
     const RWOps *ops=w->ops;void *platform=w->ctx;
-    RWEnd end={ok?RW_CURRENT:w->previous_intact?RW_OLDER:RW_INCOMPLETE,ops->ms(platform)-w->start,w->copied};
+    RWEnd end={ok?RW_CURRENT:RW_INCOMPLETE,ops->ms(platform)-w->start,w->copied};
     /* Last access to the task: the dispatcher can observe this even with no queue space. */
     finish(w,ok?RW_VERIFIED:(w->failure?w->failure:RW_FAILED));
     if(ops->ended)ops->ended(platform,&end);
@@ -222,8 +207,7 @@ enum RWReport rw_report(RWTask *w){
          * Admission stays closed until its thread is gone. */
         return (uint32_t)(w->ops->ms(w->ctx)-w->start)<limit(w)?RW_WRITING:RW_STALLED;
     }
-    if(phase==RW_VERIFIED)return RW_CURRENT;
-    return phase!=RW_WAIT&&w->previous_intact?RW_OLDER:RW_INCOMPLETE;
+    return phase==RW_VERIFIED?RW_CURRENT:RW_INCOMPLETE;
 }
 enum RWReport rw_status(RWTask *visible,RWWalk walk,void *ctx){
     if(visible&&rw_result(visible)==RW_RUNNING)return rw_report(visible);

@@ -62,6 +62,10 @@ typedef struct {
  uint8_t buffer[BR_CHUNK],manifest[BR_MANIFEST_MAX];
  unsigned copies;
 } BRWorker;
+/* Is this the publication receipt (the whole of BR_PUBLISHED) of this very build? Then *out is the set it names: hashed
+ * file by file when it was written. It says nothing about the files now. */
+enum { BR_RECEIPT_BYTES=328 };
+bool br_receipt_fits(const void *data,unsigned bytes,const uint8_t build[32],BRPackage *out);
 void br_init(BRWorker *,const BRIO *,const uint8_t build[32]);
 enum BRState br_state(const BRWorker *);
 /* Atomic ownership: once admitted no refresh or second admission until reinitialization

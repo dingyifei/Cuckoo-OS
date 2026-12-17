@@ -5,7 +5,7 @@
  * Record format is little-endian on both supported targets. Its CRC detects storage
  * damage; authority comes from the confirmed package binding, never from a CRC. */
 typedef struct { uint32_t tag; BRPackage package; uint32_t crc; } Record;
-_Static_assert(sizeof(Record)==328,"receipt layout");
+_Static_assert(sizeof(Record)==BR_RECEIPT_BYTES,"receipt layout");
 static const uint32_t limits[BR_COUNT]={0x1d0000,0x9f0000,0x180000,0x200000,0xa0000,0x8000,0xf3000,BR_MANIFEST_MAX};
 static uint32_t checksum(const Record *r){
  const uint8_t *p=(const uint8_t *)r;
@@ -15,6 +15,14 @@ static uint32_t checksum(const Record *r){
   for(unsigned j=0;j<8;j++)c=(c>>1)^((0u-(c&1u))&0xedb88320u);
  }
  return ~c;
+}
+bool br_receipt_fits(const void *data,unsigned bytes,const uint8_t build[32],BRPackage *out){
+ Record r;
+ if(bytes!=sizeof r)return false;
+ memcpy(&r,data,sizeof r);
+ if(r.tag!=0x42520200u+BR_PUBLISHED||r.crc!=checksum(&r)||memcmp(r.package.build,build,32))return false;
+ *out=r.package;
+ return true;
 }
 static void state(BRWorker *w,unsigned n){__atomic_store_n(&w->state,n,__ATOMIC_RELEASE);}
 enum BRState br_state(const BRWorker *w){return __atomic_load_n(&w->state,__ATOMIC_ACQUIRE);}
@@ -249,7 +257,9 @@ static bool publish(BRWorker *w){
  if(changed){
   if(io->enter&&!io->enter(io->ctx,&w->package,replaced))return false;
   state(w,BR_REFRESHING);
-  if(!io->erase(io->ctx,manifest)||io->size(io->ctx,manifest)!=BR_ABSENT)return false;
+  /* The receipt goes first. Left behind by a cut, a receipt of this very build (a repeated install) would tell every later
+   * start that there is nothing to do. */
+  if(!io->erase(io->ctx,BR_PUBLISHED)||!io->erase(io->ctx,manifest)||io->size(io->ctx,manifest)!=BR_ABSENT)return false;
   for(unsigned i=0;i<BR_MANIFEST;i++){
    /* A prior failed sync can leave apparently correct bytes in cache. */
    if(source[i]==BR_DEST+i){

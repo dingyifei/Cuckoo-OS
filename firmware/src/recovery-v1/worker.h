@@ -5,6 +5,7 @@
 enum { RW_STACK=32768, RW_PRIORITY=80, RW_WAKE_ID=0x1776, RW_WAKE_LEVEL=3,
        RW_WAKE_MS=1000, RW_SLICE=32768, RW_LIMIT_MS=180000, RW_CEILING_MS=360000 };
 /* Local outcomes only. The coordinated phone codec is not part of this model. */
+/* RW_OLDER is reserved: the phone decodes it, and nothing here reports it. */
 enum RWReport { RW_WRITING=1, RW_CURRENT=2, RW_OLDER=3, RW_INCOMPLETE=4, RW_STALLED=5, RW_UNKNOWN=6 };
 /* Time limits from the worker's start. RW_LIMIT_MS stops a run while the old backup is whole, and a run that would
  * probably not be done by then never removes the old manifest (worker.c, enter). Once the manifest is gone only an error, a
@@ -14,7 +15,7 @@ typedef void *(*RWEntry)(void *);
 typedef void (*RWVisit)(RWEntry,void *);
 typedef void (*RWWalk)(void *,RWVisit,void *);
 enum RWResult { RW_WAIT, RW_RUNNING, RW_VERIFIED, RW_CANCELLED, RW_EXPIRED, RW_FAILED };
-/* report: the RWReport of this end (current, older or not complete). copied: backup members written and synced. */
+/* report: the RWReport of this end (current or not complete). copied: backup members written and synced. */
 typedef struct { enum RWReport report; uint32_t run_ms; unsigned copied; } RWEnd;
 typedef struct {
     uint32_t (*ms)(void *);
@@ -33,11 +34,9 @@ typedef struct {
     bool (*hash_update)(void *,const void *,unsigned bytes);
     bool (*hash_final)(void *,uint8_t sha[32],uint8_t *optional_md5);
     /* The recovery model never authorizes a package. The dispatcher must
-     * independently establish stock and phone eligibility for ordinary input.
-     * A prior descriptor, if supplied, must be trusted independently of NAND. */
+     * independently establish stock and phone eligibility for ordinary input. */
     bool (*on_app)(void *);
     bool (*ordinary_ready)(void *);
-    const BRPackage *(*previous)(void *);
     RWWalk walk;
     /* Optional, on the worker's own thread: before any storage call, and after the result is stored. ended gets
      * values only; it must not read or write the task. */
@@ -54,7 +53,7 @@ typedef struct {
     uint32_t start,last_vote,live_ms; /* live_ms: spent on the running AP in NOR, not a measure of the files' speed */
     unsigned exposed; /* no whole old backup any more: the ceiling applies */
     unsigned slice,copied;
-    bool held,previous_intact;
+    bool held;
     enum RWResult failure;
     uint8_t block[BR_CHUNK];
 } RWTask;

@@ -54,9 +54,8 @@ static CC_SHA256_CTX sha;static CC_MD5_CTX md5;static bool with;
 static bool hash_init(void *x,bool m){(void)x;with=m;CC_SHA256_Init(&sha);CC_MD5_Init(&md5);return true;}
 static bool hash_update(void *x,const void *p,unsigned n){(void)x;CC_SHA256_Update(&sha,p,n);if(with)CC_MD5_Update(&md5,p,n);return true;}
 static bool hash_final(void *x,uint8_t *s,uint8_t *m){(void)x;CC_SHA256_Final(s,&sha);if(m)CC_MD5_Final(m,&md5);return true;}
-static const BRPackage *previous(void *x){(void)x;return NULL;}
 static void walk(void *x,RWVisit v,void *a){(void)x;(void)v;(void)a;}
-static const RWOps ops={ms,yes,no,sleep_,vote,release,spawn,nor,hash_init,hash_update,hash_final,yes,yes,previous,walk,NULL,NULL};
+static const RWOps ops={ms,yes,no,sleep_,vote,release,spawn,nor,hash_init,hash_update,hash_final,yes,yes,walk,NULL,NULL};
 
 static void fill(File *g,unsigned n,uint32_t seed){
  free(g->d);g->d=malloc(0x9f0000);g->n=(int)n;seed=seed*2654435761u+1;

@@ -123,6 +123,7 @@ static bool unlink_checked(RSStore *s,unsigned i,bool allow_absent){
     return true;
 }
 bool rs_erase(RSStore *s,unsigned i){
+    if(i==BR_PUBLISHED)return unlink_checked(s,i,true);
     if(i<BR_DEST||i>BR_DEST+BR_MANIFEST)return false;
     if(i==BR_DEST+BR_MANIFEST){
         if(s->fd>=0||(!s->checked&&!rs_mounted(s)))return false; /* the sources are on the other volume */

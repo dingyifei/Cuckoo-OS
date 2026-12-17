@@ -48,8 +48,8 @@ BRTarget *brt_alloc(void);
  * so a missing file is BR_ABSENT (-2, ENOENT). The ctx is the BRTarget (unused today). */
 const RSVfs *brt_vfs(void);
 
-/* RWOps members the platform owns. The dispatcher supplies app_ready, should_stop, on_app, ordinary_ready and
- * previous, and puts these in with BRT_RWOPS_PLATFORM:
+/* RWOps members the platform owns. The dispatcher supplies app_ready, should_stop, on_app and ordinary_ready,
+ * and puts these in with BRT_RWOPS_PLATFORM:
  *   static const RWOps ops={BRT_RWOPS_PLATFORM,.app_ready=...,.on_app=...};
  * ctx is always the BRTarget. */
 uint32_t brt_ms(void *);                                         /* stream_tick(): ms, wraps */

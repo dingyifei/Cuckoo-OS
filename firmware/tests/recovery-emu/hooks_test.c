@@ -66,7 +66,7 @@ void *lock_refresh_any(void){return HaveLock?Slot:NULL;}
 void *lock_dump_any(void){return DumpMade?&Dump:NULL;}
 
 /* ---------------------------------------------------------------- files: a few small ones in memory */
-typedef struct {char name[64];uint8_t data[8];int n;bool used;} File;
+typedef struct {char name[64];uint8_t data[400];int n;bool used;} File;
 static File Files[40];static int Fds[8],IoFails;
 static File *find(const char *p){for(unsigned i=0;i<40;i++)if(Files[i].used&&!strcmp(Files[i].name,p))return Files+i;return NULL;}
 static File *make(const char *p){assert(!find(p));for(unsigned i=0;i<40;i++)if(!Files[i].used){memset(Files+i,0,sizeof *Files);Files[i].used=true;snprintf(Files[i].name,64,"%s",p);return Files+i;}abort();}
@@ -83,7 +83,7 @@ static char Reading[64];
 static int v_open(void *c,const char *p){(void)c;if(!find(p))return -2;snprintf(Reading,64,"%s",p);return 99;}
 static int v_fread(void *c,int fd,unsigned off,void *o,unsigned n,bool seek){(void)seek;assert(fd==99);return v_read(c,Reading,off,o,n);}
 static int v_create(void *c,const char *p,unsigned fl,unsigned m){(void)c;(void)fl;(void)m;if(find(p))return -17;make(p);for(int i=0;i<8;i++)if(!Fds[i]){Fds[i]=(int)(find(p)-Files)+1;return i+3;}abort();}
-static int v_write(void *c,int fd,const void *p,unsigned n){(void)c;File *f=Files+Fds[fd-3]-1;assert(f->n+(int)n<=8);memcpy(f->data+f->n,p,n);f->n+=(int)n;return (int)n;}
+static int v_write(void *c,int fd,const void *p,unsigned n){(void)c;File *f=Files+Fds[fd-3]-1;assert(f->n+(int)n<=400);memcpy(f->data+f->n,p,n);f->n+=(int)n;return (int)n;}
 static int v_sync(void *c,int fd){(void)c;(void)fd;return 0;}
 static int v_close(void *c,int fd){(void)c;if(fd==99){assert(Reading[0]);Reading[0]=0;return 0;}Fds[fd-3]=0;return 0;}
 static int v_sync_existing(void *c,const char *p){(void)c;return find(p)?0:-2;}
@@ -202,7 +202,7 @@ static void confirm_rules(void){
  boot(BR_REC_ADOP,true);stage();br_hook_service_init(Ota);
  assert(br_hook_confirm(BR_REC_ADOP)==1);br_hook_confirm_cleanup();
  assert(Cleanups==1&&retained()==0&&!Spawns&&lines("grant=pend")==1&&lines("moved=0/7 rc=-1")==1);
- ticks(1);assert(lines("value=4")==1);
+ ticks(1);assert(!lines("[BRF] status"));   /* no worker in this start: the light check answers the phone */
  /* A fresh confirm with a capped counter: the volatile grant, the counter untouched. */
  boot(BR_REC_PEND,true);stage();counter_put(3);br_hook_service_init(Ota);stock_confirm_pass();
  assert(Spawns==1&&counter_get()==3&&lines("attempts=3->3 volatile=1")==1);
@@ -234,7 +234,7 @@ static void idle_boot(void){
  for(unsigned i=0;i<RF_BUSY_COUNT+1;i++){
   static const uint32_t at[]={4,0x21cb0,0x21cb3,0x21cb4,0x21cc4,0x21cc5,0x21cc6,0x21cc7,0x21cf8,0x21cfb,0x21cfc,0x21cfd,BR_OTA_PENDING_REPLY+3};
   boot(BR_REC_IDLE,true);counter_put(0);Ota[at[i]]=1;br_hook_service_init(Ota);ticks(2);
-  assert(!Spawns&&counter_get()==0&&lines("value=4")==1);
+  assert(!Spawns&&counter_get()==0&&!lines("[BRF] status"));
  }
  /* An unreadable record, or one without its magic, is not idle. */
  boot(BR_REC_IDLE,true);WordFails=1;counter_put(0);br_hook_service_init(Ota);ticks(2);assert(!Spawns&&lines("grant=none")==1);
@@ -243,6 +243,29 @@ static void idle_boot(void){
  boot(BR_REC_IDLE,true);counter_put(0);Ready=0;br_hook_service_init(Ota);Ready=1;
  Tid=7;ticks(2);assert(!Spawns);Tid=81;void *t=Slot;Slot=NULL;br_hook_tick(t);assert(!Spawns);Slot=t;ticks(1);assert(Spawns==1);
  puts("PASS idle boot: waits for advertising, a copy, busy stock fields and a positive record read; one poll a second on the app task");
+}
+
+static void settled_boot(void){
+ /* An ordinary start with this build's receipt: no attempt, no write, no worker, no closed admission, also later. */
+ struct {uint32_t tag;BRPackage p;uint32_t crc;} r;
+ for(unsigned kind=0;kind<6;kind++){
+  memset(&r,0,sizeof r);r.tag=0x42520200u+BR_PUBLISHED;
+  if(kind==1)r.p.build[3]=1;   /* another build's */
+  uint32_t c=~0u;const uint8_t *b=(const uint8_t *)&r;
+  for(unsigned i=0;i<sizeof r-4;i++){c^=b[i];for(int j=0;j<8;j++)c=(c>>1)^((0u-(c&1u))&0xedb88320u);}
+  r.crc=~c;if(kind==2)r.crc^=1;
+  boot(kind==5?BR_REC_PEND:BR_REC_IDLE,kind!=4);counter_put(1);stage();
+  put(rs_path(BR_PUBLISHED),&r,kind==3?(int)sizeof r-1:(int)sizeof r);
+  br_hook_service_init(Ota);
+  if(kind==5){stock_confirm_pass();assert(Spawns==1&&lines("grant=fresh")==1);continue;}   /* a new install asks for a full run */
+  if(kind==4){assert(hooks_of(block())->flow.settled);Ready=1;}
+  ticks(3);
+  if(!kind||kind==4){
+   assert(!Spawns&&counter_get()==1&&!Fds[0]&&lines("grant=settled attempts=1")==1&&!lines("[BRF] reserve")&&!lines("[BRF] status")&&!lines("[BRF] walk"));
+   remote();assert(Starts==1&&!Replies);
+  }else assert(Spawns==1&&counter_get()==2&&lines("grant=idle")==1);
+ }
+ puts("PASS settled start: this build's receipt means no attempt, no write and no worker; another build's, a damaged or a cut one doesn't");
 }
 
 static void stall(void){
@@ -312,6 +335,7 @@ int main(void){
  fresh_confirm(true);
  confirm_rules();
  idle_boot();
+ settled_boot();
  stall();
  store_lines();
  short_worker();

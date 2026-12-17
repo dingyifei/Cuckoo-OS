@@ -22,6 +22,7 @@ typedef struct {
     bool (*launch_reserved)(void *);
     bool (*reserve_ready)(void *); /* same owner and no worker in the table */
     bool (*copy_active)(void *); /* session or open segment */
+    bool (*settled)(void *); /* an ordinary start with this build's receipt: nothing to do (RULING-2 amendment 3) */
 } RFOps;
 typedef struct {
     const RFOps *ops;
@@ -29,6 +30,7 @@ typedef struct {
     RSStore *store;
     bool observed, fresh, init_seen, confirm_seen;
     bool waiting, consumed, blocked;
+    bool settled; /* no attempt, no counter write and no worker in this start */
 } RFState;
 /* Initialize only alongside a newly allocated service block. A repeated
  * init with the same block preserves this state and its consumed flag. */

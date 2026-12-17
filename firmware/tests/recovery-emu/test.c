@@ -260,7 +260,9 @@ static bool copy_active(void *ctx){
     if(boot.confirm_seen)assert(cleanups==1); /* never consulted before retention */
     return copying;
 }
-static const RFOps hooks={sample,stock_cleanup,launch,can_reserve,copy_active};
+static bool own_receipt;
+static bool settled(void *ctx){(void)ctx;return own_receipt;}
+static const RFOps hooks={sample,stock_cleanup,launch,can_reserve,copy_active,settled};
 static void boot_fixture(bool initially_ready){
     reset();cleanups=starts=startup_error=0;at_unlink=NULL;copying=change_at_cleanup=false;
     view=(RFView){.record=RF_IDLE,.advertised=initially_ready};
@@ -344,6 +346,10 @@ static void flow_tests(void){
     unsigned n=x.changes;rf_poll(&boot);assert(x.changes==n);
     boot_fixture(true);startup_error=1;idle_boot(false);
     rf_poll(&boot);assert(boot.blocked&&starts==1);
+    /* This build's receipt: an ordinary start does nothing at all, now or later; a fresh confirm doesn't ask. */
+    boot_fixture(false);own_receipt=true;idle_boot(true);view.advertised=true;rf_poll(&boot);rf_poll(&boot);
+    assert(boot.settled&&!starts&&!x.changes&&!disk.attempted&&!boot.blocked&&cleanups==1);
+    boot_fixture(true);stage(0);confirm_boot();assert(!boot.settled&&starts==1);own_receipt=false;
     puts("PASS lifecycle: stock idle cleanup, early/late readiness, rollback, restart, confirmation retries, one launch");
 }
 
@@ -363,7 +369,6 @@ static struct {
     void *arg;
     pthread_t dispatcher;
     bool can_run,stop_at_yield,deny_ordinary;
-    const BRPackage *previous;
     CC_SHA256_CTX sha;
     CC_MD5_CTX md5;
     bool with_md5;
@@ -403,7 +408,6 @@ static bool ordinary_ready(void *ctx){
     return !sim.deny_ordinary&&
            view.record==RF_IDLE&&!view.busy[RF_ACTIVE];
 }
-static const BRPackage *previous(void *ctx){(void)ctx;return sim.previous;}
 static void yield_ms(void *ctx,unsigned ms){
     (void)ctx;assert(ms>=1);sim.sleeps++;sim.now+=ms;
     if(sim.cancel_after==sim.sleeps)rw_cancel(&task);
@@ -450,12 +454,12 @@ static bool hash_final(void *ctx,uint8_t sha[32],uint8_t *md5){
 static struct { unsigned starts,ends;RWEnd last; } lines;
 static void started(void *ctx){(void)ctx;lines.starts++;assert(!lines.ends||lines.starts>lines.ends);}
 static void ended(void *ctx,const RWEnd *end){(void)ctx;assert(++lines.ends<=lines.starts);lines.last=*end;}
-static const RWOps ops={now_ms,app_ready,should_stop,yield_ms,renew,release,spawn,live_read,hash_init,hash_update,hash_final,on_app,ordinary_ready,previous,walk,started,ended};
+static const RWOps ops={now_ms,app_ready,should_stop,yield_ms,renew,release,spawn,live_read,hash_init,hash_update,hash_final,on_app,ordinary_ready,walk,started,ended};
 static bool admit(void){return rw_admit(&disk,&ops,NULL);}
 static bool end_update(void){return rw_end_update(&disk,&ops,NULL);}
 static bool submit(void *ctx){return rw_launch(ctx);}
 static bool reserve_ready(void *ctx){return ctx==slot&&!rw_present(walk,NULL);}
-static const RFOps integration={sample,stock_cleanup,submit,reserve_ready,copy_active};
+static const RFOps integration={sample,stock_cleanup,submit,reserve_ready,copy_active,settled};
 static void ready_fixture(void){
     boot_fixture(true);memset(&sim,0,sizeof sim);sim.can_run=true;
     sim.dispatcher=pthread_self();sim.now=UINT32_MAX-60;
@@ -624,26 +628,35 @@ static void way_out_tests(void){
     sim.can_run=true;ordinary_update();reboot_task(42);idle_boot(false);
     assert(!sim.spawns&&boot.blocked);ordinary_update();
 
-    /* An independently known good predecessor, not just a receipt. */
-    for(unsigned variant=0;variant<4;variant++){
+    /* The running build's own backup with a damaged member, and the same build installed again: the receipt goes before the
+     * manifest, so a cut in the window can't leave a receipt that calls the next starts settled. */
+    ready_fixture();File package[BR_MANIFEST];memcpy(package,files+RS_STAGE,sizeof package);launch_task();run_task();
+    assert(rw_report(&task)==RW_CURRENT&&files[BR_PUBLISHED].n==BR_RECEIPT_BYTES);
+    BRPackage named;assert(br_receipt_fits(files[BR_PUBLISHED].data,BR_RECEIPT_BYTES,(uint8_t[32]){42},&named)&&named.member[BR_AP].bytes==12400);
+    assert(!br_receipt_fits(files[BR_PUBLISHED].data,BR_RECEIPT_BYTES,(uint8_t[32]){43},&named));
+    files[BR_DEST+BR_AUDIO].data[77]^=1;reboot_task(42);memcpy(files+RS_STAGE,package,sizeof package);view.record=RF_IDLE;cleanups=0;
+    launch_task();at_write=deadline_in_write;cut_write=true;
+    if(!setjmp(reboot)){run_task();assert(!"write returned before reset");}
+    assert(files[BR_DEST+BR_MANIFEST].n<0&&files[BR_PUBLISHED].n<0);
+    at_write=NULL;reboot_task(42);idle_boot(false);assert(sim.spawns==1);run_task();
+    assert(rw_result(&task)==RW_VERIFIED&&files[BR_PUBLISHED].n==BR_RECEIPT_BYTES);
+
+    /* Another build over a whole older set: whatever goes wrong, the report is "not complete", never "older". */
+    for(unsigned variant=0;variant<2;variant++){
         ready_fixture();launch_task();run_task();
-        assert(rw_report(&task)==RW_CURRENT);
-        BRPackage previous_set=task.core.package;
-        reboot_task(43);sim.previous=variant==1?NULL:&previous_set;
-        live.data[11]^=1;
-        if(variant==2)files[BR_DEST+BR_MANIFEST].data[1]^=1;
-        if(variant==3){
+        reboot_task(43);live.data[11]^=1;
+        if(variant){
             /* Matching new AP reaches the unlink, then stalls in the first copy. */
             files[BR_AP]=files[BR_DEST+BR_AP];files[BR_AP].data[11]^=1;
             at_write=deadline_in_write;cut_write=false;
         }
         idle_boot(false);assert(sim.spawns==1);run_task();
-        assert(rw_result(&task)!=RW_VERIFIED);
-        assert(rw_report(&task)==(variant==0?RW_OLDER:RW_INCOMPLETE)&&lines.last.report==rw_report(&task));
-        if(variant==3)assert(!at_write&&files[BR_DEST+BR_MANIFEST].n<0);
+        assert(rw_result(&task)!=RW_VERIFIED&&rw_report(&task)==RW_INCOMPLETE&&lines.last.report==RW_INCOMPLETE);
+        if(variant)assert(!at_write&&files[BR_DEST+BR_MANIFEST].n<0);
+        else assert(files[BR_DEST+BR_MANIFEST].n==64);
         ordinary_update();
     }
-    puts("PASS way out: older proof, incomplete, stalled until close, three reset cuts, boot four, one fresh exception");
+    puts("PASS way out: incomplete, stalled until close, three reset cuts, boot four, one fresh exception");
 }
 /* Either volume goes away before any one file call of a whole run: always an error that stays for the boot, never a
  * verified end, and never a manifest removed or written for a reason the missing volume gave. */
