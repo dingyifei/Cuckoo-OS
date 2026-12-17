@@ -3,9 +3,11 @@
   python3 -I firmware/tests/status_bits_test.py
 
 The list holds each bit and each name once, with no gap. Every one-bit TD_CAP_ or TD_STATE_ #define in the firmware's
-diagnostics.h and in the phone's copy is in the list at its bit, and every name in the list is defined on both sides. Then
-the two codecs: a status with any combination of the bits above TMG24's is encoded by the firmware's codec and read back by
-the phone's with the same caps word, and the first bit past the list is refused by both."""
+diagnostics.h and in the phone's copy is in the list at its bit, and every name in the list is defined on the phone. This
+tree's firmware stays TMG26's, so it defines the first FIRMWARE_BITS of the list and no other; the rest belong to TMG27,
+whose phone goes on first. Then the two codecs: a status with any combination of the bits above TMG24's is encoded by the
+firmware's codec (by the phone's copy when it has a later bit) and read back by the phone's with the same caps word, and
+each side refuses the first bit past its own."""
 import itertools
 import json
 from pathlib import Path
@@ -16,6 +18,7 @@ import tempfile
 FW = Path(__file__).resolve().parents[1]
 SIDES = {'firmware': FW/'src'/'diagnostics-v1', 'phone': FW.parent/'ios-addon'}
 TMG24 = 0xffff
+FIRMWARE_BITS = 19   # TMG26: bits 0 to 18. Goes when the trees join.
 
 
 def check_list(bits):
@@ -57,11 +60,12 @@ def check_codecs(bits):
                 subprocess.run(['xcrun', 'clang', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined', '-I', str(SIDES[side]),
                                 str(FW/'tests'/'status_bits_test.c'), str(SIDES[side]/'diagnostics.c'), '-o', str(exe)], check=True)
             return subprocess.run([str(exe), mode], input='\n'.join(lines) + '\n', capture_output=True, text=True, check=True).stdout.split()
-        wires = run('firmware', 'encode', ['%x' % w for w in words])
-        assert 'refused' not in wires, 'the firmware refuses a listed bit: its mask is not the list'
-        assert run('phone', 'decode', wires) == ['%x' % w for w in words], 'the phone does not read the listed bits: its copy is not the firmware\'s'
-        past = '%x' % (TMG24 | 1 << len(bits))
-        assert [run(side, 'encode', [past]) for side in SIDES] == [['refused']] * 2, 'a bit past the list is accepted'
+        for side, part in (('firmware', [w for w in words if not w >> FIRMWARE_BITS]), ('phone', words)):
+            wires = run(side, 'encode', ['%x' % w for w in part])
+            assert 'refused' not in wires, 'the %s codec refuses a listed bit: its mask is not the list' % side
+            assert run('phone', 'decode', wires) == ['%x' % w for w in part], 'the phone does not read the listed bits: its copy is not the firmware\'s'
+        for side, count in (('firmware', FIRMWARE_BITS), ('phone', len(bits))):
+            assert run(side, 'encode', ['%x' % (TMG24 | 1 << count)]) == ['refused'], 'a bit past the %s\'s is accepted' % side
     return len(words)
 
 
@@ -80,7 +84,7 @@ def check_refusals(bits, text):
     refused('a second name for a listed bit', check_side, 'test', bits, text + '\n#define TD_CAP_OTHER (1u<<%d)\n' % last['bit'])
     refused('a listed bit at another place', check_side, 'test', bits, text.replace('(1u<<%d)' % last['bit'], '(1u<<%d)' % (last['bit'] + 1)))
     refused('a listed name without a define', check_side, 'test', bits[:-1] + [dict(last, define='TD_CAP_OTHER')], text)
-    refused('a define in another form', check_side, 'test', bits, text + '\n#define TD_CAP_OTHER (1<<19)\n')
+    refused('a define in another form', check_side, 'test', bits, text + '\n#define TD_CAP_OTHER (1<<%d)\n' % (last['bit'] + 1))
 
 
 def main():
@@ -88,10 +92,10 @@ def main():
     check_list(bits)
     texts = {side: (folder/'diagnostics.h').read_text() for side, folder in SIDES.items()}
     for side, text in texts.items():
-        check_side(side, bits, text)
-    check_refusals(bits, texts['firmware'])
+        check_side(side, bits[:FIRMWARE_BITS] if side == 'firmware' else bits, text)
+    check_refusals(bits, texts['phone'])
     n = check_codecs(bits)
-    print('PASS status bits: %d bits listed once, both headers agree with the list; %d caps words encoded by the firmware and read by the phone; bit %d refused; 8 bad cases refused' % (len(bits), n, len(bits)))
+    print('PASS status bits: %d bits listed once, the phone\'s header agrees with the list, the firmware\'s with its first %d; %d caps words read by the phone; bit %d refused; 8 bad cases refused' % (len(bits), FIRMWARE_BITS, n, len(bits)))
 
 
 if __name__ == '__main__':

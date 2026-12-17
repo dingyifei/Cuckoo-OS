@@ -52,15 +52,18 @@
 #define TD_CAP_KNOB_FAST (1u<<19)
 /* The text size of RayNeo's pages: the layout record and its messages carry it (menu_config.h TML_PEER_TEXT). */
 #define TD_CAP_TEXT_SIZE (1u<<20)
+/* The read-only wear-chip probe (wear_probe.c, TMG27): an explicit status query carries its result word. Bit 21: 19 and 20
+ * are the knob's and the text size's. */
+#define TD_CAP_WEAR_PROBE (1u<<21)
 /* What this glasses status says it can do; the state bits come on top of it. */
-#define TD_CAPS_SENT (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS|TD_CAP_KNOB_FAST|TD_CAP_TEXT_SIZE)
+#define TD_CAPS_SENT (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS|TD_CAP_KNOB_FAST|TD_CAP_TEXT_SIZE|TD_CAP_WEAR_PROBE)
 /* A state, not a capability: this start runs on the controller file embedded in the AP, because stock could not use
  * /mnt/nand_resource/bt_controller.bin (btc-fallback-v1). Clear on every healthy start. */
 #define TD_STATE_OWN_BTC (1u<<18)
 /* What a TMG6-build status may carry: the one mask of the codec, so a new bit is added here and in the list only. */
 #define TD_BITS_KNOWN (TD_CAPS_SENT|TD_STATE_OWN_BTC)
 enum {TD_SAMPLE=0,TD_STATUS=1,TD_CALIBRATION=2};
-enum {TD_EXT_NAND=1,TD_EXT_TILES=2,TD_EXT_LANGUAGE=4,TD_EXT_CALIBRATION=8,TD_EXT_BACKUP=16};
+enum {TD_EXT_NAND=1,TD_EXT_TILES=2,TD_EXT_LANGUAGE=4,TD_EXT_CALIBRATION=8,TD_EXT_BACKUP=16,TD_EXT_WEAR=32};
 /* Backup status word flags. Each says what the glasses saw on /mnt/nand_ota (and two files of /mnt/nand_data/ota), read only. */
 enum {
  TD_BK_MANIFEST=1u<<0,    /* /mnt/nand_ota/OtaFileInfo.json exists (the installer's first test) */
@@ -108,6 +111,32 @@ static inline void td_backup_refresh_put(TDBackupWord *b,unsigned state){
  b->flags=(b->flags&~(uint32_t)TD_BK_REFRESH)|state<<TD_BK_REFRESH_SHIFT;
  if(!td_backup_refresh_fits(b))b->flags=(b->flags&~(uint32_t)TD_BK_REFRESH)|(uint32_t)TD_RF_NOT_KNOWN<<TD_BK_REFRESH_SHIFT;
 }
+/* The wear-chip probe's result (wear_probe.c): what one read-only pass over AP I2C ports 0..2 found at the 7-bit addresses
+ * 0x28..0x2F (registers 0xFA WhoAmI and 0xFE revision only), with three positive controls read before and after it.
+ * Only in a status reply, only from glasses with caps bit 21, only with TD_EXT_WEAR; the wire keeps it in two places that
+ * were reserved and zero: `word` in bytes 108..111 (the reserved 20th metric) and `status` in byte 251. */
+enum {
+ TW_S_AFTER=1u<<0,   /* after the pass, all three controls answered again with their expected values (the bus recovered) */
+ TW_S_TIME=1u<<1,    /* the time budget ran out before every address was read: the pass is incomplete */
+ TW_S_AW=1u<<2,      /* control: AW21104 (indicator LED) at 0x30, register 0x00 read 0x40, on port 0 or 1 */
+ TW_S_LIGHT=1u<<3,   /* control: W1160/W1161 (light sensor) at 0x48, register 0x3e read 0xe6, on port 0 or 1 */
+ TW_S_OTS=1u<<4,     /* control: the OTS knob sensor at 0x74, register 0x1b read 0xa1, 0xb1 or 0xc1, on port 0 or 1 */
+ TW_S_BUS0=1u<<5     /* TW_S_BUS0<<n: port n's bus could be opened (n = 0, 1, 2) */
+};
+#define TW_S_CONTROLS (TW_S_AW|TW_S_LIGHT|TW_S_OTS)
+#define TW_S_BUSES (TW_S_BUS0*7u)
+/* word: bits 0..4 hits, the (port, address) slots of 24 where either read was acknowledged; bits 5..6 the first hit's port and
+ * bits 7..9 its address - 0x28 (ports in order 0, 1, 2, addresses rising); bit 10 its WhoAmI read was acknowledged; bit 11
+ * its revision read was; bits 12..15 zero; bits 16..23 the WhoAmI byte, bits 24..31 the revision byte (each zero unless its
+ * bit is set). The whole word is zero when there is no hit. */
+#define TW_W_HITS(w) ((w)&31u)
+#define TW_W_PORT(w) (((w)>>5)&3u)
+#define TW_W_ADDR(w) (0x28u+(((w)>>7)&7u))
+#define TW_W_WHO_OK (1u<<10)
+#define TW_W_REV_OK (1u<<11)
+#define TW_W_WHO(w) (((w)>>16)&0xffu)
+#define TW_W_REV(w) ((w)>>24)
+typedef struct {uint32_t word;uint8_t status;} TDWearWord;
 #define TD_MAX_LEASE_MS 600000u
 enum TDMetric {
  TD_LV_TOTAL, TD_LV_USED, TD_LV_PEAK, TD_LV_FREE, TD_LV_MAX_BLOCK,
@@ -129,6 +158,7 @@ typedef struct {
  int64_t calibration_net;uint64_t calibration_absolute;
  uint32_t calibration_sequence,settings_flags;
  TDBackupWord backup;
+ TDWearWord wear;
 } TDSample;
 typedef struct {
  uint32_t build,session,started,lease_ms,last_sample,sample_seq,event_seq;
