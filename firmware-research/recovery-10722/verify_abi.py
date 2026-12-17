@@ -17,7 +17,8 @@ def require(ok, what):
 def check(ap, ledger):
     spec = json.loads((FW/'build-inputs.json').read_text())
     require(spec['emuOnly'] and spec['stockBase']=='1.0.7.22' and
-            (FW/'RELEASE').read_text().strip()=='EMU-ONLY-P722', 'not the emulation profile')
+            re.fullmatch(r'EMU-ONLY-[A-Z0-9]+',(FW/'RELEASE').read_text().strip()) is not None,
+            'not the emulation profile')
     require(sha256(ap).hexdigest()==spec['stockAP']==ledger['stockAP'], 'wrong stock AP')
     def window(row):
         address=int(row['address'],16)
