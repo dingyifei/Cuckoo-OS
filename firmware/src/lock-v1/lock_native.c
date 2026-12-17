@@ -7,6 +7,7 @@
 #include "lock_service.h"
 #include "../media-v1/media_native.h"
 #include "../dump-v1/dump_native.h"
+#include "../shell-v1/shell_native.h"
 #include "../notif-v1/notif_gone.h"
 #include "../recovery-v1/refresh.h"
 #include "lock_view.h"
@@ -134,6 +135,8 @@ typedef struct {
  void *refresh;       /* the backup refresh (recovery-v1/hooks.c): its heap block, bound by the update service's init through the
                          anchor and never freed (a worker may hold it); NULL until then, and for a LockCtl made later, which so
                          never starts a worker. The tick polls it; never touched by the lock */
+ void *shell;         /* the glasses shell (shell-v1/shell_native.c): its heap block, NULL until the first OPEN of this boot, then
+                         never freed (a job on rnlink's control thread holds it); never touched by the lock */
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
  REObservation *recovery;   /* observation only, valid for the published block’s lifetime */
 #endif
@@ -473,6 +476,7 @@ static void tick(void *timer){
  sync(c,ms);persist(c);
  tick_done(c,seen,ms,s);
  dump_native_tick(c->dump);   /* the flash dump: returns at once unless a session is open */
+ shell_native_tick(c->shell);   /* the glasses shell: returns at once unless a session is open */
  media_tick(c->media,anchored);   /* TMG24 music: guard-gated install, timeout, uplink (media_native.c) */
 }
 
@@ -518,6 +522,8 @@ static LockCtl *ui_or_boot(void){LockCtl *c=ui();return c?c:lock_boot();}
 void **lock_dump_slot(void){LockCtl *c=ui();return c?&c->dump:NULL;}
 void **lock_wear_slot(void){LockCtl *c=ui();return c?&c->wear:NULL;}   /* the wear-chip probe (wear_probe.c), UI thread */
 void *lock_dump_any(void){LockCtl *c=any();return c?__atomic_load_n(&c->dump,__ATOMIC_ACQUIRE):NULL;}
+/* The glasses shell (shell-v1): its state's slot on the UI thread (NULL before the lock exists). */
+void **lock_shell_slot(void){LockCtl *c=ui();return c?&c->shell:NULL;}
 /* The backup refresh (recovery-v1/refresh.h): its slot and its block, both through the anchor head only, so the update
  * service's init (any task) never scans UI data. NULL before the lock exists and while the anchor is displaced. */
 void **lock_refresh_slot(void){LockCtl *c=any();return c?&c->refresh:NULL;}

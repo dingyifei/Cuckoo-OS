@@ -60,6 +60,7 @@ bool battery_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return 
 /* TMG24 music (media-v1): the TMS: family is tested in media_codec_test.c; here it never claims a message. */
 void *lock_media_ui(void){return NULL;}
 bool dump_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return false;}
+bool shell_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return false;}   /* TSQ: (shell-v1): tested in shell_native_test.c */
 bool media_native_message(void *m,const uint8_t *d,unsigned n,bool allowed){(void)m;(void)d;(void)n;(void)allowed;return false;}
 static int host_boots;void lock_boot_early(void){host_boots++;}
 bool nav_folded(void *p){(void)p;return false;}

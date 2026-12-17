@@ -3084,6 +3084,15 @@
     },
     {
       "source": "recovery-v1/observe.c"
+    },
+    {
+      "source": "shell-v1/shell_codec.c"
+    },
+    {
+      "source": "shell-v1/shell_core.c"
+    },
+    {
+      "source": "shell-v1/shell_native.c"
     }
   ],
   "stockZIP": "2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b",
