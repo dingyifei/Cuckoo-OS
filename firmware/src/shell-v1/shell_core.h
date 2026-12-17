@@ -54,8 +54,10 @@ void shell_job(TSHState *,const TSHJob *);
 uint32_t shell_io_ms(void);
 uint32_t shell_io_random(void);
 void *shell_io_alloc(size_t bytes);                         /* the main heap, aligned to 8; never freed (the state) */
-/* UI thread. The gate, in SPEC-A section 6's order: BLOCKED, UPDATE, (INSTALL: reserved), LOCKED, EARLY, REFRESH, COPY. */
+/* UI thread. The gate: BLOCKED, UPDATE, LOCKED, EARLY, REFRESH, COPY, or OK; the tick asks only this. OPEN and RUN then ask
+ * shell_io_install_busy (INSTALL) last, once per request (shell_core.c admit). */
 unsigned shell_io_gate(void);
+bool shell_io_install_busy(void);                           /* UI thread: br_update_busy(); asked once per OPEN or RUN */
 uint32_t shell_io_refresh(void);                            /* UI thread: br_refresh_status() */
 bool shell_io_lvgl(uint32_t *used,uint32_t *peak);          /* UI thread: the LVGL heap words, as the status reads them */
 bool shell_io_post(const TSHJob *);                         /* UI thread; copies the job */

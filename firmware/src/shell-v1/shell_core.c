@@ -25,8 +25,15 @@ static void reply_ui(const TSHReply *r,uint32_t began){
 static bool busy(const TSHState *s){
  return __atomic_load_n(&s->busy,__ATOMIC_ACQUIRE)&&(uint32_t)(shell_io_ms()-s->busy_ms)<TSH_BUSY_MS;
 }
-static unsigned open_session(TSHState **sp,TSHReply *r,uint32_t sequence){
+/* The gate for a new OPEN or RUN: shell_io_gate, then, only when all of it passed, the install check (INSTALL, 9). The
+ * install check comes last because its final step reads stock's boot record (two stock log lines per read): it is asked
+ * once per admitted request and never by the tick. */
+static unsigned admit(void){
  unsigned g=shell_io_gate();if(g!=TSH_R_OK)return g;
+ return shell_io_install_busy()?TSH_R_INSTALL:TSH_R_OK;
+}
+static unsigned open_session(TSHState **sp,TSHReply *r,uint32_t sequence){
+ unsigned g=admit();if(g!=TSH_R_OK)return g;
  TSHState *s=*sp;
  if(s&&busy(s))return TSH_R_BUSY;   /* the last session's job is still out */
  if(!s){s=shell_io_alloc(sizeof *s);if(!s)return TSH_R_IO;memset(s,0,sizeof *s);__atomic_store_n(sp,s,__ATOMIC_RELEASE);}
@@ -36,7 +43,7 @@ static unsigned open_session(TSHState **sp,TSHReply *r,uint32_t sequence){
  return TSH_R_OK;
 }
 static unsigned run_request(TSHState *s,const TSHRequest *q,uint32_t began){
- unsigned g=shell_io_gate();if(g!=TSH_R_OK)return g;
+ unsigned g=admit();if(g!=TSH_R_OK)return g;
  TSHJob j;memset(&j,0,sizeof j);j.state=s;j.session=q->session;j.sequence=q->sequence;j.arg=q->arg;j.cmd=q->cmd;
  if(tsh_takes_path(q->cmd)){
   const char *p=tsh_path_get(&s->path);if(!p)return s->path.count?TSH_R_LONG:TSH_R_PATH;   /* half a path, or none */

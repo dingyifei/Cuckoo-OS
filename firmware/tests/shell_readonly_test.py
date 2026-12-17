@@ -28,7 +28,8 @@ READS={'re_open':0x1090_f589,'re_read':0x1090_fb91,'re_seek':0x1090_f251,'re_clo
 SHARED={'nav_monitors','nav_link','fm_system','nav_connection','nav_bonded','tgr_ota_status','stream_memalign','stream_free','stream_tick',
         'tap_random','pmu_rtc_epoch','native_log','stock_ctl_post','tdp_rnlink_send','td_gettid'}
 OURS={'lock_native_open','lock_dump_any','lock_shell_slot',            # lock-v1/lock_native.c
-      'br_copy_question','br_refresh_status','br_receipt_fits',         # recovery-v1: the task-table question, the status, the receipt check
+      'br_copy_question','br_refresh_status','br_receipt_fits',         # recovery-v1: the task-table question, the status, the receipt check,
+      'br_update_busy',                                                 # and the update-busy getter (read only: refresh.h)
       'td_init','td_stock_light'}                                       # diagnostics-v1: the LVGL heap words, as the status reads them
 LIBRARY={'memcpy','memset','memcmp','strlen'}
 EXTERNAL=set(READS)|SHARED|OURS|LIBRARY

@@ -9,7 +9,7 @@
 #include "shell_core.h"
 #include "shell_native.h"
 #include "../dump-v1/dump_core.h"            /* TDDState: is a flash copy open (as recovery-v1/hooks.c copy_active reads it) */
-#include "../recovery-v1/refresh.h"          /* br_copy_question, br_refresh_status */
+#include "../recovery-v1/refresh.h"          /* br_copy_question, br_refresh_status, br_update_busy */
 #include "../recovery-v1/backup_refresh.h"   /* br_receipt_fits */
 #include "../diagnostics-v1/native_light.h"  /* td_stock_light: the LVGL heap words, the status's own reader */
 #include <string.h>
@@ -53,8 +53,6 @@ unsigned shell_io_gate(void){
  void *m=nav_monitors(),*l=m?nav_link(m):NULL,*sys=m?fm_system(m):NULL;
  if(!l||!sys||!connected(l))return TSH_R_BLOCKED;
  if(tgr_ota_status(sys)!=0)return TSH_R_UPDATE;
- /* INSTALL CHECK (SPEC-A 6, PLAN 4.3): reserved. If the manager approves the install-busy getter after the 4.3 report,
-  * its one line goes here: if(<getter>())return TSH_R_INSTALL; and nowhere else. */
  if(!lock_native_open())return TSH_R_LOCKED;
  if(stream_tick()<TSH_EARLY_MS)return TSH_R_EARLY;
  if(br_copy_question())return TSH_R_REFRESH;   /* the worker is in the task table: its files are its own */
@@ -62,6 +60,9 @@ unsigned shell_io_gate(void){
  if(d&&(d->session||__atomic_load_n(&d->open,__ATOMIC_ACQUIRE)))return TSH_R_COPY;
  return TSH_R_OK;
 }
+/* The install check (SPEC-A 6, PLAN 4.3): asked by shell_core.c admit() after this gate passed, at OPEN and RUN only, never
+ * by the tick: its last step reads stock's boot record, which writes two stock log lines per read (refresh.h). */
+bool shell_io_install_busy(void){return br_update_busy();}
 uint32_t shell_io_refresh(void){return br_refresh_status();}
 bool shell_io_lvgl(uint32_t *used,uint32_t *peak){
  TDDiagnostics *d=stream_memalign(8,sizeof *d);if(!d)return false;

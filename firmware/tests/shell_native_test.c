@@ -1,7 +1,7 @@
 /* Host test of the glasses shell (src/shell-v1: shell_native.c with shell_core.c and shell_codec.c) against a model of the
  * stock calls: a small file system (files, folders, a link, /proc with a status file per task, the log ring), the gate's
  * inputs, the job queue and the business-15 send. TSQ: frames go in through shell_native_message and the replies are read
- * back with the shared codec. Covered: the routing, the gate one condition at a time and its order, OPEN/CLOSE/PATH/RUN,
+ * back with the shared codec. Covered: the routing, the gate one condition at a time and its order (the install check last, at OPEN and RUN only), OPEN/CLOSE/PATH/RUN,
  * the session and sequence rules, busy and a lost job, the lease and the tick, every command's bytes at offset 0, paging
  * (identical bytes, seekable and not), the caps and truncation, every path refusal, re_open only ever read-only, the [TSH]
  * line. The model is what the static reading says the stock calls do; it is not device evidence. */
@@ -25,6 +25,7 @@ int nav_connection(unsigned f){CHECK(f==TIO_STOCK_LINK_CONNECTED);return Connect
 bool lock_native_open(void){return Open;}
 static TDDState Dump;void *lock_dump_any(void){Dump.session=(uint32_t)DumpSession;Dump.open=(uint32_t)DumpOpen;return &Dump;}
 static void *Slot;void **lock_shell_slot(void){return Lock?&Slot:NULL;}
+static int Install;static unsigned InstallAsks;bool br_update_busy(void){InstallAsks++;return Install;}
 static unsigned Walks;bool br_copy_question(void){Walks++;return Refresh;}unsigned br_refresh_status(void){return RefreshStatus;}
 static bool ReceiptFits=true;bool br_receipt_fits(const void *d,unsigned n,const uint8_t b[32],BRPackage *o){(void)d;(void)b;(void)o;return n==BR_RECEIPT_BYTES&&ReceiptFits;}
 static bool LvValid=true;int td_gettid(void){return 3;}void td_init(TDDiagnostics *d,uint32_t b){memset(d,0,sizeof *d);d->build=b;}
@@ -129,13 +130,14 @@ int main(void){
  shell_native_tick(NULL);CHECK(!Walks);
  /* The gate, one condition at a time, and the order: with every condition failing, each fix uncovers the next. */
  struct {int *what,bad,good;unsigned result;} g[]={{&Mon,0,1,TSH_R_BLOCKED},{&Bonded,0,1,TSH_R_BLOCKED},{&Connected,0,1,TSH_R_BLOCKED},{&Ota,1,0,TSH_R_UPDATE},
-  {&Open,0,1,TSH_R_LOCKED},{&Refresh,1,0,TSH_R_REFRESH},{&DumpSession,1,0,TSH_R_COPY},{&DumpOpen,1,0,TSH_R_COPY}};
+  {&Open,0,1,TSH_R_LOCKED},{&Refresh,1,0,TSH_R_REFRESH},{&DumpSession,1,0,TSH_R_COPY},{&DumpOpen,1,0,TSH_R_COPY},{&Install,1,0,TSH_R_INSTALL}};
  for(size_t i=0;i<sizeof g/sizeof *g;i++){*g[i].what=g[i].bad;CHECK(open_()==g[i].result&&!Slot&&!Last.session&&!Last.length);*g[i].what=g[i].good;}
  Ms=299999;CHECK(open_()==TSH_R_EARLY);Ms=300000;
- Mon=Ota=0;Open=0;Refresh=DumpSession=1;Ms=1000;
- unsigned order[]={TSH_R_BLOCKED,TSH_R_UPDATE,TSH_R_LOCKED,TSH_R_EARLY,TSH_R_REFRESH,TSH_R_COPY,TSH_R_OK};
+ Mon=Ota=0;Open=0;Refresh=DumpSession=Install=1;Ms=1000;InstallAsks=0;
+ unsigned order[]={TSH_R_BLOCKED,TSH_R_UPDATE,TSH_R_LOCKED,TSH_R_EARLY,TSH_R_REFRESH,TSH_R_COPY,TSH_R_INSTALL,TSH_R_OK};
  CHECK(open_()==order[0]);Mon=1;Ota=1;CHECK(open_()==order[1]);Ota=0;CHECK(open_()==order[2]);Open=1;CHECK(open_()==order[3]);Ms=400000;CHECK(open_()==order[4]);Refresh=0;CHECK(open_()==order[5]);DumpSession=0;
- CHECK(!Slot&&Notes==Sends&&Sends==15&&!Posts);
+ CHECK(InstallAsks==0);CHECK(open_()==order[6]&&InstallAsks==1);Install=0;   /* asked only once the rest passed, and last */
+ CHECK(!Slot&&Notes==Sends&&Sends==17&&!Posts);
  /* OPEN: a session id from tap_random, the lease and the caps; the [TSH] line. */
  CHECK(open_()==TSH_R_OK&&Slot&&Last.session==Random&&Last.length==8&&Last.flags==TSH_F_LAST&&Last.total==8);
  {uint32_t v[2];memcpy(v,Last.payload,8);CHECK(v[0]==600&&v[1]==1);}Session=Last.session;CHECK(!strcmp(Note,"[TSH] op=1 cmd=0 res=0 us=0 bytes=8"));
@@ -222,7 +224,10 @@ int main(void){
   Ms=last+TSH_LEASE_MS-1+1000;shell_native_tick(Slot);CHECK(!s->session);
   CHECK(run_(TSH_CMD_UPTIME,0)==TSH_R_SESSION);
   CHECK(open_()==TSH_R_OK);Session=Last.session;Ms+=1000;Connected=0;shell_native_tick(Slot);CHECK(!s->session);Connected=1;CHECK(run_(TSH_CMD_UPTIME,0)==TSH_R_SESSION);
-  CHECK(open_()==TSH_R_OK);Session=Last.session;Ms+=1000;DumpOpen=1;shell_native_tick(Slot);CHECK(!s->session);DumpOpen=0;}
+  CHECK(open_()==TSH_R_OK);Session=Last.session;Ms+=1000;DumpOpen=1;shell_native_tick(Slot);CHECK(!s->session);DumpOpen=0;
+  /* The install check: never asked by the tick (a busy install does not end a session there); a RUN asks it once and is refused. */
+  CHECK(open_()==TSH_R_OK);Session=Last.session;{unsigned a=InstallAsks;Install=1;Ms+=1000;shell_native_tick(Slot);CHECK(s->session&&InstallAsks==a);
+  CHECK(run_(TSH_CMD_UPTIME,0)==TSH_R_INSTALL&&InstallAsks==a+1&&s->session);Install=0;CHECK(run_(TSH_CMD_UPTIME,0)==TSH_R_OK&&InstallAsks==a+2);}}
  /* CLOSE ends it; PATH and CLOSE need no gate; CLOSE answers OK. */
  CHECK(open_()==TSH_R_OK);Session=Last.session;Open=0;path("/tmp");{TSHRequest q={.op=TSH_OP_CLOSE,.session=Session,.sequence=Seq++};CHECK(send_req(q)&&Last.result==TSH_R_OK&&Last.flags==TSH_F_LAST);}Open=1;
  CHECK(run_(TSH_CMD_UPTIME,0)==TSH_R_SESSION);
