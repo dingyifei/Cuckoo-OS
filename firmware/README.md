@@ -53,7 +53,10 @@ The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-N
 - **What "verified" means.** The files were checked by hash when they were written, and they are still there with the right sizes. It is not a fresh check of their contents. After a user-data reset, an earlier failed check is forgotten. Only COMPLETE from tools/flash-dump opens a flash step.
 - **When it runs.** After a confirmed update, and at an ordinary start if the last attempt did not finish. After three failed attempts it stops until the next confirmed update.
 - **When it gives up.** Before the old backup is touched, the run stops if the new files would not fit or if it would probably take longer than 180 s; the old backup then stays whole. Once the old file list is removed, the limit is 360 s.
-- **Known limit: restarts.** Three restarts inside that last part leave no recovery backup until the next confirmed update. If the counter is already at 3 at a confirm, that update gets one attempt only, and a single cut inside that part does the same.
+- **Known limit: restarts.** Three restarts inside that last part leave no recovery backup until the next confirmed update.
+- **Known limit: one attempt left.** If three attempts have already failed when an update is confirmed, that update gets one more attempt. Then a single restart inside that last part leaves no recovery backup until the next confirmed update.
+- **Known limit: very slow writing.** The time check before the old backup is touched sees only how fast files are read. If the glasses write slower than about 50 KB/s, even the first attempt can lose the backup in that last part.
+- **After three failed attempts**, at the next start the glasses delete the copies they kept of that update's files, to free the space. A repair sent from the phone after that must send every file.
 - **Known limit: a wrong file size.** If a backup file has the wrong size after a good refresh, the status says "not complete" and stays so until the next confirmed update. Neither an ordinary start nor a restart repairs it. The phone can't tell this from a failed refresh.
 
 ### Flash copy (TMG26)
