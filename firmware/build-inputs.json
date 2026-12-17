@@ -4,7 +4,7 @@
       "offset": "0x46719c",
       "address": "0x105f719c",
       "before": "b0b50c46",
-      "after": "7ef03cb6",
+      "after": "7ff0a3b1",
       "role": "Entry trampoline message",
       "kind": "bw",
       "target": "m8_hook_message",
@@ -24,7 +24,7 @@
       "offset": "0x57edc8",
       "address": "0x1070edc8",
       "before": "f0b585b0",
-      "after": "6cf385be",
+      "after": "6df33dbb",
       "role": "Entry trampoline vm_event",
       "kind": "bw",
       "target": "m8_hook_vm_event",
@@ -34,7 +34,7 @@
       "offset": "0x57c568",
       "address": "0x1070c568",
       "before": "4ff42f7064f06cfc",
-      "after": "8ff346fa00bf00bf",
+      "after": "93f3d2f900bf00bf",
       "role": "284-byte menu allocation",
       "kind": "bl",
       "target": "port_allocate_menu",
@@ -44,7 +44,7 @@
       "offset": "0x4504c2",
       "address": "0x105e04c2",
       "before": "00242048214b84610360",
-      "after": "bbf0f7f200bf00bf00bf",
+      "after": "bff083f200bf00bf00bf",
       "role": "File callback registration",
       "kind": "bl",
       "target": "stream_register_shim",
@@ -58,7 +58,7 @@
       "kind": "bw",
       "target": "lock_hook_can_wakeup",
       "pad": 0,
-      "after": "e7f0feb6"
+      "after": "ebf08ab6"
     },
     {
       "offset": "0x427660",
@@ -68,7 +68,7 @@
       "kind": "bw",
       "target": "lock_hook_open_remote_audio",
       "pad": 0,
-      "after": "e4f055b2"
+      "after": "e8f0e1b1"
     },
     {
       "offset": "0x4267ac",
@@ -78,7 +78,7 @@
       "kind": "bw",
       "target": "lock_hook_open_recorder",
       "pad": 0,
-      "after": "e5f0bab1"
+      "after": "e9f046b1"
     },
     {
       "offset": "0x4eef00",
@@ -88,7 +88,7 @@
       "kind": "bw",
       "target": "lock_hook_screen_state",
       "pad": 0,
-      "after": "1cf026b6"
+      "after": "20f0b5b5"
     },
     {
       "offset": "0x452950",
@@ -98,7 +98,7 @@
       "kind": "bw",
       "target": "lock_hook_factory_reset",
       "pad": 0,
-      "after": "b9f008b1"
+      "after": "bdf097b0"
     },
     {
       "offset": "0x752a88",
@@ -108,7 +108,7 @@
       "kind": "bw",
       "target": "lock_hook_key_read",
       "pad": 0,
-      "after": "9ff184b9"
+      "after": "a0f186b9"
     },
     {
       "offset": "0x5073cc",
@@ -118,7 +118,7 @@
       "kind": "bw",
       "target": "lock_hook_neck_rx",
       "pad": 0,
-      "after": "04f0d1b3"
+      "after": "08f078b3"
     },
     {
       "offset": "0x4e5bf4",
@@ -128,7 +128,7 @@
       "kind": "bw",
       "target": "hold_hook_keepalive",
       "pad": 0,
-      "after": "25f0d1b7"
+      "after": "29f078b7"
     },
     {
       "offset": "0x5868dc",
@@ -138,7 +138,7 @@
       "kind": "bw",
       "target": "m8_hook_board_event",
       "pad": 0,
-      "after": "70f3b1bc"
+      "after": "71f39dbf"
     },
     {
       "offset": "0x57df90",
@@ -148,7 +148,7 @@
       "kind": "bw",
       "target": "m8_hook_board_apply",
       "pad": 0,
-      "after": "79f30aba"
+      "after": "7af3f6bc"
     },
     {
       "offset": "0x709778",
@@ -158,7 +158,7 @@
       "kind": "bl",
       "target": "battery_report_batt",
       "pad": 0,
-      "after": "ebf152fb"
+      "after": "ecf110fc"
     },
     {
       "offset": "0x754e24",
@@ -168,7 +168,7 @@
       "kind": "bl",
       "target": "tft_preload_shim",
       "pad": 0,
-      "after": "a0f16bff"
+      "after": "a2f18bf9"
     },
     {
       "offset": "0x59afb6",
@@ -178,7 +178,7 @@
       "kind": "bl",
       "target": "tft_board_font",
       "pad": 0,
-      "after": "5af339fd"
+      "after": "5bf3f7fd"
     },
     {
       "offset": "0x57eeb0",
@@ -188,7 +188,7 @@
       "kind": "bl",
       "target": "m8_hook_vm_set_state",
       "pad": 0,
-      "after": "78f33ffc"
+      "after": "79f32bff"
     },
     {
       "offset": "0x84a0b8",
@@ -198,7 +198,7 @@
       "kind": "bl",
       "target": "notif_card_long_mode",
       "pad": 0,
-      "after": "baf08efa"
+      "after": "bbf056ff"
     },
     {
       "offset": "0x84b330",
@@ -208,7 +208,7 @@
       "kind": "bl",
       "target": "notif_card_geometry_thunk",
       "pad": 0,
-      "after": "c0f0b4fc"
+      "after": "c4f05cfc"
     },
     {
       "offset": "0x84b348",
@@ -218,7 +218,7 @@
       "kind": "bl",
       "target": "notif_card_lift_thunk",
       "pad": 0,
-      "after": "c0f0abfc"
+      "after": "c4f053fc"
     },
     {
       "offset": "0x84b3e0",
@@ -228,7 +228,7 @@
       "kind": "bl",
       "target": "notif_scroll_add_event",
       "pad": 0,
-      "after": "b9f042fe"
+      "after": "bbf00afb"
     },
     {
       "offset": "0x57e728",
@@ -238,7 +238,7 @@
       "kind": "bl",
       "target": "port_allocate_board",
       "pad": 2,
-      "after": "78f3d0f800bf00bf"
+      "after": "79f3b8fb00bf00bf"
     },
     {
       "offset": "0x84b680",
@@ -248,7 +248,7 @@
       "kind": "bl",
       "target": "notif_card_layout_thunk",
       "pad": 0,
-      "after": "c0f002fb"
+      "after": "c4f0aafa"
     },
     {
       "offset": "0x58d0e4",
@@ -258,7 +258,7 @@
       "kind": "bl",
       "target": "dnd_lottie_load",
       "pad": 0,
-      "after": "7bf324fd"
+      "after": "7df374fb"
     },
     {
       "offset": "0x58d8fe",
@@ -268,7 +268,7 @@
       "kind": "bl",
       "target": "dnd_refresh",
       "pad": 0,
-      "after": "7bf364f9"
+      "after": "7cf3b4ff"
     },
     {
       "offset": "0x5812aa",
@@ -278,7 +278,7 @@
       "kind": "bl",
       "target": "m8_records_shim",
       "pad": 0,
-      "after": "8af315fc"
+      "after": "8ef3a1fb"
     },
     {
       "offset": "0x581226",
@@ -288,7 +288,7 @@
       "kind": "bl",
       "target": "m8_rebuild_shim",
       "pad": 0,
-      "after": "8af35afc"
+      "after": "8ef3e6fb"
     },
     {
       "offset": "0x580ae0",
@@ -298,7 +298,7 @@
       "kind": "bl",
       "target": "m8_hook_tile",
       "pad": 0,
-      "after": "64f379fc"
+      "after": "64f3b3ff"
     },
     {
       "offset": "0x57f77c",
@@ -308,7 +308,7 @@
       "kind": "bw",
       "target": "m8_hook_label_key",
       "pad": 0,
-      "after": "65f3f3be"
+      "after": "66f32dba"
     },
     {
       "offset": "0x57fd52",
@@ -318,7 +318,7 @@
       "kind": "bl",
       "target": "m8_hook_launch_id",
       "pad": 0,
-      "after": "65f325fc"
+      "after": "65f35fff"
     },
     {
       "offset": "0x72d0ee",
@@ -328,7 +328,7 @@
       "kind": "bw",
       "target": "m8_hook_knob",
       "pad": 0,
-      "after": "b8f12cbc"
+      "after": "b8f16cbf"
     },
     {
       "offset": "0x580be0",
@@ -338,7 +338,7 @@
       "kind": "bw",
       "target": "m8_hook_show",
       "pad": 0,
-      "after": "64f3b8b9"
+      "after": "64f3eebc"
     },
     {
       "offset": "0x580c12",
@@ -348,7 +348,7 @@
       "kind": "bw",
       "target": "m8_hook_hide",
       "pad": 0,
-      "after": "64f365bf"
+      "after": "65f3bcba"
     },
     {
       "offset": "0x580d78",
@@ -358,7 +358,7 @@
       "kind": "bw",
       "target": "m8_hook_destroy",
       "pad": 0,
-      "after": "64f3febe"
+      "after": "65f359ba"
     },
     {
       "offset": "0x580c34",
@@ -368,7 +368,7 @@
       "kind": "bw",
       "target": "m8_hook_event",
       "pad": 0,
-      "after": "65f328b8"
+      "after": "65f38bbb"
     },
     {
       "offset": "0x6f9818",
@@ -378,7 +378,7 @@
       "kind": "bw",
       "target": "lock_hook_wheel_read",
       "pad": 0,
-      "after": "f8f1bfbd"
+      "after": "f9f104be"
     },
     {
       "offset": "0x57c594",
@@ -388,7 +388,7 @@
       "kind": "bl",
       "target": "m8_hook_ctor",
       "pad": 0,
-      "after": "68f363fc"
+      "after": "68f399ff"
     },
     {
       "offset": "0x57e8c8",
@@ -398,7 +398,7 @@
       "kind": "bl",
       "target": "m8_hook_board_show",
       "pad": 0,
-      "after": "78f36cf8"
+      "after": "79f354fb"
     },
     {
       "offset": "0x57e7a0",
@@ -408,7 +408,7 @@
       "kind": "bl",
       "target": "m8_hook_board_ctor",
       "pad": 0,
-      "after": "78f3a6f8"
+      "after": "79f38efb"
     },
     {
       "offset": "0x58d6c0",
@@ -418,7 +418,7 @@
       "kind": "bl",
       "target": "dnd_refresh",
       "pad": 0,
-      "after": "7bf383fa"
+      "after": "7df3d3f8"
     },
     {
       "offset": "0x5119a2",
@@ -428,7 +428,7 @@
       "kind": "bl",
       "target": "dump_hook_select",
       "pad": 0,
-      "after": "f9f398fd"
+      "after": "fbf3e6fb"
     },
     {
       "offset": "0x64d458",
@@ -438,7 +438,7 @@
       "kind": "bw",
       "target": "lock_hook_recall_trigger",
       "pad": 0,
-      "after": "bef26fbb"
+      "after": "c2f2fbba"
     },
     {
       "offset": "0x5b0f9e",
@@ -448,7 +448,7 @@
       "kind": "bl",
       "target": "lock_hook_muse_start",
       "pad": 0,
-      "after": "41f3b8fb"
+      "after": "42f3fefb"
     },
     {
       "offset": "0x4364de",
@@ -458,7 +458,7 @@
       "kind": "bl",
       "target": "lock_hook_normal_recorder",
       "pad": 0,
-      "after": "bcf028f1"
+      "after": "bdf06ef1"
     },
     {
       "offset": "0x490a4a",
@@ -467,7 +467,8 @@
       "role": "Call site rec_load",
       "kind": "bl",
       "target": "rec_hook_load",
-      "pad": 0
+      "pad": 0,
+      "after": "7ff00df0"
     },
     {
       "offset": "0x6bd088",
@@ -476,7 +477,8 @@
       "role": "Call site ancs_removed",
       "kind": "bl",
       "target": "notif_gone_cancel",
-      "pad": 0
+      "pad": 0,
+      "after": "49f2c8fd"
     },
     {
       "offset": "0x6b4c10",
@@ -485,7 +487,8 @@
       "role": "Call site notif_waiting",
       "kind": "bl",
       "target": "notif_gone_may_show",
-      "pad": 0
+      "pad": 0,
+      "after": "52f223f8"
     },
     {
       "offset": "0x60b072",
@@ -494,7 +497,8 @@
       "role": "Call site font_zh",
       "kind": "bl",
       "target": "tft_zh_font",
-      "pad": 0
+      "pad": 0,
+      "after": "ebf2a3fe"
     },
     {
       "offset": "0x75405c",
@@ -503,7 +507,8 @@
       "role": "Call site algo_mode",
       "kind": "bl",
       "target": "tuner_mode_shim",
-      "pad": 0
+      "pad": 0,
+      "after": "bbf118fd"
     },
     {
       "offset": "0x753cec",
@@ -512,13 +517,14 @@
       "role": "Call site algo_reader",
       "kind": "bl",
       "target": "tuner_reader_shim",
-      "pad": 0
+      "pad": 0,
+      "after": "bbf1dafe"
     }
   ],
   "editCount": 52,
-  "moduleBytes": 879436,
+  "moduleBytes": 655884,
   "moduleVA": "0x10a64774",
-  "moduleSHA256": "9d8b07fd49e4e82201d5f9d301206814aa37ab027fa08a6af08a313846d1daf0",
+  "moduleSHA256": "e4de197f7e9c931248e6c4cbc1e4191c51745ebc2aa4f94921be0a7b921315f4",
   "stockAP": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed",
   "stockBase": "1.0.7.22",
   "stockMembers": {
@@ -2073,11 +2079,11 @@
       }
     ]
   },
-  "APBytes": 10138312,
+  "APBytes": 9914760,
   "archive": {
-    "bytes": 11148075,
-    "sha256": "64d6628a51cd5a6e50bc8e59f5cf6c91132db813efbfd3d178eac155167a5d04",
-    "md5": "59d192c968f2e920d9cc13df41918493"
+    "bytes": 11089073,
+    "sha256": "701b15f6afda44d2cc5fafa1259c12d4e78f95a2a76330db32e10c7cf0563192",
+    "md5": "c0f9807d31252e87eaf42c90039c7099"
   },
   "sources": [
     {
@@ -2370,7 +2376,7 @@
     }
   ],
   "stockZIP": "2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b",
-  "APSHA256": "4adda19b4fd419889692eb323cd5eeeea1c091832867d86806ebf3a0b4b4ef62",
+  "APSHA256": "27612e9c2b010c43b6bd793555fb7efaf927e54a0eb67cfc900e4d6743a1a95e",
   "toolchain": {
     "clang": "Homebrew clang version 23.1.6",
     "lld": "Homebrew LLD 23.1.6 (compatible with GNU linkers)"
@@ -2452,7 +2458,7 @@
         "role": "Neck rx switch trampoline",
         "kind": "bw",
         "target": "bth_rx_hook",
-        "after": "86f062be"
+        "after": "8bf074be"
       },
       {
         "offset": "0xc52a8",
@@ -2461,7 +2467,7 @@
         "role": "Neck motion hook (clock_gettime call after the batch read)",
         "kind": "bl",
         "target": "bth_motion_hook",
-        "after": "71f022fc"
+        "after": "73f058f9"
       },
       {
         "offset": "0x2a1fc",
@@ -2480,9 +2486,9 @@
         "after": "50ea0423"
       }
     ],
-    "moduleBytes": 452,
-    "moduleSHA256": "127d0fbcaeeaf21234b4067941fd0237ff3f5ac512a6bbc4a5cd0aa1328a7845",
-    "BTHBytes": 1251308,
-    "BTHSHA256": "8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd"
+    "moduleBytes": 464,
+    "moduleSHA256": "7d246763c6cc7af56d8185def46b8228c3d62c4e52b1a4fc7b5337f9e095de98",
+    "BTHBytes": 1279696,
+    "BTHSHA256": "48760c0ade1abda162d5461622eb1f603a9f0dd8687e996eab21064ea7624df1"
   }
 }
