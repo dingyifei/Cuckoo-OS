@@ -1334,6 +1334,54 @@ static void TestLauncherFrames(void) {
         if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
     if (failures) { fprintf(stderr, "launcher frames: %d faults\n", failures); abort(); }
 }
+// The glasses shell (GlassesShell.h, Tier A): its requests (74-byte "TSQ:" records) and its replies (turbo_shell_v1) are on no list
+// here, so neither is kept in full. A made-up word stands in a path piece of a request and in the output of a reply; it must not be in
+// the file in any spelling: as text, hex, hex of hex, a list of numbers or Base64 at any of its three alignments. The same word under a
+// listed tag and under a listed command is found, so the search itself works. The requests and replies are hand-made: their checksums
+// don't matter to the recorder.
+static NSArray<NSString *> *Spellings(NSData *word) {
+    NSMutableArray *all = [NSMutableArray arrayWithObjects:[[NSString alloc] initWithData:word encoding:NSUTF8StringEncoding], HexOf(word), HexOf([HexOf(word) dataUsingEncoding:NSUTF8StringEncoding]),
+                           [[Numbers(word) valueForKey:@"stringValue"] componentsJoinedByString:@","], nil];
+    for (NSUInteger k = 0; k < 3; k++) {   // only the characters that the word alone decides
+        NSMutableData *d = [NSMutableData dataWithLength:k]; [d appendData:word];
+        NSString *b = [d base64EncodedStringWithOptions:0]; NSUInteger from = (k + 2) / 3 * 4, to = (k + word.length) / 3 * 4;
+        [all addObject:[b substringWithRange:NSMakeRange(from, to - from)]];
+    }
+    return all;
+}
+static void TestShellCanary(void) {
+    NSData *word = [@"quincexy" dataUsingEncoding:NSUTF8StringEncoding];
+    // TSQ1, version 1, PATH (3), cat (7), part 0x01 (piece 0 of 1), session, sequence, arg 0, the 8 path bytes, CRC.
+    uint8_t q[32] = {'T', 'S', 'Q', '1', 1, 3, 7, 0x01, 0x11, 0x22, 0x33, 0x44, 5, 0, 0, 0}; memcpy(q + 20, word.bytes, 8);
+    // TSR1, version 1, OK, RUN (4), cat (7), session, sequence, offset 0, total 24, last page, 24 payload bytes, CRC; the word inside the payload.
+    NSMutableData *reply = [NSMutableData dataWithBytes:(uint8_t[32]){'T', 'S', 'R', '1', 1, 0, 4, 7, 0x11, 0x22, 0x33, 0x44, 6, 0, 0, 0, 0, 0, 0, 0, 24, 0, 0, 0, 1, 0, 24, 0} length:32];
+    [reply appendData:[@"file:" dataUsingEncoding:NSUTF8StringEncoding]]; [reply appendData:word]; [reply appendData:[@" read only\n" dataUsingEncoding:NSUTF8StringEncoding]];
+    assert(reply.length == 32 + 24);
+    NSData *record = [NSData dataWithBytes:q length:32];
+    NSString *(^carrier)(NSString *) = ^(NSString *tag) { return [tag stringByAppendingString:HexOf(record)]; };
+    NSString *(^answer)(NSString *) = ^(NSString *command) { return Command(command, [NSString stringWithFormat:@"{\"data\":\"%@\"}", HexOf(reply)]); };
+    NSData *request = Frame(127, carrier(@"TSQ:"), nil), *shell = Frame(6, answer(@"turbo_shell_v1"), nil);
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(request), ^(__unused id v) {});
+    (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(Numbers(request)), ^(__unused id v) {});
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @15, @"payload": request}}));
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @15, @"payload": shell}}));
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir); NSString *file = FileText();
+    int failures = 0;
+    if (r.count != 4) { fprintf(stderr, "shell: %lu records, not 4\n", (unsigned long)r.count); failures++; }
+    for (NSString *t in Spellings(word)) if ([file containsString:t]) { fprintf(stderr, "shell: in the file: %s\n", t.UTF8String); failures++; }
+    for (NSString *t in @[HexOf(request), HexOf(shell), SHA(request), SHA(shell)]) if ([file containsString:t]) { fprintf(stderr, "shell: a frame in full or its digest\n"); failures++; }
+    // The control: the same word under a listed tag and a listed command is kept, so the search above would have found it.
+    NSURL *control = TempDir(); Fresh(control, 0, 0); TIOWireLogStart();
+    NSData *listedRequest = Frame(127, carrier(@"TDQ:"), nil), *listedReply = Frame(6, answer(@"turbo_diagnostics_v1"), nil);
+    (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(listedRequest), ^(__unused id v) {});
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @15, @"payload": listedReply}}));
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSString *kept = FileText(), *hexOfHex = Spellings(word)[2];
+    if (![kept containsString:HexOf(listedRequest)] || ![kept containsString:HexOf(listedReply)] || [kept componentsSeparatedByString:hexOfHex].count != 3) { fprintf(stderr, "shell: the control is not in the file\n"); failures++; }
+    if (failures) { fprintf(stderr, "shell canary: %d faults\n", failures); abort(); }
+}
 // A frame that cannot be read, or that comes in a form the link isn't known to use: its length, never its first bytes or a digest.
 static void TestUnreadableFrames(void) {
     NSData *card = Frame(18, Command(@"mail_update", @"{\"data\":\"quince\"}"), nil), *caption = Frame(5, @"{\"text\":\"quince\"}", nil), *bare = [Command(@"mail_update", @"{\"data\":\"quince\"}") dataUsingEncoding:NSUTF8StringEncoding];
@@ -2662,7 +2710,7 @@ int main(void) {
         TestPassivity();
         TestOrigin(); TestFlashCopySkipped();
         TestSizeOnly();
-        TestTextNames(); TestTextTraffic(); TestUpdateStopWords(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestUnreadableFrames(); TestLinkMessages(); TestOtherBusinesses(); TestPlaces(); TestPrivateNames(); TestOtherTrafficUnchanged();
+        TestTextNames(); TestTextTraffic(); TestUpdateStopWords(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestShellCanary(); TestUnreadableFrames(); TestLinkMessages(); TestOtherBusinesses(); TestPlaces(); TestPrivateNames(); TestOtherTrafficUnchanged();
         TestNaming();
         TestBacklogBound();
         TestUnreadObjects();
