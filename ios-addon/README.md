@@ -14,7 +14,7 @@ You build, sign and install the app yourself. No signed IPA is published. Agents
 | Release entry | `c39` in `releases.json` and pins in [firmware-pins-c39.json](firmware-pins-c39.json) |
 | TMG26 ZIP SHA-256 | `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` |
 
-**C39 + TMG26 is a candidate and not released yet.** Until the owner releases it, C38 + TMG25 is the current release. Install C39 before you flash TMG26: C38 and older refuse its status, because it carries bits they do not know (16 and 17, and 18 while the spare Bluetooth file is in use; `diagnostics.h`). C38 + TMG25 (released on 2026-12-15, tags `app/c38` and `fw/tmg25`) is the way back: C39 cannot flash TMG25, so install C38 and flash TMG25 from it.
+C39 + TMG26 is the current release (released on 2026-12-16, tags `app/c39` and `fw/tmg26`). Install C39 before you flash TMG26: C38 and older refuse its status, because it carries bits they do not know (16 and 17, and 18 while the spare Bluetooth file is in use; `diagnostics.h`). C38 + TMG25 (released on 2026-12-15, tags `app/c38` and `fw/tmg25`) is the way back: C39 cannot flash TMG25, so install C38 and flash TMG25 from it.
 
 C39 is C38 with:
 - **Flash copy** (`FlashDump.m`, `FlashDumpUI.m`, `dump_codec.*`; Cuckoo › Settings › Developer › Flash copy). It asks the glasses for their flash region by region and keeps the files in the app's private folder. Nothing is sent without a tap, and nothing goes on by itself. It refuses while the wire log records, and goes on with an unfinished copy only when the firmware build and the first part of the backup are unchanged. Design and guard rails: [docs/flash-dump-design.md](../docs/flash-dump-design.md) (group `flash-dump`; the computer tool's group is `flash-dump-tool`).

@@ -13,13 +13,13 @@ C39 carries two firmware packages. You pick one in the wizard: TMG26, or stock S
 | TMG26 (selected at every launch) | `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip` | `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` |
 | Stock 1.0.6.11 | `Strix-OS-1.0.6.11-members-canonical.zip` | in [RELEASE.md](RELEASE.md#earlier-release-c37--tmg24) |
 
-The name of TMG26's ZIP keeps `CANDIDATE-NOT-APPROVED` even once the release is approved. The SHA-256 and the release line below decide, not the name.
+The name of TMG26's ZIP keeps `CANDIDATE-NOT-APPROVED` although the release is approved. The SHA-256 and the release line below decide, not the name.
 
-**C39 + TMG26 is a candidate and not released yet.** Until the owner releases it, C38 + TMG25 is the current release. Do not flash the candidate unless the owner has approved that flash.
+C39 + TMG26 was released on 2026-12-16, with the tags `app/c39` and `fw/tmg26`.
 
 **Install C39 first, then flash TMG26.** C38 and older refuse TMG26's status.
 
-The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#c39--tmg26) and the `c39` entry in `releases.json` at the tag `app/c39` (the tag comes with the release; until then, the [releases.json](releases.json) next to this file). C39 carries both, so there is nothing to fetch from anywhere else. C39 cannot flash TMG25 or older ([Going back](#going-back)).
+The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#c39--tmg26) and the `c39` entry in `releases.json` at the tag `app/c39`. C39 carries both, so there is nothing to fetch from anywhere else. C39 cannot flash TMG25 or older ([Going back](#going-back)).
 
 The hashes, the known limits and the device status are in [RELEASE.md](RELEASE.md). Locked glasses can be flashed; the update runs while they are locked. At a release's `app/cN` tag, this file still describes the release before it. The steps for C38 + TMG25 are in this file's git history, in the commits just before C39's guide. Those for C37 + TMG24 are in this file at the tag `app/c38`.
 
@@ -231,15 +231,13 @@ The lock record stays on the glasses through a flash, stock included. If you wan
 
 ## Confirmed on a device
 
-- TMG26 has not been flashed from C39 yet.
+- **2026-12-16, C39 + TMG26** (TMG26 `ba125d71…`). On 2026-12-16 the owner reported: TMG26 flashed from C39, with installer copy A in use; the status read from the glasses shows TMG26, build identity `c6f61124…`, and no Bluetooth line; the next song by the knob works, and the Lyrics lead works. The owner's first full flash copy was checked on the computer: COMPLETE (`check_backup.py`) and RIGHT (`check_resource.py`, area A in use). The owner skipped the wire-log check. Known issues: once, at the install restart (12:38:59 PST), the phone app crashed inside RayNeo's own networking code (RayneoNet, `RNTransferSender.disconnect`), with no addon frame on any thread. The flash completed and the install succeeded. The phone's Recovery backup line reads "Cannot tell", because the backup probe stops after 500 ms on real flash. The backup itself is complete; the fix goes into TMG27. "Stay unlocked while worn" still locked while the owner wore the glasses. The TMG27 worn lock (folded + head motion) replaces it.
 - The flash steps worked for every firmware release from TMG15 to TMG25. The owner flashed TMG25 from C38 on 2026-12-15. The dated list of the older ones, up to TMG24, is in this file at the tag `app/c38`.
 - The update also completes with the glasses locked (2026-11-23).
 
 ## Not yet confirmed on a device
 
-- A flash of TMG26, a rollback from it, and a start on the spare Bluetooth file.
-- A flash copy, the installer reading and the recovery backup status.
-- The next song by the knob, and the Lyrics lead.
+- A rollback from TMG26, and a start on the spare Bluetooth file.
 - Flashing TMG25 from C38 while the glasses run TMG26.
 - A flash of the stock package.
 - That RayNeo 1.0.21 downloads again when the folder holds another package than the one you picked.
