@@ -317,14 +317,26 @@ static BOOL LookGone(NSDictionary *look, id device) {
     return device && [LookGoneList(look) containsObject:device];
 }
 
+// C41: a row that went stale after "running" or "stalled". After the restart the worker is gone, but the backup may still be
+// incomplete, and with the attempt counter at 3 no worker starts, so the glasses would take an update with an incomplete backup.
+// Such a row offers no "Go on" and no way out, only "Check again". Stock glasses answer "unknown", not "stale", and keep theirs.
+static NSArray *LookHeldList(NSDictionary *look) {
+    return [look[@"staleHeld"] isKindOfClass:NSArray.class] ? look[@"staleHeld"] : @[];
+}
+
+static BOOL LookHeld(NSDictionary *look) {
+    id device = look[@"device"];
+    return [look[@"row"] isEqual:@"stale"] && device && [LookHeldList(look) containsObject:device];
+}
+
 static NSString *LookGoOn(NSDictionary *look) {
-    return LookGone(look, look[@"device"]) ? nil : LookRow(look)[@"goOn"];
+    return LookGone(look, look[@"device"]) || LookHeld(look) ? nil : LookRow(look)[@"goOn"];
 }
 
 // The look as it stands for these glasses. Other glasses start over, but a "Go on" they lost in this run stays lost.
 static NSDictionary *LookFor(NSDictionary *look, id device) {
     if ([look[@"device"] isEqual:device]) return look;
-    return LookGone(look, device) ? @{@"device":device, @"row":@"stale", @"goOnGone":look[@"goOnGone"]} : @{};
+    return LookGone(look, device) ? @{@"device":device, @"row":@"stale", @"goOnGone":look[@"goOnGone"], @"staleHeld":LookHeldList(look)} : @{};
 }
 
 // Which answers take "Go on" away. "Running" and "stalled" always (C41): the glasses keep admission closed while the refresh
@@ -344,7 +356,7 @@ NSDictionary *TIOOTAWizardLookNext(NSDictionary *look, NSDictionary *event) {
     BOOL same = [look[@"device"] isEqual:device];
     NSDictionary *theirs = LookFor(look, device);
     NSString *row = theirs[@"row"] ?: @"none", *before = row;
-    BOOL choice = [theirs[@"choice"] boolValue], gone = LookGone(theirs, device);
+    BOOL choice = [theirs[@"choice"] boolValue], gone = LookGone(theirs, device), held = LookHeld(theirs);
     if ([kind isEqual:@"goOn"]) {
         // A choice is about the row the owner saw, so never about other glasses. Before the first event the row names none.
         if ((same || !look[@"device"]) && LookGoOn(look)) choice = YES;
@@ -371,7 +383,12 @@ NSDictionary *TIOOTAWizardLookNext(NSDictionary *look, NSDictionary *event) {
     NSMutableArray *goneList = [LookGoneList(look) mutableCopy];
     [goneList removeObject:device];
     if (gone) [goneList addObject:device];
-    return @{@"device":device, @"row":row, @"choice":@(choice), @"goOnGone":goneList};
+    // Stale after running or stalled, or still the same such stale row.
+    held = [row isEqual:@"stale"] && ([before isEqual:@"running"] || [before isEqual:@"stalled"] || ([before isEqual:@"stale"] && held));
+    NSMutableArray *heldList = [LookHeldList(look) mutableCopy];
+    [heldList removeObject:device];
+    if (held) [heldList addObject:device];
+    return @{@"device":device, @"row":row, @"choice":@(choice), @"goOnGone":goneList, @"staleHeld":heldList};
 }
 
 BOOL TIOOTAWizardLookSettled(NSDictionary *look, NSString *device) {
@@ -397,7 +414,7 @@ NSDictionary *TIOOTAWizardLookView(NSDictionary *look, BOOL known) {
     NSDictionary *row = LookRow(look); NSString *goOn = LookGoOn(look), *name = look[@"row"];
     NSMutableArray<NSString *> *text = [row[@"text"] mutableCopy] ?: [NSMutableArray array];
     if (known && [name isEqual:@"silent"]) [text setArray:@[@"ota.look.silentKnown"]];
-    if (!goOn && row[@"goOn"]) [text addObject:@"ota.look.wayOut"];
+    if (!goOn && row[@"goOn"] && !LookHeld(look)) [text addObject:@"ota.look.wayOut"];
     NSMutableDictionary *view = [@{@"text":text, @"check":name && ![name isEqual:@"none"] ? @"ota.look.again" : @"ota.look.check",
         @"settled":@(TIOOTAWizardLookSettled(look, look[@"device"]))} mutableCopy];
     if (goOn) view[@"goOn"] = [goOn isEqual:@"anyway"] ? @"ota.look.goOnAnyway" : @"ota.look.goOn";

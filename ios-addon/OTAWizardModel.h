@@ -73,10 +73,11 @@ FOUNDATION_EXPORT NSDictionary *TIOOTAWizardFixture(NSString *name);
 // The look at the recovery backup before an install. Plain dictionaries and no side effect: the wizard passes events in and shows
 // the view. Nothing here asks the glasses or remembers anything after the app closes.
 //
-// A look belongs to one pair of glasses: {device, row, choice, goOnGone}. Rows: none, silent, notDelivered, stale (checked, but the answer no
+// A look belongs to one pair of glasses: {device, row, choice, goOnGone, staleHeld}. Rows: none, silent, notDelivered, stale (checked, but the answer no
 // longer counts), blocked, verified, previous, incomplete, unknown, running, stalled. choice: the owner chose to go on although
 // the backup isn't known to be good. goOnGone: all glasses, not only this pair, that lost "Go on" to an answer; only a better
-// answer gives it back. A row this file doesn't know offers no "Go on" and settles nothing, so a new one needs its own line in
+// answer gives it back. staleHeld: the glasses whose "stale" row came after "running" or "stalled" (C41): no "Go on" and no way-out
+// line there, only "Check again"; kept per pair like goOnGone. A row this file doesn't know offers no "Go on" and settles nothing, so a new one needs its own line in
 // the table.
 //
 // event: device (required) and kind:
@@ -86,7 +87,7 @@ FOUNDATION_EXPORT NSDictionary *TIOOTAWizardFixture(NSString *name);
 //   notDelivered   the question didn't reach the glasses
 //   stale    the last answer no longer counts (app left, link changed)
 //   goOn     the owner chose to go on
-// Any other kind changes nothing. An event of other glasses starts a new look, which keeps goOnGone.
+// Any other kind changes nothing. An event of other glasses starts a new look, which keeps goOnGone and staleHeld.
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardLookNext(NSDictionary *look, NSDictionary *event);
 // What the row shows, as string keys: text (shown one after the other), check, goOn and confirm (both absent when not offered;
 // confirm is what to ask before going on, title first), and settled. known: these glasses have answered a status question before.

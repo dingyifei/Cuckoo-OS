@@ -422,11 +422,12 @@ static void CheckLook(void) {
     // "Not checked" is about no glasses yet, so the choice names them.
     NSDictionary *none = Do(nil, @"stale");
     assert([none[@"row"] isEqual:@"none"] && TIOOTAWizardLookSettled(Do(nil, @"goOn"), @"A") && !TIOOTAWizardLookSettled(Do(nil, @"goOn"), @"B") && TIOOTAWizardLookSettled(Do(none, @"goOn"), @"A") && TIOOTAWizardLookSettled(Do(Do(none, @"goOn"), @"silent"), @"A"));
-    // An answer that no longer counts: not "not checked", and the same choice as there. Only running and stalled have taken "Go on" away here.
+    // An answer that no longer counts: not "not checked", and the same choice as there. Only running and stalled have taken "Go on" away
+    // here, and after them the row has no way out either (C41), only "Check again".
     for (NSString *word in @[@"verified", @"previous", @"incomplete", @"unknown", @"running", @"stalled", @"blocked", @"perfect"]) {
         NSDictionary *look = Do(Answer(nil, word, NO), @"stale"), *view = TIOOTAWizardLookView(look, NO);
         BOOL running = [word isEqual:@"running"] || [word isEqual:@"stalled"];
-        assert([view[@"text"] isEqual:running ? (@[@"ota.look.stale", wayOut]) : @[@"ota.look.stale"]] && [view[@"check"] isEqual:@"ota.look.again"]);
+        assert([view[@"text"] isEqual:@[@"ota.look.stale"]] && [view[@"check"] isEqual:@"ota.look.again"]);
         assert([(view[@"goOn"] ?: @"") isEqual:running ? @"" : check] && !TIOOTAWizardLookSettled(look, @"A") && [Do(look, @"stale") isEqual:look]);
         assert(TIOOTAWizardLookSettled(Do(Do(look, @"goOn"), @"silent"), @"A") == !running);
     }
@@ -444,7 +445,8 @@ static void CheckLook(void) {
         for (NSString *kind in @[@"silent", @"stale"]) {
             NSDictionary *look = Do(gone, kind);
             assert(!Offered(look) && !TIOOTAWizardLookSettled(Do(look, @"goOn"), @"A"));
-            assert([TIOOTAWizardLookView(look, NO)[@"text"] isEqual:(@[[@"ota.look." stringByAppendingString:kind], wayOut])]);
+            BOOL held = [kind isEqual:@"stale"] && ![word isEqual:@"blocked"];   // C41: stale after running or stalled has no way out
+            assert([TIOOTAWizardLookView(look, NO)[@"text"] isEqual:held ? @[@"ota.look.stale"] : (@[[@"ota.look." stringByAppendingString:kind], wayOut])]);
         }
         // Nor do other glasses in between, which have a button of their own.
         for (NSString *between in @[@"silent", @"stale", @"goOn", @"blocked"]) {
@@ -480,6 +482,34 @@ static void CheckLook(void) {
     assert([TIOTextForLanguage(@"ota.look.running", TIOLangChinese) isEqual:@"请等待恢复备份完成，最多可能需要 8 分钟。"]);
     assert([TIOTextForLanguage(@"backup.reason.notComplete", TIOLangEnglish) isEqual:@"Don't start a firmware update. Restart the glasses once and wait 8 minutes. If it still doesn't say \"Backup complete\", don't restart again; tell us."]);
     assert([TIOTextForLanguage(@"backup.reason.notComplete", TIOLangChinese) isEqual:@"请不要开始固件更新。请重启眼镜一次，等待 8 分钟。如果仍未显示“备份完整”，请不要再次重启，并告诉我们。"]);
+    // C41: a row that went stale after "running" or "stalled", from an automatic or a tapped question, with or without a choice made
+    // before: no "Go on", no confirm, no way out, only "Check again"; nothing settles and a "Go on" tap makes no choice. It stays so
+    // while it stays stale, also with other glasses in between, and the next answer decides as before.
+    for (NSString *word in @[@"running", @"stalled"]) for (NSNumber *tapped in @[@NO, @YES]) for (NSNumber *chose in @[@NO, @YES]) {
+        NSDictionary *start = chose.boolValue ? Do(Answer(nil, @"previous", YES), @"goOn") : nil;
+        NSDictionary *stale = Do(Answer(start, word, tapped.boolValue), @"stale");
+        assert([stale[@"row"] isEqual:@"stale"] && [stale[@"staleHeld"] isEqual:@[@"A"]]);
+        for (NSDictionary *look in @[stale, Do(stale, @"stale"), Do(TIOOTAWizardLookNext(stale, Event(@"B", @"silent", nil, NO)), @"stale")])
+            for (NSNumber *known in @[@NO, @YES]) {
+                NSDictionary *view = TIOOTAWizardLookView(look, known.boolValue);
+                assert(!view[@"goOn"] && !view[@"confirm"] && [view[@"text"] isEqual:@[@"ota.look.stale"]] && ![view[@"text"] containsObject:wayOut]);
+                assert([view[@"check"] isEqual:@"ota.look.again"] && [view[@"settled"] isEqual:@NO] && !TIOOTAWizardLookSettled(look, @"A"));
+                NSDictionary *tappedOn = Do(look, @"goOn");
+                assert(![tappedOn[@"choice"] boolValue] && !TIOOTAWizardLookSettled(tappedOn, @"A"));
+            }
+        assert(TIOOTAWizardLookSettled(Answer(stale, @"verified", NO), @"A") && [Offered(Answer(stale, @"previous", NO)) isEqual:anyway]);
+        assert(![Do(stale, @"silent")[@"staleHeld"] containsObject:@"A"]);   // not stale any more
+    }
+    // Stale after any other state keeps today's rule: "Go on without checking" with its confirm, and no way out.
+    for (NSString *word in @[@"verified", @"previous", @"incomplete", @"unknown"]) for (NSNumber *tapped in @[@NO, @YES]) {
+        NSDictionary *look = Do(Answer(nil, word, tapped.boolValue), @"stale"), *view = TIOOTAWizardLookView(look, NO);
+        assert([look[@"staleHeld"] isEqual:@[]] && [view[@"goOn"] isEqual:check] && view[@"confirm"] && [view[@"text"] isEqual:@[@"ota.look.stale"]]);
+        assert(TIOOTAWizardLookSettled(Do(look, @"goOn"), @"A"));
+    }
+    for (NSDictionary *first in @[@{}, Do(nil, @"silent")]) {   // none and silent stay as they are, "Go on" with its confirm
+        NSDictionary *look = Do(first, @"stale"), *view = TIOOTAWizardLookView(look, NO);
+        assert(![look[@"row"] isEqual:@"stale"] && [view[@"goOn"] isEqual:check] && view[@"confirm"] && TIOOTAWizardLookSettled(Do(look, @"goOn"), @"A"));
+    }
     // "Running" as before, from either question.
     for (NSNumber *tapped in @[@NO, @YES]) { NSDictionary *running = Answer(nil, @"running", tapped.boolValue); assert(!Offered(running) && !TIOOTAWizardLookSettled(Do(running, @"goOn"), @"A")); }
     // A choice ends with the row it was made on; the same answer again keeps it.
