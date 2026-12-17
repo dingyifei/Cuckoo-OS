@@ -246,7 +246,7 @@ NSDictionary *TDPPhoneNavigationStatus(void){return TNVStatus();}
  }
  BOOL action=!(ip.section==0&&ip.row==0)&&!(ip.section==1&&ip.row==0)&&!(ip.section==3&&ip.row==3);if(action){c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;}return c;
 }
-- (void)result:(BOOL)ok {if(!ok){self.note=Session.state?:TIOText(@"未发送：请先连接并进入眼镜 咕咕 显示 页面，再查询 SID。");[self.tableView reloadData];} [self saveStatus];}
+- (void)result:(BOOL)ok {if(!ok){self.note=Session.state?:TIOText(@"未发送：请先连接并进入眼镜 咕咕显示 页面，再查询 SID。");[self.tableView reloadData];} [self saveStatus];}
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{
  [t deselectRowAtIndexPath:p animated:YES];if(self.loading)return;
  if(p.section==0&&p.row==1){if(!Setup()){self.note=TIOText(@"没有当前官方连接，或旧任务结果未知。请在官方设备页确认连接，不会创建第二个蓝牙连接。");[t reloadData];return;}[self bind];[self resume];[self result:[Session query]];}

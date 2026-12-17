@@ -7,7 +7,7 @@
  NSTimeInterval _lastOffer,_started,_nextBatch;
 }
 - (instancetype)initWithSession:(TDPPhoneSession *)s clock:(NSTimeInterval(^)(void))clock renderer:(NSData *(^)(NSDictionary *))render{
- if(!s||!clock||!render)return nil;if((self=[super init])){_session=s;_clock=[clock copy];_render=[render copy];_note=TIOText(@"先在眼镜打开咕咕 显示，再启动高德模拟");}return self;
+ if(!s||!clock||!render)return nil;if((self=[super init])){_session=s;_clock=[clock copy];_render=[render copy];_note=TIOText(@"先在眼镜打开咕咕显示，再启动高德模拟");}return self;
 }
 - (BOOL)active{return _active;}
 - (NSDictionary *)status{return @{@"active":@(_active),@"note":_note?:@"",@"offers":@(_offers),@"batches":@(_batches),@"rectangles":@(_packets),@"ready":@(_session.ready),@"busy":@(_session.busy),@"baseline":@(_session.hasPixelBaseline),@"initial":@(_session.frameActive),@"chunks":@(_session.completedChunks),@"lastBatchSeconds":@(_session.deltaElapsed),@"lastBatchRects":@(_session.deltaTotal),@"revision":@(_session.revision)};}

@@ -1311,7 +1311,7 @@
 {"key":"先刷新眼镜状态","en":"Refresh glasses status first"}
 {"key":"先刷新眼镜计时状态，再操作以免覆盖已有专注","en":"Refresh the glasses timer status before acting to avoid replacing an existing focus session"}
 {"key":"先在手机选图，再在眼镜打开 Turbo Image RX；这样不会浪费眼镜 120 秒的窗口。","en":"Choose an image on the phone first, then open Turbo Image RX on the glasses; this avoids wasting the glasses’ 120-second window."}
-{"key":"先在眼镜打开咕咕 显示，再启动高德模拟","en":"Open Cuckoo Display on the glasses first, then start AMap simulation"}
+{"key":"先在眼镜打开咕咕显示，再启动高德模拟","en":"Open Cuckoo Display on the glasses first, then start AMap simulation"}
 {"key":"先在眼镜进入 Cuckoo Display SID 页面。只查询一次，5秒无匹配回执停止；不根据旧提示猜测固件版本。","en":"First open the Cuckoo Display SID page on the glasses. Sends only one query and stops if no matching acknowledgement arrives within 5 seconds. Does not guess the firmware version from an old notice."}
 {"key":"先完成文字卡安装和镜片确认","en":"Finish installing the text card and confirm it on the glasses display first."}
 {"key":"先导入或粘贴完整转写，最多 30 万字符。不自动读取剪贴板或把屏幕几段当作全文。","en":"Import or paste the complete transcript first (up to 300,000 characters). Clipboard is not read automatically, and a few visible lines are not treated as the full transcript."}
@@ -1856,7 +1856,7 @@
 {"key":"未发送：请保持眼镜连接、App 前台，结束升级会话后重开 App。","en":"Not sent: keep the glasses connected, keep the app in the foreground, finish the update session, then reopen the app."}
 {"key":"未发送：请保持连接、App 前台，并先结束升级会话（刷完后重开 App）。","en":"Not sent: keep connected, keep the app in the foreground, and end the update session first (reopen the app after flashing)."}
 {"key":"未发送：请保持连接并停留前台，等待上一条回执","en":"Not sent: keep the connection active and the app in the foreground; wait for the previous acknowledgement."}
-{"key":"未发送：请先连接并进入眼镜 咕咕 显示 页面，再查询 SID。","en":"Not sent: connect, open Cuckoo Display on the glasses, then query the SID."}
+{"key":"未发送：请先连接并进入眼镜 咕咕显示 页面，再查询 SID。","en":"Not sent: connect, open Cuckoo Display on the glasses, then query the SID."}
 {"key":"未启用：版本或回调不匹配","en":"Not enabled: version or callback mismatch"}
 {"key":"未安装","en":"Not installed"}
 {"key":"未完成","en":"Incomplete"}
@@ -2693,8 +2693,8 @@
 {"key":"menu.tile.todos","en":"To-Dos","zh":"待办"}
 {"key":"menu.tile.lifeLog","en":"Life Log","zh":"全天智记"}
 {"key":"menu.tile.focus","en":"Focus","zh":"勿扰模式"}
-{"key":"menu.tile.cuckooDisplay","en":"Cuckoo Display","zh":"咕咕 显示"}
-{"key":"menu.tile.cuckooNav","en":"Cuckoo Nav","zh":"咕咕 导航"}
+{"key":"menu.tile.cuckooDisplay","en":"Cuckoo Display","zh":"咕咕显示"}
+{"key":"menu.tile.cuckooNav","en":"Cuckoo Nav","zh":"咕咕导航"}
 {"key":"menu.tile.pomodoro","en":"Pomodoro","zh":"番茄时钟"}
 {"key":"menu.tile.camera","en":"Camera","zh":"遥控拍照"}
 {"key":"menu.picture.unknown.a11y","en":"Glasses menu preview, %@, apps not read yet","zh":"眼镜菜单预览，%@，应用尚未读取"}

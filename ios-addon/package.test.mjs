@@ -888,6 +888,14 @@ test('battery: the Home card reads its levels without a lineTaken switch',()=>{
  assert.match(addon,/TIOBatteryCachedState\(&left,&right,&line\);/);
  for(const f of ['BatteryInfo.h','BatteryInfo.m','BatteryInfoUI.h','BatteryInfoUI.m','Addon.m'])assert.doesNotMatch(fs.readFileSync(new URL('./'+f,import.meta.url),'utf8'),/lineTaken|CardLevelsForLine/,f);
 });
+// C41: the glasses write 咕咕显示 and 咕咕导航 without a space since TMG27 (zhlabel(1)); the phone's own texts match. The release
+// history (RELEASE.md, README-zh.md) keeps what those releases showed.
+test('the Chinese tile names have no space after 咕咕',()=>{
+ const strings=fs.readFileSync(new URL('./i18n/strings.jsonl',import.meta.url),'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l));
+ const zh=k=>strings.find(e=>e.key===k).zh;assert.equal(zh('menu.tile.cuckooDisplay'),'咕咕显示');assert.equal(zh('menu.tile.cuckooNav'),'咕咕导航');
+ const root=new URL('.',import.meta.url);
+ for(const f of fs.readdirSync(root,{recursive:true}))if(/\.(m|h|c|py|jsonl)$/.test(f)&&!/^build\//.test(f))assert.doesNotMatch(fs.readFileSync(new URL(f,root),'utf8'),/咕咕 (显示|导航)/,f);
+});
 // G1: on the download-only host TIOOTAFlashBlockCall delegates before any flag-dependent code.
 test('download-only refusal comes first in TIOOTAFlashBlockCall and depends on no flag',()=>{
  const flash=fs.readFileSync(new URL('./ExperimentalOTAFlash.m',import.meta.url),'utf8');

@@ -231,7 +231,7 @@ def check_table(screen,report,lang,stem,size):
         switches=[r['switchOn'] for r in custom if r['switchOn'] is not None];assert len(switches)==5 and switches.count(False)==2 and switches.count(True)==3
         assert custom[0]['switchOn'] is None and custom[0]['accessory']==3,'Camera must stay visible in reversed fixture'
         # Glasses that answer in version 3: our six, reversed, under the names the 1.0.7.22 menu shows.
-        names={'en':['Camera','My Apps','Pomodoro','Music','Cuckoo Nav','Cuckoo Display'],'zh-Hans':['遥控拍照','我的应用','番茄时钟','音乐','咕咕 导航','咕咕 显示']}[lang]
+        names={'en':['Camera','My Apps','Pomodoro','Music','Cuckoo Nav','Cuckoo Display'],'zh-Hans':['遥控拍照','我的应用','番茄时钟','音乐','咕咕导航','咕咕显示']}[lang]
         assert screen!='tiles-v3' or [r['title'] for r in custom]==names,'tile names of 1.0.7.22 in '+str(stem)+': '+str([r['title'] for r in custom])
         assert {r['id'] for r in sections[2]['rows']}=={'tiles-read','tiles-save','tiles-reset'}
         # The order was read, so Save is offered with Read and Restore (tiles-unread pins the other side).
