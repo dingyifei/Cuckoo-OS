@@ -177,8 +177,9 @@ int main(int argc,char **argv){@autoreleasepool{
   CHECK(Headers().count==6&&Page.navigationItem.rightBarButtonItem!=nil&&[Intro() isEqual:TIOText(@"tmg4.runtime.intro")]);
   CHECK([[Page tableView:Page.tableView titleForFooterInSection:0] isEqual:TIOText(@"tmg4.runtime.footer")]);
   for(NSString *a in acting)CHECK([Titles() containsObject:a]);CHECK([Page tableView:Page.tableView numberOfRowsInSection:0]==8);
-  FileDone();Answer(TD_STATE_OWN_BTC);CHECK([Cell(0,8).accessibilityIdentifier isEqual:@"runtime-spare-bluetooth"]);
-  Tap(0,7);CHECK(Synced==1);Tap(2,2);CHECK(Calls.count==2&&Last().op==TDQ_KNOB_START);
+  FileDone();Answer(TD_STATE_OWN_BTC);CHECK([Cell(0,8).accessibilityIdentifier isEqual:@"runtime-spare-bluetooth"]&&[Page tableView:Page.tableView numberOfRowsInSection:0]==10&&[Cell(0,9).accessibilityIdentifier isEqual:@"runtime-wear"]);Tap(0,9);CHECK(Calls.count==1);   // the wear line does nothing
+  Tap(0,0);FileDone();Answer(0);CHECK(Calls.count==2&&[Page tableView:Page.tableView numberOfRowsInSection:0]==9&&[Cell(0,8).accessibilityIdentifier isEqual:@"runtime-wear"]);   // without the Bluetooth line it stands one row higher
+  Tap(0,7);CHECK(Synced==1);Tap(2,2);CHECK(Calls.count==3&&Last().op==TDQ_KNOB_START);
   printf("PASS: features on: the page asks when it opens and keeps its six parts (%u checks)\n",Checks);return 0;
  }
  // 1. Open, unused: nothing went out, and the line on top says so. Three parts, nothing that acts but Refresh status, no share.
@@ -194,7 +195,7 @@ int main(int argc,char **argv){@autoreleasepool{
  Tap(0,0);CHECK([Calls isEqual:@[@"turbo-diagnostics.tdg"]]&&Last().op==TDQ_STATUS);CHECK([Intro() isEqual:TIOText(@"runtime.recorder.intro")]);
  Tap(0,0);CHECK(Calls.count==1);   // one question at a time
  FileDone();Answer(TD_STATE_OWN_BTC);Refresh();CHECK(Calls.count==1&&TDDiagnosticsPauseForOTA()&&[Intro() isEqual:TIOText(@"runtime.recorder.intro")]);
- CHECK([Cell(0,1).detailTextLabel.text hasPrefix:@"TMG6"]&&[Page tableView:Page.tableView numberOfRowsInSection:0]==8&&[Cell(0,7).accessibilityIdentifier isEqual:@"runtime-spare-bluetooth"]);
+ CHECK([Cell(0,1).detailTextLabel.text hasPrefix:@"TMG6"]&&[Page tableView:Page.tableView numberOfRowsInSection:0]==9&&[Cell(0,7).accessibilityIdentifier isEqual:@"runtime-spare-bluetooth"]&&[Cell(0,8).accessibilityIdentifier isEqual:@"runtime-wear"]);
  // Once an install has started, the code of the last answer is no longer shown: it is of the firmware before it.
  for(Stage=0;Stage<=3;Stage++)CHECK([Cell(0,1).detailTextLabel.text hasPrefix:@"TMG6"]==(Stage<2)&&[Cell(0,1).detailTextLabel.text isEqual:TIOText(@"未测")]==(Stage>=2)&&[Cell(0,2).detailTextLabel.text isEqual:TIOText(@"未测")]==(Stage>=2));Stage=0;
  // 4. The commands of the parts that are gone do not go out either, and none of them leaves the wizard closed.

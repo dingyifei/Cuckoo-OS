@@ -2,6 +2,7 @@
 #import "TIOLanguage.h"
 #include <math.h>
 #include "backup_word.h"
+#include "wear_word.h"
 #include <sys/stat.h>
 @implementation TDPhoneRun {
  TDPhoneStore *_store;NSURL *_root,*_reportDirectory;NSTimeInterval(^_clock)(void);
@@ -121,10 +122,15 @@ static NSDictionary *RuntimeBackup(const TDSample *s){
   @"missing":@(b->missing),@"failed":@(b->failed),@"bytes":@(b->bytes),@"free_kib":(b->flags&TD_BK_VOLUME)?@(b->free_kib):NSNull.null,@"total_kib":(b->flags&TD_BK_VOLUME)?@(b->total_kib):NSNull.null,@"ms":@(b->ms)};
 }
 static NSString *BuildHex(const TDSample *s){NSMutableString *hash=[NSMutableString new];for(unsigned i=0;i<32;i++)[hash appendFormat:@"%02x",s->build_sha[i]];return hash;}
+/* The wear-chip probe (caps bit 21): the codec's verdict and the raw word. Empty for glasses without the probe. */
+static NSDictionary *RuntimeWear(const TDSample *s){
+ enum TDWearReason reason;enum TDWearVerdict verdict=td_wear_verdict(s,&reason);if(reason==TD_WR_OLD_GLASSES)return @{};
+ return @{@"verdict":@(verdict),@"reason":@(reason),@"word":@(s->wear.word),@"status":@(s->wear.status)};
+}
 static NSDictionary *RuntimeSample(const TDSample *s){
  NSArray *names=@[@"lv_configured_bytes",@"lv_used_bytes",@"lv_peak_bytes",@"lv_free_bytes",@"lv_largest_free_bytes",@"system_arena_bytes",@"system_used_bytes",@"system_peak_bytes",@"system_free_bytes",@"system_largest_free_bytes",@"instrumented_owned_bytes",@"instrumented_owned_peak_bytes",@"allocation_failures",@"rx_packets",@"rx_bytes",@"rx_max_ms",@"render_submissions",@"render_max_ms",@"errors"];
  NSMutableDictionary *metrics=[NSMutableDictionary new];for(NSUInteger i=0;i<names.count;i++)metrics[names[i]]=(s->valid&(1u<<i))?@(s->values[i]):NSNull.null;
- return @{@"firmware":s->build==TD_BUILD_TMG6?@"TMG6":s->build==TD_BUILD_TMG5?@"TMG5":@"TMG4",@"build":BuildHex(s),@"caps":@(s->caps),@"nand_total":(s->extension_valid&TD_EXT_NAND)?@(s->nand_total):NSNull.null,@"nand_available":(s->extension_valid&TD_EXT_NAND)?@(s->nand_available):NSNull.null,@"language":(s->extension_valid&TD_EXT_LANGUAGE)?@(s->language):NSNull.null,@"language_source":(s->extension_valid&TD_EXT_LANGUAGE)?@(s->language_source):NSNull.null,@"tile_generation":(s->extension_valid&TD_EXT_TILES)?@(s->tile_generation):NSNull.null,@"detent":@(s->detent),@"settings_flags":@(s->settings_flags),@"metrics":metrics};
+ return @{@"firmware":s->build==TD_BUILD_TMG6?@"TMG6":s->build==TD_BUILD_TMG5?@"TMG5":@"TMG4",@"build":BuildHex(s),@"caps":@(s->caps),@"nand_total":(s->extension_valid&TD_EXT_NAND)?@(s->nand_total):NSNull.null,@"nand_available":(s->extension_valid&TD_EXT_NAND)?@(s->nand_available):NSNull.null,@"language":(s->extension_valid&TD_EXT_LANGUAGE)?@(s->language):NSNull.null,@"language_source":(s->extension_valid&TD_EXT_LANGUAGE)?@(s->language_source):NSNull.null,@"tile_generation":(s->extension_valid&TD_EXT_TILES)?@(s->tile_generation):NSNull.null,@"detent":@(s->detent),@"settings_flags":@(s->settings_flags),@"wear":RuntimeWear(s),@"metrics":metrics};
 }
 static NSDictionary *RuntimeCalibration(const TDSample *s){
  if(!(s->extension_valid&TD_EXT_CALIBRATION))return @{};
@@ -151,6 +157,17 @@ NSString *TDFirmwareShown(NSString *label){return [label isEqual:@"TMG6"]?[NSStr
 NSString *TDSpareBluetoothText(NSDictionary *status){
  NSDictionary *spare=status[@"spare"];if(!spare.count)return nil;
  return [spare[@"current"]boolValue]?TIOText(@"runtime.bluetooth.spare"):[NSString stringWithFormat:TIOText(/*i18n:id*/@"runtime.bluetooth.spareOlder"),TDReadTime(spare[@"read_at"])];
+}
+static NSString *WearByte(BOOL read,unsigned value){return read?[NSString stringWithFormat:@"0x%02X",value]:TIOText(@"runtime.wear.noByte");}
+NSString *TDWearText(NSDictionary *sample){
+ NSDictionary *wear=sample[@"wear"];if(!wear.count)return nil;
+ uint32_t w=[wear[@"word"]unsignedIntValue],f=[wear[@"status"]unsignedIntValue];NSString *text;
+ switch([wear[@"verdict"]unsignedIntValue]){
+  case TD_WEAR_FOUND:text=[NSString stringWithFormat:TIOText(/*i18n:id*/@"runtime.wear.found"),(unsigned)TW_W_HITS(w),(unsigned)TW_W_PORT(w),WearByte(YES,TW_W_ADDR(w)),WearByte((w&TW_W_WHO_OK)!=0,TW_W_WHO(w)),WearByte((w&TW_W_REV_OK)!=0,TW_W_REV(w))];break;
+  case TD_WEAR_NONE:text=TIOText(@"runtime.wear.none");break;
+  case TD_WEAR_NOT_COUNTED:{unsigned reason=[wear[@"reason"]unsignedIntValue];text=TIOText(reason==TD_WR_CONTROLS?/*i18n:id*/@"runtime.wear.controls":reason==TD_WR_BUS?/*i18n:id*/@"runtime.wear.bus":/*i18n:id*/@"runtime.wear.time");break;}
+  default:return TIOText(@"runtime.wear.pending");}
+ return f&TW_S_AFTER?text:[NSString stringWithFormat:@"%@\n%@",text,TIOText(@"runtime.wear.after")];
 }
 BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:NSData.class]&&td_command_decode(packet.bytes,packet.length,&q)&&q.op==TDQ_STATUS;}
 @implementation TDRuntimeSession {

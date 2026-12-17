@@ -161,6 +161,32 @@ static void SpareBluetooth(void){@autoreleasepool{
   assert(!TDSpareBluetoothText(o.status));
  }
 }}
+// The wear-chip check (caps bit 21): its line for every result the glasses can send, and no line from glasses without it.
+static void WearCheck(void){@autoreleasepool{
+ const uint32_t all=TW_S_CONTROLS|TW_S_BUSES|TW_S_AFTER,hit=1u|1u<<5|(0x2Bu-0x28u)<<7|TW_W_WHO_OK|TW_W_REV_OK|0x20u<<16|0x22u<<24;
+ const struct {BOOL probe,word;uint32_t w,f;const char *key;const char *has[4];} rows[]={
+  {NO,NO,0,0,NULL,{0}},{YES,NO,0,0,"runtime.wear.pending",{0}},{YES,YES,0,all,"runtime.wear.none",{0}},
+  {YES,YES,hit,all,NULL,{"port 1","0x2B","0x20","0x22"}},{YES,YES,hit&~(0x22u<<24|TW_W_REV_OK),all|TW_S_TIME,NULL,{"port 1","0x2B","0x20","revision not read"}},
+  {YES,YES,0,TW_S_BUSES|TW_S_AW,"runtime.wear.controls",{0}},{YES,YES,0,TW_S_CONTROLS|TW_S_AFTER|TW_S_BUS0,"runtime.wear.bus",{0}},{YES,YES,0,all|TW_S_TIME,"runtime.wear.time",{0}},
+  {YES,YES,0,all&~TW_S_AFTER,"runtime.wear.none",{0}}};
+ __block TDCommand sent;__block NSString *peer=@"wear";TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return peer;} allowed:^BOOL{return YES;} clock:^{return 100.0;} send:^BOOL(TDCommand q){sent=q;return YES;}];
+ assert(!TDWearText(r.status[@"sample"]));NSString *before=TIOUILanguage();TIOSetUILanguageOverride(@"en");
+ for(unsigned i=0;i<sizeof rows/sizeof *rows;i++){
+  assert([r query]);TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=rows[i].probe?TD_CAPS_SENT:TD_CAPS_SENT&~TD_CAP_WEAR_PROBE,.detent=TK_DETENT_DEFAULT,.extension_valid=rows[i].word?TD_EXT_WEAR:0,.wear={rows[i].w,(uint8_t)rows[i].f}};
+  uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w)&&[r receive:[NSData dataWithBytes:w length:sizeof w] device:@"wear"]);
+  NSString *text=TDWearText(r.status[@"sample"]),*after=TIOText(@"runtime.wear.after");
+  if(!rows[i].probe){assert(!text);continue;}
+  if(rows[i].key)assert([text hasPrefix:TIOText(@(rows[i].key))]);
+  for(unsigned k=0;k<4;k++)if(rows[i].has[k])if(![text containsString:@(rows[i].has[k])]){fprintf(stderr,"wear %u: %s\n",i,text.UTF8String);abort();}
+  assert([text hasSuffix:after]==(rows[i].word&&!(rows[i].f&TW_S_AFTER)));
+ }
+ // The refresh state of the backup and the wear word share one status and don't disturb each other.
+ assert([r query]);TDSample both={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=TD_CAPS_SENT,.detent=TK_DETENT_DEFAULT,.extension_valid=TD_EXT_BACKUP|TD_EXT_WEAR,.wear={0,(uint8_t)all}};
+ both.backup=(TDBackupWord){.flags=TD_BK_VOLUME,.free_kib=18300,.total_kib=18432};td_backup_refresh_put(&both.backup,TD_RF_RUNNING);
+ uint8_t w[TD_WIRE_BYTES];assert(td_encode(&both,w,sizeof w)&&[r receive:[NSData dataWithBytes:w length:sizeof w] device:@"wear"]);
+ assert(r.backupRefresh==TD_RF_RUNNING&&[TDWearText(r.status[@"sample"])isEqual:TIOText(@"runtime.wear.none")]);
+ peer=@"other";assert(!TDWearText(r.status[@"sample"]));TIOSetUILanguageOverride(before);   // other glasses inherit nothing
+}}
 // Glasses from TMG6 on all report "TMG6": the page must not read like one old release.
 static void TestFirmwareShown(void){
  assert([TDFirmwareShown(@"TMG6") hasPrefix:@"TMG6 "]&&![TDFirmwareShown(@"TMG6") isEqual:@"TMG6"]&&[TDFirmwareShown(@"TMG5") isEqual:@"TMG5"]&&[TDFirmwareShown(@"TMG4") isEqual:@"TMG4"]);
@@ -215,7 +241,7 @@ static void Endings(void){@autoreleasepool{
 int main(void){@autoreleasepool{
  Endings();
  TestFirmwareShown();StateAfterInvalidate();StatusQuestionOnly();
- BackupWord();BackupAge();BackupKnown();SpareBluetooth();
+ BackupWord();BackupAge();BackupKnown();SpareBluetooth();WearCheck();
  for(unsigned family=4;family<=6;family++){SampleBuild=(family<<16)|1;__block TDCommand q;TDRuntimeSession *check=[[TDRuntimeSession alloc]initWithPeer:^{return @"family";} allowed:^BOOL{return YES;} clock:^{return 100.;} send:^BOOL(TDCommand command){q=command;return YES;}];assert([check query]);assert([check receive:Packet(q,TD_STATUS,0,0,0) device:@"family"]);assert(([check.status[@"sample"][@"firmware"] isEqual:[NSString stringWithFormat:@"TMG%u",family]]));}SampleBuild=TD_BUILD_TMG4;
  RejectedStart();LeaseOrdering();GlassesCaps();
  __block NSString *peer=@"peer-one";__block BOOL allowed=YES;__block double now=100;__block TDCommand sent={0};__block unsigned sends=0;__block __weak TDRuntimeSession *weak=nil;

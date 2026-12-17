@@ -3029,6 +3029,15 @@
 {"key":"backup.checkFailed","en":"Could not be checked","zh":"无法检查"}
 {"key":"backup.reason.older","en":"Last answer read %@. Refresh to ask the glasses again.","zh":"上次读取回答的时间：%@。请刷新以重新询问眼镜。"}
 {"key":"runtime.bluetooth.spareOlder","en":"Running on the spare Bluetooth file when last read, %@","zh":"上次读取时（%@）正在使用备用蓝牙文件运行"}
+{"key":"runtime.wear","en":"Wear sensor check","zh":"佩戴传感器检测"}
+{"key":"runtime.wear.after","en":"After the check, not every known chip answered again.","zh":"检测后，并非所有已知芯片都再次响应。"}
+{"key":"runtime.wear.bus","en":"Doesn't count: one of the chip buses could not be opened.","zh":"结果无效：有一条芯片总线未能打开。"}
+{"key":"runtime.wear.controls","en":"Doesn't count: a known chip did not answer, so silence proves nothing.","zh":"结果无效：有已知芯片没有响应，因此无响应不能说明问题。"}
+{"key":"runtime.wear.found","en":"Answers: %1$u. First chip: port %2$u, address %3$@, ID %4$@, revision %5$@. This doesn't prove that it senses wear.","zh":"响应数：%1$u。首个芯片：端口 %2$u，地址 %3$@，ID %4$@，版本 %5$@。这不能证明它用于佩戴检测。"}
+{"key":"runtime.wear.noByte","en":"not read","zh":"未读到"}
+{"key":"runtime.wear.none","en":"No chip answered. It may be missing, or switched off.","zh":"没有芯片响应。可能没有安装，也可能未通电。"}
+{"key":"runtime.wear.pending","en":"Not checked yet. The glasses check once after each start: refresh when they have been on for 20 seconds.","zh":"尚未检测。眼镜每次启动后检测一次：请在开机 20 秒后刷新。"}
+{"key":"runtime.wear.time","en":"Doesn't count: the glasses ran out of time.","zh":"结果无效：眼镜检测超时。"}
 {"key":"ota.stop.host","en":"This RayNeo AI version isn't one the transfer guard knows; firmware install stays off.","zh":"传输保护不认识此 RayNeo AI 版本；固件安装保持关闭。"}
 {"key":"ota.stop.request","en":"The local update server got %lu update request(s) it doesn't recognise; firmware install stays off until RayNeo restarts. Export the log.","zh":"本机升级服务收到 %lu 个无法识别的升级请求；重启 RayNeo 前固件安装保持关闭。请导出日志。"}
 {"key":"ota.stop.package","en":"RayNeo's download folder holds firmware that isn't this build's: %@. Nothing was deleted; firmware install stays off.","zh":"RayNeo 下载文件夹中有不属于此安装包的固件：%@。未删除任何文件；固件安装保持关闭。"}

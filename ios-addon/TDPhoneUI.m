@@ -60,7 +60,11 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
 - (NSInteger)part:(NSInteger)section{static const NSInteger parts[]={TDSectionStatus,TDSectionBackup,TDSectionResources};return self.statusOnly?parts[section]:section;}
 /* "Sync language now" (row 7) belongs to the glasses' language. Without it the Bluetooth line (8) follows the wheel step. */
 - (BOOL)languageRow{return !self.statusOnly&&(self.preview||TIOFeatureOn(TIOFeature_glassesLanguage));}
-- (NSIndexPath *)place:(NSIndexPath *)p{NSInteger part=[self part:p.section];return [NSIndexPath indexPathForRow:!self.languageRow&&part==TDSectionStatus&&p.row>=7?p.row+1:p.row inSection:part];}
+/* The Bluetooth line (8) and the wear-chip line (9) are each there only when the glasses report one. */
+- (NSIndexPath *)place:(NSIndexPath *)p{
+ NSInteger part=[self part:p.section],row=p.row;if(part==TDSectionStatus){if(!self.languageRow&&row>=7)row++;if(!self.ownBluetoothFile&&row>=8)row++;}
+ return [NSIndexPath indexPathForRow:row inSection:part];
+}
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];if(!self.statusOnly&&!TIOHostAsksFirst())[self.runtime query];__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak refresh];}];}
 /* The page may be older than the glasses: opened before RayNeo reached them, or with the other pair. It shows the ones it asked. */
 - (void)ask{
@@ -124,13 +128,15 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
  * It stays when the answer gets old, then with its time.
  * Without the bit nothing is shown: older firmware cannot report it, so its absence says nothing. */
 - (BOOL)ownBluetoothFile{return TDSpareBluetoothText(self.runtime.status)!=nil;}
+/* What the wear-chip check found, only from glasses that have it. Nothing happens on a tap: the glasses don't repeat the check. */
+- (BOOL)wearRow{return TDWearText(self.runtime.status[@"sample"])!=nil;}
 /* Counting keeps the list, so a row can't change its meaning between its count and its cell when an answer ends in between. */
 - (NSInteger)countBackupRows{
  NSMutableArray<NSNumber *> *rows=[NSMutableArray new];BOOL copy=TDBackupShowsCopy(self.runtime.status[@"backup"],self.system);
  for(NSInteger row=0;row<TDBackupRowCount;row++)if(row!=TDBackupRowAdopt||copy)[rows addObject:@(row)];
  self.backupRows=rows;return rows.count;
 }
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.languageRow?8:7)+(self.ownBluetoothFile?1:0):section==TDSectionBackup?[self countBackupRows]:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:3;}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.languageRow?8:7)+(self.ownBluetoothFile?1:0)+(self.wearRow?1:0):section==TDSectionBackup?[self countBackupRows]:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:3;}
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section{(void)tableView;section=[self part:section];return @[TIOText(@"tmg4.runtime.status"),TIOText(@"backup.title"),TIOText(@"tmg4.knob.title"),TIOText(@"采集"),TIOText(@"资源与耗时"),TIOText(@"诊断完整性")][section];}
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{(void)tableView;section=[self part:section];return section==TDSectionStatus?(self.statusOnly?TIOText(@"runtime.recorder.footer"):TIOText(@"tmg4.runtime.footer")):section==TDSectionBackup?([self.runtime.status[@"backup"][@"refresh"]intValue]?TIOText(@"backup.footer.refresh"):TIOText(@"backup.footer")):section==TDSectionCalibration?TIOText(@"tmg4.knob.instructions"):nil;}
 /* Start, Finish and Cancel are capsule buttons: the one that moves the measurement forward is filled,
@@ -167,6 +173,7 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
   else if(p.row==5){c.textLabel.text=TIOText(@"tmg4.runtime.tiles");id generation=sample[@"tile_generation"];c.detailTextLabel.text=!generation||generation==NSNull.null?TIOText(@"未测"):RuntimeFormat(/*i18n:id*/@"tmg4.runtime.tiles.format",Value(generation),TIOText(([sample[@"settings_flags"]unsignedIntValue]&4)?@"tmg4.runtime.pendingMenu":@"tmg4.runtime.applied"));}
   else if(p.row==6){c.textLabel.text=TIOText(@"tmg4.runtime.detent");id detent=sample[@"detent"];BOOL legacy=[detent isKindOfClass:NSNumber.class]&&[detent unsignedIntValue]==TK_DETENT_LEGACY&&!([sample[@"caps"]unsignedIntValue]&(TD_CAP_MENU_CAROUSEL|TD_CAP_KNOB_DETENT));c.detailTextLabel.text=![detent isKindOfClass:NSNumber.class]?TIOText(@"未测"):legacy?RuntimeFormat(/*i18n:id*/@"tmg4.runtime.detent.format",Value(detent)):RuntimeFormat(/*i18n:id*/@"tmg8.runtime.detent.format",Value(detent));}
   else if(p.row==8){c.textLabel.text=TIOText(@"runtime.bluetooth");c.detailTextLabel.text=TDSpareBluetoothText(status);c.detailTextLabel.textColor=TIODesignColor(TIODesignColorStatusWarn);c.accessibilityIdentifier=@"runtime-spare-bluetooth";}
+  else if(p.row==9){c.textLabel.text=TIOText(@"runtime.wear");c.detailTextLabel.text=TDWearText(sample)?:TIOText(@"未测");c.accessibilityIdentifier=@"runtime-wear";}
   else{c.textLabel.text=TIOText(@"tmg4.runtime.sync");c.detailTextLabel.text=TIOText(@"tmg4.runtime.syncHint");c.accessibilityIdentifier=@"language-sync";c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);c.accessibilityTraits=UIAccessibilityTraitButton;c.selectionStyle=UITableViewCellSelectionStyleDefault;}
  }else if(p.section==TDSectionBackup){
   NSInteger row=self.backupRows[p.row].integerValue;TIOGlassesSystem system=self.system;
@@ -227,7 +234,7 @@ UIViewController *TDPhonePreviewController(NSString *fixture){
   answered=YES;
   if([fixture isEqual:@"backup-unchecked"]){weak.fileBusy=NO;return NO;}
   if([fixture hasPrefix:@"backup"]||[fixture hasPrefix:@"spare-bluetooth"]){
-   s.build=TD_BUILD_TMG6;s.caps=TD_CAPS_SENT|([fixture hasPrefix:@"spare"]?TD_STATE_OWN_BTC:0);s.detent=TK_DETENT_DEFAULT;s.extension_valid=TD_EXT_BACKUP;
+   s.build=TD_BUILD_TMG6;s.caps=(TD_CAPS_SENT&~TD_CAP_WEAR_PROBE)|([fixture hasPrefix:@"spare"]?TD_STATE_OWN_BTC:0);s.detent=TK_DETENT_DEFAULT;s.extension_valid=TD_EXT_BACKUP;
    s.backup=(TDBackupWord){.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME,.items=16,.members=7,.present=7,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};
    if([fixture isEqual:@"backup-verified"]||[fixture isEqual:@"backup-previous"]){s.backup.items=7;td_backup_refresh_put(&s.backup,[fixture isEqual:@"backup-verified"]?TD_RF_VERIFIED:TD_RF_OLDER);}
    if([fixture isEqual:@"backup-running"]){s.backup=(TDBackupWord){.flags=TD_BK_VOLUME,.free_kib=18300,.total_kib=18432,.ms=5};td_backup_refresh_put(&s.backup,TD_RF_RUNNING);}

@@ -37,6 +37,8 @@ C36 is C35's phone code with TMG23 in place of TMG22. C35 is C34 with Developer 
 
 On glasses with the text size (caps bit 20) Cuckoo › Glasses › Text size chooses Small or Medium for RayNeo's pages. The glasses store it and name it back in their reply; only then does the row say Saved on the glasses. On older glasses the row is greyed with "Needs newer firmware". The size rides on the menu layout messages, so the row and the Menu and wheel page share one link (`MenuLayout.m`, group `menu-layout`).
 
+On glasses with the wear-chip probe (caps bit 21, TMG27) the first part of Developer › Glasses runtime ends with Wear sensor check: what a read-only look at eight I2C addresses found, once after each start. It only shows the answer; the phone can't ask for another look. "Doesn't count" means that a chip known to be there did not answer either, or that the look was not complete (`wear_word.*`, `TDWearText`, group `runtime-status`).
+
 On TMG20 and TMG22 to TMG26 glasses (caps bit 14) the Battery page (Cuckoo › Glasses › Battery details) reads 7 pages per side and adds "Charge limit":
 - "Stop charging at", 60 to 95 % or 100 % (off, the default), with where the level is (Saved on the glasses, or Not saved with Retry); the Glasses page's "Charge limit" row opens the same list, and while no level can be set it is greyed with the reason ("Not connected", "Not read yet" or "Needs newer firmware");
 - "Charge to full this time", shown once a level is chosen;
