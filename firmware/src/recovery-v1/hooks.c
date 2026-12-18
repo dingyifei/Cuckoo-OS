@@ -343,11 +343,21 @@ bool br_update_busy_cheap(void){
  BRHooks *h=busy_block();
  return !h||ota_fields_busy(h->ota);
 }
+/* The record, last: the only reads that write stock log lines (one [ota_validation] read_word line set per word). Idle is
+ * record_now()'s positive idle (magic OTAV, state idle) or a fully erased record (both words read, both 0xffffffff): a record
+ * stock never wrote, which stock's own reader calls idle ("get_state end magic=0xffffffff state=idle reason=no_magic", SEEN in
+ * the emulator, job 14-sha1-emu4's ring). Busy: a failed read of either word, OTAV with PEND, ADOP or any other state, any other
+ * magic, an erased magic with a state that isn't erased. 0x20 is read first, 0x24 only for OTAV or an erased magic: an idle or
+ * erased record costs two reads, another magic or a failed first read one. record_now() and the refresh keep the strict reading:
+ * for them an erased record is not idle. */
 bool br_update_busy(void){
  BRHooks *h=busy_block();
  if(!h||ota_fields_busy(h->ota))return true;
  if(h->flow.observed&&(uint32_t)(stream_tick()-h->confirm_ms)<BR_SETTLE_MS)return true;   /* stock's cleanup after the confirm */
- return record_now()!=RF_IDLE;   /* last: the only read that writes stock log lines; a failed read is not idle */
+ uint32_t magic=0,state=0;
+ if(!re_word(BR_REC_MAGIC_AT,&magic)||(magic!=BR_REC_MAGIC&&magic!=0xffffffffu))return true;
+ if(!re_word(BR_REC_STATE_AT,&state))return true;   /* a failed read is not idle */
+ return magic==BR_REC_MAGIC?record_of(state)!=RF_IDLE:state!=0xffffffffu;
 }
 
 /* ---------------------------------------------------------------- the poll, on the lock's LVGL timer */

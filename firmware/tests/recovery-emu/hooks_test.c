@@ -33,7 +33,7 @@ static unsigned lines(const char *needle){unsigned n=0;for(const char *p=Log;(p=
 static void log_clear(void){LogAt=0;Log[0]=0;}
 
 /* ---------------------------------------------------------------- stock */
-static uint32_t Ms=20000,State=BR_REC_IDLE,Magic=BR_REC_MAGIC;static int Tid=81,ConfirmOk=1,WordFails;static unsigned WordReads;
+static uint32_t Ms=20000,State=BR_REC_IDLE,Magic=BR_REC_MAGIC;static int Tid=81,ConfirmOk=1,WordFails;static unsigned WordReads,FailAt;   /* FailAt: only that word's read fails */
 static unsigned Confirms,Cleanups,Inits,Starts,Locals,Replies,LastReply=9;static bool ConfirmInInit;
 static uint8_t Ota[0x22190];
 uint32_t stream_tick(void){return Ms;}
@@ -42,7 +42,7 @@ void *stream_memalign(size_t a,size_t n){void *p;assert(!posix_memalign(&p,a<8?8
 void stream_free(void *p){free(p);}
 const uint8_t br_ready_ldr[4];
 int re_word(unsigned at,uint32_t *out){
- WordReads++;if(WordFails)return 0;
+ WordReads++;if(WordFails||(FailAt&&at==FailAt))return 0;
  assert(at==BR_REC_MAGIC_AT||at==BR_REC_STATE_AT);*out=at==BR_REC_MAGIC_AT?Magic:State;return 1;
 }
 int re_confirm(void){Confirms++;if(ConfirmOk)State=BR_REC_IDLE;return ConfirmOk;}
@@ -133,7 +133,7 @@ static void worker_ends(enum RWResult r){__atomic_store_n(&block()->task.phase,r
 static void boot(uint32_t state,bool ready){
  memset(Files,0,sizeof Files);memset(Fds,0,sizeof Fds);memset(Table,0,sizeof Table);Table[3]=other;
  memset(Ota,0,sizeof Ota);memset(&Dump,0,sizeof Dump);
- Slot=NULL;HaveLock=true;DumpMade=false;State=state;Magic=BR_REC_MAGIC;Ready=ready;Tid=81;ConfirmOk=1;WordFails=IoFails=0;
+ Slot=NULL;HaveLock=true;DumpMade=false;State=state;Magic=BR_REC_MAGIC;Ready=ready;Tid=81;ConfirmOk=1;WordFails=IoFails=0;FailAt=0;
  Confirms=Cleanups=Inits=Starts=Locals=Replies=Spawns=0;LastReply=9;SpawnFails=NoHeap=ConfirmInInit=false;Ms+=100000;
  log_clear();
 }
@@ -461,11 +461,22 @@ static void busy_getters(void){
  State=0x12345678;both(false,true,2);
  State=BR_REC_IDLE;Magic=0;both(false,true,1);Magic=BR_REC_MAGIC;
  WordFails=1;both(false,true,1);WordFails=0;
+ FailAt=BR_REC_MAGIC_AT;both(false,true,1);FailAt=BR_REC_STATE_AT;both(false,true,2);FailAt=0;   /* each word's read failing alone */
  both(false,false,2);
+ /* sha(22): an erased record (never written; stock's reader calls it idle) is idle for full, after two reads. An erased magic
+  * with any other state, or with a failed state read, stays busy; so does any magic but OTAV and erased. */
+ Magic=0xffffffffu;State=0xffffffffu;both(false,false,2);
+ State=BR_REC_PEND;both(false,true,2);State=BR_REC_ADOP;both(false,true,2);State=0;both(false,true,2);State=0x12345678;both(false,true,2);
+ State=0xffffffffu;FailAt=BR_REC_STATE_AT;both(false,true,2);FailAt=BR_REC_MAGIC_AT;both(false,true,1);FailAt=0;
+ Magic=0xfffffffeu;both(false,true,1);Magic=0x5641544fu;both(false,true,1);   /* one bit off erased; OTAV's bytes the other way round */
+ Magic=BR_REC_MAGIC;State=BR_REC_IDLE;
+ /* The erased record behind each earlier busy reason: still busy, nothing read beyond what that reason reads. */
+ Magic=State=0xffffffffu;Ota[4]=2;both(true,true,0);Ota[4]=0;Tid=82;both(true,true,0);Tid=81;
+ hooks_of(block())->ota=NULL;both(true,true,0);hooks_of(block())->ota=Ota;Magic=BR_REC_MAGIC;State=BR_REC_IDLE;
  /* A busy field with a bad record: busy, and the record isn't read. */
  State=BR_REC_PEND;Ota[4]=2;both(true,true,0);Ota[4]=0;State=BR_REC_IDLE;
  assert(!lines("[BRF] walk at=copy"));
- puts("PASS update busy truth table: each busy byte and the pending reply busy for both; PEND, ADOP, other, bad magic, failed read busy for full only; no block, no service object or another task busy with no read");
+ puts("PASS update busy truth table: each busy byte and the pending reply busy for both; PEND, ADOP, other, bad magic, failed read (either word) busy for full only; an erased record (both words 0xffffffff) idle for full, erased magic with any other state or a failed state read busy; no block, no service object or another task busy with no read");
 
  /* The settle window: a PEND start confirmed (with site A's own work after it, statfs time included). */
  boot(BR_REC_PEND,false);stage();br_hook_service_init(Ota);BRHooks *h=hooks_of(block());

@@ -41,9 +41,11 @@ bool br_copy_question(void);
  *          and the pending reply word (hooks.h BR_OTA_BUSY, BR_OTA_PENDING_REPLY). No record read, no stock log line.
  *          Doesn't see the boot of a new image until its confirm (the record is PEND there and the busy words are 0).
  *   full:  cheap, or less than 2000 ms since this boot's PEND -> idle confirm (stock's cleanup after it; 1999 ms busy,
- *          2000 ms not), or a boot record that isn't positively idle: a failed read, a missing magic, PEND, ADOP or any
- *          other state. The record read is last and only when the rest says idle; stock's reader writes two log lines
- *          per read, so ask once per admitted command, not on a timer. No window after a confirm that failed, came from
+ *          2000 ms not), or a boot record that is neither positively idle (magic OTAV, state idle) nor fully erased
+ *          (both words 0xffffffff: never written, which stock's own reader calls idle): a failed read of either word,
+ *          another magic, PEND, ADOP or any other state, an erased magic with a state that isn't erased. The record read
+ *          is last and only when the rest says idle; stock's reader writes log lines per read (two reads for an idle or
+ *          erased record), so ask once per admitted command, not on a timer. No window after a confirm that failed, came from
  *          ADOP, or ran on another task (the record answers then). The window recurs for 2 s every 2^32 ms of uptime. */
 bool br_update_busy_cheap(void);
 bool br_update_busy(void);
