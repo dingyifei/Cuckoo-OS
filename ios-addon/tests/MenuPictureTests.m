@@ -95,7 +95,6 @@ static void Words(NSString *root){
         assert(found.count==2);   // the English table, then the Chinese one
         for(NSUInteger i=0;i<2;i++){
             NSString *name=[source substringWithRange:[found[i] rangeAtIndex:1]],*phone=TIOTextForLanguage(TIOMenuTileKey(7+k,TIOMenuList10722),languages[i]);
-            name=[name stringByReplacingOccurrencesOfString:@"咕咕 " withString:@"咕咕"];   // this tree's firmware stays TMG26's, which writes a space there; TMG27 and the phone don't
             if(![phone isEqual:name]){fprintf(stderr,"%s: the glasses say %s, the phone %s\n",[ours[k] UTF8String],name.UTF8String,phone.UTF8String);exit(1);}
         }
     }

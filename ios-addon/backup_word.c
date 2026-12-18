@@ -1,7 +1,8 @@
 #include "backup_word.h"
 static enum TDBackupVerdict say(enum TDBackupVerdict v,enum TDBackupReason r,enum TDBackupReason *out){if(out)*out=r;return v;}
 /* C41: "cannot tell" because the glasses' time budget ran out (on real flash 500 ms ended after 3 of 7 files) has its own reason,
- * also when something else was unsure: it is the one the owner can act on (refresh). Phone copy only: firmware/src stays TMG26's. */
+ * also when something else was unsure: it is the one the owner can act on (refresh). Phone copy only: the firmware's copy (TMG27,
+ * firmware/src/diagnostics-v1) has no TD_BKR_TIME; test.py pins it as an exception. */
 static enum TDBackupReason unsure_why(uint32_t f){return f&TD_BK_TIME?TD_BKR_TIME:TD_BKR_UNSURE;}
 /* The installer's own checks. */
 static enum TDBackupVerdict files(const TDBackupWord *b,enum TDBackupReason *reason){
