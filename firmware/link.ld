@@ -282,7 +282,6 @@ re_reply = 0x1085e8d9;
 re_word = 0x10868db1;
 br_ready_ldr = 0x1085bd99;
 
-re_idle_read = 0x10868fc1;
 
 re_open = 0x1090f589;
 re_close = 0x1090d8ed;

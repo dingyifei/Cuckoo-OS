@@ -19,11 +19,14 @@ for profile in "-DTD_STOCK_10722=1" "-DTD_STOCK_10722=1 -DTIO_EMU_ONLY=1"; do
   clang "${flags[@]}" $profile "$d/hooks_test.c" "$c"/{flow,storage,worker,launcher}.c "$c/../diagnostics-v1/backup_probe.c" "${core[@]}" -o "$out/hooks"
   "$out/hooks"
 done
+# The fault knob and the observer are in emulator trees only: a candidate tree has neither file (build.py refuse_emu_code).
+if [ -f "$c/fault.c" ]; then
 if clang -fsyntax-only -DTD_STOCK_10722=1 "$c/fault.c" 2>"$out/knob.log"; then
   echo "FAIL fault knob accepted a non-emulator profile" >&2; exit 1
 fi
 grep -q 'fault knob is only for emulator images' "$out/knob.log"
 echo 'PASS fault knob refuses a non-emulator profile'
+else echo 'no fault knob in this tree (a candidate)'; fi
 # Target adapters with every stock call stubbed (the VFS on the host file system under a scratch root).
 clang "${flags[@]}" "$d/target_test.c" "$c"/{target_io,target_launch,task_walk,storage,worker,launcher}.c "${core[@]}" \
   "$c/../dump-v1/dump_md5.c" -o "$out/target"
@@ -36,6 +39,7 @@ mkdir "$out/hooks-check"
 python3 -I -B "$d/brf_width_check.py" "$c"
 python3 -I -B "$d/hooks_check.py" "$out/hooks-check" "${LLVM:-/opt/homebrew/opt/llvm/bin}"
 python3 -I -B "$d/../../../firmware-research/recovery-10722/verify_abi.py" "${2:?provide stock AP}"
+if [ -f "$c/observe.c" ]; then
 clang "${flags[@]}" -DTIO_EMU_ONLY=1 -DTD_STOCK_10722=1 "$d/observe_test.c" "$c/observe.c" -o "$out/observe"
 "$out/observe"
 if clang -fsyntax-only -DTD_STOCK_10722=1 "$c/observe.c" 2>"$out/profile.log"; then
@@ -43,3 +47,4 @@ if clang -fsyntax-only -DTD_STOCK_10722=1 "$c/observe.c" 2>"$out/profile.log"; t
 fi
 grep -q 'The recovery observer is only for emulated' "$out/profile.log"
 echo 'PASS non-emulator profile rejected'
+else echo 'no observer in this tree (a candidate)'; fi

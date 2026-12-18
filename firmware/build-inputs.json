@@ -521,46 +521,6 @@
       "after": "c1f1f8f9"
     },
     {
-      "offset": "0x85b35e",
-      "address": "0x109eb35e",
-      "before": "85f57ffa",
-      "role": "Call site re_init_log",
-      "pad": 0,
-      "kind": "bl",
-      "target": "re_init_log",
-      "after": "b9f08afd"
-    },
-    {
-      "offset": "0x6d20da",
-      "address": "0x108620da",
-      "before": "0ef7c1fb",
-      "role": "Call site re_confirm_log",
-      "pad": 0,
-      "kind": "bl",
-      "target": "re_confirm_log",
-      "after": "42f205ff"
-    },
-    {
-      "offset": "0x5dd588",
-      "address": "0x1076d588",
-      "before": "03f06af9",
-      "role": "Call site re_dispatch_log",
-      "pad": 0,
-      "kind": "bl",
-      "target": "re_dispatch_log",
-      "after": "37f3befc"
-    },
-    {
-      "offset": "0x6d2578",
-      "address": "0x10862578",
-      "before": "06f022fd",
-      "role": "Call site re_observe_idle",
-      "pad": 0,
-      "kind": "bl",
-      "target": "re_observe_idle",
-      "after": "42f2dcfc"
-    },
-    {
       "offset": "0x6d20de",
       "address": "0x108620de",
       "before": "07f015f8",
@@ -611,7 +571,7 @@
       "after": "3bf20afb"
     }
   ],
-  "editCount": 61,
+  "editCount": 57,
   "moduleBytes": 690156,
   "moduleVA": "0x10a64774",
   "moduleSHA256": "842f4e9d8be9870de4bfa99db3b58a7d094a242a8f61e88386d58305b3df4879",
@@ -1697,24 +1657,6 @@
         }
       },
       {
-        "symbol": "re_idle_read",
-        "address": "0x10868fc1",
-        "bytes": "b0b506200f4900af96f484fb2020fff719ff0d4b",
-        "what": "Observation only: read the stock status word once and return it unchanged.",
-        "counterpart": {
-          "old": "0x105dceb5",
-          "oldBytes": [
-            24,
-            "7b501abbd8e880f232f0f8a9db87b6501a9955f08234dbbbd7c7ecfea873dbfc"
-          ],
-          "refusedBy": "Emulator diagnostics only: no corresponding role or symbol in the original tree or its shipped rebase table. The previous-base evidence is not an installable edit.",
-          "routes": [
-            "Same masked record reader, including the magic and status word reads (m, MAP-AP-FUNCS.tsv record read)",
-            "Boot resume obtains the current state before comparing PEND and ADOP (c, CHECK-Q2 Q2-13)"
-          ]
-        }
-      },
-      {
         "symbol": "re_open",
         "address": "0x1090f589",
         "bytes": "0eb490b582b000af07f1140301460b48",
@@ -2582,102 +2524,6 @@
         }
       },
       {
-        "offset": "0x85b35e",
-        "address": "0x109eb35e",
-        "before": "85f57ffa",
-        "role": "Call site re_init_log",
-        "pad": 0,
-        "callee": "native_log",
-        "context": [
-          "dbb29bb9234b0120009300231a461946",
-          "7df619fe0346a0b91e4a009219461a46"
-        ],
-        "counterpart": {
-          "old": "0x108ced5e",
-          "oldBytes": [
-            24,
-            "bba0ef25df301e6364df31b341a45c29753e6105964c219bd4db81c5363a697c"
-          ],
-          "refusedBy": "Emulator diagnostics only: no corresponding role or symbol in the original tree or its shipped rebase table. The previous-base evidence is not an installable edit.",
-          "routes": [
-            "Same service init body at the same relative offset (m, MAP-AP-FUNCS.tsv OtaTransferService init)",
-            "The preceding literal names the init operation and the next call tests readiness (m, OtaTransferService.cpp line 48)"
-          ]
-        }
-      },
-      {
-        "offset": "0x6d20da",
-        "address": "0x108620da",
-        "before": "0ef7c1fb",
-        "role": "Call site re_confirm_log",
-        "pad": 0,
-        "callee": "native_log",
-        "context": [
-          "584873f031f8f5f7a9fc574b0120009300231a461946",
-          "07f015f8534d0446002833d1524b0246"
-        ],
-        "counterpart": {
-          "old": "0x105d8e62",
-          "oldBytes": [
-            24,
-            "9c42c99cc23ac44d78dc2cdb7061c7b8850436e28424eaf3fb488ecf687e1889"
-          ],
-          "refusedBy": "Emulator diagnostics only: no corresponding role or symbol in the original tree or its shipped rebase table. The previous-base evidence is not an installable edit.",
-          "routes": [
-            "The log immediately before the sole stock confirmation call (c, CHECK-Q2 Q2-05)",
-            "The log format names validation confirm begin in handler in the health-ready body (m, OTA-FUNCS-11-22.tsv health-ready handler)"
-          ]
-        }
-      },
-      {
-        "offset": "0x5dd588",
-        "address": "0x1076d588",
-        "before": "03f06af9",
-        "role": "Call site re_dispatch_log",
-        "pad": 0,
-        "callee": "native_log",
-        "context": [
-          "0b680193084b009300231a4619461846",
-          "2368294620469b689847e0e70aee0c18"
-        ],
-        "counterpart": {
-          "old": "0x106ef968",
-          "oldBytes": [
-            24,
-            "d2bd95f893cc2af3a7c555031a152fdde4a5ff61255622258b9d5d01fcff75cb"
-          ],
-          "refusedBy": "Emulator diagnostics only: no corresponding role or symbol in the original tree or its shipped rebase table. The previous-base evidence is not an installable edit.",
-          "routes": [
-            "Final logging call of the matched message handler immediately before virtual slot +8 (m, MAP-AP-FUNCS.tsv message handler)",
-            "It logs type and module from the LVGL timer consumer of both queues (d, recovery-10722 LEDGER.md normal route)"
-          ]
-        }
-      },
-      {
-        "offset": "0x6d2578",
-        "address": "0x10862578",
-        "before": "06f022fd",
-        "role": "Call site re_observe_idle",
-        "pad": 0,
-        "callee": "re_idle_read",
-        "context": [
-          "0ef789f92046fff790fed7e700bf444e4550028e11186239df19708e1118588c1118e08e111890b587b002af0446",
-          "2b4b984207d003f1704303f57f0303f58673984206d10121"
-        ],
-        "counterpart": {
-          "old": "0x105d9374",
-          "oldBytes": [
-            24,
-            "4794a80273f8d370ce447035d8c7c724148a2d1391962545f96720f5eceeb3c3"
-          ],
-          "refusedBy": "Emulator diagnostics only: no corresponding role or symbol in the original tree or its shipped rebase table. The previous-base evidence is not an installable edit.",
-          "routes": [
-            "First status read in the paired boot resume bodies (c, OTA-FUNCS-11-22.tsv boot resume)",
-            "Its result feeds the PEND and ADOP split before the stock timer arm (c, CHECK-Q2 Q2-13)"
-          ]
-        }
-      },
-      {
         "role": "Call site br_confirm",
         "offset": "0x6d20de",
         "address": "0x108620de",
@@ -3078,12 +2924,6 @@
     },
     {
       "source": "recovery-v1/hooks.c"
-    },
-    {
-      "source": "recovery-v1/fault.c"
-    },
-    {
-      "source": "recovery-v1/observe.c"
     },
     {
       "source": "shell-v1/shell_codec.c"

@@ -6,7 +6,7 @@ import re,sys
 from pathlib import Path
 LIMIT=200;WIDEST={'u':'4294967295','d':'-2147483648'}
 src=Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).resolve().parents[2]/'src'/'recovery-v1'
-FILES=['hooks.c','target_launch.c','fault.c']
+FILES=['hooks.c','target_launch.c']+(['fault.c'] if (src/'fault.c').exists() else [])   # fault.c: emulator trees only (a candidate has none)
 
 def strip_comments(t):return re.sub(r'/\*.*?\*/|//[^\n]*','',t,flags=re.S)
 def literals(t):return [bytes(s,'utf-8').decode('unicode_escape') for s in re.findall(r'"((?:\\.|[^"\\])*)"',t)]
