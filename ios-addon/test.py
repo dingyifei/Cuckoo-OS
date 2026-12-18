@@ -452,23 +452,15 @@ if selected('shared-sources'):
                  'DisplayPhoneTransport.h','DisplayPhoneUI.h','DisplayReplyObserver.h','NativeNavigation.h',
                  'TDPhoneBridge.h','TDPhoneReply.h','TDPhoneRun.h','TDPhoneStore.h','TDPhoneUI.h']:
         shared_exceptions[name]='phone header; the firmware/src copy is an unused leftover'
-    # C41 (c41(fw1)): the 1.0.6.11 firmware tree stays TMG26's, so these firmware copies are pinned to a1bdc2b2 by SHA-256 below;
-    # the phone copies carry C41 (refresh state, TD_BKR_TIME, the wear word, tile codec version 4, the layout record's fast turns and text
-    # size, navigation scenes without a route, the wake-up counters, the lock's head-motion check) until the trees join.
-    tmg26_copies={'diagnostics.c':'c519e0261605df8f8ddefad9744ffb4ace67dcb9293d39a50d418a7b301532aa','diagnostics.h':'84012e040ada6d7c0ec66e47253973af365f90afb19ef05ae0f04adc423d9ef6',
-                  'backup_word.c':'b5c470958a8f4e70dde1c7588c725c42758e1158fdb108602056720aaa3697c2','backup_word.h':'b246ae0ad9cb165331347d6d4f447ad8e5f2bf034d62aae98d0cf20b63a79d00',
-                  'tile_config.c':'efda7fd838e706635b4b6fe1737f09ee3db0b37d1b854178aaa16cc295b7f490','tile_config.h':'e8a89cf053d1780a0d292cf68b7c682fe6a4f772f5b9acd0ea078797c7f4684f',
-                  'menu_config.c':'3bb37e87764a4bc127cadbf77ffad7d1a868c1c3d128e3680d9fff41005b2e83',
-                  'menu_config.h':'cd2ce881c5a41f556bf3eaa0ce1d3b1a8caaf96b3e4ba4335bcdd5982699b5f1',
-                  'nav_runtime.c':'bee69c057d6f9086f44458f58b081eadab2f26890ffda67e9966273f07b7e3f8',
-                  'nav_runtime.h':'75b2b0df51a5e87e13b61ba204d18b39260f0d7706f9216ab9ebcc2f8f7a90b7',
-                  'nav_map.c':'6b756cfcec01a397184f50439f4dc68f22f764a4c28219e7a3044dc0b3362d8f',
-                  'nav_map.h':'a28a55375795f7df3bdddecda8e03786278ef86d4d2912d4c083c646d4dff6f7',
-                  'media_codec.h':'f1d665b231d2d00e293d8d562b725a9c064be159a444e6a2b96c4e8d82d5f878',
-                  'lock_codec.c':'a101e1325f98394ec05f2f11245445681d0c52ff19cbcfcc6acb41ecb8d0aa7e',
-                  'lock_codec.h':'4d19c8062d492d4f059cda207c15921047f090bbeed75c3b89ebac95e1f0e267'}
-    for name in tmg26_copies:
-        shared_exceptions[name]="1.0.6.11 firmware tree stays TMG26's (moduleBytes pin); phone copies carry C41 until the trees join"
+    # TMG27 + C41 join (tmg27(j1)): firmware/src keeps TMG27's bytes (a0ff1bb7, the bytes its image was built and tested from) and
+    # ios-addon keeps C41's. These four firmware copies still differ from the phone's, so they are pinned to a0ff1bb7 by SHA-256
+    # below: backup_word.{c,h} on the phone add C41's TD_BKR_TIME reason and the repeat functions (no wire change); diagnostics.{c,h}
+    # hold the same code in another order (the wear word line and the refresh helpers, from the two lines' own patches). Every other
+    # shared file is byte-identical and compared as shared.
+    tmg27_copies={'diagnostics.c':'9376d0acab0323001a83aff9fa78ff00773aa616f09eba497f3de7540317378a','diagnostics.h':'010612df62b4f108e636530454484acef619277aa1c86bee7039ff5ce8add785',
+                  'backup_word.c':'d680e4aca0bf4bb627f417d92236fd396b9f1a4aa49df42bac8895bc73118e17','backup_word.h':'79fdc4a47b3565a0b7a719cc6e98d63067430a7b3a71201e27da712742fd2b66'}
+    for name in tmg27_copies:
+        shared_exceptions[name]="firmware copy is TMG27's (a0ff1bb7, pinned below); the phone copy carries C41"
     def c_sources(root):
         found={}
         for path in root.rglob('*'):
@@ -480,16 +472,17 @@ if selected('shared-sources'):
     common=sorted(set(fw_sources)&set(phone_sources))
     # These must exist on both sides; a missing copy must not pass as 'not shared'.
     required_shared=['tile_config.c','tile_config.h','lang_store.c','lang_store.h','diagnostics.c','diagnostics.h','command.h',
-                     'knob_calibration.c','knob_calibration.h','lock_codec.c','lock_codec.h','battery_codec.c','battery_codec.h','media_codec.c','media_codec.h','backup_word.c','backup_word.h','dump_codec.c','dump_codec.h']
+                     'knob_calibration.c','knob_calibration.h','lock_codec.c','lock_codec.h','battery_codec.c','battery_codec.h','media_codec.c','media_codec.h','backup_word.c','backup_word.h','dump_codec.c','dump_codec.h',
+                     'shell_codec.c','shell_codec.h']
     missing=[n+' ('+side+')' for n in required_shared for side,found in (('firmware',fw_sources),('phone',phone_sources)) if n not in found]
     if missing:raise RuntimeError('required shared source missing: '+', '.join(missing))
     stale=sorted(set(shared_exceptions)-set(common))
     if stale:raise RuntimeError('shared-sources exception no longer on both sides, remove it: '+', '.join(stale))
-    # The exception can't hide a firmware change: each of those firmware copies must still be a1bdc2b2's bytes.
-    for name,want in tmg26_copies.items():
+    # The exception can't hide a firmware change: each of those firmware copies must still be a0ff1bb7's bytes.
+    for name,want in tmg27_copies.items():
         if len(fw_sources[name])!=1:raise RuntimeError('shared source name is ambiguous: '+name)
         got=hashlib.sha256(fw_sources[name][0].read_bytes()).hexdigest()
-        if got!=want:raise RuntimeError('firmware copy changed from TMG26 (a1bdc2b2): '+str(fw_sources[name][0].relative_to(ROOT))+' '+got)
+        if got!=want:raise RuntimeError('firmware copy changed from TMG27 (a0ff1bb7): '+str(fw_sources[name][0].relative_to(ROOT))+' '+got)
     compared=0
     for name in common:
         if name in shared_exceptions:continue
