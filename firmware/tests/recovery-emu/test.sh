@@ -14,7 +14,9 @@ clang "${flags[@]}" "$d"/test.c "$c"/{flow,storage,worker,launcher}.c "${core[@]
 clang "${flags[@]}" "$d"/cost_test.c "$c"/{storage,worker}.c "${core[@]}" -o "$out/cost"
 "$out/cost"
 # The hooks on stock (hooks.c) over the real flow, store and worker, as the candidate and as the emulator build compile them.
-for profile in "-DTD_STOCK_10722=1" "-DTD_STOCK_10722=1 -DTIO_EMU_ONLY=1"; do
+# The emulator profile includes fault.c (hooks_test.c), so it runs only in a tree that has the knob (an emulator tree).
+profiles=("-DTD_STOCK_10722=1"); [ -f "$c/fault.c" ] && profiles+=("-DTD_STOCK_10722=1 -DTIO_EMU_ONLY=1") || echo 'no fault knob in this tree (a candidate): the emulator hooks profile is not built'
+for profile in "${profiles[@]}"; do
   # shellcheck disable=SC2086
   clang "${flags[@]}" $profile "$d/hooks_test.c" "$c"/{flow,storage,worker,launcher}.c "$c/../diagnostics-v1/backup_probe.c" "${core[@]}" -o "$out/hooks"
   "$out/hooks"
