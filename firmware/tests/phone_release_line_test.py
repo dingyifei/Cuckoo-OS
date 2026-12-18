@@ -18,9 +18,10 @@ TMG26={'input':'tmg26/StrixOS-1.0.7.22-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip
 def load(path,name):
     spec=importlib.util.spec_from_file_location(name,path);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 def refused_with(call,why,text):
+    # text: one expected message, or a tuple of messages any of which is a valid refusal
     try:call()
     except (ValueError,AssertionError,KeyError,OSError) as error:
-        if text in str(error):return
+        if any(t in str(error) for t in (text if isinstance(text,tuple) else (text,))):return
         raise SystemExit('refused for the wrong reason: '+why+': '+str(error))
     raise SystemExit('accepted: '+why)
 def package(label,zip_spec,accept):return {'label':label,'zip':dict(zip_spec),'acceptCurrent':list(accept)}
@@ -153,7 +154,8 @@ def main():
     with zipfile.ZipFile(path) as z:assert {n:[len(z.read(n)),hashlib.sha256(z.read(n)).hexdigest()] for n in z.namelist()}==members
     # The same bytes under a TMG label on 1.0.7.22 are refused: by the stock-AP check on the phone base, and (no phone base)
     # before it.
-    refused_with(lambda:pp.release_pins('c40',dict(tmg,zip=dict(OFFICIAL)),path,build,tmg_tree,'TMG25'),'the official ZIP under TMG26','a TMG package must be a TMG build')
+    # Either guard refuses stock bytes under a TMG label: the BTH-image check fires first when the fw/* tags are present.
+    refused_with(lambda:pp.release_pins('c40',dict(tmg,zip=dict(OFFICIAL)),path,build,tmg_tree,'TMG25'),'the official ZIP under TMG26',('a TMG package must be a TMG build','is not the BTH image'))
     refused_with(lambda:pp.release_pins('c40',dict(tmg,zip=dict(OFFICIAL)),path,nophone,tmg_tree,'TMG25'),'the official ZIP under TMG26, no phone base','has no phone release')
     # A changed member under the STOCK label: refused by the stock pin before the ZIP is read, even with its own pin.
     with tempfile.TemporaryDirectory(prefix='release-line-zip-') as tmp:
