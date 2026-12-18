@@ -37,9 +37,10 @@ enum{TIOMediaRemoteSkipForward=9,TIOMediaRemoteSkipBackward=10};
  *                ignore it: the feed shows what really happened.
  *   NoAnswer     written or being written with no answer from the iPhone yet (TMR_NO_ANSWER), or no reply from the glasses within
  *                the phone's time: it may still take effect.
- *   Failed       the write did not succeed (TMR_WRITE_FAILED, or TMR_LATE with a non-zero status). The status is the iPhone's ATT
- *                status after the write, or the low byte of a write call the glasses' stack refused at once; the page shows the
- *                number and names no cause (the TMG25 contract: 0x85 is the same code for an app error and a dropped link).
+ *   Failed       the write did not succeed (TMR_WRITE_FAILED, or TMR_LATE with a non-zero status). The status is the write
+ *                status of media_codec.h (the iPhone's ATT code on 1.0.6.11 glasses, stock's mapped code, 1 for most refusals, on
+ *                1.0.7.22), or the low byte of a write call the glasses' stack refused at once; the page shows the number and
+ *                names no cause (the TMG25 contract: 0x85 is the same code for an app error and a dropped link).
  *   Unsupported  the iPhone's list for the playing app lacks this command (TMR_UNSUPPORTED); nothing was written.
  *   Busy         an earlier command was still out (TMR_BUSY).
  *   Stale        the glasses dropped this one unwritten (TMR_STALE with status 0xff: their control thread did not take it in
