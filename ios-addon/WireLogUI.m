@@ -6,6 +6,7 @@
 #import "ResearchUI.h"
 #import "HostCompatibility.h"
 #import "GlassesChannelHook.h"
+#import "OwnWindow.h"
 
 // TIOText carries a format attribute; these keys hold printf formats, so they go through a plain NSString.
 static NSString *Fmt(NSString *key) { NSString *f = TIOText(key); return f; }
@@ -27,7 +28,7 @@ static void SyncPill(void) {
         if ([s isKindOfClass:UIWindowScene.class] && s.activationState != UISceneActivationStateUnattached) { scene = (UIWindowScene *)s; break; }
     if (!scene) return; // no scene yet: the poll below retries
     // The window is only as big as the pill and never key, so it cannot take over the status bar or any touches.
-    UIWindow *w = [[UIWindow alloc] initWithWindowScene:scene];
+    UIWindow *w = [[TIOOwnWindow alloc] initWithWindowScene:scene];   // never key (OwnWindow.h)
     w.frame = PillFrame(scene);
     w.windowLevel = UIWindowLevelAlert + 100;
     w.userInteractionEnabled = NO;

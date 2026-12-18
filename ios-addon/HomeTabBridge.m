@@ -1,3 +1,4 @@
+#import "OwnWindow.h"
 #import "HomeTabBridge.h"
 #import "TIOLanguage.h"
 #import "HomeTabLayout.h"
@@ -68,9 +69,8 @@ static NSString *StateText(const char *key){
     if(!strcmp(key,"tray-off"))return TIOText(@"tray.state.off");
     return TIOText(@"等待完整的官方四项导航；未覆盖底栏");
 }
-static UIWindow *HomeWindow(void){for(UIScene *s in UIApplication.sharedApplication.connectedScenes)if(s.activationState==UISceneActivationStateForegroundActive&&[s isKindOfClass:UIWindowScene.class])for(UIWindow *w in ((UIWindowScene *)s).windows)if(w.isKeyWindow)return w;
-    for(UIWindow *w in UIApplication.sharedApplication.windows)if(w.isKeyWindow)return w;return nil;
-}
+// The host's window, never one of ours (OwnWindow.h).
+static UIWindow *HomeWindow(void){return TIOHostWindow();}
 static UIViewController *FlutterRoot(UIViewController *v){
     if([v isKindOfClass:NSClassFromString(@"FlutterViewController")])return v;
     if([v isKindOfClass:UINavigationController.class])return FlutterRoot(((UINavigationController *)v).visibleViewController);
