@@ -1,7 +1,9 @@
 """The phone release lines of tools/phone_pins.py (RELEASE_LINES, phone_stock): the 1.0.6.11 line (RayNeo AI 1.0.21)
 keeps every rule it had, and the 1.0.7.22 line (RayNeo AI 1.0.37) allows one release shape alone, C40's: RayNeo's own
 stock 1.0.7.22 ZIP, by the size and hash pinned in phone_pins.py, as the only package, on host 1037-full, for glasses on
-1.0.6.11 or 1.0.7.22. A TMG build on 1.0.7.22 is refused, alone and beside the stock package.
+1.0.6.11 or 1.0.7.22. Since p723(22) (the owner's 2026-12-16 word) 1.0.7.22 is a phone release base in build.py
+(phoneRelease true), so a TMG27 candidate tree may leave emuOnly and take the candidate name; the release line still
+refuses a TMG build on 1.0.7.22, alone and beside the stock package, until C41's packaging shape is made (step 8).
 Needs $TURBO_INPUTS (the official stock 1.0.7.22 ZIP is read from there). Reads no TMG ZIP; writes only temp folders."""
 from pathlib import Path
 import contextlib,copy,hashlib,importlib.util,io,json,os,shutil,subprocess,tempfile,zipfile
@@ -46,10 +48,10 @@ def main():
     assert pp.RELEASE_BASES==('1.0.6.11','1.0.7.22') and pp.HOSTS==('1021-full','1037-full')
     # phone_stock is build.py's phoneRelease on every base but 1.0.7.22, whose release line opts in to its stock package
     # only. The rule is phone_pins.py's: build.py is hashed into the build identity compiled into the AP, so it carries
-    # no c40 key (package_shape has no phoneStock) and phoneRelease stays false on 1.0.7.22. A base with no phone release
-    # whose line does not opt in has no phone_stock (the 1.0.6.11 fixture), and phoneStock never lets a 1.0.7.22 tree
-    # leave emuOnly or take the candidate name.
-    for base,want in (('1.0.5.5',(True,True)),('1.0.5.12',(True,True)),('1.0.6.11',(True,True)),('1.0.7.22',(False,True))):
+    # no c40 key (package_shape has no phoneStock). Since p723(22) phoneRelease is true on 1.0.7.22 too (the owner's
+    # base word; it allows a candidate, no release). A base with no phone release whose line does not opt in has no
+    # phone_stock (the 1.0.6.11 fixture).
+    for base,want in (('1.0.5.5',(True,True)),('1.0.5.12',(True,True)),('1.0.6.11',(True,True)),('1.0.7.22',(True,True))):
         assert 'phoneStock' not in build.package_shape(base),base
         assert (pp.phone_release(build,base),pp.phone_stock(build,base))==want,base
     fixture=pp.load_build();fixture.STOCK_SHAPES['1.0.6.11']=dict(fixture.STOCK_SHAPES['1.0.6.11'],phoneRelease=False)
@@ -64,9 +66,14 @@ def main():
         refused_with(lambda:pp.phone_stock(build,'1.0.7.22'),'line without phoneStock',"phoneStock must be true or false")
     with lines_patched(pp,'1.0.7.22',stockPin=None):
         refused_with(lambda:pp.phone_stock(build,'1.0.7.22'),'phoneStock without stockPin','a release line with phoneStock needs stockPin')
-    refused_with(lambda:build.emu_only({'stockBase':'1.0.7.22'}),'a 1.0.7.22 tree that is not emuOnly','emuOnly:')
-    refused_with(lambda:build.emu_only({'stockBase':'1.0.7.22','emuOnly':False}),'emuOnly false on 1.0.7.22','emuOnly:')
-    refused_with(lambda:build.archive_name(base='1.0.7.22',emu_only=False),'the candidate name on 1.0.7.22','emuOnly:')
+    # A 1.0.7.22 tree may now be a candidate (p723(22)): not emuOnly, and the candidate ZIP name.
+    assert build.emu_only({'stockBase':'1.0.7.22','emuOnly':False}) is False
+    assert build.archive_name(base='1.0.7.22',emu_only=False).endswith('-CANDIDATE-NOT-APPROVED.zip')
+    # The refusals of a base without a phone release, held on a fixture with 1.0.7.22 phoneRelease false.
+    nophone=pp.load_build();nophone.STOCK_SHAPES['1.0.7.22']=dict(nophone.STOCK_SHAPES['1.0.7.22'],phoneRelease=False)
+    refused_with(lambda:nophone.emu_only({'stockBase':'1.0.7.22'}),'a 1.0.7.22 tree that is not emuOnly, no phone base','emuOnly:')
+    refused_with(lambda:nophone.emu_only({'stockBase':'1.0.7.22','emuOnly':False}),'emuOnly false on 1.0.7.22, no phone base','emuOnly:')
+    refused_with(lambda:nophone.archive_name(base='1.0.7.22',emu_only=False),'the candidate name on 1.0.7.22, no phone base','emuOnly:')
     # The release file. Accepted: C40 (stock 1.0.7.22 alone), accepting 1.0.6.11
     # alone; and the 1.0.6.11 forms as before.
     good={'c40 stock alone':release('1.0.7.22',['1037-full'],[S7()]),
@@ -116,11 +123,13 @@ def main():
     c40=pk(good['c40 stock alone']);tmg=pk(both)
     for t,label in ((tmg_tree,'TMG25'),(tree,None if build.emu_only(tree) else pp.release_label())):
         pp.refuse_emulator_only('c40',c40,build,t,label);pp.refuse_unpinned_stock('c40',c40)
-    refused_with(lambda:pp.refuse_emulator_only('c40',tmg,build,tmg_tree,'TMG25'),'a TMG build on 1.0.7.22','stock 1.0.7.22 has no phone release (emulator only)')
+    # On the phone base 1.0.7.22 a TMG build passes this check; the release line's shape refuses it (the CLI runs below).
+    pp.refuse_emulator_only('c40',tmg,build,tmg_tree,'TMG25')
+    refused_with(lambda:pp.refuse_emulator_only('c40',tmg,nophone,tmg_tree,'TMG25'),'a TMG build on 1.0.7.22, no phone base','stock 1.0.7.22 has no phone release (emulator only)')
     refused_with(lambda:pp.refuse_emulator_only('c40',dict(tmg,zip=dict(TMG26,input='p722/x-EMU-ONLY-NOT-FOR-DEVICE.zip')),fixture_phone(pp),tmg_tree,'TMG25'),'an -EMU-ONLY- name on 1.0.7.22 even with a phone base','-EMU-ONLY-')
     refused_with(lambda:pp.refuse_emulator_only('c40',dict(tmg,zip=dict(TMG26,sha256=tree['archive']['sha256'])),fixture_phone(pp),dict(tree,emuOnly=True),'TMG25'),'the emuOnly tree ZIP on 1.0.7.22','ZIP of an emuOnly tree')
     with lines_patched(pp,'1.0.7.22',phoneStock=False):
-        refused_with(lambda:pp.refuse_emulator_only('c40',c40,build,tmg_tree,'TMG25'),'stock 1.0.7.22 without phoneStock','stock 1.0.7.22 has no phone release')
+        refused_with(lambda:pp.refuse_emulator_only('c40',c40,nophone,tmg_tree,'TMG25'),'stock 1.0.7.22 without phoneStock, no phone base','stock 1.0.7.22 has no phone release')
     refused_with(lambda:pp.refuse_emulator_only('c37',pk(good['c37 TMG24 + stock'],1),fixture,tmg_tree,'TMG25'),'stock 1.0.6.11 on a no-phone fixture','stock 1.0.6.11 has no phone release')
     for key,value in (('sha256',STOCK611['sha256']),('bytes',OFFICIAL['bytes']+1)):
         refused_with(lambda:pp.refuse_unpinned_stock('c40',dict(c40,zip=dict(OFFICIAL,**{key:value}))),'STOCK-1.0.7.22 with another '+key,'is not the official stock 1.0.7.22 ZIP that phone_pins.py pins')
@@ -142,8 +151,10 @@ def main():
                     'feedVersionName':'0100070022','feedVersionCode':100070022,'acceptOsVersions':['Strix OS 1.0.6.11'],
                     'acceptQueryCodes':['01.00.06.0011']},policy
     with zipfile.ZipFile(path) as z:assert {n:[len(z.read(n)),hashlib.sha256(z.read(n)).hexdigest()] for n in z.namelist()}==members
-    # The same bytes under a TMG label on 1.0.7.22 are refused (emulator-only base), before the stock-AP check.
-    refused_with(lambda:pp.release_pins('c40',dict(tmg,zip=dict(OFFICIAL)),path,build,tmg_tree,'TMG25'),'the official ZIP under TMG26','has no phone release')
+    # The same bytes under a TMG label on 1.0.7.22 are refused: by the stock-AP check on the phone base, and (no phone base)
+    # before it.
+    refused_with(lambda:pp.release_pins('c40',dict(tmg,zip=dict(OFFICIAL)),path,build,tmg_tree,'TMG25'),'the official ZIP under TMG26','a TMG package must be a TMG build')
+    refused_with(lambda:pp.release_pins('c40',dict(tmg,zip=dict(OFFICIAL)),path,nophone,tmg_tree,'TMG25'),'the official ZIP under TMG26, no phone base','has no phone release')
     # A changed member under the STOCK label: refused by the stock pin before the ZIP is read, even with its own pin.
     with tempfile.TemporaryDirectory(prefix='release-line-zip-') as tmp:
         raw=bytearray(path.read_bytes());raw[len(raw)//2]^=1;changed=Path(tmp)/'changed.zip';changed.write_bytes(raw)
@@ -186,7 +197,7 @@ def main():
           '1.0.7.22 line: STOCK-1.0.7.22 alone, no TMG build beside it, 1037-full only, accepts 1.0.6.11 only, '
           'stock package = the pinned official ZIP (by pin, before the ZIP is read); the line phoneStock (not build.py, a '
           'build-identity input) opens the stock package only, needs stockPin and true/false flags, '
-          'a TMG build on 1.0.7.22 and a 1.0.7.22 device tree stay refused; C40 resolves, pins, writes, checks and verifies '
+          'a TMG build on 1.0.7.22 stays refused by the line (a 1.0.7.22 candidate tree is allowed since p723(22)); C40 resolves, pins, writes, checks and verifies '
           'from the real official ZIP; %d accepted and %d refused release shapes'%(len(good),len(bad)))
 @contextlib.contextmanager
 def lines_patched(pp,base,drop=None,**change):
