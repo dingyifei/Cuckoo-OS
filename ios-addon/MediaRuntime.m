@@ -414,7 +414,14 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked,unsigned pa
   return [NSString stringWithFormat:@"Installed and the iPhone link adopted, but AMS never started: the start check has not passed (%@).",last];
  }
  // ANCS restarted discovery (Service Changed) and AMS paused on this link; the glasses resume it at the iPhone's next answer, a failure waits for a reconnect.
- if(phase==6)return [NSString stringWithFormat:@"AMS paused or stopped on the current link: ANCS restarted discovery (Service Changed stops %u). The glasses resume by themselves at the iPhone's next answer; after a failure it waits for a reconnect.",w[TMC_W_OFF_PHASE]>>8];
+ if(phase==6){
+  // From TMG27 a failed search also stops AMS on its link only, with no failure site. The counts are per boot, so the failed
+  // search is the sure cause only when no Service Changed stop was counted; with both counted, both are named.
+  unsigned stops=w[TMC_W_OFF_PHASE]>>8,absent=w[TMC_W_AMS_ABSENT],refused=w[TMC_W_DISCOVER_FAILS];
+  if(!stops&&(absent||refused))return [NSString stringWithFormat:@"AMS stopped on the current link: the search for the iPhone's media service ended without it (%u on this boot) or was refused (%u). The next connection searches again.",absent,refused];
+  NSString *paused=[NSString stringWithFormat:@"AMS paused or stopped on the current link: ANCS restarted discovery (Service Changed stops %u). The glasses resume by themselves at the iPhone's next answer; after a failure it waits for a reconnect.",stops];
+  return absent||refused?[paused stringByAppendingFormat:@" Or the search for the iPhone's media service ended without it (%u on this boot) or was refused (%u): then the next connection searches again.",absent,refused]:paused;
+ }
  // The counters cover the whole boot: AMS that started before a disconnect leaves starts behind while the phase is idle
  // again (a new link adopted or not yet). The block bits are boot-wide too, so they are named as such.
  if(phase==0)return [NSString stringWithFormat:@"AMS started earlier on this boot (%u link(s) adopted, %u start(s)), but has not started since the last disconnect (%@).",
