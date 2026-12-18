@@ -90,6 +90,9 @@ static bool host_block = true;
 static unsigned host_last_app;
 static int host_last_sets;
 unsigned tio_board_last_app(void) { return host_block ? host_last_app : 0u; }
+/* The fast-turn level (remote_native.c tio_knob_fast), off but in stage_knob_fast: every other step of these tests is one stop. */
+static unsigned host_fast;
+unsigned tio_knob_fast(uint32_t now) { (void)now; return host_fast; }
 void tio_board_last_app_set(unsigned app) { host_last_sets++; if (host_block && tb_app_rememberable(app)) host_last_app = app; }
 /* TMG23: the failure events' per-boot latch (tb_guard.c tio_board_log_first, the rule tbg_latch of tb_guard.h): a mask,
  * reset by the tests that count a failure event more than once; host_log_controller false stands for "no guard block yet"
@@ -110,6 +113,16 @@ bool tio_board_log_first(unsigned bit) { return tbg_latch(host_log_controller ? 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-const-variable"
 #include "font-v1/font_tables.inc"
+/* The view manager model: a buffer whose pointer is 4 bytes in (an unaligned word, as some tests want), big enough for the
+ * manager words board.c and this test touch on the tree's base. 64 bytes on 1.0.6.11; on 1.0.7.22 the return-home word
+ * is the last word (+0x48), so the buffer ends after it and holds the board and state words too. */
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#define BV2_VM_BYTES (4u + TIO_STOCK_MANAGER_RETURN_HOME + 4u)
+_Static_assert(4u + TIO_STOCK_MANAGER_RETURN_HOME + 4u <= BV2_VM_BYTES && 4u + TIO_STOCK_MANAGER_STATE + 4u <= BV2_VM_BYTES && 4u + TB_STOCK_MANAGER_BOARD + sizeof(void *) <= BV2_VM_BYTES,
+               "the view manager words fit the model");
+#else
+#define BV2_VM_BYTES 64
+#endif
 #pragma clang diagnostic pop
 
 static int fails, checks;
@@ -135,7 +148,7 @@ typedef struct Obj {
   void *on_delete_user;
 } Obj;
 typedef struct { void *user; unsigned code, key; } FakeEvent;
-static Obj pool[80000];   /* stage 2: rebuilds per selection step (the model never reuses a deleted object); board6: 4b and 4c together need more */
+static Obj pool[90000];   /* stage 2: rebuilds per selection step (the model never reuses a deleted object); board6: 4b and 4c together need more; the fast-turn stage adds about 7,500 */
 static int npool, deletes;
 static void obj_sync(Obj *o) {
   void *sp = o->spec, *k = o->kids;
@@ -185,13 +198,14 @@ __attribute__((unused)) static uint64_t tree_sig(const Obj *o, uint64_t h) {
   for (uint16_t i = 0; i < o->n; i++) h = tree_sig(o->kids[i], h);
   return h;
 }
-/* Fonts: menu_font(24,0) is the TMG22 node font (lat24, then cjk24); menu_font(48,0) a stock vector font (not drawn here). */
+/* Fonts: tft_page_font(24) is the module's 24 px node font (lat24, then cjk24: the 12 px tables, drawn doubled); menu_font(48,0) a stock vector font (not drawn here). */
 static TFTFont font24[2], font48;
 static int fail_create, fail_add_event, fail_heap, fail_font, fail_font24;
 void *tio_lv_obj_create_ex(void *p, uint32_t f) { (void)f; return fail_create ? NULL : new_obj(p, K_BOX); }
 static int fail_label;   /* TMG23: label creation fails (a partial page) */
 void *native_label_create(void *p) { return fail_label ? NULL : new_obj(p, K_LABEL); }
-void *menu_font(int a, int b) { (void)b; return a == 24 && !fail_font24 ? (void *)&font24[0] : a == 48 ? (void *)&font48 : NULL; }
+void *tft_page_font(int a) { return a == 24 && !fail_font24 ? (void *)&font24[0] : NULL; }
+void *menu_font(int a, int b) { (void)b; return a == 48 ? (void *)&font48 : NULL; }
 void tio_lv_obj_delete(void *o) { del_obj(o); }
 void tio_lv_obj_remove_flag(void *o, uint32_t f) { ((Obj *)o)->flags &= ~f; ((Obj *)o)->sets++; }
 void tio_lv_obj_add_flag(void *o, uint32_t f) { ((Obj *)o)->flags |= f; ((Obj *)o)->adds++; ((Obj *)o)->sets++; }
@@ -367,8 +381,7 @@ void *stock_board_apply(void *out, void *vm, uint32_t dirty, uint32_t layout, ui
   return out;
 }
 /* Stage 2: the stock calls of the click site, the launch and the back-to-board step. */
-static uint8_t launcher_obj[0x200];
-void *tio_launcher_global = launcher_obj;
+void *volatile tio_view_manager_global;   /* the stock ViewManager singleton (firmware_profile.h's tio_view_manager()) */
 static int set_state_calls, report_calls, open_calls, board_open_calls;
 static unsigned last_state, last_board_open;
 static void *last_state_vm;
@@ -653,13 +666,17 @@ static void draw_label(const Obj *o, int ox, int oy) {
     const TFTFont *src = NULL;
     const uint32_t *gd = f ? glyph_of(f, cp, &src) : NULL;
     if (!gd) { printf("render: U+%04X not in the tables (label \"%s\")\n", cp, o->text); fails++; continue; }
-    uint32_t bi = gd[0] & 0xfffffu, adv = (gd[0] >> 20) / 16u;
-    int bw = (int)(gd[1] & 255u), bh = (int)(gd[1] >> 8 & 255u), gx = (int8_t)(gd[1] >> 16), gy = (int8_t)(gd[1] >> 24);
+    /* The 24 px text fonts use the 12 px tables and draw every measure and pixel twice as large (font-v1's doubling
+     * callbacks, tests/font_double_test.c); every other font here is drawn as it is stored. */
+    int by = src == &font24[0] || src == &font24[1] ? 2 : 1;
+    uint32_t bi = gd[0] & 0xfffffu, adv = (gd[0] >> 20) / 16u * (uint32_t)by;
+    int sw = (int)(gd[1] & 255u), bw = sw * by, bh = (int)(gd[1] >> 8 & 255u) * by;
+    int gx = (int8_t)(gd[1] >> 16) * by, gy = (int8_t)(gd[1] >> 24) * by;
     const uint8_t *bits = (const uint8_t *)((const TFTDsc *)src->dsc)->glyph_bitmap + bi;
     int y0 = top + (int)(f->line_height - f->base_line) - bh - gy;
     for (int r = 0; r < bh; r++)
       for (int c = 0; c < bw; c++) {
-        unsigned k = (unsigned)(r * bw + c);
+        unsigned k = (unsigned)(r / by * sw + c / by);
         if (!(bits[k / 8] >> (7 - k % 8) & 1u)) continue;
         int px = pen + gx + c, py = y0 + r;
         if (px < ox + o->x || px >= ox + o->x + o->w || py < top || py >= top + o->h) continue;   /* the label clips */
@@ -838,7 +855,7 @@ static void s2_render(const char *dir, const char *name) {
 }
 static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   s2_vm = vm;
-  void *vmp = vm; memcpy(launcher_obj + TIO_STOCK_LAUNCHER_MANAGER, &vmp, sizeof vmp);
+  tio_view_manager_global = vm;
   vm_state(0);
   sample_data(false, false);
   m8_hook_board_show(bv);
@@ -889,7 +906,7 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   {
     uint8_t *b2 = port_allocate_board();
     CHECK(m8_hook_board_ctor(b2, 0, 0, 0, 0) == b2);
-    _Alignas(8) uint8_t vm2buf[64]; memset(vm2buf, 0, sizeof vm2buf);
+    _Alignas(8) uint8_t vm2buf[BV2_VM_BYTES]; memset(vm2buf, 0, sizeof vm2buf);
     uint8_t *vm2 = vm2buf + 4; void *b2p = b2; memcpy(vm2 + TB_STOCK_MANAGER_BOARD, &b2p, sizeof b2p);
     sc = set_state_calls;
     m8_hook_vm_set_state(vm2, 1);
@@ -2134,6 +2151,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
 #include "board_v2_test_4m.inc"   /* stage 4 combined (board6, C6) */
 #include "board_v2_test_tmg23.inc"   /* TMG23: the failure events 161 to 166, once per boot */
 #include "board_v2_test_tmg24.inc"   /* TMG24: the day marker before a tomorrow event's title */
+#include "board_v2_test_knob.inc"    /* fast knob turns in a long selection and in the schedule list */
 
 /* ---- stage 3b (BUILD-STAGE3.md B8, items 4, 5, 7, 8 and 9 at module level), in the TB_TEST_CLOCKS builds ---- */
 /* The ink of one clock (its objects alone) as x0, y0, x1, y1 (inclusive); false when nothing is lit. */
@@ -2259,7 +2277,7 @@ static int clocks_main(const char *dir) {
   Obj *page = new_obj(NULL, K_BOX);
   root = new_obj(page, K_BOX);
   set_root(bv, root); set_board_byte(bv, TB_STOCK_BOARD_DEAD, 0);
-  _Alignas(8) uint8_t vmbuf[64]; memset(vmbuf, 0, sizeof vmbuf);
+  _Alignas(8) uint8_t vmbuf[BV2_VM_BYTES]; memset(vmbuf, 0, sizeof vmbuf);
   uint8_t *vm = vmbuf + 4;
   void *bvp = bv; memcpy(vm + TB_STOCK_MANAGER_BOARD, &bvp, sizeof bvp);
   s2_vm = vm;
@@ -2491,7 +2509,12 @@ int main(int argc, char **argv) {
 
   /* Allocation and constructor check: 0x320 bytes (stage 3a); an overrunning constructor leaves the board unarmed (plain stock). */
   /* The host is 64-bit, so this only checks the names; the tail size proof is board.h's _Static_assert in the 32-bit build. */
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+  /* 1.0.7.22: the stock BoardView is 0x2c8 bytes (the allocation edit's stock size), so the same 112-byte tail makes 0x338. */
+  CHECK(TB_ALLOC_BYTES == 0x338u && TB_TAIL_BYTES == 112u && TB_ALLOC_BYTES == TB_STOCK_BOARD_BYTES + TB_TAIL_BYTES);
+#else
   CHECK(TB_ALLOC_BYTES == 0x330u && TB_TAIL_BYTES == 112u);
+#endif
   ctor_bytes = TB_STOCK_BOARD_BYTES + 4;
   uint8_t *bad = port_allocate_board();
   CHECK(bad && last_new == TB_TAIL_END);
@@ -2519,7 +2542,7 @@ int main(int argc, char **argv) {
   root->flags = TIO_STOCK_OBJ_FLAG_HIDDEN;
   indicator->flags = TIO_STOCK_OBJ_FLAG_HIDDEN;
   set_root(bv, root); set_board_byte(bv, TB_STOCK_BOARD_DEAD, 0);
-  _Alignas(8) uint8_t vmbuf[64]; memset(vmbuf, 0, sizeof vmbuf);
+  _Alignas(8) uint8_t vmbuf[BV2_VM_BYTES]; memset(vmbuf, 0, sizeof vmbuf);
   uint8_t *vm = vmbuf + 4;
   void *bvp = bv; memcpy(vm + TB_STOCK_MANAGER_BOARD, &bvp, sizeof bvp);
 
@@ -2889,6 +2912,7 @@ int main(int argc, char **argv) {
   stage4m(bv, vm, dir);
   stage_tmg23_events(bv, vm);
   stage_tmg24_tomorrow(bv, vm, dir);
+  stage_knob_fast(bv, vm);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
 
   /* The stock 24 px font missing when Main's root dies: the clock font cannot be detached, so it is kept (not freed under its

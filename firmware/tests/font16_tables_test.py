@@ -8,7 +8,7 @@ R5, the table:
   - every glyph of the uni16 table decodes, by stock LVGL's fmt_txt rules (tests/font_tables_test.py's decoder, which
     reads the emitted C text), to exactly the pixels and advance of the BDF glyph; every code point 0..0xFFFF finds a
     glyph exactly when it is on the explicit lists, tools/font16_codepoints.txt (the base list: 3,872 code points, the
-    code points of today's tables) and tools/font16_additions.txt (tmg23n(4b): 422 more), 4,294 in all; metrics line 18
+    code points of today's tables) and tools/font16_additions.txt (tmg23n(4b): 422 more; fonts(2): 686 more), 4,980 in all; metrics line 18
     (a pitch of at least 17, so lines of hanzi do not touch), base 3, underline -2 / 1.
 tmg23n(4b), the additions (read with this test's own reader; each block against this test's own copy of its rule):
   A1  [gb2312-level1] is exactly the GB2312 level 1 hanzi the base list lacks (380), with level 1 derived here from the
@@ -18,6 +18,9 @@ tmg23n(4b), the additions (read with this test's own reader; each block against 
   A3  [named-exceptions] is exactly this test's copy of the owner's 24 chat interjections (EXCEPTIONS-CONFIRMED.md), each
       line with its reason, none in GB2312 level 1 or the base list, the block pinned by SHA-256, and every one drawn
       from the table (U+55EF among them);
+  A4  fonts(2): [latin-ext-a], [greek], [cyrillic] and [ipa] are each exactly this test's own copy of the rule (every
+      assigned code point of U+0100..017F, U+0370..03FF, U+0400..04FF, U+0250..02FF that is not Mn, Me or Cf, less the
+      base list), every one is in the table at advance 8, and the generator refuses a block with a mark added;
   G1  the table fits stock's fmt_txt fields: fewer than 512 cmaps and every glyph_id_start below 65,536, and the
       generator's guard refuses a table past either limit;
   G2  no selected code point is a combining or format mark (Mn, Me, Cf), and the generator refuses one that passes every
@@ -40,12 +43,13 @@ The license obligations (OBLIGATIONS.md items 1 to 6):
       advance 8 (the half-width look is accepted; the layout measures with the same table).
 The linked AP holding the notice (O4 of the image side) is tests/notif_card_image_test.py check 6.
 R1, the system tables and the boot path:
-  - lat12, lat24, cjk12 and cjk24, the tables TMG22's shim installs in the 20 px and 24 px default chains at every boot,
-    are those of the tag fw/tmg22: their emitted C text equals the text of the tag's font_tables.inc (read with git show,
+  - lat12 and cjk12, the tables TMG22's shim installs in the 20 px default chain at every boot (and, doubled when drawn,
+    in the 24 px one), are those of the tag fw/tmg22: their emitted C text equals the text of the tag's font_tables.inc (read with git show,
     never retyped), and their full digest (every glyph record, the whole bitmap, every cmap, the metrics) equals the
     digest of the tag's tables (the approach of feat/tmg23's font_tables_test.py, R1);
-  - the font module's boot path (the shim, install, the board label's font request, the bitmap callback and its two
-    helpers) has fw/tmg22's text, so nothing of the card's runs at boot through it;
+  - in the font module's boot path the board label's font request, the bitmap callback and a helper have fw/tmg22's text,
+    and the shim, install with its helpers and tft_is_ours the text pinned in tests/font_tables_test.py: since the text
+    size, the boot path puts turbo-px16 at the 18 and 20 px nodes, and the card's own font is still made at the first card;
   - the card font's constructor (tft_card16_font_new) and its template (tft_uni16_font) are named only in font_test.c,
     font_test.h, font16_tables.inc and, for the constructor, notif-v1/notif_card.c, where it is called once, inside
     notif_card_font; the lock's card-font slot is named only in lock_native.c and notif_card.c.
@@ -92,8 +96,8 @@ TMG22_TAG = 'fw/tmg22'
 TMG22_COMMIT = '3774e9893c9783be3ec4e74579c29cf7e583958e'
 TMG22_INC = 'firmware/src/font-v1/font_tables.inc'
 TMG22_FONT_TEST = 'firmware/src/font-v1/font_test.c'
-CHAIN = ('lat12', 'lat24', 'cjk12', 'cjk24')
-BOOT_PATH = ('tft_glyph_bitmap', 'tft_is_ours', 'tft_stock_value', 'tft_board_font', 'install', 'tft_preload_shim')
+CHAIN = ('lat12', 'cjk12')
+BOOT_PATH = ('tft_glyph_bitmap', 'tft_board_font')   # the others: T.BOOT_PATH_TEXT24
 # This test's own copies (the manager's licence check quotes the line; OBLIGATIONS.md items 2 and 3).
 COPYRIGHT_LINE = ('Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, '
                   'David Corbett, Ælla Chiana Moskopp, Rebecca Bettencourt, Minseo Lee, Ho-Seok Ee, et al.')
@@ -129,7 +133,10 @@ NARROW_4B = '–•€™♥✓'   # 8 px cells in Unifont
 NAMED_4B = '嗯呃噢喔咦嘞呗嗨嘍喽嗷噗啧哒呦嗒咚嗖欸诶唔咔啾喵'   # EXCEPTIONS-CONFIRMED.md's table order
 NAMED_4B_SHA256 = '7c4cab1cb63eaf405e4c951467be3c9769a2ba425773eb76a765bbb5c6cca92b'   # its 'U+XXXX' lines, sorted
 NAMED_REASON = 'chat interjection, owner-approved exception'
-BLOCKS_4B = (('gb2312-level1', 380), ('symbols', 18), ('named-exceptions', 24))
+BLOCKS_4B = (('gb2312-level1', 380), ('symbols', 18), ('named-exceptions', 24),
+             ('latin-ext-a', 128), ('greek', 135), ('cyrillic', 249), ('ipa', 174))   # fonts(2): the last four
+SCRIPTS_F2 = {'latin-ext-a': (0x0100, 0x017F), 'greek': (0x0370, 0x03FF), 'cyrillic': (0x0400, 0x04FF),
+              'ipa': (0x0250, 0x02FF)}   # this test's own copy (fonts(2)): one range each, IPA Extensions + modifiers
 MARKS = ((0x0301, 'Mn'), (0x20DD, 'Me'), (0x0600, 'Cf'))   # combining acute, enclosing circle, Arabic number sign
 TARBALL_SOURCES = ('font/plane00/plane00-unassigned.hex', 'font/plane00/pua.hex', 'font/plane00/plane00-nonprinting.hex')
 failures = []
@@ -253,7 +260,7 @@ def table_check(bdf, glyphs):
         return 0, None, None
     t = tables['uni16']
     want = set(explicit_list())
-    check(len(want) == 4294, 'code point list: %d' % len(want))
+    check(len(want) == 4980, 'code point list: %d' % len(want))
     check(t['metrics'] == (18, 3, -2, 1) and t['metrics'][0] >= 17, 'uni16 metrics %s (line pitch must be 17 or more)' % (t['metrics'],))
     check(t['glyph'][:2] == [0, 0], 'uni16: glyph id 0 is not reserved')
     prev_end = -1
@@ -279,6 +286,7 @@ def table_check(bdf, glyphs):
         len(found), len(want), sorted(found - want)[:5], sorted(want - found)[:5]))
     check(len(t['glyph']) == 2 * (len(want) + 1), 'uni16: glyph_dsc has %d entries' % (len(t['glyph']) // 2))
     t['found'] = found
+    t['adv8'] = {cp for cp, a in adv_of.items() if a == 8 * 16}   # fonts(2) A4
     # O6: the 32 narrow symbols are in the table at 8 px (advance in 1/16 px)
     check(len(NARROW) == 32 and all(adv_of.get(ord(c)) == 8 * 16 for c in NARROW),
           'O6: the 32 symbols are not all in turbo-px16 at advance 8: %s' % [
@@ -440,7 +448,9 @@ def failclosed_check(base):
                                   ('a level 1 block with a level 2 hanzi', 'gb2312-level1', sorted(d['gb2312-level1'] + [0x55EF])),
                                   ('a symbols block with another symbol', 'symbols', sorted(d['symbols'] + [0x2605])),
                                   ('a named exception from level 1', 'named-exceptions', sorted(d['named-exceptions'] + [0x54C7])),
-                                  ('a named exception from the base list', 'named-exceptions', sorted(d['named-exceptions'] + [0x4E2D]))):
+                                  ('a named exception from the base list', 'named-exceptions', sorted(d['named-exceptions'] + [0x4E2D])),
+                                  ('a cyrillic block with a combining mark', 'cyrillic', sorted(d['cyrillic'] + [0x0483])),
+                                  ('an ipa block without one letter', 'ipa', d['ipa'][1:])):
             check(refuses(U.check_additions, base, [(n, codes if n == name else c) for n, c in blocks]),
                   'O4: check_additions accepts %s' % what)
     finally:
@@ -506,6 +516,14 @@ def additions_check(t):
           'A3: a named exception line does not carry its reason')
     check(not set(named) & (level1 | base), 'A3: a named exception is in GB2312 level 1 or the base list')
     check(all(ord(c) in found for c in NAMED_4B) and 0x55EF in found, 'A3: a named exception is not in the table')
+    # A4 (fonts(2)): the four script blocks, by this test's own rule, all in the table at advance 8
+    adv8 = t['adv8'] if t else set()
+    for name, (lo, hi) in SCRIPTS_F2.items():
+        got, _ = b.get(name, ([], []))
+        rule = [c for c in range(lo, hi + 1)
+                if unicodedata.category(chr(c)) not in ('Cn', 'Mn', 'Me', 'Cf') and c not in base]
+        check(got == rule, 'A4: the %s block is not the rule\'s %d code points' % (name, len(rule)))
+        check(set(got) <= found and set(got) <= adv8, 'A4: a %s code point is not in the table at advance 8' % name)
     for n, c, _ in blocks:
         check(c == sorted(set(c)) and not set(c) & base, 'A: block %s is not sorted and unique, or overlaps the base list' % n)
     return {n: len(c) for n, c, _ in blocks}
@@ -516,8 +534,8 @@ def limits_check(t):
     if not check(t is not None, 'G1: no uni16 table'):
         return None
     ncm, top = len(t['cmaps']), max(gid for _, _, _, gid, _ in t['cmaps'])
-    check(ncm < 512 and ncm == 14, 'G1: uni16 has %d cmaps (stock holds at most 511; 14 expected)' % ncm)
-    check(top < 65536 and top == 4292, 'G1: largest glyph_id_start %d (a u16; 4,292 expected)' % top)
+    check(ncm < 512 and ncm == 20, 'G1: uni16 has %d cmaps (stock holds at most 511; 20 expected)' % ncm)
+    check(top < 65536 and top == 4978, 'G1: largest glyph_id_start %d (a u16; 4,978 expected)' % top)
     guard = getattr(U, 'check_limits', None)
     if not check(guard is not None, 'G1: the generator has no check_limits guard'):
         return ncm, top
@@ -585,6 +603,8 @@ def source_check():
         for fn in BOOT_PATH:
             a, b = c_function(cur, fn), c_function(old, fn)
             check(a is not None and a == b, 'font_test.c %s differs from %s (the boot path must stay TMG22\'s)' % (fn, TMG22_TAG))
+        for fn, want in T.BOOT_PATH_TEXT24.items():
+            check(sha((c_function(cur, fn) or '').encode()) == want, 'font_test.c %s is not the reviewed text' % fn)
     allowed = {   # (pattern, files where it may occur)
         'a call or declaration of tft_card16_font_new': (r'\btft_card16_font_new\s*\(', {'font-v1/font_test.c', 'font-v1/font_test.h', 'notif-v1/notif_card.c'}),
         'the template tft_uni16_font': (r'\btft_uni16_font\b', {'font-v1/font_test.c', 'font-v1/font16_tables.inc'}),
@@ -639,10 +659,10 @@ def main():
           'for the %d listed code points; O1 OFL-only wording in %d texts; O2 the exact header; O3 license file = header '
           'with the verbatim copyright notice + the pinned OFL text, and the in-image notice is the same bytes; O4 the '
           'generator stops on each altered input; O5 no listed glyph is a placeholder and the generator refuses six kinds; '
-          'O6 the 32 narrow symbols at 8 px (12 px in fw/tmg22); A1-A3 the additions blocks %s (all 3,755 GB2312 level 1 '
-          'hanzi, the 18 symbols with O6b advances, the 24 pinned named exceptions); G1 %d cmaps, largest glyph_id_start %d, '
+          'O6 the 32 narrow symbols at 8 px (12 px in fw/tmg22); A1-A4 the additions blocks %s (all 3,755 GB2312 level 1 '
+          'hanzi, the 18 symbols with O6b advances, the 24 pinned named exceptions, the four script blocks at 8 px); G1 %d cmaps, largest glyph_id_start %d, '
           'the guard refuses 512 cmaps and 65,536; G2 no Mn/Me/Cf selected, %d refused; R1: %s equal %s (C text and '
-          'digest: %s); the boot path has %s\'s text; the card font names checked in %d source files' % (
+          'digest: %s); the boot path has %s\'s text and text24\'s; the card font names checked in %d source files' % (
               n, listed, scanned, blocks, limits[0], limits[1], marks, ', '.join(CHAIN), TMG22_TAG,
               ', '.join('%s %s' % (k, v[:12]) for k, v in digests.items()), TMG22_TAG, files))
     return 0

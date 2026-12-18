@@ -297,6 +297,16 @@ def main():
     old_shape=copy.deepcopy(c39);old_shape['firmware']='TMG98';raw=stock10512.read_bytes()
     old_shape['zip']={'input':'tmg98/x.zip','bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
     refused_with(lambda:pp.release_pins('c39',old_shape,stock10512,build,*T),'a 1.0.5.12 ZIP listed under 1.0.6.11','not a build on stock 1.0.6.11')
+    # An emulator image says so in its own bytes: refused with a release name, a free label and no record that marks it. The notice is put into
+    # the AP's last zero bytes before its 8-byte trailer, so that everything else about this build still passes.
+    with zipfile.ZipFile(ap_zip) as z:marked=bytearray(z.read('nuttx_ap.bin'))
+    notice=build.EMU_NOTICE.encode();at=len(marked)-8-len(notice);marked[at:at+len(notice)]=notice
+    raw=rewrite_zip(ap_raw,{'nuttx_ap.bin':bytes(marked)});emu_image=Path(ap_dir.name)/'emu-image.zip';emu_image.write_bytes(raw)
+    named={**ap_only,'zip':{'input':'x/emu-image.zip','bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}}
+    refused_with(lambda:pp.release_pins('c39',named,emu_image,build,real_tree,'TMG99'),'an emulator image under a release name','holds an emulator-only image')
+    refused_with(lambda:pp.resolve({**named,'zip':{**named['zip'],'input':'emu-image.zip'}},ap_dir.name,'c39',build,real_tree,'TMG99'),'the same through resolve','holds an emulator-only image')
+    # The notice of the check is the one the module carries.
+    board=(FW/'src/board-emu-v2/board.c').read_text();assert board.count('tb_notice[]="TurboIO " TIO_RELEASE_LABEL')==1 and build.EMU_NOTICE+'";' in board
     emu_tree={'archive':{'sha256':ap_only['zip']['sha256']},'stockBase':c39['stockBase'],'emuOnly':True}
     refused_with(lambda:pp.release_pins('c39',ap_only,ap_zip,build,{**emu_tree,'archive':{'sha256':'0'*64}},ap_only['firmware']),'the label of an emuOnly tree','label of an emuOnly tree')
     refused_with(lambda:pp.release_pins('c39',ap_only,ap_zip,build,emu_tree,'TMG99'),'the ZIP of an emuOnly tree','ZIP of an emuOnly tree')

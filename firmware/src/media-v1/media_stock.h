@@ -1,7 +1,8 @@
 #ifndef TIO_MEDIA_STOCK_H
 #define TIO_MEDIA_STOCK_H
-/* The stock entries the AMS hook uses (DESIGN-v2.1.md §1, §3). All are link.ld symbols, with newOnly rows in
- * build-inputs.json (1.0.6.11 only) but for the queue post and the mutex lock, rows of the rebase table (tmg25(18)). No stock RAM address is written in this
+/* The stock entries the AMS hook uses (DESIGN-v2.1.md §1, §3). The four controls entries stay together in the
+ * 1.0.7.22 newOnly block, including the post and lock that TMG25(18) moved to the source branch's earlier table.
+ * No stock RAM address is written in this
  * tree: the three RAM addresses are read at run time from the literal pool of a pinned stock function (media_stock.c),
  * whose bytes are fixed by the pinned stock AP. Shape checks of these entries were run privately on the pinned AP and
  * are not part of the gate (decomp dirty/tmg24-music). */
@@ -33,9 +34,8 @@ extern const uint8_t stock_ancs_cbtab_ldr[], stock_ancs_slots_ldr[], stock_ancs_
  * disconnect callback, loads ANCS's recursive mutex, the one that callback frees a conn under and that ANCS takes before its
  * own Control Point write; data, never called. rnlink's queue post (fn, code, arg, len, ctx): ctx 0 is its control queue,
  * whose thread (the client socket's task group, higher priority than the LVGL task) runs fn(code, arg) and then frees a
- * non-NULL arg. The mutex lock and unlock (0 = done). The queue post and the lock are rows of the rebase table;
- * the LDR and the unlock are newOnly rows (1.0.6.11; the unlock's 1.0.5.12 counterpart is recorded there). Their 1.0.7.22
- * counterparts are in the private port notes, not in this tree. */
+ * non-NULL arg. The mutex lock and unlock (0 = done). All four are newOnly rows of build-inputs.json, each with its 1.0.6.11
+ * counterpart there. */
 extern const uint8_t stock_ancs_mutex_ldr[];
 extern int stock_ctl_post(void (*)(uint8_t, void *), uint8_t, void *, int, uint8_t);
 extern int stock_mutex_lock(void *), stock_mutex_unlock(void *);

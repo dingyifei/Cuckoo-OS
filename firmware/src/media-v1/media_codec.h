@@ -31,9 +31,13 @@
  *   The probe is answered and never acted on: a reply means the glasses take op 3. One TMR1 per request, and one more,
  *   TMR_LATE, only for a request answered TMR_NO_ANSWER whose outcome the glasses learn later:
  *   TMR1: 0 "TMR1" | 4 version 1 | 5 op 3 | 6 the command | 7 result (TMR_*) | 8 request | 12 live state | 13 origin |
- *         14 status (the iPhone's ATT status for TMR_WRITE_FAILED after a write, the low byte of the call's return for one refused at once,
+ *         14 status (the write status, below, for TMR_WRITE_FAILED after a write, the low byte of the call's return for one refused at once,
  *         the TMR_WHY_* bits for TMR_NOT_READY, TMR_STALE_OLDER for an older request sent again; 0xff none) | 15 flags (TMR_RC_*) | 16 supported commands (u16, bit n =
  *         RemoteCommandID n; meaningful with TMR_RC_LIST) | 18..27 zero | 28 CRC.
+ *   The write status is 0 when the iPhone accepted the write. Otherwise it depends on the glasses' stock firmware. 1.0.6.11
+ *   passes the iPhone's ATT error code unchanged. 1.0.7.22 maps it first: 2 gives 5, 3 gives 6, 5 gives 3,
+ *   6 gives 2, 0x0d gives 7, 0x0f gives 4, and every other code gives 1, also all above 0x0f, so a refusal by AMS itself
+ *   or by the playing app no longer says why. Test it for zero or non-zero only.
  *   TMG24 drops op 3 without a reply (its decode takes ops 0 to 2 only); phones before C38 never send it, and their TMR1
  *   decode refuses op 3 and every result above TMR_UNAVAILABLE.
  *
@@ -75,15 +79,15 @@ enum {
   TMC_W_START_FIRES,     /* start checks that issued our search */
   TMC_W_START_BLOCKED,   /* write or subscribe completions seen while the start check could not fire */
   TMC_W_SEARCHES,        /* AMS service searches issued */
-  TMC_W_DISCOVER_FAILS,  /* a search call refused at once */
+  TMC_W_DISCOVER_FAILS,  /* a search call refused at once (from TMG27 it stops music on that link only) */
   TMC_W_AMS_RESULTS,     /* AMS service results claimed */
   TMC_W_COMPLETIONS,     /* search completions claimed: since TMG24 (93) only the one before our AMS result (pre_completions) */
-  TMC_W_AMS_ABSENT,      /* search completed with a status, no AMS result or a bad range */
+  TMC_W_AMS_ABSENT,      /* a failed search: completed with a status (counted from TMG27), or an AMS result with a status or a bad range; from TMG27 it stops music on that link only */
   TMC_W_SUBSCRIBE,       /* EU find status | subscribe call return | subscribe completion status | EU found (0/1) */
   TMC_W_WRITES,          /* track write call return | track completion status | player write call return | player completion status */
   TMC_W_READY,           /* times READY reached */
   TMC_W_READY_MS,        /* tick of the last READY */
-  TMC_W_FAIL,            /* first client-thread failure (TMC_FAIL_*) | phase then | GATT status or call return | LVGL disable reason (TMC_OFF_*) */
+  TMC_W_FAIL,            /* first client-thread failure that turned music off for the boot (TMC_FAIL_*) | phase then | GATT status or call return | LVGL disable reason (TMC_OFF_*) */
   TMC_W_FAIL_MS,         /* tick of that failure */
   TMC_W_OFF_MS,          /* tick of the LVGL disable */
   TMC_W_OFF_PHASE,       /* AMS phase at the LVGL disable | Service Changed stops (24) */
@@ -102,7 +106,7 @@ enum {
   TMC_W_SWITCH_GEN,      /* the switch record's generation */
   /* Appended in TMG24 (94); never renumber. */
   TMC_W_RESULT_MS,       /* tick of the AMS result that ended the last search (0: none yet) */
-  TMC_W_SEARCH_PASSED,   /* discover events on our link passed to ANCS while SEARCH (16) | our leading completion passed while ANCS was busy, in SEARCH or after the busy stop (8; not a subset of the first count) | status of the claimed completion before our result (0xff: none) */
+  TMC_W_SEARCH_PASSED,   /* discover events on our link passed to ANCS while SEARCH (16) | our leading completion passed while ANCS was busy (from TMG27 only one with status 0), in SEARCH or after the busy stop (8; not a subset of the first count) | status of the claimed completion before our result (0xff: none) */
   /* Appended in TMG24 (102), the step latencies (DEVICE-RESULT-2); deltas in ms, saturating at 0xffff, which also means "not yet". */
   TMC_W_SUBSCRIBE_MS,    /* tick when our subscribe call returned (0: none yet) */
   TMC_W_DONE_DELTAS,     /* subscribe completion - subscribe call (16) | track write completion - subscribe completion (16) */
@@ -119,10 +123,30 @@ enum {
   TMC_W_RC_LIST,         /* supported-command mask (16) | list known on this link (8) | Remote Command notifications (8) */
   TMC_W_RC_COUNTS,       /* writes issued (8) | their completions (8) | commands answered without a write the iPhone saw: stale, not ready, unsupported, busy, an older id, a refused call (8; a refused call is also in the first count) | completions with a non-zero status (8) */
   TMC_W_RC_LAST,         /* last completion status (8) | last hand-off, post to the control thread in ms (8) | last write to completion in ms (16) */
+  /* Appended for the music wake-up measurement (decomp dirty/future-20261214/music-wake-measure/MEASURE-MUSIC-WAKE.md); never
+   * renumber. Read-only counts since boot: read at the start and the end of a run and subtract. The 16-bit halves saturate
+   * at 0xffff (a run that starts with one there needs a restart first); the full words wrap. */
+  TMC_W_EU_KINDS = 56,   /* Entity Update notifications on our link, by the raw bytes: Track entity (16) | Player PlaybackInfo (16); the rest of TMC_W_NOTIFIES is other attributes or too short */
+  TMC_W_EU_SAME,         /* of those, applied and nothing changed: Track (16) | PlaybackInfo with the same state, rate and player presence, only elapsed (16) */
+  TMC_W_EU_GROUPS,       /* AMS notifications on our link (Entity Update or Remote Command) TMC_GROUP_MS or more after the previous one */
+  TMC_W_ANCS_EVENTS,     /* ANCS's own events on our link, passed to stock while the words are ours: notifications (16) | write completions (16) */
+  TMC_W_UPLINK,          /* LVGL ticks that sent at least one TMN1 record, over any link (16) | of those, sent over BLE TMC_LINK_IDLE_MS or more after the previous one over BLE (16) */
+  TMC_W_UPLINK_FAST_MS,  /* ms of the union of the TMC_LINK_IDLE_MS windows after each tick that sent over BLE (counted in full when the window opens) */
+  TMC_W_DARK_TICKS,      /* lock ticks (media_tick) that saw the screen off */
+  TMC_W_DARK_MS,         /* ms between two consecutive lock ticks that both saw the screen off, summed */
   TMC_WORDS,
   TMC_WORDS_PER_PAGE = 4,
   TMC_PAGES = (TMC_WORDS + TMC_WORDS_PER_PAGE - 1) / TMC_WORDS_PER_PAGE
 };
+/* The wake-up words' two spans: notifications closer than TMC_GROUP_MS share a group (a guess at one wake-up of the AP's
+ * client thread, not a measured one); TMC_LINK_IDLE_MS is the quiet time after which stock relaxes the RNLink GATT link to
+ * its slower interval (the glasses idle study, 2026-12-02), so a send after that much quiet may wake the link up again.
+ * Only traffic over BLE restarts that time, sent or received. While the iPhone's iAP2 session is open stock sends over
+ * Bluetooth Classic, so a run whose sends all went that way adds to the low half of TMC_W_UPLINK only: that says nothing
+ * about the Classic link.
+ * Opening the phone's Music page to read the words makes the glasses send the feed again: one tick more in each read, and
+ * over BLE also one send after quiet and TMC_LINK_IDLE_MS. Subtract them once per run. */
+enum { TMC_GROUP_MS = 1000, TMC_LINK_IDLE_MS = 30000 };
 enum { TMC_INSTALL_NONE = 0, TMC_INSTALL_DONE = 1, TMC_INSTALL_REFUSED_LITERALS = 2, TMC_INSTALL_REFUSED_WORDS = 3 };
 enum { TMC_BLOCK_STATUS = 1u, TMC_BLOCK_PHASE = 2u, TMC_BLOCK_EVIDENCE = 4u, TMC_BLOCK_BUSY = 8u, TMC_BLOCK_DISABLED = 16u };
 /* Why the last P4-resume check did not fire (DESIGN-v2.2.md §3): the ANCS completion's status; ANCS's +5 not 0; ours still
@@ -130,6 +154,7 @@ enum { TMC_BLOCK_STATUS = 1u, TMC_BLOCK_PHASE = 2u, TMC_BLOCK_EVIDENCE = 4u, TMC
  * reach READY; a SEARCH-phase pause (no EU); disabled. */
 enum { TMC_RB_STATUS = 1u, TMC_RB_BUSY = 2u, TMC_RB_PENDING = 4u, TMC_RB_SPACING = 8u, TMC_RB_BOUND = 16u, TMC_RB_CAP = 32u,
        TMC_RB_NO_EU = 64u, TMC_RB_DISABLED = 128u };
+/* TMC_FAIL_DISCOVER_CALL and TMC_FAIL_SEARCH come from TMG26 and older only: from TMG27 a failed search is no failure for the boot. */
 enum { TMC_FAIL_NONE = 0, TMC_FAIL_DISCOVER_CALL, TMC_FAIL_SEARCH, TMC_FAIL_SUBSCRIBE_CALL, TMC_FAIL_TRACK_CALL, TMC_FAIL_PLAYER_CALL,
        TMC_FAIL_SUBSCRIBE_DONE, TMC_FAIL_TRACK_DONE, TMC_FAIL_PLAYER_DONE, TMC_FAIL_UNEXPECTED,
        TMC_FAIL_EU_FIND };   /* appended (never renumber): the Entity Update lookup missed or gave handle 0 */
@@ -141,13 +166,13 @@ enum { TMR_OK = 0, TMR_BLOCKED = 1, TMR_INVALID = 2, TMR_STORAGE = 3, TMR_UNAVAI
  *                     took its place (status 0xff); or the request is one of the last 8 the glasses posted and not the
  *                     newest answered one (status TMR_STALE_OLDER): it had its own reply and is never written again
  *   TMR_NOT_READY     not written: AMS is not running on this link or has no Remote Command (status: TMR_WHY_* bits)
- *   TMR_WRITE_FAILED  the iPhone answered the write with an ATT error (status: that), or the call refused it at once (status: the low byte of the call's return)
+ *   TMR_WRITE_FAILED  the iPhone answered the write with an ATT error (status: the write status), or the call refused it at once (status: the low byte of the call's return)
  *   TMR_UNSUPPORTED   not written: the iPhone's list of supported commands is known, not empty, and lacks this one
  *   TMR_NO_ANSWER     written (or being written), no answer within TMR_RC_REPLY_MS: it may still act
  *   TMR_BUSY          not written: an earlier command still waits for the iPhone's answer
  *   TMR_LATE          the second reply of a TMR_NO_ANSWER request, sent once (a retry of the newest request gets its
  *                     last reply again, as always): its outcome came after the reply. Status 0: the iPhone accepted the
- *                     write. Otherwise it did not act: the iPhone's ATT status, the low byte of the call's return, or 0xff when the
+ *                     write. Otherwise it did not act: the write status, the low byte of the call's return, or 0xff when the
  *                     control thread did not write it after all. Not sent when the link dropped first or a newer command
  *                     was posted first; the player's state comes, as always, with the next Entity Update */
 enum { TMR_STALE = 5, TMR_NOT_READY = 6, TMR_WRITE_FAILED = 7, TMR_UNSUPPORTED = 8, TMR_NO_ANSWER = 9, TMR_BUSY = 10, TMR_LATE = 11,

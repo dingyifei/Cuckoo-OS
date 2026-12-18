@@ -4,7 +4,8 @@
 /* TMG23: the notification card's geometry (notif_geom.c): square corners, a 1 px border, padding 4, a 532 px card,
    title and body without the 32 px indent, and the card 6 px higher on the lens. LVGL thread only. */
 
-/* Whether the card on this page takes the geometry: the top card (the page's item copy has +0x60 != 0 and +0x61 == 1),
+/* Whether the card on this page takes the geometry: the top card (the page's item copy has +0x60 != 0 and +0x61 == 1;
+   1.0.7.22's align step also puts a kind-4 item, +0x61 == 4, at TOP_MID, and it never takes the geometry),
    with its panel, container and card made, laid out by stock at 524 px (or already at 532 by notif_card_geometry), the
    container shown (not the smartflight widget's card) and at least one text label shown. 0 for a NULL page. */
 int notif_geom_applies(const uint8_t *page);

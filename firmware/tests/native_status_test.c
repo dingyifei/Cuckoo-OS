@@ -9,24 +9,28 @@
 #include "../src/diagnostics-v1/diagnostics_service.h"
 #include "../src/diagnostics-v1/knob_calibration.h"
 #include "../src/diagnostics-v1/backup_word.h"
-static void *host_launcher(void),*host_ptr(void *,unsigned),*host_timer_user(void *);
+#include "../src/diagnostics-v1/wear_word.h"
+static void *host_ptr(void *,unsigned),*host_timer_user(void *);
 #define TMG4_INPUT_SHA_BYTES {0x44}
 #include "diagnostics_service_host.inc"
 typedef struct {void (*callback)(void *);void *user;} HostTimer;
 static HostTimer timer;
 static TNNavSlot slot;
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+static uint8_t vm[TIO_STOCK_MANAGER_MENU+sizeof(void *)];   /* the ViewManager model: 1.0.7.22 keeps the menu word at +0x20 */
+#else
 static uint8_t vm[32];
+#endif
 _Alignas(16) static uint8_t app[TIO_TAIL_END];
 _Static_assert(TIO_STOCK_MANAGER_MENU+sizeof(void *)<=sizeof vm,"");
-/* The launcher object (named launcher_object: the dispatcher has a launcher() function): its view manager pointer (vm) sits at TIO_STOCK_LAUNCHER_MANAGER. */
-static uint8_t launcher_object[TIO_STOCK_LAUNCHER_MANAGER+sizeof(void *)];
+/* The stock ViewManager singleton (firmware_profile.h's tio_view_manager()); reset() points it at vm. */
+void *volatile tio_view_manager_global;
 static unsigned allocations,frees,probes,statfs_calls,ensures,emits,enqueues;
 static bool connected=true,home=true,idle=true,runtime_allowed=true,fail_heap,fail_timer,bad_nand;
 static const char *other_app; /* the top app when home is false; NULL means a stock prompter page */
 static int tid=7;static uint32_t now_ms=100,probe_delay;
 static TKState knob;
 static TDSample last;
-static void *host_launcher(void){return launcher_object;}
 static void *host_ptr(void *p,unsigned offset){void *out=NULL;if(p)memcpy(&out,(uint8_t *)p+offset,sizeof out);return out;}
 static void *host_timer_user(void *p){return ((HostTimer *)p)->user;}
 static void set_app(void *p){memcpy(vm+TIO_STOCK_MANAGER_MENU,&p,sizeof p);}
@@ -39,7 +43,8 @@ typedef struct {const char *path;uint64_t size;const uint8_t *data;size_t len;} 
 static HostFile files[12];static unsigned nfiles;static int host_errno;
 static HostFile *host_find(const char *path){for(unsigned i=0;i<nfiles;i++)if(!strcmp(files[i].path,path))return &files[i];return NULL;}
 int *tap_fs_errno(void){return &host_errno;}
-int stock_stat(const char *path,void *out){stat_calls++;HostFile *f=host_find(path);if(!f){host_errno=2;return -1;}memset(out,0xee,0x68);memcpy((uint8_t *)out+TIO_STOCK_STAT_BYTES,&f->size,8);return 0;}
+static uint32_t stat_ms;
+int stock_stat(const char *path,void *out){stat_calls++;now_ms+=stat_ms;HostFile *f=host_find(path);if(!f){host_errno=2;return -1;}memset(out,0xee,0x68);memcpy((uint8_t *)out+TIO_STOCK_STAT_BYTES,&f->size,8);return 0;}
 typedef struct {HostFile *f;size_t at;} HostStream;static HostStream stream;
 void *tap_fs_fopen(const char *path,const char *mode){open_calls++;if(strcmp(mode,"rb"))open_writes++;HostFile *f=host_find(path);if(!f){host_errno=2;return NULL;}assert(!stream.f);stream=(HostStream){f,0};return &stream;}
 size_t tap_fs_fread(void *buf,size_t one,size_t n,void *h){assert(h==&stream&&one==1);size_t k=stream.f->len-stream.at<n?stream.f->len-stream.at:n;memcpy(buf,stream.f->data+stream.at,k);stream.at+=k;return k;}
@@ -62,14 +67,28 @@ int tap_fs_statfs(const char *path,void *out){if(!strcmp(path,"/mnt/nand_ota")){
 bool tgr_runtime_allowed(void){return runtime_allowed;}
 unsigned tgr_knob_command(void *p,const TDCommand *q,uint32_t now){assert(p==app);return q->op==TDQ_KNOB_START?tk_start(&knob,q->session,q->sequence,q->lease_ms,now,true):tk_stop(&knob,q->session,q->sequence,now,true);}
 void tgr_runtime_snapshot(TDSample *s){s->caps=snapshot_caps;s->detent=TK_DETENT_DEFAULT;tk_poll(&knob,now_ms,runtime_allowed);if(knob.window){s->extension_valid|=TD_EXT_CALIBRATION;s->calibration_state=knob.state;s->calibration_window=knob.window;s->calibration_elapsed=knob.elapsed;s->calibration_samples=knob.samples;s->calibration_net=knob.net;s->calibration_absolute=knob.absolute;s->calibration_sequence=knob.sequence;}}
+/* Only a 1.0.6.11 image carries the controller file, so only it may set bit 18 (btc-fallback-v1); on any other base the bit stays clear. */
+#define OWN_BTC_SENT (TD_STOCK_10611?TD_STATE_OWN_BTC:0)
 static bool own_btc;
 bool btcfb_in_use(void){return own_btc;}
+/* The wear-chip probe (wear_probe.c, tested on fake buses in wear_probe_test.c): here only whether the dispatcher asks for
+ * its word and where the word goes. */
+static unsigned wear_calls;static bool wear_have;static TDWearWord wear_word;
+bool tw_status(TDWearWord *out){wear_calls++;if(wear_have)*out=wear_word;return wear_have;}
+/* The backup refresh (recovery-v1/hooks.c, tested in recovery-emu/hooks_test.c): its state goes into flag bits 10 to 12. */
+static unsigned refresh_state=TD_RF_NOT_KNOWN,refresh_calls;unsigned br_refresh_status(void){refresh_calls++;return refresh_state;}
+/* The light check's half there (NULL: no block, so every query is on its own). */
+static TDBackupPass light,*light_at;static unsigned light_state;
+TDBackupPass *br_light_pass(void){return light_at;}
+bool br_light_known(void *ctx,const char *name,size_t n,const uint8_t *data,uint64_t bytes){(void)ctx;(void)name;(void)n;(void)data;(void)bytes;return true;}
+static unsigned query_lines;static TDBackupWord query_word;void br_query_log(const TDBackupWord *w,uint32_t ms){(void)ms;query_lines++;query_word=*w;}
+unsigned br_light_state(const TDBackupPass *p,const TDBackupWord *w){assert(p==light_at);return w->flags&TD_BK_TIME?TD_RF_NOT_KNOWN:light_state;}
 static unsigned nibble(uint8_t c){assert((c>='0'&&c<='9')||(c>='a'&&c<='f'));return c<='9'?c-'0':c-'a'+10;}
 int tdp_rnlink_send(unsigned business,const uint8_t *p,unsigned n,void *ctx){assert(business==15&&n==571&&!ctx&&!memcmp(p,(uint8_t[]){8,1,16,6,26,0xb4,4},7));uint8_t raw[256];for(unsigned i=0;i<256;i++)raw[i]=(uint8_t)(16*nibble(p[56+2*i])+nibble(p[57+2*i]));assert(td_decode(raw,sizeof raw,&last));emits++;return 0;}
 static int enqueue(unsigned channel,const TIONativeMessage *m){assert(channel==1&&m->id==TD_MESSAGE&&m->bytes==24);enqueues++;return 0;}
 static void release_refused(void *p){(void)p;abort();} /* a dispatcher must refuse a message carrying it, never call it */
 static void send(TDCommand q){uint8_t raw[24];assert(td_command_encode(q,raw,24));TIONativeMessage m={.id=TD_MESSAGE,.data=raw,.bytes=24};td_message_dispatch(&m);}
-static void reset(void){if(slot.diagnostics)td_slot_destroy(&slot);timer=(HostTimer){0};slot=(TNNavSlot){0};memset(vm,0,sizeof vm);{void *v=vm;memset(launcher_object,0,sizeof launcher_object);memcpy(launcher_object+TIO_STOCK_LAUNCHER_MANAGER,&v,sizeof v);}knob=(TKState){0};bk_allocs=bk_frees=ota_statfs=stat_calls=open_calls=open_writes=0;nfiles=0;snapshot_caps=TD_CAPS_TMG9;allocations=frees=probes=statfs_calls=ensures=emits=enqueues=0;connected=home=idle=runtime_allowed=true;fail_heap=fail_timer=bad_nand=false;other_app=NULL;memset(app,0,sizeof app);m8_tail_arm(app);m8_tail(app)->navigation=&slot;tid=7;now_ms=100;probe_delay=0;}
+static void reset(void){if(slot.diagnostics)td_slot_destroy(&slot);timer=(HostTimer){0};slot=(TNNavSlot){0};memset(vm,0,sizeof vm);tio_view_manager_global=vm;knob=(TKState){0};bk_allocs=bk_frees=ota_statfs=stat_calls=open_calls=open_writes=0;nfiles=0;snapshot_caps=TD_CAPS_TMG9;wear_calls=0;wear_have=false;allocations=frees=probes=statfs_calls=ensures=emits=enqueues=0;connected=home=idle=runtime_allowed=true;fail_heap=fail_timer=bad_nand=false;other_app=NULL;memset(app,0,sizeof app);m8_tail_arm(app);m8_tail(app)->navigation=&slot;tid=7;now_ms=100;probe_delay=0;}
 int main(void){
  reset();home=false;send((TDCommand){TDQ_STATUS,91,1,0});assert(last.calibration_result==TK_OK&&probes==1&&statfs_calls==1&&ensures==0);
 
@@ -104,7 +123,7 @@ int main(void){
  reset();set_app(app);home=false;other_app="com.rayneo.liteos.navigation";send((TDCommand){TDQ_START,22,1,600000});assert(emits==0&&!slot.diagnostics&&!timer.user&&allocations==0&&ensures==0);
  reset();send((TDCommand){TDQ_START,23,1,600000});assert(slot.diagnostics&&timer.user);unsigned samples=emits;home=false;other_app="com.rayneo.liteos.navigation";now_ms+=1000;timer.callback(&timer);assert(!slot.diagnostics&&!timer.user&&emits==samples&&frees==allocations);
  // The embedded controller file in use: bit 18 in status replies and in samples, and nothing else of the word changes; clear again when it is not.
- for(unsigned on=0;on<3;on++){reset();own_btc=on==1;uint32_t want=TD_CAPS_TMG9|(on==1?TD_STATE_OWN_BTC:0);send((TDCommand){TDQ_STATUS,30,1,0});assert(emits==1&&last.caps==want);runtime_allowed=false;send((TDCommand){TDQ_STATUS,31,1,0});assert(emits==2&&last.caps==want&&last.calibration_result==TK_BLOCKED);runtime_allowed=true;send((TDCommand){TDQ_START,32,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==want);}own_btc=false;
+ for(unsigned on=0;on<3;on++){reset();own_btc=on==1;uint32_t want=TD_CAPS_TMG9|(on==1?OWN_BTC_SENT:0);send((TDCommand){TDQ_STATUS,30,1,0});assert(emits==1&&last.caps==want);runtime_allowed=false;send((TDCommand){TDQ_STATUS,31,1,0});assert(emits==2&&last.caps==want&&last.calibration_result==TK_BLOCKED);runtime_allowed=true;send((TDCommand){TDQ_START,32,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==want);}own_btc=false;
  // The backup word: only on a gated status query, only with caps bit 17, read only, scratch freed; never on a periodic sample or a knob reply.
  {static const char man[]="[{\"Name\":\"nuttx_ota.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_ap.bin\",\"BurnMode\":1},{\"Name\":\"images.bin\",\"BurnMode\":3}]";
   static const uint8_t erased[4]={0xff,0xff,0xff,0xff};
@@ -117,17 +136,44 @@ int main(void){
   assert(last.backup.items==3&&last.backup.members==2&&last.backup.present==2&&last.backup.failed==1&&td_backup_verdict(&last,&why)==TD_BACKUP_INCOMPLETE&&why==TD_BKR_MEMBER_FAILS);   /* the 64-bit size is read whole */
   files[2].size=7967244;send((TDCommand){TDQ_STATUS,42,1,0});assert(last.backup.bytes==536384u+7967244u&&td_backup_verdict(&last,NULL)==TD_BACKUP_COMPLETE&&open_calls==3&&!open_writes&&bk_allocs==bk_frees);
   {unsigned before=statfs_calls;bad_nand=true;send((TDCommand){TDQ_STATUS,48,1,0});assert(statfs_calls==before+1&&!(last.extension_valid&TD_EXT_NAND)&&(last.backup.flags&TD_BK_UNSURE)&&td_backup_verdict(&last,NULL)==TD_BACKUP_CANNOT_TELL);bad_nand=false;}   /* /mnt/nand_data does not answer: an adopt could be owed; asked once per query */
+  /* The refresh's state beside the probe's word: every state as it is, "verified" only beside a whole seven-member list, else not known. */
+  {send((TDCommand){TDQ_STATUS,59,1,0});uint32_t word=last.backup.flags;assert(word);for(unsigned st=TD_RF_OLD_STYLE;st<=TD_RF_REFUSED;st++){refresh_state=st==TD_RF_RUNNING||st==TD_RF_STALLED?st:TD_RF_NOT_KNOWN;light_state=st;unsigned asked=refresh_calls,stats=stat_calls;send((TDCommand){TDQ_STATUS,60+st,1,0});
+    unsigned want=st==TD_RF_VERIFIED||st==TD_RF_REFUSED?TD_RF_NOT_KNOWN:st;assert(refresh_calls==asked+1&&td_backup_refresh(&last.backup)==want);
+    if(refresh_state!=TD_RF_NOT_KNOWN)assert(stat_calls==stats&&(last.backup.flags&~(uint32_t)TD_BK_REFRESH)==TD_BK_TIME&&!last.backup.members);   /* the worker's files aren't touched */
+    else assert((last.backup.flags&~(uint32_t)TD_BK_REFRESH)==word);}
+   static const char seven[]="[{\"Name\":\"nuttx_audio.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_ap.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_bth.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_apc1.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_ota.bin\",\"BurnMode\":1},{\"Name\":\"smf.json\",\"BurnMode\":2},{\"Name\":\"pil_algo_vad_demo.dll\",\"BurnMode\":2}]";
+   static const char *const name[7]={"/mnt/nand_ota/nuttx_audio.bin","/mnt/nand_ota/nuttx_ap.bin","/mnt/nand_ota/nuttx_bth.bin","/mnt/nand_ota/nuttx_apc1.bin","/mnt/nand_ota/nuttx_ota.bin","/mnt/nand_ota/smf.json","/mnt/nand_ota/pil_algo_vad_demo.dll"};
+   HostFile keep[3];memcpy(keep,files,sizeof keep);unsigned kept=nfiles;nfiles=0;
+   files[nfiles++]=(HostFile){"/mnt/nand_ota/OtaFileInfo.json",sizeof seven-1,(const uint8_t *)seven,sizeof seven-1};for(unsigned i=0;i<7;i++)files[nfiles++]=(HostFile){name[i],4096,erased,4};
+   refresh_state=TD_RF_NOT_KNOWN;light_state=TD_RF_VERIFIED;send((TDCommand){TDQ_STATUS,70,1,0});assert(last.backup.present==7&&td_backup_refresh(&last.backup)==TD_RF_VERIFIED&&td_backup_verdict(&last,NULL)==TD_BACKUP_COMPLETE);
+   /* Over several queries on the kept pass: the scratch stays until it is done, the files are closed between queries. */
+   light_at=&light;stat_ms=200;unsigned allocs0=bk_allocs,n=0,done=0,queries=query_lines;
+   do{send((TDCommand){TDQ_STATUS,71+n,1,0});n++;unsigned now=last.backup.present;assert(now>done&&!stream.f&&n<8);done=now;
+    assert(query_lines==queries+n&&!memcmp(&query_word,&last.backup,sizeof query_word));assert(td_backup_refresh(&last.backup)==(done<7?TD_RF_NOT_KNOWN:TD_RF_VERIFIED)&&!(last.backup.flags&TD_BK_TIME)==(done==7)&&(bk_scratch!=NULL)==(done<7));
+   }while(done<7);
+   assert(n>1&&bk_allocs==allocs0+1&&bk_allocs==bk_frees);unsigned stats=stat_calls,opens=open_calls;send((TDCommand){TDQ_STATUS,80,1,0});
+   assert(stat_calls==stats+1&&open_calls==opens&&td_backup_refresh(&last.backup)==TD_RF_VERIFIED&&bk_allocs==allocs0+1);
+   refresh_state=TD_RF_NOT_COMPLETE;send((TDCommand){TDQ_STATUS,81,1,0});assert(last.backup.present==7&&td_backup_refresh(&last.backup)==TD_RF_NOT_COMPLETE);   /* a failed worker's word stands over a light "verified" */
+   light_at=NULL;stat_ms=0;light_state=0;
+   nfiles=kept;memcpy(files,keep,sizeof keep);refresh_state=TD_RF_NOT_KNOWN;}
   files[nfiles++]=(HostFile){"/mnt/nand_data/ota/OtaFileInfo.json",10,NULL,0};files[nfiles++]=(HostFile){"/mnt/nand_data/ota/OtaValidationConfirmed",10,NULL,0};
   send((TDCommand){TDQ_STATUS,43,1,0});assert(td_backup_verdict(&last,&why)==TD_BACKUP_CANNOT_TELL&&why==TD_BKR_ADOPT);
-  unsigned stats=stat_calls;runtime_allowed=false;send((TDCommand){TDQ_STATUS,44,1,0});assert(last.calibration_result==TK_BLOCKED&&!(last.extension_valid&TD_EXT_BACKUP)&&stat_calls==stats);runtime_allowed=true;   /* no word while the gate is shut (OTA running) */
+  unsigned stats=stat_calls,asked=refresh_calls;runtime_allowed=false;send((TDCommand){TDQ_STATUS,44,1,0});assert(last.calibration_result==TK_BLOCKED&&!(last.extension_valid&TD_EXT_BACKUP)&&stat_calls==stats&&refresh_calls==asked);runtime_allowed=true;   /* no word while the gate is shut (OTA running) */
   snapshot_caps=TD_CAPS_TMG9;send((TDCommand){TDQ_STATUS,45,1,0});assert(emits>0&&last.sequence==1&&last.session==45&&!(last.extension_valid&TD_EXT_BACKUP));   /* no bit 17: no word */
   snapshot_caps=TD_CAPS_SENT;fail_heap=true;send((TDCommand){TDQ_STATUS,46,1,0});assert(last.backup.flags==TD_BK_UNSURE&&td_backup_verdict(&last,NULL)==TD_BACKUP_CANNOT_TELL);fail_heap=false;
   stats=stat_calls;send((TDCommand){TDQ_START,47,1,600000});assert(slot.diagnostics&&last.kind==TD_SAMPLE&&!(last.extension_valid&TD_EXT_BACKUP));now_ms+=1000;timer.callback(&timer);assert(last.kind==TD_SAMPLE&&!(last.extension_valid&TD_EXT_BACKUP)&&stat_calls==stats);
  }
  // Both at once: a start on the embedded controller file answers a status query with the word, bit 17 and bit 18; a blocked query and a sample carry bit 18 without the word.
  reset();own_btc=true;snapshot_caps=TD_CAPS_SENT;send((TDCommand){TDQ_STATUS,50,1,0});
- assert(emits==1&&last.caps==(TD_CAPS_SENT|TD_STATE_OWN_BTC)&&(last.extension_valid&TD_EXT_BACKUP)&&td_backup_verdict(&last,NULL)==TD_BACKUP_MISSING);
- runtime_allowed=false;send((TDCommand){TDQ_STATUS,51,1,0});assert(emits==2&&last.caps==(TD_CAPS_SENT|TD_STATE_OWN_BTC)&&!(last.extension_valid&TD_EXT_BACKUP));runtime_allowed=true;
- send((TDCommand){TDQ_START,52,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==(TD_CAPS_SENT|TD_STATE_OWN_BTC)&&!(last.extension_valid&TD_EXT_BACKUP));own_btc=false;
+ assert(emits==1&&last.caps==(TD_CAPS_SENT|OWN_BTC_SENT)&&(last.extension_valid&TD_EXT_BACKUP)&&td_backup_verdict(&last,NULL)==TD_BACKUP_MISSING);
+ runtime_allowed=false;send((TDCommand){TDQ_STATUS,51,1,0});assert(emits==2&&last.caps==(TD_CAPS_SENT|OWN_BTC_SENT)&&!(last.extension_valid&TD_EXT_BACKUP));runtime_allowed=true;
+ send((TDCommand){TDQ_START,52,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==(TD_CAPS_SENT|OWN_BTC_SENT)&&!(last.extension_valid&TD_EXT_BACKUP));own_btc=false;
+ // The wear word: only in an explicit status reply whose gate passed, only with caps bit 21; a status before the probe ran has none.
+ reset();snapshot_caps=TD_CAPS_SENT;wear_have=true;wear_word=(TDWearWord){1u|1u<<5|4u<<7|TW_W_WHO_OK|0x20u<<16,TW_S_AFTER|TW_S_CONTROLS|TW_S_BUSES};
+ send((TDCommand){TDQ_STATUS,60,1,0});assert(emits==1&&wear_calls==1&&(last.extension_valid&TD_EXT_WEAR)&&(last.extension_valid&TD_EXT_BACKUP)&&last.wear.word==wear_word.word&&last.wear.status==wear_word.status&&td_wear_verdict(&last,NULL)==TD_WEAR_FOUND);
+ runtime_allowed=false;send((TDCommand){TDQ_STATUS,61,1,0});assert(emits==2&&wear_calls==1&&!(last.extension_valid&TD_EXT_WEAR));runtime_allowed=true;   /* gate shut (OTA running): no pass, no word */
+ wear_have=false;send((TDCommand){TDQ_STATUS,62,1,0});{enum TDWearReason r;assert(emits==3&&wear_calls==2&&!(last.extension_valid&TD_EXT_WEAR)&&td_wear_verdict(&last,&r)==TD_WEAR_NOT_REPORTED&&r==TD_WR_PENDING);}
+ snapshot_caps=TD_CAPS_TMG9;wear_have=true;send((TDCommand){TDQ_STATUS,63,1,0});assert(emits==4&&!(last.extension_valid&TD_EXT_WEAR)&&!last.wear.word&&!last.wear.status);   /* no bit 21: no word */
+ snapshot_caps=TD_CAPS_SENT;unsigned calls=wear_calls;send((TDCommand){TDQ_START,64,1,600000});assert(last.kind==TD_SAMPLE&&!(last.extension_valid&TD_EXT_WEAR)&&wear_calls==calls);   /* periodic samples never carry it */
  reset();puts("PASS native status: exact carrier, request-only statfs/probes, gate/owner failures, no status menu/timer creation, calibration and periodic-kind/cache isolation");return 0;
 }

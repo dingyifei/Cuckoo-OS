@@ -149,8 +149,9 @@ void board_read_rows(const uint8_t *v,uint32_t stride,uint32_t count,char rows[]
   }
 }
 /* DashboardManager::getSnapshot fills TB_STOCK_SNAPSHOT_BYTES of plain words: pointers into the live service and copied
- * bytes, no owned objects (so nothing to release). Words 8 and 9 point at the todo and the schedule vector. P3e's buffer
- * was 240 bytes; 1.0.6.11 fills 248, so the buffer follows the constant. */
+ * bytes, no owned objects (so nothing to release). Words TB_STOCK_SNAPSHOT_TODO and _SCHEDULE (8 and 9 on 1.0.6.11, 9 and
+ * 10 on 1.0.7.22) point at the todo and the schedule vector. P3e's buffer was 240 bytes; 1.0.6.11 fills 248 and 1.0.7.22
+ * fills 348 (0x15c), so the buffer follows the constant: a buffer sized for an older base is overrun on the stack. */
 static void load_data(TBData *d){
   uint32_t snap[TB_STOCK_SNAPSHOT_BYTES/4u];
   void *mgr=dashboard_manager();

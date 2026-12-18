@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Generate src/font-v1/font_tables.inc: the font test's 1 bpp LVGL fmt_txt tables, from Fusion Pixel 12px Mono.
 
-Font test 1 (TMG21, a private experiment) draws the 20 px and 24 px default-chain text from two chained tables per size,
-Latin first and then CJK, ahead of stock Roboto (src/font-v1/font_test.c). This tool writes the four chained tables,
-the clock tables, the board's 24 px and 48 px icon tables, their lv_font_t templates and the in-image notice, copies the font's licence
+Font test 1 (TMG21, a private experiment) draws the 20 px and 24 px default-chain text from three chained tables per size,
+Latin first, then CJK, then the extended scripts, ahead of stock Roboto (src/font-v1/font_test.c). This tool writes the chained tables
+(12 px; the 24 px fonts use the same three, doubled when they are drawn), the clock tables, the board's 24 px and 48 px icon tables, their lv_font_t templates and the in-image notice, copies the font's licence
 texts next to them, and writes src/board-emu-v2/tb_icons.h (the icon and mark code points). Host only; standard library
 only; never connects to a device.
 
@@ -27,13 +27,14 @@ and in the tree, pinned by SHA-256 below (ICONS_SHA256):
 Tables:
   lat12  from the latin file: ASCII 0x20..0x7E, Latin-1 0xA0..0xFF (the font has no U+00AD) and the eight General
          Punctuation forms the latin file draws 6 px wide: U+2018 2019 201C 201D 2024 2025 2026 2027 (U+00B7 is in
-         Latin-1). 198 Latin glyphs, 4 cmaps. TMG23 (R1): lat12, lat24, cjk12 and cjk24 are byte for byte fw/tmg22's
+         Latin-1). 198 Latin glyphs, 4 cmaps. TMG23 (R1): lat12 and cjk12 are byte for byte fw/tmg22's
          (tests/font_tables_test.py compares them with the tag's file); the board's icons and marks are in tbi24 only.
   cjk12  from the zh_hans file: the target set of survey 05 = the 3,500 list, ASCII, ASCII punctuation, GB2312 row 1
          (the gb2312 codec at A1A1..A1FE) and U+FF01..FF5E: 3,781 code points, of which the font has 3,750. Code points
          it lacks are left out and fall through to the stock chain.
-  lat24, cjk24  the same glyphs doubled (expanded(t, 2)): each pixel a 2x2 block; box, offsets and advance x2; line
-         height 24, base 4.
+  lat24, cjk24  no tables, only the lv_font_t templates of the 24 px fonts (line height 24, base 4) over lat12 and
+         cjk12: font_test.c doubles box, offsets, advance and pixels when it draws. Through TMG26 both were stored
+         tables, the same glyphs doubled (expanded(t, 2)); --stored24 still writes those, as the tests' reference.
   clk72  the lat12 glyphs '0'..'9' and ':' expanded six times (expanded(t, 6)): each pixel a 6x6 block; box, offsets
          and advance x6; line height 72, base 12. Digit box 30x48, colon box 6x36 (ofs_x 12), advance 36. With
          CLOCK_PLAIN_ZERO (default, the owner's decision for clock digits only), its '0' is clock-digits.txt's
@@ -61,6 +62,11 @@ Tables:
          as lat24, so a board label keeps lat24's line box. The board builds a font object from tft_tbi24_font only after
          its guard armed it (tft_icon24_font_new); on the board branch before TMG23 these glyphs sat in lat12
          and lat24, which every boot installs in the 20 px and 24 px default chains (released TMG22's never held them). Appended last, so the tables before it stay byte for byte.
+  ext12  (fonts(3)) the scripts beyond Latin-1 that the latin file draws: every code point of Latin Extended-A U+0100..017F,
+         Latin Extended-B U+0180..024F, Greek and Coptic U+0370..03FF and Cyrillic U+0400..04FF that the file has
+         (EXT_BLOCKS; 126 + 115 + 99 + 151 = 491 glyphs, all 6 px cells, as lat12's). The file has no IPA letter. Third in
+         the default chains, after cjk12. Appended last, so the tables before it stay byte for byte.
+  ext24  no table, only the 24 px font's template over ext12, as lat24 and cjk24; --stored24 writes its stored form too.
 The general expand is expanded(t, n): each pixel an n x n block; box, offsets and advance x n; line height 12n and
 base 2n. n = 2 gives the earlier doubling byte for byte (tests/font_tables_test.py keeps digests of the lat24 and
 cjk24 records made before it).
@@ -77,9 +83,10 @@ Cmaps: code points in sorted runs; a run of RUN_MIN or more consecutive code poi
 points between runs form SPARSE_TINY cmaps (u16 offsets from range_start, ascending) whose ranges never reach into a
 neighbour's, because stock's lookup answers from the first cmap whose range holds the code point.
 
-usage: font_tables.py [--inputs DIR] [--out INC] [--licenses DIR] [--icons-h H] [--check] [--sizes]
+usage: font_tables.py [--inputs DIR] [--out INC] [--licenses DIR] [--icons-h H] [--check] [--sizes] [--stored24 FILE]
   --check   write nothing; exit 1 unless the .inc, tb_icons.h and the licence copies equal the regeneration byte for byte
   --sizes   print each table's byte counts
+  --stored24 FILE   write only the stored form of lat24, cjk24 and ext24 (C text, for the tests) to FILE
 """
 import argparse
 import hashlib
@@ -132,6 +139,8 @@ LICENSES = {  # zip member -> (file name under LICENSES/, sha256); copied verbat
     'LICENSES/galmuri/LICENSE.txt': ('galmuri-LICENSE.txt', '86a3ee9495f942f0243f18c103da9faca27adb88142613edb8bb852e56c892c1'),
 }
 LAT_PUNCT = (0x2018, 0x2019, 0x201C, 0x201D, 0x2024, 0x2025, 0x2026, 0x2027)
+EXT_BLOCKS = ((0x0100, 0x017F), (0x0180, 0x024F), (0x0370, 0x03FF), (0x0400, 0x04FF))   # fonts(3): ext12
+EXT_COUNT = 491
 RUN_MIN = 8            # consecutive code points that make a FORMAT0_TINY cmap
 CMAP_FORMAT0_TINY = 2  # stock cmap type values (TFT_ABI_CMAP_* in font_abi.h; these are the generator's copies)
 CMAP_SPARSE_TINY = 3
@@ -403,7 +412,8 @@ def build_table(glyphs, codes, scale):
     return bytes(bitmap), words, cmaps_for(codes)
 
 
-def tables():
+def tables(chain_scales=(1,)):
+    """The tables in file order. chain_scales (1, 2) adds the stored form of lat24, cjk24 and ext24 (stored24())."""
     members, licences, hanzi = load_inputs(inputs_dir(ARGS.inputs))
     lat, lat_props = parse_bdf(members['fusion-pixel-12px-monospaced-latin.bdf'])
     zh, zh_props = parse_bdf(members['fusion-pixel-12px-monospaced-zh_hans.bdf'])
@@ -433,13 +443,15 @@ def tables():
     base = lat_props['FONT_DESCENT']
     under = (lat_props['UNDERLINE_POSITION'], lat_props['UNDERLINE_THICKNESS'])
     out = []
-    for name, glyphs, codes, scales in (('lat', lat, lat_codes, (1, 2)), ('cjk', zh, cjk_codes, (1, 2)),
+    for name, glyphs, codes, scales in (('lat', lat, lat_codes, chain_scales), ('cjk', zh, cjk_codes, chain_scales),
                                         ('clk', clock if CLOCK_SCALE in PLAIN_ZERO_SCALES else lat, list(CLOCK_CODES),
                                          (CLOCK_SCALE,)),
                                         ('ico', lat_icons, icon_codes, (ICON48_SCALE,))):
         for scale in scales:
             out.append(dict(name='%s%d' % (name, 12 * scale), codes=codes, line=line * scale, base=base * scale,
                             under=(under[0] * scale, under[1] * scale), table=build_table(glyphs, codes, scale)))
+            if name in ('lat', 'cjk') and scale == 1:
+                out[-1]['twice'] = dict(name=name + '24', line=2 * line, base=2 * base, under=(2 * under[0], 2 * under[1]))
     # Board stage 3b: the clock tables, appended after ico48, so the tables before them stay byte for byte. The pixel
     # tables take the plain zero exactly as clk72 does (the `clock` glyphs follow CLOCK_PLAIN_ZERO).
     for scale in CLOCK_SCALES:
@@ -457,6 +469,14 @@ def tables():
     cs, scale = icon_codes + mark_codes, ICON24_SCALE
     out.append(dict(name='tbi%d' % (12 * scale), codes=cs, line=line * scale, base=base * scale,
                     under=(under[0] * scale, under[1] * scale), table=build_table(lat_icons, cs, scale)))
+    # fonts(3): the third default-chain table, last, so every table before it stays byte for byte.
+    ext_codes = sorted(c for lo, hi in EXT_BLOCKS for c in range(lo, hi + 1) if c in lat)
+    assert len(ext_codes) == EXT_COUNT and not set(ext_codes) & (set(lat_codes) | set(cjk_codes)), len(ext_codes)
+    for scale in chain_scales:
+        out.append(dict(name='ext%d' % (12 * scale), codes=ext_codes, line=line * scale, base=base * scale,
+                        under=(under[0] * scale, under[1] * scale), table=build_table(lat, ext_codes, scale)))
+        if scale == 1:
+            out[-1]['twice'] = dict(name='ext24', line=2 * line, base=2 * base, under=(2 * under[0], 2 * under[1]))
     return out, licences, icons, marks
 
 
@@ -477,13 +497,49 @@ def emit_words(ctype, name, words, comment):
     return ''.join(t)
 
 
+def render_table(d):
+    """The C text of one table: bitmap, glyph records, cmaps, descriptor and lv_font_t template."""
+    t = []
+    n = d['name']
+    bitmap, words, cmaps = d['table']
+    t.append('\n/* %s: %d glyphs, line height %d, base line %d; bitmap %d B, glyph_dsc %d B, %d cmaps */\n' % (
+        n, len(d['codes']), d['line'], d['base'], len(bitmap), 4 * len(words), len(cmaps)))
+    t.append(emit_words('uint32_t', 'tft_%s_bitmap' % n, words_le(bitmap), 'bitmap bytes as little-endian words'))
+    t.append(emit_words('uint32_t', 'tft_%s_glyph' % n, words, 'glyph_dsc: two words per glyph id, id 0 reserved'))
+    rows = []
+    for k, (start, length, gid, offsets, kind) in enumerate(cmaps):
+        if offsets is not None:
+            t.append(emit_words('uint16_t', 'tft_%s_list%d' % (n, k), offsets,
+                                'cmap %d: offsets from U+%04X' % (k, start)))
+            rows.append('TFT_CMAP_SPARSE(0x%04x, %d, %d, tft_%s_list%d, %d),' % (start, length, gid, n, k, len(offsets)))
+        else:
+            rows.append('TFT_CMAP_RUN(0x%04x, %d, %d),' % (start, length, gid))
+    t.append('static const TFTCmap tft_%s_cmaps[%d] = {\n' % (n, len(cmaps)) + '\n'.join(rows) + '\n};\n')
+    t.append('static const TFTDsc tft_%s_dsc = TFT_DSC(tft_%s_bitmap, tft_%s_glyph, tft_%s_cmaps, %d);\n' % (
+        n, n, n, n, len(cmaps)))
+    # The clock and icon tables are in no font chain; a module that does not build such a font leaves them unused.
+    unused = ' __attribute__((unused))' if n.startswith(('clk', 'ico', 'seg', 'dot', 'tbi')) else ''
+    t.append('static const TFTFont tft_%s_font%s = TFT_FONT(&tft_%s_dsc, %d, %d, %d, %d);\n' % (
+        n, unused, n, d['line'], d['base'], d['under'][0], d['under'][1]))
+    return ''.join(t)
+
+
+def render_twice(d):
+    """The 24 px font template that shares a 12 px table; font_test.c's x2 callbacks do the doubling."""
+    w = d['twice']
+    return ('\n/* %s: the %s table, every measure and pixel doubled by font_test.c when it is drawn; line height %d, base '
+            'line %d */\nstatic const TFTFont tft_%s_font = TFT_FONT(&tft_%s_dsc, %d, %d, %d, %d);\n' % (
+                w['name'], d['name'], w['line'], w['base'], w['name'], d['name'], w['line'], w['base'], w['under'][0],
+                w['under'][1]))
+
+
 def render(ts):
     t = ['/* Generated by tools/font_tables.py; do not edit. Font test 1 (TMG21, a private experiment).\n',
          ' * Font Software: Fusion Pixel Font 12px Mono, release 2026.11.10 (latin and zh_hans BDF files),\n',
          ' * Copyright (c) 2022, TakWolf (https://takwolf.com), with glyphs from Ark Pixel Font, Cubic 11 and Galmuri.\n',
          ' * Licensed under the SIL Open Font License, Version 1.1; the licence texts are in LICENSES/ next to this file.\n',
-         ' * This file is a Modified Version of the Font Software (a subset converted to 1 bpp tables, doubled for 24 px,\n',
-         ' * digits and colon two, four, six and eight times for clocks%s, 46 TurboIO pixel icons added\n' % (
+         ' * This file is a Modified Version of the Font Software (a subset converted to 1 bpp tables, doubled for 24 px\n',
+         ' * when drawn, digits and colon two, four, six and eight times for clocks%s, 46 TurboIO pixel icons added\n' % (
              ' with a redrawn plain zero' if CLOCK_PLAIN_ZERO else ''),
          ' * at U+E000..U+E02D twice and four times in board-only icon tables, and 6 marks at U+E02E..U+E033 in the 24 px\n',
          ' * one). It is named turbo-px12 here and is not the original font. The segment and dot-matrix clock tables\n',
@@ -492,29 +548,21 @@ def render(ts):
          '#ifndef TFT_FONT_TABLES_INC\n#define TFT_FONT_TABLES_INC\n',
          'TFT_NOTICE("%s");\n' % notice()]
     for d in ts:
-        n = d['name']
-        bitmap, words, cmaps = d['table']
-        t.append('\n/* %s: %d glyphs, line height %d, base line %d; bitmap %d B, glyph_dsc %d B, %d cmaps */\n' % (
-            n, len(d['codes']), d['line'], d['base'], len(bitmap), 4 * len(words), len(cmaps)))
-        t.append(emit_words('uint32_t', 'tft_%s_bitmap' % n, words_le(bitmap), 'bitmap bytes as little-endian words'))
-        t.append(emit_words('uint32_t', 'tft_%s_glyph' % n, words, 'glyph_dsc: two words per glyph id, id 0 reserved'))
-        rows = []
-        for k, (start, length, gid, offsets, kind) in enumerate(cmaps):
-            if offsets is not None:
-                t.append(emit_words('uint16_t', 'tft_%s_list%d' % (n, k), offsets,
-                                    'cmap %d: offsets from U+%04X' % (k, start)))
-                rows.append('TFT_CMAP_SPARSE(0x%04x, %d, %d, tft_%s_list%d, %d),' % (start, length, gid, n, k, len(offsets)))
-            else:
-                rows.append('TFT_CMAP_RUN(0x%04x, %d, %d),' % (start, length, gid))
-        t.append('static const TFTCmap tft_%s_cmaps[%d] = {\n' % (n, len(cmaps)) + '\n'.join(rows) + '\n};\n')
-        t.append('static const TFTDsc tft_%s_dsc = TFT_DSC(tft_%s_bitmap, tft_%s_glyph, tft_%s_cmaps, %d);\n' % (
-            n, n, n, n, len(cmaps)))
-        # The clock and icon tables are in no font chain; a module that does not build such a font leaves them unused.
-        unused = ' __attribute__((unused))' if n.startswith(('clk', 'ico', 'seg', 'dot', 'tbi')) else ''
-        t.append('static const TFTFont tft_%s_font%s = TFT_FONT(&tft_%s_dsc, %d, %d, %d, %d);\n' % (
-            n, unused, n, d['line'], d['base'], d['under'][0], d['under'][1]))
+        t.append(render_table(d))
+        if 'twice' in d:
+            t.append(render_twice(d))
     t.append('#endif\n')
     return ''.join(t)
+
+
+def stored24():
+    """{name: C text} of lat24 and cjk24 as stored tables: the lat12 and cjk12 glyphs, each pixel a 2 x 2 block, as
+    font_tables.inc held them from TMG21 on; and of ext24, which no image ever stored. The tests compare the text drawn at 24 px with these tables."""
+    out = {}
+    for d in tables((1, 2))[0]:
+        if d['name'] in ('lat24', 'cjk24', 'ext24'):
+            out[d['name']] = render_table(d)
+    return out
 
 
 def icon_macro(name):
@@ -550,6 +598,9 @@ def sizes(ts):
         total += n
         print('%-6s glyphs %4d  bitmap %7d  glyph_dsc %6d  lists %5d  cmaps %2d  total %7d' % (
             d['name'], len(d['codes']), len(bitmap), 4 * len(words), lists, len(cmaps), n))
+        if 'twice' in d:
+            total += 0x24
+            print('%-6s uses the %s table; its template %d' % (d['twice']['name'], d['name'], 0x24))
     print('all tables %d B (before alignment)' % total)
 
 
@@ -562,7 +613,12 @@ def main():
     ap.add_argument('--icons-h', default=DEFAULT_ICONS_H)
     ap.add_argument('--check', action='store_true')
     ap.add_argument('--sizes', action='store_true')
+    ap.add_argument('--stored24', metavar='FILE', help='write the stored form of lat24, cjk24 and ext24 to FILE and stop')
     ARGS = ap.parse_args()
+    if ARGS.stored24:
+        with open(ARGS.stored24, 'w', encoding='ascii') as f:
+            f.write(''.join(stored24().values()))
+        return 0
     ts, licences, icons, marks = tables()
     if ARGS.sizes:
         sizes(ts)

@@ -1,9 +1,9 @@
 /* Host test for the notification card's 16 px font (TMG23, src/notif-v1/notif_card.c with src/font-v1/font_test.c) against
- * stubbed stock: a 20 px and a 24 px default-chain node holding Roboto, which TMG22's shim gives its pixel pair, the LVGL
+ * stubbed stock: a 20 px and a 24 px default-chain node holding Roboto, which the shim gives our fonts, the LVGL
  * heap, the built-in font and the lock's card-font slot. Each block below is one of the manager's rules for the font
  * (decomp dirty/emu/tmg23-notif/u16/build/BUILD16.md):
- * - R1, card-only, never at boot: the boot path (the shim) makes the pair and nothing of the card's; the card font is
- *   made at the first card call, in LVGL heap, and after it every node slot, stock font, wrapper, the pair and the
+ * - R1, card-only, never at boot: the boot path (the shim) makes the nodes' fonts and nothing of the card's; the card font is
+ *   made at the first card call, in LVGL heap, and after it every node slot, stock font, wrapper, node font and the
  *   built-in font hold exactly the bytes they held before, so no chain holds it and nothing falls back into it;
  * - R2, the bitmap callback: the card font's bitmap callback answers a call with no draw buffer with NULL and never
  *   reaches stock's fmt_txt callback; with a buffer it is that callback with the same three arguments; its glyph
@@ -26,6 +26,7 @@
 #define tio_lv_font_builtin tio_lv_font_builtin_as_declared
 #include "notif-v1/notif_card.h"
 #include "notif-v1/notif_stock.h"
+#include "notif-v1/notif_page.h"   /* the card's page fields, per stock base */
 #include "font-v1/font_test.h"
 #undef tio_lv_font_builtin
 #include <assert.h>
@@ -54,7 +55,7 @@ static void stock_bitmap_cb(void) {}   /* Roboto's (FreeType's) callback: anythi
 TFTFont tio_lv_font_builtin = {
     glyph_dsc_cb, (void (*)(void))glyph_bitmap_cb, NULL, 16, 3, 0, -1, 1, NULL, NULL, NULL};
 
-static _Alignas(8) unsigned char heap[512];
+static _Alignas(8) unsigned char heap[1024];
 static size_t heap_used;
 static int alloc_calls, fail_alloc, card_allocs;
 static const void *lock_slot;
@@ -71,8 +72,9 @@ bool tb_guard_on(void) { guard_reads++; return guard; }
 /* The card's page: the four text labels at their stock offsets, as 32-bit handles (the glasses' pointers), and each
    label's text font as set by menu_text_font (what lv_obj_get_style_prop then reads). */
 enum { L_APP, L_TITLE, L_SUB, L_BODY, N_LABELS };
-static const uint32_t label_off[N_LABELS] = {0x1f8, 0x1ec, 0x1f0, 0x1fc};
+static const uint32_t label_off[N_LABELS] = {NOTIF_PAGE_APPNAME, NOTIF_PAGE_TITLE, NOTIF_PAGE_SUBTITLE, NOTIF_PAGE_BODY};
 static _Alignas(8) uint8_t page[0x300];
+_Static_assert(NOTIF_PAGE_REPLY + 4 <= sizeof page, "the model page holds every card field of this base (notif_page.h)");
 static const void *label_font[N_LABELS];
 enum { HANDLE_BASE = 0x1000, HANDLE_STEP = 0x10 };
 static void *L(unsigned i)
@@ -130,15 +132,18 @@ const TFTFont *app_font_get(int size, int pixel, int kind, int style)
 }
 void *tio_lv_malloc(size_t bytes)
 {
+  if (bytes > sizeof heap) return NULL;   /* no room for a 16 px font (tft_text_size): the 16 px node is not this test's */
   alloc_calls++;
   if (fail_alloc) return NULL;
-  assert(bytes == sizeof(TFTFont) * 2 || bytes == sizeof(TFTFont));   /* the pair at boot, the card font */
+  assert(bytes == sizeof(TFTFont) * 7 || bytes == sizeof(TFTFont) * 4 || bytes == sizeof(TFTFont));   /* the 20 and the 24 px node's fonts at boot, the card font */
   if (bytes == sizeof(TFTFont)) card_allocs++;
   assert(heap_used + bytes <= sizeof heap);
   void *p = heap + heap_used;
   heap_used += (bytes + 7) & ~(size_t)7;
   return p;
 }
+void tio_lv_free(void *p) { (void)p; assert(!"nothing is freed here"); }
+const TFTFont *stock_punct_font(int size) { (void)size; assert(!"no Chinese stock page in this test"); return NULL; }
 const void **lock_card_font_slot(void) { return lock_present ? &lock_slot : NULL; }
 void tio_lv_label_set_long_mode(void *label, uint32_t mode)
 {
@@ -207,7 +212,7 @@ static const TFTFont *layout(void)
 typedef struct {
   Node n20, n24;
   TFTFont r20, r24, c20, c24, w20, w24, builtin;
-  unsigned char heap[512];
+  unsigned char heap[1024];
 } Snapshot;
 static void snap(Snapshot *s, size_t heap_bytes)
 {
@@ -229,10 +234,10 @@ int main(void)
   int label_a, label_b, label_c;
   alarm(10);   /* an unbounded walk down a looping chain fails the test instead of hanging it */
 
-  /* R1: the boot path makes the pair and nothing of the card's */
+  /* R1: the boot path makes the nodes' fonts and nothing of the card's; the node holds a font of its own on the card font's table */
   world(1);
   const TFTFont *pair = font_of(&node20);
-  assert(pair != &roboto20 && pair->fallback && pair->fallback->fallback == &roboto20);   /* lat12 -> cjk12 -> Roboto */
+  assert(pair != &roboto20 && pair->fallback == &roboto20);   /* turbo-px16 -> Roboto (Medium) */
   assert(alloc_calls == 2 && card_allocs == 0 && lock_slot == NULL && card_font_requests == 0);
   size_t boot_heap = heap_used;
   Snapshot before, after;
@@ -258,9 +263,9 @@ int main(void)
                                pair->fallback, font_of(&node24), font_of(&node24)->fallback};
   for (size_t i = 0; i < sizeof universe / sizeof universe[0]; i++) assert(!falls_into(universe[i], f));
 
-  /* the font itself: the uni16 template (line 18, base 3, underline -2 / 1), 1 bpp fmt_txt with 14 cmaps (tmg23n(4b)) */
+  /* the font itself: the uni16 template (line 18, base 3, underline -2 / 1), 1 bpp fmt_txt with 20 cmaps (tmg23n(4b): 14; fonts(2): 20) */
   assert(f->line_height == 18 && f->base_line == 3 && f->underline_position == -2 && f->underline_thickness == 1);
-  assert(f->dsc && ((const TFTDsc *)f->dsc)->bits == TFT_DSC_BITS(14) && f->release_glyph == NULL && f->user_data == NULL);
+  assert(f->dsc && ((const TFTDsc *)f->dsc)->bits == TFT_DSC_BITS(20) && f->release_glyph == NULL && f->user_data == NULL);
   /* R2: descriptor callback from the built-in font; bitmap callback the pair's (TMG22's tft_glyph_bitmap), not stock's */
   assert(f->get_glyph_dsc == tio_lv_font_builtin.get_glyph_dsc);
   assert(f->get_glyph_bitmap != tio_lv_font_builtin.get_glyph_bitmap && f->get_glyph_bitmap == pair->get_glyph_bitmap);
@@ -269,8 +274,14 @@ int main(void)
   assert(((TFTGlyphBitmap)f->get_glyph_bitmap)(&glyph, 0x4e2d, NULL) == NULL && bitmap_calls == 0);
   assert(((TFTGlyphBitmap)f->get_glyph_bitmap)(&glyph, 0x4e2d, &buf) == &buf && bitmap_calls == 1);
   assert(bitmap_glyph == &glyph && bitmap_letter == 0x4e2d && bitmap_buf == &buf);
-  /* R2: a code point the table lacks goes to Roboto 20, past the pair; never to the pair, never to NULL */
+  /* R2: a code point the table lacks goes to Roboto 20, past our own fonts; never to one of them, never to NULL */
   assert(f->fallback == &roboto20);
+  /* the same when the first card comes at the Small text size, whose 20 px node holds the 12 px pair */
+  assert(tft_text_size(TFT_TEXT_SMALL) && font_of(&node20)->fallback->fallback->fallback == &roboto20);
+  const TFTFont *at_small = tft_card16_font_new();
+  assert(at_small && at_small->fallback == &roboto20);
+  assert(tft_text_size(TFT_TEXT_MEDIUM) && font_of(&node20) == pair);
+  card_allocs--, alloc_calls--, card_font_requests--;
   const TFTFont proto = *f;   /* a font with the module's bitmap callback, for the chains below (world() wipes the heap) */
 
   /* R3: a second card, the language callback's layout: the same font, nothing allocated */
@@ -353,17 +364,20 @@ int main(void)
   assert(fb == NULL || fb == &roboto20);
   for (int i = 0; i < 6; i++) assert(fb != &chain[i]);
 
-  /* TMG24: tft_card16_covers agrees with the table: 4,294 code points in plane 0, ASCII and Latin-1 in, the GB2312 level 1 hanzi in,
-     traditional forms and emoji out (the music page draws such a row in stock's 16 px font). */
+  /* TMG24: tft_card16_covers agrees with the table: 4,980 code points in plane 0 (fonts(2): 4,294 + Latin Extended-A, Greek,
+     Cyrillic and IPA), ASCII and Latin-1 in, the GB2312 level 1 hanzi in, traditional forms and emoji out (the music page
+     draws such a row in stock's 16 px font). */
   {
     unsigned n = 0;
     for (uint32_t c = 0; c < 0x10000; c++) n += tft_card16_covers(c) ? 1u : 0u;
-    assert(n == 4294);
+    assert(n == 4980);
+    assert(tft_card16_covers(0x0142) && tft_card16_covers(0x03b8) && tft_card16_covers(0x0416) && tft_card16_covers(0x0259));   /* l-stroke theta zhe schwa */
+    assert(tft_card16_covers(0x02c8) && tft_card16_covers(0x02d0) && !tft_card16_covers(0x0301) && !tft_card16_covers(0x0483));   /* stress, length in; combining marks out */
     assert(tft_card16_covers(' ') && tft_card16_covers('i') && tft_card16_covers('~') && !tft_card16_covers(0x7f) && !tft_card16_covers(0x1f));
     assert(tft_card16_covers(0x4e00) && tft_card16_covers(0x6211) && tft_card16_covers(0x2026) && tft_card16_covers(0xff01));   /* 一 我 … ！ */
     assert(!tft_card16_covers(0x5011) && !tft_card16_covers(0x9019) && !tft_card16_covers(0x8aaa) && !tft_card16_covers(0x1f600));   /* 們 這 說 😀 */
   }
-  printf("PASS notif card 16 px: the boot path makes only the pair; the card font is made at the first card in LVGL heap, "
+  printf("PASS notif card 16 px: the boot path makes only the nodes' fonts; the card font is made at the first card in LVGL heap, "
          "kept in the lock slot and reused with no new allocation (1000 calls); no node, stock font, wrapper, pair or "
          "built-in byte changes and nothing falls back into it; bitmap callback NULL for no buffer without reaching stock, "
          "stock's with the same arguments otherwise; descriptor callback the built-in font's; fallback Roboto 20 past the "

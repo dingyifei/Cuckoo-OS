@@ -21,7 +21,7 @@ int fm_battery_level(void *b){CHECK(b==&Battery);return Level;}int nav_connectio
 void *gauge_dev_left(void){return NoLeft?NULL:&Raw[0];}void *gauge_dev_right(void){return NoRight?NULL:&Raw[1];}bool gauge_awake(void *d){(void)d;return Awake;}int gauge_read_raw(void *d,unsigned r,uint16_t *o){CHECK(r==0x1b);Reads++;Ms+=ReadTakes;if(ReadFails){if(ReadFails<9)ReadFails--;return -5;}*o=(uint16_t)*(int *)d;return 0;}int gauge_charger_type(void){return Charger;}
 void *stream_memalign(size_t a,size_t n){void *p;CHECK(!posix_memalign(&p,a<8?8:a,n));return p;}void stream_free(void *p){free(p);}uint32_t stream_tick(void){return Ms;}uint32_t tap_random(void){return 7;}
 void native_log(unsigned a,unsigned b,unsigned c,unsigned d,const char *f,...){(void)a;(void)b;(void)c;(void)d;(void)f;}
-bool lock_native_open(void){return Open;}void **lock_dump_slot(void){return SlotPtr;}void *lock_dump_any(void){return Slot;}
+static int Refresh;bool br_copy_question(void){return Refresh;}bool lock_native_open(void){return Open;}void **lock_dump_slot(void){return SlotPtr;}void *lock_dump_any(void){return Slot;}
 static unsigned Forwarded,Posts,PostFails;static TDDJob Last;static uint8_t LastCode;static void (*LastFn)(uint8_t,void *);static int LastBytes;
 void stock_ft_select(void *m){(void)m;Forwarded++;}static unsigned Interval;void stock_ft_interval(unsigned u){CHECK(u==0x0c||u==0x30);Interval=u;}
 int stock_ctl_post(void (*f)(uint8_t,void *),uint8_t c,void *a,int n,uint8_t q){CHECK(!q);if(PostFails)return -1;Posts++;LastFn=f;LastCode=c;LastBytes=n;if(a){CHECK(n==sizeof Last);memcpy(&Last,a,sizeof Last);free(a);}else CHECK(!n);return 0;}
@@ -46,7 +46,7 @@ int main(void){
  uint32_t kind=FILE_CHUNK_REQ,start=4096,size=40960;const char *u=id;const uint8_t *b=body;memcpy(msg+TIO_STOCK_FILE_MSG_KIND,&kind,4);memcpy(msg+TIO_STOCK_FILE_MSG_BODY,&b,sizeof b);memcpy(body+TIO_STOCK_FILE_BODY_UUID,&u,sizeof u);memcpy(body+TIO_STOCK_FILE_REQ_START,&start,4);memcpy(body+TIO_STOCK_FILE_REQ_SIZE,&size,4);
  dump_hook_select(msg);CHECK(!Forwarded&&!Posts);   /* ours, but no session was ever made: dropped */
  /* The gate, one condition at a time. */
- struct {int *what,bad,good;unsigned result;} g[]={{&Mon,1,0,TDD_R_BLOCKED},{&Ota,1,0,TDD_R_BLOCKED},{&Bonded,0,1,TDD_R_BLOCKED},{&Connected,0,1,TDD_R_BLOCKED},{&Open,0,1,TDD_R_LOCKED},{&Level,19,80,TDD_R_BATTERY},{&Raw[0],40*256+1,25*256,TDD_R_HOT},{&Raw[1],41*256,25*256,TDD_R_HOT},{&Awake,0,1,TDD_R_NO_TEMP},{&ReadFails,9,0,TDD_R_NO_TEMP},
+ struct {int *what,bad,good;unsigned result;} g[]={{&Mon,1,0,TDD_R_BLOCKED},{&Ota,1,0,TDD_R_BLOCKED},{&Bonded,0,1,TDD_R_BLOCKED},{&Connected,0,1,TDD_R_BLOCKED},{&Open,0,1,TDD_R_LOCKED},{&Level,19,80,TDD_R_BATTERY},{&Refresh,1,0,TDD_R_BLOCKED},{&Raw[0],40*256+1,25*256,TDD_R_HOT},{&Raw[1],41*256,25*256,TDD_R_HOT},{&Awake,0,1,TDD_R_NO_TEMP},{&ReadFails,9,0,TDD_R_NO_TEMP},
   {&NoLeft,1,0,TDD_R_NO_TEMP},{&NoRight,1,0,TDD_R_NO_TEMP},{&Raw[0],0xffff,25*256,TDD_R_NO_TEMP},{&Raw[1],0x8000,25*256,TDD_R_NO_TEMP}};
  for(size_t i=0;i<sizeof g/sizeof *g;i++){*g[i].what=g[i].bad;CHECK(hello(&r)&&r==g[i].result&&!Slot);*g[i].what=g[i].good;}
  /* A gauge that reads hot refuses as hot also when the other one cannot be read; each is tried three times at most, once when the read blocked. */

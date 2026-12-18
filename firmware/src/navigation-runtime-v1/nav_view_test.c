@@ -5,8 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 unsigned tio_lang(void){return 1;} /* Chinese: the strings below are the ZH table */
-/* Mock widgets in allocation order: root, icon, map, distance, turn x3, road, trip x2, passing x2, scale. */
-enum {Root,Icon,Map,Dist,Turn0,Turn1,Turn2,Road,Trip0,Trip1,Pass0,Pass1,Scale,Objects};
+/* Mock widgets in allocation order: root, icon, map, distance, turn x3, road, trip x2, passing x2, scale, whole width x2 (never shown for a route). */
+enum {Root,Icon,Map,Dist,Turn0,Turn1,Turn2,Road,Trip0,Trip1,Pass0,Pass1,Scale,Wide0,Wide1,Objects};
 typedef struct {bool busy;unsigned alloc,fail_at,destroyed,buffers,texts,fonts[Objects];uintptr_t objects[Objects];bool shown[Objects];uint32_t color[Objects];int box[Objects][4];const uint8_t *pixels[2];const char *strings[Objects];} Mock;
 static bool idle(void *p){return !((Mock *)p)->busy;}
 static unsigned index_of(Mock *m,void *obj){return (unsigned)((uintptr_t *)obj-m->objects);}
@@ -20,7 +20,7 @@ static void place(void *p,void *obj,int x,int y,int w,int h){
 }
 static unsigned map_px_checked;
 static const uint8_t *last_map;
-/* TMG9: the stock draw buffer rounds the pointer up to 64 (align_pointer_cb at 0x104610f9), so a canvas buffer that is not 64 byte aligned is drawn from the next boundary. */
+/* TMG9: the stock draw buffer rounds the pointer up to 64 (align_pointer_cb at 0x104a81b1), so a canvas buffer that is not 64 byte aligned is drawn from the next boundary. */
 static void buffer(void *p,void *obj,const uint8_t *bytes,unsigned w,unsigned h){assert(obj&&bytes);assert(((uintptr_t)bytes&63)==0);
  if(w==192){ /* the board's map window is x 372..520: nothing is lit outside it, the scale bar included */
   last_map=bytes;
@@ -55,7 +55,7 @@ int main(void){
  m.busy=false;assert(tn_view_update(&v,&s,false));assert(m.alloc==Objects&&m.pixels[0]!=first);assert(!strcmp(m.strings[Dist],"60 m"));
  assert(map_px_checked>=2);
  for(unsigned i=0;i<1000;i++){s.icon=(uint8_t)(i%TN_ICON_COUNT);s.heading=(uint16_t)(i%360);s.distance_m=i;assert(tn_view_update(&v,&s,i%2));
-  assert(shown_of(&m,Turn0,3)==1&&shown_of(&m,Trip0,2)==1);}
+  assert(shown_of(&m,Turn0,3)==1&&shown_of(&m,Trip0,2)==1&&!shown_of(&m,Wide0,2));}
  /* Fixed slots (TurnCard): sweeping the distance through every digit count never moves or resizes the distance or the
   * instruction, and an instruction keeps its font step. */
  {Mock fm={0};TNWidgets fa=api(&fm);TNView fv={0};TNScene fs=s;strcpy(fs.turn,"Slight right");strcpy(fs.road,"onto Market St");
@@ -108,6 +108,9 @@ int main(void){
  strcpy(s.turn,"Continue straight and keep right at the fork");s.distance_m=100;assert(tn_view_update(&v,&s,false));
  assert(m.shown[Turn2]&&shown_of(&m,Turn0,3)==1&&m.fonts[Turn2]==TIO_FONT_MIN);
  strcpy(s.turn,"前方右转");assert(tn_view_update(&v,&s,false));assert(m.shown[Turn0]);
+ /* No position: the words stay, the last distance does not, and the next instruction brings it back. */
+ strcpy(s.turn,TN_NO_GPS);assert(tn_view_update(&v,&s,false));assert(!m.shown[Dist]&&m.shown[Turn0]&&!strcmp(m.strings[Turn0],"No GPS")&&m.shown[Road]);
+ strcpy(s.turn,"Off route");assert(tn_view_update(&v,&s,false));assert(m.shown[Dist]);
  s.turn[0]=0;assert(tn_view_update(&v,&s,false));assert(shown_of(&m,Turn0,3)==0);
  assert(m.alloc==Objects);m.busy=true;assert(!tn_view_close(&v));assert(v.retiring&&m.destroyed==0);assert(!tn_view_update(&v,&s,false));
  m.busy=false;assert(tn_view_close(&v)&&m.destroyed==1);assert(tn_view_close(&v)&&m.destroyed==1);

@@ -79,7 +79,7 @@ The glasses are not a small phone. The field of view is about 23.5°, so the cen
 
 **3. Black is the container.** The waveguide adds light, so `lens-black` is see-through.
 - Never draw filled boxes, cards, backgrounds or button shapes. Group items by position and intensity.
-- Intensity steps down with priority: band B uses `lens-full`, band M uses `lens-high`, band T uses `lens-mid` (18px or larger only). Two exceptions, both at 16px and both to be checked on the lens (owner checklist): the owner's of 2026-12-06, the notification card's app name and bell; and TMG24's music track row (LyricStack).
+- Intensity steps down with priority: band B uses `lens-full`, band M uses `lens-high`, band T uses `lens-mid` (18px or larger only). Three exceptions, all at 16px and all to be checked on the lens (owner checklist): the owner's of 2026-12-06, the notification card's app name and bell; TMG24's music track row (LyricStack); and TMG27's PIN screen time and battery in band T (turbo-px16, owner's answer of 2026-12-16).
 - `lens-track` is for tracks and dividers, never text.
 
 **4. No buttons. One-dimensional focus.**
@@ -106,6 +106,10 @@ The glasses are not a small phone. The field of view is about 23.5°, so the cen
 
 **9. Knob.** Every list moves one item per `lens-wheel-detent` raw counts. The token is a range: `min` 300, `max` 600, `step` 50, `default` 400 (about 5.0 items per ~2000-count turn at the default, 6.7 at 300, 3.3 at 600). The phone sets it inside that range, and the firmware, the wire format and the phone code all read the same four numbers (`TIO_WHEEL_DETENT_*`, `TML_DETENT_*`, `TIOLensWheelDetent*`). The menu wraps from the last item to the first; focus on a page clamps at its ends (see FocusCaret). Input lockouts are 200 ms on pages and 500 ms in music.
 
+On stock 1.0.7.22 the app list is stock's: it moves at stock's own rate and stops at both ends, and `lens-wheel-detent` applies inside our pages.
+
+**Fast turns.** In a list of eight stops or more, a turn that is kept up fast moves two items for one, three with the Strong setting (`firmware/src/common-v1/knob_fast.h`). The start of a turn (the first four items in the app list, so a quick flick moves as far as it always did; the first two steps on the board), a turn back, a pause and every slow turn are exact: it takes about 1,700 counts in one motion, most of a turn of the wheel, before anything speeds up. A fast turn stops at the end of the list, its slower last steps too; a new turn after a pause leaves a board selection. It applies to the app list, a board page's selection and the schedule list. It never applies to PIN entry, music, confirmations, cards, page steps or the brightness stops, where each step is a decision of its own; `firmware/tests/knob_fast_scope_test.py` holds the list. The phone sets it: Off, Normal (the default) or Strong.
+
 ## Iconography
 
 - **Phone:** SF Symbols only, in `label` or `accent`.
@@ -113,7 +117,7 @@ The glasses are not a small phone. The field of view is about 23.5°, so the cen
   - Tile colors by section: Glasses `accent-fill`/`on-accent`, Assistant `tile-assistant`, Media `tile-media`, Developer `tile-developer`, each with a white glyph.
   - No custom image icons.
 - **Glasses:**
-  - Menu icons are 14 outline glyphs (8 stock tiles and 6 Cuckoo OS tiles on Strix OS 1.0.6.11) on a 48×48 grid with a 2.6-unit round stroke and no fills. The SVG sources are the single source of truth, encoded to 4 bpp in `focus_menu_icons.h`. They are drawn at 80px (carousel centre), 48 and 36px (carousel neighbours), 64, 40 and 32px in the carousel while a route runs, 32px (2-row grid) or 28px (3-row grid). The focused peak is at most 0.44 at 80px, under `lens-peak-max`; larger sizes thicken the strokes past it.
+  - Menu icons are 15 outline glyphs (8 stock tiles and 6 Cuckoo OS tiles on Strix OS 1.0.6.11; on 1.0.7.22 stock draws its own and there are 7 of ours, the tuner added) on a 48×48 grid with a 2.6-unit round stroke and no fills. The SVG sources are the single source of truth, encoded to 4 bpp in `focus_menu_icons.h`. They are drawn at 80px (carousel centre), 48 and 36px (carousel neighbours), 64, 40 and 32px in the carousel while a route runs, 32px (2-row grid) or 28px (3-row grid). The focused peak is at most 0.44 at 80px, under `lens-peak-max`; larger sizes thicken the strokes past it.
   - App and card icons are 1-bit (`mono1-msb`).
   - Turn arrows are drawn as 64×64 strokes 8px wide.
   - All of them are single-ink `lens-full`, or `lens-mid` when unfocused.

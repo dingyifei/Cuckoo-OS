@@ -1,5 +1,6 @@
 #include "media_hooks.h"
 #include "media_ams.h"
+#include "../notif-v1/notif_gone.h"
 /* Device: state through the lock anchor, originals as the pinned link.ld symbols (media_stock.h).
  * Host (TMA_HOST): the test provides the same five names and the state; nothing else differs. */
 TMAState *tmh_state(void);
@@ -26,6 +27,9 @@ void tmh_orig_notify(void *, uint16_t, const uint8_t *, uint16_t);
 
 void tmh_disconnect(void *conn, const void *addr) {
   TMAState *t = tmh_state();
+  /* Waiting cards from this link show: the next one has new numbers. First: the next call may give this word back
+   * (notif_gone_link_unseen). Not once the subscribe word is back: the cards then all show (media_ams.c settle). */
+  if (t && (t->ours & TMA_W_SUBSCRIBE)) notif_gone_link_down();
   if (t) tma_on_disconnect(t, tmh_stock(), conn);   /* forgets the conn before stock frees it */
   O_DISCONNECT(conn, addr);
 }
@@ -53,6 +57,7 @@ void tmh_subscribe(void *conn, uint8_t status, uint16_t handle, bool enable) {
   if (!t) { O_SUBSCRIBE(conn, status, handle, enable); return; }
   const TMAStock *s = tmh_stock();
   if (tma_on_subscribe(t, s, conn, status, handle, enable) == TMA_CLAIM) return;
+  notif_gone_link_down();                           /* stock's recovery unsubscribes and subscribes on a live link: new numbers from here */
   O_SUBSCRIBE(conn, status, handle, enable);
   tma_after(t, s, conn, TMA_W_SUBSCRIBE, status, true);
 }

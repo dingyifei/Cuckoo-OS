@@ -7,18 +7,28 @@ emuOnly (no TIO_EMU_ONLY, as build.py passes nothing). The release form must com
 switch in a tree that is not emuOnly must fail with the guard's own #error; an unknown TB_GUARD_TEST value fails in
 both. A proof-run image sets a switch by editing its #define default in a scratch copy of the tree, which reaches the
 same preprocessor test as -D does here."""
+import importlib.util
 import pathlib
 import subprocess
 import sys
 
 FW = pathlib.Path(__file__).resolve().parents[1]
 SRC = FW / 'src'
+
+
+def base_defines():
+    """The tree's stock base defines (tests/host_layout.py: build.py's TD_STOCK_* for build-inputs.json stockBase)."""
+    spec = importlib.util.spec_from_file_location('board_guard_switch_host_layout', FW / 'tests' / 'host_layout.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.defines()
+
+
 FLAGS = ['--target=arm-none-eabi', '-mcpu=cortex-m33', '-mthumb', '-mfloat-abi=hard', '-mfpu=fpv5-sp-d16',
          '-ffreestanding', '-fno-builtin', '-Os', '-Wall', '-Wextra', '-Werror',
          '-I', str(SRC), '-I', str(SRC / 'app-runtime-v1/arm-include'), '-I', str(FW / 'include'),
          '-include', str(SRC / 'firmware_profile.h'),
-         '-DTD_STOCK_10412=0', '-DTD_STOCK_1055=0', '-DTD_STOCK_10512=0', '-DTD_STOCK_10611=1',
-         '-DTMG4_INPUT_SHA_BYTES={0}']
+         *base_defines(), '-DTMG4_INPUT_SHA_BYTES={0}']
 REFUSED = 'emulator test switches: refused unless the tree is emuOnly'
 
 

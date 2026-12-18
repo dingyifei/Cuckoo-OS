@@ -14,7 +14,7 @@ static bool enter(void *p,const TNScene *s){assert(s);Mock *m=p;if(m->fail)retur
 static bool render(void *p,const TNScene *s,bool stale){(void)stale;assert(s);((Mock *)p)->render++;return true;}
 static bool power(void *p,enum TNPower a){Mock *m=p;if(a==TN_POWER_WAKE_HOLD)m->wake++;else if(a==TN_POWER_RELEASE)m->release++;else m->sleep++;return true;}
 static void leave(void *p){((Mock *)p)->leave++;}
-static TNUI api(Mock *m){return (TNUI){m,available,enter,render,power,leave};}
+static TNUI api(Mock *m){return (TNUI){m,available,enter,render,power,leave,NULL,NULL};}
 static TNScene scene(unsigned icon,uint32_t meters,uint32_t remaining,const char *road){
  TNScene s;memset(&s,0,sizeof s);s.icon=(uint8_t)icon;s.distance_m=meters;s.remaining_m=remaining;s.remaining_s=480;s.point_count=2;s.position=(TNPoint){500,500};
  s.points[0]=(TNPoint){500,1000};s.points[1]=(TNPoint){500,500};snprintf(s.road,sizeof s.road,"%s",road);strcpy(s.turn,"Turn");return s;}
@@ -42,6 +42,9 @@ int main(void){
  /* It follows the phone's updates (the turn, the distance, the road) with no render and no wake. */
  s=scene(TN_LEFT,640,800,"Mission St");assert(send(&r,&u,TN_UPDATE,1,2,&s,5000).result==TN_OK);
  { Menu v=menu(&r,5500,true,0);shows(&v,"640 m \xc2\xb7 Mission St","800 m to go");assert(v.icon==TN_LEFT); }
+ /* The phone has no position: no title (its distance would be the last one known); the tile line stays. */
+ { TNRuntime blind=r;strcpy(blind.scene.turn,TN_NO_GPS);TSLive l;memset(&l,0,sizeof l);l.phone=true;tn_live_fill(&blind,5500,&l);assert(l.nav_active&&!l.nav_turn);
+   Menu v=menu(&blind,5500,true,0);assert(!v.title&&v.dot&&!strcmp(v.line,"800 m to go")); }
  s=scene(TN_ARRIVE,40,40,"");assert(send(&r,&u,TN_UPDATE,1,3,&s,9000).result==TN_OK);
  { Menu v=menu(&r,9500,true,0);shows(&v,"40 m","40 m to go");assert(v.icon==TN_ARRIVE); }
  /* Chinese. */

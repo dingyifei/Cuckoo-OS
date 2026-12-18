@@ -20,7 +20,7 @@ static int f_read(void *ctx,const char *p,uint8_t *buf,size_t cap,size_t *got){
 }
 static bool f_volume(void *ctx,const char *p,uint64_t *t,uint64_t *a){(void)ctx;fs.volumes++;bool data=!strcmp(p,"/mnt/nand_data");assert(data||!strcmp(p,"/mnt/nand_ota"));if(!(data?fs.data_ok:fs.volume_ok))return false;*t=fs.total;*a=fs.available;return true;}
 static uint32_t f_clock(void *ctx){(void)ctx;return fs.now;}
-static const TDBackupIO io={f_stat,f_read,f_volume,f_clock,NULL};
+static const TDBackupIO io={f_stat,f_read,f_volume,f_clock,NULL,NULL};
 static void add(const char *path,uint64_t size,const uint8_t *data,size_t len){assert(fs.n<FILES_MAX);fs.f[fs.n++]=(File){path,size,data,len,0};}
 static void drop(const char *path){for(unsigned i=0;i<fs.n;i++)if(!strcmp(fs.f[i].path,path)){fs.f[i]=fs.f[--fs.n];return;}assert(0);}
 static char manifest[16384];
@@ -62,7 +62,77 @@ static void expect(enum TDBackupVerdict v,enum TDBackupReason r,const char *what
  TDBackupWord w=probe();enum TDBackupReason got;enum TDBackupVerdict gv=verdict(w,&got);
  if(gv!=v||got!=r){fprintf(stderr,"FAIL %s: verdict %d reason %d, want %d %d (flags 0x%x items %u members %u present %u missing %u failed %u)\n",what,gv,got,v,r,w.flags,w.items,w.members,w.present,w.missing,w.failed);exit(1);}
 }
+/* ---- the resumable pass: queries, each with its own time ---- */
+static TDBackupPass pass;static unsigned knowns,allocs;static bool known_set=true;static uint64_t known_wrong;
+static bool known(void *ctx,const char *name,size_t n,const uint8_t *data,uint64_t bytes){
+ (void)ctx;(void)n;if(!name){knowns++;assert(data);return known_set;}assert(!data);return bytes!=known_wrong;
+}
+static uint32_t manifest_ms,file_ms;
+static int t_stat(void *ctx,const char *p,uint64_t *b){int r=f_stat(ctx,p,b);if(strstr(p,"/mnt/nand_ota/")==p&&strcmp(p,"/mnt/nand_ota/OtaFileInfo.json")&&!strstr(p,"adopting"))fs.now+=file_ms;return r;}
+static int t_read(void *ctx,const char *p,uint8_t *b,size_t c,size_t *g){int r=f_read(ctx,p,b,c,g);if(!strcmp(p,"/mnt/nand_ota/OtaFileInfo.json"))fs.now+=manifest_ms;return r;}
+static const TDBackupIO tio={t_stat,t_read,f_volume,f_clock,known,NULL};
+static void forget(void){free(pass.scratch);memset(&pass,0,sizeof pass);}   /* what hooks.c light_drop does */
+/* As diagnostics_service.c backup_word. */
+static TDBackupWord query(void){
+ TDBackupWord w;
+ if(!td_backup_kept(&tio,&pass,&w)){
+  if(!pass.scratch){assert(!posix_memalign(&pass.scratch,8,TD_BK_SCRATCH));memset(pass.scratch,0xa5,TD_BK_SCRATCH);allocs++;}
+  td_backup_step(&tio,&pass,&w);if(pass.stage!=TD_BK_OPEN){free(pass.scratch);pass.scratch=NULL;}
+ }
+ (void)through_wire(w);return w;
+}
+static void start(uint32_t manifest_cost,uint32_t file_cost){forget();seed();fs.step=0;manifest_ms=manifest_cost;file_ms=file_cost;knowns=allocs=0;known_set=true;known_wrong=0;}
+/* Queries until the pass is done; each must finish at least one more file. */
+static unsigned finish(TDBackupWord *w){
+ unsigned n=0,done=0;
+ for(;;){
+  uint32_t from=fs.now;*w=query();n++;unsigned now=w->present+w->missing;assert(now>done&&w->failed<=w->present);
+  assert(fs.now-from<TD_BK_BUDGET_MS+file_ms||now==done+1);   /* at most one file past the cap */
+  done=now;if(!(w->flags&TD_BK_TIME))return n;
+  assert(w->members==7&&done<7&&pass.stage==TD_BK_OPEN&&pass.scratch);
+ }
+}
+static void pass_tests(void){
+ TDBackupWord w,all;
+ start(0,170);unsigned n=finish(&w);assert(n==3&&w.present==7&&w.bytes==13115972u&&w.ms==7*170&&pass.match&&knowns==1&&allocs==1&&!pass.scratch);all=w;
+ assert(fs.reads==4&&fs.volumes==2);   /* the manifest once, three heads, over the whole pass */
+ /* Kept: one stat a query, the same word. */
+ uint32_t stats=fs.stats,reads=fs.reads;for(unsigned i=0;i<5;i++){w=query();assert(!memcmp(&w,&all,sizeof w));}assert(fs.stats==stats+5&&fs.reads==reads&&fs.volumes==2&&allocs==1);
+ start(170,170);n=finish(&w);assert(n>=3&&n<=4);
+ start(499,170);w=query();assert(knowns==1&&w.present==1);
+ start(900,170);w=query();assert(w.present==1&&(w.flags&TD_BK_TIME)&&!knowns&&!pass.asked&&pass.prep==900);   /* the receipt waits */
+ (void)query();assert(knowns==1&&pass.asked&&!pass.prep);{unsigned before=pass.word.present;do{w=query();assert(w.present>before);before=w.present;}while(w.flags&TD_BK_TIME);}assert(w.present==7&&pass.match&&knowns==1);
+ start(900,0);known_wrong=23556;w=query();assert(w.present==1);while(w.flags&TD_BK_TIME)w=query();assert(w.present==7&&!pass.match);   /* also a size seen before the receipt */
+ start(900,0);known_wrong=1461920;w=query();assert(w.present==1);while(w.flags&TD_BK_TIME)w=query();assert(w.present==7&&!pass.match);
+ start(900,600);n=finish(&w);assert(n==7&&n<=1+8&&w.ms==900+7*600);   /* the first query and the phone's eight re-asks */
+ /* A missing, a failed and an unreadable member in an unfinished pass: the three counts stay exact. */
+ start(0,170);drop("/mnt/nand_ota/nuttx_audio.bin");find("/mnt/nand_ota/nuttx_ap.bin")->data=stamped;w=query();assert(w.missing==1&&w.present==2&&w.failed==1&&(w.flags&TD_BK_TIME));
+ finish(&w);assert(w.missing==1&&w.present==6&&w.failed==1&&!pass.match);
+ start(0,600);find("/mnt/nand_ota/nuttx_audio.bin")->err=-5;w=query();assert(w.present==1&&!w.missing&&(w.flags&TD_BK_UNSURE));   /* it goes on to one that counts */
+ finish(&w);assert(w.present==6&&(w.flags&TD_BK_UNSURE)&&pass.stage==TD_BK_NONE&&!pass.match);stats=fs.stats;(void)query();assert(fs.stats>stats+1);   /* not kept: asked again */
+ /* Dropped, done or not: the next query starts over and mixes nothing. */
+ for(unsigned half=0;half<2;half++)for(unsigned why=0;why<4;why++){
+  start(0,170);if(half)(void)query();else finish(&w);
+  if(why==0)forget();                                                               /* the worker, a transfer, the confirm */
+  if(why==1){write_manifest(" 1");set_manifest(manifest);}                          /* another size */
+  if(why==2)drop("/mnt/nand_ota/OtaFileInfo.json");
+  if(why==3)find("/mnt/nand_ota/OtaFileInfo.json")->err=-5;
+  drop("/mnt/nand_ota/nuttx_audio.bin");                                            /* the first one: already counted as present */
+  w=query();if(why<2){if(w.flags&TD_BK_TIME)finish(&w);assert(w.missing==1&&w.present==6&&knowns==2);}
+  else assert(!w.members&&!w.present&&!w.bytes&&!(w.flags&TD_BK_TIME)&&!pass.match&&!(w.flags&TD_BK_READ));
+ }
+ start(0,0);drop("/mnt/nand_ota/OtaFileInfo.json");w=query();assert(!w.flags||w.flags==TD_BK_VOLUME);seed();fs.step=0;w=query();assert(w.present==7);   /* a manifest that appears */
+ /* Not the running build's set: the manifest isn't the receipt's, or one size. */
+ start(0,0);known_set=false;finish(&w);assert(w.present==7&&!pass.match);
+ start(0,0);known_wrong=23556;finish(&w);assert(!pass.match);
+ /* Not kept before an adopt. */
+ start(0,0);add("/mnt/nand_data/ota/OtaFileInfo.json",10,NULL,0);add("/mnt/nand_data/ota/OtaValidationConfirmed",1,NULL,0);finish(&w);assert((w.flags&TD_BK_ADOPT_OWED)&&pass.stage==TD_BK_NONE);
+ /* No scratch: nothing read. */
+ forget();seed();td_backup_step(&tio,&pass,&w);assert(w.flags==TD_BK_UNSURE&&!fs.stats&&!fs.reads);
+ puts("PASS resumable pass: every query finishes a file, 3 queries at 170 ms a file, kept results cost one stat, nothing mixed");
+}
 int main(void){
+ pass_tests();
  /* 1. A complete stock-shaped backup. */
  seed();TDBackupWord w=probe();
  assert(w.flags==(TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME));
@@ -139,7 +209,7 @@ int main(void){
   uint8_t wire[TD_WIRE_BYTES];TDSample d;assert(td_encode(&s,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d));
   s.caps=TD_CAPS_TMG24;assert(!td_encode(&s,wire,sizeof wire));s.caps=TD_CAPS_SENT;                     /* the word needs bit 17 */
   s.kind=TD_SAMPLE;assert(!td_encode(&s,wire,sizeof wire));s.kind=TD_STATUS;                                /* and a status reply */
-  s.backup.flags|=1u<<10;assert(!td_encode(&s,wire,sizeof wire));s.backup=good;
+  s.backup.flags|=1u<<13;assert(!td_encode(&s,wire,sizeof wire));s.backup=good;                             /* the first flag past the refresh state */
   s.backup.missing=1;assert(!td_encode(&s,wire,sizeof wire));s.backup=good;                                 /* present+missing>members */
   s.backup.failed=8;assert(!td_encode(&s,wire,sizeof wire));s.backup=good;
   s.backup.free_kib=s.backup.total_kib+1;assert(!td_encode(&s,wire,sizeof wire));s.backup=good;

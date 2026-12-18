@@ -2,41 +2,50 @@
 .cpu cortex-m33
 .thumb
 .section .text.trampolines,"ax",%progbits
+@ Stock 1.0.7.22 menu entries (steps 4b and 4c): the prologues of show, hide, destroy and event, and the label_key
+@ and knob entries. Their edits and resume rows are 1.0.7.22 newOnly rows (S4); the carousel entries are retired.
 .balign 2
 .global stock_show
 .type stock_show,%function
 .thumb_func
 stock_show:
-.byte 0x90,0xb5,0x83,0xb0
+.byte 0x98,0xb5,0x43,0x6b
 b.w resume_show
 .balign 2
 .global stock_hide
 .type stock_hide,%function
 .thumb_func
 stock_hide:
-.byte 0xb0,0xb5,0x82,0xb0
+.byte 0x98,0xb5,0x4,0x46
 b.w resume_hide
 .balign 2
 .global stock_destroy
 .type stock_destroy,%function
 .thumb_func
 stock_destroy:
-.byte 0xf0,0xb5,0x4,0x46
-b.w resume_destroy
-.balign 2
-.global stock_wheel
-.type stock_wheel,%function
-.thumb_func
-stock_wheel:
 .byte 0x2d,0xe9,0xf0,0x41
-b.w resume_wheel
+b.w resume_destroy
 .balign 2
 .global stock_event
 .type stock_event,%function
 .thumb_func
 stock_event:
-.byte 0xb0,0xb5,0x82,0xb0
+.byte 0x2d,0xe9,0xf0,0x47
 b.w resume_event
+.balign 2
+.global stock_label_key
+.type stock_label_key,%function
+.thumb_func
+stock_label_key:
+.byte 0xb0,0xb5,0xd,0x1e
+b.w resume_label_key
+.balign 2
+.global stock_knob
+.type stock_knob,%function
+.thumb_func
+stock_knob:
+.byte 0xb0,0xb5,0x4b,0x6d
+b.w resume_knob
 .balign 2
 .global stock_message
 .type stock_message,%function
@@ -51,48 +60,6 @@ b.w resume_message
 stock_dc_text:
 .byte 0xf0,0xb5,0xc3,0xb0
 b.w resume_dc_text
-.balign 2
-.global stock_names
-.type stock_names,%function
-.thumb_func
-stock_names:
-.byte 0x2d,0xe9,0xf0,0x4f
-b.w resume_names
-.balign 2
-.global stock_dots
-.type stock_dots,%function
-.thumb_func
-stock_dots:
-.byte 0x2d,0xe9,0xf0,0x47
-b.w resume_dots
-.balign 2
-.global stock_delete_dots
-.type stock_delete_dots,%function
-.thumb_func
-stock_delete_dots:
-.byte 0x98,0xb5,0x4,0x46
-b.w resume_delete_dots
-.balign 2
-.global stock_lottie
-.type stock_lottie,%function
-.thumb_func
-stock_lottie:
-.byte 0xb0,0xb5,0x84,0xb0
-b.w resume_lottie
-.balign 2
-.global stock_app_id
-.type stock_app_id,%function
-.thumb_func
-stock_app_id:
-.byte 0x80,0xb5,0x0,0xaf
-b.w resume_app_id
-.balign 2
-.global stock_refresh_label
-.type stock_refresh_label,%function
-.thumb_func
-stock_refresh_label:
-.byte 0x2d,0xe9,0xf0,0x41
-b.w resume_refresh_label
 .balign 2
 .global stock_vm_event
 .type stock_vm_event,%function
@@ -163,6 +130,14 @@ b.w resume_neck_rx
 stock_keepalive:
 .byte 0xf0,0xb5,0x83,0xb0
 b.w resume_keepalive
+@ Stock 1.0.7.22 Live Rewind: the RecallController trigger's prologue (push.w {r4-r10,lr}); a 1.0.7.22 newOnly row.
+.balign 2
+.global stock_recall_trigger
+.type stock_recall_trigger,%function
+.thumb_func
+stock_recall_trigger:
+.byte 0x2d,0xe9,0xf0,0x47
+b.w resume_recall_trigger
 
 .balign 2
 .global stream_register_shim
@@ -173,29 +148,43 @@ stream_register_shim:
  bl lock_boot_early   /* PIN lock: start before the launcher's first content frame (docs/lock-design.md §7 boot) */
  pop.w {r0,lr}
  movs r4,#0
- ldr r0,=0x196dfaf4
+ ldr r0,=0x19610370
  ldr r3,=tio_hook_file
  str r3,[r0,#TIO_STOCK_FILE_CB_RECEIVE]
- ldr r3,=0x105a7d39
+ ldr r3,=0x105dfd79
  str r3,[r0]
  bx lr
 .ltorg
+@ Stock 1.0.7.22 records hook (step 4c, RC5): both builder call sites pass the out vector in r0 and hold the menu in r4.
 .balign 2
-.global m8_hook_frame_start
-.type m8_hook_frame_start,%function
+.global m8_records_shim
+.type m8_records_shim,%function
 .thumb_func
-m8_hook_frame_start:
-push {r1,r2,r3,lr}
-bl m8_impl_frame_start
-pop {r1,r2,r3,pc}
+m8_records_shim:
+mov r1,r4
+b.w m8_hook_records
+@ The records call site of stock's rebuild only. Stock empties the list's root right after it, and a module page is a child
+@ of that root, so the question "may it run now?" is asked here, before stock has changed anything. No: this leaves stock's
+@ rebuild for it, straight to its caller, with the end of stock's own function: its 16 bytes of locals dropped and its
+@ push {r4,r5,r7,lr} undone (its whole prologue is pinned as this site's context before, build-inputs.json newOnly;
+@ stock_abi_test.py holds the two together). Neither of its two callers uses a result, a flag or r0-r3 after it. The out
+@ vector is still unwritten there, so nothing needs freeing. Yes: the records hook, as at the build.
 .balign 2
-.global m8_hook_frame_index
-.type m8_hook_frame_index,%function
+.global m8_rebuild_shim
+.type m8_rebuild_shim,%function
 .thumb_func
-m8_hook_frame_index:
-push {r1,r2,r3,lr}
-bl m8_impl_frame_index
-pop {r1,r2,r3,pc}
+m8_rebuild_shim:
+push {r0,lr}
+mov r0,r4
+bl m8_hook_rebuild_held
+cmp r0,#0
+pop {r0,lr}
+bne 1f
+mov r1,r4
+b.w m8_hook_records
+1:
+add sp,#16
+pop {r4,r5,r7,pc}
 
 @ PIN lock gates (TMG13). Each stock entry above jumps here (build-inputs.json, Entry trampoline <name>). The gate saves
 @ r0-r3 (the stock arguments) and r4 (eight-byte stack alignment) with lr, so stack arguments stay where stock expects
@@ -253,6 +242,35 @@ lock_hook_open_recorder:
 1:
  movs r0,#0
  bx lr
+@ recall_trigger (1.0.7.22 only): RecallController's trigger (this), bool. Its one caller, the screen-off crown wake
+@ with Live Rewind chosen (handleRawWheelWakeEvent), returns the value and the wake path above it ignores it. The
+@ trigger alone opens a Live Rewind round (the round flag the 0x1d receive path tests), starts the audio upload to the
+@ phone and launches the Recall page. A refusal returns 1, stock's own value when a round is already running, so nothing
+@ starts, nothing is shown and nothing is sent. The gate is lock_refuse_can_wakeup's (locked; unlocked with the idle or
+@ fold time passed, which also asks the tick to lock; no lock state in the first minute).
+.balign 2
+.global lock_hook_recall_trigger
+.type lock_hook_recall_trigger,%function
+.thumb_func
+lock_hook_recall_trigger:
+ push {r0-r4,lr}
+ bl lock_refuse_recall
+ cmp r0,#0
+ pop {r0-r4,lr}
+ bne 1f
+ b.w stock_recall_trigger
+1:
+ movs r0,#1
+ bx lr
+@ rec_load (1.0.7.22 only): the BL of RecorderService::init to the recordings list load (no argument; init tests r0).
+@ At the call init holds the service in r4, so r4 goes to rec_load as its argument; the tail call returns to init.
+.balign 2
+.global rec_hook_load
+.type rec_hook_load,%function
+.thumb_func
+rec_hook_load:
+ mov r0,r4
+ b.w rec_load
 .balign 2
 .global lock_hook_screen_state
 .type lock_hook_screen_state,%function
@@ -275,6 +293,47 @@ lock_hook_factory_reset:
  bl lock_on_factory_reset
  pop {r0-r4,lr}
  b.w stock_factory_reset
+
+@ The tuner's microphone (src/tuner-v1/tuner_stock.h; docs/tuner-design.md, "The microphone"), stock 1.0.7.22 only. Two call
+@ sites of stock's "algo record" session; with any other session than the tuner's both run the stock call as it came.
+@ mode: stock reads the microphone mode in force (Call site algo_mode), to put it back at the end, when the focus thread starts a
+@   session. r4 is the recorder's format text, and r8 the address of the session's mode byte; stock reads both only after this
+@   call. The tuner's session: our text, and mode 9, which makes stock choose the plain left microphone. All the rest is stock's:
+@   it sets the mode from that byte, and at the end it puts the earlier one back while the mode in force is still that byte's.
+@ reader: the first call in the loop of stock's reader thread (Call site algo_reader, "is it stopping?"). Stock has waited there for its
+@   "started" signal and holds the recorder in r9, the session number in r6 and its frame in r7. The tuner's session: the
+@   thread reads for the tuner until that ends, then goes to stock's own end of the loop (stock_algo_reader_end) with the result in r4, as
+@   stock's loop does: it stores the result, and after an error tells the focus thread. That code loads the other registers
+@   again, but for r6, r7 and r8 (0: no packets), which the call keeps.
+.balign 2
+.global tuner_mode_shim
+.type tuner_mode_shim,%function
+.thumb_func
+tuner_mode_shim:
+ push {r3,lr}
+ mov r0,r8
+ bl tuner_options           @ sets the byte, for a session of the tuner's only
+ cbz r0,1f
+ mov r4,r0
+1:
+ pop.w {r3,lr}
+ b.w stock_algo_get_mode
+.balign 2
+.global tuner_reader_shim
+.type tuner_reader_shim,%function
+.thumb_func
+tuner_reader_shim:
+ push {r4,lr}
+ mov r0,r9
+ bl tuner_reader
+ cmp r0,#1                  @ TU_NOT_OURS
+ beq 1f
+ mov r4,r0
+ add sp,#8
+ b.w stock_algo_reader_end
+1:
+ pop.w {r4,lr}
+ b.w stock_algo_stopped
 
 @ The neck-monitor RPMsg endpoint callback (stock gap_10662b64, rpmsg ept cb (ept, data, len, src, priv), run in the
 @ RPMsg receive path of the Bluetooth-core link: no lock, no wait here). A "motion seen" message from the Bluetooth
@@ -325,6 +384,18 @@ hold_hook_keepalive:
 1:
  movs r0,#0
  bx lr
+
+@ Backup refresh (src/recovery-v1/hooks.h), stock 1.0.7.22 only: the validation confirm's one call ('Call site br_confirm').
+@ Its caller read the boot record's state into r5 just before (the PEND and ADOP compares) and keeps it there across the
+@ call; the confirm takes no argument. The shim hands r5 to br_hook_confirm as its argument and tail-calls it, so lr is
+@ the caller's and the confirm's result comes back unchanged. r5 is not written.
+.balign 2
+.global br_confirm_shim
+.type br_confirm_shim,%function
+.thumb_func
+br_confirm_shim:
+ mov r0,r5
+ b.w br_hook_confirm
 
 @ Board (src/board-emu-v2). Stolen prologues of the BoardView key handler and applyDashboardUpdate; neither is PC-relative.
 @ TMG23: BoardView::show is no longer entered through a trampoline: its one BL caller is retargeted ('Call site board_show')

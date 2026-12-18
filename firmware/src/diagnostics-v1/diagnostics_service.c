@@ -6,6 +6,8 @@
 #include "../btc-fallback-v1/btc_fallback.h"
 #endif
 #include "backup_probe.h"
+#include "wear_probe.h"
+#include "../recovery-v1/refresh.h"
 #include "../navigation-runtime-v1/menu9.h"
 #include <string.h>
 #define TD_MESSAGE 0x54444731u
@@ -13,6 +15,18 @@
 #define TMG4_INPUT_SHA_BYTES {0}
 #endif
 static const uint8_t build_sha[32]=TMG4_INPUT_SHA_BYTES;
+/* Build identity across stock bases. The status record stays TDG1 v2 with build TD_BUILD_TMG6 ("TMG6") on every base:
+ * a phone refuses any other build value, any caps bit it does not know and a nonzero byte in 232..251 without bit 17
+ * (C38 and older know TMG24's bits; C39 and later know TD_BITS_KNOWN), so the record carries no base field. The base is told apart by
+ * build_sha (the build identity, which hashes stockBase, stockZIP and stockAP) and by stock's own SW_VER/BUILD_VER,
+ * which our image does not change. TD_CAPS_BUILT is the caps this image really has: TD_CAPS_SENT by default, a subset
+ * on a port image whose feature lanes are not all ported (-DTD_CAPS_BUILT=...). A subset is accepted by every
+ * phone that knows TD_CAPS_SENT; a superset could never be, which the assertion keeps out. State bits (TD_STATE_*) are
+ * set after the mask. */
+#ifndef TD_CAPS_BUILT
+#define TD_CAPS_BUILT TD_CAPS_SENT
+#endif
+_Static_assert((TD_CAPS_BUILT&~TD_CAPS_SENT)==0,"TD_CAPS_BUILT must be a subset of what the phone that goes on first accepts");
 typedef struct {TDDiagnostics d;TDLightOwner owner;TNNavSlot *slot;void *timer;uint32_t command_seq;uint64_t nand_total,nand_available;bool nand_valid;} Control;
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
 extern void stream_timer_delete(void *),*nav_monitors(void),*nav_link(void *);
@@ -26,7 +40,7 @@ extern void *tap_fs_fopen(const char *,const char *);
 extern size_t tap_fs_fread(void *,size_t,size_t,void *);
 extern const char *nav_top_app(void);
 static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
-static void *manager(void){return ptr(tio_launcher_global,TIO_STOCK_LAUNCHER_MANAGER);}
+static void *manager(void){return tio_view_manager();}
 static bool paired(void){void *m=nav_monitors(),*l=m?nav_link(m):NULL;return l&&nav_bonded(l)&&nav_connection(TIO_STOCK_LINK_CONNECTED)!=0;}
 static bool launcher(void){const char *s=nav_top_app();const char *n="com.rayneo.liteos.launcher";if(!s)return false;for(unsigned i=0;i<32;i++){if(s[i]!=n[i])return false;if(!n[i])return true;}return false;}
 static void emit(const TDSample *sample){
@@ -56,13 +70,23 @@ static bool bk_volume(void *ctx,const char *path,uint64_t *total,uint64_t *avail
 }
 static uint32_t bk_clock(void *ctx){(void)ctx;return stream_tick();}
 /* Only inside an explicit status query whose gate passed (tgr_runtime_allowed: no OTA running, bonded, connected), on the
- * launcher's executor; a heap scratch for the call, freed before the reply. A failed allocation reports UNSURE, reads nothing. */
-static void backup_word(TDBackupWord *out,BkData *data){
- const TDBackupIO io={bk_stat,bk_read,bk_volume,bk_clock,data};
- void *scratch=stream_memalign(8,TD_BK_SCRATCH);td_backup_probe(&io,scratch,scratch?TD_BK_SCRATCH:0,out);if(scratch)stream_free(scratch);
+ * launcher's executor. The pass is the backup refresh's (recovery-v1/hooks.c), which drops it when the files may have changed;
+ * its heap scratch lives until the pass is done. Without one: this call only. A failed allocation reports UNSURE, reads
+ * nothing. Returns the state for the word. */
+static unsigned backup_word(TDBackupWord *out,BkData *data){
+ TDBackupPass once,*pass=br_light_pass();bool kept=pass!=NULL;if(!kept){memset(&once,0,sizeof once);pass=&once;}
+ const TDBackupIO io={bk_stat,bk_read,bk_volume,bk_clock,kept?br_light_known:NULL,data};
+ if(!td_backup_kept(&io,pass,out)){
+  if(!pass->scratch)pass->scratch=stream_memalign(8,TD_BK_SCRATCH);
+  td_backup_step(&io,pass,out);
+  if((!kept||pass->stage!=TD_BK_OPEN)&&pass->scratch){stream_free(pass->scratch);pass->scratch=NULL;}
+ }
+ return br_light_state(kept?pass:NULL,out);
 }
 static void enrich(TDSample *s,const Control *c){
  memcpy(s->build_sha,build_sha,32);tgr_runtime_snapshot(s);
+ /* Drop caps this image does not carry; the detent then follows the caps the way td_decode checks it. */
+ s->caps&=TD_CAPS_BUILT;if(!(s->caps&TD_CAP_KNOB_DETENT))s->detent=(s->caps&TD_CAP_MENU_CAROUSEL)?TK_DETENT_RAW:TK_DETENT_LEGACY;
 #if TD_STOCK_10611
  if(btcfb_in_use())s->caps|=TD_STATE_OWN_BTC;
 #endif
@@ -82,7 +106,7 @@ TIOImageResult td_file_receive(const TIONativeFile *f,TIOCopyEnqueue enqueue){
 bool td_message_is_ours(const TIONativeMessage *m){return m&&m->id==TD_MESSAGE;}
 static void reply_query(void *app,Control *c,TDCommand q,bool gate){
  TDSample s;memset(&s,0,sizeof s);s.build=TD_BUILD_TMG6;s.session=q.session;s.sequence=q.sequence;s.tick_ms=stream_tick();s.kind=q.op==TDQ_STATUS?TD_STATUS:TD_CALIBRATION;s.caps=TD_CAPS_SENT;s.detent=TK_DETENT_DEFAULT;s.calibration_result=gate?TK_OK:TK_BLOCKED;
- TDBackupWord backup;bool have_backup=false;
+ TDBackupWord backup;bool have_backup=false;TDWearWord wear;bool have_wear=false;
  if(gate&&q.op==TDQ_STATUS){
   if(c){c->nand_valid=false;c->nand_total=c->nand_available=0;}
   /* One-shot RAM scratch is fixed-size heap state, not a new timer/controller. */
@@ -91,9 +115,16 @@ static void reply_query(void *app,Control *c,TDCommand q,bool gate){
   }
   uint64_t total,available;BkData data;data.valid=nand(&total,&available);   /* no "={0}": it becomes a call to __aeabi_memclr8, which the module does not have */
   if(data.valid){data.total=total;data.available=available;s.extension_valid|=TD_EXT_NAND;s.nand_total=total;s.nand_available=available;if(c){c->nand_total=total;c->nand_available=available;c->nand_valid=true;}}
-  backup_word(&backup,&data);have_backup=true;
+  unsigned refresh=br_refresh_status();
+  /* While the worker is there the files are its own: not looked at, and nothing said about them. */
+  if(refresh==TD_RF_RUNNING||refresh==TD_RF_STALLED){memset(&backup,0,sizeof backup);backup.flags=TD_BK_TIME;}
+  else{unsigned light=backup_word(&backup,&data);if(refresh==TD_RF_NOT_KNOWN)refresh=light;}   /* never over what the worker found */
+  td_backup_refresh_put(&backup,refresh);have_backup=true;
+  br_query_log(&backup,stream_tick()-s.tick_ms);
+  have_wear=tw_status(&wear);   /* the wear-chip probe: its pass runs once per boot, at the first such query from TW_SETTLE_MS on */
  }else if(gate)s.calibration_result=(uint8_t)tgr_knob_command(app,&q,stream_tick());
- enrich(&s,NULL);if(have_backup&&(s.caps&TD_CAP_BACKUP_STATUS)){s.extension_valid|=TD_EXT_BACKUP;s.backup=backup;}emit(&s);   /* the word only with the caps bit that lets a phone decode it */
+ enrich(&s,NULL);if(have_backup&&(s.caps&TD_CAP_BACKUP_STATUS)){s.extension_valid|=TD_EXT_BACKUP;s.backup=backup;}
+ if(have_wear&&(s.caps&TD_CAP_WEAR_PROBE)){s.extension_valid|=TD_EXT_WEAR;s.wear=wear;}emit(&s);   /* the word only with the caps bit that lets a phone decode it */
 }
 void td_message_dispatch(const TIONativeMessage *m){
  TDCommand q;if(!td_message_is_ours(m)||m->release||m->reserved||m->context||!td_command_decode(m->data,m->bytes,&q)||!paired())return;

@@ -21,6 +21,7 @@ Status column:
 | [Battery readout](battery-design.md) | Current | The Battery page and Battery lab: the rules, the chip reads, the wire format, the scaling, the hold, the log and the charge limit |
 | [Flash copy](flash-dump-design.md) | Current | Copying the glasses' flash to the phone, read-only: what it covers, how it works, the guard rails, and checking the recovery backup |
 | [Hermes for the glasses](hermes-setup.md) | Current | The server side of Settings › Hermes: a profile that can only read, its key, and what goes where |
+| [Tuner](tuner-design.md) | Proposed | A tuner that runs on the glasses alone: the page, the microphone and how it is given back, accuracy |
 | [iOS addon](../ios-addon/README.md) | Current | The phone addon: source, build, packaging and tests |
 | [Flashing firmware](../ios-addon/OTA.md) | Current | How the phone flashes Cuckoo OS firmware, and how to go back |
 | [When an update goes wrong](recovery.md) | Current | What the glasses do when a firmware update fails, what survives, and the way back, with how sure we are of each |

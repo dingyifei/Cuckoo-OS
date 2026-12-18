@@ -1,5 +1,6 @@
 #include "media_ams.h"
 #include "media_codec.h"
+#include "../notif-v1/notif_gone.h"
 #include <string.h>
 
 /* AMS UUIDs as stock bt_uuid_t: type 0x10 at +0, the 128-bit value little-endian at +4. */
@@ -49,6 +50,7 @@ bool tma_install(TMAState *t, void (*publish_words)(void *), void *ctx) {
   t->deadline = 0;
   __atomic_store_n(&t->installed, 1, __ATOMIC_RELEASE);           /* C3: publish before the word stores */
   publish_words(ctx);
+  notif_gone_link_down();                                          /* the disconnects are seen from here on */
   return true;
 }
 /* Sequentially consistent: with settle()'s load of disabled and then rc_pending, and the control thread's store of rc_pending
@@ -105,6 +107,7 @@ static void settle(TMAState *t, const TMAStock *s) {
   if (!t->conn) mask |= TMA_W_DISCOVER | TMA_W_NOTIFY;            /* no link of ours: nothing can arrive */
   mask &= t->ours;
   if ((t->ours & ~mask & ~TMA_W_DISCONNECT) == 0) mask |= t->ours & TMA_W_DISCONNECT;
+  if (mask & TMA_W_SUBSCRIBE) notif_gone_link_unseen();           /* it never goes back after the disconnect word, often long before it */
   if (mask) { s->restore(t->stock_ctx, mask); t->ours &= (uint8_t)~mask; }
 }
 
@@ -117,6 +120,10 @@ static void fail(TMAState *t, unsigned site, unsigned status) {
   tma_disable(t); t->deadline = 0;
 }
 
+/* Stop on this link only. A search that ended without a usable AMS service, or that stock refused, ends here without fail():
+ * it is the iPhone's answer or the link's state, not a fault of ours. STOPPED blocks the start check and, with no pause_from,
+ * the resume; the disconnect goes back to IDLE, and the next link searches again. No fail_site then: it means off for the
+ * boot, to the phone too. The counts are ams_absent (with pre_status) and discover_fails. */
 static void stop_link(TMAState *t) {
   t->phase = TMA_STOPPED; t->deadline = 0; set_stopped(t, true);
 }
@@ -193,8 +200,10 @@ void tma_on_disconnect(TMAState *t, const TMAStock *s, void *conn) {
  * word (DEVICE-RESULT-1 §1-§3: the SAL posts the completion before the results). So:
  * - the AMS result itself ends our search: with status 0, start != 0 and end >= start we go on to SUBSCRIBE at once;
  * - the one completion before it is ours and is claimed (counted), while ANCS's byte +5 is 0 (ANCS then ignores every
- *   discover event, so nothing it acts on is taken). With +5 == 1 it is ambiguous: passed, and tma_after's busy rule
- *   stops AMS on this link. A non-zero status fails the search at once;
+ *   discover event, so nothing it acts on is taken). With +5 == 1 and status 0 it is passed, and tma_after's busy rule
+ *   stops AMS on this link. A non-zero status fails the search at once, on this link only (stop_link), and is claimed
+ *   whatever +5 and the phase are, because a busy ANCS would act on it. Test for non-zero, never for one code: 1.0.7.22
+ *   maps APC1's status in the AP, so "not found" (APC1's 0x0a) is 1;
  * - no completion after our result is ever claimed: it belongs to ANCS (a Service Changed rediscovery), which would
  *   otherwise wait for it until the link drops. */
 static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, const uint8_t *uuid, uint16_t start, uint16_t end) {
@@ -206,30 +215,35 @@ static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
     t->claimed++; t->cnt.ams_results++;
     if (t->phase != TMA_SEARCH || t->result_seen) return TMA_CLAIM;   /* a second AMS group, or late after a stop: absorbed */
     t->result_seen = 1; t->deadline = 0; t->cnt.result_ms = s->now_ms(t->stock_ctx);
-    if (status || !start || end < start) { t->cnt.ams_absent++; fail(t, TMC_FAIL_SEARCH, status); stop_link(t); }
+    if (status || !start || end < start) { t->cnt.ams_absent++; stop_link(t); }
     else { t->start = start; t->end = end; next_op(t, s, TMA_SUBSCRIBE); }
     settle(t, s);
     return TMA_CLAIM;
   }
-  /* The first busy pass while our completion is still owed is counted before the phase test: in the realistic Service
-   * Changed order ANCS's notify has already stopped AMS (STOPPED) when our completion arrives. By FIFO that first one is
-   * ours; if it were ANCS's, the count is one too many, the safe side for a warning. Behaviour is unchanged: passed. */
-  if (busy == 1 && t->search_issued && !t->result_seen && !t->pre_seen && !t->pre_passed) { t->pre_passed = 1; t->cnt.pre_busy++; }
-  if (t->phase != TMA_SEARCH || t->result_seen || t->pre_seen) return TMA_PASS;
-  /* busy is read in this callback, the one that decides; ANCS cannot change +5 before its own check in the same call. Passed
-   * while busy, a non-zero status would set ANCS's dev+6 latch (CHECK-DEVICE-RESULT-1, addendum) and end its discovery on this link: counted apart
-   * so a counter read shows it. pre_seen is not set: the event was not ours to take. This is the accepted residual: our own
-   * completion reaches a busy ANCS only if Service Changed starts between our search and its completion (+5 goes to 1 and
-   * tma_after stops AMS before the completion is dispatched); it is counted in cnt.pre_busy above. */
-  if (busy != 0) return TMA_PASS;
+  /* Our search's completion is still to come. Searches finish in the order they were asked for and ours goes out with +5 at 0,
+   * so the first completion after it is ours, also when a Service Changed has started ANCS's search (+5 at 1) and stopped
+   * AMS (STOPPED) in between: the realistic order. */
+  const bool owed = t->search_issued && !t->result_seen && !t->pre_seen && !t->pre_passed;
+  /* Failed: claimed in every phase. Passed to a busy ANCS it would set dev+6, and ANCS would ignore its
+   * own answers until its 5 s timer starts its search again. Were it ANCS's own after all, claiming
+   * it costs the same: the timer starts the same retry whether dev+6 is set or not.
+   * Status 0: a busy ANCS then goes on only if its own range is there already, else it keeps waiting,
+   * so it is passed as before and counted once in cnt.pre_busy. busy is read in this callback, the one that decides; ANCS cannot
+   * change +5 before its own check in the same call. */
+  if (!owed || !status) {
+    if (owed && busy == 1) { t->pre_passed = 1; t->cnt.pre_busy++; }
+    if (t->phase != TMA_SEARCH || t->result_seen || t->pre_seen || busy != 0) return TMA_PASS;
+  }
   /* Claiming it leaves nothing of ours in flight below the AP: APC1 sends one search_cmpl event per search, carrying the whole
    * array, only after the procedure has ended (the cache answer or discover_end, which sets the link's state 2), and the AP
    * posts this completion from that one event. A status-0 completion with no result after it is that event with no AMS
    * group in it (APC1's lookup or malloc failed: count 0) or the AP's results malloc failing. So the search that then waits
    * overdue until disconnect holds no APC1 procedure that ANCS's Service Changed rediscovery could queue behind
-   * (DEVICE-RESULT-1 §1 and §7, CHECK-DEVICE-RESULT-1 §1, B1-TRACE §2-§3; REVIEW-DEVICE2 n1). */
+   * (DEVICE-RESULT-1 §1 and §7, CHECK-DEVICE-RESULT-1 §1, B1-TRACE §2-§3; REVIEW-DEVICE2 n1).
+   * A service missing from APC1's cache: 1.0.6.11 gave no callback at all and the search went overdue; 1.0.7.22 searches
+   * over the air (APC1 0x10cf1ed0) and ends with that search's status (0x10cf20aa), non-zero when the iPhone lists none. */
   t->pre_seen = 1; t->claimed++; t->cnt.pre_completions++; t->cnt.pre_status = status;   /* result_seen stays 0: status 0 is only counted */
-  if (status) { fail(t, TMC_FAIL_SEARCH, status); stop_link(t); settle(t, s); }   /* no result follows a failed search */
+  if (status) { t->cnt.ams_absent++; stop_link(t); settle(t, s); }   /* no result follows a failed search */
   return TMA_CLAIM;
 }
 
@@ -294,10 +308,17 @@ int tma_on_write(TMAState *t, const TMAStock *s, void *conn, uint8_t status, uin
   return own_completion(t, s, TMA_WRITE_PLAYER, TMA_READY, status);
 }
 
+/* The wake-up measurement: an AMS notification on our link TMC_GROUP_MS or more after the previous one starts a group. */
+static void notify_group(TMAState *t, const TMAStock *s) {
+  uint32_t now = s->now_ms(t->stock_ctx);
+  if (!t->cnt.have_notify || now - t->cnt.last_notify_ms >= TMC_GROUP_MS) t->cnt.eu_groups++;
+  t->cnt.last_notify_ms = now; t->cnt.have_notify = 1;
+}
+
 /* No GATT call, no allocation, no lock, no LVGL call on this path (M10). */
 int tma_on_notify(TMAState *t, const TMAStock *s, void *conn, uint16_t handle, const uint8_t *data, uint16_t len) {
   if (rc_ours(t, conn, handle)) {                                  /* the supported-command list: one RemoteCommandID per byte (TMG25) */
-    t->claimed++; t->rcnt.notifies++;
+    t->claimed++; t->rcnt.notifies++; notify_group(t, s);
     if (data && !__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) {
       uint32_t mask = TMA_RC_KNOWN;
       for (uint16_t i = 0; i < len; i++) if (data[i] <= TMQ_RC_LAST) mask |= 1u << data[i];   /* reserved IDs are ignored */
@@ -306,11 +327,17 @@ int tma_on_notify(TMAState *t, const TMAStock *s, void *conn, uint16_t handle, c
     return TMA_CLAIM;
   }
   if (!ours_conn(t, conn) || !t->eu || handle != t->eu) return TMA_PASS;
-  t->claimed++; t->cnt.notifies++;
+  t->claimed++; t->cnt.notifies++; notify_group(t, s);
+  /* By the raw EntityID and AttributeID, before the drop filter, so the kinds add up to at most TMC_W_NOTIFIES. */
+  bool track = data && len >= 2 && data[0] == 2, player = data && len >= 2 && data[0] == 0 && data[1] == 1;
+  if (track) t->cnt.eu_track++; else if (player) t->cnt.eu_player++;
   if (t->phase == TMA_STOPPED || __atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) || !data) { t->cnt.notify_dropped++; return TMA_CLAIM; }   /* drop filter */
   TMPSnapshot next = t->snap;
   uint32_t now=s->now_ms(t->stock_ctx);
   unsigned r = tmp_apply(&next, data, len, now);
+  /* Applied and nothing a phone would show changed: the same track, or the same state, rate and player (only elapsed moved). */
+  if (r == TMP_TRACK && next.track_generation == t->snap.track_generation) t->cnt.eu_track_same++;
+  if (r == TMP_STATE && next.have_state == t->snap.have_state && next.play == t->snap.play && next.rate100 == t->snap.rate100) t->cnt.eu_player_same++;
   if (r == TMP_BAD) {
     t->parse_errors++;
     t->cnt.bad_last=tmp_reject_code(data,len);
@@ -358,6 +385,7 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
     t->cnt.adoptions++;
   }
   if (conn != t->conn) { settle(t, s); return; }
+  if (kind == TMA_W_NOTIFY) t->cnt.ancs_notifies++; else if (kind == TMA_W_WRITE) t->cnt.ancs_writes++;   /* the wake-up measurement */
   /* C1 evidence: events the AP service delivers only for a discovered link. */
   if (((kind == TMA_W_SUBSCRIBE && status == 0) || kind == TMA_W_NOTIFY ||
        (kind == TMA_W_DISCOVER && was_completion && t->ancs_was_busy && busy == 0)) && !t->evidence) {
@@ -381,7 +409,9 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
       t->cnt.start_fires++; t->cnt.searches++;
       t->search_issued = 1; t->result_seen = t->pre_seen = t->pre_passed = 0; t->start = t->end = 0; t->phase = TMA_SEARCH; arm(t, s);
       int r = s->discover(t->stock_ctx, conn, tma_ams_uuid);
-      if (r) { t->cnt.discover_fails++; fail(t, TMC_FAIL_DISCOVER_CALL, (unsigned)r & 0xffu); stop_link(t); }
+      /* Refused: no completion follows, so none is owed (search_issued 0). On 1.0.7.22 also when the link has just gone
+       * (APC1 0x10cf1e92 has no record of it, and the AP passes that on); 1.0.6.11 hid that. */
+      if (r) { t->cnt.discover_fails++; t->search_issued = 0; stop_link(t); }
     }
   }
   if (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) && t->phase != TMA_STOPPED &&

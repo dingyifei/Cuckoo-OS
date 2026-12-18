@@ -65,6 +65,8 @@ bool nav_bonded(void *p) { return p != NULL && !host_unbonded; }
 bool lock_native_locked(void) { return host_locked; }
 uint16_t *lock_knob_detent_slot(void) { return NULL; }   /* TMG24: no lock state, the detent is read from the files */
 bool lock_on_ui_thread(void) { return true; }   /* TMG24 F6: the inject's thread check */
+bool tb_guard_on(void){return false;}   /* the text size waits for it (native_remote_test.c) */
+int tft_text_size(unsigned size){(void)size;assert(!"no text size in this test");return 0;}
 bool lock_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 bool battery_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 void lock_boot_early(void) { host_boots++; }
@@ -87,6 +89,7 @@ void *tio_indev_of_type(unsigned type) { void *p = NULL; for (unsigned j = 0; j 
 /* TMG24 music (media-v1): the TMS: family is tested in media_codec_test.c; here it never claims a message. */
 void *lock_media_ui(void) { return NULL; }
 bool dump_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
+bool shell_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 bool media_native_message(void *m, const uint8_t *d, unsigned n, bool allowed) { (void)m; (void)d; (void)n; (void)allowed; return false; }
 unsigned tgr_group_send(void *p, uint32_t key) { (void)p; (void)key; return 0; }
 void tgr_raw_wheel(const void *p) { (void)p; }
@@ -95,6 +98,12 @@ void fm_language_changed(void) {}
 void fm_relayout(unsigned rows) { (void)rows; }
 void fm_sync(void *p) { (void)p; }
 void native_snap(void *p) { (void)p; }
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+/* 1.0.7.22: remote_native.c reaches stock's rebuild and relabel through menu10.c (fm_tiles_apply, an accepted language
+ * change). Neither is on a path of this test (fm_sync is the stub above and no TLG: message is sent): a call fails. */
+void m8_menu_rebuild(void *p) { (void)p; fprintf(stderr, "FAIL: %s rebuilt the menu\n", "the board store"); abort(); }
+void m8_menu_relabel(void) { fprintf(stderr, "FAIL: %s relabelled the menu\n", "the board store"); abort(); }
+#endif
 /* The reply: kept whole (up to 491 bytes), with the address it was sent from. */
 static uint8_t reply_wire[TB_CFG_WIRE_MAX];
 static unsigned reply_n, sends;

@@ -29,7 +29,10 @@ unsigned tgr_accept(TGRGate *s,const TGRCommand *c,uint32_t now,uint32_t nonce,b
 }
 size_t tgr_carrier(uint8_t *p,const uint8_t *raw,bool reply){
  static const char h[]="0123456789abcdef";
- /* PB sequence=1, type=127, string=64 lowercase hex; old firmware ignores 127. */
+ /* Stock's PbMsg envelope: field 1 version=1, field 2 type=127, field 3 message = 68-byte string (tag + 64 lowercase hex).
+  * Fields 4-6 (data, sequence, mode) are left out. Stock's parser frees a type-127 message unhandled on 1.0.6.11 and on
+  * 1.0.7.22 (same six-field descriptor on both; 1.0.7.22 adds type 99 only). The phone's protoMode/protoSequence are
+  * fields 6/5 of this same envelope and are absent here. */
  p[0]=8;p[1]=1;p[2]=16;p[3]=127;p[4]=26;p[5]=68;memcpy(p+6,reply?"TGA:":"TGR:",4);
  for(unsigned i=0;i<32;i++){p[10+2*i]=h[raw[i]>>4];p[11+2*i]=h[raw[i]&15];}return TGR_PB_BYTES;
 }

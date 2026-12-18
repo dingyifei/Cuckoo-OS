@@ -21,7 +21,8 @@ stock ZIP in every member, the AP and the manifest included: it is the stock pac
 phoneRelease is false, an emuOnly tree's label or ZIP, and an -EMU-ONLY- ZIP name are all refused, in every mode
 (--resolve included) before the ZIP is read and before anything is written. Every mode, --resolve included, also
 refuses a ZIP whose own package shape or cores (AP, APC1, BTH) are not on its stock base, so an older emulator-only
-ZIP listed under a phone base is refused even when no name, label or tree record marks it. An older emulator-only
+ZIP listed under a phone base is refused even when no name, label or tree record marks it. A ZIP whose image says
+that it is for the emulator only (build.py EMU_NOTICE) is refused the same way, on any base. An older emulator-only
 ZIP that is a valid build on a base that has since become a phone release base (the TMG12 candidates 1 to 3 on
 1.0.6.11) is refused by its pinned SHA-256 (SUPERSEDED_ZIPS), in every mode, before the ZIP is read. So are the first
 TMG17 ZIP, a valid 1.0.6.11 phone build made before the fix in tmg17(2), the first TMG18 ZIP, made before
@@ -462,6 +463,10 @@ def refuse_other_base(name, raw, base, build):
         core_identity(build, payloads, base)
     except (ValueError, AssertionError, KeyError, zipfile.BadZipFile) as error:
         raise ValueError(name + ': the ZIP is not a build on stock ' + base + ': ' + str(error)) from error
+    # Every emuOnly module of the board system holds the notice (board.c, tb_notice), so such an image is refused by its own bytes,
+    # whatever its file name, label or checksum: needed once its base may be a phone release base.
+    if any(build.EMU_NOTICE.encode() in data for data in payloads.values()):
+        raise ValueError(name + ': the ZIP holds an emulator-only image (' + build.EMU_NOTICE + ')')
     return manifest_data, payloads
 
 

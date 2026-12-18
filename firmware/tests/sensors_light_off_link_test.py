@@ -4,7 +4,7 @@ build.py has no switch for the flag, and its --compile-only mode returns before 
 shows only that every source compiles. This test runs build.py's own compile path twice, through build.build(...,
 compile_only=True): the same stock ZIP checks, source list, extras and flags. The first run is as it is; the second adds
 -DTIO_SENSORS_LIGHT=0 to every clang compile. Each object set is then linked the way build.py's full build links it
-(ld.lld -T link.ld --entry=m8_hook_ctor, objects in build.py's order) and must:
+(ld.lld -T link.ld --entry=m8_hook_ctor, objects in build.py's order, on 1.0.7.22 with a zero companion table) and must:
   - link, with no undefined symbol (llvm-nm -u, as build.py asserts);
   - pass build.py's checks after the link that need no pin: __module_start is moduleVA, __module_end is moduleVA plus
     the module's length, the module fits below the AP cap and inside the AP partition, and every stock edit's branch
@@ -39,6 +39,11 @@ def compile_and_link(build,stock,llvm,out,light_off):
     objects+=[out/('extra-'+str(i)+'-'+Path(row['path']).stem+'.o') for i,row in enumerate(spec['extras'])]
     objects+=[out/'animation-asset.o']+([out/'btc-file.o'] if build.embeds_controller(spec) else [])
     assert all(o.is_file() for o in objects) and len(objects)==result['compiled'],'object set differs from build.py compile-only output'
+    if build.stock_base(spec)=='1.0.7.22':
+        # The backup refresh's companion table, which build.py makes from the other members after its compile step
+        # (recovery_object): here its exact size, all zero.
+        asm=out/'recovery-zero.S';asm.write_text('.section .rodata.br_image,"a",%%progbits\n.balign 4\n.global br_image_table\nbr_image_table:\n.space %d\n'%build.RECOVERY_TABLE_BYTES)
+        obj=out/'recovery-zero.o';build.run([llvm/'clang','--target=thumbv8.1m.main-none-eabi','-c',asm,'-o',obj]);objects.append(obj)
     elf=out/'module.elf'
     build.run([llvm/'ld.lld','-T',FW/'link.ld','--entry=m8_hook_ctor',*objects,'-o',elf])
     undefined=build.run([llvm/'llvm-nm','-u',elf]).split()
@@ -61,7 +66,7 @@ def post_link_checks(build,spec,stock,symbols,module,label):
     assert symbols.get('__module_end',-1)-module_va==len(module),label+': __module_end - __module_start is not the module length'
     base=build.safe_zip(stock,spec['stockZIP'],build.stock_base(spec))[0]['nuttx_ap.bin']
     assert module_va-build.FLASH==len(base)-8,label+': moduleVA is not the stock AP end minus its trailer'
-    room=build.module_room(len(base),len(base)+len(module)+(-(len(base)+len(module))%4),module_va,len(module))
+    room=build.module_room(len(base),len(base)+len(module)+(-(len(base)+len(module))%4),module_va,len(module),build.ap_cap(build.stock_base(spec)))
     assert room['moduleHeadroom']>0,label+': module does not fit below the AP cap'
     assert room['partitionHeadroom']>0,label+': module overruns the AP partition'
     for e in spec['edits']:

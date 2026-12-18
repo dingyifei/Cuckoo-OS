@@ -14,7 +14,7 @@ bool tlk_decode(const uint8_t *p,size_t n,TLKCommand *q){
  if(!p||!q||n!=32||memcmp(p,"TLK1",4)||p[4]!=1||p[5]<TLK_OP_QUERY||p[5]>TLK_OP_LAST||p[6]||p[7]||!u32(p+8)||!u32(p+16)||u32(p+28)!=tlk_crc(p,28))return false;
  for(unsigned i=24;i<28;i++)if(p[i])return false;
  TLKCommand c={.request=u32(p+8),.token=u32(p+12),.client=u32(p+16),.op=p[5]};
- if((c.op==TLK_OP_QUERY)!=(c.token==0))return false;   // a QUERY carries no token; everything else must
+ if((c.op==TLK_OP_QUERY||c.op==TLK_OP_DIAG)!=(c.token==0))return false;   // QUERY and DIAG carry no token; everything else must
  if(c.op==TLK_OP_SET_TIME){if(!minutes(p[20])||!minutes(p[21]))return false;c.fold_min=p[20];c.idle_min=p[21];}
  else if(p[20]||p[21])return false;
  if(c.op==TLK_OP_SET_PIN){uint8_t d[4]={p[22]>>4,p[22]&15,p[23]>>4,p[23]&15};for(unsigned i=0;i<4;i++){if(d[i]>9)return false;c.pin[i]=d[i];}}
@@ -29,6 +29,13 @@ bool tlk_reply_decode(const uint8_t *p,size_t n,TLKReply *q){
  if(!p||!q||n!=32||memcmp(p,"TKA1",4)||p[4]!=1||p[5]<TLK_OP_QUERY||p[5]>TLK_OP_LAST||p[6]>TLK_R_REFUSED||p[7]>31||!u32(p+8)||u32(p+28)!=tlk_crc(p,28))return false;
  *q=(TLKReply){.request=u32(p+8),.token=u32(p+12),.client=u32(p+16),.delay_left=u32(p+24),.op=p[5],.result=p[6],.flags=p[7],.fold_min=p[20],.idle_min=p[21],.wrong=p[22],.unacked=p[23]};
  return true;
+}
+/* The check travels in the reply's own fields: bytes 20 fold_min, 21 idle_min, 22..23 wrong and unacked, 24..27 delay_left. */
+void tlk_diag_put(TLKReply *r,const TLKDiag *d){r->fold_min=d->motion;r->idle_min=d->lock;r->wrong=(uint8_t)d->lock_age;r->unacked=(uint8_t)(d->lock_age>>8);r->delay_left=d->age;}
+bool tlk_diag_get(const TLKReply *r,TLKDiag *d){
+ TLKDiag v={.age=r->delay_left,.lock_age=(uint16_t)(r->wrong|r->unacked<<8),.motion=r->fold_min,.lock=r->idle_min};
+ if(r->op!=TLK_OP_DIAG||r->result!=TLK_R_OK||r->token||v.motion>TLK_R_REFUSED+1||v.lock>7||(!(v.lock&TLK_DIAG_LOCKED)&&(v.lock||v.lock_age!=TLK_DIAG_NO_LOCK_AGE)))return false;
+ *d=v;return true;
 }
 size_t tlk_carrier(uint8_t *p,const uint8_t *raw,bool reply){static const char h[]="0123456789abcdef";const uint8_t head[]={8,1,16,127,26,68};memcpy(p,head,6);memcpy(p+6,reply?"TKA:":"TLK:",4);for(unsigned i=0;i<32;i++){p[10+2*i]=h[raw[i]>>4];p[11+2*i]=h[raw[i]&15];}return 74;}
 static int hex(uint8_t c){return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:-1;}

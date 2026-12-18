@@ -1,5 +1,7 @@
-@ Head-motion module for the Bluetooth core (nuttx_bth.bin, stock 1.0.6.11): the two entry stubs.
+@ Head-motion module for the Bluetooth core (nuttx_bth.bin): the two entry stubs. The stock addresses in these comments
+@ are 1.0.6.11's; the 1.0.7.22 ones are in bth_link-1.0.7.22.ld and the private port notes.
 @ docs/lock-design.md §7. Appended at the stock image's end (bth_link.ld); reached only from the two patched sites.
+#include "bth_profile.h"
 #include "bth_state.h"
 #include "lock_motion_wire.h"
 
@@ -20,7 +22,7 @@ bth_rx_hook:
     ldrb    r2, [r4]                    @ stock: the type's low byte
     cmp     r2, #TIO_MOTION_ON_TYPE
     beq     1f
-    cmp     r2, #0x37                   @ stock: the switch bound; the B.W keeps these flags for stock's bhi
+    cmp     r2, #BTH_RX_BOUND           @ stock: the switch bound (0x37; 0x48 on 1.0.7.22); flags kept for stock's bhi
     b.w     bth_rx_resume               @ 0x0c0aa95c
 1:  ldr     r3, [r4, #4]                @ msg->len (stock has bounded it: msg->len + 8 <= received)
     cmp     r3, #TIO_MOTION_ON_LEN
@@ -42,6 +44,14 @@ bth_rx_hook:
     str     r0, [r1]
     ldr     r1, =BTH_PREV_2
     str     r0, [r1]
+#if BTH_ON_CLEARS_LAST_SEND
+    @ 1.0.7.22: the last-send time sits in RAM that nothing clears at reset (bth_state.h), so "on" zeroes it before the
+    @ enable store; the body reads it only while enabled. The first motion after an "on" is then sent at once.
+    movs    r0, #0
+    ldr     r1, =BTH_LAST_SEND
+    str     r0, [r1]
+    str     r0, [r1, #4]
+#endif
 3:  ldr     r1, =BTH_ENABLE
     str     r3, [r1]                    @ the one store; no call, no wait (the rptun thread serves every endpoint)
     movs    r0, #0                      @ consumed, as stock returns for a handled type
@@ -53,7 +63,8 @@ bth_rx_hook:
 @ right after each window's batch read, now calls this. Entry: r0 = 1 (CLOCK_MONOTONIC), r1 = &ts, lr = 0x0c0bfe35,
 @ sp 8-aligned at a call site. Off: tail-branch to clock_gettime with r0, r1, lr and sp untouched, so the call is
 @ stock's (r2 is caller-saved and stock clobbers it in the call anyway). On: the body runs clock_gettime first and
-@ returns its result; r2 carries the caller's sp (the window's batch is at caller sp + 0xf0).
+@ returns its result; r2 carries the caller's sp (the window's batch is at caller sp + BTH_BATCH: 0xf0 on 1.0.6.11,
+@ 0xf8 on 1.0.7.22, where the patched BL is at 0x0c0c52a8 and clock_gettime at 0x0c0347a0).
 .balign 4
 .global bth_motion_hook
 .type bth_motion_hook,%function

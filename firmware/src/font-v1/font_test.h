@@ -2,12 +2,33 @@
 #define TFT_FONT_TEST_H
 #include "font_abi.h"
 /* Font test 1: the target of 'Call site font_preload' (build-inputs.json), in place of the preloader's state reset.
-   Runs the reset, then, per size, makes the punctuation wrapper and puts the pixel tables ahead of Roboto on the 20 px
+   Runs the reset, then, per size, makes the punctuation wrapper and puts the Medium font ahead of Roboto on the 18, 20
    and 24 px default-chain nodes. */
 void tft_preload_shim(void);
+/* The text size of RayNeo's pages (font_test.c has the table). Swaps the fonts at the nodes, so a page takes the new size
+   when it is next opened. 0 when the shim has not put the fonts in (yet); nothing is changed then. LVGL thread only, and
+   never in the start: Small makes a stock font (16 px) when no page has asked for it before. */
+enum { TFT_TEXT_SMALL, TFT_TEXT_MEDIUM };   /* menu_config.h TML_TEXT_* */
+int tft_text_size(unsigned size);
 /* TMG22: the target of 'Call site font_board_bold', in place of the board label's app_font_get: the same request, and a
    stock font that falls back into the pixel tables gets the fallback stock gives it. */
 const TFTFont *tft_board_font(int size, int pixel, int kind, int style);
+/* The target of 'Call site font_zh': the font of stock's Chinese error and Do Not Disturb pages. In Simplified Chinese ("zh-CN") they
+   follow the text size as in every other language; a size that is stock's keeps stock's punctuation wrapper. Traditional Chinese
+   ("zh-HK", "zh-TW") always keeps the wrapper: our tables lack some of its characters, so a line would mix two fonts. language is the
+   one stock's getter was asked with, still in r1 at the call and never NULL there. The teleprompter doesn't ask here. */
+const TFTFont *tft_zh_font(int size, const char *language);
+/* The font of a size (regular) for our own pages: the dashboard, navigation, music, the lock and the other pages of this module. They measure
+   their text with width tables of their own, so their fonts stay the ones those tables were made for, whatever text size the wearer chose for
+   RayNeo's pages (tft_text_size): stock's at 16 and 18 px, the 12 px tables at 20 px, the same doubled at 24 px. LVGL thread only. */
+void *tft_page_font(int size);
+/* pinfont(3): turbo-px16 (tft_uni16, line height 18, base line 3) for our own pages, whatever the text size: the 16 px font the start
+   made in the 20 px node's block (install), which Medium puts at that node and Small leaves unused. Its fallback is the node's stock
+   font (Roboto 20), so callers check their text with tft_text_covered first, which sees turbo-px16 alone. NULL while the 20 px node
+   holds a stock font (the start has not put the fonts in, as on 1.0.7.22 before the first frame, or that size stayed stock). One
+   font request (the 20 px node's), no allocation, nothing written. LVGL thread only. The PIN screen (lock-v1/lock_native.c pin_font)
+   draws its band T labels in it. */
+void *tft_page_font16(void);
 /* board3 (EMU-only board): the 72 px pixel clock, digits '0'..'9' and ':' (tft_clk72 in font_tables.inc, the lat12 glyphs
    six times; digit box 30x48, advance 36). Returns a new lv_font_t in LVGL heap: a copy of the clk72 template with the
    built-in font's glyph descriptor callback and the module's bitmap callback, and no fallback (a code point outside the
@@ -55,7 +76,7 @@ int tft_card16_covers(uint32_t c);
    0 for a NULL or empty text, malformed UTF-8 (a stray continuation byte, an overlong form, a surrogate, a code point past
    U+10FFFF or a cut sequence), a text longer than TFT_TEXT_MAX bytes, or a font that is not the module's. Const reads of the
    module's own tables only: no stock call, any thread. The Do Not Disturb overlay (dnd-v1) uses it per label with
-   menu_font(24, 0): a label whose text the tables lack in part keeps stock's font, so no line mixes the two. */
+   tft_page_font(24): a label whose text the tables lack in part keeps stock's font, so no line mixes the two. */
 #define TFT_TEXT_MAX 512u
 #define TFT_CHAIN_MAX 4u
 int tft_text_covered(const TFTFont *font, const char *utf8);

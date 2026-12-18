@@ -12,8 +12,8 @@ void td_stock_light(void *context,TDDiagnostics *d){
  TDLightOwner *owner=context;
  td_metric(d,TD_LV_TOTAL,0,false);td_metric(d,TD_LV_USED,0,false);td_metric(d,TD_LV_PEAK,0,false);
  if(!owner||owner->owner_tid<0||td_gettid()!=owner->owner_tid)return;
- const volatile uint32_t *current=(const volatile uint32_t *)(uintptr_t)0x1850cfd8;
- const volatile uint32_t *peak=(const volatile uint32_t *)(uintptr_t)0x1850cfdc;
+ const volatile uint32_t *current=(const volatile uint32_t *)(uintptr_t)0x18553db8;
+ const volatile uint32_t *peak=(const volatile uint32_t *)(uintptr_t)0x18553dbc;
  uint32_t a=*current,b=*peak;
  if(a>b)return; /* fail closed: the peak is never below the count in use */
  td_metric(d,TD_LV_USED,a,true);td_metric(d,TD_LV_PEAK,b,true);

@@ -12,7 +12,9 @@ passes --layout-steps-done <report.json>: then test.py checks that report (every
 same stock ZIP) and records each twin as skipped, with the reason. A direct test.py run still runs them all.
 
 Each step writes <out>/<name>.log; a command step that takes --out gets <out>/<name>. A compiled step (ctest) is built
-with the flags of test.py's ctest and must print PASS. Nothing here touches a device.
+with the flags of test.py's ctest and must print PASS. A compiled step that includes stock_layout.h (directly or through
+firmware_profile.h) takes the tree's base flags (BASE: tests/host_layout.py), never a base typed by hand; the module-owned
+models that do not include it (the tile model) build each shape with its own define. Nothing here touches a device.
 """
 from pathlib import Path
 import argparse, concurrent.futures, importlib.util, json, os, subprocess, sys, threading, time
@@ -22,6 +24,7 @@ T = FW / 'tests'
 TOOLS = FW / 'tools'
 STOCK = object()   # placeholder: the stock ZIP of the tree's base
 OUT = object()     # placeholder: this step's own output directory
+BASE = object()    # placeholder (ctest defines): the tree's base flags, tests/host_layout.py flags()
 
 def py(script, *argv):
     return {'kind': 'cmd', 'argv': ['python3', '-I', script, *argv]}
@@ -34,8 +37,10 @@ STEPS = [
     ('stock_layout', 'tmg12-stock-layout', py(T / 'stock_layout_test.py', '--stock', STOCK)),
     ('layout_lint', 'tmg12-layout-lint', py(TOOLS / 'check_layout.py', FW)),
     ('layout_self_test', None, py(TOOLS / 'check_layout.py', '--self-test', FW)),
+    ('macro_clash', None, py(T / 'macro_clash_test.py')),
     ('render_idle', 'tmg10-render-idle', py(T / 'render_idle_host_test.py', '--out', OUT)),
     ('native_ui', 'tmg4-native-ui', py(T / 'native_ui_host_test.py', '--out', OUT)),
+    ('tile_picture', None, py(T / 'tile_picture_host_test.py', '--stock', STOCK, '--out', OUT)),   # stock's tile pictures shrunk for the menu, against a second writing
     ('native_status', 'tmg4-native-status', py(T / 'native_status_host_test.py', '--out', OUT)),
     ('native', 'tmg4-native', py(T / 'native_host_test.py', '--out', OUT)),
     # TMG24: the board store's and the device tree's remote tests over the real remote_native.c (emuOnly store, device
@@ -50,18 +55,46 @@ STEPS = [
     ('native_display', 'tmg12-native-display', py(T / 'native_display_host_test.py', '--out', OUT)),
     ('tio_tokens', None, py(T / 'tio_tokens_test.py', '--out', OUT)),
     ('rebase_independent', 'tmg10-rebase-independent', py(T / 'rebase_independent_test.py')),   # every rebased address re-derived without the table
+    # rebase_derive's positional set-aside, edge2 body rule and reviewed site pairs (their checks and row kinds), on
+    # synthetic images. The live 1.0.6.11 -> 1.0.7.22 check, tests/rebase_propose_10722_test.py, reads $TURBO_INPUTS and
+    # runs in test.py's tmg4-host group beside tests/rebase_propose_test.py.
+    ('rebase_rules', None, py(T / 'rebase_rules_test.py')),
     # The battery read-only rule's link.ld and register-table checks (the object check, which compiles, runs in the
     # firmware-only gate's fw-build stage).
     ('battery_readonly', None, py(Path(__file__).resolve(), '--battery-readonly-static')),
     ('stock_abi', 'tmg4-stock-abi', py(T / 'stock_abi_test.py', '--stock', STOCK)),
+    # Stock's runtime stays intact: no edit, Entry trampoline or RAM address of the tree in the surveyed windows of the
+    # app-package loader, the business-0x18 UI service and RNLink, no hooked function reachable from them by direct
+    # calls, and no stock branch into a patched range. The windows are kept per base in the test.
+    ('stock_runtime', None, py(T / 'stock_runtime_test.py', '--stock', STOCK)),
     ('stock_base', 'tmg10-stock-base', py(T / 'stock_base_test.py')),   # labels from stockBase, mixed cores refused, tree on one base
     ('check_kept', 'tmg4-kept', py(TOOLS / 'check_kept.py', FW / 'baseline/kept', FW)),
     ('check_cjk', 'tmg4-cjk', py(TOOLS / 'check_cjk.py', FW)),
     ('remote_app_name', None, py(T / 'remote_app_name_test.py', '--stock', STOCK)),
     ('grid_label_stock', None, py(T / 'grid_label_stock_test.py', '--stock', STOCK)),
-    # The tile model in both shapes: 13 items without a base define (the 1.0.5.12 pair), 14 items on 1.0.6.11.
+    # The tile model in its four shapes: 13 items without a base define (the 1.0.5.12 pair, version 1), 14 items on
+    # 1.0.6.11 (version 2), the six module tiles on 1.0.7.22 (version 3), the same with the tuner (version 4, this tree).
     ('tile_model', 'tmg12-tile-model', ctest([T / 'tile_model_test.c', FW / 'src/menu-grid-v2/tile_config.c'], FW / 'src')),
     ('tile_model_10611', 'tmg12-tile-model-10611', ctest([T / 'tile_model_test.c', FW / 'src/menu-grid-v2/tile_config.c'], FW / 'src', ['-DTD_STOCK_10611=1'])),
+    ('tile_model_10722', 'p722-tile-model-10722', ctest([T / 'tile_model_test.c', FW / 'src/menu-grid-v2/tile_config.c'], FW / 'src', ['-DTD_STOCK_10722=1'])),
+    ('tile_model_tuner', 'tuner-tile-model', ctest([T / 'tile_model_test.c', FW / 'src/menu-grid-v2/tile_config.c'], FW / 'src', ['-DTD_STOCK_10722=1', '-DTIO_TUNER=1'])),
+    # Module models against stubbed stock, compiled with the tree's base flags (they include stock_layout.h through
+    # firmware_profile.h). test.py's tmg4-host group runs them under their twin names; the comments there say what each covers.
+    ('lock_native', 'tmg13-lock-native', ctest([T / 'lock_native_test.c', *(FW / 'src/lock-v1' / f for f in ('lock_view.c', 'lock_core.c', 'lock_service.c', 'lock_store.c', 'lock_codec.c')), FW / 'src/common-v1/tio_text.c'], FW / 'src', [BASE])),
+    ('battery_native', 'tmg18-battery-native', ctest([T / 'battery_native_test.c', *(FW / 'src/battery-v1' / f for f in ('battery_codec.c', 'battery_service.c', 'battery_hold.c', 'battery_limit.c'))], FW / 'src', [BASE])),
+    ('font_install', 'tmg21-font-install', ctest([T / 'font_install_test.c', FW / 'src/font-v1/font_test.c'], FW / 'src', [BASE])),
+    ('lock_pin_font', 'tmg27-lock-pin-font', ctest([T / 'lock_pin_font_test.c', *(FW / 'src/lock-v1' / f for f in ('lock_view.c', 'lock_core.c')), FW / 'src/common-v1/tio_text.c', FW / 'src/font-v1/font_test.c'], FW / 'src', [BASE])),
+    ('notif_card', 'tmg23-notif-card', ctest([T / 'notif_card_test.c', FW / 'src/notif-v1/notif_card.c', FW / 'src/font-v1/font_test.c'], FW / 'src', [BASE])),
+    ('notif_lock_slot', 'tmg23-notif-lock-slot', ctest([T / 'notif_lock_slot_test.c', FW / 'src/notif-v1/notif_card.c', FW / 'src/font-v1/font_test.c', *(FW / 'src/lock-v1' / f for f in ('lock_view.c', 'lock_core.c', 'lock_service.c', 'lock_store.c', 'lock_codec.c')), FW / 'src/common-v1/tio_text.c'], FW / 'src', [BASE])),
+    ('notif_geom', 'tmg23-notif-geom', ctest([T / 'notif_geom_test.c', FW / 'src/notif-v1/notif_geom.c'], FW / 'src', [BASE])),
+    ('notif_held_slot', 'tmg23-notif-held-slot', ctest([T / 'notif_held_slot_test.c', *(FW / 'src/lock-v1' / f for f in ('lock_view.c', 'lock_core.c', 'lock_service.c', 'lock_store.c', 'lock_codec.c')), FW / 'src/common-v1/tio_text.c'], FW / 'src', [BASE])),
+    ('notif_gone', 'tmg27-notif-gone', ctest([T / 'notif_gone_test.c', FW / 'src/notif-v1/notif_gone.c'], FW / 'src', [BASE])),
+    ('media_native', 'tmg24-media-native', ctest([T / 'media_native_test.c', *(FW / 'src/media-v1' / f for f in ('media_ams.c', 'media_codec.c', 'media_store.c', 'media_uplink.c', 'media_parse.c'))], FW / 'src', [BASE])),
+    ('dump_native', 'dump-native', ctest([T / 'dump_native_test.c', *(FW / 'src/dump-v1' / ('dump_%s.c' % n) for n in ('codec', 'proto', 'md5', 'core', 'list'))], FW / 'src', ['-I', FW / 'src/dump-v1', BASE])),
+    ('shell_native', 'shell-native', ctest([T / 'shell_native_test.c', *(FW / 'src/shell-v1' / ('shell_%s.c' % n) for n in ('core', 'codec'))], FW / 'src', [BASE])),
+    ('shell_core', None, ctest([T / 'shell_core_test.c', FW / 'src/shell-v1/shell_codec.c', FW / 'src/recovery-v1/storage.c'], FW / 'src', [BASE])),   # brstate's paths against storage.c's rs_path
+    # The recorder list guard against stand-ins, and one broken copy of it per rule, each of which must fail.
+    ('rec_guard', None, py(T / 'rec_guard_host_test.py', '--out', OUT)),
 ]
 NAMES = [name for name, _twin, _step in STEPS]
 TWINS = {twin: (name, step) for name, twin, step in STEPS if twin}
@@ -71,10 +104,24 @@ def command(step, stock, out):
     """The argv of a command step, with the stock ZIP and the step's output directory filled in."""
     return [str(stock) if a is STOCK else str(out) if a is OUT else str(a) for a in step['argv']]
 
+def base_flags():
+    """The tree's base flags: tests/host_layout.py flags() (build.py's TD_STOCK_* defines, -include firmware_profile.h)."""
+    spec = importlib.util.spec_from_file_location('layout_steps_host_layout', T / 'host_layout.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.flags()
+
+def defines(step):
+    """The defines of a ctest step, with BASE replaced by the tree's base flags."""
+    out = []
+    for flag in step['defines']:
+        out.extend(base_flags() if flag is BASE else [str(flag)])
+    return out
+
 def ctest_build(step, binary):
     """The compile argv of a ctest step; the same flags as test.py's ctest."""
     return ['xcrun', 'clang', '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-fsanitize=address,undefined',
-            *step['defines'], '-I', str(step['include']), *map(str, step['files']), '-o', str(binary)]
+            *defines(step), '-I', str(step['include']), *map(str, step['files']), '-o', str(binary)]
 
 def run_step(name, step, stock, out):
     """Runs one step; returns (passed, log text)."""

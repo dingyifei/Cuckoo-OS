@@ -10,8 +10,10 @@
                                                                        #   NAME (repeatable) is one of TEST_METHODS
 
 The pairs, their old tags, stock ZIPs, AP hashes and known-bad rows are in PAIRS. The default pair is the last pair
-whose table exists in the new tree. The new stock ZIP is a repository file or a file under $TURBO_INPUTS (which must
-be exported for such a pair); both AP images must have the pinned SHA-256.
+whose table exists in the new tree and whose `to` base is the new tree's stockBase: a tree still on the `from` side of
+a newer committed table (1.0.6.11 once the 1.0.6.11 to 1.0.7.22 table is committed, until the tree moves) is checked
+by the pair that brought it to its base. The new stock ZIP is a repository file or a file under $TURBO_INPUTS (which
+must be exported for such a pair); both AP images must have the pinned SHA-256.
 
 It does not read the rebase table to find an address, and it does not use the decomp study, rebase_apply.py,
 rebase_derive.py, stock_zip.py or any readiness TSV. Every address is derived again here, at run time, from the two
@@ -62,7 +64,8 @@ Methods.
   struct The module VA: the old tree's module start is FLASH + AP bytes - k with the same k-byte trailer in both
          images; the new one is FLASH + new AP bytes - k.
   copy   Copy-region callees (below FLASH): the function bytes in the copy region are identical in both images,
-         at the same runtime address, so the value does not move.
+         at the same runtime address in the same copy-table region (by destination), so the value does not move. The
+         region's source may sit at another file offset (1.0.7.22 moved it by 0x5c): link.ld holds the runtime address.
 
   The methods below were added for stock 1.0.6.11. Each one only applies where the methods above leave a row
   unresolved or weak, or adds votes that can only make a row disagree. Two terms:
@@ -77,7 +80,10 @@ Methods.
          dropped) and sig is computed again. If that names Y or nothing, and the bounded body is T2-equal at Y with
          the same bounded length in the new image, the row resolves to Y; the proof prints at how many new places
          the body is T2-equal with that length, since a short body says little and the answer then rests on the
-         caller votes. A window inside the function that names X leaves the row unresolved.
+         caller votes. A window inside the function that names X leaves the row unresolved. When every window that
+         alone names X is a backward one (it holds only the code before the address, which stock can move apart from
+         the function by inserting code between them), nothing is clipped: the row resolves to Y when the bounded body
+         is T2-equal at Y with the same bounded length and is not so at X (added for 1.0.7.22).
   tsig   When sig has no unique window: the T2-masked bounded body hits once in the old image (at the address) and
          once in the new. The answer is weak (it needs a caller vote or a corroborating edge, as above), and its
          BL/B.W pairs join the edge pool.
@@ -101,6 +107,34 @@ Methods.
          counterpart is loaded outside c's body, or a first load at another index, is a problem.
   reviewed-split  The pair's reviewedSplits block (below). It runs after the known-bad check, and the known-bad
          check runs again after it.
+  reviewed-entry  The pair's reviewedEntries block (below), after the reviewed splits, on the main derivation and on
+         the newOnly counterpart probe alike.
+
+  The methods below were added for stock 1.0.7.22, each with the same limits (see the functions of the same name).
+  record, t2edit and callee only apply to a link.ld, edit or ABI row the methods above leave with no answer, no caller
+  vote and only 'unresolved' problems, and all that apply must agree; owner only corroborates a weak signature that no
+  edge corroborates; retarget only applies to a row whose one problem is "edge pool disagrees". A refusal's reason is
+  printed only for a row that ends unresolved.
+  record  Code reached through stored pointers (a vtable or callback record): the other code pointers of the old
+         record whose functions a forward signature of 32 bytes or more places name exactly one new record at the same
+         distances (at least three of them), and its word is the answer. An Entry trampoline edit decided by record,
+         t2edit or callee gives its unresolved resume row the edit + 5, as the pointer vote does.
+  t2edit An edit whose before ends in its only BL/B.W: that site pairs by the site windows under the T2 mask (one old
+         and one new hit per deciding window, all agreeing), the new BL/B.W goes to the derived callee, and the bytes
+         before it are T2-equal.
+  callee A row whose bounded body holds the only old call to a resolved row, whose derived value has exactly one new
+         BL/B.W site s': the answer is s' minus the same offset, when the bytes before the call are T2-equal, or, for an
+         offset of at most 16 bytes, both are called function entries that push lr.
+  owner  A weak signature is corroborated when the old value | 1 is a literal loaded inside the bounded body of a
+         resolved row and the answer | 1 a literal loaded inside that row's derived body.
+  retarget  Every other pooled edge Y comes from a matched window over an old BL to the row, and BL immediates are
+         masked, so a window matches when stock calls another function there. The row resolves when its value is
+         decided by a forward signature window of 32 bytes or more, no forward window of the old function matches at
+         any Y, and the caller votes for it, counting each site behind a Y not otherwise counted against it, are at
+         least three quarters.
+  reviewed-site  The pair's reviewedSites block (below), after the reviewed entries: a call site no method places, at
+         a reviewed address that the test checks is the same ordinal call to the derived callee from a resolved anchor
+         row in both images.
 
 Checks, all fatal: every universe address resolved (no conflicts, every method that applies agrees); every value in
 the new tree equals the derived one at the same files and counts as the old tree (and no old value is left); every
@@ -115,9 +149,29 @@ signature finds the old first bytes in one place and every caller calls the othe
 row stays unresolved in the rows, the JSON and the exit code (3 in --derive-only) and needs a reviewed decision. The
 derivation rule (any disagreement between methods leaves a row unresolved) is the same for every row. The four
 copy-region callees are unchanged and the strcmp veneer still reaches strcmp.
-resume_X equals trampoline edit X + 5. A mutation check (in a temp copy, never the repo) sets one link.ld address
-and one source RAM value of the new tree, and one link.ld row and one edit row of the table, to a neighbour's value,
-and requires each to be reported.
+A newer committed table that leaves the new tree's base retires rows (the newer pair's retired block, which that
+table's retireLinkld and retireEdits must equal; names only, never an address): the new tree must not hold any name on
+those lists, whether or not it is a row of this pair (the old base's newOnly rows are not), nor a value the pair turned
+into a retired link.ld symbol; the pair's rows among them are still derived and compared with the pair's own table.
+The pair's own retired block (rows its table retires: names, and ABI ranges by old address) takes those rows out of the
+universe before the derivation, so their pairings add no edge or vote to the rows that are compared; the table's
+retire lists must equal the block, the table must have no row for them, and the new tree must hold none of them unless
+a newOnly row carries the name. tests/stock_abi_test.py of the new tree may name the old base's ABI range starts (keys of
+the older tables' reviewed changes). resume_X equals trampoline edit X + 5. A mutation check (in a temp copy, never the
+repo) sets one link.ld address and one source RAM value of the new tree, and one link.ld row and one edit row of the
+table, to a neighbour's value, puts retired rows back into the tree (a link.ld row and an edit of the pair, one name of
+each kind that is no row of the pair, and the symbol of a value turned into a retired one; a link.ld row and an edit the
+pair itself retires that no newOnly row carries), drops the newOnly row of a carried link.ld row and of a carried edit
+(the name stays in the tree), and requires each to be reported (a pair that sets retiredCases fails when one of these
+last four finds no row; any other pair prints that it skipped it); mutation_s3 does the same for the checks added for
+1.0.7.22 (each in memory, on the table, the rows or a patched copy of the new image).
+
+newOnly (the new tree's base-only rows, build.py check_new_only), checked again with this file's own decoder
+(new_only_pins): link.ld code rows, call sites (kind bl) and entry trampolines (kind bw: the before is the new image's
+4 bytes and position independent by displaced_problem, the pin from the entry is whole and unique, the entry is a BL/B.W
+target ("call") or an aligned stored pointer ("pointer"), and its resume_<n> row is in the block at the entry + 5).
+Each found counterpart is then put through a derivation of its own (new_only_probe): a row it resolves must resolve to
+the newOnly address; an unresolved one is reported, not failed.
 """
 import argparse
 import bisect
@@ -200,6 +254,15 @@ NOT_STOCK = {
 # (length, sha256); `new` keeps the old Thumb bit; and the edge pool holds no other new address for the old function.
 # The row then resolves to `new`, and the known-bad check runs again and must find the good value. Otherwise the row
 # stays unresolved and the entry is printed with the reason it did not apply.
+# reviewedEntries (one entry per old edit address): old Entry trampoline address -> the reviewed new entry `new`, for a
+# row the derivation resolves to `wrong` with nothing but a backward-only signature window and the one corroborating
+# edge `edge` (old target, new target), and no caller vote. It applies, after the reviewed splits, to every edit row
+# with that old address (the main derivation's and the newOnly probe's) only when all of these hold: the row resolved
+# to `wrong` with no problem; its signature is backward windows only; it has no call or t2site record (a disabled
+# t2site's "none (disabled)" is no vote; any other record is); its edge record
+# is exactly that one corroboration; every old BL/B.W to the old address is a BL at one of `oldCallers`, and every new
+# one to `new` a BL at one of `newCallers` (both lists complete). The row then resolves to `new`. A row that resolved to
+# `wrong` but meets the entry otherwise gets a problem (so it fails), and the entry is printed with the reason.
 PAIRS = {  # insertion order = rebase_apply.TABLES order
  ('1.0.5.5', '1.0.5.12'): dict(oldTag='fw/tmg9', table='baseline/rebase-1.0.5.5-to-1.0.5.12.json',
     oldStock='firmware-research/strix-1.0.5.5/stock/Strix-OS-1.0.5.5-original.zip',   # from the export
@@ -244,11 +307,7 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                'tio_lv_obj_get_style_prop': 0x1054_82b1,   # TMG23 card guard: lv_obj_get_style_prop (the labels' font)
                # TMG23 knob paging: lv_group_get_focused, lv_group_get_editing, the display timer start, lv_label_get_text
                'tio_lv_group_get_focused': 0x1054_38b9, 'tio_lv_group_get_editing': 0x1054_3a47,
-               'notif_start_display_timer': 0x1059_f225, 'tio_lv_label_get_text': 0x104c_39cd,
-               # TMG25 Do Not Disturb restyle: the focus-mode overlay's text refresh and the resource pack loader
-               'stock_dnd_refresh': 0x1069_026b, 'stock_pack_load': 0x106d_9a3d,
-               # TMG25 remote commands: rnlink's queue post to its control thread and the mutex lock
-               'stock_ctl_post': 0x104f_8a95, 'stock_mutex_lock': 0x1049_2957},
+               'notif_start_display_timer': 0x1059_f225, 'tio_lv_label_get_text': 0x104c_39cd},
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4,   # TMG17: the focus-mode manager singleton pointer
               'tio_lv_font_builtin': 0x181a_683c,   # TMG21: LVGL's built-in font (its fmt_txt callbacks)
@@ -279,10 +338,7 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                     'Call site notif_label_font': (0x1082_958c, '9bf442f8', 'tio_lv_label_set_long_mode'),   # TMG23 card at 24 px
                     'Call site notif_geometry': (0x1082_a834, '1cf552f8', 'tio_lv_obj_update_layout'),   # TMG23 card geometry
                     'Call site notif_lift': (0x1082_a848, '1bf5d2f8', 'tio_lv_obj_align_card'),   # TMG23 card 6 px lift
-                    'Call site notif_scroll_event': (0x1082_a8de, '1af5f7fc', 'stream_add_event'),   # TMG23 knob paging
-                    # TMG25 Do Not Disturb restyle: the lottie data load's loader call and the ensure step's refresh call
-                    'Call site dnd_lottie': (0x1068_fd0c, '49f096fe', 'stock_pack_load'),
-                    'Call site dnd_refresh_ensure': (0x1069_0526, 'fff7a0fe', 'stock_dnd_refresh')},
+                    'Call site notif_scroll_event': (0x1082_a8de, '1af5f7fc', 'stream_add_event')},   # TMG23 knob paging
     # TMG23 board: ensureBoardView's BoardView allocation (movs r0,#0xf8 + BL operator new in 1.0.5.12)
     addedRawEdits={'816-byte board allocation': (0x1068_4b6c, 'f8204df0c9f9', 'port_stock_new')},
     # the opcode-1 Batt Report call (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R5.1; 1.0.5.12 site and getter by masked match)
@@ -303,8 +359,83 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
     reviewedSplits={
      0x1057cfc5: {'new': 0x106f4b59, 'decoy': 0x1076e518, 'votes': '9/9 votes for 0x106f4b58', 'old': (56, '9be0af4e8be1f9fd3ae2f81dd4ac21ef78d346bc2df0f1afbc62bc58e4283f32'), 'newBytes': (22, 'baf4fbe59c5c921aae141bfaf4afdb32228345a3b798b00d049eb29414c53726'), 'reason': 'nav_top_app and ce_ext_106d3310 return the top app name (const char *); stock split the old function into A (top page, 0x106f4b24) and B (calls A, then the old name lookup, 0x106f4b58); every caller calls B; the decoy (strcmp with the launcher name, returns a bool) only repeats the old head'},
     }),
+ # Port to 1.0.7.22: the pair is the default once the tree is on 1.0.7.22 (pick_pair); on a 1.0.6.11 tree it runs with
+ # --derive-only --pair 1.0.6.11:1.0.7.22. Both stock ZIPs are outside the repository, so oldStock is ('inputs', path)
+ # too. oldTag: the 1.0.6.11 tree the port starts from (fw/tmg23, the released one, until the owner names another);
+ # knownBad and reviewedSplits are empty. addedPointers / addedLoads: link.ld code symbols added after the old tree, like
+ # addedCode, that are not called functions: a callback reached only through a stored pointer (pointer_proof) and a
+ # pc-relative load whose literal the module reads (load_proof). retired: see derive() and retire_problems().
+ # reviewedSites (one entry per old call-site edit): see reviewed_sites().
+ ('1.0.6.11', '1.0.7.22'): dict(oldTag='fw/tmg23', table='baseline/rebase-1.0.6.11-to-1.0.7.22.json',
+    oldStock=('inputs', 'tmg12-emu/stock/Strix-OS-1.0.6.11-members-canonical.zip'),
+    newStock=('inputs', 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip'),
+    oldAP='9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260',
+    newAP='65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed',
+    addedAfterOldTree=set(), stringChanges={}, knownBad={},
+    # S3: rows the port added to the 1.0.6.11 tree after fw/tmg23 (stock calls of the lane code and the table's two
+    # addLinkld rows), each with its value in the 1.0.6.11 tree, reviewed on the 1.0.6.11 image
+    addedCode={'port_stock_delete': 0x106f_1ca7,   # the stock delete that frees the old record vector (RC11)
+               # ANCS / GATT client calls of the notification lane (media-v1)
+               'stock_gattc_discover': 0x1080_b211, 'stock_gattc_find_by_uuid': 0x1080_b2bf,
+               'stock_gattc_write': 0x1080_b36b, 'stock_gattc_subscribe': 0x1080_b40b,
+               'stock_dnd_refresh': 0x106b_0053, 'stock_pack_load': 0x106f_aef1},
+    addedCallSites={'Call site dnd_lottie': (0x106a_faf4, '4bf0fcf9', 'stock_pack_load'),
+                    'Call site dnd_refresh_ensure': (0x106b_030e, 'fff7a0fe', 'stock_dnd_refresh')},
+    # callbacks reached only through a table of function pointers (no BL caller): proof by their stored words
+    addedPointers={'stock_ancs_on_disconnect': 0x1051_dc7d, 'stock_ancs_on_discover': 0x1051_ef49,
+                   'stock_ancs_on_write': 0x1051_df09, 'stock_ancs_on_notify': 0x1051_ec99},
+    # pc-relative loads whose literal the module reads (media_stock.c literal()): proof by the load itself
+    addedLoads={'stock_ancs_cbtab_ldr': 0x1051_e81f, 'stock_ancs_slots_ldr': 0x1051_d7bd,
+                'stock_ancs_dev_ldr': 0x1051_dbed},
+    addedRam={'tio_view_manager_global': 0x1995_95d8},   # D16: the ViewManager singleton pointer
+    # The rows this pair's table retires (names; ABI ranges by their 1.0.6.11 address), reviewed here and required to
+    # equal the table's provenance.reviewed.universe lists: the carousel rows, which 1.0.7.22 has no counterpart for
+    # (R6); 20 rows with a counterpart that no rule vouches for, carried as 1.0.7.22 newOnly rows (DESIGN-TABLE-R2
+    # section 6); the Launcher global (D21). They are not derived (derive() says why), and the new tree and the table
+    # must not hold them. stock_ancs_on_subscribe was added after fw/tmg23 and retired, so the old tree lacks it.
+    retired=dict(link={'tio_launcher_global', 'native_snap', 'native_unregister_wheel', 'resume_wheel', 'resume_names',
+                       'resume_dots', 'resume_delete_dots', 'resume_lottie', 'resume_app_id', 'resume_refresh_label',
+                       'resume_show', 'resume_hide', 'resume_destroy', 'resume_event', 'resume_wheel_read', 'stock_ctor',
+                       'native_wake_overlay', 'stock_ancs_on_subscribe', 'stock_app_open', 'tgr_indev_driver',
+                       'tio_lv_image_get_src', 'dashboard_snapshot'},
+                 edits={'Entry trampoline wheel', 'Entry trampoline names', 'Entry trampoline dots',
+                        'Entry trampoline delete_dots', 'Entry trampoline lottie', 'Entry trampoline refresh_label',
+                        'Entry trampoline app_id', 'Menu replacement frame_start', 'Menu replacement frame_index',
+                        'Menu replacement label_frame', 'Menu replacement label_index', 'Menu replacement indicator',
+                        'Menu replacement frame', 'Menu replacement render_slide', 'Carousel item count 7 to 13',
+                        'Entry trampoline show', 'Entry trampoline hide', 'Entry trampoline destroy',
+                        'Entry trampoline event', 'Entry trampoline wheel_read',
+                        'Initialize tail after new stock constructor', 'Call site board_show',
+                        'Initialize board tail after stock constructor'},
+                 abi={0x106a_44aa, 0x106a_50e0, 0x106a_4450, 0x106a_4fd6},
+                 notInOldTree={'stock_ancs_on_subscribe'}),
+    # O14 of the 1.0.7.22 table design: the menu hide entry, in a class 1.0.7.22 rewrote. Its two callers' windows pair
+    # in neither image, and the only answer is a backward-only window "corroborated" by one edge to a callee with 6580
+    # BL callers. The real entry is the target of both new callers (MANAGER-STEP4 2.1: the second follows the
+    # open-state test); it is carried as a 1.0.7.22 newOnly row (DESIGN-TABLE-R2 section 6).
+    reviewedEntries={0x106a_5234: dict(new=0x1071_0c12, wrong=0x10a2_5294, edge=(0x106f_16c8, 0x1077_0860),
+                                       oldCallers=(0x106a_188e, 0x106a_1ec8), newCallers=(0x1070_cd8e, 0x1070_d71c),
+                                       reason='the menu hide entry: both 1.0.7.22 BL callers target it')},
+    # one row of this pair is decided by bounded_back (tio_lv_group_get_editing at S3), so mutation_s3's bounded cases
+    # must run: a pair with boundedBack fails when no row is decided that way
+    boundedBack=True,
+    # the pair retires link.ld rows and edits, and the new tree's newOnly block (S4) carries some of each kind and not
+    # others, so mutation's four retired-row cases (a carried row's newOnly row dropped, an uncarried row put back, for
+    # a link.ld row and an edit) must run: a pair with retiredCases fails when one of them finds no row
+    retiredCases=True,
+    # S3: two call sites in functions 1.0.7.22 changed, which no method here places (no window pairs them, a call site has
+    # no caller); see reviewed_sites. The ordinal is counted from the anchor row towards the site.
+    reviewedSites={0x106a_36dc: dict(new=0x1070_eeb0, anchor='Entry trampoline vm_event', ordinal=1,
+                                     reason="the view manager key handler's set-state call: the first call to "
+                                            'nav_set_state after the handler entry in both images (DESIGN-TABLE-R2 1.4 '
+                                            'class 2; board-emu-v2-check, music-runtime-v1-check)'),
+                   0x108c_3494: dict(new=0x109d_b330, anchor='Call site notif_lift', ordinal=1,
+                                     reason="the card align step's layout-pass call: the last call to "
+                                            'tio_lv_obj_update_layout before the lift call in both images (class 4; '
+                                            'notif-v1-check)')}),
 }
-TEST_METHODS = ('bounded', 'tsig', 't2site', 'prefix', 'strpool', 'reviewed-split')
+TEST_METHODS = ('bounded', 'tsig', 't2site', 'prefix', 'strpool', 'reviewed-split', 'reviewed-entry', 'record', 't2edit',
+                'callee', 'owner', 'retarget', 'reviewed-site')
 COPY_CALLEES = ('memcpy', 'memset', 'strcmp', 'strlen')
 STRCMP_VENEER = 'ce_ext_10941968'
 
@@ -734,6 +865,53 @@ def lands(img, pc, end):
     return pc
 
 
+def displaced_problem(img, pc, end):
+    """newOnly entry trampolines, with this file's own decoder: why the bytes [pc, end) would not run the same once a
+    trampoline runs them in the module (None when they would). The walk must land on end, and no instruction may
+    branch (BL/B.W by branch(); BLX and B<cond>.W; B, B<cond>, CBZ/CBNZ, BX/BLX, IT), read the PC (a pc-relative load by
+    literal_ref(); any other load or store based on the PC; ADR, ADR.W; a 16-bit ADD, CMP or MOV with the PC; TBB/TBH)
+    or load it (LDR pc, POP or LDM with pc)."""
+    q = pc
+    while q < end:
+        h1 = img.h(q)
+        if is32(h1):
+            if q + 4 > end:
+                return 'end inside the 32-bit instruction at %s' % hex(q)
+            h2 = img.h(q + 2)
+            if branch(img, q) or ((h1 & 0xf800) == 0xf000 and (h2 & 0xd000) == 0xc000) or \
+                    ((h1 & 0xf800) == 0xf000 and (h2 & 0xd000) == 0x8000 and ((h1 >> 6) & 0xe) != 0xe):
+                return 'branch at %s' % hex(q)
+            if literal_ref(img, q) or ((h1 & 0xf) == 0xf and ((h1 & 0xfe00) == 0xf800 or (h1 & 0xfe40) in (0xe800, 0xe840)
+                                                            or ((h1 & 0xee00) == 0xec00 and (h1 & 0xefe0) != 0xec40))) or \
+                    ((h1 & 0xfbff) in (0xf20f, 0xf2af) and not h2 & 0x8000) or ((h1 & 0xfff0) == 0xe8d0 and (h2 & 0xffe0) == 0xf000):
+                return 'read the PC at %s' % hex(q)
+            if ((h1 & 0xfff0) in (0xf8d0, 0xf850) and h2 >> 12 == 15) or ((h1 & 0xffd0) in (0xe890, 0xe910) and h2 & 0x8000):
+                return 'load the PC at %s' % hex(q)
+            q += 4
+            continue
+        if (h1 & 0xf800) == 0xe000 or ((h1 & 0xf000) == 0xd000 and ((h1 >> 8) & 0xf) < 0xe) or (h1 & 0xf500) == 0xb100 or \
+                (h1 & 0xff00) == 0x4700 or ((h1 & 0xff00) == 0xbf00 and h1 & 0xf):
+            return 'branch at %s' % hex(q)
+        if literal_ref(img, q) or (h1 & 0xf800) == 0xa000 or \
+                ((h1 & 0xfc00) == 0x4400 and (((h1 >> 3) & 0xf) == 15 or (((h1 >> 4) & 8) | (h1 & 7)) == 15)):
+            return 'read the PC at %s' % hex(q)
+        if (h1 & 0xff00) == 0xbd00:
+            return 'load the PC at %s' % hex(q)
+        q += 2
+    return None if q == end else 'end inside the instruction before %s' % hex(end)
+
+
+def stored_words(img, value):
+    """Every 4-byte aligned VA of img that holds the word value, the .data source included (word_sites skips it)."""
+    out, word = [], struct.pack('<I', value)
+    at = img.raw.find(word)
+    while at >= 0:
+        if at % 4 == 0:
+            out.append(FLASH + at)
+        at = img.raw.find(word, at + 1)
+    return out
+
+
 def new_only_pins(old, new, rows, link, edits, new_ap):
     """newOnly (build.py check_new_only), checked here with this file's own decoder and masks: problems (empty when the
     block holds). rows: the block; link: the new tree's link.ld {symbol: address}; edits: its edits by role; new_ap: the
@@ -741,9 +919,13 @@ def new_only_pins(old, new, rows, link, edits, new_ap):
     the new image's and occur exactly once in it under the masked window (BL/B.W displacements, pc-relative load
     offsets and the pool words they read), and are whole instructions from an instruction start (the walk ends exactly
     at the window's end, and a linear decode from every distance in NEW_ONLY_SYNC before it lands on its start); each
-    edit is its entry in edits, a BL there to its callee's link.ld address, with both context windows pinned, whole and
-    unique the same way, at the site; each row has a counterpart, and
-    an `old` one has its oldBytes in the old image."""
+    call site (kind bl) is its entry in edits, a BL there to its callee's link.ld address, with both context windows
+    pinned, whole and unique the same way, at the site; each entry trampoline (kind bw) is its entry in edits with pad
+    0, its before the new image's 4 bytes and position independent (displaced_problem), its pin from the entry whole and
+    unique the same way, its entry a BL/B.W target ("call") or an aligned stored word entry | 1 ("pointer"), and its
+    resume_<n> row in the block at the entry + 5; each row has a counterpart, an `old` one has its oldBytes in the old
+    image (even for an entry), and routes, where given, are at least two distinct strings (build.py decides where they
+    are required)."""
     out = []
     if rows.get('stockAP') != new_ap or hashlib.sha256(new.raw).hexdigest() != new_ap:
         out.append('newOnly stockAP %s is not the pinned new AP' % rows.get('stockAP'))
@@ -766,13 +948,20 @@ def new_only_pins(old, new, rows, link, edits, new_ap):
             out.append('newOnly %s: the masked pin occurs %s in the new image, not once at %s' % (
                 what, 'too weakly to search' if hits is None else '%d times' % len(hits), hex(start)))
 
-    def counterpart(name, c):
+    def counterpart(name, c, entry=False):
         if isinstance(c, dict) and set(c) == {'none'} and isinstance(c['none'], str) and c['none'].strip():
             return
-        if not (isinstance(c, dict) and set(c) == {'old', 'oldBytes', 'refusedBy'} and str(c['refusedBy']).strip()):
+        if not (isinstance(c, dict) and {'old', 'oldBytes', 'refusedBy'} <= set(c) <= {'old', 'oldBytes', 'refusedBy', 'routes'}
+                and str(c['refusedBy']).strip()):
             out.append('newOnly %s: no valid counterpart field' % name)
             return
+        routes = c.get('routes')
+        if 'routes' in c and not (isinstance(routes, list) and all(isinstance(x, str) and x.strip() for x in routes) and
+                                  len({' '.join(x.split()).lower() for x in routes}) >= 2):
+            out.append('newOnly %s: its routes are not two or more distinct strings' % name)
         at, (n, digest) = int(c['old'], 16) & ~1, c['oldBytes']
+        if entry and int(c['old'], 16) & 1:
+            out.append('newOnly %s: an entry\'s counterpart %s is odd' % (name, c['old']))
         if n < NEW_ONLY_PIN or not old.has(at, n) or hashlib.sha256(old.raw[at - FLASH:at - FLASH + n]).hexdigest() != digest:
             out.append('newOnly %s: oldBytes do not hold at %s in the old image' % (name, c['old']))
 
@@ -782,8 +971,30 @@ def new_only_pins(old, new, rows, link, edits, new_ap):
             out.append('newOnly %s: link.ld has %s, the block %s' % (r['symbol'], hex(link.get(r['symbol']) or 0), r['address']))
         unique(a & ~1, bytes.fromhex(r['bytes']), r['symbol'])
         counterpart(r['symbol'], r.get('counterpart'))
+    block_link = {r['symbol']: int(r['address'], 16) for r in rows.get('linkld', [])}
     for r in rows.get('edits', []):
         a, e = int(r['address'], 16), edits.get(r['role'])
+        if 'entry' in r:
+            role = r['role']
+            if not role.startswith('Entry trampoline ') or e is None or e.get('kind') != 'bw' or r['pad'] != 0 or \
+                    any(e.get(k) != r[k] for k in ('offset', 'address', 'before', 'pad')):
+                out.append('newOnly edit %r is not its edit (an Entry trampoline, kind bw, pad 0)' % role)
+            if a & 1 or not new.has(a, 4) or new.raw[a - FLASH:a - FLASH + 4].hex() != r['before']:
+                out.append('newOnly edit %r: the before is not the new image\'s 4 bytes at %s' % (role, r['address']))
+            else:
+                why = displaced_problem(new, a, a + 4)
+                if why:
+                    out.append('newOnly edit %r: the displaced bytes would %s' % (role, why))
+            unique(a & ~1, bytes.fromhex(r['bytes']), 'edit %r' % role)
+            resume = 'resume_' + role.removeprefix('Entry trampoline ')
+            if block_link.get(resume) != a + 5:
+                out.append('newOnly edit %r: the block has no %s at %s' % (role, resume, hex(a + 5)))
+            proof = {'call': lambda: new.branch_sites().get(a & ~1), 'pointer': lambda: stored_words(new, a | 1)}.get(r['entry'])
+            if proof is None or not proof():
+                out.append('newOnly edit %r: no %r entry proof at %s (call: a BL/B.W to it; pointer: an aligned word = it | 1)' % (
+                    role, r['entry'], r['address']))
+            counterpart(role, r.get('counterpart'), entry=True)
+            continue
         if e is None or any(e.get(k) != r[k] for k in ('offset', 'address', 'before', 'pad')) or e.get('kind') != 'bl':
             out.append('newOnly edit %r is not its edit (kind bl)' % r['role'])
         b, callee = branch(new, a), link.get(r['callee'])
@@ -797,39 +1008,65 @@ def new_only_pins(old, new, rows, link, edits, new_ap):
 
 
 def new_only_check(old_fw, new_fw, old, new, cfg, abi, disabled):
-    """newOnly of the new tree: (problems, report lines). new_only_pins, then each recorded 1.0.5.12 counterpart is put
-    through a derivation of its own (a second run of derive with those rows added as addedCode and addedCallSites, so no
-    row of the main derivation changes): a row it resolves must resolve to the newOnly address; an unresolved one is
-    reported as such (the reason the row is newOnly)."""
+    """newOnly of the new tree: (problems, report lines). new_only_pins, then new_only_probe."""
     spec = json.loads((new_fw/'build-inputs.json').read_text())
     rows = spec.get('newOnly')
     if rows is None:
         return [], []
     link = {m.group(1): int(m.group(2), 16) for m in LINK_SYMBOL.finditer((new_fw/'link.ld').read_text())}
     out = new_only_pins(old, new, rows, link, {e['role']: e for e in spec['edits']}, cfg['newAP'])
-    code = {r['symbol']: int(r['counterpart']['old'], 16) for r in rows['linkld'] if 'old' in r.get('counterpart', {})}
-    # a probe role per call site (derive takes call sites by their 'Call site ' role)
-    sites = {'Call site newOnly ' + r['role']: (int(r['counterpart']['old'], 16), old.raw[int(r['counterpart']['old'], 16) - FLASH:][:4].hex(),
-                                                r['callee']) for r in rows['edits'] if 'old' in r.get('counterpart', {})}
-    _, probe, _, _ = derive(old_fw, old, new, abi, cfg['stringChanges'], disabled, {**cfg.get('addedCode', {}), **code},
-                            cfg.get('addedRam'), cfg.get('addedEdits'), {**cfg.get('addedCallSites', {}), **sites},
-                            cfg.get('addedRawEdits'))
-    lines, want = [], {**{n: int(r['address'], 16) for r in rows['linkld'] for n in (r['symbol'],)},
-                       **{'Call site newOnly ' + r['role']: int(r['address'], 16) for r in rows['edits']}}
+    more, lines = new_only_probe(old_fw, old, new, cfg, abi, disabled, rows)
+    return out + more, lines
+
+
+def new_only_probe(old_fw, old, new, cfg, abi, disabled, rows):
+    """Each recorded counterpart of the newOnly block `rows` is put through a derivation of its own (a second run of
+    derive with those rows added as addedCode, addedEdits and addedCallSites, so no row of the main derivation changes;
+    the pair's reviewedEntries apply to it as to the main one): a row it resolves must resolve to the newOnly address;
+    an unresolved one is reported as such (the reason the row is newOnly). A link.ld row keeps its symbol as its probe
+    name unless the old tree's link.ld has that symbol (a row carried from the old table), then 'newOnly <symbol>'; a
+    call site is probed as 'Call site newOnly <role>', an entry trampoline as 'Entry trampoline newOnly <n>' (derive
+    takes them by those prefixes). Returns (problems, report lines)."""
+    old_link = {m.group(1) for m in LINK_SYMBOL.finditer((old_fw/'link.ld').read_text())}
+    found = [r for r in rows['linkld'] + rows['edits'] if 'old' in r.get('counterpart', {})]
+    code, entries, sites, probes, renamed = {}, {}, {}, {}, {}
+    for r in found:
+        at = int(r['counterpart']['old'], 16)
+        if 'symbol' in r:
+            name = renamed[r['symbol']] = 'newOnly ' + r['symbol'] if r['symbol'] in old_link else r['symbol']
+            code[name] = at
+        elif 'entry' in r:
+            if at & 1:
+                continue                                   # new_only_pins reports an odd entry counterpart
+            name = 'Entry trampoline newOnly ' + r['role'].removeprefix('Entry trampoline ')
+            entries[name] = (at, old.raw[at - FLASH:at - FLASH + 4].hex())
+        else:
+            name = 'Call site newOnly ' + r['role']
+        probes[name] = (r.get('symbol', r.get('role')), int(r['address'], 16))
+    for r in found:
+        if 'callee' in r:
+            at = int(r['counterpart']['old'], 16)
+            sites['Call site newOnly ' + r['role']] = (at, old.raw[at - FLASH:][:4].hex(), renamed.get(r['callee'], r['callee']))
+    # the pair's retired rows leave this derivation too (a probe row under a retired name is an added row and stays)
+    _, probe, d, _ = derive(old_fw, old, new, abi, cfg['stringChanges'], disabled, {**cfg.get('addedCode', {}), **code},
+                            cfg.get('addedRam'), {**cfg.get('addedEdits', {}), **entries}, {**cfg.get('addedCallSites', {}), **sites},
+                            cfg.get('addedRawEdits'), cfg.get('retired'), cfg.get('addedPointers'), cfg.get('addedLoads'))
+    reviewed_entries(cfg, probe, d, old, new, disabled)
+    out, lines = [], []
     for r in probe:
-        if r['name'] in code or r['name'] in sites:
-            label = r['name'].removeprefix('Call site newOnly ')
+        if r['name'] in probes:
+            label, want = probes[r['name']]
             if r['new'] is not None and not r['problems']:
-                ok = r['new'] == want[r['name']]
-                lines.append('newOnly %s: its 1.0.5.12 counterpart %s derives to %s%s' % (label, hex(r['old']), hex(r['new']),
-                                                                                         '' if ok else ', NOT the newOnly address'))
+                ok = r['new'] == want
+                lines.append('newOnly %s: its %s counterpart %s derives to %s%s' % (label, old.name, hex(r['old']), hex(r['new']),
+                                                                                  '' if ok else ', NOT the newOnly address'))
                 if not ok:
-                    out.append('newOnly %s: the counterpart %s derives to %s, not %s' % (label, hex(r['old']), hex(r['new']), hex(want[r['name']])))
+                    out.append('newOnly %s: the counterpart %s derives to %s, not %s' % (label, hex(r['old']), hex(r['new']), hex(want)))
             else:
-                lines.append('newOnly %s: its 1.0.5.12 counterpart %s stays unresolved here (%s)' % (
-                    label, hex(r['old']), '; '.join(r['problems']) or 'unresolved'))
-    lines.append('newOnly: %d link.ld rows and %d edits pinned on the new image (%d with a 1.0.5.12 counterpart, %d without)' % (
-        len(rows['linkld']), len(rows['edits']), len(code) + len(sites), len(rows['linkld']) + len(rows['edits']) - len(code) - len(sites)))
+                lines.append('newOnly %s: its %s counterpart %s stays unresolved here (%s)' % (
+                    label, old.name, hex(r['old']), '; '.join(r['problems']) or 'unresolved'))
+    lines.append('newOnly: %d link.ld rows and %d edits pinned on the new image (%d with a %s counterpart, %d without)' % (
+        len(rows['linkld']), len(rows['edits']), len(found), old.name, len(rows['linkld']) + len(rows['edits']) - len(found)))
     return out, lines
 
 
@@ -888,6 +1125,7 @@ class Deriver:
     def __init__(self, old, new):
         self.old, self.new = old, new
         self.edge_pool = defaultdict(set)      # old even target -> {new even target}
+        self.edge_sites = defaultdict(set)     # (old even target, new even target) -> {old BL/B.W site}
         self.load_pairs = {}                   # old load site -> new load site
         self.cache = {}
         self.site_cache = {}
@@ -896,16 +1134,18 @@ class Deriver:
     def sig(self, at):
         if at not in self.cache:
             ans, rep = pair(self.old, self.new, at, SIG_WINDOWS)
-            for o, n, _ in rep.get('edges', []):
+            for o, n, s in rep.get('edges', []):
                 self.edge_pool[o].add(n)
+                self.edge_sites[(o, n)].add(s)
             self.cache[at] = (ans, rep)
         return self.cache[at]
 
     def site(self, at):
         if at not in self.site_cache:                      # the pairing and its pooled edges do not change
             ans, rep = pair(self.old, self.new, at, SITE_WINDOWS)
-            for o, n, _ in rep.get('edges', []):
+            for o, n, s in rep.get('edges', []):
                 self.edge_pool[o].add(n)
+                self.edge_sites[(o, n)].add(s)
             self.site_cache[at] = ans
         return self.site_cache[at]
 
@@ -964,6 +1204,7 @@ class Deriver:
                     if nb:
                         rep['edges'].append((tgt, nb[1], at + off))
                         self.edge_pool[tgt].add(nb[1])
+                        self.edge_sites[(tgt, nb[1])].add(at + off)
                 rep['text'] = '%d-byte T2 body, old 1 hit (here), new 1 hit: %s (weak)' % (end - at, hex(ans))
             self.tsig_cache[at] = (ans, rep)
         return self.tsig_cache[at]
@@ -976,6 +1217,8 @@ class Deriver:
         deciding = [w for w in SIG_WINDOWS if pair(old, new, at, (w,))[0] == x_sig]
         if not deciding:
             return None, 'none (no signature window alone names %s)' % hex(x_sig)
+        if all(w[1] <= 0 for w in deciding):
+            return self.bounded_back(at, x_sig, y_call, end, deciding)
         inside = [w for w in deciding if w[1] <= lim]
         if inside:
             return None, 'none (window(s) %s inside the %d-byte function name %s)' % (inside, lim, hex(x_sig))
@@ -1020,6 +1263,26 @@ class Deriver:
         return y_call, '%s; the %d-byte body is T2-equal at %s with the same bounded length (%s): %s' % (
             text, lim, hex(y_call), '%d place(s) in the new image match it so' % places if run else
             'no unmasked byte to count the places by', hex(y_call))
+
+    def bounded_back(self, at, x_sig, y_call, end, deciding):
+        """bounded, when every window that alone names x_sig is a backward one: those windows hold only the code before
+        the address, which stock can move apart from the function by inserting code between them (1.0.7.22 put new
+        functions between lv_group_get_editing and the body before it). The row resolves to the callers' y_call when the
+        bounded body is T2-equal at y_call with the same bounded length and is not so at x_sig."""
+        old, new = self.old, self.new
+        lim = end - at
+        data, keep, _, _ = masked_window(old, at, end, t2=True)
+
+        def body_at(y):
+            return new.has(y, len(data)) and fn_end(new, y) - y == lim and \
+                all(((new.raw[y - FLASH + k] ^ data[k]) & keep[k]) == 0 for k in range(len(data)))
+        text = 'backward window(s) %s alone name %s (the code before the address)' % (deciding, hex(x_sig))
+        at_y, at_x = body_at(y_call), body_at(x_sig)
+        if not at_y or at_x:
+            return None, 'none (%s; the %d-byte T2 body with that bounded length: at the callers\' %s %s, at %s %s)' % (
+                text, lim, hex(y_call), 'yes' if at_y else 'no', hex(x_sig), 'yes' if at_x else 'no')
+        return y_call, '%s; the %d-byte body is T2-equal at the callers\' %s with the same bounded length, and not at ' \
+            '%s: %s' % (text, lim, hex(y_call), hex(x_sig), hex(y_call))
 
     def load_sites(self, lit):
         """Old pc-relative loads that read the literal at `lit`."""
@@ -1160,9 +1423,10 @@ def abi_listed(fw):
     return [(int(a, 16), int(n), h) for a, n, h in ABI_RANGE.findall((fw/'tests/stock_abi_test.py').read_text())]
 
 
-def read_tree(fw, img, abi=None):
+def read_tree(fw, img, abi=None, skip_abi=()):
     """The stock-address universe of one tree, from its files alone (abi: the ranges on this tree's base, when the
-    tree's stock_abi_test lists them on an earlier base)."""
+    tree's stock_abi_test lists them on an earlier base; skip_abi: more range starts that tests/stock_abi_test.py may
+    name, the old base's for a new tree)."""
     link = (fw/'link.ld').read_text()
     spec = json.loads((fw/'build-inputs.json').read_text())
     listed = abi_listed(fw)
@@ -1174,7 +1438,7 @@ def read_tree(fw, img, abi=None):
          'tramp_bytes': {m.group(1): bytes(int(x, 0) for x in m.group(2).split(',')) for m in re.finditer(
              r'^stock_(\w+):\n\.byte ([^\n]+)\n', (fw/'trampolines.S').read_text(), re.M)},
          'sites': defaultdict(Counter)}          # value -> {file: count}
-    abi_text = set(hex(a) for a, _, _ in listed + u['abi'])
+    abi_text = set(hex(a) for a, _, _ in listed + u['abi']) | set(hex(a) for a in skip_abi)
     for rel, text in scanned(fw):
         for t in hex_tokens(text):
             v = int(t, 16)
@@ -1199,13 +1463,35 @@ def not_stock_seen(fw, img):
 
 # ---------------------------------------------------------------- derivation
 
+def copy_check(old, new, at):
+    """copy: (text, ok) for a runtime address below FLASH; text None when no copied region of both images holds it.
+    It holds when the same copy-table region (by destination) holds `at` in both images, at the same offset into the
+    region, and the 32 bytes there are identical. The file offsets may differ: the region's source moves in flash
+    when the code before it grows (1.0.7.22 moved the copy region's source by 0x5c), and the runtime address the
+    module calls does not depend on it."""
+    def where(img):
+        return next(((s, e, dst) for s, e, dst in img.tables if dst <= at < dst + (e - s)), None)
+    wo, wn = where(old), where(new)
+    if wo is None or wn is None:
+        return None, False
+    fo, fn = wo[0] - FLASH + at - wo[2], wn[0] - FLASH + at - wn[2]
+    same = old.raw[fo:fo + 32] == new.raw[fn:fn + 32]
+    text = 'file 0x%x / 0x%x, 32 bytes %s' % (fo, fn, 'identical' if same else 'DIFFER')
+    if fo != fn:
+        text += ' (region %s in both; its source moved by %s)' % (hex(wo[2]), hex(fn - fo)) if wo[2] == wn[2] else \
+            ' (region %s / %s)' % (hex(wo[2]), hex(wn[2]))
+    return text, same and wo[2] == wn[2]
+
+
 def derive(old_fw, old, new, abi=None, string_changes=None, disabled=frozenset(), added_code=None, added_ram=None,
-           added_edits=None, added_call_sites=None, added_raw_edits=None):
+           added_edits=None, added_call_sites=None, added_raw_edits=None, retired=None, added_pointers=None,
+           added_loads=None):
     """Rows: one per universe address, each with the derived new value and the evidence. `disabled`: names from
-    TEST_METHODS that are not applied (acceptance only)."""
+    TEST_METHODS that are not applied (acceptance only). `retired`: the pair's retired block; its rows leave the
+    universe before anything is derived (u['retired'] lists them, u['retiredProblems'] a stale entry)."""
     d = Deriver(old, new)
     u = read_tree(old_fw, old, abi)
-    for name, value in (added_code or {}).items():
+    for name, value in {**(added_code or {}), **(added_pointers or {}), **(added_loads or {})}.items():
         assert name not in u['link'] and value & 1 and old.has(value & ~1), 'addedCode %s' % name
         u['link'][name] = value
     for name, value in (added_ram or {}).items():
@@ -1230,6 +1516,38 @@ def derive(old_fw, old, new, abi=None, string_changes=None, disabled=frozenset()
             raw_edit_before(old, value, len(before) // 2, u['link'][callee]) == len(before) // 2, 'addedRawEdits %s' % role
         u['edits'][role] = {'role': role, 'offset': hex(value - FLASH), 'address': hex(value), 'before': before,
                             'kind': 'bl', 'pad': (len(before) // 2 - 4) // 2, 'added': True, 'callee': callee}
+    # The pair's retired rows are in neither the new tree nor the table, so no address of theirs is compared; they leave
+    # the universe here, before any pairing, so that their pairings (often of code stock rewrote) add no edge and no
+    # caller vote to the rows that are compared. Each listed name must be an old-tree row (notInOldTree: retired rows
+    # the old tree never had), and no added row may be retired.
+    u['retired'], u['retiredProblems'] = [], []
+    ret = retired or {}
+    added = set(added_code or {}) | set(added_pointers or {}) | set(added_loads or {}) | set(added_ram or {}) | \
+        set(added_edits or {}) | set(added_call_sites or {}) | set(added_raw_edits or {})
+    for kind, names, have in (('link', ret.get('link', ()), u['link']), ('edit', ret.get('edits', ()), u['edits'])):
+        for name in sorted(names):
+            if name in added:
+                u['retiredProblems'].append('retired %s %s is an added row of the pair' % (kind, name))
+            elif name in have:
+                v = have.pop(name)
+                u['retired'].append((kind, name, v if kind == 'link' else int(v['address'], 16)))
+            elif name not in ret.get('notInOldTree', ()):
+                u['retiredProblems'].append('retired %s %s is not a row of the old tree' % (kind, name))
+    gone = {n for _, n, _ in u['retired']}
+    for kind, name, _ in u['retired']:            # a trampoline and its resume row go together
+        other = 'resume_' + name.removeprefix('Entry trampoline ') if name.startswith('Entry trampoline ') else \
+            'Entry trampoline ' + name.removeprefix('resume_') if kind == 'link' and name.startswith('resume_') else None
+        if other and other not in gone and (other in u['link'] or other in u['edits']):
+            u['retiredProblems'].append('retired %s %s, but not %s' % (kind, name, other))
+    for name in sorted(set(ret.get('notInOldTree', ())) - set(ret.get('link', ())) - set(ret.get('edits', ()))):
+        u['retiredProblems'].append('notInOldTree %s is not a retired row' % name)
+    for name in sorted(set(ret.get('notInOldTree', ())) & {n for _, n, _ in u['retired']}):
+        u['retiredProblems'].append('notInOldTree %s is a row of the old tree' % name)
+    kept = [x for x in u['abi'] if x[0] not in ret.get('abi', ())]
+    u['retired'] += [('abi', 'range %d bytes' % n, a) for a, n, _ in u['abi'] if a in ret.get('abi', ())]
+    for a in sorted(set(ret.get('abi', ())) - {a for a, _, _ in u['abi']}):
+        u['retiredProblems'].append('retired ABI range %s is not a range of the old tree' % hex(a))
+    u['abi'] = kept
     string_changes = string_changes or {}
     rows = []
 
@@ -1238,14 +1556,12 @@ def derive(old_fw, old, new, abi=None, string_changes=None, disabled=frozenset()
         row = {'kind': kind, 'name': name, 'old': value, 'new': None, 'methods': {}, 'problems': []}
         rows.append(row)
         if not old.has(at):
-            # Copy region: same runtime address, identical function bytes in both images.
-            fo, fn = old.file_of(at), new.file_of(at)
-            if fo is None or fn is None:
+            text, ok = copy_check(old, new, at)
+            if text is None:
                 row['problems'].append('outside the image and every copied region')
                 return row
-            same = old.raw[fo:fo + 32] == new.raw[fn:fn + 32]
-            row['methods']['copy'] = 'file 0x%x / 0x%x, 32 bytes %s' % (fo, fn, 'identical' if same else 'DIFFER')
-            if same and fo == fn:
+            row['methods']['copy'] = text
+            if ok:
                 row['new'] = value
             else:
                 row['problems'].append('copy-region bytes or offset differ')
@@ -1453,6 +1769,8 @@ def derive(old_fw, old, new, abi=None, string_changes=None, disabled=frozenset()
             row['problems'].append('unresolved: no literal and no field evidence')
         elif row['new'] is None:
             row['problems'].append('unresolved')
+    # record, t2edit and callee: only for a code row the methods above leave with no answer and no caller vote
+    late_methods(rows, d, old, new, disabled)
     # pooled edge check over every universe code address
     derived = {r['old'] & ~1: r['new'] & ~1 for r in rows if r['new'] is not None and old.has(r['old'] & ~1)}
     for r in rows:
@@ -1463,6 +1781,13 @@ def derive(old_fw, old, new, abi=None, string_changes=None, disabled=frozenset()
             r['methods']['edge'] = '%d pooled edge(s) -> %s' % (len(seen), ','.join(hex(x) for x in sorted(seen)))
             if seen != {r['new'] & ~1}:
                 r['problems'].append('edge pool disagrees')
+                if r['problems'] == ['edge pool disagrees']:
+                    if 'retarget' in disabled:
+                        r['methods']['retarget'] = 'none (disabled)'
+                    else:
+                        ok, r['methods']['retarget'] = retarget_check(r, d, old, new)
+                        if ok:
+                            r['problems'] = []
     # a weak signature (only windows shorter than 32 bytes, or only backward windows) with no caller vote needs a
     # corroborating edge: a BL/B.W in the matched window whose old target is another universe code address and whose
     # new target is that address's derived value
@@ -1473,8 +1798,18 @@ def derive(old_fw, old, new, abi=None, string_changes=None, disabled=frozenset()
         if good and all(derived[o] == n for o, n in good):
             r['methods']['edge'] = (r['methods'].get('edge', '') + ' corroborates the short window: ' + ', '.join(
                 '%s->%s' % (hex(o), hex(n)) for o, n in sorted(set(good)))).strip()
-        else:
-            r['problems'].append('weak signature without a corroborating edge or caller vote')
+            continue
+        if r['new'] is not None and not good and old.has(r['old'] & ~1):
+            if 'owner' in disabled:
+                r.setdefault('late', {})['owner'] = 'none (disabled)'
+            else:
+                ok, text = owner_check(r, rows, old, new)
+                if ok:
+                    r['methods']['owner'] = text
+                    continue
+                if text is not None:
+                    r.setdefault('late', {})['owner'] = text
+        r['problems'].append('weak signature without a corroborating edge or caller vote')
     prefix(rows, d, old, new, disabled)
     for r in rows:
         if r['new'] is not None and r['kind'] in ('link', 'value') and old.has(r['old']) and \
@@ -1548,16 +1883,330 @@ def prefix(rows, d, old, new, disabled):
             r['problems'] = [p for p in r['problems'] if not p.startswith('weak')]
 
 
+# The methods added for stock 1.0.7.22 (see the module text). record, t2edit and callee only apply to a code row the
+# methods above leave with no answer, no caller vote and nothing but 'unresolved' problems; owner only corroborates a weak
+# signature that has no edge to corroborate it; retarget only applies to a row whose one problem is 'edge pool
+# disagrees'. Each names its evidence in the row's methods.
+
+def strong_sig(old, new, p):
+    """The signature answer for the even code address p when a forward window of at least 32 bytes decides it (no
+    pooling: the neighbours a method looks at are not rows), else None."""
+    ans, rep = pair(old, new, p, SIG_WINDOWS)
+    return ans if ans is not None and not rep['short'] else None
+
+
+def record_answer(old, new, x):
+    """record: (answer or None, text or None) for code reached through stored pointers (a vtable or a callback record).
+    Every aligned word W of the old image that holds x | 1 and has at least three other code pointers within
+    POINTER_RECORD bytes whose functions strong_sig places decides: those answers | 1 must sit at the same distances from
+    exactly one aligned word W' of the new image, and W' must hold a code pointer of the new image, the answer (Thumb bit
+    stripped). All deciding words must name one answer. Text None: no stored word to try."""
+    words = stored_words(old, x | 1)
+    if not words:
+        return None, None
+    answers, parts = set(), []
+    for w in words:
+        cands, used = None, []
+        for k in range(-POINTER_RECORD, POINTER_RECORD + 1, 4):
+            if not k or not old.has(w + k, 4):
+                continue
+            p = old.w(w + k)
+            if not p & 1 or not old.has(p & ~1, 2) or p & ~1 == x:
+                continue
+            a = strong_sig(old, new, p & ~1)
+            if a is None:
+                continue
+            c = {s - k for s in stored_words(new, a | 1)}
+            cands = c if cands is None else cands & c
+            used.append(k)
+        if len(used) < 3:
+            parts.append('%s: %d code pointer(s) of its record placed, not at least 3' % (hex(w), len(used)))
+            continue
+        y = new.w(next(iter(cands))) if cands and len(cands) == 1 else None
+        if y is None or not y & 1 or not new.has(y & ~1, 2):
+            answers.add(None)
+            parts.append('%s: its %d placed pointers (%s) do not name one new record holding a code pointer (%d candidate(s))' % (
+                hex(w), len(used), ','.join('%+d' % k for k in used), len(cands or ())))
+            continue
+        answers.add(y & ~1)
+        parts.append('%s -> %s: %d placed code pointer(s) of the record (%s) sit at the same distances; it holds %s' % (
+            hex(w), hex(next(iter(cands))), len(used), ','.join('%+d' % k for k in used), hex(y)))
+    text = '; '.join(parts)
+    if len(answers) == 1 and None not in answers:
+        a = answers.pop()
+        return a, '%s: %s' % (text, hex(a))
+    return None, 'none (%s)' % text
+
+
+def t2_edit_answer(old, new, r, known):
+    """t2edit: (answer or None, text) for an edit whose before ends in its only BL/B.W (a call site), at x + k: that
+    instruction's site is paired by the SITE_WINDOWS under the T2 mask (a deciding window has exactly one old hit, the
+    site, and one new hit; all deciding windows agree), the new instruction there is a BL/B.W of the same kind to the
+    derived value of the old target (a resolved row), and the T2-masked old bytes [x, x + k), decoded from x, land on the
+    site and equal the new bytes before the new site. The answer is the new site - k."""
+    x, n = r['old'], len(r['edit']['before']) // 2
+    q, k = x, None
+    while q < x + n and old.has(q, 2):
+        if is32(old.h(q)) and branch(old, q):
+            k = q - x
+            break
+        q += 4 if is32(old.h(q)) else 2
+    if k is None or k + 4 != n:
+        return None, 'none (the before does not end in its only BL/B.W)'
+    b = branch(old, q)
+    if b[1] not in known:
+        return None, 'none (the old target %s is not a resolved row)' % hex(b[1])
+    answers = set()
+    for before, after in SITE_WINDOWS:
+        a, e = q + before, q + after
+        if not old.has(a, e - a) or e - a < 8:
+            continue
+        data, keep, _, _ = masked_window(old, a, e, t2=True)
+        if search(old, data, keep) != [a]:
+            continue
+        hits = search(new, data, keep)
+        if hits and len(hits) == 1:
+            answers.add(hits[0] - before)
+    if len(answers) != 1:
+        return None, 'none (the T2 site windows of %s name %s)' % (hex(q), ', '.join(map(hex, sorted(answers))) or 'nothing')
+    s = answers.pop()
+    nb = branch(new, s)
+    if not nb or nb[0] != b[0] or nb[1] != known[b[1]]:
+        return None, 'none (the new instruction at %s is %s, not a %s to %s)' % (
+            hex(s), '%s to %s' % (nb[0], hex(nb[1])) if nb else 'no BL/B.W', b[0], hex(known[b[1]]))
+    data, keep, _, _, landed = walk_window(old, x, q, t2=True)
+    if landed != q or not new.has(s - k, k) or any((new.raw[s - k - FLASH + i] ^ data[i]) & keep[i] for i in range(k)):
+        return None, 'none (the %d bytes before the site are not T2-equal before %s)' % (k, hex(s))
+    return s - k, 'the %s at +%d pairs by T2 site windows to %s, a %s to the derived %s; the %d bytes before it T2-equal: %s' % (
+        b[0], k, hex(s), b[0], hex(known[b[1]]), k, hex(s - k))
+
+
+CALLEE_ENTRY = 16   # callee: the largest call offset for which two called function entries stand in for equal bytes
+
+
+def called_entry(img, a):
+    """a is a BL/B.W target of img whose first instruction pushes lr (push {..., lr} or push.w with lr)."""
+    if not img.has(a, 4) or not img.branch_sites().get(a):
+        return False
+    h1, h2 = img.h(a), img.h(a + 2)
+    return (h1 & 0xff00) == 0xb500 or (h1 == 0xe92d and h2 & 0x4000 != 0)
+
+
+def callee_answer(old, new, x, known):
+    """callee: (answer or None, text or None) for a code row x whose bounded body holds a BL/B.W at x + k to the old
+    value of a resolved row that no other old BL/B.W reaches: when that row's derived value has exactly one BL/B.W site s'
+    in the new image, of the same kind, the answer is s' - k, if either the T2-masked old bytes [x, x + k), decoded from
+    x and landing on x + k, equal the new bytes [s' - k, s'), or (k at most CALLEE_ENTRY, for an entry whose prologue
+    stock changed) x and s' - k are both called function entries (called_entry) and a decode from s' - k lands on s'.
+    The row's function is then the derived callee's only caller in both images, calling it at the same offset from its
+    entry. Every such call must name one answer. Text None: no such call."""
+    end, pc, answers, parts = fn_end(old, x), x, set(), []
+    while pc < end and old.has(pc, 2):
+        b = branch(old, pc) if is32(old.h(pc)) else None
+        if b and b[1] in known and old.branch_sites().get(b[1]) == [pc]:
+            k, ns = pc - x, new.branch_sites().get(known[b[1]], [])
+            data, keep, _, _, landed = walk_window(old, x, pc, t2=True)
+            if len(ns) != 1 or branch(new, ns[0])[0] != b[0]:
+                answers.add(None)
+                parts.append('its %s at +%d to %s: the derived %s has %d new BL/B.W site(s)' % (
+                    b[0], k, hex(b[1]), hex(known[b[1]]), len(ns)))
+            elif landed == pc and new.has(ns[0] - k, k) and \
+                    not any((new.raw[ns[0] - k - FLASH + i] ^ data[i]) & keep[i] for i in range(k)):
+                answers.add(ns[0] - k)
+                parts.append('its %s at +%d is the only one to %s; the derived %s has one, at %s, the %d bytes before it '
+                             'T2-equal' % (b[0], k, hex(b[1]), hex(known[b[1]]), hex(ns[0]), k))
+            elif landed == pc and k <= CALLEE_ENTRY and called_entry(old, x) and called_entry(new, ns[0] - k) and \
+                    lands(new, ns[0] - k, ns[0]) == ns[0]:
+                answers.add(ns[0] - k)
+                parts.append('its %s at +%d is the only one to %s; the derived %s has one, at %s; the %d bytes before it '
+                             'differ, and %s and %s are both called function entries' % (
+                                 b[0], k, hex(b[1]), hex(known[b[1]]), hex(ns[0]), k, hex(x), hex(ns[0] - k)))
+            else:
+                answers.add(None)
+                parts.append('its %s at +%d: the %d bytes before it are not T2-equal before %s%s' % (
+                    b[0], k, k, hex(ns[0]), '' if k > CALLEE_ENTRY else ', and the two are not both called function entries'))
+        pc += 4 if is32(old.h(pc)) else 2
+    if not parts:
+        return None, None
+    if len(answers) == 1 and None not in answers:
+        a = answers.pop()
+        return a, '%s: %s' % ('; '.join(parts), hex(a))
+    return None, 'none (%s)' % '; '.join(parts)
+
+
+def late_methods(rows, d, old, new, disabled):
+    """record, t2edit and callee (see above), for the code rows with no answer, no caller vote and only 'unresolved'
+    problems. The answers of every method that applies must agree. An Entry trampoline edit decided here gives its
+    unresolved resume row the edit + 5, as the pointer vote does (it has no evidence of its own)."""
+    known = {r['old'] & ~1: r['new'] & ~1 for r in rows if r['new'] is not None and not r['problems'] and
+             not r.get('short') and old.has(r['old'] & ~1)}
+    decided = []
+    for r in rows:
+        x = r['old'] & ~1
+        if r['kind'] not in PREFIX_KINDS or r['new'] is not None or not r['problems'] or not old.has(x) or \
+                not all(p.startswith('unresolved') for p in r['problems']) or \
+                any(not r['methods'].get(k, 'none').startswith('none') for k in ('call', 't2site')):
+            continue
+        got = {}
+        for name, fn in (('t2edit', lambda: t2_edit_answer(old, new, r, known) if r['kind'] == 'edit' and
+                          r['edit']['kind'] == 'bl' else (None, None)),
+                         ('record', lambda: record_answer(old, new, x)),
+                         ('callee', lambda: callee_answer(old, new, x, known))):
+            if name in disabled:
+                r.setdefault('late', {})[name] = 'none (disabled)'
+                continue
+            ans, text = fn()
+            if ans is not None:
+                r['methods'][name] = text
+                got[name] = ans
+            elif text is not None:
+                r.setdefault('late', {})[name] = text    # shown only if the row ends unresolved (run())
+        if len(set(got.values())) > 1:
+            r['problems'].append('%s disagree' % ' and '.join('%s %s' % (k, hex(v)) for k, v in sorted(got.items())))
+        elif got:
+            r['new'], r['problems'] = next(iter(got.values())) | (r['old'] & 1 if r['kind'] == 'link' else 0), []
+            decided.append(r)
+    for r in decided:
+        if r['kind'] == 'edit' and r['name'].startswith('Entry trampoline '):
+            resume = [x for x in rows if x['kind'] == 'link' and x['name'] == 'resume_' + r['name'].removeprefix('Entry trampoline ')]
+            if len(resume) == 1 and resume[0]['new'] is None and all(p.startswith('unresolved') for p in resume[0]['problems']):
+                resume[0]['new'], resume[0]['problems'] = r['new'] + 5, []
+                resume[0]['methods']['resume'] = 'its edit + 5 (the edit decided by %s)' % ', '.join(
+                    k for k in ('t2edit', 'record', 'callee') if not r['methods'].get(k, 'none').startswith('none'))
+
+
+def owner_check(r, rows, old, new):
+    """owner: (ok, text or None) for a weak signature with no edge to corroborate it. The old value | 1 (a code pointer)
+    is a literal that a pc-relative load inside the bounded body of a resolved code row f reads, and the answer | 1 a
+    literal that a load inside the bounded body of f's derived value reads: the function that passes the pointer was
+    derived, and in the new image it passes the answer. Text None: no load of the old pointer lies in a resolved row."""
+    x, y = r['old'] & ~1, r['new'] & ~1
+    owners = sorted((q['old'] & ~1, q['new'] & ~1, q['name']) for q in rows if q is not r and q['new'] is not None and
+                    not q['problems'] and not q.get('short') and q['kind'] in PREFIX_KINDS and old.has(q['old'] & ~1))
+    starts = [o[0] for o in owners]
+    loads = [q for lit in old.word_sites(x | 1) for q, sub in Deriver(old, new).load_sites(lit) if not sub]
+    found = []
+    for q in loads:
+        i = bisect.bisect_right(starts, q) - 1
+        if i < 0 or not q < fn_end(old, starts[i]):
+            continue
+        f_old, f_new, name = owners[i]
+        hits = [p for p, ref in literal_loads(new, f_new, fn_end(new, f_new)) if ref[1] == 4 and new.has(ref[0], 4) and
+                new.w(ref[0]) == y | 1]
+        found.append((q, name, f_old, f_new, hits))
+    if not found:
+        return False, None
+    good = [f for f in found if f[4]]
+    text = '; '.join('the old load at %s in %s (%s) %s' % (
+        hex(q), name, hex(f_old), 'and the load(s) at %s in its derived %s read %s' % (','.join(map(hex, hits)), hex(f_new), hex(y | 1))
+        if hits else 'has no load of %s in its derived %s' % (hex(y | 1), hex(f_new))) for q, name, f_old, f_new, hits in found)
+    return bool(good) and len(good) == len(found), text if good and len(good) == len(found) else 'none (%s)' % text
+
+
+def retarget_check(r, d, old, new):
+    """retarget: (ok, text) for a row whose one problem is 'edge pool disagrees'. Every pooled new address Y other than
+    the derived X' comes from an old BL/B.W to the row that a matched window pairs with a BL/B.W to Y, and BL immediates
+    are masked, so the window matches when stock calls another function there. It holds when the derived value is
+    decided by a forward signature window of at least 32 bytes; no Y holds the old function (every forward signature
+    window of the old address has a masked mismatch at Y); and the caller votes for X', counting each site behind a Y
+    that is not a counted vote as a vote for its Y, are at least three quarters."""
+    x, xn = r['old'] & ~1, r['new'] & ~1
+    rep = r.get('sigrep', {})
+    if rep.get('short', True) or rep.get('note') == 'tsig' or not r['methods'].get('sig', '').startswith('unique'):
+        return False, 'none (the derived value is not decided by a forward signature window of at least 32 bytes)'
+    ys = sorted(d.edge_pool.get(x, set()) - {xn})
+    held = []
+    for y in ys:
+        for before, after in SIG_WINDOWS:
+            if after < 16:
+                continue
+            data, keep, _, _ = masked_window(old, x + before, x + after)
+            if not new.has(y + before, len(data)) or \
+                    not any((new.raw[y + before - FLASH + k] ^ data[k]) & keep[k] for k in range(len(data))):
+                held.append('%s (window %d..%d)' % (hex(y), before, after))
+                break
+    if held:
+        return False, 'none (the old function is at %s too)' % ', '.join(held)
+    voted = {}
+    for s in old.branch_sites().get(x, [])[:12]:
+        ns = d.site(s)
+        b = branch(new, ns) if ns is not None else None
+        if b:
+            voted[s] = b[1]
+    t2 = d.t2_callers(x)[0]
+    extra = sorted({s for y in ys for s in d.edge_sites.get((x, y), ())} - set(voted))
+    total = len(voted) + sum(t2.values()) + len(extra)
+    good = sum(1 for v in voted.values() if v == xn) + t2.get(xn, 0)
+    if good * 4 < total * 3:
+        return False, 'none (%d of %d caller votes name %s, counting the sites behind the other edges)' % (good, total, hex(xn))
+    return True, '%s: stock calls another function there (no forward window of the old function matches there); %d ' \
+        'of %d caller votes name %s, with the %d site(s) behind those edges not counted otherwise' % (
+            '; '.join('%s from old site(s) %s' % (hex(y), ','.join(hex(s) for s in sorted(d.edge_sites.get((x, y), ()))))
+                      for y in ys), good, total, hex(xn), len(extra))
+
+
 # ---------------------------------------------------------------- comparisons
 
-NEW_TREE = {'pruneLink': set(), 'valueToLink': {}}   # set from the pair's newTreeChanges in check()
+# set from the pair's newTreeChanges and from a newer table that leaves the new tree's base (leaving_retired) in check();
+# pairRetired (the pair's own retired rows, never derived) and oldAbi (the old base's ABI range starts) in run()
+NEW_TREE = {'pruneLink': set(), 'valueToLink': {}, 'retiredLink': set(), 'retiredEdits': set(), 'pairRetired': [],
+            'oldAbi': set()}
+
+
+def leaving_retired(new_fw, key):
+    """(link.ld names, edit roles, problems) of the rows that a newer committed table leaving the new tree's base retires,
+    when the new tree is on the pair's `to` base and such a table exists in it: the newer pair's own retired block (names
+    only, never an address), which the newer table's retire lists must equal (retire_problems); else two empty sets."""
+    base = json.loads((new_fw/'build-inputs.json').read_text()).get('stockBase')
+    later = [k for k in PAIRS if k[0] == key[1] and (new_fw/PAIRS[k]['table']).exists()]
+    if base != key[1] or not later:
+        return set(), set(), []
+    ret = PAIRS[later[0]].get('retired', {})
+    table = json.loads((new_fw/PAIRS[later[0]]['table']).read_text())
+    return set(ret.get('link', ())), set(ret.get('edits', ())), retire_problems(ret, table)
+
+
+def retire_problems(retired, table):
+    """A pair's retired block against a table of that pair: the table's provenance.reviewed.universe retire lists
+    (retireLinkld, retireEdits, retireAbiRanges) name exactly the block's rows, and the table has no row for any of them.
+    Problems (empty when they agree; a pair without the block and a table without the lists agree)."""
+    ret, out = retired or {}, []
+    pu = table.get('provenance', {}).get('reviewed', {}).get('universe', {})
+    for what, mine, theirs in (('retireLinkld', set(ret.get('link', ())), set(pu.get('retireLinkld', {}))),
+                               ('retireEdits', set(ret.get('edits', ())), set(pu.get('retireEdits', {}))),
+                               ('retireAbiRanges', {hex(a) for a in ret.get('abi', ())},
+                                {hex(int(a, 16)) for a in pu.get('retireAbiRanges', {})})):
+        if mine != theirs:
+            out.append("the table's %s is not the pair's retired block: only in the table %s, only in the block %s" % (
+                what, sorted(theirs - mine), sorted(mine - theirs)))
+    out += ['table has a link.ld row for retired %s' % r['symbol'] for r in table['linkld'] if r['symbol'] in ret.get('link', ())]
+    out += ['table has an edit row for retired %r' % r['role'] for r in table['edits'] if r['role'] in ret.get('edits', ())]
+    out += ['table has an ABI range for retired %s' % r['old'] for r in table['stockAbiRanges']
+            if int(r['old'], 16) in ret.get('abi', ())]
+    return out
 
 
 def compare_tree(old_u, rows, new_fw, new_img):
     """Problems: the new tree against the derived values."""
     out = []
-    nu = read_tree(new_fw, new_img)
+    # tests/stock_abi_test.py keeps the old base's range starts (keys of the older tables' reviewed changes)
+    nu = read_tree(new_fw, new_img, skip_abi=NEW_TREE['oldAbi'])
     prune, to_link = NEW_TREE['pruneLink'], NEW_TREE['valueToLink']
+    gone_link, gone_edits = NEW_TREE['retiredLink'], NEW_TREE['retiredEdits']
+    # Every name the table leaving the tree's base retires, checked by name against the new tree itself, whether or not
+    # it is a row of this pair (the old base's newOnly rows are not: the pair's old tree never had them).
+    for what, names, held in (('link.ld', gone_link, nu['link']), ('edit', gone_edits, nu['edits'])):
+        for name in sorted(names):
+            if name in held:
+                out.append("%s %s is retired by the table leaving the tree's base but still in the tree" % (what, name))
+    # the pair's retired rows: gone from link.ld and the edits, unless a newOnly row of the new tree carries the name
+    # (new_only_pins and new_only_probe check that row; the derivation never saw the retired one)
+    only = json.loads((new_fw/'build-inputs.json').read_text()).get('newOnly') or {}
+    carried = {r['symbol'] for r in only.get('linkld', [])} | {r['role'] for r in only.get('edits', [])}
+    for kind, name, _ in NEW_TREE['pairRetired']:
+        if name in (nu['link'] if kind == 'link' else nu['edits'] if kind == 'edit' else ()) and name not in carried:
+            out.append("%s %s is retired by the pair but still in the tree, and no newOnly row carries it" % (
+                'link.ld' if kind == 'link' else 'edit', name))
     by = {(r['kind'], r['name'], r['old']): r for r in rows}
     for r in rows:
         if r['new'] is None:
@@ -1565,6 +2214,13 @@ def compare_tree(old_u, rows, new_fw, new_img):
         if r['kind'] == 'link' and r['name'] in prune:
             if r['name'] in nu['link']:
                 out.append('link.ld %s is pruned (newTreeChanges) but still defined' % r['name'])
+            continue
+        if r['kind'] == 'link' and r['name'] in gone_link or r['kind'] == 'edit' and r['name'] in gone_edits:
+            continue   # checked by name above; a retired row is not compared with its derived new address
+        if r['kind'] == 'value' and r['old'] in to_link and to_link[r['old']] in gone_link:
+            if to_link[r['old']] in nu['link'] or any(v in nu['sites'] for v in (r['new'], r['old'])):
+                out.append("value %s: its link.ld symbol %s is retired by the table leaving the tree's base, but the tree "
+                           "still has it" % (hex(r['old']), to_link[r['old']]))
             continue
         if r['kind'] == 'value' and r['old'] in to_link:
             sym = to_link[r['old']]
@@ -1746,7 +2402,9 @@ def load_ap(path, pinned):
 
 
 def export_old(dest, cfg):
-    blob = subprocess.run(['git', '-C', str(ROOT), 'archive', cfg['oldTag'], 'firmware', cfg['oldStock']],
+    # an oldStock outside the repository (('inputs', path)) is not part of the export
+    stock = [cfg['oldStock']] if isinstance(cfg['oldStock'], str) else []
+    blob = subprocess.run(['git', '-C', str(ROOT), 'archive', cfg['oldTag'], 'firmware', *stock],
                           check=True, capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(blob)) as t:
         t.extractall(dest, filter='data')
@@ -1759,23 +2417,24 @@ def fw_dir(p):
 
 
 def pick_pair(text, new_fw):
-    """--pair FROM:TO, else the last pair whose table exists in the new tree."""
+    """--pair FROM:TO, else the last pair whose table exists in the new tree and whose `to` is its stockBase."""
     if text:
         key = tuple(text.split(':'))
         if key not in PAIRS:
             raise SystemExit('--pair %s is not one of %s' % (text, ', '.join('%s:%s' % k for k in PAIRS)))
         return key
-    have = [k for k, cfg in PAIRS.items() if (new_fw/cfg['table']).exists()]
+    base = json.loads((new_fw/'build-inputs.json').read_text()).get('stockBase')
+    have = [k for k, cfg in PAIRS.items() if (new_fw/cfg['table']).exists() and k[1] == base]
     if not have:
-        raise SystemExit('no pair table in %s/baseline: pass --pair' % new_fw)
+        raise SystemExit('no pair table to stock base %s in %s/baseline: pass --pair' % (base, new_fw))
     return have[-1]
 
 
-def new_stock_path(cfg):
-    kind, rel = cfg['newStock']
+def new_stock_path(cfg, key='newStock'):
+    kind, rel = cfg[key]
     if kind == 'repo':
         return ROOT/rel
-    assert kind == 'inputs', cfg['newStock']
+    assert kind == 'inputs', cfg[key]
     inputs = os.environ.get('TURBO_INPUTS')
     if not inputs:
         raise SystemExit('TURBO_INPUTS is not set: export TURBO_INPUTS or pass --stock-new (needed for %s)' % rel)
@@ -1846,11 +2505,77 @@ def itcm_veneer(img, at):
     return word if word & 1 and word < FLASH else None
 
 
-def added_entry(added_code, rows, d, old, added_ram=None, added_edits=None, added_call_sites=None, added_raw_edits=None):
+POINTER_RECORD = 24   # addedPointers: the bytes on each side of the stored pointer whose code pointers must pair too
+
+
+def pointer_proof(d, old, new, value, derived):
+    """addedPointers: (problems, text) for a callback reached only through a stored pointer. The old value | 1 is stored
+    at exactly one aligned word W of the old image and the derived value | 1 at exactly one W' of the new image, and the
+    record around them pairs: every other word within POINTER_RECORD bytes of W that is a code pointer of the old image
+    (odd, inside it) whose function a forward signature of at least 32 bytes places (sig, not weak) holds that answer | 1
+    at the same distance from W'; at least three do."""
+    so, sn = stored_words(old, value | 1), stored_words(new, (derived or 0) | 1) if derived is not None else []
+    if len(so) != 1 or len(sn) != 1:
+        return ['the old value is stored at %d aligned word(s) of the old image and the derived one at %d of the new, '
+                'not one each' % (len(so), len(sn))], None
+    w, wn, agree, why = so[0], sn[0], 0, []
+    for k in range(-POINTER_RECORD, POINTER_RECORD + 1, 4):
+        if not k or not old.has(w + k, 4) or not new.has(wn + k, 4):
+            continue
+        p = old.w(w + k)
+        if not p & 1 or not old.has(p & ~1, 2):
+            continue
+        ans, rep = d.sig(p & ~1)
+        if ans is None or rep['short']:
+            continue
+        if new.w(wn + k) == ans | 1:
+            agree += 1
+        else:
+            why.append('the record word at %+d holds %s, its pointer %s pairs to %s' % (k, hex(new.w(wn + k)), hex(p), hex(ans)))
+    if agree < 3:
+        why.append('%d record word(s) pair, not at least 3' % agree)
+    return why, 'stored pointer %s / %s; %d code pointer(s) of its record pair at the same distance' % (hex(w), hex(wn), agree)
+
+
+def load_proof(d, old, new, value, derived):
+    """addedLoads: (problems, text) for a pc-relative load whose literal the module reads. The old value (its Thumb bit
+    set: the module reads it as code) is such a load in the old image, and the derived value a load of the same
+    instruction (opcode, register and size; only the offset differs) in the new image; each literal is a RAM address,
+    and the literal votes for the old one (every load of that word, paired) name the new one by at least three quarters."""
+    at, nat = value & ~1, (derived & ~1) if derived is not None else None
+    ro, rn = literal_ref(old, at), literal_ref(new, nat) if nat is not None else None
+    if not ro or not rn or ro[1:] != rn[1:] or ro[1] != 4:
+        return ['the old value and the derived one are not both a 4-byte pc-relative load of one form'], None
+    same = (old.h(at) & 0xff00) == (new.h(nat) & 0xff00) if ro[2] == 2 else \
+        old.h(at) == new.h(nat) and (old.h(at + 2) & 0xf000) == (new.h(nat + 2) & 0xf000)
+    lo, ln = old.w(ro[0]), new.w(rn[0])
+    votes = d.lit_votes(lo)
+    top, n = votes.most_common(1)[0] if votes else (None, 0)
+    why = [] if same else ['the loads differ in opcode or register (%04x / %04x)' % (old.h(at), new.h(nat))]
+    if not (RAM_LO <= lo < RAM_HI and RAM_LO <= ln < RAM_HI):
+        why.append('the literals %s / %s are not both RAM addresses' % (hex(lo), hex(ln)))
+    if top != ln or n * 4 < sum(votes.values()) * 3:
+        why.append('the literal votes for %s are %s, not three quarters for %s' % (
+            hex(lo), {hex(k): v for k, v in votes.items()} or 'none', hex(ln)))
+    return why, 'ldr literal %s / %s; %d/%d literal votes name it' % (hex(lo), hex(ln), n, sum(votes.values()))
+
+
+def added_entry(added_code, rows, d, old, added_ram=None, added_edits=None, added_call_sites=None, added_raw_edits=None,
+                added_pointers=None, added_loads=None):
     """addedCode symbols and addedEdits sites have no old-tree row behind them, so each one's old value must be shown to be
     a function start: an old BL/B.W target with at least one paired caller (T1 or T2) naming the derived value. An
-    addedRam symbol must be derived by at least two literal votes. Runs after every pass that can resolve a row, so
-    nothing clears the problem it adds."""
+    addedRam symbol must be derived by at least two literal votes. An addedPointers symbol must hold pointer_proof, an
+    addedLoads symbol load_proof. Runs after every pass that can resolve a row, so nothing clears the problem it adds."""
+    for proof, block in ((pointer_proof, added_pointers), (load_proof, added_loads)):
+        for name, value in (block or {}).items():
+            found = [r for r in rows if r['kind'] == 'link' and r['name'] == name]
+            assert len(found) == 1, 'added %s: %d link rows' % (name, len(found))
+            r = found[0]
+            why, text = proof(d, old, d.new, value, r['new'])
+            if why:
+                r['problems'].append('added %s: %s' % ('pointer' if proof is pointer_proof else 'load', '; '.join(why)))
+            else:
+                r['methods']['entry'] = text
     for name, value in (added_ram or {}).items():
         found = [r for r in rows if r['kind'] == 'link' and r['name'] == name]
         assert len(found) == 1, 'addedRam %s: %d link rows' % (name, len(found))
@@ -1968,7 +2693,8 @@ def added_entry(added_code, rows, d, old, added_ram=None, added_edits=None, adde
 
 def run(old_fw, new_fw, table_path, old, new, cfg, abi=None, derive_only=False, disabled=frozenset()):
     u, rows, d, derived = derive(old_fw, old, new, abi, cfg['stringChanges'], disabled, cfg.get('addedCode'),
-                                 cfg.get('addedRam'), cfg.get('addedEdits'), cfg.get('addedCallSites'), cfg.get('addedRawEdits'))
+                                 cfg.get('addedRam'), cfg.get('addedEdits'), cfg.get('addedCallSites'), cfg.get('addedRawEdits'),
+                                 cfg.get('retired'), cfg.get('addedPointers'), cfg.get('addedLoads'))
     # the known-bad check runs before the reviewed splits, so that its split case stays load-bearing, and again after
     # them, when it must find the good value on every row a reviewed split resolved
     kb_lines, kb_fails = known_bad(cfg, rows, d, old, new)
@@ -1979,9 +2705,18 @@ def run(old_fw, new_fw, table_path, old, new, cfg, abi=None, derive_only=False, 
         lines, fails = known_bad(cfg, rows, d, old, new, applied)
         kb_lines += lines
         kb_fails += fails
+    re_lines, re_fails, _ = reviewed_entries(cfg, rows, d, old, new, disabled, {a for k, _, a in u['retired'] if k == 'edit'})
+    kb_lines += re_lines
+    kb_fails += re_fails
+    rs_lines, rs_fails = reviewed_sites(cfg, rows, old, new, disabled)
+    kb_lines += rs_lines
+    kb_fails += rs_fails
     added_entry(cfg.get('addedCode') or {}, rows, d, old, cfg.get('addedRam'), cfg.get('addedEdits'), cfg.get('addedCallSites'),
-                cfg.get('addedRawEdits'))
-    row_problems, problems = [], []
+                cfg.get('addedRawEdits'), cfg.get('addedPointers'), cfg.get('addedLoads'))
+    for r in rows:      # why record, t2edit, callee or owner did not decide, for a row that no later pass resolved
+        if not resolved(r):
+            r['methods'].update(r.get('late', {}))
+    row_problems, problems = [], list(u['retiredProblems'])
     for r in rows:
         row_problems += ['%s %s %s: %s' % (r['kind'], r['name'], hex(r['old']), p) for p in r['problems']]
         if r['new'] is None and not r['problems']:
@@ -1997,6 +2732,9 @@ def run(old_fw, new_fw, table_path, old, new, cfg, abi=None, derive_only=False, 
     kb_lines += cf_lines
     kb_fails += cf_fails
     table = json.loads(table_path.read_text())
+    # the pair's retired rows (not derived) and the old base's ABI range starts, for compare_tree and mutation()
+    NEW_TREE['pairRetired'] = list(u['retired'])
+    NEW_TREE['oldAbi'] = {a for a, _, _ in u['abi']} | {a for k, _, a in u['retired'] if k == 'abi'}
     tree_problems = compare_tree(u, rows, new_fw, new)
     added = [r for r in table['linkld'] if r['symbol'] in cfg['addedAfterOldTree']]
     table_extra = [x for r in added for x in pool_context_check(r, old, new)]
@@ -2005,7 +2743,7 @@ def run(old_fw, new_fw, table_path, old, new, cfg, abi=None, derive_only=False, 
         if '%s = %s;' % (r['symbol'], r['new']) not in link_text:
             table_extra.append('link.ld does not define %s = %s' % (r['symbol'], r['new']))
     table_problems, table_checked = compare_table(rows, table, new, cfg['addedAfterOldTree'])
-    table_problems += table_extra
+    table_problems += table_extra + retire_problems(cfg.get('retired'), table)
     for r in rows:
         if r['kind'] == 'abi' and r['new'] is not None and 'abi_new_sha' in r:
             n = r['abi'][0]
@@ -2133,6 +2871,124 @@ def reviewed_splits(cfg, rows, d, old, new, disabled):
     return lines, fails, applied
 
 
+def reviewed_entries(cfg, rows, d, old, new, disabled, retired_at=frozenset()):
+    """Apply the pair's reviewedEntries block (see PAIRS) to every edit row at a listed old address: (printed lines,
+    failures, names it resolved). retired_at: the old addresses of the pair's retired edits, which have no row here (an
+    entry for one applies to the newOnly probe's row)."""
+    lines, fails, applied = [], [], set()
+    for key, e in cfg.get('reviewedEntries', {}).items():
+        named = [r for r in rows if r['kind'] == 'edit' and r['old'] == key]
+        if not named and key in retired_at:
+            lines.append('reviewed entry: %s is a retired edit of the pair, not derived here (the entry applies to a '
+                         'newOnly counterpart there)' % hex(key))
+            continue
+        if not named:
+            fails.append('reviewedEntries %s is not an edit address of the old tree' % hex(key))
+            continue
+        edge = 'corroborates the short window: %s->%s' % (hex(e['edge'][0]), hex(e['edge'][1]))
+        for r in named:
+            if 'reviewed-entry' in disabled:
+                r['methods']['reviewed-entry'] = 'none (disabled)'
+                continue
+            if r['new'] == e['new'] and not r['problems']:
+                lines.append('reviewed entry: %s %s already derives to %s; entry %s not needed' % (r['name'], hex(key), hex(e['new']), hex(key)))
+                continue
+            why = []
+            if r['new'] != e['wrong'] or r['problems']:
+                why.append('it derives to %s%s, not %s' % (hex(r['new']) if r['new'] is not None else 'nothing',
+                                                          ' with problems' if r['problems'] else '', hex(e['wrong'])))
+            if r.get('sigrep', {}).get('note') != 'backward windows only':
+                why.append('its signature is not backward windows only')
+            # a caller vote: any call or t2site record but the placeholder a disabled t2site leaves (fail closed: every
+            # other value counts as a vote)
+            if any(r['methods'].get(k, 'none (disabled)') != 'none (disabled)' for k in ('call', 't2site')):
+                why.append('it has caller votes')
+            if r['methods'].get('edge') != edge:
+                why.append('its edge record is %r, not %r' % (r['methods'].get('edge'), edge))
+            for img, at, want, side in ((old, key, e['oldCallers'], 'old'), (new, e['new'], e['newCallers'], 'new')):
+                got = sorted(img.branch_sites().get(at & ~1, []))
+                if got != sorted(want) or any(branch(img, s)[0] != 'bl' for s in got):
+                    why.append('the %s BL/B.W sites of %s are %s, not BLs at %s' % (
+                        side, hex(at), [hex(s) for s in got], [hex(s) for s in sorted(want)]))
+            if why:
+                if r['new'] == e['wrong'] and not r['problems']:
+                    r['problems'].append('reviewedEntries %s: resolved to the reviewed wrong value %s, and the entry does not apply (%s)' % (
+                        hex(key), hex(e['wrong']), '; '.join(why)))
+                r['methods']['reviewed-entry'] = 'none (entry %s does not apply: %s)' % (hex(key), '; '.join(why))
+                lines.append('reviewed entry: %s %s: entry %s does not apply (%s)' % (r['name'], hex(key), hex(key), '; '.join(why)))
+                continue
+            r['new'] = e['new']
+            r['methods']['reviewed-entry'] = 'entry %s: %s, not %s (%s); old BL callers %s, new BL callers %s: %s' % (
+                hex(key), hex(e['new']), hex(e['wrong']), edge, ', '.join(map(hex, e['oldCallers'])),
+                ', '.join(map(hex, e['newCallers'])), e['reason'])
+            applied.add(r['name'])
+            lines.append('reviewed entry: %s %s -> %s (entry %s: a backward-only window and one corroborating edge named %s; '
+                         'the %d old and %d new BL callers are the listed ones)' % (
+                             r['name'], hex(key), hex(e['new']), hex(key), hex(e['wrong']), len(e['oldCallers']), len(e['newCallers'])))
+    return lines, fails, applied
+
+
+def nth_call(img, target, anchor, site_side, ordinal):
+    """The ordinal-th BL/B.W site to `target` counted from `anchor` towards `site_side` (+1: after it, -1: before it)."""
+    sites = sorted((s for s in img.branch_sites().get(target, []) if (s - anchor) * site_side > 0),
+                   key=lambda s: (s - anchor) * site_side)
+    return sites[ordinal - 1] if 0 < ordinal <= len(sites) else None
+
+
+def reviewed_sites(cfg, rows, old, new, disabled):
+    """Apply the pair's reviewedSites block (see PAIRS): (printed lines, failures). An entry (old site -> new, anchor,
+    ordinal) applies to every edit row at the old site only when all of these hold: the derivation left the row with no
+    answer and only 'unresolved' problems; its before is one BL (kind bl) to the old value of a resolved link.ld row, the
+    callee; the anchor is a resolved row; the old site is the ordinal-th BL/B.W to the callee counted from the anchor's old
+    address towards the site; and `new` is a BL to the callee's derived value, the ordinal-th such site counted from the
+    anchor's derived address in the same direction. The row then resolves to `new`; otherwise it keeps its problems and
+    the entry is printed with the reason it did not apply."""
+    lines, fails = [], []
+    for key, e in cfg.get('reviewedSites', {}).items():
+        named = [r for r in rows if r['kind'] == 'edit' and r['old'] == key]
+        if not named:
+            fails.append('reviewedSites %s is not an edit address of the old tree' % hex(key))
+            continue
+        for r in named:
+            if 'reviewed-site' in disabled:
+                r['methods']['reviewed-site'] = 'none (disabled)'
+                continue
+            why, b = [], branch(old, key)
+            if r['new'] is not None or not r['problems'] or not all(p.startswith('unresolved') for p in r['problems']):
+                why.append('it derives to %s (%s)' % (hex(r['new']) if r['new'] is not None else 'nothing', '; '.join(r['problems'])))
+            callee = [q for q in rows if q['kind'] == 'link' and b and q['old'] & ~1 == b[1] and resolved(q)]
+            anchor = [q for q in rows if q['name'] == e['anchor'] and q['kind'] in ('link', 'edit') and resolved(q)]
+            if r['edit']['kind'] != 'bl' or len(r['edit']['before']) != 8 or not b or b[0] != 'bl' or not callee or \
+                    len({q['new'] for q in callee}) != 1:
+                why.append('its before is not one BL to a resolved link.ld row')
+            if len(anchor) != 1:
+                why.append('the anchor %r is not one resolved row' % e['anchor'])
+            if not why:
+                c_old, c_new = b[1], callee[0]['new'] & ~1
+                a_old, a_new = anchor[0]['old'] & ~1, anchor[0]['new'] & ~1
+                side = 1 if key > a_old else -1
+                got_old, got_new = nth_call(old, c_old, a_old, side, e['ordinal']), nth_call(new, c_new, a_new, side, e['ordinal'])
+                nb = branch(new, e['new'])
+                if got_old != key:
+                    why.append('the old call %d %s %s is %s, not the site' % (e['ordinal'], 'after' if side > 0 else 'before',
+                                                                             e['anchor'], hex(got_old) if got_old else None))
+                if got_new != e['new'] or not nb or nb[0] != 'bl':
+                    why.append('the new call %d %s it is %s, not a BL at %s' % (e['ordinal'], 'after' if side > 0 else 'before',
+                                                                               hex(got_new) if got_new else None, hex(e['new'])))
+            if why:
+                r['methods']['reviewed-site'] = 'none (entry %s does not apply: %s)' % (hex(key), '; '.join(why))
+                lines.append('reviewed site: %s %s: entry %s does not apply (%s)' % (r['name'], hex(key), hex(key), '; '.join(why)))
+                continue
+            r['new'], r['problems'] = e['new'], []
+            r['methods']['reviewed-site'] = 'entry %s: %s, call %d %s %s (%s -> %s) to %s in both images: %s' % (
+                hex(key), hex(e['new']), e['ordinal'], 'after' if side > 0 else 'before', e['anchor'], hex(a_old), hex(a_new),
+                callee[0]['name'], e['reason'])
+            lines.append('reviewed site: %s %s -> %s (entry %s: the call %d %s %s to %s in both images)' % (
+                r['name'], hex(key), hex(e['new']), hex(key), e['ordinal'], 'after' if side > 0 else 'before', e['anchor'],
+                callee[0]['name']))
+    return lines, fails
+
+
 def report(rows):
     for r in rows:
         status = 'AGREE' if r['new'] is not None and not r['problems'] else 'FAIL'
@@ -2206,7 +3062,7 @@ def check(args, tmp):
     cfg = PAIRS[key]
     old_root = args.old_tree or export_old(tmp/'old', cfg)
     old_fw = fw_dir(old_root)
-    stock_old = args.stock_old or (old_fw.parent/cfg['oldStock'])
+    stock_old = args.stock_old or (old_fw.parent/cfg['oldStock'] if isinstance(cfg['oldStock'], str) else new_stock_path(cfg, 'oldStock'))
     stock_new = args.stock_new or new_stock_path(cfg)
     table_path = args.table or new_fw/cfg['table']
     if not derive_only and not table_path.is_file():
@@ -2239,8 +3095,14 @@ def check(args, tmp):
         except StopIteration:
             fails.append('no copy table entry for dst %s' % hex(dst))
     abi = old_abi(old_fw, key)
+    retired_link, retired_edits, leaving_problems = leaving_retired(new_fw, key)
+    fails += leaving_problems
     NEW_TREE.update(pruneLink=set(cfg.get('newTreeChanges', {}).get('pruneLink', ())),
-                    valueToLink=dict(cfg.get('newTreeChanges', {}).get('valueToLink', {})))
+                    valueToLink=dict(cfg.get('newTreeChanges', {}).get('valueToLink', {})),
+                    retiredLink=retired_link, retiredEdits=retired_edits, pairRetired=[], oldAbi=set())
+    if retired_link or retired_edits:
+        print('retired by the table leaving %s (not in the new tree): %d link.ld rows, %d edits' % (
+            key[1], len(retired_link), len(retired_edits)))
     u, rows, d, derived, row_problems, problems, tree_problems, table_problems, table_checked, table, (
         kb_lines, kb_fails) = run(old_fw, new_fw, table_path, old, new, cfg, abi, derive_only, disabled)
     report(rows)
@@ -2268,6 +3130,10 @@ def check(args, tmp):
               universe, len(u['link']), len(u['edits']), code_refs, len(u['abi']), len(u['sites']),
               sum(sum(c.values()) for c in u['sites'].values()), len(rows),
               'none (derive-only)' if derive_only else table_checked))
+    if u['retired']:
+        n = Counter(k for k, _, _ in u['retired'])
+        print('coverage: %d more rows of the old tree retired by the pair, not derived (%d link.ld, %d edits, %d ABI '
+              'ranges; in neither the new tree nor the table)' % (len(u['retired']), n['link'], n['edit'], n['abi']))
     if len(rows) != universe:
         fails.append('coverage: %d rows for %d universe addresses' % (len(rows), universe))
     if not derive_only and table_checked != universe:
@@ -2317,7 +3183,7 @@ def check(args, tmp):
     fails += only_problems
     # mutation check
     if not args.no_mutation:
-        fails += mutation(old_fw, new_fw, table, old, new, rows, cfg['addedAfterOldTree'])
+        fails += mutation(old_fw, new_fw, table, old, new, rows, cfg['addedAfterOldTree'], d, cfg)
     print()
     agree = sum(1 for r in rows if resolved(r))
     print('result: %d rows, %d agree, %d fail; %d tree problems, %d table problems' % (
@@ -2393,10 +3259,17 @@ def comment_corrections(cfg, rows, new):
     return lines, fails
 
 
-def mutation(old_fw, new_fw, table, old, new, rows, added=frozenset()):
-    """Swap one link.ld address and one table address for a neighbour's, in temp copies; both must fail."""
+def mutation(old_fw, new_fw, table, old, new, rows, added=frozenset(), d=None, cfg=None):
+    """Swap one link.ld address and one table address for a neighbour's, in temp copies; both must fail. With a table
+    leaving the tree's base, also put back one retired link.ld row and one retired edit of the pair, one retired name of
+    each kind that is no row of the pair, and the retired link.ld symbol of each value turned into one (which its value
+    row must report); with the pair's own retired block, one link.ld row and one edit of it that no newOnly row carries,
+    and the newOnly row of one carried link.ld row and one carried edit dropped (a pair with retiredCases fails when one
+    of these four finds no row); and an old-base ABI range start written outside tests/stock_abi_test.py. Each must be
+    reported. Then mutation_s3."""
     out = []
-    link = [r for r in rows if r['kind'] == 'link' and r['new'] is not None and r['new'] != r['old'] and r['name'] not in NEW_TREE['pruneLink']]
+    link = [r for r in rows if r['kind'] == 'link' and r['new'] is not None and r['new'] != r['old'] and r['name'] not in NEW_TREE['pruneLink']
+            and r['name'] not in NEW_TREE['retiredLink']]
     a, b = link[0], link[1]
     base_tree = set(compare_tree(None, rows, new_fw, new))
     base_table = set(compare_table(rows, table, added=added)[0])
@@ -2415,6 +3288,132 @@ def mutation(old_fw, new_fw, table, old, new, rows, added=frozenset()):
         if not tp:
             out.append('mutation of link.ld not detected')
         p.write_text(text)
+        # a row the table leaving the tree's base retires, put back into the tree (link.ld, then build-inputs.json)
+        gone = [r for r in rows if r['new'] is not None and (r['kind'] == 'link' and r['name'] in NEW_TREE['retiredLink'] or
+                                                             r['kind'] == 'edit' and r['name'] in NEW_TREE['retiredEdits'])]
+        for kind in ('link', 'edit'):
+            r = next((x for x in gone if x['kind'] == kind), None)
+            if r is None:
+                continue
+            q = p if kind == 'link' else tree/'build-inputs.json'
+            saved = q.read_text()
+            if kind == 'link':
+                q.write_text(saved + '%s = %s;\n' % (r['name'], hex(r['old'])))
+            else:
+                spec = json.loads(saved)
+                spec['edits'].append({'role': r['name'], 'offset': hex(r['old'] - FLASH), 'address': hex(r['old']),
+                                      'before': r['edit']['before'], 'kind': r['edit']['kind'], 'pad': 0})
+                q.write_text(json.dumps(spec, indent=2) + '\n')
+            tp = [x for x in compare_tree(None, rows, tree, new) if x not in base_tree and r['name'] in x]
+            print("mutation: %s %s, retired by the table leaving the tree's base, put back -> %d new tree problem(s) %s%s" % (
+                'link.ld row' if kind == 'link' else 'edit', r['name'], len(tp), 'DETECTED' if tp else 'MISSED',
+                (': ' + tp[0]) if tp else ''))
+            if not tp:
+                out.append('mutation: a retired %s put back was not detected' % kind)
+            q.write_text(saved)
+        # a retired name that is no row of this pair (an old base's newOnly row), put back: reported all the same. The
+        # check reads only the name, so the link.ld line takes the derived address of the link row mutated above and the
+        # edit the fields of the tree's first edit.
+        pair = {(r['kind'], r['name']) for r in rows}
+        symbols = set(NEW_TREE['valueToLink'].values())
+        for kind in ('link', 'edit'):
+            names = NEW_TREE['retiredLink'] - symbols if kind == 'link' else NEW_TREE['retiredEdits']
+            name = next((n for n in sorted(names) if (kind, n) not in pair), None)
+            if name is None:
+                continue
+            q = p if kind == 'link' else tree/'build-inputs.json'
+            saved = q.read_text()
+            if kind == 'link':
+                q.write_text(saved + '%s = %s;\n' % (name, hex(a['new'])))
+            else:
+                spec = json.loads(saved)
+                spec['edits'].append(dict(spec['edits'][0], role=name))
+                q.write_text(json.dumps(spec, indent=2) + '\n')
+            tp = [x for x in compare_tree(None, rows, tree, new) if x not in base_tree and name in x]
+            print("mutation: %s %s, retired by the table leaving the tree's base and no row of this pair, put back -> %d new "
+                  "tree problem(s) %s%s" % ('link.ld row' if kind == 'link' else 'edit', name, len(tp),
+                                            'DETECTED' if tp else 'MISSED', (': ' + tp[0]) if tp else ''))
+            if not tp:
+                out.append('mutation: a retired %s that is no row of this pair, put back, was not detected' % kind)
+            q.write_text(saved)
+        # the link.ld symbol of a value this pair turns into a symbol (valueToLink) that the leaving table retires, put
+        # back at the value's derived address: the value's own row must report it (the check by name reports it too)
+        for value, sym in sorted((o, s) for o, s in NEW_TREE['valueToLink'].items() if s in NEW_TREE['retiredLink']):
+            val = next((r for r in rows if r['kind'] == 'value' and r['old'] == value and r['new'] is not None), None)
+            if val is None:
+                out.append('mutation: value %s (its retired link.ld symbol %s) has no derived row' % (hex(value), sym))
+                continue
+            saved = p.read_text()
+            p.write_text(saved + '%s = %s;\n' % (sym, hex(val['new'])))
+            tp = [x for x in compare_tree(None, rows, tree, new) if x not in base_tree and sym in x]
+            own = [x for x in tp if x.startswith('value %s: ' % hex(value))]
+            print("mutation: link.ld %s, the symbol value %s turned into, retired by the table leaving the tree's base, put "
+                  "back -> %d new tree problem(s), %d from the value row %s%s" % (
+                      sym, hex(value), len(tp), len(own), 'DETECTED' if own else 'MISSED', (': ' + own[0]) if own else ''))
+            if not own:
+                out.append('mutation: the retired link.ld symbol of value %s put back was not reported by its value row' % hex(value))
+            p.write_text(saved)
+        # a row the pair itself retires (never derived) and no newOnly row of the new tree carries, put back into the tree;
+        # then a carried one (a newOnly row carries the name: S4 carries 20) with its newOnly row dropped
+        only = json.loads((tree/'build-inputs.json').read_text()).get('newOnly') or {}
+        carried = {r['symbol'] for r in only.get('linkld', [])} | {r['role'] for r in only.get('edits', [])}
+        for kind, part, key_ in (('link', 'linkld', 'symbol'), ('edit', 'edits', 'role')):
+            r0 = next((r for r in only.get(part, []) if any(k == kind and n == r[key_] for k, n, _ in NEW_TREE['pairRetired'])), None)
+            if r0 is None:
+                if cfg is not None and cfg.get('retiredCases'):
+                    print('mutation: no newOnly %s row carries a name retired by the pair, and this pair needs one -> FAIL' % kind)
+                    out.append('mutation: no newOnly %s row carries a name the pair retires (retiredCases pair)' % kind)
+                else:
+                    print('mutation: no newOnly %s row carries a name retired by the pair: skipped' % kind)
+                continue
+            q = tree/'build-inputs.json'
+            saved = q.read_text()
+            spec = json.loads(saved)
+            spec['newOnly'][part] = [r for r in spec['newOnly'][part] if r[key_] != r0[key_]]
+            q.write_text(json.dumps(spec, indent=2) + '\n')
+            tp = [x for x in compare_tree(None, rows, tree, new) if x not in base_tree and r0[key_] in x]
+            print('mutation: %s %s, retired by the pair and carried, its newOnly row dropped -> %d new tree problem(s) %s%s' % (
+                'link.ld row' if kind == 'link' else 'edit', r0[key_], len(tp), 'DETECTED' if tp else 'MISSED',
+                (': ' + tp[0]) if tp else ''))
+            if not tp:
+                out.append("mutation: a pair's retired %s whose newOnly row was dropped was not detected" % kind)
+            q.write_text(saved)
+        for kind in ('link', 'edit'):
+            name, value = next(((n, v) for k, n, v in NEW_TREE['pairRetired'] if k == kind and n not in carried), (None, None))
+            if name is None:
+                if cfg is not None and cfg.get('retiredCases'):
+                    print('mutation: no %s retired by the pair that no newOnly row carries, and this pair needs one -> FAIL' % kind)
+                    out.append('mutation: no %s the pair retires is left uncarried to put back (retiredCases pair)' % kind)
+                else:
+                    print('mutation: no %s retired by the pair that no newOnly row carries: skipped' % kind)
+                continue
+            q = p if kind == 'link' else tree/'build-inputs.json'
+            saved = q.read_text()
+            if kind == 'link':
+                q.write_text(saved + '%s = %s;\n' % (name, hex(value)))
+            else:
+                spec = json.loads(saved)
+                spec['edits'].append({'role': name, 'offset': hex(value - FLASH), 'address': hex(value), 'before': '00bf00bf',
+                                      'kind': 'bl', 'pad': 0})
+                q.write_text(json.dumps(spec, indent=2) + '\n')
+            tp = [x for x in compare_tree(None, rows, tree, new) if x not in base_tree and name in x]
+            print('mutation: %s %s, retired by the pair, put back -> %d new tree problem(s) %s%s' % (
+                'link.ld row' if kind == 'link' else 'edit', name, len(tp), 'DETECTED' if tp else 'MISSED',
+                (': ' + tp[0]) if tp else ''))
+            if not tp:
+                out.append("mutation: a pair's retired %s put back was not detected" % kind)
+            q.write_text(saved)
+        # an old-base ABI range start, which tests/stock_abi_test.py may name, written in another scanned file
+        if NEW_TREE['oldAbi']:
+            a_ = min(NEW_TREE['oldAbi'])
+            q = tree/'src'/'mutation_abi_probe.c'
+            q.write_text('// %s\n' % hex(a_))
+            tp = [x for x in compare_tree(None, rows, tree, new) if x not in base_tree and 'mutation_abi_probe.c' in x]
+            print('mutation: old-base ABI range start %s written in src/ -> %d new tree problem(s) %s%s' % (
+                hex(a_), len(tp), 'DETECTED' if tp else 'MISSED', (': ' + tp[0]) if tp else ''))
+            if not tp:
+                out.append('mutation: an old-base ABI range start outside stock_abi_test.py was not detected')
+            q.unlink()
         v = max((r for r in rows if r['kind'] == 'value' and r['new'] is not None and RAM_LO <= r['old'] < RAM_HI and r['old'] not in NEW_TREE['valueToLink']),
                 key=lambda r: sum(r['sites'].values()))
         f = sorted(v['sites'])[0]
@@ -2433,7 +3432,9 @@ def mutation(old_fw, new_fw, table, old, new, rows, added=frozenset()):
             a['name'], hex(b['new']), len(tb), 'DETECTED' if tb else 'MISSED', (': ' + tb[0]) if tb else ''))
         if not tb:
             out.append('mutation of the table not detected')
-        e = next(r for r in rows if r['kind'] == 'edit')
+        # the first derived edit row the table has (a row retired by a newer table is derived here but has no row in it)
+        e = next(r for r in rows if r['kind'] == 'edit' and r['new'] is not None and
+                 any(x['role'] == r['name'] for x in table['edits']))
         mt = json.loads(json.dumps(table))
         row = next(x for x in mt['edits'] if x['role'] == e['name'])
         row['newAddress'] = hex(e['new'] + 2)
@@ -2442,7 +3443,8 @@ def mutation(old_fw, new_fw, table, old, new, rows, added=frozenset()):
             e['name'], len(tb), 'DETECTED' if tb else 'MISSED', (': ' + tb[0]) if tb else ''))
         if not tb:
             out.append('mutation of a table edit not detected')
-        added_edit = next((r for r in rows if r['kind'] == 'edit' and r['edit'].get('added') and r['new'] is not None), None)
+        added_edit = next((r for r in rows if r['kind'] == 'edit' and r['edit'].get('added') and r['new'] is not None
+                           and r['name'] not in NEW_TREE['retiredEdits']), None)
         if added_edit is not None:
             mt = json.loads(json.dumps(table))
             row = next(x for x in mt['edits'] if x['role'] == added_edit['name'])
@@ -2464,6 +3466,150 @@ def mutation(old_fw, new_fw, table, old, new, rows, added=frozenset()):
             if not tp:
                 out.append('mutation of an added tree edit not detected')
             q.write_text(text)
+    out += mutation_s3(table, old, new, rows, d, cfg or {})
+    return out
+
+
+def mutation_s3(table, old, new, rows, d, cfg):
+    """The mutation cases of the checks added for the 1.0.6.11 -> 1.0.7.22 pair (each in memory; each must be reported)."""
+    out = []
+
+    def case(label, problems):
+        print('mutation: %s -> %d problem(s) %s%s' % (label, len(problems), 'DETECTED' if problems else 'MISSED',
+                                                     (': ' + problems[0]) if problems else ''))
+        if not problems:
+            out.append('mutation not detected: ' + label)
+
+    ret = cfg.get('retired')
+    if ret:
+        # the table's retire lists and rows against the pair's retired block
+        mt = json.loads(json.dumps(table))
+        name = sorted(ret['link'])[0]
+        mt['provenance']['reviewed']['universe']['retireLinkld'].pop(name)
+        case("the table's retireLinkld without %s" % name, retire_problems(ret, mt))
+        mt = json.loads(json.dumps(table))
+        mt['linkld'].append(dict(mt['linkld'][0], symbol=name))
+        case('the table with a link.ld row for retired %s' % name, retire_problems(ret, mt))
+        mt = json.loads(json.dumps(table))
+        role = sorted(ret['edits'])[0]
+        mt['edits'].append(dict(mt['edits'][0], role=role))
+        case('the table with an edit row for retired %r' % role, retire_problems(ret, mt))
+    # copy region: one byte of the new image changed at the first copy callee
+    r = next((x for x in rows if 'copy' in x['methods']), None)
+    if r is not None:
+        raw = bytearray(new.raw)
+        fn = new.file_of(r['old'] & ~1)
+        raw[fn + 2] ^= 0xff
+        text, ok = copy_check(old, Image(bytes(raw), new.name), r['old'] & ~1)
+        case('copy region: one byte of %s changed in the new image' % r['name'], [] if ok else [text])
+    # addedPointers / addedLoads: each proof given the derived value of a sibling of its block
+    for proof, block in ((pointer_proof, cfg.get('addedPointers')), (load_proof, cfg.get('addedLoads'))):
+        names = sorted(block or {})
+        if len(names) < 2:
+            continue
+        got = {x['name']: x for x in rows if x['kind'] == 'link' and x['name'] in names}
+        a, b = names[0], names[1]
+        case('added %s %s given the derived value of %s' % ('pointer' if proof is pointer_proof else 'load', a, b),
+             proof(d, old, new, block[a], got[b]['new'])[0])
+
+    def used(name):
+        """The first row a method decided (its text is not 'none ...')."""
+        return next((x for x in rows if not x['methods'].get(name, 'none').startswith('none')), None)
+
+    def patched(writes):
+        raw = bytearray(new.raw)
+        for va, data in writes:
+            raw[va - FLASH:va - FLASH + len(data)] = data
+        return Image(bytes(raw), new.name)
+
+    # retarget: the old function's first 32 bytes copied to the first other new target of the row's edges
+    r = used('retarget')
+    if r is not None:
+        x = r['old'] & ~1
+        y = min(d.edge_pool[x] - {r['new'] & ~1})
+        ok, text = retarget_check(r, d, old, patched([(y, old.raw[x - FLASH:x - FLASH + 32])]))
+        case('retarget %s: the old function copied to %s' % (r['name'], hex(y)), [] if ok else [text])
+    # bounded, backward windows only: the row is the first whose signature note is 'backward windows only' and whose
+    # bounded method decided it (bounded_back). A pair that needs such a row (boundedBack) fails when none is decided that
+    # way; any other pair prints that it skipped these cases. Each case must leave the row unresolved: the old body copied
+    # to the address the backward windows name (bounded), then, on bounded_back itself with the deciding windows of the
+    # unpatched images, one unmasked byte of the body at the callers' address changed, and a body T2-equal there whose
+    # bounded length is longer.
+    r = next((x for x in rows if x.get('sigrep', {}).get('note') == 'backward windows only'
+              and not x['methods'].get('bounded', 'none').startswith('none')), None)
+    if r is None:
+        if cfg.get('boundedBack'):
+            print('mutation: bounded: no row is decided by bounded_back, and this pair needs one -> FAIL')
+            out.append('mutation: no row decided by bounded_back (boundedBack pair)')
+        else:
+            print('mutation: bounded: skipped (no row is decided by bounded_back on this pair)')
+    else:
+        x, y = r['old'] & ~1, r['new'] & ~1
+        n = fn_end(old, x) - x
+        sig_x = d.sig(x)[0]
+        ans, text = Deriver(old, patched([(sig_x, old.raw[x - FLASH:x - FLASH + n])])).bounded(x, sig_x, y)
+        case('bounded %s: its body copied to %s' % (r['name'], hex(sig_x)), [] if ans is not None else [text])
+        deciding = [w for w in SIG_WINDOWS if pair(old, new, x, (w,))[0] == sig_x]
+        if not deciding or any(w[1] > 0 for w in deciding):
+            print('mutation: bounded %s: the deciding windows %s are not backward ones -> FAIL' % (r['name'], deciding))
+            out.append('mutation: bounded %s: no backward deciding window' % r['name'])
+        # the body at the callers' address: one unmasked byte of it changed (the at-y_call body check)
+        _, keep, _, _ = masked_window(old, x, x + n, t2=True)
+        k = next(i for i in range(n) if keep[i] == 0xff)
+        ans, text = Deriver(old, patched([(y + k, bytes([new.raw[y + k - FLASH] ^ 1]))])).bounded_back(x, sig_x, y, x + n, deciding)
+        case('bounded %s: one unmasked body byte at %s changed' % (r['name'], hex(y + k)), [] if ans is not None else [text])
+        # the bounded length: only a masked field can move a bounded body's end (ldr pc,[sp],#imm returns only with #4,
+        # and its imm8 is masked), so the old image gets push {r4,lr}; movs r0,#1; ldr pc,[sp],#4 at the row (8 bytes) and
+        # the new one the same with #8, then bx lr, at the callers' address: T2-equal over 8 bytes, bounded length 10
+        body = bytes.fromhex('10b501205df804fb')
+        old_b = Image(old.raw[:x - FLASH] + body + old.raw[x - FLASH + len(body):], old.name)
+        ans, text = Deriver(old_b, patched([(y, bytes.fromhex('10b501205df808fb7047'))])).bounded_back(
+            x, sig_x, y, fn_end(old_b, x), deciding)
+        case('bounded %s: a body T2-equal at %s with a longer bounded length' % (r['name'], hex(y)), [] if ans is not None else [text])
+    # record: the words around the new record cleared
+    r = used('record')
+    if r is not None:
+        wn = stored_words(new, r['new'] | 1)
+        writes = [(w + k, bytes(4)) for w in wn for k in range(-POINTER_RECORD, POINTER_RECORD + 1, 4) if k]
+        ans, text = record_answer(old, patched(writes), r['old'] & ~1)
+        case('record %s: the new record around %s cleared' % (r['name'], ','.join(map(hex, wn))),
+             [] if ans is not None else [text])
+    # t2edit: the callee's derived value moved by 2
+    r = used('t2edit')
+    if r is not None:
+        known = {x['old'] & ~1: x['new'] & ~1 for x in rows if resolved(x) and old.has(x['old'] & ~1)}
+        q = r['old'] + len(r['edit']['before']) // 2 - 4
+        known[branch(old, q)[1]] += 2
+        ans, text = t2_edit_answer(old, new, r, known)
+        case("t2edit %s: the callee's derived value moved by 2" % r['name'], [] if ans is not None else [text])
+    # callee: the new entry's prologue replaced by two NOPs
+    r = used('callee')
+    if r is not None:
+        known = {x['old'] & ~1: x['new'] & ~1 for x in rows if resolved(x) and old.has(x['old'] & ~1)}
+        ans, text = callee_answer(old, patched([(r['new'] & ~1, bytes.fromhex('00bf00bf'))]), r['old'] & ~1, known)
+        case('callee %s: the prologue at %s replaced' % (r['name'], hex(r['new'] & ~1)), [] if ans is not None else [text])
+    # owner: the new literals of the answer cleared
+    r = used('owner')
+    if r is not None:
+        ok, text = owner_check(r, rows, old, patched([(w, bytes(4)) for w in stored_words(new, (r['new'] & ~1) | 1)]))
+        case("owner %s: the new image's literals of %s cleared" % (r['name'], hex(r['new'] | 1)), [] if ok else [text or 'no owner'])
+    # reviewedSites: each entry as it is (control), with new + 2, and with the next ordinal
+    for key, e in cfg.get('reviewedSites', {}).items():
+        r = next((x for x in rows if x['kind'] == 'edit' and x['old'] == key), None)
+        if r is None:
+            continue
+        for label, change, want in (('as it is', {}, True), ('new + 2', {'new': e['new'] + 2}, False),
+                                    ('the next ordinal', {'ordinal': e['ordinal'] + 1}, False)):
+            fake = dict(r, new=None, problems=['unresolved: none (no unique window)'], methods=dict(r['methods']))
+            fake['methods'].pop('reviewed-site', None)
+            reviewed_sites({'reviewedSites': {key: dict(e, **change)}}, [fake if x is r else x for x in rows], old, new, frozenset())
+            applied = fake['new'] is not None
+            if want:
+                print('mutation control: reviewed site %s as it is -> %s' % (r['name'], 'applies' if applied else 'DOES NOT APPLY'))
+                if not applied:
+                    out.append('reviewed site %s does not apply as it is' % r['name'])
+            else:
+                case('reviewed site %s with %s' % (r['name'], label), [] if applied else [fake['methods']['reviewed-site']])
     return out
 
 

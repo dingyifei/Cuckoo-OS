@@ -17,7 +17,7 @@ lines blanked) and each rule names the functions it allows, so it holds for old 
      "if(!(lock_on_ui_thread()&&tio_card_up(d)))tgr_raw_wheel(&raw);" (TMG24 F6: the LVGL-thread check before G).
      Without it, inject does not call the predicate and keeps its one call.
   7  G has one function in the card code: tb_guard_on is called in notif-v1, lock-v1 and remote_native.c (sources and
-     headers) only by notif_card_on() in notif_card.h (tmg23n(9)'s G, static inline); notif_card_on's callers are exactly
+     headers) only by notif_card_on() in notif_card.h (tmg23n(9)'s G, static inline) and by text_tick, which is not card code; notif_card_on's callers are exactly
      guard() in notif_card_up.c and the notification card's three G sites (notif_card_measure_font, the layout's font
      site S2t; notif_card_geometry and notif_card_lift_y, the align step's H1 and H3: inside stock's Notification page
      functions, on the LVGL thread by inference, DESIGN-R2 U6 owed), plus notif_card_font_guarded in notif_card.c (TMG24: the
@@ -45,6 +45,7 @@ NOT_CALLS = {'if', 'while', 'for', 'switch', 'return', 'sizeof', '_Static_assert
 G_CALLERS = {('lock-v1/lock_native.c', 'wheel_read_open'), ('notif-v1/notif_scroll.c', 'notif_scroll_key'),
              ('global-remote-v1/remote_native.c', 'inject')}
 CARD_G = ('notif-v1/notif_card.h', 'notif_card_on')   # the one G function (tmg23n(9))
+TEXT_G = ('global-remote-v1/remote_native.c', 'text_tick')   # not card code: the text size of RayNeo's pages waits for the guard
 CARD_G_CALLERS = {('notif-v1/notif_card_up.c', 'guard'), ('notif-v1/notif_card.c', 'notif_card_measure_font'),
                   ('notif-v1/notif_geom.c', 'notif_card_geometry'), ('notif-v1/notif_geom.c', 'notif_card_lift_y'),
                   ('notif-v1/notif_card.c', 'notif_card_font_guarded')}   # TMG24: the music page's 16 px rows (notif_card_image_test.py check 5 pins its caller)
@@ -244,7 +245,7 @@ def problems(src):
     hdrs = {q.relative_to(src).as_posix(): functions(q.read_text(errors='replace')) for q in sorted(src.rglob('*.h'))
             if q.relative_to(src).as_posix().startswith(CARD_DIRS)}
     card = {**{r: fs for r, fs in files.items() if r.startswith(('notif-v1/', 'lock-v1/')) or r == remote}, **hdrs}
-    direct = sorted({(rel, f.name) for rel, fns in card.items() for f in fns if any(c == 'tb_guard_on' for c, _ in f.calls())})
+    direct = sorted({(rel, f.name) for rel, fns in card.items() for f in fns if any(c == 'tb_guard_on' for c, _ in f.calls())} - {TEXT_G})
     if direct != [CARD_G]:
         out.append('7: tb_guard_on must be called in the card code only by notif_card_on in notif_card.h (has %s)' % direct)
     g0 = [f for f in hdrs.get(CARD_G[0], []) if f.name == CARD_G[1]]

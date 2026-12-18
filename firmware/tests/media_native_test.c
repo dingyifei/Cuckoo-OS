@@ -22,9 +22,9 @@ static int monitor;
 void *nav_monitors(void) { return &monitor; }
 void *nav_link(void *m) { return m; }
 bool nav_bonded(void *l) { (void)l; return true; }
-static int connected = 1;
+static int connected = 1, iap2;   /* stock's link bits: connected at all, and the iPhone's iAP2 session (sends then go over Bluetooth Classic) */
 static void (*link_hook)(void);   /* run once inside the next link check: the client thread preempting LVGL there */
-int nav_connection(unsigned flag) { (void)flag; if (link_hook) { void (*h)(void) = link_hook; link_hook = NULL; h(); } return connected; }
+int nav_connection(unsigned flag) { if (flag == TIO_STOCK_LINK_IAP2) return iap2; assert(flag == TIO_STOCK_LINK_CONNECTED); if (link_hook) { void (*h)(void) = link_hook; link_hook = NULL; h(); } return connected; }
 static uint8_t sent[128][128]; static unsigned sent_len[128], sends; static int send_result;   /* 128: room for every reply this test asks for */
 int tdp_rnlink_send(unsigned bus, const uint8_t *p, unsigned n, void *cb) {
   assert(bus == TIO_STOCK_RNLINK_BUSINESS && !cb && n <= 128);
@@ -59,10 +59,15 @@ static unsigned posts; static uint8_t post_code; static int post_ret;
 // TMG25: the Music page's feedback (music_service.c on the device): which command it was asked to show.
 static unsigned feedbacks; static unsigned feedback_cmd = 0xee;
 void tm_feedback_remote(unsigned command) { feedbacks++; feedback_cmd = command; }
+// The wake-up measurement: stock's screen flag, as the lock tick reads it.
+static bool screen_on = true;
+bool focus_screen_on(void) { return screen_on; }
 int tma_ctl_post(uint8_t code) { posts++; post_code = code; return post_ret; }
 bool tma_stock_literals(TMAAddr *a) { (void)a; return literals_ok; }
 bool tma_words_stock(const TMAAddr *a) { (void)a; return words_ok; }
 void tma_words_publish(void *a) { (void)a; published++; }
+void notif_gone_link_down(void) {}   // notif-v1/notif_gone.c, tested by media_ams_test.c
+void notif_gone_link_unseen(void) {}
 
 #include "media-v1/media_native.c"
 
@@ -413,7 +418,7 @@ int main(void) {
   m->ams.cnt.resume_blocked = m->ams.cnt.pause_phase = 0; m->ams.resumes_run = 0;
   // TMG24 (94), appended words 38 and 39 on page 9: the AMS result's tick, and the passed count (16 bits, saturating), the busy passes (byte 2) and
   // leading completion's status in the top byte.
-  assert(TMC_W_RESULT_MS == 38 && TMC_W_SEARCH_PASSED == 39 && TMC_WORDS == 56 && TMC_PAGES == 14);   /* TMG25 appended words 52 to 55 */
+  assert(TMC_W_RESULT_MS == 38 && TMC_W_SEARCH_PASSED == 39 && TMC_WORDS == 64 && TMC_PAGES == 16);   /* TMG25 appended words 52 to 55, the wake-up measurement 56 to 63 */
   // TMG24 (102), words 40 to 43 on page 10: the subscribe call's tick, the step latencies (16-bit, saturating; 0xffff = not
   // yet), the overdue count (saturating at 255) with the last overdue phase, and the last overdue tick.
   assert(TMC_W_SUBSCRIBE_MS == 40 && TMC_W_DONE_DELTAS == 41 && TMC_W_PLAYER_OVERDUE == 42 && TMC_W_OVERDUE_MS == 43);
@@ -499,6 +504,43 @@ int main(void) {
     records += ided; }
   m->ams.seq = 1; now_ms = 62000; media_tick(m, true); m->ams.seq = 2;
   assert(word(m, TMC_W_SNAPSHOT_BUSY) == 1);
+
+  // 6b. The wake-up measurement, LVGL side. TMC_W_UPLINK: ticks that sent a TMN1 record | those TMC_LINK_IDLE_MS or more after
+  // the previous one (the first included); TMC_W_UPLINK_FAST_MS: the union of the windows after them. Both windows count
+  // BLE sends only: with iAP2 up the send is a tick and no more. A refused send and the replies (a counter read) count nothing. TMC_W_DARK_*: the lock ticks that saw the screen off, before install too, and the
+  // ms between two consecutive ones. The client thread's words pass through, their 16-bit halves saturating.
+  { sends = 0; now_ms = 100000; TMedia *u = boot(); guard = true; media_tick(u, true); assert(u->ams.installed);   /* a fresh send log: it holds 128 */
+    assert(!word(u, TMC_W_UPLINK) && !word(u, TMC_W_UPLINK_FAST_MS) && !word(u, TMC_W_DARK_TICKS) && !word(u, TMC_W_DARK_MS));
+    u->ams.snap.have_state = true; u->ams.snap.play = TMN_PLAY_PLAYING; u->ams.phase = TMA_READY;
+    u->ams.snap.track_generation = 1; memcpy(u->ams.snap.title, "Song", 4); u->ams.snap.title_len = 4;   /* a track: TRACK, a title page and STATE in one tick */
+    tmu_query(&u->up); now_ms = 101000; unsigned s0 = sends; media_tick(u, true); assert(sends == s0 + 3);
+    assert(word(u, TMC_W_UPLINK) == (1u | 1u << 16) && word(u, TMC_W_UPLINK_FAST_MS) == 30000);
+    now_ms = 101250; s0 = sends; media_tick(u, true); assert(sends == s0 && word(u, TMC_W_UPLINK) == (1u | 1u << 16));   /* nothing due */
+    u->ams.snap.play = TMN_PLAY_PAUSED; now_ms = 111000; s0 = sends; media_tick(u, true); assert(sends == s0 + 1);   /* 10 s on: the window grows */
+    assert(word(u, TMC_W_UPLINK) == (2u | 1u << 16) && word(u, TMC_W_UPLINK_FAST_MS) == 40000);
+    iap2 = 1; u->ams.snap.play = TMN_PLAY_PLAYING; now_ms = 131000; s0 = sends; media_tick(u, true); iap2 = 0;   /* over Bluetooth Classic: a tick, no window */
+    assert(sends == s0 + 1 && word(u, TMC_W_UPLINK) == (3u | 1u << 16) && word(u, TMC_W_UPLINK_FAST_MS) == 40000);
+    u->ams.snap.play = TMN_PLAY_PAUSED; now_ms = 151000; media_tick(u, true);                                   /* 40 s after the last one over BLE: a new window */
+    assert(word(u, TMC_W_UPLINK) == (4u | 2u << 16) && word(u, TMC_W_UPLINK_FAST_MS) == 70000);
+    u->ams.snap.play = TMN_PLAY_PLAYING; now_ms = 151000 + TMC_LINK_IDLE_MS; media_tick(u, true);               /* exactly the idle span: a new one */
+    assert(word(u, TMC_W_UPLINK) == (5u | 3u << 16) && word(u, TMC_W_UPLINK_FAST_MS) == 100000);
+    send_result = -1; u->ams.snap.play = TMN_PLAY_PAUSED; now_ms = 190000; s0 = sends; media_tick(u, true); send_result = 0;
+    assert(sends == s0 + 1 && word(u, TMC_W_UPLINK) == (5u | 3u << 16) && word(u, TMC_W_UPLINK_FAST_MS) == 100000);   /* refused: nothing */
+    u->cnt.up_ticks = 70000; u->cnt.up_wakes = 0xffff; assert(word(u, TMC_W_UPLINK) == 0xffffffffu); u->cnt.up_ticks = 5; u->cnt.up_wakes = 3;
+    // The lock tick with the screen off: four ticks 250 ms apart; a screen-on tick breaks the chain; a long gap (a paused loop) counts whole.
+    screen_on = false; for (unsigned i = 0; i < 4; i++) { now_ms = 200000 + 250 * i; media_tick(u, true); }
+    assert(word(u, TMC_W_DARK_TICKS) == 4 && word(u, TMC_W_DARK_MS) == 750);
+    screen_on = true; now_ms = 201000; media_tick(u, true); assert(word(u, TMC_W_DARK_TICKS) == 4 && word(u, TMC_W_DARK_MS) == 750);
+    screen_on = false; now_ms = 201250; media_tick(u, true); assert(word(u, TMC_W_DARK_TICKS) == 5 && word(u, TMC_W_DARK_MS) == 750);
+    now_ms = 201500; media_tick(u, true); now_ms = 211500; media_tick(u, true); assert(word(u, TMC_W_DARK_TICKS) == 7 && word(u, TMC_W_DARK_MS) == 11000);
+    { TMedia *d = boot(); guard = false; now_ms = 220000; media_tick(d, true); now_ms = 220250; media_tick(d, true);   /* before the guard: counted */
+      assert(!d->ams.installed && word(d, TMC_W_DARK_TICKS) == 2 && word(d, TMC_W_DARK_MS) == 250); block = u; guard = true; }
+    screen_on = true;
+    u->ams.cnt.eu_track = 3; u->ams.cnt.eu_player = 70000; u->ams.cnt.eu_track_same = 1; u->ams.cnt.eu_player_same = 2;
+    u->ams.cnt.eu_groups = 123456; u->ams.cnt.ancs_notifies = 5; u->ams.cnt.ancs_writes = 0x10000;
+    assert(word(u, TMC_W_EU_KINDS) == (3u | 0xffffu << 16) && word(u, TMC_W_EU_SAME) == (1u | 2u << 16));
+    assert(word(u, TMC_W_EU_GROUPS) == 123456 && word(u, TMC_W_ANCS_EVENTS) == (5u | 0xffffu << 16));
+    puts("wake-up counter pages 14 and 15: PASS"); }
 
   // 7. TMG25: glasses that hold an OFF record (stored by TMG24 or an earlier candidate) install all the same and send the
   // feed. The record is still read, for the counters only (TMC_W_INSTALL byte 3 reads its 0, TMC_W_SWITCH_GEN its

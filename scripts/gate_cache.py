@@ -31,8 +31,10 @@ VERSION = 1
 # Inputs under $TURBO_INPUTS that the firmware checks read (rebase_propose, rebase_independent, stock_base, the rebase
 # tables' provenance): folders are hashed file by file.
 FIRMWARE_EXTERNAL = ('decomp/dirty/port/f2/table/accept/tmg11/firmware', 'decomp/dirty/si/port-readiness-1.0.6.11',
+                     'decomp/dirty/re-1.0.7.22/port-1/table',
                      'decomp/dirty/wf-2/delta1012/ap/matches.json', 'decomp/dirty/wf-2/delta1012/tools/tmg-lookup.json',
-                     'decomp/dirty/wf-2/delta1012/review-w1/TMG-REBASE.corrected.md', 'tmg12-emu/stock')
+                     'decomp/dirty/wf-2/delta1012/review-w1/TMG-REBASE.corrected.md', 'tmg12-emu/stock',
+                     'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip')
 FIRMWARE_PHONE_FILES = ('ios-addon/test.py', 'ios-addon/tests/step-seconds.json', 'ios-addon/tests/manifest.json',
                         'ios-addon/AppUI.m', 'ios-addon/releases.json', 'ios-addon/FirmwarePins.h')
 

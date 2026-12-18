@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "../image-upload-test/native_page.h"
+#include "../tuner-v1/tuner_service.h"
 #if TIO_DISPLAY_RUNTIME
 #include "../display-runtime-v1/native_display_page.h"
 typedef TDPNativePage M8Page;
@@ -21,12 +22,16 @@ typedef struct {
   void *navigation;
 } M8NativeTail;
 /* Where the tail starts: right after the stock object, rounded up to the tail's alignment. On the 32-bit target the
- * alignment is 4 and 0x10c is already a multiple of 4, so the tail starts at 0x10c and the allocation is 0x130. On a
- * 64-bit host the struct holds 8-byte pointers (64 bytes, alignment 8), so a host test model places it at 0x110 and
- * allocates 0x150: the same expression, evaluated for the host, which keeps every host tail access aligned. */
+ * alignment is 4, and both stock sizes are multiples of 4: the tail starts at 0x10c and the allocation is 0x130 on
+ * 1.0.6.11, and at 0x2bc with an allocation of 0x2e0 on 1.0.7.22. On a 64-bit host the struct holds 8-byte pointers
+ * (64 bytes, alignment 8), so a host test model of 1.0.6.11 places it at 0x110 and allocates 0x150: the same expression,
+ * evaluated for the host, which keeps every host tail access aligned. */
 #define TIO_TAIL_OFFSET ((TIO_STOCK_MENU_BYTES+_Alignof(M8NativeTail)-1u)&~(_Alignof(M8NativeTail)-1u))
 #define TIO_TAIL_END    (TIO_TAIL_OFFSET+sizeof(M8NativeTail))
-#if UINTPTR_MAX==0xffffffffu
+#if UINTPTR_MAX==0xffffffffu && defined(TD_STOCK_10722) && TD_STOCK_10722
+_Static_assert(TIO_TAIL_OFFSET==TIO_STOCK_MENU_BYTES&&sizeof(M8NativeTail)==36&&TIO_TAIL_END==0x2e0,
+               "32-bit target, 1.0.7.22: 36-byte tail right after the 0x2bc-byte stock object, allocation 0x2e0");
+#elif UINTPTR_MAX==0xffffffffu
 _Static_assert(TIO_TAIL_OFFSET==TIO_STOCK_MENU_BYTES&&sizeof(M8NativeTail)==36&&TIO_TAIL_END==0x130,
                "32-bit target: 36-byte tail right after the 0x10c-byte stock object, allocation 0x130");
 #endif
@@ -47,8 +52,13 @@ static inline M8NativeTail *m8_tail(void *app){
 static inline bool m8_tail_canary_broken(void *app){
   if(!app)return false;uint32_t c=m8_tail_at(app)->canary;return c!=m8_tail_key(app)&&c!=0u&&c!=TIO_TAIL_FILL;
 }
-/* True when the module menu cannot take a page now: unarmed, or a Display page is open. */
+/* True when the module menu cannot take a page now: unarmed, or a Display page or the tuner is open. Every other page asks
+ * this before it opens. */
+#if TIO_TUNER
+static inline bool m8_tail_busy(void *app){M8NativeTail *t=m8_tail(app);return !t||t->page||tu_service_visible(app);}
+#else
 static inline bool m8_tail_busy(void *app){M8NativeTail *t=m8_tail(app);return !t||t->page;}
+#endif
 /* Zero the tail, then set the canary. */
 static inline void m8_tail_arm(void *app){
   M8NativeTail *t=m8_tail_at(app);
@@ -64,6 +74,9 @@ static inline bool m8_tail_fill_intact(void *app){
   for(uint32_t off=TIO_STOCK_MENU_BYTES;off+4u<=TIO_TAIL_END;off+=4u)if(*(volatile uint32_t *)((uint8_t *)app+off)!=TIO_TAIL_FILL)return false;
   return true;
 }
+/* The carousel replacement roles. 1.0.7.22 has no fixed-frame carousel to replace (port-1 step 4b, ruling R6): none of
+ * them is built there, so a 1.0.7.22 caller fails to compile. */
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 int m8_hook_frame_start(int index);
 int m8_hook_frame_index(int frame);
 void m8_hook_names(void *app);
@@ -76,4 +89,5 @@ void m8_hook_indicator(void *app,int frame,int previous);
 bool m8_hook_frame(void *app,int frame);
 const char *m8_hook_app_id(int index);
 void m8_hook_refresh_label(void *app,int index);
+#endif
 #endif

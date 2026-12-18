@@ -1,4 +1,5 @@
-/* Head-motion module for the Bluetooth core (nuttx_bth.bin, stock 1.0.6.11): the per-window motion check.
+/* Head-motion module for the Bluetooth core (nuttx_bth.bin): the per-window motion check. Stock addresses below are
+ * 1.0.6.11's; on 1.0.7.22 the batch is at the caller's sp + 0xf8 (bth_profile.h) with the same field offsets.
  * docs/lock-design.md §7. Runs only when the enable word is 1 (bth_motion.S checks it first), in the neck-monitor
  * thread, once per window of samples (about 192 ms).
  *
@@ -7,8 +8,10 @@
  * accel sample, +0x60 sigma of |accel|. Both calls of the batch reader reach the patched BL with the same frame
  * (re/M3-STATIC.md Q3). A window counts as moving when any axis moved more than 0.3 m/s^2 inside it or since the
  * previous window, or sigma is above 0.05 m/s^2 (rotation keeps |accel| constant, so the per-axis test is the main
- * one). Moving, and 30 s or more after the last "motion seen", one message goes to the AP; nothing while still.
+ * one). Moving, and TIO_MOTION_SEEN_GAP_US (5 s; lock_motion_wire.h) or more after the last "motion seen", one
+ * message goes to the AP; nothing while still.
  * Bars are provisional (device calibration). */
+#include "bth_profile.h"
 #include "bth_state.h"
 #include "lock_motion_wire.h"
 #include <stdint.h>
@@ -23,14 +26,14 @@ void bth_free(void *p);
 int bth_neck_send(void *msg);                      /* queues msg for the AP; 0 = queued (ownership passes), else not */
 int bth_motion_body(int clk,struct bth_timespec *ts,const uint8_t *caller_sp);
 
-#define BATCH 0xf0
+#define BATCH BTH_BATCH   /* the batch's offset from the caller's sp: 0xf0 on 1.0.6.11, 0xf8 on 1.0.7.22 (bth_profile.h) */
 #define BATCH_COUNT 0x00
 #define BATCH_FIRST 0x18
 #define BATCH_LAST 0x24
 #define BATCH_SIGMA 0x60
 #define BAR_AXIS 0.3f
 #define BAR_SIGMA 0.05f
-#define RATE_US 30000000ull
+#define RATE_US TIO_MOTION_SEEN_GAP_US   /* lock_motion_wire.h: the one place the gap is set */
 
 static int moved(const float *a,const volatile float *b){
  for(int i=0;i<3;i++){float d=a[i]-b[i];if(d>BAR_AXIS||d<-BAR_AXIS)return 1;}

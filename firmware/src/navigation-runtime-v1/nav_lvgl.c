@@ -4,7 +4,7 @@
 #include "../menu8-renderer.h"
 #include "../image-upload-test/render_idle.h"
 extern const M8RenderAPI m8_native_api;
-extern void *stream_canvas_create(void *),*native_label_create(void *),*menu_font(int,int);
+extern void *stream_canvas_create(void *),*native_label_create(void *),*tft_page_font(int);
 extern void stream_canvas_set_buffer(void *,void *,int32_t,int32_t,uint8_t);
 extern uint32_t stream_stride(uint32_t,uint8_t);
 extern void *stream_display_next(void *);
@@ -27,7 +27,7 @@ static void *root(void *ctx,void *parent){
 }
 static void *canvas(void *ctx,void *parent){(void)ctx;return stream_canvas_create(parent);}
 static void *label(void *ctx,void *parent,unsigned size){
- (void)ctx;void *font=menu_font((int)size,0);if(!font)return NULL;
+ (void)ctx;void *font=tft_page_font((int)size);if(!font)return NULL;
  void *o=native_label_create(parent);if(o){menu_text_font(o,font,0);native_text_color(o,0x00ff00,0);}return o;
 }
 static void place(void *ctx,void *o,int x,int y,int w,int h){(void)ctx;tio_lv_obj_set_size(o,w,h);native_align(o,1,x,y);}

@@ -29,7 +29,8 @@ static uint32_t intercepted_code,intercepted_key,sent_key;
 typedef struct {void *current,*original;uint32_t code;void *user,*parameter,*previous;uint32_t flags;} HostEvent;
 static unsigned snap_count[4],snap_selected[4];
 typedef struct {uint8_t bytes[40];int len;size_t pos;bool writing;} File;
-static File files[3][2];static int file_error,io_fail;static size_t chunk;
+static File files[4][2];static unsigned v3_reads;   /* menu, tiles, language, the version-3 tiles (their reads are counted apart) */
+static int file_error,io_fail;static size_t chunk;
 enum {FAIL_OPEN=1,FAIL_READ,FAIL_READ_ZERO,FAIL_ERROR,FAIL_CLOSE,FAIL_WRITE,FAIL_WRITE_ZERO,FAIL_FLUSH,FAIL_FILENO,FAIL_SYNC,FAIL_READ_BIG,FAIL_WRITE_BIG};
 static void (*host_timer_callback(void *p))(void *){return ((HostTimer *)p)->callback;}
 static void *host_timer_user(void *p){return ((HostTimer *)p)->user;}
@@ -51,11 +52,15 @@ static bool host_locked;bool lock_native_locked(void){return host_locked;}
 /* TMG24 F6: lock_on_ui_thread, the inject's thread check before the card predicate; true unless a test says otherwise. */
 static bool host_ui_thread=true;bool lock_on_ui_thread(void){return host_ui_thread;}
 static uint16_t host_knob_d;static bool host_no_lock;uint16_t *lock_knob_detent_slot(void){return host_no_lock?NULL:&host_knob_d;}
+/* The board guard's decision and the font module's text size (font-v1/font_test.c): 0 until its fonts are in. */
+static bool host_guard;bool tb_guard_on(void){return host_guard;}
+static bool host_fonts;static int text_size=-1;static unsigned text_calls;int tft_text_size(unsigned size){text_calls++;if(!host_fonts)return 0;text_size=(int)size;return 1;}
 bool lock_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return false;}
 bool battery_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return false;}
 /* TMG24 music (media-v1): the TMS: family is tested in media_codec_test.c; here it never claims a message. */
 void *lock_media_ui(void){return NULL;}
 bool dump_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return false;}
+bool shell_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return false;}   /* TSQ: (shell-v1): tested in shell_native_test.c */
 bool media_native_message(void *m,const uint8_t *d,unsigned n,bool allowed){(void)m;(void)d;(void)n;(void)allowed;return false;}
 static int host_boots;void lock_boot_early(void){host_boots++;}
 bool nav_folded(void *p){(void)p;return false;}
@@ -86,10 +91,26 @@ void fm_language_changed(void){}
 void fm_relayout(unsigned rows){assert(rows>=1&&rows<=3);}
 void fm_sync(void *p){if(!fm_tiles_busy()&&render_idle&&awake&&!detail_open)(void)fm_tiles_apply(p);}
 void native_snap(void *p){assert(p==app);if(snaps<4){snap_count[snaps]=*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT);snap_selected[snaps]=*(uint32_t *)(app+TIO_STOCK_MENU_SELECTED);}snaps++;fm_sync(p);}
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+/* 1.0.7.22 (port-1 step 4c): fm_tiles_apply asks stock's own rebuild (menu10.c m8_menu_rebuild over an armed menu), and that
+ * rebuild runs the records hook, which adopts the stored order (fm_tiles_adopt) and appends the visible module tiles; a
+ * failed append un-adopts (fm_tiles_unadopt). The model does the hook's controller calls, in its order, and records the
+ * appended count; it writes nothing to the menu object, as stock's rebuild writes no field this test reads. */
+static unsigned rebuilds,adopted,relabels,rebuild_count[8];static bool rebuild_fail;
+static void list_built(void *p){(void)fm_menu_rows();TTVisible v;fm_tile_snapshot(&v);if(fm_tiles_adopt(p,&v))adopted++;
+ if(rebuilds<8)rebuild_count[rebuilds]=v.count;rebuilds++;if(rebuild_fail)fm_tiles_unadopt(p);}
+/* The shim at the rebuild's records call (trampolines.S m8_rebuild_shim) asks fm_tiles_hold first, for a rebuild of ours and
+ * for one stock starts itself (stock_asks: a connect, a disconnect, the phone's list, an app added or removed). */
+void m8_menu_rebuild(void *p){assert(p==app&&m8_tail(p)&&fm_tiles_busy()&&!fm_tiles_hold(p,detail_open));list_built(p);}
+static bool stock_asks(void){if(fm_tiles_hold(app,detail_open))return true;list_built(app);return false;}
+/* The controller's and the grid's timers, long enough for every wait to end. */
+static void ticks(void){for(int i=0;i<5;i++){timer.callback(&timer);fm_sync(app);}}
+void m8_menu_relabel(void){relabels++;}
+#endif
 int tdp_rnlink_send(unsigned business,const uint8_t *p,unsigned n,void *ctx){assert(business==15&&n==74&&!ctx);memcpy(reply_wire,p,n);return 0;}
 void *tap_fs_fopen(const char *path,const char *mode){
- if(io_fail==FAIL_OPEN){file_error=5;return NULL;}unsigned family=strstr(path,"turbo_tiles_")?1:strstr(path,"turbo_lang_")?2:0;size_t n=strlen(path);unsigned bank=(unsigned)(path[n-5]-'0');assert(bank<2);File *f=&files[family][bank];f->writing=mode[0]=='w';f->pos=0;
- if(f->writing){writes++;f->len=0;}else{reads++;if(f->len<0){file_error=2;return NULL;}}return f;
+ if(io_fail==FAIL_OPEN){file_error=5;return NULL;}unsigned family=strstr(path,"turbo_tiles_v3_")?3:strstr(path,"turbo_tiles_")?1:strstr(path,"turbo_lang_")?2:0;size_t n=strlen(path);unsigned bank=(unsigned)(path[n-5]-'0');assert(bank<2);File *f=&files[family][bank];f->writing=mode[0]=='w';f->pos=0;
+ if(f->writing){assert(family!=3);writes++;f->len=0;}else{if(family==3)v3_reads++;else reads++;if(f->len<0){file_error=2;return NULL;}}return f;
 }
 size_t tap_fs_fread(void *out,size_t size,size_t n,void *handle){File *f=handle;assert(size==1&&!f->writing);if(io_fail==FAIL_READ||io_fail==FAIL_READ_ZERO)return 0;if(io_fail==FAIL_READ_BIG)return n+1;size_t left=(size_t)f->len-f->pos;if(n>left)n=left;if(chunk&&n>chunk)n=chunk;memcpy(out,f->bytes+f->pos,n);f->pos+=n;return n;}
 size_t tap_fs_fwrite(const void *in,size_t size,size_t n,void *handle){File *f=handle;assert(size==1&&f->writing);if(io_fail==FAIL_WRITE||io_fail==FAIL_WRITE_ZERO)return 0;if(io_fail==FAIL_WRITE_BIG)return n+1;if(chunk&&n>chunk)n=chunk;assert(f->pos+n<=40);memcpy(f->bytes+f->pos,in,n);f->pos+=n;f->len=(int)f->pos;return n;}
@@ -100,7 +121,7 @@ int tap_fs_fileno(void *p){(void)p;return io_fail==FAIL_FILENO?-1:5;}
 int tap_fs_fsync(int fd){assert(fd==5);return io_fail==FAIL_SYNC?-1:0;}
 int tap_fs_fclose(void *p){(void)p;return io_fail==FAIL_CLOSE?-1:0;}
 int *tap_fs_errno(void){return &file_error;}
-static void reset(void){if(timer.user)free(timer.user);timer=(HostTimer){0};memset(app,0,sizeof app);*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=TT_ITEMS;m8_tail_arm(app);for(unsigned a=0;a<3;a++)for(unsigned b=0;b<2;b++)files[a][b]=(File){.len=-1};allocations=frees=reads=writes=snaps=nexts=raw_callbacks=simulated_steps=intercepts=group_sends=0;last_sim=0;memset(encoder,0,sizeof encoder);keypad_present=false;intercept_key=true;intercepted_code=intercepted_key=sent_key=0;fail_alloc=fail_timer=cycle=blocked=detail_open=false;render_idle=awake=true;io_fail=0;chunk=0;now_ms=100;host_knob_d=0;host_no_lock=false;host_ui_thread=true;} /* a reboot: the lock's heap state, and so the kept detent, starts zeroed */
+static void reset(void){if(timer.user)free(timer.user);timer=(HostTimer){0};memset(app,0,sizeof app);*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=TT_ITEMS;m8_tail_arm(app);for(unsigned a=0;a<4;a++)for(unsigned b=0;b<2;b++)files[a][b]=(File){.len=-1};v3_reads=allocations=frees=reads=writes=snaps=nexts=raw_callbacks=simulated_steps=intercepts=group_sends=0;last_sim=0;memset(encoder,0,sizeof encoder);keypad_present=false;intercept_key=true;intercepted_code=intercepted_key=sent_key=0;fail_alloc=fail_timer=cycle=blocked=detail_open=false;render_idle=awake=true;io_fail=0;chunk=0;now_ms=100;host_knob_d=0;host_no_lock=false;host_ui_thread=true;} /* a reboot: the lock's heap state, and so the kept detent, starts zeroed */
 static TTReply request(TTCommand q){uint8_t raw[32],wire[74];tt_encode(raw,&q);tt_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);TTReply r;assert(tt_uncarrier(reply_wire,74,raw,true)&&tt_reply_decode(raw,32,&r));return r;}
 static bool layout_request(TMLCommand q,uint8_t reply[32]){uint8_t raw[32],wire[74];tml_encode(raw,&q);tml_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);return tml_uncarrier(reply_wire,74,reply,true);}
 static unsigned remote_request(TGRCommand q){uint8_t raw[32],wire[74];tgr_encode(raw,&q);tgr_carrier(wire,raw,false);TIONativeMessage m={.id=TIO_STOCK_MESSAGE_RNLINK,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);assert(tgr_uncarrier(reply_wire,74,raw,true)&&!memcmp(raw,"TGA1",4));return raw[5];}
@@ -108,6 +129,49 @@ static TLGReply language_request(TLGCommand q){uint8_t raw[32],wire[74];tlg_enco
 int main(void){
  reset();tgr_knob_cancel(app,now_ms);assert(allocations==0&&reads==0);TTVisible map;fm_tile_snapshot(&map);assert(map.count==TT_ITEMS&&reads==0&&allocations==0);assert(control()&&reads==0&&allocations==1);timer.callback(&timer);assert(reads==0);TTReply r=request((TTCommand){.op=TT_QUERY,.request=1,.client=2});assert(r.result==TT_UNAVAILABLE&&reads==0&&writes==0);
  TLGReply lr=language_request((TLGCommand){10,TLG_SET,TLG_ZH});assert(lr.result==TLG_UNAVAILABLE&&lr.source==0&&reads==0&&writes==0&&tio_lang()==TLG_EN);
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ /* 1.0.7.22: the same requests and gates. An apply is one stock rebuild of a plain armed menu, and the records hook in it
+  * adopts the stored order: not one byte of the menu object changes, and stock's selected index stays stock's. */
+ assert(fm_menu_rows()==3&&reads==6);unsigned before=reads;assert(fm_menu_rows()==3&&reads==before);*(uint32_t *)(app+TIO_STOCK_MENU_SELECTED)=TT_CAMERA;
+ {static uint8_t was[sizeof app];memcpy(was,app,sizeof app);assert(fm_tiles_apply(app)&&rebuilds==1&&adopted==1&&rebuild_count[0]==TT_ITEMS&&!memcmp(was,app,sizeof app));}assert(!fm_tiles_apply(app)&&rebuilds==1);
+ r=request((TTCommand){.op=TT_QUERY,.request=2,.client=2});assert(r.result==TT_OK&&r.token==77&&reads==before+2);detail_open=true;
+ r=request((TTCommand){.op=TT_SET,.request=3,.client=2,.token=r.token,.generation=r.generation,.rank=TT_ORDERS-1,.hide=TT_HIDEABLE});assert(r.result==TT_OK&&writes==1&&fm_tile_count()==TT_ITEMS&&rebuilds==1);detail_open=false;render_idle=false;fm_sync(app);assert(fm_tile_count()==TT_ITEMS&&rebuilds==1);render_idle=true;awake=false;fm_sync(app);assert(fm_tile_count()==TT_ITEMS&&rebuilds==1);awake=true;
+ {static uint8_t was[sizeof app];memcpy(was,app,sizeof app);fm_sync(app);assert(rebuilds==2&&adopted==2&&!memcmp(was,app,sizeof app));}
+ /* Every module tile but the camera hidden: the camera alone, at rank TT_STOCK; the records hook appended exactly it. */
+ assert(fm_tile_count()==TT_MIN_VISIBLE&&fm_tile_id(TT_STOCK)==TT_CAMERA&&fm_tile_rank(TT_CAMERA)==TT_STOCK&&rebuild_count[1]==TT_MIN_VISIBLE&&*(uint32_t *)(app+TIO_STOCK_MENU_SELECTED)==TT_CAMERA);
+ fm_tiles_forget(app);assert(fm_tile_count()==TT_ITEMS);assert(fm_tiles_apply(app)&&fm_tile_count()==TT_MIN_VISIBLE&&rebuilds==3);before=reads;fm_tile_snapshot(&map);assert(reads==before&&map.count==TT_MIN_VISIBLE);
+ /* An unarmed menu (failed constructor check, smashed canary, destroy started) is stock's: no apply, no rebuild, not one byte written. */
+ {static uint8_t held[sizeof app];fm_tiles_forget(app);m8_tail_at(app)->canary=0;memcpy(held,app,sizeof app);unsigned held_rebuilds=rebuilds;
+  assert(!fm_tiles_apply(app)&&!memcmp(held,app,sizeof app)&&rebuilds==held_rebuilds&&fm_tile_count()==TT_ITEMS);fm_sync(app);assert(!memcmp(held,app,sizeof app)&&rebuilds==held_rebuilds);
+  m8_tail_arm(app);assert(fm_tiles_apply(app)&&fm_tile_count()==TT_MIN_VISIBLE&&rebuilds==held_rebuilds+1);}
+ /* A failed append (the records hook un-adopts): no rebuild on a later apply or sync until the next plain show's fm_tiles_retry. */
+ {fm_tiles_forget(app);unsigned rb=rebuilds;rebuild_fail=true;assert(fm_tiles_apply(app)&&rebuilds==rb+1);rebuild_fail=false;
+  assert(!fm_tiles_apply(app)&&rebuilds==rb+1);fm_sync(app);assert(rebuilds==rb+1);fm_tiles_retry(app+4);assert(!fm_tiles_apply(app)&&rebuilds==rb+1);
+  fm_tiles_retry(app);assert(fm_tiles_apply(app)&&rebuilds==rb+2&&fm_tile_count()==TT_MIN_VISIBLE);assert(!fm_tiles_apply(app)&&rebuilds==rb+2);}
+ /* Stock's own rebuild. No page up: it runs at once and nothing is left over. */
+ {unsigned rb=rebuilds;assert(!stock_asks()&&rebuilds==rb+1);ticks();assert(rebuilds==rb+1);
+  /* A page up: a drop, a return and the phone's list all wait, also over the timers, and the phone sees no pending order. */
+  detail_open=true;assert(stock_asks()&&stock_asks());ticks();assert(stock_asks()&&rebuilds==rb+1&&find()->held);
+  {TDSample s={0};tgr_runtime_snapshot(&s);assert(!(s.settings_flags&4u));}
+  /* The page closes with the screen off (a lock), then the screen comes on: once, from the controller's timer alone. */
+  awake=false;detail_open=false;ticks();assert(rebuilds==rb+1);awake=true;render_idle=false;ticks();assert(rebuilds==rb+1);render_idle=true;
+  timer.callback(&timer);assert(rebuilds==rb+2&&!find()->held);ticks();assert(rebuilds==rb+2);
+  /* The next show or sync runs it as well, once. */
+  detail_open=true;assert(stock_asks());detail_open=false;fm_tiles_retry(app);assert(fm_tiles_apply(app)&&rebuilds==rb+3);ticks();assert(rebuilds==rb+3);
+  /* Another page opens before the list is plain: it waits on. Stock asks again after the close: that one runs, none follows. */
+  detail_open=true;assert(stock_asks());awake=false;detail_open=false;ticks();detail_open=true;awake=true;ticks();assert(rebuilds==rb+3);
+  detail_open=false;assert(!stock_asks()&&rebuilds==rb+4);ticks();assert(rebuilds==rb+4);
+  /* A stored order waits with it: one rebuild for both. */
+  find()->pending=true;detail_open=true;assert(stock_asks());ticks();detail_open=false;ticks();assert(rebuilds==rb+5&&!find()->pending);
+  /* It does not wait for a show after a failed append, and a second failure does not repeat it. */
+  rebuild_fail=true;assert(!stock_asks()&&rebuilds==rb+6&&find()->failed);ticks();assert(rebuilds==rb+6);
+  detail_open=true;assert(stock_asks());detail_open=false;ticks();assert(rebuilds==rb+7&&find()->failed&&!find()->held);rebuild_fail=false;
+  fm_tiles_retry(app);assert(fm_tiles_apply(app)&&rebuilds==rb+8);
+  /* The menu goes while one waits: the next menu is built from the newest list, so nothing is kept. Not armed: never held. */
+  detail_open=true;assert(stock_asks());fm_tiles_forget(app);assert(!find()->held);
+  m8_tail_at(app)->canary=0;assert(!fm_tiles_hold(app,true)&&!find()->held);m8_tail_arm(app);
+  detail_open=false;assert(fm_tiles_apply(app)&&rebuilds==rb+9);ticks();assert(rebuilds==rb+9);}
+#else
  assert(fm_menu_rows()==3&&reads==6);unsigned before=reads;assert(fm_menu_rows()==3&&reads==before);*(uint32_t *)(app+TIO_STOCK_MENU_SELECTED)=TT_CAMERA;assert(fm_tiles_apply(app)&&snaps==2&&snap_count[0]==TT_ITEMS&&snap_count[1]==TT_ITEMS);assert(!fm_tiles_apply(app));
  r=request((TTCommand){.op=TT_QUERY,.request=2,.client=2});assert(r.result==TT_OK&&r.token==77&&reads==before+2);snaps=0;detail_open=true;
  r=request((TTCommand){.op=TT_SET,.request=3,.client=2,.token=r.token,.generation=r.generation,.rank=719,.hide=TT_HIDEABLE});assert(r.result==TT_OK&&writes==1&&fm_tile_count()==TT_ITEMS&&snaps==0);detail_open=false;render_idle=false;fm_sync(app);assert(fm_tile_count()==TT_ITEMS);render_idle=true;awake=false;fm_sync(app);assert(fm_tile_count()==TT_ITEMS);awake=true;fm_sync(app);
@@ -119,6 +183,7 @@ int main(void){
  {static uint8_t held[sizeof app];fm_tiles_forget(app);m8_tail_at(app)->canary=0;memcpy(held,app,sizeof app);unsigned held_snaps=snaps;
   assert(!fm_tiles_apply(app)&&!memcmp(held,app,sizeof app)&&snaps==held_snaps&&fm_tile_count()==TT_ITEMS);fm_sync(app);assert(!memcmp(held,app,sizeof app)&&snaps==held_snaps);
   m8_tail_arm(app);assert(fm_tiles_apply(app)&&fm_tile_count()==TT_MIN_VISIBLE);}
+#endif
  blocked=true;before=reads;r=request((TTCommand){.op=TT_QUERY,.request=4,.client=2});assert(r.result==TT_BLOCKED&&reads==before);blocked=false;
  // Existing file adapter handles progress and every durability failure.
  before=reads;unsigned allocated=allocations;TDCommand lifecycle={TDQ_KNOB_START,100,1,30000};
@@ -149,6 +214,9 @@ int main(void){
  for(unsigned i=0;i<sizeof write_failures/sizeof *write_failures;i++){io_fail=write_failures[i];assert(!tls_file_write(NULL,1,lang_raw,20));}io_fail=0;assert(tls_file_write(NULL,0,lang_raw,20));for(unsigned i=0;i<sizeof read_failures/sizeof *read_failures;i++){io_fail=read_failures[i];assert(tls_file_read(NULL,0,lang_back,21)==-1);}io_fail=0;
  // A real TLG1 handler query reads cached state; reboot loading is lazy.
  before=reads;lr=language_request((TLGCommand){11,TLG_QUERY,TLG_EN});assert(lr.result==TLG_OK&&reads==before);lr=language_request((TLGCommand){12,TLG_SET,TLG_ZH});assert(lr.result==TLG_OK&&lr.source==2&&tio_lang()==TLG_ZH);
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ assert(relabels==1);   /* 1.0.7.22: an accepted language change relabels stock's module tiles, once; the refused SET before the load did not */
+#endif
  /* TMG9 detent through the real handler: a TMG9 peer persists D, status reports it live, a reboot reads it back; anything else is dropped. */
  {uint8_t rep[32];TDSample st={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=1,.sequence=1};tgr_runtime_snapshot(&st);assert(st.caps==TD_CAPS_SENT&&st.detent==400);
   assert(layout_request((TMLCommand){.op=TML_QUERY,.request=30,.client=9},rep)&&rep[7]==TML_OK&&u32(rep+12)==77);const uint32_t gen=u32(rep+16);
@@ -217,6 +285,29 @@ int main(void){
  /* Stock Navigation: the input gate admits the remote's knob and crown, while the settings, diagnostics and knob-lease gate stays shut there
   * (owner decision O2 (a)). An OTA in progress shuts both, inside stock Navigation too. */
  expected_knob=TK_ABSENT;
+ /* The fast-turn level (common-v1/knob_fast.h): stored beside D, kept with it in the lock's slot, set and read by a phone that uses the
+  * newer peer byte, and off while a remote step is on its way. */
+ {reset();assert(tio_knob_fast(now_ms)==TKF_LEVEL_DEFAULT&&!find()&&allocations==0&&writes==0);
+  {TDSample st={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=1,.sequence=1};tgr_runtime_snapshot(&st);assert(st.caps&TD_CAP_KNOB_FAST);}   /* the phone asks only when the glasses say so */
+  reset();TMLStored stored=tml_load(&tml_io);assert(tml_store_knob(&tml_io,&stored,3,450,TML_FAST_STRONG+1));
+  before=reads;assert(tio_knob_fast(now_ms)==TKF_STRONG&&reads>before);before=reads;
+  assert(tio_knob_fast(now_ms)==TKF_STRONG&&tio_knob_detent()==450&&tgr_knob_held(now_ms)==450&&reads==before&&!find()&&allocations==0);
+  uint8_t rep[32];assert(layout_request((TMLCommand){.op=TML_QUERY,.request=60,.client=9},rep)&&rep[27]==0);                  /* an older phone's reply keeps its bytes */
+  assert(layout_request((TMLCommand){.op=TML_QUERY,.request=61,.client=9,.caps=TML_PEER_FAST},rep)&&rep[7]==TML_OK&&rep[27]==TML_FAST_STRONG+1);
+  assert(layout_request((TMLCommand){.op=TML_SET,.request=62,.client=9,.token=77,.generation=u32(rep+16),.rows=3,.caps=TML_PEER_FAST,.fast=TML_FAST_OFF+1},rep)&&rep[7]==TML_OK&&rep[27]==TML_FAST_OFF+1);
+  assert(!find()->settings_loaded&&tio_knob_fast(now_ms)==TKF_OFF&&tio_knob_detent()==450);
+  assert(fm_menu_rows()==3&&layout_request((TMLCommand){.op=TML_QUERY,.request=63,.client=9,.caps=TML_PEER_FAST},rep));
+  assert(layout_request((TMLCommand){.op=TML_SET,.request=64,.client=9,.token=77,.generation=u32(rep+16),.rows=3,.caps=TML_PEER_FAST,.fast=TML_FAST_NORMAL+1},rep)&&rep[27]==TML_FAST_NORMAL+1);
+  before=reads;assert(tio_knob_fast(now_ms)==TKF_NORMAL&&reads==before);                                                      /* loaded: from the control state */
+  assert(inject(TGR_NEXT)==TGR_OK&&tio_knob_fast(now_ms)==TKF_OFF&&tio_knob_fast(now_ms+REMOTE_STEP_MS-1)==TKF_OFF&&tio_knob_fast(now_ms+REMOTE_STEP_MS)==TKF_NORMAL&&tio_knob_fast(now_ms)==TKF_NORMAL);
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+  /* the app list's counts: a fast turn gets extra counts once the list has moved TKF_EXACT tiles, a short list and a list without a control state never */
+  {int32_t more=0;for(int k=0;k<24;k++){now_ms+=16;const int32_t m=tio_knob_counts(90,5+(k<12?k/3:TKF_EXACT),20,now_ms);if(k<12)assert(!m);more+=m;}assert(more>=90*8&&more<=90*12);
+   now_ms+=16;assert(tio_knob_counts(-90,5+TKF_EXACT,20,now_ms)==0);
+   for(int k=0;k<24;k++){now_ms+=16;assert(!tio_knob_counts(90,2+(k<12?k/3:TKF_EXACT),TKF_LONG-1,now_ms));}
+   reset();for(int k=0;k<24;k++){now_ms+=16;assert(!tio_knob_counts(90,5+(k<12?k/3:TKF_EXACT),20,now_ms));}assert(!find()&&allocations==0);}
+#endif
+ }
  {reset();top_app="com.rayneo.liteos.navigation";assert(!tgr_runtime_allowed());
   assert(remote_request((TGRCommand){.op=TGR_HELLO,.request=1,.client=5})==TGR_OK&&find());
   unsigned seen=raw_callbacks;assert(remote_request((TGRCommand){.op=TGR_NEXT,.request=2,.session=77,.sequence=1,.tick=now_ms,.client=5})==TGR_OK&&raw_callbacks==seen+1&&(last_raw==600||last_raw==-600)&&last_sim==1);
@@ -282,7 +373,64 @@ int main(void){
   reset();assert(tgr_knob_held(now_ms)==400&&!timer.user&&!find()&&allocations==0&&writes==0);   /* no control state: none made */
  }
  expected_knob=TK_CANCELED;
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ /* Nothing to remember it by (no controller, or its settings not loaded yet): stock's rebuild runs, page or not. */
+ reset();assert(!fm_tiles_hold(app,true)&&!find()&&allocations==0);assert(control()&&!fm_tiles_hold(app,true)&&!find()->held);
+#endif
+ /* The text size: a size stored by an earlier boot reaches the fonts from the timer, not from the load, after the guard has said
+  * on and the fonts are in, once. A SET is read back, kept and shown at the next tick; a SET of an older phone keeps it.
+  * The fast-turn level in the same record stays as it was through all of them. */
+ {reset();uint8_t rep[32];TMLStored stored=tml_load(&tml_io);assert(tml_store_text(&tml_io,&stored,3,0,1+TML_TEXT_SMALL)&&tml_store_knob(&tml_io,&stored,3,0,1+TML_FAST_STRONG));
+  TDSample st={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=1,.sequence=1};tgr_runtime_snapshot(&st);assert(st.caps&TD_CAP_TEXT_SIZE);   /* the bit that makes the phone ask */
+  host_guard=host_fonts=false;text_size=-1;text_calls=0;
+  assert(fm_menu_rows()==3&&!text_calls);
+  for(int i=0;i<30;i++)timer.callback(&timer);assert(!text_calls);                       /* the start: the guard has not decided */
+  host_guard=true;timer.callback(&timer);assert(text_calls==1&&text_size==-1);           /* the fonts are not in yet: asked again */
+  host_fonts=true;timer.callback(&timer);assert(text_calls==2&&text_size==TML_TEXT_SMALL);
+  for(int i=0;i<30;i++)timer.callback(&timer);assert(text_calls==2);
+  assert(layout_request((TMLCommand){.op=TML_QUERY,.request=60,.client=9,.caps=TML_PEER_TEXT},rep)&&rep[7]==TML_OK&&rep[27]==((1+TML_TEXT_SMALL)<<TML_TEXT_SHIFT|(1+TML_FAST_STRONG)));
+  assert(layout_request((TMLCommand){.op=TML_SET,.request=61,.client=9,.token=77,.generation=u32(rep+16),.rows=3,.caps=TML_PEER_TEXT,.text=1+TML_TEXT_MEDIUM},rep)&&rep[7]==TML_OK&&rep[27]==((1+TML_TEXT_MEDIUM)<<TML_TEXT_SHIFT|(1+TML_FAST_STRONG)));
+  assert(text_size==TML_TEXT_SMALL);timer.callback(&timer);assert(text_size==TML_TEXT_MEDIUM);
+  assert(layout_request((TMLCommand){.op=TML_QUERY,.request=62,.client=9,.caps=TML_PEER_TEXT},rep)&&layout_request((TMLCommand){.op=TML_SET,.request=63,.client=9,.token=77,.generation=u32(rep+16),.rows=3,.caps=TML_PEER_TEXT,.text=1+TML_TEXT_SMALL},rep)&&rep[7]==TML_OK);
+  timer.callback(&timer);assert(text_size==TML_TEXT_SMALL);
+  assert(layout_request((TMLCommand){.op=TML_QUERY,.request=64,.client=9},rep)&&!rep[27]&&layout_request((TMLCommand){.op=TML_SET,.request=65,.client=9,.token=77,.generation=u32(rep+16),.rows=2},rep)&&rep[7]==TML_OK&&!rep[27]);
+  timer.callback(&timer);assert(text_size==TML_TEXT_SMALL);
+  free(timer.user);timer=(HostTimer){0};text_size=-1;assert(fm_menu_rows()==2);timer.callback(&timer);assert(text_size==TML_TEXT_SMALL&&tio_knob_fast(now_ms)==TKF_STRONG);   /* a restart */
+  /* A restart after which nobody opens the menu: the timer reads the record itself, once and not before the guard says on. */
+  free(timer.user);timer=(HostTimer){0};text_size=-1;text_calls=0;host_guard=host_fonts=false;assert(control());{unsigned r=reads;
+   for(int i=0;i<30;i++)timer.callback(&timer);assert(reads==r&&!text_calls);
+   host_guard=true;for(int i=0;i<3;i++)timer.callback(&timer);assert(reads==r+2&&text_calls==3&&text_size==-1);
+   host_fonts=true;for(int i=0;i<3;i++)timer.callback(&timer);assert(reads==r+2&&text_calls==4&&text_size==TML_TEXT_SMALL&&!find()->settings_loaded);
+   assert(fm_menu_rows()==2&&find()->settings_loaded);}
+  reset();text_size=-1;assert(fm_menu_rows()==3);timer.callback(&timer);assert(text_size==TML_TEXT_DEFAULT);                              /* nothing stored */
+  reset();text_size=-1;assert(control());timer.callback(&timer);assert(text_size==TML_TEXT_DEFAULT);
+ }
+#ifdef TT_TUNER_TILE
+ /* The order of a build without the tuner: Camera, Focus, Display (0), Music, My Apps (4), Navigation, with Navigation and My Apps hidden. */
+ {const uint8_t was[6]={5,3,0,2,4,1},is[TT_ITEMS]={6,3,0,2,5,1,4};uint8_t v3[32]={'T','T','C','1',3,6,1u<<1|1u<<4};v3[8]=7;memcpy(v3+12,was,6);w32(v3+28,tt_crc(v3,28));
+  reset();memcpy(files[3][1].bytes,v3,32);files[3][1].len=32;assert(fm_menu_rows()==3);TTStored *s=&find()->tiles.stored;
+  assert(s->readable&&s->generation==7&&s->bank==1&&!memcmp(s->config.order,is,TT_ITEMS)&&s->config.hide==(1u<<1|1u<<5)&&!writes);
+  TTVisible v;assert(fm_tiles_adopt(app,&v)&&v.count==5&&v.ids[0]==TT_CAMERA&&v.ids[4]==4);
+  /* The phone moves the tuner to the front: version 4 in the other bank, the version-3 file stays. The next change fills the second bank. */
+  TTConfig c=s->config;memmove(c.order+1,c.order,TT_ITEMS-1);c.order[0]=4;uint16_t rank;assert(tt_rank(&c,&rank));
+  TTReply q=request((TTCommand){.op=TT_QUERY,.request=70,.client=2});assert(q.result==TT_OK&&q.generation==7);
+  assert(request((TTCommand){.op=TT_SET,.request=71,.client=2,.token=q.token,.generation=7,.rank=rank,.hide=0}).result==TT_OK);
+  assert(writes==1&&files[1][0].len==32&&files[1][0].bytes[4]==TT_VERSION&&files[1][1].len==-1&&!memcmp(files[3][1].bytes,v3,32));
+  free(timer.user);timer=(HostTimer){0};assert(fm_menu_rows()==3);s=&find()->tiles.stored;assert(s->generation==8&&s->bank==0&&s->config.order[0]==4&&!s->config.hide);
+  c.hide=1;assert(tt_store(&tt_io,s,&c)&&files[1][1].len==32&&s->generation==9&&!memcmp(files[3][1].bytes,v3,32));
+  unsigned r3=v3_reads;s->generation=0;assert(tt_load(&tt_io).generation==9&&v3_reads==r3);                      /* both version-4 files: the old ones are not looked at */
+  /* Damaged, cut short, of version 2 or with a tile twice: the standard order, and it can be changed. */
+  TTConfig standard;tt_default(&standard);
+  for(unsigned k=0;k<4;k++){reset();memcpy(files[3][1].bytes,v3,32);files[3][1].len=k==1?31:32;if(k==0)files[3][1].bytes[6]^=4;if(k==2){files[3][1].bytes[4]=2;w32(files[3][1].bytes+28,tt_crc(files[3][1].bytes,28));}
+   if(k==3){memset(files[3][1].bytes+12,3,6);w32(files[3][1].bytes+28,tt_crc(files[3][1].bytes,28));}
+   assert(fm_menu_rows()==3);s=&find()->tiles.stored;assert(s->readable&&!s->generation&&!memcmp(s->config.order,standard.order,TT_ITEMS)&&!s->config.hide&&tt_store(&tt_io,s,&c));}
+ }
+#endif
  reset();fail_alloc=true;assert(fm_menu_rows()==3&&!timer.user&&reads==0&&fm_tile_count()==TT_ITEMS);reset();fail_timer=true;assert(fm_menu_rows()==3&&!timer.user&&allocations==1&&frees==1&&reads==0);reset();cycle=true;assert(!control()&&nexts==512&&allocations==0);cycle=false;
  {bool was=tgr_runtime_allowed();host_locked=true;assert(!tgr_runtime_allowed());host_locked=false;assert(tgr_runtime_allowed()==was);}   /* locked: no remote, lease or settings family */
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ reset();puts("PASS native remote: production lazy load, bounded lookup, grant/write/readback, the active map through stock's rebuild (no menu write, failed-append retry), stock's own rebuild held while a module page is up and then run once, the relabel on a language change and native IO fault/progress handling; 7 module items (stock builds its own list), stock Navigation input allowed and Do Not Disturb refused, both encoder directions, busy encoder, keypad confirm/back, no rebuild of an unarmed menu; TMG23: no raw step over a held card (the LVGL step kept), both as before when the predicate is false, the calibration cancel of tgr_knob_held");return 0;
+#else
  reset();puts("PASS native remote: production lazy load, bounded lookup, grant/write/readback, safe active-map switch and native IO fault/progress handling; 14 items (8 stock + 6 module), stock Navigation input allowed and Do Not Disturb refused, both encoder directions, busy encoder, keypad confirm/back, no write to an unarmed menu; TMG23: no raw step over a held card (the LVGL step kept), both as before when the predicate is false, the calibration cancel of tgr_knob_held");return 0;
+#endif
 }

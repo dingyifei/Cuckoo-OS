@@ -26,9 +26,9 @@
  *    pass that can make it moves everything.
  * 6. TIO_BOARD 0 (built with -DTIO_BOARD=0 by notif_card_guard_host_test.py): G is never read and every show is stock.
  * 7. The per-object font check of H1 and H3 reads the labels' font only through the four label words stock's own code
- *    NULL-checks (+0x1f8 app name, +0x1ec title, +0x1f0 subtitle, +0x1fc body): each word alone decides, no other page word
+ *    NULL-checks (NOTIF_PAGE_APPNAME, _TITLE, _SUBTITLE, _BODY, notif_page.h): each word alone decides, no other page word
  *    reaches the getter, and a NULL word is skipped, never passed (the getter asserts on NULL). A rebuilt card object
- *    (onDestroy zeroes +0x1e0..+0x1fc and +0x48; onInit rebuilds the labels with stock's font) reads as "not on the card
+ *    (onDestroy zeroes NOTIF_PAGE_PANEL..NOTIF_PAGE_BODY and +0x48; onInit rebuilds the labels with stock's font) reads as "not on the card
  *    font" with no getter call while the words are NULL, and stays stock after the rebuild until the next layout pass.
  * 8. The stepped intensity (tmg23n(6b), integrated under the guard; the manager's ruling "guard off = stock colours"): the
  *    app name's text colour and the icon's opa are written only on a G-true pass whose labels carry the card font, like
@@ -39,6 +39,7 @@
 #include "notif-v1/notif_card.h"
 #include "notif-v1/notif_geom.h"
 #include "notif-v1/notif_stock.h"
+#include "notif-v1/notif_page.h"   /* the card's page fields, per stock base */
 #include "font-v1/font_test.h"
 #include <assert.h>
 #include <stdio.h>
@@ -66,9 +67,10 @@ typedef struct {
   int opa;            /* the opa (255, the default: no stock code sets one on the card's objects) */
 } Obj;
 enum { O_CARD, O_PANEL, O_BOX, O_ICON, O_TITLE, O_SUB, O_DIVIDER, O_APP, O_BODY, O_REPLY, O_ROOT, N_OBJ };
-static const uint32_t page_off[N_OBJ] = {0x48, 0x1e0, 0x1e4, 0x1e8, 0x1ec, 0x1f0, 0x1f4, 0x1f8, 0x1fc, 0x200, 0x8};
+static const uint32_t page_off[N_OBJ] = {0x48, NOTIF_PAGE_PANEL, NOTIF_PAGE_CONTAINER, NOTIF_PAGE_ICON, NOTIF_PAGE_TITLE, NOTIF_PAGE_SUBTITLE, NOTIF_PAGE_DIVIDER, NOTIF_PAGE_APPNAME, NOTIF_PAGE_BODY, NOTIF_PAGE_REPLY, 0x8};
 static Obj o[N_OBJ];
 static _Alignas(8) uint8_t page[0x300];
+_Static_assert(NOTIF_PAGE_REPLY + 4 <= sizeof page, "the model page holds every card field of this base (notif_page.h)");
 static int ours, setters, layout_calls, getter_calls, mode_calls, colour_calls, opa_calls, opa_reads;
 enum { LENS_FULL = 0x00ff00, LENS_MID = 0x007700, OPA_STOCK = 0xff, OPA_MID = 0x77 };
 static const void *getter_last;   /* the object the getter was last given */
@@ -405,8 +407,8 @@ int main(void)
   show();
   tmg23();
   {
-    static const unsigned lab[] = {O_APP, O_TITLE, O_SUB, O_BODY};   /* +0x1f8, +0x1ec, +0x1f0, +0x1fc */
-    assert(page_off[O_APP] == 0x1f8 && page_off[O_TITLE] == 0x1ec && page_off[O_SUB] == 0x1f0 && page_off[O_BODY] == 0x1fc);
+    static const unsigned lab[] = {O_APP, O_TITLE, O_SUB, O_BODY};   /* the four label words of notif_page.h */
+    assert(page_off[O_APP] == NOTIF_PAGE_APPNAME && page_off[O_TITLE] == NOTIF_PAGE_TITLE && page_off[O_SUB] == NOTIF_PAGE_SUBTITLE && page_off[O_BODY] == NOTIF_PAGE_BODY);
     for (unsigned k = 0; k < 4; k++) {
       for (unsigned i = 0; i < 4; i++) put(lab[i], i == k);   /* only this label word; the icon, divider, reply, panel,
                                                                  container and card words stay non-NULL (the getter

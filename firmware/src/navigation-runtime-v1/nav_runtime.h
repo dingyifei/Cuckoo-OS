@@ -22,9 +22,16 @@ typedef struct {
  uint32_t distance_m,remaining_m,remaining_s;
  uint16_t heading;TNPoint position;
  uint8_t icon,point_count,mode;
+ uint8_t nearby; /* 1: no route, the page says where the wearer is (below); older glasses answer such a scene with TN_BAD_PACKET */
  char road[TN_ROAD_MAX+1],turn[TN_TURN_MAX+1];
  TNPoint points[TN_POINTS_MAX];
 } TNScene;
+/* A scene with nearby 1. distance_m: to the next intersection, 0 for no number. turn: the street met there, or, with neither a number nor a sign, one
+ * line for the whole width. road: the middle line, finished by the phone. remaining_s: the ways on at the intersection in bits 0 to 15 (bit 0 straight
+ * ahead, then clockwise every 22.5 degrees; 0 no sign), and TN_NEARBY_LOST while the way the wearer goes is not known: the map then has a ring in
+ * place of the arrow. remaining_m: 1 in a START that answers the glasses' request (a reply with session and sequence 0), else 0. */
+#define TN_NEARBY_LOST 0x10000u
+#define TN_NEARBY_MS 120000u   /* the page closes this long after it opened or was last pressed */
 typedef struct {
  void *ctx;
  bool (*available)(void *); /* native business/OTA/recording/assistant conflict gate */
@@ -32,6 +39,11 @@ typedef struct {
  bool (*render)(void *,const TNScene *,bool stale); /* complete update in one UI turn */
  bool (*power)(void *,enum TNPower); /* own token only; never unlock another app */
  void (*leave)(void *); /* release native view ownership; no forced global screen off */
+ /* nav(12), both optional (NULL: a resume START opens the page as any START does). A resume START (TN_FLAG_RESUME) with no open page
+  * asks keep_closed; true means the wearer closed the page, and start_closed then takes the trip with its page closed (no available, enter
+  * or wake): the session starts hidden, as tn_detach leaves one. A false start_closed refuses the START (TN_UI_FAILED), the old session kept. */
+ bool (*keep_closed)(void *);
+ bool (*start_closed)(void *,const TNScene *);
 } TNUI;
 typedef struct {
  TNScene scene;
@@ -49,11 +61,23 @@ void tn_disconnect(TNRuntime *,const TNUI *);
 void tn_local_exit(TNRuntime *,const TNUI *);
 /* TMG8 background route state. tn_detach closes the page (leave, power hold released) but keeps the session's data: scene, sid, sequence and
  * the stale clocks. Updates and heartbeats go on being accepted with no render and no wake. The session ends on STOP, a new START with a newer
- * sid, 60 s without an update, 30 s without any packet, or tn_disconnect. Returns false (nothing changed) unless the session is live and unstale.
+ * sid (which takes over an open page too), 60 s without an update, 30 s without any packet, or tn_disconnect. Returns false (nothing changed) unless the session is live and unstale.
  * tn_attach reopens the page from the kept scene without a new handshake; false leaves the session hidden (or ended, when it went stale). */
 bool tn_detach(TNRuntime *,const TNUI *);
 bool tn_attach(TNRuntime *,const TNUI *,uint32_t now);
+/* The instruction of a frame the phone sends while it has no position. The distance in that frame is the last one known and may be minutes old:
+ * neither the page nor the menu title shows it. Older firmware does not know the rule and goes on showing the number. */
+#define TN_NO_GPS "No GPS"
+bool tn_no_gps(const char *turn);
 size_t tn_encode(uint8_t *,size_t,enum TNOp,uint32_t sid,uint32_t sequence,const TNScene *);
+/* nav(12): header byte 6 is TN_FLAG_RESUME on a START that goes on a trip the glasses already took (a reconnect, a retry after a lost link),
+ * else 0; byte 7 is always 0. Any other value, or the flag on another op, is TN_BAD_PACKET. Glasses that take it say so with TN_CAP_RESUME
+ * in byte 24 of their QUERY reply (a little-endian word the phone reads whole; the caps are 15 without it, 31 with it); older glasses
+ * answer a flagged START with TN_BAD_PACKET. The CRC covers byte 6 as before. */
+#define TN_FLAG_RESUME 1u
+#define TN_CAP_RESUME 16u
+static inline bool tn_flags_ok(const uint8_t *p){return !p[7]&&(!p[6]||(p[5]==TN_START&&p[6]==TN_FLAG_RESUME));}
+size_t tn_encode_start(uint8_t *,size_t,uint32_t sid,uint32_t sequence,const TNScene *,bool resume);
 size_t tn_reply_encode(uint8_t *,size_t,TNReply);
 uint32_t tn_crc(const uint8_t *,size_t);
 bool tn_packet_valid(const uint8_t *,size_t);

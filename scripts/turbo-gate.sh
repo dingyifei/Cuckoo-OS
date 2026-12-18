@@ -578,6 +578,8 @@ fw_build_stage() {
   in_toolchain python3 -I "$REPO/firmware/tests/battery_readonly_test.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-battery-readonly"
   rm -rf "$GATE/fw-dump-readonly"
   in_toolchain python3 -I "$REPO/firmware/tests/dump_readonly_test.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-dump-readonly"
+  rm -rf "$GATE/fw-shell-readonly"
+  in_toolchain python3 -I "$REPO/firmware/tests/shell_readonly_test.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-shell-readonly"
 }
 fw_audit_stage() {
   local zip

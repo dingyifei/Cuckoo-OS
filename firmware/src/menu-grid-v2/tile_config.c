@@ -5,6 +5,8 @@ static unsigned get16(const uint8_t *p){return p[0]|(unsigned)p[1]<<8;}
 static void put32(uint8_t *p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(8*i));}
 static void put16(uint8_t *p,unsigned v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
 static bool equal(const TTConfig *a,const TTConfig *b){return a->hide==b->hide&&!memcmp(a->order,b->order,TT_ITEMS);}
+/* How many orders the tiles after place i have: (TT_MODULE-1-i)!. */
+static unsigned orders(unsigned i){unsigned n=1;for(unsigned k=2;k<TT_MODULE-i;k++)n*=k;return n;}
 void tt_default(TTConfig *c){if(!c)return;memset(c,0,sizeof *c);for(unsigned i=0;i<TT_ITEMS;i++)c->order[i]=(uint8_t)i;}
 bool tt_valid(const TTConfig *c){
  if(!c||(c->hide&~TT_HIDEABLE))return false;unsigned used=0;
@@ -16,13 +18,13 @@ bool tt_compact(const TTConfig *c,TTVisible *out){
  *out=v;return true;
 }
 bool tt_rank(const TTConfig *c,uint16_t *out){
- if(!out||!tt_valid(c))return false;unsigned rank=0;static const unsigned factorial[]={120,24,6,2,1,1};
- for(unsigned i=0;i<6;i++){unsigned less=0;for(unsigned j=i+1;j<6;j++)less+=c->order[j+TT_STOCK]<c->order[i+TT_STOCK];rank+=less*factorial[i];}
+ if(!out||!tt_valid(c))return false;unsigned rank=0;
+ for(unsigned i=0;i<TT_MODULE;i++){unsigned less=0;for(unsigned j=i+1;j<TT_MODULE;j++)less+=c->order[j+TT_STOCK]<c->order[i+TT_STOCK];rank+=less*orders(i);}
  *out=(uint16_t)rank;return true;
 }
 bool tt_unrank(unsigned rank,unsigned hide,TTConfig *out){
- if(!out||rank>=720||(hide&~TT_HIDEABLE))return false;TTConfig c;tt_default(&c);c.hide=(uint16_t)hide;uint8_t ids[TT_MODULE]={TT_STOCK,TT_STOCK+1,TT_STOCK+2,TT_STOCK+3,TT_STOCK+4,TT_STOCK+5};static const unsigned factorial[]={120,24,6,2,1,1};
- for(unsigned i=0;i<6;i++){unsigned at=rank/factorial[i];rank%=factorial[i];if(at>=6-i)return false;c.order[i+TT_STOCK]=ids[at];for(unsigned j=at+1;j<6-i;j++)ids[j-1]=ids[j];}
+ if(!out||rank>=TT_ORDERS||(hide&~TT_HIDEABLE))return false;TTConfig c;tt_default(&c);c.hide=(uint16_t)hide;uint8_t ids[TT_MODULE];for(unsigned i=0;i<TT_MODULE;i++)ids[i]=(uint8_t)(TT_STOCK+i);
+ for(unsigned i=0;i<TT_MODULE;i++){unsigned at=rank/orders(i);rank%=orders(i);if(at>=TT_MODULE-i)return false;c.order[i+TT_STOCK]=ids[at];for(unsigned j=at+1;j<TT_MODULE-i;j++)ids[j-1]=ids[j];}
  *out=c;return true;
 }
 uint32_t tt_crc(const uint8_t *p,size_t n){uint32_t c=~0u;for(size_t i=0;i<n;i++){c^=p[i];for(unsigned j=0;j<8;j++)c=(c>>1)^(0xedb88320u&(0u-(c&1)));}return ~c;}
@@ -44,7 +46,12 @@ static int hex(uint8_t c){return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:-1
 bool tt_uncarrier(const uint8_t *p,size_t n,uint8_t *out,bool reply){const uint8_t head[]={8,1,16,127,26,68};if(!p||!out||n!=74||memcmp(p,head,6)||memcmp(p+6,reply?"TTA:":"TTL:",4))return false;uint8_t raw[32];for(unsigned i=0;i<32;i++){int a=hex(p[10+2*i]),b=hex(p[11+2*i]);if(a<0||b<0)return false;raw[i]=(uint8_t)(a*16+b);}memcpy(out,raw,32);return true;}
 void tt_file_encode(uint8_t *p,const TTConfig *c,uint32_t generation){if(!p||!c)return;memset(p,0,32);memcpy(p,"TTC1",4);p[4]=TT_VERSION;p[5]=TT_ITEMS;put16(p+6,c->hide);put32(p+8,generation);memcpy(p+12,c->order,TT_ITEMS);put32(p+28,tt_crc(p,28));}
 bool tt_file_decode(const uint8_t *p,int n,TTStored *out){
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ if(!out||!p||n!=32||memcmp(p,"TTC1",4)||p[4]!=TT_VERSION||p[5]!=TT_ITEMS||!get32(p+8)||get32(p+28)!=tt_crc(p,28))return false;
+ for(unsigned i=12+TT_ITEMS;i<28;i++)if(p[i])return false;   /* 1.0.7.22: the ids from byte 12 on, then zeros up to byte 27 */
+#else
  if(!out||!p||n!=32||memcmp(p,"TTC1",4)||p[4]!=TT_VERSION||p[5]!=TT_ITEMS||!get32(p+8)||(TT_ITEMS==13&&p[25])||p[26]||p[27]||get32(p+28)!=tt_crc(p,28))return false;
+#endif
  TTStored s={.generation=get32(p+8),.readable=true};s.config.hide=(uint16_t)get16(p+6);memcpy(s.config.order,p+12,TT_ITEMS);if(!tt_valid(&s.config))return false;*out=s;return true;
 }
 TTStored tt_load(const TTIO *io){

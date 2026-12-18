@@ -5,6 +5,7 @@ enum TIOTextKey {
  TT_TILE_NAVIGATION,
  TT_TILE_MUSIC,
  TT_TILE_FOCUS,
+ TT_TILE_TUNER,
  TT_TILE_APPS,
  TT_TILE_CAMERA,
  TT_GRID_0,
@@ -62,6 +63,8 @@ enum TIOTextKey {
  TT_NAV_LEFT,
  TT_NAV_HOUR,
  TT_NAV_MIN,
+ TT_NAV_NO_POSITION,     /* the waiting page after 5 s without the phone's map */
+ TT_NAV_OPEN_PHONE,
  /* TMG8 live tile state (focus-v1/tile_state.h): {} is replaced by the figure */
  TT_STATE_PLAYING,
  TT_STATE_TIME_LEFT,
@@ -69,6 +72,16 @@ enum TIOTextKey {
  TT_STATE_M_TO_GO,
  TT_STATE_PHONE_OFF,
  TT_GRID_NAVIGATION,
+ /* The tuner page (tuner-v1/tuner_view.c): {} is replaced by the pitch of A4 */
+ TT_TUNER_PLAY,
+ TT_TUNER_LOW,
+ TT_TUNER_HIGH,
+ TT_TUNER_IN,
+ TT_TUNER_MUTE,
+ TT_TUNER_MIC_USED,
+ TT_TUNER_MIC_OFF,
+ TT_TUNER_MIC_FAILED,
+ TT_TUNER_A4,
  TT_LOCK_HINT,
  TT_LOCK_WRONG,
  TT_LOCK_TRY_AGAIN,

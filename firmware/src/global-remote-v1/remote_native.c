@@ -1,10 +1,12 @@
-/* STRIX 1.0.5.5 TMG4. Executed by LauncherThreadMsgHandler on the UI thread.
+/* STRIX 1.0.5.5 TMG4; stock dependencies rechecked on 1.0.6.11 and 1.0.7.22 (link.ld rows, stock_layout.h values).
+ * Executed by LauncherThreadMsgHandler on the UI thread.
  * No button-driver simulation: that path blocks and includes reset/pair events.
  * Current native input interceptors retain ownership of global input policy.
  */
 #include "remote.h"
 #include "language_state.h"
 #include "../common-v1/knob_detent.h"
+#include "../common-v1/knob_fast.h"
 #include "../diagnostics-v1/runtime_native.h"
 extern void fm_language_changed(void),fm_sync(void *);
 #include "../menu-grid-v2/menu_config.c"
@@ -17,6 +19,7 @@ extern void fm_language_changed(void),fm_sync(void *);
 /* TMG23 (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, sections 4.4 and 5): the shared card predicate
  * tio_card_up and the indev walk tio_indev_of_type (notif-v1/notif_card_up.c). */
 #include "notif-v1/notif_card_up.h"
+#include "font-v1/font_test.h"   /* tft_text_size */
 #include <stddef.h>
 #include <string.h>
 #if TIO_BOARD_STORE
@@ -33,6 +36,9 @@ extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_ne
 extern uint32_t stream_tick(void),tap_random(void);
 extern void *nav_monitors(void),*nav_input(void *),*nav_link(void *);
 extern void *fm_system(void *);
+#if TIO_BOARD
+extern bool tb_guard_on(void);   /* board-emu-v2/tb_guard.c: this boot's guard decision exists and is on */
+#endif
 extern bool lock_on_ui_thread(void);   /* lock-v1/lock_native.c (TMG24 F6): the caller is on the LVGL thread */
 extern unsigned tgr_ota_status(void *);
 extern bool nav_bonded(void *),nav_folded(void *),focus_screen_on(void);
@@ -41,6 +47,7 @@ extern const char *nav_top_app(void);
 extern bool lock_native_locked(void),lock_native_message(const uint8_t *,unsigned);
 extern bool battery_native_message(const uint8_t *,unsigned);
 extern bool dump_native_message(const uint8_t *,unsigned);
+extern bool shell_native_message(const uint8_t *,unsigned);   /* shell-v1/shell_native.h */
 extern void *lock_media_ui(void);
 extern bool media_native_message(void *,const uint8_t *,unsigned,bool);
 extern void lock_boot_early(void);
@@ -50,7 +57,12 @@ extern unsigned tgr_indev_type(void *);
 extern bool tgr_intercept(void *);
 extern unsigned tgr_group_send(void *,uint32_t);
 extern void tgr_raw_wheel(const void *),tgr_sim_wheel(int);
-typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguageState language;TTState tiles;TTVisible active;void *menu_app;bool settings_loaded,pending,applying;TKState knob;unsigned synthetic_depth;
+typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguageState language;TTState tiles;TTVisible active;void *menu_app;bool settings_loaded,pending,applying,text_due,text_read;TKState knob;unsigned synthetic_depth;
+ uint32_t remote_ms;bool remote_step;   /* when the phone remote last turned the knob (tio_knob_fast) */
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ bool failed,held;   /* held: a rebuild of stock's waits for the open module page (fm_tiles_hold) */
+ TKFast fast;   /* the app list's knob turn (tio_knob_counts) */
+#endif
 #if TIO_BOARD_STORE
  TBCfgBlock *board;   /* stage 4a: the stored record's block (heap, made once, never freed); NULL until the board or its family needs it */
 #elif TIO_BOARD
@@ -90,7 +102,7 @@ static Control *control_by(bool board){
 static Control *control(void){
 #endif
  void *t=NULL;for(unsigned j=0;j<512;j++){t=stream_timer_next(t);if(!t)break;if(*(void(**)(void*))((uint8_t*)t+TIO_STOCK_TIMER_CB)==tick){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_USER);return c&&c->magic==0x54475231&&c->timer==t?c:NULL;}if(j==511)return NULL;}
- Control *c=stream_memalign(8,sizeof *c);if(!c)return NULL;memset(c,0,sizeof *c);c->magic=0x54475231;c->timer=stream_timer_create(tick,1000,c);if(!c->timer){stream_free(c);return NULL;}c->menu.stored=(TMLStored){.rows=3,.bank=1,.readable=true};tt_default(&c->tiles.stored.config);c->tiles.stored.bank=1;c->tiles.stored.readable=true;tt_compact(&c->tiles.stored.config,&c->active);
+ Control *c=stream_memalign(8,sizeof *c);if(!c)return NULL;memset(c,0,sizeof *c);c->magic=0x54475231;c->timer=stream_timer_create(tick,1000,c);if(!c->timer){stream_free(c);return NULL;}c->menu.stored=(TMLStored){.rows=3,.bank=1,.readable=true};tt_default(&c->tiles.stored.config);c->tiles.stored.bank=1;c->tiles.stored.readable=true;tt_compact(&c->tiles.stored.config,&c->active);c->text_due=true;
 #if TIO_BOARD_STORE
  native_log(1,0,0,0,"[TurboBoard] control made by=%s",board?"board":"other");   /* stage 4a, A5: who made the controller */
 #endif
@@ -112,15 +124,36 @@ static Control *find(void){
  * without an I/O error is kept in the lock's heap state (lock_knob_detent_slot) until the next write through tml_io (menu_files.inc), so
  * the held knob path (tgr_knob_held) no longer reads the files on every read. A load with a read error is not kept and is read again
  * next time, as before; with no lock state (slot NULL) every read loads, as before. */
-static unsigned detent_of(Control *c){
+/* The kept word is the D in its low KNOB_D_BITS bits and the fast-turn level above them, as 1 + the level (0 reads as the default). */
+enum {KNOB_D_BITS=12};
+_Static_assert(TML_DETENT_MAX<(1<<KNOB_D_BITS)&&(TML_FAST_LEVELS<<KNOB_D_BITS)<=UINT16_MAX,"D and the level fit the kept word");
+_Static_assert((int)TML_FAST_LEVELS==(int)TKF_LEVELS&&(int)TML_FAST_DEFAULT==(int)TKF_LEVEL_DEFAULT,"the record and the rule share the levels");
+static unsigned knob_word(Control *c){
  TMLStored stored;uint16_t *kept=NULL;
  if(c&&c->settings_loaded)stored=c->menu.stored;
  else{kept=lock_knob_detent_slot();if(kept&&*kept)return *kept;stored=tml_load(&tml_io);}
  unsigned d=tml_detent(&stored);d=tml_detent_valid(d)?d:TML_DETENT_DEFAULT;
- if(kept&&stored.readable)*kept=(uint16_t)d;   /* 300..600: never 0 */
- return d;
+ const unsigned word=d|(tml_fast(&stored)+1u)<<KNOB_D_BITS;
+ if(kept&&stored.readable)*kept=(uint16_t)word;   /* D is 300..600: never 0 */
+ return word;
 }
+static unsigned detent_of(Control *c){return knob_word(c)&((1u<<KNOB_D_BITS)-1u);}
 unsigned tio_knob_detent(void){return detent_of(find());}
+/* The fast-turn level (knob_fast.h) for a knob event at `now`: the stored setting, and TKF_OFF while a step of the phone remote is on its
+ * way to the page, because the remote sends whole steps and each must stay one item. No control state is created and nothing is written. */
+#define REMOTE_STEP_MS 150u   /* the LVGL half of a remote step comes with a later knob poll */
+static unsigned fast_of(Control *c,uint32_t now){
+ if(c&&c->remote_step){if((uint32_t)(now-c->remote_ms)<REMOTE_STEP_MS)return TKF_OFF;c->remote_step=false;}
+ const unsigned level=knob_word(c)>>KNOB_D_BITS;return level?level-1u:TKF_LEVEL_DEFAULT;
+}
+unsigned tio_knob_fast(uint32_t now){return fast_of(find(),now);}
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+/* Raw counts over the app list (menu10.c m8_hook_knob): the extra counts for a fast turn, 0 without a control state. The turn's state is
+ * here and not in the grid's controller because the list also runs without the grid. */
+int32_t tio_knob_counts(int32_t delta,int index,int count,uint32_t now){
+ Control *c=find();return c?tkf_counts(&c->fast,delta,now,count<TKF_LONG?TKF_OFF:fast_of(c,now),index,count):0;
+}
+#endif
 /* TMG23 card hold (lock-v1 wheel_read_held, its only caller), LVGL thread, called on each held wheel read that read at least
  * one knob sample. The hold withholds the knob's raw counts from m8_hook_wheel, so a phone-started calibration session would
  * end FINISHED with a short count: an ACTIVE session is cancelled here instead (the phone reports "canceled", as for an
@@ -131,13 +164,14 @@ unsigned tio_lang(void){Control *c=find();return c?c->language.lang:TLG_EN;}
  * there is one, else a read of the stored record with no side effects. */
 unsigned tio_lang_stored(void){Control *c=find();if(c&&c->settings_loaded)return c->language.lang;TLSStored st=tls_load(&tls_io);return st.lang==TLG_ZH?TLG_ZH:TLG_EN;}
 unsigned fm_menu_rows(void){Control *c=control();if(c&&!c->settings_loaded){
- c->menu.stored=tml_load(&tml_io);c->tiles.stored=tt_load(&tt_io);if(tlg_state_load(&c->language,&tls_io))fm_language_changed();c->tiles.loaded=true;c->settings_loaded=true;c->pending=true;
+ c->menu.stored=tml_load(&tml_io);c->tiles.stored=tt_load(&tt_io);if(tlg_state_load(&c->language,&tls_io))fm_language_changed();c->tiles.loaded=true;c->settings_loaded=true;c->pending=true;c->text_due=true;
  }return c?c->menu.stored.rows:3;} /* 1 carousel, 2 or 3 grid rows; tml_load only returns those */
 void fm_tile_snapshot(TTVisible *out){Control *c=find();if(c){*out=c->active;return;}TTConfig defaults;tt_default(&defaults);(void)tt_compact(&defaults,out);}
 unsigned fm_tile_count(void){Control *c=find();return c?c->active.count:TT_ITEMS;}
 unsigned fm_tile_id(unsigned rank){Control *c=find();if(c)return rank<c->active.count?c->active.ids[rank]:255;return rank<TT_ITEMS?rank:255;}
 unsigned fm_tile_rank(unsigned id){Control *c=find();if(c)return id<TT_ITEMS?c->active.rank[id]:255;return id<TT_ITEMS?id:255;}
 bool fm_tiles_busy(void){Control *c=find();return c&&c->applying;}
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 extern void native_snap(void *);
 /* Writes stock's selected index, motion count and shown frame, so only to a menu whose constructor check armed the
  * module's tail (menu9.h m8_tail): an unarmed menu stays stock's and this writes nothing. */
@@ -152,7 +186,39 @@ bool fm_tiles_apply(void *app){
  *(uint32_t *)((uint8_t *)app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=next.count;*(uint32_t *)((uint8_t *)app+TIO_STOCK_MENU_SELECTED)=rank;*(uint32_t *)((uint8_t *)app+TIO_STOCK_MENU_FRAME)=UINT32_MAX;
  native_snap(app);c->applying=false;return true;
 }
+#else
+/* 1.0.7.22 (port-1 step 4c; step 4b's ruling R7 compiled the 1.0.6.11 body out): stock builds the menu's list and has no
+ * native_snap. The records hook (menu10.c m8_hook_records) adopts the stored order and hide mask for an armed menu and
+ * appends the visible module tiles; a later change reaches stock's list through stock's own rebuild, which runs the
+ * records hook again. Nothing here writes to the menu object. */
+bool fm_tiles_adopt(void *app,TTVisible *out){
+ Control *c=find();if(!m8_tail(app)||!c||!c->settings_loaded)return false;
+ TTVisible next;if(!tt_compact(&c->tiles.stored.config,&next))return false;
+ c->active=next;c->menu_app=app;c->pending=false;*out=next;return true;
+}
+/* Keep the stored order pending after a failed append. Retry once per plain show, not on each sync. */
+void fm_tiles_unadopt(void *app){Control *c=find();if(c&&c->menu_app==app){c->pending=true;c->failed=true;}}
+void fm_tiles_retry(void *app){Control *c=find();if(c&&(!c->menu_app||c->menu_app==app))c->failed=false;}
+/* Stock's own rebuild, asked at its start (menu10.c m8_hook_rebuild_held). With no page up it runs now, and an older one
+ * that still waited is done with it. Without loaded settings fm_tiles_apply would never run it, so it runs now as well. */
+bool fm_tiles_hold(void *app,bool page_up){
+ Control *c=find();if(!m8_tail(app)||!c||!c->settings_loaded)return false;
+ c->held=page_up;return page_up;
+}
+extern bool fm_menu_plain(void *);
+/* Only over a plain menu (shown, no module page up, screen on): stock's rebuild deletes and redraws every tile. A held
+ * rebuild of stock's runs here too, once: the mark goes first, and it does not wait for the next show after a failed append. */
+bool fm_tiles_apply(void *app){
+ if(!m8_tail(app)||!fm_menu_plain(app))return false;
+ Control *c=find();if(!c||!c->settings_loaded||c->applying||(!c->held&&(c->failed||(!c->pending&&c->menu_app==app))))return false;
+ c->held=false;c->applying=true;m8_menu_rebuild(app);c->applying=false;return true;
+}
+#endif
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+void fm_tiles_forget(void *app){Control *c=find();if(c&&c->menu_app==app){tk_cancel(&c->knob,stream_tick());c->failed=c->held=false;c->menu_app=NULL;c->pending=true;TTConfig defaults;tt_default(&defaults);tt_compact(&defaults,&c->active);}}
+#else
 void fm_tiles_forget(void *app){Control *c=find();if(c&&c->menu_app==app){tk_cancel(&c->knob,stream_tick());c->menu_app=NULL;c->pending=true;TTConfig defaults;tt_default(&defaults);tt_compact(&defaults,&c->active);}}
+#endif
 
 extern bool fm_menu_plain(void *);
 bool tgr_runtime_allowed(void){return allowed();}
@@ -174,11 +240,33 @@ void tgr_runtime_snapshot(TDSample *s){
  tk_poll(&c->knob,stream_tick(),allowed()&&c->menu_app&&fm_menu_plain(c->menu_app));
  if(c->knob.window){s->extension_valid|=TD_EXT_CALIBRATION;s->calibration_state=c->knob.state;s->calibration_window=c->knob.window;s->calibration_elapsed=c->knob.elapsed;s->calibration_samples=c->knob.samples;s->calibration_net=c->knob.net;s->calibration_absolute=c->knob.absolute;s->calibration_sequence=c->knob.sequence;}
 }
+/* The stored text size goes to the fonts of RayNeo's pages here, from this file's own timer on the LVGL thread, and not
+ * where the record is read: that can be in the start, before the fonts are in. It waits for the board guard's decision,
+ * about 30 s after a start, so a start that keeps failing stays at the size the font module puts in by itself.
+ * Stock makes the menu, whose first list loads the settings, only at the first press on the board or for a page of ours:
+ * without it the record is read here, once. The board's show makes the controller right after the guard's decision, so
+ * this timer runs by then. */
+static void text_tick(Control *c){
+ _Static_assert((int)TFT_TEXT_SMALL==(int)TML_TEXT_SMALL&&(int)TFT_TEXT_MEDIUM==(int)TML_TEXT_MEDIUM,"one numbering of the text sizes");
+#if TIO_BOARD
+ if(!c->text_due||!tb_guard_on())return;
+ if(!c->settings_loaded&&!c->text_read){c->menu.stored=tml_load(&tml_io);c->text_read=true;}
+ if(tft_text_size(tml_text(&c->menu.stored)))c->text_due=false;
+#else
+ (void)c;
+#endif
+}
 static void tick(void *t){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_USER);
 #if TIO_BOARD_STORE
  if(c)board_tick(c);   /* stage 4a: the token's expiry, and the 10 s load retry while the store is not ready */
 #endif
- if(c){bool ok=allowed();tk_poll(&c->knob,stream_tick(),ok&&c->menu_app&&fm_menu_plain(c->menu_app));if(!input_allowed()||(uint32_t)(stream_tick()-c->gate.seen)>15000)memset(&c->gate,0,sizeof c->gate);if(!ok||(uint32_t)(stream_tick()-c->menu.issued)>120000)c->menu.token=0;if(!ok||(uint32_t)(stream_tick()-c->tiles.issued)>120000)c->tiles.token=0;}}
+ if(c){bool ok=allowed();tk_poll(&c->knob,stream_tick(),ok&&c->menu_app&&fm_menu_plain(c->menu_app));if(!input_allowed()||(uint32_t)(stream_tick()-c->gate.seen)>15000)memset(&c->gate,0,sizeof c->gate);if(!ok||(uint32_t)(stream_tick()-c->menu.issued)>120000)c->menu.token=0;if(!ok||(uint32_t)(stream_tick()-c->tiles.issued)>120000)c->tiles.token=0;text_tick(c);}
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ /* A held rebuild when the page has closed: the grid's own timer is quicker, but the carousel layout has none, and most
+  * pages close without an fm_sync. fm_sync runs it only over a plain menu. */
+ if(c&&c->held&&c->menu_app)fm_sync(c->menu_app);
+#endif
+}
 /* The input device of an LVGL type (2 = the keypad, 4 = the encoder) is tio_indev_of_type (notif-v1/notif_card_up.c), the
  * same 16-step walk this file had, shared with the knob paging callback. */
 /* Raw counts for one remote step. In the launcher the menu hook (m8_hook_wheel) steps one item per D raw counts itself, and so do the TIO pages
@@ -205,6 +293,7 @@ static unsigned inject(unsigned op){
    * the predicate reads G (tb_guard_on), which is safe only on the LVGL thread (tb_guard.c's store order); this file's
    * "UI thread" rule is checked first (lock_on_ui_thread: the held wheel read's task id), and off that thread, or before a
    * held read recorded it, the card counts as not up: the raw sample goes out, as on TMG22, and G is not read. */
+  if(c){c->remote_ms=stream_tick();c->remote_step=true;}
   native_report_activity();if(c)c->synthetic_depth++;if(!(lock_on_ui_thread()&&tio_card_up(d)))tgr_raw_wheel(&raw);tgr_sim_wheel(step);if(c)c->synthetic_depth--;return TGR_OK;
  }
  void *d=tio_indev_of_type(2),*group=d?tgr_indev_group(d):NULL;if(!group)return TGR_UNAVAILABLE;
@@ -227,6 +316,7 @@ void tgr_native_message(const TIONativeMessage *m){
  if(lock_native_message(m->data,m->bytes))return;   /* TLK: (PIN lock) has its own gate and answers while locked */
  if(battery_native_message(m->data,m->bytes))return;   /* TBQ: (battery readout, read-only) has its own gate and answers while locked */
  if(dump_native_message(m->data,m->bytes))return;   /* TDQ: (flash dump, read-only) has its own gate and refuses while locked */
+ if(shell_native_message(m->data,m->bytes))return;   /* TSQ: (glasses shell, read-only) has its own gate and refuses while locked */
  if(media_native_message(lock_media_ui(),m->data,m->bytes,allowed()))return;   /* TMS: (TMG24 music switch); "off" needs no gate */
  uint8_t raw[32];TMLCommand layout;
  if(tml_uncarrier(m->data,m->bytes,raw,false)){
@@ -236,6 +326,7 @@ void tgr_native_message(const TIONativeMessage *m){
   /* IO failure may have committed a valid inactive bank: reconcile actual state,
    * but never report success until flush/fsync/readback all passed. */
   fm_relayout(c->menu.stored.rows);
+  if(r==TML_OK)c->text_due=true;   /* a query reads the record too */
   uint8_t out[74];tml_reply(raw,&c->menu,&layout,r);tml_carrier(out,raw,true);
   (void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,sizeof out,NULL);return;
  }
@@ -250,7 +341,11 @@ void tgr_native_message(const TIONativeMessage *m){
  if(tlg_uncarrier(m->data,m->bytes,raw,false)){
   TLGCommand flag;if(!tlg_decode(raw,sizeof raw,&flag))return;
   Control *c=control();if(!c)return;TLGReply reply;
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
   if(tlg_state_accept(&c->language,&flag,allowed(),&tls_io,&reply))fm_language_changed();
+#else
+  if(tlg_state_accept(&c->language,&flag,allowed(),&tls_io,&reply)){fm_language_changed();m8_menu_relabel();}   /* 1.0.7.22: stock relabels the module tiles (step 4c) */
+#endif
   uint8_t out[74];tlg_reply_encode(raw,&reply);tlg_carrier(out,raw,true);
   (void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,sizeof out,NULL);return;
  }

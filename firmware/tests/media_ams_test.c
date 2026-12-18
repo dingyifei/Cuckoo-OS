@@ -20,6 +20,7 @@ static int busy = 0;                   /* ANCS's byte +5 */
 static bool ams_present = true; static uint8_t our_status[8]; static unsigned our_ops;
 static unsigned ams_groups = 1;        /* AMS service groups in one search's answer */
 static uint8_t search_status;          /* the status of our search's completion (stock posts no result after a non-zero one) */
+static int discover_ret;               /* the search call's own return (non-zero: refused, no completion) */
 static uint32_t clock_ms;
 static void *deleted;                  /* the dispatcher drops events for a deleted conn (N5) */
 static unsigned gatt_calls, queued_search;
@@ -39,9 +40,10 @@ static Ev note(void *c, uint16_t h, const char *d, uint16_t n, bool ours) { Ev e
 /* ---- fake stock behind the core ---- */
 static uint8_t next_status(void) { return our_ops < 8 ? our_status[our_ops++] : 0; }
 static int f_discover(void *ctx, void *conn, const uint8_t *u) { (void)ctx; gatt_calls++; assert(!memcmp(u, tma_ams_uuid, 20));
+  if (discover_ret) return discover_ret;
   if (busy) queued_search++;                               /* would queue behind ANCS: C1 must make this impossible */
   /* Stock order (DEVICE-RESULT-1 §1-§2): the search's completion first, then one result per service group. Not found:
-     no callback at all. */
+     no callback at all on 1.0.6.11 (ams_present false), a completion with a status on 1.0.7.22 (search_status). */
   if (ams_present) { push(disc_done_status(conn, search_status, true));
     if (!search_status) for (unsigned g = 0; g < ams_groups; g++) push(disc_result(conn, tma_ams_uuid, (uint16_t)(AMS_START + 0x10 * g), (uint16_t)(AMS_END + 0x10 * g), true)); }
   return 0; }
@@ -80,6 +82,10 @@ const TMAStock *tmh_stock(void) { return &stock; }
 /* ---- fake ANCS originals: log what they get ---- */
 static Ev cur;                         /* the event being dispatched */
 static void logit(void) { assert(nlog < 256); ancs_log[nlog++] = cur; }
+static unsigned link_downs;   /* notif-v1/notif_gone.c: told of every disconnect and of every subscribe completion that goes to stock */
+static bool link_seen;        /* and whether both are seen at all: exactly while the subscribe word is ours, the disconnect word goes back later (step, S1) */
+void notif_gone_link_down(void) { link_downs++; link_seen = true; }
+void notif_gone_link_unseen(void) { link_seen = false; }
 void tmh_orig_disconnect(void *c, const void *a) { (void)a; assert(c == cur.conn); logit(); }
 void tmh_orig_discover(void *c, uint8_t s, const uint8_t *u, uint16_t a, uint16_t b) {
   assert(c == cur.conn && s == cur.status && a == cur.start && b == cur.end && (u ? !memcmp(u, cur.uuid, 20) : !cur.has_uuid)); logit(); }
@@ -102,12 +108,13 @@ static void step(void) {
     if (cur.conn && cur.conn == deleted) return;
     const uint8_t *u = cur.has_uuid ? cur.uuid : NULL;
     switch (cur.kind) {
-    case EV_DISCONNECT: if (table & TMA_W_DISCONNECT) tmh_disconnect(cur.conn, NULL); else tmh_orig_disconnect(cur.conn, NULL); break;
+    case EV_DISCONNECT: if (table & TMA_W_DISCONNECT) { unsigned n = link_downs, seen = anchor && (table & TMA_W_SUBSCRIBE); tmh_disconnect(cur.conn, NULL); assert(link_downs == n + seen); } else tmh_orig_disconnect(cur.conn, NULL); break;
     case EV_DISCOVER: if (table & TMA_W_DISCOVER) tmh_discover(cur.conn, cur.status, u, cur.start, cur.end); else tmh_orig_discover(cur.conn, cur.status, u, cur.start, cur.end); break;
     case EV_WRITE: if (table & TMA_W_WRITE) tmh_write(cur.conn, cur.status, cur.handle); else tmh_orig_write(cur.conn, cur.status, cur.handle); break;
-    case EV_SUBSCRIBE: if (table & TMA_W_SUBSCRIBE) tmh_subscribe(cur.conn, cur.status, cur.handle, cur.enable); else tmh_orig_subscribe(cur.conn, cur.status, cur.handle, cur.enable); break;
+    case EV_SUBSCRIBE: if (table & TMA_W_SUBSCRIBE) { unsigned n = link_downs, l = nlog; tmh_subscribe(cur.conn, cur.status, cur.handle, cur.enable); assert(!anchor || link_downs - n == nlog - l); } else tmh_orig_subscribe(cur.conn, cur.status, cur.handle, cur.enable); break;
     case EV_NOTIFY: if (table & TMA_W_NOTIFY) tmh_notify(cur.conn, cur.handle, cur.data, cur.len); else tmh_orig_notify(cur.conn, cur.handle, cur.data, cur.len); break;
     }
+    assert(link_seen == !!(table & TMA_W_SUBSCRIBE));
   }
 }
 
@@ -129,8 +136,8 @@ static void publish(void *ctx) { (void)ctx; table = TMA_W_ALL; }
 /* A long case outgrows the queue: check the oracle so far, then start the queue and the log again (nothing queued). */
 static void flush(void) { assert(qh == qt); oracle(false); qh = qt = nlog = 0; }
 static void reset(void) {
-  memset(&st, 0, sizeof st); qh = qt = nlog = 0; table = 0; anchor = true; busy = 0; ams_present = true; memset(our_status, 0, sizeof our_status);
-  our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU; ams_groups = 1; search_status = 0; hold = have_held = preempt = false;
+  memset(&st, 0, sizeof st); qh = qt = nlog = 0; table = 0; link_seen = false; anchor = true; busy = 0; ams_present = true; memset(our_status, 0, sizeof our_status);
+  our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU; ams_groups = 1; search_status = 0; discover_ret = 0; hold = have_held = preempt = false;
   rc_find_ret = 0; rc_find_handle = RC; rc_finds = 0; rc_sub_status = rc_write_status = 0; rc_sub_ret = rc_write_ret = 0; rc_subs = rc_writes = 0; rc_last_cmd = 0xee;
   rc_hold = rc_have_held = false; busy_hook = pending_hook = NULL;
 }
@@ -148,11 +155,24 @@ static void disable_and_settle(void) { tma_disable(&st); push(wr_done(&conn_a, A
 static void disconnect_now(void) { push(ev(EV_DISCONNECT, &conn_a)); run(); }
 static void disable_now(void) { tma_disable(&st); }
 
+/* After a search that failed on A: the link stays stopped with the feature on and every word ours, more ANCS completions on
+ * it start no search and no resume, and the next link searches again and reaches READY. */
+static void only_this_link(void) {
+  TMPSnapshot snap; bool stopped; unsigned calls = gatt_calls;
+  assert(!st.disabled && st.phase == TMA_STOPPED && !st.deadline && !st.cnt.fail_site && !st.cnt.off_reason && table == TMA_W_ALL);
+  clock_ms += 60000; tma_tick(&st, clock_ms); push(sub_done(&conn_a, ANCS_NS, 0, false)); push(wr_done(&conn_a, ANCS_CP, 0, false)); run();
+  assert(gatt_calls == calls && st.phase == TMA_STOPPED && !st.cnt.resumes && !st.cnt.overdue && tma_read(&st, &snap, &stopped) && stopped);
+  push(ev(EV_DISCONNECT, &conn_a)); run(); assert(table == TMA_W_ALL && st.phase == TMA_IDLE);
+  search_status = 0; discover_ret = 0; ams_present = true; ancs_connect(&conn_b);
+  assert(st.conn == &conn_b && st.phase == TMA_READY && st.cnt.searches == 2 && st.cnt.ready == 1 && !st.disabled);
+  assert(tma_read(&st, &snap, &stopped) && !stopped);
+}
+
 int main(void) {
   void *A = &conn_a, *B = &conn_b; TMPSnapshot snap; bool stopped;
 
   // S1: install, ANCS connects, AMS starts after cache-checked evidence, a title arrives.
-  reset(); assert(tma_install(&st, publish, NULL) && table == TMA_W_ALL);
+  reset(); assert(tma_install(&st, publish, NULL) && table == TMA_W_ALL && link_seen);
   ancs_connect(A); assert(st.phase == TMA_READY && st.eu == EU && !queued_search);
   track(A, 2, "Hello"); push(note(A, ANCS_NS, "n", 1, false)); run(); oracle(false);
   assert(tma_read(&st, &snap, &stopped) && snap.title_len == 5 && !memcmp(snap.title, "Hello", 5) && !stopped);
@@ -187,6 +207,18 @@ int main(void) {
   oracle(true); assert(leaks == 1 && st.phase == TMA_STOPPED && !st.cnt.pre_completions && st.cnt.ams_results == 1);
   assert(st.cnt.pre_busy == 1 && st.pre_passed);   /* the leak is counted although AMS was already STOPPED (the realistic order) */
   busy = 1; push(disc_done(A, false)); run(); busy = 0; oracle(true); assert(leaks == 1 && st.cnt.pre_busy == 1);   /* ANCS's own next completion: not counted again */
+
+  // S2b: the same order, and our search failed. The completion is claimed although ANCS is busy and AMS already stopped: ANCS
+  // would take it for its own and ignore its real answers for up to 5 s. Only that one: ANCS's own failed completion, next in
+  // line, passes. Then the next link works.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "x", 1, false)); run();
+  ams_present = false; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
+  busy = 1; push(note(A, SC, "sc", 2, false)); run(); assert(st.phase == TMA_STOPPED && st.cnt.stops == 1);
+  push(disc_done_status(A, 1, true)); run(); oracle(false);
+  assert(st.cnt.pre_completions == 1 && st.cnt.pre_status == 1 && st.cnt.ams_absent == 1 && !st.cnt.pre_busy && st.phase == TMA_STOPPED && !st.disabled);
+  { unsigned n = nlog; push(disc_done_status(A, 1, false)); push(disc_result(A, u1801, 1, 9, false)); run(); busy = 0; oracle(false);
+    assert(nlog == n + 2 && st.cnt.pre_completions == 1); }
+  only_this_link(); oracle(false);
 
   // S3: ANCS re-subscribe crossing our subscribe; S4: ANCS Control Point write with status 3 while ours is pending.
   reset(); tma_install(&st, publish, NULL); ancs_connect(A);
@@ -366,31 +398,40 @@ int main(void) {
   assert(st.phase == TMA_READY && !st.cnt.pre_completions);
   busy = 1; push(note(A, SC, "sc", 2, false)); push(disc_done(A, false)); run(); busy = 0; oracle(false);   /* after our result: ANCS's own */
   assert(st.phase == TMA_STOPPED && !st.cnt.pre_busy);
-  // D3: the leading completion while ANCS's +5 is 1: passed (ambiguous), and AMS stops on this link (busy rule).
+  // D3: the leading completion with status 0 while ANCS's +5 is 1: passed, and AMS stops on this link (busy rule).
   reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
   busy = 1; push(disc_done(A, true)); run(); busy = 0; oracle(true);
   assert(leaks == 1 && st.phase == TMA_STOPPED && !st.cnt.pre_completions && st.cnt.stops == 1 && st.cnt.search_passed == 1);
   assert(st.cnt.pre_busy == 1 && !st.pre_seen && !st.cnt.fail_site);   /* recorded apart: a device read shows it */
   push(disc_result(A, tma_ams_uuid, AMS_START, AMS_END, true)); run(); oracle(true); assert(leaks == 1 && st.phase == TMA_STOPPED);   /* late result absorbed */
-  // The same with status 0x85: still passed (ambiguous: it could be ANCS's own), counted as passed while busy, and not a
-  // search failure of ours: AMS stops by the busy rule, the failure site stays empty.
+  // The same with status 0x85: claimed, not counted as passed, and AMS stops on this link because the search failed.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
-  busy = 1; push(disc_done_status(A, 0x85, true)); run(); busy = 0; oracle(true);
-  assert(leaks == 1 && st.phase == TMA_STOPPED && st.cnt.pre_busy == 1 && !st.cnt.pre_completions && st.cnt.pre_status == 0xff && !st.cnt.fail_site);
+  busy = 1; push(disc_done_status(A, 0x85, true)); run(); busy = 0; oracle(false);
+  assert(st.phase == TMA_STOPPED && !st.cnt.pre_busy && !st.cnt.search_passed && st.cnt.pre_completions == 1 && st.cnt.pre_status == 0x85 && st.cnt.ams_absent == 1);
+  only_this_link(); oracle(false);
   // Not in ANCS's slots (+5 read as -1): passed, and not a busy pass.
   reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); busy = -1; push(disc_done(A, false)); run(); busy = 0; oracle(false);
   assert(!st.cnt.pre_busy && !st.cnt.pre_completions && st.cnt.search_passed == 1);
-  // D4: the leading completion with a non-zero status fails the search at once (no 5 s wait), with its status.
-  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); search_status = 0x85; ancs_connect(A); oracle(false);
-  assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.fail_site == TMC_FAIL_SEARCH && st.cnt.fail_status == 0x85 && st.cnt.fail_phase == TMA_SEARCH);
-  assert(st.cnt.pre_completions == 1 && !st.cnt.ams_results && !st.deadline && st.cnt.find_status == 0xff && st.cnt.pre_status == 0x85 && !st.cnt.result_ms);
-  // The failed completion gives back at once every word nothing of ours can still arrive on: only discover (our search was
-  // issued) and disconnect stay ours, without waiting for the next passed event.
+  // D4 (port decision D39): the leading completion with a non-zero status fails the search at once, on this link only. 1 is
+  // what the AP of 1.0.7.22 makes of "not found"; 0x85 stands for any other status.
+  { static const uint8_t sts[2] = {1, 0x85};
+    for (unsigned k = 0; k < 2; k++) {
+      reset(); tma_count_init(&st); tma_install(&st, publish, NULL); search_status = sts[k]; ancs_connect(A); oracle(false);
+      assert(st.cnt.ams_absent == 1 && st.cnt.pre_completions == 1 && st.cnt.pre_status == sts[k] && !st.cnt.ams_results && st.cnt.find_status == 0xff && !st.cnt.result_ms);
+      only_this_link(); oracle(false); } }
+  // Switched off while the search is out: the failed completion gives back at once every word nothing of ours can still arrive
+  // on: only discover (our search was issued) and disconnect stay ours, without waiting for the next passed event.
   reset(); tma_install(&st, publish, NULL); search_status = 0x85; push(note(A, ANCS_NS, "d", 1, false)); run();
-  push(wr_done(A, ANCS_CP, 0, false)); step(); step(); assert(st.disabled && table == (TMA_W_DISCOVER | TMA_W_DISCONNECT)); run(); oracle(false);
+  push(wr_done(A, ANCS_CP, 0, false)); step(); assert(st.phase == TMA_SEARCH && table == TMA_W_ALL); tma_disable(&st);
+  step(); assert(table == (TMA_W_DISCOVER | TMA_W_DISCONNECT)); run(); oracle(false);
+  // D4b: the search call refused at once: the same, and no completion of ours is owed. ANCS's own next search, failed, is its own.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); discover_ret = 1; ancs_connect(A); oracle(false);
+  assert(st.cnt.discover_fails == 1 && !st.search_issued && !st.cnt.ams_absent && !st.cnt.pre_completions);
+  busy = 1; push(disc_done_status(A, 1, false)); run(); busy = 0; oracle(false); assert(!st.cnt.pre_busy && !st.cnt.stops && !st.claimed);
+  only_this_link(); oracle(false);
   // D5: two AMS groups in one answer: advance on the first, absorb the second.
   reset(); tma_install(&st, publish, NULL); ams_groups = 2; ancs_connect(A); oracle(false);
   assert(st.phase == TMA_READY && st.start == AMS_START && st.end == AMS_END && st.cnt.ams_results == 2 && st.cnt.pre_completions == 1);
@@ -398,17 +439,17 @@ int main(void) {
   reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); push(disc_done(A, true)); push(disc_done(A, false)); run(); oracle(false);
   assert(st.cnt.pre_completions == 1 && st.phase == TMA_SEARCH && st.cnt.search_passed == 1);
-  // D7: an AMS result with an empty or reversed range is a failed search (ams_absent, TMC_FAIL_SEARCH), never a lookup.
+  // D7: an AMS result with an empty or reversed range is a failed search (ams_absent, this link only), never a lookup.
   for (int k = 0; k < 2; k++) {
     reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
     push(wr_done(A, ANCS_CP, 0, false)); run(); push(disc_done(A, true));
     push(disc_result(A, tma_ams_uuid, k ? AMS_END : 0, k ? AMS_START : 0, true)); run(); oracle(false);
-    assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.ams_absent == 1 && st.cnt.fail_site == TMC_FAIL_SEARCH && st.cnt.find_status == 0xff);
+    assert(st.cnt.ams_absent == 1 && st.cnt.find_status == 0xff); only_this_link(); oracle(false);
   }
-  // An AMS result with a non-zero status (stock forwards results with 0; defensive) is a failed search with that status.
+  // An AMS result with a non-zero status (stock forwards results with 0; defensive) is a failed search too.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); push(disc_done(A, true)); push(disc_result_status(A, 0x0a)); run(); oracle(false);
-  assert(st.cnt.ams_absent == 1 && st.cnt.fail_site == TMC_FAIL_SEARCH && st.cnt.fail_status == 0x0a && st.cnt.find_status == 0xff && st.phase == TMA_STOPPED);
+  assert(st.cnt.ams_absent == 1 && st.cnt.find_status == 0xff); only_this_link(); oracle(false);
   // D8: a second search after a reconnect claims its own leading completion (pre_seen goes back to 0 at the disconnect).
   reset(); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.phase == TMA_READY && st.cnt.pre_completions == 1);
   push(ev(EV_DISCONNECT, A)); run(); ancs_connect(A); oracle(false);
@@ -678,13 +719,56 @@ int main(void) {
       tma_rc_run(&st, &stock); run(); oracle(false);
       assert(!busy_hook && !pending_hook && !rc_writes && !st.rc_pending && st.rc_ctl == TMA_RC_RECORD(3, TMR_NOT_READY, cases[k].why)); } }
 
+  // Off with the subscribe word still ours, and the next event is the disconnect: every word goes back in that call, and the
+  // waiting cards' numbers (notif-v1) are not known from then on.
+  reset(); assert(tma_install(&st, publish, NULL)); ancs_connect(A); run(); assert(st.phase == TMA_READY && link_seen && (table & TMA_W_SUBSCRIBE));
+  tma_disable(&st); push(ev(EV_DISCONNECT, A)); run(); assert(!table && !link_seen);
+
   // Nothing is ever claimed before install.
-  reset(); table = TMA_W_ALL; ancs_connect(A); track(A, 2, "x"); queue[qt - 1].ours = false; run(); oracle(false); assert(!gatt_calls);
+  reset(); table = TMA_W_ALL; link_seen = true; ancs_connect(A); track(A, 2, "x"); queue[qt - 1].ours = false; run(); oracle(false); assert(!gatt_calls);
+
+  // W1, the wake-up measurement (TMC_W_EU_KINDS to TMC_W_ANCS_EVENTS): Entity Update notifications by their raw kind, those
+  // applied with no change, groups TMC_GROUP_MS apart (Remote Command notifications included), and ANCS's own notifications
+  // and write completions on our link only. Counting changes no ownership: the oracle holds.
+  { reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.phase == TMA_READY && st.rc == RC);
+    uint32_t n0 = st.cnt.notifies, g0 = st.cnt.eu_groups, an0 = st.cnt.ancs_notifies, aw0 = st.cnt.ancs_writes;
+    assert(!st.cnt.eu_track && !st.cnt.eu_player && !st.cnt.eu_track_same && !st.cnt.eu_player_same && !g0 && !st.cnt.have_notify);
+    static const char play1[] = {0, 1, 0, '1', ',', '1', '.', '0', ',', '1', '2', '.', '5'}, play2[] = {0, 1, 0, '1', ',', '1', '.', '0', ',', '1', '4'},
+                      pause[] = {0, 1, 0, '0', ',', '2', '.', '0', ',', '1', '4'}, gone[] = {0, 1, 0}, queue_attr[] = {1, 0, 0, '3'}, shortf[] = {2}, list[] = {0, 1, 3};
+    clock_ms = 10000; track(A, 2, "Song"); track(A, 0, "Band"); run();                   /* one group: the first ever, then 0 ms */
+    assert(st.cnt.eu_track == 2 && !st.cnt.eu_track_same && st.cnt.eu_groups == g0 + 1 && st.cnt.last_notify_ms == 10000);
+    clock_ms = 10999; track(A, 2, "Song"); run();                                         /* the same title, 999 ms later: same group */
+    assert(st.cnt.eu_track == 3 && st.cnt.eu_track_same == 1 && st.cnt.eu_groups == g0 + 1);
+    clock_ms = 11999; push(note(A, EU, play1, sizeof play1, true)); run();                /* 1000 ms after the last: a new group */
+    assert(st.cnt.eu_player == 1 && !st.cnt.eu_player_same && st.cnt.eu_groups == g0 + 2);
+    clock_ms = 14000; push(note(A, EU, play2, sizeof play2, true)); run();                /* only elapsed moved */
+    assert(st.cnt.eu_player == 2 && st.cnt.eu_player_same == 1 && st.cnt.eu_groups == g0 + 3);
+    static const char faster[] = {0, 1, 0, '1', ',', '2', '.', '0', ',', '1', '4'};   /* the same state at another rate: a change */
+    clock_ms = 14050; push(note(A, EU, faster, sizeof faster, true)); run(); assert(st.cnt.eu_player == 3 && st.cnt.eu_player_same == 1);
+    clock_ms = 14100; push(note(A, EU, pause, sizeof pause, true)); push(note(A, EU, queue_attr, sizeof queue_attr, true));
+    push(note(A, EU, shortf, sizeof shortf, true)); run();                                 /* a pause at the same rate: a change; a Queue attribute and a short frame: neither kind */
+    assert(st.cnt.eu_player == 4 && st.cnt.eu_player_same == 1 && st.cnt.eu_track == 3 && st.cnt.eu_groups == g0 + 3);
+    assert(st.cnt.notifies == n0 + 9 && st.cnt.eu_track + st.cnt.eu_player == st.cnt.notifies - n0 - 2 && st.parse_errors == 1);
+    clock_ms = 14700; push(note(A, EU, gone, sizeof gone, true)); run();                  /* the player went away, state and rate stay as they were: a change */
+    assert(st.cnt.eu_player == 5 && st.cnt.eu_player_same == 1 && !st.snap.have_state);
+    clock_ms = 15300; track(A, 2, "Song"); run();                                         /* 600 ms after the last, 1300 after the group's first: the same group */
+    assert(st.cnt.eu_track == 4 && st.cnt.eu_track_same == 2 && st.cnt.eu_groups == g0 + 3);
+    clock_ms = 20000; push(note(A, RC, list, sizeof list, true)); run();                  /* a Remote Command list starts a group too */
+    assert(st.cnt.eu_groups == g0 + 4 && st.rcnt.notifies == 1 && st.cnt.notifies == n0 + 11);
+    // ANCS's own events: two notifications and one Control Point write completion on our link count, a subscribe completion
+    // is neither; the same on another link do not.
+    push(note(A, ANCS_NS, "n", 1, false)); push(note(A, ANCS_DS, "d", 1, false)); push(wr_done(A, ANCS_CP, 0, false)); push(sub_done(A, ANCS_NS, 0, false)); push(note(B, ANCS_NS, "m", 1, false)); push(wr_done(B, ANCS_CP, 0, false)); run();
+    assert(st.cnt.ancs_notifies == an0 + 2 && st.cnt.ancs_writes == aw0 + 1);
+    // Dropped while stopped: counted by kind, never as applied or unchanged.
+    st.phase = TMA_STOPPED; clock_ms = 20500; track(A, 2, "Song"); run(); st.phase = TMA_READY;
+    assert(st.cnt.eu_track == 5 && st.cnt.eu_track_same == 2 && st.cnt.notify_dropped == 1 && st.cnt.eu_groups == g0 + 4);
+    oracle(false);
+    puts("W1 wake-up counters: PASS"); }
 
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
        "disable with a pending op, missing anchor, malloc residual, P4-resume, second link, not installed; SR1-SR8 the Service Changed resume in each phase, spacing, bound, boot cap on unready resumes, disconnect, refusals, a failed resume write, notify purity; S14 stop then disable with a write due, "
        "stopped across a reconnect; R1-R9 a late step, the search included, only marked overdue (DEVICE-RESULT-2); D1-D10 stock's completion-first search order: advance on the result, one leading "
-       "completion claimed, a busy one passed and counted once per search, failed and bad results, two groups, reconnect, another link; "
+       "completion claimed, a busy one with status 0 passed and counted once per search, a failed one never passed, failed, refused and bad searches stop this link only, two groups, reconnect, another link; "
        "RC1-RC12 TMG25 Remote Command: looked up on the first start, subscribed once per link at READY, its list, write and subscribe completions "
        "claimed whatever their status and never passed, the write word kept while a write is in flight, misses, a refused subscribe, resume, disconnect, a disable or disconnect inside the control thread's run)");
   return 0;

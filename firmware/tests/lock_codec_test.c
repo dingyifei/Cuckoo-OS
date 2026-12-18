@@ -19,7 +19,70 @@ static unsigned cmd(TLKService *s,const TLRIO *io,uint8_t op,uint32_t token,uint
  assert(r->result==res&&r->request==q.request);return res;
 }
 static uint32_t query(TLKService *s,const TLRIO *io,uint32_t client,uint32_t ms,TLKReply *r){assert(cmd(s,io,TLK_OP_QUERY,0,client,ms,r,NULL,true)==TLK_R_OK&&r->token);return r->token;}
+// A command's 32 bytes with one byte changed and the checksum made right again.
+static bool decodes(const TLKCommand *q,unsigned at,uint8_t v){uint8_t x[32];TLKCommand o;tlk_encode(x,q);x[at]=v;uint32_t c=tlk_crc(x,28);for(unsigned i=0;i<4;i++)x[28+i]=(uint8_t)(c>>(8*i));return tlk_decode(x,32,&o);}
+static TLKDiag check(TLKService *s,const TLRIO *io,uint32_t ms,unsigned want,TLKReply *r){
+ TLKDiag d={0};assert(cmd(s,io,TLK_OP_DIAG,0,91,ms,r,NULL,want!=TLK_R_BLOCKED)==want&&!r->token);assert(tlk_diag_get(r,&d)==(want==TLK_R_OK));return d;
+}
+// DIAG: the read-only head-motion check.
+static void diag(void){
+ TLKCommand q={.op=TLK_OP_DIAG,.request=7,.client=9};assert(decodes(&q,5,TLK_OP_DIAG));
+ for(unsigned i=12;i<16;i++)assert(!decodes(&q,i,1));   // a token
+ for(unsigned i=20;i<28;i++)assert(!decodes(&q,i,1));   // an argument byte
+ assert(!decodes(&q,6,1)&&!decodes(&q,5,10));
+ // Where each value stands in the reply, and what the reader refuses.
+ TLKReply r={.op=TLK_OP_DIAG,.request=7,.client=9,.flags=TLK_F_MOTION|TLK_F_MOTION_SUPPORTED},back;TLKDiag in={.age=0x01020304,.lock_age=0x0506,.motion=TLK_R_REFUSED+1,.lock=1},d;
+ tlk_diag_put(&r,&in);uint8_t raw[32];tlk_reply_encode(raw,&r);
+ assert(!memcmp(raw+20,(uint8_t[]){7,1,6,5,4,3,2,1},8)&&raw[5]==9&&raw[7]==24&&tlk_reply_decode(raw,32,&back)&&tlk_diag_get(&back,&d));
+ assert(d.age==in.age&&d.lock_age==in.lock_age&&d.motion==in.motion&&d.lock==1);
+ back=r;back.fold_min=8;assert(!tlk_diag_get(&back,&d));back=r;back.idle_min=0;assert(!tlk_diag_get(&back,&d));
+ for(unsigned i=0;i<256;i++){back=r;back.idle_min=(uint8_t)i;assert(tlk_diag_get(&back,&d)==(i==1||i==3||i==5||i==7));back.wrong=back.unacked=0xff;assert(tlk_diag_get(&back,&d)==(!i||i==1||i==3||i==5||i==7));}   // bits 1 and 2 only with bit 0
+
+ back=r;back.token=1;assert(!tlk_diag_get(&back,&d));back=r;back.op=TLK_OP_QUERY;assert(!tlk_diag_get(&back,&d));back=r;back.result=TLK_R_UNAVAILABLE;assert(!tlk_diag_get(&back,&d));
+ // Nothing since boot.
+ Disk disk={.n={-1,-1}};TLRIO io={&disk,rd,wr};TLKService s;tlk_service_boot(&s,&io);
+ d=check(&s,&io,1000,TLK_R_OK,&r);assert(!d.motion&&!d.lock&&d.lock_age==TLK_DIAG_NO_LOCK_AGE&&d.age==TLK_DIAG_NONE&&r.flags==0);
+ // Every MOTION_ON counts: without a good token, at a closed gate, refused, accepted.
+ assert(cmd(&s,&io,TLK_OP_MOTION_ON,5,77,1100,&r,NULL,true)==TLK_R_SESSION);assert(check(&s,&io,1200,TLK_R_OK,&r).motion==TLK_R_SESSION+1);
+ assert(cmd(&s,&io,TLK_OP_MOTION_ON,5,77,1300,&r,NULL,false)==TLK_R_BLOCKED);assert(check(&s,&io,1400,TLK_R_OK,&r).motion==TLK_R_BLOCKED+1);
+ uint32_t tok=query(&s,&io,77,1500,&r);assert(cmd(&s,&io,TLK_OP_MOTION_ON,tok,77,1600,&r,NULL,true)==TLK_R_REFUSED);assert(check(&s,&io,1700,TLK_R_OK,&r).motion==TLK_R_REFUSED+1);
+ TLKCommand pin={.pin={1,2,3,4}};tok=query(&s,&io,77,1800,&r);assert(cmd(&s,&io,TLK_OP_SET_PIN,tok,77,1900,&r,&pin,true)==TLK_R_OK);
+ s.motion_supported=true;tok=query(&s,&io,77,2000,&r);
+ // A DIAG between QUERY and MOTION_ON leaves the token good, whoever asks and also at a closed gate.
+ TLKSession held=s.session;(void)check(&s,&io,2100,TLK_R_OK,&r);(void)check(&s,&io,2200,TLK_R_BLOCKED,&r);assert(!memcmp(&held,&s.session,sizeof held));
+ assert(cmd(&s,&io,TLK_OP_MOTION_ON,tok,77,2300,&r,NULL,true)==TLK_R_OK);
+ d=check(&s,&io,2400,TLK_R_OK,&r);assert(d.motion==TLK_R_OK+1&&d.age==TLK_DIAG_NONE&&r.flags==(TLK_F_ENABLED|TLK_F_MOTION|TLK_F_MOTION_SUPPORTED));
+ // It changes nothing at all: not the token, the state, a delay that has not started or the record.
+ s.lock.rec.wrong=3;s.lock.rec.delay_until=0;s.lock.dirty=false;s.session=held;TLKService before;Disk was=disk;memcpy(&before,&s,sizeof s);
+ (void)check(&s,&io,2500,TLK_R_OK,&r);(void)check(&s,&io,2600,TLK_R_BLOCKED,&r);assert(!memcmp(&before,&s,sizeof s)&&!memcmp(&was,&disk,sizeof disk));
+ s.lock.rec.wrong=0;
+ // A lock before any report, then the age and the age at a lock, which stays.
+ tlk_log_lock(&s.log,3000,1000003,false);d=check(&s,&io,3000,TLK_R_OK,&r);assert(d.lock&&d.lock_age==TLK_DIAG_NO_LOCK_AGE&&d.age==TLK_DIAG_NONE);
+ tlk_log_motion(&s.log,10000,1000010);d=check(&s,&io,52000,TLK_R_OK,&r);assert(d.age==42&&d.lock_age==TLK_DIAG_NO_LOCK_AGE);
+ tlk_log_lock(&s.log,310000,1000310,false);tlk_log_motion(&s.log,310000,1000310);d=check(&s,&io,313000,TLK_R_OK,&r);assert(d.age==3&&d.lock_age==300);
+ tlk_log_lock(&s.log,310000+65533000u,0,false);assert(check(&s,&io,313000,TLK_R_OK,&r).lock_age==0xfffd);
+ tlk_log_lock(&s.log,310000+65534000u,0,false);assert(check(&s,&io,313000,TLK_R_OK,&r).lock_age==0xfffe);tlk_log_lock(&s.log,310000+65600000u,0,false);assert(check(&s,&io,313000,TLK_R_OK,&r).lock_age==0xfffe);
+ // The ms tick wraps; the PMU clock counts on through a sleep the tick missed, and counts only while valid and not set back.
+ TLKMotionLog g={0};tlk_log_motion(&g,0xfffffc18u,0);tlk_log_lock(&g,4000,0,false);assert(g.lock_age==5);
+ tlk_log_motion(&g,1000,5000);tlk_log_lock(&g,3000,5600,false);assert(g.lock_age==600);tlk_log_lock(&g,3000,0,false);assert(g.lock_age==2);tlk_log_lock(&g,3000,4000,false);assert(g.lock_age==2);
+ tlk_log_motion(&g,1000,0);tlk_log_lock(&g,3000,5600,false);assert(g.lock_age==2);
+ // The bits of the last such lock: reports waiting, and the previous tick 2 s or more before, on either clock. Each lock sets them anew.
+ _Static_assert(sizeof(TLKMotionLog)==20,"RAM of the log");
+ g=(TLKMotionLog){0};tlk_log_tick(&g,0xffffff00u,5000);
+ const struct {uint32_t ms,s;bool waiting;uint8_t want;} at[]={{0xffffff00u+1999,5001,false,1},{0xffffff00u+2000,5001,false,5},{0xffffff00u+250,5002,false,5},{0xffffff00u+250,5001,true,3},{0xffffff00u+250,5400,true,7},{0xffffff00u+2000,0,true,7},{0xffffff00u+250,4000,false,1}};
+ for(unsigned i=0;i<sizeof at/sizeof *at;i++){tlk_log_lock(&g,at[i].ms,at[i].s,at[i].waiting);assert(g.lock==at[i].want);}
+ s.log=g;s.log.lock=7;s.log.lock_age=9;d=check(&s,&io,2690,TLK_R_OK,&r);assert(d.lock==7&&d.lock_age==9);
+ // Not the whole boot seen: said, not guessed.
+ s.log.unsure=true;(void)check(&s,&io,2700,TLK_R_UNAVAILABLE,&r);s.log.unsure=false;
+ // The other ops' replies carry what they always did, whatever the log holds.
+ for(unsigned i=0;i<2;i++){if(i)s.log=(TLKMotionLog){0};s.lock.rec.fold_min=6;s.lock.rec.idle_min=9;s.lock.rec.wrong=2;s.lock.rec.unacked=4;
+  TLKCommand a={.op=TLK_OP_QUERY,.request=0x11121314,.client=0x21222324};assert(tlk_service_command(&s,&a,&r,3000,1000003,0x31323334,SALT,true,&io)==TLK_R_OK);tlk_reply_encode(raw,&r);
+  const uint8_t want[28]={'T','K','A','1',1,1,0,25,0x14,0x13,0x12,0x11,0x34,0x33,0x32,0x31,0x24,0x23,0x22,0x21,6,9,2,4,0,0,0,0};assert(!memcmp(raw,want,28));
+  a.op=TLK_OP_UNLOCK;a.token=1;assert(tlk_service_command(&s,&a,&r,3000,1000003,0,SALT,true,&io)==TLK_R_SESSION);tlk_reply_encode(raw,&r);
+  uint8_t no[28];memcpy(no,want,28);no[5]=2;no[6]=TLK_R_SESSION;memset(no+12,0,4);assert(!memcmp(raw,no,28));}
+}
 int main(void){
+ diag();
  // Codec bounds.
  uint8_t raw[32],wire[74];TLKCommand q={.op=TLK_OP_SET_PIN,.request=1,.token=5,.client=9,.pin={9,0,0,7}},o;tlk_encode(raw,&q);assert(raw[22]==0x90&&raw[23]==0x07&&tlk_decode(raw,32,&o)&&o.pin[0]==9&&o.pin[3]==7);
  for(unsigned i=0;i<32;i++)for(unsigned b=0;b<8;b++){uint8_t x[32];memcpy(x,raw,32);x[i]^=1u<<b;assert(!tlk_decode(x,32,&o));}
@@ -78,5 +141,5 @@ int main(void){
  tlk_service_boot(&s,&io);assert(s.lock.state==TLK_DARK&&!s.lock.damaged);
  // A nonce source failure: UNAVAILABLE and no token.
  TLKCommand qq={.op=TLK_OP_QUERY,.request=5,.client=1};assert(tlk_service_command(&s,&qq,&r,1,1,0,SALT,true,&io)==TLK_R_UNAVAILABLE&&!r.token);
- puts("PASS lock_codec: TLK:/TKA: wire bounds and tags, good/replayed/expired/foreign tokens, gate, every op, damaged record, storage faults");
+ puts("PASS lock_codec: TLK:/TKA: wire bounds and tags, good/replayed/expired/foreign tokens, gate, every op, damaged record, storage faults; DIAG: its bytes, every MOTION_ON kept, ages on both clocks, nothing changed, the other replies as before");
 }

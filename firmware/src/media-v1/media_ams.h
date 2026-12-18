@@ -2,8 +2,9 @@
 #define TIO_MEDIA_AMS_H
 /* AMS over ANCS's connection: the event-ownership core behind the five callback-table wrappers (DESIGN-v2.1.md §1-§4).
  * Pure: the stock GATT calls, ANCS's discovery byte and the word restores come in through TMAStock, so the host test
- * drives exactly this code. media_hooks.c is the thin device layer: it finds the state through the lock anchor and
- * passes everything this core does not claim to the pinned stock originals.
+ * drives exactly this code; only notif-v1/notif_gone.c is told directly, whether disconnects are seen. media_hooks.c is the
+ * thin device layer: it finds the state through the lock anchor and passes everything this core does not claim to the
+ * pinned stock originals.
  *
  * Threads. Every tma_on_* and tma_after runs on the bt client callback thread (stock's client dispatcher). tma_tick and
  * tma_install run on the LVGL thread; they write only `installed`, `disabled`, `install_done`, `deadline` (tma_tick clears
@@ -49,10 +50,10 @@ typedef struct {
   uint8_t phase, ours;                 /* ours: words still swapped to wrappers (TMA_W_*) */
   uint8_t evidence, result_seen, search_issued, ancs_was_busy, stopped_flag;
   uint8_t pre_seen;                    /* our search's completion (it comes before the AMS result) was claimed */
-  uint8_t pre_passed;                  /* ... or was passed because ANCS was busy (counted once in cnt.pre_busy) */
+  uint8_t pre_passed;                  /* ... or was passed, with status 0, because ANCS was busy (counted once in cnt.pre_busy) */
   uint8_t pending;                     /* TMA_W_SUBSCRIBE or TMA_W_WRITE while our operation's completion is due; a stop keeps it */
   /* P4-resume (DESIGN-v2.2.md): a Service Changed pause keeps the EU and resumes with the two attribute writes on the same link.
-   * Per link, reset at disconnect: the phase the pause stopped (0: not paused, or a permanent stop), resumes since the last
+   * Per link, reset at disconnect: the phase the pause stopped (0: not paused, or stopped until the link drops), resumes since the last
    * READY (reset there too), whether one ran since READY (resumed_ready is counted once), and the last resume's tick. */
   uint8_t pause_from, resumes_run, resuming, link_resumed;
   uint32_t link_resume_ms;
@@ -66,7 +67,7 @@ typedef struct {
     uint32_t adoptions, evidence, start_fires, start_blocked, searches, discover_fails, ams_results, pre_completions, ams_absent;
     uint32_t ready, stops, notifies, notify_dropped, ignored, applied;
     uint32_t result_ms, search_passed;  /* the accepted AMS result's tick; discover events passed while SEARCH */
-    uint32_t pre_busy;                   /* our leading completion passed because ANCS's +5 was 1 (SEARCH or after the busy stop) */
+    uint32_t pre_busy;                   /* our leading status-0 completion passed because ANCS's +5 was 1 (SEARCH or after the busy stop) */
     uint32_t subscribe_ms, subscribe_done_ms, track_done_ms, player_done_ms;   /* the last link's step ticks (0: not yet) */
     uint8_t evidence_kind, blocked_bits, find_status, subscribe_call, subscribe_status, eu_found;
     uint8_t track_call, track_status, player_call, player_status, fail_site, fail_phase, fail_status;
@@ -77,6 +78,11 @@ typedef struct {
     /* P4-resume, full width (the counter word saturates for display only). */
     uint32_t resumes, resumed_ready, resume_ms, pause_ms, resume_refusals;
     uint8_t resume_blocked, pause_phase;   /* the last refused check's TMC_RB_* bits (0: the last check fired); the phase of the last pause */
+    /* The wake-up measurement (TMC_W_EU_KINDS to TMC_W_ANCS_EVENTS), full width; the counter words saturate. Entity Update
+     * notifications by kind and those that changed nothing; AMS notification groups (last_notify_ms is the previous one's
+     * tick, have_notify once there was one); ANCS's own notifications and write completions passed on our link. */
+    uint32_t eu_track, eu_player, eu_track_same, eu_player_same, eu_groups, ancs_notifies, ancs_writes, last_notify_ms;
+    uint8_t have_notify;
   } cnt;
   void *stock_ctx;                     /* passed to every TMAStock call (device: the resolved stock addresses) */
   /* The snapshot, single writer, seqlock: odd while being written. */
@@ -97,7 +103,7 @@ typedef struct {
   uint16_t rc;
   uint8_t rc_sub;
   volatile uint8_t rc_pending, rc_ticket;
-  volatile uint32_t rc_done;           /* TMA_RC_RECORD(ticket, ATT status, 0) of the last claimed completion of a pending write */
+  volatile uint32_t rc_done;           /* TMA_RC_RECORD(ticket, write status (media_codec.h), 0) of the last claimed completion of a pending write */
   volatile uint32_t rc_list;
   struct {
     uint8_t find, sub_status, last_status;   /* client thread; 0xff until they happen, find and sub_status on this link. sub_status: the completion's, or a refused call's return (rc_subscribe) */

@@ -46,7 +46,7 @@ static bool head_checked(const uint8_t *name,size_t n){return same("nuttx_ap.bin
 /* ---- a bounded JSON reader: the grammar, plus Name and BurnMode of each root array item ---- */
 enum {J_OK,J_BAD,J_UNSURE};
 enum {MODE_NONE,MODE_INT,MODE_ODD};
-typedef struct {uint16_t name_off,name_len;uint8_t name_state,mode_state;int32_t mode;} Item;  /* name_state: 0 none, 1 plain, 2 escaped/odd */
+typedef struct {uint16_t name_off,name_len;uint8_t name_state,mode_state;int32_t mode;uint32_t bytes;} Item;  /* name_state: 0 none, 1 plain, 2 escaped/odd */
 typedef struct {
  const uint8_t *p;size_t n,i;int state;
  Item items[TD_BK_MEMBERS_MAX];unsigned count,members,overflow;bool odd_item,ota_listed,deep;
@@ -150,44 +150,43 @@ static void value(J *j,unsigned depth,Item *item){
 static uint32_t elapsed(const TDBackupIO *io,uint32_t start){return io->clock(io->ctx)-start;}
 static uint16_t kib(uint64_t bytes){uint64_t k=bytes/1024u;return k>0xffffu?0xffffu:(uint16_t)k;}
 _Static_assert(sizeof(J)+PATH_MAX_BYTES<=TD_BK_SCRATCH-TD_BK_BUFFER,"parse state and path fit the scratch");
-/* 2. The manifest's grammar, then 3..6, the members in manifest order, within the time budget. */
-static uint32_t members(const TDBackupIO *io,uint32_t start,J *j,char *path,const uint8_t *buf,size_t got,TDBackupWord *out){
+/* 2. The manifest's grammar, and 3. */
+static uint32_t parse(J *j,const uint8_t *buf,size_t got,TDBackupWord *out){
  uint32_t f=0;memset(j,0,sizeof *j);j->p=buf;j->n=got;j->state=J_OK;
  for(size_t i=0;i<got;i++)if(!buf[i]){unsure(j);break;}
  ws(j);bool root_array=j->i<j->n&&buf[j->i]=='[';
  if(root_array)array(j,1,true);else value(j,1,NULL);   /* valid JSON whose root is not an array fails the installer as bad JSON does */
  if(j->state!=J_BAD){ws(j);if(j->i<j->n)unsure(j);}   /* text after the root: a lenient parser ignores it, a strict one does not */
  if(j->deep)f|=TD_BK_UNSURE;
- if(!root_array||j->state==J_BAD)return f;
+ if(!root_array||j->state==J_BAD){j->members=0;return f;}
  f|=TD_BK_ARRAY;if(j->state==J_UNSURE||j->odd_item||j->overflow)f|=TD_BK_UNSURE;
  if(j->ota_listed)f|=TD_BK_OTA_LISTED;
  out->items=(uint8_t)j->count;out->members=(uint8_t)j->members;
- const size_t base=sizeof ota_dir-1;memcpy(path,ota_dir,base);path[base]='/';
- for(unsigned m=0;m<j->members;m++){
-  const Item *it=&j->items[m];
-  if(it->name_state!=1||!it->name_len||base+1+it->name_len>=PATH_MAX_BYTES){f|=TD_BK_UNSURE;continue;}
-  if(elapsed(io,start)>=TD_BK_BUDGET_MS){f|=TD_BK_TIME;break;}
-  memcpy(path+base+1,buf+it->name_off,it->name_len);path[base+1+it->name_len]=0;
-  uint64_t bytes=0;int r=io->stat(io->ctx,path,&bytes);
-  if(r==TD_BK_ABSENT){out->missing++;continue;}
-  if(r!=0){f|=TD_BK_UNSURE;continue;}
-  out->present++;out->bytes=bytes>0xffffffffu-out->bytes?0xffffffffu:out->bytes+(uint32_t)bytes;
-  uint32_t window=td_backup_window(path+base+1,it->name_len);bool fail=false;
-  if(!window)f|=TD_BK_UNSURE;else if(bytes>window)fail=true;
-  if(!bytes)f|=TD_BK_UNSURE;   /* the installer takes an empty image as written; this reader does not call that usable */
-  else if(!fail&&head_checked(buf+it->name_off,it->name_len)){
-   uint8_t head[4]={0};size_t got4=0;r=io->read(io->ctx,path,head,sizeof head,&got4);
-   if(r!=0||got4>sizeof head)f|=TD_BK_UNSURE;else if(got4<4||head[0]!=0xff||head[1]!=0xff||head[2]!=0xff||head[3]!=0xff)fail=true;
-  }
-  if(fail)out->failed++;
- }
  return f;
 }
-void td_backup_probe(const TDBackupIO *io,void *scratch,size_t scratch_bytes,TDBackupWord *out){
- memset(out,0,sizeof *out);
- if(!io||!scratch||scratch_bytes<TD_BK_SCRATCH||((uintptr_t)scratch&3u)){out->flags=TD_BK_UNSURE;return;}
- J *j=scratch;char *path=(char *)scratch+sizeof(J);uint8_t *buf=(uint8_t *)scratch+(TD_BK_SCRATCH-TD_BK_BUFFER);
- uint32_t start=io->clock(io->ctx),f=0;uint64_t size=0;int r;
+/* 4..6 for one member. False: it is in none of the counts (it could not be checked). */
+static bool member(const TDBackupIO *io,TDBackupPass *p,Item *it,char *path,const uint8_t *buf){
+ TDBackupWord *out=&p->word;const size_t base=sizeof ota_dir-1;
+ if(it->name_state!=1||!it->name_len||base+1+it->name_len>=PATH_MAX_BYTES){out->flags|=TD_BK_UNSURE;return false;}
+ memcpy(path,ota_dir,base);path[base]='/';memcpy(path+base+1,buf+it->name_off,it->name_len);path[base+1+it->name_len]=0;
+ uint64_t bytes=0;int r=io->stat(io->ctx,path,&bytes);
+ if(r==TD_BK_ABSENT){out->missing++;return true;}
+ if(r!=0){out->flags|=TD_BK_UNSURE;return false;}
+ out->present++;out->bytes=bytes>0xffffffffu-out->bytes?0xffffffffu:out->bytes+(uint32_t)bytes;
+ uint32_t window=td_backup_window(path+base+1,it->name_len);bool fail=false;
+ if(!window)out->flags|=TD_BK_UNSURE;else if(bytes>window)fail=true;
+ if(!bytes)out->flags|=TD_BK_UNSURE;   /* the installer takes an empty image as written; this reader does not call that usable */
+ else if(!fail&&head_checked(buf+it->name_off,it->name_len)){
+  uint8_t head[4]={0};size_t got4=0;r=io->read(io->ctx,path,head,sizeof head,&got4);
+  if(r!=0||got4>sizeof head)out->flags|=TD_BK_UNSURE;else if(got4<4||head[0]!=0xff||head[1]!=0xff||head[2]!=0xff||head[3]!=0xff)fail=true;
+ }
+ if(fail)out->failed++;
+ it->bytes=bytes>0xffffffffu?0xffffffffu:(uint32_t)bytes;
+ return true;
+}
+/* Everything before the members. */
+static void begin(const TDBackupIO *io,TDBackupPass *p,J *j,uint8_t *buf){
+ TDBackupWord *out=&p->word;uint32_t f=0;uint64_t size=0;int r;
  /* An adopt still owed or under way: the backup is about to change. */
  int staged=io->stat(io->ctx,staged_manifest,&size),marker=io->stat(io->ctx,confirmed_marker,&size);
  if(staged==0&&marker==0)f|=TD_BK_ADOPT_OWED;else if(staged<0||marker<0)f|=TD_BK_UNSURE;
@@ -198,15 +197,46 @@ void td_backup_probe(const TDBackupIO *io,void *scratch,size_t scratch_bytes,TDB
  total=available=0;
  if(io->volume(io->ctx,ota_dir,&total,&available)&&kib(total)&&available<=total){f|=TD_BK_VOLUME;out->total_kib=kib(total);out->free_kib=kib(available);}
  /* 1. The manifest. */
- r=io->stat(io->ctx,manifest_path,&size);
+ size=0;r=io->stat(io->ctx,manifest_path,&size);j->members=0;p->size=0;
  if(r<0||(r!=0&&!(f&TD_BK_VOLUME)))f|=TD_BK_UNSURE;
  else if(r==0){
-  f|=TD_BK_MANIFEST;size_t got=0;
+  f|=TD_BK_MANIFEST;size_t got=0;p->size=size>0xffffffffu?0xffffffffu:(uint32_t)size;
   if(size>TD_BK_BUFFER)f|=TD_BK_TOO_BIG;
-  else if(elapsed(io,start)>=TD_BK_BUDGET_MS)f|=TD_BK_TIME;
   else if(io->read(io->ctx,manifest_path,buf,TD_BK_BUFFER,&got)!=0||got!=size)f|=TD_BK_UNSURE;   /* unreadable now, or changed since the stat */
-  else{f|=TD_BK_READ;f|=members(io,start,j,path,buf,got,out);}
+  else{f|=TD_BK_READ;f|=parse(j,buf,got,out);}
  }
- if(!(f&TD_BK_ARRAY)){out->items=out->members=out->present=out->missing=out->failed=0;out->bytes=0;}
- uint32_t ms=elapsed(io,start);out->ms=ms>0xffffu?0xffffu:(uint16_t)ms;out->flags=f;
+ out->flags=f;
+}
+static void timed(TDBackupPass *p,uint32_t ms){p->ms=ms>0xffffffffu-p->ms?0xffffffffu:p->ms+ms;p->word.ms=p->ms>0xffffu?0xffffu:(uint16_t)p->ms;}
+bool td_backup_kept(const TDBackupIO *io,TDBackupPass *p,TDBackupWord *out){
+ if(p->stage==TD_BK_NONE)return false;
+ uint32_t start=io->clock(io->ctx);uint64_t size=0;int r=io->stat(io->ctx,manifest_path,&size);
+ bool had=(p->word.flags&TD_BK_MANIFEST)!=0;
+ if(had?r!=0||size!=p->size:r!=TD_BK_ABSENT)p->stage=TD_BK_NONE;
+ if(p->stage==TD_BK_DONE){p->prep=0;*out=p->word;return true;}
+ timed(p,elapsed(io,start));return false;
+}
+void td_backup_step(const TDBackupIO *io,TDBackupPass *p,TDBackupWord *out){
+ memset(out,0,sizeof *out);
+ if(!p->scratch||((uintptr_t)p->scratch&3u)){p->stage=TD_BK_NONE;out->flags=TD_BK_UNSURE;return;}
+ J *j=p->scratch;char *path=(char *)p->scratch+sizeof(J);uint8_t *buf=(uint8_t *)p->scratch+(TD_BK_SCRATCH-TD_BK_BUFFER);
+ uint32_t start=io->clock(io->ctx);
+ if(p->stage!=TD_BK_OPEN){void *scratch=p->scratch;memset(p,0,sizeof *p);p->scratch=scratch;begin(io,p,j,buf);p->stage=TD_BK_OPEN;p->prep=elapsed(io,start);}else p->prep=0;
+ /* The receipt is one more file: when the preparation has used the whole budget, it waits for the next query. With seven
+  * members there is one, as this query then checks a single member. */
+ if(!p->asked&&(!io->known||elapsed(io,start)<TD_BK_BUDGET_MS)){
+  p->asked=true;p->match=io->known&&(p->word.flags&TD_BK_ARRAY)&&io->known(io->ctx,NULL,0,buf,p->size);
+ }
+ bool counted=false;   /* the phone asks again only while the counts grow */
+ while(p->next<j->members&&!(counted&&elapsed(io,start)>=TD_BK_BUDGET_MS))if(member(io,p,&j->items[p->next++],path,buf))counted=true;
+ timed(p,elapsed(io,start));*out=p->word;
+ if(p->next<j->members){out->flags|=TD_BK_TIME;return;}
+ p->match=p->match&&p->word.members==7&&p->word.present==7&&!p->word.failed;
+ for(unsigned m=0;p->match&&m<j->members;m++)p->match=io->known(io->ctx,(const char *)buf+j->items[m].name_off,j->items[m].name_len,NULL,j->items[m].bytes);
+ p->stage=p->word.flags&(TD_BK_UNSURE|TD_BK_ADOPT_OWED|TD_BK_ADOPTING)?TD_BK_NONE:TD_BK_DONE;
+}
+void td_backup_probe(const TDBackupIO *io,void *scratch,size_t scratch_bytes,TDBackupWord *out){
+ memset(out,0,sizeof *out);
+ if(!io||!scratch||scratch_bytes<TD_BK_SCRATCH){out->flags=TD_BK_UNSURE;return;}
+ TDBackupPass once;memset(&once,0,sizeof once);once.scratch=scratch;td_backup_step(io,&once,out);
 }

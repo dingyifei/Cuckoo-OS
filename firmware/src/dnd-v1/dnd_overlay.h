@@ -50,7 +50,7 @@
 #define DND_SCREEN_CY (TIO_MENU_H / 2)
 #define DND_LINE_CY ((TIO_PAGE_M1 + TIO_PAGE_B1) / 2)
 #define DND_LINE_DY (DND_LINE_CY - DND_SCREEN_CY)
-#define DND_FONT_PX TIO_FONT_TITLE                  /* lens-title: menu_font(24, 0) */
+#define DND_FONT_PX TIO_FONT_TITLE                  /* lens-title: tft_page_font(24) */
 #define DND_LINES_MAX 2                             /* two wrapped lines fit band B; a third would not */
 _Static_assert(DND_FONT_PX == 24, "the overlay text is the 24 px default-chain font (owner decision 9)");
 _Static_assert(DND_LINE_CY - DND_LINES_MAX * DND_FONT_PX / 2 >= TIO_PAGE_M1 &&

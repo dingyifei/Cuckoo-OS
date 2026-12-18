@@ -24,7 +24,7 @@ static TNRuntime route;
 int main(int argc, char **argv)
 {
   if (argc < 3 || (argv[1][0] != 'm' && argv[1][0] != 'n')) { fprintf(stderr, "usage: %s m|n FILE...\n", argv[0]); return 2; }
-  const TNUI ui = { NULL, yes, enter, render, power, leave };
+  const TNUI ui = { NULL, yes, enter, render, power, leave, NULL, NULL };
   tn_init(&route);
   memset(&music, 0, sizeof music);
   int bad = 0;

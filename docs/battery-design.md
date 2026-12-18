@@ -22,13 +22,13 @@ Nothing on the glasses' own display changes.
 
 Two MAX17335 charger + fuel gauge chips: left at I2C address 0x36 (second address 0x0b), right at 0x76 (0x4b), on AP I2C port 0. Registers above 0xff live at the second address; the stock read primitive picks it itself.
 
-Stock symbols used (1.0.6.11; 1.0.5.12 in the rebase table):
+Stock symbols used by the readout. Their instructions are the same on both versions but for branch targets and literal words. Other stock addresses on this page are those of 1.0.6.11 unless the text names 1.0.7.22.
 
-| symbol | stock | what it is |
-|---|---|---|
-| `gauge_dev_left` / `gauge_dev_right` | FUN_1061d548 / FUN_1061d558 | the registrar's device records, NULL when a chip was not registered |
-| `gauge_awake` | FUN_1061d568 | false in ship mode (record byte 0x58) |
-| `gauge_read_raw` | FUN_1061f12c | `max17335_read_reg`: one write-then-read, 2 bytes little-endian |
+| symbol | stock 1.0.6.11 | stock 1.0.7.22 | what it is |
+|---|---|---|---|
+| `gauge_dev_left` / `gauge_dev_right` | FUN_1061d548 / FUN_1061d558 | FUN_1067644c / FUN_1067645c | the registrar's device records, NULL when a chip was not registered |
+| `gauge_awake` | FUN_1061d568 | FUN_1067646c | false in ship mode (record byte 0x58) |
+| `gauge_read_raw` | FUN_1061f12c | FUN_10678034 | `max17335_read_reg`: one write-then-read, 2 bytes little-endian |
 
 Stock's own checked read wrapper (FUN_1061c740) is exactly: NULL record or output → -22, ship mode → -108, otherwise the read primitive. The module repeats those three tests instead of binding it, because the rebase generator's positional method misplaces the wrapper on 1.0.6.11 (stock inserted code ahead of it) and rejects the row.
 
@@ -136,6 +136,7 @@ Nothing branches into the relocated instructions. The rebase table derives the s
 - The keep-alive also governs the discharge block when Config2.BlockDis is 1. Stock never sets that bit, the readout shows it, and the glasses refuse a HOLD while it is on (above). Step 17 also stops if it is on.
 - With nProtCfg.ChgWDTEn on, a hold longer than about 11 s can raise the charge watchdog (ChgWDT), and whether that clears by itself is as unproven as BlockChg. Step 17 stops if it is on, on either side.
 - A hold at a full battery may make the chip drop its full-charge state, so charging restarts below 100 %, as after a replug. The tests stay at 40 to 70 %.
+- A gauge interrupt during a hold: stock's handler then clears the interrupt flags with a write to Status (0x00). On 1.0.6.11 it writes 0x0000 (0x1061d156). That also puts 0 in bit 5, the one bit that the keep-alive's 0xffdf clears, so one interrupt could feed a held chip once. On 1.0.7.22 it writes 0x0020 (0x1067605a), which puts 1 in bit 5, so an interrupt should no longer feed a held chip. The written values are read in both images; what the chip does with them is inferred and not yet seen on glasses.
 
 **Not proven: that charging comes back.** No datasheet sentence says a charge block clears when the keep-alive returns. Stock never clears ProtStatus.BlockChg.
 
@@ -188,7 +189,7 @@ Asked for by the owner on 2026-11-24 (stop at about 80 %), designed in decomp `b
 
 **Telling the charger "full".** An optional second step, off by default: "Tell the charger it is full while held". Stock's case keeps feeding until the glasses report exactly 100 in their reply to its status request, with the lid closed and the case on its own battery (R5.4). While the switch is on and both sides are held, the glasses answer that request with 100; otherwise with the real level. The case then switches its output off completely and the glasses run from their own cells. When it powers them again is not established: stock's case re-powers on its hourly alarm, the lid, case USB, the button or a reinsertion, but its presence check in idle can also register a removal, and then only a reinsertion restarts it (R5 check). The case steps of the device check were not run (owner, 2026-12-03), so this is still open. With the lid open or the case on USB the case never stops, and the chip hold alone holds. The case light shows green while the glasses report 100.
 
-- *The patch.* One BL at the opcode-1 Batt Report (0x106527a0, stock's call of the battery-level getter 0x10650a40) now calls `battery_report_batt`, which calls the getter and passes its value through `tbl_report` (R5.1 option A). The update gate and the getter's six other callers keep the real level (R5.2, R5.3). The syslog line "Batt: %d%%" and the 0x502 trace record on this one path show the byte returned, so they read 100 while the charger is told 100.
+- *The patch.* One BL at the opcode-1 Batt Report (0x106527a0, stock's call of the battery-level getter 0x10650a40; on 1.0.7.22 0x10899778 and 0x108980b8) now calls `battery_report_batt`, which calls the getter and passes its value through `tbl_report` (R5.1 option A). The update gate and the getter's six other callers keep the real level (R5.2, R5.3). The syslog line "Batt: %d%%" and the trace record on this one path (id 0x502, on 1.0.7.22 0x607) show the byte returned, so they read 100 while the charger is told 100.
 - *Who asks.* The status request is the case's poll. Whether the TypeC clip sends it is not in the inputs (the clip's firmware is not there). `tbl_report` records the time of every request and the byte answered, and the phone shows them ("Charger: …; asked N s ago, answered X %", or "has not asked since the glasses started"). In the device check the clip never asked in 63 minutes with the switch on, so on the clip the switch changes nothing.
 - *Re-power.* Each re-power is a new insertion for the limit: Config2 and the level are read at the first keep-alive. Expected, not guaranteed by anything in the code: stock's worker runs that keep-alive about 0.5 s after the output comes on, before the case's first poll at about 2.5 s (R5). Then a side at or above the stop threshold is held at once and the poll gets 100; a side below it charges to the target first and a later poll gets 100. If the poll comes first, it gets the real level, and a later one gets 100.
 - *What gives the real level back.* Taking the glasses out, a restart, the phone turning the limit or the switch off, a full charge asked for, or one side no longer held.

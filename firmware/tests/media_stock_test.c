@@ -21,6 +21,8 @@ static void *locked, *unlocked; static int lock_ret;
 int stock_mutex_lock(void *m) { locked = m; return lock_ret; }
 int stock_mutex_unlock(void *m) { unlocked = m; return 0; }
 void tmh_rc_run(uint8_t code, void *arg) { (void)code; (void)arg; }
+void notif_gone_link_down(void) {}   // notif-v1/notif_gone.c, tested by media_ams_test.c
+void notif_gone_link_unseen(void) {}
 void stock_ancs_on_disconnect(void *c, const void *a) { (void)c; (void)a; }
 void stock_ancs_on_discover(void *c, uint8_t s, const uint8_t *u, uint16_t a, uint16_t b) { (void)c; (void)s; (void)u; (void)a; (void)b; }
 void stock_ancs_on_write(void *c, uint8_t s, uint16_t h) { (void)c; (void)s; (void)h; }

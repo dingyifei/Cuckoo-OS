@@ -27,12 +27,14 @@
  *      switch.
  * Built with the tree's base flags, like tmg13-lock-native. */
 #define main lock_native_test_main
+#define LOCK_NATIVE_TEST_LABEL_SETTERS   /* menu_text_font is below, with the font side's stock */
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wreturn-type"   /* its main relies on main's implicit return 0; renamed, it is never called */
 #include "lock_native_test.c"
 #pragma clang diagnostic pop
 #undef main
 #include "notif-v1/notif_card.h"
+#include "notif-v1/notif_page.h"   /* the card's page fields, per stock base */
 
 /* ------------------------------------------------------------------ the font side's stock */
 static void ls_glyph_dsc(void) {}
@@ -52,6 +54,8 @@ void *tio_lv_malloc(size_t bytes)
   ls_allocs++;
   return malloc(bytes);
 }
+void tio_lv_free(void *p) { (void)p; assert(!"nothing is freed here"); }
+const TFTFont *stock_punct_font(int size) { (void)size; assert(!"no Chinese stock page in this test"); return NULL; }
 const TFTFont *app_font_get(int size, int pixel, int kind, int style)
 {
   assert(size == TIO_STOCK_FONT_SIZE_TEXT && pixel == 0 && kind == 0 && style == TIO_STOCK_FONT_STYLE_REGULAR);
@@ -100,7 +104,8 @@ void menu_text_font(void *obj, void *font, uint32_t selector)
    pointers), then the layout, whose thunk sets r6 = notif_card_measure_font(page, r6) (the thunk is Arm code; this is
    its C call). Labels are new objects at every build, as after onDestroy -> onInit. Returns the layout's font. */
 static _Alignas(8) uint8_t ls_page[0x300];
-static const uint32_t ls_label_off[4] = {0x1f8, 0x1ec, 0x1f0, 0x1fc};
+_Static_assert(NOTIF_PAGE_REPLY + 4 <= sizeof ls_page, "the model page holds every card field of this base (notif_page.h)");
+static const uint32_t ls_label_off[4] = {NOTIF_PAGE_APPNAME, NOTIF_PAGE_TITLE, NOTIF_PAGE_SUBTITLE, NOTIF_PAGE_BODY};
 enum { LS_HANDLE_BASE = 0x2000, LS_HANDLE_STEP = 0x10 };
 static void *ls_label(int i)
 {
@@ -214,7 +219,9 @@ static void case_d(void)
   assert(lock_card_font_slot() == slot && c->card_font == f1);   /* the lock never touches the slot */
   /* onInit: notif_create builds the card again: four NEW labels, each given the same font; no second font, no free. */
   const TFTFont *f2 = ls_card_build();
-  assert(f2 == f1 && c->card_font == f1 && ls_allocs == 1 && ls_font_requests == 1 && ls_fonts == 8 && ls_modes == 8);
+  /* Two font requests: the card's one, and the PIN screen's (pin_font in lock_native.c asks tft_page_font16, one 20 px request,
+     when the key opened the cover; here the node holds stock's font, so it gives NULL and no label setter runs for the PIN labels). */
+  assert(f2 == f1 && c->card_font == f1 && ls_allocs == 1 && ls_font_requests == 2 && ls_fonts == 8 && ls_modes == 8);
   for (int i = 4; i < 8; i++) assert(ls_font_obj[i] == ls_label(i) && ls_font_set[i] == f1);
   for (int i = 0; i < 4; i++) assert(ls_font_obj[i] != ls_font_obj[i + 4]);   /* the labels were re-created */
   assert(memcmp(&snap, f1, sizeof snap) == 0);   /* read after the rebuild: still allocated (ASan) and unchanged */

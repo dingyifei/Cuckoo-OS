@@ -3,9 +3,9 @@
  * by tests/stock_layout_test.py: the LVGL global (table display_unit), the dispatch callbacks of stock's two draw
  * units (table render_dispatch_gpu and render_dispatch_sw), and the RAM bounds (the .data copy destination and the
  * end of stock's heap region). */
-#define IDLE_LVGL_GLOBAL 0x1850ce1c
-#define IDLE_DISPATCH_GPU 0x10462225
-#define IDLE_DISPATCH_SW 0x105700ef
+#define IDLE_LVGL_GLOBAL 0x18553bfc
+#define IDLE_DISPATCH_GPU 0x104a92dd
+#define IDLE_DISPATCH_SW 0x105a673b
 #define IDLE_RAM_START 0x18000000
 #define IDLE_RAM_END 0x1b600000
 static bool ram(uint32_t p,uint32_t extent){

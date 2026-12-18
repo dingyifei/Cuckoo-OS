@@ -103,8 +103,20 @@ static bool backup_valid(const TDSample *s){
  if(f&TD_BK_VOLUME){if(!b->total_kib||b->free_kib>b->total_kib)return false;}else if(b->free_kib||b->total_kib)return false;
  return true;
 }
+/* The wear-chip probe's word: only in a status reply, only from glasses with caps bit 21, and every field consistent with
+ * the others (a hit on a port whose bus was opened, at most 8 hits per opened port, bytes only behind their bits). */
+static bool wear_valid(const TDSample *s){
+ uint32_t w=s->wear.word,f=s->wear.status,hits=TW_W_HITS(w),buses=0;
+ if(!(s->extension_valid&TD_EXT_WEAR))return !w&&!f;
+ if(s->kind!=TD_STATUS||!(s->caps&TD_CAP_WEAR_PROBE))return false;
+ for(unsigned n=0;n<3;n++)buses+=(f&(TW_S_BUS0<<n))!=0;
+ if(((f&TW_S_AFTER)&&(f&TW_S_CONTROLS)!=TW_S_CONTROLS)||((f&TW_S_CONTROLS)&&!(f&(TW_S_BUS0|TW_S_BUS0<<1))))return false;
+ if(!hits)return !w;
+ if(hits>8*buses||(w&0xf000u)||TW_W_PORT(w)>2||!(f&(TW_S_BUS0<<TW_W_PORT(w)))||!(w&(TW_W_WHO_OK|TW_W_REV_OK)))return false;
+ return ((w&TW_W_WHO_OK)||!TW_W_WHO(w))&&((w&TW_W_REV_OK)||!TW_W_REV(w));
+}
 static bool sample_valid(const TDSample *s){
- if(!s||!s->session||!s->sequence||(s->build!=TD_BUILD_TMG4&&s->build!=TD_BUILD_TMG5&&s->build!=TD_BUILD_TMG6)||s->kind>TD_CALIBRATION||(s->valid>>TD_RESERVED)||s->event_count>TD_RING||s->flags>1||(s->caps&~(s->build==TD_BUILD_TMG6?TD_BITS_KNOWN:s->build==TD_BUILD_TMG5?TD_CAPS_TMG5:TD_CAPS_ALL))||(s->extension_valid&~31u)||!detent_valid(s->caps,s->detent)||s->language>1||s->language_source>2||s->calibration_state>TK_OVERFLOW||s->calibration_result>TK_OVERFLOW_RESULT||(s->settings_flags&~7u))return false;
+ if(!s||!s->session||!s->sequence||(s->build!=TD_BUILD_TMG4&&s->build!=TD_BUILD_TMG5&&s->build!=TD_BUILD_TMG6)||s->kind>TD_CALIBRATION||(s->valid>>TD_RESERVED)||s->event_count>TD_RING||s->flags>1||(s->caps&~(s->build==TD_BUILD_TMG6?TD_BITS_KNOWN:s->build==TD_BUILD_TMG5?TD_CAPS_TMG5:TD_CAPS_ALL))||(s->extension_valid&~63u)||!detent_valid(s->caps,s->detent)||s->language>1||s->language_source>2||s->calibration_state>TK_OVERFLOW||s->calibration_result>TK_OVERFLOW_RESULT||(s->settings_flags&~7u))return false;
  for(unsigned i=0;i<TD_METRICS;i++)if(!(s->valid&(1u<<i))&&s->values[i])return false;
  if(s->kind==TD_SAMPLE&&s->calibration_result)return false;
  if(s->extension_valid&TD_EXT_NAND){if(!s->nand_total||s->nand_total>UINT32_MAX||s->nand_available>s->nand_total)return false;}else if(s->nand_total||s->nand_available)return false;
@@ -113,24 +125,29 @@ static bool sample_valid(const TDSample *s){
  uint64_t net=s->calibration_net<0?0u-(uint64_t)s->calibration_net:(uint64_t)s->calibration_net;
  if(s->extension_valid&TD_EXT_CALIBRATION){if(!s->calibration_state||!s->calibration_window||!s->calibration_sequence||s->calibration_elapsed>TK_MAX_LEASE_MS||s->calibration_absolute<net||(!s->calibration_samples&&(s->calibration_net||s->calibration_absolute)))return false;}
  else if(s->calibration_state||s->calibration_window||s->calibration_elapsed||s->calibration_samples||s->calibration_net||s->calibration_absolute||s->calibration_sequence)return false;
- return backup_valid(s);
+ return backup_valid(s)&&wear_valid(s);
 }
 bool td_encode(const TDSample *s,uint8_t *p,size_t n){
- if(!p||n!=TD_WIRE_BYTES||!sample_valid(s))return false;memset(p,0,n);memcpy(p,"TDG1",4);p[4]=2;p[5]=s->kind;p[6]=0;p[7]=1;
+ if(!p||n!=TD_WIRE_BYTES||!sample_valid(s)||!td_backup_refresh_fits(&s->backup))return false;memset(p,0,n);memcpy(p,"TDG1",4);p[4]=2;p[5]=s->kind;p[6]=0;p[7]=1;
  put(p+8,s->session);put(p+12,s->sequence);put(p+16,s->tick_ms);put(p+20,s->probe_ms);put(p+24,s->valid);put(p+28,s->build);
  for(unsigned i=0;i<TD_METRICS;i++)put(p+32+4*i,s->values[i]);put(p+112,s->event_count);put(p+116,s->events_lost);put(p+120,s->flags);
  memcpy(p+124,s->build==TD_BUILD_TMG6?"TMG6":s->build==TD_BUILD_TMG5?"TMG5":"TMG4",4);memcpy(p+128,s->build_sha,32);put(p+160,s->caps);put(p+164,s->extension_valid);put64(p+168,s->nand_total);put64(p+176,s->nand_available);put(p+184,s->tile_generation);put(p+188,s->detent);
  p[192]=s->language;p[193]=s->language_source;p[194]=s->calibration_state;p[195]=s->calibration_result;put(p+196,s->calibration_window);put(p+200,s->calibration_elapsed);put(p+204,s->calibration_samples);put64(p+208,(uint64_t)s->calibration_net);put64(p+216,s->calibration_absolute);put(p+224,s->calibration_sequence);put(p+228,s->settings_flags);
- /* 232..251: the backup word (zero unless TD_EXT_BACKUP); 251 stays zero. */
+ /* 108..111 (the reserved metric, always zero) carries the wear word with TD_EXT_WEAR. 232..250: the backup word (zero unless
+  * TD_EXT_BACKUP); 251: the wear status byte (zero unless TD_EXT_WEAR). */
+ if(s->extension_valid&TD_EXT_WEAR)put(p+108,s->wear.word);p[251]=s->wear.status;
  put(p+232,s->backup.flags);p[236]=s->backup.items;p[237]=s->backup.members;p[238]=s->backup.present;p[239]=s->backup.failed;put(p+240,s->backup.bytes);
  put16(p+244,s->backup.free_kib);put16(p+246,s->backup.total_kib);put16(p+248,s->backup.ms);p[250]=s->backup.missing;put(p+252,td_crc(p,252));return true;
 }
 bool td_decode(const uint8_t *p,size_t n,TDSample *s){
  if(!p||!s||n!=TD_WIRE_BYTES||memcmp(p,"TDG1",4)||p[4]!=2||p[5]>TD_CALIBRATION||p[6]||p[7]!=1||memcmp(p+124,get(p+28)==TD_BUILD_TMG6?"TMG6":get(p+28)==TD_BUILD_TMG5?"TMG5":"TMG4",4)||get(p+252)!=td_crc(p,252))return false;
- if(p[251])return false;TDSample v;memset(&v,0,sizeof v);v.kind=p[5];v.session=get(p+8);v.sequence=get(p+12);v.tick_ms=get(p+16);v.probe_ms=get(p+20);v.valid=get(p+24);v.build=get(p+28);
+ TDSample v;memset(&v,0,sizeof v);v.kind=p[5];v.session=get(p+8);v.sequence=get(p+12);v.tick_ms=get(p+16);v.probe_ms=get(p+20);v.valid=get(p+24);v.build=get(p+28);
  for(unsigned i=0;i<TD_METRICS;i++)v.values[i]=get(p+32+4*i);v.event_count=get(p+112);v.events_lost=get(p+116);v.flags=get(p+120);memcpy(v.build_sha,p+128,32);v.caps=get(p+160);v.extension_valid=get(p+164);v.nand_total=get64(p+168);v.nand_available=get64(p+176);v.tile_generation=get(p+184);v.detent=get(p+188);
  v.language=p[192];v.language_source=p[193];v.calibration_state=p[194];v.calibration_result=p[195];v.calibration_window=get(p+196);v.calibration_elapsed=get(p+200);v.calibration_samples=get(p+204);v.calibration_net=signed64(get64(p+208));v.calibration_absolute=get64(p+216);v.calibration_sequence=get(p+224);v.settings_flags=get(p+228);
  v.backup.flags=get(p+232);v.backup.items=p[236];v.backup.members=p[237];v.backup.present=p[238];v.backup.failed=p[239];v.backup.bytes=get(p+240);v.backup.free_kib=get16(p+244);v.backup.total_kib=get16(p+246);v.backup.ms=get16(p+248);v.backup.missing=p[250];
+ if(v.extension_valid&TD_EXT_WEAR){v.wear.word=v.values[TD_RESERVED];v.values[TD_RESERVED]=0;}v.wear.status=p[251];
+ /* A state that the rest of the word contradicts costs only the state, not the whole status with its capability bits. */
+ if(!td_backup_refresh_fits(&v.backup))v.backup.flags|=TD_BK_REFRESH;
  if(!sample_valid(&v))return false;*s=v;return true;
 }
 bool td_nand_metrics(const void *data,size_t bytes,uint64_t *total,uint64_t *available){

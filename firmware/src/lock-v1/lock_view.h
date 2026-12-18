@@ -66,6 +66,16 @@ bool tlv_open(TLKView *,const TNWidgets *,void *surface,void *parent);
 bool tlv_layout(TLKView *,const TLVScene *,unsigned lang);
 bool tlv_draw(TLKView *,const TLVScene *,unsigned lang);
 void tlv_close(TLKView *);
+/* TMG27: the PIN screen's band T labels (hint, time, battery; lens-label, 18 px) may draw in turbo-px16, our 16 px table
+ * (pinfont(3): font-v1/font_test.c tft_page_font16, line height 18), instead of stock's 18 px font. lock_native.c asks for it
+ * once per cover and moves the three labels to it only when covered(font, text) holds for every text they can show in this
+ * language: the hint (TT_LOCK_HINT) and the status characters below, which are all that hhmm and percent in lock_view.c write
+ * ("--:--", HH:MM, "--%", N%). Otherwise all three keep stock's font, so the screen never mixes the two. covered is
+ * font_test.c's tft_text_covered in the image (0 for a NULL font or one that is not one of the module's tables). */
+#define TLV_PIN_STATUS_CHARS "0123456789:-%"
+bool tlv_pin_text_covered(const void *font,unsigned lang,int (*covered)(const void *font,const char *utf8));
+/* Label i's box as tlv_open places it (for the native side, which re-places the three labels for the pixel font). */
+TIORect tlv_label_rect(unsigned i);
 /* The canvas buffers, for the alignment checks of the host tests. */
 static inline const uint8_t *tlv_canvas_pixels(const TLKView *v,unsigned i){
  return i==TLV_CARET?v->caret_px:i==TLV_GLYPH?v->glyph:i<TLV_TRACK0?v->dot_px:v->track_px;

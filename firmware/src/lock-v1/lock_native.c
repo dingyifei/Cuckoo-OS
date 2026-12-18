@@ -7,8 +7,14 @@
 #include "lock_service.h"
 #include "../media-v1/media_native.h"
 #include "../dump-v1/dump_native.h"
+#include "../shell-v1/shell_native.h"
+#include "../notif-v1/notif_gone.h"
+#include "../recovery-v1/refresh.h"
 #include "lock_view.h"
 #include "lock_anchor.h"
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
+#include "../recovery-v1/observe.h"
+#endif
 #include "../battery-v1/battery_hold.h"
 #include "../common-v1/knob_detent.h"
 #include "../common-v1/tio_ui.h"
@@ -50,6 +56,9 @@ extern unsigned tio_lang_stored(void);
  * tio_card_up (stage 1 loads, then the off switch G = the board guard's decision, then the stock calls) and the card
  * features' one test switch TIO_HOLD_FAULT_TEST, both from this header. */
 #include "notif-v1/notif_card_up.h"
+#include "stock_layout.h"
+#include "font-v1/font_test.h"   /* TMG27: tft_page_font16 and tft_text_covered, for the PIN screen's pixel font (pin_font below) */
+extern void menu_text_font(void *,void *,uint32_t);
 extern void native_report_activity(void);
 /* global-remote-v1/remote_native.c, LVGL thread: one find(); cancels an ACTIVE phone-started knob calibration session (the
  * hold withholds its raw counts) and returns the live detent D (300..600), as tio_knob_detent() does. */
@@ -88,7 +97,8 @@ typedef struct {
  int32_t wheel_acc;uint32_t wheel_ms;
  bool was_folded;
  volatile uint32_t motion_rx;   /* "motion seen" messages counted by lock_motion_rx (RPMsg receive path, the only writer) */
- uint32_t motion_seen;          /* motion_rx at the last tick */
+ uint32_t motion_seen;          /* motion_rx at the last tick; the times DIAG reports are in svc.log */
+ volatile uint32_t rx_ms;       /* stream_tick of the latest report, written by lock_motion_rx before it counts */
  bool pending;      /* storage not mounted yet: the record is unknown, so dark and gated with no input (§7 boot) */
  uint32_t load_ms;  /* stream_tick of the last mount check */
  uint8_t tr_state;  /* the last state sync saw (trace builds) */
@@ -109,7 +119,7 @@ typedef struct {
  int ui_tid;          /* TMG24 F6: the task id of the held wheel read, which LVGL's indev timer runs (the LVGL thread); 0 until
                          the first held read. lock_on_ui_thread compares the remote's inject with it before the card predicate,
                          so G (tb_guard_on) is never read off the LVGL thread there (tb_guard.c's store order needs that) */
- uint16_t knob_d;     /* TMG24: the knob detent D kept by global-remote-v1/remote_native.c detent_of before the menu loaded the
+ uint16_t knob_d;     /* TMG24: the knob detent D (and above its 12 bits the fast-turn level) kept by global-remote-v1/remote_native.c detent_of before the menu loaded the
                          settings (the first readable load), 0 = none; dropped by every menu file write (menu_files.inc). UI thread
                          only, zeroed at boot with the rest, never touched by the lock */
  void *media;         /* TMG24 music from any app (media-v1/media_native.h): its heap block, allocated at lock_boot next to
@@ -118,6 +128,18 @@ typedef struct {
                          freed, so rnlink's threads find it through the anchor; never touched by the lock */
  void *notif_ctl;     /* the paging control block: allocated by the paging callback at the first gated, held KEY of this
                          LockCtl, reused for every later card (a rebuilt card included), never freed */
+ NotifGone notif_gone;   /* the last notifications removed on the phone (notif-v1/notif_gone.h): kept here for the same reason,
+                            zeroed at boot with the rest, never touched by the lock */
+ void *wear;          /* the wear-chip probe's word (diagnostics-v1/wear_probe.c): NULL until the first status query that runs
+                         the pass, then never freed, so the boot has one answer; UI thread only, never touched by the lock */
+ void *refresh;       /* the backup refresh (recovery-v1/hooks.c): its heap block, bound by the update service's init through the
+                         anchor and never freed (a worker may hold it); NULL until then, and for a LockCtl made later, which so
+                         never starts a worker. The tick polls it; never touched by the lock */
+ void *shell;         /* the glasses shell (shell-v1/shell_native.c): its heap block, NULL until the first OPEN of this boot, then
+                         never freed (a job on rnlink's control thread holds it); never touched by the lock */
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
+ REObservation *recovery;   /* observation only, valid for the published block’s lifetime */
+#endif
 } LockCtl;
 #define PENDING_UNTIL_MS 60000u   /* also the window in which the assistant and microphone gates refuse without a lock */
 #define PENDING_EVERY_MS 1000u
@@ -128,10 +150,20 @@ static TLKLoad load_kind(const TLKService *s){return s->lock.damaged?TLK_LOAD_DA
 static uint32_t now_s(void){int64_t t=pmu_rtc_epoch();return t>=PMU_MIN&&t<PMU_MAX?(uint32_t)t:0;}
 
 /* ---------------------------------------------------------------- head motion (docs/lock-design.md §7) */
+/* Head motion needs the Bluetooth core's module (bth-v1). build.py passes -DTIO_BTH_MODULE=0 to a tree whose
+ * build-inputs.json has no bth block (the 1.0.5.x bases; a 1.0.7.22 tree that ships without the module): then no
+ * "motion seen" ever arrives and head motion is not offered: the status leaves TLK_F_MOTION_SUPPORTED clear and
+ * MOTION_ON is refused with nothing sent, so the phone says head motion is not supported. With a bth block (1.0.6.11
+ * since TMG14, 1.0.7.22 since TMG27) the define is absent and head motion is offered. Host compiles get 1 unless they
+ * pass the define. */
+#ifndef TIO_BTH_MODULE
+#define TIO_BTH_MODULE 1
+#endif
+#define LOCK_MOTION TIO_BTH_MODULE
 /* One "motion seen" from the Bluetooth core, called by lock_hook_neck_rx (trampolines.S) in the RPMsg receive path:
  * finds the state through the any-thread anchor and counts; the tick reads the count. Before the lock exists, or while
  * the anchor is displaced, the message is dropped (the tick puts the anchor back). */
-void lock_motion_rx(void){LockCtl *c=lock_anchor_any();if(c&&c->magic==LOCK_MAGIC)c->motion_rx++;}
+void lock_motion_rx(void){LockCtl *c=lock_anchor_any();if(c&&c->magic==LOCK_MAGIC){c->rx_ms=stream_tick();__atomic_fetch_add(&c->motion_rx,1u,__ATOMIC_RELEASE);}}
 /* "Motion on" to the Bluetooth core's hook, fire-and-forget: stock's neck envelope, a timed send that never waits for
  * room, no ACK wait. Called for the phone's MOTION_ON (UI thread). The core's enable word is zero after every boot, so
  * the phone sends this after each connection; a repeat is harmless. */
@@ -165,6 +197,28 @@ static void cover_drop(LockCtl *c){
  if(c->cover){tio_lv_obj_delete(c->cover);c->cover=NULL;layers_hidden(false);}
  c->status_read=false;
 }
+/* TMG27: the PIN screen's band T labels (hint, time, battery) in our pixel font. They are lens-label (18 px); pinfont(3) gives
+ * them turbo-px16, tft_page_font16 (font-v1/font_test.c): the 16 px Unifont cell, line height 18, from the 20 px node's block, at
+ * Small and at Medium alike, so the text size the wearer chose for RayNeo's pages doesn't change them. (pinfont(1) and (2) used
+ * the 12 px tables; the owner asked for about 16 px.) Only when lock_view.c's tlv_pin_text_covered says that font is one of the
+ * module's tables and holds every text the three labels can show in this cover's language; otherwise (the fonts not installed
+ * yet, as on 1.0.7.22 before the first frame, or a text it lacks) all three keep stock's 18 px font, as before. Each label keeps
+ * its box's x and width; its height becomes the font's line and it moves down by half the difference, so the 18 px line (ink in
+ * its rows 1 to 16) sits 2 px down, on the centre of the 22 px lens-label box (tio_hint_rect, TLV_STATUS_W). Widths at 8 px per
+ * Latin cell and 16 px per hanzi: hint 208 px (English) and 200 px (Chinese) of 460, time 40 and battery at most 32 of 64.
+ * UI thread, right after tlv_open (the labels are new with every cover). */
+static int pin_covered(const void *font,const char *utf8){return tft_text_covered((const TFTFont *)font,utf8);}
+static void pin_font(LockCtl *c){
+ const TFTFont *f=(const TFTFont *)tft_page_font16();
+ if(!tlv_pin_text_covered(f,c->lang,pin_covered))return;
+ const int line=(int)f->line_height;if(line<8||line>TIO_LINE(TIO_FONT_LABEL))return;
+ static const unsigned ids[]={TLV_HINT,TLV_TIME,TLV_BATT};
+ for(unsigned i=0;i<sizeof ids/sizeof ids[0];i++){
+  void *o=c->view.labels[ids[i]];const TIORect r=tlv_label_rect(ids[i]);
+  menu_text_font(o,(void *)f,0);tio_lv_obj_set_size(o,r.w,line);native_align(o,1,r.x,r.y+(r.h-line)/2);
+ }
+ TR("[TurboLock] pin labels in the pixel font");
+}
 /* The cover: one black object on the sys layer with the top layer hidden, and the lock view created on it. The view's
  * root takes the cover's size, which LVGL applies at its next layout pass, so the view opens on a later call (the next
  * key, wheel step or 250 ms tick). Returns 1 ready, 0 waiting for the layout, -1 failed (the caller keeps the panel dark). */
@@ -183,6 +237,7 @@ static int cover_make(LockCtl *c){
   return 0;
  }
  TNWidgets w=tn_lvgl_widgets();if(!tlv_open(&c->view,&w,NULL,c->cover)){TR("[TurboLock] view open failed");cover_drop(c);return -1;}
+ pin_font(c);
  menu_text_align(c->view.labels[TLV_BATT],3,0);   /* battery right-aligned to the core edge, as on the launcher menu */
  menu_text_align(c->view.labels[TLV_M],2,0);menu_text_align(c->view.labels[TLV_B],2,0);   /* the message lines centred */
  c->view_open=true;return 1;
@@ -216,8 +271,8 @@ static bool cover_raise_over_focus(LockCtl *c){
 }
 static void go_dark(LockCtl *c){c->dark=1;cover_drop(c);(void)nav_force_off();}
 
-/* Brings the panel, the cover and the gates in line with the lock state. UI thread only. */
-static void sync(LockCtl *c,uint32_t now_ms){
+/* Brings the panel, the cover and the gates in line with the lock state. UI thread only, called only by sync below. */
+static void sync_state(LockCtl *c,uint32_t now_ms){
  TLK *t=&c->svc.lock;
  if(t->state!=c->tr_state){TR("[TurboLock] state %u->%u ms=%u dark=%u cover=%u",c->tr_state,t->state,now_ms,c->dark,c->cover!=NULL);c->tr_state=(uint8_t)t->state;}
  c->locked=tlk_locked(t)?1:0;
@@ -239,7 +294,11 @@ static void sync(LockCtl *c,uint32_t now_ms){
   if(k<0){t->state=tlk_locked(t)?TLK_DARK:t->state;go_dark(c);c->locked=tlk_locked(t)?1:0;return;}   /* backstop: dark */
   /* k==0: the black cover is created but LVGL has not laid it out (so not drawn) yet. The panel stays as it is (dark
    * stays dark and gated) until a later sync finds it laid out: turning it on now would light the panel on the last
-   * frame stock drew under it (emulator runs LKF-F2b and LKF-B1: one dashboard frame, 45-90 ms, before the cover). */
+   * frame stock drew under it (emulator runs LKF-F2b and LKF-B1: one dashboard frame, 45-90 ms, before the cover).
+   * On 1.0.7.22 laid out does not mean drawn right after a start: stock switches drawing on only when its plug-in scan
+   * has ended, 0.3 to 0.7 s after the input loop starts (emulator logs; not measured on glasses). A press in that time
+   * can light the panel on the last picture before the PIN screen is drawn; the entry grace (TLK_ENTRY_GRACE_MS) drops
+   * the input of about that long. */
   if(k>0){
    bool was=c->dark;c->dark=0;
    TLVScene s;tlv_snapshot(&s,t,now_s(),now_ms);
@@ -268,6 +327,42 @@ static void sync(LockCtl *c,uint32_t now_ms){
  if(c->locked&&!c->was_folded){if(!c->kws_off||(uint32_t)(now_ms-c->kws_ms)>=KWS_REPEAT_MS){kws_disable();c->kws_off=true;c->kws_ms=now_ms;}}
  else if(!c->locked&&c->kws_off){c->kws_off=false;if(!c->was_folded)kws_enable();}
 }
+/* 1.0.7.22: a Muse voice turn that is still running ends when the lock engages (docs/lock-design.md §6a), as it does in
+ * stock when its page goes: cancelled, then the recorder off (lock_stock.h has why in this order). A turn that still waits
+ * for the microphone is cancelled too, so it never starts. The Muse page stays open under the dark. */
+static void muse_end(void){
+ if(!stock_muse_running())return;
+ TR("[TurboLock] muse end");stock_muse_cancel();stock_muse_mic_stop();
+}
+/* sync_state, then once per lock: a Live Rewind and a Muse voice turn that are still running end (docs/lock-design.md §6a).
+ * Every way into a lock comes through here with c->locked going 0 to 1 (the phone, the idle and fold rules, a locked or
+ * Pending boot). Both ends are stock's own (lock_stock.h), Live Rewind's the one a press on the Recall page takes, on the
+ * thread stock runs them on. They come last: the state, the gates and the dark panel (or, after a press, the PIN screen's
+ * cover) are already in place, and the gates already refuse a new round or turn. With no round open stock's call only closes
+ * what is closed; with no turn running Muse is left alone. */
+static void sync_by(LockCtl *c,uint32_t now_ms,bool self){   /* self: a lock taken here is the glasses' own (idle or fold), for DIAG */
+ bool was=c->locked;
+ sync_state(c,now_ms);
+ if(c->locked&&!was&&self)tlk_log_lock(&c->svc.log,now_ms,now_s(),c->motion_rx!=c->motion_seen);
+ if(c->locked&&!was){TR("[TurboLock] recall end");stock_recall_exit(stock_recall_controller(),1,0);muse_end();}
+}
+static void sync(LockCtl *c,uint32_t now_ms){sync_by(c,now_ms,true);}
+/* The end of a tick for DIAG, after sync: at a lock taken in this tick its reports still counted as waiting, the previous tick as the
+ * last one, and a lock that a report itself set off keeps the gap before that report. seen: motion_rx as the tick read it. */
+static void tick_done(LockCtl *c,uint32_t seen,uint32_t ms,uint32_t s){
+ if(seen!=c->motion_seen){c->motion_seen=seen;tlk_log_motion(&c->svc.log,ms,s);}
+ tlk_log_tick(&c->svc.log,ms,s);
+}
+/* A report that came before the tick could count it (the head-up race): when exactly one is waiting and motion is on, the latest
+ * time it can have arrived, PMU seconds; 0 for none. stream_tick may stand still in deep sleep, so ms only bound how recent the
+ * report is: it came no later than now_s - (now_ms - its ms)/1000. It counts as use there only if that is still inside the idle
+ * time after the last use. Two or more waiting, a read torn by a report arriving meanwhile (the count is read twice), no
+ * valid clock, a clock set back past the last use: 0, the rule as before. */
+static uint32_t rescue(const LockCtl *c,const TLK *t,uint32_t s){
+ const uint32_t n=__atomic_load_n(&c->motion_rx,__ATOMIC_ACQUIRE),at=c->rx_ms,back=(stream_tick()-at)/1000u,idle=(uint32_t)t->rec.idle_min*60u;
+ if(!c->svc.motion_on||n-c->motion_seen!=1u||__atomic_load_n(&c->motion_rx,__ATOMIC_ACQUIRE)!=n||back>=idle)return 0;
+ const uint32_t r=s-back;return t->last_use_s&&r-t->last_use_s<idle?r:0;   /* unsigned: no valid clock (s 0), or r before the last use, wraps and fails */
+}
 static void tick(void *);
 static LockCtl *any(void){LockCtl *c=lock_anchor_any();return c&&c->magic==LOCK_MAGIC?c:NULL;}
 /* The charge hold's state for battery-v1 (UI thread and the gauge work queue): NULL before the lock exists or while its
@@ -275,6 +370,12 @@ static LockCtl *any(void){LockCtl *c=lock_anchor_any();return c&&c->magic==LOCK_
 TBHold *lock_hold_any(void){LockCtl *c=any();return c?&c->charge_hold:NULL;}
 /* TMG24 music (media-v1): any thread through the anchor head, NULL while displaced; lock_media_ui on the UI thread. */
 void *lock_media_any(void){LockCtl *c=any();return c?c->media:NULL;}
+/* Any thread: the removed notifications (notif-v1/notif_gone.c), NULL before the lock exists or while its anchor is
+ * displaced; the cards then show as in stock. */
+NotifGone *lock_notif_gone_any(void){LockCtl *c=any();return c?&c->notif_gone:NULL;}
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
+const REObservation *lock_recovery_head(void){LockCtl *c=any();return c?c->recovery:NULL;}
+#endif
 /* UI thread: the head node (two loads) first, then our node anywhere in the list, then the timer scan. */
 static LockCtl *ui(void){
  LockCtl *c=any();if(c)return c;
@@ -334,7 +435,7 @@ static bool store_mounted(void){uint32_t w[16]={0};return !tap_fs_statfs(NAND_DA
  * unlocked brings back the panel the Pending dark turned off; the wake word is left to stock (Pending turned it off,
  * stock turns it on at its next return to running), so a user who keeps it off does not get it switched on. */
 static void adopt(LockCtl *c,const TLKService *n,bool mounted,bool folded){
- c->pending=false;c->svc=*n;c->svc.motion_supported=true;c->svc.motion_start=motion_start;
+ const TLKMotionLog log=c->svc.log;c->pending=false;c->svc=*n;c->svc.log=log;c->svc.motion_supported=LOCK_MOTION;c->svc.motion_start=LOCK_MOTION?motion_start:NULL;
  if(folded)tlk_fold(&c->svc.lock,now_s());
  native_log(1,0,0,0,"[TurboLock] settle mounted=%u load=%u state=%u ms=%u",mounted,load_kind(&c->svc),c->svc.lock.state,stream_tick());
  if(!tlk_locked(&c->svc.lock)){c->kws_off=false;if(!folded){c->dark=0;cover_drop(c);nav_screen_on(true);}}
@@ -355,21 +456,27 @@ static void tick(void *timer){
  /* The cross-thread anchor must stay at the head of the interceptor list; if it was displaced, go dark while locked
   * (the gates on other threads cannot see the lock meanwhile) and put it back. */
  bool anchored=lock_anchor_present(c);   /* sampled before the reinstall: media must see a displacement (media_native.c) */
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
+ re_observe_tick(c->recovery,anchored);
+#endif
  if(!anchored){TR("[TurboLock] anchor displaced locked=%u",c->locked);if(c->locked)go_dark(c);(void)lock_anchor_install(c);}
+ br_hook_tick(__atomic_load_n(&c->refresh,__ATOMIC_ACQUIRE));   /* the backup refresh's poll: returns at once without its block */
  TLK *t=&c->svc.lock;uint32_t ms=stream_tick(),s=now_s();
  bool folded=fold_edge(c,s);
  t->screen_on=focus_screen_on();
+ const uint32_t seen=c->motion_rx;
  if(c->pending){   /* storage not mounted at boot: check once a second; the first mounted read settles the boot */
   if(ms>=PENDING_UNTIL_MS)pending_check(c,folded,true);
   else if((uint32_t)(ms-c->load_ms)>=PENDING_EVERY_MS){c->load_ms=ms;pending_check(c,folded,false);}
-  if(c->pending){sync(c,ms);return;}
+  if(c->pending){sync(c,ms);tick_done(c,seen,ms,s);return;}
  }
  if(c->lock_request){c->lock_request=0;if(!tlk_locked(t)&&t->state!=TLK_OFF)(void)tlk_phone_lock(t);}
- uint32_t seen=c->motion_rx;
- if(seen!=c->motion_seen){c->motion_seen=seen;TR("[TurboLock] motion seen=%u on=%u state=%u",seen,c->svc.motion_on,t->state);if(c->svc.motion_on)tlk_motion(t,s);}
+ if(seen!=c->motion_seen){TR("[TurboLock] motion seen=%u on=%u state=%u",seen,c->svc.motion_on,t->state);if(c->svc.motion_on){const uint32_t at=rescue(c,t,s);tlk_motion(t,at?at:s);}}
  tlk_tick(t,s,ms);
  sync(c,ms);persist(c);
+ tick_done(c,seen,ms,s);
  dump_native_tick(c->dump);   /* the flash dump: returns at once unless a session is open */
+ shell_native_tick(c->shell);   /* the glasses shell: returns at once unless a session is open */
  media_tick(c->media,anchored);   /* TMG24 music: guard-gated install, timeout, uplink (media_native.c) */
 }
 
@@ -385,24 +492,42 @@ static LockCtl *lock_boot(void){
  if(!mounted&&load_kind(&c->svc)!=TLK_LOAD_GOOD){   /* Pending: dark, no record (a good record is taken even if statfs failed) */
   c->pending=true;tlk_boot(&c->svc.lock,TLK_LOAD_DAMAGED,NULL);c->svc.lock.damaged=false;c->svc.stored=(TLRStored){0,1};
  }
- c->svc.motion_supported=true;c->svc.motion_start=motion_start;c->motion_seen=c->motion_rx;
+ c->svc.motion_supported=LOCK_MOTION;c->svc.motion_start=LOCK_MOTION?motion_start:NULL;c->motion_seen=c->motion_rx;
  c->load_ms=stream_tick();
  c->media=media_boot();   /* TMG24 music: NULL leaves the feature off for this boot */
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
+ c->recovery=stream_memalign(8,sizeof *c->recovery);
+ re_observe_boot(c->recovery);
+#endif
  native_log(1,0,0,0,"[TurboLock] boot mounted=%u load=%u state=%u ms=%u",mounted,load_kind(&c->svc),c->svc.lock.state,c->load_ms);
  c->timer=stream_timer_create(tick,LOCK_TICK_MS,c);
  /* Without a tick the lock cannot run its screens; a locked boot still goes dark and the phone can unlock. */
+ tlk_log_tick(&c->svc.log,c->load_ms,now_s());
+ c->svc.log.unsure=!c->timer||c->load_ms>=PENDING_UNTIL_MS;   /* no tick to time reports, or a state made this late may be the second: DIAG says unavailable */
  c->was_folded=folded_now();if(c->was_folded&&!c->pending)tlk_fold(&c->svc.lock,now_s());
  bool anchored=lock_anchor_install(c);TR("[TurboLock] boot anchor=%u timer=%p tid=%d",anchored,c->timer,td_gettid());
- if(!anchored&&!c->timer){if(c->media)stream_free(c->media);c->magic=0;stream_free(c);return NULL;}   /* not findable again: retry next poll. The media block
+ if(!anchored&&!c->timer){
+#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
+  if(c->recovery)stream_free(c->recovery);
+#endif
+  if(c->media)stream_free(c->media);
+  c->magic=0;stream_free(c);return NULL;}   /* not findable again: retry next poll. The media block
   * goes too: no tick ran, so no AMS hook holds it and nothing else can reach it (its 'never freed' is for a published block). */
- sync(c,stream_tick());
+ sync_by(c,stream_tick(),false);
  return c;
 }
 static LockCtl *ui_or_boot(void){LockCtl *c=ui();return c?c:lock_boot();}
 /* The flash dump (dump-v1): its state's slot on the UI thread (NULL before the lock exists), its state on any thread (NULL
  * while displaced), and whether the lock is open: a settled boot, no PIN or unlocked. No lock state counts as not open. */
 void **lock_dump_slot(void){LockCtl *c=ui();return c?&c->dump:NULL;}
+void **lock_wear_slot(void){LockCtl *c=ui();return c?&c->wear:NULL;}   /* the wear-chip probe (wear_probe.c), UI thread */
 void *lock_dump_any(void){LockCtl *c=any();return c?__atomic_load_n(&c->dump,__ATOMIC_ACQUIRE):NULL;}
+/* The glasses shell (shell-v1): its state's slot on the UI thread (NULL before the lock exists). */
+void **lock_shell_slot(void){LockCtl *c=ui();return c?&c->shell:NULL;}
+/* The backup refresh (recovery-v1/refresh.h): its slot and its block, both through the anchor head only, so the update
+ * service's init (any task) never scans UI data. NULL before the lock exists and while the anchor is displaced. */
+void **lock_refresh_slot(void){LockCtl *c=any();return c?&c->refresh:NULL;}
+void *lock_refresh_any(void){LockCtl *c=any();return c?__atomic_load_n(&c->refresh,__ATOMIC_ACQUIRE):NULL;}
 bool lock_native_open(void){const LockCtl *c=ui();return c&&!c->pending&&!c->locked&&!tlk_locked(&c->svc.lock);}
 void *lock_media_ui(void){LockCtl *c=ui();return c?c->media:NULL;}
 /* The early start: the launcher's link-callback registration (stream_register_shim, about 1.3 s before the first content
@@ -522,6 +647,13 @@ void lock_hook_wheel_read(void *indev,void *data){
  if(c->svc.lock.state==TLK_OFF){wheel_read_open(c,indev,data);return;}   /* no PIN set: the card hold runs here too */
  TLK *t=&c->svc.lock;uint8_t *d=data;
  if(t->state==TLK_UNLOCKED)fold_edge_now(c);   /* before stock sees the step */
+ /* The idle rule before stock too (docs/lock-design.md §2a: the glasses lock first and the input is then handled as
+  * locked input). Stock's read runs the raw broadcast itself, and on 1.0.7.22 its screen-off crown wake starts Live
+  * Rewind or a crown-chosen app inside that read, before any check after it could see the step. */
+ if(t->state==TLK_UNLOCKED){
+  t->screen_on=focus_screen_on();
+  if(tlk_idle_check(t,now_s())){uint32_t ms=stream_tick();TR("[TurboLock] wheel: idle lock before stock");sync(c,ms);persist(c);}
+ }
  if(t->state==TLK_UNLOCKED){
   wheel_read_open(c,indev,data);
   if(*(int16_t *)(d+TIO_STOCK_INDEV_DATA_ENC_DIFF)){
@@ -561,11 +693,22 @@ bool lock_refuse_can_wakeup(void){
  if(c->locked)return true;
  const TLK *t=&c->svc.lock;if(t->state!=TLK_UNLOCKED&&t->state!=TLK_NOTICE)return false;
  uint32_t s=now_s();
- if(fold_passed(c,t,s)||tlk_idle_due(t,s)){c->lock_request=1;return true;}
+ if(fold_passed(c,t,s)||(tlk_idle_due(t,s)&&!rescue(c,t,s))){c->lock_request=1;return true;}
  return false;
 }
 bool lock_refuse_open_remote_audio(void){return lock_refuse_can_wakeup();}
 bool lock_refuse_open_recorder(void){return lock_refuse_can_wakeup();}
+/* 1.0.7.22 Live Rewind (trampolines.S lock_hook_recall_trigger): the crown-started round that sends the last seconds of
+ * audio to the phone. Refused exactly when the assistant is (owner question 5 of the 1.0.7.22 device plan, default yes). */
+bool lock_refuse_recall(void){bool r=lock_refuse_can_wakeup();if(r)TR("[TurboLock] recall refused");return r;}
+/* 1.0.7.22 MuseChat's recorder start (its one call, in the capture timer). Refused exactly when the assistant is, so no turn
+ * gets the microphone while locked, whatever opened it; the lock itself has already cancelled the one that was running. */
+int lock_hook_muse_start(void *recorder,unsigned type,void *callback){
+ if(lock_refuse_can_wakeup()){TR("[TurboLock] muse start refused");return 0;}
+ return stock_recorder_start(recorder,type,callback);
+}
+/* The assistant's second recorder, at its one call (lock_stock.h): the same answer as the gate on the first, openRecorder. */
+void lock_hook_normal_recorder(void){if(!lock_refuse_open_recorder())stock_normal_recorder();}
 /* screen_state_update(new_state, source), with the screen controller mutex held. It reads the lock's bytes, the PMU
  * clock and stock's fold state (MonitorManager getter, the input monitor's hall read, which logs), writes gate_fold_s and
  * lock_request, and calls no screen, nav or LVGL function. */
@@ -579,7 +722,7 @@ bool lock_refuse_screen(uint32_t state,uint32_t source){
  if(c->dark){TR("[TurboLock] screen on refused (dark) src=%u",source);return true;}
  if(t->state!=TLK_UNLOCKED&&t->state!=TLK_NOTICE)return false;
  uint32_t s=now_s();
- if(tlk_idle_passed(t,s)||fold_passed(c,t,s)){c->lock_request=1;return true;}
+ if((tlk_idle_passed(t,s)&&!rescue(c,t,s))||fold_passed(c,t,s)){c->lock_request=1;return true;}
  return false;
 }
 /* The stock factory-reset worker (patched entry, an LVGL timer callback; stock arms it only after its refusal checks
@@ -607,13 +750,14 @@ bool lock_native_message(const uint8_t *data,unsigned bytes){
  uint8_t raw[32];if(!tlk_uncarrier(data,bytes,raw,false))return false;
  TLKCommand q;if(!tlk_decode(raw,sizeof raw,&q))return true;
  LockCtl *c=ui_or_boot();if(!c||c->magic!=LOCK_MAGIC)return true;
- if(c->pending){pending_check(c,folded_now(),false);if(c->pending)return true;}   /* no record yet: no answer, the phone asks again */
- stored_refresh(c);
+ const bool diag=q.op==TLK_OP_DIAG;   /* only reads: none of the steps below that can change the lock, the record or the screen */
+ if(c->pending){if(!diag)pending_check(c,folded_now(),false);if(c->pending)return true;}   /* no record yet: no answer, the phone asks again */
+ if(!diag)stored_refresh(c);
  uint8_t salt[TLK_SALT_LEN];uint32_t a=tap_random(),b=tap_random();memcpy(salt,&a,4);memcpy(salt+4,&b,4);
  uint32_t ms=stream_tick();TLKReply r;
- c->svc.lock.screen_on=focus_screen_on();
+ if(!diag)c->svc.lock.screen_on=focus_screen_on();
  (void)tlk_service_command(&c->svc,&q,&r,ms,now_s(),q.op==TLK_OP_QUERY?tap_random():0,salt,tlk_allowed(),&tlr_io);
- sync(c,ms);
+ if(!diag)sync_by(c,ms,q.op!=TLK_OP_LOCK_NOW);
  uint8_t out[74];tlk_reply_encode(raw,&r);tlk_carrier(out,raw,true);(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,sizeof out,NULL);
  return true;
 }

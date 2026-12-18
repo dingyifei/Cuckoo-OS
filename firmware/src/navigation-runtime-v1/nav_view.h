@@ -35,10 +35,11 @@ typedef struct {
 #define TN_TURN_SIZES 3u /* 24, 20, 16 */
 #define TN_TRIP_SIZES 2u /* 20, 16 */
 #define TN_PASS_SIZES 2u /* 18, 16 */
+#define TN_WIDE_SIZES 2u /* 24, 20: band B's one line when a scene without a route has no number */
 typedef struct {
  TNRState map_state;uint32_t map_now;
  TNWidgets api;
- void *root,*icon,*map,*distance,*turn[TN_TURN_SIZES],*road,*trip[TN_TRIP_SIZES],*pass[TN_PASS_SIZES],*scale;
+ void *root,*icon,*map,*distance,*turn[TN_TURN_SIZES],*road,*trip[TN_TRIP_SIZES],*pass[TN_PASS_SIZES],*scale,*wide[TN_WIDE_SIZES];
  TNViewFrame frames[2];
  char trip_text[2][128],eta[64]; /* trip line = summary, middle dot, eta; the label keeps a pointer into trip_text */
  unsigned trip_bank,active;

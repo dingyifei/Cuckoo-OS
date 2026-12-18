@@ -17,7 +17,7 @@
  *    U+0105, U+201E, kana or Hangul, no; malformed, empty or over-long text no), and stock's font stays otherwise; every
  *    label is centred on band B's centre row (CENTER, 0, +32); the lottie, when it exists, is put at TOP_MID 0, 54; NULL
  *    labels and a NULL lottie are skipped; two runs make the same calls with the same values;
- *  - the only font asked for is menu_font(24, 0) and the only font set is its result (the pixel pair's head), never the
+ *  - the only font asked for is tft_page_font(24) (one app_font_get of the 24 px default chain) and the only font set is its result (the pixel pair's head), never the
  *    punctuation wrapper or another size;
  *  - geometry: a centred label of one or two lines of the real 24 px table's line height, 444 px wide (stock's width),
  *    lies in band B and in the core; three lines would not; the lottie box is band M's centre and the ring's ink lies in
@@ -37,8 +37,10 @@
 typedef struct { uint8_t bytes[TIO_STOCK_FONT_NODE_FONT + sizeof(void *)]; } Node;
 static Node node20, node24;
 static TFTFont roboto20, roboto24, cn20, cn24, wrap20, wrap24;
-static _Alignas(8) unsigned char heap[256];
+static _Alignas(8) unsigned char heap[1024];
 static size_t heap_used;
+static int font_calls;
+static const TFTFont *node_font(const Node *n);
 static void glyph_dsc_cb(void) {}
 static const void *glyph_bitmap_cb(const void *glyph, uint32_t letter, void *draw_buf) { (void)glyph; (void)letter; return draw_buf; }
 const TFTFont tio_lv_font_builtin = {glyph_dsc_cb, (void (*)(void))glyph_bitmap_cb, NULL, 16, 3, 0, -1, 1, NULL, NULL, NULL};
@@ -51,10 +53,10 @@ void *font_find_node(int route, int size, int style, void **first)
 }
 const TFTFont *app_font_get(int size, int pixel, int kind, int style)
 {
-  (void)pixel; (void)style;
   if (kind == TFT_ABI_FONT_KIND_PUNCT) return size == TIO_STOCK_FONT_SIZE_TEXT ? &wrap20 : &wrap24;
-  assert(!"only the shim's wrapper requests reach app_font_get in this test");
-  return NULL;
+  font_calls++;
+  assert(size == 24 && pixel == 0 && kind == 0 && style == 0);   /* the 24 px default chain, never another size */
+  return node_font(&node24);
 }
 void *tio_lv_malloc(size_t bytes)
 {
@@ -63,6 +65,8 @@ void *tio_lv_malloc(size_t bytes)
   heap_used += (bytes + 7u) & ~(size_t)7u;
   return p;
 }
+void tio_lv_free(void *p) { (void)p; assert(!"nothing is freed here"); }
+const TFTFont *stock_punct_font(int size) { (void)size; assert(!"no Chinese stock page in this test"); return NULL; }
 static const TFTFont *node_font(const Node *n)
 {
   const TFTFont *f;
@@ -75,7 +79,7 @@ enum { CALLS_MAX = 64 };
 typedef struct { const char *text; void *font; int align, x, y, aligned, font_sets; } Obj;
 static Obj labels[6], lottie;
 static _Alignas(8) uint8_t view[0x8c];
-static int guard, guard_reads, refreshed, refresh_calls, pack_calls, menu_font_calls, writes;
+static int guard, guard_reads, refreshed, refresh_calls, pack_calls, writes;
 static void *refresh_arg;
 static const char *pack_name;
 static uint32_t *pack_size;
@@ -100,12 +104,6 @@ const void *stock_pack_load(const char *name, uint32_t *size)
   pack_size = size;
   if (size) *size = sizeof stock_blob;
   return stock_blob;
-}
-void *menu_font(int size, int pixel)
-{
-  menu_font_calls++;
-  assert(size == 24 && pixel == 0);   /* the 24 px default chain, never another size */
-  return (void *)node_font(&node24);
 }
 /* The view holds 32-bit pointers 4 bytes apart, as on the glasses: each object has a 32-bit handle here, and the stubs map
    a handle back to its object (as tests/notif_geom_test.c). */
@@ -151,14 +149,15 @@ static void model(const void *data, int with_lottie, int null_label)
   }
   put(TIO_STOCK_FOCUS_OVERLAY_LOTTIE, with_lottie ? handle(&lottie) : 0u);
   put(TIO_STOCK_FOCUS_OVERLAY_LOTTIE_DATA, (uint32_t)(uintptr_t)data);   /* the module address as the glasses store it */
-  writes = refresh_calls = menu_font_calls = refreshed = 0;
+  writes = refresh_calls = font_calls = refreshed = 0;
 }
 
 /* Our own test sentences: ASCII, and CJK from code points the cjk24 table holds (U+52FF U+6270 U+6A21 U+5F0F: the menu
  * tile's own name, then U+5DF2 U+5F00 U+542F). */
 static const char en1[] = "Quiet mode is on", en2[] = "Hold the knob down for three seconds to leave quiet mode now";
 static const char zh1[] = "勿扰模式已开启";
-static const char miss_hant[] = "勿擾模式", miss_latin[] = "Tryb wątku", miss_quote[] = "„Fokus“";
+static const char miss_hant[] = "勿擾模式", miss_latin[] = "Tiếng Việt", miss_quote[] = "„Fokus“";
+static const char ext_latin[] = "Tryb wątku", ext_greek[] = "Λειτουργία", ext_cyrillic[] = "Не беспокоить";   /* fonts(3) */
 static const char miss_kana[] = "フォーカス", miss_hangul[] = "방해";
 static const char bad_utf8[] = "ok \xc3", overlong[] = "\xc0\xaf", surrogate[] = "\xed\xa0\x80";
 
@@ -191,6 +190,8 @@ static void check_covered(void)
   assert(!tft_text_covered(f, "") && !tft_text_covered(f, NULL));
   assert(!tft_text_covered(&roboto24, en1) && !tft_text_covered(&wrap24, en1) && !tft_text_covered(NULL, en1));
   assert(tft_text_covered(f->fallback, zh1) && !tft_text_covered(f->fallback->fallback, en1));
+  assert(tft_text_covered(f, ext_latin) && tft_text_covered(f, ext_greek) && tft_text_covered(f, ext_cyrillic));
+  assert(tft_text_covered(f->fallback->fallback, "ąΛЖ") && !tft_text_covered(f->fallback->fallback->fallback, "ą"));
   char long_text[TFT_TEXT_MAX + 2];
   memset(long_text, 'a', sizeof long_text - 1);
   long_text[sizeof long_text - 1] = 0;
@@ -207,7 +208,7 @@ int main(void)
   memcpy(node20.bytes + TIO_STOCK_FONT_NODE_FONT, &(const TFTFont *){&roboto20}, sizeof(void *));
   memcpy(node24.bytes + TIO_STOCK_FONT_NODE_FONT, &(const TFTFont *){&roboto24}, sizeof(void *));
   tft_preload_shim();
-  assert(node_font(&node24) != &roboto24 && node_font(&node24)->fallback->fallback == &roboto24);
+  assert(node_font(&node24) != &roboto24 && node_font(&node24)->fallback->fallback->fallback == &roboto24);
   check_geometry();
   check_covered();
 
@@ -231,7 +232,7 @@ int main(void)
   for (int i = 0; i < 6; i++) labels[i].text = texts[i];
   model(stock_blob, 1, -1);
   dnd_refresh(view);
-  assert(refresh_calls == 1 && refresh_arg == view && writes == 0 && menu_font_calls == 0);
+  assert(refresh_calls == 1 && refresh_arg == view && writes == 0 && font_calls == 0);
   model(NULL, 1, -1);
   dnd_refresh(view);
   assert(refresh_calls == 1 && writes == 0);
@@ -289,7 +290,7 @@ int main(void)
       assert(got == stock_blob && pack_calls == 1 && size == sizeof stock_blob && pack_size == &size && strcmp(pack_name, "dnd-name") == 0);
       model(got, 1, -1);
       dnd_refresh(view);
-      assert(refresh_calls == 1 && refresh_arg == view && writes == 0 && menu_font_calls == 0);
+      assert(refresh_calls == 1 && refresh_arg == view && writes == 0 && font_calls == 0);
     }
   manager_null = 0;
   /* A stock overlay opened in de-DE, then a switch to a covered language while it is up: it stays stock's. */
@@ -300,19 +301,19 @@ int main(void)
     lang_code = later[i];
     refresh_calls = refreshed = 0;
     dnd_refresh(view);
-    assert(refresh_calls == 1 && refresh_arg == view && writes == 0 && menu_font_calls == 0);
+    assert(refresh_calls == 1 && refresh_arg == view && writes == 0 && font_calls == 0);
   }
   /* Our overlay, then a switch to an uncovered language while it is up, then back. */
   for (int i = 0; i < 6; i++) labels[i].text = texts[i];
   lang_code = "en-US";
   model(ours, 1, -1);
   dnd_refresh(view);
-  assert(labels[0].font == node_font(&node24) && labels[0].font_sets == 1 && menu_font_calls == 1);
+  assert(labels[0].font == node_font(&node24) && labels[0].font_sets == 1 && font_calls == 1);
   for (size_t u = 0; u < 5; u++) {
     lang_code = uncovered[u];
-    writes = refresh_calls = refreshed = menu_font_calls = 0;
+    writes = refresh_calls = refreshed = font_calls = 0;
     dnd_refresh(view);
-    assert(refresh_calls == 1 && menu_font_calls == 0);
+    assert(refresh_calls == 1 && font_calls == 0);
     for (int i = 0; i < 6; i++) assert(labels[i].font_sets == (i < 3 ? 1 : 0));   /* no font set in the new language */
     for (int i = 0; i < 6; i++) assert(labels[i].font == &wrap24 && labels[i].aligned == 2 + (int)u && labels[i].y == DND_LINE_DY);
     assert(lottie.aligned == 2 + (int)u && lottie.y == DND_LOTTIE_Y);

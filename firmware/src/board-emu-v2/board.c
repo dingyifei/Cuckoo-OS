@@ -60,9 +60,11 @@
 #include "tb_live.h"
 #include "tb_guard.h"
 #include "../common-v1/tio_ui.h"
+#include "../common-v1/knob_detent.h"
 #include "../common-v1/tio_text.h"
 #include "../global-remote-v1/lang_flag.h"
 #include "../font-v1/font_test.h"
+#include "../dnd-v1/dnd_up.h"
 #if !TIO_BOARD
 #error "board-emu-v2 is the board system: firmware_profile.h TIO_BOARD 1 compiles it"
 #endif
@@ -83,7 +85,7 @@ extern void stock_board_ctor(void *,uint32_t,uint32_t,uint32_t,uint32_t);   /* l
 extern void stock_board_show(void *);                                       /* link.ld: the stock BoardView::show entry (TMG23: its caller's BL is retargeted) */
 extern bool stock_board_event(void *,void *);
 extern void *stock_board_apply(void *,void *,uint32_t,uint32_t,uint32_t);
-extern void *tio_lv_obj_create_ex(void *,uint32_t),*native_label_create(void *),*menu_font(int,int);
+extern void *tio_lv_obj_create_ex(void *,uint32_t),*native_label_create(void *),*tft_page_font(int);
 extern void tio_lv_obj_delete(void *),tio_lv_obj_remove_flag(void *,uint32_t),tio_lv_obj_add_flag(void *,uint32_t);
 extern void tio_lv_obj_set_size(void *,int,int),native_align(void *,int,int,int),native_label_text(void *,const char *);
 extern void menu_text_font(void *,void *,uint32_t),native_text_color(void *,uint32_t,uint32_t);
@@ -113,7 +115,6 @@ extern int dashboard_snapshot(void *,void *);                               /* l
 extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
 extern int td_gettid(void);                                                 /* link.ld: the calling thread's id (stage 4a, A11.3) */
 /* stage 2 */
-extern void *tio_launcher_global;                                           /* link.ld: the stock launcher object */
 extern void nav_set_state(void *,unsigned);                                 /* link.ld: the stock view manager setState */
 extern const char *nav_top_app(void);                                       /* link.ld: the package name of the top app */
 extern void native_report_activity(void);                                   /* link.ld: stock's activity report (the list click makes it) */
@@ -128,7 +129,6 @@ extern bool stock_auto_brightness(void);                                    /* l
 #if TB_KEYS_IN_VM_CHAIN||TB_CLICK_IN_VM_CHAIN
 extern void nav_stop_event(void *);
 extern bool native_wake_overlay(void);
-extern void *volatile tio_focus_manager;
 #endif
 _Static_assert(TB_STOCK_SNAPSHOT_BYTES%4u==0u,"the snapshot buffer is whole words");
 _Static_assert(TIO_LENS_MID==0x007700u&&TIO_LENS_HIGH==0x00b000u&&TIO_LENS_FULL==0x00ff00u&&TIO_LENS_TRACK==0x003800u,
@@ -211,7 +211,7 @@ static void shown(void *o,bool on){
   if(on&&hidden)tio_lv_obj_remove_flag(o,TIO_STOCK_OBJ_FLAG_HIDDEN);
   else if(!on&&!hidden)tio_lv_obj_add_flag(o,TIO_STOCK_OBJ_FLAG_HIDDEN);
 }
-/* A label in the 24 px pixel table (menu_font(24,0): the TMG22 lat24/cjk24 tables ahead of stock Roboto), left-aligned at
+/* A label in the 24 px pixel table (tft_page_font(24): the TMG22 lat24/cjk24 tables ahead of stock Roboto), left-aligned at
  * (x, y), w wide, 28 high, clipped (never scrolled). Every position is computed here, so no LVGL alignment is involved. */
 void *tb_label(TBCur *c,int x,int y,int w,uint32_t color,const char *s){
   void *o;
@@ -223,7 +223,7 @@ void *tb_label(TBCur *c,int x,int y,int w,uint32_t color,const char *s){
     place(o,x,y,w,TB_TEXT_H);
     return o;
   }
-  void *f=menu_font(TB_TEXT_SIZE,0);
+  void *f=tft_page_font(TB_TEXT_SIZE);
   o=f?native_label_create(c->root):NULL;
   if(!o){c->ok=false;return NULL;}
   c->k++;
@@ -240,7 +240,7 @@ void *tb_label(TBCur *c,int x,int y,int w,uint32_t color,const char *s){
 void *tb_label_in(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *s,void *f){
   void *o;
   if(c->update){o=child_at(c->root,c->k++);if(!o){c->ok=false;return NULL;}native_label_text(o,s);native_text_color(o,color,0);place(o,x,y,w,h);return o;}
-  if(!f)f=menu_font(TB_TEXT_SIZE,0);
+  if(!f)f=tft_page_font(TB_TEXT_SIZE);
   o=f?native_label_create(c->root):NULL;
   if(!o){c->ok=false;return NULL;}
   c->k++;
@@ -950,7 +950,7 @@ static void tick(void *timer){
 /* ---- opening (stage 2, section 7) ---- */
 /* The view manager whose board this is, or NULL (the launcher's manager, checked against its BoardView word). */
 static void *board_vm(void *bv){
-  void *vm=ptr(tio_launcher_global,TIO_STOCK_LAUNCHER_MANAGER);
+  void *vm=tio_view_manager();
   return vm&&ptr(vm,TB_STOCK_MANAGER_BOARD)==bv?vm:NULL;
 }
 static bool launcher_on_top(void){
@@ -1240,7 +1240,13 @@ static void hold_fire(void *bv,TBTail *t,unsigned app){
   if(!t->probe){t->fire=0;t->hold=TB_HOLD_IDLE;TLOG("[TurboBoard] fire dropped app=%u hold=1",app);return;}
   TLOG("[TurboBoard] hold fire app=%u",app);
 }
-/* Stage 4b (B7): one key in the schedule list. A wheel step scrolls one row, with the page-step lock, and stops at both ends;
+/* How far one wheel step goes over a list of `stops` positions: 1, or more while a fast turn is kept up (common-v1/knob_fast.h). The
+ * board gets stock's ready-made steps, not raw counts. Without a data copy there is no state and a step is one. */
+static unsigned knob_steps(TBTail *t,unsigned key,uint32_t now,unsigned stops){
+  return tkf_steps(t->data?&t->data->knob:NULL,key==TB_KEY_NEXT,now,stops<TKF_LONG?TKF_OFF:tio_knob_fast(now),stops);
+}
+/* Stage 4b (B7): one key in the schedule list. A wheel step scrolls one row, with the page-step lock, a fast turn two or
+ * three without it, and the list stops at both ends;
  * a click does nothing; the 1 s hold closes the list (its copy freed) and goes back to the page in the state it was opened
  * from (the tail's selection was never changed by the list). Other keys are stock's. */
 static bool list_key(void *bv,TBTail *t,unsigned key,uint32_t now,bool redraw){
@@ -1249,9 +1255,12 @@ static bool list_key(void *bv,TBTail *t,unsigned key,uint32_t now,bool redraw){
     /* REVIEW-1 S1: the drawing writes its clamp back; clamp here too, so a step never starts beyond the last full view. */
     if(n<=TB_SLIST_ROWS)first=0;else if(first>n-TB_SLIST_ROWS)first=n-TB_SLIST_ROWS;
     t->list=(uint8_t)(first+1u);
-    bool locked=t->step_ms&&(uint32_t)(now-t->step_ms)<TIO_WHEEL_LOCK_PAGE_MS;
-    bool moved=!locked&&(key==TB_KEY_NEXT?n>TB_SLIST_ROWS&&first+TB_SLIST_ROWS<n:first>0);
-    if(moved){t->list=(uint8_t)(key==TB_KEY_NEXT?first+2u:first);t->step_ms=now?now:1u;}
+    const uint32_t down=n>TB_SLIST_ROWS?n-TB_SLIST_ROWS-first:0u,left=key==TB_KEY_NEXT?down:first;   /* rows to the end this step goes to */
+    uint32_t rows=knob_steps(t,key,now,first+down+1u);
+    bool locked=rows<2u&&t->step_ms&&(uint32_t)(now-t->step_ms)<TIO_WHEEL_LOCK_PAGE_MS;   /* the lock drops an unwanted second step; a fast turn wants it */
+    if(rows>left)rows=left;
+    bool moved=!locked&&rows;
+    if(moved){t->list=(uint8_t)(key==TB_KEY_NEXT?first+rows+1u:first-rows+1u);t->step_ms=now?now:1u;}
     if(moved||redraw)rebuild_kept(bv,t);
     if(moved)TLOG("[TurboBoard] list first=%u n=%u",(unsigned)(t->list-1u),(unsigned)n);
     return true;
@@ -1322,7 +1331,17 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
    * rectangles (tb_rect_groups) in the header's mode; B5's click rule 1 asks whether there is one (in stage 4c alone the
    * click always opened the app list). Asked here only for a key that is not consumed above (the watched launch's click). */
   if(autom&&!t->edge&&!t->list)auto_stops(t,strip,&g,target);
+  /* A fast turn inside a long selection moves several stops and halts at the last one, its slower last steps too (tkf_was_fast):
+   * leaving the selection takes a new turn, after a pause. Page steps, the brightness stops and short selections never ask. Any
+   * other key ends the turn. */
+  const bool step=key==TB_KEY_NEXT||key==TB_KEY_PREV,fwd=key==TB_KEY_NEXT;
+  unsigned go=1;
+  if(step&&(stop||s.level!=TB_LV_PAGE)){
+    go=knob_steps(t,key,now,tb_sel_stops(&s,stop,&g,main));
+    if(t->data&&tkf_was_fast(&t->data->knob)&&tb_sel_leaves(&s,stop,&g,main,fwd)){if(redraw)rebuild_kept(bv,t);return true;}
+  }else if(t->data)tkf_stop(&t->data->knob);
   TBDo d=main?tb_main_key(&s,&stop,&g,key):tb_sel_key(&s,&g,!rec,key);
+  if(d.act==TB_DO_REDRAW&&go>1)tb_sel_more(&s,&g,fwd,go-1u);
   if(d.act==TB_DO_PAGE){
     int next=t->page+(key==TB_KEY_NEXT?1:-1);
     if(t->step_ms&&(uint32_t)(now-t->step_ms)<TIO_WHEEL_LOCK_PAGE_MS){if(redraw)rebuild_kept(bv,t);return true;}
@@ -1561,19 +1580,11 @@ void tb_page_hold(void *event,bool closed){
   (void)event;(void)closed;
 #endif
 }
-#if TB_KEYS_IN_VM_CHAIN||TB_CLICK_IN_VM_CHAIN
-/* Stock focus mode's overlay root (manager -> overlay -> LVGL root, as lock-v1/lock_native.c reads it), shown or not. The
- * Do Not Disturb check of the fallback click path: an approximation of stock's own gate (inferred). */
-static bool dnd_overlay_up(void){
-  void *m=tio_focus_manager,*o=ptr(m,TIO_STOCK_FOCUS_MGR_OVERLAY),*r=ptr(o,TIO_STOCK_FOCUS_OVERLAY_ROOT);
-  return r&&!native_has_flag(r,TIO_STOCK_OBJ_FLAG_HIDDEN);
-}
-#endif
 /* m8_hook_vm_event's chain entry. Off (default): false; the wheel and the hold reach m8_hook_board_event behind stock's
  * gates and the click reaches m8_hook_vm_set_state. TB_KEYS_IN_VM_CHAIN (owner decision D1, v1): the wheel and the hold
  * are taken here in board state. TB_CLICK_IN_VM_CHAIN (stage 2's click fallback): the click is taken here in board state.
  * Both only after three checks: the screen is on (focus_screen_on, stock's screen gate), no wake overlay, no Do Not
- * Disturb overlay; when any fails, or the board did not use the key (a click on Main), stock handles it. */
+ * Disturb overlay (dnd-v1/dnd_up.h, an approximation of stock's own gate: inferred); when any fails, or the board did not use the key (a click on Main), stock handles it. */
 bool tb_vm_event(void *event){
 #if TB_KEYS_IN_VM_CHAIN||TB_CLICK_IN_VM_CHAIN
   void *vm=stream_event_user(event);

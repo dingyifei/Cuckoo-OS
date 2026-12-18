@@ -20,7 +20,7 @@ def main():
     for key in ('moduleSHA256','APSHA256'):new[key]='a'*64
     new['archive']={'bytes':1,'sha256':'b'*64,'md5':'c'*32}
     raw=[i for i,e in enumerate(new['edits']) if e['kind']=='raw'];cooked=[i for i,e in enumerate(new['edits']) if e['kind']!='raw']
-    assert raw and cooked,'the tree has no raw edit or no branch edit to test with'
+    assert cooked,'the tree has no branch edit to test with'
     for i in cooked:new['edits'][i]['after']='00bf00bf'
     if 'bth' in new:
         for key in ('moduleBytes','BTHBytes'):new['bth'][key]+=4
@@ -43,7 +43,13 @@ def main():
     refused(lambda d:d.update(moduleVA='0x10000000'),'moduleVA')
     refused(lambda d:d['edits'][cooked[0]].update(before='00000000'),'edits[%d].before'%cooked[0])
     refused(lambda d:d['edits'][cooked[0]].update(offset='0x0'),'edits[%d].offset'%cooked[0])
-    refused(lambda d:d['edits'][raw[0]].update(after='0'*len(d['edits'][raw[0]]['after'])),'edits[%d].after'%raw[0])
+    # The .22 port has only branches. Test a raw edit in a separate fixture there.
+    raw_spec=copy.deepcopy(old)
+    index=raw[0] if raw else cooked[0]
+    raw_spec['edits'][index]['kind']='raw'
+    changed_raw=copy.deepcopy(raw_spec)
+    changed_raw['edits'][index]['after']+='00'
+    assert any('edits[%d].after'%index in reason for reason in stops(raw_spec,changed_raw))
     refused(lambda d:d['edits'].append(copy.deepcopy(d['edits'][0])),'edits[%d]'%len(old['edits']))
     refused(lambda d:d['toolchain'].update(clang='other'),'toolchain.clang')
     refused(lambda d:d['toolchainImage'].update(recipeSha256='e'*64),'toolchainImage.recipeSha256')
@@ -53,7 +59,7 @@ def main():
         refused(lambda d:d['bth']['edits'][0].update(before='00000000'),'bth.edits[0].before')
         refused(lambda d:d['bth'].update(moduleVA='0x0c000000'),'bth.moduleVA')
         refused(lambda d:d['bth']['stockSymbols'].update(extra={'address':'0x0','bytes':'00'}),'bth.stockSymbols.extra')
-    refused(lambda d:d.update(emuOnly=True),'emuOnly')
+    refused(lambda d:d.update(emuOnly=not d.get('emuOnly',False)),'emuOnly')
     # A superseded ZIP and a per-file sha256 row are refused too.
     new=copy.deepcopy(old);new['archive']['sha256']='f'*64
     assert any('superseded' in w for w in stops(old,new,{'f'*64:'a test candidate'}))

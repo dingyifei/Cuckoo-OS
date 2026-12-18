@@ -7,6 +7,7 @@
 #include "../menu-grid-v2/tile_native.h"
 #include "focus_service.h"
 #include "tile_state.h"
+#include "tile_picture.h"
 #include "nav_title.h"
 #include "../navigation-runtime-v1/nav_lvgl.h"
 #include "../navigation-runtime-v1/menu9.h"
@@ -39,8 +40,33 @@ static void *ptr(void *p,unsigned o){return p?*(void **)((uint8_t *)p+o):NULL;}
  * counts as busy, and the module view does nothing for it. */
 static M8NativeTail *tail(void *app){return m8_tail(app);}
 static TNNavSlot *slot(void *a){M8NativeTail *t=tail(a);return t?t->navigation:NULL;}
-static bool detail(void *app){M8NativeTail *t=tail(app);if(!t)return true;TNNavSlot *s=slot(app);return tc_native_visible(app)||tap_service_visible(app)||(s&&(tn_slot_visible(s)||tm_slot_visible(s->music)||tf_slot_visible(s->focus)||t->page));}
+static bool detail(void *app){M8NativeTail *t=tail(app);if(!t)return true;TNNavSlot *s=slot(app);return tc_native_visible(app)||tu_service_visible(app)||tap_service_visible(app)||t->page||(s&&(tn_slot_visible(s)||tm_slot_visible(s->music)||tf_slot_visible(s->focus)));}
 bool fm_menu_plain(void *app){void *parent=ptr(app,TIO_STOCK_MENU_ROOT);return app&&parent&&!native_has_flag(parent,TIO_STOCK_OBJ_FLAG_HIDDEN)&&!detail(app)&&focus_screen_on();}
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+extern const char *tio_lv_label_get_text(void *);
+extern void *tio_lv_image_create_ex(void *,unsigned);
+extern const void *tio_lv_image_get_src(void *);
+extern void tio_lv_image_set_src(void *,const void *),tio_lv_image_set_scale(void *,unsigned),tio_lv_image_set_pivot(void *,int,int);
+extern int tio_lv_image_decoder_get_info(const void *,void *);
+extern int32_t tio_lv_obj_get_width(void *),tio_lv_obj_get_height(void *);
+extern void menu_opa(void *,uint8_t,uint32_t),m8_grid_parent_refused(void);
+static const FMListLayout layout={TIO_STOCK_MENU_RECORDS,TIO_STOCK_MENU_PLUGINS,TIO_STOCK_MENU_PLUGINS_END,TIO_STOCK_PLUGIN_BYTES,
+ TIO_STOCK_MENU_TILE_BEGIN,TIO_STOCK_MENU_TILE_END,TIO_STOCK_MENU_TILE_BYTES,TIO_STOCK_MENU_TILE_OBJ,TIO_STOCK_MENU_TILE_LABEL};
+static void *tile_field(void *app,unsigned i,unsigned off){return ptr((uint8_t *)ptr(app,TIO_STOCK_MENU_TILE_BEGIN)+i*TIO_STOCK_MENU_TILE_BYTES,off);}
+static const char *item_label(void *app,unsigned i){return tio_lv_label_get_text(tile_field(app,i,TIO_STOCK_MENU_TILE_LABEL));}
+static const void *item_src(void *app,unsigned i){void *im=tile_field(app,i,TIO_STOCK_MENU_TILE_IMAGE);return im?tio_lv_image_get_src(im):NULL;}
+/* A picture that tile_picture.h doesn't take (a plug-in's icon, which is a file): the image cell shows stock's own source, scaled. */
+static bool fit_image(void *im,const void *src,unsigned side,unsigned gain,unsigned *w,unsigned *h){
+ _Alignas(4) uint8_t header[TIO_STOCK_IMAGE_INFO_BYTES]={0};if(tio_lv_image_decoder_get_info(src,header)!=1)return false;
+ uint16_t width,height;memcpy(&width,header+TIO_STOCK_IMAGE_INFO_W,2);memcpy(&height,header+TIO_STOCK_IMAGE_INFO_H,2);
+ if(!width||!height)return false;*w=width;*h=height;tio_lv_image_set_pivot(im,0,0);
+ tio_lv_image_set_scale(im,side*256/(width>height?width:height));menu_opa(im,(uint8_t)gain,0);return true;
+}
+static const FMGridOps grid_ops={item_label,item_src,tio_lv_image_create_ex,tio_lv_image_set_src,fm_tile_picture,fit_image};
+void fm_list_changing(void *app){TNNavSlot *s=slot(app);FMControl *c=s?s->quad:NULL;if(c){fm_view_detach(&c->view);c->selection=-1;}}
+#else
+/* 1.0.6.11, unchanged: every tile has a fixed row and is matched by construction. */
+#define stock_matches(app) true
 /* Hides stock's TIO_STOCK_MENU_TILES rows, the lottie and the module's own rows and icons while the module view is up;
  * fm_sync hides the stock dots parent. */
 _Static_assert(TIO_STOCK_ITEMS==TIO_STOCK_MENU_TILES,"one stock row per stock tile");
@@ -51,12 +77,17 @@ static void hide_legacy(void *app){
  for(unsigned i=0;i<TIO_STOCK_MENU_TILES;i++){void *row=ptr(app,TIO_STOCK_MENU_ROWS+sizeof(uint32_t)*i);if(row)m8_native_api.hidden(row,true);}
  for(unsigned i=0;i<sizeof old/sizeof *old;i++)if(old[i])m8_native_api.hidden(old[i],true);
 }
+#endif
 static void deleted(void *e){FMControl *c=stream_event_user(e);if(c){TNNavSlot *s=slot(c->app);if(s&&s->quad==c)s->quad=NULL;c->app=NULL;c->view.root=NULL;c->closing=true;}}
 static bool attach_deleted(void *root,void *owner){return stream_add_event(root,deleted,TIO_STOCK_EVENT_DELETE,owner)!=NULL;}
 static bool dispose(FMControl *c){if(!c->view.api.idle(c->view.api.ctx)||!fm_view_close(&c->view))return false;stream_timer_delete(c->timer);stream_free(c);return true;}
 static void tick(void *t){FMControl *c=ptr(t,TIO_STOCK_TIMER_USER);if(!c)return;
  if(c->closing||!c->app){(void)dispose(c);return;}
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ fm_sync(c->app);stream_timer_period(c->timer,c->enabled&&focus_screen_on()?(c->view.moving?16:100):1000);
+#else
  fm_sync(c->app);stream_timer_period(c->timer,c->enabled&&!detail(c->app)&&focus_screen_on()?(c->view.moving?16:100):1000);
+#endif
 }
 /* At most one menu controller, including deferred retirees. A new native menu
  * cannot accumulate another frame buffer before the previous one is safe. */
@@ -74,7 +105,7 @@ static void tile_live(void *app,uint32_t now,TSLive *live){
  * object (the launcher view manager's menu) it is tile_live; without one only the phone link and the focus timer, which
  * need no menu object. The board calls it from its tick and its build, on the launcher's loop. */
 bool fm_board_live(uint32_t now,TSLive *out){
- void *app=ptr(ptr(tio_launcher_global,TIO_STOCK_LAUNCHER_MANAGER),TIO_STOCK_MANAGER_MENU);
+ void *app=ptr(tio_view_manager(),TIO_STOCK_MANAGER_MENU);
  if(app){tile_live(app,now,out);return true;}
  memset(out,0,sizeof *out);out->phone=phone_linked();tf_live(now,out);return false;
 }
@@ -84,13 +115,25 @@ static bool live_sync(FMControl *c,void *app,int index,uint32_t now){
  TSLive live;TSState st;NTTitle title;tile_live(app,now,&live);const unsigned lang=tio_lang();unsigned mask=0;
  nt_title(&live,&title);(void)fm_view_route(&c->view,title.on,now);   /* the carousel makes room in band T for the next turn */
  if(!fm_view_title(&c->view,&title,now))return false;
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ for(unsigned i=0;i<TT_ITEMS;i++){ts_state(i,&live,lang,&st);if(st.active)mask|=1u<<i;}
+ return fm_view_active(&c->view,mask);
+#else
  for(unsigned r=0;r<c->view.tiles.count;r++){unsigned id=c->view.tiles.ids[r];ts_state(id,&live,lang,&st);if(st.active)mask|=1u<<id;}
  (void)fm_view_active(&c->view,mask);
  ts_state(c->view.tiles.ids[index],&live,lang,&st);return fm_view_line(&c->view,st.line);
+#endif
 }
 void fm_relayout(unsigned rows){
  if(rows<1||rows>3)return;   /* 1 carousel, 2 or 3 grid rows */void *t=NULL;
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ for(unsigned i=0;i<512;i++){t=stream_timer_next(t);if(!t)break;if(*(void (**)(void *))((uint8_t *)t+TIO_STOCK_TIMER_CB)==tick){
+  FMControl *c=ptr(t,TIO_STOCK_TIMER_USER);if(c&&!c->closing&&c->timer==t){
+   c->desired_rows=rows;if(rows==TML_CAROUSEL)fm_destroy(c->app);else if(fm_menu_plain(c->app))fm_show(c->app);return;}}}
+ void *app=ptr(tio_view_manager(),TIO_STOCK_MANAGER_MENU);if(rows!=TML_CAROUSEL&&tail(app)&&fm_menu_plain(app))fm_show(app);
+#else
  for(unsigned i=0;i<512;i++){t=stream_timer_next(t);if(!t)return;if(*(void (**)(void *))((uint8_t *)t+TIO_STOCK_TIMER_CB)==tick){FMControl *c=ptr(t,TIO_STOCK_TIMER_USER);if(c&&c->timer==t&&!c->closing)c->desired_rows=rows;return;}}
+#endif
  /* No active launcher: the persisted value is loaded when it next opens. */
 }
 extern void m8_refresh_tile_label(void *,int);
@@ -99,19 +142,41 @@ void fm_language_changed(void){
   if(*(void(**)(void*))((uint8_t*)t+TIO_STOCK_TIMER_CB)==tick){FMControl *c=ptr(t,TIO_STOCK_TIMER_USER);if(c&&c->timer==t&&!c->closing)c->relabel=true;return;}}
 }
 void fm_sync(void *app){if(!tail(app)||fm_tiles_busy())return;   /* an unarmed menu is stock's alone */
- TNNavSlot *s=slot(app);FMControl *c=s?s->quad:NULL;bool inside=detail(app);void *dots=ptr(app,TIO_STOCK_MENU_DOTS_PARENT);
+ TNNavSlot *s=slot(app);FMControl *c=s?s->quad:NULL;bool inside=detail(app);
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
+ void *dots=ptr(app,TIO_STOCK_MENU_DOTS_PARENT);
  if(dots)m8_native_api.hidden(dots,inside||(c&&c->view.root&&!c->closing));
- if(c&&c->view.root&&!c->closing)hide_legacy(app);
+#endif   /* 1.0.7.22: the page indicator is a controller inside the menu object (focus-v1 PORT.md U-F2); not hidden here yet */
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
+ if(c&&c->view.root&&!c->closing&&stock_matches(app))hide_legacy(app);
+#endif
  void *visible_parent=ptr(app,TIO_STOCK_MENU_ROOT);TNWidgets widgets=tn_lvgl_widgets();
  bool safe=visible_parent&&!native_has_flag(visible_parent,TIO_STOCK_OBJ_FLAG_HIDDEN)&&!inside&&focus_screen_on()&&widgets.idle(widgets.ctx);
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ if(safe)(void)fm_tiles_apply(app);
+ if(!c||c->closing||!c->view.root)return;
+ TTVisible active;fm_tile_snapshot(&active);FMList list;memset(&list,0,sizeof list);
+ int index=(int)*(uint32_t *)((uint8_t *)app+TIO_STOCK_MENU_SELECTED);
+ if(!fm_list_read(app,&layout,active.ids,active.count,&list)||index<0||index>=list.count||!c->enabled||inside||
+    c->desired_rows==TML_CAROUSEL||!visible_parent||native_has_flag(visible_parent,TIO_STOCK_OBJ_FLAG_HIDDEN)){
+  (void)fm_view_list(&c->view,NULL);c->selection=-1;return;}
+ if(!fm_view_list(&c->view,&list))return;
+ if(c->relabel||c->view.selected<0){c->relabel=false;c->selection=-1;}
+ if(!widgets.idle(widgets.ctx))return;
+#else
  if(safe){(void)fm_tiles_apply(app);if(c&&!c->closing&&c->view.root){TTVisible active;fm_tile_snapshot(&active);if(!fm_view_tiles(&c->view,&active))return;if(c->view.selected<0)c->selection=-1;}}
  if(!c||c->closing||!c->view.root)return;
  if(c->relabel){c->relabel=false;c->selection=-1;fm_view_suspend(&c->view);for(int i=TIO_STOCK_ITEMS;i<TIO_MENU_ITEMS;i++)m8_refresh_tile_label(app,i);}
- void *parent=ptr(app,TIO_STOCK_MENU_ROOT);bool show=c->enabled&&parent&&!native_has_flag(parent,TIO_STOCK_OBJ_FLAG_HIDDEN)&&!inside;
+ void *parent=ptr(app,TIO_STOCK_MENU_ROOT);bool show=c->enabled&&parent&&!native_has_flag(parent,TIO_STOCK_OBJ_FLAG_HIDDEN)&&!inside&&stock_matches(app);
  if(!show){c->view.api.visible(c->view.api.ctx,c->view.root,false);c->selection=-1;fm_view_suspend(&c->view);return;}
+#endif
  if(!focus_screen_on())return; /* Never repaint or wake a sleeping panel. */
  if(c->view.rows!=c->desired_rows){if(!fm_view_rows(&c->view,c->desired_rows))return;c->selection=-1;}
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ uint32_t now=stream_tick();if((uint32_t)(now-c->refreshed)>=1000)c->view.dirty=true;
+#else
  int index=(int)*(uint32_t *)((uint8_t *)app+TIO_STOCK_MENU_SELECTED);if(index<0||index>=(int)fm_tile_count())return;uint32_t now=stream_tick();
+#endif
  if(index==c->selection&&(uint32_t)(now-c->refreshed)<1000){(void)fm_view_step(&c->view,now);return;}
  void *mon=nav_monitors(),*sys=mon?fm_system(mon):NULL,*battery=mon?fm_battery_monitor(mon):NULL;
  int64_t local=sys?fm_local_time(sys):0;int level=battery?fm_battery_level(battery):-1;
@@ -119,20 +184,42 @@ void fm_sync(void *app){if(!tail(app)||fm_tiles_busy())return;   /* an unarmed m
  if(fm_view_update(&c->view,index,local,level,now)){c->selection=index;c->refreshed=now;if(c->view.moving)stream_timer_period(c->timer,16);}
 }
 void fm_show(void *app){TNNavSlot *s=slot(app);if(!s)return;FMControl *c=s->quad;
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ unsigned rows=fm_menu_rows();if(rows==TML_CAROUSEL){if(c)fm_destroy(app);return;}
+ void *vm=tio_view_manager(),*parent=ptr(vm,TIO_STOCK_MANAGER_ROOT);
+ if(ptr(vm,TIO_STOCK_MANAGER_MENU)!=app||!parent||tio_lv_obj_get_width(parent)<540||tio_lv_obj_get_height(parent)<220){
+  fm_hide(app);m8_grid_parent_refused();return;}
+#endif
  if(!c){TNWidgets api=tn_lvgl_widgets();if(!api.idle(NULL)||!room())return;c=stream_memalign(64,sizeof *c);if(!c)return;memset(c,0,sizeof *c);c->app=app;c->selection=-1;
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+  if(!fm_view_open(&c->view,&api,parent,attach_deleted,c,&grid_ops,app)){stream_free(c);return;}
+  c->desired_rows=rows;
+#else
   if(!fm_view_open(&c->view,&api,ptr(app,TIO_STOCK_MENU_ROOT),attach_deleted,c)){stream_free(c);return;}
   c->desired_rows=fm_menu_rows();TTVisible active;fm_tile_snapshot(&active);(void)fm_view_tiles(&c->view,&active);
+#endif
   for(unsigned i=0;i<FM_CELLS;i++)menu_text_align(c->view.labels[i],2,0);
   menu_text_align(c->view.line,2,0);menu_text_align(c->view.battery,3,0);menu_text_align(c->view.name,2,0); /* battery right-aligned to the core edge, focused name centred in band B */
   c->timer=stream_timer_create(tick,100,c);if(!c->timer){fm_view_close(&c->view);stream_free(c);return;}
   s->quad=c;
  }
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
  /* Back to tick()'s active rate: while hidden the timer ran at 1000 ms, so a refused first draw would otherwise
   * wait for that slow tick before its retry. This does not repeat tick()'s page-open and screen-off test; in those
   * cases fm_sync draws nothing and the next tick() sets 1000 ms again. */
+#endif
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ /* Resume the active rate; while enabled and awake even an open page is checked within 100 ms. */
+ c->desired_rows=rows;
+#endif
  c->enabled=true;stream_timer_period(c->timer,c->view.moving?16:100);fm_sync(app);
 }
 void fm_hide(void *app){TNNavSlot *s=slot(app);FMControl *c=s?s->quad:NULL;if(c){c->enabled=false;c->selection=-1;fm_view_suspend(&c->view);if(c->view.root)c->view.api.visible(c->view.api.ctx,c->view.root,false);}}
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+void fm_destroy(void *app){TNNavSlot *s=slot(app);FMControl *c=s?s->quad:NULL;if(!c)return;fm_view_detach(&c->view);
+ s->quad=NULL;c->app=NULL;c->closing=true;c->enabled=false;(void)dispose(c);}
+#else
 void fm_destroy(void *app){TNNavSlot *s=slot(app);FMControl *c=s?s->quad:NULL;if(!c)return;s->quad=NULL;c->app=NULL;c->closing=true;c->enabled=false;(void)dispose(c);/* idle: remove our child now; busy: parent callback + deferred retirement */}
+#endif
 /* Knob step state (the int32 remainder of the gesture) lives in the heap controller next to the view (the owner tail and .bss are fixed). No controller, no state. */
 int fm_wheel_step(void *app,int index,int count,int delta,uint32_t now){TNNavSlot *s=slot(app);FMControl *c=s?s->quad:NULL;return c&&!c->closing?tio_menu_wheel_step(&c->step,index,count,delta,now,tio_knob_detent()):FM_STEP_NO_CONTROL;}

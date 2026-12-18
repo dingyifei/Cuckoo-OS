@@ -1,1230 +1,2764 @@
 {
   "edits": [
     {
-      "offset": "0x515200",
-      "address": "0x106a5200",
-      "before": "90b583b0",
-      "after": "93f2eabe",
-      "role": "Entry trampoline show",
-      "kind": "bw",
-      "target": "m8_hook_show",
-      "pad": 0
-    },
-    {
-      "offset": "0x515234",
-      "address": "0x106a5234",
-      "before": "b0b582b0",
-      "after": "93f230bf",
-      "role": "Entry trampoline hide",
-      "kind": "bw",
-      "target": "m8_hook_hide",
-      "pad": 0
-    },
-    {
-      "offset": "0x5142c0",
-      "address": "0x106a42c0",
-      "before": "f0b50446",
-      "after": "94f23abf",
-      "role": "Entry trampoline destroy",
-      "kind": "bw",
-      "target": "m8_hook_destroy",
-      "pad": 0
-    },
-    {
-      "offset": "0x514f72",
-      "address": "0x106a4f72",
-      "before": "2de9f041",
-      "after": "94f26cb9",
-      "role": "Entry trampoline wheel",
-      "kind": "bw",
-      "target": "m8_hook_wheel",
-      "pad": 0
-    },
-    {
-      "offset": "0x515300",
-      "address": "0x106a5300",
-      "before": "b0b582b0",
-      "after": "94f26cb8",
-      "role": "Entry trampoline event",
-      "kind": "bw",
-      "target": "m8_hook_event",
-      "pad": 0
-    },
-    {
-      "offset": "0x42b510",
-      "address": "0x105bb510",
+      "offset": "0x46719c",
+      "address": "0x105f719c",
       "before": "b0b50c46",
-      "after": "7ef359b9",
+      "after": "7ff02db2",
       "role": "Entry trampoline message",
       "kind": "bw",
       "target": "m8_hook_message",
       "pad": 0
     },
     {
-      "offset": "0x6448d8",
-      "address": "0x107d48d8",
+      "offset": "0x75b020",
+      "address": "0x108eb020",
       "before": "f0b5c3b0",
-      "after": "58f120be",
+      "after": "7df138bd",
       "role": "Entry trampoline dc_text",
       "kind": "bw",
       "target": "m8_hook_dc_text",
       "pad": 0
     },
     {
-      "offset": "0x514ac0",
-      "address": "0x106a4ac0",
-      "before": "2de9f04f",
-      "after": "93f2acba",
-      "role": "Entry trampoline names",
-      "kind": "bw",
-      "target": "m8_hook_names",
-      "pad": 0
-    },
-    {
-      "offset": "0x51458c",
-      "address": "0x106a458c",
-      "before": "2de9f047",
-      "after": "94f2a9b8",
-      "role": "Entry trampoline dots",
-      "kind": "bw",
-      "target": "m8_hook_dots",
-      "pad": 0
-    },
-    {
-      "offset": "0x51456a",
-      "address": "0x106a456a",
-      "before": "98b50446",
-      "after": "94f28eb8",
-      "role": "Entry trampoline delete_dots",
-      "kind": "bw",
-      "target": "m8_hook_delete_dots",
-      "pad": 0
-    },
-    {
-      "offset": "0x51492c",
-      "address": "0x106a492c",
-      "before": "b0b584b0",
-      "after": "93f270bf",
-      "role": "Entry trampoline lottie",
-      "kind": "bw",
-      "target": "m8_hook_lottie",
-      "pad": 0
-    },
-    {
-      "offset": "0x51450c",
-      "address": "0x106a450c",
-      "before": "80b500af",
-      "after": "93f253bd",
-      "role": "Entry trampoline app_id",
-      "kind": "bw",
-      "target": "m8_hook_app_id",
-      "pad": 0
-    },
-    {
-      "offset": "0x5148ee",
-      "address": "0x106a48ee",
-      "before": "2de9f041",
-      "after": "93f2adbe",
-      "role": "Entry trampoline refresh_label",
-      "kind": "bw",
-      "target": "m8_hook_refresh_label",
-      "pad": 0
-    },
-    {
-      "offset": "0x51364c",
-      "address": "0x106a364c",
+      "offset": "0x57edc8",
+      "address": "0x1070edc8",
       "before": "f0b585b0",
-      "after": "9bf217bf",
+      "after": "6df35fbc",
       "role": "Entry trampoline vm_event",
       "kind": "bw",
       "target": "m8_hook_vm_event",
       "pad": 0
     },
     {
-      "offset": "0x514116",
-      "address": "0x106a4116",
-      "before": "1e2380b5",
-      "after": "baf233bc",
-      "role": "Menu replacement frame_start",
-      "kind": "bw",
-      "target": "m8_hook_frame_start",
-      "pad": 0
-    },
-    {
-      "offset": "0x514126",
-      "address": "0x106a4126",
-      "before": "1e22a0f10f03",
-      "after": "baf22fbc00bf",
-      "role": "Menu replacement frame_index",
-      "kind": "bw",
-      "target": "m8_hook_frame_index",
-      "pad": 1
-    },
-    {
-      "offset": "0x514cf0",
-      "address": "0x106a4cf0",
-      "before": "2de9f04f",
-      "after": "93f252bf",
-      "role": "Menu replacement label_frame",
-      "kind": "bw",
-      "target": "m8_hook_label_frame",
-      "pad": 0
-    },
-    {
-      "offset": "0x515044",
-      "address": "0x106a5044",
-      "before": "90b581f3",
-      "after": "93f26fbe",
-      "role": "Menu replacement label_index",
-      "kind": "bw",
-      "target": "m8_hook_label_index",
-      "pad": 0
-    },
-    {
-      "offset": "0x514718",
-      "address": "0x106a4718",
-      "before": "2de9f04f",
-      "after": "94f21cbb",
-      "role": "Menu replacement indicator",
-      "kind": "bw",
-      "target": "m8_hook_indicator",
-      "pad": 0
-    },
-    {
-      "offset": "0x514a0c",
-      "address": "0x106a4a0c",
-      "before": "b0b50446",
-      "after": "93f2bdb9",
-      "role": "Menu replacement frame",
-      "kind": "bw",
-      "target": "m8_hook_frame",
-      "pad": 0
-    },
-    {
-      "offset": "0x514a42",
-      "address": "0x106a4a42",
-      "before": "80b5b3ee0e7a",
-      "after": "93f255b900bf",
-      "role": "Menu replacement render_slide",
-      "kind": "bw",
-      "target": "m8_hook_render_slide",
-      "pad": 1
-    },
-    {
-      "offset": "0x51139c",
-      "address": "0x106a139c",
-      "before": "4ff4867050f07cfc",
-      "after": "bdf270fa00bf00bf",
+      "offset": "0x57c568",
+      "address": "0x1070c568",
+      "before": "4ff42f7064f06cfc",
+      "after": "98f3f0fc00bf00bf",
       "role": "284-byte menu allocation",
       "kind": "bl",
       "target": "port_allocate_menu",
       "pad": 2
     },
     {
-      "offset": "0x5113c8",
-      "address": "0x106a13c8",
-      "before": "03f04ef8",
-      "after": "97f286fd",
-      "role": "Initialize tail after new stock constructor",
-      "kind": "bl",
-      "target": "m8_hook_ctor",
-      "pad": 0
-    },
-    {
-      "offset": "0x5144b0",
-      "address": "0x106a44b0",
-      "before": "0821",
-      "after": "0e21",
-      "role": "Carousel item count 7 to 13",
-      "kind": "raw",
-      "target": "",
-      "pad": 0
-    },
-    {
-      "offset": "0x418482",
-      "address": "0x105a8482",
+      "offset": "0x4504c2",
+      "address": "0x105e04c2",
       "before": "00242048214b84610360",
-      "after": "b6f36bfa00bf00bf00bf",
+      "after": "c4f0a1f500bf00bf00bf",
       "role": "File callback registration",
       "kind": "bl",
       "target": "stream_register_shim",
       "pad": 3
     },
     {
-      "offset": "0x3ef034",
-      "address": "0x1057f034",
+      "offset": "0x423cf8",
+      "address": "0x105b3cf8",
       "before": "2de9f041",
       "role": "Entry trampoline can_wakeup",
       "kind": "bw",
       "target": "lock_hook_can_wakeup",
       "pad": 0,
-      "after": "dff3acbc"
+      "after": "f1f0a8b1"
     },
     {
-      "offset": "0x3f2878",
-      "address": "0x10582878",
+      "offset": "0x427660",
+      "address": "0x105b7660",
       "before": "2de9f047",
       "role": "Entry trampoline open_remote_audio",
       "kind": "bw",
       "target": "lock_hook_open_remote_audio",
       "pad": 0,
-      "after": "dcf395b8"
+      "after": "edf0ffb4"
     },
     {
-      "offset": "0x3f19d8",
-      "address": "0x105819d8",
+      "offset": "0x4267ac",
+      "address": "0x105b67ac",
       "before": "f0b583b0",
       "role": "Entry trampoline open_recorder",
       "kind": "bw",
       "target": "lock_hook_open_recorder",
       "pad": 0,
-      "after": "dcf3f0bf"
+      "after": "eef064b4"
     },
     {
-      "offset": "0x4c5a5c",
-      "address": "0x10655a5c",
+      "offset": "0x4eef00",
+      "address": "0x1067ef00",
       "before": "2de9f041",
       "role": "Entry trampoline screen_state",
       "kind": "bw",
       "target": "lock_hook_screen_state",
       "pad": 0,
-      "after": "08f3b9bf"
+      "after": "26f0d3b0"
     },
     {
-      "offset": "0x41a8e8",
-      "address": "0x105aa8e8",
+      "offset": "0x452950",
+      "address": "0x105e2950",
       "before": "b0b582b0",
       "role": "Entry trampoline factory_reset",
       "kind": "bw",
       "target": "lock_hook_factory_reset",
       "pad": 0,
-      "after": "b4f37db8"
+      "after": "c2f0b5b3"
     },
     {
-      "offset": "0x6ff67c",
-      "address": "0x1088f67c",
+      "offset": "0x752a88",
+      "address": "0x108e2a88",
       "before": "002390b5",
       "role": "Entry trampoline key_read",
       "kind": "bw",
       "target": "lock_hook_key_read",
       "pad": 0,
-      "after": "b6f08fb8"
+      "after": "a0f1abbb"
     },
     {
-      "offset": "0x5fe644",
-      "address": "0x1078e644",
-      "before": "2de9f04f",
-      "role": "Entry trampoline wheel_read",
-      "kind": "bw",
-      "target": "lock_hook_wheel_read",
-      "pad": 0,
-      "after": "b7f19bbb"
-    },
-    {
-      "offset": "0x4d2b64",
-      "address": "0x10662b64",
+      "offset": "0x5073cc",
+      "address": "0x106973cc",
       "before": "b0b590b0",
       "role": "Entry trampoline neck_rx",
       "kind": "bw",
       "target": "lock_hook_neck_rx",
       "pad": 0,
-      "after": "fbf246bf"
+      "after": "0df096b6"
     },
     {
-      "offset": "0x48ccf0",
-      "address": "0x1061ccf0",
+      "offset": "0x4e5bf4",
+      "address": "0x10675bf4",
       "before": "f0b583b0",
       "role": "Entry trampoline keepalive",
       "kind": "bw",
       "target": "hold_hook_keepalive",
       "pad": 0,
-      "after": "41f394be"
+      "after": "2ff096b2"
     },
     {
-      "offset": "0x51983c",
-      "address": "0x106a983c",
+      "offset": "0x5868dc",
+      "address": "0x107168dc",
       "before": "f8b50446",
       "role": "Entry trampoline board_event",
       "kind": "bw",
       "target": "m8_hook_board_event",
       "pad": 0,
-      "after": "a1f205b9"
+      "after": "72f39dbb"
     },
     {
-      "offset": "0x512718",
-      "address": "0x106a2718",
+      "offset": "0x57df90",
+      "address": "0x1070df90",
       "before": "2de9f04f",
       "role": "Entry trampoline board_apply",
       "kind": "bw",
       "target": "m8_hook_board_apply",
       "pad": 0,
-      "after": "a8f214ba"
+      "after": "7bf3f6b8"
     },
     {
-      "offset": "0x4c27a0",
-      "address": "0x106527a0",
-      "before": "fef74ef9",
+      "offset": "0x709778",
+      "address": "0x10899778",
+      "before": "fef79efc",
       "role": "Call site batt_report",
       "kind": "bl",
       "target": "battery_report_batt",
       "pad": 0,
-      "after": "f6f224f8"
+      "after": "ecf1e8ff"
     },
     {
-      "offset": "0x60df18",
-      "address": "0x1079df18",
+      "offset": "0x754e24",
+      "address": "0x108e4e24",
       "before": "fff758ff",
       "role": "Call site font_preload",
       "kind": "bl",
       "target": "tft_preload_shim",
       "pad": 0,
-      "after": "abf1d7fb"
+      "after": "a2f18bfd"
     },
     {
-      "offset": "0x5295aa",
-      "address": "0x106b95aa",
-      "before": "41f0c5fa",
+      "offset": "0x59afb6",
+      "address": "0x1072afb6",
+      "before": "70f001f8",
       "role": "Call site font_board_bold",
       "kind": "bl",
       "target": "tft_board_font",
       "pad": 0,
-      "after": "8ff225ff"
+      "after": "5cf3cff9"
     },
     {
-      "offset": "0x5136dc",
-      "address": "0x106a36dc",
-      "before": "fff7d6fe",
+      "offset": "0x57eeb0",
+      "address": "0x1070eeb0",
+      "before": "fff7defd",
       "role": "Call site vm_set_state",
       "kind": "bl",
       "target": "m8_hook_vm_set_state",
       "pad": 0,
-      "after": "a7f2e9fb"
+      "after": "7af32bfb"
     },
     {
-      "offset": "0x732258",
-      "address": "0x108c2258",
-      "before": "24f44ef9",
+      "offset": "0x84a0b8",
+      "address": "0x109da0b8",
+      "before": "58f740f6",
       "role": "Call site notif_label_font",
       "kind": "bl",
       "target": "notif_card_long_mode",
       "pad": 0,
-      "after": "95f006f8"
+      "after": "bcf056fb"
     },
     {
-      "offset": "0x733494",
-      "address": "0x108c3494",
-      "before": "a6f422ff",
+      "offset": "0x84b330",
+      "address": "0x109db330",
+      "before": "c4f71cf2",
       "role": "Call site notif_geometry",
       "kind": "bl",
       "target": "notif_card_geometry_thunk",
       "pad": 0,
-      "after": "9bf044fb"
+      "after": "c9f07cff"
     },
     {
-      "offset": "0x7334a8",
-      "address": "0x108c34a8",
-      "before": "a5f4a2ff",
+      "offset": "0x84b348",
+      "address": "0x109db348",
+      "before": "c3f784f2",
       "role": "Call site notif_lift",
       "kind": "bl",
       "target": "notif_card_lift_thunk",
       "pad": 0,
-      "after": "9bf03dfb"
+      "after": "c9f073ff"
     },
     {
-      "offset": "0x733540",
-      "address": "0x108c3540",
-      "before": "a5f496fb",
+      "offset": "0x84b3e0",
+      "address": "0x109db3e0",
+      "before": "c2f786f5",
       "role": "Call site notif_scroll_event",
       "kind": "bl",
       "target": "notif_scroll_add_event",
       "pad": 0,
-      "after": "94f09bfb"
+      "after": "bbf00aff"
     },
     {
-      "offset": "0x51faf4",
-      "address": "0x106afaf4",
-      "before": "4bf0fcf9",
+      "offset": "0x57e728",
+      "address": "0x1070e728",
+      "before": "4ff4327062f08cfb",
+      "role": "816-byte board allocation",
+      "kind": "bl",
+      "target": "port_allocate_board",
+      "pad": 2,
+      "after": "79f3b8ff00bf00bf"
+    },
+    {
+      "offset": "0x84b680",
+      "address": "0x109db680",
+      "before": "c4f774f0",
+      "role": "Call site notif_layout_font",
+      "kind": "bl",
+      "target": "notif_card_layout_thunk",
+      "pad": 0,
+      "after": "c9f0cafd"
+    },
+    {
+      "offset": "0x58d0e4",
+      "address": "0x1071d0e4",
+      "before": "7ef082f9",
       "role": "Call site dnd_lottie",
       "kind": "bl",
       "target": "dnd_lottie_load",
       "pad": 0,
-      "after": "abf248fe"
+      "after": "7df374ff"
     },
     {
-      "offset": "0x52030e",
-      "address": "0x106b030e",
+      "offset": "0x58d8fe",
+      "address": "0x1071d8fe",
       "before": "fff7a0fe",
       "role": "Call site dnd_refresh_ensure",
       "kind": "bl",
       "target": "dnd_refresh",
       "pad": 0,
-      "after": "abf288fa"
+      "after": "7df3b4fb"
     },
     {
-      "offset": "0x512e88",
-      "address": "0x106a2e88",
-      "before": "4ff430704ef006ff",
-      "role": "816-byte board allocation",
+      "offset": "0x5812aa",
+      "address": "0x107112aa",
+      "before": "f6f7a1fe",
+      "role": "Call site records (build)",
       "kind": "bl",
-      "target": "port_allocate_board",
-      "pad": 2,
-      "after": "a7f206fa00bf00bf"
+      "target": "m8_records_shim",
+      "pad": 0,
+      "after": "93f3bffe"
     },
     {
-      "offset": "0x5132e4",
-      "address": "0x106a32e4",
-      "before": "05f0bef8",
+      "offset": "0x581226",
+      "address": "0x10711226",
+      "before": "f6f7e3fe",
+      "role": "Call site records (rebuild)",
+      "kind": "bl",
+      "target": "m8_rebuild_shim",
+      "pad": 0,
+      "after": "93f304ff"
+    },
+    {
+      "offset": "0x580ae0",
+      "address": "0x10710ae0",
+      "before": "fff7f0fa",
+      "role": "Call site tile",
+      "kind": "bl",
+      "target": "m8_hook_tile",
+      "pad": 0,
+      "after": "65f33df8"
+    },
+    {
+      "offset": "0x57f77c",
+      "address": "0x1070f77c",
+      "before": "b0b50d1e",
+      "role": "Entry trampoline label_key",
+      "kind": "bw",
+      "target": "m8_hook_label_key",
+      "pad": 0,
+      "after": "66f3b7ba"
+    },
+    {
+      "offset": "0x57fd52",
+      "address": "0x1070fd52",
+      "before": "f8f74bfb",
+      "role": "Call site launch_id",
+      "kind": "bl",
+      "target": "m8_hook_launch_id",
+      "pad": 0,
+      "after": "65f3e9ff"
+    },
+    {
+      "offset": "0x72d0ee",
+      "address": "0x108bd0ee",
+      "before": "b0b54b6d",
+      "role": "Entry trampoline knob",
+      "kind": "bw",
+      "target": "m8_hook_knob",
+      "pad": 0,
+      "after": "b8f1f6bf"
+    },
+    {
+      "offset": "0x580be0",
+      "address": "0x10710be0",
+      "before": "98b5436b",
+      "role": "Entry trampoline show",
+      "kind": "bw",
+      "target": "m8_hook_show",
+      "pad": 0,
+      "after": "64f378bd"
+    },
+    {
+      "offset": "0x580c12",
+      "address": "0x10710c12",
+      "before": "98b50446",
+      "role": "Entry trampoline hide",
+      "kind": "bw",
+      "target": "m8_hook_hide",
+      "pad": 0,
+      "after": "65f346bb"
+    },
+    {
+      "offset": "0x580d78",
+      "address": "0x10710d78",
+      "before": "2de9f041",
+      "role": "Entry trampoline destroy",
+      "kind": "bw",
+      "target": "m8_hook_destroy",
+      "pad": 0,
+      "after": "65f3e3ba"
+    },
+    {
+      "offset": "0x580c34",
+      "address": "0x10710c34",
+      "before": "2de9f047",
+      "role": "Entry trampoline event",
+      "kind": "bw",
+      "target": "m8_hook_event",
+      "pad": 0,
+      "after": "65f315bc"
+    },
+    {
+      "offset": "0x6f9818",
+      "address": "0x10889818",
+      "before": "2de9f04f",
+      "role": "Entry trampoline wheel_read",
+      "kind": "bw",
+      "target": "lock_hook_wheel_read",
+      "pad": 0,
+      "after": "f9f17bbd"
+    },
+    {
+      "offset": "0x57c594",
+      "address": "0x1070c594",
+      "before": "03f046f8",
+      "role": "Initialize tail after new stock constructor",
+      "kind": "bl",
+      "target": "m8_hook_ctor",
+      "pad": 0,
+      "after": "69f323f8"
+    },
+    {
+      "offset": "0x57e8c8",
+      "address": "0x1070e8c8",
+      "before": "06f050fd",
       "role": "Call site board_show",
       "kind": "bl",
       "target": "m8_hook_board_show",
       "pad": 0,
-      "after": "a7f225f8"
+      "after": "79f354ff"
     },
     {
-      "offset": "0x512ef8",
-      "address": "0x106a2ef8",
-      "before": "09f0aafd",
+      "offset": "0x57e7a0",
+      "address": "0x1070e7a0",
+      "before": "0bf0b6fa",
       "role": "Initialize board tail after stock constructor",
       "kind": "bl",
       "target": "m8_hook_board_ctor",
       "pad": 0,
-      "after": "a7f2e0f9"
+      "after": "79f38eff"
     },
     {
-      "offset": "0x7337c4",
-      "address": "0x108c37c4",
-      "before": "a6f48afd",
-      "role": "Call site notif_layout_font",
-      "kind": "bl",
-      "target": "notif_card_layout_thunk",
-      "pad": 0,
-      "after": "9bf0a2f9"
-    },
-    {
-      "offset": "0x5200d0",
-      "address": "0x106b00d0",
+      "offset": "0x58d6c0",
+      "address": "0x1071d6c0",
       "before": "fff7bfff",
       "role": "Call site dnd_refresh_lang",
       "kind": "bl",
       "target": "dnd_refresh",
       "pad": 0,
-      "after": "abf2a7fb"
+      "after": "7df3d3fc"
     },
     {
-      "offset": "0x2f1fe0",
-      "address": "0x10481fe0",
-      "before": "def7caf9",
-      "role": "Call site btc_load_failed",
-      "kind": "bl",
-      "target": "btc_load_failed_thunk",
-      "pad": 0,
-      "after": "dcf0acf5"
-    },
-    {
-      "offset": "0x38370a",
-      "address": "0x1051370a",
+      "offset": "0x5119a2",
+      "address": "0x106a19a2",
       "before": "00f08ffe",
       "role": "Call site dump_select",
       "kind": "bl",
       "target": "dump_hook_select",
       "pad": 0,
-      "after": "4af028f6"
+      "after": "fcf325f9"
+    },
+    {
+      "offset": "0x64d458",
+      "address": "0x107dd458",
+      "before": "2de9f047",
+      "role": "Entry trampoline recall_trigger",
+      "kind": "bw",
+      "target": "lock_hook_recall_trigger",
+      "pad": 0,
+      "after": "c7f219be"
+    },
+    {
+      "offset": "0x5b0f9e",
+      "address": "0x10740f9e",
+      "before": "e5f655f9",
+      "role": "Call site muse_recorder_start",
+      "kind": "bl",
+      "target": "lock_hook_muse_start",
+      "pad": 0,
+      "after": "42f3befb"
+    },
+    {
+      "offset": "0x4364de",
+      "address": "0x105c64de",
+      "before": "f0f77dfa",
+      "role": "Call site normal_recorder",
+      "kind": "bl",
+      "target": "lock_hook_normal_recorder",
+      "pad": 0,
+      "after": "bdf02ef1"
+    },
+    {
+      "offset": "0x490a4a",
+      "address": "0x10620a4a",
+      "before": "0af05dfe",
+      "role": "Call site rec_load",
+      "kind": "bl",
+      "target": "rec_hook_load",
+      "pad": 0,
+      "after": "84f02bf3"
+    },
+    {
+      "offset": "0x6bd088",
+      "address": "0x1084d088",
+      "before": "fef740fc",
+      "role": "Call site ancs_removed",
+      "kind": "bl",
+      "target": "notif_gone_cancel",
+      "pad": 0,
+      "after": "4af2c8f9"
+    },
+    {
+      "offset": "0x6b4c10",
+      "address": "0x10844c10",
+      "before": "f7f7f6fd",
+      "role": "Call site notif_waiting",
+      "kind": "bl",
+      "target": "notif_gone_may_show",
+      "pad": 0,
+      "after": "52f223fc"
+    },
+    {
+      "offset": "0x60b072",
+      "address": "0x1079b072",
+      "before": "f1f0cfff",
+      "role": "Call site font_zh",
+      "kind": "bl",
+      "target": "tft_zh_font",
+      "pad": 0,
+      "after": "ecf27bfa"
+    },
+    {
+      "offset": "0x75405c",
+      "address": "0x108e405c",
+      "before": "71f4b2fe",
+      "role": "Call site algo_mode",
+      "kind": "bl",
+      "target": "tuner_mode_shim",
+      "pad": 0,
+      "after": "c1f136f8"
+    },
+    {
+      "offset": "0x753cec",
+      "address": "0x108e3cec",
+      "before": "fff758fe",
+      "role": "Call site algo_reader",
+      "kind": "bl",
+      "target": "tuner_reader_shim",
+      "pad": 0,
+      "after": "c1f1f8f9"
+    },
+    {
+      "offset": "0x85b35e",
+      "address": "0x109eb35e",
+      "before": "85f57ffa",
+      "role": "Call site re_init_log",
+      "pad": 0,
+      "kind": "bl",
+      "target": "re_init_log",
+      "after": "b9f08afd"
+    },
+    {
+      "offset": "0x6d20da",
+      "address": "0x108620da",
+      "before": "0ef7c1fb",
+      "role": "Call site re_confirm_log",
+      "pad": 0,
+      "kind": "bl",
+      "target": "re_confirm_log",
+      "after": "42f205ff"
+    },
+    {
+      "offset": "0x5dd588",
+      "address": "0x1076d588",
+      "before": "03f06af9",
+      "role": "Call site re_dispatch_log",
+      "pad": 0,
+      "kind": "bl",
+      "target": "re_dispatch_log",
+      "after": "37f3befc"
+    },
+    {
+      "offset": "0x6d2578",
+      "address": "0x10862578",
+      "before": "06f022fd",
+      "role": "Call site re_observe_idle",
+      "pad": 0,
+      "kind": "bl",
+      "target": "re_observe_idle",
+      "after": "42f2dcfc"
+    },
+    {
+      "offset": "0x6d20de",
+      "address": "0x108620de",
+      "before": "07f015f8",
+      "role": "Call site br_confirm",
+      "pad": 0,
+      "kind": "bl",
+      "target": "br_confirm_shim",
+      "after": "43f22cf8"
+    },
+    {
+      "offset": "0x6d2210",
+      "address": "0x10862210",
+      "before": "f7f7ccf8",
+      "role": "Call site br_confirm_cleanup",
+      "pad": 0,
+      "kind": "bl",
+      "target": "br_hook_confirm_cleanup",
+      "after": "41f2a6fe"
+    },
+    {
+      "offset": "0x85b3da",
+      "address": "0x109eb3da",
+      "before": "77f6c9f8",
+      "role": "Call site br_service_init",
+      "pad": 0,
+      "kind": "bl",
+      "target": "br_hook_service_init",
+      "after": "b8f08ffb"
+    },
+    {
+      "offset": "0x6d8620",
+      "address": "0x10868620",
+      "before": "f6f788fb",
+      "role": "Call site br_remote_start",
+      "pad": 0,
+      "kind": "bl",
+      "target": "br_hook_remote_start",
+      "after": "3bf200fd"
+    },
+    {
+      "offset": "0x6d8ae4",
+      "address": "0x10868ae4",
+      "before": "f7f78eff",
+      "role": "Call site br_local_start",
+      "pad": 0,
+      "kind": "bl",
+      "target": "br_hook_local_start",
+      "after": "3bf20afb"
     }
   ],
-  "editCount": 53,
-  "moduleBytes": 1500220,
-  "moduleVA": "0x10929204",
-  "moduleSHA256": "2c05ca7ac6f16ecb3a8ee36ea98c4fc9223c1b6cd710d38705c04fb95d4bd87b",
-  "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
-  "stockBase": "1.0.6.11",
+  "editCount": 61,
+  "moduleBytes": 690156,
+  "moduleVA": "0x10a64774",
+  "moduleSHA256": "842f4e9d8be9870de4bfa99db3b58a7d094a242a8f61e88386d58305b3df4879",
+  "stockAP": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed",
+  "stockBase": "1.0.7.22",
   "stockMembers": {
-    "amap_rtos_sdk": "a14c47776864b5786bf61e4c37e159259c8d7c9b94ad6664e4526eadc445574a",
-    "bt_controller.bin": "dd935af210755d94c43995c62d9ec03e469157cd14965b1642c83d2f1daa440b",
+    "amap_rtos_sdk": "1765d21ff32beafda370606932193ec23efc68f501acf47bb35333ea39e5185f",
+    "bt_controller.bin": "180613fd6999479576e11fe30fba8e40b753c07fe14e641b7b643223cfadcf8b",
     "cb_fw_venus.bin": "8799f12071bdac082218e3601c24ab0989275fc2f7db74e37b8314a225c2cf7d",
-    "fac_test_img.bin": "18eb0901c3e0daeae48dd5f015252b6931ea7368f0160c2c985c4e74296d17eb",
-    "images.bin": "404ae1d33592db7592467b24bc29c1c783260fb7cf53f4be22838097f38fa501",
-    "lotties.bin": "a8b5fa78e57775a025d90aa94d41245495a555c7ca4399b226b515bc03997162",
-    "nuttx_ap.bin": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
-    "nuttx_apc1.bin": "c24794d051df5803152fac770051374aff4bd34f6d41ef8ab39853e7b4d05ba9",
+    "com.rayneo.gold_miner.rnp": "8877a1822eb9f77435f61858d2b4cbaad2ef7aa49e5438c01d9674460a1761e9",
+    "com.rayneo.mini_block.rnp": "9112a6aa879e8c3de59ab75d1556858b4ed6074b4d0098505a0a881a2e0d29cc",
+    "com.rayneo.virtual_pet.rnp": "1f6f6e09cfd23d6f7ede4890eb114e16b3a271cd4b478dc61b1b227d74a2623d",
+    "fac_test_img.bin": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+    "images.bin": "33824e5d6fb46fca1ab1847d9e946a344d5ae62452f0e4414c46ca0a24a177dd",
+    "lotties.bin": "fab3e1e7eb6912fd8dcab12567900813d97528bfcf53c0a7b42ed55557290d4c",
+    "nuttx_ap.bin": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed",
+    "nuttx_apc1.bin": "72611c7a617b5e5024dfbacb88cf17971dc1be673fd6baee8fa171adee902706",
     "nuttx_audio.bin": "549a72c032595e3829da7d63b7e1fd13cceda1a55dfefa7a7cad02db5a9b42ab",
-    "nuttx_bth.bin": "1fd910ea03124cd26d010c3ea3ef6a1b68dc61bd6283dcd07d2ad744d28759ec",
-    "nuttx_ota.bin": "016cdd0ba9424512c9669d229b7c81d94eebdb24e15ba3c1c7b461ca32f2bc1a",
+    "nuttx_bth.bin": "81ef7a3216f91e3e52450c8bf397fda9f1c1d746fe2fddc4e69c8b2935525392",
+    "nuttx_ota.bin": "2d5f832f2c7638cdafad9af70d7e265de98f93549a518c73ac9b1a4d2df9d9c9",
     "ota_installer_progress.bin": "6fd65d296a667e1a7d94ec129adfd26458a4008ef403b331f855192c36eb3e3f",
-    "pil_algo_up_demo_nand.dll": "e266726fe055ac6ec6f785a9440e8da7421402f2b4d3d7889039ad9b94e119c2",
-    "pil_algo_vad_demo.dll": "0153a5a8e6b69ca0b9dd4cc742d45a758351d8209e604f38dbfe046c31f29f01",
+    "pil_algo_up_demo_nand.dll": "8c375d5681c9e69a27306de614372adfd82ba502c0cb7b535261caa40e52bad9",
+    "pil_algo_vad_demo.dll": "70c2953731ac06d3461fbde09043c8a3df1c57cefd6e62a740280c47773cb48b",
     "pil_algo_wakeup_dll_nand.dll": "d1594cb8658b228e52c2606d02f1eab696d35a11ed42ddcb725e76a745f5550f",
-    "smf.json": "43998e7acf06c8f9bc39635655d79120b7061a46f7b23f791f8699536f81836d"
+    "smf.json": "ab7bb134ccda3b1ae9463956feb4f4af0157cee9fc56863787660e47d86301c4"
   },
-  "stockManifestSHA256": "c5c09444e28bde6d13c9916aca17dd78b19e676854be4991b260e134d55f91a9",
-  "emuOnly": false,
+  "emuOnly": true,
   "newOnly": {
-    "base": "1.0.6.11",
-    "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
-    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md). Also the TMG24 music hook's twelve rows (owner-approved 2026-12-09; design decomp dirty/tmg24-music/DESIGN-v2.1.md): ANCS's five client callbacks and four AP GATT client calls, and three LDR instructions whose literals give ANCS's callback, slot and device tables at run time, so no stock RAM address is written in the tree. Also two of TMG25's four remote-command rows (design decomp dirty/tmg24-music/TMG25-HANDOFF-STUDY-20261214.md §6): a fourth LDR whose literal gives ANCS's mutex (no match for its pinned bytes in 1.0.5.12), and the mutex unlock, whose 1.0.5.12 counterpart the independent rule leaves unresolved; the other two, rnlink's queue post that reaches its control thread and the mutex lock, are rows of the rebase table; the 1.0.7.22 counterparts of all four are in the private port notes (decomp dirty/tmg24-music/tmg25-controls-work/port/FRAGMENT-tmg25-controls-1.0.7.22.json), not in this tree. Also the TMG25 Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang'; owner decisions 8 to 10 of 2026-12-14), whose 1.0.5.12 counterpart both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved (the row's counterpart gives the measured refusal). Also the embedded controller file's six rows (src/btc-fallback-v1): the failure log call in stock's Bluetooth controller loader ('Call site btc_load_failed') and its callee, the loader's CRC routine, and three LDR instructions whose literals give the loader's buffer, its already-loaded byte and the storage status word at run time, so no RAM address is written in the module. Also the backup status word's stat call ('stock_stat'; decomp dirty/future-20261214/backup-status-word): its 1.0.7.22 counterpart is in that folder's private fragment, not in this tree. Also the read-only flash dump's rows (docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py). Their addresses on the next stock base are in the private port notes, not in this tree.",
+    "base": "1.0.7.22",
+    "stockAP": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed",
+    "note": "1.0.7.22-only stock rows (owner decision 2026-12-06, port-1 step S4): the menu as a list of app records (records, tiles, labels, launch by id and knob; steps 4b-4d), none with a 1.0.6.11 counterpart, with the three LVGL image calls of its tile icons, which the 1.0.6.11 tree never called (their 1.0.6.11 addresses were not sought), and the 20 rows the 1.0.6.11 to 1.0.7.22 table retires and carries here with the counterpart it found and two routes each (DESIGN-TABLE-R2 section 6; a resume row is carried with its edit). Written by tools/new_only_block.py from the pinned stock APs; the Call site tile context after is 36 bytes, not the tool's shortest 16, because the independent test's masked search needs 36. Those 36 bytes are 4 bytes of code, the 16-byte literal pool of the function that holds the site and the first 16 bytes of the next function, so the context covers a literal pool and runs past that function's end; it is pinned as exact stock bytes and occurs once in the AP, also with BL/B.W displacements masked. Also TMG25's four remote-command rows (ANCS's mutex literal, rnlink's queue post, the mutex lock and unlock): kept together here so the four controls pins, old counterparts and measured routes stay in one block. The independent rule derives all four. TMG25(18) moves the queue post and lock into the source branch's earlier table, not this port's frozen predecessor. Also the Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang', TMG25), which both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved. Also the read-only flash copy's rows and the backup status word's stat call (TMG26; docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py). Live Rewind lock rule (owner question 5 of the 1.0.7.22 device plan): the RecallController trigger entry, an entry trampoline with one BL caller (the screen-off crown wake), and its resume row, both with no 1.0.6.11 counterpart; pins from the pinned 1.0.7.22 AP by the new_only_block.py window rule. Also the two stock calls that end a running round when the lock engages (the controller getter, and the exit). The getter's pin is 62 bytes, not the tool's shortest 46, because the independent test's masked search needs it: 44 bytes of code, its 16-byte literal pool and the first instruction of the next function. Also the getter of stock's shortcut chooser, whose cover word tells the wheel hook that the chooser is over an open page. Lock rule for Muse voice turns (TMG27): the question whether a turn runs, stock's cancel and recorder stop, which the lock calls when it engages, and RecorderAdapter start with its one call in MuseChat's capture timer ('Call site muse_recorder_start'), refused while locked; only RecorderAdapter start has a 1.0.6.11 counterpart. Pins by the new_only_block.py window rule, also checked with the independent test's search. Lock rule for the assistant's second recorder: openNormalRecorder and its one call in the assistant's state machine ('Call site normal_recorder'), both with a 1.0.6.11 counterpart in an identical function; that base had no edit there. Recorder list guard (TMG27 must survive a damaged recordings list): stock's list load, RecorderService's store maker and rename, and the load's one call in RecorderService::init ('Call site rec_load'), which stops init before the store when the list is refused; the load and the call have no 1.0.6.11 counterpart (that init loads no list), the store maker and rename an identical one. Pins by the new_only_block.py window rule. Notification cards that are gone from the phone (TMG27): NotificationService's check whether a card may show, with its call for the first waiting card ('Call site notif_waiting'), stock's test whether a notification is a text, and ANCSAdapter's cancel with its call in the Removed event ('Call site ancs_removed'). The check, that call and the text test have a 1.0.6.11 counterpart, where that base had no edit; the cancel has none. Pins by the new_only_block.py window rule, but the cancel's is 22 bytes and the context before 'Call site notif_waiting' 20, not the tool's 16 and 18, because the independent test's masked search needs them. Text size: the punctuation wrapper getter and its one call in stock's language font getter ('Call site font_zh'), both with a 1.0.6.11 counterpart; that base had no edit there. Tuner: stock's algo record session (open, close, its stop question, the end of its reader's loop and the two LDR literals that name its callback and context), the recorder's read, the microphone mode's getter and the microphone switch, with two call sites ('Call site algo_mode', 'Call site algo_reader') that change nothing for any other session. Wear-chip probe (TMG27 diagnostic, owner item 2 of 2026-12-16): the AP I2C bus open and close (bes_i2cbus_initialize, bes_i2cbus_uninitialize), both with a 1.0.6.11 counterpart in an identical function; the probe reads through the bus's own transfer, which it reaches from the bus, so no transfer row. Pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP. Backup refresh worker on 1.0.7.22 (TMG27, lane C1): stock's VFS open, close, read, write, lseek, lstat and unlink, the pthread attribute calls, pthread_create, usleep, the timed wake vote and its release, and the task walker. Each is a ledger row of firmware-research/recovery-10722/abi.json under the same name; pins by new_only_block.py. Backup refresh (TMG27; src/recovery-v1/hooks.h): the validation confirm, the stage cleanup, the update service's boot resume, the remote type 4 start, the local ZIP install request, the type 4 reply and the boot record's word read, with five call sites ('Call site br_confirm', the confirm's one call, through trampolines.S br_confirm_shim, which passes the caller's r5; 'Call site br_confirm_cleanup', site A; 'Call site br_service_init'; 'Call site br_remote_start'; 'Call site br_local_start'), and the LDR (literal) of the health-ready sender that gives stock's advertising-started byte at run time. Three contexts are longer than the tool's shortest because the independent test's masked search needs them: before br_confirm 26 bytes, after br_service_init 26, and after br_confirm_cleanup 100, which covers the literal pool of the function that holds the site. None with a 1.0.6.11 counterpart sought: the refresh binds 1.0.7.22 only. Pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP; every function address is also a row of firmware-research/recovery-10722/abi.json; verify_abi.py checks the LDR, its literal and the store after it.",
     "linkld": [
       {
-        "symbol": "stock_board_show",
-        "address": "0x106a8465",
-        "bytes": "90b583b00446806902afb8b10121bff621fb",
-        "what": "BoardView::show (this): its one BL caller is the view manager state setter (the call site below)",
+        "symbol": "stock_records",
+        "address": "0x10707ff1",
+        "bytes": "2de9f04f8bb000af044607f11000fff78dfe",
+        "what": "the menu's record list builder (out vector, parent): keeps the records whose hide word is 0; its only BL callers are the two records call sites below",
         "counterpart": {
-          "old": "0x10689479",
+          "none": "no 1.0.6.11 counterpart: stock 1.0.7.22 rewrote the menu as a list of app records (records builder, per-tile builder, label key, launch by id, knob listener), which the 1.0.6.11 carousel does not have (port-1 step 4c, DESIGN-STEP4C 1.1 and 2.10; GRUNT-P11 tables A and B)"
+        }
+      },
+      {
+        "symbol": "stock_tile",
+        "address": "0x107100c5",
+        "bytes": "2de9f04f87b04ff0280bd0f81c900bfb01f8",
+        "what": "the menu's per-tile builder (menu, index): makes tile i's object, image and label; its one BL caller is the tile call site below",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: stock 1.0.7.22 rewrote the menu as a list of app records (records builder, per-tile builder, label key, launch by id, knob listener), which the 1.0.6.11 carousel does not have (port-1 step 4c, DESIGN-STEP4C 1.1 and 2.10; GRUNT-P11 tables A and B)"
+        }
+      },
+      {
+        "symbol": "stock_launch_id",
+        "address": "0x107083ed",
+        "bytes": "98b500af0446fff7bdff38b120462cb1",
+        "what": "the launch by record id (id text), after the type gate; its one BL caller is the launch_id call site below",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: stock 1.0.7.22 rewrote the menu as a list of app records (records builder, per-tile builder, label key, launch by id, knob listener), which the 1.0.6.11 carousel does not have (port-1 step 4c, DESIGN-STEP4C 1.1 and 2.10; GRUNT-P11 tables A and B)"
+        }
+      },
+      {
+        "symbol": "resume_label_key",
+        "address": "0x1070f781",
+        "bytes": "044600af11dbd0e901239b1a094a9b10",
+        "what": "resume of the label key entry (menu, index): the entry + 4, Thumb bit",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: stock 1.0.7.22 rewrote the menu as a list of app records (records builder, per-tile builder, label key, launch by id, knob listener), which the 1.0.6.11 carousel does not have (port-1 step 4c, DESIGN-STEP4C 1.1 and 2.10; GRUNT-P11 tables A and B)"
+        }
+      },
+      {
+        "symbol": "resume_knob",
+        "address": "0x108bd0f3",
+        "bytes": "05460c4600af63b18b6d33b9e36d4bb9",
+        "what": "resume of the menu's knob listener (raw count, motion state): the entry + 4, Thumb bit",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: stock 1.0.7.22 rewrote the menu as a list of app records (records builder, per-tile builder, label key, launch by id, knob listener), which the 1.0.6.11 carousel does not have (port-1 step 4c, DESIGN-STEP4C 1.1 and 2.10; GRUNT-P11 tables A and B)"
+        }
+      },
+      {
+        "symbol": "stock_rebuild",
+        "address": "0x1071121d",
+        "bytes": "b0b5044684b000af381df6f7e3fe2046",
+        "what": "the menu's own rebuild of its record list and tiles (menu): the view manager's and the menu list listener's call",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: stock 1.0.7.22 rewrote the menu as a list of app records (records builder, per-tile builder, label key, launch by id, knob listener), which the 1.0.6.11 carousel does not have (port-1 step 4c, DESIGN-STEP4C 1.1 and 2.10; GRUNT-P11 tables A and B)"
+        }
+      },
+      {
+        "symbol": "stock_labels",
+        "address": "0x10710705",
+        "bytes": "2de9f04f2ded028b8db000af044667f02bf8",
+        "what": "the menu's label builder (menu): rebinds every record tile's label; five BL callers in the menu",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: stock 1.0.7.22 rewrote the menu as a list of app records (records builder, per-tile builder, label key, launch by id, knob listener), which the 1.0.6.11 carousel does not have (port-1 step 4c, DESIGN-STEP4C 1.1 and 2.10; GRUNT-P11 tables A and B)"
+        }
+      },
+      {
+        "symbol": "tio_lv_image_set_scale",
+        "address": "0x105b1951",
+        "bytes": "80b590f861300a4603f00f030a2b00af",
+        "what": "the LVGL image scale setter (image, zoom)",
+        "counterpart": {
+          "none": "no 1.0.6.11 row: the 1.0.6.11 tree never called it; the 1.0.7.22 grid tile icons do (port-1 step 4d, DESIGN-STEP4D 1.1 j; GRUNT-P11 table B). Its 1.0.6.11 address was not sought"
+        }
+      },
+      {
+        "symbol": "tio_lv_image_set_pivot",
+        "address": "0x105b1aeb",
+        "bytes": "2de9f0438bb090f86130154603f00f03",
+        "what": "the LVGL image pivot setter (image, x, y)",
+        "counterpart": {
+          "none": "no 1.0.6.11 row: the 1.0.6.11 tree never called it; the 1.0.7.22 grid tile icons do (port-1 step 4d, DESIGN-STEP4D 1.1 j; GRUNT-P11 table B). Its 1.0.6.11 address was not sought"
+        }
+      },
+      {
+        "symbol": "tio_lv_image_decoder_get_info",
+        "address": "0x1051c9cd",
+        "bytes": "b0b5044694b000af4c220d46381d0021",
+        "what": "the LVGL image decoder's header reader (source, header out): 1 on success",
+        "counterpart": {
+          "none": "no 1.0.6.11 row: the 1.0.6.11 tree never called it; the 1.0.7.22 grid tile icons do (port-1 step 4d, DESIGN-STEP4D 1.1 j; GRUNT-P11 table B). Its 1.0.6.11 address was not sought"
+        }
+      },
+      {
+        "symbol": "stock_ctor",
+        "address": "0x1070f625",
+        "bytes": "2de9f041002504464ff0ff38284b82b0",
+        "what": "the menu constructor (this): sets up its knob motion state and loads its class table; its one BL caller is the Initialize tail site below",
+        "counterpart": {
+          "old": "0x106a4469",
           "oldBytes": [
             16,
-            "26c8d3c68b8b1dfbb5cdea93621747f4a6549260fbbdf35810d3267ba94b068f"
+            "cd9102daeca97324b8dd7be84a2cc7322c5537665a34c92c3d2838a4b7adf541"
           ],
-          "refusedBy": "rebase_derive: accepted only through REVIEWED_SITES (call 1 of 1 by G; the body changed with BoardView), so it cannot vouch for the call site; resume_board_show also meets a misaligned BL decode in 1.0.5.12 that votes against it"
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (the menu class was rewritten, so no method places it); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "caller: its only BL caller in both images is the Initialize tail site, placed by body and start (m, DESIGN-TABLE-R2 section 6)",
+            "vtable: it loads the class table whose slot 0 is destroy (m, DESIGN-TABLE-R2 section 6)"
+          ]
         }
       },
       {
-        "symbol": "stock_board_ctor",
-        "address": "0x106aca51",
-        "bytes": "84b02de9f0470446254600af07f12400",
-        "what": "BoardView constructor (this, 16-byte struct in r1-r3 and [sp]); ensureBoardView calls it",
+        "symbol": "native_wake_overlay",
+        "address": "0x1070cd45",
+        "bytes": "80b500affff772ff80bd80b500affff77fff80bd80b500affff79cff80bd80b500affff7a1ff80bd98b5",
+        "what": "a thunk of one BL: true while the wake overlay is up",
         "counterpart": {
-          "old": "0x1068cda5",
+          "old": "0x106a1845",
           "oldBytes": [
             16,
-            "7055fd421415f0505e9a1e8eb6d78613626bf885c564e949158e3638cf898fe5"
+            "76a16b409a7133abc90d15fad88b442c72dd3cc389778d125b5b1866068fd08e"
           ],
-          "refusedBy": "rebase_derive: accepted only through REVIEWED_SITES (call 1 of 1; BoardView grew from 0xf8 to 0x2c0 bytes, so the body changed), so it cannot vouch for the constructor call site"
-        }
-      },
-      {
-        "symbol": "dashboard_snapshot",
-        "address": "0x105ae46f",
-        "bytes": "b0b504460d46084600af002943d0f822",
-        "what": "DashboardManager getSnapshot(manager, buffer): clears and fills 0xf8 bytes (0xf0 in 1.0.5.12), returns 1",
-        "counterpart": {
-          "old": "0x1058916f",
-          "oldBytes": [
-            16,
-            "fd9a6e230bf5d722cb0c6b9f4939993358b8c69927c42adfc46dab6b173aba2b"
-          ],
-          "refusedBy": "rebase_derive: one old caller window pairs with an unrelated new site, so call disagrees; sig finds nothing (the cleared size changed)"
-        }
-      },
-      {
-        "symbol": "stock_app_open",
-        "address": "0x107c25ed",
-        "bytes": "b0b5adf50c7d0446034604af90b10278",
-        "what": "AppListEntry open-by-name (C string): returns 0 for NULL or empty, 1 otherwise",
-        "counterpart": {
-          "old": "0x1073835d",
-          "oldBytes": [
-            16,
-            "10d1bd8b7597d5a3f94d6b60ed33f2f094e92d823582317583b1601e6c34ac0a"
-          ],
-          "refusedBy": "rebase_derive: its one caller does not pair and sig finds nothing (the frame grew), and an added row needs a paired call vote"
-        }
-      },
-      {
-        "symbol": "stock_brightness_set",
-        "address": "0x10620c27",
-        "bytes": "80b50a4600af0121fff7edfc80bd0022",
-        "what": "set the backlight level (level, trigger): movs r1,#1 then set_brightness_internal(level, manual, trigger)",
-        "counterpart": {
-          "none": "1.0.5.12 has no (level, manual, trigger) wrappers: its callers call lv_rayneo_display_set_brightness(level) directly, and their paired windows vote for both 1.0.6.11 wrappers (manual 0 and 1)"
-        }
-      },
-      {
-        "symbol": "stock_ancs_on_disconnect",
-        "address": "0x1051dc7d",
-        "bytes": "2de9f043044685b03d4804af0e4696f75cfa",
-        "what": "ANCS client disconnect callback: word +0x08 of ANCS's client callback table; the AMS wrapper's pass-through target",
-        "counterpart": {
-          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
-        }
-      },
-      {
-        "symbol": "stock_ancs_on_discover",
-        "address": "0x1051ef49",
-        "bytes": "2de9f04fa5b004af9846b7f8a8303860",
-        "what": "ANCS client discover callback (conn, status, uuid*, start, end on the stack): table word +0x0c; pass-through target",
-        "counterpart": {
-          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
-        }
-      },
-      {
-        "symbol": "stock_ancs_on_write",
-        "address": "0x1051df09",
-        "bytes": "f0b585b004af0d461646fff753fc0446",
-        "what": "ANCS client write-complete callback (conn, status, handle): table word +0x14; pass-through target",
-        "counterpart": {
-          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (a 10-byte thunk that no method places); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "callee: its one BL target (0x106a1730 / 0x1070cc30) is a 30-byte function equal but for one field offset (+0x1dc -> +0x27c), and the thunk sits 0x114 after it in both (m, DESIGN-TABLE-R2 section 6)",
+            "callers: two BL callers in each image (old 0x105a2b24, 0x106a4f98; new 0x105da120, 0x1070f4f6), read by ap-new-sites-ui-check; G pairs neither (m, DESIGN-TABLE-R2 section 6)"
+          ]
         }
       },
       {
         "symbol": "stock_ancs_on_subscribe",
-        "address": "0x1051d9e5",
-        "bytes": "2de9f043044685b02b4804af0e461546",
-        "what": "ANCS client subscribe-complete callback (conn, status, handle, enable): table word +0x18; pass-through target",
+        "address": "0x106acffd",
+        "bytes": "2de9f04f04468db0474804af15460e46",
+        "what": "the notification client's subscribe callback (a slot of its callback table)",
         "counterpart": {
-          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+          "old": "0x1051d9e5",
+          "oldBytes": [
+            16,
+            "2717cd10620678d1925c548460d2fabe6ba9a56f704fb1abb40567d32d08ace5"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (no method places it); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "callback table slot: four sibling slots (-0x10, -0xc, -0x4, +0x4) hold accepted rows at the same slots in both tables (m, DESIGN-TABLE-R2 section 6)",
+            "callees: 3 of 3 mapped callees reappear; media-v1-check (m, DESIGN-TABLE-R2 section 6)"
+          ]
         }
       },
       {
-        "symbol": "stock_ancs_on_notify",
-        "address": "0x1051ec99",
-        "bytes": "2de9f04f0546a7b09b4802af88461446",
-        "what": "ANCS client notify callback (conn, handle, data, len): table word +0x1c; pass-through target",
+        "symbol": "stock_app_open",
+        "address": "0x1070810d",
+        "bytes": "b0b5adf5427d674904af044664f1baf9",
+        "what": "the app list's open by package name (C string): 0 for NULL or empty, 1 otherwise",
         "counterpart": {
-          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+          "old": "0x107c25ed",
+          "oldBytes": [
+            16,
+            "54b39fae354afa01cd05cb93da24d14268586fdeed6f461b385c21ddc54a7d0f"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (no method places it); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "callees: 3 of 3 mapped callees reappear (m, DESIGN-TABLE-R2 section 6)",
+            "caller: one BL caller in each image (0x107c27f2 / 0x10708404), read by rows-ap-4-check and board-emu-v2-check F6 (m, DESIGN-TABLE-R2 section 6)"
+          ]
         }
       },
       {
-        "symbol": "stock_gattc_discover",
-        "address": "0x1080b211",
-        "bytes": "f0b5adf2c47d0b46044600af10b38268",
-        "what": "AP GATT client discover-by-UUID (conn, bt_uuid_t*), socket code 0x87; AMS service search",
+        "symbol": "tgr_indev_driver",
+        "address": "0x105ab5d7",
+        "bytes": "80b500af00b1006a80bd80b500af18b1",
+        "what": "an input device's driver context (input device)",
         "counterpart": {
-          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+          "old": "0x10574b1d",
+          "oldBytes": [
+            16,
+            "b1e698505a89dd87409031f8c992ef249dc754f289ff490f857f4b1ccca89356"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (call agrees, but align disagrees and sig has no hit, so the set-aside does not apply); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "callers: call 7 of 7; G pairs 7 of its 10 old callers, all to it (m, DESIGN-TABLE-R2 section 6)",
+            "its 10-byte T1 bounded body occurs once in each image; also an entry of a 1.0.7.22 {name, function} table (m, DESIGN-TABLE-R2 section 6)"
+          ]
         }
       },
       {
-        "symbol": "stock_gattc_find_by_uuid",
-        "address": "0x1080b2bf",
-        "bytes": "f0b5adf2c47d044600af98b38068a7f84a20",
-        "what": "AP GATT client local attribute lookup by UUID (conn, start, end, uuid*, out[24]), code 0x89; AMS Entity Update handle",
+        "symbol": "tio_lv_image_get_src",
+        "address": "0x105b17e9",
+        "bytes": "80b5406b00af80bd80b5c06b00af80bd80b5006c",
+        "what": "the LVGL image source getter (image)",
         "counterpart": {
-          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+          "old": "0x1057a1bd",
+          "oldBytes": [
+            16,
+            "54c06ca080113c75afb68f29c948a303ba7cd5dc9668f3df85986be380d3bc54"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (call agrees, but align disagrees and sig has no hit, so the set-aside does not apply); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "callers: call 5 of 5; G pairs 7 of 7 old callers, all to it (m, DESIGN-TABLE-R2 section 6)",
+            "a 1.0.7.22 {name, function} table in .data holds it under the LVGL name of our row; the next entry holds the accepted ce_header_drop under its own name (m, DESIGN-TABLE-R2 section 6)"
+          ]
         }
       },
       {
-        "symbol": "stock_gattc_write",
-        "address": "0x1080b36b",
-        "bytes": "b0b5adf5f86d0d460446114600af1a46e0b140f202239a4218d8836807f14c003b640023a7f84a207b64a7f848501af062fb8b22",
-        "what": "AP GATT client write with response (conn, handle, data, len <= 0x202), code 0x8b; AMS Entity Update registration",
+        "symbol": "dashboard_snapshot",
+        "address": "0x105e91ef",
+        "bytes": "2de9f041d8b004460d46084600af0029",
+        "what": "the dashboard manager's snapshot (manager, buffer): clears and fills the buffer, returns 1",
         "counterpart": {
-          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+          "old": "0x105ae46f",
+          "oldBytes": [
+            16,
+            "1c4a009e13ece3b4e3808f73f8bf8dd18cc86dccc316f59f70b77a696088714f"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (call disagrees: its one paired caller window lands on a call of another function); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "caller: board_apply (a reviewed entry, call 2 of 2) calls it at +0x54 / +0x5a; the weather-reader call follows it in both (DESIGN-BOARD-F9 2) (m, DESIGN-TABLE-R2 section 6)",
+            "body: board F9 checks A0 and A1 (snapshot clear size, copier arguments) agree (DESIGN-BOARD-F9 appendix) (c, DESIGN-TABLE-R2 section 6)"
+          ]
         }
       },
       {
-        "symbol": "stock_gattc_subscribe",
-        "address": "0x1080b40b",
-        "bytes": "80b5adf5f86d00afa0b18368a7f84810",
-        "what": "AP GATT client subscribe (conn, handle, ccc), code 0x8d; AMS Entity Update notifications",
+        "symbol": "resume_show",
+        "address": "0x10710be5",
+        "bytes": "044600af93b1d0f8a01200f50c70acf146f9",
+        "what": "resume of the menu's show entry: the entry + 4, Thumb bit",
         "counterpart": {
-          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+          "old": "0x106a5205",
+          "oldBytes": [
+            16,
+            "dd82fb3c6dfa2e21a1ff74a18ff3cd2702128109600113a965f108835b3e6068"
+          ],
+          "refusedBy": "resume of a carried entry trampoline: its edit + 5, carried with it (DESIGN-TABLE-R2 section 6, O12)"
         }
       },
       {
-        "symbol": "stock_ancs_cbtab_ldr",
-        "address": "0x1051e81f",
-        "bytes": "4e4a3144ecf235fc8046002837d0caf81890",
-        "what": "LDR (literal) in ANCS's client connect loading its client callback table (create_connect's argument); read for the literal only, never called",
+        "symbol": "resume_hide",
+        "address": "0x10710c17",
+        "bytes": "00af00f50c70acf13cf9636b33b12046",
+        "what": "resume of the menu's hide entry: the entry + 4, Thumb bit",
         "counterpart": {
-          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+          "old": "0x106a5239",
+          "oldBytes": [
+            16,
+            "b384b73c657e9e00db5c2c133e45e2d1dfa7454e01201e615e09cee902d27bc4"
+          ],
+          "refusedBy": "resume of a carried entry trampoline: its edit + 5, carried with it (DESIGN-TABLE-R2 section 6, O12)"
         }
       },
       {
-        "symbol": "stock_ancs_slots_ldr",
-        "address": "0x1051d7bd",
-        "bytes": "0a4ab0b500211346082400af95698542",
-        "what": "LDR (literal) at the entry of ANCS's slot lookup loading its slot table; read for the literal only",
+        "symbol": "resume_destroy",
+        "address": "0x10710d7d",
+        "bytes": "0446744b82b000f50c78036002af4046",
+        "what": "resume of the menu's destroy entry: the entry + 4, Thumb bit",
         "counterpart": {
-          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+          "old": "0x106a42c5",
+          "oldBytes": [
+            16,
+            "c69f9806c7047323ef75d434ae54e31384d2f929ad80ca2c8dc99f2bdfa621c8"
+          ],
+          "refusedBy": "resume of a carried entry trampoline: its edit + 5, carried with it (DESIGN-TABLE-R2 section 6, O12)"
         }
       },
       {
-        "symbol": "stock_ancs_dev_ldr",
-        "address": "0x1051dbed",
-        "bytes": "134883195d719d711b79a3b12b463a46",
-        "what": "LDR (literal) in ANCS's entry reset loading its device table (discovery byte at +5); read for the literal only",
+        "symbol": "resume_event",
+        "address": "0x10710c39",
+        "bytes": "04460d4600af19b900252846bde8f087",
+        "what": "resume of the menu's event entry: the entry + 4, Thumb bit",
         "counterpart": {
-          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+          "old": "0x106a5305",
+          "oldBytes": [
+            16,
+            "1d2a072d276c888b5c9ef05e6e4e144d333c4b7d910069fde416b427d9a9dffc"
+          ],
+          "refusedBy": "resume of a carried entry trampoline: its edit + 5, carried with it (DESIGN-TABLE-R2 section 6, O12)"
+        }
+      },
+      {
+        "symbol": "resume_wheel_read",
+        "address": "0x1088981d",
+        "bytes": "cdb004aff96021f5d8fe07f120090546",
+        "what": "resume of the knob driver's read entry: the entry + 4, Thumb bit",
+        "counterpart": {
+          "old": "0x1078e649",
+          "oldBytes": [
+            16,
+            "67742e6899ea2ddbccc67a64181ebfe2e587d8167e19c100851cb2a123f63b90"
+          ],
+          "refusedBy": "resume of a carried entry trampoline: its edit + 5, carried with it (DESIGN-TABLE-R2 section 6, O12)"
         }
       },
       {
         "symbol": "stock_ancs_mutex_ldr",
-        "address": "0x1051dc85",
-        "bytes": "3d4804af0e4696f75cfa2046fff794fd044698b9",
-        "what": "LDR (literal) in ANCS's disconnect callback loading ANCS's recursive mutex, the one that callback frees a conn under; read for the literal only",
+        "address": "0x106acd35",
+        "bytes": "3d4804af0e464ef618fc2046fff7f8fd044698b9",
+        "what": "LDR (literal) in ANCS's disconnect callback loading ANCS's recursive mutex, the one that callback frees a conn under; read for the literal only (1.0.7.22: the literal is the 1.0.7.22 mutex)",
         "counterpart": {
-          "none": "1.0.6.11-only: TMG25 remote commands (the AMS hook's Remote Command write from rnlink's control thread) are built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed; the 1.0.7.22 counterpart is in the private port notes (decomp dirty/tmg24-music/tmg25-controls-work/port/FRAGMENT-tmg25-controls-1.0.7.22.json)"
+          "old": "0x1051dc85",
+          "oldBytes": [
+            16,
+            "bc8708ae7e4184d838b9bd8a9724c700e51e62df44a8119ca089f5a9c4942624"
+          ],
+          "refusedBy": "Not refused: the independent rule derives this counterpart. Keep the four controls rows together with their stock windows and routes in this port's newOnly block (TMG25 controls).",
+          "routes": [
+            "function map (decomp re-1.0.7.22 MAP-AP-FUNCS.tsv, read only): the 1.0.6.11 function at 0x1051dc7c maps to 0x106acd2c, class moved-changed, evidence align=0.97;caller=0;callee=8;unique-string=4;estimated-size; the pin's offset in it is the same (8 bytes) (c, re-1.0.7.22/MAP-AP-FUNCS.tsv old_address 0x1051dc7c)",
+            "masked window: the 1.0.6.11 pinned bytes, BL/B.W displacements masked (build.py masked_hits), occur once in the 1.0.7.22 AP, at 0x106acd34; the 20 bytes there are whole instructions and occur once there too (m, tmg25-controls-work/tools/port_rows.py on both stock APs using build.py masked_hits and whole_window)",
+            "literal: on both bases the value this instruction loads (a RAM address, not written in the tree) is loaded in ANCS's code range and followed within 12 bytes by a BL to the mutex lock 12 times and to the unlock 14 times (counted by a private scan on each stock AP) (m, tmg25-controls-work/tools/mutex_uses.py on 1.0.6.11 0x1051c000..0x10521000 and 1.0.7.22 0x106ab000..0x106b0000)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_ctl_post",
+        "address": "0x106aa9c5",
+        "bytes": "2de9f04f8db004affa601022c7e901100021b818",
+        "what": "rnlink's queue post (fn, code, arg, len, ctx): ctx 0 queues fn(code, arg) on rnlink's control thread",
+        "counterpart": {
+          "old": "0x1051b84d",
+          "oldBytes": [
+            16,
+            "6d884cb82011abc679e471dff0111ee18b5da5eccda726ee4653cb4dcffef32c"
+          ],
+          "refusedBy": "Not refused: the independent rule derives this counterpart. Keep the four controls rows together with their stock windows and routes in this port's newOnly block (TMG25 controls).",
+          "routes": [
+            "function map (decomp re-1.0.7.22 MAP-AP-FUNCS.tsv, read only): the 1.0.6.11 function at 0x1051b84c maps to 0x106aa9c4, class identical, evidence masked-body;unique-string-text;mapped-out-edge=11; the pin's offset in it is the same (0 bytes) (c, re-1.0.7.22/MAP-AP-FUNCS.tsv old_address 0x1051b84c)",
+            "masked window: the 1.0.6.11 pinned bytes, BL/B.W displacements masked (build.py masked_hits), occur once in the 1.0.7.22 AP, at 0x106aa9c4; the 20 bytes there are whole instructions and occur once there too (m, tmg25-controls-work/tools/port_rows.py on both stock APs using build.py masked_hits and whole_window)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_mutex_lock",
+        "address": "0x104fb56f",
+        "bytes": "80b5002100af69f08af180bd80b500aff4f7e1f980bd80b500aff5f722ff80bd80b5",
+        "what": "the POSIX mutex lock (34 bytes: no shorter window is unique under the masked match)",
+        "counterpart": {
+          "old": "0x104b4147",
+          "oldBytes": [
+            16,
+            "4996a21294db8a8c297c5f5c6b258b5fdaba179443aba53589433de726854520"
+          ],
+          "refusedBy": "Not refused: the independent rule derives this counterpart. Keep the four controls rows together with their stock windows and routes in this port's newOnly block (TMG25 controls).",
+          "routes": [
+            "function map (decomp re-1.0.7.22 MAP-AP-FUNCS.tsv, read only): the 1.0.6.11 function at 0x104b4146 maps to 0x104fb56e, class identical, evidence masked-body;caller=338;callee=1;unique-string=0;mapped-out-edge=1; the pin's offset in it is the same (0 bytes) (c, re-1.0.7.22/MAP-AP-FUNCS.tsv old_address 0x104b4146)",
+            "masked window: the 1.0.6.11 pinned bytes, BL/B.W displacements masked (build.py masked_hits), occur once in the 1.0.7.22 AP, at 0x104fb56e; the 34 bytes there are whole instructions and occur once there too (m, tmg25-controls-work/tools/port_rows.py on both stock APs using build.py masked_hits and whole_window)"
+          ]
         }
       },
       {
         "symbol": "stock_mutex_unlock",
-        "address": "0x104a8409",
-        "bytes": "b0b5044600af20b902464b210b480bf081f8051d",
+        "address": "0x104ef3f9",
+        "bytes": "b0b5044600af20b902464b210b480bf09dfa051d",
         "what": "the POSIX mutex unlock",
         "counterpart": {
-          "old": "0x10486c79",
+          "old": "0x104a8409",
           "oldBytes": [
             16,
             "76b1b8b18294d98c2359398e290a85a01894238a0a249ed4c40f5c3aae5579fa"
           ],
-          "refusedBy": "tests/rebase_independent_test.py: the edge pool disagrees (sig and all 11 caller votes name 0x104a8408, one of the 2 pooled edges 0x10655440), so the row stays unresolved there; rebase_derive --propose accepts it (sig, call, body, align, edge2), and a table row needs both"
-        }
-      },
-      {
-        "symbol": "btc_stock_trace",
-        "address": "0x10460379",
-        "bytes": "0eb403b503aa52f8041b0192c4f378ff02b05df804eb03b0704708b5",
-        "what": "stock's log call (level, format, ...): the loader's failure line; the original callee of the site below",
-        "counterpart": {
-          "old": "0x1043eeb9",
-          "oldBytes": [
-            16,
-            "227355052317ba90abf8a99c30852119ce232afb9550a9fde14ecc992a622a53"
-          ],
-          "refusedBy": "Derived by tests/rebase_independent_test.py, which agrees. Kept out of the rebase table because the embedded controller file belongs to 1.0.6.11 only: the 1.0.5.12 loader wants a file of 625,364 bytes"
-        }
-      },
-      {
-        "symbol": "btc_stock_crc32",
-        "address": "0x104b3b6d",
-        "bytes": "03461046b0b5074c00af0131013900d1b0bd13f8015b",
-        "what": "crc32part(data, bytes, start): CRC-32 with no final inversion; stock's loader checks the controller file with it",
-        "counterpart": {
-          "old": "0x1049237d",
-          "oldBytes": [
-            16,
-            "82c60ce23f04f4d67fd0b9a134c62b9ae36174fd08fd1cd21effb1e116e85025"
-          ],
-          "refusedBy": "Derived by tests/rebase_independent_test.py, which agrees. Kept out of the rebase table because the embedded controller file belongs to 1.0.6.11 only: the 1.0.5.12 loader wants a file of 625,364 bytes"
-        }
-      },
-      {
-        "symbol": "btc_stock_loaded_ldr",
-        "address": "0x10481ef1",
-        "bytes": "dff8708198f80040a4b901214f4863f329fb",
-        "what": "data only: the LDR.W in stock's controller loader whose literal is the address of its already-loaded byte",
-        "counterpart": {
-          "old": "0x104609a1",
-          "oldBytes": [
-            16,
-            "6012674264183c7cc9b704efda1e2812446b43e1d619ad8d918c8d1a30b3673d"
-          ],
-          "refusedBy": "Derived by tests/rebase_independent_test.py, which agrees. Kept out of the rebase table because the embedded controller file belongs to 1.0.6.11 only: the 1.0.5.12 loader wants a file of 625,364 bytes"
-        }
-      },
-      {
-        "symbol": "btc_stock_buffer_ldr",
-        "address": "0x10481f79",
-        "bytes": "dff8c8b0dff8e8a0a9eb0402b2f5805f",
-        "what": "data only: the LDR.W in stock's controller loader whose literal is the address of its buffer",
-        "counterpart": {
-          "old": "0x10460a29",
-          "oldBytes": [
-            16,
-            "2a6b1f3b95a8f522999f87a66c425319123740acd0fbc7143e56ed989b5ee75a"
-          ],
-          "refusedBy": "Derived by tests/rebase_independent_test.py, which agrees. Kept out of the rebase table because the embedded controller file belongs to 1.0.6.11 only: the 1.0.5.12 loader wants a file of 625,364 bytes"
-        }
-      },
-      {
-        "symbol": "btc_stock_storage_ldr",
-        "address": "0x10481ee9",
-        "bytes": "534b1c68002c73d1dff8708198f80040",
-        "what": "data only: the LDR in stock's controller loader whose literal is the address of the storage status word, the result of the NAND start",
-        "counterpart": {
-          "old": "0x10460999",
-          "oldBytes": [
-            16,
-            "2d00834bfc5bc1cb06063de36a9f1e1f49e657608fccca1d67d0e8c5aa69503f"
-          ],
-          "refusedBy": "Derived by tests/rebase_independent_test.py, which agrees. Kept out of the rebase table because the embedded controller file belongs to 1.0.6.11 only: the 1.0.5.12 loader wants a file of 625,364 bytes"
+          "refusedBy": "Not refused: the independent rule derives this counterpart. Keep the four controls rows together with their stock windows and routes in this port's newOnly block (TMG25 controls).",
+          "routes": [
+            "function map (decomp re-1.0.7.22 MAP-AP-FUNCS.tsv, read only): the 1.0.6.11 function at 0x104a8408 maps to 0x104ef3f8, class identical, evidence masked-body;unique-string-text;mapped-out-edge=4; the pin's offset in it is the same (0 bytes) (c, re-1.0.7.22/MAP-AP-FUNCS.tsv old_address 0x104a8408)",
+            "masked window: the 1.0.6.11 pinned bytes, BL/B.W displacements masked (build.py masked_hits), occur once in the 1.0.7.22 AP, at 0x104ef3f8; the 20 bytes there are whole instructions and occur once there too (m, tmg25-controls-work/tools/port_rows.py on both stock APs using build.py masked_hits and whole_window)"
+          ]
         }
       },
       {
         "symbol": "stock_stat",
-        "address": "0x107e5f83",
-        "bytes": "98b5012200affff7ecff041e05dacdf4eefa",
+        "address": "0x10910277",
+        "bytes": "98b5012200affff7ecff041e05daeaf788f3",
         "what": "stat(path, buffer of 0x68 bytes): 0, or -1 with errno set; the size is the 64-bit word at TIO_STOCK_STAT_BYTES",
         "counterpart": {
-          "none": "1.0.6.11-only: the backup status word is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed; the 1.0.7.22 counterpart is in the private port notes (decomp dirty/future-20261214/backup-status-word/FRAGMENT-backup-word-1.0.7.22.json)"
+          "old": "0x107e5f83",
+          "oldBytes": [
+            16,
+            "9a14b4dcd57232988e70883375673f277ba7fc325f233572a99b4b0607dfbd95"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_find_mtd",
-        "address": "0x107f89a5",
+        "address": "0x10922bfd",
         "bytes": "f0b589b00d46044600af28b921b90a46",
         "what": "find_mtddriver(path, &node): the counted inode of an MTD device node, 0 or a negative errno; asserts only on two NULL arguments",
         "counterpart": {
-          "old": "0x10768745",
+          "old": "0x107f89a5",
           "oldBytes": [
             16,
             "b702b6a8f6adc872de075da917f13b52e0faf0cd692df2c7cbed5113ed8a7ea5"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_inode_release",
-        "address": "0x107f83e5",
+        "address": "0x10922a61",
         "bytes": "b0b5034600afa0b100f10c01d1e8df2f",
         "what": "inode_release(node)",
         "counterpart": {
-          "old": "0x10768185",
+          "old": "0x107f83e5",
           "oldBytes": [
             16,
             "ccde1b7a2baf2a7748bee6d503d25a00825c6970bb87e01427c5c2823c73746d"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_nand_lock",
-        "address": "0x1084bfa5",
-        "bytes": "80b500afeff3058353b9eff31083dbb2",
+        "address": "0x10976389",
+        "bytes": "80b500affff7beffeff305833bb9eff31083",
         "what": "the NAND MTD device's lock (dev): its mutex at +0x28 and the clock vote; stock's block read holds it around a page",
         "counterpart": {
-          "old": "0x107b93a9",
+          "old": "0x1084bfa5",
           "oldBytes": [
             16,
             "3c18dcc9bb38da8ce4d97b04b339c6127cb55b71c77a39b91ee74fee4f4723d9"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the mutex at +0x28, then the clock vote, with the old lock's arguments and order; the mutex part moved into a helper (m, FRAGMENT-flash-dump-1.0.7.22 nandLock)",
+            "callers: its 7 callers are each followed by the unlock, whose body is unchanged (m, FRAGMENT-flash-dump-1.0.7.22 nandLock)"
+          ]
         }
       },
       {
         "symbol": "stock_nand_unlock",
-        "address": "0x1084bfc7",
+        "address": "0x10976363",
         "bytes": "98b5044600afeff305835bb9eff31081",
         "what": "the NAND MTD device's unlock (dev)",
         "counterpart": {
-          "old": "0x107b93cb",
+          "old": "0x1084bfc7",
           "oldBytes": [
             16,
             "681f3562de30e0fd4eda58ced44253014f8ed2b5796ab6a9b1485344f501128f"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_nand_map",
-        "address": "0x10871f51",
+        "address": "0x109977dd",
         "bytes": "80b582b00b4b00af1b784bb903200a4a",
         "what": "the bad-block map lookup (logical block): the physical block or 0xffff; table reads only",
         "counterpart": {
-          "old": "0x107e1051",
+          "old": "0x10871f51",
           "oldBytes": [
             16,
             "b161a21f1bb07bc1492ee88c65934e64736f47aa2144b9706843d768634b44ba"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_nand_read",
-        "address": "0x10470a2d",
+        "address": "0x104b7b2d",
         "bytes": "2de9f041ddf81c8004460d4616461f46",
         "what": "NAND page read (id, block, page, column, out, bytes): 0, 0x11 corrected, or an error; ECC-corrected data by DMA",
         "counterpart": {
-          "old": "0x1044f4d9",
+          "old": "0x10470a2d",
           "oldBytes": [
             16,
             "97030339d072d2516f185fb17b6583396d4fd4a597688174597f28855131f487"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_nand_bad",
-        "address": "0x10470ae1",
-        "bytes": "10b50446fff72afa50b10b4a0b490020eff742fc4ff40061",
+        "address": "0x104b7be1",
+        "bytes": "10b50446fff706fa50b10b4a0b490020eff71efc40f61c01",
         "what": "NAND bad-block test (id, block): nonzero when marked bad",
         "counterpart": {
-          "old": "0x1044f58d",
+          "old": "0x10470ae1",
           "oldBytes": [
             16,
-            "408042a0adbe44490106de04811996f18bcaa0aa777ee0087ce6ff67d942fe70"
+            "cc6a43388b29b76bae2ef267e75f915b51b3954d72dd5d808e14ea3fa8955877"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: read against the old one instruction by instruction, equal but for an assertion's line number and branch targets (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_nand_geometry",
-        "address": "0x10470cf1",
+        "address": "0x104b7c9d",
         "bytes": "f8b51424dde9066544430e4f3c5db4b1",
         "what": "NAND geometry (id, &total, &block, &page, &spare, &die): reads the compiled descriptor",
         "counterpart": {
-          "old": "0x1044f79d",
+          "old": "0x10470cf1",
           "oldBytes": [
             16,
             "8e1440570bdc180828e052033f411b6766bf9985284136a5bda0391e018acb1f"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_nor_read",
-        "address": "0x104bf159",
-        "bytes": "2de9f041064600af13480d46904666f34bf8",
+        "address": "0x10506611",
+        "bytes": "2de9f041064600af13480d46904665f373fb",
         "what": "up_progmem_read(address, out, bytes): a memcpy from the NOR window under stock's NOR semaphore and raised BASEPRI",
         "counterpart": {
-          "old": "0x1049d969",
+          "old": "0x104bf159",
           "oldBytes": [
             16,
-            "3db035af9f0c48c59f677df1697d5dabbb2fd7dabbd3c6c727c67dd159e1b657"
+            "706fff8c264ad9aa5240f232d9eb65941e95e10d371ced24ffc8d2b15589ad37"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_opendir",
-        "address": "0x108434f9",
-        "bytes": "b0b582b0054602af682077f4d3fd0446",
+        "address": "0x1096cd59",
+        "bytes": "b0b582b0054602af682095f7b7f30446",
         "what": "opendir(path)",
         "counterpart": {
-          "old": "0x107b0925",
+          "old": "0x108434f9",
           "oldBytes": [
             16,
-            "f52016d689b1587af35d72c4a8c6278d0482bd187b8b42d7d7fa6f6f52dfcf15"
+            "4d7e6917c35c8d706e8d2b475da8dfc4f20a0e3894f2ab6645fa3a041d1af123"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_readdir",
-        "address": "0x10843583",
-        "bytes": "98b500af28b96ff4f2ff092303600024",
+        "address": "0x1096cde3",
+        "bytes": "98b500af28b98df7d6f5092303600024",
         "what": "readdir(dir): {type byte, name} or NULL",
         "counterpart": {
-          "old": "0x107b09af",
+          "old": "0x10843583",
           "oldBytes": [
             16,
-            "c47aff9b6450528208d27d4bfd1e0b12254d31e083fb21aba9195f7c4f77a8d6"
+            "b85a13e319a3cc597c13847ca62f2e956107ff270370530f3091abb97205dbd2"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_closedir",
-        "address": "0x1084354d",
-        "bytes": "b0b5044600af38b970f40cf809234ff0ff35",
+        "address": "0x1096cdad",
+        "bytes": "b0b5044600af38b98df7f0f509234ff0ff35",
         "what": "closedir(dir)",
         "counterpart": {
-          "old": "0x107b0979",
+          "old": "0x1084354d",
           "oldBytes": [
             16,
-            "8ef1954f8408f1610a095b25f748be07e123809cbffd65576714ed2e4a1f21d9"
+            "f43fe3c62009024cdbf09a115ab958d1a57e10e69c7ee78859055f7dcf921346"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_ft_select",
-        "address": "0x1051442d",
+        "address": "0x106a26c5",
         "bytes": "2de9f04f97b0c3680546032b04af13d0",
         "what": "stock's file sender entry (decoded TransferMessage): answers chunk requests of its own transfer; one BL caller, the call site below",
         "counterpart": {
-          "old": "0x104f18d5",
+          "old": "0x1051442d",
           "oldBytes": [
             16,
             "7fb54dfa94416defa7b215d9e90130d6a6025c3ad89181b16648f51b4ef809a0"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_ft_interval",
-        "address": "0x10513867",
-        "bytes": "98b500af0446fbf7ecf828b1fbf7c5f810b92046fbf7e7fc98bd98b5",
+        "address": "0x106a1aff",
+        "bytes": "98b500af0446f9f7b4ff28b1f9f78dff10b92046faf719fe98bd98b5",
         "what": "stock's file sender helper (units): asks for a GATT connection interval when only GATT is up",
         "counterpart": {
-          "old": "0x104f0d0f",
+          "old": "0x10513867",
           "oldBytes": [
             16,
-            "b5f25556a9d1be3f23d5f34ed202b8ccce479d1e07c11826ea586ebd140a097a"
+            "08702ffa7d57bc1601447f0bf5185b75174802c25d1f351fcd60e8f43282cb4e"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: one of two equal bodies, told apart by its callers, the sender start and finish (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_ft_asked_ldr",
-        "address": "0x10513b5f",
-        "bytes": "9a4b1c70002ed3d05ff141fb984b2046",
+        "address": "0x106a1df7",
+        "bytes": "9a4b1c70002ed3d0f8f76dfc984b2046",
         "what": "an LDR (literal) at the end of stock's sender start that loads the address of the sender's 'start asked for' byte; data, never called",
         "counterpart": {
-          "old": "0x104f1007",
+          "old": "0x10513b5f",
           "oldBytes": [
             16,
-            "5f0b77c7b931ff29a3c7438b0ff6c969b5f7e9d1930cdbdfbd07928406f85796"
+            "e29d58b0154973e21a9fb1c8bcb51e1d0374ec53d27216911ad8d384ffaefddb"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "place: 0x6e bytes into the sender start's caller, 0x10513af0 / 0x106a1d88, identical in the function map (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_ft_state_ldr",
-        "address": "0x1051418d",
+        "address": "0x106a2425",
         "bytes": "6e4b93f8b03223b9dff8e48198f80060",
         "what": "an LDR (literal) at the top of stock's send call that loads the sender state's address; data, never called",
         "counterpart": {
-          "old": "0x104f1635",
+          "old": "0x1051418d",
           "oldBytes": [
             16,
             "711aa8cc44c2d20b75e107a6c3c9936f1ebeb7b815ea95306dea27693140494d"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "place: 0x24 bytes into the sender start, 0x10514168 / 0x106a2400, identical in the function map (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_rnl_alloc",
-        "address": "0x10526901",
+        "address": "0x106b5d25",
         "bytes": "b0b5051d84b0b5f5006f02af22d3514b",
         "what": "rnlink's allocator (bytes): its own pool at 2 KiB and above, else the heap; NULL when full",
         "counterpart": {
-          "old": "0x10502f6d",
+          "old": "0x10526901",
           "oldBytes": [
             16,
             "2b1b5e68dee1131abb94311fe2fd5c489041b2fea4605f01e68f385a80e7614c"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
         }
       },
       {
         "symbol": "stock_rnl_free",
-        "address": "0x10526a89",
+        "address": "0x106b5ead",
         "bytes": "80b500af48b150f8042c011fb2f5006f",
         "what": "rnlink's free",
         "counterpart": {
-          "old": "0x105030f5",
+          "old": "0x10526a89",
           "oldBytes": [
             16,
             "b76807bc38abea945f741bb8d6b289263a513e8d9ad5d2552e29bbb6491612ac"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "resume_recall_trigger",
+        "address": "0x107dd45d",
+        "bytes": "c6b0d0f86c34044604af4bbbd0f87434",
+        "what": "resume of the Live Rewind trigger entry (RecallController this): the entry + 4, Thumb bit",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: Live Rewind (RecallController, business 0x1d) is new in stock 1.0.7.22; stock 1.0.6.11 has no Recall code or strings (re-1.0.7.22 LIVE-REWIND-TRACE.md, app-live-rewind APP-LIVE-REWIND-1.0.37.md section 7)"
+        }
+      },
+      {
+        "symbol": "stock_recall_controller",
+        "address": "0x107dbcf1",
+        "bytes": "98b50a4c00afd4e8af3fdb070bd420464ff116fe38b1064a064907484ff1dcfd20464ff129fe044898bd00bf405fb1191885291857c97d1070c829180346",
+        "what": "the RecallController getter (no argument): a static object behind a once guard",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: Live Rewind (RecallController, business 0x1d) is new in stock 1.0.7.22; stock 1.0.6.11 has no Recall code or strings (re-1.0.7.22 LIVE-REWIND-TRACE.md, app-live-rewind APP-LIVE-REWIND-1.0.37.md section 7)"
+        }
+      },
+      {
+        "symbol": "stock_recall_exit",
+        "address": "0x107dc9b5",
+        "bytes": "2de9f04385b0d0f8743404460e461546",
+        "what": "the end of a Live Rewind round (RecallController this, close page, rc): cancels the audio sender, closes the round, sends the exit message once, leaves the Recall page; 14 BL callers",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: Live Rewind (RecallController, business 0x1d) is new in stock 1.0.7.22; stock 1.0.6.11 has no Recall code or strings (re-1.0.7.22 LIVE-REWIND-TRACE.md, app-live-rewind APP-LIVE-REWIND-1.0.37.md section 7)"
+        }
+      },
+      {
+        "symbol": "stock_chooser",
+        "address": "0x10701a5d",
+        "bytes": "b0b5184d00afd5e8af4f14f0010426d1",
+        "what": "the shortcut chooser getter (no argument): a static object behind a once guard; its cover word says whether the chooser is up",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the shortcut chooser (QuickLaunchMigration) is new in stock 1.0.7.22; that name is nowhere in the stock 1.0.6.11 AP (tmg27-audit calls-pages finding 1 and its second reading)"
+        }
+      },
+      {
+        "symbol": "stock_muse_running",
+        "address": "0x106be101",
+        "bytes": "98b5074800afc9f2c3fefdf745fb044608b9",
+        "what": "is a Muse voice turn running (recording, sending or being answered) or its recorder on: 0 or 1, read under MuseLink's mutex",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: MuseChat and MuseLink (business 0x1c) are new in stock 1.0.7.22; the 1.0.6.11 AP has no \"muse\" string (specs-1/fw-muselink SPEC-MUSELINK-FW.md section 1)"
+        }
+      },
+      {
+        "symbol": "stock_muse_cancel",
+        "address": "0x106be39d",
+        "bytes": "f8b5174800afc9f275fd0023154a164c82f87a30",
+        "what": "ends the running Muse turn as cancelled: drops the recorded audio, tells the phone when some was sent; stock's page leave, capture timer and others call it",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: MuseChat and MuseLink (business 0x1c) are new in stock 1.0.7.22; the 1.0.6.11 AP has no \"muse\" string (specs-1/fw-muselink SPEC-MUSELINK-FW.md section 1)"
+        }
+      },
+      {
+        "symbol": "stock_muse_mic_stop",
+        "address": "0x10737d19",
+        "bytes": "98b50a4c00af237873b1edf6cbfbedf63bfe",
+        "what": "stops the recorder MuseChat started, when it did (its own byte); 3 BL callers: page leave, page destroy, the capture timer",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: MuseChat and MuseLink (business 0x1c) are new in stock 1.0.7.22; the 1.0.6.11 AP has no \"muse\" string (specs-1/fw-muselink SPEC-MUSELINK-FW.md section 1)"
+        }
+      },
+      {
+        "symbol": "stock_recorder_start",
+        "address": "0x1062624d",
+        "bytes": "2de9f04f00f124098bb0044602af4846",
+        "what": "RecorderAdapter start (adapter, type, data callback): 1 started, 0 not; 5 BL callers, type 6 is MuseChat's alone",
+        "counterpart": {
+          "old": "0x105f7e75",
+          "oldBytes": [
+            16,
+            "f9c34bec707b0b8a538dd76c012697d7a5a53c55190b4d4fa4761c817b0d6dd5"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the lock's microphone rules (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "strings: its two log texts, \"Starting recording with new type\" and \"Stopping current recording to start new one\", are each read by this one function in either image (m, tmg27-fixes lock-mic RESULT.md)",
+            "callers: the four 1.0.6.11 callers pair with four of the five 1.0.7.22 ones, the fifth is MuseChat (m, tmg27-audit sites-lock-audio NOTES.md)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_normal_recorder",
+        "address": "0x105b69dd",
+        "bytes": "f0b5514b89b00093002301201a46194602afb9f137fffff779fe",
+        "what": "AudioAdapter openNormalRecorder(): the assistant's recorder when the wake word's one is not in use; no result; one BL caller, the call site below",
+        "counterpart": {
+          "old": "0x10581bf5",
+          "oldBytes": [
+            16,
+            "1032c5d3ab77ea211a5d5fb9937f8bb53fc226bf00747908e253e6f151edd0fa"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the lock's microphone rules (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the 132 instructions are equal with addresses masked (m, tmg27-audit sites-lock-audio NOTES.md)",
+            "caller: its only BL caller in either image is the assistant state machine's event handler (m, tmg27-fixes lock-mic RESULT.md)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_rec_load",
+        "address": "0x1062b709",
+        "bytes": "2de9f04fd3b06a4b04af1b78fb60002b",
+        "what": "VenusRecordDataManager's load of recordings_info.json (initializeIndexCache, no argument): 1 loaded, no list or an empty one; 0 refused or unreadable, with nothing kept (file closed, parse freed, loaded flag still 0), so a second call loads anew",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the recording index cache and its load are new in stock 1.0.7.22; the 1.0.6.11 AP has no 'initializeIndexCache' string (m, idx str on 1.0.6.11), and 1.0.6.11's RecorderService init (0x105f27ec, vtable slot +0xc) loads no list before it makes its store"
+        }
+      },
+      {
+        "symbol": "stock_rec_store_new",
+        "address": "0x1061f6d5",
+        "bytes": "98b5044600af3c2051f1b4fb90b10a4b03600a4b43600323",
+        "what": "RecorderService's store maker (service): malloc of 60 bytes, state 3 (stopped), kept at the service's store word; with no memory the word is 0; slot +0x28 of the service's vtable, which init calls after a loaded list",
+        "counterpart": {
+          "old": "0x105f14d1",
+          "oldBytes": [
+            16,
+            "cd66e03870fe60736a342352aaea63fee5b8c1c4f4fd4a5031006ecfbeb47d10"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the recorder list guard, and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "vtable: slot +0x28 of RecorderService's vtable holds it in both images, the word after the destructors, name, init and afterInit slots (m, recorder-guard read/ vtable dump of both stock APs)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_rename",
+        "address": "0x1090fba9",
+        "bytes": "2de9f047aab00e46804600af002800f05781",
+        "what": "rename(from, to) of NuttX's VFS: 0, or -1 with errno set; an existing file at to is unlinked first and so replaced",
+        "counterpart": {
+          "old": "0x107e5a15",
+          "oldBytes": [
+            16,
+            "8e3d6860db5f74afc92cebc313cb42752d5d0370652b2a45590db2f0432add9d"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the recorder list guard, and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address rename (m, idx fn rename on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_ancs_cancel",
+        "address": "0x1084b90d",
+        "bytes": "80b500affff7e0ff2821054bd3f8002a01fb02339842",
+        "what": "ANCSAdapter: forgets a fetch or delivery that is still open for this UID; no result; 3 BL callers, the Removed event's is the call site below",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: in stock 1.0.6.11 the adapter's Removed branch takes the UID out of its two maps itself, with no call of a function of this kind (drain notif-skip RESULT.md)"
+        }
+      },
+      {
+        "symbol": "stock_notif_may_show",
+        "address": "0x1083c801",
+        "bytes": "b0b500af04460d46cef5d8f8a8b994f81032",
+        "what": "NotificationService: may this card show now (service, item), 0 or 1; 2 BL callers, tryShowNextItem's is the call site below",
+        "counterpart": {
+          "old": "0x10772f29",
+          "oldBytes": [
+            16,
+            "89d3eb7a7576da7fc41b9b32b87f023325bedeb344108fac7e999cd5d67035e6"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the skipped notification cards (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the same instructions with addresses masked, but for the service's state field (+0x208, now +0x210) and one more card kind (m, drain notif-skip RESULT.md)",
+            "callers: its only two BL callers in either image are NotificationService's tryShowNextItem and handleIncomingDisplayItem, each found by its own log texts (m, drain notif-skip RESULT.md)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_notif_is_text",
+        "address": "0x10838f41",
+        "bytes": "80b590f8ac3000af022b03d014301ef04bfa",
+        "what": "is this notification a text (the notification in a card, not the card), 0 or 1: the byte at its +0xac is 2, or its app is in stock's table as a text app; 4 BL callers",
+        "counterpart": {
+          "old": "0x107706c9",
+          "oldBytes": [
+            16,
+            "e5db17bb1c01d6fe01708ae98565b44dbc63dc34aa2fe5814fc00e0fdbc6c6f2"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the skipped notification cards (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the same 24 bytes but for the BL's displacement (m, drain notif-skip RESULT.md)",
+            "callee: its one BL goes to the function that compares the app's entry with stock's name for a text app, the same string in either image (m, drain notif-skip RESULT.md)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_punct_font",
+        "address": "0x1088d015",
+        "bytes": "2de9f043a7b004af0646fff75dfddff86092",
+        "what": "the app font getter's punctuation route (size): stock's Chinese punctuation wrapper of that size, made on its first request; the default font when there is none. Two BL callers: the general getter's kind 2 and the language getter, the call site below",
+        "counterpart": {
+          "old": "0x1064c72d",
+          "oldBytes": [
+            16,
+            "9b400428f68fa81c5d5848829b7c56f06a6a97b8846323c14d0a56c843a449d8"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the text size, and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: every differing instruction is a log argument or the log gate's id; the wrapper logic is the same (m, port-1 font-v1 PORT.md section 1)",
+            "caller: two BL callers in either image, the general font getter and the language font getter at the same places (m, idx callers of 0x1064c72c and 0x1088d014)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_algo_open",
+        "address": "0x108e4275",
+        "bytes": "2de9f04f87b006af80460c4616469b46",
+        "what": "rayneo_audio_algo_record_open(r0 mode byte, r1 event callback, r2 sound callback, r3 context); r0 0 or a negative error",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "symbol": "stock_algo_close",
+        "address": "0x108e43b1",
+        "bytes": "f0b585b0144804af17f4d9f8134b1b78",
+        "what": "rayneo_audio_algo_record_close(); posts the stop to the focus thread; r0 0 or a negative error",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "symbol": "stock_algo_get_mode",
+        "address": "0x10555dc5",
+        "bytes": "90b583b0074c02af237806200093064a4ff47273",
+        "what": "the microphone mode's getter: r0 = the mode byte in force",
+        "counterpart": {
+          "old": "0x10507df5",
+          "oldBytes": [
+            16,
+            "b3ac9151987365685a35c1c37d523003797d8ecf5f6b8fc0486041f7914feab6"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the tuner, and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: its 36 bytes are the same instructions in either image but for the call and the log line number, 0x80 bytes after the setter in both (m, next-batch tuner RESULT.md)",
+            "caller: the media server calls it four times at the same distances, 0x104cf46e, +0x132, +0x140, +0x214 and 0x10515532 with the same three steps (m, next-batch tuner RESULT.md)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_algo_stopped",
+        "address": "0x108e39a1",
+        "bytes": "b0b5064c00af204617f4e1fd044b20461d780bf421fd2846b0bd00bf00e629181426e5192de9f04f",
+        "what": "the session's stop flag, read under its lock; r0 = the flag",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "symbol": "stock_algo_reader_end",
+        "address": "0x108e3d3d",
+        "bytes": "2e4817f416fc364b2c481c600bf456fb314ddff8e890fff725fe002839d0",
+        "what": "the reader thread's end of its loop, inside the function: r4 = the result; stores it, and posts message 25 unless the session is stopping",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "symbol": "stock_algo_event_ldr",
+        "address": "0x108e38eb",
+        "bytes": "2249224ad3f800a0224bd1f80080d2f80090",
+        "what": "16-bit LDR (literal) whose literal is the address of the session's event callback",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "symbol": "stock_algo_ctx_ldr",
+        "address": "0x108e38ed",
+        "bytes": "224ad3f800a0224bd1f80080d2f80090",
+        "what": "16-bit LDR (literal) whose literal is the address of the session's context",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "symbol": "stock_capture_read",
+        "address": "0x1095760b",
+        "bytes": "80b5134600af0a460021fff7a2fd80bd80b500af",
+        "what": "the recorder's read(r0 recorder, r1 buffer, r2 bytes): bytes read, 0 or negative; it waits at most 5 s",
+        "counterpart": {
+          "old": "0x1082df83",
+          "oldBytes": [
+            16,
+            "627a3930cba86da3b84ce17aa59e109035e042fda509df022566ac71d401447e"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the tuner, and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: its 18 bytes are equal with the call masked, and the call goes to the function 0x4ae bytes before it in either image, whose first 60 bytes occur once in each (m, next-batch tuner RESULT.md)",
+            "caller: the recorder thread of the media server calls it at 0x104cdd0e / 0x10513dbe and 0x104ce4e4 / 0x10514594, 0x7d6 bytes apart in either image (m, next-batch tuner RESULT.md)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_mic_on",
+        "address": "0x105b9695",
+        "bytes": "80b5054b00af1b7813b920f049fe80bd024b1878fbe7",
+        "what": "the microphone switch of the RayNeo app: r0 = 1 on, 0 off",
+        "counterpart": {
+          "old": "0x105848d9",
+          "oldBytes": [
+            16,
+            "4b65953d9324cebe60ef6aa362b9ee38d4edff367096201bd1be1d0e7967330d"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the tuner, and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: its 22 bytes are equal with the call masked and occur once in either image (m, next-batch tuner RESULT.md)",
+            "caller: AssistantService canWakeup calls it 0x13e bytes after its entry, 0x1057f172 / 0x105b3e36 (m, next-batch tuner RESULT.md)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_i2c_bus_open",
+        "address": "0x10975839",
+        "bytes": "2de9f04f4ff0380808fb00f84c4e83b0",
+        "what": "bes_i2cbus_initialize(port): the AP I2C port's bus (struct i2c_master_s), one more user counted; NULL when the port cannot be opened. The board opens ports 0..2 at start (/dev/i2cN), so here it only counts; read-only use by the wear-chip probe, closed again by stock_i2c_bus_close",
+        "counterpart": {
+          "old": "0x1084b5d9",
+          "oldBytes": [
+            16,
+            "74d3b55112b037c462cc46871d3ada3f3e403b8a00080307a08b4a30868e3e07"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the wear-chip probe (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the 118 instructions are equal with addresses masked, and each is the only function that loads 'bes_i2cbus_initialize: port=%d refs_before=%d' (m, g4b idx dis and str of both APs)",
+            "callers: 8 BL callers in each image, the AP's I2C clients (gauge, Apple cert, light sensor, PMIC, /dev/i2cN registration, charger, LED driver, knob) (m, g4b idx callers)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_i2c_bus_close",
+        "address": "0x109759a9",
+        "bytes": "b0b5044600af28b9024640f2bc411848",
+        "what": "bes_i2cbus_uninitialize(bus): one user fewer; the port stops only when the count reaches 0, which a matched open and close never does. Called only with what stock_i2c_bus_open returned",
+        "counterpart": {
+          "old": "0x1084b749",
+          "oldBytes": [
+            16,
+            "52b3995ec4cf49464d617f277ad9d573899faea792a600c4e20dae615befc093"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the wear-chip probe (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the 40 instructions are equal with addresses masked except the __assert line number (0x4bc against 0x4ab) (m, g4b idx dis of both APs)",
+            "callers: 2 BL callers in each image, the PMIC's bus switch and the /dev/i2cN registration's failure path; with the transfer, one of the two functions that load 'chip/bes_i2c.c' (m, g4b idx callers and str)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_idle_read",
+        "address": "0x10868fc1",
+        "bytes": "b0b506200f4900af96f484fb2020fff719ff0d4b",
+        "what": "Observation only: read the stock status word once and return it unchanged.",
+        "counterpart": {
+          "old": "0x105dceb5",
+          "oldBytes": [
+            24,
+            "7b501abbd8e880f232f0f8a9db87b6501a9955f08234dbbbd7c7ecfea873dbfc"
+          ],
+          "refusedBy": "Emulator diagnostics only: no corresponding role or symbol in the original tree or its shipped rebase table. The previous-base evidence is not an installable edit.",
+          "routes": [
+            "Same masked record reader, including the magic and status word reads (m, MAP-AP-FUNCS.tsv record read)",
+            "Boot resume obtains the current state before comparing PEND and ADOP (c, CHECK-Q2 Q2-13)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_open",
+        "address": "0x1090f589",
+        "bytes": "0eb490b582b000af07f1140301460b48",
+        "what": "open(path, flags, mode) of NuttX's VFS: a descriptor, or -1 with errno set. Flags 1 read, 2 write, 3 both, 4 create, 8 exclusive, 0x20 truncate",
+        "counterpart": {
+          "old": "0x107e5555",
+          "oldBytes": [
+            16,
+            "06e35c7234fd002737bd9e245f76971c1cd37b5c3960da3c01b0f73d0f495455"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address open (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_close",
+        "address": "0x1090d8ed",
+        "bytes": "0022002390b5044683b0cde9002302af",
+        "what": "close(fd): 0, or -1 with errno set. littlefs syncs the file only on its last reference",
+        "counterpart": {
+          "old": "0x107e3cdd",
+          "oldBytes": [
+            16,
+            "03ff4ef764d1a433c136a7061fab3749906c018b94b9ea020598c799d5dc222b"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address close (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_read",
+        "address": "0x1090fb91",
+        "bytes": "80b582b000afc7e9001239460122fff7e9ff0837bd4680bd2de9f047",
+        "what": "read(fd, buffer, bytes): the count read, 0 at end of file, or -1 with errno set",
+        "counterpart": {
+          "old": "0x107e59fd",
+          "oldBytes": [
+            16,
+            "1aebefd7751bbb94f7f14b24db04fdac17bb072be08b09113a8db18ed7f6f4e8"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address read (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_write",
+        "address": "0x109105bf",
+        "bytes": "80b582b000afc7e9001239460122fff7e9ff0837bd4680bd0346",
+        "what": "write(fd, buffer, bytes): the count written, or -1 with errno set",
+        "counterpart": {
+          "old": "0x107e6293",
+          "oldBytes": [
+            16,
+            "1aebefd7751bbb94f7f14b24db04fdac17bb072be08b09113a8db18ed7f6f4e8"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address write (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_seek",
+        "address": "0x1090f251",
+        "bytes": "90b583b002af39690091fff7dbff0029",
+        "what": "lseek(fd, offset, whence): a 64-bit offset in r2:r3 and whence on the stack; the new 64-bit position, or -1",
+        "counterpart": {
+          "old": "0x107e521d",
+          "oldBytes": [
+            16,
+            "918b1a4ecd2b76d026f3b1b64bd8ec4d4f055ef3f5ba9fa278a2ac129d8cae5f"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address lseek (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_lstat",
+        "address": "0x10910295",
+        "bytes": "98b5002200affff7ddff041e05daeaf779f3644204604ff0ff34204698bd0000",
+        "what": "lstat(path, buffer): 0, or -1 with errno set. Mode at +8, a 64-bit size at +32 (the littlefs stat op)",
+        "counterpart": {
+          "old": "0x107e5fa1",
+          "oldBytes": [
+            16,
+            "55cd7bd38a9755ceb687ae6e94778aa5aa2a5ef2c965df81b173b5b029bbc2df"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address lstat (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_unlink",
+        "address": "0x10910485",
+        "bytes": "98b500affff790ff0446002c4ff0000005daeaf77ff2644204604ff0ff3098bd2de9f04f",
+        "what": "unlink(path): 0, or -1 with errno set (ENOENT when absent)",
+        "counterpart": {
+          "old": "0x107e6159",
+          "oldBytes": [
+            16,
+            "762795339dabb3789b6d0a1c887775dbdb9f5dff8634d676bc1af5c8f60c5d00"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address unlink (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_attr_init",
+        "address": "0x104fb40d",
+        "bytes": "80b5034600af38b1044a03ca18601068",
+        "what": "pthread_attr_init(attr): copies stock's 12-byte default attribute block; 0",
+        "counterpart": {
+          "old": "0x104b3fe5",
+          "oldBytes": [
+            16,
+            "79bf157ec60265921b561595192f944fdb3c4d749adcb95c34f77e868bfdcb46"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address pthread_attr_init (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_attr_stack",
+        "address": "0x104fb457",
+        "bytes": "80b500af20b1ff2902d98160002080bd",
+        "what": "pthread_attr_setstacksize(attr, bytes): 0, or an error below 256 bytes",
+        "counterpart": {
+          "old": "0x104b402f",
+          "oldBytes": [
+            16,
+            "a00206f77fd5bcd0119b092779b35b87775187acd8106565b8936835e0f9dc17"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address pthread_attr_setstacksize (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_attr_detach",
+        "address": "0x104fb443",
+        "bytes": "80b500af20b1012902d8c170002080bd",
+        "what": "pthread_attr_setdetachstate(attr, state): writes attribute byte +3; 1 is detached",
+        "counterpart": {
+          "old": "0x104b401b",
+          "oldBytes": [
+            16,
+            "2fa5204eb2444521177cc8244132b6f25374481e3b4aa1062d3ada26983f7f73"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "use: stock's update worker creator calls it with 1 before pthread_create (c, re-gaps/work/CHECK-Q3.md Q3-03)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_attr_sched",
+        "address": "0x1096fc11",
+        "bytes": "80b500af20b1012902d88170002080bd",
+        "what": "pthread_attr_setinheritsched(attr, value): writes attribute byte +2; 1 is explicit scheduling",
+        "counterpart": {
+          "old": "0x10845959",
+          "oldBytes": [
+            16,
+            "a0a0fff8a16daccdc7e0990b6b53ffe28af697dba73cf47f6cf12d0ffb1b53d7"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address pthread_attr_setinheritsched (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_attr_priority",
+        "address": "0x104fb46b",
+        "bytes": "80b500af20b119b10b680370002080bd",
+        "what": "pthread_attr_setschedparam(attr, param): stores the low byte of the first word of *param as the priority",
+        "counterpart": {
+          "old": "0x104b4043",
+          "oldBytes": [
+            16,
+            "7420623e18b4a50224a74f48263bb4f92eed43326dfb02815bb2f7e306d1d9ff"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address pthread_attr_setschedparam (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_create",
+        "address": "0x104fb4b1",
+        "bytes": "80b582b002af009313460a460146024869f0eef0bd4680bd95b44f100446",
+        "what": "pthread_create(thread, attr, entry, arg): 0 on success. The task record keeps the exact entry pointer at +0x3c",
+        "counterpart": {
+          "old": "0x104b4089",
+          "oldBytes": [
+            16,
+            "b083e6de2dc0d48290bc3a57ea48a3fb2e92fcb296af0ec45511d5bfc0a60cbf"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address pthread_create (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_attr_destroy",
+        "address": "0x104fb42d",
+        "bytes": "80b500af28b100230360436083601846",
+        "what": "pthread_attr_destroy(attr): 0",
+        "counterpart": {
+          "old": "0x104b4005",
+          "oldBytes": [
+            16,
+            "e47dca1b48aaaf25c8b4024539b6ee42707948c5e3f25a73708d9d001961564b"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address pthread_attr_destroy (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_sleep",
+        "address": "0x1050204d",
+        "bytes": "80b584b00146002300af88b10a4ab0fbf2f2",
+        "what": "usleep(microseconds)",
+        "counterpart": {
+          "old": "0x104bac25",
+          "oldBytes": [
+            16,
+            "39fded0c2f1b06c08f867dc67dfd4e02f2497d4cb513d5c46a27d75fae4790af"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "name: the export of each image names its function at the address usleep (m, MAP-AP-FUNCS.tsv export rows on 1.0.6.11 and 1.0.7.22)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_vote",
+        "address": "0x10771211",
+        "bytes": "80b5131e82b002af0cdc0193074b0320",
+        "what": "Timed wake vote (id, level, ms): ms must be above 0; 0 on success, a negative value on failure. Expires on an LVGL timer",
+        "counterpart": {
+          "old": "0x106f2069",
+          "oldBytes": [
+            16,
+            "ef54db2c5d0ee12a32b896e0e7de92115fcde17bd01648b79107f7e46022df32"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map aligns the two addresses, same size, a changed body (m, MAP-AP-FUNCS.tsv)",
+            "use: the timed acquire that checks ms > 0 and calls the shared vote core (c, re-gaps/work/CHECK-Q3.md Q3-20)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_release",
+        "address": "0x10771241",
+        "bytes": "2de9f04385b004af054600f0b1f80c28",
+        "what": "Release a wake vote (id): 0 when released or when none is held, negative on a bad id or a failed clock vote",
+        "counterpart": {
+          "old": "0x106f2099",
+          "oldBytes": [
+            16,
+            "d95b47e54dc49666a54fd3e6e757febedd54d35249bd2db6a5d3b67d35643d52"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map aligns the two addresses, same size, a changed body (m, MAP-AP-FUNCS.tsv)",
+            "use: stock's transfer releases its id 0x1773 through it (c, re-gaps/work/CHECK-Q3.md Q3-19)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_task_walk",
+        "address": "0x10964ab1",
+        "bytes": "2de9f84f0646884600afeff311858023",
+        "what": "Task walker (handler, arg): under the scheduler lock and BASEPRI 0x80 it calls handler(task record, arg) for every occupied slot of the live task table",
+        "counterpart": {
+          "old": "0x1083b391",
+          "oldBytes": [
+            16,
+            "05f3f6264f60d1cd19aa476f32d0932c8f8bac45f644f90f01d8d0f37eeaaefa"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the backup refresh worker (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "map: the function map pairs the two addresses, identical masked bodies (m, MAP-AP-FUNCS.tsv)",
+            "use: the assert task dump calls it with two handlers and argument 0 (c, re-gaps/work/TASK-TABLE.md)"
+          ]
+        }
+      },
+      {
+        "symbol": "re_confirm",
+        "address": "0x1086910d",
+        "bytes": "4ff0ff33b0b584b0062002af3649c7e90033",
+        "what": "the validation confirm (no argument): writes the boot record's magic and idle state and reads both back; nonzero = confirmed. Its one BL caller is the call site br_confirm",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart sought: the backup refresh (TMG27) binds 1.0.7.22 only and no earlier tree carries it; pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP, call graph and arguments read in that AP (re-gaps CHECK-Q2, recovery-10722 LEDGER.md and abi.json)"
+        }
+      },
+      {
+        "symbol": "re_cleanup",
+        "address": "0x108593ad",
+        "bytes": "b0b588b004af17f72dfd1c4905461c48",
+        "what": "the stage cleanup (no argument): empties /mnt/nand_data/ota except OtaRuntimeInfo.json; BL callers: the confirm's site A (call site br_confirm_cleanup), the idle path of the boot resume and the adopt worker",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart sought: the backup refresh (TMG27) binds 1.0.7.22 only and no earlier tree carries it; pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP, call graph and arguments read in that AP (re-gaps CHECK-Q2, recovery-10722 LEDGER.md and abi.json)"
+        }
+      },
+      {
+        "symbol": "re_service_init",
+        "address": "0x10862571",
+        "bytes": "90b587b002af044606f022fd2b4b9842",
+        "what": "the update service's boot resume (service object): record read, validation timer arm, idle cleanup; its one BL caller is the call site br_service_init",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart sought: the backup refresh (TMG27) binds 1.0.7.22 only and no earlier tree carries it; pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP, call graph and arguments read in that AP (re-gaps CHECK-Q2, recovery-10722 LEDGER.md and abi.json)"
+        }
+      },
+      {
+        "symbol": "re_start",
+        "address": "0x1085ed35",
+        "bytes": "2de9f043b1b004460b4604af31b9b84a",
+        "what": "the remote type 4 handler (service, message): a new transfer; its one BL caller is the call site br_remote_start",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart sought: the backup refresh (TMG27) binds 1.0.7.22 only and no earlier tree carries it; pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP, call graph and arguments read in that AP (re-gaps CHECK-Q2, recovery-10722 LEDGER.md and abi.json)"
+        }
+      },
+      {
+        "symbol": "re_local",
+        "address": "0x10860a05",
+        "bytes": "2de9f041aeb000f5043494f8c43c0646",
+        "what": "the local ZIP install request (service), internal ID 13; its one BL caller is the call site br_local_start",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart sought: the backup refresh (TMG27) binds 1.0.7.22 only and no earlier tree carries it; pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP, call graph and arguments read in that AP (re-gaps CHECK-Q2, recovery-10722 LEDGER.md and abi.json)"
+        }
+      },
+      {
+        "symbol": "re_reply",
+        "address": "0x1085e8d9",
+        "bytes": "f0b583b002af06460d4611f745fe0446",
+        "what": "the type 4 reply (service, ok): builds and sends the one-key reply; ok = 0 is stock's own negative answer to a start",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart sought: the backup refresh (TMG27) binds 1.0.7.22 only and no earlier tree carries it; pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP, call graph and arguments read in that AP (re-gaps CHECK-Q2, recovery-10722 LEDGER.md and abi.json)"
+        }
+      },
+      {
+        "symbol": "re_word",
+        "address": "0x10868db1",
+        "bytes": "4ff0ff33f0b585b002af7b6000f14053",
+        "what": "the boot record's word at an offset (offset, out): nonzero = read, then out is set; read only",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart sought: the backup refresh (TMG27) binds 1.0.7.22 only and no earlier tree carries it; pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP, call graph and arguments read in that AP (re-gaps CHECK-Q2, recovery-10722 LEDGER.md and abi.json)"
+        }
+      },
+      {
+        "symbol": "br_ready_ldr",
+        "address": "0x1085bd99",
+        "bytes": "094bc3e88f2f38465af556f807233b60",
+        "what": "a 16-bit LDR (literal) in the health-ready sender that loads the address of stock's 'advertising started' byte, set to 1 on the first successful start and never cleared; data, never called",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart sought: the backup refresh (TMG27) binds 1.0.7.22 only and no earlier tree carries it; pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP, call graph and arguments read in that AP (re-gaps CHECK-Q2, recovery-10722 LEDGER.md and abi.json)"
         }
       }
     ],
     "edits": [
       {
+        "role": "Call site records (build)",
+        "offset": "0x5812aa",
+        "address": "0x107112aa",
+        "before": "f6f7a1fe",
+        "pad": 0,
+        "callee": "stock_records",
+        "context": [
+          "b8f1000f40f0cc80002900f0c98007f10c00",
+          "66683eb1a568ae4240f0c3806068a660"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: stock 1.0.7.22 rewrote the menu as a list of app records (records builder, per-tile builder, label key, launch by id, knob listener), which the 1.0.6.11 carousel does not have (port-1 step 4c, DESIGN-STEP4C 1.1 and 2.10; GRUNT-P11 tables A and B)"
+        }
+      },
+      {
+        "role": "Call site records (rebuild)",
+        "offset": "0x581226",
+        "address": "0x10711226",
+        "before": "f6f7e3fe",
+        "pad": 0,
+        "callee": "stock_records",
+        "context": [
+          "d0ffff7f66666606b0b5044684b000af381d",
+          "2046391dfff7bdfe7d6835b1bc68a542"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: stock 1.0.7.22 rewrote the menu as a list of app records (records builder, per-tile builder, label key, launch by id, knob listener), which the 1.0.6.11 carousel does not have (port-1 step 4c, DESIGN-STEP4C 1.1 and 2.10; GRUNT-P11 tables A and B)"
+        }
+      },
+      {
+        "role": "Call site tile",
+        "offset": "0x580ae0",
+        "address": "0x10710ae0",
+        "before": "fff7f0fa",
+        "pad": 0,
+        "callee": "stock_tile",
+        "context": [
+          "283d05f11400a2f64dfbf6e729462046",
+          "013591e7cdccccccd0ffff7fcdcccc0c66666606002280b580f8a82200affff7fffd80bd"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: stock 1.0.7.22 rewrote the menu as a list of app records (records builder, per-tile builder, label key, launch by id, knob listener), which the 1.0.6.11 carousel does not have (port-1 step 4c, DESIGN-STEP4C 1.1 and 2.10; GRUNT-P11 tables A and B)"
+        }
+      },
+      {
+        "role": "Entry trampoline label_key",
+        "offset": "0x57f77c",
+        "address": "0x1070f77c",
+        "before": "b0b50d1e",
+        "pad": 0,
+        "entry": "call",
+        "bytes": "b0b50d1e044600af11dbd0e901239b1a",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: stock 1.0.7.22 rewrote the menu as a list of app records (records builder, per-tile builder, label key, launch by id, knob listener), which the 1.0.6.11 carousel does not have (port-1 step 4c, DESIGN-STEP4C 1.1 and 2.10; GRUNT-P11 tables A and B)"
+        }
+      },
+      {
+        "role": "Call site launch_id",
+        "offset": "0x57fd52",
+        "address": "0x1070fd52",
+        "before": "f8f74bfb",
+        "pad": 0,
+        "callee": "stock_launch_id",
+        "context": [
+          "f7f755fd88bb735dd9074cbfa068601c",
+          "bc37bd46f0bdfff706fd002504460028"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: stock 1.0.7.22 rewrote the menu as a list of app records (records builder, per-tile builder, label key, launch by id, knob listener), which the 1.0.6.11 carousel does not have (port-1 step 4c, DESIGN-STEP4C 1.1 and 2.10; GRUNT-P11 tables A and B)"
+        }
+      },
+      {
+        "role": "Entry trampoline knob",
+        "offset": "0x72d0ee",
+        "address": "0x108bd0ee",
+        "before": "b0b54b6d",
+        "pad": 0,
+        "entry": "pointer",
+        "bytes": "b0b54b6d05460c4600af63b18b6d33b9",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: stock 1.0.7.22 rewrote the menu as a list of app records (records builder, per-tile builder, label key, launch by id, knob listener), which the 1.0.6.11 carousel does not have (port-1 step 4c, DESIGN-STEP4C 1.1 and 2.10; GRUNT-P11 tables A and B)"
+        }
+      },
+      {
+        "role": "Entry trampoline show",
+        "offset": "0x580be0",
+        "address": "0x10710be0",
+        "before": "98b5436b",
+        "pad": 0,
+        "entry": "call",
+        "bytes": "98b5436b044600af93b1d0f8a01200f50c70",
+        "counterpart": {
+          "old": "0x106a5200",
+          "oldBytes": [
+            16,
+            "664c2b5a1497da9d41bff06d0f9d4ddcbb4c059d551005eb8f67589abfa30e86"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (the menu class was rewritten, so no method places it); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "caller: one BL caller in each image, 0x106a33a6 -> 0x1070e98a, paired by call (1 of 1) and by G (m, DESIGN-TABLE-R2 section 6)",
+            "body: its +0x34 and +0x2a0 loads (MANAGER-STEP4 2.1) (c, DESIGN-TABLE-R2 section 6)"
+          ]
+        }
+      },
+      {
+        "role": "Entry trampoline hide",
+        "offset": "0x580c12",
+        "address": "0x10710c12",
+        "before": "98b50446",
+        "pad": 0,
+        "entry": "call",
+        "bytes": "98b5044600af00f50c70acf13cf9636b",
+        "counterpart": {
+          "old": "0x106a5234",
+          "oldBytes": [
+            16,
+            "ff3ace7bbb58e67e67ba3ccdc536ed888d12296b35c60c702812f3dd3b5cde1b"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (the menu class was rewritten, so no method places it); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "callers: two BL callers in each image (old 0x106a188e, 0x106a1ec8; new 0x1070cd8e, 0x1070d71c); G pairs neither; 0x1070d71c follows the open-state test (MANAGER-STEP4 2.1) (m, DESIGN-TABLE-R2 section 6)",
+            "body: the +0x34 loads at 0x10710c20 and 0x10710c2c (MANAGER-STEP4 2.1) and the +0x230 knob unregister (DESIGN-STEP4B); it is show + 0x32 (c, DESIGN-TABLE-R2 section 6)"
+          ]
+        }
+      },
+      {
+        "role": "Entry trampoline destroy",
+        "offset": "0x580d78",
+        "address": "0x10710d78",
+        "before": "2de9f041",
+        "pad": 0,
+        "entry": "call",
+        "bytes": "2de9f0410446744b82b000f50c780360",
+        "counterpart": {
+          "old": "0x106a42c0",
+          "oldBytes": [
+            16,
+            "d70a82c6782bc8c6c03fbc97ce910072486469e4c29a17092356a596e592a309"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (the menu class was rewritten, so no method places it); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "vtable: slot 0 of the table each constructor loads (old 0x106a4470 -> 0x18215514, new 0x1070f630 -> 0x18240b7c); slot +4 is the deleting destructor in both (m, DESIGN-TABLE-R2 section 6)",
+            "callees: 5 of its 9 mapped callees reappear among the new body's 20 BL targets (m, DESIGN-TABLE-R2 section 6)"
+          ]
+        }
+      },
+      {
+        "role": "Entry trampoline event",
+        "offset": "0x580c34",
+        "address": "0x10710c34",
+        "before": "2de9f047",
+        "pad": 0,
+        "entry": "call",
+        "bytes": "2de9f04704460d4600af19b900252846",
+        "counterpart": {
+          "old": "0x106a5300",
+          "oldBytes": [
+            16,
+            "1a1316465ca230cc43d7fe4a520eccc4745e6b70104ab2a28a30aee0a37fd256"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (the menu class was rewritten, so no method places it); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "caller: the view manager event handler calls it at +0x6a / +0x6e from the store P12 T1 verified (0x106a3708 / 0x1070eec0) (m, DESIGN-TABLE-R2 section 6)",
+            "body: the tile-vector loads (MANAGER-STEP4 2.1) (c, DESIGN-TABLE-R2 section 6)"
+          ]
+        }
+      },
+      {
+        "role": "Entry trampoline wheel_read",
+        "offset": "0x6f9818",
+        "address": "0x10889818",
+        "before": "2de9f04f",
+        "pad": 0,
+        "entry": "pointer",
+        "bytes": "2de9f04fcdb004aff96021f5d8fe07f12009",
+        "counterpart": {
+          "old": "0x1078e644",
+          "oldBytes": [
+            16,
+            "1392b1494de65fd7d66289e65b5887cf907478522c5666de2466b708b46010d8"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (no method places it); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "pointer: one aligned word in each image (0x1078ea10, 0x10889c08); their loads 0x1078e9c0 -> 0x10889bb8 pair by G (fwd 16, confirmed by 20) (m, DESIGN-TABLE-R2 section 6)",
+            "callees: 2 of 2 mapped callees reappear (m, DESIGN-TABLE-R2 section 6)"
+          ]
+        }
+      },
+      {
+        "role": "Initialize tail after new stock constructor",
+        "offset": "0x57c594",
+        "address": "0x1070c594",
+        "before": "03f046f8",
+        "pad": 0,
+        "callee": "stock_ctor",
+        "context": [
+          "64f06df941f21f0031f6c7fe68b10122e4e7",
+          "304629682e6204f073fe2b6a054ac3e9ab25"
+        ],
+        "counterpart": {
+          "old": "0x106a13c8",
+          "oldBytes": [
+            16,
+            "55ec2f9ec2741df2c4cf3685dd9fa4a970284babc8b3c27998aa3f51b531cbd6"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (its BL target stock_ctor is carried, so its before cannot be re-encoded); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "derive body: T2 32 bytes, old 1 new 1 (m, DESIGN-TABLE-R2 section 6)",
+            "derive start on the accepted 284-byte allocation, 44-byte T2 prefix; align agrees (m, DESIGN-TABLE-R2 section 6)"
+          ]
+        }
+      },
+      {
         "role": "Call site board_show",
-        "offset": "0x5132e4",
-        "address": "0x106a32e4",
-        "before": "05f0bef8",
+        "offset": "0x57e8c8",
+        "address": "0x1070e8c8",
+        "before": "06f050fd",
         "pad": 0,
         "callee": "stock_board_show",
         "context": [
-          "fff721fa3b79bbb3c4e9206684f87f602846",
-          "2046fef771f92046fef77df92046fef785f90323a16b2046a363fef72dfd0023"
+          "fff76bfb3b79bbb3c4e9246684f88f602846",
+          "2046fdf769ff2046fdf775ff2046fdf77dff0323a16c2046a364fef765fe0023"
         ],
         "counterpart": {
-          "old": "0x10684fbc",
+          "old": "0x106a32e4",
           "oldBytes": [
             16,
-            "ba4f272e37ce267e84e59370bc1b056f20eaaba5c8f99a8028bf86dd6439797d"
+            "f547aa80da56e85273e166d3decd76ff73576842a685cda471d5670d5c3047df"
           ],
-          "refusedBy": "rebase_derive call_site_check: its callee stock_board_show is accepted only through REVIEWED_SITES, which never vouches"
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (its callee stock_board_show is accepted through a reviewed entry, which never vouches for a before); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "callee: the only BL caller of stock_board_show in both images (that row is a reviewed align entry) (m, DESIGN-TABLE-R2 section 6)",
+            "derive align (55-token block) and edge2 (two good edges) (m, DESIGN-TABLE-R2 section 6)"
+          ]
         }
       },
       {
         "role": "Initialize board tail after stock constructor",
-        "offset": "0x512ef8",
-        "address": "0x106a2ef8",
-        "before": "09f0aafd",
+        "offset": "0x57e7a0",
+        "address": "0x1070e7a0",
+        "before": "0bf0b6fa",
         "pad": 0,
         "callee": "stock_board_ctor",
         "context": [
-          "184681f199fffa69009290e80e003046",
-          "30462168666084f8385103f0f5fec8b9"
+          "18465df18df8fa69009290e80e003046",
+          "30462168666084f8845105f0d7f8c8b9"
         ],
         "counterpart": {
-          "old": "0x10684bda",
+          "old": "0x106a2ef8",
           "oldBytes": [
             16,
-            "d4e7cfe76158b75c59d7f20557e11a5ffbca6ec3b1195c456339400fcb74a132"
+            "3fb592e8799824b485257cf5fc43641b17d25fb9ca842a35e464aaf3441b7004"
           ],
-          "refusedBy": "rebase_derive call_site_check: its callee stock_board_ctor is accepted only through REVIEWED_SITES, which never vouches"
-        }
-      },
-      {
-        "role": "Call site notif_layout_font",
-        "offset": "0x7337c4",
-        "address": "0x108c37c4",
-        "before": "a6f48afd",
-        "pad": 0,
-        "callee": "tio_lv_obj_update_layout",
-        "context": [
-          "bb6ba068343bbb61bb6a1344dbb27b62",
-          "a068a5f485fe002807dca068a5f469fe"
-        ],
-        "counterpart": {
-          "old": "0x1082aae8",
-          "oldBytes": [
-            16,
-            "073417b2c199eb223411f5a434019217de0a34c8fc2898b2d516a5a5cdc113f7"
-          ],
-          "refusedBy": "tests/rebase_independent_test.py call-site rule: the T1-masked window site-8..site+12 of the 1.0.5.12 site occurs 0 times in the 1.0.6.11 image (the 8 bytes before the site load stack slots whose offsets moved); rebase_derive --propose accepts it"
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (its callee stock_board_ctor is accepted through a reviewed entry, which never vouches for a before); carried as a 1.0.7.22 newOnly row with two static routes (DESIGN-TABLE-R2 section 6)",
+          "routes": [
+            "callee: the only BL caller of stock_board_ctor in both images (m, DESIGN-TABLE-R2 section 6)",
+            "derive align (41 tokens) and edge2 (a good edge to the accepted ce_ext_107d5cd8) (m, DESIGN-TABLE-R2 section 6)"
+          ]
         }
       },
       {
         "role": "Call site dnd_refresh_lang",
-        "offset": "0x5200d0",
-        "address": "0x106b00d0",
+        "offset": "0x58d6c0",
+        "address": "0x1071d6c0",
         "before": "fff7bfff",
         "pad": 0,
         "callee": "stock_dnd_refresh",
         "context": [
           "d7e7b0b5074b00afd3e90045a54200d1b0bd54f8040b0028f8d0",
-          "f5e700bf506a9919f0b583b0054600af"
+          "f5e700bf10249b19f0b583b0054600af"
         ],
         "counterpart": {
-          "old": "0x106902e8",
+          "old": "0x106b00d0",
           "oldBytes": [
             16,
-            "1cd41d41455a077c3e6d08987f7b96cfdace50fd1787a2a6c5ccbd9a9291e8ba"
+            "10c3b8afc3ae227ac408695c27a5d0842b0433c1f58cf23d169f761bb895e1fd"
           ],
-          "refusedBy": "rebase_derive call_site_check: the masked 16-byte window at the 1.0.5.12 site occurs 0 times in the 1.0.6.11 image (it runs into the listener's literal pool word, the RAM address of the overlay list, which moved), so only align and edge2 agree and no locating method holds; tests/rebase_independent_test.py call-site rule: the masked window occurs 4 times in each image"
-        }
-      },
-      {
-        "role": "Call site btc_load_failed",
-        "offset": "0x2f1fe0",
-        "address": "0x10481fe0",
-        "before": "def7caf9",
-        "pad": 0,
-        "callee": "btc_stock_trace",
-        "context": [
-          "b9e76ff04904c3e72346184a1c491220",
-          "a3e7b9d14ff0ff321449154831f0bcfd"
-        ],
-        "counterpart": {
-          "old": "0x10460a90",
-          "oldBytes": [
-            16,
-            "9d95e49191da83636fc19bc35945eba0c77e642a983b8d2cbd2b280d5b564b5d"
-          ],
-          "refusedBy": "Derived by tests/rebase_independent_test.py, which agrees. Kept out of the rebase table because the embedded controller file belongs to 1.0.6.11 only: the 1.0.5.12 loader wants a file of 625,364 bytes"
+          "refusedBy": "a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it: as an old-tree edit, rebase_derive's primary sig has no new hit (its 24-byte window runs into the listener's pool word, the RAM address of the overlay vector, 0x19996a50 in 1.0.6.11 and 0x199b2410 in 1.0.7.22) and body none, so only the positional align and edge2 agree and changed has no locating method; no REVIEWED_SITES entry. As an added call site, rebase_derive call_site_check refuses too (the masked 16-byte window at 0x106b00d0 occurs 0 times in the new image (none), not once at 0x1071d6c0) and so does the independent call-site rule (the masked window site-8..site+12 occurs 4 times in each image). Carried as a 1.0.7.22 newOnly row with static routes",
+          "routes": [
+            "callers: it is one of the only two BL callers of stock_dnd_refresh in each image, the other being the ensure-step site (0x106b00d0, 0x106b030e; 0x1071d6c0, 0x1071d8fe) (m, decomp dirty/tmg24-music/tmg25-dnd-work/port/evidence-a.txt section 4)",
+            "pointer: its function is the language listener, whose pointer | 1 is one aligned word in each image (0x106affbc, 0x1071d5ac) in the pool of the overlay registration function, and both functions read the same overlay-vector word (m, decomp dirty/tmg24-music/tmg25-dnd-work/port/evidence-a.txt section 6)",
+            "cluster: all 65 functions of the overlay cluster, the listener included, compare equal at +0x6d5f0 (m, decomp dirty/tmg24-music/tmg25-dnd-work/port/evidence-a.txt section 2)"
+          ]
         }
       },
       {
         "role": "Call site dump_select",
-        "offset": "0x38370a",
-        "address": "0x1051370a",
+        "offset": "0x5119a2",
+        "address": "0x106a19a2",
         "before": "00f08ffe",
         "pad": 0,
         "callee": "stock_ft_select",
         "context": [
-          "00200093084a3d230849a4f7d5fd2046fff734fe2046",
-          "002120460ff043fe0437bd4690bdfdee021800f20218f0b5"
+          "00200093084a3d2308495df69dfe2046fff734fe2046",
+          "0021204610f019fe0437bd4690bddabe0918ddc10918f0b5"
         ],
         "counterpart": {
-          "old": "0x104f0bb2",
+          "old": "0x1051370a",
           "oldBytes": [
             16,
-            "83ec33a1001d7c3fc549cadfe91ed38bb4f1b14243f3286956b59ee664e1d567"
+            "c3d9a8cb51568632c9e413bc5be3a9d6dc19e7a692689ab343a7990573931fbf"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "caller: the only BL to the file sender's entry in either image (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "place: 0x32 bytes into its function, 0x105136d8 / 0x106a1970, identical in the function map (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "role": "Entry trampoline recall_trigger",
+        "offset": "0x64d458",
+        "address": "0x107dd458",
+        "before": "2de9f047",
+        "pad": 0,
+        "entry": "call",
+        "bytes": "2de9f047c6b0d0f86c34044604af4bbb",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: Live Rewind (RecallController, business 0x1d) is new in stock 1.0.7.22; stock 1.0.6.11 has no Recall code or strings (re-1.0.7.22 LIVE-REWIND-TRACE.md, app-live-rewind APP-LIVE-REWIND-1.0.37.md section 7)"
+        }
+      },
+      {
+        "role": "Call site muse_recorder_start",
+        "offset": "0x5b0f9e",
+        "address": "0x10740f9e",
+        "before": "e5f655f9",
+        "pad": 0,
+        "callee": "stock_recorder_start",
+        "context": [
+          "1c60414b324606214846c7e90234be61",
+          "0546b869b0424bd1bb681b699847002d"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: MuseChat and MuseLink (business 0x1c) are new in stock 1.0.7.22; the 1.0.6.11 AP has no \"muse\" string (specs-1/fw-muselink SPEC-MUSELINK-FW.md section 1)"
+        }
+      },
+      {
+        "role": "Call site normal_recorder",
+        "offset": "0x4364de",
+        "address": "0x105c64de",
+        "before": "f0f77dfa",
+        "pad": 0,
+        "callee": "stock_normal_recorder",
+        "context": [
+          "18b129460620fff790f9224b0195b1e7",
+          "dde7f3f771f9054680f0010231461a48"
+        ],
+        "counterpart": {
+          "old": "0x1059161e",
+          "oldBytes": [
+            16,
+            "c2ef5b5987f7775fc3710f55940784a25a540678143a72a3d83c23dbf11538e4"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the lock's microphone rules (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "callee: the only BL to openNormalRecorder in either image (m, tmg27-fixes lock-mic RESULT.md)",
+            "place: 0xee bytes into the assistant state machine's event handler, 0x10591530 / 0x105c63f0, identical in the function map (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "role": "Call site rec_load",
+        "offset": "0x490a4a",
+        "address": "0x10620a4a",
+        "before": "0af05dfe",
+        "pad": 0,
+        "callee": "stock_rec_load",
+        "context": [
+          "2846f8bd04f11c06d6e88f3fdbb25bbb",
+          "0028f3d001232374236820469b6a9847"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: 1.0.6.11's RecorderService init (0x105f27ec) has no list load; the load and init's stop on a refused list are new in stock 1.0.7.22 (m, recorder-guard read/ disassembly of both inits)"
+        }
+      },
+      {
+        "role": "Call site ancs_removed",
+        "offset": "0x6bd088",
+        "address": "0x1084d088",
+        "before": "fef740fc",
+        "pad": 0,
+        "callee": "stock_ancs_cancel",
+        "context": [
+          "fff7aefc18b1934a9368013393602046",
+          "0123cde902336a680221cde900325346"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: in stock 1.0.6.11 the adapter's Removed branch takes the UID out of its two maps itself, with no call of a function of this kind (drain notif-skip RESULT.md)"
+        }
+      },
+      {
+        "role": "Call site notif_waiting",
+        "offset": "0x6b4c10",
+        "address": "0x10844c10",
+        "before": "f7f7f6fd",
+        "pad": 0,
+        "callee": "stock_notif_may_show",
+        "context": [
+          "bd46bde8f08f07f11000fcf723fd204607f11001",
+          "0346002840f090808f4a014600920246"
+        ],
+        "counterpart": {
+          "old": "0x1077c212",
+          "oldBytes": [
+            16,
+            "6c301c18ef5dd3c4a51af372499bfce7a0b08a3df4b952742350c6eb7e851045"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the skipped notification cards (TMG27), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "callee: one of the two BL callers of the same function in either image (m, drain notif-skip RESULT.md)",
+            "place: right after the first queued item is copied, and right before the log text of tryShowNextItem that the item is skipped by current conditions, in either image (m, drain notif-skip RESULT.md)"
+          ]
+        }
+      },
+      {
+        "role": "Call site font_zh",
+        "offset": "0x60b072",
+        "address": "0x1079b072",
+        "before": "f1f0cfff",
+        "pad": 0,
+        "callee": "stock_punct_font",
+        "context": [
+          "5f2b05d00021f1f014fe00b9024880bd",
+          "f9e7f8231e182de9f04f85b088460646"
+        ],
+        "counterpart": {
+          "old": "0x106fabee",
+          "oldBytes": [
+            16,
+            "400b41eeec507dc19ec4bd8bc986f8480689d24319c86cb926df916cf2bcb9c3"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the text size, and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "callee: the one BL of the language font getter to the punctuation wrapper in either image (m, idx callers of 0x1064c72c and 0x1088d014)",
+            "place: 0x2a bytes into the language font getter, 0x106fabc4 / 0x1079b048, identical in the function map (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "role": "Call site algo_mode",
+        "offset": "0x75405c",
+        "address": "0x108e405c",
+        "before": "71f4b2fe",
+        "pad": 0,
+        "callee": "stock_algo_get_mode",
+        "context": [
+          "73f0c0fadff8a091c9f80000002800f08580",
+          "4ff0010a504b1870504b98f8000083f800a0"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "role": "Call site algo_reader",
+        "offset": "0x753cec",
+        "address": "0x108e3cec",
+        "before": "fff758fe",
+        "pad": 0,
+        "callee": "stock_algo_stopped",
+        "context": [
+          "4a4b4ff000081e680bf488fbdff848a1",
+          "30b1002422e03146444880f0fdfde5e7"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: the algo record session (rayneo_audio_algo_record_open) is new in stock 1.0.7.22; the 1.0.6.11 AP has no \"algo_record\" string (69 in the 1.0.7.22 AP)"
+        }
+      },
+      {
+        "offset": "0x85b35e",
+        "address": "0x109eb35e",
+        "before": "85f57ffa",
+        "role": "Call site re_init_log",
+        "pad": 0,
+        "callee": "native_log",
+        "context": [
+          "dbb29bb9234b0120009300231a461946",
+          "7df619fe0346a0b91e4a009219461a46"
+        ],
+        "counterpart": {
+          "old": "0x108ced5e",
+          "oldBytes": [
+            24,
+            "bba0ef25df301e6364df31b341a45c29753e6105964c219bd4db81c5363a697c"
+          ],
+          "refusedBy": "Emulator diagnostics only: no corresponding role or symbol in the original tree or its shipped rebase table. The previous-base evidence is not an installable edit.",
+          "routes": [
+            "Same service init body at the same relative offset (m, MAP-AP-FUNCS.tsv OtaTransferService init)",
+            "The preceding literal names the init operation and the next call tests readiness (m, OtaTransferService.cpp line 48)"
+          ]
+        }
+      },
+      {
+        "offset": "0x6d20da",
+        "address": "0x108620da",
+        "before": "0ef7c1fb",
+        "role": "Call site re_confirm_log",
+        "pad": 0,
+        "callee": "native_log",
+        "context": [
+          "584873f031f8f5f7a9fc574b0120009300231a461946",
+          "07f015f8534d0446002833d1524b0246"
+        ],
+        "counterpart": {
+          "old": "0x105d8e62",
+          "oldBytes": [
+            24,
+            "9c42c99cc23ac44d78dc2cdb7061c7b8850436e28424eaf3fb488ecf687e1889"
+          ],
+          "refusedBy": "Emulator diagnostics only: no corresponding role or symbol in the original tree or its shipped rebase table. The previous-base evidence is not an installable edit.",
+          "routes": [
+            "The log immediately before the sole stock confirmation call (c, CHECK-Q2 Q2-05)",
+            "The log format names validation confirm begin in handler in the health-ready body (m, OTA-FUNCS-11-22.tsv health-ready handler)"
+          ]
+        }
+      },
+      {
+        "offset": "0x5dd588",
+        "address": "0x1076d588",
+        "before": "03f06af9",
+        "role": "Call site re_dispatch_log",
+        "pad": 0,
+        "callee": "native_log",
+        "context": [
+          "0b680193084b009300231a4619461846",
+          "2368294620469b689847e0e70aee0c18"
+        ],
+        "counterpart": {
+          "old": "0x106ef968",
+          "oldBytes": [
+            24,
+            "d2bd95f893cc2af3a7c555031a152fdde4a5ff61255622258b9d5d01fcff75cb"
+          ],
+          "refusedBy": "Emulator diagnostics only: no corresponding role or symbol in the original tree or its shipped rebase table. The previous-base evidence is not an installable edit.",
+          "routes": [
+            "Final logging call of the matched message handler immediately before virtual slot +8 (m, MAP-AP-FUNCS.tsv message handler)",
+            "It logs type and module from the LVGL timer consumer of both queues (d, recovery-10722 LEDGER.md normal route)"
+          ]
+        }
+      },
+      {
+        "offset": "0x6d2578",
+        "address": "0x10862578",
+        "before": "06f022fd",
+        "role": "Call site re_observe_idle",
+        "pad": 0,
+        "callee": "re_idle_read",
+        "context": [
+          "0ef789f92046fff790fed7e700bf444e4550028e11186239df19708e1118588c1118e08e111890b587b002af0446",
+          "2b4b984207d003f1704303f57f0303f58673984206d10121"
+        ],
+        "counterpart": {
+          "old": "0x105d9374",
+          "oldBytes": [
+            24,
+            "4794a80273f8d370ce447035d8c7c724148a2d1391962545f96720f5eceeb3c3"
+          ],
+          "refusedBy": "Emulator diagnostics only: no corresponding role or symbol in the original tree or its shipped rebase table. The previous-base evidence is not an installable edit.",
+          "routes": [
+            "First status read in the paired boot resume bodies (c, OTA-FUNCS-11-22.tsv boot resume)",
+            "Its result feeds the PEND and ADOP split before the stock timer arm (c, CHECK-Q2 Q2-13)"
+          ]
+        }
+      },
+      {
+        "role": "Call site br_confirm",
+        "offset": "0x6d20de",
+        "address": "0x108620de",
+        "before": "07f015f8",
+        "pad": 0,
+        "callee": "re_confirm",
+        "context": [
+          "584873f031f8f5f7a9fc574b0120009300231a4619460ef7c1fb",
+          "534d0446002833d1524b024601460093"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart sought: the backup refresh (TMG27) binds 1.0.7.22 only and no earlier tree carries it; pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP, call graph and arguments read in that AP (re-gaps CHECK-Q2, recovery-10722 LEDGER.md and abi.json)"
+        }
+      },
+      {
+        "role": "Call site br_confirm_cleanup",
+        "offset": "0x6d2210",
+        "address": "0x10862210",
+        "before": "f7f7ccf8",
+        "pad": 0,
+        "callee": "re_cleanup",
+        "context": [
+          "30461749fff7befecce73046faf746ff",
+          "31e700bfbb8511182c861118444e4550a48611186c861118f78711185f39df1953881118ca8811186039df19848711180e8711185839df19f4881118348911189ca61218e662241868891118d11c11186139df1980b5002100affff7c3fe80bd2de9f043"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart sought: the backup refresh (TMG27) binds 1.0.7.22 only and no earlier tree carries it; pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP, call graph and arguments read in that AP (re-gaps CHECK-Q2, recovery-10722 LEDGER.md and abi.json)"
+        }
+      },
+      {
+        "role": "Call site br_service_init",
+        "offset": "0x85b3da",
+        "address": "0x109eb3da",
+        "before": "77f6c9f8",
+        "pad": 0,
+        "callee": "re_service_init",
+        "context": [
+          "d0e7204670f6aefa20466ef643fd05462046",
+          "d5e7797e1b18b97e1b182a7f1b18f8b5204bc66c044600af0360"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart sought: the backup refresh (TMG27) binds 1.0.7.22 only and no earlier tree carries it; pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP, call graph and arguments read in that AP (re-gaps CHECK-Q2, recovery-10722 LEDGER.md and abi.json)"
+        }
+      },
+      {
+        "role": "Call site br_remote_start",
+        "offset": "0x6d8620",
+        "address": "0x10868620",
+        "before": "f6f788fb",
+        "pad": 0,
+        "callee": "re_start",
+        "context": [
+          "88e721462846f6f761f883e721462846",
+          "7ee721462846f6f7bdff79e721462846fff7c0f874e721462846f8f761fd6fe70193"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart sought: the backup refresh (TMG27) binds 1.0.7.22 only and no earlier tree carries it; pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP, call graph and arguments read in that AP (re-gaps CHECK-Q2, recovery-10722 LEDGER.md and abi.json)"
+        }
+      },
+      {
+        "role": "Call site br_local_start",
+        "offset": "0x6d8ae4",
+        "address": "0x10868ae4",
+        "before": "f7f78eff",
+        "pad": 0,
+        "callee": "re_local",
+        "context": [
+          "003918bf0121f7f76ff9b3e7f1f71afb",
+          "aee7636813b1a368102b08d01f4b0093"
+        ],
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart sought: the backup refresh (TMG27) binds 1.0.7.22 only and no earlier tree carries it; pins by the new_only_block.py window rule from the pinned 1.0.7.22 AP, call graph and arguments read in that AP (re-gaps CHECK-Q2, recovery-10722 LEDGER.md and abi.json)"
         }
       }
     ]
   },
-  "stockZIPProvenance": {
-    "ownerRezip": {
-      "name": "Strix_OS_1.0.6.11-rezipped-20261112-224028.zip",
-      "sha256": "ecfd6ec3bd580f22a69c20f9be976b5429911eedea5b79cd1fcef6e402d1c0ea",
-      "bytes": 18315227
-    }
-  },
-  "APBytes": 9467464,
+  "APBytes": 9949032,
   "archive": {
-    "bytes": 10333562,
-    "sha256": "ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650",
-    "md5": "2550c013412289270b2518e9aa1c7662"
+    "bytes": 11106781,
+    "sha256": "9dbbd71bd08ade316df86e63533b52ea024d1cfdcd9dedb4198ca360c49d185c",
+    "md5": "219c92631ae4b6e588eb92fc0ca5f995"
   },
   "sources": [
     {
@@ -1441,6 +2975,9 @@
       "source": "notif-v1/notif_scroll.c"
     },
     {
+      "source": "notif-v1/notif_gone.c"
+    },
+    {
       "source": "media-v1/media_codec.c"
     },
     {
@@ -1468,9 +3005,6 @@
       "source": "dnd-v1/dnd_overlay.c"
     },
     {
-      "source": "btc-fallback-v1/btc_fallback.c"
-    },
-    {
       "source": "diagnostics-v1/backup_probe.c"
     },
     {
@@ -1490,10 +3024,79 @@
     },
     {
       "source": "dump-v1/dump_native.c"
+    },
+    {
+      "source": "rec-v1/rec_guard.c"
+    },
+    {
+      "source": "tuner-v1/tuner_pitch.c"
+    },
+    {
+      "source": "tuner-v1/tuner_service.c"
+    },
+    {
+      "source": "tuner-v1/tuner_session.c"
+    },
+    {
+      "source": "tuner-v1/tuner_show.c"
+    },
+    {
+      "source": "tuner-v1/tuner_stock.c"
+    },
+    {
+      "source": "tuner-v1/tuner_view.c"
+    },
+    {
+      "source": "diagnostics-v1/wear_probe.c"
+    },
+    {
+      "source": "recovery-v1/backup_refresh.c"
+    },
+    {
+      "source": "recovery-v1/backup_manifest.c"
+    },
+    {
+      "source": "recovery-v1/storage.c"
+    },
+    {
+      "source": "recovery-v1/worker.c"
+    },
+    {
+      "source": "recovery-v1/launcher.c"
+    },
+    {
+      "source": "recovery-v1/target_io.c"
+    },
+    {
+      "source": "recovery-v1/target_launch.c"
+    },
+    {
+      "source": "recovery-v1/task_walk.c"
+    },
+    {
+      "source": "recovery-v1/flow.c"
+    },
+    {
+      "source": "recovery-v1/hooks.c"
+    },
+    {
+      "source": "recovery-v1/fault.c"
+    },
+    {
+      "source": "recovery-v1/observe.c"
+    },
+    {
+      "source": "shell-v1/shell_codec.c"
+    },
+    {
+      "source": "shell-v1/shell_core.c"
+    },
+    {
+      "source": "shell-v1/shell_native.c"
     }
   ],
-  "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
-  "APSHA256": "676a1eacb80c54e32bd0616c173262c56b3d09ab5f3a4299a379bc20e7b86be3",
+  "stockZIP": "2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b",
+  "APSHA256": "2cc64e43d4a3d9d4945022e102c3b7322d9b727cf88c7d0c7f7127f6089ef4b1",
   "toolchain": {
     "clang": "Homebrew clang version 23.1.6",
     "lld": "Homebrew LLD 23.1.6 (compatible with GNU linkers)"
@@ -1524,13 +3127,10 @@
     },
     {
       "path": "src/notif-v1/notif_geom_thunk.S"
-    },
-    {
-      "path": "src/btc-fallback-v1/btc_fallback_thunk.S"
     }
   ],
   "bth": {
-    "moduleVA": "0x0c131620",
+    "moduleVA": "0x0c1384f8",
     "sources": [
       {
         "path": "bth-v1/bth_motion.S"
@@ -1541,66 +3141,74 @@
     ],
     "stockSymbols": {
       "bth_clock_gettime": {
-        "address": "0x0c034711",
+        "address": "0x0c0347a1",
         "bytes": "f0b585b0002900f0"
       },
       "bth_neck_alloc": {
-        "address": "0x0c04bbb9",
+        "address": "0x0c04bc49",
         "bytes": "034610b50a460749"
       },
       "bth_free": {
-        "address": "0x0c04bbe1",
+        "address": "0x0c04bc71",
         "bytes": "024b0146186800f0"
       },
       "bth_neck_send": {
-        "address": "0x0c0aac1d",
+        "address": "0x0c0acaf1",
         "bytes": "00b583b0019068b1"
       },
       "bth_rx_resume": {
-        "address": "0x0c0aa95d",
-        "bytes": "1dd8dfe802f0c21c"
+        "address": "0x0c0ac811",
+        "bytes": "26d8dfe802f0d125"
       },
       "bth_rx_unsupported": {
-        "address": "0x0c0aa99b",
-        "bytes": "04205849a0f749f8"
+        "address": "0x0c0ac861",
+        "bytes": "04205c499ef72ef9"
       },
       "bth_rx_done": {
-        "address": "0x0c0aa9a5",
-        "bytes": "03b030bd204616f0"
+        "address": "0x0c0ac86b",
+        "bytes": "03b030bd616804f1"
       }
     },
-    "editCount": 3,
+    "editCount": 4,
     "edits": [
       {
-        "offset": "0xaa958",
-        "address": "0x0c0aa958",
-        "before": "2278372a",
+        "offset": "0xac80c",
+        "address": "0x0c0ac80c",
+        "before": "2278482a",
         "role": "Neck rx switch trampoline",
         "kind": "bw",
         "target": "bth_rx_hook",
-        "after": "86f062be"
+        "after": "8bf074be"
       },
       {
-        "offset": "0xbfe30",
-        "address": "0x0c0bfe30",
-        "before": "74f76efc",
+        "offset": "0xc52a8",
+        "address": "0x0c0c52a8",
+        "before": "6ff77afa",
         "role": "Neck motion hook (clock_gettime call after the batch read)",
         "kind": "bl",
         "target": "bth_motion_hook",
-        "after": "71f022fc"
+        "after": "73f058f9"
       },
       {
         "offset": "0x2a1fc",
         "address": "0x0c02a1fc",
-        "before": "28e50423",
-        "role": "Hook state cleared at boot (.bss clear-end literal 0x2304e528 to 0x2304e540)",
+        "before": "d8e80423",
+        "role": "Hook enable word cleared at boot (.bss clear-end literal 0x2304e8d8 to 0x2304e8e0, the pad below trace ring A)",
         "kind": "raw",
-        "after": "40e50423"
+        "after": "e0e80423"
+      },
+      {
+        "offset": "0x4e79c",
+        "address": "0x0c04e79c",
+        "before": "38ea0423",
+        "role": "Hook state kept out of the heap (heap-start literal 0x2304ea38 to 0x2304ea50)",
+        "kind": "raw",
+        "after": "50ea0423"
       }
     ],
-    "moduleBytes": 452,
-    "moduleSHA256": "127d0fbcaeeaf21234b4067941fd0237ff3f5ac512a6bbc4a5cd0aa1328a7845",
-    "BTHBytes": 1251308,
-    "BTHSHA256": "8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd"
+    "moduleBytes": 464,
+    "moduleSHA256": "7d246763c6cc7af56d8185def46b8228c3d62c4e52b1a4fc7b5337f9e095de98",
+    "BTHBytes": 1279696,
+    "BTHSHA256": "48760c0ade1abda162d5461622eb1f603a9f0dd8687e996eab21064ea7624df1"
   }
 }

@@ -74,6 +74,34 @@ unsigned tio_knob_detent(void){return 400;}
 int64_t pmu_rtc_epoch(void){return pmu;}
 void kws_enable(void){kws_on++;}void kws_disable(void){kws_off++;}
 void key_queue_flush(void){flushes++;}
+/* Stock's Live Rewind (1.0.7.22), as the static reading of its controller has it: a round has the audio sender, the open
+ * protocol round and the page; the exit stops all three and sends one exit message, and with no round open does nothing.
+ * recall_spy looks at the lock at the moment of the call. */
+static char recall_this;static bool recall_sender,recall_round,recall_page;static int recall_exits,recall_messages;static void (*recall_spy)(void);
+static void recall_start(void){recall_sender=recall_round=recall_page=true;}
+void *stock_recall_controller(void){return &recall_this;}
+void stock_recall_exit(void *self,int close_page,unsigned rc){
+ assert(self==&recall_this&&close_page==1&&rc==0);recall_exits++;if(recall_spy)recall_spy();
+ if(recall_round)recall_messages++;
+ recall_sender=recall_round=recall_page=false;
+}
+/* Stock's Muse voice turn (1.0.7.22), as the static reading has it. The states are stock's numbers; 1 to 6, 10 and 11 count
+ * as running. The cancel ends a running turn and drops its sound; the recorder stop sends the sound of a turn that is just
+ * being finished (2), and does nothing while another thread holds the recorder.
+ * muse_spy looks at the lock at the moment of the cancel. */
+enum {MUSE_NONE=0,MUSE_LISTENING=1,MUSE_FINISHING=2,MUSE_ANSWERING=5,MUSE_CANCELLED=8,MUSE_FAILED=9,MUSE_ON_PHONE=11};
+static int muse_state,muse_cancels,muse_sent,recorder_starts,recorder_result=1;static bool muse_mic,muse_engine_ready=true,muse_recorder_busy;
+static char muse_adapter,muse_sink;static void (*muse_spy)(void);
+static bool muse_active(void){return (muse_state>=1&&muse_state<=6)||muse_state==10||muse_state==11;}
+int stock_muse_running(void){return muse_active()||muse_mic;}
+void stock_muse_cancel(void){assert(stock_muse_running());muse_cancels++;if(muse_spy)muse_spy();if(muse_active())muse_state=MUSE_CANCELLED;}
+void stock_muse_mic_stop(void){
+ if(!muse_mic||muse_recorder_busy)return;
+ muse_mic=false;if(muse_state==MUSE_FINISHING){muse_sent++;muse_state=MUSE_ON_PHONE;}
+}
+int stock_recorder_start(void *recorder,unsigned type,void *callback){assert(recorder==&muse_adapter&&type==6&&callback==&muse_sink);recorder_starts++;return recorder_result;}
+/* The assistant's second recorder (openNormalRecorder). */
+static int normal_opens;void stock_normal_recorder(void){normal_opens++;}
 /* The wheel topic: queued x values served as 16-byte records; topic_script, when set, answers instead (a scripted result per
  * read: -1, 0, a short or malformed length). */
 static int topic_reads;static int (*topic_script)(int,void *,size_t);
@@ -157,6 +185,13 @@ static int logs;void native_log(unsigned a,unsigned b,unsigned c,unsigned d,cons
 
 #include "../src/lock-v1/lock_anchor.c"
 #include "../src/lock-v1/lock_native.c"
+/* pin_font (TMG27): no pixel font here, so the PIN labels keep stock's font; lock_pin_font_test.c tests the font side. Weak, because
+ * notif_lock_slot_test.c includes this file and links the real font-v1/font_test.c. */
+__attribute__((weak)) void *tft_page_font16(void){return NULL;}
+__attribute__((weak)) int tft_text_covered(const TFTFont *font,const char *utf8){(void)font;(void)utf8;return 0;}
+#ifndef LOCK_NATIVE_TEST_LABEL_SETTERS   /* notif_lock_slot_test.c has its own, in the same file */
+void menu_text_font(void *o,void *font,uint32_t part){(void)o;(void)font;(void)part;}
+#endif
 /* TMG24 music (media-v1, tested by media_ams_test.c and media_codec_test.c): the lock only allocates the block and ticks it.
    A NULL block leaves the feature off, as an allocation failure does on the glasses. With media_alloc set, the block is a real
    allocation (media_native.c media_boot: stream_memalign), so a leaked one shows up in media_blocks. */
@@ -166,6 +201,8 @@ TMedia *media_boot(void){media_boots++;if(!media_alloc)return NULL;void *m=strea
 static bool note_media_free(void *p){for(unsigned i=0;i<media_made;i++)if(media_blocks[i]==p){media_blocks[i]=NULL;media_freed++;}return false;}
 static void *no_anchor_node(size_t a,size_t n){if(n==sizeof(AnchorNode))return NULL;void *p=NULL;if(posix_memalign(&p,a<sizeof(void*)?sizeof(void*):a,n))return NULL;return p;}
 static int dump_ticks;void dump_native_tick(void *state){assert(!state);dump_ticks++;}   /* the flash dump (dump-v1): no state until a HELLO */
+static int shell_ticks;void shell_native_tick(void *state){assert(!state);shell_ticks++;}   /* the glasses shell (shell-v1): no state until an OPEN */
+static int refresh_ticks;static void *refresh_seen;void br_hook_tick(void *state){refresh_seen=state;refresh_ticks++;}   /* the backup refresh (recovery-v1): the slot's value, every tick */
 void media_tick(TMedia *m,bool anchor_present){assert(!m);media_anchor=anchor_present;media_ticks++;}
 
 /* ------------------------------------------------------------------ helpers */
@@ -201,12 +238,230 @@ static TLKReply phone(uint8_t op,uint32_t token,const TLKCommand *extra){
 static TLKReply op(uint8_t o,const TLKCommand *extra){TLKReply r=phone(TLK_OP_QUERY,0,NULL);assert(r.result==TLK_R_OK&&r.token);return phone(o,r.token,extra);}
 /* Phone unlock: while locked and unfolded the glasses show "Unlocked" for 2 s (panel on), then the state underneath. */
 static TLKReply unlock(void){TLKReply r=op(TLK_OP_UNLOCK,NULL);LockCtl *c=lock_anchor_any();if(c&&c->svc.lock.state==TLK_UNLOCKED_MSG){ms+=TLK_UNLOCKED_SHOW_MS;tick(timer_obj);}return r;}
+static TLKDiag diag_check(unsigned want){TLKReply r=phone(TLK_OP_DIAG,0,NULL);TLKDiag d={0};assert(r.result==want&&tlk_diag_get(&r,&d)==(want==TLK_R_OK));return d;}
+static void diag_pass(unsigned s){pmu+=s;ms+=s*1000;}
 static void enter_pin(const uint8_t pin[4]){
  ms+=TLK_ENTRY_GRACE_MS;   /* the PIN screen was lit by the last sync; input counts after the grace */
  for(unsigned i=0;i<4;i++){for(unsigned k=0;k<pin[i];k++)assert(wheel(-400,1)==0);assert(key(TIO_STOCK_KEY_CONFIRM)==0);}
 }
 
+/* DIAG: which locks count as the glasses' own, and the gap before them. */
+static void run(unsigned s){for(unsigned i=0;i<4*s;i++){ms+=250;if(i%4==3)pmu++;do_tick();}}   /* the tick runs all the time */
+/* Glasses in use, ready to lock: the screen off, the tick run just now, and no report waiting. */
+static LockCtl *in_use(void){LockCtl *c=lock_anchor_any();(void)unlock();folded=false;screen=false;do_tick();assert(!c->locked&&c->motion_rx==c->motion_seen);return c;}
+static void locked_as(unsigned want){LockCtl *c=lock_anchor_any();assert(c->locked);TLKDiag d=diag_check(TLK_R_OK);if(d.lock!=want){fprintf(stderr,"lock bits %u, not %u\n",d.lock,want);abort();}}
+/* Byte 21 at every way the glasses lock by themselves, with the tick running and after it slept, with and without a report waiting. */
+static void test_diag_bits(void){
+ TLKCommand pin={.pin={2,0,0,5}};reset_world(false);LockCtl *c=boot();(void)op(TLK_OP_SET_PIN,&pin);c->svc.motion_on=true;
+ for(unsigned k=0;k<4;k++){const bool report=k&1,slept=k&2;const unsigned want=1u|(report?2u:0)|(slept?4u:0);
+  #define STILL(n) do{if(slept)diag_pass(n);else run(n);if(report)lock_motion_rx();}while(0)
+  in_use();STILL(301);assert(lock_refuse_screen(1,2));do_tick();locked_as(want);          /* the screen gate, applied by the tick */
+  in_use();STILL(301);assert(lock_refuse_can_wakeup());do_tick();locked_as(want);         /* the assistant's gate */
+  if(report){in_use();STILL(301);do_tick();locked_as(want);}                              /* the report itself (tlk_motion) */
+  in_use();STILL(301);(void)wheel(-400,1);locked_as(want);                                /* a knob turn, outside the tick */
+  in_use();STILL(301);(void)key(TIO_STOCK_KEY_CONFIRM);locked_as(want);key(TIO_STOCK_KEY_BACK);   /* a press */
+  in_use();folded=true;do_tick();STILL(301);folded=false;do_tick();locked_as(want);       /* the unfold, seen by the tick */
+  in_use();folded=true;do_tick();STILL(301);folded=false;lock_boot_early();locked_as(want);   /* and by a launcher message */
+  #undef STILL
+ }
+ /* Reports that a tick handled are not waiting; what is kept belongs to the last own lock, not to the phone's. */
+ in_use();run(100);lock_motion_rx();run(301);assert(lock_refuse_screen(1,2));do_tick();locked_as(1);
+ in_use();lock_motion_rx();diag_pass(9);(void)op(TLK_OP_LOCK_NOW,NULL);locked_as(1);
+ reset_world(false);
+}
+static void test_diag(void){
+ TLKCommand pin={.pin={2,0,0,5}};TLKDiag d;
+ reset_world(false);LockCtl *c=boot();d=diag_check(TLK_R_OK);assert(!d.motion&&!d.lock&&d.age==TLK_DIAG_NONE&&d.lock_age==TLK_DIAG_NO_LOCK_AGE);
+ (void)op(TLK_OP_SET_PIN,&pin);(void)op(TLK_OP_MOTION_ON,NULL);c->svc.motion_on=true;
+ /* The phone's lock is not the glasses' own. */
+ (void)op(TLK_OP_LOCK_NOW,NULL);assert(c->locked&&!diag_check(TLK_R_OK).lock);(void)unlock();
+ /* The idle rule at a wake (the screen gate asks, the tick locks) with no report at all, then after one 400 s ago. */
+ screen=false;do_tick();diag_pass(400);assert(lock_refuse_screen(1,2));do_tick();assert(c->locked);d=diag_check(TLK_R_OK);assert(d.lock&&d.lock_age==TLK_DIAG_NO_LOCK_AGE&&d.age==TLK_DIAG_NONE);
+ (void)unlock();lock_motion_rx();do_tick();screen=false;do_tick();diag_pass(400);assert(lock_refuse_screen(1,2));do_tick();assert(c->locked);diag_pass(7);d=diag_check(TLK_R_OK);assert(d.lock_age==400&&d.age==407);
+ /* A report that itself sets off the idle lock keeps the gap before it; the report is then the last one. */
+ (void)unlock();lock_motion_rx();do_tick();screen=false;c->svc.motion_on=true;do_tick();diag_pass(350);lock_motion_rx();do_tick();assert(c->locked);d=diag_check(TLK_R_OK);assert(d.lock_age==350&&d.age==0);
+ /* The fold rule; the phone's lock afterwards leaves the value. */
+ (void)unlock();folded=true;do_tick();diag_pass(500);folded=false;do_tick();assert(c->locked);unsigned at=diag_check(TLK_R_OK).lock_age;assert(at>=500&&at<510);
+ (void)unlock();(void)op(TLK_OP_LOCK_NOW,NULL);assert(diag_check(TLK_R_OK).lock_age==at);
+ /* A DIAG changes nothing the lock keeps, writes nothing and touches neither the screen nor a due lock. */
+ (void)unlock();lock_motion_rx();do_tick();screen=false;do_tick();diag_pass(400);{LockCtl was;memcpy(&was,c,sizeof was);int w=writes,on=screen_on_calls,off=force_off_calls;(void)diag_check(TLK_R_OK);
+  assert(!memcmp(&was,c,sizeof was)&&w==writes&&on==screen_on_calls&&off==force_off_calls&&!c->locked);}
+ /* Nor does it close a lock screen that something covers: that is for the next tick. */
+ screen=true;(void)op(TLK_OP_LOCK_NOW,NULL);ms+=100;(void)key(TIO_STOCK_KEY_CONFIRM);assert(c->svc.lock.state==TLK_ENTRY);kid_add(foreign_obj);(void)diag_check(TLK_R_OK);
+ assert(c->svc.lock.state==TLK_ENTRY&&!c->dark);do_tick();assert(c->svc.lock.state==TLK_DARK);kid_remove(foreign_obj);
+ /* Reports keep their time when a Pending boot settles; a DIAG does not settle it and gets no answer. */
+ reset_world(false);mounted=false;c=boot();assert(c->pending);ms+=250;pmu+=1;lock_motion_rx();do_tick();assert(c->svc.log.seen);
+ mounted=true;{TLKCommand q={.op=TLK_OP_DIAG,.request=1,.client=1};uint8_t raw[32],wire[74];tlk_encode(raw,&q);tlk_carrier(wire,raw,false);int n=replies;assert(lock_native_message(wire,74)&&replies==n&&c->pending);}
+ diag_pass(5);do_tick();assert(!c->pending&&diag_check(TLK_R_OK).age==5);
+ /* A locked boot is no lock of its own. No tick, or a state made late in the boot: unavailable. */
+ reset_world(false);(void)boot();(void)op(TLK_OP_SET_PIN,&pin);reset_world(true);c=boot();assert(c->locked&&!diag_check(TLK_R_OK).lock);
+ reset_world(false);timer_fail=true;(void)boot();(void)diag_check(TLK_R_UNAVAILABLE);timer_fail=false;
+ reset_world(false);ms=PENDING_UNTIL_MS;(void)boot();(void)diag_check(TLK_R_UNAVAILABLE);
+ reset_world(false);
+}
+
+/* The head-up race (DIAG3-FINAL): a report the tick has not counted yet. Idle time 5 min; "frozen": stream_tick stood still. */
+static void sleep_s(unsigned s,bool frozen){pmu+=s;if(!frozen)ms+=s*1000;}
+static LockCtl *used_at(int line){LockCtl *c=in_use();c->svc.motion_on=true;screen=true;(void)key(TIO_STOCK_KEY_CONFIRM);screen=false;do_tick();if(c->svc.lock.last_use_s!=(uint32_t)pmu){fprintf(stderr,"use %u pmu %u state %u line %d\n",c->svc.lock.last_use_s,(unsigned)pmu,c->svc.lock.state,line);abort();}return c;}
+#define used() used_at(__LINE__)   /* used now, dark, the tick just ran */
+static bool head_up_at(int line){LockCtl *c=lock_anchor_any();bool no=lock_refuse_screen(1,2);if(!no)screen=true;do_tick();if(c->locked!=no){fprintf(stderr,"head-up line %d: refused %d locked %d state %u\n",line,no,c->locked,c->svc.lock.state);abort();}return !no;}
+#define head_up() head_up_at(__LINE__)
+static void test_head_up(void){
+ TLKCommand pin={.pin={2,0,0,5}};reset_world(false);LockCtl *c=boot();(void)op(TLK_OP_SET_PIN,&pin);(void)lock_refuse_screen(1,2);TLKDiag d;
+ /* 1. One report 1 s before the idle time runs out, the head-up 0.1 s after it ran out: open, and the report counts from then. */
+ used();sleep_s(299,false);lock_motion_rx();ms+=1100;pmu+=1;assert(head_up());d=diag_check(TLK_R_OK);if(d.age||d.lock){fprintf(stderr,"age %u lock %u\n",d.age,d.lock);abort();}   /* DIAG stamps the report when the tick counts it */
+ screen=false;do_tick();sleep_s(298,false);assert(head_up());screen=false;do_tick();sleep_s(2,false);assert(!head_up());locked_as(1|4);
+ /* 2. One report after it ran out: locked; the report was waiting at the lock. */
+ used();sleep_s(301,false);lock_motion_rx();sleep_s(1,false);assert(!head_up());locked_as(1|2|4);
+ /* 3. Two reports waiting, an hour apart, ms frozen between them: no rescue. */
+ used();sleep_s(100,false);lock_motion_rx();sleep_s(3600,true);lock_motion_rx();ms+=100;assert(!head_up());locked_as(1|2|4);
+ used();sleep_s(280,false);lock_motion_rx();sleep_s(15,false);lock_motion_rx();sleep_s(10,false);assert(!head_up());   /* two, the last inside the time: the rule as before, too */
+ /* 4. ms frozen across a long sleep, then one report: the PMU time since the last use decides. */
+ used();sleep_s(1000,true);lock_motion_rx();ms+=100;assert(!head_up());locked_as(1|2|4);
+ /* darktick's sequence: a wake, the tick runs, a report comes just after it; the head-up 20 s later. */
+ used();sleep_s(290,false);do_tick();lock_motion_rx();sleep_s(20,false);assert(head_up());
+ used();sleep_s(290,false);do_tick();lock_motion_rx();sleep_s(20,true);assert(!head_up());locked_as(1|2|4);
+ /* The assistant's gate and the tick itself take the same rule. */
+ used();sleep_s(299,false);lock_motion_rx();ms+=1100;pmu+=1;assert(!lock_refuse_can_wakeup());do_tick();assert(!c->locked&&c->svc.lock.last_use_s==(uint32_t)pmu-1);
+ /* No MOTION_ON, no valid clock, a report counted already: no rescue. */
+ used();c->svc.motion_on=false;sleep_s(299,false);lock_motion_rx();ms+=1100;pmu+=1;assert(!head_up());
+ used();sleep_s(299,false);lock_motion_rx();ms+=1100;int64_t was=pmu+1;pmu=0;assert(lock_refuse_screen(1,2));do_tick();pmu=was;assert(c->locked);
+ used();sleep_s(100,false);lock_motion_rx();do_tick();sleep_s(301,false);assert(!head_up());locked_as(1|4);   /* counted by a tick: not waiting, so nothing to rescue */
+ used();sleep_s(290,false);lock_motion_rx();ms+=1000;pmu-=400;assert(!head_up());      /* the clock set back past the last use */
+ used();folded=true;do_tick();sleep_s(301,false);lock_motion_rx();folded=false;lock_boot_early();assert(c->locked);   /* the fold rule: a report changes nothing */
+ (void)op(TLK_OP_LOCK_NOW,NULL);TLK k=c->svc.lock;lock_motion_rx();assert(!memcmp(&k,&c->svc.lock,sizeof k));do_tick();assert(c->locked);   /* locked */
+ (void)key(TIO_STOCK_KEY_CONFIRM);assert(c->svc.lock.state==TLK_ENTRY);lock_motion_rx();do_tick();assert(c->svc.lock.state==TLK_ENTRY);   /* the PIN screen */
+ reset_world(false);
+}
+
+/* A running Live Rewind ends when the lock engages. At the call the lock is complete: gates closed, panel off. */
+static void recall_at_lock(void){LockCtl *c=lock_anchor_any();assert(c&&tlk_locked(&c->svc.lock)&&c->locked&&c->dark&&!screen&&lock_refuse_recall());}
+static void recall_ended(int exits,int messages){
+ assert(recall_exits==exits+1&&recall_messages==messages+1&&!recall_sender&&!recall_round&&!recall_page&&lock_refuse_recall());
+}
+static void test_recall_end(void){
+ TLKCommand pin={.pin={2,0,0,5}};int e,m;
+ /* No PIN set: nothing here ever ends a round. */
+ reset_world(false);recall_exits=recall_messages=0;recall_start();LockCtl *c=boot();
+ screen=false;do_tick();pmu+=4000;do_tick();key(TIO_STOCK_KEY_CONFIRM);folded=true;do_tick();folded=false;do_tick();
+ assert(c->svc.lock.state==TLK_OFF&&!recall_exits&&recall_sender);
+ /* Unlocked with a PIN: setting it, use and ticks leave the round alone. */
+ screen=true;(void)op(TLK_OP_SET_PIN,&pin);for(int i=0;i<8;i++){ms+=250;do_tick();}key(TIO_STOCK_KEY_CONFIRM);
+ assert(c->svc.lock.state==TLK_UNLOCKED&&!recall_exits&&recall_sender&&recall_round&&recall_page);
+ recall_spy=recall_at_lock;
+ /* By hand (the phone's Lock now): ended once; ticks, keys, turns, the PIN screen and a second Lock now do not repeat it. */
+ e=recall_exits;m=recall_messages;TLKReply r=op(TLK_OP_LOCK_NOW,NULL);assert(r.result==TLK_R_OK);recall_ended(e,m);
+ for(int i=0;i<8;i++){ms+=250;do_tick();}
+ key(TIO_STOCK_KEY_CONFIRM);assert(c->svc.lock.state==TLK_ENTRY);wheel(-400,1);key(TIO_STOCK_KEY_BACK);(void)op(TLK_OP_LOCK_NOW,NULL);
+ assert(c->svc.lock.state==TLK_DARK&&recall_exits==e+1);
+ /* With no round running the call is made and changes nothing: no exit message. */
+ (void)unlock();assert(recall_exits==e+1);m=recall_messages;(void)op(TLK_OP_LOCK_NOW,NULL);
+ assert(c->svc.lock.state==TLK_DARK&&recall_exits==e+2&&recall_messages==m);
+ /* The idle rule: at a wake the screen gate refuses (the tick locks), at a key, and at a knob turn. The gate itself ends
+  * nothing: it runs on other threads. */
+ (void)unlock();screen=false;do_tick();recall_start();e=recall_exits;m=recall_messages;pmu+=300;
+ assert(lock_refuse_screen(1,2)&&lock_refuse_recall()&&recall_exits==e);do_tick();recall_ended(e,m);
+ (void)unlock();screen=false;do_tick();recall_start();e=recall_exits;m=recall_messages;pmu+=300;
+ recall_spy=NULL;key(TIO_STOCK_KEY_CONFIRM);assert(tlk_locked(&c->svc.lock));recall_ended(e,m);recall_spy=recall_at_lock;key(TIO_STOCK_KEY_BACK);
+ (void)unlock();screen=false;do_tick();recall_start();e=recall_exits;m=recall_messages;pmu+=300;
+ (void)wheel(-400,1);assert(c->svc.lock.state==TLK_DARK);recall_ended(e,m);
+ /* The fold rule: at the unfold after the delay, seen by the tick or by the launcher message before stock handles it. */
+ (void)unlock();recall_start();e=recall_exits;m=recall_messages;folded=true;screen=false;do_tick();assert(recall_exits==e);
+ pmu+=300;folded=false;do_tick();assert(c->svc.lock.state==TLK_DARK);recall_ended(e,m);
+ (void)unlock();recall_start();e=recall_exits;m=recall_messages;folded=true;screen=false;do_tick();pmu+=300;folded=false;
+ lock_boot_early();assert(c->svc.lock.state==TLK_DARK);recall_ended(e,m);
+ /* Folded and unfolded within the delay: no lock, so this rule ends nothing (stock ends a round at the fold itself). */
+ (void)unlock();recall_start();e=recall_exits;folded=true;screen=false;do_tick();pmu+=10;folded=false;screen=true;do_tick();
+ assert(c->svc.lock.state==TLK_UNLOCKED&&recall_exits==e&&recall_sender);
+ /* A lock whose state cannot be written: the glasses lock and the round ends all the same. */
+ write_fail=true;e=recall_exits;m=recall_messages;(void)op(TLK_OP_LOCK_NOW,NULL);assert(c->svc.lock.state==TLK_DARK&&c->dark);recall_ended(e,m);write_fail=false;
+ /* At start: a boot that locks, and a boot with the storage not mounted yet (Pending, then locked): once each. */
+ reset_world(true);recall_start();e=recall_exits;m=recall_messages;c=boot();assert(c->svc.lock.state==TLK_DARK);recall_ended(e,m);do_tick();assert(recall_exits==e+1);
+ reset_world(true);mounted=false;recall_start();e=recall_exits;m=recall_messages;c=boot();assert(c->pending);recall_ended(e,m);
+ mounted=true;ms+=PENDING_EVERY_MS;do_tick();assert(!c->pending&&c->svc.lock.state==TLK_DARK&&recall_exits==e+1);
+ recall_spy=NULL;
+}
+
+/* Stock's 50 ms capture timer: the recorder off when the turn no longer listens, else on through our hook at its one call. */
+static void muse_timer(void){
+ if(muse_mic&&muse_state!=MUSE_LISTENING)stock_muse_mic_stop();
+ if(muse_mic||muse_state!=MUSE_LISTENING||!muse_engine_ready)return;
+ if(lock_hook_muse_start(&muse_adapter,6,&muse_sink))muse_mic=true;else muse_state=MUSE_FAILED;
+}
+/* A Muse voice turn and the lock. At the cancel the lock is complete, as for Live Rewind, and Live Rewind has ended. */
+static void muse_at_lock(void){LockCtl *c=lock_anchor_any();assert(c&&tlk_locked(&c->svc.lock)&&c->locked&&c->dark&&!screen&&!recall_round&&lock_refuse_can_wakeup());}
+static void muse_turn(void){muse_state=MUSE_LISTENING;muse_timer();assert(muse_mic&&muse_state==MUSE_LISTENING);}
+static void muse_ended(int cancels,int sent,int starts){
+ assert(muse_cancels==cancels+1&&muse_state==MUSE_CANCELLED&&!muse_mic);
+ for(int i=0;i<8;i++){ms+=250;do_tick();muse_timer();}   /* once per lock, and nothing starts again */
+ assert(muse_cancels==cancels+1&&muse_state==MUSE_CANCELLED&&!muse_mic&&muse_sent==sent&&recorder_starts==starts);
+}
+static void test_muse(void){
+ TLKCommand pin={.pin={2,0,0,5}};int n,s,r;
+ /* No PIN set, and unlocked with a PIN: a turn starts, runs and is sent as in stock, and stock's own failure is passed on. */
+ reset_world(false);muse_state=MUSE_NONE;muse_mic=false;LockCtl *c=boot();
+ for(int k=0;k<2;k++){
+  screen=true;muse_turn();for(int i=0;i<8;i++){ms+=250;do_tick();muse_timer();}assert(muse_mic&&muse_state==MUSE_LISTENING&&!muse_cancels);
+  muse_state=MUSE_FINISHING;muse_timer();assert(muse_state==MUSE_ON_PHONE&&muse_sent==k+1&&!muse_mic&&!muse_cancels);
+  recorder_result=0;muse_state=MUSE_LISTENING;muse_timer();assert(muse_state==MUSE_FAILED&&!muse_mic);recorder_result=1;
+  if(!k){screen=false;do_tick();pmu+=4000;do_tick();screen=true;assert(c->svc.lock.state==TLK_OFF);(void)op(TLK_OP_SET_PIN,&pin);assert(c->svc.lock.state==TLK_UNLOCKED);}
+ }
+ muse_spy=muse_at_lock;
+ /* Lock now from the phone while Muse listens: cancelled and the recorder off at once, nothing sent. A key, a turn of the
+  * knob, the PIN screen and a second Lock now do not repeat it. */
+ muse_turn();recall_start();n=muse_cancels;s=muse_sent;r=recorder_starts;(void)op(TLK_OP_LOCK_NOW,NULL);assert(c->svc.lock.state==TLK_DARK);muse_ended(n,s,r);
+ key(TIO_STOCK_KEY_CONFIRM);wheel(-400,1);key(TIO_STOCK_KEY_BACK);(void)op(TLK_OP_LOCK_NOW,NULL);assert(c->svc.lock.state==TLK_DARK&&muse_cancels==n+1);
+ /* A turn that appears while locked gets no recorder; after the unlock the next one does. */
+ muse_state=MUSE_LISTENING;muse_timer();assert(muse_state==MUSE_FAILED&&!muse_mic&&recorder_starts==r);
+ (void)unlock();assert(muse_cancels==n+1);muse_turn();assert(recorder_starts==r+1);
+ /* The wearer has just ended the recording and stock's timer has not sent it yet: it is not sent. */
+ muse_state=MUSE_FINISHING;n=muse_cancels;s=muse_sent;r=recorder_starts;(void)op(TLK_OP_LOCK_NOW,NULL);muse_ended(n,s,r);
+ /* Waiting for the wake-word engine when the lock comes: cancelled, and it does not start when the engine is ready. */
+ (void)unlock();muse_engine_ready=false;muse_state=MUSE_LISTENING;muse_timer();assert(!muse_mic);
+ n=muse_cancels;r=recorder_starts;(void)op(TLK_OP_LOCK_NOW,NULL);muse_engine_ready=true;muse_ended(n,s,r);
+ /* Recorded and sent, the answer still to come: this is a running turn too. */
+ (void)unlock();muse_state=MUSE_ANSWERING;n=muse_cancels;(void)op(TLK_OP_LOCK_NOW,NULL);muse_ended(n,s,r);
+ /* No turn: stock's cancel is not called. */
+ (void)unlock();muse_state=MUSE_NONE;n=muse_cancels;(void)op(TLK_OP_LOCK_NOW,NULL);assert(c->svc.lock.state==TLK_DARK&&muse_cancels==n);
+ /* Another thread holds the recorder at that moment: the turn is over at once, stock's timer turns the recorder off. */
+ (void)unlock();muse_turn();n=muse_cancels;r=recorder_starts;muse_recorder_busy=true;(void)op(TLK_OP_LOCK_NOW,NULL);
+ assert(muse_state==MUSE_CANCELLED&&muse_mic);muse_recorder_busy=false;muse_timer();muse_ended(n,s,r);
+ /* The idle rule and the fold rule, and a start that locks. */
+ (void)unlock();muse_turn();screen=false;do_tick();n=muse_cancels;r=recorder_starts;pmu+=300;(void)wheel(-400,1);assert(c->svc.lock.state==TLK_DARK);muse_ended(n,s,r);
+ (void)unlock();muse_turn();n=muse_cancels;r=recorder_starts;folded=true;screen=false;do_tick();assert(muse_cancels==n);
+ pmu+=300;folded=false;lock_boot_early();assert(c->svc.lock.state==TLK_DARK);muse_ended(n,s,r);
+ reset_world(true);muse_state=MUSE_LISTENING;muse_mic=true;n=muse_cancels;r=recorder_starts;c=boot();assert(c->svc.lock.state==TLK_DARK);muse_ended(n,s,r);
+ /* No lock state yet: refused in the first minute only, as the assistant is. */
+ reset_world(true);ms=5000;assert(!lock_hook_muse_start(&muse_adapter,6,&muse_sink)&&recorder_starts==r);
+ ms=PENDING_UNTIL_MS;assert(lock_hook_muse_start(&muse_adapter,6,&muse_sink)==1&&recorder_starts==r+1);
+ muse_spy=NULL;muse_state=MUSE_NONE;muse_mic=false;
+}
+
+/* The assistant's second recorder opens exactly when the first one may: never while locked, on every way to lock. */
+static bool normal_recorder(void){int n=normal_opens;lock_hook_normal_recorder();assert(normal_opens==n||normal_opens==n+1);return normal_opens!=n;}
+static void test_normal_recorder(void){
+ TLKCommand pin={.pin={2,0,0,5}};
+ reset_world(false);LockCtl *c=boot();assert(c->svc.lock.state==TLK_OFF&&normal_recorder());
+ (void)op(TLK_OP_SET_PIN,&pin);assert(normal_recorder());
+ (void)op(TLK_OP_LOCK_NOW,NULL);assert(c->svc.lock.state==TLK_DARK&&!normal_recorder());
+ key(TIO_STOCK_KEY_CONFIRM);assert(c->svc.lock.state==TLK_ENTRY&&!normal_recorder());
+ (void)unlock();assert(normal_recorder());
+ /* The idle time has passed with the screen off: refused before the lock, which the next tick takes. */
+ screen=false;do_tick();assert(normal_recorder());pmu+=300;assert(!normal_recorder()&&c->svc.lock.state==TLK_UNLOCKED);do_tick();assert(c->svc.lock.state==TLK_DARK&&!normal_recorder());
+ /* Locked by the fold rule and folded again: stock's own switch-off is not needed for the refusal. */
+ (void)unlock();folded=true;screen=false;do_tick();pmu+=300;folded=false;do_tick();assert(c->svc.lock.state==TLK_DARK);folded=true;do_tick();assert(!normal_recorder());
+ /* A start that locks, and no lock state yet: refused in the first minute only. */
+ reset_world(true);c=boot();assert(c->svc.lock.state==TLK_DARK&&!normal_recorder());
+ reset_world(true);ms=5000;assert(!normal_recorder());ms=PENDING_UNTIL_MS;assert(normal_recorder());
+}
+
 int main(void){
+ test_diag();
+ test_diag_bits();
+ test_head_up();
+ test_recall_end();
+ test_muse();
+ test_normal_recorder();
  const uint8_t PIN[4]={2,0,0,5},BAD[4]={1,1,1,1};
  /* 1. No lock file (an upgrade from TMG12): Off, nothing is touched, every key and knob step reaches stock. */
  reset_world(false);LockCtl *c=boot();
@@ -214,7 +469,7 @@ int main(void){
  AnchorNode *head=tio_key_interceptors;assert(head&&head->handler(NULL)==0);   /* the anchor never consumes a key */
  assert(key(0x45)==0x45&&key(TIO_STOCK_KEY_CONFIRM)==TIO_STOCK_KEY_CONFIRM&&stock_key_calls==2);
  next_diff=3;assert(wheel(500,2)==3&&stock_wheel_calls==1);
- assert(!lock_refuse_screen(1,1)&&!lock_refuse_can_wakeup()&&!lock_refuse_open_remote_audio()&&!lock_refuse_open_recorder()&&!lock_native_locked());
+ assert(!lock_refuse_screen(1,1)&&!lock_refuse_can_wakeup()&&!lock_refuse_open_remote_audio()&&!lock_refuse_open_recorder()&&!lock_refuse_recall()&&!lock_native_locked());
  /* 2. The phone sets a PIN: enabled, unlocked, the record written. The TLK: gate ignores the fold state. */
  folded=true;TLKCommand pin={.pin={2,0,0,5}};TLKReply r=op(TLK_OP_SET_PIN,&pin);folded=false;
  assert(r.result==TLK_R_OK&&(r.flags&TLK_F_ENABLED)&&!(r.flags&TLK_F_LOCKED)&&writes==1&&files[0].exists);
@@ -224,7 +479,7 @@ int main(void){
  reset_world(true);c=boot();
  assert(c->svc.lock.state==TLK_DARK&&c->dark&&c->locked&&force_off_calls==1&&!screen);
  assert(lock_refuse_screen(1,1)&&!lock_refuse_screen(0,1));
- assert(lock_refuse_can_wakeup()&&lock_refuse_open_remote_audio()&&lock_refuse_open_recorder()&&lock_native_locked());
+ assert(lock_refuse_can_wakeup()&&lock_refuse_open_remote_audio()&&lock_refuse_open_recorder()&&lock_refuse_recall()&&lock_native_locked());
  assert(kws_off==1);
  /* Keys while dark: the double press, holds and five-press are blanked; the factory confirm and the 5 s hold reach
   * stock; back reaches stock while dark; the stock read ran every time (the button hub drains). */
@@ -270,6 +525,17 @@ int main(void){
  /* An input after the idle time with the screen off locks first and is then handled as locked input. */
  screen=false;pmu+=300;assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_ENTRY&&screen);
  key(TIO_STOCK_KEY_BACK);assert(c->svc.lock.state==TLK_DARK);
+ /* The same for a knob turn (1.0.7.22 Live Rewind): stock's read runs the screen-off crown wake inside it, so after the
+  * idle time with the screen off the turn locks before stock's read and is drained, and the Live Rewind trigger gate
+  * refuses as the assistant gate does. With the screen on (reading) past the idle time, stock reads and nothing refuses. */
+ r=unlock();assert(c->svc.lock.state==TLK_UNLOCKED&&!lock_refuse_recall());
+ {int sw=stock_wheel_calls;screen=false;do_tick();pmu+=300;
+  assert(lock_refuse_recall()&&lock_refuse_can_wakeup()&&c->svc.lock.state==TLK_UNLOCKED);   /* refused before any input */
+  next_diff=-1;assert(wheel(-400,2)==0&&stock_wheel_calls==sw&&topic_n==0&&c->svc.lock.state==TLK_DARK&&c->dark&&c->locked);
+  next_diff=0;assert(lock_refuse_recall());}
+ r=unlock();screen=true;do_tick();pmu+=400;
+ {int sw=stock_wheel_calls;assert(!lock_refuse_recall());next_diff=1;assert(wheel(400,1)==1&&stock_wheel_calls==sw+1&&c->svc.lock.state==TLK_UNLOCKED);}
+ pmu-=400;
  /* 7. Fold lock: fold seen by the gate as the panel goes off, unfold after the fold delay. */
  r=unlock();assert(c->svc.lock.state==TLK_UNLOCKED);
  folded=true;assert(!lock_refuse_screen(0,3)&&c->gate_fold_s==(uint32_t)pmu);
@@ -294,9 +560,14 @@ int main(void){
  pmu=T0+5000;r=unlock();screen=false;pmu=(int64_t)1e12;assert(lock_refuse_screen(1,2));do_tick();assert(c->svc.lock.state==TLK_DARK);
  pmu=T0+6000;
  /* 9. Phone while locked: other families are refused (remote gate), TLK: answers; Lock now from the phone. */
- assert(lock_native_locked()&&!lock_native_open());r=unlock();assert(!lock_native_locked()&&lock_native_open()&&lock_dump_slot()==&c->dump&&!lock_dump_any()&&dump_ticks);r=op(TLK_OP_LOCK_NOW,NULL);assert(r.result==TLK_R_OK&&c->dark&&!screen&&!lock_native_open());
+ assert(lock_native_locked()&&!lock_native_open());r=unlock();assert(!lock_native_locked()&&lock_native_open()&&lock_dump_slot()==&c->dump&&!lock_dump_any()&&dump_ticks);
+ assert(lock_shell_slot()==&c->shell&&!c->shell&&shell_ticks==dump_ticks);
+ {static char block;void **slot=lock_refresh_slot();assert(slot==&c->refresh&&!*slot&&!lock_refresh_any());int n=refresh_ticks;do_tick();assert(refresh_ticks==n+1&&!refresh_seen);
+  *slot=&block;do_tick();assert(refresh_ticks==n+2&&refresh_seen==&block&&lock_refresh_any()==&block);}
+ r=op(TLK_OP_LOCK_NOW,NULL);assert(r.result==TLK_R_OK&&c->dark&&!screen&&!lock_native_open());
  /* 10. The anchor displaced (something inserted ahead of it): the tick goes dark while locked and puts it back. */
  static AnchorNode other;memset(&other,0,sizeof other);other.next=tio_key_interceptors;tio_key_interceptors=&other;
+ assert(!lock_refresh_slot()&&!lock_refresh_any());   /* the refresh's slot through the anchor head only: never found by a search */
  assert(!lock_anchor_any()&&(lock_refuse_can_wakeup()==(ms<PENDING_UNTIL_MS)));{uint32_t m0=ms;ms=PENDING_UNTIL_MS;assert(!lock_refuse_can_wakeup());ms=m0;}int offs=force_off_calls,mt=media_ticks;do_tick();assert(force_off_calls>offs||c->dark);
  assert(lock_anchor_any()==c&&((AnchorNode *)tio_key_interceptors)->next==&other&&other.next==NULL);
  assert(media_ticks==mt+1&&!media_anchor);mt=media_ticks;do_tick();assert(media_ticks==mt+1&&media_anchor);   /* media sees the displacement of this tick, then the repaired anchor */
@@ -380,8 +651,8 @@ int main(void){
  /* A Pending boot that settles Off does not switch the wake word on (stock does that at its next return to running). */
  reset_world(false);mounted=false;c=boot();do_tick();assert(c->kws_off);int on0=kws_on;mounted=true;ms+=1000;do_tick();assert(c->svc.lock.state==TLK_OFF&&kws_on==on0&&!c->kws_off);
  /* No lock object (not started, or the anchor displaced): the assistant gates refuse in the first minute only. */
- reset_world(true);assert(!lock_anchor_any());ms=5000;assert(lock_refuse_can_wakeup()&&lock_refuse_open_recorder()&&!lock_refuse_screen(1,0));
- ms=PENDING_UNTIL_MS;assert(!lock_refuse_can_wakeup());
+ reset_world(true);assert(!lock_anchor_any());ms=5000;assert(lock_refuse_can_wakeup()&&lock_refuse_open_recorder()&&lock_refuse_recall()&&!lock_refuse_screen(1,0));
+ ms=PENDING_UNTIL_MS;assert(!lock_refuse_can_wakeup()&&!lock_refuse_recall());
  /* 18. Factory reset with one bank write failing: the Off record still wins at the next boot, and the running lock is Off
   *     at once (no later write brings the old record back). */
  memcpy(files,saved,sizeof files);reset_world(true);c=boot();assert(c->svc.lock.state==TLK_DARK);
@@ -417,7 +688,19 @@ int main(void){
  assert(c->svc.lock.state==TLK_NOTICE);kid_add(foreign_obj);ms+=100;do_tick();assert(c->svc.lock.state==TLK_NOTICE&&!c->dark);kid_remove(foreign_obj);
  /* 14. Head motion: MOTION_ON sends "motion on" to the Bluetooth core (fire-and-forget, never waiting for queue room);
   * a send that is not queued refuses the op; "motion seen" counts as use only while motion is on; before MOTION_ON
-  * (after every boot) it changes nothing. */
+  * (after every boot) it changes nothing. Built without the Bluetooth core module (-DTIO_BTH_MODULE=0: build.py, a tree
+  * with no bth block) head motion is not offered: the status never claims it, MOTION_ON is refused with nothing sent,
+  * and a stray "motion seen" changes nothing. */
+#if !LOCK_MOTION
+ reset_world(false);c=boot();r=op(TLK_OP_SET_PIN,&pin);assert(r.result==TLK_R_OK&&!(r.flags&TLK_F_MOTION_SUPPORTED)&&!(r.flags&TLK_F_MOTION));
+ assert(!c->svc.motion_supported&&c->svc.motion_start==NULL);
+ r=unlock();assert(c->svc.lock.state==TLK_UNLOCKED);
+ neck_fail=false;neck_sends=0;r=op(TLK_OP_MOTION_ON,NULL);assert(r.result==TLK_R_REFUSED&&!(r.flags&(TLK_F_MOTION|TLK_F_MOTION_SUPPORTED))&&neck_sends==0&&!c->svc.motion_on);
+ screen=false;pmu+=200;lock_motion_rx();do_tick();assert(c->svc.lock.state==TLK_UNLOCKED&&c->motion_seen==c->motion_rx);
+ pmu+=100;assert(lock_refuse_screen(1,2));do_tick();assert(c->svc.lock.state==TLK_DARK);   /* the 300 s idle lock as without motion */
+ tio_key_interceptors=NULL;lock_motion_rx();   /* no lock state found: dropped, no crash */
+ reset_world(true);
+#else
  reset_world(false);c=boot();r=op(TLK_OP_SET_PIN,&pin);assert(r.result==TLK_R_OK&&(r.flags&TLK_F_MOTION_SUPPORTED)&&!(r.flags&TLK_F_MOTION));
  lock_motion_rx();screen=false;do_tick();pmu+=299;assert(!lock_refuse_screen(1,2));pmu+=1;assert(lock_refuse_screen(1,2));do_tick();assert(c->svc.lock.state==TLK_DARK);
  r=unlock();assert(c->svc.lock.state==TLK_UNLOCKED);
@@ -430,6 +713,7 @@ int main(void){
  r=op(TLK_OP_DISABLE,NULL);assert(r.result==TLK_R_OK&&c->svc.lock.state==TLK_OFF);neck_sends=0;r=op(TLK_OP_MOTION_ON,NULL);assert(r.result==TLK_R_REFUSED&&neck_sends==0);
  tio_key_interceptors=NULL;lock_motion_rx();   /* no lock state found: dropped, no crash */
  reset_world(true);
+#endif
  /* 21. The wake lock (TMG17): taken once when a time-limited lock screen is lit, never on the failure notice, and released
   *     on every way out: PIN unlock, phone unlock ("Unlocked" holds it, then releases), entry timeout, covered close, fold,
   *     back to dark, phone lock now, disable. Never two at once, never a release of a token not held. */
@@ -493,5 +777,5 @@ int main(void){
   int b=media_boots;for(int i=0;i<3;i++){memset(lv_data,0,sizeof lv_data);lock_hook_key_read(NULL,lv_data);assert(!lock_anchor_any());}
   assert(media_boots==b+3&&media_made==3&&media_freed==3);for(unsigned i=0;i<media_made;i++)assert(!media_blocks[i]);
   timer_fail=false;media_alloc=false;memalign_hook=NULL;free_hook=NULL;media_made=media_freed=0;reset_world(true);}
- puts("PASS lock_native: boot off/locked/damaged, key consume-and-drop with 0x3d/0x44 to stock, knob drain, PIN entry and notice, idle and fold locks via the screen gate, clock faults, phone ops and gates, anchor repair, reboot during a delay, factory reset clear, cover backstop, view opened after the cover layout, early start, stale key not an event, boot from the first LVGL-thread call, Pending until the first mounted read (late mount locked/Off, never mounted, phone while Pending, no re-entry), gates refuse with no lock in the first minute, factory reset with a failed bank, first-press grace on the PIN screen, the phone's Unlocked lights the panel, head motion (MOTION_ON sent fire-and-forget or refused, motion seen as use only while on), wake lock taken once per lit lock screen and released on every way out, cover raised over the focus-mode overlay only, failure notice dark after its untouched time and shown again at the next press");
+ puts("PASS lock_native: boot off/locked/damaged, a running Live Rewind ended once per lock (phone, idle, fold, boot) after the gates and the dark panel, a running or waiting Muse voice turn cancelled the same way and none started while locked, the assistant's second recorder refused as its first, the Live Rewind trigger gate and the knob idle lock before stock's read, key consume-and-drop with 0x3d/0x44 to stock, knob drain, PIN entry and notice, idle and fold locks via the screen gate, clock faults, phone ops and gates, anchor repair, reboot during a delay, factory reset clear, cover backstop, view opened after the cover layout, early start, stale key not an event, boot from the first LVGL-thread call, Pending until the first mounted read (late mount locked/Off, never mounted, phone while Pending, no re-entry), gates refuse with no lock in the first minute, factory reset with a failed bank, first-press grace on the PIN screen, the phone's Unlocked lights the panel, head motion (MOTION_ON sent fire-and-forget or refused, motion seen as use only while on), wake lock taken once per lit lock screen and released on every way out, cover raised over the focus-mode overlay only, failure notice dark after its untouched time and shown again at the next press");
 }
