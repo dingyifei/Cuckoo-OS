@@ -1168,11 +1168,11 @@ BOOL TIOHostDownloadOnlyGuardActive(void) {
 static TIOOwnWindow *EntryWindow;
 static NSString *EntryNoted;
 // One line per change of the chosen host window or of the button's state, the last 50 kept: tmp/TurboIOPrivateAddon-entry.txt.
-static void NoteEntry(UIWindow *host,NSString *state,NSString *reason){
+static void NoteEntry(UIWindow *host,BOOL presented,UIViewController *top,NSString *state,NSString *reason){
     UIWindowScene *scene=host.windowScene;
-    NSString *what=[NSString stringWithFormat:@"host=%@ level=%.0f bounds=%.0fx%.0f key=%d scene=%ld; entry frame=%@ hidden=%d; state=%@",
+    NSString *what=[NSString stringWithFormat:@"host=%@ level=%.0f bounds=%.0fx%.0f key=%d scene=%ld; presented=%d top=%@; entry frame=%@ hidden=%d; state=%@",
         host?NSStringFromClass(host.class):@"none",host.windowLevel,host.bounds.size.width,host.bounds.size.height,host.isKeyWindow,scene?(long)scene.activationState:-2L,
-        EntryWindow?NSStringFromCGRect(EntryWindow.frame):@"none",EntryWindow?EntryWindow.hidden:1,state];
+        presented,top?NSStringFromClass(top.class):@"none",EntryWindow?NSStringFromCGRect(EntryWindow.frame):@"none",EntryWindow?EntryWindow.hidden:1,state];
     if([what isEqual:EntryNoted])return;EntryNoted=what;
     NSString *path=[NSTemporaryDirectory() stringByAppendingPathComponent:@"TurboIOPrivateAddon-entry.txt"];
     NSMutableArray *lines=[[[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil]?:@"" componentsSeparatedByString:@"\n"] mutableCopy];
@@ -1182,11 +1182,13 @@ static void NoteEntry(UIWindow *host,NSString *state,NSString *reason){
     if(lines.count>50)[lines removeObjectsInRange:NSMakeRange(0,lines.count-50)];
     [[[lines componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"] writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
 }
-// Puts the button's window over the host's window and shows it only when nothing is presented on the host's root and our hub
-// is closed (TIOEntryState). YES once a host window exists.
+// Puts the button's window over the host's window and shows it unless there is no host window, our hub is open or a host
+// alert is on top (TIOEntryState). Other presented controllers don't hide it: the host's own UI may be presented over a
+// native root. YES once a host window exists.
 static BOOL SyncEntry(NSString *reason){
     UIWindow *host=TIOHostWindow();UIViewController *root=host.rootViewController,*top=root;while(top.presentedViewController)top=top.presentedViewController;
-    const char *state=TIOEntryState((TIOEntryInputs){host!=nil,root.presentedViewController!=nil,top!=nil&&TIOInsideTurboHub(top)});
+    BOOL presented=root.presentedViewController!=nil;
+    const char *state=TIOEntryState((TIOEntryInputs){host!=nil,presented,[top isKindOfClass:UIAlertController.class],top!=nil&&TIOInsideTurboHub(top)});
     if(!Entry){Entry=[UIButton buttonWithType:UIButtonTypeSystem];[Entry setTitle:TIOText(@"hub.entry") forState:UIControlStateNormal];Entry.accessibilityLabel=TIOText(@"hub.title");Entry.backgroundColor=TIODesignColor(TIODesignColorAccentFill);[Entry setTitleColor:TIODesignColor(TIODesignColorOnAccent) forState:UIControlStateNormal];Entry.titleLabel.font=TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold);Entry.layer.cornerRadius=TIOHitMin/2;[Entry addTarget:TIOEntryTarget.class action:@selector(show) forControlEvents:UIControlEventTouchUpInside];}
     if(host&&host.windowScene&&EntryWindow.windowScene!=host.windowScene){
         // Never more than one: the old window (of a scene that went away) is hidden and let go.
@@ -1203,7 +1205,7 @@ static BOOL SyncEntry(NSString *reason){
     EntryWindow.hidden=strcmp(state,"shown")!=0;
     // On the full 1.0.21 host the tray bridge decides whether the button itself is shown; elsewhere it always is, inside its window.
     if(!VersionMatches())Entry.hidden=NO;
-    NoteEntry(host,@(state),reason);
+    NoteEntry(host,presented,top,@(state),reason);
     return host!=nil;
 }
 // YES once the host window exists and the entry (and, on the full host, the tray bridge) is in place.

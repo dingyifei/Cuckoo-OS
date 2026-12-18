@@ -226,13 +226,15 @@ int main(void){@autoreleasepool{
         // No window, a zero-sized one, or NAN sizes: nothing.
         TIOEntryWindowInfo zero=host;zero.width=0;TIOEntryWindowInfo nan=host;nan.height=NAN;
         TIOEntryWindowInfo w6[]={zero,nan};assert(TIOEntryHostIndex(w6,2)==NSNotFound);assert(TIOEntryHostIndex(NULL,0)==NSNotFound);
-        // Case: nothing presented vs presented; the hub open; no host.
-        assert(!strcmp(TIOEntryState((TIOEntryInputs){YES,NO,NO}),"shown"));
-        assert(!strcmp(TIOEntryState((TIOEntryInputs){YES,YES,NO}),"presented"));
-        assert(!strcmp(TIOEntryState((TIOEntryInputs){YES,YES,YES}),"hub-open"));
-        assert(!strcmp(TIOEntryState((TIOEntryInputs){YES,NO,YES}),"hub-open"));
-        assert(!strcmp(TIOEntryState((TIOEntryInputs){NO,NO,NO}),"no-host"));
+        // Case: nothing presented vs presented (the host's UI may itself be presented): shown; an alert on top: hidden;
+        // the hub open, also with an alert inside it; no host. Fields: hostFound, presented, alert, hubOpen.
+        assert(!strcmp(TIOEntryState((TIOEntryInputs){YES,NO,NO,NO}),"shown"));
+        assert(!strcmp(TIOEntryState((TIOEntryInputs){YES,YES,NO,NO}),"shown"));
+        assert(!strcmp(TIOEntryState((TIOEntryInputs){YES,YES,YES,NO}),"alert"));
+        assert(!strcmp(TIOEntryState((TIOEntryInputs){YES,YES,YES,YES}),"hub-open"));
+        assert(!strcmp(TIOEntryState((TIOEntryInputs){YES,YES,NO,YES}),"hub-open"));
+        assert(!strcmp(TIOEntryState((TIOEntryInputs){NO,YES,YES,NO}),"no-host"));
         TIOEntryRect r=TIOEntryFrame(420,59,44);assert(r.x==350&&r.y==139&&r.width==58&&r.height==44);
-        NSLog(@"PASS: the floating button's host window is never ours (REC pill key), and it hides while anything is presented");
+        NSLog(@"PASS: the floating button's host window is never ours (REC pill key); it hides only over an alert, with the hub open or without a host");
     }
 }return 0;}

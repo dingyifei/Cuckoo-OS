@@ -161,7 +161,7 @@ NSUInteger TIOEntryHostIndex(const TIOEntryWindowInfo *windows,NSUInteger count)
 const char *TIOEntryState(TIOEntryInputs inputs){
     if(!inputs.hostFound)return "no-host";
     if(inputs.hubOpen)return "hub-open";
-    if(inputs.presented)return "presented";
+    if(inputs.alert)return "alert";
     return "shown";
 }
 TIOEntryRect TIOEntryFrame(double hostWidth,double safeTop,double hit){
