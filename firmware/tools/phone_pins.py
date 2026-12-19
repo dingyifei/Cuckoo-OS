@@ -7,8 +7,10 @@ the ZIP's path under $TURBO_INPUTS with its size and SHA-256 and the glasses ver
 over). The base picks the release line (RELEASE_LINES), which fixes the rest. On 1.0.6.11 the hosts must be exactly
 ["1021-full"], the 1.0.21 full host; the first package is the default the phone selects at every launch and must be a
 TMG build, and a second one, if listed, must be labelled STOCK-<base>. On 1.0.7.22 the hosts must be exactly
-["1037-full"], the 1.0.37 full host, and the only package is STOCK-1.0.7.22, RayNeo's own ZIP with the size and hash
-pinned here, for glasses on 1.0.6.11. Any other label, base, host or shape is refused.
+["1037-full"], the 1.0.37 full host, and the packages are one of two shapes. STOCK-1.0.7.22 alone (C40): RayNeo's own
+ZIP with the size and hash pinned here, for glasses on 1.0.6.11. Or a TMG build first and STOCK-1.0.7.22 second (C41):
+the TMG build only for glasses on 1.0.7.22, never on 1.0.6.11, and the stock package for glasses on 1.0.6.11 or 1.0.7.22.
+Any other label, base, host, shape or accepted version is refused.
 For every package this reads the ZIP, checks its manifest, its pinned identity, and that AP, APC1 and BTH all report
 the base (build.py's core_identity). A TMG package's non-AP members must be byte-for-byte the members of the stock ZIP
 of its base, except nuttx_bth.bin when the label's own build record pins a BTH image (a bth block): then it must be
@@ -76,7 +78,8 @@ VERSION = re.compile(r'([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)')
 # knowledge stays in build.py). Each line names:
 #   hosts   the hosts (turbo-package.sh --host) a release on it must list, exactly;
 #   shapes  the package kinds it may list, in order (the first is the default the phone selects at launch);
-#   accept  the glasses versions its packages may be flashed over (None: any well-formed version);
+#   accept  the glasses versions its packages may be flashed over: None (any well-formed version), or per shape and kind
+#           of package the versions it may list (a shape missing there has no accepted version);
 #   stockPin  its STOCK package must be this ZIP, size and SHA-256 (None: it is compared with the stock ZIP file);
 #   phoneStock  true: the base's unchanged stock package may be a phone release package although the base is emulator only
 #           (phoneRelease false). It never lets a TMG build on the base through (phone_stock), and it needs stockPin. It
@@ -88,12 +91,17 @@ RELEASE_LINES = {
     '1.0.6.11': {'hosts': ('1021-full',), 'shapes': (('TMG',), ('TMG', 'STOCK')), 'accept': None, 'stockPin': None,
                  'phoneStock': False,
                  'rule': 'the first package must be a TMG build and a second one must be STOCK-1.0.6.11'},
-    # RayNeo AI 1.0.37 and stock 1.0.7.22 (C40, the recorder and stock flasher): RayNeo's own ZIP alone, for glasses on
-    # 1.0.6.11: on 1.0.7.22 there is nothing to install. A TMG build on this base, alone or beside the stock package, is refused: a later release that
-    # carries one needs its own reviewed change here.
-    '1.0.7.22': {'hosts': ('1037-full',), 'shapes': (('STOCK',),), 'accept': ('1.0.6.11',),
+    # RayNeo AI 1.0.37 and stock 1.0.7.22. C40, the recorder and stock flasher: RayNeo's own ZIP alone, for glasses on
+    # 1.0.6.11: on 1.0.7.22 there is nothing to install. C41: a TMG build first, for glasses that run 1.0.7.22 only (W4: a
+    # TMG build never goes onto 1.0.6.11, where only the installer reading would stand between it and copy A), and RayNeo's
+    # ZIP second, for 1.0.6.11 (the step to 1.0.7.22) and for 1.0.7.22 (the way back from the TMG build, which also says
+    # 1.0.7.22). A TMG build alone, the stock package first, or two of one kind stay refused.
+    '1.0.7.22': {'hosts': ('1037-full',), 'shapes': (('STOCK',), ('TMG', 'STOCK')),
+                 'accept': {('STOCK',): {'STOCK': ('1.0.6.11',)},
+                            ('TMG', 'STOCK'): {'TMG': ('1.0.7.22',), 'STOCK': ('1.0.6.11', '1.0.7.22')}},
                  'stockPin': {'bytes': 10720077, 'sha256': '2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b'},
-                 'phoneStock': True, 'rule': 'the only package must be STOCK-1.0.7.22'},
+                 'phoneStock': True,
+                 'rule': 'the packages must be STOCK-1.0.7.22 alone, or a TMG build first and STOCK-1.0.7.22 second'},
 }
 RELEASE_BASES = tuple(RELEASE_LINES)
 # The stock package of a release base that the tree's build.py doesn't know (load_build).
@@ -336,12 +344,18 @@ def load_releases(path):
                 raise ValueError(name + ': ' + package['label'] + ': acceptCurrent must list distinct versions')
             for version in accept:
                 version_parts(version)
-                if line['accept'] is not None and version not in line['accept']:
-                    raise ValueError(name + ': ' + package['label'] + ': a release on stock ' + spec['stockBase']
-                                     + ' accepts glasses only on ' + ' or '.join(line['accept']))
         # The first package is the default the phone selects at launch; the line lists the shapes it allows.
         if tuple(kinds) not in line['shapes']:
             raise ValueError(name + ': ' + line['rule'])
+        # The accepted versions, per shape and kind where the line names them (after the shape: they depend on it).
+        if line['accept'] is not None:
+            allowed = line['accept'].get(tuple(kinds), {})
+            for package, kind in zip(packages, kinds):
+                for version in package['acceptCurrent']:
+                    if version not in allowed.get(kind, ()):
+                        raise ValueError(name + ': ' + package['label'] + ': a ' + kind + ' package in a release of '
+                                         + ' + '.join(tuple(kinds)) + ' on stock ' + spec['stockBase'] + ' accepts glasses only on '
+                                         + ' or '.join(allowed.get(kind, ()) or ('no version',)))
         if len({p['zip']['sha256'] for p in packages}) != len(packages):
             raise ValueError(name + ': two packages share one ZIP')
         if spec.get('hosts') != list(line['hosts']):

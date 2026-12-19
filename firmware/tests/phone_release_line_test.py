@@ -1,9 +1,10 @@
 """The phone release lines of tools/phone_pins.py (RELEASE_LINES, phone_stock): the 1.0.6.11 line (RayNeo AI 1.0.21)
-keeps every rule it had, and the 1.0.7.22 line (RayNeo AI 1.0.37) allows one release shape alone, C40's: RayNeo's own
-stock 1.0.7.22 ZIP, by the size and hash pinned in phone_pins.py, as the only package, on host 1037-full, for glasses on
+keeps every rule it had, and the 1.0.7.22 line (RayNeo AI 1.0.37) allows two release shapes, on host 1037-full only.
+C40's: RayNeo's own stock 1.0.7.22 ZIP, by the size and hash pinned in phone_pins.py, as the only package, for glasses on
+1.0.6.11. C41's: a TMG build first, for glasses on 1.0.7.22 only (never 1.0.6.11, W4), and the same stock ZIP second, for
 1.0.6.11 or 1.0.7.22. Since p723(22) (the owner's 2026-12-16 word) 1.0.7.22 is a phone release base in build.py
-(phoneRelease true), so a TMG27 candidate tree may leave emuOnly and take the candidate name; the release line still
-refuses a TMG build on 1.0.7.22, alone and beside the stock package, until C41's packaging shape is made (step 8).
+(phoneRelease true), so a TMG27 candidate tree may leave emuOnly and take the candidate name. A TMG build alone, the
+stock package first, two of one kind and every other accepted version stay refused.
 Needs $TURBO_INPUTS (the official stock 1.0.7.22 ZIP is read from there). Reads no TMG ZIP; writes only temp folders."""
 from pathlib import Path
 import contextlib,copy,hashlib,importlib.util,io,json,os,shutil,subprocess,tempfile,zipfile
@@ -25,9 +26,11 @@ def refused_with(call,why,text):
         raise SystemExit('refused for the wrong reason: '+why+': '+str(error))
     raise SystemExit('accepted: '+why)
 def package(label,zip_spec,accept):return {'label':label,'zip':dict(zip_spec),'acceptCurrent':list(accept)}
-ONLY='the only package must be STOCK-1.0.7.22'
+ONLY='the packages must be STOCK-1.0.7.22 alone, or a TMG build first and STOCK-1.0.7.22 second'
+TMG_ONLY='a TMG package in a release of TMG + STOCK on stock 1.0.7.22 accepts glasses only on 1.0.7.22'
 S7=lambda accept=('1.0.6.11',):package('STOCK-1.0.7.22',OFFICIAL,accept)
 T26=lambda accept=('1.0.6.11',):package('TMG26',TMG26,accept)
+T27=lambda accept=('1.0.7.22',):package('TMG27',dict(TMG26,input='tmg27/StrixOS-1.0.7.22-CuckooOS-TMG27-CANDIDATE-NOT-APPROVED.zip',sha256='5'*64),accept)
 S6=lambda:package('STOCK-1.0.6.11',STOCK611,('1.0.5.12','1.0.6.11'))
 T24=lambda:package('TMG24',TMG24,('1.0.5.12','1.0.6.11'))
 def release(base,hosts,packages):return {'hosts':list(hosts),'stockBase':base,'packages':copy.deepcopy(packages)}
@@ -43,7 +46,8 @@ def main():
     assert pp.RELEASE_LINES=={
         '1.0.6.11':{'hosts':('1021-full',),'shapes':(('TMG',),('TMG','STOCK')),'accept':None,'stockPin':None,'phoneStock':False,
                     'rule':'the first package must be a TMG build and a second one must be STOCK-1.0.6.11'},
-        '1.0.7.22':{'hosts':('1037-full',),'shapes':(('STOCK',),),'accept':('1.0.6.11',),
+        '1.0.7.22':{'hosts':('1037-full',),'shapes':(('STOCK',),('TMG','STOCK')),
+                    'accept':{('STOCK',):{'STOCK':('1.0.6.11',)},('TMG','STOCK'):{'TMG':('1.0.7.22',),'STOCK':('1.0.6.11','1.0.7.22')}},
                     'stockPin':{'bytes':OFFICIAL['bytes'],'sha256':OFFICIAL['sha256']},'phoneStock':True,
                     'rule':ONLY}},pp.RELEASE_LINES
     assert pp.RELEASE_BASES==('1.0.6.11','1.0.7.22') and pp.HOSTS==('1021-full','1037-full')
@@ -75,14 +79,25 @@ def main():
     refused_with(lambda:nophone.emu_only({'stockBase':'1.0.7.22'}),'a 1.0.7.22 tree that is not emuOnly, no phone base','emuOnly:')
     refused_with(lambda:nophone.emu_only({'stockBase':'1.0.7.22','emuOnly':False}),'emuOnly false on 1.0.7.22, no phone base','emuOnly:')
     refused_with(lambda:nophone.archive_name(base='1.0.7.22',emu_only=False),'the candidate name on 1.0.7.22, no phone base','emuOnly:')
-    # The release file. Accepted: C40 (stock 1.0.7.22 alone), accepting 1.0.6.11
-    # alone; and the 1.0.6.11 forms as before.
+    # The release file. Accepted: C40 (stock 1.0.7.22 alone), accepting 1.0.6.11 alone; C41 (a TMG build on 1.0.7.22 first,
+    # stock second for 1.0.6.11 and 1.0.7.22, or one of them); and the 1.0.6.11 forms as before.
     good={'c40 stock alone':release('1.0.7.22',['1037-full'],[S7()]),
+          'c41 TMG27 + stock':release('1.0.7.22',['1037-full'],[T27(),S7(['1.0.6.11','1.0.7.22'])]),
+          'c41 stock for 1.0.6.11 only':release('1.0.7.22',['1037-full'],[T27(),S7(['1.0.6.11'])]),
+          'c41 stock for the way back only':release('1.0.7.22',['1037-full'],[T27(),S7(['1.0.7.22'])]),
           'c37 TMG24 + stock':release('1.0.6.11',['1021-full'],[T24(),S6()]),
           'c37 TMG24 alone':release('1.0.6.11',['1021-full'],[T24()]),
           'c37 way-back shape':release('1.0.6.11',['1021-full'],[dict(T24(),acceptCurrent=['1.0.6.11','1.0.7.22'])])}
-    both=release('1.0.7.22',['1037-full'],[T26(),S7()])   # RayNeo's package with a TMG build beside it
-    bad=[('1.0.7.22 TMG beside stock',both,ONLY),
+    both=release('1.0.7.22',['1037-full'],[T26(),S7()])   # RayNeo's package with a TMG build beside it, the TMG build for 1.0.6.11
+    bad=[('1.0.7.22 TMG for 1.0.6.11 beside stock',both,TMG_ONLY),
+         ('1.0.7.22 TMG for both versions',release('1.0.7.22',['1037-full'],[T27(['1.0.6.11','1.0.7.22']),S7()]),TMG_ONLY),
+         ('1.0.7.22 TMG for 1.0.7.22 first but 1.0.6.11 too, reversed',release('1.0.7.22',['1037-full'],[T27(['1.0.7.22','1.0.6.11']),S7()]),TMG_ONLY),
+         ('1.0.7.22 TMG for 1.0.5.12',release('1.0.7.22',['1037-full'],[T27(['1.0.5.12']),S7()]),TMG_ONLY),
+         ('1.0.7.22 TMG + stock, stock for 1.0.5.12',release('1.0.7.22',['1037-full'],[T27(),S7(['1.0.5.12','1.0.6.11'])]),'a STOCK package in a release of TMG + STOCK on stock 1.0.7.22 accepts glasses only on 1.0.6.11 or 1.0.7.22'),
+         ('1.0.7.22 TMG + stock, stock for 1.0.8.10',release('1.0.7.22',['1037-full'],[T27(),S7(['1.0.8.10'])]),'accepts glasses only on 1.0.6.11 or 1.0.7.22'),
+         ('1.0.7.22 TMG + stock on 1021-full',release('1.0.7.22',['1021-full'],[T27(),S7()]),'hosts must be exactly ["1037-full"]'),
+         ('1.0.7.22 TMG + stock on both hosts',release('1.0.7.22',['1037-full','1021-full'],[T27(),S7()]),'hosts must be exactly ["1037-full"]'),
+         ('1.0.7.22 TMG + stock with an empty accept list',release('1.0.7.22',['1037-full'],[T27([]),S7()]),'acceptCurrent must list distinct versions'),
          ('1.0.6.11 stock alone',release('1.0.6.11',['1021-full'],[S6()]),'the first package must be a TMG build and a second one must be STOCK-1.0.6.11'),
          ('1.0.6.11 stock first',release('1.0.6.11',['1021-full'],[S6(),T24()]),'the first package must be a TMG build'),
          ('1.0.6.11 on 1037-full',release('1.0.6.11',['1037-full'],[T24(),S6()]),'hosts must be exactly ["1021-full"]'),
@@ -105,9 +120,9 @@ def main():
          ('1.0.7.22 over itself too',release('1.0.7.22',['1037-full'],[S7(['1.0.6.11','1.0.7.22'])]),'accepts glasses only on 1.0.6.11'),
          ('1.0.7.22 over itself alone',release('1.0.7.22',['1037-full'],[S7(['1.0.7.22'])]),'accepts glasses only on 1.0.6.11'),
          ('1.0.7.22 accepting 1.0.5.12',release('1.0.7.22',['1037-full'],[S7(['1.0.5.12','1.0.6.11'])]),'accepts glasses only on 1.0.6.11'),
-         ('1.0.7.22 TMG accepting 1.0.8.10',release('1.0.7.22',['1037-full'],[T26(['1.0.6.11','1.0.8.10']),S7()]),'accepts glasses only on 1.0.6.11'),
+         ('1.0.7.22 TMG accepting 1.0.8.10',release('1.0.7.22',['1037-full'],[T26(['1.0.7.22','1.0.8.10']),S7()]),TMG_ONLY),
          ('1.0.7.22 accepting a malformed version',release('1.0.7.22',['1037-full'],[S7(['1.0.7'])]),'not a four-part Strix version'),
-         ('1.0.7.22 one ZIP twice',release('1.0.7.22',['1037-full'],[dict(T26(),zip=dict(OFFICIAL)),S7()]),ONLY),
+         ('1.0.7.22 one ZIP twice',release('1.0.7.22',['1037-full'],[dict(T27(),zip=dict(OFFICIAL)),S7()]),'two packages share one ZIP'),
          ('an unknown base 1.0.8.10',{'hosts':['1037-full'],'stockBase':'1.0.8.10','packages':[package('STOCK-1.0.8.10',TMG26,['1.0.7.22'])]},'built only on stock 1.0.6.11 or 1.0.7.22'),
          ('base 1.0.5.12',release('1.0.5.12',['1021-full'],[package('TMG11',TMG26,['1.0.5.12'])]),'built only on stock 1.0.6.11 or 1.0.7.22')]
     with tempfile.TemporaryDirectory(prefix='release-line-') as tmp:
@@ -124,7 +139,7 @@ def main():
     c40=pk(good['c40 stock alone']);tmg=pk(both)
     for t,label in ((tmg_tree,'TMG25'),(tree,None if build.emu_only(tree) else pp.release_label())):
         pp.refuse_emulator_only('c40',c40,build,t,label);pp.refuse_unpinned_stock('c40',c40)
-    # On the phone base 1.0.7.22 a TMG build passes this check; the release line's shape refuses it (the CLI runs below).
+    # On the phone base 1.0.7.22 a TMG build passes this check; the line's accepted versions refuse one for 1.0.6.11 (the CLI runs below).
     pp.refuse_emulator_only('c40',tmg,build,tmg_tree,'TMG25')
     refused_with(lambda:pp.refuse_emulator_only('c40',tmg,nophone,tmg_tree,'TMG25'),'a TMG build on 1.0.7.22, no phone base','stock 1.0.7.22 has no phone release (emulator only)')
     refused_with(lambda:pp.refuse_emulator_only('c40',dict(tmg,zip=dict(TMG26,input='p722/x-EMU-ONLY-NOT-FOR-DEVICE.zip')),fixture_phone(pp),tmg_tree,'TMG25'),'an -EMU-ONLY- name on 1.0.7.22 even with a phone base','-EMU-ONLY-')
@@ -190,16 +205,17 @@ def main():
         # A changed byte in the stock ZIP copy is refused by every mode that reads it.
         raw=bytearray((ins/OFFICIAL['input']).read_bytes());raw[100]^=1;(ins/OFFICIAL['input']).write_bytes(raw)
         assert run('--releases',str(fgood),'--inputs',str(ins),'--resolve','c40')[0]==1 and run('--releases',str(fgood),'--inputs',str(ins),'--check',str(out))[0]==1
-        # A TMG build beside the stock package: refused as soon as the release file is read, in every mode.
+        # A TMG build for 1.0.6.11 beside the stock package: refused as soon as the release file is read, in every mode.
         for argv in (('--resolve','c40','--inputs',str(ins)),('--write',str(tmp/'outboth'),'--inputs',str(ins)),('--check',str(out),'--inputs',str(ins))):
             code,o,err=run('--releases',str(fboth),*argv)
-            if code==0 or o or ONLY not in err:raise SystemExit('accepted a TMG build beside stock 1.0.7.22 with '+argv[0]+': '+err)
+            if code==0 or o or TMG_ONLY not in err:raise SystemExit('accepted a TMG build for 1.0.6.11 beside stock 1.0.7.22 with '+argv[0]+': '+err)
         assert not (tmp/'outboth').exists()
     print('PASS phone release lines: 1.0.6.11 line unchanged (1021-full, TMG first, stock second or none, no stock pin); '
-          '1.0.7.22 line: STOCK-1.0.7.22 alone, no TMG build beside it, 1037-full only, accepts 1.0.6.11 only, '
+          '1.0.7.22 line: STOCK-1.0.7.22 alone for 1.0.6.11 (C40), or a TMG build for 1.0.7.22 only first and STOCK-1.0.7.22 '
+          'for 1.0.6.11 and/or 1.0.7.22 second (C41), 1037-full only, no other shape or version, '
           'stock package = the pinned official ZIP (by pin, before the ZIP is read); the line phoneStock (not build.py, a '
           'build-identity input) opens the stock package only, needs stockPin and true/false flags, '
-          'a TMG build on 1.0.7.22 stays refused by the line (a 1.0.7.22 candidate tree is allowed since p723(22)); C40 resolves, pins, writes, checks and verifies '
+          'a TMG build for 1.0.6.11 stays refused by the line (a 1.0.7.22 candidate tree is allowed since p723(22)); C40 resolves, pins, writes, checks and verifies '
           'from the real official ZIP; %d accepted and %d refused release shapes'%(len(good),len(bad)))
 @contextlib.contextmanager
 def lines_patched(pp,base,drop=None,**change):
