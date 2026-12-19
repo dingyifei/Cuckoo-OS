@@ -1,0 +1,73 @@
+{
+  "name": "TMG27",
+  "zipBytes": 11104081,
+  "zipSHA256": "2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602",
+  "apBytes": 9943016,
+  "apSHA256": "33ab448a501561a1da68721cce5c412e727231c20f8a2d3658892acddfd51700",
+  "apMD5": "c6174d59ab179977d9bcba96e1d9b31c",
+  "manifestBytes": 3548,
+  "manifestSHA256": "baf9674a4d02de9ec5b51a978c595c3831d7f412b0467eab8c16ba3ea853a196",
+  "payloadBytes": 19691004,
+  "payloadSlices": 396,
+  "release": "c41",
+  "stockBase": "1.0.7.22",
+  "hosts": [
+    "1037-full"
+  ],
+  "otaVersion": "Strix OS 1.0.7.22",
+  "folder": "Strix_OS_1.0.7.22",
+  "feedVersionName": "0100070022",
+  "feedVersionCode": 100070022,
+  "acceptOsVersions": [
+    "Strix OS 1.0.7.22"
+  ],
+  "acceptQueryCodes": [
+    "01.00.07.0022"
+  ],
+  "packages": [
+    {
+      "name": "TMG27",
+      "zipBytes": 11104081,
+      "zipSHA256": "2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602",
+      "apBytes": 9943016,
+      "apSHA256": "33ab448a501561a1da68721cce5c412e727231c20f8a2d3658892acddfd51700",
+      "apMD5": "c6174d59ab179977d9bcba96e1d9b31c",
+      "manifestBytes": 3548,
+      "manifestSHA256": "baf9674a4d02de9ec5b51a978c595c3831d7f412b0467eab8c16ba3ea853a196",
+      "payloadBytes": 19691004,
+      "payloadSlices": 396,
+      "kind": "TMG",
+      "resource": "TurboWeReadCandidate.zip",
+      "otaVersion": "Strix OS 1.0.7.22",
+      "acceptOsVersions": [
+        "Strix OS 1.0.7.22"
+      ],
+      "acceptQueryCodes": [
+        "01.00.07.0022"
+      ]
+    },
+    {
+      "name": "STOCK-1.0.7.22",
+      "zipBytes": 10720077,
+      "zipSHA256": "2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b",
+      "apBytes": 9258876,
+      "apSHA256": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed",
+      "apMD5": "592d6a2d3660ad5c78b021422e41a3ec",
+      "manifestBytes": 3548,
+      "manifestSHA256": "0917975c7d5758d9b742c30c39b6c4592f9957c4930d26483fca0485ff9dfa70",
+      "payloadBytes": 19006400,
+      "payloadSlices": 382,
+      "kind": "STOCK",
+      "resource": "TurboStockFirmware.zip",
+      "otaVersion": "Strix OS 1.0.7.22",
+      "acceptOsVersions": [
+        "Strix OS 1.0.6.11",
+        "Strix OS 1.0.7.22"
+      ],
+      "acceptQueryCodes": [
+        "01.00.06.0011",
+        "01.00.07.0022"
+      ]
+    }
+  ]
+}
