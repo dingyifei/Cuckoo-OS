@@ -7,7 +7,7 @@ English | [中文](README-zh.md)
 An unofficial SDK and set of patched builds for RayNeo iO glasses. It has two parts:
 
 - **Phone addon.** Objective-C and C code that runs inside the RayNeo AI iPhone app. It adds music with lyrics from any app on your iPhone, Apple Maps navigation, a Pomodoro timer, your own AI model, dashboards and mini-apps.
-- **Glasses firmware.** Patched Strix OS builds for the glasses, built from one source tree. TMG26, the current release, prepares the glasses for a newer Strix OS version: it carries a spare Bluetooth file and can send a copy of its flash memory to the phone, so the recovery backup can be checked. It keeps the music controls, the Do Not Disturb screen, the dashboard board, the 16 px notification card, the PIN lock, the battery pages and the pixel text of earlier releases.
+- **Glasses firmware.** Patched Strix OS builds for the glasses, built from one source tree. TMG26, the last firmware release, prepares the glasses for a newer Strix OS version: it carries a spare Bluetooth file and can send a copy of its flash memory to the phone, so the recovery backup can be checked. It keeps the music controls, the Do Not Disturb screen, the dashboard board, the 16 px notification card, the PIN lock, the battery pages and the pixel text of earlier releases.
 
 It is for developers. It is not a finished product. If you just want to use the glasses, keep the official app and firmware.
 
@@ -42,11 +42,23 @@ In the RayNeo app, Cuckoo in the tab bar opens Cuckoo OS. When that tab is not s
 
 A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 
+## C40
+
+C40 is the current phone release. It was released on 2026-12-18 (tag `app/c40`; there is no `fw/` tag, because it carries no firmware of ours). It runs on RayNeo AI 1.0.37 (557), records how RayNeo's app and the glasses talk in the wire log, and has the Cuckoo OS features off. Its flash wizard flashes one package: RayNeo's own unchanged Strix OS 1.0.7.22, onto glasses on 1.0.6.11. **It holds no TMG firmware, so it is no way back to one.** The move to 1.0.7.22 is one-way: no way back to 1.0.6.11 has been tried.
+
+| | |
+|---|---|
+| Phone build | C40: RayNeo AI 1.0.37 (557), full build, with the wire log |
+| Firmware | Stock Strix OS 1.0.7.22, unchanged |
+| Stock 1.0.7.22 ZIP SHA-256 | `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b` |
+
+On 2026-12-18 the owner installed C40 and flashed stock 1.0.7.22 from it. C40's gate validated all 372 of RayNeo's transfer frames and refused none, and the glasses came back on 1.0.7.22. The checks planned before the flash (step 5) were not run as written. Until TMG27 runs with its guard, make no recording on the glasses, and don't transfer or delete recordings. The steps are in [OTA.md](ios-addon/OTA.md), and the hashes, limits and device check in the [release record](ios-addon/RELEASE.md#c40-the-recorder-and-stock-flasher).
+
 <a id="ios107-update"></a>
 
 ## C39 + TMG26
 
-C39 + TMG26 is the current release. It was released on 2026-12-16 (tags `app/c39` and `fw/tmg26`).
+C39 + TMG26 is the last release with firmware of ours. It was released on 2026-12-16 (tags `app/c39` and `fw/tmg26`). C40 can't flash TMG26.
 
 Always use the phone build and the firmware as a pair. **Install C39 first, then flash TMG26:** C38 and older refuse TMG26's status. C39 carries two packages, and you pick one in its flash wizard: TMG26, or stock Strix OS 1.0.6.11 to go back. C39 cannot flash TMG25: to go back to TMG25, install C38 first and flash TMG25 from it. Never flash TMG21 or a ZIP the release record calls superseded.
 

@@ -1,6 +1,6 @@
 # Changelog
 
-> **Frozen (2026-11-15, cleanup(6)):** the entries up to 2026-10-23 are no longer updated, and releases are recorded in the `fw/tmgN` and `app/cN` tags and in [RELEASE.md](../ios-addon/RELEASE.md). The later entries are the phone app's new layout of 2026-12-03, the rename of 2026-12-08 the music-controls and Do Not Disturb release, C38 + TMG25, and the preparation release, C39 + TMG26. cleanup(1)–(6) deleted the Android, HarmonyOS, V1, Apple Watch, TVP2/TAR2 and Strix OS 1.0.4.12 research trees it mentions, and most of the screenshots. Links and images that pointed to those deleted files were turned into plain text or removed. The original files stay in git history (for example `git show 5b6c63d:<path>`). In 2026-11 the text was translated from Chinese to English; the facts are unchanged.
+> **Frozen (2026-11-15, cleanup(6)):** the entries up to 2026-10-23 are no longer updated, and releases are recorded in the `fw/tmgN` and `app/cN` tags and in [RELEASE.md](../ios-addon/RELEASE.md). The later entries are the phone app's new layout of 2026-12-03, the rename of 2026-12-08 the music-controls and Do Not Disturb release, C38 + TMG25, the preparation release, C39 + TMG26, and the recorder and stock flasher, C40. cleanup(1)–(6) deleted the Android, HarmonyOS, V1, Apple Watch, TVP2/TAR2 and Strix OS 1.0.4.12 research trees it mentions, and most of the screenshots. Links and images that pointed to those deleted files were turned into plain text or removed. The original files stay in git history (for example `git show 5b6c63d:<path>`). In 2026-11 the text was translated from Chinese to English; the facts are unchanged.
 
 Update notes and historical acceptance records from 2026-09-22 to 2026-10-23, moved out of the [project home page](../README.md). The text was kept as it was; only the links were fixed, and phrases such as "above" that pointed at home-page content were turned into links. Later firmware versions are in [`firmware/`](../firmware/README.md) and the `fw/tmgN` tags.
 
@@ -12,6 +12,7 @@ Newest first. Each entry states its public scope and acceptance limits.
 
 | Date | Update | Public scope |
 | --- | --- | --- |
+| 2026-12-18 | [C40: the recorder and stock flasher for RayNeo AI 1.0.37](#stock-flasher-2026-12) | Phone addon only, released alone (tag `app/c40`, no `fw/` tag), on RayNeo AI 1.0.37 (557); flashes RayNeo's unchanged Strix OS 1.0.7.22 onto glasses on 1.0.6.11; the Cuckoo OS features are off; no signed IPA is published |
 | 2026-12-16 | [C39 + TMG26: a spare Bluetooth file, and a copy of the glasses' flash to check the recovery backup](#preparation-2026-12) | Phone addon, glasses firmware and a computer tool, released as a pair (tags `app/c39` and `fw/tmg26`), on RayNeo AI 1.0.21 (1) and Strix OS 1.0.6.11; a preparation build for a newer Strix OS version; no signed IPA is published |
 | 2026-12-15 | [C38 + TMG25: controls and covers for music from any iPhone app, and Do Not Disturb in our style](#music-controls-2026-12) | Phone addon and glasses firmware, released as a pair (tags `app/c38` and `fw/tmg25`), on RayNeo AI 1.0.21 (1) and Strix OS 1.0.6.11; music from any app itself came with C37 + TMG24; no signed IPA is published |
 | 2026-12-08 | The project is renamed Cuckoo OS (咕咕OS), formerly Turbo IO | Reader-facing names only, from TMG24: the lens tiles and camera hint, the phone tab, hub title and texts, the update offer, the docs, and firmware ZIPs named `StrixOS-<base>-CuckooOS-<label>-…`; tags, recorded ZIP and IPA names, settings keys, stored files, wire names and code identifiers keep the old name |
@@ -36,6 +37,22 @@ Newest first. Each entry states its public scope and acceptance limits.
 
 > **Custom firmware is experimental. If you are not a developer, do not flash it.** AP changes can still leave the glasses unable to boot or lose OTA. Do not mix firmware, phone gates or authorizations from different candidates. Rolling back to stock is not a guaranteed unbrick. Success on a device does not make it a stable production release.
 
+<a id="stock-flasher-2026-12"></a>
+
+### 2026-12-18 · C40: the recorder and stock flasher for RayNeo AI 1.0.37
+
+C40 moves the glasses from TMG26 on Strix OS 1.0.6.11 to RayNeo's own Strix OS 1.0.7.22, and records how RayNeo's app and the glasses talk. It runs on RayNeo AI 1.0.37 (557). All other Cuckoo OS functions are off, and C40 sends nothing to the glasses by itself.
+
+**One package.** The flash wizard flashes RayNeo's unchanged 1.0.7.22 onto glasses on 1.0.6.11, and refuses glasses that run 1.0.7.22 already. It holds no TMG firmware, so it is no way back to one, and the move is one-way: no way back to 1.0.6.11 has been tried.
+
+**Stops.** The wizard stops on an app version it doesn't know, on an update request it doesn't recognise, and on foreign firmware in RayNeo's download folder.
+
+**Wire log.** It records by default, hides the app certificate and says only whether it was answered, logs firmware pieces as a checksum, and marks each call as "rayneo", "cuckoo" or "unknown".
+
+**The floating Cuckoo button** has its own layer above RayNeo's screens.
+
+On 2026-12-18 the owner installed C40 and flashed stock 1.0.7.22 from it. C40's gate validated all 372 of RayNeo's transfer frames and refused none, and the glasses came back on 1.0.7.22. Before that, C40 stopped once on two of RayNeo's own old downloads in its folder; C41 is to recognise them. The checks planned before the flash were not run as written. Until TMG27 runs with its guard, make no recording on the glasses, and don't transfer or delete recordings. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#c40-the-recorder-and-stock-flasher).
+
 <a id="preparation-2026-12"></a>
 
 ### 2026-12-16 · C39 + TMG26: a spare Bluetooth file, and a copy of the glasses' flash to check the recovery backup
@@ -56,7 +73,7 @@ A preparation build for a later move to a newer Strix OS version. Apart from the
 
 **Next song by scrolling.** A forward turn of the knob on the glasses' Music page now plays the next song. Until now the page reacted, but the song stayed.
 
-Install C39 first, then flash TMG26: C38 and older refuse TMG26's status. The way back is C38 first, then TMG25. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#c39--tmg26).
+Install C39 first, then flash TMG26: C38 and older refuse TMG26's status. The way back is C38 first, then TMG25. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#earlier-release-c39--tmg26).
 
 On 2026-12-16 the owner reported: TMG26 flashed from C39, with installer copy A in use; the status read from the glasses shows TMG26, build identity `c6f61124…`, and no Bluetooth line; the next song by the knob works, and the Lyrics lead works. The owner's first full flash copy was checked on the computer: COMPLETE (`check_backup.py`) and RIGHT (`check_resource.py`, area A in use). The owner skipped the wire-log check. Known issues: once, at the install restart (12:38:59 PST), the phone app crashed inside RayNeo's own networking code (RayneoNet, `RNTransferSender.disconnect`), with no addon frame on any thread. The flash completed and the install succeeded. The phone's Recovery backup line reads "Cannot tell", because the backup probe stops after 500 ms on real flash. The backup itself is complete; the fix goes into TMG27. "Stay unlocked while worn" still locked while the owner wore the glasses. The TMG27 worn lock (folded + head motion) replaces it.
 
@@ -78,7 +95,7 @@ On the phone, the Music page shows previous, play or pause, and next for the sam
 
 **Do Not Disturb.** The full-screen pages on the glasses get the menu's moon, a ring that fills during the hold, and the 24 px pixel font. RayNeo's words and timers stay. It applies in English, Simplified Chinese, Spanish, French and Italian; other languages keep RayNeo's own look. The boot guard covers the new look too.
 
-The way back is C37 + TMG24. After the flash, close and reopen the RayNeo app. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#c38--tmg25).
+The way back is C37 + TMG24. After the flash, close and reopen the RayNeo app. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#earlier-release-c38--tmg25).
 
 On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported. The emulator and host tests do not show how it looks or works on the glasses.
 

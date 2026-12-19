@@ -6,11 +6,13 @@ There is one tree. The release label is the single line in [`RELEASE`](RELEASE).
 
 Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/OTA.md).
 
+**C40 carries no firmware of ours.** It was released on 2026-12-18 (tag `app/c40`, no `fw/` tag) and flashes RayNeo's unchanged Strix OS 1.0.7.22, for RayNeo AI 1.0.37. The owner's glasses run stock 1.0.7.22 since 2026-12-18. TMG26 stays the last released firmware of ours; C40 can't flash it. Its record is in [RELEASE.md](../ios-addon/RELEASE.md#c40-the-recorder-and-stock-flasher).
+
 ## TMG26
 
 TMG26 was released with C39 on 2026-12-16 (tags `fw/tmg26` and `app/c39`). The owner flashed TMG26 from C39 on 2026-12-16.
 
-TMG26 is TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash for the phone, the status of the recovery backup, and the next song by a forward turn of the knob. It is a preparation build for a newer Strix OS version. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#c39--tmg26), and the checklist is the [TMG26 device check](#tmg26-device-check). **C39 goes on the phone first:** C38 and older refuse TMG26's status. C38 + TMG25 is the way back. C39 cannot flash TMG25, so going back starts with installing C38.
+TMG26 is TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash for the phone, the status of the recovery backup, and the next song by a forward turn of the knob. It is a preparation build for a newer Strix OS version. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#earlier-release-c39--tmg26), and the checklist is the [TMG26 device check](#tmg26-device-check). **C39 goes on the phone first:** C38 and older refuse TMG26's status. C38 + TMG25 is the way back. C39 cannot flash TMG25, so going back starts with installing C38.
 
 | | |
 | --- | --- |
@@ -45,7 +47,7 @@ Stock's AP starts Bluetooth only with its own version's `bt_controller.bin`. Aft
 
 TMG25 was released with C38 on 2026-12-15 (tags `fw/tmg25` and `app/c38`). The owner flashed TMG25 from C38 on 2026-12-15.
 
-TMG25 is TMG24 plus remote commands for the playing iPhone app, their feedback on the Music page, music from any app that is always on, and the Do Not Disturb overlay in our art style. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#c38--tmg25), and the checklist is the [TMG25 device check](#tmg25-device-check). C37 + TMG24 is the way back from it. C38 cannot flash TMG24, so going back starts with installing C37.
+TMG25 is TMG24 plus remote commands for the playing iPhone app, their feedback on the Music page, music from any app that is always on, and the Do Not Disturb overlay in our art style. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#earlier-release-c38--tmg25), and the checklist is the [TMG25 device check](#tmg25-device-check). C37 + TMG24 is the way back from it. C38 cannot flash TMG24, so going back starts with installing C37.
 
 | | |
 | --- | --- |
@@ -248,7 +250,7 @@ For the owner, with C39. Items 1 to 6 with the C39 wire log recording (Cuckoo â€
    - **Only to write down, neither pass nor fail:** with the display dark, turn the knob one step forward. Does the song change?
    - **Lyrics lead, new in C39** (by the code it works with TMG25 too). Play a song with synced lyrics, with the Music page lit on the glasses. On the phone, at Cuckoo â€º Music, below Synced lyrics, set **Lyrics lead** to 3 s: the lines come clearly earlier. Then compare Off, 0.25 s and 0.5 s, and keep what fits. If the row is grey and says "Lyrics off", switch **Synced lyrics** on. If the glasses say "No synced lyrics", take another song.
 6. **A day of use:** no restart, no pairing prompt, no lost notification.
-7. **The copy.** First [read the installer mark](../ios-addon/OTA.md#read-the-installer-mark), at least 6 minutes after the glasses started, and take a screenshot. Only with A go on; with any other answer stop, make no copy, and tell the developer. Then switch **Record channel traffic** off, and **Start recording at launch** too. With the PIN lock on, set **When idle** to 240 min first, and set it back afterwards. Make no voice recording until the copy has ended, and no Lifelog recording or call either. Open **Flash copy**, tap **Copy flash**, then **Copy flash** again in the sheet, and keep the app in front. After the first 2 MB it stops by itself: write down the time it shows. Tap **Continue copying**, and again in the sheet. Wait until "Copy" says "Complete", and write down how long it really took.
+7. **The copy.** First read the installer mark (C39's guide, "Read the installer mark", in the git history of [OTA.md](../ios-addon/OTA.md)), at least 6 minutes after the glasses started, and take a screenshot. Only with A go on; with any other answer stop, make no copy, and tell the developer. Then switch **Record channel traffic** off, and **Start recording at launch** too. With the PIN lock on, set **When idle** to 240 min first, and set it back afterwards. Make no voice recording until the copy has ended, and no Lifelog recording or call either. Open **Flash copy**, tap **Copy flash**, then **Copy flash** again in the sheet, and keep the app in front. After the first 2 MB it stops by itself: write down the time it shows. Tap **Continue copying**, and again in the sheet. Wait until "Copy" says "Complete", and write down how long it really took.
 8. **The check.** Tap **Share files** and send the files to your own computer, into a new, empty folder. The computer tool, given TMG26's ZIP, says COMPLETE. On READ ERROR: stop, keep the copied files, send the tool's output and wait. Do not copy again and take the better result.
 9. **After the copy,** notifications and music still reach the glasses. If not, turn Bluetooth off in the iPhone's Settings, wait 10 seconds and turn it on again, and say so. Never tap Unpair, Unbind, Remove or Forget This Device: that would lose the pairing.
 10. **The personal data, only if a complete copy is wanted:** **Add personal data**, then **Continue**, then **Copy personal data**.
