@@ -518,7 +518,7 @@
     "tests/TMG4WizardTests.m": {
       "status": "run",
       "group": "tmg4-wizard",
-      "note": "The real OTA wizard and gate on the full 1.0.21 host (tests/FullHostFixture.h) and the real candidate files: one authorization, the version read kept until a disconnect call or a later reply, the host checked once at authorization, all slices, and stages 2 and 3 not cancellable. Also runs as tmg4-wizard-1037 on the full 1.0.37 host with stock 1.0.7.22 (test-only pins, tests/stock1722_pins.py)."
+      "note": "The real OTA wizard and gate on the full 1.0.21 host (tests/FullHostFixture.h) and the real candidate files: one authorization, the version read kept until a disconnect call or a later reply, the host checked once at authorization, all slices, and stages 2 and 3 not cancellable. Also runs as tmg4-wizard-1037 on the full 1.0.37 host with stock 1.0.7.22 (test-only pins, tests/stock1722_pins.py). For C41, tmg4-wizard-1037 also runs it with TMG27 and the tree's C41 pins (tests/ReleasePolicy.h TRP_C41_TMG27): no installer reading, never \"already runs\", the grant bound to its connection."
     },
     "tests/TileRoundTripTests.m": {
       "status": "excluded",

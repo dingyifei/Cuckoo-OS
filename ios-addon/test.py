@@ -801,7 +801,8 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                 '1037':(stock1722_pins,root/'stock1722',root/'host-1037',pins_dir/'c40/flash-sequence.json',['Strix OS 1.0.6.11'],(382,19006400))}
     # C41's wizard on the 1.0.37 host runs as for C40: C40's test-only pins, stock 1.0.7.22, glasses on 1.0.6.11 (C41's second package is
     # the same stock ZIP). The recorded stock 1.0.7.22 sequence (flash-sequence-1037) does the same. TMG27 at the guard and gate is covered
-    # by the C41 forms of flash-packages, flash, feed and archive (tests/Tmg1722*Tests.m); the wizard's TMG27 flow on 1.0.7.22 has no test yet, and flashing TMG27 waits for one.
+    # by the C41 forms of flash-packages, flash, feed and archive (tests/Tmg1722*Tests.m); the wizard's TMG27 flow on 1.0.7.22 is the
+    # tmg4-wizard-1037-tmg27 run inside the same group (below).
     wizard_hosts=full_hosts
     flash_seams={
         '#include <TargetConditionals.h>':'#include <TargetConditionals.h>\n#undef TARGET_OS_IPHONE\n#define TARGET_OS_IPHONE 1',
@@ -823,6 +824,16 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                 built_wizard=run(group+'-build',flags+[P/'tests/TMG4WizardTests.m',P/'OTAWizardModel.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,installer_check,P/'InstallerMark.m',P/'FlashDump.m',P/'GlassesLogContract.m',P/'A2UIProtocol.m',P/'dump_codec.c','-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1',*full_host,'-o',out/group])
                 for version in host_versions:
                     then(built_wizard,group+'-'+version[len('Strix OS '):],[out/group,host_files,host_root,version])
+                # C41's own first package on the same host: TMG27 (root/'candidate') with the tree's C41 pins, for glasses that report
+                # 1.0.7.22. tests/ReleasePolicy.h's TRP_C41_TMG27 branch: no installer reading, never "already runs", the grant bound to
+                # its connection. The folder collision is RayNeo's own stock 1.0.7.22 download, unchanged, in the same folder name.
+                if group=='tmg4-wizard-1037' and tmg1037:
+                    tmg_root=root/'host-1037-tmg27'
+                    if not (tmg_root/'stock').is_dir():shutil.copytree(root/'stock1722',tmg_root/'stock')
+                    built_tmg=run(group+'-tmg27-build',flags+[P/'tests/TMG4WizardTests.m',P/'OTAWizardModel.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,installer_check,P/'InstallerMark.m',P/'FlashDump.m',P/'GlassesLogContract.m',P/'A2UIProtocol.m',P/'dump_codec.c','-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-DTFH_HOST_1037=1','-DTRP_C41_TMG27=1','-o',out/(group+'-tmg27')])
+                    def tmg_pass(log,name=group+'-tmg27'):
+                        if 'PASS real OTA wizard/gate' not in log:raise RuntimeError(name+' did not report PASS')
+                    then(built_tmg,group+'-tmg27-1.0.7.22',[out/(group+'-tmg27'),root/'candidate',tmg_root,'Strix OS 1.0.7.22'],tmg_pass)
         else:skip(group,unselected(group))
     # C40: whose call it is, through the real hook, gate and wire log: on the marked 1.0.37 host and on the 1.0.21 host.
     if selected('features-off-origin'):

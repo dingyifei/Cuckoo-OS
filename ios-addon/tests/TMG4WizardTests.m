@@ -1,5 +1,5 @@
 // The real OTA wizard and gate on the full host (tests/FullHostFixture.h: 1.0.21 or 1.0.37), on the real
-// candidate files (1.0.21: the release's TMG build; 1.0.37: stock 1.0.7.22): the version read (kept until a disconnect call or a later reply replaces it), the
+// candidate files (1.0.21: the release's TMG build; 1.0.37: stock 1.0.7.22, and for C41 also TMG27 on glasses that report 1.0.7.22): the version read (kept until a disconnect call or a later reply replaces it), the
 // accepted versions, the folder check, Auto Update, the idle and health checks, one authorization,
 // the peer, every slice, and the stages that cannot be cancelled. No device I/O.
 #import "TMG4WizardHost.h"
@@ -71,8 +71,17 @@ static void Already(NSString *version){
  NSString *same=@"Strix OS 1.0.7.22",*said=[NSString stringWithFormat:TIOText(@"ota.version.already"),same];NSDictionary *stock=@{@"kind":@"STOCK",@"otaVersion":same,@"acceptOsVersions":@[@"Strix OS 1.0.6.11"]};
  NSMutableDictionary *lists=[stock mutableCopy],*ours=[stock mutableCopy];lists[@"acceptOsVersions"]=@[@"Strix OS 1.0.6.11",same];ours[@"kind"]=@"TMG";
  assert(TIOOTAAlreadyRuns(stock,same)&&!TIOOTAAlreadyRuns(lists,same)&&!TIOOTAAlreadyRuns(ours,same)&&!TIOOTAAlreadyRuns(stock,@"Strix OS 1.0.6.11")&&!TIOOTAAlreadyRuns(stock,nil)&&!TIOOTAAlreadyRuns(nil,nil));
- BOOL target=[TRPTarget isEqual:same];
- for(NSNumber *confirmed in @[@YES,@NO]){
+ BOOL target=[TRPTarget isEqual:same]&&!TRPTmg;
+ // C41's TMG27 on glasses that report 1.0.7.22 (stock or TMG27, the version reads the same): never "already runs", in the status, on the
+ // page or at authorization; a confirmed read lets it through, an unconfirmed one is refused for the version, not as "already runs".
+ if(TRPTmg&&[TRPTarget isEqual:same]){
+  NSError *e=nil;Observe(same,NO,@"fixture-peer");NSDictionary *s=Snapshot(YES);
+  assert([TIOOTAFlashStatus()[@"alreadyRuns"] isEqual:@""]&&[s[@"alreadyRuns"] isEqual:@""]&&![s[@"canAuthorize"]boolValue]);
+  assert(!TIOOTAFlashAuthorize(&e)&&e&&![e.localizedDescription isEqual:said]&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
+  Observe(same,YES,@"fixture-peer");s=Snapshot(YES);
+  assert([TIOOTAFlashStatus()[@"alreadyRuns"] isEqual:@""]&&[s[@"alreadyRuns"] isEqual:@""]&&[s[@"version"]intValue]==TIOOTACheckOK&&[s[@"canAuthorize"]boolValue]&&![s[@"installerNeeded"]boolValue]);
+ }
+ else for(NSNumber *confirmed in @[@YES,@NO]){
   ReadA();Observe(same,confirmed.boolValue,@"fixture-peer");NSDictionary *s=Snapshot(YES);NSError *e=nil;
   assert([s[@"alreadyRuns"] isEqual:target?same:@""]&&[s[@"version"]intValue]==(target?TIOOTACheckFail:TIOOTACheckAction)&&![s[@"canAuthorize"]boolValue]);
   assert(!TIOOTAFlashAuthorize(&e)&&[TIOOTAFlashStatus()[@"stage"]intValue]==0&&[e.localizedDescription isEqual:said]==target&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));
@@ -116,14 +125,23 @@ static void Dropped(void){
  Now+=1;NSDictionary *x=Snapshot(YES);assert([x[@"stage"]intValue]==0&&[x[@"revoked"] isEqual:over]&&[x[@"installText"] isEqual:over]&&[x[@"suggestedStep"]intValue]==3&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer")&&[TIOOTAFlashStatus()[@"failure"] isEqual:over]);
  ReadA();x=Snapshot(YES);assert([x[@"canAuthorize"]boolValue]&&[x[@"installText"] isEqual:over]);assert(Allow(NULL)&&[Snapshot(YES)[@"revoked"] isEqual:@""]&&TIOOTAFlashCancel());
  // Installer() has dropped one already, so here the reason is the one that says to stop; it stays also with A read again.
- BOOL bound=[TRPTarget isEqual:@"Strix OS 1.0.7.22"];NSString *why=TIOText(@"ota.installer.droppedAgain");State(@"authSuccess");assert(Allow(NULL));State(@"authSuccess");assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);for(NSString *word in Words())Says(@"mfiStateChanged",word);assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);State(@"interrupt");
- NSDictionary *s=TIOOTAFlashStatus();assert([s[@"stage"]intValue]==(bound?0:1)&&(!bound||[s[@"failure"] isEqual:why])&&Needed()==bound);
+ // A TMG build of 1.0.7.22 (C41's TMG27) is bound to its connection too, but nothing was dropped before and no reading was asked:
+ // the first drop names the version, the second one says to stop.
+ BOOL bound=[TRPTarget isEqual:@"Strix OS 1.0.7.22"];NSString *why=TIOText(TRPTmg?@"ota.version.dropped":@"ota.installer.droppedAgain");State(@"authSuccess");assert(Allow(NULL));State(@"authSuccess");assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);for(NSString *word in Words())Says(@"mfiStateChanged",word);assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);State(@"interrupt");
+ NSDictionary *s=TIOOTAFlashStatus();assert([s[@"stage"]intValue]==(bound?0:1)&&(!bound||[s[@"failure"] isEqual:why])&&Needed()==(bound&&TRPAsked()));
  if(bound){   // a start that comes afterwards is refused and doesn't overwrite the reason, on the page either
   assert(!Send(4,@{@"Mode":@2},nil,@"fixture-peer")&&[TIOOTAFlashStatus()[@"failure"] isEqual:why]&&[Snapshot(YES)[@"revoked"] isEqual:why]);
   // The page opens where the reason stands, and it stands with A read again; nothing is authorized by that.
   NSDictionary *p=Snapshot(YES);assert([p[@"suggestedStep"]intValue]==3&&[p[@"installText"] isEqual:why]&&![p[@"canAuthorize"]boolValue]&&[Snapshot(NO)[@"suggestedStep"]intValue]==2);
-  if(!Needed())abort();GRead(0xffffffff);p=Snapshot(YES);assert([p[@"suggestedStep"]intValue]==3&&[p[@"installText"] isEqual:why]&&[p[@"stage"]intValue]==0&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));
-  assert(TIOOTAFlashCancel()&&[Snapshot(YES)[@"suggestedStep"]intValue]==2);}   // taken back by the owner: no reason, step 2
+  if(TRPAsked()){if(!Needed())abort();GRead(0xffffffff);p=Snapshot(YES);assert([p[@"suggestedStep"]intValue]==3&&[p[@"installText"] isEqual:why]&&[p[@"stage"]intValue]==0&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));}
+  // TMG27: the reason names the version, so once Bluetooth LE is back up a new confirmed read on this connection is its row done; the page
+  // then says to authorize again.
+  else{State(@"authSuccess");Observe(TRPTarget,YES,@"fixture-peer");p=Snapshot(YES);if(![p[@"installText"] isEqual:TIOText(@"ota.install.again")])fprintf(stderr,"TMG27 re-read page: %s\n",p.description.UTF8String);assert([p[@"suggestedStep"]intValue]==3&&[p[@"installText"] isEqual:TIOText(@"ota.install.again")]&&[p[@"canAuthorize"]boolValue]&&[p[@"stage"]intValue]==0&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));}
+  assert(TIOOTAFlashCancel()&&[Snapshot(YES)[@"suggestedStep"]intValue]==2);   // taken back by the owner: no reason, step 2
+  if(TRPTmg){   // the second drop since launch says to stop
+   NSString *again=TIOText(@"ota.installer.droppedAgain");Observe(TRPTarget,YES,@"fixture-peer");State(@"authSuccess");assert(Allow(NULL));State(@"interrupt");
+   NSDictionary *a=TIOOTAFlashStatus();assert([a[@"stage"]intValue]==0&&[a[@"failure"] isEqual:again]&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));
+   assert(TIOOTAFlashCancel()&&[Snapshot(YES)[@"suggestedStep"]intValue]==2);}}
  if(!bound)assert(TIOOTAFlashCancel());
 }
 static void Refused(void);static void Stopped(NSString *stop,NSString *messagePrefix);static NSString *Prefix(NSString *key);
@@ -236,7 +254,7 @@ int main(int argc,char **argv){@autoreleasepool{
  assert(!TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@255,@"deviceId":@"fixture-peer",@"payload":Frame(4,@{@"Mode":@4},nil)}}));
  assert(Send(1,nil,nil,@"fixture-peer"));
  Observe(version,YES,@"fixture-peer");assert([TIOOTAFlashStatus()[@"recentTargetVersionRead"]boolValue]);
- assert(Needed()==[TRPTarget isEqual:@"Strix OS 1.0.7.22"]);Asked();ReadA();Installer();Already(version);assert([Snapshot(YES)[@"canAuthorize"]boolValue]);
+ assert(Needed()==TRPAsked()&&[TIOOTASelectedPackage()[@"kind"] isEqual:TRPTmg?@"TMG":@"STOCK"]);Asked();ReadA();Installer();Already(version);assert([Snapshot(YES)[@"canAuthorize"]boolValue]);
 
  // The read has no time limit: an hour later it still counts. A disconnect call clears it, and so does any later
  // version reply that is not accepted.
@@ -295,6 +313,8 @@ int main(int argc,char **argv){@autoreleasepool{
  {NSMutableDictionary *restarted=[TIOOTAFlashStatus() mutableCopy];[restarted addEntriesFromDictionary:[TIOOTAFlashGate new].status];assert([restarted[@"stage"]intValue]==0&&[restarted[@"revoked"] isEqual:@""]);
   ForeignRequests=@0;NSDictionary *p=TIOOTAWizardSnapshot(@{@"installer":@{@"stand":@(TIOInstallerStandNotRead)},@"flash":restarted,@"feed":TIOExperimentalOTAFeedStatus(),@"guard":TIOOTAGuardStatus(),@"prefs":Prefs,@"packageOK":@YES,@"directoryOK":@YES});
   assert([p[@"suggestedStep"]intValue]==2&&[p[@"installText"] isEqual:@""]);ForeignRequests=@1;}
+ // C41's TMG27: no installer question went to the glasses at any point, and none is asked for now.
+ if(TRPTmg)assert(GSent.count==0&&![TIOOTAFlashStatus()[@"installerCheck"] boolValue]&&![Snapshot(YES)[@"installerNeeded"] boolValue]);
  NSDictionary *files=TIOCopyExperimentalOTAPayloads([NSURL fileURLWithPath:directory],TIOOTASelectedPackage(),nil);assert(files.count==TIO_FW_MEMBER_PINS.count);NSArray *manifest=[NSJSONSerialization JSONObjectWithData:files[@"OtaFileInfo.json"] options:0 error:nil];
  // Broken off here or not: no reading starts until the app does, and the A from before the transfer is gone.
  if([TRPTarget isEqual:@"Strix OS 1.0.7.22"]&&[version isEqual:@"Strix OS 1.0.6.11"]){NSUInteger sent=GSent.count;assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead);TIOInstallerCheckRead();assert(GSent.count==sent&&TIOInstallerCheckStand()==TIOInstallerStandNotRead&&[TIOInstallerCheckText() isEqual:TIOText(@"flashDump.problem.installing")]);}
