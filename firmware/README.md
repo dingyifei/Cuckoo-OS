@@ -8,9 +8,9 @@ Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/O
 
 ## TMG26
 
-**C39 + TMG26 is a candidate and not released yet.** Until the owner releases it, C38 + TMG25 is the current release. Do not flash the candidate unless the owner has approved that flash.
+TMG26 was released with C39 on 2026-12-16 (tags `fw/tmg26` and `app/c39`). The owner flashed TMG26 from C39 on 2026-12-16.
 
-TMG26 is TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash for the phone, and the status of the recovery backup. It is a preparation build for a newer Strix OS version. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#c39--tmg26), and the checklist is the [TMG26 device check](#tmg26-device-check). **C39 goes on the phone first:** C38 and older refuse TMG26's status. C38 + TMG25 is the way back. C39 cannot flash TMG25, so going back starts with installing C38.
+TMG26 is TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash for the phone, the status of the recovery backup, and the next song by a forward turn of the knob. It is a preparation build for a newer Strix OS version. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#c39--tmg26), and the checklist is the [TMG26 device check](#tmg26-device-check). **C39 goes on the phone first:** C38 and older refuse TMG26's status. C38 + TMG25 is the way back. C39 cannot flash TMG25, so going back starts with installing C38.
 
 | | |
 | --- | --- |
@@ -22,6 +22,8 @@ TMG26 is TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' fla
 The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip`. `nuttx_bth.bin` is TMG25's. The status adds bit 16 (flash copy), bit 17 (recovery backup) and, only while the spare Bluetooth file is in use, bit 18; all are listed in [status-bits.json](status-bits.json).
 
 ### What TMG26 adds
+
+**The next song by the knob** (`src/music-runtime-v1`). A forward turn on the Music page now asks the phone for the next song. On TMG25 it sent "resume" instead: the glasses showed Next, and the song stayed. A press and a backward turn were right.
 
 **The recovery backup status** (`src/diagnostics-v1`). On a status query the glasses read the file list in the recovery backup and check each file's name, size and first bytes, as the update installer does, and send the result with the status. They only read. The check compares no contents, so only COMPLETE from [tools/flash-dump](../tools/flash-dump/README.md) opens a flash step.
 
@@ -228,21 +230,27 @@ These TMG12 limits still apply:
 
 ### TMG26 device check
 
-TMG26 has not been flashed from C39 yet.
+On 2026-12-16 the owner reported: TMG26 flashed from C39, with installer copy A in use; the status read from the glasses shows TMG26, build identity `c6f61124…`, and no Bluetooth line; the next song by the knob works, and the Lyrics lead works. The owner's first full flash copy was checked on the computer: COMPLETE (`check_backup.py`) and RIGHT (`check_resource.py`, area A in use). The owner skipped the wire-log check.
+
+**Known issues seen on the glasses:**
+- Once, at the install restart (12:38:59 PST), the phone app crashed inside RayNeo's own networking code (RayneoNet, `RNTransferSender.disconnect`), with no addon frame on any thread. The flash completed and the install succeeded.
+- The phone's Recovery backup line reads "Cannot tell", because the backup probe stops after 500 ms on real flash. The backup itself is complete; the fix goes into TMG27.
+- "Stay unlocked while worn" still locked while the owner wore the glasses. The TMG27 worn lock (folded + head motion) replaces it.
 
 For the owner, with C39. Items 1 to 6 with the C39 wire log recording (Cuckoo › Settings › Developer › Wire log), item 7 with it off. If a step restarts or freezes the glasses, stop and see [Going back](../ios-addon/OTA.md#going-back).
 
-1. **C39 first, with TMG25 still on the glasses.** Glasses runtime and Flash copy open without an error, and Music works. Flash copy says "Needs newer firmware" and Recovery backup says "Cannot tell".
+1. **C39 first, with TMG25 still on the glasses.** With the glasses unfolded and unlocked, Glasses runtime and Flash copy open without an error, and Music works. Flash copy says "Needs newer firmware" and, after **Refresh status** on Glasses runtime, Recovery backup says "Cannot tell". With TMG25 a forward turn of the knob shows Next but the song stays: that is known, and TMG26 fixes it. Close the Music page on the glasses before you authorize the flash.
 2. **Flash TMG26 from C39.** After the flash, follow [rule 2](../ios-addon/OTA.md#rule-2-after-every-flash) of the flash guide. To restart the glasses, only [rule 1](../ios-addon/OTA.md#rule-1-restarting-the-glasses-with-the-knob).
-3. **The right build.** Glasses runtime shows the build identity that starts with `c6f61124`, and no Bluetooth line. If it says "Running on the spare Bluetooth file", stop and tell the developer.
-4. **The backup, first look.** Leave the glasses connected for more than 5 minutes, then refresh. Recovery backup says "Backup looks complete". If not, write down the verdict and the reason.
+3. **The right build.** Unfold and unlock the glasses first: locked or folded ones do not answer. Tap **Refresh status**; it must say "Status received". Glasses runtime then shows "TMG6 or newer", the build identity that starts with `c6f61124`, and no Bluetooth line. If it says "Running on the spare Bluetooth file", stop and tell the developer. A code that starts with `137840ef` is TMG25: stop, do not flash again, and tell the developer.
+4. **The backup, first look.** Leave the glasses connected for more than 5 minutes, unlock them again if they have locked, then refresh. Recovery backup says "Backup looks complete". If not, write down the verdict and the reason, and go on as in step 8 of [After the flash](../ios-addon/OTA.md#after-the-flash): flash nothing.
 5. **What TMG25 did still works:** the board, music with the keys and the phone's buttons, a notification card, the lock, the charge limit and Do Not Disturb.
-   - **Next song, new in TMG26.** With the Music page open and lit, one step of the knob forward plays the next song, one step back plays the previous one, and a press pauses or plays.
+   - **Next song, new in TMG26.** With the Music page open and lit, one step of the knob forward plays the next song, one step back plays the previous one, and a press pauses or plays. It passes only if the song itself changes: the word Next on the glasses is not enough. Turn one step and wait a second. If the song stays, read the status line at Cuckoo › Music on the phone within a few seconds and write it down.
    - **Only to write down, neither pass nor fail:** with the display dark, turn the knob one step forward. Does the song change?
+   - **Lyrics lead, new in C39** (by the code it works with TMG25 too). Play a song with synced lyrics, with the Music page lit on the glasses. On the phone, at Cuckoo › Music, below Synced lyrics, set **Lyrics lead** to 3 s: the lines come clearly earlier. Then compare Off, 0.25 s and 0.5 s, and keep what fits. If the row is grey and says "Lyrics off", switch **Synced lyrics** on. If the glasses say "No synced lyrics", take another song.
 6. **A day of use:** no restart, no pairing prompt, no lost notification.
-7. **The copy.** Switch **Record channel traffic** off, and **Start recording at launch** too. Make no voice recording until the copy has ended. Open **Flash copy**, tap **Copy flash**, then **Copy flash** again in the sheet, and keep the app in front. After the first 2 MB it stops by itself: write down the time it shows. Tap **Continue copying**, and again in the sheet. Wait until "Copy" says "Complete", and write down how long it really took.
-8. **The check.** Tap **Share files** and send the files to your own computer. The computer tool, given TMG26's ZIP, says COMPLETE. On READ ERROR: stop, keep the copied files, send the tool's output and wait. Do not copy again and take the better result.
-9. **After the copy,** notifications and music still reach the glasses. If not, disconnect and reconnect them, and say so.
+7. **The copy.** First [read the installer mark](../ios-addon/OTA.md#read-the-installer-mark), at least 6 minutes after the glasses started, and take a screenshot. Only with A go on; with any other answer stop, make no copy, and tell the developer. Then switch **Record channel traffic** off, and **Start recording at launch** too. With the PIN lock on, set **When idle** to 240 min first, and set it back afterwards. Make no voice recording until the copy has ended, and no Lifelog recording or call either. Open **Flash copy**, tap **Copy flash**, then **Copy flash** again in the sheet, and keep the app in front. After the first 2 MB it stops by itself: write down the time it shows. Tap **Continue copying**, and again in the sheet. Wait until "Copy" says "Complete", and write down how long it really took.
+8. **The check.** Tap **Share files** and send the files to your own computer, into a new, empty folder. The computer tool, given TMG26's ZIP, says COMPLETE. On READ ERROR: stop, keep the copied files, send the tool's output and wait. Do not copy again and take the better result.
+9. **After the copy,** notifications and music still reach the glasses. If not, turn Bluetooth off in the iPhone's Settings, wait 10 seconds and turn it on again, and say so. Never tap Unpair, Unbind, Remove or Forget This Device: that would lose the pairing.
 10. **The personal data, only if a complete copy is wanted:** **Add personal data**, then **Continue**, then **Copy personal data**.
 
 Do not flash another 1.0.6.11 build after item 8: each flash replaces the backup. If the copy stops with a battery temperature that could not be read, restart the glasses once, wait 5 minutes and try again. If it comes back, stop and send a screenshot of the page, taken before you close the app or tap anything there.

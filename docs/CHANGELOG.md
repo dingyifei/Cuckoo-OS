@@ -12,7 +12,7 @@ Newest first. Each entry states its public scope and acceptance limits.
 
 | Date | Update | Public scope |
 | --- | --- | --- |
-| **[PENDING P1: date]** | [C39 + TMG26: a spare Bluetooth file, and a copy of the glasses' flash to check the recovery backup](#preparation-2026-12) | Phone addon, glasses firmware and a computer tool, released as a pair (tags `app/c39` and `fw/tmg26`, **[PENDING P1]**), on RayNeo AI 1.0.21 (1) and Strix OS 1.0.6.11; a preparation build for a newer Strix OS version; no signed IPA is published |
+| 2026-12-16 | [C39 + TMG26: a spare Bluetooth file, and a copy of the glasses' flash to check the recovery backup](#preparation-2026-12) | Phone addon, glasses firmware and a computer tool, released as a pair (tags `app/c39` and `fw/tmg26`), on RayNeo AI 1.0.21 (1) and Strix OS 1.0.6.11; a preparation build for a newer Strix OS version; no signed IPA is published |
 | 2026-12-15 | [C38 + TMG25: controls and covers for music from any iPhone app, and Do Not Disturb in our style](#music-controls-2026-12) | Phone addon and glasses firmware, released as a pair (tags `app/c38` and `fw/tmg25`), on RayNeo AI 1.0.21 (1) and Strix OS 1.0.6.11; music from any app itself came with C37 + TMG24; no signed IPA is published |
 | 2026-12-08 | The project is renamed Cuckoo OS (咕咕OS), formerly Turbo IO | Reader-facing names only, from TMG24: the lens tiles and camera hint, the phone tab, hub title and texts, the update offer, the docs, and firmware ZIPs named `StrixOS-<base>-CuckooOS-<label>-…`; tags, recorded ZIP and IPA names, settings keys, stored files, wire names and code identifiers keep the old name |
 | 2026-12-03 | [The phone app's new layout: Home, Glasses and Settings](#phone-layout-2026-12) | Phone addon source only, no firmware change; released in C34 (tag `app/c34`, 2026-12-04), with TMG22; C33 carried it before it was superseded (C31 has the earlier Turbo page) |
@@ -38,7 +38,7 @@ Newest first. Each entry states its public scope and acceptance limits.
 
 <a id="preparation-2026-12"></a>
 
-### [PENDING P1: date] · C39 + TMG26: a spare Bluetooth file, and a copy of the glasses' flash to check the recovery backup
+### 2026-12-16 · C39 + TMG26: a spare Bluetooth file, and a copy of the glasses' flash to check the recovery backup
 
 A preparation build for a later move to a newer Strix OS version. Apart from the lyrics setting and the next-song fix, it adds nothing you use every day.
 
@@ -48,17 +48,17 @@ A preparation build for a later move to a newer Strix OS version. Apart from the
 
 **Recovery backup.** Developer › Glasses runtime shows whether the backup's files are there and start the right way. Only the computer tool compares their contents, so only its COMPLETE opens a flash step.
 
-**Installer in use.** The Flash copy page reads which of the two installer copies the glasses use, A or B. Install a newer Strix OS version only when it says A; otherwise don't install it and ask.
+**Installer in use.** The Flash copy page reads which of the two installer copies the glasses use, A or B. Install a newer Strix OS version only when it says A; otherwise don't install it and ask. It reads only after a tap on "Read installer mark".
 
-**Wire log.** It masks more device IDs than before. An ID that stands alone in a text or inside a glasses frame can still be in a file.
+**Wire log.** It masks more device IDs than before, and the PIN that you set for the glasses lock. An ID that stands alone in a text or inside a glasses frame can still be in a file.
 
-**Lyrics lead.** Synced lyrics can appear on the glasses up to 3 s earlier, in steps of a quarter second. The default is 0.5 s; Off gives the old timing. The setting is on the Music page, below Synced lyrics.
+**Lyrics lead.** Synced lyrics can appear on the glasses up to 3 s earlier, in steps of a quarter second. The default is 0.5 s; Off gives the old timing. The setting is on the phone, at Cuckoo › Music, below Synced lyrics.
 
-**Next song by scrolling.** A forward turn of the knob on the Music page now plays the next song. Until now the page reacted, but the song stayed.
+**Next song by scrolling.** A forward turn of the knob on the glasses' Music page now plays the next song. Until now the page reacted, but the song stayed.
 
 Install C39 first, then flash TMG26: C38 and older refuse TMG26's status. The way back is C38 first, then TMG25. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#c39--tmg26).
 
-TMG26 has not been flashed from C39 yet. So far the new features have run only in the emulator and in host tests. These do not show how they work on the glasses.
+On 2026-12-16 the owner reported: TMG26 flashed from C39, with installer copy A in use; the status read from the glasses shows TMG26, build identity `c6f61124…`, and no Bluetooth line; the next song by the knob works, and the Lyrics lead works. The owner's first full flash copy was checked on the computer: COMPLETE (`check_backup.py`) and RIGHT (`check_resource.py`, area A in use). The owner skipped the wire-log check. Known issues: once, at the install restart (12:38:59 PST), the phone app crashed inside RayNeo's own networking code (RayneoNet, `RNTransferSender.disconnect`), with no addon frame on any thread. The flash completed and the install succeeded. The phone's Recovery backup line reads "Cannot tell", because the backup probe stops after 500 ms on real flash. The backup itself is complete; the fix goes into TMG27. "Stay unlocked while worn" still locked while the owner wore the glasses. The TMG27 worn lock (folded + head motion) replaces it.
 
 <a id="music-controls-2026-12"></a>
 
