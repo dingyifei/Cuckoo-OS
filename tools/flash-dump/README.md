@@ -1,6 +1,6 @@
 # Flash copy tools
 
-Offline, Python 3 standard library only. They read the folder that the phone's Developer > Flash copy page shares ([design](../../docs/flash-dump-design.md)) and never talk to the glasses.
+Offline, Python 3 standard library only. They read a folder with the files that the phone's Developer > Flash copy page shares ([design](../../docs/flash-dump-design.md)) and never talk to the glasses. The page sends single files: put all files of one share into a new, empty folder and rename none of them, because the tools open `manifest.json` and the `region-…` files by name.
 
     python3 -I tools/flash-dump/check_backup.py <folder> --zip <firmware ZIP>
 

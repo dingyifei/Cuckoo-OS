@@ -16,6 +16,8 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "LanguageFlag.h"
 #import "MediaSwitch.h"
 #import "LocalTranslationEntry.h"
+#import "OwnWindow.h"
+#import "HomeTabLayout.h"
 #import "RecordingsUI.h"
 #import "WebSearch.h"
 #import "HermesClient.h"
@@ -171,13 +173,9 @@ static void ImportPrivateBootstrap(void){
 }
 static id Get(id obj,NSString *key) {if(!obj)return nil;@try{return [obj valueForKey:key];}@catch(NSException *e){return nil;}}
 static NSString *String(id obj) {return [obj isKindOfClass:NSString.class]?obj:@"";}
+// The top controller of the host's window, never of one of ours (OwnWindow.h), so the hub is never presented from our window.
 static UIViewController *TopController(void) {
-    UIWindow *window=nil;
-    for(UIScene *scene in UIApplication.sharedApplication.connectedScenes) if(scene.activationState==UISceneActivationStateForegroundActive && [scene isKindOfClass:UIWindowScene.class]) {
-        for(UIWindow *w in ((UIWindowScene *)scene).windows) if(w.isKeyWindow){window=w;break;}
-    }
-    // Official Flutter 1.0.2 uses the legacy application window lifecycle.
-    if(!window){for(UIWindow *w in UIApplication.sharedApplication.windows)if(w.isKeyWindow){window=w;break;}}
+    UIWindow *window=TIOHostWindow();
     UIViewController *c=window.rootViewController;while(c.presentedViewController)c=c.presentedViewController;return c;
 }
 static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
@@ -1355,15 +1353,62 @@ BOOL TIOHostDownloadOnlyGuardActive(void) {
     return TIODownloadOnlyGuardActiveFor(TIOHostProfile(),TIOGlassesChannelHookInstalled(),[TIOOTAGuardStatus()[@"transportHookReady"] boolValue])&&
         TIOOTADownloadOnlyHost();
 }
-// YES once the host window exists and the entry (and, on a full host, the tray bridge) is in place. The bridge is also what hides
-// the button under RayNeo's native pages and the keyboard and shows it again, so it runs on 1.0.37 too, where the tray is off.
-static BOOL AddEntry(void) {
-    UIViewController *top=TopController();UIWindow *window=top.view.window;if(!window)return NO;
-    if(TIOInsideTurboHub(top)){Entry.hidden=YES;return YES;}
+// The floating button lives in its own window (a TIOOwnWindow, never key) just above the host's content and below alerts and
+// the REC pill. A subview of the host's window was covered by any view the host added later, or landed in the pill's window.
+static TIOOwnWindow *EntryWindow;
+static NSString *EntryNoted;
+// One line per change of the chosen host window or of the button's state, the last 50 kept: tmp/TurboIOPrivateAddon-entry.txt.
+static void NoteEntry(UIWindow *host,BOOL presented,UIViewController *top,NSString *state,NSString *reason){
+    UIWindowScene *scene=host.windowScene;
+    NSString *what=[NSString stringWithFormat:@"host=%@ level=%.0f bounds=%.0fx%.0f key=%d scene=%ld; presented=%d top=%@; entry frame=%@ hidden=%d; state=%@",
+        host?NSStringFromClass(host.class):@"none",host.windowLevel,host.bounds.size.width,host.bounds.size.height,host.isKeyWindow,scene?(long)scene.activationState:-2L,
+        presented,top?NSStringFromClass(top.class):@"none",EntryWindow?NSStringFromCGRect(EntryWindow.frame):@"none",EntryWindow?EntryWindow.hidden:1,state];
+    if([what isEqual:EntryNoted])return;EntryNoted=what;
+    NSString *path=[NSTemporaryDirectory() stringByAppendingPathComponent:@"TurboIOPrivateAddon-entry.txt"];
+    NSMutableArray *lines=[[[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil]?:@"" componentsSeparatedByString:@"\n"] mutableCopy];
+    [lines removeObject:@""];
+    NSDateFormatter *f=[NSDateFormatter new];f.locale=[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];f.dateFormat=@"HH:mm:ss.SSS";
+    [lines addObject:[NSString stringWithFormat:@"%@ %@; reason=%@",[f stringFromDate:NSDate.date],what,reason]];
+    if(lines.count>50)[lines removeObjectsInRange:NSMakeRange(0,lines.count-50)];
+    [[[lines componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"] writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+}
+// Puts the button's window over the host's window and shows it unless there is no host window, our hub is open or a host
+// alert is on top (TIOEntryState). Other presented controllers don't hide it: the host's own UI may be presented over a
+// native root. YES once a host window exists.
+static BOOL SyncEntry(NSString *reason){
+    UIWindow *host=TIOHostWindow();UIViewController *root=host.rootViewController,*top=root;while(top.presentedViewController)top=top.presentedViewController;
+    BOOL presented=root.presentedViewController!=nil;
+    const char *state=TIOEntryState((TIOEntryInputs){host!=nil,presented,[top isKindOfClass:UIAlertController.class],top!=nil&&TIOInsideTurboHub(top)});
     if(!Entry){Entry=[UIButton buttonWithType:UIButtonTypeSystem];[Entry setTitle:TIOText(@"hub.entry") forState:UIControlStateNormal];Entry.accessibilityLabel=TIOText(@"hub.title");Entry.backgroundColor=TIODesignColor(TIODesignColorAccentFill);[Entry setTitleColor:TIODesignColor(TIODesignColorOnAccent) forState:UIControlStateNormal];Entry.titleLabel.font=TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold);Entry.layer.cornerRadius=TIOHitMin/2;[Entry addTarget:TIOEntryTarget.class action:@selector(show) forControlEvents:UIControlEventTouchUpInside];}
-    Entry.hidden=NO;Entry.frame=CGRectMake(window.bounds.size.width-70,window.safeAreaInsets.top+80,58,TIOHitMin);[window addSubview:Entry];
-    if(TIOFeatureOn(TIOFeature_base))TIOStartHomeTabBridge(Entry,^{[TIOEntryTarget show];});
+    if(host&&host.windowScene&&EntryWindow.windowScene!=host.windowScene){
+        // Never more than one: the old window (of a scene that went away) is hidden and let go.
+        EntryWindow.hidden=YES;EntryWindow=[[TIOOwnWindow alloc]initWithWindowScene:host.windowScene];
+        EntryWindow.windowLevel=UIWindowLevelNormal+1;EntryWindow.backgroundColor=UIColor.clearColor;
+        UIViewController *vc=[UIViewController new];vc.view.backgroundColor=UIColor.clearColor;EntryWindow.rootViewController=vc;
+        Entry.frame=vc.view.bounds;Entry.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;[vc.view addSubview:Entry];
+    }
+    if(EntryWindow&&host){
+        TIOEntryRect r=TIOEntryFrame(host.bounds.size.width,host.safeAreaInsets.top,TIOHitMin);
+        CGRect frame=[host convertRect:CGRectMake(r.x,r.y,r.width,r.height) toCoordinateSpace:host.windowScene.coordinateSpace];
+        if(!CGRectEqualToRect(EntryWindow.frame,frame))EntryWindow.frame=frame;
+    }
+    EntryWindow.hidden=strcmp(state,"shown")!=0;
+    // On the full 1.0.21 host the tray bridge decides whether the button itself is shown; elsewhere it always is, inside its window.
+    if(!TIOFeatureOn(TIOFeature_tray))Entry.hidden=NO;
+    NoteEntry(host,presented,top,@(state),reason);
+    return host!=nil;
+}
+// YES once the host window exists and the entry (and, where the tray is on (1.0.21), the tray bridge) is in place.
+static BOOL AddEntry(void) {
+    if(!SyncEntry(@"start"))return NO;
+    if(!TIOInsideTurboHub(TopController()))Entry.hidden=NO;
+    if(TIOFeatureOn(TIOFeature_tray))TIOStartHomeTabBridge(Entry,^{[TIOEntryTarget show];});
     return YES;
+}
+// Once a second, as the REC pill does: the frame from the host's safe area, the hidden state and the right scene.
+static void EntryTimerBegin(void){
+    static NSTimer *timer;if(timer)return;
+    timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){SyncEntry(@"timer");}];
 }
 // Start as soon as the host window exists, so the tray can be on screen from
 // the first active frame: every 100 ms for at most 5 s, stopping at the first success.
@@ -1466,6 +1511,7 @@ __attribute__((constructor)) static void Load(void) {
             [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){AddEntry();}];
             [NSNotificationCenter.defaultCenter addObserverForName:@"TIOResearchClosed" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){AddEntry();}];
             PollEntry(50);
+            EntryTimerBegin();
         }
     });
 }

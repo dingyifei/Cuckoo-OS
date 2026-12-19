@@ -3,6 +3,8 @@
 // for nothing, draws no bar and leaves the settings alone. It only hides the floating button under a native page and the keyboard, at
 // once when the app comes back, and shows it again within its one-second timer when the page has closed.
 // ios1021: the same probes do see the walk and the question to Flutter, until the owner switches the tray off.
+// Addon.m starts the bridge only where the tray is on (1.0.21); on 1.0.37 the button has its own window (OwnWindow.h). The ios1037 run
+// still shows that the bridge, if started there, stays inert.
 // Window, page, engine and button are plain objects: this process has no UIApplication.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
@@ -35,6 +37,8 @@ static NSUInteger Walks,Asks,Drawn;
 @end
 @implementation TestWindow
 - (BOOL)isKeyWindow{return YES;}
+- (BOOL)isHidden{return NO;}
+- (UIWindowLevel)windowLevel{return UIWindowLevelNormal;}   // TIOHostWindow (OwnWindow.m) chooses the host window by these too
 - (CGRect)bounds{return CGRectMake(0,0,420,912);}
 - (UIEdgeInsets)safeAreaInsets{return UIEdgeInsetsMake(59,0,34,0);}
 - (CGRect)convertRect:(CGRect)r fromWindow:(id)w{(void)w;return r;}

@@ -4,9 +4,149 @@ These are unofficial, high-risk builds. Flash only if you are a developer and ac
 
 This file is the single release record. The full hashes of the released firmware ZIPs and phone IPAs are kept here. The other READMEs and the flash guide name the pair, give at most the firmware ZIP's SHA-256 and link here.
 
-## C39 + TMG26
+## C40: the recorder and stock flasher
 
-**C39 + TMG26 is a candidate and not released yet.** Until the owner releases it, C38 + TMG25 is the current release. Do not flash the candidate unless the owner has approved that flash.
+Released on the owner's instruction of 2026-12-18: "go ahead and release C40". The tag `app/c40` is on the build commit `afabdb82`.
+
+On 2026-12-18 the owner installed C40 (`-wirelog-3`) over RayNeo AI and flashed stock Strix OS 1.0.7.22 from it. The glasses now run stock 1.0.7.22. What the logs show is under the [device check](#device-check-c40).
+
+There is no firmware of ours with this release, so there is no new `fw/tmgN` tag. The glasses ran TMG26 before it and run stock 1.0.7.22 after it. (TMG26 was flashed by the owner on 2026-12-16 and released the same day; its tag is `fw/tmg26`.)
+
+C40 is RayNeo AI 1.0.37 with the Cuckoo OS transfer protection, the flash wizard and the wire log. It does two things: it flashes stock Strix OS 1.0.7.22, and it records how the stock app and stock glasses talk. All other Cuckoo OS functions are off, and C40 sends nothing to the glasses by itself.
+
+**Compared with C39:**
+
+- RayNeo AI 1.0.37 (557) instead of 1.0.21 (1).
+- One package, stock 1.0.7.22, instead of TMG26 and stock 1.0.6.11. **C40 can't flash TMG26 or any other 1.0.6.11 build.**
+- Four pages: Glasses firmware, Language, Wire log, Glasses runtime (status only; it asks only on a tap). Groups `research-catalog` and `research-catalog-wire`, PASS in the release gate on the final commit.
+- Voice, AI, to-do, captions, navigation, music, board, lock, charge limit and battery are off. **C40 can't unlock the glasses.**
+- The wizard stops on an app version it doesn't know, on an update request it doesn't recognise, and on foreign firmware in RayNeo's folder. Groups `ios1037-host`, `ios1037-download-guard`, `ios1037-full-guard`, `ios1037-full-edge`, `ota-host-1037`, `feed`, `feed-restart`, `wizard` and `phone-ota-gate`, PASS in the release gate on the final commit; the guard groups give the same refusal in five flag sets, equal to the pin. Stops taken out: `81-c40-fix-breaks` (15 of 15 breaks of the installer check caught, commit `b7f664aa`) and `83-c40-fix-target-break` (4 of 4 breaks of the target version caught, commit `16c4007f`), both PASS on commits on the way to the final one. A removal test for each of the three named stops: none found that names them one by one.
+- The wire log hides the app certificate and says only whether it was answered. Groups `wire-log`, `feed-wirelog` and `folder-note-wirelog`, PASS in the release gate on the final commit.
+- Firmware pieces are logged as a checksum, not as bytes. Group `wire-log`, PASS in the release gate on the final commit.
+- Each recorded call is marked "rayneo", "cuckoo" or "unknown". A call without a reply block is "unknown". The wire log page shows how many calls C40 made itself. Group `features-off-origin`, PASS in the release gate on the final commit.
+- **On RayNeo AI 1.0.37, Authorize no longer starts the music player or a diagnostics file** (`c40(8a)`, commit `b5b42f8dc63f561469d5cedfaf7f9c57057f6e81`). It still refuses while a Glasses runtime read is running. Group `features-off-authorize`, PASS in the release gate on the final commit.
+- **The wire log also masks names written with a space,** such as "serial number" and "API key" (`c40(8b)`, commit `263d7e92eb0d3f2d7661f133f9571b6a89d9b99e`). The limit stands under Known limits. Group `wire-log`, PASS in the release gate on the final commit.
+- **The floating Cuckoo button has its own window** above RayNeo's content, never key, and hides only over a RayNeo alert, with Cuckoo open or without a host window (`c40(9)`, commit `083d9999284e2d582d8b139adef11e13a49bc766`, and `c40(10)`, commit `afabdb8240cffaaff2375229420fa1088ab60e07`). With the earlier build the button was missing on the owner's phone (2026-12-18 09:06). Groups `hometab` and `features-off-origin`, PASS in the release gate on the final commit.
+
+### Files (C40)
+
+| | |
+|---|---|
+| Phone build | C40: RayNeo AI 1.0.37 (557), full host (`--host 1037-full`), profile `ios1037`, `com.rayneo.venus.pub` |
+| Source IPA | SHA-256 `20cc18914be5948bc6e617872589bcc420359fda4119b4807250c99f7486faa5` |
+| Runner | image ID `539482CD-EB3C-3A17-B4F2-620F527DF8A0`, SHA-256 `c14b1c5e830009b65f8242da40b39eb99f8aaf067cd4abb1534d8dac562677b5` |
+| `App`, before the two update addresses are changed | SHA-256 `cd750c209a96628bbc4cadf5cc8914dfc06c2c2568a450bb27eee68aadb2c0b7` |
+| `App`, after | expected SHA-256 `ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a`; the package's `report.json` gives `routePatchedSHA256` `ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a` and `postSigningRouteVerified` true |
+| Package | stock 1.0.7.22, 10,720,077 bytes, SHA-256 `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b` |
+| ZIPs in the finished app | exactly one, `Payload/Runner.app/TurboStockFirmware.zip`, 10,720,077 bytes, SHA-256 `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b`, no TMG. Read out of the signed IPA by `09-c40-package-3` |
+| C40 IPA with wire log (`--wire-log`) | `TurboIO-local-only.ipa`, 466,915,602 bytes, SHA-256 `45de29a398760a2d10f80ed50ea14c37eb3121b9e3565fcc9e86cedad0d60a59`, label `c40-stock10722-wirelog-3`, folder `signed-20261218-1019-c40-stock10722-wirelog-3`. Package status `SIGNED_NOT_DEVICE_ACCEPTED`, signature verified, private bootstrap not included |
+| Addon in the IPA | `TurboIOPrivateAddon.dylib`, SHA-256 `c2d6bfe7dc27f4eee42b5a903f8145a8abb6aaff0e0e688c23a0bcbaadbf4c7f`, read back out of the IPA by `09-c40-package-3`. It carries the commit `afabdb8240cf`, the line "ota release=c40; firmware=STOCK-1.0.7.22", and the wire log symbols (`TIOWireLogStart`, `TIOWireLogMaybeAutoStart`, `TIOWireLogUIInstall`, `TIOInstallWireLogHook`) |
+| Flash build, switches | `TIO_MAPKIT_ENABLED=1`, `TIO_IMAGE_RX_LAB=1`, `TIO_IMAGE_RX_WIDE=1`, `TIO_DISPLAY_PHONE=1`, `TIO_DISPLAY_FLASH=1`, `TIO_OTA_FLASH_ENABLED=1`, `TIO_CLASSIC_BINDINGS=1`, `TIO_WIRE_LOG=1`, `TIO_RELEASE=c40`, from this package's own `addon-flags.txt` (`package-logs/20261218-1018-c40-stock10722-wirelog-3.kRM7OR/`, SHA-256 `2825be8e4a3c3177eb321e4a80933d44a707ac7a7db83211ae7b770303590be9`). Addon check (`addon-check.log` there, SHA-256 `07efbf48fb1491a58485e4434c5d0cff7ec6a37e8e34c5d47bf29c071de8c56d`): release c40, firmware STOCK-1.0.7.22 `2f040d67…`, accepts Strix OS 1.0.6.11, target Strix OS 1.0.7.22. Toolchain (`toolchain.txt`, SHA-256 `b095cb279274508cc906e2a919a2c2445cc8da35e80a0c6b84cddb549acc06ac`): Xcode 27.2, build 27B52, iphoneos SDK 24B8118. The gate's firmware toolchain image: `turboio-firmware-toolchain:llvm-23.1.6-aa5db5858bf7` |
+| Build commit | `afabdb8240cffaaff2375229420fa1088ab60e07`, tree `1f411d6e043e05af5a082d0bb6f2a13e4640d45a`, the tag `app/c40` is on it. Packaging job `09-c40-package-3` (PASS, 2026-12-18 10:19:55) on this commit; release gate `09-c40-release-gate-3` (PASS, 10:18:02) on this commit and tree |
+| Glasses it accepts | **1.0.6.11 only.** Glasses on 1.0.7.22 are refused (`c40` entry of `releases.json` at commit `afabdb8240cffaaff2375229420fa1088ab60e07`) |
+
+Its pins are the `c40` entry of `releases.json` and `firmware-pins-c40.json`, both at commit `afabdb8240cffaaff2375229420fa1088ab60e07` (unchanged since `263d7e92`). The release rule allows one new shape, "stock 1.0.7.22 alone, on app 1.0.37". Groups `release-host` (every pairing of host and release, and a release with no list or a wrong one) and `pins`, PASS in the release gate on the final commit. The places agree (releases.json, FirmwarePins.h, firmware-pins-c40.json, ReleasePolicy.h, the stock-only tests, stock1722_pins.py, phone_pins): independent review, `c40-work/features-gate-review/REPORT-2.md`, question 1, read at `5e4ebb1d`. The before-and-after table: not found among the finished jobs.
+
+**Where the stock ZIP comes from:** the owner supplied it on 2026-12-07. Its file list and all its files fit together. Whether it is identical to what RayNeo served can't be shown.
+
+### What was checked (C40)
+
+| Check | Result |
+|---|---|
+| Release gate: date, commit, stages, anything skipped | On `afabdb8240cffaaff2375229420fa1088ab60e07`, tree `1f411d6e043e05af5a082d0bb6f2a13e4640d45a`: `09-c40-release-gate-3`, PASS, 2026-12-18 10:18:02, 3,240 s. All 18 stages passed: private, build, symbols, pins, toolchain, cache, fw-rebase, source-audit, package-test, host1021, fw-reproduce, host1037, fw-layout, fw-build, fw-tree-pin, fw-audit, test, preview. None skipped, no cache. Run with `TURBO_APP1037` set to the pinned 1.0.37. host1037 built C40's addon with the wire log and stopped before signing. The gate notes 10 open marks in the texts, not a reason to stop |
+| Transfer protection on both apps, 1.0.21 and 1.0.37; the fixed 1.0.21 results unchanged | Groups `ios1021-host`, `ios1021-full-guard`, `ios1021-full-edge`, `ios1021-download-guard` and the same four for 1.0.37: PASS in the release gate on the final commit. Each gives the same refusal in five flag sets, equal to the pin |
+| Recorded flash sequence replayed with the 1.0.7.22 files, and with one wrong byte, version, list, device, mode, and no authorization | `flash-sequence-1037`: PASS in the release gate on the final commit (the group covers "replay, 11 mutations, and the hook protection in a flash and a non-flash build"); the same for `flash` and `archive`. A wrong target version: `83-c40-fix-target-break`, 4 of 4 caught, on `16c4007f`. Whether the 11 mutations are exactly the six cases named here was not checked |
+| Local server: 1.0.37 requests inside and outside the window, and malformed ones | `ota-host-1037`, `feed`, `feed-wirelog` and `feed-restart`: PASS in the release gate on the final commit |
+| RayNeo's folder: a 1.0.8 folder, a 1.0.8 ZIP under our name, a link, an extra file, a changed byte | `archive` and `wizard` (with C40's release, the archive group checks the folder too), `folder-note-wirelog`, `download-only-safety`: PASS in the release gate on the final commit. Which case each group covers was not checked one by one |
+| No call of our own: without starters, with TMG26's music messages, and the list of all senders | `features-off-senders`, `features-off-reactions`, `features-off-hook`, `features-off-runtime`, `features-off-installer`, `features-off-origin`, `features-off-authorize`, `media-feed-log`: PASS in the release gate on the final commit |
+| Marked, unmarked and unknown 1.0.37 builds: only the marked one can flash | `ios1037-host`, `ios1037-full-guard`, `release-host`: PASS in the release gate on the final commit |
+| Package built twice, with the same contents | No second build of C40's final package was made. The firmware side: gate stage fw-reproduce passed (TMG25 from its tag, `aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7`); and `78-c40-final-rebuild` built TMG26 `ba125d71…` byte for byte from C40's tree at `9a036bb8` |
+| Emulator: stock 1.0.7.22 connects to an emulated phone without a certificate | `12-step8-link` (in `failed/` with FAIL for one fault line; re-judged PASS in its `result-rejudged.txt`: login, questions, time, setting and notification) and `12-step8-t2a` (PASS, one whole update, with a test image in place of TMG27). The manager closed this check (plan check 16) on 2026-12-15. Not shown: the real app and radio link |
+| Emulator: whole update, fallback, broken-off transfer and second try, with **TMG26** as the old firmware | With TMG26 `ba125d71…` and stock `2f040d67…`, all PASS: `12-step8-r1x2` (whole update, 80 %, not charging, 2026-12-16 02:24), `12-step8-f1` (fallback after a cut first start, 03:00), `12-step8-f1a` (the same update again after the fallback, 04:07), `12-step8-t3bb` (the way on from installer copy B, 04:39), `12-step8-f3r5` (with user files and a right list of recordings, 04:52; its first try `12-step8-f3r4` FAILED on our made-up list), `12-step8-f5` (the lost resource word: 28 starts in 177 s, the expected result). A broken-off transfer with TMG26 as the old firmware, then a second whole one, both at 80 % and not charging: `12-step8-f6a` (PASS, 2026-12-16 18:18; the link was lost after 6,683,916 of 18,598,632 bytes, nothing was installed, TMG26 kept running and started with Bluetooth after a restart) and `12-step8-f6b` (PASS, 18:47; from there all of stock 1.0.7.22 was sent again, installed and confirmed; the backup still holds TMG26, 7 of 7 files). The earlier broken-off runs `12-step8-t4a2`, `t4b`, `t4c` went to running 1.0.7.22 with a test image. Step 6 from resource area B (run 2) isn't needed: the owner's area tool found area A in use, NOR word at `0x188044` `0xffffffff`, RESULT: RIGHT, both areas holding TMG26's `bt_controller.bin` `dd935af2…` (`flash-copies/20261216-check_resource.txt`, SHA-256 `7e99a49749256ed5696b694b2edcf3fb89901e2621e5ae4ca96d1ceb5057b8fa`) |
+| Emulator: how stock 1.0.7.22 takes the status question's file (before step 7) | Plan check 14, done: `31-lane-g-c41-e1` (re-judged) and `32-lane-g-c41-e1b` (LOOK). Stock took the file and ended it within 0.1 s, three times out of three, without an answer, and kept working |
+| Independent review of the flash gate | c40-gate-reader: `REPORT.md` on c40(4f), commit `16c9e0f7` (four conditions, below); `REPORT-2.md` on `5e09cdce`/`cf820dc0`, then `5e4ebb1d`, then `9a036bb8` (no blocking finding). Open: N1, N2, N3 (low, under Known limits). The reviewer compiled and ran nothing. **The commits after it:** `c40-review-9a036bb8-6dc401c2/REVIEW.md` covers `9a036bb8..6dc401c2` and what runs on 1.0.37 with our features off: nothing blocking, 2 findings to fix, 8 notes. The two were fixed by `c40(8a)` and `c40(8b)`; `FIXCHECK-8a8b.md` there covers `6dc401c2..263d7e92eb0d3f2d7661f133f9571b6a89d9b99e`: PASS on all six questions. Both by reading, with a small probe of the wire log's patterns; neither ran a project test. **The floating button's window** (`c40(9)` + `c40(10)`, `263d7e92..afabdb82`): an independent review by reading found nothing blocking for C40 on 1.0.37; one should-fix for 1.0.21 and the nits go to C41 (`c40-fix-entry-20261218/C41-CARRYOVER.md`) |
+| Preview pictures of the changed pages | Job `92-c40-previews` on commit `6dc401c2`: 96 pictures, and 16 made by hand with the wire log built in. c40-features looked at all 96 and at 11 of the 16. The red REC mark is in none of them. The commits after `6dc401c2` change no page text; the gate's own preview stage passed on the final commit. The floating button can't be shown in the preview: the addon starts only inside RayNeo's app |
+
+Everything in this table ran on a computer. What the phone and the glasses showed is under the [device check](#device-check-c40).
+
+### Known limits (C40)
+
+- **RayNeo's app certificate.** On each C40 start in the cleaned logs (2026-12-18 at 09:07, 10:11, 18:25 and 18:42 PST), RayNeo AI handed its certificate to its connection library and got an answer within 10 ms. The cleaned logs don't keep the one-word answer, and what RayNeo's servers made of the certificate is not shown. With the re-signed app the glasses connected without a new pairing. RayNeo AI's update checks were answered by C40's local source, on 1.0.6.11 and on 1.0.7.22, with an offer only inside the download window.
+- **The flash to 1.0.7.22 is one-way.** A way back to 1.0.6.11 has never been tried. The owner's glasses run 1.0.7.22 since 2026-12-18.
+- **Step 6 is done:** the owner flashed stock 1.0.7.22 from C40 on 2026-12-18. The new firmware can't start if its list of recordings is damaged, so the rule stays: from step 6 until TMG27 runs with its guard, no recording of any kind on the glasses and no transfer or delete of recordings.
+- Nothing of ours can stop RayNeo's App Store app from updating the glasses to 1.0.8.
+- The wire log keeps the content of messages, notifications, captions and questions. Share it only after cleaning.
+- **The wire log doesn't mask every name.** A name with three or more words after a dot, such as `token.a.b.c=`, isn't masked. Logs are read only after cleaning.
+- If the app is stopped, about the last 2 seconds of the log are lost. (Read from code.)
+- Glasses runtime sends a small file to ask the glasses. Stock glasses aren't expected to answer. In the emulator stock 1.0.7.22 took the file and ended it within 0.1 s, three times out of three, without an answer, and kept working (`31-lane-g-c41-e1`, `32-lane-g-c41-e1b`). Step 7 keeps Glasses runtime closed all the same.
+- Push messages, Sign in with Apple and Health don't work in our build. Not checked on the device: step 5 wasn't run as written.
+- **A false stop on RayNeo's own old downloads.** RayNeo keeps firmware it downloaded itself in its download folder as `thirdapk_<md5>.zip`. C40 knows older versions only by their `Strix_OS_<version>` names, so on 2026-12-18 it stopped on two such files, stock 1.0.6.11 (9,472,935 bytes) and stock 1.0.5.12 (8,769,953 bytes), as files that don't belong to the release. Nothing was flashed. The owner backed both up and removed them; after that the folder had 0 unexpected files. C41 is to recognise these files by their hash.
+- **Glasses that already run 1.0.7.22:** the page says "There is nothing to install.", but the card still shows "Ready to continue" and **Continue** stays active. It only opens the download step. **Authorize install** stays off, so nothing can be installed. Planned for C41.
+- **In Chinese,** the rows "Glasses version read" and "Downloaded package" on the Install step end in "…", because the name of the package is long. The check marks are right. Planned for C41.
+- **On a screen 320 points wide (Display Zoom) with the largest text size,** the top of the row "Read installer mark" and the end of its text can be cut. Choose a smaller text size before the flash if you use both settings. Planned for C41.
+- **The update messages are recorded from 1.0.21 only** (review, finding 2). After the start, a message from 1.0.37 in a form we don't expect ends the transfer, and it can't be undone in that session. No sign that 1.0.37 does this.
+- **Health values can reach the log** inside RayNeo's `health_update` message to the glasses (review, N1). The guide asks for RayNeo's Health widgets off while the log records.
+- **A start can slip in just after the connection changed** (review, N2, low): the link counter is compared after stage 1 is set. Fix planned for C41.
+- `docs/flash-dump-design.md:94` still says that glasses on 1.0.7.22 "are not asked" (review, N3). That rule is gone.
+- **The REC mark has no test.** It was seen only in 8 simulator pictures made by hand. The recorder can report success when only one of its two hooks connects, so REC, and even a rising count, could hide a missing part. The owner's count check before the flash stays.
+
+### Device check (C40)
+
+The owner went on to step 6 before we had read the step-5 log, so step 5 wasn't run as written. The rows below come from the cleaned wire logs, from C40's gate file read from the phone (written 2026-12-18 18:54:19) and from the floating button's diagnostics file. Times are PST.
+
+| Step | Result |
+|---|---|
+| Install | C40 `-wirelog-3` (IPA `45de29a3…`) installed by the owner over RayNeo AI on 2026-12-18 at 18:18. `-wirelog-2` had been on the phone since 09:06; its floating button was missing |
+| The floating button | Shown: its diagnostics file (2026-12-18 18:35) says host found, `state=shown` |
+| 5: login, connection without pairing | Not done as a step. Login: not shown. On every C40 start in the logs the glasses connected as bonded glasses, without a new pairing |
+| 5: no offer with the window closed; "Stock 1.0.7.22" inside it | With the window closed, every update check had no offer (`-wirelog-2` at 09:07, `-wirelog-3` at 18:25, and the flash launch until 18:43:10). Inside the window, at 18:43:13, the local source offered "Stock 1.0.7.22" (MD5 `2669f939…`, 10,720,077 bytes) and served it at 18:43:21 |
+| 5: the downloaded files match | Not done in step 5. In step 6 RayNeo's folder had 0 unexpected files before the download (18:43:06) and after it (18:43:25), and the gate validated all 372 of RayNeo's transfer frames (18,598,632 bytes) and refused none |
+| 5: the app's certificate | Not done as a step. What the logs show is under [Known limits](#known-limits-c40) |
+| 5: log 1 has 0 "cuckoo" records, and every "unknown" one is explained | Not done as written. The logs of `-wirelog-2` (09:07 and 10:11) and of `-wirelog-3` before the flash (18:25) have 0 "cuckoo" and 0 "unknown" calls. The flash log has 14 "cuckoo" calls, one file (the status question it starts with) and 13 messages, all from 18:43:26 to 18:43:31: the installer-mark read. Every other call is "rayneo" |
+| 5: the counter reads 0, then 1 after one status question | Not done: the owner went on to step 6 |
+| 5: RayNeo's download folder | At 18:26 C40 stopped on two of RayNeo's own old downloads (see [Known limits](#known-limits-c40)). The owner removed them at 18:42:48; after that, 0 unexpected files |
+| 6: the flash; time from restart to reconnect | Flashed by the owner, from a launch at 18:42:58. The gate read the glasses' version and installer mark (`versionMatched`, `installerCheck`), was authorized, and refused nothing: no stops, no failure, Auto Update off. RayNeo's transfer frames ran from 18:43:37 to 18:47:58. The link was lost at about 18:48:19 and was back at about 18:49:11, about 52 s later. From 18:49:52 RayNeo reports the glasses' version as `01.00.07.0022` and offers no update |
+| 6: the installer's signs in the log (changed file list, resource note) | Not read: the cleaned flash log was read for the times, the versions, the folder and the calls of our own |
+| 7: the recording is complete | Not run |
+
+### Way back (C40)
+
+None of these has been tried on a device.
+
+- **Before the flash, C40 misbehaves:** a corrected C40 over it. Only if we say so: C39 over it, never C38. Whether that needs a new login and pairing was not decided; after the flash it no longer applies.
+- **The flash fails at its first start:** the glasses should return to TMG26. Don't flash again until we have read the log. (On 2026-12-18 the first start worked.)
+- **After the flash:** no way back to 1.0.6.11, and none to C39. A corrected C40 is the way out.
+- **C41 + TMG27** is the next release, not a way back.
+
+
+### Build (C40)
+
+1. Set `TURBO_APP1037` in `$TURBO_INPUTS/package.env` to the pinned RayNeo AI 1.0.37.
+2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release`.
+3. Package: `bash scripts/turbo-package.sh --host 1037-full --wire-log --release c40 <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing.
+
+This tree builds C40 with `--release c40` (and C39 + TMG26 with `--release c39`).
+
+### Flash (C40)
+
+Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, read "If the gate refuses, or the transfer stops".
+
+### Conditions before packaging and release (C40)
+
+From the independent review of c40(4f) (c40-work/features-gate-review/REPORT.md), all four accepted by the manager on 2026-12-15. All four are closed.
+
+| # | Condition | Who checks it | State |
+|---|---|---|---|
+| 1 | The release with stock 1.0.7.22 alone, the packager row for 1.0.37 and the pins are in place and reviewed before any package is built | the second reader, orchestrator-2 | Done. `REPORT-2.md` (c40-gate-reader, 2026-12-15, up to `9a036bb8`) finds that the places agree and that no check got weaker; the commits from there to the final one change neither the pins nor the release list (`git diff --stat`). `release-host` and `pins` in the PASS in the release gate on the final commit |
+| 2 | The finished addon and IPA hold exactly one package, STOCK-1.0.7.22, SHA-256 `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b`, read out of the finished IPA | the packaging job, orchestrator-2 | Done: `09-c40-package-2`, PASS 2026-12-16 21:07:44, read one ZIP, `TurboStockFirmware.zip`, 10,720,077 bytes, SHA-256 `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b`, out of the signed IPA; again by `09-c40-package-3` (PASS 2026-12-18 10:19:55) for the released package |
+| 3 | The release gate ran with `TURBO_APP1037` set, so against the real 1.0.37 app; for a release with host 1037-full the gate fails without it (c40(4j)) | the gate, orchestrator-2 | Done: `09-c40-release-gate-2`, "TURBO_APP1037 is the pinned 1.0.37 with its frameworks"; again in `09-c40-release-gate-3` on the build commit |
+| 4 | Step 5 showed the 1.0.37 messages that can be seen without flashing: an ordinary version read with its outer form, device ID and reply | the owner's step 5, read by the manager | Closed by the step-6 evidence, not by step 5 (the owner went to step 6 before our step-5 read): the gate read the glasses' version and installer mark through 1.0.37's own update messages (versionMatched, installerCheck), validated all 372 of RayNeo's transfer frames and refused none (C40's preparation-status.json from the phone, 2026-12-18 18:54:19). |
+
+## Earlier release: C39 + TMG26
+
+Released on the owner's instruction of 2026-12-16: "release". The tags `app/c39` and `fw/tmg26` are on the build commit `e0c47460`.
+
+On 2026-12-16 the owner reported: TMG26 flashed from C39, with installer copy A in use; the status read from the glasses shows TMG26, build identity `c6f61124…`, and no Bluetooth line; the next song by the knob works, and the Lyrics lead works. The owner's first full flash copy was checked on the computer: COMPLETE (`check_backup.py`) and RIGHT (`check_resource.py`, area A in use). The owner skipped the wire-log check.
 
 **This is a preparation build.** Apart from the lyrics setting and the next-song fix, it adds nothing you use every day. It prepares the glasses for a later move to a newer Strix OS version: they carry a spare Bluetooth file for the case that such an update fails, and you can check their recovery backup before you start one.
 
@@ -18,20 +158,20 @@ TMG26 is TMG25 with:
 - **A spare Bluetooth file.** Strix OS starts Bluetooth only with its own version's `bt_controller.bin`. If a failed update leaves another version's file behind, the older firmware cannot start Bluetooth and restarts over and over. TMG26 carries the stock 1.0.6.11 file inside its main firmware and uses it only when the normal one is missing or refused. The spare has to pass the same checks. Nothing is written to storage. While the glasses run on it, they say so in their status (bit 18).
 - **Flash copy.** After a tap on the phone the glasses send a copy of their own flash memory: the 128 MiB NAND and the 16 MiB main NOR. They only read, and only from a fixed list of regions (bit 16). It is not a backup you can restore: there is no way to write it back. Coverage and guard rails are in [docs/flash-dump-design.md](../docs/flash-dump-design.md).
 - **Recovery backup status.** When the phone asks for the status, the glasses check the names, sizes and first bytes of the files in their recovery backup, as the update installer does (bit 17). They do not compare the contents.
-- **Next song by scrolling.** A forward turn of the knob on the Music page now plays the next song. Until now the page reacted, but the song stayed.
+- **Next song by scrolling.** A forward turn of the knob on the glasses' Music page now plays the next song. Until now the page reacted, but the song stayed. With the Music page open and the display dark, a turn may change the song without showing anything; this has not been tried on glasses.
 
 C39 is C38 with:
 - **Flash copy** (Cuckoo › Settings › Developer › Flash copy). The order is fixed: list of files, recovery backup, block map, fonts, the two resource areas. After the first 2 MB the copy stops by itself and shows how long the rest takes. Personal data (settings, notes, recordings, logs, the glasses' identity, pairing keys and PIN record) is copied only if you add it, after two questions. An unfinished copy goes on only while the firmware and the backup on the glasses are the same as when it began; otherwise the page says "Out of date" and offers "Delete copy and start again".
-- **Installer in use.** The Flash copy page reads which of the two installer copies the glasses use, A or B. Install a newer Strix OS version only when it says A; otherwise don't install it and ask.
+- **Installer in use.** The Flash copy page reads which of the two installer copies the glasses use, A or B. Install a newer Strix OS version only when it says A; otherwise don't install it and ask. It reads only after a tap on **Read installer mark**; before that it says "Not read".
 - **Recovery backup** on Developer › Glasses runtime: "Backup looks complete", "Backup looks incomplete", "Backup missing", "Cannot tell" or "Not checked", with the reason. **This is a first look, not the check. Only COMPLETE from the computer tool, [tools/flash-dump](../tools/flash-dump/README.md), opens a flash step.**
 - **A Bluetooth line** on the same page, only while the glasses run on the spare file.
-- **A wire log that masks more.** It also hides values under a bare `id`, under `identifier` and after `device-id=`. It keeps nothing of a flash copy's file events.
-- **Lyrics lead.** Synced lyrics can appear on the glasses up to 3 s earlier, in steps of a quarter second. The default is 0.5 s; Off gives the old timing. The setting is on the Music page, below Synced lyrics.
+- **A wire log that masks more.** It also hides values under a bare `id`, under `identifier` and after `device-id=`. It hides the PIN that you set for the glasses lock, and it keeps nothing of a flash copy's file events.
+- **Lyrics lead.** Synced lyrics can appear on the glasses up to 3 s earlier, in steps of a quarter second. The default is 0.5 s; Off gives the old timing. The setting is on the phone, at Cuckoo › Music, below Synced lyrics. It works with TMG25 on the glasses too (read in the code).
 - **Display fixes.** States are named in words in both languages, a control that is off looks off, a song's position and length stay on one line, and several pages are no longer cut at the largest text size.
 
-**Known limits (C39 + TMG26).** Seen in the emulator, in host tests or in the code. TMG25's known limits, in [the C38 section](#c38--tmg25), still apply.
-- **Not yet tried on glasses:** the spare Bluetooth file, the flash copy and the recovery backup status.
-- **The main firmware is 646,912 bytes larger than TMG25's.** No firmware of that size is known to have started on these glasses.
+**Known limits (C39 + TMG26).** Seen in the emulator, in host tests or in the code. TMG25's known limits, in [the C38 section](#earlier-release-c38--tmg25), still apply, except the forward turn of the knob, which TMG26 fixes.
+- **Not yet tried on glasses:** a start on the spare Bluetooth file. What the owner saw of the rest is under the device check.
+- **The main firmware is 646,912 bytes larger than TMG25's.** It started on the owner's glasses (2026-12-16).
 - **Make no voice recording while a copy runs,** and no Lifelog recording or call either. Nobody has tried it, and neither the phone nor the glasses check for it.
 - **The copy does not run while the wire log records,** and it stops when recording starts. So no wire log shows a copy. If a copy stops, take a screenshot of the Flash copy page. It shows the reason only until the app closes or a new copy starts. The copied files keep the reason too, in `manifest.json`, until the next run starts, and the computer tool prints it as "last stop".
 - **The copy needs the app in front and the glasses connected.** If either goes, it stops and waits for your tap. After two disconnects in a row it stays off until you switch it on again.
@@ -50,26 +190,31 @@ C39 is C38 with:
 | TMG26 `nuttx_bth.bin` | SHA-256 `8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd`, unchanged from TMG25 |
 | TMG26 build identity (status `build`) | `c6f61124b80285e849aaeeccc5d165d9790193a4c1fdc76b036d053bef6af7bb` |
 | Toolchain | LLVM/LLD 23.1.6 |
-| C39 IPA, wire log (`--host 1021-full --wire-log`) | [FILL: file name, bytes, SHA-256, label; source: `turbo-package.sh` report of the C39 package] |
-| Build commit | [FILL: commit of the IPA and of the release gate; source: `turbo-package.sh` report and `turbo-gate.sh --release`] |
+| C39 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 449,029,164 bytes, SHA-256 `3ea3a5002f09e7b1221ce96302f11a975b465269dd73d48eadbb0157e1d64d96`, label `c39-tmg26-wirelog` |
+| Build commit | `e0c474603a2386ae4d44aac76a022de2dbe33a0a`, the commit of the IPA and of the release gate; the tags `app/c39` and `fw/tmg26` are on it |
 
 Its pins are the `c39` entry of [releases.json](releases.json) and [firmware-pins-c39.json](firmware-pins-c39.json).
 
 ### What was checked (C39 + TMG26)
 
-- **Release gate.** [FILL: result, commit, date and any skipped stage; source: `turbo-gate.sh --release` on the final C39 commit.]
-- **The ZIP.** Two builds of the release source gave the same bytes, and the audit of the ZIP passed (2026-12-15). [FILL: the same ZIP from the released commit, and the checks on its own bytes; source: jobs `14-lane-g-t26-final-rebuild-*` and `15-lane-g-t26-final-check4-*` on the final commit.]
+- **Release gate.** Passed on the build commit `e0c47460` on 2026-12-16 (3,010.7 s): all 17 stages, no cache, nothing skipped. Its own build of the firmware was the pinned ZIP.
+- **The ZIP.** Two builds of the release source gave the same bytes, and the audit of the ZIP passed (2026-12-15). From the build commit `e0c47460` it was built again with the same bytes and the same build identity, and the checks on its own bytes passed: the start audit, the firmware groups and all 7 image steps (jobs `14-lane-g-t26-final-rebuild-e0c47460` and `15-lane-g-t26-final-check4-e0c47460`).
 - **Spare Bluetooth file, in the emulator.** On an emulator-only image of this code, Bluetooth started from the spare file when the normal one was the wrong version, damaged or missing, and when the storage partition could not be mounted. In one run the firmware, restored after a failed update, started with the newer version's files in both places and kept running. With a damaged spare the firmware failed as stock does. On the TMG26 candidate before its last two fixes (the next song on the Music page and the flash copy's battery check), nine runs passed on 2026-12-15, with the files put in place by the test. They were not repeated: compared byte by byte, the final ZIP differs only in these two fixes, the build identity, the addresses that moved by 4 bytes and the main firmware's MD5 in the file list. With a good file the spare was not used, and the file loaded at the same moment as on TMG25. With the file missing, damaged or of another version, and with the file system of both resource partitions destroyed (they then came up empty), Bluetooth started from the spare and an emulated phone connected. With all of the newer version's resource files in both places the firmware stayed up for 600 emulated seconds. When the storage did not start at all, or the file was missing and the spare damaged, Bluetooth did not start, as on stock. The Bluetooth start task never used 2,188 of its 4,000 bytes of stack.
-- **An update and its fallback, in the emulator.** [FILL: TMG26 takes an update to the newer stock version; a failed first start goes back to TMG26, also with the newer version's files left behind; source, with real transfers over the emulated link: first `30-lane-g-trial-transfer-on-10722`, then `12-step8-r0`, `-r1`, `-t2a`, `-t2b`, `-t2c`, `-t3`, `-t3b`; with the update put in place by the test: jobs `41-lane-g-t26-08-update`, `-09-recovery-a`, `-10-recovery-c` and `42-lane-g-t26-12-recovery-e`.]
-- **Flash copy, in the emulator.** On an earlier emulator-only image, the whole recovery backup came over the emulated link in nine parts. All 9,216 pages equalled the emulator's storage, and the computer tool said COMPLETE. It said INCOMPLETE with a file taken out and ABSENT with an empty backup. The copy made no NAND write of its own; writes to the main NOR were not counted. The phone side has been corrected since. [FILL: the same on TMG26, with NOR writes counted; source: jobs `30-lane-e-dump18-tmg26-*` and `30-lane-e-dump15-tmg26-*`.]
-- **The final ZIP, in the emulator.** It was installed over TMG25 over the emulated link, without a charger, at 80 % battery. Still without a charger, the glasses then gave their installer mark and sent the first part of a flash copy (256 KiB). Without a charger at 15 %, they refused a copy. In a separate check of the ZIP's main firmware, outside this installation, one step of the knob forward on the Music page asked the phone for the next song. Both last fixes, the next song and the flash copy's battery check, also have host tests.
-- **Recovery backup status, in the emulator.** On emulator-only images, the glasses reported a complete backup, one with a file missing and an empty one correctly. [FILL: the same on TMG26; source: the status step of jobs `30-lane-e-dump18-tmg26-*` and `30-lane-e-dump15-tmg26-*`.]
-- **The phone side.** [FILL: number of test groups and result; source: `test.py` in the release gate.] [FILL: number of preview pictures and who looked at them; source: job `45-lane-c39-phone-shots` and the gate's preview stage.]
+- **An update and its fallback, in the emulator.** These ran on the TMG26 candidate before its last two fixes (ZIP `572ed6d3…`) and were not repeated on the final ZIP. With real transfers over the emulated link: first, a running stock 1.0.7.22 took a 1.0.7.22 port test image and confirmed it (`30-lane-g-trial-transfer-on-10722`). Then the phone sent TMG26 to TMG25: it confirmed and wrote the backup itself (`12-step8-r0`). From there stock 1.0.7.22 installed and confirmed, and the backup still held TMG26 (`12-step8-r1`). With the port test image standing in for TMG27, an update confirmed (`-t2a`), and a first start that was cut off went back to TMG26, which started Bluetooth from its spare file (`-t2b`). After that fallback, stock 1.0.7.22 (`-t3`) and TMG26 again (`-t3b`) installed and confirmed. A first start that gave up by itself (`-t2c`) went back to TMG26 too, but its record says FAIL: the judge found TMG26's `nuttx_ota.bin` not restored and saw no advertising. The lane's notes say that the judge was corrected and passed it on a second reading; the record was not rewritten. With the update put in place by the test, in one emulator process: the update from 1.0.6.11 to 1.0.7.22 started and confirmed (`41-lane-g-t26-08-update`), and after a failed first start the glasses went back to TMG26, which advertised and held (`-09-recovery-a`, `-10-recovery-c`). Started again with 1.0.7.22's resource files in both places, TMG26 used its spare Bluetooth file and ran 76 s or more without a fault (`-10-recovery-c-state`). Beside a control on 1.0.6.11's files, it advertised and ran 30 s or more on 1.0.7.22's, with 12 resource error lines and 11 of 13 screen checkpoints that differ from the control; that run has no single verdict (`42-lane-g-t26-12-recovery-e`).
+- **Flash copy, in the emulator.** On an earlier emulator-only image, the whole recovery backup came over the emulated link in nine parts. All 9,216 pages equalled the emulator's storage, and the computer tool said COMPLETE. It said INCOMPLETE with a file taken out and ABSENT with an empty backup. The copy made no NAND write of its own; writes to the main NOR were not counted. The phone side has been corrected since. On the TMG26 candidate before its last two fixes (ZIP `572ed6d3…`), the whole backup came over in nine parts, every page equalled the emulator's storage, and the computer tool said COMPLETE; with a file taken out it said INCOMPLETE, and with no backup ABSENT. No run changed the main NOR while a part was open, and its 16 MiB were the same before the first part and after the last. Four copies saw NAND writes to the data partition while a part was open, where stock writes its own files, and one run needs its order of events read by hand; those five runs are marked for a look, not passed. The glasses refused a copy with a battery too warm or a temperature that could not be read, and refused a part asked for while stock sent its own file (jobs `30-lane-e-dump18-tmg26-*` and `30-lane-e-dump15-tmg26-*`).
+- **The final ZIP, in the emulator.** It was installed over TMG25 over the emulated link, without a charger, at 80 % battery. Still without a charger, the glasses then gave their installer mark and sent the first part of a flash copy (256 KiB). Without a charger at 15 %, they refused a copy. In a separate check of the ZIP's main firmware, outside this installation, one step of the knob forward on the Music page asked the phone for the next song. Both last fixes, the next song and the flash copy's battery check, also have host tests. The Lyrics lead has host tests only.
+- **Recovery backup status, in the emulator.** On emulator-only images, the glasses reported a complete backup, one with a file missing and an empty one correctly. On the TMG26 candidate before its last two fixes (ZIP `572ed6d3…`) they did the same: complete, one file missing, and none, with bit 18 clear in every run.
+- **The phone side.** In the release gate all 126 test groups of `test.py` passed. The gate's preview stage made 705 pictures (141 screens × 5) and passed. Job `45-lane-c39-phone-shots` made 115 of 115 pictures at `c1c15b59`, every screen's check passed; its record does not say who looked at them.
 - **Evidence:** everything above is emulator and host evidence. The emulator had no real phone app, Bluetooth link or boot loader. What the owner saw on the glasses is under the device check.
 
 ### Device check (C39 + TMG26)
 
-TMG26 has not been flashed from C39 yet. The checklist is in [firmware/README.md](../firmware/README.md#tmg26-device-check).
+On 2026-12-16 the owner reported: TMG26 flashed from C39, with installer copy A in use; the status read from the glasses shows TMG26, build identity `c6f61124…`, and no Bluetooth line; the next song by the knob works, and the Lyrics lead works. The owner's first full flash copy was checked on the computer: COMPLETE (`check_backup.py`) and RIGHT (`check_resource.py`, area A in use). The owner skipped the wire-log check. The checklist is in [firmware/README.md](../firmware/README.md#tmg26-device-check).
+
+**Known issues seen on the glasses:**
+- Once, at the install restart (12:38:59 PST), the phone app crashed inside RayNeo's own networking code (RayneoNet, `RNTransferSender.disconnect`), with no addon frame on any thread. The flash completed and the install succeeded.
+- The phone's Recovery backup line reads "Cannot tell", because the backup probe stops after 500 ms on real flash. The backup itself is complete; the fix goes into TMG27.
+- "Stay unlocked while worn" still locked while the owner wore the glasses. The TMG27 worn lock (folded + head motion) replaces it.
 
 ### Way back (C39 + TMG26)
 
@@ -82,19 +227,19 @@ None of these steps has been tried on a device.
 
 Each flash that confirms replaces the recovery backup with its own files. If you go back, the checked backup of TMG26 is gone.
 
-### Build
+### Build (C39 + TMG26)
 
 1. Set `TURBO_APP1021` in `$TURBO_INPUTS/package.env`.
 2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release` (`--candidate` skips the previews and the release-only firmware stages).
 3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
 
-The tree builds C39 + TMG26. Build C38 + TMG25 from the tags `app/c38` and `fw/tmg25`, C37 + TMG24 from `app/c37` and `fw/tmg24`, C36 + TMG23 from `app/c36` and `fw/tmg23`, C35 + TMG22 from `app/c35` and `fw/tmg22`, C34 + TMG22 from `app/c34` and `fw/tmg22`, and C31 + TMG20 from `app/c31` and `fw/tmg20`.
+This tree also builds C39 + TMG26; name it with `--release c39`. Build C38 + TMG25 from the tags `app/c38` and `fw/tmg25`, C37 + TMG24 from `app/c37` and `fw/tmg24`, C36 + TMG23 from `app/c36` and `fw/tmg23`, C35 + TMG22 from `app/c35` and `fw/tmg22`, C34 + TMG22 from `app/c34` and `fw/tmg22`, and C31 + TMG20 from `app/c31` and `fw/tmg20`.
 
-### Flash
+### Flash (C39 + TMG26)
 
-Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, read "If the gate refuses".
+Follow C39's guide, in the git history of [OTA.md](OTA.md), in the commits just before C40's guide: "Flash", then "After the flash". If the phone refuses, read "If the gate refuses".
 
-## C38 + TMG25
+## Earlier release: C38 + TMG25
 
 C38 + TMG25 is the way back from C39 + TMG26: install C38 over the app, then flash TMG25 from it (C39 cannot flash TMG25).
 
@@ -118,6 +263,7 @@ C38 is C37 with:
 - **No Spotify sign-in.** The Spotify section of the Music page, the Client ID and Developer › Logs › Spotify sign-in are gone. A song in the Spotify app shows like any other app's, with the same controls and the cover lookup. Gone with the sign-in: playback on another Spotify device, starting playback from the page when nothing plays on this iPhone, and Spotify's own covers. C38 deletes the stored Client ID and sign-in from the phone, once; if the phone's keychain refuses, it tries again at the next start. It revokes nothing at Spotify. The lyrics switch keeps its setting. The glasses are now the only source of songs, so with stock, TMG23 or older on them C38 shows no music.
 
 **Known limits (C38 + TMG25).** Seen in the emulator, in host tests or in the code. TMG24's known limits, in the [C37 section](#earlier-release-c37--tmg24), still apply unless a line here replaces them.
+- **A forward turn of the knob does not change the song.** The glasses show Next, and the song stays. A press and a backward turn work, and so do the phone's buttons. TMG26 fixes it.
 - **No off switch in any build.** Only a boot-guard trip turns music from any app off while TMG25 is on the glasses.
 - **A command can arrive late.** Right after a connect or a burst of notifications the iPhone's link can be busy. In the emulator one Play waited 7.4 s. The glasses then report no answer; the command may still take effect. Until the late answer comes, or for 10 s, the phone sends no other command: its buttons are off, and a key on the glasses shows its symbol but does nothing.
 - **A key on the glasses shows its symbol before the iPhone answers.** If the app ignores the command, the symbol was shown and nothing changed. The page follows the app's real state. The phone's status line can do the same: it says Paused once the iPhone has accepted the command, even if the app then does nothing.

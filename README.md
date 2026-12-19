@@ -7,7 +7,7 @@ English | [中文](README-zh.md)
 An unofficial SDK and set of patched builds for RayNeo iO glasses. It has two parts:
 
 - **Phone addon.** Objective-C and C code that runs inside the RayNeo AI iPhone app. It adds music with lyrics from any app on your iPhone, Apple Maps navigation, a Pomodoro timer, your own AI model, dashboards and mini-apps.
-- **Glasses firmware.** Patched Strix OS builds for the glasses, built from one source tree. TMG26, a candidate that is not released yet, prepares the glasses for a newer Strix OS version: it carries a spare Bluetooth file and can send a copy of its flash memory to the phone, so the recovery backup can be checked. It keeps the music controls, the Do Not Disturb screen, the dashboard board, the 16 px notification card, the PIN lock, the battery pages and the pixel text of earlier releases.
+- **Glasses firmware.** Patched Strix OS builds for the glasses, built from one source tree. TMG26, the last firmware release, prepares the glasses for a newer Strix OS version: it carries a spare Bluetooth file and can send a copy of its flash memory to the phone, so the recovery backup can be checked. It keeps the music controls, the Do Not Disturb screen, the dashboard board, the 16 px notification card, the PIN lock, the battery pages and the pixel text of earlier releases.
 
 It is for developers. It is not a finished product. If you just want to use the glasses, keep the official app and firmware.
 
@@ -42,23 +42,38 @@ In the RayNeo app, Cuckoo in the tab bar opens Cuckoo OS. When that tab is not s
 
 A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 
+## C40
+
+C40 is the current phone release. It was released on 2026-12-18 (tag `app/c40`; there is no `fw/` tag, because it carries no firmware of ours). It runs on RayNeo AI 1.0.37 (557), records how RayNeo's app and the glasses talk in the wire log, and has the Cuckoo OS features off. Its flash wizard flashes one package: RayNeo's own unchanged Strix OS 1.0.7.22, onto glasses on 1.0.6.11. **It holds no TMG firmware, so it is no way back to one.** The move to 1.0.7.22 is one-way: no way back to 1.0.6.11 has been tried.
+
+| | |
+|---|---|
+| Phone build | C40: RayNeo AI 1.0.37 (557), full build, with the wire log |
+| Firmware | Stock Strix OS 1.0.7.22, unchanged |
+| Stock 1.0.7.22 ZIP SHA-256 | `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b` |
+
+On 2026-12-18 the owner installed C40 and flashed stock 1.0.7.22 from it. C40's gate validated all 372 of RayNeo's transfer frames and refused none, and the glasses came back on 1.0.7.22. The checks planned before the flash (step 5) were not run as written. Until TMG27 runs with its guard, make no recording on the glasses, and don't transfer or delete recordings. The steps are in [OTA.md](ios-addon/OTA.md), and the hashes, limits and device check in the [release record](ios-addon/RELEASE.md#c40-the-recorder-and-stock-flasher).
+
 <a id="ios107-update"></a>
 
 ## C39 + TMG26
 
-**C39 + TMG26 is a candidate and not released yet.** Until the owner releases it, C38 + TMG25 is the current release. Do not flash the candidate unless the owner has approved that flash.
+C39 + TMG26 is the last release with firmware of ours. It was released on 2026-12-16 (tags `app/c39` and `fw/tmg26`). C40 can't flash TMG26.
 
 Always use the phone build and the firmware as a pair. **Install C39 first, then flash TMG26:** C38 and older refuse TMG26's status. C39 carries two packages, and you pick one in its flash wizard: TMG26, or stock Strix OS 1.0.6.11 to go back. C39 cannot flash TMG25: to go back to TMG25, install C38 first and flash TMG25 from it. Never flash TMG21 or a ZIP the release record calls superseded.
 
 | | |
 |---|---|
 | Phone build | C39: RayNeo AI 1.0.21 (1), full build |
-| Firmware | TMG26: TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash and the recovery backup's status, on stock Strix OS 1.0.6.11 |
+| Firmware | TMG26: TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash, the recovery backup's status and the next song by the knob, on stock Strix OS 1.0.6.11 |
 | TMG26 ZIP SHA-256 | `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` |
 
 Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). C38 + TMG25 is the way back.
 
 This is a preparation build. Apart from the lyrics setting and the next-song fix, it adds nothing you use every day. It prepares the glasses for a later move to a newer Strix OS version, and lets you check their recovery backup first. New in TMG26 and C39:
+
+- **Next song by the knob.** On the glasses' Music page a forward turn now plays the next song. It needs TMG26: before, the glasses showed Next, but the song stayed.
+- **Lyrics lead.** Synced lyrics can appear on the glasses up to 3 s earlier. The setting is on the phone, at Cuckoo › Music, below Synced lyrics: Off to 3 s, in steps of a quarter second, 0.5 s unless you change it.
 
 <a id="flash-copy"></a>
 
@@ -67,7 +82,7 @@ This is a preparation build. Apart from the lyrics setting and the next-song fix
 - **A spare Bluetooth file.** After a failed update to a newer Strix OS, the older firmware can be left without a Bluetooth file it accepts. TMG26 then starts Bluetooth from its own copy, and the phone says so.
 - **The wire log masks more device IDs.** An ID that stands alone in a text or inside a glasses frame can still be in a file, so remove such IDs before you share one.
 
-So far these features have run only in the emulator and in tests on a Mac, not on glasses. TMG26 has not been flashed from C39 yet.
+On 2026-12-16 the owner reported: TMG26 flashed from C39, with installer copy A in use; the status read from the glasses shows TMG26, build identity `c6f61124…`, and no Bluetooth line; the next song by the knob works, and the Lyrics lead works. The owner's first full flash copy was checked on the computer: COMPLETE (`check_backup.py`) and RIGHT (`check_resource.py`, area A in use). The owner skipped the wire-log check. Known issues: once, at the install restart (12:38:59 PST), the phone app crashed inside RayNeo's own networking code (RayneoNet, `RNTransferSender.disconnect`), with no addon frame on any thread. The flash completed and the install succeeded. The phone's Recovery backup line reads "Cannot tell", because the backup probe stops after 500 ms on real flash. The backup itself is complete; the fix goes into TMG27. "Stay unlocked while worn" still locked while the owner wore the glasses. The TMG27 worn lock (folded + head motion) replaces it. A start on the spare Bluetooth file has not been tried on glasses.
 
 ### What earlier releases added
 
@@ -77,7 +92,7 @@ C38 + TMG25 was released on 2026-12-15 (tags `app/c38` and `fw/tmg25`). New in T
 
 #### Controls for the music that is playing
 
-- **On the glasses.** On the Music page, press the knob to pause or play; turn it for the next or the previous song. It works for whichever iPhone app is playing, and that app decides which commands it accepts. The keys go through the RayNeo app on the phone, so it must be running and connected.
+- **On the glasses.** On the Music page, press the knob to pause or play; turn it for the next or the previous song (the next one only from TMG26 on: with TMG25 the glasses show Next, but the song stays). It works for whichever iPhone app is playing, and that app decides which commands it accepts. The keys go through the RayNeo app on the phone, so it must be running and connected.
 - **On the phone.** The Music page shows previous, play or pause, and next for the same song. A button is off when the app does not offer that command, and the status line says what became of the command. The buttons appear a few seconds after the glasses connect.
 - **You see the command on the glasses.** For one second the cover's place shows a symbol and the song's line shows Paused, Playing, Next or Previous. The lyrics stay. A press or a turn on the glasses shows it at once, before the app has answered; a button on the phone shows it once the iPhone has accepted the command.
 - **Music from any app is always on.** The switch is gone, and TMG25 ignores an Off stored by TMG24.
