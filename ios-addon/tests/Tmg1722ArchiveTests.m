@@ -1,0 +1,131 @@
+// A release with a TMG build first and RayNeo's stock firmware of its base second, both on 1.0.7.22 (C41: TMG27 and stock 1.0.7.22): both
+// ZIPs, both unpacked folders and the download folder. The C39 form (base 1.0.6.11) is ExperimentalOTATests.m, the stock-only form (C40) is
+// tests/StockOnlyArchiveTests.m; test.py picks by the release's entry.
+// argv: <TMG ZIP> <stock ZIP> <TMG folder> <stock folder> <the release's base stock ZIP>.
+#import "ExperimentalOTA.h"
+#import "FirmwarePins.h"
+#import "TIOLanguage.h"
+#include <assert.h>
+// Each package's own entry, written out by hand so a wrong generated value fails.
+typedef struct {const char *name,*kind,*resource,*sha;int bytes,unchanged;} Want;
+static const Want Wants[2]={
+    {"TMG27","TMG","TurboWeReadCandidate.zip","2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602",11104081,17},
+    {"STOCK-1.0.7.22","STOCK","TurboStockFirmware.zip","2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b",10720077,19}};
+int main(int argc,const char **argv){@autoreleasepool{
+    assert(argc==6);NSError *error=nil;NSFileManager *fm=NSFileManager.defaultManager;
+    NSURL *sources[2]={[NSURL fileURLWithPath:@(argv[1])],[NSURL fileURLWithPath:@(argv[2])]};
+    NSURL *folders[2]={[NSURL fileURLWithPath:@(argv[3]) isDirectory:YES],[NSURL fileURLWithPath:@(argv[4]) isDirectory:YES]};
+    NSData *zips[2]={[NSData dataWithContentsOfURL:sources[0]],[NSData dataWithContentsOfURL:sources[1]]};assert(zips[0]&&zips[1]);
+    // The release: two packages, TMG27 first (the default), stock 1.0.7.22 second; one target and one folder for the release.
+    assert(TIOOTAPackageCount()==2&&!TIOOTAPackageAt(2));NSDictionary *pk[2]={TIOOTAPackageAt(0),TIOOTAPackageAt(1)};assert(pk[0]&&pk[1]);
+    assert([TIOOTARelease() isEqual:@"c41"]&&[TIO_FW_BASE isEqual:@"1.0.7.22"]&&[TIOOTAReleaseFolder() isEqual:@"Strix_OS_1.0.7.22"]&&[TIOOTAReleaseHosts() isEqual:@[@"1037-full"]]);
+    assert([TIO_FW_OTA_VERSION isEqual:@"Strix OS 1.0.7.22"]&&[TIO_FW_OTA_FOLDER isEqual:@"Strix_OS_1.0.7.22"]&&[TIO_FW_FEED_VERSION_NAME isEqual:@"0100070022"]&&TIO_FW_FEED_VERSION_CODE==100070022);
+    // C41-PLAN: the target version stands in each package's entry (the install takes it from there), with the versions each accepts:
+    // TMG27 only glasses on 1.0.7.22, stock both 1.0.6.11 (the step to 1.0.7.22) and 1.0.7.22 (the way back from TMG27).
+    NSString *stockName=[NSString stringWithFormat:TIOText(@"ota.package.stockName"),@"1.0.7.22"];NSString *names[2]={@"TMG27",stockName};
+    for(int i=0;i<2;i++){NSDictionary *p=pk[i];const Want *w=&Wants[i];
+        assert([p[@"name"] isEqual:@(w->name)]&&[p[@"kind"] isEqual:@(w->kind)]&&[p[@"resource"] isEqual:@(w->resource)]);
+        assert([p[@"zipBytes"] intValue]==w->bytes&&[p[@"zipSHA256"] isEqual:@(w->sha)]&&zips[i].length==(NSUInteger)w->bytes);
+        assert([p[@"otaVersion"] isEqual:@"Strix OS 1.0.7.22"]);
+        assert([p[@"memberPins"] count]==20&&[p[@"memberPins"][@"OtaFileInfo.json"] isKindOfClass:NSArray.class]);
+        assert([TIOOTAPackageDisplayName(p) isEqual:names[i]]&&[TIOOTAPackageArchiveName(p) isEqual:[@(w->sha) stringByAppendingString:@".zip"]]);}
+    assert([pk[0][@"acceptOsVersions"] isEqual:@[@"Strix OS 1.0.7.22"]]&&[pk[0][@"acceptQueryCodes"] isEqual:@[@"01.00.07.0022"]]&&[pk[0][@"acceptVersionsText"] isEqual:@"1.0.7.22"]);
+    assert([pk[1][@"acceptOsVersions"] isEqual:(@[@"Strix OS 1.0.6.11",@"Strix OS 1.0.7.22"])]&&[pk[1][@"acceptQueryCodes"] isEqual:(@[@"01.00.06.0011",@"01.00.07.0022"])]);
+    // TMG27 changes the AP and the Bluetooth core against stock 1.0.7.22; the stock package changes nothing.
+    assert([TIOOTAChangedPayloads(pk[0]) isEqual:(@[@"nuttx_ap.bin",@"nuttx_bth.bin"])]&&[TIOOTAChangedPayloads(pk[1]) isEqual:@[]]);
+    {NSDictionary *tp=pk[0][@"memberPins"],*sp=pk[1][@"memberPins"];NSMutableArray *diff=[NSMutableArray array];assert([[NSSet setWithArray:tp.allKeys] isEqual:[NSSet setWithArray:sp.allKeys]]);
+     for(NSString *n in [tp.allKeys sortedArrayUsingSelector:@selector(compare:)])if(![n isEqual:@"OtaFileInfo.json"]&&![tp[n] isEqual:sp[n]])[diff addObject:n];
+     assert([diff isEqual:TIOOTAChangedPayloads(pk[0])]);}
+    // Each ZIP passes under its own entry only: size, SHA-256 and member pins; the summary names the package and the payloads it changes.
+    NSDictionary *oks[2];
+    for(int i=0;i<2;i++){error=nil;NSDictionary *ok=TIOCheckExperimentalOTA(zips[i],pk[i],&error);assert(ok&&!error);oks[i]=ok;
+        assert([ok[@"package"] isEqual:pk[i][@"name"]]&&[ok[@"changedPayloads"] isEqual:TIOOTAChangedPayloads(pk[i])]&&[ok[@"unchangedPayloadCount"] intValue]==Wants[i].unchanged);
+        assert([ok[@"integrityPassed"] boolValue]&&![ok[@"sent"] boolValue]&&![ok[@"officialDispatchConnected"] boolValue]);
+        // Not interchangeable: the other package's ZIP under this entry is refused, with this package's name in the message.
+        error=nil;assert(!TIOCheckExperimentalOTA(zips[1-i],pk[i],&error)&&[error.localizedDescription containsString:names[i]]);
+        // One changed byte, a cut ZIP, no data and no package are refused.
+        NSMutableData *bad=[zips[i] mutableCopy];((uint8_t *)bad.mutableBytes)[100]^=1;assert(!TIOCheckExperimentalOTA(bad,pk[i],&error));
+        bad=[zips[i] mutableCopy];((uint8_t *)bad.mutableBytes)[bad.length/2]^=0x40;assert(!TIOCheckExperimentalOTA(bad,pk[i],&error));
+        assert(!TIOCheckExperimentalOTA([zips[i] subdataWithRange:NSMakeRange(0,zips[i].length-1)],pk[i],&error));
+        assert(!TIOCheckExperimentalOTA([NSData data],pk[i],&error)&&[error.localizedDescription containsString:names[i]]);
+        assert(!TIOCheckExperimentalOTA(zips[i],nil,&error));}
+    assert([oks[0][@"candidate"] isEqual:@"Cuckoo OS TMG27"]&&[oks[1][@"candidate"] isEqual:stockName]);
+    // argv[5], the release's base stock ZIP, is stock 1.0.7.22 itself: the stock package, never TMG27.
+    {NSData *base=[NSData dataWithContentsOfFile:@(argv[5])];assert([base isEqual:zips[1]]&&TIOCheckExperimentalOTA(base,pk[1],nil)&&!TIOCheckExperimentalOTA(base,pk[0],nil));}
+    // The store: each package's ZIP under its own name, beside the other; never the other package's ZIP, never over other bytes, the same copy kept.
+    NSURL *root=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[@"tio-tmg1722-" stringByAppendingString:NSUUID.UUID.UUIDString]] isDirectory:YES];
+    assert([fm createDirectoryAtURL:root withIntermediateDirectories:NO attributes:@{NSFilePosixPermissions:@0700} error:nil]);
+    NSURL *store=[root URLByAppendingPathComponent:@"store" isDirectory:YES],*badFile=[root URLByAppendingPathComponent:@"invalid.zip"];
+    {NSMutableData *bad=[zips[0] mutableCopy];((uint8_t *)bad.mutableBytes)[100]^=1;assert([bad writeToURL:badFile atomically:NO]);}
+    for(int i=0;i<2;i++){assert(!TIOImportExperimentalOTA(badFile,store,pk[i],&error)&&!TIOImportExperimentalOTA(sources[1-i],store,pk[i],&error));assert(![fm fileExistsAtPath:store.path]);}
+    NSURL *saved[2];
+    for(int i=0;i<2;i++){error=nil;assert(TIOImportExperimentalOTA(sources[i],store,pk[i],&error)&&!error);saved[i]=[store URLByAppendingPathComponent:TIOOTAPackageArchiveName(pk[i])];
+        assert([[NSData dataWithContentsOfURL:saved[i]] isEqual:zips[i]]&&TIOReadExperimentalOTA(saved[i],pk[i],&error)&&!TIOReadExperimentalOTA(saved[i],pk[1-i],nil));}
+    assert([[NSData dataWithContentsOfURL:saved[0]] isEqual:zips[0]]&&[[NSData dataWithContentsOfURL:saved[1]] isEqual:zips[1]]);
+    for(int i=0;i<2;i++){NSDate *mtime=[fm attributesOfItemAtPath:saved[i].path error:nil][NSFileModificationDate];
+        assert(TIOImportExperimentalOTA(sources[i],store,pk[i],&error)&&[[fm attributesOfItemAtPath:saved[i].path error:nil][NSFileModificationDate] isEqual:mtime]);
+        NSMutableData *bad=[zips[i] mutableCopy];((uint8_t *)bad.mutableBytes)[100]^=1;
+        assert([bad writeToURL:saved[i] atomically:NO]&&!TIOImportExperimentalOTA(sources[i],store,pk[i],&error)&&[[NSData dataWithContentsOfURL:saved[i]] isEqual:bad]);}
+    // The unpacked folders: each passes under its own entry with all 20 members; the other package's folder, a changed, missing or linked
+    // member, and a member of the other package put in its place are refused.
+    for(int i=0;i<2;i++){error=nil;NSDictionary *good=TIOCheckOfficialOTADirectory(folders[i],pk[i],&error);
+        assert(good&&!error&&[good[@"checkedMembers"] intValue]==20&&[good[@"candidate"] isEqual:oks[i][@"candidate"]]&&[good[@"package"] isEqual:pk[i][@"name"]]);
+        assert(![good[@"flashAuthorized"] boolValue]&&![good[@"transferSessionBound"] boolValue]);
+        assert(!TIOCheckOfficialOTADirectory(folders[1-i],pk[i],&error)&&[error.localizedDescription containsString:names[i]]);
+        for(int scenario=0;scenario<4;scenario++){
+            NSURL *copy=[root URLByAppendingPathComponent:[NSString stringWithFormat:@"case-%d-%d",i,scenario] isDirectory:YES];assert([fm copyItemAtURL:folders[i] toURL:copy error:nil]&&TIOCheckOfficialOTADirectory(copy,pk[i],nil));
+            NSURL *target=[copy URLByAppendingPathComponent:scenario==3?@"nuttx_bth.bin":@"nuttx_ota.bin"];NSMutableData *bytes=[[NSData dataWithContentsOfURL:target] mutableCopy];
+            if(scenario==0){((uint8_t *)bytes.mutableBytes)[10]^=1;assert([bytes writeToURL:target atomically:NO]);}else assert([fm removeItemAtURL:target error:nil]);
+            if(scenario==2)assert([fm createSymbolicLinkAtURL:target withDestinationURL:[folders[i] URLByAppendingPathComponent:@"nuttx_ota.bin"] error:nil]);
+            if(scenario==3)assert([fm copyItemAtURL:[folders[1-i] URLByAppendingPathComponent:@"nuttx_bth.bin"] toURL:target error:nil]);
+            assert(!TIOCheckOfficialOTADirectory(copy,pk[i],&error));}}
+    // RayNeo's download folder (C40 stop 1): both packages' ZIPs are the release's own under any name, before and after the download. The same
+    // size with one byte changed is foreign after the download, and before it too unless it has the release ZIP's name.
+    NSURL *ota=[root URLByAppendingPathComponent:@"ota" isDirectory:YES];assert([fm createDirectoryAtURL:ota withIntermediateDirectories:NO attributes:nil error:nil]);
+    NSString *releaseZip=@"Strix_OS_1.0.7.22.zip";NSMutableData *bad=[zips[0] mutableCopy];((uint8_t *)bad.mutableBytes)[100]^=1;
+    for(int i=0;i<2;i++){
+        assert([zips[i] writeToURL:[ota URLByAppendingPathComponent:@"fota_1765432100000.bin"] atomically:NO]&&[zips[1-i] writeToURL:[ota URLByAppendingPathComponent:releaseZip] atomically:NO]);
+        assert([TIOOTAForeignPackagesIn(ota,NO,nil) isEqual:@[]]&&[TIOOTAForeignPackagesIn(ota,YES,nil) isEqual:@[]]&&[TIOOTAFolderFacts(ota,YES)[@"unexpected"] count]==0);}
+    assert([bad writeToURL:[ota URLByAppendingPathComponent:releaseZip] atomically:NO]);
+    assert([TIOOTAForeignPackagesIn(ota,NO,nil) isEqual:@[]]&&[TIOOTAForeignPackagesIn(ota,YES,nil) isEqual:@[releaseZip]]);
+    assert([bad writeToURL:[ota URLByAppendingPathComponent:@"other.zip"] atomically:NO]);
+    assert([TIOOTAForeignPackagesIn(ota,NO,nil) isEqual:@[@"other.zip"]]);
+    assert(!TIOOTAForeignPackagesIn([NSURL URLWithString:@"https://127.0.0.1/ota"],NO,&error)&&error);
+    assert([TIOOTAForeignPackagesIn([root URLByAppendingPathComponent:@"missing"],YES,nil) isEqual:@[]]);
+    // The release folder after the download: either package's unpacked files are pinned members; a changed one is foreign, and before the
+    // download the folder is not read. A folder of a newer version is foreign, an older one is a leftover.
+    for(int i=0;i<2;i++){NSURL *dl=[root URLByAppendingPathComponent:[NSString stringWithFormat:@"dl-%d",i] isDirectory:YES],*own=[dl URLByAppendingPathComponent:@"Strix_OS_1.0.7.22" isDirectory:YES];
+        assert([fm createDirectoryAtURL:dl withIntermediateDirectories:NO attributes:nil error:nil]&&[fm copyItemAtURL:folders[i] toURL:own error:nil]&&[zips[i] writeToURL:[dl URLByAppendingPathComponent:releaseZip] atomically:NO]);
+        assert([TIOOTAForeignPackagesIn(dl,YES,nil) isEqual:@[]]&&[TIOOTAForeignPackagesIn(dl,NO,nil) isEqual:@[]]);
+        NSURL *ap=[own URLByAppendingPathComponent:@"nuttx_ap.bin"];NSMutableData *b=[[NSData dataWithContentsOfURL:ap] mutableCopy];((uint8_t *)b.mutableBytes)[10]^=1;assert([b writeToURL:ap atomically:NO]);
+        assert([TIOOTAForeignPackagesIn(dl,YES,nil) isEqual:@[@"Strix_OS_1.0.7.22/nuttx_ap.bin"]]&&[TIOOTAForeignPackagesIn(dl,NO,nil) isEqual:@[]]);
+        assert([fm createDirectoryAtURL:[dl URLByAppendingPathComponent:@"Strix_OS_1.0.6.11"] withIntermediateDirectories:NO attributes:nil error:nil]&&[fm createDirectoryAtURL:[dl URLByAppendingPathComponent:@"Strix_OS_1.0.8.1"] withIntermediateDirectories:NO attributes:nil error:nil]);
+        assert([TIOOTAForeignPackagesIn(dl,NO,nil) isEqual:@[@"Strix_OS_1.0.8.1"]]);}
+    // The same look as facts: the same names are unexpected, every entry has its size, and only the log's names are masked.
+    NSURL *facts=[root URLByAppendingPathComponent:@"facts" isDirectory:YES],*own=[facts URLByAppendingPathComponent:TIOOTAReleaseFolder() isDirectory:YES];
+    assert([fm createDirectoryAtURL:own withIntermediateDirectories:YES attributes:nil error:nil]&&[fm createDirectoryAtURL:[facts URLByAppendingPathComponent:@"Strix_OS_1.0.5.12"] withIntermediateDirectories:NO attributes:nil error:nil]);
+    assert([zips[0] writeToURL:[facts URLByAppendingPathComponent:@"fota_1765432100000.bin"] atomically:NO]);
+    NSData *five=[@"12345" dataUsingEncoding:NSUTF8StringEncoding];
+    for(NSString *name in @[@"AB12CD34-9f3e77.txt",@"deadbeef.zip",@"someone@example.com.zip",@"left over.zip"])assert([five writeToURL:[facts URLByAppendingPathComponent:name] atomically:NO]);
+    assert([five writeToURL:[own URLByAppendingPathComponent:@"extra.bin"] atomically:NO]&&[five writeToURL:[[facts URLByAppendingPathComponent:@"Strix_OS_1.0.5.12"] URLByAppendingPathComponent:@"secret.bin"] atomically:NO]);
+    for(NSNumber *after in @[@NO,@YES]){
+        NSDictionary *f=TIOOTAFolderFacts(facts,after.boolValue);NSArray *foreign=TIOOTAForeignPackagesIn(facts,after.boolValue,nil);
+        assert([f[@"readable"] isEqual:@YES]&&[f[@"afterDownload"] isEqual:after]&&[f[@"unexpected"] isEqual:foreign]&&foreign.count==(after.boolValue?5:4));
+        NSMutableDictionary *by=[NSMutableDictionary new];NSUInteger wrong=0;for(NSDictionary *e in f[@"entries"]){by[e[@"entry"]]=e;if(![e[@"expected"] boolValue])wrong++;}
+        assert([f[@"entries"] count]==8&&wrong==foreign.count);
+        assert([by[@"fota_<id>.bin"] isEqual:(@{@"entry":@"fota_<id>.bin",@"kind":@"file",@"bytes":@(zips[0].length),@"expected":@YES})]);
+        assert([by[@"Strix_OS_1.0.5.12"] isEqual:(@{@"entry":@"Strix_OS_1.0.5.12",@"kind":@"folder",@"expected":@YES})]&&[by[TIOOTAReleaseFolder()][@"expected"] isEqual:@YES]);
+        assert([by[@"left over.zip"] isEqual:(@{@"entry":@"left over.zip",@"kind":@"file",@"bytes":@5,@"expected":@NO})]&&by[@"<id>-<id>.txt"]&&by[@"<id>.zip"]&&by[@"<id>"]);
+        assert([by[[TIOOTAReleaseFolder() stringByAppendingString:@"/extra.bin"]][@"expected"] isEqual:@(!after.boolValue)]);
+        NSString *all=[f[@"entries"] description];for(NSString *no in @[@"AB12",@"9f3e",@"deadbeef",@"someone",@"1765432100000",@"secret",root.path])assert(![all containsString:no]);
+    }
+    NSDictionary *none=TIOOTAFolderFacts([root URLByAppendingPathComponent:@"missing"],YES);assert([none[@"readable"] isEqual:@YES]&&![none[@"entries"] count]&&![none[@"unexpected"] count]);
+    assert([TIOOTAFolderFacts(badFile,NO)[@"readable"] isEqual:@NO]);
+    // More than 64 entries: one stop, without reading them.
+    NSURL *many=[root URLByAppendingPathComponent:@"many" isDirectory:YES];assert([fm createDirectoryAtURL:many withIntermediateDirectories:NO attributes:nil error:nil]);
+    for(int i=0;i<65;i++){NSString *name=[NSString stringWithFormat:@"Strix_OS_1.0.5.%d",i];assert([fm createDirectoryAtURL:[many URLByAppendingPathComponent:name] withIntermediateDirectories:NO attributes:nil error:nil]);}
+    assert([TIOOTAForeignPackagesIn(many,NO,nil) count]==1);
+    for(NSDictionary *e in TIOOTAFolderFacts(many,NO)[@"entries"])assert([e[@"expected"] isEqual:@NO]);
+    assert([fm removeItemAtURL:root error:nil]);   // only this test's own temporary folder
+    NSLog(@"PASS: TMG27 + stock 1.0.7.22: each package's target, folder and versions in its own entry, each ZIP and folder only under its own package, changed bytes and members refused, isolated store copies, download folder; no device IO");
+}return 0;}

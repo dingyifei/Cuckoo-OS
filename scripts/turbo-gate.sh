@@ -492,7 +492,8 @@ package_test_stage() {
   zip=$(first_release_zip)
   stock=$(stock_package_zip "$(first_release)")
   names=$(releases_for_host 1037-full)
-  for name in $names; do stock1722=$(python3 -I "$PINS" --resolve "$name" --inputs "$TURBO_INPUTS"); done
+  # RayNeo's 1.0.7.22 ZIP by its label: in C40 it is the only package, in C41 the second, after the TMG build.
+  for name in $names; do stock1722=$(python3 -I "$PINS" --resolve "$name" --package STOCK-1.0.7.22 --inputs "$TURBO_INPUTS"); done
   cd "$ED"
   TIO_TEST_STOCK1722_ZIP="$stock1722" TIO_TEST_RELEASE_ZIP="$zip" TIO_TEST_STOCK_ZIP="$stock" IOS1021_TEST_APP="$TURBO_APP1021" IOS1037_TEST_APP="$TURBO_APP1037" node --test package.test.mjs apple-ai/package-resources.test.mjs local-translation/package-resources.test.mjs
 }
@@ -508,7 +509,7 @@ host1021_stage() {
     bash "$REPO/scripts/turbo-package.sh" --host 1021-full --release "$name" --build-only "gate-1021-full-$name"
   done
 }
-# The package path of the full 1.0.37 host up to signing (--build-only), for every release made for 1037-full (C40), with the wire log it
+# The package path of the full 1.0.37 host up to signing (--build-only), for every release made for 1037-full (C40, C41), with the wire log it
 # needs. Nothing to build when no release is made for that host.
 host1037_stage() {
   local name names

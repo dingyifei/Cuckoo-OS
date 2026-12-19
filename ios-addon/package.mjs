@@ -51,16 +51,18 @@ export function releasePins(name=soleRelease()){
   if(p.release!==name)throw Error('unknown_release');
   return p;
 }
-// A release on RayNeo's 1.0.7.22 (C40) carries RayNeo's own firmware and nothing else. The release entry decides this (its
-// stock base), never a package or a file that is missing.
+// A release on RayNeo's 1.0.7.22 carries RayNeo's own firmware alone (C40), or a TMG build first and RayNeo's firmware second
+// (C41). The release entry decides this (its stock base and the kind of its first package), never a file that is missing.
 export const STOCK_ONLY_BASE='1.0.7.22';
-export function stockOnlyRelease(p){return p?.stockBase===STOCK_ONLY_BASE;}
+export function stockOnlyRelease(p){return p?.stockBase===STOCK_ONLY_BASE&&p?.packages?.[0]?.kind==='STOCK';}
 // The packages of a release (firmware-pins-cN.json "packages", phone_pins.py): the first is the TMG build the
 // top level describes, bundled as CANDIDATE_RESOURCE; a second one is the stock package, bundled as STOCK_RESOURCE.
 // A stock-only release has exactly one, the stock package.
 export function releasePackages(p){
   const list=p?.packages,stockOnly=stockOnlyRelease(p);
   if(!Array.isArray(list)||list.length<1||list.length>(stockOnly?1:2))throw Error('release_packages_invalid');
+  // On 1.0.7.22 a TMG build never comes alone: RayNeo's firmware stands second, the way back from it (phone_pins.py).
+  if(p.stockBase===STOCK_ONLY_BASE&&!stockOnly&&list.length!==2)throw Error('release_packages_invalid');
   list.forEach((e,i)=>{
     const want=i===0&&!stockOnly?{kind:'TMG',resource:CANDIDATE_RESOURCE}:{kind:'STOCK',resource:STOCK_RESOURCE};
     if(!e||e.kind!==want.kind||e.resource!==want.resource||typeof e.name!=='string'||!/^[0-9a-f]{64}$/.test(e.zipSHA256??'')||!Number.isInteger(e.zipBytes)||e.zipBytes<=0)throw Error('release_packages_invalid');
@@ -328,6 +330,7 @@ function main(){
   if(process.argv.includes('--help'))console.log('Download-only 1.0.21/1 (C19): --host ios1021-download, no --firmware, no --release and no --product. App.framework stays stock; no OTA flashing.');
   if(process.argv.includes('--help'))console.log('Full 1.0.21/1 (C39): --host ios1021 [--release cN] with --firmware (the TMG package) and --stock-firmware (the stock package, when the release lists one), no --product: a release whose releases.json hosts list 1021-full (--release may be left out only when releases.json has one release). Route patch at the 1.0.21 offsets; every TMG transfer frame needs one authorization in the wizard; needs an addon built for that release.');
   if(process.argv.includes('--help'))console.log('Full 1.0.37/557 (C40): --host ios1037 --release c40 with --stock-firmware (RayNeo\'s own 1.0.7.22) and no --firmware, no --product: this release holds no TMG firmware.');
+  if(process.argv.includes('--help'))console.log('Full 1.0.37/557 (C41): --host ios1037 --release c41 with --firmware (TMG27) and --stock-firmware (RayNeo\'s own 1.0.7.22), no --product.');
   if(process.argv.includes('--help'))console.log('--host is required: ios1021-download, ios1021 or ios1037. Installation never grants flash permission.');
   if(process.argv.includes('--help')){console.log('node ios-addon/package.mjs --host ios1021 --app /absolute/Runner.app --addon /absolute/TurboIOPrivateAddon.dylib --profile /absolute/profile.mobileprovision --identity CERTIFICATE_SHA1 --device YOUR_DEVICE_ID --out /absolute/new-private-output --bundle com.rayneo.venus.pub --firmware /absolute/exact-release-CANDIDATE-NOT-APPROVED.zip --stock-firmware /absolute/stock-package.zip [--release cN]');return;}
   const o={bundle:'com.rayneo.venus.pub'};const args=process.argv.slice(2);

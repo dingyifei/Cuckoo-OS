@@ -70,7 +70,7 @@ subprocess.run(['python3','-I',FW/'build.py','--stock',tree_stock,'--audit',args
 import importlib.util
 _spec=importlib.util.spec_from_file_location('layout_steps',FW/'tests/layout_steps.py');layout_steps=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(layout_steps)
 if args.layout_steps_done:layout_steps.read_report(args.layout_steps_done,tree_stock)
-if args.firmware_only:release=release_stock=None;release_versions=[];release_define=[];stock_only=False
+if args.firmware_only:release=release_stock=None;release_versions=[];release_define=[];stock_only=tmg1037=False
 else:
     # The phone groups test one release configuration: its ZIP (--firmware), its stock base and its version policy.
     # With no --release, the only release in releases.json; with several, --release is required.
@@ -92,7 +92,10 @@ else:
     # the stock package.
     release_packages=release['packages'];release_default=release_packages[0]
     release_versions=['Strix OS '+v for v in release_default['acceptCurrent']]
-    release_define=['-DTIO_RELEASE_%s=1'%args.release.upper()]+(['-DTIO_TEST_STOCK_ONLY=1','-DTFH_HOST_1037=1'] if stock_only else [])
+    # C41: a TMG build first and RayNeo's 1.0.7.22 second, made for the full 1.0.37 host (phone_pins.py's second 1.0.7.22 shape). Its
+    # groups run on that host (-DTFH_HOST_1037=1, as C40's), with the 1.0.7.22 forms of the tests that know one release shape.
+    tmg1037=not stock_only and release['hosts']==['1037-full']
+    release_define=['-DTIO_RELEASE_%s=1'%args.release.upper()]+(['-DTIO_TEST_STOCK_ONLY=1','-DTFH_HOST_1037=1'] if stock_only else ['-DTFH_HOST_1037=1'] if tmg1037 else [])
     stock_label=next((p['label'] for p in release_packages[1:] if p['label'].startswith('STOCK-')),None)
     stock_package=args.firmware if stock_only else args.stock_package or release_stock
     if not stock_package.is_file():raise SystemExit('stock package ZIP not found: '+str(stock_package))
@@ -101,6 +104,9 @@ else:
     _spec=importlib.util.spec_from_file_location('release_inputs',P/'tests/release_inputs.py');release_inputs=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(release_inputs)
     _missing=release_inputs.missing(release['hosts'] if only else [h for r in releases.values() for h in r['hosts']],args,selected)
     if _missing:raise SystemExit('\n'.join(_missing))
+if tmg1037:
+    old='release '+args.release+' is made for '+', '.join(release['hosts'])+', not for 1.0.21'
+    STOCK_ONLY_SKIPS.update({'flash-sequence-1021':old,'tmg4-wizard':old,'ios1021-full-guard':old,'ios1021-full-edge':old})
 if stock_only:
     two='release '+args.release+' holds the stock package alone: no TMG build and no second package'
     old='release '+args.release+' is made for '+', '.join(release['hosts'])+', not for 1.0.21'
@@ -734,11 +740,16 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     # What a stock-only release must refuse: stock 1.0.6.11 and the tree's TMG build.
     refused=[release_stock]+([args.tree_firmware] if args.tree_firmware else [])
     if stock_only:test('archive',['tests/StockOnlyArchiveTests.m','ExperimentalOTA.m'],[args.firmware,root/'candidate',root/'stock',*refused],['-lz'])
+    # C41-ARCHIVE (tests/Tmg1722ArchiveTests.m): both packages of a TMG + stock release on 1.0.7.22, each with its own target and versions.
+    elif tmg1037:test('archive',['tests/Tmg1722ArchiveTests.m','ExperimentalOTA.m'],[args.firmware,stock_package,root/'candidate',root/'stock-package',release_stock],['-lz'])
     else:test('archive',['ExperimentalOTATests.m','ExperimentalOTA.m'],[args.firmware,stock_package],['-lz'])
     test('directory',['ExperimentalOTADirectoryTests.m','ExperimentalOTA.m'],[root/'candidate',root/'stock'],['-lz'])
     gate=['ExperimentalOTA.m','ExperimentalOTAFlash.m','ExperimentalOTAGuard.m']
-    test('flash',['ExperimentalOTAFlashTests.m',*gate,'ExperimentalOTAFeed.m'],[root/'candidate',root/'stock'],['-lz'])
-    feed_test,feed_argv=('tests/StockOnlyFeedTests.m',[args.firmware,*refused]) if stock_only else ('ExperimentalOTAFeedTests.m',[args.firmware,stock_package])
+    # C41-FLASH (tests/Tmg1722FlashTests.m): the gate's per-package checks for TMG27 and stock 1.0.7.22 on the 1.0.37 host.
+    if tmg1037:test('flash',['tests/Tmg1722FlashTests.m',*gate,'ExperimentalOTAFeed.m'],[root/'candidate',root/'stock-package'],['-lz'])
+    else:test('flash',['ExperimentalOTAFlashTests.m',*gate,'ExperimentalOTAFeed.m'],[root/'candidate',root/'stock'],['-lz'])
+    # C41-FEED (tests/Tmg1722FeedTests.m): the feed of a TMG + stock release on 1.0.7.22: TMG27 offered only to glasses on 1.0.7.22, stock.
+    feed_test,feed_argv=('tests/StockOnlyFeedTests.m',[args.firmware,*refused]) if stock_only else ('tests/Tmg1722FeedTests.m',[args.firmware,stock_package]) if tmg1037 else ('ExperimentalOTAFeedTests.m',[args.firmware,stock_package])
     test('feed',[feed_test,*gate,'ExperimentalOTAFeed.m'],feed_argv,['-lz','-DTIO_OTA_FEED_ARMING_ENABLED=1'])
     # The same feed test in a wire-log build: every update check and our reply reach the recorder by route, field names and sizes.
     test('feed-wirelog',[feed_test,*gate,'ExperimentalOTAFeed.m','WireLog.m','lock_codec.c','DownloadOnlySafety.m'],feed_argv,['-lz','-fmodules','-DTIO_OTA_FEED_ARMING_ENABLED=1','-DTIO_WIRE_LOG=1'])
@@ -762,7 +773,8 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     # FirmwarePins.h with -include; the release C40 itself uses its own block. release-host tries every pairing, and the release with no list or a wrong one.
     host_groups=('tmg4-wizard-1037','flash-sequence-1037','release-host','flash-gate-1722')
     pins_dir=out/'release-host-pins'
-    if any(selected(g) for g in host_groups):
+    # C41's flash-packages replays the derived stock 1.0.7.22 sequence (pins_dir/c40/flash-sequence.json) too.
+    if any(selected(g) for g in host_groups) or tmg1037 and selected('flash-packages'):
         stock1722=args.stock_1722 or (Path(os.environ['TURBO_INPUTS'])/'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip' if os.environ.get('TURBO_INPUTS') else None)
         if stock1722 is None or not stock1722.is_file():raise SystemExit('stock 1.0.7.22 ZIP not found: pass --stock-1722 or set TURBO_INPUTS ('+', '.join(host_groups)+' need it)')
         shutil.rmtree(pins_dir,ignore_errors=True)
@@ -775,7 +787,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         if 'c40' in releases:
             listed=re.split(r'(?m)^#(?:el)?if defined\(TIO_RELEASE_C40\)$',tree_pins)[1].split('\n#e',1)[0].strip().splitlines()
             if listed!=made or len(made)<10:raise RuntimeError("tests/stock1722_pins.py no longer makes C40's pins")
-        own='1037' if stock_only else '1021'
+        own='1037' if release['hosts']==['1037-full'] else '1021'
         for name,line in (('empty','#define TIO_FW_HOSTS @[]'),('missing',''),('word','#define TIO_FW_HOSTS @"%s-full"'%own),('mixed','#define TIO_FW_HOSTS @[@"%s-full",@1]'%own),('near','#define TIO_FW_HOSTS @[@"%s",@"%s-full ",@"ios%s"]'%(own,own,own))):
             changed,found=re.subn('(?m)^#define TIO_FW_HOSTS .*$',lambda m:line,tree_pins)
             if not found:raise RuntimeError('FirmwarePins.h has no TIO_FW_HOSTS')
@@ -787,6 +799,10 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     stock1722_pins=('-DTFH_HOST_1037=1',) if stock_only else ('-DTFH_HOST_1037=1','-include',pins_dir/'c40/FirmwarePins.h')
     full_hosts={'1021':((),root/'candidate',root,P/'tests/flash-sequence-1021.json',release_versions,(339,17076818)),
                 '1037':(stock1722_pins,root/'stock1722',root/'host-1037',pins_dir/'c40/flash-sequence.json',['Strix OS 1.0.6.11'],(382,19006400))}
+    # C41's wizard on the 1.0.37 host runs as for C40: C40's test-only pins, stock 1.0.7.22, glasses on 1.0.6.11 (C41's second package is
+    # the same stock ZIP). The recorded stock 1.0.7.22 sequence (flash-sequence-1037) does the same. TMG27 at the guard and gate is covered
+    # by the C41 forms of flash-packages, flash, feed and archive (tests/Tmg1722*Tests.m); the wizard's TMG27 flow on 1.0.7.22 has no test yet, and flashing TMG27 waits for one.
+    wizard_hosts=full_hosts
     flash_seams={
         '#include <TargetConditionals.h>':'#include <TargetConditionals.h>\n#undef TARGET_OS_IPHONE\n#define TARGET_OS_IPHONE 1',
         '#import "DisplayPhoneUI.h"':'BOOL TDPPhonePauseForOTA(void);',
@@ -798,7 +814,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     installer_check=adapted_policy('installer-check.m','InstallerCheck.m',{'clock_gettime_nsec_np(CLOCK_MONOTONIC)/1e9':'TMG4Now()'})
     test('installer-check',['tests/InstallerCheckTests.m',installer_check,'InstallerMark.m','FlashDump.m','GlassesLogContract.m','A2UIProtocol.m','dump_codec.c'])
     for group,full_host in (('tmg4-wizard','1021'),('tmg4-wizard-1037','1037')):
-        full_host,host_files,host_root,_sequence,host_versions,_totals=full_hosts[full_host]
+        full_host,host_files,host_root,_sequence,host_versions,_totals=wizard_hosts[full_host]
         seen.add(group)
         if selected(group):
             # The full host (tests/FullHostFixture.h): the main image seam as in the guard groups.
@@ -868,10 +884,31 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     # The two packages of the release (tests/FlashPackagesTests.m) through the same unchanged guard and gate with both
     # real ZIPs: the stock replay of the recorded sequence, cross refusals, sizes, selection changes, a fresh process,
     # and (with a test-only package table in a copy of ExperimentalOTA.m) the per-package version acceptance.
-    # 1.0.21 only: both packages are on stock 1.0.6.11, which is refused on 1.0.37 (release-host).
+    # C39 on 1.0.21: both packages are on stock 1.0.6.11, which is refused on 1.0.37 (release-host). C41 has its own form on 1.0.37.
     for group,full_host in (('flash-packages',()),):
         seen.add(group)
-        if selected(group):
+        if selected(group) and tmg1037:
+            # C41-PACKAGES (tests/Tmg1722PackagesTests.m): TMG27 and stock 1.0.7.22 on the 1.0.37 host (-DTFH_HOST_1037=1 is in flags) with
+            # the release's own pins. The stock replay is the recorded sequence in the form tests/stock1722_pins.py derives for stock 1.0.7.22
+            # (pins_dir/c40/flash-sequence.json, made above); its totals are computed here from the stock ZIP in that recorded file order.
+            # The real table already gives each package its own versions (TMG27 1.0.7.22, stock 1.0.6.11 and 1.0.7.22): no test-only table.
+            if not stock_label:raise RuntimeError(group+': release '+args.release+' has no stock package')
+            sequence=pins_dir/'c40/flash-sequence.json'
+            fixture=json.loads(sequence.read_text());slice_bytes=fixture['sliceBytes']
+            with zipfile.ZipFile(stock_package) as z:sizes={i.filename:i.file_size for i in z.infolist()}
+            names=[s['name'] for s in fixture['steps'] if s.get('type')==7]
+            stock_slices=sum((sizes[n]+slice_bytes-1)//slice_bytes for n in names);stock_bytes=sum(sizes[n] for n in names)
+            say(group+': stock 1.0.7.22 slices in the recorded order: %d slices, %d bytes'%(stock_slices,stock_bytes))
+            adapted=adapted_policy(group+'-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
+            with collect(group,group+': PASS (C41 on 1.0.37: stock 1.0.7.22 replay %d slices %d bytes, cross refusals, sizes, selection changes, capture-time index check, fresh process, version per package)'%(stock_slices,stock_bytes)):
+                built_packages=run(group+'-build',flags+[P/'tests/Tmg1722PackagesTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-o',out/group])
+                base=[root/'candidate',root/'stock-package',root,sequence]
+                for mode in ('fresh','stock-replay','tmg-stock-manifest','tmg-stock-slice','stock-tmg-manifest','stock-tmg-slice','size','select-stage1','select-stage2','select-stage3','index','version'):
+                    def packages_check(log,mode=mode,group=group):
+                        if 'PASS flash packages '+mode not in log:raise RuntimeError(group+'-'+mode+' did not report PASS')
+                        if mode=='stock-replay' and ' %d slices, %d bytes'%(stock_slices,stock_bytes) not in log:raise RuntimeError(group+'-stock-replay: slice totals differ')
+                    then(built_packages,group+'-'+mode,[out/group,*base,mode]+([str(stock_slices),str(stock_bytes)] if mode=='stock-replay' else []),packages_check)
+        elif selected(group):
             if not stock_label:raise RuntimeError(group+': release '+args.release+' has no stock package')
             # The stock slice totals, computed here from the stock ZIP in the recorded file order (not written out by hand).
             fixture=json.loads((P/'tests/flash-sequence-1021.json').read_text());slice_bytes=fixture['sliceBytes']
@@ -901,7 +938,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         cases=[('own',host,(host+'-full') in release['hosts'],own_files) for host in ('1021','1037')]
         # The test-only pins are for a run of another release; in a run of C40 'own' is the same release with its own pins.
         if not stock_only:cases+=[('c40','1037',True,[root/'stock1722']),('c40','1021',False,[root/'stock1722']),('both','1021',True,[root/'stock1722']),('both','1037',True,[root/'stock1722'])]
-        cases+=[(name,'1037' if stock_only else '1021',False,own_files) for name in ('empty','missing','word','mixed','near')]
+        cases+=[(name,'1037' if release['hosts']==['1037-full'] else '1021',False,own_files) for name in ('empty','missing','word','mixed','near')]
         with collect('release-host'):
             for pins_name,host,allowed,folders in cases:
                 step='release-host-'+pins_name+'-'+host;want='allowed' if allowed else 'refused'

@@ -146,10 +146,17 @@ def main():
     if tree_zip is None:raise SystemExit('give the ZIP '+where+' records ('+tree_label+') as an argument, or put it at its releases.json path')
     build=pp.load_build()
     stock1611=build.stock_zip_path('1.0.6.11');stock10512=build.stock_zip_path('1.0.5.12');stock1055=build.stock_zip_path('1.0.5.5')
-    # The two releases, written out by hand. C40 on stock 1.0.7.22 for the 1.0.37 full host, with one package, RayNeo's own
-    # ZIP (its rule and its pins have a test of their own, phone_release_line_test.py).
-    assert list(releases)==['c39','c40'],list(releases)
+    # The three releases, written out by hand. C40 on stock 1.0.7.22 for the 1.0.37 full host, with one package, RayNeo's own
+    # ZIP; C41 on the same base and host, TMG27 first (for glasses on 1.0.7.22 only) and the same ZIP second (their rule has a test
+    # of its own, phone_release_line_test.py).
+    assert list(releases)==['c39','c40','c41'],list(releases)
+    assert [(p['firmware'],p['kind'],p['stockBase'],p['hosts'],p['acceptCurrent'],p['zip']) for p in pp.packages(releases['c41'])]==[
+        ('TMG27','TMG','1.0.7.22',['1037-full'],['1.0.7.22'],
+         {'input':'tmg27/StrixOS-1.0.7.22-CuckooOS-TMG27-CANDIDATE-NOT-APPROVED.zip','bytes':11104081,'sha256':'2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602'}),
+        ('STOCK-1.0.7.22','STOCK','1.0.7.22',['1037-full'],['1.0.6.11','1.0.7.22'],
+         {'input':'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip','bytes':10720077,'sha256':'2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b'})]
     stock40=pp.package_spec(releases['c40']);stock40_zip=zip_of(stock40)
+    tmg41=pp.package_spec(releases['c41']);tmg41_zip=zip_of(tmg41)
     assert [(p['firmware'],p['kind'],p['stockBase'],p['hosts'],p['acceptCurrent'],p['zip']) for p in pp.packages(releases['c40'])]==[('STOCK-1.0.7.22','STOCK','1.0.7.22',['1037-full'],['1.0.6.11'],
         {'input':'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip','bytes':10720077,'sha256':'2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b'})]
     # C39 on stock 1.0.6.11 for the 1.0.21 full host, with two packages: TMG26
@@ -423,7 +430,7 @@ def main():
     for name in ('default','C39','c','c23a','r22'):
         bad_releases(lambda d:d['releases'].update({name:d['releases']['c39']}),'release name '+name)
     # Two releases are valid input (each cN on 1.0.6.11 for 1021-full).
-    two=copy.deepcopy(data);two['releases']['c40']=copy.deepcopy(two['releases']['c39'])
+    two=copy.deepcopy(data);two['releases']={'c39':copy.deepcopy(data['releases']['c39']),'c40':copy.deepcopy(data['releases']['c39'])}
     with tempfile.NamedTemporaryFile('w',suffix='.json',delete=False) as f:json.dump(two,f)
     try:assert list(pp.load_releases(f.name))==['c39','c40']
     finally:Path(f.name).unlink()
@@ -468,6 +475,7 @@ def main():
         target=inputs/c39['zip']['input'];target.parent.mkdir(parents=True);shutil.copyfile(c21_zip,target)
         stock_target=inputs/stock21['zip']['input'];stock_target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(stock21_zip,stock_target)
         target40=inputs/stock40['zip']['input'];target40.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(stock40_zip,target40)
+        target41=inputs/tmg41['zip']['input'];target41.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(tmg41_zip,target41)
         out_dir=tmp/'out'
         # --resolve prints the first package's path, and --package names the other one.
         for argv,want in ((['--resolve','c39'],target),(['--resolve','c39','--package','STOCK-1.0.6.11'],stock_target),(['--resolve','c39','--package','TMG26'],target),(['--resolve','c40'],target40),(['--resolve','c40','--package','STOCK-1.0.7.22'],target40)):
@@ -479,6 +487,10 @@ def main():
             assert pp.main(['--verify','c39','--zip',str(target),'--dir',str(out_dir)])==0
             assert pp.main(['--verify','c39','--package','STOCK-1.0.6.11','--zip',str(stock_target),'--dir',str(out_dir)])==0
             assert pp.main(['--verify','c40','--zip',str(target40),'--dir',str(out_dir)])==0
+            # C41: TMG27 as its first package and RayNeo's ZIP as its second; neither in the other's place.
+            assert pp.main(['--verify','c41','--zip',str(target41),'--dir',str(out_dir)])==0
+            assert pp.main(['--verify','c41','--package','STOCK-1.0.7.22','--zip',str(target40),'--dir',str(out_dir)])==0
+            assert pp.main(['--verify','c41','--zip',str(target40),'--dir',str(out_dir)])==1 and pp.main(['--verify','c41','--package','STOCK-1.0.7.22','--zip',str(target41),'--dir',str(out_dir)])==1
             for other in (target,stock_target):assert pp.main(['--verify','c40','--zip',str(other),'--dir',str(out_dir)])==1,other
             for label in ('TMG26','STOCK-1.0.6.11'):assert pp.main(['--inputs',str(inputs),'--resolve','c40','--package',label])==1,label
             # Each ZIP only as its own package; an unknown label, or --package without --resolve/--verify, is refused.
@@ -500,17 +512,18 @@ def main():
             (out_dir/'firmware-pins-c39.json').write_text(json.dumps(changed))
             assert pp.main(['--verify','c39','--zip',str(target),'--dir',str(out_dir)])==0
             assert pp.main(['--verify','c39','--package','STOCK-1.0.6.11','--zip',str(stock_target),'--dir',str(out_dir)])==1
-        assert sorted(p.name for p in out_dir.iterdir())==['FirmwarePins.h','firmware-pins-c39.json','firmware-pins-c40.json']
+        assert sorted(p.name for p in out_dir.iterdir())==['FirmwarePins.h','firmware-pins-c39.json','firmware-pins-c40.json','firmware-pins-c41.json']
     # --check: the committed files match; a changed byte or a stale release file (also the old firmware-pins.json) is caught.
     with tempfile.TemporaryDirectory(prefix='phone-pins-') as tmp:
         tmp=Path(tmp);inputs=tmp/'inputs'
         target=inputs/c39['zip']['input'];target.parent.mkdir(parents=True);shutil.copyfile(c21_zip,target)
         stock_target=inputs/stock21['zip']['input'];stock_target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(stock21_zip,stock_target)
         target40=inputs/stock40['zip']['input'];target40.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(stock40_zip,target40)
+        target41=inputs/tmg41['zip']['input'];target41.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(tmg41_zip,target41)
         with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
             assert pp.main(['--inputs',str(inputs),'--check',str(ED)])==0
             work=tmp/'out';assert pp.main(['--inputs',str(inputs),'--write',str(work)])==0
-            assert sorted(p.name for p in work.iterdir())==['FirmwarePins.h','firmware-pins-c39.json','firmware-pins-c40.json']
+            assert sorted(p.name for p in work.iterdir())==['FirmwarePins.h','firmware-pins-c39.json','firmware-pins-c40.json','firmware-pins-c41.json']
             for made in work.iterdir():assert made.read_bytes()==(ED/made.name).read_bytes(),made.name
             # C39's own file and its block of the header are what C39 alone gives.
             assert (ED/'firmware-pins-c39.json').read_bytes()==out['firmware-pins-c39.json']

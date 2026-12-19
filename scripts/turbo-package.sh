@@ -16,11 +16,12 @@ apple_args=()
 # compiled with TIO_RELEASE=cN (that release's FirmwarePins.h block) and bundles that release's ZIP, found under
 # $TURBO_INPUTS at the path releases.json names and refused unless its size and SHA-256 match. The release's hosts
 # (releases.json) must list the --host given. Without --release the build is the only release made for that host
-# (1021-full: C39; 1037-full: C40; 1021 carries the pins of the 1021-full release); with several, --release is required. A release that lists a stock package (releases.json
+# (1021-full: C39; 1021 carries the pins of the 1021-full release); with several (1037-full: C40 and C41), --release is required. A release that lists a stock package (releases.json
 # packages, STOCK-<base>) bundles that ZIP too, resolved and checked the same way (phone_pins.py --package).
-# --host 1037-full: the recorder and stock flasher for RayNeo AI 1.0.37/557 (C40): route patch at the 1.0.37 offsets and
-# RayNeo's own 1.0.7.22 ZIP, no TMG ZIP. The release entry decides that (its stock base), never a missing ZIP. It must be
-# built with --wire-log, because recording is what it is for. TURBO_APP1037 comes from package.env or the environment.
+# --host 1037-full: RayNeo AI 1.0.37/557, route patch at the 1.0.37 offsets. C40, the recorder and stock flasher: RayNeo's
+# own 1.0.7.22 ZIP, no TMG ZIP. C41: the TMG ZIP first and RayNeo's 1.0.7.22 ZIP second. The release entry decides that (the
+# kind of its first package), never a missing ZIP. It must be built with --wire-log. TURBO_APP1037 comes from package.env or
+# the environment.
 # --host 1037 (download-only) isn't packaged.
 # --wire-log: build the addon with the passive channel recorder (TIO_WIRE_LOG=1).
 # --build-only: build and check the addon as a package run would, then stop before
@@ -263,6 +264,8 @@ if [[ $host == 1021 ]]; then
   [[ -f "$TURBO_PROFILE" && -d "$TURBO_APP1021" ]] || { echo 'PACKAGE FAIL: missing configured input' >&2; exit 1; }
 elif [[ $host == 1037-full ]]; then
   [[ -f "$TURBO_PROFILE" && -f "$stock_firmware" && -d "$TURBO_APP1037" ]] || { echo 'PACKAGE FAIL: missing configured input' >&2; exit 1; }
+  # C41: a TMG build first, RayNeo's ZIP second; C40 (stock-only) has no TMG ZIP.
+  [[ $stock_only == 1 || -f "$firmware" ]] || { echo 'PACKAGE FAIL: missing configured input' >&2; exit 1; }
 else
   [[ -f "$TURBO_PROFILE" && -f "$firmware" && -d "$TURBO_APP1021" ]] || { echo 'PACKAGE FAIL: missing configured input' >&2; exit 1; }
   [[ -z $stock_label || -f "$stock_firmware" ]] || { echo 'PACKAGE FAIL: missing configured input' >&2; exit 1; }
@@ -303,7 +306,7 @@ assert report['ipaSHA256']==digest, 'IPA digest mismatch'
 print(digest)
 PY
 else
-# The full 1.0.21 host (C39): its own package.mjs profile, guard and markers. The full 1.0.37 host (C40) takes the same way
+# The full 1.0.21 host (C39): its own package.mjs profile, guard and markers. The full 1.0.37 host (C40, C41) takes the same way
 # with its own profile and app.
 full_profile=ios1021
 full_app=$TURBO_APP1021
@@ -332,9 +335,12 @@ info=plistlib.loads((app/'Info.plist').read_bytes())
 assert info.get('TIOHostProfile')==profile, 'missing full host profile marker'
 assert 'UISupportedDevices' not in info, 'unexpected UISupportedDevices'
 pins=json.loads((pathlib.Path(sys.argv[3])/('firmware-pins-'+sys.argv[2]+'.json')).read_text())
-# The release's first ZIP: the TMG build; on ios1037 RayNeo's own, and then no TMG ZIP at all.
-stock_only=pins['stockBase']=='1.0.7.22'
-assert stock_only==(profile=='ios1037'), 'release and host profile do not belong together'
+# The release's first ZIP: the TMG build; in a stock-only release (C40) RayNeo's own, and then no TMG ZIP at all. A release on
+# 1.0.7.22 is made for ios1037 and one on 1.0.6.11 for ios1021; on ios1037 a TMG build comes only with RayNeo's ZIP second (C41).
+stock_only=pins['packages'][0]['kind']=='STOCK'
+assert (pins['stockBase']=='1.0.7.22')==(profile=='ios1037') and (not stock_only or profile=='ios1037'), 'release and host profile do not belong together'
+if profile=='ios1037' and not stock_only:
+    assert [(e['kind'],e['name']) for e in pins['packages']][1:]==[('STOCK','STOCK-1.0.7.22')] and pins['packages'][0]['kind']=='TMG' and len(pins['packages'])==2, 'a TMG release on ios1037 must carry RayNeo\'s 1.0.7.22 second'
 first='TurboStockFirmware.zip' if stock_only else 'TurboWeReadCandidate.zip'
 assert (app/first).exists(), 'missing firmware resource'
 if stock_only:

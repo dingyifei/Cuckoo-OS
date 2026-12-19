@@ -293,6 +293,26 @@
       "group": "feed",
       "note": "C40: the feed and feed-wirelog groups of a release that holds RayNeo's own firmware alone."
     },
+    "tests/Tmg1722ArchiveTests.m": {
+      "status": "run",
+      "group": "archive",
+      "note": "C41: the archive group of a release on 1.0.7.22 with a TMG build first and RayNeo's own firmware second (chosen by its entry in releases.json): each package against its own entry, target and accepted versions."
+    },
+    "tests/Tmg1722FeedTests.m": {
+      "status": "run",
+      "group": "feed",
+      "note": "C41: the feed and feed-wirelog groups of a release on 1.0.7.22 with a TMG build first (offered to glasses on 1.0.7.22 only) and RayNeo's own firmware second."
+    },
+    "tests/Tmg1722FlashTests.m": {
+      "status": "run",
+      "group": "flash",
+      "note": "C41: the flash group of a release on 1.0.7.22 with a TMG build first and RayNeo's own firmware second, on the full 1.0.37 host."
+    },
+    "tests/Tmg1722PackagesTests.m": {
+      "status": "run",
+      "group": "flash-packages",
+      "note": "C41: the flash-packages group of a release on 1.0.7.22 (TMG27 first, stock 1.0.7.22 second) on the full 1.0.37 host: a new process selects TMG27; with stock selected the recorded sequence in the form tests/stock1722_pins.py derives for stock 1.0.7.22 replays and is allowed (slice totals computed by test.py from the stock ZIP); cross refusals of manifest and nuttx_ap.bin slice, sizes at stages 0 to 2, selection changes, the capture-time index check; TMG27 accepted on 1.0.7.22 only, stock on 1.0.6.11 (with the installer reading) and 1.0.7.22."
+    },
     "tests/StockTeleprompterSendTests.m": {
       "status": "run",
       "group": "stock-teleprompter",

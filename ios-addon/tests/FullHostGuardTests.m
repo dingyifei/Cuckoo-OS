@@ -14,6 +14,7 @@
 #import "OTAHost.h"
 #import "ExperimentalOTAFlash.h"
 #import "ExperimentalOTAFeed.h"
+#import "ExperimentalOTA.h"
 #import "ExperimentalOTAGuard.h"
 #import "DownloadOnlySafety.h"
 #import "FirmwarePins.h"
@@ -221,8 +222,10 @@ static void PreparationStops(void){
     assert(!began&&e&&[TIOOTAFlashStatus()[@"stops"] count]==0&&![TIOExperimentalOTAFeedStatus()[@"armed"] boolValue]);
     assert([NSFileManager.defaultManager removeItemAtPath:own error:nil]);
     uint16_t port=[TIOExperimentalOTAFeedStatus()[@"port"] unsignedShortValue];assert(port);
-    // RayNeo AI 1.0.37's own update check, with all its fields, is no stop.
-    assert(FeedGet(port,@"/g/xxxxxxxA78p2M?clientType=app&packageType=firmware&packageName=strix%20OS&glassesType=S3&deviceType=iOS&versionCode=01.00.06.0011&appVersion=1.0.37&sn=TEST_ONLY"));
+    // RayNeo AI 1.0.37's own update check, with all its fields, is no stop. Its version is one the selected package accepts
+    // (01.00.06.0011 for C39 and C40, 01.00.07.0022 for C41's TMG27).
+    NSString *code=[TIOOTAPackageAt(0)[@"acceptQueryCodes"] lastObject];assert(code.length);
+    assert(FeedGet(port,[NSString stringWithFormat:@"/g/xxxxxxxA78p2M?clientType=app&packageType=firmware&packageName=strix%%20OS&glassesType=S3&deviceType=iOS&versionCode=%@&appVersion=1.0.37&sn=TEST_ONLY",code]));
     feed=TIOExperimentalOTAFeedStatus();assert([feed[@"foreignRequests"] intValue]==0&&[feed[@"firmwareQueries"] intValue]==1&&!TIOOTAStopsIn(TIOOTAAppDownloadFolder(),feed,NO).count);
     assert(FeedGet(port,@"/g/xxxxxxxxxxCCXhB?sn=TEST_ONLY")&&[TIOExperimentalOTAFeedStatus()[@"foreignRequests"] intValue]==1);
     stops=TIOOTAStopsIn(TIOOTAAppDownloadFolder(),TIOExperimentalOTAFeedStatus(),NO);
