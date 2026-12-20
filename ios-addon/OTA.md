@@ -62,7 +62,6 @@ These values come from the release gate `50-c41-package-gate` (PASS on `2ef45175
 - [ ] **RayNeo's Health widgets are off,** and stay off while the log records. Messages with Health values to the glasses are logged in full.
 - [ ] **Life Log is off,** and stays off until TMG27 runs with its guard: that is the recordings rule above.
 - [ ] **Voice Wake-up is off.** It wasn't tested, and it stays off while REC is on.
-- [ ] We have said that we are there.
 - [ ] **You say yes to this flash, today, with the risk named above.** The yes to step 8 A doesn't cover it.
 
 Choose a time when you can leave the glasses alone for two hours (our margin; nobody has timed this flash) and don't need them afterwards, and without calls, focus timer, navigation or camera.
@@ -106,8 +105,6 @@ On our builds for Strix OS 1.0.6.11 the hold takes about 10 seconds. Nobody has 
 > 2. **Then close RayNeo completely (swipe it away) and open it again.** Not earlier.
 > 3. Look at the version, and keep the glasses connected for 5 more minutes.
 > 4. **Not reconnected 30 minutes after they restarted? Look at the phone first:** unlocked, next to the glasses, Bluetooth on. Then look into the glasses, as below. 30 minutes is our choice, not a measured time.
-
-**Start a flash only after we have said that we are there, and with at least 80 %.**
 
 **You told us and nobody answers?** After one hour, put the glasses on the charging clip, unfolded, not in the case, and leave them there. Earlier only if you can see that the battery is down to 20 %. Don't press the knob. **Never during an install:** not while the small pair of glasses shows moving marks.
 
