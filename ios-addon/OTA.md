@@ -1,92 +1,92 @@
-# Flashing stock Strix OS 1.0.7.22 from C40
+# Flashing TMG27 from C41
 
-C40 was released on 2026-12-18, with the tag `app/c40`. There is no `fw/` tag: C40 carries no firmware of ours. On 2026-12-18 the owner flashed stock Strix OS 1.0.7.22 from C40 with this guide; what was seen is under [Confirmed on a device](#confirmed-on-a-device).
+> **DRAFT for the day of step 8. Step 8 is closed.** This guide opens nothing. It is for the day when every box under [Do not start unless](#do-not-start-unless) is ticked and you have given your own yes to this flash. Until then, don't start any part of the flash.
 
-**The recordings rule stays:** the new firmware can't start if its list of recordings is damaged. So from this flash until TMG27 runs with its guard, make no recording of any kind on the glasses, and don't transfer or delete recordings.
+C41 is a candidate, not a release: it has no tag. Its package was built on 2026-12-18 and **installed on your iPhone on 2026-12-19 at 15:37 PST.** Your glasses run stock Strix OS 1.0.7.22 (step 6, 2026-12-18).
 
-**Marks:** **[tested on the computer, not on a phone]** stands at functions of C40 that a test on the computer covers. **[built, not tested]** stands at functions that are built, but that no test covers. **[seen in pictures made by hand, not on a phone]** stands at what our own pages showed in the iPhone simulator; RayNeo's app doesn't run there. All of this is in C40's final code, commit `afabdb8240cffaaff2375229420fa1088ab60e07`. C40's release gate (`09-c40-release-gate-3`) repeated the tests on that commit and passed on 2026-12-18 at 10:18:02, all 18 stages, none skipped.
+**The recordings rule stays:** the new firmware can't start if its list of recordings is damaged. TMG27 has a guard for that, but it counts only once TMG27 runs. You made recordings on 2026-12-19 (Life Log and Recorder). Before this flash we decide with you what happens to them. Until then don't copy, transfer or delete any, and make no new ones. The reason: 1.0.7.22 deletes all of them without asking if there is too little room for the update.
 
-**All page texts are quoted from C40's final code,** commit `afabdb8240cffaaff2375229420fa1088ab60e07`.
+**Marks:** **[tested on the computer, not on a phone]** stands at functions of C41 that a test on the computer covers. **[built, not tested]** stands at functions that are built, but that no test covers. **[seen in pictures made by hand, not on a phone]** stands at what our own pages showed in the iPhone simulator; RayNeo's app doesn't run there. **[seen in the emulator]** names the emulator job; nothing there used the real phone app, the real Bluetooth link or the real boot loader. All of this is in C41's code at commit `2ef451756d81195113b1268b95544f14d94279fc`. Its release gate (`50-c41-package-gate`) passed on that commit, all 18 stages.
+
+**All page texts are quoted from C41's code at that commit.** RayNeo's own texts are quoted from earlier guides and from the emulator.
 
 ## What this covers
 
-This guide moves the RayNeo iO glasses from TMG26 on Strix OS 1.0.6.11 to stock Strix OS 1.0.7.22, from the Cuckoo OS phone build C40. You do every step yourself, on your own iPhone. Agents never flash the glasses.
+This guide moves the RayNeo iO glasses from stock Strix OS 1.0.7.22 to TMG27, our full-feature firmware on 1.0.7.22, from the Cuckoo OS phone build C41. It is step 8 B of the plan, with step 8 A (the trial) before it and C and D (the backup refresh and the device check) after it. You do every step yourself, on your own iPhone. Agents never flash the glasses.
 
-**Treat it as one-way.** Nobody has tried going back to 1.0.6.11. Flashing is high risk: a bad flash can leave the glasses unusable, and recovery is not guaranteed.
+**Flashing is high risk:** a bad flash can leave the glasses unusable, and recovery is not guaranteed.
 
 **Your yes to this flash includes the following risk.**
 
-> **The risk in step 6:** if the glasses lose power at one of a few short moments of the switch to 1.0.7.22, they can lose a small note in their storage that says which files belong to the new version. In our emulator they then restarted over and over and never came back to Bluetooth, and we know of no way out. We think this is very unlikely, but nobody has measured it on real glasses.
+> **Stock can't show us the backup.** We rely on step 1a and on the look on the day of step 6. If the backup was lost since then, a failed first start of TMG27 has no known way out.
 >
-> **When it matters most:** from the moment the transfer reaches 100 % and the glasses restart by themselves, until they have restarted and the phone shows them as connected again.
+> **If TMG27 fails its first start,** the glasses go back to TMG26, with 1.0.7.22's resource files. Bluetooth then comes from TMG26's spare copy. **Without it they restart over and over, and we know no way out.** This was seen only in the emulator.
 >
-> **What you can do:** start with at least 80 %. From the start of the transfer until then, leave the glasses unfolded, off the clip (the steps were tested without a charger) and out of the case, and don't touch the knob. A dark display is normal.
+> **What you can do:** start with at least 80 %. From the start of the transfer until the phone has reconnected, leave the glasses unfolded, off the clip and out of the case, and don't touch the knob. A dark display is normal.
 
 **If it doesn't go as expected, [rule 2](#rule-2-after-every-flash) applies, with its exceptions:** not reconnected 30 minutes after the restart, then the looks with the knob as written there; nobody answers for an hour, then the clip. If the glasses lost power, charge them, see [Not reconnected after 30 minutes](#not-reconnected-after-30-minutes-look-into-the-glasses). The progress may also stop before 100 %, see [Added to the rules](#added-to-the-rules).
 
-After it, the glasses run RayNeo's original firmware: no board, music page, navigation, focus timer, charge limit or PIN lock until TMG27.
+After it, the Cuckoo OS features are back on the glasses: the board, music, navigation, the focus timer, the charge limit and the PIN lock.
 
-## Current release: C40
+## Current build: C41
 
-C40 is RayNeo AI 1.0.37 (557), with the wire log built in. **It holds only RayNeo's own firmware and no TMG.** So it can't put TMG26 or any other Cuckoo OS firmware on the glasses, and there is no way back in it.
+C41 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features and C40's recorder and flash wizard, with the wire log built in. It carries two firmware packages: **TMG27**, for glasses that run 1.0.7.22, and **RayNeo's stock 1.0.7.22**.
 
 | | |
 |---|---|
-| Folder | `signed-20261218-1019-c40-stock10722-wirelog-3`, label `c40-stock10722-wirelog-3` |
-| App | `TurboIO-local-only.ipa`, 466,915,602 bytes, SHA-256 `45de29a398760a2d10f80ed50ea14c37eb3121b9e3565fcc9e86cedad0d60a59` |
-| Firmware in the app | exactly one: `TurboStockFirmware.zip`, stock 1.0.7.22, 10,720,077 bytes, SHA-256 `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b`. No TMG |
-| Our addon in the app | `TurboIOPrivateAddon.dylib`, SHA-256 `c2d6bfe7dc27f4eee42b5a903f8145a8abb6aaff0e0e688c23a0bcbaadbf4c7f` |
-| Built from | commit `afabdb8240cffaaff2375229420fa1088ab60e07` (tag `app/c40`), release `c40`, profile `ios1037` |
+| Folder | `signed-20261218-2344-c41-tmg27-wirelog` |
+| App | `TurboIO-local-only.ipa`, 478,322,700 bytes, SHA-256 `6755c1090fb803ed893daad2044c69048f32b9fa7450e84a7cf5ff46acad6146` |
+| Firmware in the app | `TurboWeReadCandidate.zip` = **TMG27**, 11,104,081 bytes, SHA-256 `2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602`; `TurboStockFirmware.zip` = **stock 1.0.7.22**, 10,720,077 bytes, SHA-256 `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b` |
+| Our addon in the app | `TurboIOPrivateAddon.dylib`, SHA-256 `dee6a89f1ac6e0fb0fa620b1b20a44f8d73ddc50b881e040e80dabdecc6de63a` |
+| TMG27's build code | `d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638`: Glasses runtime shows it as the code that starts with `d05c7eca` |
+| Built from | commit `2ef451756d81195113b1268b95544f14d94279fc`, release `c41`, host `1037-full`, with the wire log |
 
-These values come from the packaging job `09-c40-package-3` (PASS, 2026-12-18 10:19:55); the app and the addon were hashed again with `shasum -a 256`. **The C40 packages made on 2026-12-16 at 17:54 and at 21:06 (`-wirelog-2`) are superseded: never install them again.** C40 `-wirelog-3` was installed on 2026-12-18. Before you install it, compare the folder's name and the app's SHA-256 with the release record.
+These values come from the release gate `50-c41-package-gate` (PASS on `2ef45175`, all 18 stages) and the package job `51-c41-package`. The app, the addon and both firmware files were hashed again in the folder with `shasum -a 256`. TMG27 was built twice in two clones, byte for byte the same (`22-g6-build-3`); the build code is that job's, and TMG27 sent the same code to the emulated phone in `12-step8-r2a`. The SHA-256 must match the `c41` entry in `releases.json`.
 
-**What changed in C40 since that package:**
+**TMG27 is selected under Firmware to install at every launch** **[tested on the computer, not on a phone]**. Keep it. Stock 1.0.7.22 in this app is meant for the way back from TMG27, which isn't tested yet: see [Going back](#going-back).
 
-- **The floating Cuckoo button has its own layer** above RayNeo's screens. With `-wirelog-2` it was missing on RayNeo AI 1.0.37. It hides only over a RayNeo alert and while Cuckoo is open.
-- **Authorize no longer starts anything else of ours.** On RayNeo AI 1.0.37, a tap on **Authorize** started our music player and a diagnostics file in the background. Now it starts neither. It still refuses while a Glasses runtime read is running. Nothing was flashed then; see the last row in [If the gate refuses](#if-the-gate-refuses-or-the-transfer-stops).
-- **The wire log masks more.** It also hides the value after a name such as "serial number" or "API key" written with a space. **Known limit:** a name with three or more words after a dot, such as `token.a.b.c=`, isn't masked. So we read a log only after it has been cleaned.
+**C41 can't tell TMG27 from stock 1.0.7.22.** Both report 1.0.7.22, and the status card reads the same on both. C41 offers either package to glasses on either. So:
 
-C40 was released on 2026-12-18, with the tag `app/c40`.
-
-The glasses must report Strix OS 1.0.6.11 for this flash. **On glasses that already run 1.0.7.22, C40 installs nothing.** The page then says: "These glasses already run Strix OS 1.0.7.22. There is nothing to install." **[tested on the computer, not on a phone]** If you see that before this flash: stop, tell us. The SHA-256 must match the release record and the `c40` entry in `releases.json`. That entry is at the tag `app/c40`.
+- **pick the package under Firmware to install by what you mean to do,** and go by the name **TMG27**. Both packages are called 1.0.7.22;
+- **never send TMG27 to glasses that already run TMG27, and never send stock 1.0.7.22 to glasses that already run stock 1.0.7.22.** Neither path has been tested.
 
 ## Do not start unless
 
-- [ ] Step 5 is done, we have read its log, **and we told you that it passed,** the app's certificate included. We also told you that nothing in the log about the connection keeps step 6 closed, and that the connection stayed quiet for long enough: 3 minutes, or what the manager decided from the log. (We assume 1 minute for your three taps, times three; it isn't measured.) Only this one pair of glasses is near the phone. *On 2026-12-18 the owner went on to step 6 before we had read the step-5 log.*
-- [ ] TMG26 is still the last firmware flashed, the backup checker said COMPLETE, the area tool said RIGHT, and the glasses said installer copy A. No transfer was started since, broken-off ones included: otherwise stop. *You flashed TMG26 on 2026-12-16; the glasses then said copy A, the backup checker COMPLETE and the area tool RIGHT with area A in use (both areas hold TMG26's `bt_controller.bin`, `dd935af2…`; `flash-copies/20261216-check_resource.txt`, SHA-256 `7e99a49749256ed5696b694b2edcf3fb89901e2621e5ae4ca96d1ceb5057b8fa`), and Glasses runtime showed the code `c6f61124` with no Bluetooth line.*
-- [ ] The emulator checks for step 6 have passed with TMG26 `ba125d71…`. *Passed:* check 2 (`12-step8-r1x2`, at 80 % and without a charger); recovery checks A, C and E, and B is done; check D, also from installer copy B (`12-step8-t3bb`, with a test image in place of TMG27); run 1 (`12-step8-f1`); run 3 (`12-step8-f3r5`, which repeated the failed `12-step8-f3r4` with a right list); run 5 (`12-step8-f5`); the connection check (`12-step8-link`, `12-step8-t2a`). *Passed later with the real TMG27 ZIP:* `r2a`, `r2b`, `r2c`, `r3`, `r4a` and `r4b`, and the backup refresh (check 13); `r3c` was replaced by a point after a fallback. *Passed on 2026-12-16:* `12-step8-f6a` and `12-step8-f6b`, a transfer broken off on the way and then a second whole one, with TMG26 as the old firmware, at 80 % and not charging. Run 2 (step 6 from area B) isn't needed: your area tool found area A in use.
-- [ ] **The list of recordings:** our questions about it are answered, and the manager agrees, with a rule: **from step 6 until TMG27 runs with its guard, no recording of any kind on the glasses** (Voice Memo, Life Log, a meeting, a call) **and no transfer or delete of recordings.** The pass of run 3 alone doesn't open step 6.
-- [ ] TMG27 and C41 are ready and their checks have passed. *Done before the flash on 2026-12-18; TMG27 and C41 are not released.*
-- [ ] **The glasses lock is off.** You switched it off in C39, before C40 was installed (step 5, A2), and the page said "Off". Check it again today: the glasses must not ask for a PIN when you press the knob once after they have lain unused since yesterday. If they ask, the lock was forgotten: **stop, don't flash, tell us.** C40 can't switch it off.
-- [ ] Recordings are copied off the glasses: they have arrived in the RayNeo app, and you can play the newest one there.
+- [ ] **Step 8 A is done** ([below](#step-8-a-the-trial)): C41 installed (done, 2026-12-19, 15:37 PST), the glasses reconnected without pairing and show 1.0.7.22, login works, and one trial download said "Every file matches TMG27", without Start install. **We told you that the trial passed.**
+- [ ] **The recording of step 7 has been read, and the differences it found are settled** (GAPS-1722). **C41 has had its own independent review.**
+- [ ] **Checks 6 and 8 have passed** on the final TMG27: the way back from TMG27 to stock 1.0.7.22 (`r5a`, `r5b` after `r2a1`, and run 6, all with the real TMG27 and C41's real rule), and the flash copy byte for byte on TMG27.
+- [x] **The test of C41's TMG27 wizard flow on the computer has passed:** commit `ea5aee44` (c41(s8-1)), job `54-c41-step8-wizard-2`, group `tmg4-wizard-1037`, run `tmg4-wizard-1037-tmg27`. It doesn't cover the Recovery backup row.
+- [ ] **You allow TMG27 as a package for the phone,** after all emulator checks for step 8 have passed.
+- [ ] *Already passed in the emulator, with the real TMG27 ZIP:* `12-step8-r2a` (TMG27 installs over a running 1.0.7.22), `12-step8-r2b` and `12-step8-r2c` (its first start fails, TMG26 comes back), `12-step8-r3` (the way on after that), `12-step8-r4a` and `12-step8-r4b` (a transfer that breaks off, then a whole one), TMG27's backup refresh (`21-brfjr-02-normal`, `-03-interrupt`, `-04c-failed`, `-05-newpkg`), and TMG27's start with a damaged list of recordings (`14-rep-09-rec-badlist`). All at 80 % and not charging.
+- [ ] **The list of recordings:** You made recordings on 2026-12-19 (Life Log and Recorder). Before this flash we decide with you what happens to them. Until then don't copy, transfer or delete any, and make no new ones. We have decided it with you.
 - [ ] **RayNeo's Health widgets are off,** and stay off while the log records. Messages with Health values to the glasses are logged in full.
-- [ ] **Life Log is off,** if you use it. It wasn't tested in the emulator, because it opens the glasses' microphone chip and the emulator doesn't have that. The tile Life Log is in the menu on the glasses; Cuckoo writes "Lifelog". Where exactly it is switched off, there or in RayNeo's app, isn't checked. **Leave it off after the flash too, until TMG27 runs with its guard:** that is the recordings rule above.
-- [ ] **Voice Wake-up is off,** because it couldn't be tested. The wake word ("Hey RayNeo") is called **Voice Wake-up** in RayNeo's app; the way to that switch isn't checked either. After the flash you can switch it on again, but not while REC is on.
+- [ ] **Life Log is off,** and stays off until TMG27 runs with its guard: that is the recordings rule above.
+- [ ] **Voice Wake-up is off.** It wasn't tested, and it stays off while REC is on.
 - [ ] We have said that we are there.
-- [ ] You say yes to this flash, today, with the risk named above.
+- [ ] **You say yes to this flash, today, with the risk named above.** The yes to step 8 A doesn't cover it.
 
-Choose a time when you can leave the glasses alone for two hours (our margin; nobody has timed this flash) and don't need them afterwards.
+Choose a time when you can leave the glasses alone for two hours (our margin; nobody has timed this flash) and don't need them afterwards, and without calls, focus timer, navigation or camera.
+
+## Step 8 A: the trial
+
+C41 is installed. The rest of A is still to do, with stock still on the glasses. Nothing in it sends firmware to the glasses.
+
+1. The glasses must reconnect **without pairing** and show **1.0.7.22** on RayNeo › Glasses › Software version, and login must work.
+2. **With the download window closed,** switch Auto Update on, then off.
+3. C41 is meant to send nothing to stock glasses by itself. If you tap **Refresh status** in Glasses runtime, no answer is the expected result: "No answer. That is expected with RayNeo's original firmware."
+4. Open the window (Cuckoo › **Glasses firmware**, **Continue**, **Open download for 15 min**, **Go to RayNeo**) and do **one trial download of TMG27**. "Downloaded package" must then say "Every file matches TMG27". If the check fails because the folder still holds stock, tap Download once more with the window open. If it fails again, stop and tell us. **Don't tap Start install in this trial.**
+
+*If anything else fails:* don't flash. The glasses haven't changed. Export the log and tell us. C40 over C41 is the way back we would try; it is untested.
 
 ## Before you start
 
-1. Charge the glasses to **at least 80 %** and the phone well. 80 % is our choice, and it holds for every flash. Then take the glasses off the clip or out of the case, unfold them and keep them near the phone. **No charging during the install,** neither case nor clip. Don't plug in or unplug until they have reconnected.
-2. **The glasses lock must be off,** see [Do not start unless](#do-not-start-unless). Why: the PIN file survives RayNeo's own firmware, so TMG27 would be locked with the old PIN at its very first start, and nobody has run that case. Stock itself has no PIN lock. **A factory reset doesn't remove the lock either,** as far as we read the firmware; nobody has tried it on glasses.
+1. Charge the glasses to **at least 80 %** and the phone well. Then take the glasses off the clip or out of the case, unfold them and keep them near the phone. **No charging during the install,** neither case nor clip. Don't plug in or unplug until they have reconnected.
+2. The lock was switched off before step 5, and stock has no PIN lock. So the glasses should start without a PIN, with TMG27 and also with TMG26 after a fallback (read in the code, not run). If they ask for one all the same, press the knob once and enter the PIN, or use Cuckoo › Glasses › Glasses lock in C41.
 3. Keep RayNeo's App Store app away, on this and every other phone or tablet. Never delete the RayNeo app. Never tap Unpair, Unbind, Remove or Forget This Device.
-4. **Look at the backup once more,** with TMG26 running for more than 5 minutes and the wizard still closed. Open Glasses runtime and tap **Refresh status**. It must say "Backup looks complete" and the code that starts with `c6f61124`, and have no Bluetooth line. That is TMG26's code (`ba125d71…`), the one your glasses showed after the TMG26 flash on 2026-12-16. If it says anything else, or nothing: no flash, tell us. **On your glasses TMG26 says "Cannot tell" here,** because its check stops after half a second; TMG27 is to fix it. **So the backup counts as good only if all four hold,** as in step 6 of the plan, "On the day", point 2:
-   - (a) your step 1a copy: `check_backup.py` said COMPLETE against TMG26's ZIP `ba125d71…`, and `check_resource.py` said RIGHT, area A (done, 2026-12-16);
-   - (b) no transfer to the glasses since that copy;
-   - (c) today, after **Refresh status**: a code that starts with `c6f61124`, and no Bluetooth line;
-   - (d) today, the Recovery backup row says "Backup looks complete", or **"Cannot tell" only with 0 missing, 0 failing a check and fewer present than listed,** (a check that ran out of time leaves files unchecked; "Cannot tell" with every listed file present means stop) as on 2026-12-16 at 13:55 ("7 listed · 3 present · 0 missing · 0 fail a check"), and the reason "Something could not be checked the way the installer checks it."
-
-   **Any number missing or failing, any other reason, "Backup looks incomplete" or "Backup missing": stop, no flash, send us a screenshot.** The page advises against this tap just before a flash, because an unanswered question would block the wizard. Here it is wanted: you close RayNeo completely in the next point, and that clears it. Don't tap it again after that.
-5. Close RayNeo completely and open it again. This matters: an unanswered question from point 4 keeps the wizard from authorizing. The red REC mark must come back by itself. If it doesn't, open Cuckoo › Wire log, switch on **Record channel traffic** and **Start recording at launch**, and repeat this step.
-6. **Don't open Glasses runtime again** from now on. It sends a small file that would get into the recording of the flash.
-7. **Don't use the assistant, live captions or proactive AI** until we have the log of this flash. While the wire log records, the file can contain what is said to them, and Health values.
-8. **The glasses must have been on for at least 6 minutes** before you go on. The wizard then reads once more which installer copy is in use: see point 7 of [Flash](#flash). You start that reading yourself, with one tap. Don't tap it earlier.
-9. **Check that the log really records.** REC only says that recording is switched on. The glasses are connected, and the download window is still closed.
-   - Open Cuckoo › **Wire log** and note the number of records.
-   - Open RayNeo › Glasses › **Software version**. If that page was still open, leave it and open it again. Wait until it shows 1.0.6.11. **It must offer no update.** Don't tap anything there, and leave Auto Update off. If it offers one: stop, tell us.
-   - Go back to Cuckoo › **Wire log**. **The number must be at least 5 higher.** If not: no flash, tell us. Why 5: opening that page also makes our own update server write two records, so a small rise proves nothing.
+4. **REC must be on.** The red mark at the top left reads **录制** in Chinese. If it isn't there, open Cuckoo › **Wire log**, switch on **Record channel traffic** and **Start recording at launch**, close RayNeo completely and open it again. The mark must come back by itself.
+5. **Don't use the assistant, live captions or proactive AI** until we have the log of this flash. While the wire log records, the file can contain what is said to them, and Health values.
+6. **Check that the log really records.** REC only says that recording is switched on. With the glasses connected and the download window closed: open Cuckoo › **Wire log** and note the number of records. Open RayNeo › Glasses › **Software version** once, wait until it shows 1.0.7.22, tap nothing there, and go back to Cuckoo › **Wire log**. **The number must have risen.** If not: no flash, tell us.
+7. **You made recordings on 2026-12-19 (Life Log and Recorder). Before this flash we decide with you what happens to them. Until then don't copy, transfer or delete any, and make no new ones.** The reason: 1.0.7.22 deletes all of them without asking if there is too little room for the update.
 
 ## Three rules
 
@@ -138,183 +138,235 @@ A dark display is normal. To look, press the knob once, briefly, and wait 5 seco
 - **RayNeo's progress hasn't moved for 30 minutes?** Act as if the transfer had stopped: rule 3. 30 minutes is our choice, not a measured time.
 - **The connection is lost right at the end, or the progress stops at 90 %?** The glasses may still install by themselves. **Follow rule 3: don't start again, and keep your hands off the glasses.** They may connect for a moment and then restart: that short connection isn't the end. *(Seen once in the emulator, with a test image in place of TMG27, sent to glasses on 1.0.7.22.)*
 - **The glasses turn out to be folded or on the clip in the middle of an install?** Leave them as they are. Rule 2 applies.
-- **RayNeo closes by itself when the glasses restart for the install?** Open it again; rule 2 goes on. That happened once, with C39 in step 1a, inside RayNeo's own code, and the glasses installed all the same.
+- **RayNeo may close by itself just as the glasses restart for the install:** a crash in RayNeo's own code while the link drops (seen on 2026-12-16 with C39 and TMG26). The install is not affected. Open RayNeo again; the install check finishes after the glasses reconnect. Rule 2 goes on.
 - **RayNeo reports a problem?** Look at the Install row in Cuckoo too, because only Cuckoo shows "Stopped: …". The row cuts a long reason short; tap **Check** in the step bar to see all of it. Photograph both, and tap nothing else. If RayNeo says "try again" or asks you to connect the glasses in the Bluetooth settings: don't.
 - **"Stopped: …", but the glasses stay connected and never restart:** wait out the 30 minutes of rule 2 all the same. Then look at the version, export the log and tell us. No restart, no second try. After those 30 minutes they may go on the charging clip.
 - **Nothing on the display, and you wonder whether the battery is empty?** you can't tell the two apart from outside, and a dark display alone is no sign of lost power. So rule 2 comes first: the two looks, the one restart, another 30 minutes. Then stop and tell us. Charge them earlier only if you saw the battery run low, or if the glasses went dark while the small pair of glasses or the logo was showing.
 - **A factory reset doesn't remove the glasses lock,** as far as we read the firmware. Nobody has tried it on glasses.
 
+### Stop and tell us when
+
+- the app asks you to **pair**, or shows an error about the app, a certificate or an identity. Don't pair, don't log out;
+- the update page offers **anything but the package you picked**. Don't tap it;
+- the version or the build code isn't the one that this guide names;
+- Glasses runtime says **"Running on the spare Bluetooth file"**;
+- the glasses restart on their own, or lose the phone and don't come back;
+- the glasses **lost power** during a transfer, an install or the first start. This is the one time to charge them before they have reconnected: charge them until they start by themselves, then leave them alone. Tell us whatever version they show. Don't flash again before our answer.
+
+**Never** delete the RayNeo app, open RayNeo's App Store app, or change a setting to get past a refusal.
+
 ## Flash
 
-1. Open Cuckoo › **Glasses firmware**. The card must read **Ready to continue**: "Stock 1.0.7.22 package: Verified on this phone", "Local download source: Running", "Transfer protection: On", "Auto Update off: Off", and "Start recording at launch" on. **REC must be on before you open this page, and stay on:** the list of files in RayNeo's download folder gets into the log only while it records. The mark is red, at the top left, and reads **录制** in Chinese **[seen in pictures made by hand, not on a phone]**. The recorder and the mark are in C40's addon (the packaging job read the wire log out of the new package); no test shows the mark on a phone. It covers the top of the back button; taps go through it (read in the code). You have done point 9 of [Before you start](#before-you-start) since you last opened RayNeo. Checks that have passed are folded: tap "… checks passed" to see them. Under the firmware choice the page says: "This build holds only RayNeo's firmware and no TMG, so there is no way back to Cuckoo OS in it. The recovery backup on the glasses stays TMG26's." **[tested on the computer, not on a phone]**
-   - **Don't switch Auto Update on and off again** as in earlier guides. You did it in step 5, and a complete package is already on the phone.
-   - If "Auto Update off" is under **Needs you**, or any other check is, stop and tell us.
-2. Tap **Continue**, then **Open download for 15 min**, then **Go to RayNeo**. You need this even though step 5 downloaded the package: RayNeo offers an update only while the window is open.
-3. In RayNeo › Glasses › Software version, read the offer first. It must say **"Stock 1.0.7.22"**. If it names anything else, don't tap. Take a screenshot and stop.
-4. Tap Download. RayNeo may use the files from step 5 and be ready at once. Wait for "Ready to install". **Don't tap Start install yet.** Go back to Cuckoo.
-5. "Downloaded package" must read "Every file matches Stock 1.0.7.22". If it shows a red cross, stop. If this row or the row "RayNeo's download folder" says "Files that don't belong to this build: …" or "The folder can't be read. …" **[tested on the computer, not on a phone]**: **don't install,** it would be refused. There is no delete button, and you don't remove anything yourself. Take a screenshot, tap **Export logs** on the Wire log page, send us both and wait for our answer.
-6. Tap **Install** in the step bar. "Glasses version read" must read "Read · Stock 1.0.7.22 accepts it". If it reads "Read it on the RayNeo firmware page", open the Software version page once and come back. If it says "These glasses already run Strix OS 1.0.7.22. There is nothing to install.": stop, tell us.
-7. **Read installer mark.** **Start this point only when you are ready to tap Start install right afterwards:** points 7 to 9 belong together, without a pause. **Before it, keep the glasses near the phone and wait one minute after RayNeo shows them as connected.** Their second connection may come up in that time, and that would end an authorization you haven't used yet. If they reconnect in between, wait the minute again. The row stands on the same step. The glasses are unlocked, connected, unfolded and off the charger. Tap **Read** once and wait a few seconds.
+The wizard's TMG27 flow is **[tested on the computer, not on a phone]** (commit `ea5aee44`, job `54-c41-step8-wizard-2`): no installer reading, never "already runs", the version read on this connection, and the authorization bound to the connection, with the texts for a first and a second dropped connection. **The Recovery backup row (point 7) is [built, not tested]:** that test doesn't cover it.
 
-   | The row says | What you do |
-   |---|---|
-   | **"A is in use. The install can go on."** | Go on with 8, without a long pause |
-   | **"B is in use. Do not install anything. …"** | **Don't install.** Send us a screenshot |
-   | "The mark says neither A nor B. …" | **Don't install.** Send us a screenshot |
-   | "The glasses started less than five minutes ago. …" | Wait until they have been on for 6 minutes, then tap **Read** again |
-   | "Unlock the glasses first." | The glasses lock is still on, so this flash stays closed. **Stop, tell us** |
-   | "The glasses did not answer. Wait one minute, then tap Read once more. If there is still no answer, stop and send a screenshot of this page." **[tested on the computer, not on a phone]** | Do what it says. It also stands there when the glasses answered but the part never arrived whole. Still no answer: **don't install** |
-   | Anything else, also if it asks you to restart the glasses, or it still isn't read | **Nothing read means no install.** Send us a screenshot |
+1. Open Cuckoo › **Glasses firmware**. Under **Firmware to install** it must say **TMG27**. If it says Stock 1.0.7.22, pick TMG27. A change of the choice closes the download window and sends the wizard back to its first step, Check. The card must read **Ready to continue**, with "TMG27 package: Verified on this phone", "Local download source: Running", "Transfer protection: On", "Auto Update off: Off" (that is the right state), and "Start recording at launch: On". Checks that have passed are folded: tap "… checks passed" to see them. **REC must be on before you open this page, and stay on.**
+   - The card's line for the glasses reads "Read · TMG27 accepts it" on stock and on TMG27 alike. It doesn't tell you what the glasses run.
+   - **Don't switch Auto Update on and off again.** You did it in step 8 A.
+   - If anything is under **Needs you**, or the card says "Firmware install is off", stop and tell us.
+2. Tap **Continue**, then **Open download for 15 min**, then **Go to RayNeo**. RayNeo offers an update only while the window is open.
+3. In RayNeo › Glasses › Software version, read the offer first. It must name **TMG27**: "Cuckoo OS TMG27 PRIVATE EXPERIMENT". Stock and TMG27 are both called 1.0.7.22, so go by the name. If it says "Stock 1.0.7.22" or names anything else, don't tap. Take a screenshot and stop.
+4. Tap Download. RayNeo may use the files from the trial and be ready at once. Wait for "Ready to install". **Don't tap Start install yet.** Go back to Cuckoo.
+5. "Downloaded package" must read "Every file matches TMG27". If the check fails because the folder still holds stock, tap Download once more with the window open. If it fails again, stop and tell us. If this row or the row "RayNeo's download folder" names files that don't belong to this build, see [Folder already in use](#folder-already-in-use-文件夹已被占用). If it says "The folder can't be read. …": **don't install.** Take a screenshot, tap **Export logs** on the Wire log page, send us both and wait.
+6. Tap **Install** in the step bar. "Glasses version read" must read "Read · TMG27 accepts it". If it reads "Read it on the RayNeo firmware page", tap **Fix**, open the Software version page once and come back. The version must have been read **on this connection** **[tested on the computer, not on a phone]**. If the page says "These glasses already run …", stop and tell us.
+   - **There is no "Read installer mark" row for TMG27.** C41 asks for no installer reading here **[tested on the computer, not on a phone]**. If that row stands there, the stock package is selected: stop, don't authorize, tell us.
+7. **Recovery backup.** The wizard asks for one extra tap here, because stock glasses can't show their backup. That is expected.
+   - Tap **Check glasses** once and wait a few seconds. Expected: "No answer. That is expected with RayNeo's original firmware."
+   - Then tap **Go on without checking**. A sheet asks "Go on without a complete backup?" and says "Cuckoo OS doesn't know whether these glasses have a complete recovery backup. If this install fails, they may fall back to an older version, or to nothing." Tap **Go on without checking** in the sheet.
+   - **Any real answer about a backup** ("The recovery backup is complete.", "… is for an older version …", "… is not complete.", "Wait for the recovery backup to finish. …" or "Cuckoo OS can't tell whether the recovery backup is complete."): **stop, don't authorize.** Stock doesn't answer, so the glasses may not run stock. Screenshot, tell us.
+   - "No answer, although these glasses answered before. Check again.": that is known on your glasses: C41 still remembers TMG26's answers from before step 6. Tap **Check again** once. If it says the same, tap **Go on without checking** only if **Refresh status** in Glasses runtime showed no TMG code (the expected "No answer. That is expected with RayNeo's original firmware."). Any real answer about a backup, or any TMG code: stop, screenshot, tell us.
+   - "Reading status…", or "The question is still on its way. …": do what it says. "The glasses can't answer now. …": unfold the glasses, unlock them if they ask, close any app on the lens, then **Check again**.
+8. **Wait for the connection.** Keep the glasses near the phone and wait **one minute** after RayNeo shows them as connected. If the page shows "Bluetooth is still connecting. Keep the glasses near the phone and wait until this text is gone, then tap Authorize install. If it is still here after five minutes, stop and send the log.", wait until it is gone. **Authorize install stays tappable while that text shows; don't tap it then.** If they reconnect in between, wait the minute again. **If the text is still there after five minutes: don't authorize, stop, send us the log.**
+9. **Last chance to stop without any effect.** Are the glasses at **80 % or more,** connected, unfolded and **not** charging? Then tap **Authorize install**. The sheet asks "Install TMG27 on these glasses?" and says "Allows one firmware transfer. Keep the glasses at 80 percent or more and connected until RayNeo finishes. Recovery is not guaranteed." If it names anything but TMG27, cancel and stop. Otherwise tap **Authorize**. The row reads "Authorized · tap Start install in RayNeo". It allows one transfer, for 15 minutes, and only on this connection: if the link drops before you start, the authorization ends. Tap Start install right after it.
+10. Tap **Go to RayNeo**, then **Start install** on the Software version page. **Tap it only once per authorization.** If it fails at once, see [If the gate refuses](#if-the-gate-refuses-or-the-transfer-stops).
+11. Leave RayNeo open and in front, and the phone awake. Don't take calls, don't switch apps, don't touch the glasses. The Install row reads "Installing · N parts verified" if you look into Cuckoo, but you don't need to.
+12. RayNeo finishes, and the glasses restart. **Note the time.** Then [rule 2](#rule-2-after-every-flash). If the transfer stops, [rule 3](#rule-3-a-transfer-that-stops).
 
-   **Authorize install** stays closed until the row says A. The A is good only for this connection: if the link drops or you close the app before you authorize, it is gone and you tap **Read** again.
-
-   **It can also end although nothing dropped** **[tested on the computer, not on a phone]**. The glasses have two connections to the phone, and the second one may come up a little later. C40 can't tell that from a new connection and asks again, to be safe. **If an authorization ends on its own: keep the glasses near the phone, wait one minute, then read the mark again.** RayNeo may show "connected" already when only the first connection is up, so that alone isn't enough. See [If the gate refuses](#if-the-gate-refuses-or-the-transfer-stops).
-8. **Last chance to stop without any effect.** Are the glasses at **80 % or more,** connected, unfolded and **not** charging? Then tap **Authorize install**, read the sheet, and tap **Authorize**. The sheet says: "Keep the glasses at 80 percent or more and connected until RayNeo finishes." **[built, not tested]** The row reads "Authorized · tap Start install in RayNeo". It allows one transfer, for 15 minutes. Tap Start install right after it: the row doesn't show when the time is over.
-9. Tap **Go to RayNeo**, then **Start install** on the Software version page. **Tap it only once per authorization.** If it fails at once, see [If the gate refuses](#if-the-gate-refuses-or-the-transfer-stops): only there is a second tap allowed, after a new authorization, and only one.
-10. Leave RayNeo open and in front, and the phone awake. Don't take calls, don't switch apps, don't touch the glasses. The Install row reads "Installing · N parts verified" if you look into Cuckoo, but you don't need to.
-11. RayNeo finishes, and the glasses restart. **Note the time.**
-
-To cancel before point 9, tap **Revoke authorization**. After Start install, don't cancel.
+To cancel before point 10, tap **Revoke authorization**. After Start install, don't cancel.
 
 ## The first start
 
-[Rule 2](#rule-2-after-every-flash) applies. What follows is what this firmware shows.
+[Rule 2](#rule-2-after-every-flash) applies. The wizard says "When the glasses restart, leave RayNeo open until they have reconnected. Then close RayNeo completely, open it again and tap Refresh status once in Glasses runtime." Close RayNeo only after they have reconnected, so that the log has the first reconnect.
 
-The wizard says "When the glasses restart, leave RayNeo open until they have reconnected." Close RayNeo only after they have reconnected, so that the log has the first reconnect.
+**What you may see:** we expect the same order as in step 6. **None of it has been seen with TMG27,** and an update sent to a running 1.0.7.22 has been seen only in the emulator. "Update Completed, Strix OS 1.0.7.22" wouldn't tell TMG27 from stock.
 
-You don't have to watch the display. If you do look, this is the order. The texts may be in Chinese.
+| | What the glasses may show |
+|---|---|
+| 1 | "Receiving update..." with a bar |
+| 2 | "Your glasses will restart to finish the update" |
+| 3 | A small pair of glasses with three moving marks, then dark. The installer is working |
+| 4 | RayNeo's logo |
+| 5 | "Update Completed, Strix OS 1.0.7.22", for about 3 seconds |
+| 6 | The home screen, then dark |
 
-| | What the glasses show | Seen |
+If TMG27 fails, the glasses should bring TMG26 back by themselves and show "Update Failed" for about 3 seconds instead of row 5. If you didn't see it, they may still have fallen back.
+
+**First, before anything else on the phone:** after the flash the glasses must advertise and the phone must reconnect, with no Bluetooth-core panic in the log. If not: stop, don't flash, send us the log.
+
+### After rule 2
+
+Close RayNeo completely and open it again, wait until RayNeo shows the glasses as connected, and one minute more. Unfold them. Then open Cuckoo › Glasses runtime and tap **Refresh status** once.
+
+| After rule 2 | What it means | What you do |
 |---|---|---|
-| 1 | "Receiving update..." with a bar | In the emulator |
-| 2 | "Your glasses will restart to finish the update" | In the emulator |
-| 3 | A small pair of glasses with three moving marks, then dark. The installer is working | **Not seen.** The picture is in the update file |
-| 4 | RayNeo's logo | In the emulator |
-| 5 | **"Update Completed, Strix OS 1.0.7.22"**, for about 3 seconds | In the emulator |
-| 6 | The home screen with the clock, then dark | In the emulator |
-
-If the new firmware fails, the glasses should bring the old one back by themselves and show "Update Failed" for about 3 seconds instead of row 5. If you didn't see it, they may still have fallen back.
-
-### They have reconnected
-
-| The phone shows | What it means | What you do |
-|---|---|---|
-| **1.0.7.22** | It worked | [After the flash](#after-the-flash) |
-| **1.0.6.11** | The glasses fell back to TMG26, or nothing was installed | **Stop. Don't flash again.** Export the log and tell us. The glasses run TMG26 normally, nothing is urgent, and we prepare the next step before anything is flashed again |
+| Connected, 1.0.7.22, and Glasses runtime shows the code that starts with **`d05c7eca`** (TMG27's) | It worked | [C: let the backup refresh](#c-let-the-backup-refresh-first) |
+| Connected, 1.0.7.22, and after a tap on **Refresh status** Glasses runtime says "No answer. That is expected with RayNeo's original firmware." | Probably nothing was installed, and stock still runs. An empty page before the tap says nothing | Stop, tell us. **Don't send TMG27 again before our answer** |
+| Connected, **1.0.6.11** | The glasses fell back to TMG26. The knob doesn't move the menu selection, and only Recorder would open: known, no new fault. **Don't open Recorder, captions or the assistant:** nobody has tried a recording in this state. Some pictures, sounds or maps may be wrong. The clock page did appear in the emulator. Cards weren't tried | **Stop. No new flash until we tell you.** See [If the glasses fell back to TMG26](#if-the-glasses-fell-back-to-tmg26) |
+| Not connected; home screen, board or PIN screen | A firmware runs. The PIN screen can be TMG26 or TMG27 | No restart, no new flash. Photograph it, tell us |
+| Not connected; "Update Failed" | TMG26 came back | The same |
+| Not connected; a logo or a small pair of glasses that stays | Not known. It can also be glasses that restart without end | No restart, no new flash. **Tell us at once, don't wait it out:** an empty battery acts like a restart |
+| They restart again and again (more than three times after the first) | We know no way out | Film it, tell us |
+| **Not connected; nothing after both presses** | The firmware's side, or only the display | **First leave the knob alone for at least one full minute. Then** restart them **once** by rule 1. Wait another 30 minutes. Still not reconnected: stop, no second restart, tell us |
 | A request to pair, or an error about the app, a certificate or an identity | Not known | Don't pair, don't log out. Take a screenshot and tell us |
+| Any code that the table doesn't name, or "Running on the spare Bluetooth file" | Not known | Stop, screenshot, tell us |
 
 ### Not reconnected after 30 minutes: look into the glasses
 
-Look at the phone first, as rule 2 says. Then look into the glasses: one short press, and at most one more a minute later.
+Look at the phone first, as rule 2 says. Then look into the glasses: one short press, and at most one more a minute later. Then go by the rows "Not connected" in the table above.
 
-| The glasses show | What it means | What you do |
-|---|---|---|
-| RayNeo's home screen, or "Strix OS 1.0.7.22" | The new firmware started. The problem is on the app's side | **No restart, no new flash.** Photograph it, export the log, tell us |
-| The PIN screen, the Cuckoo board or "Update Failed" | TMG26 came back | **No restart, no new flash.** Photograph it, export the log, tell us |
-| **A logo or a small pair of glasses that stays** | Not known. It can also be glasses that restart without end | No restart, no new flash. **Tell us at once, don't wait it out:** an empty battery acts like a restart |
-| Anything else, such as a pairing page | Not known | **No restart, no new flash.** Don't pair. Photograph it, export the log, tell us |
-| They restart again and again: more than three times after the first restart (our choice) | We know no way out | Film it, tell us |
-| **Nothing, after both presses** | The firmware's side, or only the display | **First leave the knob alone for at least one full minute. Then** restart them **once** by rule 1. Wait another 30 minutes. Still not reconnected: stop, no second restart, tell us |
-
-If the new firmware never finished its start, this one restart brings TMG26 back. If it did, it only starts again.
+If the new firmware never finished its start, the one restart of rule 1 brings TMG26 back. If it did, it only starts again.
 
 **There is no version page in the glasses** that we know of. The version shows only in row 5 above and on the phone.
 
-**If the glasses lost power** during the transfer, the install or the first start, charge them until they start by themselves, then leave them alone until the phone has reconnected. This is the one time to charge them before that. Tell us whatever version they show. If they only restart over and over, it may be the risk named at the top: film it, tell us.
+**If the glasses lost power** during the transfer, the install or the first start, charge them until they start by themselves, then leave them alone until the phone has reconnected. This is the one time to charge them before that. Tell us whatever version they show.
 
-**Don't reach for the App Store app.** It replaces C40, you have to pair again, and it may move the glasses to 1.0.8. It is the very last resort, and only after you have talked to us.
+**Don't reach for the App Store app.** It replaces C41, you have to pair again, and it may move the glasses to 1.0.8. It is the very last resort, and only after you have talked to us.
+
+## C: let the backup refresh first
+
+**No device check and no restart before it has finished.** TMG27 copies itself into the recovery backup. Keep the glasses connected. In this order: open Glasses runtime in C41 and tap **Refresh status**; the code shows that it is TMG27. Unlock the glasses if they are locked. Tap **Refresh status** once more; now the state of the backup shows.
+
+**"Backup complete"** is the word for a verified backup. It means: it is the backup of the build that runs, it was checked by hash when it was written, and its files are still there with the right sizes. **It opens no flash step: only COMPLETE from the computer tool does, as before.** TMG26's "Backup looks complete" is another text, for another check. The refresh counts as unproven until we have read its run time from your glasses. *[Seen in the emulator: `21-brfjr-02-normal` (normal), `-03-interrupt` (cut by a restart), `-04c-failed` (failed), `-05-newpkg` (a new package after it), with the real TMG27 ZIP.]*
+
+| It says | What you do |
+|---|---|
+| **"Backup complete"** | Go on with D |
+| "Backup in progress" or "Backup stalled", less than 8 minutes after the phone first showed it in this connection. The page says: "Wait for the recovery backup to finish. This can take up to 8 minutes." | Wait |
+| "Backup in progress" or "Backup stalled", 8 minutes or more after the phone first showed it in this connection | **Don't start a firmware update. Restart the glasses once and wait 8 minutes. If it still doesn't say "Backup complete", don't restart again; tell us.** Restart by rule 1 |
+| "Backup not complete", at any time | **Don't start a firmware update. Restart the glasses once and wait 8 minutes. If it still doesn't say "Backup complete", don't restart again; tell us.** Restart by rule 1 |
+| "Older version's backup", which TMG27 never sends | **Don't flash anything,** even though the glasses would take it. Until this is fixed, a failed update falls back to an older build, or to nothing. Tell us |
+| Anything else, or no answer | **No restart, no flash.** Wait 15 minutes, close RayNeo completely, open it again and look once more. Still the same: tell us |
+
+*Known limit:* if a refresh hangs inside a stock file call, updates stay refused until it returns or the glasses restart; a restart lets updates in again.
+
+## D: the device check
+
+Only after "Backup complete".
+
+- **Menu and all pages** (15 tiles, or 16 if RayNeo enabled Muse on your glasses; both are right), board, notifications, **fonts,** in English and Chinese: menu titles, page labels and a notification card draw whole, with no boxes and no missing or cut characters. If one doesn't, send us a picture. Fonts were last checked in the emulator on an older test image, not on TMG27.
+- Then the lock (switch it on again first), battery hold and charge limit, music, Do Not Disturb, and Live Rewind: with the glasses unlocked, start it and end it yourself; then lock them, and it must not start.
+- **New in C41 and TMG27:** the lock page shows **"Head motion: on"** or **"Head motion: off since restart"**; Glasses runtime shows the result of a read-only check for a wear chip, which only reads and changes nothing; TMG27 is to fix its Recovery backup line, so that "Cannot tell" from running out of time goes; and C41 no longer holds the teleprompter list. The exact words on the pages may still change.
+- **Head motion, what is known:** it has run in host tests and is in the emulator image; nobody has seen it work on glasses with 1.0.7.22. The glasses may not count motion while the screen is dark (not proven). **If the glasses lock while you wear them, open the lock page and send us a picture before you unlock from the phone.**
+- **End Live Rewind and Muse yourself before you lock the glasses.** Don't rely on the lock to switch the microphone off: TMG27 is written to end both when it locks, but nobody has shown it yet.
+
+*If something is wrong:* the plan, part 4, "If the full-feature build misbehaves". Then step 9: copy the flash again.
+
+## After the flash
+
+1. Cuckoo › Wire log: REC is still on. Tap **Export logs** once the glasses have reconnected and C has started. Old files are deleted when the log gets too large, and this one holds the flash.
+2. Send us the log, a screenshot of the version page and of Glasses runtime, and the time when the glasses restarted. If you saw them reconnect, add when that was.
+3. **No recording of any kind on the glasses, and no transfer or delete of recordings, until we have read that TMG27 runs with its guard.** Life Log stays off.
+4. After each flash or restart, check that your last changes to the settings are still there. Starting an update switches Do Not Disturb off. Switch it on again afterwards if you want it.
+5. Keep Auto Update off. Don't tap Download on the Software version page, whatever it offers.
 
 ## If the gate refuses, or the transfer stops
 
 **Go by what Cuckoo's Install row says, not by RayNeo's message.** RayNeo only says that it failed. Whether anything went to the glasses shows on our page: Cuckoo › Glasses firmware, step **Install**. If the page opens on another step, tap **Install** in the step bar.
 
-**After a failed Start install there is one case for a repeat:** the Install row says "The connection to the glasses changed, so the authorization ended. Nothing was installed this time. …". **Anything else means no repeat,** also "Not authorized" without a reason.
-
-**One repeat in all, then stop.** The first two rows allow one more try together, not one each. The page shows the same text the second time and doesn't count for you. The second time: take a screenshot, tap **Export logs** on the Wire log page, send us both and wait for our answer.
+**One repeat in all, then stop.** Only the first two rows and the row for "The 15 minutes are over" allow one more try, together, not one each.
 
 | What you see | What it means | What you do |
 |---|---|---|
-| **You haven't tapped Start install,** and the Install row says: "The connection to the glasses changed, so the authorization ended. Nothing was installed this time. Keep the glasses near the phone and wait one minute. Then tap Read in the row above, and authorize again." **[tested on the computer, not on a phone]** | Nothing was flashed. The link dropped, or the glasses' second connection came up | **Once more and only once:** wait one minute, tap **Read**, go on only with A. The row then says "Not authorized yet. Tap Authorize install." Authorize, and tap Start install as before. If "Glasses version read" has no check mark any more, open the Software version page first and come back. Tell us afterwards. **The same again: stop,** as above the table |
-| **You tapped Start install,** RayNeo's install failed, and the Install row says the same: "… Nothing was installed this time. …" | The start itself was refused. No start command and no firmware went to the glasses *(read in the code by two readers, not run)* | The same steps as in the first row, **once more and only once.** Tell us afterwards. **The same again: stop,** as above the table |
-| **You tapped Start install,** and the Install row says only **"Not authorized"**, without a reason | Not known. The time may have run out, or RayNeo was ended in the middle of a transfer, which iOS can do without you noticing. Then parts may be on the glasses | **No repeat.** [Rule 3](#rule-3-a-transfer-that-stops), as if the transfer had started. Screenshot, export the log, send us both and wait. We can see in the log whether a start went through, and tell you when to go on |
+| **You haven't tapped Start install,** and the Install row says: "The connection to the glasses changed, so the authorization ended. Nothing was installed this time. Keep the glasses near the phone and wait one minute. Then read the version again with Fix in the row above, and authorize again." | Nothing was flashed. The link dropped, or the glasses' second connection came up | **Once more and only once:** wait one minute, read the version again with **Fix**, check that "Glasses version read" says "Read · TMG27 accepts it" and that the Recovery backup row is settled as in point 7, then wait for the connection as in point 8. The row then says "Not authorized yet. Tap Authorize install." Authorize, and tap Start install as before. Tell us afterwards |
+| **You tapped Start install,** RayNeo's install failed, and the Install row says the same text | The start itself was refused. No start command and no firmware went to the glasses *(read in the code, not run)* | The same as in the first row, **once more and only once** |
+| "The connection changed a second time, so this authorization ended too. Nothing was installed. Do not authorize again. Export the log, send it and wait for an answer." | The page counts this itself | Do what it says. **No further try** |
+| "The glasses now report something else about their firmware, so the authorization ended. Nothing was installed. Check the rows above, and authorize again only when each one is done." | Nothing was installed. The glasses' version answer changed | **No repeat.** C41 can't tell TMG27 from stock, so we read the log first. Screenshot, export the log, wait for our answer |
+| "The glasses refused the update. Nothing was installed. Close RayNeo completely and open it again, then check the recovery backup." | The glasses said no before any part was sent | **No repeat.** Screenshot, export the log, wait for our answer |
+| "The 15 minutes are over. No install was started and nothing was sent to the glasses. To install, authorize again." | Nothing was sent | **One repeat, inside the one-repeat budget above:** settle the rows as in the first row, authorize again, and tap Start install right after it. Tell us afterwards |
+| **You tapped Start install,** and the Install row says only **"Not authorized"**, without a reason | Not known. The time may have run out, or RayNeo was ended in the middle of a transfer, which iOS can do without you noticing. Then parts may be on the glasses | **No repeat.** [Rule 3](#rule-3-a-transfer-that-stops), as if the transfer had started. Screenshot, export the log, send us both and wait |
 | **The Install row says "Stopped: …" or "Installing",** and RayNeo reports a failure | The start had passed. Parts may already have been sent, and the glasses may install by themselves | **No repeat.** [Rule 3](#rule-3-a-transfer-that-stops). Screenshot, export the log, wait for our answer |
-| **The transfer stops after it started, for any other reason:** a call, the app closed, the link lost | The same | The same. **C40 can't copy the flash. Don't put C39 back** |
+| **The transfer stops after it started, for any other reason:** a call, the app closed, the link lost | The same | The same |
 | Any other message in the wizard before Start install, or any other text in the Install row | Before Start install nothing was flashed | Don't change any setting to get past it. Screenshot, export the log, wait for our answer |
 
-**Note for the agents.** Read in the code of `6dc401c2`, not tried on a phone; the lines named here are the same at `263d7e92eb0d3f2d7661f133f9571b6a89d9b99e` and at `afabdb8240cffaaff2375229420fa1088ab60e07`, which changes none of these files. `ios-addon/ExperimentalOTAFlash.m`, unless another file is named. The second row is confirmed by c40-gate-reader (`c40-work/features-gate-review/REPORT-2.md`, question 6 of the addition), with the limit that the start itself was refused.
+**Note for the agents.** Read in the code at `2ef451756d81195113b1268b95544f14d94279fc`, not tried on a phone. `ios-addon/ExperimentalOTAFlash.m`, unless another file is named.
 
-- Line 294: the reason is set only when an authorization ends **unused,** at stage 1. Once a transfer has started, nothing is set. Line 245 clears it at each new authorization.
-- Line 274: without an authorization the start command (type 4) is refused, and so are types 5 to 7: version, file list and firmware pieces. Lines 505 and 506 are where every update message from RayNeo passes.
-- Lines 269 and 273: questions still go through then: version, battery, transfer state (types 1, 2, 11, empty) and the package's size (type 3). So the right sentence is "no start command and no firmware", not "nothing".
-- The version in the first row: a changed connection (line 535) doesn't touch the version that was read. A disconnect, unbind or unpair call by the app clears it (line 450).
-- Third row, why it has no repeat (c40-gate-reader): a start after the 15 minutes is refused with nothing sent (line 276), but the owner can't know that this is what happened. The clock is `systemUptime` and stands still while the iPhone sleeps, so after 20 minutes on the wall the authorization can still be valid and the start goes through.
-- The same row also stands there after a restart in the middle of a transfer: `OTAWizardModel.m`, lines 128 and 129, "and then parts may have been sent". The page is new each time the owner comes back from RayNeo, so it keeps no trace of it.
-- The page opens on the Install step by itself only when a reason was recorded and the downloaded package is whole (`OTAWizardModel.m`, lines 131 and 134). After the 15 minutes it opens on the Download step.
+- Lines 601-607, `TIOOTAVersionFits`: TMG27 (target 1.0.7.22) fits glasses on 1.0.7.22 only when the version was read on this connection (`here`). Lines 608-611, `TIOOTAInstallerCheckNeeded`: only a STOCK package asks for the installer reading, so TMG27 never does. Lines 612-614, `TIOOTAAlreadyRuns`: only a STOCK package whose accepted versions don't name the reported one, so TMG27 never says "already runs". Covered by `tests/Tmg1722FlashTests.m` (group `flash`, release gate `50-c41-package-gate`).
+- Line 655: every package of a newer version than 1.0.6.11 binds the grant to the connection. Lines 577-596, `TIOOTAFlashObserveLink`: any link change but a plain "still connected" ends an unused grant (`EndGrant`).
+- Lines 522-529, `EndGrant`: a contradicting version answer gives `ota.version.changed`; a dropped link gives `ota.version.dropped` when no installer reading was asked (TMG27), and `ota.installer.droppedAgain` from the second drop since launch. A drop before Bluetooth LE was up doesn't count.
+- Line 479: a disconnect, unbind or unpair call by the app clears the version read and ends an unused grant.
+- Lines 562-576, `TIOOTAFlashObserveEvent`: a type-1 reply counts only if some package accepts its OsVersion, OtaValidationConfirmed is YES and a deviceId is present. Only the version string is compared: nothing tells TMG27 from stock (INBOX, ruling 4).
+- `OTAWizardModel.m` lines 144-145: "Bluetooth is still connecting. …" is only said; `canAuthorize` stays as it is.
+- `OTAWizardModel.m` lines 129-130 and `OTAWizardLook.m` line 41: on the 1.0.37 host, authorizing needs a settled Recovery backup row.
+- `ExperimentalOTAFeed.m` line 278: the offer's name is "Cuckoo OS TMG27 PRIVATE EXPERIMENT".
 
 Never relax a version, hash or authorization check.
 
 ## Folder already in use (文件夹已被占用)
 
-On RayNeo AI 1.0.21 this was RayNeo reusing another package's files in its download folder. C40 checks that folder itself: it names every file there that doesn't belong to this release, before and after the download, and then the install stays closed (point 5 of [Flash](#flash)). **[tested on the computer, not on a phone]**
+C41 checks RayNeo's download folder itself: it names every file there that doesn't belong to this build, before and after the download, and then the install stays closed. The row says "Files that don't belong to this build: … Don't install: it would be refused. Nothing was deleted. Tap Export logs on the Wire log page, send us the log, and wait for our answer."
 
-On 2026-12-18 it stopped on two of RayNeo's own old downloads, files named `thirdapk_<md5>.zip` (stock 1.0.6.11 and 1.0.5.12). C40 knows older versions only by their `Strix_OS_<version>` names; C41 is to recognise these files by their hash. Nothing was flashed.
+**The known stop: RayNeo's own old downloads,** files named `thirdapk_<md5>.zip`. C41 doesn't recognise them and stops on them, as C40 did on 2026-12-18. Nothing is flashed then.
 
 1. Don't install. Take a screenshot of the row.
-2. Don't delete the app, and don't move, edit or remove RayNeo's files before our answer.
-3. Export the wire log (Cuckoo › Wire log › **Export logs**) and send it to us with the screenshot. It can hold device identifiers and message contents: share it only privately, never in a public issue.
-
-## After the flash
-
-1. Once the glasses have reconnected, close RayNeo completely and open it again, if you haven't yet. REC must come back by itself. The Software version page shows **1.0.7.22**. Don't tap Download there, whatever it offers.
-2. The glasses show RayNeo's own menu. Cuckoo OS features and the PIN lock are gone. That is right.
-3. Cuckoo › Wire log: REC is still on. Tap **Export logs** now, **before you start step 7**. Old files are deleted when the log gets too large, and this one holds the flash.
-4. Send us the log, a screenshot of the version page, and the time when the glasses restarted. If you saw them reconnect, add when that was.
-5. Wait for our word, then go on with step 7 of the plan. Keep Glasses runtime closed: a tap there would get into the recording.
-6. **No recording of any kind on the glasses, and no transfer or delete of recordings, until TMG27 runs with its guard.** Life Log stays off.
-
-After each flash or restart, check that your last changes to the settings are still there. **Look at three that weren't tested:** Life Log, Voice Wake-up and the double press of the crown. You switched the first two off before the flash, so they should still be off. Only look; leave Life Log off. Starting an update switches Do Not Disturb off. Switch it on again afterwards if you want it.
-
-Until TMG27: start no update, not even one that you mean to cancel. A transfer started on 1.0.7.22 can erase the last 1.0.6.11 resource files. Keep Auto Update off.
-
-**You copied your recordings off before step 6 and have made none since. Don't copy any off now. If you did make one, stop and ask us.** That holds until TMG27 runs with its guard, also before the flash of TMG27 in step 8 and before a second try. The reason to have them on the phone already: if there is too little room for an incoming update, 1.0.7.22 deletes **all** recordings on the glasses without asking. This is read in the firmware, not seen. In a saved run the update needed 17 MB and 67 MB were free, so it shouldn't happen on fairly empty glasses; we don't know how full yours are.
-
-## Known limits
-
-- **Glasses that already run 1.0.7.22:** the page says "There is nothing to install.", but the card still shows "Ready to continue" and **Continue** stays active. It only opens the download step. **Authorize install** stays off, so nothing can be installed. Planned for C41.
-- **The wire log doesn't mask every name:** one with three or more words after a dot, such as `token.a.b.c=`, stays readable. Send the log only to the private folder; we read it only after it has been cleaned.
-- **A false stop on RayNeo's own old downloads** (`thirdapk_<md5>.zip`), see [Folder already in use](#folder-already-in-use-文件夹已被占用). Planned for C41.
-- **In Chinese,** the rows "Glasses version read" and "Downloaded package" on the Install step end in "…", because the name of the package is long. The check marks are right. Planned for C41.
-- **On a screen 320 points wide (Display Zoom) with the largest text size,** the top of the row "Read installer mark" and the end of its text can be cut. Choose a smaller text size before the flash if you use both settings. Planned for C41.
+2. Don't delete the app. Export the wire log (Cuckoo › Wire log › **Export logs**) and send it to us with the screenshot. It can hold device identifiers and message contents: share it only privately, never in a public issue.
+3. If the row names only `thirdapk_<md5>.zip` files: we send you the removal script, as on 2026-12-18; it backs them up first. Don't remove them without it. Then go on from point 4 of [Flash](#flash), with a new download. Any other name: don't remove anything; wait for our answer.
 
 ## Going back
 
-**There is no tested way back to 1.0.6.11.** The glasses go back by themselves only if 1.0.7.22 fails its first start. After that start has worked, it stays until you flash something else, and C40 can't do that: on glasses with 1.0.7.22 it installs nothing.
+**The way back from TMG27 to stock 1.0.7.22 is not yet tested on the real TMG27.** The emulator runs `r5a` and `r5b` are still open. Stock 1.0.7.22 in C41 is meant for it, but **don't use it until we tell you.**
 
-**Before a flash that starts on stock 1.0.7.22, don't copy any recordings off,** see [After the flash](#after-the-flash).
+**Once we say the way back is tested, take it only while Glasses runtime shows "Backup complete" for TMG27.** With "Backup in progress", "Backup stalled" or "Backup not complete", don't go back; tell us. Any other state: stop and tell us too. Why: after a failed refresh the backup is still TMG26's, and a refresh tries again at the next start. Nobody has tried the way back in that state.
 
-If they fell back to TMG26, don't flash again before our answer. **After any fallback the installer mark is read first, before anything is flashed.** We tell you when and with which app.
+Look in two places, right before you send stock, on the same connection:
 
-C39 is no way back either: it doesn't accept glasses on 1.0.7.22, and whether its app connects to 1.0.7.22 is not known. If C40 doesn't work with the new firmware, wait for a corrected C40.
+1. **Cuckoo › Glasses runtime › Refresh status.** The **Recovery backup** row must say **"Backup complete"**, with the reason "This is the backup of the version the glasses run. Its contents were checked when it was written, and all files are still there with the right sizes." It must also show TMG27's code, the one that starts with `d05c7eca`.
+2. **Cuckoo › Glasses firmware, step Install, row Recovery backup,** with Stock 1.0.7.22 picked. Tap **Check glasses**. It must say **"The recovery backup is complete."** Only then is no "Go on" button offered, and none is needed.
 
-## Confirmed on a device
+| C41 shows | What you do |
+|---|---|
+| Glasses runtime: "Backup complete". Wizard: "The recovery backup is complete." | The way back may go on, **on our word** |
+| "Backup in progress" or "Backup stalled". The wizard says "Wait for the recovery backup to finish. This can take up to 8 minutes." | Don't send anything. Follow the table in [C](#c-let-the-backup-refresh-first) |
+| "Backup not complete", "Backup looks incomplete" or "Backup missing". The wizard says "The recovery backup is not complete." | **Stop, tell us.** This is the state of a refresh that failed |
+| "Older version's backup". The wizard says "The recovery backup is for an older version. …" | **Stop, tell us** |
+| "Backup looks complete", "Cannot tell", "Not checked" or no answer. The wizard says "Cuckoo OS can't tell whether the recovery backup is complete." or "No answer. …" | **Stop, tell us.** None of these says that TMG27's backup is complete |
+| The wizard offers **Go on anyway** or **Go on without checking** | **Don't tap it.** Stop, tell us |
 
-- **2026-12-18, C40 and stock 1.0.7.22** (C40 IPA `45de29a3…`, stock ZIP `2f040d67…`). The owner installed C40 over RayNeo AI 1.0.37 at 18:18 PST, and the floating Cuckoo button showed. The owner flashed stock 1.0.7.22 from it, from a launch at 18:42:58. RayNeo's download folder had 0 unexpected files before and after the download. Inside the download window the local source offered "Stock 1.0.7.22" and served it. The installer mark was read, the install was authorized, and C40's gate validated all 372 of RayNeo's transfer frames (18,598,632 bytes) and refused none, with no stops. The link was lost at about 18:48:19 and was back at about 18:49:11. From 18:49:52 RayNeo reports the glasses on `01.00.07.0022` and offers no update. Source: the cleaned wire logs and C40's gate file read from the phone (2026-12-18 18:54:19).
-- **Known issue on that day:** at 18:26 C40 stopped on two of RayNeo's own old downloads, see [Folder already in use](#folder-already-in-use-文件夹已被占用). The owner backed them up and removed them, and the flash went on with 0 unexpected files.
-- The flash steps of the earlier guides worked for every firmware release from TMG15 to TMG26. The dated list is in this file's git history.
+**"1.0.7.22" doesn't tell you which firmware runs.** RayNeo's own and ours both say it, on the glasses and in the app. Only three looks together do: the version, Glasses runtime after **Refresh status**, and the menu on the glasses. Our tiles come after RayNeo's.
+
+**Never send stock 1.0.7.22 to glasses that already run stock 1.0.7.22,** and never TMG27 to glasses that already run TMG27.
+
+**If TMG27 works and its refresh is verified,** a failed later update returns to TMG27. Flashing stock 1.0.7.22 doesn't refresh the backup.
+
+### If the glasses fell back to TMG26
+
+TMG26 runs, and nothing is urgent. **Don't flash anything before our answer,** also if the app would let you. We read the log first. **After any fallback the installer mark is read first, before anything is flashed.**
+
+**After a fallback in step 8 the menu looks stuck. That is known, and it is no new fault:** you turn the knob, but the selection stays on Recorder, so only Recorder can be opened. The glasses run TMG26 with the other version's picture files. Turning more or restarting doesn't help. The next flash that we agree on brings the right files; don't flash on your own.
+
+**Don't open Recorder, captions or the assistant.** If you press in the menu by mistake, Recorder opens. Small dots may show for about 3 seconds, then the menu comes back. Don't press again. If Recorder stays open, leave the glasses alone and tell us.
+
+TMG26 may have to go on once more first, and C41 can't send it. That takes a **recovery version of the app,** which carries only TMG26. **You decided on 2026-12-16: it is built only if a flash actually falls back,** when you say so. If TMG27 itself gave up in its first start, the installer mark B means: stop and tell us.
+
+## Known limits
+
+- **"No answer, although these glasses answered before"** can show on your stock glasses, because C41 still remembers TMG26's answers from before step 6. Only a C41 authorization clears that memory. Go by point 7 of [Flash](#flash). Later: C41 is to clear it itself.
+- **C41 can't tell TMG27 from stock 1.0.7.22.** The status card reads the same, and it offers either package to glasses on either. Pick by intent and by the name; never the same package again onto the same firmware. Later: C41 is to tell them apart and refuse the same package again.
+- **RayNeo's own old downloads** (`thirdapk_<md5>.zip`) stop the install, see [Folder already in use](#folder-already-in-use-文件夹已被占用).
+- **The stock 1.0.7.22 package has no note in the wizard's picker.** It is the way back from TMG27, which isn't tested yet.
+- **On 1.0.37 the floating Cuckoo button** lies over RayNeo's photo picker and share sheet and takes a tap there; don't tap it there.
+- **The wire log doesn't mask every name:** one with three or more words after a dot, such as `token.a.b.c=`, stays readable. Send the log only to the private folder; we read it only after it has been cleaned.
+- **A backup refresh that hangs** inside a stock file call keeps updates refused until it returns or the glasses restart.
 
 ## Not yet confirmed on a device
 
-- Step 5 as written: the login, the counter check (0, then 1 after one status question), push messages, Sign in with Apple and Health. The owner went on to step 6.
-- The answer to RayNeo AI's certificate call: the cleaned logs don't keep it.
-- The installer's signs in the flash log (the changed file list, the resource note): not read.
-- Step 7, the recording after the flash: not run.
-- Any way back from 1.0.7.22 to 1.0.6.11.
-- What C40's page says on glasses that already run 1.0.7.22.
+- Anything of C41 on glasses: the wizard's TMG27 flow, the Recovery backup row on stock glasses, the gate during a TMG27 transfer.
+- TMG27 itself on glasses: its first start, its build code on Glasses runtime, its backup refresh and how long it takes, head motion on 1.0.7.22.
+- The way back from TMG27 to stock 1.0.7.22.
+- Whether real glasses install by themselves when the phone is gone after the last file.
 
 ## Seen in the emulator
 
-**Seen in the emulator, with an emulated phone and stock 1.0.6.11 as the old firmware:** a whole update to 1.0.7.22; the fallback after a failed first start; a transfer that broke off half way; a new update after each of these two. In these runs the glasses counted as plugged in, and that the phone came back after a restart is no evidence by itself, because of a fault of the emulator.
+**With the real TMG27 ZIP `2ab6d60e…`, stock 1.0.7.22 running and TMG26 `ba125d71…` in the backup, at 80 % and not charging:** TMG27 sent by the emulated phone, installed and confirmed (`12-step8-r2a`); its first start cut off, and TMG26 came back (`12-step8-r2b`); TMG27 giving up by itself, and TMG26 came back (`12-step8-r2c`); the way on after that fallback: the installer word read, TMG26 sent once more, stock 1.0.7.22 installed (`12-step8-r3`); a transfer to running 1.0.7.22 that broke off half way, then a whole one (`12-step8-r4a`, `12-step8-r4b`); TMG27's backup refresh, normal, cut by a restart, failed, and a new package after it (`21-brfjr-02-normal`, `-03-interrupt`, `-04c-failed`, `-05-newpkg`, on an emulator binary that isn't promoted yet); TMG27's start, restart, menu, music, Do Not Disturb, head motion and a damaged list of recordings (`14-rep-01-start` to `14-rep-09-rec-badlist`).
 
-**Seen in the emulator with TMG26 `ba125d71…` as the old firmware:** a whole update to 1.0.7.22, at 80 % and without a charger (`12-step8-r1x2`); the fallback after a first start that the test cut off (`12-step8-f1`), and the same update sent once more after it (`12-step8-f1a`); the update on glasses with user files and a right list of recordings (`12-step8-f3r5`; its first try, `12-step8-f3r4`, failed on the list that we had made up); the way on from installer copy B, with a test image in place of TMG27 (`12-step8-t3bb`); and the lost word for the resource area (`12-step8-f5`: restarts without end, as described at the top). Short starts of stock 1.0.7.22, 60 seconds each (`12-step8-wa` to `12-step8-wi`, `12-step8-w4a` to `12-step8-w7`), showed which lists of recordings it starts with and which make it crash. Older runs with TMG26 used the ZIP `572ed6d3…`, which differs from `ba125d71…` only in two known changes. A transfer that broke off on the way (`12-step8-f6a`: 6,683,916 of 18,598,632 bytes sent; nothing was installed, and TMG26 kept running and started with Bluetooth after a restart), and a second whole one after it (`12-step8-f6b`: 1.0.7.22 installed and confirmed, and the backup stayed TMG26's).
+**With a test image in place of TMG27:** the same from installer copy B (`12-step8-t2ab`, `t2bb`, `t3bb`), the way back to stock (`t5a`, `t5b`), and the connection lost right after the last file (`t4c`).
 
 Not covered in the emulator: the real phone app, the real Bluetooth link, the real boot loader, a power loss, and lists of recordings from real glasses.
