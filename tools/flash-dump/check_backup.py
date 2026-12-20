@@ -8,7 +8,8 @@ the backup, that of the last 1.0.6.11 firmware that ran on the glasses (see READ
 Prints the glasses' firmware and when the oldest and the newest part were read. Reads region 6 of the dump (the nand_ota partition, littlefs), finds OtaFileInfo.json and compares every member the glasses
 keep there (BurnMode 1 and 2) with the ZIP by SHA-256. One of four results, also as the exit code:
   0 COMPLETE    OtaFileInfo.json and every member that it keeps are there, each with the ZIP's bytes. After a transfer the
-                glasses write a shorter list, only the rows of the members they keep: that exact form counts too
+                glasses write a shorter list, only the rows of the members they keep: that exact form counts too, and so does
+                the exact form in which TMG27's backup refresh writes those rows (indented, see lists_of)
   1 INCOMPLETE  something of a backup is there, but not all of it, or not this ZIP's bytes
   2 ABSENT      the partition is readable and holds no backup (or was never written)
   3 READ ERROR  the dump does not show it: region 6 is missing or damaged, an unreadable page lies where it matters, the
@@ -58,10 +59,16 @@ def kept(manifest):
 
 
 def lists_of(manifest):
-    """The two forms in which the glasses keep a package's list: the package's own bytes, or the list that their firmware writes after
-    a transfer: only the rows they keep, same fields, same order, no spaces (seen in the emulator after an update)."""
+    """The three forms in which the glasses keep a package's list, each built here from the ZIP's own rows and compared byte for byte:
+    the package's own bytes; the list that stock firmware writes after a transfer: only the rows it keeps, same fields, same order,
+    no spaces (seen in the emulator after an update); and the list that TMG27's backup refresh writes: the same kept rows, indented by
+    two spaces, one newline at the end. The refresh renders a template that the firmware build makes with json.dumps(rows, indent=2)
+    + '\\n' from the package's kept rows (firmware/build.py recovery_table, check_recovery_table) and fills in only nuttx_ap.bin's MD5
+    (firmware/src/recovery-v1/backup_manifest.c format, backup_refresh.c, where it is rendered, written to a temporary and renamed)."""
     rows = [r for r in json.loads(manifest) if r.get('BurnMode') in (1, 2)]
-    return {manifest: "the ZIP's, byte for byte", json.dumps(rows, separators=(',', ':'), ensure_ascii=False).encode(): "the ZIP's kept rows as the glasses write them, byte for byte"}
+    return {manifest: "the ZIP's, byte for byte",
+            json.dumps(rows, separators=(',', ':'), ensure_ascii=False).encode(): "the ZIP's kept rows as the glasses write them, byte for byte",
+            (json.dumps(rows, indent=2) + '\n').encode(): "the ZIP's kept rows as TMG27's backup refresh writes them, byte for byte"}
 
 
 def package_of(path):

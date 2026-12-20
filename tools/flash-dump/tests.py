@@ -165,6 +165,35 @@ def main():
             expect(1, "OtaFileInfo.json: not the ZIP's bytes", listed(changed))
         for i in range(len(tight(keep))):                                                 # one changed byte, each in turn; some no longer parse
             expect(1, 'nuttx_ap.bin: equal', listed(flip(tight(keep), i)))
+        # TMG27's backup refresh writes the kept rows indented by two spaces, with one newline at the end: the firmware build renders them
+        # with json.dumps(rows, indent=2) + '\n' (firmware/build.py recovery_table) and the refresh fills in only the AP's MD5
+        # (firmware/src/recovery-v1/backup_manifest.c). That one form counts too, and nothing near it.
+        indented = lambda r: (json.dumps(r, indent=2) + '\n').encode()
+        refresh = "manifest: the ZIP's kept rows as TMG27's backup refresh writes them, byte for byte"
+        expect(0, refresh, listed(indented(keep)))
+        expect(0, "manifest: the ZIP's, byte for byte", listed(rows))                     # the two older forms still count
+        expect(0, "manifest: the ZIP's kept rows as the glasses write them, byte for byte", listed(tight(keep)))
+        expect(1, 'nuttx_bth.bin: missing', build({**without('nuttx_bth.bin'), C.MANIFEST: indented(keep)}))
+        for name in sorted(k for k in files if k != C.MANIFEST):                         # one changed byte in each member, in turn
+            expect(1, "%s: not the ZIP's bytes" % name, build({**files, C.MANIFEST: indented(keep), name: flip(files[name], len(files[name]) // 2)}))
+        extra = {'Name': 'extra.bin', 'Size': 1, 'Md5': hashlib.md5(b'x').hexdigest(), 'BurnMode': 1}
+        near = [indented(keep + [extra]), indented(keep + keep[:1]), indented(rows), json.dumps(keep, indent=2).encode(), indented(keep) + b'\n',
+                indented(keep).replace(b'\n', b'\r\n'), (json.dumps(keep, indent=4) + '\n').encode(), (json.dumps(keep, indent=2, sort_keys=True) + '\n').encode(),
+                (json.dumps(keep, indent='\t') + '\n').encode(), indented(keep[::-1]), indented([{**r, 'Md5': r['Md5'].upper()} for r in keep])]
+        near += [indented(keep[:i] + keep[i + 1:]) for i in range(len(keep))]           # one row missing, each in turn
+        for changed in near:
+            expect(1, "OtaFileInfo.json: not the ZIP's bytes", listed(changed))
+        expect(1, 'not what the backup', build({**files, C.MANIFEST: indented(keep + [extra])}))   # an extra row whose file is absent
+        expect(1, "OtaFileInfo.json: not the ZIP's bytes", build({**files, 'extra.bin': b'x', C.MANIFEST: indented(keep + [extra])}))   # and present
+        for i in range(len(indented(keep))):                                              # one changed byte, each in turn
+            expect(1, 'nuttx_ap.bin: equal', listed(flip(indented(keep), i)))
+        # The form against what TMG27's refresh really wrote: TMG27's own ZIP list (tmg27-OtaFileInfo.json, the 3548 bytes of the release
+        # candidate 2ab6d60e) gives the 1188 bytes 6526bf0a that the refresh left in the backup of the emulator runs 21-brfjr-02 a and c.
+        real = (Path(__file__).resolve().parent / 'tmg27-OtaFileInfo.json').read_bytes()
+        assert C.sha(real) == 'baf9674a4d02de9ec5b51a978c595c3831d7f412b0467eab8c16ba3ea853a196' and len(real) == 3548
+        made = [f for f, said in C.lists_of(real).items() if 'refresh' in said]
+        assert len(made) == 1 and len(made[0]) == 1188 and C.sha(made[0]) == '6526bf0a834309902d968d22f161c40b1512749511029da68e0724a754e9c4d2', made
+        assert real == (json.dumps(json.loads(real), indent=2) + '\n').encode()           # the ZIP's own list has the same layout (build.py)
         other = {k: v for k, v in package(b'b').items() if k != 'images.bin'}
         expect(1, 'a whole backup of another package', build(other))
         expect(1, 'all 4 listed files are there with the right size and MD5', build(other))

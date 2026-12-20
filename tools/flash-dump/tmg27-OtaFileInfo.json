@@ -1,0 +1,154 @@
+[
+  {
+    "Name": "nuttx_audio.bin",
+    "Size": 1461920,
+    "Md5": "48875f980a99b02cc4604e7713f43a52",
+    "BurnMode": 1,
+    "BurnAddr": "0",
+    "BurnPath": ""
+  },
+  {
+    "Name": "cb_fw_venus.bin",
+    "Size": 114592,
+    "Md5": "5055bfbe6f47f730714b8e308baf7dfc",
+    "BurnMode": 3,
+    "BurnAddr": "M",
+    "BurnPath": "cb_fw_venus.bin"
+  },
+  {
+    "Name": "bt_controller.bin",
+    "Size": 613996,
+    "Md5": "370781c3b85831c97890dc6806f90954",
+    "BurnMode": 3,
+    "BurnAddr": "M",
+    "BurnPath": "bt_controller.bin"
+  },
+  {
+    "Name": "nuttx_ap.bin",
+    "Size": 9943016,
+    "Md5": "c6174d59ab179977d9bcba96e1d9b31c",
+    "BurnMode": 1,
+    "BurnAddr": "0",
+    "BurnPath": ""
+  },
+  {
+    "Name": "ota_installer_progress.bin",
+    "Size": 5616,
+    "Md5": "979b84179d9a1b3f41144f35c985c07d",
+    "BurnMode": 3,
+    "BurnAddr": "M",
+    "BurnPath": "ota/ota_installer_progress.bin"
+  },
+  {
+    "Name": "images.bin",
+    "Size": 704781,
+    "Md5": "414841f30f93e91e2af65e5abe83d91e",
+    "BurnMode": 3,
+    "BurnAddr": "M",
+    "BurnPath": "images.bin"
+  },
+  {
+    "Name": "lotties.bin",
+    "Size": 686057,
+    "Md5": "f95c334f7225bee1ce99d479a7b0c9b9",
+    "BurnMode": 3,
+    "BurnAddr": "M",
+    "BurnPath": "lotties.bin"
+  },
+  {
+    "Name": "nuttx_bth.bin",
+    "Size": 1279696,
+    "Md5": "e84d43a13e1ff046caec2e9fc48df7ca",
+    "BurnMode": 1,
+    "BurnAddr": "0",
+    "BurnPath": ""
+  },
+  {
+    "Name": "fac_test_img.bin",
+    "Size": 1,
+    "Md5": "93b885adfe0da089cdf634904fd59f71",
+    "BurnMode": 3,
+    "BurnAddr": "M",
+    "BurnPath": "fac_test_img.bin"
+  },
+  {
+    "Name": "nuttx_apc1.bin",
+    "Size": 1449368,
+    "Md5": "216a8af19413d92294b2ae91610290de",
+    "BurnMode": 1,
+    "BurnAddr": "0",
+    "BurnPath": ""
+  },
+  {
+    "Name": "nuttx_ota.bin",
+    "Size": 537376,
+    "Md5": "7b65e94f1086c84b6f7c6c45ef1ef0ea",
+    "BurnMode": 1,
+    "BurnAddr": "0",
+    "BurnPath": ""
+  },
+  {
+    "Name": "smf.json",
+    "Size": 24021,
+    "Md5": "8d81b3498915752811fdd20ee51bc81f",
+    "BurnMode": 2,
+    "BurnAddr": "0x30FD0000,0x282FB000",
+    "BurnPath": ""
+  },
+  {
+    "Name": "pil_algo_vad_demo.dll",
+    "Size": 433452,
+    "Md5": "a5be847ec44264152a043979e569de6b",
+    "BurnMode": 2,
+    "BurnAddr": "0x2830B000",
+    "BurnPath": ""
+  },
+  {
+    "Name": "pil_algo_wakeup_dll_nand.dll",
+    "Size": 287560,
+    "Md5": "2604a139127eee21e742e1360cbcde98",
+    "BurnMode": 3,
+    "BurnAddr": "M",
+    "BurnPath": "pil_algo_wakeup_dll_nand.dll"
+  },
+  {
+    "Name": "pil_algo_up_demo_nand.dll",
+    "Size": 513132,
+    "Md5": "b15acb388f5cf531b334488801e2a16a",
+    "BurnMode": 3,
+    "BurnAddr": "M",
+    "BurnPath": "pil_algo_up_demo_nand.dll"
+  },
+  {
+    "Name": "amap_rtos_sdk",
+    "Size": 775556,
+    "Md5": "31c30fb355b61f8f202c887442a46a93",
+    "BurnMode": 3,
+    "BurnAddr": "M",
+    "BurnPath": "loadable/libs/amap_rtos_sdk"
+  },
+  {
+    "Name": "com.rayneo.gold_miner.rnp",
+    "Size": 309312,
+    "Md5": "bc9b4a3e22a8b1e1e8769d7fb43f5d90",
+    "BurnMode": 3,
+    "BurnAddr": "M",
+    "BurnPath": "loadable/plugin_apps/com.rayneo.gold_miner.rnp"
+  },
+  {
+    "Name": "com.rayneo.mini_block.rnp",
+    "Size": 217664,
+    "Md5": "c690d5abe956582d849288331e7ff111",
+    "BurnMode": 3,
+    "BurnAddr": "M",
+    "BurnPath": "loadable/plugin_apps/com.rayneo.mini_block.rnp"
+  },
+  {
+    "Name": "com.rayneo.virtual_pet.rnp",
+    "Size": 333888,
+    "Md5": "d3d174f7df25ea20161b507a109ddf5a",
+    "BurnMode": 3,
+    "BurnAddr": "M",
+    "BurnPath": "loadable/plugin_apps/com.rayneo.virtual_pet.rnp"
+  }
+]

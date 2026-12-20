@@ -6,13 +6,13 @@ Offline, Python 3 standard library only. They read a folder with the files that 
 
 `check_backup.py` opens the copy of region 6 (the OTA partition, littlefs), reads `OtaFileInfo.json` there and compares it and each member that the glasses keep (BurnMode 1 and 2) with the ZIP, byte for byte.
 
-After a transfer the glasses don't keep the ZIP's `OtaFileInfo.json` as it is. They write a shorter list: only the rows of the members they keep, same fields, same order, no spaces. The check accepts the ZIP's own list or exactly that shorter one, and its output says which one it found. Any other list is INCOMPLETE.
+After a transfer the glasses don't keep the ZIP's `OtaFileInfo.json` as it is. They write a shorter list: only the rows of the members they keep, same fields, same order, no spaces. TMG27's backup refresh writes the same kept rows in a third form: indented by two spaces, with one newline at the end, as the firmware build renders them (`firmware/build.py` `recovery_table`; `firmware/src/recovery-v1/backup_manifest.c` and `backup_refresh.c`). The check builds all three from the ZIP's own rows and accepts exactly one of them, byte for byte, and its output says which one it found. Any other list is INCOMPLETE.
 
 Files in the backup that no kept row names are shown but not compared. They do no harm: the installer's restore goes through the rows of the backup's `OtaFileInfo.json` and opens only the files named there (read in the installer of 1.0.6.11, not tried with an extra file).
 
 | Result | Exit | Meaning |
 |---|---|---|
-| COMPLETE | 0 | `OtaFileInfo.json` (the backup's manifest) and every member that it keeps are there, each with the ZIP's bytes; for the list, the shorter form above counts too. A manifest that differs in one byte from both is INCOMPLETE, also when all members are right: the installer follows it |
+| COMPLETE | 0 | `OtaFileInfo.json` (the backup's manifest) and every member that it keeps are there, each with the ZIP's bytes; for the list, the two other forms above count too. A manifest that differs in one byte from all three is INCOMPLETE, also when all members are right: the installer follows it |
 | INCOMPLETE | 1 | part of a backup, a damaged one, or a whole backup of another package (it says which) |
 | ABSENT | 2 | the partition is readable and holds no backup |
 | READ ERROR | 3 | the copy does not show it: a missing or changed part, a file system that does not check out, parts of different firmware, a manifest that does not name the firmware of the copy and of every part, or does not count the unreadable pages of each part of region 6, a copy the phone marked as outdated or after which it saw other firmware on the glasses, or an unreadable page where it matters. That includes every page of a folder's metadata blocks, used or not: an unreadable one can hide a newer state |
