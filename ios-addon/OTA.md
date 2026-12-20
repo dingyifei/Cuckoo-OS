@@ -1,6 +1,6 @@
 # Flashing TMG27 from C41
 
-> **DRAFT for the day of step 8. Step 8 is closed.** This guide opens nothing. It is for the day when every box under [Do not start unless](#do-not-start-unless) is ticked and you have given your own yes to this flash. Until then, don't start any part of the flash.
+> **Step 8 opens only on your two words: TMG27's release (B12) and your yes to the flash.** TMG27 and C41 are not released yet. This guide opens nothing. It is for the day when every box under [Do not start unless](#do-not-start-unless) is ticked and you have given both words. Until then, don't start any part of the flash.
 
 C41 is a candidate, not a release: it has no tag. Its package was built on 2026-12-18 and **installed on your iPhone on 2026-12-19 at 15:37 PST.** Your glasses run stock Strix OS 1.0.7.22 (step 6, 2026-12-18).
 
@@ -43,7 +43,7 @@ C41 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features and C40's recorder and
 
 These values come from the release gate `50-c41-package-gate` (PASS on `2ef45175`, all 18 stages) and the package job `51-c41-package`. The app, the addon and both firmware files were hashed again in the folder with `shasum -a 256`. TMG27 was built twice in two clones, byte for byte the same (`22-g6-build-3`); the build code is that job's, and TMG27 sent the same code to the emulated phone in `12-step8-r2a`. The SHA-256 must match the `c41` entry in `releases.json`.
 
-**TMG27 is selected under Firmware to install at every launch** **[tested on the computer, not on a phone]**. Keep it. Stock 1.0.7.22 in this app is meant for the way back from TMG27, which isn't tested yet: see [Going back](#going-back).
+**TMG27 is selected under Firmware to install at every launch** **[tested on the computer, not on a phone]**. Keep it. Stock 1.0.7.22 in this app is meant for the way back from TMG27, which is tested in the emulator, not on glasses: see [Going back](#going-back).
 
 **C41 can't tell TMG27 from stock 1.0.7.22.** Both report 1.0.7.22, and the status card reads the same on both. C41 offers either package to glasses on either. So:
 
@@ -73,7 +73,7 @@ C41 is installed. The rest of A is still to do, with stock still on the glasses.
 
 1. The glasses must reconnect **without pairing** and show **1.0.7.22** on RayNeo › Glasses › Software version, and login must work.
 2. **With the download window closed,** switch Auto Update on, then off.
-3. C41 is meant to send nothing to stock glasses by itself. If you tap **Refresh status** in Glasses runtime, no answer is the expected result: "No answer. That is expected with RayNeo's original firmware."
+3. C41 is meant to send nothing to stock glasses by itself. If you tap **Refresh status** in Glasses runtime, no answer is the expected result: "No answer. That is expected with RayNeo's original firmware." If it says instead "No answer, although these glasses answered before. Check again.", that is known on your stock glasses and no fault: C41 still remembers TMG26's answers from before step 6 (see [Known limits](#known-limits)). Point 7 of [Flash](#flash) says what to tap on the day of the flash.
 4. Open the window (Cuckoo › **Glasses firmware**, **Continue**, **Open download for 15 min**, **Go to RayNeo**) and do **one trial download of TMG27**. "Downloaded package" must then say "Every file matches TMG27". If the check fails because the folder still holds stock, tap Download once more with the window open. If it fails again, stop and tell us. **Don't tap Start install in this trial.**
 
 *If anything else fails:* don't flash. The glasses haven't changed. Export the log and tell us. C40 over C41 is the way back we would try; it is untested.
@@ -312,9 +312,9 @@ C41 checks RayNeo's download folder itself: it names every file there that doesn
 
 ## Going back
 
-**The way back from TMG27 to stock 1.0.7.22 is not yet tested on the real TMG27.** The emulator runs `r5a` and `r5b` are still open. Stock 1.0.7.22 in C41 is meant for it, but **don't use it until we tell you.**
+**The way back from TMG27 to stock 1.0.7.22 is tested in the emulator, with the real TMG27, not on glasses** **[seen in the emulator]**. Stock 1.0.7.22 went over C41's real path from both installer copies (`12-step8-r5a-bk27`, `12-step8-r5b-bk27`), and when stock's first start was cut, TMG27 came back from its own backup (`12-step8-run6`).
 
-**Once we say the way back is tested, take it only while Glasses runtime shows "Backup complete" for TMG27.** With "Backup in progress", "Backup stalled" or "Backup not complete", don't go back; tell us. Any other state: stop and tell us too. Why: after a failed refresh the backup is still TMG26's, and a refresh tries again at the next start. Nobody has tried the way back in that state.
+**Take it only while Glasses runtime shows "Backup complete" for TMG27, and tell us before you take it.** With "Backup in progress", "Backup stalled" or "Backup not complete", don't go back; tell us. Any other state: stop and tell us too. Why: after a failed refresh the backup is still TMG26's, and a refresh tries again at the next start. Nobody has tried the way back in that state.
 
 Look in two places, right before you send stock, on the same connection:
 
@@ -351,7 +351,7 @@ TMG26 may have to go on once more first, and C41 can't send it. That takes a **r
 - **"No answer, although these glasses answered before"** can show on your stock glasses, because C41 still remembers TMG26's answers from before step 6. Only a C41 authorization clears that memory. Go by point 7 of [Flash](#flash). Later: C41 is to clear it itself.
 - **C41 can't tell TMG27 from stock 1.0.7.22.** The status card reads the same, and it offers either package to glasses on either. Pick by intent and by the name; never the same package again onto the same firmware. Later: C41 is to tell them apart and refuse the same package again.
 - **RayNeo's own old downloads** (`thirdapk_<md5>.zip`) stop the install, see [Folder already in use](#folder-already-in-use-文件夹已被占用).
-- **The stock 1.0.7.22 package has no note in the wizard's picker.** It is the way back from TMG27, which isn't tested yet.
+- **The stock 1.0.7.22 package has no note in the wizard's picker.** It is the way back from TMG27, which is tested in the emulator, not on glasses.
 - **On 1.0.37 the floating Cuckoo button** lies over RayNeo's photo picker and share sheet and takes a tap there; don't tap it there.
 - **The wire log doesn't mask every name:** one with three or more words after a dot, such as `token.a.b.c=`, stays readable. Send the log only to the private folder; we read it only after it has been cleaned.
 - **A backup refresh that hangs** inside a stock file call keeps updates refused until it returns or the glasses restart.
@@ -366,6 +366,8 @@ TMG26 may have to go on once more first, and C41 can't send it. That takes a **r
 ## Seen in the emulator
 
 **With the real TMG27 ZIP `2ab6d60e…`, stock 1.0.7.22 running and TMG26 `ba125d71…` in the backup, at 80 % and not charging:** TMG27 sent by the emulated phone, installed and confirmed (`12-step8-r2a`); its first start cut off, and TMG26 came back (`12-step8-r2b`); TMG27 giving up by itself, and TMG26 came back (`12-step8-r2c`); the way on after that fallback: the installer word read, TMG26 sent once more, stock 1.0.7.22 installed (`12-step8-r3`); a transfer to running 1.0.7.22 that broke off half way, then a whole one (`12-step8-r4a`, `12-step8-r4b`); TMG27's backup refresh, normal, cut by a restart, failed, and a new package after it (`21-brfjr-02-normal`, `-03-interrupt`, `-04c-failed`, `-05-newpkg`, on an emulator binary that isn't promoted yet); TMG27's start, restart, menu, music, Do Not Disturb, head motion and a damaged list of recordings (`14-rep-01-start` to `14-rep-09-rec-badlist`).
+
+**The way back with the real TMG27 ZIP, over C41's real path:** stock 1.0.7.22 sent and confirmed from installer copy A (`12-step8-r5a-bk27`) and from copy B (`12-step8-r5b-bk27`); stock's first start cut off, and TMG27 came back from the backup its own refresh wrote (`12-step8-run6`). Their start states, with TMG27's refreshed backup, were made on the emulator binary that isn't promoted yet.
 
 **With a test image in place of TMG27:** the same from installer copy B (`12-step8-t2ab`, `t2bb`, `t3bb`), the way back to stock (`t5a`, `t5b`), and the connection lost right after the last file (`t4c`).
 
