@@ -1,10 +1,10 @@
 # Flashing TMG27 from C41
 
-> **Step 8 opens only on your two words: TMG27's release (B12) and your yes to the flash.** TMG27 and C41 are not released yet. This guide opens nothing. It is for the day when every box under [Do not start unless](#do-not-start-unless) is ticked and you have given both words. Until then, don't start any part of the flash.
+> **Step 8 opens on your yes to the flash,** once every box under [Do not start unless](#do-not-start-unless) is ticked. TMG27 is allowed as the package for this flash. TMG27 and C41 are published only after your device check. This guide opens nothing by itself. Until then, don't start any part of the flash.
 
 C41 is a candidate, not a release: it has no tag. Its package was built on 2026-12-18 and **installed on your iPhone on 2026-12-19 at 15:37 PST.** Your glasses run stock Strix OS 1.0.7.22 (step 6, 2026-12-18).
 
-**The recordings rule stays:** the new firmware can't start if its list of recordings is damaged. TMG27 has a guard for that, but it counts only once TMG27 runs. You made recordings on 2026-12-19 (Life Log and Recorder). Before this flash we decide with you what happens to them. Until then don't copy, transfer or delete any, and make no new ones. The reason: 1.0.7.22 deletes all of them without asking if there is too little room for the update.
+**The recordings rule stays:** the new firmware can't start if its list of recordings is damaged. TMG27 has a guard for that, but it counts only once TMG27 runs. You made recordings on 2026-12-19 (Life Log and Recorder). You don't need them: don't copy them; the flash may delete them. Make no new ones until TMG27 runs with its guard. They may be deleted because 1.0.7.22 deletes all recordings without asking if there is too little room for the update.
 
 **Marks:** **[tested on the computer, not on a phone]** stands at functions of C41 that a test on the computer covers. **[built, not tested]** stands at functions that are built, but that no test covers. **[seen in pictures made by hand, not on a phone]** stands at what our own pages showed in the iPhone simulator; RayNeo's app doesn't run there. **[seen in the emulator]** names the emulator job; nothing there used the real phone app, the real Bluetooth link or the real boot loader. All of this is in C41's code at commit `2ef451756d81195113b1268b95544f14d94279fc`. Its release gate (`50-c41-package-gate`) passed on that commit, all 18 stages.
 
@@ -53,12 +53,12 @@ These values come from the release gate `50-c41-package-gate` (PASS on `2ef45175
 ## Do not start unless
 
 - [ ] **Step 8 A is done** ([below](#step-8-a-the-trial)): C41 installed (done, 2026-12-19, 15:37 PST), the glasses reconnected without pairing and show 1.0.7.22, login works, and one trial download said "Every file matches TMG27", without Start install. **We told you that the trial passed.**
-- [ ] **The recording of step 7 has been read, and the differences it found are settled** (GAPS-1722). **C41 has had its own independent review.**
+- [x] **The recording of step 7 has been read, and the differences it found are settled** (GAPS-1722). **C41 has had its own independent review.**
 - [x] **Checks 6 and 8 have passed** on the final TMG27: the way back from TMG27 to stock 1.0.7.22 (`r5a`, `r5b` after `r2a1`, and run 6, all with the real TMG27 and C41's real rule), and the flash copy byte for byte on TMG27.
 - [x] **The test of C41's TMG27 wizard flow on the computer has passed:** commit `ea5aee44` (c41(s8-1)), job `54-c41-step8-wizard-2`, group `tmg4-wizard-1037`, run `tmg4-wizard-1037-tmg27`. It doesn't cover the Recovery backup row.
-- [ ] **You allow TMG27 as a package for the phone,** after all emulator checks for step 8 have passed.
-- [ ] *Already passed in the emulator, with the real TMG27 ZIP:* `12-step8-r2a` (TMG27 installs over a running 1.0.7.22), `12-step8-r2b` and `12-step8-r2c` (its first start fails, TMG26 comes back), `12-step8-r3` (the way on after that), `12-step8-r4a` and `12-step8-r4b` (a transfer that breaks off, then a whole one), TMG27's backup refresh (`21-brfjr-02-normal`, `-03-interrupt`, `-04c-failed`, `-05-newpkg`), and TMG27's start with a damaged list of recordings (`14-rep-09-rec-badlist`). All at 80 % and not charging.
-- [ ] **The list of recordings:** You made recordings on 2026-12-19 (Life Log and Recorder). Before this flash we decide with you what happens to them. Until then don't copy, transfer or delete any, and make no new ones. We have decided it with you.
+- [x] **TMG27 is allowed as the package for this flash** (2026-12-19). TMG27 and C41 are published only after your device check.
+- [x] *Already passed in the emulator, with the real TMG27 ZIP:* `12-step8-r2a` (TMG27 installs over a running 1.0.7.22), `12-step8-r2b` and `12-step8-r2c` (its first start fails, TMG26 comes back), `12-step8-r3` (the way on after that), `12-step8-r4a` and `12-step8-r4b` (a transfer that breaks off, then a whole one), TMG27's backup refresh (`21-brfjr-02-normal`, `-03-interrupt`, `-04c-failed`, `-05-newpkg`), and TMG27's start with a damaged list of recordings (`14-rep-09-rec-badlist`). All at 80 % and not charging.
+- [x] **The recordings of 2026-12-19:** you don't need them. They aren't copied, and the flash may delete them. Make no new ones.
 - [ ] **RayNeo's Health widgets are off,** and stay off while the log records. Messages with Health values to the glasses are logged in full.
 - [ ] **Life Log is off,** and stays off until TMG27 runs with its guard: that is the recordings rule above.
 - [ ] **Voice Wake-up is off.** It wasn't tested, and it stays off while REC is on.
@@ -86,7 +86,7 @@ C41 is installed. The rest of A is still to do, with stock still on the glasses.
 4. **REC must be on.** The red mark at the top left reads **录制** in Chinese. If it isn't there, open Cuckoo › **Wire log**, switch on **Record channel traffic** and **Start recording at launch**, close RayNeo completely and open it again. The mark must come back by itself.
 5. **Don't use the assistant, live captions or proactive AI** until we have the log of this flash. While the wire log records, the file can contain what is said to them, and Health values.
 6. **Check that the log really records.** REC only says that recording is switched on. With the glasses connected and the download window closed: open Cuckoo › **Wire log** and note the number of records. Open RayNeo › Glasses › **Software version** once, wait until it shows 1.0.7.22, tap nothing there, and go back to Cuckoo › **Wire log**. **The number must have risen.** If not: no flash, tell us.
-7. **You made recordings on 2026-12-19 (Life Log and Recorder). Before this flash we decide with you what happens to them. Until then don't copy, transfer or delete any, and make no new ones.** The reason: 1.0.7.22 deletes all of them without asking if there is too little room for the update.
+7. **You made recordings on 2026-12-19 (Life Log and Recorder). You don't need them: don't copy them; the flash may delete them. Make no new ones until TMG27 runs with its guard.** They may be deleted because 1.0.7.22 deletes all recordings without asking if there is too little room for the update.
 
 ## Three rules
 
