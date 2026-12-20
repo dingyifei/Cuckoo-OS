@@ -4,7 +4,75 @@ These are unofficial, high-risk builds. Flash only if you are a developer and ac
 
 This file is the single release record. The full hashes of the released firmware ZIPs and phone IPAs are kept here. The other READMEs and the flash guide name the pair, give at most the firmware ZIP's SHA-256 and link here.
 
-## C40: the recorder and stock flasher
+## C41 + TMG27: Cuckoo OS on Strix OS 1.0.7.22
+
+Released on 2026-12-19. The tags `app/c41` and `fw/tmg27` are on the build commit `2ef45175`.
+
+C41 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features on again, C40's recorder and flash wizard, and the wire log. TMG27 is the first Cuckoo OS firmware on stock Strix OS 1.0.7.22: the 1.0.7.22 port of TMG26 with the recovery backup refresh, the head-motion module in the Bluetooth core, the worn-lock fix and the read-only wear-chip check. C41 carries two packages: TMG27, for glasses on 1.0.7.22, selected at every launch; and RayNeo's unchanged stock 1.0.7.22, for glasses on 1.0.6.11 (the step to 1.0.7.22) or on 1.0.7.22 (the way back from TMG27). The flash guide is [OTA.md](OTA.md).
+
+### Files (C41 + TMG27)
+
+| | |
+|---|---|
+| Phone build | C41: RayNeo AI 1.0.37 (557), full host (`--host 1037-full`), with the wire log, label `c41-tmg27-wirelog`, folder `signed-20261218-2344-c41-tmg27-wirelog` |
+| C41 IPA | `TurboIO-local-only.ipa`, 478,322,700 bytes, SHA-256 `6755c1090fb803ed893daad2044c69048f32b9fa7450e84a7cf5ff46acad6146` |
+| Addon in the IPA | `TurboIOPrivateAddon.dylib`, SHA-256 `dee6a89f1ac6e0fb0fa620b1b20a44f8d73ddc50b881e040e80dabdecc6de63a` |
+| TMG27 ZIP | `StrixOS-1.0.7.22-CuckooOS-TMG27-CANDIDATE-NOT-APPROVED.zip`, 11,104,081 bytes, SHA-256 `2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602`, MD5 `00fc37f9d510d29a8db99f3760afec57`; in the app as `TurboWeReadCandidate.zip` |
+| TMG27 AP (`nuttx_ap.bin`) | 9,943,016 bytes, SHA-256 `33ab448a501561a1da68721cce5c412e727231c20f8a2d3658892acddfd51700` |
+| TMG27 Bluetooth core (`nuttx_bth.bin`) | 1,279,696 bytes, SHA-256 `48760c0ade1abda162d5461622eb1f603a9f0dd8687e996eab21064ea7624df1` |
+| TMG27 build identity | `d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638` (Glasses runtime shows the code that starts with `d05c7eca`) |
+| Stock package | `TurboStockFirmware.zip` = Strix OS 1.0.7.22, 10,720,077 bytes, SHA-256 `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b` |
+| Pins | the `c41` entry of `releases.json` and `firmware-pins-c41.json` at `2ef45175`: 396 slices, 19,691,004 bytes |
+| Build commit | `2ef451756d81195113b1268b95544f14d94279fc` |
+
+### What was checked (C41 + TMG27)
+
+- Release gate on `2ef45175`: `50-c41-package-gate`, "GATE PASS (release level) 3818.393 s", 2026-12-18, all 18 stages, no cache, nothing skipped. Package job `51-c41-package`, PASS, on the same commit.
+- TMG27 built twice in two clones, byte for byte the same (`22-g6-build-3`).
+- The wizard's TMG27 flow on glasses that report 1.0.7.22: group `tmg4-wizard-1037`, run `tmg4-wizard-1037-tmg27`, PASS on `ea5aee44` (a test-only commit after the build commit).
+- Emulator, with the real TMG27 ZIP: install over running 1.0.7.22, a cut first start and the fallback to TMG26, a broken-off transfer, the backup refresh, the way back to stock from both installer copies, and the flash copy of TMG27 read byte for byte (`52-c41-ck8-tmg27-whole`).
+
+### Device check (C41 + TMG27)
+
+Times are PST, 2026-12-19.
+
+| Step | Result |
+|---|---|
+| Install | C41 installed over RayNeo AI at 15:37 |
+| Trial (step 8 A) | 18:52 to 18:57: the local source offered TMG27, 11,104,081 bytes, MD5 equal to the ZIP's; nothing installed |
+| Flash | TMG27 flashed from C41 at about 20:00: "flash successful", "it is working" |
+| Backup refresh | Glasses runtime › Refresh status: "Backup complete". TMG27's own backup refresh finished on the glasses |
+| Device check D | The features work, except battery hold, which wasn't tried. The menu has 15 tiles (Muse isn't offered on a mainland account) |
+| Wire log, 20:14 to 21:16 (cleaned) | C41 `01.00.37.0557`, glasses `01.00.07.0022`, connected for the whole hour; the update source offered nothing; Auto Update off. The flash transfer itself isn't in the exported log |
+
+### Known issues (C41 + TMG27)
+
+For TMG28:
+
+- The menu's endless scroll doesn't work.
+- The menu's app icons are stock.
+- Some texts show in the wrong language (a font sweep is needed).
+
+### Known limits (C41 + TMG27)
+
+- C41 can't tell TMG27 from stock 1.0.7.22: both report 1.0.7.22. Pick the package by the name, and never send the same package again onto the same firmware.
+- Switching Voice Wake-up in Clench lab can end a running assistant session.
+- The stock 1.0.7.22 package has no note in the wizard's picker. It is the way back from TMG27.
+- RayNeo's own old downloads (`thirdapk_<md5>.zip`) in its download folder stop the install ([OTA.md](OTA.md#folder-already-in-use-文件夹已被占用)).
+
+### Way back (C41 + TMG27)
+
+Stock 1.0.7.22 from C41, while Glasses runtime shows "Backup complete" for TMG27 ([OTA.md](OTA.md#going-back)). The way back was run in the emulator, not on the glasses.
+
+### Build (C41 + TMG27)
+
+1. Set `TURBO_APP1037` in `$TURBO_INPUTS/package.env` to the pinned RayNeo AI 1.0.37.
+2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release`.
+3. Package: `bash scripts/turbo-package.sh --host 1037-full --wire-log --release c41 <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing.
+
+<a id="c40-the-recorder-and-stock-flasher"></a>
+
+## Earlier release: C40, the recorder and stock flasher
 
 Released on the owner's instruction of 2026-12-18: "go ahead and release C40". The tag `app/c40` is on the build commit `afabdb82`.
 

@@ -53,9 +53,9 @@ The measurement hold came with C28 and TMG19 and is in Battery lab: "Measurement
 
 The page Cuckoo › Glasses › Glasses lock came with C24. Its state card locks and unlocks the glasses ("Lock now", "Unlock glasses"), and one group holds "Lock with PIN", the two lock times ("After folding", "When idle"), "Stay unlocked while worn" (on glasses that report head motion) and "Change PIN". The page talks to the lock in the firmware (TMG15 and later); on glasses without it, the page says so and sends nothing more. What the lock does is described in [firmware/README.md](../firmware/README.md) and [docs/lock-design.md](../docs/lock-design.md).
 
-The addon runs its features only on RayNeo AI 1.0.21 (1). It also recognizes 1.0.37 (557): there the features stay off. Without the packager's marker 1.0.37 is download-only and cannot flash. With it (`--host 1037-full`, profile `ios1037`) it is C40, which records the traffic and flashes RayNeo's own 1.0.7.22 and nothing else.
+The addon runs its features on RayNeo AI 1.0.21 (1), and on 1.0.37 (557) in C41 (`--host 1037-full --release c41`, profile `ios1037`), which flashes TMG27 or RayNeo's own 1.0.7.22. Without the packager's marker 1.0.37 is download-only and cannot flash. C40 (`--release c40`) has the features off; it records the traffic and flashes RayNeo's own 1.0.7.22 and nothing else.
 
-C40 was released on 2026-12-18 (tag `app/c40`, no `fw/` tag); the owner flashed stock 1.0.7.22 from it the same day. Its record is in [RELEASE.md](RELEASE.md#c40-the-recorder-and-stock-flasher). Its package holds no TMG firmware, so it can't bring the glasses back to TMG.
+C41 + TMG27 was released on 2026-12-19 (tags `app/c41` and `fw/tmg27`); its record is in [RELEASE.md](RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722). C40 was released on 2026-12-18 (tag `app/c40`, no `fw/` tag); the owner flashed stock 1.0.7.22 from it the same day. Its record is in [RELEASE.md](RELEASE.md#c40-the-recorder-and-stock-flasher). Its package holds no TMG firmware, so it can't bring the glasses back to TMG.
 
 An older RayNeo app (1.0.2 to 1.0.11) gets no profile, no features and no flashing, and the packager refuses to build for it. The download-only build (`--host 1021`, profile `ios1021-download`) carries no firmware and cannot flash.
 

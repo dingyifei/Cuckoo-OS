@@ -1,5 +1,7 @@
 # Flashing TMG27 from C41
 
+**C41 + TMG27 is released** (2026-12-19, tags `app/c41` and `fw/tmg27`). Hashes and the device result are in [RELEASE.md](RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722).
+
 This guide moves the RayNeo iO glasses from stock Strix OS 1.0.7.22 to TMG27, our full-feature firmware on 1.0.7.22, with the Cuckoo OS phone build C41. It is step 8 of the plan: A (the trial), then B (the flash), then C (the backup refresh) and D (the device check). You do every step yourself, on your own iPhone.
 
 After it, the Cuckoo OS features are back on the glasses: the board, music, navigation, the focus timer, the charge limit and the PIN lock.

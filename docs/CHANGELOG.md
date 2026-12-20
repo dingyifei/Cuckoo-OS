@@ -12,6 +12,7 @@ Newest first. Each entry states its public scope and acceptance limits.
 
 | Date | Update | Public scope |
 | --- | --- | --- |
+| 2026-12-19 | [C41 + TMG27: Cuckoo OS on Strix OS 1.0.7.22](#strix-1722-2026-12) | Phone addon and glasses firmware, released as a pair (tags `app/c41` and `fw/tmg27`), on RayNeo AI 1.0.37 (557) and Strix OS 1.0.7.22; flashed and checked on the owner's glasses |
 | 2026-12-18 | [C40: the recorder and stock flasher for RayNeo AI 1.0.37](#stock-flasher-2026-12) | Phone addon only, released alone (tag `app/c40`, no `fw/` tag), on RayNeo AI 1.0.37 (557); flashes RayNeo's unchanged Strix OS 1.0.7.22 onto glasses on 1.0.6.11; the Cuckoo OS features are off; no signed IPA is published |
 | 2026-12-16 | [C39 + TMG26: a spare Bluetooth file, and a copy of the glasses' flash to check the recovery backup](#preparation-2026-12) | Phone addon, glasses firmware and a computer tool, released as a pair (tags `app/c39` and `fw/tmg26`), on RayNeo AI 1.0.21 (1) and Strix OS 1.0.6.11; a preparation build for a newer Strix OS version; no signed IPA is published |
 | 2026-12-15 | [C38 + TMG25: controls and covers for music from any iPhone app, and Do Not Disturb in our style](#music-controls-2026-12) | Phone addon and glasses firmware, released as a pair (tags `app/c38` and `fw/tmg25`), on RayNeo AI 1.0.21 (1) and Strix OS 1.0.6.11; music from any app itself came with C37 + TMG24; no signed IPA is published |
@@ -36,6 +37,16 @@ Newest first. Each entry states its public scope and acceptance limits.
 | 2026-09-22 | [ANIM60 local animation](#animation-test) | Animation experiment source and a standalone firmware candidate; not a general animated-image upload |
 
 > **Custom firmware is experimental. If you are not a developer, do not flash it.** AP changes can still leave the glasses unable to boot or lose OTA. Do not mix firmware, phone gates or authorizations from different candidates. Rolling back to stock is not a guaranteed unbrick. Success on a device does not make it a stable production release.
+
+<a id="strix-1722-2026-12"></a>
+
+### 2026-12-19 · C41 + TMG27: Cuckoo OS on Strix OS 1.0.7.22
+
+TMG27 is the first Cuckoo OS firmware on stock Strix OS 1.0.7.22, and C41 brings the Cuckoo OS features back on RayNeo AI 1.0.37 (557). The board, music, navigation, the focus timer, the charge limit and the PIN lock are back on the glasses.
+
+**New in TMG27:** the recovery backup refreshes itself to the running firmware, head motion in the Bluetooth core (shown on the lock page), the worn-lock fix and a read-only wear-chip check. **C41** carries TMG27 and RayNeo's stock 1.0.7.22, the way back.
+
+On 2026-12-19 the owner flashed TMG27 from C41. It works, its own backup refresh finished ("Backup complete"), and the device check passed except battery hold, which wasn't tried. Known issues for TMG28: the menu's endless scroll, stock app icons in the menu, and some texts in the wrong language. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722).
 
 <a id="stock-flasher-2026-12"></a>
 
