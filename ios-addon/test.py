@@ -507,7 +507,7 @@ if selected('shared-sources'):
         found={}
         for path in root.rglob('*'):
             parts=path.relative_to(root).parts
-            if path.suffix not in ('.c','.h') or not path.is_file() or 'build' in parts or 'PrivateBootstrap' in path.name:continue
+            if path.suffix not in ('.c','.h') or not path.is_file() or 'build' in parts:continue
             found.setdefault(path.name,[]).append(path)
         return found
     fw_sources,phone_sources=c_sources(FW),c_sources(P)

@@ -10,7 +10,6 @@ build*/
 *.log
 *.jsonl
 *.local.json
-TurboIOPrivateBootstrap.json
 TurboIOKnowledgeConnection.json
 private*/
 signing*/

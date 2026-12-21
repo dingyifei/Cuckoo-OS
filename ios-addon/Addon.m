@@ -30,7 +30,6 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "RemindersRuntime.h"
 #import "RemindersUI.h"
 #import "TDPhoneBridge.h"
-#import "PrivateBootstrap.h"
 #if TIO_MAPKIT_ENABLED
 #import "MapKitNavigationUI.h"
 #import "NavigationService.h"
@@ -156,21 +155,6 @@ static TIOHermesClient *Hermes(void){
 // A line of ours on the glasses, in the language of the question, as the Custom model's are.
 static NSString *HermesLine(NSString *key,NSString *question){return TIOTextForLanguage(key,TIOScriptLanguage(question,AddonUILanguage()));}
 static NSString *HermesProblemLine(TIOHermesProblem problem,NSString *question){return HermesLine(TIOHermesProblemKey(problem),question);}
-static void ImportPrivateBootstrap(void){
-    // User-requested private IPA only. Never log resource data or overwrite a
-    // user's existing configuration. The resource remains extractable in IPA.
-    if([Prefs boolForKey:@"privateBootstrapImported"])return;
-    if([[Prefs stringForKey:@"endpoint"] length])return;
-    NSString *path=[NSBundle.mainBundle pathForResource:@"TurboIOPrivateBootstrap" ofType:@"json"];
-    if(!path||[[NSFileManager.defaultManager attributesOfItemAtPath:path error:nil][NSFileSize] unsignedLongLongValue]>16384)return;
-    NSDictionary *j=TIOPrivateBootstrapConfig([NSData dataWithContentsOfFile:path]);if(!j)return;
-    NSString *endpoint=[TIOValidateEndpoint(j[@"endpoint"]) absoluteString];
-    if(!ReadKey(endpoint).length&&!StoreKey(endpoint,j[@"modelKey"]))return;
-    if(!ReadKey(@"https://api.search.tinyfish.ai").length&&!StoreKey(@"https://api.search.tinyfish.ai",j[@"tinyfishKey"]))return;
-    [Prefs setObject:endpoint forKey:@"endpoint"];[Prefs setObject:j[@"model"] forKey:@"model"];
-    for(NSString *k in @[@"tinyfishEnabled",@"deepseekDisableThinking",@"voiceExitCommands"])[Prefs setObject:j[k] forKey:k];
-    [Prefs setBool:YES forKey:@"privateBootstrapImported"];
-}
 static id Get(id obj,NSString *key) {if(!obj)return nil;@try{return [obj valueForKey:key];}@catch(NSException *e){return nil;}}
 static NSString *String(id obj) {return [obj isKindOfClass:NSString.class]?obj:@"";}
 // The top controller of the host's window, never of one of ours (OwnWindow.h), so the hub is never presented from our window.
@@ -1436,7 +1420,6 @@ __attribute__((constructor)) static void Load(void) {
             [Prefs registerDefaults:@{@"appleFallback":@YES,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];
             TIOSetUserProfile([Prefs stringForKey:@"aboutMe"]);
             Controller=[TIOController new];
-            if(TIOFeatureOn(TIOFeature_voice))ImportPrivateBootstrap();
             VoiceTTS=[TIOVoiceTTS new];VoiceTTS.fallbackLanguage=AddonUILanguage();VoiceTTS.willBeginTurn=^{TMMusicPauseForVoice();};
             // Research rows are explicit routes now, not a chain of table hooks.
             [Prefs registerDefaults:@{@"appleFallback":@YES,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];

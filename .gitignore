@@ -23,7 +23,6 @@
 *.dex
 *.jsonl
 **/private/
-**/*PrivateBootstrap*.json
 *.hap
 *.app
 *.p7b

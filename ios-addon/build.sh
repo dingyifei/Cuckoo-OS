@@ -204,7 +204,6 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   TIOConfirm.m \
   OTAWizardModel.m \
   OTAWizardLook.m \
-  PrivateBootstrap.m \
   WebSearch.m \
   HermesTurn.c \
   HermesWire.m \

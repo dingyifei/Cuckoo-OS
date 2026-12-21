@@ -17,7 +17,7 @@ What the key covers (every input of the half; a change anywhere means the half r
             $TURBO_INPUTS files and folders the firmware checks read (FIRMWARE_EXTERNAL); the optional lens_metrics.py
             next to the checkout; the toolchain image; the host tools.
   phone:    every tracked file; the stock 1.0.21 app's Info.plist and pinned binaries; the FFmpegKit of every stock app
-            given; the stock ZIP of every release's base and stock package, and stock 1.0.7.22; the private bootstrap backup's SHA256SUMS;
+            given; the stock ZIP of every release's base and stock package, and stock 1.0.7.22;
             the host tools.
   Both:     the cache entry's own format version.
 No hit when the tree is not clean (any change or untracked file), when HEAD has no commit, or when the entry is
@@ -132,8 +132,6 @@ def key(half, args):
         # The firmware of test.py's 1.0.37 host groups (its --stock-1722 default).
         stock1722 = Path(args.inputs) / 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip'
         parts['stock1722'] = sha_file(stock1722) if stock1722.is_file() else 'absent'
-        sums = Path(args.inputs) / 'private-backup/ios107/SHA256SUMS'
-        parts['privateBackup'] = sha_file(sums) if sums.is_file() else 'absent'
     parts['digest'] = hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
     return parts
 

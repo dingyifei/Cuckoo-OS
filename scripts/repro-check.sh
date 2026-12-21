@@ -31,11 +31,6 @@ pkg_args+=(--host "$host")
 cd "$REPO"
 rev=$(git rev-parse --verify "$rev^{commit}")
 [[ -z $(git status --porcelain --untracked-files=no) ]] || echo "note: uncommitted changes are not checked; building ${rev:0:12}" >&2
-# The private bootstrap sources are gitignored, so neither tree has them. Both get
-# them the way the gate's private stage does: from the private backup, after its
-# SHA-256 check.
-backup=$TURBO_INPUTS/private-backup/ios107
-(cd "$backup" && shasum -a 256 -c SHA256SUMS) >/dev/null || { echo 'REPRO FAIL: private backup missing or does not match its SHA256SUMS' >&2; exit 1; }
 work=$(mktemp -d "${TMPDIR:-/tmp}/turbo-repro.XXXXXX")
 work=$(cd "$work" && pwd -P)
 a=$work/a
@@ -51,9 +46,6 @@ git archive "$rev" | tar -x -C "$a"
 git worktree add --quiet --detach "$b" "$rev"
 for side in a b; do
   dir=${!side}
-  for file in PrivateBootstrap.h PrivateBootstrap.m; do
-    cp -p "$backup/$file" "$dir/ios-addon/$file"
-  done
   extra=()
   [[ $apple_ai != 1 ]] || extra=(--apple-ai "$work/ai-$side")
   (cd "$dir" && TURBO_INPUTS=$TURBO_INPUTS bash scripts/turbo-package.sh ${extra[@]+"${extra[@]}"} "${pkg_args[@]}" --build-only "repro-check-$side") >"$work/build-$side.log" 2>&1 \

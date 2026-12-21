@@ -21,7 +21,6 @@ void TIOImportKnowledgeConnection(void) {}
 BOOL TIOKnowledgeEnabled(void) {return NO;}
 BOOL TIOGlassesOpen(void) {return YES;}
 NSString *TIOHostProfile(void) {return nil;}
-NSDictionary *TIOPrivateBootstrapConfig(NSData *data) {return nil;}
 void TIONotice(UIViewController *from,NSString *title,NSString *message) {}
 void TIOTodoObserveNlp(id listener,id response) {}
 void TIOTodoSetChatContext(id listener,id response) {}

@@ -253,14 +253,6 @@ require_app1021() {
   [[ -n ${TURBO_APP1021:-} ]] || { echo 'package.env (or the environment) must set TURBO_APP1021' >&2; return 1; }
   [[ -d "$TURBO_APP1021" ]] || { echo 'TURBO_APP1021 is not a directory' >&2; return 1; }
 }
-private_stage() {
-  local backup=$TURBO_INPUTS/private-backup/ios107 file
-  for file in PrivateBootstrap.h PrivateBootstrap.m; do
-    if [[ ! -e "$ED/$file" ]]; then cp -p "$backup/$file" "$ED/$file"; fi
-  done
-  (cd "$backup"; shasum -a 256 -c SHA256SUMS)
-  for file in PrivateBootstrap.h PrivateBootstrap.m; do cmp "$backup/$file" "$ED/$file"; done
-}
 # The checked addon is the first release's (releases.json; today C39), like the full test.py run. Every other release's addon is built by the
 # package path of its own host (host1021, host1037).
 build_stage() {
@@ -653,7 +645,6 @@ if [[ $firmware_only == 1 ]]; then
   trap - EXIT
   exit 0
 fi
-stage private private_stage
 stage build build_stage
 stage symbols symbols_stage
 stage pins pins_stage
