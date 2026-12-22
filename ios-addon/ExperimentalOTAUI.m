@@ -4,6 +4,7 @@
 #import "ExperimentalOTAFeed.h"
 #import "ExperimentalOTAGuard.h"
 #import "ExperimentalOTAFlash.h"
+#import "FirmwareNames.h"
 #import "OTAWizardModel.h"
 #import "InstallerCheck.h"
 #import "OTAWizardLook.h"
@@ -33,6 +34,8 @@ static BOOL (^CheckDirectory)(NSDictionary *,NSError **);
 static NSUInteger (^SelectedIndex)(void);
 static NSUInteger (^SelectionGeneration)(void);
 static BOOL (^SelectPackage)(NSUInteger,NSError **);
+// The card's "Firmware now", for the page only. It stays out of Inputs, so nothing on this page can come to depend on it.
+static NSString *(^GlassesFirmware)(void);
 static BOOL FixtureMode;
 
 static NSURL *StoreDirectory(void) {
@@ -207,6 +210,7 @@ static NSArray<NSString *> *ContinueChecks(void) { return @[@"package",@"source"
     SelectedIndex=^NSUInteger{ return TIOOTASelectedPackageIndex(); };
     SelectionGeneration=^NSUInteger{ return TIOOTASelectionGeneration(); };
     SelectPackage=^BOOL(NSUInteger index,NSError **error){ return TIOOTASelectPackage(index,error); };
+    GlassesFirmware=^NSString *{ return TIOOTALookFirmware(); };
 }
 
 static NSString *InfoBody(void) {
@@ -546,15 +550,17 @@ static NSString *InfoBody(void) {
     // Not OK means either no version was read or the one read is not one the package accepts, so the card says neither.
     NSString *glasses=[s[@"alreadyRuns"] length]?s[@"alreadyRuns"]:[s[@"version"] integerValue]==TIOOTACheckOK?TIOFormat(@"ota.version.accepted",FirmwareName()):TIOText(@"ota.card.unconfirmed");
     NSString *app=FirmwareName();
+    // From a confirmed install on, the glasses' last answer says nothing about what runs there: no line.
+    NSString *firmware=stage==0?GlassesFirmware():@"";
     // The 1 s timer calls this every tick. Rebuild the card and re-fit the header only when what they show changes
     // (words, step, availability, width, text size); a rebuilt card would drop the VoiceOver focus every second.
     CGFloat fitWidth=self.tableView.bounds.size.width>0?self.tableView.bounds.size.width:self.view.bounds.size.width;
-    NSString *key=[NSString stringWithFormat:@"%d|%d|%@|%@|%@|%@|%@|%.0f|%@",show,unavailable,tag,word,glasses,app,failure,fitWidth,self.traitCollection.preferredContentSizeCategory];
+    NSString *key=[NSString stringWithFormat:@"%d|%d|%@|%@|%@|%@|%@|%@|%.0f|%@",show,unavailable,tag,word,glasses,firmware,app,failure,fitWidth,self.traitCollection.preferredContentSizeCategory];
     if ([key isEqualToString:self.cardKey]&&self.tableView.tableHeaderView==self.header) return;
     self.cardKey=key;
     [self.card removeFromSuperview];self.card=nil;
     if (show) {
-        UIView *card=[self cardWithGlasses:glasses app:app tone:tone word:word tag:tag failure:failure];
+        UIView *card=[self cardWithGlasses:glasses firmware:firmware app:app tone:tone word:word tag:tag failure:failure];
         card.translatesAutoresizingMaskIntoConstraints=NO;
         [self.cardHolder addSubview:card];
         [NSLayoutConstraint activateConstraints:@[
@@ -584,12 +590,16 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
     return label;
 }
 
-// One element for VoiceOver: the two versions, then the pill's word (and a stopped install's failure).
-- (UIView *)cardWithGlasses:(NSString *)glasses app:(NSString *)app tone:(TIODesignStatus)tone word:(NSString *)word
+// One element for VoiceOver: the two versions, between them the firmware that runs (unless empty), then the pill's word (and a stopped
+// install's failure).
+- (UIView *)cardWithGlasses:(NSString *)glasses firmware:(NSString *)firmware app:(NSString *)app tone:(TIODesignStatus)tone word:(NSString *)word
                         tag:(NSString *)tag failure:(NSString *)failure {
     BOOL ax=UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
     UIStackView *root=[UIStackView new];root.axis=UILayoutConstraintAxisVertical;root.spacing=TIOSpace2;
-    for (NSArray<NSString *> *pair in @[@[TIOText(@"ota.card.glasses"),glasses],@[TIOText(@"ota.card.app"),app]]) {
+    NSMutableArray<NSString *> *spoken=[NSMutableArray new];
+    for (NSArray<NSString *> *pair in @[@[TIOText(@"ota.card.glasses"),glasses],@[TIOText(@"ota.card.firmware"),firmware],@[TIOText(@"ota.card.app"),app]]) {
+        if (!pair[1].length) continue;
+        [spoken addObjectsFromArray:pair];
         UILabel *name=CardLabel(TIODesignFont(TIODesignTextStyleSubheadline),TIODesignColorLabelSecondary,pair[0]);
         UILabel *value=CardLabel(TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold),TIODesignColorLabel,pair[1]);
         // Beside its name the value keeps to the right and wraps there; at accessibility sizes it goes under the name.
@@ -620,7 +630,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
         [root.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-TIOSpace4]]];
     card.isAccessibilityElement=YES;card.accessibilityTraits=UIAccessibilityTraitStaticText;
     card.accessibilityIdentifier=@"ota-version-card";
-    card.accessibilityLabel=TIOKitSpoken(@[TIOText(@"ota.card.glasses"),glasses,TIOText(@"ota.card.app"),app]);
+    card.accessibilityLabel=TIOKitSpoken(spoken);
     card.accessibilityValue=TIOKitSpoken(@[word,failure]);
     return card;
 }
@@ -1257,6 +1267,9 @@ void TIOOTAWizardUseFixture(NSString *name) {
     VerifyPackage=^BOOL(__unused NSDictionary *package,__unused NSError **error){return YES;};
     ImportPackage=^BOOL(__unused NSURL *source,__unused NSDictionary *package,__unused NSError **error){return YES;};
     CheckDirectory=^BOOL(__unused NSDictionary *package,__unused NSError **error){return YES;};
+    // Glasses that run this release's build; with missing-key they have not answered.
+    NSString *code=[@"" stringByPaddingToLength:64 withString:@"1" startingAtIndex:0];
+    GlassesFirmware=^NSString *{return TIOFirmwareShownIn(@{code:TIO_FW_DEFAULT_NAME},[fixture isEqualToString:@"missing-key"]?nil:code);};
     // The preview keeps its own selection; the gate's is never touched.
     static NSUInteger fixtureIndex,fixtureGeneration;fixtureIndex=0;
     SelectedIndex=^NSUInteger{return fixtureIndex;};

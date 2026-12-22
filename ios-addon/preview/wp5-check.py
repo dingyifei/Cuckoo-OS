@@ -119,6 +119,12 @@ def check_step_one(name, case, lang, report, primary, failures):
         failures.append(f'{name}: reason under Continue {report.get("otaReason")!r} with a {tone} pill')
     if firmware_name() not in card.get('label', '') or not summary.get('word') or summary.get('word') not in card.get('value', ''):
         failures.append(f'{name}: card {card!r} does not name {firmware_name()} or its pill')
+    # The firmware that runs, by its build code; missing-key is the case without an answer. A stopped install has no such line.
+    line = ('Firmware now', '当前固件')[lang != 'en']
+    runs = ('Not known', '未知')[lang != 'en'] if case == 'missing-key' else ('Cuckoo OS ', '咕咕OS ')[lang != 'en'] + firmware_name()
+    label = card.get('label', '')
+    if (line in label) is (tone == 'stopped') or (tone != 'stopped' and runs not in label.split(line)[-1]):
+        failures.append(f'{name}: card {label!r} does not say {line!r} {runs!r}, or says it after a stopped install')
     if (STOPPED in card.get('value', '')) is not (tone == 'stopped'):
         failures.append(f'{name}: card value {card.get("value")!r} and the stopped install')
 

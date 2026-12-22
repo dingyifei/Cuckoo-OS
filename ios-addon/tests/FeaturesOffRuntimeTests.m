@@ -163,10 +163,23 @@ static void CheckAnswers(int state){Backup=state;CHECK(!TIOOTALookCheck());CHECK
 static NSUInteger Stored(void){return [[[[NSUserDefaults alloc]initWithSuiteName:KnownSuite] dictionaryForKey:@"known.v1"] count];}   // what RayNeo would read after a restart
 static NSDictionary *Seen(void){return TIOOTALookInputs()[@"lookSeen"];}
 static void GoOnNow(void){TIOOTALookGoOn(Seen());}
+// The card's "Firmware now" beside all that: what it says, and that nothing the wizard decides changes with it.
+static void FirmwareLine(void){
+ NSString *tmg27=@"d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638",*named=@"Cuckoo OS TMG27",*other=@"Cuckoo OS, unknown build",*none=@"Not known",*reading=TIOText(@"tmg4.runtime.state.querying");
+ BOOL (^says)(NSString *)=^BOOL(NSString *text){return [TIOOTALookFirmware() isEqual:text];};
+ BuildCode=tmg27;CheckAnswers(TD_RF_VERIFIED);NSDictionary *inputs=TIOOTALookInputs();CHECK(says(named)&&Can());
+ CHECK(([[inputs.allKeys sortedArrayUsingSelector:@selector(compare:)] isEqual:@[@"look",@"lookDevice",@"lookKnown",@"lookNeeded",@"lookOverdue",@"lookSeen",@"startRefused"]]));   // it is no input of the wizard
+ CHECK(TDGlassesCapsRefresh()&&says(reading));FileDone();Answer(0);CHECK(says(named));   // an automatic question, too
+ TIOProtocolObserveLink(LinkEvent(NO));CHECK(says(none));TIOProtocolObserveLink(LinkEvent(YES));CHECK(says(none)&&!Can());
+ BuildCode=nil;CheckAnswers(TD_RF_VERIFIED);CHECK(says(other)&&Can());   // a build that no release has doesn't hold the wizard back
+ Stage=1;CHECK(says(none));Stage=0;CHECK(says(none));
+ for(NSString *code in @[tmg27,Digits(@"4")]){BuildCode=code;CheckAnswers(TD_RF_VERIFIED);CHECK(!TIOOTALookCheck());FileDone();Result=TK_BLOCKED;Backup=-1;Answer(0);Result=TK_OK;CHECK(Says(@"ota.look.blocked")&&!Can()&&says(code==tmg27?named:other));}
+ BuildCode=nil;CHECK(!TIOOTALookCheck()&&says(reading));FileDone();Spin(4.2);CHECK(says(none));
+}
 static void Looks(void){
  TIOGlassesKnown *memory=TIOGlassesKnown.shared;NSString *changed=TIOText(@"ota.look.changed");
  // 1. Nothing asked, no version read: no pair to go on for. Opening the wizard asks nothing.
- CHECK(Says(@"ota.look.none")&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);GoOnNow();CHECK(!Can());
+ CHECK([TIOOTALookFirmware() isEqual:@"Not known"]);CHECK(Says(@"ota.look.none")&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);GoOnNow();CHECK(!Can());
  CHECK(Calls.count==0&&!TIOOTALookCheck());FileDone();Spin(4.2);CHECK(Says(@"ota.look.silent"));GoOnNow();CHECK(!Can());   // a check before the version is read shows its result
  [memory versionRead:@"1.0.6.11" pair:Peer];CHECK(Says(@"ota.look.silent")&&[GoOn() isEqual:@"ota.look.goOn"]&&!Can()&&[Refused(YES) isEqual:changed]&&Calls.count==1);
  // 2. Original firmware: silent, then the owner goes on.
@@ -189,6 +202,7 @@ static void Looks(void){
  NSUInteger calls=Calls.count;CHECK(TDGlassesCapsRefresh()&&!TIOOTALookCheck()&&Calls.count==calls+1&&!Wizard()[@"lookView"][@"check"]);FileDone();Answer(0);CHECK(Says(@"ota.look.running")&&!GoOn());
  // 7. "Blocked" names no backup and doesn't get old.
  CheckAnswers(TD_RF_VERIFIED);CHECK(!TIOOTALookCheck());FileDone();Result=TK_BLOCKED;Backup=-1;Answer(0);Result=TK_OK;CHECK(Says(@"ota.look.blocked")&&!GoOn());[TDGlassesSession(NULL) invalidate];CHECK(Says(@"ota.look.blocked"));
+ FirmwareLine();
  // 8. The version was read from another pair last: that pair has no look, and it isn't the one connected.
  CheckAnswers(TD_RF_VERIFIED);[memory versionRead:@"1.0.6.11" pair:@"glasses-2"];CHECK(Says(@"ota.installer.otherGlasses")&&!GoOn()&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);
  GoOnNow();CHECK([Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);[memory versionRead:@"1.0.6.11" pair:Peer];

@@ -656,12 +656,17 @@ function checkSenders(text){
 }
 // The name of the running firmware is for display. The files that install firmware or decide about it don't ask for it, and the table of
 // build codes has one reader, so no check can come to rest on the name.
-test('the running firmware\'s name reaches only the page that shows it',()=>{
+test('the running firmware\'s name reaches only the two pages that show it',()=>{
  const text=senderSources(),files=re=>[...text].filter(([,t])=>re.test(t)).map(([f])=>f).sort();   // comments count too
  assert.deepEqual(files(/\bTIO_KNOWN_BUILDS\b/),['FirmwareNames.h','FirmwareNames.m','FirmwarePins.h']);
- assert.deepEqual(files(/\bTIOFirmwareShown\(/),['FirmwareNames.h','FirmwareNames.m','TDPhoneUI.m']);
- assert.deepEqual(files(/\bTIOFirmwareShownIn\(/),['FirmwareNames.h','FirmwareNames.m']);
- assert.deepEqual(files(/\bcurrentBuild\b/),['FirmwareNames.h','TDPhoneRun.h','TDPhoneRun.m','TDPhoneUI.m']);
+ assert.deepEqual(files(/\bTIOFirmwareShown\(/),['FirmwareNames.h','FirmwareNames.m','OTAWizardLook.m','TDPhoneUI.m']);
+ assert.deepEqual(files(/\bTIOFirmwareShownIn\(/),['ExperimentalOTAUI.m','FirmwareNames.h','FirmwareNames.m']);   // the preview's glasses
+ assert.deepEqual(files(/\bcurrentBuild\b/),['FirmwareNames.h','OTAWizardLook.m','TDPhoneRun.h','TDPhoneRun.m','TDPhoneUI.m']);
+ // On the firmware page it is drawn into the card and goes nowhere else: not into the wizard's inputs, which its checks read.
+ const page=text.get('ExperimentalOTAUI.m');
+ assert.deepEqual(files(/\bTIOOTALookFirmware\(/),['ExperimentalOTAUI.m','OTAWizardLook.h','OTAWizardLook.m']);
+ assert.equal(page.split('TIOOTALookFirmware(').length,2);assert.equal(page.split('GlassesFirmware(').length,2);
+ assert.match(page,/\n    NSString \*firmware=stage==0\?GlassesFirmware\(\):@"";\n/);
 });
 test('the list of senders: 17 places, 10 callers of the shared one, two users of the status connection',()=>checkSenders(senderSources()));
 // The same check on copies of the sources in which one sender goes around its name: each copy must fail, and name that file.

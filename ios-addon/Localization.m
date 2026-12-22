@@ -1633,6 +1633,7 @@ static const TIOStringRow Rows[]={
     {"ota.auto.off","Off","已关闭"},
     {"ota.auto.on","On · tap Fix","已开启，点“处理”"},
     {"ota.card.app","In this app","本应用中"},
+    {"ota.card.firmware","Firmware now","当前固件"},
     {"ota.card.glasses","On the glasses","眼镜上"},
     {"ota.card.unconfirmed","Not confirmed","未确认"},
     {"ota.check.auto","Auto Update off","自动更新已关闭"},

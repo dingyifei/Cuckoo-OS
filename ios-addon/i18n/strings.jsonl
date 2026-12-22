@@ -2615,6 +2615,7 @@
 {"key":"ota.summary.many","en":"%ld things need you","zh":"有 %ld 项需要你处理"}
 {"key":"ota.summary.ready","en":"Ready to continue","zh":"可以继续"}
 {"key":"ota.card.glasses","en":"On the glasses","zh":"眼镜上"}
+{"key":"ota.card.firmware","en":"Firmware now","zh":"当前固件"}
 {"key":"ota.card.app","en":"In this app","zh":"本应用中"}
 {"key":"ota.card.unconfirmed","en":"Not confirmed","zh":"未确认"}
 {"key":"ota.group.needs","en":"Needs you","zh":"需要你处理"}
