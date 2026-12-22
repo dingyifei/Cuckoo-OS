@@ -90,11 +90,20 @@ A label is in one of three states:
 | Recorded | all output pins too | The recorded ZIP, byte for byte |
 | Released | the same, in the tag `fw/<label>` | The tag's ZIP, byte for byte. The label is frozen |
 
-**Open.** Start a label in the series' first commit. The next label must be newer than every `fw/tmgN` tag:
+**Open.** Start a label in the series' first commit. The next label must be newer than every release tag:
 
 ```sh
-python3 -I firmware/tools/release_pins.py open TMGn
+python3 -I firmware/tools/release_pins.py open TMG28
 ```
+
+A label has one of two forms, and `build.py` (`parse_label`) is the only place that knows them:
+
+| Label | Tag | Meaning |
+| --- | --- | --- |
+| `TMG28` | `fw/tmg28` | A release number. It names no stock base |
+| `1.0.7.22.1` | `fw/1.0.7.22.1` | The first release on stock 1.0.7.22, and on no other base. This form is newer than every `TMGn` |
+
+The label is only the name of the firmware. The version that the glasses report, and that the phone compares before an update, stays RayNeo's own four parts, 1.0.7.22, under both forms.
 
 It writes `RELEASE` and takes the output pins out of `build-inputs.json`. From then on a change to the sources needs no other step: no size, hash or address of the output is typed or committed. Compare two builds by their ZIP's SHA-256, which the gate prints.
 
@@ -112,7 +121,7 @@ For a fix after that and before the tag, run `open` with the same label: it take
 
 The checks around it:
 
-- `tools/phone_pins.py` accepts a ZIP under a TMG label only when the label's record names it by size, SHA-256 and stock base. The record is the `firmware/build-inputs.json` of the tag `fw/<label>`; for the tree's own label it is the tree's file until that tag exists. So a ZIP that no tag records is not a release, and a ZIP that was replaced before its release is refused under every label. `--resolve`, which names a stored ZIP for a package, needs the tag itself.
+- `tools/phone_pins.py` accepts a ZIP under a release label only when the label's record names it by size, SHA-256 and stock base. The record is the `firmware/build-inputs.json` of the tag `fw/<label>`; for the tree's own label it is the tree's file until that tag exists. So a ZIP that no tag records is not a release, and a ZIP that was replaced before its release is refused under every label. `--resolve`, which names a stored ZIP for a package, needs the tag itself.
 - `phone_pins.py --source cN` says where the TMG ZIP of a release comes from: `released`, or `tree` for the tree's own label without a tag. `--tree BUILD` checks a build of the tree against its record, and with `--release cN --out DIR` makes the phone pins from that build. `--check ios-addon --inputs "$TURBO_INPUTS"` checks the committed phone pins and prints `PHONEPINS_OK` with the release names.
 - An emulator-only build is refused in every mode.
 - `tests/phone_pins_test.py` and `ios-addon/package.test.mjs` have the values of a listed release written by hand (name, labels, sizes, hashes). When that release leaves `releases.json`, they move to the one that stays.

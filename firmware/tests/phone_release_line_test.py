@@ -28,6 +28,7 @@ HOST='hosts must be exactly ["1037-full"]'
 BASE='a phone release is built only on stock 1.0.7.22'
 S=lambda accept=('1.0.6.11','1.0.7.22'):package('STOCK-1.0.7.22',OFFICIAL,accept)
 T=lambda accept=('1.0.7.22',),n=30:package('TMG%d'%n,tmg_zip(n),accept)
+N=lambda label='1.0.7.22.1',accept=('1.0.7.22',):package(label,tmg_zip(30),accept)   # a release named after a stock base
 def release(packages,hosts=('1037-full',),base='1.0.7.22'):return {'hosts':list(hosts),'stockBase':base,'packages':copy.deepcopy(packages)}
 def write_releases(tmp,releases):
     p=Path(tmp)/'releases.json';p.write_text(json.dumps({'schema':1,'releases':releases}));return p
@@ -54,7 +55,8 @@ def main():
     # The release file.
     good={'TMG + stock':release([T(),S()]),
           'stock for the step to 1.0.7.22 only':release([T(),S(['1.0.6.11'])]),
-          'stock for the way back only':release([T(),S(['1.0.7.22'])])}
+          'stock for the way back only':release([T(),S(['1.0.7.22'])]),
+          '1.0.7.22.1 + stock':release([N(),S()])}
     old=[package('TMG26',tmg_zip(26),['1.0.6.11']),package('STOCK-1.0.6.11',STOCK611,['1.0.6.11'])]
     bad=[('a TMG build for 1.0.6.11',release([T(['1.0.6.11']),S()]),TMG_ONLY),
          ('a TMG build for both versions',release([T(['1.0.6.11','1.0.7.22']),S()]),TMG_ONLY),
@@ -74,6 +76,14 @@ def main():
          ('three packages',release([T(),S(),dict(S(),zip=tmg_zip(31))]),SHAPE),
          ('no package',release([]),SHAPE),
          ('STOCK-1.0.6.11 second',release([T(),old[1]]),"unknown package label 'STOCK-1.0.6.11'"),
+         ('a release named after another stock base',release([N('1.0.6.11.1'),S()]),"unknown package label '1.0.6.11.1'"),
+         ("RayNeo's version as our label",release([N('1.0.7.22'),S()]),"unknown package label '1.0.7.22'"),
+         ('1.0.7.22.1 for 1.0.6.11',release([N(accept=['1.0.6.11']),S()]),TMG_ONLY),
+         ('two builds of ours',release([T(),N()]),SHAPE),
+         ('glasses on a release label',release([N(accept=['1.0.7.22.1']),S()]),'not a four-part Strix version'),
+         ('stock for a release label',release([T(),S(['1.0.7.22','1.0.7.22.1'])]),'not a four-part Strix version'),
+         ('a release label as the stock base',release([N(),S()],base='1.0.7.22.1'),'not a four-part Strix version'),
+         ('STOCK-1.0.7.22.1 second',release([T(),dict(S(),label='STOCK-1.0.7.22.1')]),"unknown package label 'STOCK-1.0.7.22.1'"),
          ('one ZIP twice',release([dict(T(),zip=dict(OFFICIAL)),S()]),'two packages share one ZIP')]
     bad+=[('hosts '+json.dumps(hosts),release([T(),S()],hosts),HOST) for hosts in ([],['1021-full'],['1037'],['1037-full','1021-full'],['1037-full','1037-full'],['1041-full'])]
     bad+=[('base '+base,dict(release(old,['1021-full']),stockBase=base),BASE) for base in ('1.0.5.5','1.0.5.12','1.0.6.11','1.0.6.12','1.0.8.10')]

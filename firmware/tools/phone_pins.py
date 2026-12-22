@@ -5,7 +5,8 @@ Input: ios-addon/releases.json (one entry per phone release, named cN: the stock
 packages are built on, its hosts, and its packages: a list of {label, zip {input, bytes, sha256}, acceptCurrent},
 the ZIP's path under $TURBO_INPUTS with its size and SHA-256 and the glasses versions that package may be flashed
 over). The base picks the release line (RELEASE_LINES), which fixes the rest. On 1.0.7.22 the hosts must be exactly
-["1037-full"], the 1.0.37 full host, and there are two packages. The first is a TMG build, the default the phone selects at
+["1037-full"], the 1.0.37 full host, and there are two packages. The first is a TMG build, a build of our firmware tree
+under a release label (TMGn, or a later name such as 1.0.7.22.1: build.py parse_label), the default the phone selects at
 every launch, only for glasses on 1.0.7.22, never on 1.0.6.11. The second is STOCK-1.0.7.22, RayNeo's own ZIP with the size
 and hash pinned here, for glasses on 1.0.6.11 or 1.0.7.22. Any other label, base, host, shape or accepted version is refused.
 For every package this reads the ZIP, checks its manifest, its pinned identity, and that AP, APC1 and BTH all report
@@ -93,7 +94,6 @@ RELEASE_LINES = {
                  'rule': 'the packages must be a TMG build first and STOCK-1.0.7.22 second'},
 }
 RELEASE_BASES = tuple(RELEASE_LINES)
-TMG_LABEL = re.compile(r'TMG[0-9]+')
 # The fixed name each kind of package has inside the app bundle (package.mjs bundles it there, the addon reads it
 # back); the TMG name is the one the bundled release ZIP has always had.
 PACKAGE_RESOURCES = {'TMG': 'TurboWeReadCandidate.zip', 'STOCK': 'TurboStockFirmware.zip'}
@@ -101,8 +101,8 @@ PACKAGE_RESOURCES = {'TMG': 'TurboWeReadCandidate.zip', 'STOCK': 'TurboStockFirm
 def release_label(root=None):
     """The one place the tree's release label comes from: RELEASE at the tree root. Never the folder name."""
     label = ((root or Path(__file__).resolve().parents[1]) / 'RELEASE').read_text().strip()
-    if not re.fullmatch(r'TMG[0-9]+', label):
-        raise ValueError('RELEASE must hold one label such as TMG8')
+    if not parse_label(label):
+        raise ValueError('RELEASE must hold one release label such as TMG28 or 1.0.7.22.1')
     return label
 
 
@@ -111,16 +111,16 @@ def sha256(data):
 
 
 def tag_name(label):
-    """The release tag of a TMG label: TMG24 -> fw/tmg24, exactly (no other spelling is looked up)."""
-    if not isinstance(label, str) or not TMG_LABEL.fullmatch(label):
-        raise ValueError('not a TMG label: ' + repr(label))
+    """The release tag of a release label: TMG24 -> fw/tmg24, 1.0.7.22.1 -> fw/1.0.7.22.1 (no other spelling is looked up)."""
+    if not parse_label(label):
+        raise ValueError('not a release label: ' + repr(label))
     return 'fw/' + label.lower()
 
 
 def label_order(label):
-    """A TMG label's place in the order of the releases."""
-    tag_name(label)   # a TMG label, or an error
-    return int(label[len('TMG'):])
+    """A release label's place in the order of the releases (build.py parse_label)."""
+    tag_name(label)   # a release label, or an error
+    return parse_label(label)[0]
 
 
 _TAG_RECORDS = {}
@@ -165,7 +165,7 @@ def copy_record(record):
 
 
 def label_record(label, tree_spec, tree_label, records=None):
-    """The build record of a TMG label: (record, where), or (None, why there is none). A released label's is its tag's
+    """The build record of a release label: (record, where), or (None, why there is none). A released label's is its tag's
     (records(label), default tag_record), whatever RELEASE says; the tree's own build-inputs.json counts only for the
     tree's own label (../RELEASE) while that has no tag."""
     record = (records or tag_record)(label)
@@ -283,13 +283,19 @@ def load_build(root=FW):
     return module
 
 
+# What a release may be called, build.py's alone (see there): (order, base) of a release label, None for any other text.
+parse_label = load_build().parse_label
+
+
 def package_kind(label, base):
-    """TMG for a TMG build, STOCK for the base's stock package (label STOCK-<base>); any other label is refused."""
-    if isinstance(label, str) and TMG_LABEL.fullmatch(label):
+    """TMG for a build of our firmware tree (a release label that names no other stock base), STOCK for the base's stock
+    package (label STOCK-<base>); any other label is refused."""
+    parsed = parse_label(label)
+    if parsed and parsed[1] in (None, base):
         return 'TMG'
     if label == 'STOCK-' + base:
         return 'STOCK'
-    raise ValueError('unknown package label ' + repr(label) + ': a package is TMGn or STOCK-' + base)
+    raise ValueError('unknown package label ' + repr(label) + ': a package on stock ' + base + ' is TMGn, ' + base + '.n or STOCK-' + base)
 
 
 def load_releases(path):
