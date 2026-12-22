@@ -1,6 +1,6 @@
 # Tuner on the glasses: design
 
-Status: written, not built into an image yet. The detector, the microphone session, the page, the menu tile and the two hooks are in the firmware tree for stock 1.0.7.22, with host tests. Nothing here has run on the emulator or on glasses.
+Status: in TMG27, released on 2026-12-19. It works on the glasses, confirmed 2026-12-21. That is an overall result; the points in the list at the end were not reported one by one.
 
 Base: stock 1.0.7.22. Everything runs on the glasses; the phone can be off.
 
