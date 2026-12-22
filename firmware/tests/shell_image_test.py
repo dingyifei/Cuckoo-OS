@@ -8,14 +8,15 @@
      module functions it lists (OURS), or to the library. There is no indirect call or jump (no blx rN, bx rN other than lr,
      or write to pc) but the compiler's own switch tables (tbb, tbh).
   3. Every 32-bit constant in the range (literal words, movw/movt pairs, immediates) that is an address is
-     TSH_PEEK_CHIP_ID (0x40080000), a callee, inside the module, or four bytes of the shell's own string literals and its
-     CRC polynomial: no other peripheral, RAM, flash or stock address. 0x40080000 is held only by shell_io_chip_id (its
+     TSH_PEEK_CHIP_ID (0x40080000), a callee, inside the module, or four bytes of the shell's own string literals, the
+     release label or its CRC polynomial: no other peripheral, RAM, flash or stock address. 0x40080000 is held only by shell_io_chip_id (its
      one load, which must be its only load through a register), run_request (the compare that selects it) and command
      (the text it prints; the compiler may inline command into shell_job). A movt's low half is the value its register
      was last given by movw or a mov of an immediate; any other write to the register forgets it.
   4. From the rest of the module the shell is entered at shell_native_message and shell_native_tick only (job_entry is
      handed to stock's queue as a pointer, never called from the module).
-  5. --zip: the AP in the ZIP ends with this module.bin.
+  5. The module holds the tree's release label (firmware/RELEASE) as a string: the version command answers it.
+  6. --zip: the AP in the ZIP ends with this module.bin.
 The checks are then repeated on altered copies of the listing, which must all be refused."""
 from pathlib import Path
 import argparse,bisect,importlib.util,json,re,struct,subprocess,zipfile
@@ -111,7 +112,8 @@ def check(code,names,link,whole,base,made):
 # printable chunk there would hide a peripheral address); and the CRC polynomial. LITERAL_WINDOWS: every window, for the
 # refusals below.
 SRC=''.join((FW/'src'/x).read_text() for x in RO.SOURCES)+(FW/'src/shell-v1/shell_codec.h').read_text()+(FW/'src/shell-v1/shell_core.h').read_text()
-LITERALS=[t for t in re.findall(r'"([ -~]*?)"',SRC) if t.isascii()]
+LABEL=(FW/'RELEASE').read_text().strip()   # a literal of shell_native.c too: build.py gives it as TIO_RELEASE_LABEL
+LITERALS=[t for t in re.findall(r'"([ -~]*?)"',SRC) if t.isascii()]+[LABEL]
 PERIPHERAL=range(0x40000000,0x60000000)
 LITERAL_WINDOWS={struct.unpack('<I',t[i:i+4].encode())[0] for t in LITERALS for i in range(len(t)-3)}
 TEXT={v for v in (struct.unpack('<I',t[i:i+4].encode())[0] for t in LITERALS for i in range(0,len(t)-3,4)) if v not in PERIPHERAL}|{0xedb88320}
@@ -125,6 +127,7 @@ def main():
     link=RO.RO.link_symbols();code,names=listing(a.built/'module.elf');module=(a.built/'module.bin').read_bytes()
     base=int(json.loads((FW/'build-inputs.json').read_text())['moduleVA'],16)
     made=functions(a.built);got=check(code,names,link,len(module),base,made)
+    assert re.search(rb'(?<![0-9A-Za-z.])'+re.escape(LABEL.encode())+rb'\0',module),'the module does not hold the release label '+LABEL
     note='no ZIP given'
     if a.zip:
         ap=zipfile.ZipFile(a.zip).read('nuttx_ap.bin');where=ap.find(module)

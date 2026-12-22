@@ -83,6 +83,8 @@ STEPS = [
     ('media_native', 'tmg24-media-native', ctest([T / 'media_native_test.c', *(FW / 'src/media-v1' / f for f in ('media_ams.c', 'media_codec.c', 'media_store.c', 'media_uplink.c', 'media_parse.c'))], FW / 'src', [BASE])),
     ('dump_native', 'dump-native', ctest([T / 'dump_native_test.c', *(FW / 'src/dump-v1' / ('dump_%s.c' % n) for n in ('codec', 'proto', 'md5', 'core', 'list'))], FW / 'src', ['-I', FW / 'src/dump-v1', BASE])),
     ('shell_native', 'shell-native', ctest([T / 'shell_native_test.c', *(FW / 'src/shell-v1' / ('shell_%s.c' % n) for n in ('core', 'codec'))], FW / 'src', [BASE])),
+    # The same with a release label, as build.py compiles it: the version command names it, and stock's version stays the four-part base.
+    ('shell_native_label', None, ctest([T / 'shell_native_test.c', *(FW / 'src/shell-v1' / ('shell_%s.c' % n) for n in ('core', 'codec'))], FW / 'src', [BASE, '-DTIO_RELEASE_LABEL="1.0.7.22.1"'])),
     ('shell_core', None, ctest([T / 'shell_core_test.c', FW / 'src/shell-v1/shell_codec.c', FW / 'src/recovery-v1/storage.c'], FW / 'src', [BASE])),   # brstate's paths against storage.c's rs_path
     # The recorder list guard against stand-ins, and one broken copy of it per rule, each of which must fail.
     ('rec_guard', None, py(T / 'rec_guard_host_test.py', '--out', OUT)),

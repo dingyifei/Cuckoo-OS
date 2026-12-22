@@ -143,7 +143,7 @@ def recorded(spec):
         missing += [where + 'edit %s after' % e.get('role') for e in part.get('edits', []) if e['kind'] != 'raw' and 'after' not in e]
     if missing:
         raise AssertionError('build-inputs.json holds some output pins but not %s: neither an open tree nor the record of a release. '
-                             'firmware/tools/release_pins.py open TMGn takes the output pins out' % ', '.join(missing))
+                             'firmware/tools/release_pins.py open <label> takes the output pins out' % ', '.join(missing))
     return True
 
 
@@ -163,7 +163,7 @@ def build_record(candidate_path, spec):
 
 
 PIN_FIX = ('These pins are the record of a release\'s build. After a change to a build input, open the next label '
-           '(firmware/tools/release_pins.py open TMGn); never type a pin to get past this.')
+           '(firmware/tools/release_pins.py open <label>); never type a pin to get past this.')
 
 
 def pin(spec, field, value, record, name=None, fix=PIN_FIX):
@@ -184,26 +184,53 @@ def edit_count(spec):
 
 
 EMU_LABEL = re.compile(r'EMU-ONLY-[A-Z0-9]+')
+# The names a firmware release may have. This is the only place that knows them: every check here, tools/phone_pins.py and
+# tools/release_pins.py ask parse_label.
+#   TMGn      TMG28: names no stock base.
+#   <base>.r  1.0.7.22.1: the r-th release on stock 1.0.7.22, and on no other base. These come after every TMGn.
+# n and r start at 1 and no number has a leading zero, so a release has one spelling and one tag. A label is our name only:
+# the version that the cores, the manifest and the phone's update path carry is always the four-part stock base.
+_NUMBER = r'(?:0|[1-9][0-9]*)'
+_RELEASE_LABEL = re.compile(r'TMG(?P<n>[1-9][0-9]*)|(?P<base>%s(?:\.%s){3})\.(?P<r>[1-9][0-9]*)' % (_NUMBER, _NUMBER))
+
+
+def parse_label(label):
+    """(order, base) of a release label: order sorts the releases, base is the stock base in the name, None for TMGn. None
+    for everything else: another spelling, a stock version, a twin's or an EMU-ONLY label."""
+    m = _RELEASE_LABEL.fullmatch(label) if isinstance(label, str) else None
+    if m is None:
+        return None
+    if m['n']:
+        return (0, int(m['n'])), None
+    return (1, *(int(part) for part in label.split('.'))), m['base']
 
 
 def release_label(root=None):
     """The one place the release label comes from: RELEASE, beside this file. Never the folder name. A release tree holds
-    one label such as TMG8; an emuOnly tree holds EMU-ONLY-<NAME>, with no TMG in it (check_label pairs label and emuOnly)."""
+    one release label (parse_label); an emuOnly tree holds EMU-ONLY-<NAME>, with no TMG in it (check_label pairs label and
+    emuOnly)."""
     label = ((root or HERE)/'RELEASE').read_text().strip()
-    if not (re.fullmatch(r'TMG[0-9]+', label) or (EMU_LABEL.fullmatch(label) and 'TMG' not in label)):
-        raise AssertionError('RELEASE must hold one label such as TMG8, or EMU-ONLY-<NAME> (no TMG in it) for an emuOnly tree')
+    if not (parse_label(label) or (EMU_LABEL.fullmatch(label) and 'TMG' not in label)):
+        raise AssertionError('RELEASE must hold one label such as TMG28 or 1.0.7.22.1, or EMU-ONLY-<NAME> (no TMG in it) for an emuOnly tree')
     return label
 
 
-def check_label(label, emu):
-    """An emuOnly tree is built only under an EMU-ONLY-<NAME> label, so an emulator image never carries a release name
-    (TMGn), and a tree that is not emuOnly is never built under an EMU-ONLY label. The emulator-only checks here, in
-    emu_only(), archive_name() and audit() raise explicitly, so they hold under python3 -O too."""
+def check_label(label, emu, base):
+    """The label of a build (release_label) against the tree. An emuOnly tree is built only under an EMU-ONLY-<NAME> label,
+    so an emulator image never carries a release name, and a tree that is not emuOnly is never built under an EMU-ONLY
+    label. A release label that names a stock base is built on that base only. The checks here, in emu_only(),
+    archive_name() and audit() raise explicitly, so they hold under python3 -O too."""
     if emu:
         if not EMU_LABEL.fullmatch(label):
             raise AssertionError('emuOnly: an emuOnly tree must be labelled EMU-ONLY-<NAME> in RELEASE, not %s' % label)
     elif label.startswith('EMU-'):
         raise AssertionError('emuOnly: the EMU label %s on a tree that is not emuOnly' % label)
+    else:
+        parsed = parse_label(label)
+        if parsed is None:
+            raise AssertionError('not a release label: %r' % (label,))
+        if parsed[1] not in (None, base):
+            raise AssertionError('the label %s is a release on stock %s, not on %s' % (label, parsed[1], base))
     return label
 
 
@@ -638,25 +665,25 @@ _spec_emu_only = emu_only
 
 
 def product_name(label):
-    """The product in a ZIP name: CuckooOS from TMG24 on (the rename), TurboIO for every earlier TMG label and for any
-    other label (EMU-ONLY-<NAME>), so a recorded name never changes. A twin label (TMG24-INJECT-3) follows its TMG number."""
-    m = re.match(r'TMG([0-9]+)(?![0-9])', label)
-    return 'CuckooOS' if m and int(m.group(1)) >= 24 else 'TurboIO'
+    """The product in a ZIP name: CuckooOS from TMG24 on, TurboIO for every earlier release and for any other label
+    (EMU-ONLY-<NAME>), so a recorded name never changes. A twin (TMG24-INJECT-3) follows its release."""
+    parsed = parse_label(label.partition('-INJECT-')[0])
+    return 'CuckooOS' if parsed and parsed[0] >= parse_label('TMG24')[0] else 'TurboIO'
 
 
 def archive_name(root=None, base=None, emu_only=None):
     """The candidate name, or the EMU name for an emulator-only build. With no base, base and emuOnly come from
     build-inputs.json; with a base and no emu_only, emu-only follows the base (a base with no phone release). An EMU
     label (EMU-ONLY-<NAME>) or a tree whose build-inputs.json sets emuOnly never takes the candidate name, with or
-    without a base, and with a base the label must still fit the tree's emuOnly (check_label, as build() requires).
-    Every refusal here raises explicitly, so it holds under python3 -O too."""
+    without a base, and with a base the label must still fit the tree's emuOnly and that base (check_label, as build()
+    requires). Every refusal here raises explicitly, so it holds under python3 -O too."""
     spec = json.loads(((root or HERE)/'build-inputs.json').read_text())
     label = release_label(root)
     if base is None:
         base, emu = stock_base(spec), _spec_emu_only(spec)
         if not (emu_only is None or emu_only is emu):
             raise AssertionError('emuOnly: build-inputs.json says %s' % str(emu).lower())
-        check_label(label, emu)
+        check_label(label, emu, base)
     else:
         if base not in STOCK_BASES:
             raise AssertionError('unknown stock base %r' % (base,))
@@ -675,14 +702,14 @@ def archive_name(root=None, base=None, emu_only=None):
         if not emu and tree_emu:
             raise AssertionError('emuOnly: build-inputs.json marks this tree emuOnly, so it takes no candidate name, on '
                                  'any base (RELEASE says %s)' % label)
-        check_label(label, tree_emu)
+        check_label(label, tree_emu, base)
     tail = '-EMU-ONLY-NOT-FOR-DEVICE.zip' if emu else '-CANDIDATE-NOT-APPROVED.zip'
     return 'StrixOS-' + base + '-' + product_name(label) + '-' + label + tail
 
 
 def twin_archive_name(base, label):
     """A twin's ZIP name: its INJECT label, and NOT-FOR-DEVICE, never the candidate name."""
-    assert re.fullmatch(r'TMG[0-9]+-INJECT-[0-9]+', label), 'inject twin: bad label %s' % label
+    assert twin_number(label), 'inject twin: bad label %s' % label
     return 'StrixOS-' + base + '-' + product_name(label) + '-' + label + '-NOT-FOR-DEVICE.zip'
 
 
@@ -1021,7 +1048,7 @@ def audit(stock_path, candidate_path, spec, twin=0):
     # An emulator-only build carries its notice in the file name, which must be exactly the tree's archive name (its
     # base and its EMU-ONLY label, never a release label); a normal build never carries the EMU name. These checks raise
     # explicitly, so they hold under python3 -O too.
-    label = check_label(release_label(), emu)
+    label = check_label(release_label(), emu, stock_base_name)
     if emu:
         if not candidate_path.name.endswith('-EMU-ONLY-NOT-FOR-DEVICE.zip'):
             raise AssertionError('emuOnly: the candidate must be named *-EMU-ONLY-NOT-FOR-DEVICE.zip')
@@ -1140,9 +1167,9 @@ def build_input_identity(spec, versions, flags, asset_sha):
         'stockBase':spec['stockBase'],'stockZIP':spec['stockZIP'],'stockAP':spec['stockAP'],
         'assetSHA256':asset_sha,'moduleVA':spec['moduleVA'],'edits':descriptors}
     if spec.get('emuOnly'):
-        # An emulator-only identity names itself as such. Its label (EMU-ONLY-<NAME>) enters through the flags, where
-        # build() adds -DTIO_RELEASE_LABEL, so the identity reads nothing but its arguments and the tree's files
-        # (tests/identity_test.py computes it in a copy without RELEASE). A release identity is unchanged.
+        # An emulator-only identity names itself as such. The label of any tree enters through the flags (compile_flags:
+        # -DTIO_RELEASE_LABEL), so the identity reads nothing but its arguments and the tree's files (tests/identity_test.py
+        # computes it in a copy without RELEASE).
         manifest.update(emuOnly=True)
     canonical = (json.dumps(manifest,sort_keys=True,separators=(',',':'))+'\n').encode('utf-8')
     return manifest, sha(canonical)
@@ -1175,9 +1202,15 @@ INJECT_TWIN_MAX = 13   # board-emu-v2/tb_switches.h: TB_INJECT is 0 (release) or
 
 def twin_label(label, twin):
     """The label of a fault-injection twin of a release tree (build --inject-twin N): never a release label."""
-    assert re.fullmatch(r'TMG[0-9]+', label), 'inject twin: only a release tree (label TMGn) has twins, not %s' % label
+    assert parse_label(label), 'inject twin: only a tree with a release label has twins, not %s' % label
     assert isinstance(twin, int) and 1 <= twin <= INJECT_TWIN_MAX, 'inject twin: N is 1..%d, not %r' % (INJECT_TWIN_MAX, twin)
     return '%s-INJECT-%d' % (label, twin)
+
+
+def twin_number(label):
+    """N of a twin's label (twin_label), None for any other label."""
+    m = re.fullmatch(r'(.+)-INJECT-([1-9][0-9]*)', label)
+    return int(m[2]) if m and parse_label(m[1]) else None
 
 
 def check_inject(flags, label):
@@ -1185,11 +1218,10 @@ def check_inject(flags, label):
     twin's label; under a release label, or in any other spelling, they are refused (the sites refuse a nonzero TB_INJECT
     again at compile time). Returns the twin's N, or 0."""
     inject = [str(f) for f in flags if 'TB_INJ' in str(f)]
-    m = re.fullmatch(r'TMG[0-9]+-INJECT-([0-9]+)', label)
-    if not m:
+    n = twin_number(label)
+    if n is None:
         assert not inject, 'inject twin: %s under the label %s (only build --inject-twin N sets TB_INJECT)' % (inject, label)
         return 0
-    n = int(m.group(1))
     assert inject == ['-DTB_INJECT=%d' % n, '-DTB_INJECT_TWIN=%d' % n], 'inject twin %d: flags %s' % (n, inject)
     return n
 
@@ -1213,16 +1245,18 @@ def compile_flags(spec, twin=0):
         '-DTIO_DISPLAY_RUNTIME=1','-DTDP_FREESTANDING','-DTIO_ANIMATION_EXPERIMENT=1',
         '-DTIO_MUSIC_RUNTIME=1','-DTD_DIAGNOSTICS_RUNTIME=1','-DTD_FREESTANDING=1',
         *stock_defines(stock_base(spec)), *bth_module_flags(spec)]
+    label = check_label(release_label(), emu, stock_base(spec))
     if emu:
         # Only an emuOnly tree compiles its EMU-only code (the board's stored record, its message family, the test strips and
-        # trace lines: TIO_BOARD_STORE and TB_TRACE follow TIO_EMU_ONLY), and the image carries its EMU-ONLY label. The flags
-        # are part of the build identity.
-        flags += ['-DTIO_EMU_ONLY=1', '-DTIO_RELEASE_LABEL="%s"' % check_label(release_label(), emu)]
+        # trace lines: TIO_BOARD_STORE and TB_TRACE follow TIO_EMU_ONLY).
+        flags += ['-DTIO_EMU_ONLY=1']
     if twin:
         assert not emu, 'inject twin: an emuOnly tree compiles its injections without a twin'
-        twin_label(release_label(), twin)
+        label = twin_label(label, twin)
         flags += ['-DTB_INJECT=%d' % twin, '-DTB_INJECT_TWIN=%d' % twin]
-    return flags
+    # The image names its build: the version command of the glasses shell answers the label, and an emuOnly image has it in its
+    # notice. The flags are part of the build identity, so RELEASE is a build input.
+    return flags + ['-DTIO_RELEASE_LABEL="%s"' % label]
 
 
 SHN_UNDEF, STB_GLOBAL, STT_FUNC = 0, 1, 2
@@ -1300,7 +1334,7 @@ def refuse_emu_code(symbols, module, emu):
 def build(stock_path, llvm, out, compile_only=False, twin=0):
     spec = load_spec()
     emu = emu_only(spec)
-    label = check_label(release_label(), emu)
+    label = check_label(release_label(), emu, stock_base(spec))
     if twin:
         label = twin_label(label, twin)   # a fault-injection twin never has a release name
     # A tree that records a release must build it again, byte for byte. An open tree and a twin have nothing to compare with:

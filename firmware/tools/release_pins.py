@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Opens a release label for development, and records the build that is to be released under it.
 
-  python3 -I firmware/tools/release_pins.py open TMGn
+  python3 -I firmware/tools/release_pins.py open <label>
   python3 -I firmware/tools/release_pins.py record
 
-open: RELEASE names TMGn, and build-inputs.json keeps its inputs only. While the label is open, no size, hash or address of the
-output is typed or committed; every build writes its own record beside its ZIP (build-inputs.pinned.json). TMGn must be newer
-than every fw/tmgN tag. The same command reopens a label that is recorded and not yet tagged, for a late fix: a release in
-ios-addon/releases.json that lists a ZIP under TMGn loses it, and the phone pins follow.
+open: RELEASE names the label, and build-inputs.json keeps its inputs only. While the label is open, no size, hash or address of the
+output is typed or committed; every build writes its own record beside its ZIP (build-inputs.pinned.json). The label is TMGn, or
+1.0.7.22.1 for the first release named after the tree's stock base (build.py parse_label); it must be newer than every release tag,
+and the second form is newer than every TMGn. The same command reopens a label that is recorded and not yet tagged, for a late
+fix: a release in ios-addon/releases.json that lists a ZIP under it loses it, and the phone pins follow.
 
 record: the clean commit becomes the release. It builds the firmware from an export of HEAD (toolchain/build.sh --ref), copies
 the ZIP to $TURBO_INPUTS/<label>/, writes the output pins into build-inputs.json and the ZIP into the entry of the one release
@@ -84,15 +85,16 @@ def unreleased(label):
 
 def open_label(label):
     unreleased(label)
-    released = [tag for tag in (name[len('fw/'):].upper() for name in git('tag', '--list', 'fw/*').split()) if pp.TMG_LABEL.fullmatch(tag)]
+    released = [tag for tag in (name[len('fw/'):].upper() for name in git('tag', '--list', 'fw/*').split()) if pp.parse_label(tag)]
     if not released:
-        raise ValueError('no fw/tmgN tag in this repository: fetch the tags, or a released label cannot be told from a new one')
+        raise ValueError('no fw/<label> release tag in this repository: fetch the tags, or a released label cannot be told from a new one')
     newest = max(released, key=pp.label_order)
     if pp.label_order(label) <= pp.label_order(newest):
         raise ValueError('%s is not newer than the newest release (%s)' % (label, pp.tag_name(newest)))
     spec = json.loads(INPUTS_JSON.read_text(encoding='utf-8'))
     if build.emu_only(spec):
         raise ValueError('this tree is emulator-only (build-inputs.json emuOnly): it is never opened as a release')
+    build.check_label(label, False, build.stock_base(spec))   # a label that names a stock base opens only a tree on that base
     data = json.loads(RELEASES.read_text(encoding='utf-8'))
     pp.load_releases(RELEASES)
     listed = [p for release in data['releases'].values() for p in release['packages'] if p['label'] == label and 'zip' in p]
@@ -166,7 +168,7 @@ def record():
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('open', help='start or reopen development of a label').add_argument('label', metavar='TMGn')
+    commands.add_parser('open', help='start or reopen development of a label').add_argument('label', help='TMGn, or <stock base>.n such as 1.0.7.22.1')
     commands.add_parser('record', help='build the clean commit and record it as the release')
     args = parser.parse_args(argv)
     try:

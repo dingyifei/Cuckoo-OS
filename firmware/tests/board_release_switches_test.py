@@ -16,7 +16,7 @@ the container it fails, it never falls back to the host compiler. It checks:
    - every TB_INJ site the unit's files hold expands to the guarded release form ((0 == (k)) + 0 * sizeof(char[...1...]));
    and over the build: one guarded site per twin 1..13, and their number equals the TB_INJ use sites a plain text scan of
    firmware/src and firmware/include finds (a new site without the guard fails).
-2. The refusals: build.py's check_inject refuses the twin pair under a release label and TB_INJECT without its
+2. The label the flags carry (TIO_RELEASE_LABEL), and the refusals: build.py's check_inject refuses the twin pair under a release label and TB_INJECT without its
    allow-define; twin_label refuses a non-release label; the compiler refuses
    board.c with -DTB_INJECT=3 alone or with a mismatched TB_INJECT_TWIN, and compiles it as the twin pair.
 3. Plants in scratch copies of the firmware tree (the unplanted copy must pass): rounds 1 to 3's fifteen and round 4's
@@ -201,6 +201,12 @@ def refusals(llvm):
         except AssertionError:
             return True
         return False
+    # Every tree compiles its own label in, once; a twin its INJECT label; and only an emuOnly tree the emulator define.
+    named = lambda got: [f for f in got if 'TIO_RELEASE_LABEL' in f or 'TIO_EMU_ONLY' in f]
+    emulator = ['-DTIO_EMU_ONLY=1'] if build.emu_only(spec) else []
+    for got, want in ((flags, label),) + (((build.compile_flags(spec, 3), build.twin_label(label, 3)),) if not emulator else ()):
+        if named(got) != emulator + ['-DTIO_RELEASE_LABEL="%s"' % want]:
+            fails.append('compile_flags under the label %s: %s' % (want, named(got)))
     if not refused(lambda: build.check_inject(flags + ['-DTB_INJECT=3', '-DTB_INJECT_TWIN=3'], label)):
         fails.append('check_inject accepted the twin pair under the release label %s' % label)
     if not refused(lambda: build.check_inject(flags + ['-DTB_INJECT=3'], build.twin_label(label, 3))):

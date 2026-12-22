@@ -4,12 +4,12 @@ scratch repositories with the real phone_pins.py and build.py, the newest releas
 stock ZIP, both from $TURBO_INPUTS. The container build is a stand-in: it hands out that released ZIP as the build of the next label,
 with its record beside it, so every check of the ZIP's own bytes is the real one. No container, no device.
 - build.py: what an output pin is, a tree with only some of them, and which record an audit takes;
-- open: only a label newer than every release tag; the inputs stay byte for byte, the output pins go, no phone file changes; a recorded
+- open: only a label newer than every release tag, and on the tree's own stock base when it names one; the inputs stay byte for byte, the output pins go, no phone file changes; a recorded
   label that is not tagged is reopened, and everything record wrote goes back;
 - record: only the clean, open tree of a label without a tag, with exactly one release that waits for its ZIP; every refusal and every
   build that fails, moves HEAD, dirties the tree, has other inputs or hands out another ZIP writes nothing."""
 from pathlib import Path
-import copy,hashlib,importlib.util,json,os,shutil,subprocess,sys,tempfile
+import copy,hashlib,importlib.util,json,os,re,shutil,subprocess,sys,tempfile
 FW=Path(__file__).resolve().parents[1]
 ED=FW.parent/'ios-addon'
 BUILD='''import json,os,subprocess,sys
@@ -38,6 +38,9 @@ def refused_with(call,why,text):
         if text in str(error):return
         raise SystemExit('refused for the wrong reason: '+why+': '+str(error))
     raise SystemExit('accepted: '+why)
+def following(label):
+    """The next label of the same form: TMG27 -> TMG28, 1.0.7.22.9 -> 1.0.7.22.10."""
+    return re.sub('[0-9]+$',lambda m:str(int(m[0])+1),label)
 def states(build,recorded,tmp):
     """build.py on its own: the released record, the open tree of the same inputs, and what lies between."""
     b=build;inputs=b.without_outputs(recorded)
@@ -69,7 +72,7 @@ def main():
     real=load(FW/'tools/phone_pins.py','release_pins_real');data=json.loads((ED/'releases.json').read_text(encoding='utf-8'))
     listed={n:r for n,r in data['releases'].items() if 'zip' in r['packages'][0] and real.tag_record(r['packages'][0]['label'])}
     old=max(listed,key=lambda n:int(n[1:]));entry=listed[old];old_label=entry['packages'][0]['label'];recorded=real.tag_record(old_label)
-    label='TMG%d'%(real.label_order(old_label)+1);new='c%d'%(int(old[1:])+1);zip_path=Path(inputs)/entry['packages'][0]['zip']['input'];raw=zip_path.read_bytes()
+    label=following(old_label);new='c%d'%(int(old[1:])+1);zip_path=Path(inputs)/entry['packages'][0]['zip']['input'];raw=zip_path.read_bytes()
     waiting=copy.deepcopy(entry);waiting['packages'][0]={'label':label,'acceptCurrent':['1.0.7.22']}
     with tempfile.TemporaryDirectory(prefix='release-pins-test-') as tmp:
         tmp=Path(tmp).resolve();(tmp/'states').mkdir();states(real.load_build(),recorded,tmp/'states')
@@ -91,10 +94,12 @@ def main():
             before=files();code,out,err=tool(*args,mode=mode,**extra);assert code!=0 and not out and text in err,(why,code,out,err)
             assert not keep or files()==before,(why,'wrote something')
         git(repo,'init','-q');(repo/'.gitignore').write_text('__pycache__/\n');phone('--write',str(ed));commit('released')
-        refuse('no release tag at all','no fw/tmgN tag','open',label)
+        refuse('no release tag at all','no fw/<label> release tag','open',label)
         git(repo,'tag','fw/'+old_label.lower())
         # open
-        for bad,text in ((old_label,old_label+' is released (tag fw/'),('TMG9','TMG9 is not newer than the newest release (fw/'),(label.lower(),'not a TMG label'),('','not a TMG label')):refuse('open '+bad,text,'open',bad)
+        base=recorded['stockBase']
+        for bad,text in ((old_label,old_label+' is released (tag fw/'),('TMG9','TMG9 is not newer than the newest release (fw/'),('tmg28','not a release label'),('TMG028','not a release label'),('','not a release label'),
+                         (base,'not a release label'),(base+'.0','not a release label'),('9.9.9.9.1','the label 9.9.9.9.1 is a release on stock 9.9.9.9, not on '+base)):refuse('open '+bad,text,'open',bad)
         refuse('record in a released tree',old_label+' is released','record')
         def spec_as(**change):(fw/'build-inputs.json').write_text(as_json({**json.loads((fw/'build-inputs.json').read_text()),**change}))
         spec_as(emuOnly=True);refuse('open an emulator-only tree','emulator-only','open',label);git(repo,'checkout','-q','.')
@@ -132,5 +137,16 @@ def main():
         commit('reopened');phone('--check',str(ed));code,out,err=tool('record');assert code==0 and files()==after,err
         commit('recorded again');git(repo,'tag','fw/'+label.lower())
         for args in (('open',label),('record',)):refuse('a released label',label+' is released (tag fw/'+label.lower()+')',*args)
-    print('PASS release pins: build.py tells an open tree from a recorded one and refuses one between; open takes only a label newer than every release tag and only the output pins out; record writes the ZIP, the pins, the entry and the phone pins of the clean commit, and nothing after a refusal or a bad build; a reopened label goes back byte for byte; a tagged one is frozen')
+        # The next release under a name of the later form: newer than every TMGn, in the same steps. Only our name changes: the phone's pins
+        # still say the stock version. Once its tag is there, no TMGn can be opened any more, and the numbers count as numbers.
+        named=base+'.1' if real.parse_label(label)[1] is None else following(label);last='c%d'%(int(new[1:])+1)
+        code,out,err=tool('open',named);assert code==0 and (fw/'RELEASE').read_text()==named+'\n',err
+        waiting['packages'][0]['label']=named;listed_now=json.loads((ed/'releases.json').read_text());listed_now['releases'][last]=waiting;(ed/'releases.json').write_text(as_json(listed_now));commit('open '+named)
+        env['T_NAME']='StrixOS-%s-CuckooOS-%s-CANDIDATE-NOT-APPROVED.zip'%(base,named);code,out,err=tool('record');assert code==0 and '\nZIP: '+env['T_NAME']+'\n' in out,err
+        assert (store/named/env['T_NAME']).read_bytes()==raw;pins=json.loads((ed/('firmware-pins-%s.json'%last)).read_text())
+        assert (pins['name'],pins['stockBase'],pins['otaVersion'],pins['folder'],pins['packages'][0]['kind'])==(named,base,'Strix OS '+base,'Strix_OS_'+base,'TMG'),pins
+        phone('--check',str(ed));commit('record '+named);git(repo,'tag','fw/'+named)
+        for bad,text in ((named,named+' is released (tag fw/'+named+')'),('TMG999','TMG999 is not newer than the newest release (fw/'+named+')')):refuse('open '+bad+' after '+named,text,'open',bad)
+        git(repo,'tag','fw/'+base+'.10');refuse('open number 9 after 10',base+'.9 is not newer than the newest release (fw/'+base+'.10)','open',base+'.9');code,out,err=tool('open',base+'.11');assert code==0,err
+    print('PASS release pins: build.py tells an open tree from a recorded one and refuses one between; open takes only a label newer than every release tag (TMGn, then <base>.n on its own base) and only the output pins out; record writes the ZIP, the pins, the entry and the phone pins of the clean commit, and nothing after a refusal or a bad build; a reopened label goes back byte for byte; a tagged one is frozen')
 if __name__=='__main__':main()

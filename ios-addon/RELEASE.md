@@ -305,7 +305,7 @@ The full records are in git. C40 down to C29 are in `git show app/c41:ios-addon/
 
 ### Never flash these
 
-Flash only a ZIP whose SHA-256 is in the table above and in its tag. `firmware/tools/phone_pins.py` takes a ZIP under a TMG label only when the tag `fw/tmgN` records that ZIP, so no phone build of this tree can carry one of these:
+Flash only a ZIP whose SHA-256 is in the table above and in its tag. `firmware/tools/phone_pins.py` takes a ZIP under a release label only when the tag `fw/<label>` records that ZIP, so no phone build of this tree can carry one of these:
 
 - **TMG21** (`bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30`): it restarts the glasses about every 24 s while the phone is connected and has teleprompter documents. C33 and C32 carried it; never install them (IPA SHA-256: C33 `db78ca7b…` with the wire log and `9ce6f3e7…` without, C32 `4dc192c0…` and `f2082f9c…`). On TMG21, Glasses runtime shows the build code that starts with `513d497d`. Deleting all teleprompter documents on the phone stops the restarts.
 - **The first TMG22 ZIP** (`60df61ffceab2e8d5a3cd95290515623b50de38f45b0120d3deca9d554eb638c`): wrong text in the teleprompter.
@@ -327,7 +327,7 @@ Before the release its firmware is a candidate: the entry in `releases.json` lis
 2. Commit the files it changed.
 3. Run `bash scripts/turbo-gate.sh --release` on that commit. It builds the firmware a second time, and the ZIP must be the recorded one, byte for byte.
 4. Package it with `bash scripts/turbo-package.sh --host 1037-full --release cN --wire-log <label>`. Without a tag the script still builds the firmware itself, and the ZIP must again be the recorded one.
-5. Make the annotated tags `fw/tmgN` and `app/cN` on that commit, with the lines from step 1 and the hash of the IPA. From then on the packager takes the recorded ZIP from `$TURBO_INPUTS`, and only that one.
+5. Make the annotated tags `fw/<label>`, in lower case like `fw/tmg27`, and `app/cN` on that commit, with the lines from step 1 and the hash of the IPA. From then on the packager takes the recorded ZIP from `$TURBO_INPUTS`, and only that one.
 6. Write the release's record in this file, and the line in both READMEs.
 
 ### Build an old release
