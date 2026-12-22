@@ -20,6 +20,7 @@ if mode=='fails':sys.exit('stand-in build failed')
 spec=json.loads(subprocess.run(['git','-C',repo,'show',commit+':firmware/build-inputs.json'],capture_output=True,check=True).stdout)
 made=json.loads(Path(os.environ['T_RECORD']).read_text());raw=Path(os.environ['T_ZIP']).read_bytes()
 if mode=='other inputs':made['stockZIP']='0'*64
+if mode=='other MD5':made['archive']['md5']='0'*32
 if mode=='other bytes':raw=raw[:-1]+bytes([raw[-1]^1])
 if mode=='other stock member':made['bth']['BTHSHA256']='0'*64
 out=Path(out);out.mkdir();(out/os.environ['T_NAME']).write_bytes(raw)
@@ -112,7 +113,7 @@ def main():
         spec_as(emuOnly=True);commit('emu');refuse('an emulator-only tree','emulator-only','record');git(repo,'reset','-q','--hard','HEAD^')
         refuse('no inputs folder','set TURBO_INPUTS','record',TURBO_INPUTS='')
         # ... and after it
-        for mode,text in (('fails','failed; nothing was written'),('other inputs','built from other inputs'),('other bytes','is not the ZIP that build-inputs.pinned.json beside it records'),
+        for mode,text in (('fails','failed; nothing was written'),('other inputs','built from other inputs'),('other bytes','is not the ZIP that build-inputs.pinned.json beside it records'),('other MD5','is not the ZIP that its build wrote down; nothing was written'),
                           ('other stock member','nuttx_bth.bin is not the BTH image')):refuse(mode,text,'record',mode=mode)
         refuse('a tree changed during the build','since the build began; nothing was written','record',mode='dirty',keep=False);(repo/'late.txt').unlink();assert not git(repo,'status','--porcelain')
         head=git(repo,'rev-parse','HEAD').strip();refuse('HEAD moved during the build','HEAD moved during the build of '+head,'record',mode='moved');git(repo,'reset','-q','--hard',head)
