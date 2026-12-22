@@ -53,7 +53,6 @@ Follow [docs/porting-flow.md](docs/porting-flow.md): present the whole plan to t
 | Path | Contents |
 |---|---|
 | `ios-addon/` | The iOS addon (Objective-C and C) for RayNeo AI 1.0.37 (557), and 1.0.21 (1) for C39, with its build, packaging, tests and the OTA flash guide |
-| `official-addon/` | Leftovers: an older `Core.h` that nothing builds |
 | `firmware/` | The patched glasses firmware, as one tree. Each release is an annotated `fw/tmgN` tag, the release label is in `firmware/RELEASE`, and `firmware/baseline/` holds the few inputs carried over from older releases. |
 | `firmware-research/` | Stock firmware ZIPs that the firmware build and the gate read (`strix-1.0.5.5/stock`, `strix-1.0.5.12/stock`). The stock 1.0.6.11 and 1.0.7.22 ZIPs stay under `$TURBO_INPUTS`; `firmware/build.py --show stock-zip` prints the path of the tree's base. |
 | `scripts/` | Gate, packaging and source audit |
