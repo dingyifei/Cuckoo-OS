@@ -169,8 +169,8 @@ int main(void){
    CHECK(![present isEqual:@"music.bridge.idle"]&&![unknown isEqual:@"music.bridge.idleUnknown"]&&![present isEqual:unknown]);   // translated, distinct
    for(NSString *s in @[present,unknown])CHECK(![s containsString:@"固件"]&&![s.lowercaseString containsString:@"firmware"]);
    struct{uint32_t caps;BOOL latched;TMGlassesMusic want;}cases[]={
-    {TD_CAPS_TMG24,NO,TMGlassesMusicPresent},{TD_CAPS_TMG20,NO,TMGlassesMusicPresent},{TD_CAPS_TMG5,NO,TMGlassesMusicPresent},
-    {TD_CAPS_ALL,NO,TMGlassesMusicPresent},{0,YES,TMGlassesMusicPresent},{0,NO,TMGlassesMusicUnknown}};
+    {TD_CAPS_TMG24,NO,TMGlassesMusicPresent},{TD_CAPS_TMG20,NO,TMGlassesMusicPresent},
+    {0,YES,TMGlassesMusicPresent},{0,NO,TMGlassesMusicUnknown}};
    for(unsigned i=0;i<sizeof cases/sizeof cases[0];i++)CHECK(TMGlassesMusicFor(cases[i].caps,cases[i].latched)==cases[i].want);
    CHECK([TMMusicIdleNote(TMGlassesMusicPresent) isEqual:present]&&[TMMusicIdleNote(TMGlassesMusicUnknown) isEqual:unknown]);
    // The bridge's own note asks its owner; unset, it is the neutral one.

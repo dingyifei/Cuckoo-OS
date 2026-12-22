@@ -115,8 +115,8 @@ NSString *TDStatusEndingText(TDStatusEnding ending);
 /* The detent the glasses reported in the same fresh status sample: the live D (300..600 in steps of 50) from a TMG9 peer, the fixed 300 or 600 an older
  * peer reports, and 0 when no sample is known (none yet, stale, another peer). */
 - (uint32_t)glassesDetent;
-/* The firmware label of the last validated status sample of the current peer ("TMG6" for a TMG6 or TMG7 build, which share
- * a build field; "TMG5"; "TMG4"), or nil until one arrives, once it is older than TDGlassesCapsFreshSeconds, and again as soon as the peer changes. */
+/* The protocol name of the last validated status sample of the current peer, always "TMG6", or nil until one arrives, once it is
+ * older than TDGlassesCapsFreshSeconds, and again as soon as the peer changes. */
 - (NSString *)glassesFirmware;
 /* The 64-hex-digit build identity of the same fresh status sample, or nil. */
 - (NSString *)glassesBuild;

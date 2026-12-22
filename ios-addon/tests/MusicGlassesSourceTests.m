@@ -204,7 +204,6 @@ int main(int argc,char **argv){@autoreleasepool{
  // Before anything is synced, the bridge's note follows the glasses' status (MusicPlayer.m wires TDGlassesCaps in).
  Caps=0;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idleUnknown")]);
  Caps=TD_CAPS_TMG24;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idle")]);
- Caps=TD_CAPS_ALL;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idle")]);   // TMG4 has TMU1 too
  Caps=0;
 
  // The app publishes the title first: the glasses' first set has duration 0 (unknown), and lrclib finds nothing for it.

@@ -4,11 +4,18 @@
 #include "diagnostics.h"
 #include "backup_word.h"
 #include <assert.h>
-static uint32_t SampleBuild=TD_BUILD_TMG4,SampleCaps=TD_CAPS_ALL,SampleDetent=0; // SampleDetent 0: the fixed value the caps imply
+static uint32_t SampleCaps=TD_CAPS_SENT,SampleDetent=0; // SampleDetent 0: the fixed value the caps imply
 static NSData *Packet(TDCommand q,unsigned kind,unsigned state,int64_t net,uint64_t absolute){
- TDSample s={.build=SampleBuild,.kind=kind,.session=q.session,.sequence=q.sequence,.caps=SampleCaps,.detent=SampleDetent?SampleDetent:(SampleCaps&TD_CAP_MENU_CAROUSEL)?TK_DETENT_RAW:TK_DETENT_LEGACY,.extension_valid=7,.nand_total=128000,.nand_available=64000,.tile_generation=5,.language=1,.language_source=2,.settings_flags=3,.valid=1u<<TD_LV_USED};s.values[TD_LV_USED]=1024;memset(s.build_sha,0xab,32);
+ TDSample s={.build=TD_BUILD_TMG6,.kind=kind,.session=q.session,.sequence=q.sequence,.caps=SampleCaps,.detent=SampleDetent?SampleDetent:(SampleCaps&TD_CAP_KNOB_DETENT)?TK_DETENT_DEFAULT:(SampleCaps&TD_CAP_MENU_CAROUSEL)?TK_DETENT_RAW:TK_DETENT_LEGACY,.extension_valid=7,.nand_total=128000,.nand_available=64000,.tile_generation=5,.language=1,.language_source=2,.settings_flags=3,.valid=1u<<TD_LV_USED};s.values[TD_LV_USED]=1024;memset(s.build_sha,0xab,32);
  if(state){s.extension_valid|=TD_EXT_CALIBRATION;s.calibration_state=state;s.calibration_window=q.session;s.calibration_elapsed=2000;s.calibration_samples=8;s.calibration_net=net;s.calibration_absolute=absolute;s.calibration_sequence=q.sequence;}
  uint8_t bytes[TD_WIRE_BYTES];assert(td_encode(&s,bytes,sizeof bytes));return [NSData dataWithBytes:bytes length:sizeof bytes];
+}
+// A status as TMG4 or TMG5 sent it: a good packet with the old build, name, abilities and wheel step, and a right checksum.
+static NSData *OldFormat(TDCommand q,unsigned family,unsigned kind){
+ NSMutableData *d=[Packet(q,kind,0,0,0) mutableCopy];uint8_t *p=d.mutableBytes;
+ uint32_t build=family<<16|1,caps=family==5?TD_CAPS_TMG5:TD_CAPS_ALL,detent=TK_DETENT_LEGACY;
+ memcpy(p+28,&build,4);p[127]=(uint8_t)('0'+family);memcpy(p+160,&caps,4);memcpy(p+188,&detent,4);
+ uint32_t crc=td_crc(p,252);memcpy(p+252,&crc,4);return d;
 }
 static NSDictionary *Status(TDRuntimeSession *s){return s.status;}
 // C40: the one command a host without features may send (TDPhoneBridge.m Passes). Of the five commands of command.h only the status
@@ -45,7 +52,7 @@ static void GlassesCaps(void){@autoreleasepool{
   __block double now=100;__block TDCommand sent;__block NSString *peer=@"caps-peer";__block __weak TDRuntimeSession *weak=nil;
   TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return peer;} allowed:^BOOL{return YES;} clock:^{return now;} send:^BOOL(TDCommand q){sent=q;weak.fileBusy=YES;return YES;}];weak=r;
   assert(r.glassesCaps==0&&!r.glassesReportTMG8Caps&&!r.glassesReportTMG9DetentCaps&&!r.glassesDetent&&!r.glassesFirmware); // nothing is known before a status sample
-  assert([r query]);SampleBuild=TD_BUILD_TMG6;SampleCaps=caps;SampleDetent=tmg9?detent:0;now=101;
+  assert([r query]);SampleCaps=caps;SampleDetent=tmg9?detent:0;now=101;
   assert([r receive:Packet(sent,TD_STATUS,0,0,0) device:peer]);
   assert(r.glassesCaps==SampleCaps&&r.glassesReportTMG8Caps==tmg8&&r.glassesReportTMG9DetentCaps==tmg9&&r.glassesDetent==detent&&(r.glassesCaps&TD_CAP_NAV_PASSING)&&[r.glassesFirmware isEqual:@"TMG6"]); // TMG6 to TMG9 share the build field
   assert([r.status[@"sample"][@"detent"] unsignedIntValue]==detent); // the live D is what the status reports
@@ -59,12 +66,12 @@ static void GlassesCaps(void){@autoreleasepool{
  {TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=1,.sequence=1,.caps=TD_CAPS_TMG9,.detent=450},d;uint8_t wire[TD_WIRE_BYTES];
   assert(td_encode(&s,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d)&&d.detent==450);
   for(uint32_t bad=0;bad<=700;bad++){s.detent=bad;assert(td_encode(&s,wire,sizeof wire)==(bad>=300&&bad<=600&&bad%50==0));}}
- SampleBuild=TD_BUILD_TMG4;SampleCaps=TD_CAPS_ALL;SampleDetent=0;
+ SampleCaps=TD_CAPS_SENT;SampleDetent=0;
 }}
 static void RejectedStart(void){@autoreleasepool{
  __block double now=100;__block TDCommand sent;__block __weak TDRuntimeSession *weak=nil;
  TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return @"host-peer";} allowed:^BOOL{return YES;} clock:^{return now;} send:^BOOL(TDCommand q){sent=q;weak.fileBusy=YES;return YES;}];weak=r;
- assert([r beginCalibration]);TDSample s={.build=TD_BUILD_TMG4,.kind=TD_CALIBRATION,.session=sent.session,.sequence=sent.sequence,.caps=TD_CAPS_ALL,.detent=600,.calibration_result=TK_BLOCKED};
+ assert([r beginCalibration]);TDSample s={.build=TD_BUILD_TMG6,.kind=TD_CALIBRATION,.session=sent.session,.sequence=sent.sequence,.caps=TD_CAPS_SENT,.detent=TK_DETENT_DEFAULT,.calibration_result=TK_BLOCKED};
  uint8_t raw[TD_WIRE_BYTES];assert(td_encode(&s,raw,sizeof raw));now=101;assert([r receive:[NSData dataWithBytes:raw length:sizeof raw] device:@"host-peer"]);
  printf("REPRO refused START: state=%s pending=%d holdsLease=%d fileBusy=%d expected_lease=0\n",[r.status[@"state"]UTF8String],r.pending,r.holdsLease,r.fileBusy);bool bad=r.holdsLease;
  now=102;r.fileBusy=NO;printf("REPRO file terminal after refused START: holdsLease=%d idleForOTA=%d expected_lease=0 expected_idle=1\n",r.holdsLease,r.idleForOTA);bad|=r.holdsLease;
@@ -191,6 +198,14 @@ static void WearCheck(void){@autoreleasepool{
 static void TestFirmwareShown(void){
  assert([TDFirmwareShown(@"TMG6") hasPrefix:@"TMG6 "]&&![TDFirmwareShown(@"TMG6") isEqual:@"TMG6"]&&[TDFirmwareShown(@"TMG5") isEqual:@"TMG5"]&&[TDFirmwareShown(@"TMG4") isEqual:@"TMG4"]);
 }
+// Glasses on TMG4 or TMG5 count as glasses that don't answer: their status is refused, the question stays open and nothing of it is kept.
+static void OldFormatsRefused(void){
+ for(unsigned family=4;family<=5;family++){
+  __block TDCommand q;TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return @"family";} allowed:^BOOL{return YES;} clock:^{return 100.;} send:^BOOL(TDCommand c){q=c;return YES;}];
+  assert([r query]&&![r receive:OldFormat(q,family,TD_STATUS) device:@"family"]&&r.pending&&!r.glassesCaps&&!r.glassesFirmware&&![r.status[@"sample"]count]);
+  assert([r receive:Packet(q,TD_STATUS,0,0,0) device:@"family"]&&!r.pending&&r.glassesCaps==TD_CAPS_SENT&&[r.glassesFirmware isEqual:@"TMG6"]&&[r.status[@"sample"][@"firmware"]isEqual:@"TMG6"]);
+ }
+}
 // Going to the background or a link change with no measurement under way cancels none, and the page must not say so.
 static void StateAfterInvalidate(void){
  __block NSString *peer=@"state";__block TDCommand q;__block double now=100;TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return peer;} allowed:^BOOL{return YES;} clock:^{return now;} send:^BOOL(TDCommand c){q=c;return YES;}];
@@ -210,7 +225,7 @@ static void Endings(void){@autoreleasepool{
  // Answered: before the file's end, a moment before the 3 s after it are over, and "blocked", which names the build too.
  TDRuntimeSession *r=fresh();assert(r.ending==TDStatusNotEnded&&!r.unanswered&&[r ask]&&sent==1&&[r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&last(r,TDStatusAnswered,hex,YES));
  r=fresh();assert([r ask]);now=105;[r fileDelivered];now=107.9;assert(r.pending&&[r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&last(r,TDStatusAnswered,hex,YES));
- r=fresh();assert([r ask]);TDSample blocked={.build=TD_BUILD_TMG4,.kind=TD_STATUS,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_ALL,.detent=TK_DETENT_LEGACY,.calibration_result=TK_BLOCKED};memset(blocked.build_sha,0xab,32);
+ r=fresh();assert([r ask]);TDSample blocked={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_SENT,.detent=TK_DETENT_DEFAULT,.calibration_result=TK_BLOCKED};memset(blocked.build_sha,0xab,32);
  uint8_t wire[TD_WIRE_BYTES];assert(td_encode(&blocked,wire,sizeof wire)&&[r receive:[NSData dataWithBytes:wire length:sizeof wire] device:peer]&&last(r,TDStatusAnswered,hex,YES)&&[r.status[@"state"] isEqual:@"blocked"]);
  // Silent: the file arrived and 3 s went by. A second word about the file does not give more time, and a late answer counts for nothing.
  r=fresh();assert([r ask]);now=110;[r fileDelivered];now=112;[r fileDelivered];now=113;[r poll];assert(last(r,TDStatusSilent,@"",YES)&&![r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&ends.count==1);
@@ -271,7 +286,7 @@ int main(void){@autoreleasepool{
  Endings();
  TestFirmwareShown();StateAfterInvalidate();StatusQuestionOnly();
  BackupWord();BackupAge();BackupKnown();SpareBluetooth();WearCheck();
- for(unsigned family=4;family<=6;family++){SampleBuild=(family<<16)|1;__block TDCommand q;TDRuntimeSession *check=[[TDRuntimeSession alloc]initWithPeer:^{return @"family";} allowed:^BOOL{return YES;} clock:^{return 100.;} send:^BOOL(TDCommand command){q=command;return YES;}];assert([check query]);assert([check receive:Packet(q,TD_STATUS,0,0,0) device:@"family"]);assert(([check.status[@"sample"][@"firmware"] isEqual:[NSString stringWithFormat:@"TMG%u",family]]));}SampleBuild=TD_BUILD_TMG4;
+ OldFormatsRefused();
  RejectedStart();LeaseOrdering();GlassesCaps();FileOverdue();QueuedStopOverdue();
  __block NSString *peer=@"peer-one";__block BOOL allowed=YES;__block double now=100;__block TDCommand sent={0};__block unsigned sends=0;__block __weak TDRuntimeSession *weak=nil;
  TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return peer;} allowed:^BOOL{return allowed;} clock:^{return now;} send:^BOOL(TDCommand q){sent=q;sends++;weak.fileBusy=YES;return YES;}];weak=r;
@@ -285,10 +300,11 @@ int main(void){@autoreleasepool{
  assert([r beginCalibration]);peer=@"peer-two";[r poll];assert(!r.pending&&!r.holdsLease&&![r query]);assert([[Status(r)description]rangeOfString:@"peer-one"].location==NSNotFound);
  // A synchronous response cannot be overwritten when submission returns.
  __block __weak TDRuntimeSession *syncWeak=nil;TDRuntimeSession *sync=[[TDRuntimeSession alloc]initWithPeer:^{return @"sync";} allowed:^BOOL{return YES;} clock:^{return now;} send:^BOOL(TDCommand q){syncWeak.fileBusy=YES;assert([syncWeak receive:Packet(q,TD_STATUS,0,0,0) device:@"sync"]);return YES;}];syncWeak=sync;assert([sync query]&&!sync.pending&&[sync.status[@"sample"]count]);
- TDPhoneStore *autoStore=[[TDPhoneStore alloc]initWithBuild:0 device:@"store"];assert([autoStore begin:12]);
- TDSample newer={.build=TD_BUILD_TMG5,.session=12,.sequence=1,.caps=TD_CAPS_TMG5,.detent=600};uint8_t newerWire[TD_WIRE_BYTES];assert(td_encode(&newer,newerWire,sizeof newerWire));assert([autoStore receive:[NSData dataWithBytes:newerWire length:sizeof newerWire] fromDevice:@"store"]);
- newer.build=TD_BUILD_TMG4;newer.caps=TD_CAPS_ALL;newer.sequence=2;assert(td_encode(&newer,newerWire,sizeof newerWire));assert(![autoStore receive:[NSData dataWithBytes:newerWire length:sizeof newerWire] fromDevice:@"store"]);[autoStore end];assert([autoStore begin:12]);assert([autoStore receive:[NSData dataWithBytes:newerWire length:sizeof newerWire] fromDevice:@"store"]);
- TDPhoneStore *store=[[TDPhoneStore alloc]initWithBuild:TD_BUILD_TMG4 device:@"store"];assert([store begin:11]);TDCommand sq={TDQ_START,11,1,600000};assert([store receive:Packet(sq,TD_SAMPLE,0,0,0) fromDevice:@"store"]&&store.count==1);sq.sequence=2;assert(![store receive:Packet(sq,TD_STATUS,0,0,0) fromDevice:@"store"]&&store.count==1);assert([store receive:Packet(sq,TD_SAMPLE,0,0,0) fromDevice:@"store"]&&store.count==2);
+ // The store refuses an old format too; the refused sample doesn't use up its sequence number.
+ TDPhoneStore *store=[[TDPhoneStore alloc]initWithDevice:@"store"];assert([store begin:12]);TDCommand sq={TDQ_START,12,1,600000};
+ for(unsigned family=4;family<=5;family++)assert(![store receive:OldFormat(sq,family,TD_SAMPLE) fromDevice:@"store"]&&!store.count);
+ assert([store receive:Packet(sq,TD_SAMPLE,0,0,0) fromDevice:@"store"]&&store.count==1);[store end];
+ assert([store begin:11]&&!store.count);sq=(TDCommand){TDQ_START,11,1,600000};assert([store receive:Packet(sq,TD_SAMPLE,0,0,0) fromDevice:@"store"]&&store.count==1);sq.sequence=2;assert(![store receive:Packet(sq,TD_STATUS,0,0,0) fromDevice:@"store"]&&store.count==1);assert([store receive:Packet(sq,TD_SAMPLE,0,0,0) fromDevice:@"store"]&&store.count==2);
  NSData *raw=Packet((TDCommand){TDQ_STATUS,1,1,0},TD_STATUS,0,0,0);NSDictionary *event=Event(raw);assert([event[@"message"][@"payload"]length]==571&&[TDPhoneReply(event)isEqual:raw]);NSMutableData *bad=[event[@"message"][@"payload"]mutableCopy];((uint8_t *)bad.mutableBytes)[312]='A';assert(!TDPhoneReply(@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"payload":bad}}));assert(!TDPhoneReply(@{}));
  NSLog(@"PASS runtime phone: kinds/correlation, both file-ACK orders, single queued finish, leases/uncertain ownership, synthetic-free estimate policy and strict 571-byte carrier");
 }return 0;}

@@ -38,7 +38,7 @@ static void(^Told)(NSString *,TDStatusEnding,BOOL);
 void TDGlassesSetEnded(void(^ended)(NSString *pair,TDStatusEnding ending,BOOL tapped)){Told=[ended copy];}
 @implementation TDDriver
 - (instancetype)init{if((self=[super init])){
- _peer=[TIOProtocolConnectedDevice() copy]?:@"";_store=[[TDPhoneStore alloc]initWithBuild:0 device:_peer];NSString *peer=_peer;
+ _peer=[TIOProtocolConnectedDevice() copy]?:@"";_store=[[TDPhoneStore alloc]initWithDevice:_peer];NSString *peer=_peer;
  NSURL *root=[NSURL fileURLWithPath:[NSHomeDirectory()stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/DiagnosticsTDG1"]];
  _transport=[[TIOGlassesFileTransport alloc]initWithRoot:root device:peer currentDevice:^{return TIOProtocolConnectedDevice();} call:^BOOL(NSString *method,NSDictionary *args,void(^done)(id)){
   if(!peer.length||![peer isEqual:TIOProtocolConnectedDevice()]||[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0)return NO;
