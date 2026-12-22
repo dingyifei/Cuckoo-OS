@@ -173,6 +173,7 @@ NSString *TIONavTurnText(NSInteger icon);
 - (void)glassesAsked;
 - (void)endNearby;
 // The phone's magnetic heading for Developer > Heading test, through the same compass; error below 0: none. nil ends it. It asks for no
-// permission and uses no location. The map without a route has the compass for itself while it runs.
+// permission and uses no location. The map without a route has the compass for itself while it runs. While the app is not active the
+// compass is off: the watcher is told that there is no heading, and gets headings again when the app is back.
 - (void)watchCompass:(void(^)(double magnetic,double error))watcher;
 @end

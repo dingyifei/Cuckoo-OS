@@ -410,7 +410,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 }
 - (void)resignActive{
     self.autoUntil=0; // no automatic reconnect while the app is not active
-    [self followCompass:NO];
+    [self followCompass:NO];if(self.compassWatcher)self.compassWatcher(0,-1); // its last heading is not the phone's any more
     if(!self.navigating)return;[self traceEvent:@"inactive"];
     // Without the background mode the process will be suspended: pause cleanly instead.
     if(self.simulated&&!self.seams.backgroundLocation()){self.simPaused=YES;TNVReplayPaused(YES);}
@@ -420,6 +420,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     self.inBackground=NO; // on every return: a trip that ended in the background must not leave the page's refresh off
     if(self.nearby){TNVLifecycle(@"mapkit-foreground");[self followCompass:YES];}
     else if(!self.navigating&&self.nearAsked)[self glassesWait];
+    if(self.compassWatcher&&!self.nearby&&self.seams.compass)self.seams.compass(YES);
     if(self.navigating){TNVLifecycle(@"mapkit-foreground");[self traceEvent:@"active"];}
     if(self.simPaused){self.simPaused=NO;TNVReplayPaused(NO);}
     self.simLastTick=self.seams.clock();

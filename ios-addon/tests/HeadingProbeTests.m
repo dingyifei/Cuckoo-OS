@@ -1,7 +1,8 @@
 // Developer > Heading test's model (HeadingProbe.m) against made-up glasses on the codec (heading_codec.c). What it pins: only a tap
 // starts, and not without glasses, in the background or beside what it must not run beside, each with its reason and nothing sent;
 // one START, one STOP with the same session, however the session ends (a tap, the page closing, the background, other glasses, a
-// lost link, a trip or an update that comes up); a STOP never goes to other glasses, but to the first ones once they are back; no
+// lost link, a trip or an update that comes up); a STOP never goes to other glasses, but to the first ones once they are back,
+// whatever kept them away, and each pair gets its own; no
 // answer in 5 s is said and the session goes on; answers of other glasses, other sessions or wrong bytes change nothing; the time
 // to the first valid value, the age, the rate, the pair and the marks; and that the copied text holds no more than its numbers.
 #undef NDEBUG
@@ -48,8 +49,13 @@ static void Ends(void){
  t=Started();Front=NO;[t tick];Stopped(t,@"headingProbe.problem.background");
  t=Started();Hold=@"headingProbe.problem.trip";[t tick];Stopped(t,Hold);
  t=Started();Hold=@"headingProbe.problem.installing";[t tick];Stopped(t,Hold);
- // The link drops: the glasses end the session themselves, and nothing follows when they are back.
- t=Started();Peer=nil;[t peerChanged];CHECK(!t.running&&!Compass&&[t.problem isEqual:@"headingProbe.problem.dropped"]);Peer=@"glasses-1";[t peerChanged];[t tick];CHECK(Sent.count==1&&!t.running);
+ // The glasses are away: a lost link, a pair Cuckoo OS doesn't know, or the gate closed on this one. The last two leave the glasses
+ // measuring, so the STOP waits for them each time, also when the page closes meanwhile, and goes once.
+ for(int byTick=0;byTick<2;byTick++){
+  t=Started();Peer=nil;if(byTick)[t tick];else [t peerChanged];CHECK(!t.running&&!Compass&&Sent.count==1&&[t.problem isEqual:@"headingProbe.problem.dropped"]);
+  [t peerChanged];if(byTick)[t close];CHECK(Sent.count==1);Peer=@"glasses-1";[t peerChanged];Stopped(t,byTick?nil:@"headingProbe.problem.dropped");[t peerChanged];CHECK(Sent.count==2);
+ }
+ t=Started();Peer=nil;[t stop];CHECK(!t.running&&Sent.count==1);Peer=@"glasses-1";[t peerChanged];Stopped(t,nil);   // a tap before the change is told
  // Other glasses: they get nothing. The first ones get their STOP once they are back, once.
  for(int byTick=0;byTick<2;byTick++){
   t=Started();Peer=@"glasses-2";if(byTick)[t tick];else [t peerChanged];CHECK(!t.running&&!Compass&&Sent.count==1&&[t.problem isEqual:@"headingProbe.problem.peer"]);
@@ -58,6 +64,12 @@ static void Ends(void){
  // A session started there meanwhile has its own numbers; a new START on the first glasses makes the waiting STOP needless.
  t=Started();Peer=@"glasses-2";[t peerChanged];CHECK([t start]&&[To.lastObject isEqual:@"glasses-2"]&&Command(1).session!=Command(0).session);[t stop];CHECK(Sent.count==3&&Command(2).session==Command(1).session);
  Peer=@"glasses-1";CHECK([t start]&&Sent.count==4&&Command(3).type==THD_START);[t peerChanged];CHECK(Sent.count==4&&t.running);
+ // Two pairs, each with a session that could not be stopped: each gets its own STOP, also the one whose return ends the other's.
+ t=Started();Peer=@"glasses-2";[t peerChanged];CHECK([t start]&&Sent.count==2);Peer=@"glasses-1";[t peerChanged];
+ CHECK(!t.running&&Sent.count==3&&Command(2).type==THD_STOP&&Command(2).session==Command(0).session&&[To[2] isEqual:@"glasses-1"]);
+ Peer=@"glasses-2";[t peerChanged];CHECK(Sent.count==4&&Command(3).type==THD_STOP&&Command(3).session==Command(1).session&&[To[3] isEqual:@"glasses-2"]);
+ // A START that could not go out takes the place of no STOP.
+ t=Started();Peer=nil;[t peerChanged];Peer=@"glasses-1";Fails=YES;CHECK(![t start]);Fails=NO;[t peerChanged];CHECK(Sent.count==2&&Command(1).type==THD_STOP&&Command(1).session==Command(0).session);
  // The STOP that could not go out goes at the next word of the connection.
  t=Started();Fails=YES;[t stop];CHECK(!t.running&&Sent.count==1);Fails=NO;[t peerChanged];Stopped(t,nil);
 }
@@ -73,6 +85,7 @@ static void Answers(void){
  Now+=1.9;CHECK(Answer(t,90,1)&&t.value.valid&&fabs(t.firstValid-7)<1e-6);Now+=0.5;CHECK(Answer(t,91,1)&&fabs(t.firstValid-7)<1e-6&&fabs(t.age)<1e-6);Now+=0.25;CHECK(fabs(t.age-0.25)<1e-6);
  // The pair needs a valid, fresh value and the phone's own.
  CHECK(!t.hasPair&&![t mark]);[t phoneHeading:350 error:-1];CHECK(!t.hasPhone);[t phoneHeading:NAN error:5];CHECK(!t.hasPhone);[t phoneHeading:350 error:5];CHECK(t.hasPair&&fabs(t.difference-101)<1e-6&&[t mark]);
+ [t phoneHeading:0 error:-1];CHECK(!t.hasPhone&&!t.hasPair&&![t mark]);[t phoneHeading:350 error:5];CHECK(t.hasPair);   // the compass pauses and comes back
  Now+=1.3;CHECK(!t.hasPair&&![t mark]&&t.marks.count==1);Answer(t,90,0);CHECK(!t.hasPair);
  // Ten values a second for three seconds.
  for(int i=0;i<30;i++){Now+=0.1;Answer(t,45,1);}CHECK(fabs(t.rate-10)<0.6);Now+=2.1;CHECK(t.rate==0);

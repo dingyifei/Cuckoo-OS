@@ -5,8 +5,9 @@
  *
  * START goes out only from -start, a tap, and only to connected glasses. Nothing else begins a session. STOP goes out when the user
  * stops, when the page closes, when the app goes to the background, when RayNeo turns to another pair, and when something comes up
- * that the test must not run beside (hold). STOP goes only to the glasses that got the START: while RayNeo talks to another pair it
- * waits until that pair is back. Glasses whose link drops end the session themselves, so then nothing waits.
+ * that the test must not run beside (hold). STOP goes only to the glasses that got the START. When they can't get it now, it waits
+ * until they are back, whatever the reason: another pair, glasses that Cuckoo OS doesn't know at the moment, a lost link. Glasses
+ * end the session themselves only when their link drops; a STOP that comes after that finds nothing to end and does no harm.
  *
  * Answers count only from those glasses and for the session started last. Five seconds without one is said (silent), and the session
  * goes on, because the glasses may still be measuring. Main thread only, but the function. */

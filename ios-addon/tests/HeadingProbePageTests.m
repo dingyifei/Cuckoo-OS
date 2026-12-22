@@ -80,6 +80,9 @@ int main(void){@autoreleasepool{
  // Other glasses.
  Tap(@"start");CHECK(Sent.count==5);Device=@"glasses-2";[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolDeviceDidChangeNotification object:nil];Spin(0.05);CHECK(Sent.count==5&&!Watcher&&Says(@"status",@"headingProbe.problem.peer"));
  Device=@"glasses-1";[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolDeviceDidChangeNotification object:nil];Spin(0.05);CHECK(Sent.count==6&&Last().type==THD_STOP);
+ // The gate closes on the same glasses and opens again, with their link up all the time.
+ Tap(@"start");CHECK(Sent.count==7);uint32_t kept=Last().session;Device=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolDeviceDidChangeNotification object:nil];Spin(0.05);CHECK(Sent.count==7&&!Watcher&&Says(@"status",@"headingProbe.problem.dropped"));
+ Device=@"glasses-1";[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolDeviceDidChangeNotification object:nil];Spin(0.05);CHECK(Sent.count==8&&Last().type==THD_STOP&&Last().session==kept);[Sent removeLastObject];[Sent removeLastObject];
  // A sheet over the page changes nothing; leaving it stops and forgets.
  Tap(@"start");CHECK(Sent.count==7);[Page beginAppearanceTransition:NO animated:NO];[Page endAppearanceTransition];CHECK(Sent.count==7);
  // Without a window UIKit runs no pop, so the page's class is swapped for one that says it is being popped (GlassesShellPageTests.m).

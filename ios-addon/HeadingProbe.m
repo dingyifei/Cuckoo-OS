@@ -31,14 +31,14 @@ NSString *TIOHeadingMarkText(TIOHeadingMark *m){
 }
 
 @implementation TIOHeadingProbe{
- NSString *_peerNow,*_owedPeer;NSData *_owed;uint32_t _session,_counter;NSTimeInterval _started,_first,_last;
+ NSString *_peerNow;NSMutableDictionary<NSString *,NSData *> *_owed;uint32_t _session,_counter;NSTimeInterval _started,_first,_last;
  NSMutableArray<NSNumber *> *_times;NSMutableArray<TIOHeadingMark *> *_marks;
 }
 - (instancetype)init{
  if((self=[super init])){
   _peer=^NSString *{return nil;};_allowed=^BOOL{return NO;};_hold=^NSString *{return nil;};_send=^BOOL(NSData *d,NSString *p){(void)d;(void)p;return NO;};
   _compass=^(BOOL on){(void)on;};_clock=^NSTimeInterval{return NSProcessInfo.processInfo.systemUptime;};
-  _firstValid=-1;_times=[NSMutableArray new];_marks=[NSMutableArray new];
+  _firstValid=-1;_times=[NSMutableArray new];_marks=[NSMutableArray new];_owed=[NSMutableDictionary new];
  }
  return self;
 }
@@ -68,16 +68,17 @@ NSString *TIOHeadingMarkText(TIOHeadingMark *m){
 - (BOOL)start{
  NSString *no=[self refusal];if(no){if(!_running){_problem=no;[self tell];}return NO;}
  [self forget];_problem=nil;_peerNow=[self.peer() copy];uint32_t before=_session;do _session=arc4random();while(!_session||_session==before);
- if([_owedPeer isEqual:_peerNow])_owed=nil,_owedPeer=nil;   /* the glasses drop the old session for the new one */
  atomic_store(&LastSession,_session);_started=self.clock();
  if(!self.send([self command:THD_START],_peerNow)){_problem=@"headingProbe.problem.send";_peerNow=nil;[self tell];return NO;}
+ [_owed removeObjectForKey:_peerNow];   /* the glasses drop the old session for the new one */
  _running=YES;self.compass(YES);[self tell];return YES;
 }
-/* The one way out of a session. The STOP goes to the glasses that got the START, now or once they are back. */
+/* The one way out of a session. The STOP goes to the glasses that got the START, now or once they are back. Why they can't get it now
+ * is not asked: glasses that are away for our features may still have their link, and then they measure on. */
 - (void)end:(NSString *)problem{
  if(!_running)return;
  _running=_silent=_hasValue=_hasPhone=NO;_problem=problem;self.compass(NO);NSData *stop=[self command:THD_STOP];
- if(!self.send(stop,_peerNow)&&self.peer().length)_owed=stop,_owedPeer=_peerNow;
+ if(!self.send(stop,_peerNow))_owed[_peerNow]=stop;
  _peerNow=nil;[self tell];
 }
 - (void)stop{[self end:nil];}
@@ -85,9 +86,9 @@ NSString *TIOHeadingMarkText(TIOHeadingMark *m){
 - (void)background{[self end:@"headingProbe.problem.background"];}
 - (void)peerChanged{
  NSString *now=self.peer();
- if(_running&&![now isEqual:_peerNow]){[self end:now.length?@"headingProbe.problem.peer":@"headingProbe.problem.dropped"];return;}
+ if(_running&&![now isEqual:_peerNow])[self end:now.length?@"headingProbe.problem.peer":@"headingProbe.problem.dropped"];
  if(!now.length)return;
- if([now isEqual:_owedPeer]&&self.send(_owed,_owedPeer))_owed=nil,_owedPeer=nil;
+ NSData *stop=_owed[now];if(stop&&self.send(stop,now))[_owed removeObjectForKey:now];
  [self tell];
 }
 - (void)tick{
