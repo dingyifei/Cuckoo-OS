@@ -43,7 +43,7 @@ must still differ (a stale entry fails). It is empty: all 8 labels matched stock
 
 Chain on 1.0.7.22 (port step S3). The module draws no name of its own for a stock app there: the menu is stock's list,
 the grid overlay copies each stock item's name from stock's own label (DESIGN-STEP4D 1.1 f), and a module record gets
-its label from the label-key hook (menu10.c m8_hook_label_key), which answers with the module's name in the module's
+its label from the label-key hook (menu10.c m8_hook_label_key), which answers with the module's name in the glasses'
 language, a text stock's lookup does not know and so shows as given (DESIGN-STEP4C 1.1 m). So the test checks:
 4. The label key by index: the one place in the AP flash where `cmp r0,#8; [two halfwords, one of them mov r4,r0];
    bhi; cmp r0,#6; beq; movs r2,#20; ldr r3,[pc,#imm]; mla r3,r2,r4,r3; ldr r0,[r3,#imm5*4]` occurs, a push right

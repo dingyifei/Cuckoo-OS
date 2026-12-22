@@ -372,8 +372,8 @@ void m8_hook_show(void *app){if(!tail(app)){if(m8_tail_canary_broken(app))trace(
  * rebuild: stock rebuilds its list at every connect and disconnect, when the phone's list arrives and when an app is added
  *   or removed. That deletes every child of the list's root, the open module page too, so with a page up it waits.
  * tile:    after stock draws a tile, the module records' tiles and those of RayNeo's nine apps get our drawing as their picture.
- * label:   stock asks for each record's label key; a module record answers with its name in the module's language, which
- *   stock's text lookup does not know and so shows as given.
+ * label:   stock asks for each record's label key; a module record answers with its name in the glasses' language (tio_lang),
+ *   which stock's text lookup does not know and so shows as given.
  * launch:  stock's launch by id; a module id opens the module page, any other id goes to stock (after the board note).
  * knob:    stock's knob listener; with a module page up the page takes the knob, otherwise stock moves its list, and past either
  *   end the list goes on at the other. While stock's shortcut chooser covers the page, the page gets nothing.
@@ -435,7 +435,7 @@ void m8_hook_tile(void *app,int i){
   void *image=ptr((uint8_t *)ptr(app,TIO_STOCK_MENU_TILE_BEGIN)+(size_t)i*TIO_STOCK_MENU_TILE_BYTES,TIO_STOCK_MENU_TILE_IMAGE);if(!image)return;
   tio_lv_image_set_src(image,&fm_tile_art[row]);native_align(image,1,21,0);
 }
-/* Entry of stock's label key for record i: a module record's name, in the module's language. */
+/* Entry of stock's label key for record i: a module record's name, in the glasses' language (tio_lang). */
 const char *m8_hook_label_key(void *app,int i){int k=tile_of(app,i);return k<0?stock_label_key(app,i):tio_text(m8_tile_text[k],tio_lang());}
 /* Call site of stock's launch by id, after stock's type gate. this is not in a register there: the menu is the view
  * manager's, and a module id must be the text of one of its own records. */
@@ -490,8 +490,9 @@ void m8_hook_knob(int32_t delta,void *motion){
     }
     fm_sync(app);}
 }
-/* Stock's own rebuild of an armed menu's list (a stored tile order or hide mask changed), and its relabel (the module's
- * language changed). Both are stock functions the menu already runs on its own events. */
+/* Stock's own rebuild of an armed menu's list (a stored tile order or hide mask changed), and its relabel. Both are stock functions the
+ * menu already runs on its own events. When RayNeo's language changes, stock relabels the list by itself and asks m8_hook_label_key again;
+ * m8_menu_relabel only covers a change of our stored value (remote_native.c), which the names use while RayNeo has set no language. */
 void m8_menu_rebuild(void *app){if(tail(app))stock_rebuild(app);}
 void m8_menu_relabel(void){void *app=manager_menu();if(tail(app))stock_labels(app);}
 #endif
