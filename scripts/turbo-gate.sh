@@ -216,43 +216,19 @@ in_toolchain() { bash "$TCRUN" --ro "$STOCK" --rw "$GATE" -- "$@"; }
 # left by an earlier run is never reused. tree-build is where older gates built an emulator-only tree.
 rm -rf "$GATE/fw-build" "$GATE/tree-build" "$GATE/cache"
 # The external configuration is the only source of packaging inputs. The firmware-only gate reads none of it.
-# TURBO_APP1021 (the stock 1.0.21/1 Runner.app, a read-only test input) may also come from the environment; the
-# stage that needs the real app (package-test) requires it. TURBO_APP1037 (the stock 1.0.37/557 Runner.app)
-# comes the same way: when set, test.py and package.test.mjs check the 1.0.37 host on the real app too. It is optional until a release
-# in releases.json lists the host 1037-full; from then on the gate fails without it.
+# TURBO_APP1037 (the stock 1.0.37/557 Runner.app, a read-only test input) may also come from the environment; the gate
+# doesn't run without it, because every release is made for that app.
 if [[ $firmware_only == 0 ]]; then
-  inherited_app1021=${TURBO_APP1021:-}
   inherited_app1037=${TURBO_APP1037:-}
-  unset TURBO_PROFILE TURBO_SIGN_ID TURBO_DEVICE TURBO_APP1021 TURBO_APP1037
+  unset TURBO_PROFILE TURBO_SIGN_ID TURBO_DEVICE TURBO_APP1037
   [[ -f "$TURBO_INPUTS/package.env" ]] || { echo 'Missing external package.env' >&2; exit 1; }
   set -a
   source "$TURBO_INPUTS/package.env"
   set +a
-  TURBO_APP1021=${TURBO_APP1021:-$inherited_app1021}
   TURBO_APP1037=${TURBO_APP1037:-$inherited_app1037}
-fi
-# The releases built for one packager host (releases.json hosts), space separated; empty when there is none.
-releases_for_host() {
-  python3 -I -c 'import json,sys;print(" ".join(n for n,r in json.load(open(sys.argv[1]))["releases"].items() if sys.argv[2] in r.get("hosts",[])))' "$ED/releases.json" "$1"
-}
-# A release for 1.0.37 is never passed without the checks on the real 1.0.37 app.
-if [[ $firmware_only == 0 ]]; then
-  for_1037=$(releases_for_host 1037-full) || { echo 'releases.json could not be read' >&2; exit 1; }
-  if [[ -n $for_1037 && -z $TURBO_APP1037 ]]; then
-    echo "release $for_1037 is made for 1037-full: package.env (or the environment) must set TURBO_APP1037, the stock 1.0.37 Runner.app" >&2; exit 1
-  fi
-fi
-# The second host app, as test.py and gate_cache.py arguments (none when it is not set).
-app1037_args=()
-if [[ $firmware_only == 0 && -n $TURBO_APP1037 ]]; then
+  [[ -n $TURBO_APP1037 ]] || { echo 'package.env (or the environment) must set TURBO_APP1037, the stock 1.0.37 Runner.app' >&2; exit 1; }
   [[ -d "$TURBO_APP1037" ]] || { echo 'TURBO_APP1037 is not a directory' >&2; exit 1; }
-  app1037_args=(--app1037 "$TURBO_APP1037")
 fi
-# The stock 1.0.21/1 app, for the stages that test or package against the real host.
-require_app1021() {
-  [[ -n ${TURBO_APP1021:-} ]] || { echo 'package.env (or the environment) must set TURBO_APP1021' >&2; return 1; }
-  [[ -d "$TURBO_APP1021" ]] || { echo 'TURBO_APP1021 is not a directory' >&2; return 1; }
-}
 # The checked addon is the newest release's (releases.json), like the test.py run.
 build_stage() {
   local release
@@ -357,39 +333,17 @@ pin=json.load(open(sys.argv[1]))['archive'];raw=open(sys.argv[2],'rb').read()
 sys.exit(0 if (len(raw),hashlib.sha256(raw).hexdigest())==(pin['bytes'],pin['sha256']) else 1)
 PY
 }
-# The releases in releases.json, in order, as a checked list: a failed read aborts the stage (an assignment keeps
-# errexit), and an empty list fails rather than silently testing nothing.
-release_list() {
-  local names
-  names=$(python3 -I -c 'import json,sys;print(" ".join(json.load(open(sys.argv[1]))["releases"]))' "$ED/releases.json")
-  [[ -n $names ]] || { echo 'releases.json lists no release' >&2; return 1; }
-  printf '%s\n' "$names"
-}
 # The release under test: the newest in releases.json.
 newest_release() {
   python3 -I -c 'import json,sys;print(max(json.load(open(sys.argv[1]))["releases"],key=lambda n:int(n[1:])))' "$ED/releases.json"
 }
-# The first release in releases.json (today C39) and its checked ZIP: package.test.mjs is written around it.
-first_release() {
-  local names
-  names=$(release_list) || return 1
-  printf '%s\n' "${names%% *}"
-}
-first_release_zip() {
-  local name
-  name=$(first_release) || return 1
-  python3 -I "$PINS" --resolve "$name" --inputs "$TURBO_INPUTS"
-}
-# The stock package of a release (releases.json packages, STOCK-<base>) and its checked ZIP; empty when it lists none.
-stock_package_label() {
-  python3 -I -c 'import json,sys
-r=json.load(open(sys.argv[1]))["releases"][sys.argv[2]]
-print(next((p["label"] for p in r["packages"][1:] if p["label"]=="STOCK-"+r["stockBase"]),""))' "$ED/releases.json" "$1"
-}
+# A release's second package, RayNeo's own firmware of its base (STOCK-<base>): its checked ZIP.
 stock_package_zip() {
   local label
-  label=$(stock_package_label "$1") || return 1
-  [[ -z $label ]] || python3 -I "$PINS" --resolve "$1" --package "$label" --inputs "$TURBO_INPUTS"
+  label=$(python3 -I -c 'import json,sys
+r=json.load(open(sys.argv[1]))["releases"][sys.argv[2]]
+print(next(p["label"] for p in r["packages"][1:] if p["label"]=="STOCK-"+r["stockBase"]))' "$ED/releases.json" "$1") || return 1
+  python3 -I "$PINS" --resolve "$1" --package "$label" --inputs "$TURBO_INPUTS"
 }
 # The tree built once, in the container, into $GATE/fw-build: a plain build, which asserts every pin, archive.sha256
 # and archive.bytes included. Its SHA-256 is checked against the archive pin again here, and when a release carries
@@ -427,7 +381,7 @@ cache_stage() {
   for half in firmware phone; do
     set +e
     python3 -I "$REPO/scripts/gate_cache.py" check "$half" --inputs "$TURBO_INPUTS" --stock "$STOCK" --toolchain "$image" \
-      --app1021 "$TURBO_APP1021" ${app1037_args[@]+"${app1037_args[@]}"} --out "$GATE/cache/$half.key" >"$GATE/cache/$half.why"
+      --app1037 "$TURBO_APP1037" --out "$GATE/cache/$half.key" >"$GATE/cache/$half.why"
     rc=$?
     set -e
     if [[ $rc == 0 && $level == commit ]]; then
@@ -459,20 +413,17 @@ test_stage() {
   zip=$(python3 -I "$PINS" --resolve "$name" --inputs "$TURBO_INPUTS")
   stock=$(stock_package_zip "$name")
   cd "$ED"
-  python3 test.py --release "$name" --firmware "$zip" --stock-package "$stock" --tree-firmware "$tree" --tree-stock "$STOCK" ${app1037_args[@]+"${app1037_args[@]}"} \
+  python3 test.py --release "$name" --firmware "$zip" --stock-package "$stock" --tree-firmware "$tree" --tree-stock "$STOCK" --app1037 "$TURBO_APP1037" \
     ${half_args[@]+"${half_args[@]}"}
 }
-# The node tests, with the release ZIP and the real 1.0.21 app for the tests that read them.
+# The node tests, with the newest release's two ZIPs and the real 1.0.37 app for the tests that read them.
 package_test_stage() {
-  require_app1021
-  local zip stock stock1722= name names
-  zip=$(first_release_zip)
-  stock=$(stock_package_zip "$(first_release)")
-  names=$(releases_for_host 1037-full)
-  # RayNeo's 1.0.7.22 ZIP by its label: in C40 it is the only package, in C41 the second, after the TMG build.
-  for name in $names; do stock1722=$(python3 -I "$PINS" --resolve "$name" --package STOCK-1.0.7.22 --inputs "$TURBO_INPUTS"); done
+  local name zip stock
+  name=$(newest_release)
+  zip=$(python3 -I "$PINS" --resolve "$name" --inputs "$TURBO_INPUTS")
+  stock=$(stock_package_zip "$name")
   cd "$ED"
-  TIO_TEST_STOCK1722_ZIP="$stock1722" TIO_TEST_RELEASE_ZIP="$zip" TIO_TEST_STOCK_ZIP="$stock" IOS1021_TEST_APP="$TURBO_APP1021" IOS1037_TEST_APP="$TURBO_APP1037" node --test package.test.mjs apple-ai/package-resources.test.mjs local-translation/package-resources.test.mjs
+  TIO_TEST_RELEASE_ZIP="$zip" TIO_TEST_STOCK_ZIP="$stock" IOS1037_TEST_APP="$TURBO_APP1037" node --test package.test.mjs apple-ai/package-resources.test.mjs local-translation/package-resources.test.mjs
 }
 # The package path of the newest release up to signing (--build-only), on the full 1.0.37 host and with the wire log it needs.
 host1037_stage() {

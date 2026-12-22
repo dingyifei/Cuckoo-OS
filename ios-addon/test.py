@@ -504,7 +504,7 @@ if selected('pins'):
         # not given here are read from $TURBO_INPUTS.
         zips=[args.firmware]+([args.tree_firmware] if args.tree_firmware and args.tree_firmware.resolve()!=args.firmware.resolve() else [])
         run('pins-generator',['python3','-I',FW/'tests/phone_pins_test.py',*zips])
-        # Which releases may exist: 1.0.6.11 for 1021-full as before, 1.0.7.22 for 1037-full with RayNeo's own ZIP alone.
+        # Which releases may exist: on 1.0.7.22 for 1037-full, a TMG build first and RayNeo's own ZIP second.
         run('pins-release-lines',['python3','-I',FW/'tests/phone_release_line_test.py'])
 else:skip('pins',unselected('pins'))
 
@@ -697,23 +697,18 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         adapted.write_text('#import "tests/TMG4WizardHost.h"\n'+source)
         return adapted
     # The wizard and the recorded sequence run on the full 1.0.37 host (tests/FullHostFixture.h, -DTFH_HOST_1037=1) with stock 1.0.7.22 going
-    # onto glasses on 1.0.6.11, as C40 did it and C41's second package does. Those pins are for the tests only: the real generator makes them
-    # (tests/stock1722_pins.py), and -include puts them in front of the tree's FirmwarePins.h.
+    # onto glasses on 1.0.6.11, as a release's second package does. Those pins, with that one package, are for the tests only: the real
+    # generator makes them (tests/stock1722_pins.py), and -include puts them in front of the tree's FirmwarePins.h.
     host_groups=('tmg4-wizard-1037','flash-sequence-1037','release-host','flash-gate-1722')
     pins_dir=out/'release-host-pins'
-    # flash-packages replays the derived stock 1.0.7.22 sequence (pins_dir/c40/flash-sequence.json) too.
+    # flash-packages replays the derived stock 1.0.7.22 sequence (pins_dir/stock1722/flash-sequence.json) too.
     if any(selected(g) for g in (*host_groups,'flash-packages')):
         stock1722=args.stock_1722 or (Path(os.environ['TURBO_INPUTS'])/'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip' if os.environ.get('TURBO_INPUTS') else None)
         if stock1722 is None or not stock1722.is_file():raise SystemExit('stock 1.0.7.22 ZIP not found: pass --stock-1722 or set TURBO_INPUTS ('+', '.join(host_groups)+' need it)')
         shutil.rmtree(pins_dir,ignore_errors=True)
-        subprocess.run(['python3','-I',str(P/'tests/stock1722_pins.py'),str(stock1722),str(pins_dir/'c40'),'1037-full'],check=True,stdout=subprocess.DEVNULL)
+        subprocess.run(['python3','-I',str(P/'tests/stock1722_pins.py'),str(stock1722),str(pins_dir/'stock1722')],check=True,stdout=subprocess.DEVNULL)
         # This release's own pins with its host list emptied, left out, or not a list of names.
         tree_pins=(P/'FirmwarePins.h').read_text()
-        # The test-only pins are the ones of the release C40, value by value, as long as releases.json lists it.
-        made=[l for l in (pins_dir/'c40/FirmwarePins.h').read_text().splitlines() if l.startswith('#define TIO_FW_')]
-        if 'c40' in releases:
-            listed=re.split(r'(?m)^#(?:el)?if defined\(TIO_RELEASE_C40\)$',tree_pins)[1].split('\n#e',1)[0].strip().splitlines()
-            if listed!=made or len(made)<10:raise RuntimeError("tests/stock1722_pins.py no longer makes C40's pins")
         for name,line in (('empty','#define TIO_FW_HOSTS @[]'),('missing',''),('word','#define TIO_FW_HOSTS @"1037-full"'),('mixed','#define TIO_FW_HOSTS @[@"1037-full",@1]'),('near','#define TIO_FW_HOSTS @[@"1037",@"1037-full ",@"ios1037"]')):
             changed,found=re.subn('(?m)^#define TIO_FW_HOSTS .*$',lambda m:line,tree_pins)
             if not found:raise RuntimeError('FirmwarePins.h has no TIO_FW_HOSTS')
@@ -722,7 +717,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         for target in (root/'stock1722',root/'host-1037/stock'):
             with zipfile.ZipFile(stock1722) as z:z.extractall(target)
         with open(root/'host-1037/stock/nuttx_ap.bin','r+b') as f:f.seek(50);byte=f.read(1)[0]^1;f.seek(50);f.write(bytes([byte]))
-    stock1722_pins=('-DTFH_HOST_1037=1','-include',pins_dir/'c40/FirmwarePins.h')
+    stock1722_pins=('-DTFH_HOST_1037=1','-include',pins_dir/'stock1722/FirmwarePins.h')
     # The TMG build at the guard and gate is covered by flash-packages, flash, feed and archive (tests/Tmg1722*Tests.m), and in the wizard by the
     # tmg4-wizard-1037-tmg27 run below.
     flash_seams={
@@ -771,7 +766,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     # replayed through the same unchanged guard and gate on the full host with the slices cut from that ZIP: every frame allowed, stage 2,
     # 382 slices and 19,006,400 bytes; then each mutation in its own process (stages 2 and 3 last until the app restarts), each refused.
     for group in ('flash-sequence-1037',):
-        host_files,sequence,totals=root/'stock1722',pins_dir/'c40/flash-sequence.json',(382,19006400)
+        host_files,sequence,totals=root/'stock1722',pins_dir/'stock1722/flash-sequence.json',(382,19006400)
         seen.add(group)
         if selected(group):
             adapted=adapted_policy(group+'-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
@@ -814,9 +809,9 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         if selected(group):
             # Both packages of the release (tests/Tmg1722PackagesTests.m) through the same unchanged guard and gate, on the 1.0.37 host with the
             # release's own pins and both real ZIPs: the stock replay, cross refusals, sizes, selection changes, a fresh process. The stock replay is the recorded sequence in the form tests/stock1722_pins.py derives for stock 1.0.7.22
-            # (pins_dir/c40/flash-sequence.json, made above); its totals are computed here from the stock ZIP in that recorded file order.
+            # (pins_dir/stock1722/flash-sequence.json, made above); its totals are computed here from the stock ZIP in that recorded file order.
             # The real table already gives each package its own versions (TMG27 1.0.7.22, stock 1.0.6.11 and 1.0.7.22): no test-only table.
-            sequence=pins_dir/'c40/flash-sequence.json'
+            sequence=pins_dir/'stock1722/flash-sequence.json'
             fixture=json.loads(sequence.read_text());slice_bytes=fixture['sliceBytes']
             with zipfile.ZipFile(stock_package) as z:sizes={i.filename:i.file_size for i in z.infolist()}
             names=[s['name'] for s in fixture['steps'] if s.get('type')==7]

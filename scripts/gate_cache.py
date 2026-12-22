@@ -3,7 +3,7 @@
 full passed on exactly the same inputs. Only scripts/turbo-gate.sh at the commit level reads it; --candidate and
 --release never read it. Nothing here touches a device.
 
-  gate_cache.py check  HALF --inputs DIR --stock ZIP --toolchain IMAGE [--app1021 APP] [--app1037 APP] --out KEYFILE
+  gate_cache.py check  HALF --inputs DIR --stock ZIP --toolchain IMAGE [--app1037 APP] --out KEYFILE
   gate_cache.py record HALF --key KEYFILE --inputs DIR --report REPORT
 
 check computes the half's key into KEYFILE and exits 0 for a hit (a recorded pass with the same key), 1 for anything
@@ -17,9 +17,8 @@ What the key covers (every input of the half; a change anywhere means the half r
             table tests read one); the stock ZIP of the tree's base; the other $TURBO_INPUTS files and folders the
             firmware checks read (FIRMWARE_EXTERNAL, with the source fonts); the optional lens_metrics.py
             next to the checkout; the toolchain image; the host tools.
-  phone:    every tracked file; the stock 1.0.21 app's Info.plist and pinned binaries; the FFmpegKit of every stock app
-            given; the stock ZIP of every release's base and stock package, and stock 1.0.7.22;
-            the host tools.
+  phone:    every tracked file; the stock 1.0.37 app's Info.plist, pinned binaries and FFmpegKit; the stock ZIP of the
+            tree's base, of every release's stock package, and stock 1.0.7.22; the host tools.
   Both:     the cache entry's own format version.
 No hit when the tree is not clean (any change or untracked file), when HEAD has no commit, or when the entry is
 missing, unreadable or for another key.
@@ -28,7 +27,7 @@ from pathlib import Path
 import argparse, hashlib, json, os, subprocess, sys, time
 
 REPO = Path(__file__).resolve().parents[1]
-VERSION = 2
+VERSION = 3
 # Inputs under $TURBO_INPUTS that the firmware checks read (stock_base, new_only, the font tables): folders are hashed file by file.
 FIRMWARE_EXTERNAL = ('tmg12-emu/stock', 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip', 'fonts')
 FIRMWARE_PHONE_FILES = ('ios-addon/test.py', 'ios-addon/tests/step-seconds.json', 'ios-addon/tests/manifest.json',
@@ -95,18 +94,11 @@ def key(half, args):
         parts['toolchain'] = args.toolchain
     else:
         parts['tracked'] = tracked(lambda path: True)
-        # host_selectors.py reads the FFmpegKit of every stock app given.
-        parts['ffmpegkit'] = {name: external(getattr(args, name), 'Frameworks/ffmpegkit.framework/ffmpegkit')
-                              for name in ('app1021', 'app1037') if getattr(args, name, None)}
-        app = Path(args.app1021) if args.app1021 else None
-        parts['app1021'] = {rel: sha_file(app / rel) if app and (app / rel).is_file() else 'absent' for rel in (
+        # host_selectors.py reads the FFmpegKit.
+        app = Path(args.app1037)
+        parts['app1037'] = {rel: sha_file(app / rel) if (app / rel).is_file() else 'absent' for rel in (
             'Info.plist', 'Runner', 'Frameworks/App.framework/App', 'Frameworks/Flutter.framework/Flutter',
-            'Frameworks/RayneoNet.framework/RayneoNet')}
-        # Absent from the key when not given, so a gate without TURBO_APP1037 keeps its earlier keys.
-        if args.app1037:
-            parts['app1037'] = {rel: sha_file(Path(args.app1037) / rel) if (Path(args.app1037) / rel).is_file() else 'absent' for rel in (
-                'Info.plist', 'Runner', 'Frameworks/App.framework/App', 'Frameworks/Flutter.framework/Flutter',
-                'Frameworks/RayneoNet.framework/RayneoNet')}
+            'Frameworks/RayneoNet.framework/RayneoNet', 'Frameworks/ffmpegkit.framework/ffmpegkit')}
         releases = json.loads((REPO / 'ios-addon/releases.json').read_text())['releases']
         stock = {}
         for name, release in releases.items():
@@ -183,15 +175,14 @@ def main():
     parser.add_argument('--inputs', required=True)
     parser.add_argument('--stock')
     parser.add_argument('--toolchain')
-    parser.add_argument('--app1021')
     parser.add_argument('--app1037')
     parser.add_argument('--out')
     parser.add_argument('--key')
     parser.add_argument('--report')
     args = parser.parse_args()
     if args.command == 'check':
-        if not (args.stock and args.out and (args.toolchain or args.half == 'phone')):
-            parser.error('check needs --stock, --out and (firmware) --toolchain')
+        if not (args.stock and args.out and (args.toolchain if args.half == 'firmware' else args.app1037)):
+            parser.error('check needs --stock, --out and (firmware) --toolchain or (phone) --app1037')
         return check(args)
     if not (args.key and args.report):
         parser.error('record needs --key and --report')
