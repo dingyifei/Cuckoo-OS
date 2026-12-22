@@ -115,7 +115,7 @@ It writes `RELEASE` and takes the output pins out of `build-inputs.json`. From t
 python3 -I firmware/tools/release_pins.py record
 ```
 
-It builds the commit (`toolchain/build.sh --ref`), runs the phone's checks on the ZIP, copies the ZIP to `$TURBO_INPUTS/<label>/`, writes the output pins into `build-inputs.json` and the ZIP into `releases.json`, and generates `FirmwarePins.h` and `firmware-pins-cN.json`. It prints the lines for the tag message. Review the diff and commit it. That commit builds the same ZIP, because the output pins are no build input; `turbo-gate.sh --release` proves it with a build of its own.
+It builds the commit (`toolchain/build.sh --ref`), runs the phone's checks on the ZIP, copies the ZIP to `$TURBO_INPUTS/<label>/`, writes the output pins into `build-inputs.json`, the ZIP and the build code into `releases.json`, and generates `FirmwarePins.h` and `firmware-pins-cN.json`. It prints the lines for the tag message. Review the diff and commit it. That commit builds the same ZIP, because the output pins are no build input; `turbo-gate.sh --release` proves it with a build of its own.
 
 For a fix after that and before the tag, run `open` with the same label: it takes the record out again. Both commands refuse a label that has a tag, and neither commits, tags, packages or touches a device.
 
@@ -123,6 +123,7 @@ The checks around it:
 
 - `tools/phone_pins.py` accepts a ZIP under a release label only when the label's record names it by size, SHA-256 and stock base. The record is the `firmware/build-inputs.json` of the tag `fw/<label>`; for the tree's own label it is the tree's file until that tag exists. So a ZIP that no tag records is not a release, and a ZIP that was replaced before its release is refused under every label. `--resolve`, which names a stored ZIP for a package, needs the tag itself.
 - `phone_pins.py --source cN` says where the TMG ZIP of a release comes from: `released`, or `tree` for the tree's own label without a tag. `--tree BUILD` checks a build of the tree against its record, and with `--release cN --out DIR` makes the phone pins from that build. `--check ios-addon --inputs "$TURBO_INPUTS"` checks the committed phone pins and prints `PHONEPINS_OK` with the release names.
+- `buildCodes` in `releases.json` gives each released firmware's build code (`identity.sha256`), which the glasses send in their status reply. The phone names the running firmware by it, so `phone_pins.py` refuses a listed TMG package without one, and one that its AP doesn't hold. An entry stays when its release leaves the list. `--tree --out` adds the build's own code to the pins it makes.
 - An emulator-only build is refused in every mode.
 - `tests/phone_pins_test.py` and `ios-addon/package.test.mjs` have the values of a listed release written by hand (name, labels, sizes, hashes). When that release leaves `releases.json`, they move to the one that stays.
 

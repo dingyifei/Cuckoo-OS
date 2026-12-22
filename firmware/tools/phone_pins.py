@@ -12,6 +12,11 @@ and hash pinned here, for glasses on 1.0.6.11 or 1.0.7.22. Any other label, base
 For every package this reads the ZIP, checks its manifest, its pinned identity, and that AP, APC1 and BTH all report
 the base (build.py's core_identity).
 
+buildCodes in the same file gives each released TMG build's build code: the SHA-256 that the build writes to identity.sha256 and
+the glasses send in their status reply. The phone names the running firmware by it. A listed TMG package needs one, and those 32
+bytes must be in the AP of its ZIP. A label that no release lists any more keeps its code; with no ZIP to compare, only its form is
+checked. A candidate has none here: --tree --out takes it from the build.
+
 The tag rule: a TMG package is the ZIP of a release. Its label's build record is the firmware/build-inputs.json of the
 release tag fw/<label> (TMG24: fw/tmg24), read with git; only while there is no such tag, and only for the tree's own label
 (../RELEASE), it is the tree's ../build-inputs.json. The package's size, SHA-256 and stock base must be the record's
@@ -36,9 +41,10 @@ refuses a ZIP whose own package shape or cores (AP, APC1, BTH) are not on its st
 is for the emulator only (build.py EMU_NOTICE), on any base.
 
 Output (--write DIR / --check DIR):
-  FirmwarePins.h          one block per release, chosen at compile time by TIO_RELEASE_<NAME>. With no define, the
-                          only release is chosen when releases.json has exactly one; with several, no define is a
-                          compile error. A block holds the release-wide values (TIO_FW_RELEASE, the marker, the base,
+  FirmwarePins.h          TIO_KNOWN_BUILDS first, for every release alike: build code to label, for each entry of buildCodes
+                          and, from --tree --out, the build. Then one block per release, chosen at compile time by
+                          TIO_RELEASE_<NAME>. With no define, the only release is chosen when releases.json has exactly
+                          one; with several, no define is a compile error. A block holds the release-wide values (TIO_FW_RELEASE, the marker, the base,
                           the type-5 OtaVersion, the folder and the feed's versionName/versionCode), TIO_FW_HOSTS (the
                           release's hosts: flash authorization refuses on any other host) and TIO_FW_PACKAGES,
                           one entry per package in order: its ZIP size and SHA-256, AP and manifest pins, payload
@@ -351,6 +357,34 @@ def load_releases(path):
     return data['releases']
 
 
+def check_build_codes(codes):
+    """The build codes (label: 64 hex digits) as they are, or an error: each a release label of ours with a code of its own."""
+    if not isinstance(codes, dict):
+        raise ValueError('releases.json buildCodes: an object of label and build code required')
+    for label, code in codes.items():
+        if not parse_label(label):
+            raise ValueError('releases.json buildCodes: not a release label: ' + repr(label))
+        if not isinstance(code, str) or not re.fullmatch(r'[0-9a-f]{64}', code) or not code.strip('0'):
+            raise ValueError('releases.json buildCodes: ' + label + ': a build code is 64 lower-case hex digits, not all zeros')
+    if len(set(codes.values())) != len(codes):
+        raise ValueError('releases.json buildCodes: two labels share one build code')
+    return codes
+
+
+def load_build_codes(path):
+    """buildCodes of releases.json; a file without the key has none."""
+    return check_build_codes(json.loads(Path(path).read_text()).get('buildCodes', {}))
+
+
+def refuse_wrong_build_code(name, label, code, archive):
+    """A TMG build's code is the one its own AP carries: the glasses send it from there."""
+    if code is None:
+        raise ValueError(name + ': ' + label + ' has no build code in releases.json buildCodes')
+    with zipfile.ZipFile(archive) as z:
+        if bytes.fromhex(code) not in z.read('nuttx_ap.bin'):
+            raise ValueError(name + ': the build code of ' + label + ' is not in its nuttx_ap.bin')
+
+
 def refuse_unpinned_stock(name, spec):
     """A STOCK package's ZIP must be the one its release line pins, by size and SHA-256, whatever base the tree is on.
     Every mode checks the ZIP's bytes against the package's own pin, so refusing the pin is enough; it runs before the
@@ -589,6 +623,18 @@ def candidate_pins(name, spec, folder, inputs):
             + [release_pins(name, p, resolve(p, inputs, name, build), build) for p in others])
 
 
+def codes_with_build(name, folder, codes):
+    """The build codes together with the one of the build of this tree in folder (its identity.sha256), which must be in the AP
+    of its ZIP, and the listed one when its label is listed already."""
+    label, path, _record, _where = tree_build(folder)
+    code = (Path(folder)/'identity.sha256').read_text().strip()
+    if codes.get(label, code) != code:
+        raise ValueError(name + ': the build code of ' + label + ' in releases.json is not the one of this build')
+    codes = check_build_codes({**codes, label: code})
+    refuse_wrong_build_code(name, label, code, path)
+    return codes
+
+
 def package_entry(pins, policy):
     """One package as firmware-pins-<n>.json "packages" records it: its pins, kind, bundle resource, type-5 OtaVersion
     and accepted versions (the release-wide values stay at the top level)."""
@@ -649,7 +695,7 @@ def block(name, computed):
     ]
 
 
-def render(releases, computed):
+def render(releases, computed, codes=None):
     names = list(releases)
     if not names:
         raise ValueError('no release to render')
@@ -657,7 +703,9 @@ def render(releases, computed):
     lines = ['// Generated by phone_pins.py from releases.json and the exact release ZIPs; do not edit.',
              '// TIO_RELEASE_<NAME> selects a release (build.sh TIO_RELEASE=cN, turbo-package.sh --release cN). With no',
              '// define, the only release is selected when there is one; with several, no define is a compile error.',
-             '#ifndef TIO_FIRMWARE_PINS_H', '#define TIO_FIRMWARE_PINS_H']
+             '#ifndef TIO_FIRMWARE_PINS_H', '#define TIO_FIRMWARE_PINS_H',
+             # The name of the firmware that runs, by the build code in the status reply. No release's own value: outside the blocks.
+             '#define TIO_KNOWN_BUILDS ' + objc({code: label for label, code in (codes or {}).items()})]
     if len(names) > 1:
         lines.append('#if ' + ' + '.join(defined) + ' > 1')
         lines += ['#error "more than one TIO_RELEASE_<NAME> defined"', '#endif']
@@ -678,15 +726,24 @@ def render(releases, computed):
     return outputs
 
 
-def compute_all(releases, inputs):
-    """Per release, [(pins, members, policy)] for every package in order, each ZIP resolved and checked. A candidate has no
-    ZIP yet: its label and its stock package are checked, and it is left out."""
+def compute_all(releases, inputs, codes):
+    """Per release, [(pins, members, policy)] for every package in order, each ZIP resolved and checked, a TMG package's build
+    code too. A candidate has no ZIP yet: its label and its stock package are checked, and it is left out."""
     build = load_build()
     candidates = [name for name, spec in releases.items() if package_spec(spec)['zip'] is None]
     for name in candidates:
         firmware_source(name, releases[name], build)
-    computed = {name: [release_pins(name, p, resolve(p, inputs, name, build), build) for p in packages(spec) if p['zip'] is not None]
-                for name, spec in releases.items()}
+        label = package_spec(releases[name])['firmware']
+        if label in codes:
+            raise ValueError(name + ': ' + label + ' is not released: leave out its build code')
+
+    def checked(name, package):
+        path = resolve(package, inputs, name, build)
+        made = release_pins(name, package, path, build)
+        if package['kind'] == 'TMG':
+            refuse_wrong_build_code(name, package['firmware'], codes.get(package['firmware']), path)
+        return made
+    computed = {name: [checked(name, p) for p in packages(spec) if p['zip'] is not None] for name, spec in releases.items()}
     return {name: made for name, made in computed.items() if name not in candidates}
 
 
@@ -732,9 +789,10 @@ def main(argv=None):
                 raise ValueError('%s exists: choose a new folder' % args.out)
             spec = releases[args.release]
             computed = candidate_pins(args.release, spec, args.tree, args.inputs)
+            codes = codes_with_build(args.release, args.tree, load_build_codes(args.releases))
             unfinished = args.out.with_name(args.out.name + '.tmp')
             unfinished.mkdir(parents=True)
-            for name, data in render({args.release: spec}, {args.release: computed}).items():
+            for name, data in render({args.release: spec}, {args.release: computed}, codes).items():
                 (unfinished/name).write_bytes(data)
             os.rename(unfinished, args.out)
             print('PHONEPINS_TREE_OK %s: %s from the build of this tree, SHA-256 %s' % (args.release, computed[0][0]['name'], computed[0][0]['zipSHA256']))
@@ -774,10 +832,11 @@ def main(argv=None):
             return 0
         if args.inputs is None:
             raise ValueError('--write/--check need --inputs')
-        computed = compute_all(releases, args.inputs)
+        codes = load_build_codes(args.releases)
+        computed = compute_all(releases, args.inputs, codes)
         candidates = [name for name in releases if name not in computed]
         note = ''.join('; %s takes its firmware from a build of this tree' % name for name in candidates)
-        outputs = render({name: spec for name, spec in releases.items() if name in computed}, computed)
+        outputs = render({name: spec for name, spec in releases.items() if name in computed}, computed, codes)
         if args.write is not None:
             args.write.mkdir(parents=True, exist_ok=True)
             write_files(args.write, outputs)
