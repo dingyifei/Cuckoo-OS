@@ -47,4 +47,6 @@ Do these only when the owner asks for them:
 
 ## Records
 
+A release is recorded once, in [RELEASE.md](../ios-addon/RELEASE.md); its first lines say which docs a release changes.
+
 One status file per port, kept current, and the owner's decisions as questions with defaults in the morning report doc; the owner answers in its comments. When an answer could be read two ways, ask again with lettered options before building on it.

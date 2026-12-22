@@ -2,7 +2,9 @@
 
 These are unofficial, high-risk builds. Flash only if you are a developer and accept that recovery is not guaranteed. No merged or personally signed IPA is published.
 
-This file is the single release record. The full hashes of the released firmware ZIPs and phone IPAs are kept here. The other READMEs and the flash guide name the pair, give at most the firmware ZIP's SHA-256 and link here.
+This file is the single release record: the pair, the hashes, what was checked, the device result, the known limits and the way back.
+
+**A release changes only these docs:** this file, [releases.json](releases.json), and the one line in each README (`README.md` and `README-zh.md` together) that names the current pair and links here. The flash guide changes when its steps do. No other doc repeats the hashes or the device result.
 
 ## C41 + TMG27: Cuckoo OS on Strix OS 1.0.7.22
 
