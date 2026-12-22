@@ -62,6 +62,7 @@ typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguag
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
  bool failed,held;   /* held: a rebuild of stock's waits for the open module page (fm_tiles_hold) */
  TKFast fast;   /* the app list's knob turn (tio_knob_counts) */
+ TKFEnd end;   /* the same turn, for the list's joined ends (tio_knob_wrap) */
 #endif
 #if TIO_BOARD_STORE
  TBCfgBlock *board;   /* stage 4a: the stored record's block (heap, made once, never freed); NULL until the board or its family needs it */
@@ -151,7 +152,16 @@ unsigned tio_knob_fast(uint32_t now){return fast_of(find(),now);}
 /* Raw counts over the app list (menu10.c m8_hook_knob): the extra counts for a fast turn, 0 without a control state. The turn's state is
  * here and not in the grid's controller because the list also runs without the grid. */
 int32_t tio_knob_counts(int32_t delta,int index,int count,uint32_t now){
- Control *c=find();return c?tkf_counts(&c->fast,delta,now,count<TKF_LONG?TKF_OFF:fast_of(c,now),index,count):0;
+ Control *c=find();if(!c)return 0;
+ const unsigned level=fast_of(c,now);   /* this also ends an old remote step */
+ if(c->remote_step)tkf_end_stop(&c->end);else tkf_end_turn(&c->end,delta,now,index);
+ return tkf_counts(&c->fast,delta,now,count<TKF_LONG?TKF_OFF:level,index,count);
+}
+/* Stock's sum of this turn went past an end of the app list (menu10.c m8_hook_knob): true when the list goes on at the other end, false when
+ * a fast turn brought it here (knob_fast.h tkf_end_held) or there is no control state. When it goes on, both turns start over there. */
+bool tio_knob_wrap(void){
+ Control *c=find();if(!c||tkf_end_held(&c->end))return false;
+ tkf_stop(&c->fast);tkf_end_stop(&c->end);return true;
 }
 #endif
 /* TMG23 card hold (lock-v1 wheel_read_held, its only caller), LVGL thread, called on each held wheel read that read at least
@@ -269,9 +279,9 @@ static void tick(void *t){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_US
 }
 /* The input device of an LVGL type (2 = the keypad, 4 = the encoder) is tio_indev_of_type (notif-v1/notif_card_up.c), the
  * same 16-step walk this file had, shared with the knob paging callback. */
-/* Raw counts for one remote step. In the launcher the menu hook (m8_hook_wheel) steps one item per D raw counts itself, and so do the TIO pages
- * (wheel_input.h, music_input.h), D being the live detent (tio_knob_detent), so the launcher gets D: exactly one item or one page step, whatever D
- * is. In stock apps the simulated encoder step moves one item; the raw counts feed the input service's accumulator (threshold 900, path not
+/* Raw counts for one remote step. In the launcher it is D, the live detent (tio_knob_detent), 300 to 600. On 1.0.7.22 stock's app list takes 295
+ * to 882 counts from rest as one app, so D is one app there, past an end too; the TIO pages (wheel_input.h, music_input.h) take D as one step.
+ * In stock apps the simulated encoder step moves one item; the raw counts feed the input service's accumulator (threshold 900, path not
  * decoded); 600 (TK_DETENT_LEGACY) is kept from TMG11. */
 static unsigned inject_counts(void){const char *top=nav_top_app();return top&&!strcmp(top,"com.rayneo.liteos.launcher")?tio_knob_detent():TK_DETENT_LEGACY;}
 static unsigned inject(unsigned op){

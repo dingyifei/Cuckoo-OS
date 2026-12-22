@@ -375,14 +375,15 @@ void m8_hook_show(void *app){if(!tail(app)){if(m8_tail_canary_broken(app))trace(
  * label:   stock asks for each record's label key; a module record answers with its name in the module's language, which
  *   stock's text lookup does not know and so shows as given.
  * launch:  stock's launch by id; a module id opens the module page, any other id goes to stock (after the board note).
- * knob:    stock's knob listener; with a module page up the page takes the knob, otherwise stock moves its list. While stock's
- *   shortcut chooser covers the page, the page gets nothing.
+ * knob:    stock's knob listener; with a module page up the page takes the knob, otherwise stock moves its list, and past either
+ *   end the list goes on at the other. While stock's shortcut chooser covers the page, the page gets nothing.
  * Every hook does stock's work only for an unarmed menu. */
 #include "menu_records.h"
 #include "../menu-grid-v2/tile_config.h"
+#include "../common-v1/knob_fast.h"
 _Static_assert(TIO_MENU_ITEMS==M8_RECORD_TILES&&TIO_STOCK_RECORD_BYTES==M8_RECORD_BYTES&&TIO_STOCK_STRING_SHORT_MAX==M8_SHORT_MAX,
                "one record id per module tile; the record and string layout of stock_layout.h");
-extern void stock_records(M8Records *),stock_tile(void *,int),stock_knob(int32_t,void *),stock_rebuild(void *),stock_labels(void *);
+extern void stock_records(M8Records *),stock_tile(void *,int),stock_knob(int32_t,void *),stock_rebuild(void *),stock_labels(void *),stock_motion_jump(void *,int);
 extern const char *stock_label_key(void *,int);
 extern bool stock_launch_id(const char *);
 extern void *port_stock_new(size_t);
@@ -474,15 +475,33 @@ bool m8_hook_launch_id(const char *id){
 }
 /* Entry of stock's knob listener (r0 = the raw count, r1 = the menu's motion state, its user word the menu). Stock moves the list, by the raw
  * count while the turn is slow; a fast turn over a long list gets extra counts on top (knob_fast.h through remote_native.c), in one call, so
- * stock's own motion, ends and selection stay the only ones. */
+ * stock's own motion and selection stay the only ones. Stock stops at both ends; past them the list goes on here. */
 extern int32_t tio_knob_counts(int32_t delta,int index,int count,uint32_t now);
+extern bool tio_knob_wrap(void);
+/* Where stock's running sum of the turn stands: 1 half a tile or more past the last tile, -1 past the first, else 0. Half a tile is what stock
+ * takes for any next tile. An event that stock drops (input blocked) leaves the sum as it was. */
+static int past_end(void *motion){
+  const float at=*(const float *)((const uint8_t *)motion+TIO_STOCK_MOTION_ACCUMULATOR);const int count=(int)*word(motion,TIO_STOCK_MOTION_COUNT);
+  return at>=(float)count-.5f?1:at<=-.5f?-1:0;
+}
 void m8_hook_knob(int32_t delta,void *motion){
   void *app=(uint8_t *)motion-TIO_STOCK_MENU_MOTION;
   if(ptr(motion,TIO_STOCK_MOTION_USER)!=app||!tail(app)){stock_knob(delta,motion);return;}
   m8_hook_wheel(app,(int)delta);                     /* calibration observer and page routing (step 4b) */
   if(!m8_page_up(app)){
-    const int32_t more=tio_knob_counts(delta,(int)*word(app,TIO_STOCK_MENU_SELECTED),(int)*word(motion,TIO_STOCK_MOTION_COUNT),stream_tick());
-    stock_knob(delta+more,motion);fm_sync(app);}
+    const int count=(int)*word(motion,TIO_STOCK_MOTION_COUNT),was=past_end(motion);
+    const int32_t more=tio_knob_counts(delta,(int)*word(app,TIO_STOCK_MENU_SELECTED),count,stream_tick());
+    stock_knob(delta+more,motion);
+    const int past=past_end(motion);
+    if(past&&past!=was&&count>1&&tio_knob_wrap()){
+      /* Rest on the tile next to the other end, then let stock take the step onto it: its selection, feedback, step rate and rest timer are
+       * those of any other tile. The step goes against the turn, so the row is then put half a tile outside the new end, as far as stock's
+       * own spring lets it go, and the tile slides in the way the wheel turns. */
+      stock_motion_jump(motion,past>0?1:count-2);
+      stock_knob(delta<0?TKF_TILE_COUNTS:-TKF_TILE_COUNTS,motion);
+      *(float *)((uint8_t *)motion+TIO_STOCK_MOTION_POSITION)=past>0?-.5f:(float)count-.5f;
+    }
+    fm_sync(app);}
 }
 /* Stock's own rebuild of an armed menu's list (a stored tile order or hide mask changed), and its relabel (the module's
  * language changed). Both are stock functions the menu already runs on its own events. */

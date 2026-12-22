@@ -67,8 +67,11 @@
 #define TIO_STOCK_MENU_CTOR_COUNT 9u
 /* Carousel motion state: the item count. */
 #define TIO_STOCK_MOTION_COUNT 0x0u
-/* Carousel motion state: the rounded scroll position (a float). */
+/* Carousel motion state: the position the row is drawn at, in tiles (a float). */
 #define TIO_STOCK_MOTION_POSITION 0x10u
+/* Carousel motion state: the knob's running sum, in tiles (a float). It stands on the selected tile after every change of tile and after
+   100 ms of rest, and runs on past either end. */
+#define TIO_STOCK_MOTION_ACCUMULATOR 0x14u
 
 /* View manager, LVGL timer, LVGL event, keys and encoder. */
 /* View manager: the carousel menu object. */

@@ -189,6 +189,9 @@ void stock_knob(int32_t d,void *motion){stock_calls[S_KNOB]++;knob_delta=d;knob_
 /* The fast-turn extra (global-remote-v1/remote_native.c), scripted; the rule itself is knob_fast_test.c's. */
 static int32_t knob_more;static unsigned knob_asks;static int knob_index,knob_count;
 int32_t tio_knob_counts(int32_t d,int index,int count,uint32_t now){(void)d;(void)now;knob_asks++;knob_index=index;knob_count=count;return knob_more;}
+/* Going on over an end (tmg9_wheel_hook_test.c has it): the stock_knob above leaves the running sum alone, so neither may be reached. */
+bool tio_knob_wrap(void){fprintf(stderr,"FAIL: a wrap was asked for\n");abort();}
+void stock_motion_jump(void *motion,int i){(void)motion;fprintf(stderr,"FAIL: the list jumped to %d\n",i);abort();}
 void stock_rebuild(void *p){assert(p==app);stock_calls[S_REBUILD]++;}
 static uint8_t chooser[16];void *stock_chooser(void){return chooser;}   /* stock's shortcut chooser, never up here */
 void stock_labels(void *p){assert(p==app);stock_calls[S_LABELS]++;}

@@ -124,6 +124,10 @@ int *tap_fs_errno(void){return &file_error;}
 static void reset(void){if(timer.user)free(timer.user);timer=(HostTimer){0};memset(app,0,sizeof app);*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=TT_ITEMS;m8_tail_arm(app);for(unsigned a=0;a<4;a++)for(unsigned b=0;b<2;b++)files[a][b]=(File){.len=-1};v3_reads=allocations=frees=reads=writes=snaps=nexts=raw_callbacks=simulated_steps=intercepts=group_sends=0;last_sim=0;memset(encoder,0,sizeof encoder);keypad_present=false;intercept_key=true;intercepted_code=intercepted_key=sent_key=0;fail_alloc=fail_timer=cycle=blocked=detail_open=false;render_idle=awake=true;io_fail=0;chunk=0;now_ms=100;host_knob_d=0;host_no_lock=false;host_ui_thread=true;} /* a reboot: the lock's heap state, and so the kept detent, starts zeroed */
 static TTReply request(TTCommand q){uint8_t raw[32],wire[74];tt_encode(raw,&q);tt_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);TTReply r;assert(tt_uncarrier(reply_wire,74,raw,true)&&tt_reply_decode(raw,32,&r));return r;}
 static bool layout_request(TMLCommand q,uint8_t reply[32]){uint8_t raw[32],wire[74];tml_encode(raw,&q);tml_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);return tml_uncarrier(reply_wire,74,reply,true);}
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+/* A turn of its own over a list of 14, `size` counts every 16 ms: from item 5 to the last one, three events an item. Returns the extra counts. */
+static int32_t turn_to_end(int32_t size){now_ms+=200;int32_t more=0;for(int k=0;k<30;k++){now_ms+=16;more+=tio_knob_counts(size,k<24?5+k/3:13,14,now_ms);}return more;}
+#endif
 static unsigned remote_request(TGRCommand q){uint8_t raw[32],wire[74];tgr_encode(raw,&q);tgr_carrier(wire,raw,false);TIONativeMessage m={.id=TIO_STOCK_MESSAGE_RNLINK,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);assert(tgr_uncarrier(reply_wire,74,raw,true)&&!memcmp(raw,"TGA1",4));return raw[5];}
 static TLGReply language_request(TLGCommand q){uint8_t raw[32],wire[74];tlg_encode(raw,&q);tlg_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);TLGReply r;assert(tlg_uncarrier(reply_wire,74,raw,true)&&tlg_reply_decode(raw,32,&r));return r;}
 int main(void){
@@ -305,7 +309,17 @@ int main(void){
   {int32_t more=0;for(int k=0;k<24;k++){now_ms+=16;const int32_t m=tio_knob_counts(90,5+(k<12?k/3:TKF_EXACT),20,now_ms);if(k<12)assert(!m);more+=m;}assert(more>=90*8&&more<=90*12);
    now_ms+=16;assert(tio_knob_counts(-90,5+TKF_EXACT,20,now_ms)==0);
    for(int k=0;k<24;k++){now_ms+=16;assert(!tio_knob_counts(90,2+(k<12?k/3:TKF_EXACT),TKF_LONG-1,now_ms));}
-   reset();for(int k=0;k<24;k++){now_ms+=16;assert(!tio_knob_counts(90,5+(k<12?k/3:TKF_EXACT),20,now_ms));}assert(!find()&&allocations==0);}
+   /* its joined ends: a fast turn is held at the end; a new turn goes on, and starts over there; a slow turn and a remote step go on too */
+   assert(turn_to_end(90)>0&&!tio_knob_wrap());now_ms+=100;assert(!tio_knob_counts(90,13,14,now_ms)&&tio_knob_wrap());
+   for(int k=0;k<12;k++){now_ms+=16;assert(!tio_knob_counts(90,k/3,14,now_ms));}   /* its first TKF_EXACT items there are exact */
+   assert(!turn_to_end(30)&&tio_knob_wrap());
+   assert(turn_to_end(90)>0&&inject(TGR_NEXT)==TGR_OK&&!tio_knob_counts(450,13,14,now_ms)&&tio_knob_wrap());
+   /* held with Fast turns off as well, where no turn gets extra counts */
+   assert(layout_request((TMLCommand){.op=TML_QUERY,.request=65,.client=9,.caps=TML_PEER_FAST},rep));
+   assert(layout_request((TMLCommand){.op=TML_SET,.request=66,.client=9,.token=77,.generation=u32(rep+16),.rows=3,.caps=TML_PEER_FAST,.fast=TML_FAST_OFF+1},rep)&&rep[7]==TML_OK&&rep[27]==TML_FAST_OFF+1);
+   assert(!turn_to_end(90)&&!tio_knob_wrap());
+   /* without a control state nothing is added and nothing goes on, and none is made */
+   reset();for(int k=0;k<24;k++){now_ms+=16;assert(!tio_knob_counts(90,5+(k<12?k/3:TKF_EXACT),20,now_ms));}assert(!tio_knob_wrap()&&!find()&&allocations==0);}
 #endif
  }
  {reset();top_app="com.rayneo.liteos.navigation";assert(!tgr_runtime_allowed());
