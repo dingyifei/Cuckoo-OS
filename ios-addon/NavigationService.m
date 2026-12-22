@@ -767,7 +767,7 @@ static NSString *NearMeters(double m){return TIONavMeters(m<100?5*lround(m/5):m)
     m.running=YES;m.simulated=self.simulated;m.arrived=self.arrived;m.destinationName=self.destinationName;m.glasses=[self glassesState];
     m.glassesText=m.glasses==TIONavigationGlassesConnected?TIOText(@"nav.glasses.connected"):m.glasses==TIONavigationGlassesLost?TIOText(@"nav.glasses.notConnected"):self.glassesEverStarted?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.glasses.connecting");
     NSString *name=self.destinationName?:TIOText(@"nav.dest.yours");
-    // Arrived: no time left to show; the tray says the trip has arrived instead of "0 min" for the 3 s until it ends.
+    // Arrived: no time left to show; the summary says the trip has arrived instead of "0 min" for the 3 s until it ends.
     if(self.arrived){m.title=[NSString stringWithFormat:FormatText(@"nav.summary.arrived"),name];m.detail=@"";return m;}
     m.title=[NSString stringWithFormat:FormatText(self.simulated?@"nav.summary.simulating":@"nav.summary.navigating"),name];
     NSDictionary *d=self.display;double seconds=d?[d[@"remainingSeconds"] doubleValue]:self.route?self.route.expectedTravelTime:-1;

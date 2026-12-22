@@ -7,7 +7,7 @@ parser.add_argument('--app1037',type=Path,help='stock 1.0.37/557 Runner.app (ide
 parser.add_argument('--only',help='comma-separated test groups')
 parser.add_argument('--release',help='the phone release under test: the newest one in releases.json, which is the default; --firmware must be its ZIP. An older release is tested from its app/cN tag')
 parser.add_argument('--out',type=Path,help='log and binary directory (default build/tests)')
-parser.add_argument('--tree-firmware',type=Path,help='the ZIP built from the current firmware tree, for the tree audit (default: --firmware)')
+parser.add_argument('--tree-firmware',type=Path,help='the ZIP built from the current firmware tree, in the folder that its build wrote (after a gate run build/gate/fw-build). Left out, --firmware must be such a build')
 parser.add_argument('--tree-stock',type=Path,help="the stock ZIP of the tree's base, for the tree audit and tmg4-stock-abi (default: build.py --show stock-zip)")
 parser.add_argument('--stock-package',type=Path,help="the release's second package, the stock ZIP of its base (phone_pins.py --resolve cN --package STOCK-<base>; default: build.py --show stock-zip for the release's base)")
 parser.add_argument('--pins-dir',type=Path,help='the pins of a release whose firmware is built from the tree (phone_pins.py --tree --release --out, made from the ZIP that --firmware is); without it the committed pins')
@@ -63,7 +63,11 @@ def show_stock_zip(base=None):
 # The tree audit follows the tree's stock base (build-inputs.json stockBase) and audits the tree's own ZIP.
 tree_stock=args.tree_stock or show_stock_zip()
 if not tree_stock.is_file():raise SystemExit('stock ZIP not found: pass --tree-stock (looked for '+str(tree_stock)+')')
-subprocess.run(['python3','-I',FW/'build.py','--stock',tree_stock,'--audit',args.tree_firmware or args.firmware],check=True)
+tree_audit=subprocess.run(['python3','-I',FW/'build.py','--stock',tree_stock,'--audit',args.tree_firmware or args.firmware],stderr=subprocess.PIPE,text=True)
+if tree_audit.returncode:
+    why=(tree_audit.stderr.strip().splitlines() or [''])[-1].partition(': ')[2]
+    if not why:sys.stderr.write(tree_audit.stderr)   # a check without words of its own: its line in build.py
+    raise SystemExit('the tree audit refuses '+('--tree-firmware' if args.tree_firmware else '--firmware, which stands for the build of this tree when there is no --tree-firmware')+': '+(why or 'see above'))
 # The firmware layout checks the gate's fw-layout stage also runs, from their one table.
 import importlib.util
 _spec=importlib.util.spec_from_file_location('layout_steps',FW/'tests/layout_steps.py');layout_steps=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(layout_steps)

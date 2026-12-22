@@ -164,11 +164,12 @@ bash scripts/turbo-package.sh --host 1037-full --release cN --wire-log <label>
 
 The label alone decides that the script goes this way; no option does. It then:
 
-1. stops unless the checkout is a clean commit;
+1. stops unless the checkout is a clean commit, with no file that git is told to ignore changes to;
 2. builds the firmware of that commit from an export of its files. It never looks for a TMG ZIP under `$TURBO_INPUTS`;
 3. stops unless the last full gate run passed at the `--candidate` or `--release` level and built the same ZIP, byte for byte;
-4. makes the phone pins from the ZIP, builds the addon with them and bundles that ZIP;
-5. checks right before signing that the checkout is still the same clean commit.
+4. makes the phone pins from the ZIP, and stops unless that gate run made the same ones: the gate tests only the newest release in `releases.json`;
+5. builds the addon with these pins and bundles that ZIP;
+6. checks right before signing that the checkout is still the same clean commit.
 
 The run ends with `CANDIDATE TMGn built from commit <hash>, not released`. The package's `logs/` keep the commit (`firmware-commit.txt`), the build identity, the firmware audit and the pins. How a candidate becomes a release is in [Make a release](RELEASE.md#make-a-release).
 
@@ -213,7 +214,7 @@ python3 test.py --release c41 --firmware <TMG27 ZIP> --stock-package <stock 1.0.
 - `--firmware` must be the release's first ZIP, the TMG build. `--release` can be left out: only the newest release in `releases.json` is tested, and any other is refused.
 - `--pins-dir` is the folder with a candidate's pins. It is required when the release's TMG package lists no `zip`, and `--firmware` must be the ZIP they were made from; after a gate run they are in `build/gate/pins/` and `build/gate/fw-build/`.
 - `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c41 --package STOCK-1.0.7.22` prints its path.
-- `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. It defaults to `--firmware`.
+- `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. Give it in the folder that its build wrote, such as `build/gate/fw-build/` after a gate run: a copy elsewhere lacks the build's record, and a build made before the last change to the sources is refused. It may be left out only when `--firmware` is itself a build of this tree; a released ZIP is not, once the tree has a newer label.
 - `--only` takes a comma-separated list of groups. Leave it out to run every group. [tests/manifest.json](tests/manifest.json) lists every test file and its group.
 - The run stops when `--app1037` is missing and one of its groups reads that app. The message names the groups.
 - Steps run 8 at a time (`TIO_JOBS`), and `--serial` runs them one at a time, in order. The first failure stops new steps from starting, and the run ends naming each failed step.

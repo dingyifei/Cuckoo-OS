@@ -463,9 +463,9 @@ static void HostCases(BOOL downloadOnly){
     // E3: an allowed call hands back the checked snapshot; the forwarded call is built from the literal and that snapshot.
     {NSMutableDictionary *mutableArgs=[Args(lib,Lower) mutableCopy];NSDictionary *snap=nil;
      BOOL blocked=TIOOTAFlashBlockCallSnapshot(@{@"method":[@"rayneonet_" stringByAppendingString:@"sendFile"],@"arguments":mutableArgs},&snap);
-     BOOL guarded=YES; // both hosts guard file calls in every flag set
-     assert(!blocked);assert(guarded?(snap&&snap!=mutableArgs&&[snap isEqual:mutableArgs]):snap==nil);
-     if(snap){FlutterMethodCall *fwd=TIOStockTeleprompterForwardCall(snap);assert([fwd isKindOfClass:FlutterMethodCall.class]&&[fwd.method isEqualToString:@"rayneonet_sendFile"]&&fwd.arguments==snap);}
+     // Every build guards file calls, whatever its flags, so there always is a snapshot.
+     assert(!blocked&&snap&&snap!=mutableArgs&&[snap isEqual:mutableArgs]);
+     {FlutterMethodCall *fwd=TIOStockTeleprompterForwardCall(snap);assert([fwd isKindOfClass:FlutterMethodCall.class]&&[fwd.method isEqualToString:@"rayneonet_sendFile"]&&fwd.arguments==snap);}
      assert(!TIOStockTeleprompterForwardCall(nil));assert(!TIOStockTeleprompterForwardCall((id)@"x"));
      for(NSDictionary *c in refusedCalls){snap=@{};TIOOTAFlashBlockCallSnapshot(c,&snap);assert(snap==nil);}
      snap=@{};assert(!TIOOTAFlashBlockCallSnapshot(@{@"method":@"rayneonet_connect",@"arguments":@{}},&snap)&&snap==nil);
