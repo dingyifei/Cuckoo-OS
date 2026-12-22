@@ -25,6 +25,8 @@ What the features look like is in the [project README](../README.md#what-it-look
 - **Lyrics lead** (`MusicLead.h`, the Music page's stepper, `TurboMusicLyricsLeadMsV1`): the lens shows each lyric line up to 3 s earlier, 0.5 s while nothing is stored. The position in the music packets is the song's position plus the lead; the lens uses it only to pick the line, and its answers carry it back, so positions in a wire log include the lead. The phone's own page, the demo song and songs without synced lyrics are not moved (groups `music-lead`, `music-lead-player`, `music-lead-packets`, `music-lead-row`).
 - **Music clock** (`MusicClock.h`): the lens gets a new position at once when it is more than 0.3 s off what it was last told, and a new song opens only once its own position is known, after 0.4 s at the latest (groups `music-clock`, `music-lead-player`, `music-glasses-source`).
 - **The music bridge** (`MusicBridge.m`) sends an OPEN again when the glasses refuse it as busy right after the phone's own CLOSE. It leaves its failed state when the lens asks to resume, when "Show on glasses" is turned off and on, or at link-up, sends nothing while the link is down, and answers every key from the lens (group `music-bridge-busy`).
+- **Counters.** Wire-log builds show the feed's counters and the glasses' own music counters since their last start on the Music page (`MusicUI.m`, `MediaRuntime.m`).
+- **Old settings.** The stored Spotify Client ID, redirect address and keychain sign-in are deleted once (`MusicPlayer.m`), and `TurboMediaAnyAppV1` at every start (`MediaRuntime.m`). The lyrics switch keeps its old key, `TurboSpotifyLyricsV1`.
 
 ### The glasses' settings
 

@@ -179,7 +179,7 @@ The harness is private and not in this repo, because it runs the stock images: d
 
 ## Reproduce an earlier release
 
-See [Build an old release](../ios-addon/RELEASE.md#build-an-old-release) in the release record: check out the tag and use its own `build.py`, pins and stock ZIP. The gate's `fw-reproduce` stage does this for the newest tag. Every `fw/tmgN` tag with its ZIP SHA-256 is in [Earlier releases](../ios-addon/RELEASE.md#earlier-releases); flash only a ZIP whose SHA-256 matches, and none of [these](../ios-addon/RELEASE.md#never-flash-these).
+See [Build an old release](../ios-addon/RELEASE.md#build-an-old-release) in the release record: check out the tag and use its own `build.py`, pins and stock ZIP. Every `fw/tmgN` tag with its ZIP SHA-256 is in [Earlier releases](../ios-addon/RELEASE.md#earlier-releases); flash only a ZIP whose SHA-256 matches, and none of [these](../ios-addon/RELEASE.md#never-flash-these).
 
 ## Files
 

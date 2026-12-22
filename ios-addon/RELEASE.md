@@ -95,6 +95,8 @@ All known limits of the current pair stand here. Those that change a flash step 
 - Push messages, Sign in with Apple and Health don't work in a re-signed app. This was not checked on the device.
 - The wire log can hold message contents and device IDs, and it doesn't mask names with three or more words after a dot (`token.a.b.c=`). What it hides and what it keeps is in the [addon README](README.md#wire-log-tio_wire_log1). Share a log only privately. If the app is stopped, about the last 2 seconds of the log are lost.
 - Whether the car leaves its voice path with "Pause music" on, whether each music app resumes, and whether answers play through the car has not been tested in a car.
+- After live captions or a recording, the next answer can still use the RayNeo app's own handling, so the car may switch to call quality. The wire log then gives the reason `sessionInUse`.
+- If RayNeo's player never reports the end of an answer, the music comes back late: about 20 s after the player's last event, or up to 3 minutes when the answer had already been sent in full.
 
 **Map without a route**
 
@@ -130,6 +132,7 @@ All known limits of the current pair stand here. Those that change a flash step 
 - The phone's line "Not done (status 0x85)." can mean that the iPhone refused the command or that the connection dropped.
 - The keys on the glasses go through the phone app. Whether they work with the phone locked and the app in the background has not been shown. Nor has it been shown whether a touch or VoiceOver's focus on a button survives the reload when the song changes.
 - Podcasts have no cover, nor has a song whose second artist Apple names nowhere.
+- With the Music page open and the display dark, a knob turn may change the song without showing anything. This has not been tried on glasses. (older)
 
 **Do Not Disturb**
 
@@ -164,7 +167,8 @@ The lock is for honest people. It stops someone nearby from picking the glasses 
 - The copy needs the app in front, the glasses connected and the wire log off. When it stops, the page shows the reason only until the app closes or a new copy starts, so take a screenshot. `manifest.json` in the copy keeps it too, until the next run.
 - With two pairs of glasses on one phone, don't switch pairs while a flash copy or an installer reading runs.
 - Two parts of a copy can come from different moments, because the glasses go on writing their own files.
-- How long it takes, when the glasses refuse, and the rest of its rules are in [flash-dump-design.md](../docs/flash-dump-design.md#guard-rails).
+- The phone measures how long a copy takes: it reads the first 2 MB, then shows the time for the rest. Two short log transfers suggest 9 to 10 minutes without personal data and 23 to 26 minutes with it, plus the time for reading and pauses. On a slow link it can take hours. (older)
+- When the glasses refuse, and the rest of the rules, are in [flash-dump-design.md](../docs/flash-dump-design.md#guard-rails).
 
 **Crash record**
 
@@ -432,7 +436,7 @@ From the independent review of c40(4f) (c40-work/features-gate-review/REPORT.md)
 
 Each release has annotated tags: `app/cN` for the phone build, `fw/tmgN` for the firmware. The tag message gives the build commit, the hashes, the device status and the known issues of that release. The current pair is on top.
 
-The full record of C39 + TMG26 and older (what was new, the checks, the device checks, the ways back) is in git: `git show 2cf3edb4:ios-addon/RELEASE.md`. Their flash steps are in the git history of [OTA.md](OTA.md).
+The full records (what was new, the checks, the device checks, the ways back) are in git. C39 + TMG26 down to C29 are in `git show 2cf3edb4:ios-addon/RELEASE.md`. The same file at a later tag has the older ones: C28 and C27 at `app/c31`, C26 at `app/c28`, C24 at `app/c26`, C21 at `app/c24`. For C20 and older there is the tag message. Their flash steps are in the git history of [OTA.md](OTA.md).
 
 | Phone | RayNeo AI | Firmware | Stock base | Date | Tags | ZIP SHA-256 | IPA SHA-256 |
 |---|---|---|---|---|---|---|---|
@@ -458,11 +462,11 @@ The full record of C39 + TMG26 and older (what was new, the checks, the device c
 | C13 | 1.0.7 (230) | TMG9 | 1.0.5.5 | 2026-11-08 | `app/c13`, `fw/tmg9` | `def1afe2d5fdc7473147d34bd158fef3965685d1e1f57343c3753a556a7045cd` | `bd906e19f0bf56b7d218906ecfff63afd48169519e1319d6ce0a24f72ccdcc42` |
 | C12 | 1.0.7 (230) | TMG8 | 1.0.5.5 | 2026-10-30 | `app/c12`, `fw/tmg8` | `effb10b86ef7064c02512b3f3671284ea40de6349c556383eacf70f09791fbd6` | `34b4459b91dc84f6d7c40d9a7da83478b93a911058d2daa683cade08ce451e48` |
 | C11 | 1.0.7 (230) | TMG7 (never flashed) | 1.0.5.5 | 2026-10-30 | `app/c11`, `fw/tmg7` | `6b06d0dd3124ac1f86c91e0879908f9bfe129a2051cf0b619d5b0b664bc3c0aa` | `f145afb6fee4a6d4acd00895199007dc5439465f69a5942140745ce292563a33` |
-| C10 | — | TMG6 | 1.0.5.5 | 2026-10-30 | `fw/tmg6` | `a134c0f9d8550cdd5b53559e4857e27ca92ec8b168543d2c357cbc1e3fbe4d6e` | — |
-| C9 | — | TMG5 | 1.0.5.5 | 2026-10-30 | `fw/tmg5` | `6705bf4d164178943018d55ac882cf796bbc255f186d0be509ecb2f798ede0ef` | — |
-| C8 | — | TMG4 | 1.0.5.5 | 2026-10-30 | `fw/tmg4` | `aa387b37ece2092d50721bcc3409984f7bd0d650aad4b7b249aceba515161126` | — |
-| C6 | — | TMG3 (not flashed on its own) | 1.0.5.5 | 2026-10-30 | `fw/tmg3` | `45595fe26086aaeb64e4eaa1243d09f2a7ec8388d52661d34a0c439bbd6de274` | — |
-| C1 to C5 | — | TMG2 | 1.0.5.5 | 2026-10-30 | `fw/tmg2` | `6ae710233feec65e23816f4c89e75584de5f1abdde1f0aa8d74c4a3535ca8473` | — |
+| C10 | — | TMG6 | 1.0.5.5 | 2026-10-30 | `fw/tmg6` | `a134c0f9d8550cdd5b53559e4857e27ca92ec8b168543d2c357cbc1e3fbe4d6e` | `9982091ba342c47afdfb415f4c24586b6058de394e7ec19acba47bb415aa5d22` |
+| C9 | — | TMG5 | 1.0.5.5 | 2026-10-30 | `fw/tmg5` | `6705bf4d164178943018d55ac882cf796bbc255f186d0be509ecb2f798ede0ef` | `bfd87c4326e78fd2205dad5fa3979e1e8d860af7e2d4172c725a1f985693f473` |
+| C8 | — | TMG4 | 1.0.5.5 | 2026-10-30 | `fw/tmg4` | `aa387b37ece2092d50721bcc3409984f7bd0d650aad4b7b249aceba515161126` | `cd4d255fa034fbb4feec7cea2eb262f595580be1cc50864992cddca732b00c54` |
+| C6, C7 | — | TMG3 (not flashed on its own) | 1.0.5.5 | 2026-10-30 | `fw/tmg3` | `45595fe26086aaeb64e4eaa1243d09f2a7ec8388d52661d34a0c439bbd6de274` | `9f47e6bc627a945e834267c492e7dacc740b9b85f8a23b4fd77550e564b398e0` (C6)<br>`a9ded291231c32d349ee53bf0850b439af72c9b3a7f2faa93c8680cd8c768e3a` (the final "WP8" build; the tag gives no hash for C7) |
+| C1 to C5 | — | TMG2 | 1.0.5.5 | 2026-10-30 | `fw/tmg2` | `6ae710233feec65e23816f4c89e75584de5f1abdde1f0aa8d74c4a3535ca8473` | `85b567d32bb2c1290384318b440f5c3bfe751f266b2de9418802270a2d2e292e` (C5) |
 
 - The date is the tag's. TMG2 to TMG8 were tagged later than they were built. C14, C15 and C17 have no tag. For C40 the ZIP is RayNeo's stock 1.0.7.22.
 - The IPA is the build with the wire log, unless the line says otherwise; for C18 and older the tag doesn't say. No IPA is published.
@@ -474,7 +478,7 @@ The full record of C39 + TMG26 and older (what was new, the checks, the device c
 
 Flash only a ZIP whose SHA-256 is in the table above and in its tag. `phone_pins.py` refuses the superseded ZIPs by SHA-256 (`SUPERSEDED_ZIPS` in `firmware/tools/phone_pins.py`, with the reason for each); the ones marked * are not on that list, so only the hash tells you.
 
-- **TMG21** (`bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30`): it restarts the glasses about every 24 s while the phone is connected and has teleprompter documents. C33 and C32 carried it; never install them.
+- **TMG21** (`bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30`): it restarts the glasses about every 24 s while the phone is connected and has teleprompter documents. C33 and C32 carried it; never install them (IPA SHA-256: C33 `db78ca7b…` with the wire log and `9ce6f3e7…` without, C32 `4dc192c0…` and `f2082f9c…`). On TMG21, Glasses runtime shows the build code that starts with `513d497d`. Deleting all teleprompter documents on the phone stopped the restarts.
 - **The first TMG22 ZIP** (`60df61ffceab2e8d5a3cd95290515623b50de38f45b0120d3deca9d554eb638c`): wrong text in the teleprompter.
 - **Never flash the first TMG18 ZIP** (`ba0c69eb5267338f32cd28cd863bbb3cf748e9f537e88acff8a9fe4ffa446894`), built before the review fixes.
 - **Never flash the first TMG17 ZIP** (`dbe8cfbb7e8733ffea62f144211bd3a0ac0716f61d6f94c7c31414760d1b7b87`), built before the fix in tmg17(2).
@@ -484,11 +488,17 @@ Flash only a ZIP whose SHA-256 is in the table above and in its tag. `phone_pins
 
 A superseded ZIP can have the same file name as the released one, so the name proves nothing.
 
-These phone builds and firmware versions were candidates and have no tag: C22 and C23 (TMG13, TMG14), C25 (TMG16), C29, C30, C32 and C33. Don't install them, nor the six earlier C37 IPAs that the tag `app/c37` names.
+These phone builds and firmware versions were candidates and have no tag: C22 and C23 (TMG13, TMG14), C25 (TMG16), C29, C30, C32 and C33. Don't install them, nor the six earlier C37 IPAs that the tag `app/c37` names. Every IPA has the same file name, so check the SHA-256: C30 is `c5717c99…` with the wire log and `15eea1ac…` without, C29 `6ebf726c…` and `a6465944…`. The full hashes of C29 to C33 are in `git show 2cf3edb4:ios-addon/RELEASE.md`.
 
 ### Build an old release
 
-Check out its tag and use that tag's own scripts and README: `git worktree add <folder> app/cN`. This tree's `build.py` and packager can't build an old release, except C39 and C40, which are still in `releases.json`. The tag's `releases.json` or README names the inputs by their old paths under `$TURBO_INPUTS`; the ZIPs of TMG2 to TMG24 are now in `$TURBO_INPUTS/old/releases/tmgN/`, the kept signed packages of C23 to C37 in `old/signed/`, and the stock 1.0.7 app in `old/stock/ipa/`. Put a copy where the tag looks for it, and don't change the tag's paths or hashes. A rebuilt firmware ZIP must have the SHA-256 in the table. The tags up to `fw/tmg19` have no toolchain container: run their `build.py` through this tree's `firmware/toolchain/run.sh --pins <the tag's build-inputs.json>`, as the `fw-reproduce` stage in `scripts/turbo-gate.sh` does. `fw/tmg10` to `fw/tmg19` pin LLVM/LLD 23.1.5, and `fw/tmg20` and later 23.1.6. `fw/tmg9` pins 23.1.4, whose source hash must first be added to `firmware/toolchain/llvm-sources.json`, and its stock base is 1.0.5.5. TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, and TMG2 does not rebuild to the same bytes; its tag says why. TMG22 is on commit `3774e98`; two firmware tests compare today's font tables with the ones there.
+Check out its tag and use that tag's own scripts and README: `git worktree add <folder> app/cN`. This tree's `build.py` and packager can't build an old release, except C39 and C40, which are still in `releases.json`. The tag's `releases.json` or README names the inputs by their old paths under `$TURBO_INPUTS`; the ZIPs of TMG2 to TMG24 are now in `$TURBO_INPUTS/old/releases/tmgN/`, the kept signed packages of C23 to C37 in `old/signed/`, and the stock 1.0.7 app in `old/stock/ipa/`. Put a copy where the tag looks for it, and don't change the tag's paths or hashes. A rebuilt firmware ZIP must have the SHA-256 in the table. The tags up to `fw/tmg19` have no toolchain container: run their `build.py` in this tree's container with the command below. This way `fw/tmg10`, `11`, `12`, `15`, `17`, `18` and `19` were rebuilt byte for byte (2026-12-02). `fw/tmg10` to `fw/tmg19` pin LLVM/LLD 23.1.5, and `fw/tmg20` and later 23.1.6. `fw/tmg9` pins 23.1.4, whose source hash must first be added to `firmware/toolchain/llvm-sources.json`, and its stock base is 1.0.5.5. TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, and TMG2 does not rebuild to the same bytes; its tag says why. TMG22 is on commit `3774e98`; two firmware tests compare today's font tables with the ones there.
+
+```sh
+# From this tree; <folder> is the tag's worktree, <stock zip> its stock firmware
+bash firmware/toolchain/run.sh --pins <folder>/firmware/build-inputs.json --ro <stock zip> --rw <folder> -- \
+  python3 -I <folder>/firmware/build.py --stock <stock zip> --llvm-bin /opt/llvm/bin --out <folder>/out
+```
 
 ## Not included
 
