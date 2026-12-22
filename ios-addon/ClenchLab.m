@@ -22,7 +22,7 @@ static NSString *const OwedKey=@"clenchLab.restoreOwed.v1";
 // Crash insurance: a capture rewrites its manifest (marked interrupted) this often.
 static const NSTimeInterval CheckpointSeconds=5;
 static const unsigned long long DumpCap=64ULL*1024*1024;
-// Lane T reads at most this many officialDump entries; the rest are skipped with a reason, never attached.
+// The decoder (tools/clench) reads at most this many officialDump entries; the rest are skipped with a reason, never attached.
 static const NSUInteger DumpFileCap=64;
 // Official files and events.jsonl count only when they fall inside the session's wall-clock window plus this slack.
 static const double WindowSlackMs=5000;
@@ -32,7 +32,7 @@ static const NSUInteger NotRunningReadings=2;
 // writer can flush and close its Ogg first.
 static const NSUInteger AttachSettleReadings=3;
 static const NSTimeInterval AttachSettleSeconds=2;
-// S2-01: an official file is copied only if it was last written by the session's effective receive deadline in wall time
+// An official file is copied only if it was last written by the session's effective receive deadline in wall time
 // (startWallMs + deadline s x 1000) plus this flush slack. The restored dump may keep the writer going after the session;
 // anything written later holds audio the user did not agree to put in the session ("written-after-session").
 static const double FlushSlackMs=5000;
@@ -79,7 +79,7 @@ static BOOL Envelope(NSData *d,uint64_t *version,uint64_t *type,NSRange *json,NS
    }
   }
  }
- // Business envelopes in this protocol are version 1 with a type; fields are bounded like Lane T's reader.
+ // Business envelopes in this protocol are version 1 with a type; fields are bounded like the decoder's (tools/clench).
  return *version==1&&(seen&4)&&json->length<=65536&&data->length<=65536;
 }
 static NSDictionary *EnvelopeJSON(NSData *d){uint64_t v,t;NSRange j,b;if(!Envelope(d,&v,&t,&j,&b)||j.location==NSNotFound||!j.length)return nil;id o=[NSJSONSerialization JSONObjectWithData:[d subdataWithRange:j] options:0 error:nil];return [o isKindOfClass:NSDictionary.class]?o:nil;}
@@ -103,7 +103,7 @@ NSDictionary *TIOClenchDumpConfig(NSDictionary *s){
  if(![s isKindOfClass:NSDictionary.class])return nil;NSArray *keys=@[@"dumpEnabled",@"dumpRealtimeAudio",@"dumpCachedAudio",@"dumpEvents"],*names=@[@"enabled",@"realtime",@"cached",@"events"];
  NSMutableDictionary *c=[NSMutableDictionary new];for(NSUInteger i=0;i<keys.count;i++){id v=s[keys[i]];if(![v isKindOfClass:NSNumber.class])return nil;c[names[i]]=@([v boolValue]);}return c;
 }
-// S2-03: cached-kind files have unverified provenance and are never attached, so the Lab does not force cached audio on;
+// Cached-kind files have unverified provenance and are never attached, so the Lab does not force cached audio on;
 // it keeps the user's prior cached setting.
 static NSDictionary *LabDump(NSDictionary *prior){return @{@"enabled":@YES,@"realtime":@YES,@"cached":@([prior[@"cached"] boolValue]),@"events":@YES};}
 static NSDictionary *ValidConfig(id c){if(![c isKindOfClass:NSDictionary.class]||[c count]!=4)return nil;NSMutableDictionary *o=[NSMutableDictionary new];for(NSString *k in @[@"enabled",@"realtime",@"cached",@"events"]){if(![c[k] isKindOfClass:NSNumber.class])return nil;o[k]=@([c[k] boolValue]);}return o;}
@@ -130,8 +130,8 @@ static NSString *BestTimeKey(NSDictionary *e,double *outMs){
  if(outMs)*outMs=bestMs;return best;
 }
 // Allow list, never a block list: anything not named here (text, payload, nested objects) is dropped. Only the best time
-// key is kept, so a reader that takes the first time key present (Lane T) reads the same timestamp the window used.
-// Kept values carry Lane T's types, so one odd event never makes the whole session undecodable: counts are booleans or
+// key is kept, so a reader that takes the first time key present (the decoder) reads the same timestamp the window used.
+// Kept values carry the decoder's types, so one odd event never makes the whole session undecodable: counts are booleans or
 // integers (int64/uint64; an integral float is written as an integer, a fractional one is dropped), tags are safe strings
 // up to 64 characters or integers 0...UINT32_MAX.
 static NSDictionary *FilterEvent(id e,double startMs,double endMs,NSMutableDictionary *dropped,NSString **why){
@@ -275,7 +275,7 @@ static NSDictionary *Attach(NSURL *dir,NSURL *home){
  NSInteger attempts=[m[@"officialAttachAttempts"] isKindOfClass:NSNumber.class]?[m[@"officialAttachAttempts"] integerValue]:0;BOOL retry=[m[@"officialAttach"] isEqual:@"retry"]&&attempts<MaxAttachAttempts;
  if([m[@"officialAttach"] isEqual:@"done"]||([m[@"officialAttach"] isEqual:@"retry"]&&!retry)){id events=m[@"officialEvents"];return @{@"files":@([m[@"officialDump"] count]),@"events":[events isKindOfClass:NSDictionary.class]&&[events[@"count"] isKindOfClass:NSNumber.class]?events[@"count"]:@0,@"skipped":@([m[@"officialDumpSkipped"] count]),@"alignment":@"unaligned",@"alreadyAttached":@YES,@"state":@"done"};}
  double startMs=[window[@"startMs"] doubleValue],endMs=[window[@"endMs"] doubleValue],fromMs=startMs-WindowSlackMs,toMs=endMs+WindowSlackMs;
- // S2-01: last writes count only up to the session's effective receive deadline in wall time (startWallMs + deadline x
+ // Last writes count only up to the session's effective receive deadline in wall time (startWallMs + deadline x
  // 1000) plus FlushSlackMs, however long the restored dump kept the official writer going. When the official session was
  // seen stopped (else this attach's own time) is recorded as a diagnostic only; it never widens what is copied.
  double deadline=SessionDeadline(m),anchorMs=[m[@"startWallMs"] isKindOfClass:NSNumber.class]?[m[@"startWallMs"] doubleValue]:startMs,writeLimitMs=anchorMs+deadline*1000+FlushSlackMs;
@@ -304,14 +304,14 @@ static NSDictionary *Attach(NSURL *dir,NSURL *home){
   if(claimedElsewhere){[skipped addObject:@{@"originalName":name,@"reason":@"attached-to-another-session"}];continue;}
   // The session schema carries Ogg Opus copies only; raw PCM debug files are listed but not copied.
   if(![@[@"ogg",@"opus"] containsObject:u.pathExtension.lowercaseString]){[skipped addObject:@{@"originalName":name,@"reason":@"not-ogg-opus"}];continue;}
-  // S2-03: a cached-kind file may hold audio the glasses cached before the session; its provenance is unverified, so it is
+  // A cached-kind file may hold audio the glasses cached before the session; its provenance is unverified, so it is
   // listed, never copied.
   NSString *lower=name.lowercaseString,*kind=[lower containsString:@"realtime"]?@"realtime":([lower containsString:@"cached"]?@"cached":@"unverified");
   if([kind isEqual:@"cached"]){[skipped addObject:@{@"originalName":name,@"reason":@"cached-provenance-unverified"}];continue;}
   if(dump.count>=DumpFileCap){[skipped addObject:@{@"originalName":name,@"reason":@"dump-cap-64-files"}];continue;}
   unsigned long long bytes=[now[@"size"] unsignedLongLongValue];if(total+bytes>DumpCap){[skipped addObject:@{@"originalName":name,@"reason":@"dump-cap-64MiB",@"bytes":@(bytes)}];continue;}
   if(!RealDir(folder)&&!NewDir(folder))return nil;
-  // Verbatim research copy: the official bytes (sha256 equals the source's), legacy granule clock included; Lane T reads
+  // Verbatim research copy: the official bytes (sha256 equals the source's), legacy granule clock included; the decoder reads
   // either clock and takes durations from the packet TOC. It stages in Documents/TurboIOAlwaysOnExports/<uuid>/; keep
   // that staging area out of backups.
   ExcludeFromBackup(staging);NSError *error=nil;NSString *granules=nil;NSURL *copy=TIOAOAudioCopyVerbatim(home,u,&granules,&error);ExcludeFromBackup(staging);if(!copy){[skipped addObject:@{@"originalName":name,@"reason":@"copy-failed"}];continue;}
@@ -432,7 +432,7 @@ void TIOClenchTapEvent(NSDictionary *event,NSTimeInterval arrival){
 @end
 
 // A capture that died mid-session (crash, jetsam: no WillTerminate) left its last checkpoint manifest. envelopes.rnp may
-// hold frames written after that checkpoint, which the manifest does not list (Lane T requires both to match), so the
+// hold frames written after that checkpoint, which the manifest does not list (the decoder requires both to match), so the
 // file is cut back to the checkpoint's byte count, once. A session in use (a live capture in this process) is never touched.
 static void RecoverInterrupted(NSURL *root){
  for(NSDictionary *row in TIOClenchListSessions(root)){
@@ -494,7 +494,7 @@ static void RecoverInterrupted(NSURL *root){
  else{_idleOutcome=@"already-enabled";[self note:@"idle-timer already enabled by another writer; left alone"];}
 }
 - (NSTimeInterval)now{return self.config.clock?self.config.clock():0;}
-// C2-1 anchor: the monotonic clock and the wall clock read back to back, nothing in between, so the pair names one instant.
+// Anchor: the monotonic clock and the wall clock read back to back, nothing in between, so the pair names one instant.
 - (NSTimeInterval)nowWithWall:(NSDate **)wall{NSTimeInterval t=[self now];*wall=self.config.wallClock?self.config.wallClock():NSDate.date;return t;}
 - (NSTimeInterval)deadline{NSTimeInterval d=self.config.receiveLimit;if(_stopAt>=0)d=MIN(d,_stopAt+self.config.stopTail);return d;}
 - (NSUInteger)markCount{return _marks.count;}
@@ -553,7 +553,7 @@ static void RecoverInterrupted(NSURL *root){
  _fd=fd;_prior=prior;_labDump=YES;_restoreExact=NO;_restoreReadBack=nil;_stopAt=-1;_lastArrival=0;_lastMark=0;_lastPacketAt=-1;_lastCounterAt=-1;_overrun=0;_storedBytes=0;_clamped=0;_officialRunningSeen=NO;_notRunning=0;_observedNotRunning=0;_target=[device copy];_restoreOutcome=nil;_officialStopWall=nil;_settleDir=nil;_settleCount=0;_idleUsed=NO;_idleRestored=NO;
  _marks=[NSMutableArray new];_packets=[NSMutableArray new];_counters=[NSMutableArray new];_log=[NSMutableArray new];_dropReasons=[NSMutableDictionary new];_channels=[NSMutableDictionary new];_eventTypes=[NSMutableDictionary new];_business=[NSMutableDictionary new];
  self.directory=dir;self.sessionId=sid;self.label=label;self.source=source;self.offObserved=NO;self.stopPending=YES;self.dumpRestored=NO;self.stopBasis=nil;self.lastStopReason=nil;self.durationSeconds=0;self.lastCounter=nil;
- // C2-1: t0 and startWallMs come from one back-to-back read.
+ // t0 and startWallMs come from one back-to-back read.
  NSDate *anchor=nil;_t0=[self nowWithWall:&anchor];_wallStart=anchor;_wallEnd=nil;self.phase=TIOClenchPhaseCapturing;TIOClenchBeginSessionWork(dir);
  [self note:submitted?@"dump-config lab (verified)":@"dump-config lab (verified; call returned NO)"];[self syncPending];[self holdIdleTimer];
  TapSink=self;atomic_store_explicit(&TapOn,true,memory_order_release);[self sample];[self checkpoint:0];[self changed_];return nil;
@@ -564,7 +564,7 @@ static void RecoverInterrupted(NSURL *root){
 }
 // Counters are recorded only up to the effective deadline (the receive limit, or an earlier stop plus its tail), so every
 // officialCounters[].t stays within durationSeconds. A later reading still informs the stop check below but is not stored.
-// C2-1: the official status is read first, then the anchor pair (monotonic, wall) back to back; t and wallMs come from that
+// The official status is read first, then the anchor pair (monotonic, wall) back to back; t and wallMs come from that
 // pair, so a slow status call never skews wallMs-1000*t.
 - (void)sample{
  NSDictionary *s=self.config.dumpStatus?self.config.dumpStatus():nil;id run=s[@"alwaysOnRunning"];NSDate *wall=nil;NSTimeInterval t=MAX(0,[self nowWithWall:&wall]-_t0);_lastCounterAt=t;

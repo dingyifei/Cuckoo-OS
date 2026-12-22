@@ -426,8 +426,8 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked,unsigned pa
  // again (a new link adopted or not yet). The block bits are boot-wide too, so they are named as such.
  if(phase==0)return [NSString stringWithFormat:@"AMS started earlier on this boot (%u link(s) adopted, %u start(s)), but has not started since the last disconnect (%@).",
   w[TMC_W_ADOPTIONS],w[TMC_W_START_FIRES],blocked.count?[@"last block this boot: " stringByAppendingString:[blocked componentsJoinedByString:@", "]]:@"no start check blocked this boot"];
- // TMG24 (101): a step past 30 s is only marked overdue and keeps waiting for the iPhone's answer. The overdue words are per
- // boot, so the mark must be this link's (REVIEW-DEVICE2 m1). Subscribe and the writes: the mark comes after this link's
+ // From TMG24 a step past 30 s is only marked overdue and keeps waiting for the iPhone's answer. The overdue words are per
+ // boot, so the mark must be this link's. Subscribe and the writes: the mark comes after this link's
  // subscribe call (word 40, stamped by every call). The search has no start tick: a mark older than the last subscribe call
  // or AMS result is an earlier link's; a newer one may still be, so that line says "this link or an earlier one".
  { unsigned op=B(w[TMC_W_PLAYER_OVERDUE],3);uint32_t om=w[TMC_W_OVERDUE_MS],sub=w[TMC_W_SUBSCRIBE_MS];
@@ -504,14 +504,14 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
     B(w[TMC_W_EVIDENCE_KIND],0),w[TMC_W_START_FIRES],w[TMC_W_START_BLOCKED],why.count?[why componentsJoinedByString:@", "]:@"-"]],
   // TMG24 (94, 97, 99): the AMS result's tick (word 38) and, in word 39, the events passed to ANCS while searching (16 bits), our
   // leading completion passed because ANCS was busy, while searching or after the busy stop (byte 2, not part of the first count) and the status of the completion claimed before the result
-  // (byte 3, 0xff: none). Firmware before (94) reads 0 there.
+  // (byte 3, 0xff: none). Firmware before TMG24 reads 0 there.
   @[@"Feed glasses discovery",[NSString stringWithFormat:@"searches %u (call fails %u), AMS results %u (last at %@), completions claimed %u (status %@), passed while searching %u, absent %u; our completion passed to a busy ANCS %u",
     w[TMC_W_SEARCHES],w[TMC_W_DISCOVER_FAILS],w[TMC_W_AMS_RESULTS],w[TMC_W_RESULT_MS]?[NSString stringWithFormat:@"%u ms",w[TMC_W_RESULT_MS]]:@"-",
     w[TMC_W_COMPLETIONS],w[TMC_W_COMPLETIONS]?Status8(B(w[TMC_W_SEARCH_PASSED],3)):@"-",w[TMC_W_SEARCH_PASSED]&0xffffu,w[TMC_W_AMS_ABSENT],B(w[TMC_W_SEARCH_PASSED],2)]],
   @[@"Feed glasses subscribe",[NSString stringWithFormat:@"EU find %@, found %@, subscribe call %@, done %@",Status8(B(w[TMC_W_SUBSCRIBE],0)),B(w[TMC_W_SUBSCRIBE],3)?@"yes":@"no",
     Status8(B(w[TMC_W_SUBSCRIBE],1)),Status8(B(w[TMC_W_SUBSCRIBE],2))]],
-  // TMG24 (102), words 40-43: the subscribe call's tick, each step's completion latency (16-bit ms, 0xffff = not yet), the
-  // steps marked overdue (past 30 s; they keep waiting) and the last one's phase and tick. Firmware before (102) reads 0.
+  // TMG24, words 40-43: the subscribe call's tick, each step's completion latency (16-bit ms, 0xffff = not yet), the
+  // steps marked overdue (past 30 s; they keep waiting) and the last one's phase and tick. Firmware before TMG24 reads 0.
   @[@"Feed glasses steps",StepsRow(w)],
   @[@"Feed glasses writes",[NSString stringWithFormat:@"track call %@, done %@; player call %@, done %@; ready %u (at %u ms)",Status8(B(w[TMC_W_WRITES],0)),Status8(B(w[TMC_W_WRITES],1)),
     Status8(B(w[TMC_W_WRITES],2)),Status8(B(w[TMC_W_WRITES],3)),w[TMC_W_READY],w[TMC_W_READY_MS]]],

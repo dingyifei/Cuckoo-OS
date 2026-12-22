@@ -278,9 +278,9 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
   [view.leadingAnchor constraintEqualToAnchor:header.layoutMarginsGuide.leadingAnchor],[view.trailingAnchor constraintEqualToAnchor:header.layoutMarginsGuide.trailingAnchor]]];
  return header;
 }
-/* The timer list is a page of its own, where the timers used to be an action sheet over this one. Going there and back
- * keeps the link as the sheet did: the token read on entry stays valid, so SET_TIME goes out alone, and coming back reads
- * nothing. Leaving the page any other way cancels and reads again as before; a real background while the list is up
+/* The timer list is a page of its own. Going there and back
+ * keeps the link: the token read on entry stays valid, so SET_TIME goes out alone, and coming back reads
+ * nothing. Leaving the page any other way cancels and reads again; a real background while the list is up
  * (presence) ends the request and clears covered, so coming back reads again. */
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];if(self.covered){self.covered=NO;return;}[self refresh];}
 - (void)viewWillDisappear:(BOOL)animated{
@@ -476,7 +476,7 @@ UIViewController *TIOGlassesLockPreviewController(NSString *fixture){
  if([fixture isEqual:@"unlocked"]||[fixture isEqual:@"nomotion"]||change)flags=TLK_F_ENABLED;
  else if([fixture isEqual:@"locked"])flags=TLK_F_ENABLED|TLK_F_LOCKED;
  else if([fixture isEqual:@"wrong"]){flags=TLK_F_ENABLED|TLK_F_LOCKED;wrong=3;unacked=3;}
- /* "unsupported": glasses without the lock; "none": no glasses connected (the unavailable page, device feedback 5); "unread":
+ /* "unsupported": glasses without the lock; "none": no glasses connected (the unavailable page); "unread":
   * glasses with the lock whose link takes nothing, so the page has no answer to show. */
  uint32_t caps=[fixture isEqual:@"unsupported"]?TD_CAPS_TMG9:[fixture isEqual:@"none"]?0:TD_CAP_PIN_LOCK;
  __block __weak TIOGlassesLockLink *weak=nil;NSString *peer=[fixture isEqual:@"none"]?@"":@"preview-lock";

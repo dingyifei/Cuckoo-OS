@@ -76,7 +76,7 @@
 #define TB_STOCK_WX_PLACE 0x0u           /* the place string inside the current weather */
 #define TB_STOCK_WX_TEMP 0xcu            /* the temperature */
 #define TB_STOCK_WX_ICON 0x10u           /* the icon code */
-/* Schedule element fields (TodoProtocol schedule parser and SchedulePersistence_Save; feasibility/data.md (b)). That the
+/* Schedule element fields (TodoProtocol schedule parser and SchedulePersistence_Save). That the
  * snapshot's schedule vector holds this element type is inferred, not shown. */
 #define TB_STOCK_SCHED_START 0x18u       /* startTime: u32 seconds since 1970, UTC */
 #define TB_STOCK_SCHED_END 0x1cu         /* endTime: u32 seconds since 1970, UTC */

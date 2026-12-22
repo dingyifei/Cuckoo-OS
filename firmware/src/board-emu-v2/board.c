@@ -1024,7 +1024,7 @@ static void probe_tick(void *timer){
         if(t->opened){t->opened=0;TLOG("[TurboBoard] opened cleared by=refused");}   /* That launch is over */
       }
       else if(r==TB_PROBE_REFUSED){t->msg_ms=stamp();redraw=true;}
-      /* Opened (emulator finding, acceptance item 7): stock returns from an app by restoring the board state, which it skips
+      /* Opened: stock returns from an app by restoring the board state, which it skips
        * as a same-state re-enter, so no board show runs and the show's clear never happens. The board goes back to the page
        * level here, while the app is in front: selection and message cleared, the page rebuilt from the root's copy (no
        * snapshot read, as a data update may also do behind an app). The timer is never deleted inside the rebuild: it is

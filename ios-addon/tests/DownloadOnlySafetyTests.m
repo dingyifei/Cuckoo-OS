@@ -1,10 +1,10 @@
-// G2 and G3 for the download-only host, on the pure model the export
+// The guard and Auto Update rows of the download-only host, on the pure model the export
 // panel and Addon.m use (DownloadOnlySafety.m). No UIKit, device or network.
-// G2: a hook install that cannot resolve its targets leaves the guard inactive
+// Guard: a hook install that cannot resolve its targets leaves the guard inactive
 //     and the panel unsafe, whatever Auto Update says.
 //     The guard row is green only once a stock rayneonet call has passed the hook;
 //     installed without that evidence it is amber.
-// G3: Auto Update is read (never written) from *_ota_firmware_auto_update keys.
+// Auto Update is read (never written) from *_ota_firmware_auto_update keys.
 #import "DownloadOnlySafety.h"
 #import "TIOLanguage.h"
 #include <assert.h>
@@ -60,7 +60,7 @@ static void CallOrigin(void){
 }
 int main(void){@autoreleasepool{
     NSDictionary *off=@{@"acct_ota_firmware_auto_update":@NO};
-    // G2: target check, each way it can fail.
+    // Target check, each way it can fail.
     Class bridge=Fake(@"FakeBridge",@"handleMethodCall:result:","v@:@@"),engine=Fake(@"FakeEngine",@"sendOnChannel:message:binaryReply:","v@:@@@");
     assert(TIOChannelHookTargetFailure(bridge,engine)==nil);
     struct {Class bridge,engine;NSString *needle;} bad[]={
@@ -95,7 +95,7 @@ int main(void){@autoreleasepool{
     assert(![TIOFirmwareExportSafetyModel(@"ios1037-download",YES,NO,YES,off)[@"safe"] boolValue]);
     assert(![TIOFirmwareExportSafetyModel(nil,YES,YES,YES,off)[@"safe"] boolValue]);
 
-    // G2 runtime evidence: the guard row's three states.
+    // Runtime evidence: the guard row's three states.
     // ok: hook installed, transport ready and a stock rayneonet call seen.
     assert([TIODownloadOnlyGuardLevelFor(@"ios1037-download",YES,YES,YES) isEqual:@"ok"]);
     assert([ok[@"guardLevel"] isEqual:@"ok"]&&[ok[@"stockTrafficSeen"] boolValue]&&[ok[@"guardKey"] isEqual:@"fwexport.guard.on"]&&[ok[@"guardDetail"] isEqual:@"fwexport.guard.on.detail"]);
@@ -143,7 +143,7 @@ int main(void){@autoreleasepool{
     CallOrigin();
     assert(!TIOChannelResultImageIsStock(@"/var/containers/Bundle/Application/X/Runner.app/Runner",addon,nil));
 
-    // G3: explicit off.
+    // Explicit off.
     for(NSDictionary *p in @[off,@{@"x_ota_firmware_auto_update":@"false"},@{@"a_ota_firmware_auto_update":@NO,@"b_ota_firmware_auto_update":@"false",@"unrelated":@YES}])
         assert(TIOAutoUpdateReadingFor(p)==TIOAutoUpdateReadingOff);
     // On, or any value that is not an explicit false; one bad key is enough (worst wins).

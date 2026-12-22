@@ -756,8 +756,8 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
     NSString *profile=TIOHostProfile();NSMutableArray<NSDictionary *> *groups=[NSMutableArray new];NSArray<NSDictionary *> *tiles=@[];
     for (NSDictionary *found in TIOHubSectionsForProfile(self.page,profile)) {NSDictionary *group=WithoutRefusedCards(found);if (!group) continue;if ([group[@"group"] integerValue]==TIOHubGroupTiles) tiles=group[@"rows"];else [groups addObject:group];}
     self.sections=groups;self.tileRows=tiles;
-    // The Glasses lock row is always shown (device feedback 5: hiding it on a stale or refused caps sample lost Unlock
-    // exactly while locked); its page explains when the glasses are missing or lack the lock. Only a page that has the
+    // The Glasses lock row is always shown: hiding it on a stale or refused caps sample would lose Unlock
+    // exactly while locked. Its page explains when the glasses are missing or lack the lock. Only a page that has the
     // row asks for the capability bits: the Glasses page, never Home and never the download-only host.
     if ([[groups valueForKeyPath:@"@unionOfArrays.rows.key"] containsObject:@"glassesLock"]) TIOGlassesLockHubRefresh();
     self.title=TIOHubPageTitle(self.page,profile);

@@ -41,7 +41,7 @@ _Alignas(16) static uint8_t A[TIO_TAIL_END];   /* the stock menu object plus the
 static uint32_t *word(void *app,unsigned off){return (uint32_t *)((uint8_t *)app+off);}
 /* The carousel motion state embedded in the menu object. Only its count and position have header names; the other motion internals
  * (CB(8), CB(9), CB(0xa), CB(0xb), CB(0xc), CB(0xd), CI(4), CF(0x14), CF(0x18)) stay as offsets. motion internals: reset, init and the step are
- * byte-identical between the bases (study-menu motion_same.py; f3 stepcmp.py); A.3 */
+ * byte-identical between the bases. */
 #define CB(o) (A[TIO_STOCK_MENU_MOTION+(o)])
 #define CI(o) (*(int32_t *)(A+TIO_STOCK_MENU_MOTION+(o)))
 #define CF(o) (*(float *)(A+TIO_STOCK_MENU_MOTION+(o)))

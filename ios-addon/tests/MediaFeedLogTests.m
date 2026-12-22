@@ -275,7 +275,7 @@ int main(void){
   TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
   CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS waiting for the iPhone: step 2 has gone past 30 s (at 51329 ms). It goes on when the iPhone answers, or on the next link."]);
   CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses steps"] isEqual:@"subscribe call at 21329 ms; subscribe done -, track done -, player done -; overdue 1 (last in phase 2 at 51329 ms)"]);
-  // REVIEW-DEVICE2 m1: the overdue words are per boot. A subscribe mark older than this link's subscribe call is an earlier
+  // The overdue words are per boot. A subscribe mark older than this link's subscribe call is an earlier
   // link's: "starting". A search mark: newer than the last subscribe call and AMS result, said with "or an earlier one";
   // older than either, not said.
   again[TMC_W_SUBSCRIBE_MS]=60000;TIOMediaWireLogReadCounters(YES);AnswerCounters(again);

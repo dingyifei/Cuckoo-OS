@@ -84,7 +84,7 @@ static void Reader(void){
  CHECK(!TFDecodeReply(Event(Record(5,TF_NO_SESSION+1,1)))&&!TFDecodeReply(Event(Record(6,TF_STOPPED+1,1)))&&!TFDecodeReply(Event(Record(7,4,1))));
  CHECK(!TFDecodeReply(Event(Record(20,7200001,4)))&&!TFDecodeReply(Event(Record(24,7201,4)))&&!TFDecodeReply(Event(Record(28,3,4))));
  for(unsigned i=48;i<60;i++)CHECK(!TFDecodeReply(Event(Record(i,1,1))));
- // Fields 5 and 6 of the stock message (TodoProtocol.m takes them) are refused here, as before C41. emit() writes the
+ // Fields 5 and 6 of the stock message (TodoProtocol.m takes them) are refused here. emit() writes the
  // message itself and adds none. If that changes, this line and the reader change together.
  NSMutableData *fields=[good mutableCopy];[fields appendBytes:(const uint8_t[]){40,5,48,2} length:4];CHECK(!TFDecodeReply(Event(fields)));
 }

@@ -22,7 +22,7 @@ FOUNDATION_EXPORT NSData *_Nullable TIOClenchWakeupPacket(NSInteger mode);
 // {enabled,realtime,cached,events} from an official getStatus dictionary, or nil if any flag is missing.
 FOUNDATION_EXPORT NSDictionary *_Nullable TIOClenchDumpConfig(NSDictionary *_Nullable status);
 // Allow-listed copy of one official events.jsonl object if its timestamp lies inside [start,end]; else nil.
-// Only timing, event type/source, VPU/VAD flags and masks, frame/byte/packet counts and taskId survive, with Lane T's
+// Only timing, event type/source, VPU/VAD flags and masks, frame/byte/packet counts and taskId survive, with the decoder's (tools/clench)
 // types: counts are booleans or integers (an integral float becomes an integer; a fractional one is dropped), tags are
 // short safe strings or integers 0...UINT32_MAX.
 FOUNDATION_EXPORT NSDictionary *_Nullable TIOClenchFilterOfficialEvent(id event, NSDate *start, NSDate *end);
@@ -45,7 +45,7 @@ FOUNDATION_EXPORT BOOL TIOClenchSessionInUse(NSURL *session);
 // deadline (receive limit, or an earlier stop plus its tail) + 5 s flush slack (else skipped "written-after-session"),
 // are not cached-kind (provenance unverified: skipped "cached-provenance-unverified") and are not listed by another Lab
 // session, up to 64 files and
-// 64 MiB (Lane T's bounds; the rest are skipped with reason "dump-cap-64-files" or "dump-cap-64MiB"), into
+// 64 MiB (the decoder's bounds; the rest are skipped with reason "dump-cap-64-files" or "dump-cap-64MiB"), into
 // <session>/official-dump/ with alignment "unaligned", and writes <session>/official-events.jsonl (Lab window only).
 // A file already open at Start (same path and inode in the snapshot; the dump was on and LifeLog running) is never copied:
 // it holds official audio from before Start, which the user did not consent to share. One that grew during the window is

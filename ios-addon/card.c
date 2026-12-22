@@ -19,7 +19,7 @@ static char *number(char *p,unsigned n){char t[6];unsigned c=0;do{t[c++]='0'+n%1
 static char *decimal(char *p,unsigned n,unsigned unit){p=number(p,n/unit);unsigned d=n%unit;if(d){*p++='.';p=number(p,d/(unit/10));}return p;}
 static void memory(char *b,const DCValues *v){char *p=literal(b,"RAM ");p=decimal(p,v->ramFree,10);p=literal(p," of ");p=decimal(p,v->ramTotal,10);literal(p," GB free");}
 static void disk(char *b,const DCValues *v){char *p=literal(b,"SSD ");p=decimal(p,v->diskFree,1000);p=literal(p," of ");p=decimal(p,v->diskTotal,1000);literal(p," TB free");}
-/* Layout, from spec/card/proposed.svg (a text box's top is its baseline minus 0.92 of the size): the machine line, RAM and SSD at the top,
+/* Layout (a text box's top is its baseline minus 0.92 of the size): the machine line, RAM and SSD at the top,
  * the three usage columns at the bottom (label, number, bar). Every box lies inside the 6 px safe area. */
 void *dc_render(const DCAPI *a,void *parent,const DCValues *v){
  if(!a||!parent||!v||!a->root||!a->text||!a->bar||!a->destroy)return NULL;

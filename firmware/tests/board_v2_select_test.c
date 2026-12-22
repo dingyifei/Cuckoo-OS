@@ -475,7 +475,7 @@ static void record(void)
     }
     CHECK(!with_byte(p, n, at[i], TB_BEYOND_KINDS) && !with_byte(p, n, at[i], 0xff));   /* an unknown kind */
     /* The one more kind, TB_BEYOND_DIAL, with arg 0: the full checker accepts it on
-     * the strip's two ends and refuses it for the second layer (rule 12); it has no stop. */
+     * the strip's two ends and refuses it for the second layer (rule 12). On the two ends it is a brightness stop (checked below). */
     {
       uint8_t q[TB_REC_MAX];
       memcpy(q, p, n); q[at[i]] = TB_BEYOND_DIAL; q[at[i] + 1] = 0;

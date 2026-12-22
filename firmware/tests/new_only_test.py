@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Mutation cases for build-inputs.json newOnly, the base-only stock rows (rows with no counterpart on the older base): build.py
-check_new_only, check_counterpart and its routes, displaced_pi and check_trampolines (and build()'s call of it),
+"""Mutation cases for build-inputs.json newOnly, the base-only stock rows (rows with no counterpart on the
+older base, or with one that the rebase rules cannot vouch for): build.py check_new_only, check_counterpart and its routes, displaced_pi and check_trampolines (and build()'s call of it),
 tools/new_only_block.py, and tools/rebase_apply.py new_only and --write. Offline: reads the stock AP images of 1.0.5.12,
 1.0.6.11 and 1.0.7.22 (all but the 1.0.5.12 one from $TURBO_INPUTS), each at its pinned hash.
 

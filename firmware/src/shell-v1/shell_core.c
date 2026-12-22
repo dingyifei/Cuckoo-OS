@@ -223,8 +223,8 @@ static unsigned ps(TSHState *s,Sink *k){
 }
 /* log: the ring is read twice, each time from its oldest byte (stock gives every reader its own place in it and never waits
  * in its read: what is there, or 0): once to count it, once to the window. -1: it could not be read, or no end was found.
- * Stock AP 1.0.7.22, static reading with P/si/index/idx.py (--release 1.0.7.22; the data addresses: the bt-shell fw HANDOFF,
- * section 6): FUN_104f67d4 registers "/dev/rnsyslog" with its file operations: open FUN_104f6494, read FUN_104f66f0, overrun
+ * Stock AP 1.0.7.22, read in its code:
+ * FUN_104f67d4 registers "/dev/rnsyslog" with its file operations: open FUN_104f6494, read FUN_104f66f0, overrun
  * skip FUN_104f63a0. open allocates a 0x20-byte reader of its own (FUN_1050251c(0x20)), starts it at the oldest byte and
  * links it into the device's reader list under BASEPRI 0x80; read takes its place from that open's private pointer (filep
  * +0x14), moves it past lapped bytes (FUN_104f63a0), copies what is there under BASEPRI 0x80 and returns the count, 0 when

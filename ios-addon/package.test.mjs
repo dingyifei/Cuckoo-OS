@@ -574,7 +574,7 @@ test('download-only host: Load installs only the guard hook and sends nothing on
  const guard=addon.match(/BOOL TIOHostDownloadOnlyGuardActive\(void\) \{([\s\S]*?)\n\}/);assert.ok(guard);
  for(const part of ['TIODownloadOnlyGuardActiveFor(TIOHostProfile(),TIOGlassesChannelHookInstalled(),[TIOOTAGuardStatus()[@"transportHookReady"] boolValue])','TIOOTADownloadOnlyHost()'])assert.ok(guard[1].includes(part),part);
  assert.doesNotMatch(guard[1],/\|\||TIOOTAFlashBuild/);
- // G2: a failed hook install on the download-only host is written to the load info.
+ // A failed hook install on the download-only host is written to the load info.
  assert.match(load,/if\(downloadOnly&&!TIOGlassesChannelHookInstalled\(\)\)\[loadInfo appendFormat:@"DOWNLOAD-ONLY GUARD NOT ACTIVE: [^"]*",TIOGlassesChannelHookFailure\(\)\];/);
  assert.match(load,/TIOOTADownloadOnlyGuardMarker\]/);
  assert.match(load,/downloadOnlyGuard=%d; stockTraffic=%d\\n%@\\n",[^;]*TIOGlassesChannelStockTrafficSeen\(\),TIOOTADownloadOnlyGuardMarker\]/);
@@ -583,7 +583,7 @@ test('download-only host: Load installs only the guard hook and sends nothing on
  const hook=src('GlassesChannelHook.m'),body=hook.slice(hook.indexOf('static void MethodHook('),hook.indexOf('static void Send('));
  const stages=src('MethodHookStages.h'),stage=stages.slice(stages.indexOf('static inline BOOL TIOMethodHookGuardStage('));
  const block=stage.indexOf('@try{otaBlocked=TIOOTAFlashBlockCallSnapshot(call,&teleprompter);}@catch(__unused id e){otaBlocked=YES;teleprompter=nil;}');assert.ok(block>0);
- // D5: the guard starts from blocked, and a teleprompter pass forwards the checked snapshot (or blocks when none can be built).
+ // The guard starts from blocked, and a teleprompter pass forwards the checked snapshot (or blocks when none can be built).
  assert.ok(stage.includes('NSDictionary *teleprompter=nil;BOOL otaBlocked=YES;'));
  assert.ok(stage.includes('if(!otaBlocked&&teleprompter){id checked=TIOStockTeleprompterForwardCall(teleprompter);if(checked)call=checked;else otaBlocked=YES;}'));
  assert.ok(stage.indexOf('TIOStockTeleprompterForwardCall(')<stage.indexOf('if(otaBlocked)'));
@@ -592,7 +592,7 @@ test('download-only host: Load installs only the guard hook and sends nothing on
  const allowed=body.indexOf('^(id forwarded,id reply){');assert.ok(allowed>0);
  for(const s of ['TIOGlassesLogBlockCall(forwarded)','TIOProtocolObserveCall(','TIOTodoObserveSnapshotMessage(','PriorMethod(self,cmd,forwarded,reply);'])assert.ok(body.indexOf(s)>allowed,s);
  assert.equal([...body.matchAll(/PriorMethod\(/g)].length,1);
- // G2 runtime evidence: MethodHook records a stock rayneonet call before the guard stage can
+ // Runtime evidence: MethodHook records a stock rayneonet call before the guard stage can
  // refuse it and return, and after the off-main sendFile redispatch (so one call counts once).
  const evidence=body.indexOf('RecordStockEvidence(call,result);');assert.ok(evidence>0);
  assert.equal(body.split('RecordStockEvidence(call,result);').length,2);
@@ -612,7 +612,7 @@ test('download-only host: Load installs only the guard hook and sends nothing on
  const root=new URL('.',import.meta.url),askers=fs.readdirSync(root,{recursive:true}).filter(f=>/\.(m|h|inc|mm)$/.test(f)&&!/^build\/|Tests?\.m$|^tests\/|^DownloadOnlySafety\.[mh]$/.test(f)&&/TIOChannelCallOrigin(In)?\(/.test(src(f))).sort();
  assert.deepEqual(askers,['GlassesChannelHook.m','WireLog.m']);
  assert.match(hook,/Installed=YES;InstallFailure=nil;TIOOTARecordTransportHookReady\(\);/);
- // G2: the install resolves both targets through the tested check and swaps nothing on failure.
+ // The install resolves both targets through the tested check and swaps nothing on failure.
  const install=hook.slice(hook.indexOf('BOOL TIOInstallGlassesChannelHook(void)'));
  const check=install.indexOf('NSString *failure=TIOChannelHookTargetFailure(bridge,engine);if(failure){InstallFailure=failure;return NO;}');
  assert.ok(check>0&&check<install.indexOf('method_setImplementation('));
@@ -928,7 +928,7 @@ test('the Chinese tile names have no space after 咕咕',()=>{
  const root=new URL('.',import.meta.url);
  for(const f of fs.readdirSync(root,{recursive:true}))if(/\.(m|h|c|py|jsonl)$/.test(f)&&!/^build\//.test(f))assert.doesNotMatch(fs.readFileSync(new URL(f,root),'utf8'),/咕咕 (显示|导航)/,f);
 });
-// G1: on the download-only host TIOOTAFlashBlockCall delegates before any flag-dependent code.
+// On the download-only host TIOOTAFlashBlockCall delegates before any flag-dependent code.
 test('download-only refusal comes first in TIOOTAFlashBlockCall and depends on no flag',()=>{
  const flash=fs.readFileSync(new URL('./ExperimentalOTAFlash.m',import.meta.url),'utf8');
  const body=flash.slice(flash.indexOf('BOOL TIOOTAFlashBlockCallSnapshot(id call,'));
@@ -958,9 +958,9 @@ test('download-only addon gate: guard symbols and marker are required',()=>{
   assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols.replace(' T '+name+'\n',' T '+name+'X\n'),addon));
  }
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,Buffer.alloc(64)),/download_only_guard_missing:marker/);
- // G4: an addon built before the businessId width check (marker 01) is refused.
+ // An addon built before the businessId width check (marker 01) is refused.
  assert.match(packaging.DOWNLOAD_ONLY_GUARD_MARKER,/GUARD-04; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed$/);
- // D5: an addon built before the teleprompter allow-list (marker 02) is refused.
+ // An addon built before the teleprompter allow-list (marker 02) is refused.
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,Buffer.from('ota guard=IOS1011-DOWNLOAD-GUARD-02; flag-independent; businessId above 255 refused; business 9 refused except the empty version query')),/download_only_guard_missing:marker/);
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,Buffer.from('ota guard=IOS1011-DOWNLOAD-GUARD-01; flag-independent; business 9 refused except the empty version query')),/download_only_guard_missing:marker/);
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,undefined),/marker/);
@@ -990,7 +990,7 @@ test('real addon build carries the download-only guard',t=>{
  const addon=path.join(packageTestDirectory,'build/mapkit/TurboIOPrivateAddon.dylib');if(!fs.existsSync(addon))return t.skip('build the embedded addon first');
  assert.ok(packaging.validateDownloadOnlyAddon(runFixtureCommand('/usr/bin/nm',['-g',addon],{encoding:'utf8',maxBuffer:64*1024*1024}),fs.readFileSync(addon)));
 });
-// G3: the export panel reads Auto Update and never writes RayNeo's preferences.
+// The export panel reads Auto Update and never writes RayNeo's preferences.
 test('export panel reads Auto Update without writing preferences',()=>{
  const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8');
  for(const f of ['FirmwareExportUI.m','DownloadOnlySafety.m']){

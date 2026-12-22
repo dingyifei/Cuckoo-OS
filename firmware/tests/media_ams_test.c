@@ -42,7 +42,7 @@ static uint8_t next_status(void) { return our_ops < 8 ? our_status[our_ops++] : 
 static int f_discover(void *ctx, void *conn, const uint8_t *u) { (void)ctx; gatt_calls++; assert(!memcmp(u, tma_ams_uuid, 20));
   if (discover_ret) return discover_ret;
   if (busy) queued_search++;                               /* would queue behind ANCS: C1 must make this impossible */
-  /* Stock order (DEVICE-RESULT-1 §1-§2): the search's completion first, then one result per service group. Not found:
+  /* Stock order: the search's completion first, then one result per service group. Not found:
      no callback at all on 1.0.6.11 (ams_present false), a completion with a status on 1.0.7.22 (search_status). */
   if (ams_present) { push(disc_done_status(conn, search_status, true));
     if (!search_status) for (unsigned g = 0; g < ams_groups; g++) push(disc_result(conn, tma_ams_uuid, (uint16_t)(AMS_START + 0x10 * g), (uint16_t)(AMS_END + 0x10 * g), true)); }
@@ -53,7 +53,7 @@ static int f_find(void *ctx, void *conn, uint16_t s, uint16_t e, const uint8_t *
   assert(s == AMS_START && e == AMS_END);
   if (!memcmp(u, tma_rc_uuid, 20)) { rc_finds++; *h = rc_find_handle; return rc_find_ret; }
   assert(!memcmp(u, tma_eu_uuid, 20)); *h = find_handle; return find_ret; }
-/* hold: our next subscribe or write completion is kept back in `held` (late, or never: DEVICE-RESULT-2) instead of queued. */
+/* hold: our next subscribe or write completion is kept back in `held` (late, or never) instead of queued. */
 static bool hold; static Ev held; static bool have_held;
 static void answer(Ev e) { if (hold) { assert(!have_held); held = e; have_held = true; hold = false; } else push(e); }
 /* TMG25: our Remote Command subscribe and writes answer apart from the Entity Update steps (their own status, never `hold`);
@@ -186,7 +186,7 @@ int main(void) {
   assert(st.cnt.notifies == 1 && st.cnt.applied == 1 && !st.cnt.notify_dropped);
   assert(st.cnt.start_blocked == 2 && st.cnt.blocked_bits == TMC_BLOCK_PHASE);   /* ANCS's first subscribe started ours; its next two found our search running */
 
-  // The late install (COUNTERS-NOTE.md §1): ANCS connected and subscribed before install, so nothing of ours ran: the
+  // The late install: ANCS connected and subscribed before install, so nothing of ours ran: the
   // counters show no adoption and no start. ANCS's next Control Point write (after a notification) starts it.
   reset(); tma_count_init(&st); ancs_connect(A); assert(tma_install(&st, publish, NULL)); run();
   assert(!st.cnt.adoptions && !st.cnt.start_fires && !st.cnt.start_blocked && st.phase == TMA_IDLE && !st.conn);
@@ -253,7 +253,7 @@ int main(void) {
   assert(st.cnt.start_blocked == blocked + 1 && (st.cnt.blocked_bits & TMC_BLOCK_EVIDENCE) && st.cnt.adoptions == 2);
   oracle(false);
 
-  // S8: AMS absent (no callback at all). Past 30 s the search is only marked overdue (DEVICE-RESULT-2): still SEARCH, not
+  // S8: AMS absent (no callback at all). Past 30 s the search is only marked overdue: still SEARCH, not
   // disabled, nothing restored. A switch-off then disables at once with its own reason, first cause and time; the discover
   // word stays until disconnect and passes ANCS's own events.
   reset(); tma_install(&st, publish, NULL); ams_present = false; busy = 0;
@@ -293,7 +293,7 @@ int main(void) {
   push(disc_done(A, true)); run(); oracle(false); assert(st.phase == TMA_SEARCH && st.cnt.pre_completions == 1 && !st.disabled);
   clock_ms += 30001; tma_tick(&st, clock_ms); assert(!st.disabled && st.cnt.overdue == 1 && st.phase == TMA_SEARCH && !st.cnt.off_reason);
 
-  // R1 (DEVICE-RESULT-2, the main regression): the device's timeline. The subscribe call returns, its completion is late:
+  // R1, a late subscribe completion, as the glasses have it. The subscribe call returns, its completion is late:
   // the old 5 s deadline passes, then 30 s, with LVGL ticks in between; then the completion comes with status 0. The step
   // was only marked overdue (once), so the completion continues to the track write and the link reaches READY.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "r", 1, false)); run();
@@ -376,7 +376,7 @@ int main(void) {
   clock_ms += 30000; tma_tick(&st, clock_ms); push(wr_done(B, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_IDLE);
   clock_ms += 30000; tma_tick(&st, clock_ms); assert(!st.cnt.overdue && !st.cnt.overdue_ms); oracle(false);
 
-  // D1 (DEVICE-RESULT-1): the device's order, completion then result, reaches SUBSCRIBE on the result itself, with no wait.
+  // D1: the order on the glasses, completion then result, reaches SUBSCRIBE on the result itself, with no wait.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run();
   push(wr_done(A, ANCS_CP, 0, false)); step(); assert(st.phase == TMA_SEARCH && qt - qh == 2);       /* start: completion, result queued */
   step(); assert(st.phase == TMA_SEARCH && st.cnt.pre_completions == 1 && st.pre_seen && !st.result_seen);
@@ -648,7 +648,7 @@ int main(void) {
   { const char list[] = {0, 1, 3, 4, 20}; push(note(A, RC, list, sizeof list, true)); run(); oracle(false);
     assert(st.rc_list == (TMA_RC_KNOWN | 0x1bu) && st.rcnt.notifies == 1);
     push(note(A, RC, "", 0, true)); run(); oracle(false); assert(st.rc_list == TMA_RC_KNOWN && st.rcnt.notifies == 2); }   /* an empty list is known */
-  // RC3 (study §6 test 1): a Remote Command write's completion with status 3 is claimed and never passed (stock ANCS would start
+  // RC3: a Remote Command write's completion with status 3 is claimed and never passed (stock ANCS would start
   // pairing): the write in flight (as the control thread leaves it) gets its status, AMS stays READY and on.
   st.rc_ticket = 5; __atomic_store_n(&st.rc_pending, 1, __ATOMIC_SEQ_CST);
   { unsigned before = st.claimed; push(wr_done(A, RC, 3, true)); run(); oracle(false);
@@ -659,7 +659,7 @@ int main(void) {
   assert(st.rc_done == TMA_RC_RECORD(6, 0, 0) && st.rcnt.done_ms == 2345 && st.rcnt.errors == 1);
   // RC4: a completion with nothing in flight (a late one) is claimed all the same and changes no record.
   push(wr_done(A, RC, 0x0e, true)); run(); oracle(false); assert(st.rc_done == TMA_RC_RECORD(6, 0, 0) && st.rcnt.unasked == 1);
-  // RC5 (study §6 test 2): disabled while a Remote Command write is in flight: settle keeps the write word (ANCS's own events
+  // RC5: disabled while a Remote Command write is in flight: settle keeps the write word (ANCS's own events
   // still pass through it), the completion is claimed, and only then the word goes back.
   st.rc_ticket = 7; __atomic_store_n(&st.rc_pending, 1, __ATOMIC_SEQ_CST); tma_disable(&st);
   push(note(A, ANCS_NS, "k", 1, false)); push(wr_done(A, ANCS_CP, 0, false)); run();
@@ -767,7 +767,7 @@ int main(void) {
 
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
        "disable with a pending op, missing anchor, malloc residual, P4-resume, second link, not installed; SR1-SR8 the Service Changed resume in each phase, spacing, bound, boot cap on unready resumes, disconnect, refusals, a failed resume write, notify purity; S14 stop then disable with a write due, "
-       "stopped across a reconnect; R1-R9 a late step, the search included, only marked overdue (DEVICE-RESULT-2); D1-D10 stock's completion-first search order: advance on the result, one leading "
+       "stopped across a reconnect; R1-R9 a late step, the search included, only marked overdue; D1-D10 stock's completion-first search order: advance on the result, one leading "
        "completion claimed, a busy one with status 0 passed and counted once per search, a failed one never passed, failed, refused and bad searches stop this link only, two groups, reconnect, another link; "
        "RC1-RC12 TMG25 Remote Command: looked up on the first start, subscribed once per link at READY, its list, write and subscribe completions "
        "claimed whatever their status and never passed, the write word kept while a write is in flight, misses, a refused subscribe, resume, disconnect, a disable or disconnect inside the control thread's run)");

@@ -66,22 +66,22 @@ enum { TMQ_QUERY = 0, TMQ_SET = 1, TMQ_COUNTERS = 2, TMQ_REMOTE = 3 };
 enum { TMQ_RC_PLAY = 0, TMQ_RC_PAUSE = 1, TMQ_RC_TOGGLE = 2, TMQ_RC_NEXT = 3, TMQ_RC_PREVIOUS = 4, TMQ_RC_LAST = 13, TMQ_RC_PROBE = 0xff };
 enum { TMQ_FROM_PHONE = 1, TMQ_FROM_LENS = 2 };   /* a button on the phone, or a lens key the phone relays */
 /* The counter words (TMC1), in page order. Byte-packed words list their bytes from the low end. Statuses read 0xff while
- * the operation has not happened. Counts are since boot. TMC_W_COMPLETIONS changed meaning in TMG24 (93): before, the
- * completions claimed after our AMS result; from (93), the one claimed before it (stock sends the completion first). */
+ * the operation has not happened. Counts are since boot. TMC_W_COMPLETIONS changed meaning in TMG24: before, the
+ * completions claimed after our AMS result; from TMG24, the one claimed before it (stock sends the completion first). */
 enum {
   TMC_W_INSTALL = 0,     /* install result (TMC_INSTALL_*) | guard seen | anchor present | stored switch on */
   TMC_W_STATE,           /* live (TMR_LIVE_*) | installed | disabled | AMS phase */
   TMC_W_GUARD_MS,        /* tick when the guard's decision was seen (0: not yet) */
   TMC_W_INSTALL_MS,      /* tick of the install (0: not installed) */
   TMC_W_ADOPTIONS,       /* ANCS connections adopted (the AMS generation) */
-  TMC_W_EVIDENCE,        /* C1 evidence set, count */
+  TMC_W_EVIDENCE,        /* times the evidence of ANCS's discovery was set (the start check needs it) */
   TMC_W_EVIDENCE_KIND,   /* kind that last set evidence (TMA_W_*) | last start-check blocked bits (TMC_BLOCK_*) | EU handle (16) */
   TMC_W_START_FIRES,     /* start checks that issued our search */
   TMC_W_START_BLOCKED,   /* write or subscribe completions seen while the start check could not fire */
   TMC_W_SEARCHES,        /* AMS service searches issued */
   TMC_W_DISCOVER_FAILS,  /* a search call refused at once (from TMG27 it stops music on that link only) */
   TMC_W_AMS_RESULTS,     /* AMS service results claimed */
-  TMC_W_COMPLETIONS,     /* search completions claimed: since TMG24 (93) only the one before our AMS result (pre_completions) */
+  TMC_W_COMPLETIONS,     /* search completions claimed: since TMG24 only the one before our AMS result (pre_completions) */
   TMC_W_AMS_ABSENT,      /* a failed search: completed with a status (counted from TMG27), or an AMS result with a status or a bad range; from TMG27 it stops music on that link only */
   TMC_W_SUBSCRIBE,       /* EU find status | subscribe call return | subscribe completion status | EU found (0/1) */
   TMC_W_WRITES,          /* track write call return | track completion status | player write call return | player completion status */
@@ -104,16 +104,16 @@ enum {
   TMC_W_NOW_MS,          /* tick at this read */
   TMC_W_CLAIMED,         /* events ours (AMS core) */
   TMC_W_SWITCH_GEN,      /* the switch record's generation */
-  /* Appended in TMG24 (94); never renumber. */
+  /* Appended in TMG24; never renumber. */
   TMC_W_RESULT_MS,       /* tick of the AMS result that ended the last search (0: none yet) */
   TMC_W_SEARCH_PASSED,   /* discover events on our link passed to ANCS while SEARCH (16) | our leading completion passed while ANCS was busy (from TMG27 only one with status 0), in SEARCH or after the busy stop (8; not a subset of the first count) | status of the claimed completion before our result (0xff: none) */
-  /* Appended in TMG24 (102), the step latencies (DEVICE-RESULT-2); deltas in ms, saturating at 0xffff, which also means "not yet". */
+  /* Appended in TMG24, the step latencies; deltas in ms, saturating at 0xffff, which also means "not yet". */
   TMC_W_SUBSCRIBE_MS,    /* tick when our subscribe call returned (0: none yet) */
   TMC_W_DONE_DELTAS,     /* subscribe completion - subscribe call (16) | track write completion - subscribe completion (16) */
   TMC_W_PLAYER_OVERDUE,  /* player write completion - track write completion (16) | steps marked overdue this boot (8, saturating) | phase of the last (8) */
   TMC_W_OVERDUE_MS,      /* tick of the last overdue mark (0: none) */
   TMC_W_BAD_FIRST = 44, TMC_W_BAD_LAST, TMC_W_BAD_LAST_MS, TMC_W_RESERVED_47,
-  /* Appended in TMG24 (P4-resume, DESIGN-v2.2.md); never renumber. Counts saturate here for display only. */
+  /* Appended in TMG24 (the resume after a Service Changed pause); never renumber. Counts saturate here for display only. */
   TMC_W_RESUMES = 48,    /* resumes started this boot (16) | resumes whose chain ended in READY (16); the difference failed */
   TMC_W_RESUME_MS,       /* tick of the last resume (0: none) */
   TMC_W_PAUSE_MS,        /* tick of the last Service Changed pause (0: none) */
@@ -140,7 +140,7 @@ enum {
 };
 /* The wake-up words' two spans: notifications closer than TMC_GROUP_MS share a group (a guess at one wake-up of the AP's
  * client thread, not a measured one); TMC_LINK_IDLE_MS is the quiet time after which stock relaxes the RNLink GATT link to
- * its slower interval (the glasses idle study, 2026-12-02), so a send after that much quiet may wake the link up again.
+ * its slower interval, so a send after that much quiet may wake the link up again.
  * Only traffic over BLE restarts that time, sent or received. While the iPhone's iAP2 session is open stock sends over
  * Bluetooth Classic, so a run whose sends all went that way adds to the low half of TMC_W_UPLINK only: that says nothing
  * about the Classic link.
@@ -149,7 +149,7 @@ enum {
 enum { TMC_GROUP_MS = 1000, TMC_LINK_IDLE_MS = 30000 };
 enum { TMC_INSTALL_NONE = 0, TMC_INSTALL_DONE = 1, TMC_INSTALL_REFUSED_LITERALS = 2, TMC_INSTALL_REFUSED_WORDS = 3 };
 enum { TMC_BLOCK_STATUS = 1u, TMC_BLOCK_PHASE = 2u, TMC_BLOCK_EVIDENCE = 4u, TMC_BLOCK_BUSY = 8u, TMC_BLOCK_DISABLED = 16u };
-/* Why the last P4-resume check did not fire (DESIGN-v2.2.md §3): the ANCS completion's status; ANCS's +5 not 0; ours still
+/* Why the last resume check did not fire: the ANCS completion's status; ANCS's +5 not 0; ours still
  * pending; under 5 s since this link's last resume; 3 resumes on this link without READY; 32 resumes this boot that did not
  * reach READY; a SEARCH-phase pause (no EU); disabled. */
 enum { TMC_RB_STATUS = 1u, TMC_RB_BUSY = 2u, TMC_RB_PENDING = 4u, TMC_RB_SPACING = 8u, TMC_RB_BOUND = 16u, TMC_RB_CAP = 32u,

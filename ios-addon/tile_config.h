@@ -7,7 +7,7 @@
  * get the 1.0.5.12-pair model (7 stock tiles, ids 0..6; module ids 7..12; wire and file version 1). A firmware
  * build for stock 1.0.6.11 gets 8 stock tiles (ids 0..7; module ids 8..13; version 2), which refuses version 1.
  * A firmware build for stock 1.0.7.22 gets the module tiles only (ids 0..5: Display, Navigation, Music, Focus, My Apps,
- * Camera; version 3): stock builds its own tile list there, and its tiles stay stock's (port decision D23). Version 3
+ * Camera; version 3): stock builds its own tile list there, and its tiles stay stock's. Version 3
  * refuses the version-2 files and requests of a 1.0.6.11 build.
  * With TIO_TUNER=1 (firmware_profile.h sets it for 1.0.7.22) the tuner is the seventh module tile: ids 0..6, Display,
  * Navigation, Music, Focus, Tuner, My Apps, Camera; version 4. Without it version 3 stays as it was, so a phone build can

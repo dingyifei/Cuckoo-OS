@@ -82,7 +82,7 @@ int main(int argc,char **argv){@autoreleasepool{
   void(^Settle)(TNVSession *,unsigned)=^(TNVSession *k,unsigned result){unsigned op=((const uint8_t *)kw.bytes)[5];NSString *native=[NSString stringWithFormat:@"keep-%u",++settled];
    ks(YES,native);[k consume:Ack(kw,result)];[k consume:File(native)];out=NO;if(!result){assert(!k.busy);if(op==TN_START||op==TN_UPDATE){maxCommit=MAX(maxCommit,now-lastCommit);lastCommit=now;}}};
   // A file settles 0.25 s after it went out, between pumps; every step ends with an offer (when on) and a pump. The UI pumps every 50 ms; a
-  // slower pump lands every time after the 0.2 s (1 s in the background) a pose waits, which is what used to crowd out the periodic UPDATE.
+  // slower pump lands every time after the 0.2 s (1 s in the background) a pose waits, which would crowd out the periodic UPDATE.
   void(^Drive)(TNVSession *,NSTimeInterval,NSTimeInterval,BOOL)=^(TNVSession *k,NSTimeInterval seconds,NSTimeInterval step,BOOL offers){
    NSTimeInterval end=now+seconds;while(now<end-1e-6){NSTimeInterval next=now+step;if(out&&sentAt+0.25<next){now=MAX(now,sentAt+0.25);Settle(k,0);}now=next;if(offers)[k offer:MapFrame()];[k pump];}
    maxSend=MAX(maxSend,now-lastSend);maxCommit=MAX(maxCommit,now-lastCommit);};
@@ -214,7 +214,7 @@ int main(int argc,char **argv){@autoreleasepool{
   down=YES;s=Make(83);assert([s start:Frame(90) always:NO]&&n==5);now+=0.05;[s pump];assert(s.active&&s.busy);Settle(s,@"down-1");assert(s.active);
   now+=1.1;[s offer:Frame(80)];[s pump];assert(n==6);Settle(s,@"down-2");down=NO;now+=0.05;[s pump];assert(s.active);down=YES;now+=0.05;[s pump];assert(s.failed);}
  // native-navigation-status.json (TNVStatusFile). A two-hour trip pumped every 50 ms, its content changing every second, writes once every
- // TNVStatusFileSeconds (it used to be rewritten every second: 7200 times), and builds its content at most once a second. A failure, a new
+ // TNVStatusFileSeconds (every second would be 7200 writes), and builds its content at most once a second. A failure, a new
  // session or a stop is written at once, and unchanged content is never written again.
  {__block NSTimeInterval t=0;__block NSUInteger written=0,builds=0,counter=0;__block NSData *last=nil;
   TNVStatusFile *f=[[TNVStatusFile alloc]initWithClock:^{return t;} write:^(NSData *json){written++;last=json;}];

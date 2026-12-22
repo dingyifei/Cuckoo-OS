@@ -869,7 +869,7 @@ static void TestUnreadObjects(void) {
     assert([r[4][@"method"] isEqualToString:@"?"] && !r[4][@"arguments"]);
 }
 
-// D5 forwards an allowed teleprompter send as a new call built from the checked snapshot. The recorder keeps the
+// The guard forwards an allowed teleprompter send as a new call built from the checked snapshot. The recorder keeps the
 // original d2n.call and adds the call the plugin received as d2n.forwarded with the same callSeq.
 static void TestForwarded(void) {
     NSURL *dir = TempDir();

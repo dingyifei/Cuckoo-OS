@@ -70,8 +70,8 @@ enum {TBL_WHY_OFF=0,       /* no target */
       TBL_WHY_UNSAFE,      /* Config2 BlockDis set or not read: no hold until the next insertion */
       TBL_WHY_NO_SOURCE,   /* the chip is not being fed (unplugged) */
       TBL_WHY_LAST=TBL_WHY_NO_SOURCE};
-/* Stock's charger type (R8): USB until the first link frame, BOX once the case or the TypeC clip has spoken. It tells
- * no case from clip, so the limit never acts on it; it is reported for the device check only. */
+/* Stock's charger type: USB until the first link frame, BOX once the case or the TypeC clip has spoken. It tells
+ * no case from clip, so the limit never acts on it; it is only reported. */
 enum {TBL_SOURCE_NONE=0,TBL_SOURCE_USB=1,TBL_SOURCE_BOX=2};
 /* The registers, by page and slot (MAX17335 datasheet register numbers; 0x1xx registers sit at the chip's second
  * address, which the stock read primitive selects itself). The only list of registers the glasses ever read. */

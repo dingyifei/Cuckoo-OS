@@ -6,7 +6,7 @@
  * host-tested in tests/board_v2_mainlay_test.c against tables generated from a design script
  * that computes the same layout.
  *
- * The rules, from the design script where Part C defers to it:
+ * The rules:
  * - Rows: text rows at y 62, 100, 138, 176 (28 px boxes, 38 px pitch); a full row is x 40..500, a half row 224 px (x 40..264
  *   or x 276..500). Each clock position leaves a list of rows, from the highest priority's place to the lowest.
  * - Lines, highest priority first: next turn, timer, event countdown, next event, top to-do, now playing. One per row while
@@ -108,7 +108,7 @@ enum { TB_SLOT_EMPTY,      /* slot byte 0 */
 /* What fell back (each is traced). */
 enum { TB_MLT_TOP_S = 1u << 0,        /* a top-band clock asked for another style or size: pixel S */
        TB_MLT_S_TO_M = 1u << 1,       /* S asked for outside the top band: M */
-       TB_MLT_RESOLVE = 1u << 2,      /* hollow M or analogue M: pixel M (3b) */
+       TB_MLT_RESOLVE = 1u << 2,      /* hollow M or analogue M: pixel M */
        TB_MLT_STEP = 1u << 3,         /* a column or corner clock wider than 224 px stepped down */
        TB_MLT_CENTRE_ROW = 1u << 4,   /* the centre clock's box removed a row */
        TB_MLT_DATE_STATUS = 1u << 5,  /* "date under the clock" kept in the status row (no room under this position) */
@@ -139,8 +139,8 @@ static inline bool tb_ml_column(unsigned pos)
   return pos == TB_POS_LEFT || pos == TB_POS_TOP_LEFT || pos == TB_POS_TOP_RIGHT || pos == TB_POS_BOTTOM_LEFT ||
          pos == TB_POS_BOTTOM_RIGHT;
 }
-/* The clock Main draws for a record and its box (*w x *h): the top band draws pixel S; S elsewhere draws M; 3b's rules
- * (tb_clock_resolve); in a column or a corner a box wider than 224 px steps down a size until it fits. */
+/* The clock Main draws for a record and its box (*w x *h): the top band draws pixel S; S elsewhere draws M, by the rules
+ * of tb_clock_resolve; in a column or a corner a box wider than 224 px steps down a size until it fits. */
 static inline TBClockPick tb_ml_clock(const uint8_t *rec, TBMLBox box, void *ctx, int *w, int *h, uint16_t *trace)
 {
   unsigned style = rec ? rec[TB_REC_MAIN_CLOCK] : TB_STYLE_PIXEL, size = rec ? rec[TB_REC_MAIN_CLOCK_SIZE] : TB_SIZE_L;
@@ -169,7 +169,7 @@ static inline TBClockPick tb_ml_clock(const uint8_t *rec, TBMLBox box, void *ctx
   }
   return p;
 }
-/* The top-left of the clock's box (w x h) for a position (design main_slots; the bottom band keeps 3b's lowest ink y 204). */
+/* The top-left of the clock's box (w x h) for a position (the bottom band keeps the lowest ink at y 204). */
 static inline TBRect tb_ml_clock_at(unsigned pos, int w, int h, bool date_under)
 {
   TBRect r = {0, 0, (int16_t)w, (int16_t)h};
@@ -255,7 +255,7 @@ static inline unsigned tb_ml_rows_minus(TBMLRow *rows, unsigned n, TBRect s)
   return k;
 }
 /* Design assign(): one item per row while they fit; then full rows split into halves, from the row of the lowest priority;
- * nosplit (the bottom band's one row, 3b) never splits. Writes up to TB_ML_ROWS * 2 rectangles; returns how many. */
+ * nosplit (the bottom band's one row) never splits. Writes up to TB_ML_ROWS * 2 rectangles; returns how many. */
 static inline unsigned tb_ml_assign(const TBMLRow *rows, unsigned n, unsigned items, bool nosplit, TBRect *out)
 {
   bool split[TB_ML_ROWS] = {false, false, false, false};

@@ -128,7 +128,7 @@ static void Stage0Rules(void){
     assert(TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@"9",@"payload":Frame(1,nil,nil)}}));
     assert(TIOOTAFlashBlockCall(@{@"arguments":@{@"businessId":@9,@"payload":Frame(1,nil,nil)}}));
     assert(!TIOOTAFlashBlockCall(Call(@20,Frame(4,@{@"Mode":@2},nil))));assert(!TIOOTAFlashBlockCall(Call(@255,Frame(4,@{@"Mode":@4},nil))));
-    // G4: no id that wraps to 9 (or is not a plain byte) gets past, not even with a read.
+    // No id that wraps to 9 (or is not a plain byte) gets past, not even with a read.
     for(id business in WideIds())for(NSData *payload in WidePayloads()){assert(TIOOTAFlashBlockCall(Call(business,payload)));Checked++;}
     // Un-scoped sendFile and OTA/upgrade-named methods stay refused.
     assert(TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendFile",@"arguments":@{@"path":@"/tmp/x.zip"}}));

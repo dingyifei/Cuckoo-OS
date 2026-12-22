@@ -32,7 +32,7 @@
 #define TSH_EARLY_MS 300000u      /* no session in the first five minutes after a start (the dump's TDD_UPTIME_MS) */
 #define TSH_LEASE_MS (TSH_LEASE_S*1000u)
 #define TSH_CHECK_MS 1000u        /* the lock ticks every 250 ms; the session is checked once a second (the gate walks the task table) */
-/* log: stock's ring is 0xffff8 bytes (its device state +4, read by idx.py; the bt-shell fw HANDOFF, section 6). A pass that
+/* log: stock's ring is 0xffff8 bytes (its device state +4, read in the stock code). A pass that
  * reads this much has not found the end: the ring is not the one known here, or it is filling faster than it is read; the
  * request fails. */
 #define TSH_LOG_READ_MAX 0x140000u

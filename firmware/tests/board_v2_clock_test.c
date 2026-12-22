@@ -316,10 +316,10 @@ static void write_face(const char *dir, const char *name, const uint8_t *buf, in
 static void analogue(const char *dir)
 {
   /* Digests (FNV-1a 64 of the d x d face, rows packed) of the reference grids, checked by eye from the PGMs a run with an
-   * output directory writes: ring, twelve ticks, hands and hub as B3 says; at 112 px the minute hand and the four long ticks
-   * both end 12 px from the edge, so the hand meets the tick it points at. Taken again for board5b(6), the 2 x 2
-   * supersampling (the edges of every stroke now take a quarter, a half or three quarters of the level), and checked by
-   * eye against the first build's faces at 4x: the same strokes, smoother edges. On a mismatch the .txt grid (" .:+#" for
+   * output directory writes: ring, twelve ticks, hands and hub; at 112 px the minute hand and the four long ticks
+   * both end 12 px from the edge, so the hand meets the tick it points at. With the 2 x 2 supersampling
+   * the edges of every stroke take a quarter, a half or three quarters of the level.
+   * On a mismatch the .txt grid (" .:+#" for
    * 0, 1/4, 1/2, 3/4, full) of a run with an output directory is the thing to diff. */
   static const struct { unsigned h, m; uint64_t ref84, ref112; } faces[] = {
     {12, 0, 0xa525acdf522cce41ull, 0x59b74ca1876ac747ull}, {3, 0, 0x3392e56ac71a7f41ull, 0x775cacb0e59bb5c7ull},

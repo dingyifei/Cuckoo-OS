@@ -8,7 +8,7 @@
 /* Versioned test template. RAM is tenths of GB, disk is GB. No credentials. */
 typedef struct {unsigned weekly,claude5h,claudeWeek,ramFree,ramTotal,diskFree,diskTotal,icons[3];} DCValues;
 bool dc_parse(const char *,size_t,DCValues *);
-/* Round 2 card (256x194, LensDashCard board). Intensities are the lens ladder of tio_ui.h written out as green values, because this file is
+/* The card (256x194, the LensDashCard board of docs/design-system). Intensities are the lens ladder of tio_ui.h written out as green values, because this file is
  * shared byte-for-byte with the phone: DC_MID = TIO_LENS_MID, DC_HIGH = TIO_LENS_HIGH, DC_FULL = TIO_LENS_FULL, DC_TRACK = TIO_LENS_TRACK
  * (native.c asserts it). No icons and no divider lines: the wire still carries icons[3] and dc_parse still checks it, dc_render ignores it. */
 #define DC_W 256

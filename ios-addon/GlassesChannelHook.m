@@ -129,7 +129,7 @@ static void ObserveCall(id plugin,NSString *method,NSDictionary *args){
 }
 static void MethodHook(id self,SEL cmd,id call,id result){
     // Fixed order (package.test.mjs checks it): wire log claim, main-thread hop, stock evidence, then
-    // TIOMethodHookGuardStage (wire log wrap, guard, D5 forward, blocked reply), then the prior method.
+    // TIOMethodHookGuardStage (wire log wrap, guard, forward of the checked teleprompter copy, blocked reply), then the prior method.
     NSString *wireChannel=nil;
 #if TIO_WIRE_LOG
     wireChannel=TIOWireLogClaimBridgeCall(); // passive; first so the sendFile re-dispatch below still counts as the bridge's

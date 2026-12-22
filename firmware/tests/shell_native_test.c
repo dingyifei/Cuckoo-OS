@@ -189,7 +189,7 @@ int main(void){
  {static uint8_t out[70*1024];uint16_t f;uint32_t t;path("/tmp/big");size_t n=whole(TSH_CMD_CAT,out,sizeof out,&f,&t);
   CHECK(n==65536&&!memcmp(out,Big,n)&&f==(TSH_F_LAST|TSH_F_TRUNCATED)&&t==65536);
   CHECK(run_(TSH_CMD_CAT,256)==TSH_R_OK&&Last.total==65536&&!Last.flags&&!memcmp(Last.payload,Big+256,256));
-  CHECK(run_(TSH_CMD_CAT,65536)==TSH_R_INVALID);   /* at the cap: refused (Amendment 3 item 2), the page before it is the last */
+  CHECK(run_(TSH_CMD_CAT,65536)==TSH_R_INVALID);   /* at the cap: refused, the page before it is the last */
   CHECK(run_(TSH_CMD_CAT,65280)==TSH_R_OK&&Last.length==256&&Last.flags==(TSH_F_LAST|TSH_F_TRUNCATED)&&!memcmp(Last.payload,Big+65280,256));
   path("/proc/1/status");static uint8_t out2[70*1024];size_t m=whole(TSH_CMD_CAT,out2,sizeof out2,&f,&t);CHECK(m==65536&&!memcmp(out2,StatusBig,m)&&f==(TSH_F_LAST|TSH_F_TRUNCATED));
   CHECK(run_(TSH_CMD_CAT,512)==TSH_R_OK&&Last.total==TSH_TOTAL_UNKNOWN&&!memcmp(Last.payload,StatusBig+512,256));   /* /proc: size 0, so not known */

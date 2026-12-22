@@ -8,7 +8,7 @@ UIViewController *TIOBatteryController(void);
 UIViewController *TIOBatteryLabController(void);
 /* Replies (TBA:) are routed to the app's one battery link through this. */
 BOOL TIOBatteryConsume(NSDictionary *event);
-/* The charge limit's re-arm (O1, docs/battery-design.md section 9): the glasses keep the limit in RAM only, so the phone
+/* The charge limit's re-arm (docs/battery-design.md section 9): the glasses keep the limit in RAM only, so the phone
  * sends its setting each time glasses connect (5 s after, once their capability bits are known) and each time the app
  * comes to the front with glasses connected that have not had it yet. Retries a refused or unanswered send 3 times,
  * 2 s apart. Sends nothing to glasses without TD_CAP_BATTERY_LIMIT. Also reads page 0 of each chip once per connection

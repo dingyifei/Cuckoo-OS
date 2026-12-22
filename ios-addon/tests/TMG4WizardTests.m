@@ -237,7 +237,7 @@ int main(int argc,char **argv){@autoreleasepool{
  // No TTL/TLG/TDG or nav reply/capability has been provided. The real business-9
  // observer and authorization policy must still permit the old installed OS.
  assert([Snapshot(NO)[@"canDownload"]boolValue]);assert(![Snapshot(NO)[@"canAuthorize"]boolValue]);Refused();
- // G4: the bridge narrows businessId with UInt8(truncating:). Ids that wrap to 9 (or are not a plain
+ // The bridge narrows businessId with UInt8(truncating:). Ids that wrap to 9 (or are not a plain
  // byte) are refused on send and ignored by the receive monitor; a non-9 byte still passes.
  NSArray *wide=@[@265,@521,@0x109,@65545,@0x10009,@256,@0x100000009ULL,@(-247),@(-1),@9.0,@265.0,@9.5,@YES,@NO,@(UINT32_MAX)];
  for(id business in wide){

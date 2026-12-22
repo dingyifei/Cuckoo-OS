@@ -242,7 +242,7 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
 - (void)limitAnswered;
 - (void)observe:(NSNotificationCenter *)center linkChanged:(NSString *)linkChanged deviceChanged:(NSString *)deviceChanged active:(NSString *)active linkState:(NSInteger(^)(void))linkState;
 @end
-/* The charge limit's re-arm (O1: the glasses keep the limit in RAM only), with its state, so battery-info tests it.
+/* The charge limit's re-arm (the glasses keep the limit in RAM only), with its state, so battery-info tests it.
  * One per app (BatteryInfoUI.m). armedPeer: the peer whose glasses answered the chosen setting; pending: the chosen
  * setting has not reached the glasses connected now (the row says Not saved); note: why the last set did not. Nothing
  * is asked for or sent before a level is chosen. `after` runs a block later on the main queue, `whenIdle` once the

@@ -111,8 +111,8 @@ enum { TB_ACTION_DOWN = 1, TB_ACTION_UP = 2 };
  * right = (1, 0), an open stop for the app list; Left 2 holds Recorder, Captions, Missing and Late. 214 bytes.
  *
  * The clock test strips, compiled in instead of the strip above only when TB_TEST_CLOCKS
- * (tb_switches.h) is 1 or 2, each built as its own ZIP under its own label. 1: Main hollow XL and six pages of clock blocks
- * ; 2: Main solid L; a 2x1 page (thin, segment: L); a 3x3 page with a dot-matrix clock over two cells (L) and
+ * (tb_switches.h) is 1 or 2, each built as its own ZIP under its own label. 1: Main hollow XL and six pages of clock blocks;
+ * 2: Main solid L; a 2x1 page (thin, segment: L); a 3x3 page with a dot-matrix clock over two cells (L) and
  * an analogue one in a cell (falls back); a 3x3 page of eight clocks at M (every style, the two refusals and style 0); a 2x4
  * page with two-row blocks (analogue L, segment, dot matrix) and a pixel cell (S); a 4x4 page with one clock in one cell
  * (S). By the size rule of a block's rectangle a 2x1 cell gives dot

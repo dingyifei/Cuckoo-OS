@@ -77,7 +77,7 @@ static void CheckManifest(NSDictionary *m,NSString *commit){
  last=-1;for(NSDictionary *c in m[@"officialCounters"]){double t=[c[@"t"] doubleValue];assert(IsNum(c[@"t"])&&t>=last&&t>=0&&t<=duration);last=t;assert(IsNum(c[@"wallMs"])&&[c[@"wallMs"] doubleValue]>=1.5e12&&[c[@"wallMs"] doubleValue]<=2.5e12);}
  NSRegularExpression *dumpName=[NSRegularExpression regularExpressionWithPattern:@"^official-dump/[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.(ogg|opus)$" options:0 error:nil];
  for(NSDictionary *e in m[@"officialDump"]){assert([e[@"alignment"] isEqual:@"unaligned"]&&[dumpName numberOfMatchesInString:e[@"file"] options:0 range:NSMakeRange(0,[e[@"file"] length])]==1&&IsBool(e[@"copyFinalized"])&&IsInt(e[@"bytes"])&&[e[@"bytes"] integerValue]>=1);
-  assert(IsBool(e[@"writtenAfterLabWindow"])&&IsBool(e[@"copyVerbatim"])&&![e[@"sourceKind"] isEqual:@"cached"]);} // C2-5: JSON booleans; S2-03: no cached-kind copies
+  assert(IsBool(e[@"writtenAfterLabWindow"])&&IsBool(e[@"copyVerbatim"])&&![e[@"sourceKind"] isEqual:@"cached"]);} // JSON booleans; no cached-kind copies
  assert(IsBool(m[@"dumpRestored"])&&IsBool(m[@"dumpRestoreExact"]));
  assert([m[@"officialDump"] isKindOfClass:NSArray.class]&&[m[@"officialEvents"] isKindOfClass:NSDictionary.class]&&m[@"stopBasis"]);
  for(NSDictionary *c in m[@"officialCounters"])for(NSString *k in @[@"t",@"realtimePackets",@"cachedPackets",@"alwaysOnRunning"])assert(c[k]);
@@ -287,7 +287,7 @@ static void TestAttachAndZip(void){
  Fake *f=NewFake(NO,NO);NSURL *root=NewRoot();Now=0;TIOClenchSession *s=Started(f,root,Defaults(),@"double-tap");Now=1;assert([s mark]);
  NSFileHandle *h=[NSFileHandle fileHandleForWritingToURL:oldURL error:nil];[h seekToEndOfFile];[h writeData:a];[h closeFile];Times(oldURL,Wall0-3600,Wall0-10); // grew, but last written before the window
  Put(sessions,@"realtime_first.ogg",a,Wall0+0.5,Wall0+3);Put(sessions,@"realtime_new.ogg",b,Wall0+0.5,Wall0+4);
- // Outside the window, written after the session, cached-kind (S2-03: provenance unverified) or not Ogg: never copied, each with its reason.
+ // Outside the window, written after the session, cached-kind (provenance unverified) or not Ogg: never copied, each with its reason.
  Put(sessions,@"cached_new.ogg",Ogg(3,7),Wall0+0.5,Wall0+3);
  Put(sessions,@"realtime_late.ogg",Ogg(2,3),Wall0+1,Wall0+60);Put(sessions,@"realtime_after.ogg",Ogg(2,4),Wall0+300,Wall0+301);
  Put(sessions,@"realtime_long.ogg",Ogg(2,8),Wall0+1,Wall0+700);
@@ -304,7 +304,7 @@ static void TestAttachAndZip(void){
  assert(TIOClenchDeleteSession(root,other.directory));
  NSDictionary *m=Manifest(s.directory);CheckManifest(m,@"0123abcd-dirty");assert([m[@"officialAttach"] isEqual:@"done"]&&[m[@"officialDump"] count]==2&&[m[@"officialSnapshotTruncated"] isEqual:@NO]&&[m[@"officialListingTruncated"] isEqual:@NO]&&[m[@"officialAttachAttempts"] isEqual:@1]);
  // The capture saw the official stop at 6.5 s (first NO reading after the prompt, glasses connected): last writes count to 6.5+5 s.
- // S2-01: last writes count to startWallMs + the effective deadline (stop 2 s + 5 s tail) + 5 s flush slack; the observed stop is a diagnostic.
+ // Last writes count to startWallMs + the effective deadline (stop 2 s + 5 s tail) + 5 s flush slack; the observed stop is a diagnostic.
  assert([m[@"officialStopObservedMs"] isEqual:@((Wall0+6.5)*1000)]&&[m[@"officialAttachWindow"][@"officialStopSource"] isEqual:@"observed"]&&[m[@"officialAttachWindow"][@"writeLimitMs"] isEqual:@((Wall0+12)*1000)]&&[m[@"officialAttachWindow"][@"effectiveDeadlineSeconds"] isEqual:@7]&&!m[@"officialAttachWindow"][@"lateWriteGraceMs"]);
  for(NSDictionary *e in m[@"officialDump"])assert([e[@"writtenAfterLabWindow"] isEqual:@NO]);
  NSMutableSet *kinds=[NSMutableSet new];for(NSDictionary *e in m[@"officialDump"]){NSData *copy=[NSData dataWithContentsOfURL:[s.directory URLByAppendingPathComponent:e[@"file"]]];
@@ -362,9 +362,9 @@ static void TestManyOfficialFiles(void){
  assert([m[@"officialSnapshotTruncated"] isEqual:@NO]&&[m[@"officialListingTruncated"] isEqual:@NO]&&[m[@"officialDump"] count]==1&&[m[@"officialDump"][0][@"originalName"] isEqual:@"realtime_new.ogg"]);
  for(NSDictionary *k in m[@"officialDumpSkipped"])assert([k[@"reason"] isEqual:@"created-before-session"]&&![k[@"originalName"] isEqual:@"realtime_new.ogg"]);
 }
-// P-CORR-1/3: the restored dump (prior on) keeps the official writer going after the Lab window until the user stops
+// The restored dump (prior on) keeps the official writer going after the Lab window until the user stops
 // LifeLog. Auto-attach waits for a settled stop with the session's glasses connected and records when it was seen.
-// S2-01: a file born inside the window but still written after the effective deadline (stop 2 s + 5 s tail) plus the 5 s
+// A file born inside the window but still written after the effective deadline (stop 2 s + 5 s tail) plus the 5 s
 // flush slack holds audio from after the session: it is skipped "written-after-session", however late the stop was seen.
 static void TestLateWriter(void){
  NSURL *home=[[NSURL fileURLWithPath:Home] URLByAppendingPathComponent:@"official-late"],*day=[home URLByAppendingPathComponent:@"Documents/always_on_debug/sessions/late"];assert([NSFileManager.defaultManager createDirectoryAtURL:day withIntermediateDirectories:YES attributes:nil error:nil]);
@@ -408,7 +408,7 @@ static void TestUserChangedDump(void){
  f.status[@"dumpEnabled"]=@YES;again=[[TIOClenchSession alloc]initWithConfig:s.config];calls=f.calls.count;
  assert([again restorePendingDump]&&f.calls.count==calls+1&&![f.status[@"dumpEnabled"] boolValue]&&!again.pending);
 }
-// P-CORR-5: a dump-only record (failed enable and failed restore) whose official interface then disappears can still be
+// A dump-only record (failed enable and failed restore) whose official interface then disappears can still be
 // waived by the user's confirmation, so Start is not blocked for good.
 static void TestDumpOnlyWaiver(void){
  Fake *f=NewFake(NO,NO);NSUserDefaults *d=Defaults();NSURL *root=NewRoot();f.ignoreEvents=YES;TIOClenchSession *s=[[TIOClenchSession alloc]initWithConfig:Config(f,root,d)];__block Fake *flip=f;
@@ -417,8 +417,8 @@ static void TestDumpOnlyWaiver(void){
  f.statusNil=YES;TIOClenchSession *next=[[TIOClenchSession alloc]initWithConfig:Config(f,root,d)];assert(next.pending&&![next retryPending]&&![next restorePendingDump]);
  assert([next confirmPhysicalStop]&&!next.pending&&![d dictionaryForKey:@"clenchLab.pending.v1"]);
 }
-// P-CORR-A: auto-lock would resign the app and end the capture. The idle timer is disabled while capturing and the value
-// seen at Start comes back on every end path; a refused Start and crash recovery never touch it. S1-3: when it was already
+// Auto-lock would resign the app and end the capture. The idle timer is disabled while capturing and the value
+// seen at Start comes back on every end path; a refused Start and crash recovery never touch it. When it was already
 // disabled at Start (another holder), the Lab never writes it at all.
 static void TestIdleTimer(void){
  for(NSString *path in @[@"manual-tail",@"cutoff",@"background",@"device-changed",@"device-lost",@"storage-cap"])for(int prior=0;prior<2;prior++){
@@ -445,7 +445,7 @@ static void TestIdleTimer(void){
  f=NewFake(NO,NO);NSURL *root=NewRoot();NSUserDefaults *d=Defaults();Now=0;s=Started(f,root,d,@"chew");f.sticks=NO;[s lifecycleStop:@"app-inactive"];assert(!f.idle&&f.idleSets==2&&[s.pending[@"dumpRestored"] isEqual:@NO]);
  f.sticks=YES;f.idle=YES;TIOClenchSession *again=[[TIOClenchSession alloc]initWithConfig:Config(f,root,d)];assert([again restorePendingDump]);[again releaseIdleTimer];assert(f.idle&&f.idleSets==2&&!again.holdsIdleTimer);
 }
-// P-CORR-B: every session folder is ordered by creation before the 200-row cap, so the newest are never dropped, however
+// Every session folder is ordered by creation before the 200-row cap, so the newest are never dropped, however
 // the directory listing orders them and whatever later manifest writes do to modification times.
 static void TestListOrder(void){
  NSFileManager *fm=NSFileManager.defaultManager;NSURL *root=NewRoot();assert([fm createDirectoryAtURL:root withIntermediateDirectories:YES attributes:nil error:nil]);
@@ -458,7 +458,7 @@ static void TestListOrder(void){
  for(NSUInteger k=0;k<200;k++){assert([list[k][@"id"] isEqual:order[229-k].lastPathComponent]&&[list[k][@"complete"] isEqual:@YES]&&[list[k][@"manifest"][@"label"] isEqual:@"chew"]);}
  for(NSDictionary *row in list)assert(![row[@"id"] isEqual:order[0].lastPathComponent]);
 }
-// P-CORR-C: the manual Attach passes the same gate as the automatic one: LifeLog stopped, the session's own glasses
+// The manual Attach passes the same gate as the automatic one: LifeLog stopped, the session's own glasses
 // connected (a link loss or other glasses never count) and settled over three readings spanning 2 s.
 static void TestAttachGate(void){
  NSURL *home=[[NSURL fileURLWithPath:Home] URLByAppendingPathComponent:@"official-gate"],*day=[home URLByAppendingPathComponent:@"Documents/always_on_debug/sessions/gate"];assert([NSFileManager.defaultManager createDirectoryAtURL:day withIntermediateDirectories:YES attributes:nil error:nil]);
@@ -478,7 +478,7 @@ static void TestAttachGate(void){
  Fake *g=NewFake(NO,NO);TIOClenchConfig *gc=Config(g,NewRoot(),Defaults());gc.officialHome=home;Now=0;TIOClenchSession *t=[[TIOClenchSession alloc]initWithConfig:gc];assert(![t startWithLabel:@"chew" source:@"lifelog"]);
  g.sticks=NO;Now=1;[t lifecycleStop:@"app-inactive"];g.status[@"alwaysOnRunning"]=@NO;for(double n=2;n<6;n++){Now=n;assert([[t attachGate:t.directory] isEqual:@"dump-outstanding"]);}
 }
-// P-CORR-D: duration and stored counters end at the session's effective deadline (an earlier stop plus its tail), not at
+// Duration and stored counters end at the session's effective deadline (an earlier stop plus its tail), not at
 // the 125 s receive limit, however late the finishing tick runs.
 static void TestEffectiveDeadline(void){
  Fake *f=NewFake(NO,NO);Now=0;TIOClenchSession *s=Started(f,NewRoot(),Defaults(),@"talk");Now=10;[s requestStop:@"manual"];Now=12;[s tick];
@@ -491,7 +491,7 @@ static void TestEffectiveDeadline(void){
  Now=0;s=Started(NewFake(NO,NO),NewRoot(),Defaults(),@"talk");Now=10;[s requestStop:@"manual"];[s receiveBusiness:13 payload:A3(1) device:@"device-A" arrival:14.5];Now=200;[s tick];
  m=Manifest(s.directory);CheckManifest(m,@"0123abcd-dirty");assert([m[@"durationSeconds"] isEqual:@15]&&[m[@"packets"] count]==1);
 }
-// P-CORR-E: the key name decides the unit before the magnitude, and the best time key wins over the first that parses.
+// The key name decides the unit before the magnitude, and the best time key wins over the first that parses.
 static void TestEventTimeKeys(void){
  NSDate *s=[NSDate dateWithTimeIntervalSince1970:Wall0],*e=[NSDate dateWithTimeIntervalSince1970:Wall0+130];NSISO8601DateFormatter *f=[NSISO8601DateFormatter new];
  assert(!TIOClenchFilterOfficialEvent(@{@"eventTsMs":@(Wall0+5),@"vpuMask":@1},s,e));              // epoch seconds under an ms name: no time
@@ -505,7 +505,7 @@ static void TestEventTimeKeys(void){
  o=TIOClenchFilterOfficialEvent(@{@"eventTsMs":@"soon",@"time":@(Wall0+5)},s,e);assert([o isEqual:(@{@"time":@(Wall0+5)})]);
  o=TIOClenchFilterOfficialEvent(@{@"eventTsMs":@((Wall0+6)*1000),@"eventTs":@((Wall0+6)*1000),@"frameCount":@2},s,e);assert([o isEqual:(@{@"eventTsMs":@((Wall0+6)*1000),@"frameCount":@2})]); // one time key kept
 }
-// P-CORR-F / S1-1: the dump was on and LifeLog running at Start, so the official file was already open (in the start
+// The dump was on and LifeLog running at Start, so the official file was already open (in the start
 // snapshot, same inode). Everything before its size at Start is official audio from before the session (up to hours of
 // LifeLog), so it is never copied into the session or its share zip, however much it grew during the window; it is skipped
 // with its reason and size at Start. A file born inside the window is still attached.
@@ -534,7 +534,7 @@ static void TestPreExistingGrown(void){
  assert(zip&&[z rangeOfData:head options:0 range:NSMakeRange(0,z.length)].location==NSNotFound&&[z rangeOfData:fresh options:0 range:NSMakeRange(0,z.length)].location!=NSNotFound);
  assert([fm removeItemAtURL:zip.URLByDeletingLastPathComponent error:nil]);
 }
-// P-CORR-G: a session in use (an attach or zip running, or work the UI registered) is never deleted.
+// A session in use (an attach or zip running, or work the UI registered) is never deleted.
 static void TestDeleteInUse(void){
  Fake *f=NewFake(NO,NO);NSURL *root=NewRoot();Now=0;TIOClenchSession *s=Started(f,root,Defaults(),@"chew");Now=1;[s lifecycleStop:@"test"];NSURL *dir=s.directory;
  assert(!TIOClenchSessionInUse(dir));TIOClenchBeginSessionWork(dir);TIOClenchBeginSessionWork(dir);assert(TIOClenchSessionInUse(dir)&&!TIOClenchDeleteSession(root,dir)&&RealDirExists(dir));
@@ -548,7 +548,7 @@ static void TestDeleteInUse(void){
  if(!deleted){assert(bg);deleted=TIOClenchDeleteSession(root,dir);}else dispatch_semaphore_wait(done,DISPATCH_TIME_FOREVER);
  assert(deleted&&!RealDirExists(dir)&&!TIOClenchSessionInUse(dir));
 }
-// C1-1: the panel's session list read mid-capture is stale once the capture finishes (phase moved, and the session's row
+// The panel's session list read mid-capture is stale once the capture finishes (phase moved, and the session's row
 // holds no finished manifest), and again whenever the pending record changes (a confirmed stop), so the finished row is
 // complete, offers Share/Attach, shows the current stop state and is auto-attached.
 static void TestListStale(void){
@@ -570,7 +570,7 @@ static void TestListStale(void){
  // The finished session deleted from the list: nothing to refresh.
  assert(TIOClenchDeleteSession(root,s.directory));rows=TIOClenchListSessions(root);key=TIOClenchListStateKey(s);assert(!rows.count&&!TIOClenchSessionListStale(rows,key,s));
 }
-// C1-3: official values Lane T's validator would reject (fractional counts, out-of-range tags) are dropped, integral floats
+// Official values the decoder (tools/clench) would reject (fractional counts, out-of-range tags) are dropped, integral floats
 // are written as integers, and at most 64 dump files are attached (the rest skipped with a reason).
 static void TestOfficialTypes(void){
  NSDate *s0=[NSDate dateWithTimeIntervalSince1970:Wall0],*e0=[NSDate dateWithTimeIntervalSince1970:Wall0+130];
@@ -592,7 +592,7 @@ static void TestOfficialTypes(void){
  assert([kept isEqual:(@{@"eventTsMs":@((Wall0+1)*1000),@"type":@"a3",@"frameCount":@2})]&&[events rangeOfString:@"."].location==NSNotFound);
  assert([m[@"officialEvents"][@"droppedKeyCounts"] isEqual:(@{@"vadStart":@1,@"bytes":@1})]);
 }
-// C1-4: tap envelopes queued on the main queue while capturing but processed after finish (a tick or a lifecycle stop ran
+// Tap envelopes queued on the main queue while capturing but processed after finish (a tick or a lifecycle stop ran
 // first) are counted in the written manifest, never silently lost. Arrivals after the end never count.
 static void TestLateTap(void){
  Fake *f=NewFake(NO,NO);Now=0;TIOClenchSession *s=Started(f,NewRoot(),Defaults(),@"chew");
@@ -611,13 +611,13 @@ static void TestLateTap(void){
  Now=20;[s tick];assert(s.phase==TIOClenchPhaseFinished);Drain();m=Manifest(s.directory);CheckManifest(m,@"0123abcd-dirty");
  assert([m[@"dropReasons"] isEqual:(@{@"after-window":@1,@"arrived-before-finish-unprocessed":@1})]&&[m[@"droppedPackets"] isEqual:@2]);
 }
-// C1-5: the wake-word context is read once at Start, so wake-up sends are refused while capturing.
+// The wake-word context is read once at Start, so wake-up sends are refused while capturing.
 static void TestWakeGate(void){
  Fake *f=NewFake(NO,NO);TIOClenchSession *s=[[TIOClenchSession alloc]initWithConfig:Config(f,NewRoot(),Defaults())];assert(s.wakeCommandAllowed);
  Now=0;assert(![s startWithLabel:@"talk" source:@"lifelog"]&&!s.wakeCommandAllowed);Now=3;[s requestStop:@"manual"];assert(!s.wakeCommandAllowed); // the tail still captures
  Now=8;[s tick];assert(s.phase==TIOClenchPhaseFinished&&s.wakeCommandAllowed);
 }
-// C1-6: a capture whose process dies (crash, jetsam: no finish, no WillTerminate) keeps its marks, packets and window up to
+// A capture whose process dies (crash, jetsam: no finish, no WillTerminate) keeps its marks, packets and window up to
 // the last checkpoint. The next launch cuts envelopes.rnp back to what that checkpoint lists, once; the session is listed
 // complete, attaches and zips.
 static void TestCheckpoint(void){
@@ -647,8 +647,8 @@ static void TestCheckpoint(void){
  assert([next restorePendingDump]&&![f.status[@"dumpEnabled"] boolValue]&&[next confirmPhysicalStop]&&!next.pending);Now=0;assert(![next startWithLabel:@"chew" source:@"lifelog"]);Now=1;[next lifecycleStop:@"test"];
  m=Manifest(next.directory);CheckManifest(m,@"0123abcd-dirty");assert([m[@"captureState"] isEqual:@"finished"]&&!m[@"checkpoint"]&&!TIOClenchSessionInUse(next.directory));
 }
-// S1-3: MapKit navigation and the camera save and restore the same idle-timer flag. The Lab writes it only when needed and
-// never writes back a remembered "disabled". C2-4/S2-02 known limitation (shared by those holders): one that starts while the
+// MapKit navigation and the camera save and restore the same idle-timer flag. The Lab writes it only when needed and
+// never writes back a remembered "disabled". Known limitation (shared by those holders): one that starts while the
 // Lab holds the flag saves the Lab's "disabled" and writes it back when it ends; the Lab cannot prevent that.
 static void TestIdleTimerSharing(void){
  // Navigation held it at Start and ended mid-capture (writing its saved "enabled"): the Lab takes over, then re-enables it.
@@ -662,7 +662,7 @@ static void TestIdleTimerSharing(void){
  // Someone enabled it again just before the capture ended: the Lab does not write it a second time.
  f=NewFake(NO,NO);Now=0;s=Started(f,NewRoot(),Defaults(),@"chew");assert(f.idle&&f.idleSets==1);f.idle=NO;Now=2;[s lifecycleStop:@"app-inactive"];
  assert(!f.idle&&f.idleSets==1&&[Manifest(s.directory)[@"idleTimer"][@"outcome"] isEqual:@"already-enabled"]);
- // C2-4/S2-02: the camera went live (or navigation started) while the Lab held the flag. Still on screen when the capture
+ // The camera went live (or navigation started) while the Lab held the flag. Still on screen when the capture
  // ends, it holds the flag: the Lab leaves it alone instead of turning auto-lock back on under it. Off screen: restored.
  for(int on=0;on<2;on++){Fake *g=NewFake(NO,NO);TIOClenchConfig *c=Config(g,NewRoot(),Defaults());c.idleTimerHeldElsewhere=^BOOL{return on==1;};
   Now=0;s=[[TIOClenchSession alloc]initWithConfig:c];assert(![s startWithLabel:@"chew" source:@"lifelog"]&&g.idle&&g.idleSets==1);Now=2;[s lifecycleStop:@"app-inactive"];
@@ -671,7 +671,7 @@ static void TestIdleTimerSharing(void){
  Fake *h=NewFake(NO,NO);h.idle=YES;TIOClenchConfig *hc=Config(h,NewRoot(),Defaults());hc.idleTimerHeldElsewhere=^BOOL{return YES;};Now=0;s=[[TIOClenchSession alloc]initWithConfig:hc];assert(![s startWithLabel:@"chew" source:@"lifelog"]);
  Now=2;[s lifecycleStop:@"app-inactive"];assert(h.idle&&h.idleSets==0&&[Manifest(s.directory)[@"idleTimer"][@"outcome"] isEqual:@"left-to-other-holder"]);
 }
-// S1-4: a dump restore waived because the official interface was unavailable unblocks Start only. It stays owed across
+// A dump restore waived because the official interface was unavailable unblocks Start only. It stays owed across
 // launches, blocks attach, is restored (read back) once the interface returns, and Start resolves it first.
 static void TestOwedRestore(void){
  NSDictionary *prior=@{@"enabled":@NO,@"realtime":@YES,@"cached":@YES,@"events":@NO};
@@ -697,7 +697,7 @@ static void TestOwedRestore(void){
  assert([[next startWithLabel:@"chew" source:@"lifelog"] isEqual:@"pending"]&&!next.restoreOwed&&next.pending&&[next.pending[@"dumpRestored"] isEqual:@NO]&&!next.pending[@"dumpRestoreWaived"]&&[next.pending[@"stopPending"] isEqual:@NO]);
  assert(next.phase!=TIOClenchPhaseCapturing&&[TIOClenchListSessions(root) count]==1);f.sticks=YES;assert([next retryPending]&&!next.pending&&![f.status[@"dumpEvents"] boolValue]);
 }
-// S2-01 / C2-5: a lifecycle stop at 3 s gives an effective deadline of 8 s, so last writes count to startWallMs + 13 s
+// A lifecycle stop at 3 s gives an effective deadline of 8 s, so last writes count to startWallMs + 13 s
 // (8 s + 5 s flush slack). The old 10-minute late-write grace is gone: a stop seen much later never widens what is copied.
 // The copied entries' writtenAfterLabWindow is a JSON boolean (true and false), never 1 or 0.
 static void TestConsentWindow(void){
@@ -715,7 +715,7 @@ static void TestConsentWindow(void){
  NSMutableArray *values=[NSMutableArray new];for(NSTextCheckingResult *x in [flag matchesInString:raw options:0 range:NSMakeRange(0,raw.length)])[values addObject:[raw substringWithRange:[x rangeAtIndex:1]]];
  assert(values.count==3&&[[NSSet setWithArray:values] isEqual:([NSSet setWithArray:@[@"true",@"false"]])]);
 }
-// S2-03: cached-kind files are never attached, so the Lab keeps the user's prior cached setting instead of forcing it on.
+// Cached-kind files are never attached, so the Lab keeps the user's prior cached setting instead of forcing it on.
 // The guarded restore and the crash recovery still recognise that config as the Lab's own and put the prior back.
 static void TestCachedPrior(void){
  NSDictionary *lab=@{@"enabled":@YES,@"realtime":@YES,@"cached":@NO,@"events":@YES},*prior=@{@"enabled":@NO,@"realtime":@YES,@"cached":@NO,@"events":@NO};
@@ -726,7 +726,7 @@ static void TestCachedPrior(void){
  f.sticks=YES;NSUInteger calls=f.calls.count;TIOClenchSession *again=[[TIOClenchSession alloc]initWithConfig:Config(f,root,d)];
  assert([again restorePendingDump]&&f.calls.count==calls+1&&[f.calls.lastObject isEqual:prior]&&[Manifest(s.directory)[@"dumpRestoreOutcome"] isEqual:@"restored"]);
 }
-// C2-1: each officialCounters row reads the official status first, then the monotonic and wall clocks back to back, and
+// Each officialCounters row reads the official status first, then the monotonic and wall clocks back to back, and
 // Start takes t0 and startWallMs from one such read: a slow status call never skews wallMs-1000*t (anchor drift stays 0).
 static void TestAnchorPairs(void){
  Fake *f=NewFake(NO,NO);TIOClenchConfig *c=Config(f,NewRoot(),Defaults());c.dumpStatus=^NSDictionary *{Now+=0.013;return [f.status copy];}; // every status call takes 13 ms
@@ -736,9 +736,9 @@ static void TestAnchorPairs(void){
  for(NSDictionary *x in cs)assert(fabs([x[@"wallMs"] doubleValue]-1000*[x[@"t"] doubleValue]-start)<=1);
  assert([cs[0][@"t"] doubleValue]>0); // the first row's t is read after its status call, not assumed to be 0
 }
-// A complete synthetic session for Lane T's validator: manifest, empty envelopes.rnp (passive LifeLog), one attached
+// A complete synthetic session for the decoder (tools/clench): manifest, empty envelopes.rnp (passive LifeLog), one attached
 // official realtime Ogg dump (alignment "unaligned") and its allow-listed official-events.jsonl. The dump carries the
-// official legacy granule quirk (mono 60 ms TOC packets, granules +960 per packet), so Lane T reports granuleMode legacy.
+// official legacy granule quirk (mono 60 ms TOC packets, granules +960 per packet), so the decoder reports granuleMode legacy.
 // Each event batch lies inside its own one-step realtimePackets increment window: (2,4.5] holds t=3 and (4.5,7] t=6.
 static void WriteSample(NSURL *root){
  NSURL *home=[[NSURL fileURLWithPath:Home] URLByAppendingPathComponent:@"official-sample"],*day=[home URLByAppendingPathComponent:@"Documents/always_on_debug/sessions/sample"];assert([NSFileManager.defaultManager createDirectoryAtURL:day withIntermediateDirectories:YES attributes:nil error:nil]);

@@ -55,7 +55,7 @@ BOOL TIOOTAFileCallBlocked(NSString *method,BOOL scopedImage,NSUInteger stage){
     NSString *lower=method.lowercaseString;
     return [lower containsString:@"sendfile"]||[lower containsString:@"ota"]||[lower containsString:@"upgrade"];
 }
-// D5: the stock teleprompter's file send. Compiled in every build, no TIO_* flag.
+// The stock teleprompter's file send. Compiled in every build, no TIO_* flag.
 // An allow-list: anything that is not exactly this shape stays refused by
 // TIOOTAFileCallBlocked. The stock app sends {deviceId, filePath, taskId} with
 // filePath <container>/Library/Application Support/user_<digits>/teleprompter/<UUID>
@@ -200,7 +200,7 @@ static BOOL Number(id n,NSUInteger *out){
     if(![n isKindOfClass:NSNumber.class]||CFGetTypeID((__bridge CFTypeRef)n)==CFBooleanGetTypeID()||CFNumberIsFloatType((__bridge CFNumberRef)n)||[n longLongValue]<0)return NO;
     uint64_t v=[n unsignedLongLongValue];if(v>UINT32_MAX)return NO;*out=(NSUInteger)v;return YES;
 }
-// G4: the RayneoNet plugin bridge narrows businessId with UInt8(truncating:),
+// The RayneoNet plugin bridge narrows businessId with UInt8(truncating:),
 // so 265 (9+256k) goes on the wire as business 9. Every send path and the
 // receive monitor read the id through this helper: above 255 is malformed.
 static BOOL Business(id n,NSUInteger *out){NSUInteger v=0;if(!Number(n,&v)||v>UINT8_MAX)return NO;*out=v;return YES;}
@@ -401,7 +401,7 @@ static BOOL DownloadOnlyBlock(id call,NSDictionary **teleprompter){
         return !TIOOTAIsEmptyVersionQuery(data);
     }
     // No addon file sender is scoped here: the download-only host sends nothing of its own.
-    // D5: the one stock file send let through is the narrow teleprompter shape; the stage must be 0 here too.
+    // The one stock file send let through is the narrow teleprompter shape; the stage must be 0 here too.
     NSUInteger stage=GateStage();
     NSDictionary *snapshot=TIOStockTeleprompterSendSnapshotIn(NSHomeDirectory(),method,args,stage);
     BOOL blocked=TIOOTAFileCallBlocked(method,snapshot!=nil,stage);
@@ -460,7 +460,7 @@ static BOOL FileCallBlock(NSString *method,id args,NSDictionary **teleprompter){
     // The pinned files path uses business 9 frames, never sendFile / ZIP mode.
     BOOL scopedImage=NO;for(const TIOOTAScopedSender *s=ScopedFileSenders;*s&&!scopedImage;s++)scopedImage=(*s)(method,args);
     NSUInteger stage=GateStage();
-    // D5: an addon scoped sender decides first; otherwise the stock teleprompter shape passes like a scoped call, only at stage 0.
+    // An addon scoped sender decides first; otherwise the stock teleprompter shape passes like a scoped call, only at stage 0.
     NSDictionary *snapshot=scopedImage?nil:TIOStockTeleprompterSendSnapshotIn(NSHomeDirectory(),method,args,stage);
     BOOL blocked=TIOOTAFileCallBlocked(method,scopedImage||snapshot,stage);
     if(teleprompter&&!blocked)*teleprompter=snapshot;

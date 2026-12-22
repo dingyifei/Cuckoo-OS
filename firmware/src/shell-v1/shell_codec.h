@@ -1,6 +1,6 @@
 #ifndef TIO_SHELL_CODEC_H
 #define TIO_SHELL_CODEC_H
-/* The glasses shell, Tier A: read-only commands over business 15 (docs: the bt-shell plan, SPEC-A). Shared byte-identical
+/* The glasses shell, Tier A: read-only commands over business 15. Shared byte-identical
  * with the phone (ios-addon/shell_codec.{c,h}), in the style of dump_codec.{c,h}. Pure C: no stock call, no allocation.
  *
  * Request (phone to glasses), the 74-byte carrier: head 08 01 10 7f 1a 44, tag "TSQ:", 64 lowercase hex digits holding
@@ -106,7 +106,7 @@ const char *tsh_path_get(const TSHPath *);   /* the whole path, or NULL while no
 unsigned tsh_path_count(const char *path);
 void tsh_path_split(const char *path,unsigned index,uint8_t data[TSH_PIECE]);
 
-/* The path rules (SPEC-A 5). out (TSH_PATH_MAX+1 bytes) gets the normalised path: repeated '/' collapsed, no trailing
+/* The path rules. out (TSH_PATH_MAX+1 bytes) gets the normalised path: repeated '/' collapsed, no trailing
  * '/'. OK, LONG (over 80 bytes), or PATH: not starting with '/', a byte outside printable ASCII, a "." or ".." element,
  * anything under /dev, the recordings folder or the lock record, outside the command's roots, or (cat) a sound file.
  * Commands without a path: OK for any path. */

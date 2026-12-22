@@ -1,4 +1,4 @@
-// D5: the stock teleprompter's rayneonet_sendFile is the one stock file send the
+// The stock teleprompter's rayneonet_sendFile is the one stock file send the
 // OTA guard lets through, on the download-only and on the full 1.0.37 host. The cleaned
 // copy of a script passes too (below Library/Application Support only).
 // Runs the unchanged phone policy (ExperimentalOTAFlash.m adapted by test.py

@@ -3,8 +3,8 @@
 // The guard judges every TIOOTAFlashBlockCall(call) in the including file. The first 1,024 calls
 // and every 64th after them, and every call made while WireHarnessAlways is set (the odd call shapes of a sweep, the
 // refusal note's test), run the hook's own
-// TIOMethodHookGuardStage (MethodHookStages.h: wire log wrap, guard with its @try, D5
-// forward, forwarded note, blocked reply) with a stub prior method that answers once.
+// TIOMethodHookGuardStage (MethodHookStages.h: wire log wrap, guard with its @try,
+// teleprompter forward, forwarded note, blocked reply) with a stub prior method that answers once.
 // It returns the guard's own verdict, so the sweep digest the file prints must equal the
 // digest of the builds without the recorder (test.py compares them).
 // The other calls go to the guard alone: the recorder redacts each record on its queue (about

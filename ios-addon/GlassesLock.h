@@ -50,7 +50,7 @@ extern const double TIOLockTokenUseSeconds; /* a QUERY token is used only this l
 @property(nonatomic,readonly) BOOL busy;
 /* The connected glasses report TD_CAP_PIN_LOCK, or this phone has seen the lock on them before (seen). Without either
  * nothing but a first QUERY (undecided) is encoded or sent. The glasses refuse the diagnostics status read while locked, so the caps sample goes stale
- * exactly when Unlock is needed (device feedback 5): once seen, the TLK: QUERY answer is the live state. A fresh sample
+ * exactly when Unlock is needed: once seen, the TLK: QUERY answer is the live state. A fresh sample
  * without the bit (other firmware) forgets them again. */
 @property(nonatomic,readonly) BOOL supported;
 /* Connected glasses with no caps sample and not remembered (first contact while locked: the status read is refused).

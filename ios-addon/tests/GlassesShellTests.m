@@ -59,7 +59,7 @@ static NSDictionary *Serve(NSData *carrier){
  [Args addObject:@(q.arg)];
  if(tsh_takes_path(q.cmd)){char normal[TSH_PATH_MAX+1];const char *p=tsh_path_get(&Path);
   if(!p||tsh_path_rule(p,q.cmd,normal)!=TSH_R_OK){r.result=TSH_R_PATH;return Event(Peer,r);}
-  if(q.cmd==TSH_CMD_CAT&&!strncmp(normal,"/proc/",6)){   // SPEC-A Amendment 2: cat under /proc/ reads only meminfo and <pid>/status
+  if(q.cmd==TSH_CMD_CAT&&!strncmp(normal,"/proc/",6)){   // cat under /proc/ reads only meminfo and <pid>/status
    const char *rest=normal+6;size_t digits=strspn(rest,"0123456789");
    if(strcmp(rest,"meminfo")&&!(digits&&!strcmp(rest+digits,"/status"))){r.result=TSH_R_PATH;return Event(Peer,r);}}
   if(!Files[@(p)]){r.result=TSH_R_NOTFOUND;return Event(Peer,r);}}
@@ -68,7 +68,7 @@ static NSDictionary *Serve(NSData *carrier){
   uint32_t n=tsh_log_window(q.arg,(uint32_t)Ring.length),page=MIN(n,TSH_PAGE);memcpy(r.payload,(const uint8_t *)Ring.bytes+Ring.length-n,page);
   r.offset=q.arg;r.total=n;r.length=(uint16_t)page;if(n<=TSH_PAGE)r.flags=TSH_F_LAST;return Event(Peer,r);
  }
- Page(Output(&q),q.cmd==TSH_CMD_PEEK32?0:q.arg,tsh_cap(q.cmd),&r);return Event(Peer,r);   // peek32's reply has offset 0 (SPEC-A Amendment 1 item 5)
+ Page(Output(&q),q.cmd==TSH_CMD_PEEK32?0:q.arg,tsh_cap(q.cmd),&r);return Event(Peer,r);   // peek32's reply has offset 0
 }
 static TIOGlassesShell *Shell;
 // The glasses read what was sent and answer, until nothing is left. A mute pair reads and keeps quiet.
@@ -245,7 +245,7 @@ static void LogRetry(void){
  SessionRefusals=1;Pump();
  CHECK(Shell.finished&&!Shell.truncated&&[Args isEqual:(@[@1000,@1000,@744,@488,@232])]&&[Shell.output isEqual:[Ring subdataWithRange:NSMakeRange(4000,1000)]]);
 }
-// SPEC-A Amendment 2: a cat under /proc/ that the glasses refuse with PATH says which /proc files they read; another PATH does not.
+// A cat under /proc/ that the glasses refuse with PATH says which /proc files they read; another PATH does not.
 static void ProcPath(void){
  Fresh();Files[@"/proc/meminfo"]=Text(@"MemTotal: 1 kB\n");Files[@"/proc/12/status"]=Text(@"Name: init\n");Files[@"/proc/cpuinfo"]=Text(@"x\n");Files[@"/mnt/nand_ota/x"]=Text(@"x\n");
  CHECK(Run(TSH_CMD_CAT,@"/proc/cpuinfo",0)&&!Shell.finished&&Shell.result==TSH_R_PATH&&[Shell.problem isEqual:@"shell.result.procPath"]);

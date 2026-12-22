@@ -39,7 +39,7 @@ enum {TDD_R_OK=0,
       TDD_R_SEND,         /* the offer or a chunk could not be sent */
       TDD_R_NO_TEMP,      /* a battery's temperature cannot be read: refused as well, under its own name */
       TDD_R_LAST=TDD_R_NO_TEMP};
-#define TDD_F_CONFIRM 1u          /* command flag: the owner confirmed a region with personal data */
+#define TDD_F_CONFIRM 1u          /* command flag: the user confirmed a region with personal data */
 #define TDD_SEGMENT_MAX 0x200000u /* 2 MiB */
 #define TDD_CHUNK_MAX 40960u      /* what the stock iOS receiver asks for; a longer request is cut */
 #define TDD_INVENTORY_MAX 65536u

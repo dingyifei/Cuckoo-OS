@@ -158,7 +158,7 @@ static void Caps(void){@autoreleasepool{
 }}
 
 static void CapsWhileLocked(void){@autoreleasepool{
- /* Device feedback 5: the glasses refuse the diagnostics status read while locked, so the caps sample goes stale (300 s) or
+ /* The glasses refuse the diagnostics status read while locked, so the caps sample goes stale (300 s) or
   * is never answered exactly when Unlock is needed. Caps sample stale or refused while locked: row shown, Unlock works. */
  NSString *suite=@"io.turboio.test.lock.seen";NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:suite];[d removePersistentDomainForName:suite];
  Fixture *f=[Fixture new];f.link.seen=d;f->g.flags=TLK_F_ENABLED;
@@ -181,7 +181,7 @@ static void CapsWhileLocked(void){@autoreleasepool{
 }}
 
 static void FirstContactLocked(void){@autoreleasepool{
- /* Device feedback F2-1: the phone build has never seen these glasses unlocked (installed while they were locked), so there
+ /* The phone build has never seen these glasses unlocked (installed while they were locked), so there
   * is no caps sample (the status read is refused while locked) and nothing remembered. The QUERY goes out; its reply
   * proves the lock, the page shows Unlock, Unlock works, and the glasses are remembered. */
  NSString *suite=@"io.turboio.test.lock.first";NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:suite];[d removePersistentDomainForName:suite];

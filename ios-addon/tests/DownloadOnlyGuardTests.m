@@ -4,7 +4,7 @@
 // tmg4-wizard) against that host's info. No device, network or signing.
 // Optional argv: <Runner> <Info.plist> of the stock app also checks the real image.
 //
-// G1: test.py builds this file in several TIO_* flag sets (all of
+// test.py builds this file in several TIO_* flag sets (all of
 // TIO_OTA_FLASH_ENABLED / TIO_DISPLAY_FLASH / TIO_DISPLAY_PHONE, partial sets, and
 // none of them) and requires
 // the same sweep= digest from each: the refusal must not depend on build flags.
@@ -62,7 +62,7 @@ static NSUInteger Checked;
 // Every frame body in the sweep. Type 4 {Mode:1..4} covers the start the
 // mandatory update page auto-sends ({Mode:4}) after a forced cloud reply.
 static NSArray *Bodies(void){return @[NSNull.null,@{},@{@"Mode":@1},@{@"Mode":@2},@{@"Mode":@3},@{@"Mode":@4},@{@"OtaSize":@1},@{@"OtaVersion":@"Strix OS 1.0.5.5"},@[]];}
-// G4 businessId width: 9+256k aliases (265, 521, 0x109, 65545), above UINT32_MAX,
+// businessId width: 9+256k aliases (265, 521, 0x109, 65545), above UINT32_MAX,
 // negatives (-247 is 9 mod 256), floats and bools. Each must be refused with any payload.
 static NSArray *WideIds(void){return @[@265,@521,@0x109,@65545,@0x10009,@256,@0x100000009ULL,@(-247),@(-1),@9.0,@265.0,@9.5,@YES,@NO,[NSNumber numberWithShort:265],@0x7fffff09,@(UINT32_MAX)];}
 static NSArray *WidePayloads(void){NSMutableArray *a=[NSMutableArray arrayWithObject:Frame(1,nil,nil)];for(NSNumber *mode in @[@1,@2,@3,@4])[a addObject:Frame(4,@{@"Mode":mode},nil)];[a addObject:Frame(2,nil,nil)];return a;}
@@ -98,7 +98,7 @@ static NSString *Sweep(void){
         @{@"method":@"rayneonet_disconnect",@"arguments":@{}},
     ];
     WIRE_ALWAYS(for(id call in calls)[bits appendString:TIOOTAFlashBlockCall(call)?@"1":@"0"]);
-    // G4: ids the bridge's UInt8(truncating:) would send as business 9, plus other non-ids.
+    // Ids the bridge's UInt8(truncating:) would send as business 9, plus other non-ids.
     for(id business in WideIds())for(NSData *payload in WidePayloads())[bits appendString:TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":business,@"deviceId":@"fixture-peer",@"payload":payload}})?@"1":@"0"];
     return bits;
 }
@@ -134,12 +134,12 @@ static void OnlyVersionQueryPasses(void){
     assert(TIOOTAFlashBlockCall(@{@"arguments":@{@"businessId":@9,@"payload":query}}));
     assert(!TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@20,@"payload":Frame(4,@{@"Mode":@2},nil)}}));
     assert(!TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@255,@"payload":Frame(4,@{@"Mode":@4},nil)}}));
-    // G4: no id that wraps to 9 (or is not a plain byte) gets past, not even with the version query.
+    // No id that wraps to 9 (or is not a plain byte) gets past, not even with the version query.
     for(id business in WideIds())for(NSData *payload in WidePayloads()){
         NSDictionary *call=@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":business,@"deviceId":@"fixture-peer",@"payload":payload}};
         assert(TIOOTAFlashBlockCall(call));assert(TIOOTADownloadOnlyBlockCall(call));Checked++;
     }
-    // D3 is deferred: un-scoped sendFile and any OTA/upgrade-named method stay refused, unchanged.
+    // Un-scoped sendFile and any OTA/upgrade-named method stay refused.
     assert(TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendFile",@"arguments":@{@"path":@"/tmp/x.zip"}}));
     assert(TIOOTAFlashBlockCall(@{@"method":@"rayneonet_startOta",@"arguments":@{}}));
     assert(TIOOTAFlashBlockCall(@{@"method":@"rayneonet_upgrade",@"arguments":@{}}));
@@ -149,7 +149,7 @@ static void Refused(void){
     assert([e.localizedDescription isEqual:TIOText(@"ota.authorize.host")]);
     NSDictionary *s=TIOOTAFlashStatus();assert([s[@"stage"] intValue]==0);assert(![s[@"authorized"] boolValue]);assert(![s[@"started"] boolValue]);
 }
-// G3: the panel's Auto Update reading agrees with the authorization check's parser.
+// The panel's Auto Update reading agrees with the authorization check's parser.
 static void AutoUpdateAgrees(void){
     NSArray *cases=@[@{},@{@"a_ota_firmware_auto_update":@NO},@{@"a_ota_firmware_auto_update":@"false"},@{@"a_ota_firmware_auto_update":@YES},
         @{@"a_ota_firmware_auto_update":@"true"},@{@"a_ota_firmware_auto_update":@0},@{@"a_ota_firmware_auto_update":@"0"},
@@ -234,7 +234,7 @@ int main(int argc,char **argv){@autoreleasepool{
         id j=json==NSNull.null?nil:json;
         assert(Allowed(Frame(t,j,nil),@"fixture-peer")==((t==1||t==2||t==11)&&(!j||[j isEqual:@{}])));
     }
-    // G4 holds there too: wide ids are malformed, while a plain non-9 byte still passes untouched.
+    // The width rule holds there too: wide ids are malformed, while a plain non-9 byte still passes untouched.
     for(id business in WideIds())for(NSData *payload in WidePayloads())assert(TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":business,@"deviceId":@"fixture-peer",@"payload":payload}}));
     assert(!TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@255,@"payload":Frame(4,@{@"Mode":@4},nil)}}));
     Host=d;Image=pinned;assert(!Allowed(Frame(2,nil,nil),@"fixture-peer"));

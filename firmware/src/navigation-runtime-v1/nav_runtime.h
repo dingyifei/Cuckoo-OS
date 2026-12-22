@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-/* New, private protocol. NOT accepted by the currently flashed TDP1 firmware.
+/* New, private protocol; TDP1 firmware does not accept it.
  * Call only on the Launcher/UI executor, after paired-source validation. */
 #define TN_PACKET_MAX 4096u
 #define TN_POINTS_MAX 32u

@@ -5,17 +5,17 @@
 // Objective-C runtime only, so the host tests link it without UIKit or Addon.m.
 NS_ASSUME_NONNULL_BEGIN
 
-// G2. Why the rayneonet channel hook cannot be installed, or nil when both
+// Why the rayneonet channel hook cannot be installed, or nil when both
 // targets resolve: bridge -handleMethodCall:result: (void, two object
 // arguments) and engine -sendOnChannel:message:binaryReply: (void, three
 // object arguments). A nil class counts as missing.
 FOUNDATION_EXPORT NSString *_Nullable TIOChannelHookTargetFailure(Class _Nullable bridge, Class _Nullable engine);
 
-// G2. YES only on the download-only profile with the hook installed and the
+// YES only on the download-only profile with the hook installed and the
 // transport hook recorded ready. No build flag takes part.
 FOUNDATION_EXPORT BOOL TIODownloadOnlyGuardActiveFor(NSString *_Nullable profile, BOOL hookInstalled, BOOL transportHookReady);
 
-// G2. Runtime evidence that the stock rayneonet path goes through the hook.
+// Runtime evidence that the stock rayneonet path goes through the hook.
 // A call counts as stock when its result block was compiled in an image of the
 // app bundle other than the addon's own (the stock FlutterResult comes from
 // Flutter.framework or the Runner). The addon's senders pass their own blocks
@@ -23,7 +23,7 @@ FOUNDATION_EXPORT BOOL TIODownloadOnlyGuardActiveFor(NSString *_Nullable profile
 // "/private"; images named Turbo* belong to Turbo IO and never count.
 FOUNDATION_EXPORT BOOL TIOChannelResultImageIsStock(NSString *_Nullable imagePath, NSString *_Nullable addonImagePath, NSString *_Nullable bundlePath);
 
-// C40. Whose call it is, read from where the code of its reply block lives:
+// Whose call it is, read from where the code of its reply block lives:
 //   "rayneo"  an image of the app bundle other than ours (TIOChannelResultImageIsStock): Flutter.framework or the Runner;
 //   "cuckoo"  the addon's own image, or another image named Turbo* in the app bundle;
 //   "unknown" no reply block, or a block from anywhere else. Such a call cannot be told apart and is never "cuckoo".
@@ -36,13 +36,13 @@ FOUNDATION_EXPORT NSString *TIOChannelCallOrigin(id _Nullable reply);
 // The same test with the two paths given. For the host tests only.
 FOUNDATION_EXPORT NSString *TIOChannelCallOriginIn(id _Nullable reply, NSString *_Nullable addonImagePath, NSString *_Nullable bundlePath);
 
-// G2. The guard row's three states:
+// The guard row's three states:
 //   "danger" no download-only guard (TIODownloadOnlyGuardActiveFor is NO)
 //   "warn"   guard installed but no stock rayneonet call has passed the hook yet
 //   "ok"     guard installed and a stock rayneonet call has passed the hook
 FOUNDATION_EXPORT NSString *TIODownloadOnlyGuardLevelFor(NSString *_Nullable profile, BOOL hookInstalled, BOOL transportHookReady, BOOL stockTrafficSeen);
 
-// G3. RayNeo's Auto Update switch, read from preference keys ending in
+// RayNeo's Auto Update switch, read from preference keys ending in
 // _ota_firmware_auto_update (the parsing of TIOOTAAutoUpdateDisabled).
 // Off: every such key is the string "false" or a boolean NO.
 // On: any such key holds anything else (worst key wins).

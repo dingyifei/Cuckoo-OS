@@ -5,7 +5,7 @@
  * port_stock_new mallocs exactly the size it is asked for, so AddressSanitizer catches any access past the module's
  * allocation. The model constructor writes exactly TIO_STOCK_MENU_BYTES bytes (label index -1, motion count
  * max(N,1) as stock's motion init does), and variants of it overrun, move the label index or keep another count, alone or
- * in any combination. Two more variants overrun the whole tail (with the fill minus one, as image A of the F7 smoke, or
+ * in any combination. Two more variants overrun the whole tail (with the fill minus one, or
  * with zeros), and port_stock_new can hand the same block out again, so a menu can be destroyed and built a second and
  * third time on one address or on another.
  * 1.0.7.22: no count edit exists (the 1.0.6.11 to 1.0.7.22 table retires it: stock resets the
@@ -564,7 +564,7 @@ int main(void){
     m8_hook_show(app);assert(broken_shows==b+1&&traces==lines+1&&stock_calls[S_SHOW]==s+1&&!memcmp(before,app,requested));}
   unarmed_hooks(false,true);dispose();
 
-  /* 8. An overrun that reaches the canary (image A of the F7 smoke): event 141 with the fill bit, then event 142 at
+  /* 8. An overrun that reaches the canary: event 141 with the fill bit, then event 142 at
    *    every later show and at no hide, with nothing written to the menu; alone and together with the label-index and
    *    count bits. With the fill intact (only the label-index bit, the count bit, or both) the 141 line carries those
    *    bits and no show ever prints 142. An overrun of zeros fails the fill check too, but a zero canary reads as
@@ -586,7 +586,7 @@ int main(void){
   for(int n=0;n<3;n++){unsigned lines=traces,b=broken_shows;m8_hook_show(app);m8_hook_hide(app);assert(traces==lines&&broken_shows==b);}
   dispose();
 
-  /* 9. A repeated lifecycle (study S1 risk 1: the launcher torn down and rebuilt, so destroy, allocate and construct run
+  /* 9. A repeated lifecycle (the launcher torn down and rebuilt, so destroy, allocate and construct run
    *    again). Each later life prints event 140 or 141 exactly as a first construction does, arms with the key of its own
    *    address, and reaches no module state of an earlier life. */
   {

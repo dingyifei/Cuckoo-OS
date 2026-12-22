@@ -45,7 +45,7 @@
     X(alwaysOn,         YES)  \
     X(recordings,       YES)  \
     X(localTranslation, YES)  \
-    /* Off: RayNeo AI 1.0.37 changed under them, or they are off by decision. */ \
+    /* Off: RayNeo AI 1.0.37 changed under them, or this app turns them off. */ \
     X(todoCreate,       NO)  \
     X(imageUpload,      NO)
 

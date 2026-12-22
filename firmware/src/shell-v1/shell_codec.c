@@ -1,7 +1,7 @@
 #include "shell_codec.h"
 #include <string.h>
-/* The places the path rules refuse, found in our sources and the stock 1.0.7.22 AP (idx.py --release 1.0.7.22 --promoted;
- * the string addresses: the bt-shell fw HANDOFF, section 5):
+/* The places the path rules refuse, found in our sources and
+ * in the stock 1.0.7.22 AP (its strings and the functions that load them):
  * - The recordings folder /mnt/nand_data/recordings: rec-v1/rec_guard.c:13 (REC_LIST in it); two stock copies of the string
  *   '/mnt/nand_data/recordings' (one loaded by FUN_106278f4 and FUN_1062e254, one by the OTA transfer's "clear recordings"
  *   at FUN_10859438) and '/mnt/nand_data/recordings/recordings_info.json' (FUN_10627b88 and FUN_1062b708). No other

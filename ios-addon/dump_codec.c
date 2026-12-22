@@ -1,7 +1,7 @@
 #include "dump_codec.h"
 #include <string.h>
 #define BLOCK_BYTES (TDD_PAGE*TDD_BLOCK_PAGES)
-/* Stock's NAND partition table and its NOR size, the same on 1.0.6.11 and 1.0.7.22 (decomp si/flash-dump-1 storage.md 1a, 1c). Regions 1 to 6 and
+/* Stock's NAND partition table and its NOR size, the same on 1.0.6.11 and 1.0.7.22. Regions 1 to 6 and
  * 8 cover every NAND block once; region 9 is the same chip without the remap lookup. The Bluetooth core's own NOR has
  * no region: nothing shows that the AP can read it safely while that core runs from it. */
 const TDDRegion tdd_regions[TDD_REGIONS]={

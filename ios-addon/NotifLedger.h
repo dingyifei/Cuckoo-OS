@@ -5,7 +5,7 @@
 // only byte lengths, script classes, the app id, the ANCS numbers and a hash used to spot repeats. Nothing is written
 // to disk. The stock glasses send this copy for every ANCS item except calls and items they drop as older than the
 // moment ANCS was enabled, and they send it before they decide to show, queue or drop the item (static reading of
-// stock 1.0.6.11 and 1.0.7.22, private notes), so an arrival here means "reached the glasses", not "shown on the lens".
+// stock 1.0.6.11 and 1.0.7.22), so an arrival here means "reached the glasses", not "shown on the lens".
 
 // Script classes of one text field. NonASCII is any code point above U+007F.
 typedef NS_OPTIONS(uint32_t, TIONotifText) {

@@ -156,7 +156,7 @@ static NSString *Stamp(NSDate *date){NSDateFormatter *f=[NSDateFormatter new];f.
             c.textLabel.text=Fmt(@"fwexport.host",[profile isEqual:TIO_HOST_PROFILE_DOWNLOAD_ONLY]?TIOText(@"fwexport.host.download1037"):TIOText(@"fwexport.host.unknown"));
             c.detailTextLabel.text=profile?:@"none";c.accessibilityIdentifier=@"fwexport-host";
         }else if(ip.row==2){
-            // G3: read only. Red when on, amber when not recorded, green when explicitly off.
+            // Read only. Red when on, amber when not recorded, green when explicitly off.
             NSDictionary *m=self.safety?:SafetyModel();UIColor *color=LevelColor(m[@"autoLevel"]);
             c.textLabel.text=TIOText(m[@"autoKey"]);c.detailTextLabel.text=TIOText(m[@"autoDetail"]);c.textLabel.textColor=color;
             if([m[@"autoLevel"] isEqual:@"danger"])c.textLabel.font=TIODesignFontWeight(TIODesignTextStyleHeadline,UIFontWeightBold);

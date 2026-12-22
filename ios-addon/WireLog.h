@@ -29,7 +29,7 @@ FOUNDATION_EXPORT NSString *TIOWireLogClaimBridgeCall(void);
 // Every d2n record (call, forwarded, result) carries `origin`: "rayneo", "cuckoo" or "unknown", as TIOChannelCallOrigin
 // (DownloadOnlySafety.h) reads it from the original reply block. Events and notes are no one's call and have none.
 FOUNDATION_EXPORT id TIOWireLogWrapBridgeResult(NSString *channel, id call, id result);
-// The guard replaced the call with a checked copy (the D5 teleprompter snapshot). Records what the plugin
+// The guard replaced the call with a checked copy (the teleprompter snapshot). Records what the plugin
 // actually receives as d2n.forwarded, linked by callSeq to the d2n.call that recorded the original.
 // `wrappedResult` is the block TIOWireLogWrapBridgeResult returned; anything else is ignored.
 FOUNDATION_EXPORT void TIOWireLogBridgeForwarded(id wrappedResult, id call);

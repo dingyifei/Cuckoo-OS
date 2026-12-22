@@ -857,7 +857,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                     if 'PASS release host: ' not in log or 'on the full 1.0.37 host: %s, '%want not in log:raise RuntimeError(step+' did not report '+want)
                 then(built_host,step,[out/step,root,want,*own_files],host_check)
     else:skip('release-host',unselected('release-host'))
-    # The guard groups: the same unchanged flash policy and feed with fake host info. G1: the refusal
+    # The guard groups: the same unchanged flash policy and feed with fake host info. The refusal
     # must not depend on build flags. Each test is built in every flag set below; every build must print
     # the same sweep, and that sweep must equal the group's pinned digest.
     # name: (defines, extra sources, flash build expected on the download-only host)
@@ -910,8 +910,8 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
             if sweep!=want:raise RuntimeError(name+': sweep '+sweep[:16]+' differs from the pinned '+want[:16])
             say(name+': same refusal in flag sets '+', '.join(c for c in guard_configs if c in sweeps)+', equal to the pin (sweep '+sweep[:16]+')')
         return job(name+'-sweep',compare,after=configs)
-    # D5: the stock teleprompter sendFile allow-list, same unchanged policy and the same flag sets.
-    # R3: the test sets the OTA gate stage through this seam.
+    # The stock teleprompter sendFile allow-list, same unchanged policy and the same flag sets.
+    # The test sets the OTA gate stage through this seam.
     seen.add('stock-teleprompter-1037')
     if selected('stock-teleprompter-1037'):
         stage_seam={'static NSUInteger GateStage(void){return ':'NSUInteger TMG4StageOverride(void);\nstatic NSUInteger GateStage(void){if(TMG4StageOverride()!=NSUIntegerMax)return TMG4StageOverride();return '}

@@ -1,6 +1,6 @@
 // The stages of the RayneoNet bridge hook (MethodHook in GlassesChannelHook.m) that the host
-// tests can run: the off-main sendFile hop, and wire log -> OTA guard -> D5 forward -> blocked
-// reply. MethodHook and the guard sweeps (tests/WireLogGuardHarness.h) call these same
+// tests can run: the off-main sendFile hop, and wire log -> OTA guard -> forward of the checked
+// teleprompter copy -> blocked reply. MethodHook and the guard sweeps (tests/WireLogGuardHarness.h) call these same
 // functions, so the sweeps test the hook's own code rather than a copy of it.
 // The wire log steps are compiled only with TIO_WIRE_LOG=1; without it nothing here
 // refers to the recorder.
@@ -39,7 +39,7 @@ static inline BOOL TIOMethodHookGuardStage(NSString *wireChannel,id call,id resu
     NSDictionary *teleprompter=nil;BOOL otaBlocked=YES;
     @try{otaBlocked=TIOOTAFlashBlockCallSnapshot(call,&teleprompter);}@catch(__unused id e){otaBlocked=YES;teleprompter=nil;}
     if(decided)decided(otaBlocked);
-    // D5: the plugin reads exactly what the guard checked. Every other call is forwarded unchanged.
+    // The plugin reads exactly what the guard checked. Every other call is forwarded unchanged.
     if(!otaBlocked&&teleprompter){id checked=TIOStockTeleprompterForwardCall(teleprompter);if(checked)call=checked;else otaBlocked=YES;}
 #if TIO_WIRE_LOG
     if(!otaBlocked&&teleprompter)TIOWireLogBridgeForwarded(result,call); // what the plugin actually receives, linked to the recorded original

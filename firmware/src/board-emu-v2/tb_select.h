@@ -16,7 +16,7 @@
 #include "tb_strip.h"
 #include "tb_text.h"
 
-/* Key codes as the stock key handlers read them (feasibility/keys.md). */
+/* Key codes as the stock key handlers read them. */
 #define TB_KEY_NEXT 0x13u                /* encoder step +1 */
 #define TB_KEY_PREV 0x14u                /* encoder step -1 */
 #define TB_KEY_CLICK 0x3au               /* a click (stock's confirm key) */

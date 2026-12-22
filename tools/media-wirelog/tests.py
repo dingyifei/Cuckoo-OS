@@ -70,7 +70,7 @@ int main(int argc, char **argv) {
   /* P4-resume, words 48 to 51 on page 12: resumes | reached READY, the resume and pause ticks, the refusal word (packed). */
   TMCPage rs = {.request = 61, .page = 12, .pages = TMC_PAGES, .words = {0x00020003u, 123456, 120000, 0x02031f08u}}; tmc_encode(raw, &rs);
   tms_carrier(car, raw, true); hex("tmcresume", car, 74);
-  /* TMG25 remote commands, page 13: words 52 to 55 as read on the glasses (all byte-packed). */
+  /* TMG25 remote commands, page 13: sample values for words 52 to 55 (all byte-packed). */
   TMCPage rc = {.request = 62, .page = 13, .pages = TMC_PAGES, .words = {0x00000031u, 0x0101001fu, 0x00010405u, 0x03040300u}}; tmc_encode(raw, &rc);
   tms_carrier(car, raw, true); hex("tmcrc", car, 74);
   /* The wake-up measurement, pages 14 and 15: words 56 to 63 (two 16-bit counts in 56, 57, 59 and 60; the rest whole). */

@@ -27,7 +27,7 @@ LOCK_SCREENS={'lock-off':('off',False,None,0),'lock-unlocked':('unlocked',True,'
               'lock-update':('unknown',False,None,0),'lock-nomotion':('unlocked',True,'lock-lock-now',0)}
 # A timer chosen on the page: screen -> (the value After folding shows, the state it says, the fold time the card names).
 LOCK_SAVES={'lock-saved':(10,'saved',10),'lock-failed':(10,'notSaved',5)}
-# The unavailable page every Turbo page shows when it cannot work here (TIOKit.h TIOKitUnavailableView; device feedback 5: the
+# The unavailable page every Turbo page shows when it cannot work here (TIOKit.h TIOKitUnavailableView; the
 # lock's hub row is always there): screen -> (the page, the cause). Glasses not connected offers Try again; Needs newer
 # firmware offers Update firmware, since the preview's host has Glasses firmware.
 UNAVAILABLE_SCREENS={'battery-unsupported':('battery','firmware'),'battery-none':('battery','connect'),'battery-lab-none':('batteryLab','connect'),
@@ -38,7 +38,7 @@ UNAVAILABLE_WORDS={'en':{'connect':('Glasses not connected','Turn them on and ke
     'zh-Hans':{'connect':('眼镜未连接','请打开眼镜，并放在这部手机附近。','重试'),
                'firmware':('需要更新的固件','请先更新眼镜固件，再打开此页面。','更新固件'),
                'battery':'电池','batteryLab':'电池实验室','lock':'眼镜锁'}}
-# The Battery page with canned glasses (docs/battery-design.md §5; S3): screen -> (the sides that show values, the level
+# The Battery page with canned glasses (docs/battery-design.md §5): screen -> (the sides that show values, the level
 # each gauge shows, the charge limit row: 'needs' for glasses without the limit, 'held' for TMG20 glasses holding at 80 %,
 # 'off' for TMG20 glasses before a level is chosen).
 BATTERY_SCREENS={'battery-ok':(('left','right'),(84,84),'needs'),'battery-right-unreadable':(('left',),(84,None),'needs'),
@@ -900,7 +900,7 @@ def check_hub(screen,report,lang,stem,size):
             assert trip['frame'][1]<focus['frame'][1]<tiles[0]['frame'][1],'strips above the tiles, the trip first'+tag
             assert facts['hub-navigation']['label'].endswith(w['running']),'the Navigation tile says Running'+tag+': '+facts['hub-navigation']['label']
     else:assert 'hub-settings' not in facts and not any(f['id'].startswith('hub-') and f['id'][4:] in HUB_TILES for f in report['kit']),'no gear, no tiles'+tag
-# S9: a confirm is a sheet at the moment of the action (TIOConfirm.m), the warning in it; each page has its own (i), whose
+# A confirm is a sheet at the moment of the action (TIOConfirm.m), the warning in it; each page has its own (i), whose
 # topics have headings. confirm-<row> is the row's page with its switch just turned on; info-<page> is the page's (i) open.
 CONFIRM_SCREENS={'confirm-capture':{'en':('Save Lifelog text?','Make sure everyone in them agrees.','Save text','Cancel'),
                                     'zh-Hans':('保存智记文字？','请确保对话中的每个人都同意。','保存文字','取消')},

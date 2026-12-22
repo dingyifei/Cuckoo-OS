@@ -34,10 +34,10 @@
      The dashboard board label's font request ('Call site font_board_bold', tft_board_font below) gives such a clone
      the fallback stock gives it.
 
-   The image holds the 12 px tables only. The 24 px pair uses the same two tables through callbacks of its own
+   For the pair the image holds the 12 px tables only. The 24 px pair uses the same two tables through callbacks of its own
    (tft_glyph_dsc_x2, tft_glyph_bitmap_x2), which double the glyph's measures and draw each of its pixels as a 2 x 2
-   block. tests/font_double_test.py checks the pixels. The 20 px
-   pair, the board's fonts and the notification card's 16 px font are drawn from their own tables.
+   block. tests/font_double_test.py checks the pixels. The 20 px pair draws the 12 px tables as they
+   are; the board's fonts and the notification card's 16 px font have their own tables.
 
    Text size: the wearer chooses Small or Medium for RayNeo's pages (tft_text_size). The shim puts Medium in
    at the 18, 20 and 24 px nodes: at 18 and 20 px turbo-px16 stands ahead of
