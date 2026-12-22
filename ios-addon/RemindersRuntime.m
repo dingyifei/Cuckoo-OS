@@ -29,7 +29,7 @@ static NSURL *StateFile(void){
     return [NSURL fileURLWithPath:[dir stringByAppendingPathComponent:@"reminders-state.json"]];
 }
 void TIORemindersWriteStateFile(NSData *data){
-    // Readable after the first unlock: the glasses connect while the phone is in a pocket. Kept out of backups (C41): the atomic write
+    // Readable after the first unlock: the glasses connect while the phone is in a pocket. Kept out of backups: the atomic write
     // replaces the file and drops the flag, so it is set again after every write. The folder keeps its own backup setting.
     if(data){if([data writeToURL:StateFile() options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil])[StateFile() setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];}
     else [NSFileManager.defaultManager removeItemAtURL:StateFile() error:nil];

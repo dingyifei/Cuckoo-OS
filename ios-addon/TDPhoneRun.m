@@ -181,7 +181,7 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
     while a question was out, so its answer is from before. */
  NSDictionary *_backup;NSDate *_answerAt;BOOL _spare,_answerCurrent,_linkLost;
  NSTimeInterval _waitSince;   /* when this connection first saw the backup running or stalled; 0: not now (TDBackupWaitSeconds) */
- /* The open or last status question: how it ended, whether its file arrived, whether the owner tapped for it. */
+ /* The open or last status question: how it ended, whether its file arrived, whether the user tapped for it. */
  TDStatusEnding _ending;BOOL _delivered,_tapped;NSDictionary *_identity;   /* firmware label and build of the last answer, "blocked" too */
  NSString *_currentBuild;   /* the build of that answer while it counts; nil for zeros */
 }

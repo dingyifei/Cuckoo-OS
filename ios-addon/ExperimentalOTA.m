@@ -138,7 +138,7 @@ NSDictionary<NSString *,NSData *> *TIOCopyExperimentalOTAPayloads(NSURL *directo
     }
     close(root);return [copy copy];
 }
-// ---- C40 stop 1: a foreign firmware package in the app's download folder ----
+// ---- the package stop: a foreign firmware package in the app's download folder ----
 // The SHA-256 of one regular file read through fd, or nil.
 static NSString *FileSHA256(int fd){
     CC_SHA256_CTX c;CC_SHA256_Init(&c);uint8_t buffer[65536];ssize_t n;

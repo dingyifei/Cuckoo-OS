@@ -1,6 +1,6 @@
 #ifndef TURBO_BACKUP_WORD_H
 #define TURBO_BACKUP_WORD_H
-/* The phone's reading of the backup status word. Since C41 not byte for byte the firmware's copy (TMG27's firmware/src/diagnostics-v1,
+/* The phone's reading of the backup status word. Not byte for byte the firmware's copy (firmware/src/diagnostics-v1,
  * listed as an exception in test.py): this one adds TD_BKR_TIME and the repeat functions. The verdict follows
  * the OTA installer's own usability checks, in the order the installer meets them; see backup_probe.c for the list. */
 #include "diagnostics.h"
@@ -29,11 +29,11 @@ enum TDBackupReason {
  TD_BKR_NOT_COMPLETE,    /* incomplete: the glasses say so, the file list shows no fault */
  TD_BKR_NOT_KNOWN,       /* cannot tell: the glasses don't know which build the backup is for */
  TD_BKR_REFUSED,         /* cannot tell: the state contradicts the rest of the word */
- TD_BKR_TIME,            /* cannot tell: the time budget ran out before every member was checked (TD_BK_TIME; C41, phone copy only) */
+ TD_BKR_TIME,            /* cannot tell: the time budget ran out before every member was checked (TD_BK_TIME; phone copy only) */
 };
 /* The verdict of one decoded status sample (td_decode's output); *reason when reason is not NULL. */
 enum TDBackupVerdict td_backup_verdict(const TDSample *s,enum TDBackupReason *reason);
-/* C41 P5, phone only: Glasses runtime asks again by itself when the glasses' time ran out. Files done: n = present + missing (a
+/* Phone only: Glasses runtime asks again by itself when the glasses' time ran out. Files done: n = present + missing (a
  * failed file is one of the present ones, so it is not added). The page keeps one TDBackupRepeat per visit, zeroed when it opens,
  * on a tap and when it closes. Only the word's flags and counts are read: in state 6 the verdict says "not known" even with
  * TD_BK_TIME, and an answer of 7 of 7 may still carry it. */

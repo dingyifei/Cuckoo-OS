@@ -24,7 +24,7 @@
 @property(nonatomic) TIOGlassesSystem infoSystem; /* the Strix OS the page's (i) was written for */
 @property(nonatomic,copy) NSArray<NSNumber *> *backupRows; /* the TDBackupRow values on screen, as last counted */
 @property(nonatomic,copy) NSArray<NSArray<NSString *> *> *motionRows; /* the head-motion check's rows, as last counted */
-/* C41 P5, the repeat of a backup check that ran out of time (td_backup_repeat_answer): a question of this visit is out (waiting), the
+/* The repeat of a backup check that ran out of time (td_backup_repeat_answer): a question of this visit is out (waiting), the
  * answer the run rests on, and whether it is still checking or gave up. */
 @property(nonatomic) BOOL waiting,checking,gaveUp;
 @property(nonatomic,strong) NSDictionary *repeatAnswer;
@@ -74,14 +74,14 @@ static NSString *RuntimeState(NSString *state);
  NSInteger part=[self part:p.section],row=p.row;if(part==TDSectionStatus){if(!self.languageRow&&row>=7)row++;if(!self.ownBluetoothFile&&row>=8)row++;}
  return [NSIndexPath indexPathForRow:row inSection:part];
 }
-/* C41: the head-motion check (GlassesLock.h) is the last part, where the lock is on. It is asked for with the status question and at no
+/* The head-motion check (GlassesLock.h) is the last part, where the lock is on. It is asked for with the status question and at no
  * other time; the page's redraw only shows what is known. */
 - (BOOL)motionPart{return !self.statusOnly&&!self.preview&&TIOFeatureOn(TIOFeature_lock);}
 - (void)readMotion{if(self.motionPart)TIOGlassesLockReadCheck();}
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];[self endRepeat];if(!self.statusOnly&&!TIOHostAsksFirst()){self.waiting=[self.runtime query]||self.runtime.pending;[self readMotion];}__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak stepRepeat];[weak refresh];}];}
-/* C41 P5: when the glasses ran out of time, the page asks again by itself, one tick (1 s) after each answer, TD_BACKUP_TRIES
+/* When the glasses ran out of time, the page asks again by itself, one tick (1 s) after each answer, TD_BACKUP_TRIES
  * questions in all. Only the 1 s timer calls this, and only through query (never the tapped ask). A run starts from an answer to
- * this visit's own question: the one asked on opening, or on a host that asks first (1.0.37) the owner's tapped one; that host's
+ * this visit's own question: the one asked on opening, or on a host that asks first (1.0.37) the user's tapped one; that host's
  * first question still goes out only on a tap. Not where runtime tools are off (nothing goes out by itself there), and query's gate
  * (TIOGlassesOpen) stops it for glasses that aren't known. The run belongs to this visit: opening, a tap and closing end it
  * (endRepeat), and the timer stops with the page. */
@@ -149,7 +149,7 @@ static NSString *BackupReason(NSDictionary *b,TIOGlassesSystem system){
   case TD_BKR_OLDER:return TIOText(@"backup.reason.previous");
   case TD_BKR_NOT_COMPLETE:return TIOText(@"backup.reason.notComplete");case TD_BKR_NOT_KNOWN:return TIOText(@"backup.reason.notKnown");
   case TD_BKR_REFUSED:return TIOText(@"backup.reason.refused");
-  /* C41: the glasses' time ran out, with how far they got once the list was read. */
+  /* The glasses' time ran out, with how far they got once the list was read. */
   case TD_BKR_TIME:return [b[@"members"]unsignedIntValue]?RuntimeFormat(/*i18n:id*/@"backup.reason.time",[b[@"present"]unsignedIntValue],[b[@"members"]unsignedIntValue]):TIOText(@"backup.reason.timeList");
   default:return TIOText(@"backup.reason.unsure");}
 }

@@ -79,7 +79,7 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     TIOOTACheck protect = flashBuild && [guard[@"transportHookReady"] boolValue] ? TIOOTACheckOK : TIOOTACheckFail;
     TIOAutoUpdateState autoState = TIOOTAAutoUpdateState(prefs);
     TIOOTACheck autoUpdate = autoState == TIOAutoUpdateOff ? TIOOTACheckOK : TIOOTACheckAction;
-    // Glasses that run the version already: nothing for the owner to fix before an install, and how it should be after one.
+    // Glasses that run the version already: nothing for the user to fix before an install, and how it should be after one.
     NSString *already = [flash[@"alreadyRuns"] isKindOfClass:NSString.class] ? flash[@"alreadyRuns"] : @"";
     TIOOTACheck version = already.length ? (stage ? TIOOTACheckOK : TIOOTACheckFail) : [flash[@"recentTargetVersionRead"] boolValue] ? TIOOTACheckOK : TIOOTACheckAction;
     TIOOTACheck directory = source[@"directoryOK"] == nil ? TIOOTACheckPending :
@@ -93,7 +93,7 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         stand == TIOInstallerStandNotRead || stand == TIOInstallerStandNotKnown ? TIOOTACheckAction : TIOOTACheckFail;
     NSInteger installerTap = installer == TIOOTACheckAction ? 1 : installer == TIOOTACheckPending ? 2 : 0;
 
-    // The C40 stops. An unknown host (flash knownHost NO) and an unrecognised update request (feed foreignRequests
+    // The stops. An unknown host (flash knownHost NO) and an unrecognised update request (feed foreignRequests
     // above 0) last for the whole launch, so they hold the wizard at step 1. A foreign package (flash stops, from the
     // last check) is shown but does not hold it: opening the download and authorizing check the folder again, and
     // both refuse while it is there. A missing key here shows nothing; the actions themselves fail closed.
@@ -306,7 +306,7 @@ static BOOL LookGone(NSDictionary *look, id device) {
     return device && [LookGoneList(look) containsObject:device];
 }
 
-// C41: a row that went stale after "running" or "stalled". After the restart the worker is gone, but the backup may still be
+// A row that went stale after "running" or "stalled". After the restart the worker is gone, but the backup may still be
 // incomplete, and with the attempt counter at 3 no worker starts, so the glasses would take an update with an incomplete backup.
 // Such a row offers no "Go on" and no way out, only "Check again". Stock glasses answer "unknown", not "stale", and keep theirs.
 static NSArray *LookHeldList(NSDictionary *look) {
@@ -328,11 +328,11 @@ static NSDictionary *LookFor(NSDictionary *look, id device) {
     return LookGone(look, device) ? @{@"device":device, @"row":@"stale", @"goOnGone":look[@"goOnGone"], @"staleHeld":LookHeldList(look)} : @{};
 }
 
-// Which answers take "Go on" away. "Running" and "stalled" always (C41): the glasses keep admission closed while the refresh
+// Which answers take "Go on" away. "Running" and "stalled" always: the glasses keep admission closed while the refresh
 // worker is in their task table, and a stalled worker is, so an Authorize then fails at the glasses anyway. A restart removes
 // the worker; after the third attempt no worker starts and the state is "not complete", not "stalled". So a pair can't stay
 // stalled across a restart, and the way out is to restart once and wait 8 minutes (backup.reason.notComplete), not "Go on".
-// "Blocked" (folded, locked or an app on the lens) only after a question the owner tapped: known glasses are asked
+// "Blocked" (folded, locked or an app on the lens) only after a question the user tapped: known glasses are asked
 // automatically soon after RayNeo starts.
 static BOOL LookTakesGoOn(NSString *row, BOOL tapped) {
     return [row isEqual:@"running"] || [row isEqual:@"stalled"] || (tapped && [row isEqual:@"blocked"]);
@@ -347,7 +347,7 @@ NSDictionary *TIOOTAWizardLookNext(NSDictionary *look, NSDictionary *event) {
     NSString *row = theirs[@"row"] ?: @"none", *before = row;
     BOOL choice = [theirs[@"choice"] boolValue], gone = LookGone(theirs, device), held = LookHeld(theirs);
     if ([kind isEqual:@"goOn"]) {
-        // A choice is about the row the owner saw, so never about other glasses. Before the first event the row names none.
+        // A choice is about the row the user saw, so never about other glasses. Before the first event the row names none.
         if ((same || !look[@"device"]) && LookGoOn(look)) choice = YES;
     } else if ([kind isEqual:@"silent"] || [kind isEqual:@"notDelivered"]) {
         row = kind;

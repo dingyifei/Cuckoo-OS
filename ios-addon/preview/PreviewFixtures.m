@@ -15,7 +15,7 @@
 #import "RemindersSync.h"
 
 #if TIO_UI_PREVIEW
-// Canned data only: WP5 supplies UI injection. These fixtures never open grants.
+// Canned data only. These fixtures never open grants.
 NSDictionary *TIOPreviewOTAFixture(NSString *state) {
     NSArray *states = @[@"locked", @"autoUpdateUnknown", @"versionStale",
                         @"downloadReady", @"authorized", @"started"];
@@ -258,7 +258,7 @@ UIViewController *TIOPreviewCaptionsController(NSString *fixture) {
     return page; // the preview pushes it from the hub, as production does, so the hub's navigation delegate styles it
 }
 
-// ---- The shared building blocks (TIOKit.h) with the reviewed drafts' example content ----
+// ---- The shared building blocks (TIOKit.h) with example content ----
 // kit-home: the status card, one running strip and six tiles; kit-settings: every setting row kind and save state;
 // kit-choice: the Answer with list; kit-form: the Custom model form with an error under Endpoint. The example text is
 // fixture content in both languages; the components' own words (End, Retry, Saved on the glasses...) come from TIOText.

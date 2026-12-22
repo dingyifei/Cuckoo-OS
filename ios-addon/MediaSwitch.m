@@ -36,7 +36,7 @@ BOOL TIOMediaSwitchDecodeReply(NSDictionary *e,TMRReply *reply){return Reply(e,r
  return @{@"state":_state,@"known":@(_known),@"on":@(_on),@"live":@(_live),@"result":@(_result),@"op":@(_op)};
 }
 - (void)cancel{[self refresh];if(_request)[self finish:@"idle"];}
-// The only request this link makes: a QUERY (op 0, on 0). There is no SET path (C38, owner decision 4).
+// The only request this link makes: a QUERY (op 0, on 0). There is no SET path.
 - (BOOL)query{
  [self refresh];if(_request||!_allowed()||!_peer.length)return NO;
  if(++_sequence==0)++_sequence;

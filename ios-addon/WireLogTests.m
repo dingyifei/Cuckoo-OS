@@ -144,7 +144,7 @@ static void TestRedaction(void) {
     NSDictionary *ids = TIOWireLogJSON(@{@"deviceId": @"AA:BB:CC:DD:EE:FF", @"sn": @"R1234", @"businessId": @9, @"q": @"device_id=ABCDEF12&x=1"});
     assert([ids[@"deviceId"] isEqualToString:@"<redacted len=17>"] && [ids[@"sn"] isEqualToString:@"<redacted len=5>"] && [ids[@"businessId"] isEqual:@9]);
     assert([ids[@"q"] isEqualToString:@"device_id=<redacted len=8>&x=1"]);
-    // The owner's user folder and app container UUIDs are masked in every string, short or long, and in keys.
+    // The user's user folder and app container UUIDs are masked in every string, short or long, and in keys.
     assert([TIOWireLogScrubIdentifiers(@"user_123") isEqualToString:@"user_<n>"]);
     assert([TIOWireLogScrubIdentifiers(@"/var/mobile/Containers/Data/Application/0A1B2C3D-4E5F-6789-ABCD-EF0123456789/Documents/user_98765/teleprompter/11111111-2222-3333-4444-555555555555")
             isEqualToString:@"/var/mobile/Containers/Data/Application/<uuid>/Documents/user_<n>/teleprompter/11111111-2222-3333-4444-555555555555"]);
@@ -265,7 +265,7 @@ static void TestRedactionMore(void) {
     assert([cut rangeOfString:@"abcdefghijkl"].location == NSNotFound);
     NSString *url = TIOWireLogJSON(@"https://h.example/x?access_token=abc123def456&foo=1&appKey=zzzzzzzz");
     assert([url rangeOfString:@"abc123def456"].location == NSNotFound && [url rangeOfString:@"zzzzzzzz"].location == NSNotFound && [url containsString:@"foo=1"]);
-    // C41 (M4): the header's value goes whole, to the end of its line; the next line stays.
+    // The header's value goes whole, to the end of its line; the next line stays.
     NSString *hdr = TIOWireLogJSON(@"Authorization: Bearer abcdefghijklmnop and more text\nnext line stays");
     assert([hdr isEqualToString:@"Authorization: <redacted len=37>\nnext line stays"]);
     assert([TIOWireLogJSON(@"the token count is high, nothing to hide here")  isEqualToString:@"the token count is high, nothing to hide here"]);
@@ -364,7 +364,7 @@ static NSData *Hex(NSString *hex) {
     return d;
 }
 static void Lit(NSMutableData *d, const char *bytes, NSUInteger n) { [d appendBytes:bytes length:n]; }
-// A rayneonet receive event as captured on the owner's phone (the first 32 bytes below are the capture, verbatim),
+// A rayneonet receive event as captured on a phone (the first 32 bytes below are the capture, verbatim),
 // completed with a "message" map: businessId int32 9, deviceId, a container path and a 300-byte Uint8List payload.
 static NSData *CapturedEvent(NSData *payload) {
     NSMutableData *d = [Hex(@"000d0207096576656e745479706507126d65737361676553656e645375636365") mutableCopy];
@@ -1456,7 +1456,7 @@ static void TestOtherBusinesses(void) {
 }
 // Texts that take another way: the main plugin's event channel (captions, proactive AI), the app's log lines on the shared bridge, and the
 // monitoring channel, which sends the question along.
-// C41 (manager, 12-16): RayNeo's fixed words for why an update stopped stay beside the length of a hidden text; a closed list, whole tokens.
+// RayNeo's fixed words for why an update stopped stay beside the length of a hidden text; a closed list, whole tokens.
 static void TestUpdateStopWords(void) {
     assert([TIOWireLogUpdateStopWords(@"[FotaService] stop reason=start_ack_timeout") isEqual:@[@"start_ack_timeout"]]);
     assert([TIOWireLogUpdateStopWords(@"file_missing:/var/mobile/milk.bin") isEqual:@[@"file_missing"]]);
@@ -1562,7 +1562,7 @@ static void TestPlaces(void) {
     for (NSString *t in @[@"quince", @"walking", HexOf([@"quince" dataUsingEncoding:NSUTF8StringEncoding]), [HexOf(number) substringFromIndex:number.length * 2 - 16], @"sha256", @"$hex"]) if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
     if (failures) { fprintf(stderr, "places: %d faults\n", failures); abort(); }
 }
-// Names whose value is about the owner, on traffic that is recorded with its texts and on text traffic: the position, the lens prescription,
+// Names whose value is about the user, on traffic that is recorded with its texts and on text traffic: the position, the lens prescription,
 // the user's name, the names of devices and files. What stands beside them stays.
 static void TestPrivateNames(void) {
     NSDictionary *record = @{@"name": @"quince", @"deviceType": @6, @"bleState": @"clientReady", @"prescription": @{@"right": @-4.8213, @"pd": @48.213}, @"deviceName": @"quince"};
@@ -1571,7 +1571,7 @@ static void TestPrivateNames(void) {
     FlutterMethodCall *call = [FlutterMethodCall new]; call.method = @"rayneonet_getConnectedDevices"; call.arguments = @{};
     ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, ^(__unused id v) {}))(@[record]);                                                                          // 0, 1
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"bleStateChanged", @"device": record, @"peer": @{@"name": @"quince"}, @"devices": @[@{@"name": @"quince"}], @"name": @"kept"}));   // 2
-    // 3: plain traffic. A direction beside a position is the owner's, a speed alone is a setting. A map of places would be one, too.
+    // 3: plain traffic. A direction beside a position is the user's, a speed alone is a setting. A map of places would be one, too.
     TIOWireLogNativeToDart(@"venus/background_runtime", Envelope(@{@"centerLatitude": @48.213, @"lon": @48.213, @"lat": @"48.213", @"heading": @48.213, @"coordinate": @{@"x": @48.213}, @"userName": @"quince", @"user_nick_name": @"quince", @"latencyMs": @12, @"platform": @"ios", @"player": @{@"speed": @2}}));
     // 4 and 5: text traffic, where a number with a name stays, but not a position or a speed.
     TIOWireLogNativeToDart(@"rayneo_venus_sdk_plugin", MethodCall(@"startProactiveAi", @{@"latitude": @48.213, @"longitude": @48.213, @"taskId": @"t-1", @"round": @3}));
@@ -2239,7 +2239,7 @@ static void TestOddForms(void) {
     NSString *shown = TIOWireLogJSON([TIOLongNote new])[@"$desc"];
     NSString *(^described)(NSString *) = ^NSString *(NSString *t) { LongNoteText = t; return TIOWireLogJSON([TIOLongNote new])[@"$desc"]; };
     NSString *veryLong = described([@"token=quince1234, " stringByAppendingString:[@"" stringByPaddingToLength:300000 withString:@"-" startingAtIndex:0]]);   // longer than the patterns take
-    failures += Differs(@"very long description", [veryLong substringToIndex:25], @"token=<redacted len=10>, ");   // p5l3: a comma ends the whole value
+    failures += Differs(@"very long description", [veryLong substringToIndex:25], @"token=<redacted len=10>, ");   // A comma ends the whole value
     failures += Differs(@"cut description", shown, [[NSString stringWithFormat:@"%@<uuid>/x%@", front, front] substringToIndex:256]);
     TLKCommand q = {.request = 0x01020304, .token = 0x0a0b0c0d, .client = 0x11121314, .op = TLK_OP_SET_PIN, .pin = {7, 3, 9, 1}};
     for (NSUInteger before = 0; before < 6; before++) {
@@ -2389,9 +2389,9 @@ static void TestFreeTextSeparators(void) {
         }
     // The second pass takes nothing back: the value of a name inside the value of another one stays hidden.
     for (NSString *t in @[@"session key: token: abcdefgh1234", @"token.old: secret: abcdefgh1234", @"device sn: password=abcdefgh1234"]) assert([TIOWireLogJSON(t) rangeOfString:@"abcdefgh1234"].location == NSNotFound);
-    // A listed name whose value is a listed name with a value: all of it is hidden, up to eight names deep, also with quotes. C41 (p5l3): a
+    // A listed name whose value is a listed name with a value: all of it is hidden, up to eight names deep, also with quotes. A
     // credential name's whole value goes up to the comma, so a last value too short for the pair rule is hidden with it. These texts end with
-    // ", end" since p5l3: " end" after a space is part of a credential name's whole value.
+    // ", end" because " end" after a space is part of a credential name's whole value.
     for (NSArray<NSString *> *row in @[@[@"note secret.key: token: abcdefgh1234, end", @"note secret.key: <redacted len=19>, end"], @[@"api.key: token=abcdefgh1234, end", @"api.key: <redacted len=18>, end"],
                                        @[@"sn: token: secret: abcdefgh1234, end", @"sn: <redacted len=27>, end"], @[@"secret.key: session key: abcdefgh1234, end", @"secret.key: <redacted len=25>, end"],
                                        @[@"secret.key: token.old: abcdefgh1234, end", @"secret.key: <redacted len=23>, end"], @[@"cut \"deviceId\": \"token\": \"abcdefgh1234\" end", @"cut \"deviceId\": \"<redacted len=21>\" end"],
@@ -2413,7 +2413,7 @@ static void TestFreeTextSeparators(void) {
              @[@"Device Serial Number: abcdefgh1234", @"Device Serial Number: <redacted len=12>"],
              @[@"token.a.b=abcdefgh1234", @"token.a.b=<redacted len=12>"],
              @[@"token.a.b: abcdefgh1234", @"token.a.b: <redacted len=12>"],
-             // As the value of another name, and the other way round (C41's pass for a name in a name).
+             // As the value of another name, and the other way round (the pass for a name in a name).
              @[@"secret.key: api key: abcdefgh1234", @"secret.key: <redacted len=21>"],
              @[@"token.a.b: serial number: abcdefgh1234", @"token.a.b: <redacted len=27>"],
          ]) {
@@ -2427,9 +2427,9 @@ static void TestFreeTextSeparators(void) {
     assert([TIOWireLogJSON(@"note device-type-id=abcdefgh1234 end") isEqualToString:@"note device-type-id=abcdefgh1234 end"]);
 }
 
-// ---- the pattern for named values, before and after c39(33) ----
-// The pattern as it was before c39(33). It is here only to prove that nothing it hid can show again: the new one starts a name once per
-// run of name characters and takes it as a whole, which is faster but easy to get wrong. The old one needs minutes for a long run, so
+// ---- the pattern for named values against a simpler one ----
+// A simpler pattern that is known to hide enough. It is here only to prove that nothing it hides can show: the recorder's starts a name once per
+// run of name characters and takes it as a whole, which is faster but easy to get wrong. This one needs minutes for a long run, so
 // the texts here are short. A later pattern may hide more than this one, never less.
 static NSString *const OldPattern = @"((?<![A-Za-z0-9_-])_?id(?:entifier)?|[A-Za-z0-9_-]*(?:token|secret|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api_?key|app_?key|access_?key|secret_?key|device[_-]?id|account[_-]?id|user[_-]?id|serial(?:_?number)?|mac_?address|uuid)[A-Za-z0-9_-]*"
     "|(?<![A-Za-z0-9_-])(?:(?:[A-Za-z0-9]+_)?(?:sn|mac|imei|udid)|address|bluetooth_?address)"
@@ -2510,7 +2510,7 @@ static void TestOldPatternStillHidden(void) {
     if (faults) { fprintf(stderr, "old and new pattern: %lu texts show more than before\n", (unsigned long)faults); abort(); }
 }
 
-// C41 (p5l3c): a secret word followed by a plural s or a value suffix still ends the name for the whole rule; a name with another word
+// A secret word followed by a plural s or a value suffix still ends the name for the whole rule; a name with another word
 // after the secret word stays on the pair rule.
 static void TestC41CredentialWholePlural(void) {
     NSArray<NSArray<NSString *> *> *cases = @[
@@ -2533,7 +2533,7 @@ static void TestC41CredentialWholePlural(void) {
         if (![TIOWireLogJSON(t) isEqualToString:t]) { fprintf(stderr, "plural whole rule changed: %s -> %s\n", t.UTF8String, [TIOWireLogJSON(t) UTF8String]); assert(0); }
 }
 
-// C41 (p5l3b): the whole rule takes only the secret names and the listed identifiers, and only when the word ends the name; the rest
+// The whole rule takes only the secret names and the listed identifiers, and only when the word ends the name; the rest
 // keeps the pair rule, whose value is one token of four or more characters.
 static void TestC41CredentialWholeNarrowed(void) {
     for (NSString *t in @[@"id=2 at=copy, ok", @"authorizationStatus: 3", @"tokenCount: 12 items, ok",
@@ -2545,10 +2545,10 @@ static void TestC41CredentialWholeNarrowed(void) {
         @[@"sessionCookie: a=1; b=2, ok", @"sessionCookie: <redacted len=8>, ok"],
         @[@"glassesSn: R12 345, ok", @"glassesSn: <redacted len=7>, ok"],
         @[@"device_mac: AA BB, ok", @"device_mac: <redacted len=5>, ok"],
-        // On the pair rule: one token of four or more characters, as before p5l3. address is a pair name, so its first token stays hidden
+        // On the pair rule: one token of four or more characters. address is a pair name, so its first token stays hidden
         // (pair is unchanged); the rest of the line is readable again.
         @[@"address: 10.0.0.2 port 80, ok", @"address: <redacted len=8> port 80, ok"],
-        // cookieEnabled holds "cookie", a pair name: "true" has four characters, so pair hides it, as before p5l3.
+        // cookieEnabled holds "cookie", a pair name: "true" has four characters, so pair hides it.
         @[@"cookieEnabled: true", @"cookieEnabled: <redacted len=4>"],
         // tokenCount and uuid: the same.
         @[@"tokenCount: 1234 items, ok", @"tokenCount: <redacted len=4> items, ok"],
@@ -2560,8 +2560,8 @@ static void TestC41CredentialWholeNarrowed(void) {
     }
 }
 
-// C41 (p5l3): the credential and identifier names that wirelog.info.body says are replaced hide their whole value in free text, as the p5l
-// names do since p5l2, in the same union; the value shapes (Bearer, Basic, JWT, MAC) join that union, so a value that begins with one is
+// The credential and identifier names that wirelog.info.body says are replaced hide their whole value in free text, as the contact
+// and network names do, in the same union; the value shapes (Bearer, Basic, JWT, MAC) join that union, so a value that begins with one is
 // not cut short. Every value here is made up.
 static void TestC41CredentialWhole(void) {
     NSArray<NSArray<NSString *> *> *cases = @[
@@ -2584,7 +2584,7 @@ static void TestC41CredentialWhole(void) {
         if (![TIOWireLogJSON(t) isEqualToString:t]) { fprintf(stderr, "benign credential text changed: %s -> %s\n", t.UTF8String, [TIOWireLogJSON(t) UTF8String]); assert(0); }
 }
 
-// C41 (M4): an Authorization value is hidden whole, to the end of its field or line, not only its first word; and Basic or Bearer with a
+// An Authorization value is hidden whole, to the end of its field or line, not only its first word; and Basic or Bearer with a
 // credential, without the name, to the end of the field. Every credential here is made up.
 static void TestC41AuthorizationWhole(void) {
     NSString *basic = @"Basic dXNlcjpwYXNzd29yZA==", *bearer = @"Bearer abc.DEF-ghi_123 jkl";
@@ -2594,7 +2594,7 @@ static void TestC41AuthorizationWhole(void) {
             @[[@"Authorization: " stringByAppendingString:value], [@"Authorization: " stringByAppendingString:hidden]],
             @[[NSString stringWithFormat:@"Authorization: %@\r\nHost: h.example", value], [NSString stringWithFormat:@"Authorization: %@\r\nHost: h.example", hidden]],
             @[[NSString stringWithFormat:@"Proxy-Authorization=%@&x=1", value], [NSString stringWithFormat:@"Proxy-Authorization=%@&x=1", hidden]],
-            // p5l3: ' no longer ends a credential's value (the whole rule, p5l2b), so a closing quote and what follows on the line go too.
+            // ' does not end a credential's value (the whole rule), so a closing quote and what follows on the line go too.
             @[[NSString stringWithFormat:@"curl -H 'authorization: %@' x", value], [NSString stringWithFormat:@"curl -H 'authorization: <redacted len=%lu>", (unsigned long)value.length + 3]],
             @[[NSString stringWithFormat:@"{\"Authorization\":\"%@\", \"x\":1", value], [NSString stringWithFormat:@"{\"Authorization\":\"%@\", \"x\":1", hidden]]];
         for (NSArray<NSString *> *c in cases) {
@@ -2608,7 +2608,7 @@ static void TestC41AuthorizationWhole(void) {
     assert([TIOWireLogJSON(@"sent Basic dXNlcjpwYXNzd29yZA== twice, then stopped") isEqualToString:@"sent <redacted len=32>, then stopped"]);
     // A Bearer word that is no credential hides only itself, as before the change.
     assert([TIOWireLogJSON(@"bearer connected to the phone") isEqualToString:@"<redacted len=16> to the phone"]);
-    // p5l3b: a name with more words after its credential word keeps the pair rule, so a short status stays readable again.
+    // A name with more words after its credential word keeps the pair rule, so a short status stays readable again.
     assert([TIOWireLogJSON(@"authorizationStatus: 3") isEqualToString:@"authorizationStatus: 3"]);
     // Text that only mentions the words stays.
     for (NSString *t in @[@"Bearer of good news, long text", @"basic mode on, more", @"the authorization page is open",
@@ -2616,7 +2616,7 @@ static void TestC41AuthorizationWhole(void) {
         if (![TIOWireLogJSON(t) isEqualToString:t]) { fprintf(stderr, "authorization text changed: %s -> %s\n", t.UTF8String, [TIOWireLogJSON(t) UTF8String]); assert(0); }
 }
 
-// C41 (M3): contact, sign-in, network and place names are hidden by the key rule and in free text, as whole words only; a MAC address in
+// Contact, sign-in, network and place names are hidden by the key rule and in free text, as whole words only; a MAC address in
 // free text is hidden by its shape. Every value here is made up.
 static void TestC41PrivateNames(void) {
     NSArray<NSString *> *keys = @[@"ssid", @"SSID", @"wifiSsid", @"wifi_ssid", @"bssid", @"BSSID", @"phone", @"userPhone", @"phoneNumber", @"phone_number", @"phonenumber",
@@ -2647,14 +2647,14 @@ static void TestC41PrivateNames(void) {
     }
     // Free text: each name, with = and with ": ", in a quoted pair, and camel or snake case.
     for (NSString *k in [keys arrayByAddingObjectsFromArray:@[@"latitude", @"longitude", @"lat", @"lng", @"lon", @"location", @"coordinate", @"coordinates", @"userLocation", @"wifiSSIDName"]]) {
-        // p5l2: a comma ends the value for both rules (the names below hide the whole value up to the end of its field).
+        // A comma ends the value for both rules (the names below hide the whole value up to the end of its field).
         for (NSString *form in @[@"note %@=abcdefgh1234, end", @"note %@: abcdefgh1234, end", @"{\"%@\":\"abcdefgh1234\", \"x\":1"]) {
             NSString *t = [NSString stringWithFormat:form, k], *out = TIOWireLogJSON(t);
             if ([out containsString:@"abcdefgh1234"]) { fprintf(stderr, "free text not hidden: %s -> %s\n", t.UTF8String, out.UTF8String); assert(0); }
             assert([out hasSuffix:@", end"] || [out hasSuffix:@"\"x\":1"]);
         }
     }
-    // C41 (p5l2): these names hide the whole value to the end of its field or line, not only its first word; the place names keep the
+    // These names hide the whole value to the end of its field or line, not only its first word; the place names keep the
     // pair rule; look-alike names stay readable.
     NSArray<NSArray<NSString *> *> *whole = @[
         @[@"phone: +1 555 123 4567\nnext", @"phone: <redacted len=15>\nnext"],
@@ -2662,11 +2662,11 @@ static void TestC41PrivateNames(void) {
         @[@"ssid: My Home Wifi, rssi -60", @"ssid: <redacted len=12>, rssi -60"],
         @[@"{\"wifiSSID\":\"My Home Wifi\",\"band\":5}", @"{\"band\":5,\"wifiSSID\":\"<redacted len=12>\"}"],
         @[@"userEmail: jo doe@example.com, ok", @"userEmail: <redacted len=18>, ok"],
-        // ' and ; are part of the value (security review of p5l2): they do not end it early.
+        // ' and ; are part of the value: they do not end it early.
         @[@"email: o'brien@example.com", @"email: <redacted len=19>"],
         @[@"pin=12;34", @"pin=<redacted len=5>"],
         @[@"note pin: 12;34 56, x", @"note pin: <redacted len=8>, x"],
-        // A dotted name the pair rule's second pass (more) hid under p5l: still hidden, since all four rules' ranges are hidden as one.
+        // A dotted name the pair rule's second pass (more) hides: still hidden here, since all four rules' ranges are hidden as one.
         @[@"user.email.old=abcd1234 end", @"user.email.old=<redacted len=8> end"],
         @[@"pin = 12 34\r\nnext", @"pin = <redacted len=5>\r\nnext"],
         @[@"verify_code: 123 456 end", @"verify_code: <redacted len=11>"],

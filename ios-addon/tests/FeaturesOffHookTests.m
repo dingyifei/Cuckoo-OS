@@ -1,9 +1,9 @@
-// C40: who reads the stock app's traffic on a host without features. The real connection hook (GlassesChannelHook.m with
+// Who reads the stock app's traffic on a host without features. The real connection hook (GlassesChannelHook.m with
 // MethodHookStages.h), the real router of our own formats (DisplayPhoneUI.m) and the real ProtocolContext.m, on stand-ins for the
 // Flutter engine and RayNeo's bridge. Every reader of ours is a stub here that writes down that it was called.
 // argv: off | on. Off: only the version read, the connection state and Glasses runtime read; a message or file in one of our own
 // formats ends at the hook without any reaction; everything else reaches the stock app once and unchanged, log traffic included;
-// the stock app's calls go through unchanged and none is held back. On: every reader is called, as before C40.
+// the stock app's calls go through unchanged and none is held back. On: every reader is called.
 // gate: the names are on, the glasses not known. Our own messages end at the hook and nobody reacts, only Glasses runtime reads; the end
 // of a file still reaches its owner. A log request of RayNeo's that an open crash record fetch holds back is refused, and then ends
 // with one made-up "failed" answer, which 1.0.21 (on) never gets. Known: every reader again. What runs on the glasses when the entry goes is noted, one case each.
@@ -114,7 +114,7 @@ void TIOGlassesLogObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugi
 void TIOSyslogObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"sensor log call");}
 void TIOSubtitleObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"captions call");}
 void TIOLanguageFlagObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"language call");}
-// A crash record fetch left open by C39: it holds back the stock app's log requests and takes their answers.
+// A crash record fetch left open by an earlier build: it holds back the stock app's log requests and takes their answers.
 static BOOL LogFetchOpen;
 BOOL TIOGlassesLogBlockCall(id call){return LogFetchOpen&&[[call valueForKey:@"arguments"][@"businessId"] isEqual:@11];}
 BOOL TIOGlassesLogConsumeEvent(NSDictionary *e){return LogFetchOpen&&[e[@"message"][@"businessId"] isEqual:@11];}
@@ -247,7 +247,7 @@ int main(int argc,char **argv){@autoreleasepool{
  Owns=YES;id sent=StockCall(22);CHECK(ToPlugin.count==(Features?0:1)&&[sent[@"success"] isEqual:@YES]&&![Seen containsObject:@"to-do list"]);
  Receive(Message(22,@"stock"));CHECK(ToDart.count==(Features?0:1));StockCall(21);CHECK(ToPlugin.count==1);Receive(Message(21,@"stock"));CHECK(ToDart.count==1);
  Ours=YES;StockCall(22);CHECK(ToPlugin.count==1&&![Seen containsObject:@"to-do list"]);Owns=Ours=NO;
- // A crash record fetch that C39 left open holds nothing back, and the answers reach the stock app.
+ // A crash record fetch that an earlier build left open holds nothing back, and the answers reach the stock app.
  Receive(Message(20,@"stock"));[ToDart removeAllObjects];
  LogFetchOpen=YES;id answer=StockCall(11);CHECK(ToPlugin.count==(Features?0:1)&&[answer[@"success"] isEqual:@(!Features)]&&ToDart.count==0);   // 1.0.21 gets no made-up answer
  Receive(Message(11,@"log"));CHECK(ToDart.count==(Features?0:1));LogFetchOpen=NO;

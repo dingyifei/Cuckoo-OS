@@ -47,7 +47,7 @@ int main(void){@autoreleasepool{
   assert([named[@"tnrPassing"] isEqual:zh?@"经过 南京西路":@"Passing First Crossing Boulevard"]&&[named[@"tnrPassingName"] isEqual:zh?@"南京西路":@"First Crossing Boulevard"]);
  }
  TIOSetGlassesOwnLanguage(nil);
- // Review regressions: names retain prose-like words; guide road beats a nearby parallel road.
+ // Names retain prose-like words; guide road beats a nearby parallel road.
  TIOSetUILanguageOverride(TIOLangEnglish);assert([TIOGuideFullRoadName(@"Continue on Road for Peace") isEqual:@"Road for Peace"]);
  assert([TIOGuideFullRoadName(@"Continue on Main Street for 2 miles") isEqual:@"Main Street"]);
  input[@"tnrLocation"]=P(0,0);input[@"tnrRoute"]=@[P(0,0),P(0,160)];input[@"tnrCurrentRoad"]=@"Main Street";

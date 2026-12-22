@@ -56,7 +56,7 @@ static void Asked(void){
  NSDictionary *stock=@{@"kind":@"STOCK",@"otaVersion":@"Strix OS 1.0.7.22"},*older=@{@"kind":@"STOCK",@"otaVersion":@"Strix OS 1.0.6.11"},*ours=@{@"kind":@"TMG",@"otaVersion":@"Strix OS 1.0.7.22"};
  NSString *old=@"Strix OS 1.0.6.11",*new=@"Strix OS 1.0.7.22";
  for(id v in @[NSNull.null,old,new,@""]){NSString *said=v==NSNull.null?nil:v;assert(TIOOTAInstallerCheckNeeded(stock,said)&&!TIOOTAInstallerCheckNeeded(older,said)&&!TIOOTAInstallerCheckNeeded(ours,said)&&!TIOOTAInstallerCheckNeeded(nil,said));}
- // C41: a release that lists 1.0.7.22 doesn't ask glasses on exactly that version, and takes it only when read on this connection.
+ // A release that lists 1.0.7.22 doesn't ask glasses on exactly that version, and takes it only when read on this connection.
  NSArray *both=@[old,new];NSMutableDictionary *back=[stock mutableCopy],*tmg=[ours mutableCopy],*tmg26=[@{@"kind":@"TMG",@"otaVersion":old,@"acceptOsVersions":@[@"Strix OS 1.0.5.12",old]} mutableCopy];back[@"acceptOsVersions"]=tmg[@"acceptOsVersions"]=both;
  assert(!TIOOTAInstallerCheckNeeded(back,new)&&TIOOTAInstallerCheckNeeded(back,old)&&TIOOTAInstallerCheckNeeded(back,nil));
  for(NSString *near in @[@"Strix OS 1.0.7.2",@"Strix OS 1.0.7.220",@"1.0.7.22",@"Strix OS 1.0.7.22 ",@"strix os 1.0.7.22"])assert(TIOOTAInstallerCheckNeeded(back,near)&&!TIOOTAVersionFits(back,near,YES)&&!TIOOTAVersionFits(tmg,near,YES));
@@ -72,7 +72,7 @@ static void Already(NSString *version){
  NSMutableDictionary *lists=[stock mutableCopy],*ours=[stock mutableCopy];lists[@"acceptOsVersions"]=@[@"Strix OS 1.0.6.11",same];ours[@"kind"]=@"TMG";
  assert(TIOOTAAlreadyRuns(stock,same)&&!TIOOTAAlreadyRuns(lists,same)&&!TIOOTAAlreadyRuns(ours,same)&&!TIOOTAAlreadyRuns(stock,@"Strix OS 1.0.6.11")&&!TIOOTAAlreadyRuns(stock,nil)&&!TIOOTAAlreadyRuns(nil,nil));
  BOOL target=[TRPTarget isEqual:same]&&!TRPTmg;
- // C41's TMG27 on glasses that report 1.0.7.22 (stock or TMG27, the version reads the same): never "already runs", in the status, on the
+ // TMG27 on glasses that report 1.0.7.22 (stock or TMG27, the version reads the same): never "already runs", in the status, on the
  // page or at authorization; a confirmed read lets it through, an unconfirmed one is refused for the version, not as "already runs".
  if(TRPTmg&&[TRPTarget isEqual:same]){
   NSError *e=nil;Observe(same,NO,@"fixture-peer");NSDictionary *s=Snapshot(YES);
@@ -125,7 +125,7 @@ static void Dropped(void){
  Now+=1;NSDictionary *x=Snapshot(YES);assert([x[@"stage"]intValue]==0&&[x[@"revoked"] isEqual:over]&&[x[@"installText"] isEqual:over]&&[x[@"suggestedStep"]intValue]==3&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer")&&[TIOOTAFlashStatus()[@"failure"] isEqual:over]);
  ReadA();x=Snapshot(YES);assert([x[@"canAuthorize"]boolValue]&&[x[@"installText"] isEqual:over]);assert(Allow(NULL)&&[Snapshot(YES)[@"revoked"] isEqual:@""]&&TIOOTAFlashCancel());
  // Installer() has dropped one already, so here the reason is the one that says to stop; it stays also with A read again.
- // A TMG build of 1.0.7.22 (C41's TMG27) is bound to its connection too, but nothing was dropped before and no reading was asked:
+ // A TMG build of 1.0.7.22 (TMG27) is bound to its connection too, but nothing was dropped before and no reading was asked:
  // the first drop names the version, the second one says to stop.
  BOOL bound=[TRPTarget isEqual:@"Strix OS 1.0.7.22"];NSString *why=TIOText(TRPTmg?@"ota.version.dropped":@"ota.installer.droppedAgain");State(@"authSuccess");assert(Allow(NULL));State(@"authSuccess");assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);for(NSString *word in Words())Says(@"mfiStateChanged",word);assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);State(@"interrupt");
  NSDictionary *s=TIOOTAFlashStatus();assert([s[@"stage"]intValue]==(bound?0:1)&&(!bound||[s[@"failure"] isEqual:why])&&Needed()==(bound&&TRPAsked()));
@@ -137,7 +137,7 @@ static void Dropped(void){
   // TMG27: the reason names the version, so once Bluetooth LE is back up a new confirmed read on this connection is its row done; the page
   // then says to authorize again.
   else{State(@"authSuccess");Observe(TRPTarget,YES,@"fixture-peer");p=Snapshot(YES);if(![p[@"installText"] isEqual:TIOText(@"ota.install.again")])fprintf(stderr,"TMG27 re-read page: %s\n",p.description.UTF8String);assert([p[@"suggestedStep"]intValue]==3&&[p[@"installText"] isEqual:TIOText(@"ota.install.again")]&&[p[@"canAuthorize"]boolValue]&&[p[@"stage"]intValue]==0&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));}
-  assert(TIOOTAFlashCancel()&&[Snapshot(YES)[@"suggestedStep"]intValue]==2);   // taken back by the owner: no reason, step 2
+  assert(TIOOTAFlashCancel()&&[Snapshot(YES)[@"suggestedStep"]intValue]==2);   // taken back by the user: no reason, step 2
   if(TRPTmg){   // the second drop since launch says to stop
    NSString *again=TIOText(@"ota.installer.droppedAgain");Observe(TRPTarget,YES,@"fixture-peer");State(@"authSuccess");assert(Allow(NULL));State(@"interrupt");
    NSDictionary *a=TIOOTAFlashStatus();assert([a[@"stage"]intValue]==0&&[a[@"failure"] isEqual:again]&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));
@@ -180,7 +180,7 @@ static void Collide(NSString *directory,NSString *stock,BOOL (^authorize)(NSErro
     assert([fm removeItemAtPath:extra error:nil]);
 }
 static void Refused(void){NSError *e=nil;assert(!TIOOTAFlashAuthorize(&e)&&e&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);}
-// C40 stops at authorization: refused with the stop's message, the stop named in the status, the wizard unable to go
+// The stops at authorization: refused with the stop's message, the stop named in the status, the wizard unable to go
 // on, nothing in the folder changed; the stage stays 0.
 static void Stopped(NSString *stop,NSString *messagePrefix){
  NSError *e=nil;assert(!TIOOTAFlashAuthorize(&e)&&e&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
@@ -273,12 +273,12 @@ int main(int argc,char **argv){@autoreleasepool{
  Host=validHost;const struct mach_header *pinned=Image;Image=FakeImage(@"00000000-0000-0000-0000-000000000001");
  {NSError *e=nil;assert(!TIOOTAFlashAuthorize(&e)&&[e.localizedDescription isEqual:TIOText(@"ota.authorize.host")]);}Image=pinned;
  NSString *ap=[directory stringByAppendingPathComponent:@"nuttx_ap.bin"];NSMutableData *bytes=[[NSData dataWithContentsOfFile:ap]mutableCopy];NSData *original=[bytes copy];((uint8_t *)bytes.mutableBytes)[50]^=1;assert([bytes writeToFile:ap atomically:YES]);Refused();assert([original writeToFile:ap atomically:YES]);
- // C40 stop 2: an update request the local server did not recognise, or a feed status without the count, refuses.
+ // The request stop: an update request the local server did not recognise, or a feed status without the count, refuses.
  ForeignRequests=@1;Stopped(@"request",Prefix(@"ota.stop.request"));ForeignRequests=nil;Stopped(@"request",Prefix(@"ota.stop.request"));
  ForeignRequests=@"0";Stopped(@"request",Prefix(@"ota.stop.request"));ForeignRequests=@0;
- // C40 stop 1: a foreign firmware package in the app's download folder.
+ // The package stop: a foreign firmware package in the app's download folder.
  ForeignPackages(directory);
- // C40 stop 3 does not apply here: the full host is known. (The unknown host is refused earlier, at the host check.)
+ // The host stop does not apply here: the full host is known. (The unknown host is refused earlier, at the host check.)
  assert([TIOOTAFlashStatus()[@"knownHost"] boolValue]);
  // One explicit confirmation boundary invokes the existing authorizer once.
  // Stage1 then makes the wizard's authorize action unavailable; no new UI or
@@ -308,7 +308,7 @@ int main(int argc,char **argv){@autoreleasepool{
  {NSMutableDictionary *restarted=[TIOOTAFlashStatus() mutableCopy];[restarted addEntriesFromDictionary:[TIOOTAFlashGate new].status];assert([restarted[@"stage"]intValue]==0&&[restarted[@"revoked"] isEqual:@""]);
   ForeignRequests=@0;NSDictionary *p=TIOOTAWizardSnapshot(@{@"installer":@{@"stand":@(TIOInstallerStandNotRead)},@"flash":restarted,@"feed":TIOExperimentalOTAFeedStatus(),@"guard":TIOOTAGuardStatus(),@"prefs":Prefs,@"packageOK":@YES,@"directoryOK":@YES});
   assert([p[@"suggestedStep"]intValue]==2&&[p[@"installText"] isEqual:@""]);ForeignRequests=@1;}
- // C41's TMG27: no installer question went to the glasses at any point, and none is asked for now.
+ // TMG27: no installer question went to the glasses at any point, and none is asked for now.
  if(TRPTmg)assert(GSent.count==0&&![TIOOTAFlashStatus()[@"installerCheck"] boolValue]&&![Snapshot(YES)[@"installerNeeded"] boolValue]);
  NSDictionary *files=TIOCopyExperimentalOTAPayloads([NSURL fileURLWithPath:directory],TIOOTASelectedPackage(),nil);assert(files.count==TIO_FW_MEMBER_PINS.count);NSArray *manifest=[NSJSONSerialization JSONObjectWithData:files[@"OtaFileInfo.json"] options:0 error:nil];
  // Broken off here or not: no reading starts until the app does, and the A from before the transfer is gone.

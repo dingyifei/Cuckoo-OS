@@ -22,7 +22,7 @@ FOUNDATION_EXPORT NSDictionary * _Nullable TIOReadExperimentalOTA(NSURL *file, N
 FOUNDATION_EXPORT NSDictionary * _Nullable TIOImportExperimentalOTA(NSURL *source, NSURL *directory, NSDictionary * _Nullable package, NSError **error);
 // The official ota/<folder> check for the package: TIOCopyExperimentalOTAPayloads succeeds. A summary, NOT a flash approval.
 FOUNDATION_EXPORT NSDictionary * _Nullable TIOCheckOfficialOTADirectory(NSURL *directory, NSDictionary * _Nullable package, NSError **error);
-// C40 stop 1 (fail closed): the names in the app's download folder (otaRoot = <container>/Library/Application
+// The package stop (fail closed): the names in the app's download folder (otaRoot = <container>/Library/Application
 // Support/ota) that are not accounted for; empty when the folder is clean or does not exist yet, nil with a message
 // when it cannot be read. Accounted for: a regular file whose size and SHA-256 are one of the release's package ZIPs
 // (any name); Strix_OS_<v> folders and Strix_OS_<v>.zip files of a version below the release's base (left by older

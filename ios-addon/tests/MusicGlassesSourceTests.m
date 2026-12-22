@@ -2,7 +2,7 @@
 // album and duration. A music app can publish the duration after the title; the glasses then send a second set with the same
 // text and the real duration. That set must ask for lyrics again with the duration (the first ask, with duration 0, finds
 // nothing), and clock updates of the same song must not ask again.
-// Since C38 (owner decision 5) the glasses' feed is the player's only song source: the page shows the feed's song or the
+// The glasses' feed is the player's only song source: the page shows the feed's song or the
 // any-app idle card, never anything else. The rest of this group checks that: the idle card and status lines, a stopped feed,
 // a lost feed, RESUME answered once, lens keys (op 3, never anything else), a link drop with the card up.
 // MusicPlayer.m compiles unchanged against tests/shims/UIKit/UIKit.h. The test lyrics client below
@@ -140,7 +140,7 @@ static NSDictionary *Control(unsigned event,uint32_t sid,uint32_t gen,uint32_t r
  NSMutableData *wire=[NSMutableData dataWithBytes:(uint8_t[]){8,1,16,6,26,(uint8_t)j.length} length:6];[wire appendData:j];
  return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":@"peer",@"payload":wire}};
 }
-// T6 (C38): lens keys on a song from the glasses. Each is acknowledged by the next CLOCK, never runs the phone row's paths (play:,
+// T6: lens keys on a song from the glasses. Each is acknowledged by the next CLOCK, never runs the phone row's paths (play:,
 // step:), and goes to the glasses as op 3 with origin lens: PREV as Previous, PAUSE as Pause (the lens picked it by
 // the page's playing flag; never Toggle), NEXT as Next, PLAY as Play. Glasses that take no op 3 (the link refuses) only get the
 // acknowledgement, as before.
@@ -174,7 +174,7 @@ int main(int argc,char **argv){@autoreleasepool{
   done(body,[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:SearchStatus HTTPVersion:nil headerFields:nil],nil);
  }];
  method_setImplementation(class_getClassMethod(TMLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return lyrics;}));
- // Album covers (C38, on by default) find no match here, on a local fake: this test is about lyrics and the page's song, and
+ // Album covers (on by default) find no match here, on a local fake: this test is about lyrics and the page's song, and
  // nothing may reach the network. The music-glasses-cover group tests the covers.
  __block unsigned coverSearches=0;
  TMCoverLookup *noCovers=[[TMCoverLookup alloc]initWithHTTP:^(NSURLRequest *req,TMHTTPDone done){
@@ -182,7 +182,7 @@ int main(int argc,char **argv){@autoreleasepool{
   dispatch_async(dispatch_get_main_queue(),^{done([@"{\"resultCount\":0,\"results\":[]}" dataUsingEncoding:NSUTF8StringEncoding],[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:200 HTTPVersion:nil headerFields:nil],nil);});
  } region:^NSString *{return @"us";} clock:^NSTimeInterval{return OwnerTime;}];
  method_setImplementation(class_getClassMethod(TMCoverLookup.class,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return noCovers;}));
- // C38: what the Spotify Web API integration stored is removed once, when the player starts: the Client ID and the redirect
+ // What the Spotify Web API integration stored is removed once, when the player starts: the Client ID and the redirect
  // choice (NSUserDefaults) and the sign-in (the keychain item TurboIOSpotifyV1 / default). The next start removes nothing again.
  NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;Deleted=[NSMutableArray new];
  [defaults setObject:@"0123456789abcdef0123456789abcdef" forKey:@"TurboSpotifyClientIDV1"];[defaults setObject:@"turboio://callback" forKey:@"TurboSpotifyRedirectV1"];
@@ -232,7 +232,7 @@ int main(int argc,char **argv){@autoreleasepool{
 
  GlassesControls(player);
  {
-  // The idle card, one for every case (C38, QC2): a stopped feed, and glasses that cannot feed the page at all (no media caps,
+  // The idle card, one for every case: a stopped feed, and glasses that cannot feed the page at all (no media caps,
   // or the switch off), both show "Music / Play something on your iPhone". The phone's status line tells them apart:
   // reconnecting, or "Nothing playing" (the Music page's status row adds why: media-caps-gate pins the reasons).
   Now=nil;Stopped=YES;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);
@@ -366,7 +366,7 @@ int main(int argc,char **argv){@autoreleasepool{
  printf("P1-1 empty page: PAUSE, NEXT, PREV quiet %d; PLAY shows the page again %d\n",quietKeys,playReopens);
  assert(quietKeys&&playReopens);Stopped=NO;BridgeActive=NO;
 
- // Home's Music tile follows the glasses song (it showed Playing or Paused only for a signed-in Spotify before C38): a playing
+ // Home's Music tile follows the glasses song: a playing
  // feed song reads playing, a paused one paused; the empty page, a stopped feed and the test bench's demo song read nothing.
  Publish(@"Tile song",200000,0,YES);BOOL tilePlaying=[[player valueForKey:@"hubFacts"] isEqual:@{@"musicPlaying":@YES}];
  Publish(@"Tile song",200000,100,NO);BOOL tilePaused=[[player valueForKey:@"hubFacts"] isEqual:@{@"musicPlaying":@NO}];

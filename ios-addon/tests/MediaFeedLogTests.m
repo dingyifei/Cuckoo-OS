@@ -400,7 +400,7 @@ int main(void){
   }
   printf("empty track forms cleared: %u/2\n",cleared);CHECK(cleared==2);
 
-  // The player's song: none, the glasses' (any app, the only source since C38) or the test bench's demo.
+  // The player's song: none, the glasses' (any app) or the test bench's demo.
   NSArray *sources=@[@"none",@"glasses",@"demo"];
   unsigned matched=0;
   for(unsigned k=0;k<3;k++){

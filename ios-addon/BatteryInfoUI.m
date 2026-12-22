@@ -66,14 +66,14 @@ static TIOChargeLimitArmer *Armer(void){
  return armer;
 }
 /* Sends what the setting calls for (TIOChargeLimitSetting commandToSendWithFull:, full: +1 ask for a full charge, -1
-   cancel it, 0 neither) once the link is free; done(YES) when the glasses answered OK just now. Before the owner has
+   cancel it, 0 neither) once the link is free; done(YES) when the glasses answered OK just now. Before the user has
    chosen a level that is a QUERY (the status, nothing set): the limit stays as the glasses have it, off after every
    restart. */
 static void LimitSend(TIOBatteryLink *link,TIOBatteryRecorder *recorder,TIOChargeLimitSetting *setting,int full,void(^done)(BOOL ok)){
  [Armer() send:full link:link setting:setting whenIdle:^(dispatch_block_t b){[recorder whenIdle:b];} done:done];
 }
 static void ArmLater(void){[Armer() armLater];}
-/* C37: the Home card's levels after a connection (TIOBatteryLevelsScheduler, TIOBatteryLink readLevels: page 0 of each
+/* The Home card's levels after a connection (TIOBatteryLevelsScheduler, TIOBatteryLink readLevels: page 0 of each
    chip, two READ_PAGE frames, nothing else). Started when glasses connect (a new id, or the link coming up again for
    the same one, whose last readout is then forgotten) and on each return to the app; it sends only while no readout of
    these glasses is known. */
@@ -111,7 +111,7 @@ void TIOChargeLimitStart(void){
      chosen limit is marked Not saved and sent again. A refused set is already tried again by LimitSend (ArmLater); any
      other refused request (a page, a hold, a log QUERY) re-arms here. Nothing before a level is chosen. */
   Link().refused=^(uint8_t op,uint8_t flags,BOOL lost){[Armer() refused:op flags:flags lost:lost];};
-  /* c37(61): a request sent while the link is not up and lost may have been refused (and the limit turned off), and the
+  /* A request sent while the link is not up and lost may have been refused (and the limit turned off), and the
      link coming up again sends the chosen limit again (LevelsObserve sets the link's state). */
   Levels().cameUp=^{[Armer() linkUp];};
   /* The link sends only while the app is in front: a connection made in the background is armed on the way back. */
@@ -142,9 +142,9 @@ static void LimitChange(TIOBatteryLink *link,TIOBatteryRecorder *recorder,TIOCha
 typedef NS_ENUM(NSInteger,TIOBatteryRow){RowCycles,RowCapacity,RowLevel,RowVoltage,RowCurrent,RowTemp,RowTime,RowVoltRange,RowTempRange,RowRawToggle,RowRaw,
  /* TMG19 measurement rows (pages 4 and 5) and the hold section */
  RowAvgCurrent,RowParEn,RowBlockDis,RowChgWdt,RowChargeFet,RowBlockChg,RowHoldStatus,RowHoldEnded,RowHold10s,RowHold60s,RowHold10m,RowHoldRelease,
- /* C29: the battery log */
+ /* The battery log */
  RowLogRecord,RowLogStatus,RowLogShare,
- /* C30: the charge limit */
+ /* The charge limit */
  RowLimitTarget,RowLimitReport,RowLimitStatus,RowLimitSides,RowLimitCharger,RowLimitFull,
  /* The Battery page: the Health table's column names and its rows, and the row that opens All readings */
  RowHealthSides,RowHealthCapacity,RowHealthCycles,RowHealthTemp,RowHealthVoltage,RowReadings};
@@ -257,7 +257,7 @@ static NSString *LimitSides(TIOBatteryLink *l){
  return [parts componentsJoinedByString:@"\n"];
 }
 
-/* The charger: its type, and when it last asked the glasses for their level and what it was told (the device check of
+/* The charger: its type, and when it last asked the glasses for their level and what it was told (this shows
    whether the case or the clip asks at all). */
 static NSString *LimitCharger(TIOBatteryLink *l){
  if(!l.limitKnown)return nil;
@@ -270,8 +270,8 @@ static NSString *LimitCharger(TIOBatteryLink *l){
  return Fmt(@"battery.limit.charger.asked",type,age,Fmt(@"battery.value.percent",Num(answer,0)));
 }
 
-/* C41: the line is the card's own since the list-hold notice is gone (c41(o1)), so levels from the last charge always show with
-   "Last levels the glasses read" (C37(58)'s switch for a taken line had no caller that passed YES any more). */
+/* Levels from the last charge always show with "Last levels the glasses read": nothing else uses the card's
+   line. */
 void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line){
  TIOBatteryLink *l=Link();TIOBatteryLevels v=TIOBatteryCardLevels(l);
  if(left)*left=v.level[0];if(right)*right=v.level[1];
@@ -294,7 +294,7 @@ static TIOKitSaveState LimitSaveState(TIOBatteryLink *l,TIOChargeLimitSetting *s
 static NSString *Missing(TIOBatteryLink *l){return l.caps?TIOKitUnavailableReason(TIOKitUnavailableNeedsFirmware):TIOText(@"battery.limit.notRead");}
 /* Glasses without the limit say why; before their capability bits are known there is nothing to choose from yet. */
 static NSString *LimitUnavailable(TIOBatteryLink *l){return l.limitSupported?nil:Missing(l);}
-/* The levels, one row each, the current one marked; choosing one stores it and sends it as the list used to. */
+/* The levels, one row each, the current one marked; choosing one stores it and sends it. */
 static UIViewController *LimitChoicePage(NSString *title,TIOBatteryLink *link,TIOBatteryRecorder *recorder,TIOChargeLimitSetting *setting){
  NSMutableArray<TIOKitChoice *> *choices=[NSMutableArray new];NSInteger current=-1;
  for(unsigned i=0;i<TIOBatteryLimitChoiceCount;i++){unsigned shown=TIOBatteryLimitChoices[i];[choices addObject:[TIOKitChoice choiceWithTitle:LimitChoice(shown) detail:nil]];if(shown==setting.shown)current=(NSInteger)i;}
@@ -527,7 +527,7 @@ static void LeaveScreen(TIOBatteryPage kind,TIOBatteryLink *link,TIOBatteryRecor
   if(TIOBatterySideHasValues(&a)&&TIOBatterySideHasValues(&b))[layout addObject:@{@"side":@2,@"rows":@[@(RowLevel),@(RowCapacity)],@"header":TIOText(@"battery.header.both"),@"footer":@""}];
   self.layout=layout;return;
  }
- /* The limit's details for the device checks, with the switch that tells the charger the glasses are full. A change's
+ /* The limit's details, with the switch that tells the charger the glasses are full. A change's
     result shows over the explanation. */
  if(l.limitSupported){
   NSMutableArray *rows=[@[@(RowLimitReport),@(RowLimitStatus)] mutableCopy];
@@ -741,7 +741,7 @@ UIViewController *TIOBatteryPreviewController(NSString *fixture){
  c.showRaw=[fixture isEqual:@"lab"]||labOf;
  /* The preview's own setting, in a suite it clears, so a screenshot never depends on what the device has stored. */
  if(limit||[fixture isEqual:@"limit-off"]){NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.battery.preview"];[d removeObjectForKey:@"chargeLimitShown"];[d removeObjectForKey:@"chargeLimitReportFull"];c.setting=[[TIOChargeLimitSetting alloc]initWithDefaults:d];
-  if(limit)c.setting.shown=80;}   /* the owner chose 80; limit-off: nothing chosen yet */
+  if(limit)c.setting.shown=80;}   /* the user chose 80; limit-off: nothing chosen yet */
  if([fixture isEqual:@"recording"]){   /* the log recording, one sample taken; a long interval keeps the count fixed */
   TIOBatteryRecorder *rec=[[TIOBatteryRecorder alloc]initWithLink:link directory:[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"preview-battery-log"] isDirectory:YES] clock:nil];
   __weak TIOBatteryRecorder *wr=rec;rec.changed=^{[NSNotificationCenter.defaultCenter postNotificationName:TIOBatteryLogChanged object:wr];};

@@ -78,7 +78,7 @@ static NSString *Reason(unsigned r){
 - (void)tell{if(self.changed)self.changed();}
 - (void)enter:(TIOGlassesShellState)state{_state=state;[self tell];}
 /* What holds every request back, CLOSE included: an update under way, the flash copy or installer reading, the backup refresh.
- * The glasses' own gate refuses these too, but nothing of the shell may even reach them then (review round, BLOCKER 1). */
+ * The glasses' own gate refuses these too, but nothing of the shell may even reach them then. */
 - (NSString *)hold{
  if(self.installing())return @"shell.problem.installing";
  if(self.copying())return @"shell.problem.copying";

@@ -1,4 +1,4 @@
-// Album covers for songs from the glasses (C38, CoverLookup.m): the match rule (a wrong cover is worse than none), the text
+// Album covers for songs from the glasses (CoverLookup.m): the match rule (a wrong cover is worse than none), the text
 // folding, the storefront order, the search URL's shape (of the song, only its title and artist) and the headers the lookup
 // sets, the answer parser on a synthetic fixture (argv[1], tests/fixtures/itunes), and the lookup's caches, storefront
 // fallback, retry hints, back-off, joined requests and its stop when no longer wanted, on a fake transport with a virtual

@@ -1,6 +1,6 @@
 #import "MusicHTTP.h"   // TMHTTP: the addon's one HTTPS client type (ephemeral, no cookies, no redirects, 4 MiB cap)
 #import <stdint.h>
-/* Album covers for songs from the glasses (music from any app; owner decision 7, 2026-12-14): Apple's iTunes Search API,
+/* Album covers for songs from the glasses (music from any app): Apple's iTunes Search API,
  * which needs no key and no account. A search URL holds only the song's title and artist (one term), the storefront,
  * media=music, entity=song and limit=10. The headers the lookup sets are a fixed User-Agent and a fixed Accept-Language
  * (en), which replaces the one the transport would build from the phone's language list; the transport keeps no cookies.

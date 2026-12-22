@@ -1,4 +1,4 @@
-// WP8 legacy reference: baseline transport, with test-only symbol names.
+// Reference: the transport that the shared one is compared with, with test-only symbol names.
 #import <Foundation/Foundation.h>
 typedef void(^TIOLegacyTDSubmitted)(BOOL,NSString *);
 BOOL TIOLegacyTDIsScopedCall(NSString *,NSDictionary *);

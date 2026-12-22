@@ -1,8 +1,8 @@
-// C41: the wire log's handler hook in whole, in part and not at all, with the real WireLog.m (Foundation only).
+// The wire log's handler hook in whole, in part and not at all, with the real WireLog.m (Foundation only).
 // argv: both | plain | queue | none = which of the stand-in FlutterEngine's two handler setters has the shape the hook accepts.
 // The other one is there and works, but returns BOOL, so the hook leaves it alone (as when RayNeo's Flutter changes a setter).
 // - Automatic start ("Start recording at launch"): recording starts in every case, and the status says incomplete unless both parts
-//   are replaced. Before C41 the hook said YES with one part and nothing said the recording was incomplete.
+//   are replaced.
 // - Mark: the REC pill's text and VoiceOver label and the Wire log page's line say incomplete in exactly the same cases.
 //   WireLogUI.m shows these three functions' results; package.test.mjs checks that it does.
 // - Coverage: what goes past the hook. The stand-in's plain setter calls the taskQueue one with a nil queue, as Flutter's FlutterEngine

@@ -195,7 +195,7 @@ static NSString *FeedAnswer(uint16_t port,NSString *method,NSString *target){
     NSMutableData *d=[NSMutableData new];uint8_t b[1024];ssize_t n;while((n=recv(fd,b,sizeof b,0))>0)[d appendBytes:b length:(NSUInteger)n];close(fd);
     return [[NSString alloc]initWithData:d encoding:NSUTF8StringEncoding];
 }
-// C40: the stops are checked before the download window opens. The feed starts as on the phone (test.py's feed seams
+// The stops are checked before the download window opens. The feed starts as on the phone (test.py's feed seams
 // for this group: the route file check above, port 0 instead of 18794, the home folder), then a foreign package in the
 // app's download folder, and after it is gone an update request the feed does not recognise, each refuse
 // TIOBeginExperimentalOTAPreparation with that stop's own message, and the window stays closed. Without the stop
@@ -225,7 +225,7 @@ static void PreparationStops(void){
     assert([NSFileManager.defaultManager removeItemAtPath:own error:nil]);
     uint16_t port=[TIOExperimentalOTAFeedStatus()[@"port"] unsignedShortValue];assert(port);
     // RayNeo AI 1.0.37's own update check, with all its fields, is no stop. Its version is one the selected package accepts
-    // (01.00.06.0011 for C39 and C40, 01.00.07.0022 for C41's TMG27).
+    // (01.00.07.0022 for a TMG build of 1.0.7.22).
     NSString *code=[TIOOTAPackageAt(0)[@"acceptQueryCodes"] lastObject];assert(code.length);
     assert(FeedGet(port,[NSString stringWithFormat:@"/g/xxxxxxxA78p2M?clientType=app&packageType=firmware&packageName=strix%%20OS&glassesType=S3&deviceType=iOS&versionCode=%@&appVersion=1.0.37&sn=TEST_ONLY",code]));
     feed=TIOExperimentalOTAFeedStatus();assert([feed[@"foreignRequests"] intValue]==0&&[feed[@"firmwareQueries"] intValue]==1&&!TIOOTAStopsIn(TIOOTAAppDownloadFolder(),feed,NO).count);
@@ -303,7 +303,7 @@ int main(int argc,char **argv){@autoreleasepool{
         for(NSNumber *mode in @[@1,@2,@3,@4])assert(!Allowed(Frame(4,@{@"Mode":mode},nil),@"fixture-peer"));
         AuthorizeRefused(NotHost);
     }
-    // C40 stop 3: a RayNeo AI version the guard does not know (another version and build, no markers, another image)
+    // The host stop: a RayNeo AI version the guard does not know (another version and build, no markers, another image)
     // is neither host, and in every build, whatever its flags, it gets the download-only refusal: the
     // empty version query passes, every other business-9 frame and every OTA file call is refused, other businesses
     // pass. Authorization is refused at the host check, and the stops name the host.

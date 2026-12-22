@@ -1,9 +1,9 @@
-// TMG25 controls on the phone (C38) through the real MusicPlayer.m: the Music page's buttons for a song from another app. The
+// TMG25 controls on the phone through the real MusicPlayer.m: the Music page's buttons for a song from another app. The
 // row is there only while the glasses take op 3 (the remote link's support Yes); on TMG24 (support No) nothing is sent and the
 // row stays away. A button asks the remote link for op 3 with origin phone: Play or Pause explicit by what the row shows, Next,
 // Previous. Play and Pause flip the row's symbol at once, but the song's own state, which goes to the lens in the CLOCK, is not
-// touched before the glasses answer (the lens shows a phone button only once the iPhone accepted it, owner decision 12). The
-// answer sets the status line to the owner's word (Playing, Paused, Next, Previous) for 3 s when accepted, or to what kept it
+// touched before the glasses answer (the lens shows a phone button only once the iPhone accepted it). The
+// answer sets the status line to the word for it (Playing, Paused, Next, Previous) for 3 s when accepted, or to what kept it
 // from acting for 10 s; a refused Play or Pause rolls the symbol back; an accepted one stays until the song follows or 3 s.
 // VoiceOver hears a phone button's Next or Previous and every answer that did not act. While a command is out, or when the
 // playing app's list lacks a command, its button is disabled. A lens key's answer shows on the status line too, unannounced.
@@ -142,7 +142,7 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK([Asked isEqual:(@[Op(TMQ_RC_PLAY,TMQ_FROM_PHONE)])]&&player.shownPlaying&&!player.playing&&Clocks==clocks&&ControlPosts==1);
  CHECK(![player controlEnabled:-1]&&![player controlEnabled:0]&&![player controlEnabled:1]);
  [player step:1];CHECK(Asked.count==1);   // one command at a time: not taken
- // Accepted: the owner's word on the status line for 3 s; the symbol stays until the song follows.
+ // Accepted: the command's word on the status line for 3 s; the symbol stays until the song follows.
  Answer(TMQ_RC_PLAY,TMQ_FROM_PHONE,TIOMediaRemoteOK);
  CHECK([player.status isEqual:TIOText(@"music.status.playing")]&&player.shownPlaying&&Announced.count==0&&[player controlEnabled:0]);
  Publish(@"Song One",YES);CHECK(player.playing&&player.shownPlaying);

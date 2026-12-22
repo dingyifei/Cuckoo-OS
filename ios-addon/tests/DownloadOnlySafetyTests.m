@@ -30,7 +30,7 @@ static void Localized(NSDictionary *m){
         assert(![TIOTextForLanguage(key,TIOLangEnglish) isEqual:key]);assert(![TIOTextForLanguage(key,TIOLangChinese) isEqual:key]);
     }
 }
-// C40: whose call it is, one case per value, then what must never read as "cuckoo".
+// Whose call it is, one case per value, then what must never read as "cuckoo".
 static void CallOrigin(void){
     id ours=^(__unused id value){};
     // A block as another image would build it: its code is a function of Foundation, so Foundation stands for RayNeo's app.

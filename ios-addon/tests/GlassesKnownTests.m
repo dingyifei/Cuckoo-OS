@@ -86,7 +86,7 @@ static void Kept(void){
  [k versionRead:V1 pair:B];Check([Stored(B)[@"os"]isEqual:V1],"an entry that waited over a restart takes the first version read");
  [k versionRead:V2 pair:A];Check(![k known:A]&&[k known:B],"another version after a restart deletes the entry");
 
- /* The stored form of C41, written out. A later build must read it: don't change it here, add a new key instead. */
+ /* The stored form since C41, written out. A later build must read it: don't change it here, add a new key instead. */
  NSDictionary *c41=@{@"build":Hex(@"a"),@"time":[NSDate dateWithTimeIntervalSince1970:1797000000],@"os":V1};
  Fresh();[Store setObject:@{A:c41} forKey:@"known.v1"];k=Restart();Check([k known:A],"an entry written by C41 is known");
  [k versionRead:V1 pair:A];Check([k known:A]&&[Stored(A)isEqual:c41],"an entry written by C41 keeps its version");

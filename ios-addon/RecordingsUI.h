@@ -8,7 +8,7 @@ FOUNDATION_EXPORT UIViewController *TIORecordingsController(void);
  * runs on the main queue. Home's Recordings tile shows it. */
 FOUNDATION_EXPORT void TIORecordingsCountAudio(void (^done)(NSUInteger count));
 /* The cleanup editor (RecordingTextUI.m) with text in it: the action Clean up on a text item. The editor and its model
- * call are the ones the separate Transcript cleanup row used to open. */
+ * call are the ones of the transcript cleanup. */
 FOUNDATION_EXPORT UIViewController *TIORecordingCleanupController(NSString *_Nullable text);
 /* The saved Lifelog text (RecordingTextUI.m), read off the main queue: shared as a Markdown copy, or with cleanup opened in
  * the editor. When nothing is saved yet it says how to start saving. */

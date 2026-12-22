@@ -187,7 +187,7 @@ static void Installer(void){
   copy=Make();copy.other=^NSString *{return m.reader.running?@"mark":nil;};m.reader.other=^NSString *{return copy.running?@"copy":nil;};assert(i?copy.switchedOff:copy.outdated);assert(ReadMark(m,A,A)==TIOInstallerCopyA&&[[NSData dataWithContentsOfURL:list] isEqual:file]&&(i?copy.switchedOff:copy.outdated));}
  assert([copy deleteDump]);
 }
-// ---- C41: the amount the page shows (bytesShown) moves with the part that arrives, from that part's own progress events, and is
+// ---- The amount the page shows (bytesShown) moves with the part that arrives, from that part's own progress events, and is
 // nothing but a number for the page.
 @interface TypedData:NSObject   // Flutter's typed data: the stock plugin's chunkData
 @property(nonatomic,copy) NSData *data;
@@ -199,7 +199,7 @@ static NSDictionary *Progress(NSString *task,NSString *role,NSString *device,id 
  return TIOFlashDumpEventForMain(e);
 }
 static NSData *Bytes(NSUInteger n){return [NSMutableData dataWithLength:n];}
-static NSDictionary *Percent(NSString *task,NSString *role,NSString *device,id progress){   // C41: an event without chunkData, as RayNeo AI 1.0.37 may send it
+static NSDictionary *Percent(NSString *task,NSString *role,NSString *device,id progress){   // An event without chunkData, as RayNeo AI 1.0.37 may send it
  NSMutableDictionary *e=[@{@"eventType":@"fileShareProgress",@"role":role,@"taskId":task,@"device":@{@"id":device}} mutableCopy];if(progress)e[@"progress"]=progress;
  return TIOFlashDumpEventForMain(e);
 }
@@ -225,7 +225,7 @@ static void Shown(void){
    Progress(@"0123456789abcdef0123456789abcdef",@"receiver",Peer,Bytes(40960)),Percent(Uuid,@"receiver",Peer,nil),TIOFlashDumpEventForMain(sent),
    Percent(other,@"receiver",Peer,@90),Percent(Uuid,@"sender",Peer,@90),Percent(Uuid,@"receiver",@"glasses-2",@90)])[Dump fileEvent:e];
  assert(Dump.bytesShown==done+410600&&Dump.running);
- // C41: without chunkData the integer progress (received bytes times 100 over the file's size) moves the amount to that share of the
+ // Without chunkData the integer progress (received bytes times 100 over the file's size) moves the amount to that share of the
  // part, never back; a lower one, zero, a negative one or no number leaves it.
  [Dump fileEvent:Percent(Uuid,@"receiver",Peer,@50)];assert(Dump.bytesShown==done+length/2);
  for(id low in @[@10,@0,@-5,@"75",[NSNull null],@(NAN)])[Dump fileEvent:Percent(Uuid,@"receiver",Peer,low)];assert(Dump.bytesShown==done+length/2);
@@ -275,7 +275,7 @@ int main(void){@autoreleasepool{
  Caps=TD_CAPS_TMG24;assert(![Dump startWithPersonal:NO]&&[[Dump refusal] isEqual:@"flashDump.problem.caps"]&&!Dump.problem);assert(![NSFileManager.defaultManager fileExistsAtPath:[Box URLByAppendingPathComponent:@"Library/FlashDump"].path]);Caps=TD_CAPS_SENT;NSString *was=Peer;Peer=nil;assert([[Dump refusal] isEqual:@"flashDump.problem.away"]);Peer=was;
  for(int i=0;i<3;i++){Caps=i==0?0:i==1?TD_CAPS_TMG24:TD_CAPS_SENT;Dump.installing=^BOOL{return YES;};assert([[Dump refusal] isEqual:@"flashDump.problem.installing"]&&![Dump startWithPersonal:NO]);Dump.installing=^BOOL{return NO;};Dump.allowed=^BOOL{return NO;};assert([[Dump refusal] isEqual:@"flashDump.problem.notNow"]);Dump.allowed=^BOOL{return YES;};}   // before the caps, whatever they are
  Dump.recording=^BOOL{return YES;};assert([[Dump refusal] isEqual:@"flashDump.problem.recording"]);Dump.recording=^BOOL{return NO;};assert(!State&&!Dump.started&&![Dump refusal]);
- // C41 (W12a): a backup refresh running or stalled refuses with its own reason, before any send; every other state (and none) is no reason.
+ // A backup refresh running or stalled refuses with its own reason, before any send; every other state (and none) is no reason.
  for(int state=-1;state<=TD_RF_REFUSED;state++){Dump.backupRefresh=^int{return state;};BOOL busy=state==TD_RF_RUNNING||state==TD_RF_STALLED;
   assert(busy?[[Dump refusal] isEqual:@"flashDump.problem.backupRefresh"]&&![Dump startWithPersonal:NO]&&!Asked.count&&!Dump.started:![Dump refusal]);}
  Dump.backupRefresh=^int{return -1;};assert(!State&&!Dump.started&&![Dump refusal]);
@@ -315,7 +315,7 @@ int main(void){@autoreleasepool{
  double per=Dump.measuredSeconds/Dump.measuredBytes;assert(Dump.measuredBytes==TDD_SEGMENT_MAX&&Dump.measuredSeconds>20&&fabs([Dump secondsLeftWithPersonal:NO]-left*per)<1&&fabs([Dump secondsLeftWithPersonal:YES]-every*per)<1);
  Dump=Make();assert(Dump.measuredSeconds>20&&[Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});assert(Dump.running);[Dump cancel];Idle();Lag=0;Fresh();assert(!Dump.measuredSeconds);
  assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});[Dump cancel];Idle();
- // Personal regions: only after the owner confirmed, with the flag.
+ // Personal regions: only after the user confirmed, with the flag.
  assert([Dump startWithPersonal:YES]);Pump(^BOOL{return [Asked.lastObject hasPrefix:@"5."];});assert([Asked.lastObject isEqual:@"5.0!"]);[Dump cancel];Idle();
  // What ends a run while it is open: the app leaves the front, or the wire log starts. The glasses are told, and nothing goes on by itself.
  __block BOOL front=YES,wire=NO;Seed(@[@3]);Dump.allowed=^BOOL{return front;};Dump.recording=^BOOL{return wire;};

@@ -27,7 +27,7 @@ FOUNDATION_EXPORT BOOL TIOOTAAutoUpdateFixable(NSDictionary *prefs);
 // A look at the folder for the wire log: its facts with the number of unexpected names in place of the names, and autoUpdate: on, off or
 // "not set". Never the preference's name, which holds an account.
 FOUNDATION_EXPORT NSDictionary *TIOOTAFolderNote(NSDictionary *facts, NSDictionary *prefs);
-// The snapshot also carries stop (TIOOTACheckFail while a C40 stop stands), stopKinds (host, request, package) and
+// The snapshot also carries stop (TIOOTACheckFail while a stop stands), stopKinds (host, request, package) and
 // stopMessage (the last check's first message); an unknown host or an unrecognised request blocks every step.
 // revoked says why an authorization ended by itself before the install started ("" when none did). installText is what step 3 says about
 // it: that reason, or once the installer reading is done again that the install can be authorized again; "" when there is nothing to say.
@@ -67,26 +67,26 @@ FOUNDATION_EXPORT NSDictionary *TIOOTAWizardFixture(NSString *name);
 // the view. Nothing here asks the glasses or remembers anything after the app closes.
 //
 // A look belongs to one pair of glasses: {device, row, choice, goOnGone, staleHeld}. Rows: none, silent, notDelivered, stale (checked, but the answer no
-// longer counts), blocked, verified, previous, incomplete, unknown, running, stalled. choice: the owner chose to go on although
+// longer counts), blocked, verified, previous, incomplete, unknown, running, stalled. choice: the user chose to go on although
 // the backup isn't known to be good. goOnGone: all glasses, not only this pair, that lost "Go on" to an answer; only a better
-// answer gives it back. staleHeld: the glasses whose "stale" row came after "running" or "stalled" (C41): no "Go on" and no way-out
+// answer gives it back. staleHeld: the glasses whose "stale" row came after "running" or "stalled": no "Go on" and no way-out
 // line there, only "Check again"; kept per pair like goOnGone. A row this file doesn't know offers no "Go on" and settles nothing, so a new one needs its own line in
 // the table.
 //
 // event: device (required) and kind:
-//   answer   with look, the word TDGlassesBackupLook gives, and tapped (YES when the owner asked, NO for an automatic question)
+//   answer   with look, the word TDGlassesBackupLook gives, and tapped (YES when the user asked, NO for an automatic question)
 //   blocked  the glasses answered that they can't look now; also with tapped
 //   silent   the question went out and no answer came
 //   notDelivered   the question didn't reach the glasses
 //   stale    the last answer no longer counts (app left, link changed)
-//   goOn     the owner chose to go on
+//   goOn     the user chose to go on
 // Any other kind changes nothing. An event of other glasses starts a new look, which keeps goOnGone and staleHeld.
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardLookNext(NSDictionary *look, NSDictionary *event);
 // What the row shows, as string keys: text (shown one after the other), check, goOn and confirm (both absent when not offered;
 // confirm is what to ask before going on, title first), and settled. known: these glasses have answered a status question before.
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardLookView(NSDictionary *look, BOOL known);
 // The view while something stands before the look, with nothing to go on with: busy (something ran on the glasses when the gate closed),
-// stuck (the question's file never ended), otherGlasses (the version was read from another pair than the one connected), asking, askingSelf (an automatic question: "Check glasses" makes it the owner's).
+// stuck (the question's file never ended), otherGlasses (the version was read from another pair than the one connected), asking, askingSelf (an automatic question: "Check glasses" makes it the user's).
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardLookHold(NSString *hold);
 // The row that stands for these glasses; "none" without a look at them.
 FOUNDATION_EXPORT NSString *TIOOTAWizardLookRow(NSDictionary *look, NSString *device);

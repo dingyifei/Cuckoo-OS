@@ -1,10 +1,10 @@
-// C41: the three senders that follow RayNeo's own messages (A2UI, crash record, sensor log), with the real pages (Mac Catalyst's
+// The three senders that follow RayNeo's own messages (A2UI, crash record, sensor log), with the real pages (Mac Catalyst's
 // UIKit) and the real ProtocolContext.m. Each asks for RayNeo's connection when it sends, and none keeps the one the hook showed it:
 // off: their features are off, the pages are tapped after RayNeo's traffic went by, 0 calls;
 // on:  RayNeo now sends to other glasses than the page's route names: 0 calls; after a disconnect: 0; back again: one call each.
 // gate: the names are on as on 1.0.37 one day. RayNeo's traffic goes by while the glasses aren't known: 0 calls. Known, and
 // the entry gone again: 0. Known: one each, with the route from before.
-// Captions, the fourth that used to keep it: tests/CaptionObserverTests.m.
+// Captions, the fourth such sender: tests/CaptionObserverTests.m.
 #import "FeaturesOffHarness.h"
 #import <UIKit/UIKit.h>
 #import "A2UIProbe.h"

@@ -4,11 +4,11 @@
  * region by region, read only, and keeps the result in one private folder.
  *
  * Every run starts with a tap. Nothing is sent on a connection, on a launch or after a drop, and a run that ended never
- * goes on by itself: two runs in a row that ended because the glasses went away switch the dump off until the owner
+ * goes on by itself: two runs in a row that ended because the glasses went away switch the dump off until the user
  * switches it on again (the guard against a crash loop that the phone drives).
  *
  * Order: region 0 (the list of files) and region 6 (the recovery backup) before anything else, then the rest, then, only
- * when the owner confirmed them, the regions with personal data. Main thread only, but TIOFlashDumpOwnsFile.
+ * when the user confirmed them, the regions with personal data. Main thread only, but TIOFlashDumpOwnsFile.
  *
  * The same run can read one small part outside any copy (initWithSandbox:region:…): InstallerMark.h does. */
 NS_ASSUME_NONNULL_BEGIN
@@ -68,7 +68,7 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 @property(nonatomic,readonly) uint64_t bytesShown;
 @property(nonatomic,readonly) double bytesPerSecond;
 /* The last whole 2 MiB segment of this copy: its bytes and the seconds from the request to the finished file. 0 before one
-   arrived. The first run ends by itself after the first such segment, so the owner sees the time before going on. */
+   arrived. The first run ends by itself after the first such segment, so the user sees the time before going on. */
 @property(nonatomic,readonly) double measuredBytes,measuredSeconds;
 /* Seconds for what is still to copy at that speed, without or with the regions that hold personal data. */
 - (double)secondsLeftWithPersonal:(BOOL)personal;
@@ -87,7 +87,7 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 - (NSString *_Nullable)refusal;
 - (NSString *_Nullable)refusalWithPersonal:(BOOL)personal;            /* the same for a run that adds the regions with personal data */
 - (NSString *_Nullable)refusalForNewCopy;                             /* the same for a new copy after this one is deleted */
-/* A tap. personal: the owner confirmed the regions with personal data (kept for this dump). Goes on where the last run
+/* A tap. personal: the user confirmed the regions with personal data (kept for this dump). Goes on where the last run
    ended. NO when it may not start: refusalWithPersonal: says why. */
 - (BOOL)startWithPersonal:(BOOL)personal;
 - (void)cancel;                                                       /* a tap, or the app left the front */

@@ -11,10 +11,10 @@
 #import "WireLog.h"
 #import "MusicPlayer.h"
 #endif
-/* The app's switch link and feed. Before the glasses' first reply the switch reads on. C38 keeps no copy of it on the phone:
- * C37's copy (TurboMediaAnyAppV1) decided the source before that reply, and a stored off stopped the status asks after a
- * link-up, a device change and the app becoming active (only the Music page opening still asked). It is removed once at
- * start. */
+/* The app's switch link and feed. Before the glasses' first reply the switch reads on. The phone keeps no copy of it:
+ * a stored off would stop the status asks after a link-up, a device change and the app becoming active. App releases up to
+ * C37 stored one (TurboMediaAnyAppV1); it is removed once at start.
+ */
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 static NSString *const LegacyStoredKey=@"TurboMediaAnyAppV1";   // C37 and earlier; only ever removed now
 static uint32_t(^CapsSource)(double after);

@@ -273,7 +273,7 @@ static void Motion(void){@autoreleasepool{
  [f.link motionOn:f.cb];assert(f.wires.count==n+2&&f->g.last.op==TLK_OP_MOTION_ON&&f.link.lastResult==TLK_R_REFUSED&&[f.link.note isEqual:TIOText(@"lock.note.motionRefused")]&&!f.link.model.motionOn);
  f->g.refuseMotion=NO;[f.link motionOn:f.cb];assert(f.link.lastResult==TLK_R_OK&&f.link.model.motionOn&&f.link.model.motionSupported);
 
- /* The phone's switch and its early-drop counter (§7). */
+ /* The phone's switch and its early-drop counter. */
  NSString *suite=@"turboio.test.lock-motion";NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:suite];[d removePersistentDomainForName:suite];
  __block double now=100;TIOLockMotion *mo=[[TIOLockMotion alloc]initWithDefaults:d clock:^{return now;}];
  assert(!mo.wanted&&!mo.earlyDrops&&!mo.offAfterDrops);
@@ -340,7 +340,7 @@ static void Presence(void){@autoreleasepool{
  Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&!page.away&&f.done==5&&f.wires.count==4&&f.link.model.phase==TIOLockPhaseLocked);
  Life(f,c,1,@"UIApplicationWillResignActiveNotification");Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&f.wires.count==4);
 }}
-/* C41: `unlocked` runs once per accepted UNLOCK, after done, and for nothing else. */
+/* `unlocked` runs once per accepted UNLOCK, after done, and for nothing else. */
 static void Unlocked(void){@autoreleasepool{
  Fixture *f=[Fixture new];f->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;__block unsigned n=0;__block BOOL doneFirst=NO;__weak Fixture *w=f;
  f.link.unlocked=^{n++;doneFirst=w.done>0&&!w.link.busy;};
@@ -356,7 +356,7 @@ static void Unlocked(void){@autoreleasepool{
  /* OK, but still locked: not an unlock. */
  f->g.stays=YES;f->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;[f.link query:nil];[f.link unlock:nil];assert(f.link.lastResult==TLK_R_OK&&n==2);
 }}
-/* C41 (owner, 12-16): with the app in the background (allowed NO) only QUERY and MOTION_ON go out, and only while quiet says so;
+/* With the app in the background (allowed NO) only QUERY and MOTION_ON go out, and only while quiet says so;
  * every other command keeps the foreground rule. Leaving the foreground keeps such a request; it ends the others. */
 static unsigned Ops(Fixture *f,unsigned op){unsigned n=0;for(NSData *w in f.wires){uint8_t raw[32];TLKCommand q;if(tlk_uncarrier(w.bytes,w.length,raw,false)&&tlk_decode(raw,32,&q)&&q.op==op)n++;}return n;}
 static void Background(void){@autoreleasepool{
@@ -385,7 +385,7 @@ static void Background(void){@autoreleasepool{
  Fixture *o=[Fixture new];o->g.flags=TLK_F_ENABLED;o.allowed=NO;[o.link query:o.cb];[o.link motionOn:o.cb];assert(o.wires.count==0);
  o.allowed=YES;o->g.mute=YES;[o.link query:o.cb];[o.link leave];assert(!o.link.busy);
 }}
-/* C41: a started update blocks until the glasses have restarted: a link lost while started, no piece since, a version on the new link. */
+/* A started update blocks until the glasses have restarted: a link lost while started, no piece since, a version on the new link. */
 static void FlashWatch(void){@autoreleasepool{
  TIOLockFlashWatch *w=[TIOLockFlashWatch new];
  assert(![w blocks:@"a" started:NO pieces:0 version:nil]&&![w blocks:nil started:NO pieces:9 version:nil]);
@@ -399,7 +399,7 @@ static void FlashWatch(void){@autoreleasepool{
  assert([w blocks:@"a" started:YES pieces:40 version:@"Strix OS 1.0.6.11"]);   /* and that stays until the next loss */
  [w linkLost:@"a" started:YES pieces:41];assert(![w blocks:@"a" started:YES pieces:41 version:@"Strix OS 1.0.6.11"]);
 }}
-/* C41: TIOLockArming, with the simulated glasses and a clock of its own for the retries. */
+/* TIOLockArming, with the simulated glasses and a clock of its own for the retries. */
 @interface ArmFixture:Fixture
 @property(nonatomic,strong) TIOLockMotion *motion;
 @property(nonatomic,strong) TIOLockArming *arming;
@@ -432,7 +432,7 @@ static void Arming(void){@autoreleasepool{
  /* Lock off, switch off, or not open: nothing more than the read, or nothing. */
  {ArmFixture *a=[ArmFixture new];a->g.flags=0;[a.arming arm];assert(a.wires.count==1&&!a->g.motionOn);}
  {ArmFixture *a=[ArmFixture new];a.motion.wanted=NO;[a.arming arm];assert(a.wires.count==0);}
- {ArmFixture *a=[ArmFixture new];a.open=NO;[a.arming arm];assert(a.wires.count==0&&!a.later.count);}   /* decision 15: unknown glasses get nothing */
+ {ArmFixture *a=[ArmFixture new];a.open=NO;[a.arming arm];assert(a.wires.count==0&&!a.later.count);}   /* unknown glasses get nothing */
  {ArmFixture *a=[ArmFixture new];a->g.motionSupported=NO;[a.arming arm];assert(a.wires.count==1&&Ops(a,TLK_OP_MOTION_ON)==0&&!a.later.count);}
  /* The glasses refuse MOTION_ON outright: no retry. */
  {ArmFixture *a=[ArmFixture new];a->g.refuseMotion=YES;[a.arming arm];assert(Ops(a,TLK_OP_MOTION_ON)==1&&a.link.lastResult==TLK_R_REFUSED&&!a.later.count);}
@@ -452,7 +452,7 @@ static void Arming(void){@autoreleasepool{
  /* A trigger that comes while a retry waits replaces it: one chain, not two. */
  {ArmFixture *a=[ArmFixture new];a->g.blocked=YES;[a.arming arm];[a.arming arm];assert(a.later.count==2);a->g.blocked=NO;[a runLater];assert(Ops(a,TLK_OP_MOTION_ON)==1);}
 }}
-/* C41: the page's head-motion line comes from the reply flag. */
+/* The page's head-motion line comes from the reply flag. */
 static void MotionLine(void){
  TLKReply r={.op=TLK_OP_QUERY,.flags=TLK_F_ENABLED};TIOLockModel m=TIOLockModelFromReply(&r);assert([TIOLockMotionLineId(m) isEqual:@"lock.motion.unsupported"]);
  /* Without head motion the line stands under "When idle", before what that row said already (the preview check reads its end). */
@@ -463,7 +463,7 @@ static void MotionLine(void){
  r.flags|=TLK_F_MOTION;m=TIOLockModelFromReply(&r);assert([TIOLockMotionLineId(m) isEqual:@"lock.motion.on"]);
  assert([TIOText(@"lock.motion.on") length]&&![TIOText(@"lock.motion.on") isEqual:@"lock.motion.on"]&&![TIOText(@"lock.motion.offSinceRestart") isEqual:@"lock.motion.offSinceRestart"]);
 }
-/* C41: the head-motion check of Developer › Glasses runtime. */
+/* The head-motion check of Developer › Glasses runtime. */
 static NSArray<NSString *> *Values(TIOGlassesLockLink *l){TLKReply r=l.checkReply;NSMutableArray *a=[NSMutableArray new];for(NSArray *row in TIOLockCheckRows(l.check,&r))[a addObject:row[1]];return a;}
 static void Check(void){@autoreleasepool{
  NSString *before=TIOUILanguage();TIOSetUILanguageOverride(@"en");

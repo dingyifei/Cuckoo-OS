@@ -15,7 +15,7 @@
 #import <objc/message.h>
 #import <CommonCrypto/CommonDigest.h>
 
-// Developer › Crash record (C35). On a tap and a confirm, the phone sends the stock "log task" request once (business
+// Developer › Crash record. On a tap and a confirm, the phone sends the stock "log task" request once (business
 // 11, PbMsg type 16), the way the RayNeo app asks for glasses logs. The glasses answer with an ACK naming a task, pack
 // their logs into venus_<n>_log.tar.lz4 and send it; the stock receiver saves it under tmp/ShareFileRecevier. The ACK
 // and the file events of that task never reach Flutter (GlassesLogGate). The archive is copied with its MD5 checked,

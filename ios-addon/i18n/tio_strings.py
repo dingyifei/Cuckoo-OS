@@ -134,7 +134,7 @@ def literal_groups(source):
             m=MARKER.fullmatch(tokens[first-1].text)
             if m and (m[1]!='keep' or re.fullmatch(r'[ \t]*',source[tokens[first-1].end:start])):
                 marker=m[1];marker_start=tokens[first-1].start
-        # WP2 compatibility (coordinator ruling): only keep may be postfix,
+        # Only keep may be postfix,
         # immediately after the complete literal group on the same line. A
         # syntax token, another comment or a newline breaks that adjacency.
         # KEEP adjacency applies on both sides; other prefix marker contracts stay intact.
@@ -298,7 +298,7 @@ def pinned_method_span(source,signature):
 
 
 def apply_virtual_ids(name,source,groups,config):
-    """Recognize only the approved four raw diagnostics in pinned emitText.
+    """Recognize only the four raw diagnostics in pinned emitText.
 
     This is a per-literal annotation, never a source/region exclusion. Any byte
     change to the complete method invalidates every virtual ID. Surrounding
@@ -382,7 +382,7 @@ class Tool:
         exact=set();prefixes={}
         for name,groups in scan.items():
             for g in groups:
-                # id/keep are explicitly reviewed logic, even for indirect uses.
+                # id/keep mark logic, not text, even for indirect uses.
                 if g.comparison or g.marker in ('id','keep'):exact.add(g.value)
                 if g.comparison_method in ('hasPrefix','hasSuffix'):prefixes.setdefault(name,[]).append((g.comparison_method,g.value))
         return exact,prefixes

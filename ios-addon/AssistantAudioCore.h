@@ -3,7 +3,7 @@
 //
 // The stock answer player (-[RayNeoAudioPlayerAdapterImpl onCreate:]) sets PlayAndRecord with MixWithOthers,
 // DefaultToSpeaker and AllowBluetoothA2DP (0x29) and never deactivates; in CarPlay that is assumed to put the car on
-// its voice path for good (decomp si/carplay-audio-1.0.21/FINDINGS.md). A glasses wake takes its microphone audio
+// its voice path for good (read from the RayNeo AI 1.0.21 binary). A glasses wake takes its microphone audio
 // from the glasses, so the answer only needs Playback. With the setting on, an eligible answer plays under
 // Playback with no options (not mixable, so other audio pauses) and the session is deactivated with
 // NotifyOthersOnDeactivation when the turn ends, so other audio can resume.

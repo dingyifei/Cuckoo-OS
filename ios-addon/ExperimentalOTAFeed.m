@@ -49,7 +49,7 @@ static NSArray<NSURLQueryItem *> *QueryItems(NSString *target){
 // codes: the accepted current-version query codes of the selected package. "firmware" is a firmware check for glasses
 // the package accepts; "firmware-other" the same check for any other version (answered with no offer); "app" an app
 // check; "invalid" (a field twice, an unreadable target) and "unknown" (any other shape) are requests this server does
-// not recognise: C40 stop 2.
+// not recognise: the request stop.
 static NSString *QueryKind(NSString *target,NSArray *codes){
     NSArray<NSURLQueryItem *> *items=QueryItems(target);if(!items)return @"invalid";
     NSMutableDictionary *params=[NSMutableDictionary new];for(NSURLQueryItem *item in items)params[item.name]=item.value?:@"";
@@ -142,7 +142,7 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
     NSTimeInterval _deadline;
     NSUInteger _queries, _downloads, _rejected;
     NSUInteger _firmwareQueries, _appQueries, _unknownQueries;
-    // C40 stop 2: requests on the query addresses this server does not recognise (unknown or invalid), counted for
+    // The request stop: requests on the query addresses this server does not recognise (unknown or invalid), counted for
     // the life of the process, and the field names of the last one.
     NSUInteger _foreignRequests, _otherVersionQueries;
     NSDictionary *_lastForeignRequest;
@@ -268,7 +268,7 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
             NSString *kind=QueryKind(target,package[@"acceptQueryCodes"]);if([kind isEqual:@"firmware"])_firmwareQueries++;else if([kind isEqual:@"app"])_appQueries++;else _unknownQueries++;
             queryKind=kind;
             if([kind isEqual:@"firmware-other"])_otherVersionQueries++;
-            // C40 stop 2: a request this server does not recognise closes an open download window and is remembered
+            // The request stop: a request this server does not recognise closes an open download window and is remembered
             // (by field names only, as written: a field named twice is listed twice) for the rest of the process;
             // preparation and authorization refuse while it stands.
             if(ForeignKind(kind))[self foreignLocked:kind target:target];
@@ -302,7 +302,7 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
     if(response)body=[NSJSONSerialization dataWithJSONObject:response options:0 error:nil];
     Reply(fd,code,body?:[NSData data],mime,extra,head);
 #if TIO_WIRE_LOG
-    // The update check as RayNeo's app makes it and our reply (C40 recording): routes, field names, the readable
+    // The update check as RayNeo's app makes it and our reply, as recorded: routes, field names, the readable
     // fields' values, lengths for the rest, header names, sizes and ranges. No query values beyond ReadableFields, no
     // token, no address. The health probe is our own and is not recorded.
     if(![target isEqual:@"/__tio_health"]){
@@ -356,7 +356,7 @@ BOOL TIOBeginExperimentalOTAPreparation(NSError **error){
     if([TIOOTAFlashStatus()[@"stage"] integerValue]!=0){if(error)*error=FeedError(TIOText(@"已有授权或升级会话，未重建下载来源；不要重启或重复授权。"));return NO;}
     if(!EnsureFeedListening()){if(error)*error=FeedError(BootstrapFailure?:TIOText(@"本机来源尚未启动，未开放下载。"));TIORefreshExperimentalOTAReport();return NO;}
     ScheduleHealthCheck();
-    // The C40 stops before the download window opens: an unknown host, an unrecognised update request, or a foreign
+    // The stops before the download window opens: an unknown host, an unrecognised update request, or a foreign
     // package in the app's download folder (the release's own folder and ZIP are about to be replaced).
     if(!TIOOTACheckStops(NO,error)){TIORefreshExperimentalOTAReport();return NO;}
     // The selected package's own ZIP in the addon's store (the wizard copied it there from the bundle and checked it).

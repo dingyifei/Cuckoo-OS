@@ -20,7 +20,7 @@ int main(void) { @autoreleasepool {
     assert(names.count == TIOFeatureCount);
     // The exact list for 1.0.37. Whoever switches a name on changes this line too.
     assert([on isEqual:([NSSet setWithArray:@[@"base", @"status", @"runtimeTools", @"pages", @"flashCopy", @"glassesShell", @"clench", @"crashRecord", @"sensorLog", @"notifCounts", @"lock", @"stayUnlocked", @"battery", @"chargeLimit", @"menu", @"display", @"apps", @"camera", @"focus", @"glassesLanguage", @"music", @"navigation", @"captions", @"voice", @"noNetwork", @"todoList", @"reminders", @"appleAI", @"knowledge", @"webSearch", @"assistantAudio", @"alwaysOn", @"recordings", @"localTranslation"]])]);
-    // Off in C41 for good.
+    // Off for good.
     for (NSString *never in @[@"todoCreate", @"imageUpload"]) assert([names containsObject:never] && ![on containsObject:never]);
     // A number outside the list is off and has no name.
     for (NSNumber *n in @[@(-1), @(TIOFeatureCount), @(NSIntegerMax)]) assert(!TIOFeatureOnForProfile(n.integerValue, @"ios1037") && !TIOFeatureName(n.integerValue));

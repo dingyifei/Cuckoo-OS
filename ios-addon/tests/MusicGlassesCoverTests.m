@@ -1,4 +1,4 @@
-// Album covers for songs from the glasses (C38) through the real MusicPlayer.m and CoverLookup.m: a glasses song gets one
+// Album covers for songs from the glasses through the real MusicPlayer.m and CoverLookup.m: a glasses song gets one
 // search and one image, and exactly one 20,736-byte cover for its generation, sent late when the OPEN went first; clock
 // updates ask nothing; a refined duration takes the cached search (a new ticket waits for a search still out; a refinement
 // of 2 s or less on the same ticket picks again from the cache); a late answer for an earlier song is dropped; the Album

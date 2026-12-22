@@ -147,7 +147,6 @@
   ],
   "virtualIDs": {
     "baseline": "BASE85",
-    "ruling": "msg_79c8dad542f8",
     "file": "Addon.m",
     "signature": "- (void)emitText:(NSString *)text done:(BOOL)done error:(NSString *)error generation:(NSUInteger)gen {",
     "methodSHA256": "6c80fdc8c63dc77f4ef12531c2c7d51997fdfe1fd4310fe570f2bcce6406bc63",

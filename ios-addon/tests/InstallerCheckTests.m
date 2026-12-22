@@ -1,4 +1,4 @@
-// The installer reading on a host without features (InstallerCheck.m, C40): what a tap does, what may go out, what may come in, and that
+// The installer reading on a host without features (InstallerCheck.m): what a tap does, what may go out, what may come in, and that
 // both are shut again after every end. The wizard and the gate around it are in TMG4WizardTests.m.
 #import "TMG4WizardHost.h"
 #include <assert.h>

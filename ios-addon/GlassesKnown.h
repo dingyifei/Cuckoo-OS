@@ -1,5 +1,5 @@
 #import <Foundation/Foundation.h>
-/* The memory of known glasses: which pairs answered a status question that the owner asked by a tap, with their OS version
+/* The memory of known glasses: which pairs answered a status question that the user asked by a tap, with their OS version
  * and firmware build. Only such an answer creates an entry. Plain Foundation: it sends nothing and asks nobody; the callers
  * tell it what happened. Main thread only. A pair is RayNeo's device id; a nil or malformed one is never known. */
 @interface TIOGlassesKnown:NSObject

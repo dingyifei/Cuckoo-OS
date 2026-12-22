@@ -28,7 +28,7 @@ typedef struct { NSUInteger bytes; uint32_t text; BOOL nearCap; } TIONotifFacts;
 FOUNDATION_EXPORT TIONotifFacts TIONotifFactsForText(NSString *text, NSUInteger capBytes);
 
 // The caps stock 1.0.6.11 asks iOS for in its Get Notification Attributes request (title 256, subtitle 256, message
-// 414 bytes; private notes, survey 02 finding 3). Stock 1.0.7.22 asks for the same three.
+// 414 bytes). Stock 1.0.7.22 asks for the same three.
 FOUNDATION_EXPORT const NSUInteger TIONotifTitleCap, TIONotifSubtitleCap, TIONotifBodyCap;
 
 // The ANCS Date attribute as the glasses forward it, "yyyyMMdd'T'HHmmss" in the iPhone's local time; nil when the text

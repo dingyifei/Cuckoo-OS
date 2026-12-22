@@ -25,13 +25,13 @@ NSString *TIOLockPhaseTextId(TIOLockPhase phase);
 /* String id of the line under "When idle": nil for glasses with head motion; without it worn glasses lock too, and while
  * "Stay unlocked while worn" is on (wornWanted), whose row is then hidden, the line says why. */
 NSString *TIOLockIdleDetailId(TIOLockModel model,BOOL wornWanted);
-/* C41: string id of the lock page's head-motion line from the reply flags: "Head motion: on" or "Head motion: off since restart"
+/* String id of the lock page's head-motion line from the reply flags: "Head motion: on" or "Head motion: off since restart"
  * (the glasses forget it at every restart until MOTION_ON), or "Head motion: not supported on this firmware". */
 NSString *TIOLockMotionLineId(TIOLockModel model);
-/* C41: the line under "When idle" for glasses without head motion: the "not supported" line, then TIOLockIdleDetailId's text.
+/* The line under "When idle" for glasses without head motion: the "not supported" line, then TIOLockIdleDetailId's text.
  * nil for glasses with head motion (their worn row has the line). */
 NSString *TIOLockIdleDetailText(TIOLockModel model,BOOL wornWanted);
-/* C41, Developer › Glasses runtime: the head-motion check (TLK_OP_DIAG), read only. Silence means that the firmware has no such check
+/* Developer › Glasses runtime: the head-motion check (TLK_OP_DIAG), read only. Silence means that the firmware has no such check
  * (glasses before TMG27 drop the question); it is no error and nothing is asked again by itself. */
 typedef NS_ENUM(NSUInteger,TIOLockCheck){TIOLockCheckNotRead,TIOLockCheckAsking,TIOLockCheckAnswered,TIOLockCheckNoAnswer};
 /* The rows for it, each @[title, value, accessibility id]. reply: for TIOLockCheckAnswered. */
@@ -62,7 +62,7 @@ extern const double TIOLockTokenUseSeconds; /* a QUERY token is used only this l
 @property(nonatomic,strong) NSUserDefaults *seen;
 /* Glasses are connected (a peer). */
 @property(nonatomic,readonly) BOOL connected;
-/* A glasses update was started since the app was opened. From then on allowed stays NO until RayNeo is opened again, or (C41)
+/* A glasses update was started since the app was opened. From then on allowed stays NO until RayNeo is opened again, or
  * until the glasses have restarted after it (TIOLockFlashWatch, in GlassesLockUI.m's allowed, quiet and this block), so nothing is
  * sent, the page says what to do, and the state read before the update is no longer known. nil: never. */
 @property(nonatomic,copy) BOOL(^updateStarted)(void);
@@ -98,10 +98,10 @@ extern const double TIOLockTokenUseSeconds; /* a QUERY token is used only this l
 @property(nonatomic,readonly) TLKReply checkReply;
 - (BOOL)consume:(NSDictionary *)event;
 - (void)cancel;
-/* C41 (owner, 2026-12-16): while `allowed` says no, QUERY and MOTION_ON may still go out when this says yes. GlassesLockUI.m makes
+/* While `allowed` says no, QUERY and MOTION_ON may still go out when this says yes. GlassesLockUI.m makes
  * `allowed` the foreground and no blocking update, and this the second part alone, so head motion can be switched on with the app in
  * the background. UNLOCK, LOCK_NOW, SET_PIN, SET_TIME, DISABLE and ACK_FAILURES keep `allowed`. nil: no exception. Everything still
- * leaves only through `send`, the one function on business 15, and so through the gate of known glasses (C41 decision 15). */
+ * leaves only through `send`, the one function on business 15, and so through the gate of known glasses (ProtocolContext.h). */
 @property(nonatomic,copy) BOOL(^quiet)(void);
 - (BOOL)allows:(unsigned)op;
 /* The app entered the background: like cancel, but a QUERY or MOTION_ON that `quiet` allows goes on. */
@@ -109,7 +109,7 @@ extern const double TIOLockTokenUseSeconds; /* a QUERY token is used only this l
 @end
 BOOL TIOGlassesLockIsReply(NSDictionary *event);
 
-/* "Stay unlocked while worn": the phone's switch and its early-drop counter (§7). When the link drops within 60 s of a
+/* "Stay unlocked while worn": the phone's switch and its early-drop counter. When the link drops within 60 s of a
  * MOTION_ON that the glasses accepted, that counts; two such drops in a row switch it off and leave a reason. A link that
  * stays up 60 s, or the user turning the switch on again, starts the count over. */
 extern const double TIOLockEarlyDropSeconds;
@@ -124,7 +124,7 @@ extern const double TIOLockEarlyDropSeconds;
 - (void)linkSurvived;     /* call when the link is still up: 60 s after an accepted MOTION_ON the count starts over */
 @end
 
-/* C41: when a glasses update that was started stops blocking the lock. The flash gate stays "started" until RayNeo is opened again
+/* When a glasses update that was started stops blocking the lock. The flash gate stays "started" until RayNeo is opened again
  * (ExperimentalOTAFlash.m, not changed for this), but once the glasses have restarted nothing of that session can still be under way.
  * Restarted means: their link was lost while the update was started, no update piece was let through since, and they have told RayNeo
  * their OS version on the new link (TIOGlassesKnown versionOf:, which a lost link clears). A piece let through after the loss means
@@ -136,11 +136,11 @@ extern const double TIOLockEarlyDropSeconds;
 - (BOOL)blocks:(NSString *)pair started:(BOOL)started pieces:(NSUInteger)pieces version:(NSString *)version;
 @end
 
-/* C41: switches head motion on again by itself (WORN-LOCK.md section 5, points 1 and 3). Each trigger (the app became active, the
+/* Switches head motion on again by itself. Each trigger (the app became active, the
  * link came up, other glasses) reads the state (QUERY) and sends MOTION_ON only if the reply says the lock is on and motion is
  * supported but off while "Stay unlocked while worn" is on: the page's own rule, made automatic. A refused or busy attempt (the link
  * busy, nothing sent, or the glasses answering blocked, unavailable or session) is tried again after TIOLockArmRetrySeconds, at most
- * TIOLockArmRetries times per trigger. open: the glasses are known and connected (decision 15) and have shown the lock; while it says
+ * TIOLockArmRetries times per trigger. open: the glasses are known and connected and have shown the lock; while it says
  * no nothing is sent. later: dispatch_after on the main queue (a test passes its own). */
 extern const double TIOLockArmRetrySeconds;
 extern const NSUInteger TIOLockArmRetries;

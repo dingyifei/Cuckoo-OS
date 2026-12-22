@@ -30,7 +30,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert(TIOOTASelectedPackageIndex()==0&&[TIOOTASelectedPackage()[@"name"] isEqual:@TIO_TEST_TMG]);   // the default at every launch
     assert(TIOOTAAutoUpdateDisabled(@{@"test_ota_firmware_auto_update":@"false"}));assert(TIOOTAAutoUpdateDisabled(@{@"test_ota_firmware_auto_update":@NO}));
     for(id v in @[@"true",@YES,@0,@1,@"unknown",NSNull.null])assert(!TIOOTAAutoUpdateDisabled(@{@"test_ota_firmware_auto_update":v}));assert(!TIOOTAAutoUpdateDisabled(@{}));assert(!TIOOTAAutoUpdateDisabled(@{@"one_ota_firmware_auto_update":@"false",@"two_ota_firmware_auto_update":@"true"}));
-    // Per package: which glasses versions let it go on (TIOOTAVersionFits, W4). The TMG build only onto 1.0.7.22 read on this connection, never onto
+    // Per package: which glasses versions let it go on (TIOOTAVersionFits). The TMG build only onto 1.0.7.22 read on this connection, never onto
     // 1.0.6.11; stock onto 1.0.6.11 (with the installer reading) and onto 1.0.7.22 read on this connection (the way back from the TMG build).
     for(int i=0;i<2;i++){assert([pk[i][@"name"] isEqual:@(Wants[i].name)]&&[pk[i][@"otaVersion"] isEqual:Target]);}
     assert([pk[0][@"acceptOsVersions"] isEqual:@[@"Strix OS 1.0.7.22"]]&&[pk[1][@"acceptOsVersions"] isEqual:(@[@"Strix OS 1.0.6.11",@"Strix OS 1.0.7.22"])]);
@@ -116,7 +116,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     NSData *start=F(4,@{@"Mode":@2},nil);
     NSMutableData *dup=[start mutableCopy];V(dup,16);V(dup,4);assert(!TIOOTAFrame(dup));assert(!TIOOTAFrame([NSData dataWithBytes:"\x08\x81\x00\x10\x04" length:5]));
     assert(!TIOOTAFlashBuild());assert(!TIOOTAFlashProtected());assert(!TIOOTAFlashAuthorize(nil));
-    // The C40 stops on this test binary, which is no host: the host stop always, then a request stop for a feed
+    // The stops on this test binary, which is no host: the host stop always, then a request stop for a feed
     // status that lacks the count or counts one, then a package stop for anything foreign in the folder.
     assert(!TIOOTARayNeoHost()&&!TIOOTAKnownHost());
     // Not RayNeo AI and not a flash build: the guard is not involved at all, as before.

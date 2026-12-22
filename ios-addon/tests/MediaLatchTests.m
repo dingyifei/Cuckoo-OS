@@ -126,8 +126,8 @@ int main(void){
   RefreshCaps=tmg23;Advance(20);CHECK(Asks.count==before+4);Advance(1200);CHECK(Asks.count==before+4);
   CHECK(Sent.count==sent&&!TIOMediaSupported());
 
-  // 11. C37 kept the glasses' last switch value on the phone, and a stored off stopped the asks after a link-up, a device
-  // change and becoming active. C38 keeps none: the harness holds that key NO for the whole run, and each of these still
+  // 11. The phone keeps no copy of the switch, so no stored off stops the asks after a link-up, a device change and
+  // becoming active. App releases up to C37 stored one: the harness holds that key NO for the whole run, and each of these still
   // starts the asking (no answer here): link-up and a device change ask 5 s later, becoming active at once.
   NSUserDefaults *d=NSUserDefaults.standardUserDefaults;CHECK([d objectForKey:@"TurboMediaAnyAppV1"]&&![d boolForKey:@"TurboMediaAnyAppV1"]);
   RefreshCaps=0;before=Asks.count;
@@ -137,7 +137,7 @@ int main(void){
   CHECK(TIOMediaSwitchOn());   // no reply from these glasses yet: on
   CHECK(Sent.count==sent&&!TIOMediaSupported());
 
-  // 12. (C38 review SW-2) Latched glasses whose switch reply never comes (lost, or the request dropped when the app left the
+  // 12. Latched glasses whose switch reply never comes (lost, or the request dropped when the app left the
   // foreground) are asked again while no reply of this link has arrived: on the asks' back-off, 5, 10, 20, 40, 80, then
   // every 120 s (each within the runtime's 1 s tick), QUERY only, and the switch reads on meanwhile. Becoming active asks at
   // once and starts the gaps again. A reply ends it (here: off, which the switch then reads). A drop clears it: the next
@@ -156,7 +156,7 @@ int main(void){
   AnswerLast();Advance(600);CHECK(Sent.count==before+5&&TIOMediaSwitchOn());
   RefreshCaps=tmg23;Reconnect(@"peer-r");Advance(600);Post(UIApplicationDidBecomeActiveNotification);Advance(600);
   CHECK(!TIOMediaSupported()&&Sent.count==before+5);
-  // Every TMS: request this run sent is a QUERY: the runtime has no SET path (C38).
+  // Every TMS: request this run sent is a QUERY: the runtime has no SET path.
   for(NSData *d in Sent){uint8_t raw[32];TMQCommand q;if(tms_uncarrier(d.bytes,d.length,raw,false))CHECK(tmq_decode(raw,32,&q)&&q.op==TMQ_QUERY&&q.on==0);}
   printf("media-latch: PASS (%u checks)\n",Checks);
  }

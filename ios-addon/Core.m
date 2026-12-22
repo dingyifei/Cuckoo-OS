@@ -276,7 +276,7 @@ NSDictionary *TIOChatRequestWithHistory(NSString *model, NSString *question, NSA
         NSData *data=[NSJSONSerialization dataWithJSONObject:rows options:NSJSONWritingPrettyPrinted error:error];
         if (!data || data.length>32*1024*1024) {if(error)*error=[self failure];return NO;}
         BOOL ok=[data writeToURL:[self journal] options:NSDataWritingAtomic error:error];
-        // Kept out of backups (C41): the atomic write replaces the file and drops the flag, so it is set again after every write. The
+        // Kept out of backups: the atomic write replaces the file and drops the flag, so it is set again after every write. The
         // folder keeps its own backup setting.
         if(ok) { [NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:[self journal].path error:nil]; [[self journal] setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil]; }
         return ok;

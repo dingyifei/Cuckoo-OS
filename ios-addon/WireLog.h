@@ -15,7 +15,7 @@ FOUNDATION_EXPORT NSURL *TIOWireLogDirectory(void);
 // Asks the writer queue to flush, then calls done on the main queue.
 FOUNDATION_EXPORT void TIOWireLogFlush(void (^done)(void));
 FOUNDATION_EXPORT NSArray<NSURL *> *TIOWireLogFiles(void);
-// Off unless the owner turns it on; start state does not otherwise survive a restart.
+// Off unless the user turns it on; start state does not otherwise survive a restart.
 FOUNDATION_EXPORT BOOL TIOWireLogAutoStartEnabled(void);
 FOUNDATION_EXPORT void TIOWireLogSetAutoStart(BOOL on);
 FOUNDATION_EXPORT void TIOWireLogMaybeAutoStart(void);
@@ -50,7 +50,7 @@ FOUNDATION_EXPORT NSInteger TIOWireLogHookParts(void);
 // YES while either setter is not replaced (also before TIOInstallWireLogHook ran): messages to the handlers it would wrap are
 // not recorded. Recording may still run; the REC mark and the Wire log page say it is incomplete. Also in the status as "incomplete".
 FOUNDATION_EXPORT BOOL TIOWireLogRecordingIncomplete(void);
-// The REC pill's text and VoiceOver label ("● REC", or the incomplete form), and the Wire log page's line, nil while complete (C41).
+// The REC pill's text and VoiceOver label ("● REC", or the incomplete form), and the Wire log page's line, nil while complete.
 // Here and not in WireLogUI.m so that a host test without UIKit reads exactly what the pill and the page show.
 FOUNDATION_EXPORT NSString *TIOWireLogPillText(void);
 FOUNDATION_EXPORT NSString *TIOWireLogPillAccessibility(void);
@@ -70,7 +70,7 @@ FOUNDATION_EXPORT BOOL TIOWireLogMethodIsSizeOnly(NSString *method);
 // <redacted len=N>, bytes as their length. Only a code under a known name (type, state, sessionId, language, ...) stays. A text under an
 // unknown name, a number in a list, and everything in the parameters of a spoken command are hidden.
 FOUNDATION_EXPORT BOOL TIOWireLogIsText(NSString *channel, NSString *method);
-// C41: RayNeo's fixed words for why an update stopped (a closed list, WireLog.m), found in a text as whole tokens, at most four, each
+// RayNeo's fixed words for why an update stopped (a closed list, WireLog.m), found in a text as whole tokens, at most four, each
 // once, in order. A text the rule above writes as its length keeps these beside it: "<redacted len=45 stop=start_ack_timeout>".
 FOUNDATION_EXPORT NSArray<NSString *> *TIOWireLogUpdateStopWords(NSString *text);
 

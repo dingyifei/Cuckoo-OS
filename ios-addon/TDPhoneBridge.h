@@ -16,7 +16,7 @@ uint32_t TDGlassesDetent(void);
 /* Asks the glasses for a status sample so the two calls above can answer. For features, which do it by themselves: false when a
  * request cannot start now, and always while none of them is on or the gate (ProtocolContext.h) is closed. */
 BOOL TDGlassesCapsRefresh(void);
-/* The status question the owner tapped for, the one thing of ours that may go to glasses Cuckoo OS doesn't know; their answer makes
+/* The status question the user tapped for, the one thing of ours that may go to glasses Cuckoo OS doesn't know; their answer makes
  * them known. Only from a tap: package.test.mjs holds the list of callers. */
 typedef NS_ENUM(NSInteger,TDAsked){
  TDAskedOut,              /* it went out, or one that was already out counts as tapped now */
@@ -30,7 +30,7 @@ TDAsked TDGlassesAsk(void);
 BOOL TDGlassesAsking(void);   /* a question is out */
 BOOL TDGlassesInstallStarted(void);   /* since the app was opened: the last answer is of the firmware before it */
 NSString *TDAskedText(TDAsked asked);   /* why no question went out, nil when one did */
-/* Once the question is over: what to tell the owner when the glasses still aren't known. nil while it is out and when they are. */
+/* Once the question is over: what to tell the user when the glasses still aren't known. nil while it is out and when they are. */
 NSString *TDGlassesAskProblem(void);
 /* Told how each status question ends, before the memory of known glasses learns it. For the firmware wizard (OTAWizardLook.m). */
 void TDGlassesSetEnded(void(^ended)(NSString *pair,TDStatusEnding ending,BOOL tapped));

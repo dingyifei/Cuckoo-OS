@@ -1059,7 +1059,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
     if ([key isEqual:@"experimentalOTA"] && TIOHostProfileIsDownloadOnly(TIOHostProfile())) {TIONotice(self,TIOText(@"hub.row.experimentalOTA"),TIOText(@"fwexport.wizard.blocked"));return;}
     // Only a row this host shows opens its page, whatever asks: a row whose feature is off is not in the catalog.
     if (!TIOHubPageOfKey(key,TIOHostProfile())) return;
-    if (CardsRefused(key)) return;   // E3: glasses on 1.0.7.22 take no card (GlassesVersion.h)
+    if (CardsRefused(key)) return;   // glasses on 1.0.7.22 take no card (GlassesVersion.h)
     __weak typeof(self) weak=self;
     if (TIOHubKeyUsesGlasses(key)) {[self askBefore:^{[weak showKey:key];}];return;}
     [self showKey:key];
@@ -1102,7 +1102,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
         screen=[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.language") model:model footer:TIOHubLanguageFooter(TIOGlassesFollowRayNeo()) chose:^(NSInteger index){
             if (index<0 || index>=values.count) return;
             TIOSetUILanguageOverride(values[index]);
-            // WP1's setter invalidates its cache but does not post here.
+            // The setter invalidates its cache but does not post here.
             TIOUILanguage();
             [NSNotificationCenter.defaultCenter postNotificationName:TIOUILanguageDidChangeNotification object:nil];
             TIOHubReload();

@@ -25,7 +25,7 @@ FOUNDATION_EXPORT NSDictionary *_Nullable TIOTodoRowBody(unsigned long long even
 
 // Type 6, the whole to-do list, cut into messages whose JSON is at most `budget` bytes. One chunkId for all of them;
 // batchNo 1..n; isLastBatch only on the last. batchNo 1 clears the glasses' accumulator, later batches of the same
-// chunkId append, and the last one replaces the list (stock 1.0.6.11, survey 06a and its check). No `total` key: a
+// chunkId append, and the last one replaces the list (stock 1.0.6.11). No `total` key: a
 // total larger than the items the glasses accept discards the whole transfer. An empty list gives one message that
 // empties the list. Nil when a row is invalid, a row alone is over budget, or chunkId is 0 or over 2^31-1.
 FOUNDATION_EXPORT NSArray<NSDictionary *> *_Nullable TIOTodoListBodies(NSArray<NSDictionary *> *rows,uint32_t chunkId,NSUInteger budget);

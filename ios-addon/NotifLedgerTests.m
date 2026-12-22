@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 // Host tests for NotifLedger.m. No device, channel, network or file I/O: every message is built here. The mirror keys
-// and the timestamp form follow the one glasses-to-phone business 21 type 1 message in the private wire findings
+// and the timestamp form follow the one glasses-to-phone business 21 type 1 message as recorded from the glasses
 // (notificationUID, appId, appName, title, subtitle, content, location, carrier, timestamp, eventId, eventFlags,
 // categoryID, categoryCount).
 

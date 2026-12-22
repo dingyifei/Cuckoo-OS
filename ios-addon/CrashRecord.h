@@ -1,5 +1,5 @@
 #import <Foundation/Foundation.h>
-// Crash record (C35): reads the glasses' log archive and the crash record inside it. Pure functions: no I/O, no UIKit,
+// Crash record: reads the glasses' log archive and the crash record inside it. Pure functions: no I/O, no UIKit,
 // no network. The archive is what the stock "log task" (business 11, PbMsg type 16) makes the glasses send:
 // venus_<n>_log.tar.lz4, one LZ4 frame around a POSIX ustar archive. Its member rn_crash_<time>.lz4 (crashlog.lz4 when
 // the glasses had no clock) is the panic text the glasses saved to their NOR crash slot at the last crash, as one LZ4

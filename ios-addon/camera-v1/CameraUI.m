@@ -33,7 +33,7 @@ static NSString *QualityDetail(unsigned index){const TCPreviewProfile *p=tc_prev
  NSString *size=TIOText(p->width>=TC_WIDTH?@"camera.quality.size.full":p->width>TC_WIDTH/2?@"camera.quality.size.medium":@"camera.quality.size.small");
  return Fmt(@"camera.quality.detail",size,1u<<p->bits,p->frameSeconds);}
 static NSString *CountdownName(NSInteger index){unsigned seconds[]={0,3,5,10};unsigned s=seconds[MAX(0,MIN(3,index))];return s?Fmt(@"camera.countdown.seconds",s):TIOText(@"camera.countdown.off");}
-/* The help the page used to print under its controls, behind its (i) now. */
+/* The help behind the page's (i). */
 static NSString *InfoBody(void){return [@[TIOText(@"camera.info.crown"),TIOText(@"camera.info.quality"),TIOText(@"camera.info.view"),TIOText(@"camera.info.running"),TIOText(@"camera.info.privacy")] componentsJoinedByString:@"\n\n"];}
 static void Title(UIButton *button,NSString *title){UIButtonConfiguration *c=button.configuration;if([c.title isEqual:title])return;c.title=title;button.configuration=c;button.accessibilityLabel=title;}
 /* The viewfinder keeps the camera's preview layer at its own size whenever it is laid out. */
@@ -353,7 +353,7 @@ void TCCameraObserveConnection(NSDictionary *e){TCView *view=Active;if(!TCCamera
  NSString *note=TIOText(@"蓝牙连接中断，已停止相机，不自动续拍");CameraCooldown=MAX(CameraCooldown,Now()+32);[view.link invalidate:note];[view haltWith:note];}
 
 #pragma mark Developer > Camera counters
-/* The frame and packet counters the camera page used to print under its buttons. The camera stops when its page goes, so
+/* The frame and packet counters of the camera page. The camera stops when its page goes, so
  * this is the last session's counts (live only while its link still closes); nil before the first since the app started. */
 static NSDictionary *Counters(void){return Active.link.active?[Active counters]:LastCounters;}
 @interface TCCountersPage:UITableViewController

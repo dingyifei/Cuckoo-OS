@@ -201,7 +201,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
  if(!self.allowed())return @"flashDump.problem.notNow";
  if(!self.caps())return @"flashDump.problem.asking";
  if(!(self.caps()&TD_CAP_FLASH_DUMP))return @"flashDump.problem.caps";
- /* C41 (W12a): the glasses refuse a copy while their backup refresh worker runs, stalled too (brf(24)); this says why first. */
+ /* The glasses refuse a copy while their backup refresh worker runs, stalled too; this says why first. */
  int refresh=self.backupRefresh();if(refresh==TD_RF_RUNNING||refresh==TD_RF_STALLED)return @"flashDump.problem.backupRefresh";
  if(self.recording())return @"flashDump.problem.recording";
  return nil;
@@ -366,15 +366,15 @@ static NSString *Reason(unsigned r){
    BOOL first=NO;if(took>0&&length==TDD_SEGMENT_MAX){first=!self.measuredSeconds;self->_manifest[@"measured"]=@{@"bytes":@(length),@"seconds":@(took)};}
    if(region){if(!self->_manifest[@"regions"])self->_manifest[@"regions"]=[NSMutableDictionary new];self->_manifest[@"regions"][[NSString stringWithFormat:@"%u",p.region]]=@{@"file":to.lastPathComponent,@"sha256":region};}else [self unhash:p.region];
    if(![self save]){[[self rows] removeObjectForKey:p.key];[self cancelOnGlasses];[self stop:@"flashDump.problem.save"];return;}
-   if(first&&!self.finished){[self cancelOnGlasses];[self stop:nil];return;}   /* the owner sees the time, and a tap goes on */
+   if(first&&!self.finished){[self cancelOnGlasses];[self stop:nil];return;}   /* the user sees the time, and a tap goes on */
    [self next];
   });
  });
 }
 /* A progress event of the part that arrives now: its chunk's bytes, for bytesShown alone. The receiver counts what comes in, a
    piece sent twice too, so the count stops at the part's length. No `changed` here: tick tells it.
-   C41: an event without chunkData (not recorded on RayNeo AI 1.0.37) falls back to its integer `progress`, the receiver's own
-   received bytes times 100 over the file's size (ios-file-share-and-protobuf.md C27, C28): the amount moves to that share of the
+   An event without chunkData (RayNeo AI 1.0.37 may send one) falls back to its integer `progress`, the receiver's own
+   received bytes times 100 over the file's size: the amount moves to that share of the
    part, never back, and never past its end (a piece sent twice counts there too). */
 - (void)arrived:(NSDictionary *)event{
  if(![event[@"role"] isEqual:@"receiver"]||![self arrivingCounts])return;

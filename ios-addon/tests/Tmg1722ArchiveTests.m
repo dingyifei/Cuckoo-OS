@@ -86,7 +86,7 @@ int main(int argc,const char **argv){@autoreleasepool{
             if(scenario==2)assert([fm createSymbolicLinkAtURL:target withDestinationURL:[folders[i] URLByAppendingPathComponent:@"nuttx_ota.bin"] error:nil]);
             if(scenario==3)assert([fm copyItemAtURL:[folders[1-i] URLByAppendingPathComponent:@"nuttx_bth.bin"] toURL:target error:nil]);
             assert(!TIOCheckOfficialOTADirectory(copy,pk[i],&error));}}
-    // RayNeo's download folder (C40 stop 1): both packages' ZIPs are the release's own under any name, before and after the download. The same
+    // RayNeo's download folder (the package stop): both packages' ZIPs are the release's own under any name, before and after the download. The same
     // size with one byte changed is foreign after the download, and before it too unless it has the release ZIP's name.
     NSURL *ota=[root URLByAppendingPathComponent:@"ota" isDirectory:YES];assert([fm createDirectoryAtURL:ota withIntermediateDirectories:NO attributes:nil error:nil]);
     NSString *releaseZip=@"Strix_OS_1.0.7.22.zip";NSMutableData *bad=[zips[0] mutableCopy];((uint8_t *)bad.mutableBytes)[100]^=1;

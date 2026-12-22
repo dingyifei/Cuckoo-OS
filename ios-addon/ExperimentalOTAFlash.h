@@ -62,7 +62,7 @@ void TIOOTAFlashObserveEvent(NSDictionary *event);
 // the interlocks, Auto Update read as off, a version read that the selected package accepts, and every member
 // of the selected package in the folder.
 BOOL TIOOTAFlashAuthorize(NSError **error);
-// The package the owner picked in the wizard: one in-memory selection for the process, the first package (the
+// The package the user picked in the wizard: one in-memory selection for the process, the first package (the
 // default) at every launch; nothing is stored. TIOOTASelectPackage is the only way it changes. It is refused once a
 // transfer has started (stage 2 or 3); at stage 0 or 1 it cancels a stage-1 authorization, and the feed's download
 // window and every cached check made for the previous selection are dropped (TIOOTASelectionGeneration counts the
@@ -84,14 +84,14 @@ BOOL TIOOTASelectPackage(NSUInteger index, NSError **error);
 #define TIO_FW_ACCEPTED_OS_VERSIONS ((NSArray *)TIOOTASelectedPackage()[@"acceptOsVersions"])
 #define TIO_FW_ACCEPTED_QUERY_CODES ((NSArray *)TIOOTASelectedPackage()[@"acceptQueryCodes"])
 #define TIO_FW_ACCEPTED_VERSIONS_TEXT ((NSString *)TIOOTASelectedPackage()[@"acceptVersionsText"])
-// C40 stop 3: YES for the RayNeo AI app (bundle identifier only, any version), and for a host whose OTA guard profile
+// The host stop: YES for the RayNeo AI app (bundle identifier only, any version), and for a host whose OTA guard profile
 // this build knows (TIOOTADownloadOnlyHost or TIOOTAFullHost). On a RayNeo host that is neither, TIOOTAFlashBlockCall
 // applies the download-only refusal in every build.
 BOOL TIOOTARayNeoHost(void);
 BOOL TIOOTAKnownHost(void);
 // The app's download folder: <container>/Library/Application Support/ota.
 NSURL *TIOOTAAppDownloadFolder(void);
-// The C40 stops, each fail closed, in a fixed order: {stop:"host"} (TIOOTAKnownHost is NO), {stop:"request", count}
+// The stops, each fail closed, in a fixed order: {stop:"host"} (TIOOTAKnownHost is NO), {stop:"request", count}
 // (feed lacks foreignRequests or it is not 0), {stop:"package", names} (TIOOTAForeignPackagesIn finds a name or cannot
 // read otaRoot). Each carries a message. Empty when nothing stops. The last result is kept for TIOOTAFlashStatus
 // (stops). TIOBeginExperimentalOTAPreparation checks them before the download window opens (afterDownload NO) and

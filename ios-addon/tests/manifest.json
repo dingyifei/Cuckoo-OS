@@ -68,7 +68,7 @@
     "ExperimentalOTAGuardTests.m": {
       "status": "run",
       "group": "ota-guard",
-      "note": "Also exercised by guard; WP0 ota-guard group retained."
+      "note": "Also exercised by guard."
     },
     "GlassesLogContractTests.m": {
       "status": "run",
@@ -141,7 +141,7 @@
     "ResearchCatalogTests.m": {
       "status": "run",
       "group": "research-catalog",
-      "note": "Also exercised by catalog and, with TIO_WIRE_LOG=1, by research-catalog-wire; WP0 research-catalog group retained."
+      "note": "Also exercised by catalog and, with TIO_WIRE_LOG=1, by research-catalog-wire."
     },
     "SubtitleHUDTests.m": {
       "status": "run",
@@ -150,7 +150,7 @@
     "Tests.m": {
       "status": "run",
       "group": "core",
-      "note": "Asserts Chinese voice-exit phrases and persona; WP1/WP2 must update these tests."
+      "note": "Asserts Chinese voice-exit phrases and persona."
     },
     "SyslogPullTests.m": {
       "status": "run",
@@ -247,7 +247,7 @@
     "tests/NavigationTraceTests.m": {
       "status": "run",
       "group": "navigation-trace",
-      "note": "The navigation trace writer with an injected clock and a counting file layer: a simulated two-hour trip (a tick every 2 s, lifecycle events) writes under 3 MiB, every byte once (the old whole-file rewrite every 5 s: hundreds of MB); ticks reach the disk with the next event or once a minute; 0700 directory, 0600 files; two trips kept; a trip whose process died gets an unrecorded end line at the next start, on its own line after a cut-off write; ticks stop at the per-trip cap with one marker line, lifecycle events at a higher cap, and the end line is always written (a minimal one with event, reason and time when the full line does not serialise)."
+      "note": "The navigation trace writer with an injected clock and a counting file layer: a simulated two-hour trip (a tick every 2 s, lifecycle events) writes under 3 MiB, every byte once; ticks reach the disk with the next event or once a minute; 0700 directory, 0600 files; two trips kept; a trip whose process died gets an unrecorded end line at the next start, on its own line after a cut-off write; ticks stop at the per-trip cap with one marker line, lifecycle events at a higher cap, and the end line is always written (a minimal one with event, reason and time when the full line does not serialise)."
     },
     "tests/FeatureListTests.m": {
       "status": "run",
@@ -347,7 +347,7 @@
     "tests/FlashGate1722Tests.m": {
       "status": "run",
       "group": "flash-gate-1722",
-      "note": "C41: glasses on stock 1.0.7.22 through the real gate and the page's model on the full 1.0.37 host, with a test-only package table (stock 1.0.7.22 and the same files as a TMG build, both for 1.0.6.11 and 1.0.7.22). The version counts only on the connection on which it was read and takes the place of the installer reading; a drop, another version reply or an early start ends or refuses, also while the files are read; a TMG build never goes onto 1.0.6.11; a running transfer goes on."
+      "note": "Glasses on stock 1.0.7.22 through the real gate and the page's model on the full 1.0.37 host, with a test-only package table (stock 1.0.7.22 and the same files as a TMG build, both for 1.0.6.11 and 1.0.7.22). The version counts only on the connection on which it was read and takes the place of the installer reading; a drop, another version reply or an early start ends or refuses, also while the files are read; a TMG build never goes onto 1.0.6.11; a running transfer goes on."
     },
     "tests/InstallerCheckTests.m": {
       "status": "run",
@@ -582,7 +582,7 @@
     "OTAHost1037Tests.m": {
       "status": "run",
       "group": "ota-host-1037",
-      "note": "Full 1.0.37 host (ios1037, C40): the ios1037 host marker is exact, near misses and other app versions are refused; patch-route.mjs ios1037 on the stock 1.0.37 App gives the pinned output, refuses an input one byte off its pin, and the output is accepted only for ios1037 at the 1.0.37 offsets. Needs --app1037."
+      "note": "Full 1.0.37 host (ios1037): the ios1037 host marker is exact, near misses and other app versions are refused; patch-route.mjs ios1037 on the stock 1.0.37 App gives the pinned output, refuses an input one byte off its pin, and the output is accepted only for ios1037 at the 1.0.37 offsets. Needs --app1037."
     },
     "tests/ReleaseHostTests.m": {
       "status": "run",

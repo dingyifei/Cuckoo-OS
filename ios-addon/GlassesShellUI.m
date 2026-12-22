@@ -115,7 +115,7 @@ static void ShellTraits(UITextField *f){
  return all;
 }
 /* Everything the table shows. refresh redraws only when it changed: a reload makes a new output view, which drops what the
- * owner selected in it (the 3 s look and every status answer come here). reload redraws regardless. */
+ * user selected in it (the 3 s look and every status answer come here). reload redraws regardless. */
 - (NSArray *)drawnNow{
  TIOGlassesShell *s=Shell();
  return @[[self rowsNow],StateWord(s),StateDetail(s)?:@"",[s refusal]?:@"",_saved?:@"",@(s.output.length),s.output?:NSNull.null,@(s.finished),@(s.truncated),@(s.readOnlyOn),TIOUILanguage()?:@""];
@@ -157,7 +157,7 @@ static unsigned CommandOf(NSString *row){for(unsigned i=0;i<TSH_CMD_LAST;i++)if(
 }
 - (void)switched:(BOOL)on{
  if(!on){Shell().readOnlyOn=NO;_saved=nil;[self reload];return;}
- [self reload];   /* the switch stays off until the owner confirms: drawn again although nothing changed */
+ [self reload];   /* the switch stays off until the user confirms: drawn again although nothing changed */
  TIOConfirm(self,TIOText(@"shell.confirm.title"),TIOText(@"shell.confirm.message"),TIOText(@"shell.confirm.action"),NO,^{Shell().readOnlyOn=YES;});
 }
 - (void)ask:(unsigned)cmd{

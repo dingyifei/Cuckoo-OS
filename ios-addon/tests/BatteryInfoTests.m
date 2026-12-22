@@ -250,7 +250,7 @@ static void Limit(void){@autoreleasepool{
     default and as not chosen. */
  {NSString *suite=OwnSuite(@"org.turboio.addon.battery.test");[[NSUserDefaults new] removePersistentDomainForName:suite];NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:suite];
   TIOChargeLimitSetting *st=[[TIOChargeLimitSetting alloc]initWithDefaults:d];assert(st.shown==TIOBatteryLimitDefault&&!st.reportFull&&!st.chosen);
-  /* Off until the owner chooses (owner, 2026-12-02): nothing is armed, and the page sends only a QUERY before a choice. */
+  /* Off until the user chooses: nothing is armed, and the page sends only a QUERY before a choice. */
   TBQCommand q=[st commandWithFull:0];assert(TIOBatteryLimitDefault==TIOBatteryLimitOff&&q.op==TBQ_OP_LIMIT&&!q.target&&!q.flags);
   st.shown=80;assert(st.chosen);q=[st commandWithFull:0];assert(q.target==80&&!q.flags);
   st.reportFull=YES;q=[st commandWithFull:0];assert(q.flags==TBL_F_REPORT);
@@ -338,7 +338,7 @@ static void Strings(void){
  for(NSString *lang in @[@"en",@"zh"]){NSString *langFormat=TIOTextForLanguage(@"battery.hold.confirm.message",lang),*text=[NSString stringWithFormat:langFormat,@"x"];
   assert([text containsString:@"40%"]&&[text containsString:@"70%"]&&![text containsString:@"%%"]&&[langFormat componentsSeparatedByString:@"%%"].count==3);}
  for(unsigned i=0;i<=TBH_END_LAST;i++){NSString *k=[NSString stringWithFormat:@"battery.hold.reason.%u",i];assert(![TIOText(k) isEqual:k]);}
- /* C30: every reason a side gives, and the limit texts with their arguments. */
+ /* Every reason a side gives, and the limit texts with their arguments. */
  for(unsigned i=0;i<=TBL_WHY_LAST;i++){NSString *k=[NSString stringWithFormat:@"battery.limit.why.%u",i];assert(![TIOText(k) isEqual:k]);}
  for(NSString *key in @[@"battery.header.limit",@"battery.footer.limit",@"battery.row.limitTarget",@"battery.row.limitReport",@"battery.row.limitCharger",@"battery.row.limitStatus",@"battery.row.limitSides",
    @"battery.row.limitFull",@"battery.row.limitFullCancel",@"battery.limit.choiceOff",@"battery.limit.status.unknown",@"battery.limit.status.off",@"battery.limit.status.full",
@@ -414,9 +414,9 @@ static void Log(void){@autoreleasepool{
  __block BOOL ran=NO;[rec whenIdle:^{ran=YES;[g.link hold:20 done:nil];}];assert(ran&&g.wires.count==13);
  /* A hold asked while a sample waits for its reply runs when the sample ends. */
  g->g.mute=YES;[rec sampleNow];assert(g.link.busy);ran=NO;[rec whenIdle:^{ran=YES;}];assert(!ran);[g.link cancel];assert(ran&&rec.samples==2);g->g.mute=NO;
- /* A refresh under way is waited for too (C30): the block runs once it has ended. */
+ /* A refresh under way is waited for too: the block runs once it has ended. */
  g->g.mute=YES;[g.link readAll:nil];ran=NO;[rec whenIdle:^{ran=YES;}];assert(!ran);[g.link cancel];Spin(0.6);assert(ran);g->g.mute=NO;
- /* Queued requests run in order and none is dropped (C30; C29 kept only the newest): asked during a sample, the first
+ /* Queued requests run in order and none is dropped: asked during a sample, the first
     runs when the sample ends, the second once the first one's request has ended. A separate recorder, so the counts
     below stay as they are. */
  {NSURL *dir2=[NSURL fileURLWithPath:[dir.path stringByAppendingString:@"-queue"]];Fixture *h=[Fixture new];TIOBatteryRecorder *r2=[[TIOBatteryRecorder alloc]initWithLink:h.link directory:dir2 clock:now];
@@ -445,8 +445,8 @@ static void Log(void){@autoreleasepool{
  /* A stop while a sample waits: the sample line first, then the stop line. */
  assert([rec startWithCaps:TD_CAPS_TMG19]&&rec.samples==1);g->g.mute=YES;[rec sampleNow];[rec stop:@"background"];assert(!rec.recording);[g.link cancel];g->g.mute=NO;
  lines=Lines(rec.file);assert([[lines valueForKey:@"type"] isEqual:(@[@"start",@"sample",@"sample",@"stop"])]&&[lines[3][@"why"] isEqual:@"background"]&&[lines[3][@"samples"] isEqual:@2]);
- /* C29's second device log: the phone's capability bits count for only 300 s after a status sample, and from then on
-    every sample asked for 4 pages and was written as "ok". Now the link keeps the bits of the connected glasses, and the
+ /* The phone's capability bits count for only 300 s after a status sample; without them a sample asks for 4 pages
+    only. The link keeps the bits of the connected glasses, and the
     recorder keeps the start line's page count, so the bits going stale changes nothing. */
  {assert([rec startWithCaps:g.link.caps]&&rec.samples==1);NSUInteger w=g.wires.count;
   g.caps=0;assert(g.link.caps==TD_CAPS_TMG19&&g.link.holdSupported);   /* stale: the remembered bits */
@@ -464,7 +464,7 @@ static void Log(void){@autoreleasepool{
  /* A link without bits from another peer: the remembered ones do not carry over. */
  {Fixture *h=[Fixture new];assert(h.link.caps==TD_CAPS_TMG19);h.caps=0;h.peer=@"glasses-new";assert(!h.link.caps);h.peer=@"glasses-19";assert(h.link.caps==TD_CAPS_TMG19);}
  assert(TIOBatteryLogPages(&(TIOBatterySide){.have=0x0f})==4&&TIOBatteryLogPages(&(TIOBatterySide){.have=0x3f})==6);
- /* C30, TMG20 glasses: 7 pages, and the limit's status from a QUERY (which changes nothing) inside each sample line; the
+ /* TMG20 glasses: 7 pages, and the limit's status from a QUERY (which changes nothing) inside each sample line; the
     query writes no line of its own. TMG19 samples carry no limit key. */
  assert(!lines[1][@"limit"]);
  {Fixture *k=[Fixture new];k.caps=TD_CAPS_TMG20;TIOBatteryRecorder *r2=[[TIOBatteryRecorder alloc]initWithLink:k.link directory:dir clock:now];
@@ -512,7 +512,7 @@ static void Presence(void){@autoreleasepool{
  Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&!page.away&&f.done==5&&f.wires.count==37&&f.link.lastResult==TBA_R_OK&&f.link.known);
  Life(f,c,1,@"UIApplicationWillResignActiveNotification");Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&f.wires.count==37);
 }}
-/* C37(40): the level each side shows (the gauges and the Home card). The firmware keeps a side's LEVEL word after the
+/* The level each side shows (the gauges and the Home card). The firmware keeps a side's LEVEL word after the
    charger goes and refreshes it only while that side charges, so off the charger the words are from the last charge
    and one may be NONE. A fresh readout's RepSOC comes first; a LEVEL word counts as fresh only while that side's WHY
    says it was just read (charging, held, low VCell). Old words never stand next to an empty side: they are shown only
@@ -542,13 +542,13 @@ static void Levels(void){@autoreleasepool{
   assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x4000)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x5000)&&!v.oldWords);
   /* The right side's level could not be read this insertion (NO_LEVEL): its word is old, so it is not shown. */
   m->why[1]=TBL_WHY_NO_LEVEL;Query(f);v=TIOBatteryShownLevels(f.link);assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x4000)&&v.level[1]<0&&!v.oldWords);
-  /* The limit off: the glasses read no level, so the words may be days old: nothing from them (C37(46)). */
+  /* The limit off: the glasses read no level, so the words may be days old: nothing from them. */
   m->target=0;m->why[0]=m->why[1]=TBL_WHY_CHARGING;Query(f);v=TIOBatteryShownLevels(f.link);assert(v.level[0]<0&&v.level[1]<0&&!v.oldWords);}
  /* Nothing known: nothing shown. */
  {Fixture *f=[Fixture new];TIOBatteryLevels v=TIOBatteryShownLevels(f.link);assert(v.level[0]<0&&v.level[1]<0&&!v.oldWords);}
  for(NSString *lang in @[@"en",@"zh"]){NSString *t=TIOTextForLanguage(@"battery.gauge.lastRead",lang);assert(t.length&&![t isEqual:@"battery.gauge.lastRead"]&&![t containsString:@"%"]);}
 }}
-/* C37(40) part 2: a readout asks page 0 of both chips first, so one that ends early (the page left, a refusal, a missing
+/* A readout asks page 0 of both chips first, so one that ends early (the page left, a refusal, a missing
    reply) still has both sides' levels. */
 static void ReadOrder(void){@autoreleasepool{
  /* Cancelled while the third page is out (LeaveScreen): both RepSOC words were read. */
@@ -565,7 +565,7 @@ static void ReadOrder(void){@autoreleasepool{
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link readAll:f.cb];assert(f.wires.count==14&&f.link.lastResult==TBA_R_OK);
   for(unsigned i=0;i<14;i++){TBQCommand q=Wire(f.wires[i]);unsigned chip=i<2?i:(i-2)/6,page=i<2?0:1+(i-2)%6;assert(q.op==TBQ_OP_READ_PAGE&&q.chip==chip&&q.page==page);}}
 }}
-/* C37(42): the Home card. It shows both sides or none: never one side next to an empty one. On a connection the phone
+/* The Home card. It shows both sides or none: never one side next to an empty one. On a connection the phone
    asks page 0 of each chip (readLevels): the same two READ_PAGE frames a readout or a sample starts with, and nothing
    else. */
 static void Card(void){@autoreleasepool{
@@ -599,7 +599,7 @@ static void Card(void){@autoreleasepool{
  /* Busy with anything else (a page's readout, a hold, a LIMIT): nothing sent, done at once. */
  {Fixture *f=[Fixture new];f->g.mute=YES;[f.link readAll:nil];assert(f.link.busy);NSUInteger n=f.wires.count;[f.link readLevels:f.cb];assert(f.done==1&&f.wires.count==n&&f.link.busy);[f.link cancel];}
 }}
-/* C37(45): the levels read's scheduler (TIOBatteryLevelsScheduler) on a manual clock: each `after` is queued and run by
+/* The levels read's scheduler (TIOBatteryLevelsScheduler) on a manual clock: each `after` is queued and run by
    the test. */
 @interface Later:NSObject
 @property(nonatomic,strong) NSMutableArray<dispatch_block_t> *blocks;@property(nonatomic,strong) NSMutableArray<NSNumber *> *delays;
@@ -642,7 +642,7 @@ static void Scheduler(void){@autoreleasepool{
   TIOBatteryLevelsScheduler *sch=[[TIOBatteryLevelsScheduler alloc]initWithLink:f.link recording:^BOOL{return NO;} after:later.after done:nil];
   [sch start:3 tries:3];[later runOne];assert(f.wires.count==1&&later.blocks.count==1);[f.link cancel];f->g.mute=NO;[later runOne];assert(f.wires.count==3);}
 }}
-/* C37(46): each side takes the newer of the readout and the LIMIT reply; a word counts as just read only while its WHY
+/* Each side takes the newer of the readout and the LIMIT reply; a word counts as just read only while its WHY
    says so and the reply is at most TIOBatteryLevelFreshSeconds old; a side whose level the glasses could not read
    says "No value"; with the limit off the words are not used. Manual clock. */
 static void Ages(void){@autoreleasepool{
@@ -673,7 +673,7 @@ static void Ages(void){@autoreleasepool{
   m->why[1]=TBL_WHY_UNSAFE;Query(f);v=TIOBatteryShownLevels(f.link);assert(v.level[1]<0&&v.noValue[1]);
   /* LOW_VCELL is a level just read; FULL_ONCE is not (the glasses read no level while charging to full). */
   m->why[0]=m->why[1]=TBL_WHY_LOW_VCELL;Query(f);v=TIOBatteryShownLevels(f.link);assert(v.level[0]>0&&v.level[1]>0&&!v.oldWords);
-  /* C37(50): a side left empty next to a fresh one (its word is not one just read) says why, as NO_LEVEL does. */
+  /* A side left empty next to a fresh one (its word is not one just read) says why, as NO_LEVEL does. */
   m->why[1]=TBL_WHY_FULL_ONCE;Query(f);v=TIOBatteryShownLevels(f.link);
   printf("age mixed full-once: left %ld right %ld right no value %d\n",(long)v.level[0],(long)v.level[1],v.noValue[1]);
   assert(v.level[0]>0&&v.level[1]<0&&v.noValue[1]&&!v.noValue[0]&&!v.oldWords);
@@ -687,7 +687,7 @@ static void Ages(void){@autoreleasepool{
  /* A readout whose right side gave no value: No value on that side. */
  {Fixture *f=[Fixture new];f->g.rightDead=YES;[f.link readAll:f.cb];TIOBatteryLevels v=TIOBatteryShownLevels(f.link);assert(v.level[0]>0&&v.level[1]<0&&v.noValue[1]&&!v.noValue[0]);}
 }}
-/* C37(47): a LIMIT, HOLD or RELEASE asked while the connection's levels read waits takes over at once, and so does a
+/* A LIMIT, HOLD or RELEASE asked while the connection's levels read waits takes over at once, and so does a
    request queued on the battery log's whenIdle. */
 static void Preempt(void){@autoreleasepool{
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.mute=YES;[f.link readLevels:f.cb];assert(f.link.busy&&f.wires.count==1);f->g.mute=NO;
@@ -709,7 +709,7 @@ static void Preempt(void){@autoreleasepool{
   assert(ran&&Wire(f.wires.lastObject).op==TBQ_OP_LIMIT&&f.link.limitKnown);
   [NSFileManager.defaultManager removeItemAtURL:dir error:nil];}
 }}
-/* C37(49): a LIMIT reply that comes back after a readout (the Battery page reads, then sends the limit) beats it only
+/* A LIMIT reply that comes back after a readout (the Battery page reads, then sends the limit) beats it only
    with a word the glasses just read (WHY charging, held, low VCell). Off the charger the firmware keeps sending the last
    charge's level with WHY NO_SOURCE: that word never beats a readout, however new the reply. */
 static void OldWords(void){@autoreleasepool{
@@ -727,7 +727,7 @@ static void OldWords(void){@autoreleasepool{
   m->why[0]=m->why[1]=TBL_WHY_CHARGING;t+=1;Query(f);v=TIOBatteryShownLevels(f.link);
   assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x2000)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x2100)&&!v.oldWords);}
 }}
-/* C37(51): the checker's three cases, in the order the app produces them (a readout, then the LIMIT or QUERY that
+/* Three cases, in the order the app produces them (a readout, then the LIMIT or QUERY that
    follows it): a word beats the readout only when it was just read, by its WHY and its age. */
 static void AfterReadout(void){@autoreleasepool{
  __block double t=3000;
@@ -745,7 +745,7 @@ static void AfterReadout(void){@autoreleasepool{
   printf("age readout then charging, 11 s on: left %ld right %ld oldWords %d\n",(long)v.level[0],(long)v.level[1],v.oldWords);
   assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x7006)&&!v.oldWords);}
 }}
-/* C37(52): a levels read counts only when both page 0 replies came back. Cut short (a LIMIT or HOLD, a cancel, the 3 s
+/* A levels read counts only when both page 0 replies came back. Cut short (a LIMIT or HOLD, a cancel, the 3 s
    timeout, a failed send), it leaves the readout unknown and the scheduler tries again. */
 static void ShortLevels(void){@autoreleasepool{
  /* A LIMIT before any page 0 reply: not known, a retry queued, which then reads both. */
@@ -765,7 +765,7 @@ static void ShortLevels(void){@autoreleasepool{
  /* A HOLD after L0 came back: not known either. */
  {Fixture *f=[Fixture new];f->g.muteAfter=1;[f.link readLevels:nil];f->g.muteAfter=0;[f.link hold:20 done:nil];assert(f.link.holdKnown&&!f.link.known);}
 }}
-/* C37(53): the link drops and comes back (forgetReadout) while a read is under way: the read ends there, nothing it
+/* The link drops and comes back (forgetReadout) while a read is under way: the read ends there, nothing it
    read before the drop is kept or shown, a late reply is dropped, and the next read works as usual. */
 static void Bounce(void){@autoreleasepool{
  {Fixture *f=[Fixture new];f->g.muteAfter=3;[f.link readAll:f.cb];assert(f.link.busy&&f.wires.count==4);
@@ -779,7 +779,7 @@ static void Bounce(void){@autoreleasepool{
  for(int k=0;k<2;k++){Fixture *f=[Fixture new];f->g.muteAfter=2;if(k)[f.link sample:f.cb];else{f->g.muteAfter=1;[f.link readLevels:f.cb];}
   assert(f.link.busy);[f.link forgetReadout];assert(!f.link.busy&&!f.link.known&&f.done==1);Spin(TIOBatteryReplySeconds+0.3);assert(!f.link.known);}
 }}
-/* C37(54): the glasses end a hold and turn the limit off on any request that fails their gate, a READ_PAGE included
+/* The glasses end a hold and turn the limit off on any request that fails their gate, a READ_PAGE included
    (battery_native.c:35). Any BLOCKED reply therefore leaves the last LIMIT reply unconfirmed (limitKnown NO, so no
    page says the limit is saved or held) and calls `refused`, where the app re-arms the chosen limit. */
 static void Blocked(void){@autoreleasepool{
@@ -797,7 +797,7 @@ static void Blocked(void){@autoreleasepool{
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;__block uint8_t fl=0;f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){(void)lost;assert(op==TBQ_OP_LIMIT);fl=flags;};f->g.blocked=YES;   /* REFUSED-HOOK */
   [f.link limit:0 flags:TBL_F_QUERY done:nil];assert(fl==TBL_F_QUERY);}   /* REFUSED-HOOK */
 }}
-/* C37(55): the scheduler on the app's real connection notifications (the same names and order, on a test center). The
+/* The scheduler on the app's real connection notifications (the same names and order, on a test center). The
    same glasses reconnecting after an explicit disconnect: the stock app's disconnect call clears the device id with
    no notification; the link comes up before the id is set again; then the id comes back, the same one. */
 static NSString *const LinkName=@"TIOProtocolLinkDidChange",*const DeviceName=@"TIOProtocolDeviceDidChange",*const ActiveName=@"UIApplicationDidBecomeActiveNotification";
@@ -819,7 +819,7 @@ static void Reconnect(void){@autoreleasepool{
  state=0;[c postNotificationName:LinkName object:nil];state=1;[c postNotificationName:LinkName object:nil];while([later runOne]){}assert(f.wires.count==6&&f.link.known);
  [c postNotificationName:ActiveName object:nil];while([later runOne]){}assert(f.wires.count==6);
 }}
-/* C37(56): a return to the app while the glasses are out of range (the id stays set, the link is down) sends nothing;
+/* A return to the app while the glasses are out of range (the id stays set, the link is down) sends nothing;
    the link coming up then reads. */
 static void LinkDown(void){@autoreleasepool{
  NSNotificationCenter *c=[NSNotificationCenter new];__block NSInteger state=1;Fixture *f=[Fixture new];Later *later=[Later new];
@@ -833,7 +833,7 @@ static void LinkDown(void){@autoreleasepool{
  {Fixture *g=[Fixture new];Later *l2=[Later new];TIOBatteryLevelsScheduler *s2=[[TIOBatteryLevelsScheduler alloc]initWithLink:g.link recording:^BOOL{return NO;} after:l2.after done:nil];
   [s2 observe:c linkChanged:@"x" deviceChanged:@"y" active:@"z" linkState:^NSInteger{return -1;}];[s2 start:1 tries:0];while([l2 runOne]){}assert(g.wires.count==2);}
 }}
-/* C37(57): the "Last levels the glasses read" label through the real path: replies consumed by the link (readAll, a
+/* The "Last levels the glasses read" label through the real path: replies consumed by the link (readAll, a
    LIMIT), the card's levels and the line the page and the card show. */
 static void Label(void){@autoreleasepool{
  NSString *label=TIOText(@"battery.gauge.lastRead");__block double t=4000;
@@ -851,7 +851,7 @@ static void Label(void){@autoreleasepool{
   t+=1;[f.link limit:80 flags:0 done:nil];v=TIOBatteryCardLevels(f.link);assert(!v.oldWords&&v.level[0]==(NSInteger)TIOBatteryShownLevel(0x2000));
   t+=11;v=TIOBatteryCardLevels(f.link);assert(!v.oldWords&&[TIOBatteryLevelsLine(nil,v) length]==0&&v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006));}
 }}
-/* C41: the Home card's line is its own again (c41(o1) removed the list hold whose notice took it, and with it C37(58)'s lineTaken):
+/* The Home card's line is its own:
    levels from the last charge show, and the line says they are the last ones read. Just-read levels show without it. */
 static void CardOldLevels(void){@autoreleasepool{
  Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;TBLimit *m=&f->g.hold.limit;m->target=80;
@@ -862,7 +862,7 @@ static void CardOldLevels(void){@autoreleasepool{
  for(unsigned c=0;c<2;c++){f->g.hold.last[c]=(uint32_t)f->g.ticks;m->why[c]=TBL_WHY_HELD;}
  [f.link limit:80 flags:0 done:nil];v=TIOBatteryCardLevels(f.link);assert(v.level[0]>0&&v.level[1]>0&&!v.oldWords&&![TIOBatteryLevelsLine(nil,v) length]);
 }}
-/* C37(59): one redraw when a just-read word ages out, through the scheduler's `after`. */
+/* One redraw when a just-read word ages out, through the scheduler's `after`. */
 static void AgeRedraw(void){@autoreleasepool{
  Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];__block unsigned redraws=0;TBLimit *m=&f->g.hold.limit;m->target=80;
  TIOBatteryLevelsScheduler *sch=[[TIOBatteryLevelsScheduler alloc]initWithLink:f.link recording:^BOOL{return NO;} after:later.after done:^{redraws++;}];
@@ -875,7 +875,7 @@ static void AgeRedraw(void){@autoreleasepool{
  /* A reply with no word just read (off the charger): no timer. */
  for(unsigned c=0;c<2;c++)f->g.hold.last[c]=0;[f.link limit:80 flags:0 done:nil];[sch limitAnswered];assert(!later.blocks.count&&redraws==1);
 }}
-/* C37(61): the re-arm on the link's own events, with the app's armer (TIOChargeLimitArmer) and scheduler on manual
+/* The re-arm on the link's own events, with the app's armer (TIOChargeLimitArmer) and scheduler on manual
    clocks. */
 static TIOChargeLimitSetting *ChosenSetting(NSString *suite,unsigned shown){[[NSUserDefaults new] removePersistentDomainForName:suite];
  TIOChargeLimitSetting *st=[[TIOChargeLimitSetting alloc]initWithDefaults:[[NSUserDefaults alloc]initWithSuiteName:suite]];st.shown=shown;return st;}
@@ -916,7 +916,7 @@ static void Rearm(void){@autoreleasepool{
   printf("rearm blocked 20 times: limits sent %u least spacing %.0f s pending %d\n",Limits(f,80),least,armer.pending);
   assert(Limits(f,80)<=52&&least>=2&&armer.pending);}
 }}
-/* C37(62): a log sample cut short by a link bounce must not see the previous sample's sides when it ends (the log
+/* A log sample cut short by a link bounce must not see the previous sample's sides when it ends (the log
    writes its line from [link side:] in the sample's done). */
 static void BounceSample(void){@autoreleasepool{
  Fixture *f=[Fixture new];[f.link sample:nil];assert(f.link.known);
@@ -926,7 +926,7 @@ static void BounceSample(void){@autoreleasepool{
  printf("bounce sample done: known %d left have 0x%02x\n",knownAtDone,haveAtDone);
  assert(!knownAtDone&&haveAtDone==0&&!f.link.known);
 }}
-/* C37(63): the battery log recording against glasses whose gate keeps refusing: every 5 s sample comes back BLOCKED.
+/* The battery log recording against glasses whose gate keeps refusing: every 5 s sample comes back BLOCKED.
    The re-arm stays within its per-connection bound (52 LIMITs, at least 2 s apart). */
 static void SampleBound(void){@autoreleasepool{
  Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(OwnSuite(@"org.turboio.addon.battery.rearm3"),80);
@@ -937,7 +937,7 @@ static void SampleBound(void){@autoreleasepool{
  printf("rearm log samples blocked %u times: limits sent %u least spacing %.0f s pending %d\n",samples,Limits(f,80),least,armer.pending);
  assert(Limits(f,80)<=52&&least>=2&&armer.pending&&!later.blocks.count);
 }}
-/* C37(64): the stock app's disconnect call clears the id with no notification; the link comes up while it is empty,
+/* The stock app's disconnect call clears the id with no notification; the link comes up while it is empty,
    then the same id is set again. Exactly one LIMIT goes out: the chosen target, no FULL flag. */
 static void SameIdBack(void){@autoreleasepool{
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(OwnSuite(@"org.turboio.addon.battery.sameid"),80);
@@ -966,7 +966,7 @@ static void SameIdBack(void){@autoreleasepool{
   printf("rearm same id during refusals: limits sent %u least spacing %.0f s\n",Limits(f,80),least);
   assert(Limits(f,80)<=52&&least>=2&&armer.pending);}
 }}
-/* C37(65): a Battery page readout cut short before both page 0 replies (Back, the background, a refused or missing page
+/* A Battery page readout cut short before both page 0 replies (Back, the background, a refused or missing page
    0) leaves the readout the card showed before: the card keeps both sides. */
 static void CutReadout(void){@autoreleasepool{
  for(unsigned k=0;k<3;k++){Fixture *f=[Fixture new];
@@ -981,7 +981,7 @@ static void CutReadout(void){@autoreleasepool{
  /* No readout before: a cut-short one leaves nothing known, so the scheduler's next levels read can fill the card. */
  {Fixture *f=[Fixture new];f->g.mute=YES;[f.link readAll:nil];[f.link cancel];assert(!f.link.known);f->g.mute=NO;[f.link readLevels:nil];assert(f.link.known);}
 }}
-/* C37(65): with the limit chosen Off, a BLOCKED reply sends nothing, leaves the row as it was and the counters alone. */
+/* With the limit chosen Off, a BLOCKED reply sends nothing, leaves the row as it was and the counters alone. */
 static void OffBlocked(void){@autoreleasepool{
  Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(OwnSuite(@"org.turboio.addon.battery.offblocked"),TIOBatteryLimitOff);
  TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return NO;} changed:nil];
@@ -1056,7 +1056,7 @@ static void ReviewedArms(void){@autoreleasepool{
   printf("%s: sets %u\n",label.UTF8String,got);assert(got==1);
  }
 }}
-/* C41: one accepted unlock gives at most one status question and one LIMIT, whatever comes back. The armer is wired as the
+/* One accepted unlock gives at most one status question and one LIMIT, whatever comes back. The armer is wired as the
    app wires it; every `after` is run to its end, so a retry, a resync, a status check or a 30 s try would show. */
 static void AfterUnlock(void){@autoreleasepool{
  enum {Lost,Known,Has,Restarted,Off,Unset,OldFirmware,NoAnswer,FileBusy,Flash,FlashLater,Blocked,Unsafe,Silent,SilentDown,SendFails,OtherValue,OtherGlasses,Reconnected,OffLater,Cases};

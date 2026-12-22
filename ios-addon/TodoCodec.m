@@ -3,8 +3,8 @@
 #import <CoreFoundation/CoreFoundation.h>
 
 static const unsigned long long kMaxID=9223372036854775807ULL;   // the glasses read eventID with strtoull; our parsers stop at int64
-static const NSUInteger kTitleBytes=800;                         // the glasses clamp a stored to-do title at 800 bytes (survey 03, finding 5)
-static const NSUInteger kDeleteIDs=256;                          // the glasses ignore IDs past 256 in one eventIDList (survey 03, finding 7)
+static const NSUInteger kTitleBytes=800;                         // the glasses clamp a stored to-do title at 800 bytes
+static const NSUInteger kDeleteIDs=256;                          // the glasses ignore IDs past 256 in one eventIDList
 
 static void Varint(NSMutableData *d,uint64_t v){do{uint8_t b=v&127;v>>=7;if(v)b|=128;[d appendBytes:&b length:1];}while(v);}
 static NSData *JSON(id object){

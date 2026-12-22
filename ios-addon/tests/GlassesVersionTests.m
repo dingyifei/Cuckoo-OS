@@ -24,7 +24,7 @@ int main(int argc,char **argv){@autoreleasepool{
     TIOGlassesVersionObserveEvent(Reply(9,1,old,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);   // RayNeo has not sent to any glasses yet
     TIOProtocolObserveCall(plugin,@"rayneonet_sendMessage",@{@"deviceId":@"a"});assert(TIOGlassesSystemNow()==TIOGlassesSystemOld&&!TIOCardsRefusedByGlasses());
     TIOGlassesVersionObserveEvent(Reply(15,1,new,@"a"));TIOGlassesVersionObserveEvent(Reply(9,5,new,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystemOld);
-    TIOGlassesVersionObserveEvent(Reply(9,1,new,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystem10722&&TIOCardsRefusedByGlasses());   // E3: 1.0.7.22 takes no card
+    TIOGlassesVersionObserveEvent(Reply(9,1,new,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystem10722&&TIOCardsRefusedByGlasses());   // 1.0.7.22 takes no card
     TIOGlassesVersionObserveEvent(Reply(9,1,@{},@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown&&!TIOCardsRefusedByGlasses());
     TIOGlassesVersionObserveEvent(Reply(9,1,old,@"b"));assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);   // other glasses
     for(id junk in @[@{},@[],@{@"eventType":@"messageReceived"},@{@"eventType":@"messageReceived",@"message":@{@"businessId":@9}}])TIOGlassesVersionObserveEvent(junk);

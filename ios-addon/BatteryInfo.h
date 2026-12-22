@@ -74,8 +74,8 @@ BOOL TIOBatteryLimitCapsSupported(uint32_t caps);
 #define TIOBatteryLimitChoiceCount 9
 extern const uint8_t TIOBatteryLimitChoices[TIOBatteryLimitChoiceCount];
 #define TIOBatteryLimitOff 100u
-/* The setting shown before the owner chooses one: 100 (off). Nothing is sent that sets the limit until a level has been
- * chosen (TIOChargeLimitSetting.chosen; owner, 2026-12-02: off until switched on); before that the phone only asks for
+/* The setting shown before the user chooses one: 100 (off). Nothing is sent that sets the limit until a level has been
+ * chosen (TIOChargeLimitSetting.chosen: the limit is off until switched on); before that the phone only asks for
  * the status (QUERY), whatever this default says. */
 #define TIOBatteryLimitDefault TIOBatteryLimitOff
 /* The target byte of a LIMIT for a displayed choice: 0 for 100 (off) and for anything that is not a choice. */
@@ -87,8 +87,8 @@ int TIOBatteryLimitAnswer(uint16_t sourceWord);
 unsigned TIOBatteryLimitSource(uint16_t sourceWord);
 /* The level the glasses show for a raw RepSOC (stock: 1 + 99 x raw / 0x5f00, 100 from 0x5f00 up). */
 unsigned TIOBatteryShownLevel(uint16_t raw);
-/* The phone's own charge limit setting (O1: the glasses keep it in RAM only, so the phone sends it on every connect once
- * the owner has chosen a level). Kept in the addon's battery defaults suite. */
+/* The phone's own charge limit setting (the glasses keep it in RAM only, so the phone sends it on every connect once
+ * the user has chosen a level). Kept in the addon's battery defaults suite. */
 @interface TIOChargeLimitSetting:NSObject
 - (instancetype)initWithDefaults:(NSUserDefaults *)defaults;
 @property(nonatomic) unsigned shown;      /* a TIOBatteryLimitChoices value; default TIOBatteryLimitDefault */
@@ -127,13 +127,13 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
  * calls done once at the end. A refused page (BLOCKED) or a missing reply ends the readout there; what was read so far is kept. A chip
  * whose page 0 has no valid word is unreadable: its other pages are not asked for. */
 - (void)readAll:(void(^)(void))done;
-/* One sample for the battery log (C29): the same pages as readAll, interleaved left and right page by page (L0 R0 L1
+/* One sample for the battery log: the same pages as readAll, interleaved left and right page by page (L0 R0 L1
  * R1 ...) so the two sides are read as close together as one reply allows. The sides on show keep the previous
  * readout until the sample ends; then they hold what the sample read (also a partial one). Same refusals as readAll. */
 - (void)sample:(void(^)(void))done;
 /* The same with at least `pages` pages per side (the battery log keeps the count its start line gave). */
 - (void)sample:(void(^)(void))done minimumPages:(unsigned)pages;
-/* The level read made when glasses connect, for the Home card (C37): page 0 of each chip (L0 R0, the same READ_PAGE
+/* The level read made when glasses connect, for the Home card: page 0 of each chip (L0 R0, the same READ_PAGE
  * frames a readout or a sample starts with) and nothing else; staged like a sample, then shown only when both page 0
  * replies came back (cut short, it leaves the readout as it was). Sends
  * nothing while the link is busy, when a readout of these glasses is known, when not allowed, or unless the capability bits are known to carry the readout

@@ -124,7 +124,7 @@ int main(int argc,char **argv){@autoreleasepool{
         NSUInteger type=[s[@"type"] unsignedIntegerValue],count=s[@"count"]?[s[@"count"] unsignedIntegerValue]:1;
         if([s[@"d"] isEqual:@"rx"]){for(NSUInteger i=0;i<count;i++)Receive(Frame(type,s[@"json"],nil));continue;}
         assert([s[@"d"] isEqual:@"tx"]);
-        // The owner's one confirmation in the wizard comes after the version read and before the first transfer frame.
+        // The user's one confirmation in the wizard comes after the version read and before the first transfer frame.
         if(type>=3&&!authorized){
             authorized=YES;
             if(![mode isEqual:@"no-auth"]){NSError *e=nil;assert(TIOOTAFlashAuthorize(&e)&&!e&&Stage()==1);}

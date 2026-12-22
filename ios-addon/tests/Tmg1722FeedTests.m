@@ -72,7 +72,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     NSString *path=Ask(TmgAccepted()[0]);
     // Closed until it is opened: no offer, whatever the glasses run.
     for(NSString *code in Known())assert(Query(port,Ask(code))[@"data"]==NSNull.null);
-    // C40 stop 2: a request the server does not recognise is counted, by field names only, for the life of the process.
+    // The request stop: a request the server does not recognise is counted, by field names only, for the life of the process.
     assert([feed.status[@"foreignRequests"] intValue]==0);
     assert(Query(port,@"/g/xxxxxxxxxxCCXhB?sn=TEST_ONLY")[ @"data"]==NSNull.null);
     assert([feed.status[@"foreignRequests"] intValue]==1&&[feed.status[@"lastForeignRequest"][@"fieldNames"] isEqual:@[@"sn"]]&&[feed.status[@"lastForeignRequest"][@"route"] isEqual:@"query-b"]);
@@ -161,7 +161,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert(!TIOOTASelectPackage(2,&error)&&TIOOTASelectedPackageIndex()==0&&[TIO_FW_ACCEPTED_QUERY_CODES isEqual:TmgAccepted()]);
     // Back on the TMG build, glasses on 1.0.6.11 again get nothing.
     assert([feed armArchive:file lifetime:60 error:&error]);assert(Query(port,Ask(@"01.00.06.0011"))[@"data"]==NSNull.null&&[feed.status[@"armed"] boolValue]);[feed disarm];
-    // C40 stop 2 with the window open: each request the server does not recognise (no fields, a field twice, another
+    // The request stop with the window open: each request the server does not recognise (no fields, a field twice, another
     // glasses type) gets no offer, closes the window and is counted; the download address stops answering.
     NSUInteger before=[feed.status[@"foreignRequests"] unsignedIntegerValue];
     for(NSString *wrong in @[@"/g/xxxxxxxA78p2M",[path stringByAppendingString:@"&packageType=firmware"],[path stringByReplacingOccurrencesOfString:@"S3" withString:@"OTHER"]]){
