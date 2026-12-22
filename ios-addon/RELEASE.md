@@ -10,6 +10,22 @@ Released on 2026-12-19. The tags `app/c41` and `fw/tmg27` are on the build commi
 
 C41 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features on again, C40's recorder and flash wizard, and the wire log. TMG27 is the first Cuckoo OS firmware on stock Strix OS 1.0.7.22: the 1.0.7.22 port of TMG26 with the recovery backup refresh, the head-motion module in the Bluetooth core, the worn-lock fix and the read-only wear-chip check. C41 carries two packages: TMG27, for glasses on 1.0.7.22, selected at every launch; and RayNeo's unchanged stock 1.0.7.22, for glasses on 1.0.6.11 (the step to 1.0.7.22) or on 1.0.7.22 (the way back from TMG27). The flash guide is [OTA.md](OTA.md).
 
+### New features (C41 + TMG27)
+
+Being in the build doesn't mean that a feature has been seen to work on the glasses. The last column says what the owner has seen.
+
+| Feature | What it does | Seen on the glasses |
+|---|---|---|
+| Tuner | A tile that listens and shows the note, too low or too high ([design](../docs/tuner-design.md)) | Works (2026-12-21) |
+| Text size | Cuckoo › Glasses › "On the glasses": Small or Medium text on RayNeo's pages ([details](../firmware/README.md)) | The setting shows; its effect is not confirmed |
+| Apple Reminders | Cuckoo › Glasses › Reminders: your reminders as the glasses' to-do list, off until you switch it on ([details](../docs/reminders.md)) | The setting shows; a reminder on the glasses is not confirmed |
+| Notification counts | Cuckoo › Settings › Developer › Notification counts: how many notifications the glasses passed on, without their text | The page is there |
+| Map without a route | The Navigation tile shows the streets around you when no route runs | **Doesn't work:** the map does not appear |
+| Fast knob turns | Cuckoo › Glasses › Menu and wheel › Fast turns, Off, Normal or Strong: a fast turn goes further in the app list, a long board selection and the schedule list | Not confirmed |
+| More scripts in pixel text | Latin Extended, Greek and Cyrillic at 12 px, and in the notification card's 16 px font | Not confirmed |
+| Skipped notification cards | A card that still waits its turn is skipped when its notification is already gone from the phone | Not confirmed |
+| Navigation page comes back | It returns by itself after a call, an assistant answer, another app or a fold, unless you closed it | Not confirmed |
+
 ### Files (C41 + TMG27)
 
 | | |
@@ -51,6 +67,7 @@ For TMG28:
 
 - The menu's endless scroll doesn't work.
 - The menu's app icons are stock.
+- The map without a route does not appear: the Navigation tile shows "Start nav on phone", then "No position". The cause is open.
 - Some texts show in the wrong language (a font sweep is needed).
 
 ### Known limits (C41 + TMG27)
