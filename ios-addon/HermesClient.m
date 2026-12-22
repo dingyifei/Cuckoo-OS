@@ -171,7 +171,7 @@ static BOOL NeverLeft(NSURLSessionTask *task,NSError *error) {
     _read=YES;_written=data;
     NSArray *rows=data.length<=1024*1024?[NSJSONSerialization JSONObjectWithData:data options:0 error:nil]:nil;
     if([rows isKindOfClass:NSArray.class])for(NSDictionary *row in rows){
-        if(![row isKindOfClass:NSDictionary.class]||![row[@"to"] isEqual:base.absoluteString]||![row[@"asked"] isKindOfClass:NSNumber.class])continue;
+        if(![row isKindOfClass:NSDictionary.class]||![row[@"to"] isEqual:base.absoluteString]||![row[@"asked"] isKindOfClass:NSNumber.class]||!isfinite([row[@"asked"] doubleValue]))continue;
         BOOL texts=YES;for(NSString *name in @[@"body",@"key",@"conversation"])texts=texts&&[row[name] isKindOfClass:NSString.class]&&[row[name] length];
         NSData *body=texts?[row[@"body"] dataUsingEncoding:NSUTF8StringEncoding]:nil;NSString *question=TIOHermesBodyQuestion(body);
         if(!question||![[NSUUID alloc]initWithUUIDString:row[@"key"]])continue;
@@ -192,9 +192,10 @@ static BOOL NeverLeft(NSURLSessionTask *task,NSError *error) {
     [self readWaiting];
     for(TIOHermesTask *t in self.waiting)if(t->_run.unsure||t->_run.open){t->_run.rules.forgetAfter=0;[self take:t event:TIOHermesEventTick code:0 wait:0];}
 }
-// The same words, however recognised: without regard to case and to the marks around them.
+// The same words, however recognised: without regard to case and to the marks of a sentence around them. Any other sign is part
+// of the question, such as the last one of "C#" or "15%".
 static BOOL SameQuestion(NSString *a,NSString *b) {
-    NSMutableCharacterSet *around=[NSCharacterSet.whitespaceAndNewlineCharacterSet mutableCopy];[around formUnionWithCharacterSet:NSCharacterSet.punctuationCharacterSet];
+    NSMutableCharacterSet *around=[NSCharacterSet.whitespaceAndNewlineCharacterSet mutableCopy];[around addCharactersInString:@".,?!;:…。，、？！；：¿¡“”‘’«»「」『』"];
     return [[a stringByTrimmingCharactersInSet:around] caseInsensitiveCompare:[b stringByTrimmingCharactersInSet:around]]==NSOrderedSame;
 }
 // Another question with the same words in that phase, which is Waiting or Starting: a run found after a restart has no words.

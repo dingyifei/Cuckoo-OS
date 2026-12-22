@@ -498,7 +498,12 @@ test('no starter, hook or private start value runs without its name',()=>{
  // The questions that wait for Hermes go out again when the app comes to the front, behind the same name.
  assert.ok(load.includes('addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){AddEntry();if(TIOFeatureOn(TIOFeature_voice))[Hermes() tryWaiting];}];'));
  assert.equal(addon.split('[Hermes() tryWaiting]').length,2);
- // They stand in one file and in no log.
+ // They stand in one file, outside Documents and readable only after the first unlock, and in no log.
+ assert.ok(addon.includes('NSURL *library=[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;\n        client.waitingFile=[library URLByAppendingPathComponent:@"TurboIOPrivateAddon/hermes-waiting.json"];'));
+ assert.equal(addon.split('waitingFile').length,2);
+ const client=src('HermesClient.m');
+ assert.ok(client.includes('[data writeToURL:_waitingFile options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil]'));
+ assert.equal(client.split('writeToURL:').length,2);
  for(const f of ['HermesTurn.c','HermesWire.m','HermesClient.m','HermesUI.m'])assert.doesNotMatch(src(f),/NSLog|os_log|printf|TIOWireLogNativeNote/,f);
  // C41: the teleprompter list hold (C34) is gone: nothing of it starts, and nothing holds a call back.
  assert.doesNotMatch(addon,/TIOListHold|ListHold\.h/);

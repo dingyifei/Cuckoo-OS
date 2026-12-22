@@ -209,6 +209,9 @@ static void Waits(void) {
     // In reach again: at once, and not a second time while that start is out.
     Is(S(&r, TIOHermesEventLink, at - 100), TIOHermesSendStart | TIOHermesKeep, 0);
     Is(S(&r, TIOHermesEventLink, at - 99), 0, 0);
+    // If that one fails too, the pauses begin again with the shortest.
+    TIOHermesRun again = r;
+    Is(S(&again, TIOHermesEventNoLink, at - 98), TIOHermesKeep, 0);assert(TIOHermesNextTick(&again) == at - 68);
     // Taken: a background task like any other, whose day begins now.
     Is(S(&r, TIOHermesEventAccepted, at - 98), TIOHermesKeep, 0);
     assert(r.phase == TIOHermesAway && TIOHermesNextTick(&r) == at - 93);
