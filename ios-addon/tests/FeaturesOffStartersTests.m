@@ -8,6 +8,7 @@
 #import "FeaturesOffHarness.h"
 #import <UIKit/UIKit.h>
 #import "LanguageFlag.h"
+#import "TIOLanguage.h"
 #import "GlassesLockUI.h"
 #import "GlassesLock.h"
 #import "BatteryInfoUI.h"
@@ -26,6 +27,7 @@ NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
 static NSUInteger Asked;
 uint32_t TDGlassesCaps(void){return TIOProtocolDevice().length?TD_CAPS_TMG24:0;}   // the glasses' abilities, as far as features see the glasses
 BOOL TDGlassesCapsRefresh(void){Asked++;return NO;}
+NSString *const TDGlassesStatusDidChangeNotification=@"TDGlassesStatusDidChange";
 void TIOHubReload(void){}
 void TIOStyleResearchTable(UITableViewController *controller){(void)controller;}
 void TIOStyleResearchCell(UITableViewCell *cell){(void)cell;}
@@ -36,20 +38,48 @@ void TIOConfirm(UIViewController *from,NSString *title,NSString *message,NSStrin
 void TIOAttachInfo(UIViewController *vc,NSString *title,NSString *body){(void)vc;(void)title;(void)body;}
 
 // ---- Settings of this test program's own, under the names the app uses, removed at the end ----------------------------------
-static NSString *const LockSuite=@"org.turboio.addon.lock",*const BatterySuite=@"org.turboio.addon.battery";
+static NSString *const LockSuite=@"org.turboio.addon.lock",*const BatterySuite=@"org.turboio.addon.battery",*const GlassesSuite=@"org.turboio.addon.glasses",*const PageSuite=@"io.turboio.official-private-addon";   // the last holds the language chosen for the pages
 static NSString *OwnName(NSString *suite){return [NSString stringWithFormat:@"org.turboio.tests.starters.%d.%@",getpid(),suite.pathExtension];}
 typedef __attribute__((ns_returns_retained)) id (*SuiteInit)(__attribute__((ns_consumed)) id,SEL,NSString *);
 static SuiteInit StockInit;
 static __attribute__((ns_returns_retained)) id OwnInit(__attribute__((ns_consumed)) id self,SEL cmd,NSString *suite){
- return StockInit(self,cmd,[suite isEqual:LockSuite]||[suite isEqual:BatterySuite]?OwnName(suite):suite);
+ return StockInit(self,cmd,[@[LockSuite,BatterySuite,GlassesSuite,PageSuite] containsObject:suite]?OwnName(suite):suite);
 }
-static void RemoveOwn(void){@autoreleasepool{for(NSString *suite in @[LockSuite,BatterySuite])[[NSUserDefaults new] removePersistentDomainForName:OwnName(suite)];}}
+static void RemoveOwn(void){@autoreleasepool{for(NSString *suite in @[LockSuite,BatterySuite,GlassesSuite,PageSuite])[[NSUserDefaults new] removePersistentDomainForName:OwnName(suite)];}}
 static void OwnerSettings(void){
  Method m=class_getInstanceMethod(NSUserDefaults.class,@selector(initWithSuiteName:));StockInit=(SuiteInit)method_getImplementation(m);method_setImplementation(m,(IMP)OwnInit);
  RemoveOwn();atexit(RemoveOwn);
  NSUserDefaults *lock=[[NSUserDefaults alloc]initWithSuiteName:LockSuite],*battery=[[NSUserDefaults alloc]initWithSuiteName:BatterySuite];
  [lock setBool:YES forKey:@"stayUnlockedWorn"];[lock setObject:@[Peer] forKey:@"lockPeers"];[battery setObject:@80 forKey:@"chargeLimitShown"];
  CHECK([[[NSUserDefaults alloc]initWithSuiteName:OwnName(LockSuite)] boolForKey:@"stayUnlockedWorn"]);   // it really is ours
+ [[[NSUserDefaults alloc]initWithSuiteName:GlassesSuite] setObject:@{Peer:@"zh"} forKey:@"language.v1"];TIOSetUILanguageOverride(@"en");   // the glasses said Chinese last time
+}
+// The glasses' answer to a status question, as TDPhoneBridge.m posts it; language nil: they named none.
+static void Status(NSString *pair,NSNumber *language,NSNumber *source){
+ NSMutableDictionary *said=[@{@"device":pair} mutableCopy];said[@"language"]=language;said[@"language_source"]=source;
+ [NSNotificationCenter.defaultCenter postNotificationName:TDGlassesStatusDidChangeNotification object:nil userInfo:said];
+}
+static BOOL Lines(NSString *lang){CHECK([TIOUILanguage() isEqual:@"en"]);return [TIOGlassesLanguage() isEqual:lang];}
+// RayNeo AI sets the language of the glasses.
+static void RayNeoSets(NSString *code){
+ NSData *json=[[NSString stringWithFormat:@"{\"cmd\":\"language_change\",\"payload\":{\"data\":\"{\\\"currentLang\\\":\\\"%@\\\"}\"}}",code] dataUsingEncoding:NSUTF8StringEncoding];CHECK(json.length<128);
+ NSMutableData *d=[NSMutableData dataWithBytes:(uint8_t[]){8,1,16,5,0x1a,(uint8_t)json.length} length:6];[d appendData:json];
+ TIOLanguageFlagObserveCall(Plugin,@"rayneonet_sendMessage",@{@"deviceId":Peer,@"businessId":@15,@"payload":[FlutterStandardTypedData typedDataWithBytes:d]});
+}
+// The language of the lines for the glasses: what their status answers and RayNeo's own message say, each pair for itself. The change of
+// the pair is told a moment later (ProtocolContext.m), so each one is waited for.
+static void FollowsTheGlasses(void){
+ Spin(0.05);CHECK(Lines(@"zh"));   // kept from last time, before any answer
+ Status(Peer,@0,@1);CHECK(Lines(@"en")&&[TIOGlassesOwnLanguage() isEqual:@"en"]);Status(Peer,@1,@1);CHECK(Lines(@"zh"));
+ Status(@"glasses-2",@0,@1);CHECK(Lines(@"zh"));   // another pair's answer is about that pair
+ [NSNotificationCenter.defaultCenter postNotificationName:TDGlassesStatusDidChangeNotification object:nil];CHECK(Lines(@"zh"));   // an answer that names no pair
+ RayNeoSets(@"en-US");CHECK(Lines(@"en"));RayNeoSets(@"zh-TW");CHECK(Lines(@"zh"));
+ // No pair in use: the language stays. The other pair brings its own.
+ TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":Peer});Spin(0.05);Status(@"glasses-2",@0,@1);CHECK(!TIOProtocolDevice()&&Lines(@"zh"));
+ TIOProtocolObserveCall(Plugin,@"rayneonet_sendMessage",@{@"deviceId":@"glasses-2",@"businessId":@20});Spin(0.05);CHECK([TIOProtocolDevice() isEqual:@"glasses-2"]&&Lines(@"en"));
+ TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":@"glasses-2"});StockConnects();Spin(0.05);CHECK(Lines(@"zh"));
+ // Firmware that follows this app says source 2, or names no language: the lines follow this app again, and RayNeo's message changes nothing.
+ for(int i=0;i<2;i++){Status(Peer,@1,@1);CHECK(Lines(@"zh"));Status(Peer,i?nil:@1,i?nil:@2);CHECK(Lines(@"en")&&!TIOGlassesOwnLanguage());RayNeoSets(@"zh-CN");CHECK(Lines(@"en"));}
 }
 
 // ---- What went out ----------------------------------------------------------------------------------------------------------
@@ -89,12 +119,12 @@ int main(int argc,char **argv){@autoreleasepool{
  TIOLanguageFlagStart();TIOGlassesLockStart();TIOChargeLimitStart();TIOBatteryLevelsStart();   // as Addon.m, here also with the names off
  StockConnects();
  if(Gate){
-  CHECK(!Sent(8).count&&Asked==0&&!TIOGlassesOpen());   // connected, not known
-  Known(YES);CHECK(AllSent(8));
+  CHECK(!Sent(8).count&&Asked==0&&!TIOGlassesOpen()&&Lines(@"en"));   // connected, not known
+  Known(YES);CHECK(AllSent(8)&&Lines(@"zh"));
   Known(NO);CHECK(!Sent(8).count&&Asked==0);
   Known(YES);CHECK(AllSent(8));
  }else{
-  if(!Features)Known(YES);
+  if(!Features)Known(YES);else{NSUInteger asked=Asked;FollowsTheGlasses();CHECK(Asked==asked&&!Calls.count);}   // it asks and sends nothing
   CHECK(Features?AllSent(8):!Sent(8).count);
  }
  printf("PASS: starters, %s: %lu messages (%u checks)\n",argv[1],(unsigned long)Calls.count,Checks);

@@ -10,6 +10,7 @@
 #import "DisplayDiagnostics.h"
 #endif
 #import "ProtocolContext.h"
+#import "LanguageFlag.h"
 #import "GlassesVersion.h"
 #import "TodoProtocol.h"
 #import "A2UIProbe.h"
@@ -124,6 +125,7 @@ static void ObserveCall(id plugin,NSString *method,NSDictionary *args){
     if(TIOFeatureOn(TIOFeature_crashRecord))TIOGlassesLogObserveCall(plugin,method,args);
     if(TIOFeatureOn(TIOFeature_sensorLog))TIOSyslogObserveCall(plugin,method,args);
     if(TIOFeatureOn(TIOFeature_captions))TIOSubtitleObserveCall(plugin,method,args);
+    if(TIOFeatureOn(TIOFeature_glassesLanguage))TIOLanguageFlagObserveCall(plugin,method,args);
 }
 static void MethodHook(id self,SEL cmd,id call,id result){
     // Fixed order (package.test.mjs checks it): wire log claim, main-thread hop, stock evidence, then

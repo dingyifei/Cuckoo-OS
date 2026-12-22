@@ -45,7 +45,7 @@ void TDCObserveEvent(NSDictionary *e){(void)e;} void TCEObserveEvent(NSDictionar
 BOOL TIORemindersIsSending(void){return NO;} BOOL TIORemindersHoldCall(id call,id reply){(void)call;(void)reply;return NO;} BOOL TIORemindersConsume(NSDictionary *e){(void)e;return NO;}
 NSDictionary *TIOTodoPhysicalStatus(NSDictionary *e){(void)e;return nil;} void TIOTodoObservePhysical(NSDictionary *p){(void)p;} void TIOTodoObserveSnapshotMessage(NSDictionary *a){(void)a;}
 void TIOA2UIObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;} void TIOGlassesLogObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;}
-void TIOSyslogObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;} void TIOSubtitleObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;}
+void TIOSyslogObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;} void TIOSubtitleObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;} void TIOLanguageFlagObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;}
 BOOL TIOGlassesLogBlockCall(id c){(void)c;return NO;} BOOL TIOGlassesLogConsumeEvent(NSDictionary *e){(void)e;return NO;} BOOL TIOSyslogCapturing(void){return NO;} void TIOSyslogObserveEvent(NSDictionary *e){(void)e;}
 BOOL TIOFlashDumpOwnsFile(NSDictionary *e){(void)e;return NO;} static NSUInteger DumpFiles;
 static BOOL DumpFile(NSDictionary *e){if(![[e[@"taskId"] description] hasPrefix:@"74696f64756d7031"])return NO;DumpFiles++;return YES;}

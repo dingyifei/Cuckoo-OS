@@ -1,9 +1,11 @@
 #import <Foundation/Foundation.h>
 #import "LanguageFlag.h"
+#import "TIOLanguage.h"
 #import "AppPresence.h"
 #include "lang_flag.h"
 #include <assert.h>
 #include <string.h>
+#include <unistd.h>
 static unsigned Checks;
 #define CHECK(x) do { Checks++; if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();} } while(0)
 static NSString *Hex(const uint8_t *p,size_t n){NSMutableString *s=[NSMutableString new];for(size_t i=0;i<n;i++)[s appendFormat:@"%02x",p[i]];return s;}
@@ -128,4 +130,59 @@ static void Presence(void){
  __block unsigned gone=0;@autoreleasepool{TIOAppPresence *q=[[TIOAppPresence alloc]initWithCenter:c left:^{gone++;} back:^{gone++;}];(void)q;}
  [c postNotificationName:@"UIApplicationDidEnterBackgroundNotification" object:nil];[c postNotificationName:@"UIApplicationDidBecomeActiveNotification" object:nil];CHECK(!gone&&left==2&&back==2);
 }
-int main(void){@autoreleasepool{Codec();Link();Changes();Presence();printf("language-flag: PASS (%u checks)\n",Checks);}return 0;}
+// The language each pair of glasses says its pages use.
+@interface CountedDefaults:NSUserDefaults
+@property unsigned writes;
+@end
+@implementation CountedDefaults
+- (void)setObject:(id)value forKey:(NSString *)key{self.writes++;[super setObject:value forKey:key];}
+@end
+static void Store(void){
+ NSString *suite=[NSString stringWithFormat:@"org.turboio.tests.language.%d",getpid()],*a=@"pair-a",*b=@"pair-b";
+ CountedDefaults *d=[[CountedDefaults alloc]initWithSuiteName:suite];[d removePersistentDomainForName:suite];
+ TIOGlassesLanguageStore *s=[[TIOGlassesLanguageStore alloc]initWithDefaults:d];CHECK(![s languageOf:a]);
+ // Source 1 names the language, each pair has its own, and what is kept already is not written again.
+ [s answered:a language:@1 source:@1];CHECK([[s languageOf:a]isEqual:TIOLangChinese]&&![s languageOf:b]&&d.writes==1);
+ [s answered:a language:@1 source:@1];CHECK(d.writes==1);
+ [s answered:b language:@0 source:@1];CHECK([[s languageOf:b]isEqual:TIOLangEnglish]&&[[s languageOf:a]isEqual:TIOLangChinese]&&d.writes==2);
+ CHECK([[[[TIOGlassesLanguageStore alloc]initWithDefaults:d]languageOf:a]isEqual:TIOLangChinese]);   // after a restart
+ // Firmware that follows this app answers with source 2 or 0, or names none: what was kept goes, for that pair alone.
+ NSNumber *none=nil;NSArray *others[]={@[@1,@2],@[@0,@2],@[@1,@0],@[@0,@0],@[@2,@1]};
+ for(int i=0;i<5;i++){[s answered:a language:@1 source:@1];CHECK([s languageOf:a]!=nil);[s answered:a language:others[i][0] source:others[i][1]];CHECK(![s languageOf:a]&&[s languageOf:b]);}
+ [s answered:a language:@1 source:@1];[s answered:a language:none source:none];CHECK(![s languageOf:a]);
+ unsigned writes=d.writes;NSString *nobody=nil;[s answered:a language:none source:none];[s answered:nobody language:@1 source:@1];[s answered:@"" language:@1 source:@1];CHECK(d.writes==writes&&![s languageOf:nobody]&&![s languageOf:@""]);
+ // RayNeo's own message changes what the glasses have said, and never makes them one that says it.
+ [s rayNeoSent:TIOLangChinese pair:a];CHECK(![s languageOf:a]&&d.writes==writes);
+ [s rayNeoSent:TIOLangChinese pair:b];CHECK([[s languageOf:b]isEqual:TIOLangChinese]);[s rayNeoSent:@"fr" pair:b];[s rayNeoSent:nobody pair:b];CHECK([[s languageOf:b]isEqual:TIOLangChinese]);
+ // Something else under the name is nothing known.
+ [d setObject:@"zh" forKey:@"language.v1"];CHECK(![s languageOf:a]);[d setObject:@{a:@"fr",b:@1,@"pair-c":@"zh"} forKey:@"language.v1"];CHECK(![s languageOf:a]&&![s languageOf:b]&&[[s languageOf:@"pair-c"]isEqual:TIOLangChinese]);
+ [s answered:a language:@0 source:@1];CHECK([[s languageOf:a]isEqual:TIOLangEnglish]);
+ [d removePersistentDomainForName:suite];
+}
+@interface FlutterStandardTypedData:NSObject
+@property id data;
+@end
+@implementation FlutterStandardTypedData
+@end
+static NSData *Envelope(uint8_t type,NSString *text){
+ NSData *json=[text dataUsingEncoding:NSUTF8StringEncoding];NSMutableData *d=[NSMutableData dataWithBytes:(uint8_t[]){8,1,16,type,0x1a,(uint8_t)(json.length&127)|128,(uint8_t)(json.length>>7)} length:7];
+ [d appendData:json];[d appendBytes:(uint8_t[]){0x28,9,0x30,1} length:4];return d;
+}
+static NSString *Message(NSString *code){return [NSString stringWithFormat:@"{\"cmd\":\"language_change\",\"payload\":{\"data\":\"{\\\"currentLang\\\":\\\"%@\\\"}\",\"id\":\"1\"}}",code];}
+static NSString *Read(id payload){NSString *pair=nil,*lang=TIORayNeoLanguageChange(@"rayneonet_sendMessage",@{@"deviceId":@"pair-a",@"businessId":@15,@"payload":payload},&pair);CHECK(lang?[pair isEqual:@"pair-a"]:!pair);return lang;}
+static void RayNeosMessage(void){
+ CHECK([Read(Envelope(5,Message(@"en-US")))isEqual:TIOLangEnglish]&&[Read(Envelope(5,Message(@"fr-FR")))isEqual:TIOLangEnglish]);
+ for(NSString *code in @[@"zh-CN",@"zh-TW",@"zh-HK",@"ZH"])CHECK([Read(Envelope(5,Message(code)))isEqual:TIOLangChinese]);
+ FlutterStandardTypedData *typed=[FlutterStandardTypedData new];typed.data=Envelope(5,Message(@"zh-CN"));CHECK([Read(typed)isEqual:TIOLangChinese]);typed.data=@"text";CHECK(!Read(typed)&&!Read(@"text")&&!Read([NSData data]));
+ // Another envelope, another command, no JSON, no language, one that isn't a text.
+ CHECK(!Read(Envelope(4,Message(@"zh-CN")))&&!Read(Envelope(5,[Message(@"zh-CN") stringByReplacingOccurrencesOfString:@"language_change" withString:@"language_changed"])));
+ CHECK(!Read(Envelope(5,[Message(@"zh-CN") substringFromIndex:1]))&&!Read(Envelope(5,Message(@"z")))&&!Read(Envelope(5,Message(@"zh-CN-and-much-more"))));
+ for(NSString *text in @[@"[]",@"{\"cmd\":\"language_change\"}",@"{\"cmd\":\"language_change\",\"payload\":\"zh-CN\"}",@"{\"cmd\":\"language_change\",\"payload\":{\"data\":{\"currentLang\":\"zh-CN\"}}}",
+  @"{\"cmd\":\"language_change\",\"payload\":{\"data\":\"zh-CN\"}}",@"{\"cmd\":\"language_change\",\"payload\":{\"data\":\"{}\"}}",@"{\"cmd\":\"language_change\",\"payload\":{\"data\":\"{\\\"currentLang\\\":1}\"}}"])CHECK(!Read(Envelope(5,text)));
+ // Another method, another business, no pair; and our own message, which goes the same way.
+ NSDictionary *good=@{@"deviceId":@"pair-a",@"businessId":@15,@"payload":Envelope(5,Message(@"zh-CN"))};CHECK(TIORayNeoLanguageChange(@"rayneonet_sendMessage",good,NULL)!=nil);
+ CHECK(!TIORayNeoLanguageChange(@"rayneonet_sendFile",good,NULL)&&!TIORayNeoLanguageChange((id)@[],good,NULL)&&!TIORayNeoLanguageChange(@"rayneonet_sendMessage",(id)@[],NULL));
+ for(NSDictionary *change in @[@{@"businessId":@14},@{@"businessId":@"15"},@{@"deviceId":@""},@{@"deviceId":@1},@{@"payload":NSNull.null}]){NSMutableDictionary *bad=[good mutableCopy];[bad addEntriesFromDictionary:change];CHECK(!TIORayNeoLanguageChange(@"rayneonet_sendMessage",bad,NULL));}
+ uint8_t raw[32],wire[74];TLGCommand own={7,TLG_SET,TLG_ZH};tlg_encode(raw,&own);tlg_carrier(wire,raw,false);CHECK(!Read([NSData dataWithBytes:wire length:74]));
+}
+int main(void){@autoreleasepool{Codec();Link();Changes();Presence();Store();RayNeosMessage();printf("language-flag: PASS (%u checks)\n",Checks);}return 0;}

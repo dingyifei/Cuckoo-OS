@@ -123,15 +123,16 @@ NSString *TIOGuideManeuverRoad(TIOGuideRoute *r,NSInteger k){
     NSTextCheckingResult *m=[toward firstMatchInString:text options:0 range:NSMakeRange(0,text.length)];
     return m?TIOGuideAbbreviate([[text substringWithRange:[m rangeAtIndex:1]] stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" ."]]):@"";
 }
-NSString *TIOGuideStepText(TIOGuideRoute *r,NSInteger k,NSInteger icon){
-    NSString *plain=TIOGuideTurnText(icon);if(k<0||k>=(NSInteger)r.steps.count||icon==TIOGuideIconArrive||icon==TIOGuideIconUnknown)return plain;
+NSString *TIOGuideStepKey(TIOGuideRoute *r,NSInteger k,NSInteger icon,NSString **exitNumber){
+    if(exitNumber)*exitNumber=nil;
+    NSString *plain=TIOGuideTurnKey(icon);if(k<0||k>=(NSInteger)r.steps.count||icon==TIOGuideIconArrive||icon==TIOGuideIconUnknown)return plain;
     NSString *text=r.steps[k].instructions,*words=ManeuverWords(text);NSRange all=NSMakeRange(0,words.length);
     static NSRegularExpression *number,*keep;static dispatch_once_t once;dispatch_once(&once,^{number=Pattern(@"\\bexit ([0-9]+[a-z]?(?:[-/][0-9a-z]{1,4})?)\\b");keep=Pattern(@"\\bkeep (left|right)\\b");});
     int leaves=LeavesRoad(text);
-    if(leaves==1){NSString *n=Group(words,[number firstMatchInString:words options:0 range:all],1).uppercaseString;return n.length?[@"Take exit " stringByAppendingString:n]:@"Take the exit";}
-    if(leaves==2)return @"Take the ramp";
+    if(leaves==1){NSString *n=Group(words,[number firstMatchInString:words options:0 range:all],1).uppercaseString;if(!n.length)return /*i18n:id*/@"nav.turn.exit";if(exitNumber)*exitNumber=n;return /*i18n:id*/@"nav.turn.exitNumber";}
+    if(leaves==2)return /*i18n:id*/@"nav.turn.ramp";
     NSString *side=AtCircle(text)?@"":Group(words,[keep firstMatchInString:words options:0 range:all],1);
-    return side.length?[@"Keep " stringByAppendingString:side]:plain;
+    return !side.length?plain:[side isEqual:@"left"]?/*i18n:id*/@"nav.turn.keepLeft":/*i18n:id*/@"nav.turn.keepRight";
 }
 NSInteger TIOGuideIcon(TIOGuideRoute *r,NSInteger k){
     NSInteger last=(NSInteger)r.steps.count-1;if(k<0)return TIOGuideIconUnknown;if(k>=last)return TIOGuideIconArrive;
@@ -152,8 +153,15 @@ NSInteger TIOGuideIcon(TIOGuideRoute *r,NSInteger k){
     if(m<135)return right?TIOGuideIconRight:TIOGuideIconLeft;if(m<=170)return right?TIOGuideIconSharpRight:TIOGuideIconSharpLeft;
     return TIOGuideIconUTurn;
 }
-NSString *TIOGuideTurnText(NSInteger icon){
-    switch(icon){case TIOGuideIconLeft:return @"Turn left";case TIOGuideIconRight:return @"Turn right";case TIOGuideIconSlightLeft:return @"Slight left";case TIOGuideIconSlightRight:return @"Slight right";case TIOGuideIconSharpLeft:return @"Sharp left";case TIOGuideIconSharpRight:return @"Sharp right";case TIOGuideIconUTurn:return @"Make a U-turn";case TIOGuideIconStraight:return @"Continue straight";case TIOGuideIconRoundabout:return @"Enter roundabout";case TIOGuideIconArrive:return @"Arrive";default:return @"Follow the route";}
+NSString *TIOGuideTurnKey(NSInteger icon){
+    switch(icon){
+        case TIOGuideIconLeft:return /*i18n:id*/@"nav.turn.left";case TIOGuideIconRight:return /*i18n:id*/@"nav.turn.right";
+        case TIOGuideIconSlightLeft:return /*i18n:id*/@"nav.turn.slightLeft";case TIOGuideIconSlightRight:return /*i18n:id*/@"nav.turn.slightRight";
+        case TIOGuideIconSharpLeft:return /*i18n:id*/@"nav.turn.sharpLeft";case TIOGuideIconSharpRight:return /*i18n:id*/@"nav.turn.sharpRight";
+        case TIOGuideIconUTurn:return /*i18n:id*/@"nav.turn.uturn";case TIOGuideIconStraight:return /*i18n:id*/@"nav.turn.straight";
+        case TIOGuideIconRoundabout:return /*i18n:id*/@"nav.turn.roundabout";case TIOGuideIconArrive:return /*i18n:id*/@"nav.turn.arrive";
+        default:return /*i18n:id*/@"nav.turn.follow";
+    }
 }
 NSString *TIOGuideRoadName(NSString *text){return TIOGuideAbbreviate(TIOGuideFullRoadName(text));}
 NSString *TIOGuideFullRoadName(NSString *text){

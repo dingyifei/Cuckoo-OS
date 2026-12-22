@@ -71,6 +71,7 @@ static NSMutableArray<NSString *> *LookupIDs;
 @interface TMPlayer (OwnerTest)
 - (void)chooseOwner;
 - (NSArray *)idleLyrics;
+- (void)syncLyricsPreference;
 - (void)resumeFromGlasses;
 @end
 @interface SourcePlayer:TMPlayer
@@ -103,6 +104,7 @@ static NSInteger SearchStatus=200;
 - (void)lyricsForID:(NSString *)trackID title:(NSString *)title artist:(NSString *)artist album:(NSString *)album durationMs:(uint32_t)durationMs done:(void(^)(NSArray *,NSString *,BOOL))done{
  [Asks addObject:@(durationMs)];[LookupIDs addObject:trackID];
  if(!artist.length){[super lyricsForID:trackID title:title artist:artist album:album durationMs:durationMs done:done];return;}
+ if([title hasPrefix:@"Lyrics: "]){NSString *kind=[title substringFromIndex:8];done(@[],kind,[kind isEqual:@"error"]);return;}   // a song without lines, or a lookup that fails
  if([title isEqual:@"App A"]){LateLyrics=^{done(@[@{@"ms":@0,@"text":@"late A"}],@"synced",NO);};return;}
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((durationMs?0:0.3)*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
   if(durationMs)done(@[@{@"ms":@0,@"text":@"line one"},@{@"ms":@5000,@"text":@"line two"}],@"synced",NO);else done(@[],@"none",NO);
@@ -373,6 +375,31 @@ int main(int argc,char **argv){@autoreleasepool{
  [player benchShowTitle:@"Demo" artist:@"Bench" playing:YES positionMs:0 durationMs:1000 lyrics:@[]];BOOL tileDemo=[player valueForKey:@"hubFacts"]==nil;[player benchStop];
  printf("Home tile: playing %d, paused %d, stopped feed none %d, empty none %d, demo none %d\n",tilePlaying,tilePaused,tileStopped,tileEmpty,tileDemo);
  assert(tilePlaying&&tilePaused&&tileStopped&&tileEmpty&&tileDemo);
+
+ // Our own words on the glasses' page are in the language of the glasses, and the phone's line in this app's: here always the other one.
+ for(int zh=0;zh<2;zh++){
+  NSString *page=zh?TIOLangEnglish:TIOLangChinese;TIOSetUILanguageOverride(page);TIOSetGlassesOwnLanguage(zh?TIOLangChinese:TIOLangEnglish);
+  BOOL (^line)(NSString *,NSString *)=^BOOL(NSString *en,NSString *cn){return player.lyrics.count==1&&[player.lyrics[0][@"text"] isEqual:zh?cn:en];};
+  BOOL (^status)(NSString *)=^BOOL(NSString *key){return [player.status isEqual:TIOTextForLanguage(key,page)];};
+  clear();assert([card()[@"title"] isEqual:zh?@"音乐":@"Music"]&&[card()[@"artist"] isEqual:zh?@"请在 iPhone 上播放音乐":@"Play something on your iPhone"]&&line(@"Play something on your iPhone",@"请在 iPhone 上播放音乐")&&status(@"music.anyApp.idleArtist"));
+  Publish(@"Lyrics: none",190000,0,YES);assert(line(@"No synced lyrics",@"暂无同步歌词")&&status(@"music.status.playing"));
+  Publish(@"Lyrics: instrumental",191000,0,NO);assert(line(@"Instrumental",@"纯音乐")&&status(@"music.status.paused"));
+  Publish(@"Lyrics: error",192000,0,YES);assert(!player.lyrics.count);OwnerTime+=21;Spin(.3);assert(line(@"Lyrics unavailable",@"歌词暂不可用"));   // the one try again fails too
+  [defaults setBool:NO forKey:@"TurboSpotifyLyricsV1"];[player syncLyricsPreference];assert(line(@"Lyrics off",@"歌词已关闭")&&status(@"music.status.playing"));[defaults setBool:YES forKey:@"TurboSpotifyLyricsV1"];[player syncLyricsPreference];
+ }
+ // The bridge keeps the lines of a page it opens again. A line of ours that it has in another language than the glasses now use goes out anew, once;
+ // a song's own lyrics have no language to follow.
+ BridgeActive=YES;
+ for(NSString *title in @[@"",@"Lyrics: none",@"Synced song"]){
+  BOOL song=title.length>0,ours=![title isEqual:@"Synced song"];TIOSetGlassesOwnLanguage(TIOLangEnglish);
+  if(song)Publish(title,193000,0,YES);else clear();
+  NSString *en=song?@"No synced lyrics":@"Play something on your iPhone",*cn=song?@"暂无同步歌词":@"请在 iPhone 上播放音乐";
+  unsigned opens=Opens;assert(resume()==1&&Opens==opens&&(!ours||[OpenLyrics[0][@"text"] isEqual:en]));
+  TIOSetGlassesOwnLanguage(TIOLangChinese);[player refreshNow];assert(Opens==opens);   // nothing goes out by itself
+  assert(resume()==1&&Opens==opens+ours&&(!ours||[OpenLyrics[0][@"text"] isEqual:cn]));
+  assert(resume()==1&&Opens==opens+ours&&(ours||Synced(player)));
+ }
+ TIOSetUILanguageOverride(@"auto");TIOSetGlassesOwnLanguage(nil);
 
  printf("album-cover searches answered with no match: %u\n",coverSearches);assert(coverSearches>0);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];

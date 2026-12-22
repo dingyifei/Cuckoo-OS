@@ -127,7 +127,21 @@ static void TestOverrideAndCache(void) {
     } @finally { [[NSNotificationCenter defaultCenter] removeObserver:observer]; TIOSetUILanguageOverride(@"auto"); }
 #endif
 }
+// The lines for the glasses follow the language the glasses said, and this app's while they have said none.
+static void GlassesLanguage(void) {
+    for (NSString *ui in @[@"en",@"auto"]) {
+        TIOSetUILanguageOverride(ui); NSString *page=TIOUILanguage();
+        assert(!TIOGlassesOwnLanguage()); Equal(TIOGlassesLanguage(),page);
+        Equal(TIOGlassesText(@"nav.turn.left"),TIOText(@"nav.turn.left"));
+        for (NSString *own in @[@"zh",@"en"]) {
+            TIOSetGlassesOwnLanguage([own mutableCopy]); Equal(TIOGlassesOwnLanguage(),own); Equal(TIOGlassesLanguage(),own);
+            Equal(TIOGlassesText(@"nav.turn.left"),TIOTextForLanguage(@"nav.turn.left",own)); Equal(TIOUILanguage(),page); Equal(TIOText(@"nav.turn.left"),TIOTextForLanguage(@"nav.turn.left",page));
+        }
+        TIOSetGlassesOwnLanguage(@"fr"); assert(!TIOGlassesOwnLanguage()); TIOSetGlassesOwnLanguage(@"zh"); TIOSetGlassesOwnLanguage(nil); assert(!TIOGlassesOwnLanguage());
+    }
+    Equal(TIOGlassesText(@""),@""); Equal(TIOGlassesText(@"missing.wp1.language.test"),@"missing.wp1.language.test");
+}
 int main(void) { @autoreleasepool {
-    Resolution(); HostProbe(); Text(); StartInstallWording(); TestOverrideAndCache();
+    Resolution(); HostProbe(); Text(); StartInstallWording(); TestOverrideAndCache(); GlassesLanguage();
     puts("TIOLanguageTests: PASS");
 } return 0; }

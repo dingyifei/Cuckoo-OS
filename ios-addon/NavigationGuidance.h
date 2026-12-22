@@ -35,9 +35,12 @@ NSArray<NSArray<NSNumber *> *> *TIOGuideUpcoming(TIOGuideRoute *route,TIOGuideSn
 // Icon for the maneuver at the end of step k (arrive on the last step). Apple's own words decide the side when they name one
 // ("Turn right", "Keep left", "exit on the right"); the bend of the route line decides only when they name none.
 NSInteger TIOGuideIcon(TIOGuideRoute *route,NSInteger step);
-NSString *TIOGuideTurnText(NSInteger icon);
-// The instruction for that maneuver: "Take exit 432B", "Take the ramp", "Keep left", else the icon's words.
-NSString *TIOGuideStepText(TIOGuideRoute *route,NSInteger k,NSInteger icon);
+// The words are keys of the string table (nav.turn.*), so that the glasses and the page can each have them in their own language
+// (TIONavWords in NavigationService.h). The icon's words:
+NSString *TIOGuideTurnKey(NSInteger icon);
+// The instruction for that maneuver: "Take exit 432B", "Take the ramp", "Keep left", else the icon's words. number gets the exit's
+// number, "432B", for the one text that has a place for it (nav.turn.exitNumber); nil with any other.
+NSString *TIOGuideStepKey(TIOGuideRoute *route,NSInteger k,NSInteger icon,NSString **number);
 NSString *TIOGuideRoadName(NSString *instructions);
 NSString *TIOGuideFullRoadName(NSString *instructions);
 // Road entered at the end of step k, or the place it leads toward when the text names no road (a motorway exit). MapKit step

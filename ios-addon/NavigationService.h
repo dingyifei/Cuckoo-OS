@@ -63,8 +63,12 @@ FOUNDATION_EXPORT void TIONavigationEndOutsidePage(TIONavigationService *service
 // What holds the glasses while the captions session (seams.captionsStatus) is not idle, named as its own page names it:
 // Live captions with glasses sync, else the Developer subtitle navigation test. nil while idle; a start then waits.
 FOUNDATION_EXPORT NSString *TIONavigationCaptionsBusy(NSDictionary *captionsStatus);
-// The page's formatters, shared with the summary.
+// The page's formatters, shared with the summary, in the UI language. The lines for the glasses are in theirs (TIOGlassesLanguage): a frame has its
+// turn words in that language under "turn", and beside them what they were made of, "turnKey" and "turnNumber" (TIOGuideStepKey), for the page.
+// Where "road" is our words for a destination without a name, "roadKey" is their key, also for the page.
 NSString *TIONavMeters(double meters);
+NSString *TIONavMetersIn(double meters,NSString *lang);
+NSString *TIONavWords(NSString *key,NSString *number,NSString *lang);   // number stands where the text has a place for it
 NSString *TIONavMinutes(double seconds);
 NSString *TIONavTurnText(NSInteger icon);
 
@@ -115,6 +119,7 @@ NSString *TIONavTurnText(NSInteger icon);
 - (NSArray<NSString *> *)takePendingAlert;  // a title and message the trip logic left for the page, handed out once
 // Planning before a start.
 - (void)setDestination:(MKMapItem *)item name:(NSString *)name;
+- (void)setDestination:(MKMapItem *)item nameKey:(NSString *)key;   // one without a name (a dropped pin): our words for it, in the UI language on the page and in theirs on the glasses
 - (void)setSimulationStart:(CLLocationCoordinate2D)start;
 - (void)clearSimulationStart;
 - (void)planFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode;

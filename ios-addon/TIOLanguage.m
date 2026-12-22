@@ -16,6 +16,7 @@ static os_unfair_lock LanguageLock=OS_UNFAIR_LOCK_INIT;
 static NSString *CachedLanguage;
 static NSString *LastResolvedLanguage;
 static uint64_t LanguageGeneration;
+static NSString *GlassesOwn;
 #if TIO_TEST_UI_LANGUAGE_ZH
 static NSString *TestOverride;
 #endif
@@ -149,6 +150,23 @@ NSString *TIOText(NSString *key) {
     return TIOTextForLanguage(key,TIOUILanguage());
 }
 uint8_t TIOGlassesLanguageCode(NSString *lang) { return [lang isEqual:TIOLangChinese] ? 1 : 0; }
+NSString *TIOGlassesOwnLanguage(void) {
+    os_unfair_lock_lock(&LanguageLock);
+    NSString *own=GlassesOwn;
+    os_unfair_lock_unlock(&LanguageLock);
+    return own;
+}
+void TIOSetGlassesOwnLanguage(NSString *lang) {
+    NSString *own=[lang isEqual:TIOLangEnglish] ? TIOLangEnglish : [lang isEqual:TIOLangChinese] ? TIOLangChinese : nil;
+    os_unfair_lock_lock(&LanguageLock);
+    GlassesOwn=own;
+    os_unfair_lock_unlock(&LanguageLock);
+}
+NSString *TIOGlassesLanguage(void) { return TIOGlassesOwnLanguage() ?: TIOUILanguage(); }
+NSString *TIOGlassesText(NSString *key) {
+    if (!key.length) return key ?: @"";
+    return TIOTextForLanguage(key,TIOGlassesLanguage());
+}
 NSDictionary *TIOLanguageDiagnostics(void) {
     NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
     NSString *hostKey=nil;

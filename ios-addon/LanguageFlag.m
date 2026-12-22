@@ -1,4 +1,6 @@
 #import "LanguageFlag.h"
+#import "TIOLanguage.h"
+#import "StockEnvelope.h"
 #include "lang_flag.h"
 static BOOL Reply(NSDictionary *e,TLGReply *out){
  if(![e isKindOfClass:NSDictionary.class]||![e[@"eventType"]isEqual:@"messageReceived"])return NO;
@@ -62,3 +64,42 @@ BOOL TIOLanguageFlagIsReply(NSDictionary *e){return Reply(e,NULL);}
  if(pending&&latest!=r.lang)[self pushLanguage:latest];return YES;
 }
 @end
+
+static NSString *const Key=@"language.v1";
+static BOOL Pair(id v){return [v isKindOfClass:NSString.class]&&[v length];}
+static NSString *Language(id v){return [v isEqual:TIOLangEnglish]?TIOLangEnglish:[v isEqual:TIOLangChinese]?TIOLangChinese:nil;}
+@implementation TIOGlassesLanguageStore {NSUserDefaults *_defaults;}
+- (instancetype)initWithDefaults:(NSUserDefaults *)defaults{if((self=[super init]))_defaults=defaults;return self;}
+- (NSMutableDictionary<NSString *,NSString *> *)entries{
+ NSMutableDictionary<NSString *,NSString *> *good=[NSMutableDictionary new];NSDictionary *stored=[_defaults dictionaryForKey:Key];
+ for(id pair in stored)if(Pair(pair)&&Language(stored[pair]))good[pair]=Language(stored[pair]);
+ return good;
+}
+- (NSString *)languageOf:(NSString *)pair{return Pair(pair)?[self entries][pair]:nil;}
+// nil deletes. Every status answer comes through here, so what is already kept is not written again.
+- (void)keep:(NSString *)lang of:(NSString *)pair{
+ NSMutableDictionary<NSString *,NSString *> *all=[self entries];NSString *was=all[pair];if(was==lang||[was isEqual:lang])return;
+ all[pair]=lang;[_defaults setObject:all forKey:Key];
+}
+- (void)answered:(NSString *)pair language:(NSNumber *)language source:(NSNumber *)source{
+ if(!Pair(pair))return;
+ BOOL own=[source isEqual:@(TLG_SOURCE_GLASSES)];[self keep:own&&[language isEqual:@(TLG_ZH)]?TIOLangChinese:own&&[language isEqual:@(TLG_EN)]?TIOLangEnglish:nil of:pair];
+}
+- (void)rayNeoSent:(NSString *)lang pair:(NSString *)pair{if(Language(lang)&&[self languageOf:pair])[self keep:Language(lang) of:pair];}
+@end
+
+static NSData *Bytes(id v){
+ if([NSStringFromClass([v class]) isEqual:@"FlutterStandardTypedData"])@try{v=[v valueForKey:@"data"];}@catch(NSException *e){return nil;}
+ return [v isKindOfClass:NSData.class]?v:nil;
+}
+static NSDictionary *Object(NSData *json){id o=json.length?[NSJSONSerialization JSONObjectWithData:json options:0 error:nil]:nil;return [o isKindOfClass:NSDictionary.class]?o:nil;}
+NSString *TIORayNeoLanguageChange(NSString *method,NSDictionary *args,NSString **pair){
+ if(pair)*pair=nil;
+ if(![method isEqual:@"rayneonet_sendMessage"]||![args isKindOfClass:NSDictionary.class]||![args[@"businessId"]isEqual:@15]||!Pair(args[@"deviceId"]))return nil;
+ uint64_t type,binary;NSData *json;if(!TIOStockEnvelopeRead(Bytes(args[@"payload"]),&type,&json,&binary)||type!=5)return nil;
+ NSDictionary *message=Object(json),*payload=message[@"payload"];if(![message[@"cmd"]isEqual:@"language_change"]||![payload isKindOfClass:NSDictionary.class])return nil;
+ // The language stands in a JSON text of its own inside the message.
+ NSString *inner=payload[@"data"];if(![inner isKindOfClass:NSString.class])return nil;
+ NSString *code=Object([inner dataUsingEncoding:NSUTF8StringEncoding])[@"currentLang"];if(![code isKindOfClass:NSString.class]||code.length<2||code.length>16)return nil;
+ if(pair)*pair=args[@"deviceId"];return [code.lowercaseString hasPrefix:@"zh"]?TIOLangChinese:TIOLangEnglish;
+}

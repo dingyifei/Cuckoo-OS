@@ -14,8 +14,8 @@
 @property(nonatomic) BOOL area;
 // frame: tnrLocation and tnrLocationAt as for -decorate:, nearAccuracy in metres, navHeading in degrees or -1 when the way is not known, navSpeed.
 // Returns it with what near_roads.h found: nearState (NRState), nearStreet, nearCross, nearMetres, nearWays (NRJunction.arms), nearThen and
-// nearThenMetres for the intersection after it, nearEnd for a street that ends; names are in the UI language, "" when there is none. And with the map:
-// tnrScene, tnrScene2, tnrPose, tnrPoseAt and tnrSpeed, without a route and with few streets, when there are any.
+// nearThenMetres for the intersection after it, nearEnd for a street that ends; names are in the language of the glasses (TIOGlassesLanguage),
+// "" when there is none. And with the map: tnrScene, tnrScene2, tnrPose, tnrPoseAt and tnrSpeed, without a route and with few streets, when there are any.
 - (NSDictionary *)nearby:(NSDictionary *)frame;
 - (void)forgetArea;                        // delete the saved map of the area
 + (void)expireArea;                        // delete what is older than 24 hours of it

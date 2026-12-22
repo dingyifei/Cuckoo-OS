@@ -113,6 +113,7 @@ void TIOA2UIObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(voi
 void TIOGlassesLogObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"crash record call");}
 void TIOSyslogObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"sensor log call");}
 void TIOSubtitleObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"captions call");}
+void TIOLanguageFlagObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"language call");}
 // A crash record fetch left open by C39: it holds back the stock app's log requests and takes their answers.
 static BOOL LogFetchOpen;
 BOOL TIOGlassesLogBlockCall(id call){return LogFetchOpen&&[[call valueForKey:@"arguments"][@"businessId"] isEqual:@11];}
@@ -237,7 +238,7 @@ int main(int argc,char **argv){@autoreleasepool{
  }
  // 1. The stock app's calls: forwarded as they came. The connection is remembered, for Glasses runtime only when features are off.
  CHECK([StockCall(20)[@"success"] isEqual:@YES]&&ToPlugin.count==1);
- CHECK([Seen isEqual:(Features?@[@"a2ui call",@"crash record call",@"sensor log call",@"captions call",@"reminders call"]:@[])]);
+ CHECK([Seen isEqual:(Features?@[@"a2ui call",@"crash record call",@"sensor log call",@"captions call",@"language call",@"reminders call"]:@[])]);
  CHECK([TIOProtocolConnectedDevice() isEqual:Peer]&&TIOProtocolStatusPlugin()==Bridge&&TIOProtocolPlugin(TIOFeature_music)==(Features?Bridge:nil));
  if(!Features)Known(YES);   // from here on it is the names that keep the readers still, not the gate
  StockCall(22);CHECK(ToPlugin.count==1&&[Seen containsObject:@"to-do list"]==Features);
@@ -291,7 +292,7 @@ int main(int argc,char **argv){@autoreleasepool{
  if(Features){
   NSDictionary *formatOf=@{@"language":@(TIOFeature_glassesLanguage),@"menu":@(TIOFeature_menu),@"lock":@(TIOFeature_lock),@"battery":@(TIOFeature_battery),@"flash copy":@(TIOFeature_flashCopy),@"shell":@(TIOFeature_glassesShell),@"focus":@(TIOFeature_focus),@"music":@(TIOFeature_music),@"any-app music":@(TIOFeature_music),@"navigation":@(TIOFeature_navigation)};
   NSDictionary *eventOf=@{@"brightness":@(TIOFeature_display),@"display diagnostics":@(TIOFeature_display),@"a2ui":@(TIOFeature_cards),@"dashboard card":@(TIOFeature_cards),@"dashboard editor":@(TIOFeature_cards),@"apps":@(TIOFeature_apps),@"captions":@(TIOFeature_captions),@"notification counts":@(TIOFeature_notifCounts),@"to-do status":@(TIOFeature_todoList),@"sensor log":@(TIOFeature_sensorLog),@"clench event":@(TIOFeature_clench)};
-  NSDictionary *callOf=@{@"a2ui call":@(TIOFeature_cards),@"crash record call":@(TIOFeature_crashRecord),@"sensor log call":@(TIOFeature_sensorLog),@"captions call":@(TIOFeature_captions),@"to-do list":@(TIOFeature_todoList)};
+  NSDictionary *callOf=@{@"a2ui call":@(TIOFeature_cards),@"crash record call":@(TIOFeature_crashRecord),@"sensor log call":@(TIOFeature_sensorLog),@"captions call":@(TIOFeature_captions),@"language call":@(TIOFeature_glassesLanguage),@"to-do list":@(TIOFeature_todoList)};
   NSDictionary *alsoOf=@{@"language":@-1,@"menu":@-1,@"lock":@(TIOFeature_stayUnlocked),@"battery":@(TIOFeature_chargeLimit),@"flash copy":@-1,@"shell":@-1,@"focus":@-1,@"music":@-1,@"any-app music":@-1,@"navigation":@-1};   // two rows have a name of their own and share a format
   for(Only=0;Only<TIOFeatureCount;Only++){
    for(NSString *tag in formatOf){Receive(Message(15,tag));CHECK(ToDart.count==0);CHECK([Seen containsObject:tag]==([formatOf[tag]integerValue]==Only||Only==[alsoOf[tag]integerValue]));}

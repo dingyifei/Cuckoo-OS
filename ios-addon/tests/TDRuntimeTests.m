@@ -5,8 +5,9 @@
 #include "backup_word.h"
 #include <assert.h>
 static uint32_t SampleCaps=TD_CAPS_SENT,SampleDetent=0; // SampleDetent 0: the fixed value the caps imply
+static uint8_t SampleSource=2; // where the language is from (lang_flag.h)
 static NSData *Packet(TDCommand q,unsigned kind,unsigned state,int64_t net,uint64_t absolute){
- TDSample s={.build=TD_BUILD_TMG6,.kind=kind,.session=q.session,.sequence=q.sequence,.caps=SampleCaps,.detent=SampleDetent?SampleDetent:(SampleCaps&TD_CAP_KNOB_DETENT)?TK_DETENT_DEFAULT:(SampleCaps&TD_CAP_MENU_CAROUSEL)?TK_DETENT_RAW:TK_DETENT_LEGACY,.extension_valid=7,.nand_total=128000,.nand_available=64000,.tile_generation=5,.language=1,.language_source=2,.settings_flags=3,.valid=1u<<TD_LV_USED};s.values[TD_LV_USED]=1024;memset(s.build_sha,0xab,32);
+ TDSample s={.build=TD_BUILD_TMG6,.kind=kind,.session=q.session,.sequence=q.sequence,.caps=SampleCaps,.detent=SampleDetent?SampleDetent:(SampleCaps&TD_CAP_KNOB_DETENT)?TK_DETENT_DEFAULT:(SampleCaps&TD_CAP_MENU_CAROUSEL)?TK_DETENT_RAW:TK_DETENT_LEGACY,.extension_valid=7,.nand_total=128000,.nand_available=64000,.tile_generation=5,.language=1,.language_source=SampleSource,.settings_flags=3,.valid=1u<<TD_LV_USED};s.values[TD_LV_USED]=1024;memset(s.build_sha,0xab,32);
  if(state){s.extension_valid|=TD_EXT_CALIBRATION;s.calibration_state=state;s.calibration_window=q.session;s.calibration_elapsed=2000;s.calibration_samples=8;s.calibration_net=net;s.calibration_absolute=absolute;s.calibration_sequence=q.sequence;}
  uint8_t bytes[TD_WIRE_BYTES];assert(td_encode(&s,bytes,sizeof bytes));return [NSData dataWithBytes:bytes length:sizeof bytes];
 }
@@ -282,9 +283,16 @@ static void QueuedStopOverdue(void){
  now=110+TDStatusFileSeconds;assert(r.fileOverdue);
  r.fileBusy=NO;assert(!r.fileOverdue);
 }
+// Every source of the language is accepted and shown as it came: 0 nothing stored, 1 RayNeo's language, 2 the stored one.
+static void LanguageSources(void){
+ __block TDCommand sent;__block __weak TDRuntimeSession *weak=nil;
+ TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return @"language";} allowed:^BOOL{return YES;} clock:^{return 100.;} send:^BOOL(TDCommand q){sent=q;weak.fileBusy=YES;return YES;}];weak=r;
+ for(SampleSource=0;SampleSource<=2;SampleSource++){assert([r query]&&[r receive:Packet(sent,TD_STATUS,0,0,0) device:@"language"]);r.fileBusy=NO;assert([r.status[@"sample"][@"language"]isEqual:@1]&&[r.status[@"sample"][@"language_source"]isEqual:@(SampleSource)]);}
+ SampleSource=2;
+}
 int main(void){@autoreleasepool{
  Endings();
- TestFirmwareShown();StateAfterInvalidate();StatusQuestionOnly();
+ TestFirmwareShown();StateAfterInvalidate();StatusQuestionOnly();LanguageSources();
  BackupWord();BackupAge();BackupKnown();SpareBluetooth();WearCheck();
  OldFormatsRefused();
  RejectedStart();LeaseOrdering();GlassesCaps();FileOverdue();QueuedStopOverdue();

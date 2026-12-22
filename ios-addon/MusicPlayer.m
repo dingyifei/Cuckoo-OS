@@ -24,6 +24,8 @@ static NSString *TMPlayerTrackKey(NSDictionary *state){
  // Local tracks can omit id. Their metadata still distinguishes generations.
  return [@[TMPlayerString(state[@"type"]),TMPlayerString(state[@"title"]),TMPlayerString(state[@"artist"]),TMPlayerString(state[@"album"])] componentsJoinedByString:@"\x1f"];
 }
+// One line of our own in place of lyrics, in the language of the glasses. Its row keeps the key, so that it can be made again (renewOwnLine).
+static NSArray *OwnLine(NSString *key){return @[@{@"ms":@0,@"text":TIOGlassesText(key),@"key":key}];}
 /* One source of truth (owner decision 5, C38): the song on the page is the glasses' AMS feed, the song any app plays on this
  * iPhone (MediaRuntime.m's TIOMediaNowPlaying), or the test bench's demo song. Lyrics come from lrclib (MusicLyrics.h), covers
  * from Apple's iTunes Search (CoverLookup.h), and play, pause, next and previous go to the glasses as TMQ1 op 3 (MediaRemote.h). */
@@ -84,8 +86,9 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    TMPlayer *s=weak;if(!s)return @{};
    // Asked for only when an OPEN or a CLOCK is made: from here on the lens counts from this position, so the next correction is measured from it.
    s->_sample=(TMClockSample){.playing=s.playing,.position_ms=(uint32_t)(s.position*1000),.duration_ms=[s->_state[@"duration_ms"] unsignedIntValue],.at=TMPlayerUptime()};
-   return @{@"title":s->_state?TMPlayerString(s->_state[@"title"]):TIOText(@"music.anyApp.idleTitle"),
-            @"artist":s->_state?TMPlayerString(s->_state[@"artist"]):TIOText(@"music.anyApp.idleArtist"),
+   // Our own words on the glasses' page, here and in place of the lyrics, are in the language of the glasses. One already sent stays until the next song or opening.
+   return @{@"title":s->_state?TMPlayerString(s->_state[@"title"]):TIOGlassesText(/*i18n:id*/@"music.anyApp.idleTitle"),
+            @"artist":s->_state?TMPlayerString(s->_state[@"artist"]):TIOGlassesText(/*i18n:id*/@"music.anyApp.idleArtist"),
             @"position":@(s.lensPosition),@"duration":@(s.lensDuration),
             @"playing":@(s.playing),@"mode":@(s.mode),@"request":@(s->_request)};
   };
@@ -189,7 +192,10 @@ static BOOL Standing(NSDictionary *song){return [song[@"playing"] boolValue]&&![
  return Standing(_state)?self.lensPosition:TM_LEAD_POSITION_MAX_MS;
 }
 - (void)setCovers:(BOOL)value{[NSUserDefaults.standardUserDefaults setBool:value forKey:TMMusicCoversKey];[self syncCoverPreference];}
-- (NSArray *)idleLyrics{return @[@{@"ms":@0,@"text":TIOText(@"music.anyApp.idleArtist")}];}
+- (NSArray *)idleLyrics{return OwnLine(/*i18n:id*/@"music.anyApp.idleArtist");}
+// A line of our own that is not in the language of the glasses any more is made again and counts as not sent: the bridge opens a page again with
+// the lines it has.
+- (void)renewOwnLine{NSString *key=_lyrics.firstObject[@"key"];if(key&&![_lyrics isEqual:OwnLine(key)]){_lyrics=OwnLine(key);_sentTicket=0;}}
 - (void)invalidateRequests{
  ++_revision;_resumePending=NO;_coverLoading=_lyricsLoading=NO;
 }
@@ -248,7 +254,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
 - (void)applyIdle{
  BOOL had=_state!=nil;
  if(had)[self beginTrack:nil];
- _fromGlasses=NO;_state=nil;_sample=(TMClockSample){.at=TMPlayerUptime()};_fetchedAt=_sample.at;_lyrics=[self idleLyrics];_status=nil;
+ _fromGlasses=NO;_state=nil;_sample=(TMClockSample){.at=TMPlayerUptime()};_fetchedAt=_sample.at;if(!_lyrics)_lyrics=[self idleLyrics];[self renewOwnLine];_status=nil;
  BOOL resumed=[self finishResume];if(had&&_bridge.active&&!resumed&&[self songMayOpen])[self showOnGlasses];
 }
 // The feed's song owns the page. With none (no song, a stopped feed, glasses that cannot feed it) the page is empty.
@@ -309,14 +315,14 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
 // The lrclib path with the glasses' title, artist, album and duration.
 - (void)fetchGlassesLyrics{
  if(!_state||!_fromGlasses||_lyrics.count||_lyricsLoading||self.lyricsRetryPending)return;
- if(!_lyricsEnabled){_lyrics=@[@{@"ms":@0,@"text":TIOText(@"music.lyrics.off")}];if(_sentTicket==_ticket)[_bridge assetsCover:nil lyrics:_lyrics];return;}
+ if(!_lyricsEnabled){_lyrics=OwnLine(/*i18n:id*/@"music.lyrics.off");if(_sentTicket==_ticket)[_bridge assetsCover:nil lyrics:_lyrics];return;}
  _lyricsLoading=YES;NSUInteger ticket=_ticket,revision=_revision;NSDictionary *state=_state;__weak typeof(self) weak=self;
  NSString *cacheKey=[NSString stringWithFormat:@"glasses:%@|%@|%ld",state[@"title"],state[@"artist"],lround([state[@"duration_ms"] doubleValue]/1000)];
  [TMLyrics.shared lyricsForID:cacheKey title:TMPlayerString(state[@"title"]) artist:TMPlayerString(state[@"artist"]) album:TMPlayerString(state[@"album"]) durationMs:[state[@"duration_ms"] unsignedIntValue] done:^(NSArray *rows,NSString *kind,BOOL failed){TMPlayerOnMain(^{
   TMPlayer *s=weak;if(!s||ticket!=s->_ticket||revision!=s->_revision||!s->_fromGlasses)return;s->_lyricsLoading=NO;
   if(failed&&[s scheduleLyricsRetry])return;
   if(!failed&&[kind isEqual:@"synced"]&&rows.count)s->_lyrics=[rows copy];
-  else s->_lyrics=@[@{@"ms":@0,@"text":failed?TIOText(@"music.lyrics.error"):[kind isEqual:@"instrumental"]?TIOText(@"music.lyrics.instrumental"):TIOText(@"music.lyrics.none")}];
+  else s->_lyrics=OwnLine(failed?/*i18n:id*/@"music.lyrics.error":[kind isEqual:@"instrumental"]?/*i18n:id*/@"music.lyrics.instrumental":/*i18n:id*/@"music.lyrics.none");
   if(s->_sentTicket==s->_ticket)[s->_bridge assetsCover:nil lyrics:s->_lyrics];
  });}];
 }
@@ -448,8 +454,9 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  if([TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue]){_status=TIOText(@"music.status.blocked");return;}
  if(!_state){
   // The empty page's card: "Music / Play something on your iPhone", no cover.
-  _cover=nil;_gray=nil;_lyrics=[self idleLyrics];
+  _cover=nil;_gray=nil;if(!_lyrics)_lyrics=[self idleLyrics];
  }
+ [self renewOwnLine];
  if(_sentTicket==_ticket)[_bridge reopen];else{_sentTicket=_ticket;[_bridge openWithCover:_gray lyrics:_lyrics];if(!_bridge.active)_sentTicket=0;}
 }
 - (BOOL)benchActive{return _demo;}
@@ -497,7 +504,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  _state=[state copy];_trackID=state?TMPlayerTrackKey(state):nil;_fetchedAt=TMPlayerUptime();
  _sample=(TMClockSample){.playing=[state[@"playing"] boolValue],.position_ms=[state[@"progress_ms"] unsignedIntValue],.duration_ms=[state[@"duration_ms"] unsignedIntValue],.at=_fetchedAt};
  _cover=cover;_gray=cover.CGImage?TMGrayCover(cover.CGImage):nil;
- _lyrics=state?@[@{@"ms":@0,@"text":TIOText(@"music.lyrics.none")}]:[self idleLyrics];
+ _lyrics=state?OwnLine(/*i18n:id*/@"music.lyrics.none"):[self idleLyrics];
  _glasses=NO;_panelVisible=NO;_request=0;
  _status=state?(_sample.playing?TIOText(@"music.status.playing"):TIOText(@"music.status.paused")):nil;
 }

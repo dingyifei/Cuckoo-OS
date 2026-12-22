@@ -220,7 +220,7 @@ static NSURL *AreaDirectory(void){return TileDirectory(@"RoadArea");}
 // of whether the legacy map-label budget selected a road for on-map lettering.
 - (NSString *)passingAt:(NSArray *)position route:(NSArray *)coords fallback:(NSString *)fallback {
  NSArray *routes=Pieces(coords,position,nil,NO);NSString *next=@"",*current=fallback?:@"";double best=DBL_MAX,nearest=40;NSUInteger budget=200000,visited=0;
- BOOL zh=[TIOUILanguage() isEqual:TIOLangChinese];
+ BOOL zh=[TIOGlassesLanguage() isEqual:TIOLangChinese]; // the name stands in a line for the glasses
  for(NSDictionary *f in _features){if(++visited>10000||!budget)break;NSDictionary *p=f[@"properties"],*g=f[@"geometry"];
   if(![p[@"kind"] isEqual:@"road"]||![g[@"type"] isEqual:@"LineString"]||RoadStyle(Text(p[@"highway"]))==5||[Text(p[@"area"]) isEqual:@"yes"])continue;
   NSString *name=Text(p[zh?@"name:zh":@"name:en"]);if(!name.length)name=Text(p[@"name"]);if(!name.length)continue;
@@ -298,7 +298,7 @@ static NSURL *AreaDirectory(void){return TileDirectory(@"RoadArea");}
  NSMutableDictionary *out=[frame mutableCopy];
  NSArray *remaining=coords;if(full){NSUInteger start=MIN([frame[@"tnrRouteStart"] unsignedIntegerValue],coords.count-2);NSMutableArray *r=[NSMutableArray arrayWithObject:position];[r addObjectsFromArray:[coords subarrayWithRange:NSMakeRange(start+1,coords.count-start-1)]];remaining=r;}
  NSString *name=[self passingAt:position route:remaining fallback:Text(frame[@"tnrCurrentRoad"])];if(!name.length)name=Text(frame[@"tnrNextRoad"]);
- out[@"tnrPassing"]=name.length?[NSString stringWithFormat:TIOText(@"nav.passing"),name]:@"";
+ out[@"tnrPassing"]=name.length?[NSString stringWithFormat:TIOGlassesText(/*i18n:id*/@"nav.passing"),name]:@"";out[@"tnrPassingName"]=name; // the name alone: the page has its own words around it
  out[@"tnrScene"]=_scene;if(_scene2)out[@"tnrScene2"]=_scene2;out[@"tnrPose"]=[NSData dataWithBytes:pose length:12];out[@"tnrPoseAt"]=frame[@"tnrLocationAt"];double speed=[frame[@"navSpeed"] doubleValue];out[@"tnrSpeed"]=@((unsigned)lround(MIN(50.0,isfinite(speed)?MAX(0.0,speed):0.0)*4));return out;
 }
 #if TIO_MAPKIT_ENABLED
@@ -306,7 +306,7 @@ static NSURL *AreaDirectory(void){return TileDirectory(@"RoadArea");}
 static BOOL Tagged(id v){NSString *s=Text(v);return s.length&&![s isEqual:@"no"];}
 // Every street near here as a plain line for near_roads.c, in metres around the middle of the newest region.
 - (void)feed{
- NSString *lang=TIOUILanguage();if(_nearFeatures==_features&&[lang isEqual:_nearLanguage])return;
+ NSString *lang=TIOGlassesLanguage();if(_nearFeatures==_features&&[lang isEqual:_nearLanguage])return;
  BOOL zh=[lang isEqual:TIOLangChinese];NSArray *origin=@[@(([_bbox[0] doubleValue]+[_bbox[2] doubleValue])/2),@(([_bbox[1] doubleValue]+[_bbox[3] doubleValue])/2)];
  if(_nearOrigin){NSArray *d=XY(origin,_nearOrigin);nr_shift(&_track,[d[0] doubleValue],[d[1] doubleValue]);}
  NSArray *corner=XY(@[_bbox[2],_bbox[3]],origin);_nearEdge=_partial?0:MAX(0,MIN([corner[0] doubleValue],[corner[1] doubleValue])); // with a tile missing no street end is claimed
