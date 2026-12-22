@@ -180,28 +180,7 @@ To flash, follow [OTA.md](ios-addon/OTA.md). Flash only the ZIPs that the [relea
 
 ### Earlier releases
 
-Each release is an annotated git tag. Run `git show <tag>` to see its ZIP SHA-256, build commit and paired build. The ZIP hashes are also in the [release record](ios-addon/RELEASE.md#earlier-releases).
-
-| Phone | Firmware | RayNeo AI host | Stock Strix OS | Tags |
-|---|---|---|---|---|
-| C38 | TMG25 | 1.0.21 (1) | 1.0.6.11 | `app/c38`, `fw/tmg25` |
-| C37 | TMG24 | 1.0.21 (1) | 1.0.6.11 | `app/c37`, `fw/tmg24` |
-| C36 | TMG23 | 1.0.21 (1) | 1.0.6.11 | `app/c36`, `fw/tmg23` |
-| C35 | TMG22 | 1.0.21 (1) | 1.0.6.11 | `app/c35`, `fw/tmg22` |
-| C34 | TMG22 | 1.0.21 (1) | 1.0.6.11 | `app/c34`, `fw/tmg22` |
-| C31 | TMG20 | 1.0.21 (1) | 1.0.6.11 | `app/c31`, `fw/tmg20` |
-| C28 | TMG19 | 1.0.21 (1) | 1.0.6.11 | `app/c28`, `fw/tmg19` |
-| C27 | TMG18 | 1.0.21 (1) | 1.0.6.11 | `app/c27`, `fw/tmg18` |
-| C26 | TMG17 | 1.0.21 (1) | 1.0.6.11 | `app/c26`, `fw/tmg17` |
-| C24 | TMG15 | 1.0.21 (1) | 1.0.6.11 | `app/c24`, `fw/tmg15` |
-| C20, C21 | TMG12 | 1.0.21 (1) | 1.0.6.11 | `app/c20`, `app/c21`, `fw/tmg12` |
-| C18 | TMG11 | 1.0.11 (259) | 1.0.5.12 | `app/c18`, `fw/tmg11` |
-| C16 | TMG10 | 1.0.11 (259) | 1.0.5.12 | `app/c16`, `fw/tmg10` |
-| C13 | TMG9 | 1.0.7 (230) | 1.0.5.5 | `app/c13`, `fw/tmg9` |
-| C12 | TMG8 | 1.0.7 (230) | 1.0.5.5 | `app/c12`, `fw/tmg8` |
-| C11 | TMG7 | 1.0.7 (230) | 1.0.5.5 | `app/c11`, `fw/tmg7` |
-
-Older firmware is in the tags `fw/tmg2` to `fw/tmg6`. Dated notes up to 2026-10-23, and what changed with the phone app's new layout, are in the [changelog](docs/CHANGELOG.md).
+Each release is an annotated git tag, `app/cN` for the phone and `fw/tmgN` for the firmware. Which phone build goes with which firmware, RayNeo AI version and Strix OS version, with every ZIP hash, is in the [release record](ios-addon/RELEASE.md#earlier-releases). Dated notes up to 2026-10-23, and what changed with the phone app's new layout, are in the [changelog](docs/CHANGELOG.md).
 
 ## Before you flash
 

@@ -628,29 +628,7 @@ The recipe needs the LLVM/LLD that the tag pins, and `--pins` picks the image wi
 
 ## Earlier releases
 
-| Tag | Stock base | Phone build |
-| --- | --- | --- |
-| `fw/tmg24` | 1.0.6.11 | C37 |
-| `fw/tmg23` | 1.0.6.11 | C36 |
-| `fw/tmg22` | 1.0.6.11 | C34, C35 |
-| `fw/tmg20` | 1.0.6.11 | C31 |
-| `fw/tmg19` | 1.0.6.11 | C28 |
-| `fw/tmg18` | 1.0.6.11 | C27 |
-| `fw/tmg17` | 1.0.6.11 | C26 |
-| `fw/tmg15` | 1.0.6.11 | C24 |
-| `fw/tmg12` | 1.0.6.11 | C20, C21 |
-| `fw/tmg11` | 1.0.5.12 | C18 |
-| `fw/tmg10` | 1.0.5.12 | C16 |
-| `fw/tmg9` | 1.0.5.5 | C13 |
-| `fw/tmg8` | 1.0.5.5 | C12 |
-| `fw/tmg7` | 1.0.5.5 | C11 |
-| `fw/tmg6` | 1.0.5.5 | C10 |
-| `fw/tmg5` | 1.0.5.5 | C9 |
-| `fw/tmg4` | 1.0.5.5 | C8 |
-| `fw/tmg3` | 1.0.5.5 | C6 |
-| `fw/tmg2` | 1.0.5.5 | C1 to C5 |
-
-The ZIP SHA-256 of each release is in its tag message and in the [release record](../ios-addon/RELEASE.md#earlier-releases). Flash only a ZIP whose SHA-256 matches its tag. Never use a superseded ZIP; the tag notes name them.
+The [release record](../ios-addon/RELEASE.md#earlier-releases) lists every `fw/tmgN` tag with its stock base, its phone build and its ZIP SHA-256; the hash is also in the tag message. Flash only a ZIP whose SHA-256 matches its tag. Never use a superseded ZIP; the tag notes name them.
 
 ## Files
 

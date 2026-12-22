@@ -66,29 +66,9 @@ Get the stock app legally yourself. Do not edit a hash check to make another inp
 
 ## Earlier builds
 
-Each tagged build is an annotated `app/cN` tag. The tag message gives the build commit, the IPA hash and the paired firmware. The bundled ZIP hashes are in the [release record](RELEASE.md#earlier-releases).
+Each tagged build is an annotated `app/cN` tag. The tag message gives the build commit, the IPA hash and the paired firmware. The [release record](RELEASE.md#earlier-releases) lists every build with its host app, its firmware and the ZIP hashes.
 
-| Tag | Host app | Firmware |
-| --- | --- | --- |
-| `app/c38` | RayNeo AI 1.0.21 (1), full host | TMG25 (`fw/tmg25`) and stock 1.0.6.11 |
-| `app/c37` | RayNeo AI 1.0.21 (1), full host | TMG24 (`fw/tmg24`) and stock 1.0.6.11 |
-| `app/c36` | RayNeo AI 1.0.21 (1), full host | TMG23 (`fw/tmg23`) and stock 1.0.6.11 |
-| `app/c35` | RayNeo AI 1.0.21 (1), full host | TMG22 (`fw/tmg22`, unchanged from C34) and stock 1.0.6.11 |
-| `app/c34` | RayNeo AI 1.0.21 (1), full host | TMG22 (`fw/tmg22`) and stock 1.0.6.11 |
-| `app/c31` | RayNeo AI 1.0.21 (1), full host | TMG20 (`fw/tmg20`) and stock 1.0.6.11 |
-| `app/c28` | RayNeo AI 1.0.21 (1), full host | TMG19 (`fw/tmg19`) and stock 1.0.6.11 |
-| `app/c27` | RayNeo AI 1.0.21 (1), full host | TMG18 (`fw/tmg18`) and stock 1.0.6.11 |
-| `app/c26` | RayNeo AI 1.0.21 (1), full host | TMG17 (`fw/tmg17`) and stock 1.0.6.11 |
-| `app/c24` | RayNeo AI 1.0.21 (1), full host | TMG15 (`fw/tmg15`) and stock 1.0.6.11 |
-| `app/c21` | RayNeo AI 1.0.21 (1), full host | TMG12 (`fw/tmg12`) and stock 1.0.6.11 |
-| `app/c20` | RayNeo AI 1.0.21 (1), full host | TMG12 (`fw/tmg12`) |
-| `app/c18` | RayNeo AI 1.0.11 (259), full host | TMG11 (`fw/tmg11`) |
-| `app/c16` | RayNeo AI 1.0.11 (259), full host | TMG10 (`fw/tmg10`) |
-| `app/c13` | RayNeo AI 1.0.7 (230) | TMG9 (`fw/tmg9`) |
-| `app/c12` | RayNeo AI 1.0.7 (230) | TMG8 (`fw/tmg8`) |
-| `app/c11` | RayNeo AI 1.0.7 (230) | TMG7 (`fw/tmg7`) |
-
-The code for the 1.0.7 and 1.0.11 hosts and the untagged releases (C14, C15, C17) left with C21; it stays in git history. C22 and C23 were device candidates for the lock and are not tagged. C25 (TMG16) was built and packaged on 2026-11-23 but never installed or tagged. Older notes are in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md). To go back from TMG24, follow [Going back](OTA.md#going-back) in OTA.md.
+The code for the 1.0.7 and 1.0.11 hosts and the untagged releases (C14, C15, C17) left with C21; it stays in git history. C22 and C23 were device candidates for the lock and are not tagged. C25 (TMG16) was built and packaged on 2026-11-23 but never installed or tagged. Older notes are in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md). To go back to stock, see [Going back](OTA.md#going-back) in OTA.md.
 
 ## Inputs
 

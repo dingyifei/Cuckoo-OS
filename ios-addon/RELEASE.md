@@ -1039,8 +1039,19 @@ Install C28 (tag `app/c28`) over the app. No flash: C28 carries the same TMG19.
 
 Each release has annotated tags: `app/cN` for the phone build, `fw/tmgN` for the firmware. The tag message gives the build commit, the IPA or ZIP hash and the device status. Flash steps for older releases are in the git history of [OTA.md](OTA.md). Notes up to late October are in [docs/CHANGELOG.md](../docs/CHANGELOG.md), which is frozen.
 
+This table is the one list of which phone build goes with which firmware; the current pair is on top. For C40 the hash is the stock ZIP's.
+
 | Phone | Host | Firmware | Stock base | ZIP SHA-256 | Tags |
 |---|---|---|---|---|---|
+| C41 | 1.0.37 (557) full | TMG27, or stock 1.0.7.22 | 1.0.7.22 | `2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602` | `app/c41`, `fw/tmg27` |
+| C40 | 1.0.37 (557) full | stock 1.0.7.22 only | 1.0.7.22 | `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b` | `app/c40` |
+| C39 | 1.0.21 (1) full | TMG26, or stock 1.0.6.11 | 1.0.6.11 | `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` | `app/c39`, `fw/tmg26` |
+| C38 | 1.0.21 (1) full | TMG25, or stock 1.0.6.11 | 1.0.6.11 | `aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7` | `app/c38`, `fw/tmg25` |
+| C37 | 1.0.21 (1) full | TMG24, or stock 1.0.6.11 | 1.0.6.11 | `60e9205f03e95b2bcd2c0cb2d21a85a5b9c3560577e5a79823d0d8c0bff16e9e` | `app/c37`, `fw/tmg24` |
+| C36 | 1.0.21 (1) full | TMG23, or stock 1.0.6.11 | 1.0.6.11 | `d9f53170a2122780e94c66e5674bc28eb043a4c207c44f2c977ce89207040c12` | `app/c36`, `fw/tmg23` |
+| C35 | 1.0.21 (1) full | TMG22, or stock 1.0.6.11 | 1.0.6.11 | `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` | `app/c35`, `fw/tmg22` |
+| C34 | 1.0.21 (1) full | TMG22, or stock 1.0.6.11 | 1.0.6.11 | `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` | `app/c34`, `fw/tmg22` |
+| C31 | 1.0.21 (1) full | TMG20, or stock 1.0.6.11 | 1.0.6.11 | `b014bcc37968a371f1837564d2ec21408258f0ed5f6e2327921b0d0d9500db2b` | `app/c31`, `fw/tmg20` |
 | C28 | 1.0.21 (1) full | TMG19, or stock 1.0.6.11 | 1.0.6.11 | `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` | `app/c28`, `fw/tmg19` |
 | C27 | 1.0.21 (1) full | TMG18, or stock 1.0.6.11 | 1.0.6.11 | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` | `app/c27`, `fw/tmg18` |
 | C26 | 1.0.21 (1) full | TMG17, or stock 1.0.6.11 | 1.0.6.11 | `dab9cdbde8b5a29eb0f481b062ed3f82af4b56941eac8438d212dee3ffabae01` | `app/c26`, `fw/tmg17` |
