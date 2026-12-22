@@ -33,6 +33,7 @@ int main(void){@autoreleasepool{
     assert(!TIOHostProfileFor((const void *)&image,wrong));assert(!TIOHostFullImageMatches((const void *)&image,wrong));
     for(NSArray *kv in @[@[@"CFBundleVersion",@"556"],@[@"CFBundleVersion",@"558"],@[@"CFBundleShortVersionString",@"1.0.21"],@[@"CFBundleShortVersionString",@"1.0.38"]]){
         wrong=[marked mutableCopy];wrong[kv[0]]=kv[1];assert(!TIOHostFullImageMatches((const void *)&image,wrong));assert(!TIOHostProfileFor((const void *)&image,wrong));
+        assert(!TIOHostFullMarkerProfile(wrong));   // on its own too, before any image is compared
     }
     image.c.uuid[15]^=1;assert(!TIOHostProfileFor((const void *)&image,marked));assert(!TIOHostFullImageMatches((const void *)&image,marked));image.c.uuid[15]^=1;
     // Older RayNeo AI releases (their own version, build and Runner UUID) fail
