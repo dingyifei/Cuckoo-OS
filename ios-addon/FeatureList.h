@@ -46,7 +46,6 @@
     X(recordings,       YES)  \
     X(localTranslation, YES)  \
     /* Off: RayNeo AI 1.0.37 changed under them, or they are off by decision. */ \
-    X(tray,             NO)  \
     X(todoCreate,       NO)  \
     X(imageUpload,      NO)
 

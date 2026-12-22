@@ -121,19 +121,6 @@ extern NSDictionary *TIOPreviewRemindersFacts(NSString *state);
 extern void TIOPreviewUseSavedSettings(void);
 extern void TIOPreviewUseHermes(BOOL tasks);
 extern void TIOPreviewStartTrip(void);
-extern void TIOPreviewHomeTabBar(UIWindow *window,NSArray<NSString *> *names,NSDictionary *notice);
-
-// tray: the Turbo tray as it is drawn over the RayNeo app's tab bar, here over a plain page, with an 11-minute trip's badge;
-// tray-arrived: the same tray once the trip has arrived.
-static UIViewController *TrayHostPage(void) {
-    UIViewController *page=[UIViewController new];page.title=@"RayNeo";page.view.backgroundColor=TIODesignColor(TIODesignColorBg);
-    UILabel *note=[UILabel new];note.text=[TIOUILanguage() isEqual:TIOLangChinese]?@"预览：RayNeo App 的页面":@"Preview: a RayNeo app page";
-    note.font=TIODesignFont(TIODesignTextStyleBody);note.adjustsFontForContentSizeCategory=YES;note.numberOfLines=0;note.textColor=TIODesignColor(TIODesignColorLabelSecondary);
-    note.translatesAutoresizingMaskIntoConstraints=NO;[page.view addSubview:note];
-    [NSLayoutConstraint activateConstraints:@[[note.leadingAnchor constraintEqualToAnchor:page.view.layoutMarginsGuide.leadingAnchor],[note.trailingAnchor constraintEqualToAnchor:page.view.layoutMarginsGuide.trailingAnchor],
-        [note.topAnchor constraintEqualToAnchor:page.view.safeAreaLayoutGuide.topAnchor constant:TIOSpace4]]];
-    return page;
-}
 
 static BOOL HasArgument(NSString *name) {
     return [NSProcessInfo.processInfo.arguments containsObject:name];
@@ -286,20 +273,6 @@ static NSArray *KitFacts(UIViewController *controller) {
     return facts;
 }
 
-// The Turbo tray, when one is drawn in the window (the tray screen): each button's VoiceOver label and the trip badge's
-// words, with where they sit, so the matrix can check that the badge is read with TurboIO and sits on it.
-static NSArray *TrayFacts(UIWindow *window) {
-    NSMutableArray *facts=[NSMutableArray array];if(!window)return facts;
-    Visit(window,^(UIView *view){
-        NSString *identifier=view.accessibilityIdentifier;if(![identifier hasPrefix:@"home-tab"]&&![identifier isEqual:@"turboio-official-home-tabs"])return;
-        CGRect frame=[view convertRect:view.bounds toView:nil];
-        [facts addObject:@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"text":[view isKindOfClass:UILabel.class]?((UILabel *)view).text?:@"":@"",
-            @"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
-            @"frame":@[@(CGRectGetMinX(frame)),@(CGRectGetMinY(frame)),@(CGRectGetWidth(frame)),@(CGRectGetHeight(frame))]}];
-    });
-    return facts;
-}
-
 static NSDictionary *ReportFor(UIViewController *controller) {
     [controller loadViewIfNeeded];
     UITableView *table=FindTable(controller);
@@ -382,7 +355,7 @@ static NSDictionary *ReportFor(UIViewController *controller) {
              @"otaCard":otaCard,@"otaSummary":otaSummary,@"otaReason":otaReason,
              @"preferredLanguage":NSLocale.preferredLanguages.firstObject?:@"",@"deviceIO":@NO,@"hardwareValidated":@NO,
              @"sections":sections,@"buttons":buttons,@"steps":steps,@"editing":@(table.editing),@"selectionWhileEditing":@(table.allowsSelectionDuringEditing),
-             @"kit":KitFacts(controller),@"kitSettle":TIOPreviewKitSettleFacts(),@"tray":TrayFacts(controller.view.window),@"lockSent":TIOGlassesLockPreviewSent()};
+             @"kit":KitFacts(controller),@"kitSettle":TIOPreviewKitSettleFacts(),@"lockSent":TIOGlassesLockPreviewSent()};
 }
 
 static void WriteReport(UINavigationController *navigation,UIViewController *fallback) {
@@ -632,7 +605,6 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if ([page isKindOfClass:UINavigationController.class]) navigation=(UINavigationController *)page;
             presented=navigation;
         } else if ([screen isEqual:@"tokens"]) {DesignSelfTest();navigation=[[UINavigationController alloc]initWithRootViewController:TokensSample()];presented=navigation;
-        } else if ([screen isEqual:@"tray"]||[screen isEqual:@"tray-arrived"]) {navigation=[[UINavigationController alloc]initWithRootViewController:TrayHostPage()];presented=navigation;
         } else if ([screen isEqual:@"nav"]||[screen isEqual:@"nav-active"]) {
             // The real TIOMapKitNavigationPanel with a stub route; nav-active is the navigating state (End shown).
             UIViewController *page=TIOPreviewNavigationController([screen isEqual:@"nav-active"]?@"active":@"ready");
@@ -761,12 +733,6 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
                 [navigation pushViewController:captionsPage animated:NO];
             } else if (recordingsPage) {
                 [navigation pushViewController:recordingsPage animated:NO];
-            } else if ([screen isEqual:@"tray"]||[screen isEqual:@"tray-arrived"]) {
-                // The navigation notice the service posts: a trip with --trip-minutes left (11; -1: no trip), or tray-arrived's
-                // trip in the 3 s between arrival and its end.
-                BOOL zh=[TIOUILanguage() isEqual:TIOLangChinese];NSInteger minutes=[Argument(@"--trip-minutes")?:@"11" integerValue];
-                NSDictionary *notice=[screen isEqual:@"tray-arrived"]?@{@"running":@YES,@"minutesLeft":@-1,@"arrived":@YES}:@{@"running":@(minutes>=0),@"minutesLeft":@(minutes),@"arrived":@NO};
-                TIOPreviewHomeTabBar(self.window,zh?@[@"RayNeo",@"眼镜",@"记忆",@"发现"]:@[@"RayNeo",@"Glasses",@"Memory",@"Discover"],notice);
             } else if ([screen isEqual:@"hub"] || [screen isEqual:@"voice"] || pushScreen || pageScreen || cameraScreen || knowledgeScreen || hermesScreen || confirmScreen || infoScreen || HasArgument(@"--hub")) {
                 NSString *key=pushScreen?[screen substringWithRange:NSMakeRange(5,screen.length-5-(saved?6:0))]:pageScreen?screen:cameraScreen?@"camera":knowledgeScreen?@"knowledge":hermesScreen?@"hermes":[screen isEqual:@"voice"]?@"settings":
                     confirmScreen?confirmKey:infoScreen?[screen substringFromIndex:5]:Argument(@"--push");

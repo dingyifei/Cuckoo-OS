@@ -1,6 +1,6 @@
-// The navigation service's change notice, as code that cannot link the service reads it: HomeTabBridge.m is built in
+// The navigation service's change notice, as code that cannot link the service reads it: MusicPlayer.m is built in
 // every configuration, NavigationService.m only with TIO_MAPKIT_ENABLED. NavigationService.m posts it under this name
-// (TIONavigationServiceDidChangeNotification) with this userInfo; HomeTabLayout.m reads it, and MusicPlayer.m the first key.
+// (TIONavigationServiceDidChangeNotification) with this userInfo; MusicPlayer.m reads the first key.
 #define TIONavigationNoticeName @"TIONavigationServiceDidChange"
 // Posted by TNVConsume when the wearer opens Navigation on the glasses with no session running (NativeNavigation.h, TNVAsksForMap).
 #define TIONavigationAskedName @"TIONavigationAsked"

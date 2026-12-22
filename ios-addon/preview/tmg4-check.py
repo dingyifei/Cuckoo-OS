@@ -70,7 +70,7 @@ HUB_PAGES={
  'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','reminders','glassesLanguage','textSize']),
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','hermes','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
-             ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
+             ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language']),('','',['about','developer'])],
  'developer':[('Logs','日志',['glassesLog','sensorLog','flashDump']),('Status','状态',['status','languageStatus','diagnosticsRuntime','glassesShell','tools','prompt','cameraCounters','notifCounts']),
               ('Tests','测试',['testReplies','ttsTest','todoTest']),
               ('Labs','实验室',['batteryLab','testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
@@ -81,16 +81,12 @@ HUB_PAGES['settings-nokey']=HUB_PAGES['settings']
 # Every screen that is the Settings page, so a check that applies to Settings applies to its variants too.
 SETTINGS_SCREENS=('settings','settings-unset','settings-nokey')
 HUB_TILES=['navigation','camera','focus','music','localTranslation','recordings']
-HUB_SWITCHES={'tts','pauseMusic','capture','tray','testReplies'}
-# Home's strips and tray badge for the preview's trip: Coit Tower, 11 minutes left; the focus timer has no End.
-HUB_RUNNING={'en':{'trip':'Navigating to Coit Tower','end':'End','running':'Running','focus':'Focus timer','captions':'Live captions',
-                   'badge':'11 min','turbo':'Cuckoo, navigating, 11 minutes left'},
-             'zh-Hans':{'trip':'正在导航前往Coit Tower','end':'结束','running':'运行中','focus':'专注计时','captions':'实时字幕',
-                        'badge':'11 分钟','turbo':'咕咕，正在导航，剩余 11 分钟'}}
+HUB_SWITCHES={'tts','pauseMusic','capture','testReplies'}
+# Home's strips for the preview's trip: Coit Tower, 11 minutes left; the focus timer has no End.
+HUB_RUNNING={'en':{'trip':'Navigating to Coit Tower','end':'End','running':'Running','focus':'Focus timer','captions':'Live captions'},
+             'zh-Hans':{'trip':'正在导航前往Coit Tower','end':'结束','running':'运行中','focus':'专注计时','captions':'实时字幕'}}
 # Home's Recordings and Music tiles as VoiceOver reads them in the preview: no prepared audio files, no song followed.
 HUB_TILE_STATES={'en':{'recordings':'Recordings, No audio yet','music':'Music'},'zh-Hans':{'recordings':'录音, 还没有音频','music':'音乐'}}
-# The tray once the trip has arrived (tray-arrived): the service's notice for the 3 s before the trip ends.
-TRAY_ARRIVED={'en':{'badge':'Arrived','turbo':'Cuckoo, you have arrived'},'zh-Hans':{'badge':'已到达','turbo':'咕咕，已到达目的地'}}
 HUB_ACTIONS={'ttsTest','archive'}
 # Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory, the
 # RayNeo assistant answering. With no glasses the charge limit cannot be chosen (the Battery page's guard), so its row is
@@ -971,20 +967,6 @@ def check_info(screen,report,lang,stem):
     # No release name either (TMG8): the help says "newer firmware". Codes are matched next to Chinese text too, where \b sees no boundary.
     assert not re.search(r'\bhub\.[a-z]',text) and not re.search(r'(?<![A-Za-z0-9])T[A-Z]{2}[0-9](?![A-Za-z0-9])|TMG[0-9]',text),'no key, feature code or release name'+tag
     assert (han(text) if lang=='zh-Hans' else not han(text)),'language'+tag
-def check_tray(screen,report,lang,stem):
-    """The tray over the host's tab bar during the preview's trip: the badge with the minutes left sits on TurboIO, and
-    VoiceOver reads it with TurboIO, not as an element of its own. tray-arrived: in the 3 s between arrival and the trip's
-    end the badge and the label say the trip has arrived, never 0 minutes."""
-    tag=' in '+str(stem);w=TRAY_ARRIVED[lang] if screen=='tray-arrived' else HUB_RUNNING[lang];tray={f['id']:f for f in report['tray']}
-    bar,badge,turbo=tray.get('turboio-official-home-tabs'),tray.get('home-tab-trip-badge'),tray.get('home-tab-TurboIO')
-    assert bar and not bar['hidden'] and badge and turbo,'the tray, its badge and TurboIO'+tag+': '+str(sorted(tray))
-    assert badge['text']==w['badge'] and not badge['hidden'] and not badge['element'],'badge words'+tag+': '+badge['text']
-    assert turbo['label']==w['turbo'],'TurboIO is read with the trip'+tag+': '+turbo['label']
-    assert not re.search(r'(^|\D)0 (min|分钟)',badge['text']+' '+turbo['label']),'never 0 minutes'+tag
-    bx,by,bw,bh=badge['frame'];tx,ty,tw,th=turbo['frame']
-    assert tx<=bx+bw/2<=tx+tw and by<ty+th/2 and bx>=0 and bx+bw<=bar['frame'][0]+bar['frame'][2]+12,'the badge sits on TurboIO'+tag+': '+str(badge['frame'])+' '+str(turbo['frame'])
-    others=[f for k,f in tray.items() if k.startswith('home-tab-') and k not in ('home-tab-trip-badge','home-tab-TurboIO')]
-    assert len(others)==4 and all(f['label']==f['id'][9:] for f in others),'the other tabs are read by name alone'+tag
 # The Camera remote page (camera-v1/CameraUI.m): screen -> state. push-camera is the page as opened, camera-running the
 # camera on (Take photo and Stop), camera-stopped after the app went to the background (the glasses still hold the link),
 # camera-linklost after the stock app reported the camera's glasses gone: the same countdown, and the status says why.
@@ -1258,7 +1240,6 @@ def check(root,screens):
             if screen in HUB_PAGES:check_hub(screen,report,lang,stem,size)
             if screen in CHOICE_PAGES:check_choice(screen,report,lang,stem)
             if screen in FORM_PAGES:check_form(screen,report,lang,stem,size)
-            if screen in ('tray','tray-arrived'):check_tray(screen,report,lang,stem)
             if screen in CAMERA_SCREENS or screen=='camera-quality':check_camera(screen,report,lang,stem)
             if screen in RECORDINGS_SCREENS:check_recordings(screen,report,lang,stem,size)
             if screen in KNOWLEDGE_SCREENS:check_knowledge(screen,report,lang,stem)

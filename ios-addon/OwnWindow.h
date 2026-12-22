@@ -4,6 +4,6 @@
 @interface TIOOwnWindow : UIWindow
 @end
 FOUNDATION_EXPORT BOOL TIOIsOwnWindow(UIWindow *window);
-// The host's window, never one of ours (TIOEntryHostIndex in HomeTabLayout.h): over the windows of the foreground-active
+// The host's window, never one of ours (TIOEntryHostIndex in EntryButton.h): over the windows of the foreground-active
 // window scene, else of the first attached one, else the application's windows. nil when there is none.
 FOUNDATION_EXPORT UIWindow *TIOHostWindow(void);

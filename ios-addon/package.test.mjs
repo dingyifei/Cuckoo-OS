@@ -379,9 +379,8 @@ test('no starter, hook or private start value runs without its name',()=>{
  assert.match(load,/BOOL valid=TIOFeatureOn\(TIOFeature_voice\)&&/);
  for(const s of ['if(valid&&VoiceExitReady&&TIOFeatureOn(TIOFeature_assistantAudio))TIOAssistantAudioInstall();','if(valid&&VoiceExitReady&&TIOFeatureOn(TIOFeature_noNetwork))TIONoNetworkInstall(',
   'if(valid){TIOInstallGlassesChannelHook();if(TIOFeatureOn(TIOFeature_todoList))TIOInstallTodoRuntime();}','VoiceExitReady=valid&&','if(TIOFeatureOn(TIOFeature_alwaysOn))OriginalAlwaysOn='])assert.equal(load.split(s).length,2,s);
- // The tray bridge starts only where the tray is on (1.0.21). On 1.0.37 the floating button lives in its own window (C40's
- // c40(9) and c40(10), OwnWindow.h), which hides it only over a host alert; the bridge never runs there.
- assert.equal(addon.split('TIOStartHomeTabBridge(').length,2);assert.match(addon,/\n    if\(TIOFeatureOn\(TIOFeature_tray\)\)TIOStartHomeTabBridge\(Entry,/);
+ // The floating button lives in a window of its own (OwnWindow.h), and nothing of ours goes into the host's: no view, no walk of its pages.
+ assert.match(addon,/EntryWindow=\[\[TIOOwnWindow alloc\]initWithWindowScene:host\.windowScene\];/);assert.doesNotMatch(addon,/\[host (?:addSubview|insertSubview|bringSubviewToFront)|ensureSemanticsEnabled/);
  // What the assistant may use beside the model: the to-do tool is never offered while its name is off.
  assert.equal(addon.split('createTodo=').length,2);assert.match(addon,/\n        if\(TIOFeatureOn\(TIOFeature_todoCreate\)\)_request\.createTodo=\^/);
  assert.match(addon,/NSString \*searchKey=TIOFeatureOn\(TIOFeature_webSearch\)&&/);assert.match(addon,/if\(TIOFeatureOn\(TIOFeature_knowledge\)&&TIOKnowledgeEnabled\(\)\)\{TIOKnowledgeClient/);

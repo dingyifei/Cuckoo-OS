@@ -82,13 +82,9 @@
       "status": "excluded",
       "reason": "UIKit-only; host cannot run (Catalyst failed: RuntimeError: hud-preview-build failed: HUDPreviewTests.m:1:9: fatal error: 'UIKit/UIKit.h' file not found); covered by preview smoke"
     },
-    "HomeTabLayoutTests.m": {
+    "tests/EntryButtonTests.m": {
       "status": "run",
-      "group": "hometab"
-    },
-    "tests/HomeTabButtonTests.m": {
-      "status": "run",
-      "group": "hometab-button"
+      "group": "entry-button"
     },
     "HostCompatibilityTests.m": {
       "status": "run",

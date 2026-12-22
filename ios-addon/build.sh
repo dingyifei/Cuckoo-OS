@@ -191,8 +191,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   Localization.m \
   KnowledgeClient.m \
   KnowledgeUI.m \
-  HomeTabLayout.m \
-  HomeTabBridge.m \
+  EntryButton.m \
   OwnWindow.m \
   ResearchCatalog.m \
   TIODesign.m \

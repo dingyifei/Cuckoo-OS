@@ -21,11 +21,11 @@ int main(void) { @autoreleasepool {
     // The exact list for 1.0.37. Whoever switches a name on changes this line too.
     assert([on isEqual:([NSSet setWithArray:@[@"base", @"status", @"runtimeTools", @"pages", @"flashCopy", @"glassesShell", @"clench", @"crashRecord", @"sensorLog", @"notifCounts", @"lock", @"stayUnlocked", @"battery", @"chargeLimit", @"menu", @"display", @"apps", @"camera", @"focus", @"glassesLanguage", @"music", @"navigation", @"captions", @"voice", @"noNetwork", @"todoList", @"reminders", @"appleAI", @"knowledge", @"webSearch", @"assistantAudio", @"alwaysOn", @"recordings", @"localTranslation"]])]);
     // Off in C41 for good.
-    for (NSString *never in @[@"tray", @"todoCreate", @"imageUpload"]) assert([names containsObject:never] && ![on containsObject:never]);
+    for (NSString *never in @[@"todoCreate", @"imageUpload"]) assert([names containsObject:never] && ![on containsObject:never]);
     // A number outside the list is off and has no name.
     for (NSNumber *n in @[@(-1), @(TIOFeatureCount), @(NSIntegerMax)]) assert(!TIOFeatureOnForProfile(n.integerValue, @"ios1037") && !TIOFeatureName(n.integerValue));
     // The running host is asked once; a later change of the answer changes nothing.
-    assert(TIOFeatureOn(TIOFeature_status) && !TIOFeatureOn(TIOFeature_tray) && TIOHostAsksFirst() && Asked == 1);
+    assert(TIOFeatureOn(TIOFeature_status) && !TIOFeatureOn(TIOFeature_todoCreate) && TIOHostAsksFirst() && Asked == 1);
     NSMutableArray *listed = [NSMutableArray new];
     for (TIOFeature f = 0; f < TIOFeatureCount; f++) if ([on containsObject:TIOFeatureName(f)]) [listed addObject:TIOFeatureName(f)];
     assert([TIOFeatureNamesOn() isEqual:[listed componentsJoinedByString:@","]]);

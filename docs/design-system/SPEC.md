@@ -8,7 +8,7 @@ This folder is the spec for phone and glasses UI work. If the code and this spec
 
 ## Phone structure
 
-Cuckoo OS opens from Cuckoo in the RayNeo app's tab bar, or from the floating Cuckoo button while that tab is switched off. It has three places, each with one job, and a Developer page.
+Cuckoo OS opens from the floating Cuckoo button over the RayNeo app. It has three places, each with one job, and a Developer page.
 
 | Place | Opened from | What it holds |
 |---|---|---|

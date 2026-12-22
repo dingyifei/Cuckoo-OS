@@ -60,7 +60,6 @@ static const TIOHubRowDefinition Rows[] = {
     {@"history", @"clock.arrow.circlepath", 1, @"settings", TIOHubGroupPrivacy, @"", TIOFeature_voice},
     {@"archive", @"square.and.arrow.up", 2, @"settings", TIOHubGroupPrivacy, @"", TIOFeature_voice},
     {@"language", @"textformat", 0, @"settings", TIOHubGroupApp, @"", TIOFeature_base},
-    {@"tray", @"dock.rectangle", 0, @"settings", TIOHubGroupApp, @"", TIOFeature_tray},
     {@"about", @"info.circle", 3, @"settings", TIOHubGroupAbout, @"", TIOFeature_base},
     {@"developer", @"hammer", 3, @"settings", TIOHubGroupAbout, @"", TIOFeature_base},
 
