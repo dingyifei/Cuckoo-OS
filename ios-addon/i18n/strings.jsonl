@@ -1112,7 +1112,8 @@
 {"key":"nav.mode.drive","en":"Drive","zh":"驾车"}
 {"key":"nav.mode.walk","en":"Walk","zh":"步行"}
 {"key":"nav.more","en":"More","zh":"更多"}
-{"key":"nav.near.ask.message","en":"To draw the streets, this phone asks OpenFreeMap for the map of the area you are in, about 2 km wide. The area is sent, your exact position is not. The map stays on this phone for 24 hours.","zh":"为了画出街道，手机会向 OpenFreeMap 请求你所在区域（约 2 公里宽）的地图。发送的是区域，不是你的准确位置。地图在本机保留 24 小时。"}
+{"key":"nav.near.ask.message","en":"Navigation on the glasses then shows the streets around you when no route runs. To draw them, this phone asks OpenFreeMap for the map of the area you are in, about 2 km wide. The area is sent, your exact position is not. The map stays on this phone for 24 hours. You can turn this off under Options at any time.","zh":"开启后，没有路线时，眼镜上的“导航”会显示你周围的街道。为此，手机会向 OpenFreeMap 请求你所在区域（约 2 公里宽）的地图。发送的是区域，不是你的准确位置。地图在本机保留 24 小时。你可以随时在“选项”中关闭。"}
+{"key":"nav.near.ask.on","en":"Turn on","zh":"开启"}
 {"key":"nav.near.ask.title","en":"Show streets around you?","zh":"显示你周围的街道？"}
 {"key":"nav.near.ends","en":"Street ends · %@","zh":"道路尽头 · %@"}
 {"key":"nav.near.lost","en":"The glasses lost the map. Press on its page there, or open Navigation again, to bring it back.","zh":"眼镜上的地图已中断。在眼镜的地图页面上按一下，或重新打开“导航”，即可恢复。"}
@@ -1122,6 +1123,9 @@
 {"key":"nav.near.off","en":"Location is off for RayNeo AI","zh":"RayNeo AI 的定位已关闭"}
 {"key":"nav.near.old","en":"Position from %@","zh":"%@ 的位置"}
 {"key":"nav.near.show","en":"Show where I am","zh":"显示我的位置"}
+{"key":"nav.near.shut","en":"Map without a route is off on the phone","zh":"无路线时的地图已关闭"}
+{"key":"nav.near.shutHow","en":"Turn it on in Cuckoo, Navigation","zh":"请在手机咕咕的导航页面开启"}
+{"key":"nav.near.shutNote","en":"The glasses asked for the map without a route. Turn it on under Options.","zh":"眼镜想显示无路线时的地图。请在“选项”中开启。"}
 {"key":"nav.near.then","en":"then %@ · %@","zh":"然后 %@ · %@"}
 {"key":"nav.near.title","en":"Map without a route","zh":"无路线时的地图"}
 {"key":"nav.near.wait","en":"Waiting for an accurate position…","zh":"正在等待准确的位置…"}

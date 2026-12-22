@@ -30,7 +30,7 @@ static NSString *const TIOProtocolLinkDidChangeNotification=@"TIOProtocolLinkDid
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
 static NSString *const RoadsKey=@"TurboMapKitNearbyRoadsV3"; // V3: route corridor saved on the phone for dead zones; asks again
-static NSString *const AreaKey=@"TurboMapKitNearbyAreaV1";     // the yes to asking for the map of the area without a route
+static NSString *const AreaKey=@"TurboMapKitNearbyAreaV1";     // the switch "Map without a route": the yes to asking for the map of the area
 static NSString *const SourceKey=@"TurboMapKitSimulateV1";   // the Position choice; unset is Live
 NSString *const TIONavigationServiceDidChangeNotification=TIONavigationNoticeName;
 // Automatic reconnect. A return to the front (or the glasses coming back while in front) opens a window of
@@ -190,7 +190,7 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
 @property CLLocation *nearFix;                             // the last good fix, taken at nearAt
 @property double compass,compassError;
 @property NSTimeInterval nearSince;                        // when it was last asked for, by the button, a yes or the glasses
-@property(weak) id nearQuestion;                           // not nil while the question before the first request is open
+@property(weak) id nearQuestion;                           // not nil while the question that turns the map without a route on is open
 @property NSUInteger nearCount;                            // the session's scenes when the trip took over
 @end
 
@@ -248,7 +248,8 @@ static TIONavigationService *Shared;
 - (void)settle{
     BOOL want=self.pageVisible||self.navigating||self.nearby;
     if(want&&!self.timer){__weak typeof(self) weak=self;self.timer=[NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *t){[weak tick];}];[NSRunLoop.mainRunLoop addTimer:self.timer forMode:NSRunLoopCommonModes];}
-    if(!want){[self.timer invalidate];self.timer=nil;[self.locator stopUpdatingLocation];}
+    if(!want){[self.timer invalidate];self.timer=nil;}
+    if(!self.pageVisible&&!self.navigating&&!(self.nearby&&self.areaAllowed))[self.locator stopUpdatingLocation]; // the words that the map is off need no position
     BOOL hold=self.navigating&&self.pageVisible;
     if(hold!=self.holdingScreen){self.holdingScreen=hold;self.seams.holdScreen(hold);}
 }
@@ -261,14 +262,14 @@ static TIONavigationService *Shared;
 }
 - (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager{
     CLAuthorizationStatus s=manager.authorizationStatus;BOOL ok=s==kCLAuthorizationStatusAuthorizedWhenInUse||s==kCLAuthorizationStatusAuthorizedAlways;
-    if(ok){self.nearOff=NO;if(self.pageVisible||self.navigating||self.nearby)[self startLocating];if(self.nearby)[self locateInBackground];} // with no page, no trip and no map nothing runs
+    if(ok){BOOL near=self.nearby&&self.areaAllowed;self.nearOff=NO;if(self.pageVisible||self.navigating||near)[self startLocating];if(near)[self locateInBackground];} // with no page, no trip and no map nothing runs
     else if(s!=kCLAuthorizationStatusNotDetermined){[self.delegate navigationService:self showsUserLocation:NO];if(self.navigating&&!self.simulated)[self stopNavigation:TIOText(@"nav.note.locationOff") reason:@"location-off"];self.nearOff=YES;}
 }
 - (void)locationManager:(CLLocationManager *)manager didUpdateLocations:(NSArray<CLLocation *> *)locations{
     CLLocation *l=locations.lastObject;if(!l||l.horizontalAccuracy<0||fabs(l.timestamp.timeIntervalSinceNow)>4)return;
     BOOL centerFirst=!self.fix;self.fix=l;
     if(centerFirst)[self.delegate navigationServiceFirstFix:self]; // the page centers the map, or plans a destination chosen before the first fix
-    if(self.nearby){[self nearFix:l];return;}
+    if(self.nearby){if(self.areaAllowed)[self nearFix:l];return;}
     if(!self.navigating||self.simulated||self.arrived)return;
     NSTimeInterval now=self.seams.clock();self.anyFixAt=now;
     if(l.horizontalAccuracy>50){if(!self.weakSince)self.weakSince=now;if(now-self.weakSince>5&&!self.weak){self.weak=YES;self.note=TIOText(@"nav.note.weak");[self changed];}}
@@ -605,19 +606,30 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
 // The running map's own note: no good position yet, or lost on the glasses. A page opened now still shows it.
 - (BOOL)nearNote{return self.nearby&&([self.note isEqual:TIOText(@"nav.near.wait")]||[self.note isEqual:TIOText(@"nav.near.lost")]);}
 - (BOOL)areaAllowed{return [NSUserDefaults.standardUserDefaults boolForKey:AreaKey];}
+- (void)setAreaAllowed:(BOOL)allowed{
+    if(allowed==self.areaAllowed)return;
+    if(!allowed)[self endNearby];
+    [NSUserDefaults.standardUserDefaults setBool:allowed forKey:AreaKey];
+    if(!allowed)[self.roadMap forgetArea];
+    else if(self.nearby){[self endNearby];[self beginNearby];} // the glasses show that it is off: a session of its own, so that the minute without a position counts for the map
+    [self changed];
+}
+// Only words to say, no position needed: the switch is off, or location isn't allowed.
+- (BOOL)nearWords{return self.nearOff||!self.areaAllowed;}
 - (void)showNearby{
     if(self.nearby||self.navigating)return;CLAuthorizationStatus s=self.locator.authorizationStatus;
     if(s==kCLAuthorizationStatusDenied||s==kCLAuthorizationStatusRestricted){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}
-    self.nearAsked=0;[self askForArea];
+    self.nearAsked=0;if(self.areaAllowed)[self beginNearby];else [self askForArea:YES];
 }
-// Once, before the first request for the streets of an area. The yes is a request of its own: however long it took, the map starts as it does from the
-// button. Pressed again on the glasses while the question is open, or a return to the front, asks nothing more. The question is open for as long as
-// something holds its yes: the sheet lets go of it on Allow, Cancel and a swipe, and so does a sheet that never came up.
-- (void)askForArea{
-    if(self.areaAllowed){[self beginNearby];return;}self.nearAsked=0;if(_nearQuestion)return;
+// Asked each time the map without a route is turned on, by the switch or by the button (show: a yes starts the map too, however long it took), one
+// question at a time. It is open for as long as something holds its yes: the sheet lets go of it on Turn on, Cancel and a swipe, and so does a sheet
+// that never came up.
+- (void)askForArea{[self askForArea:NO];}
+- (void)askForArea:(BOOL)show{
+    if(_nearQuestion)return;
     NSObject *open=[NSObject new];self.nearQuestion=open;__weak typeof(self) weak=self;
-    self.seams.confirm(TIOText(@"nav.near.ask.title"),TIOText(@"nav.near.ask.message"),TIOText(@"nav.roads.allow"),^{
-        (void)open;[NSUserDefaults.standardUserDefaults setBool:YES forKey:AreaKey];[weak beginNearby];});
+    self.seams.confirm(TIOText(@"nav.near.ask.title"),TIOText(@"nav.near.ask.message"),TIOText(@"nav.near.ask.on"),^{
+        (void)open;[weak setAreaAllowed:YES];if(show)[weak beginNearby];});
 }
 // The wearer opened Navigation on the glasses, or pressed there again, and nothing runs on them.
 - (void)glassesAsked{
@@ -628,19 +640,23 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
     if(self.nearby){if([self.seams.glassesStatus()[@"active"] boolValue])self.seams.glassesStop();self.glassesStarted=self.glassesTried=self.nearUp=NO;self.firstFrameAt=0;self.musicAskedAt=0;[self nearFrame:now];return;}
     [self glassesWait];
 }
-// With the app behind another one location may not be started: the question waits for the user to bring it to the front.
+// With the app behind another one location may not be started: the request waits for the user to bring it to the front.
 - (void)glassesWait{
     if(self.seams.clock()-self.nearAsked>kNearAsk){self.nearAsked=0;return;}
-    if([self.seams.appState() isEqual:@"active"])[self askForArea];
+    if([self.seams.appState() isEqual:@"active"])[self beginNearby];
 }
+// With the switch off only the words for the glasses that say so: no location, no compass, no street map.
 - (void)beginNearby{
-    if(self.nearby||self.navigating)return;NSTimeInterval now=self.seams.clock();CLAuthorizationStatus s=self.locator.authorizationStatus;
+    if(self.nearby||self.navigating)return;BOOL on=self.areaAllowed;NSTimeInterval now=self.seams.clock();CLAuthorizationStatus s=self.locator.authorizationStatus;
     self.nearby=YES;self.nearUp=self.nearTook=NO;self.nearOff=s==kCLAuthorizationStatusDenied||s==kCLAuthorizationStatusRestricted;self.nearSeen=self.nearSince=now;self.nearStartedAt=self.nearOffered=0;self.nearFix=nil;self.compassAt=0;_nearHeading=(NRHeading){0};
     self.glassesStarted=self.glassesTried=NO;self.firstFrameAt=0;self.musicAskedAt=0;self.display=nil;self.pendingAlert=nil;
-    [self.roadMap reset];self.roadMap.area=YES;self.roadMap.enabled=YES;self.roadMap.allowNetwork=YES;
-    self.locator.desiredAccuracy=kCLLocationAccuracyBest;self.locator.distanceFilter=kCLDistanceFilterNone;self.locator.activityType=CLActivityTypeFitness;
-    self.note=nil;[self settle];[self startLocating];if(!self.nearOff)[self locateInBackground];[self followCompass:YES];
-    if(self.fix&&-self.fix.timestamp.timeIntervalSinceNow<kNearOld)[self nearFix:self.fix];else [self nearFrame:now]; // the page has located already
+    if(on){
+        [self.roadMap reset];self.roadMap.area=YES;self.roadMap.enabled=YES;self.roadMap.allowNetwork=YES;
+        self.locator.desiredAccuracy=kCLLocationAccuracyBest;self.locator.distanceFilter=kCLDistanceFilterNone;self.locator.activityType=CLActivityTypeFitness;
+    }
+    self.note=nil;[self settle];
+    if(on){[self startLocating];if(!self.nearOff)[self locateInBackground];[self followCompass:YES];}
+    if(on&&self.fix&&-self.fix.timestamp.timeIntervalSinceNow<kNearOld)[self nearFix:self.fix];else [self nearFrame:now]; // the page has located already
     [self changed];
 }
 - (void)endNearby{if(self.nearby)[self endNearby:nil];}
@@ -665,7 +681,7 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
 }
 // The compass of the phone counts only while the app is in front: the phone is then in the hand, not in a pocket.
 - (void)followCompass:(BOOL)on{
-    self.compassAt=0;if(self.seams.compass)self.seams.compass(on&&self.nearby&&[self.seams.appState() isEqual:@"active"]);
+    self.compassAt=0;if(self.seams.compass)self.seams.compass(on&&self.nearby&&self.areaAllowed&&[self.seams.appState() isEqual:@"active"]);
 }
 - (void)locationManager:(CLLocationManager *)manager didUpdateHeading:(CLHeading *)h{self.compass=h.trueHeading;self.compassError=h.trueHeading<0?-1:h.headingAccuracy;self.compassAt=self.seams.clock();}
 - (void)nearFix:(CLLocation *)l{
@@ -689,15 +705,15 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
     }
     // A minute without a first START and it is over, so that nothing lights up long after the press. The system's own question for location takes its
     // time, and the answer to it counts as the request.
-    if(self.locator.authorizationStatus==kCLAuthorizationStatusNotDetermined){self.nearSince=now;self.nearAsked=0;}
+    if(self.areaAllowed&&self.locator.authorizationStatus==kCLAuthorizationStatusNotDetermined){self.nearSince=now;self.nearAsked=0;}
     else if(!self.nearStartedAt){
         if(now-self.nearSince>kNearAsk){
-            BOOL blocked=self.nearFix||self.nearOff,quiet=self.nearAsked!=0;[self endNearby:blocked?nil:TIOText(@"nav.near.noFix")];
+            BOOL blocked=self.nearFix||self.nearWords,quiet=self.nearAsked!=0;[self endNearby:blocked?nil:TIOText(@"nav.near.noFix")];
             if(blocked&&!quiet)[self leaveAlert:TIOText(@"nav.alert.glasses.title") message:TIOText(@"nav.alert.glasses.message")];
             return;}
-        if(!self.nearFix&&!self.note&&now-self.nearSince>5){self.note=TIOText(@"nav.near.wait");[self changed];}
+        if(!self.nearFix&&!self.nearWords&&!self.note&&now-self.nearSince>5){self.note=TIOText(@"nav.near.wait");[self changed];}
     }
-    if(now-self.nearSeen>(self.nearOff?kNearKeepOff:kNearKeep)){[self endNearby:nil];return;}
+    if(now-self.nearSeen>(self.nearWords?kNearKeepOff:kNearKeep)){[self endNearby:nil];return;}
     if(now-self.nearOffered>=1)[self nearFrame:now]; // between fixes: the phone turning, and the position growing old
 }
 // The glasses cut a line that is too wide, without a mark. Their estimate of a width (est_px in the firmware's nav_view.c), here at 16 px, the smallest size.
@@ -718,7 +734,8 @@ static NSString *NearMeters(double m){return TIONavMeters(m<100?5*lround(m/5):m)
 - (void)nearFrame:(NSTimeInterval)now{
     self.nearOffered=now;NSTimeInterval age=now-self.nearAt;NSMutableDictionary *f=[@{@"phase":@"nearby",@"meters":@0,@"nearbyWays":@0,@"nearbyLost":@NO,@"nearbyAnswer":@(self.nearAsked!=0),@"turn":@"",@"road":@"",@"tnrPassing":@"",@"tnrSource":@"mapkit-realtime"} mutableCopy];
     BOOL whole=YES; // what there is to say, or the 2 s the streets get to come from the phone's files or the network
-    if(self.nearOff)f[@"turn"]=TIOText(@"nav.near.off");
+    if(!self.areaAllowed){f[@"road"]=TIOText(@"nav.near.shut");f[@"turn"]=TIOText(@"nav.near.shutHow");}
+    else if(self.nearOff)f[@"turn"]=TIOText(@"nav.near.off");
     else if(!self.nearFix)return;
     else if(age>(self.nearFix.speed>.5?kNearOld:kNoGPSSlow)){ // standing, iOS may leave out fixes
         NSDateFormatter *c=[NSDateFormatter new];c.locale=[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];c.dateFormat=@"HH:mm";
@@ -789,10 +806,10 @@ static NSString *NearMeters(double m){return TIONavMeters(m<100?5*lround(m/5):m)
 }
 - (BOOL)roadsAllowed{return [NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];}
 - (void)setRoadsAllowed:(BOOL)allowed{
-    NSUserDefaults *u=NSUserDefaults.standardUserDefaults;
-    if(!allowed){[u setBool:NO forKey:RoadsKey];self.roadMap.enabled=NO;self.roadMap.allowNetwork=NO;[self.roadMap forgetSavedRoads];
-        [self endNearby];[u setBool:NO forKey:AreaKey];[self.roadMap forgetArea];return;} // the map without a route asks again
-    [u setBool:YES forKey:RoadsKey];if(self.nearby)return;self.roadMap.enabled=YES;self.roadMap.allowNetwork=YES;if(self.guide)[self.roadMap prefetchRoute:self.guide.points];
+    [NSUserDefaults.standardUserDefaults setBool:allowed forKey:RoadsKey];
+    if(!allowed)[self.roadMap forgetSavedRoads];
+    if(self.roadMap.area)return; // the map without a route uses the street map now; its end sets it back (leaveNearby)
+    self.roadMap.enabled=allowed;self.roadMap.allowNetwork=allowed;if(allowed&&self.guide)[self.roadMap prefetchRoute:self.guide.points];
 }
 // Kept across opens of the page, so Live stays the source until the user picks Simulate. A running trip keeps its own.
 - (BOOL)simulationChosen{return [NSUserDefaults.standardUserDefaults boolForKey:SourceKey];}

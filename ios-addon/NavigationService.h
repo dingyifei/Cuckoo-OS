@@ -151,14 +151,17 @@ NSString *TIONavTurnText(NSInteger icon);
 - (void)tick;
 // The map without a route ("Show where I am"): the street, the next intersection and a few streets around, on the glasses' Navigation page.
 // It starts from the page's button, or when the wearer opens Navigation on the glasses with nothing running there (-glassesAsked); never by itself.
-// From the glasses it needs the app in front; a question that comes while it isn't waits a minute for it. The first time the streets of the area are
-// to be asked for, the user is asked (areaAllowed); turning nearby roads off takes that back.
+// From the glasses it needs the app in front; a request that comes while it isn't waits a minute for it. It needs the page's switch "Map without a
+// route" (areaAllowed, off at first). The user is asked on the phone only, when the switch or the button turns it on. With it off the glasses get
+// words that say so, and location stays unused. Nearby roads is a setting of its own, for trips.
 // The glasses close their page after two minutes; the session, with location, goes on for 30 minutes after that, so that the tile brings the page back
 // with the phone in a pocket. Nothing sent to the glasses a minute after the request (no good position, or they can't take it): it is over, so it never
 // opens there later by itself. Lost on the glasses, the note says how to bring it back there. -endNearby (the page's End) stops it at once. A trip takes its place, in the same session when the page is up.
 // Glasses with older firmware refuse it with an answer nothing else gets; the page then says so.
 @property(nonatomic,readonly) BOOL nearby;
 @property(nonatomic,readonly) BOOL areaAllowed;
+- (void)setAreaAllowed:(BOOL)allowed;   // off ends the map, on the glasses too, and deletes the saved area; on starts nothing unless the glasses show that it is off
+- (void)askForArea;                     // the switch: asks, and a yes turns it on
 - (void)showNearby;
 - (void)glassesAsked;
 - (void)endNearby;

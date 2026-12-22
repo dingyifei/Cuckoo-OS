@@ -6,8 +6,8 @@
 #include "nav_runtime.h"
 #include "near_roads.h"
 #import <objc/runtime.h>
-// The map without a route through TIONavigationService: who may start it, the question before the first request, what each state says, when it ends, and a
-// trip taking its place. The world, the locator and the page are those of NavigationServiceTests.m; the tile store is a stand-in and answers nothing.
+// The map without a route through TIONavigationService: its switch and the question that turns it on, who may start it, what each state says, when it ends,
+// and a trip taking its place. The world, the locator and the page are those of NavigationServiceTests.m; the tile store is a stand-in and answers nothing.
 @interface TIORoadMap(Test)
 - (void)installFeatures:(NSArray *)features bbox:(NSArray *)bbox;
 @end
@@ -54,6 +54,14 @@ static World *Fresh(BOOL allowed,BOOL roads,TIONavigationService *__strong *s){
     NSUserDefaults *u=NSUserDefaults.standardUserDefaults;[u setBool:allowed forKey:@"TurboMapKitNearbyAreaV1"];[u setBool:roads forKey:@"TurboMapKitNearbyRoadsV3"];Glasses=nil;[Asked removeAllObjects];[Stores removeAllObjects];
     World *w=[World new];w.locator=[NearLocator new];w.locator.status=kCLAuthorizationStatusAuthorizedAlways;*s=[[TIONavigationService alloc]initWithSeams:Seams(w)];return w;
 }
+// A frame that says the switch is off, and nothing about where the phone is.
+static BOOL SaysOff(NSDictionary *f){return [f[@"phase"] isEqual:@"nearby"]&&[f[@"road"] isEqual:TIOText(@"nav.near.shut")]&&[f[@"turn"] isEqual:TIOText(@"nav.near.shutHow")]&&!f[@"tnrLocation"]&&!f[@"tnrScene"]&&!f[@"tnrPose"]&&![f[@"nearbyWays"] intValue]&&![f[@"nearbyLost"] boolValue];}
+static BOOL Unlocated(World *w){return !w.locator.updating&&!((NearLocator *)w.locator).behind&&!w.locator.requests&&!Compass&&!Stores.count;}
+static NSURL *AreaTile(void){ // a saved tile of the area
+    NSURL *area=[[NSURL fileURLWithPath:Home] URLByAppendingPathComponent:@"Caches/TurboIOPrivateAddon/RoadArea" isDirectory:YES],*tile=[area URLByAppendingPathComponent:@"14-1-1.tile"];
+    assert([NSFileManager.defaultManager createDirectoryAtURL:area withIntermediateDirectories:YES attributes:nil error:nil]&&[@"x" writeToURL:tile atomically:YES encoding:NSUTF8StringEncoding error:nil]);return tile;
+}
+static BOOL Saved(NSURL *tile){return [NSFileManager.defaultManager fileExistsAtPath:tile.path];}
 static void Wait(TIONavigationService *s,World *w){for(int i=0;i<30;i++){w.now+=.3;[s tick];}} // a trip gives its streets five seconds before its START
 
 int main(void){@autoreleasepool{
@@ -64,7 +72,7 @@ int main(void){@autoreleasepool{
     NSUserDefaults *u=NSUserDefaults.standardUserDefaults;NSString *domain=NSProcessInfo.processInfo.processName;[u removePersistentDomainForName:domain];
     World *w=[World new];w.locator=[NearLocator new];w.locator.status=kCLAuthorizationStatusAuthorizedAlways;TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:Seams(w)];Page *page=[Page new];Spin(.1);
 
-    // Asked once, before the first request; without a yes nothing is asked for and nothing starts.
+    // Off at first. The button asks; without a yes nothing is asked for and nothing starts.
     [s attachPage:page];[s pageWillAppear:page];[s showNearby];assert(Asked.count==1&&!s.nearby&&!s.areaAllowed&&!Stores.count&&!w.starts.count);
     Close(YES);assert(s.nearby&&s.areaAllowed&&w.locator.updating&&Compass);
     // With no position there is nothing to say. The first one goes out with its streets, or after two seconds without them.
@@ -137,17 +145,44 @@ int main(void){@autoreleasepool{
     [s pageClosed];w.locator.status=kCLAuthorizationStatusDenied;[s takePendingAlert];[s showNearby];assert(!s.nearby&&[[s takePendingAlert][0] isEqual:TIOText(@"nav.alert.location.title")]);
     starts=w.starts.count;[s glassesAsked];assert(w.starts.count==starts+1&&[w.starts.lastObject[@"turn"] isEqual:TIOText(@"nav.near.off")]&&!w.locator.updating);PageUp(s,YES);w.now+=100;[s tick];assert(s.nearby);PageUp(s,NO);w.now+=16;[s tick];assert(!s.nearby);
     w.locator.status=kCLAuthorizationStatusAuthorizedAlways;[s locationManagerDidChangeAuthorization:w.locator];
-    // Turning nearby roads off ends it, takes the yes back and deletes the area's map.
-    [s attachPage:page];[s pageWillAppear:page];[s showNearby];assert(s.nearby&&Asked.count==1);
-    NSURL *area=[[NSURL fileURLWithPath:Home] URLByAppendingPathComponent:@"Caches/TurboIOPrivateAddon/RoadArea" isDirectory:YES],*tile=[area URLByAppendingPathComponent:@"14-1-1.tile"];
-    assert([NSFileManager.defaultManager createDirectoryAtURL:area withIntermediateDirectories:YES attributes:nil error:nil]&&[@"x" writeToURL:tile atomically:YES encoding:NSUTF8StringEncoding error:nil]);
-    [s setRoadsAllowed:NO];assert(!s.nearby&&!s.areaAllowed&&![NSFileManager.defaultManager fileExistsAtPath:tile.path]);[s showNearby];assert(Asked.count==2&&!s.nearby);Close(NO);[s pageClosed];
+    // Nearby roads is a setting for trips: the running map, its switch and the area's map stay. The switch off ends it and deletes the area's map; the button asks again.
+    [s attachPage:page];[s pageWillAppear:page];[s showNearby];assert(s.nearby&&Asked.count==1);NSURL *tile=AreaTile();
+    [s setRoadsAllowed:NO];assert(!s.roadsAllowed&&s.nearby&&s.areaAllowed&&s.roadsEnabled&&Saved(tile));[s setRoadsAllowed:YES];assert(s.nearby&&s.roadsEnabled);[s setRoadsAllowed:NO];
+    stops=w.stops;[s setAreaAllowed:NO];assert(!s.nearby&&!s.areaAllowed&&!s.roadsEnabled&&w.stops==stops+1&&!Saved(tile));[s showNearby];assert(Asked.count==2);Close(NO);assert(!s.nearby&&!s.areaAllowed);[s pageClosed];
     assert(!s.ticking&&!w.locator.updating);
 
-    // One question at a time: pressed again on the glasses, or the app back in front, with it open asks nothing more. After a No only a new press asks.
-    w=Fresh(NO,NO,&s);[s glassesAsked];w.now+=5;[s glassesAsked];Front();w.now+=5;[s glassesAsked];assert(Asked.count==1&&!s.nearby);Close(NO);w.now+=5;Front();assert(Asked.count==1);
-    // The yes came after more than a minute: it starts as the button does.
-    [s glassesAsked];assert(Asked.count==2);w.now+=62;Close(YES);assert(s.nearby);Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==1&&![w.starts[0][@"nearbyAnswer"] boolValue]);[s endNearby];
+    // Switch off and the glasses ask: they get the words that say so. The phone asks nothing, doesn't locate, and has no street map; also when iOS allows
+    // location then, the app comes back to the front or a position arrives.
+    w=Fresh(NO,NO,&s);[s glassesAsked];assert(s.nearby&&!Asked.count&&w.starts.count==1&&SaysOff(w.starts[0])&&[w.starts[0][@"nearbyAnswer"] boolValue]&&Unlocated(w));
+    [s locationManagerDidChangeAuthorization:w.locator];Front();See(s,w,Walk(0,5,5,90,1.4,0));assert(!w.offers.count);w.now+=1;[s tick];assert(w.starts.count==1&&SaysOff(Last(w))&&Unlocated(w));
+    // The page on the phone locates for its own map; closed while the words are up, it stops. The words end 15 seconds after their page closed.
+    [s attachPage:page];[s pageWillAppear:page];assert(w.locator.updating);PageUp(s,YES);for(int i=0;i<62;i++){w.now+=1;[s tick];}[s pageClosed];assert(s.nearby&&s.ticking&&Unlocated(w)&&!s.note);
+    PageUp(s,NO);w.now+=14;[s tick];assert(s.nearby);w.now+=2;[s tick];assert(!s.nearby&&w.stops==1&&!s.ticking&&w.starts.count==1);
+    // Location not decided yet: iOS isn't asked, and the words are still an answer after the music page has closed.
+    w=Fresh(NO,NO,&s);w.locator.status=kCLAuthorizationStatusNotDetermined;Music=YES;[s glassesAsked];assert(!w.starts.count);for(int i=0;i<3;i++){w.now+=1;[s tick];}assert(w.starts.count==1&&SaysOff(w.starts[0])&&[w.starts[0][@"nearbyAnswer"] boolValue]&&Unlocated(w));[s endNearby];
+    // The app isn't in front: the words wait a minute for it.
+    for(int i=0;i<2;i++){w=Fresh(NO,NO,&s);w.app=@"background";[s glassesAsked];assert(!s.nearby&&!w.starts.count);w.now+=i?61:59;w.app=@"active";Front();assert(s.nearby==!i&&w.starts.count==(i?0:1)&&(i||SaysOff(w.starts[0])));[s endNearby];}
+
+    // The switch asks each time, one question at a time. A yes only turns it on: nothing starts, locates or asks for tiles.
+    w=Fresh(NO,NO,&s);[s askForArea];[s askForArea];[s showNearby];assert(Asked.count==1);Close(NO);assert(!s.areaAllowed);[s askForArea];assert(Asked.count==2);Close(YES);assert(s.areaAllowed&&!s.nearby&&!s.ticking&&!w.starts.count&&!w.stops&&Unlocated(w));
+    [s setAreaAllowed:NO];assert(!s.areaAllowed&&Asked.count==2);[s askForArea];assert(Asked.count==3);Close(NO);
+    // Turned on while the glasses show the words, also after more than a minute: the map takes their place, as from the button.
+    [s glassesAsked];PageUp(s,YES);[s askForArea];for(int i=0;i<62;i++){w.now+=1;[s tick];}assert(w.starts.count==1&&!w.stops);Close(YES);assert(s.nearby&&w.stops==1&&w.locator.updating&&Compass);
+    Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));f=w.starts.lastObject;assert(w.starts.count==2&&[f[@"turn"] isEqual:@"Oak"]&&![f[@"nearbyAnswer"] boolValue]);
+    // Turned off while the map runs: over at once. The next press on the glasses gets the words, with no question.
+    PageUp(s,YES);[s setAreaAllowed:NO];assert(!s.nearby&&w.stops==2&&!w.locator.updating&&!((NearLocator *)w.locator).behind&&!Compass&&!s.ticking);[s setAreaAllowed:NO];assert(w.stops==2);
+    [s glassesAsked];assert(w.starts.count==3&&SaysOff(w.starts[2])&&Asked.count==4&&!w.locator.updating);
+    // Turned on over the words with no position to be had: after a minute it is over, like any start of the map.
+    PageUp(s,YES);[s setValue:nil forKey:@"fix"];[s setAreaAllowed:YES];assert(s.nearby&&w.locator.updating);for(int i=0;i<62;i++){w.now+=1;[s tick];}assert(!s.nearby&&[s.note isEqual:TIOText(@"nav.near.noFix")]&&w.starts.count==3&&!w.locator.updating);
+    // Turned on with location off: the glasses then say that.
+    [s setAreaAllowed:NO];w.locator.status=kCLAuthorizationStatusDenied;[s glassesAsked];assert(SaysOff(w.starts.lastObject));PageUp(s,YES);[s setAreaAllowed:YES];assert(s.areaAllowed&&w.starts.count==5&&[w.starts[4][@"turn"] isEqual:TIOText(@"nav.near.off")]&&![w.starts[4][@"road"] length]);[s endNearby];
+    // Turned off during a trip: the trip goes on in its session, and only the area's map goes.
+    w=Fresh(YES,NO,&s);Plan(s,w,ModeWalk);[s startSimulated:YES mode:ModeWalk];Wait(s,w);assert(w.starts.count==1);tile=AreaTile();stops=w.stops;NSUInteger offers=w.offers.count;
+    [s setAreaAllowed:NO];Wait(s,w);assert(s.navigating&&!s.areaAllowed&&!Saved(tile)&&w.stops==stops&&w.starts.count==1&&w.offers.count>offers&&[Last(w)[@"phase"] isEqual:@"navigating"]);[s endTrip];
+
+    // The button's yes came after more than a minute: switched on, and it starts as always. After a No only a new press asks.
+    w=Fresh(NO,NO,&s);[s showNearby];Close(NO);w.now+=5;Front();assert(Asked.count==1&&!s.nearby);[s showNearby];assert(Asked.count==2);w.now+=62;Close(YES);assert(s.areaAllowed&&s.nearby);
+    Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==1&&![w.starts[0][@"nearbyAnswer"] boolValue]);[s endNearby];
     // The system's question for location doesn't use up the minute.
     w=Fresh(YES,NO,&s);w.locator.status=kCLAuthorizationStatusNotDetermined;[s glassesAsked];for(int i=0;i<100;i++){w.now+=1;[s tick];}assert(s.nearby);
     w.locator.status=kCLAuthorizationStatusAuthorizedAlways;[s locationManagerDidChangeAuthorization:w.locator];Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==1);[s endNearby];
@@ -177,9 +212,10 @@ int main(void){@autoreleasepool{
     NSString *far=Last(w)[@"road"],*met=Last(w)[@"turn"];assert([far containsString:@"Saint Bartholomew"]&&[far containsString:@"…"]&&[far hasSuffix:TIONavMeters(170)]&&[met hasPrefix:@"Kowloon"]&&![met containsString:@"…"]);[s endNearby];
     // The words, in both languages, whole within what a scene carries.
     NSDictionary *words=@{@"nav.near.walk":@[@"Walk a few steps for the direction",@"走几步即可判断方向"],@"nav.near.none":@[@"No street near",@"附近没有街道"],@"nav.near.noMap":@[@"No map here yet",@"此处还没有地图"],@"nav.near.off":@[@"Location is off for RayNeo AI",@"RayNeo AI 的定位已关闭"],
+        @"nav.near.shut":@[@"Map without a route is off on the phone",@"无路线时的地图已关闭"],@"nav.near.shutHow":@[@"Turn it on in Cuckoo, Navigation",@"请在手机咕咕的导航页面开启"],
         @"nav.near.then":@[@"then Elm · 140 m",@"然后 Elm · 140 m"],@"nav.near.ends":@[@"Street ends · Elm",@"道路尽头 · Elm"],@"nav.near.old":@[@"Position from Elm",@"Elm 的位置"]};
     for(NSString *key in words)for(int i=0;i<2;i++){NSString *format=TIOTextForLanguage(key,i?TIOLangChinese:TIOLangEnglish),*said=[NSString stringWithFormat:format,@"Elm",@"140 m"];assert([said isEqual:words[key][i]]);
         NSDictionary *one=@{@"phase":@"nearby",@"meters":@0,@"nearbyWays":@0,@"turn":said,@"road":said};TNScene t;assert(TNVScene(one,NO,&t)&&!strcmp(t.turn,said.UTF8String)&&!strcmp(t.road,said.UTF8String));}
     [u removePersistentDomainForName:domain];[NSFileManager.defaultManager removeItemAtPath:Home error:nil];
-    puts("PASS the map without a route: asked once, started by the button or the glasses only, each state's words, 30 minutes after its page closed, End, older glasses, a trip in the same session or its own, location off");
+    puts("PASS the map without a route: off until its switch or the button asked and got a yes, started by the button or the glasses only, words while it is off, each state's words, 30 minutes after its page closed, End, older glasses, a trip in the same session or its own, location off");
 }return 0;}
