@@ -322,6 +322,7 @@ if selected('tmg4-host'):
         run('tmg4-identity',['python3','-I',FW/'tests/identity_test.py'])
         run('tmg25-repin-check',['python3','-I',FW/'tests/repin_check_test.py'])   # firmware/tools/repin.sh: only derived output pins may change, and its preflight refusals (no build)
         run('tmg26-repin-replace',['python3','-I',FW/'tests/repin_replace_test.py'])   # repin.sh replaces the pins and the label by a rename, so the next container never reads a half-known file; in scratch repositories, no container
+        run('tmg28-build-ref',['python3','-I',FW/'tests/build_ref_test.py'])   # toolchain/build.sh --ref builds a commit's own files and nothing of the working tree; in scratch repositories, no container
         run('tmg-release-label',['python3','-I',FW/'tests/release_label_test.py'])   # the label comes from firmware/RELEASE, not the folder name
         ctest('tmg4-menu-lang',[FW/'tests/menu_lang_test.c',FW/'src/global-remote-v1/lang_flag.c',FW/'src/global-remote-v1/lang_store.c'],FW/'src')
         ctest('tmg4-lang-store',[FW/'tests/lang_store_test.c',FW/'src/global-remote-v1/lang_store.c'],FW/'src')

@@ -365,26 +365,31 @@ def main():
     with tempfile.TemporaryDirectory(prefix='phone-pins-names-') as tmp:
         renamed=Path(tmp)/'renamed.zip';renamed.write_bytes(rewrite_zip(c41_zip.read_bytes(),{},{'amap_rtos_sdk':'amap_rtos_sdx'}))
         refused_with(lambda:pp.pins_for(renamed,'TMG27','1.0.7.22'),'a ZIP with a renamed payload, same row count','payload names are not the stock')
-    # --tree-release on an emuOnly tree: refused before any release lookup (a throwaway copy of the tool and build.py
-    # whose build-inputs.json says emuOnly; the releases file it is given does not exist, so a lookup would fail differently).
-    with tempfile.TemporaryDirectory(prefix='phone-pins-emu-') as tmp:
-        tmp=Path(tmp);(tmp/'tools').mkdir()
-        shutil.copy(FW/'tools/phone_pins.py',tmp/'tools');shutil.copy(FW/'build.py',tmp)
-        (tmp/'build-inputs.json').write_text(json.dumps({**tree_inputs,'emuOnly':True}))
-        copy_pp=load(tmp/'tools/phone_pins.py','phone_pins_emu_copy');err=io.StringIO()
-        with contextlib.redirect_stderr(err):code=copy_pp.main(['--tree-release','--releases',str(tmp/'missing.json')])
-        assert code==1 and '--tree-release: emuOnly tree has no phone release' in err.getvalue(),err.getvalue()
-    # --tree-release on a planted copy (the tool, build.py, TMG27's record and a RELEASE): it names C41 for the label
-    # TMG27, and on a later label (TMG28, same record) no release carries the tree build.
-    for label,want in (('TMG27','c41\n'),('TMG28',None)):
+    # --tree: a plain build of the tree against the record of the tree's label, in copies of the tool with a repository of their own. The
+    # build folder holds C41's ZIP under the tree's release name. A released label takes its tag's record and not the tree's file; an
+    # untagged one the tree's file; and only a file with exactly the tree's release name is read.
+    tmg27='StrixOS-1.0.7.22-CuckooOS-TMG27-CANDIDATE-NOT-APPROVED.zip';other_archive={**tree_inputs,'archive':{**tree_inputs['archive'],'sha256':'0'*64}}
+    no_archive={k:v for k,v in tree_inputs.items() if k!='archive'};good=c41_zip.read_bytes();flipped=bytearray(good);flipped[-1]^=1
+    for why,label,tag,tree,name,raw,want in (
+        ('a released tree',             'TMG27',tree_inputs,  tree_inputs,  tmg27,good,'TMG27: the build has SHA-256 '+c41['zip']['sha256']+", as fw/tmg27's build-inputs.json records"),
+        ('a released tree, other pins', 'TMG27',tree_inputs,  other_archive,tmg27,good,"as fw/tmg27's build-inputs.json records"),
+        ('a changed released tree',     'TMG27',other_archive,tree_inputs,  tmg27,good,ValueError("not the ZIP that fw/tmg27's build-inputs.json records: TMG27 is released, so a changed tree needs the next label")),
+        ('a release with no record',    'TMG27',None,         tree_inputs,  tmg27,good,ValueError("not the ZIP that fw/tmg27's build-inputs.json records")),
+        ('one other byte',              'TMG27',tree_inputs,  tree_inputs,  tmg27,bytes(flipped),ValueError("not the ZIP that fw/tmg27's build-inputs.json records")),
+        ('an untagged tree',            'TMG28',tree_inputs,  tree_inputs,  tmg27.replace('27','28'),good,'as build-inputs.json records'),
+        ('an untagged tree, other pins','TMG28',tree_inputs,  other_archive,tmg27.replace('27','28'),good,ValueError('not the ZIP that build-inputs.json records')),
+        ('an untagged tree, no pins',   'TMG28',tree_inputs,  no_archive,   tmg27.replace('27','28'),good,ValueError('not the ZIP that build-inputs.json records')),
+        ('the ZIP of another label',    'TMG28',tree_inputs,  tree_inputs,  tmg27,good,ValueError('No such file')),
+        ('an inject twin',              'TMG27',tree_inputs,  tree_inputs,  tmg27.replace('TMG27','TMG27-INJECT-3'),good,ValueError('No such file')),
+        ('an emulator-only tree',       'EMU-ONLY-X',tree_inputs,{**tree_inputs,'emuOnly':True},tmg27,good,'emulator-only tree: nothing for the phone')):
         with tempfile.TemporaryDirectory(prefix='phone-pins-tree-') as tmp:
-            tmp=Path(tmp);(tmp/'tools').mkdir()
-            shutil.copy(FW/'tools/phone_pins.py',tmp/'tools');shutil.copy(FW/'build.py',tmp)
-            (tmp/'build-inputs.json').write_text(json.dumps(tree_inputs));(tmp/'RELEASE').write_text(label+'\n')
-            copy_pp=load(tmp/'tools/phone_pins.py','phone_pins_tree_'+label);out,err=io.StringIO(),io.StringIO()
-            with contextlib.redirect_stdout(out),contextlib.redirect_stderr(err):code=copy_pp.main(['--tree-release','--releases',str(ED/'releases.json')])
-            if want:assert (code,out.getvalue())==(0,want),(code,out.getvalue(),err.getvalue())
-            else:assert code==1 and not out.getvalue() and 'no release carries the tree build '+label in err.getvalue(),err.getvalue()
+            tmp=Path(tmp);git(tmp,'init','-q');plant_tag(tmp,'TMG27',tag);(tmp/'firmware/tools').mkdir();(tmp/'build').mkdir()
+            for file in ('tools/phone_pins.py','build.py'):shutil.copy(FW/file,tmp/'firmware'/file)
+            (tmp/'firmware/build-inputs.json').write_text(json.dumps(tree));(tmp/'firmware/RELEASE').write_text(label+'\n');(tmp/'build'/name).write_bytes(raw)
+            copy_pp=load(tmp/'firmware/tools/phone_pins.py','phone_pins_tree_copy');out,err=io.StringIO(),io.StringIO()
+            with contextlib.redirect_stdout(out),contextlib.redirect_stderr(err):code=copy_pp.main(['--tree',str(tmp/'build')])
+            if isinstance(want,str):assert code==0 and out.getvalue().startswith('PHONEPINS_TREE_OK ') and want in out.getvalue(),(why,out.getvalue(),err.getvalue())
+            else:assert code==1 and not out.getvalue() and str(want) in err.getvalue(),(why,out.getvalue(),err.getvalue())
     # Every mode refuses each emulator-only condition on its own, --resolve included; the unplanted copy resolves c41.
     emu_planted(FW/'tools/phone_pins.py',None,ED/'releases.json',zips,'c41',None,tree_inputs)
     for why,(plant,_text) in EMU_PLANTS.items():emu_planted(FW/'tools/phone_pins.py',why,ED/'releases.json',zips,'c41',plant,tree_inputs)
@@ -545,5 +550,5 @@ def main():
             good=path.read_bytes();bad=bytearray(good);bad[100]^=1;path.write_bytes(bad)
             assert quiet(*IN,'--check',str(out_dir))[0]==1 and quiet(*IN,'--resolve','c41',*argv)[0]==1 and quiet(*IN,'--resolve','c41',*other)[0]==0
             path.write_bytes(good)
-    print('PASS phone pins: tree checks on the first release label record ('+where+'), version strings, C41 (TMG27 on 1.0.7.22, 1037-full, the ZIP and BTH its build record names) and its policy, the BTH keyed by the label own record (TMG27 on a TMG28 tree, by a planted record and by the real fw/tmg27; another BTH, no bth block and another ZIP refused), its two packages (TMG27 default, STOCK-1.0.7.22 = the pinned stock ZIP, and equal to the stock ZIP file in every member and the manifest with that pin moved; the TMG ZIP under the STOCK label, the stock ZIP under a TMG label and unknown labels refused; --resolve/--verify --package), ZIP size/SHA-256/base/stock-member/tree checks, emulator-only refusals in every mode (base mode on a fixture build.py), the tag rule (a tagged label only with the ZIP its tag records, the tree label before its tag only with the ZIP the tree records, any other label not at all; the 17 ZIPs of the former list refused by it under TMG2 to TMG40; --resolve only with a tag; git errors are no missing tag), releases.json validation, one block per release with the single release chosen without a define and several releases needing one, --check catches changed and stale outputs')
+    print('PASS phone pins: tree checks on the first release label record ('+where+'), version strings, C41 (TMG27 on 1.0.7.22, 1037-full, the ZIP and BTH its build record names) and its policy, the BTH keyed by the label own record (TMG27 on a TMG28 tree, by a planted record and by the real fw/tmg27; another BTH, no bth block and another ZIP refused), its two packages (TMG27 default, STOCK-1.0.7.22 = the pinned stock ZIP, and equal to the stock ZIP file in every member and the manifest with that pin moved; the TMG ZIP under the STOCK label, the stock ZIP under a TMG label and unknown labels refused; --resolve/--verify --package), ZIP size/SHA-256/base/stock-member/tree checks, emulator-only refusals in every mode (base mode on a fixture build.py), the tag rule (a tagged label only with the ZIP its tag records, the tree label before its tag only with the ZIP the tree records, any other label not at all; the 17 ZIPs of the former list refused by it under TMG2 to TMG40; --resolve only with a tag; git errors are no missing tag; --tree on a build of the tree), releases.json validation, one block per release with the single release chosen without a define and several releases needing one, --check catches changed and stale outputs')
 if __name__=='__main__':main()

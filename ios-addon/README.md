@@ -174,12 +174,13 @@ That is the commit level. `--candidate` runs every check with no cache, and `--r
 It first runs the build and symbol checks, the pins check, the toolchain check and the cache decision. At the commit level, the cache skips a half (firmware or phone) when a recorded pass had exactly the same inputs, and never with a dirty tree (`scripts/gate_cache.py` lists what each key covers). Then these lanes run at the same time:
 
 - the tree's stock addresses against the stock ZIP (`fw-rebase`), then the firmware layout checks (`fw-layout`);
-- one build of the firmware tree that must equal its pinned ZIP (`fw-tree-pin`; at `--release`, `fw-build` makes the build with its object checks and `fw-audit` follows);
+- one build of the firmware tree, which must be the ZIP that its label's build record names (`fw-build`). The stages that need the build start after it;
 - the node package tests, then the `host1037` stage: a `--build-only` package run of the newest release. It rebuilds `build/mapkit`, which the node tests read, so it waits for them;
+- at `--release`, the firmware's object checks and the audit of the build (`fw-objects`, `fw-audit`);
 - the source audit;
 - at `--release`, one pass that opens each preview screen once and checks its texts, rows and actions. `--preview` makes the whole set of pictures instead (English and Chinese, light and dark, and large text; about an hour): run it by hand when someone will look at them.
 
-One `test.py` run, for the newest release in `releases.json`, starts once `fw-layout` and `fw-tree-pin` have passed. The tree tests only itself: an older release is tested from its `app/cN` tag, with that tag's own tests. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips `test.py`, the node package tests and the `host1037` stage. `--serial` runs one stage at a time, in order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
+One `test.py` run, for the newest release in `releases.json`, starts once `fw-layout` and `fw-build` have passed. The tree tests only itself: an older release is tested from its `app/cN` tag, with that tag's own tests. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips `test.py`, the node package tests and the `host1037` stage. `--serial` runs one stage at a time, in order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
 
 To run `test.py` yourself, from this folder:
 
@@ -197,7 +198,7 @@ python3 test.py --release c41 --firmware <TMG27 ZIP> --stock-package <stock 1.0.
 - Steps run 8 at a time (`TIO_JOBS`), and `--serial` runs them one at a time, in order. The first failure stops new steps from starting, and the run ends naming each failed step.
 - Each step has a time limit: six times its time in [tests/step-seconds.json](tests/step-seconds.json), at least 120 s, or 600 s for a step not listed there. `TIO_TIMEOUT_SCALE` multiplies every limit. Each run writes its own times to `step-seconds.json` in its output folder. To re-measure, copy that file from a full gate run over `tests/step-seconds.json`.
 - `--half firmware` runs only the firmware groups (`tmg4-host`, `tmg9-wheel-hook`, `tmg9-detent`), and `--half phone` only the others; `--half-reason` is the reason recorded for the groups left out.
-- The gate passes `--layout-steps-done` (the `fw-layout` report: those steps are skipped here, with the reason) and `--tree-build` (the `fw-tree-pin` build). Without them, `test.py` runs those steps and builds the tree itself.
+- The gate passes `--layout-steps-done` (the `fw-layout` report: those steps are skipped here, with the reason) and `--tree-build` (the `fw-build` build). Without them, `test.py` runs those steps and builds the tree itself.
 - Logs and test binaries go to `build/tests`, or to `--out`, with `report.json` and `step-seconds.json`.
 
 Run the packager tests with `node --test package.test.mjs`.

@@ -13,13 +13,14 @@ ran the half's stages and the tree is still clean at the same commit.
 What the key covers (every input of the half; a change anywhere means the half runs):
   firmware: every tracked file outside ios-addon/, and in ios-addon/ the files the firmware checks read (test.py, its
             step times and manifest, AppUI.m, releases.json, the firmware pins, and the phone's copies of diagnostics and
-            backup_word, which tmg4-host compiles); the git tags (the font
-            table tests read one); the stock ZIP of the tree's base; the other $TURBO_INPUTS files and folders the
+            backup_word, which tmg4-host compiles); the other $TURBO_INPUTS files and folders the
             firmware checks read (FIRMWARE_EXTERNAL, with the source fonts); the optional lens_metrics.py
-            next to the checkout; the toolchain image; the host tools.
-  phone:    every tracked file; the stock 1.0.37 app's Info.plist, pinned binaries and FFmpegKit; the stock ZIP of the
-            tree's base, of every release's stock package, and stock 1.0.7.22; the host tools.
-  Both:     the cache entry's own format version.
+            next to the checkout.
+  phone:    every tracked file; the stock 1.0.37 app's Info.plist, pinned binaries and FFmpegKit; the stock ZIP of
+            every release's stock package, and stock 1.0.7.22.
+  Both:     the stock ZIP of the tree's base and the toolchain image (each half reads a build of the tree); the git tags
+            (a release's ZIP is the one its tag records, and the font table tests read a tag); the host tools; the
+            cache entry's own format version.
 No hit when the tree is not clean (any change or untracked file), when HEAD has no commit, or when the entry is
 missing, unreadable or for another key.
 """
@@ -83,15 +84,13 @@ def external(inputs, rel):
 
 
 def key(half, args):
-    parts = {'version': VERSION, 'half': half, 'tools': tools()}
+    parts = {'version': VERSION, 'half': half, 'tools': tools(), 'stock': sha_file(args.stock), 'toolchain': args.toolchain,
+             'tags': hashlib.sha256(git('show-ref', '--tags').encode()).hexdigest()}
     if half == 'firmware':
         parts['tracked'] = tracked(firmware_file)
-        parts['tags'] = hashlib.sha256(git('show-ref', '--tags').encode()).hexdigest()
-        parts['stock'] = sha_file(args.stock)
         parts['external'] = {rel: external(args.inputs, rel) for rel in FIRMWARE_EXTERNAL}
         lens = [p for p in (REPO.parent.parent / 'ds2/tools/lens_metrics.py', REPO.parent / 'ds2/tools/lens_metrics.py') if p.is_file()]
         parts['lensMetrics'] = sha_file(lens[0]) if lens else 'absent'
-        parts['toolchain'] = args.toolchain
     else:
         parts['tracked'] = tracked(lambda path: True)
         # host_selectors.py reads the FFmpegKit.
@@ -106,7 +105,6 @@ def key(half, args):
                 path = Path(args.inputs) / package['zip']['input']
                 stock[package['label']] = sha_file(path) if path.is_file() else 'absent'
         parts['stockPackages'] = stock
-        parts['stock'] = sha_file(args.stock)
         # The firmware of test.py's 1.0.37 host groups (its --stock-1722 default).
         stock1722 = Path(args.inputs) / 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip'
         parts['stock1722'] = sha_file(stock1722) if stock1722.is_file() else 'absent'
@@ -181,8 +179,8 @@ def main():
     parser.add_argument('--report')
     args = parser.parse_args()
     if args.command == 'check':
-        if not (args.stock and args.out and (args.toolchain if args.half == 'firmware' else args.app1037)):
-            parser.error('check needs --stock, --out and (firmware) --toolchain or (phone) --app1037')
+        if not (args.stock and args.out and args.toolchain and (args.half == 'firmware' or args.app1037)):
+            parser.error('check needs --stock, --out, --toolchain and (phone) --app1037')
         return check(args)
     if not (args.key and args.report):
         parser.error('record needs --key and --report')

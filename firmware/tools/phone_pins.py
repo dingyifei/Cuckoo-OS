@@ -40,6 +40,9 @@ Output (--write DIR / --check DIR):
   firmware-pins-<n>.json  the default package's pins with the release's policy at the top level, as before, and
                           "packages", every package's entry (there is no firmware-pins.json)
 
+--tree BUILD compares a plain build of this tree (the folder toolchain/build.sh wrote) with the record of the tree's label,
+by the same rule: a released label must still build the ZIP its tag records.
+
 Every version literal of the phone's OTA path comes from these macros: the accepted current OsVersion, the feed's
 query classifier, the type-5 OtaVersion, the official folder name, the feed's versionName/versionCode/download name,
 baseFirmware, and the member pins.
@@ -493,6 +496,24 @@ def release_pins(name, spec, archive, build=None, tree_spec=None, tree_label=Non
     return pins, members, policy
 
 
+def tree_build(folder):
+    """The ZIP of a plain build of this tree in folder, checked against the build record of the tree's label: (label,
+    SHA-256, where the record is), or None for an emuOnly tree, which has nothing for the phone. Only the file with the
+    tree's own release name is read, so an inject twin or an emulator ZIP beside it is never taken for the build."""
+    build = load_build()
+    spec = json.loads((FW/'build-inputs.json').read_text())
+    if build.emu_only(spec):
+        return None
+    label = release_label()
+    raw = (Path(folder)/build.archive_name()).read_bytes()
+    record, where = label_record(label, spec, label)
+    archive = record.get('archive') or {}
+    if (len(raw), sha256(raw), spec['stockBase']) != (archive.get('bytes'), archive.get('sha256'), record.get('stockBase')):
+        raise ValueError('the build of this tree is not the ZIP that ' + where + ' records' + (
+            '' if record is spec else ': ' + label + ' is released, so a changed tree needs the next label in firmware/RELEASE'))
+    return label, sha256(raw), where
+
+
 def package_entry(pins, policy):
     """One package as firmware-pins-<n>.json "packages" records it: its pins, kind, bundle resource, type-5 OtaVersion
     and accepted versions (the release-wide values stay at the top level)."""
@@ -597,26 +618,20 @@ def main(argv=None):
     mode.add_argument('--write', type=Path, metavar='DIR')
     mode.add_argument('--check', type=Path, metavar='DIR')
     mode.add_argument('--resolve', metavar='RELEASE', help="print the checked path of that release's ZIP (the first package, or --package)")
-    mode.add_argument('--tree-release', action='store_true', help="print the release whose ZIP is the tree's build")
+    mode.add_argument('--tree', type=Path, metavar='BUILD', help="check that the plain build of this tree in BUILD is the ZIP that its label's build record names")
     mode.add_argument('--verify', metavar='RELEASE', help='check --zip is that release (the first package, or --package) and matches its firmware-pins JSON in --dir')
     parser.add_argument('--package', metavar='LABEL', help='with --resolve or --verify: the package of the release with this label (for example STOCK-1.0.7.22)')
     parser.add_argument('--zip', type=Path)
     parser.add_argument('--dir', type=Path, default=ED)
     args = parser.parse_args(argv)
     try:
-        if args.tree_release:
-            tree = json.loads((FW/'build-inputs.json').read_text())
-            if load_build().emu_only(tree):
-                raise ValueError('--tree-release: emuOnly tree has no phone release')
         if args.package is not None and args.resolve is None and args.verify is None:
             raise ValueError('--package goes with --resolve or --verify')
-        releases = load_releases(args.releases)
-        if args.tree_release:
-            found = [n for n, s in releases.items() if package_spec(s)['firmware'] == release_label() and package_spec(s)['zip']['sha256'] == tree['archive']['sha256']]
-            if not found:
-                raise ValueError('no release carries the tree build ' + release_label())
-            print(found[0])
+        if args.tree is not None:
+            built = tree_build(args.tree)
+            print('PHONEPINS_TREE_OK %s: the build has SHA-256 %s, as %s records' % built if built else 'PHONEPINS_TREE_OK emulator-only tree: nothing for the phone')
             return 0
+        releases = load_releases(args.releases)
         if args.resolve is not None:
             if args.inputs is None or args.resolve not in releases:
                 raise ValueError('--resolve needs --inputs and a known release')

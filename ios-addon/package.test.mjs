@@ -319,6 +319,36 @@ test('gate: it needs the real 1.0.37 app, from package.env or the environment, a
  const calls=gate.split('\n').filter(l=>/^\s*python3 test\.py /.test(l)&&!l.includes('--firmware-only'));assert.equal(calls.length,1);
  assert.ok(calls[0].includes('--app1037 "$TURBO_APP1037"'));assert.equal(gate.split('--app1037 "$TURBO_APP1037"').length,3);
 });
+// The gate's order around the one build of the firmware tree: the script's own lines, with stand-ins that write down each lane and wait.
+test('gate: the tree is built once, before every stage that reads the build; a skipped half leaves out only its own stages',()=>{
+ const gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8');
+ const from=gate.indexOf('  active=lanes\n  if [[ $run_firmware == run || $run_phone == run ]]; then lane tree'),to=gate.indexOf('\n  lanes_wait\nfi\n',from);assert.ok(from>0&&to>from);
+ const run=(firmware,phone,level='commit',preview='')=>{const r=spawnSync('bash',['-c','set -euo pipefail\nlane(){ echo "lane $*"; }; lanes_wait(){ echo "wait $*"; }; report(){ echo "$1 $2"; }\n'+
+   'run_firmware=$1 run_phone=$2 level=$3 preview=$4 cache_firmware=f cache_phone=p both_skipped=b\n'+gate.slice(from,to),'gate',firmware,phone,level,preview],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout.trim().split('\n');};
+ const tree='lane tree fw-build:fw_build_stage',layout='lane layout fw-rebase:fw_rebase_stage fw-layout:fw_layout_stage',audit='lane audit source-audit:source_audit_stage',pack='lane package package-test:package_test_stage host1037:host1037_stage',tests='lane test test:test_stage',later=['skip fw-objects','skip fw-audit'];
+ assert.deepEqual(run('run','run'),[tree,layout,audit,'skip preview','wait tree',pack,...later,'wait layout',tests]);
+ assert.deepEqual(run('skip','run'),[tree,'skip fw-rebase','skip fw-layout',audit,'skip preview','wait tree',pack,...later,tests]);
+ assert.deepEqual(run('run','skip'),[tree,layout,audit,'skip preview','wait tree','skip package-test','skip host1037',...later,'wait layout',tests]);
+ assert.deepEqual(run('skip','skip'),['skip fw-build','skip fw-rebase','skip fw-layout',audit,'skip preview','skip package-test','skip host1037',...later,'skip test']);
+ assert.deepEqual(run('run','run','release','one-pass'),[tree,layout,audit,'lane preview preview:preview_stage','wait tree',pack,'lane objects fw-objects:fw_objects_stage fw-audit:fw_audit_stage','wait layout',tests]);
+ // One build into one folder, emptied at the start of the run; a released label is compared with its tag's record; no other ZIP stands in.
+ assert.equal(gate.split('firmware/build.py" --stock "$STOCK" --llvm-bin').length,2);assert.equal(gate.split('--out "$GATE/fw-build"\n').length,2);assert.match(gate,/\nrm -rf "\$GATE\/fw-build" "\$GATE\/cache"\n/);
+ const stage=gate.slice(gate.indexOf('\nfw_build_stage() {'),gate.indexOf('\n}\n',gate.indexOf('\nfw_build_stage() {')));
+ assert.match(stage,/\n  if \[\[ \$firmware_only == 0 \]\]; then python3 -I "\$PINS" --tree "\$GATE\/fw-build"; fi$/);
+ assert.equal(gate.split('$(fw_tree_zip)').length,5);assert.doesNotMatch(gate,/--tree-zip|tree_zip_arg|--tree-release|--compile-only/);
+});
+// A release is checked as it is committed: the script's own lines, on a scratch repository.
+test('gate: --release stops on a tree with changes or untracked files, and when git cannot say',()=>{
+ const gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8'),from=gate.indexOf('if [[ $level == release ]]; then\n  changes='),to=gate.indexOf('\nfi\n',from)+4;assert.ok(from>0&&from<gate.indexOf('\nmkdir -p "$GATE"'));
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gate-release-')),git=(...a)=>runFixtureCommand('git',['-C',dir,'-c','user.name=t','-c','user.email=t@example.invalid','-c','commit.gpgsign=false',...a]);
+ const run=(level='release',repo=dir)=>{const r=spawnSync('bash',['-c','set -euo pipefail\nREPO=$1 level=$2\n'+gate.slice(from,to)+'\necho on','gate',repo,level],{encoding:'utf8',env:{...process.env,GIT_CEILING_DIRECTORIES:os.tmpdir()}});return [r.status,r.stdout,r.stderr];};
+ try{
+  git('init','-q');fs.writeFileSync(path.join(dir,'a'),'1');git('add','.');git('commit','-qm','x');assert.deepEqual(run(),[0,'on\n','']);
+  fs.writeFileSync(path.join(dir,'b'),'');assert.deepEqual(run(),[1,'','--release needs a clean tree: commit or remove these first\n?? b\n']);assert.equal(run('candidate')[0],0);fs.rmSync(path.join(dir,'b'));
+  fs.writeFileSync(path.join(dir,'a'),'2');assert.deepEqual(run().slice(0,2),[1,'']);
+  fs.rmSync(path.join(dir,'.git'),{recursive:true});const r=run();assert.deepEqual(r.slice(0,2),[1,'']);assert.match(r[2],/--release: git status failed\n$/);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
 // The 1.0.37 package path in the gate, run with a stand-in for turbo-package.sh.
 test('gate: the newest release is built for 1037-full with the wire log; a failing build fails the stage',()=>{
  const gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8'),part=(a,b)=>{const i=gate.indexOf(a),n=gate.indexOf(b,i);assert.ok(i>=0&&n>i,a);return gate.slice(i,n);};

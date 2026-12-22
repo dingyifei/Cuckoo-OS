@@ -321,13 +321,13 @@ These phone builds and firmware versions were candidates and have no tag: C22 an
 
 ### Build an old release
 
-Check out its tag and use that tag's own scripts and README: `git worktree add <folder> app/cN`. This tree's `build.py` and packager build only the current release, the one in `releases.json`. The tag's `releases.json` or README names the inputs by their paths under `$TURBO_INPUTS`. Put a copy where the tag looks for it, and don't change the tag's paths or hashes. A rebuilt firmware ZIP must have the SHA-256 in the table. The tags up to `fw/tmg19` have no toolchain container: run their `build.py` in this tree's container with the command below. This way `fw/tmg10`, `11`, `12`, `15`, `17`, `18` and `19` rebuild byte for byte. `fw/tmg10` to `fw/tmg19` pin LLVM/LLD 23.1.5, and `fw/tmg20` and later 23.1.6. `fw/tmg9` pins 23.1.4, whose source hash must first be added to `firmware/toolchain/llvm-sources.json`, and its stock base is 1.0.5.5. TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, and TMG2 does not rebuild to the same bytes; its tag says why. Two firmware tests compare today's font tables with the ones at `fw/tmg22`, so keep that tag in your clone.
+Check out its tag and use that tag's own scripts and README: `git worktree add <folder> app/cN`. This tree's `build.py` and packager build only the current release, the one in `releases.json`. The tag's `releases.json` or README names the inputs by their paths under `$TURBO_INPUTS`. Put a copy where the tag looks for it, and don't change the tag's paths or hashes. A rebuilt firmware ZIP must have the SHA-256 in the table. For the firmware alone there is one command, run from this tree. It builds the tag's own files with the tag's `build.py`, pins and stock ZIP, also for the tags up to `fw/tmg19`, which have no toolchain container of their own:
 
 ```sh
-# From this tree; <folder> is the tag's worktree, <stock zip> its stock firmware
-bash firmware/toolchain/run.sh --pins <folder>/firmware/build-inputs.json --ro <stock zip> --rw <folder> -- \
-  python3 -I <folder>/firmware/build.py --stock <stock zip> --llvm-bin /opt/llvm/bin --out <folder>/out
+bash firmware/toolchain/build.sh OUT --ref fw/tmgN
 ```
+
+This way every tag from `fw/tmg10` to `fw/tmg27` rebuilds byte for byte. `fw/tmg10` to `fw/tmg19` pin LLVM/LLD 23.1.5, and `fw/tmg20` and later 23.1.6. `fw/tmg9` pins 23.1.4, whose source hash must first be added to `firmware/toolchain/llvm-sources.json`, and its stock base is 1.0.5.5. TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, and TMG2 does not rebuild to the same bytes; its tag says why. Two firmware tests compare today's font tables with the ones at `fw/tmg22`, and `phone_pins.py` reads the tags of the releases it lists, so keep the tags in your clone.
 
 ## Not included
 
