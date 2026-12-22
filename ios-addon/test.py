@@ -393,7 +393,7 @@ if selected('tmg4-host'):
         ctest('tuner-tile-config',[FW/'tests/tile_config_test.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src',['-DTD_STOCK_10722=1','-DTIO_TUNER=1'])
         ctest('p722-grid-10722',[FW/'tests/focus_grid_test.c',FW/'src/focus-v1/focus_menu.c',FW/'src/common-v1/tio_text.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src',['-DTD_STOCK_10722=1','-DTIO_TUNER=1'])   # the 1.0.7.22 Focus grid (port-1 step 4d): stock's own items from the list rule, ordered, with stock's label and image source, our six with our art and dots, grid layouts only
         ctest('p722-menu-records',[FW/'tests/menu_records_test.c'],FW/'src')   # menu_records.h (1.0.7.22 records hook, step 4c): ours by short-form id only, stock's records kept in order byte for byte, ours appended in order, exact block, refusals, no duplicate on a second append
-        ctest('p722-focus-list',[FW/'tests/focus_list_test.c'],FW/'src')   # focus_list.h (1.0.7.22 grid list rule, step 4d RD3): reads only a whole list the records hook built; every mismatch stands the overlay down
+        ctest('p722-focus-list',[FW/'tests/focus_list_test.c'],FW/'src')   # focus_list.h (1.0.7.22 grid list rule, step 4d RD3): reads only a whole list the records hook built; every mismatch stands the overlay down; the icon rows of RayNeo's nine apps by full name, none for any other
         layout_step('tmg12-menu-tail')
         layout_step('tmg12-nav-service')
         layout_step('tmg12-unarmed-services')

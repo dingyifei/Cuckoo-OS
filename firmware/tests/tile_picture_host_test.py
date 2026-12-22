@@ -4,6 +4,7 @@ The C goes from an output pixel to the picture's pixels. This file goes the othe
 centre, belongs to one output pixel. Both must give the same bytes for the twelve launcher_applist_image_* pictures of the
 stock ZIP (read from it, never stored or printed) and for made-up ones: wide, tall, odd, with a longer row than needed,
 and smaller than the canvas, in both canvas sizes of the grid. One pixel on each side of the canvas stays black.
+All twelve must be 68x68 pictures of 2376 bytes: menu10.c m8_hook_tile puts ours, of that size, in their place.
 
   python3 -I firmware/tests/tile_picture_host_test.py --stock <the tree's stock ZIP> [--out <dir>]
 """
@@ -28,6 +29,7 @@ def stock_pictures(stock):
         offset, size, fmt, w, h, stride = struct.unpack_from('<IIHHHH', b, entry + 48)
         if name.startswith(PREFIX):
             assert fmt == 9, '%s: format %d, want I4' % (name.decode(), fmt)
+            assert (w, h, stride, size) == (68, 68, 34, 2376), '%s: not the kind and size of our own pictures for these tiles (tile_art.h)' % name.decode()
             found[name.decode()] = (w, h, stride, b[offset:offset + size])
     assert len(found) == 12, 'want 12 tile pictures in images.bin, found %d' % len(found)
     return found

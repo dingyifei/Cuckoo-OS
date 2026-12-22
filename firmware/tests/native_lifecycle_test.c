@@ -87,14 +87,19 @@ int main(void){
 }
 #else
 /* ---- 1.0.7.22 (port-1 steps 4b-4d): stock's list launches by id. native_ui_host_test.py slices menu10.c's records reader
- * (records, tile_of, m8_page_up), the tile hook (plain, rect, glyph, m8_hook_tile), m8_hook_launch_id, the lifecycle hooks
+ * (records, tile_of, m8_page_up), the tile hook (m8_hook_tile), m8_hook_launch_id, the lifecycle hooks
  * and m8_hook_event, unchanged. The menu object here is
  * in host words (stock_words_host.h), its records vector built by the records hook's helper (menu_records.h) over synthetic stock
  * ids. Launch: a module record's id opens that module's page, then fm_sync hides the grid at once (RD10); any other id goes to
  * stock's launch. Event: stock's list handler gets every key but, while a module page is up, the keys other than confirm and back. */
 #include <stdlib.h>
 #include <string.h>
+static char arena[1024];   /* the texts of long-form ids: a record's 32-bit text word is an offset here, 0 is none */
+#define M8_ID_PTR(word) ((const char *)(arena+(word)))
 #include "music-runtime-v1/menu_records.h"
+#include "focus-v1/focus_list.h"
+#include "focus-v1/tile_art.h"
+#include "focus-v1/tile_picture.h"
 #include "stock_words_host.h"
 typedef struct {void *camera,*apps,*focus,*music;} Slot;
 static Slot nav;
@@ -154,27 +159,20 @@ static void m8_page_knob(void *page,int32_t delta,bool press){knob_page=page;if(
 static bool guard_on=true;static bool tb_guard_on(void){return guard_on;}
 static unsigned board_notes;static const char *board_note;
 static unsigned tb_note_app(const char *name){board_notes++;board_note=name;return 0;}
-/* m8_hook_tile and the glyph it draws (plain, rect, glyph): stock's per-tile builder and every LVGL call, recorded. Each
- * created object is one cell of `made`, with its parent kept. */
-static unsigned stock_tiles,hides,deletes;static int stock_tile_i=-1;static void *hidden_obj;
-/* Stock's per-tile builder makes tile i's object and image and stores them in the menu's tile vector: here the stub stores
- * stock_obj[i] and stock_img[i] (NULL for a part it does not make). The tests empty tile i before each call, so a read of
- * the tile before stock's builder runs sees NULL. */
-enum {STOCK_TILES=16};static void *stock_obj[STOCK_TILES],*stock_img[STOCK_TILES];
-static void stock_tile(void *p,int i){assert(p==words&&i>=0&&i<STOCK_TILES);stock_tiles++;stock_tile_i=i;
+/* m8_hook_tile: stock's per-tile builder and the two LVGL calls that follow it, recorded.
+ * Stock's builder makes tile i's object and picture and stores them in the menu's tile vector: here the stub stores stock_obj[i] and
+ * stock_img[i] (NULL for a part it does not make). The tests empty tile i before each call, so a read of the tile before stock's
+ * builder runs sees NULL. */
+enum {STOCK_TILES=20};static void *stock_obj[STOCK_TILES],*stock_img[STOCK_TILES];
+static unsigned stock_tiles,sets,aligns;static int stock_tile_i=-1;static void *set_on,*align_on;static const void *set_to;
+static void stock_tile(void *p,int i){assert(p==words&&i<STOCK_TILES);stock_tiles++;stock_tile_i=i;if(i<0)return;
  uint8_t *begin;memcpy(&begin,(uint8_t *)p+TIO_STOCK_MENU_TILE_BEGIN,sizeof begin);assert(begin);
  uint8_t *t=begin+(size_t)i*TIO_STOCK_MENU_TILE_BYTES;
  memcpy(t+TIO_STOCK_MENU_TILE_OBJ,&stock_obj[i],sizeof stock_obj[i]);memcpy(t+TIO_STOCK_MENU_TILE_IMAGE,&stock_img[i],sizeof stock_img[i]);}
-enum {MADE_MAX=32};static int made[MADE_MAX];static void *made_parent[MADE_MAX];static unsigned creates;
-static void *tio_lv_obj_create_ex(void *parent,uint32_t flags){assert(parent&&!flags&&creates<MADE_MAX);made_parent[creates]=parent;return &made[creates++];}
-static void menu_remove_styles(void *o){assert(o);}
-static void tio_lv_obj_remove_flag(void *o,uint32_t f){assert(o&&f);}
-static void tio_lv_obj_set_size(void *o,int w,int h){assert(o&&w>0&&h>0);}
-static void tio_lv_obj_set_style_bg_color(void *o,uint32_t c,uint32_t s){assert(o&&!s);(void)c;}
-static void tio_lv_obj_set_style_bg_opa(void *o,uint8_t a,uint32_t s){assert(o&&!s);(void)a;}
-static void native_align(void *o,int a,int x,int y){assert(o);(void)a;(void)x;(void)y;}
-static void tio_lv_obj_delete(void *o){assert(o);deletes++;}
-static void tio_lv_obj_add_flag(void *o,uint32_t f){assert(f==TIO_STOCK_OBJ_FLAG_HIDDEN);hides++;hidden_obj=o;}
+static void tio_lv_image_set_src(void *o,const void *source){assert(o&&source);sets++;set_on=o;set_to=source;}
+static void native_align(void *o,int a,int x,int y){assert(o&&a==1&&x==21&&y==0);aligns++;align_on=o;}   /* top left */
+static const unsigned icon_rows[M8_RECORD_TILES]={8,9,10,11,14,12,13};   /* the icon rows of our seven tiles, by tile id, written a second time */
+unsigned fm_icon_row(unsigned id){assert(id<M8_RECORD_TILES);return icon_rows[id];}
 #include "menu_lifecycle.inc"
 static void put(void *p,unsigned off,void *v){memcpy((uint8_t *)p+off,&v,sizeof v);}
 static M8Records *vec(void){return (M8Records *)(void *)(words+TIO_STOCK_MENU_RECORDS);}
@@ -198,29 +196,38 @@ int main(void){
   uint8_t *fake=r2+RECORD_TEXT+n2+1;assert(fake+RECORD_TEXT+nc+1<=r2+M8_RECORD_BYTES);fake[0]=(uint8_t)(nc<<1);memcpy(fake+RECORD_TEXT,cam,nc+1);   /* short form: length << 1, the text, its NUL */
   off_boundary=(const char *)fake+RECORD_TEXT;assert(m8_record_tile(fake)==TIO_TILE_CAMERA&&tile_of(words,RECORD_TWO)<0);}
  for(int i=-1;i<18;i++)assert(tile_of(words,i)==(i>=9&&i<16?ids[i-9]:-1));
- /* The tile hook: a vector of 16 tiles at TIO_STOCK_MENU_TILE_BEGIN, each emptied before its call and filled by stock's
-  * builder (the stub above) with its own object and image, so the hook can only read them after that call. A stock
-  * record's tile is stock's alone. A module record's tile gets its image hidden and the glyph drawn as a child of the tile
-  * object, each rect a child of the glyph. A tile with no object gets nothing more; one with no image gets only the glyph;
-  * an unarmed menu's tiles are stock's. This checks our code's use of TIO_STOCK_MENU_TILE_OBJ and
-  * TIO_STOCK_MENU_TILE_IMAGE against this host model only, not that stock keeps the object and the image at those
-  * offsets: TIO_STOCK_MENU_TILE_OBJ has its two stock witnesses in tests/stock_layout_test.py, and
-  * TIO_STOCK_MENU_TILE_IMAGE has one there and a run-time second witness from the emulator read E4. */
- {enum {TILES=16};_Alignas(16) static uint8_t tiles[TILES*TIO_STOCK_MENU_TILE_BYTES];static int objects[TILES],images[TILES];uint8_t *at[TILES];
-  _Static_assert(TILES==STOCK_TILES,"one stub entry per tile");
-  for(unsigned i=0;i<TILES;i++){at[i]=tiles+i*TIO_STOCK_MENU_TILE_BYTES;stock_obj[i]=&objects[i];stock_img[i]=&images[i];}
+ /* The tile hook, over a list of its own: long-form ids in an order that is not stock's, then our seven, then one plug-in. Every tile
+  * is emptied before its call and filled by stock's builder (the stub above) with its own object and picture, so the hook can only read
+  * them after that call. The tiles of RayNeo's nine apps and ours get our drawing of their row, once, on the tile's own picture; every
+  * other tile stays stock's: Muse, an unknown name, an app that stock doesn't know (type 1), a plug-in. So do an index below 0, a tile
+  * without a picture and every tile of an unarmed menu. This checks our code's use of TIO_STOCK_MENU_TILE_IMAGE against this host model
+  * only, not that stock keeps the picture at that offset: tests/stock_layout_test.py has one stock witness for it and a run-time second
+  * one from the emulator read E4. */
+ {static const struct {const char *name;uint32_t type;unsigned row;} apps_in[]={{"translation",0,15},{"musechat",0,FM_ART_NONE},{"todo",0,3},{"recorder",0,0},
+   {"recorder",1,FM_ART_NONE},{"ai_memory",0,6},{"conversationAssist",0,2},{"unknownXY",0,FM_ART_NONE},{"focusmode",0,7},{"navigation",0,4},{"aiSubtitle",0,1},{"prompter",0,5}};
+  enum {APPS_IN=sizeof apps_in/sizeof *apps_in,RECORDS=APPS_IN+7,TILES=RECORDS+1};_Static_assert(TILES==STOCK_TILES,"one stub entry per tile");
+  _Alignas(16) static uint8_t tiles[TILES*TIO_STOCK_MENU_TILE_BYTES];static int objects[TILES],images[TILES];
+  M8Records kept=*vec(),list={0};unsigned want[TILES];uint32_t at=4;
+  list.begin=calloc(APPS_IN,M8_RECORD_BYTES);assert(list.begin);list.end=list.cap=list.begin+APPS_IN*M8_RECORD_BYTES;
+  for(unsigned i=0;i<APPS_IN;i++){const int n=snprintf(arena+at,sizeof arena-at,"com.rayneo.liteos.%s",apps_in[i].name);assert(n>10&&at+(unsigned)n<sizeof arena);
+   const uint32_t word[5]={(uint32_t)n<<1|1u,(uint32_t)n,at,apps_in[i].type,0};memcpy(list.begin+i*M8_RECORD_BYTES,word,sizeof word);at+=(uint32_t)n+1;want[i]=apps_in[i].row;}
+  assert(m8_records_append(&list,ids,7,malloc,free)==7&&m8_records_count(&list)==RECORDS);memcpy(vec(),&list,sizeof list);
+  for(unsigned i=0;i<7;i++)want[APPS_IN+i]=icon_rows[ids[i]];
+  want[RECORDS]=FM_ART_NONE;
+  for(unsigned i=0;i<TILES;i++){stock_obj[i]=&objects[i];stock_img[i]=&images[i];}
   put(words,TIO_STOCK_MENU_TILE_BEGIN,tiles);put(words,TIO_STOCK_MENU_TILE_END,tiles+sizeof tiles);
-  for(int i=0;i<TILES;i++){unsigned s=stock_tiles,h=hides;creates=0;hidden_obj=NULL;memset(at[i],0,TIO_STOCK_MENU_TILE_BYTES);
-   m8_hook_tile(words,i);assert(stock_tiles==s+1&&stock_tile_i==i&&deletes==0);
-   if(i<9){assert(hides==h&&creates==0);continue;}
-   assert(hides==h+1&&hidden_obj==&images[i]&&creates>1&&made_parent[0]==&objects[i]);
-   for(unsigned k=1;k<creates;k++)assert(made_parent[k]==&made[0]);}
-  stock_obj[12]=NULL;memset(at[12],0,TIO_STOCK_MENU_TILE_BYTES);{unsigned s=stock_tiles,h=hides;creates=0;m8_hook_tile(words,12);assert(stock_tiles==s+1&&hides==h&&creates==0);}
-  stock_obj[12]=&objects[12];
-  stock_img[13]=NULL;memset(at[13],0,TIO_STOCK_MENU_TILE_BYTES);{unsigned s=stock_tiles,h=hides;creates=0;m8_hook_tile(words,13);assert(stock_tiles==s+1&&hides==h&&creates>1&&made_parent[0]==&objects[13]);}
-  stock_img[13]=&images[13];
-  unarmed=true;memset(at[9],0,TIO_STOCK_MENU_TILE_BYTES);{unsigned s=stock_tiles,h=hides;creates=0;m8_hook_tile(words,9);assert(stock_tiles==s+1&&hides==h&&creates==0);}unarmed=false;
-  put(words,TIO_STOCK_MENU_TILE_BEGIN,NULL);put(words,TIO_STOCK_MENU_TILE_END,NULL);}
+  #define TILE(i) do{memset(tiles,0,sizeof tiles);stock_tiles=sets=aligns=0;set_on=align_on=NULL;m8_hook_tile(words,i);assert(stock_tiles==1&&stock_tile_i==(i)&&sets==aligns);}while(0)
+  unsigned drawn=0;for(int i=0;i<TILES;i++){TILE(i);if(want[i]==FM_ART_NONE){assert(!sets);continue;}
+   assert(sets==1&&set_on==&images[i]&&align_on==&images[i]&&set_to==&fm_tile_art[want[i]]);drawn|=1u<<want[i];}
+  assert(drawn==0xffff);   /* every icon is some tile's */
+  TILE(-1);assert(!sets);
+  stock_img[0]=NULL;TILE(0);assert(!sets);stock_img[0]=&images[0];
+  unarmed=true;TILE(0);assert(!sets);TILE(RECORDS-1);assert(!sets);unarmed=false;
+  #undef TILE
+  /* The grid takes these pictures as it takes stock's own (tile_picture.h). */
+  static uint8_t shrunk[32*32];for(unsigned i=0;i<16;i++)for(unsigned size=28;size<=32;size+=4){unsigned lit=0;assert(fm_tile_picture(&fm_tile_art[i],size,shrunk));
+   for(unsigned p=0;p<size*size;p++)if(shrunk[p]>127)lit++;assert(lit>40);}
+  put(words,TIO_STOCK_MENU_TILE_BEGIN,NULL);put(words,TIO_STOCK_MENU_TILE_END,NULL);memcpy(vec(),&kept,sizeof kept);free(list.begin);}
  /* Launch by id: a stock record goes to stock's launch with its own id; a module record opens that module, after the knob cancel, and
   * fm_sync runs after the page opened (the grid hides in the same event). The board notes the launch (its guard on). */
  for(unsigned i=0;i<16;i++){unsigned sl=stock_launches,o=opens,s=syncs,c=canceled,b=board_notes;opened=UINT32_MAX;
@@ -259,6 +266,6 @@ int main(void){
  {unsigned m=module,d=stock_destroys,f=forgets,c=canceled;m8_hook_destroy(words);assert(stock_destroys==d+1&&forgets==f+1&&module==m&&canceled==c+1);}
  camera_up=true;{unsigned s=stock_events,c=canceled;assert(m8_hook_event(words,NULL));assert(stock_events==s+1&&canceled==c);}camera_up=false;
  unarmed=false;free(vec()->begin);
- puts("PASS native menu lifecycle 1.0.7.22: hide/destroy cancel the knob and an armed destroy disarms; a module record's tile hides its image and gets the glyph on its object, stock tiles and object-less tiles stay stock's; launch by id: stock ids to stock, module records open their page then fm_sync, off-list ids to stock; a page up keeps stock's list from every key but confirm and back; an unarmed menu is stock's");
+ puts("PASS native menu lifecycle 1.0.7.22: hide/destroy cancel the knob and an armed destroy disarms; our tiles and those of RayNeo's nine apps, matched by full name, show our drawing on stock's own picture object, every other tile stays stock's; launch by id: stock ids to stock, module records open their page then fm_sync, off-list ids to stock; a page up keeps stock's list from every key but confirm and back; an unarmed menu is stock's");
 }
 #endif

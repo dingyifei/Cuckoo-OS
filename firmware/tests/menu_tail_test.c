@@ -224,6 +224,8 @@ void tio_lv_obj_add_flag(void *o,uint32_t f){(void)o;(void)f;ui();}
 void tio_lv_obj_remove_flag(void *o,uint32_t f){(void)o;(void)f;ui();}
 void tio_lv_obj_set_style_bg_color(void *o,uint32_t c,uint32_t s){(void)o;(void)c;(void)s;ui();}
 void tio_lv_obj_set_style_bg_opa(void *o,uint8_t a,uint32_t s){(void)o;(void)a;(void)s;ui();}
+void tio_lv_image_set_src(void *o,const void *source){(void)o;(void)source;ui();}
+unsigned fm_icon_row(unsigned id){return id;}
 void menu_remove_styles(void *o){(void)o;ui();}
 void menu_opa(void *o,uint8_t a,uint32_t s){(void)o;(void)a;(void)s;ui();}
 void menu_translate(void *o,int x,uint32_t s){(void)o;(void)x;(void)s;ui();}
@@ -480,7 +482,7 @@ int main(void){
   for(int i=0;i<(int)(STOCK_RECORDS+TIO_MENU_ITEMS)+1;i++){unsigned s=stock_calls[S_LABEL_KEY];const char *key=m8_hook_label_key(app,i);
     bool module=i>=(int)STOCK_RECORDS&&i<(int)(STOCK_RECORDS+TIO_MENU_ITEMS);
     assert(module?(!strcmp(key,"x")&&stock_calls[S_LABEL_KEY]==s):(key==stock_id(i)&&stock_calls[S_LABEL_KEY]==s+1));}
-  /* tile: stock draws every tile; a module record's tile without its object gets no glyph */
+  /* tile: stock draws every tile; a module record's tile without its picture gets none of ours */
   {static uint8_t tiles[(STOCK_RECORDS+TIO_MENU_ITEMS)*TIO_STOCK_MENU_TILE_BYTES];put_ptr(TIO_STOCK_MENU_TILE_BEGIN,tiles);unsigned u=ui_calls;
    for(int i=0;i<(int)(STOCK_RECORDS+TIO_MENU_ITEMS);i++){unsigned s=stock_calls[S_TILE];m8_hook_tile(app,i);assert(stock_calls[S_TILE]==s+1&&tile_asked==i);}
    assert(ui_calls==u);}

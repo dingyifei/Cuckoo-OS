@@ -21,16 +21,15 @@ fm_destroy of focus_menu_native.c (the list layout and item callbacks of its
 1.0.7.22 block, fm_list_changing, deleted, dispose, tick, room, live_sync,
 fm_relayout, fm_sync, fm_show, fm_hide, fm_destroy), and menu10.c's 1.0.7.22
 records reader and page check (records, tile_of, m8_page_up), the tile hook
-(plain, rect, glyph, m8_hook_tile) and m8_hook_launch_id with the lifecycle
-hooks. The models' 1.0.7.22 forms read the stock objects through
-tests/stock_words_host.h (one target word per host word). Three mutants of
-m8_hook_tile (the glyph drawn on the image; the object and image reads swapped;
-the tile read before stock's per-tile builder runs, which the model's builder
-stub fills in) must each fail native_lifecycle_test. That checks our code's use of
-TIO_STOCK_MENU_TILE_OBJ and TIO_STOCK_MENU_TILE_IMAGE against the host model,
-not that stock keeps its tile object and image there: TIO_STOCK_MENU_TILE_OBJ
-has its two stock witnesses in tests/stock_layout_test.py, and
-TIO_STOCK_MENU_TILE_IMAGE has one there and a run-time second witness from the
+(m8_hook_tile) and m8_hook_launch_id with the lifecycle hooks. The models'
+1.0.7.22 forms read the stock objects through tests/stock_words_host.h (one
+target word per host word). Five mutants of m8_hook_tile (the tile's object taken
+for its picture; the tile read before stock's per-tile builder runs, which the
+model's builder stub fills in; the tile id taken for the icon row; an app without
+a drawing not left alone; the picture at x 0) must each fail
+native_lifecycle_test. That checks our code's use of TIO_STOCK_MENU_TILE_IMAGE
+against the host model, not that stock keeps its picture there: it has one stock
+witness in tests/stock_layout_test.py and a run-time second witness from the
 emulator read E4.
 """
 from pathlib import Path
@@ -72,9 +71,7 @@ def main():
         event=menu[menu.index('bool m8_hook_event(void *app,void *event)'):menu.index('\nvoid tio_hook_file(')]
         if ten:   # 1.0.7.22: stock launches by id through m8_hook_launch_id; the records reader and m8_page_up it and the event hook use
             reader=menu[menu.index('static M8Records *records(void *app)'):menu.index("\n/* Call sites of stock's record builder")]
-            tile=menu[menu.index('static void *plain(void *parent,int w,int h)'):menu.index("\n/* Entry of stock's label key")]
-            for name in ('static bool rect(','static void glyph(','void m8_hook_tile(void *app,int i)'):
-                assert tile.count(name)==1,'menu10.c: want one %s in the plain()..m8_hook_tile slice'%name
+            tile=menu[menu.index('void m8_hook_tile(void *app,int i)'):menu.index("\n/* Entry of stock's label key")]
             launch=menu[menu.index('bool m8_hook_launch_id(const char *id)'):menu.index("\n/* Entry of stock's knob listener")]
             (out/'menu_lifecycle.inc').write_text(reader+'\n'+tile+'\n'+launch+'\n'+lifecycle+'\n'+event+'\n')
         else:
@@ -88,13 +85,14 @@ def main():
             exe=out/name
             subprocess.run([*CC,*base,'-I',str(out),'-I',str(FW/'src'),str(FW/'tests'/(name+'.c')),*[str(o) for o in extra],'-o',str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
-        if ten:   # m8_hook_tile's two tile field reads: each mutant compiles and must fail native_lifecycle_test
+        if ten:   # m8_hook_tile: each mutant compiles and must fail native_lifecycle_test
             good=(out/'menu_lifecycle.inc').read_text()
-            mutants=(('the glyph drawn on the image',(('glyph(obj,k);','glyph(image,k);'),)),
-                     ('the object and image reads swapped',(('void *obj=ptr(tile,TIO_STOCK_MENU_TILE_OBJ),*image=ptr(tile,TIO_STOCK_MENU_TILE_IMAGE);',
-                      'void *obj=ptr(tile,TIO_STOCK_MENU_TILE_IMAGE),*image=ptr(tile,TIO_STOCK_MENU_TILE_OBJ);'),)),
-                     ("the tile read before stock's builder runs",(('stock_tile(app,i);int k=tile_of(app,i);if(k<0)return;',
-                      'int k=tile_of(app,i);if(k<0){stock_tile(app,i);return;}'),('if(!obj)return;','stock_tile(app,i);if(!obj)return;'))))
+            read='void *image=ptr((uint8_t *)ptr(app,TIO_STOCK_MENU_TILE_BEGIN)+(size_t)i*TIO_STOCK_MENU_TILE_BYTES,TIO_STOCK_MENU_TILE_IMAGE);'
+            mutants=(("the tile's object taken for its picture",((read,read.replace('TILE_IMAGE','TILE_OBJ')),)),
+                     ("the tile read before stock's builder runs",((read,''),('stock_tile(app,i);if(','void *image=NULL;if(i>=0)image='+read[len('void *image='):]+'stock_tile(app,i);if('))),
+                     ('the tile id taken for the icon row',(('fm_icon_row((unsigned)k)','(unsigned)k'),)),
+                     ('an app without a drawing not left alone',(('if(row==FM_ART_NONE)return;',''),)),
+                     ('the picture at x 0',(('native_align(image,1,21,0)','native_align(image,1,0,0)'),)))
             for n,(label,changes) in enumerate(mutants):
                 text=good
                 for old,new in changes:

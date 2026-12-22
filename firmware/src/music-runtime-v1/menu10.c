@@ -371,7 +371,7 @@ void m8_hook_show(void *app){if(!tail(app)){if(m8_tail_canary_broken(app))trace(
  *   tiles appended after stock's records, in the stored order (menu_records.h); an unarmed menu gets stock's list only.
  * rebuild: stock rebuilds its list at every connect and disconnect, when the phone's list arrives and when an app is added
  *   or removed. That deletes every child of the list's root, the open module page too, so with a page up it waits.
- * tile:    after stock draws a module record's tile (its placeholder image), the module's glyph replaces the image.
+ * tile:    after stock draws a tile, the module records' tiles and those of RayNeo's nine apps get our drawing as their picture.
  * label:   stock asks for each record's label key; a module record answers with its name in the module's language, which
  *   stock's text lookup does not know and so shows as given.
  * launch:  stock's launch by id; a module id opens the module page, any other id goes to stock (after the board note).
@@ -379,10 +379,14 @@ void m8_hook_show(void *app){if(!tail(app)){if(m8_tail_canary_broken(app))trace(
  *   end the list goes on at the other. While stock's shortcut chooser covers the page, the page gets nothing.
  * Every hook does stock's work only for an unarmed menu. */
 #include "menu_records.h"
+#include "../focus-v1/focus_list.h"
+#include "../focus-v1/tile_art.h"
 #include "../menu-grid-v2/tile_config.h"
 #include "../common-v1/knob_fast.h"
 _Static_assert(TIO_MENU_ITEMS==M8_RECORD_TILES&&TIO_STOCK_RECORD_BYTES==M8_RECORD_BYTES&&TIO_STOCK_STRING_SHORT_MAX==M8_SHORT_MAX,
                "one record id per module tile; the record and string layout of stock_layout.h");
+_Static_assert(M8_LONG_LENGTH==TIO_STOCK_STRING_LONG_LENGTH&&M8_LONG_TEXT==TIO_STOCK_STRING_LONG_TEXT&&M8_RECORD_TYPE==TIO_STOCK_RECORD_TYPE,
+               "the long string form and the type word of stock_layout.h");
 extern void stock_records(M8Records *),stock_tile(void *,int),stock_knob(int32_t,void *),stock_rebuild(void *),stock_labels(void *),stock_motion_jump(void *,int);
 extern const char *stock_label_key(void *,int);
 extern bool stock_launch_id(const char *);
@@ -416,37 +420,19 @@ bool m8_hook_rebuild_held(void *app){
   if(!tail(app)||!fm_tiles_hold(app,m8_page_up(app)))return false;
   trace(151,0);return true;
 }
-/* A plain child object, as the 1.0.6.11 carousel made them: no theme style, not clickable, not scrollable. */
-static void *plain(void *parent,int w,int h){
-  void *o=tio_lv_obj_create_ex(parent,0);if(!o)return NULL;
-  menu_remove_styles(o);tio_lv_obj_remove_flag(o,2);tio_lv_obj_remove_flag(o,16);tio_lv_obj_set_size(o,w,h);return o;
-}
-/* One rect of a glyph: a green block. */
-static bool rect(void *parent,int w,int h,int x,int y){
-  void *o=plain(parent,w,h);if(!o)return false;
-  tio_lv_obj_set_style_bg_color(o,0x00ff00,0);tio_lv_obj_set_style_bg_opa(o,255,0);native_align(o,1,x,y);return true;
-}
-/* The 1.0.6.11 carousel glyphs (65 x 65), by module tile id. */
-static void glyph(void *parent,int k){
-  static const int8_t art[][14][4]={
-    {{55,3,5,8},{55,3,5,54},{3,49,5,8},{3,49,57,8},{8,8,42,17},{5,6,13,43},{5,12,18,37},{5,19,23,30},{5,12,28,37},{5,7,33,42},{5,13,38,36},{5,7,43,42},{6,4,48,45}},
-    {{7,43,29,18},{9,7,25,12},{9,7,20,17},{9,7,15,22},{9,7,34,17},{9,7,39,22}},
-    {{5,40,20,10},{5,34,48,6},{29,5,20,6},{12,8,12,46},{12,8,40,36}},
-    {{34,3,15,15},{44,3,10,20},{3,28,8,23},{3,28,54,23},{44,3,10,51},{34,3,15,56},{3,18,31,25},{14,3,31,40},{4,10,30,5},{13,3,22,10},{13,3,32,8}},
-    {{5,30,18,5},{5,30,42,5},{29,5,18,33},{5,23,30,37},{3,14,9,12},{3,14,53,12}},   /* the tuner: a tuning fork */
-    {{18,18,10,10},{18,18,35,10},{18,18,10,35},{18,18,35,35}},
-    {{48,3,8,18},{48,3,8,50},{3,35,8,18},{3,35,53,18},{25,3,20,10},{3,10,20,10},{3,10,43,10},{20,3,23,27},{20,3,23,42},{3,18,23,27},{3,18,40,27}}};
-  void *g=plain(parent,65,65);if(!g)return;
-  native_align(g,2,0,2);
-  for(unsigned i=0;i<14&&art[k][i][0];i++)if(!rect(g,art[k][i][0],art[k][i][1],art[k][i][2],art[k][i][3])){tio_lv_obj_delete(g);return;}
-}
-/* Call site of stock's per-tile builder (r0 = menu, r1 = index, as stock passes them). */
+extern void tio_lv_image_set_src(void *,const void *);
+/* Call site of stock's per-tile builder (r0 = menu, r1 = index, as stock passes them). Stock's tile is whole after it: object, picture and
+ * label. A module record's tile, where stock shows its placeholder, and the tiles of RayNeo's nine apps then show our drawing: a picture
+ * of the same kind and size as stock's own, in flash. For a picture of 16 colours stock's draw copies the pixels into a buffer of its own
+ * and the palette into its command list, so the chip reads neither here; nothing is allocated or freed. x 21, y 0 is where stock centres a
+ * picture of 68 px in its tile; it is set again because stock leaves the picture at 0,0 when its own did not load.
+ * In the grid layouts the grid finds these pictures on RayNeo's tiles and shrinks them as it does stock's (tile_picture.h). */
 void m8_hook_tile(void *app,int i){
-  stock_tile(app,i);int k=tile_of(app,i);if(k<0)return;
-  uint8_t *tile=(uint8_t *)ptr(app,TIO_STOCK_MENU_TILE_BEGIN)+(size_t)i*TIO_STOCK_MENU_TILE_BYTES;
-  void *obj=ptr(tile,TIO_STOCK_MENU_TILE_OBJ),*image=ptr(tile,TIO_STOCK_MENU_TILE_IMAGE);if(!obj)return;
-  if(image)tio_lv_obj_add_flag(image,TIO_STOCK_OBJ_FLAG_HIDDEN);
-  glyph(obj,k);   /* a child of stock's tile object: stock deletes it with the tile */
+  stock_tile(app,i);if(!tail(app)||i<0||i>=m8_records_count(records(app)))return;
+  const uint8_t *record=records(app)->begin+(size_t)i*TIO_STOCK_RECORD_BYTES;const int k=m8_record_tile(record);
+  const unsigned row=k<0?fm_app_row(record):fm_icon_row((unsigned)k);if(row==FM_ART_NONE)return;
+  void *image=ptr((uint8_t *)ptr(app,TIO_STOCK_MENU_TILE_BEGIN)+(size_t)i*TIO_STOCK_MENU_TILE_BYTES,TIO_STOCK_MENU_TILE_IMAGE);if(!image)return;
+  tio_lv_image_set_src(image,&fm_tile_art[row]);native_align(image,1,21,0);
 }
 /* Entry of stock's label key for record i: a module record's name, in the module's language. */
 const char *m8_hook_label_key(void *app,int i){int k=tile_of(app,i);return k<0?stock_label_key(app,i):tio_text(m8_tile_text[k],tio_lang());}
