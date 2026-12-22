@@ -10,13 +10,7 @@ After it, the Cuckoo OS features are back on the glasses: the board, music, navi
 
 C41 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features, C40's recorder and flash wizard, and the wire log. It carries two firmware packages: **TMG27**, for glasses on 1.0.7.22, and **RayNeo's stock 1.0.7.22**, for the way back.
 
-| | |
-|---|---|
-| Folder | `signed-20261218-2344-c41-tmg27-wirelog` |
-| App | `TurboIO-local-only.ipa`, SHA-256 `6755c1090fb803ed893daad2044c69048f32b9fa7450e84a7cf5ff46acad6146` |
-| TMG27 | `TurboWeReadCandidate.zip`, 11,104,081 bytes, SHA-256 `2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602` |
-| Stock 1.0.7.22 | `TurboStockFirmware.zip`, 10,720,077 bytes, SHA-256 `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b` |
-| TMG27's build code | Glasses runtime shows the code that starts with `d05c7eca` |
+The app is `TurboIO-local-only.ipa`. Its folder, and the size and SHA-256 of the app and of both ZIPs, are in the [release record](RELEASE.md#files-c41--tmg27). When TMG27 runs, Glasses runtime shows the build code that starts with `d05c7eca`.
 
 **C41 can't tell TMG27 from stock 1.0.7.22.** Both report 1.0.7.22, and C41 offers either package to either. Pick the package under **Firmware to install** by what you mean to do, and go by the name **TMG27**. Don't send TMG27 to glasses that already run TMG27, or stock to glasses that already run stock.
 

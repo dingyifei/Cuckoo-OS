@@ -176,7 +176,7 @@ The Battery page (Cuckoo › Glasses › Battery details) came with TMG18 and C2
 
 The lock came with TMG15. The glasses lock after they have been folded or left idle for a set time. You unlock them with a 4-digit PIN on the knob, or from the phone. While locked, the display is dark and nothing can be started: no key, no wake word, no microphone. With "Stay unlocked while worn" on, glasses on your head do not lock. The lock keeps a casual hand off your glasses; it is not built to resist a determined one. Set it up in Cuckoo › Glasses › Glasses lock.
 
-To flash, follow [OTA.md](ios-addon/OTA.md). Flash only the ZIPs it lists, and only if the SHA-256 matches.
+To flash, follow [OTA.md](ios-addon/OTA.md). Flash only the ZIPs that the [release record](ios-addon/RELEASE.md) lists for the current pair, and only if the SHA-256 matches.
 
 ### Earlier releases
 
