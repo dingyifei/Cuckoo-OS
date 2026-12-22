@@ -111,7 +111,7 @@ static void Results(void){
  }
  // Refused, and something may run: an unknown number, no answer inside the glasses, or sensors that are on.
  const struct {int16_t code;uint8_t active;} may[]={{-101,0},{-100,0},{-6,0},{1,0},{-4,1}};
- for(unsigned i=0;i<sizeof may/sizeof may[0];i++){TIOHeadingProbe *t=Started();CHECK((Told(t,may[i].code,may[i].active)&&[[t problemText] containsString:[NSString stringWithFormat:@"%d",may[i].code]]));Stopped(t,@"headingProbe.refused");}
+ for(unsigned i=0;i<sizeof may/sizeof may[0];i++){TIOHeadingProbe *t=Started();CHECK((Told(t,may[i].code,may[i].active)&&[[t problemText] containsString:[NSString stringWithFormat:@"%d",may[i].code]]));Stopped(t,@"headingProbe.refused.unsure");CHECK([t start]&&Command(2).type==THD_START);[t stop];CHECK(Sent.count==4&&Command(3).type==THD_STOP);}
  // Not the result of this START: short, long, another session or request, a STOP's, other glasses. Nothing changes.
  TIOHeadingProbe *t=Started();THDCommand c=Command(0);NSData *no=Result(c.session,c.request,-2,THD_START,0);
  NSMutableData *longer=[no mutableCopy],*fit;[longer appendBytes:"" length:1];fit=[longer mutableCopy];((uint8_t *)fit.mutableBytes)[12]=THD_RESULT_BODY+1;NSMutableData *shorter=[[no subdataWithRange:NSMakeRange(0,THD_RESULT-1)] mutableCopy];((uint8_t *)shorter.mutableBytes)[12]=THD_RESULT_BODY-1;

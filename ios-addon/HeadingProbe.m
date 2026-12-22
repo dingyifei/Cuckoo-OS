@@ -119,7 +119,7 @@ NSString *TIOHeadingMarkText(TIOHeadingMark *m){
  if(thd_result_decode(p.bytes,p.length,_session,_request,&r)){
   if(r.type!=THD_START)return YES;
   if(!r.result){_accepted=YES;return YES;}
-  _result=r.result;[self end:r.result==THD_BUSY?@"headingProbe.refused.busy":@"headingProbe.refused" idle:thd_refused_idle(&r)];return YES;
+  BOOL idle=thd_refused_idle(&r);_result=r.result;[self end:r.result==THD_BUSY?@"headingProbe.refused.busy":idle?@"headingProbe.refused":@"headingProbe.refused.unsure" idle:idle];return YES;
  }
  if(!thd_value_decode(p.bytes,p.length,_session,&v))return YES;
  NSTimeInterval now=self.clock();if(!_count)_first=now;

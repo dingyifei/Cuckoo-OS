@@ -935,6 +935,7 @@ static const TIOStringRow Rows[]={
     {"headingProbe.problem.trip","End the trip or the map on the glasses first.","请先结束行程或眼镜上的地图。"},
     {"headingProbe.refused","The glasses refused the start (%d).","眼镜拒绝了开始请求（%d）。"},
     {"headingProbe.refused.busy","The glasses refused the start (%d): they are still ending the last test. Try again in a few seconds.","眼镜拒绝了开始请求（%d）：上一次测试仍在结束中。请过几秒再试。"},
+    {"headingProbe.refused.unsure","The glasses did not confirm the start (%d). They may still be measuring. To end that, tap Start and then Stop.","眼镜没有确认开始请求（%d），可能仍在测量。要结束测量，请先点“开始”，再点“停止”。"},
     {"headingProbe.row.age","Last value","距上次数值"},
     {"headingProbe.row.confidence","Confidence","可信度"},
     {"headingProbe.row.difference","Difference","相差"},

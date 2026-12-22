@@ -12,7 +12,8 @@
  * Answers count only from those glasses and for the session started last. Five seconds without a value is said (silent), and so are
  * more than three seconds without a new one (stalled); the session goes on, because the glasses may still be measuring. When the
  * glasses refuse the START, the session ends at once, with a STOP only when their answer doesn't show that nothing runs
- * (thd_refused_idle). Main thread only, but the function. */
+ * (thd_refused_idle). That STOP may not reach the sensors: after -101 stock has already let go of a session that may still begin.
+ * Only a new START takes it up again, so the page says to tap Start and then Stop. Main thread only, but the function. */
 NS_ASSUME_NONNULL_BEGIN
 /* A message of the glasses for the session started last, decided from its bytes. Any thread. */
 BOOL TIOHeadingProbeIsReply(NSDictionary *event);
