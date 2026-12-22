@@ -294,3 +294,40 @@ Automatic unlock near the phone, Face ID, PINs longer than 4 digits, a lock item
 ## 12. Open points for the owner
 
 None at present. Settled at 14:44 to 14:52: the failure warning is on the glasses and the phone page only; the PIN alone does not turn the lock off; no shared secret.
+
+## 13. The lock in the releases
+
+For the reader who wants what the lock does, not why. `src/…` and `tests/…` are under `firmware/`.
+
+### What the lock does
+
+Everything in TMG12 is still there. TMG15 added the lock:
+
+- **When it locks.** After the glasses have stayed folded for the fold delay, or have sat unfolded and unused for the idle time. Both default to 5 minutes and are set on the phone, from 1 to 240 minutes. With the lock on, every boot starts locked.
+- **While locked.** The display stays dark until the knob is pressed. A press shows the PIN screen, with the time and battery at the top. Notifications are not shown, then or later. The phone link keeps running.
+- **PIN entry.** Four digits, one at a time: turn the knob to change the digit, press to move on, and the fourth press submits. A long press steps back, then leaves. Entered digits show as dots.
+- **Wrong PINs.** Three free tries, then a wait of 30 s, 1 min, 5 min, and 15 min for every later try. The count survives a restart. Nothing is ever wiped. After the next unlock the glasses show "N wrong tries since last unlock", and so does the phone.
+- **Nothing can be started on the glasses.** While locked, the keys, the double press and the wake word are refused, so the voice assistant can't be started there. The microphone itself isn't off: Life Log goes on recording, and the paired phone can start a recording in the Recorder app. The rebond hold and the factory-reset confirm pass through to stock.
+- **From the phone.** The phone that is paired and runs the addon can unlock, lock now, set or change the PIN, change the two times, and turn the lock off. There is no shared secret. After a phone unlock the glasses show "Unlocked" for 4 s once the panel is lit.
+- **Head motion.** With "Stay unlocked while worn" on, head motion counts as use, so worn glasses do not idle-lock. The signal comes from a hook in the Bluetooth core's head-up detector. The hook is off after every boot; the phone switches it on after it connects.
+- **Factory reset.** No reset removes the lock. In stock 1.0.6.11 and 1.0.7.22 the five-press reset ends with "not implemented" and never reaches our code that clears the lock record, and the phone's resets leave the record alone. After a reset the old PIN still counts. To remove the lock, turn it off from the phone. This is read in the code, not tried on the glasses.
+
+### What TMG16 and TMG17 changed
+
+- **The PIN screen (TMG16).** It follows the design system ([LensLock](design-system/screens/LensLock.dc.html)). Four places across the bottom band. The digit being entered is drawn as a 34×50 px numeral over a short bar; entered digits show as dots and empty places as short bars. The time and battery are at the top; the hint replaces them for 3 s after the screen opens and after every turn or press. The other lock screens (wrong PIN, waiting, use the phone, the wrong-tries notice, "Unlocked") show one line in the middle band and one in the bottom band. Every buffer the screen hands to the stock drawing code is 64-byte aligned; TMG15's bar under the focused digit was not, and was drawn from the wrong address.
+- **Do Not Disturb (TMG17).** On TMG15 and TMG16, with Do Not Disturb on, every PIN screen went dark about 3 s after it lit: Do Not Disturb's overlay moved to the top, and the lock closed any screen it found covered. Now, while a time-limited lock screen is lit (PIN entry, wrong PIN, waiting, use the phone, "Unlocked"), the lock holds the stock wake lock `turbo_lock_v1`, so stock's screen-off requests are refused. It lets go on every way out. When the one thing on top of the lock screen is Do Not Disturb's own overlay, the lock moves its screen back on top; anything else on top still closes it to dark.
+- **The wrong-tries notice (TMG17).** It goes dark 30 s after it was shown or last touched, and stays dark. The next press or turn shows it again, and a press then dismisses it. Before, it had no timeout, and the lock relit the panel each time stock turned it off.
+
+Without Do Not Disturb the timings are as in TMG15, except that a long PIN entry no longer blinks off when stock's 15 s screen timeout comes. The PIN rules, the phone protocol, the lock record and the Bluetooth image are unchanged.
+
+### Lock record and patch sites
+
+The lock record is two files, `/mnt/nand_data/turbo_lock_v1_0.cfg` and `turbo_lock_v1_1.cfg`. A firmware update keeps them. A damaged record starts locked.
+
+The Bluetooth image gets a 452-byte module and three patch sites: the message switch (0x0c0aa958), the motion hook in the head-up detector (0x0c0bfe30), and the end of the boot-time memory clear (0x0c02a1fc), which makes the hook start switched off.
+
+### What was checked
+
+What was checked for TMG22 is in [RELEASE.md](../ios-addon/RELEASE.md#what-was-checked-c34--tmg22), for TMG20 in its previous-release section there, and for TMG19 in the C28 section of `ios-addon/RELEASE.md` at the tag `app/c31`. For the lock itself, the emulator ran it from boot on TMG15: fold and idle locking, PIN entry, wrong-PIN waits, phone commands over the emulated link, and every branch of the Bluetooth hook.
+
+Not checked on the glasses: that the lock stays through a factory reset, a damaged lock record, and a restart with no phone in reach.

@@ -99,7 +99,7 @@ Whether capacity (about 120 to 130 mAh) and the cycle count look sane, the sign 
 
 ## 7. Charge hold (TMG19, measurement only)
 
-Written for TMG19 and C28 from the charge-limit proposal and its independent check (private working notes `HOLD-BUILD-PROPOSAL.md` and `HOLD-BUILD-CHECK.md`). The owner approved the plan on 2026-11-28: one flash with the readout and the hold together, a 10 minute cap, and the test order in the firmware README's [TMG19 device check](../firmware/README.md#tmg19-device-check). Nothing here has run on the glasses.
+Written for TMG19 and C28 from the charge-limit proposal and its independent check (private working notes `HOLD-BUILD-PROPOSAL.md` and `HOLD-BUILD-CHECK.md`). The owner approved the plan on 2026-11-28: one flash with the readout and the hold together, a 10 minute cap, and the test order in the firmware README's [TMG19 device check](../ios-addon/RELEASE.md#tmg19-device-check). Nothing here has run on the glasses.
 
 **What it does.** While a charge source is present, stock writes Status := 0xffdf to each MAX17335 every 500 ms (the keep-alive). The vendor configuration sets parallel mode (nPackCfg.ParEn), and in that mode the chip blocks its charge switch 1.4 s after the keep-alive stops. A hold skips the keep-alive. It writes nothing to the chips, and stock's voltage and current settings, its 45 to 60 °C rule and its low-battery shutdown are untouched. The hold can only remove charge.
 
