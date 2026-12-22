@@ -130,8 +130,10 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
     s.backgroundLocation=^BOOL{id m=[NSBundle.mainBundle objectForInfoDictionaryKey:@"UIBackgroundModes"];return [m isKindOfClass:NSArray.class]&&[m containsObject:@"location"];};
     s.holdScreen=^(BOOL on){TIOScreenHold(@"navigation",on);};
     s.compass=^(BOOL on){if(on)[locator startUpdatingHeading];else [locator stopUpdatingHeading];};
+    // The page's switch or button asks, so the question comes up over the page. TIOTopController finds nothing here: Cuckoo's full-screen page takes the
+    // view of the app's root controller, where it starts, out of the window.
     s.confirm=^(NSString *title,NSString *message,NSString *action,void(^yes)(void)){
-        TIOConfirm(TIOTopController(),title,message,action,NO,yes);};
+        id page=TIONavigationService.existing.delegate;TIOConfirm([page isKindOfClass:UIViewController.class]?page:nil,title,message,action,NO,yes);};
 #endif
     return s;
 }
