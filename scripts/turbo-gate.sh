@@ -14,9 +14,9 @@ tree_zip_arg=
 serial=0
 # Three levels. commit (the default): every check, except that a half (firmware or phone) whose inputs equal those of
 # a recorded pass is skipped (scripts/gate_cache.py; never with a dirty tree). --candidate: every check, no cache.
-# --release: the candidate's checks plus the firmware-only gate's own stages (fw-rebase, fw-build with its object
-# checks, fw-audit, fw-reproduce) and the previews, no cache. At every level: private, build, symbols, pins (the pinned
-# ZIP sizes and SHA-256), toolchain and source-audit.
+# --release: the candidate's checks plus the firmware-only gate's own stages (fw-build with its object checks,
+# fw-audit, fw-reproduce) and the previews, no cache. At every level: private, build, symbols, pins (the pinned ZIP sizes
+# and SHA-256), toolchain and source-audit; and fw-rebase with fw-layout wherever that runs.
 level=commit
 usage() {
   printf 'Usage: %s [--candidate | --release] [--preview] [--serial]\n       %s [--only-build | --skip-tests] [--serial]\n       %s --firmware-only [--tree-zip ZIP] [--serial]\n' "$0" "$0" "$0" >&2
@@ -545,6 +545,8 @@ fw_tree_zip() {
   [[ ${#zips[@]} == 1 ]] || { echo "expected exactly one StrixOS-*.zip in $GATE/fw-build" >&2; return 1; }
   printf '%s\n' "${zips[0]}"
 }
+# The tree against its stock ZIP (under a second): every patch site, `before` byte, prologue and address, and the
+# reviewed address tables by hash. It is what keeps the stock addresses right, so it runs at every level.
 fw_rebase_stage() {
   python3 -I "$REPO/firmware/tools/rebase_apply.py" --check --stock "$STOCK"
 }
@@ -653,11 +655,12 @@ run_phone=run
 cache_firmware=
 cache_phone=
 if [[ $only_build == 1 ]]; then
+  stage fw-rebase fw_rebase_stage
   stage fw-layout fw_layout_stage
   for name in toolchain cache fw-tree-pin test package-test host1021 host1037 source-audit preview; do report skip "$name" '--only-build'; done
 elif [[ $skip_tests == 1 ]]; then
   active=lanes
-  lane layout fw-layout:fw_layout_stage
+  lane layout fw-rebase:fw_rebase_stage fw-layout:fw_layout_stage
   report skip toolchain '--skip-tests (no stage left that compiles firmware)'
   for name in cache fw-tree-pin test package-test host1021 host1037; do report skip "$name" '--skip-tests'; done
   lane audit source-audit:source_audit_stage
@@ -674,20 +677,20 @@ else
   printf '%s\n%s\n' "$cache_firmware" "$cache_phone"
   report set cacheFirmware "$cache_firmware"
   report set cachePhone "$cache_phone"
-  # Lanes: the layout steps | the tree build (fw-tree-pin; at release, fw-build first and fw-audit after) |
+  # Lanes: the address check and the layout steps | the tree build (fw-tree-pin; at release, fw-build first and fw-audit after) |
   # package-test, then host1021 and host1037 (they rebuild build/mapkit, which package-test reads) | the source audit | at release,
-  # fw-rebase and fw-reproduce | the previews. test starts once the layout steps and fw-tree-pin passed (it skips the
+  # fw-reproduce | the previews. test starts once the layout steps and fw-tree-pin passed (it skips the
   # steps fw-layout ran and reads that build). A half the cache skips leaves out its stages and its test.py groups.
   active=lanes
   if [[ $run_firmware == run ]]; then
-    lane layout fw-layout:fw_layout_stage
+    lane layout fw-rebase:fw_rebase_stage fw-layout:fw_layout_stage
     if [[ $level == release ]]; then
       lane firmware fw-build:fw_build_stage fw-tree-pin:fw_tree_pin_stage fw-audit:fw_audit_stage
     else
       lane firmware fw-tree-pin:fw_tree_pin_stage
     fi
   else
-    for name in fw-layout fw-tree-pin; do report skip "$name" "$cache_firmware"; done
+    for name in fw-rebase fw-layout fw-tree-pin; do report skip "$name" "$cache_firmware"; done
   fi
   if [[ $run_phone == run ]]; then
     lane package package-test:package_test_stage host1021:host1021_stage host1037:host1037_stage
@@ -696,10 +699,9 @@ else
   fi
   lane audit source-audit:source_audit_stage
   if [[ $level == release ]]; then
-    lane rebase fw-rebase:fw_rebase_stage
     lane reproduce fw-reproduce:fw_reproduce_stage
   else
-    for name in fw-rebase fw-build fw-audit fw-reproduce; do report skip "$name" 'release level only'; done
+    for name in fw-build fw-audit fw-reproduce; do report skip "$name" 'release level only'; done
   fi
   if [[ $preview == 1 ]]; then lane preview preview:preview_stage; else report skip preview 'release level (or --preview) only'; fi
   if [[ $run_firmware == run || $run_phone == run ]]; then

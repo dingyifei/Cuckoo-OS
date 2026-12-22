@@ -1,6 +1,7 @@
 """Move the firmware tree between stock bases with the committed rebase table. Never connects to a device.
 
-  python3 -I firmware/tools/rebase_apply.py --check            # the tree is wholly on build-inputs.json stockBase
+  python3 -I firmware/tools/rebase_apply.py --check            # the tree is wholly on build-inputs.json stockBase,
+                                                                #     and the tables are the reviewed ones
   python3 -I firmware/tools/rebase_apply.py --check --stock ZIP # ... and its patch sites, trampoline prologues,
                                                                 #     shim literals and strings match that stock ZIP
   python3 -I firmware/tools/rebase_apply.py --write --to 1.0.5.12
@@ -70,6 +71,12 @@ FW = Path(__file__).resolve().parents[1]
 TABLES = (('1.0.5.5', '1.0.5.12', 'rebase-1.0.5.5-to-1.0.5.12.json', 'turboio-rebase-1'),
           ('1.0.5.12', '1.0.6.11', 'rebase-1.0.5.12-to-1.0.6.11.json', 'turboio-rebase-2'),
           ('1.0.6.11', '1.0.7.22', 'rebase-1.0.6.11-to-1.0.7.22.json', 'turboio-rebase-2'))
+# The reviewed tables, byte for byte. Each was derived twice, by rebase_derive.py and by an independent test (at the tag
+# fw/tmg27: tests/rebase_independent_test.py). --check holds this tree's own files against these hashes, so a table and
+# the addresses it vouches for never change together unseen. A new table, or a reviewed change, brings its new hash.
+TABLE_SHA256 = {'rebase-1.0.5.5-to-1.0.5.12.json': '4c151b9546baea5630ec7f257c44c71b0bd28085d2214cd06033d30247fb7efd',
+                'rebase-1.0.5.12-to-1.0.6.11.json': '7559e606e2683941b172843f23a810fb839d024be395fb4191a1463b6519914b',
+                'rebase-1.0.6.11-to-1.0.7.22.json': 'a7bf7862b8e22bc1fe47d75f15f2ffef0077502db33d8cc61c85e4882cca18b9'}
 FLASH = 0x10190000
 DATA_RUNTIME = 0x18000000
 DATA_DESCRIPTOR = 0x674   # file offset of the .data copy descriptor: <3I src, end, dst
@@ -115,6 +122,16 @@ def table_chain(fw=FW):
     existing = _existing(fw)
     assert existing, 'no rebase table in %s' % (Path(fw)/'baseline')
     return [_read_table(Path(fw)/'baseline'/t[2], t) for t in existing]
+
+
+def table_pin_problems(fw=FW):
+    """The table files of fw/baseline that are not the reviewed ones (TABLE_SHA256)."""
+    out = []
+    for _from, _to, name, _format in _existing(fw):
+        got = hashlib.sha256((Path(fw)/'baseline'/name).read_bytes()).hexdigest()
+        if got != TABLE_SHA256.get(name):
+            out.append('%s is not the reviewed table: sha256 %s, pinned %s' % (name, got, TABLE_SHA256.get(name)))
+    return out
 
 
 def load_table(path=None, fw=FW):
@@ -604,7 +621,7 @@ def main():
         print(json.dumps({'stockBase': args.to, 'changed': changed}, indent=2))
         return
     base = args.base or json.loads((fw/'build-inputs.json').read_text()).get('stockBase')
-    left = problems(fw, table, base)
+    left = table_pin_problems(fw) + problems(fw, table, base)
     if args.stock and not left:
         left = check_stock(fw, table, args.stock)
     if left:

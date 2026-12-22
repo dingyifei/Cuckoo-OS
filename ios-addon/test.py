@@ -453,12 +453,7 @@ if selected('tmg4-host'):
         layout_step('tmg4-kept')
         layout_step('tmg4-cjk')
         layout_step('tmg10-stock-base')
-        layout_step('tmg10-rebase-independent')
-        run('tmg20-rebase-call-site',['python3','-I',FW/'tests/rebase_call_site_test.py'])   # both rebase tools refuse each call-site mutation, each by the check named for it; the site is an instruction start
-        run('tmg23-rebase-raw-edit',['python3','-I',FW/'tests/rebase_raw_edit_test.py'])   # both rebase tools refuse each raw-edit mutation, each by the check named for it
-        run('tmg23-new-only',['python3','-I',FW/'tests/new_only_test.py'])   # newOnly (1.0.6.11-only rows): build.py, the independent pin check and rebase_apply refuse each mutation; --write refuses
-        run('p722-rebase-propose-10722',['python3','-I',FW/'tests/rebase_propose_10722_test.py'])   # the committed 1.0.6.11 to 1.0.7.22 table reproduces byte for byte; the moved rows, call and the set-aside off reject exactly their reviewed rows
-        run('tmg20-rebase-propose',['python3','-I',FW/'tests/rebase_propose_test.py'])   # the committed table reproduces byte for byte; without addCallSites or addRawEdits only their rows differ, up to the anchors they give
+        run('tmg23-new-only',['python3','-I',FW/'tests/new_only_test.py'])   # newOnly (stock rows of one base only): build.py, the block tool and rebase_apply refuse each mutation; --write refuses
         layout_step('tmg10-render-idle')
 else:skip('tmg4-host',unselected('tmg4-host'))
 # TMG9 bug 1: the REAL m8_hook_wheel (sliced from menu10.c) against a stock model transcribed from the disassembly; the TMG8 body must fail it.

@@ -14,7 +14,7 @@ The owner cuts or adds, then gives one go. Do not approve the firmware part firs
 
 ## The steps
 
-1. **Rebase.** Move every patch site and stock address to the new stock image. The address table is derived from the image bytes and re-derived by an independent test.
+1. **Rebase.** Move every patch site and stock address to the new stock image. The address table is derived from the image bytes and re-derived by an independent test. That test left the tree after the last port: take it and its siblings, `firmware/tests/rebase_*_test.py`, from the tag `fw/tmg27`.
 2. **Port.** Carry the module over like for like. Change behaviour only where the new stock forces it (a moved field, a new stock tile) or where the owner asked. Stock layout facts get a name and a proof from the stock image.
 3. **Build.** One build, the normal release candidate ZIP (`...-CANDIDATE-NOT-APPROVED.zip`). No separate emulator-only build: a ZIP cannot be flashed until it is pinned in `releases.json`, and it is not pinned until the owner says so.
 4. **Check.** On the last commit: the firmware-only gate and the quick gate, a second build that is byte-identical, and the static check that no patch sits on the path from boot to Bluetooth advertising (the glasses roll back on their own only if advertising has not started within 10 s).

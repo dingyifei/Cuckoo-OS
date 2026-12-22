@@ -12,9 +12,9 @@ ran the half's stages and the tree is still clean at the same commit.
 
 What the key covers (every input of the half; a change anywhere means the half runs):
   firmware: every tracked file outside ios-addon/, and in ios-addon/ the files the firmware checks read (test.py, its
-            step times and manifest, AppUI.m, releases.json, the firmware pins); the git tags (rebase_independent
-            exports tags); the stock ZIP of the tree's base; every input the rebase tables record and the other
-            $TURBO_INPUTS files and folders the firmware checks read (FIRMWARE_EXTERNAL); the optional lens_metrics.py
+            step times and manifest, AppUI.m, releases.json, the firmware pins); the git tags (the font
+            table tests read one); the stock ZIP of the tree's base; the other $TURBO_INPUTS files and folders the
+            firmware checks read (FIRMWARE_EXTERNAL); the optional lens_metrics.py
             next to the checkout; the toolchain image; the host tools.
   phone:    every tracked file; the stock 1.0.21 app's Info.plist and pinned binaries; the FFmpegKit of every stock app
             given; the stock ZIP of every release's base and stock package, and stock 1.0.7.22;
@@ -27,14 +27,9 @@ from pathlib import Path
 import argparse, hashlib, json, os, subprocess, sys, time
 
 REPO = Path(__file__).resolve().parents[1]
-VERSION = 1
-# Inputs under $TURBO_INPUTS that the firmware checks read (rebase_propose, rebase_independent, stock_base, the rebase
-# tables' provenance): folders are hashed file by file.
-FIRMWARE_EXTERNAL = ('decomp/dirty/port/f2/table/accept/tmg11/firmware', 'decomp/dirty/si/port-readiness-1.0.6.11',
-                     'decomp/dirty/re-1.0.7.22/port-1/table',
-                     'decomp/dirty/wf-2/delta1012/ap/matches.json', 'decomp/dirty/wf-2/delta1012/tools/tmg-lookup.json',
-                     'decomp/dirty/wf-2/delta1012/review-w1/TMG-REBASE.corrected.md', 'tmg12-emu/stock',
-                     'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip')
+VERSION = 2
+# Inputs under $TURBO_INPUTS that the firmware checks read (stock_base, new_only): folders are hashed file by file.
+FIRMWARE_EXTERNAL = ('tmg12-emu/stock', 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip')
 FIRMWARE_PHONE_FILES = ('ios-addon/test.py', 'ios-addon/tests/step-seconds.json', 'ios-addon/tests/manifest.json',
                         'ios-addon/AppUI.m', 'ios-addon/releases.json', 'ios-addon/FirmwarePins.h')
 
@@ -86,23 +81,12 @@ def external(inputs, rel):
     return hashlib.sha256('\n'.join(rows).encode()).hexdigest()
 
 
-def rebase_inputs(inputs):
-    found = {}
-    for table in sorted((REPO / 'firmware/baseline').glob('rebase-*.json')):
-        for row in json.loads(table.read_text()).get('provenance', {}).get('inputs', []):
-            raw = row['path']
-            path = Path(raw.replace('$TURBO_INPUTS', str(inputs))) if raw.startswith('$TURBO_INPUTS') else REPO / raw
-            found[raw] = sha_file(path) if path.is_file() else 'absent'
-    return found
-
-
 def key(half, args):
     parts = {'version': VERSION, 'half': half, 'tools': tools()}
     if half == 'firmware':
         parts['tracked'] = tracked(firmware_file)
         parts['tags'] = hashlib.sha256(git('show-ref', '--tags').encode()).hexdigest()
         parts['stock'] = sha_file(args.stock)
-        parts['rebaseInputs'] = rebase_inputs(args.inputs)
         parts['external'] = {rel: external(args.inputs, rel) for rel in FIRMWARE_EXTERNAL}
         lens = [p for p in (REPO.parent.parent / 'ds2/tools/lens_metrics.py', REPO.parent / 'ds2/tools/lens_metrics.py') if p.is_file()]
         parts['lensMetrics'] = sha_file(lens[0]) if lens else 'absent'

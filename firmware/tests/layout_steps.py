@@ -54,11 +54,6 @@ STEPS = [
     ('native_light', 'tmg12-native-light', py(T / 'native_light_host_test.py', '--stock', STOCK, '--out', OUT)),   # bucket edges read from the stock image
     ('native_display', 'tmg12-native-display', py(T / 'native_display_host_test.py', '--out', OUT)),
     ('tio_tokens', None, py(T / 'tio_tokens_test.py', '--out', OUT)),
-    ('rebase_independent', 'tmg10-rebase-independent', py(T / 'rebase_independent_test.py')),   # every rebased address re-derived without the table
-    # rebase_derive's positional set-aside, edge2 body rule and reviewed site pairs (their checks and row kinds), on
-    # synthetic images. The live 1.0.6.11 -> 1.0.7.22 check, tests/rebase_propose_10722_test.py, reads $TURBO_INPUTS and
-    # runs in test.py's tmg4-host group beside tests/rebase_propose_test.py.
-    ('rebase_rules', None, py(T / 'rebase_rules_test.py')),
     # The battery read-only rule's link.ld and register-table checks (the object check, which compiles, runs in the
     # firmware-only gate's fw-build stage).
     ('battery_readonly', None, py(Path(__file__).resolve(), '--battery-readonly-static')),

@@ -22,9 +22,9 @@ Acceptance only: `--disable-method NAME` (repeatable; body, align, start, edge2,
 fixed, reviewed-site, set-aside) runs propose with that method as none (set-aside: with the positional set-aside rule
 off); it needs --report, refuses --out (a mutated run never writes a table) and is named in the report's
 `disabledMethods`. `--self-test --stock-old ZIP --stock-new ZIP` runs the G and twin fixtures (SELF_TEST_*) on the two
-AP images and exits 0 only when each gives its pinned outcome. tests/rebase_rules_test.py runs the positional set-aside,
-edge2's body rule and the reviewed site pairs on synthetic images; tests/rebase_propose_10722_test.py runs the live
-1.0.6.11 to 1.0.7.22 pair.
+AP images and exits 0 only when each gives its pinned outcome. The tests of this tool
+are at the tag fw/tmg27: tests/rebase_rules_test.py runs the positional set-aside, edge2's body rule and the reviewed
+site pairs on synthetic images; tests/rebase_propose_10722_test.py runs the live 1.0.6.11 to 1.0.7.22 pair.
 
 The tree read in legacy mode must be on stock 1.0.5.5 with the TMG9 pins: the TMG9 tree. Since the tree moved to
 1.0.5.12, run it on an export of the tag (`git archive fw/tmg9 firmware | tar -x -C "$A"/tmg9`, then

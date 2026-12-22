@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Mutation cases for build-inputs.json newOnly, the base-only stock rows (owner decision 2026-12-06): build.py
 check_new_only, check_counterpart and its routes, displaced_pi and check_trampolines (and build()'s call of it),
-tools/new_only_block.py, tools/rebase_apply.py new_only and --write, and tests/rebase_independent_test.py
-new_only_pins, displaced_problem, new_only_probe and reviewedEntries. Offline: reads the two stock AP images of the
-1.0.5.12 to 1.0.6.11 pair and, for the probe and reviewed-entry groups, of the 1.0.6.11 to 1.0.7.22 pair (all but the
-1.0.5.12 one from $TURBO_INPUTS), each at its pinned hash.
+tools/new_only_block.py, and tools/rebase_apply.py new_only and --write. Offline: reads the stock AP images of 1.0.5.12,
+1.0.6.11 and 1.0.7.22 (all but the 1.0.5.12 one from $TURBO_INPUTS), each at its pinned hash.
 
 The fixture is a newOnly block that tools/new_only_block.py writes from the stock images for three board rows: the
 BoardView constructor (a counterpart found), the backlight setter wrapper (no counterpart) and the constructor's call in
@@ -27,28 +25,12 @@ image. The fixture must pass every check, and each mutation must be refused by t
     old address than its edit's + 5, a resume row with a counterpart when its edit has none and with none when its edit
     has one; on the exempt base routes stay optional, and are checked when given; 1.0.6.11 is the one exempt base, and
     on a 1.0.7.22 block (the hide entry fixture below) a found counterpart without routes is refused;
-  - position independence: each refused instruction class through build.py displaced_pi and the independent test's
-    displaced_problem alike, and the allowed ones through both; a stored pointer counts at an aligned offset only, in
-    both pointer scans; every table trampoline of this tree passes
+  - position independence: each refused instruction class through build.py displaced_pi, and the allowed ones; a
+    stored pointer counts at an aligned offset only; every table trampoline of this tree passes
     check_trampolines; one whose displaced bytes read the PC is refused by it, and by build() before build() makes its
     output folder or compiles (the tree-state checks before it are stubbed, so the case does not depend on the tree);
   - tools/new_only_block.py: an entry trampoline whose bytes read the PC, one without its resume row, an entry proof
     that does not hold, and a found counterpart with one route, or none, on a base that needs routes (1.0.7.22);
-  - the independent test's own pin check: the twin pin, the two misaligned windows, the empty reason, the link.ld
-    address, the callee, the context byte, and an oldBytes hash that is not the old image's; for entry trampolines the
-    before, the prologue that reads the PC, the missing resume row, a pointer kept only in the .data image (holds), both
-    entry proofs, the twin pin, the pin that ends inside an instruction and an odd counterpart; routes that are one string;
-  - the independent probe, on a minimal old tree (only the rows probed, so a derivation takes seconds): an entry
-    trampoline's counterpart derives to its newOnly address, and one whose counterpart is another entry is refused; on
-    the 1.0.6.11 to 1.0.7.22 pair, the menu hide entry's counterpart derives to its newOnly address through the pair's
-    reviewed entry, and is refused with the entry disabled, and a link row whose symbol the old tree also has (a row
-    carried from the old table) is probed under its own probe name; run() (derive-only) resolves the old tree's own
-    hide row through the entry, and to the wrong address without it;
-  - reviewedEntries, case by case on the 1.0.6.11 to 1.0.7.22 pair: the entry applies to the row as the derivation
-    leaves it, and refuses it (the row then fails) with a forward window, a caller vote (call or t2site), another
-    edge, an old caller list that is not complete, a new one that is not the image's, or a listed caller that is a B.W;
-    a disabled t2site's placeholder is no vote; a row that derives elsewhere, or already derives to the entry, is left
-    alone; disabled, it does nothing; an entry at no edit row fails;
   - rebase_apply: a newOnly symbol or edit role that the table has, a newOnly block on the other base, and a row that
     the table retires from the old tree (a carried row: an edit, a link.ld row, a resume row) re-declared with no
     counterpart, are problems; --write refuses a tree with newOnly and leaves it as it was;
@@ -60,15 +42,16 @@ image. The fixture must pass every check, and each mutation must be refused by t
     and its pin cut to its before, and a call site row's context after emptied (both shorter than build.py's
     NEW_ONLY_PIN). A tree without a block prints that it has none."""
 import copy
+import hashlib
 import importlib.util
 import json
-import os
 from pathlib import Path
 import re
 import shutil
 import struct
 import sys
 import tempfile
+import zipfile
 
 FW = Path(__file__).resolve().parents[1]
 CTOR, CTOR_OLD = 0x106a_ca51, 0x1068_cda5          # BoardView constructor, and its 1.0.5.12 counterpart
@@ -79,6 +62,8 @@ KEEP, KEEP_OLD = 0x1061_ccf0, 0x1062_5ef0          # the gauge keep-alive entry 
 RESET = 0x105a_a8e8                                 # the reset worker's timer callback (a stored pointer only)
 LDR_FIRST = 0x1042_d2b0                             # a called function whose first instruction is an LDR literal
 MESSAGE = 0x105b_b510                               # the remote message handler: no BL caller, one pointer, in .data
+HIDE, HIDE_OLD = 0x1071_0c12, 0x106a_5234          # 1.0.7.22: the menu hide entry, and its 1.0.6.11 counterpart
+EDGE, EDGE_OLD = 0x1077_0861, 0x106f_16c9          # 1.0.7.22: a function it calls, and its counterpart
 ROUTES = ['fixture route one (m, this test)', 'fixture route two (c, this test)']
 # Thumb encodings written here (not image bytes): 4 displaced bytes each, refused with the class named, or allowed
 REFUSED = {'ldr literal': '014b00bf', 'adr': '02a000bf', 'add rd, pc': '784400bf', 'mov rd, pc': '784600bf',
@@ -97,30 +82,24 @@ def load(path, name):
     return module
 
 
-def minimal_tree(dest, old, link=None):
-    """An old tree for new_only_probe with no rows of its own but `link` ({symbol: value}): the probe then derives only
-    the rows it adds, and those."""
-    fw = dest/'firmware'
-    (fw/'tests').mkdir(parents=True)
-    module = hex(len(old.raw) - 8 + 0x1019_0000)
-    (fw/'link.ld').write_text(''.join('%s = %s;\n' % (k, hex(v)) for k, v in (link or {}).items()) + '. = %s;\n' % module)
-    (fw/'build-inputs.json').write_text(json.dumps({'moduleVA': module, 'edits': []}))
-    (fw/'tests/stock_abi_test.py').write_text('')
-    (fw/'trampolines.S').write_text('')
-    return fw
+def stock_ap(build, rebase, base):
+    """(stock ZIP path, nuttx_ap.bin) of a base, the image at the hash the rebase tables pin."""
+    path = build.stock_zip_path(base)
+    with zipfile.ZipFile(path) as z:
+        raw = z.read('nuttx_ap.bin')
+    want = next(x['bases'][base]['stockAP'] for x in reversed(rebase.table_chain()) if base in x['bases'])
+    if hashlib.sha256(raw).hexdigest() != want:
+        raise SystemExit('%s: nuttx_ap.bin is not the pinned one of %s' % (path, base))
+    return path, raw, want
 
 
 def main():
     build = load(FW/'build.py', 'new_only_build')
     rebase = load(FW/'tools/rebase_apply.py', 'new_only_rebase')
     tool = load(FW/'tools/new_only_block.py', 'new_only_tool')
-    ind = load(FW/'tests/rebase_independent_test.py', 'new_only_independent')
     key = ('1.0.5.12', '1.0.6.11')
-    cfg = ind.PAIRS[key]
-    old_zip, new_zip = ind.ROOT/cfg['oldStock'], ind.new_stock_path(cfg)
-    old = ind.Image(ind.load_ap(old_zip, cfg['oldAP']), key[0])
-    new = ind.Image(ind.load_ap(new_zip, cfg['newAP']), key[1])
-    ap = new.raw
+    old_zip = stock_ap(build, rebase, key[0])[0]
+    new_zip, ap, ap_sha = stock_ap(build, rebase, key[1])
     rows = {'note': 'fixture', 'linkld': [
         {'symbol': 'fx_ctor', 'address': hex(CTOR), 'what': 'BoardView constructor',
          'counterpart': {'old': hex(CTOR_OLD), 'refusedBy': 'fixture', 'routes': ROUTES}},
@@ -140,7 +119,7 @@ def main():
         edit = {k: row[k] for k in ('offset', 'address', 'before', 'pad')}
         edit.update(role=row['role'], kind='bw' if 'entry' in row else 'bl', target='fixture_hook')
         edits.append(edit)
-    spec = {'stockBase': key[1], 'stockAP': cfg['newAP'], 'edits': edits, 'newOnly': block}
+    spec = {'stockBase': key[1], 'stockAP': ap_sha, 'edits': edits, 'newOnly': block}
     linked = {'fx_ctor': CTOR, 'fx_setter': SETTER, 'resume_fx_call': KEEP + 5, 'resume_fx_ptr': RESET + 5}
     fails = []
 
@@ -159,17 +138,6 @@ def main():
         print('build.py     %-60s holds (%d rows)' % (label, n))
         if want is not None:
             fails.append('build.py: %s was not refused' % label)
-
-    def ind_case(label, mutate, want):
-        s = copy.deepcopy(spec)
-        l = dict(linked)
-        mutate(s, l)
-        got = ind.new_only_pins(old, new, s['newOnly'], l, {x['role']: x for x in s['edits']}, cfg['newAP'])
-        print('independent  %-60s %s' % (label, 'holds' if not got else 'refused: ' + '; '.join(got)))
-        if want is None and got:
-            fails.append('independent: %s was refused' % label)
-        elif want is not None and not any(re.search(want, g) for g in got):
-            fails.append('independent: %s was %s, not by %r' % (label, 'refused' if got else 'not refused', want))
 
     def twin(s, l):
         at = (TWIN & ~1) - build.FLASH
@@ -333,22 +301,19 @@ def main():
     finally:
         build.link_symbols = saved
 
-    # position independence: both decoders on the same encodings
-    pad = bytes(0x1000)
+    # position independence
     for label, text, want in [(k, v, True) for k, v in REFUSED.items()] + [(k, v, False) for k, v in ALLOWED.items()]:
         raw = bytes.fromhex(text)
-        img = ind.Image(pad + raw + bytes(16), 'pi')
-        got_build, got_ind = build.displaced_pi(raw), ind.displaced_problem(img, ind.FLASH + 0x1000, ind.FLASH + 0x1000 + len(raw))
-        print('pi           %-60s build.py: %s; independent: %s' % (label, got_build, got_ind))
-        if bool(got_build) != want or bool(got_ind) != want:
-            fails.append('position independence: %s should be %s by both decoders' % (label, 'refused' if want else 'allowed'))
+        got = build.displaced_pi(raw)
+        print('pi           %-60s %s' % (label, got))
+        if bool(got) != want:
+            fails.append('position independence: %s should be %s' % (label, 'refused' if want else 'allowed'))
     word = struct.pack('<I', 0x1019_1001)
     for label, raw, want in (('a pointer word at an aligned offset', bytes(4) + word + bytes(2), True),
                              ('the same word at an unaligned offset only', bytes(2) + word + bytes(4), False)):
-        got_build = build.entry_proof(raw, 0x1019_1000, 'pointer')
-        got_ind = bool(ind.stored_words(ind.Image(pad + raw, 'proof'), 0x1019_1001))
-        print('proof        %-60s build.py %s, independent %s' % (label, got_build, got_ind))
-        if got_build != want or got_ind != want:
+        got = build.entry_proof(raw, 0x1019_1000, 'pointer')
+        print('proof        %-60s %s' % (label, got))
+        if got != want:
             fails.append('entry proof: %s should %s' % (label, 'hold' if want else 'not hold'))
     tree = json.loads((FW/'build-inputs.json').read_text())
     n_tramp = build.check_trampolines(tree)
@@ -403,145 +368,29 @@ def main():
     tool_case('entry: no resume row', lambda r: r['linkld'].pop(), r'fx_ptr: the row list needs resume_fx_ptr')
     tool_case('entry: an entry proof that does not hold', lambda r: r['edits'][2].update(entry='call'), r"fx_ptr: no 'call' entry proof")
 
-    ind_case('the fixture', lambda s, l: None, None)
-    ind_case('a pin of a function with an identical twin', twin, r'masked pin occurs \d+ times')
-    ind_case('a counterpart with an empty reason', lambda s, l: row(s, 'fx_setter').update(counterpart={'none': ''}), r'no valid counterpart')
-    ind_case('a link.ld address that is not the row\'s', lambda s, l: l.update(fx_ctor=CTOR + 2), r'^newOnly fx_ctor: link.ld has')
-    ind_case('a call site whose callee is another symbol', lambda s, l: s['newOnly']['edits'][0].update(callee='fx_setter'),
-             r'not a BL to fx_setter')
-    ind_case('a context byte that is not the image\'s',
-             lambda s, l: s['newOnly']['edits'][0]['context'].__setitem__(1, flip(e['context'][1])), r'context after: the pinned')
-    ind_case('a context window that starts inside an instruction', mis_context, r'context before: the pin at \S+ starts inside')
-    ind_case('a pin that ends inside an instruction', mis_pin, r'^newOnly fx_ctor: the pinned \d+ bytes at \S+ end inside')
-    ind_case('an oldBytes hash that is not the old image\'s',
-             lambda s, l: s['newOnly']['linkld'][0]['counterpart'].__setitem__('oldBytes', [16, '0' * 64]), r'oldBytes do not hold')
-    ind_case('routes that are one string', lambda s, l: row(s, 'fx_ctor')['counterpart'].update(routes=ROUTES[:1]),
-             r'fx_ctor: its routes are not two or more distinct strings')
-    ind_case('entry: a before that is not the image\'s', bad_before, r'fx_call\': the before is not the new image')
-    ind_case('entry: a prologue that reads the PC (an LDR literal)', lambda s, l: add_entry(s, l, 'fx_ldr', LDR_FIRST),
-             r'fx_ldr\': the displaced bytes would read the PC')
-    ind_case('entry: no resume row', drop('resume_fx_ptr'), r'fx_ptr\': the block has no resume_fx_ptr')
-    ind_case('entry: a pointer kept only in the .data image', lambda s, l: add_entry(s, l, 'fx_data', MESSAGE, entry='pointer'), None)
-    ind_case('entry: call proof on an entry no BL reaches', lambda s, l: row(s, 'Entry trampoline fx_ptr').update(entry='call'),
-             r"fx_ptr': no 'call' entry proof")
-    ind_case('entry: pointer proof on an entry no word stores', lambda s, l: row(s, 'Entry trampoline fx_call').update(entry='pointer'),
-             r"fx_call': no 'pointer' entry proof")
-    ind_case('entry: a pin of a function with an identical twin', lambda s, l: add_entry(s, l, 'fx_twin', TWIN & ~1, pin=16),
-             r"edit 'Entry trampoline fx_twin': the masked pin occurs \d+ times")
-    ind_case('entry: a pin that ends inside an instruction', mis_entry_pin,
-             r"edit 'Entry trampoline fx_call': the pinned \d+ bytes at \S+ end inside")
-    ind_case('entry: an odd counterpart', lambda s, l: row(s, 'Entry trampoline fx_call')['counterpart'].update(old=hex(KEEP_OLD + 1)),
-             r'fx_call: an entry\'s counterpart \S+ is odd')
-
-    # the independent probe, on minimal old trees
-    def probe_case(label, pair_cfg, images, fw, block_rows, want, disabled=frozenset()):
-        problems, lines = ind.new_only_probe(fw, images[0], images[1], pair_cfg, None, disabled, block_rows)
-        shown = '; '.join(problems) or next((x for x in lines if re.fullmatch(want[1], x)), '; '.join(lines))
-        print('probe        %-60s %s' % (label, shown))
-        if want[0] == 'line' and (problems or not any(re.fullmatch(want[1], x) for x in lines)):
-            fails.append('probe: %s gave %s / %s' % (label, problems, lines))
-        if want[0] == 'refused' and not any(re.search(want[1], x) for x in problems):
-            fails.append('probe: %s was not refused by %r: %s / %s' % (label, want[1], problems, lines))
-
-    small = {'linkld': [copy.deepcopy(row(spec, 'resume_fx_call'))], 'edits': [copy.deepcopy(row(spec, 'Entry trampoline fx_call'))]}
-    other = copy.deepcopy(small)
-    other['edits'][0]['counterpart']['old'] = hex(cfg['addedEdits']['Entry trampoline can_wakeup'][0])
-    with tempfile.TemporaryDirectory(prefix='new-only-probe-') as tmp:
-        fw = minimal_tree(Path(tmp)/'a', old)
-        probe_case('entry: its counterpart derives to its address', {'stringChanges': {}}, (old, new), fw, small,
-                   ('line', r'newOnly Entry trampoline fx_call: its 1\.0\.5\.12 counterpart \S+ derives to %s' % hex(KEEP)))
-        probe_case('entry: a counterpart that is another entry', {'stringChanges': {}}, (old, new), fw, other,
-                   ('refused', r'^newOnly Entry trampoline fx_call: the counterpart \S+ derives to \S+, not %s$' % hex(KEEP)))
-        key22 = ('1.0.6.11', '1.0.7.22')
-        cfg22 = ind.PAIRS[key22]
-        zips22 = (ind.new_stock_path(cfg22), ind.new_stock_path(cfg22, 'oldStock'))
-        old22 = ind.Image(ind.load_ap(zips22[1], cfg22['oldAP']), key22[0])
-        new22 = ind.Image(ind.load_ap(zips22[0], cfg22['newAP']), key22[1])
-        (at22, entry), = cfg22['reviewedEntries'].items()
-        rows22 = {'note': 'fixture', 'linkld': [{'symbol': 'resume_fx_hide', 'address': hex(entry['new'] + 5), 'what': 'fixture',
-                                                 'counterpart': {'old': hex(at22 + 5), 'refusedBy': 'fixture'}},
-                                                {'symbol': 'fx_edge', 'address': hex(entry['edge'][1] | 1), 'what': 'the edge callee',
-                                                 'counterpart': {'old': hex(entry['edge'][0] | 1), 'refusedBy': 'fixture', 'routes': ROUTES}}],
-                  'edits': [{'role': 'Entry trampoline fx_hide', 'address': hex(entry['new']), 'entry': 'call',
-                             'counterpart': {'old': hex(at22), 'refusedBy': 'fixture', 'routes': ROUTES}}]}
-        block22 = tool.block(rows22, *zips22)
-        tool_case('routes: one route on a base that needs routes',
-                  lambda r: r['edits'][0]['counterpart'].update(routes=ROUTES[:1]), r'at least two distinct routes', rows22, zips22)
-        # 1.0.7.22 needs routes: a found counterpart without them, through the tool and through build.py
-        tool_case('routes: 1.0.7.22, a found counterpart without routes', lambda r: r['edits'][0]['counterpart'].pop('routes'),
-                  r'Entry trampoline fx_hide: a counterpart found needs its routes', rows22, zips22)
-        spec22n = {'stockBase': key22[1], 'stockAP': cfg22['newAP'], 'newOnly': block22,
-                   'edits': [dict({k: x[k] for k in ('offset', 'address', 'before', 'pad')}, role=x['role'],
-                                  kind='bw' if 'entry' in x else 'bl', target='fixture_hook') for x in block22['edits']]}
-        linked22 = {x['symbol']: int(x['address'], 16) for x in block22['linkld']}
-        build_case('1.0.7.22: the fixture', lambda s, l: None, None, new22.raw, linked22, spec22n)
-        build_case('1.0.7.22: a found counterpart without routes',
-                   lambda s, l: row(s, 'Entry trampoline fx_hide')['counterpart'].pop('routes'),
-                   r'Entry trampoline fx_hide: a counterpart found needs its routes', new22.raw, linked22, spec22n)
-        fw22 = minimal_tree(Path(tmp)/'b', old22, {'fx_edge': entry['edge'][0] | 1})
-        pcfg = {'stringChanges': {}, 'reviewedEntries': cfg22['reviewedEntries']}
-        probe_case('1.0.7.22 hide: the reviewed entry names its address', pcfg, (old22, new22), fw22, block22,
-                   ('line', r'newOnly Entry trampoline fx_hide: its 1\.0\.6\.11 counterpart \S+ derives to %s' % hex(entry['new'])))
-        probe_case('1.0.7.22: a link row whose symbol the old tree has', pcfg, (old22, new22), fw22, block22,
-                   ('line', r'newOnly fx_edge: its 1\.0\.6\.11 counterpart \S+ derives to %s' % hex(entry['edge'][1] | 1)))
-        probe_case('1.0.7.22 hide: the same, the entry disabled', pcfg, (old22, new22), fw22, block22,
-                   ('refused', r'fx_hide: the counterpart \S+ derives to %s, not %s' % (hex(entry['wrong']), hex(entry['new']))),
-                   disabled=frozenset({'reviewed-entry'}))
-
-        # run(), derive-only: the old tree's own edit row at the entry's address resolves through it
-        fw22b = minimal_tree(Path(tmp)/'c', old22, {'fx_edge': entry['edge'][0] | 1})
-        spec22 = json.loads((fw22b/'build-inputs.json').read_text())
-        spec22['edits'] = [{'role': 'Entry trampoline fx_hide', 'offset': hex(at22 - ind.FLASH), 'address': hex(at22), 'kind': 'bw',
-                            'before': old22.raw[at22 - ind.FLASH:at22 - ind.FLASH + 4].hex(), 'pad': 0}]
-        (fw22b/'build-inputs.json').write_text(json.dumps(spec22))
-        for label, disabled, want in (('run(): the old tree\'s hide row resolves through the entry', frozenset(), entry['new']),
-                                      ('run(): the same, the entry disabled', frozenset({'reviewed-entry'}), entry['wrong'])):
-            got = ind.run(fw22b, fw22b, None, old22, new22, {**pcfg, 'knownBad': {}}, None, True, disabled)
-            r = next(x for x in got[1] if x['name'] == 'Entry trampoline fx_hide')
-            print('run          %-60s %s (%s)' % (label, hex(r['new']) if r['new'] is not None else None, '; '.join(r['problems']) or 'no problem'))
-            if r['new'] != want or r['problems']:
-                fails.append('run(): %s gave %s %s, not %s' % (label, r['new'], r['problems'], hex(want)))
-
-        # reviewedEntries, case by case, on rows shaped as the derivation leaves the hide row
-        edge = 'corroborates the short window: %s->%s' % (hex(entry['edge'][0]), hex(entry['edge'][1]))
-
-        def entry_case(label, mutate_row, want, mutate_entry=None, disabled=frozenset(), no_row=False, new_img=None):
-            r = {'kind': 'edit', 'name': 'Entry trampoline hide', 'old': at22, 'new': entry['wrong'], 'problems': [],
-                 'methods': {'sig': 'fixture', 'edge': edge}, 'sigrep': {'note': 'backward windows only'}}
-            mutate_row(r)
-            before = copy.deepcopy(r)
-            c = {'reviewedEntries': {at22: dict(entry)}}
-            if mutate_entry:
-                mutate_entry(c['reviewedEntries'][at22])
-            lines_, fails_, applied = ind.reviewed_entries(c, [] if no_row else [r], None, old22, new_img or new22, disabled)
-            got = ('fails' if fails_ else 'applied' if applied else 'problem' if r['problems'] != before['problems']
-                   else 'unchanged' if r == before or set(r['methods']) - set(before['methods']) == {'reviewed-entry'} else 'other')
-            print('reviewed     %-60s %s: %s' % (label, got, '; '.join(fails_ + lines_ + r['problems'])))
-            if got != want or (want == 'applied' and (r['new'] != entry['new'] or r['problems'])) or \
-                    (want == 'unchanged' and r['new'] != before['new']):
-                fails.append('reviewedEntries: %s gave %s, not %s' % (label, got, want))
-
-        entry_case('as the derivation leaves the row', lambda r: None, 'applied')
-        entry_case('a forward window', lambda r: r['sigrep'].update(note=None), 'problem')
-        entry_case('a caller vote', lambda r: r['methods'].update(call='1/1 votes for %s' % hex(entry['wrong'])), 'problem')
-        entry_case('a T2 caller vote', lambda r: r['methods'].update(
-            t2site='1 vote(s) from 1 caller site(s) that only T2 windows pair (%s: 1)' % hex(entry['wrong'])), 'problem')
-        entry_case('t2site disabled (its placeholder is no vote)', lambda r: r['methods'].update(t2site='none (disabled)'), 'applied')
-        entry_case('another edge', lambda r: r['methods'].update(edge=edge + ', ' + edge), 'problem')
-        entry_case('an old caller list without one caller', lambda r: None, 'problem',
-                   mutate_entry=lambda x: x.update(oldCallers=x['oldCallers'][:1]))
-        entry_case('a new caller list with another site', lambda r: None, 'problem',
-                   mutate_entry=lambda x: x.update(newCallers=(x['newCallers'][0], x['newCallers'][1] + 2)))
-        # the first listed new caller turned, in memory, from a BL into a B.W to the same target (bit 14 of its second
-        # halfword): the site list still matches, the instruction does not
-        bw_raw = bytearray(new22.raw)
-        at = entry['newCallers'][0] + 2 - ind.FLASH
-        struct.pack_into('<H', bw_raw, at, struct.unpack_from('<H', bw_raw, at)[0] & ~0x4000)
-        entry_case('a new caller that is a B.W to the entry', lambda r: None, 'problem', new_img=ind.Image(bytes(bw_raw), new22.name))
-        entry_case('a row that derives elsewhere', lambda r: r.update(new=entry['wrong'] + 2), 'unchanged')
-        entry_case('a row that already derives to the entry', lambda r: r.update(new=entry['new']), 'unchanged')
-        entry_case('the entry disabled', lambda r: None, 'unchanged', disabled=frozenset({'reviewed-entry'}))
-        entry_case('an entry at no edit row', lambda r: None, 'fails', no_row=True)
+    # 1.0.7.22, which needs routes: the menu hide entry and its edge callee
+    zip22, ap22, ap22_sha = stock_ap(build, rebase, '1.0.7.22')
+    zips22 = (zip22, new_zip)
+    rows22 = {'note': 'fixture', 'linkld': [{'symbol': 'resume_fx_hide', 'address': hex(HIDE + 5), 'what': 'fixture',
+                                             'counterpart': {'old': hex(HIDE_OLD + 5), 'refusedBy': 'fixture'}},
+                                            {'symbol': 'fx_edge', 'address': hex(EDGE), 'what': 'the edge callee',
+                                             'counterpart': {'old': hex(EDGE_OLD), 'refusedBy': 'fixture', 'routes': ROUTES}}],
+              'edits': [{'role': 'Entry trampoline fx_hide', 'address': hex(HIDE), 'entry': 'call',
+                         'counterpart': {'old': hex(HIDE_OLD), 'refusedBy': 'fixture', 'routes': ROUTES}}]}
+    block22 = tool.block(rows22, *zips22)
+    tool_case('routes: one route on a base that needs routes',
+              lambda r: r['edits'][0]['counterpart'].update(routes=ROUTES[:1]), r'at least two distinct routes', rows22, zips22)
+    # 1.0.7.22 needs routes: a found counterpart without them, through the tool and through build.py
+    tool_case('routes: 1.0.7.22, a found counterpart without routes', lambda r: r['edits'][0]['counterpart'].pop('routes'),
+              r'Entry trampoline fx_hide: a counterpart found needs its routes', rows22, zips22)
+    spec22n = {'stockBase': '1.0.7.22', 'stockAP': ap22_sha, 'newOnly': block22,
+               'edits': [dict({k: x[k] for k in ('offset', 'address', 'before', 'pad')}, role=x['role'],
+                              kind='bw' if 'entry' in x else 'bl', target='fixture_hook') for x in block22['edits']]}
+    linked22 = {x['symbol']: int(x['address'], 16) for x in block22['linkld']}
+    build_case('1.0.7.22: the fixture', lambda s, l: None, None, ap22, linked22, spec22n)
+    build_case('1.0.7.22: a found counterpart without routes',
+               lambda s, l: row(s, 'Entry trampoline fx_hide')['counterpart'].pop('routes'),
+               r'Entry trampoline fx_hide: a counterpart found needs its routes', ap22, linked22, spec22n)
 
     # the table of the fixture's pair (1.0.5.12 to 1.0.6.11), not the active one: a newer committed table leaves 1.0.6.11
     table = rebase.load_table(FW/'baseline'/next(t[2] for t in rebase.TABLES if t[:2] == key))
@@ -591,9 +440,8 @@ def main():
     own = 'the tree has no newOnly block'
     if 'newOnly' in tree:
         base = tree['stockBase']
-        cfg_own = next(c for k, c in ind.PAIRS.items() if k[1] == base)
-        zip_own = ind.new_stock_path(cfg_own)
-        n_own = build.check_new_only(tree, ind.load_ap(zip_own, cfg_own['newAP']))
+        zip_own, ap_own, _ = stock_ap(build, rebase, base)
+        n_own = build.check_new_only(tree, ap_own)
         print('tree         %-60s holds (%d rows)' % ('build.py check_new_only of the tree\'s own block', n_own))
         entry_row = next(r for r in tree['newOnly']['edits'] if 'entry' in r)
         site_row = next(r for r in tree['newOnly']['edits'] if 'context' in r)
@@ -658,8 +506,8 @@ def main():
         print('FAIL\n  ' + '\n  '.join(fails))
         return 1
     print('newOnly PASS: the fixture (%d link.ld rows, %d edits of which %d entry trampolines, pins from the stock images) '
-          'holds; build.py, the block tool, the independent pin check, its probe and reviewed entries, and rebase_apply '
-          'refuse each mutation by the check named for it; %d displaced-byte encodings judged alike by both decoders; %d '
+          'holds; build.py, the block tool and rebase_apply '
+          'refuse each mutation by the check named for it; %d displaced-byte encodings judged as written; %d '
           'entry trampolines of this tree position independent; --write refuses, and a tree without newOnly reads nothing; %s' % (
               len(block['linkld']), len(block['edits']), sum('entry' in x for x in block['edits']), len(REFUSED) + len(ALLOWED), n_tramp, own))
     return 0

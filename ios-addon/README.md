@@ -162,11 +162,11 @@ That is the commit level. `--candidate` runs every check with no cache, and `--r
 
 It first runs the private-input check, the build and symbol checks, the pins check, the toolchain check and the cache decision. At the commit level, the cache skips a half (firmware or phone) when a recorded pass had exactly the same inputs, and never with a dirty tree (`scripts/gate_cache.py` lists what each key covers). Then these lanes run at the same time:
 
-- the firmware layout checks (`fw-layout`);
+- the tree's stock addresses against the stock ZIP (`fw-rebase`), then the firmware layout checks (`fw-layout`);
 - one build of the firmware tree that must equal its pinned ZIP (`fw-tree-pin`; at `--release`, `fw-build` makes the build with its object checks and `fw-audit` follows);
 - the node package tests, then the `host1021` stage: two `--build-only` package runs, one per 1.0.21 host, and the `host1037` stage: one for each release made for 1.0.37. Both rebuild `build/mapkit`, which the node tests read, so they wait for them;
 - the source audit;
-- at `--release`, `fw-rebase` and `fw-reproduce`;
+- at `--release`, `fw-reproduce`;
 - at `--release` (or with `--preview`), the preview screenshots, the longest lane (about an hour for C41).
 
 One full `test.py` run for the first release in `releases.json` starts once `fw-layout` and `fw-tree-pin` have passed. Every other release then gets the release groups alone. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips everything from `test.py` to the host stages. `--serial` runs one stage at a time in the old order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).

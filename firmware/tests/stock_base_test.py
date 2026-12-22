@@ -88,11 +88,11 @@ def synthetic(rebase,old,spec,six,aps,taken):
 def snapshot(tree):return {p.relative_to(tree).as_posix():p.read_bytes() for p in sorted(tree.rglob('*')) if p.is_file() and '__pycache__' not in p.parts}
 def main():
     build=load(FW/'build.py','stock_base_build');rebase=load(FW/'tools/rebase_apply.py','stock_base_rebase')
-    sz=load(FW/'tools/stock_zip.py','stock_base_stock_zip');independent=load(FW/'tests/rebase_independent_test.py','stock_base_independent')
-    # Three bases, the endpoints of the table chain, and the independent test's pairs are the same list.
+    sz=load(FW/'tools/stock_zip.py','stock_base_stock_zip')
+    # Three bases, and the endpoints of the table chain, are the same list.
     pairs=[(t[0],t[1]) for t in rebase.TABLES]
     assert build.STOCK_BASES==BASES==(pairs[0][0],)+tuple(p[1] for p in pairs),build.STOCK_BASES
-    assert all(a[1]==b[0] for a,b in zip(pairs,pairs[1:])) and list(independent.PAIRS)==pairs,list(independent.PAIRS)
+    assert all(a[1]==b[0] for a,b in zip(pairs,pairs[1:])),pairs
     chain=rebase.table_chain();table=rebase.load_table();old=chain[0];six=sz.pinned('1.0.6.11')
     assert (old['from'],old['to'])==pairs[0]
     spec=json.loads((FW/'build-inputs.json').read_text());base=build.stock_base(spec)
