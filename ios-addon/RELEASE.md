@@ -94,7 +94,7 @@ The other known limits of the current pair stand here. Those that change a flash
 
 **Notification card and pixel text**
 
-- Characters that our fonts lack (kana, Hangul, traditional-only and rarer hanzi, emoji) draw in RayNeo's fonts, so they are larger than the text around them. 體, 們, 裡 and others that neither font has draw as boxes.
+- Characters that our fonts lack (kana, Hangul, traditional-only and rarer hanzi) draw in RayNeo's fonts, so they are larger than the text around them. Most emoji, and 體, 們, 裡 and others that neither font has, draw as boxes.
 - About 17,000 different new characters drawn from RayNeo's fonts in one start use up the memory and restart the glasses. A repeated character costs nothing. (older)
 - Over the first 23 cards after a start the memory in use rises by about 5.3 MB, then stays flat. (older)
 - If RayNeo's light or bold font can't be made, stock falls back into our pixel fonts for that text. (older)
