@@ -1,6 +1,7 @@
 #ifndef TURBO_BACKUP_WORD_H
 #define TURBO_BACKUP_WORD_H
-/* The phone's reading of the backup status word (shared byte for byte with ios-addon/backup_word.{c,h}). The verdict follows
+/* The reading of the backup status word. ios-addon/backup_word.{c,h} is the phone's copy, which adds TD_BKR_TIME and the repeat
+ * functions. The verdict follows
  * the OTA installer's own usability checks, in the order the installer meets them; see backup_probe.c for the list. */
 #include "diagnostics.h"
 enum TDBackupVerdict {
