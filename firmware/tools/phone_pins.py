@@ -14,8 +14,9 @@ the base (build.py's core_identity).
 
 buildCodes in the same file gives each released TMG build's build code: the SHA-256 that the build writes to identity.sha256 and
 the glasses send in their status reply. The phone names the running firmware by it. A listed TMG package needs one, and those 32
-bytes must be in the AP of its ZIP. A label that no release lists any more keeps its code; with no ZIP to compare, only its form is
-checked. A candidate has none here: --tree --out takes it from the build.
+bytes must be in the AP of its ZIP. A label that no release lists any more keeps its code: it must have a release tag, and the code is
+the one in the releases.json of the newest phone release tag (app/cN) that has one for it. A candidate has none here: --tree --out
+takes it from the build.
 
 The tag rule: a TMG package is the ZIP of a release. Its label's build record is the firmware/build-inputs.json of the
 release tag fw/<label> (TMG24: fw/tmg24), read with git; only while there is no such tag, and only for the tree's own label
@@ -388,6 +389,39 @@ def refuse_wrong_build_code(name, label, code, archive):
             raise ValueError(name + ': the build code of ' + label + ' is not in its nuttx_ap.bin')
 
 
+def shipped_code(label, root=None):
+    """The build code of label that the phone releases carry: (code, tag) from the releases.json of the newest tag app/cN that has one, or
+    None when no tag has. A git that fails or warns is an error: a tag that it cannot read is a warning and would be left out."""
+    path = 'ios-addon/releases.json'
+
+    def ask(*args):
+        r = git(Path(root or ROOT), *args)
+        if r.returncode or r.stderr.strip():
+            raise ValueError('git %s failed, so the phone release tags cannot be read: %s' % (args[0], r.stderr.decode(errors='replace').strip()))
+        return r.stdout.decode('utf-8')
+    tags = [tag for tag in ask('tag', '--list', 'app/c*').split() if re.fullmatch(r'app/c[0-9]+', tag)]
+    for tag in sorted(tags, key=lambda tag: int(tag[len('app/c'):]), reverse=True):
+        ref = 'refs/tags/' + tag
+        if ask('ls-tree', '--full-tree', '--name-only', ref, path).strip():
+            code = json.loads(ask('show', ref + ':' + path)).get('buildCodes', {}).get(label)
+            if code is not None:
+                return code, tag
+    return None
+
+
+def refuse_unproven_code(label, code):
+    """The build code of a label that no release lists with a ZIP. There is no AP to look in, so it must be the code that a released phone
+    build already names that label by."""
+    where = 'releases.json buildCodes: ' + label + ': '
+    if tag_record(label) is None:
+        raise ValueError(where + 'no release lists its ZIP, and it has no release tag ' + tag_name(label))
+    shipped = shipped_code(label)
+    if shipped is None:
+        raise ValueError(where + 'no release lists its ZIP, and no tag app/cN has its build code')
+    if shipped[0] != code:
+        raise ValueError(where + 'this is not the build code that ' + shipped[1] + ' has')
+
+
 def refuse_unpinned_stock(name, spec):
     """A STOCK package's ZIP must be the one its release line pins, by size and SHA-256, whatever base the tree is on.
     Every mode checks the ZIP's bytes against the package's own pin, so refusing the pin is enough; it runs before the
@@ -730,8 +764,9 @@ def render(releases, computed, codes=None):
 
 
 def compute_all(releases, inputs, codes):
-    """Per release, [(pins, members, policy)] for every package in order, each ZIP resolved and checked, a TMG package's build
-    code too. A candidate has no ZIP yet: its label and its stock package are checked, and it is left out."""
+    """Per release, [(pins, members, policy)] for every package in order, each ZIP resolved and checked, and every build code: a listed TMG
+    package's in its AP, another label's by the tags. A candidate has no ZIP yet: its label and its stock package are checked, and it is
+    left out."""
     build = load_build()
     candidates = [name for name, spec in releases.items() if package_spec(spec)['zip'] is None]
     for name in candidates:
@@ -747,6 +782,10 @@ def compute_all(releases, inputs, codes):
             refuse_wrong_build_code(name, package['firmware'], codes.get(package['firmware']), path)
         return made
     computed = {name: [checked(name, p) for p in packages(spec) if p['zip'] is not None] for name, spec in releases.items()}
+    listed = {p['firmware'] for spec in releases.values() for p in packages(spec) if p['zip'] is not None}
+    for label, code in codes.items():
+        if label not in listed:
+            refuse_unproven_code(label, code)
     return {name: made for name, made in computed.items() if name not in candidates}
 
 

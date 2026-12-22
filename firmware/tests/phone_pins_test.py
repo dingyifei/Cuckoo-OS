@@ -466,6 +466,17 @@ def main():
         path=os.environ['PATH'];os.environ['PATH']=none
         try:refused_with(lambda:pp.tag_record('TMG5',tmp),'no git to ask','git')
         finally:os.environ['PATH']=path
+    # The build code that the released phone builds name a label by: the newest tag app/cN that has one, by its number. A tag without the key or
+    # without the file is passed over, and so is a tag of another name; a tag that git cannot read is an error, never "no code".
+    with tempfile.TemporaryDirectory(prefix='phone-pins-app-tags-') as tmp,tempfile.TemporaryDirectory(prefix='phone-pins-no-repo-') as none:
+        git(tmp,'init','-q');path=Path(tmp)/'ios-addon/releases.json';path.parent.mkdir()
+        for tag,value in (('c9',{'buildCodes':{'TMG9':'9a'*32,'TMG8':'8a'*32}}),('c10',{'buildCodes':{'TMG9':'1a'*32}}),('c11',{'schema':1}),('c12',None),('c99-test',{'buildCodes':{'TMG9':'ff'*32}})):
+            path.unlink(missing_ok=True)
+            if value is not None:path.write_text(json.dumps(value))
+            git(tmp,'add','-A');git(tmp,'commit','-q','--allow-empty','-m',tag);git(tmp,'tag','-a','-m',tag,'app/'+tag)
+        assert [pp.shipped_code(label,tmp) for label in ('TMG9','TMG8','TMG7')]==[('1a'*32,'app/c10'),('8a'*32,'app/c9'),None]
+        (Path(tmp)/'.git/refs/tags/app/c13').write_bytes(b'');refused_with(lambda:pp.shipped_code('TMG9',tmp),'a broken phone release tag','git tag failed, so the phone release tags cannot be read')
+        refused_with(lambda:pp.shipped_code('TMG9',none),'a folder that is no repository','git tag failed')
     with tempfile.TemporaryDirectory(prefix='phone-pins-no-phone-') as tmp:
         nophone=no_phone_build(tmp)
         for spec,path in ((c41,c41_zip),(stock,stock_zip)):refused_with(lambda:pp.release_pins('c41',spec,path,nophone,*T),spec['firmware']+' on a stock base with no phone release','has no phone release')
@@ -676,17 +687,23 @@ def main():
         # --resolve prints the first package's path, and --package names the other one.
         for argv,want in (((),target),(('--package','STOCK-1.0.7.22'),stock_target),(('--package','TMG27'),target)):
             assert quiet(*IN,'--resolve','c41',*argv)==(0,str(want)+'\n'),argv
-        # A listed TMG package needs its build code, and that one stands in its AP; the code of a label that no release lists is only carried along.
+        # A listed TMG package needs its build code, and that one stands in its AP. A label that no release lists must be released, and its code the one
+        # that a released phone build has: here TMG9 and 1.0.7.22.1 are, by made-up tags.
+        shipped={'TMG9':('1d'*32,'app/c41'),'1.0.7.22.1':('2e'*32,'app/c41')};own_record,own_shipped=pp.tag_record,pp.shipped_code
+        pp.tag_record=lambda label,root=None:{} if label in (*shipped,'TMG8') else own_record(label,root);pp.shipped_code=lambda label,root=None:shipped.get(label)
         def coded_as(codes,mode='--check'):
             planted=tmp/'coded.json';planted.write_text(json.dumps({'schema':1,'releases':{'c41':data['releases']['c41']},**({} if codes is None else {'buildCodes':codes})}));to=tmp/'coded'
             with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()) as err:code=pp.main(['--releases',str(planted),'--inputs',str(inputs),mode,str(to)])
             return code,err.getvalue()
         assert coded_as(earlier,'--write')==coded_as(earlier)==(0,'') and (tmp/'coded/FirmwarePins.h').read_text()==coded
         for codes,why in ((None,'c41: TMG27 has no build code in releases.json buildCodes'),({'TMG9':'1d'*32},'c41: TMG27 has no build code in releases.json buildCodes'),
-                          ({'TMG27':'e'+TMG27_CODE[1:]},'c41: the build code of TMG27 is not in its nuttx_ap.bin')):
+                          ({'TMG27':'e'+TMG27_CODE[1:]},'c41: the build code of TMG27 is not in its nuttx_ap.bin'),
+                          ({**earlier,'TMG9':'3f'*32},'buildCodes: TMG9: this is not the build code that app/c41 has'),
+                          ({**earlier,'TMG8':'3f'*32},'buildCodes: TMG8: no release lists its ZIP, and no tag app/cN has its build code'),
+                          ({**earlier,'TMG29':'3f'*32},'buildCodes: TMG29: no release lists its ZIP, and it has no release tag fw/tmg29')):
             for mode in ('--check','--write'):
                 code,err=coded_as(codes,mode);assert code==1 and why in err,(codes,mode,err)
-        assert (tmp/'coded/FirmwarePins.h').read_text()==coded
+        assert (tmp/'coded/FirmwarePins.h').read_text()==coded;pp.tag_record,pp.shipped_code=own_record,own_shipped
         # --write gives C41's committed pins, byte for byte: its JSON, and its block in the header (the whole header while it is the only
         # release); --check accepts what --write wrote.
         out_dir=tmp/'out';assert quiet(*IN,'--write',str(out_dir))[0]==0 and quiet(*IN,'--check',str(out_dir))[0]==0
@@ -719,5 +736,5 @@ def main():
             good=path.read_bytes();bad=bytearray(good);bad[100]^=1;path.write_bytes(bad)
             assert quiet(*IN,'--check',str(out_dir))[0]==1 and quiet(*IN,'--resolve','c41',*argv)[0]==1 and quiet(*IN,'--resolve','c41',*other)[0]==0
             path.write_bytes(good)
-    print('PASS phone pins: tree checks on the first release label record ('+where+'), version strings, C41 (TMG27 on 1.0.7.22, 1037-full, the ZIP and BTH its build record names) and its policy, the BTH keyed by the label own record (TMG27 on a TMG28 tree, by a planted record and by the real fw/tmg27; another BTH, no bth block and another ZIP refused), its two packages (TMG27 default, STOCK-1.0.7.22 = the pinned stock ZIP, and equal to the stock ZIP file in every member and the manifest with that pin moved; the TMG ZIP under the STOCK label, the stock ZIP under a TMG label and unknown labels refused; --resolve/--verify --package), ZIP size/SHA-256/base/stock-member/tree checks, emulator-only refusals in every mode (base mode on a fixture build.py), the tag rule (a tagged label only with the ZIP its tag records, the tree label before its tag only with the ZIP the tree records, any other label not at all; the 17 ZIPs of the former list refused by it under TMG2 to TMG40; --resolve only with a tag; git errors are no missing tag; --tree on a build of the tree), candidates (built from the tree under its own untagged label only, left out of the committed pins, no stored or typed ZIP), releases.json validation, one block per release with the single release chosen without a define and several releases needing one, --check catches changed and stale outputs')
+    print('PASS phone pins: tree checks on the first release label record ('+where+'), version strings, C41 (TMG27 on 1.0.7.22, 1037-full, the ZIP and BTH its build record names) and its policy, the BTH keyed by the label own record (TMG27 on a TMG28 tree, by a planted record and by the real fw/tmg27; another BTH, no bth block and another ZIP refused), its two packages (TMG27 default, STOCK-1.0.7.22 = the pinned stock ZIP, and equal to the stock ZIP file in every member and the manifest with that pin moved; the TMG ZIP under the STOCK label, the stock ZIP under a TMG label and unknown labels refused; --resolve/--verify --package), ZIP size/SHA-256/base/stock-member/tree checks, emulator-only refusals in every mode (base mode on a fixture build.py), the tag rule (a tagged label only with the ZIP its tag records, the tree label before its tag only with the ZIP the tree records, any other label not at all; the 17 ZIPs of the former list refused by it under TMG2 to TMG40; --resolve only with a tag; git errors are no missing tag; --tree on a build of the tree), candidates (built from the tree under its own untagged label only, left out of the committed pins, no stored or typed ZIP), the build codes (a listed label by its AP, another one by its tag and the newest phone release tag that has it), releases.json validation, one block per release with the single release chosen without a define and several releases needing one, --check catches changed and stale outputs')
 if __name__=='__main__':main()

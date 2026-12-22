@@ -80,7 +80,7 @@ def main():
     listed={n:r for n,r in data['releases'].items() if 'zip' in r['packages'][0] and real.tag_record(r['packages'][0]['label'])}
     old=max(listed,key=lambda n:int(n[1:]));entry=listed[old];old_label=entry['packages'][0]['label'];recorded=real.tag_record(old_label)
     pins_test=load(FW/'tests/phone_pins_test.py','release_pins_sources');label=following(old_label);new='c%d'%(int(old[1:])+1);old_zip=Path(inputs)/entry['packages'][0]['zip']['input']
-    data['buildCodes']=codes={l:c for l,c in data['buildCodes'].items() if real.tag_record(l)}
+    data['buildCodes']=codes={old_label:data['buildCodes'][old_label]}   # the scratch repository has no phone release tag to check another label's by
     waiting=copy.deepcopy(entry);waiting['packages'][0]={'label':label,'acceptCurrent':['1.0.7.22']}
     with tempfile.TemporaryDirectory(prefix='release-pins-test-') as tmp:
         tmp=Path(tmp).resolve();(tmp/'states').mkdir();states(recorded,tmp/'states',pins_test)
