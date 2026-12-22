@@ -236,7 +236,6 @@ def test(name,files,argv=(),extra=(),san=True,runs=None,after=()):
         say(name+': PASS')
     groups.append(name)
     return job(name,body,after)
-catalyst_lock=threading.Lock()   # catalyst-home is one folder
 def catalyst_test(name,files,argv=(),extra=(),runs=None,library=None):
     # library: a source built as a dylib beside the test, for code that must live in another image; its path is the last argument.
     seen.add(name)
@@ -249,10 +248,9 @@ def catalyst_test(name,files,argv=(),extra=(),runs=None,library=None):
         tail=[out/(name+'-library.dylib')] if library else []
         if library:run(name+'-library-build',catalyst+['-dynamiclib',P/library,'-o',tail[0]])
         run(name+'-build',catalyst+list(extra)+[P/f for f in files]+['-o',out/name])
-        with catalyst_lock:
-            home=out/'catalyst-home';(home/'Documents').mkdir(parents=True,exist_ok=True)
-            for i,arguments in enumerate(runs if runs is not None else [argv]):
-                run(name+('-'+str(i+1) if runs is not None else ''),[out/name,*arguments,*tail],env={**os.environ,'CFFIXED_USER_HOME':str(home)})
+        home=out/'catalyst-home'/name;shutil.rmtree(home,ignore_errors=True);(home/'Documents').mkdir(parents=True)   # a home of its own, empty at the start
+        for i,arguments in enumerate(runs if runs is not None else [argv]):
+            run(name+('-'+str(i+1) if runs is not None else ''),[out/name,*arguments,*tail],env={**os.environ,'CFFIXED_USER_HOME':str(home)})
         say(name+': PASS')
     groups.append(name)
     return job(name,body)

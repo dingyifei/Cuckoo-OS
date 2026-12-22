@@ -90,7 +90,7 @@ The stock app, the signing setup and the release ZIPs stay outside the repo. The
 | Variable | Used for |
 | --- | --- |
 | `TURBO_PROFILE`, `TURBO_SIGN_ID`, `TURBO_DEVICE` | Signing a package |
-| `TURBO_APP1021` | Stock 1.0.21 `Runner.app`: the 1.0.21 packages, `test.py`'s real-app checks and the gate's `host1021` stage |
+| `TURBO_APP1021` | Stock 1.0.21 `Runner.app`: the 1.0.21 packages and the packager's own tests (`package-test`) |
 | `TURBO_APP1037` | Stock 1.0.37 `Runner.app`. Optional until a release lists the host `1037-full`; from then on the gate fails without it. C40 and C41 list it, so the gate needs it. It may come from `package.env` or from the environment. `turbo-package.sh --host 1037-full` and the gate's `host1037` stage use it too |
 
 No other variable is read. `TURBO_APP107`, `TURBO_PATCHED_APP`, `TURBO_APP1011`, `TURBO_PRODUCT` and `TURBO_FIRMWARE` are ignored.
@@ -126,7 +126,7 @@ The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's 
 | `TIO_OTA_FLASH_ENABLED` | Compiles the firmware wizard and its gate. It does not authorize a flash. |
 | `TIO_IMAGE_RX_LAB`, `TIO_IMAGE_RX_WIDE` | Developer and research tools |
 | `TIO_CLASSIC_BINDINGS` | Links without chained fixups |
-| `TIO_RELEASE=cN` | Selects release `cN` in `FirmwarePins.h`. Needs `TIO_OTA_FLASH_ENABLED=1`. With several releases in `releases.json`, a build without it fails. `preview/build.sh` takes the first release when it is not set |
+| `TIO_RELEASE=cN` | Selects release `cN` in `FirmwarePins.h`. Needs `TIO_OTA_FLASH_ENABLED=1`. With several releases in `releases.json`, a build without it fails. `preview/build.sh` takes the newest release when it is not set |
 | `TIO_APPLE_AI` | Apple on-device answers (see below) |
 | `TIO_WIRE_LOG` | The wire log recorder (see below) |
 | `TIO_DEV` | Turns on `TIO_IMAGE_RX_LAB` |
@@ -171,39 +171,36 @@ Run the full gate from the repo root:
 bash scripts/turbo-gate.sh
 ```
 
-That is the commit level. `--candidate` runs every check with no cache, and `--release` adds the release-only firmware stages and the previews (see [AGENTS.md](../AGENTS.md#build-and-check)).
+That is the commit level. `--candidate` runs every check with no cache, and `--release` adds the release-only firmware stages and the pass over the preview screens (see [AGENTS.md](../AGENTS.md#build-and-check)).
 
 It first runs the private-input check, the build and symbol checks, the pins check, the toolchain check and the cache decision. At the commit level, the cache skips a half (firmware or phone) when a recorded pass had exactly the same inputs, and never with a dirty tree (`scripts/gate_cache.py` lists what each key covers). Then these lanes run at the same time:
 
 - the tree's stock addresses against the stock ZIP (`fw-rebase`), then the firmware layout checks (`fw-layout`);
 - one build of the firmware tree that must equal its pinned ZIP (`fw-tree-pin`; at `--release`, `fw-build` makes the build with its object checks and `fw-audit` follows);
-- the node package tests, then the `host1021` stage: two `--build-only` package runs, one per 1.0.21 host, and the `host1037` stage: one for each release made for 1.0.37. Both rebuild `build/mapkit`, which the node tests read, so they wait for them;
+- the node package tests, then the `host1037` stage: a `--build-only` package run of the newest release. It rebuilds `build/mapkit`, which the node tests read, so it waits for them;
 - the source audit;
-- at `--release` (or with `--preview`), the preview screenshots, the longest lane (about an hour for C41).
+- at `--release`, one pass that opens each preview screen once and checks its texts, rows and actions. `--preview` makes the whole set of pictures instead (English and Chinese, light and dark, and large text; about an hour): run it by hand when someone will look at them.
 
-One full `test.py` run for the first release in `releases.json` starts once `fw-layout` and `fw-tree-pin` have passed. Every other release then gets the release groups alone. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips everything from `test.py` to the host stages. `--serial` runs one stage at a time in the old order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
+One `test.py` run, for the newest release in `releases.json`, starts once `fw-layout` and `fw-tree-pin` have passed. The tree tests only itself: an older release is tested from its `app/cN` tag, with that tag's own tests. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips `test.py`, the node package tests and the `host1037` stage. `--serial` runs one stage at a time in the old order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
 
 To run `test.py` yourself, from this folder:
 
 ```bash
 python3 test.py --release c41 --firmware <TMG27 ZIP> --stock-package <stock 1.0.7.22 ZIP> \
-  --tree-firmware <ZIP built from firmware/> --app1021 <stock 1.0.21 Runner.app> \
+  --tree-firmware <ZIP built from firmware/> \
   --app1037 <stock 1.0.37 Runner.app> --only <groups>
 ```
 
-- `--firmware` must be the release's first ZIP: the TMG ZIP, or RayNeo's 1.0.7.22 for C40. `--release` is required while `releases.json` lists more than one release.
-- A stock-only release has its own form of the release groups. What needs a TMG build, two packages or the 1.0.21 host is skipped, and the report gives that reason.
+- `--firmware` must be the release's first ZIP, the TMG build. `--release` can be left out: only the newest release in `releases.json` is tested, and any other is refused.
 - `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c41 --package STOCK-1.0.7.22` prints its path.
 - `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. It defaults to `--firmware`.
 - `--only` takes a comma-separated list of groups. Leave it out to run every group. [tests/manifest.json](tests/manifest.json) lists every test file and its group.
-- The run stops when a release's host has no stock app and one of the groups it runs reads that app. Without `--only` this counts for every release in `releases.json`. The message names the option, the `package.env` name and the groups ([tests/release_inputs.py](tests/release_inputs.py)).
+- The run stops when `--app1037` is missing and one of its groups reads that app. The message names the groups.
 - Steps run 8 at a time (`TIO_JOBS`), and `--serial` runs them one at a time, in order. The first failure stops new steps from starting, and the run ends naming each failed step.
 - Each step has a time limit: six times its time in [tests/step-seconds.json](tests/step-seconds.json), at least 120 s, or 600 s for a step not listed there. `TIO_TIMEOUT_SCALE` multiplies every limit. Each run writes its own times to `step-seconds.json` in its output folder. To re-measure, copy that file from a full gate run over `tests/step-seconds.json`.
 - `--half firmware` runs only the firmware groups (`tmg4-host`, `tmg9-wheel-hook`, `tmg9-detent`), and `--half phone` only the others; `--half-reason` is the reason recorded for the groups left out.
 - The gate passes `--layout-steps-done` (the `fw-layout` report: those steps are skipped here, with the reason) and `--tree-build` (the `fw-tree-pin` build). Without them, `test.py` runs those steps and builds the tree itself.
 - Logs and test binaries go to `build/tests`, or to `--out`, with `report.json` and `step-seconds.json`.
-
-The release groups are `pins`, `archive`, `directory`, `flash`, `flash-sequence-1021`, `flash-sequence-1037`, `flash-packages`, `release-host`, `feed`, `feed-wirelog`, `folder-note-wirelog`, `feed-restart`, `wizard`, `tmg4-wizard`, `tmg4-wizard-1037`, `ios1021-full-guard`, `ios1021-full-edge`, `ios1037-full-guard`, `ios1037-full-edge`, `phone-ota-gate` and `firmware-export`. `flash-sequence-1021` replays the request order recorded during the TMG12 flash of 2026-11-15, with TMG17's sizes. The lock page and its commands are in the `glasses-lock` group. The guard sweeps are compared with digests pinned in `test.py`.
 
 Run the packager tests with `node --test package.test.mjs`.
 
