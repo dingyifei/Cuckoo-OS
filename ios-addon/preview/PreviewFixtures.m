@@ -377,12 +377,12 @@ NSDictionary *TIOPreviewKitSettleFacts(void) {return KitSettleFacts?[KitSettleFa
     self.groups=@[
         @{@"title":KitWord(@"On the glasses",@"眼镜上"),@"rows":@[
             ^(UITableViewCell *c){TIOKitValueRow(c,KitWord(@"Charge limit",@"充电上限"),@"80%");TIOKitRowSetSaveState(c,TIOKitSaveSaved,nil);c.accessibilityIdentifier=@"kit-row-charge";},
-            // Language before Wheel: at accessibility sizes its Retry stays on screen for the matrix check.
+            // Text size before Wheel: at accessibility sizes its Retry stays on screen for the matrix check.
             ^(UITableViewCell *c){
                 __weak UITableViewCell *weak=c;
-                TIOKitValueRow(c,KitWord(@"Language on glasses",@"眼镜语言"),KitWord(@"English",@"英文"));
+                TIOKitValueRow(c,KitWord(@"Text size",@"文字大小"),KitWord(@"Medium",@"中"));
                 TIOKitRowSetSaveState(c,TIOKitSaveFailed,^{UITableViewCell *cell=weak;if(cell)TIOKitRowSetSaveState(cell,TIOKitSaveSaved,nil);});
-                c.accessibilityIdentifier=@"kit-row-language";},
+                c.accessibilityIdentifier=@"kit-row-textsize";},
             ^(UITableViewCell *c){TIOKitStepperRow(c,KitWord(@"Wheel step",@"滚轮步长"),400,300,600,50,number,^(double v){});TIOKitRowSetDetail(c,KitWord(@"5 items per turn",@"每圈 5 项"));TIOKitRowSetSaveState(c,TIOKitSaveSending,nil);c.accessibilityIdentifier=@"kit-row-wheel";},
             ^(UITableViewCell *c){TIOKitUnavailableRow(c,KitWord(@"Stay unlocked while worn",@"佩戴时保持解锁"),KitWord(@"Needs TMG20",@"需要 TMG20"));c.accessibilityIdentifier=@"kit-row-worn";},
             ^(UITableViewCell *c){TIOKitActionRow(c,KitWord(@"Charge to full this time",@"本次充满"));c.accessibilityIdentifier=@"kit-row-full";}]},

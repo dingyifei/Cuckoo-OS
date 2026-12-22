@@ -694,14 +694,14 @@ def check_kit(screen,report,lang,stem,size):
         assert rings['frame'][3]>=TIO_RING,'the gauges are in the card'+tag+': '+str(rings['frame'])
         assert gauges['element'] and gauges['label']==w['gaugesAlone'],'gauges alone'+tag+': '+gauges['label']
     elif screen=='kit-settings':
-        charge,full,wheel,language,worn,read,clear=(rows['kit-row-'+k] for k in ('charge','full','wheel','language','worn','read','clear'))
+        charge,full,wheel,textsize,worn,read,clear=(rows['kit-row-'+k] for k in ('charge','full','wheel','textsize','worn','read','clear'))
         assert full['axButton']==1 and full['axLabel'].strip() and not full['axValue'] and full['accessory']==0,'action row'+tag+': '+full['axValue']
         assert charge['axValue'].endswith(w['saved']) and charge['axButton']==1 and charge['accessory']==1,'value row with its state'+tag+': '+charge['axValue']
         assert wheel['stepperValue']==400 and wheel['stepperEnabled'] and wheel['axAdjustable']==1 and wheel['axValue']=='400, '+w['sending'],'stepper row'+tag+': '+wheel['axValue']
         assert wheel['axLabel'].count(KIT_WORDS[lang]['comma'])==1 and wheel['axLabel'].endswith(w['perTurn']),'the detail line is read after the title'+tag+': '+wheel['axLabel']
         # A reload between a tap and its settle keeps the tap and still settles it once; a reuse sends a waiting tap at once.
         settle=report['kitSettle'];assert settle=={'shownAfterReload':450,'spokenAfterReload':'450','settledBeforeDelay':0,'settled':[450,500]},'stepper reload'+tag+': '+str(settle)
-        assert language['axValue'].endswith(w['notSaved']),'failed row'+tag+': '+language['axValue']
+        assert textsize['axValue'].endswith(w['notSaved']),'failed row'+tag+': '+textsize['axValue']
         assert [f['hidden'] for f in report['kit'] if f['id']=='kit-row-retry'].count(False)==1,'one visible Retry'+tag
         assert worn['enabled'] is False and worn['axDimmed']==1 and w['needs'] in worn['axValue'],'unavailable row says why'+tag+': '+worn['axValue']
         # While an assistive technology runs on the simulator UIKit gives the switch its own value "1" (VoiceOver says "on"); otherwise the row says the word.

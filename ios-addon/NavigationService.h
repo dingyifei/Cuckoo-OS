@@ -20,7 +20,7 @@ enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the 
 @property(nonatomic,copy) NSDictionary *(^glassesStatus)(void);
 @property(nonatomic,copy) BOOL(^glassesCanStart)(void);           // a start would not be refused before trying (music page, session, flash, no glasses)
 @property(nonatomic,copy) NSString *(^glassesRefusal)(void);       // why glassesStart has just said no, a reason of TIOMapRequests (NavigationTrace.h)
-@property(nonatomic,copy) BOOL(^glassesUnasked)(void);            // TIOGlassesUnasked: connected, but Cuckoo OS hasn't asked them yet; never on RayNeo AI 1.0.21
+@property(nonatomic,copy) BOOL(^glassesUnasked)(void);            // TIOGlassesUnasked: connected, but Cuckoo OS hasn't asked them yet; never in the preview app
 @property(nonatomic,copy) BOOL(^musicOpen)(void);                 // the glasses' music page is open (or has a packet out): a start would be refused for it
 @property(nonatomic,copy) void(^closeMusic)(void);                // asks the glasses to close that page; the music plays on
 @property(nonatomic,copy) BOOL(^linkUp)(void);                    // the app reports the glasses connected (TIOProtocolLinkUp)
@@ -32,7 +32,7 @@ enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the 
 @property(nonatomic,copy) void(^holdScreen)(BOOL on);             // TIOScreenHold
 @property(nonatomic,copy) void(^directions)(MKDirectionsRequest *request,void(^done)(MKRoute *route,NSError *error));
 @property(nonatomic,copy) BOOL(^openMaps)(NSArray<MKMapItem *> *items,NSDictionary *options);
-@property(nonatomic,copy) void(^confirm)(NSString *title,NSString *message,NSString *action,void(^yes)(void)); // TIOConfirm over whatever is in front; holds `yes` no longer than the question is open
+@property(nonatomic,copy) void(^confirm)(NSString *title,NSString *message,NSString *action,void(^yes)(void)); // TIOConfirm over the Navigation page, which asks; holds `yes` no longer than the question is open
 @property(nonatomic,copy) void(^compass)(BOOL on);                // the locator's heading updates, which macOS doesn't have
 @property(nonatomic,strong) CLLocationManager *locator;
 @property(nonatomic,strong) TIOMapRequests *requests;             // where each question of the glasses for the map is noted, with how far it got; nil: nowhere

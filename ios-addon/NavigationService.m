@@ -131,8 +131,7 @@ static NSString *AppState(void){switch(UIApplication.sharedApplication.applicati
     s.holdScreen=^(BOOL on){TIOScreenHold(@"navigation",on);};
     s.compass=^(BOOL on){if(on)[locator startUpdatingHeading];else [locator stopUpdatingHeading];};
     s.requests=TIOMapRequests.shared;
-    // The page's switch or button asks, so the question comes up over the page. TIOTopController finds nothing here: Cuckoo's full-screen page takes the
-    // view of the app's root controller, where it starts, out of the window.
+    // The page's switch or button asks, so the question comes up over the page.
     s.confirm=^(NSString *title,NSString *message,NSString *action,void(^yes)(void)){
         id page=TIONavigationService.existing.delegate;TIOConfirm([page isKindOfClass:UIViewController.class]?page:nil,title,message,action,NO,yes);};
 #endif
@@ -851,7 +850,7 @@ static NSString *NearMeters(double m){return TIONavMetersIn(m<100?5*lround(m/5):
     TIONavigationSummary *now=[self summary],*last=self.posted;if([now isEqual:last])return;
     NSTimeInterval t=self.seams.clock();if([now sameEvent:last]&&t-self.lastPost<1)return;
     self.posted=now;self.lastPost=t;
-    [NSNotificationCenter.defaultCenter postNotificationName:TIONavigationServiceDidChangeNotification object:self userInfo:@{TIONavigationNoticeRunning:@(now.running),TIONavigationNoticeMinutesLeft:@(now.minutesLeft),TIONavigationNoticeArrived:@(now.arrived)}];
+    [NSNotificationCenter.defaultCenter postNotificationName:TIONavigationServiceDidChangeNotification object:self userInfo:@{TIONavigationNoticeRunning:@(now.running)}];
 }
 - (BOOL)roadsAllowed{return [NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];}
 - (void)setRoadsAllowed:(BOOL)allowed{
