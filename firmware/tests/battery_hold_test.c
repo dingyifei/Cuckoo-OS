@@ -158,7 +158,7 @@ int main(void){
  {TBQCommand q={.request=1,.op=TBQ_OP_READ_PAGE};TBAReply r;tbh_service(&q,true,true,&h,t,&r);assert(r.result==TBA_R_INVALID);
   q.op=TBQ_OP_HOLD;q.periods=5;q.chip=1;tbh_service(&q,true,true,&h,t,&r);assert(r.result==TBA_R_INVALID&&!h.end);}
  /* Not asserted here: that the work-queue side stores only 0 to `end`. That is a property of the compiled code (only
-    tbh_end and tbh_start store to it, and tbh_start runs on the UI thread); the TMG19 code review checked it in the
+    tbh_end and tbh_start store to it, and tbh_start runs on the UI thread); it was read in the
     built tbh_skip. */
  puts("battery hold PASS: HOLD/RELEASE records, timeout, unplug gap, phone, gate, clock, unknown record, total cap, per-chip budget, wrap, stale state after a restart (gap rule and deadline bound), start race, Config2 refusal");
  return 0;

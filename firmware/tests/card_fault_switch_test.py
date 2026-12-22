@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""TMG23 knob paging (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, section 7.2): the card features' test
-switch TIO_HOLD_FAULT_TEST (src/notif-v1/notif_card_up.h) compiles only in an emuOnly tree.
+"""TMG23 knob paging: the card features' test switch TIO_HOLD_FAULT_TEST (src/notif-v1/notif_card_up.h) compiles only in an emuOnly tree.
 
 notif_scroll.c, notif_card_up.c, lock_native.c and notif_card.c (each includes notif_card_up.h) are compiled with the module's own target
 and include flags from build.py, once as an emuOnly tree (-DTIO_EMU_ONLY=1, as build.py passes it) and once as a tree that
 is not emuOnly. The release form must compile clean with -Werror and hold no fault; value 1 (the wheel hold's fault,
 lock_native.c wheel_read_held), value 2 (the paging callback's fault, notif_scroll.c) and value 3 (the notification card's
-fault right after G at its layout font site, notif_card.c, tmg23n(9)'s Gfault-card point, added with the tweaks
-integration) compile only in an emuOnly tree, and each then holds its fault's log line in its own file and in no other; in a tree that is not emuOnly every nonzero
+fault right after G at its layout font site, notif_card.c, the Gfault-card point) compile only in an emuOnly tree, and each then holds its fault's log line in its own file and in no other; in a tree that is not emuOnly every nonzero
 value fails with the header's #error; an unknown value fails in both. A proof-run image sets the switch by editing its
 #define default in a scratch copy of the tree, which reaches the same preprocessor test as -D does here."""
 import importlib.util

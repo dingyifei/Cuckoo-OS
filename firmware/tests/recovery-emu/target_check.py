@@ -1,4 +1,4 @@
-"""Host build check of the backup refresh target code (lane C1). No image, no ZIP, no device.
+"""Host build check of the backup refresh target code. No image, no ZIP, no device.
 
   python3 -I -B target_check.py <empty scratch directory> [<llvm bin directory>]
 

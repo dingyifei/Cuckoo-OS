@@ -88,8 +88,8 @@ static unsigned expected_knob=TK_CANCELED;
 static int32_t last_raw;
 void tgr_raw_wheel(const void *p){int32_t delta;memcpy(&delta,p,sizeof delta);last_raw=delta;raw_callbacks++;assert(find()->knob.state==expected_knob&&find()->synthetic_depth);tgr_knob_observe(app,delta,now_ms);}
 void tgr_sim_wheel(int delta){assert(delta==1||delta==-1);simulated_steps++;last_sim=delta;}
-/* TMG23 (DESIGN-R2.md sections 4.4 and 5): the shared card predicate, scripted (its own tests are notif_paging_host_test.py
- * and wheel_hold_host_test.py), and the indev walk of notif-v1/notif_card_up.c (the same 16-step walk the remote had). */
+/* TMG23: the shared card predicate, scripted (its own tests are notif_paging_host_test.py
+ * and wheel_hold_host_test.py), and the indev walk of notif-v1/notif_card_up.c (16 steps at most). */
 static bool card_held;static unsigned card_up_calls;
 bool tio_card_up(void *encoder_dev){assert(encoder_dev==encoder);card_up_calls++;return card_held;}
 void *tio_indev_of_type(unsigned type){void *p=NULL;for(unsigned j=0;j<16;j++){p=tgr_indev_next(p);if(!p)return NULL;if(tgr_indev_type(p)==type)return p;}return NULL;}
@@ -98,7 +98,7 @@ void fm_relayout(unsigned rows){assert(rows>=1&&rows<=3);}
 void fm_sync(void *p){if(!fm_tiles_busy()&&render_idle&&awake&&!detail_open)(void)fm_tiles_apply(p);}
 void native_snap(void *p){assert(p==app);if(snaps<4){snap_count[snaps]=*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT);snap_selected[snaps]=*(uint32_t *)(app+TIO_STOCK_MENU_SELECTED);}snaps++;fm_sync(p);}
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
-/* 1.0.7.22 (port-1 step 4c): fm_tiles_apply asks stock's own rebuild (menu10.c m8_menu_rebuild over an armed menu), and that
+/* 1.0.7.22: fm_tiles_apply asks stock's own rebuild (menu10.c m8_menu_rebuild over an armed menu), and that
  * rebuild runs the records hook, which adopts the stored order (fm_tiles_adopt) and appends the visible module tiles; a
  * failed append un-adopts (fm_tiles_unadopt). The model does the hook's controller calls, in its order, and records the
  * appended count; it writes nothing to the menu object, as stock's rebuild writes no field this test reads. */
@@ -347,8 +347,8 @@ int main(void){
   /* the settings loaded: the control state's record answers and the slot is not consulted */
   assert(fm_menu_rows()==3&&find()->settings_loaded);host_knob_d=350;assert(tio_knob_detent()==500);
  }
- /* Stock Navigation: the input gate admits the remote's knob and crown, while the settings, diagnostics and knob-lease gate stays shut there
-  * (owner decision O2 (a)). An OTA in progress shuts both, inside stock Navigation too. */
+ /* Stock Navigation: the input gate admits the remote's knob and crown, while the settings, diagnostics and knob-lease gate stays shut there.
+  * An OTA in progress shuts both, inside stock Navigation too. */
  expected_knob=TK_ABSENT;
  /* The fast-turn level (common-v1/knob_fast.h): stored beside D, kept with it in the lock's slot, set and read by a phone that uses the
   * newer peer byte, and off while a remote step is on its way. */
@@ -415,7 +415,7 @@ int main(void){
   intercept_key=false;assert(inject(TGR_PRESS)==TGR_OK&&intercepts==3&&group_sends==1&&sent_key==TIO_STOCK_KEY_CONFIRM);
   assert(inject(TGR_BACK)==TGR_OK&&intercepts==4&&group_sends==2&&sent_key==TIO_STOCK_KEY_BACK);
   top_app="com.rayneo.liteos.navigation";assert(inject(TGR_BACK)==TGR_OK&&intercepts==5&&group_sends==3&&sent_key==TIO_STOCK_KEY_BACK);top_app="com.rayneo.liteos.launcher";}
- /* TMG23 card hold, the remote's raw-skip (DESIGN-R2.md section 5): over a card that owns the knob (tio_card_up true) a remote
+ /* TMG23 card hold, the remote's raw-skip: over a card that owns the knob (tio_card_up true) a remote
   * step skips the raw broadcast and keeps the LVGL step (the card pages); with the predicate false (the guard off, no card,
   * a reply bar) both run once, as before. The predicate is asked only for a knob step with the screen on and no step
   * pending. */
@@ -432,7 +432,7 @@ int main(void){
   assert(inject(TGR_NEXT)==TGR_OK&&raw_callbacks==seen+1&&simulated_steps==steps+1&&card_up_calls==ups);
   host_ui_thread=true;
   card_held=false;}
- /* TMG23 card hold, the calibration cancel (DESIGN-R2.md section 4.4): tgr_knob_held cancels an ACTIVE phone-started session
+ /* TMG23 card hold, the calibration cancel: tgr_knob_held cancels an ACTIVE phone-started session
   * (samples and net kept, as a cancel keeps them) and returns the live detent exactly as tio_knob_detent() does; the phone's
   * STOP then answers OK with the session still CANCELED and no estimate. With no session it changes nothing, and with no
   * control state it creates none. */

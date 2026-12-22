@@ -1,4 +1,4 @@
-// Ownership oracle for the AMS wrappers (DESIGN-v2.1.md §8 test 3, with the v2.1 cases). Host only, no device.
+// Ownership oracle for the AMS wrappers. Host only, no device.
 // A scripted dispatcher delivers events to ANCS's five table words. Each event is tagged at creation as ours (from an
 // AMS operation) or stock's. The real wrapper layer (media_hooks.c, TMA_HOST) and core (media_ams.c) run in between.
 // The oracle: the fake ANCS receives exactly the stock events, in order, with identical arguments, and never one of ours.
@@ -97,7 +97,7 @@ void tmh_orig_notify(void *c, uint16_t h, const uint8_t *d, uint16_t n) { assert
 static void step(void);
 static void run(void) { while (qh < qt) step(); }
 /* The tick's seam after its CAS (TMA_HOST): with `preempt` set, the held completion runs there once, as a client-thread
- * completion preempting the LVGL tick would (REVIEW-DEVICE2 m2). */
+ * completion preempting the LVGL tick would. */
 static bool preempt;
 void tma_host_after_cas(TMAState *t) { (void)t; if (!preempt) return; preempt = false; assert(have_held); push(held); have_held = false; run(); }
 /* Put e next in line, in front of events already queued (an event that overtakes ours). */
@@ -201,7 +201,7 @@ int main(void) {
   ams_present = true; push(note(A, SC, "sc", 2, false));                               /* ANCS sets +5 in its notify callback */
   busy = 1; run();
   /* our late answer, first in line, in stock order. Its completion arrives while ANCS's +5 is 1: ambiguous, so it is passed
-     (the stated residual, CHECK-DEVICE-RESULT-1 §6 risk 2); the AMS result after it is absorbed. */
+     (a known limit); the AMS result after it is absorbed. */
   push(disc_done(A, true)); push(disc_result(A, tma_ams_uuid, AMS_START, AMS_END, true));
   push(disc_done(A, false)); push(disc_result(A, u1801, 1, 9, false)); run(); busy = 0; push(disc_done(A, false)); run();
   oracle(true); assert(leaks == 1 && st.phase == TMA_STOPPED && !st.cnt.pre_completions && st.cnt.ams_results == 1);
@@ -316,7 +316,7 @@ int main(void) {
       clock_ms += 30000; tma_tick(&st, clock_ms); tma_tick(&st, clock_ms + 1); clock_ms += 5000; tma_tick(&st, clock_ms);   /* once per step */
       assert(st.cnt.overdue == k + 1 && st.cnt.overdue_phase == steps[k] && !st.disabled && st.phase == steps[k]);
       if (k < 2) hold = true; push(held); have_held = false; run();
-      /* TMG24 (102)'s ticks, one per step at its own time (REVIEW-DEVICE2 m4): the track and player done ticks differ. */
+      /* The ticks, one per step at its own time: the track and player done ticks differ. */
       if (k == 0) assert(st.cnt.subscribe_done_ms == clock_ms && !st.cnt.track_done_ms && !st.cnt.player_done_ms);
       if (k == 1) assert(st.cnt.track_done_ms == clock_ms && st.cnt.subscribe_done_ms == clock_ms - 35000 && !st.cnt.player_done_ms);
       if (k == 2) assert(st.cnt.player_done_ms == clock_ms && st.cnt.track_done_ms == clock_ms - 35000); }
@@ -352,7 +352,7 @@ int main(void) {
   busy = 1; push(note(A, SC, "sc", 2, false)); run(); assert(st.phase == TMA_STOPPED && st.cnt.stops == 1 && !st.disabled);
   { unsigned calls = gatt_calls; push(held); have_held = false; run(); busy = 0; oracle(false); assert(st.phase == TMA_STOPPED && gatt_calls == calls && !st.pending); }
 
-  // R7: the SEARCH step too (CHECK-DEVICE-RESULT-2 §6: every step). Its deadline only marks it overdue: SEARCH, not disabled,
+  // R7: the SEARCH step too, as every step. Its deadline only marks it overdue: SEARCH, not disabled,
   // off_reason and off_ms untouched (they mean off for the boot). Its late completion and AMS result, 45 s on, still
   // continue through subscribe and the writes to READY.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "s", 1, false)); run();
@@ -362,13 +362,13 @@ int main(void) {
   push(disc_done(A, true)); push(disc_result(A, tma_ams_uuid, AMS_START, AMS_END, true)); run(); oracle(false);
   assert(st.phase == TMA_READY && st.cnt.ready == 1 && st.cnt.ams_results == 1 && st.cnt.overdue == 1 && !st.disabled && !st.cnt.off_reason && !st.cnt.fail_site);
 
-  // R8 (REVIEW-DEVICE2 m2): the late completion preempts the tick right after its CAS and moves the phase on (to READY here,
+  // R8: the late completion preempts the tick right after its CAS and moves the phase on (to READY here,
   // the fake answering both writes at once). The mark still names the overdue step: SUBSCRIBE.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "p", 1, false)); run();
   hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SUBSCRIBE && have_held);
   clock_ms += 30001; preempt = true; tma_tick(&st, clock_ms); assert(!preempt && st.phase == TMA_READY);
   assert(st.cnt.overdue == 1 && st.cnt.overdue_phase == TMA_SUBSCRIBE && st.cnt.overdue_ms == clock_ms); oracle(false);
-  // R9 (REVIEW-DEVICE2 m3): a link that drops 1 s after a step was armed leaves no deadline: ticks long past it, with no
+  // R9: a link that drops 1 s after a step was armed leaves no deadline: ticks long past it, with no
   // link up and then with link B idle (no evidence yet), mark nothing.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "q", 1, false)); run();
   hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SUBSCRIBE && st.deadline);
@@ -415,7 +415,7 @@ int main(void) {
   reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); busy = -1; push(disc_done(A, false)); run(); busy = 0; oracle(false);
   assert(!st.cnt.pre_busy && !st.cnt.pre_completions && st.cnt.search_passed == 1);
-  // D4 (port decision D39): the leading completion with a non-zero status fails the search at once, on this link only. 1 is
+  // D4: the leading completion with a non-zero status fails the search at once, on this link only. 1 is
   // what the AP of 1.0.7.22 makes of "not found"; 0x85 stands for any other status.
   { static const uint8_t sts[2] = {1, 0x85};
     for (unsigned k = 0; k < 2; k++) {
@@ -466,7 +466,7 @@ int main(void) {
   push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
   push(disc_done(B, false)); push(disc_result(B, u1801, 1, 9, false)); run(); oracle(false); assert(!st.cnt.search_passed && st.phase == TMA_SEARCH);
 
-  // S13 (DESIGN-v2.2.md §P4-resume): Service Changed after READY pauses AMS on the link (STOPPED, the EU a drop filter, the
+  // S13: Service Changed after READY pauses AMS on the link (STOPPED, the EU a drop filter, the
   // stopped flag); while ANCS rediscovers (+5 == 1) nothing resumes. ANCS's first status-0 completion with +5 back at 0 resumes
   // with exactly the two attribute writes on the kept EU (no search, no lookup, no subscribe); READY clears the stopped flag,
   // and EU updates are applied again.
@@ -516,7 +516,7 @@ int main(void) {
   assert(st.cnt.resume_blocked == TMC_RB_SPACING && gatt_calls == calls && st.phase == TMA_STOPPED);
   clock_ms = 105000; push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false);
   assert(st.cnt.resumes == 2 && st.phase == TMA_READY && gatt_calls == calls + 2 && st.cnt.resume_ms == 105000);
-  // The step ticks describe the resume (review nit 2): subscribe skipped (0 ms at the resume), the track write's own delta.
+  // The step ticks describe the resume: subscribe skipped (0 ms at the resume), the track write's own delta.
   clock_ms = 111000; busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; hold = true; push(wr_done(A, ANCS_CP, 0, false)); run();
   assert(st.phase == TMA_WRITE_TRACK && st.cnt.subscribe_ms == 111000 && st.cnt.subscribe_done_ms == 111000 && !st.cnt.track_done_ms && !st.cnt.player_done_ms);
   clock_ms = 111250; push(held); have_held = false; run(); oracle(false);
@@ -566,7 +566,7 @@ int main(void) {
     assert(st.phase == TMA_READY && st.cnt.resumes == k + 1 && st.cnt.resumed_ready == k + 1); flush();
   }
   assert(st.cnt.ready == 42 && !st.cnt.resume_blocked);
-  // SR4(c) (review 144e7310, minor): 34 chains of two resumes each (a second Service Changed cuts the first resume's writes),
+  // SR4(c): 34 chains of two resumes each (a second Service Changed cuts the first resume's writes),
   // each ending in READY: READY credits the whole chain, so none of them counts toward the cap, and the next resume fires.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A); flush();
   for (unsigned k = 0; k < 34; k++) {
@@ -593,7 +593,7 @@ int main(void) {
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A);
   busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; calls = gatt_calls;
   push(wr_done(A, ANCS_CP, 3, false)); run(); assert(st.cnt.resume_blocked == TMC_RB_STATUS && gatt_calls == calls && st.cnt.resume_refusals == 1);
-  // The refusal count moves when the reason changes, not on each completion (review nit 3).
+  // The refusal count moves when the reason changes, not on each completion.
   push(wr_done(A, ANCS_CP, 3, false)); run(); assert(st.cnt.resume_refusals == 1);
   busy = 1; push(wr_done(A, ANCS_CP, 0, false)); push(wr_done(A, ANCS_CP, 0, false)); run(); busy = 0;
   assert(st.cnt.resume_blocked == TMC_RB_BUSY && st.cnt.resume_refusals == 2 && gatt_calls == calls);
@@ -616,7 +616,7 @@ int main(void) {
   assert(gatt_calls == calls && !st.cnt.resumes && !st.cnt.resume_refusals && st.cnt.stops == 1 && st.cnt.pause_ms == paused_at && st.phase == TMA_STOPPED);
 
   // S14: Service Changed while our write is due, then a disable: the write word stays ours until that completion, which
-  // is absorbed (with phase alone the word went back and the completion reached ANCS: REVIEW-BUILD finding 3).
+  // is absorbed (with the phase alone the word would go back and the completion would reach ANCS).
   reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "v", 1, false)); run();
   push(wr_done(A, ANCS_CP, 0, false)); step(); step(); step();                     /* start, AMS result, its completion */
   assert(st.phase == TMA_SUBSCRIBE); step(); assert(st.phase == TMA_WRITE_TRACK && st.pending == TMA_W_WRITE && qh + 1 == qt);
@@ -638,7 +638,7 @@ int main(void) {
   // A second ANCS link (another device) is never adopted while one is ours, and gets nothing claimed.
   reset(); tma_install(&st, publish, NULL); ancs_connect(A); ancs_connect(B); push(note(B, EU, "\x02\x02\x00x", 4, false)); run(); oracle(false);
 
-  // ---- TMG25: AMS Remote Command (the client-thread side; the control thread's write is in tmg25(3)) --------------------
+  // ---- TMG25: AMS Remote Command (the client-thread side; the control thread's write is tested elsewhere) --------------------
   // RC1: the first start looks Remote Command up right after the Entity Update (one more find), and the first READY
   // subscribes to it once; that completion is claimed, never reaches ANCS, and does not hold READY back.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A); oracle(false);

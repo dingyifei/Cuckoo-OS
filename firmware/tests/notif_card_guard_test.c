@@ -1,11 +1,11 @@
-/* Host test of the notification card's guard (TMG23 tmg23n(9); decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md): the real
+/* Host test of the notification card's guard (TMG23): the real
  * src/notif-v1/notif_card.c and src/notif-v1/notif_geom.c, called at the card's four guarded sites the way stock calls
  * them, against a model of the stock card (LVGL objects with style values, the label style function, the card layout
- * and its align step, as read on the 1.0.6.11 bytes: CARD-GUARD.md section 1 and its check). G is tb_guard_on, stubbed
+ * and its align step, as read on the 1.0.6.11 bytes). G is tb_guard_on, stubbed
  * here with a counter (tests/notif_card_guard_real_test.c runs the same sites over the real tb_guard.c). The stock calls
  * write the objects directly; every call of ours (the setters, menu_text_font) also counts as one of "our writes".
  *
- * TMG22's card, from the tmg22b bytes (= stock 1.0.6.11 over the card code, CARD-GUARD.md section 6): the four labels on
+ * TMG22's card, from the tmg22b bytes (= stock 1.0.6.11 over the card code): the four labels on
  * the 20 px default-chain font and the layout measuring with it; panel radius 12, padding 10, width 524; container width
  * 504; title and body at x 32, 472 wide; body line space 6; align (TOP_MID 2, 0, 8). The TMG23 card: the 16 px card font
  * on the labels and in r6; radius 0, padding 4, width 532; title and body at x 0, 522 wide; body line space 0; y 2.
@@ -20,7 +20,7 @@
  *    second font; a language-callback layout between shows keeps r6 equal to the labels' font. Every pass checks that the
  *    r6 the helper returns is each label's font.
  * 3. An align-only re-show (onShow) after the decision of an item laid out before it stays fully stock (no write, y 8,
- *    stock fonts); the next layout pass moves every value together (check (d) of CARD-GUARD.md).
+ *    stock fonts); the next layout pass moves every value together.
  * 4. Measure and draw agree in all four combinations of G and "a card font exists", and the look follows the labels.
  * 5. The card font cannot be made (heap out, no lock state) on a G-true pass: the card is drawn stock (rule 4); the next
  *    pass that can make it moves everything.
@@ -30,7 +30,7 @@
  *    reaches the getter, and a NULL word is skipped, never passed (the getter asserts on NULL). A rebuilt card object
  *    (onDestroy zeroes NOTIF_PAGE_PANEL..NOTIF_PAGE_BODY and +0x48; onInit rebuilds the labels with stock's font) reads as "not on the card
  *    font" with no getter call while the words are NULL, and stays stock after the rebuild until the next layout pass.
- * 8. The stepped intensity (tmg23n(6b), integrated under the guard; the manager's ruling "guard off = stock colours"): the
+ * 8. The stepped intensity (under the guard: guard off = stock colours): the
  *    app name's text colour and the icon's opa are written only on a G-true pass whose labels carry the card font, like
  *    the rest of the look: TMG22's card (cases 1 to 5) has the label style function's lens-full 0x00ff00 and the icon's
  *    default opa 255 with no colour or opa call, and the TMG23 card has lens-mid 0x007700 and opa 0x77. Every
@@ -114,7 +114,7 @@ void tio_lv_obj_set_style_pad_right(void *h, int32_t v, uint32_t s) { assert(s =
 void tio_lv_obj_set_style_pad_top(void *h, int32_t v, uint32_t s) { assert(s == 0); OURS(h)->pt = v; }
 void tio_lv_obj_set_style_pad_bottom(void *h, int32_t v, uint32_t s) { assert(s == 0); OURS(h)->pb = v; }
 void tio_lv_obj_set_style_text_line_space(void *h, int32_t v, uint32_t s) { assert(s == 0); OURS(h)->ls = v; }
-/* the stepped intensity's two setters (tmg23n(6b)): only the app name's colour and only the icon's opa */
+/* the stepped intensity's two setters: only the app name's colour and only the icon's opa */
 void native_text_color(void *h, uint32_t rgb, uint32_t s) { assert(s == 0 && h == H(O_APP)); colour_calls++; OURS(h)->color = rgb; }
 void menu_opa(void *h, uint8_t v, uint32_t s) { assert(s == 0 && h == H(O_ICON)); opa_calls++; OURS(h)->opa = v; }
 void menu_text_font(void *h, void *font, uint32_t s)

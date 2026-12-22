@@ -1,16 +1,15 @@
-/* Host test for the TMG23 wheel hold (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, sections 4, 5.6, 7.1 and
- * 10): the real wheel_read_open / wheel_read_held / lock_hook_wheel_read of src/lock-v1/lock_native.c. As
+/* Host test for the TMG23 wheel hold: the real wheel_read_open / wheel_read_held / lock_hook_wheel_read of src/lock-v1/lock_native.c. As
  * tests/notif_held_slot_test.c does, this file includes tests/lock_native_test.c whole (its main renamed and never run), so
  * the hook, the lock state it finds and the lock's own paths are the shipped code; only the stock calls below them are
  * stubbed, as there. Built by tests/wheel_hold_host_test.py in two forms:
  *
- *   plain                 tio_card_up scripted (lock_native_test.c's stub): every section 10 lock_native_test case of the
+ *   plain                 tio_card_up scripted (lock_native_test.c's stub): every lock_native_test case of the
  *                         held read (reads, malformed reads, the detent cap with INT32_MAX/INT32_MIN x 32, the kept
  *                         remainder and its 250 ms, reversal, the step record, a remote step during a drain, the
  *                         calibration cancel's one call), the locked states, and the "no store" rules on a read-only page;
  *   HOLD_REAL_PREDICATE   the real src/notif-v1/notif_card_up.c over the real src/board-emu-v2/tb_guard.c, with the host
- *                         stock_layout.h (pointer offsets doubled, as notif_paging_host_test.py builds it): section 7.1
- *                         case 6, the guard off with a card shown (no guard timer before the decision, and each off
+ *                         stock_layout.h (pointer offsets doubled, as notif_paging_host_test.py builds it):
+ *                         the guard off with a card shown (no guard timer before the decision, and each off
  *                         decision) in TLK_OFF and TLK_UNLOCKED gives stock, once, and none of our reads, ticks, the
  *                         calibration call or the activity call; the guard on is the positive control. With -DTIO_BOARD=0
  *                         (R3 i): the hold is stock and the guard walk never runs. */
@@ -397,9 +396,9 @@ static void t_step_record(void)
   CHECK(fake_inject(1) == FAKE_OK);
   rem = true;
   CHECK(poll_once() != 0 && c->card_step == 1 && lock_notif_held_slot(&rem) == &c->notif_ctl && !rem);
-  /* TMG24 (P7 review, F4 noise gap): a poll that reads only noise (one sample of x = 3, within +-8) feeds nothing into
+  /* TMG24: a poll that reads only noise (one sample of x = 3, within +-8) feeds nothing into
    * card_acc, so its step comes from the kept remainder alone and is recorded as 2, as on a poll with no sample (the
-   * review's case: a fast 4 x 400 turn, one step and 1200 kept, then a noise poll: one step, 800 kept, record 2) */
+   * case here: a fast 4 x 400 turn, one step and 1200 kept, then a noise poll: one step, 800 kept, record 2) */
   (void)lock_notif_held_slot(NULL);
   c->card_acc = 0;
   queue(400, 4);

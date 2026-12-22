@@ -28,7 +28,7 @@ import unicodedata
 FW = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 SRC = os.path.join(FW, 'src', 'font-v1')
 
-BLOCKS = (   # (name, first, last): the blocks the font work is measured on (FONTS.md of the fonts-coverage lane)
+BLOCKS = (   # (name, first, last): the blocks the font work is measured on
     ('basic-latin', 0x0020, 0x007E), ('latin-1', 0x00A0, 0x00FF), ('latin-ext-a', 0x0100, 0x017F),
     ('latin-ext-b', 0x0180, 0x024F), ('ipa', 0x0250, 0x02AF), ('modifier-letters', 0x02B0, 0x02FF),
     ('combining', 0x0300, 0x036F), ('greek', 0x0370, 0x03FF), ('cyrillic', 0x0400, 0x04FF),
@@ -41,8 +41,8 @@ BLOCKS = (   # (name, first, last): the blocks the font work is measured on (FON
     ('cjk-ideographs', 0x4E00, 0x9FFF), ('hangul-syllables', 0xAC00, 0xD7A3), ('private-use', 0xE000, 0xF8FF),
     ('fullwidth', 0xFF00, 0xFFEF), ('emoji', 0x1F000, 0x1FAFF),
 )
-# block -> (chain20 = chain24, card16): today's coverage (feat/tmg25 aa9d71c2, TMG22's default-chain tables, TMG23's
-# turbo-px16 with tmg23n(4b)'s additions and fonts(2)'s four script blocks, fonts(3)'s ext12 in the chain). 0 = that surface draws the whole block
+# block -> (chain20 = chain24, card16): the tree's coverage (the default-chain tables with ext12, and the card's
+# turbo-px16 with its additions and four script blocks). 0 = that surface draws the whole block
 # from stock's fonts.
 EXPECTED = {
     'basic-latin': (95, 95), 'latin-1': (95, 95), 'latin-ext-a': (126, 128), 'latin-ext-b': (115, 0), 'ipa': (0, 96),

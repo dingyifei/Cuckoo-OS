@@ -620,10 +620,9 @@ int main(void){
  /* 16. Boot from a wheel poll or a TLK: message works the same (whichever LVGL-thread call comes first). */
  reset_world(true);assert(!lock_anchor_any());{uint8_t wd[0x14]={0};lock_hook_wheel_read(NULL,wd);}c=lock_anchor_any();assert(c&&c->svc.lock.state==TLK_DARK);
  reset_world(true);r=phone(TLK_OP_QUERY,0,NULL);c=lock_anchor_any();assert(c&&(r.flags&TLK_F_LOCKED));
- /* 16a. The view opens after LVGL has laid out the cover (the 1.0.6.11 emulator run LKT-R3: a view opened in the same
+ /* 16a. The view opens after LVGL has laid out the cover (on 1.0.6.11 in the emulator a view opened in the same
   *      call as the cover read a 0x0 parent); a cover that is never laid out falls back to dark. Until the cover is laid
-  *      out (drawn) the panel stays dark and gated, so it never lights on the frame stock drew under it (runs LKF-F2b,
-  *      LKF-B1). */
+  *      out (drawn) the panel stays dark and gated, so it never lights on the frame stock drew under it. */
  reset_world(true);c=boot();layout_lag=1;int on16=screen_on_calls;
  assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_ENTRY&&c->cover&&!c->view_open&&c->dark&&!screen&&screen_on_calls==on16&&lock_refuse_screen(1,1));
  do_tick();assert(c->view_open&&c->svc.lock.state==TLK_ENTRY&&!c->dark&&screen&&screen_on_calls==on16+1);

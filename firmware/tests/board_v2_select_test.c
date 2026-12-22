@@ -1,7 +1,7 @@
-/* EMU-ONLY board system, stage 2 (src/board-emu-v2/tb_select.h and the stage 2 parts of tb_layout.h), host only: no device,
- * no stock bytes. Spec: BUILD-STAGE2.md section 11, items 1 (groups), 2 (the state machine, pure part), 5 (geometry), 6
- * (levels), 7 (the launch table's kinds; the package names against the stock table are tests/board_v2_launch_names_test.py)
- * and 8 (the probe's decision, pure part). The module-level parts (keys, the click hook, probe timers, back to the board,
+/* EMU-ONLY board system: selection (src/board-emu-v2/tb_select.h and its parts of tb_layout.h), host only: no device,
+ * no stock bytes. It checks the groups, the state machine's pure part, the geometry, the
+ * levels, the launch table's kinds (the package names against the stock table are tests/board_v2_launch_names_test.py)
+ * and the pure part of the probe's decision. The module-level parts (keys, the click hook, probe timers, back to the board,
  * brightness, leaks) are in tests/board_v2_test.c.
  *
  * Run from the repository root:
@@ -44,8 +44,8 @@ static void modes(void)
   pg = page(1);  CHECK(tb_page_mode(0x0c, &pg) == TB_SEL_COLUMN);   /* 1x2 */
   pg = page(2);  CHECK(tb_page_mode(0x0c, &pg) == TB_SEL_ROW);      /* 4x2 */
   pg = page(3);  CHECK(tb_page_mode(0x0c, &pg) == TB_SEL_COLUMN);   /* 4x4 */
-  /* Without the exceptions bit the board's mode applies to every grid. Stage 3a, R1 (TB_MODE_ONE_ENCODING): the header
-   * reads as a page does, 1 column, 2 row, 3 item, 0 the default (column); stage 2 read 1 row, 2 item, 3 column. */
+  /* Without the exceptions bit the board's mode applies to every grid. With TB_MODE_ONE_ENCODING the header
+   * reads as a page does, 1 column, 2 row, 3 item, 0 the default (column). */
 #if TB_MODE_ONE_ENCODING
   pg = page(-2); CHECK(tb_page_mode(0x08, &pg) == TB_SEL_COLUMN && tb_page_mode(0x01, &pg) == TB_SEL_COLUMN && tb_page_mode(0x02, &pg) == TB_SEL_ROW && tb_page_mode(0x03, &pg) == TB_SEL_ITEM);
   pg = page(2);  CHECK(tb_page_mode(0x00, &pg) == TB_SEL_COLUMN && tb_page_mode(0x06, &pg) == TB_SEL_ROW && tb_page_mode(0x07, &pg) == TB_SEL_ROW);
@@ -77,14 +77,14 @@ static void groups(void)
   CHECK(is(groups_text(&pg, TB_SEL_COLUMN, &g), "0,4|1,5|2,6|3,7") && g.n == 4 && g.total == 8);
   CHECK(is(groups_text(&pg, TB_SEL_ROW, &g), "0,1,2,3|4,5,6,7"));
   CHECK(is(groups_text(&pg, TB_SEL_ITEM, &g), "0|1|2|3|4|5|6|7"));
-  pg = page(1);    /* Right 1: stage 4b (B7): the to-do list and the schedule list are both selectable */
+  pg = page(1);    /* Right 1: the to-do list and the schedule list are both selectable */
   CHECK(is(groups_text(&pg, TB_SEL_COLUMN, &g), "0|1") && g.total == 2);
   CHECK(is(groups_text(&pg, TB_SEL_ROW, &g), "0,1") && is(groups_text(&pg, TB_SEL_ITEM, &g), "0|1"));
   pg = page(2);    /* Right 2: 4x2 */
   CHECK(is(groups_text(&pg, TB_SEL_ROW, &g), "0,1|2,3|4,5|6,7"));
   CHECK(is(groups_text(&pg, TB_SEL_COLUMN, &g), "0,2,4,6|1,3,5,7"));
   CHECK(is(groups_text(&pg, TB_SEL_ITEM, &g), "0|1|2|3|4|5|6|7"));
-  pg = page(3);    /* Right 3: 4x4; row 3 (stage 3a): My apps (12), an empty cell, Dimmer (13), Brighter (14) */
+  pg = page(3);    /* Right 3: 4x4; row 3: My apps (12), an empty cell, Dimmer (13), Brighter (14) */
   CHECK(is(groups_text(&pg, TB_SEL_COLUMN, &g), "0,4,8,12|1,5,9|2,6,10,13|3,7,11,14") && g.total == 15);
   CHECK(is(groups_text(&pg, TB_SEL_ROW, &g), "0,1,2,3|4,5,6,7|8,9,10,11|12,13,14"));
   CHECK(is(groups_text(&pg, TB_SEL_ITEM, &g), "0|1|2|3|4|5|6|7|8|9|10|11|12|13|14"));
@@ -93,7 +93,7 @@ static void groups(void)
   static const uint8_t span[] = {
     TB_BLK_SHORTCUT, 0x12, 0x11, TB_APP_MUSIC,       /* block 0: row 1, col 2 */
     TB_BLK_SHORTCUT, 0x00, 0x21, TB_APP_RECORDER,    /* block 1: rows 0-1, col 0 */
-    TB_BLK_DATE, 0x03, 0x21, 0,                      /* block 2: col 3, not selectable (stage 4b: a date; a schedule list is) */
+    TB_BLK_DATE, 0x03, 0x21, 0,                      /* block 2: col 3, not selectable (a date; a schedule list is) */
     TB_BLK_SHORTCUT, 0x01, 0x11, TB_APP_FOCUS,       /* block 3: row 0, col 1 */
     TB_BLK_SHORTCUT, 0x11, 0x11, TB_APP_NONE,        /* block 4: a tile with no app: not selectable */
   };
@@ -105,10 +105,10 @@ static void groups(void)
   static const uint8_t one_group[] = {TB_BLK_SHORTCUT, 0x01, 0x11, TB_APP_FOCUS, TB_BLK_SHORTCUT, 0x11, 0x11, TB_APP_MUSIC};
   TBPage og = {TB_GRID_2X4, 2, 0, 0, one_group};
   CHECK(is(groups_text(&og, TB_SEL_COLUMN, &g), "0,1") && g.n == 1 && g.total == 2);
-  static const uint8_t none[] = {TB_BLK_DATE, 0x00, 0x12, 0};   /* stage 4b: a date block (a lone schedule list is selectable) */
+  static const uint8_t none[] = {TB_BLK_DATE, 0x00, 0x12, 0};   /* a date block (a lone schedule list is selectable) */
   TBPage nn = {TB_GRID_1X2, 1, 0, 0, none};
   CHECK(is(groups_text(&nn, TB_SEL_COLUMN, &g), "") && g.n == 0 && g.total == 0);
-  /* Selectable (stage 4b, with the loop's arg TB_APP_MUSIC): shortcut, to-do list, top to-do, schedule list and next event; a
+  /* Selectable (with the loop's arg TB_APP_MUSIC): shortcut, to-do list, top to-do, schedule list and next event; a
    * quick action only with arg 1 or 2, as built. */
   for (unsigned k = 0; k < TB_BLK_KINDS; k++) {
     TBBlock b = {(uint8_t)k, 0, 0, 1, 1, TB_APP_MUSIC};
@@ -179,7 +179,7 @@ static void machine(void)
   CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_OPEN, TB_LV_GROUP, 2, 0, 2));        /* To-do */
   CHECK(step(&s, &g, false, TB_KEY_NEXT, TB_DO_REDRAW, TB_LV_GROUP, 3, 0, -1));
   CHECK(step(&s, &g, false, TB_KEY_NEXT, TB_DO_REDRAW, TB_LV_PAGE, 0, 0, -1));
-  /* Right 1, stage 4b (B7): two groups of one; the first click selects the to-do list, the second opens it. */
+  /* Right 1: two groups of one; the first click selects the to-do list, the second opens it. */
   pg = page(1); tb_groups(&pg, TB_SEL_COLUMN, &g);
   s = (TBSel){0};
   CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_REDRAW, TB_LV_GROUP, 0, 0, -1));
@@ -204,7 +204,7 @@ static void machine(void)
   CHECK(step(&s, &g, false, TB_KEY_NEXT, TB_DO_REDRAW, TB_LV_ITEM, 3, 1, -1));
   CHECK(step(&s, &g, false, TB_KEY_NEXT, TB_DO_REDRAW, TB_LV_ITEM, 3, 2, -1));
   CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_OPEN, TB_LV_ITEM, 3, 2, 11));        /* Apps (the stock app list) */
-  /* stage 3a: the column's fourth item is Brighter (block 14), a quick action */
+  /* the column's fourth item is Brighter (block 14), a quick action */
   CHECK(step(&s, &g, false, TB_KEY_NEXT, TB_DO_REDRAW, TB_LV_ITEM, 3, 3, -1));
   CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_OPEN, TB_LV_ITEM, 3, 3, 14));        /* Brighter: the selection stays */
   CHECK(step(&s, &g, false, TB_KEY_NEXT, TB_DO_REDRAW, TB_LV_GROUP, 3, 0, -1));
@@ -221,13 +221,13 @@ static void machine(void)
   CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_REDRAW, TB_LV_ITEM, 0, 0, -1));
   CHECK(step(&s, &g, false, TB_KEY_PREV, TB_DO_REDRAW, TB_LV_PAGE, 0, 0, -1));
   /* A page with none: a click is consumed and does nothing. */
-  static const uint8_t none[] = {TB_BLK_DATE, 0x00, 0x12, 0};   /* stage 4b: a date block */
+  static const uint8_t none[] = {TB_BLK_DATE, 0x00, 0x12, 0};   /* a date block */
   TBPage nn = {TB_GRID_1X2, 1, 0, 0, none};
   tb_groups(&nn, TB_SEL_COLUMN, &g);
   s = (TBSel){0};
   CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_NOTHING, TB_LV_PAGE, 0, 0, -1));
   CHECK(step(&s, &g, false, TB_KEY_HOLD, TB_DO_MAIN, TB_LV_PAGE, 0, 0, -1));
-  /* Stage 4b (B7): a lone schedule list opens on the first click (N3). */
+  /* A lone schedule list opens on the first click. */
   static const uint8_t lone[] = {TB_BLK_SCHED_LIST, 0x00, 0x12, 0};
   TBPage ln = {TB_GRID_1X2, 1, 0, 0, lone};
   tb_groups(&ln, TB_SEL_COLUMN, &g);
@@ -254,8 +254,8 @@ static void geometry(void)
 {
   TBRect r;
   int cw, ch, y0;
-  /* design/metrics.json "grids" (w, h, grid top): 2x2 [224, 74, 56], 4x2 [224, 40, 28], 4x4 [106, 36, 44]; and the cells of
-   * section 6: 2x2 x = 40 + 236 c, y = 56 + 82 r; 4x2 x = 40 + 236 c, y = 28 + 48 r; 4x4 x = 40 + 118 c, y = 44 + 44 r. */
+  /* the design's grids (w, h, grid top): 2x2 [224, 74, 56], 4x2 [224, 40, 28], 4x4 [106, 36, 44]; and the cells:
+   * 2x2 x = 40 + 236 c, y = 56 + 82 r; 4x2 x = 40 + 236 c, y = 28 + 48 r; 4x4 x = 40 + 118 c, y = 44 + 44 r. */
   CHECK(tb_cell_size(TB_GRID_2X2, &cw, &ch, &y0) && cw == 224 && ch == 74 && y0 == 56);
   CHECK(tb_cell_size(TB_GRID_4X2, &cw, &ch, &y0) && cw == 224 && ch == 40 && y0 == 28);
   CHECK(tb_cell_size(TB_GRID_4X4, &cw, &ch, &y0) && cw == 106 && ch == 36 && y0 == 44);
@@ -268,7 +268,7 @@ static void geometry(void)
   TBGridDef gd;
   CHECK(tb_grid_def(TB_GRID_4X2, &gd) && gd.frame == TB_FRAME_FULL && tb_grid_def(TB_GRID_4X4, &gd) && gd.frame == TB_FRAME_NAME &&
         tb_grid_def(TB_GRID_2X2, &gd) && gd.frame == TB_FRAME_STATUS);
-  /* The three tile shapes (section 6 table). */
+  /* The three tile shapes. */
   TBTileShape s = tb_tile_shape((TBRect){158, 56, 106, 74});   /* 2x4, column 1 */
   CHECK(s.kind == TB_SHAPE_TILE && s.named && s.centred && rect(s.icon, 199, 63, 24, 24) && rect(s.name, 158, 93, 106, 28) && rect(s.caret, 199, 119, 24, 3));
   s = tb_tile_shape((TBRect){276, 138, 224, 74});               /* 2x2, row 1 col 1: iy = 138 + 23 */
@@ -358,7 +358,7 @@ static void launch_table(void)
   CHECK(tb_open_kind(TB_ACT_DIMMER) == TB_OPEN_ACTION && tb_open_kind(TB_ACT_BRIGHTER) == TB_OPEN_ACTION && !tb_open_package(TB_ACT_DIMMER));
   /* Block -> app: a tile's own app, the to-do list opens To-do, everything else nothing. */
   TBBlock b = {TB_BLK_TODO_LIST, 0, 0, 1, 1, 0}; CHECK(tb_block_app(&b) == TB_APP_TODO);
-  b.type = TB_BLK_SCHED_LIST; CHECK(tb_block_app(&b) == TB_ACT_SCHEDULE);   /* stage 4b (B3) */
+  b.type = TB_BLK_SCHED_LIST; CHECK(tb_block_app(&b) == TB_ACT_SCHEDULE);   /* a schedule list */
   b.type = TB_BLK_EVENT; CHECK(tb_block_app(&b) == TB_ACT_SCHEDULE);
   b.type = TB_BLK_TODO1; CHECK(tb_block_app(&b) == TB_APP_TODO);
   b.type = TB_BLK_SHORTCUT; b.arg = TB_APP_LIST; CHECK(tb_block_app(&b) == TB_APP_LIST);
@@ -389,7 +389,7 @@ static void probe(void)
   CHECK(TB_PROBE_MS == 250 && TB_PROBE_GIVE_UP_MS == 1500 && TB_MSG_MS == 2000);
 }
 
-/* ---- stage 3a (BUILD-STAGE3.md A11 items 1, 2, 4, 5 and 11, pure) ---- */
+/* ---- stage 3a ---- */
 /* Item 1: every cell of the A6 table, for each stop type and each side. */
 static void edge_table(void)
 {
@@ -474,8 +474,8 @@ static void record(void)
       CHECK(tb_strip_check(q, n) == (k != TB_BEYOND_APP));
     }
     CHECK(!with_byte(p, n, at[i], TB_BEYOND_KINDS) && !with_byte(p, n, at[i], 0xff));   /* an unknown kind */
-    /* Stage 4a (BUILD-STAGE4.md A3, A10.10): the one more kind, TB_BEYOND_DIAL, with arg 0: the full checker accepts it on
-     * the strip's two ends and refuses it for the second layer (rule 12); it has no stop in 4a. */
+    /* The one more kind, TB_BEYOND_DIAL, with arg 0: the full checker accepts it on
+     * the strip's two ends and refuses it for the second layer (rule 12); it has no stop. */
     {
       uint8_t q[TB_REC_MAX];
       memcpy(q, p, n); q[at[i]] = TB_BEYOND_DIAL; q[at[i] + 1] = 0;
@@ -492,7 +492,7 @@ static void record(void)
       memcpy(r, p, n);
       r[at[i]] = TB_BEYOND_APP; r[at[i] + 1] = (uint8_t)a;
       uint16_t c = tb_crc16(r, n - 2); r[n - 2] = (uint8_t)c; r[n - 1] = (uint8_t)(c >> 8);
-      /* fix round 1 (REVIEW-1 S3): kind 2 takes only the stock entries opened by name (not TurboIO pages, the list, the
+      /* kind 2 takes only the stock entries opened by name (not TurboIO pages, the list, the
        * quick actions or the test ids) */
       bool stock_entry = a < TB_APPS && tb_open_kind(a) == TB_OPEN_STOCK && tb_open_package(a) && !strstr(tb_open_package(a), "tb_missing");
       CHECK(tb_strip_check(r, n) == stock_entry && tb_beyond_ok(TB_BEYOND_APP, a) == stock_entry);
@@ -502,7 +502,7 @@ static void record(void)
     uint16_t c = tb_crc16(r, n - 2); r[n - 2] = (uint8_t)c; r[n - 1] = (uint8_t)(c >> 8);
     CHECK(!tb_strip_check(r, n));
   }
-  /* fix round 1 (REVIEW-1 N4): the edge bytes; idle 0 refused, the settle lock shorter than idle */
+  /* the edge bytes; idle 0 refused, the settle lock shorter than idle */
   CHECK(!with_byte(p, n, TB_REC_EDGE + 1, 0) && with_byte(p, n, TB_REC_EDGE + 1, 1) == false && with_byte(p, n, TB_REC_EDGE + 1, 6));
   CHECK(with_byte(p, n, TB_REC_EDGE, 0) && with_byte(p, n, TB_REC_EDGE, 255));
   CHECK(tb_edge_ok(50, 30) && tb_edge_ok(0, 1) && !tb_edge_ok(10, 1) && tb_edge_ok(9, 1) && !tb_edge_ok(0, 0) && tb_edge_ok(255, 26) && !tb_edge_ok(255, 25));

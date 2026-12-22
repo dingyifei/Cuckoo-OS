@@ -508,7 +508,7 @@ def decode_session(path):
                          if explicit_pcm else {
             "codec": "opus", "sampleRate": 16000, "channels": 1,
             "provenance": "static/source-supported baseline; no real-capture validation",
-            "evidence": "Lane R re-audio.md sections 1 and 3; existing voice decoder",
+            "evidence": "static reading of the glasses' audio path; existing voice decoder",
             "configuredBitrate": 32000 if m["source"] == "lifelog" else None,
             "frameBytes": LIFELOG_FRAME_BYTES if m["source"] == "lifelog" else None,
             "expectedFrameSeconds": 0.060 if m["source"] == "lifelog" else None,

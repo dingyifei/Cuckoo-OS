@@ -3,7 +3,7 @@
  * connection), the repeated checks of stock's read wrapper (NULL record, ship mode), the left/right record choice, and
  * the hold: HOLD / RELEASE replies, the Config2 check before a HOLD (both chips' 0xab read, BlockDis clear, else
  * UNSAFE) and the keep-alive decision (battery_hold_skip) for both records.
- * The model is what the static RE says the stock calls do (decomp batt/READOUT-THREAD.md); it is not hardware evidence. */
+ * The model is what the static RE says the stock calls do; it is not hardware evidence. */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -171,7 +171,7 @@ int main(void){
    have_hold=false;assert(battery_report_batt()==82);have_hold=true;}   /* no hold state: stock's value */
   /* Below the resume threshold on the left: it charges again at its next read, the right stays held. */
   left.soc=18000;for(int i=0;i<10;i++)feed_both();assert(feed_both()==1&&battery_hold_skip(left_p)==0);
-  /* On the charger link (BOX: the case or the TypeC clip alike, R8): held exactly as on USB, report off or on. */
+  /* On the charger link (BOX: the case or the TypeC clip alike): held exactly as on USB, report off or on. */
   left.soc=19500;charger_type=2;r=limit_cmd(80,0,0x302);assert(r.result==TBA_R_OK);
   for(int i=0;i<10;i++)feed_both();assert(feed_both()==2);   /* the left's last read was 18000: held from its next read */
   r=limit_cmd(80,TBL_F_REPORT,0x303);assert((r.words[TBL_W_SOURCE]&0xff)==TBL_SOURCE_BOX&&feed_both()==2);

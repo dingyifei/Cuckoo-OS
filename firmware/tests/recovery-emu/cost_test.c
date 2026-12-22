@@ -1,5 +1,5 @@
-/* What one whole refresh costs, with the real member sizes, over the real storage, worker and core code: the caps of the
- * manager's amendment 3 (RULING-2), and where the time limits cut on slow flash. Files are host memory; every stock call
+/* What one whole refresh costs, with the real member sizes, over the real storage, worker and core code: the caps,
+ * and where the time limits cut on slow flash. Files are host memory; every stock call
  * is counted, and simulated time passes per file read call and per byte. The figures say nothing about real NAND.
  * Usage: cost_test [table]: "table" also prints the counts and the outcome per simulated speed. */
 #include "worker.h"
@@ -20,7 +20,7 @@ static int id(const char *p){for(int i=0;i<RS_FILES;i++){const char *q=rs_path((
 static void drop(int i){free(f[i].d);f[i].d=NULL;}
 static void passes(unsigned n){now_us+=cost.file_us_kb*n/1024;}
 /* Any open counts, for reading, for writing and for a sync of an existing file. */
-/* The owner's backup partition: 144 blocks, 118 in use with the old set. */
+/* A backup partition as on real glasses: 144 blocks, 118 in use with the old set. */
 static int mount(void *x,unsigned v,RSVolume *m){(void)x;c.statfs++;if(v==RS_DATA)now_us+=cost.data_statfs_us;m->type=RS_LITTLEFS;m->block=131072;m->free=26;return 0;}
 static int size(void *x,const char *p){(void)x;c.lstat++;int i=id(p);return f[i].d?f[i].n:BR_ABSENT;}
 static int read_at(void *x,const char *p,unsigned o,void *d,unsigned n){(void)x;(void)p;(void)o;(void)d;(void)n;abort();}
@@ -159,7 +159,7 @@ int main(int argc,char **argv){
   assert(n==1&&last.published_ms>last.enter_ms&&last.run_ms<RW_CEILING_MS);
   if(!i)assert(last.run_ms<RW_LIMIT_MS);
  }
- /* A statfs of the data volume walks the owner's recordings: seconds each, but no measure of the file speed. At 20 s each
+ /* A statfs of the data volume walks the wearer's recordings: seconds each, but no measure of the file speed. At 20 s each
   * the five still to come, with the files and the margin of 1.5, no longer fit: the old backup stays. */
  static const struct {double mb,statfs_s;unsigned want;} walks[]={{1,10,1},{1,15,1},{1,20,0},{.4,10,0},{.25,5,0}};
  for(unsigned i=0;i<sizeof walks/sizeof *walks;i++){

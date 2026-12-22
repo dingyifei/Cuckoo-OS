@@ -1,5 +1,4 @@
-/* Host test for the knob paging's step record and control-block slot in the lock's heap state (TMG23; decomp
- * dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, sections 5.1 and 5.6): the real lock_notif_held_slot of
+/* Host test for the knob paging's step record and control-block slot in the lock's heap state (TMG23): the real lock_notif_held_slot of
  * src/lock-v1/lock_native.c, compiled with the lock it lives in. As tests/notif_lock_slot_test.c does, this file includes
  * tests/lock_native_test.c whole (its main renamed and never run), so lock_notif_held_slot, the static ui() it calls and
  * the anchor ui() walks are the shipped code; only the stock calls below them are stubbed, as there.

@@ -1,5 +1,5 @@
-/* Host test of the card features' shared predicate (src/notif-v1/notif_card_up.c; decomp dirty/emu/tmg23-notif/paging
- * DESIGN-R2.md rev 2.3.2, sections 3 and 10) against the stock model of notif_paging_world.h, with tb_guard_on a stub.
+/* Host test of the card features' shared predicate (src/notif-v1/notif_card_up.c)
+ * against the stock model of notif_paging_world.h, with tb_guard_on a stub.
  * Built by notif_paging_host_test.py twice: in the tree's form (TIO_BOARD 1 from firmware_profile.h) and with
  * -DTIO_BOARD=0 (R3 i), where guard() is false and tb_guard_on is never called.
  *
@@ -124,7 +124,7 @@ int main(void)
   CHECK(tio_indev_of_type(9u) == NULL);
   printf("notif_card_up_test (TIO_BOARD 1): %s\n", failures ? "FAILED" : "PASS");
 #else
-  /* R3 (i): a tree with TIO_BOARD 0 builds, guard() is false, and the predicate is false with stage 1 true, with no
+  /* A tree with TIO_BOARD 0 builds, guard() is false, and the predicate is false with stage 1 true, with no
      guard walk and no stage-3 call. */
   W_card(&W_other);
   CHECK(!up());

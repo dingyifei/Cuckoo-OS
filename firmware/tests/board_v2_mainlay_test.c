@@ -1,10 +1,9 @@
-/* EMU-ONLY board, stage 4c (BUILD-STAGE4.md C9.1 to C9.6, C9.12 and C9.13 in their pure parts, C9.14): the automatic Main's
+/* EMU-ONLY board: the automatic Main's
  * layout (tb_mainlay.h) and the live items' rules (tb_live.h). Host only: no device, no emulator, no stock call.
  *
  *   cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -I firmware/src firmware/tests/board_v2_mainlay_test.c
  *
- * C9.1's expected table (board_v2_mainlay_cases.h) is generated from the design script (main_slots and assign) by the board6c
- * run's tools/gen_mainlay_cases.py, with C3's exceptions applied; the generator lists each case it changed. */
+ * The expected table (board_v2_mainlay_cases.h) is generated from the design, with the exceptions that file lists. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -181,7 +180,7 @@ static void c93(void)
           n++;
         }
   /* A value wider than its chip's columns ("100%"): the chip keeps its right edge, or grows right only while it ends by 190.
-   * Fix round S3: a right-side chip that would start left of x 350 keeps its left edge instead ("-12°" in the weather chip
+   * A right-side chip that would start left of x 350 keeps its left edge instead ("-12°" in the weather chip
    * after the battery chip at 358; "100%" after a countdown chip). */
   CHECK(tb_ml_chip_ext(436, 64, 12) == 424 && tb_ml_chip_ext(54, 64, 12) == 54 && tb_ml_chip_ext(120, 64, 12) == 108);
   CHECK(tb_ml_chip_ext(358, 64, 12) == 358 && tb_ml_chip_ext(360, 64, 12) == 360 && tb_ml_chip_ext(362, 64, 12) == 350);
@@ -427,7 +426,7 @@ static void c96(void)
   char s[32];
   tb_wx_text(s, sizeof s, 18); CHECK(!strcmp(s, "18\xc2\xb0"));
   tb_wx_text(s, sizeof s, -3); CHECK(!strcmp(s, "-3\xc2\xb0"));
-  /* Fix round S3: three columns at most ("-12" and "100" drop the sign): the chip never grows. */
+  /* Three columns at most ("-12" and "100" drop the sign): the chip never grows. */
   tb_wx_text(s, sizeof s, -12); CHECK(!strcmp(s, "-12"));
   tb_wx_text(s, sizeof s, 100); CHECK(!strcmp(s, "100"));
   tb_wx_text(s, sizeof s, 99); CHECK(!strcmp(s, "99\xc2\xb0"));
@@ -436,7 +435,7 @@ static void c96(void)
     for (unsigned u = 1; u <= 2; u++) { tb_wx_text(s, sizeof s, tb_wx_temp(c, u)); CHECK(tb_text_px(s) <= 3 * TB_COL_PX); }
   /* No weather: no place and icon 0 (stock's error push clears both). */
   CHECK(!tb_wx_have("", 0) && !tb_wx_have(NULL, 0) && tb_wx_have("Shanghai", 0) && tb_wx_have("", 101));
-  /* Stage 4 combined (4c L-Q2): stock's has_data, the icon not negative; stock's reset (place "", icon -1) has no weather. */
+  /* Stock's has_data, the icon not negative; stock's reset (place "", icon -1) has no weather. */
   CHECK(!tb_wx_have("", -1) && !tb_wx_have(NULL, -1) && !tb_wx_have("Shanghai", -1) && !tb_wx_have("Shanghai", INT32_MIN) &&
         tb_wx_have("", 1) && tb_wx_have("Shanghai", 999));
   /* The place copy never reads past 24 bytes (ASan: the source is exactly 24 bytes) and never cuts inside a sequence. */
@@ -550,7 +549,7 @@ static void c913(void)
   printf("C9.13: clock hidden\n");
 }
 
-/* ---- fix round: S1 (a corner face), S2 (the date under the clock against the slots), and a census of overlaps ---- */
+/* ---- a corner face, the date under the clock against the slots, and a census of overlaps ---- */
 static void fix_round(void)
 {
   TBMainLay L;
@@ -617,7 +616,7 @@ static void fix_round(void)
   printf("fix round: corner faces, the date against the slots, %u layouts without an overlap\n", n);
 }
 
-/* ---- C9.14: the group table (tb_rect_groups) and tb_auto_stops (stage 4 combined: with stage 4b's tb_block_app) ---- */
+/* ---- the group table (tb_rect_groups) and tb_auto_stops (with tb_block_app) ---- */
 static void groups(const TBRect *r, unsigned n, unsigned mode, const char *want)
 {
   TBGroups g;
@@ -652,7 +651,7 @@ static void c914(void)
   CHECK(n == 5 && target[0] == TB_APP_TODO && rect_eq(r[0], 40, 62, 224, 142) && rect_eq(r[1], 276, 62, 106, 65) && rect_eq(r[4], 394, 139, 106, 65));
   groups(r, n, TB_SEL_COLUMN, "0|13|24"); groups(r, n, TB_SEL_ROW, "012|34"); groups(r, n, TB_SEL_ITEM, "0|1|2|3|4");
   /* Corner clock, a schedule list in the side column, two tiles side by side beside the clock. The schedule list is a stop
-   * with stage 4b's tb_block_app (in 4c alone it was not, and its rectangle was added by hand): stop 0, then the tiles. */
+   * (tb_block_app): stop 0, then the tiles. */
   for (unsigned corner = 0; corner < 2; corner++) {
     rec_new(corner ? TB_POS_BOTTOM_LEFT : TB_POS_TOP_LEFT, TB_STYLE_PIXEL, TB_SIZE_L, 0, ITEMS_ALL, 0);
     rec_slot(0, TB_SLOT_SIDE, TB_BLK_SCHED_LIST, 0, 0, 0, 0);
@@ -667,7 +666,7 @@ static void c914(void)
     groups(all, 3, TB_SEL_ROW, corner ? "120" : "0|12");
     groups(all, 3, TB_SEL_ITEM, corner ? "1|2|0" : "0|1|2");
   }
-  /* What is a stop with stage 4b merged (C6 (a)): tiles, quick actions, the to-do list, and 4b's schedule list, top to-do and
+  /* What is a stop: tiles, quick actions, the to-do list, the schedule list, top to-do and
    * next event; not a clock, a date, a battery, a weather or a count block, nor an empty tile. */
   rec_new(TB_POS_TOP, TB_STYLE_PIXEL, TB_SIZE_S, 0, ITEMS_ALL, 0);
   rec_slot(0, TB_SLOT_LEFT_HALF, TB_BLK_CLOCK, 0, 0, 0, 0);

@@ -1,7 +1,6 @@
 /* Host test for the notification card's 16 px font (TMG23, src/notif-v1/notif_card.c with src/font-v1/font_test.c) against
  * stubbed stock: a 20 px and a 24 px default-chain node holding Roboto, which the shim gives our fonts, the LVGL
- * heap, the built-in font and the lock's card-font slot. Each block below is one of the manager's rules for the font
- * (decomp dirty/emu/tmg23-notif/u16/build/BUILD16.md):
+ * heap, the built-in font and the lock's card-font slot. Each block below is one rule for the font:
  * - R1, card-only, never at boot: the boot path (the shim) makes the nodes' fonts and nothing of the card's; the card font is
  *   made at the first card call, in LVGL heap, and after it every node slot, stock font, wrapper, node font and the
  *   built-in font hold exactly the bytes they held before, so no chain holds it and nothing falls back into it;
@@ -15,7 +14,7 @@
  * - R4, failures: a heap failure, a built-in font without callbacks or no lock state give NULL; the layout pass then
  *   measures with stock's 20 px font and gives the labels that same pointer (the one they already hold); nothing is
  *   allocated unless it is kept;
- * - the guard (tmg23n(9), decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md): the label site is the stock long-mode call
+ * - the guard: the label site is the stock long-mode call
  *   alone, with its arguments unchanged (no font request, no allocation, no text_font); the font is made and set by the
  *   layout pass (notif_card_measure_font, the thunk's C call) only when G reads true, and one pass gives the four labels
  *   the font it returns (r6); with G false no font is made and nothing is set.
@@ -263,7 +262,7 @@ int main(void)
                                pair->fallback, font_of(&node24), font_of(&node24)->fallback};
   for (size_t i = 0; i < sizeof universe / sizeof universe[0]; i++) assert(!falls_into(universe[i], f));
 
-  /* the font itself: the uni16 template (line 18, base 3, underline -2 / 1), 1 bpp fmt_txt with 20 cmaps (tmg23n(4b): 14; fonts(2): 20) */
+  /* the font itself: the uni16 template (line 18, base 3, underline -2 / 1), 1 bpp fmt_txt with 20 cmaps */
   assert(f->line_height == 18 && f->base_line == 3 && f->underline_position == -2 && f->underline_thickness == 1);
   assert(f->dsc && ((const TFTDsc *)f->dsc)->bits == TFT_DSC_BITS(20) && f->release_glyph == NULL && f->user_data == NULL);
   /* R2: descriptor callback from the built-in font; bitmap callback the pair's (TMG22's tft_glyph_bitmap), not stock's */
@@ -364,7 +363,7 @@ int main(void)
   assert(fb == NULL || fb == &roboto20);
   for (int i = 0; i < 6; i++) assert(fb != &chain[i]);
 
-  /* TMG24: tft_card16_covers agrees with the table: 4,980 code points in plane 0 (fonts(2): 4,294 + Latin Extended-A, Greek,
+  /* TMG24: tft_card16_covers agrees with the table: 4,980 code points in plane 0 (4,294 + Latin Extended-A, Greek,
      Cyrillic and IPA), ASCII and Latin-1 in, the GB2312 level 1 hanzi in, traditional forms and emoji out (the music page
      draws such a row in stock's 16 px font). */
   {

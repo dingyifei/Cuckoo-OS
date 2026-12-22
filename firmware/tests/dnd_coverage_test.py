@@ -3,7 +3,7 @@ tables, and what the overlay's per-label font rule does in each of stock's eleve
 
   python3 -I firmware/tests/dnd_coverage_test.py --stock <stock ZIP>
 
-The overlay keeps stock's own words (owner decision 9 of 2026-12-14) and draws a label in the 24 px default-chain font
+The overlay keeps stock's own words and draws a label in the 24 px default-chain font
 (our 12 px glyphs doubled) only when every code point of its text is in our tables (src/dnd-v1/dnd_overlay.c through
 font-v1 tft_text_covered); any other label keeps stock's font. This test reads stock's text from the stock AP at run
 time and prints no text: per language only the label results and the missing code points (U+XXXX).
@@ -19,11 +19,11 @@ How the text is found (no stock address or vendor text is written here):
     once in each table as an 8-byte {key, value} entry;
   - our code points are the cmaps of the lat12 and cjk12 tables in src/font-v1/font_tables.inc, which the first two fonts the
     24 px default-chain node holds ahead of stock use (font_test.c install; they draw every glyph and advance doubled),
-    decoded from the C text. The third font there, ext24 (fonts(3): Latin Extended, Greek, Cyrillic), is left out on purpose:
-    with it all six Polish labels would be ours too, and whether Polish joins dnd_covered below is not decided.
+    decoded from the C text. The third font there, ext24 (Latin Extended, Greek, Cyrillic), is left out:
+    with it all six Polish labels would be ours too, and Polish is not in dnd_covered below.
 English (en-US) and Simplified Chinese (zh-CN) must have no missing code point; every other language is reported.
 
-The covered-language rule (owner ruling of 2026-12-14): the restyle applies only in the languages of dnd_covered in
+The covered-language rule: the restyle applies only in the languages of dnd_covered in
 src/dnd-v1/dnd_overlay.c. That list, read from the C text, must be exactly the languages whose six labels are all in our
 tables (today en-US, zh-CN, es-ES, fr-FR and it-IT), each one of stock's eleven codes. So the per-label rule above never
 gives stock's font in a language where the overlay is ours; in every other language the overlay is stock's.

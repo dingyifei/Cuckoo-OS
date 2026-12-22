@@ -10,7 +10,7 @@
 #include <string.h>
 #define P TBH_PERIOD_TICKS
 static void crc_fix(uint8_t *raw){uint32_t c=tba_crc(raw,28);for(unsigned i=0;i<4;i++)raw[28+i]=(uint8_t)(c>>(8*i));}
-/* Stock's displayed level (decomp CHARGE-LIMIT-SURVEY.md 2.7): 1 + 99 x avg / 0x5f00, 100 from 0x5f00 up. */
+/* Stock's displayed level: 1 + 99 x avg / 0x5f00, 100 from 0x5f00 up. */
 static unsigned shown(unsigned raw){return raw>=0x5f00u?100u:1u+99u*raw/0x5f00u;}
 
 /* A scripted pair of chips. */
@@ -201,7 +201,7 @@ int main(void){
  /* Released by the floor, it needs the stop threshold again (not resume) to hold. */
  chips[0].vcell=TBL_VCELL_FLOOR_RAW-1;run(&h,&t,10,NULL);assert(!h.limit.held[0]);chips[0].vcell=53000;chips[0].soc=19000;run(&h,&t,20,s);assert(!s[0]&&h.limit.why[0]==TBL_WHY_CHARGING);
  chips[0].soc=19407;assert(held_after(&h,&t,10,0));
- /* F1 (review 2026-12-02): plugged in low, armed at 80. 30 % and 3.70 V at the insertion: it charges (CHARGING, not
+ /* Plugged in low, armed at 80. 30 % and 3.70 V at the insertion: it charges (CHARGING, not
     LOW_VCELL) and the hold starts once a read shows the stop threshold with VCell above the floor. */
  memset(&h,0,sizeof h);chips_reset(0x1e00);for(int c=0;c<2;c++)chips[c].vcell=47360;   /* 30 %, 3.70 V */
  arm(&h,80,0,t);run(&h,&t,30,s);assert(!s[0]&&!s[1]&&h.limit.why[0]==TBL_WHY_CHARGING&&h.limit.why[1]==TBL_WHY_CHARGING);
@@ -223,7 +223,7 @@ int main(void){
  memset(&h,0,sizeof h);chips_reset(15000);t=5000000;run(&h,&t,2,NULL);arm(&h,80,0,t);assert(!tbh_start(&h,20,t));
  run(&h,&t,19,s);assert(s[0]==19&&s[1]==19);run(&h,&t,10,s);assert(!s[0]&&!s[1]&&h.reason==TBH_END_TIMEOUT);
 
- /* F2 (review 2026-12-02): a chip that does not answer, each failed read taking 1.0 s or 1.2 s, on the real work-queue
+ /* A chip that does not answer, each failed read taking 1.0 s or 1.2 s, on the real work-queue
     timing. The pause the failed read causes must not count as a new insertion: at most one failed read per 30 s on
     that chip, and the other chip stays held. */
  for(unsigned k=0;k<2;k++){
@@ -235,7 +235,7 @@ int main(void){
   assert(h.limit.held[1]&&sk[1]==ca[1]);   /* the healthy side held in every call (at 20000 it holds again even after a new run) */
   /* TMG24 N2, what it fixes: with 1.0 s failed reads the healthy chip sees no new run in the 121 s (TMG20: 2 to 4). With
      1.2 s, stock's own keep-alive on the dead chip stalls 1.2 s too, after the hook, and the healthy chip still gets new
-     runs (the review counted 63): the TMG20 limit that N2 does not fix (docs/battery-design.md). Printed, not asserted. */
+     runs (63 counted): the TMG20 limit that N2 does not fix (docs/battery-design.md). Printed, not asserted. */
   if(!k)assert(new_runs[1]==0);
   else printf("battery limit: 1.2 s stalls: %u new runs on the healthy chip in 121 s (known limit)\n",new_runs[1]);
   chips[0].fail_cfg2=chips[0].fail_soc=chips[0].fail_vcell=0;

@@ -5,7 +5,7 @@
  * partial Main rebuilt every tick while labels fail) is in board_v2_test_4c.inc. ---- */
 
 static int ev_lines(unsigned e, unsigned r) { return ev_count[e - 160][r]; }
-/* Round 3 C3-S2: an in-place walk that runs out of root's children (the list cut short for one apply, then restored), so the
+/* An in-place walk that runs out of root's children (the list cut short for one apply, then restored), so the
  * walk's cursor fails as it does when a child it expects is gone. */
 static Obj *cut_parent;
 static uint16_t cut_n;
@@ -82,7 +82,7 @@ static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
   CHECK(ev_lines(161, 1) == e + 1);
   ctor_bytes = TB_STOCK_BOARD_BYTES;
   host_logged = 0;
-  /* 2b. Round 3 C3-S2: the other real paths, each repeated in one boot, one line each. The data snapshot is put back
+  /* 2b. The other real paths, each repeated in one boot, one line each. The data snapshot is put back
    * after; the cases' own to-dos live at arena 1600/16000, apart from every other stage's data, with short titles (no
    * string heap). */
   uint32_t todo0 = snap_todo, sched0 = snap_sched, heap0 = heap_at;
@@ -216,18 +216,18 @@ static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
     free(off);
     host_guard_allow = true;
   }
-  /* 4. Round 2 R2-C2: an icon label tb_icon_label cannot find among root's children (its untracked branch) moves to the
+  /* 4. An icon label tb_icon_label cannot find among root's children (its untracked branch) moves to the
    * stock 24 px font with its private-use text cleared first, and the page is partial. */
   {
     int moves = pua_font_moves, hits = untrack_hits;
     untrack_icon_once = 1;
     m8_hook_board_show(bv);
     CHECK(untrack_hits == hits + 1 && !untracked && pua_font_moves == moves);
-    CHECK(t->dyn == TB_DYN_PARTIAL);   /* round 3 C3-N1: the branch sets c->ok false, so the page is partial */
+    CHECK(t->dyn == TB_DYN_PARTIAL);   /* the branch sets c->ok false, so the page is partial */
     untrack_icon_once = 0;
     m8_hook_board_show(bv);
   }
-  /* 4b. Round 4 R4-F1 (the round 4 reviewer's q4): Main's battery icon is the untracked label, the stock 24 px font
+  /* 4b. Main's battery icon is the untracked label, the stock 24 px font
    * present. No handle is kept (t->batt_icon NULL), so the battery tick writes no icon text into the stock-font label (the
    * icon-text check in native_label_text would fail on U+E018..E01D outside the board's icon fonts). */
   {
@@ -247,7 +247,7 @@ static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
     CHECK(t->batt_icon != NULL);
     go_page(bv, at);
   }
-  /* 5. Round 3 C3-N2: the same untracked label with the stock 24 px font missing too. The label keeps the icon font, so the
+  /* 5. The same untracked label with the stock 24 px font missing too. The label keeps the icon font, so the
    * root's fonts are kept at its deletion (the tracked path's rule, event 165 result 1), never freed under the label (the
    * font stub fails on that); the next build frees them, the label long gone. */
   {
@@ -263,7 +263,7 @@ static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
      * deletes it, as LVGL deletes every child. */
     CHECK(untracked && ((Obj *)untracked)->font == (void *)t->clocks->icon24);
     { Obj *o = untracked, *p = o->parent; p->kids[p->n++] = o; obj_sync(p); untracked = NULL; }
-    /* Round 4 R4-F2: the latch and the count taken here, after the show (whose old root logged its own 165/1), so the line
+    /* The latch and the count taken here, after the show (whose old root logged its own 165/1), so the line
      * counted is the keep branch's own. */
     host_logged = 0;
     e165 = ev_lines(165, 1);

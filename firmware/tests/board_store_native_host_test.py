@@ -1,4 +1,4 @@
-"""The board's stored record (stage 4a, BUILD-STAGE4.md A10 items 6 and 9) and its compile-out in a device tree (TMG23).
+"""The board's stored record and its compile-out in a device tree (TMG23).
 global-remote-v1/remote_native.c is compiled for the host with only the 32-bit timer ABI adapted (the replacements of
 tests/native_host_test.py, which must still match the production text), in the three configurations firmware_profile.h
 gives (checked here with the preprocessor):
@@ -42,7 +42,7 @@ def strip_blocks(text, macro):
         out.append(line)
     return '\n'.join(out)
 def strip_emu_blocks(text):
-    """Kept for the board6 runner's stage 4b check: the text without the '#if TIO_EMU_ONLY' blocks."""
+    """The text without the '#if TIO_EMU_ONLY' blocks."""
     return strip_blocks(text, 'TIO_EMU_ONLY')
 def profile_values(cc, extra):
     """TIO_BOARD and TIO_BOARD_STORE as firmware_profile.h defines them under the given defines (preprocessor only)."""

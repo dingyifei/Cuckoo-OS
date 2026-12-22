@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The app name the remote admits inside stock Navigation (remote_native.c input_allowed) is the name stock's launcher
-table gives its Navigation entry, read from the stock AP itself (owner decision of 2026-11-14; phase F4). The chain is
+table gives its Navigation entry, read from the stock AP itself. The chain is
 the one of the tree's stock base (build-inputs.json stockBase); --stock must be that base's stock ZIP.
 
 1.0.6.11, every step decoded from the image: stock launch-by-index is the one place in the AP flash where
@@ -12,7 +12,7 @@ KNOWN_DATA_DELTA); the bytes there, up to the NUL, must equal the one string lit
 entry's word 0 must map to a NUL-preceded, NUL-terminated printable string too, so a moved table fails here.
 An AP without exactly one such sequence is refused (1.0.5.12's launcher has 7 entries).
 
-1.0.7.22 (port step S3): stock has no launch-by-index there; the menu launches a record's id text, and stock reaches its
+1.0.7.22: stock has no launch-by-index there; the menu launches a record's id text, and stock reaches its
 app table by id. The chain, every step decoded from the image:
 1. Stock's id-to-index function is the one place in the AP flash where the loop `movs r4,#0; movs r6,#stride;
    ldr.w r8,[pc,#imm]; mul r3,r6,r4; mov r1,r5; ldr.w r0,[r8,r3]; bl <compare>; cbz r0; adds r4,#1; cmp r4,#count; bne`
@@ -22,8 +22,7 @@ app table by id. The chain, every step decoded from the image:
    the one bl to that function followed by `cmp r0,#count-1; bls` whose target is `movs r3,#stride; ldr r4,[pc,#imm];
    mla r0,r3,r0,r4` with the same table literal. After it the lookup compares the id (`mov r0,r4; ldr r1,[pc,#imm];
    bl <the same compare>`) with exactly two more ids, which must be printable strings in .data as well.
-3. Entry 4's word 0 must equal input_allowed's literal, as on 1.0.6.11 (Navigation is still entry 4: the port lane
-   global-remote-v1 read it), and every entry's word 0 must be a NUL-preceded, NUL-terminated printable string.
+3. Entry 4's word 0 must equal input_allowed's literal, as on 1.0.6.11 (Navigation is still entry 4), and every entry's word 0 must be a NUL-preceded, NUL-terminated printable string.
 4. The module's own record ids (menu_records.h m8_record_ids, the ids of the module tiles in stock's list) are none of
    the 11 ids stock's lookup knows: m8_records_append drops every stock record that carries one of our ids, so a
    collision would hide a stock app. Ids that reach stock's list from elsewhere (a service's stored list) are not seen.
@@ -34,7 +33,7 @@ app table by id. The chain, every step decoded from the image:
 Prints names as SHA-256 and length only. The source holds no stock address, so rebase_apply's leftover scan of tests/
 stays clean.
 
-The navigation service holds a second copy of the name (owner decision O6: stock Navigation on top ends the module's
+The navigation service holds a second copy of the name (stock Navigation on top ends the module's
 own route). It must be the one string literal in nav_service.c's stock_navigation(), defined exactly once, and equal
 the same stock entry, so a stock rename fails here for both files.
 

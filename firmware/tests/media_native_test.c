@@ -103,7 +103,7 @@ static uint32_t rc_now(void *ctx) { (void)ctx; return now_ms; }
 static void rc_restore(void *ctx, unsigned mask) { (void)ctx; (void)mask; }
 static const TMAStock rc_stock = {.write = rc_write, .ancs_busy = rc_busy, .restore = rc_restore, .now_ms = rc_now, .lock = rc_lock, .unlock = rc_unlock};
 enum { RCH = 0x42 };
-// A block whose AMS is installed and READY on conn_a with a Remote Command handle (what tmg25(2)'s chain leaves).
+// A block whose AMS is installed and READY on conn_a with a Remote Command handle (what the discover chain leaves).
 static TMedia *rc_ready(void) {
   TMedia *m = boot(); guard = true; media_tick(m, true); assert(m->ams.installed);
   m->ams.phase = TMA_READY; m->ams.rc = RCH; m->ams.eu = 0x45; m->ams.conn = &conn_a; m->ams.generation = 3; m->ams.rc_sub = 2;
@@ -355,7 +355,7 @@ static void remote_commands(void) {
 }
 
 int main(void) {
-  // 0. Default on (DESIGN-v2.2.md §F3): no switch file at all. A query before the guard reads the switch: on, live WAITING.
+  // 0. Default on: no switch file at all. A query before the guard reads the switch: on, live WAITING.
   // The guard's tick installs it (the guard is still the gate) with generation 0, and nothing is written to the disk.
   { assert(bank_len[0] < 0 && bank_len[1] < 0);
     TMedia *d = boot(); int pub = published; command(d, TMQ_QUERY, 0, true);
@@ -404,7 +404,7 @@ int main(void) {
     assert(words[0]==0x3100ff02 && words[1]==0x0c050100 && words[2]==202 && words[3]==0);
     puts("counter page 11: PASS");
   }
-  // P4-resume, words 48 to 51 on page 12 (DESIGN-v2.2.md §4): started | reached READY (16 each, saturating; the core's counts
+  // P4-resume, words 48 to 51 on page 12: started | reached READY (16 each, saturating; the core's counts
   // stay full width), the last resume and pause ticks, and the last refused check's bits | refusals (saturating at 255) |
   // phase at the last pause | resumes on this link since READY.
   assert(TMC_W_RESUMES == 48 && TMC_W_RESUME_MS == 49 && TMC_W_PAUSE_MS == 50 && TMC_W_RESUME_BLOCKED == 51);
@@ -441,7 +441,7 @@ int main(void) {
   // 3. Read-only: every page, then the block (but its read count), the AMS state, the uplink state and the switch file
   // are byte-identical, and nothing else was sent.
   // Settle first: whatever an earlier read could have changed idempotently is back to the tick's own state, so a read
-  // that touched it would show below (the review's mutants: tmu_query, was_linked).
+  // that touched it would show below (in tmu_query or was_linked).
   now_ms = 32000; media_tick(m, true); assert(!m->up.query && m->was_linked);
   TMedia before = *m; uint8_t banks[2][32]; unsigned opens0 = opens; int lens[2]; memcpy(banks, bank, sizeof bank); memcpy(lens, bank_len, sizeof lens);
   unsigned s0 = sends, reads = m->cnt.reads;
@@ -460,7 +460,7 @@ int main(void) {
     tmq_encode(raw, &q); tms_carrier(car, raw, false); TMSStored sw = m->sw; TMUState up = m->up; unsigned s1 = sends;
     assert(media_native_message(m, car, sizeof car, true) && sends == s1 + 1 && !memcmp(&sw, &m->sw, sizeof sw) && !memcmp(&up, &m->up, sizeof up) && !m->ams.disabled); }
 
-  // 4. TMG25, always on (the owner's decision 4): a SET is accepted and changes nothing, off or on, with the remote allowed or
+  // 4. TMG25, always on: a SET is accepted and changes nothing, off or on, with the remote allowed or
   // not. AMS stays on, no file is opened, the reply reads OK and on.
   { unsigned opens0 = opens; uint8_t b0[2][32]; int l0[2]; memcpy(b0, bank, sizeof bank); memcpy(l0, bank_len, sizeof l0);
     static const struct { uint8_t on; bool allowed; } sets[] = {{0, true}, {0, false}, {1, false}, {1, true}};

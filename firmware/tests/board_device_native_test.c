@@ -67,7 +67,7 @@ void *tgr_indev_group(void *p) { return p; }
 void *tgr_indev_driver(void *p) { return p; }
 unsigned tgr_indev_type(void *p) { (void)p; return 0; }
 bool tgr_intercept(void *p) { (void)p; return true; }
-/* The card predicate and the shared indev walk (notif-v1/notif_card_up.c; tmg23n(8) made inject() call them): the walk as
+/* The card predicate and the shared indev walk (notif-v1/notif_card_up.c; inject() calls them): the walk as
    native_remote_test.c's, over this test's tgr_indev_next (NULL, so inject returns before the predicate). */
 bool tio_card_up(void *e) { (void)e; return false; }
 void *tio_indev_of_type(unsigned type) { void *p = NULL; for (unsigned j = 0; j < 16; j++) { p = tgr_indev_next(p); if (!p) return NULL; if (tgr_indev_type(p) == type) return p; } return NULL; }
@@ -192,9 +192,8 @@ int main(int argc, char **argv)
   if (refused) { tio_board_last_app_set(refused); CHECK(tio_board_last_app() == TB_APP_CAMERA); }
   tio_board_last_app_set(TB_APP_NONE);
   CHECK(tio_board_last_app() == 0);
-  /* The failure events' latch moved to the guard's per-boot block (tb_guard.c; the rule tbg_latch is tested in
-   * board_guard_test.c test_latch, the glue in board_guard_glue_test.c): the remote controller has none since acceptance
-   * finding 1. */
+  /* The failure events' latch is in the guard's per-boot block (tb_guard.c; the rule tbg_latch is tested in
+   * board_guard_test.c test_latch, the glue in board_guard_glue_test.c): the remote controller has none. */
   /* The controller's tick runs with no board work. */
   timer.callback(&timer); now_ms += 10000; timer.callback(&timer);
   CHECK(board_opens == 0 && sends == 0 && logs == 0);

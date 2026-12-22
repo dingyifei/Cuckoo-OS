@@ -6,7 +6,7 @@ them. The addresses are matched by shape, not written here: rebase_apply.py coun
 It compiles tests/native_light_test.c twice, with the Light line on (TIO_SENSORS_LIGHT=1, the default) and off (0).
 
 The bucket edges that native_light.c keeps in rodata are checked against stock's own bucket table, read from the stock
-AP image on every run (ruling T2). The table is found without a stock address: the light driver's control function is
+AP image on every run. The table is found without a stock address: the light driver's control function is
 the one that loads the string S_CTL (the str: locator and load pin that tests/stock_layout_witnesses.json already
 holds), and its BL at CALL_AT calls stock's bucket lookup. In that lookup the row count is a movs, the table's runtime
 address is a 16-bit literal load, each row's low and high edge are vldr loads and the row stride is an add.w, all at
@@ -134,7 +134,7 @@ def main():
         out.mkdir(parents=True, exist_ok=True)
         source = (FW/'src/diagnostics-v1/native_light.c').read_text()
         assert 'not ported to 1.0.6.11 yet' not in source, 'native_light.c still carries a 1.0.6.11 guard'
-        # Ruling T2: the module's edges are stock's, bit for bit.
+        # The module's edges are stock's, bit for bit.
         lo, top = stock_edges(args.stock)
         count = re.findall(r'^#define TD_LIGHT_BUCKETS (\d+)$', (FW/'src/diagnostics-v1/native_light.h').read_text(), re.M)
         if count != [str(len(lo))]:

@@ -1,4 +1,4 @@
-"""The battery module never writes to the battery chips (TMG18 rule; decomp batt/READOUT-PLAN.md rules 1 and 2). TMG19's
+"""The battery module never writes to the battery chips (since TMG18). TMG19's
 charge hold keeps the rule: it can only skip stock's keep-alive write, through one entry trampoline, never add a write.
 
 Five checks, each on the real build inputs:
@@ -9,7 +9,7 @@ Five checks, each on the real build inputs:
   2. The battery objects, compiled by build.py's own compile path (build.build(..., compile_only=True), the same flags
      as a release), reference no symbol outside ALLOWED_EXTERNAL plus what the battery objects define themselves
      (llvm-nm -u). So the module cannot call any other stock function, and no write primitive at all.
-  3. The register table in battery_codec.c holds exactly the 53 registers of the readout plan, TMG19's pages 4 and 5 and
+  3. The register table in battery_codec.c holds exactly the 53 registers of the readout, TMG19's pages 4 and 5 and
      TMG20's page 6 (the charge steps' NV configuration), once each, and never the command register 0x60 (parsed from the source text, the one table both sides compile).
      TMG20's charge limit reads only RepSOC, VCell and Config2, all readout registers (battery_limit.c, parsed).
   4. The charge hold's patch: exactly one edit lands on the gauge driver or any write-path entry, the B.W entry
@@ -28,8 +28,8 @@ import argparse,importlib.util,json,re,tempfile
 FW=Path(__file__).resolve().parents[1]
 SOURCES=('battery-v1/battery_codec.c','battery-v1/battery_native.c','battery-v1/battery_service.c','battery-v1/battery_hold.c','battery-v1/battery_limit.c')
 # The stock addresses below are per stock base; the tree's build-inputs.json stockBase picks one table (STOCK).
-# Stock 1.0.6.11 entries (even addresses) of the gauge write path. Witness: idx.py --promoted callers, 2026-11-25.
-# 1.0.7.22 (port lane battery-v1, 2026-12-10): each entry was matched to its 1.0.6.11 function by a capstone decode of
+# Stock 1.0.6.11 entries (even addresses) of the gauge write path. Witness: the callers in the image.
+# 1.0.7.22: each entry was matched to its 1.0.6.11 function by a capstone decode of
 # both images (normalized listings identical, or differing only in log line numbers, the 0x1002/0x1003 event codes
 # (0x1102/0x1103) and, in the interrupt-flag clear 0x1067_6028, the Status value 0x0000 -> 0x0020), and the caller
 # sets of the write primitive (22 BL), the double write (1), the record mutex (13 + 13) and the write-protect toggles
@@ -75,9 +75,9 @@ DRIVER_SPAN=STOCK['DRIVER_SPAN']
 GAUGE=STOCK['GAUGE']
 # TMG19 charge hold: the system tick (outside the driver), the keep-alive trampoline's resume point (inside it: the
 # keep-alive's third instruction) and the one edit. TMG20 charge limit: SetChargerType's word through its getter (push;
-# BASEPRI; ldr.w r5,[block,#0x118]; return), decomp batt CHARGE-LIMIT-RE-ANSWERS.md R2, re-read 2026-12-02 from the
+# BASEPRI; ldr.w r5,[block,#0x118]; return), read from the
 # 1.0.6.11 bytes, the same body in 1.0.7.22; a read, outside the driver. TMG20 report: the battery-level getter (memset;
-# topic read; ldrb r0,[r7,#0x14]), R5.1, the same body in 1.0.7.22; a read, outside the driver.
+# topic read; ldrb r0,[r7,#0x14]), the same body in 1.0.7.22; a read, outside the driver.
 HOLD_LINK=STOCK['HOLD_LINK']
 REPORT_SITE=STOCK['REPORT_SITE']   # the opcode-1 Batt Report's call of the battery-level getter
 REPORT_EDIT={'role':'Call site batt_report','kind':'bl','before':STOCK['REPORT_BEFORE'],'target':'battery_report_batt','pad':0}
@@ -88,9 +88,9 @@ ALLOWED_EXTERNAL=set(GAUGE)|{'gauge_ticks','gauge_charger_type','batt_shown_leve
     '__aeabi_memset4','__aeabi_memclr4','__aeabi_memcpy8','__aeabi_memclr8','__aeabi_memset8'}
 REGISTERS={0x06,0x1a,0x1c,0x1b,0x05,0x10,0x23,0x17,0x35,0x07,0x11,0x20,0x14,0xbe,0x08,0x09,0x0a,
            0x1a4,0x1a5,0x1a8,0x1a9,0x1ab,0x1ac,0x1ad,0x1af,0x1b3,0x1c7,0x1d7,
-           # TMG19 pages 4 and 5 (decomp batt/HOLD-BUILD-PROPOSAL.md section 1)
+           # TMG19 pages 4 and 5
            0x00,0x0b,0x28,0x2a,0x61,0xa3,0xaf,0xd9,0xf1,0xfb,0xdb,0x1d,0x1cc,0x1e4,0x1b5,0x1c1,0xab,
-           # TMG20 page 6 (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R8): nChgCfg0, nStepCurr, nStepVolt, nIChgCfg1,
+           # TMG20 page 6: nChgCfg0, nStepCurr, nStepVolt, nIChgCfg1,
            # nVChgCfg2, nIChgCfg2, nChgCfg1, nRSense
            0x1c2,0x1c4,0x1c5,0x1ce,0x1cd,0x1cf,0x1cb,0x19c}
 

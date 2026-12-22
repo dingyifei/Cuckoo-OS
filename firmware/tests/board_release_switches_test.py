@@ -1,7 +1,7 @@
-"""TMG23 (Phase C rounds 1 to 4: S1, R2-C1, C3-S1, the round 4 rulings): the committed tree builds the board with no fault
+"""TMG23: the committed tree builds the board with no fault
 injection, and an injection cannot slip into a release build by accident. Host only, no device.
 
-The guarantee is in the compiler (board-emu-v2/tb_switches.h, round 4): a nonzero TB_INJECT compiles only in an emuOnly
+The guarantee is in the compiler (board-emu-v2/tb_switches.h): a nonzero TB_INJECT compiles only in an emuOnly
 tree or in a build.py --inject-twin N build (-DTB_INJECT=N -DTB_INJECT_TWIN=N, an INJECT-named ZIP, never a release). The
 header refuses anything else with #error, and every TB_INJ(k) site carries a negative-size array whenever the switch is not
 allowed at that point, so a TB_INJECT defined or changed after the header is refused at the site.
@@ -19,17 +19,17 @@ the container it fails, it never falls back to the host compiler. It checks:
 2. The label the flags carry (TIO_RELEASE_LABEL), and the refusals: build.py's check_inject refuses the twin pair under a release label and TB_INJECT without its
    allow-define; twin_label refuses a non-release label; the compiler refuses
    board.c with -DTB_INJECT=3 alone or with a mismatched TB_INJECT_TWIN, and compiles it as the twin pair.
-3. Plants in scratch copies of the firmware tree (the unplanted copy must pass): rounds 1 to 3's fifteen and round 4's
-   stamp-guarded include (A1) and __clang_major__ guard (A8). Each must be caught by a rule above or refused by the guard
+3. Plants in scratch copies of the firmware tree (the unplanted copy must pass), among them a
+   stamp-guarded include (A1) and a __clang_major__ guard (A8). Each must be caught by a rule above or refused by the guard
    (the tb_switches.h #error under -E), never by an unrelated error; the test also reports how the pinned compiler treats
    each planted board.c (the #error, the site guard, or compiled).
-Out of scope by the manager's round 4 ruling: deliberate concealment (push_macro/pop_macro, pasted names, headers outside
+Out of scope: deliberate concealment (push_macro/pop_macro, pasted names, headers outside
 the tree, symlinks). Also not checked, and still for human review: the code around a site, e.g. (TB_INJ(4)||1).
 
 TMG23 knob paging adds the card features' test switch TIO_HOLD_FAULT_TEST (src/notif-v1/notif_card_up.h) with the same
-checks and its own mutations, run in the same container with the same full flags (rule 4 below). Since the wheel hold
-(tmg23n(8)) a second file tests it (lock_native.c, fault point 1, beside notif_scroll.c's point 2), and since the tweaks
-integration a third (notif_card.c, point 3, the card's Gfault-card point), so every file that names the switch must
+checks and its own mutations, run in the same container with the same full flags (rule 4 below). Three files
+test it (lock_native.c, the wheel hold's fault point 1; notif_scroll.c, point 2; notif_card.c,
+point 3, the card's Gfault-card point), so every file that names the switch must
 include notif_card_up.h before it names it: a file that tested the switch without the header would take a -D value past
 the header's emuOnly #error.
 4. TIO_HOLD_FAULT_TEST: notif_card_up.h preprocessed with build()'s full flags gives 0; build.py, build-inputs.json,
@@ -230,12 +230,12 @@ def refusals(llvm):
 
 
 
-# TMG23 knob paging (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, section 7.2, P12): the card features' test
+# TMG23 knob paging: the card features' test
 # switch TIO_HOLD_FAULT_TEST gets the same checks as TB_INJECT, plus a scan of every source and header, because a define
 # reached before notif-v1/notif_card_up.h would skip its default: with build()'s full flags the header gives 0; none of the
 # files the build reads names it; the header holds its one default of 0; and no file under src or include other than that
-# header defines or undefines it. (Final-tip replay: ported onto round 4's container form of this test; the preprocessing
-# now uses the pinned clang and build()'s full flags instead of the host cc and host_layout.py's flags.)
+# header defines or undefines it. The preprocessing
+# uses the pinned clang and build()'s full flags, not the host cc and host_layout.py's flags.
 FAULT_DEF = re.compile(r'^[ \t]*#[ \t]*(define|undef)[ \t]+TIO_HOLD_FAULT_TEST\b', re.M)
 FAULT_HDR = 'src/notif-v1/notif_card_up.h'
 
@@ -278,7 +278,7 @@ def fault_switch_problems(root, llvm):
             raw = path.read_text(errors='replace')
             text = blank(raw)
             out += ['%s:%d defines or undefines TIO_HOLD_FAULT_TEST' % (rel, text[:m.start()].count('\n') + 1) for m in FAULT_DEF.finditer(text)]
-            # The include path is a string literal, which blank() empties: block comments only blanked here (tmg23n(8)).
+            # The include path is a string literal, which blank() empties: block comments only blanked here.
             ctext = re.sub(r'/\*.*?\*/', lambda m: re.sub(r'[^\n]', ' ', m.group(0)), raw, flags=re.S)
             use = re.search(r'\bTIO_HOLD_FAULT_TEST\b', ctext)
             inc = re.search(r'^[ \t]*#[ \t]*include[ \t]+"(\.\./)?notif-v1/notif_card_up\.h"', ctext, re.M)
@@ -292,8 +292,8 @@ def fault_switch_problems(root, llvm):
     return out
 
 
-# The checks must catch the three mutations of section 7.2: a second define in lock_native.c, the default set to 1, the
-# name added to build-inputs.json; and since tmg23n(8) a file testing the switch without the header and a fault point
+# The checks must catch these mutations: a second define in lock_native.c, the default set to 1, the
+# name added to build-inputs.json, a file testing the switch without the header and a fault point
 # gone (each in a scratch copy of the firmware tree, as rule 3's plants), each by the rule meant for it (the message it
 # must produce), never only by a copy that does not preprocess.
 FAULT_PLANTS = (

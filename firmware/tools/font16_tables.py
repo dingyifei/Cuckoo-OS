@@ -34,13 +34,13 @@ Glyph selection: by explicit lists only, both pinned by SHA-256; nothing is sele
                                 U+2018 2019 201C 201D 2024 2025 2026 2027, and the cjk target, the 3,500 list, ASCII,
                                 ASCII punctuation, GB2312 row 1 and U+FF01..FF5E); the tool checks it against those sets.
                                 3,872 code points.
-  tools/font16_additions.txt    tmg23n(4b): three named blocks on top of the base list, each checked against its rule
+  tools/font16_additions.txt    three named blocks on top of the base list, each checked against its rule
                                 (a cross-check, never a selection): [gb2312-level1] the 380 GB2312 level 1 hanzi (rows
-                                16-55, B0A1..D7F9) the base list lacks, so the table holds all 3,755; [symbols] the owner's
+                                16-55, B0A1..D7F9) the base list lacks, so the table holds all 3,755; [symbols]
                                 18 symbols (en dash, bullet, euro, trade mark, circled 1 to 10, black heart, warning sign,
                                 check mark, fullwidth yen); [named-exceptions] 24 chat interjections outside level 1, each
-                                an owner-approved exception named by code point. 422 code points.
-                                fonts(2) (fonts-coverage lane): four script blocks, each every assigned code point of its
+                                an exception named by code point. 422 code points.
+                                Then four script blocks, each every assigned code point of its
                                 Unicode block(s) that is not a mark (Mn, Me, Cf), less the base list (SCRIPT_BLOCKS):
                                 [latin-ext-a] U+0100..017F, 128; [greek] U+0370..03FF, 135; [cyrillic] U+0400..04FF,
                                 249; [ipa] U+0250..02FF (IPA Extensions and Spacing Modifier Letters), 174. 686 code
@@ -98,7 +98,7 @@ ADDITIONS = os.path.join(HERE, 'font16_additions.txt')
 ADDITIONS_SHA256 = 'aea17f46e53d549328c71bce9af31a9d508cf0b22dd2552c9f3252ad19da1a84'
 ADDITION_BLOCKS = (('gb2312-level1', 380), ('symbols', 18), ('named-exceptions', 24),   # in file order, with sizes
                    ('latin-ext-a', 128), ('greek', 135), ('cyrillic', 249), ('ipa', 174))
-SCRIPT_BLOCKS = {   # fonts(2): block name -> the Unicode ranges its rule takes (assigned, no Mn/Me/Cf, not in the base list)
+SCRIPT_BLOCKS = {   # block name -> the Unicode ranges its rule takes (assigned, no Mn/Me/Cf, not in the base list)
     'latin-ext-a': ((0x0100, 0x017F),), 'greek': ((0x0370, 0x03FF),), 'cyrillic': ((0x0400, 0x04FF),),
     'ipa': ((0x0250, 0x02AF), (0x02B0, 0x02FF)),
 }
@@ -311,7 +311,7 @@ def check_additions(base, blocks):
 
 
 def script_rule(ranges, base):
-    """fonts(2): the code points of a script block's rule: assigned (general category not Cn), not a mark (MARK_CATEGORIES),
+    """The code points of a script block's rule: assigned (general category not Cn), not a mark (MARK_CATEGORIES),
     not in the base list, in the given Unicode ranges; sorted."""
     return [c for lo, hi in ranges for c in range(lo, hi + 1)
             if unicodedata.category(chr(c)) not in ('Cn',) + MARK_CATEGORIES and c not in set(base)]

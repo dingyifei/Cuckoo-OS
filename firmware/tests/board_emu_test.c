@@ -2,7 +2,7 @@
  *
  * The whole of board.c is compiled into this file against the stubs below (a tiny LVGL model: objects with a child list
  * where LVGL 9 keeps it, a HIDDEN flag, DELETE callbacks; timers with the user word where stock keeps it). It checks:
- * the P3e data readers (port of dirty/emu/patched/p3-test/test_board_data.c); the tail fill, constructor check and
+ * the data readers; the tail fill, constructor check and
  * arming, with a constructor that overruns; the five-word constructor forwarding; the show build and the cover (skipping
  * children already hidden); the tick; the wheel rule (no wrap, consumed at both ends, other keys to stock); that the
  * applyDashboardUpdate wrapper returns stock's pointer and leaves stock's result record exactly as stock wrote it, success

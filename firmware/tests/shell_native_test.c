@@ -193,17 +193,17 @@ int main(void){
   CHECK(run_(TSH_CMD_CAT,65280)==TSH_R_OK&&Last.length==256&&Last.flags==(TSH_F_LAST|TSH_F_TRUNCATED)&&!memcmp(Last.payload,Big+65280,256));
   path("/proc/1/status");static uint8_t out2[70*1024];size_t m=whole(TSH_CMD_CAT,out2,sizeof out2,&f,&t);CHECK(m==65536&&!memcmp(out2,StatusBig,m)&&f==(TSH_F_LAST|TSH_F_TRUNCATED));
   CHECK(run_(TSH_CMD_CAT,512)==TSH_R_OK&&Last.total==TSH_TOTAL_UNKNOWN&&!memcmp(Last.payload,StatusBig+512,256));   /* /proc: size 0, so not known */
-  /* cat under /proc: meminfo and <pid>/status only (SPEC-A Amendment 2); ls and stat of /proc stay allowed. */
+  /* cat under /proc: meminfo and <pid>/status only; ls and stat of /proc stay allowed. */
   path("/proc/meminfo");CHECK(run_(TSH_CMD_CAT,0)==TSH_R_OK&&Last.length>0);
   {const char *no[]={"/proc/big","/proc/cpuinfo","/proc/fs/usage","/proc/12x/stat","/proc/7/stat","/proc/7/status/x","/proc//status","/proc/self/status","/PROC/big","/proc/meminfo2"};
    for(size_t i=0;i<sizeof no/sizeof *no;i++){path(no[i]);CHECK(run_(TSH_CMD_CAT,0)==TSH_R_PATH);}}
-  /* /tmp/db and below: refused for ls, stat and cat (SPEC-A Amendment 3), before any read; its neighbours are not. */
+  /* /tmp/db and below: refused for ls, stat and cat, before any read; its neighbours are not. */
   {unsigned opens=Opens;const char *db[]={"/tmp/db","/tmp/db/","/tmp/db/kv","/TMP/DB/x","/tmp//db/a/b"};
    for(size_t i=0;i<sizeof db/sizeof *db;i++)for(unsigned c=TSH_CMD_LS;c<=TSH_CMD_CAT;c++){path(db[i]);CHECK(run_(c,0)==TSH_R_PATH);}
    CHECK(Opens==opens);path("/tmp/dbx");CHECK(run_(TSH_CMD_STAT,0)==TSH_R_NOTFOUND);path("/tmp/d");CHECK(run_(TSH_CMD_STAT,0)==TSH_R_NOTFOUND);}
   path("/proc/big");CHECK(run_(TSH_CMD_STAT,0)==TSH_R_OK);path("/proc");CHECK(run_(TSH_CMD_LS,0)==TSH_R_OK);path("/proc/7");CHECK(run_(TSH_CMD_LS,0)==TSH_R_OK);
   path("/tmp/a.txt");CHECK(run_(TSH_CMD_CAT,100)==TSH_R_OK&&!Last.length&&Last.flags==TSH_F_LAST);}   /* past the end */
- /* Offsets from the phone are bounded by the cap (SPEC-A Amendment 3 item 2): at or past it, INVALID on the UI thread, before
+ /* Offsets from the phone are bounded by the cap: at or past it, INVALID on the UI thread, before
   * any read (no job is posted, nothing is opened). log (bytes wanted) and peek32 (an address) take other arguments. */
  {unsigned opens=Opens;
   path("/tmp");CHECK(run_(TSH_CMD_LS,0xffffff00u)==TSH_R_INVALID);

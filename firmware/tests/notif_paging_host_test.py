@@ -1,5 +1,4 @@
-"""TMG23 knob paging (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, section 10): builds and runs the paging
-host tests. Host only, no device.
+"""TMG23 knob paging: builds and runs the paging host tests. Host only, no device.
 
 The shared predicate and the paging callback read pointer fields of the stock Notification singleton at their 32-bit
 offsets (stock_layout.h), which overlap on a 64-bit host (the root pointer at +0x8 covers the shown byte at +0xc). So, as
@@ -9,12 +8,12 @@ firmware_profile.h. The C tests use the same macro names.
 
   notif_card_up_test        the predicate: each of the 14 inputs false alone, no call before the first card, V
   notif_card_up_test -DTIO_BOARD=0   R3 (i): builds, guard() false, no guard walk
-  notif_card_up_guard_test  section 7.1 cases 1-5, over the real tb_guard.c
-  notif_scroll_test         the paging callback, its registration and memory, the seven section 5.5 cases, M5
+  notif_card_up_guard_test  the guard's five cases, over the real tb_guard.c
+  notif_scroll_test         the paging callback, its registration and memory, its seven named cases, the source rule
 Then R3 (ii): notif_card_up.c compiled against a profile without TIO_BOARD stops at the one TIO_BOARD #error (notif_card.h,
-which holds G, notif_card_on, since the tweaks integration); and R3 (iii): the
+which holds G, notif_card_on); and R3 (iii): the
 firmware compile of notif_card_up.c (the tree's module flags) lists U tb_guard_on.
-And the static font check of the page prefix (decomp paging DESIGN-R2-CORRECTIONS.md item 4): the card font's code point
+And the static font check of the page prefix: the card font's code point
 list, tools/font16_codepoints.txt (which tools/font16_tables.py pins and builds the table from), keeps U+0020, U+0030-0039
 and U+00BB (the prefix "N» ") and U+2026, U+25A0 (the cut mark), so the card font draws them itself.
 

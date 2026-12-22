@@ -1,5 +1,5 @@
-"""TMG23 tmg23n(9): the source gate for the notification card's four guarded sites (decomp dirty/emu/tmg23-notif/paging
-CARD-GUARD.md, section 4 "Source gate"). Host only, no device. At each site G (notif_card_on(), the board guard's
+"""TMG23: the source gate for the notification card's four guarded sites. Host only, no device.
+At each site G (notif_card_on(), the board guard's
 decision) comes after the site's stock call and its loads, and before every other call of ours; G false writes nothing;
 G is read once per call. Read on the source text (comments removed, whitespace collapsed), function by function:
 
@@ -8,7 +8,7 @@ G is read once per call. Read on the source text (comments removed, whitespace c
               no other call before it; the card font made only in the G-true branch; the slot looked up only in the G-false
               branch; one write loop that gives every label the one font f it returns;
   H1          notif_card_geometry (notif_geom.c): the stock layout pass, the card/page test, then G, then the font check,
-              before anything else (tmg23n(6b)'s stepped intensity included: guard off = stock colours); G read once;
+              before anything else (the stepped intensity included: guard off = stock colours); G read once;
               TMG24 F2: on G false only took_geometry (the slot test, then the icon's opa read, no write), whose true
               result runs the restore on a card object that took the geometry earlier this boot;
   H3          notif_card_lift_y (notif_geom.c): the loads, then G, then the font check, then the geometry's own test;
@@ -16,7 +16,7 @@ G is read once per call. Read on the source text (comments removed, whitespace c
               calls tb_guard_on;
   font check  notif_card_font_on (notif_card.c): the NULL page test first; the style getter only after a label's NULL test.
 Each rule is shown to refuse a mutant (G before the NULL checks, G inverted, the restore run on G false, the stepped
-intensity (tmg23n(6b): the app name's colour and the icon's opa) run before G or before the font check, the label site
+intensity (the app name's colour and the icon's opa) run before G or before the font check, the label site
 setting a font, the helper taking r6 and the labels from two reads, either font check dropped or moved before G, the
 getter given a NULL label, the guard replaced by true).
 
@@ -167,7 +167,7 @@ MUTANTS = (
     ('G inverted (H1)', 'geom', 'if (!notif_card_on()) {', 'if (notif_card_on()) {'),
     ('the restore run on G false (H1)', 'geom', G1, '  tio_lv_obj_set_style_radius(field(page, PAGE_PANEL), STOCK_RADIUS, SEL_MAIN);\n' + G1),
     ('the restore run on G false before the took-geometry test (H1; TMG24 F2)', 'geom', TG1, '    tio_lv_obj_set_style_radius(field(page, PAGE_PANEL), STOCK_RADIUS, SEL_MAIN);\n' + TG1),
-    ('the stepped intensity run before G (H1; tmg23n(6b) under the guard)', 'geom', G1, '  intensity(page, notif_geom_applies(page));\n' + G1),
+    ('the stepped intensity run before G (H1)', 'geom', G1, '  intensity(page, notif_geom_applies(page));\n' + G1),
     ('the stepped intensity run before the font check (H1)', 'geom', FC1, '  intensity(page, notif_geom_applies(page));\n' + FC1),
     ('the font check dropped (H1)', 'geom', FC1, ''),
     ('the took-geometry test dropped: the restore on every G false (H1; TMG24 F2)', 'geom', TG1, ''),

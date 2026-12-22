@@ -7,9 +7,9 @@
  * max(N,1) as stock's motion init does), and variants of it overrun, move the label index or keep another count, alone or
  * in any combination. Two more variants overrun the whole tail (with the fill minus one, as image A of the F7 smoke, or
  * with zeros), and port_stock_new can hand the same block out again, so a menu can be destroyed and built a second and
- * third time on one address or on another (study S1 risk 1).
- * 1.0.7.22 (port-1 steps 4b and 4c): no count edit exists (the 1.0.6.11 to 1.0.7.22 table retires it: stock resets the
- * count from its own tile list after the build, R6), so the model constructor writes stock's own count,
+ * third time on one address or on another.
+ * 1.0.7.22: no count edit exists (the 1.0.6.11 to 1.0.7.22 table retires it: stock resets the
+ * count from its own tile list after the build), so the model constructor writes stock's own count,
  * TIO_STOCK_MENU_CTOR_COUNT, and its -1 word at TIO_STOCK_MENU_CTOR_MARK; the variants move the -1 word or write the
  * module's item count instead. The hooks are the 1.0.7.22 set (records, tile, label key, launch by id, knob, rebuild and
  * relabel beside show, hide, destroy, event and message), each checked on an unarmed menu (stock's call only, nothing of
@@ -82,7 +82,7 @@ static uint8_t *app;
 enum { FAIL_FILL=1u, FAIL_LABEL=2u, FAIL_COUNT=4u };   /* the constructor check's failure bits (m8_hook_ctor) */
 /* Constructor variants that are not failure bits themselves (both make the fill check fail, bit FAIL_FILL):
  * OVERRUN_TAIL writes every word from the end of the stock object to the end of the allocation with the fill minus one,
- *   as emu-1 saw on image A (F7 smoke 3, section 3.5): the canary word is then neither key, zero nor fill. On the host
+ *   as seen in the emulator: the canary word is then neither key, zero nor fill. On the host
  *   the 4-byte FAIL_FILL overrun lands in the alignment gap before the tail, not on the canary; on the 32-bit target
  *   the tail starts right after the stock object, so that overrun reaches the canary, which this variant models.
  * OVERRUN_ZERO writes zero over the same words: a zero canary reads as "disarmed by the destructor". */
@@ -454,7 +454,7 @@ static void unarmed_hooks(bool destroyed,bool broken){
  * TIO_BOARD 1 through firmware_profile.h, as in the device build). */
 static unsigned board_last_app_calls;
 void tio_board_last_app_set(unsigned app){(void)app;board_last_app_calls++;}
-bool tb_guard_on(void){return true;}   /* TMG23 (R2): the board on, as after the guard's "on" decision */
+bool tb_guard_on(void){return true;}   /* TMG23: the board on, as after the guard's "on" decision */
 #endif
 int main(void){
   /* 7. port_allocate.c and menu10.c agree on the tail through menu9.h: the request is the tail's end, and the armed

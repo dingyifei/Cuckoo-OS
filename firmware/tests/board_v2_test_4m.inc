@@ -1,12 +1,12 @@
-/* ---- stage 4 combined (board6: stage 4b with stage 4c replayed on it, BUILD-STAGE4.md C6), at module level. Included by
+/* ---- stage 4b and stage 4c together, at module level. Included by
  * board_v2_test.c after board_v2_test_4b.inc and board_v2_test_4c.inc (their helpers: key, label_in, text_obj, log_has,
  * back_to_board, probe_run, c4_use, c4_default, slot2, c4_weather, c4_render). stage4m() runs after stage4c() and leaves the
  * board on Main with the built-in record, as stage 4c left it.
  *   C6.1  the click rule on the automatic Main asks tb_auto_stops: with a drawn slot stop the click selects it;
  *   C6.2  selection from rectangles (tb_rect_groups) in the header's mode: column, row, item; the last stop in the status row;
- *         the date and the left chips hidden while Main is in selection; an open from a stop; 4a difference 9;
- *   C6.3  stage 4b's block kinds drawn in Main's slots, their stops, and their upkeep (data, battery, day, next event);
- *   C6.4  stage 4b's weather block reads stage 4c's weather copy. ---- */
+ *         the date and the left chips hidden while Main is in selection; an open from a stop;
+ *   C6.3  the block kinds drawn in Main's slots, their stops, and their upkeep (data, battery, day, next event);
+ *   C6.4  the weather block reads the board's weather copy. ---- */
 
 /* The caret of a tile drawn in rectangle r. */
 static bool m4_tile_caret(TBRect r) { TBRect k = tb_tile_shape(r).caret; return full_box_at(k.x, k.y, k.w, k.h); }
@@ -160,11 +160,11 @@ static void stage4m(uint8_t *bv, uint8_t *vm, const char *dir)
     host_live.pomodoro = true; host_live.pomodoro_ms = 600000u; c4_tick();
     Obj *tm = text_obj("10:00");
     CHECK(tm && tm->x < 190 && (t->live_set & TB_ML_CHIP_BIT(TB_CH_TIMER)));
-    /* board6(7): its exact place, packed left from x 40 (no date): the icon at (40, 20), the time 4 px after it at (68, 18). */
+    /* Its exact place, packed left from x 40 (no date): the icon at (40, 20), the time 4 px after it at (68, 18). */
     CHECK(label_at(TB_ICON_FOCUS_U8, 40, 20, TIO_LENS_HIGH) && label_at("10:00", 40 + TB_ICON_PX + TB_CHIP_ICON_GAP, 18, TIO_LENS_HIGH));
     c4_render(dir, "m4-timer-left-en");
     CHECK(click() && t->sel_level == TB_LV_GROUP && !text_obj("10:00") && text_obj("Apps"));
-    c4_render(dir, "m4-timer-left-sel-en");   /* board6(7): the selected state, the chip hidden */
+    c4_render(dir, "m4-timer-left-sel-en");   /* the selected state, the chip hidden */
     host_live.pomodoro_ms -= 1000u; c4_tick();
     CHECK(t->sel_level == TB_LV_GROUP && !text_obj("09:59") && !text_obj("10:00"));
     CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE && text_obj("09:59"));
@@ -174,8 +174,8 @@ static void stage4m(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_tick();
   }
 
-  /* board6(7), C6.2: a timer chip at the right while Main is in selection (the clock hidden, both halves filled, no date:
-   * stage 4c's timer-over-full-slots case, whose two lists are stops with 4b merged): the chip is not hidden, stays at the
+  /* C6.2: a timer chip at the right while Main is in selection (the clock hidden, both halves filled, no date;
+   * the two lists are stops): the chip is not hidden, stays at the
    * icon (412, 20) and the time (440, 18), counts each second with one label set, and nothing is rebuilt. */
   {
     c4_use((uint16_t)(c4_m1 | TB_ITEM_CLOCK_HIDDEN), 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_TOP, TB_FMT_NO_DATE, 0x0c,
@@ -212,7 +212,7 @@ static void stage4m(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_tick();
   }
 
-  /* C6.3: stage 4b's kinds in Main's slots: the top to-do and the next event are stops; the date and the battery are not.
+  /* C6.3: the block kinds in Main's slots: the top to-do and the next event are stops; the date and the battery are not.
    * Centre clock, Left of clock: top to-do; Right of clock: next event; Top row and Bottom row: date, battery. */
   {
     c4_use(c4_m1, 15, TB_STYLE_PIXEL, TB_SIZE_M, TB_POS_CENTRE, TB_FMT_NO_DATE, 0x0c,
@@ -221,7 +221,7 @@ static void stage4m(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_render(dir, "m4-blocks-en");
     CHECK(click() && t->sel_group == 0 && key(bv, TB_KEY_NEXT) && t->sel_group == 1 && key(bv, TB_KEY_NEXT) && t->stop);
     CHECK(key(bv, TB_KEY_PREV) && t->sel_group == 1);
-    /* The next event opens the schedule's own list (B7); its hold goes back to Main with the block still selected. */
+    /* The next event opens the schedule's own list; its hold goes back to Main with the block still selected. */
     CHECK(click() && t->list == 1 && text_obj("Schedule 3"));
     CHECK(board_key_event(bv, TB_KEY_HOLD) && !t->list && t->page == 0 && t->sel_level == TB_LV_GROUP && t->sel_group == 1);
     CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE);
@@ -266,7 +266,7 @@ static void stage4m(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_weather("Shanghai", 18, 101, 10);
     CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && text_obj("64\xc2\xb0"));
     host_unit = 1;
-    c4_weather("", 0, 0, 11);   /* stage 4c's clear */
+    c4_weather("", 0, 0, 11);   /* the clear */
     CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && text_obj("--") && !text_obj("64\xc2\xb0") && view()->n == n0);
     snap_wx = 0; snap_wx_gen = 0;
     (void)m8_hook_board_apply(r, vm, 0, 0, 2);
@@ -287,7 +287,7 @@ static void stage4m(uint8_t *bv, uint8_t *vm, const char *dir)
     free(wd);
   }
 
-  /* 4c L-Q2 (board6(2)): with the weather item on and no weather frame ever sent, stock's weather is its reset (place "",
+  /* With the weather item on and no weather frame ever sent, stock's weather is its reset (place "",
    * temperature 0, icon -1) and stock's has_data is 0: no weather chip and no "0°" on Main, "--" in a weather block. A real
    * frame then shows it; stock's reset again (an error push) hides it. */
   {

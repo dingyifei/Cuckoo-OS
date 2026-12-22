@@ -1,4 +1,4 @@
-/* focus_list.h (stock 1.0.7.22: the Focus grid overlay's list rule, port-1 step 4d, RD3), host only. A synthetic menu object
+/* focus_list.h (stock 1.0.7.22: the Focus grid overlay's list rule), host only. A synthetic menu object
  * with the three vectors (records built by menu_records.h's append, plug-ins, tiles) at offsets the test passes, as the
  * firmware passes stock_layout.h's. Checks: 9 stock + 7 module records, 9 + 3 + 2 plug-ins, and a stand-down (false) on a
  * module count or order other than the model's, no module records (the records hook did not run), a module record before

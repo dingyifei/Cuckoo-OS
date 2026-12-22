@@ -52,8 +52,8 @@ static void *m8_page_open(void *p,uint32_t sid,M8Page **out){(void)p;(void)sid;(
 static void native_report_activity(void){}
 static unsigned knob_presses,knob_wheels;static void *knob_page;
 static void m8_page_knob(void *page,int32_t delta,bool press){knob_page=page;if(press)knob_presses++;else if(delta)knob_wheels++;}
-/* TMG23: the board's list-launch note in m8_hook_event (TIO_BOARD, on by default since tmg23(1)), gated by the guard's
- * predicate (R2). Stubbed: this test checks the menu lifecycle, not the board memory (board_v2_test and
+/* TMG23: the board's list-launch note in m8_hook_event (TIO_BOARD, on by default), gated by the guard's
+ * predicate. Stubbed: this test checks the menu lifecycle, not the board memory (board_v2_test and
  * board_guard_gate_test.py do). */
 static bool tb_guard_on(void){return true;}
 static unsigned board_notes;
@@ -86,11 +86,11 @@ int main(void){
  puts("PASS native menu lifecycle: hide/destroy and every activation cancel before rapid leave-return can stitch a measurement; an open page gets the press");
 }
 #else
-/* ---- 1.0.7.22 (port-1 steps 4b-4d): stock's list launches by id. native_ui_host_test.py slices menu10.c's records reader
+/* ---- 1.0.7.22: stock's list launches by id. native_ui_host_test.py slices menu10.c's records reader
  * (records, tile_of, m8_page_up), the tile hook (m8_hook_tile), m8_hook_launch_id, the lifecycle hooks
  * and m8_hook_event, unchanged. The menu object here is
  * in host words (stock_words_host.h), its records vector built by the records hook's helper (menu_records.h) over synthetic stock
- * ids. Launch: a module record's id opens that module's page, then fm_sync hides the grid at once (RD10); any other id goes to
+ * ids. Launch: a module record's id opens that module's page, then fm_sync hides the grid at once; any other id goes to
  * stock's launch. Event: stock's list handler gets every key but, while a module page is up, the keys other than confirm and back. */
 #include <stdlib.h>
 #include <string.h>

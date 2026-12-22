@@ -4,7 +4,7 @@ it decodes, by stock LVGL's fmt_txt rules, to exactly the pixels of the font fil
 
 Host only; standard library only; no device I/O. Needs TURBO_INPUTS (the pinned font zip and list; the gate exports it).
 The decoder below reads the emitted C text, not the generator's data, and re-implements the lookup stock's fmt_txt code
-does (decomp si/future-surveys/05b-font-firmware-fit.md finding 8, checked again for TMG21): the first cmap whose range
+does: the first cmap whose range
 holds the code point answers (FORMAT0_TINY: glyph_id_start + offset; SPARSE_TINY: binary search of the u16 offsets),
 glyph_dsc word 0 = bitmap_index | adv_w << 20 (1/16 px), word 1 = box_w, box_h, ofs_x, ofs_y, and a 1 bpp bitmap runs
 MSB first across rows. Each decoded glyph is placed at its offsets and compared with the BDF glyph placed at its BBX
@@ -17,16 +17,16 @@ the drawing with; here they are decoded and compared with the font file and fw/t
 The board icons (assets/fonts/pixel-icons.txt, read here by a parser of its own) round-trip: each U+E000 + i glyph of
 tbi24 decodes back to the i-th 12x12 grid of the file with every pixel a uniform 2x2 block; tb_icons.h names each code
 point. The clock table's digits and colon equal the decoded lat12 glyphs with every
-pixel six times, except the zero: clock-digits.txt's zero-plain (board stage 3a, read here by the same parser) in the
-font zero's box, six times. Stage 3a also: the marks follow the icons (U+E02E..U+E033, each its grid doubled, top row
+pixel six times, except the zero: clock-digits.txt's zero-plain (read here by the same parser) in the
+font zero's box, six times. The marks follow the icons (U+E02E..U+E033, each its grid doubled, top row
 at the top of the line; in tbi24 since TMG23), and the ico48 table holds the 46 icons four times; both are decoded here.
-Stage 3b: the pixel clock tables at 2x, 4x and 8x (clk24, clk48, clk96) are the lat12 digits and colon n times, with the
+The pixel clock tables at 2x, 4x and 8x (clk24, clk48, clk96) are the lat12 digits and colon n times, with the
 plain zero exactly when CLOCK_PLAIN_ZERO is on, as clk72 (every pixel clock table is checked against it, clk72 too); the
 segment and dot-matrix tables equal clock-tables.txt glyph by glyph, with advances. The Latin and CJK records of lat12,
 lat24, cjk12 and cjk24 equal digests taken of the tables made before the general N x N expand replaced the fixed
 doubling (glyph_dsc words, bitmap bytes and cmaps up to the last font glyph).
 
-fonts(3): ext12 (Latin Extended-A and -B, Greek and Cyrillic from the latin file) decodes like lat12. The shim puts it third
+ext12 (Latin Extended-A and -B, Greek and Cyrillic from the latin file) decodes like lat12. The shim puts it third
 in the default chains, so tft_stock_value has pinned text too. Its 24 px form was never in an image: ext24 is only a reference.
 
 TMG23 (R1, board off = TMG22): lat12 and cjk12, the tables the shim installs in the default chains at every boot, and the
@@ -35,7 +35,7 @@ TMG23 (R1, board off = TMG22): lat12 and cjk12, the tables the shim installs in 
 equals the digest of the tag's tables. No table but tbi24 and ico48 holds a code point of U+E000..U+F8FF.
 Nothing the board adds to the font system runs at boot (source check, boot_path_check): in the font module's boot path the
 bitmap callback and the board label's font request have fw/tmg22's text, and the shim, install with its two helpers,
-tft_is_ours and tft_stock_value, which text24, the text size and fonts(3) changed, have the text pinned here; the board's font
+tft_is_ours and tft_stock_value, which differ from the tag, have the text pinned here; the board's font
 constructors and their templates are named only in font_test.c and the board tree; and the 24 px icon font is made only by
 tb_icon_label, after its update-mode return, under a cursor that only fill() makes in build mode (board.c).
 
@@ -57,15 +57,15 @@ ICONS_TXT = os.path.join(FW, 'assets', 'fonts', 'pixel-icons.txt')
 CLOCK_TXT = os.path.join(FW, 'assets', 'fonts', 'clock-digits.txt')
 CLOCK_TABLES_TXT = os.path.join(FW, 'assets', 'fonts', 'clock-tables.txt')
 TMG22_TAG = 'fw/tmg22'
-# the build commit RELEASE.md names for fw/tmg22 (git rev-parse fw/tmg22^{commit}, 2026-12-08). R1 reads this commit, not
+# the build commit RELEASE.md names for fw/tmg22 (git rev-parse fw/tmg22^{commit}). R1 reads this commit, not
 # the tag, so a moved or re-created local tag cannot change the baseline; tag_pin_check() fails if the tag points elsewhere
 TMG22_COMMIT = '3774e9893c9783be3ec4e74579c29cf7e583958e'
 TMG22_INC = 'firmware/src/font-v1/font_tables.inc'
 CHAIN = ('lat12', 'cjk12')   # the tables behind the 20 px and the 24 px default chains (text24: the 24 px one doubles them)
 STORED24 = ('lat24', 'cjk24', 'ext24')   # the first two: the 24 px tables the image stored through TMG26; font_tables.py stored24() makes them, the
 # reference of tests/font_double_test.py for what is drawn at 24 px. Not in font_tables.inc any more.
-MARKS = ('chev-left', 'chev-right', 'edge-left', 'edge-right', 'chev-up', 'layer-bar')   # board stage 4b: the last two
-PIXEL_CLOCKS = {'clk24': 2, 'clk48': 4, 'clk72': 6, 'clk96': 8}   # every pixel clock table (stage 3b adds all but clk72)
+MARKS = ('chev-left', 'chev-right', 'edge-left', 'edge-right', 'chev-up', 'layer-bar')   # the last two: the second layer's
+PIXEL_CLOCKS = {'clk24': 2, 'clk48': 4, 'clk72': 6, 'clk96': 8}   # every pixel clock table
 DRAWN = {'seg34': ('segment', 'M'), 'seg51': ('segment', 'L'), 'seg68': ('segment', 'XL'),
          'dot28': ('dots', 'M'), 'dot49': ('dots', 'L'), 'dot63': ('dots', 'XL')}
 # (font glyphs, font cmaps) -> digest of those records, taken from the font_tables.inc of commit 7e67105 (before the
@@ -244,7 +244,7 @@ def c_block(text, name):
 
 
 BOOT_PATH = ('tft_glyph_bitmap', 'tft_board_font')   # fw/tmg22's text
-BOOT_PATH_TEXT24 = {   # changed by text24 (the 24 px pair's doubling callbacks), the text size and fonts(3): SHA-256 of their text, so that
+BOOT_PATH_TEXT24 = {   # changed by text24 (the 24 px pair's doubling callbacks), the text size and ext12: SHA-256 of their text, so that
     # any later change of the boot path is made here too
     'tft_is_ours': '7a0c3c0236db5812f0b467b5669220d1c0a821e281dab0faa9933a3f565b2aa7',
     'tft_stock_value': '20f821d2d4a09a76a65146bbc503cbb6623bdb0ad3dc4ea65845d44d40269ece',
@@ -298,7 +298,7 @@ def boot_path_check():
     check(clock.count('tft_icon24_font_new(') == 1 and 'tft_icon24_font_new(' in body
           and 0 <= body.find('if(c->update)return') < body.find('tft_icon24_font_new('),
           'tb_clock.c: tft_icon24_font_new must be called once, in tb_icon_label, after its update-mode return')
-    # Round 1 FN2: every TBCur initialiser in every board source, spacing and spelling tolerant. A cursor whose third
+    # Every TBCur initialiser in every board source, spacing and spelling tolerant. A cursor whose third
     # field (update) is false or 0 is a build-mode cursor, and the only one must be fill()'s in board.c. A statement that
     # sets update to false or 0 outside an initialiser would make a build cursor too, so none may exist.
     board = open(os.path.join(src, 'board-emu-v2', 'board.c'), encoding='utf-8').read()
@@ -401,7 +401,7 @@ def main():
     cjk_set = {c for c in target if c in zh}
     check(len(lat_set) == 198 and len(target) == 3781 and len(cjk_set) == 3750, 'set sizes %d %d %d' % (len(lat_set), len(target), len(cjk_set)))
     clk_set = set(range(0x30, 0x3B))
-    # fonts(3): this test's own copy of ext12's rule: what the latin file draws of Latin Extended-A and -B, Greek and Cyrillic
+    # This test's own copy of ext12's rule: what the latin file draws of Latin Extended-A and -B, Greek and Cyrillic
     ext_set = {c for lo, hi in ((0x0100, 0x024F), (0x0370, 0x04FF)) for c in range(lo, hi + 1) if c in lat}
     check(len(ext_set) == 491 and not ext_set & (lat_set | cjk_set), 'ext12 set: %d code points' % len(ext_set))
     mark_set = set(range(0xE000 + len(icons), 0xE000 + len(icons) + len(MARKS)))
@@ -412,7 +412,7 @@ def main():
     zw, zh_, zrows = read_grid(CLOCK_TXT, 'zero-plain')
     zadv, zbw, zbh, zox, zoy, _ = G.tight(lat[0x30])
     check((zw, zh_) == (zbw, zbh) == (5, 8), 'zero-plain is not 5x8, or the font zero is not')
-    plain = G.CLOCK_PLAIN_ZERO   # the generator's switch (OQ25): this test follows it (review S4)
+    plain = G.CLOCK_PLAIN_ZERO   # the generator's switch: this test follows it
     if plain:
         clock[0x30] = (zadv, (zw, zh_, zox, zoy), [int(r.replace('#', '1').replace('.', '0'), 2) for r in zrows])
     stored = parse_inc('\n'.join(G.stored24().values()))   # the 24 px reference decodes to the font's pixels doubled
@@ -491,7 +491,7 @@ def main():
             check(pixels12 != {(x // 6, y // 6) for x, y in pixels}, 'lat12: the text zero must keep the font zero (its mark)')
         check(('with a redrawn plain zero' in text) == plain and ('(with a redrawn plain zero)' in text) == plain,
               'the notice and the .inc header must name the redrawn zero exactly when CLOCK_PLAIN_ZERO is on')
-    # Board stage 3b. The pixel clock tables at 2x, 4x, 6x and 8x: digits 1..9 and the colon are the decoded lat12 glyphs
+    # The pixel clock tables at 2x, 4x, 6x and 8x: digits 1..9 and the colon are the decoded lat12 glyphs
     # with every pixel n times; the zero is clock-digits.txt's zero-plain n times, in the font zero's box, with its
     # advance, while CLOCK_PLAIN_ZERO is on, and the font zero n times while it is off (clk72 is checked above as well).
     clock_glyphs = 0

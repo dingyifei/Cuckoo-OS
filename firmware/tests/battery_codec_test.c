@@ -6,14 +6,14 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Every register the readout may read (MAX17335 datasheet numbers; decomp batt/READOUT-PLAN.md). Typed here, not
+/* Every register the readout may read (MAX17335 datasheet numbers). Typed here, not
  * taken from the table, so a table edit has to change this list too. Never 0x60 (the command register) and nothing
- * that the readout plan does not name. */
+ * that the readout does not need. */
 static const uint16_t ALLOWED[]={0x06,0x1a,0x1c,0x1b,0x05,0x10,0x23,0x17,0x35,0x07,0x11,0x20,0x14,0xbe,0x08,0x09,0x0a,
  0x1a4,0x1a5,0x1a8,0x1a9,0x1ab,0x1ac,0x1ad,0x1af,0x1b3,0x1c7,0x1d7,
- /* TMG19 pages 4 and 5 (decomp batt/HOLD-BUILD-PROPOSAL.md section 1): charge control and protection state */
+ /* TMG19 pages 4 and 5: charge control and protection state */
  0x00,0x0b,0x28,0x2a,0x61,0xa3,0xaf,0xd9,0xf1,0xfb,0xdb,0x1d,0x1cc,0x1e4,0x1b5,0x1c1,0xab,
- /* TMG20 page 6 (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R8, NV values): the charge steps' configuration and nRSense */
+ /* TMG20 page 6: the charge steps' configuration and nRSense */
  0x1c2,0x1c4,0x1c5,0x1ce,0x1cd,0x1cf,0x1cb,0x19c};
 static bool allowed(uint16_t r){for(unsigned i=0;i<sizeof ALLOWED/sizeof *ALLOWED;i++)if(ALLOWED[i]==r)return true;return false;}
 

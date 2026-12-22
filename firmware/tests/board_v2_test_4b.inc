@@ -1,6 +1,6 @@
-/* EMU-ONLY board stage 4b (BUILD-STAGE4.md B11): the module tests of Part B, included by tests/board_v2_test.c after its
+/* EMU-ONLY board stage 4b: the second layer, lists and last-app memory at module level, included by tests/board_v2_test.c after its
  * stage 4a section and run after it (the default and every switch variant but the clock test strips). Host only.
- * Records are built here from the built-in record's header; host_rec and host_serial stand for the getter (stage 4a). */
+ * Records are built here from the built-in record's header; host_rec and host_serial stand for the getter. */
 
 /* A trace line in the last 64 (TB_TRACE 0 compiles the trace lines out: then every such check passes). */
 static bool log_has(const char *s) { if (!TB_TRACE) return true; for (unsigned i = 0; i < 64; i++) if (strstr(log_ring[i], s)) return true; return false; }
@@ -302,7 +302,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
       CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0);
       r4_use(&d);
     }
-    /* REVIEW-1 S3: a refused open from the hand-made Main's own tile shows "Did not open" (the selection stays). */
+    /* A refused open from the hand-made Main's own tile shows "Did not open" (the selection stays). */
     {
       r4_use(&d);
       CHECK(click() && click() && click() && t->launch_ms && !strcmp(last_open, "com.rayneo.liteos.prompter"));
@@ -378,7 +378,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     P4 nr = p4_tiles(TB_GRID_4X4, TB_TITLE_APPS, TB_STATUS_TIME, 8, apps8);
     d.main = &nr; r4_use(&d);
     CHECK(click() && !text_obj(TB_ICON_APPS_U8));   /* in selection: nothing of the last stop */
-    CHECK(TB_NAME_ROW_EMPTY ? !text_obj("Apps") : label_at("Apps", 40, 14, TIO_LENS_MID));   /* the name row as built (R2) */
+    CHECK(TB_NAME_ROW_EMPTY ? !text_obj("Apps") : label_at("Apps", 40, 14, TIO_LENS_MID));   /* the name row as built */
     t->sel_level = 0; t->stop = 1; rebuild_kept(bv, t);
     CHECK(label_in("Apps", 70, 14, 150, TIO_LENS_FULL) && label_in(TB_ICON_APPS_U8, 40, 14, 24, TIO_LENS_FULL) && full_boxes() == 0);
     s4b_render(dir, "4b-hm-namerow-last-en");
@@ -484,7 +484,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(host_last_app == TB_APP_PROMPTER);
     back_to_board(bv);
     r4_use(&d);
-    /* REVIEW-1 S4: an app the name map does not know (Do Not Disturb, the stock list's focusmode row) leaves the memory as it
+    /* An app the name map does not know (Do Not Disturb, the stock list's focusmode row) leaves the memory as it
      * was: a launch whose probe sees it on top ("opened"), and a slow open after "Did not open" (the late branch). */
     go_page(bv, -1);
     CHECK(click() && click() && click() && t->launch_ms);
@@ -557,7 +557,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     go_page(bv, -1);
     CHECK(board_key_event(bv, TB_KEY_HOLD) && t->page == 0 && !t->hold);
     host_block = true;
-    /* With the setting off nothing changes from stage 3. */
+    /* With the setting off nothing changes. */
     d.flags = F; r4_use(&d);
     go_page(bv, -1);
     CHECK(board_key_event(bv, TB_KEY_HOLD) && t->page == 0 && !t->hold);
@@ -573,7 +573,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     for (unsigned i = 0; i < sizeof never / sizeof never[0]; i++) { tio_board_last_app_set(never[i]); CHECK(host_last_app == TB_APP_MUSIC); }
     CHECK(tb_app_of_name("com.rayneo.liteos.prompter") == TB_APP_PROMPTER && tb_app_of_name("TurboCamera") == TB_APP_CAMERA &&
           tb_app_of_name("TurboDisplay") == TB_APP_NONE && tb_app_of_name("com.rayneo.liteos.focusmode") == TB_APP_NONE && tb_app_of_name(NULL) == TB_APP_NONE);
-    /* REVIEW-1 S4: the shared guard menu10.c's two list calls and the probe use: an unmapped name writes nothing. */
+    /* The shared guard menu10.c's two list calls and the probe use: an unmapped name writes nothing. */
     CHECK(tb_note_app("com.rayneo.liteos.focusmode") == TB_APP_NONE && host_last_app == TB_APP_MUSIC);
     CHECK(tb_note_app("TurboDisplay") == TB_APP_NONE && tb_note_app("") == TB_APP_NONE && tb_note_app(NULL) == TB_APP_NONE && host_last_app == TB_APP_MUSIC);
     CHECK(tb_note_app("com.rayneo.liteos.prompter") == TB_APP_PROMPTER && host_last_app == TB_APP_PROMPTER);
@@ -625,7 +625,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
       CHECK(board_key_event(bv, TB_KEY_HOLD) && !t->list && t->sel_level == TB_LV_GROUP && t->sel_group == 1 && heap_blocks == hb && !t->data->list);
       CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0);
     }
-    /* REVIEW-1 S1: 64 events scrolled to the end, then the phone sends 6: the view clamps (E02..E05) and one step back moves
+    /* 64 events scrolled to the end, then the phone sends 6: the view clamps (E02..E05) and one step back moves
      * it (E01 in row 0), not 57 steps later. */
     {
       Ev e[64];
@@ -646,7 +646,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
       CHECK(key(bv, TB_KEY_NEXT) && t->list == 3 && key(bv, TB_KEY_NEXT) && t->list == 3);   /* the end holds */
       CHECK(board_key_event(bv, TB_KEY_HOLD) && !t->list && board_key_event(bv, TB_KEY_HOLD));
     }
-    /* REVIEW-1 S2 (the review's P2 probe): six events all ended by 13:47; the list open on E02..E05; E04 renamed: the apply
+    /* Six events all ended by 13:47; the list open on E02..E05; E04 renamed: the apply
      * renews the copy and the list shows the new title (E04 is neither a first-three row nor a next-event candidate). */
     {
       Ev e[6];

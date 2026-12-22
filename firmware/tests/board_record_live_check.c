@@ -1,4 +1,4 @@
-/* EMU-ONLY board stage 4c (BUILD-STAGE4.md C10.12): host check of the packets tools/board_record.py `data` writes for its
+/* EMU-ONLY board: host check of the packets tools/board_record.py `data` writes for its
  * music and route kinds, with the firmware's own decoders (music-runtime-v1/music.c tm_decode, navigation-runtime-v1/
  * nav_runtime.c tn_packet_valid) and, for a sequence of packets, the firmware's own session rules (tm_receive, tn_receive with
  * a stub UI that accepts every call). Built and run by tests/board_record_data_test.py; host only.

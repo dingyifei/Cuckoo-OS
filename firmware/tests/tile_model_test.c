@@ -1,6 +1,6 @@
 /* The tile model for whichever base the define selects: ids, ranks, masks, padding, and refusal of the other versions.
  * Four shapes (tile_config.h): no base define is version 1 (7 stock + 6 module ids), TD_STOCK_10611 version 2 (8 + 6),
- * TD_STOCK_10722 version 3 (the six module tiles only: stock keeps its own list, port decision D23), and the same with
+ * TD_STOCK_10722 version 3 (the six module tiles only: stock keeps its own list), and the same with
  * TIO_TUNER version 4 (seven module tiles, the tuner after the Focus timer). */
 #include "../src/menu-grid-v2/tile_config.h"
 #include <assert.h>

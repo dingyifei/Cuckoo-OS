@@ -37,7 +37,7 @@ Tables:
          tables, the same glyphs doubled (expanded(t, 2)); --stored24 still writes those, as the tests' reference.
   clk72  the lat12 glyphs '0'..'9' and ':' expanded six times (expanded(t, 6)): each pixel a 6x6 block; box, offsets
          and advance x6; line height 72, base 12. Digit box 30x48, colon box 6x36 (ofs_x 12), advance 36. With
-         CLOCK_PLAIN_ZERO (default, the owner's decision for clock digits only), its '0' is clock-digits.txt's
+         CLOCK_PLAIN_ZERO (default, for clock digits only), its '0' is clock-digits.txt's
          zero-plain in the font zero's box, offsets and advance, not the font's marked zero; the text tables keep the
          font's zero. It is in no font chain: a module builds a font object from tft_clk72_font at run time. Its
          lv_font_t template is marked unused, so a translation unit that includes the tables without the clock still
@@ -45,11 +45,11 @@ Tables:
   ico48  the 46 icons expanded four times (expanded(t, 4)): 48x48 px cells, advance 48, line height 48, base 8, kept as
          their tight ink box; the same code points as in tbi24. No font chain; the board's edge stop builds a font
          object from tft_ico48_font at run time (tft_icon48_font_new). Template marked unused, as clk72's.
-  clk24, clk48, clk96  (board stage 3b, EMU-only clocks) the same eleven glyphs as clk72 expanded 2, 4 and 8 times.
+  clk24, clk48, clk96  (EMU-only clocks) the same eleven glyphs as clk72 expanded 2, 4 and 8 times.
          With CLOCK_PLAIN_ZERO their '0' is the plain zero too: every pixel clock table (PLAIN_ZERO_SCALES: 2, 4, 6, 8)
          follows the one switch, so the pixel clock has the same zero at every size. Digit boxes 10x16, 20x32, 40x64.
          Appended after ico48, so the tables before them stay byte for byte.
-  seg34, seg51, seg68, dot28, dot49, dot63  (board stage 3b) the segment and dot-matrix clock digits of
+  seg34, seg51, seg68, dot28, dot49, dot63  the segment and dot-matrix clock digits of
          assets/fonts/clock-tables.txt at sizes M, L and XL (the number is the digit height): '0'..'9' and ':', each
          drawn in a fixed box whose bottom row sits on the baseline, kept as its tight ink box; advance as the file
          gives it; line height = the box height, base line 0. TurboIO's own drawings, not font glyphs (their zero is
@@ -60,9 +60,9 @@ Tables:
          (MARKS order) as U+E02E..U+E033, each doubled with its own box (chev 6x10, edge 16x32, chev-up 10x6, layer-bar
          12x6) and its width as advance, its top row at the top of the line (1x: BBX w h 0 10-h). Line height 24, base 4,
          as lat24, so a board label keeps lat24's line box. The board builds a font object from tft_tbi24_font only after
-         its guard armed it (tft_icon24_font_new); on the board branch before TMG23 these glyphs sat in lat12
-         and lat24, which every boot installs in the 20 px and 24 px default chains (released TMG22's never held them). Appended last, so the tables before it stay byte for byte.
-  ext12  (fonts(3)) the scripts beyond Latin-1 that the latin file draws: every code point of Latin Extended-A U+0100..017F,
+         its guard armed it (tft_icon24_font_new). They are not in
+         lat12 or lat24, which every boot installs in the 20 px and 24 px default chains. Appended last, so the tables before it stay byte for byte.
+  ext12  the scripts beyond Latin-1 that the latin file draws: every code point of Latin Extended-A U+0100..017F,
          Latin Extended-B U+0180..024F, Greek and Coptic U+0370..03FF and Cyrillic U+0400..04FF that the file has
          (EXT_BLOCKS; 126 + 115 + 99 + 151 = 491 glyphs, all 6 px cells, as lat12's). The file has no IPA letter. Third in
          the default chains, after cjk12. Appended last, so the tables before it stay byte for byte.
@@ -106,18 +106,16 @@ ICON_GRID = 12         # only the icons of this grid go in (not the other marks,
 ICON_COUNT = 46
 ICON_BASE = 0xE000     # private use: the i-th icon in file order is U+E000 + i
 MARKS = ('chev-left', 'chev-right', 'edge-left', 'edge-right', 'chev-up', 'layer-bar')   # tbi24 only, after the icons
-# (U+E02E..U+E033; board stage 4b appends chev-up and layer-bar, the second layer's pager marks, so the first four keep their code points)
+# (U+E02E..U+E033; chev-up and layer-bar, the second layer's pager marks, come last, so the first four keep their code points)
 CLOCK_CODES = tuple(range(0x30, 0x3B))   # '0'..'9' and ':'
 CLOCK_SCALE = 6
 CLOCK_DIGITS_PATH = os.path.join(ROOT, 'assets', 'fonts', 'clock-digits.txt')
 CLOCK_DIGITS_SHA256 = '3c68081ee760e5129d42566a43db7ba886d57ecce99a5eb6a1a807cc78da87b4'
-CLOCK_PLAIN_ZERO = True   # OQ25 default: the plain zero for clock digits only (False: the font's marked zero, stage 2)
-# Since the merge of stages 3a and 3b this one switch covers every pixel clock table in PLAIN_ZERO_SCALES: False gives the
-# marked zero to clk24, clk48 and clk96 too, which had the plain zero unconditionally in stage 3b alone (3a's switch only
-# reached clk72). The segment and dot-matrix tables keep their drawn plain zero either way.
+CLOCK_PLAIN_ZERO = True   # the plain zero for clock digits only (False: the font's marked zero)
+# This one switch covers every pixel clock table in PLAIN_ZERO_SCALES: False gives the marked zero to all of them. The segment and dot-matrix tables keep their drawn plain zero either way.
 ICON48_SCALE = 4
-ICON24_SCALE = 2         # TMG23: tbi24, the board's 24 px icons and marks (in lat24 on the board branch before TMG23)
-CLOCK_SCALES = (2, 4, 8)                 # board stage 3b: the pixel clock's S, M and XL tables (clk72 is L)
+ICON24_SCALE = 2         # TMG23: tbi24, the board's 24 px icons and marks
+CLOCK_SCALES = (2, 4, 8)                 # the pixel clock's S, M and XL tables (clk72 is L)
 PLAIN_ZERO_SCALES = (2, 4, 6, 8)         # the pixel clock tables that take the plain zero when CLOCK_PLAIN_ZERO is on
 CLOCK_TABLES_PATH = os.path.join(ROOT, 'assets', 'fonts', 'clock-tables.txt')
 CLOCK_TABLES_SHA256 = '62b087e9a6cb4012c26736389f1b90ad8a37450b94a75bfe418cae76293a7611'
@@ -139,7 +137,7 @@ LICENSES = {  # zip member -> (file name under LICENSES/, sha256); copied verbat
     'LICENSES/galmuri/LICENSE.txt': ('galmuri-LICENSE.txt', '86a3ee9495f942f0243f18c103da9faca27adb88142613edb8bb852e56c892c1'),
 }
 LAT_PUNCT = (0x2018, 0x2019, 0x201C, 0x201D, 0x2024, 0x2025, 0x2026, 0x2027)
-EXT_BLOCKS = ((0x0100, 0x017F), (0x0180, 0x024F), (0x0370, 0x03FF), (0x0400, 0x04FF))   # fonts(3): ext12
+EXT_BLOCKS = ((0x0100, 0x017F), (0x0180, 0x024F), (0x0370, 0x03FF), (0x0400, 0x04FF))   # ext12
 EXT_COUNT = 491
 RUN_MIN = 8            # consecutive code points that make a FORMAT0_TINY cmap
 CMAP_FORMAT0_TINY = 2  # stock cmap type values (TFT_ABI_CMAP_* in font_abi.h; these are the generator's copies)
@@ -156,7 +154,7 @@ NOTICE_FMT = ('Fusion Pixel Font 12px Mono 2026.11.10, Copyright (c) 2022, TakWo
 
 
 def notice():
-    """The in-image notice; it names the redrawn clock zero only when CLOCK_PLAIN_ZERO puts it in (review S4)."""
+    """The in-image notice; it names the redrawn clock zero only when CLOCK_PLAIN_ZERO puts it in."""
     return NOTICE_FMT % (' (with a redrawn plain zero)' if CLOCK_PLAIN_ZERO else '')
 
 
@@ -452,7 +450,7 @@ def tables(chain_scales=(1,)):
                             under=(under[0] * scale, under[1] * scale), table=build_table(glyphs, codes, scale)))
             if name in ('lat', 'cjk') and scale == 1:
                 out[-1]['twice'] = dict(name=name + '24', line=2 * line, base=2 * base, under=(2 * under[0], 2 * under[1]))
-    # Board stage 3b: the clock tables, appended after ico48, so the tables before them stay byte for byte. The pixel
+    # The clock tables, appended after ico48, so the tables before them stay byte for byte. The pixel
     # tables take the plain zero exactly as clk72 does (the `clock` glyphs follow CLOCK_PLAIN_ZERO).
     for scale in CLOCK_SCALES:
         glyphs = clock if scale in PLAIN_ZERO_SCALES else lat
@@ -469,7 +467,7 @@ def tables(chain_scales=(1,)):
     cs, scale = icon_codes + mark_codes, ICON24_SCALE
     out.append(dict(name='tbi%d' % (12 * scale), codes=cs, line=line * scale, base=base * scale,
                     under=(under[0] * scale, under[1] * scale), table=build_table(lat_icons, cs, scale)))
-    # fonts(3): the third default-chain table, last, so every table before it stays byte for byte.
+    # ext12: the third default-chain table, last, so every table before it stays byte for byte.
     ext_codes = sorted(c for lo, hi in EXT_BLOCKS for c in range(lo, hi + 1) if c in lat)
     assert len(ext_codes) == EXT_COUNT and not set(ext_codes) & (set(lat_codes) | set(cjk_codes)), len(ext_codes)
     for scale in chain_scales:
