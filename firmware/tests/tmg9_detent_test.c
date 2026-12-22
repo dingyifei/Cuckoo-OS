@@ -2,7 +2,7 @@
  * fixed constants (the hook-owned stepping lands later).
  *   wire     caps bit 10 (TD_CAP_KNOB_DETENT); a TMG2 SET carries D in the spare u32 at byte 24 only with the peer byte TML_PEER_TMG9
  *   storage  D/50 in byte 6 of the TMC2 record in the existing two-bank file, 0 = the default 400
- *   status   the "detent" field is the live D; the shared validator pairs it with the caps bits
+ *   status   the "detent" field is the live D; the validator pairs it with the caps bits
  */
 #include "../src/menu-grid-v2/menu_config.h"
 #include "../src/diagnostics-v1/diagnostics.h"
@@ -32,7 +32,8 @@ static void constants(void){
  assert(TK_DETENT_MIN==TK_DETENT_RAW&&TK_DETENT_MAX==TK_DETENT_LEGACY&&TK_DETENT_DEFAULT>=TK_DETENT_MIN&&TK_DETENT_DEFAULT<=TK_DETENT_MAX&&TK_DETENT_DEFAULT%TK_DETENT_STEP==0);
 }
 
-/* td_encode / td_decode pairing: the validator is byte-shared with the phone, so what the glasses encode the phone must decode. */
+/* td_encode / td_decode pairing in the firmware's own codec. It says nothing about the phone: the phone has its own copy, which
+ * reads the TMG6 format only and is checked by status_bits_test.py and the runtime-status group of ios-addon/test.py. */
 static void status_pairing(void){
  uint8_t wire[TD_WIRE_BYTES];TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=1,.sequence=1},d;
  /* TMG7: no carousel bit, the legacy 600. */
@@ -56,7 +57,7 @@ static void status_pairing(void){
  s.build=TD_BUILD_TMG4;s.caps=TD_CAPS_ALL|TD_CAP_KNOB_DETENT;assert(!td_encode(&s,wire,sizeof wire));
  s.build=TD_BUILD_TMG6;s.caps=TD_CAPS_TMG24|(TD_BITS_KNOWN+1u);assert(!td_encode(&s,wire,sizeof wire));   /* the first bit past the list (firmware/status-bits.json) is unknown */
  s.caps=TD_CAPS_TMG24;assert(td_encode(&s,wire,sizeof wire));
- s.caps=TD_CAPS_TMG19;assert(td_encode(&s,wire,sizeof wire));   /* TMG19 glasses' caps still decode on a TMG20 phone */
+ s.caps=TD_CAPS_TMG19;assert(td_encode(&s,wire,sizeof wire));   /* fewer abilities than TMG24 are valid too */
  /* td_sample (what the diagnostics core emits for a TMG6-build sample) is a TMG9 sample with the default D, and it decodes. */
  TDDiagnostics diag;td_init(&diag,TD_BUILD_TMG6);TDSample out;
  assert(td_start(&diag,5,100,60000)&&td_sample(&diag,100,true,NULL,NULL,NULL,&out)&&out.caps==TD_CAPS_SENT&&out.detent==TK_DETENT_DEFAULT&&td_encode(&out,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d));
