@@ -115,7 +115,7 @@ The checks around it:
 - `tools/phone_pins.py` accepts a ZIP under a TMG label only when the label's record names it by size, SHA-256 and stock base. The record is the `firmware/build-inputs.json` of the tag `fw/<label>`; for the tree's own label it is the tree's file until that tag exists. So a ZIP that no tag records is not a release, and a ZIP that was replaced before its release is refused under every label. `--resolve`, which names a stored ZIP for a package, needs the tag itself.
 - `phone_pins.py --source cN` says where the TMG ZIP of a release comes from: `released`, or `tree` for the tree's own label without a tag. `--tree BUILD` checks a build of the tree against its record, and with `--release cN --out DIR` makes the phone pins from that build. `--check ios-addon --inputs "$TURBO_INPUTS"` checks the committed phone pins and prints `PHONEPINS_OK` with the release names.
 - An emulator-only build is refused in every mode.
-- `tests/phone_pins_test.py` has the current release's values written by hand (name, labels, sizes, hashes). They move to the new release in the commit that records it.
+- `tests/phone_pins_test.py` and `ios-addon/package.test.mjs` have the values of a listed release written by hand (name, labels, sizes, hashes). When that release leaves `releases.json`, they move to the one that stays.
 
 ## Gate
 
