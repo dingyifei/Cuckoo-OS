@@ -10,7 +10,7 @@ C41 + TMG27 is the current pair ([release record](RELEASE.md#c41--tmg27-cuckoo-o
 
 The files, hashes and packages of every release are in the [release record](RELEASE.md). A release's entry is in `releases.json`, and its generated pins are in `firmware-pins-cN.json`.
 
-C41 carries the features below on RayNeo AI 1.0.37, plus the ones listed as [new in C41 + TMG27](RELEASE.md#new-features-c41--tmg27). `FeatureList.h` says which feature is on for which host. Off on 1.0.37: the dashboard editor and its cards (`cards`), and `tray`, `todoCreate` and `imageUpload`.
+C41 carries the features below on RayNeo AI 1.0.37, plus the ones listed as [new in C41 + TMG27](RELEASE.md#new-features-c41--tmg27). `FeatureList.h` says which features are on. Off: the dashboard editor and its cards (`cards`), `todoCreate` and `imageUpload`.
 
 ## What the addon does, and where
 
@@ -60,22 +60,21 @@ Answer with shows what really answers. A Custom model that cannot send (no valid
 
 ### What keeps running
 
-- A trip keeps running when you leave Navigation or close Cuckoo. Home shows it as a strip with End, the tab shows the minutes left, and the glasses reconnect by themselves when you come back to the app. When the focus timer runs on the phone, a running or paused session keeps its time left when you save a new length.
+- A trip keeps running when you leave Navigation or close Cuckoo. Home shows it as a strip with End, and the glasses reconnect by themselves when you come back to the app. When the focus timer runs on the phone, a running or paused session keeps its time left when you save a new length.
 - Control Center, a banner, a call or a permission alert does not stop the camera remote or live captions. Going to the background does, and coming back offers one tap to start again.
 - Closing Battery details stops its readout. A Knowledge & agents connection file in the app's Documents folder is deleted once read, also when its connection is refused.
 
 ## Which RayNeo apps it runs in
 
-C41 runs in RayNeo AI 1.0.37 (557) (`--host 1037-full --release c41`, profile `ios1037`) and flashes TMG27 or RayNeo's own 1.0.7.22. The wizard picks the package. One confirmation, Authorize, allows one transfer. Without the packager's marker 1.0.37 is download-only and cannot flash. The addon's features also run in 1.0.21 (1), the host of C39 (`--host 1021-full`).
+C41 runs in RayNeo AI 1.0.37 (557) (`--host 1037-full --release c41`, profile `ios1037`) and flashes TMG27 or RayNeo's own 1.0.7.22. The wizard picks the package. One confirmation, Authorize, allows one transfer. Without the packager's marker 1.0.37 is download-only and cannot flash.
 
-An older RayNeo app (1.0.2 to 1.0.11) gets no profile, no features and no flashing, and the packager refuses to build for it. The download-only build (`--host 1021`, profile `ios1021-download`) carries no firmware and cannot flash.
+Any other RayNeo version gets no profile, no features and no flashing, and the packager refuses to build for it.
 
-The packager accepts only these stock inputs (`HOST_PROFILES` in `package.mjs`):
+The packager accepts only this stock input (`HOST_PROFILES` in `package.mjs`):
 
 | App | `Runner` SHA-256 | `App.framework/App` SHA-256 |
 | --- | --- | --- |
 | 1.0.37 (557) | `c14b1c5e830009b65f8242da40b39eb99f8aaf067cd4abb1534d8dac562677b5` | `cd750c209a96628bbc4cadf5cc8914dfc06c2c2568a450bb27eee68aadb2c0b7` |
-| 1.0.21 (1) | `9a226b80d3e32b1ec496f45cd51d46bdf5251650225cec99824d9a897f1dd1f2` | `0a78cf75acdaf7b9d999cf27edd4ba7424640811e77cd309fc4c27fcb8c49273` |
 
 Get the stock app legally yourself. Do not edit a hash check to make another input pass.
 
@@ -90,10 +89,9 @@ The stock app, the signing setup and the release ZIPs stay outside the repo. The
 | Variable | Used for |
 | --- | --- |
 | `TURBO_PROFILE`, `TURBO_SIGN_ID`, `TURBO_DEVICE` | Signing a package |
-| `TURBO_APP1021` | Stock 1.0.21 `Runner.app`: the 1.0.21 packages and the packager's own tests (`package-test`) |
-| `TURBO_APP1037` | Stock 1.0.37 `Runner.app`. The gate fails without it, because C41 is built for the host `1037-full`. It may come from `package.env` or from the environment. `turbo-package.sh --host 1037-full` and the gate's `host1037` stage use it too |
+| `TURBO_APP1037` | Stock 1.0.37 `Runner.app`. The packager and the gate fail without it (only `--firmware-only` needs no app). It may come from `package.env` or from the environment |
 
-No other variable is read. `TURBO_APP107`, `TURBO_PATCHED_APP`, `TURBO_APP1011`, `TURBO_PRODUCT` and `TURBO_FIRMWARE` are ignored.
+No other variable is read. `TURBO_APP107`, `TURBO_PATCHED_APP`, `TURBO_APP1011`, `TURBO_APP1021`, `TURBO_PRODUCT` and `TURBO_FIRMWARE` are ignored.
 
 The packager finds both ZIPs under `$TURBO_INPUTS` at the paths `releases.json` names (`tmg27/…` and `stock-fw-1.0.7.22/…` for C41), and refuses each unless its size and SHA-256 match. The firmware stages compile in the pinned toolchain container (`firmware/toolchain/run.sh`; see the [firmware README](../firmware/README.md#toolchain)).
 
@@ -116,7 +114,7 @@ TIO_MAPKIT_ENABLED=1 TIO_IMAGE_RX_LAB=1 TIO_IMAGE_RX_WIDE=1 TIO_DISPLAY_PHONE=1 
   TIO_OTA_FLASH_ENABLED=1 TIO_CLASSIC_BINDINGS=1 bash build.sh embedded com.rayneo.venus.pub
 ```
 
-The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's flag set. `releases.json` lists C39, C40 and C41, so add `TIO_RELEASE=cN`; without it the build stops.
+The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's flag set. `releases.json` lists one release, so `TIO_RELEASE` can stay unset.
 
 | Flag | Effect |
 | --- | --- |
@@ -150,15 +148,15 @@ Every package run without `--out` uses that one folder. The new package replaces
 
 To get an older package back, check out its `app/cN` tag (`git worktree add <folder> app/cN`) and package again there, with that release's inputs. The script takes each ZIP from the path that the tag's `releases.json` names under `$TURBO_INPUTS`. Put the ZIP there first. The tags before `app/c21` have no `releases.json`; their script takes its inputs from `package.env`. Add `--out <new-directory>` to keep the old package apart from the current one. The tags up to `app/c41` have an older script without `--out`: it writes to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The rebuilt IPA is signed anew, so its SHA-256 differs from the recorded one. The ZIPs in it are the pinned ones, and the unsigned addon is the same only with the same Xcode and iPhoneOS SDK (`toolchain.txt` in the package's logs names them).
 
-`--host` is required: `1037-full` for C41 (and C40), `1021-full` for C39, `1021` for the download-only build. Any other host exits with code 2. `--release cN` is needed when `releases.json` lists more than one release for the host, as it does for `1037-full`.
+`--host 1037-full` and `--wire-log` are required, and any other host exits with code 2. `--release cN` is needed only when `releases.json` lists more than one release.
 
-`--host 1037-full` also needs `--wire-log`. The release's entry in `releases.json` decides which ZIPs the package holds. When one is missing, the script stops.
+The release's entry in `releases.json` decides which ZIPs the package holds. When one is missing, the script stops.
 
 Options:
 
 - `--out <new-directory>`: put the package there instead. The script refuses a path that already exists or lies inside `$TURBO_INPUTS/package`.
 - `--build-only`: build and check the addon, then stop before signing. It writes no package, and its logs stay only when it fails.
-- `--wire-log`: add the wire log recorder.
+- `--wire-log`: build in the wire log recorder. Required.
 - `--apple-ai <new-directory>`: build with Apple on-device answers and bundle `TurboAppleAI.dylib`.
 
 Install the IPA over the existing RayNeo app (`com.rayneo.venus.pub`). Never delete that app: deleting it wipes the pairing and the flash gate's state. Then flash with [OTA.md](OTA.md).

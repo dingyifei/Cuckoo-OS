@@ -161,7 +161,7 @@ A boot guard watches the board, the notification card's look and paging, music f
 
 ## Build
 
-You need your own decrypted copies of two RayNeo AI versions: the one named under [Current release](#current-release), which the build runs in, and 1.0.21 (1), which the checks still read. You also need your own signing setup and a `package.env` file outside the repo. The scripts find that file through `$TURBO_INPUTS`. None of these commands touches a device.
+You need your own decrypted copy of the RayNeo AI version named under [Current release](#current-release), which the build runs in. You also need your own signing setup and a `package.env` file outside the repo. The scripts find that file through `$TURBO_INPUTS`. None of these commands touches a device.
 
 1. Run the check for each commit: `bash scripts/turbo-gate.sh`. It skips the firmware or phone checks when a recorded pass had the same inputs.
 2. Before packaging, run every check with no cache: `bash scripts/turbo-gate.sh --candidate`. For a release, `--release` adds the release-only firmware checks and a pass over every preview screen.

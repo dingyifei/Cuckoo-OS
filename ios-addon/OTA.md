@@ -12,7 +12,7 @@ After the flash, the Cuckoo OS features are on the glasses: the board, music, na
 
 ## Current build: C41
 
-C41 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features, C40's recorder and flash wizard, and the wire log. It carries two firmware packages: **TMG27**, for glasses on 1.0.7.22, and **RayNeo's stock 1.0.7.22**, for the way back.
+C41 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features, the flash wizard and the wire log. It carries two firmware packages: **TMG27**, for glasses on 1.0.7.22, and **RayNeo's stock 1.0.7.22**, for the way back.
 
 The app is `TurboIO-local-only.ipa`. The size and SHA-256 of the app and of both ZIPs are in the [release record](RELEASE.md#files-c41--tmg27). When TMG27 runs, Glasses runtime shows the build code that starts with `d05c7eca`.
 
