@@ -191,7 +191,11 @@ int main(void)
   set_font(&node20, &roboto20);
   set_font(&node24, &roboto24);
   tft_preload_shim();
-  const TFTFont *lat20 = tft_page_font(20), *cjk20 = lat20->fallback, *ext20 = cjk20->fallback, *lat = font_of(&node24), *cjk = lat->fallback, *ext = cjk->fallback;
+  /* The 12 px pair stands at the 20 px node at Small; Medium, the start's size, is put back. */
+  assert(tft_text_size(TFT_TEXT_SMALL));
+  const TFTFont *lat20 = font_of(&node20);
+  assert(tft_text_size(TFT_TEXT_MEDIUM));
+  const TFTFont *cjk20 = lat20->fallback, *ext20 = cjk20->fallback, *lat = font_of(&node24), *cjk = lat->fallback, *ext = cjk->fallback;
   assert(lat20 != &roboto20 && lat != &roboto24 && ext20->fallback == &roboto20 && ext->fallback == &roboto24);
 
   /* The same line metrics as the stored fonts, and the 12 px tables behind them. */

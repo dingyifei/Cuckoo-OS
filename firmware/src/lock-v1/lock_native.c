@@ -48,6 +48,8 @@ extern void nav_release_always_on(const char *,uint32_t);
  * directly, never through stock's getter, which allocates the manager when the pointer is NULL. */
 extern void *volatile tio_focus_manager;
 extern void tio_lv_obj_set_style_border_width(void *,int32_t,uint32_t),tio_lv_obj_set_style_radius(void *,int32_t,uint32_t);
+extern void tio_lv_obj_set_style_pad_top(void *,int32_t,uint32_t),tio_lv_obj_set_style_pad_bottom(void *,int32_t,uint32_t);
+extern void tio_lv_obj_set_style_pad_left(void *,int32_t,uint32_t),tio_lv_obj_set_style_pad_right(void *,int32_t,uint32_t);
 extern void tio_lv_obj_set_style_bg_color(void *,uint32_t,uint32_t),tio_lv_obj_set_style_bg_opa(void *,uint8_t,uint32_t),native_align(void *,int,int,int);
 extern unsigned tio_lang_stored(void);
 #include "../lock_stock.h"   /* pmu_rtc_epoch, kws_enable/disable, key_queue_flush, ots_topic_read, neck_send, the gate prototypes */
@@ -230,6 +232,9 @@ static int cover_make(LockCtl *c){
   void *o=tio_lv_obj_create_ex(sys,0);if(!o){TR("[TurboLock] cover create failed");return -1;}
   tio_lv_obj_set_size(o,TIO_PAGE_W,TIO_MENU_H);tio_lv_obj_set_style_bg_color(o,0,0);tio_lv_obj_set_style_bg_opa(o,255,0);
   tio_lv_obj_set_style_border_width(o,0,0);tio_lv_obj_set_style_radius(o,0,0);native_align(o,1,0,0);   /* no theme outline */
+  /* Stock's theme gives a new object 16 px of padding on each side. With it the view's page would sit 16 px right of and below its
+   * place and, being as wide as the cover, reach past its edge, for which stock draws a scroll bar. */
+  tio_lv_obj_set_style_pad_top(o,0,0);tio_lv_obj_set_style_pad_bottom(o,0,0);tio_lv_obj_set_style_pad_left(o,0,0);tio_lv_obj_set_style_pad_right(o,0,0);
   c->cover=o;c->view_ms=stream_tick();c->lang=(uint8_t)tio_lang_stored();layers_hidden(true);   /* language read once per cover */
  }
  if(tio_lv_obj_get_width(c->cover)<TIO_PAGE_W||tio_lv_obj_get_height(c->cover)<TIO_MENU_H){

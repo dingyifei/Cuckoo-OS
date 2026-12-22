@@ -54,7 +54,8 @@ int nav_force_off(void){force_off_calls++;screen=false;return 0;}
 void nav_screen_on(bool on){screen_on_calls++;screen=on;}
 static bool ctx_null;void *tgr_indev_driver(void *indev){(void)indev;return ctx_null?NULL:wheel_ctx;}
 void *stream_display_next(void *d){return d?NULL:display;}
-void *tio_lv_obj_create_ex(void *parent,uint32_t f){(void)f;assert(parent==sys_obj);covers++;kid_add(cover_obj);return cover_obj;}
+static int32_t cover_pad[4];   /* top, bottom, left, right: stock's theme gives every new object 16 px on each side */
+void *tio_lv_obj_create_ex(void *parent,uint32_t f){(void)f;assert(parent==sys_obj);covers++;for(int i=0;i<4;i++)cover_pad[i]=16;kid_add(cover_obj);return cover_obj;}
 void tio_lv_obj_delete(void *o){assert(o==cover_obj);cover_deletes++;kid_remove(o);}
 static int cover_w,cover_h,layout_lag;   /* LVGL applies a size at its next layout pass: layout_lag reads of 0 first */
 void tio_lv_obj_set_size(void *o,int w,int h){if(o==cover_obj){cover_w=w;cover_h=h;}}
@@ -68,6 +69,11 @@ void tio_lv_obj_set_style_bg_color(void *o,uint32_t c,uint32_t s){(void)o;(void)
 void tio_lv_obj_set_style_bg_opa(void *o,uint8_t a,uint32_t s){(void)o;(void)a;(void)s;}
 void tio_lv_obj_set_style_border_width(void *o,int32_t v,uint32_t s){(void)o;(void)v;(void)s;}
 void tio_lv_obj_set_style_radius(void *o,int32_t v,uint32_t s){(void)o;(void)v;(void)s;}
+static void set_cover_pad(int side,void *o,int32_t v,uint32_t s){assert(o==cover_obj&&s==0);cover_pad[side]=v;}
+void tio_lv_obj_set_style_pad_top(void *o,int32_t v,uint32_t s){set_cover_pad(0,o,v,s);}
+void tio_lv_obj_set_style_pad_bottom(void *o,int32_t v,uint32_t s){set_cover_pad(1,o,v,s);}
+void tio_lv_obj_set_style_pad_left(void *o,int32_t v,uint32_t s){set_cover_pad(2,o,v,s);}
+void tio_lv_obj_set_style_pad_right(void *o,int32_t v,uint32_t s){set_cover_pad(3,o,v,s);}
 void native_align(void *o,int a,int x,int y){(void)o;(void)a;(void)x;(void)y;}
 unsigned tio_lang_stored(void){return 0;}
 unsigned tio_knob_detent(void){return 400;}
@@ -662,6 +668,7 @@ int main(void){
  /* 19. Band T of the PIN screen: time and battery from stock's getters, battery right-aligned; unknown shows --:-- and --%. */
  memcpy(files,saved,sizeof files);reset_world(true);c=boot();local_time=1800057600+3600*14+60*7;   /* 1800057600 is a midnight */battery_level=83;
  ms+=100;assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_ENTRY&&c->view_open&&aligned_right>0);
+ for(int i=0;i<4;i++)assert(cover_pad[i]==0);   /* no padding left on the cover, so the page sits on its corner */
  {int hit=0;for(unsigned i=TLV_M;i<=TLV_B;i++)for(int j=0;j<16;j++)if(centred[j]==c->view.labels[i]){hit++;break;}assert(hit==2);}   /* the message lines centred */
  assert(((uintptr_t)c&63)==0&&!unaligned_buffers);   /* the state block and every canvas buffer the view hands over are 64-byte aligned */
  ms+=3000;do_tick();   /* the hint covers band T for 3 s after the screen opens */

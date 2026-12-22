@@ -4,6 +4,8 @@
  * (English) and 200 px (Chinese) of 460, time 40 and battery at most 32 of 64; the 18 px line sits 2 px down in the 22 px boxes.
  * The font is the same at Small and at Medium, and after a change of the text size, while the 20 px node stock's own pages ask
  * changes with it (the 12 px pair at Small, this same font at Medium).
+ * The message line over the big one (TLV_M: the count of wrong tries, "since last unlock") asks for 20 px as any page of ours does
+ * (tft_page_font); it gets the same font, holds every text of that line and fits it in the line's box.
  *
  * The real tables, the real install (tft_preload_shim and tft_text_size against stubbed stock nodes, as tests/tuner_font_test.c) and the
  * real coverage check (tft_text_covered) are used; the texts are the ones tlv_layout writes, for the hint (shown) and the
@@ -138,7 +140,7 @@ int main(void)
   for (unsigned size = 0; size < 2; size++) {
     assert(tft_text_size(size));
     nodes[size] = node_font(20);
-    assert(tft_page_font16() == f);
+    assert(tft_page_font16() == f && tft_page_font(TIO_FONT_BODY) == f);   /* the message line's font: turbo-px16 at both sizes, never the 12 px pair */
   }
   assert(nodes[TFT_TEXT_SMALL] != f && nodes[TFT_TEXT_SMALL]->line_height == 12 && nodes[TFT_TEXT_MEDIUM] == f);
   assert(!tlv_pin_text_covered(NULL, 0, covered) && !tlv_pin_text_covered(f, 0, NULL));
@@ -165,10 +167,21 @@ int main(void)
         check_text(f, view.next.text[TLV_BATT], TLV_BATT, lang);
       }
     check_text(f, TLV_PIN_STATUS_CHARS, TLV_HINT, lang);
+    /* The message line, in the font its label asks for: the waiting screen's count of wrong tries and the notice after an unlock. */
+    const TFTFont *m = tft_page_font(TIO_FONT_BODY);
+    const TLVScene messages[] = {{.state = TLK_WAITING, .wrong = 1, .delay_left = 30}, {.state = TLK_WAITING, .wrong = 255, .delay_left = 30},
+                                 {.state = TLK_NOTICE, .notice = 1}, {.state = TLK_NOTICE, .notice = 255}};
+    for (unsigned i = 0; i < sizeof messages / sizeof messages[0]; i++) {
+      memset(&view, 0, sizeof view);
+      tlv_layout(&view, &messages[i], lang);
+      assert(*view.next.text[TLV_M]);
+      check_text(m, view.next.text[TLV_M], TLV_M, lang);
+    }
   }
   /* The measured widths (8 px per Latin cell and the middle dot, 16 px per hanzi and fullwidth colon). */
   assert(widest[0][TLV_HINT] == 208 && widest[1][TLV_HINT] == 200);
   for (unsigned lang = 0; lang < 2; lang++) assert(widest[lang][TLV_TIME] == 40 && widest[lang][TLV_BATT] == 32);
+  assert(widest[0][TLV_M] == 136 && widest[1][TLV_M] <= 136 && f->line_height <= tlv_label_rect(TLV_M).h);
   /* pin_font's placement: each label keeps its box's x and width, takes the font's line as its height and moves down by half the
      difference: 2 px in the 22 px lens-label boxes. */
   static const unsigned ids[] = {TLV_HINT, TLV_TIME, TLV_BATT};
