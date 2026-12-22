@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """TMG8 menu icon art: the committed header is exactly what tools/encode_icons.py makes from the PNG masters.
 
-Host only; standard library only; no device I/O. The SVG -> PNG step (rsvg-convert) is documented in
-assets/menu-icons/README.md and is deliberately not run here, so the result does not depend on a renderer version.
+Host only; standard library only; no device I/O. The SVG -> PNG step (rsvg-convert) is recorded in
+assets/menu-icons/provenance.json and is deliberately not run here, so the result does not depend on a renderer version.
 Run: python3 -I tests/tmg8_icons_test.py
 """
-import os, re, sys
+import json, os, re, sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -45,7 +45,7 @@ for i, name in enumerate(E.NAMES):
     check(sum(1 for d in dec if d) >= 100, "icon %d is almost empty" % i)
     check(all(dec[p] == 0 for p in (0, 47, 2256, 2303)), "icon %d lights a corner pixel" % i)
 
-# 4. Masters and sources pair up one to one, in menu order, and the README records the renderer version.
+# 4. Masters and sources pair up one to one, in menu order, and provenance.json records how each was made.
 svgs = sorted(os.listdir(os.path.join(ART, "svg")))
 pngs = sorted(os.listdir(os.path.join(ART, "png")))
 want = ["%02d-%s" % (i, n) for i, n in enumerate(E.NAMES)]
@@ -53,9 +53,10 @@ check([s[:-4] for s in svgs] == want and all(s.endswith(".svg") for s in svgs), 
 check([p[:-4] for p in pngs] == want and all(p.endswith(".png") for p in pngs), "png set is not the 15 menu icons")
 for s in svgs:
     check('viewBox="0 0 48 48"' in open(os.path.join(ART, "svg", s)).read(), s + ": viewBox is not 0 0 48 48")
-readme = open(os.path.join(ART, "README.md")).read()
-check(re.search(r"rsvg-convert version \d+\.\d+\.\d+", readme) is not None, "README does not record the rsvg-convert version")
-check("rsvg-convert -w 48 -h 48 -b black" in readme, "README does not record the rasterise command")
+prov = json.load(open(os.path.join(ART, "provenance.json")))
+check(re.fullmatch(r"rsvg-convert version \d+\.\d+\.\d+", prov.get("renderer", "")) is not None, "provenance.json does not record the rsvg-convert version")
+check(prov.get("rasterise") == "rsvg-convert -w 48 -h 48 -b black", "provenance.json does not record the rasterise command")
+check(sorted(f for m in prov.get("masters", []) for f in m["files"]) == want, "provenance.json does not list each master once")
 
 # 5. A damaged master is caught: flipping one pixel changes the regenerated header.
 bad = list(E.read_png_levels(os.path.join(ART, "png", "00-recorder.png")))

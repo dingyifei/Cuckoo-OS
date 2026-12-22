@@ -6,6 +6,7 @@ The 15 icon sources and the masters the device art is generated from.
 | --- | --- |
 | `svg/NN-name.svg` | Source of truth. 48x48 viewBox, white stroke, from the Round 2 design (`icons-proposed/svg`). |
 | `png/NN-name.png` | 48x48 RGB masters, rasterised from the SVG on black. Committed so the build never needs a renderer. |
+| `provenance.json` | The rasterise command and the renderer versions behind each master. |
 | `../../tools/encode_icons.py` | PNG masters to `src/focus-v1/focus_menu_icons.h` (4 bpp). |
 | `../../tests/tmg8_icons_test.py` | Proves the committed header equals the regeneration from the masters. |
 
@@ -22,7 +23,7 @@ and joins, no fill). It is not vendor art. The arrow, `09-navigation`, stays on 
 
 ## Regenerate
 
-SVG to PNG (documented, not part of the test; run from this directory):
+SVG to PNG (the test does not run it; run from this directory):
 
     for f in svg/*.svg; do rsvg-convert -w 48 -h 48 -b black "$f" -o "png/$(basename "$f" .svg).png"; done
 
@@ -32,15 +33,8 @@ PNG to header (from the firmware tree root):
     python3 -I tools/encode_icons.py --check    # exit 1 unless the header is byte-identical to the regeneration
     python3 -I tests/tmg8_icons_test.py
 
-Masters in this commit were made with:
-
-    rsvg-convert version 2.63.4
-    cairo 1.18.6, pango 1.58.2, harfbuzz 15.0.0, fontconfig 2.18.3
-
-`04-map.png` was made later with rsvg-convert 2.63.4, cairo 1.18.6, pango 1.58.2, harfbuzz 15.1.0 and fontconfig
-2.18.3; that setup re-rasterised the other 13 SVGs to byte-identical PNGs.
-`14-tuner.png`, a tuning fork drawn for the tuner tile, was made with rsvg-convert 2.63.4, cairo 1.18.6, pango 1.59.0,
-harfbuzz 15.2.0 and fontconfig 2.18.4; that setup gives `13-camera.png` byte for byte.
+[provenance.json](provenance.json) records the command above and the tool versions each master was made with.
+`tests/tmg8_icons_test.py` reads that file, not this page.
 
 A different renderer version may anti-alias a pixel differently. If the masters are ever re-rasterised, commit the new
 PNGs and the regenerated header together.

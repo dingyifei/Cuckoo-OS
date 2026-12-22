@@ -1,0 +1,20 @@
+{
+  "rasterise": "rsvg-convert -w 48 -h 48 -b black",
+  "renderer": "rsvg-convert version 2.63.4",
+  "masters": [
+    {
+      "files": ["00-recorder", "01-live-captions", "02-live-assist", "03-todo", "05-teleprompter", "06-lifelog", "07-do-not-disturb", "08-display-test", "09-navigation", "10-music", "11-pomodoro", "12-my-apps", "13-camera"],
+      "rsvg-convert": "2.63.4", "cairo": "1.18.6", "pango": "1.58.2", "harfbuzz": "15.0.0", "fontconfig": "2.18.3"
+    },
+    {
+      "files": ["04-map"],
+      "rsvg-convert": "2.63.4", "cairo": "1.18.6", "pango": "1.58.2", "harfbuzz": "15.1.0", "fontconfig": "2.18.3",
+      "check": "re-rasterised the other 13 SVGs of that time to byte-identical PNGs"
+    },
+    {
+      "files": ["14-tuner"],
+      "rsvg-convert": "2.63.4", "cairo": "1.18.6", "pango": "1.59.0", "harfbuzz": "15.2.0", "fontconfig": "2.18.4",
+      "check": "gives 13-camera.png byte for byte"
+    }
+  ]
+}
