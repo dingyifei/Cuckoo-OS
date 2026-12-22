@@ -9,6 +9,7 @@ TURBO_INPUTS=${TURBO_INPUTS:-"$HOME/projects/personal/turboio-inputs"}
 export TURBO_INPUTS   # the firmware build and phone_pins.py read it
 unset $(git rev-parse --local-env-vars)   # git means this script's own repository, whatever GIT_DIR and the others name
 export GIT_NO_REPLACE_OBJECTS=1           # and its objects themselves, not a local replacement of them
+source "$REPO/scripts/clean-commit.sh"
 apple_ai_out=''
 apple_args=()
 # --host is required; there is no default host, and 1037-full is the only one: RayNeo AI 1.0.37/557 from the stock app in
@@ -17,13 +18,14 @@ apple_args=()
 # --release cN: build release cN of ios-addon/releases.json: the addon is compiled with TIO_RELEASE=cN (that release's
 # FirmwarePins.h block) and the app bundles that release's two ZIPs: the TMG build, and RayNeo's own firmware of its base
 # (STOCK-<base>). The release's hosts (releases.json) must list the --host given. Without --release the
-# build is the only release made for that host; with several, --release is required.
+# build is the only release made for that host; with several, --release is required, and only the newest is packaged: this tree's code is
+# the newest release's, and an older one is packaged from its tag app/cN.
 # Which TMG ZIP: a released label's (it has an fw/tmgN tag) is found under $TURBO_INPUTS at the path releases.json names, and
 # refused unless it is the ZIP that the tag records (phone_pins.py --resolve); so is RayNeo's, by its own pin. For the label of
 # this tree while it has no tag, no stored ZIP is ever read. The run builds the ZIP itself from the commit that is checked out
 # (firmware/toolchain/build.sh --ref), which must be clean, and makes the pins from that ZIP. It goes on only when the last full
-# gate run passed at the candidate or release level on exactly that firmware and this release, and signs only while the commit is still
-# the same.
+# gate run passed at the candidate or release level on that commit, that firmware and this release, and signs only while the commit is
+# still the same.
 # --wire-log (required): the addon is built with the passive channel recorder (TIO_WIRE_LOG=1).
 # --build-only: build and check the addon as a package run would, then stop before
 # anything touches the signing identity or writes a package.
@@ -170,24 +172,20 @@ r=json.load(open(sys.argv[1]))["releases"].get(sys.argv[2])
 sys.exit(0 if isinstance(r,dict) and isinstance(r.get("hosts"),list) and sys.argv[3] in r["hosts"] else 1)' "$ED/releases.json" "$1" "$2"
 }
 release_built_for "$release" "$host" || { echo "PACKAGE FAIL: release $release is not built for --host $host (releases.json hosts)" >&2; exit 2; }
-# The commit that is checked out, when it is exactly what the working tree holds. A git that cannot say is a no, and so is a file whose
-# changes git is told not to show: assume-unchanged (a lower-case letter in ls-files -v) or skip-worktree (S).
-clean_commit() {
-  local changes files hidden
-  changes=$(git -C "$REPO" status --porcelain --untracked-files=all) || { echo 'git status failed' >&2; return 1; }
-  [[ -z $changes ]] || { printf 'the checkout has changes or untracked files:\n%s\n' "$changes" >&2; return 1; }
-  files=$(git -C "$REPO" ls-files -v) || { echo 'git ls-files failed' >&2; return 1; }
-  hidden=$(LC_ALL=C grep '^[a-zS]' <<<"$files" || true)
-  [[ -z $hidden ]] || { printf 'git is told to ignore changes to these files (git update-index --no-assume-unchanged --no-skip-worktree):\n%s\n' "$hidden" >&2; return 1; }
-  git -C "$REPO" rev-parse --verify 'HEAD^{commit}'
-}
-# The firmware built here is the one the gate tested: its last full run passed with every check, and its own build of the tree is the
-# same ZIP, byte for byte.
+# The addon is built from this tree's code, which is the newest release's and the only one that the gate tests: under an older release's name
+# it would be another app than the one that was released.
+newest=$(python3 -I -c 'import json,sys
+print(max(json.load(open(sys.argv[1]))["releases"],key=lambda n:int(n[1:])))' "$ED/releases.json")
+[[ $release == "$newest" ]] || { echo "PACKAGE FAIL: this tree packages $newest; check out app/$release to package $release" >&2; exit 2; }
+# What is packaged here is what the gate tested: its last full run passed with every check on this very commit, so on this phone code and
+# this script too, and its own build of the tree is the same ZIP, byte for byte.
 gate_passed() {
   python3 -I -c 'import json,sys
 try: r=json.load(open(sys.argv[1]))
 except (OSError,ValueError): sys.exit("there is no report of a full gate run")
-if (r.get("status"),r.get("level")) not in (("PASS","candidate"),("PASS","release")): sys.exit("the last full gate run is %s at the %s level"%(r.get("status"),r.get("level")))' "$ED/build/gate/report.json" || return 1
+if (r.get("status"),r.get("level")) not in (("PASS","candidate"),("PASS","release")): sys.exit("the last full gate run is %s at the %s level"%(r.get("status"),r.get("level")))
+if not r.get("commit"): sys.exit("the last full gate run names no commit: the checkout had changes, or changed during the run")
+if r["commit"]!=sys.argv[2]: sys.exit("the last full gate run tested commit %s, not %s"%(r["commit"],sys.argv[2]))' "$ED/build/gate/report.json" "$commit" || return 1
   cmp "$BUILT/fw/$1" "$ED/build/gate/fw-build/$1" >&2 || { echo 'the firmware of this commit is not the one that the last full gate run tested' >&2; return 1; }
 }
 # Where the TMG ZIP comes from follows from the label of the release alone (phone_pins.py --source): "released" or "tree". No
@@ -239,7 +237,7 @@ build_flags+=(TIO_WIRE_LOG=1 TIO_RELEASE="$release")
 pins_args=()   # the pins of this run for package.mjs, where the release has none in the repository
 if [[ -n $pins_dir ]]; then
   build_flags+=(TIO_PINS_DIR="$pins_dir")
-  pins_args=(--pins-dir "$pins_dir")
+  pins_args=(--pins-dir "$pins_dir" --firmware-commit "$commit")
 fi
 ADDON=$ED/build/mapkit/TurboIOPrivateAddon.dylib
 rm -f "$ADDON"
@@ -355,7 +353,7 @@ run_logged package node "$ED/package.mjs" --host "$full_profile" --app "$TURBO_A
   --out "$OUT" --bundle com.rayneo.venus.pub --firmware "$firmware" --stock-firmware "$stock_firmware" --release "$release" ${pins_args[@]+"${pins_args[@]}"} ${apple_args[@]+"${apple_args[@]}"}
 run_logged codesign codesign --verify --deep --strict "$OUT/Payload/Runner.app"
 run_logged unzip unzip -tq "$OUT/TurboIO-local-only.ipa"
-run_logged report python3 - "$OUT" "$release" "${pins_dir:-$ED}" "$full_profile" <<'PY'
+run_logged report python3 - "$OUT" "$release" "${pins_dir:-$ED}" "$full_profile" "$commit" <<'PY'
 import hashlib,json,pathlib,plistlib,sys,zipfile
 out=pathlib.Path(sys.argv[1])
 profile=sys.argv[4]
@@ -363,6 +361,7 @@ assert profile=='ios1037', 'unknown full host profile'
 with (out/'report.json').open() as stream: report=json.load(stream)
 assert report['status']=='SIGNED_NOT_DEVICE_ACCEPTED', 'unexpected package status'
 assert report['release']==sys.argv[2], 'unexpected release'
+assert (report['candidate'],report.get('firmwareCommit',''))==(sys.argv[5]!='',sys.argv[5]), 'the report does not say whether the firmware is a candidate, or names another commit'
 assert report['hostProfile']==profile and report['flashAuthorized'] is False, 'unexpected host profile or flash authorization'
 assert report['routePatched'] is True and report['firmwareBundled'] is True, 'full host build lacks its route patch or ZIP'
 app=out/'Payload/Runner.app'
