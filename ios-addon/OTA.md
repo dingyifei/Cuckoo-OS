@@ -174,6 +174,8 @@ Then flash as in [Flash](#flash), points 2 to 12, with the offer naming stock 1.
 
 "1.0.7.22" doesn't say which firmware runs: the build code in Glasses runtime and our tiles in the menu (after RayNeo's) do. Flashing stock doesn't refresh the backup.
 
+What the glasses do when an update fails, and what survives, is in [When a firmware update goes wrong](../docs/recovery.md).
+
 ### If the glasses fell back to TMG26
 
 TMG26 runs, and nothing is urgent. The menu looks stuck: the selection stays on Recorder, because TMG26 runs with 1.0.7.22's picture files. That is known. Don't open Recorder; if it opens, leave it and it goes back to the menu.

@@ -1,6 +1,8 @@
 # When a firmware update goes wrong
 
-This page covers what the RayNeo iO glasses do when a firmware update fails, and what your way back is. It covers Strix OS 1.0.6.11 and the TMG builds on it. TMG26, which this tree carries, ships the stock installer unchanged, so everything here applies to it. Its ZIP differs from stock only in the AP image, the Bluetooth image and the package manifest.
+This page covers what the RayNeo iO glasses do when a firmware update fails, and what your way back is. The current pair is C41 + TMG27, on Strix OS 1.0.7.22; its way back is in [OTA.md](../ios-addon/OTA.md#going-back), and what was tried for it is in the [release record](../ios-addon/RELEASE.md#what-was-checked-c41--tmg27).
+
+This page was written for Strix OS 1.0.6.11 and the TMG builds on it, up to TMG26. Those ship the stock installer unchanged, and their ZIPs differ from stock only in the AP image, the Bluetooth image and the package manifest. The runs named below used them, not TMG27.
 
 Every statement carries one of three labels:
 
@@ -102,7 +104,7 @@ If something seems wrong:
 - The glasses **lost power** during a transfer, an install or the first start. This is the one time to charge them before they have reconnected: charge them until they start by themselves, then leave them alone. Tell us whatever version they show.
 - **The glasses stop answering the phone** at any other time. Restart them by rule 1, then reconnect. (Device-tested on locked glasses.)
 - **They restart once or twice more by themselves after an update.** Wait. A rollback runs in the installer and needs one or two restarts. (Emulator only.)
-- **The flashed firmware misbehaves, but the glasses still talk to the phone.** Flash stock 1.0.6.11 from the phone app, as in [Going back](../ios-addon/OTA.md#going-back). Flashing TMG builds from the app is device-tested, and so is flashing while the glasses are locked. A stock flash from the app has not been tried on the glasses. In the emulator, an install from TMG15 to stock completed; TMG17 has the same installer, but that install has not been run from TMG17.
+- **The flashed firmware misbehaves, but the glasses still talk to the phone.** Flash the stock package that your phone build carries, as in [Going back](../ios-addon/OTA.md#going-back): from C41 that is stock 1.0.7.22. Flashing TMG builds from the app is device-tested, and so is flashing while the glasses are locked. Stock 1.0.7.22 was flashed from C40 over TMG26 (device-tested, 2026-12-18). Going back from TMG27 to stock 1.0.7.22 ran in the emulator only. For the 1.0.6.11 builds, a flash back to stock has not been tried on the glasses; in the emulator, an install from TMG15 to stock completed; TMG17 has the same installer, but that install has not been run from TMG17.
 - **They restart again and again** (more than three times after the first restart, our choice) **and never come back to either firmware.** We have no tested way out of this. Stop, and tell the developer what you saw.
 
 ## What survives a flash and a factory reset
