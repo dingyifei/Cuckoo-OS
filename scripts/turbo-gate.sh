@@ -15,7 +15,7 @@ serial=0
 # Three levels. commit (the default): every check, except that a half (firmware or phone) whose inputs equal those of
 # a recorded pass is skipped (scripts/gate_cache.py; never with a dirty tree). --candidate: every check, no cache.
 # --release: the candidate's checks plus the firmware-only gate's own stages (fw-build with its object checks,
-# fw-audit) and one pass over the preview screens, no cache. At every level: private, build, symbols, pins (the pinned ZIP sizes
+# fw-audit) and one pass over the preview screens, no cache. At every level: build, symbols, pins (the pinned ZIP sizes
 # and SHA-256), toolchain and source-audit; and fw-rebase with fw-layout wherever that runs.
 level=commit
 usage() {
@@ -506,6 +506,10 @@ toolchain_stage() {
 report_field() {
   python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1])).get(sys.argv[2],""))' "$REPORT" "$1"
 }
+print_skipped() {
+  python3 -I -c 'import json,sys
+for skip in json.load(open(sys.argv[1]))["skipped"]:print("skipped %s: %s"%(skip["name"],skip["reason"]))' "$REPORT"
+}
 # The firmware-only gate: the firmware tree's own checks, with no phone build, no package.env, no releases.json
 # entry and no phone_pins.py call. Without --tree-zip it builds the tree (a plain build, which asserts every pin);
 # with it, only the compile path runs and the given ZIP is audited and tested (the tree's pins may not match it).
@@ -573,10 +577,11 @@ if [[ $firmware_only == 1 ]]; then
   lane tests fw-tests:fw_tests_stage
   lanes_wait
   printf 'toolchain image: %s\n' "$(report_field toolchainImage)"
-  for name in private build symbols pins test package-test host1037 preview; do report skip "$name" '--firmware-only'; done
+  for name in build symbols pins test package-test host1037 preview; do report skip "$name" '--firmware-only'; done
   report skip fw-tree-pin '--firmware-only (no release ZIP; fw-build made the plain build)'
   active=finish
   report finish PASS "$started" 0 ''
+  print_skipped
   if [[ -n $tree_zip_arg ]]; then
     echo 'GATE PASS (firmware-only, compile-only build; tree ZIP given, not built)'
   else
@@ -667,10 +672,10 @@ if [[ $only_build == 0 && $skip_tests == 0 ]]; then
     fi
   done
 fi
+print_skipped
 python3 -I - "$REPORT" <<'PY'
 import json,sys
 report=json.load(open(sys.argv[1]))
-for skip in report['skipped']:print('skipped %s: %s'%(skip['name'],skip['reason']))
 print('GATE PASS (%s level) %s s'%(report.get('level','commit'),report['seconds']))
 PY
 trap - EXIT
