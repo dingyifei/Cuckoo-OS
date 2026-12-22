@@ -46,23 +46,11 @@ A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 
 C41 + TMG27 is the current release, on RayNeo AI 1.0.37 (557) and Strix OS 1.0.7.22. It was released on 2026-12-19 (tags `app/c41` and `fw/tmg27`). C41 carries two packages: TMG27, for glasses on 1.0.7.22, and RayNeo's stock 1.0.7.22, the way back.
 
-| | |
-|---|---|
-| Phone build | C41: RayNeo AI 1.0.37 (557), full build, with the wire log |
-| Firmware | TMG27: the Cuckoo OS features on stock Strix OS 1.0.7.22 |
-| TMG27 ZIP SHA-256 | `2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602` |
-
-On 2026-12-19 the owner flashed TMG27 from C41. It works, and its recovery backup refresh finished ("Backup complete"). The steps are in [OTA.md](ios-addon/OTA.md), and the hashes, known issues and device check in the [release record](ios-addon/RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722).
+On 2026-12-19 the owner flashed TMG27 from C41. It works, and its recovery backup refresh finished ("Backup complete"). The steps are in [OTA.md](ios-addon/OTA.md), and the hashes, the new features, known issues and the device check in the [release record](ios-addon/RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722).
 
 ## C40
 
 C40 was the phone release before C41. It was released on 2026-12-18 (tag `app/c40`; there is no `fw/` tag, because it carries no firmware of ours). It runs on RayNeo AI 1.0.37 (557), records how RayNeo's app and the glasses talk in the wire log, and has the Cuckoo OS features off. Its flash wizard flashes one package: RayNeo's own unchanged Strix OS 1.0.7.22, onto glasses on 1.0.6.11. **It holds no TMG firmware, so it is no way back to one.** The move to 1.0.7.22 is one-way: no way back to 1.0.6.11 has been tried.
-
-| | |
-|---|---|
-| Phone build | C40: RayNeo AI 1.0.37 (557), full build, with the wire log |
-| Firmware | Stock Strix OS 1.0.7.22, unchanged |
-| Stock 1.0.7.22 ZIP SHA-256 | `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b` |
 
 On 2026-12-18 the owner installed C40 and flashed stock 1.0.7.22 from it. C40's gate validated all 372 of RayNeo's transfer frames and refused none, and the glasses came back on 1.0.7.22. The checks planned before the flash (step 5) were not run as written. Its hashes, limits and device check are in the [release record](ios-addon/RELEASE.md#c40-the-recorder-and-stock-flasher).
 
@@ -72,15 +60,9 @@ On 2026-12-18 the owner installed C40 and flashed stock 1.0.7.22 from it. C40's 
 
 C39 + TMG26 is the last release on Strix OS 1.0.6.11. It was released on 2026-12-16 (tags `app/c39` and `fw/tmg26`). C40 can't flash TMG26.
 
-Always use the phone build and the firmware as a pair. **Install C39 first, then flash TMG26:** C38 and older refuse TMG26's status. C39 carries two packages, and you pick one in its flash wizard: TMG26, or stock Strix OS 1.0.6.11 to go back. C39 cannot flash TMG25: to go back to TMG25, install C38 first and flash TMG25 from it. Never flash TMG21 or a ZIP the release record calls superseded.
+TMG26 is TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash, the recovery backup's status and the next song by the knob. Always use the phone build and the firmware as a pair. **Install C39 first, then flash TMG26:** C38 and older refuse TMG26's status. C39 carries two packages, and you pick one in its flash wizard: TMG26, or stock Strix OS 1.0.6.11 to go back. C39 cannot flash TMG25: to go back to TMG25, install C38 first and flash TMG25 from it. Never flash TMG21 or a ZIP the release record calls superseded.
 
-| | |
-|---|---|
-| Phone build | C39: RayNeo AI 1.0.21 (1), full build |
-| Firmware | TMG26: TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash, the recovery backup's status and the next song by the knob, on stock Strix OS 1.0.6.11 |
-| TMG26 ZIP SHA-256 | `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` |
-
-Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). C38 + TMG25 is the way back.
+Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md#earlier-release-c39--tmg26). C38 + TMG25 is the way back.
 
 This is a preparation build. Apart from the lyrics setting and the next-song fix, it adds nothing you use every day. It prepares the glasses for a later move to a newer Strix OS version, and lets you check their recovery backup first. New in TMG26 and C39:
 
