@@ -1,14 +1,12 @@
 # Cuckoo OS firmware
 
-> **TMG27 is released** (2026-12-19, tag `fw/tmg27`, paired with `app/c41`). It is the first Cuckoo OS firmware on 1.0.7.22: the 1.0.7.22 port of TMG26 (the flash copy, the recovery backup's status word, the TMG25 music controls and Do Not Disturb overlay) with the backup refresh (`src/recovery-v1`), the Bluetooth-core head-motion module (`bth` in `build-inputs.json`) and its read-only readout, the worn-lock fix, the read-only wear-chip probe, the glasses shell's read-only Tier A commands (`src/shell-v1`, caps bit 22), the Live Rewind lock rule, the rule that locking ends a Muse voice turn, the recorder list guard, the skipped notification cards, the tuner, the text size, fast knob turns, the street map without a route and the navigation resume rule. C41 goes on the phone first: older phone builds refuse the status bits TMG27 adds ([status-bits.json](status-bits.json)). Its ZIP and hashes are in [RELEASE.md](../ios-addon/RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722). The release notes below still describe TMG26 and the 1.0.6.11 base, not TMG27.
+> **TMG27 is released** (2026-12-19, tag `fw/tmg27`, paired with `app/c41`). It is the first Cuckoo OS firmware on Strix OS 1.0.7.22. **C41 goes on the phone first:** older phone builds refuse the status bits TMG27 adds ([status-bits.json](status-bits.json)). What it adds, its hashes and the device result are in the [release record](../ios-addon/RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722). This page covers the tree: its build, the pins and the gate.
 
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
 There is one tree. The release label is the single line in [`RELEASE`](RELEASE). `build.py` names the ZIP from it, and `tools/phone_pins.py` requires a phone package under that label to be the tree's pinned ZIP. A phone package under any other label is checked against its own release tag `fw/<label>` (its ZIP, and its Bluetooth image when the tag pins one), so a new label in `RELEASE` never breaks the pins of a release already on the phone. Each released firmware is an annotated git tag `fw/tmgN`. Run `git show fw/tmgN` to see its ZIP hash and paired phone build. Release history lives in those tags, in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md).
 
 Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/OTA.md).
-
-**C40 carries no firmware of ours.** It was released on 2026-12-18 (tag `app/c40`, no `fw/` tag) and flashes RayNeo's unchanged Strix OS 1.0.7.22, for RayNeo AI 1.0.37. The owner's glasses ran stock 1.0.7.22 from 2026-12-18 and run TMG27 since 2026-12-19. TMG27 is the last released firmware of ours; C40 can't flash it. Its record is in [RELEASE.md](../ios-addon/RELEASE.md#c40-the-recorder-and-stock-flasher).
 
 ## Release notes and device checks
 
@@ -33,7 +31,7 @@ The lock is for honest people. It stops someone nearby from picking the glasses 
 - A feature started from the paired phone still starts on locked glasses. The glasses microphone does not open and nothing shows through the lock screen.
 - With "Stay unlocked while worn" on, unfolded glasses that keep moving (in a bag, in a moving car) do not idle-lock.
 - The clock is trusted only after the phone has set it since the last power-off. Until then every unfold and every screen-on locks again, and after three wrong tries the glasses ask for the phone instead of starting a wait.
-- With "Stay unlocked while worn" on, the owner reported once (2026-11-25, TMG17 with C26) that the glasses locked while worn. No firmware cause was found. The phone switches head motion on once per connection and does not retry, so worn detection can stay off after the glasses restart until the phone reconnects.
+- With "Stay unlocked while worn" on, the owner reported once (2026-11-25, TMG17 with C26) that the glasses locked while worn. It happened again on TMG26 (2026-12-16). TMG27 has a fix; no device result for it is recorded.
 - A phone that has never seen the glasses unlocked asks them once whether they have the lock. That path is covered by a host test only.
 
 These TMG12 limits still apply:

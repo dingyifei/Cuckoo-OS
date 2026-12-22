@@ -17,10 +17,10 @@ Being in the build doesn't mean that a feature has been seen to work on the glas
 | Feature | What it does | Seen on the glasses |
 |---|---|---|
 | Tuner | A tile that listens and shows the note, too low or too high ([design](../docs/tuner-design.md)) | Works (2026-12-21) |
-| Text size | Cuckoo › Glasses › "On the glasses": Small or Medium text on RayNeo's pages ([details](../firmware/README.md)) | The setting shows; its effect is not confirmed |
+| Text size | Cuckoo › Glasses › "On the glasses": Small or Medium text on RayNeo's pages ([details](#text-size-and-pixel-text)) | The setting shows; its effect is not confirmed |
 | Apple Reminders | Cuckoo › Glasses › Reminders: your reminders as the glasses' to-do list, off until you switch it on ([details](../docs/reminders.md)) | Works (2026-12-21) |
 | Notification counts | Cuckoo › Settings › Developer › Notification counts: how many notifications the glasses passed on, without their text | The page is there |
-| Map without a route | The Navigation tile shows the streets around you when no route runs | **Doesn't work:** the map does not appear |
+| Map without a route | The Navigation tile shows the streets around you when no route runs ([details](#the-street-map-without-a-route)) | **Doesn't work:** the map does not appear |
 | Fast knob turns | Cuckoo › Glasses › Menu and wheel › Fast turns, Off, Normal or Strong: a fast turn goes further in the app list, a long board selection and the schedule list | Not confirmed |
 | More scripts in pixel text | Latin Extended, Greek and Cyrillic at 12 px, and in the notification card's 16 px font | Not confirmed |
 | Skipped notification cards | A card that still waits its turn is skipped when its notification is already gone from the phone | Not confirmed |
@@ -73,6 +73,7 @@ For TMG28:
 
 ### Known limits (C41 + TMG27)
 
+- **Map without a route:** opened from the glasses, the map does not appear and the page says "No position". To be fixed in a later release.
 - C41 can't tell TMG27 from stock 1.0.7.22: both report 1.0.7.22. Pick the package by the name, and never send the same package again onto the same firmware.
 - Switching Voice Wake-up in Clench lab can end a running assistant session.
 - The stock 1.0.7.22 package has no note in the wizard's picker. It is the way back from TMG27.
@@ -111,11 +112,11 @@ Cards that stock drops while the glasses are folded, in Do Not Disturb, or busy 
 
 #### The street map without a route
 
-In C41 + TMG27, but the map does not appear on the glasses (2026-12-21): the Navigation tile shows "Start nav on phone", then "No position". So the page and its five-second timeout work, and the phone's map does not arrive. The cause is open; it is a known issue for TMG28.
+In C41 + TMG27. Known fault (2026-12-21): opened from the glasses, the map does not appear; the tile shows "Start nav on phone", then "No position". So the page and its five-second timeout work, and the phone's map does not arrive. The cause is open. What follows is how it is meant to work.
 
 The Navigation tile opens the waiting page, which asks the phone for the map once, and again on each press. A phone that knows the question answers with a scene marked "no route" (byte 3 of the scene, `src/navigation-runtime-v1/nav_runtime.c`). The page then shows the street map at the right with a ring in place of the arrow, the next intersection with its metres and the street met, and a small sign of the ways on. It has no trip line and no arrival time. After 30 s without the phone it says the data is old, and a press on an old map asks the phone again. The page closes two minutes after it opened or was last pressed. Only the tile brings it back, never the come-back of a route's page. A route that starts takes the page over. Without the phone's map, after five seconds the waiting page says "No position" and "Open RayNeo AI on the phone". Old phones never send the mark, so they see what they always did. Old glasses refuse it with BAD_PACKET before they change anything, which tells the phone.
 
-**Device check.** With a phone that has the map: open the Navigation tile with no route running. The street map comes with the next intersection. Leave it for two minutes: it closes and doesn't come back by itself. Open the tile again: it is back. Start a route on the phone: the route takes the page over.
+**Device check** (fails today at its first step). With a phone that has the map: open the Navigation tile with no route running. The street map comes with the next intersection. Leave it for two minutes: it closes and doesn't come back by itself. Open the tile again: it is back. Start a route on the phone: the route takes the page over.
 
 #### Text size and pixel text
 
@@ -385,13 +386,6 @@ TMG26 was released with C39 on 2026-12-16 (tags `fw/tmg26` and `app/c39`). The o
 
 TMG26 is TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash for the phone, the status of the recovery backup, and the next song by a forward turn of the knob. It is a preparation build for a newer Strix OS version. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](#earlier-release-c39--tmg26), and the checklist is the [TMG26 device check](#tmg26-device-check). **C39 goes on the phone first:** C38 and older refuse TMG26's status. C38 + TMG25 is the way back. C39 cannot flash TMG25, so going back starts with installing C38.
 
-| | |
-| --- | --- |
-| Phone build | C39 (release `c39` in `ios-addon/releases.json`) |
-| ZIP SHA-256 | `ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650` (10,333,562 bytes) |
-| `nuttx_ap.bin` | 9,467,464 bytes, 646,912 more than TMG25; 132,536 below the 9,600,000-byte limit; module 1,500,220 bytes |
-| Pinned copy | `$TURBO_INPUTS/tmg26/` |
-
 The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip`. `nuttx_bth.bin` is TMG25's. The status adds bit 16 (flash copy), bit 17 (recovery backup) and, only while the spare Bluetooth file is in use, bit 18; all are listed in [status-bits.json](../firmware/status-bits.json).
 
 #### What TMG26 adds
@@ -429,12 +423,7 @@ Stock's AP starts Bluetooth only with its own version's `bt_controller.bin`. Aft
 
 #### TMG26 device check
 
-On 2026-12-16 the owner reported: TMG26 flashed from C39, with installer copy A in use; the status read from the glasses shows TMG26, build identity `c6f61124…`, and no Bluetooth line; the next song by the knob works, and the Lyrics lead works. The owner's first full flash copy was checked on the computer: COMPLETE (`check_backup.py`) and RIGHT (`check_resource.py`, area A in use). The owner skipped the wire-log check.
-
-**Known issues seen on the glasses:**
-- Once, at the install restart (12:38:59 PST), the phone app crashed inside RayNeo's own networking code (RayneoNet, `RNTransferSender.disconnect`), with no addon frame on any thread. The flash completed and the install succeeded.
-- The phone's Recovery backup line reads "Cannot tell", because the backup probe stops after 500 ms on real flash. The backup itself is complete; the fix goes into TMG27.
-- "Stay unlocked while worn" still locked while the owner wore the glasses. The TMG27 worn lock (folded + head motion) replaces it.
+The result and the known issues are under [Device check](#device-check-c39--tmg26).
 
 For the owner, with C39. Items 1 to 6 with the C39 wire log recording (Cuckoo › Settings › Developer › Wire log), item 7 with it off. If a step restarts or freezes the glasses, stop and see [Going back](OTA.md#going-back).
 
@@ -544,13 +533,6 @@ Paths such as `src/…` and `tests/…` in this part are under `firmware/`.
 TMG25 was released with C38 on 2026-12-15 (tags `fw/tmg25` and `app/c38`). The owner flashed TMG25 from C38 on 2026-12-15.
 
 TMG25 is TMG24 plus remote commands for the playing iPhone app, their feedback on the Music page, music from any app that is always on, and the Do Not Disturb overlay in our art style. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](#earlier-release-c38--tmg25), and the checklist is the [TMG25 device check](#tmg25-device-check). C37 + TMG24 is the way back from it. C38 cannot flash TMG24, so going back starts with installing C37.
-
-| | |
-| --- | --- |
-| Phone build | C38 (release `c38` in `ios-addon/releases.json` at the tag `app/c38`) |
-| ZIP SHA-256 | `aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7` (9,878,997 bytes) |
-| `nuttx_ap.bin` | 8,820,552 bytes, 24,384 more than TMG24; 779,448 below the 9,600,000-byte limit; module 853,308 bytes |
-| Pinned copy | `$TURBO_INPUTS/tmg25/` |
 
 The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-CuckooOS-TMG25-CANDIDATE-NOT-APPROVED.zip`. The status carries TMG24's capability bits (`TD_CAPS_TMG24`); support for remote commands is the answer to a probe, not a new bit.
 
@@ -685,13 +667,6 @@ Paths such as `src/…` and `tests/…` in this part are under `firmware/`.
 
 TMG24 was released with C37 on 2026-12-14 (tags `fw/tmg24` and `app/c37`). The owner flashed TMG24 from C37 on 2026-12-13. TMG24 is TMG23 plus music from any app (experimental, on by default, resuming after an iPhone Service Changed), the music page's rows at 16 px, the tomorrow marker on the board, the two charge-limit fixes and the knob fixes from the TMG23 card review. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](#earlier-release-c37--tmg24), and the owner's checklist is the [TMG24 device check](#tmg24-device-check). C36 + TMG23 is the way back from it. C37 cannot flash TMG23, and C36 refuses a TMG24 status, so going back starts with installing C36 and ends with flashing TMG23 from it.
 
-| | |
-| --- | --- |
-| Phone build | C37 (release `c37` in `ios-addon/releases.json` at the tag `app/c37`) |
-| ZIP SHA-256 | `60e9205f03e95b2bcd2c0cb2d21a85a5b9c3560577e5a79823d0d8c0bff16e9e` (9,875,502 bytes) |
-| `nuttx_ap.bin` | 8,796,168 bytes, 13,824 more than TMG23; 803,832 below the 9,600,000-byte limit; module 828,924 bytes |
-| Pinned copy | `$TURBO_INPUTS/tmg24/` |
-
 The ZIP is the first named after the new name, `StrixOS-1.0.6.11-CuckooOS-TMG24-CANDIDATE-NOT-APPROVED.zip` (`build.py` names the product CuckooOS from TMG24 on; TMG23 and older keep their TurboIO names). Against TMG23 only `nuttx_ap.bin` and `OtaFileInfo.json` differ; `nuttx_bth.bin` is unchanged. `phone_pins.py` refuses four earlier TMG24 ZIPs as superseded: `a732bd35…`, flashed for the owner's test on 2026-12-09, whose characteristic lookup overflows a stack buffer; `3dbd916a…`, flashed on 2026-12-10, whose AMS search stalls when stock posts the search's completion before its results; `0e179dc7…`, flashed by the owner, whose AMS setup stops at SUBSCRIBE when the completion comes after the 5 s deadline; and `8c49ecc7…`, flashed on 2026-12-10, whose music from any app stops for the rest of the link after an iPhone Service Changed (seen about 70 minutes after boot).
 
 #### What TMG24 adds
@@ -819,13 +794,6 @@ Paths such as `src/…` and `tests/…` in this part are under `firmware/`.
 #### TMG23
 
 TMG23 was released with C36 on 2026-12-08 (tags `fw/tmg23` and `app/c36`). The owner flashed TMG23 from C36 on 2026-12-07 and checked it. TMG23 is TMG22 plus the dashboard board, the notification card at 16 px and a boot guard that turns both off after repeated failed starts. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](#earlier-release-c36--tmg23), and the owner's checklist is the [TMG23 device check](#tmg23-device-check). The release before it, C35 + TMG22, is the way back from it. C36 cannot flash TMG22, so going back starts with installing C35.
-
-| | |
-| --- | --- |
-| Phone build | C36 (release `c36` in `ios-addon/releases.json`) |
-| ZIP SHA-256 | `d9f53170a2122780e94c66e5674bc28eb043a4c207c44f2c977ce89207040c12` (9,863,802 bytes) |
-| `nuttx_ap.bin` | 8,782,344 bytes, 261,056 more than TMG22; 817,656 below the 9,600,000-byte limit |
-| Pinned copy | `$TURBO_INPUTS/tmg23/` |
 
 The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG23-CANDIDATE-NOT-APPROVED.zip`. Against TMG22 only `nuttx_ap.bin` and `OtaFileInfo.json` differ; `nuttx_bth.bin` is unchanged. `phone_pins.py` refuses the five earlier TMG23 builds as superseded; none was installed.
 

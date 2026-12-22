@@ -226,7 +226,7 @@ At the end, report what passed, what failed and what was not run. A passing buil
 
 - [OTA.md](ios-addon/OTA.md): flash the current pair, and what to do if the gate refuses.
 - [RELEASE.md](ios-addon/RELEASE.md): the release record, with every hash, the device status and the way back.
-- [firmware/README.md](firmware/README.md): the firmware tree, what the lock does, and the build.
+- [firmware/README.md](firmware/README.md): the firmware tree, its build, pins and gate. What the lock does is in [docs/lock-design.md](docs/lock-design.md#13-the-lock-in-the-releases).
 - [Addon README](ios-addon/README.md): the phone addon, its build and its test groups.
 - [docs/README.md](docs/README.md): the index of all other docs, including the developer SDK and the design system.
 

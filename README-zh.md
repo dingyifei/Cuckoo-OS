@@ -226,7 +226,7 @@ C35 已于 2026-12-04 由 manager 会话覆盖安装到所有者的手机上。�
 
 - [OTA.md](ios-addon/OTA.md)：刷写当前这一对，以及门禁拒绝时怎么办。
 - [RELEASE.md](ios-addon/RELEASE.md)：发布记录，包含所有哈希、设备状态和回退路径。
-- [firmware/README.md](firmware/README.md)：固件源码树、眼镜锁的行为，以及构建方法。
+- [firmware/README.md](firmware/README.md)：固件源码树、构建方法、固定值和门禁。眼镜锁的行为见 [docs/lock-design.md](docs/lock-design.md#13-the-lock-in-the-releases)。
 - [插件 README](ios-addon/README.md)：手机插件、它的构建和测试组。
 - [docs/README.md](docs/README.md)：其他所有文档的索引，包括开发者 SDK 和设计系统。
 
