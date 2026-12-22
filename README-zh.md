@@ -233,11 +233,11 @@ C35 已于 2026-12-04 由 manager 会话覆盖安装到所有者的手机上。�
 
 ## 构建
 
-你需要自己的 RayNeo AI 1.0.21 (1) 解密副本、自己的签名配置，以及一个放在仓库外的 `package.env` 文件。脚本通过 `$TURBO_INPUTS` 找到这个文件。下面的命令都不会碰设备。
+你需要自己的 RayNeo AI 解密副本：当前构建所用的 1.0.37 (557)，以及检查仍会读取的 1.0.21 (1)。还需要自己的签名配置，以及一个放在仓库外的 `package.env` 文件。脚本通过 `$TURBO_INPUTS` 找到这个文件。下面的命令都不会碰设备。
 
 1. 每次提交运行检查：`bash scripts/turbo-gate.sh`。如果某一半（固件或手机）的输入与一次已记录的通过完全相同，就跳过那一半。
 2. 打包前运行全部检查，不用缓存：`bash scripts/turbo-gate.sh --candidate`。发布时用 `--release`，它还会运行只在发布时做的固件检查和预览截图。
-3. 构建并签名仓库当前的手机构建（目前为 C39）：`bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
+3. 构建并签名当前的手机构建 C41：`bash scripts/turbo-package.sh --host 1037-full --release c41 --wire-log <label>`
 4. 自己把 IPA 覆盖安装到现有 App 上，然后按 [OTA.md](ios-addon/OTA.md) 刷写。
 
 本项目公开过的原厂 App 输入（1.0.7 及更早）列在 [official-apps](official-apps/README.md) 里。它们不含任何 咕咕OS 代码。
@@ -254,7 +254,7 @@ C35 已于 2026-12-04 由 manager 会话覆盖安装到所有者的手机上。�
 请帮我用这个仓库构建 咕咕OS，仅供个人非商业使用。
 先阅读 README.md、AGENTS.md 和 docs/AI_SETUP.md。
 检查我的工具和未提交的改动。不要覆盖或重置任何东西。
-使用仓库自带的脚本：先运行 scripts/turbo-gate.sh，再用 scripts/turbo-package.sh --host 1021-full --wire-log 构建手机版本。
+使用仓库自带的脚本：先运行 scripts/turbo-gate.sh，再用 scripts/turbo-package.sh --host 1037-full --release c41 --wire-log 构建手机版本。
 如果某个输入与固定的版本或哈希不符，请停下来告诉我缺了什么。绝不要为了通过而修改检查。
 不要安装 App、不要刷写眼镜、不要删除任何 App。这些由我自己做。
 密钥和签名密码由我自己输入。绝不要在聊天里索要，也绝不要提交它们。

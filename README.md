@@ -233,11 +233,11 @@ Older firmware is in the tags `fw/tmg2` to `fw/tmg6`. Dated notes up to 2026-10-
 
 ## Build
 
-You need your own decrypted copy of RayNeo AI 1.0.21 (1), your own signing setup, and a `package.env` file outside the repo. The scripts find that file through `$TURBO_INPUTS`. None of these commands touches a device.
+You need your own decrypted copies of RayNeo AI 1.0.37 (557), which the current build runs in, and 1.0.21 (1), which the checks still read. You also need your own signing setup and a `package.env` file outside the repo. The scripts find that file through `$TURBO_INPUTS`. None of these commands touches a device.
 
 1. Run the check for each commit: `bash scripts/turbo-gate.sh`. It skips the firmware or phone checks when a recorded pass had the same inputs.
 2. Before packaging, run every check with no cache: `bash scripts/turbo-gate.sh --candidate`. For a release, `--release` adds the release-only firmware checks and the preview screenshots.
-3. Build and sign the tree's phone build (today C39): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
+3. Build and sign the current phone build, C41: `bash scripts/turbo-package.sh --host 1037-full --release c41 --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
 The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Cuckoo OS code.
@@ -254,7 +254,7 @@ Copy this prompt:
 Help me build Cuckoo OS from this repository, for personal non-commercial use.
 Read README.md, AGENTS.md and docs/AI_SETUP.md first.
 Check my tools and any uncommitted changes. Do not overwrite or reset anything.
-Use the repo's own scripts: run scripts/turbo-gate.sh, then build the phone release with scripts/turbo-package.sh --host 1021-full --wire-log.
+Use the repo's own scripts: run scripts/turbo-gate.sh, then build the phone release with scripts/turbo-package.sh --host 1037-full --release c41 --wire-log.
 If an input does not match its pinned version or hash, stop and tell me what is missing. Never change a check to get past it.
 Do not install the app, flash the glasses or delete any app. I do those myself.
 I enter keys and signing passwords myself. Never ask for them in chat, and never commit them.
