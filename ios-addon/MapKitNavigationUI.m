@@ -127,7 +127,7 @@ static NSString *LensSymbol(NSInteger icon){
 @property UITableView *results;
 @property MKLocalSearchCompleter *completer;
 @property UISegmentedControl *modeControl;
-// Options: Position, the simulation start (Simulate only, before a trip), nearby roads and the glasses display, as rows
+// Options: Position, the simulation start (Simulate only, before a trip), nearby roads, the map without a route and the glasses display, as rows
 // that show their state. The table is rebuilt only when what it shows changes.
 @property UIStackView *optionsGroup;
 @property UILabel *optionsHeader,*optionsFooter;
@@ -265,7 +265,7 @@ static NSString *LensSymbol(NSInteger icon){
     // Sheet height follows its content (top margin included) up to 62% of the screen, then the details scroll above the footer.
     NSLayoutConstraint *capHeight=[sheet.heightAnchor constraintLessThanOrEqualToAnchor:self.view.heightAnchor multiplier:.62];capHeight.priority=UILayoutPriorityDefaultHigh+1;
     NSLayoutConstraint *fit=[scroll.heightAnchor constraintEqualToAnchor:content.heightAnchor constant:TIOSpace6-TIOSpace5];fit.priority=UILayoutPriorityDefaultLow; // below every compression resistance: the cap shrinks the scroll view, never the content
-    // The sheet rests at the end of the Options group (viewDidLayoutSubviews sets where): all three rows and the footer show, the map keeps its room.
+    // The sheet rests at the end of the Options group (viewDidLayoutSubviews sets where): every row and the footer show, the map keeps its room.
     self.restHeight=[scroll.heightAnchor constraintLessThanOrEqualToConstant:10000];self.restHeight.priority=UILayoutPriorityDefaultLow+1;self.restHeight.active=YES;
     [NSLayoutConstraint activateConstraints:@[
         [self.map.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[self.map.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],[self.map.topAnchor constraintEqualToAnchor:self.view.topAnchor],[self.map.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
@@ -583,7 +583,7 @@ static NSString *LensSymbol(NSInteger icon){
     }else if(s.guide&&!s.navigating){
         self.titleLabel.text=s.destinationName?:TIOText(@"nav.title.ready");self.detailLabel.text=s.note?:(sim?(s.hasSimStart?TIOText(@"nav.detail.simStart"):TIOText(@"nav.detail.simHere")):TIOText(@"nav.detail.live"));
         self.metricsLabel.text=[self metricsForSeconds:s.route.expectedTravelTime meters:s.route.distance];
-    }else if(s.nearby&&!s.planning){self.titleLabel.text=TIOText(@"nav.near.title");self.detailLabel.text=s.note?:@"";self.metricsLabel.text=nil;
+    }else if(s.nearby&&!s.planning){self.titleLabel.text=TIOText(@"nav.near.title");self.detailLabel.text=s.areaAllowed?(s.note?:@""):TIOText(@"nav.near.shutNote");self.metricsLabel.text=nil;
     }else{self.titleLabel.text=s.destinationName?:TIOText(@"nav.search.placeholder");self.detailLabel.text=s.note?:@"";self.metricsLabel.text=nil;}
     self.metricsLabel.hidden=!self.metricsLabel.text.length;
     UIButtonConfiguration *c=self.startButton.configuration;c.title=s.planning?TIOText(@"nav.start.finding"):sim?TIOText(@"nav.start.simulation"):TIOText(@"nav.start");self.startButton.configuration=c;
@@ -633,8 +633,8 @@ static NSString *LensSymbol(NSInteger icon){
 #pragma mark Options
 - (void)refreshOptions{
     TIONavigationService *s=self.service;BOOL sim=[self simulating];
-    NSMutableArray *keys=[NSMutableArray arrayWithObject:@"source"];if(sim&&!s.navigating)[keys addObject:@"start"];[keys addObjectsFromArray:@[@"roads",@"display"]];
-    NSString *key=[NSString stringWithFormat:@"%@|%d%d%d%d%d%d",[keys componentsJoinedByString:@","],sim,s.navigating,s.hasSimStart,self.pickingStart,s.roadsAllowed,TNVAlways()];
+    NSMutableArray *keys=[NSMutableArray arrayWithObject:@"source"];if(sim&&!s.navigating)[keys addObject:@"start"];[keys addObjectsFromArray:@[@"roads",@"area",@"display"]];
+    NSString *key=[NSString stringWithFormat:@"%@|%d%d%d%d%d%d%d",[keys componentsJoinedByString:@","],sim,s.navigating,s.hasSimStart,self.pickingStart,s.roadsAllowed,s.areaAllowed,TNVAlways()];
     if([key isEqual:self.optionsKey])return;self.optionsKey=key;self.optionKeys=keys;[self.optionsTable reloadData];
 }
 - (NSString *)simStartValue{return TIOText(self.pickingStart?@"nav.simStart.unplaced":self.service.hasSimStart?@"nav.simStart.point":@"nav.simStart.here");}
@@ -644,6 +644,7 @@ static NSString *LensSymbol(NSInteger icon){
     if([key isEqual:@"source"])TIOKitValueRow(c,TIOText(@"nav.row.position"),TIOText([self simulating]?@"nav.source.simulate":@"nav.source.live"));
     else if([key isEqual:@"start"])TIOKitValueRow(c,TIOText(@"nav.pin.simStart"),[self simStartValue]);
     else if([key isEqual:@"roads"])TIOKitSwitchRow(c,TIOText(@"nav.row.roads"),s.roadsAllowed,^(BOOL on){[weak roadsSwitched:on];});
+    else if([key isEqual:@"area"])TIOKitSwitchRow(c,TIOText(@"nav.near.title"),s.areaAllowed,^(BOOL on){[weak areaSwitched:on];});
     else TIOKitSwitchRow(c,TIOText(@"nav.row.display"),TNVAlways(),^(BOOL on){TNVSetAlways(on);[weak refresh];});
     // The group's rounded edge closes it: no separator under the last row.
     c.separatorInset=p.row+1==(NSInteger)self.optionKeys.count?UIEdgeInsetsMake(0,10000,0,0):UIEdgeInsetsMake(0,TIOSpace4,0,TIOSpace4);
@@ -691,6 +692,13 @@ static NSString *LensSymbol(NSInteger icon){
     __weak typeof(self) weak=self;
     dispatch_async(dispatch_get_main_queue(),^{weak.optionsKey=nil;[weak refreshOptions];});
     TIOConfirm(self,TIOText(@"nav.roads.title"),TIOText(@"nav.roads.message"),TIOText(@"nav.roads.allow"),NO,^{[weak.service setRoadsAllowed:YES];[weak refresh];});
+}
+// The map without a route, in the same way: off at once, on asks first, and the switch shows off until the answer.
+- (void)areaSwitched:(BOOL)on{
+    if(!on){[self.service setAreaAllowed:NO];[self refresh];return;}
+    __weak typeof(self) weak=self;
+    dispatch_async(dispatch_get_main_queue(),^{weak.optionsKey=nil;[weak refreshOptions];});
+    [self.service askForArea];
 }
 - (void)reconnect{
     if(![self.service reconnect])[self alert:TIOText(@"nav.alert.busy.title") message:TIOText(@"nav.alert.busy.message")];

@@ -130,9 +130,9 @@ REC_WORDS={'en':{'title':'Recordings','segments':['Audio','Text','Lifelog'],'noA
                  'groups':['文字','音频'],'saved':'已保存音频','savedText':'已保存文字','save':'保存音频','unavailable':'此版本不可用',
                  'stopped':'全天智记未运行','noSaved':'没有已保存的音频','noLifelog':'此版本无法保存全天智记的音频。','files':['周会.m4a','采访记录.mp3'],'copy':'副本'}}
 # Navigation: the settings are Options rows that show their state (both fixtures choose Live), and the ⋯ menu holds actions only.
-NAV_WORDS={'en':{'header':'Options','footer':'The trip keeps running when you leave this page.','position':'Position','live':'Live','roads':'Nearby roads',
+NAV_WORDS={'en':{'header':'Options','footer':'The trip keeps running when you leave this page.','position':'Position','live':'Live','roads':'Nearby roads','area':'Map without a route',
                  'display':'Keep glasses display on','on':'On','off':'Off','reconnect':'Reconnect glasses','steps':'Route steps','about':'About background guidance'},
-           'zh-Hans':{'header':'选项','footer':'离开本页后，行程仍会继续。','position':'位置','live':'实时','roads':'周边道路',
+           'zh-Hans':{'header':'选项','footer':'离开本页后，行程仍会继续。','position':'位置','live':'实时','roads':'周边道路','area':'无路线时的地图',
                       'display':'眼镜屏幕常亮','on':'开','off':'关','reconnect':'重新连接眼镜','steps':'路线步骤','about':'关于后台导航'}}
 
 # Developer › Glasses runtime: the recovery backup with canned glasses (TDPhoneUI.m TDPhonePreviewController): screen -> (the
@@ -1167,14 +1167,14 @@ def check_panel(screen,report,lang,stem):
         assert nav['grabberClear'],'the details must scroll below the grabber, never under it: '+str(stem)+' '+nav['grabberGap']
         assert nav['modeControlVisible']!=active,'Walk/Cycle/Drive must be hidden while navigating and shown otherwise: '+str(stem)
         assert not active or nav['searchText'].strip(),'the collapsed top card must still show the destination: '+str(stem)
-        # Options: Position (a value row with its choice page), Nearby roads and Keep glasses display on (switches), in that
+        # Options: Position (a value row with its choice page), Nearby roads, Map without a route and Keep glasses display on (switches), in that
         # order, each one element read as title and state; the footer says leaving the page does not end the trip.
         w=NAV_WORDS[lang];opts=nav['options']
         assert nav['optionsVisible'] and nav['optionsHeader']==w['header'] and nav['optionsFooter']==w['footer'],'the Options group, its header and footer: '+str(stem)
-        assert [o['id'] for o in opts]==['nav-option-source','nav-option-roads','nav-option-display'],'the settings are the Options rows, Position first (no simulation start with Live): '+str(stem)+' '+str([o['id'] for o in opts])
-        source,roads,display=opts
+        assert [o['id'] for o in opts]==['nav-option-source','nav-option-roads','nav-option-area','nav-option-display'],'the settings are the Options rows, Position first (no simulation start with Live): '+str(stem)+' '+str([o['id'] for o in opts])
+        source,roads,area,display=opts
         assert source['label']==w['position'] and source['value']==w['live'] and source['chevron'] and source['button'] and source['switchOn'] is None,'Position shows Live and opens its choice page: '+str(stem)+' '+str(source)
-        for row,title in ((roads,w['roads']),(display,w['display'])):
+        for row,title in ((roads,w['roads']),(area,w['area']),(display,w['display'])):
             assert row['label']==title and row['switchOn'] in (True,False) and not row['chevron'],'a switch row: '+str(stem)+' '+str(row)
             assert row['value'] in ((w['on'],'1') if row['switchOn'] else (w['off'],'0')),'the switch row reads its state: '+str(stem)+' '+str(row)
         # At rest every setting and the footer are on screen, as drawn, not one scroll away. The status notes sit under the

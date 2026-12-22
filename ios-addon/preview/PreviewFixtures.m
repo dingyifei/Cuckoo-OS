@@ -93,8 +93,8 @@ static void StubSet(id object,NSString *key,id value) {[object setValue:value fo
 
 // state: @"ready" (route planned, not started) or @"active" (navigating, End shown). The launch argument -TIOPreviewNav
 // shows the page's other states: scrolled (the sheet's details scrolled to the lens preview), simulate (Simulate chosen,
-// with its start row), simStart and position (their choice pages), drive (Drive chosen and Start tapped: the warning)
-// and roads (Nearby roads switched on: the consent).
+// with its start row), simStart and position (their choice pages), drive (Drive chosen and Start tapped: the warning),
+// roads and area (Nearby roads or Map without a route switched on: the question) and noRoute (nothing planned).
 UIViewController *TIOPreviewNavigationController(NSString *state) {
     UIViewController *panel=TIOMapKitNavigationController();
     TIONavigationService *service=TIONavigationService.shared;
@@ -115,16 +115,21 @@ UIViewController *TIOPreviewNavigationController(NSString *state) {
     TIOPreviewRoute *route=[TIOPreviewRoute new];
     route.stubLine=[MKPolyline polylineWithCoordinates:coords count:4];
     MKMapItem *destination=[[MKMapItem alloc] initWithPlacemark:[[MKPlacemark alloc] initWithCoordinate:coords[3]]];
-    StubSet(service,@"destination",destination);StubSet(service,@"destinationName",@"Coit Tower");
-    StubSet(service,@"route",route);StubSet(service,@"guide",guide);StubSet(service,@"note",nil);
+    BOOL planned=![variant isEqual:@"noRoute"];
+    if (planned) {
+        StubSet(service,@"destination",destination);StubSet(service,@"destinationName",@"Coit Tower");
+        StubSet(service,@"route",route);StubSet(service,@"guide",guide);StubSet(service,@"note",nil);
+    }
     // Live, the default source, unless the variant chose Simulate (which hides the Apple Maps hand-off). Saved on the
     // simulator, so it is set every time.
     service.simulationChosen=[variant isEqual:@"simulate"]||[variant isEqual:@"simStart"];
     if ([variant isEqual:@"drive"]) ((UISegmentedControl *)[panel valueForKey:@"modeControl"]).selectedSegmentIndex=ModeDrive;
-    UISearchBar *search=[panel valueForKey:@"search"];search.text=@"Coit Tower";
     MKMapView *map=[panel valueForKey:@"map"];
-    MKPointAnnotation *pin=[MKPointAnnotation new];pin.coordinate=coords[3];pin.title=@"Coit Tower";[map addAnnotation:pin];StubSet(panel,@"destinationPin",pin);
-    [map addOverlay:route.stubLine level:MKOverlayLevelAboveRoads];StubSet(panel,@"line",route.stubLine);
+    if (planned) {
+        UISearchBar *search=[panel valueForKey:@"search"];search.text=@"Coit Tower";
+        MKPointAnnotation *pin=[MKPointAnnotation new];pin.coordinate=coords[3];pin.title=@"Coit Tower";[map addAnnotation:pin];StubSet(panel,@"destinationPin",pin);
+        [map addOverlay:route.stubLine level:MKOverlayLevelAboveRoads];StubSet(panel,@"line",route.stubLine);
+    }
     if ([state isEqual:@"active"]) {
         // Live-style navigation: the simulation clock is not running, so the shot is deterministic. The glasses
         // attempt is already spent (glassesTried), so the service's tick never starts a glasses session; the
@@ -144,6 +149,7 @@ UIViewController *TIOPreviewNavigationController(NSString *state) {
         NSDictionary *taps=@{@"position":@"openSource",@"simStart":@"openSimStart",@"drive":@"start"};
         if (taps[variant]) ((void(*)(id,SEL))objc_msgSend)(panel,NSSelectorFromString(taps[variant]));
         if ([variant isEqual:@"roads"]) ((void(*)(id,SEL,BOOL))objc_msgSend)(panel,NSSelectorFromString(@"roadsSwitched:"),YES);
+        if ([variant isEqual:@"area"]) ((void(*)(id,SEL,BOOL))objc_msgSend)(panel,NSSelectorFromString(@"areaSwitched:"),YES);
         if ([variant isEqual:@"scrolled"]) {UIScrollView *details=[panel valueForKey:@"sheetScroll"];[details setContentOffset:CGPointMake(0,MAX(0,details.contentSize.height-CGRectGetHeight(details.bounds))) animated:NO];}
     });
     return navigation;
