@@ -110,6 +110,8 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert([TIOFirmwareExportTurboCandidate(TIO_FW_DEFAULT_ZIP_SHA256) isEqual:TIO_FW_DEFAULT_NAME]&&[TIOFirmwareExportTurboCandidate(TIO_FW_DEFAULT_ZIP_SHA256.uppercaseString) isEqual:TIO_FW_DEFAULT_NAME]);
     assert([TIOFirmwareExportTurboCandidate(@"def1afe2d5fdc7473147d34bd158fef3965685d1e1f57343c3753a556a7045cd") isEqual:@"TMG9"]&&[TIOFirmwareExportTurboCandidate(@"4a5973636329e8863a8ab7aaea4050a35d964916c3b125f63242b384e018cb6c") isEqual:@"TMG10"]&&[TIOFirmwareExportTurboCandidate(@"6ae710233feec65e23816f4c89e75584de5f1abdde1f0aa8d74c4a3535ca8473") isEqual:@"TMG2"]);
     assert(!TIOFirmwareExportTurboCandidate(Shasum(P(@"Library/Application Support/ota/Strix_OS_1.0.5.6.zip")))&&!TIOFirmwareExportTurboCandidate(nil)&&!TIOFirmwareExportTurboCandidate(@""));
+    // RayNeo's own ZIP, the release's stock package, is not one either.
+    {NSUInteger stock=0;for(NSDictionary *p in TIO_FW_PACKAGES)if([p[@"kind"] isEqual:@"STOCK"]){stock++;assert(!TIOFirmwareExportTurboCandidate(p[@"zipSHA256"]));}assert(stock==1);}
     {NSError *e=nil;NSDictionary *h=TIOFirmwareExportHash([NSURL fileURLWithPath:leftZip],&e);assert(h&&!e);
      if(argc>1)assert([TIOFirmwareExportTurboCandidate(h[@"sha256"]) hasPrefix:@"TMG"]);else assert(!TIOFirmwareExportTurboCandidate(h[@"sha256"]));}
 
