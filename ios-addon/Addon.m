@@ -67,6 +67,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "EditorAI.h"
 #import "FlashDumpUI.h"
 #import "GlassesShellUI.h"
+#import "HeadingProbeUI.h"
 #import "NotifReportUI.h"
 #import "GlassesLogProbe.h"
 #import "SyslogPullUI.h"
@@ -1117,6 +1118,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
     else if ([key isEqual:@"sensorLog"]) screen=TIOSyslogPullController();
     else if ([key isEqual:@"flashDump"]) screen=TIOFlashDumpController();
     else if ([key isEqual:@"glassesShell"]) {if (!TIOGlassesShellUnavailableReason()) screen=TIOGlassesShellController();}
+    else if ([key isEqual:@"headingProbe"]) screen=TIOHeadingProbeController();
 #if TIO_WIRE_LOG
     else if ([key isEqual:@"wireLog"]) screen=TIOWireLogController();
 #endif

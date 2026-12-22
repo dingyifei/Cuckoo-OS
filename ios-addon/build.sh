@@ -275,6 +275,10 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   GlassesShellUI.m \
   GlassesShellSend.m \
   shell_codec.c \
+  HeadingProbe.m \
+  HeadingProbeUI.m \
+  HeadingProbeSend.m \
+  heading_codec.c \
   RecordingExports.m \
   RecordingExportsUI.m \
   FirmwareExport.m \

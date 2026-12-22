@@ -1,6 +1,6 @@
 // A sender whose feature is off on this host gets no connection (ProtocolContext.m, unchanged source).
 // argv: off | on. Every sender takes the connection under its feature's name from TIOProtocolPlugin() and hands its message to it,
-// nine of them through TIOProtocolSendBusiness. Off: only the recorder's names are on, as on 1.0.37 at the start, and 0 calls go out;
+// ten of them through TIOProtocolSendBusiness. Off: only the recorder's names are on, as on 1.0.37 at the start, and 0 calls go out;
 // on: each message is one call, and then with one name on at a time only that name's senders get through.
 // gate: every name is on as on 1.0.37 one day, and the glasses are not known: 0 calls, and no device for anyone. Known: as on. Their
 // entry goes: 0 again, in the same run. Other glasses, a disconnect and the question what still runs there: see Gates().
@@ -49,15 +49,15 @@ int main(int argc,char **argv){@autoreleasepool{
  StockConnects();if(!Features)Known(YES);   // off is the names' doing here, not the gate's
  Names(Plugin);
  CHECK(TIOProtocolStatusPlugin()==Plugin&&[TIOProtocolRoute(15) isEqual:(@{@"deviceId":Peer,@"businessId":@15})]);   // for Glasses runtime
- // The nine callers of the shared function and what they send, all on business 15.
+ // The ten callers of the shared function and what they send, all on business 15 but the heading command, which is on stock's 0x58.
  NSArray<NSString *> *callers=@[@"language (LanguageFlagRuntime.m)",@"music switch question (MediaRuntime.m)",@"music remote command (MediaRuntime.m)",@"music counters question (MediaRuntime.m)",
-  @"lock question (GlassesLockUI.m)",@"battery question (BatteryInfoUI.m)",@"wake-up setting (ClenchLabUI.m)",@"flash copy command (FlashDumpUI.m)",@"shell request (GlassesShellSend.m)"];
- const TIOFeature names[]={TIOFeature_glassesLanguage,TIOFeature_music,TIOFeature_music,TIOFeature_music,TIOFeature_lock,TIOFeature_battery,TIOFeature_clench,TIOFeature_flashCopy,TIOFeature_glassesShell};CHECK(callers.count==sizeof names/sizeof names[0]);
+  @"lock question (GlassesLockUI.m)",@"battery question (BatteryInfoUI.m)",@"wake-up setting (ClenchLabUI.m)",@"flash copy command (FlashDumpUI.m)",@"shell request (GlassesShellSend.m)",@"heading command (HeadingProbeSend.m)"];
+ const TIOFeature names[]={TIOFeature_glassesLanguage,TIOFeature_music,TIOFeature_music,TIOFeature_music,TIOFeature_lock,TIOFeature_battery,TIOFeature_clench,TIOFeature_flashCopy,TIOFeature_glassesShell,TIOFeature_headingProbe};CHECK(callers.count==sizeof names/sizeof names[0]);
  NSUInteger sent=0;
  for(NSUInteger i=0;i<callers.count;i++){
   NSData *message=[callers[i] dataUsingEncoding:NSUTF8StringEncoding];NSUInteger before=Calls.count;
-  CHECK(TIOProtocolSendBusiness(names[i],15,message)==Features);CHECK(Calls.count-before==(Features?1:0));
-  if(Features){CHECK([Calls.lastObject isEqual:@"business 15"]&&[Payloads.lastObject isEqual:message]);sent++;}
+  int business=names[i]==TIOFeature_headingProbe?0x58:15;CHECK(TIOProtocolSendBusiness(names[i],business,message)==Features);CHECK(Calls.count-before==(Features?1:0));
+  if(Features){CHECK([Calls.lastObject isEqual:([NSString stringWithFormat:@"business %d",business])]&&[Payloads.lastObject isEqual:message]);sent++;}
  }
  CHECK(sent==(Features?callers.count:0));
  // The installer reading (InstallerCheck.m) brings the status connection itself: the one other way out, the same on both. No connection, no call.

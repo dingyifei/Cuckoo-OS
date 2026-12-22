@@ -602,6 +602,10 @@ if selected('shell-codec-phone'):
         (shell_inc/folder).mkdir(parents=True,exist_ok=True);shutil.copyfile(P/name,shell_inc/folder/name)
     with collect('shell-codec-phone'):ctest('shell-codec-phone',[P/'tests/shell_codec_test.c',P/'shell_codec.c',P/'dump_codec.c'],shell_inc)   # TSQ1/TSR1 records, carrier and envelope, the dump's CRC, every result code, the path assembler in and out of order, every path rule of SPEC-A 5, compiled from ios-addon/
 else:skip('shell-codec-phone',unselected('shell-codec-phone'))
+seen.add('heading-codec')
+if selected('heading-codec'):
+    with collect('heading-codec'):ctest('heading-codec',[P/'tests/heading_codec_test.c',P/'heading_codec.c'],P)   # stock's heading channel: the bytes of START and STOP, and answers that are short, long, of another type or session, or hold a NaN
+else:skip('heading-codec',unselected('heading-codec'))
 seen.add('bench-layout')
 if selected('bench-layout'):
     with collect('bench-layout'):ctest('bench-layout',[P/'tests/GlassesBenchLayout_test.c'],FW/'src')   # the bench lyric fixtures under the firmware's own wrapping
@@ -1085,6 +1089,8 @@ test('screen-hold',['tests/ScreenHoldTests.m','TIOScreenHold.m'],argv=[P])   # o
 test('notif-report',['tests/NotifReportTests.m','NotifReport.m','NotifLedger.m'],argv=[P],extra=['-fmodules'])   # the rows, the latest lines and the copied text of Developer > Notification counts; installing the channel hook starts the counting
 test('notif-ledger',['NotifLedgerTests.m', 'NotifLedger.m'],argv=[],extra=['-fmodules'])   # Future directions 2: the business 21 type 1 mirror ledger (lengths, scripts, delay, repeats; no text kept)
 catalyst_test('glasses-shell-page',['tests/GlassesShellPageTests.m','GlassesShellUI.m','GlassesShellSend.m','GlassesShell.m','shell_codec.c','AppPresence.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'])   # Developer > Glasses shell with the real UIKit: the row's reason, the switch off until confirmed and stored, greyed commands without caps bit 22, a tap through the one sender under the feature's name, the output group, Save's 0600 file, the sender's stage 0 and TSQ: rules, other glasses' answers dropped, CLOSE when switched off
+catalyst_test('heading-probe-page',['tests/HeadingProbePageTests.m','HeadingProbeUI.m','HeadingProbeSend.m','HeadingProbe.m','heading_codec.c','AppPresence.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],extra=['-DTIO_MAPKIT_ENABLED=1','-framework','MapKit','-framework','CoreLocation'])   # Developer > Heading test with the real UIKit: Start greyed with the reason, one START from a tap under the feature's name on business 0x58, both directions and the difference, Mark and Copy, the STOP on leaving, in the background and beside a trip, the sender's rules
+test('heading-probe',['tests/HeadingProbeTests.m','HeadingProbe.m','heading_codec.c'],argv=[],extra=['-fmodules'])   # its model against made-up glasses: every refusal, one STOP for each START however the session ends, never to other glasses, no answer in 5 s, foreign and broken answers, the pair, the marks and the copied text
 test('syslog-pull',['SyslogPullTests.m', 'SyslogPull.m'],argv=[],extra=['-fmodules'])
 test('glasses-shell',['tests/GlassesShellTests.m','GlassesShell.m','shell_codec.c'],argv=[],extra=['-fmodules'])   # Developer > Glasses shell's model against made-up glasses on the shared codec: the stored switch off by default, every refusal before sending, OPEN/PATH/RUN paging to the last page or the cap, rising sequence numbers, 10 s per answer, other glasses' and stale answers dropped, SESSION once more, gate refusals, CLOSE after the open answer, log and peek32, the saved file's modes
 test('wire-log',['WireLogTests.m', 'WireLog.m', 'lock_codec.c'],argv=[],extra=['-fmodules'])

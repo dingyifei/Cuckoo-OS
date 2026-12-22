@@ -172,4 +172,7 @@ NSString *TIONavTurnText(NSInteger icon);
 - (void)showNearby;
 - (void)glassesAsked;
 - (void)endNearby;
+// The phone's magnetic heading for Developer > Heading test, through the same compass; error below 0: none. nil ends it. It asks for no
+// permission and uses no location. The map without a route has the compass for itself while it runs.
+- (void)watchCompass:(void(^)(double magnetic,double error))watcher;
 @end

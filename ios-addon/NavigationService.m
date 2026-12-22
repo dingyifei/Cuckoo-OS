@@ -193,6 +193,7 @@ static NSString *AppState(void){switch(UIApplication.sharedApplication.applicati
 @property NSTimeInterval nearAsked,nearSeen,nearStartedAt,nearAt,nearOffered,compassAt;
 @property CLLocation *nearFix;                             // the last good fix, taken at nearAt
 @property double compass,compassError;
+@property(copy) void(^compassWatcher)(double,double);
 @property NSTimeInterval nearSince;                        // when it was last asked for, by the button, a yes or the glasses
 @property(weak) id nearQuestion;                           // not nil while the question that turns the map without a route on is open
 @property NSUInteger nearCount;                            // the session's scenes when the trip took over
@@ -714,7 +715,8 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
 - (void)followCompass:(BOOL)on{
     self.compassAt=0;if(self.seams.compass)self.seams.compass(on&&self.nearby&&self.areaAllowed&&[self.seams.appState() isEqual:@"active"]);
 }
-- (void)locationManager:(CLLocationManager *)manager didUpdateHeading:(CLHeading *)h{self.compass=h.trueHeading;self.compassError=h.trueHeading<0?-1:h.headingAccuracy;self.compassAt=self.seams.clock();}
+- (void)watchCompass:(void(^)(double,double))watcher{self.compassWatcher=watcher;if(!self.nearby&&self.seams.compass)self.seams.compass(watcher!=nil);}
+- (void)locationManager:(CLLocationManager *)manager didUpdateHeading:(CLHeading *)h{if(self.compassWatcher)self.compassWatcher(h.magneticHeading,h.headingAccuracy);self.compass=h.trueHeading;self.compassError=h.trueHeading<0?-1:h.headingAccuracy;self.compassAt=self.seams.clock();}
 - (void)nearFix:(CLLocation *)l{
     TIOMapRequests *r=self.seams.requests;BOOL waits=[r.why isEqual:@"no-position"]||[r.why isEqual:@"rough-position"];
     if(l.horizontalAccuracy>50){if(waits)[r now:@"rough-position"];return;}

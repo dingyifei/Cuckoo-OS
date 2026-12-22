@@ -322,6 +322,9 @@ int main(void){@autoreleasepool{
     // The line of the street after the next: a long name is shortened, and the metres stay.
     w=Fresh(YES,NO,&s);[s showNearby];Streets(s,@[Street(@"Main",-690,0,690,0),Street(@"Kowloon Park Drive West",82,-300,82,300),Street(@"Saint Bartholomew Monastery Avenue North",170,-300,170,300)]);for(int i=0;i<3;i++)See(s,w,Walk(0,5,5,90,1.4,0));
     NSString *far=Last(w)[@"road"],*met=Last(w)[@"turn"];assert([far containsString:@"Saint Bartholomew"]&&[far containsString:@"…"]&&[far hasSuffix:TIONavMeters(170)]&&[met hasPrefix:@"Kowloon"]&&![met containsString:@"…"]);[s endNearby];
+    // Heading test has the compass alone: no location and no permission question. The map without a route takes it over and gives it back to nobody.
+    w=Fresh(YES,NO,&s);void(^look)(double,double)=^(double d,double e){(void)d;(void)e;};[s watchCompass:look];assert(Compass&&!w.locator.updating&&!w.locator.requests&&!s.nearby&&!w.starts.count);[s watchCompass:nil];assert(Unlocated(w));
+    [s watchCompass:look];[s showNearby];assert(s.nearby&&Compass);[s watchCompass:nil];assert(Compass);[s endNearby];assert(!Compass);
     Requests();MapInTheGlassesLanguage();
     // The words, in both languages, whole within what a scene carries.
     NSDictionary *words=@{@"nav.near.walk":@[@"Walk a few steps for the direction",@"走几步即可判断方向"],@"nav.near.none":@[@"No street near",@"附近没有街道"],@"nav.near.noMap":@[@"No map here yet",@"此处还没有地图"],@"nav.near.off":@[@"Location is off for RayNeo AI",@"RayNeo AI 的定位已关闭"],

@@ -11,6 +11,8 @@
 #import "FlashDumpUI.h"
 #import "GlassesShell.h"
 #import "GlassesShellUI.h"
+#import "HeadingProbe.h"
+#import "HeadingProbeUI.h"
 #import "InstallerCheck.h"
 #import "BatteryInfoUI.h"
 #import "LanguageFlag.h"
@@ -66,8 +68,9 @@ BOOL TDPPhonePauseForOTA(void){
 static NSString *Peer;
 static BOOL PeerInvalidated;
 static void CheckPeer(void){if(!PeerInvalidated&&Peer&&![TIOProtocolDevice() isEqual:Peer]){PeerInvalidated=YES;[Session disconnect];}}
-// One of our own message formats, by its bytes alone (business 15).
+// One of our own message formats, by its bytes alone (business 15), or an answer of stock's heading channel to our own session.
 static BOOL OwnMessage(NSDictionary *event){
+ if(TIOHeadingProbeIsReply(event))return YES;
  if(![event isKindOfClass:NSDictionary.class]||![event[@"eventType"] isEqual:@"messageReceived"])return NO;
  NSDictionary *m=event[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"] isEqual:@15]||![m[@"payload"] isKindOfClass:NSData.class])return NO;
  NSData *data=m[@"payload"];TDPReply r;
@@ -75,7 +78,7 @@ static BOOL OwnMessage(NSDictionary *event){
 }
 // With every reader on, a message of ours that none of them takes goes on to the stock app, as it always did on 1.0.21.
 static BOOL AllReadersOn(void){
- const TIOFeature readers[]={TIOFeature_glassesLanguage,TIOFeature_menu,TIOFeature_lock,TIOFeature_battery,TIOFeature_flashCopy,TIOFeature_glassesShell,TIOFeature_focus,TIOFeature_music,TIOFeature_navigation,TIOFeature_display};
+ const TIOFeature readers[]={TIOFeature_glassesLanguage,TIOFeature_menu,TIOFeature_lock,TIOFeature_battery,TIOFeature_flashCopy,TIOFeature_glassesShell,TIOFeature_headingProbe,TIOFeature_focus,TIOFeature_music,TIOFeature_navigation,TIOFeature_display};
  for(unsigned i=0;i<sizeof readers/sizeof readers[0];i++)if(!TIOFeatureOn(readers[i]))return NO;
  return YES;
 }
@@ -106,6 +109,7 @@ BOOL TDPPhoneConsumeEvent(NSDictionary *e){
  if((TIOFeatureOn(TIOFeature_battery)||TIOFeatureOn(TIOFeature_chargeLimit))&&TIOBatteryConsume(e))return YES;
  if(TIOFeatureOn(TIOFeature_flashCopy)?TIOFlashDumpConsume(e):TIOInstallerCheckConsume(e))return YES;   // the installer reading takes its own answers also without the copy page
  if(TIOFeatureOn(TIOFeature_glassesShell)&&TIOGlassesShellConsume(e))return YES;
+ if(TIOFeatureOn(TIOFeature_headingProbe)&&TIOHeadingProbeConsume(e))return YES;
  if(TDDiagnosticsConsume(e))return YES;
  if(TIOFeatureOn(TIOFeature_focus)&&TFFocusConsume(e))return YES;
  if(music&&TIOMediaConsume(e))return YES;

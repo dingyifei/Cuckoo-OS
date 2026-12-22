@@ -1,0 +1,58 @@
+/* Stock's heading channel (heading_codec.h): the exact bytes of START and STOP, and what counts as an answer. Good, short and long
+ * messages, wrong type, version, length field and session, and every number that is not finite or out of range. */
+#undef NDEBUG
+#include "heading_codec.h"
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+static unsigned Checks;
+#define CHECK(x) do{Checks++;assert(x);}while(0)
+enum {Session=0x11223344};
+static void putf(uint8_t *p,float f){uint32_t v;memcpy(&v,&f,4);for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(8*i));}
+/* An answer with every field the phone does not read set, so that nothing depends on them. */
+static void answer(uint8_t p[THD_VALUE],float heading,uint8_t valid,float confidence,uint8_t mode){
+ memset(p,0xa5,THD_VALUE);static const uint8_t head[THD_HEADER]={'N','V',1,THD_VALUES,0x44,0x33,0x22,0x11,9,0,0,0,THD_VALUE_BODY,0,0,0};
+ memcpy(p,head,THD_HEADER);uint8_t *b=p+THD_HEADER;putf(b+8,heading);b[0x1e]=valid;putf(b+0x22,confidence);b[0x26]=mode;
+}
+static THDValue value(float heading,uint8_t valid,float confidence,uint8_t mode){
+ uint8_t p[THD_VALUE];THDValue v={0};answer(p,heading,valid,confidence,mode);CHECK(thd_value_decode(p,sizeof p,Session,&v));return v;
+}
+static void commands(void){
+ static const uint8_t start[THD_COMMAND]={0x4e,0x56,1,1,0x44,0x33,0x22,0x11,7,0,0,0,0x0c,0,0,0,8,1,0,0,0,0,0,0,0,0,0,0};
+ uint8_t p[THD_COMMAND+1]={0};THDCommand c={.type=THD_START,.session=Session,.counter=7,.request=0x108},d;
+ CHECK(THD_BUSINESS==0x58&&THD_COMMAND==28&&THD_VALUE==55);
+ CHECK(thd_command(p,&c)==THD_COMMAND&&!memcmp(p,start,THD_COMMAND));CHECK(thd_command_decode(p,THD_COMMAND,&d)&&d.type==THD_START&&d.session==Session&&d.counter==7&&d.request==0x108);
+ c.type=THD_STOP;CHECK(thd_command(p,&c)==THD_COMMAND&&p[3]==2&&!memcmp(p+4,start+4,THD_COMMAND-4)&&thd_command_decode(p,THD_COMMAND,NULL));
+ /* Only these two commands, exactly as written. The channel has others (3 to 6), and none of them can be made or passed. */
+ CHECK(!thd_command_decode(p,THD_COMMAND-1,&d)&&!thd_command_decode(p,THD_COMMAND+1,&d)&&!thd_command_decode(NULL,0,&d));
+ for(unsigned type=0;type<256;type++){bool two=type==THD_START||type==THD_STOP;THDCommand t={.type=(uint8_t)type,.session=1};uint8_t q[THD_COMMAND];p[3]=(uint8_t)type;
+  CHECK((thd_command(q,&t)==THD_COMMAND)==two);CHECK(thd_command_decode(p,THD_COMMAND,&d)==two);}
+ p[3]=THD_START;
+ for(unsigned i=0;i<THD_COMMAND;i++)if(i<3||(i>=12&&i<16)||i>=20){p[i]^=1;CHECK(!thd_command_decode(p,THD_COMMAND,&d));p[i]^=1;}
+ memset(p+4,0,4);CHECK(!thd_command_decode(p,THD_COMMAND,&d));c.session=0;CHECK(!thd_command(p,&c)&&!thd_command(NULL,&c)&&!thd_command(p,NULL));
+}
+static void shapes(void){
+ uint8_t p[THD_VALUE+1];THDValue v;uint32_t named=0;answer(p,123.5f,1,0.75f,THD_MODE_COMPASS);p[THD_VALUE]=0;
+ CHECK(thd_value_decode(p,THD_VALUE,Session,&v)&&v.session==Session&&v.counter==9&&v.valid&&v.heading==123.5f&&v.confidence==0.75f&&v.mode==THD_MODE_COMPASS);
+ CHECK(thd_value_decode(p,THD_VALUE,Session,NULL)&&thd_frame(p,THD_VALUE,&named)&&named==Session);
+ CHECK(!thd_value_decode(p,THD_VALUE,Session+1,&v)&&!thd_value_decode(p,THD_VALUE,0,&v));
+ /* Short and long, the length field left as it is and made to fit what came. */
+ for(unsigned fit=0;fit<2;fit++){for(size_t n=0;n<=THD_VALUE+1;n++){if(n==THD_VALUE)continue;p[12]=fit&&n>=THD_HEADER?(uint8_t)(n-THD_HEADER):THD_VALUE_BODY;CHECK(!thd_value_decode(p,n,Session,&v));}p[12]=THD_VALUE_BODY;}
+ CHECK(!thd_value_decode(NULL,THD_VALUE,Session,&v)&&!thd_frame(NULL,0,NULL));
+ /* Another type is no value; one of the glasses' is still a message of this channel, a command is not. */
+ for(unsigned type=0;type<256;type++){p[3]=(uint8_t)type;CHECK(thd_value_decode(p,THD_VALUE,Session,&v)==(type==THD_VALUES));CHECK(thd_frame(p,THD_VALUE,&named)==(type>=0x80));}
+ p[3]=THD_VALUES;
+ for(unsigned i=0;i<THD_HEADER;i++)if(i!=3&&(i<8||i>=12)){p[i]^=1;CHECK(!thd_value_decode(p,THD_VALUE,Session,&v));p[i]^=1;}
+ memset(p+4,0,4);CHECK(!thd_value_decode(p,THD_VALUE,0,&v));   /* session 0 is none */
+}
+static void numbers(void){
+ THDValue v=value(0,1,0,THD_MODE_NONE);CHECK(v.valid&&v.heading==0);v=value(nextafterf(360,0),1,1,THD_MODE_GYRO);CHECK(v.valid&&v.confidence==1&&v.mode==THD_MODE_GYRO);
+ v=value(90,0,0.5f,THD_MODE_NONE);CHECK(!v.valid&&v.confidence==0.5f&&v.mode==THD_MODE_NONE);v=value(90,2,0.5f,THD_MODE_COMPASS);CHECK(!v.valid);
+ const float bad[]={NAN,-NAN,INFINITY,-INFINITY,-0.01f,360,361,1e30f};
+ for(unsigned i=0;i<sizeof bad/sizeof bad[0];i++){v=value(bad[i],1,0.9f,THD_MODE_COMPASS);CHECK(!v.valid&&v.heading==0&&v.confidence==0.9f);v=value(90,1,bad[i],THD_MODE_COMPASS);CHECK(!v.valid&&v.confidence==-1);}
+ v=value(90,1,1.01f,THD_MODE_COMPASS);CHECK(!v.valid&&v.confidence==-1);
+ for(unsigned mode=THD_MODE_LAST+1;mode<256;mode++){v=value(90,1,0.9f,(uint8_t)mode);CHECK(!v.valid&&v.mode==THD_MODE_UNKNOWN);}
+ CHECK(thd_difference(10,350)==20&&thd_difference(350,10)==-20&&thd_difference(180,0)==180&&thd_difference(0,180)==180&&thd_difference(5,5)==0);
+}
+int main(void){commands();shapes();numbers();printf("heading_codec_test: PASS (%u checks)\n",Checks);return 0;}
