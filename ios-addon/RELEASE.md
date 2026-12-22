@@ -1049,7 +1049,7 @@ TMG22 is released with C34 (tags `fw/tmg22` and `app/c34`), and C35 (tag `app/c3
 | Phone build | C35 (release `c35` in `ios-addon/releases.json` at the tag `app/c35`); first released with C34 (tag `app/c34`) |
 | ZIP SHA-256 | `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` (9,707,584 bytes) |
 | `nuttx_ap.bin` | 8,521,288 bytes, 358,784 more than TMG20; 1,078,712 below the 9,600,000-byte limit |
-| Pinned copy | `$TURBO_INPUTS/tmg22/` |
+| Pinned copy | `$TURBO_INPUTS/old/releases/tmg22/` |
 
 The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG22-CANDIDATE-NOT-APPROVED.zip`, `CANDIDATE-NOT-APPROVED` included. The stock base is Strix OS 1.0.6.11 (`stockBase` in [`build-inputs.json`](../firmware/build-inputs.json)). Two payloads differ from stock: the launcher image `nuttx_ap.bin` and the Bluetooth core's image `nuttx_bth.bin`; against TMG20 only `nuttx_ap.bin` changed. The lock design is in [docs/lock-design.md](../docs/lock-design.md), the battery readout, the charge hold and the charge limit in [docs/battery-design.md](../docs/battery-design.md). A font firmware also needs the [emulator replay](../firmware/README.md#emulator-replay-required-for-font-firmware). TMG20 is rebuilt from its tag ([Reproduce an earlier release](../firmware/README.md#reproduce-an-earlier-release)).
 
