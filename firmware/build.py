@@ -1122,10 +1122,10 @@ def audit(stock_path, candidate_path, spec, twin=0):
 
 def unit_paths(spec):
     """The compiled units build-inputs.json lists, by path only: sources {"source"} (under src/), extras {"path"} and
-    bth.sources {"path"}. Their contents are not pinned row by row. Every file under src/ and include/, every listed unit
-    and build.py, link.ld, trampolines.S and ImageWireFormat.h are hashed into the build identity that is compiled into
-    the module (build_input_identity), so any byte change in them moves moduleSHA256, APSHA256 and the archive pin; a
-    change to a BTH unit or bth_link.ld that changes the BTH module moves bth.moduleSHA256 and BTHSHA256. A per-file
+    bth.sources {"path"}. Their contents are not pinned row by row. Every file under src/ and include/, every listed unit,
+    the Bluetooth module's files and build.py, link.ld, trampolines.S and ImageWireFormat.h are hashed into the build
+    identity that is compiled into the module (build_input_identity), so any byte change in them moves moduleSHA256,
+    APSHA256 and the archive pin; one that changes the BTH module moves bth.moduleSHA256 and BTHSHA256 too. A per-file
     sha256 row (or bth.linkScriptSHA256) would only restate git, so one is refused: a stale row cannot linger unchecked."""
     rows = [('sources', r, 'source') for r in spec['sources']] + [('extras', r, 'path') for r in spec['extras']]
     rows += [('bth.sources', r, 'path') for r in spec.get('bth', {}).get('sources', [])]
@@ -1138,9 +1138,23 @@ def unit_paths(spec):
     return ['src/' + r['source'] for r in spec['sources']] + [r['path'] for r in spec['extras']]
 
 
+def edit_inputs(edits):
+    """What the identity holds of each edit: every key that shapes its bytes. The after of an edit that is not raw is an
+    output pin and stays out."""
+    rows = []
+    for edit in edits:
+        row = {key:edit.get(key) for key in ('offset','address','before','kind','target','pad')}
+        if edit['kind'] == 'raw': row['after'] = edit['after']
+        rows.append(row)
+    return rows
+
+
 def build_input_identity(spec, versions, flags, asset_sha):
+    """The build code: a SHA-256 over the inputs of the build, those of the Bluetooth module included. The glasses send it
+    in their status reply, and the phone tells builds apart by it, also two that differ only in the Bluetooth module."""
+    bth = spec.get('bth')
     entries = []
-    for directory in ('src', 'include'):
+    for directory in ('src', 'include') + (('bth-v1',) if bth else ()):
         for path in sorted((HERE/directory).rglob('*')):
             if (path.is_file() and path.suffix in ('.c','.h','.inc','.S')
                     and not path.name.endswith(('_test.c','.test.c'))):
@@ -1148,24 +1162,24 @@ def build_input_identity(spec, versions, flags, asset_sha):
     # A listed unit is always in the identity, also one named like a test (src/font-v1/font_test.c is compiled into the
     # module); the root files are added below.
     have = {name for name, _ in entries} | {'build.py', 'link.ld', 'trampolines.S', 'ImageWireFormat.h'}
-    for name in sorted(set(unit_paths(spec)) - have):
+    listed = set(unit_paths(spec))
+    if bth:   # its units, and the link script of this base only (bth-v1/ has one per base)
+        listed |= {row['path'] for row in bth['sources']} | {bth_link_script(stock_base(spec)).relative_to(HERE).as_posix()}
+    for name in sorted(listed - have):
         entries.append([name, sha((HERE/name).read_bytes())])
     # build.py is a build input like any other: it is always hashed live. (The identityCarryOver key, which once kept an
     # AP across a build.py edit, is gone; a tree that still carries it is refused, see no_carry_over.)
     no_carry_over(spec)
     for name in ('build.py','link.ld','trampolines.S','ImageWireFormat.h'):
         entries.append([name, sha((HERE/name).read_bytes())])
-    descriptors = []
-    for edit in spec['edits']:
-        row = {key:edit.get(key) for key in ('offset','address','before','kind','target','pad')}
-        if edit['kind'] == 'raw': row['after'] = edit['after']
-        descriptors.append(row)
     manifest = {'format':'TMG4-build-inputs-1','files':sorted(entries),
         'sources':[row['source'] for row in spec['sources']],
         'extras':[row['path'] for row in spec['extras']],
         'toolchain':versions,'flags':[str(flag).replace(str(HERE),'$FW4') for flag in flags]+['-include','$BUILD/tmg4-identity.h'],
         'stockBase':spec['stockBase'],'stockZIP':spec['stockZIP'],'stockAP':spec['stockAP'],
-        'assetSHA256':asset_sha,'moduleVA':spec['moduleVA'],'edits':descriptors}
+        'assetSHA256':asset_sha,'moduleVA':spec['moduleVA'],'edits':edit_inputs(spec['edits'])}
+    if bth:
+        manifest['bth'] = {'moduleVA':bth['moduleVA'],'sources':[row['path'] for row in bth['sources']],'edits':edit_inputs(bth['edits'])}
     if spec.get('emuOnly'):
         # An emulator-only identity names itself as such. The label of any tree enters through the flags (compile_flags:
         # -DTIO_RELEASE_LABEL), so the identity reads nothing but its arguments and the tree's files (tests/identity_test.py
