@@ -59,7 +59,7 @@ static uint32_t since(const RWTask *w){return w->ops->ms(w->ctx)-w->start;}
 static int put(void *ctx,unsigned i,uint32_t off,const void *p,unsigned n){
     RWTask *w=ctx;
     if(i==BR_TEMP&&!off)w->copied_ms=since(w);
-    /* p722(80) br_refresh only writes a counter through this worker after
+    /* br_refresh only writes a counter through this worker after
      * publish() and the final ready check succeed. Never clear a reservation
      * before retiring verified payloads. Use a named before-clear callback
      * when this draft is integrated with the core. */

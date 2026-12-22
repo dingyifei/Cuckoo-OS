@@ -19,21 +19,19 @@ FLASH = 0x10190000
 # Raising AP_CAP toward the partition would give up to 820,224 more bytes. Before a build goes past about 9.56 MB (the
 # largest AP reported to have run on this hardware, on an older base): the boot loader has not been read, no code has
 # run from the end of the partition, and a larger AP leaves less spare room on the NAND during an update. So raise it
-# only when a build needs the room, in steps, after a full update run of an AP that size in the emulator; a device
-# flash is the owner's decision as always.
+# only when a build needs the room, in steps, after a full update run of an AP that size in the emulator.
 AP_CAP = 9_600_000          # the patched AP must stay below this (audit); per base: AP_CAPS
 PARTITION_END = 0x10b7fff8  # link.ld: __module_end < AP partition limit
 # The cap per stock base. 1.0.7.22: its stock AP alone is 9,258,876 bytes, so the 1.0.6.11 module (827,388 bytes at
 # TMG24) does not fit under 9,600,000. AP_CAP_10722 leaves 981,124 bytes of module room above that stock AP and stays
-# 180,224 bytes below the 10,420,224-byte partition. The owner confirmed it on 2026-12-14, from this analysis. No AP
-# that large has run on the glasses (see above): a full update run of such an AP in the emulator comes before any
-# device build, and a device flash is the owner's decision.
+# 180,224 bytes below the 10,420,224-byte partition. A build that comes near it needs a full update run in the emulator
+# first (see above).
 # Its installer (nuttx_ota.bin 1.0.7.22, module table at file 0x32474) has the same `ap` row as 1.0.6.11's
 # (0x27, 0x30190000, 0x9f0000), so PARTITION_END holds for both bases (static reading of the table only).
-AP_CAP_10722 = 10_240_000   # 1.0.7.22 only; confirmed by the owner 2026-12-14
+AP_CAP_10722 = 10_240_000   # 1.0.7.22 only
 AP_CAPS = {'1.0.5.5': AP_CAP, '1.0.5.12': AP_CAP, '1.0.6.11': AP_CAP, '1.0.7.22': AP_CAP_10722}
 # The Bluetooth core (nuttx_bth.bin): its code view starts at 0x0c000000 (file offset 0), and the stock installer
-# (nuttx_ota.bin) refuses a BTH file longer than its partition, 0x180000 bytes (re/M3-STATIC.md Q1).
+# (nuttx_ota.bin) refuses a BTH file longer than its partition, 0x180000 bytes.
 BTH_CODE = 0x0c000000
 BTH_PART_CAP = 0x180000
 BTH_FLAGS = ['--target=arm-none-eabi','-mcpu=cortex-m33+nodsp','-mthumb','-mfloat-abi=hard','-mfpu=fpv5-sp-d16',
@@ -47,7 +45,7 @@ STOCK_BASES = ('1.0.5.5', '1.0.5.12', '1.0.6.11', '1.0.7.22')
 DEFINE_BASES = ('1.0.5.5', '1.0.5.12', '1.0.6.11', '1.0.7.22')
 # The startup copy descriptors (file offsets of their <3I src, end, dst>) the audit requires unchanged: ITCM, DTCM A,
 # ITCM relocated code, DTCM B, further ITCM copy, SRAM data, copied rodata. 1.0.7.22 moved the SRAM data descriptor
-# from +0x598 to +0x5a0 (re-1.0.7.22/AP-LAYOUT.md; words read in both images).
+# from +0x598 to +0x5a0 (words read in both images).
 STARTUP_DESCRIPTORS = {'1.0.5.5': (0x408, 0x414, 0x574, 0x580, 0x58c, 0x598, 0x674),
                        '1.0.5.12': (0x408, 0x414, 0x574, 0x580, 0x58c, 0x598, 0x674),
                        '1.0.6.11': (0x408, 0x414, 0x574, 0x580, 0x58c, 0x598, 0x674),
@@ -56,8 +54,7 @@ CORES = {'nuttx_ap.bin': 'ap', 'nuttx_apc1.bin': 'apc1', 'nuttx_bth.bin': 'bth'}
 # The package shape of each base: its exact payload names (OtaFileInfo.json rows; the archive adds OtaFileInfo.json),
 # whether the stock ZIP is the official download or a canonical ZIP of pinned members (tools/stock_zip.py), where
 # that stock ZIP lives, and whether a build on it may ever become a phone release (False: emulator only; a tree on such
-# a base must set emuOnly). 1.0.6.11 was emulator only through TMG12 candidate 4 and became a phone release base for
-# the TMG12 release build; the phoneRelease False mode stays for any future base that is not ready for a device.
+# a base must set emuOnly). No base has False today; it is for a base that is not ready for the glasses.
 _PAYLOADS_105 = tuple(sorted(('bt_controller.bin', 'cb_fw_venus.bin', 'fac_test_img.bin', 'images.bin', 'lotties.bin',
     'nuttx_ap.bin', 'nuttx_apc1.bin', 'nuttx_audio.bin', 'nuttx_bth.bin', 'ota_installer_progress.bin',
     'pil_algo_up_demo_nand.dll', 'pil_algo_vad_demo.dll', 'pil_algo_wakeup_dll_nand.dll', 'rives.bin', 'smf.json')))
@@ -74,8 +71,7 @@ STOCK_SHAPES = {
     '1.0.6.11': {'payloads': _PAYLOADS_10611,
                  'container': 'canonical-members', 'phoneRelease': True,
                  'stockZIPPath': ('inputs', 'tmg12-emu/stock/Strix-OS-1.0.6.11-members-canonical.zip')},
-    # 1.0.7.22: the official ZIP, kept outside the repository (pinned in tools/stock_zip.py OFFICIAL). Emulator only until the
-    # owner made it a phone release base (the date and words are in the commit); that allows a candidate, no flash and no release.
+    # 1.0.7.22: the official ZIP, kept outside the repository (pinned in tools/stock_zip.py OFFICIAL).
     '1.0.7.22': {'payloads': _PAYLOADS_10722, 'container': 'official', 'phoneRelease': True,
                  'stockZIPPath': ('inputs', 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip')}}
 EMU_NOTICE = 'EMULATOR ONLY - NOT FOR DEVICE'
@@ -236,7 +232,7 @@ def check_emu_overlay(spec, stock_ap, emu):
         address = int(row['address'], 16)
         assert linked.get(row['symbol']) == address, 'pin mismatch: emuOverlay %s is not %s in link.ld' % (row['symbol'], row['address'])
         if row.get('kind') == 'data':
-            # A RAM data symbol (board stage 3a): no stock bytes at the address; each listed literal pool word in the AP
+            # A RAM data symbol: no stock bytes at the address; each listed literal pool word in the AP
             # must hold it (the precedent is the rebase table's lit check of tio_focus_manager).
             assert 0x18000000 <= address < 0x1b600000, 'emuOverlay %s: not a RAM address' % row['symbol']
             lits = [int(v, 16) for v in row['literals']]
@@ -325,8 +321,7 @@ def whole_window(ap, start, length):
 
 
 NEW_ONLY_ROUTES_EXEMPT = {   # newOnly blocks whose found counterparts need no routes (routes given there are still checked)
-    '1.0.6.11': 'the block predates the two-route rule (DESIGN-TABLE-R2 ruling 3, port to 1.0.7.22); the evidence for its '
-                'counterparts is in the private notes its note names'}
+    '1.0.6.11': 'the block is older than the two-route rule'}
 NEW_ONLY_ROUTE = re.compile(r'\S.*\([mcd], [^()]*[^()\s][^()]*\)')   # a route ends in its citation: (m|c|d, source)
 
 
@@ -342,10 +337,10 @@ def check_routes(name, routes):
 def check_counterpart(name, c, need_routes=False, edit=None):
     """newOnly: the required counterpart field, exactly one of {"none": reason} (no counterpart on the earlier base) or
     {"old", "oldBytes", "refusedBy"[, "routes"]} (a counterpart found, which the rebase rules cannot vouch for; evidence
-    only, never rebased, checked by tests/rebase_independent_test.py). A found counterpart needs `routes` (check_routes)
+    only, never rebased). A found counterpart needs `routes` (check_routes)
     when need_routes (every block on a base outside NEW_ONLY_ROUTES_EXEMPT); routes given anyway are checked too. `edit`:
-    for the resume row of an entry trampoline row, that row's counterpart. Such a row is carried with its edit (O12 of
-    DESIGN-TABLE-R2): its counterpart is none when the edit's is, else the edit's old address + 5, with no routes of
+    for the resume row of an entry trampoline row, that row's counterpart. Such a row is carried with its
+    edit: its counterpart is none when the edit's is, else the edit's old address + 5, with no routes of
     its own."""
     if isinstance(c, dict) and set(c) == {'none'}:
         assert isinstance(c['none'], str) and c['none'].strip(), 'newOnly %s: counterpart none needs a reason' % name
@@ -431,7 +426,7 @@ def displaced_pi(raw):
 
 
 def check_trampolines(spec):
-    """Every Entry trampoline edit of the tree, rebase table rows and newOnly rows alike (DESIGN-TABLE-R2 ruling 3): its
+    """Every Entry trampoline edit of the tree, rebase table rows and newOnly rows alike: its
     displaced bytes, which the trampoline runs in the module, are position independent (displaced_pi). build() checks
     this before it compiles anything, and audit() again. Returns the number of trampolines checked."""
     n = 0
@@ -475,7 +470,7 @@ def entry_proof(ap, address, kind):
 
 
 def check_new_only(spec, stock_ap, linked=None):
-    """build-inputs.json newOnly (owner decision 2026-12-06): stock rows of the tree's base that have no row in the
+    """build-inputs.json newOnly: stock rows of the tree's base that have no row in the
     rebase table (no counterpart on the earlier base, or one the rebase rules cannot vouch for). Allowed in a release
     tree, only with: the stock AP hash pinned (tools/stock_zip.py PINS or OFFICIAL, so any other image fails); each
     link.ld code row at its address in link.ld with at least NEW_ONLY_PIN pinned stock bytes there, whole instructions
@@ -488,8 +483,8 @@ def check_new_only(spec, stock_ap, linked=None):
         the end of the function that holds the site (1.0.7.22's Call site tile: its 36-byte context after is 4 bytes of
         code, that function's 16-byte literal pool and the first 16 bytes of the next function). Such a window is still
         pinned as exact stock bytes, and it is unique also when masked;
-      - an entry trampoline (kind bw, an "Entry trampoline <n>" role; keys entry and bytes; DESIGN-TABLE-R2 section 6,
-        option A): pad 0; a before of the AP's 4 bytes there that is position independent (displaced_pi: whole
+      - an entry trampoline (kind bw, an "Entry trampoline <n>" role; keys entry and
+        bytes): pad 0; a before of the AP's 4 bytes there that is position independent (displaced_pi: whole
         instructions, no BL/B.W, nothing that reads the PC); a pin `bytes` from the address, at least NEW_ONLY_PIN,
         whole and unique as a link.ld row's; an entry proof, call or pointer (entry_proof); and the newOnly link.ld row
         resume_<n> at the address + 5 (checked before any pin);

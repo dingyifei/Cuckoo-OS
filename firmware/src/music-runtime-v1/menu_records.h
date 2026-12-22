@@ -1,6 +1,6 @@
 #ifndef TIO_MENU_RECORDS_H
 #define TIO_MENU_RECORDS_H
-/* Stock 1.0.7.22 only (port-1 step 4c, decision D22 (b)): the module tiles as records in stock's own app list. Pure: no
+/* Stock 1.0.7.22 only: the module tiles as records in stock's own app list. Pure: no
  * stock call, no LVGL, no allocation of its own (the caller passes stock's allocator), so a host test can drive it.
  * A record is TIO_STOCK_RECORD_BYTES (20) bytes: a libc++ string id at +0, the launch gate type at +12, stock's hide flag
  * at +16. The module's ids are short-form strings (at most 10 characters: length << 1 in byte 0, the text and its NUL from

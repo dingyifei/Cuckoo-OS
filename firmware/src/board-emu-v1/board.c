@@ -256,7 +256,7 @@ static void cover(void *bv){
 /* The UI tick (user data = the board). It lives exactly as long as our root: root_deleted deletes it, and our root is
  * always deleted while the board is still allocated (the stock destructor deletes the stock root, our root's parent, before
  * the board is freed). It ticks the clock seconds and the battery text on page 1, as P3e's tick did; P3e's cover and data
- * reload moved to applyDashboardUpdate (TB_COVER_IN_TICK, owner decision D5, puts the cover back). */
+ * reload moved to applyDashboardUpdate (TB_COVER_IN_TICK puts the cover back). */
 static void tick(void *timer){
   void *bv=ptr(timer,TIO_STOCK_TIMER_USER);
   TBTail *t=tb_tail(bv);
@@ -382,7 +382,7 @@ static bool dnd_overlay_up(void){
   return r&&!native_has_flag(r,TIO_STOCK_OBJ_FLAG_HIDDEN);
 }
 #endif
-/* m8_hook_vm_event's chain entry (owner decision D1). Off (default, P3e): false, the keys reach m8_hook_board_event behind
+/* m8_hook_vm_event's chain entry. Off (default, P3e): false, the keys reach m8_hook_board_event behind
  * stock's gates. On: in board state, the wheel keys are taken here, before stock's gates; the wake (dark panel or the wake
  * overlay) and the Do Not Disturb overlay are left to stock. Stock's third gate (a screen check behind nav_monitors) is not
  * reproduced. */

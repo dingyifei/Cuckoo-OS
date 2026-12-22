@@ -1,10 +1,8 @@
 #ifndef TIO_BOARD_EMU_H
 #define TIO_BOARD_EMU_H
-/* The board system, stages 1, 2, 3a and 3b (private notes,
- * dirty/emu/dashboard-redesign-1/BUILD-STAGE1.md revision 3, BUILD-STAGE2.md and BUILD-STAGE3.md Parts A and B; the design
- * is DESIGN.md beside them). Stage 3a's switches are in tb_switches.h.
+/* The board system, stages 1, 2, 3a and 3b. Stage 3a's switches are in tb_switches.h.
  * Stage 2 adds the click and the 1 s hold, selection on side pages (tb_select.h), opening apps from a tile, the
- * back-to-board step for TurboIO pages and a six-page compiled-in strip. Stage 3b (BUILD-STAGE3.md Part B, tb_clock.c) adds
+ * back-to-board step for TurboIO pages and a six-page compiled-in strip. Stage 3b (tb_clock.c) adds
  * the clock in seven styles at four sizes, on Main and as a block, and the clock test strips. It keeps BOARD2's five
  * stock 1.0.6.11 patch sites, its tail behind the stock BoardView, its cover step and its readers of the stock dashboard
  * snapshot (src/board-emu-v1, the reference), and replaces BOARD2's three fixed pages with a strip of pages (stage 1: Left 1,
@@ -12,12 +10,11 @@
  * unless firmware_profile.h says TIO_BOARD 1. In an emuOnly tree (TIO_EMU_ONLY=1, TIO_RELEASE_LABEL = the EMU-ONLY-<NAME>
  * label of RELEASE) it also has the stored record (TIO_BOARD_STORE), the test strips, the trace lines and the notice; a
  * device tree (TMG23) has the built-in record only.
- * Stage 4a (BUILD-STAGE4.md Part A) stores the record; stage 4c (Part C) lays the automatic Main out from it (tb_mainlay.h,
+ * Stage 4a stores the record; stage 4c lays the automatic Main out from it (tb_mainlay.h,
  * tb_live.h, tb_main.c): item switches, chips and lines, clock positions and format, two slots and the live items.
  *
  * Stock BoardView layout on 1.0.6.11. These stay board-local on purpose, as in v1: src/stock_layout.h admits only values
- * with two witnesses in tests/stock_layout_witnesses.json, and these have not been through that process (the private
- * notes list the instructions each one was read from). Stock addresses are in link.ld and build-inputs.json (emuOverlay). */
+ * with two witnesses in tests/stock_layout_witnesses.json, and these have not been through that process. Stock addresses are in link.ld and build-inputs.json (emuOverlay). */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -31,8 +28,7 @@
 #include "tb_mainlay.h"
 #include "../focus-v1/tile_live.h"
 /* Stock base (port to 1.0.7.22). TD_STOCK_10722 (build.py stock_defines) selects the 1.0.7.22 values beside the 1.0.6.11
- * ones below; undefined or 0 keeps every 1.0.6.11 value. Each 1.0.7.22 value was read from both AP images (private notes,
- * port-1/board-emu-v2/PORT.md). */
+ * ones below; undefined or 0 keeps every 1.0.6.11 value. Each 1.0.7.22 value was read from both AP images. */
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
 #define TB_STOCK_BOARD_BYTES 0x2c8u         /* 1.0.7.22: ensureBoardView mov.w r0,#0x2c8 */
 #else
@@ -86,7 +82,7 @@
 #define TB_STOCK_SCHED_END 0x1cu         /* endTime: u32 seconds since 1970, UTC */
 #define TB_STOCK_SCHED_OFFSET 0x2cu      /* localTimeOffset: int32 seconds east of UTC */
 #define TB_STOCK_SCHED_TOMORROW 0x30u    /* isTomorrowSchedule: byte */
-/* 1.0.7.22: the same WX_*, SCHED_*, stride and title values (port-1 DESIGN-BOARD-F9: the weather parser, stock's own
+/* 1.0.7.22: the same WX_*, SCHED_*, stride and title values (read in the weather parser, stock's own
  * snapshot reader, the slots' clear and assign). The weather member grew at its end; the slots keep the vector at +0 */
 /* The 32-bit libc++ layouts the stock data uses (named here for tools/check_layout.py, which refuses literal offsets). */
 #define TB_STD_STRING_SHORT_DATA 1u      /* std::string short form: byte 0 = size << 1, the bytes follow */

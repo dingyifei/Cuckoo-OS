@@ -321,7 +321,7 @@ void m8_hook_vm_event(void *event){
 #endif
 #if TIO_BOARD
  /* Board (board-emu-v2): after the module pages, which keep their keys; it takes the board's keys here only when
-  * built with TB_KEYS_IN_VM_CHAIN (owner decision D1) or TB_CLICK_IN_VM_CHAIN (stage 2's click fallback), otherwise it
+  * built with TB_KEYS_IN_VM_CHAIN or TB_CLICK_IN_VM_CHAIN (stage 2's click fallback), otherwise it
   * returns false and they reach the board key hook and the board's setState hook. */
  if(tb_guard_on()&&tb_vm_event(event))return;   /* TMG23 (R2): only while the board is on */
 #endif

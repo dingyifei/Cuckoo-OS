@@ -57,7 +57,7 @@ static RFView sample(void *ctx){
  v.pending_reply=field(h->ota,BR_OTA_PENDING_REPLY,4);
  return v;
 }
-/* Ruling 4: a session or an open segment. The session words are the UI thread's, which is this one. */
+/* A session or an open segment. The session words are the UI thread's, which is this one. */
 static bool copy_active(void *ctx){
  (void)ctx;const TDDState *d=lock_dump_any();
  return d&&(d->session||__atomic_load_n(&d->open,__ATOMIC_ACQUIRE));
@@ -267,7 +267,7 @@ void br_hook_local_start(void *ota){
 }
 
 /* ---------------------------------------------------------------- report */
-/* Ruling 3 point 6: the block's own report when it is reachable (stalled computed by the reader, for the limit
+/* The block's own report when it is reachable (stalled computed by the reader, for the limit
  * that holds then: rw_report), "running" for a worker in the table without one, else "not known". present: the task
  * table's answer just taken. The RWReport values are the TDBackupRefresh values 1 to 6. */
 static unsigned report(BRTarget *t,bool present){

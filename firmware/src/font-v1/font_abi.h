@@ -70,7 +70,7 @@ typedef struct {
 
 /* What the module's 24 px callbacks (font_test.c tft_glyph_dsc_x2, tft_glyph_bitmap_x2) write and read besides the font:
    the glyph descriptor a font's descriptor callback fills, and the draw buffer LVGL makes for the glyph. Many stock
-   functions read both; the readers that matter here, read on 1.0.7.22 (decomp drain-20261215/features/text24/RESULT.md):
+   functions read both; the readers that matter here, read on 1.0.7.22:
    the letter placement and the draw buffer reshape in LVGL's label code, the fmt_txt callbacks, and the GPU's letter
    callback. */
 #define TFT_ABI_GLYPH_OUT_FONT 0x0u     /* the font that answered: the chain walk writes it; a wrapper font puts its own base font there before it calls the base's bitmap callback */

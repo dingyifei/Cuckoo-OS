@@ -55,7 +55,7 @@ enum {
   TB_REC_MAIN_SLOTS = 32,
 };
 /* Main's item switches (DESIGN.md section 13), one bit each. Stage 1 draws the first four; stage 4c the rest (tb_mainlay.h
- * names bits 4 to 13). Stage 4c (BUILD-STAGE4.md C1): the built-in default's items are the owner's M1 set, bits 0 to 8
+ * names bits 4 to 13). The built-in default's items are bits 0 to 8
  * (date, battery, next event, top to-do, next turn, timer, event countdown, link lost, recording), in both built-in
  * variants (plain and TB_TEST_STRIP); the TB_TEST_CLOCKS records keep their four. */
 enum { TB_ITEM_DATE = 1u << 0, TB_ITEM_BATTERY = 1u << 1, TB_ITEM_EVENT = 1u << 2, TB_ITEM_TODO = 1u << 3 };
@@ -74,7 +74,7 @@ enum { TB_STATUS_NONE, TB_STATUS_TIME, TB_STATUS_BATTERY };
 #define TB_STATUS_MUST_BE_ZERO 0xf0u
 #define TB_FLAG_MODE_MASK 3u                             /* header flags: the board's selection mode */
 #define TB_FLAG_EXCEPTIONS 4u                            /* header flags: 4x2 by row, 2x2 by item */
-/* Stage 4b (BUILD-STAGE4.md B8a; 4a ruling 3): the table grows to the eight names of the pictures, so rule 30 accepts 0 to 8. */
+/* The eight page names of the pictures; rule 30 accepts 0 to 8. */
 enum { TB_TITLE_NONE, TB_TITLE_TOOLS, TB_TITLE_TODAY, TB_TITLE_QUICK, TB_TITLE_APPS, TB_TITLE_MEDIA, TB_TITLE_WORK, TB_TITLE_HOME,
        TB_TITLE_MORE, TB_TITLES };
 /* App ids. TB_APP_LIST is the stock app list; TB_APP_MYAPPS is TurboIO's own app shelf. The two test ids exist only in the
@@ -103,7 +103,7 @@ enum { TB_ACTION_DOWN = 1, TB_ACTION_UP = 2 };
  * ("Quick"), Left 1 = 2x4 tools, Main = automatic (stage 4c: the M1 items 0x01ff; pixel clock, L, bottom band,
  * 24-hour), Right 1 = 1x2 to-do list and schedule list, Right 2 = 4x2 eight row tiles (full frame), Right 3 = 4x4 "Apps":
  * twelve app tiles, My apps, an empty cell (Display, see the app ids) and the Dimmer and Brighter quick actions. Beyond:
- * brightness down at the left end, up at the right end (owner's decision B1). Every page uses the default selection mode
+ * brightness down at the left end, up at the right end. Every page uses the default selection mode
  * (status bits 2 to 3 zero); flags 0x0c give column, with the two exceptions, so Left 2 goes by item, Left 1 and Right 3
  * by column and Right 2 by row. 214 bytes.
  *

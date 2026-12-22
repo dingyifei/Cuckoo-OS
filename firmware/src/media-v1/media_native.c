@@ -67,7 +67,7 @@ TMedia *media_boot(void) {
 static bool linked(void) { void *m = nav_monitors(), *l = m ? nav_link(m) : NULL; return l && nav_bonded(l) && nav_connection(TIO_STOCK_LINK_CONNECTED); }
 
 /* The one install path (FIXCHECK §4). Only after the guard's decision is on and marked. TMG25: music from any app is always
- * on (the owner's decision 4, 2026-12-14): the stored switch record no longer gates it, only the boot guard, the anchor and
+ * on: the stored switch record no longer gates it, only the boot guard, the anchor and
  * a failure earlier this boot do. */
 static void try_install(TMedia *m, bool anchor_present) {
   if (!m->guard_seen || !anchor_present || m->ams.install_done || m->ams.disabled) return;
@@ -329,7 +329,7 @@ bool media_native_message(TMedia *m, const uint8_t *data, unsigned bytes, bool a
     (void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, out, sizeof out, NULL);
     return true;
   }
-  /* TMG25: music from any app is always on (the owner's decision 4, 2026-12-14; C38 never sends a SET). A query reads the
+  /* TMG25: music from any app is always on, and the phone never sends a SET. A query reads the
    * stored record before the guard, for the counters only, and asks the uplink for the whole set again; a SET, on or off,
    * whatever allowed says, is accepted and changes nothing: no write, no disable, no install. Both answer on. */
   TMRReply r = {.request = q.request, .op = q.op, .result = TMR_OK};

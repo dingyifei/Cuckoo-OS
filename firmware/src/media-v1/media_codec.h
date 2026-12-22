@@ -1,6 +1,6 @@
 #ifndef TIO_MEDIA_CODEC_H
 #define TIO_MEDIA_CODEC_H
-/* TMG24 music from any app (decomp dirty/tmg24-music/DESIGN-v2.1.md §5, §6). Shared byte-identical with the phone
+/* TMG24 music from any app. Shared byte-identical with the phone
  * (ios-addon/media_codec.{c,h}). Pure: no stock call, no allocation, no .data or .bss.
  *
  * Glasses to phone: one TMN1 record per message, as cmd "turbo_media_v1" on the business-15 uplink (tmn_uplink).
@@ -123,7 +123,7 @@ enum {
   TMC_W_RC_LIST,         /* supported-command mask (16) | list known on this link (8) | Remote Command notifications (8) */
   TMC_W_RC_COUNTS,       /* writes issued (8) | their completions (8) | commands answered without a write the iPhone saw: stale, not ready, unsupported, busy, an older id, a refused call (8; a refused call is also in the first count) | completions with a non-zero status (8) */
   TMC_W_RC_LAST,         /* last completion status (8) | last hand-off, post to the control thread in ms (8) | last write to completion in ms (16) */
-  /* Appended for the music wake-up measurement (decomp dirty/future-20261214/music-wake-measure/MEASURE-MUSIC-WAKE.md); never
+  /* Appended for the music wake-up measurement; never
    * renumber. Read-only counts since boot: read at the start and the end of a run and subtract. The 16-bit halves saturate
    * at 0xffff (a run that starts with one there needs a restart first); the full words wrap. */
   TMC_W_EU_KINDS = 56,   /* Entity Update notifications on our link, by the raw bytes: Track entity (16) | Player PlaybackInfo (16); the rest of TMC_W_NOTIFIES is other attributes or too short */

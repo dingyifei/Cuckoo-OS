@@ -6,7 +6,7 @@ unsigned fm_tile_count(void),fm_tile_id(unsigned),fm_tile_rank(unsigned);
 bool fm_tiles_apply(void *),fm_tiles_busy(void);
 void fm_tiles_forget(void *);
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
-/* 1.0.7.22 (port-1 step 4c): the records hook adopts the stored tile order and hide mask for an armed menu (remote_native.c);
+/* 1.0.7.22: the records hook adopts the stored tile order and hide mask for an armed menu (remote_native.c);
  * a changed order reaches stock's list through stock's own rebuild, and a language change through its relabel (menu10.c). */
 bool fm_tiles_adopt(void *,TTVisible *);
 void fm_tiles_unadopt(void *);

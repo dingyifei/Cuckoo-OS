@@ -42,9 +42,9 @@ extern void stock_refresh_label(void *,int);
 extern void stock_message(void *,const TIONativeMessage *);
 extern void native_unregister_wheel(void *),native_snap(void *),native_report_activity(void);
 #else
-/* 1.0.7.22 (port-1 step 4b, ruling R6): only the four entry trampolines and the message trampoline stay. The knob
+/* 1.0.7.22: only the four entry trampolines and the message trampoline stay. The knob
  * listener lives in stock's motion controller, and stock's own hide, event and destroy unregister it; another call is
- * not a no-op there (port-1 menu8-carousel-check F6), so the hooks below make none. */
+ * not a no-op there, so the hooks below make none. */
 extern void stock_show(void *),stock_hide(void *),stock_destroy(void *);
 extern bool stock_event(void *,void *);
 extern void stock_message(void *,const TIONativeMessage *);
@@ -338,7 +338,7 @@ void *m8_hook_ctor(void *app){
   return app;
 }
 #else
-/* 1.0.7.22 (port-1 step 4b, ruling R5). Size check and arming, right after the real constructor on the block
+/* 1.0.7.22. Size check and arming, right after the real constructor on the block
  * port_allocate_menu pre-filled:
  * (a) every word past the stock object still holds the fill, so the constructor wrote nothing there;
  * (b) the word the constructor leaves at -1 is -1 where stock_layout.h says (TIO_STOCK_MENU_CTOR_MARK);
@@ -366,7 +366,7 @@ void m8_hook_show(void *app){if(!tail(app)){if(m8_tail_canary_broken(app))trace(
 void m8_hook_show(void *app){if(!tail(app)){if(m8_tail_canary_broken(app))trace(142,0);stock_show(app);return;}retire(app);stock_show(app);(void)fm_menu_rows();fm_tiles_retry(app);(void)fm_tiles_apply(app);fm_show(app);}
 #endif
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
-/* ---- 1.0.7.22, port-1 step 4c (decision D22 (b)): the module tiles live in stock's own app list ----
+/* ---- 1.0.7.22: the module tiles live in stock's own app list ----
  * records: every list stock builds (menu build and rebuild, the only two calls of its builder) gets the visible module
  *   tiles appended after stock's records, in the stored order (menu_records.h); an unarmed menu gets stock's list only.
  * rebuild: stock rebuilds its list at every connect and disconnect, when the phone's list arrives and when an app is added
@@ -513,8 +513,7 @@ void m8_hook_wheel(void *app,int delta){
 #if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
   M8NativeTail *t=tail(app);int target=FM_STEP_NO_CONTROL;   /* an unarmed menu: stock steps it */
 #else
-  M8NativeTail *t=tail(app);   /* 1.0.7.22 (ruling R6): the page routing only. No edit calls this until step 4c's knob
-                                 * wrapper; with no page open the knob stays stock's. */
+  M8NativeTail *t=tail(app);   /* 1.0.7.22: the page routing only; with no page open the knob stays stock's. */
 #endif
   if(t){
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
@@ -546,7 +545,7 @@ void m8_hook_wheel(void *app,int delta){
 bool m8_hook_event(void *app,void *event){
   M8NativeTail *t=tail(app);
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
-  /* 1.0.7.22 (port-1 step 4c): while a module page is up, stock's list handler gets no key but confirm (the page checks
+  /* 1.0.7.22: while a module page is up, stock's list handler gets no key but confirm (the page checks
    * below) and back, so a knob step key cannot move its selection under the page. */
   if(t&&native_event_code(event)==TIO_STOCK_EVENT_KEY&&native_event_key(event)!=TIO_STOCK_KEY_CONFIRM&&native_event_key(event)!=TIO_STOCK_KEY_BACK&&m8_page_up(app))return true;
 #endif
@@ -589,8 +588,7 @@ bool m8_hook_event(void *app,void *event){
   native_report_activity();trace(31,ok);
   return true; /* Failure NEVER launches item 7 (Do Not Disturb). */
 #else
-  /* 1.0.7.22 (port-1 step 4b, ruling R6): stock launches every tile in its list; the module tiles' launch by id is
-   * step 4c's records and launch hooks. */
+  /* 1.0.7.22: stock launches every tile in its list; the module tiles' launch by id is in the records and launch hooks. */
   return stock_event(app,event);
 #endif
 }

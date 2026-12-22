@@ -2,9 +2,8 @@
 #define TIO_LOCK_STOCK_H
 /* Stock functions and data the PIN lock (lock-v1) calls or reads (1.0.6.11; the 1.0.7.22 addresses come from the rebase
    table, the layout values from stock_layout.h). Each name is a link.ld symbol that entered the
-   tree through the rebase table (REVIEWED_UNIVERSE_CHANGES addLinkld in tools/rebase_derive.py, addedCode/addedRam in
-   tests/rebase_independent_test.py). Behaviour notes come from the static lock RE (SYMBOLS.md, HOOKS.md); nothing here
-   was checked on a device. The entry-trampoline gates (trampolines.S, lock_hook_*) call the lock_refuse_* and
+   tree through the rebase table (REVIEWED_UNIVERSE_CHANGES addLinkld in tools/rebase_derive.py). Behaviour notes come
+   from reading the stock code. The entry-trampoline gates (trampolines.S, lock_hook_*) call the lock_refuse_* and
    lock_on_factory_reset functions declared at the end; lock-v1 defines them. */
 #include <stdbool.h>
 #include <stddef.h>

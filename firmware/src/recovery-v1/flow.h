@@ -22,7 +22,7 @@ typedef struct {
     bool (*launch_reserved)(void *);
     bool (*reserve_ready)(void *); /* same owner and no worker in the table */
     bool (*copy_active)(void *); /* session or open segment */
-    bool (*settled)(void *); /* an ordinary start with this build's receipt: nothing to do (RULING-2 amendment 3) */
+    bool (*settled)(void *); /* an ordinary start with this build's receipt: nothing to do */
 } RFOps;
 typedef struct {
     const RFOps *ops;
@@ -31,11 +31,11 @@ typedef struct {
     bool observed, fresh, init_seen, confirm_seen;
     bool waiting, consumed, blocked;
     bool settled; /* no attempt, no counter write and no worker in this start */
-    bool adopted; /* a confirm from ADOP: no automatic work in this start (DESIGN.md, Dec 15 ruling 1) */
+    bool adopted; /* a confirm from ADOP: no automatic work in this start */
 } RFState;
 /* Initialize only alongside a newly allocated service block. A repeated
  * init with the same block preserves this state and its consumed flag. */
-/* The attempt counter's part of "settled" (amendment 3.3, the counter rule): the last attempt ended well. counter: 0 to 3, or
+/* The attempt counter's part of "settled": the last attempt ended well. counter: 0 to 3, or
  * RF_COUNTER_ABSENT, or RF_COUNTER_BAD (malformed, unreadable, or a volume that isn't mounted). temporary_absent matters
  * only for an absent counter: a cut inside the counter's replacement leaves the count in the temporary file. The receipt's
  * part is br_receipt_fits. One copy for hooks.c and the model test. */

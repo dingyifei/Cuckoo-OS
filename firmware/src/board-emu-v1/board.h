@@ -3,13 +3,11 @@
 /* EMU-ONLY (emulator only, never a release, never a device): the P3e custom board (1.0.5.12 emulator prototype) ported to
  * stock 1.0.6.11. Our own 540x220 view sits over the stock BoardView inside the stock ViewManager; the stock BoardView keeps
  * running underneath, so DashboardManager pushes and the stock data path keep working. board.c refuses to compile unless
- * build.py says the tree is emuOnly (TIO_EMU_ONLY=1, TIO_RELEASE_LABEL = the EMU-ONLY-<NAME> label of RELEASE). Design,
- * evidence and the owner's open decisions: DESIGN.md and OWNER-DECISIONS.md in the private board notes (not in the repo).
+ * build.py says the tree is emuOnly (TIO_EMU_ONLY=1, TIO_RELEASE_LABEL = the EMU-ONLY-<NAME> label of RELEASE).
  *
  * Stock BoardView layout on 1.0.6.11 and 1.0.7.22. These stay board-local on purpose: src/stock_layout.h admits only values
- * with two witnesses in tests/stock_layout_witnesses.json, and these have not been through that process (DESIGN.md lists the
- * instructions each one was read from on 1.0.6.11; the 1.0.7.22 column was read from the same instructions in the 1.0.7.22
- * AP, port-1 lane board-emu-v1-dashboard PORT.md). Stock addresses are in link.ld and build-inputs.json (emuOverlay), not
+ * with two witnesses in tests/stock_layout_witnesses.json, and these have not been through that process (the
+ * 1.0.7.22 column was read from the same instructions as the 1.0.6.11 one). Stock addresses are in link.ld and build-inputs.json (emuOverlay), not
  * here. The base comes from build.py's TD_STOCK_* defines; TD_STOCK_10722 is not defined until build.py knows that base. */
 #include <stdint.h>
 #include <stdbool.h>
@@ -48,18 +46,18 @@
 #define TB_ROWS 3u
 #define TB_TXT 40u
 #ifndef TB_TICK_MS
-#define TB_TICK_MS 100u                  /* owner decision D2: P3e's 100 ms */
+#define TB_TICK_MS 100u                  /* P3e's 100 ms */
 #endif
 #define TB_W 540
 #define TB_H 220
 
-/* Owner decision D1 (OWNER-DECISIONS.md): where the board's wheel keys are taken. 0 (default, P3e): at the stock BoardView key
+/* Where the board's wheel keys are taken. 0 (default, P3e): at the stock BoardView key
  * handler (m8_hook_board_event), after stock's Do Not Disturb overlay, wake and screen gates. 1: first, in m8_hook_vm_event's
  * module chain (tb_vm_event), before those gates; tb_vm_event then reproduces the first two gates only. */
 #ifndef TB_KEYS_IN_VM_CHAIN
 #define TB_KEYS_IN_VM_CHAIN 0
 #endif
-/* Owner decision D5: 1 puts P3e's cover step back into the tick, as a safety net for stock children that appear outside
+/* 1 puts P3e's cover step back into the tick, as a safety net for stock children that appear outside
  * show and applyDashboardUpdate. 0 (default, the goal): cover only at show, at applyDashboardUpdate and at a page change. */
 #ifndef TB_COVER_IN_TICK
 #define TB_COVER_IN_TICK 0

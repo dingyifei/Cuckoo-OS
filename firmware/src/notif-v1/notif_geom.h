@@ -40,12 +40,12 @@ void notif_card_lift_thunk(void *card, uint32_t align, int32_t x, int32_t y);
 #define NOTIF_GEOM_TEXT_W (NOTIF_GEOM_CONTENT_W - NOTIF_GEOM_LABEL_X)                     /* 490 */
 #define NOTIF_GEOM_LIFT_Y 2       /* the card's top offset in the page root (stock 8) */
 #define NOTIF_GEOM_STOCK_W 524    /* the layout's W for every card but smartflight's (472) */
-#define NOTIF_GEOM_BODY_LINE_SPACE 0    /* the body's text line space: pitch 18 = the 18 px line + 0 (owner, 2026-12-06) */
+#define NOTIF_GEOM_BODY_LINE_SPACE 0    /* the body's text line space: pitch 18 = the 18 px line + 0 */
 #define NOTIF_GEOM_STOCK_LINE_SPACE 6   /* the body's text line space the card build sets, once */
-/* Stepped intensity (owner, 2026-12-06: "dim app name and bell only"): on a geometry card the app name label draws at
+/* Stepped intensity: on a geometry card the app name label draws at
    lens-mid and the 24 px icon (the bell, or the item's category icon) at opa 0x77, which is lens-mid on full-intensity
    art; the title, subtitle and body keep stock's lens-full. Lens-mid is common-v1/tio_ui.h's TIO_LENS_MID, whose rule
-   says 18 px or larger; the 16 px card's app name is the owner's exception. A card that keeps stock gets stock's values
+   says 18 px or larger; the 16 px card's app name is an exception. A card that keeps stock gets stock's values
    back: lens-full (the label style function's colour) and opa 255 (the default; no stock code sets the icon's opa). */
 #define NOTIF_GEOM_APP_COLOR 0x007700u    /* lens-mid (TIO_LENS_MID) */
 #define NOTIF_GEOM_ICON_OPA 0x77u         /* lens-mid on full-intensity art */

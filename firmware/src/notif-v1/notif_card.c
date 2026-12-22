@@ -1,5 +1,4 @@
-/* TMG23: the notification card at 16 px (decomp dirty/emu/tmg23-notif: static/STATIC.md, design/DESIGN.md, size16/SIZE16.md;
-   build lane u16), under the board guard (paging/CARD-GUARD.md).
+/* TMG23: the notification card at 16 px, under the board guard.
 
    TMG22 put 12 px pixel tables ahead of Roboto on the 20 px default-chain font. The card asks for that font for its four
    text labels (app name, subtitle, title, body) and measures with it, so on TMG22 it draws 12 px text in rows sized
@@ -14,8 +13,7 @@
    with the same font, so the line count it gives the body box is computed with the label's own glyph widths, and DOT
    cuts the rest with "...". Header widths are measured with it too.
 
-   The guard (CARD-GUARD.md; the manager's ruling: "guard tripped or off = TMG22 behaviour for everything TMG23 adds, the
-   card's look included"). G = notif_card_on() (notif_card.h), the board guard's per-boot decision. A fault in card
+   The guard: tripped or off, everything TMG23 adds is gone and TMG22's behaviour is back, the card's look included. G = notif_card_on() (notif_card.h), the board guard's per-boot decision. A fault in card
    drawing that comes with a notification soon after every boot would otherwise repeat on a tripped boot too, with
    nothing switching the card back. With G false every card site makes stock's call alone and writes nothing, so a
    tripped, off or pre-decision boot draws TMG22's card.

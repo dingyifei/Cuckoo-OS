@@ -26,7 +26,7 @@
  *
  * The speed is the counts of about the last TKF_WINDOW_MS ms, kept as a leaking sum, so it needs the time of each event and nothing
  * else. 160 counts in 64 ms are 2500 counts a second, a little over one turn a second (a turn is about 2000 counts by the estimate in tokens.json). The
- * thresholds are a first guess; the owner's glasses decide. */
+ * thresholds are a first guess. */
 #include <stdbool.h>
 #include <stdint.h>
 enum {TKF_OFF,TKF_NORMAL,TKF_STRONG,TKF_LEVELS};   /* the setting: off, at most 2 items for 1, at most 3 for 1 */

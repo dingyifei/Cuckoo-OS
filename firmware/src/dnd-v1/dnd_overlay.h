@@ -1,10 +1,8 @@
 #ifndef DND_OVERLAY_H
 #define DND_OVERLAY_H
-/* TMG25: stock focus mode's full-screen overlay ("Do Not Disturb" on the glasses) in our art style and font
-   (decomp dirty/tmg24-music: TMG25-DND-RESTYLE-SCOPE-20261214.md options (i) and (ii); owner decisions 8 to 10 of
-   2026-12-14). Stock's own wording stays, in every language: no label's text is written here. The restyle applies only
-   in a language whose every overlay label our pixel tables draw: en-US, zh-CN, es-ES, fr-FR and it-IT (owner ruling of
-   2026-12-14, "hold restyle for those languages for now"); in any other language the overlay is stock's untouched.
+/* TMG25: stock focus mode's full-screen overlay ("Do Not Disturb" on the glasses) in our art style and font.
+   Stock's own wording stays, in every language: no label's text is written here. The restyle applies only
+   in a language whose every overlay label our pixel tables draw: en-US, zh-CN, es-ES, fr-FR and it-IT; in any other language the overlay is stock's untouched.
 
    Two parts, three BL call sites ('Call site dnd_lottie' and 'Call site dnd_refresh_ensure' are edits of the rebase table,
    'Call site dnd_refresh_lang' is a build-inputs.json newOnly edit):
@@ -52,7 +50,7 @@
 #define DND_LINE_DY (DND_LINE_CY - DND_SCREEN_CY)
 #define DND_FONT_PX TIO_FONT_TITLE                  /* lens-title: tft_page_font(24) */
 #define DND_LINES_MAX 2                             /* two wrapped lines fit band B; a third would not */
-_Static_assert(DND_FONT_PX == 24, "the overlay text is the 24 px default-chain font (owner decision 9)");
+_Static_assert(DND_FONT_PX == 24, "the overlay text is the 24 px default-chain font");
 _Static_assert(DND_LINE_CY - DND_LINES_MAX * DND_FONT_PX / 2 >= TIO_PAGE_M1 &&
                DND_LINE_CY + DND_LINES_MAX * DND_FONT_PX / 2 <= TIO_PAGE_B1, "two 24 px lines centred on band B stay in band B");
 _Static_assert(DND_LINE_CY - (DND_LINES_MAX + 1) * DND_FONT_PX / 2 < TIO_PAGE_M1, "DND_LINES_MAX is band B's limit");

@@ -31,8 +31,8 @@ static void *slot(const void *view, uint32_t off) { return (void *)(uintptr_t)wo
 
 /* The languages in which every Do Not Disturb label of stock 1.0.7.22 is drawn by the module's 24 px tables, by stock's
    own language codes. tests/dnd_coverage_test.py reads stock's tables and checks that this list is exactly those
-   languages. The restyle applies only while the glasses use one of them (owner ruling of 2026-12-14: in every other
-   language the overlay stays stock's). */
+   languages. The restyle applies only while the glasses use one of them; in every other
+   language the overlay stays stock's. */
 static const char dnd_covered[][6] = {"en-US", "zh-CN", "es-ES", "fr-FR", "it-IT"};
 
 /* Whether code (NUL-terminated) equals want: reads code only while it still matches, so a shorter code stops at its NUL. */

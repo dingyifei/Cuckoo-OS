@@ -74,7 +74,7 @@ static inline bool m8_tail_fill_intact(void *app){
   for(uint32_t off=TIO_STOCK_MENU_BYTES;off+4u<=TIO_TAIL_END;off+=4u)if(*(volatile uint32_t *)((uint8_t *)app+off)!=TIO_TAIL_FILL)return false;
   return true;
 }
-/* The carousel replacement roles. 1.0.7.22 has no fixed-frame carousel to replace (port-1 step 4b, ruling R6): none of
+/* The carousel replacement roles. 1.0.7.22 has no fixed-frame carousel to replace: none of
  * them is built there, so a 1.0.7.22 caller fails to compile. */
 #if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 int m8_hook_frame_start(int index);

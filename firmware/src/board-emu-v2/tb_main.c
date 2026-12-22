@@ -203,7 +203,7 @@ static void relevant(const uint8_t *strip,const TBData *d,const TBCtx *x,const T
   if((items&TB_ITEM_PLAY)&&lv->music_playing&&lv->music_age_ms<30000u)lines|=1u<<TB_LN_PLAY;
   if((items&TB_ITEM_BATTERY)||tb_batt_low(x->level))chips|=1u<<TB_CH_BATT;   /* C-Q4: low battery with the switch off */
   if((items&TB_ITEM_REC)&&rec)chips|=1u<<TB_CH_REC;
-  if(!lv->phone)chips|=1u<<TB_CH_LINK;                                  /* its switch is ignored (manager's ruling) */
+  if(!lv->phone)chips|=1u<<TB_CH_LINK;                                  /* its switch is ignored */
   if((items&TB_ITEM_WEATHER)&&d->wx_have)chips|=1u<<TB_CH_WEATHER;
   in->lines=(uint8_t)lines;
   in->chips=(uint16_t)chips;

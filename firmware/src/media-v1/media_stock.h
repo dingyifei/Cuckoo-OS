@@ -1,11 +1,10 @@
 #ifndef TIO_MEDIA_STOCK_H
 #define TIO_MEDIA_STOCK_H
-/* The stock entries the AMS hook uses (DESIGN-v2.1.md §1, §3). The four controls entries stay together in the
- * 1.0.7.22 newOnly block, including the post and lock that TMG25(18) moved to the source branch's earlier table.
+/* The stock entries the AMS hook uses. The four controls entries stay together in the
+ * 1.0.7.22 newOnly block.
  * No stock RAM address is written in this
  * tree: the three RAM addresses are read at run time from the literal pool of a pinned stock function (media_stock.c),
- * whose bytes are fixed by the pinned stock AP. Shape checks of these entries were run privately on the pinned AP and
- * are not part of the gate (decomp dirty/tmg24-music). */
+ * whose bytes are fixed by the pinned stock AP. */
 #include <stdbool.h>
 #include <stdint.h>
 /* ANCS's client callbacks, the originals of the five table words (exact signatures in media_hooks.h). */
@@ -30,7 +29,7 @@ extern uint8_t stock_gattc_subscribe(void *, uint16_t, uint16_t);
  * entry reset, the device table (entries of 0x18, the discovery byte at +5). Data, never called; each row's byte pin
  * covers the instruction itself. */
 extern const uint8_t stock_ancs_cbtab_ldr[], stock_ancs_slots_ldr[], stock_ancs_dev_ldr[];
-/* TMG25 (remote commands; decomp dirty/tmg24-music/TMG25-HANDOFF-STUDY-20261214.md §2, §6). A fourth LDR (literal), in ANCS's
+/* TMG25 (remote commands). A fourth LDR (literal), in ANCS's
  * disconnect callback, loads ANCS's recursive mutex, the one that callback frees a conn under and that ANCS takes before its
  * own Control Point write; data, never called. rnlink's queue post (fn, code, arg, len, ctx): ctx 0 is its control queue,
  * whose thread (the client socket's task group, higher priority than the LVGL task) runs fn(code, arg) and then frees a

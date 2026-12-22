@@ -52,7 +52,7 @@ extern void tio_lv_obj_set_style_bg_color(void *,uint32_t,uint32_t),tio_lv_obj_s
 extern unsigned tio_lang_stored(void);
 #include "../lock_stock.h"   /* pmu_rtc_epoch, kws_enable/disable, key_queue_flush, ots_topic_read, neck_send, the gate prototypes */
 #include "lock_motion_wire.h"
-/* TMG23 wheel hold (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, section 4): the shared card predicate
+/* TMG23 wheel hold: the shared card predicate
  * tio_card_up (stage 1 loads, then the off switch G = the board guard's decision, then the stock calls) and the card
  * features' one test switch TIO_HOLD_FAULT_TEST, both from this header. */
 #include "notif-v1/notif_card_up.h"
@@ -107,7 +107,7 @@ typedef struct {
                           heap state that any thread can find; zeroed at boot with the rest, never touched by the lock */
  const void *card_font;   /* TMG23 notification card's 16 px font (notif-v1/notif_card.c), UI thread only: kept here for the
                              same reason; NULL from boot until the first card makes it, never freed, never touched by the lock */
- /* TMG23 wheel hold (wheel_read_held below), UI thread only: the kept remainder of a held knob gesture (owner answer 5), in
+ /* TMG23 wheel hold (wheel_read_held below), UI thread only: the kept remainder of a held knob gesture, in
   * raw counts, |card_acc| <= HOLD_KEEP * 600; card_d is the detent it was counted against, card_ms the time of the last
   * sample that moved it. Zeroed at boot with the rest. Never a gate: read only inside the held read, after the whole card
   * predicate (G included) is true at that call; cleared on the first stock poll after a hold. */
@@ -199,8 +199,7 @@ static void cover_drop(LockCtl *c){
 }
 /* TMG27: the PIN screen's band T labels (hint, time, battery) in our pixel font. They are lens-label (18 px); pinfont(3) gives
  * them turbo-px16, tft_page_font16 (font-v1/font_test.c): the 16 px Unifont cell, line height 18, from the 20 px node's block, at
- * Small and at Medium alike, so the text size the wearer chose for RayNeo's pages doesn't change them. (pinfont(1) and (2) used
- * the 12 px tables; the owner asked for about 16 px.) Only when lock_view.c's tlv_pin_text_covered says that font is one of the
+ * Small and at Medium alike, so the text size the wearer chose for RayNeo's pages doesn't change them. Only when lock_view.c's tlv_pin_text_covered says that font is one of the
  * module's tables and holds every text the three labels can show in this cover's language; otherwise (the fonts not installed
  * yet, as on 1.0.7.22 before the first frame, or a text it lacks) all three keep stock's 18 px font, as before. Each label keeps
  * its box's x and width; its height becomes the font's line and it moves down by half the difference, so the 18 px line (ink in
@@ -585,7 +584,7 @@ static int32_t wheel_drain(void *indev){
 #define HOLD_IDLE_MS 250u    /* a remainder older than this, counted from the last sample, is dropped */
 #define HOLD_NOISE 8         /* the TIO noise floor, as wr_input_wheel: a sum within +-8 moves nothing */
 /* The held read: the card owns the knob (tio_card_up was true at this call). No raw broadcast. At most one step and one
- * activity call per call; whole detents beyond it are kept in c->card_acc (owner answer 5) and come out one per call.
+ * activity call per call; whole detents beyond it are kept in c->card_acc and come out one per call.
  * Returns false when stock must run this poll instead (a malformed read before any sample); the caller then clears the remainder and calls
  * stock in tail position. Out of line, so that buf is never on the stack under stock's raw-wheel chain. */
 static __attribute__((noinline)) bool wheel_read_held(LockCtl *c,uint8_t *ctx,uint8_t *d){

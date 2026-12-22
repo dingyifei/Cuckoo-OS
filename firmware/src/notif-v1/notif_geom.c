@@ -1,14 +1,13 @@
-/* TMG23: the notification card's geometry (decomp dirty/emu/tmg23-notif geometry/GEOMETRY.md, geometry.json
-   'best-combined', geometry/render/GEOREND.md, geometry/h3/H3.md; build lane u16/build/BUILD16.md).
+/* TMG23: the notification card's geometry.
 
-   The owner chose (2026-12-06): square corners, the 1 px border kept, padding 4 on all four sides, a 532 px card, title
+   Square corners, the 1 px border kept, padding 4 on all four sides, a 532 px card, title
    and body without the 32 px indent (they start under the 24 px icon; the app name stays beside it), the card 6 px
    higher. At 16 px the title and body get 522 px instead of 472, the full card is 168 px tall instead of 178, and the
    dismiss pill drops below the card (its own rule: below when the card's bottom + 8 + the pill fits the page root),
    so it no longer covers the last body line.
 
    Two stock calls in the card's align step (r4 = the page there) are retargeted; addresses and the census of callers
-   are in BUILD16.md (decomp dirty/emu/tmg23-notif/u16/build) and tests/notif_geom_image_test.py:
+   are in tests/notif_geom_image_test.py:
    - 'Call site notif_geometry', the step's layout pass on the card. notif_card_geometry makes that call, then sets the
      geometry from what stock's card layout wrote on its last pass. The align step runs at the end of every layout
      pass, after the card build, at the end of show_item, in both show paths and two more; it is never called from
@@ -33,15 +32,14 @@
      reply bar  x = (card width - its width) / 2, y = panel height + 8
    No label's y or height changes, and the body box is stock's (n lines measured at 472 px, n * 26 + (n - 1) * 6 tall).
 
-   Pitch 18 (decomp dirty/emu/tmg23-notif morelines/MORELINES.md; the owner chose it on 2026-12-06): a shown body also
+   Pitch 18: a shown body also
    gets text line space 0 instead of the 6 the card build gave it. The body is a DOT label with a fixed height, so LVGL
    draws as many lines as fit in stock's box at the label's own pitch, the font's 18 px line + the line space: a full
    card's 90 px box holds 5 lines at pitch 18 instead of 4 at 24, with the card's size unchanged. The style change makes
    the label redo its text and dots on its own. Stock's own measure passes a constant 6 to the text size function and
    never reads the style back, so the layout's box and line count are the same with either line space.
 
-   Stepped intensity (decomp dirty/emu/tmg23-notif design-tweaks/COST.md T1; the owner chose "dim app name and bell
-   only" on 2026-12-06): the app name label (TIO_STOCK_NOTIF_CARD_APPNAME) gets text colour lens-mid 0x007700 and the 24
+   Stepped intensity: the app name label (TIO_STOCK_NOTIF_CARD_APPNAME) gets text colour lens-mid 0x007700 and the 24
    px icon (TIO_STOCK_NOTIF_CARD_ICON, an
    image: the bell, or the item's category icon; text colour does not reach it) gets opa 0x77, on every geometry pass,
    shown or hidden, so the two follow this pass's decision alone. The title, subtitle and body are not written: they keep
@@ -77,7 +75,7 @@
    least one text label must be shown (the empty card keeps stock). Each pointer is checked before use. The thunks run
    on the LVGL thread inside stock's own calls; nothing is allocated and nothing is kept.
 
-   The guard (decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md; tmg23n(9)): both entries read G (notif_card_on, the board
+   The guard: both entries read G (notif_card_on, the board
    guard's per-boot decision) after their stock call and their loads, and before any other call. G false writes nothing:
    notif_card_geometry returns after the stock layout pass (not even the restore below runs: it would rewrite values
    stock already holds), and notif_card_lift_y gives stock's y, so the align step is TMG22's. One exception (TMG24 F2):
@@ -90,9 +88,9 @@
    after the guard's decision moves the font, the geometry, pitch 18 and the lift together, and an align step after the
    decision on an item laid out before it (onShow's re-show) keeps the whole card stock. The restore path below then
    runs only on a G-true pass whose labels carry the card font, as before for a reused card object.
-   The stepped intensity above (tmg23n(6b)) sits behind the same two returns: with G false, or before this card's labels
+   The stepped intensity above sits behind the same two returns: with G false, or before this card's labels
    carry the card font, neither the app name's colour nor the icon's opa is written, so a tripped, off or pre-decision
-   boot keeps stock's lens-full and opa 255 (the manager's ruling: guard off = stock colours). Writing the icon's opa
+   boot keeps stock's lens-full and opa 255 (guard off = stock colours). Writing the icon's opa
    there would also add a local style property, and so an allocation, that TMG22 never makes (stock gives the icon
    none). */
 #include "notif-v1/notif_geom.h"
@@ -142,7 +140,7 @@ static void intensity(const uint8_t *page, int on)
   if (icon) menu_opa(icon, (uint8_t)(on ? NOTIF_GEOM_ICON_OPA : NOTIF_GEOM_STOCK_OPA), SEL_MAIN);
 }
 
-/* TMG24 F2 (decomp dirty/emu/tmg23-board review/card slice3.md F2): G went from true to false within this boot (the guard's
+/* TMG24 F2: G went from true to false within this boot (the guard's
    walk of at most 512 timers), and this card object took the geometry on an earlier G-true pass. Its icon then holds opa
    0x77, which only intensity() writes on a geometry card (nothing in stock's card code writes the icon's opa; the census
    is in tests/notif_geom_image_test.py) and which no G-true pass leaves on a card that keeps stock. Read only. A card font

@@ -21,8 +21,7 @@ extern bool tb_guard_on(void);   /* board-emu-v2/tb_guard.c: this boot's guard d
    guard's timer, then two loads; no file, no allocation). False before this boot's decision (about 29.5 s into an
    emulator boot), on a tripped, off or failed boot, and in a tree without the board (TIO_BOARD 0). It can only force
    stock: every card site tests it after its stock call and its loads, and writes nothing of TMG23's when it is false. It
-   cannot go from true to false within a boot except at the guard walk's 512-timer cap (decomp dirty/emu/tmg23-notif/paging
-   CARD-GUARD.md section 2). LVGL thread only: tb_guard_allow makes its block findable before it stores the decision, so a
+   cannot go from true to false within a boot except at the guard walk's 512-timer cap. LVGL thread only: tb_guard_allow makes its block findable before it stores the decision, so a
    caller off that thread could read "on" too early. Every caller is a card site inside stock's Notification page
    functions, or notif_card_font_guarded, called only from the music page's rows_font when the page is built
    (music_service.c enter, from the launcher message handler or a menu key event); all of these run on the LVGL thread. */

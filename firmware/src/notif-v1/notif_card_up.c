@@ -1,7 +1,6 @@
-/* TMG23: the one shared predicate of the card features (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2,
-   section 3; static evidence for every input is in that section's table). LVGL thread only.
+/* TMG23: the one shared predicate of the card features. LVGL thread only.
 
-   Order matters (section 3.1):
+   Order matters:
    - Stage 1 (tio_card_shown, notif_card_up.h) is five byte and word loads from the never-freed Notification singleton, with
      no call. It fails first with no card, between cards, and over a reply-bar or suggestion card.
    - Stage 2 is G, tb_guard_on() (board-emu-v2/tb_guard.c), read through notif_card_on() (notif_card.h): a walk of at most 512 LVGL timers to the board guard's timer,
