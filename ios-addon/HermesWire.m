@@ -35,13 +35,18 @@ NSURL *TIOHermesRunURL(NSURL *base,NSString *runID,NSString *part) {
     NSString *address=[base.absoluteString stringByAppendingFormat:@"/v1/runs/%@",runID];
     return [NSURL URLWithString:part?[address stringByAppendingFormat:@"/%@",part]:address];
 }
-NSData *TIOHermesStartBody(NSString *question) {
+NSData *TIOHermesStartBody(NSString *question,NSDate *asked,NSDate *sent) {
     NSString *input=[Text(question) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if(!input.length||input.length>16000)return nil;
-    // Added to Hermes' own instructions, not in their place. Nothing about the user or the phone goes along.
+    // Added to Hermes' own instructions, not in their place. Of the user and the phone only the time and its zone go along.
     NSString *rules=@"This question was spoken to smart glasses and recognised by machine, so words may be wrong. The answer is shown on a very small screen and may be read aloud. Answer in the language of the question, in one to three short sentences of plain text: no Markdown, no lists, no tables, no links. If the question asks for something that takes long, do it and put the result first.";
+    NSISO8601DateFormatter *time=[NSISO8601DateFormatter new];time.timeZone=NSTimeZone.localTimeZone;
+    NSString *at=[time stringFromDate:asked];
+    rules=[rules stringByAppendingString:sent?[NSString stringWithFormat:@" It was asked at %@ but is sent only now, at %@: do nothing whose time has passed, and say so.",at,[time stringFromDate:sent]]
+        :[NSString stringWithFormat:@" It was asked at %@. If a clock you can read shows more than ten minutes later, do nothing whose time has passed, and say so.",at]];
     return [NSJSONSerialization dataWithJSONObject:@{@"input":input,@"instructions":rules} options:NSJSONWritingSortedKeys error:nil];
 }
+NSString *TIOHermesBodyQuestion(NSData *body) {NSString *input=Text(Object(body)[@"input"]);return input.length?input:nil;}
 NSData *TIOHermesApprovalBody(BOOL allow,NSString *requestID) {
     NSMutableDictionary *body=[@{@"choice":allow?@"once":@"deny"} mutableCopy];
     if(requestID.length)body[@"request_id"]=requestID;
@@ -62,7 +67,8 @@ BOOL TIOHermesCapable(NSData *body) {
 }
 NSString *TIOHermesProblemKey(TIOHermesProblem problem) {
     static NSString *const names[]={[TIOHermesNoConnection]=@"noConnection",[TIOHermesBadToken]=@"token",[TIOHermesNotHermes]=@"notHermes",[TIOHermesBusy]=@"busy",[TIOHermesDown]=@"down",[TIOHermesRejected]=@"rejected",
-        [TIOHermesRunFailed]=@"failed",[TIOHermesRunStopped]=@"stopped",[TIOHermesRestarted]=@"restarted",[TIOHermesLost]=@"lost",[TIOHermesTooMany]=@"tooMany",[TIOHermesNotStopped]=@"notStopped"};
+        [TIOHermesRunFailed]=@"failed",[TIOHermesRunStopped]=@"stopped",[TIOHermesRestarted]=@"restarted",[TIOHermesLost]=@"lost",[TIOHermesTooMany]=@"tooMany",[TIOHermesNotStopped]=@"notStopped",
+        [TIOHermesFull]=@"full",[TIOHermesUnsent]=@"unsent"};
     NSString *name=problem>0&&problem<sizeof names/sizeof *names?names[problem]:nil;
     return [@"hermes.problem." stringByAppendingString:name?:@"failed"];
 }

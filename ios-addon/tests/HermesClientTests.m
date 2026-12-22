@@ -73,7 +73,9 @@ static NSMutableArray<NSString *> *Seen;   // what the turn got
 static NSMutableArray<NSString *> *Notes;
 static TestClient *Client(void) {
     TestClient *c=[[TestClient alloc]initWithStore:Store address:^{return Base?TIOHermesBase(Base):nil;} key:^(NSURL *base){assert([base.absoluteString isEqual:Base]);return Key;}];
-    c.clock=^{return Now;};c.after=^(double s,dispatch_block_t work){assert(s>=0);[Timers addObject:@[@(Now+s),[work copy]]];};
+    // Each client has its own list: what a case left open ends after a minute of real time, and must not reach a later case.
+    NSMutableArray *timers=Timers;
+    c.clock=^{return Now;};c.after=^(double s,dispatch_block_t work){assert(s>=0);[timers addObject:@[@(Now+s),[work copy]]];};
     c.notify=^(TIOHermesTask *t,unsigned what,TIOHermesProblem problem){[Notes addObject:[NSString stringWithFormat:@"%x/%d %@",what,problem,t.answer.full]];};
     return c;
 }
@@ -376,10 +378,141 @@ static void Notices(void) {
     assert([TIOHermesExcerpt(hundred,100) isEqual:hundred]&&[TIOHermesExcerpt(@" a\n b ",100) isEqual:@"a b"]&&!TIOHermesExcerpt(@"",100).length);
 }
 
+// ---- Questions that are kept
+static NSURL *File;
+static TestClient *Keeping(void) {TestClient *c=Fresh();[NSFileManager.defaultManager removeItemAtURL:File.URLByDeletingLastPathComponent error:nil];c.waitingFile=File;[c restore];return c;}
+static TestClient *Again(void) {Asked=[NSMutableArray new];Timers=[NSMutableArray new];TestClient *c=Client();c.waitingFile=File;[c restore];return c;}   // the app was closed and opened
+static NSArray<NSDictionary *> *OnFile(void) {NSData *d=[NSData dataWithContentsOfURL:File];return d?[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]:nil;}
+static void NoLink(void) {for(int i=0;i<4;i++){[Last() fail:NSURLErrorNotConnectedToInternet];Settle();if(i<3){NSUInteger n=Asked.count;Pass(1<<i);Next(n+1);}}}
+static TIOHermesTask *Keep(TestClient *c,NSString *question) {TIOHermesTask *t=Ask(c,question);NoLink();assert([Seen.lastObject isEqual:Saw(TIOHermesShowKept,0,@"")]);return t;}
+static void Change(NSDictionary *more) {   // what the file says of its first question
+    NSMutableArray *rows=[OnFile() mutableCopy];NSMutableDictionary *row=[rows[0] mutableCopy];[row addEntriesFromDictionary:more];rows[0]=row;assert([J((id)rows) writeToURL:File atomically:YES]);
+}
+static void Kept1(void) {
+    // Not stored before it is certain that it can't be sent, then in the file alone, out of backups, readable after the first unlock.
+    TestClient *c=Keeping();TIOHermesTask *t=Ask(c,@"My secret question");assert(!OnFile());Server *first=Last();NoLink();
+    assert(t.phase==TIOHermesWaiting&&t.why==TIOHermesNoConnection&&OnFile().count==1&&!Kept(@"secret")&&!Stored()&&[OnFile()[0][@"sent"] isEqual:@NO]);
+    NSNumber *out=nil;[File removeCachedResourceValueForKey:NSURLIsExcludedFromBackupKey];[File getResourceValue:&out forKey:NSURLIsExcludedFromBackupKey error:nil];assert(out.boolValue);
+    assert([[NSFileManager.defaultManager attributesOfItemAtPath:File.path error:nil][NSFilePosixPermissions] shortValue]==0600);
+    // The app ends. The next launch sends it under the same key and conversation, says that it is late, and stores first that it may arrive.
+    c=Again();assert(c.tasks.count==1);t=c.tasks[0];assert([t.question isEqual:@"My secret question"]);Pass(0);Server *again=Next(1);
+    assert([Body(again)[@"instructions"] containsString:@"is sent only now"]&&[Body(again)[@"input"] isEqual:Body(first)[@"input"]]&&[Header(again,@"Idempotency-Key") isEqual:Header(first,@"Idempotency-Key")]&&[Header(again,@"X-Hermes-Session-Key") isEqual:Header(first,@"X-Hermes-Session-Key")]);
+    assert([OnFile()[0][@"sent"] isEqual:@YES]);
+    // Taken: the file is gone, the run is a background task, and its answer a notification.
+    [again answer:202 json:@{@"run_id":Run}];Wait(^BOOL{return t.phase==TIOHermesAway;});assert(![File checkResourceIsReachableAndReturnError:nil]&&Stored().count==1&&!Kept(@"secret"));
+    Pass(5);[Next(2) answer:200 json:@{@"run_id":Run,@"status":@"completed",@"output":@"Three letters."}];Wait(^BOOL{return t.phase==TIOHermesEnded;});
+    assert([Notes isEqual:@[Saw(TIOHermesNotifyDone,0,@"Three letters.")]]&&c.answers[0]==t);Pass(100000);assert(Asked.count==2);
+}
+static void Kept2(void) {
+    // The answer to a start is lost: the next one has the same key, so Hermes gives the same run.
+    TestClient *c=Keeping();TIOHermesTask *t=Keep(c,@"One");Pass(30);[Next(5) fail:NSURLErrorNetworkConnectionLost];Settle();assert([OnFile()[0][@"sent"] isEqual:@YES]);
+    NSString *key=Header(Last(),@"Idempotency-Key");NSData *bytes=Last()->body;[c tryWaiting];assert([Header(Next(6),@"Idempotency-Key") isEqual:key]&&[Last()->body isEqual:bytes]);[c tryWaiting];Settle();assert(Asked.count==6);
+    // Deleted while it is out: closed, off the file, never sent again, also after a launch.
+    [t stop];assert(!OnFile()&&!c.tasks.count);[c tryWaiting];Pass(100000);assert(Asked.count==6&&!Notes.count);c=Again();Pass(100000);assert(!Asked.count);
+    // The bytes on file go out as they are when a start may have arrived: Hermes would refuse others. Otherwise they are made anew, with the time of sending.
+    for(int sent=0;sent<2;sent++){
+        c=Keeping();Keep(c,@"One");NSString *old=@"{\"input\":\"One\",\"instructions\":\"asked long ago\"}";Change(@{@"body":old,@"sent":@(sent==1)});
+        c=Again();Pass(0);Server *start=Next(1);assert(sent?[start->body isEqual:D(old)]:[Body(start)[@"input"] isEqual:@"One"]&&[Body(start)[@"instructions"] containsString:@"is sent only now"]);
+    }
+    // A question beside one that waits has a conversation of its own: Hermes lets one run at a time write to one.
+    c=Keeping();Keep(c,@"One");NSString *name=Header(Last(),@"X-Hermes-Session-Key");Ask(c,@"Two");assert([Header(Last(),@"X-Hermes-Session-Key") isEqual:[name stringByAppendingString:@"-2"]]);
+    // The same question again is kept once. Another one that Hermes takes brings the kept ones along, and the same one asked again takes its place.
+    c=Keeping();Keep(c,@"What's new?");Keep(c,@"what's new");assert(c.tasks.count==1&&OnFile().count==1);
+    c=Keeping();Keep(c,@"今天有什么？");Keep(c,@"今天有什么。");assert(c.tasks.count==1&&OnFile().count==1);
+    // A last # or % belongs to the question, so these are two.
+    for(NSArray *two in @[@[@"What is C#?",@"What is C?"],@[@"How much is 80 plus 15%?",@"How much is 80 plus 15?"]]){c=Keeping();Keep(c,two[0]);Keep(c,two[1]);assert(c.tasks.count==2&&OnFile().count==2);}
+    // Of two with the same words the one stays that may have arrived, or the later one.
+    for(int which=0;which<2;which++){
+        c=Keeping();Keep(c,@"Tell Anna");if(which){Pass(30);[Next(5) fail:NSURLErrorNetworkConnectionLost];Settle();}
+        NSString *old=OnFile()[0][@"key"];Ask(c,@"tell Anna.");if(!which){[Last() fail:NSURLErrorNetworkConnectionLost];Settle();Pass(1);}
+        for(int i=which?0:1;i<4;i++){NSUInteger n=Asked.count;[Last() fail:NSURLErrorNotConnectedToInternet];Settle();if(i<3){Pass(1<<i);Next(n+1);}}
+        assert([Seen.lastObject isEqual:Saw(TIOHermesShowKept,0,@"")]&&OnFile().count==1&&[OnFile()[0][@"sent"] isEqual:@YES]&&[OnFile()[0][@"key"] isEqual:old]==which);
+    }
+    c=Keeping();Keep(c,@"What's new?");
+    TIOHermesTask *other=Keep(c,@"Two");assert(OnFile().count==2);NSUInteger n=Asked.count;
+    Ask(c,@"What's new?");[Last() answer:202 json:@{@"run_id":Run}];Wait(^BOOL{return Asked.count==n+3;});   // its stream, and the start of the other
+    NSMutableArray *asked=[NSMutableArray new];for(NSUInteger i=n+1;i<n+3;i++)[asked addObject:Body(Asked[i])[@"input"]?:@"stream"];
+    assert(OnFile().count==1&&[[NSSet setWithArray:asked] isEqual:([NSSet setWithObjects:@"stream",@"Two",nil])]&&other.phase==TIOHermesWaiting);
+    // A kept one that Hermes takes brings the next along too, before its own time.
+    c=Keeping();Keep(c,@"One");Keep(c,@"Two");n=Asked.count;Pass(23);assert([Body(Next(n+1))[@"input"] isEqual:@"One"]);
+    [Last() answer:202 json:@{@"run_id":Run}];assert([Body(Next(n+2))[@"input"] isEqual:@"Two"]);
+    // While the same words are being asked again the kept question holds still, so Hermes never gets both. It goes on once that is over.
+    c=Keeping();Keep(c,@"What's new?");n=Asked.count;Ask(c,@"what's new");[c tryWaiting];Settle();assert(Asked.count==n+1);
+    [Last() answer:401 json:@{}];Settle();assert([Seen.lastObject isEqual:Saw(TIOHermesShowProblem,TIOHermesBadToken,@"")]);Pass(30);assert([Body(Next(n+2))[@"input"] isEqual:@"What's new?"]);
+    // Ten at most.
+    c=Keeping();TIOHermesRules slow=c.rules;slow.waitFirst=slow.waitMost=50000;c.rules=slow;for(int i=0;i<10;i++)Keep(c,[NSString stringWithFormat:@"Question %d",i]);
+    Ask(c,@"One more");NoLink();assert([Seen.lastObject isEqual:Saw(TIOHermesShowProblem,TIOHermesFull,@"")]&&OnFile().count==10);
+    Keep(c,@"question 3");assert(OnFile().count==10);   // one of the ten: it needs no more room
+    // Two at a time, so a new long question still has a place.
+    n=Asked.count;[c tryWaiting];Wait(^BOOL{return Asked.count==n+2;});Settle();assert(Asked.count==n+2);
+}
+static void Kept3(void) {
+    // A day later, or asked in what is now the future: given up, with a notification.
+    for(NSNumber *age in @[@(24*3600),@(-3600)]){TestClient *c=Keeping();Keep(c,@"Old");Change(@{@"asked":@(NSDate.date.timeIntervalSince1970-age.doubleValue)});c=Again();Pass(0);assert(!Asked.count&&!OnFile()&&[Notes isEqual:@[Saw(TIOHermesNotifyProblem,TIOHermesUnsent,@"")]]&&[c.answers[0].question isEqual:@"Old"]);}
+    // What is no question of ours, or was meant for another address, is dropped.
+    for(NSDictionary *wrong in @[@{@"to":@"https://other.example"},@{@"key":@"x"},@{@"body":@"{}"},@{@"asked":@"x"},@{@"conversation":@7}]){TestClient *c=Keeping();Keep(c,@"Old");Change(wrong);c=Again();Pass(100);assert(!c.tasks.count&&!Asked.count&&!OnFile());}
+    for(NSString *never in @[@"-1e999",@"1e999"]){   // read as an infinite time, which can't be stored again
+        TestClient *c=Keeping();Keep(c,@"Old");NSString *text=[NSString stringWithContentsOfURL:File encoding:NSUTF8StringEncoding error:nil];
+        NSString *bad=[text stringByReplacingOccurrencesOfString:@"\"asked\":[0-9.]+" withString:[@"\"asked\":" stringByAppendingString:never] options:NSRegularExpressionSearch range:NSMakeRange(0,text.length)];
+        assert(![bad isEqual:text]&&[D(bad) writeToURL:File atomically:YES]);c=Again();Pass(100);assert(!c.tasks.count&&!Asked.count&&!OnFile());
+    }
+    TestClient *c=Keeping();Keep(c,@"Old");assert([D(@"no json") writeToURL:File atomically:YES]);c=Again();assert(!c.tasks.count&&![File checkResourceIsReachableAndReturnError:nil]);
+    // A phone that was not unlocked yet: the file can't be read, stays, and is read later. Until then nothing new is kept.
+    c=Keeping();Keep(c,@"Old");NSData *file=[NSData dataWithContentsOfURL:File];
+    [NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0} ofItemAtPath:File.path error:nil];c=Again();assert(!c.tasks.count);
+    Ask(c,@"New");NoLink();assert([Seen.lastObject isEqual:Saw(TIOHermesShowProblem,TIOHermesNoConnection,@"")]);
+    [NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:File.path error:nil];assert([[NSData dataWithContentsOfURL:File] isEqual:file]);
+    NSUInteger n=Asked.count;[c tryWaiting];assert(c.tasks.count==1);[Next(n+1) answer:401 json:@{}];Settle();assert(c.tasks[0].why==TIOHermesBadToken&&OnFile().count==1);
+    // Remove, or Clear, before it could be read: gone all the same.
+    for(int how=0;how<2;how++){
+        c=Keeping();Keep(c,@"Old");[NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0} ofItemAtPath:File.path error:nil];c=Again();assert(!c.tasks.count);
+        if(how)[c forgetWaiting];else [c forgetAllWithKey:Key];assert(![NSFileManager.defaultManager fileExistsAtPath:File.path]);
+    }
+    // The file can't be deleted: the next save tries again, so a deleted question does not come back with the next launch.
+    NSString *folder=File.URLByDeletingLastPathComponent.path;
+    for(int how=0;how<3;how++){   // Delete, Clear before it could be read, Remove
+        c=Keeping();TIOHermesTask *t=Keep(c,@"Old");if(how==1){[NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0} ofItemAtPath:File.path error:nil];c=Again();assert(!c.tasks.count);}
+        [NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0500} ofItemAtPath:folder error:nil];
+        if(!how)[t stop];else if(how==1)[c forgetWaiting];else [c forgetAllWithKey:Key];
+        [NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0700} ofItemAtPath:folder error:nil];assert(!c.tasks.count&&[NSFileManager.defaultManager fileExistsAtPath:File.path]);
+        Ask(c,@"New");Accept();Settle();assert(![NSFileManager.defaultManager fileExistsAtPath:File.path]);
+    }
+    // It can't be written: not promised.
+    c=Keeping();[NSFileManager.defaultManager removeItemAtURL:File.URLByDeletingLastPathComponent error:nil];assert([D(@"x") writeToURL:File.URLByDeletingLastPathComponent atomically:YES]);
+    Ask(c,@"New");NoLink();assert([Seen.lastObject isEqual:Saw(TIOHermesShowProblem,TIOHermesNoConnection,@"")]&&!c.tasks.count);
+    // The same, but a start may have arrived: Hermes is asked for it and the run stopped, as without keeping.
+    Ask(c,@"New");for(int i=0;i<4;i++){[Last() fail:NSURLErrorNetworkConnectionLost];Settle();if(i<3){NSUInteger m=Asked.count;Pass(1<<i);Next(m+1);}}
+    assert([Seen.lastObject isEqual:Saw(TIOHermesShowProblem,TIOHermesNoConnection,@"")]&&c.tasks.count==1&&c.tasks[0].phase==TIOHermesDropping);
+    [NSFileManager.defaultManager removeItemAtURL:File.URLByDeletingLastPathComponent error:nil];
+    // A write that fails takes the old file away, and the questions that were kept before are stored again.
+    c=Keeping();Keep(c,@"One");[NSFileManager.defaultManager removeItemAtURL:File error:nil];assert([NSFileManager.defaultManager createDirectoryAtURL:[File URLByAppendingPathComponent:@"x"] withIntermediateDirectories:YES attributes:nil error:nil]);
+    Ask(c,@"Two");NoLink();assert([Seen.lastObject isEqual:Saw(TIOHermesShowProblem,TIOHermesNoConnection,@"")]&&c.tasks.count==1&&OnFile().count==1&&[OnFile()[0][@"body"] containsString:@"One"]);
+    // Another key: what may have arrived under the old one is given up, the rest goes on. Remove and Clear take all of it.
+    c=Keeping();TIOHermesTask *one=Keep(c,@"One");Pass(30);[Last() fail:NSURLErrorNetworkConnectionLost];Settle();TIOHermesTask *two=Keep(c,@"Two");Settle();
+    [c keyChanged];assert(one.phase==TIOHermesEnded&&two.phase==TIOHermesWaiting&&OnFile().count==1&&[Notes isEqual:@[Saw(TIOHermesNotifyProblem,TIOHermesUnsent,@"")]]);
+    [c forgetWaiting];assert(!c.tasks.count&&!OnFile());Keep(c,@"Three");[c forgetAllWithKey:Key];assert(!OnFile()&&!c.tasks.count);n=Asked.count;Pass(100000);assert(Asked.count==n);
+    // A start that is still out may have arrived as well, so that question is not sent again under the new key either.
+    c=Keeping();one=Keep(c,@"One");n=Asked.count;Pass(30);Next(n+1);
+    [c keyChanged];assert(one.phase==TIOHermesEnded&&!OnFile()&&[Notes isEqual:@[Saw(TIOHermesNotifyProblem,TIOHermesUnsent,@"")]]);Pass(100000);assert(Asked.count==n+1);
+    // A certificate that is refused: a matter of the set-up, so the wearer hears it at once.
+    c=Keeping();n=Asked.count;Ask(c,@"New");[Last() fail:NSURLErrorServerCertificateUntrusted];Settle();assert(Asked.count==n+1&&[Seen.lastObject isEqual:Saw(TIOHermesShowProblem,TIOHermesNoConnection,@"")]&&!OnFile());
+    // A run that Hermes took late has its whole day, also after a restart of the app.
+    c=Fresh();[Store setObject:@[@{@"run":Run,@"asked":[NSDate dateWithTimeIntervalSinceNow:-30*3600],@"taken":[NSDate dateWithTimeIntervalSinceNow:-7*3600],@"conversation":@"x",@"stop":@NO}] forKey:@"hermesRuns"];[c restore];Pass(0);Is(Next(1),@"GET",State);
+    // The notification of an answer that comes ten minutes late or more has the time of the question and none of its words.
+    c=Keeping();Keep(c,@"My secret question");NSDate *asked=[NSDate dateWithTimeIntervalSinceNow:-660];Change(@{@"asked":@(asked.timeIntervalSince1970)});c=Again();TIOHermesTask *t=c.tasks[0];
+    __block NSDictionary *notice=nil;c.notify=^(TIOHermesTask *task,unsigned what,TIOHermesProblem p){notice=TIOHermesNotice(task,what,p);};
+    Pass(0);[Next(1) answer:202 json:@{@"run_id":Run}];Wait(^BOOL{return t.phase==TIOHermesAway;});assert([Stored()[0][@"taken"] isKindOfClass:NSDate.class]);
+    Pass(5);[Next(2) answer:200 json:@{@"run_id":Run,@"status":@"completed",@"output":@"Three letters."}];Wait(^BOOL{return notice!=nil;});
+    NSString *time=[NSDateFormatter localizedStringFromDate:asked dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle];
+    assert([notice isEqual:(@{@"title":[NSString stringWithFormat:@"Hermes answered (asked %@)",time],@"body":@"Three letters."})]);
+    [NSFileManager.defaultManager removeItemAtURL:File.URLByDeletingLastPathComponent error:nil];
+}
+
 int main(void) {@autoreleasepool {
     TIOSetUILanguageOverride(@"en");
     Key=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Suite=[NSString stringWithFormat:@"org.turboio.tests.hermes.%d",getpid()];
     Answer();Starting();Refusals();Joining();Away();Four();Stopping();Restart();OneAddress();Forgotten();TestConnection();Permission();Answers();Notices();
+    File=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[Suite stringByAppendingString:@"/hermes-waiting.json"]]];Kept1();Kept2();Kept3();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:Suite];
     // Once with the real clock and timers: a start that finds no link is tried again by itself.
     Fresh();TestClient *c=[[TestClient alloc]initWithStore:Store address:^{return TIOHermesBase(Address);} key:^(NSURL *base){return Key;}];

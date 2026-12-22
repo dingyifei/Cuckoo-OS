@@ -13,8 +13,11 @@ FOUNDATION_EXPORT BOOL TIOHermesKeyValid(NSString *key);
 FOUNDATION_EXPORT BOOL TIOHermesRunIDValid(id _Nullable value);
 // part: nil for the state, or @"events", @"stop", @"approval".
 FOUNDATION_EXPORT NSURL *TIOHermesRunURL(NSURL *base, NSString *runID, NSString * _Nullable part);
-// Build it once per question and send the same bytes on every try: Hermes refuses a known key with another body.
-FOUNDATION_EXPORT NSData * _Nullable TIOHermesStartBody(NSString *question);
+// Hermes refuses a known key with another body, so a start that may have arrived is sent again with the same bytes.
+// It says when the question was asked and, for a kept one, when it was sent (nil: at once): Hermes tells its model no time.
+FOUNDATION_EXPORT NSData * _Nullable TIOHermesStartBody(NSString *question, NSDate *asked, NSDate * _Nullable sent);
+// The question in such a body; nil when there is none.
+FOUNDATION_EXPORT NSString * _Nullable TIOHermesBodyQuestion(NSData *body);
 // once or deny. Hermes also knows "session" and "always"; the phone never sends those.
 FOUNDATION_EXPORT NSData *TIOHermesApprovalBody(BOOL allow, NSString * _Nullable requestID);
 FOUNDATION_EXPORT NSString * _Nullable TIOHermesAcceptedRunID(NSData *body);

@@ -97,7 +97,9 @@ static NSObject *Listener;
 static NSUInteger Turn;
 static void Same(int line,id got,id want) {if(![got isEqual:want]){fprintf(stderr,"line %d: got %s\nwant %s\n",line,[got description].UTF8String,[want description].UTF8String);abort();}}
 #define SAME(got,...) Same(__LINE__,got,__VA_ARGS__)
+static NSMutableArray<NSArray *> *Posted;   // the notifications
 static void Fresh(NSInteger mode) {
+    [Hermes() forgetWaiting];   // what the case before left
     for(NSString *k in Prefs.dictionaryRepresentation.allKeys)[Prefs removeObjectForKey:k];
     [Prefs setInteger:mode forKey:@"mode"];[Prefs setBool:YES forKey:@"voiceExitCommands"];
     [Prefs setObject:Custom forKey:@"endpoint"];[Prefs setObject:@"my-model" forKey:@"model"];StoreKey(Custom,@"custom-key");
@@ -176,12 +178,15 @@ static void NeverCustom(void) {
     SAME(Out,@[heard,@"nlp [Hermes ] 0",@"nlp [says hi.] 1",@"done"]);Reached();
     // Refused in every way.
     for(NSNumber *status in @[@400,@401,@404,@405]){Fresh(4);[Prefs setBool:YES forKey:@"appleFallback"];Say(q);Ends(Next(1),status.integerValue,@"{}");Over();assert(Out.count==3&&!AppleAsked.count);Reached();}
-    // No way to Hermes: Apple when that is switched on and there, a line of ours otherwise.
-    Fresh(4);[Prefs setBool:YES forKey:@"appleFallback"];Say(q);NoLink();Settle();SAME(Out,@[heard,@"nlp [[On-device] Apple ] 0",@"nlp [says hi.] 1",@"done"]);Reached();
-    // And at once: a start that never left is not tried again while Apple can answer. Without Apple it is.
-    Fresh(4);[Prefs setBool:YES forKey:@"appleFallback"];Say(q);[Next(1) fail:NSURLErrorNotConnectedToInternet];Over();assert(Asked.count==1&&AppleAsked.count==1);Reached();
-    Fresh(4);Say(q);NoLink();Settle();assert(Out.count==3&&[Out[1] containsString:Line(@"hermes.problem.noConnection")]&&!AppleAsked.count);Reached();
-    Fresh(4);[Prefs setBool:YES forKey:@"appleFallback"];AppleThere=NO;Say(q);NoLink();Settle();assert(Out.count==3&&[Out[1] containsString:Line(@"hermes.problem.noConnection")]&&Asked.count>1);Reached();
+    // No way to Hermes: the question is kept, also when Apple could answer, and goes to Hermes alone, whoever answers by then.
+    for(int fallback=0;fallback<2;fallback++){
+        Fresh(4);[Prefs setBool:fallback forKey:@"appleFallback"];Say(q);NoLink();Settle();
+        SAME(Out,@[heard,[NSString stringWithFormat:@"nlp [%@] 1",Line(@"hermes.kept")],@"done"]);assert(!AppleAsked.count&&![Controller.history snapshot].count&&Hermes().tasks[0].phase==TIOHermesWaiting);
+        [Prefs setInteger:2 forKey:@"mode"];NSUInteger n=Asked.count;Pass(30);Next(n+1);Reached();
+    }
+    // The next question that Hermes takes brings the kept one along.
+    Fresh(4);Say(q);NoLink();NSUInteger tries=Asked.count;Say(@"And now?");[Next(tries+1) head:202 type:@"application/json"];[Asked.lastObject say:[NSString stringWithFormat:@"{\"run_id\":\"%@\"}",Run]];[Asked.lastObject end];Wait(^BOOL{return Asked.count==tries+3;});Reached();
+    [Controller cancel];Settle();[Hermes() forgetAllWithKey:nil];Settle();
     // Not set up: no address, no key, an address that isn't one.
     for(int i=0;i<3;i++)for(int fallback=0;fallback<2;fallback++){
         Fresh(4);[Prefs setBool:fallback forKey:@"appleFallback"];
@@ -212,8 +217,8 @@ static void Lines(void) {
     // That pair goes to Apple later on, never to the Custom model.
     [Prefs setInteger:2 forKey:@"mode"];Say(@"And now?");SAME(Said(Next(3)),@[@{@"role":@"user",@"content":@"And now?"}]);[Controller cancel];
     [Prefs setInteger:3 forKey:@"mode"];Say(@"And now?");Over();SAME(AppleAsked[0][@"history"],Rows(q,@"Hermes says hi."));
-    // An answer Apple gave in Hermes' place was meant for Hermes as well.
-    Fresh(4);[Prefs setBool:YES forKey:@"appleFallback"];Say(q);NoLink();Settle();SAME([Controller.history snapshot],Rows(q,@"[On-device] Apple says hi."));assert(![Controller.history snapshotWithoutHermes].count);
+    // An answer Apple gave in place of a Hermes that is not set up was meant for Hermes as well.
+    Fresh(4);[Prefs setBool:YES forKey:@"appleFallback"];[Prefs removeObjectForKey:@"hermesAddress"];Say(q);Over();Settle();SAME([Controller.history snapshot],Rows(q,@"[On-device] Apple says hi."));assert(![Controller.history snapshotWithoutHermes].count);
     // A failed run: how far it got, then the problem. Not a finished answer, so not in the history.
     Fresh(4);Say(q);stream=Accept();[stream say:Event(0,@"run.failed",@{@"output":@"Two of three."})];Over();
     SAME(Out,@[heard,Nlp([NSString stringWithFormat:@"Two of three.\n%@",Line(@"hermes.problem.failed")],YES),@"done"]);assert(![Controller.history snapshot].count);
@@ -225,8 +230,8 @@ static void Lines(void) {
     Fresh(4);Say(q);[Accept() say:Event(0,@"approval.request",@{@"request_id":@"q1",@"command":@"x"})];Over();SAME(Out,@[heard,Nlp(Line(@"hermes.needsOK"),YES),@"done"]);
     for(TIOHermesTask *t in Hermes().tasks)[t stop];StopArrives();
     // Every problem has a line of its own, in both languages.
-    for(NSString *language in @[@"What",@"什么"]){NSMutableSet *lines=[NSMutableSet new];for(int p=TIOHermesNoConnection;p<=TIOHermesNotStopped;p++)[lines addObject:HermesProblemLine((TIOHermesProblem)p,language)];
-        assert(lines.count==TIOHermesNotStopped);for(NSString *line in lines)assert(![line hasPrefix:@"hermes."]);}
+    for(NSString *language in @[@"What",@"什么"]){NSMutableSet *lines=[NSMutableSet new];for(int p=TIOHermesNoConnection;p<=TIOHermesUnsent;p++)[lines addObject:HermesProblemLine((TIOHermesProblem)p,language)];
+        assert(lines.count==TIOHermesUnsent);for(NSString *line in lines)assert(![line hasPrefix:@"hermes."]);}
     // In the language of the question.
     Fresh(4);[Prefs removeObjectForKey:@"hermesAddress"];Say(@"有什么新消息？");Over();SAME(Out[1],Nlp(@"请先在“Hermes”中填写地址和密钥。",YES));
 }
@@ -287,6 +292,19 @@ static void Connection(void) {
     Fresh(4);Background();assert([Prefs stringForKey:@"hermesConversation"]);[Controller.history appendQuestion:@"a" answer:@"b" hermes:NO];ClearHistory();
     assert(![Prefs stringForKey:@"hermesConversation"]&&![Controller.history snapshot].count&&![Prefs integerForKey:@"mode"]&&Hermes().tasks.count==1);HermesRemove();Settle();
 }
+// A question that waits: Clear, Remove and another address take it along. One that may have arrived under the old key is given
+// up when the key changes, with a notice that has no run to be named after.
+static void Waits(void) {
+    NSString *q=@"What is new?",*other=@"https://other.example",*key=[@"" stringByPaddingToLength:40 withString:@"another-" startingAtIndex:0];
+    for(int how=0;how<3;how++){
+        Fresh(4);Posted=[NSMutableArray new];Say(q);NoLink();assert(Hermes().tasks.count==1);
+        if(how==0)ClearHistory();else if(how==1)assert(HermesRemove());else assert(!HermesSave(other,key));
+        NSUInteger asked=Asked.count;Pass(100000);assert(!Hermes().tasks.count&&Asked.count==asked&&!Posted.count);
+    }
+    Fresh(4);StoreKey(other,@"");Say(q);NoLink();NSUInteger asked=Asked.count;Pass(30);[Next(asked+1) fail:NSURLErrorNetworkConnectionLost];Settle();
+    assert(!HermesSave(Own,OwnKey)&&Hermes().tasks.count==1&&!HermesSave(Own,key)&&!Hermes().tasks.count);
+    SAME(Posted,(@[@[@"waiting",@{@"title":Line(@"hermes.notify.problem"),@"body":Line(@"hermes.problem.unsent")}]]));
+}
 // The file that saves typing: read once, gone each time, its key nowhere but in the Keychain.
 static void File(void) {
     NSString *path=[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/CuckooHermes.json"];NSFileManager *files=NSFileManager.defaultManager;
@@ -306,7 +324,6 @@ static void File(void) {
 }
 
 // "You'll get a notification" is kept: for a permission and for the end, under the task's id, and the last answers have it.
-static NSMutableArray<NSArray *> *Posted;
 static void Notifies(void) {
     Fresh(4);[Hermes() clearAnswers];Posted=[NSMutableArray new];Say(@"Look through my mail");Web *stream=Accept();[stream say:Event(0,@"approval.request",@{@"request_id":@"q1",@"command":@"delete_mail"})];Over();
     SAME(Posted,(@[@[Run,@{@"title":@"Hermes needs your OK",@"body":Line(@"hermes.notify.ok.body")}]]));
@@ -327,7 +344,7 @@ int main(void) {@autoreleasepool {
     OwnKey=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Timers=[NSMutableArray new];
     Hermes().clock=^{return Now;};Hermes().after=^(double s,dispatch_block_t work){[Timers addObject:@[@(Now+s),[work copy]]];};
     Posted=[NSMutableArray new];HermesPost=^(NSString *task,NSDictionary *notice){[Posted addObject:@[task,notice]];};
-    AsBefore();NeverCustom();Lines();Stops4();Connection();File();Notifies();
+    AsBefore();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
     puts("hermes-assistant: the four older choices as before, Hermes' answers, lines and stops, and nothing of them to the Custom model");
 }return 0;}

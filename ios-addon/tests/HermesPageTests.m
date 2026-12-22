@@ -150,23 +150,23 @@ static BOOL Posts(Web *w,NSString *part){return [w.request.HTTPMethod isEqual:@"
 
 // A long task: on Home and on the page, its state, Stop after a question.
 static void Running(void){
- Fresh(YES);UIViewController *home=[UIViewController new];CHECK(!TIOHermesStrips(Host.client,home).count&&!Find(Page(),@"hermes-task-0"));
- TIOHermesTask *t=Ask(@"Look through my mail",nil);CHECK(!TIOHermesStrips(Host.client,home).count);   // still an open answer on the glasses
- Pass(25);CHECK(t.phase==TIOHermesAway);Open(home);NSArray<TIOKitRunningItem *> *strips=TIOHermesStrips(Host.client,home);
+ Fresh(YES);UIViewController *home=[UIViewController new];CHECK(!TIOHermesStrips(Host.client,home,^{}).count&&!Find(Page(),@"hermes-task-0"));
+ TIOHermesTask *t=Ask(@"Look through my mail",nil);CHECK(!TIOHermesStrips(Host.client,home,^{}).count);   // still an open answer on the glasses
+ Pass(25);CHECK(t.phase==TIOHermesAway);Open(home);NSArray<TIOKitRunningItem *> *strips=TIOHermesStrips(Host.client,home,^{});
  CHECK(strips.count==1&&[strips[0].title isEqual:@"Hermes"]&&[strips[0].detail isEqual:([NSString stringWithFormat:@"%@ · Look through my mail",T(@"hermes.working")])]&&strips[0].end&&[strips[0].identifier isEqual:@"hub-running-hermes-0"]);
  strips[0].open();UITableViewController *page=Top();CHECK([Says(page,@"hermes-question") isEqual:@"Look through my mail"]&&[Says(page,@"hermes-state") isEqual:([NSString stringWithFormat:@"Status|%@",T(@"hermes.working")])]&&!Find(page,@"hermes-allow")&&!Find(page,@"hermes-text"));
  page=Page();CHECK([Says(page,@"hermes-task-0") containsString:@"Look through my mail"]&&[Says(page,@"hermes-task-0") containsString:T(@"hermes.working")]);Tap(page,@"hermes-task-0");page=Top();
  NSUInteger n=Requests.count;strips[0].end();CHECK([Asked isEqual:([NSString stringWithFormat:@"%@|%@|%@",T(@"hermes.stop.title"),T(@"hermes.stop.message"),T(@"hermes.stop")])]);Asked=nil;Settle();CHECK(Requests.count==n);
  Tap(page,@"hermes-stop");CHECK(Asked);Yes();Web *stop=Next(n+1);CHECK(Posts(stop,@"stop"));
  // The open page follows by itself: no second Stop, and no End on Home.
- CHECK([Says(page,@"hermes-state") containsString:T(@"hermes.stopping")]&&!Find(page,@"hermes-stop")&&!TIOHermesStrips(Host.client,home)[0].end&&[TIOHermesStrips(Host.client,home)[0].detail hasPrefix:T(@"hermes.stopping")]);
- [stop answer:200 json:@{}];Settle();CHECK([Says(page,@"hermes-state") containsString:T(@"hermes.state.stopped")]&&!TIOHermesStrips(Host.client,home).count&&!Find(Page(),@"hermes-answer-0"));
+ CHECK([Says(page,@"hermes-state") containsString:T(@"hermes.stopping")]&&!Find(page,@"hermes-stop")&&!TIOHermesStrips(Host.client,home,^{})[0].end&&[TIOHermesStrips(Host.client,home,^{})[0].detail hasPrefix:T(@"hermes.stopping")]);
+ [stop answer:200 json:@{}];Settle();CHECK([Says(page,@"hermes-state") containsString:T(@"hermes.state.stopped")]&&!TIOHermesStrips(Host.client,home,^{}).count&&!Find(Page(),@"hermes-answer-0"));
 }
 
 // Permission: what Hermes wants, both lines of it, and the two answers. The page says when one did not arrive or came too late.
 static void Permission(void){
  NSDictionary *waits=@{@"event":@"approval.request",@"request_id":@"q1",@"command":@"send_mail",@"description":@"To Anna: I'm late"};
- Fresh(YES);UIViewController *home=[UIViewController new];TIOHermesTask *t=Ask(@"Write to Anna",waits);CHECK(t.phase==TIOHermesAway);Open(home);TIOKitRunningItem *strip=TIOHermesStrips(Host.client,home)[0];CHECK([strip.detail hasPrefix:T(@"hermes.state.needsOK")]);strip.open();
+ Fresh(YES);UIViewController *home=[UIViewController new];TIOHermesTask *t=Ask(@"Write to Anna",waits);CHECK(t.phase==TIOHermesAway);Open(home);TIOKitRunningItem *strip=TIOHermesStrips(Host.client,home,^{})[0];CHECK([strip.detail hasPrefix:T(@"hermes.state.needsOK")]);strip.open();
  UITableViewController *page=Top();CHECK([Says(page,@"hermes-command") isEqual:@"send_mail"]&&[Says(page,@"hermes-detail") isEqual:@"To Anna: I'm late"]&&Find(page,@"hermes-allow")&&Find(page,@"hermes-deny")&&Find(page,@"hermes-stop"));
  NSUInteger n=Requests.count;Tap(page,@"hermes-allow");CHECK([Footers(page) containsString:T(@"kit.sending")]);Tap(page,@"hermes-allow");Tap(page,@"hermes-deny");   // once only
  Web *w=Next(n+1);Settle();CHECK(Requests.count==n+1&&Posts(w,@"approval")&&[[NSJSONSerialization JSONObjectWithData:w->body options:0 error:nil] isEqual:(@{@"choice":@"once",@"request_id":@"q1"})]);
@@ -186,13 +186,44 @@ static void Last(void){
  Tap(page,@"hermes-answer-0");one=Top();CHECK([Says(one,@"hermes-text") isEqual:@"One, two"]&&[Says(one,@"hermes-problem") isEqual:T(@"hermes.problem.failed")]);
  // After a restart of the app the question is gone; the time is not.
  Ask(@"Long",nil);Pass(25);TIOHermesClient *again=[[TestClient alloc]initWithStore:Store address:^{return TIOHermesBase(Own);} key:^(NSURL *base){(void)base;return Key;}];again.clock=Host.client.clock;again.after=Host.client.after;[again restore];
- NSString *detail=TIOHermesStrips(again,page)[0].detail;CHECK([detail containsString:@"Task from "]&&![detail containsString:@"Long"]);
+ NSString *detail=TIOHermesStrips(again,page,^{})[0].detail;CHECK([detail containsString:@"Task from "]&&![detail containsString:@"Long"]);
+}
+
+// Questions that wait: one strip for all of them, a list with the reason, and Delete after a question.
+static void Unreachable(NSString *question){   // asked, and none of the four starts leaves
+ NSUInteger n=Requests.count;[Host.client ask:question update:^(TIOHermesTask *t,unsigned s,TIOHermesProblem p){}];
+ for(NSUInteger i=0;i<4;i++){Web *w=Next(n+i+1);[w.client URLProtocol:w didFailWithError:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil]];Settle();if(i<3)Pass(1<<i);}
+}
+static Web *Start(NSString *question){   // the last start of that question
+ for(Web *w in Requests.reverseObjectEnumerator)if([w.request.URL.path hasSuffix:@"/v1/runs"]&&[[NSJSONSerialization JSONObjectWithData:w->body options:0 error:nil][@"input"] isEqual:question])return w;
+ CHECK(!"asked");return nil;
+}
+static void Kept(void){
+ NSURL *file=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"org.turboio.tests.hermes-page.%d.json",getpid()]]];
+ Fresh(YES);Host.client.waitingFile=file;[Host.client restore];
+ UIViewController *home=[UIViewController new];__block unsigned opened=0;dispatch_block_t list=^{opened++;};
+ Unreachable(@"What's new?");TIOKitRunningItem *strip=TIOHermesStrips(Host.client,home,list)[0];CHECK(!strip.end&&[strip.detail isEqual:T(@"hermes.waiting.one")]);strip.open();CHECK(opened==1);
+ Unreachable(@"Look through my mail");NSArray<TIOKitRunningItem *> *strips=TIOHermesStrips(Host.client,home,list);CHECK(strips.count==1&&[strips[0].detail isEqual:([NSString stringWithFormat:T(@"hermes.waiting.count"),2ul])]);
+ // Opening the page sends them. While it is open it follows, also when only the reason changes.
+ NSUInteger n=Requests.count;UITableViewController *page=Page();Next(n+2);CHECK([Says(page,@"hermes-waiting-0") containsString:@"What's new?"]&&[Says(page,@"hermes-waiting-0") containsString:T(@"hermes.problem.noConnection")]&&[Says(page,@"hermes-waiting-1") containsString:@"Look through my mail"]);
+ [Start(@"What's new?") answer:401 json:@{}];[Start(@"Look through my mail") answer:503 json:@{}];Settle();CHECK([Says(page,@"hermes-waiting-0") containsString:T(@"hermes.problem.token")]&&[Says(page,@"hermes-waiting-1") containsString:T(@"hermes.problem.down")]);
+ Tap(page,@"hermes-waiting-0");UITableViewController *one=Top();CHECK([Says(one,@"hermes-question") isEqual:@"What's new?"]&&[Says(one,@"hermes-state") containsString:T(@"hermes.waiting")]&&!Find(one,@"hermes-stop")&&[Footers(one) containsString:T(@"hermes.problem.token")]);
+ Asked=nil;Tap(one,@"hermes-delete");CHECK([Asked containsString:T(@"hermes.delete.title")]&&Host.client.tasks.count==2);n=Requests.count;Yes();CHECK(Host.client.tasks.count==1&&Nav.topViewController!=one&&Requests.count==n);
+ page=Page();CHECK([Says(page,@"hermes-waiting-0") containsString:@"Look through my mail"]&&!Find(page,@"hermes-waiting-1"));Next(n+1);
+ // Hermes takes the question while the phone asks whether to delete it: its run is stopped.
+ Tap(page,@"hermes-waiting-0");one=Top();Tap(one,@"hermes-delete");[Start(@"Look through my mail") answer:202 json:@{@"run_id":Run}];Settle();CHECK(Host.client.tasks[0].phase==TIOHermesAway);
+ Yes();Web *stop=Next(n+2);CHECK(Posts(stop,@"stop")&&Nav.topViewController!=one);[stop answer:200 json:@{}];Settle();CHECK(!Host.client.tasks.count);
+ // Hermes refuses it in that time: there is nothing left to stop, and the page stays to say so.
+ Unreachable(@"Tell Anna");n=Requests.count;page=Page();Next(n+1);Tap(page,@"hermes-waiting-0");one=Top();Tap(one,@"hermes-delete");[Start(@"Tell Anna") answer:400 json:@{}];Settle();n=Requests.count;Yes();Settle();
+ CHECK(Requests.count==n&&Nav.topViewController==one&&[Says(one,@"hermes-problem") isEqual:T(@"hermes.problem.rejected")]);
+ Unreachable(@"Tell Anna");
+ [Host.client forgetWaiting];CHECK(!TIOHermesStrips(Host.client,home,list).count&&!Find(Page(),@"hermes-waiting-0"));
 }
 
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Key=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];
  NSString *suite=[NSString stringWithFormat:@"org.turboio.tests.hermes-page.%d",getpid()];Store=[[NSUserDefaults alloc]initWithSuiteName:suite];
- NotSetUp();Connect();Removing();Conversation();Running();Permission();Last();
+ NotSetUp();Connect();Removing();Conversation();Running();Permission();Last();Kept();
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
  printf("hermes-page: PASS, %u checks\n",Checks);
 }return 0;}

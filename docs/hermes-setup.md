@@ -33,6 +33,8 @@ Do this only after reading works, and one tool server at a time.
 3. **Test it on the server first**, with something harmless such as a mail to yourself. It must give an `approval.request`, and refusing must stop it.
 4. The question names the tool and the server, but not the recipient or the text. To see those on the phone, add a `pre_tool_call` hook that answers `{"action": "approve", "message": "To Anna: …"}`, with `fail_closed: true`. Such a hook must be allowed once on the server, and `approvals.mode` must not be `off`.
 
+A question that Hermes could not take can arrive up to 23 hours later. The phone says when it was asked and, if no earlier try can have arrived, when it was sent. Hermes tells its model the date a conversation began, not the time, so do not rely on it to notice that a question is old: keep tools that act behind a question.
+
 The phone answers with "once" or "deny", never with "always". If nobody answers, Hermes refuses by itself, after five minutes by default.
 
 ## What goes where
@@ -40,7 +42,8 @@ The phone answers with "once" or "deny", never with "always". If nobody answers,
 | What | Where |
 |---|---|
 | Your voice, and the question as text | RayNeo's cloud, as without Hermes: it recognizes the speech |
-| The question, a short note on how to answer, a random conversation name | Your Hermes. It keeps the conversation and may write memories from it |
+| The question, when it was asked, a short note on how to answer, a random conversation name | Your Hermes. It keeps the conversation and may write memories from it |
+| A question that Hermes can't take now, up to 10 | A file on the phone, readable only after the first unlock and left out of backups, until Hermes takes the question or you delete it. One older than 23 hours is deleted the next time the app runs |
 | The last 25 questions and answers | The phone's memory, until the app quits |
 | The first 100 characters of a long task's answer | A notification, readable on the lock screen if your iPhone shows previews there |
 | The key | The phone's Keychain, until you tap Remove Hermes |

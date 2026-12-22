@@ -16,6 +16,7 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 FOUNDATION_EXPORT UIViewController *TIOHermesController(TIOHermesHost *host);
-// One strip for each task in the background, for Home: it opens the task's page over page, and End asks before it stops.
-FOUNDATION_EXPORT NSArray<TIOKitRunningItem *> *TIOHermesStrips(TIOHermesClient *client, UIViewController *page);
+// One strip for each task in the background, for Home: it opens the task's page over page, and End asks before it stops. One more
+// for all the questions that wait, without End: waiting opens the list.
+FOUNDATION_EXPORT NSArray<TIOKitRunningItem *> *TIOHermesStrips(TIOHermesClient *client, UIViewController *page, dispatch_block_t waiting);
 NS_ASSUME_NONNULL_END
