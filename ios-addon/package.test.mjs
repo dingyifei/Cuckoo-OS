@@ -551,6 +551,15 @@ test('the hub and the Navigation page put the same question to glasses that are 
  assert.ok(src('NavigationService.m').includes('s.glassesUnasked=^BOOL{return TIOGlassesUnasked();};'));
  assert.ok(src('MapKitNavigationUI.m').includes('if([pending[0] isEqual:TIOText(@"hub.ask.title")])TIOAskGlasses(self);else [self alert:'));
 });
+// The list of the glasses' map requests hangs on these lines, which only the iOS build has. Without one of them it stays empty or loses a reason, and says
+// that a missing request never reached Cuckoo OS. NavigationNearbyTests.m and FeaturesOffHookTests.m run what they connect.
+test('the app connects the list of the glasses\' map requests',()=>{
+ const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8'),service=src('NavigationService.m');
+ assert.ok(service.includes('\n    s.requests=TIOMapRequests.shared;\n'));
+ assert.ok(service.includes('\n    s.glassesRefusal=^NSString *{return TDPPhoneNavigationRefusal();};\n'));
+ assert.match(service,/\n    \[NSNotificationCenter\.defaultCenter addObserverForName:TIONavigationAskDroppedName [^\n]*\{\[TIOMapRequests\.shared noteIn:AppState\(\) why:n\.object\];\}\];/);
+ assert.ok(src('DisplayPhoneUI.m').includes('\n if(NavFeed.active||Session.busy)return @"display-busy";\n'));   // no host test has a display session
+});
 // The download-only guard depends on Load() installing the rayneonet hook on the
 // download-only host; no host test links Addon.m, so pin the source shape here.
 test('download-only host: Load installs only the guard hook and sends nothing on its own',()=>{
