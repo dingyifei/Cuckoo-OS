@@ -31,7 +31,7 @@ Do not test while driving, and do not let experimental lens text replace watchin
 
 ## 2. Compatibility and AMap dependencies
 
-- **Current official app: iOS RayNeo AI Glasses 1.0.5 / Build 201.** The standard addon keeps older adaptations for 1.0.4 (195) and 1.0.2 (67); **the TNV1 experimental OTA supports only 1.0.5 (201)**. For the exact binary constraints, see the [V2 build notes](../../../official-addon/README.md). Do not skip the check for unknown versions.
+- **Current official app: iOS RayNeo AI Glasses 1.0.5 / Build 201.** The standard addon keeps older adaptations for 1.0.4 (195) and 1.0.2 (67); **the TNV1 experimental OTA supports only 1.0.5 (201)**. For the exact binary constraints, see the V2 build notes (archived; `git show 27ad86e:official-addon/README.md`). Do not skip the check for unknown versions.
 - **Current firmware: Strix OS 1.0.4.12.** Users reported normal behaviour after the stock upgrade; the TNV1 fixed-AP modified build has separate navigation and background test feedback. See the 1.0.5 adaptation notes and the TNV1 acceptance limits. Early protocol research was based on 1.0.3.15, and 1.0.4.8 was a past upgrade check. A new SID is generated each time and the glasses ACK is awaited; this cannot be extrapolated to every mode or firmware.
 - Navi **11.2.100** (includes maps), Foundation **1.9.1** (non-IDFA package), Search **9.8.1**. They are built into the addon as static libraries; do not inject the same SDKs into the host a second time as dynamic libraries.
 - Official sources: [Navigation SDK download](https://developer.amap.com/api/ios-navi-sdk/download), [Map/Search SDK download](https://lbs.amap.com/api/ios-sdk/download). Read and follow their license, privacy and service terms before use. This repository no longer distributes these SDK binaries.
@@ -54,7 +54,7 @@ The default `bash official-addon/build.sh embedded` does not link AMap. It suits
 
 ## 3. Merge and sign on your own computer
 
-First prepare an original `Runner.app` that you are entitled to use and that meets the [V2 technical requirements](../../../official-addon/README.md), plus your own signing material. The tools do not download apps, decrypt them, or bypass login or payment limits. Do not use a previous private build that carries personal configuration as public input.
+First prepare an original `Runner.app` that you are entitled to use and that meets the V2 technical requirements (archived; `git show 27ad86e:official-addon/README.md`), plus your own signing material. The tools do not download apps, decrypt them, or bypass login or payment limits. Do not use a previous private build that carries personal configuration as public input.
 
 ```sh
 node official-addon/package.mjs \
