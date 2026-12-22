@@ -17,7 +17,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "MediaSwitch.h"
 #import "LocalTranslationEntry.h"
 #import "OwnWindow.h"
-#import "HomeTabLayout.h"
+#import "EntryButton.h"
 #import "RecordingsUI.h"
 #import "WebSearch.h"
 #import "HermesClient.h"
@@ -57,7 +57,6 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "MenuLayoutUI.h"
 #import "GlassesLockUI.h"
 #import "BatteryInfoUI.h"
-#import "HomeTabBridge.h"
 #import "KnowledgeUI.h"
 #import "KnowledgeClient.h"
 #import "A2UIProbe.h"
@@ -844,8 +843,6 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
         @"exit":@[@"voiceExitCommands",NSStringFromSelector(@selector(voiceExit:))],@"capture":@[@"captureFinalText",NSStringFromSelector(@selector(capture:))]};
     NSArray<NSString *> *toggle=toggles[key];
     if ([key isEqual:@"exit"]&&!VoiceExitReady) TIOKitUnavailableRow(cell,title,TIOHubValue(key,@{}));
-    // Stored by the tray itself (HomeTabBridge.m), which applies it at once.
-    else if ([key isEqual:@"tray"]) TIOKitSwitchRow(cell,title,TIOHomeTabTrayEnabled(),^(BOOL on){TIOHomeTabSetTrayEnabled(on);});
     // Stored by AssistantAudio.m alone (unset reads as on); the next answer follows it.
     else if ([key isEqual:@"pauseMusic"]) TIOKitSwitchRow(cell,title,TIOAssistantAudioPausesMusic(),^(BOOL on){TIOAssistantAudioSetPausesMusic(on);});
     // The test responder, out of Answer with: on selects it as that list did; off goes back to the choice it replaced.
@@ -1116,7 +1113,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
             [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.auto") detail:TIOText(@"hub.language.auto.detail")],
             [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.en") detail:TIOText(@"hub.language.en.detail")],
             [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.zh") detail:TIOText(@"hub.language.zh.detail")]] current:selected];
-        screen=[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.language") model:model footer:TIOHubLanguageFooter(TIOHostProfile()) chose:^(NSInteger index){
+        screen=[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.language") model:model footer:TIOText(@"hub.language.footer") chose:^(NSInteger index){
             if (index<0 || index>=values.count) return;
             TIOSetUILanguageOverride(values[index]);
             // WP1's setter invalidates its cache but does not post here.
@@ -1155,7 +1152,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
         NSDictionary *diagnostics=@{@"ui":TIOLanguageDiagnostics(),@"glasses":TIOLanguageFlagStatus()};
         NSData *data=[NSJSONSerialization dataWithJSONObject:diagnostics options:NSJSONWritingPrettyPrinted error:nil];
         TIONotice(self,TIOText(@"hub.row.languageStatus"),[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]?:@"{}");return;
-    } else if ([@[@"tts",@"pauseMusic",@"exit",@"capture",@"tray",@"testReplies"] containsObject:key]) return;
+    } else if ([@[@"tts",@"pauseMusic",@"exit",@"capture",@"testReplies"] containsObject:key]) return;
     else if ([key isEqual:@"recordings"]) screen=TIORecordingsController();
     else {[self performKey:key];return;}
     if (screen) [self.navigationController pushViewController:screen animated:YES];
@@ -1326,7 +1323,7 @@ NSString *TIOHostProfile(void) {
     // Same test as the refusal (TIOOTADownloadOnlyHost): a pinned image without its full
     // marker OR the packager's download-only TIOHostProfile marker. Load, the hub catalog, the guard
     // row and the refusal must never disagree about the download-only host.
-    if(TIOOTADownloadOnlyHost())return TIOHostDownloadOnlyProfile(NSBundle.mainBundle.infoDictionary);
+    if(TIOOTADownloadOnlyHost())return TIO_HOST_PROFILE_DOWNLOAD_ONLY;
     return TIOHostProfileFor(MainImage(),NSBundle.mainBundle.infoDictionary);
 }
 // The download-only host's only protection against an OTA session is the
@@ -1377,24 +1374,20 @@ static BOOL SyncEntry(NSString *reason){
         if(!CGRectEqualToRect(EntryWindow.frame,frame))EntryWindow.frame=frame;
     }
     EntryWindow.hidden=strcmp(state,"shown")!=0;
-    // On the full 1.0.21 host the tray bridge decides whether the button itself is shown; elsewhere it always is, inside its window.
-    if(!TIOFeatureOn(TIOFeature_tray))Entry.hidden=NO;
+    Entry.hidden=NO;   // inside its window, which alone is hidden and shown
     NoteEntry(host,presented,top,@(state),reason);
     return host!=nil;
 }
-// YES once the host window exists and the entry (and, where the tray is on (1.0.21), the tray bridge) is in place.
+// YES once the host window exists and the entry is in place.
 static BOOL AddEntry(void) {
-    if(!SyncEntry(@"start"))return NO;
-    if(!TIOInsideTurboHub(TopController()))Entry.hidden=NO;
-    if(TIOFeatureOn(TIOFeature_tray))TIOStartHomeTabBridge(Entry,^{[TIOEntryTarget show];});
-    return YES;
+    return SyncEntry(@"start");
 }
 // Once a second, as the REC pill does: the frame from the host's safe area, the hidden state and the right scene.
 static void EntryTimerBegin(void){
     static NSTimer *timer;if(timer)return;
     timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){SyncEntry(@"timer");}];
 }
-// Start as soon as the host window exists, so the tray can be on screen from
+// Start as soon as the host window exists, so the button can be on screen from
 // the first active frame: every 100 ms for at most 5 s, stopping at the first success.
 static void PollEntry(NSUInteger left) {
     if(AddEntry()||!left)return;
@@ -1477,7 +1470,7 @@ __attribute__((constructor)) static void Load(void) {
             [loadInfo appendFormat:@"features=%@; cuckooCalls=%@; unknownCalls=%@\n",TIOFeatureNamesOn(),traffic[@"cuckooCalls"],traffic[@"unknownCalls"]];
             [loadInfo appendFormat:@"assistantAudio=%@\n",TIOAssistantAudioInstallState()];
             [loadInfo appendFormat:@"hostProfile=%@; transportHook=%d; downloadOnlyGuard=%d; stockTraffic=%d\n%@\n",TIOHostProfile()?:@"none",TIOGlassesChannelHookInstalled(),TIOHostDownloadOnlyGuardActive(),TIOGlassesChannelStockTrafficSeen(),TIOOTADownloadOnlyGuardMarker];
-            // Full host, 1.0.21 or 1.0.37: every OTA frame goes through the flash gate; transfer frames need one authorization.
+            // Full host: every OTA frame goes through the flash gate; transfer frames need one authorization.
             if(TIOOTAFullHost())[loadInfo appendFormat:@"fullHost=1\n%@\n",TIOOTAFullHostGuardMarker];
             if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL])[loadInfo appendString:@"this build: RayNeo AI 1.0.37 with the flash gate on; not download-only\n"];
             // The hook appends "stockTraffic=1; first stock call ..." to this file when a stock rayneonet call first passes it.

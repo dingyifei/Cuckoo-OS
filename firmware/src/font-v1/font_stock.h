@@ -1,10 +1,9 @@
 #ifndef TFT_FONT_STOCK_H
 #define TFT_FONT_STOCK_H
 /* Stock functions and data font test 1 (font-v1) calls or reads. Each name is a link.ld symbol that entered the
-   tree through the rebase table (REVIEWED_UNIVERSE_CHANGES addLinkld in tools/rebase_derive.py). Static evidence only
-   (decomp si/future-surveys/font-test-1/SITES.md and ABI.md, 05b-font-firmware-fit.md, 09a-latin-routing.md; for
-   1.0.7.22, port-1 font-v1 PORT.md: the four functions below are the same instructions on
-   both bases once branch targets and literal addresses are masked); nothing here was checked on a device. */
+   tree through the rebase table (REVIEWED_UNIVERSE_CHANGES addLinkld in tools/rebase_derive.py). Static evidence only:
+   read from the stock code; the four functions below are the same instructions on both bases once branch targets and
+   literal addresses are masked. */
 #include <stddef.h>
 
 typedef struct TFTFont TFTFont;

@@ -1,11 +1,11 @@
 #ifndef NOTIF_CARD_UP_H
 #define NOTIF_CARD_UP_H
-/* TMG23 (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, section 3): is a plain notification card up, and does
+/* TMG23: is a plain notification card up, and does
    it own the knob? One test for the knob paging callback (notif_scroll.c), the wheel hold (lock-v1 wheel_read_open) and the
-   remote's inject (global-remote-v1). LVGL thread only: every caller runs on it (section 7.1), and a caller off that
+   remote's inject (global-remote-v1). LVGL thread only: every caller runs on it, and a caller off that
    thread needs the board lane first (tb_guard_allow makes its block findable before it stores the decision).
 
-   This header also holds the card features' one test switch, TIO_HOLD_FAULT_TEST (section 7.2): its default 0 and both
+   This header also holds the card features' one test switch, TIO_HOLD_FAULT_TEST: its default 0 and both
    #error fences, defined nowhere else (tests/board_release_switches_test.py). Every file that tests the switch includes
    this header. */
 #include <stdbool.h>
@@ -14,8 +14,7 @@
 
 /* The card features' test switch (emulator proof runs only): 1 = a fault in the wheel hold's held branch, 2 = a fault in
    the paging callback right after its gate, 3 = a fault in the notification card's layout font site right after G reads
-   true (notif_card.c notif_card_measure_font; tmg23n(9)'s Gfault-card run, decomp dirty/emu/tmg23-notif/paging
-   CARD-GUARD.md sections 4 and 5). Each is a log line, then a read of address 0x10, TMG21's MemManage. */
+   true (notif_card.c notif_card_measure_font). Each is a log line, then a read of address 0x10, TMG21's MemManage. */
 #ifndef TIO_HOLD_FAULT_TEST
 #define TIO_HOLD_FAULT_TEST 0
 #endif
@@ -46,7 +45,7 @@ static inline bool tio_card_shown(void)
 bool tio_card_up(void *encoder);
 bool tio_card_up_any(void);
 /* V: the card's content container is shown (the fill hides it for kind != 1 and for smartflight). The paging callback
-   only (owner answer 2: a smartflight card is held, never paged). Call after tio_card_up_any. */
+   only (a smartflight card is held, never paged). Call after tio_card_up_any. */
 bool tio_card_content_shown(void);
 /* The first LVGL input device of this type (4 = the encoder), as the remote's device() finds it: at most 16 steps. */
 void *tio_indev_of_type(unsigned type);

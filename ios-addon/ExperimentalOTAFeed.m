@@ -72,8 +72,8 @@ NSString *const TIOOTAFeedUnknownField=@"unknown field";
 // Showing a name accepts nothing: what a request must look like is QueryKind's alone.
 static NSString *FieldName(NSURLQueryItem *item){
     return [ReadableFields() containsObject:item.name]||[@[@"sn",@"cu",@"fv",
-        @"clientType",   // App 1.0.37: 0x19609d4, 0x1960dfc; 1.0.21: 0x160e0fc, 0x160e514
-        @"appType",      // App 1.0.37: 0x1960a2c, 0x1960e54; 1.0.21: 0x160e158, 0x160e570
+        @"clientType",   // App 1.0.37: 0x19609d4, 0x1960dfc
+        @"appType",      // App 1.0.37: 0x1960a2c, 0x1960e54
         ] containsObject:item.name]?item.name:TIOOTAFeedUnknownField;
 }
 static NSArray<NSString *> *FieldNames(NSString *target){NSMutableArray *names=[NSMutableArray new];
@@ -401,8 +401,8 @@ void TIOStartExperimentalOTAFeedIfMarked(void){
         LaunchID=NSUUID.UUID.UUIDString;
         NSBundle *bundle=NSBundle.mainBundle;
         if(!TIOOTAFlashBuild())return;
-        // A full host (ios1021 or ios1037), each with its own profile marker, pinned image and route offsets.
-        // On a full host the feed runs before any flash authorization: answering the stock update check is not a transfer.
+        // The full host (ios1037), with its profile marker, pinned image and route offsets.
+        // There the feed runs before any flash authorization: answering the stock update check is not a transfer.
         NSString *profile=TIOOTAHostProfile(bundle.infoDictionary);
         if(!profile||!TIOHostFullImageMatches(TIOHostMainImage(),bundle.infoDictionary)){BootstrapFailure=TIOText(@"实验来源宿主版本/UUID/标记不匹配");TIORefreshExperimentalOTAReport();return;}
         NSString *file=[bundle.bundlePath stringByAppendingPathComponent:@"Frameworks/App.framework/App"];

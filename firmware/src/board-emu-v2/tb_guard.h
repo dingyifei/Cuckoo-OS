@@ -1,6 +1,6 @@
 #ifndef TIO_TB_GUARD_H
 #define TIO_TB_GUARD_H
-/* TMG23 boot guard (private design: dirty/emu/tmg23-board/GUARD.md and its addendum). Pure: no stock call, no LVGL, nothing
+/* TMG23 boot guard. Pure: no stock call, no LVGL, nothing
  * allocates; host-tested in tests/board_guard_test.c. tb_guard.c is the glue (files, timer, link state, the decision line).
  *
  * The record: two banks, /mnt/nand_data/turbo_board_guard_v1_{0,1}.cfg, generation-numbered and CRC'd as the lock record is.

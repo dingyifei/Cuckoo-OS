@@ -3,11 +3,11 @@
 
 typedef struct {
     __unsafe_unretained NSString *name;
-    BOOL on1021, on1037;
+    BOOL on;
 } TIOFeatureDefinition;
 
 static const TIOFeatureDefinition Features[] = {
-#define TIO_FEATURE_ROW(name, on1021, on1037) {@#name, on1021, on1037},
+#define TIO_FEATURE_ROW(name, on) {@#name, on},
     TIO_FEATURES(TIO_FEATURE_ROW)
 #undef TIO_FEATURE_ROW
 };
@@ -17,13 +17,8 @@ static BOOL Listed(TIOFeature feature) { return feature >= 0 && feature < TIOFea
 NSString *TIOFeatureName(TIOFeature feature) { return Listed(feature) ? Features[feature].name : nil; }
 
 BOOL TIOFeatureOnForProfile(TIOFeature feature, NSString *profile) {
-    if (!Listed(feature)) return NO;
-    if ([profile isEqual:TIO_HOST_PROFILE_1021_FULL]) return Features[feature].on1021;
-    if ([profile isEqual:TIO_HOST_PROFILE_1037_FULL]) return Features[feature].on1037;
-    return NO;
+    return Listed(feature) && [profile isEqual:TIO_HOST_PROFILE_1037_FULL] && Features[feature].on;
 }
-
-BOOL TIOHostAsksFirstForProfile(NSString *profile) { return ![profile isEqual:TIO_HOST_PROFILE_1021_FULL]; }
 
 static NSString *Profile(void) {
     static NSString *profile; static dispatch_once_t once;
@@ -42,7 +37,7 @@ BOOL TIOHostAsksFirst(void) {
 #if TIO_UI_PREVIEW
     if (!Profile()) return NO;
 #endif
-    return TIOHostAsksFirstForProfile(Profile());
+    return YES;
 }
 
 NSString *TIOFeatureNamesOn(void) {

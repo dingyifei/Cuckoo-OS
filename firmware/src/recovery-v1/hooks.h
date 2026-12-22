@@ -5,7 +5,7 @@
  * Five call sites are retargeted (build-inputs.json edits, each also a newOnly row with its stock context):
  *   service init   the update service's boot resume, its one call in the service's init: bind this boot's block, then
  *                  stock, then the idle path's decision (flow.c rf_after_idle_init). Stock's idle cleanup inside it stays
- *                  stock's (ruling a).
+ *                  stock's.
  *   confirm        the validation confirm, its one call (trampolines.S br_confirm_shim passes the caller's r5, the record
  *                  state read before it): stock, then the PEND -> idle observation (rf_observe_confirm). Result unchanged.
  *   confirm cleanup site A: reservation and retention of the seven staged files, then stock's cleanup, exactly once

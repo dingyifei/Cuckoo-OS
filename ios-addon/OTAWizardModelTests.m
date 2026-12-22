@@ -262,16 +262,13 @@ static void CheckRecordAtLaunch(void) {
     }
 }
 
-// After an install: the 1.0.37 host keeps RayNeo open, for the wire log; on every other host the page picks the text by the package's version.
+// After an install RayNeo stays open until the glasses have reconnected.
 static void CheckRestartText(void) {
-    for (NSString *language in @[@"en",@"zh"]) {
-        TIOSetUILanguageOverride(language);BOOL en=[language isEqual:@"en"];
-        assert([TIOOTAWizardRestartText(@"ios1037") isEqualToString:en?@"When the glasses restart, leave RayNeo open until they have reconnected. Then close RayNeo completely, open it again and tap Refresh status once in Glasses runtime.":@"眼镜重启后，请保持 RayNeo 打开，直到眼镜重新连接。然后完全关闭并重新打开 RayNeo，并在“眼镜运行状态”中点按一次“刷新状态”。"]);
-        for (NSString *other in @[@"ios1021",@"ios1021-download",@"ios1037-download",@"other",@""])
-            assert(!TIOOTAWizardRestartText(other));
-        assert(!TIOOTAWizardRestartText(nil));
+    for (NSString *language in @[TIOLangEnglish,TIOLangChinese]) {
+        BOOL en=[language isEqual:TIOLangEnglish];
+        assert([TIOTextForLanguage(@"ota.install.after", language) isEqualToString:en?@"When the glasses restart, leave RayNeo open until they have reconnected. Then close RayNeo completely, open it again and tap Refresh status once in Glasses runtime.":@"眼镜重启后，请保持 RayNeo 打开，直到眼镜重新连接。然后完全关闭并重新打开 RayNeo，并在“眼镜运行状态”中点按一次“刷新状态”。"]);
+        assert([TIOTextForLanguage(@"ota.install.confirm.message", language) containsString:@"80"]);
     }
-    TIOSetUILanguageOverride(@"auto");
 }
 
 // An authorization of stock 1.0.7.22 that ended unused: the page opens on step 3, where the reason stands, and only there and then.
@@ -358,26 +355,6 @@ static void CheckFolder(void) {
     }
 }
 
-static void CheckPackageNote(void) {
-    NSDictionary *tmg = @{@"kind":@"TMG", @"otaVersion":@"Strix OS 1.0.6.11"}, *old = @{@"kind":@"STOCK", @"otaVersion":@"Strix OS 1.0.6.11"}, *new = @{@"kind":@"STOCK", @"otaVersion":@"Strix OS 1.0.7.22"};
-    NSString *backup = TIOText(@"ota.package.stockNote"), *only = TIOText(@"ota.package.stockOnlyNote");
-    assert([TIOOTAWizardPackageNote(tmg, @[tmg, old]) isEqual:@""] && [TIOOTAWizardPackageNote(old, @[tmg, old]) isEqual:backup]);
-    assert([TIOOTAWizardPackageNote(new, @[new]) isEqual:only] && ![only isEqual:backup]);
-    assert([TIOOTAWizardPackageNote(new, @[tmg, new]) isEqual:@""] && [TIOOTAWizardPackageNote(new, @[@{}, new]) isEqual:@""] && [TIOOTAWizardPackageNote(new, @[]) isEqual:@""]);
-    for (NSString *language in @[TIOLangEnglish, TIOLangChinese]) {
-        NSString *text = TIOTextForLanguage(@"ota.package.stockOnlyNote", language);
-        assert([text containsString:@"RayNeo"] && [text containsString:@"TMG26"] && [TIOTextForLanguage(@"ota.install.confirm.message", language) containsString:@"80"]);
-    }
-    // This build's own release (FirmwarePins.h): C40, RayNeo's firmware alone, has the new line; C39 keeps the one about the backup;
-    // C41's stock 1.0.7.22 sits beside TMG27 and has no note.
-    NSMutableArray *own = [NSMutableArray array];
-    for (NSUInteger i = 0; i < TIOOTAPackageCount(); i++) [own addObject:TIOOTAPackageAt(i)];
-    assert(own.count);
-    for (NSDictionary *p in own) {
-        NSString *want = [p[@"name"] hasPrefix:@"TMG"] ? @"" : [p[@"otaVersion"] isEqual:@"Strix OS 1.0.6.11"] ? backup : own.count == 1 ? only : @"";
-        assert([TIOOTAWizardPackageNote(p, own) isEqual:want]);
-    }
-}
 
 static NSDictionary *Event(NSString *device, NSString *kind, NSString *word, BOOL tapped) {
     NSMutableDictionary *e = [@{@"device":device, @"kind":kind, @"tapped":@(tapped)} mutableCopy];
@@ -648,7 +625,6 @@ static void CheckLookTexts(void) {
 
 int main(void) {
     @autoreleasepool {
-        CheckPackageNote();
         CheckFolder(); CheckRevoked(); CheckAlready();
         CheckLookTexts();
         CheckLook();

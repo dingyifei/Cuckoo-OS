@@ -10,9 +10,7 @@ as `accept`). test.py runs it on every stock app it is given; a host build where
 any row differs fails here, and the addon's own runtime check would leave that
 hook off. Each selector must also still appear in the
 addon source file named in the row, so a hook added or renamed there without a
-row here fails too. The C strings the addon depends on (C_STRINGS, such as a
-notification name it observes) must be whole strings in the named host image,
-and the source file must use them, not the wrong name the row lists.
+row here fails too.
 """
 import importlib.util, sys
 from pathlib import Path
@@ -53,8 +51,6 @@ CALLED = [
     (R, P + 'VoiceAssistantHelper', '-', 'stopWorkflow', 'v16@0:8', ('v', []), 'Addon.m'),
     (R, P + 'AlwaysOnDebugAudioController', '-', 'getStatus', '@16@0:8', ('@', []), 'AlwaysOnAudioNative.m'),
     (R, P + 'AlwaysOnDebugAudioController', '-', 'configureDumpWithArguments:', 'B24@0:8@16', ('Bc', ['@']), 'AlwaysOnAudioNative.m'),
-    (F, 'FlutterEngine', '-', 'ensureSemanticsEnabled', 'v16@0:8', ('v', []), 'HomeTabBridge.m'),
-    (F, 'FlutterViewController', '-', 'engine', '@16@0:8', ('@', []), 'HomeTabBridge.m'),
     (F, 'FlutterMethodCall', '+', 'methodCallWithMethodName:arguments:', '@32@0:8@16@24', ('@', ['@', '@']), 'ExperimentalOTAFlash.m'),
     (F, 'FlutterStandardTypedData', '+', 'typedDataWithBytes:', '@24@0:8@16', ('@', ['@']), 'ProtocolContext.m'),
     (F, 'FlutterStandardMethodCodec', '+', 'sharedInstance', '@16@0:8', ('@', []), 'GlassesChannelHook.m'),
@@ -74,13 +70,6 @@ WRAPPER_FIELDS = {
     'NlpCommandWrapper': {'name': '@', 'params': '@'},
 }
 SWIFT_SYMBOLS = [('_$s23rayneo_venus_sdk_plugin28AlwaysOnDebugAudioControllerC6sharedACvpZ', 'AlwaysOnAudioNative.m')]
-# C strings the addon depends on in a host image, as exact NUL-terminated strings:
-# (image, string, source file that must use it as an @"..." literal, literal that must not appear in that file).
-# Flutter posts its semantics update under the value of FlutterSemanticsUpdateNotification, not under the
-# constant's own name; an observer of the wrong name never fires.
-C_STRINGS = [
-    (F, 'FlutterSemanticsUpdate', 'HomeTabBridge.m', 'FlutterSemanticsUpdateNotification'),
-]
 
 
 def parse(types):
@@ -120,10 +109,6 @@ def main():
         assert f'"{sel}"' in text or f'@selector({sel})' in text, f'{sel} no longer appears in {source}'
     for symbol, source in SWIFT_SYMBOLS:
         assert symbol.lstrip('_') in (edition / source).read_text(), f'{symbol} no longer appears in {source}'
-    for _image, string, source, wrong in C_STRINGS:
-        text = (edition / source).read_text()
-        assert f'@"{string}"' in text, f'{string} no longer appears in {source}'
-        assert f'"{wrong}"' not in text, f'{source} uses {wrong}, which the host never posts'
     for app in apps:
         tables = {}
         for image in sorted({row[0] for row in rows}):
@@ -141,11 +126,8 @@ def main():
         symbols = objc.external_symbols(str(app / R))   # the names `nm -g` lists, read from the symbol table
         for symbol, _source in SWIFT_SYMBOLS:
             assert symbol in symbols, f'{app.name}: missing {symbol}'
-        strings = {image: objc.c_strings(str(app / image)) for image in {row[0] for row in C_STRINGS}}
-        for image, string, _source, _wrong in C_STRINGS:
-            assert string.encode() in strings[image], f'{app.name}: {image} has no C string {string!r}'
-        count = len(rows) + sum(2 * len(f) for f in WRAPPER_FIELDS.values()) + len(SWIFT_SYMBOLS) + len(C_STRINGS)
-        print(f'PASS {app}: {count} host methods, wrapper fields, symbols and C strings with the expected encodings')
+        count = len(rows) + sum(2 * len(f) for f in WRAPPER_FIELDS.values()) + len(SWIFT_SYMBOLS)
+        print(f'PASS {app}: {count} host methods, wrapper fields and symbols with the expected encodings')
 
 
 if __name__ == '__main__':

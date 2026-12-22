@@ -26,8 +26,8 @@ TIO_PAGES_CHECK;
 static const unsigned names[]={TT_GRID_0,TT_GRID_1,TT_GRID_2,TT_GRID_3,TT_GRID_NAVIGATION,TT_GRID_4,TT_GRID_5,TT_GRID_6,TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
 static const uint8_t art[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13};
 #elif defined(TD_STOCK_10722) && TD_STOCK_10722
-/* 1.0.7.22: the seven module tiles only (ids 0..6, tile_config.h). How the grid shows stock's own tiles is the Focus grid
- * overlay's design, after the records hook (port-1 step 4b, "Not in 4b"). */
+/* 1.0.7.22: the seven module tiles only (ids 0..6, tile_config.h). The grid takes stock's own tiles from
+ * stock's list (focus_list.h). */
 static const unsigned names[]={TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_TUNER,TT_TILE_APPS,TT_TILE_CAMERA};
 static const uint8_t art[]={8,9,10,11,14,12,13};
 #else

@@ -4,41 +4,35 @@
 Input: ios-addon/releases.json (one entry per phone release, named cN: the stock base its
 packages are built on, its hosts, and its packages: a list of {label, zip {input, bytes, sha256}, acceptCurrent},
 the ZIP's path under $TURBO_INPUTS with its size and SHA-256 and the glasses versions that package may be flashed
-over). The base picks the release line (RELEASE_LINES), which fixes the rest. On 1.0.6.11 the hosts must be exactly
-["1021-full"], the 1.0.21 full host; the first package is the default the phone selects at every launch and must be a
-TMG build, and a second one, if listed, must be labelled STOCK-<base>. On 1.0.7.22 the hosts must be exactly
-["1037-full"], the 1.0.37 full host, and the packages are one of two shapes. STOCK-1.0.7.22 alone (C40): RayNeo's own
-ZIP with the size and hash pinned here, for glasses on 1.0.6.11. Or a TMG build first and STOCK-1.0.7.22 second (C41):
-the TMG build only for glasses on 1.0.7.22, never on 1.0.6.11, and the stock package for glasses on 1.0.6.11 or 1.0.7.22.
-Any other label, base, host, shape or accepted version is refused.
+over). The base picks the release line (RELEASE_LINES), which fixes the rest. On 1.0.7.22 the hosts must be exactly
+["1037-full"], the 1.0.37 full host, and there are two packages. The first is a TMG build, the default the phone selects at
+every launch, only for glasses on 1.0.7.22, never on 1.0.6.11. The second is STOCK-1.0.7.22, RayNeo's own ZIP with the size
+and hash pinned here, for glasses on 1.0.6.11 or 1.0.7.22. Any other label, base, host, shape or accepted version is refused.
 For every package this reads the ZIP, checks its manifest, its pinned identity, and that AP, APC1 and BTH all report
-the base (build.py's core_identity). A TMG package's non-AP members must be byte-for-byte the members of the stock ZIP
-of its base, except nuttx_bth.bin when the label's own build record pins a BTH image (a bth block): then it must be
-exactly that image. The label's record is ../build-inputs.json when the label is the tree's (../RELEASE), else the
-build-inputs.json of the label's release tag fw/<label> (TMG24: fw/tmg24), read with git; with no such tag, or no bth
-block in it, nuttx_bth.bin must be the stock member. The AP must differ from the stock AP. The TMG package whose label
-is the tree's label must also be the ZIP in ../build-inputs.json, on the same stock base, and a TMG package whose label
-has a release tag must be the ZIP that tag records (its archive.sha256), on the same stock base. A STOCK-<base> package must equal the base's
-stock ZIP in every member, the AP and the manifest included: it is the stock package and nothing else. An emulator-only build is never a phone release: a base whose
-phoneRelease is false, an emuOnly tree's label or ZIP, and an -EMU-ONLY- ZIP name are all refused, in every mode
-(--resolve included) before the ZIP is read and before anything is written. Every mode, --resolve included, also
-refuses a ZIP whose own package shape or cores (AP, APC1, BTH) are not on its stock base, so an older emulator-only
-ZIP listed under a phone base is refused even when no name, label or tree record marks it. A ZIP whose image says
-that it is for the emulator only (build.py EMU_NOTICE) is refused the same way, on any base. An older emulator-only
-ZIP that is a valid build on a base that has since become a phone release base (the TMG12 candidates 1 to 3 on
-1.0.6.11) is refused by its pinned SHA-256 (SUPERSEDED_ZIPS), in every mode, before the ZIP is read. So are the first
-TMG17 ZIP, a valid 1.0.6.11 phone build made before the fix in tmg17(2), the first TMG18 ZIP, made before
-the review fixes in tmg18(3), TMG21, which restarts the glasses whenever the phone sends a teleprompter list with
-entries (fixed in TMG22), the first TMG22 ZIP, superseded before install (its teleprompter body fell back into the
-pixel tables; fixed in tmg22(3)), and the two TMG23 candidate ZIPs pinned by c36 before Phase C rounds 1 and 2's fixes
-(the board candidate from tmg23(14) and the round 1 rebuild from tmg23(27); neither was installed), and the first TMG24
-candidate from tmg24(7), whose media lookup overflows a stack buffer (fixed in tmg24(79)/(80)), and the second TMG24
-candidate from tmg24(13), flashed by the owner, whose AMS search stalls after its discover completion (fixed by the
-review fixes merged in tmg24(14)), and the third TMG24 candidate from tmg24(15), flashed by the owner, whose AMS sequence
-stops at SUBSCRIBE on its 5 s deadline when the completion comes late (fixed by the overdue design merged in tmg24(16)),
-and the fourth TMG24 candidate from tmg24(17), whose music stops after a Service Changed (fixed by the AMS resume merged
-in tmg24(24)), and the first TMG25 candidate from tmg25(16), superseded before release by the firmware review fixes
-in tmg25(17).
+the base (build.py's core_identity).
+
+The tag rule: a TMG package is the ZIP of a release. Its label's build record is the firmware/build-inputs.json of the
+release tag fw/<label> (TMG24: fw/tmg24), read with git; only while there is no such tag, and only for the tree's own label
+(../RELEASE), it is the tree's ../build-inputs.json. The package's size, SHA-256 and stock base must be the record's
+archive.bytes, archive.sha256 and stockBase. A label with no record, a record with no ZIP and any other ZIP are refused, in
+every mode (--resolve included) before the ZIP is read, so a ZIP that was replaced before its release is refused under every
+label. --resolve, which names a stored ZIP to package, needs the tag itself. A git that gives no clear answer is an error,
+never "no tag".
+
+Candidates: a release whose firmware is this tree's own, not yet released, lists its TMG package without a zip. No stored ZIP
+is ever taken for it: --source says "tree", the packager builds the ZIP from the clean commit, and --tree --release --out makes
+that run's pins from the build (below). --write and --check leave the release out of the committed pins. A package without a
+zip is refused under any label but the tree's own, under a label that has a release tag, and in an emuOnly tree.
+
+A TMG package's non-AP members must be byte-for-byte the members of the stock ZIP of its base, except nuttx_bth.bin when the
+label's record pins a BTH image (a bth block): then it must be exactly that image. The AP must differ from the stock AP. A
+STOCK-<base> package must be the ZIP pinned here and equal the base's stock ZIP in every member, the AP and the manifest
+included: it is the stock package and nothing else.
+
+An emulator-only build is never a phone release: a base whose phoneRelease is false, an emuOnly tree's label and an
+-EMU-ONLY- ZIP name are all refused, in every mode before the ZIP is read and before anything is written. Every mode also
+refuses a ZIP whose own package shape or cores (AP, APC1, BTH) are not on its stock base, and a ZIP whose image says that it
+is for the emulator only (build.py EMU_NOTICE), on any base.
 
 Output (--write DIR / --check DIR):
   FirmwarePins.h          one block per release, chosen at compile time by TIO_RELEASE_<NAME>. With no define, the
@@ -50,6 +44,13 @@ Output (--write DIR / --check DIR):
                           totals, member pins, accepted versions and query codes, OtaVersion and bundle resource name.
   firmware-pins-<n>.json  the default package's pins with the release's policy at the top level, as before, and
                           "packages", every package's entry (there is no firmware-pins.json)
+--write also deletes the firmware-pins*.json files in DIR that it did not write; --check refuses them.
+
+--tree BUILD checks a build of this tree (the folder toolchain/build.sh wrote, plain or with --ref) by the same rule: a released
+label must still build the ZIP its tag records; a tree that records a release, the ZIP it records; and an open tree's ZIP must be
+the one its build wrote down beside it (build-inputs.pinned.json), from this tree's inputs. With --release cN --out DIR it then
+makes the pins of release cN from that build: every check of a release's packages, on the built ZIP and on the stock ZIP, and the
+two output files for that release alone in the new folder DIR. This is the only way to pins for a ZIP that has no release tag.
 
 Every version literal of the phone's OTA path comes from these macros: the accepted current OsVersion, the feed's
 query classifier, the type-5 OtaVersion, the official folder name, the feed's versionName/versionCode/download name,
@@ -63,6 +64,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -77,71 +79,24 @@ VERSION = re.compile(r'([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)')
 # The phone release lines, one per stock base a phone release may be built on (the firmware tree's own stock-base
 # knowledge stays in build.py). Each line names:
 #   hosts   the hosts (turbo-package.sh --host) a release on it must list, exactly;
-#   shapes  the package kinds it may list, in order (the first is the default the phone selects at launch);
-#   accept  the glasses versions its packages may be flashed over: None (any well-formed version), or per shape and kind
-#           of package the versions it may list (a shape missing there has no accepted version);
-#   stockPin  its STOCK package must be this ZIP, size and SHA-256 (None: it is compared with the stock ZIP file);
-#   phoneStock  true: the base's unchanged stock package may be a phone release package although the base is emulator only
-#           (phoneRelease false). It never lets a TMG build on the base through (phone_stock), and it needs stockPin. It
-#           lives here and not in build.py: build.py is hashed into the build identity that is compiled into the AP
-#           (build_input_identity), so a rule kept there would move the pinned module; this file is not a build input.
-#   rule    the refusal text for a shape that is not listed.
+#   shape   the package kinds it must list, in order (the first is the default the phone selects at launch);
+#   accept  per kind of package, the glasses versions it may be flashed over;
+#   stockPin  its STOCK package must be this ZIP, size and SHA-256;
+#   rule    the refusal text for another shape.
 RELEASE_LINES = {
-    # RayNeo AI 1.0.21 and stock 1.0.6.11: a TMG build, alone or with the base's stock package second.
-    '1.0.6.11': {'hosts': ('1021-full',), 'shapes': (('TMG',), ('TMG', 'STOCK')), 'accept': None, 'stockPin': None,
-                 'phoneStock': False,
-                 'rule': 'the first package must be a TMG build and a second one must be STOCK-1.0.6.11'},
-    # RayNeo AI 1.0.37 and stock 1.0.7.22. C40, the recorder and stock flasher: RayNeo's own ZIP alone, for glasses on
-    # 1.0.6.11: on 1.0.7.22 there is nothing to install. C41: a TMG build first, for glasses that run 1.0.7.22 only (W4: a
-    # TMG build never goes onto 1.0.6.11, where only the installer reading would stand between it and copy A), and RayNeo's
-    # ZIP second, for 1.0.6.11 (the step to 1.0.7.22) and for 1.0.7.22 (the way back from the TMG build, which also says
-    # 1.0.7.22). A TMG build alone, the stock package first, or two of one kind stay refused.
-    '1.0.7.22': {'hosts': ('1037-full',), 'shapes': (('STOCK',), ('TMG', 'STOCK')),
-                 'accept': {('STOCK',): {'STOCK': ('1.0.6.11',)},
-                            ('TMG', 'STOCK'): {'TMG': ('1.0.7.22',), 'STOCK': ('1.0.6.11', '1.0.7.22')}},
+    # RayNeo AI 1.0.37 and stock 1.0.7.22. A TMG build first, for glasses that run 1.0.7.22 only: it never goes onto 1.0.6.11,
+    # where only the installer reading would stand between it and copy A. RayNeo's ZIP second, for 1.0.6.11 (the step to
+    # 1.0.7.22) and for 1.0.7.22 (the way back from the TMG build, which also says 1.0.7.22).
+    '1.0.7.22': {'hosts': ('1037-full',), 'shape': ('TMG', 'STOCK'),
+                 'accept': {'TMG': ('1.0.7.22',), 'STOCK': ('1.0.6.11', '1.0.7.22')},
                  'stockPin': {'bytes': 10720077, 'sha256': '2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b'},
-                 'phoneStock': True,
-                 'rule': 'the packages must be STOCK-1.0.7.22 alone, or a TMG build first and STOCK-1.0.7.22 second'},
+                 'rule': 'the packages must be a TMG build first and STOCK-1.0.7.22 second'},
 }
 RELEASE_BASES = tuple(RELEASE_LINES)
-# The stock package of a release base that the tree's build.py doesn't know (load_build).
-STOCK_PACKAGES = {'1.0.7.22': {
-    'stockZIPPath': 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip', 'payloads': (
-        'amap_rtos_sdk', 'bt_controller.bin', 'cb_fw_venus.bin', 'com.rayneo.gold_miner.rnp', 'com.rayneo.mini_block.rnp',
-        'com.rayneo.virtual_pet.rnp', 'fac_test_img.bin', 'images.bin', 'lotties.bin', 'nuttx_ap.bin', 'nuttx_apc1.bin',
-        'nuttx_audio.bin', 'nuttx_bth.bin', 'nuttx_ota.bin', 'ota_installer_progress.bin', 'pil_algo_up_demo_nand.dll',
-        'pil_algo_vad_demo.dll', 'pil_algo_wakeup_dll_nand.dll', 'smf.json')}}
-# Every host name any line allows; a release lists only its own line's.
-HOSTS = tuple(sorted({h for line in RELEASE_LINES.values() for h in line['hosts']}))
 TMG_LABEL = re.compile(r'TMG[0-9]+')
 # The fixed name each kind of package has inside the app bundle (package.mjs bundles it there, the addon reads it
 # back); the TMG name is the one the bundled release ZIP has always had.
 PACKAGE_RESOURCES = {'TMG': 'TurboWeReadCandidate.zip', 'STOCK': 'TurboStockFirmware.zip'}
-# ZIPs that must never become a phone release, by SHA-256: the emulator-only TMG12 candidates 1 to 3 on stock
-# 1.0.6.11, which the TMG12 release (candidate 4's bytes) replaced. Their own bytes are a valid 1.0.6.11 build, so
-# once 1.0.6.11 became a phone release base only this list refuses them under a label other than the tree's. Also
-# the first TMG17 ZIP, built before the fix in tmg17(2): a valid 1.0.6.11 phone build that only this list refuses
-# (RELEASE.md: "Never flash the first TMG17 ZIP").
-SUPERSEDED_ZIPS = {
-    'eacb5dcabc513570978edc31a47d3304b2bc361036d5b171e15bd4c3c281e9b5': 'TMG12 emulator-only candidate 1',
-    'a8b9de49f2d5dc45311c5b19d61f96d9cc1acb2ed81ab55fb14534c0b68ad849': 'TMG12 emulator-only candidate 2',
-    '007f1dd77b5b93eba3451e4df2ca6ba18264cee1444d9b97b40355b60f103325': 'TMG12 emulator-only candidate 3',
-    'dbe8cfbb7e8733ffea62f144211bd3a0ac0716f61d6f94c7c31414760d1b7b87': 'the first TMG17 ZIP, built before the fix in tmg17(2)',
-    'ba0c69eb5267338f32cd28cd863bbb3cf748e9f537e88acff8a9fe4ffa446894': 'the first TMG18 ZIP, built before the review fixes in tmg18(3)',
-    'bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30': 'TMG21, which restarts the glasses whenever the phone sends a teleprompter list with entries (fixed in TMG22)',
-    '60df61ffceab2e8d5a3cd95290515623b50de38f45b0120d3deca9d554eb638c': 'the first TMG22 ZIP, superseded before install: its teleprompter document body fell back into the 12 px tables (fixed in tmg22(3))',
-    '9a9b84231ca7dff7aa96b50754ff60de2f9f5b02efe04056e9bb56726377c838': 'the TMG23 board candidate (tmg23(14)), superseded before install by Phase C round 1 and 2 fixes',
-    'fc7f0cc055b2a3cda4b49e47b39c2aab766c4983ae5233ead4cdfa5e8ed6b34d': 'the TMG23 round 1 rebuild (tmg23(27)), superseded before install by Phase C round 2 fixes',
-    'e44840f288cefc5382983b16cab13d81f176748fca288aee86bdef9a6155c9ee': 'the TMG23 round 2 rebuild (tmg23(36)), superseded before install by Phase C round 3 fixes',
-    'b0071bf0248d6462f68362b2e80ca93ec22076060bbb3585b6af7c4f3b6f1a32': 'the TMG23 round 3 rebuild (tmg23(43)), superseded before install by Phase C round 4 fixes',
-    'ce9e71298a3e06d106b8a084eb1708417304b0c0fcda7a961cc00e654954f86f': 'the TMG23 round 4 board-only rebuild (tmg23(49)), superseded before install by the notification card merge',
-    'a732bd350901b47f0fb2234a682f26a3c47ac907daf9d81bacdd9a6c5506cead': 'the first TMG24 candidate (tmg24(7)), flashed for the owner\'s test and superseded by the media lookup overflow fix in tmg24(79)/(80)',
-    '3dbd916ac07cf191b8d42ffa94e19f7f14f8c57b7809a1e710360e9b7a12bbc0': 'the second TMG24 candidate (tmg24(13)), flashed by the owner and superseded by the review fixes in tmg24(14): its AMS search stalls when stock delivers the discover completion before the result',
-    '0e179dc70aaeda2ecc2e56a74a0323f242008983c2c30b551a1dfae55fb71e84': 'the third TMG24 candidate (tmg24(15)), flashed by the owner and superseded by the overdue design in tmg24(16): its AMS sequence stops at SUBSCRIBE when the completion comes after the 5 s deadline',
-    '8c49ecc70ccce0263abb3b5af6a29cf45e7adb3a55269d48e2d31e829f4d4084': 'the fourth TMG24 candidate (tmg24(17)), superseded by the AMS resume in tmg24(24): its music stops after a Service Changed',
-    'f9219f538d6e0754dffa5ea17fae72b0f5ad66fc1585b0494afdc1b0e74a0aaa': 'the first TMG25 candidate (tmg25(16)), superseded before release by the firmware review fixes in tmg25(17)',
-}
-
 
 def release_label(root=None):
     """The one place the tree's release label comes from: RELEASE at the tree root. Never the folder name."""
@@ -162,25 +117,43 @@ def tag_name(label):
     return 'fw/' + label.lower()
 
 
+def label_order(label):
+    """A TMG label's place in the order of the releases."""
+    tag_name(label)   # a TMG label, or an error
+    return int(label[len('TMG'):])
+
+
 _TAG_RECORDS = {}
+
+
+def git(root, *args):
+    """git in the repository at root and no other: a GIT_DIR or another GIT_* variable of the caller is not passed on."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    return subprocess.run(['git', '-C', str(root), *args], capture_output=True, env=env)
 
 
 def tag_record(label, root=None):
     """The build record (firmware/build-inputs.json) of the label's release tag, read from git in the repository at
-    root (default: this tree's), or None when there is no such tag or the tag has no firmware/build-inputs.json (the
-    tags before the single tree). None never widens a check: the caller then allows no changed nuttx_bth.bin. A git
-    that cannot run fails the caller (OSError), and so does a record that is not JSON."""
+    root (default: this tree's). None: there is no such tag. {}: the tag has no such file (the tags before the single
+    tree), so it records no ZIP. Everything but a clear answer fails the caller: a git that cannot run, a folder that is no
+    repository, a record that cannot be read."""
     root = Path(root or ROOT)
     tag = tag_name(label)
     key = (str(root), tag)
     if key not in _TAG_RECORDS:
-        r = subprocess.run(['git', '-C', str(root), 'rev-parse', '-q', '--verify', 'refs/tags/' + tag + '^{commit}'],
-                           capture_output=True, text=True)
+        ref, path = 'refs/tags/' + tag, 'firmware/build-inputs.json'
+
+        def ask(*args, answers=(0,)):
+            r = git(root, *args)
+            if r.returncode not in answers:
+                raise ValueError('%s: git %s failed (exit %d), so the release tag cannot be read: %s' % (
+                    tag, args[0], r.returncode, r.stderr.decode(errors='replace').strip()))
+            return r
         record = None
-        if r.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', r.stdout.strip()):
-            s = subprocess.run(['git', '-C', str(root), 'show', r.stdout.strip() + ':firmware/build-inputs.json'], capture_output=True)
-            if s.returncode == 0:
-                record = json.loads(s.stdout)
+        if ask('show-ref', '--quiet', '--verify', ref, answers=(0, 1)).returncode == 0:   # 1: no such tag
+            record = {}
+            if ask('ls-tree', '--full-tree', '--name-only', ref, path).stdout.strip():
+                record = json.loads(ask('show', ref + ':' + path).stdout)
                 if not isinstance(record, dict):
                     raise ValueError(tag + ': firmware/build-inputs.json is not an object')
         _TAG_RECORDS[key] = record
@@ -192,15 +165,32 @@ def copy_record(record):
 
 
 def label_record(label, tree_spec, tree_label, records=None):
-    """The build record that pins a TMG package's label: (record, where), or (None, why there is none). The tree's
-    build-inputs.json for the tree's own label (../RELEASE); otherwise the label's release tag (records(label), default
-    tag_record). It does not depend on which label RELEASE names."""
+    """The build record of a TMG label: (record, where), or (None, why there is none). A released label's is its tag's
+    (records(label), default tag_record), whatever RELEASE says; the tree's own build-inputs.json counts only for the
+    tree's own label (../RELEASE) while that has no tag."""
+    record = (records or tag_record)(label)
+    if record is not None:
+        return record, tag_name(label) + "'s build-inputs.json"
     if label == tree_label:
         return tree_spec, 'build-inputs.json'
-    record = (records or tag_record)(label)
+    return None, 'no release tag ' + tag_name(label)
+
+
+def recorded_zip(name, spec, tree_spec, tree_label, records=None):
+    """The tag rule for a TMG package (see the top of this file): (record, where) of its label, when the package's ZIP is
+    the one that record names. Every mode checks the ZIP's bytes against the package's own pin, so refusing the pin is
+    enough; it runs before the ZIP is read."""
+    label = spec['firmware']
+    record, where = label_record(label, tree_spec, tree_label, records)
     if record is None:
-        return None, 'no release tag ' + tag_name(label)
-    return record, tag_name(label) + "'s build-inputs.json"
+        raise ValueError(name + ': ' + label + ': ' + where + ': only a released ZIP is listed with a zip')
+    archive = record.get('archive')
+    if not isinstance(archive, dict) or not archive.get('sha256'):
+        raise ValueError(name + ': ' + label + ': ' + where + ' records no ZIP' + (
+            '; a release whose firmware is not released yet lists no zip' if record is tree_spec else ''))
+    if (spec['zip']['bytes'], spec['zip']['sha256'], spec['stockBase']) != (archive.get('bytes'), archive['sha256'], record.get('stockBase')):
+        raise ValueError(name + ': ' + label + ': this is not the ZIP that ' + where + ' records')
+    return record, where
 
 
 def read_archive(raw, base):
@@ -290,13 +280,6 @@ def load_build(root=FW):
     spec = importlib.util.spec_from_file_location('phone_pins_build', root/'build.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    # A build.py that doesn't know a release base (this tree's knows no 1.0.7.22) learns its stock package here, in this
-    # process's copy only, and as emulator only: no build on it becomes a release. The file itself stays as it is.
-    for base, stock in STOCK_PACKAGES.items():
-        if base not in module.STOCK_BASES:
-            module.STOCK_BASES += (base,)
-            module.STOCK_SHAPES[base] = {'payloads': tuple(sorted(stock['payloads'])), 'container': 'official', 'phoneRelease': False,
-                                         'stockZIPPath': ('inputs', stock['stockZIPPath'])}
     return module
 
 
@@ -327,15 +310,17 @@ def load_releases(path):
             if old in spec:
                 raise ValueError(name + ': ' + old + ' belongs to a package now (packages)')
         packages = spec.get('packages')
-        if not isinstance(packages, list) or not 1 <= len(packages) <= 2:
-            raise ValueError(name + ': packages must list one TMG package and at most one STOCK package')
+        if not isinstance(packages, list) or not packages:
+            raise ValueError(name + ': packages must be a list: ' + line['rule'])
         kinds = []
         for package in packages:
             if not isinstance(package, dict):
                 raise ValueError(name + ': a package is an object')
             kinds.append(package_kind(package.get('label'), spec['stockBase']))
-            zip_spec = package.get('zip', {})
-            if (not isinstance(zip_spec, dict) or not isinstance(zip_spec.get('input'), str) or zip_spec['input'].startswith(('/', '~'))
+            zip_spec = package.get('zip')
+            if 'zip' not in package and kinds[-1] == 'TMG':
+                pass   # a candidate: its firmware is built from the tree (firmware_source)
+            elif (not isinstance(zip_spec, dict) or not isinstance(zip_spec.get('input'), str) or zip_spec['input'].startswith(('/', '~'))
                     or '..' in zip_spec['input'] or type(zip_spec.get('bytes')) is not int
                     or not re.fullmatch(r'[0-9a-f]{64}', zip_spec.get('sha256', ''))):
                 raise ValueError(name + ': ' + package['label'] + ': zip needs a relative input path, bytes and sha256')
@@ -344,19 +329,16 @@ def load_releases(path):
                 raise ValueError(name + ': ' + package['label'] + ': acceptCurrent must list distinct versions')
             for version in accept:
                 version_parts(version)
-        # The first package is the default the phone selects at launch; the line lists the shapes it allows.
-        if tuple(kinds) not in line['shapes']:
+        # The first package is the default the phone selects at launch.
+        if tuple(kinds) != line['shape']:
             raise ValueError(name + ': ' + line['rule'])
-        # The accepted versions, per shape and kind where the line names them (after the shape: they depend on it).
-        if line['accept'] is not None:
-            allowed = line['accept'].get(tuple(kinds), {})
-            for package, kind in zip(packages, kinds):
-                for version in package['acceptCurrent']:
-                    if version not in allowed.get(kind, ()):
-                        raise ValueError(name + ': ' + package['label'] + ': a ' + kind + ' package in a release of '
-                                         + ' + '.join(tuple(kinds)) + ' on stock ' + spec['stockBase'] + ' accepts glasses only on '
-                                         + ' or '.join(allowed.get(kind, ()) or ('no version',)))
-        if len({p['zip']['sha256'] for p in packages}) != len(packages):
+        for package, kind in zip(packages, kinds):
+            for version in package['acceptCurrent']:
+                if version not in line['accept'][kind]:
+                    raise ValueError(name + ': ' + package['label'] + ': a ' + kind + ' package on stock ' + spec['stockBase']
+                                     + ' accepts glasses only on ' + ' or '.join(line['accept'][kind]))
+        zips = [p['zip']['sha256'] for p in packages if 'zip' in p]
+        if len(set(zips)) != len(zips):
             raise ValueError(name + ': two packages share one ZIP')
         if spec.get('hosts') != list(line['hosts']):
             raise ValueError(name + ': hosts must be exactly ' + json.dumps(list(line['hosts'])))
@@ -364,20 +346,20 @@ def load_releases(path):
 
 
 def refuse_unpinned_stock(name, spec):
-    """On a line with stockPin, a STOCK package's ZIP must be that ZIP, by size and SHA-256, whatever base the tree is on.
+    """A STOCK package's ZIP must be the one its release line pins, by size and SHA-256, whatever base the tree is on.
     Every mode checks the ZIP's bytes against the package's own pin, so refusing the pin is enough; it runs before the
     ZIP is read."""
-    line = RELEASE_LINES.get(spec['stockBase'])
-    if line is None or not line['stockPin'] or package_kind(spec['firmware'], spec['stockBase']) != 'STOCK':
+    if package_kind(spec['firmware'], spec['stockBase']) != 'STOCK':
         return
-    if (spec['zip']['bytes'], spec['zip']['sha256']) != (line['stockPin']['bytes'], line['stockPin']['sha256']):
+    pin = RELEASE_LINES[spec['stockBase']]['stockPin']
+    if (spec['zip']['bytes'], spec['zip']['sha256']) != (pin['bytes'], pin['sha256']):
         raise ValueError(name + ': ' + spec['firmware'] + ' is not the official stock ' + spec['stockBase'] + ' ZIP that phone_pins.py pins')
 
 
 def packages(spec):
     """Each package of a release as the checks below read it: its label (as firmware), the release's stock base and
-    hosts, its ZIP and accepted versions, and its kind (TMG or STOCK)."""
-    return [{'firmware': p['label'], 'stockBase': spec['stockBase'], 'hosts': spec['hosts'], 'zip': p['zip'], 'acceptCurrent': p['acceptCurrent'],
+    hosts, its ZIP (None: a candidate) and accepted versions, and its kind (TMG or STOCK)."""
+    return [{'firmware': p['label'], 'stockBase': spec['stockBase'], 'hosts': spec['hosts'], 'zip': p.get('zip'), 'acceptCurrent': p['acceptCurrent'],
              'kind': package_kind(p['label'], spec['stockBase'])} for p in spec['packages']]
 
 
@@ -389,17 +371,29 @@ def package_spec(spec, label=None):
     return found[0]
 
 
-def tree_label_for(spec, tree_label=None):
-    """The tree's release label, read only where a check needs it. A TMG package is compared with it. A STOCK package
-    on a stockPin line is not: a tree label is TMGn or EMU-ONLY-<NAME>, never STOCK-<base>, and its ZIP is the pinned
-    official stock ZIP, never a tree build. So such a package is also checked in an emuOnly tree, whose EMU-ONLY label
-    release_label() refuses to read (the private 1.0.7.22 port tree). Every other package reads the label as before."""
-    if tree_label:
-        return tree_label
-    line = RELEASE_LINES.get(spec['stockBase'])
-    if line is not None and line['stockPin'] and package_kind(spec['firmware'], spec['stockBase']) == 'STOCK':
-        return None
-    return release_label()
+def need_zip(name, spec):
+    """A candidate has no ZIP to look up or compare with: it is built from the tree, and --tree checks that build."""
+    if spec['zip'] is None:
+        raise ValueError(name + ': ' + spec['firmware'] + ' has no zip in releases.json: its firmware is built from the tree (--tree)')
+
+
+def firmware_source(name, spec, build=None, tree_spec=None, tree_label=None, records=None):
+    """Where the TMG ZIP of a release (spec: its releases.json entry) comes from, decided by its label alone:
+      'released'  the label has a release tag: the stored ZIP that the tag records (--resolve);
+      'tree'      it has none and is this tree's own label: only a build of the tree, never a stored ZIP.
+    Anything else is refused: another label without a tag, a released label without its zip, an emuOnly tree."""
+    build = build or load_build()
+    tree_spec, tree_label = own_tree(tree_spec, tree_label)
+    label, zipped = package_spec(spec)['firmware'], package_spec(spec)['zip'] is not None
+    if (records or tag_record)(label) is not None:
+        if not zipped:
+            raise ValueError(name + ': ' + label + ' is released (' + tag_name(label) + '), so its entry needs the zip that the tag records')
+        return 'released'
+    if label != tree_label:
+        raise ValueError(name + ': ' + label + ' has no release tag ' + tag_name(label) + ' and is not the label of this tree (' + tree_label + ')')
+    if build.emu_only(tree_spec):
+        raise ValueError(name + ': ' + label + ' is the label of an emuOnly tree')
+    return 'tree'
 
 
 def phone_release(build, base):
@@ -410,42 +404,24 @@ def phone_release(build, base):
     return value
 
 
-def phone_stock(build, base):
-    """The base's unchanged stock package may be a phone release package: on every phoneRelease base, and on a base
-    whose release line sets phoneStock (1.0.7.22). phoneStock must be true or false and needs the line's stockPin, so
-    the package it lets through is always the pinned official ZIP. It never lets a TMG build through (phone_release)."""
-    release = phone_release(build, base)
-    line = RELEASE_LINES.get(base)
-    if line is None:
-        return release
-    if not isinstance(line.get('phoneStock'), bool):
-        raise ValueError('stock ' + base + ': the release line\'s phoneStock must be true or false')
-    if line['phoneStock'] and not line.get('stockPin'):
-        raise ValueError('stock ' + base + ': a release line with phoneStock needs stockPin')
-    return release or line['phoneStock']
+def own_tree(tree_spec=None, tree_label=None):
+    """This tree's build-inputs.json and label, where the caller gives none."""
+    return (tree_spec if tree_spec is not None else json.loads((FW/'build-inputs.json').read_text()), tree_label or release_label())
 
 
 def refuse_emulator_only(name, spec, build=None, tree_spec=None, tree_label=None):
     """An emulator-only build never becomes a phone release: not on a base that has none, not under an EMU name, and
-    not under an emuOnly tree's label or ZIP. Every mode runs this itself, before it reads the release ZIP."""
+    not under an emuOnly tree's label (its ZIP under any other label is refused by the tag rule or the stock pin). Every
+    mode runs this itself, before it reads the release ZIP."""
     build = build or load_build()
-    tree_spec = tree_spec if tree_spec is not None else json.loads((FW/'build-inputs.json').read_text())
-    tree_label = tree_label_for(spec, tree_label)
-    # A TMG build needs a phone release base (build.py phoneRelease). The base's unchanged stock package needs only
-    # phone_stock: phoneRelease, or its release line's phoneStock (1.0.7.22).
-    stock = package_kind(spec['firmware'], spec['stockBase']) == 'STOCK'
-    if not (phone_stock(build, spec['stockBase']) if stock else phone_release(build, spec['stockBase'])):
+    tree_spec, tree_label = own_tree(tree_spec, tree_label)
+    package_kind(spec['firmware'], spec['stockBase'])   # an unknown label is refused first
+    if not phone_release(build, spec['stockBase']):
         raise ValueError(name + ': stock ' + spec['stockBase'] + ' has no phone release (emulator only)')
     if '-EMU-ONLY-' in spec['zip']['input']:
         raise ValueError(name + ': an -EMU-ONLY- ZIP cannot be a phone release')
-    # Every mode checks the ZIP's bytes against this pinned SHA-256 before using them, so refusing the pin is enough.
-    if spec['zip']['sha256'] in SUPERSEDED_ZIPS:
-        raise ValueError(name + ': this ZIP is superseded (' + SUPERSEDED_ZIPS[spec['zip']['sha256']] + ') and cannot be a phone release')
-    if build.emu_only(tree_spec):
-        if spec['firmware'] == tree_label:
-            raise ValueError(name + ': ' + tree_label + ' is the label of an emuOnly tree')
-        if spec['zip']['sha256'] == tree_spec['archive']['sha256']:
-            raise ValueError(name + ': this is the ZIP of an emuOnly tree')
+    if build.emu_only(tree_spec) and spec['firmware'] == tree_label:
+        raise ValueError(name + ': ' + tree_label + ' is the label of an emuOnly tree')
 
 
 # build.core_identity scans each core image with a regex (about 40 ms a call), and phone_pins_test calls it hundreds of
@@ -484,12 +460,17 @@ def refuse_other_base(name, raw, base, build):
     return manifest_data, payloads
 
 
-def resolve(spec, inputs, name='release', build=None, tree_spec=None, tree_label=None):
-    """The release ZIP under $TURBO_INPUTS, refused if it is an emulator-only build, unless its size and SHA-256 are
-    the pinned ones, or unless its own shape and cores are on its stock base."""
+def resolve(spec, inputs, name='release', build=None, tree_spec=None, tree_label=None, records=None):
+    """The release ZIP under $TURBO_INPUTS, refused if it is an emulator-only build, unless its pin is the one its
+    label's build record (a TMG package) or this file (a STOCK package) names, unless its size and SHA-256 are the pinned
+    ones, or unless its own shape and cores are on its stock base."""
+    need_zip(name, spec)
     build = build or load_build()
+    tree_spec, tree_label = own_tree(tree_spec, tree_label)
     refuse_emulator_only(name, spec, build, tree_spec, tree_label)
     refuse_unpinned_stock(name, spec)
+    if package_kind(spec['firmware'], spec['stockBase']) == 'TMG':
+        recorded_zip(name, spec, tree_spec, tree_label, records)
     path = Path(inputs)/spec['zip']['input']
     raw = path.read_bytes()
     if len(raw) != spec['zip']['bytes'] or sha256(raw) != spec['zip']['sha256']:
@@ -504,11 +485,12 @@ def release_pins(name, spec, archive, build=None, tree_spec=None, tree_label=Non
     from git; tests pass their own)."""
     base = spec['stockBase']
     kind = package_kind(spec['firmware'], base)
+    need_zip(name, spec)
     build = build or load_build()
-    tree_spec = tree_spec if tree_spec is not None else json.loads((FW/'build-inputs.json').read_text())
-    tree_label = tree_label_for(spec, tree_label)
+    tree_spec, tree_label = own_tree(tree_spec, tree_label)
     refuse_emulator_only(name, spec, build, tree_spec, tree_label)
     refuse_unpinned_stock(name, spec)
+    record, where = recorded_zip(name, spec, tree_spec, tree_label, records) if kind == 'TMG' else ({}, '')
     raw = Path(archive).read_bytes()
     if len(raw) != spec['zip']['bytes'] or sha256(raw) != spec['zip']['sha256']:
         raise ValueError(name + ': ZIP does not match releases.json')
@@ -521,11 +503,9 @@ def release_pins(name, spec, archive, build=None, tree_spec=None, tree_label=Non
     if set(stock_payloads) != set(payloads):
         raise ValueError(name + ': member names differ from stock ' + base)
     # A TMG package changes the AP. It may also change the Bluetooth core, and then only to the BTH image its label's own
-    # build record pins (bth.BTHSHA256): the tree's build-inputs.json for the tree's label, else the label's release tag.
-    # With no record, or no bth block in it, the Bluetooth core must be the stock member.
+    # build record pins (bth.BTHSHA256). With no bth block in the record, the Bluetooth core must be the stock member.
     changed = set() if kind == 'STOCK' else {'nuttx_ap.bin'}
-    record, where = label_record(spec['firmware'], tree_spec, tree_label, records) if kind == 'TMG' else (None, '')
-    if record is not None and 'bth' in record:
+    if 'bth' in record:
         changed.add('nuttx_bth.bin')
         if sha256(payloads['nuttx_bth.bin']) != record['bth']['BTHSHA256']:
             raise ValueError(name + ': nuttx_bth.bin is not the BTH image ' + where + ' pins')
@@ -533,7 +513,7 @@ def release_pins(name, spec, archive, build=None, tree_spec=None, tree_label=Non
         if member not in changed and data != stock_payloads[member]:
             why = ''
             if member == 'nuttx_bth.bin' and kind == 'TMG':
-                why = ' (no BTH image is pinned for %s: %s)' % (spec['firmware'], where if record is None else where + ' has no bth block')
+                why = ' (no BTH image is pinned for %s: %s has no bth block)' % (spec['firmware'], where)
             raise ValueError(name + ': ' + member + ' is not the stock ' + base + ' member' + why)
     if kind == 'STOCK' and manifest_data != stock_manifest:
         raise ValueError(name + ': OtaFileInfo.json is not the stock ' + base + ' manifest')
@@ -543,12 +523,6 @@ def release_pins(name, spec, archive, build=None, tree_spec=None, tree_label=Non
     # Never mix cores, and the base in releases.json is the one the ZIP's own cores report.
     if core_identity(build, payloads, base) != core_identity(build, stock_payloads, base):
         raise ValueError(name + ': cores differ from stock ' + base)
-    if kind == 'TMG' and spec['firmware'] == tree_label and (spec['zip']['sha256'] != tree_spec['archive']['sha256'] or base != tree_spec['stockBase']):
-        raise ValueError(name + ': ' + tree_label + ' is the tree label but this is not the ZIP in build-inputs.json')
-    # A package under a released label is that release's ZIP: the one its tag records (whatever RELEASE now says).
-    if kind == 'TMG' and spec['firmware'] != tree_label and record is not None and (
-            spec['zip']['sha256'] != record.get('archive', {}).get('sha256') or base != record.get('stockBase')):
-        raise ValueError(name + ': ' + spec['firmware'] + ' is released as ' + tag_name(spec['firmware']) + ' but this is not the ZIP that tag records')
     pins = pins_for(archive, spec['firmware'], base)
     members = {member: [len(data), sha256(data)] for member, data in payloads.items()}
     members['OtaFileInfo.json'] = [len(manifest_data), sha256(manifest_data)]
@@ -566,6 +540,47 @@ def release_pins(name, spec, archive, build=None, tree_spec=None, tree_label=Non
         'acceptQueryCodes': [query_code(v) for v in accept],
     }
     return pins, members, policy
+
+
+def tree_build(folder, build=None):
+    """The ZIP of a build of this tree in folder, checked against the build record of the tree's label: (label, path, the
+    record it was checked with, where that is), or None for an emuOnly tree, which has nothing for the phone. Only the file
+    with the tree's own release name is read, so an inject twin or an emulator ZIP beside it is never taken for the build."""
+    build = build or load_build()
+    spec = json.loads((FW/'build-inputs.json').read_text())
+    if build.emu_only(spec):
+        return None
+    label = release_label()
+    path = Path(folder)/build.archive_name()
+    raw = path.read_bytes()
+    # An open tree records no ZIP; then it is the record that its build wrote beside the ZIP, from this tree's inputs.
+    made = build.build_record(path, spec)
+    record, where = label_record(label, made, label)
+    if record is made and not build.recorded(spec):
+        where = 'build-inputs.pinned.json beside it'
+    archive = record.get('archive') or {}
+    if (len(raw), sha256(raw), spec['stockBase']) != (archive.get('bytes'), archive.get('sha256'), record.get('stockBase')):
+        raise ValueError('the build of this tree is not the ZIP that ' + where + ' records' + (
+            '' if record is made else ': ' + label + ' is released, so a changed tree needs the next label in firmware/RELEASE'))
+    return label, path, record, where
+
+
+def candidate_pins(name, spec, folder, inputs):
+    """[(pins, members, policy)] of release name with its TMG package taken from the build of this tree in folder: the tag rule
+    with that build's own record, then every check of release_pins, for both packages. An entry that lists a zip must list the
+    one this tree records, and tree_build then holds the build to the same record."""
+    build = load_build()
+    tree_spec, tree_label = own_tree()
+    if firmware_source(name, spec, build, tree_spec, tree_label) != 'tree':
+        raise ValueError(name + ': ' + package_spec(spec)['firmware'] + ' is released: its pins are made from the ZIP its tag records (--write)')
+    first, *others = packages(spec)
+    if first['zip'] is not None:
+        recorded_zip(name, first, tree_spec, tree_label)
+    label, path, record, _where = tree_build(folder, build)
+    raw = path.read_bytes()
+    built = {'input': path.name, 'bytes': len(raw), 'sha256': sha256(raw)}
+    return ([release_pins(name, {**first, 'zip': built}, path, build, record, label)]
+            + [release_pins(name, p, resolve(p, inputs, name, build), build) for p in others])
 
 
 def package_entry(pins, policy):
@@ -658,10 +673,22 @@ def render(releases, computed):
 
 
 def compute_all(releases, inputs):
-    """Per release, [(pins, members, policy)] for every package in order, each ZIP resolved and checked."""
+    """Per release, [(pins, members, policy)] for every package in order, each ZIP resolved and checked. A candidate has no
+    ZIP yet: its label and its stock package are checked, and it is left out."""
     build = load_build()
-    return {name: [release_pins(name, p, resolve(p, inputs, name, build), build) for p in packages(spec)]
-            for name, spec in releases.items()}
+    candidates = [name for name, spec in releases.items() if package_spec(spec)['zip'] is None]
+    for name in candidates:
+        firmware_source(name, releases[name], build)
+    computed = {name: [release_pins(name, p, resolve(p, inputs, name, build), build) for p in packages(spec) if p['zip'] is not None]
+                for name, spec in releases.items()}
+    return {name: made for name, made in computed.items() if name not in candidates}
+
+
+def write_files(folder, outputs):
+    """Each file by a rename, so a reader never sees half a file."""
+    for name, data in outputs.items():
+        (folder/(name + '.tmp')).write_bytes(data)
+        os.replace(folder/(name + '.tmp'), folder/name)
 
 
 def main(argv=None):
@@ -672,30 +699,55 @@ def main(argv=None):
     mode.add_argument('--write', type=Path, metavar='DIR')
     mode.add_argument('--check', type=Path, metavar='DIR')
     mode.add_argument('--resolve', metavar='RELEASE', help="print the checked path of that release's ZIP (the first package, or --package)")
-    mode.add_argument('--tree-release', action='store_true', help="print the release whose ZIP is the tree's build")
+    mode.add_argument('--source', metavar='RELEASE', help="print where that release's TMG ZIP comes from: released (--resolve) or tree (a build of this tree)")
+    mode.add_argument('--tree', type=Path, metavar='BUILD', help="check that the build of this tree in BUILD is the ZIP that its label's build record names")
+    parser.add_argument('--release', metavar='RELEASE', help="with --tree and --out: the candidate release whose pins are made from that build")
+    parser.add_argument('--out', type=Path, metavar='DIR', help='with --tree and --release: the new folder for those pins')
     mode.add_argument('--verify', metavar='RELEASE', help='check --zip is that release (the first package, or --package) and matches its firmware-pins JSON in --dir')
-    parser.add_argument('--package', metavar='LABEL', help='with --resolve or --verify: the package of the release with this label (for example STOCK-1.0.6.11)')
+    parser.add_argument('--package', metavar='LABEL', help='with --resolve or --verify: the package of the release with this label (for example STOCK-1.0.7.22)')
     parser.add_argument('--zip', type=Path)
     parser.add_argument('--dir', type=Path, default=ED)
     args = parser.parse_args(argv)
     try:
-        if args.tree_release:
-            tree = json.loads((FW/'build-inputs.json').read_text())
-            if load_build().emu_only(tree):
-                raise ValueError('--tree-release: emuOnly tree has no phone release')
         if args.package is not None and args.resolve is None and args.verify is None:
             raise ValueError('--package goes with --resolve or --verify')
+        if (args.release is None) != (args.out is None) or (args.out is not None and args.tree is None):
+            raise ValueError('--release and --out go together, with --tree')
+        if args.tree is not None and args.out is None:
+            built = tree_build(args.tree)
+            print('PHONEPINS_TREE_OK %s: the build has SHA-256 %s, as %s records' % (built[0], sha256(built[1].read_bytes()), built[3])
+                  if built else 'PHONEPINS_TREE_OK emulator-only tree: nothing for the phone')
+            return 0
         releases = load_releases(args.releases)
-        if args.tree_release:
-            found = [n for n, s in releases.items() if package_spec(s)['firmware'] == release_label() and package_spec(s)['zip']['sha256'] == tree['archive']['sha256']]
-            if not found:
-                raise ValueError('no release carries the tree build ' + release_label())
-            print(found[0])
+        if args.tree is not None:
+            if args.inputs is None or args.release not in releases:
+                raise ValueError('--tree --out needs --inputs and a known release')
+            if args.out.exists():
+                raise ValueError('%s exists: choose a new folder' % args.out)
+            spec = releases[args.release]
+            computed = candidate_pins(args.release, spec, args.tree, args.inputs)
+            unfinished = args.out.with_name(args.out.name + '.tmp')
+            unfinished.mkdir(parents=True)
+            for name, data in render({args.release: spec}, {args.release: computed}).items():
+                (unfinished/name).write_bytes(data)
+            os.rename(unfinished, args.out)
+            print('PHONEPINS_TREE_OK %s: %s from the build of this tree, SHA-256 %s' % (args.release, computed[0][0]['name'], computed[0][0]['zipSHA256']))
+            return 0
+        if args.source is not None:
+            if args.source not in releases:
+                raise ValueError('--source needs a known release')
+            print(firmware_source(args.source, releases[args.source]))
             return 0
         if args.resolve is not None:
             if args.inputs is None or args.resolve not in releases:
                 raise ValueError('--resolve needs --inputs and a known release')
-            print(resolve(package_spec(releases[args.resolve], args.package), args.inputs, args.resolve))
+            spec = package_spec(releases[args.resolve], args.package)
+            path = resolve(spec, args.inputs, args.resolve)
+            # A stored ZIP is handed out only for a release: the tree's own label has none before its tag, whatever is typed
+            # into releases.json and build-inputs.json.
+            if spec['kind'] == 'TMG' and tag_record(spec['firmware']) is None:
+                raise ValueError(args.resolve + ': no release tag ' + tag_name(spec['firmware']) + ': --resolve names only a released ZIP')
+            print(path)
             return 0
         if args.verify is not None:
             if args.zip is None or args.verify not in releases:
@@ -716,12 +768,17 @@ def main(argv=None):
             return 0
         if args.inputs is None:
             raise ValueError('--write/--check need --inputs')
-        outputs = render(releases, compute_all(releases, args.inputs))
+        computed = compute_all(releases, args.inputs)
+        candidates = [name for name in releases if name not in computed]
+        note = ''.join('; %s takes its firmware from a build of this tree' % name for name in candidates)
+        outputs = render({name: spec for name, spec in releases.items() if name in computed}, computed)
         if args.write is not None:
             args.write.mkdir(parents=True, exist_ok=True)
-            for name, data in outputs.items():
-                (args.write / name).write_bytes(data)
-            print('PHONEPINS_WRITTEN')
+            write_files(args.write, outputs)
+            for path in args.write.glob('firmware-pins*.json'):
+                if path.name not in outputs:
+                    path.unlink()
+            print('PHONEPINS_WRITTEN ' + ', '.join(computed) + note)
             return 0
         failures = []
         for name, data in outputs.items():
@@ -733,7 +790,7 @@ def main(argv=None):
         if failures or stale:
             print('PHONEPINS_MISMATCH: ' + ', '.join(failures + ['stale ' + s for s in stale]), file=sys.stderr)
             return 1
-        print('PHONEPINS_OK ' + ', '.join(releases))
+        print('PHONEPINS_OK ' + ', '.join(computed) + note)
         return 0
     except (OSError, ValueError, KeyError, AssertionError, zipfile.BadZipFile, RuntimeError) as error:
         print(f'PHONEPINS_ERROR: {error}', file=sys.stderr)

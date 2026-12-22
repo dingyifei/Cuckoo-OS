@@ -16,7 +16,6 @@ EXEMPT_FILES={
  'local-translation/src/TIODesign.swift':'Swift mirror of the token tables',
  'DisplayHUDRenderer.m':'renders the glasses HUD sample image (lens surface)',
  'EditorCodec.m':'rasterizes 1-bit glasses bitmaps; black and white are pixel values, not chrome',
- 'HomeTabBridge.m':'replica of the host app tab bar drawn in the host colors; ds1 keeps it out of scope except for contrast',
 }
 # Classes that draw a lens surface: exempt from @interface to @end.
 EXEMPT_CLASSES={'AppUI.m':['TAPPreview'],'EditorCanvas.m':['TCECanvas']}

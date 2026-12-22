@@ -6,8 +6,7 @@
    The hold also has one entry trampoline, on the driver's keep-alive (trampolines.S hold_hook_keepalive); it never calls
    the keep-alive except through that trampoline's stock_keepalive.
    Each name is a link.ld symbol that entered the tree through the rebase table (REVIEWED_UNIVERSE_CHANGES addLinkld in
-   tools/rebase_derive.py, addedCode in tests/rebase_independent_test.py). Static evidence only (decomp
-   batt/READOUT-THREAD.md); nothing here was checked on a device.
+   tools/rebase_derive.py). Static evidence only: read from the stock code.
 
    No write primitive, write-protect toggle or setter of this driver is bound, and tests/battery_readonly_test.py fails
    the build tree if a battery object references any stock symbol outside its allow-list.
@@ -36,8 +35,8 @@ extern int gauge_read_raw(void *dev,unsigned reg,uint16_t *out);
 extern uint64_t gauge_ticks(void);
 
 /* TMG20 charge limit: SetChargerType's word (charge block +0x118) through stock's getter: 0 no source, 1 USB, 2 box.
-   No arguments, read under BASEPRI, no lock (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R2). Every insertion stores 1; it
-   becomes 2 at the first frame on the charger link, from the charging case or the TypeC charging clip alike (R8), and
+   No arguments, read under BASEPRI, no lock. Every insertion stores 1; it
+   becomes 2 at the first frame on the charger link, from the charging case or the TypeC charging clip alike, and
    stays 2 until the next plug-out. Reported to the phone only; the limit never acts on it. */
 extern int gauge_charger_type(void);
 

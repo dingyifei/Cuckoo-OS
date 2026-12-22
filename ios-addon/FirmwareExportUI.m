@@ -22,9 +22,9 @@ static NSURL *Home(void){return [NSURL fileURLWithPath:NSHomeDirectory() isDirec
 // flag-independent. Auto Update is read from RayNeo's preferences, never written.
 static BOOL Guarded(void){return TIOHostDownloadOnlyGuardActive();}
 static NSDictionary *SafetyModel(void){
-    // A full host, 1.0.21 or 1.0.37: the guard row shows whether the flash gate holds a flash authorization; the gate runs in
+    // The full host: the guard row shows whether the flash gate holds a flash authorization; the gate runs in
     // the same transport hook, and green needs a stock rayneonet call through it in this launch, as on the download-only host.
-    if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1021_FULL]||[TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){
+    if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){
         return TIOFirmwareExportSafetyModelFull(TIOGlassesChannelHookInstalled()&&[TIOOTAGuardStatus()[@"transportHookReady"] boolValue]&&TIOOTAFullHost(),
             TIOGlassesChannelStockTrafficSeen(),[TIOOTAFlashStatus()[@"authorized"] boolValue],NSUserDefaults.standardUserDefaults.dictionaryRepresentation);
     }
@@ -162,7 +162,7 @@ static NSString *Stamp(NSDate *date){NSDateFormatter *f=[NSDateFormatter new];f.
     if(ip.section==SectionStatus){
         if(ip.row==0){
             NSString *profile=TIOHostProfile();
-            c.textLabel.text=Fmt(@"fwexport.host",[profile isEqual:TIO_HOST_PROFILE_DOWNLOAD_ONLY]?TIOText(@"fwexport.host.download"):[profile isEqual:TIO_HOST_PROFILE_1037_DOWNLOAD_ONLY]?TIOText(@"fwexport.host.download1037"):[profile isEqual:@"ios1021"]?TIOText(@"fwexport.host.full"):[profile isEqual:TIO_HOST_PROFILE_1037_FULL]?TIOText(@"fwexport.host.full1037"):TIOText(@"fwexport.host.unknown"));
+            c.textLabel.text=Fmt(@"fwexport.host",[profile isEqual:TIO_HOST_PROFILE_DOWNLOAD_ONLY]?TIOText(@"fwexport.host.download1037"):[profile isEqual:TIO_HOST_PROFILE_1037_FULL]?TIOText(@"fwexport.host.full1037"):TIOText(@"fwexport.host.unknown"));
             c.detailTextLabel.text=profile?:@"none";c.accessibilityIdentifier=@"fwexport-host";
         }else if(ip.row==2){
             // G3: read only. Red when on, amber when not recorded, green when explicitly off.

@@ -14,7 +14,7 @@ from pathlib import Path
 
 BASE = 0x100000000
 # The function that names a state, right after its prologue: (version, build) -> address.
-TABLE = {('1.0.21', '1'): 0x102dfaa14, ('1.0.37', '557'): 0x102f86d7c}
+TABLE = {('1.0.37', '557'): 0x102f86d7c}
 RET, MASK = 0xd65f03c0, (1 << 64) - 1
 
 

@@ -330,7 +330,7 @@ def main():
         print('trampolines  %-60s refused: %s' % ('a table trampoline whose displaced bytes read the PC', x))
         if 'not position independent: an LDR (literal)' not in str(x):
             fails.append('check_trampolines: refused for another reason: %s' % x)
-    stubs = {'load_spec': lambda repin=False: copy.deepcopy(bad), 'rebase_state': lambda root=None: build.stock_base(bad),
+    stubs = {'load_spec': lambda: copy.deepcopy(bad), 'rebase_state': lambda root=None: build.stock_base(bad),
              'tree_module_start': lambda root=None: None}
     saved = {k: getattr(build, k) for k in stubs}
     with tempfile.TemporaryDirectory(prefix='new-only-build-') as tmp:

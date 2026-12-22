@@ -11,8 +11,8 @@
 3. With --stock-bth, the stock 1.0.7.22 nuttx_bth.bin: every edit's 'before' and every stock symbol's bytes are the stock
    bytes there, the old literals occur once each, and moduleVA is the stock end minus the 8-byte trailer.
 
-Pins that only a build makes (moduleBytes, moduleSHA256, the two branch edits' 'after', BTHBytes, BTHSHA256) are not
-checked here: the build's repin refreshes them.
+The output pins of a recorded tree (moduleBytes, moduleSHA256, the two branch edits' 'after', BTHBytes, BTHSHA256) are not
+checked here: build.py makes and compares them.
 
   python3 -I firmware/tests/bth_block_10722_test.py [--stock-bth <stock 1.0.7.22 nuttx_bth.bin>]
 

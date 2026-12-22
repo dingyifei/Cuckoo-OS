@@ -1,4 +1,4 @@
-/* TMG23 boot guard, the glue (private design: dirty/emu/tmg23-board/GUARD.md and its addendum). The state machine is pure,
+/* TMG23 boot guard, the glue. The state machine is pure,
  * in tb_guard.h, host-tested in tests/board_guard_test.c.
  *
  * tb_guard_allow runs from m8_hook_board_ctor, after the fill check and before tail_arm, on the launcher's LVGL thread. It

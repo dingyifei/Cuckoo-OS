@@ -5,35 +5,33 @@ import {validateHost,validateOptions,validateResearchPair,entitlementsFor,locati
 import {inspectedHost} from './host-compatibility.mjs';
 import {inspectMachO,addEmbeddedLoad} from './macho-embed.mjs';
 import {patch,verifyRoute} from './patch-route.mjs';
-// The stock 1.0.21/1 app, the only host. The 1.0.7/230 and 1.0.11/259 identities stay here only as hosts that must be refused.
-const info={CFBundleIdentifier:'com.rayneo.venus.pub',CFBundleExecutable:'Runner',CFBundleShortVersionString:'1.0.21',CFBundleVersion:'1'};
-const uuid1021='74da0780dcf0384f9e841ac12f56cdf5';
+// The stock 1.0.37/557 app, the only host. The older identities stay here only as hosts that must be refused.
+const info={CFBundleIdentifier:'com.rayneo.venus.pub',CFBundleExecutable:'Runner',CFBundleShortVersionString:'1.0.37',CFBundleVersion:'557'};
+const uuid1037='539482cdeb3c3a17b4f2620f527df8a0';
+const old1021={info:{...info,CFBundleShortVersionString:'1.0.21',CFBundleVersion:'1'},uuid:'74da0780dcf0384f9e841ac12f56cdf5'};
 const old107={info:{...info,CFBundleShortVersionString:'1.0.7',CFBundleVersion:'230'},uuid:'410defdbf93739eaacf2f616abff9d0b'};
 const old1011={info:{...info,CFBundleShortVersionString:'1.0.11',CFBundleVersion:'259'},uuid:'22724c972ef9388d8e6a6e051855a555'};
-const options={app:'/example/Runner.app',addon:'/example/addon.dylib',profile:'/example/profile.mobileprovision',out:'/example/new-ios1021-package',identity:'A'.repeat(40),device:'TEST-DEVICE-01',bundle:'com.rayneo.venus.pub',firmware:'/example/TMG12.zip','stock-firmware':'/example/stock.zip',host:'ios1021',release:'c39'};
-test('exact version, build and UUID of the inspected hosts; mismatches and old hosts rejected',()=>{
- assert.ok(inspectedHost(info,uuid1021));
- assert.equal(inspectedHost({...info,CFBundleVersion:'2'},uuid1021),null);
- assert.equal(inspectedHost(info,old1011.uuid),null);
- // 1.0.37/557 is known as download-only; neither host's image passes under the other's version or build.
- const info1037={...info,CFBundleShortVersionString:'1.0.37',CFBundleVersion:'557'},uuid1037='539482cdeb3c3a17b4f2620f527df8a0',h=inspectedHost(info1037,uuid1037);
- assert.equal(h.profile,'ios1037-download');assert.equal(h.downloadOnly,true);assert.equal(h.staleSignature,true);
- assert.equal(inspectedHost(info,uuid1037),null);assert.equal(inspectedHost(info1037,uuid1021),null);
- for(const bad of [{CFBundleVersion:'556'},{CFBundleVersion:'558'},{CFBundleShortVersionString:'1.0.36'},{CFBundleIdentifier:'example.other'},{CFBundleExecutable:'Other'}])assert.equal(inspectedHost({...info1037,...bad},uuid1037),null);
+const options={app:'/example/Runner.app',addon:'/example/addon.dylib',profile:'/example/profile.mobileprovision',out:'/example/new-ios1037-package',identity:'A'.repeat(40),device:'TEST-DEVICE-01',bundle:'com.rayneo.venus.pub',firmware:'/example/TMG27.zip','stock-firmware':'/example/stock.zip',host:'ios1037',release:'c41'};
+test('exact version, build and UUID of the inspected host; mismatches and old hosts rejected',()=>{
+ // 1.0.37/557 is known as download-only: only the packager's marker makes it the full host.
+ const h=inspectedHost(info,uuid1037);assert.equal(h.profile,'ios1037-download');assert.equal(h.downloadOnly,true);assert.equal(h.staleSignature,true);
+ for(const bad of [{CFBundleVersion:'556'},{CFBundleVersion:'558'},{CFBundleShortVersionString:'1.0.36'},{CFBundleIdentifier:'example.other'},{CFBundleExecutable:'Other'}])assert.equal(inspectedHost({...info,...bad},uuid1037),null);
  const nat=fs.readFileSync(new URL('./HostCompatibility.h',import.meta.url),'utf8').match(/"1\.0\.37"\]&&\[build isEqual:@"557"\]\)return @"([0-9A-F-]{36})"/);
  assert.ok(nat);assert.equal(nat[1].replaceAll('-','').toLowerCase(),uuid1037);
- // An old real host (1.0.2 to 1.0.11) is unknown now, so macho-embed refuses it like any unsupported app.
- for(const old of [old107,old1011,{info:{...info,CFBundleShortVersionString:'1.0.5',CFBundleVersion:'201'},uuid:'748fd301da603095a2449bd0558faca5'}])assert.equal(inspectedHost(old.info,old.uuid),null);
+ // An old real host (1.0.2 to 1.0.21) is unknown now, so macho-embed refuses it like any unsupported app; neither its image nor
+ // its version passes with the other half of 1.0.37.
+ for(const old of [old107,old1011,old1021,{info:{...info,CFBundleShortVersionString:'1.0.5',CFBundleVersion:'201'},uuid:'748fd301da603095a2449bd0558faca5'}]){
+  assert.equal(inspectedHost(old.info,old.uuid),null);assert.equal(inspectedHost(info,old.uuid),null);assert.equal(inspectedHost(old.info,uuid1037),null);}
 });
 // There is no default host: a packaging without --host, or with a removed host, is refused.
-test('--host is required; the removed 1.0.7 and 1.0.11 hosts are unknown; other candidates rejected',()=>{
+test('--host is required; the removed 1.0.7, 1.0.11 and 1.0.21 hosts are unknown; other candidates rejected',()=>{
  const {host,...noHost}=options;
  validateOptions(options); // each refusal below is about the one thing it changes
  assert.throws(()=>validateOptions(noHost),/host_required/);
- for(const removed of ['ios107','ios1011','ios1011-download','1011','107',''])assert.throws(()=>validateOptions({...options,host:removed}),/unknown_host_profile/,removed);
- for(const flag of ['TMG11','TMG9','TMG8','TMG7','TMG6','TMG5','TMG4','TMG3','TMG2','TMIG1','enabled',''])assert.throws(()=>validateOptions({...options,'experimental-ota':flag}));
+ for(const removed of ['ios107','ios1011','ios1011-download','ios1021','ios1021-download','ios1037-download','1021','1011','107',''])assert.throws(()=>validateOptions({...options,host:removed}),/unknown_host_profile/,removed);
+ for(const flag of ['TMG26','TMG11','TMG9','TMG8','TMG7','TMG6','TMG5','TMG4','TMG3','TMG2','TMIG1','enabled',''])assert.throws(()=>validateOptions({...options,'experimental-ota':flag}));
  assert.throws(()=>validateOptions({...options,firmware:undefined}));
- // The release lists a stock package: its ZIP is required, as an absolute path.
+ // RayNeo's own ZIP is required beside the TMG one, as an absolute path.
  assert.throws(()=>validateOptions({...options,'stock-firmware':undefined}),/stock_firmware_resource_required/);
  assert.throws(()=>validateOptions({...options,'stock-firmware':'relative/stock.zip'}),/stock_firmware_resource_required/);
  assert.throws(()=>validateOptions({...options,bundle:'example.other'}));
@@ -50,13 +48,12 @@ test('location prompt follows the linked navigation provider',()=>{
  assert.equal(locationUsageFor('_TIOMenuLayoutController OBJC_CLASS_$_TIORoadMap'),null);
 });
 test('unknown original image bytes and private markers rejected',()=>{
- for(const profile of ['ios1021','ios1021-download']){
-  assert.throws(()=>validateHost({...info,TIOPackagingRevision:'private'},Buffer.alloc(32),Buffer.alloc(32),profile),/requires_original_ios1021_1/);
-  assert.throws(()=>validateHost({...info,CFBundleShortVersionString:'1.0.6'},Buffer.alloc(32),Buffer.alloc(32),profile),/requires_original_ios1021_1/);
-  assert.throws(()=>validateHost(info,Buffer.alloc(32),Buffer.alloc(32),profile),/thin arm64 Mach-O/); // not a pinned image
- }
- // No default profile.
- assert.throws(()=>validateHost(info,Buffer.alloc(32),Buffer.alloc(32)),/unknown_host_profile/);
+ const zeros=Buffer.alloc(32);
+ for(const bad of [{...info,TIOPackagingRevision:'private'},{...info,TIOHostProfile:'ios1037'},{...info,CFBundleShortVersionString:'1.0.36'},{...info,CFBundleVersion:'558'},{...info,CFBundleIdentifier:'example.other'},old107.info,old1011.info,old1021.info])
+  assert.throws(()=>validateHost(bad,zeros,zeros,'ios1037'),/requires_original_ios1037_557/);
+ assert.throws(()=>validateHost(info,zeros,zeros,'ios1037'),/thin arm64 Mach-O/); // not a pinned image
+ // No default profile, and none for a removed host.
+ for(const profile of [undefined,'ios1021','ios1021-download'])assert.throws(()=>validateHost(info,zeros,zeros,profile),/unknown_host_profile/);
 });
 test('phone gates require exact host, healthy source and inspected new offsets',()=>{
  const s=fs.readFileSync(new URL('./ExperimentalOTAFlash.m',import.meta.url),'utf8');
@@ -71,7 +68,7 @@ test('phone gates require exact host, healthy source and inspected new offsets',
  // The gate never asks the local server, whose status takes the process lock: code holding that lock asks the gate (a deadlock).
  const gateClass=s.slice(s.indexOf('@implementation TIOOTAFlashGate{'),s.indexOf('BOOL TIOOTAFlashBuild(void){'));assert.ok(gateClass.length>2000);assert.doesNotMatch(gateClass,/TIOExperimentalOTAFeed|RequestStop|StartStopped|NSProcessInfo/);
  // No per-frame host check: the exact host and its pinned image are checked once, first thing in TIOOTAFlashAuthorize.
- assert.doesNotMatch(snapshot,/TIOOTA1021HostMatches|TIOHostFullImageMatches|TIOOTAHostMatches/);
+ assert.doesNotMatch(snapshot,/TIOOTA1037HostMatches|TIOHostFullImageMatches|TIOOTAHostMatches/);
  assert.match(s,/BOOL TIOOTAFlashAuthorize\(NSError \*\*error\)\{\n[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if\(!TIOOTAHostMatches\(info\)\|\|!TIOHostFullImageMatches\(TIOHostMainImage\(\),info\)\)\{Error\(error,TIOText\(@"ota\.authorize\.host"\)\);return NO;\}/);
  // No arm step, no routing marker and no raw-JSON key check remain.
  assert.doesNotMatch(s,/FlashArm|Disarm|ArmRequired|QueryRouting|ROUTING_MARKER|RawJSON/);
@@ -80,38 +77,29 @@ test('phone gates require exact host, healthy source and inspected new offsets',
  assert.match(fs.readFileSync(new URL('./ExperimentalOTAFeed.m',import.meta.url),'utf8'),/TIOOTAHostProfile\(bundle\.infoDictionary\)[\s\S]*?TIOHostFullImageMatches\(TIOHostMainImage\(\),bundle\.infoDictionary\)[\s\S]*?TIOOTARouteFileMatches\(file,profile\)/);
  assert.equal(fs.existsSync(new URL('./patch-ios106-route.mjs',import.meta.url)),false);
 });
-// The release ZIP (the gate passes the first release's checked ZIP, C39's TMG26) against that release's pins.
+// The release under test: the one whose ZIPs the gate passes (TIO_TEST_RELEASE), else the newest in releases.json.
+const releaseUnderTest=m=>process.env.TIO_TEST_RELEASE||m.releaseNames().sort((a,b)=>b.slice(1)-a.slice(1))[0];
+// Its pins: the committed ones, or for a release whose firmware is built from the tree the folder that the gate made in this run.
+const testPins=process.env.TIO_TEST_PINS_DIR||undefined;
+// Its TMG ZIP against its pins.
 test('exact firmware resource, not a flash authorization',async t=>{
  const p=process.env.TIO_TEST_RELEASE_ZIP;if(!p)return t.skip('set TIO_TEST_RELEASE_ZIP');
- const {releasePins}=await import('./package.mjs');const c39=releasePins('c39'),name=c39.name;
+ const m=await import('./package.mjs'),release=m.releasePins(releaseUnderTest(m),testPins),name=release.name;
  const b=fs.readFileSync(p),sym='_TIOMenuLayoutController OBJC_CLASS_$_TIORoadMap';
- validateResearchPair(sym,name,b,c39);const bad=Buffer.from(b);bad[bad.length-1]^=1;
- assert.throws(()=>validateResearchPair(sym,name,bad,c39),/navs3_firmware_identity_mismatch/);
- assert.throws(()=>validateResearchPair('',name,b,c39),/addon_required/);
- assert.throws(()=>validateResearchPair(sym,'TMG9',b,c39),/addon_required/);
+ validateResearchPair(sym,name,b,release);const bad=Buffer.from(b);bad[bad.length-1]^=1;
+ for(const other of [bad,b.subarray(1),undefined])assert.throws(()=>validateResearchPair(sym,name,other,release),/navs3_firmware_identity_mismatch/);
+ assert.throws(()=>validateResearchPair('',name,b,release),/addon_required/);
+ assert.throws(()=>validateResearchPair(sym,'TMG9',b,release),/addon_required/);
 });
-// The stock package (the gate passes the release's checked stock ZIP): accepted only as the stock package, and the
-// TMG ZIP or a changed stock ZIP is refused before bundling.
+// RayNeo's own 1.0.7.22 (the gate passes the release's checked stock ZIP): accepted only as the stock package, never as the TMG
+// build; the TMG ZIP or a changed stock ZIP is refused before bundling.
 test('stock package ZIP verified before bundling; a wrong second ZIP refused',async t=>{
  const p=process.env.TIO_TEST_STOCK_ZIP;if(!p)return t.skip('set TIO_TEST_STOCK_ZIP');
- const m=await import('./package.mjs');const c39=m.releasePins('c39');const b=fs.readFileSync(p);
- assert.ok(m.validateStockPackage(b,c39));
- const bad=Buffer.from(b);bad[bad.length-1]^=1;assert.throws(()=>m.validateStockPackage(bad,c39),/stock_firmware_identity_mismatch/);
- assert.throws(()=>m.validateStockPackage(b.subarray(1),c39),/stock_firmware_identity_mismatch/);
- assert.throws(()=>validateResearchPair('_TIOMenuLayoutController OBJC_CLASS_$_TIORoadMap',c39.name,b,c39),/navs3_firmware_identity_mismatch/);
- const tmg=process.env.TIO_TEST_RELEASE_ZIP;if(tmg)assert.throws(()=>m.validateStockPackage(fs.readFileSync(tmg),c39),/stock_firmware_identity_mismatch/);
-});
-// C40's one ZIP, RayNeo's own 1.0.7.22: accepted only as C40's stock package and as its first ZIP, as C41's stock package (never as
-// its TMG build), never for C39.
-test('C40: the official 1.0.7.22 ZIP is verified before bundling; any other ZIP is refused',async t=>{
- const p=process.env.TIO_TEST_STOCK1722_ZIP;if(!p)return t.skip('set TIO_TEST_STOCK1722_ZIP');
- const m=await import('./package.mjs'),c40=m.releasePins('c40'),c39=m.releasePins('c39'),b=fs.readFileSync(p),sym='_TIOMenuLayoutController OBJC_CLASS_$_TIORoadMap';
- assert.ok(m.validateStockPackage(b,c40));m.validateResearchPair(sym,c40.name,b,c40);
+ const m=await import('./package.mjs'),release=m.releasePins(releaseUnderTest(m),testPins),b=fs.readFileSync(p);
+ assert.ok(m.validateStockPackage(b,release));
  const bad=Buffer.from(b);bad[bad.length-1]^=1;
- for(const other of [bad,b.subarray(1),undefined,...[process.env.TIO_TEST_RELEASE_ZIP,process.env.TIO_TEST_STOCK_ZIP].filter(Boolean).map(f=>fs.readFileSync(f))]){
-  assert.throws(()=>m.validateStockPackage(other,c40),/stock_firmware_identity_mismatch/);assert.throws(()=>m.validateResearchPair(sym,c40.name,other,c40),/navs3_firmware_identity_mismatch/);}
- assert.throws(()=>m.validateStockPackage(b,c39),/stock_firmware_identity_mismatch/);assert.throws(()=>m.validateResearchPair(sym,c39.name,b,c39),/navs3_firmware_identity_mismatch/);
- const c41=m.releasePins('c41');assert.ok(m.validateStockPackage(b,c41));assert.throws(()=>m.validateResearchPair(sym,c41.name,b,c41),/navs3_firmware_identity_mismatch/);
+ for(const other of [bad,b.subarray(1),undefined,...[process.env.TIO_TEST_RELEASE_ZIP].filter(Boolean).map(f=>fs.readFileSync(f))])assert.throws(()=>m.validateStockPackage(other,release),/stock_firmware_identity_mismatch/);
+ assert.throws(()=>validateResearchPair('_TIOMenuLayoutController OBJC_CLASS_$_TIORoadMap',release.name,b,release),/navs3_firmware_identity_mismatch/);
 });
 import {usageDescriptions,applyUsageDescriptions} from './package.mjs';
 import path from 'node:path';
@@ -222,7 +210,7 @@ test('packaging is self-contained',()=>{
  // which is the name the packager writes it under.
  const ui=fs.readFileSync(new URL('./ExperimentalOTAUI.m',import.meta.url),'utf8');
  assert.match(ui,/NSString \*resource=package\[@"resource"\];/);assert.doesNotMatch(ui,/@"Turbo[A-Za-z]*Candidate"/);
- const pins=JSON.parse(fs.readFileSync(new URL('./firmware-pins-c39.json',import.meta.url),'utf8'));
+ const pins=JSON.parse(fs.readFileSync(new URL('./firmware-pins-c41.json',import.meta.url),'utf8'));
  assert.deepEqual(pins.packages.map(e=>e.resource),[leakGuard.CANDIDATE_RESOURCE,leakGuard.STOCK_RESOURCE]);
  assert.equal(leakGuard.STOCK_RESOURCE,'TurboStockFirmware.zip');
  assert.equal([...source.matchAll(/fs\.writeFileSync\(path\.join\(app,CANDIDATE_RESOURCE\),firmware/g)].length,1);
@@ -257,33 +245,26 @@ test('bundle private allowances match exact regular-file paths',()=>{
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 
-// Download-only 1.0.21/1 profile (C19): stock App.framework, no route patch, no ZIP, no flash marker.
-import {HOST_PROFILES,hostProfile,verifyStockApp,verifySignedStockApp} from './package.mjs';
+import {HOST_PROFILES,hostProfile} from './package.mjs';
 import * as packaging from './package.mjs';
 import {stripCodeSignature} from './macho-embed.mjs';
+import {ROUTE_PROFILES,routeProfile} from './patch-route.mjs';
 import {createHash} from 'node:crypto';
-const optionsDL={app:'/example/Runner.app',addon:'/example/addon.dylib',profile:'/example/profile.mobileprovision',out:'/example/new-ios1021-download-package',identity:'A'.repeat(40),device:'TEST-DEVICE-01',bundle:'com.rayneo.venus.pub',host:'ios1021-download'};
 const sha256=b=>createHash('sha256').update(b).digest('hex');
-test('host profile table: the two 1.0.21 rows and the full 1.0.37 row only; ios1021-download has no route patch and no firmware',()=>{
- assert.deepEqual(Object.keys(HOST_PROFILES).sort(),['ios1021','ios1021-download','ios1037']);
- assert.throws(()=>hostProfile(),/unknown_host_profile/);
- for(const bad of ['ios107','ios1011','ios1011-download','ios1011-full','IOS1021','1021','__proto__'])assert.throws(()=>hostProfile(bad),/unknown_host_profile/,bad);
- // C19: the download-only 1.0.21/1 row keeps its own pins; no route patch, no firmware. C20 left it exactly as
- // C19 committed it (the snapshot below), and added the separate full row ios1021.
- assert.deepEqual(JSON.parse(JSON.stringify(HOST_PROFILES['ios1021-download'])),{name:'ios1021-download',version:'1.0.21',build:'1',uuid:'74da0780dcf0384f9e841ac12f56cdf5',hostError:'requires_original_ios1021_1',
-  acceptedPairs:[['9a226b80d3e32b1ec496f45cd51d46bdf5251650225cec99824d9a897f1dd1f2','0a78cf75acdaf7b9d999cf27edd4ba7424640811e77cd309fc4c27fcb8c49273']],
-  frameworks:{'RayneoNet.framework/RayneoNet':'d8befe5f3144d21e4725bc27791c55954a210ee11e5738c197dbb1c18350bfa3','Flutter.framework/Flutter':'4c16499adee04bf904f7795f98e983b9fb593fb93b607ca7941761c2949f0e9a'},
-  routes:[['/xrlauncherapi/v1/signApi/gray/upgrade',46796656],['/xrlauncherhwapi/v1/signApi/gray/upgrade',37435136]],
-  sourceIPASHA256:'7cecd8847944e118c24beba8d9ae7cb5d42387047e8570feb184dca7f60b8f4a',
-  routePatch:false,firmware:false,stripStaleSignature:true,runtimeMarker:'ios1021-download',packagingRevision:'APP1021-DOWNLOAD-ONLY-01'});
- const n=HOST_PROFILES['ios1021-download'];
- assert.equal(n.routeProfile,undefined);assert.equal(n.fullHost,undefined);
- // The packager pin, the JS host matrix and the native header name the same UUID.
- const nat=fs.readFileSync(new URL('./HostCompatibility.h',import.meta.url),'utf8').match(/"1\.0\.21"\]&&\[build isEqual:@"1"\]\)return @"([0-9A-F-]{36})"/);
- assert.ok(nat);assert.equal(nat[1].replaceAll('-','').toLowerCase(),n.uuid);
- const h=inspectedHost(info,n.uuid);
- assert.equal(h.profile,'ios1021-download');assert.equal(h.downloadOnly,true);assert.equal(h.staleSignature,true);
- assert.equal(inspectedHost({...info,CFBundleVersion:'2'},n.uuid),null);assert.equal(inspectedHost(old1011.info,n.uuid),null);
+// The one host row, written out by hand, and the route patch that goes with it.
+test('host profile table: the full 1.0.37 row only; its pins, its route profile and offsets',()=>{
+ assert.deepEqual(JSON.parse(JSON.stringify(HOST_PROFILES)),{ios1037:{name:'ios1037',version:'1.0.37',build:'557',uuid:uuid1037,hostError:'requires_original_ios1037_557',
+  acceptedPairs:[['c14b1c5e830009b65f8242da40b39eb99f8aaf067cd4abb1534d8dac562677b5','cd750c209a96628bbc4cadf5cc8914dfc06c2c2568a450bb27eee68aadb2c0b7']],
+  frameworks:{'RayneoNet.framework/RayneoNet':'b73c7eb4edf45bb10378aa48ca3614b0000667a6cee1eb837147438ee5d4705f','Flutter.framework/Flutter':'355b16dbfa62689dbba0cad3b6e3ebf3ef3fc3ec9ae190b06e131c5a88a366cd'},
+  sourceIPASHA256:'20cc18914be5948bc6e617872589bcc420359fda4119b4807250c99f7486faa5',
+  routeProfile:'ios1037',stripStaleSignature:true,hostProfileMarker:'ios1037',packagingRevision:'APP1037-STOCK-FLASH-01',fullHost:'1037-full'}});
+ for(const bad of [undefined,'ios107','ios1011','ios1011-download','ios1021','ios1021-download','ios1037-download','IOS1037','1037','__proto__'])assert.throws(()=>hostProfile(bad),/unknown_host_profile/,bad);
+ assert.match(fs.readFileSync(new URL('./HostCompatibility.h',import.meta.url),'utf8'),/#define TIO_HOST_PROFILE_1037_FULL @"ios1037"/);
+ // The offsets stand in two places: patch-route.mjs and OTAHost.h.
+ assert.deepEqual(JSON.parse(JSON.stringify(ROUTE_PROFILES)),{ios1037:{host:'1.0.37',build:557,inputs:['cd750c209a96628bbc4cadf5cc8914dfc06c2c2568a450bb27eee68aadb2c0b7'],offsets:[52951584,43249952],
+  outputSHA:'ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a'}});
+ const native=fs.readFileSync(new URL('./OTAHost.h',import.meta.url),'utf8').match(/if\(\[profile isEqual:@"ios1037"\]\)return @\[@(\d+),@(\d+)\];/);assert.ok(native);assert.deepEqual([+native[1],+native[2]],[52951584,43249952]);
+ for(const bad of ['ios107','ios1011','ios1021','ios1021-download','ios1037-download','ios1036','IOS1037','','__proto__',undefined])assert.throws(()=>routeProfile(bad),/Unknown route profile/,String(bad));
 });
 // Whether a feature runs on a host is one line of FeatureList.h, asked by name. The image check serves the OTA feed, the flash
 // authorization and the one reader that takes a pointer out of the app's image.
@@ -295,149 +276,115 @@ test('features ask by name, never for the host; the full 1.0.37 host takes the o
  }
  assert.deepEqual(users.sort(),['AlwaysOnAudioNative.m','ExperimentalOTAFeed.m','ExperimentalOTAFlash.m']);
  assert.match(src('AlwaysOnAudioNative.m'),/BOOL valid=TIOFeatureOn\(TIOFeature_alwaysOn\)&&TIOHostFullImageMatches\(/);assert.match(src('ProtocolContext.m'),/!TIOFeatureOn\(TIOFeature_captions\)\)return nil;/);
- // The marked 1.0.37 host takes the one flash gate: download-only is decided by the download-only profiles alone, and first.
+ // The marked 1.0.37 host takes the one flash gate: download-only is decided by the download-only profile alone, and first.
  const flash=src('ExperimentalOTAFlash.m'),refusing=flash.slice(flash.indexOf('BOOL TIOOTADownloadOnlyHost(void){'),flash.indexOf('static BOOL DownloadOnlyBlock('));
  assert.match(refusing,/return TIOHostProfileIsDownloadOnly\(profile\)\|\|TIOHostProfileIsDownloadOnly\(marker\);/);assert.doesNotMatch(refusing,/_FULL/);
  const fullHost=flash.slice(flash.indexOf('BOOL TIOOTAFullHost(void){'),flash.indexOf('BOOL TIOOTARayNeoHost(void)'));
  assert.match(src('Addon.m'),/if\(\[TIOHostProfile\(\) isEqual:TIO_HOST_PROFILE_1037_FULL\]\)\[loadInfo appendString:@"this build: RayNeo AI 1\.0\.37 with the flash gate on; not download-only\\n"\];/); // the load file
- assert.match(fullHost,/^BOOL TIOOTAFullHost\(void\)\{\n    if\(TIOOTADownloadOnlyHost\(\)\)return NO;\n/);assert.match(fullHost,/@\[TIO_HOST_PROFILE_1021_FULL,TIO_HOST_PROFILE_1037_FULL\]/);
+ assert.match(fullHost,/^BOOL TIOOTAFullHost\(void\)\{\n    if\(TIOOTADownloadOnlyHost\(\)\)return NO;\n/);assert.match(fullHost,/return \[profile isEqual:TIO_HOST_PROFILE_1037_FULL\]\|\|\[marker isEqual:TIO_HOST_PROFILE_1037_FULL\];/);
  assert.match(flash,/BOOL TIOOTAFlashProtected\(void\)\{[\s\S]{0,400}?if\(TIOOTADownloadOnlyHost\(\)\)return NO;/);
 });
-test('download-only options take no firmware, candidate flag, release or product',()=>{
- validateOptions(optionsDL);
- for(const extra of [{firmware:'/example/TMG22.zip'},{product:'iPhone17,1'},{'experimental-ota':'TMG22'},{bundle:'example.other'},{release:'c39'}])assert.throws(()=>validateOptions({...optionsDL,...extra}));
- assert.throws(()=>validateOptions({...optionsDL,host:'ios1021',release:'c39'}),/exact_host_and_firmware_resource_required/);
- assert.throws(()=>validateOptions({...options,host:'ios1021-download',release:undefined}),/download_only_host_takes_no_firmware_or_product/);
-});
-test('download-only host gate rejects other versions, TIO markers and unknown bytes',()=>{
- for(const bad of [old107.info,old1011.info,{...info,CFBundleVersion:'2'},{...info,TIOHostProfile:'ios1021-download'},{...info,CFBundleIdentifier:'example.other'}])
-  assert.throws(()=>validateHost(bad,Buffer.alloc(32),Buffer.alloc(32),'ios1021-download'),/requires_original_ios1021_1/);
- assert.throws(()=>validateHost(info,Buffer.alloc(32),Buffer.alloc(32),'ios1021-download'),/thin arm64 Mach-O/); // not a pinned image
- assert.throws(()=>verifyStockApp(Buffer.alloc(64),'ios1021-download'),/download_only_app_changed/);
- // The full profile patches its route records, so it is never a stock-app profile; no default profile either.
- assert.throws(()=>verifyStockApp(Buffer.alloc(64),'ios1021'),/download_only_app_changed/);assert.throws(()=>verifyStockApp(Buffer.alloc(64)),/unknown_host_profile/);
-});
-test('packager source keeps the download-only path free of route patch, ZIP and flash marker',()=>{
- const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8');
- const branch=s.slice(s.indexOf('if(!host.routePatch){'),s.indexOf('}else{',s.indexOf('if(!host.routePatch){')));
- assert.ok(branch.includes('verifyStockApp('));assert.ok(branch.includes("'TIOHostProfile'"));
- for(const forbidden of ['patchOTARoute','TIOExperimentalOTAQueryRouting','TIOExperimentalOTABuild','CANDIDATE_RESOURCE','UISupportedDevices','NSAllowsLocalNetworking'])assert.ok(!branch.includes(forbidden),forbidden);
- assert.match(s,/if\(host\.routePatch\)verifyRoute\(/);assert.match(s,/else verifySignedStockApp\(/);
- assert.match(s,/host\.stripStaleSignature\?\['--strip-stale-signature'\]:\[\]/);
- // No device-model list is ever written: no host takes a product.
- assert.doesNotMatch(s,/UISupportedDevices\.0/);
-});
-test('real 1.0.21 input: pins, unpatched routes and deterministic signature strip',t=>{
- const p=process.env.IOS1021_TEST_APP;if(!p)return t.skip('set IOS1021_TEST_APP');
- const r=fs.readFileSync(p+'/Runner'),a=fs.readFileSync(p+'/Frameworks/App.framework/App');
- const frameworks={'RayneoNet.framework/RayneoNet':fs.readFileSync(p+'/Frameworks/RayneoNet.framework/RayneoNet'),'Flutter.framework/Flutter':fs.readFileSync(p+'/Frameworks/Flutter.framework/Flutter')};
- const plist=JSON.parse(runFixtureCommand('plutil',['-convert','json','-o','-',p+'/Info.plist'],{encoding:'utf8'}));
- validateHost(plist,r,a,'ios1021-download',frameworks);assert.ok(inspectedHost(plist,inspectMachO(r).uuid).downloadOnly);
- assert.throws(()=>validateHost(plist,r,a,'ios1021-download'),/host_framework_identity_mismatch/);
- const badNet=Buffer.from(frameworks['RayneoNet.framework/RayneoNet']);badNet[4096]^=1;assert.throws(()=>validateHost(plist,r,a,'ios1021-download',{...frameworks,'RayneoNet.framework/RayneoNet':badNet}));
- const badApp=Buffer.from(a);badApp[4096]^=1;assert.throws(()=>validateHost(plist,r,badApp,'ios1021-download',frameworks));assert.throws(()=>verifyStockApp(badApp,'ios1021-download'));
- const badRunner=Buffer.from(r);badRunner[4096]^=1;assert.throws(()=>validateHost(plist,badRunner,a,'ios1021-download',frameworks));
- assert.ok(verifyStockApp(a,'ios1021-download'));assert.throws(()=>patch(a));
- for(const [route,offset] of HOST_PROFILES['ios1021-download'].routes){const moved=Buffer.from(a);moved[offset]^=1;assert.throws(()=>verifyStockApp(moved,'ios1021-download'));}
- // Strip: deterministic, idempotent, removes exactly LC_CODE_SIGNATURE and its blob.
- const h=inspectMachO(r),one=stripCodeSignature(r),two=stripCodeSignature(r);
- assert.equal(one.stripped,true);assert.ok(one.output.equals(two.output));assert.equal(stripCodeSignature(one.output).stripped,false);
- assert.equal(sha256(one.output),'3a5f9cd1f90ffe15557a7e9ec044c9350b5e9c3754b3a52002a11116757670b4');
- const u=inspectMachO(one.output);assert.equal(u.uuid,h.uuid);assert.equal(u.count,h.count-1);assert.equal(u.encrypted,false);assert.equal(one.output.length,77280000);
- const embedded=inspectMachO(addEmbeddedLoad(one.output));assert.equal(embedded.uuid,h.uuid);assert.equal(embedded.count,h.count);
- assert.deepEqual(embedded.dependencies.filter(x=>!inspectMachO(r).dependencies.includes(x)),['@executable_path/Frameworks/TurboIOPrivateAddon.dylib']);
- assert.equal(sha256(r),HOST_PROFILES['ios1021-download'].acceptedPairs[0][0]); // input untouched
- // After signing only the signature may differ: same stripped bytes, same route records.
- assert.ok(verifySignedStockApp(a,a,'ios1021-download'));assert.throws(()=>verifySignedStockApp(badApp,a,'ios1021-download'));
- // Simulated re-sign (no codesign): replace the signature blob with one of another size,
- // as codesign_allocate lays it out. A smaller blob keeps __LINKEDIT vmsize, a larger one grows it.
- const layout=b=>{let p=32,sig,link;for(let i=0;i<b.readUInt32LE(16);i++){const c=b.readUInt32LE(p);if(c===0x1d)sig=p;if(c===0x19&&b.toString('latin1',p+8,p+24).startsWith('__LINKEDIT'))link=p;p+=b.readUInt32LE(p+4);}return {sig,link};};
- const resign=(b,size,vmsize)=>{const {sig,link}=layout(b),dataoff=b.readUInt32LE(sig+8),out=Buffer.concat([b.subarray(0,dataoff),Buffer.alloc(size,0xfa)]);
-  out.writeUInt32LE(size,sig+12);const filesize=BigInt(out.length)-out.readBigUInt64LE(link+40);out.writeBigUInt64LE(filesize,link+48);
-  out.writeBigUInt64LE(vmsize??((filesize+0x3fffn)&~0x3fffn),link+32);return out;};
- const keepVm=b=>b.readBigUInt64LE(layout(b).link+32);
- // The stock 1.0.21 App's own blob is 1404576 bytes, so 1700000 is past its __LINKEDIT slack.
- const smaller=resign(a,400000,keepVm(a)),larger=resign(a,1700000);
- assert.notEqual(keepVm(larger),keepVm(a));
- assert.ok(verifySignedStockApp(smaller,a,'ios1021-download'));assert.ok(verifySignedStockApp(larger,a,'ios1021-download'));
- const flipped=Buffer.from(larger);flipped[4096]^=1;assert.throws(()=>verifySignedStockApp(flipped,a,'ios1021-download'),/changed_after_signing/);
- assert.throws(()=>verifySignedStockApp(resign(a,1700000,keepVm(a)),a,'ios1021-download'),/changed_after_signing/); // vmsize below filesize
-});
-test('real 1.0.21 input: unsigned preparation leaves App.framework byte-identical to stock',t=>{
- const p=process.env.IOS1021_TEST_APP,addon=path.join(packageTestDirectory,'build/mapkit/TurboIOPrivateAddon.dylib');
- if(!p)return t.skip('set IOS1021_TEST_APP');if(!fs.existsSync(addon))return t.skip('build the embedded addon first');
- const root=fs.mkdtempSync(path.join(packageTestDirectory,'build','h1021-prepare-'));
- try{
-  // Minimal fixture copied from the real input: Info.plist, Runner, App.framework and the stale seal.
-  const src=path.join(root,'src/Runner.app');fs.mkdirSync(path.join(src,'Frameworks/App.framework'),{recursive:true});fs.mkdirSync(path.join(src,'_CodeSignature'));
-  for(const f of ['Info.plist','Runner','Frameworks/App.framework/App','Frameworks/App.framework/Info.plist','_CodeSignature/CodeResources'])fs.copyFileSync(path.join(p,f),path.join(src,f));
-  const embed=path.join(packageTestDirectory,'macho-embed.mjs');
-  assert.throws(()=>runFixtureCommand(process.execPath,[embed,src,path.join(root,'plain/Runner.app'),addon,'com.rayneo.venus.pub'],{stdio:'pipe'}),e=>/require --strip-stale-signature/.test(String(e.stderr)));
-  assert.equal(fs.existsSync(path.join(root,'plain')),false);
-  const out=path.join(root,'out/Runner.app');
-  runFixtureCommand(process.execPath,[embed,src,out,addon,'com.rayneo.venus.pub','--strip-stale-signature'],{stdio:'pipe'});
-  const app=fs.readFileSync(path.join(out,'Frameworks/App.framework/App'));
-  assert.equal(sha256(app),'0a78cf75acdaf7b9d999cf27edd4ba7424640811e77cd309fc4c27fcb8c49273');assert.ok(verifyStockApp(app,'ios1021-download'));
-  assert.equal(fs.existsSync(path.join(out,'_CodeSignature')),false);assert.ok(fs.existsSync(path.join(src,'_CodeSignature/CodeResources')));
-  const runner=fs.readFileSync(path.join(out,'Runner')),report=JSON.parse(fs.readFileSync(path.join(out,'TurboIOPrivatePreparation.json'),'utf8'));
-  assert.equal(stripCodeSignature(runner).stripped,false);assert.equal(inspectMachO(runner).uuid,uuid1021);
-  assert.equal(report.hostImage,'1.0.21/1');assert.equal(report.hostProfile,undefined);assert.equal(report.staleSignatureRemoved,true);
-  assert.equal(report.originalExecutableSHA256,'9a226b80d3e32b1ec496f45cd51d46bdf5251650225cec99824d9a897f1dd1f2');
-  assert.equal(report.unsignedExecutableSHA256,'3a5f9cd1f90ffe15557a7e9ec044c9350b5e9c3754b3a52002a11116757670b4');
-  assert.equal(report.preparedExecutableSHA256,sha256(runner));
-  const plist=plistJSON(path.join(out,'Info.plist'));
-  for(const k of ['TIOExperimentalOTAQueryRouting','TIOExperimentalOTABuild','UISupportedDevices','TIOHostProfile'])assert.equal(plist[k],undefined,k);
-  assert.equal(fs.existsSync(path.join(out,leakGuard.CANDIDATE_RESOURCE)),false);
- }finally{fs.rmSync(root,{recursive:true,force:true});}
-});
-test('wrappers: --host is required and is 1021 or 1021-full; --host 1021 packages without firmware or product; the gate has no 1.0.11 stage',()=>{
+test('wrappers: --host is required and is 1037-full; no older host or input is left; the gate tests the newest release once',()=>{
  const wrapper=fs.readFileSync(new URL('../scripts/turbo-package.sh',import.meta.url),'utf8');
  assert.match(wrapper,/\nhost=''\n/);
  assert.match(wrapper,/\[\[ -n \$host \]\] \|\| \{ echo 'PACKAGE FAIL: --host is required[^\n]*exit 2; \}/);
- assert.match(wrapper,/1021\|1021-full\) host=\$2; shift 2 ;;/);
- assert.match(wrapper,/107\|1011\|1011-full\) printf 'PACKAGE FAIL: --host %s is no longer supported[^\n]*exit 2 ;;/);
- const branch=wrapper.slice(wrapper.indexOf('if [[ $host == 1021 ]]; then\npkg_host'),wrapper.indexOf('\nelse\n# The full 1.0.21 host'));
- assert.ok(branch.length>0);
- assert.match(branch,/pkg_host=ios1021-download; pkg_app=\$TURBO_APP1021/);
- assert.match(branch,/--host "\$pkg_host" --app "\$pkg_app"/);
- assert.doesNotMatch(branch,/--firmware|--product|TURBO_APP107|TURBO_APP1011/);
- assert.match(branch,/report\['hostProfile'\]=='ios1021-download'/);
- assert.match(wrapper,/\nunset TURBO_PROFILE TURBO_SIGN_ID TURBO_DEVICE TURBO_APP1021\n/);
- assert.match(wrapper,/\nrequired=\(TURBO_PROFILE TURBO_SIGN_ID TURBO_DEVICE TURBO_APP1021\)\n/);
- // The 1.0.7 and 1.0.11 inputs are never read.
- assert.doesNotMatch(wrapper,/TURBO_APP107|TURBO_PATCHED_APP|TURBO_APP1011|TURBO_PRODUCT|TURBO_FIRMWARE/);
+ assert.match(wrapper,/\n        1037-full\) host=\$2; shift 2 ;;\n/);assert.equal([...wrapper.matchAll(/host=\$2/g)].length,1);
+ assert.match(wrapper,/107\|1011\|1011-full\|1021\|1021-full\) printf 'PACKAGE FAIL: --host %s is no longer supported[^\n]*exit 2 ;;/);
+ assert.match(wrapper,/\nunset TURBO_PROFILE TURBO_SIGN_ID TURBO_DEVICE\n/);
+ assert.match(wrapper,/\nfor name in TURBO_PROFILE TURBO_SIGN_ID TURBO_DEVICE TURBO_APP1037; do\n/);
+ // The older apps are never read.
+ assert.doesNotMatch(wrapper,/TURBO_APP107|TURBO_PATCHED_APP|TURBO_APP1011|TURBO_APP1021|TURBO_PRODUCT|TURBO_FIRMWARE|--product|ios1011|ios1021/);
  const gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8');
- assert.doesNotMatch(gate,/host1011|TURBO_APP107|TURBO_PATCHED_APP|TURBO_APP1011|TURBO_PRODUCT|TURBO_FIRMWARE|IOS107_TEST|IOS1011_TEST|--app107|--patched-app|--app1011/);
+ assert.doesNotMatch(gate,/host1011|TURBO_APP107|TURBO_PATCHED_APP|TURBO_APP1011|TURBO_APP1021|TURBO_PRODUCT|TURBO_FIRMWARE|IOS107_TEST|IOS1011_TEST|IOS1021_TEST|--app107|--patched-app|--app1011|--app1021/);
  // One test stage: test.py once, for the newest release. The stages run in lanes: host1037 after package-test in one lane (it rebuilds
  // build/mapkit, which package-test reads), and test once.
  assert.match(gate,/\n    lane package package-test:package_test_stage host1037:host1037_stage\n/);
  // A stage that is left out is always named as skipped.
  assert.equal([...gate.matchAll(/for name in [^;]*\bhost1037\b[^;]*;/g)].length,4);
  assert.equal(gate.match(/test:test_stage/g).length,1);assert.match(gate,/\n    lane test test:test_stage\n/);assert.doesNotMatch(gate,/release_stage|host1021|--host 1021|--host 1011-full/);
- {const body=gate.slice(gate.indexOf('package_test_stage() {'),gate.indexOf('\n}\n',gate.indexOf('package_test_stage() {')));assert.match(body,/^[^\n]*\n  require_app1021\n/);}
- assert.match(gate,/IOS1021_TEST_APP="\$TURBO_APP1021" IOS1037_TEST_APP="\$TURBO_APP1037" node --test package\.test\.mjs/);
+ assert.match(gate,/IOS1037_TEST_APP="\$TURBO_APP1037" node --test package\.test\.mjs/);
 });
-test('gate: a release for 1037-full needs the real 1.0.37 app; other releases do not; every test.py call gets it',()=>{
+test('gate: it needs the real 1.0.37 app, from package.env or the environment, and test.py and the cache get it',()=>{
  const gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8');
- const from=gate.indexOf('releases_for_host() {'),to=gate.indexOf('# The stock 1.0.21/1 app, for the stages');assert.ok(from>0&&to>from);
- assert.ok(from>gate.indexOf('TURBO_APP1037=${TURBO_APP1037:-$inherited_app1037}')); // after package.env is read
+ const from=gate.indexOf('if [[ $firmware_only == 0 ]]; then\n  inherited_app1037='),to=gate.indexOf('\nfi\n',from)+4;assert.ok(from>0&&to>from);
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gate-1037-')),app=path.join(dir,'Runner.app');fs.mkdirSync(app);
- const own=fs.readFileSync(new URL('./releases.json',import.meta.url),'utf8'),made=(...hosts)=>JSON.stringify({schema:1,releases:Object.fromEntries(hosts.map((h,i)=>['c'+(38+i),{hosts:h}]))});
- const run=(releases,env,firmwareOnly='0')=>{
-  if(releases===null)fs.rmSync(path.join(dir,'releases.json'),{force:true});else fs.writeFileSync(path.join(dir,'releases.json'),releases);
-  return spawnSync('bash',['-c','set -euo pipefail\nED=$1 firmware_only=$2 TURBO_APP1037=$3\n'+gate.slice(from,to)+'\necho "args:${app1037_args[*]+${app1037_args[*]}}"','gate',dir,firmwareOnly,env],{encoding:'utf8'});};
+ const run=(config,env={},firmwareOnly='0')=>{
+  if(config===null)fs.rmSync(path.join(dir,'package.env'),{force:true});else fs.writeFileSync(path.join(dir,'package.env'),config);
+  const {TURBO_APP1037,...rest}=process.env;
+  return spawnSync('bash',['-c','set -euo pipefail\nTURBO_INPUTS=$1 firmware_only=$2\n'+gate.slice(from,to)+'\necho "app:${TURBO_APP1037:-}"','gate',dir,firmwareOnly],{encoding:'utf8',env:{...rest,...env}});};
+ const stops=(r,want)=>{assert.equal(r.status,1);assert.match(r.stderr,want);assert.equal(r.stdout,'');};
  try{
-  let r=run(made(['1037-full']),'');assert.equal(r.status,1);assert.match(r.stderr,/release c38 is made for 1037-full: .*TURBO_APP1037/);assert.equal(r.stdout,'');
-  r=run(made(['1021-full'],['1021-full','1037-full']),'');assert.equal(r.status,1);assert.match(r.stderr,/release c39 is made/); // also as the second release
-  r=run(made(['1037-full']),path.join(dir,'missing.app'));assert.equal(r.status,1);assert.match(r.stderr,/not a directory/);
-  r=run(made(['1037-full']),app);assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,'args:--app1037 '+app+'\n');
-  r=run(own,'');assert.equal(r.status,1);assert.match(r.stderr,/release c40 c41 is made for 1037-full: /);r=run(own,app);assert.equal(r.status,0,r.stderr); // this tree's own list
-  for(const releases of [made(['1021-full']),made(['1037'],['x1037-full'])]){r=run(releases,'');assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,'args:\n');} // as before
-  assert.equal(run(null,'').status,1);assert.equal(run('not json','').status,1); // an unreadable list is no pass
-  assert.equal(run(made(['1037-full']),'','1').status,0); // the firmware-only gate reads no app
+  stops(run(''),/must set TURBO_APP1037, the stock 1\.0\.37 Runner\.app/);stops(run(`TURBO_APP1037='${dir}/missing.app'\n`),/not a directory/);stops(run(null,{TURBO_APP1037:app}),/Missing external package\.env/);
+  for(const [config,env] of [[`TURBO_APP1037='${app}'\n`,{}],['',{TURBO_APP1037:app}],[`TURBO_APP1037='${app}'\n`,{TURBO_APP1037:'/other'}]]){const r=run(config,env);assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,'app:'+app+'\n');}
+  assert.equal(run('',{},'1').status,0); // the firmware-only gate reads no app
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
  const calls=gate.split('\n').filter(l=>/^\s*python3 test\.py /.test(l)&&!l.includes('--firmware-only'));assert.equal(calls.length,1);
- for(const call of calls)assert.ok(call.includes('${app1037_args[@]+"${app1037_args[@]}"}'),call);
+ assert.ok(calls[0].includes('--app1037 "$TURBO_APP1037"'));assert.equal(gate.split('--app1037 "$TURBO_APP1037"').length,3);
+});
+// The gate's order around the one build of the firmware tree: the script's own lines, with stand-ins that write down each lane and wait.
+test('gate: the tree is built once, before every stage that reads the build; a skipped half leaves out only its own stages',()=>{
+ const gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8');
+ const from=gate.indexOf('  active=lanes\n  if [[ $run_firmware == run || $run_phone == run ]]; then lane tree'),to=gate.indexOf('\n  lanes_wait\nfi\n',from);assert.ok(from>0&&to>from);
+ const run=(firmware,phone,level='commit',preview='')=>{const r=spawnSync('bash',['-c','set -euo pipefail\nlane(){ echo "lane $*"; }; lanes_wait(){ echo "wait $*"; }; report(){ echo "$1 $2"; }\n'+
+   'run_firmware=$1 run_phone=$2 level=$3 preview=$4 cache_firmware=f cache_phone=p both_skipped=b\n'+gate.slice(from,to),'gate',firmware,phone,level,preview],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout.trim().split('\n');};
+ const tree='lane tree fw-build:fw_build_stage',layout='lane layout fw-rebase:fw_rebase_stage fw-layout:fw_layout_stage',audit='lane audit source-audit:source_audit_stage',pack='lane package package-test:package_test_stage host1037:host1037_stage',tests='lane test test:test_stage',later=['skip fw-objects','skip fw-audit'];
+ assert.deepEqual(run('run','run'),[tree,layout,audit,'skip preview','wait tree',pack,...later,'wait layout',tests]);
+ assert.deepEqual(run('skip','run'),[tree,'skip fw-rebase','skip fw-layout',audit,'skip preview','wait tree',pack,...later,tests]);
+ assert.deepEqual(run('run','skip'),[tree,layout,audit,'skip preview','wait tree','skip package-test','skip host1037',...later,'wait layout',tests]);
+ assert.deepEqual(run('skip','skip'),['skip fw-build','skip fw-rebase','skip fw-layout',audit,'skip preview','skip package-test','skip host1037',...later,'skip test']);
+ assert.deepEqual(run('run','run','release','one-pass'),[tree,layout,audit,'lane preview preview:preview_stage','wait tree',pack,'lane objects fw-objects:fw_objects_stage fw-audit:fw_audit_stage','wait layout',tests]);
+ // One build into one folder, emptied at the start of the run; a released label is compared with its tag's record; no other ZIP stands in.
+ assert.equal(gate.split('firmware/build.py" --stock "$STOCK" --llvm-bin').length,2);assert.equal(gate.split('--out "$GATE/fw-build"\n').length,2);assert.match(gate,/\nrm -rf "\$GATE\/fw-build" "\$GATE\/pins" "\$GATE\/pins\.tmp" "\$GATE\/cache"\n/);
+ assert.equal(gate.split('$(fw_tree_zip)').length,5);assert.doesNotMatch(gate,/--tree-zip|tree_zip_arg|--tree-release|--compile-only/);
+});
+// The release under test takes its firmware from its tag's ZIP or from this run's build: the gate's own functions, with stand-ins for the
+// container, phone_pins.py (it writes down its arguments), test.py and turbo-package.sh.
+test('gate: a release whose firmware is built from the tree is tested with this run\'s build and the pins made from it, never a stored ZIP',()=>{
+ const gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8'),part=(a,b)=>{const i=gate.indexOf('\n'+a),n=gate.indexOf('\n'+b,i);assert.ok(i>=0&&n>i,a);return gate.slice(i,n)+'\n';};
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gate-candidate-')),at=(...p)=>path.join(dir,...p),calls=at('calls');fs.mkdirSync(at('scripts'));fs.mkdirSync(at('bin'));
+ fs.writeFileSync(at('pins.py'),`import os,sys
+a=sys.argv[1:];open(os.environ['CALLS'],'a').write('pins '+' '.join(a)+'\\n')
+if a[0]=='--source':print(os.environ['SOURCE']);sys.exit(os.environ['SOURCE']=='')
+if '--out' in a:os.mkdir(a[a.index('--out')+1])
+if a[0]=='--resolve':print('/stored/'+a[1]+('-stock' if '--package' in a else ''))
+`);
+ fs.writeFileSync(at('test.py'),"import os,sys;open(os.environ['CALLS'],'a').write('test '+' '.join(sys.argv[1:])+'\\n')\n");
+ fs.writeFileSync(at('scripts/turbo-package.sh'),'echo "package $*" >>"$CALLS"\n');
+ fs.writeFileSync(at('bin/node'),'#!/bin/bash\necho "node $TIO_TEST_RELEASE $TIO_TEST_RELEASE_ZIP $TIO_TEST_STOCK_ZIP pins:$TIO_TEST_PINS_DIR" >>"$CALLS"\n',{mode:0o755});
+ fs.writeFileSync(at('releases.json'),JSON.stringify({releases:{c41:{stockBase:'1.0.7.22',packages:[{label:'TMG27',zip:{}},{label:'STOCK-1.0.7.22'}]},c42:{stockBase:'1.0.7.22',packages:[{label:'TMG28'},{label:'STOCK-1.0.7.22'}]}}}));
+ const lines=part('fw_tree_zip() {','# The one build of the tree')+part('fw_build_stage() {','# The release under test')+part('newest_release() {','# The cache decision')+part('test_stage() {','# The node tests')+part('package_test_stage() {','# The package path')+part('host1037_stage() {','source_audit_stage() {');
+ const run=(source,firmwareOnly='0')=>{fs.rmSync(at('gate'),{recursive:true,force:true});fs.mkdirSync(at('gate'));fs.writeFileSync(calls,'');
+  const r=spawnSync('bash',['-c',`set -euo pipefail
+REPO=$1 ED=$1 GATE=$1/gate PINS=$1/pins.py TURBO_INPUTS=/in STOCK=/tree-stock TC=/tc TURBO_APP1037=/app firmware_only=$2 run_firmware=skip run_phone=run cache_firmware=f
+in_toolchain(){ mkdir "$GATE/fw-build"; echo zip >"$GATE/fw-build/StrixOS-x.zip"; }
+${lines}newest_release; newest_release listed
+fw_build_stage >/dev/null; test_stage; package_test_stage; host1037_stage`,'gate',dir,firmwareOnly],{encoding:'utf8',env:{...process.env,PATH:at('bin')+':'+process.env.PATH,CALLS:calls,SOURCE:source}});
+  return {...r,calls:fs.readFileSync(calls,'utf8').replaceAll(dir,'D').trim().split('\n')};};
+ const test=(zip,extra)=>`test --release c42 --firmware ${zip} --stock-package /stored/c42-stock --tree-firmware D/gate/fw-build/StrixOS-x.zip --tree-build D/gate/fw-build --tree-stock /tree-stock --app1037 /app${extra} --half phone --half-reason f`;
+ const stock='pins --resolve c42 --package STOCK-1.0.7.22 --inputs /in',stored='pins --resolve c42 --inputs /in',pack='package --host 1037-full --wire-log --release c42 --build-only';
+ try{
+  let r=run('tree');assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,'c42\nc41\n');
+  assert.deepEqual(r.calls,['pins --source c42','pins --tree D/gate/fw-build --release c42 --out D/gate/pins --inputs /in',stock,test('D/gate/fw-build/StrixOS-x.zip',' --pins-dir D/gate/pins'),stock,'node c42 D/gate/fw-build/StrixOS-x.zip /stored/c42-stock pins:D/gate/pins',pack+' --pins-dir D/gate/pins gate-1037-full-c42']);
+  r=run('released');assert.equal(r.status,0,r.stderr);
+  assert.deepEqual(r.calls,['pins --source c42','pins --tree D/gate/fw-build',stored,stock,test('/stored/c42',''),stored,stock,'node c42 /stored/c42 /stored/c42-stock pins:',pack+' gate-1037-full-c42']);
+  for(const none of ['','both']){r=run(none);assert.notEqual(r.status,0);assert.deepEqual(r.calls,['pins --source c42']);}
+  r=run('tree','1');assert.ok(!r.calls.some(l=>/--source|--tree /.test(l)),r.calls.join('\n')); // the firmware-only gate asks nothing about releases
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+// A release is checked as it is committed: the script's own lines, on a scratch repository.
+test('gate: --release stops on a tree with changes or untracked files, on a release without its ZIP, and when git cannot say',()=>{
+ const gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8'),from=gate.indexOf('if [[ $level == release ]]; then\n  changes='),to=gate.indexOf('\nfi\n',from)+4;assert.ok(from>0&&from<gate.indexOf('\nmkdir -p "$GATE"'));
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gate-release-')),git=(...a)=>runFixtureCommand('git',['-C',dir,'-c','user.name=t','-c','user.email=t@example.invalid','-c','commit.gpgsign=false',...a]);
+ const run=(level='release',repo=dir)=>{const r=spawnSync('bash',['-c','set -euo pipefail\nREPO=$1 level=$2\n'+gate.slice(from,to)+'\necho on','gate',repo,level],{encoding:'utf8',env:{...process.env,GIT_CEILING_DIRECTORIES:os.tmpdir()}});return [r.status,r.stdout,r.stderr];};
+ try{
+  const list=(...waiting)=>{fs.mkdirSync(path.join(dir,'ios-addon'),{recursive:true});fs.writeFileSync(path.join(dir,'ios-addon/releases.json'),JSON.stringify({releases:Object.fromEntries(['c41','c42'].map(n=>[n,{packages:[waiting.includes(n)?{}:{zip:{}}]}]))}));};
+  git('init','-q');fs.writeFileSync(path.join(dir,'a'),'1');list('c42');git('add','.');git('commit','-qm','x');
+  assert.deepEqual(run(),[1,'','--release: c42 lists no ZIP yet: record the release first (firmware/tools/release_pins.py record)\n']);assert.equal(run('candidate')[0],0);
+  list();git('commit','-qam','x');assert.deepEqual(run(),[0,'on\n','']);
+  fs.writeFileSync(path.join(dir,'b'),'');assert.deepEqual(run(),[1,'','--release needs a clean tree: commit or remove these first\n?? b\n']);assert.equal(run('candidate')[0],0);fs.rmSync(path.join(dir,'b'));
+  fs.writeFileSync(path.join(dir,'a'),'2');assert.deepEqual(run().slice(0,2),[1,'']);
+  fs.rmSync(path.join(dir,'.git'),{recursive:true});const r=run();assert.deepEqual(r.slice(0,2),[1,'']);assert.match(r[2],/--release: git status failed\n$/);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 // The 1.0.37 package path in the gate, run with a stand-in for turbo-package.sh.
 test('gate: the newest release is built for 1037-full with the wire log; a failing build fails the stage',()=>{
@@ -445,10 +392,10 @@ test('gate: the newest release is built for 1037-full with the wire log; a faili
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gate-host1037-'));fs.mkdirSync(path.join(dir,'scripts'));
  fs.writeFileSync(path.join(dir,'scripts/turbo-package.sh'),'echo "$TURBO_APP1037 $*"; [[ $* != *c100* ]]\n');
  const run=(...releases)=>{fs.writeFileSync(path.join(dir,'releases.json'),JSON.stringify({releases:Object.fromEntries(releases.map(n=>[n,{}]))}));
-  return spawnSync('bash',['-c','set -euo pipefail\nREPO=$1 ED=$1 TURBO_APP1037=/app37\n'+part('newest_release() {','# The first release in')+part('host1037_stage() {','source_audit_stage() {')+'\nhost1037_stage','gate',dir],{encoding:'utf8'});};
+  return spawnSync('bash',['-c','set -euo pipefail\nREPO=$1 ED=$1 GATE=$1/gate TURBO_APP1037=/app37\n'+part('newest_release() {','package_test_stage() {')+part('host1037_stage() {','source_audit_stage() {')+'\nhost1037_stage','gate',dir],{encoding:'utf8'});};
  const line=n=>`/app37 --host 1037-full --wire-log --release ${n} --build-only gate-1037-full-${n}\n`;
  try{
-  let r=run('c39','c41','c40');assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,line('c41'));
+  let r=run('c9','c41','c40');assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,line('c41'));
   r=run('c100','c99');assert.notEqual(r.status,0);assert.equal(r.stdout,line('c100')); // the highest number, not the last word in the alphabet
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
@@ -457,8 +404,8 @@ test('gate: the newest release is built for 1037-full with the wire log; a faili
 test('full host: the export panel passes the hook state and stock traffic to the guard row model',()=>{
  const ui=fs.readFileSync(new URL('./FirmwareExportUI.m',import.meta.url),'utf8');
  const model=ui.slice(ui.indexOf('static NSDictionary *SafetyModel(void){'),ui.indexOf('NSString *TIOFirmwareExportHubStatus(void){'));
- const full=model.slice(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1021_FULL]||[TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){'),model.indexOf('\n    }\n'));
- assert.ok(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1021_FULL]||[TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){')>0);
+ const full=model.slice(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){'),model.indexOf('\n    }\n'));
+ assert.ok(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){')>0);
  assert.equal([...model.matchAll(/TIOFirmwareExportSafetyModelFull\(/g)].length,1);
  assert.match(full,/return TIOFirmwareExportSafetyModelFull\(TIOGlassesChannelHookInstalled\(\)&&\[TIOOTAGuardStatus\(\)\[@"transportHookReady"\] boolValue\]&&TIOOTAFullHost\(\),\s*TIOGlassesChannelStockTrafficSeen\(\),\[TIOOTAFlashStatus\(\)\[@"authorized"\] boolValue\],NSUserDefaults\.standardUserDefaults\.dictionaryRepresentation\);/);
  assert.match(fs.readFileSync(new URL('./DownloadOnlySafety.h',import.meta.url),'utf8'),/TIOFirmwareExportSafetyModelFull\(BOOL gateReady, BOOL stockTrafficSeen, BOOL authorized, NSDictionary \*_Nullable preferences\);/);
@@ -501,9 +448,8 @@ test('no starter, hook or private start value runs without its name',()=>{
  assert.match(load,/BOOL valid=TIOFeatureOn\(TIOFeature_voice\)&&/);
  for(const s of ['if(valid&&VoiceExitReady&&TIOFeatureOn(TIOFeature_assistantAudio))TIOAssistantAudioInstall();','if(valid&&VoiceExitReady&&TIOFeatureOn(TIOFeature_noNetwork))TIONoNetworkInstall(',
   'if(valid){TIOInstallGlassesChannelHook();if(TIOFeatureOn(TIOFeature_todoList))TIOInstallTodoRuntime();}','VoiceExitReady=valid&&','if(TIOFeatureOn(TIOFeature_alwaysOn))OriginalAlwaysOn='])assert.equal(load.split(s).length,2,s);
- // The tray bridge starts only where the tray is on (1.0.21). On 1.0.37 the floating button lives in its own window (C40's
- // c40(9) and c40(10), OwnWindow.h), which hides it only over a host alert; the bridge never runs there.
- assert.equal(addon.split('TIOStartHomeTabBridge(').length,2);assert.match(addon,/\n    if\(TIOFeatureOn\(TIOFeature_tray\)\)TIOStartHomeTabBridge\(Entry,/);
+ // The floating button lives in a window of its own (OwnWindow.h), and nothing of ours goes into the host's: no view, no walk of its pages.
+ assert.match(addon,/EntryWindow=\[\[TIOOwnWindow alloc\]initWithWindowScene:host\.windowScene\];/);assert.doesNotMatch(addon,/\[host (?:addSubview|insertSubview|bringSubviewToFront)|ensureSemanticsEnabled/);
  // What the assistant may use beside the model: the to-do tool is never offered while its name is off.
  assert.equal(addon.split('createTodo=').length,2);assert.match(addon,/\n        if\(TIOFeatureOn\(TIOFeature_todoCreate\)\)_request\.createTodo=\^/);
  assert.match(addon,/NSString \*searchKey=TIOFeatureOn\(TIOFeature_webSearch\)&&/);assert.match(addon,/if\(TIOFeatureOn\(TIOFeature_knowledge\)&&TIOKnowledgeEnabled\(\)\)\{TIOKnowledgeClient/);
@@ -528,7 +474,7 @@ test('a released assistant session goes back to SoloAmbient, and a running volum
  assert.ok(found>0&&set>found);assert.ok(speech.includes('NSUInteger generation=took?++PutBackGeneration:0;\n        if(took&&KeysGiveUp())dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{\n            if(generation==PutBackGeneration&&TIOAAPutsBack(took,Turn.owned,Uptime()-atomic_load(&LastPlayerEvent),Snapshot(session)))\n                [session setCategory:category mode:mode options:options error:nil];\n        });'));
  assert.equal(speech.split('return noAudio();').length,3);assert.equal(speech.split('return TIOAssistantSpeechNoAudio;').length,2); // both ways out
 });
-// C40: a host with one flat list (download-only, 1.0.37) has no way to a page that is not in it. ResearchCatalogTests.m pins the list;
+// A host with one flat list (download-only) has no way to a page that is not in it. ResearchCatalogTests.m pins the list;
 // here: the panel asks for it, and opening by key checks it before any screen is made.
 test('flat list hosts: no tiles, no gear, and only a row of the list opens',()=>{
  const addon=fs.readFileSync(new URL('./Addon.m',import.meta.url),'utf8');
@@ -569,7 +515,7 @@ test('download-only host: Load installs only the guard hook and sends nothing on
  // The profile uses the refusal's own host test (image OR packager marker) before the image-only
  // lookup, so Load installs the hook and the hub hides the full catalog whenever the refusal applies.
  const profile=addon.match(/NSString \*TIOHostProfile\(void\) \{([\s\S]*?)\n\}/);assert.ok(profile);
- assert.ok(profile[1].indexOf('if(TIOOTADownloadOnlyHost())return TIOHostDownloadOnlyProfile(NSBundle.mainBundle.infoDictionary);')>0);
+ assert.ok(profile[1].indexOf('if(TIOOTADownloadOnlyHost())return TIO_HOST_PROFILE_DOWNLOAD_ONLY;')>0);
  assert.ok(profile[1].indexOf('if(TIOOTADownloadOnlyHost())')<profile[1].indexOf('TIOHostProfileFor(MainImage()'));
  assert.match(load,/HOST PROFILE MISMATCH: image=%@; marker=%@; treated as download-only/);
  assert.match(load,/if\(valid\)\{TIOInstallGlassesChannelHook\(\);if\(TIOFeatureOn\(TIOFeature_todoList\)\)TIOInstallTodoRuntime\(\);\}\n(?:\s*\/\/[^\n]*\n)*\s*else if\(downloadOnly\)TIOInstallGlassesChannelHook\(\);/);
@@ -797,7 +743,7 @@ test('MethodHook order: hop, stock evidence, wire log, guard, prior method',()=>
  assert.match(wire,/original\(value\); \/\/ first and unchanged/);
  assert.doesNotMatch(wire,/TIOOTAFlash|TIOStockTeleprompter|PriorMethod|sendOnChannel:message:binaryReply:/);
 });
-// A package run builds the addon itself (both hosts), so a stale build/mapkit dylib is never packaged.
+// A package run builds the addon itself, so a stale build/mapkit dylib is never packaged.
 test('turbo-package.sh builds the addon fresh with the requested flags before signing',()=>{
  const wrapper=fs.readFileSync(new URL('../scripts/turbo-package.sh',import.meta.url),'utf8');
  const gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8');
@@ -810,19 +756,16 @@ test('turbo-package.sh builds the addon fresh with the requested flags before si
  const check=pos('run_logged addon-check addon_check');
  const buildOnly=pos('if [[ $build_only == 1 ]]; then');
  const sign=pos('run_logged signing-preflight codesign');
- const guardDL=pos('run_logged download-only-guard download_only_guard "$ADDON"\n# Download-only');
+ const guard=pos('run_logged full-host-guard full_host_guard "$ADDON"\n# The tag rule');
  const copy=pos('cp -p "$ADDON" "$LOG_DIR/addon/TurboIOPrivateAddon.dylib"\nADDON=$LOG_DIR/addon/TurboIOPrivateAddon.dylib');
- assert.ok(sourced<scrub&&scrub<remove&&remove<build&&build<built&&built<check&&check<copy&&copy<buildOnly&&buildOnly<sign&&sign<guardDL);
- // The signed dylib is the checked copy: its SHA-256 is checked again right before each package.mjs run.
- // Two package runs: download-only and full, both 1.0.21.
- assert.equal([...wrapper.matchAll(/run_logged addon-unchanged addon_unchanged\nrun_logged package node "\$ED\/package\.mjs"/g)].length,2);
- assert.equal([...wrapper.matchAll(/run_logged package node/g)].length,2);
+ assert.ok(sourced<scrub&&scrub<remove&&remove<build&&build<built&&built<check&&check<copy&&copy<buildOnly&&buildOnly<sign&&sign<guard);
+ // The signed dylib is the checked copy: its SHA-256 is checked again right before the one package.mjs run.
+ assert.equal([...wrapper.matchAll(/run_logged addon-unchanged addon_unchanged\nrun_logged package node "\$ED\/package\.mjs"/g)].length,1);
+ assert.equal([...wrapper.matchAll(/run_logged package node/g)].length,1);
  assert.ok(wrapper.includes("addon_sha=$(tail -n 1 \"$LOG_DIR/addon-check.log\")"));
- // The fresh build is not inside a host branch: it runs for both hosts alike.
- assert.ok(build<wrapper.indexOf('if [[ $host == 1021 ]]; then\n  [[ -f "$TURBO_PROFILE"'));
- assert.equal([...wrapper.matchAll(/build\.sh/g)].length,1);
- // Flag sets: the default is the gate's own build, --apple-ai keeps its earlier set, --wire-log only adds TIO_WIRE_LOG=1.
- const gateFlags=gate.match(/build_stage\(\) \{\n  local release\n  release=\$\(newest_release\)\n  cd "\$ED"\n  ([^\n]*)\\\n    ([^\n]*)\\\n    ([^\n]*) bash build\.sh embedded/);assert.ok(gateFlags);
+ assert.deepEqual([...wrapper.matchAll(/^ *run_logged ([a-z-]+) [^\n]*build\.sh/gm)].map(m=>m[1]),['firmware-build','addon-build']);
+ // Flag sets: the default is the gate's own build, --apple-ai keeps its earlier set; the wire log is always added.
+ const gateFlags=gate.match(/build_stage\(\) \{\n  local release\n  release=\$\(newest_release listed\)\n  cd "\$ED"\n  ([^\n]*)\\\n    ([^\n]*)\\\n    ([^\n]*) bash build\.sh embedded/);assert.ok(gateFlags);
  const flags=t=>t.trim().split(/\s+/).filter(x=>x.startsWith('TIO_')).sort();
  const named=flags(gateFlags.slice(1).join(' '));assert.equal(named.filter(f=>f.startsWith('TIO_RELEASE=')).join(),'TIO_RELEASE="$release"'); // the first release, named
  const want=named.filter(f=>!f.startsWith('TIO_RELEASE='));
@@ -830,9 +773,9 @@ test('turbo-package.sh builds the addon fresh with the requested flags before si
  assert.deepEqual(flags(defaults[1]),want);
  const apple=wrapper.match(/if \[\[ -n "\$apple_ai_out" \]\]; then\n  build_flags=\(([^)]*)\)/);assert.ok(apple);
  assert.deepEqual(flags(apple[1]),['TIO_APPLE_AI=1','TIO_CLASSIC_BINDINGS=1','TIO_DISPLAY_FLASH=1','TIO_DISPLAY_PHONE=1','TIO_IMAGE_RX_LAB=1','TIO_MAPKIT_ENABLED=1','TIO_OTA_FLASH_ENABLED=1']);
- assert.ok(wrapper.includes('[[ $wire_log != 1 ]] || build_flags+=(TIO_WIRE_LOG=1)'));
+ assert.ok(wrapper.includes('\nbuild_flags+=(TIO_WIRE_LOG=1 TIO_RELEASE="$release")\n'));assert.match(wrapper,/\n\[\[ \$wire_log == 1 \]\] \|\| \{ echo 'PACKAGE FAIL: [^\n]*exit 2; \}\n/);
  assert.ok(!want.includes('TIO_WIRE_LOG=1'));
- // The built addon carries the recorder exactly when it was asked for.
+ // The built addon carries the recorder.
  const addonCheck=wrapper.slice(wrapper.indexOf('addon_check() {'),wrapper.indexOf('run_logged addon-check addon_check'));
  assert.match(addonCheck,/grep -Eq ' _TIOWireLogStart\$' <<<"\$symbols"/);
  // --build-only stops before the identity is used or an output directory is named.
@@ -845,7 +788,6 @@ test('turbo-package.sh builds the addon fresh with the requested flags before si
  assert.ok(again<recheck&&recheck<hold&&hold<pos('.renamex_np(os.fsencode(new),os.fsencode(final),2)'));
  // The gate's default build must have no recorder at all.
  assert.match(gate,/\n  bash "\$REPO\/scripts\/wirelog-absent\.sh" "\$addon"\n/);
- assert.match(addonCheck,/bash "\$REPO\/scripts\/wirelog-absent\.sh" "\$ADDON"/);
  // No piped nm check anywhere in the scripts: under pipefail a match reads as nm's SIGPIPE.
  for(const text of [wrapper,gate,fs.readFileSync(new URL('../scripts/wirelog-absent.sh',import.meta.url),'utf8')])assert.doesNotMatch(text.split('\n').filter(l=>!/^\s*#/.test(l)).join('\n'),/\bnm [^\n|]*\|\s*grep/);
 });
@@ -930,14 +872,14 @@ test('the Chinese tile names have no space after 咕咕',()=>{
 test('download-only refusal comes first in TIOOTAFlashBlockCall and depends on no flag',()=>{
  const flash=fs.readFileSync(new URL('./ExperimentalOTAFlash.m',import.meta.url),'utf8');
  const body=flash.slice(flash.indexOf('BOOL TIOOTAFlashBlockCallSnapshot(id call,'));
- // Then a RayNeo AI version the guard does not know (C40 stop 3) takes the same refusal, again before any flag.
+ // Then a RayNeo AI version the guard does not know takes the same refusal, again before any flag.
  // Next the full host's gate, chosen before any flag-dependent code: nothing above the full-host branch reads a build flag.
  const head=body.slice(0,body.indexOf('    if(!full&&!TIOOTAFlashBuild())return NO;')).replace(/\n\s*\/\/[^\n]*/g,'');
  assert.equal(head,'BOOL TIOOTAFlashBlockCallSnapshot(id call,NSDictionary **teleprompter){\n    if(teleprompter)*teleprompter=nil;\n    if(TIOOTADownloadOnlyHost())return DownloadOnlyBlock(call,teleprompter);\n    BOOL full=TIOOTAFullHost();\n    if(!full&&TIOOTARayNeoHost())return DownloadOnlyBlock(call,teleprompter);\n');
  for(const f of ['static void ObserveDisconnect(','static BOOL Business9Call(','BOOL TIOOTAFullHost(void){']){const fn=flash.slice(flash.indexOf(f),flash.indexOf('\n}\n',flash.indexOf(f)));assert.ok(fn.length>0,f);assert.doesNotMatch(fn,/#if|TIO_[A-Z_]+_ENABLED|TIO_DISPLAY_|TIOOTAFlashBuild/);}
  assert.match(flash,/\nBOOL TIOOTAFlashBlockCall\(id call\)\{return TIOOTAFlashBlockCallSnapshot\(call,NULL\);\}\n/);
  assert.match(flash,/\nBOOL TIOOTADownloadOnlyBlockCall\(id call\)\{return DownloadOnlyBlock\(call,NULL\);\}\n/);
- const pure=flash.slice(flash.indexOf('NSString *const TIOOTADownloadOnlyGuardMarker'),flash.indexOf('// Full host (profile ios1021 on 1.0.21/1'));
+ const pure=flash.slice(flash.indexOf('NSString *const TIOOTADownloadOnlyGuardMarker'),flash.indexOf('// Full host (profile ios1037 on 1.0.37/557)'));
  assert.ok(pure.length>0);assert.doesNotMatch(pure,/#if|TIO_[A-Z_]+_ENABLED|TIO_DISPLAY_|TIOOTAFlashBuild|ScopedFileSenders/);
  assert.ok(pure.includes(packaging.DOWNLOAD_ONLY_GUARD_MARKER));
  // The full-host region compiles in every build: no preprocessor branch, and it carries the packager's marker.
@@ -962,7 +904,7 @@ test('download-only addon gate: guard symbols and marker are required',()=>{
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,Buffer.from('ota guard=IOS1011-DOWNLOAD-GUARD-02; flag-independent; businessId above 255 refused; business 9 refused except the empty version query')),/download_only_guard_missing:marker/);
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,Buffer.from('ota guard=IOS1011-DOWNLOAD-GUARD-01; flag-independent; business 9 refused except the empty version query')),/download_only_guard_missing:marker/);
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,undefined),/marker/);
- // C40: an addon built before the guard covered 1.0.37 (marker 03) is refused, alone or beside 04, in either order, by the
+ // An addon built before the guard covered 1.0.37 (marker 03) is refused, alone or beside 04, in either order, by the
  // packager and by the two scripts' own lines.
  const now=packaging.DOWNLOAD_ONLY_GUARD_MARKER,old=now.replace('GUARD-04','GUARD-03'),nul=String.fromCharCode(0);assert.notEqual(old,now);
  const cases=[[now,true],[now+nul+now,true],[old,false],[old+nul+now,false],[now+nul+old,false],['nothing',false],[now.replace('GUARD-04','GUARD-040'),false]];
@@ -976,15 +918,13 @@ test('download-only addon gate: guard symbols and marker are required',()=>{
   }
  }}finally{fs.rmSync(dir,{recursive:true,force:true});}
  const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8');
- assert.match(s,/if\(!host\.routePatch\)validateDownloadOnlyAddon\(symbols,fs\.readFileSync\(o\.addon\)\);/);
- assert.ok(s.indexOf('validateDownloadOnlyAddon(symbols,')<s.indexOf("fs.mkdirSync(destination"));
+ assert.match(s,/export function validateFullHostAddon\(symbols,addon\)\{\n  validateDownloadOnlyAddon\(symbols,addon\);\n/);
  // The wrapper and the gate check the same names before anything is packaged.
  const wrapper=fs.readFileSync(new URL('../scripts/turbo-package.sh',import.meta.url),'utf8'),gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8');
  for(const name of packaging.DOWNLOAD_ONLY_GUARD_SYMBOLS)assert.ok(wrapper.includes(name),name);
  for(const name of packaging.DOWNLOAD_ONLY_GUARD_SYMBOLS.filter(n=>!['_TIOOTAFlashBlockCall','_TIOInstallGlassesChannelHook'].includes(n)))assert.ok(gate.includes(name),name);
  assert.ok(wrapper.includes(packaging.DOWNLOAD_ONLY_GUARD_MARKER)&&gate.includes(packaging.DOWNLOAD_ONLY_GUARD_MARKER));
- const branch=wrapper.slice(wrapper.indexOf('if [[ $host == 1021 ]]; then\npkg_host'),wrapper.indexOf('run_logged package node "$ED/package.mjs" --host "$pkg_host"'));
- assert.match(branch,/run_logged download-only-guard download_only_guard "\$ADDON"/);
+ assert.match(wrapper,/full_host_guard\(\) \{\n  local symbols name\n  download_only_guard "\$1" \|\| return 1\n/);
 });
 test('real addon build carries the download-only guard',t=>{
  const addon=path.join(packageTestDirectory,'build/mapkit/TurboIOPrivateAddon.dylib');if(!fs.existsSync(addon))return t.skip('build the embedded addon first');
@@ -1010,289 +950,185 @@ test('export panel reads Auto Update without writing preferences',()=>{
  assert.match(ui,/if\(s==SectionStatus\)return 3;/);
  assert.match(ui,/self\.tableView\.tableHeaderView=box;/);
 });
-import {ROUTE_PROFILES,routeProfile} from './patch-route.mjs';
-// The full host gate check (validateFull1021Addon): the download-only guard and the flag-independent full-host gate
-// (its marker and the functions it names) are both required, in the packager and in the wrapper.
-test('full host gate check: the download-only guard and the full-host gate are required',()=>{
- const names=[...packaging.DOWNLOAD_ONLY_GUARD_SYMBOLS,...packaging.FULL_HOST_GUARD_SYMBOLS];
- const symbols=names.map(n=>'0000000000000000 T '+n).join('\n'),addon=Buffer.from('x\0'+packaging.DOWNLOAD_ONLY_GUARD_MARKER+'\0'+packaging.FULL_HOST_GUARD_MARKER+'\0');
- assert.ok(packaging.validateFull1021Addon(symbols,addon));assert.ok(packaging.validateFullHostAddon('ios1021',symbols,addon));
- for(const n of names)assert.throws(()=>packaging.validateFull1021Addon(symbols.split('\n').filter(l=>!l.endsWith(' '+n)).join('\n'),addon),/guard_missing/,n);
- assert.throws(()=>packaging.validateFull1021Addon(symbols,Buffer.from(packaging.DOWNLOAD_ONLY_GUARD_MARKER)),/full_host_guard_missing:marker/);
- assert.throws(()=>packaging.validateFull1021Addon(symbols,Buffer.from(packaging.FULL_HOST_GUARD_MARKER)),/download_only_guard_missing:marker/);
- // An addon from C20 (the arm markers, no full-host gate marker) is refused.
+// The full host gate check (validateFullHostAddon): the download-only guard, the flag-independent full-host gate (its marker and
+// the functions it names) and the wire log are required, in the packager and in the wrapper.
+test('full host gate check: the download-only guard, the full-host gate and the wire log are required',()=>{
+ const check=packaging.validateFullHostAddon,names=[...packaging.DOWNLOAD_ONLY_GUARD_SYMBOLS,...packaging.FULL_HOST_GUARD_SYMBOLS],list=n=>n.map(x=>'0000000000000000 T '+x).join('\n');
+ const symbols=list([...names,'_TIOWireLogStart']),addon=Buffer.from('x\0'+packaging.DOWNLOAD_ONLY_GUARD_MARKER+'\0'+packaging.FULL_HOST_GUARD_MARKER+'\0');
+ assert.ok(check(symbols,addon));
+ for(const n of names)assert.throws(()=>check(list([...names.filter(x=>x!==n),'_TIOWireLogStart']),addon),new RegExp('guard_missing:'+n+'$'),n);
+ for(const other of [[],['_TIOWireLogStartLater']])assert.throws(()=>check(list([...names,...other]),addon),/^Error: wire_log_required$/);
+ assert.throws(()=>check(symbols,Buffer.from(packaging.DOWNLOAD_ONLY_GUARD_MARKER)),/full_host_guard_missing:marker/);
+ assert.throws(()=>check(symbols,Buffer.from(packaging.FULL_HOST_GUARD_MARKER)),/download_only_guard_missing:marker/);
+ // An older addon (the arm markers, no full-host gate marker) is refused.
  const c20=Buffer.from('x\0'+packaging.DOWNLOAD_ONLY_GUARD_MARKER+'\0ota guard=FULL-DISARM-01; flag-independent\0ota guard=FULL1021-ARM-01\0');
- assert.throws(()=>packaging.validateFull1021Addon(symbols,c20),/full_host_guard_missing:marker/);
- for(const h of ['ios107','ios1011','ios1011-download','ios1021-download','IOS1021','',undefined])assert.throws(()=>packaging.validateFullHostAddon(h,symbols,addon),/not_a_full_host/);
- assert.equal(packaging.FULL_1011_ARM_SYMBOLS,undefined);assert.equal(packaging.FULL_1021_ARM_SYMBOLS,undefined);assert.equal(packaging.validateFull1011Addon,undefined);
+ assert.throws(()=>check(symbols,c20),/full_host_guard_missing:marker/);
  // The native marker is the packager's string; the wrapper and the gate check the same names and marker.
  assert.ok(fs.readFileSync(new URL('./ExperimentalOTAFlash.m',import.meta.url),'utf8').includes('TIOOTAFullHostGuardMarker=@"'+packaging.FULL_HOST_GUARD_MARKER+'"'));
  const wrapper=fs.readFileSync(new URL('../scripts/turbo-package.sh',import.meta.url),'utf8'),gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8');
  for(const n of packaging.FULL_HOST_GUARD_SYMBOLS){assert.ok(wrapper.includes(n),n);assert.ok(gate.includes(n),n);}
  assert.ok(wrapper.includes(packaging.FULL_HOST_GUARD_MARKER)&&gate.includes(packaging.FULL_HOST_GUARD_MARKER));
- assert.doesNotMatch(wrapper,/ARM-0|DISARM|full_1011_guard|_TIOOTAFlashArm|_TIOOTAArm/);assert.doesNotMatch(gate,/ARM-0|DISARM|_TIOOTAFlashArm|_TIOOTAArm|_TIOExperimentalOTAMemberCount/);
+ assert.doesNotMatch(wrapper,/ARM-0|DISARM|_TIOOTAFlashArm|_TIOOTAArm/);assert.doesNotMatch(gate,/ARM-0|DISARM|_TIOOTAFlashArm|_TIOOTAArm|_TIOExperimentalOTAMemberCount/);
 });
-test('packager source: the full host build patches its own offsets, writes its profile marker and checks its pinned output',()=>{
- const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8');
- assert.match(s,/if\(host\.fullHost\)validateFullHostAddon\(host\.name,symbols,fs\.readFileSync\(o\.addon\)\);/);
- assert.ok(s.indexOf('validateFullHostAddon(host.name,symbols,')<s.indexOf('fs.mkdirSync(destination'));
- assert.deepEqual(Object.values(HOST_PROFILES).filter(h=>h.fullHost).map(h=>[h.name,h.fullHost]),[['ios1021','1021-full'],['ios1037','1037-full']]);
- // Every row is either the route-patched full host or the stock download-only host.
- for(const h of Object.values(HOST_PROFILES))assert.equal(!!h.fullHost,h.routePatch===true,h.name);
+test('packager source: the build patches its own offsets, writes its profile marker and checks its pinned output',()=>{
+ const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8'),before=(a,b)=>assert.ok(s.indexOf(a)>0&&s.indexOf(a)<s.indexOf(b),a);
+ before('validateResearchPair(symbols,release.name,firmware,release);validateStockPackage(stockFirmware,release);','fs.mkdirSync(destination');
+ before('validateReleaseAddon(addon,release);validateFullHostAddon(symbols,addon);','fs.mkdirSync(destination');
  assert.match(s,/patchOTARoute\(fs\.readFileSync\(image\),host\.routeProfile\)\.output/);
- assert.match(s,/if\(host\.hostProfileMarker\)run\('plutil',\['-insert','TIOHostProfile','-string',host\.hostProfileMarker,plist\]\);/);
+ assert.match(s,/host\.stripStaleSignature\?\['--strip-stale-signature'\]:\[\]/);
+ assert.match(s,/\n    run\('plutil',\['-insert','TIOHostProfile','-string',host\.hostProfileMarker,plist\]\);/);
  assert.doesNotMatch(s,/TIOExperimentalOTAQueryRouting|routingMarker|flashArmed|captureBeforeArming/);
- assert.match(s,/wireLogCapture:stockOnly\?`Capture a wire log during every flash\.[^`]*`:`Capture a wire log during every flash\. The \$\{host\.version\} OTA sequence the tests replay is the one recorded during the TMG12 flash of 2026-11-15\.`/);
- assert.match(s,/plist\.TIOHostProfile!==host\.hostProfileMarker\|\|plist\.TIOExperimentalOTABuild!==release\.name\|\|plist\.UISupportedDevices!==undefined\|\|\(stockOnly\?fs\.existsSync\(path\.join\(app,CANDIDATE_RESOURCE\)\):!fs\.existsSync\(path\.join\(app,CANDIDATE_RESOURCE\)\)\)\)throw Error\(tag/);
- assert.match(s,/if\(!routeProfile\(host\.routeProfile\)\.outputSHA\|\|digest\(fs\.readFileSync\(path\.join\(app,'Frameworks\/App\.framework\/App'\)\)\)!==routeProfile\(host\.routeProfile\)\.outputSHA\)throw Error\(tag\+'_route_output_mismatch'\)/);
- assert.match(s,/if\(host\.routePatch\)verifyRoute\(fs\.readFileSync\(path\.join\(app,'Frameworks\/App\.framework\/App'\)\),host\.routeProfile\);/);
+ assert.match(s,/plist\.TIOHostProfile!==host\.hostProfileMarker\|\|plist\.TIOExperimentalOTABuild!==release\.name\|\|plist\.UISupportedDevices!==undefined\)throw Error\('full_host_bundle_mismatch'\)/);
+ assert.match(s,/const output=routeProfile\(host\.routeProfile\)\.outputSHA;\n\s*if\(!output\|\|digest\(fs\.readFileSync\(path\.join\(app,'Frameworks\/App\.framework\/App'\)\)\)!==output\)throw Error\('full_host_route_output_mismatch'\)/);
+ before("throw Error('full_host_route_output_mismatch')","run('codesign'");
+ // The two route records are read again after signing.
+ const after=s.lastIndexOf("run('codesign'"),verify=s.indexOf("  verifyRoute(fs.readFileSync(path.join(app,'Frameworks/App.framework/App')),host.routeProfile);");assert.ok(after>0&&verify>after);
+ // No device-model list is ever written.
+ assert.doesNotMatch(s,/UISupportedDevices\.0/);
 });
-test('wrappers: --host 1021-full packages the full build with the release ZIP and without product',()=>{
+test('turbo-package.sh: packages the full build with the release\'s two checked ZIPs',()=>{
  const wrapper=fs.readFileSync(new URL('../scripts/turbo-package.sh',import.meta.url),'utf8');
- const branch=wrapper.slice(wrapper.indexOf('\nelse\n# The full 1.0.21 host'),wrapper.indexOf('\nfi\nactive=timings'));
- assert.ok(branch.length>0);
- assert.match(branch,/full_profile=ios1021\n/);
- assert.match(branch,/run_logged full-1021-guard full_1021_guard "\$ADDON"/);
- assert.match(branch,/full_profile=ios1021\nfull_app=\$TURBO_APP1021\nif \[\[ \$host == 1037-full \]\]; then full_profile=ios1037; full_app=\$TURBO_APP1037; fi\n/);
- assert.match(branch,/--host "\$full_profile" --app "\$full_app"/);assert.match(branch,/\$\{firmware_args\[@\]\+"\$\{firmware_args\[@\]\}"\} --release "\$release"/);assert.match(wrapper,/\n  firmware_args=\(--firmware "\$firmware"\)\n/);
- assert.match(branch,/assert profile in \('ios1021','ios1037'\), 'unknown full host profile'\n/);assert.match(branch,/\nstock_only=pins\['packages'\]\[0\]\['kind'\]=='STOCK'\nassert \(pins\['stockBase'\]=='1\.0\.7\.22'\)==\(profile=='ios1037'\) and \(not stock_only or profile=='ios1037'\), /);assert.doesNotMatch(branch,/routing/);
- // Without --release the build is the only release in releases.json (several: --release required). The full host
- // takes the release's checked ZIP from releases.json, only when releases.json lists that host for the release; the
- // download-only host refuses an explicit --release.
- assert.match(wrapper,/firmware=''\n/);assert.doesNotMatch(wrapper,/release_built_for default|release:-default|'firmware-pins\.json'/);
+ const branch=wrapper.slice(wrapper.indexOf('\nfull_profile=ios1037\n'),wrapper.indexOf('\nactive=timings'));
+ assert.ok(branch.length>1000);
+ assert.match(branch,/run_logged full-host-guard full_host_guard "\$ADDON"/);
+ assert.match(branch,/--host "\$full_profile" --app "\$TURBO_APP1037"/);assert.match(branch,/ --firmware "\$firmware" --stock-firmware "\$stock_firmware" --release "\$release" /);
+ assert.match(branch,/assert profile=='ios1037', 'unknown full host profile'\n/);assert.match(branch,/\nassert pins\['stockBase'\]=='1\.0\.7\.22', /);assert.doesNotMatch(branch,/routing/);
+ // Without --release the build is the only release in releases.json (several: --release required). Both ZIPs are the checked
+ // ones of releases.json, and the release must list the host.
+ assert.doesNotMatch(wrapper,/release_built_for default|release:-default|'firmware-pins\.json'/);
  assert.match(wrapper,/if len\(names\)!=1: sys\.exit\("several releases in releases\.json: pass --release cN"\)/);
- assert.match(wrapper,/if \[\[ \$host == 1021 \]\]; then\n  \[\[ -z \$explicit_release \]\] \|\| \{ echo 'PACKAGE FAIL: --release needs --host 1021-full or 1037-full[^\n]*exit 2; \}\nelse\n  release_built_for "\$release" "\$host" \|\| \{[^\n]*exit 2; \}\n  firmware=\$\(python3 -I "\$REPO\/firmware\/tools\/phone_pins\.py" --resolve "\$release" --inputs "\$TURBO_INPUTS"\)/);
+ assert.match(wrapper,/\nrelease_built_for "\$release" "\$host" \|\| \{[^\n]*exit 2; \}\n/);assert.match(wrapper,/\n    firmware=\$\(python3 -I "\$PINS" --resolve "\$release" --inputs "\$TURBO_INPUTS"\) \|\| \{[^\n]*exit 1; \}\n/);
+ assert.match(wrapper,/\nstock_firmware=\$\(python3 -I "\$PINS" --resolve "\$release" --package "\$stock_label" --inputs "\$TURBO_INPUTS"\) \|\| \{[^\n]*exit 1; \}\n/);
  assert.match(wrapper,/sys\.argv\[3\] in r\["hosts"\]/);
- assert.match(wrapper,/\[\[ \$host != 1021-full \]\] \|\| run_logged full-1021-guard full_1021_guard "\$ADDON"/);
- assert.match(wrapper,/\[\[ \$host != 1021 \]\] \|\| run_logged download-only-guard download_only_guard "\$ADDON"/);
- assert.match(wrapper,/full_1021_guard\(\) \{\n  local symbols name\n  download_only_guard "\$1" \|\| return 1\n/);
+ assert.match(wrapper,/if \[\[ \$build_only == 1 \]\]; then\n  run_logged full-host-guard full_host_guard "\$ADDON"\n/);
  for(const n of packaging.FULL_HOST_GUARD_SYMBOLS)assert.ok(wrapper.includes(n),n);assert.ok(wrapper.includes(packaging.FULL_HOST_GUARD_MARKER));
- assert.match(wrapper,/\nbuild_flags\+=\(TIO_RELEASE="\$release"\)\n/);
  assert.match(branch,/'firmware-pins-'\+sys\.argv\[2\]\+'\.json'/);
  assert.match(branch,/report\['release'\]==sys\.argv\[2\]/);
- assert.match(branch,/ipa\.read\('Payload\/Runner\.app\/'\+first\)/);assert.match(branch,/first='TurboStockFirmware\.zip' if stock_only else 'TurboWeReadCandidate\.zip'\n/);assert.match(branch,/bundled ZIP in the signed IPA is not the release ZIP/);
- assert.doesNotMatch(branch,/--product|TURBO_APP107|TURBO_APP1011|ios1011'|ios1011-download|ios1021-download/);
+ assert.match(branch,/ipa\.read\('Payload\/Runner\.app\/'\+first\)/);assert.match(branch,/\nfirst='TurboWeReadCandidate\.zip'\n/);assert.match(branch,/bundled ZIP in the signed IPA is not the release ZIP/);
  assert.match(branch,/report\['hostProfile'\]==profile and report\['flashAuthorized'\] is False, 'unexpected host profile or flash authorization'/);
  assert.match(branch,/info\.get\('TIOHostProfile'\)==profile/);
  assert.match(branch,/'UISupportedDevices' not in info/);
 });
 
-// Release configurations (releases.json, firmware/tools/phone_pins.py): C39 (TMG26 on stock 1.0.6.11, for the full
-// 1.0.21 host), C40 (stock 1.0.7.22 alone, for the full 1.0.37 host) and C41 (TMG27, then stock 1.0.7.22, for the same host).
-// With several, a build that names no release is refused.
-test('releases: C39, C40 and C41; C39\'s packages, its pins, the addon release marker and the full-host-only --release',async()=>{
- const m=await import('./package.mjs');
- assert.deepEqual(m.releaseNames(),Object.keys(JSON.parse(fs.readFileSync(new URL('./releases.json',import.meta.url),'utf8')).releases));assert.deepEqual(m.releaseNames(),['c39','c40','c41']);
- assert.throws(()=>m.soleRelease(),/^Error: release_required$/);assert.throws(()=>m.releasePins(),/^Error: release_required$/);
- const c39=m.releasePins('c39');
- assert.equal(c39.release,'c39');assert.equal(c39.name,'TMG26');assert.equal(c39.zipSHA256,'ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650');assert.equal(c39.zipBytes,10333562);
- assert.equal(c39.otaVersion,'Strix OS 1.0.6.11');assert.equal(c39.folder,'Strix_OS_1.0.6.11');assert.equal(c39.stockBase,'1.0.6.11');
- assert.deepEqual(c39.acceptOsVersions,['Strix OS 1.0.5.12','Strix OS 1.0.6.11']);assert.deepEqual(c39.acceptQueryCodes,['01.00.05.0012','01.00.06.0011']);
- assert.equal(c39.feedVersionName,'0100060011');assert.equal(c39.feedVersionCode,100060011);
- // No firmware-pins.json any more, and no pins file for a removed release.
- for(const f of ['firmware-pins.json','firmware-pins-c16.json','firmware-pins-c17.json','firmware-pins-c18.json','firmware-pins-c20.json','firmware-pins-c21.json'])assert.equal(fs.existsSync(new URL('./'+f,import.meta.url)),false,f);
- for(const bad of ['c99','c20','c21','c32','c33','c34','c35','c37','c38','C39','default','default ','../c39','',null,1])assert.throws(()=>m.releasePins(bad),/unknown_release/);
- // Two packages: TMG26 (the default) and stock 1.0.6.11, each with its resource name; the marker lists both.
- assert.deepEqual(m.releasePackages(c39).map(e=>[e.name,e.kind,e.resource,e.zipBytes,e.zipSHA256]),[
-  ['TMG26','TMG','TurboWeReadCandidate.zip',10333562,'ba125d71d50e5368874dc70563fc2a1837b9fdb2318f742f0109506ecf475650'],
-  ['STOCK-1.0.6.11','STOCK','TurboStockFirmware.zip',9447267,'5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e']]);
- for(const broken of [{...c39,packages:[]},{...c39,packages:[c39.packages[1],c39.packages[0]]},{...c39,packages:[{...c39.packages[0],zipSHA256:'0'.repeat(64)},c39.packages[1]]},{...c39,packages:[c39.packages[0],{...c39.packages[1],resource:'TurboWeReadCandidate.zip'}]},{...c39,packages:[c39.packages[0],{...c39.packages[1],name:'STOCK-1.0.5.12'}]}])assert.throws(()=>m.releasePackages(broken),/release_packages_invalid/);
- const tail='Strix OS 1.0.5.12, Strix OS 1.0.6.11; target Strix OS 1.0.6.11';
- const addon=r=>Buffer.from('x\0'+m.releaseMarker(r)+tail+m.packageMarker(c39.packages[1])+tail+'\0y');
- assert.ok(m.validateReleaseAddon(addon(c39),c39));
- assert.throws(()=>m.validateReleaseAddon(Buffer.from('x\0'+m.releaseMarker(c39)+tail+'\0y'),c39),/addon_release_mismatch/);
- assert.throws(()=>m.validateReleaseAddon(Buffer.from('x\0'+m.releaseMarker(c39)+tail+m.packageMarker({...c39.packages[1],zipSHA256:'0'.repeat(64)})+tail+'\0y'),c39),/addon_release_mismatch/);
- const other={...c39,release:'c40'};
- assert.throws(()=>m.validateReleaseAddon(addon(other),c39),/addon_release_mismatch/);
- assert.throws(()=>m.validateReleaseAddon(addon({...c39,zipSHA256:'0'.repeat(64)}),c39),/addon_release_mismatch/);
- assert.throws(()=>m.validateReleaseAddon(Buffer.from('ota release=c21; firmware=TMG12; zip='+c39.zipSHA256),c39),/addon_release_mismatch/);
- assert.throws(()=>m.validateResearchPair(['_TIOMenuLayoutController','OBJC_CLASS_$_TIORoadMap'].join(' '),'TMG26',Buffer.alloc(c39.zipBytes),c39),/navs3_firmware_identity_mismatch/);
- const base={app:'/a/Runner.app',addon:'/a/x.dylib',profile:'/a/p',out:'/a/new-out-'+Date.now(),identity:'a'.repeat(40),device:'device-1234',bundle:'com.rayneo.venus.pub',firmware:'/a/f.zip','stock-firmware':'/a/s.zip'};
- assert.throws(()=>m.validateOptions({...base,release:'c39'}),/host_required/);
- assert.throws(()=>m.validateOptions({...base,host:'ios1021-download',firmware:undefined,release:'c39'}),/release_requires_full_host/);
- assert.throws(()=>m.validateOptions({...base,host:'ios1021-download',firmware:undefined,'stock-firmware':'/a/s.zip'}),/download_only_host_takes_no_firmware_or_product/);
- m.validateOptions({...base,host:'ios1021',release:'c39'});assert.throws(()=>m.validateOptions({...base,host:'ios1021'}),/^Error: release_required$/);
- assert.throws(()=>m.validateOptions({...base,host:'ios1021',release:'c99'}),/unknown_release/);
-});
-
-// C20: the full 1.0.21/1 host (ios1021). The same pinned input as the download-only C19 row, the route patch at the
-// 1.0.21 offsets with a pinned output, its own markers, and only a release whose releases.json hosts list 1021-full.
-test('full 1.0.21 profile: the C19 pins, its own route profile and markers, and a release built for it',async()=>{
- const f=HOST_PROFILES.ios1021,d=HOST_PROFILES['ios1021-download'];
- for(const k of ['version','build','uuid','hostError','sourceIPASHA256'])assert.equal(f[k],d[k],k);
- assert.deepEqual(f.acceptedPairs,d.acceptedPairs);assert.deepEqual(f.frameworks,d.frameworks);
- assert.equal(f.routePatch,true);assert.equal(f.routeProfile,'ios1021');assert.equal(f.firmware,true);assert.equal(f.stripStaleSignature,true);assert.equal(f.noProduct,true);
- assert.equal(f.hostProfileMarker,'ios1021');assert.equal(f.packagingRevision,'APP1021-OTA-FULL-01');assert.equal(f.fullHost,'1021-full');assert.equal(f.runtimeMarker,undefined);
- const otaHost=fs.readFileSync(new URL('./OTAHost.h',import.meta.url),'utf8');
- assert.equal(f.routingMarker,undefined);assert.doesNotMatch(otaHost,/ROUTING_MARKER/);
- assert.match(fs.readFileSync(new URL('./HostCompatibility.h',import.meta.url),'utf8'),/#define TIO_HOST_PROFILE_1021_FULL @"ios1021"/);
- const r=routeProfile('ios1021');
- assert.deepEqual([...r.offsets],d.routes.map(([,o])=>o));assert.deepEqual([...r.inputs],[d.acceptedPairs[0][1]]);
- assert.equal(r.outputSHA,'cd8be91e82bdbc1c98b5dda4fa0d358b91a2187ea4571200760fac0c53cb7852');assert.equal(r.host,'1.0.21');assert.equal(r.build,1);
- // Two route profiles and one offset table in three places: patch-route.mjs, OTAHost.h and the download-only row (1.0.21).
- assert.deepEqual(Object.keys(ROUTE_PROFILES),['ios1021','ios1037']);
- const r37=routeProfile('ios1037');assert.equal(r37.host,'1.0.37');assert.equal(r37.build,557);assert.deepEqual([...r37.offsets],[52951584,43249952]);
- assert.deepEqual([...r37.inputs],['cd750c209a96628bbc4cadf5cc8914dfc06c2c2568a450bb27eee68aadb2c0b7']);assert.equal(r37.outputSHA,'ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a');
- for(const [name,want] of Object.entries(ROUTE_PROFILES)){const m=otaHost.match(new RegExp(`if\\(\\[profile isEqual:@"${name}"\\]\\)return @\\[@(\\d+),@(\\d+)\\];`));assert.ok(m,name);assert.deepEqual([+m[1],+m[2]],[...want.offsets]);}
- for(const bad of ['ios107','ios1011','ios1021-download','ios1037-download','ios1036','IOS1021','','__proto__',undefined])assert.throws(()=>routeProfile(bad),/Unknown route profile/,String(bad));
- // Releases: a release on 1.0.6.11 lists 1021-full only. It is accepted on ios1021 by its name and refused on the
- // download-only host. C40 and C41 list 1037-full only and are refused on both 1.0.21 hosts.
- const m=await import('./package.mjs');
- assert.deepEqual(m.RELEASE_HOST_NAMES,{ios1021:'1021-full',ios1037:'1037-full'});
- assert.throws(()=>m.releaseHosts(),/^Error: release_required$/);assert.deepEqual(m.releaseHosts('c39'),['1021-full']);assert.deepEqual(m.releaseHosts('c40'),['1037-full']);assert.deepEqual(m.releaseHosts('c41'),['1037-full']);
- for(const bad of ['c99','c20','c21','__proto__','',' default','default'])assert.throws(()=>m.releaseHosts(bad),/unknown_release/);
- const base={app:'/a/Runner.app',addon:'/a/x.dylib',profile:'/a/p',out:'/a/new-out-1021-'+Date.now(),identity:'a'.repeat(40),device:'device-1234',bundle:'com.rayneo.venus.pub',firmware:'/a/f.zip','stock-firmware':'/a/s.zip',host:'ios1021',release:'c39'};
- m.validateOptions(base);assert.throws(()=>m.validateOptions({...base,release:undefined}),/^Error: release_required$/);
- assert.throws(()=>m.validateOptions({...base,release:'c40'}),/^Error: release_not_built_for_host$/);assert.throws(()=>m.validateOptions({...base,release:'c41'}),/^Error: release_not_built_for_host$/);
-m.validateOptions({...base,'experimental-ota':'TMG26'});
- assert.throws(()=>m.validateOptions({...base,'experimental-ota':'TMG12'}),/only_exact_tmg26_supported/);
- for(const n of ['c16','c17','c18','c20','c21','c99'])assert.throws(()=>m.validateOptions({...base,release:n}),/unknown_release/,n);
- assert.throws(()=>m.validateOptions({...base,product:'iPhone17,1'}),/full_host_takes_no_product/);
- assert.throws(()=>m.validateOptions({...base,firmware:undefined}),/exact_host_and_firmware_resource_required/);
+// The release configuration (releases.json, firmware/tools/phone_pins.py): C41, TMG27 first and RayNeo's own 1.0.7.22 second. A released
+// entry stays as it is, whatever other release is listed beside it.
+const packageOptions=(out,extra={})=>({app:'/a/Runner.app',addon:'/a/x.dylib',profile:'/a/p',out:'/a/new-out-'+out+'-'+Date.now(),identity:'a'.repeat(40),device:'device-1234',bundle:'com.rayneo.venus.pub',firmware:'/a/f.zip','stock-firmware':'/a/s.zip',host:'ios1037',release:'c41',...extra});
+test('the release C41: its two packages and their pins, its host, the options and the addon release marker',async()=>{
+ const m=await import('./package.mjs'),c41=m.releasePins('c41');
+ assert.ok(m.releaseNames().includes('c41'));assert.deepEqual(m.releaseHosts('c41'),['1037-full']);
+ // One pins file per release that lists its ZIP: no firmware-pins.json, none for a release that is not listed, and none for one whose
+ // firmware is still built from the tree.
  const releases=JSON.parse(fs.readFileSync(new URL('./releases.json',import.meta.url),'utf8')).releases;
- assert.deepEqual(Object.entries(releases).filter(([,r])=>r.stockBase!=='1.0.6.11').map(([n,r])=>[n,r.stockBase,r.hosts]),[['c40','1.0.7.22',['1037-full']],['c41','1.0.7.22',['1037-full']]]);
- for(const [n,spec] of Object.entries(releases).filter(([,r])=>r.stockBase==='1.0.6.11')){
-  assert.deepEqual(spec.hosts,['1021-full'],n);m.validateOptions({...base,release:n});
-  assert.throws(()=>m.validateOptions({...base,host:'ios1021-download',firmware:undefined,release:n}),/release_requires_full_host/,n);
-  for(const removed of ['ios1011','ios107'])assert.throws(()=>m.validateOptions({...base,host:removed,release:n}),/unknown_host_profile/,n);
- }
-});
-// C40: the full 1.0.37 host and its stock-only release. Which form a release has is decided by its entry (stock 1.0.7.22), never
-// by a TMG package or a ZIP that is missing.
-test('full 1.0.37 profile and the stock-only release C40: RayNeo\'s own ZIP, no TMG ZIP',async()=>{
- const m=await import('./package.mjs'),f=HOST_PROFILES.ios1037,old=HOST_PROFILES.ios1021,r=routeProfile('ios1037');
- assert.deepEqual([f.version,f.build,f.uuid,f.hostError],['1.0.37','557','539482cdeb3c3a17b4f2620f527df8a0','requires_original_ios1037_557']);
- assert.deepEqual([...r.inputs],[f.acceptedPairs[0][1]]);assert.equal(f.acceptedPairs.length,1);assert.equal(f.routeProfile,'ios1037');
- for(const k of ['routePatch','firmware','stripStaleSignature','noProduct'])assert.equal(f[k],old[k],k);
- assert.deepEqual([f.hostProfileMarker,f.fullHost,f.packagingRevision,f.runtimeMarker],['ios1037','1037-full','APP1037-STOCK-FLASH-01',undefined]);
- assert.match(fs.readFileSync(new URL('./HostCompatibility.h',import.meta.url),'utf8'),/#define TIO_HOST_PROFILE_1037_FULL @"ios1037"/);
- const c40=m.releasePins('c40'),c39=m.releasePins('c39');
- assert.equal(m.stockOnlyRelease(c40),true);assert.equal(m.stockOnlyRelease(c39),false);assert.equal(m.stockOnlyRelease(undefined),false);
- assert.deepEqual(m.releasePackages(c40).map(e=>[e.name,e.kind,e.resource,e.zipBytes,e.zipSHA256]),[['STOCK-1.0.7.22','STOCK','TurboStockFirmware.zip',10720077,'2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b']]);
- assert.deepEqual([c40.name,c40.stockBase,c40.otaVersion,c40.folder,c40.hosts],['STOCK-1.0.7.22','1.0.7.22','Strix OS 1.0.7.22','Strix_OS_1.0.7.22',['1037-full']]);
- assert.deepEqual(c40.acceptOsVersions,['Strix OS 1.0.6.11']);assert.equal(m.stockPackage(c40),m.releasePackages(c40)[0]);
- // Neither form passes as the other: C39 without its TMG package, C39's base on C40's package, a second package or a TMG build in C40.
- const only=c40.packages[0],tmg=c39.packages[0],stock11=c39.packages[1];
- for(const [why,bad] of Object.entries({
-  'C39 without its TMG package':{...c39,packages:[stock11]},
-  'the same with the stock package at the top level':{...c39,name:stock11.name,zipSHA256:stock11.zipSHA256,zipBytes:stock11.zipBytes,packages:[stock11]},
-  'C40 on the old base':{...c40,stockBase:'1.0.6.11'},
-  'C40 with no package':{...c40,packages:[]},
-  'C40 with two packages':{...c40,packages:[only,only]},
-  'C40 with a TMG build first':{...c40,packages:[tmg,only]},
-  'C40 with a TMG build alone':{...c40,name:tmg.name,zipSHA256:tmg.zipSHA256,zipBytes:tmg.zipBytes,packages:[tmg]},
-  'C40 with the other stock base':{...c40,name:'STOCK-1.0.6.11',packages:[{...only,name:'STOCK-1.0.6.11'}]},
-  'C40 under the TMG resource name':{...c40,packages:[{...only,resource:'TurboWeReadCandidate.zip'}]},
-  'C40 with another ZIP at the top level':{...c40,zipSHA256:'0'.repeat(64)}}))assert.throws(()=>m.releasePackages(bad),/release_packages_invalid/,why);
- // Options: the stock ZIP alone for C40; a TMG ZIP beside it, or no stock ZIP, is refused; each release only on its own host.
- const base={app:'/a/Runner.app',addon:'/a/x.dylib',profile:'/a/p',out:'/a/new-out-1037-'+Date.now(),identity:'a'.repeat(40),device:'device-1234',bundle:'com.rayneo.venus.pub','stock-firmware':'/a/s.zip',host:'ios1037',release:'c40'};
- m.validateOptions(base);
- assert.throws(()=>m.validateOptions({...base,firmware:'/a/f.zip'}),/^Error: stock_only_release_takes_no_tmg_firmware$/);
- for(const stock of [undefined,'s.zip'])assert.throws(()=>m.validateOptions({...base,'stock-firmware':stock}),/^Error: stock_firmware_resource_required$/);
- assert.throws(()=>m.validateOptions({...base,release:'c39',firmware:'/a/f.zip'}),/^Error: release_not_built_for_host$/);
- assert.throws(()=>m.validateOptions({...base,host:'ios1021'}),/^Error: release_not_built_for_host$/);
- assert.throws(()=>m.validateOptions({...base,release:undefined}),/^Error: release_required$/);
- assert.throws(()=>m.validateOptions({...base,product:'iPhone17,1'}),/^Error: full_host_takes_no_product$/);
- // A normal release whose TMG ZIP is missing stops; it doesn't turn into a stock-only one.
- assert.throws(()=>m.validateOptions({...base,host:'ios1021',release:'c39'}),/^Error: exact_host_and_firmware_resource_required$/);
- // The addon names C40 and its one package; C39's addon, or one that carries both, is refused.
- const tail='Strix OS 1.0.6.11; target Strix OS 1.0.7.22',mark=p=>'x\0'+m.releaseMarker(p)+tail+'\0y';
- assert.ok(m.validateReleaseAddon(Buffer.from(mark(c40)),c40));assert.ok(m.releaseMarker(c40).startsWith('ota release=c40; firmware=STOCK-1.0.7.22; zip=2f040d67'));
- assert.throws(()=>m.validateReleaseAddon(Buffer.from(mark(c39)),c40),/addon_release_mismatch/);assert.throws(()=>m.validateReleaseAddon(Buffer.from(mark(c40)+mark(c39)),c40),/addon_release_mismatch/);
- const symbols='_TIOMenuLayoutController OBJC_CLASS_$_TIORoadMap';
- assert.throws(()=>m.validateResearchPair(symbols,c40.name,Buffer.alloc(c40.zipBytes),c40),/navs3_firmware_identity_mismatch/);assert.throws(()=>m.validateStockPackage(Buffer.alloc(only.zipBytes),c40),/stock_firmware_identity_mismatch/);
- // The same gate in the addon as on ios1021, and the package says in both languages what it holds and that it is no way back.
- const names=[...m.DOWNLOAD_ONLY_GUARD_SYMBOLS,...m.FULL_HOST_GUARD_SYMBOLS].map(n=>'0000000000000000 T '+n);
- const addon=Buffer.from(m.DOWNLOAD_ONLY_GUARD_MARKER+'\0'+m.FULL_HOST_GUARD_MARKER);assert.ok(m.validateFullHostAddon('ios1021',names.join('\n'),addon));
- assert.throws(()=>m.validateFullHostAddon('ios1037',names.join('\n'),addon),/^Error: wire_log_required$/);assert.throws(()=>m.validateFullHostAddon('ios1037',names.join('\n')+'\n0000000000000000 T _TIOWireLogStartLater',addon),/wire_log_required/);
- const recorder=names.join('\n')+'\n0000000000000000 T _TIOWireLogStart';assert.ok(m.validateFullHostAddon('ios1037',recorder,addon));
- for(let i=0;i<names.length;i++)assert.throws(()=>m.validateFullHostAddon('ios1037',names.filter((_,j)=>j!==i).join('\n'),addon),/guard_missing/,names[i]);
- assert.match(m.STOCK_ONLY_NOTE.en,/only RayNeo's own firmware, Strix OS 1\.0\.7\.22\. It holds no TMG firmware, so it can't bring/);assert.match(m.STOCK_ONLY_NOTE.zh,/只带 RayNeo 原厂固件 Strix OS 1\.0\.7\.22，不带 TMG 固件，所以不能/);
- const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8');
- assert.match(s,/const stockOnly=host\.firmware&&stockOnlyRelease\(release\);\n  if\(stockOnly&&firmware\)throw/);assert.match(s,/\.\.\.\(stockOnly\?\{stockOnly:true,contents:STOCK_ONLY_NOTE\}:\{\}\)/);
-});
-// C41: the same host and base as C40, with TMG27 first and RayNeo's own 1.0.7.22 second. The kind of the first package makes
-// it a TMG release; a TMG build on 1.0.7.22 never comes without RayNeo's ZIP second.
-test('the 1.0.37 release C41: TMG27 first, RayNeo\'s own 1.0.7.22 second',async()=>{
- const m=await import('./package.mjs'),c41=m.releasePins('c41'),c40=m.releasePins('c40'),c39=m.releasePins('c39');
- assert.equal(m.stockOnlyRelease(c41),false);
+ assert.deepEqual(fs.readdirSync(new URL('.',import.meta.url)).filter(f=>/^firmware-pins.*\.json$/.test(f)).sort(),m.releaseNames().filter(n=>'zip' in releases[n].packages[0]).map(n=>`firmware-pins-${n}.json`).sort());
+ for(const bad of ['c99','c20','c38','c39','c40','C41','default','default ','../c41','','__proto__',null,1]){assert.throws(()=>m.releasePins(bad),/unknown_release/);assert.throws(()=>m.releaseHosts(bad),/unknown_release/);}
  assert.deepEqual(m.releasePackages(c41).map(e=>[e.name,e.kind,e.resource,e.zipBytes,e.zipSHA256]),[
   ['TMG27','TMG','TurboWeReadCandidate.zip',11104081,'2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602'],
   ['STOCK-1.0.7.22','STOCK','TurboStockFirmware.zip',10720077,'2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b']]);
- assert.deepEqual([c41.name,c41.stockBase,c41.otaVersion,c41.folder,c41.hosts],['TMG27','1.0.7.22','Strix OS 1.0.7.22','Strix_OS_1.0.7.22',['1037-full']]);
+ assert.deepEqual([c41.release,c41.name,c41.zipBytes,c41.stockBase,c41.otaVersion,c41.folder,c41.hosts],['c41','TMG27',11104081,'1.0.7.22','Strix OS 1.0.7.22','Strix_OS_1.0.7.22',['1037-full']]);
+ assert.deepEqual([c41.feedVersionName,c41.feedVersionCode],['0100070022',100070022]);
  // TMG27 only for glasses on 1.0.7.22; the stock package also for those on 1.0.6.11.
  assert.deepEqual([c41.acceptOsVersions,c41.acceptQueryCodes],[['Strix OS 1.0.7.22'],['01.00.07.0022']]);
  assert.equal(m.stockPackage(c41),m.releasePackages(c41)[1]);assert.deepEqual(m.stockPackage(c41).acceptOsVersions,['Strix OS 1.0.6.11','Strix OS 1.0.7.22']);
- const tmg27=c41.packages[0],stock22=c41.packages[1];
+ // Always a TMG build first and RayNeo's own firmware of the same base second, each under its own resource name.
+ const tmg27=c41.packages[0],stock22=c41.packages[1],top=e=>({name:e.name,zipSHA256:e.zipSHA256,zipBytes:e.zipBytes});
  for(const [why,bad] of Object.entries({
-  'C41 with the TMG package alone':{...c41,packages:[tmg27]},
-  'C41 with the stock package first':{...c41,packages:[stock22,tmg27]},
-  'the same with the stock package at the top level':{...c41,name:stock22.name,zipSHA256:stock22.zipSHA256,zipBytes:stock22.zipBytes,packages:[stock22,tmg27]},
-  'C41 with two TMG packages':{...c41,packages:[tmg27,tmg27]},
-  'C41 with the stock package renamed':{...c41,packages:[tmg27,{...stock22,name:'STOCK-1.0.6.11'}]},
-  'C41 with C39\'s stock package':{...c41,packages:[tmg27,c39.packages[1]]}}))assert.throws(()=>m.releasePackages(bad),/release_packages_invalid/,why);
- // Options: both ZIPs on ios1037; either missing is refused; never on the 1.0.21 host.
- const base={app:'/a/Runner.app',addon:'/a/x.dylib',profile:'/a/p',out:'/a/new-out-1037-c41-'+Date.now(),identity:'a'.repeat(40),device:'device-1234',bundle:'com.rayneo.venus.pub',firmware:'/a/f.zip','stock-firmware':'/a/s.zip',host:'ios1037',release:'c41'};
+  'no package':{...c41,packages:[]},
+  'the TMG package alone':{...c41,packages:[tmg27]},
+  'the stock package alone':{...c41,...top(stock22),packages:[stock22]},
+  'the stock package first':{...c41,packages:[stock22,tmg27]},
+  'the same with the stock package at the top level':{...c41,...top(stock22),packages:[stock22,tmg27]},
+  'two TMG packages':{...c41,packages:[tmg27,tmg27]},
+  'three packages':{...c41,packages:[tmg27,stock22,stock22]},
+  'the stock package of another base':{...c41,packages:[tmg27,{...stock22,name:'STOCK-1.0.6.11'}]},
+  'another base':{...c41,stockBase:'1.0.6.11'},
+  'the stock package under the TMG resource name':{...c41,packages:[tmg27,{...stock22,resource:'TurboWeReadCandidate.zip'}]},
+  'another ZIP at the top level':{...c41,zipSHA256:'0'.repeat(64)},
+  'another first ZIP':{...c41,packages:[{...tmg27,zipSHA256:'0'.repeat(64)},stock22]}}))assert.throws(()=>m.releasePackages(bad),/release_packages_invalid/,why);
+ // Options: both ZIPs; either missing is refused, and so is a host or a release that is not there.
+ const base=packageOptions('c41');
  m.validateOptions(base);m.validateOptions({...base,'experimental-ota':'TMG27'});
+ assert.throws(()=>m.validateOptions({...base,'experimental-ota':'TMG26'}),/^Error: only_exact_tmg27_supported$/);
  for(const firmware of [undefined,'f.zip'])assert.throws(()=>m.validateOptions({...base,firmware}),/^Error: exact_host_and_firmware_resource_required$/);
  for(const stock of [undefined,'s.zip'])assert.throws(()=>m.validateOptions({...base,'stock-firmware':stock}),/^Error: stock_firmware_resource_required$/);
- assert.throws(()=>m.validateOptions({...base,host:'ios1021'}),/^Error: release_not_built_for_host$/);
- assert.throws(()=>m.validateOptions({...base,host:'ios1021-download',firmware:undefined,'stock-firmware':undefined}),/^Error: release_requires_full_host$/);
- assert.throws(()=>m.validateOptions({...base,product:'iPhone17,1'}),/^Error: full_host_takes_no_product$/);
- // The addon names C41 and both packages; without the stock package's marker, or with C40's beside it, it is refused.
+ assert.throws(()=>m.validateOptions({...base,host:undefined}),/^Error: host_required$/);
+ for(const host of ['ios107','ios1011','ios1021','ios1021-download'])assert.throws(()=>m.validateOptions({...base,host}),/^Error: unknown_host_profile$/);
+ for(const release of ['c39','c40','c99'])assert.throws(()=>m.validateOptions({...base,release}),/^Error: unknown_release$/);
+ // The addon names C41 and both packages; without the stock package's marker, or with another ZIP or release in it, it is refused.
  const tail='Strix OS 1.0.7.22; target Strix OS 1.0.7.22',addon=(...parts)=>Buffer.from('x\0'+parts.join(tail)+tail+'\0y');
  assert.ok(m.releaseMarker(c41).startsWith('ota release=c41; firmware=TMG27; zip=2ab6d60e'));
  assert.ok(m.validateReleaseAddon(addon(m.releaseMarker(c41),m.packageMarker(stock22)),c41));
- assert.throws(()=>m.validateReleaseAddon(addon(m.releaseMarker(c41)),c41),/addon_release_mismatch/);
- assert.throws(()=>m.validateReleaseAddon(addon(m.releaseMarker(c41),m.packageMarker(stock22),m.releaseMarker(c40)),c41),/addon_release_mismatch/);
- assert.throws(()=>m.validateReleaseAddon(addon(m.releaseMarker(c40)),c41),/addon_release_mismatch/);
- assert.throws(()=>m.validateReleaseAddon(addon(m.releaseMarker(c41),m.packageMarker(stock22)),c40),/addon_release_mismatch/);
+ for(const parts of [[m.releaseMarker(c41)],[m.releaseMarker(c41),m.packageMarker({...stock22,zipSHA256:'0'.repeat(64)})],[m.releaseMarker({...c41,zipSHA256:'0'.repeat(64)}),m.packageMarker(stock22)],[m.releaseMarker({...c41,release:'c40'}),m.packageMarker(stock22)]])
+  assert.throws(()=>m.validateReleaseAddon(addon(...parts),c41),/addon_release_mismatch/);
  assert.throws(()=>m.validateResearchPair('_TIOMenuLayoutController OBJC_CLASS_$_TIORoadMap',c41.name,Buffer.alloc(c41.zipBytes),c41),/navs3_firmware_identity_mismatch/);
  assert.throws(()=>m.validateStockPackage(Buffer.alloc(stock22.zipBytes),c41),/stock_firmware_identity_mismatch/);
 });
-// The finished app holds exactly the release's firmware ZIPs, found by what is in them: C40 one, C39 and C41 two.
-test('the finished app holds one firmware ZIP for C40 and two for C39 and C41, under any name and in any folder',async()=>{
- const m=await import('./package.mjs'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'one-firmware-')),app=path.join(dir,'Runner.app'),deep=path.join(app,'Frameworks/A.framework');
+// The same functions with a release list of one, and of three (two for this host and one that is not), each in a copy of the packager.
+test('the only release needs no name; with several, each build names its own, on its own host',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'package-releases-')),read=f=>JSON.parse(fs.readFileSync(new URL('./'+f,import.meta.url),'utf8'));
+ try{
+  for(const sub of ['.','local-translation','apple-ai']){const from=path.join(packageTestDirectory,sub);fs.mkdirSync(path.join(dir,sub),{recursive:true});
+   for(const f of fs.readdirSync(from))if(/\.mjs$/.test(f)&&!/\.test\.mjs$/.test(f))fs.copyFileSync(path.join(from,f),path.join(dir,sub,f));}
+  const list=read('releases.json'),pins=read('firmware-pins-c41.json'),write=releases=>fs.writeFileSync(path.join(dir,'releases.json'),JSON.stringify({...list,releases}));
+  for(const n of ['c41','c42','c43'])fs.writeFileSync(path.join(dir,`firmware-pins-${n}.json`),JSON.stringify({...pins,release:n}));
+  write({c41:list.releases.c41});
+  const one=await import(path.join(dir,'package.mjs')+'?one');
+  assert.deepEqual(one.releaseNames(),['c41']);assert.equal(one.soleRelease(),'c41');assert.deepEqual(one.releasePins(),one.releasePins('c41'));assert.deepEqual(one.releaseHosts(),['1037-full']);
+  one.validateOptions({...packageOptions('one'),release:undefined});for(const n of ['c42','c43'])assert.throws(()=>one.releasePins(n),/^Error: unknown_release$/);
+  write({c41:list.releases.c41,c42:list.releases.c41,c43:{...list.releases.c41,hosts:['1099-full']}});
+  const m=await import(path.join(dir,'package.mjs')),base=packageOptions('several');
+  assert.deepEqual(m.releaseNames(),['c41','c42','c43']);
+  for(const call of [()=>m.soleRelease(),()=>m.releasePins(),()=>m.releaseHosts(),()=>m.validateOptions({...base,release:undefined})])assert.throws(call,/^Error: release_required$/);
+  m.validateOptions(base);m.validateOptions({...base,release:'c42'});assert.throws(()=>m.validateOptions({...base,release:'c43'}),/^Error: release_not_built_for_host$/);
+  // The pins of a run (--pins-dir) come from that folder alone, and without the option from this folder alone.
+  const own=path.join(dir,'pins');fs.mkdirSync(own);fs.writeFileSync(path.join(own,'firmware-pins-c42.json'),JSON.stringify({...pins,release:'c42',name:'TMG28'}));
+  assert.equal(m.releasePins('c42',own).name,'TMG28');assert.equal(m.releasePins('c42').name,'TMG27');assert.throws(()=>m.releasePins('c41',own),/^Error: unknown_release$/);
+  assert.throws(()=>m.releasePins('c42','pins'),/^Error: absolute_paths_required$/);fs.rmSync(path.join(dir,'firmware-pins-c42.json'));assert.throws(()=>m.releasePins('c42'),/^Error: unknown_release$/);
+  m.validateOptions({...base,release:'c42','pins-dir':own});assert.throws(()=>m.validateOptions({...base,release:'c42'}),/^Error: unknown_release$/);assert.throws(()=>m.validateOptions({...base,'pins-dir':own}),/^Error: unknown_release$/);
+  // An addon that also carries the other release's marker is refused.
+  const c41=m.releasePins('c41'),mark=n=>m.releaseMarker({...c41,release:n})+'x'+m.packageMarker(c41.packages[1])+'x\0';
+  assert.ok(m.validateReleaseAddon(Buffer.from(mark('c41')),c41));
+  for(const both of [mark('c41')+mark('c42'),mark('c42')+mark('c41'),mark('c42')])assert.throws(()=>m.validateReleaseAddon(Buffer.from(both),c41),/addon_release_mismatch/);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+// The finished app holds exactly the release's two firmware ZIPs, found by what is in them.
+test('the finished app holds the release\'s two firmware ZIPs and no other, under any name and in any folder',async()=>{
+ const m=await import('./package.mjs'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'two-firmware-')),app=path.join(dir,'Runner.app'),deep=path.join(app,'Frameworks/A.framework');
  const zip=t=>Buffer.from('PK\x03\x04 made-up '+t+' OtaFileInfo.json','latin1'),stock=zip('stock'),tmg=zip('tmg'),put=(n,b)=>fs.writeFileSync(path.join(app,n),b);
- const like=(p,...bytes)=>{const packages=p.packages.map((e,i)=>({...e,zipBytes:bytes[i].length,zipSHA256:sha256(bytes[i])}));return {...p,zipBytes:packages[0].zipBytes,zipSHA256:packages[0].zipSHA256,packages};};
- const c40=like(m.releasePins('c40'),stock),c39=like(m.releasePins('c39'),tmg,stock),c41=like(m.releasePins('c41'),tmg,stock),no=p=>assert.throws(()=>m.validateBundledFirmware(app,p),/^Error: bundled_firmware_is_not_the_release$/);
+ const pins=m.releasePins('c41'),packages=pins.packages.map((e,i)=>({...e,zipBytes:[tmg,stock][i].length,zipSHA256:sha256([tmg,stock][i])})),c41={...pins,zipBytes:packages[0].zipBytes,zipSHA256:packages[0].zipSHA256,packages};
+ const no=why=>assert.throws(()=>m.validateBundledFirmware(app,c41),/^Error: bundled_firmware_is_not_the_release$/,why);
  try{
   fs.mkdirSync(deep,{recursive:true});put('res.zip',Buffer.from('PK\x03\x04 a map ZIP of RayNeo','latin1'));put('notes.txt','OtaFileInfo.json');
-  no(c40);no(c41);put('TurboStockFirmware.zip',stock);assert.ok(m.validateBundledFirmware(app,c40));no(c39);no(c41);
-  put('TurboWeReadCandidate.zip',tmg);assert.ok(m.validateBundledFirmware(app,c39));no(c40); // a TMG ZIP beside it
-  assert.ok(m.validateBundledFirmware(app,c41));fs.rmSync(path.join(app,'TurboStockFirmware.zip'));no(c41);put('TurboStockFirmware.zip',stock); // C41 needs both
-  fs.rmSync(path.join(app,'TurboWeReadCandidate.zip'));
-  for(const n of ['other.zip','picture.png','Frameworks/A.framework/x']){put(n,tmg);no(c40);put(n,stock);no(c40);fs.rmSync(path.join(app,n));} // hidden, or the same ZIP twice
-  put('TurboStockFirmware.zip',tmg);no(c40);fs.renameSync(path.join(app,'TurboStockFirmware.zip'),path.join(app,'TurboWeReadCandidate.zip'));put('TurboWeReadCandidate.zip',stock);no(c40);
+  no('none');put('TurboStockFirmware.zip',stock);no('stock alone');
+  put('TurboWeReadCandidate.zip',tmg);assert.ok(m.validateBundledFirmware(app,c41));
+  for(const n of ['other.zip','picture.png','Frameworks/A.framework/x'])for(const bytes of [zip('other'),tmg,stock]){put(n,bytes);no(n);fs.rmSync(path.join(app,n));} // hidden, or the same ZIP twice
+  put('TurboStockFirmware.zip',tmg);no('TMG twice');put('TurboWeReadCandidate.zip',stock);no('names changed over');
+  put('TurboStockFirmware.zip',stock);no('stock twice');fs.rmSync(path.join(app,'TurboStockFirmware.zip'));no('stock under the TMG name');
+  put('TurboWeReadCandidate.zip',tmg);no('TMG alone');put('TurboStockFirmware.zip',stock);assert.ok(m.validateBundledFirmware(app,c41));
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
- const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8'),at=s.indexOf('  if(host.fullHost)validateBundledFirmware(app,release);');
+ const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8'),at=s.indexOf('\n    validateBundledFirmware(app,release);\n');
  assert.ok(at>s.indexOf('path.join(app,STOCK_RESOURCE),stockFirmware')&&at<s.indexOf("run('codesign'")); // after the last ZIP, before signing
- // C40's report says what was done and what the owner chose, and nothing about an approval to install; C39's keeps its sentence.
- assert.match(s,/sourceNote:stockOnly\?'[^'`]*App\.framework is patched and the app re-signed\. The owner chose a flasher based on RayNeo AI 1\.0\.37 on 2026-12-14 \("use \.37 flasher"\), in answer to a question that described it as our re-signed 1\.0\.37 build\.':`[^`]*The owner approved patching App\.framework and re-signing it for the full \$\{host\.version\} build\.`/);
 });
 // The script itself, stopped by its own checks long before a build: an empty inputs folder and made-up settings.
-test('turbo-package.sh: which ZIP a release needs comes from its entry; a missing one stops the run',()=>{
+test('turbo-package.sh: a missing or changed release ZIP, another host or release, no wire log or no app stops the run',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'package-entry-')),script=path.join(packageTestDirectory,'../scripts/turbo-package.sh');
- fs.writeFileSync(path.join(dir,'package.env'),'TURBO_PROFILE=/none\nTURBO_SIGN_ID=none\nTURBO_DEVICE=none\nTURBO_APP1021=/none\n');
+ fs.writeFileSync(path.join(dir,'package.env'),'TURBO_PROFILE=/none\nTURBO_SIGN_ID=none\nTURBO_DEVICE=none\n');
  const logs=path.join(dir,'tmp');fs.mkdirSync(logs);
- const run=(args,env={})=>{const {TURBO_APP1037,...rest}=process.env;return spawnSync('bash',[script,...args,'entry-test'],{encoding:'utf8',env:{...rest,TURBO_INPUTS:dir,TMPDIR:logs,...env}});};
+ const run=(args,env={TURBO_APP1037:'/none'})=>{const {TURBO_APP1037,...rest}=process.env;return spawnSync('bash',[script,...args,'--build-only','entry-test'],{encoding:'utf8',env:{...rest,TURBO_INPUTS:dir,TMPDIR:logs,...env}});};
  const put=(from,to)=>{fs.mkdirSync(path.dirname(path.join(dir,to)),{recursive:true});fs.copyFileSync(from,path.join(dir,to));};
- const app={TURBO_APP1037:'/none'};
+ const full=['--host','1037-full','--wire-log','--release','c41'],tmg='tmg27/StrixOS-1.0.7.22-CuckooOS-TMG27-CANDIDATE-NOT-APPROVED.zip',stock='stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip';
+ const stops=(want,args=full)=>{const r=run(args);assert.equal(r.status,1,r.stderr);assert.match(r.stderr,want);};
  try{
-  // C39 with its TMG ZIP missing stops, also when its stock ZIP is there, and also under its old command without --release.
-  if(process.env.TIO_TEST_STOCK_ZIP)put(process.env.TIO_TEST_STOCK_ZIP,'tmg12-emu/stock/Strix-OS-1.0.6.11-members-canonical.zip');
-  for(const args of [['--host','1021-full','--release','c39'],['--host','1021-full'],['--host','1021-full','--wire-log']]){const r=run([...args,'--build-only']);assert.equal(r.status,1,args.join(' ')+r.stderr);assert.match(r.stderr,/PACKAGE FAIL: no checked ZIP for release c39\n/);}
-  let r=run(['--host','1037-full','--wire-log','--release','c40','--build-only'],app);assert.equal(r.status,1);assert.match(r.stderr,/PACKAGE FAIL: no checked ZIP for release c40\n/);
-  // C41 stops at its TMG ZIP; with two releases for 1037-full, a run that names none stops before any ZIP.
-  r=run(['--host','1037-full','--wire-log','--release','c41','--build-only'],app);assert.equal(r.status,1);assert.match(r.stderr,/PACKAGE FAIL: no checked ZIP for release c41\n/);
-  r=run(['--host','1037-full','--wire-log','--build-only'],app);assert.equal(r.status,2);assert.match(r.stderr,/PACKAGE FAIL: no single release to build for this host; pass --release cN/);
-  // A ZIP of the right name with other bytes is no ZIP.
-  put(script,'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip');r=run(['--host','1037-full','--wire-log','--release','c40','--build-only'],app);assert.equal(r.status,1);assert.match(r.stderr,/does not match its pin[^\n]*\nPACKAGE FAIL: no checked ZIP for release c40\n/);
-  // Each release only on its own host; the recorder only with the wire log; 1.0.37 only with its app; 1037 alone isn't packaged.
-  for(const [args,env,want] of [[['--host','1037-full','--wire-log','--release','c39'],app,/release c39 is not built for --host 1037-full/],[['--host','1021-full','--release','c40'],{},/release c40 is not built for --host 1021-full/],[['--host','1021-full','--release','c41'],{},/release c41 is not built for --host 1021-full/],
-   [['--host','1037-full'],app,/--host 1037-full is the recorder: add --wire-log/],[['--host','1037'],app,/--host 1037 \(download-only\) is not packaged/],[['--host','1021','--release','c40'],{},/--release needs --host 1021-full or 1037-full/]]){
-   r=run([...args,'--build-only'],env);assert.equal(r.status,2,args.join(' ')+r.stderr);assert.match(r.stderr,want);}
-  r=run(['--host','1037-full','--wire-log','--build-only']);assert.equal(r.status,1);assert.match(r.stderr,/package\.env must set TURBO_APP1037/);
+  // The TMG ZIP first; a ZIP of the right name with other bytes is no ZIP.
+  stops(/PACKAGE FAIL: no checked ZIP for release c41\n/);
+  put(script,tmg);stops(/does not match its pin[^\n]*\nPACKAGE FAIL: no checked ZIP for release c41\n/);
+  // Then RayNeo's own ZIP in the same way. C41's ZIP is the one given for the release under test, or for a newer release the stored one.
+  const own=[process.env.TIO_TEST_RELEASE_ZIP,process.env.TURBO_INPUTS&&path.join(process.env.TURBO_INPUTS,tmg)].filter(Boolean).find(f=>fs.existsSync(f)&&sha256(fs.readFileSync(f))==='2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602');
+  if(own){put(own,tmg);stops(/PACKAGE FAIL: no checked ZIP for package STOCK-1\.0\.7\.22 of release c41\n/);
+   put(script,stock);stops(/does not match its pin[^\n]*\nPACKAGE FAIL: no checked ZIP for package STOCK-1\.0\.7\.22 of release c41\n/);}
+  for(const [args,want] of [[[...full.slice(0,3),'--release','c40'],/release c40 is not built for --host 1037-full/],[['--host','1037-full'],/--host 1037-full is the recorder: add --wire-log/],[['--wire-log'],/--host is required/],
+   [['--host','1037','--wire-log'],/--host 1037 \(download-only\) is not packaged/],...['107','1011','1011-full','1021','1021-full'].map(h=>[['--host',h,'--wire-log'],new RegExp(`--host ${h} is no longer supported; the host is 1037-full`)])]){
+   const r=run(args);assert.equal(r.status,2,args.join(' ')+r.stderr);assert.match(r.stderr,want);}
+  const r=run(full,{});assert.equal(r.status,1);assert.match(r.stderr,/package\.env must set TURBO_APP1037/);
   const kept=fs.readdirSync(logs);assert.ok(kept.length>0&&kept.every(n=>n.startsWith('turbo-package-entry-test.')),kept.join());
   assert.deepEqual(kept.flatMap(n=>fs.readdirSync(path.join(logs,n))).filter(n=>n!=='harness-report.json'),[]); // nothing was built
   assert.ok(!fs.existsSync(path.join(dir,'package-logs')));
@@ -1301,22 +1137,41 @@ test('turbo-package.sh: which ZIP a release needs comes from its entry; a missin
 // Where a package run writes: the script itself in a made-up repo and inputs folder. The build, package.mjs, nm, unzip, the Xcode tools and
 // codesign are stand-ins; the codesign one only notes its calls, so nothing is signed. STAND_IN_FAIL names the step that goes wrong; the
 // python3 and rm stand-ins run the real tool and add what another process or a second signal does at that moment.
-test('turbo-package.sh: one output folder, replaced only by a package that passed; --out takes a new path; --build-only leaves nothing',()=>{
+const packageRig=()=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'package-output-')),at=(...p)=>path.join(root,...p),inputs=at('inputs'),tmp=at('tmp'),calls=at('codesign-calls');
  const put=(p,text,mode=0o644)=>{fs.mkdirSync(path.dirname(at(p)),{recursive:true});fs.writeFileSync(at(p),text);fs.chmodSync(at(p),mode);};
- const names=d=>fs.readdirSync(d).sort(),ipa=d=>fs.readFileSync(path.join(d,'TurboIO-local-only.ipa'),'utf8');
+ const names=d=>fs.readdirSync(d).sort();
+ const ipa=d=>fs.readFileSync(path.join(d,'TurboIO-local-only.ipa'),'latin1').split('|').pop(); // the made-up IPA ends with its name
  for(const f of ['turbo-package.sh','wirelog-absent.sh'])put('repo/scripts/'+f,fs.readFileSync(path.join(packageTestDirectory,'../scripts',f)));
- fs.mkdirSync(at('repo/ios-addon'));fs.copyFileSync(path.join(packageTestDirectory,'releases.json'),at('repo/ios-addon/releases.json'));
- put('repo/ios-addon/build.sh',`mkdir -p "$(dirname "$0")/build/mapkit"\nprintf '%s\\n' 'ota release='"$TIO_RELEASE"'; ' '${packaging.DOWNLOAD_ONLY_GUARD_MARKER}' >"$(dirname "$0")/build/mapkit/TurboIOPrivateAddon.dylib"\n`);
- put('repo/ios-addon/package.mjs',`import fs from 'node:fs';import {createHash} from 'node:crypto';
-const out=process.argv[process.argv.indexOf('--out')+1],ipa=process.env.STAND_IN_IPA,fail=process.env.STAND_IN_FAIL;
-fs.mkdirSync(out);fs.mkdirSync(out+'/Payload/Runner.app',{recursive:true});
-fs.writeFileSync(out+'/Payload/Runner.app/Info.plist','<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>TIOHostProfile</key><string>ios1021-download</string></dict></plist>');
-if(fail==='package')process.exit(1);if(fail==='link'){const fixed=process.env.TURBO_INPUTS+'/package';fs.renameSync(fixed,fixed+'-moved');fs.symlinkSync(fixed+'-moved',fixed);}if(fail==='signal')process.kill(process.ppid,'SIGTERM');
-fs.writeFileSync(out+'/signing-entitlements.plist','x');fs.writeFileSync(out+'/TurboIO-local-only.ipa',ipa);
-fs.writeFileSync(out+'/report.json',JSON.stringify({status:'SIGNED_NOT_DEVICE_ACCEPTED',hostProfile:'ios1021-download',flashAuthorized:false,firmwareBundled:false,routePatched:false,experimentalOTA:false,ipaSHA256:fail==='report'?'0':createHash('sha256').update(ipa).digest('hex')}));
+ const releases=JSON.parse(fs.readFileSync(path.join(packageTestDirectory,'releases.json')));put('repo/ios-addon/releases.json',JSON.stringify({...releases,releases:{c41:releases.releases.c41}})); // C41 alone, so a run needs no --release
+ // Two made-up release ZIPs, the pins that name them, and a phone_pins.py that prints their paths. It answers --source with STAND_IN_SOURCE
+ // and notes its calls; for a build of the tree it makes the pins of that build's ZIP.
+ const zips=['TMG','STOCK'].map(kind=>Buffer.from('PK\x03\x04 made-up '+kind+' OtaFileInfo.json','latin1')),packages=zips.map((b,i)=>({name:['TMG27','STOCK-1.0.7.22'][i],kind:['TMG','STOCK'][i],resource:['TurboWeReadCandidate.zip','TurboStockFirmware.zip'][i],zipBytes:b.length,zipSHA256:sha256(b)}));
+ zips.forEach((b,i)=>put('zips/'+packages[i].resource,b));put('repo/ios-addon/firmware-pins-c41.json',JSON.stringify({...packages[0],stockBase:'1.0.7.22',packages}));
+ const pinsCalls=at('pins-calls');
+ put('repo/firmware/tools/phone_pins.py',`import hashlib,json,os,pathlib,sys
+a=sys.argv[1:];open(${JSON.stringify(pinsCalls)},'a').write(' '.join(a)+'\\n')
+if a[0]=='--source': print(os.environ['STAND_IN_SOURCE'])
+elif a[0]=='--resolve': print(${JSON.stringify(at('zips'))}+('/TurboStockFirmware.zip' if 'STOCK-1.0.7.22' in a else '/TurboWeReadCandidate.zip'))
+elif a[0]=='--check': sys.exit(os.environ['STAND_IN_FAIL']=='tag-rule')
+elif a[0]=='--tree':
+    out=pathlib.Path(a[a.index('--out')+1]);out.mkdir();zip=next(pathlib.Path(a[1]).glob('*.zip')).read_bytes();name=a[a.index('--release')+1]
+    first={'name':'TMG28','kind':'TMG','resource':'TurboWeReadCandidate.zip','zipBytes':len(zip),'zipSHA256':hashlib.sha256(zip).hexdigest()}
+    (out/('firmware-pins-'+name+'.json')).write_text(json.dumps({**first,'stockBase':'1.0.7.22','packages':[first,${JSON.stringify(packages[1])}]}));(out/'FirmwarePins.h').write_text('')
 `);
- put('bin/nm',`#!/bin/bash\nprintf '0 T %s\\n' ${packaging.DOWNLOAD_ONLY_GUARD_SYMBOLS.join(' ')}\n`,0o755);
+ put('repo/ios-addon/build.sh',`mkdir -p "$(dirname "$0")/build/mapkit"\nprintf '%s\\n' 'ota release='"$TIO_RELEASE"'; x target Strix OS 1.0.7.22; package=STOCK-1.0.7.22; zip=x' '${packaging.DOWNLOAD_ONLY_GUARD_MARKER}' '${packaging.FULL_HOST_GUARD_MARKER}' >"$(dirname "$0")/build/mapkit/TurboIOPrivateAddon.dylib"\necho "$TIO_PINS_DIR" >'${at('build-pins')}'\n[[ -z $TIO_PINS_DIR || -f $TIO_PINS_DIR/FirmwarePins.h ]]\n`);
+ put('repo/ios-addon/package.mjs',`import fs from 'node:fs';import {createHash} from 'node:crypto';import {execFileSync} from 'node:child_process';
+const arg=n=>process.argv[process.argv.indexOf(n)+1],out=arg('--out'),ipa=out+'/TurboIO-local-only.ipa',fail=process.env.STAND_IN_FAIL;
+fs.mkdirSync(out);fs.mkdirSync(out+'/Payload/Runner.app',{recursive:true});
+fs.writeFileSync(out+'/Payload/Runner.app/Info.plist','<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>TIOHostProfile</key><string>ios1037</string></dict></plist>');
+fs.copyFileSync(arg('--firmware'),out+'/Payload/Runner.app/TurboWeReadCandidate.zip');fs.copyFileSync(arg('--stock-firmware'),out+'/Payload/Runner.app/TurboStockFirmware.zip');
+if(fail==='package')process.exit(1);if(fail==='link'){const fixed=process.env.TURBO_INPUTS+'/package';fs.renameSync(fixed,fixed+'-moved');fs.symlinkSync(fixed+'-moved',fixed);}if(fail==='signal')process.kill(process.ppid,'SIGTERM');
+fs.writeFileSync(out+'/signing-entitlements.plist','x');
+execFileSync('python3',['-I','-c','import pathlib,sys,zipfile\\nout=pathlib.Path(sys.argv[1])\\nwith zipfile.ZipFile(sys.argv[2],"w") as z:\\n    z.comment=("|"+sys.argv[3]).encode()\\n    for p in sorted(out.joinpath("Payload").rglob("*")): z.write(p,p.relative_to(out))',out,ipa,process.env.STAND_IN_IPA]);
+const packages=process.argv.includes('--pins-dir')?JSON.parse(fs.readFileSync(arg('--pins-dir')+'/firmware-pins-'+arg('--release')+'.json')).packages:${JSON.stringify(packages)};
+fs.writeFileSync(out+'/report.json',JSON.stringify({status:'SIGNED_NOT_DEVICE_ACCEPTED',release:arg('--release'),hostProfile:arg('--host'),flashAuthorized:false,firmwareBundled:true,firmwareSHA256:packages[0].zipSHA256,packages,routePatched:true,postSigningRouteVerified:true,ipaSHA256:fail==='report'?'0':createHash('sha256').update(fs.readFileSync(ipa)).digest('hex')}));
+`);
+ put('bin/nm',`#!/bin/bash\nprintf '0 T %s\\n' ${[...packaging.DOWNLOAD_ONLY_GUARD_SYMBOLS,...packaging.FULL_HOST_GUARD_SYMBOLS,'_TIOWireLogStart'].join(' ')}\n`,0o755);
  put('bin/codesign',`#!/bin/bash\necho "$1" >>'${calls}'\n[[ "$STAND_IN_FAIL $1" != 'codesign --verify' ]]\n`,0o755);
  put('bin/unzip','#!/bin/bash\n[[ $STAND_IN_FAIL != unzip ]]\n',0o755);
  put('bin/rm',`#!/bin/bash\n[[ "$STAND_IN_FAIL $*" != 'signal '*.unfinished.* ]] || kill -TERM $PPID $$\nexec /bin/rm "$@"\n`,0o755);
@@ -1329,13 +1184,17 @@ python3 "$@" || exit 1
 `,0o755);
  for(const tool of ['xcodebuild','xcrun'])put('bin/'+tool,'#!/bin/bash\n',0o755);
  put('inputs/profile','');fs.mkdirSync(at('inputs/Runner.app'));fs.mkdirSync(tmp);
- put('inputs/package.env',`TURBO_PROFILE='${inputs}/profile'\nTURBO_SIGN_ID=none\nTURBO_DEVICE=none\nTURBO_APP1021='${inputs}/Runner.app'\n`);
+ put('inputs/package.env',`TURBO_PROFILE='${inputs}/profile'\nTURBO_SIGN_ID=none\nTURBO_DEVICE=none\nTURBO_APP1037='${inputs}/Runner.app'\n`);
  const start=names(inputs),fixed=path.join(inputs,'package');
- const run=(ipa,args=[],fail='')=>{fs.rmSync(calls,{force:true});return spawnSync('/bin/bash',[at('repo/scripts/turbo-package.sh'),'--host','1021',...args,'out-test'],{encoding:'utf8',cwd:root,env:{...process.env,PATH:at('bin')+':'+process.env.PATH,TURBO_INPUTS:inputs,TMPDIR:tmp+'/',STAND_IN_IPA:ipa,STAND_IN_FAIL:fail}});};
+ const run=(ipa,args=[],fail='',env={})=>{for(const f of [calls,pinsCalls])fs.rmSync(f,{force:true});return spawnSync('/bin/bash',[at('repo/scripts/turbo-package.sh'),'--host','1037-full','--wire-log',...args,'out-test'],{encoding:'utf8',cwd:root,env:{...process.env,PATH:at('bin')+':'+process.env.PATH,TURBO_INPUTS:inputs,TMPDIR:tmp+'/',STAND_IN_IPA:ipa,STAND_IN_FAIL:fail,STAND_IN_SOURCE:'released',...env}});};
  const failed=(r,want,code=1)=>{ // a failed run names its kept logs by their full path
   assert.equal(r.status,code,r.stderr);assert.match(r.stderr,want);const dir=r.stderr.match(/^logs: (\/.*)$/m)[1];
   assert.equal(path.dirname(dir),tmp);const report=JSON.parse(fs.readFileSync(path.join(dir,'harness-report.json')));assert.equal(report.status,'FAIL');assert.equal(report.output,'');
   fs.rmSync(dir,{recursive:true});assert.deepEqual(names(tmp),[]);};
+ return {root,at,inputs,tmp,calls,pinsCalls,put,names,ipa,start,fixed,run,failed};
+};
+test('turbo-package.sh: one output folder, replaced only by a package that passed; --out takes a new path; --build-only leaves nothing',()=>{
+ const {root,at,inputs,tmp,calls,pinsCalls,put,names,ipa,start,fixed,run,failed}=packageRig();
  try{
   // --build-only: no log, no package, no codesign call; it takes no --out.
   let r=run('',['--build-only']);assert.equal(r.status,0,r.stderr);assert.match(r.stdout,/^built \S+\/build\/mapkit\/TurboIOPrivateAddon\.dylib \(/);assert.deepEqual(names(tmp),[]);assert.deepEqual(names(inputs),start);assert.ok(!fs.existsSync(calls));
@@ -1350,13 +1209,14 @@ python3 "$@" || exit 1
   }
   // A run that fails, early or at the last check, or is stopped, leaves the old package and removes its own folder.
   const before=names(inputs);
+  failed(run('three',[],'tag-rule'),/PACKAGE FAIL: phone-pins /);assert.equal(ipa(fixed),'two');
   for(const step of ['package','codesign','unzip','report']){failed(run('three',[],step),new RegExp('PACKAGE FAIL: '+step+' '));assert.equal(ipa(fixed),'two');assert.deepEqual(names(inputs),before);}
   failed(run('three',[],'signal'),/^logs: /,143);assert.equal(ipa(fixed),'two');assert.deepEqual(names(inputs),before);
   // The fixed folder is checked again before the move: here it became a link during the run.
   failed(run('three',[],'link'),/is not a package folder of this script/);assert.ok(fs.lstatSync(fixed).isSymbolicLink());assert.equal(ipa(fixed+'-moved'),'two');
   fs.unlinkSync(fixed);fs.renameSync(fixed+'-moved',fixed);
   // Another run that takes the folder over right after the move: this run prints its own digest and writes nothing more into the folder.
-  r=run('two',[],'overlap');assert.equal(r.status,0,r.stderr);assert.ok(r.stdout.includes('\nipaSHA256 '+createHash('sha256').update('two').digest('hex')+'\n'),r.stdout);
+  r=run('two',[],'overlap');assert.equal(r.status,0,r.stderr);assert.ok(r.stdout.includes('\nipaSHA256 '+sha256(fs.readFileSync(path.join(fixed,'TurboIO-local-only.ipa')))+'\n'),r.stdout);
   assert.equal(fs.readFileSync(path.join(fixed,'logs/harness-report.json'),'utf8'),'other\n');
   // --out: a new path gets the package and the fixed folder stays; a path that exists is refused before codesign runs.
   r=run('three',['--out','other']);assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.split('\n')[0],fs.realpathSync(root)+'/other');assert.equal(ipa(at('other')),'three');assert.equal(ipa(fixed),'two');
@@ -1366,18 +1226,74 @@ python3 "$@" || exit 1
   failed(run('four',['--out',at('late')],'late'),/PACKAGE FAIL: cannot move the package to /);assert.deepEqual(names(at('late')),['notes.txt']);fs.rmSync(at('late'),{recursive:true});
   for(const inside of ['mine','logs/mine']){failed(run('four',['--out',path.join(fixed,inside)]),/PACKAGE FAIL: --out is inside /);assert.ok(!fs.existsSync(calls),inside);}
   failed(run('four',['--out',at('nowhere/x')]),/the folder that --out goes into does not exist/);
-  assert.equal(ipa(at('other')),'three');assert.deepEqual(names(at('empty')),[]);assert.deepEqual(names(root),['bin','empty','file','inputs','link','other','repo','tmp']);
+  assert.equal(ipa(at('other')),'three');assert.deepEqual(names(at('empty')),[]);assert.deepEqual(names(root),['bin','build-pins','empty','file','inputs','link','other','pins-calls','repo','tmp','zips']);
   // The fixed folder is replaced only when it is a real folder with a package in it.
   fs.renameSync(fixed,at('moved'));fs.symlinkSync(at('moved'),fixed);failed(run('four'),/is not a package folder of this script/);assert.ok(!fs.existsSync(calls));assert.equal(ipa(at('moved')),'two');
   fs.unlinkSync(fixed);
   for(const file of ['notes.txt','report.json','TurboIO-local-only.ipa']){
    fs.mkdirSync(fixed);fs.writeFileSync(path.join(fixed,file),'mine');failed(run('four'),/is not a package folder of this script/);assert.ok(!fs.existsSync(calls));assert.deepEqual(names(fixed),[file]);fs.rmSync(fixed,{recursive:true});}
+  // With two releases for this host a build names its own, and a release for another host is refused; nothing is built before that.
+  const list=JSON.parse(fs.readFileSync(at('repo/ios-addon/releases.json'),'utf8')),addon=at('repo/ios-addon/build/mapkit/TurboIOPrivateAddon.dylib');fs.rmSync(addon);
+  list.releases.c42=list.releases.c41;list.releases.c43={...list.releases.c41,hosts:['1099-full']};put('repo/ios-addon/releases.json',JSON.stringify(list));
+  failed(run('',['--build-only']),/PACKAGE FAIL: no single release to build for this host; pass --release cN\n/,2);
+  failed(run('',['--release','c43','--build-only']),/PACKAGE FAIL: release c43 is not built for --host 1037-full/,2);assert.ok(!fs.existsSync(addon));
+  r=run('',['--release','c42','--build-only']);assert.equal(r.status,0,r.stderr);assert.match(r.stdout,/, release c42\)\n$/);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
-// The check that turbo-package.sh makes on the signed IPA, cut out of the script and run on made-up packages: C39's two ZIPs, C40's one
-// and C41's two pass, and any further firmware ZIP stops the run, whatever its name and wherever it is.
+// A release whose firmware is not released: the same made-up repo as a git repository, whose stand-in firmware build writes a ZIP that
+// follows from the commit it is given.
+test('turbo-package.sh: a candidate is built by the run from the clean commit that the last gate passed on, and no stored ZIP is read',()=>{
+ const {root,at,inputs,calls,pinsCalls,put,names,ipa,fixed,run,failed}=packageRig(),repo=at('repo'),gate=at('repo/ios-addon/build/gate');
+ const git=(...a)=>runFixtureCommand('git',['-C',repo,'-c','user.name=t','-c','user.email=t@example.invalid','-c','commit.gpgsign=false',...a],{encoding:'utf8',env:Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('GIT_')))}).trim();
+ const name='StrixOS-TMG28.zip',built=c=>'PK\x03\x04 made-up tree '+c+' OtaFileInfo.json';
+ put('repo/.gitignore','build/\n');put('repo/firmware/RELEASE','TMG28\n');put('repo/firmware/build.py',`print('${name}')\n`);
+ put('repo/firmware/toolchain/build.sh',`[[ $# == 3 && $2 == --ref ]] && mkdir "$1" && cd "$1" && printf 'PK\\003\\004 made-up tree %s OtaFileInfo.json' "$3" >${name} && echo {} >audit.json && echo 0 >identity.sha256
+[[ $STAND_IN_FAIL != moved ]] || git -C '${repo}' commit -q --allow-empty -m moved
+[[ $STAND_IN_FAIL != changed ]] || touch '${repo}/new-file'
+[[ $STAND_IN_FAIL != firmware-build ]]
+`);
+ const list=JSON.parse(fs.readFileSync(at('repo/ios-addon/releases.json')));list.releases.c42={...list.releases.c41,packages:[{label:'TMG28'},list.releases.c41.packages[1]]};put('repo/ios-addon/releases.json',JSON.stringify(list));
+ git('init','-q');git('config','user.name','t');git('config','user.email','t@example.invalid');git('config','commit.gpgsign','false');git('add','.');git('commit','-qm','x');
+ const go=(args=[],fail='',env={})=>run('own',['--release','c42',...args],fail,{STAND_IN_SOURCE:'tree',...env});
+ const passed=(report={status:'PASS',level:'candidate'},zip=built(git('rev-parse','HEAD')))=>{fs.rmSync(gate,{recursive:true,force:true});if(report)put('repo/ios-addon/build/gate/report.json',JSON.stringify(report));if(zip!==null)put('repo/ios-addon/build/gate/fw-build/'+name,zip);};
+ const clean=()=>{assert.deepEqual(names(at('repo/ios-addon/build')).filter(n=>n.startsWith('candidate.')),[]);assert.ok(!fs.existsSync(calls)||!/--force/.test(fs.readFileSync(calls,'utf8')));};
+ const stops=(want,args,fail,env,code=1)=>{failed(go(args,fail,env),want,code);clean();assert.ok(!fs.existsSync(fixed));};
+ // A ZIP under the name that such a release would have in $TURBO_INPUTS: never read, so never in the package.
+ put('inputs/tmg28/'+name,'PK\x03\x04 made-up old candidate OtaFileInfo.json');fs.chmodSync(at('inputs/tmg28/'+name),0);
+ try{
+  passed();const head=git('rev-parse','HEAD'),end=`CANDIDATE TMG28 built from commit ${head}, not released\n`;
+  // --build-only runs the same whole path; the package holds the ZIP that this run built.
+  let r=go(['--build-only']);assert.equal(r.status,0,r.stderr);assert.ok(r.stdout.endsWith(end),r.stdout);clean();assert.ok(!fs.existsSync(fixed));
+  r=go();assert.equal(r.status,0,r.stderr);assert.ok(r.stdout.endsWith(end),r.stdout);clean();assert.equal(ipa(fixed),'own');
+  const bundled=runFixtureCommand('/usr/bin/unzip',['-p',path.join(fixed,'TurboIO-local-only.ipa'),'Payload/Runner.app/TurboWeReadCandidate.zip'],{encoding:'latin1'});assert.equal(bundled,built(head));
+  const logs=path.join(fixed,'logs');for(const f of ['audit.json','identity.sha256','firmware-commit.txt','pins'])assert.ok(names(logs).includes(f),f);assert.equal(fs.readFileSync(path.join(logs,'firmware-commit.txt'),'utf8'),head+'\n');
+  const asked=fs.readFileSync(pinsCalls,'utf8').trim().split('\n');assert.ok(!asked.some(l=>l.startsWith('--resolve')&&!l.includes('STOCK-1.0.7.22')),asked.join('\n'));
+  fs.rmSync(fixed,{recursive:true});passed({status:'PASS',level:'release'});assert.equal(go(['--build-only']).status,0);
+  // The gate: its last full run, passed, with every check, on this very firmware.
+  for(const report of [null,{status:'FAIL',level:'candidate'},{status:'RUNNING',level:'candidate'},{status:'PASS',level:'commit'},{status:'PASS'}]){passed(report);stops(/the last full gate run is |there is no report of a full gate run/);stops(/run scripts\/turbo-gate\.sh --candidate on this commit/,['--build-only']);}
+  passed(undefined,null);stops(/not the one that the last full gate run tested/);passed(undefined,built(head).slice(0,-1)+'O');stops(/not the one that the last full gate run tested/);
+  // The commit: a changed or untracked file before the build, and a checkout that changes during the run.
+  passed();put('repo/firmware/x','');stops(/changes or untracked files:\n\?\? firmware\/x\nPACKAGE FAIL: the firmware of release c42 is not released/);fs.rmSync(at('repo/firmware/x'));
+  put('repo/firmware/RELEASE','TMG28 \n');stops(/built only from a clean commit/);git('checkout','-q','firmware/RELEASE');
+  stops(/PACKAGE FAIL: commit-unchanged /,[],'changed');fs.rmSync(at('repo/new-file'));stops(/PACKAGE FAIL: commit-unchanged /,['--build-only'],'changed');fs.rmSync(at('repo/new-file'));
+  stops(/PACKAGE FAIL: commit-unchanged /,[],'moved');git('reset','-q','--hard',head);stops(/PACKAGE FAIL: firmware-build /,[],'firmware-build');
+  // Another repository that the caller's variables name changes nothing.
+  assert.equal(go(['--build-only'],'',{GIT_DIR:'/nowhere',GIT_WORK_TREE:'/nowhere'}).status,0);
+  // No clear answer where the firmware comes from, and a repository that git cannot read: no build.
+  for(const none of ['','released\ntree','candidate'])stops(/gave no clear answer for release c42/,[],'',{STAND_IN_SOURCE:none});
+  fs.renameSync(at('repo/.git'),at('git-away'));stops(/git status failed\n/,[],'',{GIT_CEILING_DIRECTORIES:fs.realpathSync(root)});fs.renameSync(at('git-away'),at('repo/.git'));
+  // --pins-dir is for the gate: only with --build-only, only for such a release, and it builds no firmware.
+  put('pins/FirmwarePins.h','');
+  for(const [args,want] of [[['--pins-dir',at('pins')],/--pins-dir goes only with --build-only/],[['--build-only','--pins-dir',at('none')],/no such folder for --pins-dir/]]){r=go(args);assert.equal(r.status,2);assert.match(r.stderr,want);clean();}
+  stops(/the firmware of release c42 is released: leave out --pins-dir/,['--build-only','--pins-dir',at('pins')],'',{STAND_IN_SOURCE:'released'},2);
+  passed(null,null);r=go(['--build-only','--pins-dir',at('pins')]);assert.equal(r.status,0,r.stderr);assert.doesNotMatch(r.stdout,/CANDIDATE/);assert.equal(fs.readFileSync(at('build-pins'),'utf8'),fs.realpathSync(at('pins'))+'\n');
+  assert.deepEqual(names(inputs).filter(n=>n.startsWith('package')&&n!=='package.env'),[]);
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
+// The check that turbo-package.sh makes on the signed IPA, cut out of the script and run on made-up packages: the release's two ZIPs
+// pass, and a missing, changed or further firmware ZIP stops the run, whatever its name and wherever it is.
 test('turbo-package.sh: one more firmware ZIP in the signed IPA stops the run',()=>{
- const text=fs.readFileSync(new URL('../scripts/turbo-package.sh',import.meta.url),'utf8'),head='run_logged report python3 - "$OUT" "$release" "$ED" "$full_profile" <<\'PY\'\n',at=text.indexOf(head);
+ const text=fs.readFileSync(new URL('../scripts/turbo-package.sh',import.meta.url),'utf8'),head='run_logged report python3 - "$OUT" "$release" "${pins_dir:-$ED}" "$full_profile" <<\'PY\'\n',at=text.indexOf(head);
  assert.ok(at>0);const check=text.slice(at+head.length,text.indexOf('\nPY\n',at)+1),dir=fs.mkdtempSync(path.join(os.tmpdir(),'ipa-check-'));let n=0;
  const zip=t=>Buffer.from('PK\x03\x04 made-up '+t+' OtaFileInfo.json','latin1'),stock=zip('stock'),tmg=zip('tmg'),other=zip('unknown');
  const pack=`import pathlib,plistlib,sys,zipfile
@@ -1385,31 +1301,31 @@ out=pathlib.Path(sys.argv[1]);app=out/'Payload/Runner.app';app.joinpath('Info.pl
 with zipfile.ZipFile(out/'TurboIO-local-only.ipa','w') as z:
     for p in sorted(out.joinpath('Payload').rglob('*')): z.write(p,p.relative_to(out))
 `;
- // tmg37: a TMG build first on ios1037 (C41); otherwise ios1037 is stock-only (C40). tmgAlone drops C41's stock package.
- const run=(profile,files,report={},tmg37=false,tmgAlone=false)=>{
-  const out=path.join(dir,String(n++)),only=profile==='ios1037'&&!tmg37,app=path.join(out,'Payload/Runner.app');fs.mkdirSync(app,{recursive:true});
+ const entry=(name,kind,resource,bytes)=>({name,kind,resource,zipBytes:bytes.length,zipSHA256:sha256(bytes)}),first=entry('TMG27','TMG','TurboWeReadCandidate.zip',tmg),second=entry('STOCK-1.0.7.22','STOCK','TurboStockFirmware.zip',stock);
+ const run=(files,{report={},packages=[first,second],base='1.0.7.22',profile='ios1037',asked='ios1037'}={})=>{
+  const out=path.join(dir,String(n++)),app=path.join(out,'Payload/Runner.app');fs.mkdirSync(app,{recursive:true});
   for(const [name,bytes] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(app,name)),{recursive:true});fs.writeFileSync(path.join(app,name),bytes);}
   runFixtureCommand('python3',['-I','-c',pack,out,profile]);
-  const base=profile==='ios1037'?'1.0.7.22':'1.0.6.11',entry=(name,kind,resource,bytes)=>({name,kind,resource,zipBytes:bytes.length,zipSHA256:sha256(bytes)});
-  const packages=only?[entry('STOCK-1.0.7.22','STOCK','TurboStockFirmware.zip',stock)]:[entry('TMG','TMG','TurboWeReadCandidate.zip',tmg),entry('STOCK-'+base,'STOCK','TurboStockFirmware.zip',stock)].slice(0,tmgAlone?1:2);
   fs.writeFileSync(path.join(out,'firmware-pins-x.json'),JSON.stringify({...packages[0],stockBase:base,packages}));
   fs.writeFileSync(path.join(out,'report.json'),JSON.stringify({status:'SIGNED_NOT_DEVICE_ACCEPTED',release:'x',hostProfile:profile,flashAuthorized:false,routePatched:true,firmwareBundled:true,firmwareSHA256:packages[0].zipSHA256,packages,postSigningRouteVerified:true,
-   ipaSHA256:sha256(fs.readFileSync(path.join(out,'TurboIO-local-only.ipa'))),...(only?{stockOnly:true,contents:{en:'e',zh:'z'}}:{}),...report}));
-  return spawnSync('python3',['-I','-c',check,out,'x',out,profile],{encoding:'utf8'});
+   ipaSHA256:sha256(fs.readFileSync(path.join(out,'TurboIO-local-only.ipa'))),...report}));
+  return spawnSync('python3',['-I','-c',check,out,'x',out,asked],{encoding:'utf8'});
  };
+ const stops=(want,...args)=>{const r=run(...args);assert.equal(r.status,1,String(want));assert.match(r.stderr,want);};
  try{
-  const map=Buffer.from('PK\x03\x04 a map ZIP of RayNeo','latin1');
-  for(const [profile,own,tmg37] of [['ios1037',{'TurboStockFirmware.zip':stock}],['ios1021',{'TurboWeReadCandidate.zip':tmg,'TurboStockFirmware.zip':stock}],['ios1037',{'TurboWeReadCandidate.zip':tmg,'TurboStockFirmware.zip':stock},true]]){
-   const all={...own,'notes.txt':Buffer.from('OtaFileInfo.json'),'Frameworks/A.framework/map.zip':map},count=Object.keys(own).length;
-   const good=run(profile,all,{},tmg37);assert.equal(good.status,0,good.stderr);assert.match(good.stdout,/^[0-9a-f]{64}\n$/);
-   for(const name of ['other.zip','OTHER.ZIP','picture.png','Frameworks/A.framework/x','Frameworks/A.framework/other.zip'])for(const bytes of [other,stock]){
-    const bad=run(profile,{...all,[name]:bytes},{},tmg37);assert.equal(bad.status,1,profile+' '+name);assert.match(bad.stderr,/^AssertionError: (other ZIPs in the app: |the signed IPA holds )/m,name);
-    if(!/zip$/i.test(name)||name.includes('/'))assert.match(bad.stderr,new RegExp(`holds ${count+1} firmware ZIPs, not the ${count} of the release: .*${name.replaceAll('.','\\.')}`));}
-   assert.match(run(profile,{...all,'map.zip':map},{},tmg37).stderr,/other ZIPs in the app: [^\n]*map\.zip/); // no ZIP of any kind beside them
-   assert.equal(run(profile,{...all,'TurboStockFirmware.zip':other},{},tmg37).status,1);assert.equal(run(profile,all,{packages:[]},tmg37).status,1);
-  }
-  // On ios1037 a TMG build without RayNeo's ZIP second is refused.
-  const alone=run('ios1037',{'TurboWeReadCandidate.zip':tmg},{},true,true);assert.equal(alone.status,1);assert.match(alone.stderr,/a TMG release on ios1037 must carry RayNeo's 1\.0\.7\.22 second/);
+  const map=Buffer.from('PK\x03\x04 a map ZIP of RayNeo','latin1'),own={'TurboWeReadCandidate.zip':tmg,'TurboStockFirmware.zip':stock},all={...own,'notes.txt':Buffer.from('OtaFileInfo.json'),'Frameworks/A.framework/map.zip':map};
+  const good=run(all);assert.equal(good.status,0,good.stderr);assert.match(good.stdout,/^[0-9a-f]{64}\n$/);
+  for(const name of ['other.zip','OTHER.ZIP','picture.png','Frameworks/A.framework/x','Frameworks/A.framework/other.zip'])for(const bytes of [other,stock]){
+   stops(/^AssertionError: (other ZIPs in the app: |the signed IPA holds )/m,{...all,[name]:bytes});
+   if(!/zip$/i.test(name)||name.includes('/'))stops(new RegExp(`holds 3 firmware ZIPs, not the 2 of the release: .*${name.replaceAll('.','\\.')}`),{...all,[name]:bytes});}
+  stops(/other ZIPs in the app: [^\n]*map\.zip/,{...all,'map.zip':map}); // no ZIP of any kind beside them
+  stops(/bundled ZIP in the signed IPA is not the release ZIP/,{...all,'TurboWeReadCandidate.zip':other});
+  stops(/bundled ZIP in the signed IPA is not package STOCK-1\.0\.7\.22/,{...all,'TurboStockFirmware.zip':other});
+  stops(/TurboStockFirmware\.zip/,{'TurboWeReadCandidate.zip':tmg});stops(/missing firmware resource/,{'TurboStockFirmware.zip':stock});
+  stops(/report lists other packages/,all,{report:{packages:[]}});stops(/report names another ZIP/,all,{report:{firmwareSHA256:second.zipSHA256}});stops(/IPA digest mismatch/,all,{report:{ipaSHA256:'0'}});
+  // A release is always a TMG build first and RayNeo's own 1.0.7.22 second, on this host.
+  for(const packages of [[first],[second],[second,first],[first,first],[first,second,second],[first,{...second,name:'STOCK-1.0.6.11'}]])stops(/a release must carry a TMG build and RayNeo's 1\.0\.7\.22 second/,all,{packages});
+  stops(/release and host profile do not belong together/,all,{base:'1.0.6.11'});stops(/unexpected host profile/,all,{profile:'ios1037-download'});stops(/unknown full host profile/,all,{profile:'ios1021',asked:'ios1021'});
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 // Creating a to-do by voice is off by decision. Nothing compiles TodoRuntime.m for the host, so its source is read: the
@@ -1436,47 +1352,69 @@ test('Reminders source: what the host tests cannot see',()=>{
  assert.equal(source.split('[rows addObject:Plain(r,chosen)];').length-1,2);
  once('if(!picked.count){dispatch_async(dispatch_get_main_queue(),^{done(listIDs.count?nil:@[]);});return;}');   // chosen lists that are gone are not an empty list
 });
-test('real addon build carries the full 1.0.21 host gate',t=>{
+// The plain build of the gate has no wire log, so the packager's own check refuses it for that alone.
+test('real addon build carries the full-host gate',t=>{
  const addon=path.join(packageTestDirectory,'build/mapkit/TurboIOPrivateAddon.dylib');if(!fs.existsSync(addon))return t.skip('build the embedded addon first');
- assert.ok(packaging.validateFull1021Addon(runFixtureCommand('/usr/bin/nm',['-g',addon],{encoding:'utf8',maxBuffer:64*1024*1024}),fs.readFileSync(addon)));
+ const symbols=runFixtureCommand('/usr/bin/nm',['-g',addon],{encoding:'utf8',maxBuffer:64*1024*1024}).replaceAll(/^.* _TIOWireLogStart\n/gm,''),bytes=fs.readFileSync(addon);
+ assert.throws(()=>packaging.validateFullHostAddon(symbols,bytes),/^Error: wire_log_required$/);
+ assert.ok(packaging.validateFullHostAddon(symbols+'0000000000000000 T _TIOWireLogStart\n',bytes));
 });
 test('real 1.0.37 input: the inspected image; route patch profile ios1037 gives the pinned output; one byte off the pin is refused',t=>{
  const p=process.env.IOS1037_TEST_APP;if(!p)return t.skip('set IOS1037_TEST_APP');
  const r=fs.readFileSync(p+'/Runner'),a=fs.readFileSync(p+'/Frameworks/App.framework/App');
  const plist=JSON.parse(runFixtureCommand('plutil',['-convert','json','-o','-',p+'/Info.plist'],{encoding:'utf8'}));
  assert.equal(inspectedHost(plist,inspectMachO(r).uuid).profile,'ios1037-download');
- // The packager takes exactly this app as ios1037: its frameworks are checked too, and one changed byte is refused. There is
- // no download-only row, and no other host's row takes it.
+ // The packager takes exactly this app as ios1037: its frameworks are checked too, and one changed byte is refused.
  const frameworks=Object.fromEntries(Object.keys(HOST_PROFILES.ios1037.frameworks).map(n=>[n,fs.readFileSync(p+'/Frameworks/'+n)]));
  validateHost(plist,r,a,'ios1037',frameworks);assert.throws(()=>validateHost(plist,r,a,'ios1037'),/host_framework_identity_mismatch/);
  for(const part of ['runner','app']){const bad=Buffer.from(part==='runner'?r:a);bad[4096]^=1;assert.throws(()=>validateHost(plist,part==='runner'?bad:r,part==='app'?bad:a,'ios1037',frameworks),part);}
  for(const n of Object.keys(frameworks)){const bad=Buffer.from(frameworks[n]);bad[4096]^=1;assert.throws(()=>validateHost(plist,r,a,'ios1037',{...frameworks,[n]:bad}),/host_framework_identity_mismatch/,n);}
- assert.throws(()=>validateHost(plist,r,a,'ios1037-download'),/unknown_host_profile/);
- for(const name of ['ios1021','ios1021-download'])assert.throws(()=>validateHost(plist,r,a,name),/requires_original_ios1021_1/);
+ assert.throws(()=>validateHost({...plist,TIOHostProfile:'ios1037'},r,a,'ios1037',frameworks),/requires_original_ios1037_557/);
+ for(const name of ['ios1037-download','ios1021',undefined])assert.throws(()=>validateHost(plist,r,a,name,frameworks),/unknown_host_profile/);
  const {output,report}=patch(a,'ios1037');
  assert.equal(sha256(output),routeProfile('ios1037').outputSHA);assert.equal(report.profile,'ios1037');assert.equal(report.host,'1.0.37');assert.equal(report.build,557);
  assert.deepEqual(report.changes.map(c=>c.offset),[52951584,43249952]);assert.equal(report.deviceIO,false);assert.equal(output.length,a.length);
- assert.ok(verifyRoute(output,'ios1037'));assert.throws(()=>verifyRoute(output,'ios1021'));assert.throws(()=>verifyRoute(a,'ios1037'));
- assert.throws(()=>patch(a,'ios1021'),/requires pinned 1\.0\.21\/1/);assert.throws(()=>patch(output,'ios1037'),/requires pinned 1\.0\.37\/557/);
+ assert.ok(verifyRoute(output,'ios1037'));assert.throws(()=>verifyRoute(a,'ios1037'));
+ for(const bad of ['ios1021',undefined]){assert.throws(()=>verifyRoute(output,bad),/Unknown route profile/);assert.throws(()=>patch(a,bad),/Unknown route profile/);}
+ assert.throws(()=>patch(output,'ios1037'),/requires pinned 1\.0\.37\/557/);
  for(const at of [4096,52951584+3]){const near=Buffer.from(a);near[at]^=1;assert.throws(()=>patch(near,'ios1037'),/requires pinned 1\.0\.37\/557/,String(at));}
  let differing=0;for(let i=0;i<a.length;i++)if(a[i]!==output[i])differing++;assert.ok(differing>0&&differing<=report.changes.reduce((n,c)=>n+c.bytes,0));
 });
-test('real 1.0.21 input: route patch profile ios1021 gives the pinned output; one byte off the pin is refused',t=>{
- const p=process.env.IOS1021_TEST_APP;if(!p)return t.skip('set IOS1021_TEST_APP');
- const r=fs.readFileSync(p+'/Runner'),a=fs.readFileSync(p+'/Frameworks/App.framework/App');
- const frameworks={'RayneoNet.framework/RayneoNet':fs.readFileSync(p+'/Frameworks/RayneoNet.framework/RayneoNet'),'Flutter.framework/Flutter':fs.readFileSync(p+'/Frameworks/Flutter.framework/Flutter')};
- const plist=JSON.parse(runFixtureCommand('plutil',['-convert','json','-o','-',p+'/Info.plist'],{encoding:'utf8'}));
- validateHost(plist,r,a,'ios1021',frameworks);validateHost(plist,r,a,'ios1021-download',frameworks);
- assert.throws(()=>validateHost({...plist,TIOHostProfile:'ios1021'},r,a,'ios1021',frameworks),/requires_original_ios1021_1/);
- for(const removed of ['ios1011','ios107',undefined])assert.throws(()=>validateHost(plist,r,a,removed,frameworks),/unknown_host_profile/);
- const {output,report}=patch(a,'ios1021');
- assert.equal(sha256(output),routeProfile('ios1021').outputSHA);assert.equal(report.profile,'ios1021');assert.equal(report.host,'1.0.21');assert.equal(report.build,1);
- assert.deepEqual(report.changes.map(c=>c.offset),[46796656,37435136]);assert.equal(report.deviceIO,false);assert.equal(output.length,a.length);
- assert.ok(verifyRoute(output,'ios1021'));assert.throws(()=>verifyRoute(output,'ios1011'),/Unknown route profile/);assert.throws(()=>verifyRoute(output),/Unknown route profile/);assert.throws(()=>verifyRoute(a,'ios1021'));
- assert.throws(()=>patch(a,'ios1011'),/Unknown route profile/);assert.throws(()=>patch(a),/Unknown route profile/);assert.throws(()=>patch(output,'ios1021'),/requires pinned 1\.0\.21\/1/);assert.throws(()=>patch(a,'ios1021-download'));
- // One byte off the pinned input, anywhere (here far from both records, then inside one): refused before patching.
- for(const at of [4096,46796656+3]){const near=Buffer.from(a);near[at]^=1;assert.throws(()=>patch(near,'ios1021'),/requires pinned 1\.0\.21\/1/,String(at));}
- let differing=0;for(let i=0;i<a.length;i++)if(a[i]!==output[i])differing++;assert.ok(differing>0&&differing<=report.changes.reduce((n,c)=>n+c.bytes,0));
+test('real 1.0.37 input: the stale signature is stripped the same way every time, and nothing but the addon is added',t=>{
+ const p=process.env.IOS1037_TEST_APP;if(!p)return t.skip('set IOS1037_TEST_APP');
+ const r=fs.readFileSync(p+'/Runner'),h=inspectMachO(r),one=stripCodeSignature(r),two=stripCodeSignature(r);
+ // Strip: deterministic, idempotent, removes exactly LC_CODE_SIGNATURE and its blob; the input stays as it was.
+ assert.equal(one.stripped,true);assert.ok(one.output.equals(two.output));assert.equal(stripCodeSignature(one.output).stripped,false);
+ assert.equal(sha256(one.output),'0e8fa7c855f8a28203b74aafb0d80f5652052909cec5ee6a1d893b295abd741b');assert.equal(sha256(r),HOST_PROFILES.ios1037.acceptedPairs[0][0]);
+ const u=inspectMachO(one.output);assert.equal(u.uuid,h.uuid);assert.equal(u.count,h.count-1);assert.equal(u.encrypted,false);assert.equal(one.output.length,79594624);
+ const embedded=inspectMachO(addEmbeddedLoad(one.output));assert.equal(embedded.uuid,h.uuid);assert.equal(embedded.count,h.count);
+ assert.deepEqual(embedded.dependencies.filter(x=>!h.dependencies.includes(x)),['@executable_path/Frameworks/TurboIOPrivateAddon.dylib']);
+});
+test('real 1.0.37 input: unsigned preparation leaves App.framework byte-identical to stock',t=>{
+ const p=process.env.IOS1037_TEST_APP,addon=path.join(packageTestDirectory,'build/mapkit/TurboIOPrivateAddon.dylib');
+ if(!p)return t.skip('set IOS1037_TEST_APP');if(!fs.existsSync(addon))return t.skip('build the embedded addon first');
+ const root=fs.mkdtempSync(path.join(packageTestDirectory,'build','h1037-prepare-'));
+ try{
+  // Minimal fixture copied from the real input: Info.plist, Runner, App.framework and the stale seal.
+  const src=path.join(root,'src/Runner.app');fs.mkdirSync(path.join(src,'Frameworks/App.framework'),{recursive:true});fs.mkdirSync(path.join(src,'_CodeSignature'));
+  for(const f of ['Info.plist','Runner','Frameworks/App.framework/App','Frameworks/App.framework/Info.plist','_CodeSignature/CodeResources'])fs.copyFileSync(path.join(p,f),path.join(src,f));
+  const embed=path.join(packageTestDirectory,'macho-embed.mjs');
+  assert.throws(()=>runFixtureCommand(process.execPath,[embed,src,path.join(root,'plain/Runner.app'),addon,'com.rayneo.venus.pub'],{stdio:'pipe'}),e=>/require --strip-stale-signature/.test(String(e.stderr)));
+  assert.equal(fs.existsSync(path.join(root,'plain')),false);
+  const out=path.join(root,'out/Runner.app');
+  runFixtureCommand(process.execPath,[embed,src,out,addon,'com.rayneo.venus.pub','--strip-stale-signature'],{stdio:'pipe'});
+  const [runnerSHA,appSHA]=HOST_PROFILES.ios1037.acceptedPairs[0];
+  assert.equal(sha256(fs.readFileSync(path.join(out,'Frameworks/App.framework/App'))),appSHA);
+  assert.equal(fs.existsSync(path.join(out,'_CodeSignature')),false);assert.ok(fs.existsSync(path.join(src,'_CodeSignature/CodeResources')));
+  const runner=fs.readFileSync(path.join(out,'Runner')),report=JSON.parse(fs.readFileSync(path.join(out,'TurboIOPrivatePreparation.json'),'utf8'));
+  assert.equal(stripCodeSignature(runner).stripped,false);assert.equal(inspectMachO(runner).uuid,uuid1037);
+  assert.equal(report.hostImage,'1.0.37/557');assert.equal(report.hostProfile,undefined);assert.equal(report.staleSignatureRemoved,true);
+  assert.equal(report.originalExecutableSHA256,runnerSHA);assert.equal(report.unsignedExecutableSHA256,sha256(stripCodeSignature(fs.readFileSync(path.join(p,'Runner'))).output));
+  assert.equal(report.preparedExecutableSHA256,sha256(runner));
+  const plist=plistJSON(path.join(out,'Info.plist'));
+  for(const k of ['TIOExperimentalOTAQueryRouting','TIOExperimentalOTABuild','UISupportedDevices','TIOHostProfile'])assert.equal(plist[k],undefined,k);
+  assert.equal(fs.existsSync(path.join(out,leakGuard.CANDIDATE_RESOURCE)),false);
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 // The installer reading may be tapped only right before the install: step 1 says nothing of it, so nobody taps while RayNeo's own
 // start is still being recorded.

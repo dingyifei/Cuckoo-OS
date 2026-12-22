@@ -1,10 +1,9 @@
-/* TMG23: the knob pages the notification card's body (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, section
-   5; ported from the emulator prototype feat/tmg23-notif-scroll, decomp scroll/PROTO.md). LVGL thread only.
+/* TMG23: the knob pages the notification card's body. LVGL thread only.
 
    The card cuts a long body at its box with "..." (the body label's DOT long mode). Each knob step forward shows the next
    page of the body in the same label, each step back the previous one. Page 1 is the card as stock drew it. A later page
-   starts with its page prefix, the page number, U+00BB and a space ("2» ", "10» "; owner tweak 2, decomp paging
-   DESIGN-R2-CORRECTIONS.md item 4), in place of the "..." the prototype put there; a page with more text after it ends
+   starts with its page prefix, the page number, U+00BB and a space ("2» ", "10» ");
+   a page with more text after it ends
    with "..." (the label's own DOT cut); the last page has no trailing dots. The card never changes size: the layout
    measures the item's body, not the label's text.
 
@@ -19,7 +18,7 @@
    before its start: the room and the previous pages' bytes, which are put back after the set_text. Every forward step
    advances at least one byte, so page k starts at byte k - 1 or later and its prefix never needs more than the 3 bytes of
    room (item 4's bound; show_page refuses a page that would). A body over NS_CAP bytes is cut at a UTF-8 boundary at or
-   before NS_CAP, trailing spaces and newlines dropped, and the cut mark "…■" (U+2026 U+25A0, owner answer 6) appended, so
+   before NS_CAP, trailing spaces and newlines dropped, and the cut mark "…■" (U+2026 U+25A0) appended, so
    the last page shows it. Every text the module hands to the label lies inside the body block, never inside the label's
    own text: lv_label_set_text frees that text before it copies (section 5.2).
 
@@ -75,8 +74,8 @@ extern void native_log(unsigned, unsigned, unsigned, unsigned, const char *, ...
 #define NS_LEAD 3u                              /* the length of those dots, and the room before the kept text */
 #define NS_RAQUO "\xC2\xBB "                    /* the page prefix after the number: U+00BB, a space */
 #define NS_PREFIX_MAX 5u                        /* "64» ": two digits, C2 BB, 20 */
-#define NS_CAP 4096u                            /* body bytes kept (owner answer 6) */
-#define NS_MARK "\xE2\x80\xA6\xE2\x96\xA0"      /* the cut mark, owner answer 6 (mark B): U+2026 U+25A0 */
+#define NS_CAP 4096u                            /* body bytes kept */
+#define NS_MARK "\xE2\x80\xA6\xE2\x96\xA0"      /* the cut mark: U+2026 U+25A0 */
 #define NS_MARK_LEN 6u
 #define NS_PAGES 64u                            /* pages remembered for the way back; forward stops on page 64 */
 #define NS_CHUNK 1536u                          /* body bytes after a page start handed to the label: more than a page */

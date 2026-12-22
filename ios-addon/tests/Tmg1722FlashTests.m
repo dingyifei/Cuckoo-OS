@@ -1,25 +1,37 @@
-// The flash gate for a release with a TMG build first and RayNeo's stock firmware of its base second, both on 1.0.7.22 (C41: TMG27 and stock
-// 1.0.7.22), each package through the whole transfer with its own files, ZIP size, target and manifest.
-// argv: <TMG folder> <stock folder>. No device IO.
+// The flash gate for a release with a TMG build first and RayNeo's stock firmware of its base second, both on 1.0.7.22,
+// each package through the whole transfer with its own files, ZIP size, target and manifest.
+// argv: <TMG ZIP> <TMG folder> <stock folder>. No device IO.
 #import "ExperimentalOTAFlash.h"
 #import "ExperimentalOTA.h"
 #import "FirmwarePins.h"
+#import <CommonCrypto/CommonDigest.h>
 #include <assert.h>
 static void V(NSMutableData *d,NSUInteger n){do{uint8_t b=n&127;n>>=7;if(n)b|=128;[d appendBytes:&b length:1];}while(n);}
 static NSData *F(NSUInteger type,id json,NSData *binary){NSMutableData *d=[NSMutableData new];V(d,8);V(d,1);V(d,16);V(d,type);if(json){NSData *j=[NSJSONSerialization dataWithJSONObject:json options:0 error:nil];V(d,26);V(d,j.length);[d appendData:j];}if(binary){V(d,34);V(d,binary.length);[d appendData:binary];}return d;}
-// The type-5 target of both packages and each package's transfer, written out by hand so a wrong generated value fails.
+// The type-5 target of both packages is written out by hand, and so is stock's transfer; the TMG build's transfer is worked out in main from
+// the ZIP and the folder given. So a wrong generated value fails. test.py gives the TMG build's label from releases.json (TIO_TEST_TMG).
 static NSString *const Target=@"Strix OS 1.0.7.22";
 typedef struct {const char *name,*apMD5;unsigned zipBytes,apBytes,slices,bytes;} Want;
-static const Want Wants[2]={{"TMG27","c6174d59ab179977d9bcba96e1d9b31c",11104081,9943016,396,19691004},{"STOCK-1.0.7.22","592d6a2d3660ad5c78b021422e41a3ec",10720077,9258876,382,19006400}};
+static Want Wants[2]={{TIO_TEST_TMG,"",0,0,0,0},{"STOCK-1.0.7.22","592d6a2d3660ad5c78b021422e41a3ec",10720077,9258876,382,19006400}};
 static TIOOTAFlashGate *Ready(NSURL *dir){TIOOTAFlashGate *g=[TIOOTAFlashGate new];NSError *e=nil;assert([g prepareDirectory:dir device:@"TEST_DEVICE" uptime:10 error:&e]);return g;}
+static NSString *MD5(NSData *d){uint8_t x[CC_MD5_DIGEST_LENGTH];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    CC_MD5(d.bytes,(CC_LONG)d.length,x);
+#pragma clang diagnostic pop
+    NSMutableString *s=[NSMutableString new];for(unsigned i=0;i<sizeof(x);i++)[s appendFormat:@"%02x",x[i]];return s;}
 int main(int argc,const char **argv){@autoreleasepool{
-    assert(argc==3);NSURL *dirs[2]={[NSURL fileURLWithPath:@(argv[1])],[NSURL fileURLWithPath:@(argv[2])]};
+    assert(argc==4);NSURL *dirs[2]={[NSURL fileURLWithPath:@(argv[2])],[NSURL fileURLWithPath:@(argv[3])]};
+    // The TMG build's transfer: its ZIP's size, its AP, and every file but the manifest in pieces of 51,200 bytes.
+    {Want *w=&Wants[0];static char md5[33];NSData *ap=[NSData dataWithContentsOfURL:[dirs[0] URLByAppendingPathComponent:@"nuttx_ap.bin"]];assert(ap);
+     strlcpy(md5,MD5(ap).UTF8String,sizeof md5);w->apMD5=md5;w->apBytes=(unsigned)ap.length;w->zipBytes=(unsigned)[NSData dataWithContentsOfFile:@(argv[1])].length;assert(w->zipBytes);
+     for(NSString *n in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dirs[0].path error:nil])if(![n isEqual:@"OtaFileInfo.json"]){NSUInteger size=[NSData dataWithContentsOfURL:[dirs[0] URLByAppendingPathComponent:n]].length;w->bytes+=(unsigned)size;w->slices+=(unsigned)((size+51199)/51200);}}
     assert(TIOOTAPackageCount()==2&&!TIOOTAPackageAt(2));NSDictionary *pk[2]={TIOOTAPackageAt(0),TIOOTAPackageAt(1)};
-    assert(TIOOTASelectedPackageIndex()==0&&[TIOOTASelectedPackage()[@"name"] isEqual:@"TMG27"]);   // the default at every launch
+    assert(TIOOTASelectedPackageIndex()==0&&[TIOOTASelectedPackage()[@"name"] isEqual:@TIO_TEST_TMG]);   // the default at every launch
     assert(TIOOTAAutoUpdateDisabled(@{@"test_ota_firmware_auto_update":@"false"}));assert(TIOOTAAutoUpdateDisabled(@{@"test_ota_firmware_auto_update":@NO}));
     for(id v in @[@"true",@YES,@0,@1,@"unknown",NSNull.null])assert(!TIOOTAAutoUpdateDisabled(@{@"test_ota_firmware_auto_update":v}));assert(!TIOOTAAutoUpdateDisabled(@{}));assert(!TIOOTAAutoUpdateDisabled(@{@"one_ota_firmware_auto_update":@"false",@"two_ota_firmware_auto_update":@"true"}));
-    // Per package: which glasses versions let it go on (TIOOTAVersionFits, W4). TMG27 only onto 1.0.7.22 read on this connection, never onto
-    // 1.0.6.11; stock onto 1.0.6.11 (with the installer reading) and onto 1.0.7.22 read on this connection (the way back from TMG27).
+    // Per package: which glasses versions let it go on (TIOOTAVersionFits, W4). The TMG build only onto 1.0.7.22 read on this connection, never onto
+    // 1.0.6.11; stock onto 1.0.6.11 (with the installer reading) and onto 1.0.7.22 read on this connection (the way back from the TMG build).
     for(int i=0;i<2;i++){assert([pk[i][@"name"] isEqual:@(Wants[i].name)]&&[pk[i][@"otaVersion"] isEqual:Target]);}
     assert([pk[0][@"acceptOsVersions"] isEqual:@[@"Strix OS 1.0.7.22"]]&&[pk[1][@"acceptOsVersions"] isEqual:(@[@"Strix OS 1.0.6.11",@"Strix OS 1.0.7.22"])]);
     assert(TIOOTAVersionFits(pk[0],@"Strix OS 1.0.7.22",YES)&&!TIOOTAVersionFits(pk[0],@"Strix OS 1.0.7.22",NO));
@@ -64,7 +76,7 @@ int main(int argc,const char **argv){@autoreleasepool{
         g=Ready(dir);assert(![g allows:start device:@"TEST_DEVICE" uptime:910]);assert(![g.status[@"authorized"] boolValue]);
         g=Ready(dir);assert([g allows:start device:@"TEST_DEVICE" uptime:11]);assert(![g cancel]);assert(![g allows:info device:@"TEST_DEVICE" uptime:12]);assert([g.status[@"stage"] intValue]==3);
         g=Ready(dir);assert([g allows:start device:@"TEST_DEVICE" uptime:11]);assert([g allows:version device:@"TEST_DEVICE" uptime:12]);assert([g allows:info device:@"TEST_DEVICE" uptime:13]);
-        // Any other target version ends the session: 1.0.6.11 too, the target of C39's packages.
+        // Any other target version ends the session: 1.0.6.11 too.
         for(NSString *other in @[@"Strix OS 1.0.5.5",@"Strix OS 1.0.5.12",@"Strix OS 1.0.4.12",@"1.0.5.12",@"Strix OS 1.0.5.6",@"Strix OS 1.0.6.11",@"1.0.6.11",@"Strix OS 1.0.7.22",@"1.0.7.22",@"Strix OS 1.0.7.2",@"Strix OS 1.0.8.1"]){if([other isEqual:Target])continue;
             TIOOTAFlashGate *probe=Ready(dir);assert([probe allows:start device:@"TEST_DEVICE" uptime:11]);assert(![probe allows:F(5,@{@"OtaVersion":other},nil) device:@"TEST_DEVICE" uptime:12]);assert([probe.status[@"stage"] intValue]==3);}
         // After a good start and a wrong target the session stays closed: the right target and the manifest are refused too.
@@ -122,5 +134,5 @@ int main(int argc,const char **argv){@autoreleasepool{
     NSString *notDir=[ota stringByAppendingPathComponent:@"file"];assert([[NSData dataWithBytes:"x" length:1] writeToFile:notDir atomically:NO]);
     stops=TIOOTAStopsIn([NSURL fileURLWithPath:notDir],@{@"foreignRequests":@0},NO);assert(stops.count==2&&[stops[1][@"stop"] isEqual:@"package"]&&[stops[1][@"names"] count]==0);
     [NSFileManager.defaultManager removeItemAtPath:ota error:nil];   // only this test's own temporary folder
-    NSLog(@"PASS: TMG27 + stock 1.0.7.22, each selected in turn: closed by default, 900s grant, device binding, Mode 2 only, target Strix OS 1.0.7.22 from each entry, version/manifest ordering, all slices of each package (396 / 382), the other package's files, manifest and slices refused; TMG27 accepted on 1.0.7.22 only, stock on 1.0.6.11 and 1.0.7.22; no device IO");
+    NSLog(@"PASS: " TIO_TEST_TMG " + stock 1.0.7.22, each selected in turn: closed by default, 900s grant, device binding, Mode 2 only, target Strix OS 1.0.7.22 from each entry, version/manifest ordering, all slices of each package (%u / %u), the other package's files, manifest and slices refused; the TMG build accepted on 1.0.7.22 only, stock on 1.0.6.11 and 1.0.7.22; no device IO",Wants[0].slices,Wants[1].slices);
 }return 0;}

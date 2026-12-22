@@ -17,8 +17,8 @@ file. This script never computes an address: it only swaps the table's `old` and
                     (format 2). An edit's kind (bw, bl or raw) is never rewritten: when the table row has one
                     (format 2; a format-1 row has none), the edit's kind must equal it on either base, so --check
                     reports another kind and --write refuses it. The two edits after FUN_10666c34 get their re-recorded `before` (the BL inside the
-                    pattern re-encoded to the moved callee). `after` of the other edits, the module, AP and archive
-                    pins go stale until `build.py --repin`, which re-derives them. stockManifestSHA256 is copied
+                    pattern re-encoded to the moved callee). The output pins are not written: open the
+                    label first (release_pins.py open), which takes them out. stockManifestSHA256 is copied
                     when the base has one and removed otherwise;
   every value site  each literal in `values` (trampolines.S: the stock stream-register target and the file-callback
                     struct; coexist.S strings,

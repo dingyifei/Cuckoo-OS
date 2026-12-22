@@ -89,7 +89,7 @@ def main():
     refused(lambda:fixture.emu_only({'stockBase':'1.0.6.11'}),'a tree that is not emuOnly on a base with no phone release')
     assert fixture.emu_only({'stockBase':'1.0.6.11','emuOnly':True}) is True
     refused(lambda:build.emu_only({'stockBase':base,'emuOnly':'true'}),'emuOnly that is not a bool')
-    assert 'name' not in json.loads((FW/'build-inputs.json').read_text())['archive'],'the archive name has one source: RELEASE'
+    assert 'name' not in json.loads((FW/'build-inputs.json').read_text()).get('archive',{}),'the archive name has one source: RELEASE'
     with tempfile.TemporaryDirectory(prefix='release-label-') as tmp:
         tmp=Path(tmp)
         inputs=release_inputs();base=inputs['stockBase']   # the fixtures below are release trees

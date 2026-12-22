@@ -3,9 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 started=$SECONDS
 output=build/preview/TurboPreview.app
-# The release whose pins the preview carries: TIO_RELEASE=cN, or the newest in releases.json.
-release=${TIO_RELEASE:-$(python3 -I -c 'import json;print(max(json.load(open("releases.json"))["releases"],key=lambda n:int(n[1:])))')}
-[[ $release =~ ^c[0-9]+$ ]] && python3 -I -c 'import json,sys;sys.exit(sys.argv[1] not in json.load(open("releases.json"))["releases"])' "$release" || { echo "PREVIEW BUILD FAIL: unknown release $release" >&2; exit 1; }
+# The release whose pins the preview carries: TIO_RELEASE=cN, or the newest in releases.json that lists its ZIP (only
+# such a release has its pins in this folder).
+release=${TIO_RELEASE:-$(python3 -I -c 'import json;r=json.load(open("releases.json"))["releases"];print(max((n for n in r if "zip" in r[n]["packages"][0]),key=lambda n:int(n[1:])))')}
+[[ $release =~ ^c[0-9]+$ ]] && python3 -I -c 'import json,sys;r=json.load(open("releases.json"))["releases"].get(sys.argv[1]);sys.exit(r is None or "zip" not in r["packages"][0])' "$release" || { echo "PREVIEW BUILD FAIL: no pins for release $release" >&2; exit 1; }
 mkdir -p "$output"
 
 # Remove only the AMap branch before deriving every product input.

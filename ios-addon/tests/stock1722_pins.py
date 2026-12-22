@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Test-only pins for a release of stock 1.0.7.22 alone, the firmware the 1.0.37 host is for (C40).
+"""Test-only pins with stock 1.0.7.22 as the only package, for glasses on 1.0.6.11, on the full 1.0.37 host.
 
-stock1722_pins.py ZIP OUT [HOST ...]   (HOST: 1037-full, 1021-full; default 1037-full)
+stock1722_pins.py ZIP OUT
 
 Writes, from the pinned stock ZIP and nothing else:
   OUT/FirmwarePins.h        made by the real generator (phone_pins.py release_pins and render), so the tests compile what a release
                             would. Compile with -include: its include guard then keeps the tree's own FirmwarePins.h out;
   OUT/flash-sequence.json   tests/flash-sequence-1021.json with this ZIP's size, versions, manifest and files. The frame order and
-                            shapes stay the 1.0.21 recording: nothing here says what RayNeo AI 1.0.37 sends.
-C40 was such a release. test.py uses them for the wizard and the recorded sequence with stock 1.0.7.22 as the only package.
+                            shapes stay the recording, made with RayNeo AI 1.0.21: nothing here says what 1.0.37 sends.
+No release looks like this: releases.json refuses a stock package alone (phone_pins.py RELEASE_LINES). test.py uses the pins for the
+wizard and the recorded sequence, where RayNeo's own firmware must go through the gate whatever stands beside it.
 """
 import hashlib
 import importlib.util
@@ -23,8 +24,8 @@ HERE = Path(__file__).resolve().parent
 TOOL = HERE.parents[1]/'firmware/tools/phone_pins.py'
 
 
-def main(archive, out, *hosts):
-    archive, out, hosts = Path(archive), Path(out), list(hosts) or ['1037-full']
+def main(archive, out):
+    archive, out = Path(archive), Path(out)
     raw = archive.read_bytes()
     if len(raw) != BYTES or hashlib.sha256(raw).hexdigest() != SHA256:
         raise SystemExit('not the pinned stock 1.0.7.22 ZIP: ' + archive.name)
@@ -36,17 +37,12 @@ def main(archive, out, *hosts):
         files = {name: z.read(name) for name in z.namelist()}
     manifest = files['OtaFileInfo.json']
     rows = json.loads(manifest)
-    # build.py doesn't know this base in this tree: tell this process's copy of it, from the pinned ZIP.
-    if BASE not in build.STOCK_BASES:
-        build.STOCK_BASES += (BASE,)
-        build.STOCK_SHAPES[BASE] = {'payloads': tuple(sorted(r['Name'] for r in rows)), 'container': 'official', 'phoneRelease': True}
-    pp.load_build = lambda root=None: build
     pp.stock_zip = lambda base, inputs=None: archive
-    release = {'firmware': LABEL, 'stockBase': BASE, 'hosts': hosts, 'acceptCurrent': ACCEPT,
+    release = {'firmware': LABEL, 'stockBase': BASE, 'hosts': ['1037-full'], 'acceptCurrent': ACCEPT,
                'zip': {'input': archive.name, 'bytes': BYTES, 'sha256': SHA256}}
-    computed = pp.release_pins('c40', release, archive, build)
+    computed = pp.release_pins('c0', release, archive, build)
     out.mkdir(parents=True, exist_ok=True)
-    (out/'FirmwarePins.h').write_bytes(pp.render({'c40': release}, {'c40': [computed]})['FirmwarePins.h'])
+    (out/'FirmwarePins.h').write_bytes(pp.render({'c0': release}, {'c0': [computed]})['FirmwarePins.h'])
     size = 51200
     recorded = json.loads((HERE/'flash-sequence-1021.json').read_text())
     steps, sent = [], False
@@ -76,7 +72,7 @@ def main(archive, out, *hosts):
     recorded.update(note='stock1722_pins.py: the recorded frame order with the files of stock ' + BASE, steps=steps,
                     totalSlices=sum(s['slices'] for s in plan), totalSliceBytes=sum(s['bytes'] for s in plan))
     (out/'flash-sequence.json').write_text(json.dumps(recorded, indent=1) + '\n')
-    print('stock %s for %s: %d files, %d slices, %d bytes' % (BASE, ' '.join(hosts), len(plan), recorded['totalSlices'], recorded['totalSliceBytes']))
+    print('stock %s: %d files, %d slices, %d bytes' % (BASE, len(plan), recorded['totalSlices'], recorded['totalSliceBytes']))
 
 
 if __name__ == '__main__':

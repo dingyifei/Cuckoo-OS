@@ -1,9 +1,9 @@
 // Replays the flash sequence recorded on 2026-11-15 with RayNeo AI 1.0.21 (1) (tests/flash-sequence-1021.json)
 // through the real guard and gate (ExperimentalOTAFlash.m, adapted by test.py like tmg4-wizard) on the full
-// 1.0.21 host, or with -DTFH_HOST_1037=1 the full 1.0.37 host (tests/FullHostFixture.h). There the firmware is stock 1.0.7.22 and the
+// 1.0.37 host (tests/FullHostFixture.h). The firmware is stock 1.0.7.22 and the
 // fixture is the one tests/stock1722_pins.py derives: the recorded frame order with that firmware's files. The slices are cut from the release's unzipped --firmware ZIP, so the
 // fixture holds no payload bytes. One run per mode, because stages 2 and 3 last until the process ends:
-//   replay        every tx frame allowed, stage 2 reached, 339 slices and 17,076,818 bytes (1.0.7.22: 382 and 19,006,400);
+//   replay        every tx frame allowed, stage 2 reached, 382 slices and 19,006,400 bytes;
 //   no-auth       a transfer frame with no authorization;
 //   mode          type 4 with a Mode other than 2;
 //   version       type 5 with a wrong OtaVersion;
@@ -32,11 +32,7 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <mach-o/loader.h>
 #include <assert.h>
-#if TFH_HOST_1037
 enum {WantSlices=382,WantBytes=19006400};
-#else
-enum {WantSlices=339,WantBytes=17076818};
-#endif
 static NSString *Home;
 static NSTimeInterval Now=100;
 static NSDictionary *Prefs,*Host;

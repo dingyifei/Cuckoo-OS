@@ -51,7 +51,6 @@
       "VoiceTTS.m",
       "MenuLayout.m",
       "MenuLayoutUI.m",
-      "HomeTabBridge.m",
       "Brightness.m",
       "LocalTranslationEntry.m",
       "camera-v1/CameraUI.m",
@@ -132,8 +131,6 @@
   },
   "unwrapExceptions": [
     "Core.m",
-    "HomeTabLayout.m",
-    "HomeTabBridge.m",
     "VoiceTTS.m",
     "Addon.m",
     "ResearchCatalog.m",

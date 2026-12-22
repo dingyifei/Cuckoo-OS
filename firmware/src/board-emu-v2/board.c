@@ -1,5 +1,4 @@
-/* Board system, stage 1. Private spec: dirty/emu/dashboard-redesign-1/
- * BUILD-STAGE1.md revision 3 (its section numbers are quoted below); the reference is src/board-emu-v1 (BOARD2).
+/* Board system, stage 1. The reference is src/board-emu-v1 (BOARD2).
  *
  * Kept from v1, unchanged in kind: the five patch sites and their hooks, the pre-filled and armed tail behind the stock
  * BoardView, the root-delete callback that owns the timer, the cover step (every stock child of the BoardView root hidden,
@@ -854,7 +853,7 @@ static void tick(void *timer){
   /* Stage 4b (B6): an armed hold with no release within 10 s is cleared and does nothing. */
   if(t->hold==TB_HOLD_ARMED&&(uint32_t)(stream_tick()-t->hold_ms)>=TB_HOLD_WAIT_MS){t->hold=TB_HOLD_IDLE;TLOG("[TurboBoard] hold cleared=timeout");}
   if(board_lang()!=t->lang){sel_clear(t);rebuild_kept(bv,t);return;}
-  /* Nothing times out (owner 2026-12-05, OQ1 closed): the page and the selection stay until the screen goes off (above).
+  /* Nothing times out: the page and the selection stay until the screen goes off (above).
    * Stage 3a, R3 (TB_KEEP_SEL_FOREIGN): only the board's own launch returns the board to the page level. A stock app the
    * board opened is on top and no launch is watched (an open slower than the probe's 1.5 s, or a probe that could not
    * start): the selection is cleared here, behind the app; the probe's "opened" does the same. An app the board did not
@@ -1574,7 +1573,7 @@ void tb_page_hold(void *event,bool closed){
 #endif
 }
 /* m8_hook_vm_event's chain entry. Off (default): false; the wheel and the hold reach m8_hook_board_event behind stock's
- * gates and the click reaches m8_hook_vm_set_state. TB_KEYS_IN_VM_CHAIN (owner decision D1, v1): the wheel and the hold
+ * gates and the click reaches m8_hook_vm_set_state. TB_KEYS_IN_VM_CHAIN: the wheel and the hold
  * are taken here in board state. TB_CLICK_IN_VM_CHAIN (stage 2's click fallback): the click is taken here in board state.
  * Both only after three checks: the screen is on (focus_screen_on, stock's screen gate), no wake overlay, no Do Not
  * Disturb overlay (dnd-v1/dnd_up.h, an approximation of stock's own gate: inferred); when any fails, or the board did not use the key (a click on Main), stock handles it. */

@@ -25,10 +25,18 @@ if [[ ${TIO_OTA_FLASH_ENABLED:-0} == 1 ]]; then
 fi
 # TIO_RELEASE=cN selects that release's block of FirmwarePins.h (releases.json; turbo-package.sh --release cN).
 # Unset, FirmwarePins.h selects the only release when releases.json has one, and fails to compile when it has several.
+# TIO_PINS_DIR=/folder takes FirmwarePins.h from there and not from this folder: the pins of a release whose firmware is built
+# from the tree (phone_pins.py --tree --release --out). It is included first, so its include guard keeps this folder's out.
+pins_header=FirmwarePins.h
+if [[ -n ${TIO_PINS_DIR:-} ]]; then
+  pins_header=$TIO_PINS_DIR/FirmwarePins.h
+  [[ $TIO_PINS_DIR == /* && -f $pins_header && -n ${TIO_RELEASE:-} ]] || { echo 'TIO_PINS_DIR needs TIO_RELEASE=cN and the full path of a folder with a FirmwarePins.h' >&2; exit 2; }
+  link_options+=(-include "$pins_header")
+fi
 if [[ -n ${TIO_RELEASE:-} ]]; then
   release_macro=TIO_RELEASE_$(printf '%s' "$TIO_RELEASE" | tr '[:lower:]' '[:upper:]')
   [[ $TIO_RELEASE =~ ^c[0-9]+$ && ${TIO_OTA_FLASH_ENABLED:-0} == 1 ]] || { echo 'TIO_RELEASE=cN needs TIO_OTA_FLASH_ENABLED=1' >&2; exit 2; }
-  grep -Fq "#if defined($release_macro)" FirmwarePins.h || grep -Fq "#elif defined($release_macro)" FirmwarePins.h || { echo "Unknown release $TIO_RELEASE" >&2; exit 2; }
+  grep -Fq "#if defined($release_macro)" "$pins_header" || grep -Fq "#elif defined($release_macro)" "$pins_header" || { echo "Unknown release $TIO_RELEASE" >&2; exit 2; }
   link_options+=("-D$release_macro=1")
 fi
 # Opt-in diagnostic for the iOS 16 jailbreak injector's chained-fixup stall.
@@ -191,8 +199,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   Localization.m \
   KnowledgeClient.m \
   KnowledgeUI.m \
-  HomeTabLayout.m \
-  HomeTabBridge.m \
+  EntryButton.m \
   OwnWindow.m \
   ResearchCatalog.m \
   TIODesign.m \

@@ -1,5 +1,5 @@
-// The real OTA wizard and gate on the full host (tests/FullHostFixture.h: 1.0.21 or 1.0.37), on the real
-// candidate files (1.0.21: the release's TMG build; 1.0.37: stock 1.0.7.22, and for C41 also TMG27 on glasses that report 1.0.7.22): the version read (kept until a disconnect call or a later reply replaces it), the
+// The real OTA wizard and gate on the full host (tests/FullHostFixture.h), on the real
+// files (stock 1.0.7.22, and the release's TMG build on glasses that report 1.0.7.22): the version read (kept until a disconnect call or a later reply replaces it), the
 // accepted versions, the folder check, Auto Update, the idle and health checks, one authorization,
 // the peer, every slice, and the stages that cannot be cancelled. No device I/O.
 #import "TMG4WizardHost.h"
@@ -206,12 +206,7 @@ static void ForeignPackages(NSString *directory){
  Stopped(@"package",Prefix(@"ota.stop.package"));
  assert([TIOOTAForeignPackagesIn([NSURL fileURLWithPath:ota],NO,nil) isEqual:@[]]);   // before the download it is about to be replaced
  assert([fm removeItemAtPath:zip error:nil]);
-#if TFH_HOST_1037
- NSArray *newer=@[@"Strix_OS_1.0.7.23",@"Strix_OS_1.0.10.1"];
-#else
- NSArray *newer=@[@"Strix_OS_1.0.7.22",@"Strix_OS_1.0.6.12"];
-#endif
- NSArray *cases=[newer arrayByAddingObjectsFromArray:@[@"Strix_OS_1.0.8.1",@"Strix_OS_1.0.8.1.zip",@"fota_1765432100000.bin",@"manual_abc",@".extracting-1_0",@".previous-1",@"Strix_OS_1.0.5",@"other.zip"]];
+ NSArray *cases=@[@"Strix_OS_1.0.7.23",@"Strix_OS_1.0.10.1",@"Strix_OS_1.0.8.1",@"Strix_OS_1.0.8.1.zip",@"fota_1765432100000.bin",@"manual_abc",@".extracting-1_0",@".previous-1",@"Strix_OS_1.0.5",@"other.zip"];
  for(NSString *name in cases){NSString *path=[ota stringByAppendingPathComponent:name];
   if([name containsString:@"."]&&![name hasPrefix:@"Strix_OS_1.0."])assert([[NSData dataWithBytes:"x" length:1] writeToFile:path atomically:NO]);
   else if([name hasSuffix:@".zip"])assert([[NSData dataWithBytes:"x" length:1] writeToFile:path atomically:NO]);

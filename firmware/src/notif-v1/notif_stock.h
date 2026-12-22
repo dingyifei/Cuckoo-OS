@@ -3,8 +3,7 @@
 /* Stock 1.0.6.11 functions the notification card hooks (notif-v1) call. tio_lv_label_set_long_mode and
    tio_lv_obj_update_layout are link.ld symbols that entered the tree through the rebase table (REVIEWED_UNIVERSE_CHANGES
    addLinkld in tools/rebase_derive.py, with their 1.0.5.12 counterparts); menu_text_font is the text_font setter the menu
-   and navigation code already bind. Static evidence only (decomp dirty/emu/tmg23-notif static/STATIC.md and
-   design/DESIGN.md); nothing here was checked on a device. The fonts come from font-v1/font_stock.h (app_font_get,
+   and navigation code already bind. Static evidence only: read from the stock code. The fonts come from font-v1/font_stock.h (app_font_get,
    tio_lv_font_builtin). */
 #include <stdint.h>
 

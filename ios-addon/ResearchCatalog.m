@@ -60,7 +60,6 @@ static const TIOHubRowDefinition Rows[] = {
     {@"history", @"clock.arrow.circlepath", 1, @"settings", TIOHubGroupPrivacy, @"", TIOFeature_voice},
     {@"archive", @"square.and.arrow.up", 2, @"settings", TIOHubGroupPrivacy, @"", TIOFeature_voice},
     {@"language", @"textformat", 0, @"settings", TIOHubGroupApp, @"", TIOFeature_base},
-    {@"tray", @"dock.rectangle", 0, @"settings", TIOHubGroupApp, @"", TIOFeature_tray},
     {@"about", @"info.circle", 3, @"settings", TIOHubGroupAbout, @"", TIOFeature_base},
     {@"developer", @"hammer", 3, @"settings", TIOHubGroupAbout, @"", TIOFeature_base},
 
@@ -116,13 +115,13 @@ static NSDictionary *RowDictionary(const TIOHubRowDefinition *row, NSString *pag
     return @{@"key":row->key, @"title":title, @"icon":row->icon, @"tint":@(row->tint), @"page":page, @"group":@(group), @"code":code};
 }
 
-// The firmware export row exists only on the known hosts. On the download-only host (1.0.21 or 1.0.37) it and the language row are the
+// The firmware export row exists only on the known hosts. On the download-only host it and the language row are the
 // whole root list, plus the wire log row when the build has it (TIO_WIRE_LOG=1): the recorder is passive and only reads
 // the channel. That host gets no other row and no other page: no TMG flash wizard, no feature rows. The full host
-// ("ios1021") gets every row, the export row under Developer > Tools. Everything else (no profile: the UI preview, the
-// Mac tests, or an app that is not the supported host) is the base catalog without the export row; on such an app the
-// feature hooks stay off anyway, because they require the full host's pinned image.
-// Today's order on that host: the export, the language, then the wire log.
+// ("ios1037") gets the rows whose feature is on. Everything else (no profile: the UI preview, the
+// Mac tests, or an app that is not the supported host) is the base catalog; on such an app the
+// feature hooks stay off anyway, because they require the full host's pinned image. The export row is on neither.
+// The order on the download-only host: the export, the language, then the wire log.
 static NSArray<NSString *> *DownloadOnlyKeys(void) {
 #if TIO_WIRE_LOG
     return @[@"firmwareExport", @"language", @"wireLog"];
@@ -131,12 +130,7 @@ static NSArray<NSString *> *DownloadOnlyKeys(void) {
 #endif
 }
 
-// The full 1.0.37 host shows the pages with the rows whose feature is on there (FeatureList.h).
-static BOOL FullHost1037(NSString *profile) {return [profile isEqual:TIO_HOST_PROFILE_1037_FULL];}
 BOOL TIOHubIsFlat(NSString *profile) {return TIOHostProfileIsDownloadOnly(profile);}
-
-// Until the glasses' language is on for 1.0.37, the choice is for our pages only.
-NSString *TIOHubLanguageFooter(NSString *profile) {return FullHost1037(profile) && !TIOFeatureOnForProfile(TIOFeature_glassesLanguage, profile) ? TIOText(@"hub.language.footer.recorder") : TIOText(@"hub.language.footer");}
 
 NSArray<NSDictionary *> *TIOHubCatalog(void) {return TIOHubCatalogForProfile(nil);}
 
@@ -147,7 +141,6 @@ NSString *TIOHubTileTitle(NSDictionary *row) {
 }
 
 NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *profile) {
-    BOOL fullHost = [profile isEqualToString:@"ios1021"];
     NSUInteger count = sizeof(Rows)/sizeof(Rows[0]);
     NSMutableArray<NSDictionary *> *catalog = [NSMutableArray arrayWithCapacity:count];
     if (TIOHubIsFlat(profile)) {
@@ -159,16 +152,11 @@ NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *profile) {
         }
         return catalog;
     }
-    if (FullHost1037(profile)) return TIOHubRowsWhere(^BOOL(TIOFeature feature) {return TIOFeatureOnForProfile(feature, profile);});
-    for (NSUInteger index = 0; index < count; index++) {
-        const TIOHubRowDefinition *row = &Rows[index];
-        if (!fullHost && [row->key isEqualToString:@"firmwareExport"]) continue;
-        [catalog addObject:RowDictionary(row, row->page, row->group)];
-    }
-    return catalog;
+    BOOL fullHost = [profile isEqual:TIO_HOST_PROFILE_1037_FULL];
+    return TIOHubRowsWhere(^BOOL(TIOFeature feature) {return !fullHost || TIOFeatureOnForProfile(feature, profile);});
 }
 
-// The paged catalog with the rows whose feature is on. The firmware export reads the 1.0.21 app's own files, so it is never here.
+// The paged catalog with the rows whose feature is on. The firmware export row is the download-only host's, so it is never here.
 NSArray<NSDictionary *> *TIOHubRowsWhere(BOOL (^on)(TIOFeature feature)) {
     NSMutableArray<NSDictionary *> *rows = [NSMutableArray new];
     for (NSUInteger index = 0; index < sizeof(Rows)/sizeof(Rows[0]); index++) {

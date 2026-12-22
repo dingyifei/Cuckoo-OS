@@ -1,4 +1,4 @@
-// The stock app's side for the tests of a host without features (C40): stand-ins for the Flutter classes our senders look up by
+// The stock app's side for the tests of a host without features: stand-ins for the Flutter classes our senders look up by
 // name, and for RayNeo's connection plugin, which counts every call that reaches it. The addon's own sources run unchanged.
 #import <Foundation/Foundation.h>
 #import "HostCompatibility.h"
@@ -9,12 +9,12 @@
 static unsigned Checks;
 #define CHECK(x) do { Checks++; if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();} } while(0)
 
-static BOOL Features;   // yes: every feature, as on the marked 1.0.21 app; no: the recorder's two, as 1.0.37 starts (FeatureList.h)
-static BOOL Gate;       // with Features: as on 1.0.37 once its names are on, so glasses that aren't known get nothing (the gate in ProtocolContext.h)
-static NSInteger Only=-1;   // with Features: this one feature and the recorder's two, nothing else
+static BOOL Features;   // yes: every feature, and nothing is asked first (TIOHostAsksFirst), the control; no: two names only, for the status question
+static BOOL Gate;       // with Features: as on the phone, so glasses that aren't known get nothing (the gate in ProtocolContext.h)
+static NSInteger Only=-1;   // with Features: this one feature and those two, nothing else
 BOOL TIOFeatureOn(TIOFeature f){return f==TIOFeature_base||f==TIOFeature_status||(Features&&(Only<0||f==Only));}
 BOOL TIOHostAsksFirst(void){return !Features||Gate;}
-NSString *TIOHostProfile(void){return TIOHostAsksFirst()?@"ios1037":@"ios1021";}   // Addon.m's
+NSString *TIOHostProfile(void){return TIOHostAsksFirst()?@"ios1037":nil;}   // Addon.m's; only a build that is no host asks nothing first
 
 @interface FlutterMethodCall:NSObject
 @property(nonatomic,copy) NSString *method;

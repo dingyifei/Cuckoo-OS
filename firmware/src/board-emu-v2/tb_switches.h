@@ -1,14 +1,11 @@
 #ifndef TIO_TB_SWITCHES_H
 #define TIO_TB_SWITCHES_H
-/* EMU-ONLY board, stages 3a and 3b (BUILD-STAGE3.md Parts A and B): the compile switches of stage 3a and the clock test
+/* EMU-ONLY board, stages 3a and 3b: the compile switches of stage 3a and the clock test
  * strip switch of stage 3b, in one place so that board.c, the pure headers (tb_strip.h, tb_select.h, tb_clock.h) and the
  * host tests all see the same defaults. Stage 1 and 2 switches stay in board.h. Each switch below is one #ifndef default:
  * flipping it means changing that one line (build.py's only extra-define input is --inject-twin, for TB_INJECT below), then
- * a repin build.
- *
- * The rulings R1 to R4 of BUILD-STAGE3.md section A7 are built as the spec's defaults; the owner has not ruled on them yet
- * (OPEN-QUESTIONS.md OQ20 to OQ23). R5 (OQ24) is board.h's TB_TRACE: 1 in an emuOnly tree, 0 in a device tree. OQ25 (the plain zero for clock digits
- * only) is the generator's CLOCK_PLAIN_ZERO in tools/font_tables.py. */
+ * a new build. board.h's TB_TRACE is 1 in an emuOnly tree and 0 in a device tree; the plain zero for clock digits only is
+ * CLOCK_PLAIN_ZERO in tools/font_tables.py. */
 
 /* A4: the test strip, a second built-in record with the Missing and Late test tiles and the open / click-only edge stops.
  * 0 (default): the built-in strip, and neither test id exists. 1: only for the TEST build (label EMU-ONLY-...-TEST). */
@@ -55,10 +52,9 @@
  *   8 163/2 no list copy (schedule list open)   9 164/1 an update on Main reads partial   10 164/2 a side update reads partial
  *   11 164/3 Main's walk reads partial   12 165/1 the stock 24 px font is missing at a root's death   13 166/1 the probe timer
  *   is not made (an open from the board).
- * Round 4 (the manager's ruling): a nonzero TB_INJECT compiles only in an emuOnly tree (TIO_EMU_ONLY, which build.py
+ * A nonzero TB_INJECT compiles only in an emuOnly tree (TIO_EMU_ONLY, which build.py
  * defines from build-inputs.json emuOnly, the field the label rule uses) or in an explicit twin build: build.py
- * --inject-twin N passes -DTB_INJECT=N -DTB_INJECT_TWIN=N and gives the ZIP an INJECT name, never a release name, and
- * never on a repin. Anything else is refused twice: here, and at every site, where TB_INJ(k) carries a negative-size
+ * --inject-twin N passes -DTB_INJECT=N -DTB_INJECT_TWIN=N and gives the ZIP an INJECT name, never a release name. Anything else is refused twice: here, and at every site, where TB_INJ(k) carries a negative-size
  * array whenever the switch is not allowed at that point (so a TB_INJECT defined or changed after this header is refused
  * too). tests/board_release_switches_test.py checks in the gate that the committed tree preprocesses to 0 with build()'s
  * own flags in the pinned toolchain, and that every TB_INJ site carries the guard. */

@@ -5,7 +5,6 @@ class_ro_t and method_list_t records (relative and pointer method lists,
 chained-fixup or plain pointers). Used by test.py's host selector parity group.
 
 methods(path) -> {(class_name, '+'|'-', selector): type_encoding}
-c_strings(path) -> {every whole NUL-terminated string in __cstring, as bytes}
 """
 import struct
 
@@ -71,7 +70,7 @@ def _trie_names(data, start, size):
 def external_symbols(path):
     """The names `nm -g` lists for the arm64 slice: every symbol table entry with N_EXT set that is not a debug (stab)
     entry, defined or undefined, plus every name in the dyld export trie (llvm-nm adds exports the symbol table lacks).
-    Reads the image directly; nm takes about 50 s on the 1.0.21 Runner."""
+    Reads the image directly; nm takes about 50 s on RayNeo's Runner."""
     with open(path, 'rb') as stream:
         data = _thin(stream.read())
     magic, cpu, _sub, _ftype, ncmds, _size = struct.unpack_from('<IiiIII', data, 0)
@@ -254,17 +253,6 @@ def methods(path):
     with open(path, 'rb') as stream:
         image = Image(stream.read())
     return {(demangle_class(c), s, sel): t for (c, s, sel), t in image.methods().items()}
-
-
-def c_strings(path):
-    """Every whole NUL-terminated string in the arm64 slice's __cstring section, as bytes. A string counts only as an
-    entry of its own (a NUL before and after it), never as the start or the tail of a longer one."""
-    with open(path, 'rb') as stream:
-        image = Image(stream.read())
-    if '__cstring' not in image.sections:
-        raise ValueError('no __cstring section')
-    _addr, size, offset = image.sections['__cstring']
-    return set(image.data[offset:offset + size].split(b'\0'))
 
 
 if __name__ == '__main__':

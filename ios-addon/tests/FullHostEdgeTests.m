@@ -1,8 +1,8 @@
-// Edge cases for the full host (1.0.21/1, profile ios1021; with -DTFH_HOST_1037=1 1.0.37/557, profile ios1037; tests/FullHostFixture.h)
+// Edge cases for the full host (1.0.37/557, profile ios1037; tests/FullHostFixture.h)
 // that tests/FullHostGuardTests.m does not already cover: the profile marker's near
 // misses, raw-JSON size queries, frame and payload shapes, businessId types, and a record
 // left by the retired arm step. Runs the unchanged phone policy (ExperimentalOTAFlash.m,
-// adapted by test.py exactly like ios1021-full-guard) in the same five TIO_* flag sets;
+// adapted by test.py exactly like ios1037-full-guard) in the same five TIO_* flag sets;
 // every case's verdict goes into sweep=, which must be the same in every set.
 // No device, network or signing.
 //
@@ -282,7 +282,7 @@ static void BusinessCases(void){
         Check("business",[NSString stringWithFormat:@"%@ Mode 2 passes (not business 9)",b],!TIOOTAFlashBlockCall(Call(b,start)),YES);
 }
 
-// --- A record left by the retired arm step (C20 wrote otaFlashArmRecord.ios1021 to the addon suite) is never read:
+// --- A record left by the retired arm step (it wrote otaFlashArmRecord.<profile> to the addon suite) is never read:
 // in the host's defaults or not, the gate stays at stage 0 and authorization still needs everything else.
 static void LeftoverCases(void){
     Host=Full;Image=Pinned;NSDictionary *saved=Prefs;

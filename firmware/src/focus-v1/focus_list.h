@@ -1,6 +1,6 @@
 #ifndef TIO_FOCUS_LIST_H
 #define TIO_FOCUS_LIST_H
-/* Stock 1.0.7.22 only (port-1 step 4d): the grid overlay's reading of stock's own app list. Pure: no stock call, no LVGL,
+/* Stock 1.0.7.22 only: the grid overlay's reading of stock's own app list. Pure: no stock call, no LVGL,
  * offsets from the caller, so a host test can drive it with a synthetic menu object.
  * Stock's list is three vectors in the menu object: records (20-byte ids, stock's then the module's, menu_records.h),
  * plug-ins (one fixed-size record each) and tiles (one per record, then one per plug-in; LVGL object at +obj, label at

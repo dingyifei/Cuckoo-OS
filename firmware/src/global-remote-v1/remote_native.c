@@ -17,7 +17,7 @@ extern void fm_language_changed(void),fm_sync(void *);
 #include "lang_files.inc"
 #include "../image-upload-test/native_file_bridge.h"
 #include "../navigation-runtime-v1/menu9.h"
-/* TMG23 (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, sections 4.4 and 5): the shared card predicate
+/* TMG23: the shared card predicate
  * tio_card_up and the indev walk tio_indev_of_type (notif-v1/notif_card_up.c). */
 #include "notif-v1/notif_card_up.h"
 #include "font-v1/font_test.h"   /* tft_text_size */
@@ -94,7 +94,7 @@ static bool listed(const char *top){
 }
 /* The settings, diagnostics and knob-lease gate: the listed apps only. */
 static bool allowed(void){const char *top=gate_top();return top&&listed(top);}
-/* The remote's knob and crown input gate: the listed apps and stock Navigation (owner decision of 2026-11-14, input
+/* The remote's knob and crown input gate: the listed apps and stock Navigation (input
  * only). The name is the one stock's launcher app table gives its Navigation entry; tests/remote_app_name_test.py reads
  * that entry from the stock image and compares it with the one string literal in this function. */
 static bool input_allowed(void){const char *top=gate_top();return top&&(listed(top)||!strcmp(top,"com.rayneo.liteos.navigation"));}
@@ -200,7 +200,7 @@ bool fm_tiles_apply(void *app){
  native_snap(app);c->applying=false;return true;
 }
 #else
-/* 1.0.7.22 (port-1 step 4c; step 4b's ruling R7 compiled the 1.0.6.11 body out): stock builds the menu's list and has no
+/* 1.0.7.22: stock builds the menu's list and has no
  * native_snap. The records hook (menu10.c m8_hook_records) adopts the stored order and hide mask for an armed menu and
  * appends the visible module tiles; a later change reaches stock's list through stock's own rebuild, which runs the
  * records hook again. Nothing here writes to the menu object. */

@@ -27,7 +27,7 @@ def main():
         for name in ('build.py','link.ld','trampolines.S','ImageWireFormat.h'):shutil.copyfile(FW/name,target/name)
         build.HERE=target
         assert build.build_input_identity(inputs,versions,flags(target),asset)[1]==original
-        changed=copy.deepcopy(inputs);changed['APSHA256']='0'*64;changed['archive']['sha256']='1'*64
+        changed=copy.deepcopy(inputs);changed['APSHA256']='0'*64;changed['archive']={'sha256':'1'*64}
         for edit in changed['edits']:
             if edit['kind']!='raw':edit['after']='abcd'
         assert build.build_input_identity(changed,versions,flags(target),asset)[1]==original

@@ -30,12 +30,12 @@
 /* Stock reaches the tile object only through a register offset, begin plus index times the record size: both witnesses
    are such loads, with the base and the index proven by their dataflow (the record transform). */
 #define TIO_STOCK_MENU_TILE_OBJ 0x0u
-/* Menu object (port-1 step 4c, the records hook): stock's app record vector, three words (begin, end,
+/* Menu object (the records hook): stock's app record vector, three words (begin, end,
    capacity) from TIO_STOCK_MENU_RECORDS, TIO_STOCK_RECORD_BYTES per record: a libc++ string id at +0 (short form when bit 0
    of byte 0 is clear: at most TIO_STOCK_STRING_SHORT_MAX characters), the launch gate type at TIO_STOCK_RECORD_TYPE and
    stock's hide flag at TIO_STOCK_RECORD_HIDE. A tile's image object is at TIO_STOCK_MENU_TILE_IMAGE in its tile record.
    The motion state keeps the knob listener's user word (the menu) at TIO_STOCK_MOTION_USER. Static readings of the
-   1.0.7.22 image (port-1 step 4c design); G1 shows them at run time. */
+   1.0.7.22 image. */
 #define TIO_STOCK_MENU_RECORDS 0x4u
 #define TIO_STOCK_RECORD_BYTES 0x14u
 #define TIO_STOCK_RECORD_TYPE 0xcu
@@ -127,8 +127,7 @@
 #define TIO_STOCK_SPEC_CHILDREN 0x0u
 /* LVGL special attributes: the child count (16 bits). */
 #define TIO_STOCK_SPEC_CHILD_CNT 0x2cu
-/* View manager: the state value while the carousel menu is open. 1.0.7.22: the same value (port-1 ap-new-sites-ui
-   check, finding 3). */
+/* View manager: the state value while the carousel menu is open. 1.0.7.22: the same value. */
 #define TIO_STOCK_MANAGER_MENU_OPEN 1u
 /* Neck-monitor RPMsg envelope (both directions to the Bluetooth core): the u16 message type (stock switches on its low
    byte) and the u32 payload length after it; the payload follows the 8-byte header. */
@@ -314,7 +313,7 @@
 /* Light sample: size of the sample the getter copies out. */
 #define TIO_STOCK_LIGHT_SAMPLE_BYTES 0x10u
 /* Light sample: the lux value (a float). */
-/* 1.0.7.22: the same value (port-1 diagnostics-v1 rows and check: the reader; p12 T1: the producer). */
+/* 1.0.7.22: the same value, in the reader and in the producer. */
 #define TIO_STOCK_LIGHT_SAMPLE_LUX 0x8u
 
 /* Message queue, queued message and file callback table. */

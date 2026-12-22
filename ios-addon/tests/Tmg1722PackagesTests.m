@@ -1,12 +1,12 @@
-// C41-PACKAGES: the two packages of a release on 1.0.7.22 (TMG27 first, stock 1.0.7.22 second) through the real guard and gate
-// (ExperimentalOTAFlash.m, adapted by test.py like flash-sequence-1037) on the full 1.0.37 host (tests/FullHostFixture.h,
-// -DTFH_HOST_1037=1), with the release's own pins and both real release ZIPs unzipped by test.py. One run per mode, because stages 2 and 3 last until the process ends:
-//   fresh                  a new process selects TMG27, the first package;
+// The two packages of a release on 1.0.7.22 (a TMG build first, stock 1.0.7.22 second) through the real guard and gate
+// (ExperimentalOTAFlash.m, adapted by test.py like flash-sequence-1037) on the full 1.0.37 host (tests/FullHostFixture.h),
+// with the release's own pins and both real release ZIPs unzipped by test.py. One run per mode, because stages 2 and 3 last until the process ends:
+//   fresh                  a new process selects the TMG build, the first package;
 //   stock-replay           stock selected: the recorded sequence in the form tests/stock1722_pins.py derives for stock 1.0.7.22
 //                          (glasses on 1.0.6.11, the installer reading answered) replays with the stock ZIP size, manifest and
 //                          slices and is allowed, with the slice totals test.py computed from the stock ZIP in the recorded order;
-//   tmg-stock-manifest     TMG27 authorized and started: the stock manifest is refused;
-//   tmg-stock-slice        TMG27 authorized, started, manifest sent: a stock nuttx_ap.bin slice is refused;
+//   tmg-stock-manifest     the TMG build authorized and started: the stock manifest is refused;
+//   tmg-stock-slice        the TMG build authorized, started, manifest sent: a stock nuttx_ap.bin slice is refused;
 //   stock-tmg-manifest     the same the other way round;
 //   stock-tmg-slice        the same the other way round;
 //   size                   type 3 with the other package's ZIP size is refused at stages 0, 1 and 2;
@@ -16,10 +16,11 @@
 //   select-stage3          a change at stage 3 is refused and the capture is unchanged;
 //   index                  prepareDirectory:package: refuses an index that is not the selected one at the capture
 //                          (ota.package.changed), each way, with the same capture allowed once it is selected;
-//   version                the real package table: TMG27 accepts only 1.0.7.22 (never 1.0.6.11, even with the installer
+//   version                the real package table: the TMG build accepts only 1.0.7.22 (never 1.0.6.11, even with the installer
 //                          reading answered), stock accepts 1.0.6.11 (with the installer reading) and 1.0.7.22 (without it); a
 //                          1.0.7.22 read counts only on this connection.
-// argv: <TMG27 dir> <stock dir> <home root> <fixture> <mode> [<stock slices> <stock slice bytes>]. No device I/O.
+// argv: <TMG dir> <stock dir> <home root> <fixture> <mode> [<stock slices> <stock slice bytes>]. No device I/O.
+// test.py gives the TMG build's label from releases.json (TIO_TEST_TMG).
 #import "TMG4WizardHost.h"
 #import "FullHostFixture.h"
 #import "ExperimentalOTAFlash.h"
@@ -30,9 +31,6 @@
 #import "TIOLanguage.h"
 #import <mach-o/loader.h>
 #include <assert.h>
-#if !TFH_HOST_1037 || !defined(TIO_RELEASE_C41)
-#error "Tmg1722PackagesTests.m is the C41 form: build with -DTIO_RELEASE_C41=1 -DTFH_HOST_1037=1"
-#endif
 static NSString *Home;
 static NSTimeInterval Now=100;
 static NSDictionary *Prefs,*Host;
@@ -95,7 +93,7 @@ int main(int argc,char **argv){@autoreleasepool{
     TIOOTARecordTransportHookReady();assert(TIOOTAFullHost()&&TIOOTAFlashProtected());
     // Both packages, each read from its own unzipped ZIP against its own entry: same target, folder and feed version, own accepted versions.
     assert(TIOOTAPackageCount()==2);NSDictionary *tmg=TIOOTAPackageAt(0),*stock=TIOOTAPackageAt(1);
-    assert([tmg[@"name"] isEqual:@"TMG27"]&&[tmg[@"kind"] isEqual:@"TMG"]&&[stock[@"name"] isEqual:@"STOCK-1.0.7.22"]&&[stock[@"kind"] isEqual:@"STOCK"]);
+    assert([tmg[@"name"] isEqual:@TIO_TEST_TMG]&&[tmg[@"kind"] isEqual:@"TMG"]&&[stock[@"name"] isEqual:@"STOCK-1.0.7.22"]&&[stock[@"kind"] isEqual:@"STOCK"]);
     assert([tmg[@"otaVersion"] isEqual:New]&&[stock[@"otaVersion"] isEqual:New]&&[TIO_FW_OTA_VERSION isEqual:New]&&[TIO_FW_OTA_FOLDER isEqual:@"Strix_OS_1.0.7.22"]);
     assert([tmg[@"acceptOsVersions"] isEqual:@[New]]&&[stock[@"acceptOsVersions"] isEqual:(@[Old,New])]);
     assert(![tmg[@"zipBytes"] isEqual:stock[@"zipBytes"]]);
@@ -108,18 +106,18 @@ int main(int argc,char **argv){@autoreleasepool{
     NSUInteger apDiff=DifferingSlice(tmgFiles[@"nuttx_ap.bin"],stockFiles[@"nuttx_ap.bin"]);
     NSUInteger apSize=MIN((NSUInteger)51200,MIN([tmgFiles[@"nuttx_ap.bin"] length],[stockFiles[@"nuttx_ap.bin"] length])-apDiff);
     if([mode isEqual:@"fresh"]){
-        Check(TIOOTASelectedPackageIndex()==0&&[TIOOTASelectedPackage() isEqual:tmg]&&TIOOTASelectionGeneration()==0,"a new process selects the first package, TMG27");
-        Check([Status()[@"selectedPackage"] isEqual:@"TMG27"]&&[Status()[@"selectedPackageIndex"] isEqual:@0]&&Stage()==0&&[Captured() isEqual:@""],"status names TMG27 as selected, nothing captured");
-        Check([TIO_FW_NAME isEqual:@"TMG27"]&&TIO_FW_ZIP_BYTES==[tmg[@"zipBytes"] unsignedIntegerValue],"the selected-package macros read TMG27");
-        printf("PASS flash packages fresh: TMG27 selected in a new process\n");[fm removeItemAtPath:Home error:nil];return 0;
+        Check(TIOOTASelectedPackageIndex()==0&&[TIOOTASelectedPackage() isEqual:tmg]&&TIOOTASelectionGeneration()==0,"a new process selects the first package, the TMG build");
+        Check([Status()[@"selectedPackage"] isEqual:@TIO_TEST_TMG]&&[Status()[@"selectedPackageIndex"] isEqual:@0]&&Stage()==0&&[Captured() isEqual:@""],"status names the TMG build as selected, nothing captured");
+        Check([TIO_FW_NAME isEqual:@TIO_TEST_TMG]&&TIO_FW_ZIP_BYTES==[tmg[@"zipBytes"] unsignedIntegerValue],"the selected-package macros read the TMG build");
+        printf("PASS flash packages fresh: the TMG build selected in a new process\n");[fm removeItemAtPath:Home error:nil];return 0;
     }
     if([mode isEqual:@"version"]){
         NSError *e=nil;NSString *notRead=TIOText(@"ota.installer.notRead");
-        // TMG27 on 1.0.6.11: never, even with the installer reading answered; the selection never switches by itself.
+        // The TMG build on 1.0.6.11: never, even with the installer reading answered; the selection never switches by itself.
         Place(argv[1]);InstallerAnswer=nil;ReadVersion(Old);
-        Check(!VersionRead()&&![Status()[@"installerCheck"] boolValue],"TMG27 selected, 1.0.6.11 read: not counted for TMG27, no installer reading for it");
-        Check(!Authorize(&e)&&[e.localizedDescription isEqual:[NSString stringWithFormat:TIOText(@"ota.version.recheck"),@"1.0.7.22"]]&&Stage()==0&&InstallerAsked==0,"TMG27 selected, glasses on 1.0.6.11: authorization refused, the message names 1.0.7.22");
-        Check(TIOOTASelectedPackageIndex()==0,"the selection stays on TMG27");
+        Check(!VersionRead()&&![Status()[@"installerCheck"] boolValue],"the TMG build selected, 1.0.6.11 read: not counted for the TMG build, no installer reading for it");
+        Check(!Authorize(&e)&&[e.localizedDescription isEqual:[NSString stringWithFormat:TIOText(@"ota.version.recheck"),@"1.0.7.22"]]&&Stage()==0&&InstallerAsked==0,"the TMG build selected, glasses on 1.0.6.11: authorization refused, the message names 1.0.7.22");
+        Check(TIOOTASelectedPackageIndex()==0,"the selection stays on the TMG build");
         // The same read counts for stock, which then needs the installer reading on this connection.
         assert(TIOOTASelectPackage(1,&e));Place(argv[2]);
         Check(VersionRead()&&[Status()[@"installerCheck"] boolValue],"the same read counts for stock, with the installer reading asked");
@@ -134,18 +132,18 @@ int main(int argc,char **argv){@autoreleasepool{
         Check(Authorize(&e)&&!e&&Stage()==1&&[Captured() isEqual:@"STOCK-1.0.7.22"]&&InstallerAsked==2,"stock on 1.0.7.22: authorized without the installer reading");
         assert(TIOOTAFlashCancel()&&Stage()==0);
         assert(TIOOTASelectPackage(0,&e));Place(argv[1]);e=nil;
-        Check(VersionRead()&&Authorize(&e)&&!e&&Stage()==1&&[Captured() isEqual:@"TMG27"]&&InstallerAsked==2,"TMG27 on 1.0.7.22: authorized and TMG27 captured");
+        Check(VersionRead()&&Authorize(&e)&&!e&&Stage()==1&&[Captured() isEqual:@TIO_TEST_TMG]&&InstallerAsked==2,"the TMG build on 1.0.7.22: authorized and the TMG build captured");
         assert(TIOOTAFlashCancel()&&Stage()==0);
         // A 1.0.7.22 read counts only on the connection it was made on.
         TIOOTAFlashObserveLink(@{@"eventType":@"bleStateChanged",@"newState":@"disconnected",@"device":@{@"id":Peer,@"isConnected":@NO}});e=nil;
-        Check(!VersionRead()&&!Authorize(&e)&&[e.localizedDescription isEqual:[NSString stringWithFormat:TIOText(@"ota.version.recheck"),@"1.0.7.22"]]&&Stage()==0,"after a lost connection the earlier 1.0.7.22 read no longer counts for TMG27");
+        Check(!VersionRead()&&!Authorize(&e)&&[e.localizedDescription isEqual:[NSString stringWithFormat:TIOText(@"ota.version.recheck"),@"1.0.7.22"]]&&Stage()==0,"after a lost connection the earlier 1.0.7.22 read no longer counts for the TMG build");
         assert(TIOOTASelectPackage(1,&e));Check(!VersionRead(),"nor for stock");
         assert(TIOOTASelectPackage(0,&e));
         TIOOTAFlashObserveLink(@{@"eventType":@"bleStateChanged",@"newState":@"authSuccess",@"device":@{@"id":Peer,@"isConnected":@YES}});
-        ReadVersion(New);e=nil;Check(VersionRead()&&Authorize(&e)&&!e&&Stage()==1&&[Captured() isEqual:@"TMG27"],"a new read on the new connection: TMG27 authorized");
+        ReadVersion(New);e=nil;Check(VersionRead()&&Authorize(&e)&&!e&&Stage()==1&&[Captured() isEqual:@TIO_TEST_TMG],"a new read on the new connection: the TMG build authorized");
         assert(TIOOTAFlashCancel());ReadVersion(@"Strix OS 1.0.4.12");
         Check(!VersionRead()&&!Authorize(nil)&&Stage()==0,"a later read of a version no package accepts clears the previous read");
-        printf("PASS flash packages version: TMG27 on 1.0.7.22 only, stock on 1.0.6.11 (installer reading) and 1.0.7.22\n");[fm removeItemAtPath:Home error:nil];return 0;
+        printf("PASS flash packages version: the TMG build on 1.0.7.22 only, stock on 1.0.6.11 (installer reading) and 1.0.7.22\n");[fm removeItemAtPath:Home error:nil];return 0;
     }
     if([mode isEqual:@"index"]){
         // The capture-time check: the index the caller checked the version against must still be the selected one.
@@ -154,14 +152,14 @@ int main(int argc,char **argv){@autoreleasepool{
         TIOOTAFlashGate *g=[TIOOTAFlashGate new];NSURL *dir=[NSURL fileURLWithPath:Directory() isDirectory:YES];NSError *e=nil;
         NSString *changed=TIOText(@"ota.package.changed");
         Place(argv[2]);
-        Check(![g prepareDirectory:dir package:1 device:@"d" uptime:1 error:&e]&&[e.localizedDescription isEqual:changed]&&[[g status][@"stage"] isEqual:@0]&&[[g status][@"package"] isEqual:@""],"TMG27 selected, stock folder: a capture of package 1 (stock) is refused as changed, nothing captured");
+        Check(![g prepareDirectory:dir package:1 device:@"d" uptime:1 error:&e]&&[e.localizedDescription isEqual:changed]&&[[g status][@"stage"] isEqual:@0]&&[[g status][@"package"] isEqual:@""],"the TMG build selected, stock folder: a capture of package 1 (stock) is refused as changed, nothing captured");
         e=nil;Check(![g prepareDirectory:dir package:2 device:@"d" uptime:1 error:&e]&&[e.localizedDescription isEqual:changed]&&[[g status][@"stage"] isEqual:@0],"an unknown package index is refused");
         e=nil;assert(TIOOTASelectPackage(1,&e));
         e=nil;Check([g prepareDirectory:dir package:1 device:@"d" uptime:1 error:&e]&&!e&&[[g status][@"package"] isEqual:@"STOCK-1.0.7.22"],"control: stock selected, the same capture is allowed");
         assert([g cancel]);Place(argv[1]);
-        e=nil;Check(![g prepareDirectory:dir package:0 device:@"d" uptime:1 error:&e]&&[e.localizedDescription isEqual:changed]&&[[g status][@"stage"] isEqual:@0]&&[[g status][@"package"] isEqual:@""],"stock selected, TMG27 folder: a capture of package 0 (TMG27) is refused as changed, nothing captured");
+        e=nil;Check(![g prepareDirectory:dir package:0 device:@"d" uptime:1 error:&e]&&[e.localizedDescription isEqual:changed]&&[[g status][@"stage"] isEqual:@0]&&[[g status][@"package"] isEqual:@""],"stock selected, the TMG folder: a capture of package 0 (the TMG build) is refused as changed, nothing captured");
         e=nil;assert(TIOOTASelectPackage(0,&e));
-        e=nil;Check([g prepareDirectory:dir package:0 device:@"d" uptime:1 error:&e]&&!e&&[[g status][@"package"] isEqual:@"TMG27"],"control: TMG27 selected, the same capture is allowed");
+        e=nil;Check([g prepareDirectory:dir package:0 device:@"d" uptime:1 error:&e]&&!e&&[[g status][@"package"] isEqual:@TIO_TEST_TMG],"control: the TMG build selected, the same capture is allowed");
         assert([g cancel]);
         printf("PASS flash packages index: a capture for a package that is not selected is refused\n");[fm removeItemAtPath:Home error:nil];return 0;
     }
@@ -211,13 +209,13 @@ int main(int argc,char **argv){@autoreleasepool{
     ReadVersion(New);Check(VersionRead()&&![Status()[@"installerCheck"] boolValue],"accepted version read on this connection (1.0.7.22)");
     if([mode isEqual:@"size"]){
         // Stage 0: the selected package's size only.
-        Check(Send(ZipSize(tmg))&&!Send(ZipSize(stock)),"stage 0, TMG27 selected: TMG27 size allowed, stock size refused");
+        Check(Send(ZipSize(tmg))&&!Send(ZipSize(stock)),"stage 0, the TMG build selected: the TMG size allowed, stock size refused");
         NSError *e=nil;assert(TIOOTASelectPackage(1,&e));
-        Check(Send(ZipSize(stock))&&!Send(ZipSize(tmg)),"stage 0, stock selected: stock size allowed, TMG27 size refused");
+        Check(Send(ZipSize(stock))&&!Send(ZipSize(tmg)),"stage 0, stock selected: stock size allowed, the TMG size refused");
         Place(argv[2]);e=nil;assert(Authorize(&e)&&Stage()==1);
-        Check(Send(ZipSize(stock))&&!Send(ZipSize(tmg))&&Stage()==1,"stage 1, stock captured: TMG27 size refused");
+        Check(Send(ZipSize(stock))&&!Send(ZipSize(tmg))&&Stage()==1,"stage 1, stock captured: the TMG size refused");
         Check(Send(start)&&Stage()==2,"stage 2 started");
-        Check(!Send(ZipSize(tmg))&&Stage()==3,"stage 2: TMG27 size refused, the transfer ends");
+        Check(!Send(ZipSize(tmg))&&Stage()==3,"stage 2: the TMG size refused, the transfer ends");
         printf("PASS flash packages size: type 3 with the other package's size refused at stages 0, 1 and 2\n");[fm removeItemAtPath:Home error:nil];return 0;
     }
     BOOL stockFirst=[mode hasPrefix:@"stock-"];NSError *e=nil;
@@ -230,10 +228,10 @@ int main(int argc,char **argv){@autoreleasepool{
         Check(TIOOTASelectPackage(1,&e)&&TIOOTASelectedPackageIndex()==1&&TIOOTASelectionGeneration()==generation+1,"a change at stage 1 is accepted");
         Check(Stage()==0&&![Status()[@"authorized"] boolValue]&&[Captured() isEqual:@""],"the stage-1 authorization is cancelled and the capture dropped");
         Check(!Send(start)&&Stage()==0,"type 4 refused after the change");
-        // The folder still holds TMG27: authorization for the stock package fails with the member mismatch message.
+        // The folder still holds the TMG build: authorization for the stock package fails with the member mismatch message.
         // The members are read in name order, so the manifest (OtaFileInfo.json) is the first that differs.
         NSString *mismatch=[NSString stringWithFormat:TIOText(@"ota.identity.payloadMismatch"),@"OtaFileInfo.json",TIOOTAPackageDisplayName(stock)];
-        e=nil;Check(!Authorize(&e)&&Stage()==0&&[e.localizedDescription isEqual:mismatch],"the folder holds TMG27: stock authorization refused with the mismatch message naming Stock 1.0.7.22");
+        e=nil;Check(!Authorize(&e)&&Stage()==0&&[e.localizedDescription isEqual:mismatch],"the folder holds the TMG build: stock authorization refused with the mismatch message naming Stock 1.0.7.22");
         Place(argv[2]);e=nil;Check(Authorize(&e)&&!e&&Stage()==1&&[Captured() isEqual:@"STOCK-1.0.7.22"],"with the stock folder, stock is authorized and captured");
         printf("PASS flash packages select-stage1: the change cancelled the authorization\n");[fm removeItemAtPath:Home error:nil];return 0;
     }
@@ -242,10 +240,10 @@ int main(int argc,char **argv){@autoreleasepool{
         if([mode isEqual:@"select-stage3"])Check(!Send(start)&&Stage()==3,"a second type 4: stage 3");
         NSUInteger stage=Stage(),generation=TIOOTASelectionGeneration();NSDictionary *before=Status();
         e=nil;Check(!TIOOTASelectPackage(1,&e)&&[e.localizedDescription isEqual:TIOText(@"ota.package.locked")],"a change after the start is refused");
-        Check(TIOOTASelectedPackageIndex()==0&&TIOOTASelectionGeneration()==generation&&Stage()==stage&&[Captured() isEqual:@"TMG27"],"selection, stage and capture unchanged");
+        Check(TIOOTASelectedPackageIndex()==0&&TIOOTASelectionGeneration()==generation&&Stage()==stage&&[Captured() isEqual:@TIO_TEST_TMG],"selection, stage and capture unchanged");
         Check([Status()[@"validatedSlices"] isEqual:before[@"validatedSlices"]]&&[Status()[@"versionMatched"] isEqual:before[@"versionMatched"]],"the session counters unchanged");
         if(stage==2){
-            Check(Send(target)&&Send(RawFrame(6,myFiles[@"OtaFileInfo.json"],nil))&&Send(Slice(@"nuttx_ap.bin",apDiff,[myFiles[@"nuttx_ap.bin"] subdataWithRange:NSMakeRange(apDiff,apSize)]))&&Stage()==2,"the TMG27 session goes on with the TMG27 capture");
+            Check(Send(target)&&Send(RawFrame(6,myFiles[@"OtaFileInfo.json"],nil))&&Send(Slice(@"nuttx_ap.bin",apDiff,[myFiles[@"nuttx_ap.bin"] subdataWithRange:NSMakeRange(apDiff,apSize)]))&&Stage()==2,"the TMG build session goes on with the TMG build capture");
         }else Check(!Send(target)&&Stage()==3,"stage 3 stays closed");
         printf("PASS flash packages %s: refused, capture unchanged\n",mode.UTF8String);[fm removeItemAtPath:Home error:nil];return 0;
     }

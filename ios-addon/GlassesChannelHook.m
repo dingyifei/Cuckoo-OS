@@ -89,8 +89,8 @@ static void RecordStockEvidence(id call,id result){
     NSString *method=Get(call,@"method"),*origin=TIOChannelCallOrigin(result);
     if(![origin isEqual:TIOCallOriginRayNeo]){
         BOOL ours=[origin isEqual:TIOCallOriginCuckoo];
-        if(atomic_fetch_add_explicit(ours?&CuckooCalls:&UnknownCalls,1,memory_order_relaxed)||[TIOHostProfile() isEqual:TIO_HOST_PROFILE_1021_FULL])return;
-        // On 1.0.37 none is expected before someone taps Refresh status: the load file names the first of each kind.
+        if(atomic_fetch_add_explicit(ours?&CuckooCalls:&UnknownCalls,1,memory_order_relaxed))return;
+        // None is expected before someone taps Refresh status: the load file names the first of each kind.
         NSString *line=[NSString stringWithFormat:@"%@Calls=1; first %@ call %@ at uptime %.1f\n",origin,origin,[method isKindOfClass:NSString.class]?method:@"?",NSProcessInfo.processInfo.systemUptime];
         dispatch_async(dispatch_get_main_queue(),^{AppendLoadInfo(line);});return;
     }

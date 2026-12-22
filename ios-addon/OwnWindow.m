@@ -1,5 +1,5 @@
 #import "OwnWindow.h"
-#import "HomeTabLayout.h"
+#import "EntryButton.h"
 
 @implementation TIOOwnWindow
 - (BOOL)canBecomeKeyWindow { return NO; }

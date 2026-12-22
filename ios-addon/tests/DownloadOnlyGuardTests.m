@@ -1,8 +1,8 @@
-// Download-only 1.0.21/1 host (C19 onward): the business-9 guard is the only thing standing
+// Download-only host (1.0.37/557 without the full-profile marker): the business-9 guard is the only thing standing
 // between the stock app and an OTA session. Runs the unchanged phone policy
 // (ExperimentalOTAFlash.m / ExperimentalOTAFeed.m, adapted by test.py exactly like
-// tmg4-wizard) against 1.0.21 host info. No device, network or signing.
-// Optional argv: <1.0.21 Runner> <1.0.21 Info.plist> also checks the real image.
+// tmg4-wizard) against that host's info. No device, network or signing.
+// Optional argv: <Runner> <Info.plist> of the stock app also checks the real image.
 //
 // G1: test.py builds this file in several TIO_* flag sets (all of
 // TIO_OTA_FLASH_ENABLED / TIO_DISPLAY_FLASH / TIO_DISPLAY_PHONE, partial sets, and
@@ -159,21 +159,12 @@ static void AutoUpdateAgrees(void){
         @{@"a_ota_firmware_auto_update":@NO,@"b_ota_firmware_auto_update":@YES},@{@"a_ota_firmware_auto_update":@NO,@"b_ota_firmware_auto_update":@"false"},@{@"other":@YES}];
     for(NSDictionary *p in cases)assert((TIOAutoUpdateReadingFor(p)==TIOAutoUpdateReadingOff)==TIOOTAAutoUpdateDisabled(p));
 }
-// The download-only host: the 1.0.21/1 image with the packager's marker "ios1021-download", or with
-// -DTDH_HOST_1037=1 the 1.0.37/557 image with "ios1037-download". test.py compares both sweeps with one pinned digest.
-#if TDH_HOST_1037
+// The download-only host: the 1.0.37/557 image with the marker "ios1037-download". test.py compares the sweep with a pinned digest.
 #define TDH_NAME "1.0.37"
 #define TDH_VERSION @"1.0.37"
 #define TDH_BUILD @"557"
 #define TDH_UUID @"539482CD-EB3C-3A17-B4F2-620F527DF8A0"
 #define TDH_MARKER @"ios1037-download"
-#else
-#define TDH_NAME "1.0.21"
-#define TDH_VERSION @"1.0.21"
-#define TDH_BUILD @"1"
-#define TDH_UUID @"74DA0780-DCF0-384F-9E84-1AC12F56CDF5"
-#define TDH_MARKER @"ios1021-download"
-#endif
 int main(int argc,char **argv){@autoreleasepool{
     assert(argc==1||argc==3);
     Home=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
@@ -229,7 +220,7 @@ int main(int argc,char **argv){@autoreleasepool{
     Image=pinned;OnlyVersionQueryPasses();assert([Sweep() isEqual:sweep]);Host=d;
     assert(!Allowed(Frame(4,@{@"Mode":@4},nil),@"fixture-peer"));OnlyVersionQueryPasses();
     AutoUpdateAgrees();
-    // The other host's full marker on this image selects the same refusal, with every other condition in place. (This
+    // An earlier host's full marker on this image selects the same refusal, with every other condition in place. (This
     // host's own full marker is the control below; on an image nobody knows, a full marker alone takes the full host's gate.)
     {
         NSMutableDictionary *m=[d mutableCopy];m[@"TIOHostProfile"]=TFH_OTHER_PROFILE;Host=m;Image=pinned;

@@ -1,5 +1,5 @@
-// The download server of a release on 1.0.7.22 with a TMG build first and RayNeo's stock ZIP second (C41: TMG27 + stock 1.0.7.22).
-// argv: <TMG27 ZIP> <stock 1.0.7.22 ZIP>.
+// The download server of a release on 1.0.7.22 with a TMG build first and RayNeo's stock ZIP second.
+// argv: <TMG ZIP> <stock 1.0.7.22 ZIP>. test.py gives the TMG build's label from releases.json (TIO_TEST_TMG).
 #import "ExperimentalOTAFeed.h"
 #import "ExperimentalOTA.h"
 #import "ExperimentalOTAFlash.h"
@@ -37,19 +37,20 @@ static NSString *EntryFile(NSDictionary *p){return [[p[@"otaVersion"] stringByRe
 static NSString *EntryName(NSDictionary *p){NSArray *v=[[p[@"otaVersion"] stringByReplacingOccurrencesOfString:@"Strix OS " withString:@""] componentsSeparatedByString:@"."];assert(v.count==4);
     return [NSString stringWithFormat:@"%02d%02d%02d%04d",[v[0] intValue],[v[1] intValue],[v[2] intValue],[v[3] intValue]];}
 // The release's feed policy, written out here by hand (not from FirmwarePins.h) so a wrong generated value fails.
-// C41: TMG27 (the default) flashes glasses that report 1.0.7.22 and nothing else, never 1.0.6.11; stock 1.0.7.22 flashes
+// The TMG build (the default) flashes glasses that report 1.0.7.22 and nothing else, never 1.0.6.11; stock 1.0.7.22 flashes
 // glasses on 1.0.6.11 or 1.0.7.22. Both target Strix OS 1.0.7.22; its releases.json entry must match.
 static NSArray *TmgAccepted(void){return @[@"01.00.07.0022"];}
 static NSArray *StockAccepted(void){return @[@"01.00.06.0011",@"01.00.07.0022"];}
 static NSString *const WantName=@"0100070022";static const int WantCode=100070022;static NSString *const WantFile=@"Strix_OS_1.0.7.22.zip";
-static const NSUInteger TmgBytes=11104081,StockBytes=10720077;
-static NSString *const TmgSHA=@"2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602",*const StockSHA=@"2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b";
+// The TMG build's size and SHA-256 are the given ZIP's own (main sets them).
+static NSUInteger TmgBytes;static NSString *TmgSHA;
+static const NSUInteger StockBytes=10720077;static NSString *const StockSHA=@"2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b";
 // Every version code the glasses are known to have sent, and shapes that must never match.
 static NSArray *Known(void){return @[@"01.00.03.0015",@"01.00.04.0012",@"01.00.05.0005",@"01.00.05.0006",@"01.00.05.0012",@"1.0.5.12",@"01.00.06.0001",@"01.00.06.0011",@"1.0.6.11",
     @"01.00.07.0002",@"01.00.07.0022",@"1.0.7.22",@"01.00.07.0023",@"01.00.08.0001"];}
 int main(int argc,const char **argv){@autoreleasepool{
-    // The two packages, in order, each with its own entry: TMG27 first and selected, stock 1.0.7.22 second.
-    assert(TIOOTAPackageCount()==2&&[TIOOTAPackageAt(0)[@"name"] isEqual:@"TMG27"]&&[TIOOTAPackageAt(1)[@"name"] isEqual:@"STOCK-1.0.7.22"]&&[TIO_FW_DEFAULT_NAME isEqual:@"TMG27"]);
+    // The two packages, in order, each with its own entry: the TMG build first and selected, stock 1.0.7.22 second.
+    assert(TIOOTAPackageCount()==2&&[TIOOTAPackageAt(0)[@"name"] isEqual:@TIO_TEST_TMG]&&[TIOOTAPackageAt(1)[@"name"] isEqual:@"STOCK-1.0.7.22"]&&[TIO_FW_DEFAULT_NAME isEqual:@TIO_TEST_TMG]);
     assert([TIOOTAPackageAt(0)[@"kind"] isEqual:@"TMG"]&&[TIOOTAPackageAt(1)[@"kind"] isEqual:@"STOCK"]);
     assert([TIOOTAPackageAt(0)[@"acceptQueryCodes"] isEqual:TmgAccepted()]&&[TIOOTAPackageAt(1)[@"acceptQueryCodes"] isEqual:StockAccepted()]);
     assert([TIOOTAPackageAt(0)[@"acceptOsVersions"] isEqual:@[@"Strix OS 1.0.7.22"]]&&[TIOOTAPackageAt(1)[@"acceptOsVersions"] isEqual:(@[@"Strix OS 1.0.6.11",@"Strix OS 1.0.7.22"])]);
@@ -60,9 +61,10 @@ int main(int argc,const char **argv){@autoreleasepool{
     // A feed request never changes the selection (only TIOOTASelectPackage does): checked after the queries and downloads below.
     assert(TIOOTASelectedPackageIndex()==0);const NSUInteger startGeneration=TIOOTASelectionGeneration();
     assert(argc==3);NSURL *file=[NSURL fileURLWithPath:@(argv[1])],*stockFile=[NSURL fileURLWithPath:@(argv[2])];NSError *error=nil;
-    // Each ZIP is the one its entry names: size and SHA-256, by hand and from the entry.
+    // Each ZIP is the one its entry names, by size and SHA-256; stock's are also written out by hand.
     NSData *zip=[NSData dataWithContentsOfURL:file],*stockZip=[NSData dataWithContentsOfURL:stockFile];NSString *md5=MD5(zip),*stockMD5=MD5(stockZip);
-    assert(zip.length==TmgBytes&&zip.length==[TIOOTAPackageAt(0)[@"zipBytes"] unsignedIntegerValue]&&[SHA256(zip) isEqual:TmgSHA]&&[TmgSHA isEqual:TIOOTAPackageAt(0)[@"zipSHA256"]]);
+    assert(zip&&stockZip);TmgBytes=zip.length;TmgSHA=SHA256(zip);
+    assert(TmgBytes==[TIOOTAPackageAt(0)[@"zipBytes"] unsignedIntegerValue]&&[TmgSHA isEqual:TIOOTAPackageAt(0)[@"zipSHA256"]]);
     assert(stockZip.length==StockBytes&&stockZip.length==[TIOOTAPackageAt(1)[@"zipBytes"] unsignedIntegerValue]&&[SHA256(stockZip) isEqual:StockSHA]&&[StockSHA isEqual:TIOOTAPackageAt(1)[@"zipSHA256"]]);
     assert(![md5 isEqual:stockMD5]);
     TIOExperimentalOTAFeed *feed=[TIOExperimentalOTAFeed new];assert([feed startOnPort:0 error:&error]);uint16_t port=feed.port;assert(port);
@@ -102,19 +104,19 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert(TIOOTASelectedPackageIndex()==0&&TIOOTASelectionGeneration()==startGeneration);
 #if TIO_OTA_FEED_ARMING_ENABLED
     assert(![feed armArchive:file lifetime:901 error:&error]);
-    // With TMG27 selected only TMG27's ZIP can be served: not the stock ZIP, not a missing file.
+    // With the TMG build selected only the TMG build's ZIP can be served: not the stock ZIP, not a missing file.
     assert(![feed armArchive:stockFile lifetime:60 error:&error]&&![feed.status[@"armed"] boolValue]);
     assert(![feed armArchive:[file URLByAppendingPathExtension:@"missing"] lifetime:60 error:&error]&&![feed.status[@"armed"] boolValue]);
-    assert([feed armArchive:file lifetime:60 error:&error]&&[feed.status[@"package"] isEqual:@"TMG27"]);NSDictionary *metadata=Query(port,path)[@"data"];const int otherBefore=[feed.status[@"otherVersionQueries"] intValue];
-    // Recognised requests that get no offer (an app check, TMG27 asked for by glasses on 1.0.6.11) leave the window open.
+    assert([feed armArchive:file lifetime:60 error:&error]&&[feed.status[@"package"] isEqual:@TIO_TEST_TMG]);NSDictionary *metadata=Query(port,path)[@"data"];const int otherBefore=[feed.status[@"otherVersionQueries"] intValue];
+    // Recognised requests that get no offer (an app check, the TMG build asked for by glasses on 1.0.6.11) leave the window open.
     for(NSString *wrong in @[@"/g/xxxxxxxA78p2M?packageType=app",Ask(@"01.00.06.0011")])assert(Query(port,wrong)[@"data"]==NSNull.null);
     assert([feed.status[@"armed"] boolValue]&&[feed.status[@"foreignRequests"] unsignedIntegerValue]==odd+5&&[feed.status[@"otherVersionQueries"] intValue]==otherBefore+1);
-    // TMG27 is offered to glasses on 1.0.7.22 and to nothing else: not 1.0.6.11, not 1.0.5.12, not any other code.
+    // The TMG build is offered to glasses on 1.0.7.22 and to nothing else: not 1.0.6.11, not 1.0.5.12, not any other code.
     for(NSString *code in Known()){
         if([TmgAccepted() containsObject:code])assert([Query(port,Ask(code))[@"data"][@"versionCode"] intValue]==WantCode);else assert(Query(port,Ask(code))[@"data"]==NSNull.null);
     }
     assert([feed.status[@"armed"] boolValue]);
-    // The offer is TMG27's own: its entry's size, its ZIP's MD5, the target's name, code and file.
+    // The offer is the TMG build's own: its entry's size, its ZIP's MD5, the target's name, code and file.
     assert([metadata[@"apkSize"] unsignedIntegerValue]==TIO_FW_ZIP_BYTES&&TIO_FW_ZIP_BYTES==TmgBytes);assert([metadata[@"versionName"] isEqual:WantName]&&[metadata[@"versionName"] isEqual:EntryName(TIOOTAPackageAt(0))]);
     assert([metadata[@"versionCode"] intValue]==WantCode);assert([[NSURL URLWithString:metadata[@"downloadUrl"]].lastPathComponent isEqual:WantFile]&&[[NSURL URLWithString:metadata[@"downloadUrl"]].lastPathComponent isEqual:EntryFile(TIOOTAPackageAt(0))]);
     assert([metadata[@"apkMd5"] isEqual:md5]);
@@ -128,7 +130,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     [feed disarm];assert(Query(port,path)[@"data"]==NSNull.null);assert([Fetch(port,@"GET",download,@"")[@"code"] intValue]==404);
     assert([feed armArchive:file lifetime:0.01 error:&error]);usleep(20000);assert(![feed.status[@"armed"] boolValue]);assert(Query(port,path)[@"data"]==NSNull.null);
     assert([feed armArchive:file lifetime:60 error:&error]);NSString *next=[NSURL URLWithString:Query(port,path)[@"data"][@"downloadUrl"]].path;assert(![next isEqual:download]);assert([Fetch(port,@"GET",download,@"")[@"code"] intValue]==404);
-    assert([Query(port,path)[@"data"][@"taskName"] isEqual:@"Cuckoo OS TMG27 PRIVATE EXPERIMENT"]&&[feed.status[@"package"] isEqual:@"TMG27"]);
+    assert([Query(port,path)[@"data"][@"taskName"] isEqual:@"Cuckoo OS " TIO_TEST_TMG " PRIVATE EXPERIMENT"]&&[feed.status[@"package"] isEqual:@TIO_TEST_TMG]);
     // The update text names the members that differ from the bundled stock 1.0.7.22 package (AP and BTH; the other 17 match).
     assert([Query(port,path)[@"data"][@"updateDesc"] isEqual:@"PRIVATE EXPERIMENT: AP and BTH modified, other 17 payloads unchanged. Runtime unverified."]);
     // A change of selection closes the open window at once, even when the first package is picked again.
@@ -151,13 +153,13 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert(stockMeta&&[feed.status[@"armed"] boolValue]);
     NSDictionary *stockBody=Fetch(port,@"GET",[NSURL URLWithString:stockMeta[@"downloadUrl"]].path,@"");assert([stockBody[@"code"] intValue]==200&&[stockBody[@"body"] isEqual:stockZip]);
     part=Fetch(port,@"GET",[NSURL URLWithString:stockMeta[@"downloadUrl"]].path,@"Range: bytes=5-19\r\n");assert([part[@"code"] intValue]==206&&[part[@"body"] isEqual:[stockZip subdataWithRange:NSMakeRange(5,15)]]);
-    // The stock queries and download did not switch back to TMG27 or move the generation either.
+    // The stock queries and download did not switch back to the TMG build or move the generation either.
     assert(TIOOTASelectedPackageIndex()==1&&TIOOTASelectionGeneration()==generation+1);
-    // An arm made for an older generation is refused; picking TMG27 again closes the stock window.
+    // An arm made for an older generation is refused; picking the TMG build again closes the stock window.
     assert(![feed armArchive:stockFile package:TIOOTAPackageAt(1) generation:generation lifetime:60 error:&error]);
     assert(TIOOTASelectPackage(0,&error));assert(![feed.status[@"armed"] boolValue]);assert(Query(port,path)[@"data"]==NSNull.null);
     assert(!TIOOTASelectPackage(2,&error)&&TIOOTASelectedPackageIndex()==0&&[TIO_FW_ACCEPTED_QUERY_CODES isEqual:TmgAccepted()]);
-    // Back on TMG27, glasses on 1.0.6.11 again get nothing.
+    // Back on the TMG build, glasses on 1.0.6.11 again get nothing.
     assert([feed armArchive:file lifetime:60 error:&error]);assert(Query(port,Ask(@"01.00.06.0011"))[@"data"]==NSNull.null&&[feed.status[@"armed"] boolValue]);[feed disarm];
     // C40 stop 2 with the window open: each request the server does not recognise (no fields, a field twice, another
     // glasses type) gets no offer, closes the window and is counted; the download address stops answering.
@@ -214,7 +216,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     }
 #if TIO_WIRE_LOG && TIO_OTA_FEED_ARMING_ENABLED
     // The wire-log build (group feed-wirelog): every request and our reply reach the recorder as native notes, by route,
-    // field names and sizes; no serial, no token, no raw target; the health probe stays out. TMG27 for glasses on 1.0.7.22
+    // field names and sizes; no serial, no token, no raw target; the health probe stays out. The TMG build for glasses on 1.0.7.22
     // first, then stock 1.0.7.22 for glasses on 1.0.6.11.
     {
         NSURL *logDir=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString] isDirectory:YES];
@@ -240,7 +242,7 @@ int main(int argc,const char **argv){@autoreleasepool{
         NSMutableDictionary *byName=[NSMutableDictionary new];for(NSDictionary *f in notes[0][@"fields"][@"fields"])byName[f[@"name"]]=f;
         assert([byName[@"versionCode"][@"value"] isEqual:TmgAccepted()[0]]&&[byName[@"appVersion"][@"value"] isEqual:@"1.0.37"]&&[byName[@"sn"][@"length"] intValue]==16&&[byName[@"cu"][@"length"] intValue]==11);
         assert([notes[1][@"kind"] isEqual:@"ota.feed.reply"]&&[notes[1][@"fields"][@"offered"] isEqual:@YES]&&[notes[1][@"fields"][@"data"][@"versionCode"] intValue]==WantCode&&[notes[1][@"fields"][@"status"] intValue]==200);
-        assert([notes[1][@"fields"][@"data"][@"taskName"] isEqual:@"Cuckoo OS TMG27 PRIVATE EXPERIMENT"]&&[notes[1][@"fields"][@"data"][@"apkSize"] unsignedIntegerValue]==TmgBytes&&[notes[1][@"fields"][@"data"][@"apkMd5"] isEqual:md5]);
+        assert([notes[1][@"fields"][@"data"][@"taskName"] isEqual:@"Cuckoo OS " TIO_TEST_TMG " PRIVATE EXPERIMENT"]&&[notes[1][@"fields"][@"data"][@"apkSize"] unsignedIntegerValue]==TmgBytes&&[notes[1][@"fields"][@"data"][@"apkMd5"] isEqual:md5]);
         assert([notes[2][@"fields"][@"route"] isEqual:@"download"]&&[notes[2][@"fields"][@"range"] isEqual:@"bytes=5-19"]);
         assert([notes[3][@"fields"][@"status"] intValue]==206&&[notes[3][@"fields"][@"bodyBytes"] intValue]==15&&[notes[3][@"fields"][@"contentRange"] isEqual:([NSString stringWithFormat:@"bytes 5-19/%lu",(unsigned long)TmgBytes])]);
         assert([notes[4][@"fields"][@"kind"] isEqual:@"unknown"]&&[notes[5][@"fields"][@"offered"] isEqual:@NO]);
@@ -254,7 +256,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     }
 #endif
     [feed stop];assert(!feed.port);assert(![feed.status[@"armed"] boolValue]);assert(![feed.status[@"running"] boolValue]);
-    NSLog(@"PASS: C41 feed: TMG27 offered to glasses on 1.0.7.22 only (never 1.0.6.11, 1.0.5.12 or another code), stock 1.0.7.22 when picked offered to 1.0.6.11 and 1.0.7.22, each with its own entry's size, ZIP MD5, target name, code and file; C40 stop 2 (unrecognised requests counted by field names, an open window closed) and the request and reply records%s; loopback only, strict HTTP, pinned bytes, expiry, revocation; no glasses IO",
+    NSLog(@"PASS: feed: " TIO_TEST_TMG " offered to glasses on 1.0.7.22 only (never 1.0.6.11, 1.0.5.12 or another code), stock 1.0.7.22 when picked offered to 1.0.6.11 and 1.0.7.22, each with its own entry's size, ZIP MD5, target name, code and file; C40 stop 2 (unrecognised requests counted by field names, an open window closed) and the request and reply records%s; loopback only, strict HTTP, pinned bytes, expiry, revocation; no glasses IO",
 #if TIO_WIRE_LOG
         " and the wire-log notes"
 #else

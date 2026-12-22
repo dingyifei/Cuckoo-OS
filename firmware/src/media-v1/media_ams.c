@@ -94,7 +94,7 @@ void tma_tick(TMAState *t, uint32_t now) {
 
 /* ---- client thread ---- */
 
-/* Words nothing of ours can still arrive on, once disabled (ruling 1, C2, M9). */
+/* Words nothing of ours can still arrive on, once disabled. */
 static void settle(TMAState *t, const TMAStock *s) {
   if (!__atomic_load_n(&t->disabled, __ATOMIC_SEQ_CST) || !t->ours) return;
   unsigned mask = 0;

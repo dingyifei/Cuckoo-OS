@@ -3,7 +3,7 @@
 full passed on exactly the same inputs. Only scripts/turbo-gate.sh at the commit level reads it; --candidate and
 --release never read it. Nothing here touches a device.
 
-  gate_cache.py check  HALF --inputs DIR --stock ZIP --toolchain IMAGE [--app1021 APP] [--app1037 APP] --out KEYFILE
+  gate_cache.py check  HALF --inputs DIR --stock ZIP --toolchain IMAGE [--app1037 APP] --out KEYFILE
   gate_cache.py record HALF --key KEYFILE --inputs DIR --report REPORT
 
 check computes the half's key into KEYFILE and exits 0 for a hit (a recorded pass with the same key), 1 for anything
@@ -13,14 +13,14 @@ ran the half's stages and the tree is still clean at the same commit.
 What the key covers (every input of the half; a change anywhere means the half runs):
   firmware: every tracked file outside ios-addon/, and in ios-addon/ the files the firmware checks read (test.py, its
             step times and manifest, AppUI.m, releases.json, the firmware pins, and the phone's copies of diagnostics and
-            backup_word, which tmg4-host compiles); the git tags (the font
-            table tests read one); the stock ZIP of the tree's base; the other $TURBO_INPUTS files and folders the
+            backup_word, which tmg4-host compiles); the other $TURBO_INPUTS files and folders the
             firmware checks read (FIRMWARE_EXTERNAL, with the source fonts); the optional lens_metrics.py
-            next to the checkout; the toolchain image; the host tools.
-  phone:    every tracked file; the stock 1.0.21 app's Info.plist and pinned binaries; the FFmpegKit of every stock app
-            given; the stock ZIP of every release's base and stock package, and stock 1.0.7.22;
-            the host tools.
-  Both:     the cache entry's own format version.
+            next to the checkout.
+  phone:    every tracked file; the stock 1.0.37 app's Info.plist, pinned binaries and FFmpegKit; the stock ZIP of
+            every release's stock package, and stock 1.0.7.22.
+  Both:     the stock ZIP of the tree's base and the toolchain image (each half reads a build of the tree); the git tags
+            (a release's ZIP is the one its tag records, and the font table tests read a tag); the host tools; the
+            cache entry's own format version.
 No hit when the tree is not clean (any change or untracked file), when HEAD has no commit, or when the entry is
 missing, unreadable or for another key.
 """
@@ -28,7 +28,7 @@ from pathlib import Path
 import argparse, hashlib, json, os, subprocess, sys, time
 
 REPO = Path(__file__).resolve().parents[1]
-VERSION = 2
+VERSION = 3
 # Inputs under $TURBO_INPUTS that the firmware checks read (stock_base, new_only, the font tables): folders are hashed file by file.
 FIRMWARE_EXTERNAL = ('tmg12-emu/stock', 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip', 'fonts')
 FIRMWARE_PHONE_FILES = ('ios-addon/test.py', 'ios-addon/tests/step-seconds.json', 'ios-addon/tests/manifest.json',
@@ -54,10 +54,15 @@ def sha_file(path):
 
 def tools():
     def out(cmd):
+        # A tool that gives no answer makes no key: its error text would be another one in every run.
         r = subprocess.run(cmd, capture_output=True, text=True)
-        return (r.stdout + r.stderr).strip()
+        if r.returncode:
+            raise SystemExit('gate_cache: %s failed, so there is no key: %s' % (' '.join(cmd), r.stderr.strip()))
+        return r.stdout.strip()
     return {'python3': out(['python3', '--version']), 'node': out(['node', '--version']),
-            'clang': out(['xcrun', 'clang', '--version']).splitlines()[0], 'macosx-sdk': out(['xcrun', '--show-sdk-version']),
+            'clang': out(['xcrun', 'clang', '--version']).splitlines()[0],
+            # The macOS SDK by name, and the one a plain `xcrun clang` takes, which can be another.
+            'macosx-sdk': out(['xcrun', '--sdk', 'macosx', '--show-sdk-version']), 'default-sdk': os.path.realpath(out(['xcrun', '--show-sdk-path'])),
             'xcode': out(['xcodebuild', '-version']), 'macos': out(['sw_vers', '-productVersion'])}
 
 
@@ -84,29 +89,20 @@ def external(inputs, rel):
 
 
 def key(half, args):
-    parts = {'version': VERSION, 'half': half, 'tools': tools()}
+    parts = {'version': VERSION, 'half': half, 'tools': tools(), 'stock': sha_file(args.stock), 'toolchain': args.toolchain,
+             'tags': hashlib.sha256(git('show-ref', '--tags').encode()).hexdigest()}
     if half == 'firmware':
         parts['tracked'] = tracked(firmware_file)
-        parts['tags'] = hashlib.sha256(git('show-ref', '--tags').encode()).hexdigest()
-        parts['stock'] = sha_file(args.stock)
         parts['external'] = {rel: external(args.inputs, rel) for rel in FIRMWARE_EXTERNAL}
         lens = [p for p in (REPO.parent.parent / 'ds2/tools/lens_metrics.py', REPO.parent / 'ds2/tools/lens_metrics.py') if p.is_file()]
         parts['lensMetrics'] = sha_file(lens[0]) if lens else 'absent'
-        parts['toolchain'] = args.toolchain
     else:
         parts['tracked'] = tracked(lambda path: True)
-        # host_selectors.py reads the FFmpegKit of every stock app given.
-        parts['ffmpegkit'] = {name: external(getattr(args, name), 'Frameworks/ffmpegkit.framework/ffmpegkit')
-                              for name in ('app1021', 'app1037') if getattr(args, name, None)}
-        app = Path(args.app1021) if args.app1021 else None
-        parts['app1021'] = {rel: sha_file(app / rel) if app and (app / rel).is_file() else 'absent' for rel in (
+        # host_selectors.py reads the FFmpegKit.
+        app = Path(args.app1037)
+        parts['app1037'] = {rel: sha_file(app / rel) if (app / rel).is_file() else 'absent' for rel in (
             'Info.plist', 'Runner', 'Frameworks/App.framework/App', 'Frameworks/Flutter.framework/Flutter',
-            'Frameworks/RayneoNet.framework/RayneoNet')}
-        # Absent from the key when not given, so a gate without TURBO_APP1037 keeps its earlier keys.
-        if args.app1037:
-            parts['app1037'] = {rel: sha_file(Path(args.app1037) / rel) if (Path(args.app1037) / rel).is_file() else 'absent' for rel in (
-                'Info.plist', 'Runner', 'Frameworks/App.framework/App', 'Frameworks/Flutter.framework/Flutter',
-                'Frameworks/RayneoNet.framework/RayneoNet')}
+            'Frameworks/RayneoNet.framework/RayneoNet', 'Frameworks/ffmpegkit.framework/ffmpegkit')}
         releases = json.loads((REPO / 'ios-addon/releases.json').read_text())['releases']
         stock = {}
         for name, release in releases.items():
@@ -114,7 +110,6 @@ def key(half, args):
                 path = Path(args.inputs) / package['zip']['input']
                 stock[package['label']] = sha_file(path) if path.is_file() else 'absent'
         parts['stockPackages'] = stock
-        parts['stock'] = sha_file(args.stock)
         # The firmware of test.py's 1.0.37 host groups (its --stock-1722 default).
         stock1722 = Path(args.inputs) / 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip'
         parts['stock1722'] = sha_file(stock1722) if stock1722.is_file() else 'absent'
@@ -183,15 +178,14 @@ def main():
     parser.add_argument('--inputs', required=True)
     parser.add_argument('--stock')
     parser.add_argument('--toolchain')
-    parser.add_argument('--app1021')
     parser.add_argument('--app1037')
     parser.add_argument('--out')
     parser.add_argument('--key')
     parser.add_argument('--report')
     args = parser.parse_args()
     if args.command == 'check':
-        if not (args.stock and args.out and (args.toolchain or args.half == 'phone')):
-            parser.error('check needs --stock, --out and (firmware) --toolchain')
+        if not (args.stock and args.out and args.toolchain and (args.half == 'firmware' or args.app1037)):
+            parser.error('check needs --stock, --out, --toolchain and (phone) --app1037')
         return check(args)
     if not (args.key and args.report):
         parser.error('record needs --key and --report')

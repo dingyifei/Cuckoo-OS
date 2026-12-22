@@ -2,7 +2,7 @@
 injection, and an injection cannot slip into a release build by accident. Host only, no device.
 
 The guarantee is in the compiler (board-emu-v2/tb_switches.h, round 4): a nonzero TB_INJECT compiles only in an emuOnly
-tree or in a build.py --inject-twin N build (-DTB_INJECT=N -DTB_INJECT_TWIN=N, an INJECT-named ZIP, never a repin). The
+tree or in a build.py --inject-twin N build (-DTB_INJECT=N -DTB_INJECT_TWIN=N, an INJECT-named ZIP, never a release). The
 header refuses anything else with #error, and every TB_INJ(k) site carries a negative-size array whenever the switch is not
 allowed at that point, so a TB_INJECT defined or changed after the header is refused at the site.
 
@@ -17,7 +17,7 @@ the container it fails, it never falls back to the host compiler. It checks:
    and over the build: one guarded site per twin 1..13, and their number equals the TB_INJ use sites a plain text scan of
    firmware/src and firmware/include finds (a new site without the guard fails).
 2. The refusals: build.py's check_inject refuses the twin pair under a release label and TB_INJECT without its
-   allow-define; twin_label refuses a non-release label; build() refuses --inject-twin on a repin; the compiler refuses
+   allow-define; twin_label refuses a non-release label; the compiler refuses
    board.c with -DTB_INJECT=3 alone or with a mismatched TB_INJECT_TWIN, and compiles it as the twin pair.
 3. Plants in scratch copies of the firmware tree (the unplanted copy must pass): rounds 1 to 3's fifteen and round 4's
    stamp-guarded include (A1) and __clang_major__ guard (A8). Each must be caught by a rule above or refused by the guard
@@ -211,13 +211,6 @@ def refusals(llvm):
         fails.append('check_inject does not accept the twin 3 flags under the twin label')
     if not refused(lambda: build.twin_label('EMU-ONLY-X', 3)) or not refused(lambda: build.twin_label(label, 14)):
         fails.append('twin_label accepted an EMU label or N 14')
-    with tempfile.TemporaryDirectory(prefix='tb-twin-') as tmp:
-        try:
-            build.build(Path(tmp) / 'no-stock.zip', llvm, Path(tmp) / 'out', repin=True, twin=3)
-            fails.append('build() ran --inject-twin on a repin')
-        except AssertionError as e:
-            if 'never on a repin' not in str(e):
-                fails.append('build() refused a twin repin for another reason: %s' % e)
     ok, err = compiles(FW, llvm, ['-DTB_INJECT=3'])
     if ok or GUARD_ERROR not in err:
         fails.append('board.c with -DTB_INJECT=3 alone was not refused by the tb_switches.h #error: %s' % err[-300:])
@@ -364,7 +357,7 @@ def inside(llvm):
         print('FAIL ' + x)
     if f:
         sys.exit(1)
-    print('  refusals: check_inject (twin pair under %s, no allow-define, mismatched N), twin_label, a twin repin; the compiler '
+    print('  refusals: check_inject (twin pair under %s, no allow-define, mismatched N), twin_label; the compiler '
           'refuses TB_INJECT 3 alone and with TB_INJECT_TWIN 4, and compiles twin 3' % load_build(FW).release_label())
     before = '#include "board.h"'
     B = 'src/board-emu-v2/board.c'
@@ -412,9 +405,6 @@ def inside(llvm):
             if after == text:
                 print('FAIL plant %s did not apply' % name); sys.exit(1)
             target.write_text(after)
-            if rel == 'build.py':   # a changed build.py reaches a build only through --repin, which drops identityCarryOver
-                inputs = json.loads((root / 'build-inputs.json').read_text()); inputs.pop('identityCarryOver', None)
-                (root / 'build-inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
             if extra:
                 (root / extra[0]).write_text(extra[1])
             f, _, _ = check(root, llvm)

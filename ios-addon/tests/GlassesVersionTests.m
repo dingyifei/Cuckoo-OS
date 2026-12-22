@@ -78,7 +78,7 @@ int main(int argc,char **argv){@autoreleasepool{
     for(NSString *key in pairs)for(NSString *lang in @[TIOLangEnglish,TIOLangChinese]){
         NSString *first=TIOTextForLanguage(key,lang),*second=TIOTextForLanguage(pairs[key],lang);
         assert(![second isEqual:pairs[key]]&&![second isEqual:first]);
-        if(table[key]&&![key isEqual:@"ota.install.after"])assert([second containsString:@"1.0.7.22"]);
+        if(table[key])assert([second containsString:@"1.0.7.22"]);
         // Glasses with older firmware stop at both ends and look the same from here, so the menu's help says what each does.
         if([key isEqual:@"menu.info.layout"])assert([second containsString:[lang isEqual:TIOLangChinese]?@"再转一次":@"next turn"]&&[second containsString:[lang isEqual:TIOLangChinese]?@"使用较旧的固件时":@"With older firmware"]);
     }

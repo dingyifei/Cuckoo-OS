@@ -1,12 +1,11 @@
 // D5: the stock teleprompter's rayneonet_sendFile is the one stock file send the
-// OTA guard lets through, on the 1.0.21 download-only host and on the full 1.0.21
-// host, and on the two 1.0.37 hosts, where the cleaned copy of a script passes too
-// (below Library/Application Support only).
+// OTA guard lets through, on the download-only and on the full 1.0.37 host. The cleaned
+// copy of a script passes too (below Library/Application Support only).
 // Runs the unchanged phone policy (ExperimentalOTAFlash.m adapted by test.py
-// exactly like ios1021-download-guard) against fake app containers in a temp directory.
+// exactly like ios1037-host) against fake app containers in a temp directory.
 // No device, network or signing.
 //
-// test.py builds this file in the same five TIO_* flag sets as ios1021-download-guard (two with the wire log)
+// test.py builds this file in the same five TIO_* flag sets as ios1037-host (one with the wire log)
 // and requires the same sweep= digest from each: the allow-list depends on no flag.
 #import "TMG4WizardHost.h"
 #import "HostCompatibility.h"
@@ -330,7 +329,7 @@ static void EdgeCases(NSString *C){
 // The cleaned copy 1.0.37 sends of a script with a character the glasses can't draw: <taskId>.venus1-cache/<taskId>.
 // It passes below Library/Application Support only. Below Documents every copy is refused for its place alone, so the other
 // reasons (names, links, size, archives) are tested by the first half of the loop.
-// Sets the app version itself, so both test.py groups record the same verdicts for 1.0.37 and for 1.0.21.
+// Sets the app version itself: any other one, such as 1.0.21, gets no copy through.
 static void CopyCases(NSString *C){
     char real[PATH_MAX];assert(realpath(C.UTF8String,real));NSString *R=@(real);
     NSString *Other=@"11111111-2222-4333-8444-555555555555",*folder=[Lower stringByAppendingString:@".venus1-cache"],*copy=[NSString stringWithFormat:@"%@/%@",folder,Lower];
@@ -399,12 +398,11 @@ static void HostCases(BOOL downloadOnly){
     NSDictionary *call=@{@"method":@"rayneonet_sendFile",@"arguments":Args(lib,Lower)};
     assert(TIOStockTeleprompterSendAllowed(@"rayneonet_sendFile",Args(lib,Lower),0));
     assert(!TIOStockTeleprompterSendAllowed(@"rayneonet_sendFile",Args(lib,Lower),1));
-    // The cleaned copy through the whole guard: passes on 1.0.37 at stage 0, refused on 1.0.21. Asserted, not recorded: the two groups share one digest.
-    BOOL copies=[TFH_VERSION isEqualToString:@"1.0.37"];
+    // The cleaned copy through the whole guard: passes at stage 0. Asserted, not recorded in the sweep.
     NSString *copy=Put([NSString stringWithFormat:@"%@/%@/%@.venus1-cache/%@",Home,Lib,Lower,Lower],Text(4096));
     NSDictionary *copyCall=@{@"method":@"rayneonet_sendFile",@"arguments":Args(copy,Lower)},*copySnap=nil;
-    assert(TIOOTAFlashBlockCall(copyCall)==!copies);assert(TIOOTAFlashBlockCallSnapshot(copyCall,&copySnap)==!copies);
-    assert(copies?[copySnap isEqual:copyCall[@"arguments"]]:copySnap==nil);
+    assert(!TIOOTAFlashBlockCall(copyCall));assert(!TIOOTAFlashBlockCallSnapshot(copyCall,&copySnap));
+    assert([copySnap isEqual:copyCall[@"arguments"]]);
     // The same copy below Documents, where the script passes: refused on every host.
     NSString *docCopy=Put([NSString stringWithFormat:@"%@/%@/%@.venus1-cache/%@",Home,Doc,Lower,Lower],Text(4096));
     NSDictionary *docCall=@{@"method":@"rayneonet_sendFile",@"arguments":Args(docCopy,Lower)},*docSnap=@{};
@@ -507,11 +505,11 @@ int main(void){@autoreleasepool{
     PureCases(@(real));
     EdgeCases(Home);
     CopyCases(Home);
-    // The download-only host of the fixture's app version (1.0.21, or 1.0.37 with -DTFH_HOST_1037=1).
+    // The download-only host.
     Host=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":TFH_VERSION,@"CFBundleVersion":TFH_BUILD,@"TIOHostProfile":TFH_DOWNLOAD_PROFILE};
     Image=FakeImage(TFH_UUID);
     HostCases(YES);TIOOTARecordTransportHookReady();HostCases(YES);
-    BOOL flashBuild=TIOOTAFlashBuild(); // what test.py checks per flag set, as for ios1021-download-guard
+    BOOL flashBuild=TIOOTAFlashBuild(); // what test.py checks per flag set, as for ios1037-host
     // The full host, at stage 0.
     Host=TFHFullInfo();
     NSString *sweep=[Bits copy];

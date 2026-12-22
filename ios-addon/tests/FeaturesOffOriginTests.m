@@ -1,11 +1,11 @@
-// C40: whose call it is, in the wire log and in the counts on its page, through the real hook (GlassesChannelHook.m), the real flash
+// Whose call it is, in the wire log and in the counts on its page, through the real hook (GlassesChannelHook.m), the real flash
 // gate (ExperimentalOTAFlash.m with test.py's host seams), ProtocolContext.m, WireLog.m and WireLogUI.m.
-// argv: 1037 | 1021 <StockReply dylib>. The stock app's calls carry a reply block from that library, ours one from this program.
-// 1037, no features: one call of RayNeo's, one of ours and one without a reply block count apart, and the log says the same. The
+// argv: off | on <StockReply dylib>. The stock app's calls carry a reply block from that library, ours one from this program.
+// off, no features: one call of RayNeo's, one of ours and one without a reply block count apart, and the log says the same. The
 // path on which the addon hands a stock call on in another form leaves it RayNeo's: the gate's checked copy of a teleprompter file.
-// A teleprompter list goes straight on, RayNeo's (C41 removed C34's list hold, which kept it back and sent it on later as ours). So
-// 0 cuckoo calls means 0 calls of ours; the call of ours reads as cuckoo, so that check can fail.
-// 1021, features on: the same calls, with the same owners. The page has no counts there, as before C40.
+// A teleprompter list goes straight on, RayNeo's. So 0 cuckoo calls means 0 calls of ours; the call of ours reads as cuckoo, so that
+// check can fail.
+// on, every feature: the same calls, with the same owners and the same counts.
 #import "FeaturesOffHarness.h"
 #import <UIKit/UIKit.h>
 #import "GlassesChannelHook.h"
@@ -93,10 +93,10 @@ static NSArray<NSDictionary *> *Records(NSURL *dir){
 }
 
 int main(int argc,char **argv){@autoreleasepool{
- CHECK(argc==3&&(!strcmp(argv[1],"1037")||!strcmp(argv[1],"1021")));BOOL recorder=!strcmp(argv[1],"1037");Features=!recorder;
+ CHECK(argc==3&&(!strcmp(argv[1],"off")||!strcmp(argv[1],"on")));Features=Gate=!strcmp(argv[1],"on");
  void *library=dlopen(argv[2],RTLD_NOW);CHECK(library);MakeStockReply=dlsym(library,"StockReply");CHECK(MakeStockReply);
- Host=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":recorder?@"1.0.37":@"1.0.21",@"CFBundleVersion":recorder?@"557":@"1",@"TIOHostProfile":recorder?@"ios1037":@"ios1021"};
- Image=FakeImage(recorder?@"539482CD-EB3C-3A17-B4F2-620F527DF8A0":@"74DA0780-DCF0-384F-9E84-1AC12F56CDF5");CHECK(TIOHostFullImageMatches(Image,Host));
+ Host=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":@"1.0.37",@"CFBundleVersion":@"557",@"TIOHostProfile":@"ios1037"};
+ Image=FakeImage(@"539482CD-EB3C-3A17-B4F2-620F527DF8A0");CHECK(TIOHostFullImageMatches(Image,Host));
  NSFileManager *fm=NSFileManager.defaultManager;NSString *root=[NSTemporaryDirectory() stringByAppendingPathComponent:[@"origin-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  char real[PATH_MAX];CHECK([fm createDirectoryAtPath:root withIntermediateDirectories:YES attributes:nil error:nil]&&realpath(root.UTF8String,real));Home=@(real);
  NSString *load=[NSTemporaryDirectory() stringByAppendingPathComponent:@"TurboIOPrivateAddon-load.txt"];CHECK([@"" writeToFile:load atomically:YES encoding:NSUTF8StringEncoding error:nil]);
@@ -112,7 +112,7 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK([fm createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil]&&[[@"A talk" dataUsingEncoding:NSUTF8StringEncoding] writeToFile:file atomically:NO]);
  NSDictionary *send=@{@"deviceId":Peer,@"filePath":file,@"taskId":task};Stock(@"rayneonet_sendFile",send);
  CHECK(ToPlugin.count==2&&[[ToPlugin[1] method] isEqual:@"rayneonet_sendFile"]&&[[ToPlugin[1] arguments] isEqual:send]);   // the gate let its copy through
- Stock(@"rayneonet_sendMessage",List());CHECK(ToPlugin.count==3);   // straight on, on both hosts
+ Stock(@"rayneonet_sendMessage",List());CHECK(ToPlugin.count==3);   // straight on
  CHECK(Traffic(@"stockCalls")==3&&Traffic(@"cuckooCalls")==0&&Traffic(@"unknownCalls")==0&&TIOGlassesChannelStockTrafficSeen());
  // 2. One call without a reply block, one of ours.
  Send(@"rayneonet_sendMessage",Message(7,[NSData data]),nil);CHECK(Traffic(@"cuckooCalls")==0&&Traffic(@"unknownCalls")==1);
@@ -140,14 +140,12 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK([calls isEqual:(@[@"rayneo",@"rayneo",@"rayneo",@"unknown",@"cuckoo"])]);
 
  // 4. The page and the load file.
- UITableViewController *page=(UITableViewController *)TIOWireLogController();NSInteger sections=[page numberOfSectionsInTableView:page.tableView];CHECK(sections==(recorder?4:3));
- if(recorder){
-  CHECK([page tableView:page.tableView numberOfRowsInSection:3]==2);NSString *(^row)(NSInteger)=^(NSInteger r){return [page tableView:page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:r inSection:3]].textLabel.text;};
-  CHECK([row(0) isEqual:@"Sent by Cuckoo OS since launch: 1"]&&[row(1) isEqual:@"Sender not known since launch: 1"]);
- }
+ UITableViewController *page=(UITableViewController *)TIOWireLogController();NSInteger sections=[page numberOfSectionsInTableView:page.tableView];CHECK(sections==4);
+ CHECK([page tableView:page.tableView numberOfRowsInSection:3]==2);NSString *(^row)(NSInteger)=^(NSInteger r){return [page tableView:page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:r inSection:3]].textLabel.text;};
+ CHECK([row(0) isEqual:@"Sent by Cuckoo OS since launch: 1"]&&[row(1) isEqual:@"Sender not known since launch: 1"]);
  NSString *text=[NSString stringWithContentsOfFile:load encoding:NSUTF8StringEncoding error:nil];
  CHECK([text containsString:@"stockTraffic=1; first stock call rayneonet_sendMessage"]);
- CHECK([text containsString:@"cuckooCalls=1; first cuckoo call rayneonet_sendMessage"]==recorder&&[text containsString:@"unknownCalls=1; first unknown call rayneonet_sendMessage"]==recorder);
+ CHECK([text containsString:@"cuckooCalls=1; first cuckoo call rayneonet_sendMessage"]&&[text containsString:@"unknownCalls=1; first unknown call rayneonet_sendMessage"]);
  [fm removeItemAtPath:root error:nil];
  printf("PASS: %s: 3 calls of RayNeo's, 1 of ours, 1 unknown, the same in the counts and the log; a teleprompter file and list stay RayNeo's (%u checks)\n",argv[1],Checks);
 }return 0;}

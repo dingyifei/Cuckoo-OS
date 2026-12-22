@@ -150,7 +150,7 @@ RayNeo（雷鸟）iO 眼镜的非官方 SDK 和一组修改版构建。它分两
 ## 刷写之前
 
 - 刷写可能让眼镜无法使用，且不保证能恢复。刷写风险由你自己承担。
-- 按 [OTA.md](ios-addon/OTA.md) 操作。只刷[发布记录](ios-addon/RELEASE.md)为当前这一对列出的 ZIP，并且只在 SHA-256 一致时刷。绝不要刷其中标为已作废的 ZIP。
+- 按 [OTA.md](ios-addon/OTA.md) 操作。只刷[发布记录](ios-addon/RELEASE.md)为当前这一对列出的 ZIP，并且只在 SHA-256 一致时刷。绝不要刷 [Never flash these](ios-addon/RELEASE.md#never-flash-these)（绝不要刷这些）一节列出的 ZIP。
 - 回到更旧的 Strix OS 版本未经测试。
 - 保持 RayNeo 的自动更新和 AI 更新关闭。
 - 每个新构建都要覆盖安装在现有的 RayNeo App 上。绝不要删除它：删除会清掉配对和刷写门禁的状态。
@@ -161,7 +161,7 @@ RayNeo（雷鸟）iO 眼镜的非官方 SDK 和一组修改版构建。它分两
 
 ## 构建
 
-你需要自己的两个 RayNeo AI 版本的解密副本：[当前版本](#当前版本)一节写明的版本（构建在其中运行），以及检查仍会读取的 1.0.21 (1)。还需要自己的签名配置，以及一个放在仓库外的 `package.env` 文件。脚本通过 `$TURBO_INPUTS` 找到这个文件。下面的命令都不会碰设备。
+你需要自己的 RayNeo AI 解密副本，版本见[当前版本](#当前版本)一节，构建在其中运行。还需要自己的签名配置，以及一个放在仓库外的 `package.env` 文件。脚本通过 `$TURBO_INPUTS` 找到这个文件。下面的命令都不会碰设备。
 
 1. 每次提交运行检查：`bash scripts/turbo-gate.sh`。如果某一半（固件或手机）的输入与一次已记录的通过完全相同，就跳过那一半。
 2. 打包前运行全部检查，不用缓存：`bash scripts/turbo-gate.sh --candidate`。发布时用 `--release`，它还会运行只在发布时做的固件检查，并逐个检查预览页面。
