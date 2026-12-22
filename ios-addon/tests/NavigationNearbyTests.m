@@ -85,6 +85,7 @@ static void Requests(void){
     w=Fresh(YES,NO,&s);w.app=@"background";[s glassesAsked];w.now+=59;w.app=@"active";Front();assert(Lists(@"no-position"));Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));PageUp(s,YES);assert(Lists(@"shown")&&!List.why&&[List.recent[0][@"app"] isEqual:@"background"]);
     // Asked again meanwhile: the first keeps its reason, the second goes on.
     w=Fresh(YES,NO,&s);w.app=@"inactive";[s glassesAsked];w.now+=5;[s glassesAsked];w.app=@"active";Front();assert(Lists(@"no-position background")&&[List.recent[1][@"app"] isEqual:@"inactive"]);
+    w=Fresh(YES,NO,&s);[s glassesAsked];w.now+=3;[s glassesAsked];Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));PageUp(s,YES);assert(w.starts.count==1&&Lists(@"shown no-position"));
     // In front when they asked, behind when the position came, in an app that may not locate there.
     w=Fresh(YES,NO,&s);Background=NO;[s glassesAsked];Streets(s,Town());w.app=@"background";See(s,w,Walk(0,5,5,90,1.4,0));assert(!w.starts.count&&Lists(@"background")&&[List.recent[0][@"app"] isEqual:@"active"]);Background=YES;
     // What the button starts is no question of the glasses, and doesn't go on with an old one.

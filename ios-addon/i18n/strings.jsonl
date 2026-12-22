@@ -1092,20 +1092,20 @@
 {"key":"nav.asked.glasses-older","en":"These glasses don't know this map. They need newer firmware.","zh":"这副眼镜不支持此地图，需要更新的固件。"}
 {"key":"nav.asked.glasses-page","en":"The glasses couldn't show the map: its page was closed, or the display was busy.","zh":"眼镜无法显示地图：页面已关闭，或显示正忙。"}
 {"key":"nav.asked.glasses-unpaired","en":"The glasses said the phone isn't connected.","zh":"眼镜表示手机未连接。"}
-{"key":"nav.asked.kept","en":"This list shows the newest 10. The phone keeps 30: the time, whether RayNeo AI was in front, and the result. Never your position. A second press within a few seconds isn't listed. If another recent try is missing, it didn't reach Cuckoo OS.","zh":"此处显示最近 10 次。手机保留 30 次：时间、RayNeo AI 是否在前台，以及结果，绝不保存你的位置。几秒内的再次按压不会列出。如果最近的其他尝试不在列表中，说明请求没有到达 咕咕OS。"}
+{"key":"nav.asked.kept","en":"This list shows the newest 10. The phone keeps 30: the time, whether RayNeo AI was in front, and the result. Never your position. A second press while the map is on its way isn't listed. If another recent try is missing, it didn't reach Cuckoo OS.","zh":"此处显示最近 10 次。手机保留 30 次：时间、RayNeo AI 是否在前台，以及结果，绝不保存你的位置。地图发往眼镜途中的再次按压不会列出。如果最近的其他尝试不在列表中，说明请求没有到达 咕咕OS。"}
 {"key":"nav.asked.link-lost","en":"The connection to the glasses dropped.","zh":"与眼镜的连接中断。"}
 {"key":"nav.asked.location-off","en":"Location is off for RayNeo AI.","zh":"RayNeo AI 的定位已关闭。"}
 {"key":"nav.asked.location-question","en":"iOS was still asking whether RayNeo AI may use your location.","zh":"iOS 仍在询问是否允许 RayNeo AI 使用定位。"}
 {"key":"nav.asked.music-page","en":"The music page on the glasses was still open.","zh":"眼镜上的音乐页仍然打开。"}
 {"key":"nav.asked.no-answer","en":"The map was sent, but no answer came from the glasses in time.","zh":"地图已发送，但没有及时收到眼镜的回应。"}
 {"key":"nav.asked.no-glasses","en":"Cuckoo OS didn't know yet which glasses are connected. Try again.","zh":"咕咕OS 当时还不知道连接的是哪副眼镜。请再试一次。"}
-{"key":"nav.asked.no-position","en":"No position came within a minute.","zh":"一分钟内没有得到位置。"}
+{"key":"nav.asked.no-position","en":"No position had come yet.","zh":"当时还没有得到位置。"}
 {"key":"nav.asked.none","en":"No requests yet.","zh":"还没有请求。"}
 {"key":"nav.asked.other-glasses","en":"Another pair of glasses asked, not the one in use.","zh":"发出请求的是另一副眼镜，不是正在使用的这副。"}
 {"key":"nav.asked.page-dark","en":"The glasses took the map, but its page wasn't open.","zh":"眼镜已收到地图，但页面没有打开。"}
 {"key":"nav.asked.phone-refused","en":"The phone couldn't start or keep the map.","zh":"手机未能启动或保持地图。"}
 {"key":"nav.asked.rough-position","en":"Only rough positions came. Check that Precise Location is on, or go under the open sky.","zh":"只得到粗略位置。请确认“精确位置”已打开，或到空旷处再试。"}
-{"key":"nav.asked.route","en":"A route was running. The glasses show the route instead.","zh":"当时有路线正在导航，眼镜显示的是路线。"}
+{"key":"nav.asked.route","en":"A route was running, so the map without a route wasn't shown.","zh":"当时有路线正在导航，因此没有显示无路线时的地图。"}
 {"key":"nav.asked.session-busy","en":"An earlier transfer to the glasses wasn't finished.","zh":"之前发往眼镜的传输尚未完成。"}
 {"key":"nav.asked.shown","en":"The map opened.","zh":"地图已打开。"}
 {"key":"nav.asked.switched-off","en":"Map without a route is off on the phone. Turn it on under Options.","zh":"手机上的“无路线时的地图”已关闭。请在“选项”中开启。"}
