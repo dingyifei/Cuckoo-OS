@@ -11,7 +11,7 @@ static TIOLanguageFlagLink *Link(void){
   id stage=TIOOTAFlashStatus()[@"stage"];
   return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
  } clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(TIOFeature_glassesLanguage,15,data);}];
-  // The Glasses page shows the confirmed language and learns of a change from here, posted after -status has returned.
+  // Developer's Language status row shows the link's state and learns of a change from here, posted after -status has returned.
   link.changed=^{dispatch_async(dispatch_get_main_queue(),^{[NSNotificationCenter.defaultCenter postNotificationName:TIOLanguageFlagDidChangeNotification object:nil];});};
  });return link;
 }

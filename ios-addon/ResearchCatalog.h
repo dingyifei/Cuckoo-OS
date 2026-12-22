@@ -64,12 +64,14 @@ FOUNDATION_EXPORT NSString *TIOHubPageOfKey(NSString *key, NSString *profile);
 /* The pages a user passes from the root to reach a page, the root first and the page last; nil when the host has no
  * such page. */
 FOUNDATION_EXPORT NSArray<NSString *> *TIOHubPathToPage(NSString *page, NSString *profile);
+/* The line under the language choice. own: these glasses said that they use the language RayNeo AI sets for them
+ * (TIOGlassesOwnLanguage); without it their pages follow this choice. */
+FOUNDATION_EXPORT NSString *TIOHubLanguageFooter(BOOL own);
 
 /* The value a row shows on the right: the current state in a word or two, never a description; nil for none. Bounded to
  * 40 composed characters (20 in Chinese), the ellipsis included. facts holds what the phone knows, in memory (Addon.m
  * reads it; nothing here asks the glasses):
  *   language        the stored UI language choice: auto, en or zh
- *   glassesLanguage the language flag link's status (TIOLanguageFlagStatus): a language only once the glasses confirmed it
  *   mode            NSNumber, the chosen responder
  *   model           the custom model's name
  *   hermesReady     NSNumber BOOL: Hermes' address and key are saved

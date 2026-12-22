@@ -30,9 +30,8 @@ GROUPS = {
     'settings': (['Assistant', 'Voice', 'Privacy and data', 'App', ''], ['助手', '语音', '隐私与数据', '应用', '']),
     'developer': (['Logs', 'Status', 'Tests', 'Labs', 'Tools'], ['日志', '状态', '测试', '实验室', '工具']),
 }
-# Rows a page must have: the one language setting shows in Settings and, as the glasses' language, on Glasses. Home has
-# no rows (its tiles are not table rows); the group check above pins that.
-REQUIRED = {'hub': set(), 'glasses': {'hub-experimentalOTA', 'hub-glassesLanguage', 'hub-textSize', 'hub-glassesLock', 'hub-chargeLimit', 'hub-glassesBattery'},
+# Rows a page must have. Home has no rows (its tiles are not table rows); the group check above pins that.
+REQUIRED = {'hub': set(), 'glasses': {'hub-experimentalOTA', 'hub-textSize', 'hub-glassesLock', 'hub-chargeLimit', 'hub-glassesBattery'},
             'settings': {'hub-language', 'hub-mode', 'hub-developer', 'hub-about'}, 'developer': {'hub-featureCodes', 'hub-status', 'hub-batteryLab'}}
 EXPECTED_OTA = {
     'missing-key': (1, False),

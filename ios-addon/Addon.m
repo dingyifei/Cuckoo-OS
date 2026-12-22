@@ -689,7 +689,6 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
 // What TIOHubValue needs for one row, read from the phone's own settings and memory.
 - (NSDictionary *)factsForKey:(NSString *)key {
     if ([key isEqual:@"language"]) return @{@"language":TIOUILanguageOverride()?:@"auto"};
-    if ([key isEqual:@"glassesLanguage"]) return @{@"glassesLanguage":TIOLanguageFlagStatus()?:@{}};
     if ([key isEqual:@"languageStatus"]) return @{@"languageStatus":TIOLanguageFlagStatus()[@"state"]?:@""};
     // Answer with names what answers now, which is not always what was chosen (AnswerModeInEffect).
     if ([key isEqual:@"mode"]) return @{@"mode":@(AnswerModeInEffect([Prefs integerForKey:@"mode"]))};
@@ -792,8 +791,8 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(cancelPanelTest) name:@"TIOResearchClosed" object:nil];
     for (NSString *name in @[@"TIOHubReload",TIOUILanguageDidChangeNotification,UIApplicationDidBecomeActiveNotification,TIOProtocolDeviceDidChangeNotification])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:name object:nil];
-    // The glasses confirm a language about two seconds after a choice or a return to the app; the rows that show it
-    // follow without a -refresh (which would ask the Glasses page's lock bits again).
+    // The glasses confirm a language about two seconds after a choice or a return to the app; Developer's row that says so
+    // follows without a -refresh (which would ask the Glasses page's lock bits again).
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(languageFlagChanged) name:TIOLanguageFlagDidChangeNotification object:nil];
     // The same for the charge limit: its row and the card's battery line follow a change, a reply or a retry.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(chargeLimitChanged) name:TIOChargeLimitDidChangeNotification object:nil];
@@ -808,15 +807,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(linkChanged) name:TIOProtocolLinkDidChangeNotification object:nil];
     [self refresh];
 }
-- (void)languageFlagChanged {
-    NSMutableArray<NSIndexPath *> *paths=[NSMutableArray new];
-    [self.sections enumerateObjectsUsingBlock:^(NSDictionary *group,NSUInteger section,BOOL *stop){
-        [group[@"rows"] enumerateObjectsUsingBlock:^(NSDictionary *row,NSUInteger index,BOOL *inner){
-            if ([@[@"glassesLanguage",@"languageStatus"] containsObject:row[@"key"]]) [paths addObject:[NSIndexPath indexPathForRow:(NSInteger)index inSection:(NSInteger)section]];
-        }];
-    }];
-    if (paths.count) [self.tableView reloadRowsAtIndexPaths:paths withRowAnimation:UITableViewRowAnimationNone];
-}
+- (void)languageFlagChanged {[self reloadRow:@"languageStatus"];}
 - (void)chargeLimitChanged {[self linkChanged];[self reloadRow:@"chargeLimit"];}
 - (void)textSizeChanged {[self reloadRow:@"textSize"];}
 - (void)reloadRow:(NSString *)key {
@@ -1104,16 +1095,16 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
     else if ([key isEqual:@"dashboardEditor"]) {
         TCEAIConfigure(^NSDictionary *{NSString *e=[Prefs stringForKey:@"endpoint"]?:@"";return @{@"endpoint":e,@"model":[Prefs stringForKey:@"model"]?:@"",@"key":ReadKey(e)?:@"",@"disableThinking":@([Prefs boolForKey:@"deepseekDisableThinking"])};});
         screen=TCEEditorController();
-    } else if ([key isEqual:@"language"] || [key isEqual:@"glassesLanguage"]) {
-        // One setting: the phone's language also decides what the glasses are told (LanguageFlagRuntime.m), so both rows
-        // open the same choice.
+    } else if ([key isEqual:@"language"]) {
+        // The language of this app's pages. The pages on the glasses use the language RayNeo AI sets for the glasses, or with older
+        // firmware this choice, which LanguageFlagRuntime.m sends there. The line under the choice says which.
         NSArray *values=@[@"auto",@"en",@"zh"];
         NSUInteger found=[values indexOfObject:TIOUILanguageOverride()];NSInteger selected=found==NSNotFound?0:(NSInteger)found;
         TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:@[
             [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.auto") detail:TIOText(@"hub.language.auto.detail")],
             [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.en") detail:TIOText(@"hub.language.en.detail")],
             [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.zh") detail:TIOText(@"hub.language.zh.detail")]] current:selected];
-        screen=[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.language") model:model footer:TIOText(@"hub.language.footer") chose:^(NSInteger index){
+        screen=[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.language") model:model footer:TIOHubLanguageFooter(TIOGlassesOwnLanguage()!=nil) chose:^(NSInteger index){
             if (index<0 || index>=values.count) return;
             TIOSetUILanguageOverride(values[index]);
             // WP1's setter invalidates its cache but does not post here.

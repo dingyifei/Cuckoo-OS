@@ -50,7 +50,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(void) {
     return @{
         @"": @[@[@(TIOHubGroupTiles), tiles]],
         @"glasses": @[@[@(TIOHubGroupFirmware), @[@"experimentalOTA"]],
-                      @[@(TIOHubGroupOnGlasses), @[@"menuLayout",@"dashboardEditor",@"developerApps",@"reminders",@"glassesLanguage",@"textSize"]],
+                      @[@(TIOHubGroupOnGlasses), @[@"menuLayout",@"dashboardEditor",@"developerApps",@"reminders",@"textSize"]],
                       @[@(TIOHubGroupProtect), @[@"glassesLock",@"chargeLimit"]],
                       @[@(TIOHubGroupDetails), @[@"glassesBattery"]]],
         @"settings": @[@[@(TIOHubGroupAssistant), @[@"mode",@"api",@"hermes",@"search",@"knowledge",@"aboutMe"]],
@@ -163,7 +163,7 @@ static NSSet<NSString *> *OldKeys(void) {
 static void CheckAccounting(NSString *profile) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
                                            @"thinking",@"apiTest",@"searchTest"]];
-    NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"cameraCounters",@"testReplies",
+    NSSet *added = [NSSet setWithArray:@[@"about",@"developer",@"featureCodes",@"cameraCounters",@"testReplies",
                                          @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump",@"notifCounts",@"reminders",@"textSize",@"hermes",@"glassesShell"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys() mutableCopy];[want minusSet:removed];[want unionSet:added];
@@ -187,7 +187,7 @@ static void CheckDownloadOnly(NSString *profile) {
     for (NSString *page in @[@"lifelog",@"glasses",@"settings",@"developer",@"assistantMore"]) {
         assert(TIOHubSectionsForProfile(page, profile).count == 0 && TIOHubPathToPage(page, profile) == nil);
     }
-    assert(!RowForKey(download, @"experimentalOTA") && !RowForKey(download, @"mode") && !RowForKey(download, @"glassesLanguage"));
+    assert(!RowForKey(download, @"experimentalOTA") && !RowForKey(download, @"mode"));
     // Pause music follows Read answers aloud: neither is on this host.
     assert(!RowForKey(download, @"tts") && !RowForKey(download, @"pauseMusic"));
     NSDictionary *exportRow = RowForKey(download, @"firmwareExport");
@@ -204,7 +204,7 @@ static void CheckFeatures(void) {
     NSDictionary<NSString *, NSArray *> *rowsOf = @{
         @"base":@[@"experimentalOTA",@"language",@"about",@"developer",@"wireLog",@"status",@"firmwareExport",@"featureCodes"],@"status":@[@"diagnosticsRuntime"],
         @"navigation":@[@"navigation"],@"camera":@[@"camera",@"cameraCounters"],@"focus":@[@"focus"],@"music":@[@"music",@"testBench"],@"localTranslation":@[@"localTranslation"],@"recordings":@[@"recordings"],
-        @"menu":@[@"menuLayout",@"textSize"],@"cards":@[@"dashboardEditor",@"dashboardCard",@"a2ui"],@"apps":@[@"developerApps"],@"glassesLanguage":@[@"glassesLanguage",@"languageStatus"],
+        @"menu":@[@"menuLayout",@"textSize"],@"cards":@[@"dashboardEditor",@"dashboardCard",@"a2ui"],@"apps":@[@"developerApps"],@"glassesLanguage":@[@"languageStatus"],
         @"lock":@[@"glassesLock"],@"chargeLimit":@[@"chargeLimit"],@"battery":@[@"glassesBattery",@"batteryLab"],
         @"voice":@[@"mode",@"api",@"hermes",@"aboutMe",@"tts",@"ttsSpeed",@"exit",@"capture",@"history",@"archive",@"tools",@"prompt",@"testReplies",@"ttsTest"],
         @"webSearch":@[@"search"],@"knowledge":@[@"knowledge"],@"assistantAudio":@[@"pauseMusic"],@"appleAI":@[@"appleAI"],@"todoCreate":@[@"todoTest"],
@@ -294,12 +294,11 @@ static void CheckValues(BOOL chinese) {
     Expect(@"language", @{@"language":@"en"}, @"English");
     Expect(@"language", @{@"language":@"zh"}, w(@"Chinese", @"中文"));
     Expect(@"language", @{}, w(@"Automatic", @"自动"));
-    // The glasses' language only once they confirmed it; sending, idle, unsupported or a refusal is not a language.
-    Expect(@"glassesLanguage", @{@"glassesLanguage":@{@"state":@"acked",@"lang":@1,@"source":@2,@"lastAckAge":@0}}, w(@"Chinese", @"中文"));
-    Expect(@"glassesLanguage", @{@"glassesLanguage":@{@"state":@"acked",@"lang":@0,@"source":@2,@"lastAckAge":@4}}, @"English");
-    for (NSString *state in @[@"idle",@"sending",@"unsupported",@"blocked",@"failed"])
-        Expect(@"glassesLanguage", @{@"glassesLanguage":@{@"state":state,@"lang":@1,@"source":@0,@"lastAckAge":@-1}}, w(@"Not synced", @"未同步"));
-    Expect(@"glassesLanguage", @{}, w(@"Not synced", @"未同步"));
+    // The glasses' language has no row. The Language page says where it comes from: from RayNeo AI on glasses that said so, else from here.
+    assert(TIOHubFeatureOfKey(@"glassesLanguage") == -1 && !RowForKey(TIOHubCatalog(), @"glassesLanguage"));
+    Expect(@"glassesLanguage", @{@"glassesLanguage":@{@"state":@"acked",@"lang":@1,@"source":@2,@"lastAckAge":@0}}, nil);
+    assert([TIOHubLanguageFooter(YES) isEqualToString:w(@"The glasses use the language set for them in RayNeo AI.", @"眼镜使用在 RayNeo AI 中为其设置的语言。")]);
+    assert([TIOHubLanguageFooter(NO) isEqualToString:w(@"The glasses use the same language.", @"眼镜也使用同一语言。")]);
     Expect(@"mode", @{@"mode":@0}, w(@"RayNeo assistant", @"RayNeo 助手"));
     Expect(@"mode", @{@"mode":@1}, w(@"Test replies", @"测试回复"));
     Expect(@"mode", @{@"mode":@2}, w(@"Custom model", @"自有模型"));

@@ -559,6 +559,8 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
     // <screen>-nokey: Custom model chosen with an endpoint and a model saved but no key, which Save allows; a turn stops
     // before sending, so nothing answers either (push-mode-nokey, settings-nokey).
     if ([screen hasSuffix:@"-nokey"]) {[NSUserDefaults.standardUserDefaults registerDefaults:@{@"previewAnswerMode":@2,@"previewEndpoint":@"https://example.com/v1/chat/completions",@"previewModel":@"my-model"}];screen=[screen substringToIndex:screen.length-6];}
+    // push-language-rayneo: the Language page with glasses that said they use the language set for them in RayNeo AI.
+    if ([screen isEqual:@"push-language-rayneo"]) {TIOSetGlassesOwnLanguage(TIOLangEnglish);screen=@"push-language";}
     NSString *fixture=Argument(@"--ota-fixture");
     BOOL wizard=HasArgument(@"--ota-wizard");
     if (fixture) {

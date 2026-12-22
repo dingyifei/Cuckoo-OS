@@ -44,7 +44,7 @@ The glasses pictures are drawn on a Mac by the firmware's own layout code, with 
 In the RayNeo app, the floating Cuckoo button opens Cuckoo OS. It has three places:
 
 - **Home** shows the glasses' status, a strip for anything running (a trip, the focus timer) and six tiles: Navigation, Camera remote, Focus timer, Music, Live captions and Recordings.
-- **Glasses**, opened by tapping the status card, holds the battery and charge limit, the firmware, the menu and wheel, your mini-apps, Reminders, the language and text size on the glasses, and the lock.
+- **Glasses**, opened by tapping the status card, holds the battery and charge limit, the firmware, the menu and wheel, your mini-apps, Reminders, the text size on the glasses, and the lock.
 - **Settings**, behind the gear, holds the assistant, voice, privacy and data, and the app's own language. Its last row opens **Developer**: logs, status pages, tests and labs.
 
 A path such as Cuckoo › Glasses › Glasses lock starts on Home.

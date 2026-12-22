@@ -36,7 +36,6 @@ static const TIOHubRowDefinition Rows[] = {
     {@"dashboardEditor", @"rectangle.3.group", 0, @"glasses", TIOHubGroupOnGlasses, @"TCE1", TIOFeature_cards},
     {@"developerApps", @"square.stack.3d.up", 0, @"glasses", TIOHubGroupOnGlasses, @"TAP1", TIOFeature_apps},
     {@"reminders", @"checkmark.circle", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_reminders},
-    {@"glassesLanguage", @"textformat", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_glassesLanguage},
     {@"textSize", @"textformat.size", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_menu},
     {@"glassesLock", @"lock", 0, @"glasses", TIOHubGroupProtect, @"", TIOFeature_lock},
     {@"chargeLimit", @"bolt.circle", 0, @"glasses", TIOHubGroupProtect, @"", TIOFeature_chargeLimit},
@@ -242,6 +241,8 @@ NSArray<NSString *> *TIOHubPathToPage(NSString *page, NSString *profile) {
     return path;
 }
 
+NSString *TIOHubLanguageFooter(BOOL own) {return own ? TIOText(@"hub.language.footer.rayneo") : TIOText(@"hub.language.footer");}
+
 // Value text is bounded by composed characters so a model name or diagnostic cannot split an emoji or exceed the
 // per-language budget of the value slot.
 static NSString *Bounded(NSString *value) {
@@ -266,13 +267,7 @@ static NSString *LanguageName(NSString *code) {
 NSString *TIOHubValue(NSString *key, NSDictionary *facts) {
     NSString *value = nil;
     if ([key isEqual:@"language"]) value = LanguageName(facts[@"language"]);
-    else if ([key isEqual:@"glassesLanguage"]) {
-        // The link says "acked" only after these glasses stored the language it sent (LanguageFlag.m); any other state
-        // (idle, sending, unsupported, a refusal) means no language is confirmed for the glasses connected now.
-        NSDictionary *flag = facts[@"glassesLanguage"];
-        BOOL confirmed = [flag isKindOfClass:NSDictionary.class] && [flag[@"state"] isEqual:@"acked"];
-        value = confirmed ? LanguageName([flag[@"lang"] integerValue] == 1 ? @"zh" : @"en") : TIOText(@"hub.status.glassesLanguage.unsynced");
-    } else if ([key isEqual:@"mode"]) {
+    else if ([key isEqual:@"mode"]) {
         // What answers now (Addon.m passes TIOAnswerModeInEffect): -1 when a question gets only an error reply.
         NSInteger mode = [facts[@"mode"] integerValue];
         NSString *kind = mode < 0 ? @"none" : mode == 1 ? @"test" : mode == 2 ? @"custom" : mode == 4 ? @"hermes" : @"official";
