@@ -196,9 +196,6 @@ PY
     [[ ! -e $aside/$ZIP ]] || stop "$aside/$ZIP exists; move it by hand"
     mkdir -p "$aside"; mv "$dest" "$aside/$ZIP"; moved=$aside/$ZIP
     echo "inputs: the earlier $ZIP ($old) moved to $aside/"
-    if [[ -n $(git -C "$R" log --oneline -S"$old" -- ios-addon/releases.json) ]]; then
-      echo "inputs: $old was in a committed releases.json: it needs a SUPERSEDED_ZIPS entry with its reason (tools/phone_pins.py and tests/phone_pins_test.py)" >&2
-    fi
   fi
   cp "$D/plain/$ZIP" "$dest.tmp"; placed=1; mv "$dest.tmp" "$dest"
   echo "inputs: $dest"
@@ -214,7 +211,7 @@ if [[ -n $phone ]]; then
   python3 -I "$FW/tools/phone_pins.py" --write "$R/ios-addon" --inputs "$TURBO_INPUTS"
   python3 -I "$FW/tools/phone_pins.py" --check "$R/ios-addon" --inputs "$TURBO_INPUTS"
   if [[ $replaced != none ]]; then
-    echo "phone: $phone no longer carries $replaced; if it ever reached a phone build or a device, add it to SUPERSEDED_ZIPS with its reason" >&2
+    echo "phone: $phone no longer carries $replaced" >&2
   fi
 fi
 

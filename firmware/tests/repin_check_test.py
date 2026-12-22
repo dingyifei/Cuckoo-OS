@@ -1,7 +1,7 @@
 """tools/repin_check.py and the preflight of tools/repin.sh, on the host (no build, no container, no device).
 - diff: a repin may change only derived output pins. Every output pin and a non-raw edit's after pass; any input pin
   (stock pins, an edit's site or before bytes, a raw edit's after, editCount, toolchain, toolchainImage, newOnly, the
-  unit list, a new edit), a superseded ZIP and a per-file sha256 row are refused, each naming its path.
+  unit list, a new edit) and a per-file sha256 row are refused, each naming its path.
 - phone: only release cN's first package, labelled as the tree, takes the new ZIP; nothing else in releases.json moves.
 - repin.sh refuses before any build: a dirty tree, untracked files under firmware/, a released label (fw/<label> tag),
   a label not after the newest merged tag, a checkout without tags, an emulator-only label outside --out, --phone with
@@ -10,10 +10,10 @@ from pathlib import Path
 import copy,hashlib,importlib.util,json,os,shutil,subprocess,tempfile
 FW=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('repin_check_under_test',FW/'tools/repin_check.py');rc=importlib.util.module_from_spec(spec);spec.loader.exec_module(rc)
-def stops(old,new,known=None):return rc.diff(old,new,{} if known is None else known)[1]
+def stops(old,new):return rc.diff(old,new)[1]
 def main():
     old=json.loads((FW/'build-inputs.json').read_text(encoding='utf-8'))
-    assert stops(old,copy.deepcopy(old))==[] and rc.diff(old,copy.deepcopy(old),{})[0]==[]
+    assert stops(old,copy.deepcopy(old))==[] and rc.diff(old,copy.deepcopy(old))[0]==[]
     # Every derived output pin may change.
     new=copy.deepcopy(old)
     for key in ('moduleBytes','APBytes'):new[key]+=4
@@ -27,7 +27,7 @@ def main():
         for key in ('moduleSHA256','BTHSHA256'):new['bth'][key]='d'*64
         for e in new['bth']['edits']:
             if e['kind']!='raw':e['after']='00bf00bf'
-    changed,why=rc.diff(old,new,{})
+    changed,why=rc.diff(old,new)
     assert why==[] and {p for p,_x,_y in changed}>={'moduleSHA256','APSHA256','archive.sha256','edits[%d].after'%cooked[0]},why
     # A new branch edit's first after (absent before its first repin) is an output too.
     first=copy.deepcopy(old);first['edits'][cooked[0]].pop('after',None)
@@ -60,10 +60,7 @@ def main():
         refused(lambda d:d['bth'].update(moduleVA='0x0c000000'),'bth.moduleVA')
         refused(lambda d:d['bth']['stockSymbols'].update(extra={'address':'0x0','bytes':'00'}),'bth.stockSymbols.extra')
     refused(lambda d:d.update(emuOnly=not d.get('emuOnly',False)),'emuOnly')
-    # A superseded ZIP and a per-file sha256 row are refused too.
-    new=copy.deepcopy(old);new['archive']['sha256']='f'*64
-    assert any('superseded' in w for w in stops(old,new,{'f'*64:'a test candidate'}))
-    assert all('superseded' not in w for w in rc.diff(old,old)[1]),'the tree ZIP is superseded'
+    # A per-file sha256 row is refused too.
     new=copy.deepcopy(old);new['sources'][0]['sha256']='0'*64
     assert any('per-file sha256 row is back: sources '+old['sources'][0]['source'] in w for w in stops(old,new))
     # phone: release cN's first package takes the ZIP; label, release, path and the rest of the file are checked.
@@ -77,7 +74,7 @@ def main():
         try:rc.update_release(copy.deepcopy(data),*args,b'zip');raise SystemExit('accepted: %r'%(args,))
         except ValueError as error:assert text in str(error),error
     preflight()
-    print('PASS repin check: only output pins may change (every input pin, a raw edit, a new edit, a superseded ZIP and a sha256 row refused by path); --phone touches one package; repin.sh refuses a dirty tree, untracked files, a released or older label, a checkout without tags, an EMU label outside --out and --phone with --out, --phone without TURBO_OWNER_PHONE or with an app/cN tag, --out inside the repository, restores RELEASE, and lets an unreleased label through')
+    print('PASS repin check: only output pins may change (every input pin, a raw edit, a new edit and a sha256 row refused by path); --phone touches one package; repin.sh refuses a dirty tree, untracked files, a released or older label, a checkout without tags, an EMU label outside --out and --phone with --out, --phone without TURBO_OWNER_PHONE or with an app/cN tag, --out inside the repository, restores RELEASE, and lets an unreleased label through')
 def git(root,*args):subprocess.run(['git','-C',str(root),*args],check=True,capture_output=True)
 def preflight():
     with tempfile.TemporaryDirectory(prefix='repin-preflight-') as tmp:

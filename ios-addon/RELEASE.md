@@ -305,7 +305,7 @@ The full records are in git. C40 down to C29 are in `git show app/c41:ios-addon/
 
 ### Never flash these
 
-Flash only a ZIP whose SHA-256 is in the table above and in its tag. `phone_pins.py` refuses the superseded ZIPs by SHA-256 (`SUPERSEDED_ZIPS` in `firmware/tools/phone_pins.py`, with the reason for each); the ones marked * are not on that list, so only the hash tells you.
+Flash only a ZIP whose SHA-256 is in the table above and in its tag. `firmware/tools/phone_pins.py` takes a ZIP under a TMG label only when the tag `fw/tmgN` records that ZIP, so no phone build of this tree can carry one of these:
 
 - **TMG21** (`bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30`): it restarts the glasses about every 24 s while the phone is connected and has teleprompter documents. C33 and C32 carried it; never install them (IPA SHA-256: C33 `db78ca7b…` with the wire log and `9ce6f3e7…` without, C32 `4dc192c0…` and `f2082f9c…`). On TMG21, Glasses runtime shows the build code that starts with `513d497d`. Deleting all teleprompter documents on the phone stops the restarts.
 - **The first TMG22 ZIP** (`60df61ffceab2e8d5a3cd95290515623b50de38f45b0120d3deca9d554eb638c`): wrong text in the teleprompter.
@@ -313,7 +313,7 @@ Flash only a ZIP whose SHA-256 is in the table above and in its tag. `phone_pins
 - **Never flash the first TMG17 ZIP** (`dbe8cfbb7e8733ffea62f144211bd3a0ac0716f61d6f94c7c31414760d1b7b87`), built before a later fix.
 - **Four earlier TMG24 ZIPs** (`a732bd35…`, `3dbd916a…`, `0e179dc7…`, `8c49ecc7…`). The first overflows a stack buffer; in the others music from any app stops.
 - **One earlier TMG25 ZIP** (`f9219f53…`), **five earlier TMG23 ZIPs** (`9a9b8423…`, `fc7f0cc0…`, `e44840f2…`, `b0071bf0…`, `ce9e7129…`) and three TMG12 test ZIPs for the emulator (`eacb5dca…`, `a8b9de49…`, `007f1dd7…`).
-- **The first TMG20 ZIP** (`e39148d4…`) *, two **TMG13** ZIPs (`81eb560d…`, `758ffb78…`) *, and an earlier **TMG9** ZIP (`2ae00724…`) *.
+- **The first TMG20 ZIP** (`e39148d4…`), two **TMG13** ZIPs (`81eb560d…`, `758ffb78…`), and an earlier **TMG9** ZIP (`2ae00724…`).
 
 A superseded ZIP can have the same file name as the released one, so the name proves nothing.
 

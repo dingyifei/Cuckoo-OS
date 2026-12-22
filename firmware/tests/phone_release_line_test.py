@@ -89,7 +89,6 @@ def main():
         pp.refuse_emulator_only('c50',spec,build,tree,'TMG99');pp.refuse_unpinned_stock('c50',spec)
         refused_with(lambda:pp.refuse_emulator_only('c50',spec,nophone,tree,'TMG99'),spec['kind']+' on a base with no phone release','stock 1.0.7.22 has no phone release (emulator only)')
         refused_with(lambda:pp.refuse_emulator_only('c50',dict(spec,zip=dict(spec['zip'],input='x/x-EMU-ONLY-NOT-FOR-DEVICE.zip')),build,tree,'TMG99'),spec['kind']+' with an -EMU-ONLY- name','-EMU-ONLY-')
-        refused_with(lambda:pp.refuse_emulator_only('c50',spec,build,dict(tree,emuOnly=True,archive={'sha256':spec['zip']['sha256']}),'TMG99'),spec['kind']+' with the emuOnly tree ZIP','ZIP of an emuOnly tree')
     for key,value in (('sha256',STOCK611['sha256']),('bytes',OFFICIAL['bytes']+1)):
         refused_with(lambda:pp.refuse_unpinned_stock('c50',dict(stock,zip=dict(OFFICIAL,**{key:value}))),'STOCK-1.0.7.22 with another '+key,'is not the official stock 1.0.7.22 ZIP that phone_pins.py pins')
     # The real official ZIP as the second package: --resolve, release_pins, and the policy, written out by hand.
@@ -101,8 +100,10 @@ def main():
                     'feedVersionName':'0100070022','feedVersionCode':100070022,'acceptOsVersions':['Strix OS 1.0.6.11','Strix OS 1.0.7.22'],
                     'acceptQueryCodes':['01.00.06.0011','01.00.07.0022']},policy
     with zipfile.ZipFile(path) as z:assert {n:[len(z.read(n)),hashlib.sha256(z.read(n)).hexdigest()] for n in z.namelist()}==members
-    # The same bytes under a TMG label with no tag are refused by the stock-AP check.
-    refused_with(lambda:pp.release_pins('c50',dict(tmg,firmware='TMG98',zip=dict(OFFICIAL)),path,build,tree,'TMG99'),'the official ZIP under TMG98','a TMG package must be a TMG build')
+    # The same bytes under a TMG label are refused: with no release tag by the tag rule, with a planted record that names them by the stock-AP check.
+    official=dict(tmg,firmware='TMG98',zip=dict(OFFICIAL));record={'stockBase':'1.0.7.22','archive':{'bytes':OFFICIAL['bytes'],'sha256':OFFICIAL['sha256']}}
+    refused_with(lambda:pp.release_pins('c50',official,path,build,tree,'TMG99'),'the official ZIP under TMG98','TMG98: no release tag fw/tmg98')
+    refused_with(lambda:pp.release_pins('c50',official,path,build,tree,'TMG99',lambda label:record),'the official ZIP under TMG98, recorded','a TMG package must be a TMG build')
     # A changed member under the STOCK label: refused by the stock pin before the ZIP is read, even with its own pin.
     with tempfile.TemporaryDirectory(prefix='release-line-zip-') as tmp:
         raw=bytearray(path.read_bytes());raw[len(raw)//2]^=1;changed=Path(tmp)/'changed.zip';changed.write_bytes(raw)
