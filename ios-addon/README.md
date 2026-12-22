@@ -133,9 +133,9 @@ The script:
 3. Patches and signs the stock 1.0.37 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for TMG27 and `TurboStockFirmware.zip` for stock 1.0.7.22).
 4. Checks the signed app and the IPA, then puts the package in `$TURBO_INPUTS/package`: `TurboIO-local-only.ipa`, `report.json`, `signing-entitlements.plist` and the run's logs in `logs/`. The report must read `SIGNED_NOT_DEVICE_ACCEPTED`.
 
-Every run uses that one folder. The new package replaces the old one only after it passed every check; a failed run leaves the old one as it was, keeps its logs in the temporary folder and prints their path. The script refuses to replace a link or a folder that holds no package. A run that is killed outright can leave a `package.unfinished.*` folder next to it. The label only names the run in the logs and timings. The script never installs anything.
+Every package run without `--out` uses that one folder. The new package replaces the old one only after it passed every check; a failed run leaves the old one as it was, keeps its logs in the temporary folder and prints their path. The script refuses to replace a link or a folder that holds no package. A run that is killed outright can leave a `package.unfinished.*` folder next to it. The label only names the run in `logs/harness-report.json` and the timings. The script never installs anything.
 
-To get an older package back, check out its `app/cN` tag (`git worktree add <folder> app/cN`) and package again there, with that release's inputs. Add `--out <new-directory>` to keep it apart from the current package. The tags up to `app/c41` have an older script without `--out`: it writes to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The rebuilt IPA is signed anew, so its SHA-256 differs from the recorded one. The ZIPs in it are the pinned ones, and the unsigned addon is the same only with the same Xcode and iPhoneOS SDK (`toolchain.txt` in the package's logs names them).
+To get an older package back, check out its `app/cN` tag (`git worktree add <folder> app/cN`) and package again there, with that release's inputs. The script takes each ZIP from the path that the tag's `releases.json` names under `$TURBO_INPUTS`. The TMG ZIPs of C21 to C37 have moved to `$TURBO_INPUTS/old/releases/`, so put a copy back at that path first. The tags before `app/c21` have no `releases.json`; their script takes its inputs from `package.env`. Add `--out <new-directory>` to keep the old package apart from the current one. The tags up to `app/c41` have an older script without `--out`: it writes to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The rebuilt IPA is signed anew, so its SHA-256 differs from the recorded one. The ZIPs in it are the pinned ones, and the unsigned addon is the same only with the same Xcode and iPhoneOS SDK (`toolchain.txt` in the package's logs names them).
 
 `--host` is required: `1037-full` for C41 and C40, `1021-full` for C39, `1021` for the download-only build. Any other host exits with code 2. `--release cN` is needed when `releases.json` lists more than one release for the host, as it does for `1037-full`.
 
@@ -143,7 +143,7 @@ To get an older package back, check out its `app/cN` tag (`git worktree add <fol
 
 Options:
 
-- `--out <new-directory>`: put the package there instead. The script refuses a path that already exists.
+- `--out <new-directory>`: put the package there instead. The script refuses a path that already exists or lies inside `$TURBO_INPUTS/package`.
 - `--build-only`: build and check the addon, then stop before signing. It writes no package, and its logs stay only when it fails.
 - `--wire-log`: add the wire log recorder.
 - `--apple-ai <new-directory>`: build with Apple on-device answers and bundle `TurboAppleAI.dylib`.
