@@ -224,6 +224,9 @@ int main(void){
   stock_img[0]=NULL;TILE(0);assert(!sets);stock_img[0]=&images[0];
   unarmed=true;TILE(0);assert(!sets);TILE(RECORDS-1);assert(!sets);unarmed=false;
   #undef TILE
+  /* Each picture names its own pixels, with the size and kind stock's draw reads: 68 x 68, two pixels per byte, 16 colours before the rows. */
+  for(unsigned i=0;i<16;i++){const M8Image *a=&fm_tile_art[i];
+   assert(a->magic==0x19&&a->cf==9&&!a->flags&&a->width==68&&a->height==68&&a->stride==34&&a->bytes==2376&&a->data==fm_tile_px[i]);}
   /* The grid takes these pictures as it takes stock's own (tile_picture.h). */
   static uint8_t shrunk[32*32];for(unsigned i=0;i<16;i++)for(unsigned size=28;size<=32;size+=4){unsigned lit=0;assert(fm_tile_picture(&fm_tile_art[i],size,shrunk));
    for(unsigned p=0;p<size*size;p++)if(shrunk[p]>127)lit++;assert(lit>40);}

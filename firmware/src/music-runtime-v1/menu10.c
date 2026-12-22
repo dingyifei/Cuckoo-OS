@@ -424,8 +424,9 @@ extern void tio_lv_image_set_src(void *,const void *);
 /* Call site of stock's per-tile builder (r0 = menu, r1 = index, as stock passes them). Stock's tile is whole after it: object, picture and
  * label. A module record's tile, where stock shows its placeholder, and the tiles of RayNeo's nine apps then show our drawing: a picture
  * of the same kind and size as stock's own, in flash. For a picture of 16 colours stock's draw copies the pixels into a buffer of its own
- * and the palette into its command list, so the chip reads neither here; nothing is allocated or freed. x 21, y 0 is where stock centres a
- * picture of 68 px in its tile; it is set again because stock leaves the picture at 0,0 when its own did not load.
+ * and the palette into its command list, so the chip reads neither here, and the hook takes no memory for the picture. x 21, y 0 is where
+ * stock centres a picture of 68 px in its tile; it is set again because stock leaves the picture at 0,0 when its own did not load. Placing
+ * it can add a few bytes to the picture object's own style, which go with the object.
  * In the grid layouts the grid finds these pictures on RayNeo's tiles and shrinks them as it does stock's (tile_picture.h). */
 void m8_hook_tile(void *app,int i){
   stock_tile(app,i);if(!tail(app)||i<0||i>=m8_records_count(records(app)))return;
