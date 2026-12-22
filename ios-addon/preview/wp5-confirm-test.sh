@@ -41,9 +41,9 @@ python3 - "$OUT/confirm-race-report.json" <<'PY' | tee "$OUT/check.txt"
 import json,sys
 report=json.load(open(sys.argv[1],encoding='utf-8'))
 cases=report.get('cases',[])
-expected={(kind,state) for kind in ('notice','confirm','choose') for state in ('active','dismissing')}
+expected={(kind,state) for kind in ('notice','confirm','choose') for state in ('active','dismissing','covered')}
 actual={(case.get('kind'),case.get('state')) for case in cases}
-passed=(report.get('pass') is True and len(cases)==6 and actual==expected and
+passed=(report.get('pass') is True and len(cases)==9 and actual==expected and
         all(case.get('pass') is True and case.get('sourceWasVisible') is True and
             case.get('noPrematureTarget') is True and case.get('targetOnScreen') is True and case.get('callbackCount')==0
             for case in cases))

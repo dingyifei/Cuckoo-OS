@@ -460,8 +460,35 @@ static void TapInfo(UIViewController *page) {
 static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
                                NSMutableArray<NSDictionary *> *results, dispatch_block_t finished);
 
+// Cuckoo covers the app's root with a full-screen page, which takes the root out of the window. A caller that names no page must still be seen.
+static void RunConfirmCoveredCase(UIViewController *host, NSUInteger kind,
+                                  NSMutableArray<NSDictionary *> *results, dispatch_block_t finished) {
+    if (kind==3) { finished(); return; }
+    NSString *kindName=@[@"notice",@"confirm",@"choose"][kind],*title=[NSString stringWithFormat:@"race-%@-covered",kindName];
+    UIViewController *cover=[UIViewController new];
+    cover.view.backgroundColor=UIColor.systemBackgroundColor;cover.modalPresentationStyle=UIModalPresentationFullScreen;
+    [host presentViewController:cover animated:NO completion:^{
+        __block NSUInteger callbackCount=0;
+        BOOL covered=host.view.window==nil && cover.view.window!=nil;
+        if (kind==0) TIONotice(nil,title,@"race-message");
+        else if (kind==1) TIOConfirm(nil,title,@"race-message",TIOText(@"common.ok"),NO,^{callbackCount++;});
+        else TIOChoose(nil,title,@"race-message",@[TIOText(@"common.ok")],0,[NSIndexSet indexSetWithIndex:0],^(NSInteger chosen) {
+            (void)chosen; callbackCount++;
+        });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.85*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+            UIViewController *top=cover.presentedViewController;Class shown=kind==1?NSClassFromString(@"TIOConfirmSheet"):UIAlertController.class;
+            BOOL onScreen=shown && [top isKindOfClass:shown] && top.view.window!=nil && [top.title isEqualToString:title];
+            BOOL pass=covered && onScreen && callbackCount==0;
+            [results addObject:@{@"kind":kindName,@"state":@"covered",@"pass":@(pass),
+                                 @"sourceWasVisible":@(covered),@"noPrematureTarget":@YES,@"targetOnScreen":@(onScreen),
+                                 @"observedTitle":onScreen?top.title:@"",@"callbackCount":@(callbackCount)}];
+            [host dismissViewControllerAnimated:NO completion:^{ RunConfirmCoveredCase(host,kind+1,results,finished); }];
+        });
+    }];
+}
+
 static void FinishConfirmRace(NSArray<NSDictionary *> *results) {
-    BOOL passed=results.count==6;
+    BOOL passed=results.count==9;
     for (NSDictionary *entry in results) passed=passed && [entry[@"pass"] boolValue];
     NSDictionary *report=@{@"pass":@(passed),@"cases":results};
     NSURL *documents=[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
@@ -476,7 +503,7 @@ static void FinishConfirmRace(NSArray<NSDictionary *> *results) {
 
 static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
                                NSMutableArray<NSDictionary *> *results, dispatch_block_t finished) {
-    if (index==6) { finished(); return; }
+    if (index==6) { RunConfirmCoveredCase(host,0,results,finished); return; }
     NSUInteger kind=index%3;
     BOOL dismissing=index>=3;
     NSString *kindName=@[@"notice",@"confirm",@"choose"][kind];
