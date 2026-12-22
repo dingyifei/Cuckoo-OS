@@ -2,11 +2,11 @@ English | [中文](README-zh.md)
 
 # Cuckoo OS Developer SDK · Self-hosted backend
 
-2026-09-26. Standalone and self-hosted. It does not depend on the author's services, model keys or project management system.
+Standalone and self-hosted. It does not depend on the author's services, model keys or project management system.
 
 **Start here: [full developer guide](../docs/DEVELOPER_ECOSYSTEM.md) · [20 MCP app templates](../app-gallery/README.md) · [Agent Skill](../skills/turboio-developer/SKILL.md). MCP runs on the user's own server, not on the glasses.**
 
-In place: the card API / Python SDK / MCP, the phone approval bridge, and the JS → ZIP → phone preview/install protocol → AP native runtime. Older firmware is not automatically TAP1-compatible. The public source builds and tests on its own; a real device needs a phone and firmware that match TCE1/TAP1.
+In place: the card API / Python SDK / MCP, the phone approval bridge, and the JS → ZIP → phone preview/install protocol → AP native runtime. Stock firmware has no TAP1. The public source builds and tests on its own; a real device needs a phone and firmware that match TCE1/TAP1.
 
 ## Current scope
 
@@ -36,7 +36,7 @@ The service listens on `http://127.0.0.1:18796` by default, on the local machine
 TURBOIO_TOKEN_FILE="$PWD/.state/writer.token" uv run python examples/backend_metrics.py
 ```
 
-The example writes only CPU demo data into a draft. **It does not read your real accounts and does not publish automatically.** Backend authors can replace it with their own data-fetching code; third-party keys never need to be sent to the glasses.
+The example writes CPU demo data into a draft; publishing is a separate step. Backend authors can replace it with their own data-fetching code; third-party keys never need to be sent to the glasses.
 
 Roles are `reader`, `writer` and `phone`. Each Token can act only on the device it belongs to. Tokens are currently long-lived; this version has no revoke command and no user system, and is meant only for local preview by a single user. Do not expose this service to the internet. Remote use requires the user to set up HTTPS, access control and full credential management. The SDK refuses remote plaintext HTTP, credentials in URLs and cross-site redirects.
 
@@ -54,7 +54,7 @@ Roles are `reader`, `writer` and `phone`. Each Token can act only on the device 
 | `PUT /v1/cards/{id}` | `expectedRevision` + `document`; a new card starts at revision 0 |
 | `PATCH /v1/cards/{id}/data` | `expectedRevision` + `updates`; cannot change position or component type |
 | `POST /v1/cards/{id}/publish` | `revision`, `hash`, `idempotencyKey`, `ttlSeconds` |
-| `GET /v1/jobs`, `GET /v1/jobs/{id}` | Reports the actual stage; never fakes "displayed" |
+| `GET /v1/jobs`, `GET /v1/jobs/{id}` | Reports the current stage |
 | `POST /v1/phone/jobs/{id}/approve` | Phone role confirms the exact `hash` and gets a one-time receiptToken |
 | `POST /v1/phone/jobs/{id}/receipt` | Phone role submits receiptToken, state, code |
 
@@ -64,11 +64,11 @@ The layout follows the existing TCE1: a 256×194 content area, at most 12 compon
 
 ### iOS backend connection (beta)
 
-Source: `../ios-addon/EditorBackend*`. Entry point: **Cuckoo › Glasses › Dashboard**, then the **Data source** button at the top right, a server rack icon.
+Source: `../ios-addon/EditorBackend*`. The dashboard editor is off in the current phone build (`cards` in `ios-addon/FeatureList.h`). Entry point in a build that has it: **Cuckoo › Glasses › Dashboard**, then the **Data source** button at the top right, a server rack icon.
 
 1. The user puts controlled access in front of their own HTTPS endpoint. Do not expose the default local service directly to the internet. The computer can still debug over loopback HTTP; the phone accepts only HTTPS and does not ignore certificate errors.
 2. Issue a separate `phone` Token for the same device; the model keeps using `writer` / `reader`. During setup the phone must be connected to the target glasses; after checking the role, it binds the service device to these glasses. The Token is stored only in the phone's local Keychain.
-3. After the backend publishes a card, refresh the jobs on the phone, check the static preview, confirm that the **TCE1** companion firmware is installed, and then send manually. The old TDC1 cannot stand in for TCE1. This entry point never flashes firmware automatically.
+3. After the backend publishes a card, refresh the jobs on the phone, check the static preview, confirm that the **TCE1** companion firmware is installed, and then send manually. TDC1 cannot stand in for TCE1. This entry point never flashes firmware automatically.
 4. Keep the app in the foreground while sending. OTA sessions are blocked, and the app checks that the device has not changed. Approval is bound to the preview hash. Redirects are refused and network responses are limited to 128 KiB. If the result is unknown or saving the receipt fails, nothing is resent automatically.
 
 Issue the phone-only credential (read it yourself on this computer and enter it on the phone; do not send it into a chat):
@@ -97,7 +97,7 @@ Users add the configuration to their own Agent themselves. Example (replace the 
 }
 ```
 
-Give the model only a writer / reader Token, **never the phone Token**. The tools have no entry point for phone approval, arbitrary Bluetooth or firmware flashing. The Skill is in `skills/turboio-developer/` at the repository root and can be installed with `npx skills add dingyifei/Turbo-IO --skill turboio-developer -g`. Installing it does not set up a Bluetooth connection or deploy a public service.
+Give the model only a writer / reader Token, **never the phone Token**. The tools have no entry point for phone approval, arbitrary Bluetooth or firmware flashing. The Skill is in `skills/turboio-developer/` at the repository root and can be installed with `npx skills add dingyifei/Cuckoo-OS --skill turboio-developer -g`. Installing it does not set up a Bluetooth connection or deploy a public service.
 
 ### MCP app templates → your own server → ZIP
 
@@ -109,9 +109,9 @@ uv run turbo-app check weather-demo.zip
 uv run turbo-app preview weather-demo.zip --page home --out weather.svg
 ```
 
-All 20 packages are original, installable **offline examples**, not 20 signed-in services. Copy a prompt to your Agent and have it discover and call authorized read-only MCP tools on your own server, map the results to `headline / lines / observedAt`, and then build a real data snapshot with `--data snapshot.json --version 2`. Credentials never go into the ZIP. Every ZIP update must increase the version and be confirmed manually on the phone. Frequent reinstalls cannot pass for live navigation or music playback.
+All 20 packages are original, installable **offline examples**, not 20 signed-in services. Copy a prompt to your Agent and have it discover and call authorized read-only MCP tools on your own server, map the results to `headline / lines / observedAt`, and then build a real data snapshot with `--data snapshot.json --version 2`. Credentials never go into the ZIP. Every ZIP update must increase the version and be confirmed manually on the phone. Reinstalling often is no substitute for a live channel, such as navigation or music.
 
-New endpoints: `GET /v1/apps/gallery` (reads the catalog, authenticated), `POST /v1/apps/package` (writer builds from a document) and `POST /v1/apps/gallery/{id}/package` (writer builds from a snapshot/version). They return the ZIP as Base64, its SHA256 and `installed: false`. There is no fake endpoint that lets the server install straight onto the glasses. The matching MCP tools are `app_gallery`, `app_build_package` and `app_build_snapshot`.
+App endpoints: `GET /v1/apps/gallery` (reads the catalog, authenticated), `POST /v1/apps/package` (writer builds from a document) and `POST /v1/apps/gallery/{id}/package` (writer builds from a snapshot/version). They return the ZIP as Base64, its SHA256 and `installed: false`. No endpoint installs onto the glasses. The matching MCP tools are `app_gallery`, `app_build_package` and `app_build_snapshot`.
 
 ## App SDK: JS template → ZIP
 
@@ -133,7 +133,7 @@ Apps currently support: 540×180, at most 4 pages with 12 components per page; t
 
 The native `app_store` provides at most 4 slots with two bounded files each: versions increase, it switches only after verification, it verifies on read, and it refuses to overwrite an app that is running. `app_runner` keeps one active instance; while rendering is busy it keeps the buffer and frees it once rendering finishes. Power loss during an app install is tested only in simulation. The ZIP→TAP1/TAX1 encodings from the phone and from Python match byte for byte.
 
-HTTP: `POST /v1/apps/validate` accepts `document`; `POST /v1/apps/package/validate` accepts `zipBase64`. These only validate; there is no install endpoint that pretends to succeed. A JSON HTTP request is currently limited to 32 KiB in total, so a Base64 upload close to the ZIP limit may need the local CLI.
+HTTP: `POST /v1/apps/validate` accepts `document`; `POST /v1/apps/package/validate` accepts `zipBase64`. These only validate. A JSON HTTP request is currently limited to 32 KiB in total, so a Base64 upload close to the ZIP limit may need the local CLI.
 
 ## Tests and source
 

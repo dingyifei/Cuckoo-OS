@@ -64,7 +64,7 @@ Follow [docs/porting-flow.md](docs/porting-flow.md): present the whole plan to t
 
 Build inputs live outside the repo: the stock app, signing configuration and firmware ZIP. The scripts read them from `$TURBO_INPUTS/package.env`. None of the commands below touches a device.
 
-The gate has three levels. At every level it runs the private-input check, the addon build, the symbol checks, the pins (each release ZIP's size and SHA-256), the toolchain check and the source audit, and with the firmware checks `fw-rebase` (every stock address and patch site against the stock ZIP). It tests this tree only: the newest release in `releases.json`. An older release is tested from its tag. It runs its stages in parallel lanes and prints every skipped stage with the reason.
+The gate has three levels. At every level it runs the addon build, the symbol checks, the pins (each release ZIP's size and SHA-256), the toolchain check and the source audit, and with the firmware checks `fw-rebase` (every stock address and patch site against the stock ZIP). It tests this tree only: the newest release in `releases.json`. An older release is tested from its tag. It runs its stages in parallel lanes and prints every skipped stage with the reason.
 
 - `bash scripts/turbo-gate.sh` is the **commit** level, for each commit. It runs every check, but skips a half (the firmware checks or the phone checks) when a recorded pass had exactly the same inputs (`scripts/gate_cache.py`). It never skips anything when the tree has uncommitted changes or untracked files. A commit that touches only `ios-addon/` usually skips the firmware half; any other commit runs both halves.
 - `bash scripts/turbo-gate.sh --candidate` runs every check with no cache. Run it before `turbo-package.sh`.

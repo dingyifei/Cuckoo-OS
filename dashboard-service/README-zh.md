@@ -2,11 +2,11 @@
 
 # 咕咕OS Developer SDK · 用户自托管后端
 
-2026-09-26。独立、自托管，不依赖作者的服务、模型 Key 或项目管理系统。
+独立、自托管，不依赖作者的服务、模型 Key 或项目管理系统。
 
 **从这里开始：[完整开发指南](../docs/DEVELOPER_ECOSYSTEM.md) · [20 个 MCP 应用模板](../app-gallery/README-zh.md) · [Agent Skill](../skills/turboio-developer/SKILL.md)。MCP 运行在用户自己的 Server，不在眼镜上运行。**
 
-已有卡片 API / Python SDK / MCP、手机批准桥接及 JS → ZIP → 手机预览/安装协议 → AP 原生运行时。旧固件不会自动兼容 TAP1。公开源码可独立构建和测试；真机须使用匹配 TCE1/TAP1 的手机与固件。
+已有卡片 API / Python SDK / MCP、手机批准桥接及 JS → ZIP → 手机预览/安装协议 → AP 原生运行时。原厂固件没有 TAP1。公开源码可独立构建和测试；真机须使用匹配 TCE1/TAP1 的手机与固件。
 
 ## 当前范围
 
@@ -36,7 +36,7 @@ uv run turbo-dashboard serve
 TURBOIO_TOKEN_FILE="$PWD/.state/writer.token" uv run python examples/backend_metrics.py
 ```
 
-示例只把 CPU 演示数据写入草稿，**不读取你的真实账户，不自动发布**。后端作者可替换成自己的数据获取代码；无需把第三方 Key 发给眼镜。
+示例把 CPU 演示数据写入草稿；发布是单独的一步。后端作者可替换成自己的数据获取代码；无需把第三方 Key 发给眼镜。
 
 权限分为 `reader`、`writer`、`phone`，每个 Token 只能操作其所属 device。Token 目前长效，本版尚无撤销命令和用户体系，仅用于单个用户的本机预览。不要对公网裸露此服务；远程使用须由用户配置 HTTPS、访问控制和完整凭据管理。SDK 拒绝远程明文 HTTP、URL 内凭据及跨站重定向。
 
@@ -54,7 +54,7 @@ TURBOIO_TOKEN_FILE="$PWD/.state/writer.token" uv run python examples/backend_met
 | `PUT /v1/cards/{id}` | `expectedRevision` + `document`，新建为 revision 0 |
 | `PATCH /v1/cards/{id}/data` | `expectedRevision` + `updates`，不能改位置或组件类型 |
 | `POST /v1/cards/{id}/publish` | `revision`、`hash`、`idempotencyKey`、`ttlSeconds` |
-| `GET /v1/jobs`、`GET /v1/jobs/{id}` | 查询真实阶段，不伪造已显示 |
+| `GET /v1/jobs`、`GET /v1/jobs/{id}` | 查询当前阶段 |
 | `POST /v1/phone/jobs/{id}/approve` | 手机角色确认 exact `hash`，获得一次 receiptToken |
 | `POST /v1/phone/jobs/{id}/receipt` | 手机角色提交 receiptToken、state、code |
 
@@ -64,11 +64,11 @@ TURBOIO_TOKEN_FILE="$PWD/.state/writer.token" uv run python examples/backend_met
 
 ### iOS 后端连接测试版
 
-源码：`../ios-addon/EditorBackend*`。入口：**咕咕 › 眼镜 › 仪表盘**，再点右上角的**数据源**按钮（服务器机架图标）。
+源码：`../ios-addon/EditorBackend*`。当前手机构建关闭了仪表盘编辑器（`ios-addon/FeatureList.h` 里的 `cards`）。启用它的构建里，入口是：**咕咕 › 眼镜 › 仪表盘**，再点右上角的**数据源**按钮（服务器机架图标）。
 
 1. 用户在自己的 HTTPS 入口前配置受控访问；不把默认本机服务直接暴露公网。电脑端仍可通过回环 HTTP 调试，手机只接受 HTTPS，不忽略证书错误。
 2. 为同一 device 单独签发 `phone` Token，模型仍用 `writer` / `reader`。手机配置时需连接目标眼镜，验证角色后把服务 device 绑定到这副眼镜。Token 仅存本机钥匙串。
-3. 后端发布卡片后，在手机刷新任务、检查静态预览，并确认已经安装 **TCE1** 配套固件，再手动发送。旧 TDC1 不可替代 TCE1；此入口不会自动刷机。
+3. 后端发布卡片后，在手机刷新任务、检查静态预览，并确认已经安装 **TCE1** 配套固件，再手动发送。TDC1 不可替代 TCE1；此入口不会自动刷机。
 4. 发送期间保持前台，禁止 OTA 会话并核对设备未变化。批准绑定预览 hash；拒绝重定向，网络响应限制128 KiB。结果未知或回执保存失败时不自动重发。
 
 签发手机专用凭据（自行在本机读取并填入手机，不发送到聊天）：
@@ -97,7 +97,7 @@ MCP 固定使用 `mcp>=1.28,<2` 的 v1 SDK，依赖版本锁定于 `uv.lock`。
 }
 ```
 
-只给模型 writer / reader Token，**不给 phone Token**。工具没有手机批准、任意蓝牙或刷固件入口。Skill 位于仓库根目录的 `skills/turboio-developer/`，可用 `npx skills add dingyifei/Turbo-IO --skill turboio-developer -g` 安装；这不等于完成蓝牙连接或公网服务部署。
+只给模型 writer / reader Token，**不给 phone Token**。工具没有手机批准、任意蓝牙或刷固件入口。Skill 位于仓库根目录的 `skills/turboio-developer/`，可用 `npx skills add dingyifei/Cuckoo-OS --skill turboio-developer -g` 安装；这不等于完成蓝牙连接或公网服务部署。
 
 ### MCP 应用模板 → 自己的 Server → ZIP
 
@@ -109,9 +109,9 @@ uv run turbo-app check weather-demo.zip
 uv run turbo-app preview weather-demo.zip --page home --out weather.svg
 ```
 
-20 个包都是原创、可安装的**离线示例**，不是 20 项已登录服务。复制提示词给 Agent，让它在自己的 Server 发现并调用授权的只读 MCP 工具，把结果映射为 `headline / lines / observedAt`，再用 `--data snapshot.json --version 2` 构建真实数据快照。凭据不进入 ZIP。ZIP 每次更新需递增 version、手机手动确认；不能用频繁重装冒充实时导航或音乐播放。
+20 个包都是原创、可安装的**离线示例**，不是 20 项已登录服务。复制提示词给 Agent，让它在自己的 Server 发现并调用授权的只读 MCP 工具，把结果映射为 `headline / lines / observedAt`，再用 `--data snapshot.json --version 2` 构建真实数据快照。凭据不进入 ZIP。ZIP 每次更新需递增 version、手机手动确认；频繁重装不能代替导航、音乐这类实时通道。
 
-新增接口：`GET /v1/apps/gallery`（认证后读目录）、`POST /v1/apps/package`（writer 从 document 构建）、`POST /v1/apps/gallery/{id}/package`（writer 从 snapshot/version 构建）。返回 ZIP Base64、SHA256 和 `installed: false`，没有服务器直接安装眼镜的假接口。对应 MCP 工具：`app_gallery`、`app_build_package`、`app_build_snapshot`。
+应用接口：`GET /v1/apps/gallery`（认证后读目录）、`POST /v1/apps/package`（writer 从 document 构建）、`POST /v1/apps/gallery/{id}/package`（writer 从 snapshot/version 构建）。返回 ZIP Base64、SHA256 和 `installed: false`，没有任何接口会直接安装到眼镜。对应 MCP 工具：`app_gallery`、`app_build_package`、`app_build_snapshot`。
 
 ## App SDK：JS 模板 → ZIP
 
@@ -133,7 +133,7 @@ uv run turbo-app preview .state/examples/tasks.zip --page home --out .state/exam
 
 原生 `app_store` 提供最多4槽，每槽两份有界文件；版本递增、校验后切换、读取校验、运行中拒绝覆盖。`app_runner` 保持一个活动实例；渲染忙时保留缓冲，待渲染完成再清理。安装应用时断电的情况只做过模拟测试。手机与Python的ZIP→TAP1/TAX1编码逐字节对照通过。
 
-HTTP：`POST /v1/apps/validate` 接收 `document`；`POST /v1/apps/package/validate` 接收 `zipBase64`。这里只校验，不提供假装成功的安装接口。当前 JSON HTTP 请求总上限32 KiB，接近 ZIP 上限的 Base64 上传可能需使用本机 CLI。
+HTTP：`POST /v1/apps/validate` 接收 `document`；`POST /v1/apps/package/validate` 接收 `zipBase64`。这里只校验。当前 JSON HTTP 请求总上限32 KiB，接近 ZIP 上限的 Base64 上传可能需使用本机 CLI。
 
 ## 测试与源码
 

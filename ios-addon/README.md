@@ -37,7 +37,7 @@ What the features look like is in the [project README](../README.md#what-it-look
   - "Charge to full this time", shown once a level is chosen;
   - in Developer › Battery lab: "Tell the charger it is full while held" (off by default), the glasses' answer and each side, and the charger: its type, and when it last asked for the level.
 
-  The phone keeps the setting and sends it again on each connect and when the glasses answer with another setting; the glasses keep it in RAM only. Older firmware has no limit and gives fewer pages: 6 per side from TMG19, 4 from TMG18. The battery log writes the limit's status into each sample. Battery lab also has "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once; it writes nothing to the battery chips. The design is in [docs/battery-design.md](../docs/battery-design.md).
+  The phone keeps the setting and sends it again on each connect and when the glasses answer with another setting; the glasses keep it in RAM only. Older firmware has no limit and gives fewer pages. The battery log writes the limit's status into each sample. Battery lab also has "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once; it writes nothing to the battery chips. The design is in [docs/battery-design.md](../docs/battery-design.md).
 
 ### Developer pages
 
@@ -66,7 +66,7 @@ Answer with shows what really answers. A Custom model that cannot send (no valid
 
 ## Which RayNeo apps it runs in
 
-The addon runs its features on RayNeo AI 1.0.21 (1), and on 1.0.37 (557) in C41 (`--host 1037-full --release c41`, profile `ios1037`), which flashes TMG27 or RayNeo's own 1.0.7.22. Without the packager's marker 1.0.37 is download-only and cannot flash. C40 (`--release c40`) has the features off; it records the traffic and flashes RayNeo's own 1.0.7.22 and nothing else. Its package holds no TMG firmware, so it can't bring the glasses back to TMG. The wizard picks the package. One confirmation, Authorize, allows one transfer.
+C41 runs in RayNeo AI 1.0.37 (557) (`--host 1037-full --release c41`, profile `ios1037`) and flashes TMG27 or RayNeo's own 1.0.7.22. The wizard picks the package. One confirmation, Authorize, allows one transfer. Without the packager's marker 1.0.37 is download-only and cannot flash. The addon's features also run in 1.0.21 (1), the host of C39 (`--host 1021-full`).
 
 An older RayNeo app (1.0.2 to 1.0.11) gets no profile, no features and no flashing, and the packager refuses to build for it. The download-only build (`--host 1021`, profile `ios1021-download`) carries no firmware and cannot flash.
 
@@ -91,7 +91,7 @@ The stock app, the signing setup and the release ZIPs stay outside the repo. The
 | --- | --- |
 | `TURBO_PROFILE`, `TURBO_SIGN_ID`, `TURBO_DEVICE` | Signing a package |
 | `TURBO_APP1021` | Stock 1.0.21 `Runner.app`: the 1.0.21 packages and the packager's own tests (`package-test`) |
-| `TURBO_APP1037` | Stock 1.0.37 `Runner.app`. Optional until a release lists the host `1037-full`; from then on the gate fails without it. C40 and C41 list it, so the gate needs it. It may come from `package.env` or from the environment. `turbo-package.sh --host 1037-full` and the gate's `host1037` stage use it too |
+| `TURBO_APP1037` | Stock 1.0.37 `Runner.app`. The gate fails without it, because C41 is built for the host `1037-full`. It may come from `package.env` or from the environment. `turbo-package.sh --host 1037-full` and the gate's `host1037` stage use it too |
 
 No other variable is read. `TURBO_APP107`, `TURBO_PATCHED_APP`, `TURBO_APP1011`, `TURBO_PRODUCT` and `TURBO_FIRMWARE` are ignored.
 
@@ -150,9 +150,9 @@ Every package run without `--out` uses that one folder. The new package replaces
 
 To get an older package back, check out its `app/cN` tag (`git worktree add <folder> app/cN`) and package again there, with that release's inputs. The script takes each ZIP from the path that the tag's `releases.json` names under `$TURBO_INPUTS`. Put the ZIP there first. The tags before `app/c21` have no `releases.json`; their script takes its inputs from `package.env`. Add `--out <new-directory>` to keep the old package apart from the current one. The tags up to `app/c41` have an older script without `--out`: it writes to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The rebuilt IPA is signed anew, so its SHA-256 differs from the recorded one. The ZIPs in it are the pinned ones, and the unsigned addon is the same only with the same Xcode and iPhoneOS SDK (`toolchain.txt` in the package's logs names them).
 
-`--host` is required: `1037-full` for C41 and C40, `1021-full` for C39, `1021` for the download-only build. Any other host exits with code 2. `--release cN` is needed when `releases.json` lists more than one release for the host, as it does for `1037-full`.
+`--host` is required: `1037-full` for C41 (and C40), `1021-full` for C39, `1021` for the download-only build. Any other host exits with code 2. `--release cN` is needed when `releases.json` lists more than one release for the host, as it does for `1037-full`.
 
-`--host 1037-full` also needs `--wire-log`. C40 is stock-only: its package holds RayNeo's ZIP and no TMG ZIP, and `report.json` says so. The release's entry in `releases.json` decides this. When the TMG ZIP of a normal release is missing, the script stops.
+`--host 1037-full` also needs `--wire-log`. The release's entry in `releases.json` decides which ZIPs the package holds. When one is missing, the script stops.
 
 Options:
 
@@ -173,7 +173,7 @@ bash scripts/turbo-gate.sh
 
 That is the commit level. `--candidate` runs every check with no cache, and `--release` adds the release-only firmware stages and the pass over the preview screens (see [AGENTS.md](../AGENTS.md#build-and-check)).
 
-It first runs the private-input check, the build and symbol checks, the pins check, the toolchain check and the cache decision. At the commit level, the cache skips a half (firmware or phone) when a recorded pass had exactly the same inputs, and never with a dirty tree (`scripts/gate_cache.py` lists what each key covers). Then these lanes run at the same time:
+It first runs the build and symbol checks, the pins check, the toolchain check and the cache decision. At the commit level, the cache skips a half (firmware or phone) when a recorded pass had exactly the same inputs, and never with a dirty tree (`scripts/gate_cache.py` lists what each key covers). Then these lanes run at the same time:
 
 - the tree's stock addresses against the stock ZIP (`fw-rebase`), then the firmware layout checks (`fw-layout`);
 - one build of the firmware tree that must equal its pinned ZIP (`fw-tree-pin`; at `--release`, `fw-build` makes the build with its object checks and `fw-audit` follows);
@@ -181,7 +181,7 @@ It first runs the private-input check, the build and symbol checks, the pins che
 - the source audit;
 - at `--release`, one pass that opens each preview screen once and checks its texts, rows and actions. `--preview` makes the whole set of pictures instead (English and Chinese, light and dark, and large text; about an hour): run it by hand when someone will look at them.
 
-One `test.py` run, for the newest release in `releases.json`, starts once `fw-layout` and `fw-tree-pin` have passed. The tree tests only itself: an older release is tested from its `app/cN` tag, with that tag's own tests. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips `test.py`, the node package tests and the `host1037` stage. `--serial` runs one stage at a time in the old order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
+One `test.py` run, for the newest release in `releases.json`, starts once `fw-layout` and `fw-tree-pin` have passed. The tree tests only itself: an older release is tested from its `app/cN` tag, with that tag's own tests. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips `test.py`, the node package tests and the `host1037` stage. `--serial` runs one stage at a time, in order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
 
 To run `test.py` yourself, from this folder:
 

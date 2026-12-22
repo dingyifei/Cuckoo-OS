@@ -31,14 +31,14 @@ Stock stays on the glasses. Nothing here sends firmware.
 
 1. The glasses at **40 % or more**. Take them off the clip or out of the case, unfold them, keep them near the phone. No charging until they have reconnected after the install.
 2. **REC is on:** the red mark **录制** at the top left. If not, open Cuckoo › **Wire log**, switch on **Record channel traffic** and **Start recording at launch**, and close and reopen RayNeo. The log shows how the flash went.
-3. Make no recordings (Life Log, Recorder) until TMG27 runs. 1.0.7.22 may delete existing recordings for room during the update.
+3. Make no recordings (Life Log, Recorder) until TMG27 runs, and don't transfer or delete recordings. 1.0.7.22 may delete existing recordings for room during the update.
 4. Never delete the RayNeo app, and never tap Unpair, Unbind, Remove or Forget This Device: that wipes the pairing.
 
 ## Three rules
 
 ### Rule 1: restarting the glasses with the knob
 
-Unfold the glasses. Don't touch the knob for a minute, then hold it down **once** until they restart: about 10 to 20 seconds. They may restart once or twice more by themselves.
+Unfold the glasses. Don't touch the knob for a minute, then hold it down **once** until they restart: about 10 seconds. If nothing has happened after 20 seconds, let go and ask the developer. They may restart once or twice more by themselves.
 
 **Never press five times and then hold: that is the factory reset.** Never hold the knob while the glasses are folded.
 
@@ -169,6 +169,8 @@ Right before you send stock, on the same connection:
 Then flash as in [Flash](#flash), points 2 to 12, with the offer naming stock 1.0.7.22. If the wizard offers **Go on anyway** or **Go on without checking**, the backup isn't confirmed: don't go back then; ask the developer.
 
 "1.0.7.22" doesn't say which firmware runs: the build code in Glasses runtime and the Cuckoo OS tiles in the menu (after RayNeo's) do. Flashing stock doesn't refresh the backup.
+
+**Stock 1.0.7.22 can't start if its list of recordings is damaged, and it has no guard against that.** After going back, make no recording of any kind on the glasses, and don't transfer or delete recordings.
 
 What the glasses do when an update fails, and what survives, is in [When a firmware update goes wrong](../docs/recovery.md).
 

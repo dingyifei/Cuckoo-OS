@@ -32,7 +32,7 @@ The one hook sits where stock hands a file message to its sender. A message whos
 
 ## The installer mark
 
-The glasses keep their installer twice in the main NOR, copy A at 0x40000 and copy B at 0xe0000. The record at 0x180000 names the copy in use: the word at 4 is `ffffffff` for A and `5a5a5a5a` for B. The word at 0 is `ffffffff` whenever the glasses' own code has written the record. TMG26 installs nothing while it is anything else.
+The glasses keep their installer twice in the main NOR, copy A at 0x40000 and copy B at 0xe0000. The record at 0x180000 names the copy in use: the word at 4 is `ffffffff` for A and `5a5a5a5a` for B. The word at 0 is `ffffffff` whenever the glasses' own code has written the record. The firmware installs nothing while it is anything else.
 
 The last section of the page reads this record: one command for region 7, offset 0x180000, 512 bytes, with the confirm flag (`InstallerMark.m`). It is the same run as a copy's, with the same checks, tries and refusals (`initWithSandbox:region:…` in `FlashDump.m`), but it has no folder and no manifest. Anything but the two values above is "Unclear". A file of another length or with a wrong MD5 gives no answer.
 
@@ -70,7 +70,7 @@ The phone reads region 0 and then region 6 before anything else. On the computer
 
     python3 -I tools/flash-dump/check_backup.py <copied folder> --zip <firmware ZIP>
 
-Which ZIP: on firmware for 1.0.6.11 the one flashed last. Stock 1.0.7.22 doesn't renew the backup, so glasses that moved to 1.0.7.22 normally still hold the package of the last 1.0.6.11 firmware that ran on them; give that ZIP first. The tool's README says why, and what the result is otherwise.
+Which ZIP: once Glasses runtime says "Backup complete" for TMG27, TMG27's. Stock 1.0.7.22 doesn't renew the backup, so before that, and on glasses that run stock, the backup is normally still the package that was there before: for glasses that moved from 1.0.6.11, the last 1.0.6.11 firmware that ran on them. Give that ZIP first. The tool's README says why, and what the result is otherwise.
 
 The result is COMPLETE, INCOMPLETE, ABSENT or READ ERROR. See [the tool's README](../tools/flash-dump/README.md).
 
@@ -82,9 +82,9 @@ The result is COMPLETE, INCOMPLETE, ABSENT or READ ERROR. See [the tool's README
 
 **When a piece was cut off.** The phone's receiver waits for the rest of it and takes later messages as that rest, until enough bytes came, or a message arrives that fits in one Bluetooth packet, or the link is reconnected. Notifications and other answers can be lost meanwhile. The glasses' own "ended" message after 30 seconds is short enough to clear it on a normal link. If the phone shows no answer, it asks you to reconnect.
 
-## Before stock 1.0.7.22 is installed
+## The installer check before stock 1.0.7.22
 
-The glasses keep two copies of their installer, A and B. Step 3 of the firmware page of C40 asks which one is in use before it authorizes RayNeo's 1.0.7.22 on glasses that report 1.0.6.11. The answer is a 512-byte record in region 7 at 0x180000, read the same way as a flash copy.
+This check runs only for the move from 1.0.6.11 to stock 1.0.7.22. The glasses keep two copies of their installer, A and B. When stock 1.0.7.22 is picked and the glasses report 1.0.6.11, the Install step of the firmware page asks which copy is in use before it authorizes. The answer is a 512-byte record in region 7 at 0x180000, read the same way as a flash copy.
 
 | Result | What the page does |
 |---|---|
@@ -95,8 +95,8 @@ The glasses keep two copies of their installer, A and B. Step 3 of the firmware 
 
 - An answer counts for one connection, one pair of glasses and one authorization. After a drop, a new connection or a cancelled authorization it is read again. An authorization that was not used yet ends with the connection too. A running transfer does not.
 - A drop that RayNeo AI reports with no event at all is not noticed until the next connection event.
-- Glasses that said on this connection that they run exactly 1.0.7.22 are not asked, and only a release that lists that version installs anything on them (C40 does not). 1.0.7.22 switches the flash window off at every start, so an install there never reaches the copy in use.
-- RayNeo AI 1.0.37 runs none of our features, so this reading has its own narrow way to the glasses: only the exact requests of the reading go out, only its own replies and its own file are taken, and only while it runs. The wire log does not keep the file.
+- Glasses that said on this connection that they run exactly 1.0.7.22 are not asked. 1.0.7.22 switches the flash window off at every start, so an install there never reaches the copy in use.
+- In a build with the flash copy off, this reading has its own narrow way to the glasses: only the exact requests of the reading go out, only its own replies and its own file are taken, and only while it runs. The wire log does not keep the file.
 
 The code is `ios-addon/InstallerCheck.m`; the question stands in `TIOOTAFlashAuthorize` (`ios-addon/ExperimentalOTAFlash.m`).
 

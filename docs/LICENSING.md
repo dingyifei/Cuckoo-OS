@@ -20,12 +20,6 @@ If you contribute, confirm that you have the right to submit your contribution a
 
 ## Third-party dependencies
 
-### Local exception for the TAR2 AirPlay receiver module (2026-10-23)
-
-`official-addon/tar2-airplay/` (the receiver module that the maintainer explicitly licensed separately under **GPL-3.0-or-later** on 2026-10-23) and `official-addon/tar2-display/` were removed from the source tree. In earlier versions, the license notes for these two directories stay as they were: the GPL directory is not bound by the root noncommercial terms, and `tar2-display/` and the original copies in the firmware are still offered under the root license.
-
-The UxPlay, libplist and OpenSSL dependencies keep their GPL, LGPL and Apache licenses respectively, and their sources. Publishing standalone source does not grant a license to redistribute a binary that combines it with any closed-source host or vendor SDK; review the combination yourself and meet every license. No personal merged IPA or pre-signed receiver app was published.
-
-The root LICENSE applies only to the original parts this project has the right to license. It does not cover vendor frameworks, recovery interfaces, third-party source, trademarks or services. These keep their own licenses and rights restrictions; see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Their MIT, BSD and other license files must be kept and cannot be replaced across the board with the noncommercial license. Shipping a binary dependency alongside does not grant any extra right to commercial use or redistribution.
+The root LICENSE applies only to the original parts this project has the right to license. It does not cover vendor frameworks, recovery interfaces, third-party source, trademarks or services. These keep their own licenses and rights restrictions; see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Their MIT, BSD and other license files must be kept and cannot be replaced across the board with the noncommercial license. Shipping a binary dependency alongside does not grant any extra right to commercial use or redistribution. Components that are no longer in the tree keep the licenses stored with them in git history; those licenses are unchanged.
 
 References: [PolyForm official license](https://polyformproject.org/licenses/noncommercial/1.0.0), [MIT license text](https://opensource.org/license/mit), [OSI Open Source Definition](https://opensource.org/osd).

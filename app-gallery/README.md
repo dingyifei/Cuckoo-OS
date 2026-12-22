@@ -2,9 +2,9 @@ English | [中文](README-zh.md)
 
 # App Gallery · 20 MCP mini-app templates
 
-2026-09-26. **MCP runs on your server; the glasses only show bounded native components.** These ZIPs use original demo content. They ship no third-party service code, authorization, accounts or keys. They are not 20 finished, network-connected apps.
+**MCP runs on your server; the glasses only show bounded native components.** These ZIPs use original demo content. They ship no third-party service code, authorization, accounts or keys. They are not 20 finished, network-connected apps.
 
-On the phone: **Cuckoo › Glasses › My apps**, with three tabs: My apps / App Gallery / Developer guide. It opens on My apps; the templates are under App Gallery. Each template has a preview, a reference project, configuration requirements, an agent prompt and ZIP export. The four existing basic examples are still there. Under TAP1 the glasses hold at most four apps, so 20 templates in the gallery does not mean 20 installed apps.
+On the phone: **Cuckoo › Glasses › My apps**, with three tabs: My apps / App Gallery / Developer guide. It opens on My apps; the templates are under App Gallery. Each template has a preview, a reference project, configuration requirements, an agent prompt and ZIP export. There are also four basic examples. Under TAP1 the glasses hold at most four apps, so 20 templates in the gallery does not mean 20 installed apps.
 
 Read the [full developer guide](../docs/DEVELOPER_ECOSYSTEM.md) first, then copy a prompt from the table to an agent such as Codex or Claude Code. The upstream projects were found through [awesome-china-mcp](https://github.com/zackchewa/awesome-china-mcp); the actual tool names, fields, authorization and licenses are whatever each project states. We don't copy upstream implementations or proxy upstream services.
 
@@ -45,7 +45,7 @@ uv run turbo-app check my-weather.zip
 uv run turbo-app preview my-weather.zip --page home --out weather.svg
 ```
 
-4. On the phone: import the ZIP → preview → check the glasses' slots → confirm the install. This needs a compatible TAP1 runtime; the ZIP is not sent directly to old firmware. An update with the same ID must raise the version.
+4. On the phone: import the ZIP → preview → check the glasses' slots → confirm the install. This needs a compatible TAP1 runtime; stock firmware has none. An update with the same ID must raise the version.
 
 This is a **manually installed snapshot**, not a live background subscription. Reading notes does not provide full book text, Video summary does not play video, and Commute helper does not replace live navigation. Source APIs can change; the templates don't guarantee that the upstream services stay available.
 
@@ -55,4 +55,4 @@ This is a **manually installed snapshot**, not a live background subscription. R
 
 Regenerate into a **new directory**: `uv run turbo-app gallery export --out /path/to/new-gallery`. The generator is `dashboard-service/turbo_dashboard/gallery.py`. Generating from the same source should give the same hashes. All 20 templates pass the ZIP, schema, native encoding and C memory checks. These checks do not cover the third-party services.
 
-GitHub can host the public, keyless template catalog and small ZIPs; to publish real user data, use your own server under your control. This phone build uses the built-in catalog. It does not quietly fetch and auto-install new code from GitHub. When you download or update, pin the version, verify the SHA256 and preview the contents before you approve.
+GitHub can host the public, keyless template catalog and small ZIPs; to publish real user data, use your own server under your control. The phone app uses its built-in catalog; it does not fetch or install code from GitHub. When you download or update, pin the version, verify the SHA256 and preview the contents before you approve.

@@ -70,8 +70,7 @@ Schema 1 requires:
 Duplicate JSON keys, nonfinite numbers, noncanonical clocks, invalid types,
 out-of-range times, inconsistent framing, and trailing unlisted raw bytes fail
 explicitly. A malformed individual envelope or inconsistent envelope metadata is
-diagnosed and excluded rather than treated as silence. Parsing ports the existing
-`BusinessEnvelopeMetadata.swift` rules: at most 256 fields, bounded ten-byte
+diagnosed and excluded rather than treated as silence. The parsing rules: at most 256 fields, bounded ten-byte
 varints, checked lengths, supported skip-wire types, unique known fields 1–4.
 Fields are version=1, type=2, JSON message=3, binary data=4. The native business
 ID is **not in that envelope** and necessarily comes from the manifest.
@@ -93,9 +92,7 @@ not a sandbox for hostile native-code vulnerabilities in libopus.
 ## What can actually be decoded
 
 **Voice, business 13 type 3:** one Opus packet in protobuf field 4, decoded at
-16 kHz mono with the same 10–120 ms packet-duration constraints as
-the V1 `core-probe/Sources/NativeVoiceVAD.c` (removed
-from the tree, still in git history) and the existing assistant audio parser.
+16 kHz mono with 10–120 ms packet-duration constraints.
 This is a source-supported **baseline decode profile**, not proof of the
 physical sensor mix. Its channel is named `voice-mono-unassigned`, never
 “air” or “VPU”.

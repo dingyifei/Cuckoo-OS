@@ -1,6 +1,6 @@
 # Cuckoo OS developer ecosystem: your server, your glasses apps
 
-2026-09-26 · For developers; non-commercial research. Needs no server, account or key from the author.
+For developers; non-commercial research. Needs no server, account or key from the author.
 
 ## Architecture and delivery boundaries first
 
@@ -21,8 +21,8 @@ native, bounded components. MCP does not run on the glasses.**
 
 **The compatibility prerequisites cannot be skipped:** the phone must include
 the matching editor / App SDK bridge, and the glasses must have a compatible
-TCE1/TAP1 research runtime installed. Stock firmware and the older FOCUS-04 do
-not get these capabilities automatically. The iOS phone module is part of
+TCE1/TAP1 runtime, which the Cuckoo OS firmware has and stock firmware does
+not. The iOS phone module is part of
 [ios-addon](../ios-addon/README.md), which you build and sign yourself.
 Without the runtime you can still do server, ZIP, SVG and simulator development. Do not flash an unknown package because of this. Once a compatible runtime is installed, importing a compatible card or app ZIP does not need a reflash each time.
 
@@ -57,15 +57,13 @@ on the glasses.
 After reviewing the repository source, run this on your own development computer:
 
 ```sh
-npx skills add dingyifei/Turbo-IO --skill turboio-developer -g
+npx skills add dingyifei/Cuckoo-OS --skill turboio-developer -g
 ```
 
 Choose the agent you actually use, such as Codex or Claude Code. The command
 only installs the development skill; it does not deploy a server, authorize an
-external MCP or flash the glasses. Before publication, a local install works:
-`npx skills add /absolute/path/to/Turbo-IO --skill turboio-developer -g`.
-If you installed an older version, update the skill. Do not mistake the old
-`turbo-io` install/protocol skill for this dedicated development skill.
+external MCP or flash the glasses. It can also be installed from a local copy:
+`npx skills add /absolute/path/to/Cuckoo-OS --skill turboio-developer -g`.
 
 Then paste:
 
@@ -142,7 +140,7 @@ interface yet. Give the model only writer/reader tokens, and keep the phone
 token for the phone-side confirmation. Keep credentials in local files or a
 secret manager, never in chat.
 
-New endpoints (all except `/health` need a Bearer token):
+App endpoints (all except `/health` need a Bearer token):
 
 | Endpoint | Input | Returns |
 | --- | --- | --- |
@@ -183,10 +181,10 @@ MCP configuration example. Replace the absolute paths, and add it only after the
 {
   "mcpServers": {
     "turboio": {
-      "command": "/absolute/Turbo-IO/dashboard-service/.venv/bin/turbo-dashboard-mcp",
+      "command": "/absolute/Cuckoo-OS/dashboard-service/.venv/bin/turbo-dashboard-mcp",
       "env": {
         "TURBOIO_API_URL": "http://127.0.0.1:18796",
-        "TURBOIO_TOKEN_FILE": "/absolute/Turbo-IO/dashboard-service/.state/writer.token"
+        "TURBOIO_TOKEN_FILE": "/absolute/Cuckoo-OS/dashboard-service/.state/writer.token"
       }
     }
   }
@@ -220,7 +218,7 @@ updates data only, without changing geometry. A layout change needs a new save.
 On a 409 conflict, read the latest draft first; do not force-overwrite it.
 
 After the user confirms, `client.publish(id, revision, hash, idempotency_key)` returns a job.
-On the phone, in Cuckoo › Glasses › Dashboard › "Data source" (the server rack icon, top right), bind the phone
+The dashboard editor is off in the current phone build (`cards` in `ios-addon/FeatureList.h`). In a build that has it, on the phone in Cuckoo › Glasses › Dashboard › "Data source" (the server rack icon, top right), bind the phone
 token for the same device, refresh the jobs, view the snapshot and confirm the
 send. Check `client.job(job_id)`: `awaiting_phone_approval → sending →
 device_accepted/failed/outcome_unknown`. A receipt does not mean the pixels
@@ -254,12 +252,12 @@ the packager generates normalized JSON, the manifest SHA256 and fixed ZIP metada
 
 - schema=1, ID `[a-z][a-z0-9_]{0,23}`, version 1–65535; upgrades with the same ID must strictly increase.
 - The two unpacked files total ≤20,480 bytes, the ZIP ≤24,576 bytes; at most 4 pages and 12 components per page.
-- Text ≤96 UTF-8 bytes; fonts 14/16/18/20/24/28; text height ≥font+4. Size 14 is retired from TMG7: old packages decode as before and the glasses draw them at 16; new packages should use 16 or larger.
+- Text ≤96 UTF-8 bytes; fonts 14/16/18/20/24/28; text height ≥font+4. The glasses draw size 14 at 16, so use 16 or larger.
 - At most 8 image resources, native 8–128px, width a multiple of 8, `mono1-msb` row-aligned: in each
   byte, bit7 is the leftmost pixel, 1 is lit and 0 is dark, Base64-encoded; an image component's size must equal its resource's size.
 - Image decode budget ≤32KiB per page; no arbitrary drawing beyond boxes, progress bars, text and images.
-- From TMG8, to avoid glare: image and progress-bar fills that do not lie entirely within the bottom main band (y 112–172) are always drawn at lens-mid (green 0x77); fills fully inside the bottom main band stay at full brightness. Text, the cursor and tracks are not affected.
-- Buttons allow only page/exit/emit; no network, microphone, file paths or executable code. From TMG7, buttons are focusable text items: the selected item is brightest and has a 24×3 underline cursor, the others are dimmer, and no border is drawn any more; a long press always exits.
+- To avoid glare, image and progress-bar fills that do not lie entirely within the bottom main band (y 112–172) are always drawn at lens-mid (green 0x77); fills fully inside the bottom main band stay at full brightness. Text, the cursor and tracks are not affected.
+- Buttons allow only page/exit/emit; no network, microphone, file paths or executable code. Buttons are focusable text items: the selected item is brightest and has a 24×3 underline cursor, the others are dimmer, and no border is drawn. A long press always exits.
 - Rejected: extra files, path traversal, symlinks, encrypted members, duplicates, and mismatched hashes or budgets.
 
 Assets must be original or licensed for distribution. Compress and crop on the
@@ -279,7 +277,7 @@ small public catalog can live in Git, and versioned ZIPs can use Release
 assets. Clients should pin a commit/tag rather than silently follow main, and
 verify size, SHA256 and the complete package before letting the user confirm.
 Personal calendars, locations, notes, MCP credentials, cookies and tokens must
-never be published to public GitHub. This release provides no authenticating
+never be published to public GitHub. The project provides no authenticating
 proxy for public package hosting, and it does not treat the catalog as a
 trusted auto-update service.
 

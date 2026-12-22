@@ -53,7 +53,7 @@ A command that is not a setting ("Test voice", "Charge to full this time") is an
 - `tokens.json`: phone colors (light and dark), type, spacing, radius and size; the lens intensity ramp, type roles and geometry; `lensFirmware`, the glasses constants only the firmware uses. `ios-addon/TIODesignTests.m` checks the phone tables against it and `firmware/tests/tio_tokens_test.py` checks `firmware/src/common-v1/tio_ui.h`.
 - `README.md`: the principles and rules.
 - `components/<Name>/README.md`: per-component rules. `preview.html` holds the visual reference.
-- `screens/*.dc.html`: one board per screen, with current and proposed. Phone boards show the proposal in light and dark. Glasses boards draw the lens at 2× scale, so halve every px value to get device pixels. The phone boards date from C11 and C12; the phone structure, the setting controls and the text budget above replace them where they differ, and the Hub board's list is now Home, Glasses and Settings.
+- `screens/*.dc.html`: one board per screen, with current and proposed. Phone boards show the proposal in light and dark. Glasses boards draw the lens at 2× scale, so halve every px value to get device pixels. Where a phone board differs from the phone structure, the setting controls or the text budget above, the text above is right. The Hub board shows one list; the app has Home, Glasses and Settings instead.
 - `screens/canvas.json`: the canvas layout and the sticky notes per board, listing what changes and why and which release shipped it. Boards for removed features are on the Archived page.
 - `card/`: the dashboard card layout (`proposed.svg`, which `card.c` follows) and the brightness of the old and new card (`metrics.json`).
 

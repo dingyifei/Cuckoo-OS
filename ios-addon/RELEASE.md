@@ -4,7 +4,7 @@ These are unofficial, high-risk builds. Flash only if you are a developer and ac
 
 This file is the single release record: the pair, the hashes, the known limits and the way back.
 
-The current pair and the release before it (C40) are kept in full. An older release is one line under [Earlier releases](#earlier-releases).
+The current pair is described in full. An older release is one line under [Earlier releases](#earlier-releases), with its hashes; its full record is in git.
 
 **A release changes only these docs:** this file, [releases.json](releases.json), and the one line in each README (`README.md` and `README-zh.md` together) that names the current pair and links here. The flash guide changes when its steps do. No other doc repeats the hashes.
 
@@ -12,7 +12,7 @@ The current pair and the release before it (C40) are kept in full. An older rele
 
 Released on 2026-12-19. The tags `app/c41` and `fw/tmg27` are on the build commit `2ef45175`.
 
-C41 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features on again, C40's recorder and flash wizard, and the wire log. TMG27 is the first Cuckoo OS firmware on stock Strix OS 1.0.7.22: the 1.0.7.22 port of TMG26 with the recovery backup refresh, the head-motion module in the Bluetooth core, the worn-lock fix and the read-only wear-chip check. C41 carries two packages: TMG27, for glasses on 1.0.7.22, selected at every launch; and RayNeo's unchanged stock 1.0.7.22, for glasses on 1.0.6.11 (the step to 1.0.7.22) or on 1.0.7.22 (the way back from TMG27). The flash guide is [OTA.md](OTA.md).
+C41 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features, the flash wizard and the wire log. TMG27 is the Cuckoo OS firmware on stock Strix OS 1.0.7.22: patched main firmware and a head-motion module in the Bluetooth core. It renews the recovery backup after an update. C41 carries two packages: TMG27, for glasses on 1.0.7.22, selected at every launch; and RayNeo's unchanged stock 1.0.7.22, for glasses on 1.0.6.11 with TMG26 (the step to 1.0.7.22) or on 1.0.7.22 (the way back from TMG27). The flash guide for TMG27 and for the way back to stock is [OTA.md](OTA.md). It doesn't cover the step from 1.0.6.11 ([Known limits](#known-limits-c41--tmg27)).
 
 ### New features (C41 + TMG27)
 
@@ -34,6 +34,8 @@ C41 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features on again, C40's record
 | | |
 |---|---|
 | Phone build | C41: RayNeo AI 1.0.37 (557), full host (`--host 1037-full`), with the wire log |
+| Source app | RayNeo AI 1.0.37 (557), IPA SHA-256 `20cc18914be5948bc6e617872589bcc420359fda4119b4807250c99f7486faa5`; the hashes of its two checked files are in the [addon README](README.md#which-rayneo-apps-it-runs-in) |
+| `App` with the two update addresses changed | SHA-256 `ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a`, before signing |
 | C41 IPA | `TurboIO-local-only.ipa`, 478,322,700 bytes, SHA-256 `6755c1090fb803ed893daad2044c69048f32b9fa7450e84a7cf5ff46acad6146` |
 | Addon in the IPA | `TurboIOPrivateAddon.dylib`, SHA-256 `dee6a89f1ac6e0fb0fa620b1b20a44f8d73ddc50b881e040e80dabdecc6de63a` |
 | TMG27 ZIP | `StrixOS-1.0.7.22-CuckooOS-TMG27-CANDIDATE-NOT-APPROVED.zip`, 11,104,081 bytes, SHA-256 `2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602`, MD5 `00fc37f9d510d29a8db99f3760afec57`; in the app as `TurboWeReadCandidate.zip` |
@@ -41,6 +43,7 @@ C41 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features on again, C40's record
 | TMG27 Bluetooth core (`nuttx_bth.bin`) | 1,279,696 bytes, SHA-256 `48760c0ade1abda162d5461622eb1f603a9f0dd8687e996eab21064ea7624df1` |
 | TMG27 build identity | `d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638` (Glasses runtime shows the code that starts with `d05c7eca`) |
 | Stock package | `TurboStockFirmware.zip` = Strix OS 1.0.7.22, 10,720,077 bytes, SHA-256 `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b` |
+| Glasses it accepts | TMG27: 1.0.7.22 only. Stock 1.0.7.22: 1.0.6.11 (with TMG26 only) and 1.0.7.22 |
 | Pins | the `c41` entry of `releases.json` and `firmware-pins-c41.json` at `2ef45175`: 396 slices, 19,691,004 bytes |
 | Build commit | `2ef451756d81195113b1268b95544f14d94279fc` |
 
@@ -53,30 +56,32 @@ C41 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features on again, C40's record
 
 ### Known limits (C41 + TMG27)
 
-All known limits of the current pair stand here. Those that change a flash step are also in [OTA.md](OTA.md#known-limits). A limit marked "(older)" was found on an earlier firmware on 1.0.6.11, in the emulator or in the code; whether TMG27 still has it is not known.
+The other known limits of the current pair stand here. Those that change a flash step are also in [OTA.md](OTA.md#known-limits). A limit marked "(older)" was found on an earlier firmware on 1.0.6.11, in the emulator or in the code; whether TMG27 still has it is not known.
 
 **Flashing**
 
 - C41 can't tell TMG27 from stock 1.0.7.22: both report 1.0.7.22. Pick the package by the name, and never send the same package again onto the same firmware.
 - The stock 1.0.7.22 package has no note in the wizard's picker. It is the way back from TMG27.
-- "No answer, although these glasses answered before" can show on stock glasses: C41 remembers TMG26's answers from before the move to 1.0.7.22, until a C41 authorization clears them.
+- Stock glasses don't answer Glasses runtime, so C41 can't show their build code or their recovery backup. "No answer, although these glasses answered before" can show on them too: C41 remembers TMG26's answers from before the move to 1.0.7.22, until a C41 authorization clears them.
 - RayNeo's own old downloads (`thirdapk_<md5>.zip`) in its download folder stop the install ([OTA.md](OTA.md#folder-already-in-use-文件夹已被占用)).
 - Nothing of ours can stop RayNeo's App Store app from updating the glasses to 1.0.8.
-- The step from 1.0.6.11 to stock 1.0.7.22 has a power-loss risk of its own ([Known limits (C40)](#known-limits-c40)).
-- Going back from 1.0.7.22 to 1.0.6.11 is untested.
+- **The step from 1.0.6.11 to stock 1.0.7.22 is one-way.** Going back from 1.0.7.22 to 1.0.6.11 is untested.
+- **A power loss during that step.** If the glasses lose power at one of a few short moments of it, they can restart again and again without coming back to Bluetooth (seen in the emulator), and no way out is known. Start with at least 80 %. From the start of the transfer until the phone has reconnected after the restart, leave the glasses unfolded, off the clip and out of the case, and don't touch the knob. The steps for this move were written for C40: `git show app/c41:ios-addon/OTA.md`.
+- On glasses that report 1.0.6.11, C41 sends stock 1.0.7.22 only when they say that installer copy A is in use ([addon README](README.md#flash-copy-and-the-installer-mark)). Of the firmware on 1.0.6.11 only TMG26 can answer this, so C41 installs stock 1.0.7.22 only over TMG26. It refuses stock 1.0.6.11 and older TMG firmware, and also copy B or an unclear answer.
+- **Stock 1.0.7.22 can't start if its list of recordings is damaged.** TMG27 has a guard for this ([Also in TMG27](#also-in-tmg27)); stock has none. While the glasses run stock 1.0.7.22, before TMG27 or after going back, make no recording of any kind on them, and don't transfer or delete recordings.
+- The files in the stock 1.0.7.22 ZIP match its own file list. Whether the ZIP is identical to the one RayNeo serves is not known.
+- After the start of a transfer, a message from RayNeo AI in a form that C41 doesn't expect ends the transfer. It can't be resumed in that session ([rule 3](OTA.md#rule-3-a-transfer-that-stops)).
+- In Chinese, the rows "已读取眼镜版本" (Glasses version read) and "已下载的固件包" (Downloaded package) can end in "…" when the stock package is picked. The check marks are right.
 
 **The phone app**
 
 - On 1.0.37 the floating Cuckoo button lies over RayNeo's photo picker and share sheet and takes a tap there.
 - Switching Voice Wake-up in Clench lab can end a running assistant session.
 - Push messages, Sign in with Apple and Health are not expected to work in a re-signed app.
+- At each start RayNeo AI hands its app certificate to its connection library. What RayNeo's servers make of the certificate of a re-signed app is not known.
 - The wire log can hold message contents and device IDs, and it doesn't mask names with three or more words after a dot (`token.a.b.c=`). What it hides and what it keeps is in the [addon README](README.md#wire-log-tio_wire_log1). Share a log only privately. If the app is stopped, about the last 2 seconds of the log are lost.
 - After live captions or a recording, the next answer can still use the RayNeo app's own handling, so the car may switch to call quality. The wire log then gives the reason `sessionInUse`.
 - If RayNeo's player never reports the end of an answer, the music comes back late: about 20 s after the player's last event, or up to 3 minutes when the answer had already been sent in full.
-
-**Map without a route**
-
-- Opened from the glasses, the map does not appear and the page says "No position".
 
 **Boot guard and dashboard board**
 
@@ -99,8 +104,8 @@ All known limits of the current pair stand here. Those that change a flash step 
 
 - There is no off switch in any build. Only the boot guard turns it off. It starts about 30 s after each start.
 - A Bluetooth "services changed" message from the iPhone during the first search on a connection keeps music from any app off until the next connection. Later on a connection it pauses and resumes by itself, but not after three failed tries on that connection, or 32 since the glasses started.
-- The controls need a moment after a connect: about 8 s in the emulator. Until then the phone shows no buttons, and a key on the glasses shows its symbol but does nothing. (older)
-- A command can arrive late when the iPhone's link is busy: 7.4 s once in the emulator. The glasses then report no answer, and the command may still take effect. Until the late answer comes, or for 10 s, the phone sends no other command. (older)
+- The controls need a moment after a connect: about 8 s. Until then the phone shows no buttons, and a key on the glasses shows its symbol but does nothing. (older)
+- A command can arrive late when the iPhone's link is busy, by several seconds. The glasses then report no answer, and the command may still take effect. Until the late answer comes, or for 10 s, the phone sends no other command. (older)
 - A key on the glasses shows its symbol before the iPhone answers, and the phone says Paused once the iPhone has accepted the command, even if the app then does nothing. The page follows the app's real state.
 - When the iPhone accepts a phone button's Next or Previous later than a second, the glasses show no symbol for it.
 - After a pause and a quick skip, a real pause made elsewhere within 3 s of the first one is taken for its echo and gets no symbol.
@@ -121,7 +126,7 @@ The lock is for honest people. It stops someone nearby from picking the glasses 
 - A feature started from the paired phone still starts on locked glasses. The glasses microphone does not open and nothing shows through the lock screen.
 - With "Stay unlocked while worn" on, unfolded glasses that keep moving (in a bag, in a moving car) do not idle-lock.
 - The clock is trusted only after the phone has set it since the last power-off. Until then every unfold and every screen-on locks again, and after three wrong tries the glasses ask for the phone instead of starting a wait.
-- With "Stay unlocked while worn" on, glasses on TMG17 and TMG26 could still lock while worn. TMG27 has a fix, but it is not known whether the fix covers every case.
+- With "Stay unlocked while worn" on, the glasses may still lock while worn. TMG27 has a fix for this, but it is not known whether the fix covers every case.
 - A phone that has never seen the glasses unlocked asks them once whether they have the lock.
 
 **Battery**
@@ -145,7 +150,7 @@ The lock is for honest people. It stops someone nearby from picking the glasses 
 - The phone measures how long a copy takes: it reads the first 2 MB, then shows the time for the rest. The estimate is 9 to 10 minutes without personal data and 23 to 26 minutes with it, plus the time for reading and pauses. On a slow link it can take hours. (older)
 - When the glasses refuse, and the rest of the rules, are in [flash-dump-design.md](../docs/flash-dump-design.md#guard-rails).
 
-**Menu and pages** (all older, from TMG12)
+**Menu and pages** (all older)
 
 - If the menu's arming check fails (trace event 141), the menu stays unarmed. The carousel does not animate, but the build still advertises and is confirmed, so the fix is a reflash. Event 142 means the menu's canary word was overwritten; the menu then reads as unarmed.
 - With event 141 result 4, stock logs a warning at each step and show while the selection is past index 7, and a press there launches nothing.
@@ -158,7 +163,7 @@ The tuner's limits are in [tuner-design.md](../docs/tuner-design.md#accuracy), t
 
 ### Way back (C41 + TMG27)
 
-Stock 1.0.7.22 from C41, while Glasses runtime shows "Backup complete" for TMG27 ([OTA.md](OTA.md#going-back)). This flash from TMG27 to stock is untested outside the emulator.
+Stock 1.0.7.22 from C41, while Glasses runtime shows "Backup complete" for TMG27 ([OTA.md](OTA.md#going-back)). This flash from TMG27 to stock is untested outside the emulator. No older phone build has a way back from TMG27: C40 refuses glasses on 1.0.7.22, and C39 and older don't carry stock 1.0.7.22.
 
 ### Turning our pages off by hand
 
@@ -167,7 +172,7 @@ The boot guard counts starts that end in a restart within 15 minutes. After thre
 If one of these misbehaves, you can bring the guard to that point yourself:
 
 1. Unfold the glasses. If you pressed the knob, for example to wake the display, don't touch it for at least one full minute.
-2. Hold the knob down once until the glasses restart, about 10 to 20 seconds.
+2. Hold the knob down once until the glasses restart, about 10 seconds. If nothing has happened after 20 seconds, let go and ask the developer.
 3. Do this four times, each within 15 minutes of a start that reached the home screen. With a dark PIN-locked start, wait about a minute; you don't need to unlock.
 
 **Never press several times before holding: five presses and a hold is the factory reset. Never do it folded.**
@@ -215,9 +220,9 @@ The Navigation tile opens the waiting page, which asks the phone for the map onc
 
 #### Text size and pixel text
 
-**24 px text uses the 12 px tables (TMG27).** The image no longer holds the doubled 24 px tables, about 260 KB. The 24 px pair has two callbacks of its own: one doubles the measures of the 12 px glyph, so LVGL makes the same draw buffer as before, and one draws each pixel of the 12 px glyph as a 2 x 2 block into that buffer. With no draw buffer it draws nothing, like the 20 px pair. `tests/font_double_test.py` compares every glyph with the tables the image held before; `tools/font_tables.py --stored24 FILE` still writes those. The 20 px text, the card's 16 px font and the board's fonts are drawn as before.
+**24 px text uses the 12 px tables.** The image holds no doubled 24 px tables, which would take about 260 KB. The 24 px pair has two callbacks of its own: one doubles the measures of the 12 px glyph, so LVGL makes a draw buffer of the doubled size, and one draws each pixel of the 12 px glyph as a 2 x 2 block into that buffer. With no draw buffer it draws nothing, like the 20 px pair. `tests/font_double_test.py` compares every glyph with stored doubled tables, which `tools/font_tables.py --stored24 FILE` writes.
 
-**Text size (TMG27).** The phone chooses Small or Medium for RayNeo's pages; the default is Medium (`TML_TEXT_DEFAULT` in `src/menu-grid-v2/menu_config.h`, one line). The size decides which font stands at each size's node (`src/font-v1/font_test.c`):
+**Text size.** The phone chooses Small or Medium for RayNeo's pages; the default is Medium (`TML_TEXT_DEFAULT` in `src/menu-grid-v2/menu_config.h`, one line). The size decides which font stands at each size's node (`src/font-v1/font_test.c`):
 
 | A page asks for | Small | Medium |
 |---|---|---|
@@ -232,18 +237,18 @@ The Navigation tile opens the waiting page, which asks the phone for the map onc
 - **Simplified Chinese error pages**, and Do Not Disturb where it keeps RayNeo's look, follow the size through one call in stock's language font getter ('Call site font_zh'). In Traditional Chinese these pages keep RayNeo's font at both sizes, because our tables lack some of the characters.
 - **Storage.** The size is in byte 7 of the menu layout record, next to the fast-turn level of the knob, so it survives a restart. Firmware without the text size ignores a record that carries one and takes the other bank, or the defaults. The status says bit 20 (`TD_CAP_TEXT_SIZE`); the phone that knows it goes on first.
 
-**More scripts at 12 px (TMG27).** A third 12 px table stands behind the Latin and the CJK one wherever those two are used, and is doubled at 24 px like them. It holds the 491 letters that Fusion Pixel has of Latin Extended-A and -B, Greek and Cyrillic. Polish, Czech, Turkish, Greek or Russian text then matches the text around it; it is smaller than RayNeo's smooth letters, which drew it before. Two gaps stay: Fusion Pixel has no IPA letters, and where the table above says "16 px font", turbo-px16 draws these scripts without Latin Extended-B (Romanian ș and ț are in that block).
+**More scripts at 12 px.** A third 12 px table stands behind the Latin and the CJK one wherever those two are used, and is doubled at 24 px like them. It holds the 491 letters that Fusion Pixel has of Latin Extended-A and -B, Greek and Cyrillic. Polish, Czech, Turkish, Greek or Russian text then matches the text around it; it is smaller than RayNeo's smooth letters. Two gaps stay: Fusion Pixel has no IPA letters, and where the table above says "16 px font", turbo-px16 draws these scripts without Latin Extended-B (Romanian ș and ț are in that block).
 
 #### Carried over from earlier firmware
 
-What these do for you is in the [project README](../README.md#what-earlier-releases-added). This is how they work in the tree.
+What these do for you is in the [project README](../README.md). This is how they work in the tree.
 
 - **Music from any app** (`src/media-v1`). The glasses read the playing song from the iPhone's media service (AMS), on the link that stock's notification client (ANCS) already holds. The module swaps five words of that client's callback table, and only when the guard says on and every stock word it checks matches. A setup step has a 30 s deadline that only marks it overdue; a late answer continues the setup. When the iPhone says that its services changed, the feature pauses and resumes on the handle it has, at least 5 s apart, at most three times on a link without success and 32 times in a start. A search that ends without AMS stops the feature on that link only. A stored switch is ignored. The track and the state go to the phone as TMN1 records; read-only counters answer a TMQ1 request.
 - **Commands for the playing app** (`src/media-v1`, TMQ1 op 3). The phone sends play, pause, next or previous, and the glasses write it to the iPhone, one at a time, and report the iPhone's answer. A key on the Music page goes to the phone first, which sends the command back.
 - **The Music page** (`src/music-runtime-v1`). The current lyric fits in 24 px on two lines, then on four, then in 16 px on five. The track line is one line, cut with an ellipsis. A row with a character that turbo-px16 lacks draws whole in stock's 16 px font. A command shows its symbol and word for one second.
 - **The dashboard board and the boot guard** (`src/board-emu-v2`). The board is drawn over stock's dashboard, which keeps running underneath, and reads stock's dashboard data when stock applies an update. Its layout is built in; the phone can't change it. With the phone's simple mode on, the board stays on top of stock's minimal clock. The guard (`tb_guard.c`) keeps its count in two files on the glasses and starts afresh with every new firmware build.
 - **The notification card** (`src/notif-v1`). It draws in turbo-px16, 4,980 characters made by `tools/font16_tables.py` from two explicit lists. The card is 532 px wide with square corners, the text starts under the bell, five body lines have an 18 px pitch, and the app name and the bell are at lens-mid. Suggestion items, flight cards, centred cards and the empty card keep stock's layout. The font is made at the first card after the guard's decision, never at the start. 32 symbols that are full width in the 12 px font, such as “ ” … → ℃, are 8 px wide here.
-- **12 px pixel text** (`src/font-v1`). Tables made by `tools/font_tables.py` from Fusion Pixel Font stand in front of stock's 20 px and 24 px default fonts. They have their own bitmap callback, which draws nothing when it gets no buffer: stock asks for glyphs without one to warm a cache when the phone sends teleprompter documents, and that restarted the glasses on TMG21. The teleprompter's document text stays in stock's fonts.
+- **12 px pixel text** (`src/font-v1`). Tables made by `tools/font_tables.py` from Fusion Pixel Font stand in front of stock's 20 px and 24 px default fonts. They have their own bitmap callback, which draws nothing when it gets no buffer: stock asks for glyphs without one to warm a cache when the phone sends teleprompter documents, and drawing then would restart the glasses. The teleprompter's document text stays in stock's fonts.
 - **Do Not Disturb in our art style** (`src/dnd-v1`). Stock's pages, timers and words stay. The moon, the ring and the 24 px pixel font apply in the languages whose every label our tables hold: en-US, zh-CN, es-ES, fr-FR and it-IT (`tests/dnd_coverage_test.py`). The look is decided once per overlay, when it opens. The design board is [LensDnd](../docs/design-system/screens/LensDnd.dc.html).
 - **The lock, the battery pages, the charge limit and the flash copy** have their own pages: [lock-design.md](../docs/lock-design.md), [battery-design.md](../docs/battery-design.md) and [flash-dump-design.md](../docs/flash-dump-design.md).
 - **The backup refresh** (`src/recovery-v1`). After a confirmed update the glasses renew the recovery backup from that update's own files, in a background task; new updates are refused while it runs. It runs again at an ordinary start if the last try did not finish, three times at most. Then it stops until the next confirmed update, and the kept copies of the update's files are deleted at the next start. Before it touches the old backup it stops if the new files would not fit or would probably take longer than 180 s; afterwards the limit is 360 s. "Verified" means that the files were checked by hash when they were written and are still there with the right sizes.
@@ -255,96 +260,11 @@ The firmware's glyph tables are source in the tree at the release tag. No separa
 
 - **turbo-px12**, made from Fusion Pixel Font 12px Mono, and **turbo-px16**, made from GNU Unifont 18.0.02. Both are under the SIL Open Font License 1.1. The license texts are in `firmware/src/font-v1/LICENSES/`, and what was changed is in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
-<a id="c40-the-recorder-and-stock-flasher"></a>
-
-## Earlier release: C40, the recorder and stock flasher
-
-Released on 2026-12-18. The tag `app/c40` is on the build commit `afabdb82`.
-
-There is no firmware of ours with this release, so there is no new `fw/tmgN` tag.
-
-C40 is RayNeo AI 1.0.37 with the Cuckoo OS transfer protection, the flash wizard and the wire log. It does two things: it flashes stock Strix OS 1.0.7.22, and it records how the stock app and stock glasses talk. All other Cuckoo OS functions are off, and C40 sends nothing to the glasses by itself.
-
-**Compared with C39:**
-
-- RayNeo AI 1.0.37 (557) instead of 1.0.21 (1).
-- One package, stock 1.0.7.22, instead of TMG26 and stock 1.0.6.11. **C40 can't flash TMG26 or any other 1.0.6.11 build.**
-- Four pages: Glasses firmware, Language, Wire log, Glasses runtime (status only; it asks only on a tap).
-- Voice, AI, to-do, captions, navigation, music, board, lock, charge limit and battery are off. **C40 can't unlock the glasses.**
-- The wizard stops on an app version it doesn't know, on an update request it doesn't recognise, and on foreign firmware in RayNeo's folder.
-- The wire log hides the app certificate and says only whether it was answered.
-- Firmware pieces are logged as a checksum, not as bytes.
-- Each recorded call is marked "rayneo", "cuckoo" or "unknown". A call without a reply block is "unknown". The wire log page shows how many calls C40 made itself.
-- **On RayNeo AI 1.0.37, Authorize no longer starts the music player or a diagnostics file.** It still refuses while a Glasses runtime read is running.
-- **The wire log also masks names written with a space,** such as "serial number" and "API key". The limit stands under [Known limits](#known-limits-c40).
-- **The floating Cuckoo button has its own window** above RayNeo's content, never key, and hides only over a RayNeo alert, with Cuckoo open or without a host window.
-
-### Files (C40)
-
-| | |
-|---|---|
-| Phone build | C40: RayNeo AI 1.0.37 (557), full host (`--host 1037-full`), profile `ios1037`, `com.rayneo.venus.pub` |
-| Source IPA | SHA-256 `20cc18914be5948bc6e617872589bcc420359fda4119b4807250c99f7486faa5` |
-| Runner | image ID `539482CD-EB3C-3A17-B4F2-620F527DF8A0`, SHA-256 `c14b1c5e830009b65f8242da40b39eb99f8aaf067cd4abb1534d8dac562677b5` |
-| `App`, before the two update addresses are changed | SHA-256 `cd750c209a96628bbc4cadf5cc8914dfc06c2c2568a450bb27eee68aadb2c0b7` |
-| `App`, after | SHA-256 `ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a` |
-| Package | stock 1.0.7.22, `TurboStockFirmware.zip`, 10,720,077 bytes, SHA-256 `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b`. It is the only ZIP in the app |
-| C40 IPA with wire log (`--wire-log`) | `TurboIO-local-only.ipa`, 466,915,602 bytes, SHA-256 `45de29a398760a2d10f80ed50ea14c37eb3121b9e3565fcc9e86cedad0d60a59` |
-| Addon in the IPA | `TurboIOPrivateAddon.dylib`, SHA-256 `c2d6bfe7dc27f4eee42b5a903f8145a8abb6aaff0e0e688c23a0bcbaadbf4c7f` |
-| Flash build, switches | `TIO_MAPKIT_ENABLED=1`, `TIO_IMAGE_RX_LAB=1`, `TIO_IMAGE_RX_WIDE=1`, `TIO_DISPLAY_PHONE=1`, `TIO_DISPLAY_FLASH=1`, `TIO_OTA_FLASH_ENABLED=1`, `TIO_CLASSIC_BINDINGS=1`, `TIO_WIRE_LOG=1`, `TIO_RELEASE=c40` |
-| Toolchain | Xcode 27.2, build 27B52, iphoneos SDK 24B8118; firmware toolchain image `turboio-firmware-toolchain:llvm-23.1.6-aa5db5858bf7` |
-| Pins | the `c40` entry of `releases.json` and `firmware-pins-c40.json` at the build commit |
-| Build commit | `afabdb8240cffaaff2375229420fa1088ab60e07`, tree `1f411d6e043e05af5a082d0bb6f2a13e4640d45a` |
-| Glasses it accepts | **1.0.6.11 only.** Glasses on 1.0.7.22 are refused |
-
-**The stock ZIP:** its file list and all its files fit together. Whether it is identical to what RayNeo served can't be shown.
-
-### Known limits (C40)
-
-- **RayNeo's app certificate.** At each start RayNeo AI hands its certificate to its connection library. What RayNeo's servers make of the certificate of a re-signed app is not known. RayNeo AI's update checks are answered by C40's local source, with an offer only inside the download window.
-- **The flash to 1.0.7.22 is one-way.** Going back to 1.0.6.11 is untested.
-- **A power loss during the switch from 1.0.6.11 to 1.0.7.22.** If the glasses lose power at one of a few short moments of it, they can restart again and again without coming back to Bluetooth (seen in the emulator), and no way out is known. Start with at least 80 %.
-- **Stock 1.0.7.22 can't start if its list of recordings is damaged.** Until TMG27 runs, which has a guard for this ([Also in TMG27](#also-in-tmg27)), make no recording of any kind on the glasses, and don't transfer or delete recordings.
-- Nothing of ours can stop RayNeo's App Store app from updating the glasses to 1.0.8.
-- The wire log keeps the content of messages, notifications, captions and questions. Share it only after cleaning.
-- **The wire log doesn't mask every name.** A name with three or more words after a dot, such as `token.a.b.c=`, isn't masked.
-- If the app is stopped, about the last 2 seconds of the log are lost.
-- Glasses runtime sends a small file to ask the glasses. Stock glasses aren't expected to answer.
-- Push messages, Sign in with Apple and Health are not expected to work in a re-signed app.
-- **A false stop on RayNeo's own old downloads.** RayNeo keeps firmware it downloaded itself in its download folder as `thirdapk_<md5>.zip`. C40 knows older versions only by their `Strix_OS_<version>` names, so it stops on such files, for example stock 1.0.6.11 (9,472,935 bytes) and stock 1.0.5.12 (8,769,953 bytes), as files that don't belong to the release. Nothing is flashed. Where the folder is and how to clear it is in [OTA.md](OTA.md#folder-already-in-use-文件夹已被占用).
-- **Glasses that already run 1.0.7.22:** the page says "There is nothing to install.", but the card still shows "Ready to continue" and **Continue** stays active. It only opens the download step. **Authorize install** stays off, so nothing can be installed.
-- **In Chinese,** the rows "Glasses version read" and "Downloaded package" on the Install step end in "…", because the name of the package is long. The check marks are right.
-- **On a screen 320 points wide (Display Zoom) with the largest text size,** the top of the row "Read installer mark" and the end of its text can be cut. Choose a smaller text size before the flash if you use both settings.
-- **C40 knows RayNeo's update messages from 1.0.21.** After the start, a message from 1.0.37 in a form that C40 doesn't expect ends the transfer, and it can't be undone in that session.
-- **Health values can reach the log** inside RayNeo's `health_update` message to the glasses. Keep RayNeo's Health widgets off while the log records.
-- **A start can slip in just after the connection changed,** because the link counter is compared after stage 1 is set.
-- **The REC mark can hide a missing part.** The recorder can report success when only one of its two hooks connects, so neither REC nor a rising count proves that both record.
-
-### Way back (C40)
-
-None of these is tested on glasses.
-
-- **Before the flash:** install C39 over C40, never C38. It may need a new login and pairing.
-- **The flash fails at its first start:** the glasses should return to the firmware they ran before. Don't flash again until the wire log shows what happened.
-- **After the flash:** no way back to 1.0.6.11, and none to C39. C41 + TMG27 is the next step from there, not a way back.
-
-### Build (C40)
-
-1. Set `TURBO_APP1037` in `$TURBO_INPUTS/package.env` to the pinned RayNeo AI 1.0.37.
-2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release`.
-3. Package: `bash scripts/turbo-package.sh --host 1037-full --wire-log --release c40 <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing.
-
-This tree builds C40 with `--release c40` (and C39 + TMG26 with `--release c39`).
-
-### Flash (C40)
-
-C40's flash steps are in `git show app/c41:ios-addon/OTA.md`. [OTA.md](OTA.md) covers C41.
-
 ## Earlier releases
 
 Each release has annotated tags: `app/cN` for the phone build, `fw/tmgN` for the firmware. The tag message gives the build commit, the hashes and the known issues of that release. The current pair is on top.
 
-The full records are in git. C39 + TMG26 down to C29 are in `git show 2cf3edb4:ios-addon/RELEASE.md`. The same file at a later tag has the older ones: C28 and C27 at `app/c31`, C26 at `app/c28`, C24 at `app/c26`, C21 at `app/c24`. For C20 and older there is the tag message. Their flash steps are in the git history of [OTA.md](OTA.md).
+The full records are in git. C40 down to C29 are in `git show app/c41:ios-addon/RELEASE.md`. The same file at other tags has the older ones: C28 and C27 at `app/c31`, C26 at `app/c28`, C24 at `app/c26`, C21 at `app/c24`. For C20 and older there is the tag message. C40's flash steps are in `git show app/c41:ios-addon/OTA.md`, those of older releases in the git history of [OTA.md](OTA.md).
 
 | Phone | RayNeo AI | Firmware | Stock base | Date | Tags | ZIP SHA-256 | IPA SHA-256 |
 |---|---|---|---|---|---|---|---|
@@ -376,7 +296,8 @@ The full records are in git. C39 + TMG26 down to C29 are in `git show 2cf3edb4:i
 | C6, C7 | — | TMG3 (untested on its own) | 1.0.5.5 | 2026-10-30 | `fw/tmg3` | `45595fe26086aaeb64e4eaa1243d09f2a7ec8388d52661d34a0c439bbd6de274` | `9f47e6bc627a945e834267c492e7dacc740b9b85f8a23b4fd77550e564b398e0` (C6)<br>`a9ded291231c32d349ee53bf0850b439af72c9b3a7f2faa93c8680cd8c768e3a` (the final build; the tag gives no hash for C7) |
 | C1 to C5 | — | TMG2 | 1.0.5.5 | 2026-10-30 | `fw/tmg2` | `6ae710233feec65e23816f4c89e75584de5f1abdde1f0aa8d74c4a3535ca8473` | `85b567d32bb2c1290384318b440f5c3bfe751f266b2de9418802270a2d2e292e` (C5) |
 
-- The date is the tag's. TMG2 to TMG8 were tagged later than they were built. C14, C15 and C17 have no tag. For C40 the ZIP is RayNeo's stock 1.0.7.22.
+- The date is the tag's. TMG2 to TMG8 were tagged later than they were built. C14, C15 and C17 have no tag.
+- C40 has no firmware of ours, so it has no `fw/` tag: its ZIP is RayNeo's stock 1.0.7.22, and it flashes that only onto glasses on 1.0.6.11. Apart from the wizard, the wire log and Glasses runtime its Cuckoo OS features are off, so it can't unlock the glasses.
 - The IPA is the build with the wire log, unless the line says otherwise; for C18 and older the tag doesn't say. No IPA is published.
 - C21 to C39 also carry stock Strix OS 1.0.6.11: 9,447,267 bytes, SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e`.
 - **A phone build flashes only the packages it carries.** To put an older firmware back, install its phone build over the app first, then flash from it. A phone build older than the firmware can refuse its status: C29 and older with TMG20, C36 and older with TMG24, C38 and older with TMG26, C40 and older with TMG27.
@@ -396,11 +317,11 @@ Flash only a ZIP whose SHA-256 is in the table above and in its tag. `phone_pins
 
 A superseded ZIP can have the same file name as the released one, so the name proves nothing.
 
-These phone builds and firmware versions were candidates and have no tag: C22 and C23 (TMG13, TMG14), C25 (TMG16), C29, C30, C32 and C33. Don't install them, nor the six earlier C37 IPAs that the tag `app/c37` names. Every IPA has the same file name, so check the SHA-256: C30 is `c5717c99…` with the wire log and `15eea1ac…` without, C29 `6ebf726c…` and `a6465944…`. The full hashes of C29 to C33 are in `git show 2cf3edb4:ios-addon/RELEASE.md`.
+These phone builds and firmware versions were candidates and have no tag: C22 and C23 (TMG13, TMG14), C25 (TMG16), C29, C30, C32 and C33. Don't install them, nor the six earlier C37 IPAs that the tag `app/c37` names. Every IPA has the same file name, so check the SHA-256: C30 is `c5717c99…` with the wire log and `15eea1ac…` without, C29 `6ebf726c…` and `a6465944…`. The full hashes of C29 to C33 are in `git show app/c41:ios-addon/RELEASE.md`.
 
 ### Build an old release
 
-Check out its tag and use that tag's own scripts and README: `git worktree add <folder> app/cN`. This tree's `build.py` and packager can't build an old release, except C39 and C40, which are still in `releases.json`. The tag's `releases.json` or README names the inputs by their paths under `$TURBO_INPUTS`. Put a copy where the tag looks for it, and don't change the tag's paths or hashes. A rebuilt firmware ZIP must have the SHA-256 in the table. The tags up to `fw/tmg19` have no toolchain container: run their `build.py` in this tree's container with the command below. This way `fw/tmg10`, `11`, `12`, `15`, `17`, `18` and `19` rebuild byte for byte. `fw/tmg10` to `fw/tmg19` pin LLVM/LLD 23.1.5, and `fw/tmg20` and later 23.1.6. `fw/tmg9` pins 23.1.4, whose source hash must first be added to `firmware/toolchain/llvm-sources.json`, and its stock base is 1.0.5.5. TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, and TMG2 does not rebuild to the same bytes; its tag says why. TMG22 is on commit `3774e98`; two firmware tests compare today's font tables with the ones there.
+Check out its tag and use that tag's own scripts and README: `git worktree add <folder> app/cN`. This tree's `build.py` and packager can't build an old release, except C39 and C40, which are still in `releases.json`. The tag's `releases.json` or README names the inputs by their paths under `$TURBO_INPUTS`. Put a copy where the tag looks for it, and don't change the tag's paths or hashes. A rebuilt firmware ZIP must have the SHA-256 in the table. The tags up to `fw/tmg19` have no toolchain container: run their `build.py` in this tree's container with the command below. This way `fw/tmg10`, `11`, `12`, `15`, `17`, `18` and `19` rebuild byte for byte. `fw/tmg10` to `fw/tmg19` pin LLVM/LLD 23.1.5, and `fw/tmg20` and later 23.1.6. `fw/tmg9` pins 23.1.4, whose source hash must first be added to `firmware/toolchain/llvm-sources.json`, and its stock base is 1.0.5.5. TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, and TMG2 does not rebuild to the same bytes; its tag says why. Two firmware tests compare today's font tables with the ones at `fw/tmg22`, so keep that tag in your clone.
 
 ```sh
 # From this tree; <folder> is the tag's worktree, <stock zip> its stock firmware
