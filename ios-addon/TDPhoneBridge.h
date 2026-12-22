@@ -36,7 +36,7 @@ NSString *TDGlassesAskProblem(void);
 void TDGlassesSetEnded(void(^ended)(NSString *pair,TDStatusEnding ending,BOOL tapped));
 /* The session and run of the glasses last asked or shown; nil before. */
 TDRuntimeSession *TDGlassesSession(TDPhoneRun **run);
-/* The firmware label of the connected glasses from their last status sample ("TMG6" covers TMG6 and TMG7), nil when unknown. */
+/* The protocol name from the connected glasses' last status sample, always "TMG6" (TMG6 and later), nil when unknown. */
 NSString *TDGlassesFirmware(void);
 extern NSString *const TDGlassesStatusDidChangeNotification;   /* main thread: the glasses answered a status question */
 /* The connected glasses' build identity from a fresh status sample (64 hex digits), or nil. */

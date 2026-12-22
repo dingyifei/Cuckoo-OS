@@ -144,7 +144,7 @@ static void Caps(void){@autoreleasepool{
  /* Only glasses that report TD_CAP_PIN_LOCK (bit 11) are ever sent a TLK: record. */
  assert(TD_CAP_PIN_LOCK==(1u<<11)&&TD_CAPS_TMG13==(TD_CAPS_TMG9|TD_CAP_PIN_LOCK));
  assert(TIOLockCapsSupported(TD_CAPS_TMG13)&&TIOLockCapsSupported(TD_CAP_PIN_LOCK));
- for(NSNumber *old in @[@0,@(TD_CAPS_ALL),@(TD_CAPS_TMG6),@(TD_CAPS_TMG8),@(TD_CAPS_TMG9)])assert(!TIOLockCapsSupported(old.unsignedIntValue));
+ for(NSNumber *old in @[@0,@(TD_CAPS_TMG6),@(TD_CAPS_TMG8),@(TD_CAPS_TMG9)])assert(!TIOLockCapsSupported(old.unsignedIntValue));
  Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG9;
  assert(!f.link.supported);[f.link query:f.cb];[f.link unlock:f.cb];[f.link setPin:@"1234" done:f.cb];[f.link motionOn:f.cb];
  assert(f.done==4&&!f.wires.count&&f.link.lastResult==TIOLockResultNotSent&&[f.link.note isEqual:TIOText(@"lock.note.unsupported")]);

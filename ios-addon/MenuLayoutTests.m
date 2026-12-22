@@ -316,7 +316,7 @@ static void Knob(void){@autoreleasepool{
  spin(^BOOL{return !link.busy;},6);g.mute=NO;assert(step.state==TIOKnobStepFailed); /* a late link completion does not revive it */
 
  /* TMG8 and older glasses: disabled, nothing encoded or sent. */
- for(NSNumber *old in @[@(TD_CAPS_TMG8),@(TD_CAPS_TMG6),@(TD_CAPS_ALL)]){
+ for(NSNumber *old in @[@(TD_CAPS_TMG8),@(TD_CAPS_TMG6)]){
   caps=old.unsignedIntValue;now+=1;[step reset];unsigned sets=g.sets;assert(!step.enabled&&![step apply:450]&&step.state==TIOKnobStepIdle&&g.sets==sets&&!link.busy);
  }
  caps=0;assert(!step.enabled&&![step apply:450]); /* no status sample yet */

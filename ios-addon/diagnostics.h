@@ -9,9 +9,9 @@
  * No allocator, timer, storage, Bluetooth or sleep-lock ownership in this core. */
 #define TD_RING 64u
 #define TD_WIRE_BYTES 256u
-#define TD_BUILD_TMG4 0x00040001u
 #define TD_CAPS_ALL 0x3fu
-#define TD_BUILD_TMG5 0x00050001u
+/* Every firmware from TMG6 on reports this build value and the name "TMG6". The phone reads no other; the firmware's copy of
+ * this file also has the values of TMG4 and TMG5. */
 #define TD_BUILD_TMG6 0x00060001u
 #define TD_CAP_NAV_PASSING (1u<<8)
 #define TD_CAP_NAV_SMOOTH 0x40u

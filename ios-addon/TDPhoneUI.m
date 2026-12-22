@@ -266,7 +266,7 @@ UIViewController *TDPhoneController(TDPhoneRun *run,TDRuntimeSession *runtime,BO
 }
 
 #if TIO_UI_PREVIEW
-/* Fixtures: unavailable, normal, active, completed, on older TMG4-style glasses (600 counts); spare-bluetooth, on glasses that
+/* Fixtures: unavailable, normal, active, completed, on older TMG6-style glasses (600 counts); spare-bluetooth, on glasses that
  * started on the embedded Bluetooth controller file; backup (a complete one), backup-missing, backup-incomplete (a listed file
  * is absent) and backup-unchecked (no answer yet); backup-verified, backup-running and backup-previous, from glasses that send a state; backup-older and spare-bluetooth-older (those two, after a link drop); recorder (the
  * 1.0.37 host, before the first tap) and recorder-unanswered (after a question that got no answer). The codec is the real one; only the glasses are simulated. The wheel step fixtures are on the Menu and wheel page (TIOMenuLayoutPreviewController). */
@@ -275,13 +275,13 @@ UIViewController *TDPhonePreviewController(NSString *fixture){
  TDRuntimeSession *runtime=[[TDRuntimeSession alloc]initWithPeer:^{return @"preview-runtime";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime+later;} send:^BOOL(TDCommand q){
   weak.fileBusy=YES;if(q.op==TDQ_KNOB_START)knob=(TKState){.window=q.session,.sequence=q.sequence,.start_sequence=q.sequence,.state=TK_ACTIVE,.lease_ms=30000,.elapsed=800,.samples=4,.net=2400,.absolute=2400};
   else if(q.op==TDQ_KNOB_STOP){knob.state=TK_FINISHED;knob.sequence=q.sequence;knob.elapsed=2000;knob.samples=8;knob.net=4800;knob.absolute=4800;}
-  TDSample s={.build=TD_BUILD_TMG4,.kind=q.op==TDQ_STATUS?TD_STATUS:TD_CALIBRATION,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_ALL,.detent=TK_DETENT_LEGACY};memset(s.build_sha,0x44,32);
+  TDSample s={.build=TD_BUILD_TMG6,.kind=q.op==TDQ_STATUS?TD_STATUS:TD_CALIBRATION,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_TMG6,.detent=TK_DETENT_LEGACY};memset(s.build_sha,0x44,32);
   if([fixture isEqual:@"recorder-unanswered"]){weak.fileBusy=NO;return YES;}   // the file arrives, no answer
   if(([fixture hasSuffix:@"-older"]&&answered)){weak.fileBusy=NO;return NO;}
   answered=YES;
   if([fixture isEqual:@"backup-unchecked"]){weak.fileBusy=NO;return NO;}
   if([fixture hasPrefix:@"backup"]||[fixture hasPrefix:@"spare-bluetooth"]){
-   s.build=TD_BUILD_TMG6;s.caps=(TD_CAPS_SENT&~TD_CAP_WEAR_PROBE)|([fixture hasPrefix:@"spare"]?TD_STATE_OWN_BTC:0);s.detent=TK_DETENT_DEFAULT;s.extension_valid=TD_EXT_BACKUP;
+   s.caps=(TD_CAPS_SENT&~TD_CAP_WEAR_PROBE)|([fixture hasPrefix:@"spare"]?TD_STATE_OWN_BTC:0);s.detent=TK_DETENT_DEFAULT;s.extension_valid=TD_EXT_BACKUP;
    s.backup=(TDBackupWord){.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME,.items=16,.members=7,.present=7,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};
    if([fixture isEqual:@"backup-verified"]||[fixture isEqual:@"backup-previous"]){s.backup.items=7;td_backup_refresh_put(&s.backup,[fixture isEqual:@"backup-verified"]?TD_RF_VERIFIED:TD_RF_OLDER);}
    if([fixture isEqual:@"backup-running"]){s.backup=(TDBackupWord){.flags=TD_BK_VOLUME,.free_kib=18300,.total_kib=18432,.ms=5};td_backup_refresh_put(&s.backup,TD_RF_RUNNING);}
@@ -296,7 +296,7 @@ UIViewController *TDPhonePreviewController(NSString *fixture){
  if([fixture hasSuffix:@"-older"]){[runtime query];[runtime linkChanged:YES];}
  if([fixture isEqual:@"recorder-unanswered"]){[runtime ask];[runtime fileDelivered];later=TDAnswerSeconds+1;[runtime poll];}
  if([fixture isEqual:@"completed"]||[fixture isEqual:@"active"]){[runtime beginCalibration];if([fixture isEqual:@"completed"])[runtime finishCalibration];}
- TDPhoneStore *store=[[TDPhoneStore alloc]initWithBuild:TD_BUILD_TMG4 device:@"preview-runtime"];
+ TDPhoneStore *store=[[TDPhoneStore alloc]initWithDevice:@"preview-runtime"];
  NSURL *root=[NSURL fileURLWithPath:[NSTemporaryDirectory()stringByAppendingPathComponent:@"TurboRuntimePreviewReports"] isDirectory:YES];TDPhoneRun *run=[[TDPhoneRun alloc]initWithStore:store root:root clock:^{return NSProcessInfo.processInfo.systemUptime;} sendStart:^BOOL(uint32_t sid,uint32_t lease){(void)sid;(void)lease;return NO;} sendStop:^{}];
  TDPanel *panel=(TDPanel *)TDPhoneController(run,runtime,[fixture hasPrefix:@"recorder"]);panel.preview=YES;
  return panel;

@@ -2,7 +2,7 @@
 NS_ASSUME_NONNULL_BEGIN
 /* Main-executor only. Device binding stays in memory and is never exported. */
 @interface TDPhoneStore : NSObject
-- (instancetype)initWithBuild:(uint32_t)build device:(NSString *)device;
+- (instancetype)initWithDevice:(NSString *)device;
 - (BOOL)begin:(uint32_t)session;
 - (void)end;
 - (BOOL)receive:(NSData *)packet fromDevice:(NSString *)device;

@@ -291,8 +291,8 @@ def check_table(screen,report,lang,stem,size):
         assert {r['id'] for r in knob[2:]}=={'knob-start','knob-finish','knob-cancel'}
         if screen=='knob':assert '4800' in knob[1]['status'],'completed one-turn fixture missing'
         assert not any(r['id'].startswith('knob-step') for s in sections for r in s['rows']),'the wheel step is still on the runtime page in '+str(stem)
-        # The fixture's older TMG4-style glasses, and the D they report in the status rows.
-        assert 'TMG4' in sections[0]['rows'][1]['status'] and '4'*8 in sections[0]['rows'][1]['status'],'wrong fixture glasses in '+str(stem)
+        # The fixture's older TMG6-style glasses (600 counts), and the D they report in the status rows.
+        assert 'TMG6' in sections[0]['rows'][1]['status'] and '4'*8 in sections[0]['rows'][1]['status'],'wrong fixture glasses in '+str(stem)
         assert '600' in sections[0]['rows'][6]['status'],'the status detent row must show the reported D in '+str(stem)
         text=' '.join(s['footer'] for s in sections)
         assert 'tmg8.' not in text and 'tmg9.' not in text,'untranslated key in '+str(stem)
