@@ -36,6 +36,7 @@ This is an unofficial SDK and set of patched builds for RayNeo iO glasses. It co
   - Describe the change, not a test result.
   - Agent commits end with a `Co-Authored-By:` trailer.
 - Docs, agent docs and commit messages are in English. A reader-facing README may have a Chinese copy, `README-zh.md`, next to it; change both in the same commit so they stay in step. Quoted on-device or in-app UI labels stay in the language the UI shows, with an English gloss in parentheses when the label is Chinese: "眼镜锁" (Glasses lock).
+- **Project docs are written for any reader:** what a thing is, what it does, how to use or build it, and what it cannot do. Keep out device-check lists and results, open questions and to-dos, who approved or flashed what, and the history of the work. Only the agent rules, here and in `docs/porting-flow.md`, speak of the owner.
 
 ## Porting to a new RayNeo release
 
@@ -80,4 +81,4 @@ The gate has three levels. At every level it runs the private-input check, the a
 
 A firmware that changes fonts or text drawing also needs the emulator replay of a real phone session ([firmware/README.md](firmware/README.md#emulator-replay-required-for-font-firmware)); the emulator owner runs it.
 
-Report failures and skipped checks plainly. Host tests and previews don't show that a build works on the glasses; only the owner's device check does.
+Report failures and skipped checks plainly. Host tests and previews don't show that a build works on the glasses; only using it on the glasses does.

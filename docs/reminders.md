@@ -2,13 +2,11 @@
 
 Cuckoo › Glasses › Reminders. The phone reads Apple Reminders and sends them to the glasses in the place of the RayNeo app's to-do list. It is off until you switch it on. The glasses firmware needs no change.
 
-Status: in C41, released on 2026-12-19. It works on the glasses, confirmed 2026-12-21.
+It is in the phone app from C41 (released 2026-12-19).
 
-## Release note (ready to copy)
+## How to use it
 
-**English.** Your Apple Reminders can now be the to-do list on the glasses. Open Cuckoo › Glasses › Reminders, allow access, choose the lists, and switch on "Show on glasses". Ticking a row on the glasses completes the reminder, also when you ticked it while the phone was away. While the switch is on, the RayNeo app's to-dos stay off the glasses; its calendar is not affected. Switch it off, and the reminders leave the glasses and RayNeo's to-dos come back at the next connection.
-
-**中文。** 现在可以把 Apple 提醒事项用作眼镜上的待办列表。打开“咕咕 › 眼镜 › 提醒事项”，允许访问，选择列表，然后打开“在眼镜上显示”。在眼镜上勾选一项，就会完成对应的提醒事项；手机不在身边时勾选的也算。开关打开期间，RayNeo 应用的待办不会出现在眼镜上，日历不受影响。关闭开关后，提醒事项会从眼镜上移除，RayNeo 待办在下次连接时恢复。
+Open Cuckoo › Glasses › Reminders, allow access, choose the lists, and switch on "Show on glasses". Ticking a row on the glasses completes the reminder, also when you ticked it while the phone was away. While the switch is on, the RayNeo app's to-dos stay off the glasses; its calendar is not affected. Switch it off, and the reminders leave the glasses and RayNeo's to-dos come back at the next connection.
 
 ## What goes to the glasses
 
@@ -26,7 +24,7 @@ The glasses sort the list: important rows first, then the newest. "Due-date orde
 - A row that was already done when the phone went away, and is opened again on the glasses without it, is done again after the next connection: the glasses send no time for such a tap, so the phone does not count it. Open it in Reminders on the phone.
 - When you switch it off, rows ticked while the phone was away are counted first. Without access to Reminders, or when a reminder cannot be saved, such a tick is lost.
 - If iOS no longer knows any of the lists you chose (this can happen after a full sync), the page says so and the glasses keep what they have until you choose again.
-- A row of a repeating reminder stands for one date. A tick completes that date, and the next one comes as a new open row with the same title; a tick on the new row completes the next date. If the date was done on the phone first, a tick on the old row does nothing. To take back a tick on such a row, use Reminders on the phone. This follows how Reminders is expected to move such a reminder on, which has not been seen on a phone yet.
+- A row of a repeating reminder stands for one date. A tick completes that date, and the next one comes as a new open row with the same title; a tick on the new row completes the next date. If the date was done on the phone first, a tick on the old row does nothing. To take back a tick on such a row, use Reminders on the phone. This relies on how Reminders is expected to move such a reminder on, and is untested.
 - On RayNeo AI 1.0.37 Cuckoo sends nothing to glasses it does not know yet, for example after an update: the reminders go out once you tapped Refresh status and the glasses answered. With the switch on, RayNeo's to-dos stay off such glasses as well.
 - The RayNeo app's list on the phone does not show the reminders, and its own to-do changes reach the glasses only after the switch is off.
 - Switch it off before you go back to a build without this page. Otherwise the reminders stay on the glasses until the RayNeo app replaces the list, and that app may first read them into its own.

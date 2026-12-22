@@ -53,6 +53,6 @@ uv run turbo-app preview my-weather.zip --page home --out weather.svg
 
 [`catalog.json`](catalog.json) 包含模板 ID、相对资源名、ZIP 大小、SHA256、来源及提示词；同名 `.json` 是可编辑的 App 文档，`.md` 是提示词。图标为 SDK 自有的 48px 单色几何资源，手机列表另用系统图标，不附带平台商标。
 
-重新生成到一个**新目录**：`uv run turbo-app gallery export --out /path/to/new-gallery`。生成器在 `dashboard-service/turbo_dashboard/gallery.py`。同源生成应产生相同哈希；20 个模板均通过 ZIP/Schema/原生编码和 C 内存检查。模拟器页面通过不代表各第三方服务的真机联网验收。
+重新生成到一个**新目录**：`uv run turbo-app gallery export --out /path/to/new-gallery`。生成器在 `dashboard-service/turbo_dashboard/gallery.py`。同源生成应产生相同哈希；20 个模板均通过 ZIP/Schema/原生编码和 C 内存检查。这些检查不涵盖第三方服务。
 
 GitHub 可以托管无密钥的公共模板目录与小 ZIP；发布真实用户数据请用自己的受控 Server。手机本版使用内置目录，不会偷偷拉取并自动安装 GitHub 上的新代码。下载或更新时应固定版本、校验 SHA256、预览内容再批准。

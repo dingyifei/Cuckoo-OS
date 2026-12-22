@@ -10,7 +10,7 @@ Every custom package is an **unofficial, high-risk experiment**. If you are new 
 | strix-1.0.5.5 | Stock Strix OS 1.0.5.5: the build base for TMG9 and earlier. The TMIG1 research tree was deleted in C21 and is kept in git history (`git show 5b6c63d:firmware-research/strix-1.0.5.5/README.md`) | [Official original ZIP / SHA-256](strix-1.0.5.5/stock/README.md), bytes unchanged, not repackaged |
 | [recovery-10722](recovery-10722/LEDGER.md) | The stock 1.0.7.22 addresses that TMG27's backup refresh uses, with their evidence and `verify_abi.py`, which checks them against a stock AP. No firmware | None |
 
-The Strix OS 1.0.4.12 research tree and TVP2 (`strix-1.0.5.5-tvp2`) were deleted in cleanup(5) and are kept in git history. The stock ZIPs of 1.0.6.11 (the base of TMG12 to TMG26) and 1.0.7.22 (the base of TMG27) are not in the repo. They live under `$TURBO_INPUTS`; `firmware/build.py --show stock-zip` prints the path of the tree's base.
+The Strix OS 1.0.4.12 research tree and TVP2 (`strix-1.0.5.5-tvp2`) were deleted and are kept in git history. The stock ZIPs of 1.0.6.11 (the base of TMG12 to TMG26) and 1.0.7.22 (the base of TMG27) are not in the repo. They live under `$TURBO_INPUTS`; `firmware/build.py --show stock-zip` prints the path of the tree's base.
 
 The version number is only one of the conditions. You also have to check the ZIP hash, the official host build number, the extension marker and the fixed gate checks. An old iOS or Android candidate cannot be force-flashed onto a newer version by changing its file name or hash, and old patch addresses cannot simply be carried over to a new AP.
 

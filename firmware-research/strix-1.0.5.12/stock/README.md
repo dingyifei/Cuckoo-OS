@@ -1,10 +1,10 @@
 # Strix OS 1.0.5.12 · Official original firmware archive
 
-2026-11-06. **This is the official stock version, with no Turbo IO changes. It is not a modified build and not a repacked ZIP. It is an old analysis and build input; do not flash this 1.0.5.12 package. The stock package to flash is 1.0.6.11, from the phone build ([OTA.md](../../../ios-addon/OTA.md)).**
+2026-11-06. **This is the official stock version, with no Turbo IO changes. It is not a modified build and not a repacked ZIP. It is an old analysis and build input; do not flash this 1.0.5.12 package. The stock package to flash is the one in the phone build ([OTA.md](../../../ios-addon/OTA.md)).**
 
 **[Download the original ZIP](Strix-OS-1.0.5.12-original.zip) · [SHA256SUMS](SHA256SUMS) · [TMG10 build notes](../../../firmware/README.md)**
 
-- Source: downloaded from the RayNeo server on 2026-11-06 by **the original RayNeo AI 1.0.11 (259)** (a Turbo IO download-only build whose App.framework matches stock, so it talked to RayNeo's real server). The operator stopped at "准备安装" (Prepare to install) and did not install or flash. The file was copied read-only from the phone app's data directory and archived unchanged.
+- Source: downloaded from the RayNeo server on 2026-11-06 by **the original RayNeo AI 1.0.11 (259)** (a Turbo IO download-only build whose App.framework matches stock, so it talked to RayNeo's real server). The file is archived unchanged.
 - Server file name: `thirdapk_efd5bb5a679f5fda659401add30434ca.zip` (the last segment of the download URL). This repository renames it to `Strix-OS-1.0.5.12-original.zip`; the bytes are unchanged.
 - Size: **8,769,953 bytes**.
 - Server / original package MD5: `efd5bb5a679f5fda659401add30434ca`, matching the server file name.

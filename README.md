@@ -34,7 +34,7 @@ The glasses pictures are drawn on a Mac by the firmware's own layout code, with 
 
 **Navigation is experimental and not for driving.** The glasses can lose the link, lag, show an old turn or go dark, so always go by the road itself.
 
-**With Lifelog on.** The Cuckoo OS glasses pages (Navigation, Music, the focus timer, the camera viewfinder and mini-apps) use a copy of stock's "nothing else is running" check without its Lifelog test, so they also open while RayNeo's All-day Lifelog records in the background. The rest of the check stays: they still wait while another app is in front or the assistant is active. Whether recording, audio and wake-up then work side by side still needs a check on the glasses.
+**With Lifelog on.** The Cuckoo OS glasses pages (Navigation, Music, the focus timer, the camera viewfinder and mini-apps) use a copy of stock's "nothing else is running" check without its Lifelog test, so they also open while RayNeo's All-day Lifelog records in the background. The rest of the check stays: they still wait while another app is in front or the assistant is active.
 
 In the RayNeo app, Cuckoo in the tab bar opens Cuckoo OS. When that tab is not shown, for example after you switch it off in Settings, the floating Cuckoo button does. Cuckoo OS has three places:
 
@@ -48,13 +48,13 @@ A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 
 C41 + TMG27 is the current release, on RayNeo AI 1.0.37 (557) and Strix OS 1.0.7.22. It was released on 2026-12-19 (tags `app/c41` and `fw/tmg27`). C41 carries two packages: TMG27, for glasses on 1.0.7.22, and RayNeo's stock 1.0.7.22, the way back.
 
-On 2026-12-19 the owner flashed TMG27 from C41. It works, and its recovery backup refresh finished ("Backup complete"). The steps are in [OTA.md](ios-addon/OTA.md), and the hashes, the new features, known issues and the device check in the [release record](ios-addon/RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722).
+The flash steps are in [OTA.md](ios-addon/OTA.md). The hashes, the new features and the known issues are in the [release record](ios-addon/RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722).
 
 ## C40
 
-C40 was the phone release before C41. It was released on 2026-12-18 (tag `app/c40`; there is no `fw/` tag, because it carries no firmware of ours). It runs on RayNeo AI 1.0.37 (557), records how RayNeo's app and the glasses talk in the wire log, and has the Cuckoo OS features off. Its flash wizard flashes one package: RayNeo's own unchanged Strix OS 1.0.7.22, onto glasses on 1.0.6.11. **It holds no TMG firmware, so it is no way back to one.** The move to 1.0.7.22 is one-way: no way back to 1.0.6.11 has been tried.
+C40 was the phone release before C41. It was released on 2026-12-18 (tag `app/c40`; there is no `fw/` tag, because it carries no firmware of ours). It runs on RayNeo AI 1.0.37 (557), records how RayNeo's app and the glasses talk in the wire log, and has the Cuckoo OS features off. Its flash wizard flashes one package: RayNeo's own unchanged Strix OS 1.0.7.22, onto glasses on 1.0.6.11. **It holds no TMG firmware, so it is no way back to one.** The move to 1.0.7.22 is one-way: going back to 1.0.6.11 is untested.
 
-On 2026-12-18 the owner installed C40 and flashed stock 1.0.7.22 from it. C40's gate validated all 372 of RayNeo's transfer frames and refused none, and the glasses came back on 1.0.7.22. The checks planned before the flash (step 5) were not run as written. Its hashes, limits and device check are in the [release record](ios-addon/RELEASE.md#c40-the-recorder-and-stock-flasher).
+Its hashes and limits are in the [release record](ios-addon/RELEASE.md#c40-the-recorder-and-stock-flasher).
 
 <a id="ios107-update"></a>
 
@@ -73,12 +73,16 @@ This is a preparation build. Apart from the lyrics setting and the next-song fix
 
 <a id="flash-copy"></a>
 
-- **Flash copy.** Cuckoo › Settings › Developer › Flash copy copies the glasses' own flash memory to your phone, so that the recovery backup in it can be checked on a computer. The glasses only read. After the first 2 MB the copy stops and shows how long the rest takes. Personal data is copied only if you add it. It is not a backup you can restore. **Make no voice recording while a copy runs:** nobody has tried it.
+- **Flash copy.** Cuckoo › Settings › Developer › Flash copy copies the glasses' own flash memory to your phone, so that the recovery backup in it can be checked on a computer. The glasses only read. After the first 2 MB the copy stops and shows how long the rest takes. Personal data is copied only if you add it. It is not a backup you can restore. **Make no voice recording while a copy runs:** recording during a copy is untested.
 - **Recovery backup.** The glasses keep a copy of the last confirmed update and fall back to it when a later update fails. Cuckoo › Settings › Developer › Glasses runtime now shows whether its files are there and start the right way. That is only a first look: **only COMPLETE from the [computer tool](tools/flash-dump/README.md) opens a flash step.**
-- **A spare Bluetooth file.** After a failed update to a newer Strix OS, the older firmware can be left without a Bluetooth file it accepts. TMG26 then starts Bluetooth from its own copy, and the phone says so.
+- **A spare Bluetooth file.** After a failed update to a newer Strix OS, the older firmware can be left without a Bluetooth file it accepts. TMG26 then starts Bluetooth from its own copy, and the phone says so. This is untested on real glasses.
 - **The wire log masks more device IDs.** An ID that stands alone in a text or inside a glasses frame can still be in a file, so remove such IDs before you share one.
 
-On 2026-12-16 the owner reported: TMG26 flashed from C39, with installer copy A in use; the status read from the glasses shows TMG26, build identity `c6f61124…`, and no Bluetooth line; the next song by the knob works, and the Lyrics lead works. The owner's first full flash copy was checked on the computer: COMPLETE (`check_backup.py`) and RIGHT (`check_resource.py`, area A in use). The owner skipped the wire-log check. Known issues: once, at the install restart (12:38:59 PST), the phone app crashed inside RayNeo's own networking code (RayneoNet, `RNTransferSender.disconnect`), with no addon frame on any thread. The flash completed and the install succeeded. The phone's Recovery backup line reads "Cannot tell", because the backup probe stops after 500 ms on real flash. The backup itself is complete; the fix goes into TMG27. "Stay unlocked while worn" still locked while the owner wore the glasses. The TMG27 worn lock (folded + head motion) replaces it. A start on the spare Bluetooth file has not been tried on glasses.
+Known issues:
+
+- The phone's Recovery backup line can read "Cannot tell" although the backup is complete, because the backup probe stops after 500 ms.
+- With "Stay unlocked while worn" on, TMG26 can still lock the glasses while you wear them. TMG27 replaces this worn lock with one that uses folding and head motion.
+- When the glasses restart to install, the phone app can crash inside RayNeo's own networking code (RayneoNet, `RNTransferSender.disconnect`). The install can still succeed.
 
 ### What earlier releases added
 
@@ -109,8 +113,6 @@ The full-screen Do Not Disturb pages on the glasses get the menu's moon, a ring 
 
 **If something goes wrong.** The boot guard now also covers the new Do Not Disturb look. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging, music from any app and the new look off, and the glasses behave like TMG22; they get a try back later. The full steps are in the [release record](ios-addon/RELEASE.md#turning-our-pages-off-by-hand).
 
-The C38 IPA (wire log, `4a7bfb15…`) was installed over the existing app on the owner's phone on 2026-12-15 at 11:24 PST by the manager session, on the owner's word. The owner flashed TMG25 from it the same day. On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported.
-
 C37 + TMG24 was released on 2026-12-14 (tags `app/c37` and `fw/tmg24`). New in TMG24 and C37:
 
 <a id="music-any-app"></a>
@@ -125,8 +127,6 @@ C37 + TMG24 was released on 2026-12-14 (tags `app/c37` and `fw/tmg24`). New in T
 - **Fixes:** the charge limit no longer switches a side between charging and held at each read near its voltage floor, a failed battery read on one side restarts the other side's limit less often, the knob no longer reads the menu files on every step right after boot, and the leftover steps of a fast turn on one notification card no longer page the card that replaces it, along with a few rarer knob and card cases. After Spotify sign-in or sign-out, "Show on glasses" off and on, or a reconnect, the music page comes back on its own instead of waiting for the next track, and every play, pause, next or previous from the lens gets an answer.
 
 **If something goes wrong.** The boot guard from TMG23 now covers music from any app too. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging and music from any app off, and the glasses behave like TMG22. Music from any app starts only after the guard decides 'on', about 30 s after each start. While that lasts, the Music page says it is waiting for the boot guard. The full steps are in the [release record](ios-addon/RELEASE.md#turning-our-pages-off-by-hand).
-
-C37 was installed on the owner's phone on 2026-12-14, over the existing app, on the owner's word. The owner flashed TMG24 from the C37 build before it on 2026-12-13. On 2026-12-14 the owner reported "everything pass" and released the pair. That is an overall result; no item-by-item results were reported.
 
 New in TMG23 (C36 is C35's phone code, carrying TMG23):
 
@@ -155,7 +155,7 @@ Notifications from the phone get a new card.
 
 **If something goes wrong.** A boot guard watches both features. If the glasses restart within 15 minutes of starting, three times running, it turns the board and the card's paging off, and the glasses behave like TMG22; the board gets a try back later. You can trigger this yourself by holding the knob about 10 seconds until the glasses restart, four times (unfolded, with no presses first). If you pressed the knob, for example to wake the display, don't touch it for at least one full minute before you hold it. The full steps are in the [release record](ios-addon/RELEASE.md#turning-our-pages-off-by-hand), and the limits of the guard are [there too](ios-addon/RELEASE.md#known-limits-c41--tmg27).
 
-C36 + TMG23 was released on 2026-12-08 (tags `app/c36` and `fw/tmg23`). C36 was installed on the owner's phone on 2026-12-07 by the manager session, on the owner's word, and the owner reported that it installed and works. The owner flashed TMG23 from C36 on 2026-12-07 and checked it. On 2026-12-08 the owner reported the device check as good: "tmg23 looks good already". That is an overall result; no item-by-item results were reported.
+C36 + TMG23 was released on 2026-12-08 (tags `app/c36` and `fw/tmg23`).
 
 New in C35:
 - **Crash record.** Cuckoo › Settings › Developer › Crash record fetches the glasses' crash record when you tap it: the panic text the glasses saved at their last crash. It shows the crash time and the fault lines first, and shares the whole text as a file. For it the glasses send their logs to the phone; Cuckoo OS keeps only the crash record and uploads nothing.
@@ -166,11 +166,11 @@ New in C34 and TMG22:
 - **12 px pixel text on the glasses.** Labels, menus, list cards, the dashboard and toasts use a 12 px pixel font (Fusion Pixel Font, OFL 1.1), and titles the same font at double size. The teleprompter's document text and 18 px text stay in the stock fonts.
 - **A teleprompter hold.** If your glasses still run TMG21, C34 keeps your teleprompter documents from them until you flash TMG22: TMG21 restarts whenever it receives them.
 
-C35 was installed on the owner's phone on 2026-12-04 by the manager session, over the existing app. The owner installed C34, flashed TMG22 from it on 2026-12-04 and reported that C34 works and that the teleprompter works after the flash; nothing more was reported. C32 and C33, and the firmware TMG21, were never released.
+C32 and C33, and the firmware TMG21, were never released.
 
 The automatic charge limit came with TMG20 and C31. On the Battery page you choose a level (60 to 95 %, or 100 % for off, the default). Each side of the glasses stops charging there and charges again once it shows less than the level minus 5, on the charging clip or in the case. It writes nothing to the battery chips. The glasses keep the setting only until they restart, so the phone sends it again on each connect. An optional switch tells the charger the glasses are full while they are held, so a charging case on its own battery with the lid closed stops powering them; the clip never asks, so on the clip the switch changes nothing.
 
-The owner tested the limit on the clip on the night of 2026-12-02 and accepted it on 2026-12-03. Each side stopped at 80 % and stayed there, a restart and a replug came back to the limit within seconds, and "Charge to full this time" charged to 100 %. The hour-long hold and the case were not tested.
+After a restart or a replug the limit comes back within seconds. "Charge to full this time" charges to 100 % once. Holding the limit for an hour or more, and the limit in the case, are untested.
 
 Battery lab came with TMG19 and C28, a measurement build: Cuckoo › Settings › Developer › Battery lab shows the charge-control registers, and its "Measurement: hold charging" section makes the glasses skip their own charge keep-alive for 10 s to 10 min, so the battery chips stop charging.
 
@@ -203,7 +203,6 @@ You need your own decrypted copies of RayNeo AI 1.0.37 (557), which the current 
 3. Build and sign the current phone build, C41: `bash scripts/turbo-package.sh --host 1037-full --release c41 --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
-The stock app inputs this project has published (1.0.7 and older) are listed with their hashes in [official-apps](official-apps/README.md). They contain no Cuckoo OS code.
 
 <a id="让-claude-code--codex-帮你接入"></a>
 
@@ -227,7 +226,7 @@ At the end, report what passed, what failed and what was not run. A passing buil
 ## Where to go next
 
 - [OTA.md](ios-addon/OTA.md): flash the current pair, and what to do if the gate refuses.
-- [RELEASE.md](ios-addon/RELEASE.md): the release record, with every hash, the device status and the way back.
+- [RELEASE.md](ios-addon/RELEASE.md): the release record, with every hash, the known limits and the way back.
 - [firmware/README.md](firmware/README.md): the firmware tree, its build, pins and gate. What the lock does is in [docs/lock-design.md](docs/lock-design.md#13-the-lock-in-the-releases).
 - [Addon README](ios-addon/README.md): the phone addon, its build and its test groups.
 - [docs/README.md](docs/README.md): the index of all other docs, including the developer SDK and the design system.
@@ -239,7 +238,6 @@ At the end, report what passed, what failed and what was not run. A passing buil
 | `ios-addon/` | The iOS addon: build, packaging, tests and the flash guide |
 | `firmware/` | The patched glasses firmware, one tree; the release label is in `firmware/RELEASE` |
 | `firmware-research/` | Stock Strix OS 1.0.5.5 and 1.0.5.12 ZIPs used by the firmware tests and by rebuilds of earlier releases, and older research notes |
-| `official-apps/` | Index of the published stock app inputs, with their hashes |
 | `dashboard-service/`, `app-gallery/`, `skills/` | The dashboard and mini-app SDK, 20 app templates, and an agent skill |
 | `scripts/` | The check gate, packaging and the source audit |
 | `tools/` | Offline analysis tools |

@@ -53,6 +53,6 @@ This is a **manually installed snapshot**, not a live background subscription. R
 
 [`catalog.json`](catalog.json) holds each template's ID, relative resource name, ZIP size, SHA256, source and prompt. The `.json` file with the same name is the editable app document, and the `.md` file is the prompt. The icons are the SDK's own 48px monochrome geometric assets. The phone list uses system icons instead. No platform trademarks are included.
 
-Regenerate into a **new directory**: `uv run turbo-app gallery export --out /path/to/new-gallery`. The generator is `dashboard-service/turbo_dashboard/gallery.py`. Generating from the same source should give the same hashes. All 20 templates pass the ZIP, schema, native encoding and C memory checks. Passing on the emulator pages does not mean each third-party service has passed a live, on-device acceptance test.
+Regenerate into a **new directory**: `uv run turbo-app gallery export --out /path/to/new-gallery`. The generator is `dashboard-service/turbo_dashboard/gallery.py`. Generating from the same source should give the same hashes. All 20 templates pass the ZIP, schema, native encoding and C memory checks. These checks do not cover the third-party services.
 
 GitHub can host the public, keyless template catalog and small ZIPs; to publish real user data, use your own server under your control. This phone build uses the built-in catalog. It does not quietly fetch and auto-install new code from GitHub. When you download or update, pin the version, verify the SHA256 and preview the contents before you approve.

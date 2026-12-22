@@ -7,7 +7,7 @@ The goal is to hand the repetitive work (environment checks, builds, merging and
 ## Give the assistant three things first
 
 1. This repository: <https://github.com/dingyifei/Cuckoo-OS>. It is forked from the upstream project [Turbo1123/Turbo-IO](https://github.com/Turbo1123/Turbo-IO); for builds and flashing, this repository is the reference.
-2. **The iOS official addon can use the [explicitly listed stock decrypted inputs](../official-apps/README.md), or a compatible copy you prepare yourself and have the right to use. The current route uses a matching 1.0.37 (557) input. The stock inputs this repo published for 1.0.7 and earlier match only those old versions, and the current build does not accept them. Stock inputs contain no addon; you still merge and sign them yourself.** No decryption or signing is done on your behalf. Installing from the App Store still does not give you an unencrypted Runner.app you can merge, and it cannot skip the version and hash checks.
+2. **A decrypted copy of RayNeo AI 1.0.37 (557) that you prepare yourself and have the right to use.** The build accepts no other version, and this repository doesn't provide one. You merge the addon into it and sign it yourself. An App Store install doesn't give you an unencrypted Runner.app, and it can't skip the version and hash checks.
 3. The [full prompt on the front page](../README.md#use-a-coding-assistant), ready to copy, plus your chosen platform. Do not ask the assistant to set up every component at once.
 
 Open your own working folder in a desktop coding assistant and let it read files and run build commands within the scope of the task. For using Codex on a local project, see the [official quickstart](https://learn.chatgpt.com/docs/quickstart). Claude Code works with the same plain-language prompt in the project folder and does not need any cloud account specific to this project. If the assistant can only chat remotely, have it produce a checklist first, then continue in an environment that can reach your development computer; the cloud cannot see your phone on USB.
@@ -46,7 +46,7 @@ On iOS, keeping the Bundle ID does not mean you have the stock push or keychain 
 
 The official addon keeps the stock ASR. Test first with random text or a short Q&A, then configure the model URL, the model ID and your own key, and turn on TinyFish and the knowledge base as needed.
 
-Once the model answers, test barge-in, wrap-up and file sharing. Accept navigation separately, and only on a platform that still supports it; the current ios107 build does not include AMap navigation. The user confirms the glasses display in person; a success receipt does not replace checking the lens. Do not turn on every paid service or upload long recordings at the start.
+Once the model answers, test barge-in, wrap-up and file sharing. Test navigation separately; the current build uses Apple Maps and does not include AMap navigation. The user confirms the glasses display in person; a success receipt does not replace checking the lens. Do not turn on every paid service or upload long recordings at the start.
 
 ## Tasks you can add for the assistant
 
@@ -60,8 +60,8 @@ First ask me which workspace and which data sources you may read. Default to rea
 Use a query with no sensitive content to verify task creation, completion, retrieval on the phone and display on the lens. Do not turn on auto-approve.
 ```
 
-"Have Claude Code/Codex set it up for me" and "the glasses call a computer agent through Tools" are two different things. The second needs its own bridge, network and permission setup, and the implementation and acceptance differ by platform. A successful Claude Code build does not mean the Claude Code backend is connected.
+"Have Claude Code/Codex set it up for me" and "the glasses call a computer agent through Tools" are two different things. The second needs its own bridge, network and permission setup, and how you build and test it differs by platform. A successful Claude Code build does not mean the Claude Code backend is connected.
 
 ## What you should end up with
 
-The assistant should give you: the source folder and version, reproducible commands, the outputs or the preview address, the test results, the settings the user must fill in, the items not yet accepted, and how to clean up the processes it started. When it stops at a certificate, a compatible input or a physical confirmation, it should say so exactly, and not claim "all done". It may continue with local steps it is able to do, but it does not confirm the lens, signing or logins on the user's behalf.
+The assistant should give you: the source folder and version, reproducible commands, the outputs or the preview address, the test results, the settings the user must fill in, what was not tested, and how to clean up the processes it started. When it stops at a certificate, a compatible input or a physical confirmation, it should say so exactly, and not claim "all done". It may continue with local steps it is able to do, but it does not confirm the lens, signing or logins on the user's behalf.

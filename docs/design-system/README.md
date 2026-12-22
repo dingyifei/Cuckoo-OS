@@ -79,7 +79,7 @@ The glasses are not a small phone. The field of view is about 23.5°, so the cen
 
 **3. Black is the container.** The waveguide adds light, so `lens-black` is see-through.
 - Never draw filled boxes, cards, backgrounds or button shapes. Group items by position and intensity.
-- Intensity steps down with priority: band B uses `lens-full`, band M uses `lens-high`, band T uses `lens-mid` (18px or larger only). Three exceptions, all at 16px and all to be checked on the lens (owner checklist): the owner's of 2026-12-06, the notification card's app name and bell; TMG24's music track row (LyricStack); and TMG27's PIN screen time and battery in band T (turbo-px16, owner's answer of 2026-12-16).
+- Intensity steps down with priority: band B uses `lens-full`, band M uses `lens-high`, band T uses `lens-mid` (18px or larger only). Three exceptions, all at 16px: the notification card's app name and bell; the music track row (LyricStack, TMG24); and the PIN screen's time and battery in band T (turbo-px16, TMG27).
 - `lens-track` is for tracks and dividers, never text.
 
 **4. No buttons. One-dimensional focus.**
@@ -102,7 +102,7 @@ The glasses are not a small phone. The field of view is about 23.5°, so the cen
 - The one band-B primary readout (the turn arrow, the hero timer) may reach `lens-peak-max-primary` (0.65).
 - Unfocused art stays at or below `lens-peak-max-unfocused` (0.20).
 - Mini-app art outside band B is capped at `lens-mid`.
-- Every host render passes the brightness gate, using the same metric as the Lens Brightness Audit dashboard.
+- Every host render passes the brightness gate, which uses this metric.
 
 **9. Knob.** Every list moves one item per `lens-wheel-detent` raw counts. The token is a range: `min` 300, `max` 600, `step` 50, `default` 400 (about 5.0 items per ~2000-count turn at the default, 6.7 at 300, 3.3 at 600). The phone sets it inside that range, and the firmware, the wire format and the phone code all read the same four numbers (`TIO_WHEEL_DETENT_*`, `TML_DETENT_*`, `TIOLensWheelDetent*`). The menu wraps from the last item to the first; focus on a page clamps at its ends (see FocusCaret). Input lockouts are 200 ms on pages and 500 ms in music.
 

@@ -16,21 +16,20 @@ Status column:
 | [Developer ecosystem](DEVELOPER_ECOSYSTEM.md) | Current | Dashboard and mini-app SDKs: your server, your glasses apps |
 | [Porting flow](porting-flow.md) | Current | How Cuckoo OS moves to a new RayNeo firmware or app release |
 | [Glasses PIN lock](lock-design.md) | Current | The lock's design: what it protects against, the PIN screen, the firmware hooks and the phone side |
-| [Apple Reminders on the glasses](reminders.md) | Current | What goes to the glasses, the limits and a release note ready to copy |
+| [Apple Reminders on the glasses](reminders.md) | Current | How to use it, what goes to the glasses and the limits |
 | [Battery readout](battery-design.md) | Current | The Battery page and Battery lab: the rules, the chip reads, the wire format, the scaling, the hold, the log and the charge limit |
 | [Flash copy](flash-dump-design.md) | Current | Copying the glasses' flash to the phone, read-only: what it covers, how it works, the guard rails, and checking the recovery backup |
 | [Hermes for the glasses](hermes-setup.md) | Current | The server side of Settings › Hermes: a profile that can only read, its key, and what goes where |
 | [Tuner](tuner-design.md) | Current | A tuner that runs on the glasses alone: the page, the microphone and how it is given back, accuracy |
 | [iOS addon](../ios-addon/README.md) | Current | The phone addon: source, build, packaging and tests |
 | [Flashing firmware](../ios-addon/OTA.md) | Current | How the phone flashes Cuckoo OS firmware, and how to go back |
-| [When an update goes wrong](recovery.md) | Current | What the glasses do when a firmware update fails, what survives, and the way back, with how sure we are of each |
+| [When an update goes wrong](recovery.md) | Current | What the glasses do when a firmware update fails, what survives, and the way back |
 | [Firmware tree](../firmware/README.md) | Current | The patched firmware source, the current release, and how to build and audit it |
 | [Releases](../ios-addon/RELEASE.md) | Current | The phone-and-firmware release record: the pair, the pins and the hashes a flasher compares |
 | [Clench tooling](../tools/clench/README.md) | Current | Offline tooth-tap recording and analysis |
 | [Music wire-log decoder](../tools/media-wirelog/README.md) | Current | Offline decoder for the music records in a phone wire log |
 | [Firmware baseline](../firmware/baseline/README.md) | Current | Where the inputs carried over from older firmware trees come from, and which rebase table is active |
 | [TMG27 recovery address ledger](../firmware-research/recovery-10722/LEDGER.md) | Historical | The stock 1.0.7.22 addresses behind TMG27's backup refresh, with a script that checks them |
-| [Stock app inputs](../official-apps/README.md) | Historical | The stock RayNeo apps up to 1.0.7 that the parent project published, with their hashes |
 | [Licensing](LICENSING.md) | Current | Non-commercial terms and third-party boundaries |
 | [Changelog](CHANGELOG.md) | Historical | Where the old changelog and the archived docs are in git history |
 

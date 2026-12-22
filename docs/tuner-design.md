@@ -1,6 +1,6 @@
 # Tuner on the glasses: design
 
-Status: in TMG27, released on 2026-12-19. It works on the glasses, confirmed 2026-12-21. That is an overall result; the points in the list at the end were not reported one by one.
+In the firmware since TMG27, released on 2026-12-19.
 
 Base: stock 1.0.7.22. Everything runs on the glasses; the phone can be off.
 
@@ -44,7 +44,7 @@ Stock has one kind of microphone session that takes turns with everything else, 
 1. `Call site algo_mode`, 0x108e405c: where the focus thread reads the microphone mode in force, to remember it, just before it sets the one of the session that starts. The session was opened with mode 0, because stock refuses a mode it has no format text for. For the tuner the hook writes mode 9 into the session's mode byte, and puts our own format text in r4, which stock hands to the recorder a few instructions later: plain 16-bit samples of one microphone in blocks of 480 bytes (15 ms), instead of Opus. Stock then sets the mode from that byte itself. **The byte matters at the end too:** stock puts the earlier mode back only while the mode in force is still the session's byte (0x108e3afe). A hook that set the mode without the byte would leave the glasses in mode 9.
 2. `Call site algo_reader`, 0x108e3cec: the first question of stock's reader loop, "is the session stopping?". Stock's own code has waited for the start by then. For the tuner the hook runs `tu_session_read` on that thread instead of the loop, which expects Opus packets with a length in front. Then it goes to the end of stock's loop, which stores the result and, after an error, tells the focus thread. The thread has 4 KB of stack; ours uses about 600 bytes of it at most, by the compiler's numbers.
 
-An earlier draft hooked the entries of two functions. The entry of the first, 0x108e38a8, can't be pinned by this tree's rule for stock bytes (constants in front of it make every decode miss it), and the call sites need no displaced stock code.
+Both hooks sit at call sites, not at function entries. The entry of the function 0x108e38a8 can't be pinned by this tree's rule for stock bytes (constants in front of it make every decode miss it), and the call sites need no displaced stock code.
 
 A mode above 8 makes stock choose the plain left microphone (stream 0x3a): no noise reduction, which would take a steady tone for noise, and no licence check of that algorithm. The addresses, with their pinned bytes, are in `firmware/link.ld` and the `newOnly` part of `firmware/build-inputs.json`; `firmware/tests/tuner_stock_test.py` reads the facts above from the stock image.
 
@@ -104,7 +104,7 @@ Two open strings together, all 15 pairs (2,160 readings a row):
 
 Limits:
 
-- **A string that still rings.** The tuner needs the last string to be about 14 dB quieter than the new one, and the reading is only as good as the table says. How long real strings ring at the glasses isn't measured. Muting the other strings always helps, and the page says so when it can't name the note.
+- **A string that still rings.** The tuner needs the last string to be about 14 dB quieter than the new one, and the reading is only as good as the table says. Muting the other strings always helps, and the page says so when it can't name the note.
 - Strings an octave, a twelfth or two octaves apart (E-E, E-B, A-E): the lower name stays until the lower string is 14 to 20 dB quieter.
 - A string without even harmonics is named when its fundamental is at most 12 dB below the third harmonic. With a weaker one the page asks to mute the other strings, or names the third harmonic (D, G and B strings at 20 dB). A string whose odd harmonics are all 12 dB or more below the second asks the same, or reads an octave too high.
 - Two strings a whole tone apart, equally loud (G and A of a ukulele, struck together), can read as the note between them.
@@ -116,9 +116,3 @@ Cost: 74,000 multiply-adds for a typical reading and 154,000 for the worst of 40
 ## The menu file
 
 A seventh module tile changes what the menu file means, so its version rises to 4 and it has its own pair of files on the glasses (`turbo_tiles_v4_0.cfg`, `_1.cfg`). The version 3 files stay as they are for a way back. The glasses read them until the menu is first changed under version 4: your order and what you have hidden stay, and the tuner comes last. Without a good file of either version the menu is in its standard order with nothing hidden. The phone's Menu page must know version 4; an app that knows only 1 to 3 can't read or change the order.
-
-## Still to check
-
-On the emulator: that the tile opens the page, what it looks like in both languages and menu sizes, that mode 9 gives samples, and that the assistant and Life Log work as before while the tuner is closed and after it was open.
-
-On the glasses: that blocks of 480 bytes (15 ms) are accepted (stock asks for 15 ms only with five microphones, and for 60 ms with one; with 60 ms the delay is about 120 ms), the level of the left microphone with a guitar, whether a string that still rings gets in the way, whether speech brings the words about muting too often, that the wake word and Life Log come back after each kind of end, and the assistant's button while the tuner is open.

@@ -22,10 +22,8 @@ native, bounded components. MCP does not run on the glasses.**
 **The compatibility prerequisites cannot be skipped:** the phone must include
 the matching editor / App SDK bridge, and the glasses must have a compatible
 TCE1/TAP1 research runtime installed. Stock firmware and the older FOCUS-04 do
-not get these capabilities automatically. App installs on the private TAP1
-SPACEFIX-01 build have passed in a user's real-device report; the new templates
-in this release still need their own real-device acceptance, one by one. The
-iOS phone module is already built as part of [ios-addon](../ios-addon/README.md), but you still have to build and sign it yourself; do not treat the old FOCUS-04 as a complete package that already includes the current SDK.
+not get these capabilities automatically. The iOS phone module is part of
+[ios-addon](../ios-addon/README.md), which you build and sign yourself.
 Without the runtime you can still do server, ZIP, SVG and simulator development. Do not flash an unknown package because of this. Once a compatible runtime is installed, importing a compatible card or app ZIP does not need a reflash each time.
 
 ## 1. Ten-minute offline quick start
@@ -119,8 +117,8 @@ uv run turbo-app check .state/demo/weather-v2.zip
 
 **The first build is a static snapshot, not a continuous push.** For each
 further update, raise the version and import the new package. High-frequency
-dynamic cases need an event/data channel, still to be built, rather than ZIP
-reinstalls on a timer. Second-by-second map navigation should still use the
+dynamic cases need an event/data channel, which the SDK does not have; do not
+replace it with ZIP reinstalls on a timer. Second-by-second map navigation should still use the
 existing dedicated navigation app; do not describe this template as a
 real-time navigation replacement.
 
@@ -273,7 +271,7 @@ phone display uses system icons, and no upstream trademarks are copied.
 
 Run `uv run turbo-app gallery export --out .state/gallery` to generate the catalog, 20 ZIPs,
 the raw JSON and each item's prompt. The official built-in catalog is in [app-gallery](../app-gallery/README.md).
-The first release ships it inside the phone build, so it can be browsed offline; **nothing is downloaded from the network or run as a remote package automatically**.
+It ships inside the phone build, so it can be browsed offline; **nothing is downloaded from the network or run as a remote package automatically**.
 
 The community can publish in their own GitHub repository or Release: source,
 ZIP, SHA256, preview, version, licence, required runtime and test records. A
@@ -291,7 +289,7 @@ must not bring in upstream code under a changed licence. Each third-party MCP
 keeps its own licence; this repository holds only original templates and
 references.
 
-## 8. Acceptance checklist
+## 8. Test your card or app
 
 ```sh
 uv run pytest -q

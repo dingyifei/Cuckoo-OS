@@ -1,6 +1,6 @@
 # Flash copy ("dump")
 
-The owner copies the flash memory of their own glasses to their own phone. The glasses only read. It is for research, and to check that the recovery backup inside the glasses is whole before a risky update.
+This copies the flash memory of your own glasses to your own phone. The glasses only read. It is for research, and to check that the recovery backup inside the glasses is whole before a risky update.
 
 Phone: Developer > Flash copy (`ios-addon/FlashDump.m`, `FlashDumpUI.m`). Glasses: `firmware/src/dump-v1`. Computer: `tools/flash-dump`. The glasses report the feature with caps bit 16 (`TD_CAP_FLASH_DUMP`). A phone build that does not know the bit refuses the glasses' status record, so the phone build goes first.
 
@@ -45,9 +45,9 @@ It needs no confirmation, because the record holds no personal data. For the sam
 | No write, erase or format routine is bound or called | `dump_stock.h` is the complete list of stock calls | `dump_readonly_test.py` (linker script, objects), `dump_image_test.py` (the linked image: every call, every address constant, no indirect call; altered listings must fail) |
 | A fixed region table; a range outside it is refused, and checked again before each read | `tdd_range`, `dump_read`, `dump_io_nand_page`, `dump_io_nor` | `dump_core_test.c` (200,000 random steps, no read outside the open segment), `dump_native_test.c` |
 | Nothing starts without a tap, and nothing goes on without a tap | the phone sends only from `startWithPersonal:` (the installer mark's `read` calls it); a drop, the app leaving the screen or an error ends the run | `FlashDumpTests.m` |
-| Two drops in a row switch it off until the owner switches it on again. This stops a loop of restarts | `FlashDump.m` | `FlashDumpTests.m` |
+| Two drops in a row switch it off until you switch it on again. This stops a loop of restarts | `FlashDump.m` | `FlashDumpTests.m` |
 | Not in the first 5 minutes after the glasses start, not while locked, unpaired or updating, not below 20% without a charger, not above 40 °C, not with a temperature that cannot be read (its own result, 18) | `dump_io_gate`, again every second while a segment is open; both gauges must answer. A read that fails at once is tried up to three times. An open segment outlives unreadable temperatures for 5 seconds after the last good pair, and ends at once when a gauge reads too warm | `dump_native_test.c`, `dump_core_test.c` |
-| Never beside stock's own file sender | `dump_io_hold` | `dump_native_test.c` (the real hold on two host bytes: refused, taken, given back), `dump_core_test.c` with a fake hold. That the two bytes are stock's is shown only by an emulator run that asks for a copy while stock sends a file |
+| Never beside stock's own file sender | `dump_io_hold` | `dump_native_test.c` (the real hold on two host bytes: refused, taken, given back), `dump_core_test.c` with a fake hold. The tests don't show that the two bytes are stock's |
 | A silent phone ends the segment after 30 s, an idle session ends after 2 minutes, and all memory is given back | `dump_tick`, `dump_job` | `dump_core_test.c` |
 | Personal regions need two confirmations on the phone and a flag in the command. The installer mark sends the flag without asking: its 512 bytes are not personal | `TDD_F_CONFIRM` | `dump_core_test.c`, `FlashDumpTests.m` |
 | No state exists before the first command of a session | `dump_command` | `dump_native_test.c` |
@@ -61,6 +61,8 @@ It needs no confirmation, because the record holds no personal data. For the sam
 The dump sets one byte of stock's RAM: the sender's own "a file is being sent" flag, so that stock does not start a log transfer in the middle. It also asks for the short connection interval that stock's sender asks for, and gives both back at the end.
 
 Reading is not free of risk. A fault in a read can restart the glasses. Stock may still write its own files while the copy runs, so two parts of one partition can come from different moments. What a file still holds in RAM, because stock has not synced or closed it, is not in the copy.
+
+Don't make a voice recording, a Life Log or a call during a copy: neither side has a rule for it, and it is untested.
 
 ## Checking the recovery backup
 
@@ -78,7 +80,7 @@ The result is COMPLETE, INCOMPLETE, ABSENT or READ ERROR. See [the tool's README
 
 **How long it takes.** The phone measures it. The first run reads the file list and one 2 MiB segment, then stops and shows the bytes, the seconds, and the time for the rest, without and with the personal regions. The same lines stand in the question before every later run. Nothing more is read until a tap. The first figure is an upper estimate: the glasses start with small pieces until they know the speed. Each later segment measures again.
 
-**When a piece was cut off.** The phone's receiver waits for the rest of it and takes later messages as that rest, until enough bytes came, or a message arrives that fits in one Bluetooth packet, or the link is reconnected. Notifications and other answers can be lost meanwhile. The glasses' own "ended" message after 30 seconds is short enough to clear it on a normal link. If the phone shows no answer, it asks the owner to reconnect.
+**When a piece was cut off.** The phone's receiver waits for the rest of it and takes later messages as that rest, until enough bytes came, or a message arrives that fits in one Bluetooth packet, or the link is reconnected. Notifications and other answers can be lost meanwhile. The glasses' own "ended" message after 30 seconds is short enough to clear it on a normal link. If the phone shows no answer, it asks you to reconnect.
 
 ## Before stock 1.0.7.22 is installed
 
@@ -87,7 +89,7 @@ The glasses keep two copies of their installer, A and B. Step 3 of the firmware 
 | Result | What the page does |
 |---|---|
 | A | The install can be authorized |
-| B, or unclear | Nothing is installed. Stop and send a screenshot |
+| B, or unclear | Nothing is installed. Stop |
 | The glasses answered, but their firmware cannot read the record | Stop. 1.0.7.22 is installed only over TMG26 |
 | Not read, or the glasses have not answered yet | Wait, then tap Read |
 
@@ -98,10 +100,6 @@ The glasses keep two copies of their installer, A and B. Step 3 of the firmware 
 
 The code is `ios-addon/InstallerCheck.m`; the question stands in `TIOOTAFlashAuthorize` (`ios-addon/ExperimentalOTAFlash.m`).
 
-## Open check on the glasses
+## If a temperature cannot be read
 
-A voice recording, Lifelog or a call during a copy: neither side has a rule for it, and no run has tried it. Until it has been tried, do not record during a copy.
-
-## Device checklist line for an unreadable temperature
-
-If the phone shows "The glasses could not read a battery temperature, so the copy stopped. Restart the glasses once, wait 5 minutes and try again. If this comes back, stop and send a screenshot of this page." (result 18): restart the glasses once, wait 5 minutes and try again; if it comes back, stop and send a screenshot of the page. No log that can be sent holds the reason; the page shows it until the app closes or a new copy starts.
+The phone shows "The glasses could not read a battery temperature, so the copy stopped. Restart the glasses once, wait 5 minutes and try again. If this comes back, stop and send a screenshot of this page." (result 18). Do what it says, and don't try again if it comes back. No log holds the reason; the page shows it until the app closes or a new copy starts.

@@ -22,7 +22,7 @@ If you contribute, confirm that you have the right to submit your contribution a
 
 ### Local exception for the TAR2 AirPlay receiver module (2026-10-23)
 
-`official-addon/tar2-airplay/` (the receiver module that the maintainer explicitly licensed separately under **GPL-3.0-or-later** on 2026-10-23) and `official-addon/tar2-display/` were removed from the source tree in cleanup(3). In earlier versions, the license notes for these two directories stay as they were: the GPL directory is not bound by the root noncommercial terms, and `tar2-display/` and the original copies in the firmware are still offered under the root license.
+`official-addon/tar2-airplay/` (the receiver module that the maintainer explicitly licensed separately under **GPL-3.0-or-later** on 2026-10-23) and `official-addon/tar2-display/` were removed from the source tree. In earlier versions, the license notes for these two directories stay as they were: the GPL directory is not bound by the root noncommercial terms, and `tar2-display/` and the original copies in the firmware are still offered under the root license.
 
 The UxPlay, libplist and OpenSSL dependencies keep their GPL, LGPL and Apache licenses respectively, and their sources. Publishing standalone source does not grant a license to redistribute a binary that combines it with any closed-source host or vendor SDK; review the combination yourself and meet every license. No personal merged IPA or pre-signed receiver app was published.
 
