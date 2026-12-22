@@ -69,17 +69,19 @@ static void RayNeoSets(NSString *code){
 // The language of the lines for the glasses: what their status answers and RayNeo's own message say, each pair for itself. The change of
 // the pair is told a moment later (ProtocolContext.m), so each one is waited for.
 static void FollowsTheGlasses(void){
- Spin(0.05);CHECK(Lines(@"zh"));   // kept from last time, before any answer
+ Spin(0.05);CHECK(Lines(@"zh")&&TIOGlassesFollowRayNeo());   // kept from last time, before any answer
  Status(Peer,@0,@1);CHECK(Lines(@"en")&&[TIOGlassesOwnLanguage() isEqual:@"en"]);Status(Peer,@1,@1);CHECK(Lines(@"zh"));
  Status(@"glasses-2",@0,@1);CHECK(Lines(@"zh"));   // another pair's answer is about that pair
  [NSNotificationCenter.defaultCenter postNotificationName:TDGlassesStatusDidChangeNotification object:nil];CHECK(Lines(@"zh"));   // an answer that names no pair
  RayNeoSets(@"en-US");CHECK(Lines(@"en"));RayNeoSets(@"zh-TW");CHECK(Lines(@"zh"));
  // No pair in use: the language stays. The other pair brings its own.
- TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":Peer});Spin(0.05);Status(@"glasses-2",@0,@1);CHECK(!TIOProtocolDevice()&&Lines(@"zh"));
+ TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":Peer});Spin(0.05);Status(@"glasses-2",@0,@1);CHECK(!TIOProtocolDevice()&&Lines(@"zh")&&TIOGlassesFollowRayNeo());
  TIOProtocolObserveCall(Plugin,@"rayneonet_sendMessage",@{@"deviceId":@"glasses-2",@"businessId":@20});Spin(0.05);CHECK([TIOProtocolDevice() isEqual:@"glasses-2"]&&Lines(@"en"));
  TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":@"glasses-2"});StockConnects();Spin(0.05);CHECK(Lines(@"zh"));
  // Firmware that follows this app says source 2, or names no language: the lines follow this app again, and RayNeo's message changes nothing.
- for(int i=0;i<2;i++){Status(Peer,@1,@1);CHECK(Lines(@"zh"));Status(Peer,i?nil:@1,i?nil:@2);CHECK(Lines(@"en")&&!TIOGlassesOwnLanguage());RayNeoSets(@"zh-CN");CHECK(Lines(@"en"));}
+ // The Language page says so too, although the language of glasses-2 is still kept, and it stays so once they are gone.
+ for(int i=0;i<2;i++){Status(Peer,@1,@1);CHECK(Lines(@"zh"));Status(Peer,i?nil:@1,i?nil:@2);CHECK(Lines(@"en")&&!TIOGlassesOwnLanguage()&&!TIOGlassesFollowRayNeo());RayNeoSets(@"zh-CN");CHECK(Lines(@"en"));}
+ TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":Peer});Spin(0.05);CHECK(!TIOProtocolDevice()&&!TIOGlassesFollowRayNeo());StockConnects();Spin(0.05);CHECK(!TIOGlassesFollowRayNeo());
 }
 
 // ---- What went out ----------------------------------------------------------------------------------------------------------
@@ -117,6 +119,8 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(argc==2&&(!strcmp(argv[1],"gate")||!strcmp(argv[1],"on")||!strcmp(argv[1],"off")));Gate=!strcmp(argv[1],"gate");Features=strcmp(argv[1],"off")!=0;
  OwnerSettings();
  TIOLanguageFlagStart();TIOGlassesLockStart();TIOChargeLimitStart();TIOBatteryLevelsStart();   // as Addon.m, here also with the names off
+ // The glasses are off since the app started. The Language page knows from last time whose language they use; the lines for them wait.
+ Spin(0.05);CHECK(TIOGlassesFollowRayNeo()&&!TIOGlassesOwnLanguage()&&Lines(@"en"));
  StockConnects();
  if(Gate){
   CHECK(!Sent(8).count&&Asked==0&&!TIOGlassesOpen()&&Lines(@"en"));   // connected, not known

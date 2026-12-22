@@ -31,7 +31,9 @@ static TIOGlassesLanguageStore *Store(void){
 }
 // What is known of the pair in use becomes the language of the lines for the glasses. With no pair it stays, so that a short loss of the
 // link doesn't switch the language of a running trip.
-static void TakeOver(void){NSString *pair=TIOProtocolDevice();if(pair.length)TIOSetGlassesOwnLanguage([Store() languageOf:pair]);}
+static BOOL PairSeen;   // a pair was in use since the app started
+static void TakeOver(void){NSString *pair=TIOProtocolDevice();if(pair.length){PairSeen=YES;TIOSetGlassesOwnLanguage([Store() languageOf:pair]);}}
+BOOL TIOGlassesFollowRayNeo(void){return TIOGlassesOwnLanguage()||(!PairSeen&&[Store() knowsAny]);}
 void TIOLanguageFlagObserveCall(id plugin,NSString *method,NSDictionary *args){
  NSString *pair=nil,*lang=TIORayNeoLanguageChange(method,args,&pair);if(!lang)return;
  [Store() rayNeoSent:lang pair:pair];TakeOver();

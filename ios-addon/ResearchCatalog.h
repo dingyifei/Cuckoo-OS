@@ -64,8 +64,8 @@ FOUNDATION_EXPORT NSString *TIOHubPageOfKey(NSString *key, NSString *profile);
 /* The pages a user passes from the root to reach a page, the root first and the page last; nil when the host has no
  * such page. */
 FOUNDATION_EXPORT NSArray<NSString *> *TIOHubPathToPage(NSString *page, NSString *profile);
-/* The line under the language choice. own: these glasses said that they use the language RayNeo AI sets for them
- * (TIOGlassesOwnLanguage); without it their pages follow this choice. */
+/* The line under the language choice. own: the glasses use the language RayNeo AI sets for them, as they said
+ * (TIOGlassesFollowRayNeo in LanguageFlag.h); without it their pages follow this choice. */
 FOUNDATION_EXPORT NSString *TIOHubLanguageFooter(BOOL own);
 
 /* The value a row shows on the right: the current state in a word or two, never a description; nil for none. Bounded to

@@ -155,7 +155,7 @@ static void Store(void){
  [s rayNeoSent:TIOLangChinese pair:a];CHECK(![s languageOf:a]&&d.writes==writes);
  [s rayNeoSent:TIOLangChinese pair:b];CHECK([[s languageOf:b]isEqual:TIOLangChinese]);[s rayNeoSent:@"fr" pair:b];[s rayNeoSent:nobody pair:b];CHECK([[s languageOf:b]isEqual:TIOLangChinese]);
  // Something else under the name is nothing known.
- [d setObject:@"zh" forKey:@"language.v1"];CHECK(![s languageOf:a]);[d setObject:@{a:@"fr",b:@1,@"pair-c":@"zh"} forKey:@"language.v1"];CHECK(![s languageOf:a]&&![s languageOf:b]&&[[s languageOf:@"pair-c"]isEqual:TIOLangChinese]);
+ [d setObject:@"zh" forKey:@"language.v1"];CHECK(![s languageOf:a]&&![s knowsAny]);[d setObject:@{a:@"fr",b:@1} forKey:@"language.v1"];CHECK(![s knowsAny]);[d setObject:@{a:@"fr",b:@1,@"pair-c":@"zh"} forKey:@"language.v1"];CHECK(![s languageOf:a]&&![s languageOf:b]&&[[s languageOf:@"pair-c"]isEqual:TIOLangChinese]&&[s knowsAny]);
  [s answered:a language:@0 source:@1];CHECK([[s languageOf:a]isEqual:TIOLangEnglish]);
  [d removePersistentDomainForName:suite];
 }

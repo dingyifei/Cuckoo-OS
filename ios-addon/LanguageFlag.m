@@ -76,6 +76,7 @@ static NSString *Language(id v){return [v isEqual:TIOLangEnglish]?TIOLangEnglish
  return good;
 }
 - (NSString *)languageOf:(NSString *)pair{return Pair(pair)?[self entries][pair]:nil;}
+- (BOOL)knowsAny{return [self entries].count>0;}
 // nil deletes. Every status answer comes through here, so what is already kept is not written again.
 - (void)keep:(NSString *)lang of:(NSString *)pair{
  NSMutableDictionary<NSString *,NSString *> *all=[self entries];NSString *was=all[pair];if(was==lang||[was isEqual:lang])return;
