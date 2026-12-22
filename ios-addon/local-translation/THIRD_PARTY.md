@@ -15,4 +15,4 @@ At build time SwiftPM may resolve and cache FluidAudio's optional binary depende
 
 The GGUF compatibility conversion accepts only the original file whose hash the manifest names, and writes a new file: 224 tensor type IDs change from 42 to 43, and one `general.file_type` field changes. The tensor payloads are unchanged. The original file is kept. The copy is not Tencent's original release file, and it is not a requantization. The pinned kernel and the copy must be used together.
 
-Nothing here includes the maintainer's keys, private host, cookies, accounts, certificates, recordings or test-device details. Users supply their own signing, a legitimate host app and resources they have the right to use. This folder contains no web book-fetching adapter and does not change the publication limits that apply to WeRead (微信读书).
+This folder contains no keys, host app, cookies, accounts, certificates, recordings or device details. Users supply their own signing, a legitimate host app and resources they have the right to use. This folder contains no web book-fetching adapter and does not change the publication limits that apply to WeRead (微信读书).

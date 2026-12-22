@@ -1,6 +1,6 @@
 # Hermes for the glasses: the server side
 
-Cuckoo OS can send your spoken questions to your own Hermes agent (Settings › Hermes). This page is what you do on the server first. The names of settings were read in Hermes' public source of October 2026, not tried on a server with the glasses; check them against the documentation of your version.
+Cuckoo OS can send your spoken questions to your own Hermes agent (Settings › Hermes). This page is what you do on the server first. The names of settings are those in Hermes' public source of October 2026; check them against the documentation of your version.
 
 **Why a profile of its own.** The key of Hermes' API server opens everything that Hermes may do, terminal included. So the glasses get a profile that can do little, with its own key. A lost phone then means changing one key. The price: this profile does not know what you told your main Hermes, unless you connect the same calendar, mail, notes or memory to it.
 
@@ -22,7 +22,7 @@ Cuckoo OS can send your spoken questions to your own Hermes agent (Settings › 
 
 7. **Turn on Answer with Hermes** and ask something short. The choice goes back to RayNeo assistant each time the app starts.
 
-Test connection asks `GET /v1/capabilities` and needs `run_submission`, `run_events_sse`, `run_stop` and `runs_idempotency`. If it says "No Hermes at this address, or it is too old", look at that answer yourself: how it is laid out was not checked against a real server. Saving and asking work without the test.
+Test connection asks `GET /v1/capabilities` and needs `run_submission`, `run_events_sse`, `run_stop` and `runs_idempotency`. If it says "No Hermes at this address, or it is too old", look at that answer yourself: how the app reads it is untested against a real server, so the message can be wrong. You can save the connection and ask questions without the test.
 
 ## Later: tools that send or change something
 

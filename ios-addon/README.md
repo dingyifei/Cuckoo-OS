@@ -2,13 +2,13 @@
 
 The Cuckoo OS addon runs inside the RayNeo AI app on the iPhone. This folder holds its source, the build script, the packager and the tests. The flash steps are in [OTA.md](OTA.md).
 
-You build, sign and install the app yourself. No signed IPA is published. Agents never install the app or flash the glasses.
+You build, sign and install the app yourself. No signed IPA is published.
 
 ## The current build: C41
 
 C41 + TMG27 is the current pair ([release record](RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722)). C41 runs in RayNeo AI 1.0.37 (557), full host (`--host 1037-full`, Info.plist `TIOHostProfile` `ios1037`).
 
-The files, hashes, packages, checks and device results of every release are in the [release record](RELEASE.md). A release's entry is in `releases.json`, and its generated pins are in `firmware-pins-cN.json`.
+The files, hashes and packages of every release are in the [release record](RELEASE.md). A release's entry is in `releases.json`, and its generated pins are in `firmware-pins-cN.json`.
 
 C41 carries the features below on RayNeo AI 1.0.37, plus the ones listed as [new in C41 + TMG27](RELEASE.md#new-features-c41--tmg27). `FeatureList.h` says which feature is on for which host. Off on 1.0.37: the dashboard editor and its cards (`cards`), and `tray`, `todoCreate` and `imageUpload`.
 
@@ -37,7 +37,7 @@ What the features look like is in the [project README](../README.md#what-it-look
   - "Charge to full this time", shown once a level is chosen;
   - in Developer › Battery lab: "Tell the charger it is full while held" (off by default), the glasses' answer and each side, and the charger: its type, and when it last asked for the level.
 
-  The phone keeps the setting and sends it again on each connect and when the glasses answer with another setting; the glasses keep it in RAM only. Older firmware has no limit and gives fewer pages: 6 per side from TMG19, 4 from TMG18. The battery log writes the limit's status into each sample. Battery lab also has "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once; it writes nothing to the battery chips. The design and the device check are in [docs/battery-design.md](../docs/battery-design.md).
+  The phone keeps the setting and sends it again on each connect and when the glasses answer with another setting; the glasses keep it in RAM only. Older firmware has no limit and gives fewer pages. The battery log writes the limit's status into each sample. Battery lab also has "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once; it writes nothing to the battery chips. The design is in [docs/battery-design.md](../docs/battery-design.md).
 
 ### Developer pages
 
@@ -47,7 +47,7 @@ What the features look like is in the [project README](../README.md#what-it-look
   - What a fetch does on the glasses (read in the 1.0.6.11 firmware): they save their system log ring as `syslog.0.lz4` and delete the older system log files, as every stock log export does; they hold the high CPU clock and pause their usage events, stats and link trace until the transfer ends (at most 10 minutes). The crash slot is only read, so every fetch brings back the same record until the glasses crash again.
 - **Sensor log** also lists the crash lines the glasses print at a start, at most 20.
 - **Glasses runtime** (`TDPhoneUI.m`) only reads and changes nothing on the glasses:
-  - Recovery backup (`backup_word.*`, group `backup-caps`). The verdict is shown only for the current connection and the firmware that runs now; after a link drop the page says "Not checked" and when the last answer was read. Only the computer tool's COMPLETE opens a flash step.
+  - Recovery backup (`backup_word.*`, group `backup-caps`). The verdict is shown only for the current connection and the firmware that runs now; after a link drop the page says "Not checked" and when the last answer was read. It doesn't compare the contents; [tools/flash-dump](../tools/flash-dump/README.md) does that on the computer, from a flash copy.
   - Wear sensor check (caps bit 21): what a read-only look at eight I2C addresses found, once after each start of the glasses. The phone can't ask for another look. "Doesn't count" means that a chip known to be there did not answer either, or that the look was not complete (`wear_word.*`, `TDWearText`, group `runtime-status`).
   - Head motion: whether it is on, how the glasses answered the last switch-on, how long ago they last saw motion, and how long before their last automatic lock that was. Where they apply, two lines say that motion reports were waiting at that lock, and that the glasses had not checked for 2 s or more. It is read with the status question (`TLK_OP_DIAG`, [docs/lock-design.md](../docs/lock-design.md) §5). Glasses before TMG27 don't answer, and the row then says that the firmware doesn't have the check (`TIOLockCheckRows`, group `glasses-lock`).
   - A Bluetooth line, only while the glasses run on TMG26's spare Bluetooth file.
@@ -66,7 +66,7 @@ Answer with shows what really answers. A Custom model that cannot send (no valid
 
 ## Which RayNeo apps it runs in
 
-The addon runs its features on RayNeo AI 1.0.21 (1), and on 1.0.37 (557) in C41 (`--host 1037-full --release c41`, profile `ios1037`), which flashes TMG27 or RayNeo's own 1.0.7.22. Without the packager's marker 1.0.37 is download-only and cannot flash. C40 (`--release c40`) has the features off; it records the traffic and flashes RayNeo's own 1.0.7.22 and nothing else. Its package holds no TMG firmware, so it can't bring the glasses back to TMG. The wizard picks the package. One confirmation, Authorize, allows one transfer.
+C41 runs in RayNeo AI 1.0.37 (557) (`--host 1037-full --release c41`, profile `ios1037`) and flashes TMG27 or RayNeo's own 1.0.7.22. The wizard picks the package. One confirmation, Authorize, allows one transfer. Without the packager's marker 1.0.37 is download-only and cannot flash. The addon's features also run in 1.0.21 (1), the host of C39 (`--host 1021-full`).
 
 An older RayNeo app (1.0.2 to 1.0.11) gets no profile, no features and no flashing, and the packager refuses to build for it. The download-only build (`--host 1021`, profile `ios1021-download`) carries no firmware and cannot flash.
 
@@ -91,7 +91,7 @@ The stock app, the signing setup and the release ZIPs stay outside the repo. The
 | --- | --- |
 | `TURBO_PROFILE`, `TURBO_SIGN_ID`, `TURBO_DEVICE` | Signing a package |
 | `TURBO_APP1021` | Stock 1.0.21 `Runner.app`: the 1.0.21 packages and the packager's own tests (`package-test`) |
-| `TURBO_APP1037` | Stock 1.0.37 `Runner.app`. Optional until a release lists the host `1037-full`; from then on the gate fails without it. C40 and C41 list it, so the gate needs it. It may come from `package.env` or from the environment. `turbo-package.sh --host 1037-full` and the gate's `host1037` stage use it too |
+| `TURBO_APP1037` | Stock 1.0.37 `Runner.app`. The gate fails without it, because C41 is built for the host `1037-full`. It may come from `package.env` or from the environment. `turbo-package.sh --host 1037-full` and the gate's `host1037` stage use it too |
 
 No other variable is read. `TURBO_APP107`, `TURBO_PATCHED_APP`, `TURBO_APP1011`, `TURBO_PRODUCT` and `TURBO_FIRMWARE` are ignored.
 
@@ -148,11 +148,11 @@ The script:
 
 Every package run without `--out` uses that one folder. The new package replaces the old one only after it passed every check; a failed run leaves the old one as it was, keeps its logs in the temporary folder and prints their path. The script refuses to replace a link or a folder that holds no package. A run that is killed outright can leave a `package.unfinished.*` folder next to it. The label only names the run in `logs/harness-report.json` and the timings. The script never installs anything.
 
-To get an older package back, check out its `app/cN` tag (`git worktree add <folder> app/cN`) and package again there, with that release's inputs. The script takes each ZIP from the path that the tag's `releases.json` names under `$TURBO_INPUTS`. The TMG ZIPs of C21 to C37 have moved to `$TURBO_INPUTS/old/releases/`, so put a copy back at that path first. The tags before `app/c21` have no `releases.json`; their script takes its inputs from `package.env`. Add `--out <new-directory>` to keep the old package apart from the current one. The tags up to `app/c41` have an older script without `--out`: it writes to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The rebuilt IPA is signed anew, so its SHA-256 differs from the recorded one. The ZIPs in it are the pinned ones, and the unsigned addon is the same only with the same Xcode and iPhoneOS SDK (`toolchain.txt` in the package's logs names them).
+To get an older package back, check out its `app/cN` tag (`git worktree add <folder> app/cN`) and package again there, with that release's inputs. The script takes each ZIP from the path that the tag's `releases.json` names under `$TURBO_INPUTS`. Put the ZIP there first. The tags before `app/c21` have no `releases.json`; their script takes its inputs from `package.env`. Add `--out <new-directory>` to keep the old package apart from the current one. The tags up to `app/c41` have an older script without `--out`: it writes to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The rebuilt IPA is signed anew, so its SHA-256 differs from the recorded one. The ZIPs in it are the pinned ones, and the unsigned addon is the same only with the same Xcode and iPhoneOS SDK (`toolchain.txt` in the package's logs names them).
 
-`--host` is required: `1037-full` for C41 and C40, `1021-full` for C39, `1021` for the download-only build. Any other host exits with code 2. `--release cN` is needed when `releases.json` lists more than one release for the host, as it does for `1037-full`.
+`--host` is required: `1037-full` for C41 (and C40), `1021-full` for C39, `1021` for the download-only build. Any other host exits with code 2. `--release cN` is needed when `releases.json` lists more than one release for the host, as it does for `1037-full`.
 
-`--host 1037-full` also needs `--wire-log`. C40 is stock-only: its package holds RayNeo's ZIP and no TMG ZIP, and `report.json` says so. The release's entry in `releases.json` decides this. When the TMG ZIP of a normal release is missing, the script stops.
+`--host 1037-full` also needs `--wire-log`. The release's entry in `releases.json` decides which ZIPs the package holds. When one is missing, the script stops.
 
 Options:
 
@@ -173,7 +173,7 @@ bash scripts/turbo-gate.sh
 
 That is the commit level. `--candidate` runs every check with no cache, and `--release` adds the release-only firmware stages and the pass over the preview screens (see [AGENTS.md](../AGENTS.md#build-and-check)).
 
-It first runs the private-input check, the build and symbol checks, the pins check, the toolchain check and the cache decision. At the commit level, the cache skips a half (firmware or phone) when a recorded pass had exactly the same inputs, and never with a dirty tree (`scripts/gate_cache.py` lists what each key covers). Then these lanes run at the same time:
+It first runs the build and symbol checks, the pins check, the toolchain check and the cache decision. At the commit level, the cache skips a half (firmware or phone) when a recorded pass had exactly the same inputs, and never with a dirty tree (`scripts/gate_cache.py` lists what each key covers). Then these lanes run at the same time:
 
 - the tree's stock addresses against the stock ZIP (`fw-rebase`), then the firmware layout checks (`fw-layout`);
 - one build of the firmware tree that must equal its pinned ZIP (`fw-tree-pin`; at `--release`, `fw-build` makes the build with its object checks and `fw-audit` follows);
@@ -181,7 +181,7 @@ It first runs the private-input check, the build and symbol checks, the pins che
 - the source audit;
 - at `--release`, one pass that opens each preview screen once and checks its texts, rows and actions. `--preview` makes the whole set of pictures instead (English and Chinese, light and dark, and large text; about an hour): run it by hand when someone will look at them.
 
-One `test.py` run, for the newest release in `releases.json`, starts once `fw-layout` and `fw-tree-pin` have passed. The tree tests only itself: an older release is tested from its `app/cN` tag, with that tag's own tests. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips `test.py`, the node package tests and the `host1037` stage. `--serial` runs one stage at a time in the old order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
+One `test.py` run, for the newest release in `releases.json`, starts once `fw-layout` and `fw-tree-pin` have passed. The tree tests only itself: an older release is tested from its `app/cN` tag, with that tag's own tests. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips `test.py`, the node package tests and the `host1037` stage. `--serial` runs one stage at a time, in order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
 
 To run `test.py` yourself, from this folder:
 
@@ -204,7 +204,7 @@ python3 test.py --release c41 --firmware <TMG27 ZIP> --stock-package <stock 1.0.
 
 Run the packager tests with `node --test package.test.mjs`.
 
-Host tests and previews do not show that a build works on the glasses. Only a check on the device does.
+Host tests and previews do not show that a build works on the glasses.
 
 ## Wire log (`TIO_WIRE_LOG=1`)
 
@@ -213,7 +213,7 @@ The wire log records the traffic between the RayNeo app's Dart layer and its nat
 - It records calls into the RayneoNet bridge with their results, native-to-Dart messages on the `rayneonet` and `rayneo_venus_sdk_plugin` channels, and Dart-to-native calls on the other `rayneo` and `venus` channels.
 - Each recorded call and its result say whose call it is in `origin`: `rayneo`, `cuckoo` or `unknown`. It is read from where the code of the call's reply block lives; a call without a reply block can't be told apart and is `unknown`. Messages from the native layer are no one's call and have no `origin`.
 - It changes no arguments, results, ordering or threading, and it bypasses no gate.
-- **Texts are written as their length.** This holds for what is said, answers, captions, translations, to-dos, calendar entries, calls, notifications, places, routes, the app's own log lines, and the report on each web request that the glasses make through the phone (`onRNAnalyticsEvent`: host, path and error text; a report of another kind keeps a number only under a known name). Field names, IDs, states, error codes, order and times stay, and so do numbers with a name. A text under a name the recorder does not know is hidden, and so is everything in the parameters of a spoken command. One exception: a hidden text keeps RayNeo's own fixed words for why an update stopped beside its length (`<redacted len=45 stop=start_ack_timeout>`), from a closed list in `WireLog.m` (`UpdateStopWordsIn`), so the log of a flash day shows why the app stopped.
+- **Texts are written as their length.** This holds for what is said, answers, captions, translations, to-dos, calendar entries, calls, notifications, places, routes, the app's own log lines, and the report on each web request that the glasses make through the phone (`onRNAnalyticsEvent`: host, path and error text; a report of another kind keeps a number only under a known name). Field names, IDs, states, error codes, order and times stay, and so do numbers with a name. A text under a name the recorder does not know is hidden, and so is everything in the parameters of a spoken command. One exception: a hidden text keeps RayNeo's own fixed words for why an update stopped beside its length (`<redacted len=45 stop=start_ack_timeout>`), from a closed list in `WireLog.m` (`UpdateStopWordsIn`), so the log of a flash shows why the app stopped.
 - **Hidden on every channel:** positions (latitude, longitude, altitude, coordinates), the lens prescription, the user's name, and the names of the glasses and other devices. Speed and direction are hidden on text channels and beside a position. A file name is its length and its ending; its folder stays, and so do a name that is only an ID and the fixed names of Cuckoo's own files (`turbo-music.tmu`, …).
 - **A glasses frame is kept in full only when it is known to hold nothing private:** update, log, pairing and capability messages (business 6: the functions each side has and their versions, such as `app.aisubtitle.segment`), and the launcher commands listed in `LauncherFrame` (`WireLog.m`): requests, settings, states and our firmware's number records. A listed command is opened, too, when its payload holds anything but `value`, `mode`, `version` and `data`, when a key stands in it twice, when one of our own records isn't hex, or when the `data` of a stock command holds more than one short word or numbers and yes/no values with a name. The glasses' answer to a card keeps its result, and a camera record with a piece of a picture keeps its first 28 bytes. A piece of a firmware file keeps the piece's name, start, size and SHA-256 (no SHA-256 when the piece holds the text "TLK:", which starts a lock record); bytes that only look like one, in a message without the update number, keep their type and length. A lock message that sets the PIN is written as its kind, request number and length only.
 - Every other frame is written as version, type, its JSON with each text as its length, and the number of its bytes; it cannot be replayed. This covers speech and text, navigation, files, every dashboard card, health values, the glasses' general status, and any command or business number the recorder does not know. A number in the JSON stays when its name is a code, an ID or a count, but nothing below `data`, the content of a launcher command, stays; in speech and text frames every number with a name stays, in navigation frames none. To keep a new command in full, read what it carries, then add it to the list and to `TestLauncherFrames`.
@@ -232,7 +232,7 @@ Tests: the `wire-log` group.
 
 Cuckoo › Settings › Developer › Flash copy copies the glasses' flash to the phone, read-only ([design](../docs/flash-dump-design.md)). Its last section, **Installer**, says which of the glasses' two installer copies is in use.
 
-- Read it before you install a newer Strix OS version, and install that only when it says **A**. If it says **B** or **Unclear**, stop and ask.
+- Read it before you install a newer Strix OS version, and install that only when it says **A**. If it says **B** or **Unclear**, don't install it.
 - The glasses refuse in the first five minutes after they start.
 - It reads 512 bytes, uses the first 8 and keeps no file. It works while the wire log records, but not while a flash copy runs.
 - The answer is of this connection. It goes back to "Not read" when the glasses disconnect or run other firmware, and when an install starts.

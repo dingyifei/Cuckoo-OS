@@ -1,20 +1,20 @@
 # Cuckoo OS firmware
 
-> **TMG27 is released** (2026-12-19, tag `fw/tmg27`, paired with `app/c41`). It is the first Cuckoo OS firmware on Strix OS 1.0.7.22. **C41 goes on the phone first:** older phone builds refuse the status bits TMG27 adds ([status-bits.json](status-bits.json)). What it adds, its hashes and the device result are in the [release record](../ios-addon/RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722). This page covers the tree: its build, the pins and the gate.
+The current firmware is TMG27, on Strix OS 1.0.7.22 (tag `fw/tmg27`, paired with the phone build `app/c41`). **C41 goes on the phone first:** older phone builds refuse the status bits TMG27 sends ([status-bits.json](status-bits.json)). What it does and its hashes are in the [release record](../ios-addon/RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722). This page covers the tree: its build, the pins and the gate.
 
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
 There is one tree. The release label is the single line in [`RELEASE`](RELEASE). `build.py` names the ZIP from it, and `tools/phone_pins.py` requires a phone package under that label to be the tree's pinned ZIP. A phone package under any other label is checked against its own release tag `fw/<label>` (its ZIP, and its Bluetooth image when the tag pins one), so a new label in `RELEASE` never breaks the pins of a release already on the phone. Each released firmware is an annotated git tag `fw/tmgN`. Run `git show fw/tmgN` to see its ZIP hash and paired phone build. Release history lives in those tags and in the [release record](../ios-addon/RELEASE.md#earlier-releases).
 
-Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/OTA.md).
+Nothing in this folder flashes the glasses. To flash a release, follow [OTA.md](../ios-addon/OTA.md).
 
-## Release notes and device checks
+## Release notes
 
-What the current firmware adds, what it carries over, its known limits and its device check are in the [release record](../ios-addon/RELEASE.md#firmware-notes-c41--tmg27). The records of TMG26 and older are in git history; [Earlier releases](../ios-addon/RELEASE.md#earlier-releases) says where.
+What the current firmware does and its known limits are in the [release record](../ios-addon/RELEASE.md#firmware-notes-c41--tmg27). [Earlier releases](../ios-addon/RELEASE.md#earlier-releases) says where the records of the older ones are.
 
 ## The lock
 
-What the lock does, its record, its Bluetooth patch sites and what was checked are in [docs/lock-design.md](../docs/lock-design.md#13-the-lock-in-the-releases). Its limits are under [Known limits](../ios-addon/RELEASE.md#known-limits-c41--tmg27) in the release record, with all others.
+What the lock does is in [docs/lock-design.md](../docs/lock-design.md#13-the-lock-in-the-releases), its record and its Bluetooth patch sites in [section 12](../docs/lock-design.md#12-lock-record-and-patch-sites). Its limits are under [Known limits](../ios-addon/RELEASE.md#known-limits-c41--tmg27) in the release record, with all others.
 
 ## Stock offsets, roles and the build identity
 
@@ -22,15 +22,15 @@ Every stock offset the tree uses is named in [`src/stock_layout.h`](src/stock_la
 
 An edit's `role` in `build-inputs.json` is a key as well as a label: the baseline rebase tables, `baseline/tmg3-build-inputs.json`, `tools/rebase_derive.py` and several tests look edits up by it. So a role keeps its words even when they turn out wrong. One does: the raw edit at 0x106a44b0, role "Carousel item count 7 to 13", changes `movs r1,#8` (`0821`) to `movs r1,#14` (`0e21`), so the carousel's item count goes from 8 to 14.
 
-The build identity is 32 bytes in the AP. It hashes `build.py`, `link.ld`, `trampolines.S`, `ImageWireFormat.h`, every `.c`, `.h`, `.inc` and `.S` file under `src/` and `include/` (test files excepted) and every unit listed under `sources` and `extras` (so `src/font-v1/font_test.c`, which is compiled into the module, is in it). The Bluetooth module (`bth-v1/`) is not in it: its own output pins cover it. A plain build and a `--repin` build of the release tree give the same ZIP. There is no identity carry-over: `build.py` is always hashed as it is, and `build.py` refuses a `build-inputs.json` that still has `identityCarryOver`.
+The build identity is 32 bytes in the AP. It hashes `build.py`, `link.ld`, `trampolines.S`, `ImageWireFormat.h`, every `.c`, `.h`, `.inc` and `.S` file under `src/` and `include/` (test files excepted) and every unit listed under `sources` and `extras` (so `src/font-v1/font_test.c`, which is compiled into the module, is in it). The Bluetooth module (`bth-v1/`) is not in it: its own output pins cover it. A plain build and a `--repin` build of the release tree give the same ZIP.
 
 ## Build
 
 You need:
 
 - `TURBO_INPUTS` exported in every shell. It is the folder with the release ZIPs, the stock files and `package.env`. `scripts/turbo-gate.sh` exports it for its own stages; a direct run of `test.py` or of a test in `firmware/tests/` does not.
-- Docker with Compose (OrbStack on the owner's Mac). The firmware is compiled and linked only in the pinned toolchain container, LLVM/LLD 23.1.6; see [Toolchain](#toolchain). The image has no `llvm-objdump`, so no tool here may need one. The host needs Python 3 for `build.py --show`, `--audit` and the checks, and no package manager.
-- The stock ZIP of the tree's base. Get its path from `build.py --show stock-zip`; never type it by hand. For 1.0.6.11 it is a canonical ZIP of the stock members under `$TURBO_INPUTS`, made by `tools/stock_zip.py`.
+- Docker with Compose (for example OrbStack). The firmware is compiled and linked only in the pinned toolchain container, LLVM/LLD 23.1.6; see [Toolchain](#toolchain). The image has no `llvm-objdump`, so no tool here may need one. The host needs Python 3 for `build.py --show`, `--audit` and the checks, and no package manager.
+- The stock ZIP of the tree's base. Get its path from `build.py --show stock-zip`; never type it by hand.
 
 Build and audit:
 
@@ -44,7 +44,7 @@ D=$(mktemp -d)
 python3 -I "$FW/tools/rebase_apply.py" --check --stock "$STOCK"
 bash "$FW/toolchain/build.sh" "$D/build"
 python3 -I "$FW/build.py" --stock "$STOCK" --audit "$D/build/$ZIP"
-L=$(tr '[:upper:]' '[:lower:]' <"$FW/RELEASE")    # the folder of the tree's label, for example tmg25
+L=$(tr '[:upper:]' '[:lower:]' <"$FW/RELEASE")    # the folder of the tree's label, for example tmg27
 cmp "$D/build/$ZIP" "$TURBO_INPUTS/$L/$ZIP"         # only once the repin's ZIP has been copied there
 ```
 
@@ -52,13 +52,13 @@ cmp "$D/build/$ZIP" "$TURBO_INPUTS/$L/$ZIP"         # only once the repin's ZIP 
 - `toolchain/build.sh OUT` runs `build.py --stock "$STOCK" --llvm-bin /opt/llvm/bin --out OUT` in the toolchain container. `OUT` must not exist yet.
 - A plain build asserts every pin in `build-inputs.json` and stops at the first mismatch. It writes the ZIP and `audit.json` to `--out`.
 - `sources`, `extras` and `bth.sources` list the compiled units by path only. Their bytes are pinned through the outputs: the build identity is compiled into the module, so a change to any source moves `moduleSHA256`, `APSHA256` and the ZIP pin, and a change to the Bluetooth module's code moves `bth.moduleSHA256` and `BTHSHA256`. `build.py` refuses a per-file `sha256` row.
-- `--audit` checks a ZIP: the patch sites in both images, the unchanged stock payloads, the startup descriptors, the stock cores, an AP below its base's cap and a Bluetooth image no larger than its partition (0x180000 bytes). The cap is 9,600,000 bytes on the 1.0.5.x and 1.0.6.11 bases. On 1.0.7.22, this tree's base, it is `AP_CAP_10722`, 10,240,000 bytes (`build.py`), confirmed by the owner on 2026-12-14. It stays 180,224 bytes below the 10,420,224-byte `ap` partition, whose end (`PARTITION_END`) the build asserts. No AP that large has run on the glasses: a full update run of one in the emulator comes before any device build, and a device flash is the owner's decision. For an emulator-only tree the ZIP must carry exactly the name `--show archive-name` gives.
+- `--audit` checks a ZIP: the patch sites in both images, the unchanged stock payloads, the startup descriptors, the stock cores, an AP below its base's cap and a Bluetooth image no larger than its partition (0x180000 bytes). On 1.0.7.22, this tree's base, the cap is `AP_CAP_10722`, 10,240,000 bytes (`build.py`). It stays 180,224 bytes below the 10,420,224-byte `ap` partition, whose end (`PARTITION_END`) the build asserts. An AP of that size is untested on the glasses, so run a full update of one in the emulator before you make a build to flash. For an emulator-only tree the ZIP must carry exactly the name `--show archive-name` gives.
 
-Other `--show` values: `base` (the stock base) and `emu-only` (`true` for this tree).
+Other `--show` values: `base` (the stock base) and `emu-only` (`false` for this tree; `true` for a tree with an `EMU-ONLY-<NAME>` label).
 
 ## Toolchain
 
-The firmware is compiled and linked only in a container. `toolchain/Dockerfile` builds LLVM/LLD from the release source, and `toolchain/run.sh` runs commands in that image through Docker Compose (`toolchain/compose.yaml`). Homebrew's LLVM plays no part, and there is no fallback to a toolchain on the host. `$TURBO_INPUTS/toolchain/`, which held the earlier Homebrew copies, is no longer read.
+The firmware is compiled and linked only in a container. `toolchain/Dockerfile` builds LLVM/LLD from the release source, and `toolchain/run.sh` runs commands in that image through Docker Compose (`toolchain/compose.yaml`). There is no fallback to a toolchain on the host.
 
 - **Pins.** `build-inputs.json` `"toolchainImage"` pins:
   - the recipe and its SHA-256;
@@ -100,9 +100,9 @@ bash firmware/tools/repin.sh [--label TMGn] [--out DIR]
 - **Steps 2 to 4.** One `--repin` build in the container, then `tools/repin_check.py diff`. It prints every changed pin (path, old value, new value) and stops when anything but an output pin changed, when the new ZIP is in `SUPERSEDED_ZIPS`, or when a per-file `sha256` row is back. Then it copies the pins over `build-inputs.json` and runs a plain build, which must pass and give the `--repin` ZIP byte for byte (`cmp`). Last comes `build.py --audit`.
 - **After the builds.** It stops when HEAD is not the commit the preflight saw, when anything under `firmware/` but `build-inputs.json` (and `RELEASE` with `--label`) changed or appeared, or when `src/`, `include/` or `bth-v1/` gained a file git does not track.
 - **Step 5.** It copies the ZIP to `$TURBO_INPUTS/<label>/` and writes and checks its `SHA256SUMS` line, also when the ZIP is already there. A ZIP of other bytes is moved aside first, but never one a release records: it stops when that ZIP's SHA-256 is in HEAD's `releases.json` (other than as the first package of the release `--phone` names) or is the `archive.sha256` of any `fw/tmgN` tag. It says when the moved ZIP was ever in a committed `releases.json`.
-- **`--out DIR`** keeps both builds and the ZIP copy (`DIR/inputs/<label>/`) in a new folder outside the repository and writes nothing to `$TURBO_INPUTS`: a scratch run, as a queue job does it.
+- **`--out DIR`** keeps both builds and the ZIP copy (`DIR/inputs/<label>/`) in a new folder outside the repository and writes nothing to `$TURBO_INPUTS`: a scratch run.
 - **On failure** it puts `build-inputs.json` and `RELEASE` back (with `--phone`, also `releases.json`, `FirmwarePins.h` and the `firmware-pins-*.json` files) and undoes step 5: the new ZIP out, a ZIP it moved aside back, the previous `SHA256SUMS`. It never commits, pushes, packages, installs or touches a device. It ends with the changed files, the ZIP's name, size, SHA-256 and build identity; review the diff and commit it.
-- **`--phone cN`** does steps 6 and 7 for an existing release entry `cN` whose first package has the tree's label, on the owner's word only (below): it needs `TURBO_OWNER_PHONE=cN` in the environment, set only after the owner has said so, and it refuses a release with an `app/cN` tag. It cannot go with `--out`.
+- **`--phone cN`** does steps 6 and 7 for an existing release entry `cN` whose first package has the tree's label. This makes the ZIP flashable from that phone build (below), so it needs `TURBO_OWNER_PHONE=cN` in the environment as an explicit confirmation, and it refuses a release with an `app/cN` tag. It cannot go with `--out`.
 
 The steps by hand, which the script follows:
 
@@ -116,7 +116,7 @@ The steps by hand, which the script follows:
 4. Run a plain build again. It must pass with the new pins, and its ZIP must be the `--repin` ZIP byte for byte (`cmp`). Audit it with `build.py --audit`. In `--repin` mode the audit reads the pins that build just made, so only this second build proves the pins.
 5. Copy the ZIP to `$TURBO_INPUTS/<label>/` (the label in lower case, for example `tmg25`) and write its `SHA256SUMS` line from `shasum -a 256`. Never copy over a ZIP of other bytes: move that one into `superseded-<its first 8 hex digits>-DO-NOT-FLASH/` first. If its SHA-256 was ever in a committed `ios-addon/releases.json` or on a device, it also needs a `SUPERSEDED_ZIPS` entry (step 7).
 
-Steps 6 and 7 pin a candidate for the phone, which makes it flashable from a phone build. Do them only when the owner says this candidate goes to the phone ([porting-flow](../docs/porting-flow.md)):
+Steps 6 and 7 pin a candidate for the phone, which makes it flashable from a phone build. Do them only for a candidate that is meant to be flashed ([porting-flow](../docs/porting-flow.md)):
 
 6. Add or update the release's entry in `ios-addon/releases.json`: `builds`, `hosts`, `stockBase` and `packages[]`. Each package has a `label`, a `zip` (`input` relative to `$TURBO_INPUTS`, `bytes`, `sha256`) and `acceptCurrent`; the first package is the TMG build and the second is the `STOCK-<base>` package. Take the size and hash from command output.
 7. Regenerate and check the phone pins (`FirmwarePins.h` and `firmware-pins*.json`). A ZIP this replaces in `releases.json` goes into `SUPERSEDED_ZIPS` in `tools/phone_pins.py` and into the list in `tests/phone_pins_test.py`, with the reason.
@@ -127,7 +127,7 @@ Steps 6 and 7 pin a candidate for the phone, which makes it flashable from a pho
    `--check` prints `PHONEPINS_OK` and the release names. `--tree-release` prints the release whose ZIP is the tree's build, and fails when no release carries it.
    `tests/phone_pins_test.py` follows the new release: it reads the build record of the first release's TMG label, which is the live `build-inputs.json` while that label is `RELEASE`'s (before its `fw/<label>` tag exists) and the tag's record after. The release's hand-written values in the test (name, labels, sizes, hashes) move to the new release in the same commit.
 
-`phone_pins.py` refuses emulator-only builds in every mode. It also refuses, by SHA-256 (`SUPERSEDED_ZIPS`), the superseded TMG12 candidates 1 to 3, the first TMG17 ZIP, built before the fix in tmg17(2), the first TMG18 ZIP, built before the review fixes in tmg18(3), and TMG21, which restarts the glasses when the phone sends a teleprompter list with entries.
+`phone_pins.py` refuses emulator-only builds in every mode. It also refuses, by SHA-256 (`SUPERSEDED_ZIPS`), the superseded TMG12 candidates 1 to 3, the first TMG17 ZIP, built before the fix in tmg17(2), the first TMG18 ZIP, built before the fixes in tmg18(3), and TMG21, which restarts the glasses when the phone sends a teleprompter list with entries.
 
 ## Gate
 
@@ -143,13 +143,13 @@ Run `bash scripts/turbo-gate.sh --firmware-only` for the firmware checks alone. 
 
 A pass ends with `GATE PASS (firmware-only, plain build)`. Run it without `--tree-zip`.
 
-The full gate (`bash scripts/turbo-gate.sh`, see [AGENTS.md](../AGENTS.md)) runs `fw-rebase` and `fw-layout`, then `toolchain` and `fw-tree-pin` before `test`. At `--release` it also runs every other firmware-only stage: `fw-build` and `fw-audit`. At the commit level it skips the firmware stages when a recorded pass had the same firmware inputs (`scripts/gate_cache.py`). `fw-tree-pin` builds the tree once in the container, into `fw-build/`. The plain build asserts the archive pin, and the stage checks the ZIP's size and SHA-256 against it again. When a release in `releases.json` carries the tree's label, the build must also be that release's ZIP byte for byte; when none does (a candidate the owner has not pinned for the phone), the build is the tree's ZIP, and the `pins` stage requires any phone package under the tree's label to be this same ZIP from the moment a release lists it. With the firmware half skipped by the cache and no release carrying the label, the tree's ZIP is the repin's copy under `$TURBO_INPUTS/<label>/`, used only when it matches the archive pin. The gate also builds the phone addon, checks the pins and runs the phone `test.py`, which skips the steps `fw-layout` passed and reads the `fw-tree-pin` build. A firmware repin needs no `releases.json` entry for the gate to pass. A direct `test.py` run, without those two flags, runs every step and builds the tree itself.
+The full gate (`bash scripts/turbo-gate.sh`, see [AGENTS.md](../AGENTS.md)) runs `fw-rebase` and `fw-layout`, then `toolchain` and `fw-tree-pin` before `test`. At `--release` it also runs every other firmware-only stage: `fw-build` and `fw-audit`. At the commit level it skips the firmware stages when a recorded pass had the same firmware inputs (`scripts/gate_cache.py`). `fw-tree-pin` builds the tree once in the container, into `fw-build/`. The plain build asserts the archive pin, and the stage checks the ZIP's size and SHA-256 against it again. When a release in `releases.json` carries the tree's label, the build must also be that release's ZIP byte for byte; when none does (a candidate that is not pinned for the phone), the build is the tree's ZIP, and the `pins` stage requires any phone package under the tree's label to be this same ZIP from the moment a release lists it. With the firmware half skipped by the cache and no release carrying the label, the tree's ZIP is the repin's copy under `$TURBO_INPUTS/<label>/`, used only when it matches the archive pin. The gate also builds the phone addon, checks the pins and runs the phone `test.py`, which skips the steps `fw-layout` passed and reads the `fw-tree-pin` build. A firmware repin needs no `releases.json` entry for the gate to pass. A direct `test.py` run, without those two flags, runs every step and builds the tree itself.
 
 ## Emulator replay (required for font firmware)
 
-A firmware that changes fonts, the font chain or how text is drawn must pass an emulator replay of a real phone session before it is offered to the glasses. The host tests and the screenshot matrix never send the glasses what the RayNeo app sends: TMG21 passed both, and then restarted the owner's glasses every time the phone sent its teleprompter list ([RELEASE.md](../ios-addon/RELEASE.md)).
+A firmware that changes fonts, the font chain or how text is drawn must pass an emulator replay of a real phone session before it is flashed. The host tests and the screenshots never send the glasses what the RayNeo app sends, so a firmware can pass both and still restart the glasses when the phone sends, for example, its teleprompter list.
 
-The harness is private and not in this repo, because it runs the stock images: decomp `emu/replay/` turns a scrubbed wire log into messages (`mkreplay.py`, with `COVERAGE.md`), and decomp `emu/font-test-1/` boots the AP under test and injects them (`wx/wxui.py`) at the glasses' business receive entry, above the per-business adapters, on the UI task. Only the emulator owner runs it.
+The harness is not in this repo, because it runs the stock images. It turns a scrubbed wire log into messages, boots the AP under test and injects them at the glasses' business receive entry, above the per-business adapters, on the UI task.
 
 **What it sends.** Every phone-to-glasses message of the session, in order, with the session's spacing (at least 20 ms apart, one per message-processor tick): the connect burst, weather and clock, to-do and schedule, `sync_time`, `dashboard_config`, the teleprompter list, and one notification card (synthetic: the session had none). The text the wire log scrubbed is refilled in seven classes, one run each: ASCII, Latin-1 (é, ü, ß, curly quotes), °, CJK, emoji (4-byte, joiner sequences, flags), empty strings, and very long strings (4 KB each). A separate run opens the teleprompter on the glasses: the list, a document, scrolling, and back.
 
@@ -159,7 +159,7 @@ The harness is private and not in this repo, because it runs the stock images: d
 - the screen settles as the control's does (no redraw loop);
 - every screen the control reaches, it reaches: the cards, the teleprompter list and the document.
 
-**What it cannot reach**, so the owner's device check still covers it:
+**What it cannot reach:**
 - file transfers (business 0x11): teleprompter document bodies and OTA. The emulator hands a document body to the glasses' receive callback directly;
 - the Bluetooth and MFi / iAP2 transports: the replay enters above them, so the business code runs but the framing, reassembly and receive thread do not;
 - iOS notifications (ANCS), which are not RNLink messages; the replay's card uses the RNLink notification path;
@@ -172,7 +172,7 @@ The harness is private and not in this repo, because it runs the stock images: d
 **What a run looks like**, so a difference from the control is not mistaken for a fault:
 - the emulator's virtual phone sends the dashboard widget list [2, 1, 3, 6] at about 33 s;
 - the glasses drop the link at about 56 s (`ANCC discovery retries exhausted, disconnect BLE`: the emulator has no ANCS server), so the session's later teleprompter state messages (business 20 type 10) arrive stale on every image;
-- the to-do card stays on "Loading" on every image, the control included, although the glasses parse the replay's to-do lines (the cause was not traced);
+- the to-do card stays on "Loading" on every image, the control included, although the glasses parse the replay's to-do lines (the cause is not known);
 - the notification card must be type 1, 2 or 3 (the glasses reject type 0).
 
 ## Reproduce an earlier release
@@ -192,6 +192,6 @@ See [Build an old release](../ios-addon/RELEASE.md#build-an-old-release) in the 
 | `link.ld`, `trampolines.S` | The link script with the stock symbol addresses, and the patch-site trampolines |
 | `ImageWireFormat.h` | The image wire format shared with the phone |
 | `include/`, `assets/` | Build includes and the menu icon art |
-| `baseline/` | Immutable inputs carried over from older releases, and the rebase tables ([README](baseline/README.md)) |
+| `baseline/` | Fixed inputs from the first releases, and the rebase tables ([README](baseline/README.md)) |
 | `tools/` | `repin.sh` and `repin_check.py` ([Update the pins](#update-the-pins)), `rebase_apply.py`, `rebase_derive.py`, `phone_pins.py`, `lock_glyphs.py`, `stock_zip.py`, `check_layout.py`, `check_kept.py`, `check_cjk.py`, `encode_icons.py`, `toolchain_check.py` |
 | `tests/` | Host tests and stock proofs |

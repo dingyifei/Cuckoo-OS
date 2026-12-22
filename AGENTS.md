@@ -36,6 +36,7 @@ This is an unofficial SDK and set of patched builds for RayNeo iO glasses. It co
   - Describe the change, not a test result.
   - Agent commits end with a `Co-Authored-By:` trailer.
 - Docs, agent docs and commit messages are in English. A reader-facing README may have a Chinese copy, `README-zh.md`, next to it; change both in the same commit so they stay in step. Quoted on-device or in-app UI labels stay in the language the UI shows, with an English gloss in parentheses when the label is Chinese: "眼镜锁" (Glasses lock).
+- **Project docs are written for any reader:** what a thing is, what it does, how to use or build it, and what it cannot do. Keep out device-check lists and results, open questions and to-dos, who approved or flashed what, and the history of the work. Only the agent rules, here and in `docs/porting-flow.md`, speak of the owner.
 
 ## Porting to a new RayNeo release
 
@@ -63,7 +64,7 @@ Follow [docs/porting-flow.md](docs/porting-flow.md): present the whole plan to t
 
 Build inputs live outside the repo: the stock app, signing configuration and firmware ZIP. The scripts read them from `$TURBO_INPUTS/package.env`. None of the commands below touches a device.
 
-The gate has three levels. At every level it runs the private-input check, the addon build, the symbol checks, the pins (each release ZIP's size and SHA-256), the toolchain check and the source audit, and with the firmware checks `fw-rebase` (every stock address and patch site against the stock ZIP). It tests this tree only: the newest release in `releases.json`. An older release is tested from its tag. It runs its stages in parallel lanes and prints every skipped stage with the reason.
+The gate has three levels. At every level it runs the addon build, the symbol checks, the pins (each release ZIP's size and SHA-256), the toolchain check and the source audit, and with the firmware checks `fw-rebase` (every stock address and patch site against the stock ZIP). It tests this tree only: the newest release in `releases.json`. An older release is tested from its tag. It runs its stages in parallel lanes and prints every skipped stage with the reason.
 
 - `bash scripts/turbo-gate.sh` is the **commit** level, for each commit. It runs every check, but skips a half (the firmware checks or the phone checks) when a recorded pass had exactly the same inputs (`scripts/gate_cache.py`). It never skips anything when the tree has uncommitted changes or untracked files. A commit that touches only `ios-addon/` usually skips the firmware half; any other commit runs both halves.
 - `bash scripts/turbo-gate.sh --candidate` runs every check with no cache. Run it before `turbo-package.sh`.
@@ -80,4 +81,4 @@ The gate has three levels. At every level it runs the private-input check, the a
 
 A firmware that changes fonts or text drawing also needs the emulator replay of a real phone session ([firmware/README.md](firmware/README.md#emulator-replay-required-for-font-firmware)); the emulator owner runs it.
 
-Report failures and skipped checks plainly. Host tests and previews don't show that a build works on the glasses; only the owner's device check does.
+Report failures and skipped checks plainly. Host tests and previews don't show that a build works on the glasses; only using it on the glasses does.

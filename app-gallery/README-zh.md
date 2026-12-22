@@ -2,9 +2,9 @@
 
 # 应用广场 · 20 个 MCP 小应用模板
 
-2026-09-26。**MCP 在你的 Server 上运行；眼镜只显示有界原生组件。** 这些 ZIP 使用原创演示内容，不附带第三方服务代码、授权、账号或密钥。不是 20 个已经联网的成品 App。
+**MCP 在你的 Server 上运行；眼镜只显示有界原生组件。** 这些 ZIP 使用原创演示内容，不附带第三方服务代码、授权、账号或密钥。不是 20 个已经联网的成品 App。
 
-手机入口：**咕咕 › 眼镜 › 我的应用**，分为“我的应用 / 应用广场 / 开发指南”。打开时显示“我的应用”，模板在“应用广场”里。每个模板都有预览、参考项目、配置要求、Agent 提示词和 ZIP 导出。已有四个基础示例继续保留。TAP1 眼镜最多安装四个应用，广场里的 20 个模板不等于安装了 20 个应用。
+手机入口：**咕咕 › 眼镜 › 我的应用**，分为“我的应用 / 应用广场 / 开发指南”。打开时显示“我的应用”，模板在“应用广场”里。每个模板都有预览、参考项目、配置要求、Agent 提示词和 ZIP 导出。另有四个基础示例。TAP1 眼镜最多安装四个应用，广场里的 20 个模板不等于安装了 20 个应用。
 
 先看[完整开发指南](../docs/DEVELOPER_ECOSYSTEM.md)，将表格中的提示词复制给 Codex / Claude Code 等 Agent。上游项目来自 [awesome-china-mcp](https://github.com/zackchewa/awesome-china-mcp) 的发现线索，实际工具名称、字段、授权与许可证须以对应项目为准。我们不复制上游实现、不代理上游服务。
 
@@ -45,7 +45,7 @@ uv run turbo-app check my-weather.zip
 uv run turbo-app preview my-weather.zip --page home --out weather.svg
 ```
 
-4. 手机导入 ZIP → 预览 → 查询眼镜槽位 → 确认安装。需要兼容的 TAP1 运行时；不是向旧固件直接发送 ZIP。相同 ID 更新必须增加 version。
+4. 手机导入 ZIP → 预览 → 查询眼镜槽位 → 确认安装。需要兼容的 TAP1 运行时，原厂固件没有。相同 ID 更新必须增加 version。
 
 当前是**手动安装快照**，并非后台实时订阅。阅读摘记不提供书籍全文，视频速览不播放视频，通勤不替代实时导航。来源 API 可能变更；模板不保证上游服务始终可用。
 
@@ -53,6 +53,6 @@ uv run turbo-app preview my-weather.zip --page home --out weather.svg
 
 [`catalog.json`](catalog.json) 包含模板 ID、相对资源名、ZIP 大小、SHA256、来源及提示词；同名 `.json` 是可编辑的 App 文档，`.md` 是提示词。图标为 SDK 自有的 48px 单色几何资源，手机列表另用系统图标，不附带平台商标。
 
-重新生成到一个**新目录**：`uv run turbo-app gallery export --out /path/to/new-gallery`。生成器在 `dashboard-service/turbo_dashboard/gallery.py`。同源生成应产生相同哈希；20 个模板均通过 ZIP/Schema/原生编码和 C 内存检查。模拟器页面通过不代表各第三方服务的真机联网验收。
+重新生成到一个**新目录**：`uv run turbo-app gallery export --out /path/to/new-gallery`。生成器在 `dashboard-service/turbo_dashboard/gallery.py`。同源生成应产生相同哈希；20 个模板均通过 ZIP/Schema/原生编码和 C 内存检查。这些检查不涵盖第三方服务。
 
-GitHub 可以托管无密钥的公共模板目录与小 ZIP；发布真实用户数据请用自己的受控 Server。手机本版使用内置目录，不会偷偷拉取并自动安装 GitHub 上的新代码。下载或更新时应固定版本、校验 SHA256、预览内容再批准。
+GitHub 可以托管无密钥的公共模板目录与小 ZIP；发布真实用户数据请用自己的受控 Server。手机 App 使用内置目录，不会从 GitHub 拉取或安装代码。下载或更新时应固定版本、校验 SHA256、预览内容再批准。

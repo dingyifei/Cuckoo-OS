@@ -1,6 +1,6 @@
-# Clench Lab offline tools (Lane T)
+# Clench Lab offline tools
 
-Local-only Phase A decoding and an intentionally simple double-tooth-tap baseline.
+Local-only decoding and an intentionally simple double-tooth-tap baseline.
 No device access, network, package installation, firmware changes, or feasibility
 decision. Original session files are never modified. These tools do not authenticate
 a capture or prove that its stop acknowledgement is genuine.
@@ -13,7 +13,7 @@ It tries the platform library finder and existing Homebrew/local library paths;
 if absent, it reports undecodable audio rather than installing anything.
 No ffmpeg, subprocess decoder, or downloaded model is used.
 
-Verified locally with Python 3.13.12, NumPy 2.4.4, SciPy 1.17.1,
+Tested with Python 3.13.12, NumPy 2.4.4, SciPy 1.17.1,
 Matplotlib 3.10.9 and Homebrew libopus 1.6.1. The suite uses only generated fixtures
 and its temporary files/cache stay under this directory and are removed.
 
@@ -45,8 +45,7 @@ are errors, not additional exposure. At most 64 inputs per analysis invocation.
 
 ## Canonical session schema and bounded input
 
-The coordination contract is authoritative:
-`overnight/clench/contract.md` in turboio-inputs. Schema 1 requires:
+Schema 1 requires:
 
 - `manifest.json` and `envelopes.rnp`, the latter a sequence of **uint32le byte
   length + original complete business protobuf envelope**.
@@ -71,8 +70,7 @@ The coordination contract is authoritative:
 Duplicate JSON keys, nonfinite numbers, noncanonical clocks, invalid types,
 out-of-range times, inconsistent framing, and trailing unlisted raw bytes fail
 explicitly. A malformed individual envelope or inconsistent envelope metadata is
-diagnosed and excluded rather than treated as silence. Parsing ports the existing
-`BusinessEnvelopeMetadata.swift` rules: at most 256 fields, bounded ten-byte
+diagnosed and excluded rather than treated as silence. The parsing rules: at most 256 fields, bounded ten-byte
 varints, checked lengths, supported skip-wire types, unique known fields 1–4.
 Fields are version=1, type=2, JSON message=3, binary data=4. The native business
 ID is **not in that envelope** and necessarily comes from the manifest.
@@ -94,16 +92,13 @@ not a sandbox for hostile native-code vulnerabilities in libopus.
 ## What can actually be decoded
 
 **Voice, business 13 type 3:** one Opus packet in protobuf field 4, decoded at
-16 kHz mono with the same 10–120 ms packet-duration constraints as
-the V1 `core-probe/Sources/NativeVoiceVAD.c` (removed
-in cleanup(2), still in git history) and the existing assistant audio parser.
+16 kHz mono with 10–120 ms packet-duration constraints.
 This is a source-supported **baseline decode profile**, not proof of the
 physical sensor mix. Its channel is named `voice-mono-unassigned`, never
 “air” or “VPU”.
 
-**LifeLog, business 13 A3/A4 (types 163/164):** Lane R's static evidence in
-`overnight/clench/re-audio.md`, sections 1 and 3, establishes the identified
-recording path's **16 kHz mono Opus at configured 32 kbit/s**, an application
+**LifeLog, business 13 A3/A4 (types 163/164):** static analysis of
+the identified recording path gives **16 kHz mono Opus at configured 32 kbit/s**, an application
 frame size of **240 bytes**, and **frameCount × 240** batching. The internal
 eight-byte prefix is removed before the application callback; none is stripped
 again here. The channel is `lifelog-mono-unassigned`.
@@ -125,8 +120,7 @@ explicitly undecodable. Static evidence does not prove the physical sensor mix,
 source timestamps, runtime transport behavior, or every voice recorder variant.
 `vpuMask`/`vadMask` describe per-frame state; even signed all-ones masks do **not**
 establish a separate VPU waveform. Their exact values are retained in reports;
-no unverified mask-bit channel layout is invented. No real capture has been
-tested. The separate ordinary recording converter's 48 kHz stereo assumptions
+no unverified mask-bit channel layout is invented. The separate ordinary recording converter's 48 kHz stereo assumptions
 are not applied. Undecodable sessions have diagnostics, null unavailable metrics,
 and no fabricated WAV/blank PNG.
 
@@ -162,9 +156,9 @@ Caller-supplied synthetic provenance is a test declaration, not attestation.
 The report always partitions synthetic and real results; a capture-format
 override is ignored outside explicitly synthetic fixtures.
 
-## Official passive LifeLog dumps (Amendments 1/1a)
+## Official passive LifeLog dumps
 
-The current app's proven audio path is the official debug Ogg dump, captured
+The audio comes from the official app's debug Ogg dump, captured
 passively while the user starts/stops LifeLog in the official app. The offline
 decoder sends nothing. An empty `packets` array and empty `envelopes.rnp` are valid.
 The manifest can attach:
@@ -234,9 +228,7 @@ unavailable rather than producing precise-looking matches. Unaligned plots
 suppress mark overlays and explicitly label their file-local clock.
 
 These uncertainty values are minimum bookkeeping estimates, **not verified
-bounds**: source/transport latency remains unknown. No actual official dump or
-device session has been tested by Lane T; generated native Ogg fixtures are not
-real-capture validation.
+bounds**: source/transport latency remains unknown.
 
 ## Audio timeline, arrival gaps, and loss
 
@@ -351,8 +343,8 @@ The reference thresholds are **recall ≥90%** and **≤0.1 false triggers/minut
 during talking or chewing**. They are printed, never adjudicated by these tools.
 A zero-error short clip is not statistical proof of that rate. Several
 30-second captures are needed even to accumulate ten minutes per negative;
-a held-out, representative user dataset and independent review are necessary.
-No user-captured data has been analyzed by this lane.
+a held-out, representative user dataset is necessary.
+The tools have been run on synthetic fixtures only, not on real captures.
 
 ## Offline tests
 
@@ -394,5 +386,5 @@ bytes), malformed envelopes/manifests and hostile ZIP metadata. Tests cover:
   recall suppression, wall-clock drift uncertainty and cached/duplicate-file
   non-pooling. Integrity, allow-list, symlink/path and huge-sidecar-number bounds.
 
-Native-success tests skip if local libopus is absent; on the measured local run none skipped.
+Native-success tests skip if local libopus is absent.
 Synthetic performance demonstrates implementation behavior, not real feasibility.

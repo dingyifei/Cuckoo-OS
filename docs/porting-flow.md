@@ -1,6 +1,6 @@
 # Porting flow
 
-How Cuckoo OS moves to a new RayNeo release (a new Strix OS firmware, a new RayNeo AI app, or both). This is the regular flow. It was set by the owner on 2026-11-15, after the TMG12 port to Strix OS 1.0.6.11 took far longer than it needed to. The safety rules in [AGENTS.md](../AGENTS.md) still apply to every step.
+How Cuckoo OS moves to a new RayNeo release (a new Strix OS firmware, a new RayNeo AI app, or both). This is the regular flow. The safety rules in [AGENTS.md](../AGENTS.md) still apply to every step.
 
 ## Before any work: the whole plan, once
 
@@ -21,7 +21,7 @@ The owner cuts or adds, then gives one go. Do not approve the firmware part firs
 5. **Emulator.** One round on the candidate: boot, advertising, the menu arms, each page opens and closes, plus one case for each behaviour change. Fix real defects. Run again only if code bytes changed.
 6. **Phone.** Make the phone build for the current RayNeo AI version able to flash the candidate: the update-route patch for that app version, the host checks, a release entry with generated pins. Flashing first; phone features that depend on the new firmware (for example the tile list) can follow in a later build if they fail safely in the meantime.
 7. **Flash.** One question to the owner: flash, yes or not yet. The owner installs the phone build, authorizes one transfer in the wizard and flashes. The phone's gate refuses anything it does not expect and nothing is flashed in that case, so a refused first attempt is the dry run: export the log, fix the build, try again.
-8. **After.** The owner's device check. Tags, pushes and release notes follow on the owner's OK.
+8. **After.** Tags, pushes and release notes follow on the owner's OK, once the build has been checked on the glasses.
 
 ## How careful
 
@@ -49,4 +49,4 @@ Do these only when the owner asks for them:
 
 A release is recorded once, in [RELEASE.md](../ios-addon/RELEASE.md); its first lines say which docs a release changes.
 
-One status file per port, kept current, and the owner's decisions as questions with defaults in the morning report doc; the owner answers in its comments. When an answer could be read two ways, ask again with lettered options before building on it.
+Keep one current status file per port, and put decisions to the owner as questions with defaults. When an answer could be read two ways, ask again with lettered options before building on it.

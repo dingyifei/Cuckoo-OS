@@ -8,7 +8,7 @@ Offline, Python 3 standard library only. They read a folder with the files that 
 
 After a transfer the glasses don't keep the ZIP's `OtaFileInfo.json` as it is. They write a shorter list: only the rows of the members they keep, same fields, same order, no spaces. TMG27's backup refresh writes the same kept rows in a third form: indented by two spaces, with one newline at the end, as the firmware build renders them (`firmware/build.py` `recovery_table`; `firmware/src/recovery-v1/backup_manifest.c` and `backup_refresh.c`). The check builds all three from the ZIP's own rows and accepts exactly one of them, byte for byte, and its output says which one it found. Any other list is INCOMPLETE.
 
-Files in the backup that no kept row names are shown but not compared. They do no harm: the installer's restore goes through the rows of the backup's `OtaFileInfo.json` and opens only the files named there (read in the installer of 1.0.6.11, not tried with an extra file).
+Files in the backup that no kept row names are shown but not compared. They do no harm: the installer's restore goes through the rows of the backup's `OtaFileInfo.json` and opens only the files named there (read from the code of the 1.0.6.11 installer; a restore with an extra file is untested).
 
 | Result | Exit | Meaning |
 |---|---|---|
@@ -29,8 +29,8 @@ Give the ZIP that was flashed last: the glasses keep the package of the last fin
 
 Two rules for reading a result:
 
-- A COMPLETE or ABSENT from a version of this tool without the commit "dump(14)" counts only if the dump's manifest lists no lost page in region 6 (the backup area). Older versions could report an older state of the file system when an unreadable page hid the newer one. The glasses' own count decides: it is in each received file's name (`.u<lost>`, hexadecimal), and the phone copies it into the manifest, so the manifest of a copy made by the phone is good; a manifest that a test kit wrote itself is not.
-- READ ERROR is not a reason to dump again and take the better result. Stop, keep the copied files and this tool's output, and ask.
+- A COMPLETE or ABSENT from a version of this tool without the commit "dump(14)" counts only if the dump's manifest lists no lost page in region 6 (the backup area). Older versions could report an older state of the file system when an unreadable page hid the newer one. The glasses' own count decides: it is in each received file's name (`.u<lost>`, hexadecimal), and the phone copies it into the manifest, so the manifest of a copy made by the phone is good; a manifest written by any other tool is not.
+- READ ERROR is not a reason to dump again and take the better result. Stop, and keep the copied files and this tool's output.
 
 ## Which resource area is in use, and its Bluetooth file
 

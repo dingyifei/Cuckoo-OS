@@ -4,7 +4,7 @@ The 15 icon sources and the masters the device art is generated from.
 
 | Path | Role |
 | --- | --- |
-| `svg/NN-name.svg` | Source of truth. 48x48 viewBox, white stroke, from the Round 2 design (`icons-proposed/svg`). |
+| `svg/NN-name.svg` | Source of truth. 48x48 viewBox, white stroke. |
 | `png/NN-name.png` | 48x48 RGB masters, rasterised from the SVG on black. Committed so the build never needs a renderer. |
 | `provenance.json` | The rasterise command and the renderer versions behind each master. |
 | `../../tools/encode_icons.py` | PNG masters to `src/focus-v1/focus_menu_icons.h` (4 bpp). |

@@ -21,7 +21,7 @@ Pre-translation gets corrected; it is not simultaneous interpretation. Only one 
 
 ## 1. Prepare the dependencies
 
-You need an Apple Silicon Mac, CMake, Python 3.10+, Node.js and full Xcode (this run used the iOS 27 SDK and Swift 6.4 in Swift 6 language mode; the minimum target is iOS 26). You need enough disk and memory: the models are about 462 MB + 224 MB, and the compatibility conversion keeps the originals, so the download directory exceeds 1 GB. Runtime memory also includes compute buffers, caches and the host app, so the weight size is not the peak RAM.
+You need an Apple Silicon Mac, CMake, Python 3.10+, Node.js and full Xcode (the module builds with the iOS 27 SDK and Swift 6.4 in Swift 6 language mode; the minimum target is iOS 26). You need enough disk and memory: the models are about 462 MB + 224 MB, and the compatibility conversion keeps the originals, so the download directory exceeds 1 GB. Runtime memory also includes compute buffers, caches and the host app, so the weight size is not the peak RAM.
 
 Read the [third-party licenses](THIRD_PARTY.md) first. Run the commands below from the repository root. The directories must be new; do not overwrite an existing experiment:
 
@@ -54,7 +54,7 @@ Hy-MT uses a fixed STQ CPU/ARM NEON kernel, not a Metal or ANE backend. The defa
 
 ## 3. Sign and package it yourself
 
-Follow the [host version and signing notes](../README.md). You need a legally obtained, unencrypted thin-arm64 `Runner.app` that passes the repository checks; this document does not describe decryption. The private predecessor was tested with the official iOS host 1.0.5 (201) on an iPhone Air; do not extrapolate directly to other versions.
+Follow the [host version and signing notes](../README.md). You need a legally obtained, unencrypted thin-arm64 `Runner.app` that passes the repository checks; this document does not describe decryption. Only an earlier build was tried, on the official iOS host 1.0.5 (201). This version is untested on a phone, and so are other host versions.
 
 ```sh
 node ios-addon/package.mjs \
@@ -68,7 +68,7 @@ node ios-addon/package.mjs \
   --out /absolute/new-local-output
 ```
 
-Replace the placeholder paths and signing arguments with your own. **Do not enter the maintainer's account.** The packager checks that the entry and resources match, verifies the model hashes, copies only the files it lists explicitly, and refuses to overwrite translation resources already in the host. It adds the dylib, models and resources before the existing signing step. This command does not install anything, does not flash the glasses, and does not grant you entitlements your certificate does not have. You still have to check the full package with your own certificate on your own device.
+Replace the placeholder paths and signing arguments with your own. The packager checks that the entry and resources match, verifies the model hashes, copies only the files it lists explicitly, and refuses to overwrite translation resources already in the host. It adds the dylib, models and resources before the existing signing step. This command does not install anything, does not flash the glasses, and does not grant you entitlements your certificate does not have. You still have to check the full package with your own certificate on your own device.
 
 ## 4. Use it on the phone
 
@@ -80,12 +80,11 @@ Replace the placeholder paths and signing arguments with your own. **Do not ente
 
 Other features of the official app may still use the network. "Local translation" means only that this recognition and translation chain has no cloud fallback; it does not mean the whole host app is offline.
 
-## Validation and known issues
+## Known issues
 
-- Private predecessor: the user confirmed that text translation works and that real English recognition in build 04 was very good; build 05 is installed. Do not take this feedback as a full device acceptance of this public package.
-- Historical device combination probe for build 05: the audio callback and ASR passed, but the Apple translation stage returned `CaptionFailure`. The error branch was not identified, and the language resources may need checking. **We do not claim the combination probe fully passed.**
-- The build and test results for this public release are in [VALIDATION.md](VALIDATION.md). No user phone or glasses were touched.
-- AirPods and other Bluetooth microphones, long-run heating, real lens latency and multilingual quality still need dedicated acceptance. Zero latency is not promised.
+- Apple translation can stop with `CaptionFailure`. The cause is not known; check that the Apple language packs are installed.
+- AirPods and other Bluetooth microphones, heating in long runs, lens latency and multilingual quality are untested. Zero latency is not promised.
 - This is a new, separate caption entry. It does not replace every behavior of the official translation page. Under memory pressure, thermal limits or a backlog it stops or steps down instead of forcing itself to keep running.
+- What the tests cover, and what they don't, is in [VALIDATION.md](VALIDATION.md).
 
 Original code follows the repository's non-commercial license; third-party models and dependencies keep their own licenses, see [THIRD_PARTY.md](THIRD_PARTY.md). Do not upload keys, cookies, personal prompts, model weights, signing material or IPAs.
