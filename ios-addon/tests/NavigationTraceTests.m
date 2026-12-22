@@ -1,10 +1,12 @@
 #import "NavigationTrace.h"
+#import "TIOLanguage.h"
 #include <assert.h>
 #include <stdio.h>
 #include <sys/stat.h>
 // The navigation trace is appended, never rewritten. A simulated two-hour trip with an injected clock and a counting
 // file layer stays under a stated byte bound; ticks are flushed with lifecycle events or once a minute; one trip's file
 // is capped; two trips are kept; every trip ends with an end line, written late as "unrecorded" when the process died.
+// And the list of the glasses' map requests, which the same files hold.
 
 // The disk, with every write counted. Only appends write bytes; nothing else in the protocol can.
 @interface CountingFiles:TIONavigationTraceDiskFiles
@@ -36,6 +38,52 @@ static NSDictionary *Tick(NSTimeInterval t){
 }
 static NSDictionary *Event(NSString *name,NSTimeInterval t){NSMutableDictionary *e=[Tick(t) mutableCopy];e[@"event"]=name;return e;}
 static NSData *Json(NSDictionary *d){return [NSJSONSerialization dataWithJSONObject:d options:0 error:nil];}
+
+// The list of the glasses' map requests (TIOMapRequests), each entry with its time, where the app was and how far it got.
+static NSArray *Whys(TIOMapRequests *r){return [r.recent valueForKey:@"why"];}
+static NSString *Text(NSString *path){return [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];}
+static void Put(NSString *path,NSString *text){assert([text writeToFile:path atomically:NO encoding:NSUTF8StringEncoding error:nil]);}
+static void Requests(NSString *root){
+    NSString *folder=[root stringByAppendingPathComponent:@"Requests"],*path=[folder stringByAppendingPathComponent:@"map-requests.json"];
+    TIOMapRequests *(^Open)(void)=^TIOMapRequests *{return [[TIOMapRequests alloc]initWithPath:path];};
+    // Nothing is written before the first request, and nothing is under way.
+    TIOMapRequests *r=Open();assert(!r.recent.count&&!r.why);[r now:@"shown"];[r done:@"shown"];assert(!r.recent.count&&![NSFileManager.defaultManager fileExistsAtPath:folder]);
+    // Each step replaces the reason, in the file too, so that the last one is there when the app is closed. The end keeps it or gives the last one.
+    double before=floor(NSDate.date.timeIntervalSince1970);[r askedIn:@"background" why:@"background"];assert([r.why isEqual:@"background"]&&[Whys(Open()) isEqual:@[@"background"]]&&Mode(path)==0600&&Mode(folder)==0700);
+    [r now:@"no-position"];assert([Whys(Open()) isEqual:@[@"no-position"]]);Put(path,@"untouched");[r now:@"no-position"];assert([Text(path) isEqual:@"untouched"]); // the same reason again writes nothing
+    [r done:@"no-position"];assert(!r.why&&[Text(path) isEqual:@"untouched"]);[r now:@"shown"];assert([Whys(r) isEqual:@[@"no-position"]]);
+    [r askedIn:@"active" why:@"music-page"];[r done:@"shown"];[r askedIn:@"inactive" why:@"gate"];[r done:nil];r=Open();NSDictionary *first=r.recent.lastObject;
+    assert([Whys(r) isEqual:(@[@"gate",@"shown",@"no-position"])]&&[[r.recent valueForKey:@"app"] isEqual:(@[@"inactive",@"active",@"background"])]&&first.count==3&&[first[@"time"] doubleValue]>=before&&[first[@"time"] doubleValue]<=NSDate.date.timeIntervalSince1970+1);
+    // One that is over at once leaves the one under way as it is.
+    [r askedIn:@"active" why:@"no-position"];[r noteIn:@"active" why:@"other-glasses"];assert([r.why isEqual:@"no-position"]);[r done:@"shown"];assert(([Whys(Open()) isEqual:@[@"other-glasses",@"shown",@"gate",@"shown",@"no-position"]]));
+    // The newest 30 are kept.
+    for(NSUInteger i=0;i<=TIOMapRequestKeep;i++)[r noteIn:@"active" why:[NSString stringWithFormat:@"n%lu",(unsigned long)i]];
+    r=Open();assert(TIOMapRequestKeep==30&&r.recent.count==30&&[r.recent.firstObject[@"why"] isEqual:@"n30"]&&[r.recent.lastObject[@"why"] isEqual:@"n1"]);
+
+    // From the file only the three keys, and only entries that have them. Anything else in it is an empty list.
+    Put(path,@"[{\"time\":5,\"app\":\"active\",\"why\":\"gate\",\"street\":\"Main\"},{\"time\":\"5\",\"app\":\"active\",\"why\":\"gate\"},{\"time\":5,\"app\":1,\"why\":\"gate\"},{\"time\":5,\"app\":\"active\"},7]");
+    r=Open();assert([r.recent isEqual:(@[@{@"time":@5,@"app":@"active",@"why":@"gate"}])]);[r noteIn:@"active" why:@"shown"];assert(![Text(path) containsString:@"Main"]&&Open().recent.count==2);
+    for(NSString *odd in @[@"{\"time\":5}",@"not JSON",@""]){Put(path,odd);assert(!Open().recent.count);}
+    // A file that can't be read yet, as before the first unlock, is not written over. Once it can be, its entries are back, before the new ones.
+    Put(path,@"[{\"time\":5,\"app\":\"active\",\"why\":\"gate\"}]");assert(!chmod(path.fileSystemRepresentation,0));r=Open();[r askedIn:@"background" why:@"background"];
+    assert([Whys(r) isEqual:@[@"background"]]&&Mode(path)==0);assert(!chmod(path.fileSystemRepresentation,0600));assert([Whys(Open()) isEqual:@[@"gate"]]);[r now:@"no-position"];
+    assert([r.why isEqual:@"no-position"]&&([Whys(r) isEqual:@[@"no-position",@"gate"]])&&([Whys(Open()) isEqual:@[@"no-position",@"gate"]]));
+
+    // The lines of the list: the newest first, the time, in front or not, and the reason's words. A reason this build doesn't know is shown as it is.
+    NSArray<NSString *> *lines=TIOMapRequestLines(@[@{@"time":@1766361600,@"app":@"active",@"why":@"shown"},@{@"time":@1766361000,@"app":@"inactive",@"why":@"from later"},@{@"time":@1766360000,@"app":@"active",@"why":@"gate"}],2);
+    NSString *opened=[@[@" · ",TIOText(@"nav.asked.front"),@"\n",TIOText(@"nav.asked.shown")] componentsJoinedByString:@""],*later=[@[@" · ",TIOText(@"nav.asked.behind"),@"\nfrom later"] componentsJoinedByString:@""];
+    assert(lines.count==2&&[lines[0] hasSuffix:opened]&&lines[0].length>opened.length&&[lines[1] hasSuffix:later]);
+    // Every reason has words in both languages. Where they name a button or a switch, it is called that.
+    NSArray<NSString *> *reasons=TIOMapRequestReasons();assert(reasons.count==30&&[NSSet setWithArray:reasons].count==30);
+    for(NSString *lang in @[TIOLangEnglish,TIOLangChinese]){
+        NSString *(^Say)(NSString *)=^NSString *(NSString *key){NSString *text=TIOTextForLanguage(key,lang);assert(text.length&&![text isEqual:key]);return text;};
+        for(NSString *why in reasons)Say([@"nav.asked." stringByAppendingString:why]);
+        for(NSString *key in @[@"nav.menu.asked",@"nav.asked.none",@"nav.asked.kept",@"nav.asked.front",@"nav.asked.behind"])Say(key);
+        assert([Say(@"nav.asked.gate") containsString:Say(@"hub.ask.ask")]&&[Say(@"nav.asked.switched-off") containsString:Say(@"nav.near.title")]);
+        for(NSString *key in @[@"nav.asked.switched-off",@"nav.near.first"])assert([Say(key) containsString:Say(@"nav.options.title")]);
+        assert([Say(@"nav.asked.kept") containsString:@(TIOMapRequestKeep).stringValue]);
+    }
+}
 
 int main(void){@autoreleasepool{
     NSString *root=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
@@ -135,6 +183,8 @@ int main(void){@autoreleasepool{
     TIONavigationTrace *after2=[[TIONavigationTrace alloc]initWithDirectory:dir files:files clock:clock];[after2 startTrip:Event(@"start-live",now)];
     assert([Lines(after2.previousPath).lastObject isEqual:odderEnd]);
 
+    Requests(root);
     assert([NSFileManager.defaultManager removeItemAtPath:root error:nil]);
+    puts("PASS map requests: the newest 30 with time, app and reason, each step in the file at once, an unreadable file kept, words for every reason");
     printf("PASS navigation trace: appended only, %lu bytes for a two-hour trip (bound %llu), flushed with events or once a minute, capped per trip, two trips kept, every trip ends with an end line\n",(unsigned long)tripA.length,Bound);
 }return 0;}

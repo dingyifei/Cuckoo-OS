@@ -37,3 +37,21 @@ extern const NSTimeInterval TIONavigationTraceFlushSeconds;
 - (void)event:(NSDictionary *)line;         // the waiting ticks, then this line
 - (void)endTrip:(NSDictionary *)line;       // as -event:, always written; then the trace is closed until the next start
 @end
+
+// Each time the glasses asked for the map without a route: when, whether the app was in front, and how far it got. No position is stored. The reason is
+// written at every step, so when a request stops silently, or the app is closed, the last step is already in the list. The newest TIOMapRequestKeep
+// are kept in map-requests.json in Library/Application Support/TurboIOPrivateAddon (0600, protected until the first unlock). Main thread only.
+@interface TIOMapRequests:NSObject
++ (instancetype)shared;
+- (instancetype)initWithPath:(NSString *)path NS_DESIGNATED_INITIALIZER;
+- (instancetype)init NS_UNAVAILABLE;
+@property(nonatomic,readonly,copy) NSString *why;                // the reason of the request under way; nil: none is
+@property(nonatomic,readonly) NSArray<NSDictionary *> *recent;   // newest first: time (seconds since 1970), app (active, inactive or background), why
+- (void)askedIn:(NSString *)app why:(NSString *)why;   // a new request, now the one under way
+- (void)noteIn:(NSString *)app why:(NSString *)why;    // one that is over at once; the one under way stays
+- (void)now:(NSString *)why;                           // the request under way got this far; nothing when none is
+- (void)done:(NSString *)why;                          // it is over; nil keeps its reason
+@end
+extern const NSUInteger TIOMapRequestKeep;
+NSArray<NSString *> *TIOMapRequestReasons(void);       // every reason; its words are nav.asked.<reason>
+NSArray<NSString *> *TIOMapRequestLines(NSArray<NSDictionary *> *recent,NSUInteger most);   // the list as the Navigation page shows it

@@ -1,4 +1,5 @@
 #import "NavigationTrace.h"
+#import "TIOLanguage.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -106,4 +107,68 @@ static BOOL EndsTrip(NSData *tail,BOOL *partial){
         d=Line(m);}
     [self flushWith:d];self.open=NO;
 }
+@end
+
+const NSUInteger TIOMapRequestKeep=30;
+NSArray<NSString *> *TIOMapRequestReasons(void){
+    return @[
+        // Before the request reached the navigation service, or kept from starting.
+        @"gate",@"no-glasses",@"other-glasses",@"route",@"background",@"switched-off",
+        // Waiting for a position.
+        @"location-question",@"location-off",@"no-position",@"rough-position",@"before-send",
+        // Held or refused on the phone.
+        @"music-page",@"captions",@"session-busy",@"firmware-update",@"display-busy",@"phone-refused",
+        // On the way.
+        @"file-failed",@"file-stuck",@"link-lost",@"no-answer",
+        // The glasses' answer.
+        @"glasses-older",@"glasses-unpaired",@"glasses-busy",@"glasses-page",@"glasses-ended",@"page-dark",
+        @"ended-here",@"time-over",@"shown"];
+}
+NSArray<NSString *> *TIOMapRequestLines(NSArray<NSDictionary *> *recent,NSUInteger most){
+    NSMutableArray *lines=[NSMutableArray new];
+    for(NSDictionary *e in recent){
+        if(lines.count>=most)break;NSString *why=e[@"why"];
+        NSString *at=[NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:[e[@"time"] doubleValue]] dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterMediumStyle];
+        [lines addObject:[NSString stringWithFormat:@"%@ · %@\n%@",at,TIOText([e[@"app"] isEqual:@"active"]?@"nav.asked.front":@"nav.asked.behind"),[TIOMapRequestReasons() containsObject:why]?TIOText([@"nav.asked." stringByAppendingString:why]):why]];
+    }
+    return lines;
+}
+@implementation TIOMapRequests{
+    NSString *_path;BOOL _loaded;
+    NSMutableArray<NSMutableDictionary *> *_entries;   // the oldest first
+    NSMutableDictionary *_open;                        // the entry of the request under way
+}
++ (instancetype)shared{
+    NSAssert(NSThread.isMainThread,@"main only");static TIOMapRequests *shared;static dispatch_once_t once;
+    dispatch_once(&once,^{shared=[[self alloc]initWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/map-requests.json"]];});return shared;
+}
+- (instancetype)initWithPath:(NSString *)path{if((self=[super init])){_path=[path copy];_entries=[NSMutableArray new];}return self;}
+// The entries of the file, before those made since the start. NO: it is there but can't be read (the phone wasn't unlocked since it was switched on).
+// It is then left as it is, and the next change tries again.
+- (BOOL)load{
+    if(_loaded)return YES;NSError *error;NSData *data=[NSData dataWithContentsOfFile:_path options:0 error:&error];
+    if(!data&&!([error.domain isEqual:NSCocoaErrorDomain]&&error.code==NSFileReadNoSuchFileError))return NO;
+    id stored=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:nil]:nil;NSMutableArray *old=[NSMutableArray new];
+    if([stored isKindOfClass:NSArray.class])for(NSDictionary *e in stored){
+        if(![e isKindOfClass:NSDictionary.class])continue;NSNumber *time=e[@"time"];NSString *app=e[@"app"],*why=e[@"why"];
+        if([time isKindOfClass:NSNumber.class]&&isfinite(time.doubleValue)&&[app isKindOfClass:NSString.class]&&[why isKindOfClass:NSString.class])[old addObject:[@{@"time":time,@"app":app,@"why":why} mutableCopy]];
+    }
+    [_entries replaceObjectsInRange:NSMakeRange(0,0) withObjectsFromArray:old];_loaded=YES;[self trim];return YES;
+}
+- (void)trim{if(_entries.count>TIOMapRequestKeep)[_entries removeObjectsInRange:NSMakeRange(0,_entries.count-TIOMapRequestKeep)];}
+// A write that fails is let go: the next change writes the whole list again.
+- (void)save{
+    if(![self load])return;NSData *data=[NSJSONSerialization dataWithJSONObject:_entries options:0 error:nil];NSFileManager *files=NSFileManager.defaultManager;
+    [files createDirectoryAtPath:_path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];
+    if([data writeToFile:_path options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil])[files setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:_path error:nil];
+}
+- (NSMutableDictionary *)add:(NSString *)app why:(NSString *)why{
+    NSMutableDictionary *e=[@{@"time":@(floor(NSDate.date.timeIntervalSince1970)),@"app":app,@"why":why} mutableCopy];[_entries addObject:e];[self trim];[self save];return e;
+}
+- (NSString *)why{return _open[@"why"];}
+- (NSArray<NSDictionary *> *)recent{[self load];return [[NSArray alloc]initWithArray:_entries.reverseObjectEnumerator.allObjects copyItems:YES];}
+- (void)askedIn:(NSString *)app why:(NSString *)why{_open=[self add:app why:why];}
+- (void)noteIn:(NSString *)app why:(NSString *)why{[self add:app why:why];}
+- (void)now:(NSString *)why{if(!_open||[_open[@"why"] isEqual:why])return;_open[@"why"]=why;[self save];}
+- (void)done:(NSString *)why{if(why)[self now:why];_open=nil;}
 @end
