@@ -387,6 +387,18 @@ int main(int argc,char **argv){@autoreleasepool{
   Publish(@"Lyrics: error",192000,0,YES);assert(!player.lyrics.count);OwnerTime+=21;Spin(.3);assert(line(@"Lyrics unavailable",@"歌词暂不可用"));   // the one try again fails too
   [defaults setBool:NO forKey:@"TurboSpotifyLyricsV1"];[player syncLyricsPreference];assert(line(@"Lyrics off",@"歌词已关闭")&&status(@"music.status.playing"));[defaults setBool:YES forKey:@"TurboSpotifyLyricsV1"];[player syncLyricsPreference];
  }
+ // The bridge keeps the lines of a page it opens again. A line of ours that it has in another language than the glasses now use goes out anew, once;
+ // a song's own lyrics have no language to follow.
+ BridgeActive=YES;
+ for(NSString *title in @[@"",@"Lyrics: none",@"Synced song"]){
+  BOOL song=title.length>0,ours=![title isEqual:@"Synced song"];TIOSetGlassesOwnLanguage(TIOLangEnglish);
+  if(song)Publish(title,193000,0,YES);else clear();
+  NSString *en=song?@"No synced lyrics":@"Play something on your iPhone",*cn=song?@"暂无同步歌词":@"请在 iPhone 上播放音乐";
+  unsigned opens=Opens;assert(resume()==1&&Opens==opens&&(!ours||[OpenLyrics[0][@"text"] isEqual:en]));
+  TIOSetGlassesOwnLanguage(TIOLangChinese);[player refreshNow];assert(Opens==opens);   // nothing goes out by itself
+  assert(resume()==1&&Opens==opens+ours&&(!ours||[OpenLyrics[0][@"text"] isEqual:cn]));
+  assert(resume()==1&&Opens==opens+ours&&(ours||Synced(player)));
+ }
  TIOSetUILanguageOverride(@"auto");TIOSetGlassesOwnLanguage(nil);
 
  printf("album-cover searches answered with no match: %u\n",coverSearches);assert(coverSearches>0);
