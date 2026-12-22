@@ -4,11 +4,15 @@ The Cuckoo OS addon runs inside the RayNeo AI app on the iPhone. This folder hol
 
 You build, sign and install the app yourself. No signed IPA is published. Agents never install the app or flash the glasses.
 
-## C39
+## The current build: C41
+
+C41 + TMG27 is the current pair ([release record](RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722)). C41 runs in RayNeo AI 1.0.37 (557), full host (`--host 1037-full`, Info.plist `TIOHostProfile` `ios1037`).
 
 The files, hashes, packages, checks and device results of every release are in the [release record](RELEASE.md). A release's entry is in `releases.json`, and its generated pins are in `firmware-pins-cN.json`.
 
-C39 + TMG26 is the last release with firmware of ours (released on 2026-12-16, tags `app/c39` and `fw/tmg26`); C40 can't flash TMG26. Install C39 before you flash TMG26: C38 and older refuse its status, because it carries bits they do not know (16 and 17, and 18 while the spare Bluetooth file is in use; `diagnostics.h`). C38 + TMG25 (released on 2026-12-15, tags `app/c38` and `fw/tmg25`) is the way back: C39 cannot flash TMG25, so install C38 and flash TMG25 from it.
+C41 carries the features below on RayNeo AI 1.0.37, plus the ones listed as [new in C41 + TMG27](RELEASE.md#new-features-c41--tmg27). `FeatureList.h` says which feature is on for which host. Off on 1.0.37: the dashboard editor and its cards (`cards`), and `tray`, `todoCreate` and `imageUpload`.
+
+## What each phone build added
 
 C39 is C38 with:
 - **Flash copy** (`FlashDump.m`, `FlashDumpUI.m`, `dump_codec.*`; Cuckoo › Settings › Developer › Flash copy). It asks the glasses for their flash region by region and keeps the files in the app's private folder. Nothing is sent without a tap, and nothing goes on by itself. It refuses while the wire log records, and goes on with an unfinished copy only when the firmware build and the first part of the backup are unchanged. Design and guard rails: [docs/flash-dump-design.md](../docs/flash-dump-design.md) (group `flash-dump`; the computer tool's group is `flash-dump-tool`).
@@ -47,18 +51,16 @@ The measurement hold came with C28 and TMG19 and is in Battery lab: "Measurement
 
 The page Cuckoo › Glasses › Glasses lock came with C24. Its state card locks and unlocks the glasses ("Lock now", "Unlock glasses"), and one group holds "Lock with PIN", the two lock times ("After folding", "When idle"), "Stay unlocked while worn" (on glasses that report head motion) and "Change PIN". The page talks to the lock in the firmware (TMG15 and later); on glasses without it, the page says so and sends nothing more. What the lock does is described in [firmware/README.md](../firmware/README.md) and [docs/lock-design.md](../docs/lock-design.md).
 
-The addon runs its features on RayNeo AI 1.0.21 (1), and on 1.0.37 (557) in C41 (`--host 1037-full --release c41`, profile `ios1037`), which flashes TMG27 or RayNeo's own 1.0.7.22. Without the packager's marker 1.0.37 is download-only and cannot flash. C40 (`--release c40`) has the features off; it records the traffic and flashes RayNeo's own 1.0.7.22 and nothing else.
-
-C41 + TMG27 was released on 2026-12-19 (tags `app/c41` and `fw/tmg27`); its record is in [RELEASE.md](RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722). C40 was released on 2026-12-18 (tag `app/c40`, no `fw/` tag); the owner flashed stock 1.0.7.22 from it the same day. Its record is in [RELEASE.md](RELEASE.md#c40-the-recorder-and-stock-flasher). Its package holds no TMG firmware, so it can't bring the glasses back to TMG.
+The addon runs its features on RayNeo AI 1.0.21 (1), and on 1.0.37 (557) in C41 (`--host 1037-full --release c41`, profile `ios1037`), which flashes TMG27 or RayNeo's own 1.0.7.22. Without the packager's marker 1.0.37 is download-only and cannot flash. C40 (`--release c40`) has the features off; it records the traffic and flashes RayNeo's own 1.0.7.22 and nothing else. Its package holds no TMG firmware, so it can't bring the glasses back to TMG.
 
 An older RayNeo app (1.0.2 to 1.0.11) gets no profile, no features and no flashing, and the packager refuses to build for it. The download-only build (`--host 1021`, profile `ios1021-download`) carries no firmware and cannot flash.
 
-The packager accepts only this stock 1.0.21 (1) input:
+The packager accepts only these stock inputs (`HOST_PROFILES` in `package.mjs`):
 
-| Input | SHA-256 |
-| --- | --- |
-| `Runner` | `9a226b80d3e32b1ec496f45cd51d46bdf5251650225cec99824d9a897f1dd1f2` |
-| `App.framework/App` | `0a78cf75acdaf7b9d999cf27edd4ba7424640811e77cd309fc4c27fcb8c49273` |
+| App | `Runner` SHA-256 | `App.framework/App` SHA-256 |
+| --- | --- | --- |
+| 1.0.37 (557) | `c14b1c5e830009b65f8242da40b39eb99f8aaf067cd4abb1534d8dac562677b5` | `cd750c209a96628bbc4cadf5cc8914dfc06c2c2568a450bb27eee68aadb2c0b7` |
+| 1.0.21 (1) | `9a226b80d3e32b1ec496f45cd51d46bdf5251650225cec99824d9a897f1dd1f2` | `0a78cf75acdaf7b9d999cf27edd4ba7424640811e77cd309fc4c27fcb8c49273` |
 
 Get the stock app legally yourself. Do not edit a hash check to make another input pass.
 
@@ -95,12 +97,12 @@ The stock app, the signing setup and the release ZIPs stay outside the repo. The
 | Variable | Used for |
 | --- | --- |
 | `TURBO_PROFILE`, `TURBO_SIGN_ID`, `TURBO_DEVICE` | Signing a package |
-| `TURBO_APP1021` | Stock 1.0.21 `Runner.app`: every package, `test.py`'s real-app checks and the gate's `host1021` stage |
-| `TURBO_APP1037` | Stock 1.0.37 `Runner.app`. Optional until a release lists the host `1037-full`; from then on the gate fails without it. C40 lists it, so the gate needs this now. It may come from `package.env` or from the environment. `turbo-package.sh --host 1037-full` and the gate's `host1037` stage use it too |
+| `TURBO_APP1021` | Stock 1.0.21 `Runner.app`: the 1.0.21 packages, `test.py`'s real-app checks and the gate's `host1021` stage |
+| `TURBO_APP1037` | Stock 1.0.37 `Runner.app`. Optional until a release lists the host `1037-full`; from then on the gate fails without it. C40 and C41 list it, so the gate needs it. It may come from `package.env` or from the environment. `turbo-package.sh --host 1037-full` and the gate's `host1037` stage use it too |
 
 No other variable is read. `TURBO_APP107`, `TURBO_PATCHED_APP`, `TURBO_APP1011`, `TURBO_PRODUCT` and `TURBO_FIRMWARE` are ignored.
 
-The packager finds both ZIPs under `$TURBO_INPUTS` at the paths `releases.json` names (`tmg17/…` and `tmg12-emu/stock/…`), and refuses each unless its size and SHA-256 match. The firmware stages compile in the pinned toolchain container (`firmware/toolchain/run.sh`; see the [firmware README](../firmware/README.md#toolchain)).
+The packager finds both ZIPs under `$TURBO_INPUTS` at the paths `releases.json` names (`tmg27/…` and `stock-fw-1.0.7.22/…` for C41), and refuses each unless its size and SHA-256 match. The firmware stages compile in the pinned toolchain container (`firmware/toolchain/run.sh`; see the [firmware README](../firmware/README.md#toolchain)).
 
 You need macOS with Xcode (the iPhoneOS SDK), Node, Python 3, and Docker with Compose (OrbStack) for the firmware stages.
 
@@ -121,7 +123,7 @@ TIO_MAPKIT_ENABLED=1 TIO_IMAGE_RX_LAB=1 TIO_IMAGE_RX_WIDE=1 TIO_DISPLAY_PHONE=1 
   TIO_OTA_FLASH_ENABLED=1 TIO_CLASSIC_BINDINGS=1 bash build.sh embedded com.rayneo.venus.pub
 ```
 
-The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's flag set. While `releases.json` has one release, a build that names none is that release, C39.
+The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's flag set. `releases.json` lists C39, C40 and C41, so add `TIO_RELEASE=cN`; without it the build stops.
 
 | Flag | Effect |
 | --- | --- |
@@ -136,26 +138,26 @@ The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's 
 | `TIO_WIRE_LOG` | The wire log recorder (see below) |
 | `TIO_DEV` | Turns on `TIO_IMAGE_RX_LAB` |
 
-## Package C39
+## Package C41
 
 Run from the repo root:
 
 ```bash
-bash scripts/turbo-package.sh --host 1021-full --wire-log <label>
+bash scripts/turbo-package.sh --host 1037-full --release c41 --wire-log <label>
 ```
 
 The script:
 
-1. Builds the addon fresh with the gate's flags. It checks that the dylib names the release in `releases.json` (today `c39`) and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
+1. Builds the addon fresh with the gate's flags. It checks that the dylib names the release given with `--release` and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
 2. Checks both ZIPs against `releases.json`.
-3. Patches and signs the stock 1.0.21 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for TMG26 and `TurboStockFirmware.zip` for stock).
+3. Patches and signs the stock 1.0.37 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for TMG27 and `TurboStockFirmware.zip` for stock 1.0.7.22).
 4. Writes `TurboIO-local-only.ipa` and `report.json` to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The report must read `SIGNED_NOT_DEVICE_ACCEPTED`.
 
 Logs go to `$TURBO_INPUTS/package-logs/`. The script never installs anything.
 
-`--host` is required: `1021-full` for the flashing build, `1021` for the download-only build, `1037-full` for C40. Any other host exits with code 2. `--release cN` is needed only when `releases.json` lists more than one release for the host.
+`--host` is required: `1037-full` for C41 and C40, `1021-full` for C39, `1021` for the download-only build. Any other host exits with code 2. `--release cN` is needed when `releases.json` lists more than one release for the host, as it does for `1037-full`.
 
-`--host 1037-full` also needs `--wire-log`, because recording is what C40 is for. Its release is stock-only: the package holds RayNeo's ZIP and no TMG ZIP, and `report.json` says so. The release's entry in `releases.json` decides this. When the TMG ZIP of a normal release is missing, the script stops.
+`--host 1037-full` also needs `--wire-log`. C40 is stock-only: its package holds RayNeo's ZIP and no TMG ZIP, and `report.json` says so. The release's entry in `releases.json` decides this. When the TMG ZIP of a normal release is missing, the script stops.
 
 Options:
 
@@ -189,13 +191,14 @@ One full `test.py` run for the first release in `releases.json` starts once `fw-
 To run `test.py` yourself, from this folder:
 
 ```bash
-python3 test.py --firmware <the release's TMG ZIP> --stock-package <stock 1.0.6.11 ZIP> \
-  --tree-firmware <ZIP built from firmware/> --app1021 <stock 1.0.21 Runner.app> --only <groups>
+python3 test.py --release c41 --firmware <TMG27 ZIP> --stock-package <stock 1.0.7.22 ZIP> \
+  --tree-firmware <ZIP built from firmware/> --app1021 <stock 1.0.21 Runner.app> \
+  --app1037 <stock 1.0.37 Runner.app> --only <groups>
 ```
 
 - `--firmware` must be the release's first ZIP: the TMG ZIP, or RayNeo's 1.0.7.22 for C40. `--release` is required while `releases.json` lists more than one release.
 - A stock-only release has its own form of the release groups. What needs a TMG build, two packages or the 1.0.21 host is skipped, and the report gives that reason.
-- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c39 --package STOCK-1.0.6.11` prints its path.
+- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c41 --package STOCK-1.0.7.22` prints its path.
 - `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. It defaults to `--firmware`.
 - `--only` takes a comma-separated list of groups. Leave it out to run every group. [tests/manifest.json](tests/manifest.json) lists every test file and its group.
 - The run stops when a release's host has no stock app and one of the groups it runs reads that app. Without `--only` this counts for every release in `releases.json`. The message names the option, the `package.env` name and the groups ([tests/release_inputs.py](tests/release_inputs.py)).
@@ -216,11 +219,11 @@ Host tests and previews do not show that a build works on the glasses. Only a ch
 Run from the repo root:
 
 ```bash
-bash scripts/repro-check.sh --apple-ai --wire-log   # the flags of a packaged build
+bash scripts/repro-check.sh --host 1037-full --release c41 --wire-log   # C41 as packaged
 bash scripts/repro-check.sh                         # defaults: --host 1021-full; also --host 1021 or 1037-full, --release cN, --rev <commit>
 ```
 
-The script builds one commit twice: once from a `git archive` export (no git) and once from a temporary `git worktree` at a path of another length. Both go through `turbo-package.sh --build-only`. It then compares the unsigned `TurboIOPrivateAddon.dylib`, and with `--apple-ai` also `TurboAppleAI.dylib`, byte for byte, and fails on any difference. It builds only committed content, copies the private bootstrap sources from `$TURBO_INPUTS/private-backup/ios107` after their SHA-256 check, signs nothing and touches no device. It is not a gate stage: run it once before a release.
+The script builds one commit twice: once from a `git archive` export (no git) and once from a temporary `git worktree` at a path of another length. Both go through `turbo-package.sh --build-only`. It then compares the unsigned `TurboIOPrivateAddon.dylib`, and with `--apple-ai` also `TurboAppleAI.dylib`, byte for byte, and fails on any difference. It builds only committed content, signs nothing and touches no device. It is not a gate stage: run it once before a release.
 
 - The claim covers the unsigned dylibs with the pinned inputs. A signed IPA carries a signature and timestamps and is never byte-identical.
 - Both builds need the same Xcode and iPhoneOS SDK. Another Xcode changes the SDK version in the load commands, so the dylib differs (this happened to C13). Each package run writes the versions to `toolchain.txt` in its log folder.
