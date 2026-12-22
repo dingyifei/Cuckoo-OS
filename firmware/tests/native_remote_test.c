@@ -313,6 +313,9 @@ int main(void){
    assert(turn_to_end(90)>0&&!tio_knob_wrap());now_ms+=100;assert(!tio_knob_counts(90,13,14,now_ms)&&tio_knob_wrap());
    for(int k=0;k<12;k++){now_ms+=16;assert(!tio_knob_counts(90,k/3,14,now_ms));}   /* its first TKF_EXACT items there are exact */
    assert(!turn_to_end(30)&&tio_knob_wrap());
+   /* going on ends the turn for the hold too: one turn, fast over the end and then slow all the way round, goes on again */
+   now_ms+=200;for(int k=0;k<12;k++){now_ms+=16;(void)tio_knob_counts(90,13,14,now_ms);}assert(tio_knob_wrap());
+   for(int k=0;k<56;k++){now_ms+=16;(void)tio_knob_counts(30,k/4,14,now_ms);}assert(tio_knob_wrap());
    assert(turn_to_end(90)>0&&inject(TGR_NEXT)==TGR_OK&&!tio_knob_counts(450,13,14,now_ms)&&tio_knob_wrap());
    /* held with Fast turns off as well, where no turn gets extra counts */
    assert(layout_request((TMLCommand){.op=TML_QUERY,.request=65,.client=9,.caps=TML_PEER_FAST},rep));
