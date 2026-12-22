@@ -246,10 +246,11 @@ def check_glasses_shell(screen,report,lang,stem):
     assert 'shell.' not in text and (han(text) if i else not han(text)),'language'+tag
 # Developer › Heading test with canned glasses (HeadingProbeFixtures.m): screen -> (the state, a text under it, the action row, is it
 # enabled, the difference, the marks).
-HEADING_PROBE={'heading-idle':(('Off','已停止'),None,'start',True,'–',0),
+HEADING_PROBE={'heading-idle':(('Off','未运行'),None,'start',True,'–',0),
     'heading-running':(('Running','运行中'),None,'stop',True,'+6°',2),
     'heading-silent':(('No answer','没有回应'),("glasses' log",'眼镜日志'),'stop',True,'–',0),
-    'heading-trip':(('Off','已停止'),None,'start',False,'–',0)}
+    'heading-refused':(('Off','未运行'),('(-2)','（-2）'),'start',True,'–',0),
+    'heading-trip':(('Off','未运行'),None,'start',False,'–',0)}
 HEADING_PROBE['heading-marks']=HEADING_PROBE['heading-running']   # the same, scrolled to the marks
 LOCALIZED_TITLE+=tuple(HEADING_PROBE)
 def check_heading_probe(screen,report,lang,stem):

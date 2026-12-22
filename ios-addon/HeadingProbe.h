@@ -9,8 +9,10 @@
  * until they are back, whatever the reason: another pair, glasses that Cuckoo OS doesn't know at the moment, a lost link. Glasses
  * end the session themselves only when their link drops; a STOP that comes after that finds nothing to end and does no harm.
  *
- * Answers count only from those glasses and for the session started last. Five seconds without one is said (silent), and the session
- * goes on, because the glasses may still be measuring. Main thread only, but the function. */
+ * Answers count only from those glasses and for the session started last. Five seconds without a value is said (silent), and so are
+ * more than three seconds without a new one (stalled); the session goes on, because the glasses may still be measuring. When the
+ * glasses refuse the START, the session ends at once, with a STOP only when their answer doesn't show that nothing runs
+ * (thd_refused_idle). Main thread only, but the function. */
 NS_ASSUME_NONNULL_BEGIN
 /* A message of the glasses for the session started last, decided from its bytes. Any thread. */
 BOOL TIOHeadingProbeIsReply(NSDictionary *event);
@@ -32,8 +34,11 @@ BOOL TIOHeadingProbeIsReply(NSDictionary *event);
 @property(nonatomic,copy) NSTimeInterval (^clock)(void);         /* monotonic */
 @property(nonatomic,copy,nullable) void (^changed)(void);
 @property(nonatomic,readonly) BOOL running;                      /* START went out and no STOP since */
-@property(nonatomic,readonly) BOOL silent;                       /* running, and nothing came within 5 s of the start */
+@property(nonatomic,readonly) BOOL silent;                       /* running, and no value came within 5 s of the start */
+@property(nonatomic,readonly) BOOL accepted;                     /* running, and the glasses said that they took the START */
+@property(nonatomic,readonly) BOOL stalled;                      /* running, and the last value came more than 3 s ago */
 @property(nonatomic,readonly,nullable) NSString *problem;        /* why the last session ended or didn't start: a Localization key */
+- (NSString *_Nullable)problemText;                              /* problem in words, with the glasses' number when they refused */
 /* The session that runs. After it ended there is no value, and the counts stay for the text until the next start. */
 @property(nonatomic,readonly) BOOL hasValue;
 @property(nonatomic,readonly) THDValue value;

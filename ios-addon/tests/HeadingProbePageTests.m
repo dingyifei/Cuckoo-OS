@@ -2,7 +2,7 @@
 // (HeadingProbeSend.m) wired as in the app, with stand-ins for RayNeo's connection, the glasses and the navigation service. What it
 // pins: opening the page sends nothing; Start is greyed with the reason without glasses, during a trip, the map without a route, a
 // flash copy and a firmware update; a tap sends one START on business 0x58 under the feature's name; the answers, the phone's
-// compass and the difference are shown; Mark and Copy; leaving the page and the background each send the STOP, a sheet over the page
+// compass and the difference are shown; a refused START, a START without a value after it and values that stop each have their line; Mark and Copy; leaving the page and the background each send the STOP, a sheet over the page
 // does not; and the sender takes nothing but the two commands, for nobody but the glasses connected now.
 #import <UIKit/UIKit.h>
 #import "HeadingProbe.h"
@@ -58,6 +58,10 @@ static void Answer(float heading){
  uint32_t session=Last().session;uint8_t p[THD_VALUE]={'N','V',1,THD_VALUES};float sure=0.5f;memcpy(p+4,&session,4);p[12]=THD_VALUE_BODY;memcpy(p+THD_HEADER+8,&heading,4);p[THD_HEADER+0x1e]=1;memcpy(p+THD_HEADER+0x22,&sure,4);p[THD_HEADER+0x26]=THD_MODE_GYRO;
  CHECK(TIOHeadingProbeConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@0x58,@"payload":[NSData dataWithBytes:p length:sizeof p]}}));
 }
+static void Result(int16_t result){
+ THDCommand c=Last();uint8_t p[THD_RESULT]={'N','V',1,THD_RESULTS};memcpy(p+4,&c.session,4);p[12]=THD_RESULT_BODY;memcpy(p+THD_HEADER,&c.request,4);memcpy(p+THD_HEADER+4,&result,2);p[THD_HEADER+6]=c.type;p[THD_HEADER+8]=!result;
+ CHECK(TIOHeadingProbeConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@0x58,@"payload":[NSData dataWithBytes:p length:sizeof p]}}));
+}
 int main(void){@autoreleasepool{
  Sent=[NSMutableArray new];Stage=@{@"stage":@0};Clipboard *board=[Clipboard new];method_setImplementation(class_getClassMethod(UIPasteboard.class,@selector(generalPasteboard)),imp_implementationWithBlock(^id(id me){(void)me;return board;}));
  Open();CHECK(!Sent.count&&Says(@"start",@"headingProbe.problem.away")&&!Find(@"copy"));Tap(@"start");CHECK(!Sent.count);
@@ -74,6 +78,15 @@ int main(void){@autoreleasepool{
  // No answer: the line under the status changes a row's height, so the table reloads once for it; the looks before and after don't.
  Tap(@"start");static unsigned reloads;Method m=class_getInstanceMethod(UITableView.class,@selector(reloadData));IMP was=method_getImplementation(m);method_setImplementation(m,imp_implementationWithBlock(^(UITableView *v){reloads++;((void(*)(id,SEL))was)(v,@selector(reloadData));}));
  Spin(1);CHECK(!reloads);Spin(4.5);CHECK(reloads==1&&Says(@"status",@"headingProbe.silent")&&Find(@"stop"));Spin(0.5);CHECK(reloads==1);method_setImplementation(m,was);Tap(@"stop");CHECK(Sent.count==4&&Last().type==THD_STOP);[Sent removeLastObject];[Sent removeLastObject];
+ // Refused: the page says so at once, with the number, and Start is back without a STOP.
+ for(int code=-2;code>=-5;code-=3){
+  Tap(@"start");Result((int16_t)code);NSString *line=[NSString stringWithFormat:TIOText(code==THD_BUSY?@"headingProbe.refused.busy":@"headingProbe.refused"),code];
+  CHECK(Sent.count==3&&Last().type==THD_START&&!Watcher&&Find(@"start")&&!Find(@"stop")&&Says(@"status",@"headingProbe.state.off")&&[Shown(@"status") containsString:line]);[Sent removeLastObject];
+ }
+ // Taken without a value, then values that stop and come back.
+ Tap(@"start");Result(0);Spin(5.3);CHECK(Says(@"status",@"headingProbe.state.noValues")&&Says(@"status",@"headingProbe.silent.accepted")&&!Says(@"status",@"headingProbe.state.silent"));
+ Answer(10);Spin(0.3);CHECK(Says(@"status",@"headingProbe.state.running"));Spin(3);CHECK(Says(@"status",@"headingProbe.state.stalled")&&!Says(@"status",@"headingProbe.state.running"));
+ Answer(11);Spin(0.3);CHECK(Says(@"status",@"headingProbe.state.running"));Tap(@"stop");CHECK(Sent.count==4&&Last().type==THD_STOP);[Sent removeLastObject];[Sent removeLastObject];
  // The background, and an interruption that is none.
  Tap(@"start");[NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];CHECK(Sent.count==3);
  [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];CHECK(Sent.count==4&&Last().type==THD_STOP&&!Watcher);[NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];Spin(0.05);CHECK(Sent.count==4);

@@ -33,4 +33,15 @@ bool thd_value_decode(const uint8_t *p,size_t n,uint32_t session,THDValue *out){
  if(out)*out=(THDValue){.session=named,.counter=get32(p+8),.heading=angle?heading:0,.confidence=sure?confidence:-1,.mode=known?mode:THD_MODE_UNKNOWN,.valid=valid==1&&angle&&sure&&known};
  return true;
 }
+bool thd_result_decode(const uint8_t *p,size_t n,uint32_t session,uint32_t request,THDResult *out){
+ uint32_t named=0;if(!session||n!=THD_RESULT||!thd_frame(p,n,&named)||p[3]!=THD_RESULTS||named!=session)return false;
+ const uint8_t *b=p+THD_HEADER;if(get32(b)!=request||(b[6]!=THD_START&&b[6]!=THD_STOP)||b[8]>1||b[9]||b[10]||b[11])return false;
+ if(out)*out=(THDResult){.result=(int16_t)(uint16_t)(b[4]|b[5]<<8),.type=b[6],.state=b[7],.active=b[8]==1};
+ return true;
+}
+bool thd_refused_idle(const THDResult *r){
+ if(!r||r->type!=THD_START)return false;
+ /* Busy: what may still be active is the session before, and the glasses have its STOP already. */
+ return r->result==THD_BUSY||(!r->active&&(r->result==-1||r->result==-3||r->result==-4||r->result==-5));
+}
 double thd_difference(double a,double b){double d=fmod(a-b,360);return d>180?d-360:d<=-180?d+360:d;}

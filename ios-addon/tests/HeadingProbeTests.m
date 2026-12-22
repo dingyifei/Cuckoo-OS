@@ -3,7 +3,8 @@
 // one START, one STOP with the same session, however the session ends (a tap, the page closing, the background, other glasses, a
 // lost link, a trip or an update that comes up); a STOP never goes to other glasses, but to the first ones once they are back,
 // whatever kept them away, and each pair gets its own; no
-// answer in 5 s is said and the session goes on; answers of other glasses, other sessions or wrong bytes change nothing; the time
+// answer in 5 s is said and the session goes on, as are a START that was taken without a value after it and values that stop; a
+// refused START ends the session, with a STOP only when something may still run; answers of other glasses, other sessions or wrong bytes change nothing; the time
 // to the first valid value, the age, the rate, the pair and the marks; and that the copied text holds no more than its numbers.
 #undef NDEBUG
 #import "../HeadingProbe.h"
@@ -28,6 +29,12 @@ static NSData *Value(uint32_t session,float heading,uint8_t valid){
 }
 static NSDictionary *Event(NSString *device,int business,NSData *payload){return @{@"eventType":@"messageReceived",@"message":@{@"deviceId":device,@"businessId":@(business),@"payload":payload}};}
 static BOOL Answer(TIOHeadingProbe *t,float heading,uint8_t valid){return [t consume:Event(@"glasses-1",THD_BUSINESS,Value(Command(Sent.count-1).session,heading,valid))];}
+static NSData *Result(uint32_t session,uint32_t request,int16_t result,uint8_t type,uint8_t active){
+ uint8_t p[THD_RESULT]={'N','V',1,THD_RESULTS};memcpy(p+4,&session,4);p[12]=THD_RESULT_BODY;memcpy(p+THD_HEADER,&request,4);memcpy(p+THD_HEADER+4,&result,2);p[THD_HEADER+6]=type;p[THD_HEADER+8]=active;
+ return [NSData dataWithBytes:p length:sizeof p];
+}
+// The glasses' result for the last command sent.
+static BOOL Told(TIOHeadingProbe *t,int16_t result,uint8_t active){THDCommand c=Command(Sent.count-1);return [t consume:Event(@"glasses-1",THD_BUSINESS,Result(c.session,c.request,result,c.type,active))];}
 static TIOHeadingProbe *Started(void){TIOHeadingProbe *t=New();CHECK([t start]&&t.running&&Sent.count==1&&Command(0).type==THD_START&&Compass);return t;}
 // The session ended with one STOP for it, and why is said.
 static void Stopped(TIOHeadingProbe *t,NSString *problem){
@@ -93,6 +100,31 @@ static void Answers(void){
  NSUInteger count=t.count;[t stop];CHECK([t consume:Event(@"glasses-1",THD_BUSINESS,good)]&&!t.hasValue&&t.count==count&&t.marks.count==1&&fabs(t.firstValid-7)<1e-6);
  CHECK([t start]&&!t.count&&!t.marks.count&&t.firstValid<0);CHECK(![t consume:Event(@"glasses-1",THD_BUSINESS,good)]);
 }
+static void Results(void){
+ // Refused, and nothing runs: the end without a STOP, told at once, with the number. The next tap starts anew.
+ for(int code=-5;code<0;code++){
+  TIOHeadingProbe *t=Started();__block unsigned told=0;t.changed=^{told++;};CHECK(Told(t,(int16_t)code,code==THD_BUSY)&&!t.running&&!t.silent&&!t.accepted&&!Compass&&told==1&&Sent.count==1);
+  NSString *key=code==THD_BUSY?@"headingProbe.refused.busy":@"headingProbe.refused",*words=[t problemText];
+  CHECK(([t.problem isEqual:key]&&[words containsString:[NSString stringWithFormat:@"%d",code]]&&![words containsString:@"%"]&&![words hasPrefix:@"headingProbe."]));
+  Now+=6;[t tick];[t stop];[t peerChanged];CHECK(!t.silent&&Sent.count==1&&[[t problemText] isEqual:words]);
+  CHECK([t start]&&t.running&&!t.problem&&![t problemText]&&Sent.count==2);
+ }
+ // Refused, and something may run: an unknown number, no answer inside the glasses, or sensors that are on.
+ const struct {int16_t code;uint8_t active;} may[]={{-101,0},{-100,0},{-6,0},{1,0},{-4,1}};
+ for(unsigned i=0;i<sizeof may/sizeof may[0];i++){TIOHeadingProbe *t=Started();CHECK((Told(t,may[i].code,may[i].active)&&[[t problemText] containsString:[NSString stringWithFormat:@"%d",may[i].code]]));Stopped(t,@"headingProbe.refused");}
+ // Not the result of this START: short, long, another session or request, a STOP's, other glasses. Nothing changes.
+ TIOHeadingProbe *t=Started();THDCommand c=Command(0);NSData *no=Result(c.session,c.request,-2,THD_START,0);
+ NSMutableData *longer=[no mutableCopy],*fit;[longer appendBytes:"" length:1];fit=[longer mutableCopy];((uint8_t *)fit.mutableBytes)[12]=THD_RESULT_BODY+1;NSMutableData *shorter=[[no subdataWithRange:NSMakeRange(0,THD_RESULT-1)] mutableCopy];((uint8_t *)shorter.mutableBytes)[12]=THD_RESULT_BODY-1;
+ for(NSData *p in @[[no subdataWithRange:NSMakeRange(0,THD_RESULT-1)],longer,Result(c.session+1,c.request,-2,THD_START,0)])CHECK(![t consume:Event(@"glasses-1",THD_BUSINESS,p)]&&t.running&&!t.accepted);
+ for(NSData *p in @[shorter,fit,Result(c.session,c.request+1,-2,THD_START,0),Result(c.session,c.request,-2,THD_STOP,0),Result(c.session,c.request+1,0,THD_START,1),Result(c.session,c.request,0,THD_STOP,1)])CHECK([t consume:Event(@"glasses-1",THD_BUSINESS,p)]&&t.running&&!t.accepted);
+ CHECK([t consume:Event(@"glasses-2",THD_BUSINESS,no)]&&t.running&&Sent.count==1);
+ // Taken, but no value: that is said, also when the result comes late; the first value ends it.
+ Now+=5;[t tick];CHECK(t.silent&&!t.accepted);CHECK(Told(t,0,1)&&t.accepted&&t.running&&t.silent&&!t.count);CHECK(Answer(t,90,1)&&!t.silent);
+ // Values that stop for more than 3 s, and come back.
+ CHECK(!t.stalled);Now+=3;[t tick];CHECK(!t.stalled);Now+=0.1;[t tick];CHECK(t.stalled&&t.running&&!t.silent&&Sent.count==1);CHECK(Answer(t,91,0)&&!t.stalled);Now+=4;CHECK(t.stalled);
+ [t stop];CHECK(!t.stalled&&!t.accepted&&Sent.count==2);CHECK(Told(t,-3,0)&&!t.problem&&Sent.count==2);   // the STOP's own result
+ CHECK([t start]&&!t.accepted&&!t.stalled);
+}
 static void Text(void){
  TIOHeadingProbe *t=Started();NSString *(^s)(NSString *)=^(NSString *k){return TIOText(k);};
  CHECK(([[t text] isEqual:[@[s(@"hub.row.headingProbe"),s(@"headingProbe.text.noValid"),[NSString stringWithFormat:s(@"headingProbe.text.count"),0ul,0.0],s(@"headingProbe.text.noMarks")] componentsJoinedByString:@"\n"]]));
@@ -104,4 +136,4 @@ static void Text(void){
  CHECK((![[t text] containsString:Peer]&&![[t text] containsString:[NSString stringWithFormat:@"%u",Command(0).session]]));
  CHECK([TIOHeadingDegrees(359.7) isEqual:@"0°"]&&[TIOHeadingDegrees(89.5) isEqual:@"90°"]&&[TIOHeadingDifference(4.4) isEqual:@"+4°"]&&[TIOHeadingDifference(-0.2) isEqual:@"0°"]&&[TIOHeadingMode(THD_MODE_UNKNOWN) isEqual:@"–"]);
 }
-int main(void){@autoreleasepool{Refusals();Ends();Answers();Text();printf("HeadingProbeTests: PASS (%u checks)\n",Checks);}return 0;}
+int main(void){@autoreleasepool{Refusals();Ends();Answers();Results();Text();printf("HeadingProbeTests: PASS (%u checks)\n",Checks);}return 0;}

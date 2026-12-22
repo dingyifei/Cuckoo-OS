@@ -1,5 +1,5 @@
-/* Stock's heading channel (heading_codec.h): the exact bytes of START and STOP, and what counts as an answer. Good, short and long
- * messages, wrong type, version, length field and session, and every number that is not finite or out of range. */
+/* Stock's heading channel (heading_codec.h): the exact bytes of START and STOP, what counts as an answer, and the result of a
+ * command. Good, short and long messages, wrong type, version, length field and session, and every number that is not finite or out of range. */
 #undef NDEBUG
 #include "heading_codec.h"
 #include <assert.h>
@@ -55,4 +55,23 @@ static void numbers(void){
  for(unsigned mode=THD_MODE_LAST+1;mode<256;mode++){v=value(90,1,0.9f,(uint8_t)mode);CHECK(!v.valid&&v.mode==THD_MODE_UNKNOWN);}
  CHECK(thd_difference(10,350)==20&&thd_difference(350,10)==-20&&thd_difference(180,0)==180&&thd_difference(0,180)==180&&thd_difference(5,5)==0);
 }
-int main(void){commands();shapes();numbers();printf("heading_codec_test: PASS (%u checks)\n",Checks);return 0;}
+static void results(void){
+ enum {Request=0x01020304};
+ /* A START refused with -2 while the session before is still running, as stock writes it. */
+ static const uint8_t busy[THD_RESULT]={'N','V',1,0x81,0x44,0x33,0x22,0x11,5,0,0,0,0x0c,0,0,0,4,3,2,1,0xfe,0xff,1,2,1,0,0,0};
+ uint8_t p[THD_RESULT+1]={0};THDResult r={0};memcpy(p,busy,THD_RESULT);
+ CHECK(THD_RESULT==28&&thd_result_decode(p,THD_RESULT,Session,Request,&r)&&r.result==-2&&r.type==THD_START&&r.state==2&&r.active);
+ CHECK(thd_result_decode(p,THD_RESULT,Session,Request,NULL)&&!thd_result_decode(p,THD_RESULT,Session+1,Request,&r)&&!thd_result_decode(p,THD_RESULT,0,Request,&r)&&!thd_result_decode(p,THD_RESULT,Session,Request+1,&r)&&!thd_result_decode(NULL,THD_RESULT,Session,Request,&r));
+ for(unsigned fit=0;fit<2;fit++){for(size_t n=0;n<=THD_RESULT+1;n++){if(n==THD_RESULT)continue;p[12]=fit&&n>=THD_HEADER?(uint8_t)(n-THD_HEADER):THD_RESULT_BODY;CHECK(!thd_result_decode(p,n,Session,Request,&r));}p[12]=THD_RESULT_BODY;}
+ for(unsigned type=0;type<256;type++){p[3]=(uint8_t)type;CHECK(thd_result_decode(p,THD_RESULT,Session,Request,&r)==(type==THD_RESULTS));}p[3]=THD_RESULTS;
+ for(unsigned type=0;type<256;type++){p[22]=(uint8_t)type;CHECK(thd_result_decode(p,THD_RESULT,Session,Request,&r)==(type==THD_START||type==THD_STOP));}p[22]=THD_START;
+ for(unsigned i=0;i<THD_RESULT;i++)if(i<8||(i>=12&&i<20)||i>=25){p[i]^=0x40;CHECK(!thd_result_decode(p,THD_RESULT,Session,Request,&r));p[i]^=0x40;}
+ p[24]=2;CHECK(!thd_result_decode(p,THD_RESULT,Session,Request,&r));p[24]=0;
+ /* What a refusal says about whether something runs. */
+ for(int code=-32768;code<=32767;code++){
+  p[20]=(uint8_t)code;p[21]=(uint8_t)((unsigned)code>>8);p[24]=0;CHECK(thd_result_decode(p,THD_RESULT,Session,Request,&r)&&r.result==code&&!r.active&&thd_refused_idle(&r)==(code<=-1&&code>=-5));
+  p[24]=1;CHECK(thd_result_decode(p,THD_RESULT,Session,Request,&r)&&r.active&&thd_refused_idle(&r)==(code==THD_BUSY));
+ }
+ r=(THDResult){.result=-5,.type=THD_STOP};CHECK(!thd_refused_idle(&r)&&!thd_refused_idle(NULL));
+}
+int main(void){commands();shapes();numbers();results();printf("heading_codec_test: PASS (%u checks)\n",Checks);return 0;}

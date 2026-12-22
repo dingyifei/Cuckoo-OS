@@ -3,7 +3,7 @@
 #include <math.h>
 #include <stdatomic.h>
 
-static const NSTimeInterval AnswerSeconds=5,RateSeconds=2,PairSeconds=1.5;
+static const NSTimeInterval AnswerSeconds=5,StallSeconds=3,RateSeconds=2,PairSeconds=1.5;
 static _Atomic uint32_t LastSession;   /* the session started last; 0 before the first */
 static NSData *Payload(NSDictionary *event){
  if(![event isKindOfClass:NSDictionary.class]||![event[@"eventType"] isEqual:@"messageReceived"])return nil;NSDictionary *m=event[@"message"];
@@ -31,7 +31,7 @@ NSString *TIOHeadingMarkText(TIOHeadingMark *m){
 }
 
 @implementation TIOHeadingProbe{
- NSString *_peerNow;NSMutableDictionary<NSString *,NSData *> *_owed;uint32_t _session,_counter;NSTimeInterval _started,_first,_last;
+ NSString *_peerNow;NSMutableDictionary<NSString *,NSData *> *_owed;uint32_t _session,_counter,_request;int _result;NSTimeInterval _started,_first,_last;
  NSMutableArray<NSNumber *> *_times;NSMutableArray<TIOHeadingMark *> *_marks;
 }
 - (instancetype)init{
@@ -45,6 +45,11 @@ NSString *TIOHeadingMarkText(TIOHeadingMark *m){
 - (void)tell{if(self.changed)self.changed();}
 - (NSArray<TIOHeadingMark *> *)marks{return [_marks copy];}
 - (NSTimeInterval)age{return _hasValue?MAX(0,self.clock()-_last):0;}
+- (BOOL)stalled{return _running&&_hasValue&&self.age>StallSeconds;}
+- (NSString *)problemText{
+ if(![_problem hasPrefix:@"headingProbe.refused"])return _problem?TIOText(_problem):nil;
+ return [NSString stringWithFormat:Format(_problem),_result];
+}
 - (double)rate{
  NSTimeInterval now=self.clock(),over=MIN(RateSeconds,now-_started);if(!_running||over<=0)return 0;
  NSUInteger n=0;for(NSNumber *at in _times)if(now-at.doubleValue<=RateSeconds)n++;
@@ -63,24 +68,26 @@ NSString *TIOHeadingMarkText(TIOHeadingMark *m){
  size_t n=thd_command(out,&c);return n?[NSData dataWithBytes:out length:n]:nil;
 }
 - (void)forget{
- _hasValue=_hasPhone=_silent=NO;_firstValid=-1;_count=0;_first=_last=0;[_times removeAllObjects];[_marks removeAllObjects];
+ _hasValue=_hasPhone=_silent=_accepted=NO;_firstValid=-1;_count=0;_first=_last=0;[_times removeAllObjects];[_marks removeAllObjects];
 }
 - (BOOL)start{
  NSString *no=[self refusal];if(no){if(!_running){_problem=no;[self tell];}return NO;}
  [self forget];_problem=nil;_peerNow=[self.peer() copy];uint32_t before=_session;do _session=arc4random();while(!_session||_session==before);
  atomic_store(&LastSession,_session);_started=self.clock();
  if(!self.send([self command:THD_START],_peerNow)){_problem=@"headingProbe.problem.send";_peerNow=nil;[self tell];return NO;}
- [_owed removeObjectForKey:_peerNow];   /* the glasses drop the old session for the new one */
+ _request=_counter;[_owed removeObjectForKey:_peerNow];   /* the glasses drop the old session for the new one */
  _running=YES;self.compass(YES);[self tell];return YES;
 }
 /* The one way out of a session. The STOP goes to the glasses that got the START, now or once they are back. Why they can't get it now
- * is not asked: glasses that are away for our features may still have their link, and then they measure on. */
-- (void)end:(NSString *)problem{
+ * is not asked: glasses that are away for our features may still have their link, and then they measure on. idle: the glasses said
+ * that nothing runs, so there is nothing to stop. */
+- (void)end:(NSString *)problem idle:(BOOL)idle{
  if(!_running)return;
- _running=_silent=_hasValue=_hasPhone=NO;_problem=problem;self.compass(NO);NSData *stop=[self command:THD_STOP];
- if(!self.send(stop,_peerNow))_owed[_peerNow]=stop;
+ _running=_silent=_accepted=_hasValue=_hasPhone=NO;_problem=problem;self.compass(NO);
+ if(!idle){NSData *stop=[self command:THD_STOP];if(!self.send(stop,_peerNow))_owed[_peerNow]=stop;}
  _peerNow=nil;[self tell];
 }
+- (void)end:(NSString *)problem{[self end:problem idle:NO];}
 - (void)stop{[self end:nil];}
 - (void)close{[self end:nil];[self forget];_problem=nil;[self tell];}
 - (void)background{[self end:@"headingProbe.problem.background"];}
@@ -107,8 +114,14 @@ NSString *TIOHeadingMarkText(TIOHeadingMark *m){
 }
 - (BOOL)consume:(NSDictionary *)event{
  if(!TIOHeadingProbeIsReply(event))return NO;
- NSData *p=Payload(event);THDValue v;
- if(!_running||![event[@"message"][@"deviceId"] isEqual:_peerNow]||!thd_value_decode(p.bytes,p.length,_session,&v))return YES;
+ NSData *p=Payload(event);THDValue v;THDResult r;
+ if(!_running||![event[@"message"][@"deviceId"] isEqual:_peerNow])return YES;
+ if(thd_result_decode(p.bytes,p.length,_session,_request,&r)){
+  if(r.type!=THD_START)return YES;
+  if(!r.result){_accepted=YES;return YES;}
+  _result=r.result;[self end:r.result==THD_BUSY?@"headingProbe.refused.busy":@"headingProbe.refused" idle:thd_refused_idle(&r)];return YES;
+ }
+ if(!thd_value_decode(p.bytes,p.length,_session,&v))return YES;
  NSTimeInterval now=self.clock();if(!_count)_first=now;
  _count++;_last=now;_value=v;_hasValue=YES;_silent=NO;if(v.valid&&_firstValid<0)_firstValid=now-_started;
  [_times addObject:@(now)];while(_times.count&&now-_times.firstObject.doubleValue>RateSeconds)[_times removeObjectAtIndex:0];

@@ -721,7 +721,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"heading-"]) {
             // The real Heading test page with canned glasses (HeadingProbeFixtures.m): heading-idle ready, heading-running with values and
-            // two marks, heading-marks the same scrolled to them, heading-silent without an answer, heading-trip greyed because a trip runs.
+            // two marks, heading-marks the same scrolled to them, heading-silent without an answer, heading-refused after a refused start, heading-trip greyed because a trip runs.
             UIViewController *page=TIOHeadingProbePreviewController([screen substringFromIndex:8]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen isEqual:@"runtime"] || [screen isEqual:@"knob"] || [screen hasPrefix:@"runtime-"]) {

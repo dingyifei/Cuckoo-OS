@@ -3279,11 +3279,16 @@
 {"key":"textSize.footer","en":"For RayNeo's pages on the glasses. A page takes the new size the next time you open it. Notification cards, the teleprompter's text and Cuckoo OS pages stay as they are. After a restart the glasses show Medium for about 30 seconds, also when Small is chosen.","zh":"用于眼镜上 RayNeo 的页面。页面下次打开时使用新大小。通知卡片、提词器正文和咕咕OS 页面不变。即使选择“小”，眼镜重启后约 30 秒内也显示“中”。"}
 {"key":"hub.row.headingProbe","en":"Heading test","zh":"朝向测试"}
 {"key":"headingProbe.status","en":"Status","zh":"状态"}
-{"key":"headingProbe.state.off","en":"Off","zh":"已停止"}
+{"key":"headingProbe.state.off","en":"Off","zh":"未运行"}
 {"key":"headingProbe.state.waiting","en":"Waiting","zh":"等待中"}
 {"key":"headingProbe.state.running","en":"Running","zh":"运行中"}
 {"key":"headingProbe.state.silent","en":"No answer","zh":"没有回应"}
 {"key":"headingProbe.silent","en":"No answer came within 5 seconds. The heading may still be in the glasses' log.","zh":"5 秒内没有收到回应。朝向可能仍记录在眼镜日志中。"}
+{"key":"headingProbe.state.stalled","en":"No new values","zh":"没有新数值"}
+{"key":"headingProbe.state.noValues","en":"No values yet","zh":"尚无数值"}
+{"key":"headingProbe.silent.accepted","en":"The glasses took the start, but sent no value within 5 seconds. The heading may still be in the glasses' log.","zh":"眼镜已接受开始请求，但 5 秒内没有发来数值。朝向可能仍记录在眼镜日志中。"}
+{"key":"headingProbe.refused","en":"The glasses refused the start (%d).","zh":"眼镜拒绝了开始请求（%d）。"}
+{"key":"headingProbe.refused.busy","en":"The glasses refused the start (%d): they are still ending the last test. Try again in a few seconds.","zh":"眼镜拒绝了开始请求（%d）：上一次测试仍在结束中。请过几秒再试。"}
 {"key":"headingProbe.start","en":"Start","zh":"开始"}
 {"key":"headingProbe.stop","en":"Stop","zh":"停止"}
 {"key":"headingProbe.how","en":"Hold your head still for 2 seconds, then look far left and right, up and down.","zh":"头部保持静止 2 秒，然后尽量向左、向右、向上、向下看。"}

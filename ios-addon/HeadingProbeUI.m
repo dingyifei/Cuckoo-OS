@@ -45,9 +45,9 @@ static TIOHeadingProbe *Test(void){
 BOOL TIOHeadingProbeConsume(NSDictionary *event){return TIOHeadingProbeIsReply(event)&&[Test() consume:event];}
 
 static NSString *StateWord(TIOHeadingProbe *t){
- return TIOText(!t.running?@"headingProbe.state.off":t.count?@"headingProbe.state.running":t.silent?@"headingProbe.state.silent":@"headingProbe.state.waiting");
+ return TIOText(!t.running?@"headingProbe.state.off":t.stalled?@"headingProbe.state.stalled":t.count?@"headingProbe.state.running":t.silent?(t.accepted?@"headingProbe.state.noValues":@"headingProbe.state.silent"):@"headingProbe.state.waiting");
 }
-static NSString *StateDetail(TIOHeadingProbe *t){return t.silent?TIOText(@"headingProbe.silent"):t.problem&&!t.running?TIOText(t.problem):nil;}
+static NSString *StateDetail(TIOHeadingProbe *t){return t.silent?TIOText(t.accepted?@"headingProbe.silent.accepted":@"headingProbe.silent"):t.running?nil:[t problemText];}
 static NSString *const None=@"–";
 static NSString *Format(NSString *key){return TIOText(key);}   /* as in HeadingProbe.m */
 static NSString *Seconds(NSTimeInterval s){return [NSString stringWithFormat:Format(@"headingProbe.seconds"),s];}
