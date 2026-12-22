@@ -1180,7 +1180,9 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
 #if TIO_APPLE_AI
     if(i==3){NSDictionary *availability=TIOAppleModelAvailability();if(![availability[@"available"] boolValue]){Alert(TIOText(@"apple.model.unavailable"),TIOAppleErrorMessage(availability[@"reason"]));return;}}
 #endif
-    [Controller cancel];[Prefs setInteger:i forKey:@"mode"];[self.tableView reloadData];if(i&&![Prefs stringForKey:@"verifiedChatDomain"])Alert(TIOText(@"hub.notice.takeover.title"),TIOText(@"hub.notice.takeover.message"));
+    [Controller cancel];[Prefs setInteger:i forKey:@"mode"];[self.tableView reloadData];
+    // Once per phone: every start sets the choice back to the RayNeo assistant, and whoever chooses again has read it.
+    if(i&&![Prefs boolForKey:@"takeoverNoticeShown"]){[Prefs setBool:YES forKey:@"takeoverNoticeShown"];Alert(TIOText(@"hub.notice.takeover.title"),TIOText(@"hub.notice.takeover.message"));}
 }
 - (void)performKey:(NSString *)key {
     if ([key isEqual:@"mode"]) {[self chooseAnswerMode];return;}

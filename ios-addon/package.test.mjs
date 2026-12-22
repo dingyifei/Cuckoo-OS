@@ -1520,6 +1520,12 @@ test('real 1.0.37 input: unsigned preparation leaves App.framework byte-identica
 });
 // The installer reading may be tapped only right before the install: step 1 says nothing of it, so nobody taps while RayNeo's own
 // start is still being recorded.
+test('the notice after choosing who answers comes once per phone, not again after every start',()=>{
+ const addon=fs.readFileSync(new URL('./Addon.m',import.meta.url),'utf8'),notice="Alert(TIOText(@\"hub.notice.takeover.title\"),TIOText(@\"hub.notice.takeover.message\"));",key='@"takeoverNoticeShown"';
+ assert.ok(addon.includes(`\n    if(i&&![Prefs boolForKey:${key}]){[Prefs setBool:YES forKey:${key}];${notice}}\n`));assert.equal(addon.split('hub.notice.takeover.title').length,2);
+ // Nothing sets the stored mark back, as Load does with the choice itself and with the domain that the first answered question confirms.
+ assert.equal(addon.split(key).length,3);assert.match(addon,/\n            \[Prefs setInteger:0 forKey:@"mode"\];/);
+});
 test('the wizard asks for the installer reading on step 3 alone',()=>{
  const t=fs.readFileSync(new URL('./ExperimentalOTAUI.m',import.meta.url),'utf8'),body=(from,to)=>{const i=t.indexOf(from),n=t.indexOf(to,i);assert.ok(i>0&&n>i,from);return t.slice(i,n);};
  assert.doesNotMatch(body('- (NSArray<NSDictionary *> *)checkSectionsFor:','- (NSString *)keyAt:').replace(/- \(NSString \*\)[\s\S]*$/,''),/installer/);
