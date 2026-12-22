@@ -54,10 +54,15 @@ def sha_file(path):
 
 def tools():
     def out(cmd):
+        # A tool that gives no answer makes no key: its error text would be another one in every run.
         r = subprocess.run(cmd, capture_output=True, text=True)
-        return (r.stdout + r.stderr).strip()
+        if r.returncode:
+            raise SystemExit('gate_cache: %s failed, so there is no key: %s' % (' '.join(cmd), r.stderr.strip()))
+        return r.stdout.strip()
     return {'python3': out(['python3', '--version']), 'node': out(['node', '--version']),
-            'clang': out(['xcrun', 'clang', '--version']).splitlines()[0], 'macosx-sdk': out(['xcrun', '--show-sdk-version']),
+            'clang': out(['xcrun', 'clang', '--version']).splitlines()[0],
+            # The macOS SDK by name, and the one a plain `xcrun clang` takes, which can be another.
+            'macosx-sdk': out(['xcrun', '--sdk', 'macosx', '--show-sdk-version']), 'default-sdk': os.path.realpath(out(['xcrun', '--show-sdk-path'])),
             'xcode': out(['xcodebuild', '-version']), 'macos': out(['sw_vers', '-productVersion'])}
 
 
