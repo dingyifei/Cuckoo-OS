@@ -4,6 +4,7 @@ import hashlib
 import json
 import subprocess
 import shutil
+from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from turbo_dashboard.gallery import catalog, export, snapshot_doc
@@ -26,6 +27,14 @@ def test_twenty_deterministic_bounded_templates(tmp_path):
         # FocusCaret: no Exit or Back item on any page (a long press exits); the overview reaches the detail page.
         assert not any(c.get('action',{}).get('type')=='exit' or c['id'] in ('exit','back') for p in doc['pages'] for c in p['components'])
         assert [c['action']['target'] for c in doc['pages'][0]['components'] if c['kind']=='button']==['detail']
+
+def test_export_equals_the_committed_gallery(tmp_path):
+    committed=Path(__file__).resolve().parents[2]/'app-gallery'
+    export(tmp_path/'gallery')
+    made={p.name:p.read_bytes() for p in (tmp_path/'gallery').iterdir()}
+    kept={p.name:p.read_bytes() for p in committed.iterdir() if p.name not in ('README.md','README-zh.md')}
+    assert sorted(made)==sorted(kept)
+    assert [n for n in sorted(made) if made[n]!=kept[n]]==[]
 
 def test_snapshot_whitelist_and_no_overwrite(tmp_path):
     snap=dict(headline='北京天气',lines=['晴 26°C','湿度 40%'],observedAt='2026-09-26T13:00:00+08:00')
