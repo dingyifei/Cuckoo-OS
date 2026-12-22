@@ -8,8 +8,8 @@
  * - The caller sends at most TMU_PER_TICK records per 100 ms tick. */
 #include "media_parse.h"
 /* TMU_DRIFT_MS: lyrics a third of a second off show. 400 and not 300, so that a correction that passes here is also over the 300 ms the
- * phone compares with (MusicClock.h, from C41 on); a position sent again was up to 50 ms off. A steady song sends nothing: the test moves
- * only with new playback info. */
+ * phone compares with (MusicClock.h, from C41 on); a position sent again was up to 50 ms off. A song at a steady rate sends nothing until new
+ * playback info comes. Info with rounded or late positions can cause up to one record per TMU_STATE_MS, and so does a rewind that stands at 0. */
 enum { TMU_SETTLE_MS = 250, TMU_STATE_MS = 1000, TMU_DRIFT_MS = 400, TMU_PER_TICK = 4 };
 typedef struct {
   uint32_t sent_gen, seen_gen, seen_tick, last_state_tick, sent_elapsed, sent_tick;
