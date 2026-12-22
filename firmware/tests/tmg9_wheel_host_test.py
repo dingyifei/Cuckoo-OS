@@ -11,10 +11,11 @@ the real body's run must print no UBSan "runtime error".
 On a 1.0.7.22 tree (TD_STOCK_10722 in the base flags) the knob is stock's (port-1 rulings R6 and RD4): the driver slices menu10.c's
 m8_page_up, m8_hook_knob (the entry of stock's knob listener) and m8_hook_wheel (the observer and the page routing), checks in the
 source that the knob passes stock the raw count plus only what the fast-turn rule gives (tio_knob_counts, common-v1/knob_fast.h: 0 while
-the turn is slow or the setting is off) and calls fm_sync right after it, and that the wheel hook neither steps nor calls stock's wheel,
-then runs tests/tmg9_wheel_hook_test.c's 1.0.7.22 form on the real bodies. Four mutants must fail the same checks: fm_sync before
-stock's step, a doubled count, a doubled extra, and the page check dropped; and so
-must the wheel hook without its look at stock's shortcut chooser."""
+the turn is slow or the setting is off), that past an end it makes one jump and one stock step back, that fm_sync comes last, and that the
+wheel hook neither steps nor calls stock's wheel, then runs tests/tmg9_wheel_hook_test.c's 1.0.7.22 form on the real bodies. Nine mutants
+must fail the same checks: fm_sync before stock's step, a doubled count, a doubled extra, the page check dropped, no wrap at all, a fast
+turn not held at the end, the wrap without a crossing in this event, no step back, and the row left where the jump put it; and so must the
+wheel hook without its look at stock's shortcut chooser."""
 from pathlib import Path
 import argparse,importlib.util,subprocess,tempfile
 FW=Path(__file__).resolve().parents[1]
@@ -47,21 +48,25 @@ def code(text):
     """Source without comments and strings, so the checks look at code only."""
     import re
     return re.sub(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"',' ',text,flags=re.S)
-KNOB_NEXT='stock_knob(delta+more,motion);fm_sync(app);}'
+KNOB_STEP='stock_knob(delta+more,motion);'
+KNOB_BACK='stock_knob(delta<0?TKF_TILE_COUNTS:-TKF_TILE_COUNTS,motion);'
+KNOB_ROW='*(float *)((uint8_t *)motion+TIO_STOCK_MOTION_POSITION)=past>0?-.5f:(float)count-.5f;'
 CHOOSER='  if(m8_page_up(app)&&ptr(stock_chooser(),TIO_STOCK_CHOOSER_COVER))return;\n'
 def main_10722(out,menu,base):
-    """1.0.7.22: m8_hook_knob passes stock the raw count and then syncs the grid; m8_hook_wheel only observes and routes pages."""
+    """1.0.7.22: m8_hook_knob passes stock the raw count, goes on over an end, then syncs the grid; m8_hook_wheel only observes and routes pages."""
     page=menu[menu.index('bool m8_page_up(void *app){'):menu.index("\n/* Call sites of stock's record builder")]
-    knob=menu[menu.index('void m8_hook_knob(int32_t delta,void *motion){'):menu.index("\n/* Stock's own rebuild")]
+    knob=menu[menu.index('static int past_end(void *motion){'):menu.index("\n/* Stock's own rebuild")]
     wheel=menu[menu.index('void m8_hook_wheel(void *app,int delta){'):menu.index('\nbool m8_hook_event(void *app,void *event)')]
     def pp(name,text):   # the slice as the 1.0.7.22 compile sees it (its #if branches resolved), comments and strings blanked
         (out/name).write_text(text+'\n')
         return code(subprocess.run(['xcrun','clang','-E','-P',*base,'-I',str(FW/'src'),str(out/name)],check=True,capture_output=True,text=True).stdout)
     k,w=pp('knob_pp.c',knob),pp('wheel_pp.c',wheel)
     assert 'tgr_knob_observe(' in w and 'm8_page_knob(' in w,'the 1.0.7.22 m8_hook_wheel keeps the observer and the page routing'
-    assert k.count('stock_knob(')==2 and k.count('stock_knob(delta,motion)')==1 and k.count('stock_knob(delta+more,motion)')==1,'m8_hook_knob must hand stock the raw count, with the rule\'s extra only over the armed list'
+    assert k.count('stock_knob(')==3 and k.count('stock_knob(delta,motion)')==1 and k.count('stock_knob(delta+more,motion)')==1,'m8_hook_knob must hand stock the raw count, with the rule\'s extra only over the armed list'
+    assert knob.count(KNOB_BACK)==1 and k.count('stock_motion_jump(')==1 and knob.count(KNOB_ROW)==1,'over an end m8_hook_knob makes one jump, one stock step back and one write of the row\'s position'
+    assert 'TIO_STOCK_MENU_SELECTED)=' not in knob.replace(' ',''),'the selected index stays stock\'s to write'
     assert k.count('more')==2 and k.count('more=tio_knob_counts(delta,')==1,'the extra comes from tio_knob_counts and nothing else'
-    assert KNOB_NEXT in knob and k.count('fm_sync(')==1 and KNOB_NEXT in k.replace(' ','').replace('\n',''),'m8_hook_knob must call fm_sync once, right after stock_knob'
+    assert knob.count(KNOB_STEP)==1 and k.count('fm_sync(')==1 and k.replace(' ','').replace('\n','').endswith('fm_sync(app);}}'),'m8_hook_knob must call fm_sync once, last'
     assert 'm8_hook_wheel(app,(int)delta)' in knob and 'm8_page_up(app)' in knob,'m8_hook_knob must route pages through m8_hook_wheel and m8_page_up'
     assert 'stock_wheel(' not in w and 'fm_wheel_step(' not in w and 'TIO_STOCK_MENU_SELECTED' not in w,'on 1.0.7.22 m8_hook_wheel neither steps nor reaches stock'
     assert '*2' not in (k+w).replace(' ',''),'no scaling of the count'
@@ -70,10 +75,15 @@ def main_10722(out,menu,base):
     print(real.stdout+real.stderr,end='')
     assert real.returncode==0,'the real m8_hook_knob and m8_hook_wheel bodies failed the stock model'
     assert 'runtime error' not in real.stderr,'the real bodies printed a UBSan report'
-    mutants=(('sync first',knob.replace(KNOB_NEXT,'fm_sync(app);stock_knob(delta+more,motion);}')),
-             ('doubled count',knob.replace(KNOB_NEXT,'stock_knob(delta*2+more,motion);fm_sync(app);}')),
-             ('doubled extra',knob.replace(KNOB_NEXT,'stock_knob(delta+more*2,motion);fm_sync(app);}')),
-             ('no page check',knob.replace('if(!m8_page_up(app))','if(1)')))
+    mutants=(('sync first',knob.replace(KNOB_STEP,'fm_sync(app);'+KNOB_STEP).replace('    fm_sync(app);}\n}','    }\n}')),
+             ('doubled count',knob.replace(KNOB_STEP,'stock_knob(delta*2+more,motion);')),
+             ('doubled extra',knob.replace(KNOB_STEP,'stock_knob(delta+more*2,motion);')),
+             ('no page check',knob.replace('if(!m8_page_up(app))','if(1)')),
+             ('no wrap',knob.replace('tio_knob_wrap()','false')),
+             ('no hold',knob.replace('tio_knob_wrap()','(tio_knob_wrap(),true)')),
+             ('no crossing',knob.replace('past!=was','((void)was,true)')),
+             ('no step back',knob.replace(KNOB_BACK,'')),
+             ('row left behind',knob.replace(KNOB_ROW,'')))
     counts=[]
     for name,text in mutants:
         assert text!=knob,'mutant %s did not apply'%name

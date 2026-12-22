@@ -41,6 +41,9 @@
 #define TIO_STOCK_RECORD_TYPE 0xcu
 #define TIO_STOCK_RECORD_HIDE 0x10u
 #define TIO_STOCK_STRING_SHORT_MAX 10u
+/* The long form of that string (bit 0 of byte 0 set): the length word and the word with the text's address. */
+#define TIO_STOCK_STRING_LONG_LENGTH 0x4u
+#define TIO_STOCK_STRING_LONG_TEXT 0x8u
 /* 1.0.7.22: one static witness (the per-tile builder's store) and a run-time second witness, the emulator read E4 (rows
    10 and 18: tile 0's word here is the image object the builder creates for it). The only other static access at this
    offset of a tile record is the tile vector resize, which moves every record word by word: it shows a word here, not
@@ -67,8 +70,11 @@
 #define TIO_STOCK_MENU_CTOR_COUNT 9u
 /* Carousel motion state: the item count. */
 #define TIO_STOCK_MOTION_COUNT 0x0u
-/* Carousel motion state: the rounded scroll position (a float). */
+/* Carousel motion state: the position the row is drawn at, in tiles (a float). */
 #define TIO_STOCK_MOTION_POSITION 0x10u
+/* Carousel motion state: the knob's running sum, in tiles (a float). It stands on the selected tile after every change of tile and after
+   100 ms of rest, and runs on past either end. */
+#define TIO_STOCK_MOTION_ACCUMULATOR 0x14u
 
 /* View manager, LVGL timer, LVGL event, keys and encoder. */
 /* View manager: the carousel menu object. */

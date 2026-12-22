@@ -189,6 +189,9 @@ void stock_knob(int32_t d,void *motion){stock_calls[S_KNOB]++;knob_delta=d;knob_
 /* The fast-turn extra (global-remote-v1/remote_native.c), scripted; the rule itself is knob_fast_test.c's. */
 static int32_t knob_more;static unsigned knob_asks;static int knob_index,knob_count;
 int32_t tio_knob_counts(int32_t d,int index,int count,uint32_t now){(void)d;(void)now;knob_asks++;knob_index=index;knob_count=count;return knob_more;}
+/* Going on over an end (tmg9_wheel_hook_test.c has it): the stock_knob above leaves the running sum alone, so neither may be reached. */
+bool tio_knob_wrap(void){fprintf(stderr,"FAIL: a wrap was asked for\n");abort();}
+void stock_motion_jump(void *motion,int i){(void)motion;fprintf(stderr,"FAIL: the list jumped to %d\n",i);abort();}
 void stock_rebuild(void *p){assert(p==app);stock_calls[S_REBUILD]++;}
 static uint8_t chooser[16];void *stock_chooser(void){return chooser;}   /* stock's shortcut chooser, never up here */
 void stock_labels(void *p){assert(p==app);stock_calls[S_LABELS]++;}
@@ -221,6 +224,8 @@ void tio_lv_obj_add_flag(void *o,uint32_t f){(void)o;(void)f;ui();}
 void tio_lv_obj_remove_flag(void *o,uint32_t f){(void)o;(void)f;ui();}
 void tio_lv_obj_set_style_bg_color(void *o,uint32_t c,uint32_t s){(void)o;(void)c;(void)s;ui();}
 void tio_lv_obj_set_style_bg_opa(void *o,uint8_t a,uint32_t s){(void)o;(void)a;(void)s;ui();}
+void tio_lv_image_set_src(void *o,const void *source){(void)o;(void)source;ui();}
+unsigned fm_icon_row(unsigned id){return id;}
 void menu_remove_styles(void *o){(void)o;ui();}
 void menu_opa(void *o,uint8_t a,uint32_t s){(void)o;(void)a;(void)s;ui();}
 void menu_translate(void *o,int x,uint32_t s){(void)o;(void)x;(void)s;ui();}
@@ -233,8 +238,9 @@ const M8RenderAPI m8_native_api={.hidden=api_hidden};
 static uint32_t clock_ms=1000;
 uint32_t stream_tick(void){return clock_ms;}
 int stream_queue_send(unsigned q,const TIONativeMessage *m){(void)q;(void)m;return 0;}
-unsigned tio_lang(void){return 0;}
-const char *tio_text(unsigned key,unsigned lang){(void)key;(void)lang;return "x";}
+static unsigned lang_now,text_lang;   /* the language now, and the one the last text was asked in */
+unsigned tio_lang(void){return lang_now;}
+const char *tio_text(unsigned key,unsigned lang){(void)key;text_lang=lang;return "x";}
 /* The chain the message hook follows to find the menu: the ViewManager singleton -> manager -> menu. */
 _Alignas(16) static uint8_t manager_bytes[TIO_STOCK_MANAGER_MENU+sizeof(void *)];
 void *volatile tio_view_manager_global;
@@ -474,10 +480,12 @@ int main(void){
    for(unsigned k=0;k<TIO_MENU_ITEMS;k++)assert(m8_record_tile(list.begin+(size_t)(STOCK_RECORDS+k)*M8_RECORD_BYTES)==(int)(TIO_MENU_LAST-k));}
   /* stock keeps the builder's result as the menu's list; the tile, label and launch hooks read it there */
   memcpy(app+TIO_STOCK_MENU_RECORDS,&list,sizeof list);
-  for(int i=0;i<(int)(STOCK_RECORDS+TIO_MENU_ITEMS)+1;i++){unsigned s=stock_calls[S_LABEL_KEY];const char *key=m8_hook_label_key(app,i);
+  /* label key: a module record's name in the language of the moment, asked again after a change; every other record's key is stock's */
+  for(unsigned turn=0;turn<3;turn++){lang_now=turn&1;
+   for(int i=0;i<(int)(STOCK_RECORDS+TIO_MENU_ITEMS)+1;i++){unsigned s=stock_calls[S_LABEL_KEY];text_lang=9;const char *key=m8_hook_label_key(app,i);
     bool module=i>=(int)STOCK_RECORDS&&i<(int)(STOCK_RECORDS+TIO_MENU_ITEMS);
-    assert(module?(!strcmp(key,"x")&&stock_calls[S_LABEL_KEY]==s):(key==stock_id(i)&&stock_calls[S_LABEL_KEY]==s+1));}
-  /* tile: stock draws every tile; a module record's tile without its object gets no glyph */
+    assert(module?(!strcmp(key,"x")&&text_lang==lang_now&&stock_calls[S_LABEL_KEY]==s):(key==stock_id(i)&&text_lang==9&&stock_calls[S_LABEL_KEY]==s+1));}}
+  /* tile: stock draws every tile; a module record's tile without its picture gets none of ours */
   {static uint8_t tiles[(STOCK_RECORDS+TIO_MENU_ITEMS)*TIO_STOCK_MENU_TILE_BYTES];put_ptr(TIO_STOCK_MENU_TILE_BEGIN,tiles);unsigned u=ui_calls;
    for(int i=0;i<(int)(STOCK_RECORDS+TIO_MENU_ITEMS);i++){unsigned s=stock_calls[S_TILE];m8_hook_tile(app,i);assert(stock_calls[S_TILE]==s+1&&tile_asked==i);}
    assert(ui_calls==u);}

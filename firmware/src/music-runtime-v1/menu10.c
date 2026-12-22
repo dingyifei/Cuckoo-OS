@@ -371,18 +371,23 @@ void m8_hook_show(void *app){if(!tail(app)){if(m8_tail_canary_broken(app))trace(
  *   tiles appended after stock's records, in the stored order (menu_records.h); an unarmed menu gets stock's list only.
  * rebuild: stock rebuilds its list at every connect and disconnect, when the phone's list arrives and when an app is added
  *   or removed. That deletes every child of the list's root, the open module page too, so with a page up it waits.
- * tile:    after stock draws a module record's tile (its placeholder image), the module's glyph replaces the image.
- * label:   stock asks for each record's label key; a module record answers with its name in the module's language, which
- *   stock's text lookup does not know and so shows as given.
+ * tile:    after stock draws a tile, the module records' tiles and those of RayNeo's nine apps get our drawing as their picture.
+ * label:   stock asks for each record's label key; a module record answers with its name in the glasses' language (tio_lang),
+ *   which stock's text lookup does not know and so shows as given.
  * launch:  stock's launch by id; a module id opens the module page, any other id goes to stock (after the board note).
- * knob:    stock's knob listener; with a module page up the page takes the knob, otherwise stock moves its list. While stock's
- *   shortcut chooser covers the page, the page gets nothing.
+ * knob:    stock's knob listener; with a module page up the page takes the knob, otherwise stock moves its list, and past either
+ *   end the list goes on at the other. While stock's shortcut chooser covers the page, the page gets nothing.
  * Every hook does stock's work only for an unarmed menu. */
 #include "menu_records.h"
+#include "../focus-v1/focus_list.h"
+#include "../focus-v1/tile_art.h"
 #include "../menu-grid-v2/tile_config.h"
+#include "../common-v1/knob_fast.h"
 _Static_assert(TIO_MENU_ITEMS==M8_RECORD_TILES&&TIO_STOCK_RECORD_BYTES==M8_RECORD_BYTES&&TIO_STOCK_STRING_SHORT_MAX==M8_SHORT_MAX,
                "one record id per module tile; the record and string layout of stock_layout.h");
-extern void stock_records(M8Records *),stock_tile(void *,int),stock_knob(int32_t,void *),stock_rebuild(void *),stock_labels(void *);
+_Static_assert(M8_LONG_LENGTH==TIO_STOCK_STRING_LONG_LENGTH&&M8_LONG_TEXT==TIO_STOCK_STRING_LONG_TEXT&&M8_RECORD_TYPE==TIO_STOCK_RECORD_TYPE,
+               "the long string form and the type word of stock_layout.h");
+extern void stock_records(M8Records *),stock_tile(void *,int),stock_knob(int32_t,void *),stock_rebuild(void *),stock_labels(void *),stock_motion_jump(void *,int);
 extern const char *stock_label_key(void *,int);
 extern bool stock_launch_id(const char *);
 extern void *port_stock_new(size_t);
@@ -415,39 +420,22 @@ bool m8_hook_rebuild_held(void *app){
   if(!tail(app)||!fm_tiles_hold(app,m8_page_up(app)))return false;
   trace(151,0);return true;
 }
-/* A plain child object, as the 1.0.6.11 carousel made them: no theme style, not clickable, not scrollable. */
-static void *plain(void *parent,int w,int h){
-  void *o=tio_lv_obj_create_ex(parent,0);if(!o)return NULL;
-  menu_remove_styles(o);tio_lv_obj_remove_flag(o,2);tio_lv_obj_remove_flag(o,16);tio_lv_obj_set_size(o,w,h);return o;
-}
-/* One rect of a glyph: a green block. */
-static bool rect(void *parent,int w,int h,int x,int y){
-  void *o=plain(parent,w,h);if(!o)return false;
-  tio_lv_obj_set_style_bg_color(o,0x00ff00,0);tio_lv_obj_set_style_bg_opa(o,255,0);native_align(o,1,x,y);return true;
-}
-/* The 1.0.6.11 carousel glyphs (65 x 65), by module tile id. */
-static void glyph(void *parent,int k){
-  static const int8_t art[][14][4]={
-    {{55,3,5,8},{55,3,5,54},{3,49,5,8},{3,49,57,8},{8,8,42,17},{5,6,13,43},{5,12,18,37},{5,19,23,30},{5,12,28,37},{5,7,33,42},{5,13,38,36},{5,7,43,42},{6,4,48,45}},
-    {{7,43,29,18},{9,7,25,12},{9,7,20,17},{9,7,15,22},{9,7,34,17},{9,7,39,22}},
-    {{5,40,20,10},{5,34,48,6},{29,5,20,6},{12,8,12,46},{12,8,40,36}},
-    {{34,3,15,15},{44,3,10,20},{3,28,8,23},{3,28,54,23},{44,3,10,51},{34,3,15,56},{3,18,31,25},{14,3,31,40},{4,10,30,5},{13,3,22,10},{13,3,32,8}},
-    {{5,30,18,5},{5,30,42,5},{29,5,18,33},{5,23,30,37},{3,14,9,12},{3,14,53,12}},   /* the tuner: a tuning fork */
-    {{18,18,10,10},{18,18,35,10},{18,18,10,35},{18,18,35,35}},
-    {{48,3,8,18},{48,3,8,50},{3,35,8,18},{3,35,53,18},{25,3,20,10},{3,10,20,10},{3,10,43,10},{20,3,23,27},{20,3,23,42},{3,18,23,27},{3,18,40,27}}};
-  void *g=plain(parent,65,65);if(!g)return;
-  native_align(g,2,0,2);
-  for(unsigned i=0;i<14&&art[k][i][0];i++)if(!rect(g,art[k][i][0],art[k][i][1],art[k][i][2],art[k][i][3])){tio_lv_obj_delete(g);return;}
-}
-/* Call site of stock's per-tile builder (r0 = menu, r1 = index, as stock passes them). */
+extern void tio_lv_image_set_src(void *,const void *);
+/* Call site of stock's per-tile builder (r0 = menu, r1 = index, as stock passes them). Stock's tile is whole after it: object, picture and
+ * label. A module record's tile, where stock shows its placeholder, and the tiles of RayNeo's nine apps then show our drawing: a picture
+ * of the same kind and size as stock's own, in flash. For a picture of 16 colours stock's draw copies the pixels into a buffer of its own
+ * and the palette into its command list, so the chip reads neither here, and the hook takes no memory for the picture. x 21, y 0 is where
+ * stock centres a picture of 68 px in its tile; it is set again because stock leaves the picture at 0,0 when its own did not load. Placing
+ * it can add a few bytes to the picture object's own style, which go with the object.
+ * In the grid layouts the grid finds these pictures on RayNeo's tiles and shrinks them as it does stock's (tile_picture.h). */
 void m8_hook_tile(void *app,int i){
-  stock_tile(app,i);int k=tile_of(app,i);if(k<0)return;
-  uint8_t *tile=(uint8_t *)ptr(app,TIO_STOCK_MENU_TILE_BEGIN)+(size_t)i*TIO_STOCK_MENU_TILE_BYTES;
-  void *obj=ptr(tile,TIO_STOCK_MENU_TILE_OBJ),*image=ptr(tile,TIO_STOCK_MENU_TILE_IMAGE);if(!obj)return;
-  if(image)tio_lv_obj_add_flag(image,TIO_STOCK_OBJ_FLAG_HIDDEN);
-  glyph(obj,k);   /* a child of stock's tile object: stock deletes it with the tile */
+  stock_tile(app,i);if(!tail(app)||i<0||i>=m8_records_count(records(app)))return;
+  const uint8_t *record=records(app)->begin+(size_t)i*TIO_STOCK_RECORD_BYTES;const int k=m8_record_tile(record);
+  const unsigned row=k<0?fm_app_row(record):fm_icon_row((unsigned)k);if(row==FM_ART_NONE)return;
+  void *image=ptr((uint8_t *)ptr(app,TIO_STOCK_MENU_TILE_BEGIN)+(size_t)i*TIO_STOCK_MENU_TILE_BYTES,TIO_STOCK_MENU_TILE_IMAGE);if(!image)return;
+  tio_lv_image_set_src(image,&fm_tile_art[row]);native_align(image,1,21,0);
 }
-/* Entry of stock's label key for record i: a module record's name, in the module's language. */
+/* Entry of stock's label key for record i: a module record's name, in the glasses' language (tio_lang). */
 const char *m8_hook_label_key(void *app,int i){int k=tile_of(app,i);return k<0?stock_label_key(app,i):tio_text(m8_tile_text[k],tio_lang());}
 /* Call site of stock's launch by id, after stock's type gate. this is not in a register there: the menu is the view
  * manager's, and a module id must be the text of one of its own records. */
@@ -474,18 +462,37 @@ bool m8_hook_launch_id(const char *id){
 }
 /* Entry of stock's knob listener (r0 = the raw count, r1 = the menu's motion state, its user word the menu). Stock moves the list, by the raw
  * count while the turn is slow; a fast turn over a long list gets extra counts on top (knob_fast.h through remote_native.c), in one call, so
- * stock's own motion, ends and selection stay the only ones. */
+ * stock's own motion and selection stay the only ones. Stock stops at both ends; past them the list goes on here. */
 extern int32_t tio_knob_counts(int32_t delta,int index,int count,uint32_t now);
+extern bool tio_knob_wrap(void);
+/* Where stock's running sum of the turn stands: 1 half a tile or more past the last tile, -1 past the first, else 0. Half a tile is what stock
+ * takes for any next tile. An event that stock drops (input blocked) leaves the sum as it was. */
+static int past_end(void *motion){
+  const float at=*(const float *)((const uint8_t *)motion+TIO_STOCK_MOTION_ACCUMULATOR);const int count=(int)*word(motion,TIO_STOCK_MOTION_COUNT);
+  return at>=(float)count-.5f?1:at<=-.5f?-1:0;
+}
 void m8_hook_knob(int32_t delta,void *motion){
   void *app=(uint8_t *)motion-TIO_STOCK_MENU_MOTION;
   if(ptr(motion,TIO_STOCK_MOTION_USER)!=app||!tail(app)){stock_knob(delta,motion);return;}
   m8_hook_wheel(app,(int)delta);                     /* calibration observer and page routing (step 4b) */
   if(!m8_page_up(app)){
-    const int32_t more=tio_knob_counts(delta,(int)*word(app,TIO_STOCK_MENU_SELECTED),(int)*word(motion,TIO_STOCK_MOTION_COUNT),stream_tick());
-    stock_knob(delta+more,motion);fm_sync(app);}
+    const int count=(int)*word(motion,TIO_STOCK_MOTION_COUNT),was=past_end(motion);
+    const int32_t more=tio_knob_counts(delta,(int)*word(app,TIO_STOCK_MENU_SELECTED),count,stream_tick());
+    stock_knob(delta+more,motion);
+    const int past=past_end(motion);
+    if(past&&past!=was&&count>1&&tio_knob_wrap()){
+      /* Rest on the tile next to the other end, then let stock take the step onto it: its selection, feedback, step rate and rest timer are
+       * those of any other tile. The step goes against the turn, so the row is then put half a tile outside the new end, as far as stock's
+       * own spring lets it go, and the tile slides in the way the wheel turns. */
+      stock_motion_jump(motion,past>0?1:count-2);
+      stock_knob(delta<0?TKF_TILE_COUNTS:-TKF_TILE_COUNTS,motion);
+      *(float *)((uint8_t *)motion+TIO_STOCK_MOTION_POSITION)=past>0?-.5f:(float)count-.5f;
+    }
+    fm_sync(app);}
 }
-/* Stock's own rebuild of an armed menu's list (a stored tile order or hide mask changed), and its relabel (the module's
- * language changed). Both are stock functions the menu already runs on its own events. */
+/* Stock's own rebuild of an armed menu's list (a stored tile order or hide mask changed), and its relabel. Both are stock functions the
+ * menu already runs on its own events. When RayNeo's language changes, stock relabels the list by itself and asks m8_hook_label_key again;
+ * m8_menu_relabel only covers a change of our stored value (remote_native.c), which the names use while RayNeo has set no language. */
 void m8_menu_rebuild(void *app){if(tail(app))stock_rebuild(app);}
 void m8_menu_relabel(void){void *app=manager_menu();if(tail(app))stock_labels(app);}
 #endif

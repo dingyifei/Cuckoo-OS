@@ -22,6 +22,8 @@
  *   - A turn the other way, or a pause, starts over: the first event after it is exact.
  *   - The extra never crosses the end of the list (tkf_counts bounds it by the items left; a caller of tkf_steps clamps, and
  *     tkf_was_fast tells it that the turn is one that must not leave the list, also in its slower last steps).
+ *   - A list whose ends are joined (the app list on 1.0.7.22) also asks tkf_end_held: a turn that came to the end fast stays there,
+ *     at every setting; a slow turn, a new turn and a step of the phone remote go on at the other end.
  *   - Level TKF_OFF, a short list and a NULL state give exactly the old behaviour.
  *
  * The speed is the counts of about the last TKF_WINDOW_MS ms, kept as a leaking sum, so it needs the time of each event and nothing
@@ -58,6 +60,10 @@ static inline void tkf_start(TKFast *s,int turn,uint32_t now,int index){
 }
 /* The end of a turn: a press, or the list went away. */
 static inline void tkf_stop(TKFast *s){if(s)s->on=false;}
+/* The counts of about the last TKF_WINDOW_MS ms after an event of `size` counts, `gap` ms after the one before. */
+static inline int tkf_speed(int speed,int size,uint32_t gap){
+ return gap>=TKF_WINDOW_MS?size*TKF_WINDOW_MS/(int)gap:speed-(speed*(int)gap>>TKF_WINDOW_SHIFT)+size;
+}
 /* The gear rises by at most one per event and falls at once. */
 static inline void tkf_gear(TKFast *s,int speed,unsigned level){
  s->speed=(uint16_t)(speed>TKF_SPEED_MAX?TKF_SPEED_MAX:speed);
@@ -79,7 +85,7 @@ static inline int32_t tkf_counts(TKFast *s,int32_t delta,uint32_t now,unsigned l
   const int far=index>s->seen?index-s->seen:s->seen-index;
   s->way=(int8_t)((index>s->seen)==(turn>0)?1:-1);s->moved=(uint8_t)(far<TKF_EXACT-s->moved?s->moved+far:TKF_EXACT);s->seen=index;
  }
- tkf_gear(s,gap>=TKF_WINDOW_MS?size*TKF_WINDOW_MS/(int)gap:s->speed-(s->speed*(int)gap>>TKF_WINDOW_SHIFT)+size,level);
+ tkf_gear(s,tkf_speed(s->speed,size,gap),level);
  if(s->moved<TKF_EXACT||s->gear<2)return 0;
  int left=turn==s->way?count-1-index:index;               /* items to the end the turn goes to */
  if(left>TKF_COUNT_MAX)left=TKF_COUNT_MAX;                /* a list longer than any real one: no overflow below */
@@ -105,4 +111,26 @@ static inline unsigned tkf_steps(TKFast *s,bool forward,uint32_t now,unsigned le
 /* After tkf_steps: true once a step of this turn moved more than one item, until the turn ends. A hand slows down before it stops,
  * so the last steps of a fast turn are single ones; a caller whose list can be left at its end holds these too. */
 static inline bool tkf_was_fast(const TKFast *s){return s&&s->on&&s->moved>1;}
+
+/* ---- a list with joined ends (the app list, raw counts) ----
+ * A turn of its own beside TKFast, because it must also run with the setting off and TKFast's size is part of the board's block.
+ * Zeroed is "no turn under way". moved: the list moved in this turn; fast: the turn was fast at some time. */
+typedef struct {uint32_t at;int32_t seen;uint16_t speed;int8_t turn;bool on,moved,fast;} TKFEnd;
+static inline void tkf_end_stop(TKFEnd *s){if(s)s->on=false;}
+/* One event of raw counts, before the list takes it; index the item in focus. A count of 1 is dropped, as stock drops it. Small counts
+ * keep the turn alive, as they keep stock's rest timer from firing, but do not turn it round. A gap over TKF_PAUSE_MS is a rest, unless
+ * the event is fast even over that gap: then the screen stood still and the waiting samples came as one sum, in the same turn. */
+static inline void tkf_end_turn(TKFEnd *s,int32_t delta,uint32_t now,int index){
+ if(!s||(delta>=-1&&delta<=1))return;
+ const bool big=delta>TKF_COUNT_MAX||delta<-TKF_COUNT_MAX;
+ const int size=big?TKF_COUNT_MAX:delta<0?-delta:delta,turn=delta<0?-1:1;const uint32_t gap=now-s->at;
+ const bool rest=gap>TKF_PAUSE_MS&&(uint32_t)size*TKF_WINDOW_MS/gap<TKF_UP2;
+ if(!s->on||big||rest||(turn!=s->turn&&size>TKF_NOISE)){*s=(TKFEnd){.at=now,.seen=index,.turn=(int8_t)turn,.on=true};return;}
+ s->at=now;
+ if(index!=s->seen){s->moved=true;s->seen=index;}
+ const int speed=tkf_speed(s->speed,size,gap);s->speed=(uint16_t)(speed>TKF_SPEED_MAX?TKF_SPEED_MAX:speed);
+ if(s->speed>=TKF_UP2)s->fast=true;
+}
+/* The turn brought the list here fast: it stays at the end until a new turn. */
+static inline bool tkf_end_held(const TKFEnd *s){return s&&s->on&&s->moved&&s->fast;}
 #endif

@@ -81,8 +81,9 @@ SAME_FUNCTION_EXCEPTION = ('TIO_STOCK_MESSAGE_ID_MAX', 'same-function: bound and
 RUNTIME_CONSTANTS = ('TIO_STOCK_MENU_CTOR_COUNT', 'TIO_STOCK_MENU_TILE_IMAGE')
 # Decision R3 named one derived constant on 1.0.6.11, the renderer's scroll position (MENU_MOTION + MOTION_POSITION).
 # Stock 1.0.7.22's tile renderer still reads that position (the renderer at 0x1071_0b08 loads it with
-# vldr s16,[r0,#0x240] at +0xc, r0 the menu), but no 1.0.7.22 source does, so the header defines no derived constant
-# and any derived header macro is refused. A port that needs it restores DERIVED_CONSTANT.
+# vldr s16,[r0,#0x240] at +0xc, r0 the menu). On 1.0.7.22 only the knob hook uses it (menu10.c m8_hook_knob), through the
+# motion state it is handed (MOTION_POSITION alone), so the header defines no derived constant and any derived header macro
+# is refused. A port that needs it restores DERIVED_CONSTANT.
 DERIVED_CONSTANT = None
 # The number of context entries over all records, so that a dropped context is noticed.
 CONTEXT_ENTRIES = 156

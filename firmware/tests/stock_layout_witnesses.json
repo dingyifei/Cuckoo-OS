@@ -362,6 +362,32 @@
    "why": "position only: the motion reset stores the same value at several fields, this one among them"
   },
   {
+   "constant": "TIO_STOCK_MOTION_ACCUMULATOR",
+   "n": 1,
+   "where": "call:call:ptr:call:ptr:call:link:nav_ensure_menu@0x6e@0x334@0x16@0x12@0x18@0xe",
+   "at": 66,
+   "shape": "vldr-s",
+   "regs": {
+    "sd": 10,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "the wheel motion step loads its running sum from this field before it adds the count"
+  },
+  {
+   "constant": "TIO_STOCK_MOTION_ACCUMULATOR",
+   "n": 2,
+   "where": "call:call:call:link:nav_ensure_menu@0x6e@0xc4@0x10",
+   "at": 70,
+   "shape": "vstr-s",
+   "regs": {
+    "sd": 15,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "the motion reset stores the same value at several fields, this one among them"
+  },
+  {
    "constant": "TIO_STOCK_MANAGER_MENU",
    "n": 1,
    "where": "link:nav_ensure_menu",
@@ -5565,6 +5591,60 @@
    },
    "transform": "id",
    "why": "the string assignment keeps a size up to the same value in the short form"
+  },
+  {
+   "constant": "TIO_STOCK_STRING_LONG_LENGTH",
+   "n": 1,
+   "where": "call:call:edit:m8_hook_message@0xd4@0x64",
+   "at": 26,
+   "shape": "ldrd-imm8",
+   "regs": {
+    "rt": 5,
+    "rt2": 8,
+    "rn": 1
+   },
+   "transform": "id",
+   "why": "the string copy loads the length and the text address of a long string from this field on"
+  },
+  {
+   "constant": "TIO_STOCK_STRING_LONG_LENGTH",
+   "n": 2,
+   "where": "call:call:call:link:nav_ensure_menu@0x6e@0x1c6@0x8",
+   "at": 44,
+   "shape": "ldrd-imm8",
+   "regs": {
+    "rt": 5,
+    "rt2": 1,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "the string assignment loads the same pair from the same field"
+  },
+  {
+   "constant": "TIO_STOCK_STRING_LONG_TEXT",
+   "n": 1,
+   "where": "call:str:sha256=7c337e2423d50c79af7b87b23ddd70d84d558c2365ab0d85d58bc5cb060366c7,len=73#0@0x138",
+   "at": 42,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "the entry lookup takes a long id's text address from this field"
+  },
+  {
+   "constant": "TIO_STOCK_STRING_LONG_TEXT",
+   "n": 2,
+   "where": "call:call:call:call:link:nav_set_state@0x7a@0x1f4@0x22@0x8",
+   "at": 38,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "the app id getter takes a long id's text address from this field"
   },
   {
    "constant": "TIO_STOCK_STAT_BYTES",

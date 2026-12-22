@@ -7,6 +7,7 @@
 #include "language_state.h"
 #include "../common-v1/knob_detent.h"
 #include "../common-v1/knob_fast.h"
+#include "../common-v1/stock_lang.h"
 #include "../diagnostics-v1/runtime_native.h"
 extern void fm_language_changed(void),fm_sync(void *);
 #include "../menu-grid-v2/menu_config.c"
@@ -62,6 +63,7 @@ typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguag
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
  bool failed,held;   /* held: a rebuild of stock's waits for the open module page (fm_tiles_hold) */
  TKFast fast;   /* the app list's knob turn (tio_knob_counts) */
+ TKFEnd end;   /* the same turn, for the list's joined ends (tio_knob_wrap) */
 #endif
 #if TIO_BOARD_STORE
  TBCfgBlock *board;   /* stage 4a: the stored record's block (heap, made once, never freed); NULL until the board or its family needs it */
@@ -151,7 +153,16 @@ unsigned tio_knob_fast(uint32_t now){return fast_of(find(),now);}
 /* Raw counts over the app list (menu10.c m8_hook_knob): the extra counts for a fast turn, 0 without a control state. The turn's state is
  * here and not in the grid's controller because the list also runs without the grid. */
 int32_t tio_knob_counts(int32_t delta,int index,int count,uint32_t now){
- Control *c=find();return c?tkf_counts(&c->fast,delta,now,count<TKF_LONG?TKF_OFF:fast_of(c,now),index,count):0;
+ Control *c=find();if(!c)return 0;
+ const unsigned level=fast_of(c,now);   /* this also ends an old remote step */
+ if(c->remote_step)tkf_end_stop(&c->end);else tkf_end_turn(&c->end,delta,now,index);
+ return tkf_counts(&c->fast,delta,now,count<TKF_LONG?TKF_OFF:level,index,count);
+}
+/* Stock's sum of this turn went past an end of the app list (menu10.c m8_hook_knob): true when the list goes on at the other end, false when
+ * a fast turn brought it here (knob_fast.h tkf_end_held) or there is no control state. When it goes on, both turns start over there. */
+bool tio_knob_wrap(void){
+ Control *c=find();if(!c||tkf_end_held(&c->end))return false;
+ tkf_stop(&c->fast);tkf_end_stop(&c->end);return true;
 }
 #endif
 /* TMG23 card hold (lock-v1 wheel_read_held, its only caller), LVGL thread, called on each held wheel read that read at least
@@ -159,10 +170,12 @@ int32_t tio_knob_counts(int32_t delta,int index,int count,uint32_t now){
  * end FINISHED with a short count: an ACTIVE session is cancelled here instead (the phone reports "canceled", as for an
  * open detail view). One find(); the live detent is returned exactly as tio_knob_detent() returns it. */
 unsigned tgr_knob_held(uint32_t now){Control *c=find();if(c&&c->knob.state==TK_ACTIVE)tk_cancel(&c->knob,now);return detent_of(c);}
-unsigned tio_lang(void){Control *c=find();return c?c->language.lang:TLG_EN;}
-/* The language for a page drawn before the launcher menu loaded the settings (the PIN lock at boot): the loaded value when
- * there is one, else a read of the stored record with no side effects. */
-unsigned tio_lang_stored(void){Control *c=find();if(c&&c->settings_loaded)return c->language.lang;TLSStored st=tls_load(&tls_io);return st.lang==TLG_ZH?TLG_ZH:TLG_EN;}
+/* The language of our pages: RayNeo's for the glasses (stock_lang.h). The value a phone stored with a TLG message is used only while
+ * RayNeo has none. */
+unsigned tio_lang(void){const unsigned own=tio_stock_lang();if(own!=TIO_LANG_NONE)return own;Control *c=find();return c?c->language.lang:TLG_EN;}
+/* The same for a page drawn before the launcher menu loaded the settings (the PIN lock at boot): RayNeo's language first. Only when there
+ * is none, the loaded value, or else a read of the stored record with no side effects. */
+unsigned tio_lang_stored(void){const unsigned own=tio_stock_lang();if(own!=TIO_LANG_NONE)return own;Control *c=find();if(c&&c->settings_loaded)return c->language.lang;TLSStored st=tls_load(&tls_io);return st.lang==TLG_ZH?TLG_ZH:TLG_EN;}
 unsigned fm_menu_rows(void){Control *c=control();if(c&&!c->settings_loaded){
  c->menu.stored=tml_load(&tml_io);c->tiles.stored=tt_load(&tt_io);if(tlg_state_load(&c->language,&tls_io))fm_language_changed();c->tiles.loaded=true;c->settings_loaded=true;c->pending=true;c->text_due=true;
  }return c?c->menu.stored.rows:3;} /* 1 carousel, 2 or 3 grid rows; tml_load only returns those */
@@ -235,8 +248,11 @@ void tgr_runtime_snapshot(TDSample *s){
  if(!s)return;s->caps=TD_CAPS_SENT;s->detent=tio_knob_detent(); /* the persisted D (400 when none is stored), with or without a control state */
  s->extension_valid&=TD_EXT_NAND;s->tile_generation=s->settings_flags=0;s->language=s->language_source=0;
  s->calibration_state=0;s->calibration_window=s->calibration_elapsed=s->calibration_samples=s->calibration_sequence=0;s->calibration_net=0;s->calibration_absolute=0;
+ /* The language our pages use: RayNeo's, known with or without a control state, or else the stored one once it is loaded. */
+ const unsigned own=tio_stock_lang();
+ if(own!=TIO_LANG_NONE){s->extension_valid|=TD_EXT_LANGUAGE;s->language=(uint8_t)own;s->language_source=TLG_SOURCE_GLASSES;}
  Control *c=find();if(!c)return;
- if(c->settings_loaded){s->extension_valid|=TD_EXT_TILES|TD_EXT_LANGUAGE;s->tile_generation=c->tiles.stored.generation;s->language=c->language.lang;s->language_source=c->language.source;s->settings_flags=(c->tiles.stored.readable?1u:0u)|(c->language.stored.readable?2u:0u)|(c->pending?4u:0u);}
+ if(c->settings_loaded){s->extension_valid|=TD_EXT_TILES|TD_EXT_LANGUAGE;s->tile_generation=c->tiles.stored.generation;if(own==TIO_LANG_NONE){s->language=c->language.lang;s->language_source=c->language.source;}s->settings_flags=(c->tiles.stored.readable?1u:0u)|(c->language.stored.readable?2u:0u)|(c->pending?4u:0u);}
  tk_poll(&c->knob,stream_tick(),allowed()&&c->menu_app&&fm_menu_plain(c->menu_app));
  if(c->knob.window){s->extension_valid|=TD_EXT_CALIBRATION;s->calibration_state=c->knob.state;s->calibration_window=c->knob.window;s->calibration_elapsed=c->knob.elapsed;s->calibration_samples=c->knob.samples;s->calibration_net=c->knob.net;s->calibration_absolute=c->knob.absolute;s->calibration_sequence=c->knob.sequence;}
 }
@@ -269,9 +285,9 @@ static void tick(void *t){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_US
 }
 /* The input device of an LVGL type (2 = the keypad, 4 = the encoder) is tio_indev_of_type (notif-v1/notif_card_up.c), the
  * same 16-step walk this file had, shared with the knob paging callback. */
-/* Raw counts for one remote step. In the launcher the menu hook (m8_hook_wheel) steps one item per D raw counts itself, and so do the TIO pages
- * (wheel_input.h, music_input.h), D being the live detent (tio_knob_detent), so the launcher gets D: exactly one item or one page step, whatever D
- * is. In stock apps the simulated encoder step moves one item; the raw counts feed the input service's accumulator (threshold 900, path not
+/* Raw counts for one remote step. In the launcher it is D, the live detent (tio_knob_detent), 300 to 600. On 1.0.7.22 stock's app list takes 295
+ * to 882 counts from rest as one app, so D is one app there, past an end too; the TIO pages (wheel_input.h, music_input.h) take D as one step.
+ * In stock apps the simulated encoder step moves one item; the raw counts feed the input service's accumulator (threshold 900, path not
  * decoded); 600 (TK_DETENT_LEGACY) is kept from TMG11. */
 static unsigned inject_counts(void){const char *top=nav_top_app();return top&&!strcmp(top,"com.rayneo.liteos.launcher")?tio_knob_detent():TK_DETENT_LEGACY;}
 static unsigned inject(unsigned op){

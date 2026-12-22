@@ -27,6 +27,9 @@ app table by id. The chain, every step decoded from the image:
 4. The module's own record ids (menu_records.h m8_record_ids, the ids of the module tiles in stock's list) are none of
    the 11 ids stock's lookup knows: m8_records_append drops every stock record that carries one of our ids, so a
    collision would hide a stock app. Ids that reach stock's list from elsewhere (a service's stored list) are not seen.
+5. The names in focus_list.h's fm_app_art are the nine table names, each with the icon row of its app, and neither of the
+   two other ids is there. The glasses match RayNeo's tiles by these names; an app that a later RayNeo release renames
+   would silently go back to its own picture.
 
 Prints names as SHA-256 and length only. The source holds no stock address, so rebase_apply's leftover scan of tests/
 stays clean.
@@ -36,7 +39,7 @@ own route). It must be the one string literal in nav_service.c's stock_navigatio
 the same stock entry, so a stock rename fails here for both files.
 
   python3 -I firmware/tests/remote_app_name_test.py --stock <the tree's stock ZIP> [--remote <remote_native.c>]
-      [--nav <nav_service.c>] [--records <menu_records.h>]
+      [--nav <nav_service.c>] [--records <menu_records.h>] [--list <focus_list.h>]
 """
 from pathlib import Path
 import argparse, hashlib, importlib.util, json, re, struct, zipfile
@@ -44,6 +47,7 @@ import argparse, hashlib, importlib.util, json, re, struct, zipfile
 FW = Path(__file__).resolve().parents[1]
 NAVIGATION_ENTRY = 4
 LAUNCHER_SHAPE = {'1.0.6.11': (8, 16), '1.0.7.22': (9, 20)}   # stockBase: (entries, entry bytes) of stock's launcher table
+ICONS_10722 = ('recorder', 'live-captions', 'live-assist', 'todo', 'map', 'teleprompter', 'lifelog', 'do-not-disturb', 'translation')   # each entry's icon (tools/encode_icons.py NAMES), in the table's order
 EXTRA_IDS_10722 = 2                                          # ids the 1.0.7.22 entry lookup compares beside the table
 
 
@@ -198,6 +202,7 @@ def main():
     ap_.add_argument('--remote', type=Path, default=FW/'src/global-remote-v1/remote_native.c')
     ap_.add_argument('--nav', type=Path, default=FW/'src/navigation-runtime-v1/nav_service.c')
     ap_.add_argument('--records', type=Path, default=FW/'src/music-runtime-v1/menu_records.h')
+    ap_.add_argument('--list', type=Path, default=FW/'src/focus-v1/focus_list.h')
     a = ap_.parse_args()
     base = tree_base()
     rebase = load(FW/'tools/rebase_apply.py', 'remote_app_name_rebase')
@@ -216,6 +221,13 @@ def main():
         clash = [n for n, i in enumerate(ids) if i in names or i in extra]
         assert not clash, 'menu_records.h: module record ids %s are ids stock looks up' % clash
         ours = '; none of the %d module record ids is one of the %d ids stock looks up' % (len(ids), len(names) + len(extra))
+        art = app_art(a.list)
+        icons = load(FW/'tools/encode_icons.py', 'remote_app_name_icons').NAMES
+        want = {name: icons.index(icon) for name, icon in zip(names, ICONS_10722, strict=True)}
+        wrong = [n for n, name in enumerate(names) if art.get(name) != want[name]]
+        assert not wrong, 'focus_list.h: fm_app_art has no or another icon row for the stock entries %s' % wrong
+        assert not set(art) - set(names), 'focus_list.h: fm_app_art names an app that is not in the stock table'
+        ours += '; the %d apps that get our icons are the table, each with its own icon row' % len(art)
     print('PASS remote app name: stock launcher table %#x (%d entries, read through %s) entry %d names the '
           'app input_allowed admits and the one stock_navigation compares with (sha256=%s,len=%d)%s' % (
               table, len(names), how, NAVIGATION_ENTRY, hashlib.sha256(nav).hexdigest(), len(nav), ours))
@@ -234,6 +246,17 @@ def one_literal(path, function):
     literals = re.findall(r'"((?:\\.|[^"\\])*)"', text[head.end():i - 1])
     assert len(literals) == 1, '%s must hold exactly one string literal, found %d' % (function, len(literals))
     return literals[0].encode()
+
+
+def app_art(path):
+    """The apps that get our icons: name -> icon row, from the FM_APP_ART pairs of fm_app_art[] in focus_list.h."""
+    head = re.search(r'fm_app_art\[FM_APPS\]\s*=\s*\{(.*?)\};', path.read_text(), re.S)
+    assert head, 'focus_list.h: no fm_app_art[FM_APPS] initializer'
+    pairs = re.findall(r'FM_APP_ART\("([^"\\]*)",(\d+)\)', head.group(1))
+    assert head.group(1).count('"') == 2 * len(pairs), 'focus_list.h: fm_app_art holds text outside FM_APP_ART pairs'
+    art = {name.encode(): int(row) for name, row in pairs}
+    assert len(art) == len(pairs), 'focus_list.h: fm_app_art names an app twice'
+    return art
 
 
 def record_ids(path):

@@ -208,18 +208,22 @@ int main(void){
  * tmg9_wheel_host_test.py slices menu10.c's m8_hook_knob (the entry of stock's knob listener), m8_hook_wheel (the calibration observer
  * and the page routing) and m8_page_up, unchanged, into wheel_hook.inc. The rules: with no module page up, stock's knob step gets the
  * raw count unscaled (stock's own rate; no D stepping on 1.0.7.22), plus the extra of the fast-turn rule when the setting is on and the
- * turn is fast (cases 1 to 6 run with the setting off, case 7 with it on), and fm_sync runs right after it in the same event, so the grid's
- * focus is the selection stock stored in that step; with a page up the page gets the delta and stock's list does not move; an
- * unarmed menu, or a motion state that is not this menu's, is stock's alone. The hook never writes the selected index itself.
- * The stock model: a motion state at TIO_STOCK_MENU_MOTION whose user word (TIO_STOCK_MOTION_USER) is the menu; its step moves a float
- * position by the count over a rate, clamps it to the items (no wrap), and when the rounded index changes stores it at
- * TIO_STOCK_MENU_SELECTED and sets the position to it, as stock does, so an item is half a rate of counts. The rate is this
- * model's (any positive rate will do: the hook must pass the count through, whatever stock does with it). */
+ * turn is fast (cases 1 to 6 run with the setting off, case 7 with it on). When that step takes stock's running sum half a tile past an end,
+ * and the turn did not come there fast, the list goes on at the other end: one jump to the tile next to it and one stock step back onto it.
+ * fm_sync runs last in the same event, so the grid's focus is the selection stock stored; with a page up the page gets the delta and stock's
+ * list does not move; an unarmed menu, or a motion state that is not this menu's, is stock's alone. The hook never writes the selected index.
+ * The stock model works on the motion state at TIO_STOCK_MENU_MOTION, whose user word (TIO_STOCK_MOTION_USER) is the menu, with stock's own
+ * numbers: 0.0017 tiles a count, half of that after the first single step of a turn, a running sum that is set to the tile at every change of
+ * tile and runs on past the ends, an index that stays at them, and 100 ms of rest that put the sum back on the tile. Like stock with its
+ * spring on, a step never writes the position the row is drawn at: the 16 ms tick does, and there is none here. */
 static int FAILS;
 #define CHECK(c) do{if(!(c)){FAILS++;if(FAILS<=12)fprintf(stderr,"FAIL line %d: %s (%s)\n",__LINE__,#c,CASE);}}while(0)
 static char CASE[160];
 _Alignas(16) static uint8_t A[TIO_STOCK_MENU_BYTES],B[TIO_STOCK_MENU_BYTES];   /* the menu object; another object whose motion state uses the same listener */
+static uint8_t *const MOTION=A+TIO_STOCK_MENU_MOTION;   /* this menu's motion state */
 static uint32_t *word(void *app,unsigned off){return (uint32_t *)(void *)((uint8_t *)app+off);}
+static float *real(unsigned off){return (float *)(void *)(MOTION+off);}
+static int selected(void){return (int)*word(A,TIO_STOCK_MENU_SELECTED);}
 static void *ptr(void *p,unsigned off){void *v;memcpy(&v,(uint8_t *)p+off,sizeof v);return v;}
 static void put(void *p,unsigned off,void *v){memcpy((uint8_t *)p+off,&v,sizeof v);}
 static M8NativeTail T;static bool UNARMED;static M8NativeTail *tail(void *a){return a==A&&!UNARMED?&T:NULL;}
@@ -236,107 +240,171 @@ static uint32_t NOW=1000;static uint32_t stream_tick(void){return NOW;}
 static int OBSERVED,OBSERVES;static void tgr_knob_observe(void *a,int d,uint32_t n){assert(a==A&&n==NOW);OBSERVED=d;OBSERVES++;}   /* the calibration observer */
 static unsigned DETENTS;unsigned tio_knob_detent(void){DETENTS++;return 400;}   /* the hook-owned D of 1.0.6.11: never read on 1.0.7.22 */
 unsigned tio_lang(void){return 0;}   /* focus_menu.o reads the module language */
-/* stock's knob step (link.ld stock_knob), as the model above */
-enum {RATE=588};static int COUNT,STOCK_CALLS,SEQ,KNOB_SEQ;static int32_t STOCK_LAST;static void *STOCK_MOTION;static float POS;
+/* stock's knob listener (link.ld stock_knob) and its jump to a tile (stock_motion_jump), as the model above. INDEX and STEP are fields of
+ * the motion state that only stock uses. GATE: stock takes input; DIR: its direction byte; LATE: its rest timer has not run yet. */
+enum {INDEX=TIO_STOCK_MOTION_COUNT+4,STEP=13,REST_MS=100};
+static int COUNT,STOCK_CALLS,JUMPS,FEEDBACKS,SEQ,KNOB_SEQ;static int32_t STOCK_LAST,GOT[2];static void *STOCK_MOTION;
+static bool GATE,DIR,LATE;static uint32_t LAST;
+static struct {int stock,jumps,feedbacks,syncs,observes,selected;float drawn;} WAS;   /* the state before the last event */
 static void stock_knob(int32_t delta,void *motion){
- STOCK_CALLS++;STOCK_LAST=delta;STOCK_MOTION=motion;KNOB_SEQ=++SEQ;if(motion!=A+TIO_STOCK_MENU_MOTION)return;
- POS+=(float)delta/(float)RATE;if(POS<0)POS=0;if(POS>(float)(COUNT-1))POS=(float)(COUNT-1);
- int idx=(int)(POS+0.5f);if((uint32_t)idx!=*word(A,TIO_STOCK_MENU_SELECTED)){*word(A,TIO_STOCK_MENU_SELECTED)=(uint32_t)idx;POS=(float)idx;}
+ if(STOCK_CALLS-WAS.stock<2)GOT[STOCK_CALLS-WAS.stock]=delta;
+ STOCK_CALLS++;STOCK_LAST=delta;STOCK_MOTION=motion;KNOB_SEQ=++SEQ;
+ if(motion!=MOTION||!GATE||(delta>=-1&&delta<=1))return;
+ const int at=(int)*word(MOTION,INDEX);LAST=NOW;
+ float sum=*real(TIO_STOCK_MOTION_ACCUMULATOR)+(DIR?(float)delta:-(float)delta)*0.0017f*(MOTION[STEP]==1?.5f:1.f);
+ const float in=sum<0?0:sum>(float)(COUNT-1)?(float)(COUNT-1):sum;const int to=(int)(in+.5f);
+ if(to!=at){*word(MOTION,INDEX)=(uint32_t)to;sum=(float)to;MOTION[STEP]=!MOTION[STEP]&&abs(to-at)==1?1:2;FEEDBACKS++;}
+ *word(A,TIO_STOCK_MENU_SELECTED)=(uint32_t)to;*real(TIO_STOCK_MOTION_ACCUMULATOR)=sum;
+}
+static void stock_motion_jump(void *motion,int to){
+ CHECK(motion==MOTION);JUMPS++;SEQ++;to=to<0?0:to>COUNT-1?COUNT-1:to;
+ *word(MOTION,INDEX)=(uint32_t)to;*real(TIO_STOCK_MOTION_POSITION)=*real(TIO_STOCK_MOTION_ACCUMULATOR)=(float)to;MOTION[STEP]=0;
 }
 /* fm_sync (focus_menu_native.c): the grid reads [app+selected]; here it records what it saw and when */
 static int SYNCS,SYNC_SEQ,SYNC_SEEN;
-void fm_sync(void *app){assert(app==A);SYNCS++;SYNC_SEQ=SEQ;SYNC_SEEN=(int)*word(A,TIO_STOCK_MENU_SELECTED);}
+void fm_sync(void *app){assert(app==A);SYNCS++;SYNC_SEQ=SEQ;SYNC_SEEN=selected();}
 void m8_hook_wheel(void *,int);
 /* stock's shortcut chooser: up while its cover word is set */
 static uint8_t CHOOSER[TIO_STOCK_CHOOSER_COVER+sizeof(void *)];static void *stock_chooser(void){return CHOOSER;}
 static void cover(bool up){put(CHOOSER,TIO_STOCK_CHOOSER_COVER,up?CHOOSER:NULL);}
-/* remote_native.c tio_knob_counts, with the real rule and a level the test sets */
-static unsigned LEVEL;static TKFast FAST;static int ASKS;static int32_t MORE;
+/* remote_native.c tio_knob_counts and tio_knob_wrap, with the real rules, a level the test sets and REMOTE for a step of the phone remote */
+static unsigned LEVEL;static TKFast FAST;static TKFEnd END;static bool REMOTE;static int ASKS;static int32_t MORE;
 int32_t tio_knob_counts(int32_t delta,int index,int count,uint32_t now){
- ASKS++;CHECK(index==(int)*word(A,TIO_STOCK_MENU_SELECTED)&&count==COUNT&&now==NOW);return MORE=tkf_counts(&FAST,delta,now,LEVEL,index,count);
+ ASKS++;CHECK(index==selected()&&count==COUNT&&now==NOW);
+ if(REMOTE)tkf_end_stop(&END);else tkf_end_turn(&END,delta,now,index);
+ return MORE=tkf_counts(&FAST,delta,now,REMOTE?TKF_OFF:LEVEL,index,count);
 }
+bool tio_knob_wrap(void){if(tkf_end_held(&END))return false;tkf_stop(&FAST);tkf_end_stop(&END);return true;}
 #include "wheel_hook.inc"
 static void reset(int count,int start){
  cover(false);
  memset(A,0,sizeof A);memset(B,0,sizeof B);put(A+TIO_STOCK_MENU_MOTION,TIO_STOCK_MOTION_USER,A);put(B+TIO_STOCK_MENU_MOTION,TIO_STOCK_MOTION_USER,B);
- COUNT=count;POS=(float)start;*word(A,TIO_STOCK_MENU_SELECTED)=(uint32_t)start;memset(&T,0,sizeof T);UNARMED=false;
+ COUNT=count;*word(MOTION,TIO_STOCK_MOTION_COUNT)=(uint32_t)count;*word(MOTION,INDEX)=*word(A,TIO_STOCK_MENU_SELECTED)=(uint32_t)start;
+ *real(TIO_STOCK_MOTION_POSITION)=*real(TIO_STOCK_MOTION_ACCUMULATOR)=(float)start;
+ memset(&T,0,sizeof T);UNARMED=false;GATE=DIR=true;LATE=REMOTE=false;LAST=NOW;
  CAMERA_UP=APPS_UP=FOCUS_UP=MUSIC_UP=NAV_UP=TUNER_UP=false;memset(PAGE_DELTA,0,sizeof PAGE_DELTA);memset(PAGE_CALLS,0,sizeof PAGE_CALLS);
- STOCK_CALLS=SYNCS=OBSERVES=0;SEQ=KNOB_SEQ=SYNC_SEQ=0;STOCK_LAST=0;STOCK_MOTION=NULL;
- *word(A,TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=(uint32_t)count;FAST=(TKFast){0};ASKS=0;MORE=0;
+ STOCK_CALLS=JUMPS=FEEDBACKS=SYNCS=OBSERVES=0;SEQ=KNOB_SEQ=SYNC_SEQ=0;STOCK_LAST=0;STOCK_MOTION=NULL;memset(&WAS,0,sizeof WAS);
+ FAST=(TKFast){0};END=(TKFEnd){0};ASKS=0;MORE=0;
 }
-static void turn(void *menu,int32_t raw){m8_hook_knob(raw,(uint8_t *)menu+TIO_STOCK_MENU_MOTION);NOW+=5;}
-/* After one event of an armed menu with no page up: stock got the count once, unscaled (and the rule's extra), the observer saw it first, fm_sync ran once
- * after stock's step and saw the index stock stored. */
-static void stock_moved(int32_t raw,int calls,int syncs,int observes){
- CHECK(STOCK_CALLS==calls+1&&STOCK_LAST==raw+MORE&&STOCK_MOTION==A+TIO_STOCK_MENU_MOTION);
- CHECK(OBSERVES==observes+1&&OBSERVED==(int)raw);
- CHECK(SYNCS==syncs+1&&SYNC_SEQ==KNOB_SEQ&&SYNC_SEEN==(int)*word(A,TIO_STOCK_MENU_SELECTED));
- CHECK((int)*word(A,TIO_STOCK_MENU_SELECTED)==(int)(POS+0.5f));
+/* One event, `gap` ms after the one before; stock's rest timer first. */
+static void turn(void *menu,uint32_t gap,int32_t raw){
+ NOW+=gap;if(NOW-LAST>=REST_MS&&!LATE){*real(TIO_STOCK_MOTION_ACCUMULATOR)=(float)(int)*word(MOTION,INDEX);MOTION[STEP]=0;}
+ WAS.stock=STOCK_CALLS;WAS.jumps=JUMPS;WAS.feedbacks=FEEDBACKS;WAS.syncs=SYNCS;WAS.observes=OBSERVES;WAS.selected=selected();WAS.drawn=*real(TIO_STOCK_MOTION_POSITION);
+ m8_hook_knob(raw,(uint8_t *)menu+TIO_STOCK_MENU_MOTION);
 }
+/* After one event of an armed menu with no page up: the observer saw the count first; stock got it once, unscaled, with the rule's extra; fm_sync
+ * ran once, after stock's last step, and saw the index stock stored. Over an end there is one jump more, one step back of a tile's counts and
+ * one feedback, and before any tick the list stands on the end app with the row half a tile outside it; else the row is not touched. */
+static bool stock_moved(int32_t raw){
+ const bool over=JUMPS!=WAS.jumps;
+ CHECK(OBSERVES==WAS.observes+1&&OBSERVED==(int)raw);
+ CHECK(GOT[0]==raw+MORE&&STOCK_CALLS==WAS.stock+(over?2:1)&&STOCK_MOTION==MOTION);
+ CHECK(SYNCS==WAS.syncs+1&&SYNC_SEQ==KNOB_SEQ&&SYNC_SEQ==SEQ&&SYNC_SEEN==selected()&&selected()==(int)*word(MOTION,INDEX));
+ if(!over){CHECK(*real(TIO_STOCK_MOTION_POSITION)==WAS.drawn);return false;}
+ const int last=COUNT-1,to=WAS.selected==last?0:last;
+ CHECK(JUMPS==WAS.jumps+1&&GOT[1]==(raw<0?TKF_TILE_COUNTS:-TKF_TILE_COUNTS)&&FEEDBACKS==WAS.feedbacks+1);
+ CHECK((WAS.selected==0||WAS.selected==last)&&WAS.selected!=to&&selected()==to&&*real(TIO_STOCK_MOTION_ACCUMULATOR)==(float)to&&MOTION[STEP]==1);
+ CHECK(*real(TIO_STOCK_MOTION_POSITION)==(to?(float)COUNT-.5f:-.5f));
+ return true;
+}
+/* An event of the plain list with its checks; true when the list went over an end. */
+static bool go(uint32_t gap,int32_t raw){turn(A,gap,raw);return stock_moved(raw);}
+/* A fast turn of 60 events of 100 counts to the end it goes to. */
+static void spin(int sign){for(int e=0;e<60;e++)go(16,sign*100);}
+/* One careful notch after a rest: 600 counts in small events. */
+static void notch(int sign){for(int e=0;e<24;e++)go(e?16:200,sign*25);}
 int main(void){
- static const int32_t deltas[]={1,-1,8,-8,25,-25,50,-50,294,-294,587,-587,588,-588,600,-600,1000,-1000,1176,-1176,100000,-100000,INT32_MAX,INT32_MIN};
- /* 1. Every count, from every item of every list size the grid can have (1..64 items): stock's step gets it unscaled, then the grid. */
- for(int count=1;count<=64;count+=count<12?1:13)for(unsigned di=0;di<sizeof deltas/sizeof *deltas;di++)for(int start=0;start<count;start+=count/4+1){
-  snprintf(CASE,sizeof CASE,"count=%d delta=%d start=%d",count,(int)deltas[di],start);reset(count,start);
-  int c=STOCK_CALLS,s=SYNCS,o=OBSERVES;turn(A,deltas[di]);stock_moved(deltas[di],c,s,o);
+ static const int32_t deltas[]={1,-1,8,-8,25,-25,50,-50,294,-294,295,-295,587,-587,588,-588,600,-600,1000,-1000,1176,-1176,100000,-100000,INT32_MAX,INT32_MIN};
+ /* 1. Every count, from every item of every list size the grid can have (1..64 items): stock's step gets it unscaled, then the grid. From
+  * the end app outward, 295 counts or more are the app at the other end; from any other app the list stops at the end. */
+ for(int count=1;count<=64;count+=count<12?1:13)for(unsigned di=0;di<sizeof deltas/sizeof *deltas;di++)for(int start=0;start<count;start++){
+  const int32_t d=deltas[di];snprintf(CASE,sizeof CASE,"count=%d delta=%d start=%d",count,(int)d,start);reset(count,start);
+  const bool out=count>1&&(d>=295?start==count-1:d<=-295&&start==0);const double free=start+d*.0017+.5;
+  CHECK(go(5,d)==out&&selected()==(out?(start?0:count-1):free<0?0:free>count-1?count-1:(int)free));
  }
- /* 2. A gesture across the list and back: the grid's focus is stock's index after every event, tile by tile at stock's rate; at the
-  * ends stock clamps and the hook adds no wrap. */
- for(int sign=-1;sign<=1;sign+=2)for(int chunk=25;chunk<=200;chunk+=175){
-  const int count=17,start=sign>0?0:count-1;snprintf(CASE,sizeof CASE,"gesture sign=%d chunk=%d",sign,chunk);reset(count,start);
-  int moves=0,last=start;
-  for(int e=0;e<(count+2)*RATE/chunk;e++){int c=STOCK_CALLS,s=SYNCS,o=OBSERVES;turn(A,sign*chunk);stock_moved(sign*chunk,c,s,o);
-   int at=(int)*word(A,TIO_STOCK_MENU_SELECTED);if(at!=last){CHECK(at==last+sign);moves++;last=at;}}
-  CHECK(moves==count-1&&last==(sign>0?count-1:0)&&SYNC_SEEN==last);   /* every tile once, ending at the far end: no wrap */
-  turn(A,sign*RATE);CHECK((int)*word(A,TIO_STOCK_MENU_SELECTED)==last);
+ /* 2. A slow gesture twice round the list: the grid's focus is stock's index after every event, app by app at stock's rate, over the end too. */
+ for(int sign=-1;sign<=1;sign+=2)for(int slow=0;slow<2;slow++){
+  const int count=17,chunk=slow?200:25;snprintf(CASE,sizeof CASE,"gesture sign=%d chunk=%d",sign,chunk);reset(count,8);
+  int moves=0,events=0;
+  while(JUMPS<2&&events<4000){const int at=selected();go(slow?99:16,sign*chunk);events++;
+   if(selected()!=at){CHECK(selected()==(at+sign+count)%count);moves++;}}
+  CHECK(JUMPS==2&&moves==count+9&&SYNC_SEEN==selected());
+ }
+ /* 2b. The counts it takes from rest on either end, with stock's direction byte both ways: as for any app. One event reaches the end or
+  * goes over it, never both. */
+ for(int dir=0;dir<2;dir++)for(int up=0;up<2;up++){
+  const int sign=(up!=0)==(dir!=0)?1:-1,from=up?16:0,to=up?0:16;snprintf(CASE,sizeof CASE,"from rest dir=%d up=%d",dir,up);
+  reset(17,from);DIR=dir;CHECK(!go(16,sign*294)&&selected()==from);CHECK(!go(16,sign)&&selected()==from);CHECK(go(16,sign*2)&&selected()==to);
+  reset(17,from);DIR=dir;CHECK(go(16,sign*295)&&selected()==to);
+  reset(17,up?15:1);DIR=dir;CHECK(!go(16,sign*4000)&&selected()==from);
+  /* 2c. one careful notch is one app */
+  snprintf(CASE,sizeof CASE,"notch dir=%d up=%d",dir,up);reset(17,from);DIR=dir;notch(sign);CHECK(selected()==to&&JUMPS==1);
+  /* 2e. while stock takes no input the turn does not build up, and nothing goes over the end */
+  snprintf(CASE,sizeof CASE,"blocked dir=%d up=%d",dir,up);reset(17,from);DIR=dir;GATE=false;for(int e=0;e<30;e++)CHECK(!go(16,sign*50));CHECK(selected()==from);
+  GATE=true;CHECK(!go(16,sign*250)&&selected()==from);CHECK(go(16,sign*50)&&selected()==to);
+  /* 2f. a step of the phone remote is one event of 300 to 600 counts and one app, after a rest; right after a held turn stock's sum still
+   * stands past the end, so that step goes nowhere, as before */
+  for(int step=300;step<=600;step+=50){
+   snprintf(CASE,sizeof CASE,"remote %d dir=%d up=%d",step,dir,up);reset(17,from);DIR=dir;REMOTE=true;CHECK(go(16,sign*step)&&selected()==to&&JUMPS==1);
+   for(int rested=0;rested<2;rested++){reset(17,8);DIR=dir;spin(sign);CHECK(selected()==from&&!JUMPS);REMOTE=true;CHECK(go(rested?100:16,sign*step)==(rested!=0)&&selected()==(rested?to:from));}
+  }
+ }
+ /* 2g. Lists of any length: one app never jumps, two and more go round, one notch an app. */
+ for(int count=1;count<=9;count++)for(int sign=-1;sign<=1;sign+=2){
+  snprintf(CASE,sizeof CASE,"round count=%d sign=%d",count,sign);reset(count,0);
+  for(int k=1;k<=2*count;k++){notch(sign);CHECK(selected()==((sign*k)%count+count)%count);}
+  CHECK(JUMPS==(count>1?2:0));
  }
  /* 3. A module page up: the page gets the count and stock's list does not move; no fm_sync. The observer still sees it. */
  {bool *up[]={&CAMERA_UP,&APPS_UP,&FOCUS_UP,&MUSIC_UP,NULL,&TUNER_UP};
   for(unsigned k=0;k<6;k++)for(unsigned di=0;di<sizeof deltas/sizeof *deltas;di+=3){
    snprintf(CASE,sizeof CASE,"page %u delta=%d",k,(int)deltas[di]);reset(17,5);if(k!=4)*up[k]=true;else T.page=(M8Page *)(void *)B;
-   turn(A,deltas[di]);CHECK(STOCK_CALLS==0&&SYNCS==0&&OBSERVES==1&&ASKS==0&&*word(A,TIO_STOCK_MENU_SELECTED)==5);
+   turn(A,5,deltas[di]);CHECK(STOCK_CALLS==0&&JUMPS==0&&SYNCS==0&&OBSERVES==1&&ASKS==0&&selected()==5);
    CHECK(PAGE_CALLS[k]==1&&PAGE_DELTA[k]==(int)deltas[di]);for(unsigned j=0;j<6;j++)if(j!=k)CHECK(PAGE_CALLS[j]==0);}}
  /* the navigation page takes the knob for itself: nothing moves */
- snprintf(CASE,sizeof CASE,"navigation page");reset(17,5);NAV_UP=true;turn(A,600);CHECK(STOCK_CALLS==0&&SYNCS==0&&OBSERVES==1&&*word(A,TIO_STOCK_MENU_SELECTED)==5);
+ snprintf(CASE,sizeof CASE,"navigation page");reset(17,5);NAV_UP=true;turn(A,5,600);CHECK(STOCK_CALLS==0&&JUMPS==0&&SYNCS==0&&OBSERVES==1&&selected()==5);
  for(unsigned j=0;j<6;j++)CHECK(PAGE_CALLS[j]==0);
  /* 3b. Stock's shortcut chooser over an open page: neither the page nor stock's list moves; when it goes, the page has the
   * knob again. Over the plain list the knob stays stock's, as in stock. */
  {bool *up[]={&CAMERA_UP,&APPS_UP,&FOCUS_UP,&MUSIC_UP,&NAV_UP,NULL,&TUNER_UP};
   for(unsigned k=0;k<7;k++){snprintf(CASE,sizeof CASE,"chooser over page %u",k);reset(17,5);if(k!=5)*up[k]=true;else T.page=(M8Page *)(void *)B;
-   cover(true);turn(A,900);turn(A,-900);CHECK(STOCK_CALLS==0&&SYNCS==0&&OBSERVES==2&&*word(A,TIO_STOCK_MENU_SELECTED)==5);
+   cover(true);turn(A,5,900);turn(A,5,-900);CHECK(STOCK_CALLS==0&&JUMPS==0&&SYNCS==0&&OBSERVES==2&&selected()==5);
    for(unsigned j=0;j<6;j++)CHECK(PAGE_CALLS[j]==0);
-   cover(false);turn(A,900);{int calls=0;for(unsigned j=0;j<6;j++)calls+=PAGE_CALLS[j];CHECK(calls==(k==4?0:1)&&STOCK_CALLS==0);}}
-  snprintf(CASE,sizeof CASE,"chooser over the list");reset(17,5);cover(true);turn(A,900);CHECK(STOCK_CALLS==1&&STOCK_LAST==900&&SYNCS==1);}
- /* 4. An unarmed menu: stock's knob alone, unscaled; no observer, no page routing, no fm_sync. */
- for(int sign=-1;sign<=1;sign+=2){snprintf(CASE,sizeof CASE,"unarmed sign=%d",sign);reset(17,5);UNARMED=true;CAMERA_UP=true;T.page=(M8Page *)(void *)B;
-  turn(A,sign*900);CHECK(STOCK_CALLS==1&&ASKS==0&&STOCK_LAST==sign*900&&SYNCS==0&&OBSERVES==0&&PAGE_CALLS[0]==0&&PAGE_CALLS[4]==0);}
+   cover(false);turn(A,5,900);{int calls=0;for(unsigned j=0;j<6;j++)calls+=PAGE_CALLS[j];CHECK(calls==(k==4?0:1)&&STOCK_CALLS==0&&JUMPS==0);}}
+  snprintf(CASE,sizeof CASE,"chooser over the list");reset(17,5);cover(true);turn(A,5,900);CHECK(STOCK_CALLS==1&&STOCK_LAST==900&&SYNCS==1&&JUMPS==0);}
+ /* 4. An unarmed menu: stock's knob alone, unscaled; no observer, no page routing, no fm_sync, and stock's stop at the end. */
+ for(int sign=-1;sign<=1;sign+=2){snprintf(CASE,sizeof CASE,"unarmed sign=%d",sign);reset(17,sign>0?16:0);UNARMED=true;CAMERA_UP=true;T.page=(M8Page *)(void *)B;
+  turn(A,5,sign*900);CHECK(STOCK_CALLS==1&&JUMPS==0&&ASKS==0&&STOCK_LAST==sign*900&&SYNCS==0&&OBSERVES==0&&PAGE_CALLS[0]==0&&PAGE_CALLS[4]==0&&selected()==(sign>0?16:0));}
  /* 5. A motion state that is not this menu's (its user word names another object): stock's alone. */
- snprintf(CASE,sizeof CASE,"foreign motion");reset(17,5);turn(B,600);CHECK(STOCK_CALLS==1&&STOCK_LAST==600&&STOCK_MOTION==B+TIO_STOCK_MENU_MOTION&&SYNCS==0&&OBSERVES==0);
- reset(17,5);put(A+TIO_STOCK_MENU_MOTION,TIO_STOCK_MOTION_USER,B);turn(A,600);CHECK(STOCK_CALLS==1&&SYNCS==0&&OBSERVES==0);
+ snprintf(CASE,sizeof CASE,"foreign motion");reset(17,5);turn(B,5,600);CHECK(STOCK_CALLS==1&&JUMPS==0&&STOCK_LAST==600&&STOCK_MOTION==B+TIO_STOCK_MENU_MOTION&&SYNCS==0&&OBSERVES==0);
+ reset(17,16);put(MOTION,TIO_STOCK_MOTION_USER,B);turn(A,5,600);CHECK(STOCK_CALLS==1&&JUMPS==0&&SYNCS==0&&OBSERVES==0);
  /* 6. m8_hook_wheel alone (the hook the knob calls first) never moves stock's list and never steps by D on 1.0.7.22. */
- snprintf(CASE,sizeof CASE,"wheel hook");reset(17,5);m8_hook_wheel(A,1200);CHECK(STOCK_CALLS==0&&SYNCS==0&&OBSERVES==1&&*word(A,TIO_STOCK_MENU_SELECTED)==5);
+ snprintf(CASE,sizeof CASE,"wheel hook");reset(17,16);m8_hook_wheel(A,1200);CHECK(STOCK_CALLS==0&&JUMPS==0&&SYNCS==0&&OBSERVES==1&&selected()==16);
  CHECK(DETENTS==0);
- /* 7. Fast turns on. The same turn, slow and fast, with the setting off and on: 24 events of 100 counts are eight tiles, three events each;
-  * the rule adds nothing in the first TKF_EXACT. */
- int far[TKF_LEVELS][2];
+ /* 7. Fast turns on. The same turn, slow and fast, with the setting off and on: 24 events of 100 counts from app 3 of 40; the rule adds
+  * nothing in the first TKF_EXACT. */
  for(LEVEL=0;LEVEL<TKF_LEVELS;LEVEL++)for(int fast=0;fast<2;fast++){
+  static const int far[TKF_LEVELS]={10,11,16};
   snprintf(CASE,sizeof CASE,"level %u fast %d",LEVEL,fast);reset(40,3);
-  for(int e=0;e<24;e++){const bool start=*word(A,TIO_STOCK_MENU_SELECTED)<3+TKF_EXACT;int c=STOCK_CALLS,s=SYNCS,o=OBSERVES;turn(A,100);stock_moved(100,c,s,o);CHECK(MORE>=0&&MORE<=(int)LEVEL*100&&((fast&&!start)||!MORE));NOW+=fast?11:75;}
-  far[LEVEL][fast]=(int)*word(A,TIO_STOCK_MENU_SELECTED);
+  for(int e=0;e<24;e++){const bool start=selected()<3+TKF_EXACT;go(fast?16:80,100);CHECK(MORE>=0&&MORE<=(int)LEVEL*100&&((fast&&!start)||!MORE));}
+  CHECK(selected()==(fast?far[LEVEL]:10));
  }
- CHECK(far[0][1]==far[0][0]&&far[1][0]==far[0][0]&&far[2][0]==far[0][0]&&far[1][1]>far[0][1]&&far[2][1]>far[1][1]);
- /* a fast turn into either end stops there; the way back is at stock's rate again from its first event */
- LEVEL=TKF_STRONG;for(int sign=-1;sign<=1;sign+=2){
-  snprintf(CASE,sizeof CASE,"fast end sign=%d",sign);reset(17,8);
-  for(int e=0;e<60;e++){int c=STOCK_CALLS,s=SYNCS,o=OBSERVES;turn(A,sign*100);stock_moved(sign*100,c,s,o);NOW+=11;}
-  CHECK((int)*word(A,TIO_STOCK_MENU_SELECTED)==(sign>0?16:0));
-  {int c=STOCK_CALLS,s=SYNCS,o=OBSERVES;turn(A,-sign*100);stock_moved(-sign*100,c,s,o);CHECK(MORE==0);}
+ /* 7b. A fast turn into either end stops there at every setting; the way back is at stock's rate again from its first event, and a new turn
+  * after 100 ms goes on at the other end. */
+ for(LEVEL=0;LEVEL<TKF_LEVELS;LEVEL++)for(int sign=-1;sign<=1;sign+=2){
+  const int end=sign>0?16:0;snprintf(CASE,sizeof CASE,"fast end level %u sign=%d",LEVEL,sign);
+  reset(17,8);spin(sign);CHECK(selected()==end&&!JUMPS);go(16,-sign*100);CHECK(MORE==0);
+  reset(17,8);spin(sign);CHECK(!go(100,sign*100)&&!go(16,sign*100)&&selected()==end&&go(16,sign*100)&&selected()==16-end);
+  /* 7c. the 100 ms are over but stock's rest timer has not run: the sum still stands past the end, and that is not a new crossing */
+  snprintf(CASE,sizeof CASE,"late rest level %u sign=%d",LEVEL,sign);
+  reset(17,8);spin(sign);LATE=true;CHECK(!go(100,sign*20)&&selected()==end);
+  LATE=false;CHECK(!go(100,sign*100)&&!go(16,sign*100)&&go(16,sign*100)&&selected()==16-end);
  }
  /* a module page takes a fast turn as it is */
- snprintf(CASE,sizeof CASE,"fast page");reset(40,3);MUSIC_UP=true;for(int e=0;e<12;e++){turn(A,100);NOW+=11;}CHECK(PAGE_CALLS[3]==12&&PAGE_DELTA[3]==1200&&ASKS==0&&STOCK_CALLS==0);
+ LEVEL=TKF_STRONG;snprintf(CASE,sizeof CASE,"fast page");reset(40,39);MUSIC_UP=true;for(int e=0;e<12;e++)turn(A,16,100);CHECK(PAGE_CALLS[3]==12&&PAGE_DELTA[3]==1200&&ASKS==0&&STOCK_CALLS==0&&JUMPS==0);
  LEVEL=TKF_OFF;
  if(FAILS){fprintf(stderr,"%d check(s) failed\n",FAILS);return 1;}
- printf("PASS tmg9 wheel hook 1.0.7.22: stock's knob step gets every count unscaled (1..64 items, +-1..INT32 extremes) and fm_sync follows it in the same event with stock's index, tile by tile with no wrap; a module page takes the knob and the list stays, and under stock's shortcut chooser the page stays too; an unarmed menu or a foreign motion is stock's alone; no D stepping; with fast turns on, a fast turn goes further, a slow one does not, and both ends hold\n");
+ printf("PASS tmg9 wheel hook 1.0.7.22: stock's knob step gets every count unscaled (1..64 items, +-1..INT32 extremes) and fm_sync follows it in the same event with stock's index; past either end the list goes on at the other, for stock's own 295 counts, one app a notch, both ways; a fast turn goes further by the setting and stops at the end at every setting until a new turn; blocked input, a module page, stock's shortcut chooser, an unarmed menu and a foreign motion never go over an end; no D stepping\n");
  return 0;
 }
 #endif

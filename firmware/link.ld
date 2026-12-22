@@ -205,6 +205,7 @@ resume_label_key = 0x1070f781;
 resume_knob = 0x108bd0f3;
 stock_rebuild = 0x1071121d;
 stock_labels = 0x10710705;
+stock_motion_jump = 0x108bce83;
 tio_lv_image_set_scale = 0x105b1951;
 tio_lv_image_set_pivot = 0x105b1aeb;
 tio_lv_image_decoder_get_info = 0x1051c9cd;

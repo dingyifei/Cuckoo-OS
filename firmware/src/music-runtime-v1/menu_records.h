@@ -10,6 +10,13 @@
 #include <stdbool.h>
 typedef struct {uint8_t *begin,*end,*cap;} M8Records;   /* stock's vector header: the builder's result and the menu's copy */
 enum {M8_RECORD_BYTES=20,M8_RECORD_MAX=64,M8_SHORT_MAX=10,M8_RECORD_TILES=7};
+/* The long form of a record's id (bit 0 of byte 0 set): the length in the word at +4, the address of the text in the word at +8, 32 bits
+ * each on the glasses. A 64-bit host test defines M8_ID_PTR to map that word into memory of its own. A record of type 1 is an app
+ * that stock doesn't know: stock finds no entry for it and shows its placeholder. */
+enum {M8_LONG_LENGTH=4,M8_LONG_TEXT=8,M8_RECORD_TYPE=12,M8_TYPE_NO_ENTRY=1};
+#ifndef M8_ID_PTR
+#define M8_ID_PTR(word) ((const char *)(uintptr_t)(word))
+#endif
 /* One id per module tile id 0..6 (Display, Navigation, Music, Focus, Tuner, My Apps, Camera; tile_config.h, version 4). */
 static const char *const m8_record_ids[M8_RECORD_TILES]={"tio.disp","tio.nav","tio.music","tio.focus","tio.tuner","tio.apps","tio.cam"};
 static inline unsigned m8_id_len(const char *s){unsigned n=0;while(s[n])n++;return n;}
@@ -19,6 +26,16 @@ static inline int m8_record_tile(const uint8_t *r){
  for(int k=0;k<M8_RECORD_TILES;k++){const char *id=m8_record_ids[k];if(m8_id_len(id)!=n)continue;
   unsigned i=0;while(i<=n&&(uint8_t)id[i]==r[1+i])i++;if(i>n)return k;}
  return -1;
+}
+static inline uint32_t m8_record_word(const uint8_t *r,unsigned at){return *(const uint32_t *)(const void *)(r+at);}
+/* True when record r carries the long-form id `name` of n characters. The text is read only when the record's own length is n, and never
+ * past n characters. */
+static inline bool m8_record_is(const uint8_t *r,const char *name,unsigned n){
+ if(!(r[0]&1u)||m8_record_word(r,M8_LONG_LENGTH)!=n)return false;
+ const uint32_t at=m8_record_word(r,M8_LONG_TEXT);if(!at)return false;
+ const char *text=M8_ID_PTR(at);
+ for(unsigned i=0;i<n;i++)if(text[i]!=name[i])return false;
+ return true;
 }
 /* The record count of a vector header, or -1 unless it is an ordered whole vector of at most M8_RECORD_MAX records. */
 static inline int m8_records_count(const M8Records *v){

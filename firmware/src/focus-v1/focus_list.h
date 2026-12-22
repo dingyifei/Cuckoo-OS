@@ -12,6 +12,28 @@
 enum {FM_LIST_MAX=64,FM_LIST_STOCK=255};
 typedef struct {uint8_t count,records,id[FM_LIST_MAX];} FMList;   /* id: module tile id 0..6, or FM_LIST_STOCK (stock record or plug-in) */
 typedef struct {unsigned records,plug_begin,plug_end,plug_bytes,tile_begin,tile_end,tile_bytes,tile_obj,tile_label;} FMListLayout;
+/* The icon rows (NN of assets/menu-icons) of RayNeo's nine apps, by full package name and never by position: the phone can reorder and
+ * hide them. Muse, plug-ins and apps that stock doesn't know are not here: they keep their own pictures.
+ * tests/remote_app_name_test.py compares the names with stock's own app table. */
+enum {FM_APPS=9,FM_ART_NONE=255};
+typedef struct {const char *id;uint8_t length,row;} FMAppArt;
+#define FM_APP_ART(id,row) {id,sizeof(id)-1,row}
+static const FMAppArt fm_app_art[FM_APPS]={
+ FM_APP_ART("com.rayneo.liteos.recorder",0),
+ FM_APP_ART("com.rayneo.liteos.aiSubtitle",1),
+ FM_APP_ART("com.rayneo.liteos.conversationAssist",2),
+ FM_APP_ART("com.rayneo.liteos.todo",3),
+ FM_APP_ART("com.rayneo.liteos.navigation",4),
+ FM_APP_ART("com.rayneo.liteos.prompter",5),
+ FM_APP_ART("com.rayneo.liteos.ai_memory",6),
+ FM_APP_ART("com.rayneo.liteos.focusmode",7),
+ FM_APP_ART("com.rayneo.liteos.translation",15)};
+/* The icon row of a record of stock's list, or FM_ART_NONE. */
+static inline unsigned fm_app_row(const uint8_t *record){
+ if(m8_record_word(record,M8_RECORD_TYPE)==M8_TYPE_NO_ENTRY)return FM_ART_NONE;
+ for(unsigned k=0;k<FM_APPS;k++)if(m8_record_is(record,fm_app_art[k].id,fm_app_art[k].length))return fm_app_art[k].row;
+ return FM_ART_NONE;
+}
 static inline uint8_t *fm_list_ptr(const uint8_t *p,unsigned o){return *(uint8_t *const *)(const void *)(p+o);}
 /* Whole vector of `bytes`-sized entries: its count, or -1. An empty vector (both NULL) has 0. */
 static inline int fm_list_span(const uint8_t *b,const uint8_t *e,unsigned bytes){

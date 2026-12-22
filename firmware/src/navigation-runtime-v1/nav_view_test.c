@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-unsigned tio_lang(void){return 1;} /* Chinese: the strings below are the ZH table */
+static unsigned lang=1;unsigned tio_lang(void){return lang;} /* Chinese: the strings below are the ZH table */
 /* Mock widgets in allocation order: root, icon, map, distance, turn x3, road, trip x2, passing x2, scale, whole width x2 (never shown for a route). */
 enum {Root,Icon,Map,Dist,Turn0,Turn1,Turn2,Road,Trip0,Trip1,Pass0,Pass1,Scale,Wide0,Wide1,Objects};
 typedef struct {bool busy;unsigned alloc,fail_at,destroyed,buffers,texts,fonts[Objects];uintptr_t objects[Objects];bool shown[Objects];uint32_t color[Objects];int box[Objects][4];const uint8_t *pixels[2];const char *strings[Objects];} Mock;
@@ -108,8 +108,10 @@ int main(void){
  strcpy(s.turn,"Continue straight and keep right at the fork");s.distance_m=100;assert(tn_view_update(&v,&s,false));
  assert(m.shown[Turn2]&&shown_of(&m,Turn0,3)==1&&m.fonts[Turn2]==TIO_FONT_MIN);
  strcpy(s.turn,"前方右转");assert(tn_view_update(&v,&s,false));assert(m.shown[Turn0]);
- /* No position: the words stay, the last distance does not, and the next instruction brings it back. */
- strcpy(s.turn,TN_NO_GPS);assert(tn_view_update(&v,&s,false));assert(!m.shown[Dist]&&m.shown[Turn0]&&!strcmp(m.strings[Turn0],"No GPS")&&m.shown[Road]);
+ /* No position: the phone's fixed words are shown in the glasses' language, the last distance is not shown, and the next instruction brings it back. */
+ strcpy(s.turn,TN_NO_GPS);assert(tn_view_update(&v,&s,false));assert(!m.shown[Dist]&&m.shown[Turn0]&&!strcmp(m.strings[Turn0],"没有位置")&&m.shown[Road]);
+ lang=0;assert(tn_view_update(&v,&s,false));assert(!m.shown[Dist]&&m.shown[Turn0]&&!strcmp(m.strings[Turn0],"No GPS"));lang=1;
+ assert(tn_view_update(&v,&s,false));assert(!m.shown[Dist]&&!strcmp(m.strings[Turn0],"没有位置"));
  strcpy(s.turn,"Off route");assert(tn_view_update(&v,&s,false));assert(m.shown[Dist]);
  s.turn[0]=0;assert(tn_view_update(&v,&s,false));assert(shown_of(&m,Turn0,3)==0);
  assert(m.alloc==Objects);m.busy=true;assert(!tn_view_close(&v));assert(v.retiring&&m.destroyed==0);assert(!tn_view_update(&v,&s,false));

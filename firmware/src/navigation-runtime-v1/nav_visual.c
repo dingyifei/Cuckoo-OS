@@ -39,6 +39,9 @@ bool tn_visual(const TNScene *s,bool stale,TNVisual *v){
  char *p=v->distance;if(s->distance_m<1000){p=decimal(p,s->distance_m);append(p," m");}
  else {p=decimal(p,s->distance_m/1000);*p++='.';*p++=(char)('0'+s->distance_m%1000/100);append(p," km");}
  memcpy(v->turn,s->turn,sizeof v->turn);memcpy(v->road,s->road,sizeof v->road);v->turn[TN_TURN_MAX]=0;v->road[TN_ROAD_MAX]=0;
+ /* Without a position the phone always sends the same English words (TN_NO_GPS). In Chinese the page shows its own; in English it shows them as sent. */
+ v->no_position=tn_no_gps(s->turn);
+ if(v->no_position&&lang==1){const char *words=tio_text(TT_NAV_NO_POSITION,lang);size_t n=strlen(words);if(n>TN_TURN_MAX)n=TN_TURN_MAX;memcpy(v->turn,words,n);v->turn[n]=0;}
  /* Trip summary for band M, e.g. "1.2 km", middle dot, "10 min"; the arrival time follows from tn_clock_text. */
  p=distance(v->summary,s->remaining_m);p=append(p," \xc2\xb7 ");
  unsigned minutes=s->remaining_s/60+(s->remaining_s%60!=0);

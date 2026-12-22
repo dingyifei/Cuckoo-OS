@@ -124,6 +124,83 @@ static void exact_callers(void){
  /* an endless list does not overflow the bound */
  TKFast e={0};uint32_t now=1;for(int k=0;k<100;k++){now+=16;int m=tkf_counts(&e,TKF_COUNT_MAX,now,TKF_STRONG,k,INT32_MAX);assert(m>=0&&m<=2*TKF_COUNT_MAX);}
 }
+/* ---- a list whose ends are joined ----
+ * What menu10.c m8_hook_knob does over stock's step, for the rule alone (the hook itself runs in tmg9_wheel_hook_test.c). Stock's sum runs on past
+ * an end while the index stays, so half a tile past it is where stock would take the next tile. */
+static int past(const List *l){return l->at>=l->count-.5?1:l->at<=-.5?-1:0;}
+static void feed_ends(TKFast *s,TKFEnd *e,List *l,uint32_t *now,const Event *ev,int n,int sign,unsigned level,int *wraps){
+ for(int k=0;k<n;k++){
+  *now+=(uint32_t)ev[k].gap;if(ev[k].gap>=100)list_rest(l);
+  const int d=sign*ev[k].delta,was=past(l);
+  tkf_end_turn(e,d,*now,l->index);list_move(l,d+tkf_counts(s,d,*now,level,l->index,l->count));
+  const int p=past(l);
+  if(p&&p!=was&&l->count>1&&!tkf_end_held(e)){l->index=p>0?0:l->count-1;l->at=l->index;l->moved=1;tkf_stop(s);tkf_end_stop(e);++*wraps;}
+ }
+}
+/* One turn from rest over a list of `count`: where it ends; *wraps: how often it went over an end. */
+static int round_from(const Event *ev,int n,int sign,unsigned level,int count,int start,bool flip,int *wraps){
+ TKFast s={0};TKFEnd e={0};List l={.at=start,.index=start,.count=count,.flip=flip};uint32_t now=UINT32_MAX-200;*wraps=0;
+ feed_ends(&s,&e,&l,&now,ev,n,sign,level,wraps);return l.index;
+}
+/* n events of `size` counts, 16 ms apart, after a first gap of `rest`. */
+enum {RUN=400};static Event RUNS[RUN];
+static const Event *run_of(int n,int size,int rest){assert(n<=RUN);for(int k=0;k<n;k++)RUNS[k]=(Event){k?16:rest,size};return RUNS;}
+#define ROUND(ev,n,sign,level,start,to,times) do{int w_,at_=round_from(ev,n,sign,level,15,start,false,&w_);assert(at_==(to)&&w_==(times));}while(0)
+static void joined_ends(void){
+ int w;
+ for(unsigned level=0;level<TKF_LEVELS;level++){
+  /* one careful notch on an end app: the app at the other end, no further */
+  ROUND(NOTCH,N(NOTCH),1,level,14,0,1);ROUND(NOTCH,N(NOTCH),-1,level,0,14,1);
+  /* a steady slow turn goes on over the end */
+  static const int steady[]={0,0,1,3};for(int k=0;k<4;k++)ROUND(STEADY,N(STEADY),1,level,11+k,steady[k],1);
+  /* a flick that reaches the end stops there; one that starts on the end app goes over it */
+  for(int start=11;start<14;start++)ROUND(FLICK,N(FLICK),1,level,start,14,0);
+  ROUND(FLICK,N(FLICK),1,level,14,2,1);
+  /* a spin: it stops at the end at every setting, Off too, and goes round once when it starts on the end app */
+  static const int spin[]={8,13,14};
+  for(int start=0;start<14;start++)ROUND(SPIN,N(SPIN),1,level,start,level||start>4?14:9+start,0);
+  ROUND(SPIN,N(SPIN),1,level,14,spin[level],1);
+  /* both ways, stock's reversed knob, any length: a notch on the end app is one app, a flick three */
+  for(int count=5;count<=64;count++)for(int sign=-1;sign<=1;sign+=2)for(int flip=0;flip<2;flip++){
+   const bool up=(sign>0)!=(flip>0);const int from=up?count-1:0;
+   assert(round_from(NOTCH,N(NOTCH),sign,level,count,from,flip,&w)==(up?0:count-1)&&w==1);
+   assert(round_from(FLICK,N(FLICK),sign,level,count,from,flip,&w)==(up?2:count-3)&&w==1);
+  }
+  /* the screen stands still for t ms in a spin and the waiting counts come as one sum: still the same turn, so it stops at the end */
+  static const int still[]={100,120,150,200,300,400};
+  for(int k=0;k<N(still);k++){Event ev[N(SPIN)];for(int j=0;j<N(SPIN);j++)ev[j]=SPIN[j];ev[20]=(Event){still[k],95*still[k]/16};ROUND(ev,N(ev),1,level,10,14,0);}
+ }
+ /* a turn that never slows down: fast, it stays at the first end it reaches; slow, it goes round and round, app by app */
+ ROUND(run_of(RUN,100,16),RUN,1,TKF_NORMAL,3,14,0);ROUND(run_of(RUN,100,16),RUN,1,TKF_NORMAL,14,14,1);
+ ROUND(run_of(RUN,30,16),RUN,1,TKF_NORMAL,3,10,2);
+ {TKFast s={0};TKFEnd e={0};List l={.at=3,.index=3,.count=15};uint32_t now=1;w=0;const Event *slow=run_of(RUN,30,16);
+  for(int k=0;k<RUN;k++){const int was=l.index;feed_ends(&s,&e,&l,&now,slow+k,1,1,TKF_NORMAL,&w);assert(l.index==was||l.index==(was+1)%15);}assert(w==2);}
+ /* a fast turn that slows down is held for as long as it lasts */
+ {TKFast s={0};TKFEnd e={0};List l={.at=8,.index=8,.count=15};uint32_t now=1;w=0;feed_ends(&s,&e,&l,&now,SPIN,40,1,TKF_NORMAL,&w);feed_ends(&s,&e,&l,&now,run_of(200,20,16),200,1,TKF_NORMAL,&w);assert(l.index==14&&!w&&tkf_end_held(&e));}
+ /* the next turn goes on: from 100 ms of rest, not before */
+ static const int rests[]={16,50,99,100,101,116,200,400};
+ for(int k=0;k<N(rests);k++){TKFast s={0};TKFEnd e={0};List l={.at=8,.index=8,.count=15};uint32_t now=1;w=0;feed_ends(&s,&e,&l,&now,SPIN,N(SPIN),1,TKF_NORMAL,&w);assert(l.index==14&&!w);
+  Event ev[N(FLICK)];for(int j=0;j<N(FLICK);j++)ev[j]=FLICK[j];ev[0].gap=rests[k];feed_ends(&s,&e,&l,&now,ev,N(ev),1,TKF_NORMAL,&w);assert(l.index==(rests[k]<100?14:2)&&w==(rests[k]>=100));}
+ /* and so does a very slow one, whose events are all within the noise */
+ {TKFast s={0};TKFEnd e={0};List l={.at=8,.index=8,.count=15};uint32_t now=1;w=0;feed_ends(&s,&e,&l,&now,SPIN,N(SPIN),1,TKF_NORMAL,&w);feed_ends(&s,&e,&l,&now,run_of(71,5,1000),71,1,TKF_NORMAL,&w);assert(l.index==0&&w==1);}
+}
+static bool same(const TKFEnd *a,const TKFEnd *b){return a->at==b->at&&a->seen==b->seen&&a->speed==b->speed&&a->turn==b->turn&&a->on==b->on&&a->moved==b->moved&&a->fast==b->fast;}
+static void joined_ends_state(void){
+ tkf_end_turn(NULL,90,1,0);tkf_end_stop(NULL);assert(!tkf_end_held(NULL));TKFEnd none={0};assert(!tkf_end_held(&none));
+ /* a fast turn that moved the list */
+ TKFEnd e={0};uint32_t now=1;for(int k=0;k<12;k++){now+=16;tkf_end_turn(&e,90,now,5+k/3);}assert(tkf_end_held(&e));
+ TKFEnd was=e;tkf_end_turn(&e,1,now+16,9);tkf_end_turn(&e,-1,now+16,9);tkf_end_turn(&e,0,now+16,9);assert(same(&e,&was));   /* stock drops these */
+ e=was;tkf_end_turn(&e,-TKF_NOISE,now+16,8);assert(tkf_end_held(&e)&&e.turn==1&&e.at==now+16);                                /* a twitch back: the same turn, kept alive */
+ e=was;tkf_end_turn(&e,-TKF_NOISE-1,now+16,8);assert(!tkf_end_held(&e)&&e.on&&e.turn==-1&&!e.fast&&!e.moved&&!e.speed);         /* a turn back */
+ static const int32_t huge[]={INT32_MIN,INT32_MAX,TKF_COUNT_MAX+1,-TKF_COUNT_MAX-1};
+ for(int k=0;k<N(huge);k++){e=was;tkf_end_turn(&e,huge[k],now+16,8);assert(!tkf_end_held(&e)&&e.on&&e.turn==(huge[k]<0?-1:1));}
+ /* after 100 ms: a rest, unless the event is fast over that gap too */
+ e=was;tkf_end_turn(&e,249,now+100,8);assert(!tkf_end_held(&e));e=was;tkf_end_turn(&e,250,now+100,8);assert(tkf_end_held(&e));
+ e=was;tkf_end_turn(&e,20,now+TKF_PAUSE_MS,8);assert(tkf_end_held(&e));
+ e=was;tkf_end_stop(&e);assert(!tkf_end_held(&e));
+ /* fast alone is not enough: a turn that has not moved the list is on the app it started from */
+ TKFEnd f={0};for(int k=0;k<12;k++){now+=16;tkf_end_turn(&f,90,now,14);}assert(f.fast&&!f.moved&&!tkf_end_held(&f));
+}
 static unsigned steps(int gap,int n,unsigned level,unsigned stops,unsigned *last){
  TKFast s={0};unsigned sum=0;uint32_t now=UINT32_MAX-300;for(int k=0;k<n;k++){now+=(uint32_t)gap;*last=tkf_steps(&s,true,now,level,stops);assert(*last>=1&&*last<=level+1u);sum+=*last;if(k<2)assert(*last==1);}return sum;
 }
@@ -150,7 +227,7 @@ static void ready_made_steps(void){
  now+=190;assert(tkf_steps(&s,true,now,TKF_OFF,40)==1&&!tkf_was_fast(&s)&&!tkf_was_fast(NULL));
 }
 int main(void){
- exact_when_slow();further_when_fast();never_past_the_end();turning_back();pauses();exact_callers();ready_made_steps();
- puts("PASS knob fast turns: slow turns, the start of a turn, a turn back, a pause, a press, a remote step and short lists are exact; fast turns go further by the setting and never past the end");
+ exact_when_slow();further_when_fast();never_past_the_end();turning_back();pauses();exact_callers();joined_ends();joined_ends_state();ready_made_steps();
+ puts("PASS knob fast turns: slow turns, the start of a turn, a turn back, a pause, a press, a remote step and short lists are exact; fast turns go further by the setting and never past the end; a list with joined ends goes on from a slow or a new turn and holds a fast one");
  return 0;
 }
