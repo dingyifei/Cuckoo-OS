@@ -4,15 +4,13 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 
-// Exact, reviewed non-source files (scripts/reviewed-assets.json and scripts/ios107-reviewed-assets.json), not a blanket media exclusion.
+// Exact, reviewed non-source files (scripts/reviewed-assets.json), not a blanket media exclusion.
 const reviewedScreenshots = new Map();
 
 // Values are never printed. Regex scanning is a release gate, not a guarantee.
 // Hash-pinned gallery ZIPs, firmware icons, stock firmware ZIPs and README images; no blanket exemption.
 const review=JSON.parse(fs.readFileSync(new URL('./reviewed-assets.json',import.meta.url),'utf8'));
 for(const [p,h] of Object.entries(review.files))reviewedScreenshots.set(p,h);
-const ios107Review=JSON.parse(fs.readFileSync(new URL('./ios107-reviewed-assets.json',import.meta.url),'utf8'));
-for(const [p,h] of Object.entries(ios107Review.files))reviewedScreenshots.set(p,h);
 export function audit(root){
   const findings=[];let files=0;
   const rules=[
