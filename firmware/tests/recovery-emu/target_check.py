@@ -157,9 +157,10 @@ def main(argv):
     assert scratch.is_dir() and not any(scratch.iterdir()), 'give an empty scratch directory'
     build = load_build()
     ledger = json.loads((FW.parent/'firmware-research'/'recovery-10722'/'abi.json').read_text())
-    flags = build.compile_flags(build.load_spec())
+    spec = build.load_spec()
+    flags = build.compile_flags(spec)
     release = [f for f in flags if not re.match(r'-DTIO_(EMU_ONLY|RELEASE_LABEL)=', f)]
-    assert len(release) == len(flags) - 2, 'expected the two emulator defines'
+    assert len(release) == len(flags) - 1 - build.emu_only(spec), 'the release label, and the emulator define in an emuOnly tree only'
     for label, profile in (('emu', flags), ('release', release)):
         elf, objects, called = link_once(build, llvm, lld, profile, scratch/label)
         r = check(build, llvm, lld, elf, called, ledger)

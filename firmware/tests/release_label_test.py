@@ -187,11 +187,13 @@ def main():
             (tree/'build-inputs.json').write_text(json.dumps(dict(inputs,stockBase='1.0.7.22')))
             assert b.release_label()==load(tree/'tools/phone_pins.py','p_named_'+key).release_label()==value_label
             assert b.archive_name()==b.archive_name(base='1.0.7.22')==b.archive_name(base='1.0.7.22',emu_only=False)==want
+            assert b.compile_flags(dict(inputs,stockBase='1.0.7.22'))[-1]=='-DTIO_RELEASE_LABEL="%s"'%value_label
             wrong='the label %s is '%value_label
             for kw in ({},{'emu_only':False},{'emu_only':True}):refused(lambda:b.archive_name(base='1.0.6.11',**kw),value_label+' on 1.0.6.11, asked',wrong)
             r=optimized(tree,'1.0.6.11');assert r.returncode and ('AssertionError: '+wrong) in r.stderr,('-O',r.stdout,r.stderr)
             (tree/'build-inputs.json').write_text(json.dumps(dict(inputs,stockBase='1.0.6.11')))
-            for why,call in (('archive_name',b.archive_name),('build',lambda:b.build(tmp/'no-stock.zip',tmp/'no-llvm',tmp/'no-out')),('audit',lambda:b.audit(tmp/'no-stock.zip',tmp/want,dict(inputs,stockBase='1.0.6.11')))):
+            for why,call in (('archive_name',b.archive_name),('compile_flags',lambda:b.compile_flags(dict(inputs,stockBase='1.0.6.11'))),
+                             ('build',lambda:b.build(tmp/'no-stock.zip',tmp/'no-llvm',tmp/'no-out')),('audit',lambda:b.audit(tmp/'no-stock.zip',tmp/want,dict(inputs,stockBase='1.0.6.11')))):
                 refused(call,value_label+' in a tree on 1.0.6.11: '+why,wrong)
             assert not (tmp/'no-out').exists()
         assert build.twin_archive_name('1.0.6.11','TMG24-INJECT-3')=='StrixOS-1.0.6.11-CuckooOS-TMG24-INJECT-3-NOT-FOR-DEVICE.zip'

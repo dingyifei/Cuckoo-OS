@@ -1167,9 +1167,9 @@ def build_input_identity(spec, versions, flags, asset_sha):
         'stockBase':spec['stockBase'],'stockZIP':spec['stockZIP'],'stockAP':spec['stockAP'],
         'assetSHA256':asset_sha,'moduleVA':spec['moduleVA'],'edits':descriptors}
     if spec.get('emuOnly'):
-        # An emulator-only identity names itself as such. Its label (EMU-ONLY-<NAME>) enters through the flags, where
-        # build() adds -DTIO_RELEASE_LABEL, so the identity reads nothing but its arguments and the tree's files
-        # (tests/identity_test.py computes it in a copy without RELEASE). A release identity is unchanged.
+        # An emulator-only identity names itself as such. The label of any tree enters through the flags (compile_flags:
+        # -DTIO_RELEASE_LABEL), so the identity reads nothing but its arguments and the tree's files (tests/identity_test.py
+        # computes it in a copy without RELEASE).
         manifest.update(emuOnly=True)
     canonical = (json.dumps(manifest,sort_keys=True,separators=(',',':'))+'\n').encode('utf-8')
     return manifest, sha(canonical)
@@ -1245,16 +1245,18 @@ def compile_flags(spec, twin=0):
         '-DTIO_DISPLAY_RUNTIME=1','-DTDP_FREESTANDING','-DTIO_ANIMATION_EXPERIMENT=1',
         '-DTIO_MUSIC_RUNTIME=1','-DTD_DIAGNOSTICS_RUNTIME=1','-DTD_FREESTANDING=1',
         *stock_defines(stock_base(spec)), *bth_module_flags(spec)]
+    label = check_label(release_label(), emu, stock_base(spec))
     if emu:
         # Only an emuOnly tree compiles its EMU-only code (the board's stored record, its message family, the test strips and
-        # trace lines: TIO_BOARD_STORE and TB_TRACE follow TIO_EMU_ONLY), and the image carries its EMU-ONLY label. The flags
-        # are part of the build identity.
-        flags += ['-DTIO_EMU_ONLY=1', '-DTIO_RELEASE_LABEL="%s"' % check_label(release_label(), emu, stock_base(spec))]
+        # trace lines: TIO_BOARD_STORE and TB_TRACE follow TIO_EMU_ONLY).
+        flags += ['-DTIO_EMU_ONLY=1']
     if twin:
         assert not emu, 'inject twin: an emuOnly tree compiles its injections without a twin'
-        twin_label(release_label(), twin)
+        label = twin_label(label, twin)
         flags += ['-DTB_INJECT=%d' % twin, '-DTB_INJECT_TWIN=%d' % twin]
-    return flags
+    # The image names its build: the version command of the glasses shell answers the label, and an emuOnly image has it in its
+    # notice. The flags are part of the build identity, so RELEASE is a build input.
+    return flags + ['-DTIO_RELEASE_LABEL="%s"' % label]
 
 
 SHN_UNDEF, STB_GLOBAL, STT_FUNC = 0, 1, 2

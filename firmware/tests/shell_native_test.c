@@ -14,6 +14,11 @@
 /* The one fixed load can't run on a host: the glue's own function is compiled but the test answers in its place. */
 #define shell_io_chip_id shell_io_chip_id_on_glasses
 #include "../src/shell-v1/shell_native.c"
+#ifdef TIO_RELEASE_LABEL   /* build.py's -D; the layout step shell_native_label */
+#define LABEL TIO_RELEASE_LABEL
+#else
+#define LABEL "release"
+#endif
 #undef shell_io_chip_id
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);exit(1);}}while(0)
 static uint32_t ChipId=0x06a40000u;uint32_t shell_io_chip_id(void){return ChipId;}
@@ -149,7 +154,7 @@ int main(void){
   q.session=Session;q.sequence=1;CHECK(send_req(q)&&Last.result==TSH_R_SEQUENCE);   /* lower than the last accepted */
   CHECK(run_(TSH_CMD_UPTIME,0)==TSH_R_OK);q.sequence=Seq-1;CHECK(send_req(q)&&Last.result==TSH_R_SEQUENCE);}   /* a repeat */
  /* Every command at offset 0. */
- CHECK(run_(TSH_CMD_VERSION,0)==TSH_R_OK&&text("build=0000000000000000000000000000000000000000000000000000000000000000 stock=1.0.7.22 label=release\n")&&Last.flags==TSH_F_LAST);
+ CHECK(run_(TSH_CMD_VERSION,0)==TSH_R_OK&&text("build=0000000000000000000000000000000000000000000000000000000000000000 stock=1.0.7.22 label=" LABEL "\n")&&Last.flags==TSH_F_LAST);
  Ms=400123;CHECK(run_(TSH_CMD_UPTIME,0)==TSH_R_OK&&text("ms=400123 epoch=1797000000\n"));
  {char want[512];snprintf(want,sizeof want,"%slvgl_used=10 lvgl_peak=20\n",Meminfo);uint8_t out[1024];uint16_t f;uint32_t t;size_t n=whole(TSH_CMD_FREE,out,sizeof out,&f,&t);CHECK(n==strlen(want)&&!memcmp(out,want,n)&&f==TSH_F_LAST);}
  LvValid=false;{uint8_t out[1024];uint16_t f;uint32_t t;size_t n=whole(TSH_CMD_FREE,out,sizeof out,&f,&t);CHECK(n>16&&!memcmp(out+n-16,"lvgl=unreadable\n",16));}LvValid=true;

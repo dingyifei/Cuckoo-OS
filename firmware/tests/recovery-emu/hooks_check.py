@@ -87,7 +87,7 @@ def main(argv):
     flags = build.compile_flags(spec)
     candidate = [f for f in flags if not T.re.match(r'-DTIO_(EMU_ONLY|RELEASE_LABEL)=', f)]
     emu = build.emu_only(spec)
-    assert len(candidate) == len(flags) - 2 * emu, 'the two emulator defines, in an emuOnly tree only'
+    assert len(candidate) == len(flags) - 1 - emu, 'the release label, and the emulator define in an emuOnly tree only'
     knob = KNOB in listed
     assert emu or not (knob or OBSERVER in listed), 'a tree that is not emuOnly lists the observer or the fault knob'
     for label, profile in ([('emu', flags)] if emu else []) + [('candidate', candidate)]:

@@ -122,7 +122,7 @@ const char *shell_io_label(void){
 #ifdef TIO_RELEASE_LABEL
  return TIO_RELEASE_LABEL;
 #else
- return "release";   /* build.py names the label only in an EMU-ONLY tree */
+ return "release";   /* only without build.py, which always defines the label: a host test */
 #endif
 }
 bool shell_io_receipt(const uint8_t *data,unsigned bytes,BRPackage *out){return br_receipt_fits(data,bytes,build_id,out);}
