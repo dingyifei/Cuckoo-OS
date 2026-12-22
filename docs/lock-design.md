@@ -328,6 +328,6 @@ The Bluetooth image gets a 452-byte module and three patch sites: the message sw
 
 ### What was checked
 
-What was checked for TMG22 is in [RELEASE.md](../ios-addon/RELEASE.md#what-was-checked-c34--tmg22), for TMG20 in its previous-release section there, and for TMG19 in the C28 section of `ios-addon/RELEASE.md` at the tag `app/c31`. For the lock itself, the emulator ran it from boot on TMG15: fold and idle locking, PIN entry, wrong-PIN waits, phone commands over the emulated link, and every branch of the Bluetooth hook.
+What was checked for each release up to TMG26 is in git (`git show 2cf3edb4:ios-addon/RELEASE.md`), and for TMG27 in the [release record](../ios-addon/RELEASE.md#what-was-checked-c41--tmg27). The owner ran the lock's device checklist with TMG14 and TMG15 (2026-11-22 and 23) and confirmed the PIN screen, Do Not Disturb and the wrong-tries notice on TMG17 (2026-11-26); all of it passed. For the lock itself, the emulator ran it from boot on TMG15: fold and idle locking, PIN entry, wrong-PIN waits, phone commands over the emulated link, and every branch of the Bluetooth hook.
 
 Not checked on the glasses: that the lock stays through a factory reset, a damaged lock record, and a restart with no phone in reach.

@@ -4,44 +4,17 @@
 
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
-There is one tree. The release label is the single line in [`RELEASE`](RELEASE). `build.py` names the ZIP from it, and `tools/phone_pins.py` requires a phone package under that label to be the tree's pinned ZIP. A phone package under any other label is checked against its own release tag `fw/<label>` (its ZIP, and its Bluetooth image when the tag pins one), so a new label in `RELEASE` never breaks the pins of a release already on the phone. Each released firmware is an annotated git tag `fw/tmgN`. Run `git show fw/tmgN` to see its ZIP hash and paired phone build. Release history lives in those tags, in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md).
+There is one tree. The release label is the single line in [`RELEASE`](RELEASE). `build.py` names the ZIP from it, and `tools/phone_pins.py` requires a phone package under that label to be the tree's pinned ZIP. A phone package under any other label is checked against its own release tag `fw/<label>` (its ZIP, and its Bluetooth image when the tag pins one), so a new label in `RELEASE` never breaks the pins of a release already on the phone. Each released firmware is an annotated git tag `fw/tmgN`. Run `git show fw/tmgN` to see its ZIP hash and paired phone build. Release history lives in those tags and in the [release record](../ios-addon/RELEASE.md#earlier-releases).
 
 Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/OTA.md).
 
 ## Release notes and device checks
 
-<a id="tmg26-device-check"></a>
-<a id="tmg25-device-check"></a>
-<a id="tmg24-device-check"></a>
-<a id="tmg23-device-check"></a>
-<a id="tmg19-device-check"></a>
-<a id="do-not-disturb-in-our-art-style-tmg25"></a>
-
-What each firmware adds, its known limits and its device check are in its section of the [release record](../ios-addon/RELEASE.md), under "Firmware notes". TMG12 to TMG19 are [together](../ios-addon/RELEASE.md#firmware-notes-tmg12-to-tmg19).
+What the current firmware adds, what it carries over, its known limits and its device check are in the [release record](../ios-addon/RELEASE.md#firmware-notes-c41--tmg27). The records of TMG26 and older are in git history; [Earlier releases](../ios-addon/RELEASE.md#earlier-releases) says where.
 
 ## The lock
 
-What the lock does, its record, its Bluetooth patch sites and what was checked are in [docs/lock-design.md](../docs/lock-design.md#13-the-lock-in-the-releases). Its limits are under [Known limits](#known-limits).
-
-## Known limits
-
-The lock is for honest people. It stops someone nearby from picking the glasses up and using them as you. It does not resist deliberate effort.
-
-- Any phone that pairs with the glasses and runs the addon can unlock them.
-- A feature started from the paired phone still starts on locked glasses. The glasses microphone does not open and nothing shows through the lock screen.
-- With "Stay unlocked while worn" on, unfolded glasses that keep moving (in a bag, in a moving car) do not idle-lock.
-- The clock is trusted only after the phone has set it since the last power-off. Until then every unfold and every screen-on locks again, and after three wrong tries the glasses ask for the phone instead of starting a wait.
-- With "Stay unlocked while worn" on, the owner reported once (2026-11-25, TMG17 with C26) that the glasses locked while worn. It happened again on TMG26 (2026-12-16). TMG27 has a fix; no device result for it is recorded.
-- A phone that has never seen the glasses unlocked asks them once whether they have the lock. That path is covered by a host test only.
-
-These TMG12 limits still apply:
-
-- If the menu's arming check fails (trace event 141), the menu stays unarmed. The carousel does not animate, but the build still advertises and is confirmed, so the fix is a reflash. Event 142 means the menu's canary word was overwritten; the menu then reads as unarmed.
-- With event 141 result 4, stock logs a warning at each step and show while the selection is past index 7, and a press there launches nothing.
-- The Light line keeps showing the last bucket after the sensor stops.
-- The phone status shows the LVGL heap total as not available.
-- The first "UI heap" interval after the Sensors page opens can be shorter than a second.
-- The Turbo Display page has no top-app check. Behind an app that opens without hiding the menu, the page stays until its deadline (60, 120 or 300 s).
+What the lock does, its record, its Bluetooth patch sites and what was checked are in [docs/lock-design.md](../docs/lock-design.md#13-the-lock-in-the-releases). Its limits are under [Known limits](../ios-addon/RELEASE.md#known-limits-c41--tmg27) in the release record, with all others.
 
 ## Stock offsets, roles and the build identity
 
@@ -204,28 +177,7 @@ The harness is private and not in this repo, because it runs the stock images: d
 
 ## Reproduce an earlier release
 
-The tree's `build.py` cannot rebuild an earlier release, because the build identity hashes `build.py` and every source. Rebuild from the tag, with its own `build.py`, pins and stock ZIP:
-
-```sh
-TAG=fw/tmg19
-BASE=$(git -C "$R" show "$TAG":firmware/build-inputs.json | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["stockBase"])')
-mkdir "$D/old"
-if git -C "$R" cat-file -e "$TAG:firmware-research/strix-$BASE/stock" 2>/dev/null; then
-  git -C "$R" archive "$TAG" firmware "firmware-research/strix-$BASE/stock" | tar -x -C "$D/old"
-  OLD_STOCK=$D/old/firmware-research/strix-$BASE/stock/Strix-OS-$BASE-original.zip
-else   # 1.0.6.11 keeps its stock files under $TURBO_INPUTS; the tag's build.py names the ZIP
-  git -C "$R" archive "$TAG" firmware | tar -x -C "$D/old"
-  OLD_STOCK=$(python3 -I "$D/old/firmware/build.py" --show stock-zip --inputs "$TURBO_INPUTS")
-fi
-bash "$FW/toolchain/run.sh" --pins "$D/old/firmware/build-inputs.json" --ro "$OLD_STOCK" --rw "$D/old" -- \
-  python3 -I "$D/old/firmware/build.py" --stock "$OLD_STOCK" --llvm-bin /opt/llvm/bin --out "$D/old/out"
-```
-
-The recipe needs the LLVM/LLD that the tag pins, and `--pins` picks the image with that version: `fw/tmg10` to `fw/tmg19` pin 23.1.5, `fw/tmg20` and `fw/tmg22` pin 23.1.6. Both versions come from this tree's recipe. It rebuilds `fw/tmg19` to the released `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` byte for byte. That ZIP was built with Homebrew's own 23.1.5, so the match is not the container agreeing with itself. On 2026-12-02 the same recipe also rebuilt `fw/tmg10`, `fw/tmg11`, `fw/tmg12`, `fw/tmg15`, `fw/tmg17` and `fw/tmg18` to the ZIP SHA-256 in each tag message. The released ZIPs and their hashes in `ios-addon/releases.json` stay as they are. For `fw/tmg9`, whose pins have no `stockBase`, set `BASE=1.0.5.5` by hand; it pins LLVM/LLD 23.1.4, whose source SHA-256 must first be added to `toolchain/llvm-sources.json`. TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, not from `firmware/`; the tag message names the folder. TMG2 does not reproduce with either toolchain; its tag note says why.
-
-## Earlier releases
-
-The [release record](../ios-addon/RELEASE.md#earlier-releases) lists every `fw/tmgN` tag with its stock base, its phone build and its ZIP SHA-256; the hash is also in the tag message. Flash only a ZIP whose SHA-256 matches its tag. Never use a superseded ZIP; the tag notes name them.
+See [Build an old release](../ios-addon/RELEASE.md#build-an-old-release) in the release record: check out the tag and use its own `build.py`, pins and stock ZIP. Every `fw/tmgN` tag with its ZIP SHA-256 is in [Earlier releases](../ios-addon/RELEASE.md#earlier-releases); flash only a ZIP whose SHA-256 matches, and none of [these](../ios-addon/RELEASE.md#never-flash-these).
 
 ## Files
 

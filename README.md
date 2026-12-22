@@ -32,6 +32,8 @@ The glasses show green on a see-through lens; black here is transparent there. E
 
 The glasses pictures are drawn on a Mac by the firmware's own layout code, with a substitute font, so spacing and positions are the real ones and the letter shapes are close. The phone pictures are simulator screenshots of the addon's pages with sample data, taken before the pages got their current layout. Neither is a photo through the lens.
 
+**Navigation is experimental and not for driving.** The glasses can lose the link, lag, show an old turn or go dark, so always go by the road itself.
+
 **With Lifelog on.** The Cuckoo OS glasses pages (Navigation, Music, the focus timer, the camera viewfinder and mini-apps) use a copy of stock's "nothing else is running" check without its Lifelog test, so they also open while RayNeo's All-day Lifelog records in the background. The rest of the check stays: they still wait while another app is in front or the assistant is active. Whether recording, audio and wake-up then work side by side still needs a check on the glasses.
 
 In the RayNeo app, Cuckoo in the tab bar opens Cuckoo OS. When that tab is not shown, for example after you switch it off in Settings, the floating Cuckoo button does. Cuckoo OS has three places:
@@ -62,7 +64,7 @@ C39 + TMG26 is the last release on Strix OS 1.0.6.11. It was released on 2026-12
 
 TMG26 is TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash, the recovery backup's status and the next song by the knob. Always use the phone build and the firmware as a pair. **Install C39 first, then flash TMG26:** C38 and older refuse TMG26's status. C39 carries two packages, and you pick one in its flash wizard: TMG26, or stock Strix OS 1.0.6.11 to go back. C39 cannot flash TMG25: to go back to TMG25, install C38 first and flash TMG25 from it. Never flash TMG21 or a ZIP the release record calls superseded.
 
-Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md#earlier-release-c39--tmg26). C38 + TMG25 is the way back.
+Its hashes are in the [release record](ios-addon/RELEASE.md#earlier-releases), which also says where its full record is. C38 + TMG25 is the way back.
 
 This is a preparation build. Apart from the lyrics setting and the next-song fix, it adds nothing you use every day. It prepares the glasses for a later move to a newer Strix OS version, and lets you check their recovery backup first. New in TMG26 and C39:
 
@@ -105,7 +107,7 @@ You no longer need a Client ID or a sign-in. A song in the Spotify app shows and
 
 The full-screen Do Not Disturb pages on the glasses get the menu's moon, a ring that fills while you hold the knob to leave, and the 24 px pixel font. The words are still RayNeo's, and so are the pages and the 3 s hold. This applies in English, Simplified Chinese, Spanish, French and Italian. In every other language the pages stay RayNeo's own. Known limit: if you switch to one of those other languages while Do Not Disturb is on, our art stays, with RayNeo's font, until Do Not Disturb ends.
 
-**If something goes wrong.** The boot guard now also covers the new Do Not Disturb look. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging, music from any app and the new look off, and the glasses behave like TMG22; they get a try back later. The full steps are in the [release record](ios-addon/RELEASE.md#way-back-c38--tmg25).
+**If something goes wrong.** The boot guard now also covers the new Do Not Disturb look. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging, music from any app and the new look off, and the glasses behave like TMG22; they get a try back later. The full steps are in the [release record](ios-addon/RELEASE.md#turning-our-pages-off-by-hand).
 
 The C38 IPA (wire log, `4a7bfb15…`) was installed over the existing app on the owner's phone on 2026-12-15 at 11:24 PST by the manager session, on the owner's word. The owner flashed TMG25 from it the same day. On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported.
 
@@ -122,7 +124,7 @@ C37 + TMG24 was released on 2026-12-14 (tags `app/c37` and `fw/tmg24`). New in T
 - **The new name.** The glasses and the app say Cuckoo OS (咕咕OS): the tab reads Cuckoo, and the lens tiles read Cuckoo Display and Cuckoo Nav.
 - **Fixes:** the charge limit no longer switches a side between charging and held at each read near its voltage floor, a failed battery read on one side restarts the other side's limit less often, the knob no longer reads the menu files on every step right after boot, and the leftover steps of a fast turn on one notification card no longer page the card that replaces it, along with a few rarer knob and card cases. After Spotify sign-in or sign-out, "Show on glasses" off and on, or a reconnect, the music page comes back on its own instead of waiting for the next track, and every play, pause, next or previous from the lens gets an answer.
 
-**If something goes wrong.** The boot guard from TMG23 now covers music from any app too. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging and music from any app off, and the glasses behave like TMG22. Music from any app starts only after the guard decides 'on', about 30 s after each start. While that lasts, the Music page says it is waiting for the boot guard. The full steps are in the [release record](ios-addon/RELEASE.md#way-back-c37--tmg24).
+**If something goes wrong.** The boot guard from TMG23 now covers music from any app too. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging and music from any app off, and the glasses behave like TMG22. Music from any app starts only after the guard decides 'on', about 30 s after each start. While that lasts, the Music page says it is waiting for the boot guard. The full steps are in the [release record](ios-addon/RELEASE.md#turning-our-pages-off-by-hand).
 
 C37 was installed on the owner's phone on 2026-12-14, over the existing app, on the owner's word. The owner flashed TMG24 from the C37 build before it on 2026-12-13. On 2026-12-14 the owner reported "everything pass" and released the pair. That is an overall result; no item-by-item results were reported.
 
@@ -151,7 +153,7 @@ Notifications from the phone get a new card.
 - **More text on the card:** the card is wider, with square corners, the title and body start under the bell, and the body shows five lines instead of four. The app name and the bell are dimmer, so the message stands out.
 - **Long cards page with the knob,** one page per detent, while the menu behind stays still. Each later page starts with its number, as in "2» ". The phone remote's NEXT and PREVIOUS page the card too. On a short card the knob does nothing, and on a reply card it moves the reply choice as before.
 
-**If something goes wrong.** A boot guard watches both features. If the glasses restart within 15 minutes of starting, three times running, it turns the board and the card's paging off, and the glasses behave like TMG22; the board gets a try back later. You can trigger this yourself by holding the knob about 10 seconds until the glasses restart, four times (unfolded, with no presses first). If you pressed the knob, for example to wake the display, don't touch it for at least one full minute before you hold it. The full steps, and the limits of the guard, are in the [release record](ios-addon/RELEASE.md#way-back-c36--tmg23).
+**If something goes wrong.** A boot guard watches both features. If the glasses restart within 15 minutes of starting, three times running, it turns the board and the card's paging off, and the glasses behave like TMG22; the board gets a try back later. You can trigger this yourself by holding the knob about 10 seconds until the glasses restart, four times (unfolded, with no presses first). If you pressed the knob, for example to wake the display, don't touch it for at least one full minute before you hold it. The full steps are in the [release record](ios-addon/RELEASE.md#turning-our-pages-off-by-hand), and the limits of the guard are [there too](ios-addon/RELEASE.md#known-limits-c41--tmg27).
 
 C36 + TMG23 was released on 2026-12-08 (tags `app/c36` and `fw/tmg23`). C36 was installed on the owner's phone on 2026-12-07 by the manager session, on the owner's word, and the owner reported that it installed and works. The owner flashed TMG23 from C36 on 2026-12-07 and checked it. On 2026-12-08 the owner reported the device check as good: "tmg23 looks good already". That is an overall result; no item-by-item results were reported.
 
@@ -180,7 +182,7 @@ To flash, follow [OTA.md](ios-addon/OTA.md). Flash only the ZIPs that the [relea
 
 ### Earlier releases
 
-Each release is an annotated git tag, `app/cN` for the phone and `fw/tmgN` for the firmware. Which phone build goes with which firmware, RayNeo AI version and Strix OS version, with every ZIP hash, is in the [release record](ios-addon/RELEASE.md#earlier-releases). Dated notes up to 2026-10-23, and what changed with the phone app's new layout, are in the [changelog](docs/CHANGELOG.md).
+Each release is an annotated git tag, `app/cN` for the phone and `fw/tmgN` for the firmware. Which phone build goes with which firmware, RayNeo AI version and Strix OS version, with every ZIP hash, is in the [release record](ios-addon/RELEASE.md#earlier-releases). How to build an old release is there too. Older notes are in git history ([where](docs/CHANGELOG.md)).
 
 ## Before you flash
 
@@ -201,7 +203,7 @@ You need your own decrypted copies of RayNeo AI 1.0.37 (557), which the current 
 3. Build and sign the current phone build, C41: `bash scripts/turbo-package.sh --host 1037-full --release c41 --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
-The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Cuckoo OS code.
+The stock app inputs this project has published (1.0.7 and older) are listed with their hashes in [official-apps](official-apps/README.md). They contain no Cuckoo OS code.
 
 <a id="让-claude-code--codex-帮你接入"></a>
 
@@ -237,9 +239,8 @@ At the end, report what passed, what failed and what was not run. A passing buil
 | `ios-addon/` | The iOS addon: build, packaging, tests and the flash guide |
 | `firmware/` | The patched glasses firmware, one tree; the release label is in `firmware/RELEASE` |
 | `firmware-research/` | Stock Strix OS 1.0.5.5 and 1.0.5.12 ZIPs used by the firmware tests and by rebuilds of earlier releases, and older research notes |
-| `official-apps/` | Index and checksums of the published stock app inputs |
+| `official-apps/` | Index of the published stock app inputs, with their hashes |
 | `dashboard-service/`, `app-gallery/`, `skills/` | The dashboard and mini-app SDK, 20 app templates, and an agent skill |
-| `rayneo-protocol/`, `rayneo-display/`, `rayneo-audio-container/`, `rayneo-transport-ios/` | Swift packages from the removed V1 client, kept as clean-room reference |
 | `scripts/` | The check gate, packaging and the source audit |
 | `tools/` | Offline analysis tools |
 | `docs/` | User and developer docs |
@@ -248,7 +249,7 @@ At the end, report what passed, what failed and what was not run. A passing buil
 
 ## Privacy and license
 
-Your keys stay in your own iPhone keychain. Cloud chat uploads audio or recognized text to the service you configure. The lyrics lookup sends the song's title, artist and duration to lrclib.net, and the cover lookup sends the title, the artist and your phone's region to Apple; each has its own switch. Releases contain no personal recordings, chats, credentials, logs or signing keys. See [docs/SOURCE_RELEASE.md](docs/SOURCE_RELEASE.md).
+Your keys stay in your own iPhone keychain. Cloud chat uploads audio or recognized text to the service you configure. The lyrics lookup sends the song's title, artist and duration to lrclib.net, and the cover lookup sends the title, the artist and your phone's region to Apple; each has its own switch. Releases contain no personal recordings, chats, credentials, logs or signing keys.
 
 Original code is under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use or paid distribution needs permission. Earlier MIT grants are not revoked; see [docs/LICENSING.md](docs/LICENSING.md). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The pixel font tables in the glasses firmware are made from Fusion Pixel Font and, since TMG23, from GNU Unifont; both stay under the SIL Open Font License 1.1. RayNeo's own app and firmware stay RayNeo's.
 

@@ -6,7 +6,6 @@ The docs are in English. Four reader-facing READMEs also have a Chinese copy, `R
 
 Status column:
 - **Current**: describes the build as it is today.
-- **V1**: covers the standalone V1 client, whose code was removed in cleanup(2).
 - **Historical**: kept as a record of an older release or a removed feature.
 
 ## Guides
@@ -31,40 +30,14 @@ Status column:
 | [Music wire-log decoder](../tools/media-wirelog/README.md) | Current | Offline decoder for the music records in a phone wire log |
 | [Firmware baseline](../firmware/baseline/README.md) | Current | Where the inputs carried over from older firmware trees come from, and which rebase table is active |
 | [TMG27 recovery address ledger](../firmware-research/recovery-10722/LEDGER.md) | Historical | The stock 1.0.7.22 addresses behind TMG27's backup refresh, with a script that checks them |
-| [Original app inputs](../official-apps/README.md) | Current | Where the stock app inputs come from, and their versions |
+| [Stock app inputs](../official-apps/README.md) | Historical | The stock RayNeo apps up to 1.0.7 that the parent project published, with their hashes |
 | [Licensing](LICENSING.md) | Current | Non-commercial terms and third-party boundaries |
-| [Source release](SOURCE_RELEASE.md) | Historical | The older source-release notes. It names `scripts/export-source.mjs`, which no longer exists, and other platforms' releases; `scripts/check-source.mjs` is the audit that exists today |
-| [Changelog](CHANGELOG.md) | Historical | Dated updates and acceptance records up to 2026-10-23, moved out of the README and frozen in cleanup(6), links to removed files unlinked, plus a few later entries up to C41 + TMG27 (2026-12-19). New releases are recorded in the release record only |
+| [Changelog](CHANGELOG.md) | Historical | Where the old changelog and the archived docs are in git history |
 
 ## Design system
 
 [Design system](design-system/README.md) is the UI spec for the phone and the lens. [SPEC.md](design-system/SPEC.md) gives the phone app's structure (Home, Glasses, Settings and Developer, and where a new thing goes), the one way to show and change a setting, and the text budget, and lists the files: the tokens (`tokens.json`, checked against the phone and the firmware code by host tests), one README per component under [`design-system/components/`](design-system/components/), and the screen boards.
 
-## V1 standalone client (archived)
+## Removed
 
-The V1 client (apps, core-probe, codex-bridge, display-observer and its Swift packages except the four kept as clean-room reference) was removed from the tree in cleanup(2) and is in git history. Its docs are kept under [archive/v1/](archive/v1/) as a record; their commands no longer work. Start with [the V1 overview](archive/v1/v1-sdk.md).
-
-| Document | What it covers |
-|---|---|
-| [Architecture](archive/v1/ARCHITECTURE.md) | Protocol, audio and agent architecture |
-| [Configuration](archive/v1/CONFIGURATION.md) | Build, credentials and pairing |
-| [Validation](archive/v1/VALIDATION.md) | Build and test evidence, dated |
-
-## Proposals (archived)
-
-These were written up but neither approved nor built; they moved to [archive/proposals/](archive/proposals/) in cleanup(6).
-
-- [Addon refactor](archive/proposals/addon-refactor.md): splitting up the iOS addon.
-- [Module loader](archive/proposals/module-loader.md): loadable firmware modules (TMB1).
-- [License scan](archive/proposals/LICENSE-SCAN.md): an inventory of licenses, with recommendations.
-
-## Historical
-
-The history notes moved to [archive/history/](archive/history/) in cleanup(6).
-
-- [TVP2 / TAR2](archive/TVP2_TAR2.md): clear screen casting. Its receiver SDK (`official-addon/tar2-airplay`, `tar2-display`) was removed in cleanup(3).
-- [WeRead research](archive/history/WEREAD_RESEARCH.md): the reading integration, since removed.
-- [AMap navigation](archive/history/NAVIGATION.md) and [its background behaviour](archive/history/NAVIGATION_BACKGROUND.md): replaced by MapKit navigation.
-- [Turbo Display navigation](archive/history/TURBO_DISPLAY_NAVIGATION.md): early display and navigation experiments.
-- The older V2 release docs (`official-addon/docs/`) were removed in cleanup(3) and are in git history.
-- Screenshots: the old screenshots, the design brief and the `turbo-io` setup skill (with its AGENT_SKILL guide) were removed in cleanup(6) and are in git history. The pictures in the project README today are in [images/readme/](images/readme/).
+The V1 client (apps, core-probe, codex-bridge, display-observer and its Swift packages), its docs, the proposals that were never built and the notes on removed features (AMap navigation, WeRead, TVP2 / TAR2 screen casting) are in git history. [CHANGELOG.md](CHANGELOG.md) says how to read them. The pictures in the project README are in [images/readme/](images/readme/).
