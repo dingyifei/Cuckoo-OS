@@ -9,7 +9,7 @@ from. build.py does not read "toolchainImage", so the pin does not move the buil
   python3 -I firmware/tools/toolchain_check.py spec [--pins BUILD_INPUTS_JSON] [--shell]
       On the host. Prints the image spec: the image tag, the build arguments and the two expected version strings
       (JSON, or with --shell as quoted TIO_TC_* assignments for run.sh). --pins names the build-inputs.json whose
-      "toolchain" strings pick the LLVM version, as fw-reproduce does for a released tag; the recipe, base and snapshot
+      "toolchain" strings pick the LLVM version (a released tag's, to rebuild that release); the recipe, base and snapshot
       always come from this tree. Default: this tree's build-inputs.json.
   python3 -I firmware/tools/toolchain_check.py verify --spec JSON [-- CMD ARG...]
       In the container (run.sh). Compares /opt/llvm/toolchain.json and the two version strings with the spec, then

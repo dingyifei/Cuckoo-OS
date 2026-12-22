@@ -135,7 +135,7 @@ The script:
 
 Every run uses that one folder. The new package replaces the old one only after it passed every check; a failed run leaves the old one as it was, keeps its logs in the temporary folder and prints their path. The script refuses to replace a link or a folder that holds no package. A run that is killed outright can leave a `package.unfinished.*` folder next to it. The label only names the run in the logs and timings. The script never installs anything.
 
-To get an older package back, check out its `app/cN` tag (`git worktree add <folder> app/cN`) and package again there, with that release's inputs. Add `--out <new-directory>` to keep it apart from the current package. The tags up to `app/c41` have an older script without `--out`: it writes to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The rebuilt IPA is signed anew, so its SHA-256 differs from the recorded one. The ZIPs in it are the pinned ones, and the unsigned addon is the same only with the same Xcode and SDK ([Reproducible build check](#reproducible-build-check)).
+To get an older package back, check out its `app/cN` tag (`git worktree add <folder> app/cN`) and package again there, with that release's inputs. Add `--out <new-directory>` to keep it apart from the current package. The tags up to `app/c41` have an older script without `--out`: it writes to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The rebuilt IPA is signed anew, so its SHA-256 differs from the recorded one. The ZIPs in it are the pinned ones, and the unsigned addon is the same only with the same Xcode and iPhoneOS SDK (`toolchain.txt` in the package's logs names them).
 
 `--host` is required: `1037-full` for C41 and C40, `1021-full` for C39, `1021` for the download-only build. Any other host exits with code 2. `--release cN` is needed when `releases.json` lists more than one release for the host, as it does for `1037-full`.
 
@@ -166,7 +166,6 @@ It first runs the private-input check, the build and symbol checks, the pins che
 - one build of the firmware tree that must equal its pinned ZIP (`fw-tree-pin`; at `--release`, `fw-build` makes the build with its object checks and `fw-audit` follows);
 - the node package tests, then the `host1021` stage: two `--build-only` package runs, one per 1.0.21 host, and the `host1037` stage: one for each release made for 1.0.37. Both rebuild `build/mapkit`, which the node tests read, so they wait for them;
 - the source audit;
-- at `--release`, `fw-reproduce`;
 - at `--release` (or with `--preview`), the preview screenshots, the longest lane (about an hour for C41).
 
 One full `test.py` run for the first release in `releases.json` starts once `fw-layout` and `fw-tree-pin` have passed. Every other release then gets the release groups alone. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips everything from `test.py` to the host stages. `--serial` runs one stage at a time in the old order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
@@ -196,21 +195,6 @@ The release groups are `pins`, `archive`, `directory`, `flash`, `flash-sequence-
 Run the packager tests with `node --test package.test.mjs`.
 
 Host tests and previews do not show that a build works on the glasses. Only a check on the device does.
-
-### Reproducible build check
-
-Run from the repo root:
-
-```bash
-bash scripts/repro-check.sh --host 1037-full --release c41 --wire-log   # C41 as packaged
-bash scripts/repro-check.sh                         # defaults: --host 1021-full; also --host 1021 or 1037-full, --release cN, --rev <commit>
-```
-
-The script builds one commit twice: once from a `git archive` export (no git) and once from a temporary `git worktree` at a path of another length. Both go through `turbo-package.sh --build-only`. It then compares the unsigned `TurboIOPrivateAddon.dylib`, and with `--apple-ai` also `TurboAppleAI.dylib`, byte for byte, and fails on any difference. It builds only committed content, signs nothing and touches no device. It is not a gate stage: run it once before a release.
-
-- The claim covers the unsigned dylibs with the pinned inputs. A signed IPA carries a signature and timestamps and is never byte-identical.
-- Both builds need the same Xcode and iPhoneOS SDK. Another Xcode changes the SDK version in the load commands, so the dylib differs (this happened to C13). Each package run writes the versions to `toolchain.txt` in its logs.
-- The build commit that Clench Lab records comes from git in a checkout and from `BUILD_COMMIT` (filled by `export-subst`) in a `git archive` export. Both give the same 12 characters.
 
 ## Wire log (`TIO_WIRE_LOG=1`)
 

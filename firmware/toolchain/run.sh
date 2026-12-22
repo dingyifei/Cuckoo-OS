@@ -7,7 +7,7 @@
 # each --rw DIR read-write, so host paths work unchanged in the container. clang, ld.lld, llvm-nm and llvm-objcopy are
 # in /opt/llvm/bin: give build.py and the firmware tests --llvm-bin /opt/llvm/bin. The container has no network.
 # The image is the one build-inputs.json "toolchainImage" pins (tools/toolchain_check.py spec); --pins takes the LLVM
-# version from another build-inputs.json, as the gate's fw-reproduce does for a released tag. A missing image is built
+# version from another build-inputs.json (a released tag's, to rebuild that release). A missing image is built
 # first, and that is the only step that needs the network. Before CMD runs, the image's /opt/llvm/toolchain.json and its
 # clang and ld.lld version strings are checked against the pin; any difference fails, and CMD does not run.
 # --ensure builds the image if needed, checks it and prints "IMAGE_TAG IMAGE_ID".

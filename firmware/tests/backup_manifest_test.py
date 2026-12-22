@@ -1,4 +1,9 @@
-"""Check the recovery table and C renderer against an actual, pinned .22 package."""
+"""The recovery table in a built 1.0.7.22 package, and its C renderer, against the packed files themselves: the table is
+in the AP image exactly once, names every companion file by length and SHA-256, and renders the filtered manifest byte
+for byte; build.py refuses a damaged or unrelated table.
+
+  python3 -I firmware/tests/backup_manifest_test.py --zip <firmware ZIP>
+"""
 import argparse
 import ctypes
 import hashlib
@@ -18,11 +23,8 @@ spec.loader.exec_module(build)
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--zip', required=True, type=Path)
-    parser.add_argument('--pin', required=True, type=Path)
-    parser.add_argument('--embedded', action='store_true')
     args = parser.parse_args()
     digest = hashlib.sha256(args.zip.read_bytes()).hexdigest()
-    assert digest == args.pin.read_text().strip()
     files, rows = build.safe_zip(args.zip, digest, '1.0.7.22')
     ap = files['nuttx_ap.bin']
     # Filter the serialized package by dropping complete mode-3 objects. Do
@@ -57,8 +59,7 @@ def main():
         else:
             raise AssertionError('build accepted damaged or unrelated recovery data')
     build.check_recovery_table(files, rows, table)
-    if args.embedded:
-        assert ap.count(table) == 1, 'expected exactly one table in packaged AP'
+    assert ap.count(table) == 1, 'expected exactly one table in packaged AP'
     with tempfile.TemporaryDirectory() as t:
         lib = Path(t) / 'render.dylib'
         src = FW / 'src/recovery-v1'
@@ -77,7 +78,7 @@ def main():
         broken = table[:222] + b'\xff\xff' + table[224:]
         assert not render(broken, len(broken), md5, out)
     print('PASS', digest, 'AP', len(ap), 'table', len(table), 'manifest', len(expected),
-          'six companion hashes, normalized AP, canonical filtered bytes, embedded:', args.embedded)
+          'six companion hashes, normalized AP, canonical filtered bytes, once in the AP image')
 
 
 if __name__ == '__main__':

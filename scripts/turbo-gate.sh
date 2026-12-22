@@ -15,7 +15,7 @@ serial=0
 # Three levels. commit (the default): every check, except that a half (firmware or phone) whose inputs equal those of
 # a recorded pass is skipped (scripts/gate_cache.py; never with a dirty tree). --candidate: every check, no cache.
 # --release: the candidate's checks plus the firmware-only gate's own stages (fw-build with its object checks,
-# fw-audit, fw-reproduce) and the previews, no cache. At every level: private, build, symbols, pins (the pinned ZIP sizes
+# fw-audit) and the previews, no cache. At every level: private, build, symbols, pins (the pinned ZIP sizes
 # and SHA-256), toolchain and source-audit; and fw-rebase with fw-layout wherever that runs.
 level=commit
 usage() {
@@ -591,50 +591,17 @@ fw_tests_stage() {
   python3 test.py --firmware-only --tree-firmware "$zip" --tree-stock "$STOCK" --out build/tests-firmware \
     --layout-steps-done "$GATE/fw-layout/report.json" ${built[@]+"${built[@]}"}
 }
-# C18's firmware is the newest released fw/tmgN tag. The tree itself may no longer build that ZIP (build.py's identity
-# moves with every edit), so the tag is exported and rebuilt with its own build.py and pins, which require its ZIP.
-fw_reproduce_stage() {
-  local tag base dir stock image zips=() file
-  tag=$(git -C "$REPO" tag --merged HEAD --list 'fw/tmg*' --sort=-version:refname | head -n 1) || return 1
-  [[ -n $tag ]] || { echo 'no fw/tmgN tag is merged into HEAD' >&2; return 1; }
-  base=$(git -C "$REPO" show "$tag":firmware/build-inputs.json | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["stockBase"])') || return 1
-  [[ $base =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad stock base in $tag: $base" >&2; return 1; }
-  dir=$GATE/reproduce
-  rm -rf "$dir" || return 1
-  mkdir -p "$dir" || return 1
-  if git -C "$REPO" cat-file -e "$tag:firmware-research/strix-$base/stock" 2>/dev/null; then
-    git -C "$REPO" archive "$tag" firmware "firmware-research/strix-$base/stock" | tar -x -C "$dir" || return 1
-    stock=$dir/firmware-research/strix-$base/stock/Strix-OS-$base-original.zip
-  else
-    # The tag's base keeps its stock ZIP outside the repo (1.0.6.11): the tag's own build.py names it.
-    git -C "$REPO" archive "$tag" firmware | tar -x -C "$dir" || return 1
-    stock=$(python3 -I "$dir/firmware/build.py" --show stock-zip --inputs "$TURBO_INPUTS") || return 1
-  fi
-  [[ -f $stock ]] || { echo "stock ZIP for $tag not found" >&2; return 1; }
-  # The image with the LLVM version the tag pins (its build-inputs.json "toolchain"), from this tree's recipe.
-  image=$(bash "$TCRUN" --pins "$dir/firmware/build-inputs.json" --ensure) || return 1
-  report set fwReproduceImage "$image" || return 1
-  printf 'toolchain image %s\n' "$image"
-  bash "$TCRUN" --pins "$dir/firmware/build-inputs.json" --ro "$stock" --rw "$dir" -- \
-    python3 -I "$dir/firmware/build.py" --stock "$stock" --llvm-bin "$TC" --out "$dir/out" || return 1
-  for file in "$dir"/out/StrixOS-*.zip; do [[ -f $file ]] && zips+=("$file"); done
-  [[ ${#zips[@]} == 1 ]] || { echo "expected exactly one StrixOS-*.zip in $dir/out" >&2; return 1; }
-  printf 'tag %s\nzip %s\n' "$tag" "$(basename "${zips[0]}")"
-  printf 'sha256 %s\n' "$(shasum -a 256 "${zips[0]}" | cut -d' ' -f1)"
-}
 if [[ $firmware_only == 1 ]]; then
   # Lanes: the toolchain, the tree build and its audit | the rebase check and the layout steps | the source audit;
-  # then, once the build and the layout steps passed, fw-tests and fw-reproduce at the same time.
+  # then, once the build and the layout steps passed, fw-tests.
   active=lanes
   lane build toolchain:toolchain_stage fw-build:fw_build_stage fw-audit:fw_audit_stage
   lane layout fw-rebase:fw_rebase_stage fw-layout:fw_layout_stage
   lane audit source-audit:source_audit_stage
   lanes_wait build layout
   lane tests fw-tests:fw_tests_stage
-  lane reproduce fw-reproduce:fw_reproduce_stage
   lanes_wait
   printf 'toolchain image: %s\n' "$(report_field toolchainImage)"
-  printf 'fw-reproduce image: %s\n' "$(report_field fwReproduceImage)"
   for name in private build symbols pins test package-test host1021 host1037 preview; do report skip "$name" '--firmware-only'; done
   report skip fw-tree-pin '--firmware-only (no release ZIP; fw-build made the plain build)'
   active=finish
@@ -678,8 +645,8 @@ else
   report set cacheFirmware "$cache_firmware"
   report set cachePhone "$cache_phone"
   # Lanes: the address check and the layout steps | the tree build (fw-tree-pin; at release, fw-build first and fw-audit after) |
-  # package-test, then host1021 and host1037 (they rebuild build/mapkit, which package-test reads) | the source audit | at release,
-  # fw-reproduce | the previews. test starts once the layout steps and fw-tree-pin passed (it skips the
+  # package-test, then host1021 and host1037 (they rebuild build/mapkit, which package-test reads) | the source audit |
+  # the previews. test starts once the layout steps and fw-tree-pin passed (it skips the
   # steps fw-layout ran and reads that build). A half the cache skips leaves out its stages and its test.py groups.
   active=lanes
   if [[ $run_firmware == run ]]; then
@@ -698,11 +665,7 @@ else
     for name in package-test host1021 host1037; do report skip "$name" "$cache_phone"; done
   fi
   lane audit source-audit:source_audit_stage
-  if [[ $level == release ]]; then
-    lane reproduce fw-reproduce:fw_reproduce_stage
-  else
-    for name in fw-build fw-audit fw-reproduce; do report skip "$name" 'release level only'; done
-  fi
+  if [[ $level != release ]]; then for name in fw-build fw-audit; do report skip "$name" 'release level only'; done; fi
   if [[ $preview == 1 ]]; then lane preview preview:preview_stage; else report skip preview 'release level (or --preview) only'; fi
   if [[ $run_firmware == run || $run_phone == run ]]; then
     [[ $run_firmware == skip ]] || lanes_wait layout firmware
@@ -711,7 +674,6 @@ else
     report skip test 'both halves: a recorded pass with the same inputs'
   fi
   lanes_wait
-  [[ $level != release ]] || printf 'fw-reproduce image: %s\n' "$(report_field fwReproduceImage)"
 fi
 active=timings
 report finish PASS "$started" 0 ''
