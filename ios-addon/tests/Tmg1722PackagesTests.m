@@ -1,6 +1,6 @@
 // C41-PACKAGES: the two packages of a release on 1.0.7.22 (TMG27 first, stock 1.0.7.22 second) through the real guard and gate
-// (ExperimentalOTAFlash.m, adapted by test.py like flash-sequence-1037) on the full 1.0.37 host (tests/FullHostFixture.h,
-// -DTFH_HOST_1037=1), with the release's own pins and both real release ZIPs unzipped by test.py. One run per mode, because stages 2 and 3 last until the process ends:
+// (ExperimentalOTAFlash.m, adapted by test.py like flash-sequence-1037) on the full 1.0.37 host (tests/FullHostFixture.h),
+// with the release's own pins and both real release ZIPs unzipped by test.py. One run per mode, because stages 2 and 3 last until the process ends:
 //   fresh                  a new process selects TMG27, the first package;
 //   stock-replay           stock selected: the recorded sequence in the form tests/stock1722_pins.py derives for stock 1.0.7.22
 //                          (glasses on 1.0.6.11, the installer reading answered) replays with the stock ZIP size, manifest and
@@ -30,8 +30,8 @@
 #import "TIOLanguage.h"
 #import <mach-o/loader.h>
 #include <assert.h>
-#if !TFH_HOST_1037 || !defined(TIO_RELEASE_C41)
-#error "Tmg1722PackagesTests.m is the C41 form: build with -DTIO_RELEASE_C41=1 -DTFH_HOST_1037=1"
+#if !defined(TIO_RELEASE_C41)
+#error "Tmg1722PackagesTests.m is the C41 form: build with -DTIO_RELEASE_C41=1"
 #endif
 static NSString *Home;
 static NSTimeInterval Now=100;

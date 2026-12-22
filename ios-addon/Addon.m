@@ -1116,7 +1116,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
             [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.auto") detail:TIOText(@"hub.language.auto.detail")],
             [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.en") detail:TIOText(@"hub.language.en.detail")],
             [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.zh") detail:TIOText(@"hub.language.zh.detail")]] current:selected];
-        screen=[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.language") model:model footer:TIOHubLanguageFooter(TIOHostProfile()) chose:^(NSInteger index){
+        screen=[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.language") model:model footer:TIOText(@"hub.language.footer") chose:^(NSInteger index){
             if (index<0 || index>=values.count) return;
             TIOSetUILanguageOverride(values[index]);
             // WP1's setter invalidates its cache but does not post here.
@@ -1326,7 +1326,7 @@ NSString *TIOHostProfile(void) {
     // Same test as the refusal (TIOOTADownloadOnlyHost): a pinned image without its full
     // marker OR the packager's download-only TIOHostProfile marker. Load, the hub catalog, the guard
     // row and the refusal must never disagree about the download-only host.
-    if(TIOOTADownloadOnlyHost())return TIOHostDownloadOnlyProfile(NSBundle.mainBundle.infoDictionary);
+    if(TIOOTADownloadOnlyHost())return TIO_HOST_PROFILE_DOWNLOAD_ONLY;
     return TIOHostProfileFor(MainImage(),NSBundle.mainBundle.infoDictionary);
 }
 // The download-only host's only protection against an OTA session is the
@@ -1477,7 +1477,7 @@ __attribute__((constructor)) static void Load(void) {
             [loadInfo appendFormat:@"features=%@; cuckooCalls=%@; unknownCalls=%@\n",TIOFeatureNamesOn(),traffic[@"cuckooCalls"],traffic[@"unknownCalls"]];
             [loadInfo appendFormat:@"assistantAudio=%@\n",TIOAssistantAudioInstallState()];
             [loadInfo appendFormat:@"hostProfile=%@; transportHook=%d; downloadOnlyGuard=%d; stockTraffic=%d\n%@\n",TIOHostProfile()?:@"none",TIOGlassesChannelHookInstalled(),TIOHostDownloadOnlyGuardActive(),TIOGlassesChannelStockTrafficSeen(),TIOOTADownloadOnlyGuardMarker];
-            // Full host, 1.0.21 or 1.0.37: every OTA frame goes through the flash gate; transfer frames need one authorization.
+            // Full host: every OTA frame goes through the flash gate; transfer frames need one authorization.
             if(TIOOTAFullHost())[loadInfo appendFormat:@"fullHost=1\n%@\n",TIOOTAFullHostGuardMarker];
             if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL])[loadInfo appendString:@"this build: RayNeo AI 1.0.37 with the flash gate on; not download-only\n"];
             // The hook appends "stockTraffic=1; first stock call ..." to this file when a stock rayneonet call first passes it.

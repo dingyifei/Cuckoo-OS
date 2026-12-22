@@ -33,7 +33,6 @@ static inline BOOL TIOCaptionIsExit(NSDictionary *json){return [json isEqual:TIO
  * answer (type 8). E4 sends exactly the row of 1.0.37; "type 8 answer" with a code other than 1 and 2 changes that row, and so may
  * code 1 without any change of the screen. */
 static inline NSDictionary *TIOCaptionDefaultSetup(NSString *appVersion){
-    if([appVersion isEqual:@"1.0.21"])return @{@"font_size":@2,@"content_width":@100,@"max_lines":@5,@"position":@"center",@"is_display":@YES,@"straight_view":@"original"};
     if([appVersion isEqual:@"1.0.37"])return @{@"font_size":@2,@"content_width":@100,@"max_lines":@5,@"position":@"center",@"is_display":@YES,@"straight_view":@"original"};
     return nil;
 }

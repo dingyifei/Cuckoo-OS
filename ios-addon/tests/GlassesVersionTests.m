@@ -78,7 +78,7 @@ int main(int argc,char **argv){@autoreleasepool{
     for(NSString *key in pairs)for(NSString *lang in @[TIOLangEnglish,TIOLangChinese]){
         NSString *first=TIOTextForLanguage(key,lang),*second=TIOTextForLanguage(pairs[key],lang);
         assert(![second isEqual:pairs[key]]&&![second isEqual:first]);
-        if(table[key]&&![key isEqual:@"ota.install.after"])assert([second containsString:@"1.0.7.22"]);
+        if(table[key])assert([second containsString:@"1.0.7.22"]);
     }
 
     // No page shows one of these texts without asking for the version: its key is only ever passed to TIOGlassesTextKey.

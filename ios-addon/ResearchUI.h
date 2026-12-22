@@ -16,7 +16,7 @@ FOUNDATION_EXPORT void TIOHubReload(void);
 /* The one button of a page whose feature needs newer firmware (TIOKitUnavailableView): opens Glasses firmware over page,
  * as its row on the Glasses page does. nil where this host has no such row, so the page shows no button. */
 FOUNDATION_EXPORT dispatch_block_t TIOGlassesFirmwareOpener(UIViewController *page);
-/* Glasses are connected, but Cuckoo OS hasn't asked them yet (the gate in ProtocolContext.h is closed on them). Never on RayNeo AI 1.0.21. */
+/* Glasses are connected, but Cuckoo OS hasn't asked them yet (the gate in ProtocolContext.h is closed on them). Never in the preview app. */
 FOUNDATION_EXPORT BOOL TIOGlassesUnasked(void);
 /* The hub's question to them, over a page that is already open above the hub's (Navigation). Nothing once they have been asked. */
 FOUNDATION_EXPORT void TIOAskGlasses(UIViewController *page);

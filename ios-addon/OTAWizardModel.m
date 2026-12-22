@@ -2,7 +2,6 @@
 #import "ExperimentalOTAFlash.h"
 #import "InstallerMark.h"
 #import "TIOLanguage.h"
-#import "HostCompatibility.h"
 #import <CoreFoundation/CoreFoundation.h>
 
 static BOOL IsAutoUpdateKey(id key) {
@@ -195,9 +194,6 @@ NSString *TIOOTAWizardLastingStopText(NSDictionary *snapshot, NSString *kind) {
     return nil;
 }
 
-NSString *TIOOTAWizardRestartText(NSString *profile) {
-    return [profile isEqual:TIO_HOST_PROFILE_1037_FULL] ? TIOText(@"ota.install.after.recorder") : nil;
-}
 NSString *TIOOTAWizardHubStatusKey(NSDictionary *snapshot) {
     switch ([snapshot[@"phase"] integerValue]) {
         case TIOOTAPhaseUnavailable: return @"ota.hub.unavailable";
@@ -225,13 +221,6 @@ NSDictionary *TIOOTAWizardDownloadButtons(NSDictionary *snapshot) {
     if (open) [buttons addEntriesFromDictionary:@{@"secondary":@"ota.download.stop", @"secondaryAction":@"stop", @"secondaryDestructive":@YES}];
     else if (required && directoryOK) [buttons addEntriesFromDictionary:@{@"secondary":@"ota.continue", @"secondaryAction":@"continue", @"secondaryDestructive":@NO}];
     return buttons;
-}
-
-NSString *TIOOTAWizardPackageNote(NSDictionary *package, NSArray<NSDictionary *> *packages) {
-    if (![package[@"kind"] isEqual:@"STOCK"]) return @"";
-    if ([package[@"otaVersion"] isEqual:@"Strix OS 1.0.6.11"]) return TIOText(@"ota.package.stockNote");
-    for (NSDictionary *p in packages) if (![p[@"kind"] isEqual:@"STOCK"]) return @"";
-    return packages.count ? TIOText(@"ota.package.stockOnlyNote") : @"";
 }
 
 NSString *TIOOTAFormatClock(NSInteger seconds) {

@@ -17,7 +17,7 @@ BOOL TIOOTAFlashBuild(void);
 NSUInteger TIOOTAScopedSenderCount(void);
 BOOL TIOOTAFlashProtected(void);
 BOOL TIOOTAFlashBlockCall(id call);
-// Download-only host (1.0.21/1 or 1.0.37/557 without its full-profile marker): TIOOTAFlashBlockCall delegates to
+// Download-only host (1.0.37/557 without its full-profile marker): TIOOTAFlashBlockCall delegates to
 // TIOOTADownloadOnlyBlockCall there, whatever TIO_* flags the build has.
 FOUNDATION_EXPORT NSString *const TIOOTADownloadOnlyGuardMarker;
 BOOL TIOOTADownloadOnlyHost(void);
@@ -27,7 +27,7 @@ BOOL TIOOTAFileCallBlocked(NSString *method, BOOL scopedImage, NSUInteger stage)
 // {deviceId, filePath, taskId}, filePath a regular file of 1 byte to 1 MiB (not a
 // ZIP) at <container>/Library/Application Support/user_<digits>/teleprompter/<UUID>
 // or <container>/Documents/user_<digits>/teleprompter/<UUID> with no symlink,
-// taskId that UUID, and OTA stage 0. Flag-independent; both host profiles use it.
+// taskId that UUID, and OTA stage 0. Flag-independent; the full and the download-only profile use it.
 // On app 1.0.37/557 only, also the cleaned copy that app makes of a script, below Library/Application Support and not
 // below Documents: <UUID>.venus1-cache/<UUID> in the same teleprompter folder, both the taskId. Every other condition is the same.
 // Also: no ZIP end-of-central-directory signature in the last 65557 bytes, deviceId
@@ -47,12 +47,12 @@ BOOL TIOOTAFlashBlockCallSnapshot(id call, NSDictionary *_Nullable *_Nullable te
 // Dry-run bookkeeping after a refusal: records the refused business-9 frame's shape for
 // TIOOTAFlashStatus (refusedFrames, lastRefusedFrame). Never changes a verdict; never throws.
 void TIOOTAFlashNoteRefused(id call);
-// Full host (profile ios1021 or ios1037): TIOOTAFlashBlockCall sends every business-9 frame through
+// Full host (profile ios1037): TIOOTAFlashBlockCall sends every business-9 frame through
 // the one gate there, whatever TIO_* flags the build has. At stage 0 the gate passes only the empty
 // reads 1, 2, 11 and the size query 3 for the bundled ZIP; types 4 to 7 need TIOOTAFlashAuthorize.
-// The 1021-full packager requires this marker in the addon.
+// The packager requires this marker in the addon.
 FOUNDATION_EXPORT NSString *const TIOOTAFullHostGuardMarker;
-// YES on a full host, 1.0.21/1 or 1.0.37/557: the pinned image with its profile marker, or a full-profile marker alone.
+// YES on the full host, 1.0.37/557: the pinned image with its profile marker, or the full-profile marker alone.
 // NO on the download-only host and on any other build.
 BOOL TIOOTAFullHost(void);
 // Stores the device and the reported OsVersion of the last type-1 reply, only when the last update is confirmed and

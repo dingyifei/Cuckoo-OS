@@ -77,13 +77,13 @@ else:
     if args.release!=newest:raise SystemExit('this tree tests '+newest+'; check out app/'+args.release+' to test '+args.release)
     release=releases[args.release]
     # The release's shape: a TMG build first and RayNeo's own ZIP of its base second, made for the full 1.0.37 host. The first package is
-    # the default and is what --firmware is. Its groups run on that host (-DTFH_HOST_1037=1).
+    # the default and is what --firmware is.
     release_packages=release['packages'];release_default=release_packages[0]
     stock_label='STOCK-'+release['stockBase']
     if release['hosts']!=['1037-full'] or [p['label'] for p in release_packages[1:]]!=[stock_label]:raise SystemExit('release '+args.release+': these tests know a TMG build and the stock package of its base, for 1037-full')
     release_stock=show_stock_zip(release['stockBase'])
     if not release_stock.is_file():raise SystemExit('stock ZIP not found: '+str(release_stock)+' (stock '+release['stockBase']+' of release '+args.release+')')
-    release_define=['-DTIO_RELEASE_%s=1'%args.release.upper(),'-DTFH_HOST_1037=1']
+    release_define=['-DTIO_RELEASE_%s=1'%args.release.upper()]
     stock_package=args.stock_package or release_stock
     if not stock_package.is_file():raise SystemExit('stock package ZIP not found: '+str(stock_package))
     print('release: '+args.release+' ('+release_default['label']+' on stock '+release['stockBase']+'; accepts '+', '.join('Strix OS '+v for v in release_default['acceptCurrent'])+'; packages '+', '.join(p['label'] for p in release_packages)+')')
@@ -247,7 +247,7 @@ def catalyst_test(name,files,argv=(),extra=(),runs=None,library=None,load_file=F
         skip(name,unselected(name));return
     sdk=subprocess.run(['xcrun','--sdk','macosx','--show-sdk-path'],capture_output=True,text=True).stdout.strip()   # Mac Catalyst's UIKit is in the macOS SDK's iOSSupport
     catalyst=['xcrun','--sdk','macosx','clang','-target','arm64-apple-ios16.0-macabi','-fobjc-arc','-fmodules','-isysroot',sdk,
-        '-iframework',sdk+'/System/iOSSupport/System/Library/Frameworks','-framework','Foundation','-framework','UIKit','-I',P,*release_define[:1]]
+        '-iframework',sdk+'/System/iOSSupport/System/Library/Frameworks','-framework','Foundation','-framework','UIKit','-I',P,*release_define]
     def body():
         tail=[out/(name+'-library.dylib')] if library else []
         if library:run(name+'-library-build',catalyst+['-dynamiclib',P/library,'-o',tail[0]])
@@ -509,7 +509,7 @@ if selected('pins'):
 else:skip('pins',unselected('pins'))
 
 test('host',['HostCompatibilityTests.m'])
-test('feature-list',['tests/FeatureListTests.m','FeatureList.m'])   # the one list of feature names: 1.0.21 has all, 1.0.37 exactly the named ones, any other host none
+test('feature-list',['tests/FeatureListTests.m','FeatureList.m'])   # the one list of feature names: 1.0.37 has exactly the named ones, any other host none
 test('guard',['ExperimentalOTAGuardTests.m','ExperimentalOTAGuard.m'])
 test('language',['tests/TIOLanguageTests.m'])
 test('voice-exit',['tests/VoiceExitTests.m','Core.m'],extra=['-fmodules','-Wno-unused-parameter'])
@@ -634,8 +634,8 @@ if selected('backup-repeat'):
 else:skip('backup-repeat',unselected('backup-repeat'))
 test('backup-refresh',['tests/BackupRefreshTests.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','backup_word.c','wear_word.c','knob_calibration.c'],[P])   # the refresh state of the recovery backup: session, the copy line
 test('runtime-status',['tests/TDRuntimeTests.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','backup_word.c','wear_word.c','knob_calibration.c'])
-# C40: the 1.0.37 host runs no features, and nothing of ours may go to the glasses by itself there. Each test runs twice: features
-# off must give 0 calls (no reader called), features on the calls (readers) of the 1.0.21 host, so a test that cannot fail shows up.
+# Without its feature nothing of ours may go to the glasses by itself. Each test runs twice: features off must give 0 calls (no
+# reader called), features on and nothing asked first all the calls (readers), so a test that cannot fail shows up.
 # senders: the one switch, TIOProtocolPlugin, for every kind of message. reactions: the real music code answering the glasses.
 # hook: the real connection hook and router, who reads what, and that the stock app's own traffic is never changed.
 # runtime: the real Glasses runtime page: nothing on opening, one status question per tap, no other command.
@@ -696,7 +696,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         adapted=out/name
         adapted.write_text('#import "tests/TMG4WizardHost.h"\n'+source)
         return adapted
-    # The wizard and the recorded sequence run on the full 1.0.37 host (tests/FullHostFixture.h, -DTFH_HOST_1037=1) with stock 1.0.7.22 going
+    # The wizard and the recorded sequence run on the full 1.0.37 host (tests/FullHostFixture.h) with stock 1.0.7.22 going
     # onto glasses on 1.0.6.11, as a release's second package does. Those pins, with that one package, are for the tests only: the real
     # generator makes them (tests/stock1722_pins.py), and -include puts them in front of the tree's FirmwarePins.h.
     host_groups=('tmg4-wizard-1037','flash-sequence-1037','release-host','flash-gate-1722')
@@ -717,7 +717,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         for target in (root/'stock1722',root/'host-1037/stock'):
             with zipfile.ZipFile(stock1722) as z:z.extractall(target)
         with open(root/'host-1037/stock/nuttx_ap.bin','r+b') as f:f.seek(50);byte=f.read(1)[0]^1;f.seek(50);f.write(bytes([byte]))
-    stock1722_pins=('-DTFH_HOST_1037=1','-include',pins_dir/'stock1722/FirmwarePins.h')
+    stock1722_pins=('-include',pins_dir/'stock1722/FirmwarePins.h')
     # The TMG build at the guard and gate is covered by flash-packages, flash, feed and archive (tests/Tmg1722*Tests.m), and in the wizard by the
     # tmg4-wizard-1037-tmg27 run below.
     flash_seams={
@@ -743,15 +743,15 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                 # its connection. The folder collision is RayNeo's own stock 1.0.7.22 download, unchanged, in the same folder name.
                 tmg_root=root/'host-1037-tmg27'
                 if not (tmg_root/'stock').is_dir():shutil.copytree(root/'stock1722',tmg_root/'stock')
-                built_tmg=run(group+'-tmg27-build',flags+[P/'tests/TMG4WizardTests.m',P/'OTAWizardModel.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,installer_check,P/'InstallerMark.m',P/'FlashDump.m',P/'GlassesLogContract.m',P/'A2UIProtocol.m',P/'dump_codec.c','-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-DTFH_HOST_1037=1','-DTRP_C41_TMG27=1','-o',out/(group+'-tmg27')])
+                built_tmg=run(group+'-tmg27-build',flags+[P/'tests/TMG4WizardTests.m',P/'OTAWizardModel.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,installer_check,P/'InstallerMark.m',P/'FlashDump.m',P/'GlassesLogContract.m',P/'A2UIProtocol.m',P/'dump_codec.c','-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-DTRP_C41_TMG27=1','-o',out/(group+'-tmg27')])
                 def tmg_pass(log,name=group+'-tmg27'):
                     if 'PASS real OTA wizard/gate' not in log:raise RuntimeError(name+' did not report PASS')
                 then(built_tmg,group+'-tmg27-1.0.7.22',[out/(group+'-tmg27'),root/'candidate',tmg_root,'Strix OS 1.0.7.22'],tmg_pass)
         else:skip(group,unselected(group))
-    # C40: whose call it is, through the real hook, gate and wire log: on the marked 1.0.37 host and on the 1.0.21 host.
+    # Whose call it is, through the real hook, gate and wire log, without features and with them.
     if selected('features-off-origin'):
         origin_policy=adapted_policy('features-off-origin-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
-        catalyst_test('features-off-origin',['tests/FeaturesOffOriginTests.m','GlassesChannelHook.m','GlassesVersion.m','ProtocolContext.m','GlassesKnown.m','WireLog.m','lock_codec.c','WireLogUI.m','OwnWindow.m','HomeTabLayout.m','GlassesLogContract.m','A2UIProtocol.m','DownloadOnlySafety.m','ExperimentalOTA.m','ExperimentalOTAGuard.m',origin_policy,'TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=[*release_define,'-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'],runs=[['1037'],['1021']],library='tests/StockReply.m',load_file=True)
+        catalyst_test('features-off-origin',['tests/FeaturesOffOriginTests.m','GlassesChannelHook.m','GlassesVersion.m','ProtocolContext.m','GlassesKnown.m','WireLog.m','lock_codec.c','WireLogUI.m','OwnWindow.m','HomeTabLayout.m','GlassesLogContract.m','A2UIProtocol.m','DownloadOnlySafety.m','ExperimentalOTA.m','ExperimentalOTAGuard.m',origin_policy,'TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=[*release_define,'-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'],runs=[['off'],['on']],library='tests/StockReply.m',load_file=True)
     else:skip('features-off-origin',unselected('features-off-origin'))
     # C41: Authorize asks every page of ours whether it is idle and makes none whose feature is off: the real gate, the real
     # TDPPhonePauseForOTA (its text from DisplayPhoneUI.m, which needs UIKit as a whole), music player, focus bridge and app bridge.
@@ -827,20 +827,20 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                         if mode=='stock-replay' and ' %d slices, %d bytes'%(stock_slices,stock_bytes) not in log:raise RuntimeError(group+'-stock-replay: slice totals differ')
                     then(built_packages,group+'-'+mode,[out/group,*base,mode]+([str(stock_slices),str(stock_bytes)] if mode=='stock-replay' else []),packages_check)
         else:skip(group,unselected(group))
-    # Was the release made for the running host (tests/ReleaseHostTests.m)? This release on the 1.0.37 host and on another one, and with a
+    # Was the release made for the running host (tests/ReleaseHostTests.m)? This release on the 1.0.37 host, and with a
     # broken list of hosts.
     seen.add('release-host')
     if selected('release-host'):
         adapted=adapted_policy('release-host-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
         own_files=[root/'candidate',root/'stock-package']
-        cases=[('own','1037',True),('own','1021',False)]+[(name,'1037',False) for name in ('empty','missing','word','mixed','near')]
+        cases=[('own',True)]+[(name,False) for name in ('empty','missing','word','mixed','near')]
         with collect('release-host'):
-            for pins_name,host,allowed in cases:
-                step='release-host-'+pins_name+'-'+host;want='allowed' if allowed else 'refused'
-                extra=(['-DTFH_HOST_1037=1'] if host=='1037' else ['-UTFH_HOST_1037'])+(['-include',pins_dir/pins_name/'FirmwarePins.h'] if pins_name!='own' else [])
+            for pins_name,allowed in cases:
+                step='release-host-'+pins_name;want='allowed' if allowed else 'refused'
+                extra=['-include',pins_dir/pins_name/'FirmwarePins.h'] if pins_name!='own' else []
                 built_host=run(step+'-build',flags+extra+[P/'tests/ReleaseHostTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-o',out/step])
-                def host_check(log,step=step,want=want,host=host):
-                    if 'PASS release host: ' not in log or 'on the full 1.0.%s host: %s, '%(host[2:],want) not in log:raise RuntimeError(step+' did not report '+want)
+                def host_check(log,step=step,want=want):
+                    if 'PASS release host: ' not in log or 'on the full 1.0.37 host: %s, '%want not in log:raise RuntimeError(step+' did not report '+want)
                 then(built_host,step,[out/step,root,want,*own_files],host_check)
     else:skip('release-host',unselected('release-host'))
     # The guard groups: the same unchanged flash policy and feed with fake host info. G1: the refusal
@@ -871,9 +871,8 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     }
     # flash_on_for: per flag set, whether the flash path is compiled in on the tested host (default: the download-only host's).
     # host_name: the app version the log must name (None: the teleprompter test prints no host name).
-    # host_defines: the fixture's host.
     # feed_seams: more substitutions for the feed (ExperimentalOTAFeed.m) of this group only.
-    def guard_group(name,argv,want,test_file='tests/DownloadOnlyGuardTests.m',extra_seams=None,flash_on_for=None,host_name='1.0.37',host_defines=(),feed_seams=None):
+    def guard_group(name,argv,want,test_file='tests/DownloadOnlyGuardTests.m',extra_seams=None,flash_on_for=None,host_name='1.0.37',feed_seams=None):
         # Plans one job per flag set and a last job that compares the sweeps; call it inside collect(name).
         seams={**flash_seams,'TIOHostMainImage()':'TMG4MainImage()',**(extra_seams or {})}
         flash=adapted_policy(name+'-policy.m','ExperimentalOTAFlash.m',seams)
@@ -887,7 +886,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                 if config=='full' and not present or config=='noflags' and present:raise RuntimeError('guard flag set '+config+': '+flag)
             binary=name+'-'+config
             def one(config=config,binary=binary,defines=defines,sources=sources,flash_on=flash_on):
-                run(binary,[build(binary,flags+[P/test_file,P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',P/'DownloadOnlySafety.m',flash,feed,*sources,'-lz',*defines,*host_defines]),*argv])
+                run(binary,[build(binary,flags+[P/test_file,P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',P/'DownloadOnlySafety.m',flash,feed,*sources,'-lz',*defines]),*argv])
                 log=(out/(binary+'.log')).read_text()
                 if 'PASS' not in log:raise RuntimeError(binary+' did not report PASS')
                 sweeps[config]=re.search(r'sweep=([0-9a-f]{64})',log).group(1)
@@ -906,7 +905,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     seen.add('stock-teleprompter-1037')
     if selected('stock-teleprompter-1037'):
         stage_seam={'static NSUInteger GateStage(void){return ':'NSUInteger TMG4StageOverride(void);\nstatic NSUInteger GateStage(void){if(TMG4StageOverride()!=NSUIntegerMax)return TMG4StageOverride();return '}
-        with collect('stock-teleprompter-1037'):guard_group('stock-teleprompter-1037',[],GUARD_SWEEPS['stock-teleprompter'],'tests/StockTeleprompterSendTests.m',stage_seam,host_name=None,host_defines=('-DTFH_HOST_1037=1',))
+        with collect('stock-teleprompter-1037'):guard_group('stock-teleprompter-1037',[],GUARD_SWEEPS['stock-teleprompter'],'tests/StockTeleprompterSendTests.m',stage_seam,host_name=None)
     else:skip('stock-teleprompter-1037',unselected('stock-teleprompter-1037'))
     # The full 1.0.37 host: every business-9 frame goes through the one flash gate in every
     # flag set, and at stage 0 its sweep is one pinned digest. With --app1037 the guard test
@@ -916,12 +915,12 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     # The full-guard test also starts the feed as on the phone and checks that the C40 stops refuse the download
     # window (TIOBeginExperimentalOTAPreparation): its feed gets the route file check, port 0 and the home folder as seams.
     preparation_seams={'TIOOTARouteFileMatches(file,profile)':'TMG4RouteFileMatches(file,profile)','startOnPort:18794':'startOnPort:0','NSHomeDirectory()':'TMG4Home()'}
-    for profile,app,full_host in (('ios1037',args.app1037,('-DTFH_HOST_1037=1',)),):
+    for profile,app in (('ios1037',args.app1037),):
         for name,test_file,real,want,feed_seams in ((profile+'-full-guard','tests/FullHostGuardTests.m',True,'full-guard',preparation_seams),(profile+'-full-edge','tests/FullHostEdgeTests.m',False,'full-edge',None)):
             seen.add(name)
             if selected(name):
                 full_flash={config:'-DTIO_OTA_FLASH_ENABLED=1' in defines for config,(defines,_s,_f) in guard_configs.items()}
-                with collect(name):guard_group(name,[app/'Runner',app/'Info.plist'] if real and app else [],GUARD_SWEEPS[want],test_file,None,full_flash,host_name='1.0.'+profile[5:],host_defines=full_host,feed_seams=feed_seams)
+                with collect(name):guard_group(name,[app/'Runner',app/'Info.plist'] if real and app else [],GUARD_SWEEPS[want],test_file,None,full_flash,host_name='1.0.'+profile[5:],feed_seams=feed_seams)
             else:skip(name,unselected(name))
     # The stock host apps whose identity test.py pins, one row per stock app: the values package.mjs HOST_PROFILES,
     # patch-route.mjs ROUTE_PROFILES, HostCompatibility.h and host-compatibility.mjs hold, which the host groups below
@@ -959,12 +958,12 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         assert "version:'%s',build:'%s',uuid:'%s'"%(host['version'],host['build'],host['uuid'].replace('-','').lower()) in compat
     # The stock host app: its HOST_APPS pins, the Runner UUID, the route records at that host's offsets, and the download-only guard on the
     # real Runner: without our marker 1.0.37 refuses every flash frame.
-    for profile,app,host_defines in (('ios1037',args.app1037,('-DTDH_HOST_1037=1',)),):
+    for profile,app in (('ios1037',args.app1037),):
         name=profile+'-host';seen.add(name)
         if selected(name) and app:
             with collect(name):
                 job(name+'-pins',lambda profile=profile,app=app:host_identity_checks(profile,app))
-                guard_group(name,[app/'Runner',app/'Info.plist'],GUARD_SWEEPS['download-only'],host_name=HOST_APPS[profile]['version'],host_defines=host_defines)
+                guard_group(name,[app/'Runner',app/'Info.plist'],GUARD_SWEEPS['download-only'],host_name=HOST_APPS[profile]['version'])
         else:skip(name,'needs --app'+profile[3:] if not app else unselected(name))
     wait([f for _,f in jobs[mark:]])
 
@@ -1048,7 +1047,7 @@ if selected('clench-lab'):
 test('clench-lab',['ClenchLabTests.m','ClenchLab.m','A2UIProtocol.m','AlwaysOnAudioFiles.m','AlwaysOnOgg.m'],argv=[clench_sample],extra=['-fmodules','-lz','-DTIO_IMAGE_RX_LAB=1','-DNSHomeDirectory=TIOTestHome'])
 test('subtitle-hud',['SubtitleHUDTests.m', 'SubtitleHUDCore.m'],argv=[],extra=['-fmodules'])
 test('hometab',['HomeTabLayoutTests.m', 'HomeTabLayout.m'],argv=[],extra=['-fmodules'])
-catalyst_test('hometab-button',['tests/HomeTabButtonTests.m','HomeTabBridge.m','OwnWindow.m','HomeTabLayout.m','FeatureList.m','TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','NaturalLanguage','-framework','QuartzCore'],runs=[['ios1037'],['ios1021']])   # the bridge without its tray (1.0.37, C39's settings stored): hides and shows the floating button, walks nothing, asks Flutter nothing, draws no bar
+catalyst_test('hometab-button',['tests/HomeTabButtonTests.m','HomeTabBridge.m','OwnWindow.m','HomeTabLayout.m','FeatureList.m','TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','NaturalLanguage','-framework','QuartzCore'],runs=[['ios1037']])   # the bridge without its tray (1.0.37, C39's settings stored): hides and shows the floating button, walks nothing, asks Flutter nothing, draws no bar
 test('tio-design',['TIODesignTests.m'],argv=[ROOT/'docs/design-system/tokens.json'])
 test('tio-kit',['tests/TIOKitModelTests.m','TIOKitModel.m'],argv=[],extra=['-fmodules'])   # the shared building blocks' words, settle rule, choice and form state
 test('knowledge-agents',['tests/KnowledgeAgentTests.m','KnowledgeClient.m','TIOKitModel.m'],argv=[],extra=['-fmodules','-framework','Security'])   # only an agent with an executor can be chosen

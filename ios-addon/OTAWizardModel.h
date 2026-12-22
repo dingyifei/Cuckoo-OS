@@ -56,16 +56,9 @@ FOUNDATION_EXPORT NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs);
 // The reason step 1 shows for one of lastingStops ("host" or "request"); nil when that stop does not stand.
 FOUNDATION_EXPORT NSString *TIOOTAWizardLastingStopText(NSDictionary *snapshot, NSString *kind);
 FOUNDATION_EXPORT NSString *TIOOTAWizardHubStatusKey(NSDictionary *snapshot);
-// The last line of the install step, for a host profile (TIOHostProfile()): what to do with RayNeo when the glasses restart. On the
-// 1.0.37 host it stays open, so the wire log has the first connection of the new firmware. nil on every other host: there the text
-// depends on the version that the package installs (GlassesVersion.h), and the page picks it.
-FOUNDATION_EXPORT NSString *TIOOTAWizardRestartText(NSString *profile);
 // Step 2 (download) buttons for a snapshot: primary/secondary are string keys (secondary absent when hidden),
 // primaryAction is "continue", "open" or "leave", secondaryAction is "stop" or "continue".
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardDownloadButtons(NSDictionary *snapshot);
-// The line under the firmware choice for a package of the release `packages` (the entries of FirmwarePins.h, not what files are there):
-// what stock 1.0.6.11 does to the recovery backup; for a release that lists only RayNeo's firmware, that it holds no way back; else "".
-FOUNDATION_EXPORT NSString *TIOOTAWizardPackageNote(NSDictionary *package, NSArray<NSDictionary *> *packages);
 FOUNDATION_EXPORT NSString *TIOOTAFormatClock(NSInteger seconds);
 FOUNDATION_EXPORT NSArray<NSString *> *TIOOTAWizardFixtureNames(void);
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardFixture(NSString *name);

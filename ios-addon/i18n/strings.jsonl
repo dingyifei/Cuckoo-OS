@@ -904,7 +904,6 @@
 {"key":"hub.language.auto.detail","en":"Follows the iPhone’s language.","zh":"跟随 iPhone 的语言。"}
 {"key":"hub.language.en.detail","en":"Cuckoo OS always uses English.","zh":"咕咕OS 始终使用英文。"}
 {"key":"hub.language.footer","en":"The glasses use the same language.","zh":"眼镜也使用同一语言。"}
-{"key":"hub.language.footer.recorder","en":"Only for the Cuckoo OS pages. The language on the glasses does not change.","zh":"仅用于 咕咕OS 的页面，不会更改眼镜上的语言。"}
 {"key":"hub.language.zh.detail","en":"Cuckoo OS always uses Chinese.","zh":"咕咕OS 始终使用中文。"}
 {"key":"hub.mode.apple.detail","en":"Answers on this iPhone, also offline.","zh":"在这台 iPhone 上回答，离线也可用。"}
 {"key":"hub.mode.custom.detail","en":"Questions go to your endpoint.","zh":"问题会发到你的接口地址。"}
@@ -1240,9 +1239,7 @@
 {"key":"ota.identity.sizeMismatch","en":"File size mismatch. Only the fixed %@ experimental ZIP is accepted; not saved or sent.","zh":"文件大小不符。只接受固定 %@ 实验 ZIP，未保存、未发送。"}
 {"key":"ota.info.body","en":"Cuckoo OS serves a verified %1$@ package to RayNeo's own updater on this phone. Only the AP and Bluetooth images differ from stock Strix OS %2$@; a full update still writes the other stock partitions. Nothing is sent to the glasses until you authorize. Back up first. Recovery is not guaranteed.","zh":"咕咕OS 在本机向 RayNeo 自带的升级流程提供已校验的 %1$@ 固件包。只有 AP 镜像和蓝牙镜像与原厂 Strix OS %2$@ 不同，完整升级仍会写入其他原厂分区。授权前不会向眼镜发送任何内容。请先备份，不保证可恢复。"}
 {"key":"ota.info.title","en":"About firmware install","zh":"关于固件安装"}
-{"key":"ota.install.after","en":"When the glasses have reconnected, close RayNeo completely and open it again.","zh":"眼镜重新连接后，请彻底关闭 RayNeo 再重新打开。"}
-{"key":"ota.install.after.any","en":"When the glasses have restarted and reconnected, close RayNeo completely and open it again.","zh":"眼镜重启并重新连接后，请完全关闭 RayNeo，再重新打开。"}
-{"key":"ota.install.after.recorder","en":"When the glasses restart, leave RayNeo open until they have reconnected. Then close RayNeo completely, open it again and tap Refresh status once in Glasses runtime.","zh":"眼镜重启后，请保持 RayNeo 打开，直到眼镜重新连接。然后完全关闭并重新打开 RayNeo，并在“眼镜运行状态”中点按一次“刷新状态”。"}
+{"key":"ota.install.after","en":"When the glasses restart, leave RayNeo open until they have reconnected. Then close RayNeo completely, open it again and tap Refresh status once in Glasses runtime.","zh":"眼镜重启后，请保持 RayNeo 打开，直到眼镜重新连接。然后完全关闭并重新打开 RayNeo，并在“眼镜运行状态”中点按一次“刷新状态”。"}
 {"key":"ota.install.expired","en":"The 15 minutes are over. No install was started and nothing was sent to the glasses. To install, authorize again.","zh":"15 分钟已过。未开始安装，也未向眼镜发送任何内容。如需安装，请重新授权。"}
 {"key":"ota.install.waits","en":"Bluetooth is still connecting. Keep the glasses near the phone and wait until this text is gone, then tap Authorize install. If it is still here after five minutes, stop and send the log.","zh":"蓝牙仍在连接。请将眼镜放在手机旁，等待此提示消失后再点“授权安装”。如果五分钟后仍显示此提示，请停止并发送记录。"}
 {"key":"ota.install.again","en":"Not authorized yet. Tap Authorize install.","zh":"尚未重新授权。请点“授权安装”。"}
@@ -1280,7 +1277,6 @@
 {"key":"ota.package.notChanged","en":"Firmware choice not changed","zh":"未更改固件选择"}
 {"key":"ota.package.pick","en":"Firmware to install","zh":"要安装的固件"}
 {"key":"ota.package.stockName","en":"Stock %@","zh":"原厂 %@"}
-{"key":"ota.package.stockNote","en":"Replaces the recovery backup that the move to 1.0.7.22 needs.","zh":"会替换升级到 1.0.7.22 所需的恢复备份。"}
 {"key":"ota.package.unknown","en":"Unknown firmware package; nothing changed.","zh":"未知固件包；未做更改。"}
 {"key":"ota.version.accepted","en":"Read · %@ accepts it","zh":"已读取 · %@ 可安装"}
 {"key":"ota.protect.fail","en":"Not active on this version","zh":"此版本未生效"}
@@ -2813,7 +2809,6 @@
 {"key":"fwexport.hash.failed","en":"Hash failed: %@","zh":"哈希计算失败：%@"}
 {"key":"fwexport.hashing","en":"Computing SHA-256 and MD5…","zh":"正在计算 SHA-256 和 MD5…"}
 {"key":"fwexport.host","en":"Host: %@","zh":"宿主：%@"}
-{"key":"fwexport.host.download","en":"RayNeo AI 1.0.21 (1) · download only","zh":"RayNeo AI 1.0.21 (1) · 仅下载"}
 {"key":"fwexport.host.download1037","en":"RayNeo AI 1.0.37 (557) · download only","zh":"RayNeo AI 1.0.37 (557) · 仅下载"}
 {"key":"fwexport.host.unknown","en":"Not a supported download-only host","zh":"不是受支持的仅下载宿主"}
 {"key":"fwexport.rezip.failed","en":"Re-zip failed: %@","zh":"重新打包失败：%@"}
@@ -2957,7 +2952,6 @@
 {"key":"bench.timer.stop","en":"Stop timer","zh":"停止计时"}
 {"key":"hub.row.testBench","en":"Glasses test bench","zh":"眼镜测试台"}
 {"key":"music.status.demo","en":"Demo song from the test bench, not your music","zh":"来自测试台的演示歌曲，并非你的音乐"}
-{"key":"fwexport.host.full","en":"RayNeo AI 1.0.21 (1) · full","zh":"RayNeo AI 1.0.21 (1) · 完整版"}
 {"key":"fwexport.host.full1037","en":"RayNeo AI 1.0.37 (557) · stock flashing only","zh":"RayNeo AI 1.0.37 (557) · 仅刷写原厂固件"}
 {"key":"ota.version.recheck","en":"Open the RayNeo app firmware page first so the glasses report their version. A readback of %@ with the last update confirmed is required.","zh":"请先打开官方固件页，让眼镜报告版本；需要读到 %@ 且上次更新已确认。"}
 {"key":"ota.authorize.host","en":"This is not a RayNeo AI build that Cuckoo OS can flash with. Nothing was authorized.","zh":"这不是 咕咕OS 可用于刷写的 RayNeo AI 版本，未授权。"}
@@ -3172,7 +3166,6 @@
 {"key":"ota.look.busy","en":"A focus timer, navigation, music or an app command was still running when Cuckoo OS stopped knowing these glasses. End it on the glasses. Then close RayNeo completely, open it again and check again.","zh":"咕咕OS 不再识别这副眼镜时，专注计时、导航、音乐或应用命令仍在运行。请先在眼镜上结束它，然后完全关闭并重新打开 RayNeo，再次检查。"}
 {"key":"ota.look.changed","en":"The recovery backup has to be checked again.","zh":"需要重新检查恢复备份。"}
 {"key":"ota.install.refused","en":"The glasses refused the update. Nothing was installed. Close RayNeo completely and open it again, then check the recovery backup.","zh":"眼镜拒绝了这次更新，未安装任何内容。请完全关闭并重新打开 RayNeo，然后检查恢复备份。"}
-{"key":"ota.package.stockOnlyNote","en":"This build holds only RayNeo's firmware and no TMG, so there is no way back to Cuckoo OS in it. The recovery backup on the glasses stays TMG26's.","zh":"此安装包只含 RayNeo 原厂固件，不含 TMG，因此无法用它恢复 咕咕OS 固件。眼镜上的恢复备份仍是 TMG26 的。"}
 {"key":"ota.folder.title","en":"RayNeo's download folder","zh":"RayNeo 下载文件夹"}
 {"key":"ota.folder.unexpected","en":"Files that don't belong to this build: %@. Don't install: it would be refused. Nothing was deleted. Tap Export logs on the Wire log page, send us the log, and wait for our answer.","zh":"有不属于此安装包的文件：%@。请勿安装，安装会被拒绝。未删除任何文件。请在“通信记录”页面点“导出日志”，把日志发给我们并等待答复。"}
 {"key":"ota.folder.unreadable","en":"The folder can't be read. Don't install: it would be refused. Tap Export logs on the Wire log page, send us the log, and wait for our answer.","zh":"无法读取该文件夹。请勿安装，安装会被拒绝。请在“通信记录”页面点“导出日志”，把日志发给我们并等待答复。"}

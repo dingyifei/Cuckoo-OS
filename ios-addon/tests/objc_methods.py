@@ -71,7 +71,7 @@ def _trie_names(data, start, size):
 def external_symbols(path):
     """The names `nm -g` lists for the arm64 slice: every symbol table entry with N_EXT set that is not a debug (stab)
     entry, defined or undefined, plus every name in the dyld export trie (llvm-nm adds exports the symbol table lacks).
-    Reads the image directly; nm takes about 50 s on the 1.0.21 Runner."""
+    Reads the image directly; nm takes about 50 s on RayNeo's Runner."""
     with open(path, 'rb') as stream:
         data = _thin(stream.read())
     magic, cpu, _sub, _ftype, ncmds, _size = struct.unpack_from('<IiiIII', data, 0)

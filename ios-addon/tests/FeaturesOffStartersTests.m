@@ -3,7 +3,7 @@
 // argv: gate | on | off.
 // gate: the names are on as on 1.0.37, the glasses are not known: 0 calls, not even the question for their abilities. They become known:
 // each starter sends its message. Their entry goes: silence again, also from the timers that were running. Known again: each sends again.
-// on: a host that doesn't ask first (1.0.21) sends all of them without any answer. off: the names are off, the glasses known: 0 calls.
+// on: a build that asks nothing first sends all of them without any answer. off: the names are off, the glasses known: 0 calls.
 // The waits are real: the starters' delays are 2, 3 and 5 s. The limit's slow tries (30 s) are not waited for.
 #import "FeaturesOffHarness.h"
 #import <UIKit/UIKit.h>

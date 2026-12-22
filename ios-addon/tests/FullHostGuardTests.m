@@ -1,13 +1,13 @@
-// Full host (1.0.21/1, profile ios1021; with -DTFH_HOST_1037=1 1.0.37/557, profile ios1037; tests/FullHostFixture.h): every business-9 frame goes through
+// Full host (1.0.37/557, profile ios1037; tests/FullHostFixture.h): every business-9 frame goes through
 // the one flash gate, which at stage 0 passes only the empty reads 1, 2, 11 and the exact size query.
 // Runs the unchanged phone policy (ExperimentalOTAFlash.m / ExperimentalOTAFeed.m, adapted by test.py
-// exactly like ios1021-download-guard) against full-profile host info. No device, network or signing.
+// exactly like ios1037-host) against full-profile host info. No device, network or signing.
 // Optional argv: <Runner> <Info.plist> of that host also checks the real image.
 //
 // test.py builds this file in every guard flag set and requires the same sweep= digest from each:
 // the stage-0 refusal must not depend on build flags. Near-miss full hosts (wrong build, wrong image)
 // take the same gate and print the same sweep; their authorization is refused. The authorized gate
-// itself is run by the tmg4-wizard and flash-sequence-1021 groups.
+// itself is run by the tmg4-wizard-1037 and flash-sequence-1037 groups.
 #import "TMG4WizardHost.h"
 #import "FullHostFixture.h"
 #import "HostCompatibility.h"
@@ -40,7 +40,7 @@ NSDictionary *TMG4Prefs(void){return Prefs;}
 const struct mach_header *TMG4MainImage(void){return Image;}
 BOOL TDPPhonePauseForOTA(void){return YES;}
 // The feed's route-file check (test.py's feed seam for this group): the host's patched App.framework/App is not here;
-// the ios1021-host group checks the real one.
+// the ios1037-host group checks the real one.
 BOOL TMG4RouteFileMatches(NSString *file,NSString *profile){return [profile isEqual:TFH_PROFILE]&&[file hasSuffix:@"Frameworks/App.framework/App"];}
 #if TIO_DISPLAY_PHONE
 #import "AppBridge.h"

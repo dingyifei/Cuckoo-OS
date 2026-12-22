@@ -299,7 +299,7 @@
     "tests/DownloadOnlyGuardTests.m": {
       "status": "run",
       "group": "ios1037-host",
-      "note": "RayNeo AI 1.0.37/557 without our marker, or with another host's (-DTDH_HOST_1037=1): every business-9 frame but the empty version query is refused, built in four TIO_* flag sets (full, flash, none, and full with the wire log recording a fixed sample of the guard calls through tests/WireLogGuardHarness.h) that must print the same sweep digest, equal to the digest pinned in test.py. The full host's marker on the same image is the control (the full host's gate at stage 0, whose sweep differs). Runs against the real 1.0.37 Runner. Needs --app1037."
+      "note": "RayNeo AI 1.0.37/557 without our marker, or with another host's: every business-9 frame but the empty version query is refused, built in four TIO_* flag sets (full, flash, none, and full with the wire log recording a fixed sample of the guard calls through tests/WireLogGuardHarness.h) that must print the same sweep digest, equal to the digest pinned in test.py. The full host's marker on the same image is the control (the full host's gate at stage 0, whose sweep differs). Runs against the real 1.0.37 Runner. Needs --app1037."
     },
     "tests/FolderNoteLogTests.m": {
       "status": "run",
@@ -309,7 +309,7 @@
     "tests/FullHostGuardTests.m": {
       "status": "run",
       "group": "ios1037-full-guard",
-      "note": "Full 1.0.37/557 host (ios1037; tests/FullHostFixture.h, -DTFH_HOST_1037=1): every business-9 frame goes through the one flash gate; at stage 0 only the empty reads 1, 2, 11 and the exact size query pass, in the same four TIO_* flag sets as ios1037-host with one sweep digest, equal to its pin. Near-miss full hosts (another build, version, bundle or image) take the same gate and are refused authorization at the host check, which runs once, in TIOOTAFlashAuthorize. It also checks the real Runner (--app1037)."
+      "note": "Full 1.0.37/557 host (ios1037; tests/FullHostFixture.h): every business-9 frame goes through the one flash gate; at stage 0 only the empty reads 1, 2, 11 and the exact size query pass, in the same four TIO_* flag sets as ios1037-host with one sweep digest, equal to its pin. Near-miss full hosts (another build, version, bundle or image) take the same gate and are refused authorization at the host check, which runs once, in TIOOTAFlashAuthorize. It also checks the real Runner (--app1037)."
     },
     "tests/FullHostEdgeTests.m": {
       "status": "run",
@@ -545,7 +545,7 @@
     "tests/DownloadOnlySafetyTests.m": {
       "status": "run",
       "group": "download-only-safety",
-      "note": "G2/G3 for the download-only 1.0.21 host: hook target failures leave the guard off and the export panel unsafe; Auto Update off/on/missing read only, worst key wins."
+      "note": "G2/G3 for the download-only host: hook target failures leave the guard off and the export panel unsafe; Auto Update off/on/missing read only, worst key wins."
     },
     "tests/MusicNavigationTests.m": {
       "status": "run",
@@ -582,12 +582,12 @@
     "OTAHost1037Tests.m": {
       "status": "run",
       "group": "ota-host-1037",
-      "note": "Full 1.0.37 host (ios1037, C40): the ios1037 host marker is exact, near misses and the 1.0.21 marker are refused; patch-route.mjs ios1037 on the stock 1.0.37 App gives the pinned output, refuses an input one byte off its pin, and the output is accepted only for ios1037 at the 1.0.37 offsets. Needs --app1037."
+      "note": "Full 1.0.37 host (ios1037, C40): the ios1037 host marker is exact, near misses and other app versions are refused; patch-route.mjs ios1037 on the stock 1.0.37 App gives the pinned output, refuses an input one byte off its pin, and the output is accepted only for ios1037 at the 1.0.37 offsets. Needs --app1037."
     },
     "tests/ReleaseHostTests.m": {
       "status": "run",
       "group": "release-host",
-      "note": "Flash authorization takes a release only on a host that releases.json lists for it (TIO_FW_HOSTS). The release is authorized on the 1.0.37 host, and refused on the full 1.0.21 host with its own text. A release whose list is empty, missing, not a list, or holds near names is refused. Every earlier refusal keeps its own text."
+      "note": "Flash authorization takes a release only on a host that releases.json lists for it (TIO_FW_HOSTS). The release is authorized on the 1.0.37 host. A release whose list is empty, missing, not a list, or holds near names is refused with this check's own text. Every earlier refusal keeps its own text."
     },
     "tests/FlashSequenceTests.m": {
       "status": "run",

@@ -1,7 +1,7 @@
 // C41: a sender whose feature is off on this host gets no connection (ProtocolContext.m, unchanged source).
 // argv: off | on. Every sender takes the connection under its feature's name from TIOProtocolPlugin() and hands its message to it,
 // nine of them through TIOProtocolSendBusiness. Off: only the recorder's names are on, as on 1.0.37 at the start, and 0 calls go out;
-// on: each message is one call, as on the 1.0.21 app, and then with one name on at a time only that name's senders get through.
+// on: each message is one call, and then with one name on at a time only that name's senders get through.
 // gate: every name is on as on 1.0.37 one day, and the glasses are not known: 0 calls, and no device for anyone. Known: as on. Their
 // entry goes: 0 again, in the same run. Other glasses, a disconnect and the question what still runs there: see Gates().
 // What the stock app tells us (device, link) is the same in all cases.

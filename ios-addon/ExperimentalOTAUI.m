@@ -4,11 +4,9 @@
 #import "ExperimentalOTAFeed.h"
 #import "ExperimentalOTAGuard.h"
 #import "ExperimentalOTAFlash.h"
-#import "GlassesVersion.h"
 #import "OTAWizardModel.h"
 #import "InstallerCheck.h"
 #import "OTAWizardLook.h"
-#import "HostCompatibility.h"
 #import "ResearchUI.h"
 #import "TIODesign.h"
 #import "TIOConfirm.h"
@@ -66,12 +64,6 @@ static NSString *TIOFormat(NSString *key, ...) {
     return result;
 }
 
-// What the release lists. An entry that can't be used counts as one that isn't RayNeo's, so it makes no promise.
-static NSArray<NSDictionary *> *ReleasePackages(void) {
-    NSMutableArray *all=[NSMutableArray array];
-    for (NSUInteger i=0;i<TIOOTAPackageCount();i++) [all addObject:TIOOTAPackageAt(i)?:@{}];
-    return all;
-}
 // Each look also goes into the wire log while that records, with Auto Update as the preferences have it: the log is what step by step
 // evidence is judged by. Names are masked there (TIOOTAFolderFacts); the page shows them as they are.
 static NSDictionary *LookAtFolder(BOOL afterDownload) {
@@ -229,9 +221,7 @@ static NSArray<NSString *> *ContinueChecks(void) { return @[@"package",@"source"
 static NSString *InfoBody(void) {
     NSDictionary *package=SelectedPackage();
     if ([package[@"kind"] isEqual:@"STOCK"]) {
-        // A build that holds only RayNeo's firmware says here too that it has no TMG and no way back (C40).
-        NSString *body=TIOFormat(@"ota.info.bodyStock",TIO_FW_BASE);
-        return TIOOTAPackageCount()==1?[NSString stringWithFormat:@"%@\n\n%@",body,TIOOTAWizardPackageNote(package,ReleasePackages())]:body;
+        return TIOFormat(@"ota.info.bodyStock",TIO_FW_BASE);
     }
     return TIOFormat(@"ota.info.body",FirmwareName(),TIO_FW_BASE);
 }
@@ -491,7 +481,7 @@ static NSString *InfoBody(void) {
 // are all still running), then the version read while Install still waits for it, then in a wire-log build "Start recording
 // at launch" while it is off. The passed checks fold into one row.
 - (NSArray<NSDictionary *> *)checkSectionsFor:(NSDictionary *)s {
-    NSMutableArray *sections=[NSMutableArray arrayWithObject:@{@"title":TIOText(@"ota.package.pick"),@"rows":@[@"picker"],@"footer":TIOOTAWizardPackageNote(SelectedPackage(),ReleasePackages())}];
+    NSMutableArray *sections=[NSMutableArray arrayWithObject:@{@"title":TIOText(@"ota.package.pick"),@"rows":@[@"picker"]}];
     NSMutableArray *lasting=[NSMutableArray array];
     for (NSDictionary *stop in s[@"lastingStops"]) [lasting addObject:[@"stop." stringByAppendingString:stop[@"stop"]]];
     if (lasting.count) [sections addObject:@{@"title":TIOText(@"ota.stop.title"),@"rows":lasting}];
@@ -953,8 +943,8 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             else {detail=TIOText(@"ota.install.notAuthorized");state=TIOOTACheckPending;}
             cell.accessibilityIdentifier=@"ota-install-session";
         } else {
-            // After the flash the glasses run the package's version, so that version picks the text, not the one they run now.
-            cell.textLabel.text=TIOOTAWizardRestartText(TIOHostProfile())?:TIOText(TIOGlassesTextKey(@"ota.install.after",TIOGlassesSystemFromVersion(TIOOTASelectedPackage()[@"otaVersion"])));
+            // RayNeo stays open until the glasses have reconnected, so the wire log has the first connection of the new firmware.
+            cell.textLabel.text=TIOText(@"ota.install.after");
             cell.detailTextLabel.text=@"";
             cell.textLabel.font=TIODesignFont(TIODesignTextStyleFootnote);
             cell.textLabel.textColor=TIODesignColor(TIODesignColorLabelSecondary);

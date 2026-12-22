@@ -1,5 +1,5 @@
-// C40: flash authorization asks whether the release was made for the running host (TIO_FW_HOSTS, from releases.json through the pins).
-// The real gate, with test.py's host seams, on the full 1.0.21 host or (-DTFH_HOST_1037=1) the full 1.0.37 host.
+// Flash authorization asks whether the release was made for the running host (TIO_FW_HOSTS, from releases.json through the pins).
+// The real gate, with test.py's host seams, on the full 1.0.37 host.
 // argv: <home root> allowed|refused <folder of package 0> [<folder of package 1>], one folder per package of the compiled pins.
 // allowed: every package is authorized. refused: every package is refused with this check's own text, stage 0 and no transfer frame
 // passes; whatever else is wrong is named first, with its own text, so the check only adds a refusal at the end.

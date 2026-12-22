@@ -51,13 +51,11 @@ int main(int argc,char **argv){@autoreleasepool{
     TIOProtocolObserveLink(link(@"mfiStateChanged",@"connected",@"glasses-b",nil));TIOProtocolObserveLink(link(@"bleStateChanged",@"connected",@"glasses-b",@"true"));assert([lost isEqual:(@[@"glasses-a",@"glasses-b",@"glasses-b"])]&&TIOProtocolLinkState()==TIOProtocolLinkUp);
     [NSNotificationCenter.defaultCenter removeObserver:lostToken];
     NSLog(@"PASS: the glasses link follows the stock app's link events, unknown until the first");
-    // The caption setup for each RayNeo app: the same six keys check E4 sends, and all of them can be saved.
+    // The caption setup for the RayNeo app: the same six keys check E4 sends, and all of them can be saved.
     NSDictionary *setup=@{@"font_size":@2,@"content_width":@100,@"max_lines":@5,@"position":@"center",@"is_display":@YES,@"straight_view":@"original"};
-    for(NSString *version in @[@"1.0.21",@"1.0.37"]){
-        NSDictionary *own=TIOCaptionDefaultSetup(version);assert([own isEqual:setup]);
-        NSDictionary *kept=TIOProtocolSanitize(@"subtitle",@{@"config":own});assert([kept[@"config"] isEqual:own]);
-    }
-    assert(!TIOCaptionDefaultSetup(@"1.0.22")&&!TIOCaptionDefaultSetup(nil));
+    NSDictionary *own=TIOCaptionDefaultSetup(@"1.0.37");assert([own isEqual:setup]);
+    NSDictionary *kept=TIOProtocolSanitize(@"subtitle",@{@"config":own});assert([kept[@"config"] isEqual:own]);
+    assert(!TIOCaptionDefaultSetup(@"1.0.21")&&!TIOCaptionDefaultSetup(nil));
     assert(!TIOProtocolDefaultSubtitle());   // this test program is not the RayNeo app
     // A setup with a key we don't know isn't kept in part, one with fewer keys is kept as it is.
     NSMutableDictionary *more=[setup mutableCopy],*fewer=[setup mutableCopy];more[@"layout_mode"]=@"split";[fewer removeObjectForKey:@"max_lines"];

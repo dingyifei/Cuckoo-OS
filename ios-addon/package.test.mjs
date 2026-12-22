@@ -68,7 +68,7 @@ test('phone gates require exact host, healthy source and inspected new offsets',
  // The gate never asks the local server, whose status takes the process lock: code holding that lock asks the gate (a deadlock).
  const gateClass=s.slice(s.indexOf('@implementation TIOOTAFlashGate{'),s.indexOf('BOOL TIOOTAFlashBuild(void){'));assert.ok(gateClass.length>2000);assert.doesNotMatch(gateClass,/TIOExperimentalOTAFeed|RequestStop|StartStopped|NSProcessInfo/);
  // No per-frame host check: the exact host and its pinned image are checked once, first thing in TIOOTAFlashAuthorize.
- assert.doesNotMatch(snapshot,/TIOOTA1021HostMatches|TIOHostFullImageMatches|TIOOTAHostMatches/);
+ assert.doesNotMatch(snapshot,/TIOOTA1037HostMatches|TIOHostFullImageMatches|TIOOTAHostMatches/);
  assert.match(s,/BOOL TIOOTAFlashAuthorize\(NSError \*\*error\)\{\n[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if\(!TIOOTAHostMatches\(info\)\|\|!TIOHostFullImageMatches\(TIOHostMainImage\(\),info\)\)\{Error\(error,TIOText\(@"ota\.authorize\.host"\)\);return NO;\}/);
  // No arm step, no routing marker and no raw-JSON key check remain.
  assert.doesNotMatch(s,/FlashArm|Disarm|ArmRequired|QueryRouting|ROUTING_MARKER|RawJSON/);
@@ -272,12 +272,12 @@ test('features ask by name, never for the host; the full 1.0.37 host takes the o
  }
  assert.deepEqual(users.sort(),['AlwaysOnAudioNative.m','ExperimentalOTAFeed.m','ExperimentalOTAFlash.m']);
  assert.match(src('AlwaysOnAudioNative.m'),/BOOL valid=TIOFeatureOn\(TIOFeature_alwaysOn\)&&TIOHostFullImageMatches\(/);assert.match(src('ProtocolContext.m'),/!TIOFeatureOn\(TIOFeature_captions\)\)return nil;/);
- // The marked 1.0.37 host takes the one flash gate: download-only is decided by the download-only profiles alone, and first.
+ // The marked 1.0.37 host takes the one flash gate: download-only is decided by the download-only profile alone, and first.
  const flash=src('ExperimentalOTAFlash.m'),refusing=flash.slice(flash.indexOf('BOOL TIOOTADownloadOnlyHost(void){'),flash.indexOf('static BOOL DownloadOnlyBlock('));
  assert.match(refusing,/return TIOHostProfileIsDownloadOnly\(profile\)\|\|TIOHostProfileIsDownloadOnly\(marker\);/);assert.doesNotMatch(refusing,/_FULL/);
  const fullHost=flash.slice(flash.indexOf('BOOL TIOOTAFullHost(void){'),flash.indexOf('BOOL TIOOTARayNeoHost(void)'));
  assert.match(src('Addon.m'),/if\(\[TIOHostProfile\(\) isEqual:TIO_HOST_PROFILE_1037_FULL\]\)\[loadInfo appendString:@"this build: RayNeo AI 1\.0\.37 with the flash gate on; not download-only\\n"\];/); // the load file
- assert.match(fullHost,/^BOOL TIOOTAFullHost\(void\)\{\n    if\(TIOOTADownloadOnlyHost\(\)\)return NO;\n/);assert.match(fullHost,/@\[TIO_HOST_PROFILE_1021_FULL,TIO_HOST_PROFILE_1037_FULL\]/);
+ assert.match(fullHost,/^BOOL TIOOTAFullHost\(void\)\{\n    if\(TIOOTADownloadOnlyHost\(\)\)return NO;\n/);assert.match(fullHost,/return \[profile isEqual:TIO_HOST_PROFILE_1037_FULL\]\|\|\[marker isEqual:TIO_HOST_PROFILE_1037_FULL\];/);
  assert.match(flash,/BOOL TIOOTAFlashProtected\(void\)\{[\s\S]{0,400}?if\(TIOOTADownloadOnlyHost\(\)\)return NO;/);
 });
 test('wrappers: --host is required and is 1037-full; no older host or input is left; the gate tests the newest release once',()=>{
@@ -335,8 +335,8 @@ test('gate: the newest release is built for 1037-full with the wire log; a faili
 test('full host: the export panel passes the hook state and stock traffic to the guard row model',()=>{
  const ui=fs.readFileSync(new URL('./FirmwareExportUI.m',import.meta.url),'utf8');
  const model=ui.slice(ui.indexOf('static NSDictionary *SafetyModel(void){'),ui.indexOf('NSString *TIOFirmwareExportHubStatus(void){'));
- const full=model.slice(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1021_FULL]||[TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){'),model.indexOf('\n    }\n'));
- assert.ok(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1021_FULL]||[TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){')>0);
+ const full=model.slice(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){'),model.indexOf('\n    }\n'));
+ assert.ok(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){')>0);
  assert.equal([...model.matchAll(/TIOFirmwareExportSafetyModelFull\(/g)].length,1);
  assert.match(full,/return TIOFirmwareExportSafetyModelFull\(TIOGlassesChannelHookInstalled\(\)&&\[TIOOTAGuardStatus\(\)\[@"transportHookReady"\] boolValue\]&&TIOOTAFullHost\(\),\s*TIOGlassesChannelStockTrafficSeen\(\),\[TIOOTAFlashStatus\(\)\[@"authorized"\] boolValue\],NSUserDefaults\.standardUserDefaults\.dictionaryRepresentation\);/);
  assert.match(fs.readFileSync(new URL('./DownloadOnlySafety.h',import.meta.url),'utf8'),/TIOFirmwareExportSafetyModelFull\(BOOL gateReady, BOOL stockTrafficSeen, BOOL authorized, NSDictionary \*_Nullable preferences\);/);
@@ -406,7 +406,7 @@ test('a released assistant session goes back to SoloAmbient, and a running volum
  assert.ok(found>0&&set>found);assert.ok(speech.includes('NSUInteger generation=took?++PutBackGeneration:0;\n        if(took&&KeysGiveUp())dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{\n            if(generation==PutBackGeneration&&TIOAAPutsBack(took,Turn.owned,Uptime()-atomic_load(&LastPlayerEvent),Snapshot(session)))\n                [session setCategory:category mode:mode options:options error:nil];\n        });'));
  assert.equal(speech.split('return noAudio();').length,3);assert.equal(speech.split('return TIOAssistantSpeechNoAudio;').length,2); // both ways out
 });
-// C40: a host with one flat list (download-only, 1.0.37) has no way to a page that is not in it. ResearchCatalogTests.m pins the list;
+// A host with one flat list (download-only) has no way to a page that is not in it. ResearchCatalogTests.m pins the list;
 // here: the panel asks for it, and opening by key checks it before any screen is made.
 test('flat list hosts: no tiles, no gear, and only a row of the list opens',()=>{
  const addon=fs.readFileSync(new URL('./Addon.m',import.meta.url),'utf8');
@@ -438,7 +438,7 @@ test('download-only host: Load installs only the guard hook and sends nothing on
  // The profile uses the refusal's own host test (image OR packager marker) before the image-only
  // lookup, so Load installs the hook and the hub hides the full catalog whenever the refusal applies.
  const profile=addon.match(/NSString \*TIOHostProfile\(void\) \{([\s\S]*?)\n\}/);assert.ok(profile);
- assert.ok(profile[1].indexOf('if(TIOOTADownloadOnlyHost())return TIOHostDownloadOnlyProfile(NSBundle.mainBundle.infoDictionary);')>0);
+ assert.ok(profile[1].indexOf('if(TIOOTADownloadOnlyHost())return TIO_HOST_PROFILE_DOWNLOAD_ONLY;')>0);
  assert.ok(profile[1].indexOf('if(TIOOTADownloadOnlyHost())')<profile[1].indexOf('TIOHostProfileFor(MainImage()'));
  assert.match(load,/HOST PROFILE MISMATCH: image=%@; marker=%@; treated as download-only/);
  assert.match(load,/if\(valid\)\{TIOInstallGlassesChannelHook\(\);if\(TIOFeatureOn\(TIOFeature_todoList\)\)TIOInstallTodoRuntime\(\);\}\n(?:\s*\/\/[^\n]*\n)*\s*else if\(downloadOnly\)TIOInstallGlassesChannelHook\(\);/);
@@ -795,14 +795,14 @@ test('the Chinese tile names have no space after 咕咕',()=>{
 test('download-only refusal comes first in TIOOTAFlashBlockCall and depends on no flag',()=>{
  const flash=fs.readFileSync(new URL('./ExperimentalOTAFlash.m',import.meta.url),'utf8');
  const body=flash.slice(flash.indexOf('BOOL TIOOTAFlashBlockCallSnapshot(id call,'));
- // Then a RayNeo AI version the guard does not know (C40 stop 3) takes the same refusal, again before any flag.
+ // Then a RayNeo AI version the guard does not know takes the same refusal, again before any flag.
  // Next the full host's gate, chosen before any flag-dependent code: nothing above the full-host branch reads a build flag.
  const head=body.slice(0,body.indexOf('    if(!full&&!TIOOTAFlashBuild())return NO;')).replace(/\n\s*\/\/[^\n]*/g,'');
  assert.equal(head,'BOOL TIOOTAFlashBlockCallSnapshot(id call,NSDictionary **teleprompter){\n    if(teleprompter)*teleprompter=nil;\n    if(TIOOTADownloadOnlyHost())return DownloadOnlyBlock(call,teleprompter);\n    BOOL full=TIOOTAFullHost();\n    if(!full&&TIOOTARayNeoHost())return DownloadOnlyBlock(call,teleprompter);\n');
  for(const f of ['static void ObserveDisconnect(','static BOOL Business9Call(','BOOL TIOOTAFullHost(void){']){const fn=flash.slice(flash.indexOf(f),flash.indexOf('\n}\n',flash.indexOf(f)));assert.ok(fn.length>0,f);assert.doesNotMatch(fn,/#if|TIO_[A-Z_]+_ENABLED|TIO_DISPLAY_|TIOOTAFlashBuild/);}
  assert.match(flash,/\nBOOL TIOOTAFlashBlockCall\(id call\)\{return TIOOTAFlashBlockCallSnapshot\(call,NULL\);\}\n/);
  assert.match(flash,/\nBOOL TIOOTADownloadOnlyBlockCall\(id call\)\{return DownloadOnlyBlock\(call,NULL\);\}\n/);
- const pure=flash.slice(flash.indexOf('NSString *const TIOOTADownloadOnlyGuardMarker'),flash.indexOf('// Full host (profile ios1021 on 1.0.21/1'));
+ const pure=flash.slice(flash.indexOf('NSString *const TIOOTADownloadOnlyGuardMarker'),flash.indexOf('// Full host (profile ios1037 on 1.0.37/557)'));
  assert.ok(pure.length>0);assert.doesNotMatch(pure,/#if|TIO_[A-Z_]+_ENABLED|TIO_DISPLAY_|TIOOTAFlashBuild|ScopedFileSenders/);
  assert.ok(pure.includes(packaging.DOWNLOAD_ONLY_GUARD_MARKER));
  // The full-host region compiles in every build: no preprocessor branch, and it carries the packager's marker.
@@ -827,7 +827,7 @@ test('download-only addon gate: guard symbols and marker are required',()=>{
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,Buffer.from('ota guard=IOS1011-DOWNLOAD-GUARD-02; flag-independent; businessId above 255 refused; business 9 refused except the empty version query')),/download_only_guard_missing:marker/);
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,Buffer.from('ota guard=IOS1011-DOWNLOAD-GUARD-01; flag-independent; business 9 refused except the empty version query')),/download_only_guard_missing:marker/);
  assert.throws(()=>packaging.validateDownloadOnlyAddon(symbols,undefined),/marker/);
- // C40: an addon built before the guard covered 1.0.37 (marker 03) is refused, alone or beside 04, in either order, by the
+ // An addon built before the guard covered 1.0.37 (marker 03) is refused, alone or beside 04, in either order, by the
  // packager and by the two scripts' own lines.
  const now=packaging.DOWNLOAD_ONLY_GUARD_MARKER,old=now.replace('GUARD-04','GUARD-03'),nul=String.fromCharCode(0);assert.notEqual(old,now);
  const cases=[[now,true],[now+nul+now,true],[old,false],[old+nul+now,false],[now+nul+old,false],['nothing',false],[now.replace('GUARD-04','GUARD-040'),false]];

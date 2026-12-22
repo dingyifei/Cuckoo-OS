@@ -1,4 +1,4 @@
-// Full 1.0.37 host (ios1037, C40): OTAHost.h host and route record checks.
+// Full 1.0.37 host (ios1037): OTAHost.h host and route record checks.
 // argv: <stock 1.0.37 App> <1.0.37 App patched by patch-route.mjs ios1037>
 #import "OTAHost.h"
 #import "HostCompatibility.h"
@@ -16,11 +16,11 @@ static void Mutations(NSString *file,NSString *profile){
 int main(int argc,char **argv){@autoreleasepool{
     assert(argc==3);Tmp=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     NSDictionary *full=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":@"1.0.37",@"CFBundleVersion":@"557",@"TIOHostProfile":@"ios1037"};
-    assert(TIOOTA1037HostMatches(full)&&[TIOOTAHostProfile(full) isEqual:@"ios1037"]&&TIOOTAHostMatches(full)&&!TIOOTA1021HostMatches(full));
-    // The other full host is not this one, and a marker on the other app version is no host at all.
+    assert(TIOOTA1037HostMatches(full)&&[TIOOTAHostProfile(full) isEqual:@"ios1037"]&&TIOOTAHostMatches(full)&&[TIOOTAReleaseHostName(full) isEqual:@"1037-full"]);
+    // Another app version is no host at all, with its own marker or with this one.
     NSDictionary *other=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":@"1.0.21",@"CFBundleVersion":@"1",@"TIOHostProfile":@"ios1021"};
-    assert(TIOOTA1021HostMatches(other)&&!TIOOTA1037HostMatches(other)&&[TIOOTAHostProfile(other) isEqual:@"ios1021"]);
-    NSMutableDictionary *crossed=[other mutableCopy];crossed[@"TIOHostProfile"]=@"ios1037";assert(!TIOOTAHostProfile(crossed));
+    assert(!TIOOTAHostMatches(other)&&!TIOOTAReleaseHostName(other));
+    NSMutableDictionary *crossed=[other mutableCopy];crossed[@"TIOHostProfile"]=@"ios1037";assert(!TIOOTAHostProfile(crossed)&&!TIOOTAReleaseHostName(crossed));
     for(NSString *key in full){
         NSMutableDictionary *bad=[full mutableCopy];[bad removeObjectForKey:key];assert(!TIOOTAHostProfile(bad));
         bad[key]=@"invalid";assert(!TIOOTAHostProfile(bad));
@@ -31,12 +31,12 @@ int main(int argc,char **argv){@autoreleasepool{
     }
     assert([TIOHostFullExpectedUUID(full) isEqual:@"539482CD-EB3C-3A17-B4F2-620F527DF8A0"]);
     assert([TIOOTARouteOffsets(@"ios1037") isEqual:(@[@52951584,@43249952])]);
-    for(id p in @[@"ios1037-download",@"ios1036",@"ios1038",@"IOS1037",@""])assert(!TIOOTARouteOffsets(p));
+    for(id p in @[@"ios1021",@"ios1037-download",@"ios1036",@"ios1038",@"IOS1037",@""])assert(!TIOOTARouteOffsets(p));
     NSString *stock=@(argv[1]),*patched=@(argv[2]);
     assert(!TIOOTARouteFileMatches(stock,@"ios1037")&&!TIOOTARouteFileMatches(stock,@"ios1021"));
     assert(TIOOTARouteFileMatches(patched,@"ios1037")&&!TIOOTARouteFileMatches(patched,@"ios1021")&&!TIOOTARouteFileMatches(patched,@"ios1037-download"));
     assert(!TIOOTARouteFileMatches(@"/nonexistent/TurboIO-test",@"ios1037"));
     Mutations(patched,@"ios1037");
     [NSFileManager.defaultManager removeItemAtPath:Tmp error:nil];
-    NSLog(@"PASS: 1.0.37 full host marker exact, near misses and the 1.0.21 marker refused; route records at the 1.0.37 offsets only");
+    NSLog(@"PASS: 1.0.37 full host marker exact, near misses and other app versions refused; route records at the 1.0.37 offsets only");
 }return 0;}

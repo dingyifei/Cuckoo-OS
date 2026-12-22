@@ -34,7 +34,6 @@ NSDictionary<NSString *,NSString *> *TIOGlassesTextTable(void){return @{
     @"bench.notes.tile.detail":/*i18n:id*/@"bench.notes.tile.detail.any",
     @"backup.info":/*i18n:id*/@"backup.info.any",
     @"backup.reason.none":/*i18n:id*/@"backup.reason.none.any",
-    @"ota.install.after":/*i18n:id*/@"ota.install.after.any",
 };}
 NSString *TIOGlassesTextKey(NSString *key,TIOGlassesSystem system){
     // The menu's step is known to be the pages' step only on 1.0.7.22; "items per turn" alone is true everywhere.

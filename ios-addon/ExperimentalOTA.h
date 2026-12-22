@@ -36,10 +36,10 @@ FOUNDATION_EXPORT NSArray<NSString *> * _Nullable TIOOTAForeignPackagesIn(NSURL 
 // bytes (files), expected}. Other folders are named, never listed. A name that is no file, folder or ZIP name RayNeo's firmware uses has
 // every part that could be an ID or a serial number replaced by <id>. No file is quoted.
 FOUNDATION_EXPORT NSDictionary *TIOOTAFolderFacts(NSURL *otaRoot, BOOL afterDownload);
-// This build's release (a cN name from releases.json, today c39) and its official folder name (Strix_OS_<base>),
+// This build's release (a cN name from releases.json, today c41) and its official folder name (Strix_OS_<base>),
 // the same for every package of the release.
 FOUNDATION_EXPORT NSString *TIOOTARelease(void);
-// The hosts this release was made for (releases.json hosts, as turbo-package.sh names them: 1021-full, 1037-full). Empty when the
+// The hosts this release was made for (releases.json hosts, as turbo-package.sh names them: 1037-full). Empty when the
 // pins hold no list or one that is not a list of names; flash authorization then refuses on every host.
 FOUNDATION_EXPORT NSArray<NSString *> *TIOOTAReleaseHosts(void);
 FOUNDATION_EXPORT NSString *TIOOTAReleaseFolder(void);

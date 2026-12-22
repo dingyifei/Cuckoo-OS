@@ -62,8 +62,8 @@ BOOL TIOOTAFileCallBlocked(NSString *method,BOOL scopedImage,NSUInteger stage){
 // and taskId the same UUID; newer app versions may stage under Documents/user_<digits>/teleprompter/.
 // App 1.0.37 sends a cleaned copy instead when the script holds a character the glasses can't draw (an emoji, a star,
 // a check mark, the copyright sign): <UUID>.venus1-cache/<UUID> beside the script, with the same three keys.
-// That one further shape passes on 1.0.37 only, and only below Library/Application Support: 1.0.21 never makes
-// such a copy, and neither version sends one from Documents.
+// That one further shape passes on 1.0.37 only, and only below Library/Application Support: the app sends no such copy
+// from Documents.
 // Limits beyond the observed shape, kept on purpose: deviceId at most 256
 // characters, at most 20 digits after user_, file name a UUID in one case.
 // Where the bytes go, from a static decomp read only (not checked on the
@@ -380,8 +380,8 @@ BOOL TIOOTAFlashDisableAutoUpdate(void){
     [p synchronize];return YES;
 }
 static id Get(id obj,NSString *key){@try{return [obj valueForKey:key];}@catch(NSException *e){return nil;}}
-// Download-only host, 1.0.21/1 or 1.0.37/557 (G1). The refusal below is compiled in every
-// build and depends on no TIO_* flag. 04: it covers 1.0.37 too (c40(h2)); on that host an addon with 03 refuses nothing. Raise the
+// Download-only host, 1.0.37/557 without its full-profile marker (G1). The refusal below is compiled in every
+// build and depends on no TIO_* flag. 04: on 1.0.37 an addon with 03 refuses nothing. Raise the
 // number, here and in the packager, the wrapper and the gate, whenever the guard covers more than before.
 NSString *const TIOOTADownloadOnlyGuardMarker=@"ota guard=DOWNLOAD-ONLY-GUARD-04; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed; business 9 refused except the empty version query";
 BOOL TIOOTADownloadOnlyHost(void){
@@ -409,7 +409,7 @@ static BOOL DownloadOnlyBlock(id call,NSDictionary **teleprompter){
     return blocked;
 }
 BOOL TIOOTADownloadOnlyBlockCall(id call){return DownloadOnlyBlock(call,NULL);}
-// Full host (profile ios1021 on 1.0.21/1, ios1037 on 1.0.37/557): every business-9 frame goes through the one gate (TIOOTAFlashGate)
+// Full host (profile ios1037 on 1.0.37/557): every business-9 frame goes through the one gate (TIOOTAFlashGate)
 // in every build, whatever TIO_OTA_FLASH_ENABLED, TIO_DISPLAY_FLASH or TIO_DISPLAY_PHONE say. At stage 0
 // the gate passes only the empty reads 1, 2, 11 and the size query 3 for the bundled ZIP; types 4 to 7
 // need one authorization (TIOOTAFlashAuthorize), which only a flash build on the exact host can give.
@@ -418,14 +418,13 @@ BOOL TIOOTAFullHost(void){
     if(TIOOTADownloadOnlyHost())return NO;
     NSDictionary *info=NSBundle.mainBundle.infoDictionary;
     NSString *profile=TIOHostProfileFor(TIOHostMainImage(),info);id marker=info[@"TIOHostProfile"];
-    // Any one sign of a full build counts: refusing more is the safe side. A known image with the other version's marker
+    // Any one sign of a full build counts: refusing more is the safe side. The known image with any other marker
     // is download-only and was answered above. This opens no transfer: TIOOTAFlashAuthorize checks the exact host.
-    for(NSString *full in @[TIO_HOST_PROFILE_1021_FULL,TIO_HOST_PROFILE_1037_FULL])if([profile isEqual:full]||[marker isEqual:full])return YES;
-    return NO;
+    return [profile isEqual:TIO_HOST_PROFILE_1037_FULL]||[marker isEqual:TIO_HOST_PROFILE_1037_FULL];
 }
 // The RayNeo AI app, any version (the bundle identifier only).
 BOOL TIOOTARayNeoHost(void){return [NSBundle.mainBundle.infoDictionary[@"CFBundleIdentifier"] isEqual:@"com.rayneo.venus.pub"];}
-// A host whose OTA guard profile this build knows: a download-only host or a full host, 1.0.21/1 or 1.0.37/557.
+// A host whose OTA guard profile this build knows: 1.0.37/557, download-only or full.
 BOOL TIOOTAKnownHost(void){return TIOOTADownloadOnlyHost()||TIOOTAFullHost();}
 // ---- the C40 stops, checked before the download window opens and again at authorization; the request stop also at the start ----
 static NSArray<NSDictionary *> *LastStops;
@@ -538,7 +537,7 @@ BOOL TIOOTAFlashBlockCallSnapshot(id call,NSDictionary **teleprompter){
     if(TIOOTADownloadOnlyHost())return DownloadOnlyBlock(call,teleprompter);
     // The full host takes the path below in every build; any other build only when it is a flash build.
     BOOL full=TIOOTAFullHost();
-    // C40 stop 3: a RayNeo AI version the guard does not know (neither 1.0.21/1 nor 1.0.37/557) gets the
+    // A RayNeo AI version the guard does not know (any but 1.0.37/557) gets the
     // download-only refusal in every build, whatever its TIO_* flags: business 9 but the empty version query, and
     // every OTA file call but the stock teleprompter send, are refused.
     if(!full&&TIOOTARayNeoHost())return DownloadOnlyBlock(call,teleprompter);

@@ -336,9 +336,7 @@ class CommittedStringsTests(unittest.TestCase):
             'battery.hold.unsupported'),
         'firmware and OTA':(
             # The firmware page's installer row: it names the one build 1.0.7.22 goes over.
-            'ota.installer.noCapability',
-            # Under the firmware choice of a release with only RayNeo's firmware: what it doesn't hold, and whose backup stays.
-            'ota.package.stockOnlyNote',),
+            'ota.installer.noCapability',),
         'feature codes page':(),
         'not shown':(
             # The native navigation session's note: written only to the navigation trace and native-navigation-status.json,
