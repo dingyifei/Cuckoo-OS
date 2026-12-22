@@ -570,9 +570,6 @@ class Tool:
             rows[key]=row
         self.save_rows(rows)
 
-    def prune(self):
-        used=self.used();self.save_rows({k:v for k,v in self.load_rows().items() if k in used})
-
     def committed_order(self,rows):
         """Row keys of the committed Localization.m, per #if section, in file order.
 
@@ -753,7 +750,7 @@ def main(argv=None):
         p=sub.add_parser(cmd);p.add_argument('--files',nargs='+',required=cmd in ('wrap','todo'))
         if cmd=='todo':p.add_argument('--out',required=True)
         if cmd=='unwrap-diff':p.add_argument('--base');p.add_argument('--scope',action='store_true')
-    for cmd in ('extract','prune'):sub.add_parser(cmd)
+    sub.add_parser('extract')
     p=sub.add_parser('apply');p.add_argument('path')
     p=sub.add_parser('gen');p.add_argument('--check',action='store_true')
     p=sub.add_parser('frozen');p.add_argument('--base')
@@ -778,7 +775,6 @@ def main(argv=None):
         elif command=='wrap':
             for name in tool.wrap(args.files):print('WRAPPED '+name)
         elif command=='extract':tool.extract()
-        elif command=='prune':tool.prune()
         elif command=='todo':Path(args.out).write_text(json.dumps(tool.todo(args.files),ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
         elif command=='apply':tool.apply(args.path)
         elif command=='gen':tool.gen(check=args.check)

@@ -139,7 +139,7 @@ class ToolTests(unittest.TestCase):
         self.tool.wrap(['Main.m','FocusUI.inc'])
         self.assertEqual(before,{p:p.read_bytes() for p in before})
 
-    def test_extract_todo_apply_prune_and_generated_exclusion(self):
+    def test_extract_todo_apply_and_generated_exclusion(self):
         self.put('Main.m',self.fn('TIOText(@"甲 %@"); /*i18n:id*/@"乙"; /*i18n:keep*/@"丙"; /*i18n:prompt*/@"丁";'))
         self.put('Localization.m','@"生成";')
         self.rows({'key':'unused','en':'Unused','zh':'闲置'})
@@ -147,7 +147,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(set(rows),{'甲 %@','乙','unused'})
         todo=self.tool.todo(['Main.m']);self.assertEqual(len(todo),2);self.assertLessEqual(len(todo[0]['context']),120)
         self.put('shard.json',json.dumps([{'key':'甲 %@','en':'A %@'},{'key':'乙','en':'B'}],ensure_ascii=False));self.tool.apply(self.root/'shard.json')
-        self.tool.prune();self.assertEqual(set(self.tool.load_rows()),{'甲 %@','乙'})
+        self.assertEqual(set(self.tool.load_rows()),{'甲 %@','乙','unused'})
         self.tool.gen();self.assertEqual(self.tool.check(['Main.m']),[])
 
     def test_apply_atomic_validation_and_jsonl(self):
@@ -277,7 +277,7 @@ class ToolTests(unittest.TestCase):
         cli('wrap','--files','Main.m');cli('extract')
         cli('todo','--files','Main.m','--out',str(self.root/'todo.json'))
         self.put('todo.json',json.dumps([{'key':'甲 %@','en':'A %@'}],ensure_ascii=False))
-        cli('apply',str(self.root/'todo.json'));cli('gen');cli('gen','--check');cli('check');cli('prune')
+        cli('apply',str(self.root/'todo.json'));cli('gen');cli('gen','--check');cli('check')
         self.put('before','');self.put('after','');cli('warn-gate',str(self.root/'before'),str(self.root/'after'))
 
     def test_generator_compiles_empty_and_nonempty_with_frozen_signature(self):
