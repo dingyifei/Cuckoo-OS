@@ -12,9 +12,10 @@ ran the half's stages and the tree is still clean at the same commit.
 
 What the key covers (every input of the half; a change anywhere means the half runs):
   firmware: every tracked file outside ios-addon/, and in ios-addon/ the files the firmware checks read (test.py, its
-            step times and manifest, AppUI.m, releases.json, the firmware pins); the git tags (the font
+            step times and manifest, AppUI.m, releases.json, the firmware pins, and the phone's copies of diagnostics and
+            backup_word, which tmg4-host compiles); the git tags (the font
             table tests read one); the stock ZIP of the tree's base; the other $TURBO_INPUTS files and folders the
-            firmware checks read (FIRMWARE_EXTERNAL); the optional lens_metrics.py
+            firmware checks read (FIRMWARE_EXTERNAL, with the source fonts); the optional lens_metrics.py
             next to the checkout; the toolchain image; the host tools.
   phone:    every tracked file; the stock 1.0.21 app's Info.plist and pinned binaries; the FFmpegKit of every stock app
             given; the stock ZIP of every release's base and stock package, and stock 1.0.7.22;
@@ -28,10 +29,11 @@ import argparse, hashlib, json, os, subprocess, sys, time
 
 REPO = Path(__file__).resolve().parents[1]
 VERSION = 2
-# Inputs under $TURBO_INPUTS that the firmware checks read (stock_base, new_only): folders are hashed file by file.
-FIRMWARE_EXTERNAL = ('tmg12-emu/stock', 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip')
+# Inputs under $TURBO_INPUTS that the firmware checks read (stock_base, new_only, the font tables): folders are hashed file by file.
+FIRMWARE_EXTERNAL = ('tmg12-emu/stock', 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip', 'fonts')
 FIRMWARE_PHONE_FILES = ('ios-addon/test.py', 'ios-addon/tests/step-seconds.json', 'ios-addon/tests/manifest.json',
-                        'ios-addon/AppUI.m', 'ios-addon/releases.json', 'ios-addon/FirmwarePins.h')
+                        'ios-addon/AppUI.m', 'ios-addon/releases.json', 'ios-addon/FirmwarePins.h',
+                        'ios-addon/diagnostics.c', 'ios-addon/diagnostics.h', 'ios-addon/backup_word.c', 'ios-addon/backup_word.h')
 
 
 def git(*args):
