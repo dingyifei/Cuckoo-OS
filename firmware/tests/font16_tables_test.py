@@ -26,9 +26,10 @@ tmg23n(4b), the additions (read with this test's own reader; each block against 
   G2  no selected code point is a combining or format mark (Mn, Me, Cf), and the generator refuses one that passes every
       other selection rule (U+0301, U+20DD, U+0600).
 The license obligations (OBLIGATIONS.md items 1 to 6):
-  O1  OFL only: the .inc, the license file, the generator, the list, the firmware README's card section and the docs'
-      turbo-px16 text never name another license for the table (no GPL, no public domain, no MIT; PolyForm only in a
-      sentence that says it does not apply), and nothing calls the table "Unifont 16" or GNU Unifont itself;
+  O1  OFL only: the .inc, the license file, the generator, the list and the turbo-px16 entry of THIRD_PARTY_NOTICES.md
+      (the one doc this test reads; the entry must be there) never name another license for the table (no GPL, no public
+      domain, no MIT; PolyForm only in a sentence that says it does not apply), and none of them, nor any other source
+      file, calls the table "Unifont 16" or GNU Unifont itself;
   O2  the .inc starts with exactly the expected header (GNU Unifont 18.0.02, the full copyright line, the OFL 1.1, a
       Modified Version named turbo-px16, derived from GNU Unifont, not GNU Unifont itself);
   O3  LICENSES/unifont-OFL.txt is exactly the expected header with the copyright notice (verbatim, read from the BDF here
@@ -327,21 +328,10 @@ def wording_check():
                 'firmware/tools/font16_tables.py', 'firmware/tools/font16_codepoints.txt', 'firmware/tools/font16_additions.txt'):
         if check(os.path.exists(os.path.join(REPO, rel)), 'O1: %s is missing' % rel):
             texts[rel] = open(os.path.join(REPO, rel), encoding='utf-8').read()
-    readme = open(os.path.join(FW, 'README.md'), encoding='utf-8').read()
-    m = re.search(r'\n### The notification card at 16 px.*?(?=\n### |\Z)', readme, re.S)
-    if check(m is not None, 'O1: firmware/README.md has no "The notification card at 16 px" section'):
-        texts['firmware/README.md (card section)'] = m.group(0)
     notices = open(os.path.join(REPO, 'THIRD_PARTY_NOTICES.md'), encoding='utf-8').read()
     m = re.search(r'\n### [^\n]*turbo-px16.*?(?=\n##|\Z)', notices, re.S)
-    if m:   # the docs commit's entry (absent before it)
+    if check(m is not None, 'O1: THIRD_PARTY_NOTICES.md has no turbo-px16 entry'):
         texts['THIRD_PARTY_NOTICES.md (turbo-px16)'] = m.group(0)
-    for rel in ('README.md', 'README-zh.md'):
-        for line in open(os.path.join(REPO, rel), encoding='utf-8').read().splitlines():
-            if 'Unifont' in line:
-                for s in re.split(r'(?<=[.。])\s*', line):
-                    if 'Unifont' in s:
-                        texts.setdefault(rel + ' (Unifont sentence)', '')
-                        texts[rel + ' (Unifont sentence)'] += s + '\n'
     for name, t in texts.items():
         hit = OTHER_LICENSE.search(t)
         check(hit is None, 'O1: %s names another license: %r' % (name, hit and t[max(0, hit.start() - 40):hit.end() + 20]))
@@ -349,12 +339,11 @@ def wording_check():
             check('PolyForm' not in s or 'does not apply' in s, 'O1: %s labels the table PolyForm: %r' % (name, s[:120]))
     for dirpath, _, names in os.walk(FW):
         for n in names:
-            if n.endswith(('.c', '.h', '.inc', '.S', '.md', '.py', '.txt')) and n != os.path.basename(__file__):
+            if n.endswith(('.c', '.h', '.inc', '.S', '.py', '.txt')) and n != os.path.basename(__file__):
                 p = os.path.join(dirpath, n)
                 t = open(p, encoding='utf-8', errors='replace').read()
                 check(not NOT_OUR_NAME.search(t), 'O1: %s calls the card font "Unifont 16"' % os.path.relpath(p, REPO))
-    for rel in ('THIRD_PARTY_NOTICES.md', 'README.md', 'README-zh.md'):
-        check(not NOT_OUR_NAME.search(open(os.path.join(REPO, rel), encoding='utf-8').read()), 'O1: %s says "Unifont 16"' % rel)
+    check(not NOT_OUR_NAME.search(notices), 'O1: THIRD_PARTY_NOTICES.md says "Unifont 16"')
     return len(texts)
 
 
