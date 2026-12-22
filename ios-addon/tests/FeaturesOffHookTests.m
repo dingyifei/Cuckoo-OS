@@ -43,6 +43,7 @@
 #import "MusicPlayer.h"
 #import "NativeNavigation.h"
 #import "NativeNavigationUI.h"
+#import "NavigationNotice.h"
 #import "NotifLedgerHook.h"
 #import "RemindersRuntime.h"
 #import "SubtitleHUD.h"
@@ -79,7 +80,8 @@ NSData *TDPhoneReply(NSDictionary *e){return [Tag(e) isEqual:@"diagnostics"]?e[@
 BOOL TDDiagnosticsConsume(NSDictionary *e){if(![Tag(e) isEqual:@"diagnostics"])return NO;See(@"diagnostics");return YES;}
 BOOL TMMusicReply(NSDictionary *e,NSDictionary **out){(void)out;return [Tag(e) isEqual:@"music"];}
 BOOL TMMusicConsume(NSDictionary *e){if(![Tag(e) isEqual:@"music"])return NO;See(@"music");return YES;}
-BOOL TNVDecodeReply(NSDictionary *e,TNReply *out){(void)out;return [Tag(e) isEqual:@"navigation"];}
+// "navigation" answers a packet, and the stub leaves out as it is; "map question" has session and sequence 0, as the glasses' question for the map without a route.
+BOOL TNVDecodeReply(NSDictionary *e,TNReply *out){BOOL asks=[Tag(e) isEqual:@"map question"];if(asks&&out)out->sid=out->sequence=0;return asks||[Tag(e) isEqual:@"navigation"];}
 BOOL TNVConsume(NSDictionary *e){if(![Tag(e) isEqual:@"navigation"])return NO;See(@"navigation");return YES;}
 bool tdp_carrier_decode(unsigned business,const uint8_t *p,size_t n,TDPReply *r){(void)r;return business==15&&n==7&&!memcmp(p,"display",7);}
 BOOL TCCameraRouteReply(NSDictionary *e,void(^done)(BOOL)){if(![Tag(e) isEqual:@"camera"])return NO;done(YES);return YES;}
@@ -132,7 +134,7 @@ void TIOOTAFlashNoteRefused(id call){(void)call;}
 id TIOStockTeleprompterForwardCall(NSDictionary *s){(void)s;return nil;}
 void TIOOTAFlashObserveEvent(NSDictionary *e){(void)e;VersionReads++;}
 static NSUInteger Drops;void TIOOTAFlashObserveLink(NSDictionary *e){if([e[@"eventType"] isEqual:@"bleStateChanged"]&&![e[@"device"][@"isConnected"] boolValue])Drops++;}
-NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
+static int Stage;NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(Stage)};}
 void TIOOTARecordTransportHookReady(void){}
 // ---- The rest of DisplayPhoneUI.m's pages, not used here ------------------------------------------------------------------------
 static int Busy;   // which of these says that it is not idle (0: none)
@@ -140,7 +142,7 @@ BOOL TCCameraIdleForOTA(void){return Busy!=1;} BOOL TDDiagnosticsPauseForOTA(voi
 BOOL TFFocusIdleForOTA(void){Made++;return Busy!=3&&!FocusRuns;} BOOL TFFocusIdleForOTAIfMade(void){return Busy!=3;}
 BOOL TMMusicPauseForOTA(void){Made++;return Busy!=4&&!MusicRuns;} BOOL TMMusicPauseForOTAIfMade(void){return Busy!=4;} NSDictionary *TIOTodoRuntimeStatus(void){return @{};}
 BOOL TNVCanStart(void){return NO;} void TNVOffer(NSDictionary *f){(void)f;} BOOL TNVPauseForOTA(void){return Busy!=5&&!NavigationRuns;} void TNVPump(void){}
-BOOL TNVStart(NSDictionary *f){(void)f;return NO;} NSDictionary *TNVStatus(void){return @{};} void TNVStop(void){}
+static NSDictionary *Session;BOOL TNVStart(NSDictionary *f){(void)f;return NO;} NSDictionary *TNVStatus(void){return Session?:@{};} void TNVStop(void){}
 UIViewController *TIOImageUploadLabController(void){return nil;}
 void TIOConfirm(UIViewController *h,NSString *t,NSString *m,NSString *a,BOOL d,void(^go)(void)){}
 @implementation TAPPhoneBridge
@@ -183,6 +185,12 @@ static id StockCall(int business){
  if(ToPlugin.count)CHECK(ToPlugin.count==1&&ToPlugin[0]==call);return answer;
 }
 
+// The glasses' question for the map without a route while the gate is closed: nobody of ours reads it and the stock app doesn't see it, and one notice says why nothing comes of it.
+static NSString *AskMap(NSString *device){
+ NSMutableDictionary *e=[Message(15,@"map question") mutableCopy],*m=[e[@"message"] mutableCopy];m[@"deviceId"]=device;e[@"message"]=m;__block NSString *why=nil;
+ id token=[NSNotificationCenter.defaultCenter addObserverForName:TIONavigationAskDroppedName object:nil queue:nil usingBlock:^(NSNotification *n){CHECK(!why);why=n.object;}];
+ Receive(e);[NSNotificationCenter.defaultCenter removeObserver:token];CHECK(ToDart.count==0&&!TIOGlassesOpen()&&![Seen containsObject:@"navigation"]);return why;
+}
 // One process for each case: the note stays until the app is closed.
 static void Closing(NSString *what){
  StockCall(20);Known(YES);CHECK(TIOGlassesOpen()&&!TIOGlassesBusyAtClosing());
@@ -200,7 +208,12 @@ int main(int argc,char **argv){@autoreleasepool{
  if(argc==3){Closing(@(argv[2]));return 0;}
  NSArray *formats=@[@"language",@"menu",@"lock",@"battery",@"flash copy",@"shell",@"focus",@"diagnostics",@"music",@"any-app music",@"navigation",@"camera"];
  if(Gate){
+  CHECK([AskMap(Peer) isEqual:@"no-glasses"]&&[TDPPhoneNavigationRefusal() isEqual:@"no-glasses"]);
   StockCall(20);CHECK(!TIOGlassesOpen()&&!TIOProtocolDevice()&&[TIOProtocolConnectedDevice() isEqual:Peer]);
+  CHECK([AskMap(Peer) isEqual:@"gate"]&&[TDPPhoneNavigationRefusal() isEqual:@"gate"]);
+  Only=TIOFeature_music;CHECK(!AskMap(Peer));Only=TIOFeature_navigation;CHECK([AskMap(Peer) isEqual:@"gate"]);Only=-1;   // without navigation nothing is listed
+  CHECK([AskMap(@"glasses-2") isEqual:@"other-glasses"]);StockCall(20);   // RayNeo's own context lets go of the pair at a message from another one
+  __block unsigned dropped=0;id token=[NSNotificationCenter.defaultCenter addObserverForName:TIONavigationAskDroppedName object:nil queue:nil usingBlock:^(NSNotification *n){dropped++;}];
   for(NSString *tag in [formats arrayByAddingObject:@"display"]){
    Receive(Message(15,tag));CHECK(ToDart.count==0&&!TIOGlassesOpen());   // it ends here, and no message opens the gate
    for(NSString *other in formats)CHECK([Seen containsObject:other]==([other isEqual:tag]&&[tag isEqual:@"diagnostics"]));
@@ -208,7 +221,13 @@ int main(int argc,char **argv){@autoreleasepool{
   Reading=YES;Receive(Message(15,@"flash copy"));CHECK(ToDart.count==0&&[Seen containsObject:@"installer reading"]);Reading=NO;   // the installer reading starts with the question that makes glasses known
   Receive(File(@"focus.file"));CHECK(ToDart.count==0&&[Seen containsObject:@"focus file"]);Receive(File(@"flash-copy.part"));CHECK([Seen containsObject:@"flash copy file"]);
   Receive(Message(20,@"stock"));CHECK(ToDart.count==1);Receive(Message(15,@"stock"));CHECK(ToDart.count==1);
-  Known(YES);CHECK(TIOGlassesOpen());for(NSString *tag in formats){Receive(Message(15,tag));CHECK(ToDart.count==0&&([tag isEqual:@"camera"]||[Seen containsObject:tag]));}
+  CHECK(!dropped);[NSNotificationCenter.defaultCenter removeObserver:token];   // no other message is taken for the question
+  Known(YES);
+  // Why a START of navigation is refused.
+  CHECK([TDPPhoneNavigationRefusal() isEqual:@"phone-refused"]);Session=@{@"active":@YES};CHECK([TDPPhoneNavigationRefusal() isEqual:@"session-busy"]);
+  Session=@{@"busy":@YES,@"fileAbandoned":@YES};CHECK([TDPPhoneNavigationRefusal() isEqual:@"phone-refused"]);Session=@{@"busy":@YES};CHECK([TDPPhoneNavigationRefusal() isEqual:@"session-busy"]);
+  MusicRuns=YES;CHECK([TDPPhoneNavigationRefusal() isEqual:@"music-page"]);Stage=1;CHECK([TDPPhoneNavigationRefusal() isEqual:@"firmware-update"]);Stage=0;MusicRuns=NO;Session=nil;
+  CHECK(TIOGlassesOpen());for(NSString *tag in formats){Receive(Message(15,tag));CHECK(ToDart.count==0&&([tag isEqual:@"camera"]||[Seen containsObject:tag]));}
   // The open fetch refuses RayNeo's log request, then its Dart side gets one failed answer for the pair, past the fetch, which would take it.
   LogFetchOpen=YES;[ToDart removeAllObjects];id answer=StockCall(11);CHECK(ToPlugin.count==0&&[answer[@"success"] isEqual:@NO]&&DartAtAnswer==0&&ToDart.count==1&&[DartChannel isEqual:@"com.rayneo/rayneonet_event"]);
   NSMutableDictionary *made=[Events[ToDart[0]] mutableCopy],*m=[made[@"message"] mutableCopy];CHECK([m[@"payload"] isKindOfClass:FlutterStandardTypedData.class]);m[@"payload"]=[m[@"payload"] data];made[@"message"]=m;

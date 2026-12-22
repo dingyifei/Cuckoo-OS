@@ -31,7 +31,8 @@ BOOL TMMusicFileInFlight(void){return NO;}
 BOOL TMMusicFileWaiting(void){return NO;}
 static id Plugin;
 id TIOProtocolPlugin(TIOFeature feature){return Plugin;}
-NSString *TIOProtocolDevice(void){return @"peer";}
+static NSString *Device=@"peer";
+NSString *TIOProtocolDevice(void){return Device;}
 static TIOProtocolLink Link=TIOProtocolLinkUnknown;
 TIOProtocolLink TIOProtocolLinkState(void){return Link;}
 
@@ -138,8 +139,11 @@ int main(int argc,char **argv){@autoreleasepool{
  // The wearer opened Navigation on the glasses with nothing running: posted once for each question, only for the glasses in use, never for a reply to a packet.
  {__block unsigned asked=0;id token=[NSNotificationCenter.defaultCenter addObserverForName:TIONavigationAskedName object:nil queue:nil usingBlock:^(NSNotification *n){asked++;}];
   uint8_t none[32]={0};NSDictionary *ask=NavReply([NSData dataWithBytes:none length:32],TN_OK,NO);assert(TNVConsume(ask)&&asked==1);
-  NSMutableDictionary *other=[ask mutableCopy],*from=[ask[@"message"] mutableCopy];from[@"deviceId"]=@"another";other[@"message"]=from;assert(TNVConsume(other)&&asked==1);
-  Now+=1;assert(TNVStart(Frame(60)));Settle();assert(asked==1&&Active());assert(TNVConsume(ask)&&asked==2&&Active());EndSession();[NSNotificationCenter.defaultCenter removeObserver:token];}
+  NSMutableDictionary *other=[ask mutableCopy],*from=[ask[@"message"] mutableCopy];from[@"deviceId"]=@"another";other[@"message"]=from;
+  // One that goes no further is told apart, once: from a pair not in use, or from the right one while the phone doesn't know which pair is connected.
+  NSMutableArray *dropped=[NSMutableArray new];id ends=[NSNotificationCenter.defaultCenter addObserverForName:TIONavigationAskDroppedName object:nil queue:nil usingBlock:^(NSNotification *n){[dropped addObject:n.object];}];
+  assert(TNVConsume(other)&&asked==1&&[dropped isEqual:@[@"other-glasses"]]);Device=nil;assert(TNVConsume(ask)&&asked==1&&([dropped isEqual:@[@"other-glasses",@"no-glasses"]]));Device=@"peer";
+  Now+=1;assert(TNVStart(Frame(60)));Settle();assert(asked==1&&Active());assert(TNVConsume(ask)&&asked==2&&Active()&&dropped.count==2);EndSession();[NSNotificationCenter.defaultCenter removeObserver:token];[NSNotificationCenter.defaultCenter removeObserver:ends];}
 
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];

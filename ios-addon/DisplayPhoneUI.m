@@ -27,6 +27,7 @@
 #import "DisplayHUDRenderer.h"
 #import "NativeNavigationUI.h"
 #import "NativeNavigation.h"
+#import "NavigationNotice.h"
 #import "ExperimentalOTAFlash.h"
 #import "display_carrier.h"
 #import "ProtocolContext.h"
@@ -85,11 +86,16 @@ static BOOL RunsOnGlasses(void){
  return (TIOFeatureOn(TIOFeature_focus)&&!TFFocusIdleForOTA())||(TIOFeatureOn(TIOFeature_navigation)&&!TNVPauseForOTA())||(TIOFeatureOn(TIOFeature_music)&&!TMMusicPauseForOTA())||apps.busy||apps.needsReadback;
 }
 __attribute__((constructor)) static void AskBeforeClosing(void){TIOGlassesSetBusyCheck(^BOOL{return RunsOnGlasses();});}
+// The glasses' question for the map without a route, while the gate is closed: it still ends here, and only the list of map requests hears why.
+static void AskWhileClosed(NSDictionary *e){
+ TNReply q={.sid=1};if(!TIOFeatureOn(TIOFeature_navigation)||!TNVDecodeReply(e,&q)||q.sid||q.sequence)return;
+ [NSNotificationCenter.defaultCenter postNotificationName:TIONavigationAskDroppedName object:TIOProtocolWhyAbsent(e[@"message"][@"deviceId"]?:@"")];
+}
 BOOL TDPPhoneConsumeEvent(NSDictionary *e){
  NSCAssert(NSThread.isMainThread,@"main only");
  // Glasses that aren't known: only the status answer is read, and the installer reading's own answers while it runs. The end of a file goes on to its owner below, or it would count as
  // under way until RayNeo is closed and keep the wizard shut.
- if(!TIOGlassesOpen()&&[e[@"eventType"] isEqual:@"messageReceived"])return TDDiagnosticsConsume(e)||TIOInstallerCheckConsume(e)||OwnMessage(e);
+ if(!TIOGlassesOpen()&&[e[@"eventType"] isEqual:@"messageReceived"]){AskWhileClosed(e);return TDDiagnosticsConsume(e)||TIOInstallerCheckConsume(e)||OwnMessage(e);}
  // Each reader under its feature's name; Glasses runtime reads on every host. A message of a feature that is off still ends here, so
  // the stock app never sees one, but nothing of ours reacts to it: the music reader, for one, would answer it.
  BOOL display=TIOFeatureOn(TIOFeature_display),music=TIOFeatureOn(TIOFeature_music);
@@ -165,6 +171,14 @@ BOOL TDPPhoneNavigationStart(NSDictionary *frame){
  [Session setForegroundActive:NO];return TNVStart(frame);
 }
 BOOL TDPPhoneNavigationCanStart(void){return !NavFeed.active&&!Session.busy&&TNVCanStart();}
+NSString *TDPPhoneNavigationRefusal(void){
+ if([TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue])return @"firmware-update";
+ NSString *away=TIOProtocolWhyAbsent(nil);if(away)return away;
+ if(NavFeed.active||Session.busy)return @"display-busy";
+ if(!TMMusicPauseForOTA())return @"music-page";
+ NSDictionary *s=TNVStatus();
+ return [s[@"active"] boolValue]||([s[@"busy"] boolValue]&&![s[@"fileAbandoned"] boolValue])?@"session-busy":@"phone-refused";
+}
 void TDPPhoneNavigationOffer(NSDictionary *frame){TNVOffer(frame);}
 void TDPPhoneNavigationPump(void){TNVPump();}
 void TDPPhoneNavigationStop(void){TNVStop();}

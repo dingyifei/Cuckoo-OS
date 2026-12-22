@@ -4,6 +4,8 @@
 #define TIONavigationNoticeName @"TIONavigationServiceDidChange"
 // Posted by TNVConsume when the wearer opens Navigation on the glasses with no session running (NativeNavigation.h, TNVAsksForMap).
 #define TIONavigationAskedName @"TIONavigationAsked"
+// Posted when that question ends before the service hears of it; object: the reason (TIOMapRequests, NavigationTrace.h).
+#define TIONavigationAskDroppedName @"TIONavigationAskDropped"
 #define TIONavigationNoticeRunning @"running"          // NSNumber BOOL: a trip runs
 #define TIONavigationNoticeMinutesLeft @"minutesLeft"  // NSNumber: whole minutes left (1 or more), -1 when not known or arrived
 #define TIONavigationNoticeArrived @"arrived"          // NSNumber BOOL: the trip has arrived; it ends about 3 s later

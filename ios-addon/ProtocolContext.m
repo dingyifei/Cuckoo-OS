@@ -69,6 +69,10 @@ id TIOProtocolPlugin(TIOFeature feature){return TIOFeatureOn(feature)&&TIOGlasse
 id TIOProtocolStatusPlugin(void){return CurrentPlugin;}
 NSString *TIOProtocolConnectedDevice(void){return CurrentPlugin?CurrentDevice:nil;}
 NSString *TIOProtocolDevice(void){return TIOGlassesOpen()?TIOProtocolConnectedDevice():nil;}
+NSString *TIOProtocolWhyAbsent(NSString *pair){
+    if(!TIOProtocolConnectedDevice())return @"no-glasses";if(pair&&![pair isEqual:CurrentDevice])return @"other-glasses";
+    return TIOGlassesOpen()?nil:@"gate";
+}
 NSDictionary *TIOProtocolRoute(NSInteger business){return TIOProtocolDevice()?@{@"deviceId":CurrentDevice,@"businessId":@(business)}:nil;}
 BOOL TIOProtocolDeliver(id plugin,NSInteger business,NSData *payload){
     if(!NSThread.isMainThread||![payload isKindOfClass:NSData.class])return NO;

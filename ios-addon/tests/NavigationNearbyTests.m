@@ -3,11 +3,12 @@
 #undef main
 #import "RoadMap.h"
 #import "RoadTiles.h"
+#import "NavigationTrace.h"
 #include "nav_runtime.h"
 #include "near_roads.h"
 #import <objc/runtime.h>
 // The map without a route through TIONavigationService: its switch and the question that turns it on, who may start it, what each state says, when it ends,
-// and a trip taking its place. The world, the locator and the page are those of NavigationServiceTests.m; the tile store is a stand-in and answers nothing.
+// a trip taking its place, and the list of the glasses' questions. The world, the locator and the page are those of NavigationServiceTests.m; the tile store is a stand-in and answers nothing.
 @interface TIORoadMap(Test)
 - (void)installFeatures:(NSArray *)features bbox:(NSArray *)bbox;
 @end
@@ -26,12 +27,23 @@ static id StandIn(id self,SEL _cmd,NSURL *dir){
 static NSArray *Caches(id self,SEL _cmd,NSSearchPathDirectory d,NSSearchPathDomainMask m){return @[[[NSURL fileURLWithPath:Home] URLByAppendingPathComponent:@"Caches" isDirectory:YES]];}
 static NSMutableDictionary *Glasses;   // what the session reports
 static NSMutableArray<NSString *> *Asked;static void(^Yes)(void);static BOOL Compass,Background;static NSUInteger Musics;static BOOL Music;
+// The list of the glasses' questions, a file of its own for each service, and the reason a refused START gives. Every look at the list reads the file: it
+// holds what the service has, three keys in each entry and nothing about a place.
+static TIOMapRequests *List;static NSString *ListPath,*Refusal;static NSMutableSet<NSString *> *Reached;
+static NSArray<NSString *> *Listed(void){
+    NSData *data=[NSData dataWithContentsOfFile:ListPath];if(!data){assert(!List.recent.count);return @[];}
+    NSString *text=[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding];for(NSString *place in @[@"37.7",@"122.4",@"Main",@"Oak",@"Elm"])assert(![text containsString:place]);
+    NSArray<NSDictionary *> *stored=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];for(NSDictionary *e in stored)assert(e.count==3&&e[@"time"]&&e[@"app"]&&e[@"why"]);
+    stored=stored.reverseObjectEnumerator.allObjects;assert([stored isEqual:List.recent]);NSArray *whys=[stored valueForKey:@"why"];[Reached addObjectsFromArray:whys];return whys;
+}
+static BOOL Lists(NSString *whys){return [[Listed() componentsJoinedByString:@" "] isEqual:whys];} // the newest first
 static TIONavigationSeams *Seams(World *w){
     TIONavigationSeams *s=[w seams];BOOL(^start)(NSDictionary *)=s.glassesStart;void(^stop)(void)=s.glassesStop;
     s.glassesStart=^BOOL(NSDictionary *f){BOOL ok=start(f);Glasses=[@{@"active":@(ok),@"busy":@NO,@"failed":@NO,@"snapshots":@1} mutableCopy];return ok;};
     s.glassesStop=^{stop();Glasses[@"active"]=@NO;Glasses[@"pageUp"]=@NO;};s.glassesStatus=^NSDictionary *{return [Glasses copy]?:@{};};
     s.glassesCanStart=^BOOL{return YES;};s.backgroundLocation=^BOOL{return Background;};s.compass=^(BOOL on){Compass=on;};s.musicOpen=^BOOL{return Music;};s.closeMusic=^{Musics++;Music=NO;};
-    s.confirm=^(NSString *title,NSString *message,NSString *action,void(^yes)(void)){[Asked addObject:title];assert(message.length&&action.length);Yes=yes;};return s;
+    s.confirm=^(NSString *title,NSString *message,NSString *action,void(^yes)(void)){[Asked addObject:title];assert(message.length&&action.length);Yes=yes;};
+    if(List)(void)Listed();static int lists;ListPath=[Home stringByAppendingPathComponent:[NSString stringWithFormat:@"requests-%d.json",++lists]];s.requests=List=[[TIOMapRequests alloc]initWithPath:ListPath];Refusal=nil;s.glassesRefusal=^NSString *{return Refusal;};return s;
 }
 static void Close(BOOL allow){void(^yes)(void)=Yes;Yes=nil;if(allow)yes();} // the sheet goes, as TIOConfirm's does: nothing holds the yes any more
 static const double Lat=37.78,Lon=-122.41;
@@ -64,9 +76,70 @@ static NSURL *AreaTile(void){ // a saved tile of the area
 static BOOL Saved(NSURL *tile){return [NSFileManager.defaultManager fileExistsAtPath:tile.path];}
 static void Wait(TIONavigationService *s,World *w){for(int i=0;i<30;i++){w.now+=.3;[s tick];}} // a trip gives its streets five seconds before its START
 
+// The glasses ask with the app in front and a good position comes: the START is out.
+static World *Out(TIONavigationService *__strong *s){World *w=Fresh(YES,NO,s);[*s glassesAsked];Streets(*s,Town());See(*s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==1&&Lists(@"no-answer"));return w;}
+static void Requests(void){
+    TIONavigationService *s;World *w;
+    // The app isn't in front: that is the reason until it comes there, and for good after a minute. In time the same entry goes on; it still says where the app was.
+    w=Fresh(YES,NO,&s);w.app=@"background";[s glassesAsked];assert(Lists(@"background")&&List.why);w.now+=61;w.app=@"active";Front();assert(Lists(@"background")&&!List.why);
+    w=Fresh(YES,NO,&s);w.app=@"background";[s glassesAsked];w.now+=59;w.app=@"active";Front();assert(Lists(@"no-position"));Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));PageUp(s,YES);assert(Lists(@"shown")&&!List.why&&[List.recent[0][@"app"] isEqual:@"background"]);
+    // Asked again meanwhile: the first keeps its reason, the second goes on.
+    w=Fresh(YES,NO,&s);w.app=@"inactive";[s glassesAsked];w.now+=5;[s glassesAsked];w.app=@"active";Front();assert(Lists(@"no-position background")&&[List.recent[1][@"app"] isEqual:@"inactive"]);
+    // In front when they asked, behind when the position came, in an app that may not locate there.
+    w=Fresh(YES,NO,&s);Background=NO;[s glassesAsked];Streets(s,Town());w.app=@"background";See(s,w,Walk(0,5,5,90,1.4,0));assert(!w.starts.count&&Lists(@"background")&&[List.recent[0][@"app"] isEqual:@"active"]);Background=YES;
+    // What the button starts is no question of the glasses, and doesn't go on with an old one.
+    w=Fresh(YES,NO,&s);[s showNearby];Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));PageUp(s,YES);[s endNearby];assert(w.starts.count==1&&Lists(@""));
+    w.app=@"background";[s glassesAsked];w.now+=61;w.app=@"active";[s showNearby];Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));PageUp(s,YES);assert(w.starts.count==2&&Lists(@"background"));
+
+    // The switch is off: that is the result, though the words that say so are on their way, held, refused or on the glasses. A second press on the way adds nothing.
+    w=Fresh(NO,NO,&s);[s glassesAsked];assert(w.starts.count==1&&Lists(@"switched-off")&&!List.why);w.now+=1;[s glassesAsked];PageUp(s,YES);assert(Lists(@"switched-off"));
+    PageUp(s,NO);w.now+=5;[s glassesAsked];assert(w.starts.count==2&&Lists(@"switched-off switched-off"));PageUp(s,YES);
+    // Turned on over the words, the map that takes their place was asked for on the phone. A press while its START is out is a question again.
+    [s setAreaAllowed:YES];Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==3&&Lists(@"switched-off switched-off"));w.now+=1;[s glassesAsked];w.now+=1;[s glassesAsked];
+    assert(w.starts.count==3&&Lists(@"no-answer switched-off switched-off"));PageUp(s,YES);assert(Lists(@"shown switched-off switched-off"));
+    w=Fresh(NO,NO,&s);w.app=@"background";[s glassesAsked];assert(Lists(@"switched-off"));w.app=@"active";Front();PageUp(s,YES);assert(w.starts.count==1&&Lists(@"switched-off")&&[List.recent[0][@"app"] isEqual:@"background"]);
+    w=Fresh(NO,NO,&s);w.locator.status=kCLAuthorizationStatusNotDetermined;Music=YES;[s glassesAsked];w.now+=1;[s tick];assert(!w.starts.count&&Lists(@"switched-off"));for(int i=0;i<3;i++){w.now+=1;[s tick];}
+    Glasses[@"active"]=@NO;Glasses[@"failed"]=@YES;Glasses[@"refused"]=@(TN_BUSY);[s tick];assert(w.starts.count==1&&!s.nearby&&Lists(@"switched-off"));
+
+    // Location: iOS asks; allowed, the position is next; not allowed, the glasses say so, and that stays.
+    for(int i=0;i<2;i++){w=Fresh(YES,NO,&s);w.locator.status=kCLAuthorizationStatusNotDetermined;[s glassesAsked];for(int t=0;t<70;t++){w.now+=1;[s tick];}assert(Lists(@"location-question"));
+        w.locator.status=i?kCLAuthorizationStatusDenied:kCLAuthorizationStatusAuthorizedAlways;[s locationManagerDidChangeAuthorization:w.locator];assert(Lists(i?@"location-off":@"no-position"));}
+    w=Fresh(YES,NO,&s);w.locator.status=kCLAuthorizationStatusDenied;[s glassesAsked];assert(w.starts.count==1);PageUp(s,YES);assert(Lists(@"location-off")&&!List.why);
+    // Positions: none, only rough ones, and a good one, which a rough one after it doesn't take back.
+    for(int i=0;i<2;i++){w=Fresh(YES,NO,&s);[s glassesAsked];for(int t=0;t<62;t++){w.now+=1;if(i)[s locationManager:w.locator didUpdateLocations:@[Walk(0,5,80,-1,0,0)]];[s tick];}assert(!s.nearby&&!w.starts.count&&Lists(i?@"rough-position":@"no-position")&&!List.why);}
+    w=Fresh(YES,NO,&s);[s glassesAsked];See(s,w,Walk(0,5,80,-1,0,0));assert(Lists(@"rough-position"));See(s,w,Walk(0,5,5,90,1.4,0));assert(!w.starts.count&&Lists(@"before-send"));See(s,w,Walk(0,5,80,-1,0,0));assert(Lists(@"before-send"));
+    // The page on the phone had located already.
+    w=Fresh(YES,NO,&s);[s locationManager:w.locator didUpdateLocations:@[Walk(0,5,80,-1,0,0)]];[s glassesAsked];assert(Lists(@"rough-position"));
+
+    // Held on the phone. The music page that doesn't close: asked once to, waited for, and then the refusal says it.
+    w=Fresh(YES,NO,&s);Music=YES;Musics=0;s.seams.closeMusic=^{Musics++;};[s glassesAsked];Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));assert(Lists(@"music-page")&&List.why);
+    w.accept=NO;Refusal=@"music-page";for(int i=0;i<7;i++)See(s,w,Walk(0,5,5,90,1.4,0));assert(Musics==1&&w.starts.count==1&&Lists(@"music-page")&&!List.why);Music=NO;
+    w=Fresh(YES,NO,&s);s.seams.captionsStatus=^NSDictionary *{return @{@"phase":@"live"};};[s glassesAsked];Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));assert(!w.starts.count&&Lists(@"captions")&&!List.why);
+    w=Fresh(YES,NO,&s);Glasses=[@{@"active":@NO,@"busy":@YES} mutableCopy];[s glassesAsked];Streets(s,Town());for(int i=0;i<62;i++){See(s,w,Walk(0,5,5,90,1.4,0));[s tick];}assert(!s.nearby&&!w.starts.count&&Lists(@"session-busy")&&!List.why);
+    // Refused there: the reason is what the phone says of it.
+    for(NSString *why in @[@"gate",@"no-glasses",@"music-page",@"session-busy",@"firmware-update",@"display-busy",@"phone-refused",@""]){
+        w=Fresh(YES,NO,&s);w.accept=NO;Refusal=why;if(!why.length)s.seams.glassesRefusal=nil;[s glassesAsked];Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==1&&Lists(why.length?why:@"phone-refused")&&!List.why);}
+
+    // The START is out. What came back, or why nothing did.
+    NSArray *answers=@[@"glasses-older",@"glasses-unpaired",@"glasses-busy",@"glasses-ended",@"glasses-page",@"glasses-ended"];
+    for(unsigned i=0;i<answers.count;i++){w=Out(&s);[Glasses addEntriesFromDictionary:@{@"active":@NO,@"failed":@YES,@"refused":@(i+1),@"stopped":@"link-lost"}];[s tick];assert(Lists(answers[i])&&!List.why);}
+    w=Out(&s);[Glasses addEntriesFromDictionary:@{@"active":@NO,@"failed":@YES,@"sessionGone":@YES}];[s tick];assert(Lists(@"glasses-ended"));
+    for(NSString *why in @[@"file-failed",@"file-stuck",@"link-lost",@"no-answer",@""]){w=Out(&s);[Glasses addEntriesFromDictionary:@{@"active":@NO,@"failed":@YES,@"stopped":why}];[s tick];assert(Lists(why.length?why:@"phone-refused")&&!List.why);}
+    w=Out(&s);Glasses[@"snapshots"]=@0;w.now+=5;[s tick];assert(Lists(@"no-answer"));Glasses[@"snapshots"]=@1;[s tick];assert(Lists(@"page-dark"));PageUp(s,YES);assert(Lists(@"shown")&&!List.why);
+    // A second press on the way is the same question. One after the map was lost is a new one.
+    w=Out(&s);w.now+=9;[s glassesAsked];assert(Lists(@"no-answer"));PageUp(s,YES);Glasses[@"failed"]=@YES;Glasses[@"active"]=@NO;[s tick];assert(Lists(@"shown"));[s glassesAsked];assert(w.starts.count==2&&Lists(@"no-answer shown"));
+
+    // Ended before it was up: by End, by the switch, by a trip, or by the map's 30 minutes. During a trip the glasses get the trip.
+    w=Fresh(YES,NO,&s);[s glassesAsked];[s endNearby];assert(Lists(@"ended-here")&&!List.why);w=Out(&s);[s setAreaAllowed:NO];assert(Lists(@"ended-here")&&!List.why);
+    w=Out(&s);Plan(s,w,ModeWalk);[s startSimulated:YES mode:ModeWalk];assert(Lists(@"route")&&!List.why);Wait(s,w);NSUInteger starts=w.starts.count;[s glassesAsked];Wait(s,w);assert(w.starts.count==starts+1&&Lists(@"route route")&&!List.why);[s endTrip];
+    w=Out(&s);PageUp(s,YES);PageUp(s,NO);w.now+=1799;[s tick];[s glassesAsked];assert(s.nearby&&Lists(@"no-answer shown"));w.now+=2;[s tick];assert(!s.nearby&&Lists(@"time-over shown")&&!List.why);
+    // Every reason was seen here but the one that never comes this far.
+    [Reached addObject:@"other-glasses"];assert([Reached isEqual:[NSSet setWithArray:TIOMapRequestReasons()]]);
+}
+
 int main(void){@autoreleasepool{
     Home=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([NSFileManager.defaultManager createDirectoryAtPath:Home withIntermediateDirectories:NO attributes:nil error:nil]);
-    Lifecycle=[NSMutableArray new];ReplayPaused=[NSMutableArray new];Stores=[NSMutableArray new];Asked=[NSMutableArray new];
+    Lifecycle=[NSMutableArray new];ReplayPaused=[NSMutableArray new];Stores=[NSMutableArray new];Asked=[NSMutableArray new];Reached=[NSMutableSet new];
     method_setImplementation(class_getInstanceMethod(TIORoadMap.class,NSSelectorFromString(@"storeAt:")),(IMP)StandIn);
     method_setImplementation(class_getInstanceMethod(NSFileManager.class,@selector(URLsForDirectory:inDomains:)),(IMP)Caches);
     NSUserDefaults *u=NSUserDefaults.standardUserDefaults;NSString *domain=NSProcessInfo.processInfo.processName;[u removePersistentDomainForName:domain];
@@ -215,6 +288,7 @@ int main(void){@autoreleasepool{
     // The line of the street after the next: a long name is shortened, and the metres stay.
     w=Fresh(YES,NO,&s);[s showNearby];Streets(s,@[Street(@"Main",-690,0,690,0),Street(@"Kowloon Park Drive West",82,-300,82,300),Street(@"Saint Bartholomew Monastery Avenue North",170,-300,170,300)]);for(int i=0;i<3;i++)See(s,w,Walk(0,5,5,90,1.4,0));
     NSString *far=Last(w)[@"road"],*met=Last(w)[@"turn"];assert([far containsString:@"Saint Bartholomew"]&&[far containsString:@"…"]&&[far hasSuffix:TIONavMeters(170)]&&[met hasPrefix:@"Kowloon"]&&![met containsString:@"…"]);[s endNearby];
+    Requests();
     // The words, in both languages, whole within what a scene carries.
     NSDictionary *words=@{@"nav.near.walk":@[@"Walk a few steps for the direction",@"走几步即可判断方向"],@"nav.near.none":@[@"No street near",@"附近没有街道"],@"nav.near.noMap":@[@"No map here yet",@"此处还没有地图"],@"nav.near.off":@[@"Location is off for RayNeo AI",@"RayNeo AI 的定位已关闭"],
         @"nav.near.shut":@[@"Map without a route is off on the phone",@"无路线时的地图已关闭"],@"nav.near.shutHow":@[@"Turn it on in Cuckoo, Navigation",@"请在手机咕咕的导航页面开启"],
@@ -222,5 +296,5 @@ int main(void){@autoreleasepool{
     for(NSString *key in words)for(int i=0;i<2;i++){NSString *format=TIOTextForLanguage(key,i?TIOLangChinese:TIOLangEnglish),*said=[NSString stringWithFormat:format,@"Elm",@"140 m"];assert([said isEqual:words[key][i]]);
         NSDictionary *one=@{@"phase":@"nearby",@"meters":@0,@"nearbyWays":@0,@"turn":said,@"road":said};TNScene t;assert(TNVScene(one,NO,&t)&&!strcmp(t.turn,said.UTF8String)&&!strcmp(t.road,said.UTF8String));}
     [u removePersistentDomainForName:domain];[NSFileManager.defaultManager removeItemAtPath:Home error:nil];
-    puts("PASS the map without a route: off until its switch or the button asked and got a yes, started by the button or the glasses only, words while it is off, each state's words, 30 minutes after its page closed, End, older glasses, a trip in the same session or its own, location off");
+    puts("PASS the map without a route: off until its switch or the button asked and got a yes, started by the button or the glasses only, words while it is off, each state's words, 30 minutes after its page closed, End, older glasses, a trip in the same session or its own, location off; each question of the glasses listed with how far it got, and no position");
 }return 0;}

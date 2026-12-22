@@ -46,7 +46,10 @@ NSDictionary *TNVStatus(void){
  NSMutableDictionary *d=[status mutableCopy];d[@"note"]=StartNote;return d;
 }
 BOOL TNVConsume(NSDictionary *e){
- if(TNVAsksForMap(e)){if([e[@"message"][@"deviceId"] isEqual:TIOProtocolDevice()])[NSNotificationCenter.defaultCenter postNotificationName:TIONavigationAskedName object:nil];return YES;}
+ if(TNVAsksForMap(e)){NSString *here=TIOProtocolDevice();
+  if([e[@"message"][@"deviceId"] isEqual:here])[NSNotificationCenter.defaultCenter postNotificationName:TIONavigationAskedName object:nil];
+  else [NSNotificationCenter.defaultCenter postNotificationName:TIONavigationAskDroppedName object:here.length?@"other-glasses":@"no-glasses"];
+  return YES;}
  if(Peer&&![Peer isEqual:TIOProtocolDevice()])[Session disconnect];BOOL used=[Session consume:e];CheckDrain();return used;}
 BOOL TNVPauseForOTA(void){return TNVPauseForOTARule(Session,FileLeftBehind);}
 BOOL TNVFileInFlight(void){return Session.fileInFlight;}

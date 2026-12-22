@@ -23,6 +23,9 @@ NSString *TIOProtocolDevice(void);
 // The pair RayNeo sends to, known or not. Only for what must see glasses that aren't known yet: Glasses runtime, the hub's card,
 // the version read for texts, and the firmware wizard (package.test.mjs holds the list).
 NSString *TIOProtocolConnectedDevice(void);
+// Why a pair (nil: any) isn't there for a feature, without naming the one that is connected: no-glasses, other-glasses or gate, as the
+// list of map requests calls them (NavigationTrace.h). nil: it is there.
+NSString *TIOProtocolWhyAbsent(NSString *pair);
 NSDictionary *TIOProtocolRoute(NSInteger business);
 extern NSString *const TIOProtocolDeviceDidChangeNotification;
 // The glasses link as the stock app's own channel reports it: its bleStateChanged and mfiStateChanged events carry the

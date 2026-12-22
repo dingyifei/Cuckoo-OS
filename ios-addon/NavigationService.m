@@ -102,6 +102,9 @@ NSDictionary<NSString *,NSString *> *TIONavigationStrip(TIONavigationSummary *m)
 }
 void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navigating)[service endTripWithReason:@"ended-outside-page"];}
 
+#if TARGET_OS_IPHONE
+static NSString *AppState(void){switch(UIApplication.sharedApplication.applicationState){case UIApplicationStateActive:return @"active";case UIApplicationStateInactive:return @"inactive";default:return @"background";}}
+#endif
 @implementation TIONavigationSeams
 + (instancetype)appSeams{
     TIONavigationSeams *s=[self new];
@@ -119,17 +122,19 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
     s.glassesStop=^{TDPPhoneNavigationStop();};
     s.glassesStatus=^NSDictionary *{return TDPPhoneNavigationStatus();};
     s.glassesCanStart=^BOOL{return TDPPhoneNavigationCanStart();};
+    s.glassesRefusal=^NSString *{return TDPPhoneNavigationRefusal();};
     s.glassesUnasked=^BOOL{return TIOGlassesUnasked();};
     s.musicOpen=^BOOL{return !TMMusicPauseForOTA();}; // never true during a firmware stage: no CLOSE is sent in one
     s.closeMusic=^{[TMPlayer.shared closeForTrip];}; // this once: the saved "show on glasses" choice stays, and MusicPlayer.m lets no new song open the page during a trip
     s.linkUp=^BOOL{return TIOProtocolLinkState()==TIOProtocolLinkUp;};
     s.captionsStatus=^NSDictionary *{return TIOSubtitleNavigationStatus();};
-    s.appState=^NSString *{switch(UIApplication.sharedApplication.applicationState){case UIApplicationStateActive:return @"active";case UIApplicationStateInactive:return @"inactive";default:return @"background";}};
+    s.appState=^NSString *{return AppState();};
     // The host app is expected to declare the location background mode; check rather than assume, since
     // enabling background updates without it raises an exception.
     s.backgroundLocation=^BOOL{id m=[NSBundle.mainBundle objectForInfoDictionaryKey:@"UIBackgroundModes"];return [m isKindOfClass:NSArray.class]&&[m containsObject:@"location"];};
     s.holdScreen=^(BOOL on){TIOScreenHold(@"navigation",on);};
     s.compass=^(BOOL on){if(on)[locator startUpdatingHeading];else [locator stopUpdatingHeading];};
+    s.requests=TIOMapRequests.shared;
     // The page's switch or button asks, so the question comes up over the page. TIOTopController finds nothing here: Cuckoo's full-screen page takes the
     // view of the app's root controller, where it starts, out of the window.
     s.confirm=^(NSString *title,NSString *message,NSString *action,void(^yes)(void)){
@@ -266,6 +271,7 @@ static TIONavigationService *Shared;
     CLAuthorizationStatus s=manager.authorizationStatus;BOOL ok=s==kCLAuthorizationStatusAuthorizedWhenInUse||s==kCLAuthorizationStatusAuthorizedAlways;
     if(ok){BOOL near=self.nearby&&self.areaAllowed;self.nearOff=NO;if(self.pageVisible||self.navigating||near)[self startLocating];if(near)[self locateInBackground];} // with no page, no trip and no map nothing runs
     else if(s!=kCLAuthorizationStatusNotDetermined){[self.delegate navigationService:self showsUserLocation:NO];if(self.navigating&&!self.simulated)[self stopNavigation:TIOText(@"nav.note.locationOff") reason:@"location-off"];self.nearOff=YES;}
+    TIOMapRequests *r=self.seams.requests;if(self.nearby&&s!=kCLAuthorizationStatusNotDetermined&&[r.why isEqual:@"location-question"])[r now:[self nearReason]];
 }
 - (void)locationManager:(CLLocationManager *)manager didUpdateLocations:(NSArray<CLLocation *> *)locations{
     CLLocation *l=locations.lastObject;if(!l||l.horizontalAccuracy<0||fabs(l.timestamp.timeIntervalSinceNow)>4)return;
@@ -356,6 +362,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 - (void)startSimulated:(BOOL)sim mode:(NSInteger)mode{
     if(self.navigating||!self.guide||self.planning)return;
     if(!sim){CLAuthorizationStatus s=self.locator.authorizationStatus;if(s!=kCLAuthorizationStatusAuthorizedWhenInUse&&s!=kCLAuthorizationStatusAuthorizedAlways){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}}
+    [self.seams.requests done:@"route"];
     BOOL up=self.nearby&&[self leaveNearby];
     self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.positionLost=NO;self.noRoute=NO;self.rest=(TIOGuideRest){0,0,-1};self.lastFixAt=self.anyFixAt=self.seams.clock();self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
     self.simElapsed=0;self.simLastTick=self.seams.clock();self.simPaused=NO;self.lastOffer=0;self.firstFrameAt=0;self.glassesStarted=NO;self.glassesTried=NO;self.display=nil;self.hasSimPosition=NO;self.pendingAlert=nil;
@@ -620,10 +627,16 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
 }
 // Its page is on the glasses, as far as their last answer says.
 - (BOOL)nearShown{NSDictionary *s=self.seams.glassesStatus();return self.nearby&&self.glassesStarted&&[s[@"active"] boolValue]&&[s[@"pageUp"] boolValue];}
+// How far a question of the glasses has got while no START is out.
+- (NSString *)nearReason{
+    if(!self.areaAllowed)return @"switched-off";if(self.locator.authorizationStatus==kCLAuthorizationStatusNotDetermined)return @"location-question";
+    return self.nearOff?@"location-off":self.nearFix?@"before-send":@"no-position";
+}
 // Only words to say, no position needed: the switch is off, or location isn't allowed.
 - (BOOL)nearWords{return self.nearOff||!self.areaAllowed;}
 - (void)showNearby{
-    if(self.nearby||self.navigating)return;CLAuthorizationStatus s=self.locator.authorizationStatus;
+    if(self.nearby||self.navigating)return;[self.seams.requests done:nil]; // what the button starts answers no question of the glasses
+    CLAuthorizationStatus s=self.locator.authorizationStatus;
     if(s==kCLAuthorizationStatusDenied||s==kCLAuthorizationStatusRestricted){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}
     self.nearAsked=0;if(self.areaAllowed)[self beginNearby];else [self askForArea:YES];
 }
@@ -639,22 +652,27 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
 }
 // The wearer opened Navigation on the glasses, or pressed there again, and nothing runs on them.
 - (void)glassesAsked{
-    NSTimeInterval now=self.seams.clock();
-    if(self.navigating){if(!self.arrived&&self.glassesTried)[self reconnect];return;} // the trip they lost
-    if(self.nearby&&self.glassesStarted&&now-self.nearStartedAt<10&&!self.nearUp)return; // the answer to the press before is on its way
+    NSTimeInterval now=self.seams.clock();TIOMapRequests *r=self.seams.requests;NSString *app=self.seams.appState();
+    if(self.navigating){[r noteIn:app why:@"route"];if(!self.arrived&&self.glassesTried)[self reconnect];return;} // the trip they lost
+    if(self.nearby&&self.glassesStarted&&now-self.nearStartedAt<10&&!self.nearUp){ // the answer to the press before is on its way
+        if(!r.why&&self.areaAllowed)[r askedIn:app why:@"no-answer"]; // or to the button's START: then this press is the first
+        return;}
     self.nearAsked=self.nearSince=now;
+    // With the switch off no map comes of it, whatever becomes of the words that say so: it is over with that reason.
+    [r askedIn:app why:self.nearby||!self.areaAllowed?[self nearReason]:@"background"];if(!self.areaAllowed)[r done:nil];
     if(self.nearby){if([self.seams.glassesStatus()[@"active"] boolValue])self.seams.glassesStop();self.glassesStarted=self.glassesTried=self.nearUp=NO;self.firstFrameAt=0;self.musicAskedAt=0;[self nearFrame:now];return;}
     [self glassesWait];
 }
 // With the app behind another one location may not be started: the request waits for the user to bring it to the front.
 - (void)glassesWait{
-    if(self.seams.clock()-self.nearAsked>kNearAsk){self.nearAsked=0;return;}
+    if(self.seams.clock()-self.nearAsked>kNearAsk){self.nearAsked=0;[self.seams.requests done:nil];return;}
     if([self.seams.appState() isEqual:@"active"])[self beginNearby];
 }
 // With the switch off only the words for the glasses that say so: no location, no compass, no street map.
 - (void)beginNearby{
     if(self.nearby||self.navigating)return;BOOL on=self.areaAllowed;NSTimeInterval now=self.seams.clock();CLAuthorizationStatus s=self.locator.authorizationStatus;
     self.nearby=YES;self.nearUp=self.nearTook=NO;self.nearOff=s==kCLAuthorizationStatusDenied||s==kCLAuthorizationStatusRestricted;self.nearSeen=self.nearSince=now;self.nearStartedAt=self.nearOffered=0;self.nearFix=nil;self.compassAt=0;_nearHeading=(NRHeading){0};
+    [self.seams.requests now:[self nearReason]];
     self.glassesStarted=self.glassesTried=NO;self.firstFrameAt=0;self.musicAskedAt=0;self.display=nil;self.pendingAlert=nil;
     if(on){
         [self.roadMap reset];self.roadMap.area=YES;self.roadMap.enabled=YES;self.roadMap.allowNetwork=YES;
@@ -665,8 +683,9 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
     if(on&&self.fix&&-self.fix.timestamp.timeIntervalSinceNow<kNearOld)[self nearFix:self.fix];else [self nearFrame:now]; // the page has located already
     [self changed];
 }
-- (void)endNearby{if(self.nearby)[self endNearby:nil];}
+- (void)endNearby{if(!self.nearby)return;[self.seams.requests done:@"ended-here"];[self endNearby:nil];}
 - (void)endNearby:(NSString *)note{
+    [self.seams.requests done:nil];
     self.seams.glassesStop();self.glassesStarted=self.glassesTried=NO;[self leaveNearby];self.note=note;[self settle];[self changed];
 }
 // Gives back what it used. YES: its page is up on the glasses.
@@ -691,15 +710,26 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
 }
 - (void)locationManager:(CLLocationManager *)manager didUpdateHeading:(CLHeading *)h{self.compass=h.trueHeading;self.compassError=h.trueHeading<0?-1:h.headingAccuracy;self.compassAt=self.seams.clock();}
 - (void)nearFix:(CLLocation *)l{
-    if(l.horizontalAccuracy>50)return;NSTimeInterval now=self.seams.clock();self.nearFix=l;self.nearAt=now-MAX(0,-l.timestamp.timeIntervalSinceNow);
+    TIOMapRequests *r=self.seams.requests;BOOL waits=[r.why isEqual:@"no-position"]||[r.why isEqual:@"rough-position"];
+    if(l.horizontalAccuracy>50){if(waits)[r now:@"rough-position"];return;}
+    NSTimeInterval now=self.seams.clock();self.nearFix=l;self.nearAt=now-MAX(0,-l.timestamp.timeIntervalSinceNow);if(waits)[r now:@"before-send"];
     [self nearFrame:now];self.seams.glassesPump();
 }
+// Why a session that has ended did. It can also end for a reason that sets none of these: the words for that stay general.
+static NSString *StopReason(NSDictionary *s){
+    switch([s[@"refused"] unsignedIntValue]){
+        case TN_BAD_PACKET:return @"glasses-older";case TN_UNAUTHORIZED:return @"glasses-unpaired";case TN_BUSY:return @"glasses-busy";
+        case TN_UI_FAILED:return @"glasses-page";case TN_STALE:case TN_NO_SESSION:return @"glasses-ended";}
+    if([s[@"sessionGone"] boolValue])return @"glasses-ended";NSString *why=s[@"stopped"];return why.length?why:@"phone-refused";
+}
 - (void)nearTick:(NSTimeInterval)now{
+    TIOMapRequests *r=self.seams.requests;
     if(self.glassesStarted){
         NSDictionary *s=self.seams.glassesStatus();
-        if([s[@"pageUp"] boolValue]&&[s[@"active"] boolValue]){self.nearSeen=now;self.nearUp=YES;self.nearAsked=0;}
+        if([s[@"pageUp"] boolValue]&&[s[@"active"] boolValue]){self.nearSeen=now;self.nearUp=YES;self.nearAsked=0;[r done:self.nearOff?@"location-off":@"shown"];}
+        else if([s[@"active"] boolValue]&&[s[@"snapshots"] unsignedIntegerValue])[r now:@"page-dark"];
         if([s[@"failed"] boolValue]||(![s[@"active"] boolValue]&&![s[@"busy"] boolValue])){
-            self.glassesStarted=NO;unsigned why=[s[@"refused"] unsignedIntValue];
+            [r done:StopReason(s)];self.glassesStarted=NO;unsigned why=[s[@"refused"] unsignedIntValue];
             // Once its page was up, or when the glasses asked and their answer got lost, it stays ready for the next press there. Refused at the start it is over.
             if(!self.nearUp&&(why||!self.nearAsked)){
                 BOOL quiet=self.nearAsked!=0;[self endNearby:nil];
@@ -719,7 +749,7 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
             return;}
         if(!self.nearFix&&!self.nearWords&&!self.note&&now-self.nearSince>5){self.note=TIOText(@"nav.near.wait");[self changed];}
     }
-    if(now-self.nearSeen>(self.nearWords?kNearKeepOff:kNearKeep)){[self endNearby:nil];return;}
+    if(now-self.nearSeen>(self.nearWords?kNearKeepOff:kNearKeep)){if(!self.nearWords)[r now:@"time-over"];[self endNearby:nil];return;}
     if(now-self.nearOffered>=1)[self nearFrame:now]; // between fixes: the phone turning, and the position growing old
 }
 // The glasses cut a line that is too wide, without a mark. Their estimate of a width (est_px in the firmware's nav_view.c), here at 16 px, the smallest size.
@@ -769,13 +799,16 @@ static NSString *NearMeters(double m){return TIONavMeters(m<100?5*lround(m/5):m)
 }
 // One START for the button or for each press on the glasses; nothing starts it again by itself.
 - (void)startNearby:(NSDictionary *)frame now:(NSTimeInterval)now{
-    if(![self mayStartGlasses])return;BOOL asked=self.nearAsked!=0;
-    if(asked&&now-self.nearAsked>kNearAsk){self.nearAsked=0;self.glassesTried=YES;return;} // the wearer has long looked away
+    TIOMapRequests *r=self.seams.requests;if(![self mayStartGlasses]){[r now:@"background"];return;}BOOL asked=self.nearAsked!=0;
+    if(asked&&now-self.nearAsked>kNearAsk){self.nearAsked=0;self.glassesTried=YES;[r done:nil];return;} // the wearer has long looked away
     NSString *busy=GlassesBusy(self.seams);NSDictionary *s=self.seams.glassesStatus();
-    if(!busy&&![self unasked]&&([self waitsForMusic:now]||[s[@"active"] boolValue]||([s[@"busy"] boolValue]&&![s[@"fileAbandoned"] boolValue])))return; // the next frame tries again
+    if(!busy&&![self unasked]){
+        BOOL music=[self waitsForMusic:now];
+        if(music||[s[@"active"] boolValue]||([s[@"busy"] boolValue]&&![s[@"fileAbandoned"] boolValue])){[r now:music?@"music-page":@"session-busy"];return;}} // the next frame tries again
     self.glassesTried=YES;
     if(!busy&&self.seams.glassesStart(frame)){
-        self.glassesStarted=YES;self.nearStartedAt=now;if(self.nearNote)self.note=nil;[self changed];return;}
+        self.glassesStarted=YES;self.nearStartedAt=now;if(self.nearNote)self.note=nil;[r now:@"no-answer"];[self changed];return;}
+    [r done:busy?@"captions":self.seams.glassesRefusal?self.seams.glassesRefusal():@"phone-refused"];
     if(asked)return; // their page says "No position"; a press there asks again
     [self endNearby:busy?[[busy stringByAppendingString:@" "] stringByAppendingString:TIOText(@"nav.busy.suffix")]:nil];
     if([self unasked])[self askFirst];else if(!busy)[self leaveAlert:TIOText(@"nav.alert.glasses.title") message:TIOText(@"nav.alert.glasses.message")];
@@ -853,6 +886,7 @@ static NSString *NearMeters(double m){return TIONavMeters(m<100?5*lround(m/5):m)
 // The wearer can open Navigation on the glasses before anything on the phone has made the service.
 __attribute__((constructor)) static void FollowGlasses(void){
     [NSNotificationCenter.defaultCenter addObserverForName:TIONavigationAskedName object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){[TIONavigationService.shared glassesAsked];}];
+    [NSNotificationCenter.defaultCenter addObserverForName:TIONavigationAskDroppedName object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){[TIOMapRequests.shared noteIn:AppState() why:n.object];}]; // no service for these: nothing is to be done
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){[TIORoadMap expireArea];}]; // the area's map goes after 24 hours, also when it isn't used again
 }
 #endif
