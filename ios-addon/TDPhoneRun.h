@@ -41,8 +41,6 @@ NSString *TDSpareBluetoothText(NSDictionary *status);
 /* The line of the wear-chip check for status[@"sample"], nil for glasses without it (caps bit 21). The glasses check once per start, at
  * the first status question 20 s or more after it, and repeat that answer; the phone can't ask for another check. */
 NSString *TDWearText(NSDictionary *sample);
-/* How a page shows a status sample's firmware label. Everything from TMG6 on reports "TMG6", so there it reads "TMG6 or newer"; only the build code tells the builds apart. */
-NSString *TDFirmwareShown(NSString *label);
 NSString *TDReadTime(NSDate *at);
 /* How the last status question ended. A question waits up to TDStatusFileSeconds for the end of its file, because the glasses can
  * answer only when they have all of it, and then TDAnswerSeconds for the answer. Calibration commands wait TDAnswerSeconds in all. */
@@ -92,6 +90,10 @@ NSString *TDStatusEndingText(TDStatusEnding ending);
  * the two on this connection (the session's clock). A link change, other glasses or an answer about the backup that is neither start
  * the wait anew; a refusal (locked, folded) says nothing about the backup and leaves it. */
 - (void)linkChanged:(BOOL)down;
+/* The build code (64 hex digits) of the answer that counts now, by the rule at linkChanged:, a "blocked" one too, for it names the build as
+ * well. nil without such an answer and for a code of zeros, which no build of ours has. status[@"identity"] is no substitute: it stays
+ * when the link changes, and the glasses may have other firmware after that. */
+@property(nonatomic,readonly) NSString *currentBuild;
 /* The last two from an answer that counts now; else -1 and nil. */
 - (int)backupRefresh;
 - (NSString *)backupLook;

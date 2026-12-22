@@ -198,7 +198,9 @@ def check_runtime_backup(screen,report,lang,stem):
     assert rows[1]['status']==manifest[i] and rows[2]['status'].startswith(members[i]),'the file list and its files'+tag+': '+rows[1]['status']+' / '+rows[2]['status']
     spare=[r for s in report['sections'] for r in s['rows'] if r['id']=='runtime-spare-bluetooth']
     assert len(spare)==(screen=='runtime-spare-bluetooth'),'the Bluetooth line only on the spare file'+tag
-    if screen=='runtime-current':assert report['sections'][0]['rows'][1]['status'].startswith(('TMG6 or newer','TMG6 或更新版本')[i]+'\n'),'the firmware of current glasses'+tag+': '+report['sections'][0]['rows'][1]['status']
+    # The canned glasses send a build code that no release has. Without a current answer no firmware is named.
+    build=('Not known','未知')[i] if screen in ('runtime-backup-unchecked','runtime-backup-older') else ('Cuckoo OS, unknown build','咕咕OS，未知构建')[i]+'\n'+'4'*64
+    assert report['sections'][0]['rows'][1]['status']==build,'the running firmware'+tag+': '+report['sections'][0]['rows'][1]['status']
     if screen not in ('runtime','knob','runtime-current'):assert (spare or rows[:1])[0]['rendered'],'the row to look at is on screen'+tag
 def check_flash_copy(screen,report,lang,stem):
     tag=' in '+str(stem);i=lang=='zh-Hans';state,groups,run,why,detail=FLASH_COPY[screen];sections=report['sections']
@@ -287,8 +289,7 @@ def check_table(screen,report,lang,stem,size):
         assert {r['id'] for r in knob[2:]}=={'knob-start','knob-finish','knob-cancel'}
         if screen=='knob':assert '4800' in knob[1]['status'],'completed one-turn fixture missing'
         assert not any(r['id'].startswith('knob-step') for s in sections for r in s['rows']),'the wheel step is still on the runtime page in '+str(stem)
-        # The fixture's older TMG6-style glasses (600 counts), and the D they report in the status rows.
-        assert 'TMG6' in sections[0]['rows'][1]['status'] and '4'*8 in sections[0]['rows'][1]['status'],'wrong fixture glasses in '+str(stem)
+        # The fixture's older glasses (600 counts), and the D they report in the status rows.
         assert '600' in sections[0]['rows'][6]['status'],'the status detent row must show the reported D in '+str(stem)
         text=' '.join(s['footer'] for s in sections)
         assert 'tmg8.' not in text and 'tmg9.' not in text,'untranslated key in '+str(stem)

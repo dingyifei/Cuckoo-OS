@@ -201,6 +201,9 @@
 {"key":"crashRecord.state.receiving","en":"Receiving…","zh":"正在接收…"}
 {"key":"crashRecord.state.unreadable","en":"Unreadable","zh":"无法读取"}
 {"key":"crashRecord.status","en":"Status","zh":"状态"}
+{"key":"firmware.known","en":"Cuckoo OS %@","zh":"咕咕OS %@"}
+{"key":"firmware.notKnown","en":"Not known","zh":"未知"}
+{"key":"firmware.unknownBuild","en":"Cuckoo OS, unknown build","zh":"咕咕OS，未知构建"}
 {"key":"flashDump.again","en":"Delete copy and start again","zh":"删除副本并重新开始"}
 {"key":"flashDump.again.title","en":"Delete the copy and start again?","zh":"删除副本并重新开始？"}
 {"key":"flashDump.backup","en":"Recovery backup","zh":"恢复备份"}
@@ -1360,7 +1363,6 @@
 {"key":"tmg4.runtime.detent","en":"Raw units per step","zh":"每步原始单位"}
 {"key":"tmg4.runtime.detent.format","en":"%@ raw units / step · unchanged heuristic","zh":"每步 %@ 原始单位 · 原有经验值"}
 {"key":"tmg4.runtime.footer","en":"Values describe the last reply. Available storage is space available to this app; unmeasured values are not zero. Refresh is read-only.","zh":"数值来自最近一次回执。可用存储指应用可用空间，未测不代表零。刷新只读取状态。"}
-{"key":"tmg4.runtime.orNewer","en":"%@ or newer","zh":"%@ 或更新版本"}
 {"key":"tmg4.runtime.identity","en":"Firmware and build","zh":"固件与构建"}
 {"key":"tmg4.runtime.intro","en":"Refresh reads firmware, storage and menu status. Calibration estimates raw units from one full turn and changes no settings. Optional ten-minute collection keeps the existing local reports.","zh":"刷新可读取固件、存储和菜单状态。校准通过完整转动一圈估算原始单位，不更改设置。可选的十分钟采集仍保留本机报告。"}
 {"key":"tmg4.runtime.lang.en","en":"English","zh":"英语"}

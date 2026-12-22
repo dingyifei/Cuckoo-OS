@@ -5,6 +5,7 @@
 #import "TIODesign.h"
 #import "GlassesVersion.h"
 #import "FeatureList.h"
+#import "FirmwareNames.h"
 #import "TDPhoneBridge.h"
 #import "ProtocolContext.h"
 #import "GlassesLockUI.h"
@@ -208,11 +209,12 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)p{
  (void)tableView;p=[self place:p];UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];c.selectionStyle=UITableViewCellSelectionStyleNone;c.detailTextLabel.textColor=UIColor.secondaryLabelColor;c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
- /* Without the name and code of an answer that still counts, its other rows aren't shown either. Only here: features read their caps elsewhere. */
+ /* Without the code of an answer that still counts, its other rows aren't shown either. Only here: features read their caps elsewhere. The
+  * firmware's own row is stricter: it needs the answer to the last question on this connection. */
  NSDictionary *status=self.runtime.status,*identity=TDGlassesInstallStarted()?nil:status[@"identity"],*sample=identity.count?status[@"sample"]:nil,*cal=status[@"calibration"];
  if(p.section==TDSectionStatus){
   if(p.row==0){c.textLabel.text=TIOText(@"tmg4.runtime.refresh");c.detailTextLabel.text=RuntimeState(status[@"state"]);c.accessibilityIdentifier=@"runtime-refresh";c.userInteractionEnabled=![status[@"pending"]boolValue]&&![status[@"fileBusy"]boolValue];c.textLabel.textColor=c.userInteractionEnabled?TIODesignColor(TIODesignColorAccent):TIODesignColor(TIODesignColorLabelTertiary);c.accessibilityTraits=UIAccessibilityTraitButton|(c.userInteractionEnabled?0:UIAccessibilityTraitNotEnabled);c.selectionStyle=UITableViewCellSelectionStyleDefault;}
-  else if(p.row==1){c.textLabel.text=TIOText(@"tmg4.runtime.identity");c.detailTextLabel.text=identity.count?[NSString stringWithFormat:@"%@\n%@",TDFirmwareShown(identity[@"firmware"]),identity[@"build"]]:TIOText(@"未测");c.detailTextLabel.font=TIODesignMonospacedDigitFont(TIODesignTextStyleCaption);c.detailTextLabel.adjustsFontForContentSizeCategory=YES;c.detailTextLabel.lineBreakMode=NSLineBreakByCharWrapping;}
+  else if(p.row==1){c.textLabel.text=TIOText(@"tmg4.runtime.identity");NSString *build=self.runtime.currentBuild;c.detailTextLabel.text=build?[NSString stringWithFormat:@"%@\n%@",TIOFirmwareShown(build),build]:[status[@"backup"][@"asking"]boolValue]?RuntimeState(@"querying"):TIOFirmwareShown(nil);c.detailTextLabel.font=TIODesignMonospacedDigitFont(TIODesignTextStyleCaption);c.detailTextLabel.adjustsFontForContentSizeCategory=YES;c.detailTextLabel.lineBreakMode=NSLineBreakByWordWrapping;   /* the name breaks between words, the code still anywhere */}
   else if(p.row==2){c.textLabel.text=TIOText(@"tmg4.runtime.caps");c.detailTextLabel.text=sample[@"caps"]?RuntimeFormat(/*i18n:id*/@"tmg4.runtime.caps.format",[sample[@"caps"]unsignedIntValue]):TIOText(@"未测");}
   else if(p.row==3){c.textLabel.text=TIOText(@"tmg4.runtime.nand");BOOL known=[sample[@"nand_total"]isKindOfClass:NSNumber.class]||[sample[@"nand_available"]isKindOfClass:NSNumber.class];c.detailTextLabel.text=known?RuntimeFormat(/*i18n:id*/@"tmg4.runtime.nand.format",Bytes(sample[@"nand_total"]),Bytes(sample[@"nand_available"])):TIOText(@"未测");}
   else if(p.row==4){c.textLabel.text=TIOText(@"tmg4.runtime.language");id language=sample[@"language"],source=sample[@"language_source"];if(!language||language==NSNull.null)c.detailTextLabel.text=TIOText(@"未测");else c.detailTextLabel.text=[NSString stringWithFormat:@"%@ · %@",TIOText([language intValue]?@"tmg4.runtime.lang.zh":@"tmg4.runtime.lang.en"),TIOText([source intValue]==1?/*i18n:id*/@"tmg4.runtime.fromRayNeo":[source intValue]==2?/*i18n:id*/@"tmg4.runtime.saved":/*i18n:id*/@"tmg4.runtime.default")];}

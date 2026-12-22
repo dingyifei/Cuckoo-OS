@@ -601,8 +601,8 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
 @implementation TIOPanel
 - (BOOL)home {return !self.page.length&&!FlatHub();}
 // The card says only what is already in memory: whether the glasses are connected now, the last lock QUERY, and the
-// last battery readout or charge limit reply. Showing it starts no read. It names no firmware: the glasses report only
-// their protocol family ("TMG6" from TMG6 to TMG20), not the build they run.
+// last battery readout or charge limit reply. Showing it starts no read. It names no firmware: that needs a current answer to
+// the status question (FirmwareNames.h), and the card asks none. Developer › Glasses runtime names it.
 - (TIOKitGlassesInfo *)glassesInfo {
     TIOKitGlassesInfo *info=[TIOKitGlassesInfo new];info.name=TIOText(@"hub.card.name");
     // The pill follows the stock app's own link events (ProtocolContext.h): a device id alone stays set while the
