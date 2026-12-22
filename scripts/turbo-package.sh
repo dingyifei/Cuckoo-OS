@@ -26,11 +26,14 @@ apple_args=()
 # --wire-log: build the addon with the passive channel recorder (TIO_WIRE_LOG=1).
 # --build-only: build and check the addon as a package run would, then stop before
 # anything touches the signing identity or writes a package.
+# The package goes to $TURBO_INPUTS/package, the same folder every run: the new package takes the old one's place only after
+# it passed every check. --out <new-directory> puts it there instead. The label names the run in the logs and timings.
 host=''
 release=''
 wire_log=0
 build_only=0
-usage='Usage: turbo-package.sh --host 1021|1021-full|1037-full [--apple-ai <new-directory>] [--release cN] [--wire-log] [--build-only] <label>'
+out_dir=''
+usage='Usage: turbo-package.sh --host 1021|1021-full|1037-full [--apple-ai <new-directory>] [--release cN] [--wire-log] [--build-only | --out <new-directory>] <label>'
 while [[ $# -gt 1 ]]; do
   case "$1" in
     --apple-ai) [[ -n ${2:-} && -z $apple_ai_out ]] || { echo "$usage" >&2; exit 2; }; apple_ai_out=$2; shift 2 ;;
@@ -46,6 +49,7 @@ while [[ $# -gt 1 ]]; do
     --release) [[ ${2:-} =~ ^c[0-9]+$ && -z $release ]] || { echo "$usage" >&2; exit 2; }; release=$2; shift 2 ;;
     --wire-log) wire_log=1; shift ;;
     --build-only) build_only=1; shift ;;
+    --out) [[ -n ${2:-} && $2 != -* && -z $out_dir ]] || { echo "$usage" >&2; exit 2; }; out_dir=$2; shift 2 ;;
     *) echo "$usage" >&2; exit 2 ;;
   esac
 done
@@ -56,26 +60,33 @@ fi
 label=$1
 [[ -n $host ]] || { echo 'PACKAGE FAIL: --host is required: --host 1021 (download-only), --host 1021-full or --host 1037-full' >&2; echo "$usage" >&2; exit 2; }
 [[ $host != 1037-full || $wire_log == 1 ]] || { echo 'PACKAGE FAIL: --host 1037-full is the recorder: add --wire-log' >&2; exit 2; }
-mkdir -p "$TURBO_INPUTS/package-logs"
-LOG_DIR=$(mktemp -d "$TURBO_INPUTS/package-logs/$(date +%Y%m%d-%H%M)-$label.XXXXXX")
+[[ $build_only == 0 || -z $out_dir ]] || { echo 'PACKAGE FAIL: --build-only writes no package: leave out --out' >&2; exit 2; }
+# The logs of a run: a passed package run moves them into its package, a passed --build-only run removes them, a failed run
+# keeps them here.
+tmp=${TMPDIR:-/tmp}
+WORK_LOGS=$(mktemp -d "${tmp%/}/turbo-package-$label.XXXXXX")
+LOG_DIR=$WORK_LOGS
 REPORT=$LOG_DIR/harness-report.json
 printf '{"stages":[]}\n' >"$REPORT"
 started=$(python3 -c 'import time; print(time.monotonic())')
 active=setup
 status=FAIL
-OUT=''
+FINAL=''   # the package's folder
+STAGE=''   # the unfinished folder next to it
 finish() {
   local rc=$?
   trap - EXIT
-  python3 - "$REPORT" "$started" "$status" "$rc" "$active" "$OUT" <<'PY'
+  [[ -z $STAGE ]] || rm -rf "$STAGE" || true
+  python3 - "$REPORT" "$started" "$status" "$rc" "$active" "$FINAL" <<'PY'
 import json,os,sys,time
 path,start,status,code,stage,out=sys.argv[1:]
 with open(path) as stream: data=json.load(stream)
 data.update(status=status,passed=status=='PASS',exitCode=int(code),stage=stage,
-            seconds=round(time.monotonic()-float(start),3),output=out,deviceIO=False)
+            seconds=round(time.monotonic()-float(start),3),output=out if status=='PASS' else '',deviceIO=False)
 with open(path+'.tmp','w') as stream: json.dump(data,stream,indent=2); stream.write('\n')
 os.replace(path+'.tmp',path)
 PY
+  if [[ $status == PASS ]]; then rm -rf "$WORK_LOGS"; else printf 'logs: %s\n' "$LOG_DIR" >&2; fi
 }
 trap finish EXIT
 trap 'exit 130' INT
@@ -257,7 +268,8 @@ if [[ $build_only == 1 ]]; then
   [[ $host != 1037-full ]] || run_logged full-1037-guard full_1021_guard "$ADDON"
   status=PASS
   active=complete
-  printf 'built %s (%s, release %s)\n' "$ADDON" "$addon_sha" "$release"
+  # The checked copy goes with the logs, so name the build it was copied from.
+  printf 'built %s (%s, release %s)\n' "$ED/build/mapkit/TurboIOPrivateAddon.dylib" "$addon_sha" "$release"
   exit 0
 fi
 if [[ $host == 1021 ]]; then
@@ -270,8 +282,21 @@ else
   [[ -f "$TURBO_PROFILE" && -f "$firmware" && -d "$TURBO_APP1021" ]] || { echo 'PACKAGE FAIL: missing configured input' >&2; exit 1; }
   [[ -z $stock_label || -f "$stock_firmware" ]] || { echo 'PACKAGE FAIL: missing configured input' >&2; exit 1; }
 fi
-OUT=$TURBO_INPUTS/signed-$(date +%Y%m%d-%H%M)-$label
-[[ ! -e "$OUT" && ! -L "$OUT" ]] || { echo 'PACKAGE FAIL: output already exists' >&2; exit 1; }
+FINAL=$TURBO_INPUTS/package
+if [[ -n $out_dir ]]; then
+  parent=$(cd "$(dirname "$out_dir")" 2>/dev/null && pwd) || { echo 'PACKAGE FAIL: the folder that --out goes into does not exist' >&2; exit 1; }
+  FINAL=$parent/$(basename "$out_dir")
+fi
+# --out must be a new path. The fixed folder may exist, but only as a real folder that holds a package.
+check_final() {
+  [[ -e "$FINAL" || -L "$FINAL" ]] || return 0
+  [[ -z $out_dir ]] || { echo 'PACKAGE FAIL: output already exists' >&2; exit 1; }
+  [[ ! -L "$FINAL" && -d "$FINAL" && -f "$FINAL/report.json" && -f "$FINAL/TurboIO-local-only.ipa" ]] || { printf 'PACKAGE FAIL: %s is not a package folder of this script, so it is not replaced\n' "$FINAL" >&2; exit 1; }
+}
+check_final
+# Built and checked next to the final folder, on the same volume, so the move at the end is one rename.
+STAGE=$(mktemp -d "$FINAL.unfinished.XXXXXX")
+OUT=$STAGE/package
 # The local codesign manual documents that --dryrun uses the identity and
 # normal access checks but discards the signature without writing anything.
 # Probe once because package.mjs deliberately hides child-process stderr.
@@ -383,8 +408,26 @@ import sys,time
 with open(sys.argv[2],'a') as stream:
     stream.write('turbo-package.sh '+sys.argv[3]+' '+str(round(time.monotonic()-float(sys.argv[1]),3))+' s\n')
 PY
+active=output
+# The checks read Payload; the package is the IPA, its report, the entitlements and the logs.
+rm -rf "$OUT/Payload"
+cp -Rp "$LOG_DIR" "$OUT/logs"
+rm -rf "$OUT/logs/addon"
+check_final
+# From here the run ends within a moment; a signal must not cut the move off from its report.
+trap '' HUP INT TERM
+# An existing package changes places with the new one in one step (renamex_np, RENAME_SWAP), so the final folder always holds
+# a whole package; finish then removes the old one with STAGE.
+python3 -I - "$OUT" "$FINAL" <<'PY' || { printf 'PACKAGE FAIL: cannot move the package to %s\n' "$FINAL" >&2; exit 1; }
+import ctypes,os,sys
+new,final=sys.argv[1:]
+if not os.path.lexists(final): os.rename(new,final)
+elif ctypes.CDLL(None,use_errno=True).renamex_np(os.fsencode(new),os.fsencode(final),2): sys.exit(os.strerror(ctypes.get_errno()))
+PY
+LOG_DIR=$FINAL/logs
+REPORT=$LOG_DIR/harness-report.json
 status=PASS
 active=complete
-printf '%s\n' "$OUT"
+printf '%s\n' "$FINAL"
 printf 'ipaSHA256 %s\n' "$(cat "$LOG_DIR/report.log")"
-[[ $stock_only == 0 ]] || python3 -I -c 'import json,sys;c=json.load(open(sys.argv[1]))["contents"];print(c["en"]);print(c["zh"])' "$OUT/report.json"
+[[ $stock_only == 0 ]] || python3 -I -c 'import json,sys;c=json.load(open(sys.argv[1]))["contents"];print(c["en"]);print(c["zh"])' "$FINAL/report.json"

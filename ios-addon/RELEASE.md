@@ -89,7 +89,7 @@ Stock 1.0.7.22 from C41, while Glasses runtime shows "Backup complete" for TMG27
 
 1. Set `TURBO_APP1037` in `$TURBO_INPUTS/package.env` to the pinned RayNeo AI 1.0.37.
 2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release`.
-3. Package: `bash scripts/turbo-package.sh --host 1037-full --wire-log --release c41 <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing.
+3. Package: `bash scripts/turbo-package.sh --host 1037-full --wire-log --release c41 <label>`. It writes `TurboIO-local-only.ipa` to `$TURBO_INPUTS/package`, or to the new folder given with `--out`, and installs nothing.
 
 ### Firmware notes (C41 + TMG27)
 
