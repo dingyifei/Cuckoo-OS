@@ -423,7 +423,7 @@ package_test_stage() {
   zip=$(python3 -I "$PINS" --resolve "$name" --inputs "$TURBO_INPUTS")
   stock=$(stock_package_zip "$name")
   cd "$ED"
-  TIO_TEST_RELEASE_ZIP="$zip" TIO_TEST_STOCK_ZIP="$stock" IOS1037_TEST_APP="$TURBO_APP1037" node --test package.test.mjs apple-ai/package-resources.test.mjs local-translation/package-resources.test.mjs
+  TIO_TEST_RELEASE="$name" TIO_TEST_RELEASE_ZIP="$zip" TIO_TEST_STOCK_ZIP="$stock" IOS1037_TEST_APP="$TURBO_APP1037" node --test package.test.mjs apple-ai/package-resources.test.mjs local-translation/package-resources.test.mjs
 }
 # The package path of the newest release up to signing (--build-only), on the full 1.0.37 host and with the wire log it needs.
 host1037_stage() {

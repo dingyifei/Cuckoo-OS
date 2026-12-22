@@ -508,23 +508,27 @@ def main():
         def quiet(*argv):
             with contextlib.redirect_stdout(io.StringIO()) as printed,contextlib.redirect_stderr(io.StringIO()):code=pp.main(list(argv))
             return code,printed.getvalue()
-        IN=('--inputs',str(inputs))
+        # C41 alone, whatever else releases.json lists: the gate's pins stage checks the committed files of the whole list.
+        alone=tmp/'releases.json';alone.write_text(json.dumps({**data,'releases':{'c41':data['releases']['c41']}}))
+        IN=('--releases',str(alone),'--inputs',str(inputs))
         # --resolve prints the first package's path, and --package names the other one.
         for argv,want in (((),target),(('--package','STOCK-1.0.7.22'),stock_target),(('--package','TMG27'),target)):
             assert quiet(*IN,'--resolve','c41',*argv)==(0,str(want)+'\n'),argv
-        # --write gives the committed files, byte for byte; --check accepts them.
-        out_dir=tmp/'out';assert quiet(*IN,'--write',str(out_dir))[0]==0 and quiet(*IN,'--check',str(ED))[0]==0
-        assert {p.name:p.read_bytes() for p in out_dir.iterdir()}==out=={name:(ED/name).read_bytes() for name in out}
+        # --write gives C41's committed pins, byte for byte: its JSON, and its block in the header (the whole header while it is the only
+        # release); --check accepts what --write wrote.
+        out_dir=tmp/'out';assert quiet(*IN,'--write',str(out_dir))[0]==0 and quiet(*IN,'--check',str(out_dir))[0]==0
+        assert {p.name:p.read_bytes() for p in out_dir.iterdir()}==out and out['firmware-pins-c41.json']==(ED/'firmware-pins-c41.json').read_bytes()
+        committed=(ED/'FirmwarePins.h').read_bytes();assert '\n'.join(pp.block('c41',computed['c41'])).encode() in committed and (list(releases)!=['c41'] or committed==header)
         # --verify: each ZIP only as its own package; unknown release names and package labels, or --package without
         # --resolve/--verify, are refused.
-        verify=lambda path,*argv:quiet('--verify','c41','--zip',str(path),'--dir',str(out_dir),*argv)[0]
+        verify=lambda path,*argv:quiet('--releases',str(alone),'--verify','c41','--zip',str(path),'--dir',str(out_dir),*argv)[0]
         STOCK=('--package','STOCK-1.0.7.22')
         assert verify(target)==0 and verify(stock_target,*STOCK)==0 and verify(stock_target)==1 and verify(target,*STOCK)==1
         for label in ('STOCK-1.0.6.11','TMG11','stock',''):
             assert quiet(*IN,'--resolve','c41','--package',label)[0]==1 and verify(stock_target,'--package',label)==1,label
         assert quiet(*IN,'--package','STOCK-1.0.7.22','--write',str(tmp/'nowhere'))[0]==1 and not (tmp/'nowhere').exists()
         for name in ('c99','c20','c38','c39','c40','default','C41',''):
-            assert quiet(*IN,'--resolve',name)[0]==1 and quiet('--verify',name,'--zip',str(target),'--dir',str(out_dir))[0]==1,name
+            assert quiet(*IN,'--resolve',name)[0]==1 and quiet('--releases',str(alone),'--verify',name,'--zip',str(target),'--dir',str(out_dir))[0]==1,name
         # --verify of a changed JSON is refused: a top-level value, or the stock package's entry.
         pins_json=out_dir/'firmware-pins-c41.json';original=pins_json.read_bytes()
         changed=json.loads(original);changed['feedVersionCode']+=1;pins_json.write_text(json.dumps(changed));assert verify(target)==1
@@ -539,7 +543,7 @@ def main():
         # A release ZIP whose bytes differ from its pin is refused before anything is read from it.
         for path,argv,other in ((stock_target,STOCK,()),(target,(),STOCK)):
             good=path.read_bytes();bad=bytearray(good);bad[100]^=1;path.write_bytes(bad)
-            assert quiet(*IN,'--check',str(ED))[0]==1 and quiet(*IN,'--resolve','c41',*argv)[0]==1 and quiet(*IN,'--resolve','c41',*other)[0]==0
+            assert quiet(*IN,'--check',str(out_dir))[0]==1 and quiet(*IN,'--resolve','c41',*argv)[0]==1 and quiet(*IN,'--resolve','c41',*other)[0]==0
             path.write_bytes(good)
     print('PASS phone pins: tree checks on the first release label record ('+where+'), version strings, C41 (TMG27 on 1.0.7.22, 1037-full, the ZIP and BTH its build record names) and its policy, the BTH keyed by the label own record (TMG27 on a TMG28 tree, by a planted record and by the real fw/tmg27; another BTH, no bth block and another ZIP refused), its two packages (TMG27 default, STOCK-1.0.7.22 = the pinned stock ZIP, and equal to the stock ZIP file in every member and the manifest with that pin moved; the TMG ZIP under the STOCK label, the stock ZIP under a TMG label and unknown labels refused; --resolve/--verify --package), ZIP size/SHA-256/base/stock-member/tree checks, emulator-only refusals in every mode (base mode on a fixture build.py), the tag rule (a tagged label only with the ZIP its tag records, the tree label before its tag only with the ZIP the tree records, any other label not at all; the 17 ZIPs of the former list refused by it under TMG2 to TMG40; --resolve only with a tag; git errors are no missing tag), releases.json validation, one block per release with the single release chosen without a define and several releases needing one, --check catches changed and stale outputs')
 if __name__=='__main__':main()

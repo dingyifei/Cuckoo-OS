@@ -84,6 +84,9 @@ else:
     release_stock=show_stock_zip(release['stockBase'])
     if not release_stock.is_file():raise SystemExit('stock ZIP not found: '+str(release_stock)+' (stock '+release['stockBase']+' of release '+args.release+')')
     release_define=['-DTIO_RELEASE_%s=1'%args.release.upper()]
+    # For the tests of the release's own packages (tests/Tmg1722*Tests.m): its name and its TMG build's label. The sizes and hashes they work out
+    # from the ZIPs given.
+    package_define=['-DTIO_TEST_RELEASE="%s"'%args.release,'-DTIO_TEST_TMG="%s"'%release_default['label']]
     stock_package=args.stock_package or release_stock
     if not stock_package.is_file():raise SystemExit('stock package ZIP not found: '+str(stock_package))
     print('release: '+args.release+' ('+release_default['label']+' on stock '+release['stockBase']+'; accepts '+', '.join('Strix OS '+v for v in release_default['acceptCurrent'])+'; packages '+', '.join(p['label'] for p in release_packages)+')')
@@ -672,16 +675,16 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                 (target/member).write_bytes(z.read(member))
     mark=len(jobs)   # every job planned in this block reads tmp, so the block waits for them before tmp goes
     # Both packages, each with its own target and versions (tests/Tmg1722ArchiveTests.m).
-    test('archive',['tests/Tmg1722ArchiveTests.m','ExperimentalOTA.m'],[args.firmware,stock_package,root/'candidate',root/'stock-package',release_stock],['-lz'])
+    test('archive',['tests/Tmg1722ArchiveTests.m','ExperimentalOTA.m'],[args.firmware,stock_package,root/'candidate',root/'stock-package',release_stock],['-lz',*package_define])
     test('directory',['ExperimentalOTADirectoryTests.m','ExperimentalOTA.m'],[root/'candidate',root/'stock'],['-lz'])
     gate=['ExperimentalOTA.m','ExperimentalOTAFlash.m','ExperimentalOTAGuard.m']
     # The gate's per-package checks for the TMG build and stock 1.0.7.22 on the 1.0.37 host (tests/Tmg1722FlashTests.m).
-    test('flash',['tests/Tmg1722FlashTests.m',*gate,'ExperimentalOTAFeed.m'],[root/'candidate',root/'stock-package'],['-lz'])
+    test('flash',['tests/Tmg1722FlashTests.m',*gate,'ExperimentalOTAFeed.m'],[args.firmware,root/'candidate',root/'stock-package'],['-lz',*package_define])
     # The feed (tests/Tmg1722FeedTests.m): the TMG build offered only to glasses on 1.0.7.22, and the stock package.
     feed_test,feed_argv='tests/Tmg1722FeedTests.m',[args.firmware,stock_package]
-    test('feed',[feed_test,*gate,'ExperimentalOTAFeed.m'],feed_argv,['-lz','-DTIO_OTA_FEED_ARMING_ENABLED=1'])
+    test('feed',[feed_test,*gate,'ExperimentalOTAFeed.m'],feed_argv,['-lz','-DTIO_OTA_FEED_ARMING_ENABLED=1',*package_define])
     # The same feed test in a wire-log build: every update check and our reply reach the recorder by route, field names and sizes.
-    test('feed-wirelog',[feed_test,*gate,'ExperimentalOTAFeed.m','WireLog.m','lock_codec.c','DownloadOnlySafety.m'],feed_argv,['-lz','-fmodules','-DTIO_OTA_FEED_ARMING_ENABLED=1','-DTIO_WIRE_LOG=1'])
+    test('feed-wirelog',[feed_test,*gate,'ExperimentalOTAFeed.m','WireLog.m','lock_codec.c','DownloadOnlySafety.m'],feed_argv,['-lz','-fmodules','-DTIO_OTA_FEED_ARMING_ENABLED=1','-DTIO_WIRE_LOG=1',*package_define])
     # The note about RayNeo's download folder, through the real recorder.
     test('folder-note-wirelog',['tests/FolderNoteLogTests.m','OTAWizardModel.m',*gate,'ExperimentalOTAFeed.m','WireLog.m','lock_codec.c','DownloadOnlySafety.m'],[],['-lz','-fmodules','-DTIO_WIRE_LOG=1'])
     test('feed-restart',['tests/OTAFeedRestartTests.m',*gate,'ExperimentalOTAFeed.m'],[],['-lz'])
@@ -810,7 +813,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
             # Both packages of the release (tests/Tmg1722PackagesTests.m) through the same unchanged guard and gate, on the 1.0.37 host with the
             # release's own pins and both real ZIPs: the stock replay, cross refusals, sizes, selection changes, a fresh process. The stock replay is the recorded sequence in the form tests/stock1722_pins.py derives for stock 1.0.7.22
             # (pins_dir/stock1722/flash-sequence.json, made above); its totals are computed here from the stock ZIP in that recorded file order.
-            # The real table already gives each package its own versions (TMG27 1.0.7.22, stock 1.0.6.11 and 1.0.7.22): no test-only table.
+            # The real table already gives each package its own versions (the TMG build 1.0.7.22, stock 1.0.6.11 and 1.0.7.22): no test-only table.
             sequence=pins_dir/'stock1722/flash-sequence.json'
             fixture=json.loads(sequence.read_text());slice_bytes=fixture['sliceBytes']
             with zipfile.ZipFile(stock_package) as z:sizes={i.filename:i.file_size for i in z.infolist()}
@@ -818,8 +821,8 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
             stock_slices=sum((sizes[n]+slice_bytes-1)//slice_bytes for n in names);stock_bytes=sum(sizes[n] for n in names)
             say(group+': stock 1.0.7.22 slices in the recorded order: %d slices, %d bytes'%(stock_slices,stock_bytes))
             adapted=adapted_policy(group+'-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
-            with collect(group,group+': PASS (C41 on 1.0.37: stock 1.0.7.22 replay %d slices %d bytes, cross refusals, sizes, selection changes, capture-time index check, fresh process, version per package)'%(stock_slices,stock_bytes)):
-                built_packages=run(group+'-build',flags+[P/'tests/Tmg1722PackagesTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-o',out/group])
+            with collect(group,group+': PASS ('+args.release+' on 1.0.37: stock 1.0.7.22 replay %d slices %d bytes, cross refusals, sizes, selection changes, capture-time index check, fresh process, version per package)'%(stock_slices,stock_bytes)):
+                built_packages=run(group+'-build',flags+[P/'tests/Tmg1722PackagesTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz',*package_define,'-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-o',out/group])
                 base=[root/'candidate',root/'stock-package',root,sequence]
                 for mode in ('fresh','stock-replay','tmg-stock-manifest','tmg-stock-slice','stock-tmg-manifest','stock-tmg-slice','size','select-stage1','select-stage2','select-stage3','index','version'):
                     def packages_check(log,mode=mode,group=group):
