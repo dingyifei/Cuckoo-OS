@@ -82,6 +82,8 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   __weak typeof(self) weak=self;
   _bridge.snapshot=^NSDictionary *{
    TMPlayer *s=weak;if(!s)return @{};
+   // Asked for only when an OPEN or a CLOCK is made: from here on the lens counts from this position, so the next correction is measured from it.
+   s->_sample=(TMClockSample){.playing=s.playing,.position_ms=(uint32_t)(s.position*1000),.duration_ms=[s->_state[@"duration_ms"] unsignedIntValue],.at=TMPlayerUptime()};
    return @{@"title":s->_state?TMPlayerString(s->_state[@"title"]):TIOText(@"music.anyApp.idleTitle"),
             @"artist":s->_state?TMPlayerString(s->_state[@"artist"]):TIOText(@"music.anyApp.idleArtist"),
             @"position":@(s.lensPosition),@"duration":@(s.lensDuration),

@@ -137,6 +137,9 @@ int main(void){@autoreleasepool{
  at=Count();Publish(@"Song A",90400,200000,YES);CHECK(Only(at,0,1)&&Sent()==93400);
  Publish(@"Song A",90600,200000,YES);CHECK(Only(at,0,1));Publish(@"Song A",90800,200000,YES);CHECK(Only(at,0,2)&&Sent()==93800);
  Publish(@"Song A",90000,200000,YES);CHECK(Only(at,0,3)&&Sent()==93000);
+ // The regular packet tells the lens a position too: 250 ms, too small to go out at once, go with it, and 450 ms the other way are measured from there.
+ at=Count();Publish(@"Song A",90250,200000,YES);CHECK(Only(at,0,0));Uptime+=5;CHECK([bridge.snapshot()[@"position"] isEqual:@98250]);
+ Uptime+=2;Publish(@"Song A",96800,200000,YES);CHECK(Only(at,0,1)&&Sent()==99800);
 
  // Paused: ahead by the lead once, however often the packet is made; a change moves it from the song's own position.
  Publish(@"Song A",90000,200000,NO);CHECK(Sent()==93000);
