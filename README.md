@@ -150,7 +150,7 @@ A boot guard watches the board, the notification card's look and paging, music f
 ## Before you flash
 
 - Flashing can leave the glasses unusable. Recovery is not guaranteed. You flash at your own risk.
-- Follow [OTA.md](ios-addon/OTA.md). Flash only the ZIPs that the [release record](ios-addon/RELEASE.md) lists for the current pair, and only if the SHA-256 matches. Never flash a ZIP that it calls superseded.
+- Follow [OTA.md](ios-addon/OTA.md). Flash only the ZIPs that the [release record](ios-addon/RELEASE.md) lists for the current pair, and only if the SHA-256 matches. Never flash a ZIP listed under [Never flash these](ios-addon/RELEASE.md#never-flash-these).
 - Going back to an older Strix OS version is untested.
 - Keep RayNeo Auto Update and AI updates off.
 - Install every new build over the existing RayNeo app. Never delete it: that wipes the pairing and the flash gate's state.

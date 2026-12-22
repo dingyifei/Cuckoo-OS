@@ -315,13 +315,24 @@ Flash only a ZIP whose SHA-256 is in the table above and in its tag. `firmware/t
 - **One earlier TMG25 ZIP** (`f9219f53…`), **five earlier TMG23 ZIPs** (`9a9b8423…`, `fc7f0cc0…`, `e44840f2…`, `b0071bf0…`, `ce9e7129…`) and three TMG12 test ZIPs for the emulator (`eacb5dca…`, `a8b9de49…`, `007f1dd7…`).
 - **The first TMG20 ZIP** (`e39148d4…`), two **TMG13** ZIPs (`81eb560d…`, `758ffb78…`), and an earlier **TMG9** ZIP (`2ae00724…`).
 
-A superseded ZIP can have the same file name as the released one, so the name proves nothing.
+A ZIP that was replaced before its release can have the same file name as the released one, so the name proves nothing.
 
 These phone builds and firmware versions were candidates and have no tag: C22 and C23 (TMG13, TMG14), C25 (TMG16), C29, C30, C32 and C33. Don't install them, nor the six earlier C37 IPAs that the tag `app/c37` names. Every IPA has the same file name, so check the SHA-256: C30 is `c5717c99…` with the wire log and `15eea1ac…` without, C29 `6ebf726c…` and `a6465944…`. The full hashes of C29 to C33 are in `git show app/c41:ios-addon/RELEASE.md`.
 
+### Make a release
+
+Before the release its firmware is a candidate: the entry in `releases.json` lists the TMG package without a `zip`, and the packager builds the firmware from the commit ([Package a candidate](README.md#package-a-candidate)). To release it:
+
+1. Commit everything the release contains. Then run `python3 -I firmware/tools/release_pins.py record` ([what it does](../firmware/README.md#open-a-label-then-record-the-release)) and keep the lines it prints for the firmware tag.
+2. Commit the files it changed.
+3. Run `bash scripts/turbo-gate.sh --release` on that commit. It builds the firmware a second time, and the ZIP must be the recorded one, byte for byte.
+4. Package it with `bash scripts/turbo-package.sh --host 1037-full --release cN --wire-log <label>`. Without a tag the script still builds the firmware itself, and the ZIP must again be the recorded one.
+5. Make the annotated tags `fw/tmgN` and `app/cN` on that commit, with the lines from step 1 and the hash of the IPA. From then on the packager takes the recorded ZIP from `$TURBO_INPUTS`, and only that one.
+6. Write the release's record in this file, and the line in both READMEs.
+
 ### Build an old release
 
-Check out its tag and use that tag's own scripts and README: `git worktree add <folder> app/cN`. This tree's `build.py` and packager build only the current release, the one in `releases.json`. The tag's `releases.json` or README names the inputs by their paths under `$TURBO_INPUTS`. Put a copy where the tag looks for it, and don't change the tag's paths or hashes. A rebuilt firmware ZIP must have the SHA-256 in the table. For the firmware alone there is one command, run from this tree. It builds the tag's own files with the tag's `build.py`, pins and stock ZIP, also for the tags up to `fw/tmg19`, which have no toolchain container of their own:
+Check out its tag and use that tag's own scripts and README: `git worktree add <folder> app/cN`. This tree's `build.py` and packager build only this tree and the releases in its `releases.json`. The tag's `releases.json` or README names the inputs by their paths under `$TURBO_INPUTS`. Put a copy where the tag looks for it, and don't change the tag's paths or hashes. A rebuilt firmware ZIP must have the SHA-256 in the table. For the firmware alone there is one command, run from this tree. It builds the tag's own files with the tag's `build.py`, pins and stock ZIP, also for the tags up to `fw/tmg19`, which have no toolchain container of their own:
 
 ```sh
 bash firmware/toolchain/build.sh OUT --ref fw/tmgN

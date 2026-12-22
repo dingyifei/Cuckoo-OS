@@ -8,7 +8,7 @@ You build, sign and install the app yourself. No signed IPA is published.
 
 C41 + TMG27 is the current pair ([release record](RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722)). C41 runs in RayNeo AI 1.0.37 (557), full host (`--host 1037-full`, Info.plist `TIOHostProfile` `ios1037`).
 
-The files, hashes and packages of every release are in the [release record](RELEASE.md). A release's entry is in `releases.json`, and its generated pins are in `firmware-pins-cN.json`.
+The files, hashes and packages of every release are in the [release record](RELEASE.md). A release's entry is in `releases.json`, and its generated pins are in `firmware-pins-cN.json`. An entry whose TMG package has no `zip` is a [candidate](#package-a-candidate): it has no pins in the repository.
 
 C41 carries the features below on RayNeo AI 1.0.37, plus the ones listed as [new in C41 + TMG27](RELEASE.md#new-features-c41--tmg27). `FeatureList.h` says which features are on. Off: the dashboard editor and its cards (`cards`), `todoCreate` and `imageUpload`.
 
@@ -93,7 +93,7 @@ The stock app, the signing setup and the release ZIPs stay outside the repo. The
 
 No other variable is read. `TURBO_APP107`, `TURBO_PATCHED_APP`, `TURBO_APP1011`, `TURBO_APP1021`, `TURBO_PRODUCT` and `TURBO_FIRMWARE` are ignored.
 
-The packager finds both ZIPs under `$TURBO_INPUTS` at the paths `releases.json` names (`tmg27/…` and `stock-fw-1.0.7.22/…` for C41), and refuses each unless its size and SHA-256 match. The firmware stages compile in the pinned toolchain container (`firmware/toolchain/run.sh`; see the [firmware README](../firmware/README.md#toolchain)).
+The packager finds both ZIPs under `$TURBO_INPUTS` at the paths `releases.json` names (`tmg27/…` and `stock-fw-1.0.7.22/…` for C41), and refuses each unless its size and SHA-256 match. The TMG ZIP must also be the one that its `fw/tmgN` tag records. The firmware stages compile in the pinned toolchain container (`firmware/toolchain/run.sh`; see the [firmware README](../firmware/README.md#toolchain)).
 
 You need macOS with Xcode (the iPhoneOS SDK), Node, Python 3, and Docker with Compose (OrbStack) for the firmware stages.
 
@@ -124,7 +124,8 @@ The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's 
 | `TIO_OTA_FLASH_ENABLED` | Compiles the firmware wizard and its gate. It does not authorize a flash. |
 | `TIO_IMAGE_RX_LAB`, `TIO_IMAGE_RX_WIDE` | Developer and research tools |
 | `TIO_CLASSIC_BINDINGS` | Links without chained fixups |
-| `TIO_RELEASE=cN` | Selects release `cN` in `FirmwarePins.h`. Needs `TIO_OTA_FLASH_ENABLED=1`. With several releases in `releases.json`, a build without it fails. `preview/build.sh` takes the newest release when it is not set |
+| `TIO_RELEASE=cN` | Selects release `cN` in `FirmwarePins.h`. Needs `TIO_OTA_FLASH_ENABLED=1`. With several releases in `releases.json`, a build without it fails. `preview/build.sh` takes the newest release that lists its ZIP when it is not set |
+| `TIO_PINS_DIR=/folder` | Takes `FirmwarePins.h` from that folder and not from this one: the pins of a candidate, made by `firmware/tools/phone_pins.py --tree BUILD --release cN --out /folder` from a build of the tree. Needs `TIO_RELEASE` |
 | `TIO_APPLE_AI` | Apple on-device answers (see below) |
 | `TIO_WIRE_LOG` | The wire log recorder (see below) |
 | `TIO_DEV` | Turns on `TIO_IMAGE_RX_LAB` |
@@ -140,7 +141,7 @@ bash scripts/turbo-package.sh --host 1037-full --release c41 --wire-log <label>
 The script:
 
 1. Builds the addon fresh with the gate's flags. It checks that the dylib names the release given with `--release` and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
-2. Checks both ZIPs against `releases.json`.
+2. Checks both ZIPs against `releases.json`, and the TMG ZIP against its release tag. A candidate's firmware is built instead ([below](#package-a-candidate)).
 3. Patches and signs the stock 1.0.37 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for TMG27 and `TurboStockFirmware.zip` for stock 1.0.7.22).
 4. Checks the signed app and the IPA, then puts the package in `$TURBO_INPUTS/package`: `TurboIO-local-only.ipa`, `report.json`, `signing-entitlements.plist` and the run's logs in `logs/`. The report must read `SIGNED_NOT_DEVICE_ACCEPTED`.
 
@@ -152,10 +153,29 @@ To get an older package back, check out its `app/cN` tag (`git worktree add <fol
 
 The release's entry in `releases.json` decides which ZIPs the package holds. When one is missing, the script stops.
 
+### Package a candidate
+
+A candidate is a release whose firmware is the tree's own label (`firmware/RELEASE`) while that label has no `fw/tmgN` tag. Its TMG package in `releases.json` has no `zip` until the release is recorded; a recorded one goes the same way, and its build must be the recorded ZIP. Run the gate, then the same command as for a release:
+
+```bash
+bash scripts/turbo-gate.sh --candidate
+bash scripts/turbo-package.sh --host 1037-full --release cN --wire-log <label>
+```
+
+The label alone decides that the script goes this way; no option does. It then:
+
+1. stops unless the checkout is a clean commit;
+2. builds the firmware of that commit from an export of its files. It never looks for a TMG ZIP under `$TURBO_INPUTS`;
+3. stops unless the last full gate run passed at the `--candidate` or `--release` level and built the same ZIP, byte for byte;
+4. makes the phone pins from the ZIP, builds the addon with them and bundles that ZIP;
+5. checks right before signing that the checkout is still the same clean commit.
+
+The run ends with `CANDIDATE TMGn built from commit <hash>, not released`. The package's `logs/` keep the commit (`firmware-commit.txt`), the build identity, the firmware audit and the pins. How a candidate becomes a release is in [Make a release](RELEASE.md#make-a-release).
+
 Options:
 
 - `--out <new-directory>`: put the package there instead. The script refuses a path that already exists or lies inside `$TURBO_INPUTS/package`.
-- `--build-only`: build and check the addon, then stop before signing. It writes no package, and its logs stay only when it fails.
+- `--build-only`: build and check the addon, then stop before signing. It writes no package, and its logs stay only when it fails. The gate adds `--pins-dir <folder>` for a candidate, so that its own build of the firmware is used and no second one is made.
 - `--wire-log`: build in the wire log recorder. Required.
 - `--apple-ai <new-directory>`: build with Apple on-device answers and bundle `TurboAppleAI.dylib`.
 
@@ -174,7 +194,7 @@ That is the commit level. `--candidate` runs every check with no cache, and `--r
 It first runs the build and symbol checks, the pins check, the toolchain check and the cache decision. At the commit level, the cache skips a half (firmware or phone) when a recorded pass had exactly the same inputs, and never with a dirty tree (`scripts/gate_cache.py` lists what each key covers). Then these lanes run at the same time:
 
 - the tree's stock addresses against the stock ZIP (`fw-rebase`), then the firmware layout checks (`fw-layout`);
-- one build of the firmware tree, which must be the ZIP that its label's build record names (`fw-build`). The stages that need the build start after it;
+- one build of the firmware tree, which must be the ZIP that its label's build record names, when there is one (`fw-build`). For a candidate it also makes the phone pins from the build. The stages that need the build start after it;
 - the node package tests, then the `host1037` stage: a `--build-only` package run of the newest release. It rebuilds `build/mapkit`, which the node tests read, so it waits for them;
 - at `--release`, the firmware's object checks and the audit of the build (`fw-objects`, `fw-audit`);
 - the source audit;
@@ -191,6 +211,7 @@ python3 test.py --release c41 --firmware <TMG27 ZIP> --stock-package <stock 1.0.
 ```
 
 - `--firmware` must be the release's first ZIP, the TMG build. `--release` can be left out: only the newest release in `releases.json` is tested, and any other is refused.
+- `--pins-dir` is the folder with a candidate's pins. It is required when the release's TMG package lists no `zip`, and `--firmware` must be the ZIP they were made from; after a gate run they are in `build/gate/pins/` and `build/gate/fw-build/`.
 - `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c41 --package STOCK-1.0.7.22` prints its path.
 - `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. It defaults to `--firmware`.
 - `--only` takes a comma-separated list of groups. Leave it out to run every group. [tests/manifest.json](tests/manifest.json) lists every test file and its group.

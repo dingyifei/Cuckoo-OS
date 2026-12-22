@@ -150,7 +150,7 @@ RayNeo（雷鸟）iO 眼镜的非官方 SDK 和一组修改版构建。它分两
 ## 刷写之前
 
 - 刷写可能让眼镜无法使用，且不保证能恢复。刷写风险由你自己承担。
-- 按 [OTA.md](ios-addon/OTA.md) 操作。只刷[发布记录](ios-addon/RELEASE.md)为当前这一对列出的 ZIP，并且只在 SHA-256 一致时刷。绝不要刷其中标为已作废的 ZIP。
+- 按 [OTA.md](ios-addon/OTA.md) 操作。只刷[发布记录](ios-addon/RELEASE.md)为当前这一对列出的 ZIP，并且只在 SHA-256 一致时刷。绝不要刷 [Never flash these](ios-addon/RELEASE.md#never-flash-these)（绝不要刷这些）一节列出的 ZIP。
 - 回到更旧的 Strix OS 版本未经测试。
 - 保持 RayNeo 的自动更新和 AI 更新关闭。
 - 每个新构建都要覆盖安装在现有的 RayNeo App 上。绝不要删除它：删除会清掉配对和刷写门禁的状态。
