@@ -26,7 +26,7 @@ typedef struct {
  bool by_wearer,unfold;uint8_t back;uint32_t back_at;   /* a kept route's page (come_back): the wearer closed it, so it stays closed; opening it again may light the panel; the tries left, and when one last opened it */
  TNReply reply;
  int64_t eta_local;
- TNRState *stash;   /* TMG8: the map's data while the page is closed and the route goes on (non-NULL exactly while runtime.hidden) */
+ TNRState *stash;   /* the map's data while the page is closed and the route goes on (non-NULL exactly while runtime.hidden) */
  uint32_t asked_at,seen_at;bool asked,told,again;   /* the map without a route: when the waiting page asked the phone for it, whether it says that none came, when its page opened or was last pressed, and a press on it once its phone had gone */
 } Control;
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
@@ -57,7 +57,7 @@ static bool safe_home(void){
  if(!same(nav_top_app(),"com.rayneo.liteos.launcher"))return false;
  void *m=nav_monitors(),*i=m?nav_input(m):NULL;return i&&!nav_folded(i)&&tio_business_idle();
 }
-/* Owner decision O6: stock Navigation on top ends the module's own navigation session (tick). The name is the one
+/* Stock Navigation on top ends the module's own navigation session (tick). The name is the one
  * remote_native.c's input_allowed admits; tests/remote_app_name_test.py checks this literal against stock's launcher
  * table too, so it must stay the one string literal in this function. Exact compare (same), no prefix match. */
 static bool stock_navigation(void){return same(nav_top_app(),"com.rayneo.liteos.navigation");}
@@ -99,8 +99,8 @@ static bool render(void *ctx,const TNScene *s,bool stale){Control *c=ctx;return 
 static bool power(void *ctx,enum TNPower a){Control *c=ctx;return tn_native_power(&c->power,a,owns(c));}
 static void leave(void *ctx){Control *c=ctx;c->waiting=false;if(c->view)(void)tn_view_close(c->view);}
 static void drop_stash(Control *c){if(c&&c->stash){stream_free(c->stash);c->stash=NULL;}}
-/* nav(13): the runtime asks only with no route page open, and any page that opened (enter) cleared the choice. Not under stock Navigation:
- * O6 would end the route at once; the START gets today's BUSY. */
+/* The runtime asks only with no route page open, and any page that opened (enter) cleared the choice. Not under stock Navigation:
+ * there the route would end at once (tick); the START gets BUSY. */
 static bool keep_closed(void *ctx){return ((Control *)ctx)->kept_closed&&!stock_navigation();}
 /* The resumed trip is kept as after the Back key: a fresh copy for its map, closed by the wearer (come_back leaves it), no tries. The tile opens it. */
 static bool start_closed(void *ctx,const TNScene *s){
@@ -127,7 +127,7 @@ static bool folded(void){void *m=nav_monitors(),*i=m?nav_input(m):NULL;return i&
 #define COME_BACK_TRIES 3u
 /* Another app, a fold or the assistant is there now, and will pass: never out of tries for that. */
 static void one_more(Control *c){if(!c->back&&!safe_home())c->back=1;}
-/* TMG8: the page closes (long press, the launcher hiding, the page lost to another owner). A live phone route is not ended with it: its data goes
+/* The page closes (long press, the launcher hiding, the page lost to another owner). A live phone route is not ended with it: its data goes
  * on hidden, the power hold is released as always, and no widget, display wake or timer is added. If the map's data cannot be kept (no memory) or
  * there is no live route, it ends exactly as before. A page the wearer closed (the Back key) stays closed; any other comes back (come_back). */
 static void close_page(Control *c,bool wearer){
@@ -212,12 +212,12 @@ static void tick(void *timer){
  if((c->runtime.active||c->waiting)&&(uint32_t)(now-c->last_check)>=1000){c->last_check=now;
   if(nearby_kept(c))nearby_kept_check(c);
   else
-  /* Owner decision O6: a kept or visible route ends (retire: route, hold, page, map copy) when stock Navigation is the
+  /* A kept or visible route ends (retire: route, hold, page, map copy) when stock Navigation is the
    * top page at this check; trace event 42, result 1 for a kept route, 2 for a visible one. The phone learns of it from
    * the existing NO_SESSION reply to its next packet. Limits: the end comes at the next one-second check, so a look at
    * stock Navigation shorter than about a second can be missed; a route started from the launcher while stock Navigation
-   * is not the top page (still running behind it, say) is not ended; other stock apps on top do not end a kept route
-   * (as on TMG11). While a route is active this reads the top page once a second. A waiting page keeps the path below. */
+   * is not the top page (still running behind it, say) is not ended; other stock apps on top do not end a kept route.
+   * While a route is active this reads the top page once a second. A waiting page keeps the path below. */
   if(c->runtime.active&&stock_navigation()){bool kept=c->runtime.hidden;retire(c);trace(42,kept?1:2);}
   else if(c->runtime.hidden){if(!paired())tn_disconnect(&c->runtime,&u);else come_back(c);}   /* a background route has no page to own; it ends with its phone link */
   else if(taken(c))close_page(c,false);
@@ -300,10 +300,10 @@ void m8_hook_vm_event(void *event){
 #if TIO_MUSIC_RUNTIME
  if(tu_service_event(event))return;   /* the board never opens the tuner, so it keeps no hold of it */
 #if TIO_BOARD
- /* TMG23 (risk R2): only while the board is on this boot (tb_guard_on: the guard's one decision, made at the first
-  * BoardView construction; false before it and on a tripped boot). Otherwise TMG22's chain below, unchanged. */
+ /* Only while the board is on this boot (tb_guard_on: the guard's one decision, made at the first
+  * BoardView construction; false before it and on a tripped boot). Otherwise the chain below, without the board. */
  if(tb_guard_on()){
-  /* Board, stage 2: the same handler chain, noting which handler consumed the key and, for the camera and My apps,
+  /* The board: the same handler chain, noting which handler consumed the key and, for the camera and My apps,
    * whether their page was up (and not closing) before and after it; tb_page_hold returns to the board only for a hold
    * that closed a page the board opened (tb_hold_closed). */
   void *menu=ptr(manager(),TIO_STOCK_MANAGER_MENU);
@@ -321,16 +321,16 @@ void m8_hook_vm_event(void *event){
 #endif
 #if TIO_BOARD
  /* Board (board-emu-v2): after the module pages, which keep their keys; it takes the board's keys here only when
-  * built with TB_KEYS_IN_VM_CHAIN or TB_CLICK_IN_VM_CHAIN (stage 2's click fallback), otherwise it
+  * built with TB_KEYS_IN_VM_CHAIN or TB_CLICK_IN_VM_CHAIN (the click fallback), otherwise it
   * returns false and they reach the board key hook and the board's setState hook. */
- if(tb_guard_on()&&tb_vm_event(event))return;   /* TMG23 (R2): only while the board is on */
+ if(tb_guard_on()&&tb_vm_event(event))return;   /* only while the board is on */
 #endif
  void *vm=stream_event_user(event),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);TNNavSlot *s=slot_of(app);Control *c=s?s->control:NULL;
  if(c&&c->view&&owns(c)&&native_event_code(event)==TIO_STOCK_EVENT_KEY){
   unsigned key=native_event_key(event);
   if(key==TIO_STOCK_KEY_BACK){close_page(c,true);c->by_wearer=c->kept_closed=true;nav_stop_event(event);   /* also while the page is still closing for something else */
 #if TIO_BOARD
-   if(tb_guard_on())tb_page_hold(event,tb_hold_closed(TB_HOLD_NAV,true,false));   /* Board, stage 2: close_page always closes it; TMG23 (R2): board on only */
+   if(tb_guard_on())tb_page_hold(event,tb_hold_closed(TB_HOLD_NAV,true,false));   /* close_page always closes it; board on only */
 #endif
    return;}
   if(key==TIO_STOCK_KEY_CONFIRM){TNUI u=api(c);if(c->runtime.active){(void)tn_button_wake(&c->runtime,&u,stream_tick());c->again=true;}
@@ -339,7 +339,7 @@ void m8_hook_vm_event(void *event){
  stock_vm_event(event);
 }
 #if TIO_BOARD
-/* Board, stage 2 (board-emu-v2 board.h): open a TurboIO page from the board, the way phone messages reach these
+/* The board (board-emu-v2 board.h): open a TurboIO page from the board, the way phone messages reach these
  * pages: the menu object is made first when the view manager has none, then the page's own open function with its slot from
  * the menu tail. Each open function switches the view manager to the app-list state itself and returns false when it
  * cannot open (not at home, folded, busy, Navigate with no phone). */

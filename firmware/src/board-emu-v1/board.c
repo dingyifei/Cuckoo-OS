@@ -1,7 +1,7 @@
-/* EMU-ONLY custom board (emulator only, never a release, never a device): the P3e board of the 1.0.5.12 emulator prototype,
- * ported to stock 1.0.6.11 with the menu-tail hook pattern of the AppListView (music-runtime-v1/menu10.c, port_allocate.c).
+/* EMU-ONLY custom board (emulator only, never a release, never a device),
+ * bound to stock 1.0.6.11 with the menu-tail hook pattern of the AppListView (music-runtime-v1/menu10.c, port_allocate.c).
  *
- * What it does, as P3e did: when the stock BoardView is shown, one opaque 540x220 child is added to the BoardView root and
+ * What it does: when the stock BoardView is shown, one opaque 540x220 child is added to the BoardView root and
  * every other child of that root is hidden ("cover"), so the stock board keeps running underneath (DashboardManager pushes,
  * the stock data path) while only our view shows. Three pages: 1 = clock with seconds and battery percent, 2 = up to three
  * todo titles, 3 = up to three schedule titles (read-only views of the stock DashboardManager snapshot). The wheel keys step
@@ -9,7 +9,7 @@
  * view manager hides every view before it enters a state, so opening the app list or an app) hides ours with it, and the
  * stock show that follows the return to the board rebuilds ours on the page it had.
  *
- * What changed from P3e (DESIGN.md): the stock sites are 1.0.6.11's; the 100 ms timer no longer hides stock children or reloads
+ * How it works: the 100 ms timer does not hide stock children or reload
  * the data, applyDashboardUpdate does both (wrapping stock, whose result record is never touched), and the timer only ticks the
  * clock and the battery text; the tail is pre-filled, checked and armed like the menu tail; the timer lives exactly as long as
  * our root (root DELETE callback), so it never outlives the board; nothing of ours runs on a board whose root stock has deleted.
@@ -88,7 +88,7 @@ static void tail_arm(void *bv){
   t->canary=tail_key(bv);
 }
 
-/* ---- drawing helpers (P3e, unchanged) ---- */
+/* ---- drawing helpers ---- */
 static void place(void *o,int x,int y,int w,int h){tio_lv_obj_set_size(o,w,h);native_align(o,1,x,y);}
 static void *box(void *parent,int x,int y,int w,int h,uint32_t color,int radius){
   void *o=tio_lv_obj_create_ex(parent,0);
@@ -150,7 +150,7 @@ void board_read_rows(const uint8_t *v,uint32_t stride,uint32_t count,char rows[]
 }
 /* DashboardManager::getSnapshot fills TB_STOCK_SNAPSHOT_BYTES of plain words: pointers into the live service and copied
  * bytes, no owned objects (so nothing to release). Words TB_STOCK_SNAPSHOT_TODO and _SCHEDULE (8 and 9 on 1.0.6.11, 9 and
- * 10 on 1.0.7.22) point at the todo and the schedule vector. P3e's buffer was 240 bytes; 1.0.6.11 fills 248 and 1.0.7.22
+ * 10 on 1.0.7.22) point at the todo and the schedule vector. 1.0.6.11 fills 248 and 1.0.7.22
  * fills 348 (0x15c), so the buffer follows the constant: a buffer sized for an older base is overrun on the stack. */
 static void load_data(TBData *d){
   uint32_t snap[TB_STOCK_SNAPSHOT_BYTES/4u];
@@ -208,7 +208,7 @@ uint32_t board_put_count(char *out,uint32_t k,const char *label,uint32_t n){
   return k;
 }
 
-/* ---- the view (P3e layout, unchanged) ---- */
+/* ---- the view ---- */
 static void fill(TBTail *t,void *root,uint32_t page,const TBData *d){
   static const char *const name[TB_PAGES]={"BOARD 1/3","BOARD 2/3","BOARD 3/3"};
   char note[TB_TXT];
@@ -237,7 +237,7 @@ static void fill(TBTail *t,void *root,uint32_t page,const TBData *d){
   for(uint32_t i=0;i<TB_PAGES;i++)(void)box(root,256+(int)i*12,210,4,4,i==page?DC_HIGH:DC_TRACK,1);
 }
 /* Hide every child of the stock root except ours. add_flag(HIDDEN) invalidates the object's area every time, so objects that
- * are already hidden are skipped (P3e's finding). LVGL 9 child list: stock_layout.h TIO_STOCK_OBJ_SPEC_ATTR and the two
+ * are already hidden are skipped. LVGL 9 child list: stock_layout.h TIO_STOCK_OBJ_SPEC_ATTR and the two
  * TIO_STOCK_SPEC_* fields. */
 static void cover(void *bv){
   TBTail *t=tb_tail(bv);
@@ -255,8 +255,8 @@ static void cover(void *bv){
 }
 /* The UI tick (user data = the board). It lives exactly as long as our root: root_deleted deletes it, and our root is
  * always deleted while the board is still allocated (the stock destructor deletes the stock root, our root's parent, before
- * the board is freed). It ticks the clock seconds and the battery text on page 1, as P3e's tick did; P3e's cover and data
- * reload moved to applyDashboardUpdate (TB_COVER_IN_TICK puts the cover back). */
+ * the board is freed). It ticks the clock seconds and the battery text on page 1. The cover and the data
+ * reload are in applyDashboardUpdate (TB_COVER_IN_TICK adds the cover here). */
 static void tick(void *timer){
   void *bv=ptr(timer,TIO_STOCK_TIMER_USER);
   TBTail *t=tb_tail(bv);
@@ -304,7 +304,7 @@ static void build(void *bv,const TBData *d){
   cover(bv);
   if(!t->timer){t->timer=stream_timer_create(tick,TB_TICK_MS,bv);if(!t->timer)trace(162,3);}
 }
-/* P3e's wheel rule: whenever our view exists, 0x13/0x14 are ours (also at either end: no wrap, and stock never switches its
+/* The wheel rule: whenever our view exists, 0x13/0x14 are ours (also at either end: no wrap, and stock never switches its
  * hidden pages); a changed page rebuilds the view. */
 static bool page_key(void *bv,void *event){
   TBTail *t=tb_tail(bv);
@@ -342,7 +342,7 @@ void *m8_hook_board_ctor(void *bv,uint32_t a,uint32_t b,uint32_t c,uint32_t d){
 }
 /* BoardView::show (its one caller is onEnterState, state 0, right after the optional applyDashboardUpdate). Stock first (it
  * unhides the stock root and opens pending AI widgets), then our view over it, on the page it had unless the stock root is
- * new (then page 1, as P3e). */
+ * new (then page 1). */
 void m8_hook_board_show(void *bv){
   stock_board_show(bv);
   TBTail *t=tb_tail(bv);
@@ -354,7 +354,7 @@ void m8_hook_board_show(void *bv){
   build(bv,&d);
 }
 /* The BoardView key handler (stock: wheel keys switch its pages). Reached from the ViewManager eventHandler's state-0 arm,
- * after stock's Do Not Disturb overlay, wake and screen gates, as P3e's site was on 1.0.5.12. Nonzero: the caller stops the
+ * after stock's Do Not Disturb overlay, wake and screen gates. Nonzero: the caller stops the
  * event. */
 bool m8_hook_board_event(void *bv,void *event){
   return page_key(bv,event)||stock_board_event(bv,event);
@@ -362,7 +362,7 @@ bool m8_hook_board_event(void *bv,void *event){
 /* applyDashboardUpdate(out, manager, configDirty, layoutMask, dataMask): wraps stock and never touches the 12-byte result
  * record stock fills (byte 0 = applied), so the hook reports success exactly when stock does and the callers' retry and
  * pending-mask logic sees stock's own answer. Then, once our view has been built under the current stock root: re-cover
- * (this replaces P3e's 100 ms hide timer), and rebuild when the data changed or our root is gone. */
+ * (no timer does it), and rebuild when the data changed or our root is gone. */
 void *m8_hook_board_apply(void *out,void *vm,uint32_t dirty,uint32_t layout,uint32_t data){
   void *result=stock_board_apply(out,vm,dirty,layout,data);
   void *bv=ptr(vm,TB_STOCK_MANAGER_BOARD);
@@ -382,7 +382,7 @@ static bool dnd_overlay_up(void){
   return r&&!native_has_flag(r,TIO_STOCK_OBJ_FLAG_HIDDEN);
 }
 #endif
-/* m8_hook_vm_event's chain entry. Off (default, P3e): false, the keys reach m8_hook_board_event behind
+/* m8_hook_vm_event's chain entry. Off (default): false, the keys reach m8_hook_board_event behind
  * stock's gates. On: in board state, the wheel keys are taken here, before stock's gates; the wake (dark panel or the wake
  * overlay) and the Do Not Disturb overlay are left to stock. Stock's third gate (a screen check behind nav_monitors) is not
  * reproduced. */

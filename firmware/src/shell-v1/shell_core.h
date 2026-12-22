@@ -1,6 +1,6 @@
 #ifndef TIO_SHELL_CORE_H
 #define TIO_SHELL_CORE_H
-/* The glasses shell's rules and commands, Tier A (SPEC-A sections 2 to 6). No stock calls: everything outside comes through
+/* The glasses shell's rules and commands, Tier A. No stock calls: everything outside comes through
  * the shell_io_* functions below, which shell_native.c defines on the glasses and the host tests fake. They are plain calls,
  * not a table of pointers, so the built module's call targets can be listed (tests/shell_image_test.py).
  *
@@ -15,15 +15,15 @@
  * The state is one heap block, made at the first OPEN of a start and never freed (rnlink's thread finds it through the
  * lock's anchor); a session that ends only clears its words.
  * A job lost for TSH_BUSY_MS (30 s) frees the buffers for the next one: that is safe only because stock's control thread
- * runs its jobs one at a time, so a late job and a new one never overlap. Stock AP 1.0.7.22 (idx.py, SEEN; the instruction
- * addresses: the bt-shell fw HANDOFF, Round 3 item 3): rnlink_ctl_thread_init FUN_106aa074 sets a 16 KiB stack (mov.w
+ * runs its jobs one at a time, so a late job and a new one never overlap. Stock AP 1.0.7.22 (read in
+ * its code): rnlink_ctl_thread_init FUN_106aa074 sets a 16 KiB stack (mov.w
  * r1,#0x4000 into pthread_attr_setstacksize) and starts "rayneo_link_ctl_thread" with pthread_create, entry FUN_106aa6d0.
  * That entry is one loop: receive one 16-byte message (FUN_106aa698, mq_receive), call its callback (blx r3), free the
  * message (FUN_106aa6b8), repeat. stock_ctl_post (FUN_106aa9c4) sends on "/rnlink_ctl_mq", the name the loop's queue is
- * opened by (FUN_106aa61c); that they are the same kernel queue is INFERRED from the name. Our worst chain on that thread is
+ * opened by (FUN_106aa61c); that they are the same kernel queue is inferred from the name. Our worst chain on that thread is
  * 488 bytes of static frames (shell_job 136 + br_receipt_fits 352, -fstack-usage), well inside 16 KiB.
  *
- * Races, all reads only: the backup refresh does not yield to a shell job (it yields to the flash copy; hooks.c is frozen),
+ * Races, all reads only: the backup refresh does not yield to a shell job (it yields to the flash copy),
  * so a worker, an OTA start or a PIN lock can begin while a posted job runs. The job still finishes and sends its one page
  * (a brstate page can then be torn: some files read before the worker wrote them, some after); the tick ends the session
  * within a second, and brstate itself is refused while the worker runs or stalls. */

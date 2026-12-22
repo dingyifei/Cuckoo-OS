@@ -30,7 +30,7 @@ typedef struct {
  Frame frames[2];unsigned front;uint32_t token,last_frame,last_check,last_event,last_wheel;
  uint32_t request_id,track_color;TIOHint hint;uint8_t event,event_result,event_tries,shown_slot,rows_px16;bool shown_ok,shown_next,retired,closing,waiting,focus_transition;TMInput input;
  const void *card,*stock16;   /* the page's two 16 px fonts: turbo-px16 (NULL when the page keeps stock) and stock's, tft_page_font(16) */
- TMFeedback fb;               /* TMG25: the glyph and word a command shows for TIO_FEEDBACK_MS (music_feedback.h) */
+ TMFeedback fb;               /* the glyph and word a command shows for TIO_FEEDBACK_MS (music_feedback.h) */
 } Control;
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
 extern void stream_timer_delete(void *),*stream_event_user(void *),*stream_add_event(void *,void (*)(void *),uint32_t,void *);
@@ -44,7 +44,7 @@ extern uint32_t nav_always_on(const char *);
 extern void nav_release_always_on(const char *,uint32_t),nav_screen_on(bool);
 extern unsigned native_event_code(void *),native_event_key(void *);
 extern void nav_stop_event(void *),native_text_color(void *,uint32_t,uint32_t),menu_opa(void *,uint8_t,uint32_t);
-/* TMG24: the next-lyric and track rows draw in the notification card's 16 px font (notif-v1/notif_card.c notif_card_font_guarded), the
+/* The next-lyric and track rows draw in the notification card's 16 px font (notif-v1/notif_card.c notif_card_font_guarded), the
  * font, slot and guard the card uses; menu_text_font is the stock text-font setter nav_lvgl.c's labels use. */
 struct TFTFont;
 extern const struct TFTFont *notif_card_font_guarded(void);
@@ -72,7 +72,7 @@ static void emit(Control *c,unsigned event,unsigned result,uint32_t sid,uint32_t
  memcpy(out+pos,prefix,sizeof prefix-1);pos+=sizeof prefix-1;for(unsigned i=0;i<32;i++){out[pos++]=hex[raw[i]>>4];out[pos++]=hex[raw[i]&15];}memcpy(out+pos,suffix,sizeof suffix-1);pos+=sizeof suffix-1;(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,pos,NULL);
 }
 static void request(Control *c,unsigned event){if(!c)return;c->request_id++;if(!c->request_id)c->request_id=1;c->event=event;c->event_result=TM_OK;c->event_tries=0;c->last_event=0;}
-/* TMG25 feedback (music_feedback.h): armed only on an awake page that is not the waiting card, so it never wakes the display;
+/* Feedback (music_feedback.h): armed only on an awake page that is not the waiting card, so it never wakes the display;
  * the page's timer draws it on its next frame. */
 static bool feedback_ok(const Control *c){return c&&c->root&&!c->closing&&c->music.awake&&!c->waiting;}
 static void feedback(Control *c,unsigned kind){if(feedback_ok(c))tm_fb_show(&c->fb,kind,stream_tick());}
@@ -106,11 +106,11 @@ static void rows_font(Control *c){
  if(!f)return;
  row_font(c,TM_ROW_NEXT,true);row_font(c,TM_ROW_TRACK,true);row_font(c,TM_ROW_CUR16,true);
 }
-/* TMG24: the line height of the font the 16 px current-lyric row draws in (lv_font_t line_height, TIO_STOCK_LV_FONT_LINE_HEIGHT; font-v1/font_abi.h
+/* The line height of the font the 16 px current-lyric row draws in (lv_font_t line_height, TIO_STOCK_LV_FONT_LINE_HEIGHT; font-v1/font_abi.h
  * TFTFont): turbo-px16 18, stock's 16 px font its own (19 on the 1.0.6.11 emulator). A value outside 12..20 falls back to TIO_LINE(16). */
 static int font_line(const void *f){if(!f)return TIO_LINE(TIO_FONT_MIN);int32_t h=*(const int32_t *)(const void *)((const uint8_t *)f+TIO_STOCK_LV_FONT_LINE_HEIGHT);return h>=12&&h<=TIO_LINE(TIO_FONT_MIN)?(int)h:TIO_LINE(TIO_FONT_MIN);}
 static int cur16_line(const Control *c){return font_line((c->rows_px16&TM_ROW_CUR16)&&c->card?c->card:c->stock16);}
-/* TMG24 (option b): a row whose text holds a code point turbo-px16's table lacks (a traditional hanzi, an emoji) draws the whole row in stock's
+/* A row whose text holds a code point turbo-px16's table lacks (a traditional hanzi, an emoji) draws the whole row in stock's
  * 16 px font, which has a glyph of 16 px or less for each; a row whose text the table holds wholly draws in turbo-px16. ASCII is always in
  * the table. The fit measures both alike (tm_advance_lyric), which errs wide for either font. */
 static bool text_px16(const char *s){return tm_text_px16(s,tft_card16_covers);}
@@ -124,7 +124,7 @@ static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root
   if(!c->music.lyrics_ready)copy_text(cur,TM_CUR_RAW,tio_text(TT_MUSIC_LYRICS,lang));}
  tm_clean(cur);tm_clean(next);
  TMFit fit=tm_fit_current(cur,f->current,sizeof f->current);tm_one_line(next,TIO_CORE_W,TM_NEXT_FONT,f->next,sizeof f->next);
- /* Band T: a command's feedback word (lens-high) for TIO_FEEDBACK_MS (TMG25), else the control hint (lens-high, fading) for
+ /* Band T: a command's feedback word (lens-high) for TIO_FEEDBACK_MS, else the control hint (lens-high, fading) for
   * TIO_HINT_MS after entry and every input, else the track in lens-mid. */
  const unsigned fb=c->waiting?TM_FB_NONE:tm_fb_now(&c->fb,now);
  bool hint=tio_hint_visible(&c->hint,now);uint32_t color=fb?TIO_LENS_HIGH:hint?tio_hint_color(&c->hint,now):TIO_LENS_MID;
@@ -136,7 +136,7 @@ static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root
   if(!c->waiting&&c->music.artist[0]&&n+8<sizeof f->track){t[n++]=' ';t[n++]=(char)0xc2;t[n++]=(char)0xb7;t[n++]=' ';for(unsigned k=0;k<80&&c->music.artist[k]&&n<sizeof f->track-1;k++)t[n++]=c->music.artist[k];}
   t[n]=0;}
  tm_track_line(t,f->track,sizeof f->track);
- if(fb)tm_feedback_tile(fb,f->pixels);else tm_art_tile(c->music.cover_ready?c->music.cover:NULL,f->pixels);   /* the glyph instead of the cover (TMG25) */
+ if(fb)tm_feedback_tile(fb,f->pixels);else tm_art_tile(c->music.cover_ready?c->music.cover:NULL,f->pixels);   /* the glyph instead of the cover */
  c->api.buffer(NULL,c->canvas,f->pixels,TM_ART,TM_ART);
  /* Each 16 px row's font for its text (option b, text_px16); row_font writes only a change. A hidden row keeps its last choice. */
  if(c->card){row_font(c,TM_ROW_TRACK,text_px16(f->track));if(fit.next)row_font(c,TM_ROW_NEXT,text_px16(f->next));
@@ -213,11 +213,11 @@ void tm_message_dispatch(const TIONativeMessage *m){TMPacket q;if(!tm_message_is
     /* The answer to this OPEN says how the page is now. A "closed" still waiting is older, but would go out under the new song's number. */
     if(c->event==TM_VIEW_CLOSED)c->event=0;}
    else if(q.op==TM_CLOSE)close_view(c,CLOSE_QUIET);
-   /* TMG25: a play/pause flip made anywhere else shows its feedback, unless it echoes the last play or pause shown (music_feedback.h). */
+   /* A play/pause flip made anywhere else shows its feedback, unless it echoes the last play or pause shown (music_feedback.h). */
    else if(q.op==TM_CLOCK&&c->music.playing!=was_playing&&feedback_ok(c))(void)tm_fb_flip(&c->fb,c->music.playing,stream_tick());}}
  emit(c,TM_ACK,r,q.sid,q.generation,q.sequence);
 }
-/* TMG25, LVGL thread (media-v1/media_native.c): a phone-button remote command (a RemoteCommandID) the iPhone accepted. The page
+/* LVGL thread (media-v1/media_native.c): a phone-button remote command (a RemoteCommandID) the iPhone accepted. The page
  * shows its feedback only while it is awake on the menu it owns, and not on the waiting card; nothing else changes. */
 void tm_feedback_remote(unsigned command){void *app=ptr(manager(),TIO_STOCK_MANAGER_MENU);TMMusicSlot *s=app?slot_of(app):NULL;Control *c=s?s->control:NULL;
  if(c&&owns(c))feedback(c,tm_fb_for_remote(command,c->music.playing));}

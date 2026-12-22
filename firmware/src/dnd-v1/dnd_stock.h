@@ -1,8 +1,8 @@
 #ifndef DND_STOCK_H
 #define DND_STOCK_H
 /* Stock 1.0.7.22 functions the Do Not Disturb overlay hooks (dnd-v1) call, all link.ld rows of the active rebase table.
-   stock_dnd_refresh and stock_pack_load came with TMG25; the others the tree already binds (menu, navigation and
-   notification code). The overlay's functions have the same instructions as on 1.0.6.11, where they were read; only
+   Only this module calls stock_dnd_refresh and stock_pack_load; the others are also bound by the menu, navigation and
+   notification code. The overlay's functions have the same instructions as on 1.0.6.11, where they were read; only
    branch targets, literal words and log line numbers moved. Static evidence only: read from the stock code. */
 #include <stdint.h>
 

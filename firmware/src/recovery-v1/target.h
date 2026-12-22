@@ -5,7 +5,7 @@
  * target_launch.c binds the clock, the sleep, the timed wake vote and the pthread creation sequence;
  * task_walk.c asks stock's task walker whether the worker's entry is in the task table.
  * Every stock address is a link.ld row with a newOnly row in build-inputs.json and a ledger row in
- * firmware-research/recovery-10722/abi.json. Nothing here decides admission: the dispatcher (C2) does, on the app task.
+ * firmware-research/recovery-10722/abi.json. Nothing here decides admission: the dispatcher (hooks.c) does, on the app task.
  * The module has no writable data or BSS: all state lives in one heap block, BRTarget. */
 #include "worker.h"
 #include "launcher.h"
@@ -13,10 +13,10 @@
 #include <stddef.h>
 
 /* The running AP in stock's uncached NOR view (dump-v1 NOR_WINDOW + 0x190000). The installer writes nuttx_ap.bin to
- * one fixed slot, unlike the installer copy that ota_info+4 selects: measured in emulator job 30-lane-d
- * (result.txt S8 "nuttx_ap.bin mod=39 start=0x30190000", N-AP equal except the stamp word). */
+ * one fixed slot, unlike the installer copy that ota_info+4 selects: seen in the emulator
+ * (module 39 at 0x30190000, equal to the installed AP except the stamp word). */
 #define BRT_AP_NOR 0x30190000u
-/* nuttx_ap.bin's installer module window (.22 installer module table, DESIGN.md "Flat, exact names"). */
+/* nuttx_ap.bin's installer module window (read in the 1.0.7.22 installer's module table). */
 #define BRT_AP_WINDOW 0x9f0000u
 /* One stock NOR copy holds BASEPRI raised for its length; dump-v1 keeps it to 4096 bytes, so do we. */
 #define BRT_NOR_CHUNK 4096u
@@ -34,7 +34,7 @@ typedef struct BRTarget {
     BRSha256 sha;         /* worker only, through brt_hash_* */
     TDDHash md5;
     bool with_md5,hashing;
-    uint32_t attr[4];     /* stock pthread_attr_t: 12 bytes (stock default attribute block, re-gaps Q3.md), rounded up */
+    uint32_t attr[4];     /* stock pthread_attr_t: 12 bytes (stock default attribute block), rounded up */
     uintptr_t stack_mark; /* worker only: a frame address at its start */
     int tid;              /* pthread_t; not used after creation, never a test for admission */
     RLThread thread;      /* rl_start's result: cleanup and name errors after a successful create */
@@ -45,7 +45,7 @@ typedef struct BRTarget {
 BRTarget *brt_alloc(void);
 
 /* RSVfs over stock open/read/write/fsync/close/lstat/unlink/rename/mkdir/statfs. -1 + errno becomes -errno at once,
- * so a missing file is BR_ABSENT (-2, ENOENT). The ctx is the BRTarget (unused today). */
+ * so a missing file is BR_ABSENT (-2, ENOENT). The ctx is the BRTarget (unused). */
 const RSVfs *brt_vfs(void);
 
 /* RWOps members the platform owns. The dispatcher supplies app_ready, should_stop, on_app and ordinary_ready,

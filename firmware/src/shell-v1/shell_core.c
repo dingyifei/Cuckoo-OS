@@ -42,9 +42,9 @@ static unsigned open_session(TSHState **sp,TSHReply *r,uint32_t sequence){
  r->session=id;r->length=8;r->total=8;r->flags=TSH_F_LAST;put32(r->payload,TSH_LEASE_S);put32(r->payload+4,TSH_CAPS);
  return TSH_R_OK;
 }
-/* cat under /proc (SPEC-A Amendment 2): only /proc/meminfo and /proc/<pid>/status, the two reads shown not to wait (stock
+/* cat under /proc: only /proc/meminfo and /proc/<pid>/status, the two reads shown not to wait (stock
  * AP 1.0.7.22: meminfo's read FUN_10917738 walks the heap under its lock, mm_mallinfo FUN_10504d58; the task status read
- * FUN_1091807c formats fields; HANDOFF section 6). Every other /proc file is refused PATH here, not in the shared codec: its
+ * FUN_1091807c formats fields). Every other /proc file is refused PATH here, not in the shared codec: its
  * read was not checked and could hold the control thread. ls and stat of /proc stay allowed (ps needs the listing). */
 /* path starts with root, case-folded (root is lower case); at: what follows it. */
 static bool folded_prefix(const char *path,const char *root,size_t n){
@@ -60,15 +60,15 @@ static bool proc_cat_ok(const char *path){
  while(e[n]>='0'&&e[n]<='9')n++;
  return n&&n<=10&&len==n+sizeof "/status"-1&&!memcmp(e+n,"/status",sizeof "/status"-1);
 }
-/* /tmp/db and everything below it, for ls, stat and cat (SPEC-A Amendment 3): stock makes it on tmpfs (FUN_10a595c8 mkdir;
- * FUN_10a59600 and FUN_10a59650 open under it, the latter beside "ro." property names; 1.0.7.22, idx.py): a key-value
- * store of settings (INFERRED). Refused here, glasses side, like the /proc rule; the shared codec is unchanged. */
+/* /tmp/db and everything below it, for ls, stat and cat: stock makes it on tmpfs (FUN_10a595c8 mkdir;
+ * FUN_10a59600 and FUN_10a59650 open under it, the latter beside "ro." property names; 1.0.7.22): a key-value
+ * store of settings (inferred). Refused here, glasses side, like the /proc rule; the shared codec is unchanged. */
 static bool tmp_db(const char *path){
  static const char db[]="/tmp/db";
  return folded_prefix(path,db,sizeof db-1)&&(path[sizeof db-1]==0||path[sizeof db-1]=='/');
 }
 static unsigned run_request(TSHState *s,const TSHRequest *q,uint32_t began){
- /* The offset is bounded by the command's cap (SPEC-A Amendment 3 item 2), here before any read: the phone never asks past
+ /* The offset is bounded by the command's cap, here before any read: the phone never asks past
   * it, and a number at or above it would make cat read on through a file it cannot seek in. log's arg is the bytes wanted,
   * peek32's the address. */
  if(q->cmd!=TSH_CMD_LOG&&q->cmd!=TSH_CMD_PEEK32&&q->arg>=tsh_cap(q->cmd))return TSH_R_INVALID;

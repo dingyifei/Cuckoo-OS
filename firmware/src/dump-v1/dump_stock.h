@@ -1,8 +1,8 @@
 #ifndef TIO_DUMP_STOCK_H
 #define TIO_DUMP_STOCK_H
 /* Everything of stock the flash dump calls: the complete list (tests/dump_readonly_test.py holds the same one). Addresses
- * are in link.ld with their rows in build-inputs.json newOnly. Static evidence: decomp si/flash-dump-1 (storage.md 2,
- * transport.md 1). */
+ * are in link.ld with their rows in build-inputs.json newOnly. Static evidence only:
+ * read from the stock code. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

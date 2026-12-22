@@ -44,8 +44,8 @@
 /* The long form of that string (bit 0 of byte 0 set): the length word and the word with the text's address. */
 #define TIO_STOCK_STRING_LONG_LENGTH 0x4u
 #define TIO_STOCK_STRING_LONG_TEXT 0x8u
-/* 1.0.7.22: one static witness (the per-tile builder's store) and a run-time second witness, the emulator read E4 (rows
-   10 and 18: tile 0's word here is the image object the builder creates for it). The only other static access at this
+/* 1.0.7.22: one static witness (the per-tile builder's store) and a run-time second witness, a read of the menu object in the
+   emulator (tile 0's word here is the image object the builder creates for it). The only other static access at this
    offset of a tile record is the tile vector resize, which moves every record word by word: it shows a word here, not
    that the word is the image. */
 #define TIO_STOCK_MENU_TILE_IMAGE 0x4u
@@ -63,8 +63,8 @@
 /* Menu object: the word the stock constructor leaves at -1, and the item count it gives the motion state
    (stored at TIO_STOCK_MOTION_COUNT). The module's arm check reads both right after the constructor (menu10.c
    m8_hook_ctor). What the -1 word means is not proven. The count has one static witness, the constructor's call of
-   its motion init, and a run-time second witness, the emulator read E4 (rows 3 and 5 read 9 where the constructor
-   stores it, in two cold boots: at the constructor's return and after the build; rows 8, 9 and 22 count 9 built
+   its motion init, and a run-time second witness, a read of the menu object in the emulator (9 where the constructor
+   stores it, in two cold boots: at the constructor's return and after the build; there are also 9 built
    records and 9 tiles, a different quantity that agrees). */
 #define TIO_STOCK_MENU_CTOR_MARK 0x2a4u
 #define TIO_STOCK_MENU_CTOR_COUNT 9u
@@ -93,9 +93,9 @@
 /* LVGL timer: the user data. */
 #define TIO_STOCK_TIMER_USER 0xcu
 /* Service registry value (a service object, the result of the registry find): its state store, NULL until the service's
- * start creates it (TMG23 R6). */
+ * start creates it. */
 #define TIO_STOCK_SERVICE_STORE 0x14u
-/* Recorder service state store: the state byte (1 recording, 2 paused, 3 stopped) (TMG23 R6). */
+/* Recorder service state store: the state byte (1 recording, 2 paused, 3 stopped). */
 #define TIO_STOCK_RECORDER_STATE 0x8u
 /* LVGL event: the event code (16 bits). */
 #define TIO_STOCK_EVENT_CODE 0x8u
@@ -108,10 +108,10 @@
 /* Key id: the back key that key events carry. */
 #define TIO_STOCK_KEY_BACK 0x3bu
 /* Key id: the knob's step forward, as a focused object in editing mode gets it (LVGL's right key). */
-/* 1.0.7.22: the same value (p12 T1: the app-list key handler and the group-send callers). */
+/* 1.0.7.22: the same value (read in the app-list key handler and the group-send callers). */
 #define TIO_STOCK_KEY_RIGHT 0x13u
 /* Key id: the knob's step back (LVGL's left key). */
-/* 1.0.7.22: the same value (p12 T1: the app-list key handler and the group-send callers). */
+/* 1.0.7.22: the same value (read in the app-list key handler and the group-send callers). */
 #define TIO_STOCK_KEY_LEFT 0x14u
 /* Encoder input driver: the step count (16 bits, signed). */
 #define TIO_STOCK_ENCODER_STEP 0x6u
@@ -154,7 +154,7 @@
 #define TIO_STOCK_FOCUS_OVERLAY_LOTTIE 0x54u
 /* Focus mode overlay view: the lottie data pointer the pack loader returned (kept until the overlay is torn down). */
 #define TIO_STOCK_FOCUS_OVERLAY_LOTTIE_DATA 0x58u
-/* Notification page (the singleton the knob paging reads; TMG23): its root object, the card object's parent. */
+/* Notification page (the singleton the knob paging reads): its root object, the card object's parent. */
 #define TIO_STOCK_NOTIF_CARD_ROOT 0x8u
 /* Notification page: nonzero while the page is shown (a byte; zero from the constructor, cleared by the final hide). */
 #define TIO_STOCK_NOTIF_CARD_SHOWN 0xcu

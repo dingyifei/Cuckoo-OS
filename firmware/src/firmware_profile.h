@@ -6,7 +6,7 @@
  * stops, the clock and the last-app hold, and its glue in nav_service.c, focus-v1, menu10.c, remote_native.c and
  * trampolines.S). 1: compiled, in a device tree and in an emuOnly tree alike. Setting it to 0 does not make a board-free
  * image: build-inputs.json still lists the board sources (which refuse to compile without it) and the board's patch sites;
- * a board-free build would need those removed too (round 1 N3). */
+ * a board-free build would need those removed too. */
 #ifndef TIO_BOARD
 #define TIO_BOARD 1
 #endif
@@ -25,7 +25,7 @@
 #else
 #define TIO_BOARD_STORE 0
 #endif
-/* The launcher's ViewManager for every module user, through tio_view_manager() (port decision D21): the stock ViewManager
+/* The launcher's ViewManager for every module user, through tio_view_manager(): the stock ViewManager
  * singleton (link.ld tio_view_manager_global, a table row on 1.0.6.11 and 1.0.7.22 alike), on every base. 1.0.7.22 keeps
  * no Launcher global, so no base reads one. */
 #ifndef __ASSEMBLER__

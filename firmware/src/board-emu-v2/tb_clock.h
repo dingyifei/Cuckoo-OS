@@ -1,19 +1,19 @@
 #ifndef TIO_TB_CLOCK_H
 #define TIO_TB_CLOCK_H
-/* Board, stage 3b (BUILD-STAGE3.md Part B; DESIGN.md sections 14 and 18.7): the pure rules of the seven clock
+/* Board: the pure rules of the seven clock
  * styles at four sizes. No stock call and no LVGL here (tb_clock.c draws); host-tested in tests/board_v2_clock_test.c.
  *
- * - Which style and size is drawn (B3): S is always pixel digits; hollow and analogue are refused at M and fall back to
+ * - Which style and size is drawn: S is always pixel digits; hollow and analogue are refused at M and fall back to
  *   pixel digits of that size; a style 0 or an unknown style reads as pixel.
- * - The size from a block's rectangle (B5): the largest size whose "13:47" fits with 8 px to spare in width and in height,
+ * - The size from a block's rectangle: the largest size whose "13:47" fits with 8 px to spare in width and in height,
  *   with the design's sizes below (tb_clock_dims), and whose widest time (the box over every digit at each place, which
  *   placement centres: tb_clock_box_dims) fits inside the rectangle itself, so no time draws into the gutter; S when not
  *   even M fits. tb_clock.c measures the stock vector fonts at run time and steps down a size when the measured clock does
  *   not fit (tb_clock_fit_from).
- * - Levels (B4), the hollow overdraw (eight green copies shifted by the outline width, then one black on top) and the
- *   analogue face (B3): a ring, twelve ticks, two hands and a hub drawn into an 8-bit buffer in fixed point, from a table
- *   of 60 sine values; no floating point. Each pixel is sampled at 2 x 2 points (B3's supersampling follow-up, since the
- *   first build's hands were ragged): its gray is the level times the share of points inside. */
+ * - Levels, the hollow overdraw (eight green copies shifted by the outline width, then one black on top) and the
+ *   analogue face: a ring, twelve ticks, two hands and a hub drawn into an 8-bit buffer in fixed point, from a table
+ *   of 60 sine values; no floating point. Each pixel is sampled at 2 x 2 points (one point per pixel
+ *   draws ragged hands): its gray is the level times the share of points inside. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -27,7 +27,7 @@
 /* A clock as it is drawn: a style (TB_STYLE_SOLID .. TB_STYLE_ANALOGUE) and a size (TB_SIZE_S .. TB_SIZE_XL). */
 typedef struct { uint8_t style, size; } TBClockPick;
 
-/* B3: the style and size drawn for a requested pair. */
+/* The style and size drawn for a requested pair. */
 static inline TBClockPick tb_clock_resolve(unsigned style, unsigned size)
 {
   TBClockPick p;
@@ -43,12 +43,12 @@ static inline unsigned tb_clock_block_style(unsigned arg, unsigned main_style)
 {
   return arg == TB_STYLE_MAIN ? main_style : arg;
 }
-/* Main's clock from its record (style, size); no record: stage 1's pixel L. */
+/* Main's clock from its record (style, size); no record: the pixel clock at L. */
 static inline TBClockPick tb_clock_main_pick(const uint8_t *strip)
 {
   return tb_clock_resolve(strip ? strip[TB_REC_MAIN_CLOCK] : TB_STYLE_PIXEL, strip ? strip[TB_REC_MAIN_CLOCK_SIZE] : TB_SIZE_L);
 }
-/* B5: an XL clock on Main leaves one text row (row B is not drawn; row A holds the higher-priority line). So does an
+/* An XL clock on Main leaves one text row (row B is not drawn; row A holds the higher-priority line). So does an
  * analogue face at L: 84 px high with its lowest ink at y 204, its ring reaches y 122, inside row B's 24 px text (y 100 to
  * 124, descenders included). strip: a checked record, or NULL (pixel L: two rows). */
 static inline bool tb_clock_main_one_row(const uint8_t *strip)
@@ -61,7 +61,7 @@ static inline bool tb_clock_vector(unsigned style)
   return style == TB_STYLE_SOLID || style == TB_STYLE_THIN || style == TB_STYLE_HOLLOW;
 }
 
-/* B5: the design's size of "13:47" (w x h, px) for a drawn pair; the analogue face is square. False for a pair that is
+/* The design's size of "13:47" (w x h, px) for a drawn pair; the analogue face is square. False for a pair that is
  * never drawn (hollow M, analogue M, any style but pixel at S). The pixel, segment and dot-matrix numbers are the
  * generated tables' own ink (tests/board_v2_clock_test.c checks them against font_tables.inc). */
 static inline bool tb_clock_dims(TBClockPick p, int *w, int *h)
@@ -104,7 +104,7 @@ static inline bool tb_clock_fits(int w, int h, int rw, int rh)
 {
   return w + TB_CLOCK_SPARE <= rw && h + TB_CLOCK_SPARE <= rh;
 }
-/* The widest time stays inside the rectangle (no spare asked: B5's 8 px is for "13:47"). */
+/* The widest time stays inside the rectangle (no spare asked: the 8 px is for "13:47"). */
 static inline bool tb_clock_box_fits(int bw, int bh, int rw, int rh)
 {
   return bw <= rw && bh <= rh;
@@ -116,7 +116,7 @@ static inline bool tb_clock_pair_fits(TBClockPick p, int rw, int rh)
   return tb_clock_dims(p, &w, &h) && tb_clock_fits(w, h, rw, rh) && tb_clock_box_dims(p, &bw, &bh) &&
          tb_clock_box_fits(bw, bh, rw, rh);
 }
-/* B5: the largest size from `from` down whose drawn pair fits rw x rh by the design's sizes; S when none does. */
+/* The largest size from `from` down whose drawn pair fits rw x rh by the design's sizes; S when none does. */
 static inline TBClockPick tb_clock_fit_from(unsigned style, int rw, int rh, unsigned from)
 {
   for (int size = (int)(from > TB_SIZE_XL ? TB_SIZE_XL : from); size >= TB_SIZE_M; size--) {
@@ -130,7 +130,7 @@ static inline TBClockPick tb_clock_fit(unsigned style, int rw, int rh)
   return tb_clock_fit_from(style, rw, rh, TB_SIZE_XL);
 }
 
-/* B4: the level of a drawn pair (TB_CLOCK_LEVEL_FULL or TB_CLOCK_LEVEL_HIGH). S is full. */
+/* The level of a drawn pair (TB_CLOCK_LEVEL_FULL or TB_CLOCK_LEVEL_HIGH). S is full. */
 static inline unsigned tb_clock_level(TBClockPick p)
 {
   static const uint8_t full[TB_STYLE_ANALOGUE + 1] = {   /* bit (size - M) set: full; clear: high */
@@ -141,7 +141,7 @@ static inline unsigned tb_clock_level(TBClockPick p)
   return full[p.style] >> (p.size - TB_SIZE_M) & 1u ? TB_CLOCK_LEVEL_FULL : TB_CLOCK_LEVEL_HIGH;
 }
 
-/* B3: the stock vector font size of a vector style (solid, thin, hollow): 48, 72 and 96 px for M, L and XL. */
+/* The stock vector font size of a vector style (solid, thin, hollow): 48, 72 and 96 px for M, L and XL. */
 static inline int tb_clock_font_px(unsigned size)
 {
   return size == TB_SIZE_M ? 48 : size == TB_SIZE_L ? 72 : size == TB_SIZE_XL ? 96 : 0;
@@ -161,7 +161,7 @@ static inline void tb_hollow_shift(unsigned i, int o, int *dx, int *dy)
   *dy = d[i][1] * o;
 }
 
-/* ---- the analogue face (B3) ---- */
+/* ---- the analogue face ---- */
 /* The face's side: 84 px at L, 112 px at XL (M is refused, S is pixel). */
 static inline int tb_analog_px(unsigned size)
 {

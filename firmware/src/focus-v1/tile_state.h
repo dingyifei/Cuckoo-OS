@@ -1,6 +1,6 @@
 #ifndef TURBO_TILE_STATE_H
 #define TURBO_TILE_STATE_H
-/* TMG8 live tile state (LensMenuCarousel.dc.html status line, LensMenuGrid2.dc.html state dot).
+/* Live tile state (LensMenuCarousel.dc.html status line, LensMenuGrid2.dc.html state dot).
  * Pure text and decisions over a TSLive snapshot, so the host tests can stub every global. Strings go through tio_text
  * (English and Chinese); the middle dot is added here because tio_text English stays ASCII.
  *   Pomodoro   running or paused      "<mm:ss> left"            (works without the phone: the timer is local)

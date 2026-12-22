@@ -20,7 +20,7 @@ static void place(void *p,void *obj,int x,int y,int w,int h){
 }
 static unsigned map_px_checked;
 static const uint8_t *last_map;
-/* TMG9: the stock draw buffer rounds the pointer up to 64 (align_pointer_cb at 0x104a81b1), so a canvas buffer that is not 64 byte aligned is drawn from the next boundary. */
+/* The stock draw buffer rounds the pointer up to 64 (align_pointer_cb at 0x104a81b1), so a canvas buffer that is not 64 byte aligned is drawn from the next boundary. */
 static void buffer(void *p,void *obj,const uint8_t *bytes,unsigned w,unsigned h){assert(obj&&bytes);assert(((uintptr_t)bytes&63)==0);
  if(w==192){ /* the board's map window is x 372..520: nothing is lit outside it, the scale bar included */
   last_map=bytes;
@@ -90,7 +90,7 @@ int main(void){
   assert(tn_view_map(&cv,TNR_SCENE,scene,sizeof scene,0));assert(tn_view_map(&cv,TNR_POSE,pose,sizeof pose,1));assert(tn_view_map_tick(&cv,2));
   int x0=192,x1=-1;for(unsigned y=80;y<112;y++)for(unsigned x=60;x<132;x++)if(last_map[y*192+x]>=250){if((int)x<x0)x0=(int)x;if((int)x>x1)x1=(int)x;}
   assert(x1>x0&&abs(348+(x0+x1)/2-446)<=3);   /* 443 vs 446: the canvas cannot go past the page edge */
-  /* TMG8 background route state: the map's data survives a closed page. Saved before the page closes, fed while it is closed, restored into
+  /* Background route state: the map's data survives a closed page. Saved before the page closes, fed while it is closed, restored into
    * the next page: the restored scene takes the next pose and draws the car again; a fresh page, which has no scene, refuses that pose. */
   {static TNRState kept;unsigned lit_before=0,lit_after=0;
    for(unsigned i=0;i<192*144;i++)lit_before+=last_map[i]>=250;assert(lit_before>0);

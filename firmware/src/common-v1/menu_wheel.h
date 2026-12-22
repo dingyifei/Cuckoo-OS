@@ -1,17 +1,17 @@
 #ifndef TIO_MENU_WHEEL_H
 #define TIO_MENU_WHEEL_H
-/* Main-menu knob (DS2 rule 9, TMG9). Header-only and host-testable; menu10.c m8_hook_wheel is the only caller.
+/* Main-menu knob. Header-only and host-testable; menu10.c m8_hook_wheel is the only caller.
  *
  * The hook owns the stepping. It adds the raw counts of a gesture into a signed remainder and moves exactly one item per D counts (D is the
- * live detent, knob_detent.h: 300..600 in steps of 50, 400 by default). Nothing is scaled into the stock carousel any more: the stock step
+ * live detent, knob_detent.h: 300..600 in steps of 50, 400 by default). Nothing is scaled into the stock carousel: the stock step
  * (position += delta/600, round at .5) is never fed a wheel delta, so D alone decides how far the knob goes, in every layout and at either end.
  * The step goes through the same path as remote_native.c: write the selected index (TIO_STOCK_MENU_SELECTED), invalidate the shown frame (TIO_STOCK_MENU_FRAME), call
  * stock native_snap. A step past either end is the wrap (last <-> first), the same step as any other: the target is the index plus the steps,
  * modulo the item count.
  *
  * Direction: a positive count is forward (the next item), as on every page, and it is the raw sign: the stock direction setting (0x24, which
- * stock_wheel used to apply by negating the delta when it is not 1) no longer reaches the menu, as it never reached the pages. Whether positive
- * is forward on the hardware is the device check (README, TMG9 checklist: log one turn's sign).
+ * stock_wheel applies by negating the delta when it is not 1) does not reach the menu, and it does not reach the pages. That a positive
+ * count is forward on the hardware is an assumption: nothing in the code shows the sensor's sign.
  *
  * A gesture is a run of counts less than 250 ms apart in one direction; a pause or a reversal drops the remainder, as does touch jitter
  * (|delta| <= 8, ignored without touching the gesture). */

@@ -30,18 +30,18 @@ extern bool gauge_awake(void *dev);
    *out, 2 bytes little-endian. 0 on success; negative errno otherwise (-22 for NULL arguments), *out untouched. */
 extern int gauge_read_raw(void *dev,unsigned reg,uint16_t *out);
 
-/* TMG19 charge hold: NuttX clock_systime_ticks, the system tick (100 us) as 64 bits in r0:r1; 0 when the timer is missing.
+/* The charge hold: NuttX clock_systime_ticks, the system tick (100 us) as 64 bits in r0:r1; 0 when the timer is missing.
    No arguments, no lock; the gauge work-queue worker calls it itself. */
 extern uint64_t gauge_ticks(void);
 
-/* TMG20 charge limit: SetChargerType's word (charge block +0x118) through stock's getter: 0 no source, 1 USB, 2 box.
+/* The charge limit: SetChargerType's word (charge block +0x118) through stock's getter: 0 no source, 1 USB, 2 box.
    No arguments, read under BASEPRI, no lock. Every insertion stores 1; it
    becomes 2 at the first frame on the charger link, from the charging case or the TypeC charging clip alike, and
    stays 2 until the next plug-out. Reported to the phone only; the limit never acts on it. */
 extern int gauge_charger_type(void);
 
-/* TMG20 charge limit: the displayed level (0..100) as the charger link sends it, byte +0x14 of stock's battery topic
-   (no arguments; R5.1). Called only from battery_report_batt, which replaces stock's call of it at
+/* The charge limit: the displayed level (0..100) as the charger link sends it, byte +0x14 of stock's battery topic
+   (no arguments). Called only from battery_report_batt, which replaces stock's call of it at
    the opcode-1 Batt Report (edit "Call site batt_report"). */
 extern int batt_shown_level(void);
 #endif

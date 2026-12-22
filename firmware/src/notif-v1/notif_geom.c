@@ -1,10 +1,10 @@
-/* TMG23: the notification card's geometry.
+/* The notification card's geometry.
 
    Square corners, the 1 px border kept, padding 4 on all four sides, a 532 px card, title
    and body without the 32 px indent (they start under the 24 px icon; the app name stays beside it), the card 6 px
    higher. At 16 px the title and body get 522 px instead of 472, the full card is 168 px tall instead of 178, and the
    dismiss pill drops below the card (its own rule: below when the card's bottom + 8 + the pill fits the page root),
-   so it no longer covers the last body line.
+   so it does not cover the last body line.
 
    Two stock calls in the card's align step (r4 = the page there) are retargeted; addresses and the census of callers
    are in tests/notif_geom_image_test.py:
@@ -18,7 +18,7 @@
      which needs +0x61 == 1 (notif_card_lift_y tests it again), so a kind-4 card keeps y 8; the slide-in reads the
      aligned y and starts from minus the card's height, so it follows.
 
-   What the layout writes on every pass and this code reads back (GEOMETRY.md 1.2 to 1.4, read on the layout's bytes,
+   What the layout writes on every pass and this code reads back (read on the layout's bytes,
    which tests/notif_geom_image_test.py pins): the content bottom as the container's height; each label shown or hidden
    (hidden first, then shown when it has text); the reply bar shown or hidden, at its width; the panel at width W (524,
    or 472 for smartflight). From these alone, with the constants below:
@@ -58,14 +58,14 @@
    default). A card that does not take the geometry gets all four back here, so it is drawn exactly as stock draws it,
    and the page's labels, which stock builds once and reuses for every item, never keep lens-mid into a stock card.
 
-   The kind-4 widget (1.0.7.22; the card re-read NOTIF-CARD-10722-REREAD.md, R2-9; tests/notif_geom_image_test.py pins
+   The kind-4 widget (1.0.7.22; tests/notif_geom_image_test.py pins
    its writers): on the first kind-4 show of a run it saves the panel's radius and sets 12, and at the head of the next
    show_item of another kind, before the fill and this code, it writes the saved radius back. After a geometry card
    (radius 0) a kind-4 card saves 0; the restore below, at that kind-4 card's align step, sets 12 and the icon's opa
-   back to 255, so took_geometry no longer holds. If G then turns false (or turned false before the kind-4 card), the
+   back to 255, so took_geometry is false from then on. If G then turns false (or turned false before the kind-4 card), the
    next card of another kind gets the saved 0 back and this code writes nothing: square corners from then on, a
    cosmetic defect that needs a G true-to-false change and a kind-4 card in one boot. With G true throughout it does not
-   occur. A fix waits for an emulator observation of that sequence.
+   occur. The sequence was read in the code, not observed.
 
    When it applies (notif_geom_applies): the top card only (the page's item copy, written by the show handler on every
    path to show_item, has +0x60 != 0 and +0x61 == 1: the test the language callback makes before it re-runs the layout;
@@ -78,20 +78,20 @@
    The guard: both entries read G (notif_card_on, the board
    guard's per-boot decision) after their stock call and their loads, and before any other call. G false writes nothing:
    notif_card_geometry returns after the stock layout pass (not even the restore below runs: it would rewrite values
-   stock already holds), and notif_card_lift_y gives stock's y, so the align step is TMG22's. One exception (TMG24 F2):
+   stock already holds), and notif_card_lift_y gives stock's y, so the align step is stock's. One exception:
    when G turns false later in a boot (the guard walk's 512-timer cap) on a card object that took the geometry earlier
    in that boot (took_geometry: a card font exists and the icon holds opa 0x77), the restore below runs, so the four
-   styles the layout never rewrites go back to stock's with the font S2t puts back; a boot whose G is false throughout
+   styles the layout never rewrites go back to stock's with the font notif_card_measure_font puts back; a boot whose G is false throughout
    has no card font, so there it writes nothing. With G true the geometry and
    the lift apply only when this card's labels already carry the card font (notif_card_font_on), which only the card
    layout's pass sets (notif_card.c); otherwise again nothing is written and the y is stock's. So the first layout pass
    after the guard's decision moves the font, the geometry, pitch 18 and the lift together, and an align step after the
    decision on an item laid out before it (onShow's re-show) keeps the whole card stock. The restore path below then
-   runs only on a G-true pass whose labels carry the card font, as before for a reused card object.
+   runs only on a G-true pass whose labels carry the card font (a reused card object).
    The stepped intensity above sits behind the same two returns: with G false, or before this card's labels
    carry the card font, neither the app name's colour nor the icon's opa is written, so a tripped, off or pre-decision
    boot keeps stock's lens-full and opa 255 (guard off = stock colours). Writing the icon's opa
-   there would also add a local style property, and so an allocation, that TMG22 never makes (stock gives the icon
+   there would also add a local style property, and so an allocation, that stock never makes (it gives the icon
    none). */
 #include "notif-v1/notif_geom.h"
 #include "notif-v1/notif_stock.h"
@@ -140,12 +140,12 @@ static void intensity(const uint8_t *page, int on)
   if (icon) menu_opa(icon, (uint8_t)(on ? NOTIF_GEOM_ICON_OPA : NOTIF_GEOM_STOCK_OPA), SEL_MAIN);
 }
 
-/* TMG24 F2: G went from true to false within this boot (the guard's
+/* G went from true to false within this boot (the guard's
    walk of at most 512 timers), and this card object took the geometry on an earlier G-true pass. Its icon then holds opa
    0x77, which only intensity() writes on a geometry card (nothing in stock's card code writes the icon's opa; the census
    is in tests/notif_geom_image_test.py) and which no G-true pass leaves on a card that keeps stock. Read only. A card font
    exists only after a G-true pass this boot (notif_card.c notif_card_font_made), so on a boot whose G is false throughout
-   (tripped, off, before the decision) this is one slot lookup, as S2t's G-false branch makes, and no getter call: nothing is written. */
+   (tripped, off, before the decision) this is one slot lookup, as notif_card_measure_font's G-false branch makes, and no getter call: nothing is written. */
 static int took_geometry(const uint8_t *page)
 {
   if (!notif_card_font_made()) return 0;     /* no G-true pass this boot */

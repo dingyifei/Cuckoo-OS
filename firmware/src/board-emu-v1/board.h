@@ -1,6 +1,6 @@
 #ifndef TIO_BOARD_EMU_H
 #define TIO_BOARD_EMU_H
-/* EMU-ONLY (emulator only, never a release, never a device): the P3e custom board (1.0.5.12 emulator prototype) ported to
+/* EMU-ONLY (emulator only, never a release, never a device): a custom board on
  * stock 1.0.6.11. Our own 540x220 view sits over the stock BoardView inside the stock ViewManager; the stock BoardView keeps
  * running underneath, so DashboardManager pushes and the stock data path keep working. board.c refuses to compile unless
  * build.py says the tree is emuOnly (TIO_EMU_ONLY=1, TIO_RELEASE_LABEL = the EMU-ONLY-<NAME> label of RELEASE).
@@ -40,24 +40,24 @@
 #define TB_STD_STRING_LONG_DATA 8u       /* std::string long form: the data pointer word */
 #define TB_STD_VECTOR_END 4u             /* std::vector {begin, end, cap}: the end pointer word */
 
-/* P3e's board, unchanged: three pages (1 clock and battery, 2 todo titles, 3 schedule titles), up to three rows of up to
+/* Three pages (1 clock and battery, 2 todo titles, 3 schedule titles), up to three rows of up to
  * 39 bytes each, a 100 ms UI tick for the clock seconds and the battery text. */
 #define TB_PAGES 3u
 #define TB_ROWS 3u
 #define TB_TXT 40u
 #ifndef TB_TICK_MS
-#define TB_TICK_MS 100u                  /* P3e's 100 ms */
+#define TB_TICK_MS 100u                  /* the tick */
 #endif
 #define TB_W 540
 #define TB_H 220
 
-/* Where the board's wheel keys are taken. 0 (default, P3e): at the stock BoardView key
+/* Where the board's wheel keys are taken. 0 (default): at the stock BoardView key
  * handler (m8_hook_board_event), after stock's Do Not Disturb overlay, wake and screen gates. 1: first, in m8_hook_vm_event's
  * module chain (tb_vm_event), before those gates; tb_vm_event then reproduces the first two gates only. */
 #ifndef TB_KEYS_IN_VM_CHAIN
 #define TB_KEYS_IN_VM_CHAIN 0
 #endif
-/* 1 puts P3e's cover step back into the tick, as a safety net for stock children that appear outside
+/* 1 puts the cover step into the tick too, as a safety net for stock children that appear outside
  * show and applyDashboardUpdate. 0 (default, the goal): cover only at show, at applyDashboardUpdate and at a page change. */
 #ifndef TB_COVER_IN_TICK
 #define TB_COVER_IN_TICK 0

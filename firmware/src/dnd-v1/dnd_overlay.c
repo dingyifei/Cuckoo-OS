@@ -1,4 +1,4 @@
-/* TMG25: the focus mode ("Do Not Disturb") overlay in our art style and font. What it does and why: dnd_overlay.h. */
+/* The focus mode ("Do Not Disturb") overlay in our art style and font. What it does and why: dnd_overlay.h. */
 #include <stddef.h>
 #include "dnd_overlay.h"
 #include "dnd_stock.h"

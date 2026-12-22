@@ -1,9 +1,9 @@
 /* Storage and hashing for the backup refresh on stock 1.0.7.22 (target.h). Every stock call here is a link.ld row
  * with a newOnly row and a ledger row (firmware-research/recovery-10722). Facts used, all static reads of the .22 AP:
- * NuttX open flags 1 read, 2 write, 3 read/write, 4 create, 8 exclusive, 0x20 truncate (CHECK-Q1 Q1-39); lstat mode
- * at +8 and a 64-bit size at +32 (ledger "File boundaries", reread: the littlefs stat op ORs 0x8000 into +8 and
- * stores the size at +0x20 for a regular file); statfs f_type at +0, littlefs 0x0a732923 (Q1-40);
- * rename over an existing name is not atomic and close syncs only the last reference (CHECK-Q1 items 1 and 3), so
+ * NuttX open flags 1 read, 2 write, 3 read/write, 4 create, 8 exclusive, 0x20 truncate; lstat mode
+ * at +8 and a 64-bit size at +32 (the littlefs stat op ORs 0x8000 into +8 and
+ * stores the size at +0x20 for a regular file); statfs f_type at +0, littlefs 0x0a732923;
+ * rename over an existing name is not atomic and close syncs only the last reference, so
  * storage.c only renames onto absent names and syncs explicitly; lseek takes a 64-bit offset and whence on the stack. */
 #include "target.h"
 #include <string.h>
@@ -107,7 +107,7 @@ static int t_write(void *ctx,int fd,const void *src,unsigned n){
 }
 static int t_sync(void *ctx,int fd){(void)ctx;return tap_fs_fsync(fd)?fail():0;}
 static int t_close(void *ctx,int fd){(void)ctx;return re_close(fd)?fail():0;}
-/* Stock's own pattern for an existing file (CHECK-Q1 Q1-33, open flags 3): no create, no truncate,
+/* Stock's own pattern for an existing file (open flags 3): no create, no truncate,
  * fsync, then a checked close. */
 static int t_sync_existing(void *ctx,const char *path){
     (void)ctx;

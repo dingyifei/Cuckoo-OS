@@ -17,14 +17,14 @@ extern void fm_language_changed(void),fm_sync(void *);
 #include "lang_files.inc"
 #include "../image-upload-test/native_file_bridge.h"
 #include "../navigation-runtime-v1/menu9.h"
-/* TMG23: the shared card predicate
+/* The shared card predicate
  * tio_card_up and the indev walk tio_indev_of_type (notif-v1/notif_card_up.c). */
 #include "notif-v1/notif_card_up.h"
 #include "font-v1/font_test.h"   /* tft_text_size */
 #include <stddef.h>
 #include <string.h>
 #if TIO_BOARD_STORE
-/* EMU-ONLY board stage 4a (BUILD-STAGE4.md A4, A5, A7): the stored record's block, its two exports, its file I/O and the
+/* EMU-ONLY board: the stored record's block, its two exports, its file I/O and the
  * board message family. Everything of it in this file sits inside #if TIO_BOARD_STORE (firmware_profile.h: an emuOnly
  * tree only): a device tree built from this file gains no store, no bank file and no message family. */
 #include "../board-emu-v2/tb_cfg.h"
@@ -40,7 +40,7 @@ extern void *fm_system(void *);
 #if TIO_BOARD
 extern bool tb_guard_on(void);   /* board-emu-v2/tb_guard.c: this boot's guard decision exists and is on */
 #endif
-extern bool lock_on_ui_thread(void);   /* lock-v1/lock_native.c (TMG24 F6): the caller is on the LVGL thread */
+extern bool lock_on_ui_thread(void);   /* lock-v1/lock_native.c: the caller is on the LVGL thread */
 extern unsigned tgr_ota_status(void *);
 extern bool nav_bonded(void *),nav_folded(void *),focus_screen_on(void);
 extern int nav_connection(unsigned),tdp_rnlink_send(unsigned,const uint8_t *,unsigned,void *);
@@ -66,9 +66,9 @@ typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguag
  TKFEnd end;   /* the same turn, for the list's joined ends (tio_knob_wrap) */
 #endif
 #if TIO_BOARD_STORE
- TBCfgBlock *board;   /* stage 4a: the stored record's block (heap, made once, never freed); NULL until the board or its family needs it */
+ TBCfgBlock *board;   /* the stored record's block (heap, made once, never freed); NULL until the board or its family needs it */
 #elif TIO_BOARD
- uint8_t board_last_app;   /* stage 4b: the last app the board opened, 0 = none (RAM only, as in the store's block) */
+ uint8_t board_last_app;   /* the last app the board opened, 0 = none (RAM only, as in the store's block) */
 #endif
 } Control;
 static void tick(void *);
@@ -106,7 +106,7 @@ static Control *control(void){
  void *t=NULL;for(unsigned j=0;j<512;j++){t=stream_timer_next(t);if(!t)break;if(*(void(**)(void*))((uint8_t*)t+TIO_STOCK_TIMER_CB)==tick){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_USER);return c&&c->magic==0x54475231&&c->timer==t?c:NULL;}if(j==511)return NULL;}
  Control *c=stream_memalign(8,sizeof *c);if(!c)return NULL;memset(c,0,sizeof *c);c->magic=0x54475231;c->timer=stream_timer_create(tick,1000,c);if(!c->timer){stream_free(c);return NULL;}c->menu.stored=(TMLStored){.rows=3,.bank=1,.readable=true};tt_default(&c->tiles.stored.config);c->tiles.stored.bank=1;c->tiles.stored.readable=true;tt_compact(&c->tiles.stored.config,&c->active);c->text_due=true;
 #if TIO_BOARD_STORE
- native_log(1,0,0,0,"[TurboBoard] control made by=%s",board?"board":"other");   /* stage 4a, A5: who made the controller */
+ native_log(1,0,0,0,"[TurboBoard] control made by=%s",board?"board":"other");   /* who made the controller */
 #endif
  return c;
 }
@@ -122,10 +122,10 @@ static Control *find(void){
 /* The live knob detent D (knob_detent.h): the D of the stored menu record. Once the menu has loaded the settings that record is in the control state;
  * before that (no control state yet, or one the first menu show has not filled) it is read from the same two-bank file through the same loader the menu
  * uses (tml_load), so the status, the wheel inputs and the remote step answer the same before the menu is first shown as after. It is 400 only when nothing
- * readable is stored. No control state is created and nothing is written. TMG24: the D of the first load in which both banks read
+ * readable is stored. No control state is created and nothing is written. The D of the first load in which both banks read
  * without an I/O error is kept in the lock's heap state (lock_knob_detent_slot) until the next write through tml_io (menu_files.inc), so
- * the held knob path (tgr_knob_held) no longer reads the files on every read. A load with a read error is not kept and is read again
- * next time, as before; with no lock state (slot NULL) every read loads, as before. */
+ * the held knob path (tgr_knob_held) does not read the files on every read. A load with a read error is not kept and is read again
+ * next time; with no lock state (slot NULL) every read loads. */
 /* The kept word is the D in its low KNOB_D_BITS bits and the fast-turn level above them, as 1 + the level (0 reads as the default). */
 enum {KNOB_D_BITS=12};
 _Static_assert(TML_DETENT_MAX<(1<<KNOB_D_BITS)&&(TML_FAST_LEVELS<<KNOB_D_BITS)<=UINT16_MAX,"D and the level fit the kept word");
@@ -165,7 +165,7 @@ bool tio_knob_wrap(void){
  tkf_stop(&c->fast);tkf_end_stop(&c->end);return true;
 }
 #endif
-/* TMG23 card hold (lock-v1 wheel_read_held, its only caller), LVGL thread, called on each held wheel read that read at least
+/* The card hold (lock-v1 wheel_read_held, its only caller), LVGL thread, called on each held wheel read that read at least
  * one knob sample. The hold withholds the knob's raw counts from m8_hook_wheel, so a phone-started calibration session would
  * end FINISHED with a short count: an ACTIVE session is cancelled here instead (the phone reports "canceled", as for an
  * open detail view). One find(); the live detent is returned exactly as tio_knob_detent() returns it. */
@@ -274,7 +274,7 @@ static void text_tick(Control *c){
 }
 static void tick(void *t){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_USER);
 #if TIO_BOARD_STORE
- if(c)board_tick(c);   /* stage 4a: the token's expiry, and the 10 s load retry while the store is not ready */
+ if(c)board_tick(c);   /* the token's expiry, and the 10 s load retry while the store is not ready */
 #endif
  if(c){bool ok=allowed();tk_poll(&c->knob,stream_tick(),ok&&c->menu_app&&fm_menu_plain(c->menu_app));if(!input_allowed()||(uint32_t)(stream_tick()-c->gate.seen)>15000)memset(&c->gate,0,sizeof c->gate);if(!ok||(uint32_t)(stream_tick()-c->menu.issued)>120000)c->menu.token=0;if(!ok||(uint32_t)(stream_tick()-c->tiles.issued)>120000)c->tiles.token=0;text_tick(c);}
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
@@ -284,11 +284,11 @@ static void tick(void *t){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_US
 #endif
 }
 /* The input device of an LVGL type (2 = the keypad, 4 = the encoder) is tio_indev_of_type (notif-v1/notif_card_up.c), the
- * same 16-step walk this file had, shared with the knob paging callback. */
+ * 16-step walk that the knob paging callback uses too. */
 /* Raw counts for one remote step. In the launcher it is D, the live detent (tio_knob_detent), 300 to 600. On 1.0.7.22 stock's app list takes 295
  * to 882 counts from rest as one app, so D is one app there, past an end too; the TIO pages (wheel_input.h, music_input.h) take D as one step.
  * In stock apps the simulated encoder step moves one item; the raw counts feed the input service's accumulator (threshold 900, path not
- * decoded); 600 (TK_DETENT_LEGACY) is kept from TMG11. */
+ * decoded); 600 (TK_DETENT_LEGACY) is the detent of older firmware. */
 static unsigned inject_counts(void){const char *top=nav_top_app();return top&&!strcmp(top,"com.rayneo.liteos.launcher")?tio_knob_detent():TK_DETENT_LEGACY;}
 static unsigned inject(unsigned op){
  if(!input_allowed())return TGR_BLOCKED;
@@ -304,11 +304,11 @@ static unsigned inject(unsigned op){
   const int counts=(int)inject_counts();
   struct raw_sample {int32_t x,y;uint64_t time;} raw={driver[TIO_STOCK_ENCODER_REVERSE]?step*counts:-step*counts,0,(uint64_t)stream_tick()*1000};
   _Static_assert(offsetof(struct raw_sample,time)==8&&sizeof raw==16,"raw wheel sample {int32 x,y; uint64 time_us}");
-  /* TMG23 (DESIGN-R2.md section 5): over a plain notification card that owns the knob (the wheel hold's predicate) only the
-   * LVGL step goes on, as the hold does for the real knob; the card pages and the screen behind it stays still. TMG24 F6:
-   * the predicate reads G (tb_guard_on), which is safe only on the LVGL thread (tb_guard.c's store order); this file's
+  /* Over a plain notification card that owns the knob (the wheel hold's predicate) only the
+   * LVGL step goes on, as the hold does for the real knob; the card pages and the screen behind it stays still.
+   * The predicate reads G (tb_guard_on), which is safe only on the LVGL thread (tb_guard.c's store order); this file's
    * "UI thread" rule is checked first (lock_on_ui_thread: the held wheel read's task id), and off that thread, or before a
-   * held read recorded it, the card counts as not up: the raw sample goes out, as on TMG22, and G is not read. */
+   * held read recorded it, the card counts as not up: the raw sample goes out and G is not read. */
   if(c){c->remote_ms=stream_tick();c->remote_step=true;}
   native_report_activity();if(c)c->synthetic_depth++;if(!(lock_on_ui_thread()&&tio_card_up(d)))tgr_raw_wheel(&raw);tgr_sim_wheel(step);if(c)c->synthetic_depth--;return TGR_OK;
  }
@@ -333,7 +333,7 @@ void tgr_native_message(const TIONativeMessage *m){
  if(battery_native_message(m->data,m->bytes))return;   /* TBQ: (battery readout, read-only) has its own gate and answers while locked */
  if(dump_native_message(m->data,m->bytes))return;   /* TDQ: (flash dump, read-only) has its own gate and refuses while locked */
  if(shell_native_message(m->data,m->bytes))return;   /* TSQ: (glasses shell, read-only) has its own gate and refuses while locked */
- if(media_native_message(lock_media_ui(),m->data,m->bytes,allowed()))return;   /* TMS: (TMG24 music switch); "off" needs no gate */
+ if(media_native_message(lock_media_ui(),m->data,m->bytes,allowed()))return;   /* TMS: (the music switch); "off" needs no gate */
  uint8_t raw[32];TMLCommand layout;
  if(tml_uncarrier(m->data,m->bytes,raw,false)){
   if(!tml_decode(raw,sizeof raw,&layout))return;
@@ -360,7 +360,7 @@ void tgr_native_message(const TIONativeMessage *m){
 #if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
   if(tlg_state_accept(&c->language,&flag,allowed(),&tls_io,&reply))fm_language_changed();
 #else
-  if(tlg_state_accept(&c->language,&flag,allowed(),&tls_io,&reply)){fm_language_changed();m8_menu_relabel();}   /* 1.0.7.22: stock relabels the module tiles (step 4c) */
+  if(tlg_state_accept(&c->language,&flag,allowed(),&tls_io,&reply)){fm_language_changed();m8_menu_relabel();}   /* 1.0.7.22: stock relabels the module tiles */
 #endif
   uint8_t out[74];tlg_reply_encode(raw,&reply);tlg_carrier(out,raw,true);
   (void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,sizeof out,NULL);return;
@@ -383,12 +383,12 @@ unsigned tio_board_last_app(void){Control *c=find();return c?c->board_last_app:0
 void tio_board_last_app_set(unsigned app){Control *c=find();if(!c||!tb_app_rememberable(app))return;c->board_last_app=(uint8_t)app;}
 #endif
 #if TIO_BOARD_STORE
-/* ---- EMU-ONLY board stage 4a (BUILD-STAGE4.md A4, A5, A7): the stored record ----
+/* ---- EMU-ONLY board: the stored record ----
  * The block (tb_cfg.h TBCfgBlock, about 2,870 bytes) hangs off the controller: allocated once, by the first caller that
  * needs it (the board's show through tio_board_record_prepare, or a board message), never freed. The two exports serve the
  * board; tb_cfg_message is called from menu10.c's m8_hook_message after tc_native_message and before tgr_native_message. */
 extern int td_gettid(void);
-extern volatile uint8_t stock_pref_force_sync;   /* link.ld (board5a, emuOverlay): RAM byte, nonzero while an OTA runs */
+extern volatile uint8_t stock_pref_force_sync;   /* link.ld (emuOverlay): RAM byte, nonzero while an OTA runs */
 static const char *const tb_board_paths[]={"/mnt/nand_data/turbo_board_v1_0.cfg","/mnt/nand_data/turbo_board_v1_1.cfg"};
 static void *board_alloc(void *ctx,size_t n){(void)ctx;return stream_memalign(8,n);}
 static void board_release(void *ctx,void *p){(void)ctx;stream_free(p);}
@@ -412,7 +412,7 @@ static bool board_file_kill(void *ctx,unsigned bank){
  if(ok&&tap_fs_fflush(f))ok=false;if(ok){int fd=tap_fs_fileno(f);if(fd<0||tap_fs_fsync(fd))ok=false;}if(tap_fs_fclose(f))ok=false;return ok;
 }
 static const TBCfgIO board_io={NULL,board_file_read,board_file_write,board_file_kill,board_alloc,board_release};
-/* The trace of every change of the active record (A6's record line, written here, where the block's file_gen is known). */
+/* The trace of every change of the active record (written here, where the block's file_gen is known). */
 static void board_changed(const TBCfgBlock *b,const char *by){
  size_t n=tb_cfg_active_len(b);uint32_t rgen=n?tb_cfg_rd32(b->slot[b->active]+TB_FILE_HEAD+TB_REC_GENERATION):0u;
  native_log(1,0,0,0,"[TurboBoard] record serial=%u len=%u fgen=%u rgen=%u active=%u newest=%u ready=%u by=%s",(unsigned)b->serial,(unsigned)n,(unsigned)b->file_gen,(unsigned)rgen,(unsigned)b->active,(unsigned)b->newest,(unsigned)b->ready,by);
@@ -436,7 +436,7 @@ const uint8_t *tio_board_record(size_t *len,uint32_t *serial){
 }
 /* The board's show and tb_cfg_message only: may create the controller, allocate the block, run the first load. */
 void tio_board_record_prepare(void){(void)board_block(control_by(true),"prepare");}
-/* EMU-ONLY board stage 4b (BUILD-STAGE4.md B6, B9): the last-app memory, one byte in the block. Both use find() and never
+/* EMU-ONLY board: the last-app memory, one byte in the block. Both use find() and never
  * control(): with no controller or no block the getter returns 0 and the setter does nothing. The setter refuses Recorder,
  * Live captions, the app list, quick actions, the schedule list and the test ids (tb_app_rememberable); 0 clears. */
 unsigned tio_board_last_app(void){Control *c=find();return c&&c->board?c->board->last_app:0u;}
@@ -454,8 +454,8 @@ static void board_emit(const TBCfgPacket *a,uint8_t *raw,size_t rawcap,uint8_t *
 #if TB_CFG_GATE && (!defined(TB_TRACE) || TB_TRACE)
 /* TB_TRACE lives in board.h, which this file does not include: only -DTB_TRACE=0 turns this line off (the other cfg lines
  * of this file print whatever TB_TRACE is). gate_ota= is the gate's OTA status (tgr_ota_status); ota_byte= is the
- * force-sync byte that blocks BEGIN, COMMIT and RESET inside an open gate (A7).
- * Trace only (harness request): when the gate refuses a board op, the first of gate_top()'s conditions that fails, read
+ * force-sync byte that blocks BEGIN, COMMIT and RESET inside an open gate.
+ * Trace only: when the gate refuses a board op, the first of gate_top()'s conditions that fails, read
  * again in gate_top()'s order right after the refusal (a condition can change between the two reads; the line then says
  * refused=none). The names: monitors (no monitor, input, link or system object), ota (tgr_ota_status nonzero), bonded,
  * connection (nav_connection(TIO_STOCK_LINK_CONNECTED) false), folded, pin (the PIN lock), top (no top app, or one not
@@ -478,7 +478,7 @@ static void board_gate_trace(const TBCfgPacket *q){
 #endif
 static void board_trace(const TBCfgPacket *q,const TBCfgPacket *a){
  native_log(1,0,0,0,"[TurboBoard] cfg op=%u sid=%08x seq=%u r=%u a=%u b=%u len=%u tid=%d",(unsigned)q->op,(unsigned)a->sid,(unsigned)q->seq,(unsigned)a->result,(unsigned)a->a,(unsigned)a->b,(unsigned)q->length,td_gettid());
- /* A GET reply's bytes, 32 to a line (A11.9: "GET returns the stored bytes in the trace"); 65 bytes on the stack. */
+ /* A GET reply's bytes, 32 to a line; 65 bytes on the stack. */
  static const char hex[]="0123456789abcdef";
  for(size_t at=0;at<a->length;at+=32){char line[65];size_t k=a->length-at<32?a->length-at:32;
   for(size_t i=0;i<k;i++){line[2*i]=hex[a->data[at+i]>>4];line[2*i+1]=hex[a->data[at+i]&15];}line[2*k]=0;

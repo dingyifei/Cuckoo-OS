@@ -1,6 +1,6 @@
 #ifndef TIO_RECOVERY_HOOKS_H
 #define TIO_RECOVERY_HOOKS_H
-/* The backup refresh's hooks on stock 1.0.7.22 (DESIGN.md "Launch and admission on the app task", rulings 2 to 4).
+/* The backup refresh's hooks on stock 1.0.7.22: launch and admission on the app task.
  *
  * Five call sites are retargeted (build-inputs.json edits, each also a newOnly row with its stock context):
  *   service init   the update service's boot resume, its one call in the service's init: bind this boot's block, then
@@ -19,7 +19,7 @@
  *
  * The stock calls are link.ld rows, each a newOnly row in build-inputs.json and a row in
  * firmware-research/recovery-10722/abi.json (the confirm, cleanup, service init, starts, reply and record read), read in
- * the stock 1.0.7.22 AP: CHECK-Q2 Q2-05, Q2-08, Q2-12, Q2-20; LEDGER.md "Ordinary transfer routes". */
+ * the stock 1.0.7.22 AP. */
 #include "target.h"
 #include "flow.h"
 #include "refresh.h"
@@ -45,7 +45,7 @@ extern void *stream_memalign(size_t,size_t);
 extern void stream_free(void *);
 extern void *lock_dump_any(void);                  /* lock-v1/lock_native.c: the flash copy's state (TDDState), any thread */
 
-/* The boot record (re_word offsets and values, CHECK-Q2 Q2-05; LEDGER.md "Checked reads"). */
+/* The boot record (re_word offsets and values, read in the stock AP). */
 #define BR_REC_MAGIC_AT 0x20u
 #define BR_REC_STATE_AT 0x24u
 #define BR_REC_MAGIC 0x4f544156u
@@ -53,7 +53,7 @@ extern void *lock_dump_any(void);                  /* lock-v1/lock_native.c: the
 #define BR_REC_PEND 0x50454e44u
 #define BR_REC_ADOP 0x41444f50u
 /* The update service object (the getter's object, passed to the init, the starts and the reply): the busy fields a new
- * refresh needs all zero (LEDGER.md "Veto starting a refresh", FINDINGS.md section 2) and the pending reply word. Widths as
+ * refresh needs all zero and the pending reply word. Widths as
  * stock stores them: +0x21cb2 is a halfword (strh in the type 4 start), the others bytes. */
 #define BR_OTA_PENDING_REPLY 0x22184u
 #define BR_OTA_BUSY {{4,1},{0x21cb0,1},{0x21cb2,2},{0x21cb4,1},{0x21cc4,1},{0x21cc5,1},{0x21cc6,1},{0x21cc7,1}, \

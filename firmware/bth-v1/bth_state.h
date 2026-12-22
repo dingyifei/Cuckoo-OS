@@ -4,16 +4,16 @@
  * "motion seen" and the previous window's latest accel sample (3 x f32). Where it lives depends on the stock base.
  *
  * Stock 1.0.6.11: 24 bytes of BTH RAM, [0x2304e528, 0x2304e540), directly above stock's .bss. No stock code, pool or
- * data word points into it (re/M3-STATIC.md, Block E e2-img.md §2); the next referenced address is 0x2304e540. The
+ * data word points into it (static reading); the next referenced address is 0x2304e540. The
  * build moves stock's .bss clear-end literal from 0x2304e528 to 0x2304e540 (edit "Hook state cleared at boot"), so
  * stock's own reset path zeroes these words at every boot: the hook is off after every boot and nothing is ever
  * stored.
  *
- * Stock 1.0.7.22 (since TMG27, owner decision 1 of 2026-12-16: the worn lock is folded + head motion; build-inputs.json
- * bth block, its two raw edits are the literal moves below). The placement still needs the emulator write watch (no
- * stock writer in either window) and the owner's device check C18; if the watch shows a stock writer, the tree ships
- * without the bth block and the lock stops offering head motion (lock_native.c LOCK_MOTION). Private notes
- * headmotion-1/_SYNTHESIS.md §3 and PORT-BTH-10722.md. The old interval is inside stock's new .bss clear [0x230105b8, 0x2304e8d8), so the state is split:
+ * Stock 1.0.7.22 (TMG27 and later; the worn lock uses the fold state and head motion). The two raw edits of the
+ * build-inputs.json bth block are the literal moves below. Neither window may have a stock writer, which
+ * static reading alone cannot prove; an emulator write watch on both windows tests it. A tree
+ * without the bth block has no head motion, and the lock then does not offer it (lock_native.c LOCK_MOTION).
+ * The 1.0.6.11 interval is inside stock's new .bss clear [0x230105b8, 0x2304e8d8), so the state is split:
  *  - the enable word in the 8-byte pad [0x2304e8d8, 0x2304e8e0) between stock's .bss end and trace ring A. The build
  *    moves the .bss clear-end literal from 0x2304e8d8 to 0x2304e8e0, so stock's reset path zeroes it at every boot and
  *    the hook is off after every boot, as on 1.0.6.11;

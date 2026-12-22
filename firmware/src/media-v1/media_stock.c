@@ -1,4 +1,4 @@
-/* Device binding of the AMS core (DESIGN-v2.1.md §1-§3): the stock GATT calls, ANCS's discovery byte and the word
+/* Device binding of the AMS core: the stock GATT calls, ANCS's discovery byte and the word
  * stores. Device build only; the host tests use fakes behind the same TMAStock. */
 #include "media_stock.h"
 #include "media_ams.h"
@@ -61,7 +61,7 @@ static void s_restore(void *ctx, unsigned mask) {
   if (mask & TMA_W_NOTIFY) *word(a, TMA_OFF_NOTIFY) = (uint32_t)(uintptr_t)stock_ancs_on_notify;
 }
 static uint32_t s_now(void *ctx) { (void)ctx; return stream_tick(); }
-/* TMG25, control thread only: ANCS's mutex, the order stock's own Control Point write uses (this mutex, then the client's). */
+/* Control thread only: ANCS's mutex, the order stock's own Control Point write uses (this mutex, then the client's). */
 static int s_lock(void *ctx) { const TMAAddr *a = ctx; return a && a->mutex ? stock_mutex_lock((void *)(uintptr_t)a->mutex) : -1; }
 static void s_unlock(void *ctx) { const TMAAddr *a = ctx; if (a && a->mutex) (void)stock_mutex_unlock((void *)(uintptr_t)a->mutex); }
 
@@ -76,7 +76,7 @@ bool tma_words_stock(const TMAAddr *a) {
          *word(a, TMA_OFF_SUBSCRIBE) == (uint32_t)(uintptr_t)stock_ancs_on_subscribe &&
          *word(a, TMA_OFF_NOTIFY) == (uint32_t)(uintptr_t)stock_ancs_on_notify;
 }
-/* C3: called by tma_install after `installed` is published with release ordering. */
+/* Called by tma_install after `installed` is published with release ordering. */
 void tma_words_publish(void *ctx) {
   const TMAAddr *a = ctx;
   *word(a, TMA_OFF_DISCONNECT) = (uint32_t)(uintptr_t)tmh_disconnect;
@@ -86,5 +86,5 @@ void tma_words_publish(void *ctx) {
   *word(a, TMA_OFF_NOTIFY) = (uint32_t)(uintptr_t)tmh_notify;
 }
 
-/* TMG25, LVGL thread: arg NULL and len 0, always (the control loop frees a non-NULL arg after the call); ctx 0, the control queue. */
+/* LVGL thread: arg NULL and len 0, always (the control loop frees a non-NULL arg after the call); ctx 0, the control queue. */
 int tma_ctl_post(uint8_t code) { return stock_ctl_post(tmh_rc_run, code, NULL, 0, 0); }

@@ -18,7 +18,7 @@ static void line(uint8_t *p,int w,int h,TNXY a,TNXY b,int radius,uint8_t gray){
 /* ---- LensNav layout (docs/design-system/screens/LensNav.dc.html, proposed column, halved) ---------------------
  * Priority rises toward the bottom (tio_ui.h bands): band T the road being passed (lens-mid), band M the trip line
  * (lens-high), band B the turn glyph, distance and instruction (lens-full) with the road to take under it. The map
- * keeps the right column, anchored to the bottom of band B. The TMG6 clock footer is gone: the arrival time joins the
+ * keeps the right column, anchored to the bottom of band B. There is no clock footer: the arrival time joins the
  * trip line. Nothing is drawn in the reserved rows; no label is below 16 px. */
 #define NV_ICON_X TIO_INSET_X                                    /* 16: glyph column */
 #define NV_ICON_Y (TIO_PAGE_M1+2)                                /* 114: inside band B */

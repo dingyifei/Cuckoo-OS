@@ -1,4 +1,4 @@
-/* Q3 worker over RWOps (on the target: target_launch.c, target_io.c and task_walk.c). Only the dispatcher launches and admits; workers do
+/* The refresh worker over RWOps (on the target: target_launch.c, target_io.c and task_walk.c). Only the dispatcher launches and admits; workers do
  * not post a message, touch the UI or rely on a reset notification. */
 #include "worker.h"
 #include <string.h>
@@ -61,8 +61,8 @@ static int put(void *ctx,unsigned i,uint32_t off,const void *p,unsigned n){
     if(i==BR_TEMP&&!off)w->copied_ms=since(w);
     /* br_refresh only writes a counter through this worker after
      * publish() and the final ready check succeed. Never clear a reservation
-     * before retiring verified payloads. Use a named before-clear callback
-     * when this draft is integrated with the core. */
+     * before retiring verified payloads: the test below retires them first
+     * and refuses the write when that fails. */
     if(i==BR_ATTEMPTS_TMP){
         const uint8_t *pair=p;
         if(off||n!=2||pair[0]!=0||pair[1]!=255||w->core.copies!=3||

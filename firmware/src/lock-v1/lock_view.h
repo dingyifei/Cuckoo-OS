@@ -4,7 +4,7 @@
  * PIN, waiting, use phone, failure notice, Unlocked. Drawn through the injected widget table, so it is host-tested with a
  * fake one and rendered by the layout gate (firmware/tests/tmg7_layout_preview.m, Lock) exactly as on the glasses.
  *
- * PIN entry (TMG16): four slots in band B, 80 px apart and centred on the page. The focused slot shows the digit as a
+ * PIN entry: four slots in band B, 80 px apart and centred on the page. The focused slot shows the digit as a
  * drawn numeral (34x50 px, 5 px round strokes, lens-full; tables in lock_glyphs.h, made by tools/lock_glyphs.py), as tall
  * as band B allows above the system caret (tio_caret.h, 24x3, lens-full, 4 px under the glyph). Entered slots are 10 px
  * lens-high dots at the glyph's middle; empty slots are 24x3 lens-track bars on the caret's row. Shapes, never text.
@@ -66,8 +66,8 @@ bool tlv_open(TLKView *,const TNWidgets *,void *surface,void *parent);
 bool tlv_layout(TLKView *,const TLVScene *,unsigned lang);
 bool tlv_draw(TLKView *,const TLVScene *,unsigned lang);
 void tlv_close(TLKView *);
-/* TMG27: the PIN screen's band T labels (hint, time, battery; lens-label, 18 px) may draw in turbo-px16, our 16 px table
- * (pinfont(3): font-v1/font_test.c tft_page_font16, line height 18), instead of stock's 18 px font. lock_native.c asks for it
+/* The PIN screen's band T labels (hint, time, battery; lens-label, 18 px) may draw in turbo-px16, our 16 px table
+ * (font-v1/font_test.c tft_page_font16, line height 18), instead of stock's 18 px font. lock_native.c asks for it
  * once per cover and moves the three labels to it only when covered(font, text) holds for every text they can show in this
  * language: the hint (TT_LOCK_HINT) and the status characters below, which are all that hhmm and percent in lock_view.c write
  * ("--:--", HH:MM, "--%", N%). Otherwise all three keep stock's font, so the screen never mixes the two. covered is

@@ -1,10 +1,10 @@
 #ifndef TURBO_MUSIC_LAYOUT_H
 #define TURBO_MUSIC_LAYOUT_H
-/* LensMusic (docs/design-system/screens/LensMusic.dc.html, components/LyricStack), TMG7; TMG8 never truncates the current lyric.
+/* LensMusic (docs/design-system/screens/LensMusic.dc.html, components/LyricStack). The current lyric is cut only in step 3 below.
  * Kept out of music.c, which is byte-shared with the phone, so no wire or shared-source change.
  * Band T: 36x36 artwork tile and the track in lens-mid at 16 px, replaced by the transient control hint.
  * Band M: the next lyric, one line of 16 px in lens-high. Band B: the current lyric in lens-full, bottom-aligned on y 172.
- * TMG24: the 16 px rows (track, next lyric, and the current lyric's 16 px step) draw in turbo-px16, the notification card's font
+ * The 16 px rows (track, next lyric, and the current lyric's 16 px step) draw in turbo-px16, the notification card's font
  * (music_service.c rows_font), on a boot whose board guard is on, each row only while turbo-px16's table holds its whole text; otherwise
  * that row draws in stock's 16 px font (music_service.c text_px16).
  * The current lyric fits in this order (tm_fit_current): 1) up to 2 lines of 24 px in band B with the next lyric shown;
@@ -84,7 +84,7 @@ static inline bool tm_rows_with(const char *s,unsigned width,unsigned font,unsig
 }
 static inline void tm_two_lines_with(const char *s,unsigned width,unsigned font,char *out,size_t cap,TMAdvance adv){(void)tm_rows_with(s,width,font,2,true,out,cap,adv);}
 static inline unsigned tm_width(const char *s,size_t n,unsigned font){return tm_width_with(s,n,font,tm_advance);}
-/* TMG24 (option b, music_service.c text_px16): whether a 16 px row's text may draw in turbo-px16. Every unit must be one tn_text_unit
+/* For music_service.c text_px16: whether a 16 px row's text may draw in turbo-px16. Every unit must be one tn_text_unit
  * reads and, past ASCII, one `covers` (font-v1 tft_card16_covers) holds. A unit tn_text_unit refuses (U+FFFD, the zero-width and
  * bidi controls U+200B..200F, U+202A..202E, U+2060..206F, C1 controls, bad UTF-8) means stock 16: skipped, it kept a row in turbo-px16
  * with that glyph from turbo-px16's 20 px fallback chain. A '\n' is the row break tm_rows_with puts between the current lyric's wrapped
@@ -94,7 +94,7 @@ static inline bool tm_text_px16(const char *s,TMCovers covers){
  for(size_t n=strlen(s),i=0;i<n;){if(s[i]=='\n'){i++;continue;}uint32_t ch;unsigned k=tn_text_unit(s+i,n-i,&ch);if(!k)return false;if(ch>=128&&!covers(ch))return false;i+=k;}
  return true;
 }
-/* TMG24: the music page's 16 px rows (the next lyric and the current lyric's last step) draw in turbo-px16 when the card font exists, or in
+/* The music page's 16 px rows (the next lyric and the current lyric's last step) draw in turbo-px16 when the card font exists, or in
  * stock's 16 px font. turbo-px16's advances, read from font-v1/font16_tables.inc (adv_w / 16): all 95 ASCII and 164 other glyphs 8 px,
  * 4,035 glyphs 16 px. tm_advance at 16 px puts 15 narrow ASCII glyphs (space ! ' , . : ; I f i j l r t |) at 7, one pixel short, so a row
  * of mostly narrow glyphs could pass the estimate and then wrap inside the label, which clips the extra row. The lyric estimate keeps
@@ -116,7 +116,7 @@ static inline TMFit tm_fit_current_with(const char *raw,char *out,size_t cap,TMA
 }
 static inline TMFit tm_fit_current(const char *raw,char *out,size_t cap){return tm_fit_current_with(raw,out,cap,tm_advance_lyric);}
 /* The box of the fitted lyric: its lines at the fitted font, ending on band B's bottom edge (a one-line lyric sits on the bottom row). */
-/* TMG24: the box of `lines` rows at a pitch of `line` px, ending on band B's bottom edge. The label draws its rows from the box top at the
+/* The box of `lines` rows at a pitch of `line` px, ending on band B's bottom edge. The label draws its rows from the box top at the
  * font's own line height, so a box sized at that pitch puts the last row's box on y 172. The 16 px step passes the line height of the font
  * its label draws in (music_service.c cur16_line: turbo-px16 18, stock's 16 px font its own); TIO_LINE(16) = 20 left the block 2 px per row
  * above y 172 (10 px at five rows in turbo-px16, 5 in stock 16). */
@@ -131,7 +131,7 @@ static inline void tm_one_line_with(const char *raw,unsigned width,unsigned font
  while(n&&two[n-1]==' ')n--;if(n+4>cap)n=cap>4?cap-4:0;memcpy(out,two,n);memcpy(out+n,"\xe2\x80\xa6",4);
 }
 static inline void tm_one_line(const char *raw,unsigned width,unsigned font,char *out,size_t cap){tm_one_line_with(raw,width,font,out,cap,tm_advance_lyric);}
-/* TMG24: the track row (band T: the title, " · " and the artist, or the control hint) is one line of its label, cut like the next lyric.
+/* The track row (band T: the title, " · " and the artist, or the control hint) is one line of its label, cut like the next lyric.
  * The label clips but still wraps, and its 20 px box under turbo-px16's 18 px line showed a 1 px strip of a wrapped second line (the
  * glyph tops at line offset 1). `raw` is cleaned in place first, as the lyric rows are: a refused unit would otherwise end the line there. */
 static inline void tm_track_line(char *raw,char *out,size_t cap){tm_clean(raw);
@@ -144,7 +144,7 @@ static inline void tm_art_tile(const uint8_t *src,uint8_t *out){
   if(src){unsigned s=0;for(unsigned j=0;j<4;j++)for(unsigned i=0;i<4;i++)s+=src[(y*4+j)*TM_ART_SRC+x*4+i];v=s/16*TM_ART_LEVEL/255;}
   bool edge=x<TM_ART_FRAME||y<TM_ART_FRAME||x>=TM_ART-TM_ART_FRAME||y>=TM_ART-TM_ART_FRAME;out[y*TM_ART+x]=(uint8_t)(edge?TM_ART_LEVEL:v);}
 }
-/* TMG25 feedback (music_feedback.h): for TIO_FEEDBACK_MS the tile shows a glyph instead of the cover. Single-ink strokes of a
+/* Feedback (music_feedback.h): for TIO_FEEDBACK_MS the tile shows a glyph instead of the cover. Single-ink strokes of a
  * 3x3 pen at lens-high inside the tile's 2 px lens-mid frame; the cover is not drawn under them (no fill, no box). Every glyph's
  * ink is 27 px tall (y 4..30, TIO_GLYPH_MIN or more) and centred on the tile: pause is two bars, play an outlined triangle, next
  * an outlined triangle and a bar, previous the mirror of next. The kinds are music_feedback.h's. */

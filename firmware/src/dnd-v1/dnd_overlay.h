@@ -1,6 +1,6 @@
 #ifndef DND_OVERLAY_H
 #define DND_OVERLAY_H
-/* TMG25: stock focus mode's full-screen overlay ("Do Not Disturb" on the glasses) in our art style and font.
+/* Stock focus mode's full-screen overlay ("Do Not Disturb" on the glasses) in our art style and font.
    Stock's own wording stays, in every language: no label's text is written here. The restyle applies only
    in a language whose every overlay label our pixel tables draw: en-US, zh-CN, es-ES, fr-FR and it-IT; in any other language the overlay is stock's untouched.
 

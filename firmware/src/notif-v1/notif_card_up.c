@@ -1,4 +1,4 @@
-/* TMG23: the one shared predicate of the card features. LVGL thread only.
+/* The one shared predicate of the card features. LVGL thread only.
 
    Order matters:
    - Stage 1 (tio_card_shown, notif_card_up.h) is five byte and word loads from the never-freed Notification singleton, with
@@ -13,7 +13,7 @@
 #include "notif-v1/notif_card.h"   /* G: notif_card_on(), the card code's one G function (tb_guard_on under TIO_BOARD). It
                                       includes firmware_profile.h first and holds the one TIO_BOARD #error, so a host or
                                       other compile cannot read #if TIO_BOARD as 0 and build stock silently, and a profile
-                                      without TIO_BOARD (main's) stops there. */
+                                      without TIO_BOARD stops there. */
 #include <stddef.h>
 #include <string.h>
 #include "notif-v1/notif_card_up.h"
@@ -28,7 +28,7 @@ extern void *tio_lv_group_get_focused(void *group);
 extern bool tio_lv_group_get_editing(void *group);
 /* G, stage 2: the off switch. It can only force stock: false here means every caller runs stock unchanged. It is the
    card code's one G function, notif_card_on() (notif_card.h: tb_guard_on() under TIO_BOARD, false with TIO_BOARD 0),
-   which the notification card's own sites (tmg23n(9): the layout's font, the geometry, the lift) read too, so the card's
+   which the notification card's own sites (the layout's font, the geometry, the lift) read too, so the card's
    look and the knob features follow one decision (tests/card_gate_source_test.py rule 7). */
 static bool guard(void)
 {
@@ -46,16 +46,16 @@ static void *word_at(const uint8_t *base, uint32_t off)
 static bool card_rest(void *encoder)
 {
   const uint8_t *p = tio_notif_page;
-  if (!p || !encoder || !focus_screen_on()) return false;                                          /* I10 */
+  if (!p || !encoder || !focus_screen_on()) return false;                                          /* the panel */
   const uint8_t *svc = word_at(p, TIO_STOCK_NOTIF_CARD_SERVICE);
-  if (!svc || !word_at(svc, TIO_STOCK_NOTIF_SVC_DISPLAY_TIMER)) return false;                     /* I5 */
+  if (!svc || !word_at(svc, TIO_STOCK_NOTIF_SVC_DISPLAY_TIMER)) return false;                     /* the display timer */
   void *obj = word_at(p, TIO_STOCK_NOTIF_CARD_OBJ), *g = tgr_indev_group(encoder);
-  if (!obj || !g || tio_lv_group_get_focused(g) != obj || !tio_lv_group_get_editing(g)) return false;   /* I6 I7 I8 */
+  if (!obj || !g || tio_lv_group_get_focused(g) != obj || !tio_lv_group_get_editing(g)) return false;   /* focus and editing */
   void *root = word_at(p, TIO_STOCK_NOTIF_CARD_ROOT);                                               /* the card's parent */
-  if (!root || native_has_flag(root, TIO_STOCK_OBJ_FLAG_HIDDEN)) return false;                     /* I9 */
-  if (native_wake_overlay()) return false;                                                          /* I11 */
+  if (!root || native_has_flag(root, TIO_STOCK_OBJ_FLAG_HIDDEN)) return false;                     /* the page root shown */
+  if (native_wake_overlay()) return false;                                                          /* no wake overlay */
   void *m = nav_monitors(), *sys = m ? fm_system(m) : NULL;
-  return sys && tgr_ota_status(sys) == 0;                                                           /* I12 */
+  return sys && tgr_ota_status(sys) == 0;                                                           /* no OTA */
 }
 
 bool tio_card_up(void *encoder)

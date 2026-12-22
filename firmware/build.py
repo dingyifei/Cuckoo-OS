@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 FLASH = 0x10190000
 # AP_CAP is our own margin, not a limit of the glasses. It came with the upstream fork as a "conservative 9.6 MB
 # budget" and no stock code holds it. The real limit, read from the 1.0.6.11 installer (nuttx_ota.bin) and the NOR
-# partition table on 2026-12-05 (static reading, nothing run): the `ap` partition is 0x9f0000 = 10,420,224 bytes, and
+# partition table (static reading, nothing run): the `ap` partition is 0x9f0000 = 10,420,224 bytes, and
 # the installer refuses an AP only when it is larger than that. PARTITION_END below is that limit minus the 8-byte
 # trailer, and the asserts on it must stay: the glasses' log area starts right after the partition.
 # Raising AP_CAP toward the partition would give up to 820,224 more bytes. Before a build goes past about 9.56 MB (the

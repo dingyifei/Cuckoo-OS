@@ -16,7 +16,7 @@ static inline void tio_hint_init(TIOHint *h){h->since=0;h->color=0;h->armed=fals
 /* Page opened. */
 static inline void tio_hint_enter(TIOHint *h,uint32_t now){h->since=now;h->armed=true;}
 /* Wheel or press. After the wearer has seen the hint three times the phone sets entry_only
- * (phone-side counter, no wire change) and input no longer re-shows it. */
+ * (phone-side counter, no wire change) and input does not re-show it. */
 static inline void tio_hint_input(TIOHint *h,uint32_t now){if(!h->entry_only){h->since=now;h->armed=true;}}
 /* A page whose controls become usable after it opened (the camera session starts when the phone connects, long after the
  * page showed its setup text) re-arms the hint at that moment; it does nothing when the controls were already usable. */

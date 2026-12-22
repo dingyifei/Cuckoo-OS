@@ -1,12 +1,12 @@
 #ifndef TIO_TB_CHECK_H
 #define TIO_TB_CHECK_H
-/* Board, stage 4a (BUILD-STAGE4.md A3): the full checker of the version 2 record. Pure: no stock call, no LVGL,
+/* Board: the full checker of the version 2 record. Pure: no stock call, no LVGL,
  * nothing allocates; host-tested in tests/board_v2_check_test.c (every rule, the built-in records of every switch variant,
  * and a byte-flip fuzz under AddressSanitizer). Included after tb_select.h, whose tb_open_kind rule 31 uses.
  *
  * A record is accepted whole or refused whole. tb_record_check returns 0 for a good record, else one reason code of the
  * table below, and puts in *offset the byte where it stopped. The store (tb_cfg.h), the message family and the board call
- * it; tb_strip_check (tb_strip.h) keeps its true-or-false result and its stage 3 rules for the stage 1 to 3 tests.
+ * it; tb_strip_check (tb_strip.h) keeps its true-or-false result and its shorter rule set for the layout tests.
  *
  * Offsets reported: the field's byte for header and Main fields (6, 7 or 16 for rule 4; 8 or 10 for rule 6; the first byte
  * of the slot record for rule 24); length - 2 for the CRC; for a page, the page record's first byte (rule 8 on the page
@@ -25,7 +25,7 @@
 
 #define TB_CHECK_BUILTIN 1u
 
-/* The reason codes (A3). Written once, here: the host test and the phone editor of stage 5 share this table. */
+/* The reason codes. Written once, here: the host test and a phone editor share this table. */
 enum {
   TB_CHK_OK = 0,
   TB_CHK_LENGTH = 1,      /* length 46 to 1,024 */
@@ -52,9 +52,9 @@ enum {
 #define TB_REC_MIN (TB_REC_HEADER + TB_REC_MAIN + TB_REC_CRC)   /* 46: no page at all */
 #define TB_REC_SPARE 19u                                         /* the header's spare byte */
 #define TB_REC_SLOT_BYTES 6u
-#define TB_SLOT_IDS 9u                                           /* 1 Upper .. 9 Right half (DESIGN.md section 16) */
+#define TB_SLOT_IDS 9u                                           /* 1 Upper .. 9 Right half */
 #define TB_SLOT_TILE_ROW 0x80u                                   /* a slot's kind: a row of tiles */
-#define TB_ITEM_CLOCK_HIDDEN (1u << 14)                          /* Main items bit 14 (C3); bit 15 must be zero */
+#define TB_ITEM_CLOCK_HIDDEN (1u << 14)                          /* Main items bit 14; bit 15 must be zero */
 #define TB_ITEM_MUST_BE_ZERO (1u << 15)
 #define TB_SOON_MAX 120u
 #define TB_FLAGS_MUST_BE_ZERO 0xc0u

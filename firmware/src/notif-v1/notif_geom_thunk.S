@@ -1,4 +1,4 @@
-/* TMG23: the targets of the card align step's two retargeted calls (notif_geom.c says why). In the card's align step
+/* The targets of the card align step's two retargeted calls (notif_geom.c says why). In the card's align step
    r4 holds the page from its third instruction on (mov r4,r0) and is not written again; after each of the
    two calls the step reloads r0 from [r4,#0x48] and sets r1 to r3 before reading them (tests/notif_geom_image_test.py
    pins the step's bytes).

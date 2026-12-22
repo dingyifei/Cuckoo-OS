@@ -2,8 +2,8 @@
 .cpu cortex-m33
 .thumb
 .section .text.trampolines,"ax",%progbits
-@ Stock 1.0.7.22 menu entries (steps 4b and 4c): the prologues of show, hide, destroy and event, and the label_key
-@ and knob entries. Their edits and resume rows are 1.0.7.22 newOnly rows (S4); the carousel entries are retired.
+@ Stock 1.0.7.22 menu entries: the prologues of show, hide, destroy and event, and the label_key
+@ and knob entries. Their edits and resume rows are 1.0.7.22 newOnly rows; there are no carousel entries.
 .balign 2
 .global stock_show
 .type stock_show,%function
@@ -155,7 +155,7 @@ stream_register_shim:
  str r3,[r0]
  bx lr
 .ltorg
-@ Stock 1.0.7.22 records hook (step 4c, RC5): both builder call sites pass the out vector in r0 and hold the menu in r4.
+@ Stock 1.0.7.22 records hook: both builder call sites pass the out vector in r0 and hold the menu in r4.
 .balign 2
 .global m8_records_shim
 .type m8_records_shim,%function
@@ -186,7 +186,7 @@ b.w m8_hook_records
 add sp,#16
 pop {r4,r5,r7,pc}
 
-@ PIN lock gates (TMG13). Each stock entry above jumps here (build-inputs.json, Entry trampoline <name>). The gate saves
+@ PIN lock gates. Each stock entry above jumps here (build-inputs.json, Entry trampoline <name>). The gate saves
 @ r0-r3 (the stock arguments) and r4 (eight-byte stack alignment) with lr, so stack arguments stay where stock expects
 @ them; asks lock-v1 whether to refuse; restores; then either returns the refusal value or runs the stock prologue
 @ (stock_<name>) and resumes in stock. POP does not change the flags, so the test survives the restore.
@@ -361,10 +361,10 @@ lock_hook_neck_rx:
 1:
  b.w stock_neck_rx
 
-@ Charge hold (TMG19, docs/battery-design.md §7). The MAX17335 keep-alive (Entry trampoline keepalive, int f(record): Status :=
+@ Charge hold (docs/battery-design.md §7). The MAX17335 keep-alive (Entry trampoline keepalive, int f(record): Status :=
 @ 0xffdf under the record mutex and a write-protect unlock/lock) jumps here. Its one caller is the gauge work-queue
 @ worker, every 500 ms per chip while a charge source is present. battery_hold_skip (battery-v1/battery_native.c) takes
-@ no lock and no wait. While the TMG20 charge limit is off it calls only the record getters and the tick; while it is
+@ no lock and no wait. While the charge limit is off it calls only the record getters and the tick; while it is
 @ armed it also reads Config2, RepSOC and VCell through the read primitive every 5 s per chip (30 s after a failed
 @ read) and asks for the charger type. It never writes to a chip. Nonzero means
 @ hold: return 0 without calling stock, which the worker takes as a successful feed (it only logs a negative result).
@@ -398,7 +398,7 @@ br_confirm_shim:
  b.w br_hook_confirm
 
 @ Board (src/board-emu-v2). Stolen prologues of the BoardView key handler and applyDashboardUpdate; neither is PC-relative.
-@ TMG23: BoardView::show is no longer entered through a trampoline: its one BL caller is retargeted ('Call site board_show')
+@ BoardView::show is not entered through a trampoline: its one BL caller is retargeted ('Call site board_show')
 @ and the hook calls the stock entry (link.ld stock_board_show), because the 1.0.5.12 rebase cannot carry show + 4. The
 @ constructor is called the same way (link.ld stock_board_ctor). So only event and apply are trampolines here. build.py
 @ checks each against the stock bytes and the b.w against the site + 4.

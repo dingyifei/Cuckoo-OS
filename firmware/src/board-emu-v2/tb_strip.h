@@ -1,33 +1,33 @@
 #ifndef TIO_TB_STRIP_H
 #define TIO_TB_STRIP_H
-/* Board, stages 1 and 2 (BUILD-STAGE1.md sections 3 and 5, BUILD-STAGE2.md section 5): the compiled-in default strip, as a static const record in the
- * version 2 layout of DESIGN.md 18.5, and the reader the board draws from, so stage 4 can hand the same reader a stored
+/* Board: the compiled-in default strip, as a static const record in the
+ * version 2 layout below, and the reader the board draws from, so the store (tb_cfg.h) can hand the same reader a stored
  * record instead. Host-tested in tests/board_v2_layout_test.c.
  *
- * Record, little-endian (DESIGN.md 18.5):
+ * Record, little-endian:
  *   header 24: magic "TBC1", version 2, flags, n_left, n_right, beyond_left (kind, arg), beyond_right (kind, arg),
  *              select_ms (u16; reserved, 0: no highlight timer), edge (settle, idle), n_layer2, beyond_l2 (kind, arg), spare, generation (u32)
  *   Main 20:   mode, items (u16), soon_min, clock (style, size, position, format), two 6-byte slot records
  *   then the side pages left-most to right-most, then the second-layer pages: a 4-byte page record (grid, n_blocks, title,
  *   status) and 4 bytes per block (type, cell = row << 4 | col, span = rows << 4 | cols, arg)
  *   crc16 2:   over every byte before it
- * Choices the design leaves open, made here and to be confirmed when stage 4 writes the phone side: the CRC is
+ * The CRC is
  * CRC-16/CCITT-FALSE (poly 0x1021, init 0xffff, no reflection; "123456789" gives 0x29b1); block types are numbered from 0
- * in the catalogue order of section 6 (clock, date, battery, next event, top to-do, to-do list, schedule list, weather,
- * count, shortcut, quick action); clock styles from 1 in the order of section 14's style table (0 = as Main in a block);
- * clock sizes S, M, L, XL from 0; clock positions from 0 in the order of section 14's placement table; titles and app ids
- * index the board's own tables (TB_TITLE_*, TB_APP_*; 0 = none). Stages 1 and 2 set no beyond action (no arrow heads).
+ * in this order (clock, date, battery, next event, top to-do, to-do list, schedule list, weather,
+ * count, shortcut, quick action); clock styles from 1 in the order of TB_STYLE_* (0 = as Main in a block);
+ * clock sizes S, M, L, XL from 0; clock positions from 0 in the order of TB_POS_*; titles and app ids
+ * index the board's own tables (TB_TITLE_*, TB_APP_*; 0 = none).
  *
- * Stage 3a (BUILD-STAGE3.md A4): the beyond kinds (header bytes 8 to 11, and 17 to 18 for the second layer) are 0 none,
+ * The beyond kinds (header bytes 8 to 11, and 17 to 18 for the second layer) are 0 none,
  * 1 the stock app list, 2 an app (arg: its app id), 3 brightness down, 4 brightness up; every arg but kind 2's is 0. An
  * unknown kind, a nonzero arg on another kind, or a kind 2 app that cannot be opened makes tb_strip_check refuse the record.
  * A quick-action block (TB_BLK_ACTION) has arg 1 (brightness down) or 2 (up); any other arg is refused.
  *
- * Stage 2 (BUILD-STAGE2.md section 5): a page record's status byte holds the right label in bits 0 to 1 (0 none, 1 time,
+ * A page record's status byte holds the right label in bits 0 to 1 (0 none, 1 time,
  * 2 battery) and the page's selection mode in bits 2 to 3 (0 the board's default, 1 column, 2 row, 3 item); bits 4 to 7
  * must be zero. The header's flags give the default: bits 0 to 1 the board's mode, bit 2 the two exceptions (a 4x2 page goes
- * by row, a 2x2 page by item). Stage 3a, R1 (TB_MODE_ONE_ENCODING, default 1): the header's bits use the page's encoding,
- * 1 column, 2 row, 3 item, and 0 is the default, column. With the switch at 0 the header keeps stage 2's reading (0 column,
+ * by row, a 2x2 page by item). TB_MODE_ONE_ENCODING (default 1): the header's bits use the page's encoding,
+ * 1 column, 2 row, 3 item, and 0 is the default, column. With the switch at 0 the header is read as (0 column,
  * 1 row, 2 item, 3 column). The built-in records have header bits 0 and page bits 0, so they read the same either way. */
 #include <stdint.h>
 #include <stdbool.h>
@@ -54,7 +54,7 @@ enum {
   TB_REC_MAIN_MODE = 24, TB_REC_MAIN_ITEMS = 25, TB_REC_MAIN_SOON = 27, TB_REC_MAIN_CLOCK = 28, TB_REC_MAIN_CLOCK_SIZE = 29,
   TB_REC_MAIN_SLOTS = 32,
 };
-/* Main's item switches (DESIGN.md section 13), one bit each. Stage 1 draws the first four; stage 4c the rest (tb_mainlay.h
+/* Main's item switches, one bit each. The first four are named here (tb_mainlay.h
  * names bits 4 to 13). The built-in default's items are bits 0 to 8
  * (date, battery, next event, top to-do, next turn, timer, event countdown, link lost, recording), in both built-in
  * variants (plain and TB_TEST_STRIP); the TB_TEST_CLOCKS records keep their four. */
@@ -79,8 +79,8 @@ enum { TB_TITLE_NONE, TB_TITLE_TOOLS, TB_TITLE_TODAY, TB_TITLE_QUICK, TB_TITLE_A
        TB_TITLE_MORE, TB_TITLES };
 /* App ids. TB_APP_LIST is the stock app list; TB_APP_MYAPPS is TurboIO's own app shelf. The two test ids exist only in the
  * test strip build (TB_TEST_STRIP): Missing opens a package name no stock table holds, Late opens Prompter 2 s after the
- * click. There is no Display id: the display test cannot be opened and closed cleanly from the board (MODULE-REPORT,
- * stage 3a deviations), so its cell on Right 3 is empty. TB_ACT_DIMMER and TB_ACT_BRIGHTER are not app ids: they are what
+ * click. There is no Display id: the display test cannot be opened and closed cleanly from the board,
+ * so its cell on Right 3 is empty. TB_ACT_DIMMER and TB_ACT_BRIGHTER are not app ids: they are what
  * tb_block_app returns for a quick-action block (arg 1 and 2), so the selection, the drawing and the name tables treat a
  * quick action as one more target; a shortcut's arg must stay below TB_APPS. */
 enum { TB_APP_NONE, TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROMPTER, TB_APP_FOCUS, TB_APP_NAVIGATE,
@@ -89,34 +89,34 @@ enum { TB_APP_NONE, TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROM
        TB_APP_TEST_MISSING, TB_APP_TEST_LATE,
 #endif
        TB_APPS };
-/* Stage 4b (B3): TB_ACT_SCHEDULE opens the schedule's own list (B7). Like the two quick actions it is a target, never an app
+/* TB_ACT_SCHEDULE opens the schedule's own list. Like the two quick actions it is a target, never an app
  * id: it is not below TB_APPS, so a shortcut's or a beyond action's arg can never name it. */
 enum { TB_ACT_DIMMER = TB_APPS, TB_ACT_BRIGHTER, TB_ACT_SCHEDULE, TB_TARGETS };
-/* Beyond kinds (stage 3a, A4). */
-/* Stage 4a (BUILD-STAGE4.md A3): kind 5, the brightness dial (arg 0), is accepted on the strip's two ends and refused for
- * the second layer (tb_check.h rule 12). Stage 4b (B4): the dial is a brightness stop whose direction comes from its side:
+/* Beyond kinds. */
+/* Kind 5, the brightness dial (arg 0), is accepted on the strip's two ends and refused for
+ * the second layer (tb_check.h rule 12). The dial is a brightness stop whose direction comes from its side:
  * down at the left end, up at the right end (tb_select.h tb_stop_type, tb_bright_dir). */
 enum { TB_BEYOND_NONE, TB_BEYOND_LIST, TB_BEYOND_APP, TB_BEYOND_DOWN, TB_BEYOND_UP, TB_BEYOND_DIAL, TB_BEYOND_KINDS };
 enum { TB_ACTION_DOWN = 1, TB_ACTION_UP = 2 };
 
-/* The compiled-in strip (stage 2, section 5; stage 3a, A4), a test strip of six pages: Left 2 = 2x2 four wide tiles
- * ("Quick"), Left 1 = 2x4 tools, Main = automatic (stage 4c: the M1 items 0x01ff; pixel clock, L, bottom band,
+/* The compiled-in strip, a test strip of six pages: Left 2 = 2x2 four wide tiles
+ * ("Quick"), Left 1 = 2x4 tools, Main = automatic (TB_ITEMS_M1, 0x01ff; pixel clock, L, bottom band,
  * 24-hour), Right 1 = 1x2 to-do list and schedule list, Right 2 = 4x2 eight row tiles (full frame), Right 3 = 4x4 "Apps":
  * twelve app tiles, My apps, an empty cell (Display, see the app ids) and the Dimmer and Brighter quick actions. Beyond:
  * brightness down at the left end, up at the right end. Every page uses the default selection mode
  * (status bits 2 to 3 zero); flags 0x0c give column, with the two exceptions, so Left 2 goes by item, Left 1 and Right 3
  * by column and Right 2 by row. 214 bytes.
  *
- * The test strip (TB_TEST_STRIP 1, A4) differs in three ways: beyond left = (2, Recorder), a click-only stop; beyond
+ * The test strip (TB_TEST_STRIP 1) differs in three ways: beyond left = (2, Recorder), a click-only stop; beyond
  * right = (1, 0), an open stop for the app list; Left 2 holds Recorder, Captions, Missing and Late. 214 bytes.
  *
- * Stage 3b (BUILD-STAGE3.md B6): the clock test strips, compiled in instead of the strip above only when TB_TEST_CLOCKS
+ * The clock test strips, compiled in instead of the strip above only when TB_TEST_CLOCKS
  * (tb_switches.h) is 1 or 2, each built as its own ZIP under its own label. 1: Main hollow XL and six pages of clock blocks
- * (B6's table); 2: Main solid L; a 2x1 page (thin, segment: L); a 3x3 page with a dot-matrix clock over two cells (L) and
+ * ; 2: Main solid L; a 2x1 page (thin, segment: L); a 3x3 page with a dot-matrix clock over two cells (L) and
  * an analogue one in a cell (falls back); a 3x3 page of eight clocks at M (every style, the two refusals and style 0); a 2x4
  * page with two-row blocks (analogue L, segment, dot matrix) and a pixel cell (S); a 4x4 page with one clock in one cell
- * (S). Record 2 departs from B6's second record where B5's rule would not give the size B6 names (a 2x1 cell gives dot
- * matrix XL and no analogue face). No titles; the status row shows the time. Their beyond bytes are 0 (none) on both sides,
+ * (S). By the size rule of a block's rectangle a 2x1 cell gives dot
+ * matrix XL and no analogue face. No titles; the status row shows the time. Their beyond bytes are 0 (none) on both sides,
  * so a clock test build has no edge stop and no pager arrow heads. TB_TEST_STRIP and TB_TEST_CLOCKS each replace this one
  * record, so tb_switches.h refuses both on at once. */
 #define TB_S(app, cell) TB_BLK_SHORTCUT, (cell), 0x11, (app)
@@ -176,7 +176,7 @@ static inline const uint8_t *tb_strip_default(size_t *len)
     0, 0, 50, 30,                                           /* select_ms reserved (0); settle 500 ms, edge idle 3 s */
     0, TB_BEYOND_LIST, 0, 0,                                /* no second layer; its beyond: the app list; spare */
     0, 0, 0, 0,                                             /* generation 0: the built-in default */
-    0, TB_ITEMS_M1 & 0xffu, TB_ITEMS_M1 >> 8, 15,           /* automatic Main, items (stage 4c: M1), countdown 15 min */
+    0, TB_ITEMS_M1 & 0xffu, TB_ITEMS_M1 >> 8, 15,           /* automatic Main, items, countdown 15 min */
     TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0,            /* clock: pixel, L, bottom band, 24-hour, date in the status row */
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,                     /* no slot blocks */
     TB_GRID_2X2, 4, TB_TITLE_QUICK, TB_STATUS_TIME,         /* Left 2 */
@@ -199,9 +199,9 @@ static inline const uint8_t *tb_strip_default(size_t *len)
     TB_S(TB_APP_TODO, 0x20), TB_S(TB_APP_MEMORY, 0x21), TB_S(TB_APP_MAPS, 0x22), TB_S(TB_APP_LIST, 0x23),
     TB_S(TB_APP_MYAPPS, 0x30), TB_A(TB_ACTION_DOWN, 0x32), TB_A(TB_ACTION_UP, 0x33),
 #if TB_TEST_STRIP
-    0x66, 0xbb,                                             /* CRC-16/CCITT-FALSE of the 212 bytes above (test strip; stage 4c, M1 items) */
+    0x66, 0xbb,                                             /* CRC-16/CCITT-FALSE of the 212 bytes above (test strip) */
 #else
-    0x2a, 0xd5,                                             /* CRC-16/CCITT-FALSE of the 212 bytes above (stage 4c, M1 items) */
+    0x2a, 0xd5,                                             /* CRC-16/CCITT-FALSE of the 212 bytes above */
 #endif
   };
 #endif
@@ -248,7 +248,7 @@ static inline size_t tb_page_check(const uint8_t *p, size_t n)
   for (unsigned i = 0; i < pg.n; i++) {
     TBBlock b = tb_block(&pg, i);
     if (b.type >= TB_BLK_KINDS || !b.rows || !b.cols || b.row + b.rows > g.rows || b.col + b.cols > g.cols) return 0;
-    if (b.type == TB_BLK_ACTION && b.arg != TB_ACTION_DOWN && b.arg != TB_ACTION_UP) return 0;   /* stage 3a */
+    if (b.type == TB_BLK_ACTION && b.arg != TB_ACTION_DOWN && b.arg != TB_ACTION_UP) return 0;
     for (unsigned r = b.row; r < b.row + b.rows; r++)
       for (unsigned c = b.col; c < b.col + b.cols; c++) {
         uint32_t bit = 1u << (r * 4u + c);
@@ -258,8 +258,8 @@ static inline size_t tb_page_check(const uint8_t *p, size_t n)
   }
   return size;
 }
-/* A beyond action (kind, arg), stage 3a: a known kind; the other kinds carry arg 0. Kind 2 (fix round 1, REVIEW-1 S3):
- * only the stock list entries the board opens by name (the open the spec's stops name: an app like Recorder or Live
+/* A beyond action (kind, arg): a known kind; the other kinds carry arg 0. Kind 2:
+ * only the stock list entries the board opens by name (an app like Recorder or Live
  * captions; tests/board_v2_select_test.c checks this set against tb_open_kind's TB_OPEN_STOCK). A TurboIO page, the app
  * list (that is kind 1), a quick action and the test ids are refused: their open from an edge stop has never run. */
 static inline bool tb_beyond_ok(unsigned kind, unsigned arg)
@@ -272,7 +272,7 @@ static inline bool tb_beyond_ok(unsigned kind, unsigned arg)
     default: return false;
   }
 }
-/* The record's edge bytes (fix round 1, REVIEW-1 N4): idle (100 ms units) at least 1, and the settle lock (10 ms units)
+/* The record's edge bytes: idle (100 ms units) at least 1, and the settle lock (10 ms units)
  * shorter than idle, so a stop can always be stepped before it returns. */
 static inline bool tb_edge_ok(unsigned settle, unsigned idle) { return idle > 0 && 10u * settle < 100u * idle; }
 /* The whole record: magic, version, page counts, the beyond actions, every page, the exact length and the CRC. A bad record
@@ -310,9 +310,9 @@ static inline bool tb_strip_side(const uint8_t *p, int pos, TBPage *out)
   return true;
 }
 static inline uint16_t tb_strip_items(const uint8_t *p) { return tb_rd16(p + TB_REC_MAIN_ITEMS); }
-/* ---- stage 4b (BUILD-STAGE4.md B4 to B6) ---- */
+
 /* Header flags bit 4: the click on Main opens the second layer (when it has a page); bit 5: the 1 s hold at the page level
- * opens the previously opened app (B6). Bit 3 is 4c's route rule; bits 6 and 7 must be zero (tb_check.h rule 10). */
+ * opens the previously opened app. Bit 3 is the route rule; bits 6 and 7 must be zero (tb_check.h rule 10). */
 #define TB_FLAG_LAYER2 0x10u
 #define TB_FLAG_HOLD_APP 0x20u
 /* The page record at `at` and the offset after it. */
@@ -344,6 +344,6 @@ static inline bool tb_strip_l2(const uint8_t *p, int q, TBPage *out)
   (void)tb_page_at(p, at, out);
   return true;
 }
-/* The click on Main may enter the second layer (B5 rule 2): flags bit 4 and at least one second-layer page. */
+/* The click on Main may enter the second layer: flags bit 4 and at least one second-layer page. */
 static inline bool tb_strip_has_l2(const uint8_t *p) { return p && (p[TB_REC_FLAGS] & TB_FLAG_LAYER2) && tb_strip_l2_count(p) > 0; }
 #endif

@@ -63,7 +63,7 @@ void *stream_add_event(void *o,void (*fn)(void *),uint32_t event,void *user){
 void *stream_canvas_create(void *p){return new_object(p);}
 void *native_label_create(void *p){return new_object(p);}
 void stream_canvas_set_buffer(void *p,void *b,int32_t w,int32_t h,uint8_t color){
- assert(p&&b&&color==6);assert(((uintptr_t)b&63)==0); /* TMG9: stock rounds the draw buffer up to 64 */
+ assert(p&&b&&color==6);assert(((uintptr_t)b&63)==0); /* stock rounds the draw buffer up to 64 */
 #ifdef TIO_ANIMATION_EXPERIMENT
  assert((w==512&&h==128)||(w==192&&h==176));
  if(w==192)animation_draws++;
@@ -88,7 +88,7 @@ int32_t tio_lv_obj_get_height(void *p){assert(p==(void *)1);return 280;}
 void tio_lv_obj_set_size(void *p,int32_t w,int32_t h){assert(p);((Obj *)p)->w=w;((Obj *)p)->h=h;}
 static char label_text[200];static unsigned label_writes;
 void native_label_text(void *p,const char *s){assert(p&&s&&strlen(s)<160);strcpy(label_text,s);label_writes++;}
-/* Sensors screen providers (F5): stubs with values the cases set. */
+/* Sensors screen providers: stubs with values the cases set. */
 #include "../diagnostics-v1/native_light.h"
 volatile uint8_t tio_imu_family=2;
 static int sensor_tid=41,light_bucket=-1;static bool heap_valid=true,folded;static uint32_t heap_used=8790000,heap_peak=8800000;static unsigned light_reads;
@@ -130,7 +130,7 @@ int main(void){
  unsigned before_draws;
 #endif
  uint8_t wire[TDP_MAX_PACKET],frame[TDP_PIXELS];memset(frame,192,sizeof frame);
- // QUERY immediately after HELLO used to lose its reply to rate limiting.
+ // QUERY immediately after HELLO must get its reply: rate limiting must not drop it.
  size_t early=tdp_client_query(wire,sizeof wire,777);unsigned sent=sends;
  assert(tdp_native_receive(page,wire,early)==TDP_CAPS&&sends==sent);
  now+=100;pulse();assert(sends==sent+1&&latest.request==777);
@@ -176,7 +176,7 @@ int main(void){
  creates=0;page=tdp_native_open((void *)1,34567,&owner);assert(page);sent=sends;
  tdp_native_retire(page);pulse();assert(timer&&sends==sent);
  now+=100;pulse();assert(!timer&&sends==sent+1&&latest.result==TDP_CLOSED&&latest.sid==34567&&allocs==frees);
- // Sensors screen (F5): the first press opens it; UI heap and Light lines; the longest text fits.
+ // Sensors screen: the first press opens it; UI heap and Light lines; the longest text fits.
  creates=0;page=tdp_native_open((void *)1,40001,&owner);assert(page);
  tdp_native_knob(page,0,true);
 #if TIO_SENSORS_LIGHT

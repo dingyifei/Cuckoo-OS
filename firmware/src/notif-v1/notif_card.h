@@ -4,12 +4,12 @@
 #include <stdint.h>
 #include "firmware_profile.h"   /* TIO_BOARD. build.py force-includes it in firmware builds; it is included here too so that
                                    a host or other compile cannot read #if TIO_BOARD as 0 and build the card as stock
-                                   silently. A profile without TIO_BOARD (main's) stops at the #error below. */
+                                   silently. A profile without TIO_BOARD stops at the #error below. */
 #include "font-v1/font_abi.h"
-/* TMG23: the notification card draws and measures its text with a card-only 16 px font (notif_card.c), and every TMG23
-   card value (the 16 px font, the geometry, pitch 18, the 6 px lift) is applied only on a boot whose board guard is on
+/* The notification card draws and measures its text with a card-only 16 px font (notif_card.c), and every
+   card value of ours (the 16 px font, the geometry, pitch 18, the 6 px lift) is applied only on a boot whose board guard is on
    (notif_card_on). With the guard off or not decided yet, each card site makes stock's call alone and writes nothing:
-   the card is TMG22's. */
+   the card is stock's. */
 #ifndef TIO_BOARD
 #error "TIO_BOARD must be defined here (firmware_profile.h): without it the card guard compiles to stock silently"
 #endif
@@ -20,7 +20,7 @@ extern bool tb_guard_on(void);   /* board-emu-v2/tb_guard.c: this boot's guard d
 /* G, the card's off switch: the board guard's per-boot decision (tb_guard_on: a walk of at most 512 LVGL timers to the
    guard's timer, then two loads; no file, no allocation). False before this boot's decision (about 29.5 s into an
    emulator boot), on a tripped, off or failed boot, and in a tree without the board (TIO_BOARD 0). It can only force
-   stock: every card site tests it after its stock call and its loads, and writes nothing of TMG23's when it is false. It
+   stock: every card site tests it after its stock call and its loads, and writes nothing when it is false. It
    cannot go from true to false within a boot except at the guard walk's 512-timer cap. LVGL thread only: tb_guard_allow makes its block findable before it stores the decision, so a
    caller off that thread could read "on" too early. Every caller is a card site inside stock's Notification page
    functions, or notif_card_font_guarded, called only from the music page's rows_font when the page is built
@@ -40,7 +40,7 @@ static inline bool notif_card_on(void)
    Called only by notif_card_measure_font and notif_card_font_guarded, each after G read true. LVGL thread only. */
 const TFTFont *notif_card_font(void);
 
-/* TMG24: the music page's next-lyric and track rows (music-runtime-v1/music_service.c) in the card font. G true: notif_card_font() (made
+/* The music page's next-lyric and track rows (music-runtime-v1/music_service.c) in the card font. G true: notif_card_font() (made
    here when the page opens before any card this boot; NULL when it cannot be made); G false: NULL, nothing made or written. The page then
    keeps stock's 16 px font. LVGL thread only (the music page is built on it). */
 const TFTFont *notif_card_font_guarded(void);
@@ -62,7 +62,7 @@ const TFTFont *notif_card_measure_font(const uint8_t *page, const TFTFont *stock
 
 /* Whether this card's text labels carry the card font: the font exists, at least one of the four labels exists, and every
    one that exists has it as its text font (main part, as stock's getter reads it). The geometry, pitch 18 and the lift
-   apply only then, so the card's look moves from stock to TMG23 in the one layout pass that sets the font
+   apply only then, so the card's look moves from stock to ours in the one layout pass that sets the font
    (notif_card_measure_font), never half: an align step after the guard's decision but before this card's next layout
    keeps stock. Read only: one lock lookup with no allocation, then stock's lv_obj_get_style_prop on each label that
    exists, stopping at the first label without the card font. Call it after G. 0 for a NULL page.
@@ -72,7 +72,7 @@ const TFTFont *notif_card_measure_font(const uint8_t *page, const TFTFont *stock
    finds one on the label itself and does not walk the parents. With G false the function is not called. */
 int notif_card_font_on(const uint8_t *page);
 
-/* TMG24 F2 (notif_geom.c took_geometry): whether this boot has made the card font, i.e. a G-true layout pass ran or the music page opened
+/* For notif_geom.c took_geometry: whether this boot has made the card font, i.e. a G-true layout pass ran or the music page opened
    with G true (notif_card_font_guarded; took_geometry then still needs the icon's opa 0x77, which only a geometry card has). One slot
    lookup (the lock's heap state, UI thread), read only: no font is made and nothing is written. 0 with no lock state. */
 int notif_card_font_made(void);

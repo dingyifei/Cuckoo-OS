@@ -1,6 +1,6 @@
 #ifndef TIO_UI_HEADER
 #define TIO_UI_HEADER
-/* TMG7 glasses design tokens: docs/design-system/tokens.json ("lens") and
+/* Glasses design tokens: docs/design-system/tokens.json ("lens") and
  * components/{PriorityBands,LensType}. Header-only, integer-only, freestanding.
  *
  * Every size is authored as an angle and converted with ONE number, TIO_PPD_X10.
@@ -47,7 +47,7 @@
 #define TIO_MENU_M1 TIO_EDGE(6935,TIO_MENU_H-TIO_RESERVE_BOTTOM)  /* 172 */
 #define TIO_MENU_B1 TIO_EDGE(8548,TIO_MENU_H-TIO_RESERVE_BOTTOM)  /* 212 */
 
-/* Knob (token lens-wheel-detent, README rule 9): D raw counts per item, adjustable from the phone (TMG9). D is 300..600 in steps of 50 and
+/* Knob (token lens-wheel-detent, README rule 9): D raw counts per item, adjustable from the phone. D is 300..600 in steps of 50 and
  * 400 when nothing is stored (about 5.0 items per ~2000-count turn; 300 gives 6.7, 450 gives 4.4, 600 gives 3.3). Everything reads the one
  * live value through tio_knob_detent() (knob_detent.h): the main menu (menu_wheel.h, the hook steps one item per D itself), the pages
  * (wheel_input.h), music (music_input.h) and the remote's injected step (remote_native.c). Lockouts after a step are time based and do not
@@ -93,7 +93,7 @@
 #define TIO_GLYPH_MIN TIO_PX(968)                     /* 24: no pictogram smaller (about 1 deg) */
 #define TIO_HINT_MS 3000u                             /* transient hint lifetime */
 #define TIO_HINT_FADE_MS 300u                         /* fade-out, inside the 3000 */
-#define TIO_FEEDBACK_MS 1000u                         /* a command's confirmation on the lens (TMG25 music: glyph and word), then what it covered returns */
+#define TIO_FEEDBACK_MS 1000u                         /* a command's confirmation on the lens (music: glyph and word), then what it covered returns */
 #define TIO_MOVE_MS 160u                              /* focus and caret move (cubic ease-out) */
 #define TIO_PAGE_MOVE_MS 120u                         /* page change */
 #define TIO_MAP_BLEND_MS 180u

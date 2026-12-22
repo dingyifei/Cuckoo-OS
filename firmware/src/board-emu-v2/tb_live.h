@@ -1,6 +1,6 @@
 #ifndef TIO_TB_LIVE_H
 #define TIO_TB_LIVE_H
-/* Board, stage 4c (BUILD-STAGE4.md C3, C4): pure rules for the automatic Main's live items and its clock format.
+/* Board: pure rules for the automatic Main's live items and its clock format.
  * No stock call, no LVGL, nothing allocates; host-tested in tests/board_v2_mainlay_test.c. The language's words come in
  * as arguments (tio_text keys in board.c / tb_main.c), so this header holds no CJK text.
  *
@@ -9,7 +9,7 @@
  * - The timer: minutes and seconds left, the seconds rounded up.
  * - The next turn: the distance as the navigation title says it (10 m steps under 950 m, else one decimal of km), then the
  *   road.
- * - Weather: stock's icon mapper (C4 table, read in review, to be confirmed by a capture before any glasses build) and
+ * - Weather: stock's icon mapper (read in stock's code, not checked against a captured weather push) and
  *   stock's Fahrenheit formula for unit 2. */
 #include <stdint.h>
 #include <stdbool.h>
@@ -38,7 +38,7 @@ static inline void tb_clock_text_fmt(char *out, int64_t local, bool h12, bool *o
 /* PM from 12:00 to 23:59. */
 static inline bool tb_clock_pm(int64_t local) { return tb_u32_time(local) % (uint32_t)TB_DAY_SECONDS >= 12u * 3600u; }
 
-/* ---- the event countdown (C4) ---- */
+/* ---- the event countdown ---- */
 /* Whether the event that starts at local second start counts down now (soon_min 0: never). */
 static inline bool tb_soon(int64_t start, int64_t now, unsigned soon_min)
 {
@@ -65,7 +65,7 @@ static inline size_t tb_fmt_n(char *out, size_t cap, const char *fmt, uint32_t n
   return k;
 }
 
-/* ---- the focus timer (C4) ---- */
+/* ---- the focus timer ---- */
 /* "MM:SS" left from milliseconds, the seconds rounded up; minutes above 99 read 99:59. out holds 6 bytes. */
 static inline void tb_timer_text(char *out, uint32_t ms)
 {
@@ -77,7 +77,7 @@ static inline void tb_timer_text(char *out, uint32_t ms)
   out[5] = 0;
 }
 
-/* ---- the next turn (C4) ---- */
+/* ---- the next turn ---- */
 /* The distance number: under 950 m to the nearest 10 m ("300"), else km with one decimal ("1.2"). *km set for km. */
 static inline size_t tb_turn_number(char *out, size_t cap, uint32_t m, bool *km)
 {
@@ -121,9 +121,9 @@ static inline size_t tb_turn_value(char *out, size_t cap, uint32_t m, const char
   return tb_turn_text(out, cap, m, NULL, fmt_m, fmt_km);
 }
 
-/* ---- weather (C4) ---- */
+/* ---- weather ---- */
 enum { TB_WX_SUN, TB_WX_MOON, TB_WX_PARTLY, TB_WX_CLOUD, TB_WX_RAIN, TB_WX_THUNDER, TB_WX_SNOW, TB_WX_FOG };
-/* Stock's icon mapper (BUILD-STAGE4.md C4, read in review): its code groups, every other code cloud. */
+/* Stock's icon mapper (read in stock's code): its code groups, every other code cloud. */
 static inline unsigned tb_wx_kind(int32_t code)
 {
   if (code == 100) return TB_WX_SUN;
@@ -158,7 +158,7 @@ static inline uint64_t tb_div5_u64(uint64_t v)
   return q;
 }
 #define TB_UNIT_FAHRENHEIT 2
-/* Stock's formula for unit 2 (its temperature formatter, C4): F = (9t + r) / 5 + 32, r = +2 when 9t >= 0 else -2, the division truncating
+/* Stock's formula for unit 2 (its temperature formatter): F = (9t + r) / 5 + 32, r = +2 when 9t >= 0 else -2, the division truncating
  * (C division, 64 bits), then clamped to int32. Any other unit: Celsius, as stored. */
 static inline int32_t tb_wx_temp(int32_t t, int unit)
 {
@@ -170,7 +170,7 @@ static inline int32_t tb_wx_temp(int32_t t, int unit)
   return q > INT32_MAX ? INT32_MAX : q < INT32_MIN ? INT32_MIN : (int32_t)q;
 }
 /* The chip's value: the number and the degree sign, no letter ("18°", "-3°"). A number of three columns or more ("-12",
- * "100") drops the sign, so the value always fits the chip's three columns (fix round, S3: a four-column value grew the
+ * "100") drops the sign, so the value always fits the chip's three columns (a four-column value would grow the
  * chip into the pager's zone or onto the battery chip's "100%"). out holds 16 bytes. */
 static inline void tb_wx_text(char *out, size_t cap, int32_t t)
 {
@@ -179,10 +179,10 @@ static inline void tb_wx_text(char *out, size_t cap, int32_t t)
   else k = tb_put_uint(out, 0, cap, (uint32_t)t);
   if (k < 3) (void)tb_put(out, k, cap, "\xc2\xb0");
 }
-/* The snapshot has weather. Stage 4 combined (4c L-Q2): first stock's own has_data for current_weather, the icon code not
+/* The snapshot has weather: first stock's own has_data for current_weather, the icon code not
  * negative (DashboardRefreshCoordinator's has_data, type 100, reads the data's word +0x58, which is the weather's icon at
- * +0x10; stock's weather reset sets place "", temperature 0 and icon -1, and no weather frame ever sent leaves it so: stage
- * 4c's rule alone drew a cloud at 0 degrees then); and, as stage 4c built it, a place or an icon code that is not 0 (a clear
+ * +0x10; stock's weather reset sets place "", temperature 0 and icon -1, and no weather frame ever sent leaves it so: without
+ * this test a cloud at 0 degrees would be drawn then); and then a place or an icon code that is not 0 (a clear
  * push of place "" and icon 0 shows nothing). */
 static inline bool tb_wx_have(const char *place, int32_t icon) { return icon >= 0 && ((place && place[0]) || icon != 0); }
 /* At most 24 bytes of a place name, never cut inside a UTF-8 sequence; reads no byte past n (<= 24) of src. */
@@ -205,7 +205,7 @@ static inline void tb_wx_place(char *out, const char *src, size_t n)
   out[k] = 0;
 }
 
-/* ---- recording (C4) ---- */
+/* ---- recording ---- */
 /* Stock's recorder state: 1 recording, 2 paused show the chip; 0 (no service), 3 (stopped) and anything else do not. */
 static inline bool tb_rec_shows(int v) { return v == 1 || v == 2; }
 #endif
