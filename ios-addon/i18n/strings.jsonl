@@ -1226,9 +1226,14 @@
 {"key":"nav.summary.turn","en":"%1$@ in %2$@","zh":"%2$@后%1$@"}
 {"key":"nav.title.ready","en":"Route ready","zh":"路线已就绪"}
 {"key":"nav.turn.arrive","en":"Arrive","zh":"到达"}
+{"key":"nav.turn.exit","en":"Take the exit","zh":"从出口驶出"}
+{"key":"nav.turn.exitNumber","en":"Take exit %@","zh":"从 %@ 出口驶出"}
 {"key":"nav.turn.follow","en":"Follow the route","zh":"沿路线行驶"}
+{"key":"nav.turn.keepLeft","en":"Keep left","zh":"靠左行驶"}
+{"key":"nav.turn.keepRight","en":"Keep right","zh":"靠右行驶"}
 {"key":"nav.turn.left","en":"Turn left","zh":"左转"}
 {"key":"nav.turn.offRoute","en":"Off route","zh":"已偏离路线"}
+{"key":"nav.turn.ramp","en":"Take the ramp","zh":"进入匝道"}
 {"key":"nav.turn.rerouting","en":"Rerouting…","zh":"正在重新规划…"}
 {"key":"nav.turn.right","en":"Turn right","zh":"右转"}
 {"key":"nav.turn.roundabout","en":"Enter roundabout","zh":"进入环岛"}

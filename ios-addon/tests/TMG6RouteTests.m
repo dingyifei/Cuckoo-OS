@@ -41,6 +41,12 @@ int main(void){@autoreleasepool{
  input[@"tnrLocation"]=P(0,30);assert([([map decorate:input coordinates:ahead])[@"tnrPassing"] isEqual:@"Passing Second Crossing Avenue"]);
  input[@"tnrLocation"]=P(0,50);assert([([map decorate:input coordinates:ahead])[@"tnrPassing"] isEqual:@"Passing Main Street"]);
  TIOSetUILanguageOverride(TIOLangChinese);input[@"tnrLocation"]=P(0,0);assert([([map decorate:input coordinates:ahead])[@"tnrPassing"] isEqual:@"经过 南京西路"]);
+ // The line is for the glasses: its words and the name in it follow their language, whatever the page has. The page gets the name alone.
+ for(int zh=0;zh<2;zh++){
+  TIOSetUILanguageOverride(zh?TIOLangEnglish:TIOLangChinese);TIOSetGlassesOwnLanguage(zh?TIOLangChinese:TIOLangEnglish);NSDictionary *named=[map decorate:input coordinates:ahead];
+  assert([named[@"tnrPassing"] isEqual:zh?@"经过 南京西路":@"Passing First Crossing Boulevard"]&&[named[@"tnrPassingName"] isEqual:zh?@"南京西路":@"First Crossing Boulevard"]);
+ }
+ TIOSetGlassesOwnLanguage(nil);
  // Review regressions: names retain prose-like words; guide road beats a nearby parallel road.
  TIOSetUILanguageOverride(TIOLangEnglish);assert([TIOGuideFullRoadName(@"Continue on Road for Peace") isEqual:@"Road for Peace"]);
  assert([TIOGuideFullRoadName(@"Continue on Main Street for 2 miles") isEqual:@"Main Street"]);
@@ -49,5 +55,7 @@ int main(void){@autoreleasepool{
  [map installFeatures:@[frontage] bbox:@[@37,@(-123),@38,@(-122)]];assert([([map decorate:input coordinates:ahead])[@"tnrPassing"] isEqual:@"Passing Main Street"]);
  NSMutableDictionary *foot=[roads[1] mutableCopy],*props=[foot[@"properties"] mutableCopy];props[@"highway"]=@"footway";props[@"name:en"]=@"Riverside Footpath";foot[@"properties"]=props;
  [map installFeatures:@[roads[0],foot,roads[2]] bbox:@[@37,@(-123),@38,@(-122)]];assert([([map decorate:input coordinates:ahead])[@"tnrPassing"] isEqual:@"Passing Second Crossing Avenue"]);
+ NSMutableDictionary *bare=[roads[1] mutableCopy];bare[@"properties"]=@{@"kind":@"road",@"highway":@"primary"};[input removeObjectForKey:@"tnrCurrentRoad"];
+ [map installFeatures:@[bare] bbox:@[@37,@(-123),@38,@(-122)]];NSDictionary *nameless=[map decorate:input coordinates:ahead];assert(nameless[@"tnrScene"]&&[nameless[@"tnrPassing"] isEqual:@""]&&[nameless[@"tnrPassingName"] isEqual:@""]);
  puts("PASS route geometry beyond two maneuvers survives the real scene encoder and rasterizer");return 0;
 } }

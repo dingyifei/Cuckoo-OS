@@ -44,21 +44,17 @@ NSString *const TIONavigationServiceDidChangeNotification=TIONavigationNoticeNam
 enum{kAutoAttempts=3};static const NSTimeInterval kAutoGaps[kAutoAttempts-1]={3,5},kAutoWindow=120;
 static double SimSpeed(NSInteger mode){return mode==ModeDrive?11:mode==ModeCycle?4.5:1.4;}
 static MKDirectionsTransportType Transport(NSInteger mode){return mode==ModeDrive?MKDirectionsTransportTypeAutomobile:mode==ModeCycle?MKDirectionsTransportTypeCycling:MKDirectionsTransportTypeWalking;}
-// TIOText with a printf template: a plain wrapper keeps clang from treating the key as the format.
-static NSString *FormatText(NSString *key){return TIOText(key);}
-NSString *TIONavMeters(double m){if(!isfinite(m)||m<0)return @"—";if(m>=1000)return [NSString stringWithFormat:FormatText(@"nav.unit.km"),m/1000];long r=m<50?lround(m):lround(m/10)*10;return [NSString stringWithFormat:FormatText(@"nav.unit.m"),r];}
+// A printf template from the string table: a plain wrapper keeps clang from treating the key as the format.
+static NSString *FormatIn(NSString *key,NSString *lang){return TIOTextForLanguage(key,lang);}
+static NSString *FormatText(NSString *key){return FormatIn(key,TIOUILanguage());}
+static NSString *GlassesFormat(NSString *key){return FormatIn(key,TIOGlassesLanguage());}
+NSString *TIONavMetersIn(double m,NSString *lang){if(!isfinite(m)||m<0)return @"—";if(m>=1000)return [NSString stringWithFormat:FormatIn(/*i18n:id*/@"nav.unit.km",lang),m/1000];long r=m<50?lround(m):lround(m/10)*10;return [NSString stringWithFormat:FormatIn(/*i18n:id*/@"nav.unit.m",lang),r];}
+NSString *TIONavMeters(double m){return TIONavMetersIn(m,TIOUILanguage());}
 NSString *TIONavMinutes(double s){if(!isfinite(s)||s<0)return @"—";long m=MAX(1,lround(ceil(s/60)));return m>=60?[NSString stringWithFormat:FormatText(@"nav.unit.hmin"),m/60,m%60]:[NSString stringWithFormat:FormatText(@"nav.unit.min"),m];}
-// Turn wording for the screen. The glasses frame keeps its own English text (sent unchanged).
-NSString *TIONavTurnText(NSInteger icon){
-    switch(icon){
-        case TIOGuideIconLeft:return TIOText(@"nav.turn.left");case TIOGuideIconRight:return TIOText(@"nav.turn.right");
-        case TIOGuideIconSlightLeft:return TIOText(@"nav.turn.slightLeft");case TIOGuideIconSlightRight:return TIOText(@"nav.turn.slightRight");
-        case TIOGuideIconSharpLeft:return TIOText(@"nav.turn.sharpLeft");case TIOGuideIconSharpRight:return TIOText(@"nav.turn.sharpRight");
-        case TIOGuideIconUTurn:return TIOText(@"nav.turn.uturn");case TIOGuideIconStraight:return TIOText(@"nav.turn.straight");
-        case TIOGuideIconRoundabout:return TIOText(@"nav.turn.roundabout");case TIOGuideIconArrive:return TIOText(@"nav.turn.arrive");
-        default:return TIOText(@"nav.turn.follow");
-    }
-}
+NSString *TIONavTurnText(NSInteger icon){return TIOText(TIOGuideTurnKey(icon));}
+NSString *TIONavWords(NSString *key,NSString *number,NSString *lang){NSString *words=TIOTextForLanguage(key,lang);return number.length?[words stringByReplacingOccurrencesOfString:@"%@" withString:number]:words;}
+// The turn of a frame for the glasses, in their language, and what it was made of.
+static NSDictionary *Turn(NSString *key,NSString *number){return @{@"turn":TIONavWords(key,number,TIOGlassesLanguage()),@"turnKey":key,@"turnNumber":number?:@""};}
 NSString *TIONavigationCaptionsBusy(NSDictionary *status){
     if([status[@"phase"] isEqual:@"idle"])return nil;
     return TIOText([status[@"liveCaption"] boolValue]?@"nav.busy.captions":@"nav.busy.subtitleHUD");
@@ -318,13 +314,15 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 - (void)checkPosition:(NSTimeInterval)now{
     NSDictionary *d=self.display;if(!self.navigating||self.simulated||self.arrived||!d)return;NSTimeInterval gone=now-self.lastFixAt;
     if([self endsWithoutGPS:now]){
-        NSMutableDictionary *f=[d mutableCopy];[f addEntriesFromDictionary:@{@"icon":@(TIOGuideIconArrive),@"meters":@0,@"turn":TIOGuideTurnText(TIOGuideIconArrive),@"road":self.destinationName?:@"",@"remainingMeters":@0,@"remainingSeconds":@0,@"tnrHold":@YES}];
+        NSMutableDictionary *f=[d mutableCopy];[f addEntriesFromDictionary:@{@"icon":@(TIOGuideIconArrive),@"meters":@0,@"road":self.destinationName?:@"",@"remainingMeters":@0,@"remainingSeconds":@0,@"tnrHold":@YES}];[f addEntriesFromDictionary:Turn(/*i18n:id*/@"nav.turn.arrive",nil)];
         self.display=f;if(self.glassesStarted){self.seams.glassesOffer(f);self.offers++;}[self arriveWithFrame:f];return;}
     if(self.positionLost||gone<([d[@"navSpeed"] doubleValue]>3?kNoGPSMoving:kNoGPSSlow))return;
     self.positionLost=YES;self.note=TIOText(@"nav.note.weak");[self traceEvent:@"position-lost"];
     if(self.glassesStarted){
-        NSMutableDictionary *f=[d mutableCopy];NSString *turn=d[@"turn"],*road=d[@"road"];BOOL known=[d[@"icon"] integerValue]!=TIOGuideIconUnknown;
-        f[@"icon"]=@(TIOGuideIconUnknown);f[@"turn"]=@TN_NO_GPS;f[@"road"]=!known?@"":road.length?[NSString stringWithFormat:@"%@ · %@",turn,road]:turn; // glasses-facing wording, English like the rest of the frame
+        // "No GPS" is what the glasses know the state by (nav_runtime.h), so it goes out as it is in every language; they show words of their own for
+        // it. The turn moves to the line below, made again: the language can have changed since the last fix.
+        NSMutableDictionary *f=[d mutableCopy];NSString *key=d[@"turnKey"],*turn=key.length?TIONavWords(key,d[@"turnNumber"],TIOGlassesLanguage()):d[@"turn"],*road=d[@"road"];BOOL known=[d[@"icon"] integerValue]!=TIOGuideIconUnknown;
+        f[@"icon"]=@(TIOGuideIconUnknown);f[@"turn"]=@TN_NO_GPS;f[@"turnKey"]=f[@"turnNumber"]=nil;f[@"road"]=!known?@"":road.length?[NSString stringWithFormat:@"%@ · %@",turn,road]:turn;
         f[@"tnrHold"]=@YES;self.seams.glassesOffer(f);self.offers++;}
     [self changed];
 }
@@ -525,14 +523,14 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     NSInteger icon=arrive?TIOGuideIconArrive:self.rerouting||self.noRoute?TIOGuideIconUnknown:TIOGuideIcon(self.guide,s.step);
     // No new route to be had (no signal): the nearest turn of a route that is streets away would be a wrong turn here. Say how far off it is.
     BOOL lost=self.noRoute&&!self.rerouting&&!arrive;
-    NSString *turn=self.rerouting&&!arrive?@"Rerouting…":lost?@"Off route":TIOGuideStepText(self.guide,s.step,icon); // glasses-facing wording, sent unchanged
+    NSString *number=nil,*key=self.rerouting&&!arrive?/*i18n:id*/@"nav.turn.rerouting":lost?/*i18n:id*/@"nav.turn.offRoute":TIOGuideStepKey(self.guide,s.step,icon,&number);
     NSString *road=icon==TIOGuideIconArrive?(self.destinationName?:@""):self.rerouting||lost?@"":TIOGuideManeuverRoad(self.guide,s.step);
     // Show the matched position when close to the route; the raw fix when clearly off it.
     BOOL matched=s.offRoute<=15;double plat=matched?s.lat:lat,plon=matched?s.lon:lon;
     NSArray *ahead=TIOGuideUpcoming(self.guide,s,512);
-    NSMutableDictionary *f=[@{@"phase":@"navigating",@"icon":@(icon),@"meters":@(arrive?0:TIOGuideRoundMeters(lost?s.offRoute:p.toManeuver)),@"turn":turn,@"road":road,@"remainingMeters":@(arrive?0:TIOGuideRoundMeters(p.remainingMeters)),@"remainingSeconds":@(arrive?0:60*(long)ceil(p.remainingSeconds/60)),
+    NSMutableDictionary *f=[@{@"phase":@"navigating",@"icon":@(icon),@"meters":@(arrive?0:TIOGuideRoundMeters(lost?s.offRoute:p.toManeuver)),@"road":road,@"remainingMeters":@(arrive?0:TIOGuideRoundMeters(p.remainingMeters)),@"remainingSeconds":@(arrive?0:60*(long)ceil(p.remainingSeconds/60)),
         @"simulated":@(self.simulated),@"segment":@(s.step),@"observedAt":@(NSDate.date.timeIntervalSince1970),@"tnrSource":self.simulated?@"mapkit-simulation":@"mapkit-realtime"} mutableCopy];
-    [f addEntriesFromDictionary:TNVNormalizeCoordinates(ahead)];
+    [f addEntriesFromDictionary:Turn(key,number)];[f addEntriesFromDictionary:TNVNormalizeCoordinates(ahead)];
     f[@"navSpeed"]=@(isfinite(speed)&&speed>=0?speed:0);f[@"tnrLocation"]=@[@(plat),@(plon)];f[@"tnrLocationAt"]=@(self.simulated?now:now-MAX(0,-self.fix.timestamp.timeIntervalSinceNow));f[@"navHeading"]=@((unsigned)lround(TIOGuideHeading(course,speed,s.bearing))%360);
     f[@"tnrCurrentRoad"]=s.step>0?TIOGuideFullRoadName(self.guide.steps[s.step-1].instructions):(self.guide.initialRoad?:@"");
     f[@"tnrNextRoad"]=TIOGuideFullRoadName(self.guide.steps[s.step].instructions);
@@ -768,16 +766,17 @@ static NSString *LensLine(NSString *name,NSString *(^in)(NSString *),double widt
     return line;
 }
 static const double kLensMiddle=324,kLensUnder=264,kLensWhole=246; // the middle line, the line under the number, and the line of the whole width (308 at 20 px)
-static NSString *NearMeters(double m){return TIONavMeters(m<100?5*lround(m/5):m);}
+static NSString *NearMeters(double m){return TIONavMetersIn(m<100?5*lround(m/5):m,TIOGlassesLanguage());}
+// Every text here is for the glasses, in their language. What the page says beside it (note) is in its own.
 - (void)nearFrame:(NSTimeInterval)now{
     self.nearOffered=now;NSTimeInterval age=now-self.nearAt;NSMutableDictionary *f=[@{@"phase":@"nearby",@"meters":@0,@"nearbyWays":@0,@"nearbyLost":@NO,@"nearbyAnswer":@(self.nearAsked!=0),@"turn":@"",@"road":@"",@"tnrPassing":@"",@"tnrSource":@"mapkit-realtime"} mutableCopy];
     BOOL whole=YES; // what there is to say, or the 2 s the streets get to come from the phone's files or the network
-    if(!self.areaAllowed){f[@"road"]=TIOText(@"nav.near.shut");f[@"turn"]=TIOText(@"nav.near.shutHow");}
-    else if(self.nearOff)f[@"turn"]=TIOText(@"nav.near.off");
+    if(!self.areaAllowed){f[@"road"]=TIOGlassesText(/*i18n:id*/@"nav.near.shut");f[@"turn"]=TIOGlassesText(/*i18n:id*/@"nav.near.shutHow");}
+    else if(self.nearOff)f[@"turn"]=TIOGlassesText(/*i18n:id*/@"nav.near.off");
     else if(!self.nearFix)return;
     else if(age>(self.nearFix.speed>.5?kNearOld:kNoGPSSlow)){ // standing, iOS may leave out fixes
         NSDateFormatter *c=[NSDateFormatter new];c.locale=[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];c.dateFormat=@"HH:mm";
-        f[@"turn"]=[NSString stringWithFormat:FormatText(@"nav.near.old"),[c stringFromDate:self.nearFix.timestamp]];if(age<=kNearGone)f[@"tnrHold"]=@YES;
+        f[@"turn"]=[NSString stringWithFormat:GlassesFormat(/*i18n:id*/@"nav.near.old"),[c stringFromDate:self.nearFix.timestamp]];if(age<=kNearGone)f[@"tnrHold"]=@YES;
     }else{
         CLLocation *l=self.nearFix;BOOL compass=self.compassAt&&now-self.compassAt<5;double way=nr_heading(&_nearHeading,now,l.speed,l.course,l.courseAccuracy,compass?self.compass:-1,compass?self.compassError:-1);
         f[@"tnrLocation"]=@[@(l.coordinate.latitude),@(l.coordinate.longitude)];f[@"tnrLocationAt"]=@(self.nearAt);f[@"nearAccuracy"]=@(l.horizontalAccuracy);f[@"navHeading"]=@(way);f[@"navSpeed"]=@(MAX(0,l.speed));
@@ -787,13 +786,13 @@ static NSString *NearMeters(double m){return TIONavMeters(m<100?5*lround(m/5):m)
         switch(state){
             case NR_AHEAD:
                 f[@"meters"]=@(metres<100?5*lround(metres/5):10*lround(metres/10));f[@"nearbyWays"]=f[@"nearWays"];f[@"turn"]=LensLine(f[@"nearCross"]?:@"",nil,kLensUnder,TN_TURN_MAX);
-                if([f[@"nearThen"] length]){NSString *far=NearMeters([f[@"nearThenMetres"] doubleValue]);f[@"road"]=LensLine(f[@"nearThen"],^(NSString *name){return [NSString stringWithFormat:FormatText(@"nav.near.then"),name,far];},kLensMiddle,TN_ROAD_MAX);}
+                if([f[@"nearThen"] length]){NSString *far=NearMeters([f[@"nearThenMetres"] doubleValue]);f[@"road"]=LensLine(f[@"nearThen"],^(NSString *name){return [NSString stringWithFormat:GlassesFormat(/*i18n:id*/@"nav.near.then"),name,far];},kLensMiddle,TN_ROAD_MAX);}
                 break;
-            case NR_DEAD_END:f[@"turn"]=[NSString stringWithFormat:FormatText(@"nav.near.ends"),NearMeters([f[@"nearEnd"] doubleValue])];break;
+            case NR_DEAD_END:f[@"turn"]=[NSString stringWithFormat:GlassesFormat(/*i18n:id*/@"nav.near.ends"),NearMeters([f[@"nearEnd"] doubleValue])];break;
             case NR_CLEAR:f[@"nearbyWays"]=@1;break;
-            case NR_ON_ROAD:f[@"nearbyLost"]=@YES;f[@"turn"]=LensLine(street,nil,kLensWhole,TN_TURN_MAX);f[@"road"]=TIOText(@"nav.near.walk");f[@"tnrPassing"]=@"";break;
-            case NR_OFF_ROAD:f[@"nearbyLost"]=@YES;f[@"turn"]=TIOText(@"nav.near.none");break;
-            default:f[@"turn"]=TIOText(@"nav.near.noMap");
+            case NR_ON_ROAD:f[@"nearbyLost"]=@YES;f[@"turn"]=LensLine(street,nil,kLensWhole,TN_TURN_MAX);f[@"road"]=TIOGlassesText(/*i18n:id*/@"nav.near.walk");f[@"tnrPassing"]=@"";break;
+            case NR_OFF_ROAD:f[@"nearbyLost"]=@YES;f[@"turn"]=TIOGlassesText(/*i18n:id*/@"nav.near.none");break;
+            default:f[@"turn"]=TIOGlassesText(/*i18n:id*/@"nav.near.noMap");
         }
     }
     self.display=f;if(!self.firstFrameAt)self.firstFrameAt=now;

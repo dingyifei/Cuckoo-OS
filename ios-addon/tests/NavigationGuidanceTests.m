@@ -1,4 +1,5 @@
 #import "NavigationGuidance.h"
+#import "TIOLanguage.h"
 #include <assert.h>
 #include <math.h>
 static const double Lat0=37.7749,Lon0=-122.4194;
@@ -8,6 +9,12 @@ static BOOL Near(double a,double b,double tolerance){return fabs(a-b)<=tolerance
 static TIOGuideRoute *Turn(double degrees,NSString *text){
     double r=degrees*M_PI/180;
     return [TIOGuideRoute routeWithSteps:@[Step(@[P(0,0),P(0,100)],text),Step(@[P(0,100),P(100*sin(r),100+100*cos(r))],@"Arrive at the destination")] expectedSeconds:200];
+}
+// The words of a maneuver as NavigationService.m makes them (TIONavWords).
+static NSString *Words(TIOGuideRoute *route,NSInteger k,NSInteger icon,NSString *lang){
+    NSString *number=@"left over",*words=TIOTextForLanguage(TIOGuideStepKey(route,k,icon,&number),lang);
+    assert(!number||[words containsString:@"%@"]);words=[words stringByReplacingOccurrencesOfString:@"%@" withString:number?:@"?"];
+    assert(![words hasPrefix:@"nav."]&&![words containsString:@"?"]&&[words lengthOfBytesUsingEncoding:NSUTF8StringEncoding]<48);return words;   // what a frame carries
 }
 int main(void){@autoreleasepool{
     // North 200 m, east 150 m, north 100 m; a zero-length MapKit start step is dropped.
@@ -49,15 +56,17 @@ int main(void){@autoreleasepool{
     // A motorway exit leaves at a few degrees: the side from the line further on, and the words whatever the line shows.
     assert(TIOGuideIcon(Turn(8,@"Take exit 432B toward San Francisco"),0)==TIOGuideIconSlightRight&&TIOGuideIcon(Turn(-8,@"Take the exit"),0)==TIOGuideIconSlightLeft);
     assert(TIOGuideIcon(Turn(1,@"Take exit 432B toward San Francisco"),0)==TIOGuideIconStraight&&TIOGuideIcon(Turn(8,@"Continue"),0)==TIOGuideIconStraight);
-    NSDictionary *said=@{@"Take exit 432B toward San Francisco":@"Take exit 432B",@"Take exit 20a onto CA-1 South":@"Take exit 20A",@"Take the exit":@"Take the exit",@"Take the ramp onto I-280 South":@"Take the ramp",
-        @"Keep right at the fork":@"Keep right",@"Turn right onto Mission Street":@"Turn right",@"At the roundabout, take the 2nd exit onto Oak Road":@"Enter roundabout",@"Continue onto Exit 5 Road":@"Continue straight"};
-    for(NSString *text in said){TIOGuideRoute *t=Turn(1,text);NSString *words=TIOGuideStepText(t,0,TIOGuideIcon(t,0));assert([words isEqual:said[text]]&&[words lengthOfBytesUsingEncoding:NSUTF8StringEncoding]<48);}
-    assert([TIOGuideStepText(route,2,TIOGuideIconArrive) isEqual:@"Arrive"]&&[TIOGuideStepText(route,9,TIOGuideIconLeft) isEqual:@"Turn left"]&&[TIOGuideStepText(route,0,TIOGuideIconUnknown) isEqual:@"Follow the route"]);
+    NSDictionary *said=@{@"Take exit 432B toward San Francisco":@[@"Take exit 432B",@"从 432B 出口驶出"],@"Take exit 20a onto CA-1 South":@[@"Take exit 20A",@"从 20A 出口驶出"],@"Take exit 111A-114C onto CA-1 South":@[@"Take exit 111A-114C",@"从 111A-114C 出口驶出"],
+        @"Take the exit":@[@"Take the exit",@"从出口驶出"],@"Take the ramp onto I-280 South":@[@"Take the ramp",@"进入匝道"],@"Keep right at the fork":@[@"Keep right",@"靠右行驶"],@"Keep left at the fork":@[@"Keep left",@"靠左行驶"],
+        @"Turn right onto Mission Street":@[@"Turn right",@"右转"],@"At the roundabout, take the 2nd exit onto Oak Road":@[@"Enter roundabout",@"进入环岛"],@"Continue onto Exit 5 Road":@[@"Continue straight",@"直行"]};
+    for(NSString *text in said){TIOGuideRoute *t=Turn(1,text);for(int i=0;i<2;i++)assert([Words(t,0,TIOGuideIcon(t,0),i?@"zh":@"en") isEqual:said[text][i]]);}
+    assert([Words(route,2,TIOGuideIconArrive,@"en") isEqual:@"Arrive"]&&[Words(route,9,TIOGuideIconLeft,@"en") isEqual:@"Turn left"]&&[Words(route,0,TIOGuideIconUnknown,@"en") isEqual:@"Follow the route"]);
+    assert([TIOGuideStepKey(Turn(1,@"Take exit 432B"),0,TIOGuideIconSlightRight,NULL) isEqual:@"nav.turn.exitNumber"]);
     // The road under it: the road taken, or where an exit leads.
     assert([TIOGuideManeuverRoad(Turn(5,@"Take exit 432B toward San Francisco"),0) isEqual:@"San Francisco"]&&[TIOGuideManeuverRoad(Turn(5,@"Take exit 20A onto CA-1 South toward Santa Cruz"),0) isEqual:@"CA-1 S"]&&[TIOGuideManeuverRoad(Turn(5,@"Take the exit on the left towards Main Street, then keep right"),0) isEqual:@"Main St"]);
     assert([TIOGuideManeuverRoad(Turn(5,@"Take exit 40A toward St. Louis"),0) isEqual:@"St. Louis"]&&[TIOGuideManeuverRoad(Turn(5,@"Take exit 9 toward Ft. Worth."),0) isEqual:@"Ft. Worth"]); // a full stop inside the name stays, one at the end goes
-    assert([TIOGuideTurnText(TIOGuideIconRight) isEqual:@"Turn right"]&&[TIOGuideTurnText(TIOGuideIconArrive) isEqual:@"Arrive"]&&[TIOGuideTurnText(0) isEqual:@"Follow the route"]);
-    for(NSInteger icon=0;icon<32;icon++)assert([TIOGuideTurnText(icon) lengthOfBytesUsingEncoding:NSUTF8StringEncoding]<48);
+    NSDictionary *icons=@{@2:@"Turn left",@3:@"Turn right",@4:@"Slight left",@5:@"Slight right",@6:@"Sharp left",@7:@"Sharp right",@8:@"Make a U-turn",@9:@"Continue straight",@11:@"Enter roundabout",@15:@"Arrive"};
+    for(NSInteger icon=0;icon<32;icon++)assert([Words(route,9,icon,@"en") isEqual:icons[@(icon)]?:@"Follow the route"]&&Words(route,9,icon,@"zh").length);
 
     // Driving north on step 0 the glasses show the road of the coming right turn, not the one after it.
     assert([TIOGuideManeuverRoad(route,0) isEqual:@"Mission St"]&&[TIOGuideManeuverRoad(route,1) isEqual:@"N 3rd St"]&&[TIOGuideManeuverRoad(route,2) isEqual:@""]&&[TIOGuideManeuverRoad(route,3) isEqual:@""]&&[TIOGuideManeuverRoad(route,-1) isEqual:@""]);

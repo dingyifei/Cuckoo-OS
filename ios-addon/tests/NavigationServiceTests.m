@@ -136,11 +136,11 @@ static NSDictionary *Expected(TIOGuideRoute *guide,NSInteger *hint,double lat,do
     TIOGuideSnapResult s=TIOGuideSnap(guide,lat,lon,*hint);if(s.offRoute<=TIOGuideOffRouteMeters)*hint=s.step;
     BOOL arrive=TIOGuideArrived(guide,s,lat,lon)||(simulated&&simDone);
     TIOGuideProgressResult p=TIOGuideProgress(guide,s);NSInteger icon=arrive?TIOGuideIconArrive:rerouting?TIOGuideIconUnknown:TIOGuideIcon(guide,s.step);
-    NSString *turn=rerouting&&!arrive?@"Rerouting…":TIOGuideTurnText(icon);
+    NSString *key=rerouting&&!arrive?@"nav.turn.rerouting":TIOGuideTurnKey(icon),*turn=TIOTextForLanguage(key,TIOLangEnglish); // the glasses are set to English (main); no step of the route here is an exit
     NSString *road=icon==TIOGuideIconArrive?(destination?:@""):rerouting?@"":TIOGuideManeuverRoad(guide,s.step);
     BOOL matched=s.offRoute<=15;double plat=matched?s.lat:lat,plon=matched?s.lon:lon;
     NSArray *ahead=TIOGuideUpcoming(guide,s,512);
-    NSMutableDictionary *f=[@{@"phase":@"navigating",@"icon":@(icon),@"meters":@(arrive?0:TIOGuideRoundMeters(p.toManeuver)),@"turn":turn,@"road":road,@"remainingMeters":@(arrive?0:TIOGuideRoundMeters(p.remainingMeters)),
+    NSMutableDictionary *f=[@{@"phase":@"navigating",@"icon":@(icon),@"meters":@(arrive?0:TIOGuideRoundMeters(p.toManeuver)),@"turn":turn,@"turnKey":key,@"turnNumber":@"",@"road":road,@"remainingMeters":@(arrive?0:TIOGuideRoundMeters(p.remainingMeters)),
         @"remainingSeconds":@(arrive?0:60*(long)ceil(p.remainingSeconds/60)),@"simulated":@(simulated),@"segment":@(s.step),@"tnrSource":simulated?@"mapkit-simulation":@"mapkit-realtime"} mutableCopy];
     [f addEntriesFromDictionary:TNVNormalizeCoordinates(ahead)];
     f[@"navSpeed"]=@(isfinite(speed)&&speed>=0?speed:0);f[@"tnrLocation"]=@[@(plat),@(plon)];f[@"tnrLocationAt"]=@(locationAt);f[@"navHeading"]=@((unsigned)lround(TIOGuideHeading(course,speed,s.bearing))%360);
@@ -165,7 +165,36 @@ static void Plan(TIONavigationService *s,World *w,NSInteger mode){
     assert(s.planning&&[s.note isEqual:TIOText(@"nav.note.finding")]);[w answer:TripRoute()];assert(!s.planning&&s.guide&&!s.note);
 }
 
+// The words of a trip are in the language of the glasses: here Chinese, with the page in English. The page has the same words in its own.
+static void InTheGlassesLanguage(void){
+    TIOSetUILanguageOverride(TIOLangEnglish);TIOSetGlassesOwnLanguage(TIOLangChinese);
+    World *w=[World new];w.locator.status=kCLAuthorizationStatusAuthorizedAlways;TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];Page *page=[Page new];[s attachPage:page];[s pageWillAppear:page];
+    void(^start)(void)=^{[s setDestination:Destination() name:@"Coit Tower"];[s planFrom:Start() mode:ModeDrive];
+        [w answer:Route(Trip,4,@[@"Take exit 432B toward San Francisco",@"Take the ramp onto Battery Street",@"Keep right at the fork",@"Arrive at Coit Tower"])];[s startSimulated:NO mode:ModeDrive];};
+    void(^at)(NSInteger,double,double)=^(NSInteger leg,double part,double speed){w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(Trip[leg][0]+part*(Trip[leg+1][0]-Trip[leg][0]),Trip[leg][1]+part*(Trip[leg+1][1]-Trip[leg][1]),5,300,speed)]];};
+    BOOL(^says)(NSString *,NSString *,NSString *,NSString *)=^BOOL(NSString *turn,NSString *key,NSString *number,NSString *shown){
+        NSDictionary *f=w.offers.count?w.offers.lastObject:w.starts.lastObject;TNScene t;assert([f isEqual:s.display]&&TNVScene(f,NO,&t)&&!strcmp(t.turn,turn.UTF8String));
+        return [f[@"turn"] isEqual:turn]&&[f[@"turnKey"] isEqual:key]&&[f[@"turnNumber"] isEqual:number]&&[TIONavWords(f[@"turnKey"],f[@"turnNumber"],TIOUILanguage()) isEqual:shown];};
+    start();at(0,.3,10);assert(w.starts.count==1&&says(@"从 432B 出口驶出",@"nav.turn.exitNumber",@"432B",@"Take exit 432B")&&[s.summary.detail containsString:@" m"]);
+    // No position: the signal the glasses know, never a word of ours, and under it the turn in their language, also when that changed since the last fix.
+    BOOL(^lost)(NSString *)=^BOOL(NSString *road){w.now+=9;[s tick];NSDictionary *f=w.offers.lastObject;return [f[@"turn"] isEqual:@"No GPS"]&&!f[@"turnKey"]&&!f[@"turnNumber"]&&[f[@"road"] isEqual:road]&&[s.display[@"turnKey"] isEqual:@"nav.turn.exitNumber"]&&[s.note isEqual:TIOTextForLanguage(@"nav.note.weak",TIOLangEnglish)];};
+    assert(lost(@"从 432B 出口驶出 · San Francisco"));at(0,.3,10);assert(says(@"从 432B 出口驶出",@"nav.turn.exitNumber",@"432B",@"Take exit 432B"));
+    TIOSetGlassesOwnLanguage(TIOLangEnglish);assert([s.display[@"turn"] isEqual:@"从 432B 出口驶出"]&&lost(@"Take exit 432B · San Francisco"));
+    at(0,.4,10);assert(says(@"Take exit 432B",@"nav.turn.exitNumber",@"432B",@"Take exit 432B"));TIOSetGlassesOwnLanguage(TIOLangChinese);
+    at(1,.5,10);assert(says(@"进入匝道",@"nav.turn.ramp",@"",@"Take the ramp"));
+    // Off the route: searching, and with no route to be had.
+    for(int i=0;i<3;i++){w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(Detour[0][0],Detour[0][1],5,0,10)]];}assert(s.rerouting&&says(@"正在重新规划…",@"nav.turn.rerouting",@"",@"Rerouting…"));
+    [w answer:nil];w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(Detour[0][0],Detour[0][1],5,0,10)]];assert(says(@"已偏离路线",@"nav.turn.offRoute",@"",@"Off route")&&[s.note isEqual:TIOTextForLanguage(@"nav.note.rerouteFail",TIOLangEnglish)]);
+    // The arrival, with a position and without one.
+    at(2,1,5);assert(s.arrived&&says(@"到达",@"nav.turn.arrive",@"",@"Arrive"));[s endTripWithReason:@"test"];w.active=NO;
+    start();at(2,.8,3);w.now+=46;[s tick];assert(s.arrived&&says(@"到达",@"nav.turn.arrive",@"",@"Arrive")&&[w.offers.lastObject[@"tnrHold"] isEqual:@YES]);[s endTripWithReason:@"test"];w.active=NO;
+    // Glasses that name no language: this app's.
+    TIOSetGlassesOwnLanguage(nil);start();at(0,.3,10);w.now+=.1;at(0,.31,10);assert(says(@"Take exit 432B",@"nav.turn.exitNumber",@"432B",@"Take exit 432B"));
+    TIOSetUILanguageOverride(@"auto");at(0,.32,10);assert(says(@"从 432B 出口驶出",@"nav.turn.exitNumber",@"432B",@"从 432B 出口驶出"));[s endTripWithReason:@"test"];[s pageClosed];
+}
+
 int main(void){@autoreleasepool{
+    TIOSetGlassesOwnLanguage(TIOLangEnglish); // the page's texts are Chinese here
     Home=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([NSFileManager.defaultManager createDirectoryAtPath:Home withIntermediateDirectories:NO attributes:nil error:nil]);
     Lifecycle=[NSMutableArray new];ReplayPaused=[NSMutableArray new];
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{@"TurboMapKitNearbyRoadsV3":@NO} forName:NSArgumentDomain]; // roads off, nothing written
@@ -428,6 +457,7 @@ int main(void){@autoreleasepool{
     assert([TIOTextForLanguage(@"nav.busy.captions",@"en") hasPrefix:@"Live captions"]&&[TIOTextForLanguage(@"nav.busy.captions",@"zh") hasPrefix:@"实时字幕"]);
     assert([TIOTextForLanguage(@"nav.busy.subtitleHUD",@"en") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"en")]&&[TIOTextForLanguage(@"nav.busy.subtitleHUD",@"zh") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"zh")]);
 
+    InTheGlassesLanguage();
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
     puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; with no position the glasses say No GPS once and guidance returns with the next fix; standing near the end, or no position there, is the arrival; nothing runs when idle, also after a page vanished without closing; End with no trip does nothing; Home's End sends one STOP; the return to the front clears the background flag; the busy note names Live captions or the subtitle navigation test");
 }return 0;}

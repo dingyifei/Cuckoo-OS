@@ -524,12 +524,9 @@ static NSString *LensSymbol(NSInteger icon){
 
 #pragma mark UI
 - (NSString *)turnTextFor:(NSDictionary *)d{
-    // The glasses frame carries English wording; the screen shows the same maneuver in the UI language.
-    if([d[@"turn"] isEqual:@"Rerouting…"])return TIOText(@"nav.turn.rerouting");
-    if([d[@"turn"] isEqual:@"Off route"])return TIOText(@"nav.turn.offRoute");
-    // Apple's own words ("Take exit 432B") say more than the icon, but they are English: any other page language keeps the icon's text.
-    if([TIOUILanguage() isEqual:TIOLangEnglish]&&d[@"icon"]&&[d[@"turn"] length]&&![d[@"turn"] isEqual:TIOGuideTurnText([d[@"icon"] integerValue])])return d[@"turn"];
-    return d[@"icon"]?TurnText([d[@"icon"] integerValue]):(d[@"turn"]?:TIOText(@"nav.turn.follow"));
+    // The words in the frame are in the language of the glasses; the screen shows the same ones in the UI language.
+    NSString *key=d[@"turnKey"];if(key.length)return TIONavWords(key,d[@"turnNumber"],TIOUILanguage());
+    return d[@"icon"]?TurnText([d[@"icon"] integerValue]):TIOText(@"nav.turn.follow");
 }
 - (NSString *)tripLineForSeconds:(double)sec meters:(double)meters{
     return [NSString stringWithFormat:@"%@ · %@ · %@",Minutes(sec),Meters(meters),Clock(sec)];
@@ -539,7 +536,7 @@ static NSString *LensSymbol(NSInteger icon){
     TIONavigationService *s=self.service;if(!s.guide)return nil;
     NSDictionary *d=s.display;NSInteger icon=TIOGuideIconUnknown;NSString *turn=@"",*road=@"",*passing=@"";double meters=0,seconds=0,total=0;NSArray *here=nil;
     if(s.navigating&&d){
-        icon=[d[@"icon"] integerValue];turn=[self turnTextFor:d];road=d[@"road"]?:@"";passing=d[@"tnrPassing"]?:@"";meters=[d[@"meters"] doubleValue];
+        icon=[d[@"icon"] integerValue];turn=[self turnTextFor:d];road=d[@"road"]?:@"";passing=[d[@"tnrPassingName"] length]?[NSString stringWithFormat:FormatText(/*i18n:id*/@"nav.passing"),d[@"tnrPassingName"]]:d[@"tnrPassing"]?:@"";meters=[d[@"meters"] doubleValue];
         seconds=[d[@"remainingSeconds"] doubleValue];total=[d[@"remainingMeters"] doubleValue];here=d[@"tnrLocation"];
     }else{
         NSArray *points=s.guide.points;

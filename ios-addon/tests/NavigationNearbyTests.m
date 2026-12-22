@@ -146,6 +146,31 @@ static void Requests(void){
     [Reached addObject:@"other-glasses"];assert([Reached isEqual:[NSSet setWithArray:TIOMapRequestReasons()]]);
 }
 
+// A street with a name in each language.
+static NSDictionary *Named(NSString *en,NSString *zh,double x,double y,double xx,double yy){
+    NSMutableDictionary *f=[Street(@"?",x,y,xx,yy) mutableCopy],*p=[f[@"properties"] mutableCopy];p[@"name:en"]=en;p[@"name:zh"]=zh;f[@"properties"]=p;return f;
+}
+// What the glasses show is in their language, the streets' names too. What the page says is in its own: here always the other one.
+static void MapInTheGlassesLanguage(void){
+    NSDictionary *main=Named(@"Main",@"中山路",-690,0,690,0),*oak=Named(@"Oak",@"橡树街",82,-300,82,300),*elm=Named(@"Elm",@"榆树街",170,-300,170,300);
+    for(int zh=0;zh<2;zh++){
+        NSString *(^in)(NSString *,NSString *)=^(NSString *e,NSString *z){return zh?z:e;};NSString *page=zh?TIOLangEnglish:TIOLangChinese;
+        TIOSetUILanguageOverride(page);TIOSetGlassesOwnLanguage(zh?TIOLangChinese:TIOLangEnglish);TIONavigationService *s;World *w=Fresh(NO,NO,&s);
+        [s glassesAsked];NSDictionary *f=w.starts.lastObject;assert([f[@"road"] isEqual:in(@"Map without a route is off on the phone",@"无路线时的地图已关闭")]&&[f[@"turn"] isEqual:in(@"Turn it on in Cuckoo, Navigation",@"请在手机咕咕的导航页面开启")]);
+        w=Fresh(YES,NO,&s);w.locator.status=kCLAuthorizationStatusDenied;[s glassesAsked];assert([w.starts.lastObject[@"turn"] isEqual:in(@"Location is off for RayNeo AI",@"RayNeo AI 的定位已关闭")]);
+        w=Fresh(YES,NO,&s);[s glassesAsked];See(s,w,Walk(0,5,5,90,1.4,0));w.now+=2;[s tick];assert([w.starts.lastObject[@"turn"] isEqual:in(@"No map here yet",@"此处还没有地图")]);PageUp(s,YES);
+        Streets(s,@[main,oak,elm]);See(s,w,Walk(0,5,5,90,1.4,0));f=Last(w);assert([f[@"turn"] isEqual:in(@"Oak",@"橡树街")]&&[f[@"tnrPassing"] isEqual:in(@"Main",@"中山路")]&&[f[@"road"] isEqual:in(@"then Elm · 170 m",@"然后 榆树街 · 170 米")]);
+        // Set anew while the map runs: the next frame has the other language.
+        TIOSetGlassesOwnLanguage(page);w.now+=1;[s tick];f=Last(w);assert([f[@"turn"] isEqual:in(@"橡树街",@"Oak")]&&[f[@"road"] isEqual:in(@"然后 榆树街 · 170 米",@"then Elm · 170 m")]);TIOSetGlassesOwnLanguage(zh?TIOLangChinese:TIOLangEnglish);
+        See(s,w,Walk(-200,-150,5,90,1.4,0));assert([Last(w)[@"turn"] isEqual:in(@"No street near",@"附近没有街道")]);
+        Streets(s,@[Named(@"Main",@"中山路",-400,0,90,0)]);for(int i=0;i<3;i++)See(s,w,Walk(i?10:5,5,5,90,1.4,0));assert([Last(w)[@"turn"] isEqual:in(@"Street ends · 80 m",@"道路尽头 · 80 米")]);
+        w.now+=65;[s setValue:@0 forKey:@"compassAt"];See(s,w,Walk(0,5,5,-1,0,0));f=Last(w);assert([f[@"turn"] isEqual:in(@"Main",@"中山路")]&&[f[@"road"] isEqual:in(@"Walk a few steps for the direction",@"走几步即可判断方向")]);
+        w.now+=21;[s tick];NSString *old=Last(w)[@"turn"];assert(zh?[old hasSuffix:@" 的位置"]:[old hasPrefix:@"Position from "]);
+        Glasses[@"failed"]=@YES;Glasses[@"active"]=Glasses[@"pageUp"]=@NO;[s tick];assert([s.note isEqual:TIOTextForLanguage(@"nav.near.lost",page)]);[s endNearby];
+    }
+    TIOSetUILanguageOverride(@"auto");TIOSetGlassesOwnLanguage(nil);
+}
+
 int main(void){@autoreleasepool{
     Home=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([NSFileManager.defaultManager createDirectoryAtPath:Home withIntermediateDirectories:NO attributes:nil error:nil]);
     Lifecycle=[NSMutableArray new];ReplayPaused=[NSMutableArray new];Stores=[NSMutableArray new];Asked=[NSMutableArray new];Reached=[NSMutableSet new];
@@ -297,7 +322,7 @@ int main(void){@autoreleasepool{
     // The line of the street after the next: a long name is shortened, and the metres stay.
     w=Fresh(YES,NO,&s);[s showNearby];Streets(s,@[Street(@"Main",-690,0,690,0),Street(@"Kowloon Park Drive West",82,-300,82,300),Street(@"Saint Bartholomew Monastery Avenue North",170,-300,170,300)]);for(int i=0;i<3;i++)See(s,w,Walk(0,5,5,90,1.4,0));
     NSString *far=Last(w)[@"road"],*met=Last(w)[@"turn"];assert([far containsString:@"Saint Bartholomew"]&&[far containsString:@"…"]&&[far hasSuffix:TIONavMeters(170)]&&[met hasPrefix:@"Kowloon"]&&![met containsString:@"…"]);[s endNearby];
-    Requests();
+    Requests();MapInTheGlassesLanguage();
     // The words, in both languages, whole within what a scene carries.
     NSDictionary *words=@{@"nav.near.walk":@[@"Walk a few steps for the direction",@"走几步即可判断方向"],@"nav.near.none":@[@"No street near",@"附近没有街道"],@"nav.near.noMap":@[@"No map here yet",@"此处还没有地图"],@"nav.near.off":@[@"Location is off for RayNeo AI",@"RayNeo AI 的定位已关闭"],
         @"nav.near.shut":@[@"Map without a route is off on the phone",@"无路线时的地图已关闭"],@"nav.near.shutHow":@[@"Turn it on in Cuckoo, Navigation",@"请在手机咕咕的导航页面开启"],
