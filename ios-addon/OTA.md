@@ -151,7 +151,7 @@ Then step 9: copy the flash again.
 
 ## After the flash
 
-1. Cuckoo › Wire log › **Export logs** once the glasses have reconnected and C has started; old files are dropped when the log grows. Send it with screenshots of the version page and Glasses runtime, and the restart time.
+1. Cuckoo › Wire log › **Export logs** once the glasses have reconnected and C has started; old files are dropped when the log grows. Send it with screenshots of the version page and Glasses runtime, and the restart time. Send it only privately: it can hold message contents and device IDs.
 2. Starting an update switches Do Not Disturb off; switch it on again if you want it. Check your last settings changes are still there.
 3. Keep Auto Update off. Don't tap Download on the Software version page.
 
@@ -186,5 +186,5 @@ Tell us. The installer mark is read before anything else is flashed. TMG26 may h
 
 - C41 can't tell TMG27 from stock 1.0.7.22: pick by the name, and never the same package again onto the same firmware.
 - "No answer, although these glasses answered before" can show on stock glasses: C41 remembers TMG26's answers from before step 6, until a C41 authorization clears them.
-- On 1.0.37 the floating Cuckoo button lies over RayNeo's photo picker and share sheet and takes a tap there.
-- The wire log doesn't mask names with three or more words after a dot (`token.a.b.c=`). Send it only privately.
+
+All other known limits are in the [release record](RELEASE.md#known-limits-c41--tmg27).
