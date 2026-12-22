@@ -705,7 +705,7 @@ static void lost_volume_tests(void){
 static uint32_t jump;
 static void time_jumps(void){assert(files[BR_DEST+BR_MANIFEST].n<0&&task.exposed);sim.now+=jump;at_write=NULL;}
 static void window_tests(void){
-    /* RULING: what the limits do right after the manifest's removal, over three starts. Change it here if the ruling does.
+    /* What the limits do right after the manifest's removal, over three starts.
      * 180 s: the run goes on and is verified. 360 s: it stops, three times, and there is no backup until the next
      * confirmed update (the accepted limit); the capped start runs nothing and an ordinary update goes through. */
     ready_fixture();launch_task();jump=RW_LIMIT_MS;at_write=time_jumps;run_task();

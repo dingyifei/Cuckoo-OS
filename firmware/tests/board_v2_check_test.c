@@ -1,4 +1,4 @@
-/* EMU-ONLY board stage 4a (BUILD-STAGE4.md A10 items 1 and 2): the full checker, tb_record_check (src/board-emu-v2/
+/* EMU-ONLY board: the full checker, tb_record_check (src/board-emu-v2/
  * tb_check.h). Host only: no device, no stock bytes, not in any gate.
  *   - every rule of A3, old and new, with one record that breaks only that rule, and the code and offset it gives;
  *   - the built-in record of the build passes with TB_CHECK_BUILTIN (run once per switch variant: default, -DTB_TEST_STRIP=1,
@@ -198,13 +198,13 @@ static void rules(void)
   }
   /* 30 title; 31 arg; 32 size */
   POKE(off_l1 + 2, TB_TITLES, TB_CHK_TITLE, off_l1 + 2);
-  /* Stage 4b (B8a, B11.15): titles 5 to 8 pass; 9 (TB_TITLES, above) is refused at the title byte. */
+  /* Titles 5 to 8 pass; 9 (TB_TITLES, above) is refused at the title byte. */
   CHECK(TB_TITLES == 9 && TB_TITLE_MEDIA == 5 && TB_TITLE_WORK == 6 && TB_TITLE_HOME == 7 && TB_TITLE_MORE == 8);
   for (unsigned ti = TB_TITLE_MEDIA; ti <= TB_TITLE_MORE; ti++) POKE(off_l1 + 2, ti, TB_CHK_OK, 0);
   POKE(off_l1 + 2, 9, TB_CHK_TITLE, off_l1 + 2);
   POKE(off_l1 + 4 + 3, TB_APP_NONE, TB_CHK_ARG, off_l1 + 7);
   POKE(off_l1 + 4 + 3, TB_APPS, TB_CHK_ARG, off_l1 + 7);
-  /* Stage 4b (B3, B11.8): the schedule list's target is never a shortcut's arg, nor a beyond action's, nor beyond_l2's. */
+  /* The schedule list's target is never a shortcut's arg, nor a beyond action's, nor beyond_l2's. */
   POKE(off_l1 + 4 + 3, TB_ACT_SCHEDULE, TB_CHK_ARG, off_l1 + 7);
   { Rec c = b; c.b[TB_REC_BEYOND_L] = TB_BEYOND_APP; c.b[TB_REC_BEYOND_L + 1] = TB_ACT_SCHEDULE; rec_fix(c.b, c.n); EXPECT(&c, TB_CHK_BEYOND, 8); }
   { Rec c = b; c.b[TB_REC_BEYOND_L2] = TB_BEYOND_APP; c.b[TB_REC_BEYOND_L2 + 1] = TB_ACT_SCHEDULE; rec_fix(c.b, c.n); EXPECT(&c, TB_CHK_BEYOND_L2, 17); }
@@ -265,7 +265,7 @@ static void builtin(void)
 #endif
 }
 
-/* Fuzz (A10.2). */
+/* Fuzz. */
 static uint32_t rng = 0x2545f491u;
 static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
 static void fuzz(void)

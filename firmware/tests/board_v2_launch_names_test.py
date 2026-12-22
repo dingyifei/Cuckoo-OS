@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""EMU-ONLY board, stage 2 (BUILD-STAGE2.md section 11, item 7): the seven package names the board opens by name
+"""EMU-ONLY board: the seven package names the board opens by name
 (src/board-emu-v2/tb_select.h, tb_open_package) are the stock launcher table's names, read from the stock AP itself, and
 the one entry the board leaves out is the focus mode entry (row 7), which switches Do Not Disturb on and is not an app.
 
@@ -68,7 +68,7 @@ def main():
         ap = z.read('nuttx_ap.bin')
     stock = stock_names(ap)
     board = board_names(args.select)
-    # Board stage 3a: the test strip's Missing tile (compiled only with TB_TEST_STRIP) opens a name that must be in no
+    # The test strip's Missing tile (compiled only with TB_TEST_STRIP) opens a name that must be in no
     # stock table; it is checked apart from the seven real entries.
     tests = [(app, n) for app, n in board if app.startswith('TB_APP_TEST_')]
     board = [(app, n) for app, n in board if not app.startswith('TB_APP_TEST_')]

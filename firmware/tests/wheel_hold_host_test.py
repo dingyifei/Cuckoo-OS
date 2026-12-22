@@ -1,11 +1,10 @@
-"""TMG23 wheel hold (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, sections 4, 7.1 and 10): builds and runs
-the hold's host tests. Host only, no device.
+"""TMG23 wheel hold: builds and runs the hold's host tests. Host only, no device.
 
   wheel_hold_test (plain)        the real lock_native.c hook and held read against tests/lock_native_test.c's stock model,
-                                 the card predicate scripted: section 10's lock_native_test cases (reads, malformed reads,
+                                 the card predicate scripted: the lock_native_test cases (reads, malformed reads,
                                  INT32_MAX/INT32_MIN x 32, the kept remainder, the step record, a remote step during a
                                  drain, the calibration call, locked states, no store on a read-only lock state)
-  wheel_hold_test (real)         the same hook over the real notif_card_up.c and the real tb_guard.c: section 7.1 case 6
+  wheel_hold_test (real)         the same hook over the real notif_card_up.c and the real tb_guard.c
                                  (the guard off with a card shown is stock, in TLK_OFF and TLK_UNLOCKED); the guard on holds
   wheel_hold_test (real, -DTIO_BOARD=0)   R3 (i) for the hold: stock, and no guard walk
 Then, on the firmware compile (build.py's module flags): lock_native.o calls tio_card_up and tgr_knob_held and keeps

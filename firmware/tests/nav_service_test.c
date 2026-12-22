@@ -5,12 +5,12 @@
  * Navigation name is input_allowed's literal, which tests/remote_app_name_test.py checks against the stock image).
  * The menu object is TIO_TAIL_END bytes, armed with m8_tail_arm as the constructor check would.
  *
- * Owner decision O6: stock Navigation on top ends the module's own route at the service's one-second check (event 42,
+ * Stock Navigation on top ends the module's own route at the service's one-second check (event 42,
  * result 1 for a kept route, 2 for a visible one). Every case checks the state after the tick, the replies the phone
  * gets, the trace lines, allocations and frees, and the power hold; each case ends with the slot destroyed and no
  * block, hold or timer left.
  *
- * The board (case 9, review N2 of board4): built with -DTIO_BOARD=1 added to
+ * The board (case 9): built with -DTIO_BOARD=1 added to
  * the runner's compile line (against the nav_service_host.inc it writes with --out), the module handlers are driven and
  * the "page closed" input nav_service.c passes to the board's tb_page_hold is checked. The runner itself (and the gate)
  * builds without it, so the release behaviour is what it checks. */
@@ -137,7 +137,7 @@ static unsigned tuner_keys;static bool tuner_takes;bool tu_service_event(void *e
 bool tm_slot_visible(TMMusicSlot *s){(void)s;return false;}
 bool tf_slot_visible(TFSlot *s){(void)s;return false;}
 #if TIO_BOARD
-/* Board, stage 2 (board4 review N2): the module handlers are driven by the case below, so the "page closed"
+/* The board: the module handlers are driven by the case below, so the "page closed"
  * decision nav_service.c makes for the board's back-to-board step (which handler took the hold, the camera's and My
  * apps' page state before and after it) is checked here. Built only by hand, with -DTIO_BOARD=1 (see main). */
 static unsigned emu_by,emu_page_holds;static bool emu_cam_open,emu_apps_open,emu_closes,emu_last_closed;
@@ -147,7 +147,7 @@ bool tc_native_event(void *e){(void)e;if(emu_by!=TB_HOLD_CAMERA)return false;if(
 bool tap_service_event(void *e){(void)e;if(emu_by!=TB_HOLD_APPS)return false;if(emu_closes)emu_apps_open=false;return true;}
 bool tf_handle_event(void *e){(void)e;return emu_by==TB_HOLD_FOCUS;}
 bool tm_handle_event(void *e){(void)e;return emu_by==TB_HOLD_MUSIC;}
-static bool emu_guard_on=true,emu_vm_called;   /* TMG23 (R2): the guard's predicate, and whether tb_vm_event was asked */
+static bool emu_guard_on=true,emu_vm_called;   /* TMG23: the guard's predicate, and whether tb_vm_event was asked */
 bool tb_guard_on(void){return emu_guard_on;}
 bool tb_vm_event(void *e){(void)e;emu_vm_called=true;return false;}
 void tb_page_hold(void *e,bool closed){assert(e);emu_page_holds++;emu_last_closed=closed;}
@@ -229,7 +229,7 @@ static Reply send_map(uint32_t sid,uint32_t seq,uint32_t generation){
  unsigned before=replies;tn_message_dispatch(&m);assert(replies==before+1&&last.sid==sid&&last.seq==seq);return last;
 }
 static void back_key(void){HostEvent e={vm};m8_hook_vm_event(&e);}
-/* nav(12): a START with TN_FLAG_RESUME (the phone goes on a trip the glasses took), and a header byte set by hand with the CRC made right. */
+/* A START with TN_FLAG_RESUME (the phone goes on a trip the glasses took), and a header byte set by hand with the CRC made right. */
 static Reply send_resume(uint32_t sid,uint32_t seq){
  uint8_t b[512];TNScene s=scene(100+seq);size_t n=tn_encode_start(b,sizeof b,sid,seq,&s,true);assert(n&&b[6]==TN_FLAG_RESUME);
  now_ms+=150;TIONativeMessage m={.id=TN_MESSAGE_ID,.data=b,.bytes=(uint32_t)n};unsigned before=replies;tn_message_dispatch(&m);assert(replies==before+1&&last.sid==sid&&last.seq==seq);return last;
@@ -362,7 +362,7 @@ static void resume_closed(void){
  assert(send_resume(351,1).result==TN_OK&&shown());finish();
  /* Reconnect glasses (Q10a: STOP, then a resume): stays closed. */
  begin(355);keep_by_back();assert(send(TN_STOP,355,seq_next++).result==TN_OK&&!ctl()->runtime.active);h=holds;assert(closed_start(356,h,0));finish();
- /* The waiting page (no trip) left by the Back key counts too; under stock Navigation the resume gets today's BUSY (O6), and is taken closed after. */
+ /* The waiting page (no trip) left by the Back key counts too; under stock Navigation the resume gets BUSY, and is taken closed after. */
  is_folded=talking=dark=pin=state_stuck=false;reset();assert(tn_slot_open(slot));back_key();run_tick();assert(!ctl()->view);states_set=0;h=holds;
  top=NAVIGATION;assert(send_resume(360,1).result==TN_BUSY&&!ctl()->runtime.active&&!states_set);top=LAUNCHER;
  assert(closed_start(361,h,0));assert(tn_slot_open(slot)&&shown());finish();
@@ -482,7 +482,7 @@ int main(void){
  {reset();const unsigned st=stock_events,asked=tuner_keys;tuner_takes=true;back_key();assert(tuner_keys==asked+1&&stock_events==st);tuner_takes=false;back_key();assert(tuner_keys==asked+2&&stock_events==st+1);finish();}
 
 #if TIO_BOARD
- /* 9. Board (review N2): the "page closed" input of tb_page_hold. Camera: a hold that leaves the page up (the
+ /* 9. Board: the "page closed" input of tb_page_hold. Camera: a hold that leaves the page up (the
   * countdown cancel, the screen-off wake) is not closed, one that closes it is. My apps: a sub-page back is not closed, the
   * exit is. Focus and Music: closed. The navigation branch's close: closed. No handler: no call, stock handles the key. */
  {struct {unsigned by;bool cam,apps,closes,want;} k[]={
@@ -495,7 +495,7 @@ int main(void){
    assert(emu_page_holds==1&&emu_last_closed==k[i].want&&stock_events==st);finish();}
   reset();emu_by=TB_HOLD_NONE;emu_page_holds=0;unsigned st=stock_events;back_key();assert(emu_page_holds==0&&stock_events==st+1);finish();
   reset();start_visible(91);emu_page_holds=0;back_key();assert(emu_page_holds==1&&emu_last_closed);finish();
-  /* TMG23 (R2): with the board off this boot (tb_guard_on false) the chain is TMG22's: a handler that takes the key ends
+  /* TMG23: with the board off this boot (tb_guard_on false) the chain is TMG22's: a handler that takes the key ends
    * it with no tb_page_hold, tb_vm_event is never asked, and the navigation branch's close makes no board call. */
   emu_guard_on=false;
   for(unsigned i=0;i<sizeof k/sizeof *k;i++){

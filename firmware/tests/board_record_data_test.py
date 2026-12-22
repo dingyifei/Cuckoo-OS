@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""EMU-ONLY board stage 4b (BUILD-STAGE4.md B9, C10): checks of tools/board_record.py `data`, the phone's data frames for
+"""EMU-ONLY board: checks of tools/board_record.py `data`, the phone's data frames for
 the replay (schedule batch: business 22 type 5; to-do batch: business 22 type 6; the phone clock: business 15 type 5
-sync_time; stage 4c: the weather, business 15 type 18 current_weather_update, and the units, business 15 type 5
+sync_time; the weather, business 15 type 18 current_weather_update, and the units, business 15 type 5
 system_unints_config). Host only: no device, no emulator, no network.
 
 Every frame the tool writes is decoded here by code of this file, not the tool's: the RNLink header, the CRC-16 (checked with
@@ -9,7 +9,7 @@ binascii.crc_hqx, init 0, an independent implementation of poly 0x1021), the seq
 order, and the JSON (compact, logged key order, the values the DATA file asks for). payloads.bin, frames.tsv and pieces.bin
 must agree with frames.bin. A mutation run (--mutate) checks that the decoder catches a flipped byte.
 
-With --replay DIR (the replay tool's output for one variant, e.g. dirty/emu/replay/out/ascii), the logged sync_time,
+With --replay DIR (the replay tool's output for one variant), the logged sync_time,
 schedule and to-do frames found in DIR are rebuilt by the tool from their decoded values and must equal the replay's frames
 byte for byte (frame sequence included). Without it that part is skipped and says so.
 
@@ -141,7 +141,7 @@ def verify_dir(d, write_len=509):
         check(int(r[col['biz']]) == biz and int(r[col['seq']]) == seq, '%s: frame %d biz/seq column' % (d.name, k))
         check(jl[k]['payload_hex'] == payload.hex() and jl[k]['biz'] == biz, '%s: payloads.jsonl %d' % (d.name, k))
         try:
-            t, obj = ('-', transfer(payload)) if biz == 0x11 else message(payload)   # stage 4c: the file share has no PbMsg
+            t, obj = ('-', transfer(payload)) if biz == 0x11 else message(payload)   # the file share has no PbMsg
         except (ValueError, UnicodeDecodeError) as e:
             check(False, '%s: frame %d message: %s' % (d.name, k, e)); continue
         check(r[col['pb_type']] == str(t), '%s: frame %d type column' % (d.name, k))
@@ -295,7 +295,7 @@ def test_batches_and_options(tmp):
     check(kept['eventID'] == 77 and kept['status'] == 2 and list(kept) == SCHED_KEYS, 'logged-key overrides in place')
     ts = [float(l.split('\t')[1]) for l in (d / 'frames.tsv').read_text().splitlines()[1:]]
     check(ts[0] == 2.5 and ts[6] == 2.5 and abs(ts[7] - 2.55) < 1e-9, 't and gap: %r' % ts[:8])
-    for bad, what in (({'frames': [{'kind': 'nav_turn'}]}, 'unknown data frame kind'),   # stage 4c: weather, route and music are kinds now
+    for bad, what in (({'frames': [{'kind': 'nav_turn'}]}, 'unknown data frame kind'),   # not one of the kinds
                       ({'frames': [{'kind': 'todo', 'items': [{'title': 'a', 'colour': 1}]}]}, 'unknown key')):
         p = Path(tmp) / 'bad.json'; p.write_text(json.dumps(bad))
         r = subprocess.run([sys.executable, '-I', str(TOOL), 'data', str(p), '-o', str(Path(tmp) / 'bad')], capture_output=True, text=True)
@@ -543,10 +543,10 @@ def test_replay(tmp, rd):
                 spec = {'frames': [{'kind': 'clock', 'utc': int(inner['utc']), 'offset': inner['offset'], 'timezone': inner['timezone']}]}
             elif kind == 'schedule':
                 spec = {'frames': [{'kind': 'schedule', 'total': obj['scheduleTotal'], 'events': [dict(e) for e in obj['eventList']]}]}
-            elif kind == 'weather':   # stage 4c
+            elif kind == 'weather':
                 inner = json.loads(obj['payload']['data'])
                 spec = {'frames': [dict(kind='weather', ts=int(obj['payload']['ts']), **inner)]}
-            elif kind == 'units':     # stage 4c
+            elif kind == 'units':
                 spec = {'frames': [dict(kind='units', **json.loads(obj['payload']['data']))]}
             else:
                 spec = {'frames': [{'kind': 'todo', 'total': obj['total'], 'items': [dict(e) for e in obj['eventList']]}]}

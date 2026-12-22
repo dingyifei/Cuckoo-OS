@@ -1,4 +1,4 @@
-"""Builds and runs board_guard_glue_test.c against the real src/board-emu-v2/tb_guard.c (Phase C round 1, F3). Host only.
+"""Builds and runs board_guard_glue_test.c against the real src/board-emu-v2/tb_guard.c. Host only.
 
 tb_guard.c reads the stock LVGL timer through TIO_STOCK_TIMER_CB / TIO_STOCK_TIMER_USER, whose 32-bit offsets overlap on
 a 64-bit host. So the glue is copied unchanged beside a host stock_layout.h (the harness's timer layout, plus

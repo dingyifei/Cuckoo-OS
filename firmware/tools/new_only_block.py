@@ -65,7 +65,7 @@ def block(rows, new_zip, old_zip, linked=None):
     ap = zipfile.ZipFile(new_zip).read('nuttx_ap.bin')
     old_ap = zipfile.ZipFile(old_zip).read('nuttx_ap.bin')
     # the base is the one pinned stock base whose AP this is (stock_zip.py PINS or OFFICIAL): 1.0.6.11 today, 1.0.7.22
-    # for the block written after the switch (S4)
+    # for the block written after the switch
     stock_zip = build.load_tool('stock_zip')
     bases = [b for b, p in {**stock_zip.PINS, **stock_zip.OFFICIAL}.items() if p['members']['nuttx_ap.bin'] == build.sha(ap)]
     assert len(bases) == 1, 'the new stock AP is not the AP of one pinned stock base (tools/stock_zip.py PINS, OFFICIAL)'

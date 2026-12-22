@@ -29,7 +29,7 @@ the value. It is never a value's only witness: it counts only as the second witn
 header value with one static witness in the image, its value and stock AP must be the header's and build-inputs.json's,
 and a value takes at most one. Only the values RUNTIME_CONSTANTS names may carry one (as the one named same-function
 pair, each name must be used); every other value needs two static witnesses. The test cannot read the evidence files;
-their hashes are for the reviewer.
+their hashes are for a reader who has them.
 The header may define no macro that escapes the witness rule and no derived macro, and no free text in the JSON or the
 header may hold a vendor string. Finally it mutates the header values and the image bytes (every
 bit of the first use of each encoding included), and each run-time record (its value plus one, another stock AP, the
@@ -79,7 +79,7 @@ SAME_FUNCTION_EXCEPTION = ('TIO_STOCK_MESSAGE_ID_MAX', 'same-function: bound and
 # constructor's item count and the tile record's image word (the emulator read E4 of unmodified stock 1.0.7.22). Like
 # the same-function pair, a name here must be used: each must have its run-time record.
 RUNTIME_CONSTANTS = ('TIO_STOCK_MENU_CTOR_COUNT', 'TIO_STOCK_MENU_TILE_IMAGE')
-# Decision R3 named one derived constant on 1.0.6.11, the renderer's scroll position (MENU_MOTION + MOTION_POSITION).
+# On 1.0.6.11 the header had one derived constant, the renderer's scroll position (MENU_MOTION + MOTION_POSITION).
 # Stock 1.0.7.22's tile renderer still reads that position (the renderer at 0x1071_0b08 loads it with
 # vldr s16,[r0,#0x240] at +0xc, r0 the menu). On 1.0.7.22 only the knob hook uses it (menu10.c m8_hook_knob), through the
 # motion state it is handed (MOTION_POSITION alone), so the header defines no derived constant and any derived header macro
@@ -96,7 +96,7 @@ SHARED_INSTRUCTIONS = ()
 # of range), with only flag-preserving register moves between. bcc/bcs would make the bound exclusive.
 PLUS_ONE_SHAPES = ('cmp-imm8', 'cmp.w-imm')
 PLUS_ONE_CONDS = {8: 'hi', 9: 'ls'}
-# Vendor text (decision R4): no free text in the JSON (`why`, `note`) and no line of stock_layout.h may contain a
+# Vendor text: no free text in the JSON (`why`, `note`) and no line of stock_layout.h may contain a
 # whole NUL-delimited AP image string of VENDOR_MIN bytes or more, except the three LVGL names and a plain word
 # (letters only) shorter than PLAIN_WORD_MAX, which is ordinary English that the image also happens to hold (on
 # 1.0.6.11 the longest such word in the current texts has 10 letters). Every other JSON string has a fixed grammar
@@ -972,8 +972,8 @@ class World:
         return self.loads_cache[value]
 
     def lit_value(self, row):
-        # Phase F4: a link.ld symbol in the lint's RAM window (the launcher global) is a literal locator too. The window
-        # is check_layout.RAM_WINDOW, so this test, the lint and rebase_apply share one RAM window (ruling R18).
+        # A link.ld symbol in the lint's RAM window (the launcher global) is a literal locator too. The window
+        # is check_layout.RAM_WINDOW, so this test, the lint and rebase_apply share one RAM window.
         if row not in self.values and row in self.link and RAM_WINDOW[0] <= self.link[row] < RAM_WINDOW[1]:
             return self.link[row]
         if row not in self.values:
@@ -1552,7 +1552,7 @@ def free_texts(data):
 
 
 def check_vendor_text(raw, texts):
-    """Decision R4: refuse any text that contains a whole NUL-delimited AP image string of VENDOR_MIN bytes or more,
+    """Refuse any text that contains a whole NUL-delimited AP image string of VENDOR_MIN bytes or more,
     other than the three LVGL names and a plain short word. Prints only the hash and length of what it finds."""
     allowed = {n.encode() for n in LVGL_NAMES}
     by_prefix = {}

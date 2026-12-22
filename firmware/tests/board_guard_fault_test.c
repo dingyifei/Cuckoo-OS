@@ -1,5 +1,5 @@
-/* Host test of the TMG23 boot guard (src/board-emu-v2/tb_guard.h) under injected storage faults (Phase C round 3, the
- * manager's one-step condition). The I/O is two in-memory banks; a write can be refused, garbled (reported written, read
+/* Host test of the TMG23 boot guard (src/board-emu-v2/tb_guard.h) under injected storage faults.
+ * The I/O is two in-memory banks; a write can be refused, garbled (reported written, read
  * back bad), or cut by a power loss in two models: littlefs-atomic (the old content kept) and truncating (a prefix
  * written). A read can fail once. The I/O records every write that landed intact (a verified store).
  * Checked after every boot and every clear:

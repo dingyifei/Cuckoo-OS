@@ -1,7 +1,7 @@
 /* Host test for the font module's install path and the text size (src/font-v1/font_test.c) against stubbed stock.
  * Start: the preloader's state reset runs first, once; then, per size, the punctuation wrapper is requested while the node still holds its
  * stock font, and the 18, 20 and 24 px default-chain nodes (route EN, regular) get the Medium font: turbo-px16 -> their own stock font at 18
- * and 20 px, Latin -> CJK -> Extended (fonts(3)) -> stock at 24 px, from one LVGL heap block per size. The 12 px tables and turbo-px16 have the built-in font's glyph
+ * and 20 px, Latin -> CJK -> Extended -> stock at 24 px, from one LVGL heap block per size. The 12 px tables and turbo-px16 have the built-in font's glyph
  * descriptor callback and the module's bitmap callback; the 24 px pair uses the 12 px tables with the module's two doubling callbacks (text24;
  * what they draw is tests/font_double_test.c). A missing node, a node with no font, no wrapper (the request returns the stock font) or a failed
  * allocation leaves that size exactly as stock; nothing else is written, and the start asks stock for no font but the wrappers.
@@ -14,7 +14,7 @@
  * calls the built-in font's callback with the same three arguments and returns its result (12 and 16 px), or draws without a stock call (24 px).
  * The board label's font request (TMG22, tft_board_font) passes its four arguments to stock and returns stock's font; a stock font whose
  * fallback is the pair's second font gets the displaced font's own fallback, one whose fallback is its first gets the displaced font, and our
- * font, a stock fallback and NULL are left alone. The board's clock font (board3, tft_clock_font_new) is one heap lv_font_t: the clk72 template
+ * font, a stock fallback and NULL are left alone. The board's clock font (tft_clock_font_new) is one heap lv_font_t: the clk72 template
  * (line height 72, base 12, digits and colon only) with the built-in font's descriptor callback, the module's bitmap callback and no fallback;
  * NULL with a failed allocation or a built-in font without callbacks, and the font nodes are untouched.
  * Stock's Simplified Chinese error and Do Not Disturb pages (tft_zh_font) get the node's font too, and stock's punctuation wrapper where a size is

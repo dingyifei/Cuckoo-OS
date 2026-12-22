@@ -47,14 +47,14 @@ REVIEWED_BEFORE_CHANGES={
  ('1.0.6.11','Carousel item count 7 to 13'):'0821',   # stock count 8
  ('1.0.6.11','File callback registration'):'00242048214b84610360',   # the two ldr literal offsets moved by 4 bytes
  ('1.0.6.11','816-byte board allocation'):'4ff430704ef006ff',   # TMG23 addRawEdits: movs r0,#0xf8 became mov.w r0,#0x2c0 + bl
- # 1.0.6.11 to 1.0.7.22 (DESIGN-TABLE-R2 section 2): the resized stock objects, read from the 1.0.7.22 AP by the derive.
+ # 1.0.6.11 to 1.0.7.22: the resized stock objects, read from the 1.0.7.22 AP by the derive.
  ('1.0.7.22','284-byte menu allocation'):'4ff42f7064f06cfc',   # mov.w r0,#0x2bc + bl (stock menu object 0x10c -> 0x2bc)
  ('1.0.7.22','816-byte board allocation'):'4ff4327062f08cfb',   # mov.w r0,#0x2c8 + bl (BoardView 0x2c0 -> 0x2c8)
 }
 # A format-2 raw edit keeps newAfter == oldAfter (the patched bytes stay the TMG3 ones) unless listed here with exactly
-# this new after: {(to, role): (newAfter, reason)}. Ships empty; filling it is an owner decision in a reviewed commit.
+# this new after: {(to, role): (newAfter, reason)}. A new row needs its reason and a reviewed commit.
 REVIEWED_AFTER_CHANGES={('1.0.6.11','Carousel item count 7 to 13'):('0e21','8 stock + 6 module tiles (F4)')}
-# The edits of each base's newOnly block (owner decision 2026-12-06, build.py check_new_only), by base, in block order,
+# The edits of each base's newOnly block (build.py check_new_only), by base, in block order,
 # each with its module target. main() holds a tree's newOnly edits to the list of its base: the same roles in the same
 # order, kind bw for an entry trampoline row and bl for a call site, and the listed target. Once a table leaving that base
 # is committed the tree has no newOnly block: that table retires some of them (retireEdits) and carries the others as
@@ -62,8 +62,8 @@ REVIEWED_AFTER_CHANGES={('1.0.6.11','Carousel item count 7 to 13'):('0e21','8 st
 # the table's row into the next base (each a BL call site, pad 0).
 NEW_ONLY_EDITS={'1.0.6.11':{'Call site board_show':'m8_hook_board_show','Initialize board tail after stock constructor':'m8_hook_board_ctor',
                             'Call site notif_layout_font':'notif_card_layout_thunk'},
-                # port-1 S4: the menu as a list of app records (steps 4b-4d) and the rows the 1.0.6.11 to 1.0.7.22 table
-                # retires and carries (DESIGN-TABLE-R2 section 6)
+                # the menu as a list of app records and the rows the 1.0.6.11 to 1.0.7.22 table
+                # retires and carries
                 '1.0.7.22':{'Call site records (build)':'m8_records_shim','Call site records (rebuild)':'m8_rebuild_shim',
                             'Call site tile':'m8_hook_tile','Entry trampoline label_key':'m8_hook_label_key',
                             'Call site launch_id':'m8_hook_launch_id','Entry trampoline knob':'m8_hook_knob',
@@ -75,8 +75,7 @@ NEW_ONLY_EDITS={'1.0.6.11':{'Call site board_show':'m8_hook_board_show','Initial
                             'Initialize board tail after stock constructor':'m8_hook_board_ctor',
                             'Call site dnd_refresh_lang':'dnd_refresh',
                             'Call site dump_select':'dump_hook_select',
-                            # the Live Rewind lock rule: the RecallController trigger entry (owner question 5 of the
-                            # 1.0.7.22 device plan)
+                            # the Live Rewind lock rule: the RecallController trigger entry
                             'Entry trampoline recall_trigger':'lock_hook_recall_trigger',
                             # the lock's microphone rules (TMG27): MuseChat's recorder start
                             'Call site muse_recorder_start':'lock_hook_muse_start',
@@ -249,7 +248,7 @@ def elf32(symbols,text):
  head=b'\x7fELF\x01\x01\x01'+bytes(9)+struct.pack('<HHIIIIIHHHHHH',2,40,1,0,0,shoff,0,52,0,0,40,len(heads),4)
  return head+body+bytes(shoff-52-len(body))+b''.join(struct.pack('<10I',*h) for h in heads)
 def module_symbol_plants(spec):
- """build.py module_functions (B1-1 of the S5 review): the edits' targets and the Entry trampolines' stock_<name> copies
+ """build.py module_functions: the edits' targets and the Entry trampolines' stock_<name> copies
  come from one global function each in the module .text. A synthetic module ELF holding the tree's names passes; each
  plant on one target and on one stock_ copy (a static function of the same name, the definition made local, a second
  global, a weak one, an object, a link.ld row, an address outside .text, no definition) is refused. Returns the plants."""

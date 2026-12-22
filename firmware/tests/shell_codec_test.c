@@ -1,6 +1,6 @@
 /* Table test of the shell codec (src/shell-v1/shell_codec.c), shared byte-identical with the phone: records, carrier,
- * envelope, CRC, every result code, the path assembler (in order, out of order, over-long) and every path rule of SPEC-A
- * section 5 with allowed and refused cases. Built with the flash dump's codec to show the CRC is the dump's. Host only. */
+ * envelope, CRC, every result code, the path assembler (in order, out of order, over-long) and every path rule
+ * with allowed and refused cases. Built with the flash dump's codec to show the CRC is the dump's. Host only. */
 #include "shell-v1/shell_codec.h"
 #include "dump-v1/dump_codec.h"
 #include <stdio.h>
@@ -114,7 +114,7 @@ int main(void){
   Cases+=10;}
  /* Over 80 bytes: an 11th piece is refused by the rule (count 11 does not fit in the field's range of 1..10). */
  CHECK(rule(req(3,0,0x0b,5,1,0,"/"))==TSH_R_LONG);
- /* The path rules, SPEC-A section 5. */
+ /* The path rules. */
  struct {const char *p;unsigned cmd,r;const char *normal;} pr[]={
   /* normalising */
   {"/tmp",5,0,"/tmp"},{"//tmp//x//",5,0,"/tmp/x"},{"/tmp/",6,0,"/tmp"},{"///proc///1///status",7,0,"/proc/1/status"},{"/tmp/a b",6,0,"/tmp/a b"},

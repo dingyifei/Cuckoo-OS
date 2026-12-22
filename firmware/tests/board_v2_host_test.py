@@ -1,12 +1,12 @@
-"""The board module's host test in the gate (Phase C round 2, R2-C3): board_v2_test.c, device form. Host only.
+"""The board module's host test in the gate: board_v2_test.c, device form. Host only.
 
 Builds tests/board_v2_test.c (which includes src/board-emu-v2/board.c and its parts) with the tree's own stock flags
 (host_layout.py, which force-includes firmware_profile.h as build.py does), so it compiles exactly the device tree's
 switches: TIO_BOARD 1, TIO_BOARD_STORE 0, TB_TRACE 0, TB_INJECT 0. It runs it once. That covers every board check,
 including the failure events (board_v2_test_tmg23.inc: the latch, and each of the 13 event sites 161/1 to 166/1 reached
-by its real failure path in the host model, each removal of a site failing a check; round 3 C3-S2), the guard's place in
-the constructor, and the icon-text font moves and kept fonts (N4c, R2-C2, C3-N1, C3-N2). About 6 s on the build Mac. The emuOnly forms, the switch variants and the TB_INJECT twins stay in the private host
-runner.
+by its real failure path in the host model, each removal of a site failing a check), the guard's place in
+the constructor, and the icon-text font moves and kept fonts. About 6 s on the build Mac. The emuOnly forms, the switch variants and the TB_INJECT twins are not run
+here.
 
 AddressSanitizer is on. UndefinedBehaviorSanitizer runs without its alignment check, because the host model reads stock
 pointers at the 32-bit target's offsets (board.c reads a timer's user word at offset 12), which an 8-byte pointer on a

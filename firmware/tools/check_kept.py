@@ -8,8 +8,8 @@ files = ['music-runtime-v1/menu10.c','focus-v1/focus_menu_native.c',
          'camera-v1/camera_native.c','navigation-runtime-v1/nav_service.c',
          'app-runtime-v1/app_service.c','focus-v1/focus_service.c','music-runtime-v1/music_service.c']
 removed = re.compile(r'^(dr_\w+|wr_slot_\w+|wr_handle_event|wr_file_receive|wr_message_\w+|dots_\w+|ce_slot_\w+|ce_native_\w+|ce_menu_slot|ce_message_\w+|reader|ride|dots_menu_slot)$')
-# TMG5: the static square cover replaces the rotating artwork (user-approved 2026-10-28).
-# Exact names only; add nothing here without user approval.
+# TMG5: the static square cover replaces the rotating artwork.
+# Exact names only; a new name means a function is removed for good.
 TMG5_REMOVED = {'tm_rotate'}
 keywords = {'if','else','while','for','switch','return','sizeof','_Alignas','_Static_assert',
             'void','bool','char','int','unsigned','uint8_t','uint16_t','uint32_t','int16_t','int32_t','uintptr_t','size_t'}

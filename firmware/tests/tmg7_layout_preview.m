@@ -308,7 +308,7 @@ static void AppPages(NSString *dir,NSString *board){
 }
 
 static void Put16(uint8_t *p,int n){p[0]=n;p[1]=n>>8;}
-// ---- Mini-app runtime (app-runtime-v1, tmg7(9)): the production app_view.c drawing real TAP1 wire through mock widgets ----
+// ---- Mini-app runtime (app-runtime-v1): the production app_view.c drawing real TAP1 wire through mock widgets ----
 // TAP1 carries no intensity: plain text is lens-full, kind 2 buttons are focus items (focused lens-full, idle lens-mid, caret 24x3).
 static void *rtRoot(void *p,void *parent){(void)parent;return create(p,p);}
 static void *rtText(void *p,void *parent,const char *s,unsigned size){(void)parent;Widget *w=create(p,p);w->kind=KText;w->font=size;w->text=strdup(s);return w;}
@@ -391,7 +391,7 @@ static void AppRuntime(NSString *dir,NSString *board,int argc,char **argv){
   RunWire(dir,tag,wire,n,!strncmp(argv[i],"gallery",7),false);free(wire);}   // the shipped gallery commute package is checked strictly: bands, core, caret rules
 }
 
-// ---- Navigation (LensNav, tmg7(2)) ---------------
+// ---- Navigation (LensNav) ---------------
 #define W(p) ((Widget *)(p))
 static void color(void *p,void *o,uint32_t rgb){(void)p;Widget *w=o;w->color=rgb;w->fading=rgb!=0&&rgb<TIO_LENS_HIGH&&rgb!=TIO_LENS_MID;}   // between steps = a fading hint
 // Compare an EN page with its board's proposed column (board drawn at 2x): same text, size, intensity and band; x and y within 6 px.
@@ -449,7 +449,7 @@ static void Nav(NSString *dir,NSString *board,bool zh,bool longer){
  if(!zh&&!longer)CompareNavBoard(board,&host,v);
  Save(&host,[dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%s.png",tag]]);assert(tn_view_close(v));free(v);
 }
-// ---- Music (LensMusic, tmg7(3)): track in T, next lyric in M, current lyric in B -------------------------------------
+// ---- Music (LensMusic): track in T, next lyric in M, current lyric in B -------------------------------------
 static void CompareMusicBoard(NSString *html,Host *host){
  NSString *s=[NSString stringWithContentsOfFile:html encoding:NSUTF8StringEncoding error:nil];assert(s);
  NSRange proposed=[s rangeOfString:@"Proposed"];assert(proposed.location!=NSNotFound);s=[s substringFromIndex:proposed.location];
@@ -564,7 +564,7 @@ static void Lyrics(NSString *dir,NSString *board,bool zh){
  tm_one_line("short",TIO_CORE_W,TM_NEXT_FONT,one,sizeof one);assert(!strcmp(one,"short"));
  tm_one_line("",TIO_CORE_W,TM_NEXT_FONT,one,sizeof one);assert(!*one);
 }
-// ---- Focus timer (LensFocus, tmg7(4)): the real TFView on mock widgets ------------------------------------------------------
+// ---- Focus timer (LensFocus): the real TFView on mock widgets ------------------------------------------------------
 static void CompareFocusBoard(NSString *html,Host *host){
  NSString *s=[NSString stringWithContentsOfFile:html encoding:NSUTF8StringEncoding error:nil];assert(s);
  NSRange proposed=[s rangeOfString:@"Proposed"];assert(proposed.location!=NSNotFound);s=[s substringFromIndex:proposed.location];
@@ -613,7 +613,7 @@ static void Focus(NSString *dir,NSString *board,bool zh){
   assert(tn_text_width(title->text,strlen(title->text),TIO_FONT_LABEL)<=(unsigned)title->w&&tn_text_width(status->text,strlen(status->text),TIO_FONT_BODY)<=(unsigned)status->w);
   Save(host,[dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%s.png",name]]);assert(tf_view_close(v));free(v);free(host);}
 }
-// ---- Menu (LensMenu, tmg7(7)): the real FMView on mock widgets -------------------------------------------------------------
+// ---- Menu (LensMenu): the real FMView on mock widgets -------------------------------------------------------------
 static bool attach_ok(void *o,void *owner){return o&&owner;}
 // TMG8 live tile state fixtures: the board's three scenarios (LensMenuCarousel.dc.html / LensMenuGrid2.dc.html STATUS), through the production ts_state.
 static const TSLive kLive={.phone=true,.pomodoro=true,.pomodoro_ms=18*60000+42000,.music_playing=true,.music_age_ms=1000,.music_title="Blinding Lights",.nav_active=true,.nav_remaining_m=1200};

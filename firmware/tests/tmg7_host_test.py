@@ -83,7 +83,7 @@ def main():
     run(cc + [FW / 'tests/focus_grid_test.c', src / 'focus-v1/focus_menu.c', src / 'common-v1/tio_text.c', src / 'menu-grid-v2/tile_config.c', '-o', exe], a.out / 'tmg7-grid-build.log')
     if 'PASS focus_grid' not in run([exe], a.out / 'tmg7-grid.log'):
         sys.exit('tmg7-grid did not report PASS')
-    # TMG8 dashboard card (src/dashboard-v1): the TDC1 parser, the Round 2 layout against the board's numbers, allocation failure and fuzz
+    # TMG8 dashboard card (src/dashboard-v1): the TDC1 parser, the layout against the design board's numbers, allocation failure and fuzz
     # (mock widgets, ASan/UBSan). Its render goes through the layout gate below and the brightness gate.
     exe = a.out / 'tmg8-card'
     run(cc + [src / 'dashboard-v1/test_card.c', src / 'dashboard-v1/card.c', '-o', exe], a.out / 'tmg8-card-build.log')

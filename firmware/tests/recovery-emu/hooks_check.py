@@ -1,4 +1,4 @@
-"""Host build check of the backup refresh's hooks (lane C2), beside target_check.py. No image, no ZIP, no device.
+"""Host build check of the backup refresh's hooks, beside target_check.py. No image, no ZIP, no device.
 
   python3 -I -B hooks_check.py <empty scratch directory> [<llvm bin directory>]
 

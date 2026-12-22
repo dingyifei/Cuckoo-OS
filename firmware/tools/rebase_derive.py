@@ -155,13 +155,13 @@ DATA_RUNTIME = 0x18000000
 OLD_BASE, NEW_BASE = '1.0.5.5', '1.0.5.12'
 STOCK = {OLD_BASE: ROOT/'firmware-research/strix-1.0.5.5/stock/Strix-OS-1.0.5.5-original.zip',
          NEW_BASE: ROOT/'firmware-research/strix-1.0.5.12/stock/Strix-OS-1.0.5.12-original.zip'}
-# The study's manual correction (TMG-REBASE.corrected.md section 2): the matcher's extrapolated value was wrong.
+# The study's manual correction: the matcher's extrapolated value was wrong.
 CORRECTIONS = {'tgr_intercept': 0x1062c439}
 # Copy +0x408 region (memcpy, memset, strcmp, strlen): copied to the same address in both images.
 COPY_REGION = range(0x100000, 0x101000)
 # Stock code addresses in the TMG9 tree that the decomp study did not collect (it skipped files outside
 # build-inputs.json). Each is derived here from the matcher pair + offset and must pass window and unique signature.
-# Found by the independent check (tests/rebase_independent_test.py, tmg10(5)).
+# Found by the independent check (tests/rebase_independent_test.py).
 EXTRA_CODE = (
     (0x105f6170, 'lv_timer_create_comment', 'native_page.c comment: stock lv_timer_create (native_page.c is not in build-inputs.json)'),
 )
@@ -768,14 +768,14 @@ REVIEWED_BEFORE_CHANGES = {  # {(to, role): new before}; typed from the 1.0.6.11
     ('1.0.6.11', 'Menu replacement frame_start'): '1e2380b5',  # clamp to 6 replaced by usat 0..7; the b.w covers two whole instructions
     ('1.0.6.11', 'Menu replacement label_index'): '90b581f3',  # clamp to 6 replaced by usat 0..7; full replacement, never returns
     ('1.0.6.11', '284-byte menu allocation'): '4ff4867050f07cfc',  # mov.w r0,#0x10c + bl, 8 bytes (pad 2)
-    ('1.0.6.11', 'Carousel item count 7 to 13'): '0821',  # stock count 8; phase F4 sets the after value (REVIEWED_AFTER_CHANGES)
+    ('1.0.6.11', 'Carousel item count 7 to 13'): '0821',  # stock count 8; the after value is set in REVIEWED_AFTER_CHANGES
     ('1.0.6.11', 'File callback registration'): '00242048214b84610360',  # the two ldr literal offsets moved by 4 bytes
     ('1.0.6.11', '816-byte board allocation'): '4ff430704ef006ff',  # TMG23 addRawEdits: movs r0,#0xf8 became mov.w r0,#0x2c0 + bl
-    # 1.0.7.22, typed from its AP (sha256 65a125b6...): both allocations grew again (DESIGN-TABLE-R2 section 2)
+    # 1.0.7.22, typed from its AP (sha256 65a125b6...): both allocations grew again
     ('1.0.7.22', '284-byte menu allocation'): '4ff42f7064f06cfc',  # mov.w r0,#0x2bc + bl (stock object 0x10c -> 0x2bc)
     ('1.0.7.22', '816-byte board allocation'): '4ff4327062f08cfb',  # mov.w r0,#0x2c8 + bl (board view object 0x2c0 -> 0x2c8)
 }
-# {(to, role): new after} of a raw edit, decided in phase F4: the carousel count follows the 8 stock + 6 module tile model.
+# {(to, role): new after} of a raw edit: the carousel count follows the 8 stock + 6 module tile model.
 REVIEWED_AFTER_CHANGES = {('1.0.6.11', 'Carousel item count 7 to 13'): '0e21'}  # movs r1,#14
 REVIEWED_STRING_CHANGES = {('1.0.6.11', 'coexist_string_APP_INFO]_[Service.h:58'): (':58]', ':62]', 'line number moved in stock')}
 # {(to, TSV kind, TSV name): {'old', 'new', 'bytes': (n, sha256 of new[new&~1 : +n]), 'votes': (method, exact report
@@ -816,7 +816,7 @@ REVIEWED_SITES = {
     # TMG14 addition: the resume row of the neck rx trampoline (stock 1.0.6.11 added envelope checks after the sub sp).
     ('1.0.6.11', 'linkld', 'resume_neck_rx'): {'old': 0x104e9241, 'new': 0x10662b69, 'bytes': (96, '2fd28377c4e07ba03d36dac324874e99e2f00ad4610260f6788e3649ba784ce7'), 'votes': ('start', 's edit Entry trampoline neck_rx 0x104e923c->0x10662b64, 4-byte T2 prefix equal'), 'reason': 'stock 1.0.6.11 added the envelope checks (data, received length, payload length) right after push and sub sp, so sig finds nothing; start places it from its own edit, and the fixpoint requires it to be that edit + 4 + 1'},
     ('1.0.6.11', 'abi-range', '0x10686caa'): {'old': 0x10686caa, 'new': 0x106a4fd6, 'bytes': (18, '77ae3ae8ee8475e1f9525e348b6f8304daa4e0e81d6ca9b5366c1cea1ff908e5'), 'votes': ('align', 'equal block of 79 tokens (36 before x, 35 after), once in each span; anchors 0x10686c4a->0x106a4f76 (linkld resume_wheel), 0x10686db8->0x106a50e0 (linkld native_snap)'), 'reason': 'an 18-byte function with six old twins and no paired caller or pool word (its two pointer loads do not pair); body leaves one twin not ruled out, so only the positional align, edge and edge2 place it'},
-    # 1.0.7.22 (DESIGN-TABLE-R2 section 2, its rulings and the P16 rulings): rows that one method places, or (pairs) none.
+    # 1.0.7.22: rows that one method places, or (pairs) none.
     ('1.0.7.22', 'edit', '816-byte board allocation'): {'old': 0x106a2e88, 'new': 0x1070e728, 'bytes': (16, '8a1304deb512e1bda30b40064b6fb3c30626823449ee85b2f296641761cb1b24'), 'votes': ('align', 'equal block of 24 tokens (0 before x, 23 after), once in each span; anchors 0x106a24a4->0x1070dd3c (fixed), 0x106a348c->0x1070ea70 (linkld nav_set_state)'), 'reason': "the board view's allocation, whose size grew again in 1.0.7.22 (0x2c0 to 0x2c8 bytes, the reviewed before change): sig, body and call find nothing, and only the positional align (a 24-token block between a fixed function and nav_set_state) and edge2 agree (DESIGN-TABLE-R2 1.4 class 2; board-emu-v1-dashboard-check)"},
     ('1.0.7.22', 'edit', 'Entry trampoline board_event'): {'old': 0x106a983c, 'new': 0x107168dc, 'bytes': (16, '20faa8f2251f7658cd8e0b0fd6a7a4e984dc2dc27b4a5bdbedee818d306b7d7c'), 'votes': ('align', 'equal block of 397 tokens (349 before x, 47 after), once in each span; anchors 0x106a8af8->0x10715b64 (fixed), 0x106a98ae->0x10716994 (fixed)'), 'reason': "the board view's key handler: its body has a twin in each image that no edge rules out, and its one BL caller does not pair, so only the positional align (397 tokens) and edge2 agree (DESIGN-TABLE-R2 1.4 class 2; board-emu-v1-dashboard-check, rows-ap-4-check)"},
     ('1.0.7.22', 'linkld', 'resume_board_event'): {'old': 0x106a9841, 'new': 0x107168e1, 'bytes': (10, 'f6aef9e8577a161c1ab9bc7c621a40de107523e37e54d24fd6f463d00654f54e'), 'votes': ('align', 'equal block of 397 tokens (351 before x, 45 after), once in each span; anchors 0x106a8af8->0x10715b64 (fixed), 0x106a98ae->0x10716994 (fixed)'), 'reason': "the resume of the key handler's trampoline, that edit + 4 + 1: start places it from its reviewed edit (so it does not locate), and align (397 tokens) and edge2 agree (DESIGN-TABLE-R2 1.4 class 2; board-emu-v2-check, rows-ap-4-check)"},
@@ -861,7 +861,7 @@ def pairs_form_problems(sites):
 if pairs_form_problems(REVIEWED_SITES):  # today: tio_notif_page and native_light_peak (RAM), and two ABI ranges
     raise SystemExit('rebase_derive: ' + '; '.join(pairs_form_problems(REVIEWED_SITES)))
 
-# Reviewed departures of the NEW tree from the old tree's universe, keyed by `to` (decided in phase F4). Every row is still
+# Reviewed departures of the NEW tree from the old tree's universe, keyed by `to`. Every row is still
 # derived and checked from the old tree exactly as before, so no other row's evidence and no REVIEWED_SITES entry
 # changes; only the table written differs. pruneLinkld: link.ld rows left out of the table (the new tree no longer
 # defines them). valueToLinkld: a value row written as a link.ld row of the given symbol, with the same old and new
@@ -896,7 +896,7 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # focus-mode manager singleton pointer (RAM; the pool word of the manager getter in both images)
                       'tio_lv_obj_move_to_index': {'old': '0x10549db5', 'new': '0x1056d85d'},
                       'tio_focus_manager': {'old': '0x196c69f4', 'new': '0x196dfb70'},
-                      # TMG18 battery readout (decomp batt/READOUT-THREAD.md): the MAX17335 read primitive (string
+                      # TMG18 battery readout: the MAX17335 read primitive (string
                       # 'max17335_read_reg'; 32 BL + 2 gap callers in both images), the ship-mode test the stock read
                       # wrapper runs first (record byte 0x58; 19 callers in both) and the two device-record getters
                       # (ldr r0,[table,#4] / [table,#8]). The wrapper itself is not bound: align misplaces it (1.0.6.11
@@ -905,16 +905,16 @@ REVIEWED_UNIVERSE_CHANGES = {
                       'gauge_awake': {'old': '0x1062676d', 'new': '0x1061d569'},
                       'gauge_dev_left': {'old': '0x1062674d', 'new': '0x1061d549'},
                       'gauge_dev_right': {'old': '0x1062675d', 'new': '0x1061d559'},
-                      # TMG19 charge hold (decomp batt/HOLD-BUILD-PROPOSAL.md 2a): NuttX clock_systime_ticks, the 64-bit
+                      # TMG19 charge hold: NuttX clock_systime_ticks, the 64-bit
                       # 100 us tick (clock() is a 3-instruction wrapper of it in both images; the gauge keep-alive
                       # worker calls it in 1.0.6.11)
                       'gauge_ticks': {'old': '0x10485c5d', 'new': '0x104a73ed'},
-                      # TMG20 charge limit (decomp batt/CHARGE-LIMIT-RE-ANSWERS.md R2): stock's charger-type getter
+                      # TMG20 charge limit: stock's charger-type getter
                       # (push {r4,r5,r7,lr}; BASEPRI 0x80; ldr.w r5,[charge block,#0x118]; return r5). The old value is
                       # the one even hit of the new getter's 44 bytes, BL displacements masked, in the old image
                       'gauge_charger_type': {'old': '0x1071b469', 'new': '0x107905bd'},
                       'batt_shown_level': {'old': '0x10721169', 'new': '0x10650a41'},
-                      # TMG21 font test (decomp future-surveys 05b Route B): the font node finder (route +0x2e, size
+                      # TMG21 font test: the font node finder (route +0x2e, size
                       # +0x2d, style +0x30; its pool word is the font manager pointer in both images; five BL callers
                       # in both) and LVGL lv_malloc (lv_ll_ins_tail and lv_realloc call it; 'lv_realloc' and lv_mem.c
                       # name it in both): each old value is the one even hit of the new body, BL and pc-relative load
@@ -927,7 +927,7 @@ REVIEWED_UNIVERSE_CHANGES = {
                       'tio_lv_malloc': {'old': '0x104bb365', 'new': '0x104dd265'},
                       'font_preload_reset': {'old': '0x1071ec4d', 'new': '0x1079ddcd'},
                       'tio_lv_font_builtin': {'old': '0x181a683c', 'new': '0x181b7d58'},
-                      # TMG22 font fallbacks (decomp si/recovery-tmg21/fallback-census): the app font getter (size,
+                      # TMG22 font fallbacks: the app font getter (size,
                       # pixel, kind, style; kind 1 the teleprompter Latin font, kind 2 the Chinese punctuation wrapper,
                       # else the font of that size and style; NULL becomes the built-in font): the old value is the one
                       # even hit of the new body's masked 24 bytes, and two paired caller votes agree. Not the default
@@ -963,7 +963,7 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # setter (after the byte it sits next to) and the word the preference save path loads twice
                       # ('Preference data saved (sync=%d)'); three paired literal votes
                       'stock_pref_force_sync': {'old': '0x196c0ed0', 'new': '0x196da0d0'},
-                      # TMG23 notification card at 24 px (decomp dirty/emu/tmg23-notif STATIC.md, DESIGN.md layout A):
+                      # TMG23 notification card at 24 px:
                       # lv_label_set_long_mode (label, mode), the callee of the card label style's long-mode call. The
                       # old tree names the same address dc_text_mode; a call site's callee must be an addLinkld row,
                       # so it gets a name of its own here
@@ -972,7 +972,7 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # layout's call on its page root; the two bodies are the same instructions with the BL
                       # displacements moved
                       'tio_lv_obj_update_layout': {'old': '0x105468dd', 'new': '0x1056a2dd'},
-                      # TMG23 card geometry (decomp dirty/emu/tmg23-notif geometry/GEOMETRY.md best-combined, H3.md):
+                      # TMG23 card geometry:
                       # lv_obj_set_x and lv_obj_set_y, the two calls of lv_obj_set_pos (old 0x105458d0, new 0x105692b0),
                       # and lv_obj_align (obj, align, x, y), the callee of the card align step's TOP_MID call. The old
                       # tree names lv_obj_align tio_lv_obj_align and native_align; a call site's callee must be an
@@ -980,16 +980,16 @@ REVIEWED_UNIVERSE_CHANGES = {
                       'tio_lv_obj_set_x': {'old': '0x10545869', 'new': '0x10569249'},
                       'tio_lv_obj_set_y': {'old': '0x1054589d', 'new': '0x1056927d'},
                       'tio_lv_obj_align_card': {'old': '0x105459f1', 'new': '0x105693f1'},
-                      # TMG23 card pitch 18 (decomp dirty/emu/tmg23-notif morelines/MORELINES.md): the body label's text
+                      # TMG23 card pitch 18: the body label's text
                       # line space setter (value, selector), which the card build calls with 6 on the body and the
                       # label style function with 0 on all four labels
                       'tio_lv_obj_set_style_text_line_space': {'old': '0x1054967f', 'new': '0x1056d129'},
-                      # TMG23 card guard (decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md, tmg23n(9)): LVGL
+                      # TMG23 card guard: LVGL
                       # lv_obj_get_style_prop (obj, part, prop), a read-only getter; its own assert names it
                       # ('lv_obj_get_style_prop', lv_obj_style.c) in both images, and the two bodies are the same
                       # instructions with the BL displacements moved. The card reads its labels' text font with it
                       'tio_lv_obj_get_style_prop': {'old': '0x105482b1', 'new': '0x1056bcf9'},
-                      # TMG23 knob paging (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, sections 3 and 9):
+                      # TMG23 knob paging:
                       # LVGL lv_group_get_focused and lv_group_get_editing (group), the shared predicate's focus and
                       # editing inputs; NotificationService::startDisplayTimer (service, ms), the stock restart's own
                       # call; lv_label_get_text (label); and the Notification singleton pointer (RAM; written only by
@@ -1055,8 +1055,7 @@ REVIEWED_UNIVERSE_CHANGES = {
         # the old site and at the accepted address). The entry-trampoline rules of addEdits are not relaxed: a call
         # site is a separate key with its own rule and no resume row.
         'addCallSites': {
-            # TMG20 charge limit: the opcode-1 Batt Report's call of the battery-level getter (decomp batt
-            # CHARGE-LIMIT-RE-ANSWERS.md R5.1). The callee is batt_shown_level (addLinkld).
+            # TMG20 charge limit: the opcode-1 Batt Report's call of the battery-level getter. The callee is batt_shown_level (addLinkld).
             'Call site batt_report': {'old': '0x10722ec8', 'new': '0x106527a0', 'before': 'fef74ef9', 'kind': 'bl',
                                       'target': 'battery_report_batt', 'callee': 'batt_shown_level'},
             # TMG21 font test: the glyph preloader start's call of its state reset, right after its first log line and
@@ -1159,14 +1158,14 @@ REVIEWED_UNIVERSE_CHANGES = {
                           'word at +32'},
         },
     },
-    # Port to 1.0.7.22 (D16, D21). addLinkld: the ViewManager singleton, a RAM global the old tree does not name (the
+    # Port to 1.0.7.22. addLinkld: the ViewManager singleton, a RAM global the old tree does not name (the
     # ViewManager constructor stores `this` there and its destructor clears it, in both images); the module reaches the
     # view manager through it because 1.0.7.22 keeps no Launcher singleton. port_stock_delete: the stock delete 10 bytes
     # after port_stock_new in both images (its one call reaches stream_free); the module frees stock's old record vector
-    # with it on 1.0.7.22 (DESIGN-STEP4C 1.1 f, RC11).
-    # Retired: the carousel rows 1.0.7.22 has no counterpart for (S2, R6), and 20 rows that do have a 1.0.7.22
+    # with it on 1.0.7.22.
+    # Retired: the carousel rows 1.0.7.22 has no counterpart for, and 20 rows that do have a 1.0.7.22
     # counterpart which the rules here cannot vouch for; those 20 are carried as 1.0.7.22 newOnly rows, each with two
-    # static routes written down (DESIGN-TABLE-R2 section 6; the five resume rows with their edit, + 5).
+    # static routes written down (the five resume rows with their edit, + 5).
     '1.0.7.22': {
         'pruneLinkld': (),
         'valueToLinkld': {},
@@ -2093,7 +2092,7 @@ class Methods:
 
 
 SET_ASIDE_METHODS = ('align', 'entry')   # the positional methods whose disagreement positional_set_aside may set aside
-if SET_ASIDE_METHODS != ('align', 'entry'):  # the ruling sets aside these two only; any other needs a new ruling
+if SET_ASIDE_METHODS != ('align', 'entry'):  # the set-aside rule is proven for these two only
     raise SystemExit('rebase_derive: SET_ASIDE_METHODS must be exactly align and entry, as the set-aside rule was ruled')
 
 

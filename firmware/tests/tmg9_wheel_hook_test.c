@@ -204,7 +204,7 @@ int main(void){
  return 0;
 }
 #else
-/* ---- 1.0.7.22 (port-1 steps 4b-4d, rulings R6 and RD4): the knob is stock's ------------------------------------------------------
+/* ---- 1.0.7.22: the knob is stock's ------------------------------------------------------
  * tmg9_wheel_host_test.py slices menu10.c's m8_hook_knob (the entry of stock's knob listener), m8_hook_wheel (the calibration observer
  * and the page routing) and m8_page_up, unchanged, into wheel_hook.inc. The rules: with no module page up, stock's knob step gets the
  * raw count unscaled (stock's own rate; no D stepping on 1.0.7.22), plus the extra of the fast-turn rule when the setting is on and the

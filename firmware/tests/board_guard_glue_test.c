@@ -1,7 +1,7 @@
-/* Host test of the boot guard's glue (src/board-emu-v2/tb_guard.c), Phase C round 1 F3: the timer walk that finds this
+/* Host test of the boot guard's glue (src/board-emu-v2/tb_guard.c): the timer walk that finds this
  * boot's state, tb_guard_on before and after the decision, a second constructor in the same boot, the K trip, the off boots
  * and probation, a failed clear and its retry, the clear across a 32-bit tick wrap, the files, and the failure events'
- * latch (acceptance finding 1). Built by board_guard_glue_test.py, which copies tb_guard.c and tb_guard.h beside a host
+ * latch. Built by board_guard_glue_test.py, which copies tb_guard.c and tb_guard.h beside a host
  * stock_layout.h (this file's timer layout) and a small board.h, so the glue compiles unchanged. The stock calls are stubs:
  * the two banks are files in a temporary directory, the LVGL timers a list run by run_until. No device I/O. */
 #include <errno.h>
@@ -23,7 +23,7 @@ static int failures;
 /* ---- stock stubs ---- */
 static char dir[512];
 static int fail_write, fail_read;   /* fail_read: a bank mask (bit b fails reads of bank b) */
-static int heal_read;               /* round 2 G3: a bank mask; a write to a bank in it ends that bank's read failures */
+static int heal_read;               /* a bank mask; a write to a bank in it ends that bank's read failures */
 static int unmounted, fail_alloc, fail_timer;
 static unsigned bank_of(const char *p) { const char *u = strrchr(p, '_'); return u && u[1] == '1' ? 1u : 0u; }
 static unsigned writes, logs;
@@ -143,7 +143,7 @@ int main(int argc, char **argv) {
   CHECK(!tb_guard_allow() && writes == w && !tb_guard_on());
   CHECK(tio_board_log_first(3) && !tio_board_log_first(3) && tio_board_log_first(0) && !tio_board_log_first(0));
   fail_read = 0;
-  /* Round 2 G1/G3: one bank unreadable, the other good. The newest bank is the one written last; make it unreadable.
+  /* One bank unreadable, the other good. The newest bank is the one written last; make it unreadable.
    * Not repaired by the rewrite: off (OFF_READ) with one write attempt and nothing more this boot. */
   new_boot(28000);
   CHECK(tb_guard_allow());   /* a normal boot: count 1, the newest bank now known */

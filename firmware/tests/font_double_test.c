@@ -6,7 +6,7 @@
  * The 24 px pair is taken from the font node after the real tft_preload_shim. Stock's two fmt_txt callbacks are modelled
  * here from their instructions on 1.0.7.22 (1 bpp, no kerning): the reference runs them on the stored tables; the module
  * reaches the descriptor model through the built-in font, as on the glasses.
- *   1. Every code point 0..0x10FFFF and the tab, on each of the pair's three fonts (fonts(3)): the same answer, and the same descriptor
+ *   1. Every code point 0..0x10FFFF and the tab, on each of the pair's three fonts: the same answer, and the same descriptor
  *      byte for byte, with and without a next letter.
  *   2. Every glyph: the same return value and the same draw buffer byte for byte, with rows as wide as the box (stock's
  *      stride) and wider (rounded up to 16, plus 1, plus 64). The buffer starts as a pattern, so a byte one side leaves

@@ -1,5 +1,4 @@
-/* Host test of G, the card features' off switch (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, section 7.1,
- * cases 1-5): the real src/notif-v1/notif_card_up.c over the real src/board-emu-v2/tb_guard.c (this file includes the
+/* Host test of G, the card features' off switch: the real src/notif-v1/notif_card_up.c over the real src/board-emu-v2/tb_guard.c (this file includes the
  * guard's host copy, so its timer callback and state type are the shipped ones). Built by notif_paging_host_test.py with
  * the host stock_layout.h (doubled pointer offsets) and the glue test's small board.h (TB_TRACE 0).
  *

@@ -1,4 +1,4 @@
-/* menu_records.h (stock 1.0.7.22: the module tiles as records in stock's own app list, port-1 step 4c, D22 (b)), host only.
+/* menu_records.h (stock 1.0.7.22: the module tiles as records in stock's own app list), host only.
  * Synthetic ids and stock-shaped records; the allocator counts calls and can fail. Checks: which records are ours (short
  * form only), a failed allocation leaving the vector as it was, stock's records kept byte for byte in stock's order (one
  * of ours dropped), ours appended in the given order as type 0 and hide flag 0, the old block released once with exact

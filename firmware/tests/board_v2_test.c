@@ -1,46 +1,43 @@
-/* Board system (src/board-emu-v2), host model, first written for stage 1. Host only: no device, no stock bytes. The gate runs
- * its device form through board_v2_host_test.py (test.py tmg23-board-v2, round 2 R2-C3); the emuOnly forms and switch
- * variants run in the private host runner.
- * Spec: BUILD-STAGE1.md section 11, items 9 and 10 (and the behaviour of sections 6 to 8).
+/* Board system (src/board-emu-v2), host model. Host only: no device, no stock bytes. The gate runs
+ * its device form through board_v2_host_test.py (test.py tmg23-board-v2); the emuOnly forms and switch
+ * variants are built separately.
  *
  * The three module files are compiled into this file against the stubs below: a small LVGL model (objects with a child
  * list where LVGL 9 keeps it, a HIDDEN flag, DELETE callbacks, and for each object its place, size, colour, font and text),
  * timers with the user word where stock keeps it, and the stock calls the board makes (snapshot, local time, battery,
  * charging, gmtime_r, the I18nManager, the screen flag). It checks:
  *   - v1's readers (std::string short/long forms, vectors) and the new schedule fields, in a guest-word arena;
- *   - the tail: fill, constructor check with an overrunning constructor, arming, the 0x320 allocation (stage 3a; stage 2's
- *     was 0x318; stage 3b adds no byte);
- *   - the three pages to the pixel positions of section 6, both languages; the wheel (no wrap, consumed at the ends and
+ *   - the tail: fill, constructor check with an overrunning constructor, arming, the 0x320 allocation;
+ *   - the three pages to the designed pixel positions, both languages; the wheel (no wrap, consumed at the ends and
  *     during the 200 ms lock, other keys to stock); the tick (one change a minute, the chip on level or charging, the
  *     date on a new day, nothing else touched); wake to Main; a language change; applyDashboardUpdate (stock's record
  *     untouched; Main changes its lines in place; Right 1 rebuilds on a count change, changes texts in place otherwise;
  *     Left 1 changes nothing); the heap copy freed with the root; a dead board is plain stock; the fallback clock;
- *   - item 9: the six stage 1 screens (three pages x en/zh) rendered from the real pixel tables (font-v1/font_tables.inc:
+ *   - the first six screens (three pages x en/zh) rendered from the real pixel tables (font-v1/font_tables.inc:
  *     lat24 + cjk24 for text and icons, clk72 for the clock), measured with tests/lens_brightness.h; none may exceed 0.45.
  *     With an output directory argument the six renders are written there as 540x220 PGM files.
- * Stage 2 (BUILD-STAGE2.md section 11, items 2 to 4, 8, 9, 11, 12 and 14; stage2() below): the keys that are never taken and
- * the 1 s hold; the click hook (state 1 in each state, state 0 always forwarded untouched, no view forwarded); selection walks
+ * stage2() below: the keys that are never taken and the 1 s hold; the click hook (state 1 in each state, state 0 always forwarded untouched, no view forwarded); selection walks
  * with levels, the caret and the group bars, no snapshot read and the same tick; no highlight timer; holds back at each
  * level; a stock launch with its probe (opened, refused, gone, cancelled by a show, a page step and a root delete, kept across
  * a selection step and a data rebuild); TurboIO opens and refusals ("Did not open"); the back-to-board step; the Apps tile;
  * the name row; every side page in every selection state, both languages, with the message, under 0.45; a 200-step walk
  * with the heap and timers counted. It also builds with -DTB_CLICK_IN_VM_CHAIN=1, -DTB_BACK_TO_BOARD=0 and -DTB_TRACE=0.
- * Stage 3a (BUILD-STAGE3.md A11, items 1 to 3, 7, 8, 10 to 12; stage3a() below): the edge stops (enter, the settle lock,
+ * stage3a() below: the edge stops (enter, the settle lock,
  * steps, the limits, OTA, leave by a step, a click, a hold, 3 s idle, screen off, a show, a foreign app; the page lock;
- * stock keys), the brightness calls against stubs, the quick-action tiles and the name row, R2, R3 with the slow open,
+ * stock keys), the brightness calls against stubs, the quick-action tiles and the name row, the selection kept or cleared with the slow open,
  * the arrow heads on every page, the edge screens in both languages (with the auto hint under TB_BRIGHT_AUTO_HINT) under
  * 0.45, and 50 stop rounds with heap, timers and fonts counted; with -DTB_TEST_STRIP=1 the click-only and open stops,
  * Missing and Late. Variants: -DTB_TEST_STRIP=1, -DTB_BRIGHT_AUTO_HINT=1, -DTB_MODE_ONE_ENCODING=0, -DTB_NAME_ROW_EMPTY=0,
  * -DTB_KEEP_SEL_FOREIGN=0, -DTB_SCREEN_OFF_FAST=1.
- * Stage 3b (BUILD-STAGE3.md B8, items 4, 5, 7, 8 and 9; clocks_main below), built with -DTB_TEST_CLOCKS=1 and 2 (the
- * default build runs stages 1 and 2 with tb_clock.c compiled in: Main's pixel L clock is unchanged): Main from the record
+ * clocks_main() below, built with -DTB_TEST_CLOCKS=1 and 2 (the
+ * default build also compiles tb_clock.c in): Main from the record
  * (hollow XL with one text row; solid L with two); every clock of every test page by kind, objects, level, text and place
  * (hollow: nine labels, the shifts, the black one last; analogue: a canvas with its buffer, stride and gray level); the minute
  * on every page (texts and faces, no new object or heap); a data update on a clock page changes nothing; two rounds over
  * every page with the fonts, LVGL blocks, heap blocks and timers flat; thin with the light weight missing (the same object
  * as regular, or stock's built-in font) drawn solid; the measured step down; no vector font, no canvas, no heap for a face
  * (pixel digits of the size); no 24 px font at a root's death (the list kept, then freed); no LVGL heap for the list (Main's
- * fallback clock, a partial page); the stock root's death frees everything. Item 8: every test page rendered (the stock
+ * fallback clock, a partial page); the stock root's death frees everything. Every test page rendered (the stock
  * vector fonts stood in for by the segment and dot-matrix tables), none over 0.45.
  * port_stock_new and stream_memalign malloc exactly what they are asked for, and the snapshot stub writes the last of the
  * 0xf8 bytes, so AddressSanitizer catches a short allocation or buffer; heap blocks are counted for leaks.
@@ -66,15 +63,15 @@ static uint8_t arena[65536];
 /* Stock gmtime_r has the name of the host's; the board's calls go to the stub below, which uses the host's. */
 static struct tm *host_gmtime_r(const time_t *t, struct tm *o) { return gmtime_r(t, o); }
 #define gmtime_r tb_stock_gmtime_r
-/* Stage 4a: the board's record source is the getter tio_board_record (global-remote-v1/remote_native.c); this stub stands
+/* The board's record source is the getter tio_board_record (global-remote-v1/remote_native.c); this stub stands
  * in for it with a settable record and serial (host_rec NULL: the compiled-in record), and tio_board_record_prepare is
- * empty. Stage 3b's tests set host_rec as before; a stored record is not checked again by the board. */
+ * empty. The clock tests set host_rec; a stored record is not checked again by the board. */
 #include "board-emu-v2/tb_strip.h"
 static const uint8_t *host_rec;
 static size_t host_rec_len;
 static uint32_t host_serial;
 static int host_prepares;
-static int host_rec_none;   /* TMG23 round 3 C3-S2: the getter gives no record (the board's strip check then fails) */
+static int host_rec_none;   /* the getter gives no record (the board's strip check then fails) */
 const uint8_t *tio_board_record(size_t *len, uint32_t *serial) {
   *serial = host_serial;
   if (host_rec_none) { *len = 0; return NULL; }
@@ -82,8 +79,8 @@ const uint8_t *tio_board_record(size_t *len, uint32_t *serial) {
   return tb_strip_default(len);
 }
 void tio_board_record_prepare(void) { host_prepares++; }
-int td_gettid(void) { return 7; }   /* stage 4a: the board traces its thread id (A11.3) */
-/* Stage 4b (B6): the last-app memory, as remote_native.c keeps it in the block: host_block false stands for "no controller
+int td_gettid(void) { return 7; }   /* the board traces its thread id */
+/* The last-app memory, as remote_native.c keeps it in the block: host_block false stands for "no controller
  * block" (the getter 0, the setter nothing); the setter refuses what tb_app_rememberable refuses. */
 #include "board-emu-v2/tb_select.h"
 static bool host_block = true;
@@ -148,7 +145,7 @@ typedef struct Obj {
   void *on_delete_user;
 } Obj;
 typedef struct { void *user; unsigned code, key; } FakeEvent;
-static Obj pool[90000];   /* stage 2: rebuilds per selection step (the model never reuses a deleted object); board6: 4b and 4c together need more; the fast-turn stage adds about 7,500 */
+static Obj pool[90000];   /* rebuilds per selection step (the model never reuses a deleted object); the fast-turn stage adds about 7,500 */
 static int npool, deletes;
 static void obj_sync(Obj *o) {
   void *sp = o->spec, *k = o->kids;
@@ -215,11 +212,11 @@ void native_align(void *a, int b, int c, int d) { Obj *o = a; CHECK(b == 1); if 
 /* Label calls on an object that is not a label write label fields past a plain lv_obj on the target: a failure here. */
 static int wrong_kind;
 static void need_label(Obj *o, const char *what) { if (o->kind != K_LABEL) { printf("FAIL: %s on a non-label object\n", what); fails++; wrong_kind++; } }
-static void icon_font_check(const Obj *o, const char *s);   /* TMG23 (R1), below the font registries */
-/* Round 2 R2-C2: untrack_icon_once makes the next label given private-use text drop out of its parent's child list, so
+static void icon_font_check(const Obj *o, const char *s);   /* TMG23, below the font registries */
+/* untrack_icon_once makes the next label given private-use text drop out of its parent's child list, so
  * tb_icon_label cannot find it (its untracked branch); the label goes back at its next font move. */
 static int untrack_icon_once, untrack_hits;
-static int untrack_batt_only;   /* round 4 R4-F1: only a battery icon (U+E018..E01D) is untracked */
+static int untrack_batt_only;   /* only a battery icon (U+E018..E01D) is untracked */
 static bool is_batt_icon(const char *s) {
   return s && (unsigned char)s[0] == 0xee && (unsigned char)s[1] == 0x80 && (unsigned char)s[2] >= 0x98 && (unsigned char)s[2] <= 0x9d && !s[3];
 }
@@ -233,7 +230,7 @@ void native_label_text(void *o, const char *s) {
   need_label(o, "label text"); icon_font_check(o, s); snprintf(((Obj *)o)->text, sizeof ((Obj *)o)->text, "%s", s); ((Obj *)o)->sets++;
   if (untrack_icon_once && has_pua(s) && (!untrack_batt_only || is_batt_icon(s))) { untrack_icon_once = 0; untrack(o); }
 }
-/* TMG23 (round 1 N4c): a label is never moved to a font outside the board's icon fonts while it holds private-use text
+/* TMG23: a label is never moved to a font outside the board's icon fonts while it holds private-use text
  * (LVGL re-measures at once, and the stock 24 px chain holds no icons since TMG23): counted, and the run asserts 0. */
 static int pua_font_moves;
 static void pua_move_check(const Obj *o, const void *font);   /* below the font registries */
@@ -260,7 +257,7 @@ void *stream_add_event(void *o, void (*cb)(void *), uint32_t code, void *user) {
 typedef struct { _Alignas(8) uint8_t buf[48]; void (*cb)(void *); int alive; uint32_t period; } Timer;
 static Timer timers[1024];
 static int ntimers, live_timers;
-static void (*fail_timer_cb)(void *);   /* TMG23 round 3 C3-S2: timer creation fails for this callback (tick or probe_tick) */
+static void (*fail_timer_cb)(void *);   /* timer creation fails for this callback (tick or probe_tick) */
 void *stream_timer_create(void (*cb)(void *), uint32_t period, void *user) {
   if (fail_timer_cb && cb == fail_timer_cb) return NULL;
   Timer *t = &timers[ntimers++];
@@ -274,7 +271,7 @@ static Timer *timer_of(void *h) { for (int i = 0; i < ntimers; i++) if (timers[i
 void stream_timer_delete(void *h) { Timer *t = timer_of(h); if (!t || !t->alive) { printf("bad timer delete\n"); fails++; return; } t->alive = 0; live_timers--; }
 static void run_timer(void *h) { Timer *t = timer_of(h); CHECK(t && t->alive); if (t && t->alive) t->cb(h); }
 static int heap_blocks;
-static int heap_fail_after = -1;   /* TMG23 round 3 C3-S2: >= 0: that many allocations succeed, then every one fails */
+static int heap_fail_after = -1;   /* >= 0: that many allocations succeed, then every one fails */
 void *stream_memalign(size_t a, size_t n) {
   if (fail_heap) return NULL;
   if (heap_fail_after == 0) return NULL;
@@ -298,8 +295,8 @@ void *nav_monitors(void) { return dummy; }
 void *fm_system(void *a) { (void)a; return dummy; }
 void *fm_battery_monitor(void *a) { (void)a; return dummy; }
 int64_t fm_local_time(void *a) { (void)a; return now_value; }
-/* Stage 4c (BUILD-STAGE4.md C9.16): the live status (focus_menu_native.c fm_board_live), by default the link up and nothing
- * live, so every stage 1 to 3 Main is unchanged; tests/board_v2_test_4c.inc sets host_live. */
+/* The live status (focus_menu_native.c fm_board_live), by default the link up and nothing
+ * live; tests/board_v2_test_4c.inc sets host_live. */
 static TSLive host_live = {.phone = true};
 static bool host_menu = true;
 static int host_live_calls;
@@ -322,7 +319,7 @@ void *i18n_manager(void) { return dummy; }
 const char *i18n_current_code(void *m) { CHECK(m == dummy); return lang_code; }
 bool i18n_is_chinese(const char *c) { return c && (!strcmp(c, "zh-CN") || !strcmp(c, "zh-HK") || !strcmp(c, "zh-TW")); }
 static uint32_t snap_todo, snap_sched;
-static uint32_t snap_wx, snap_wx_gen;   /* stage 4c: the current weather's address and its generation (0: no weather) */
+static uint32_t snap_wx, snap_wx_gen;   /* the current weather's address and its generation (0: no weather) */
 static int snapshot_calls;
 void *dashboard_manager(void) { return dummy; }
 int dashboard_snapshot(void *m, void *buf) {
@@ -332,14 +329,14 @@ int dashboard_snapshot(void *m, void *buf) {
   for (unsigned i = 0; i < TB_STOCK_SNAPSHOT_BYTES / 4u; i++) w[i] = 0;   /* stock clears all 0xf8 bytes */
   w[TB_STOCK_SNAPSHOT_TODO] = snap_todo;
   w[TB_STOCK_SNAPSHOT_SCHEDULE] = snap_sched;
-  w[TB_STOCK_SNAPSHOT_WEATHER] = snap_wx;      /* stage 4c */
+  w[TB_STOCK_SNAPSHOT_WEATHER] = snap_wx;
   w[TB_STOCK_SNAPSHOT_WX_GEN] = snap_wx_gen;
   return 1;
 }
 static char log_ring[64][200];
 static unsigned log_at;
 static int logs, trace165;
-static int ev_count[8][8];   /* TMG23: [event - 160][result] lines logged */   /* trace165: stage 3a's "font kept" trace line (event 165 result 1) */
+static int ev_count[8][8];   /* TMG23: [event - 160][result] lines logged */   /* trace165: the "font kept" trace line (event 165 result 1) */
 void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, ...) {
   (void)a; (void)b; (void)c; (void)d;
   char line[256];
@@ -349,7 +346,7 @@ void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, .
   unsigned ee, rr;   /* TMG23: every failure event line, counted by (event, result) */
   if (sscanf(line, "[TurboBoard] event=%u result=%u", &ee, &rr) == 2 && ee >= 160 && ee <= 167 && rr < 8) ev_count[ee - 160][rr]++;
   if (TB_INJECT && sscanf(line, "[TurboBoard] event=%u result=%u", &ee, &rr) == 2) printf("injected run: %s\n", line);   /* seen even if the run stops later */
-  snprintf(log_ring[log_at++ % 64], sizeof log_ring[0], "%s", line);   /* stage 4b: the last 64 lines, for trace checks */
+  snprintf(log_ring[log_at++ % 64], sizeof log_ring[0], "%s", line);   /* the last 64 lines, for trace checks */
   logs++;
 }
 static size_t last_new;
@@ -380,7 +377,7 @@ void *stock_board_apply(void *out, void *vm, uint32_t dirty, uint32_t layout, ui
   if (apply_new_child_parent) { (void)new_obj(apply_new_child_parent, K_BOX); apply_new_child_parent = NULL; }
   return out;
 }
-/* Stage 2: the stock calls of the click site, the launch and the back-to-board step. */
+/* The stock calls of the click site, the launch and the back-to-board step. */
 void *volatile tio_view_manager_global;   /* the stock ViewManager singleton (firmware_profile.h's tio_view_manager()) */
 static int set_state_calls, report_calls, open_calls, board_open_calls;
 static unsigned last_state, last_board_open;
@@ -407,7 +404,7 @@ bool tn_board_open(void *vm, unsigned app) {
   return board_open_result && !refuse_after_leaving;
 }
 static int live_fonts, fonts_made, live_lv;
-/* Stage 3b: the fonts the module makes (tft_digit_font_new) are counted and registered, so tio_lv_free can tell a font from
+/* The fonts the module makes (tft_digit_font_new) are counted and registered, so tio_lv_free can tell a font from
  * the clock list (tio_lv_malloc); a font freed while a label holds it fails. Their get_glyph_dsc is the host's fmt_txt
  * descriptor reader below, as the firmware's copies carry the built-in font's. */
 static const void *font_reg[256];
@@ -421,7 +418,7 @@ static TFTFont *font_copy(const TFTFont *tmpl) {
   f->fallback = NULL;
   return f;
 }
-const TFTFont *tft_clock_font_new(void) { return NULL; }   /* stage 3b: the board asks tft_digit_font_new */
+const TFTFont *tft_clock_font_new(void) { return NULL; }   /* the board asks tft_digit_font_new */
 const TFTFont *tft_digit_font_new(unsigned table) {
   static const TFTFont *const tmpl[TFT_DIGITS_COUNT] = {&tft_clk24_font, &tft_clk48_font, &tft_clk72_font, &tft_clk96_font,
     &tft_seg34_font, &tft_seg51_font, &tft_seg68_font, &tft_dot28_font, &tft_dot49_font, &tft_dot63_font};
@@ -433,8 +430,8 @@ const TFTFont *tft_digit_font_new(unsigned table) {
 }
 static int fail_lv;
 void *tio_lv_malloc(size_t n) { if (fail_lv) return NULL; live_lv++; return malloc(n); }
-/* Stage 3a: the 48 px icon font (the edge stop), counted and registered with the clock fonts (it is listed in the root's
- * clock list since the merge of stages 3a and 3b). */
+/* The 48 px icon font (the edge stop), counted and registered with the clock fonts (it is listed in the root's
+ * clock list). */
 const TFTFont *tft_icon48_font_new(void) {
   if (fail_font) return NULL;
   TFTFont *f = malloc(sizeof *f);
@@ -443,7 +440,7 @@ const TFTFont *tft_icon48_font_new(void) {
   if (nfont_reg < 256) font_reg[nfont_reg++] = f;
   return f;
 }
-/* TMG23 (R1): the board's 24 px icon font (one per root, made on its first icon label), counted and registered the same way. */
+/* TMG23: the board's 24 px icon font (one per root, made on its first icon label), counted and registered the same way. */
 /* Kept out of live_fonts and fonts_made (the clock and 48 px icon fonts' counts): its own counts and registry; a free while a
  * label still holds it fails as for the others. */
 static int icon24_made, live_icon24, fail_icon24;
@@ -457,7 +454,7 @@ const TFTFont *tft_icon24_font_new(void) {
   if (nicon24_reg < 256) icon24_reg[nicon24_reg++] = f;
   return f;
 }
-/* TMG23 (R1): every text a label gets is checked against its font. A text with a private-use code point (the board's icons
+/* TMG23: every text a label gets is checked against its font. A text with a private-use code point (the board's icons
  * and marks) must be in one of the board's own icon fonts (the 24 px icon font or the 48 px one), never in the stock 24 px
  * chain (which holds no icon; lat24 held them only on the board branch before TMG23); a label in the 24 px icon font holds icons and marks only (or nothing). */
 static int icon_texts;
@@ -482,11 +479,11 @@ static void icon_font_check(const Obj *o, const char *s) {
   if (pua && !is_icon24(o->font) && !is_icon48(o->font)) { printf("FAIL: icon text U+%04X in a label outside the board's icon fonts\n", (unsigned)first); fails++; }
   if (other && is_icon24(o->font)) { printf("FAIL: text \"%s\" in the 24 px icon font\n", s); fails++; }
 }
-/* Stage 3a: stock's brightness getter and setter, the OTA byte and the auto-brightness getter. */
+/* Stock's brightness getter and setter, the OTA byte and the auto-brightness getter. */
 static int bright_level = 6, bright_get_override = -1, bright_sets, bright_gets, bright_last_set = -1, bright_last_trigger = -1;
 volatile uint8_t stock_pref_force_sync;
 int stock_brightness_get(void) { bright_gets++; return bright_get_override >= 0 ? bright_get_override : bright_level; }
-/* Stage 4c (C9.16): stock's recorder state (0: no service) and unit setting (Celsius), with call counts. */
+/* Stock's recorder state (0: no service) and unit setting (Celsius), with call counts. */
 static int host_recorder, host_recorder_calls, host_unit = 1, host_units_calls, host_unit_reads;
 static uint8_t host_units_obj[0x20];
 /* TMG23 R6: the registry and its find, modelled: host_registry_absent (no registry), host_service_absent (a miss),
@@ -506,7 +503,7 @@ void *stock_service_find(void *reg, const void *name) {
 }
 void *stock_units_get(void) { host_units_calls++; return host_units_obj; }
 int stock_units_temp(void *u) { CHECK(u == host_units_obj); host_unit_reads++; return host_unit; }
-static int bright_get_after_set = -1;   /* fix round 1: what the getter returns after the next set (-1: the level) */
+static int bright_get_after_set = -1;   /* what the getter returns after the next set (-1: the level) */
 void stock_brightness_set(int level, int trigger) {
   bright_sets++; bright_last_set = level; bright_last_trigger = trigger; bright_level = level;
   if (bright_get_after_set >= 0) { bright_get_override = bright_get_after_set; bright_get_after_set = -1; }
@@ -793,7 +790,7 @@ static void readers(void) {
 }
 
 static TBTail *t;
-/* TMG23 (R1): a scratch root's own tail, so a block or line drawn alone has the font list its icon labels need
+/* TMG23: a scratch root's own tail, so a block or line drawn alone has the font list its icon labels need
  * (tb_icon_label); scratch_done releases it as root_deleted would (labels moved off the icon font, the font freed). */
 static TBTail scratch_tail;
 static TBCur scratch_cur(Obj *s) { memset(&scratch_tail, 0, sizeof scratch_tail); scratch_tail.root = s; return (TBCur){s, 0, false, true, &scratch_tail}; }
@@ -810,7 +807,7 @@ static bool box_at(Obj *o, int x, int y, int w, int h, uint32_t color) {
   return o && o->kind == K_BOX && o->x == x && o->y == y && o->w == w && o->h == h && o->bg == color && !(o->flags & TIO_STOCK_OBJ_FLAG_HIDDEN);
 }
 
-/* ---- stage 2 (BUILD-STAGE2.md section 11, items 2 to 4, 6, 8, 9, 11 and 12 at module level) ---- */
+/* ---- stage 2 ---- */
 #if TB_CLICK_IN_VM_CHAIN || TB_KEYS_IN_VM_CHAIN
 bool native_wake_overlay(void) { return false; }
 void *volatile tio_focus_manager;
@@ -942,7 +939,7 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   /* A hold back to Main from a selection: a page step clears it. The hold from GROUP goes to PAGE first, never to Main. */
   go_page(bv, -1);
   tick_timer = t->timer;   /* the page step made a new tick */
-  /* No highlight drop (owner decision 2026-12-05): with the screen on, the selection and the page stay through 70 s of
+  /* No highlight drop: with the screen on, the selection and the page stay through 70 s of
    * ticks without a key, with no rebuild (same tick, the selection still drawn); the screen off below clears it. */
   CHECK(click() && t->sel_level == TB_LV_GROUP);
   CHECK(board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 1);
@@ -963,7 +960,7 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   go_page(bv, -1);
   CHECK(click() && t->sel_level == TB_LV_GROUP);
 #if TB_KEEP_SEL_FOREIGN
-  /* Stage 3a, R3: a show for anything but the board's own launch keeps the selection; after the board's launch it clears. */
+  /* A show for anything but the board's own launch keeps the selection; after the board's launch it clears. */
   m8_hook_board_show(bv); CHECK(t->page == -1 && t->sel_level == TB_LV_GROUP && full_boxes() == 1);
   t->opened = 1;
 #endif
@@ -1019,9 +1016,9 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
     void *before = t->root;
     top_app = "com.rayneo.liteos.recorder"; tick_ms += 1000; run_timer(t->timer);
 #if TB_KEEP_SEL_FOREIGN
-    /* Stage 3a fix round 1 (REVIEW-1 S2): the message ended with the launcher on top, which ended `opened`: an app that
-     * comes up later than the message (3.5 s) counts as one the board did not open, and R3 keeps the selection. An app
-     * that comes up while the message shows is the board's (stage 3a module test, the slow open). */
+    /* The message ended with the launcher on top, which ended `opened`: an app that
+     * comes up later than the message (3.5 s) counts as one the board did not open, and the selection is kept. An app
+     * that comes up while the message shows is the board's (the slow open). */
     CHECK(t->sel_level == TB_LV_ITEM && t->root == before && !t->opened && live_timers == 1 && !t->probe);
     top_app = "com.rayneo.liteos.launcher"; tick_ms += 1000; run_timer(t->timer);
     CHECK(board_key_event(bv, TB_KEY_HOLD) && board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE);
@@ -1049,7 +1046,7 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(click() && t->probe && live_timers == 2);
   m8_hook_board_show(bv);
   CHECK(!t->probe && !t->launch_ms && live_timers == 1 && t->sel_level == 0);
-  go_page(bv, 1);   /* Right 1: stage 4b (B7, B11.14): two selectable blocks; the first click selects the to-do list, the second opens */
+  go_page(bv, 1);   /* Right 1: two selectable blocks; the first click selects the to-do list, the second opens */
   oc = open_calls;
   CHECK(click() && open_calls == oc && t->sel_level != 0 && full_boxes() == 1);
   CHECK(click() && open_calls == oc + 1 && !strcmp(last_open, "com.rayneo.liteos.todo") && t->sel_level != 0 && full_boxes() == 1 && t->probe);
@@ -1062,15 +1059,15 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
     CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root != old && t->probe == pr && live_timers == 2 && heap_blocks == 1);
   }
   tick_ms += 1000;
-  CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0 && t->probe);   /* stage 4b: back to the page level first */
+  CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0 && t->probe);   /* back to the page level first */
   CHECK(board_key_event(bv, TB_KEY_NEXT) && t->page == 2 && !t->probe && live_timers == 1);   /* page step */
   go_page(bv, 1);
-  CHECK(click() && click() && t->probe && live_timers == 2);   /* stage 4b: two clicks on Right 1 */
+  CHECK(click() && click() && t->probe && live_timers == 2);   /* two clicks on Right 1 */
   del_obj(view());                                                 /* root deleted (stock unload) */
   CHECK(!t->probe && !t->launch_ms && live_timers == 0 && heap_blocks == 0);
   m8_hook_board_show(bv);
   CHECK(t->root && live_timers == 1 && t->page == 1);
-  /* Stage 4b (B11.14): after the two clicks the to-do list stays selected (its caret), and the probe's "opened" clears it
+  /* After the two clicks the to-do list stays selected (its caret), and the probe's "opened" clears it
    * with a rebuild. */
   CHECK(click() && click());
   CHECK(t->probe && t->sel_level != 0 && full_boxes() == 1);
@@ -1147,7 +1144,7 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
       } else {
         CHECK(t->from_board == TB_FROM_BOARD_REFUSED && !t->msg_ms && !label_obj("Did not open"));
         tick_ms += mode == 1 ? 500 : 2500;
-        run_timer(t->timer);   /* a tick within 2 s keeps the refusal's time; after 2 s it drops it (review 2, N1) */
+        run_timer(t->timer);   /* a tick within 2 s keeps the refusal's time; after 2 s it drops it */
         if (mode == 1) CHECK(t->from_board == TB_FROM_BOARD_REFUSED && t->launch_ms);
         else CHECK(t->from_board == TB_FROM_BOARD_NONE && !t->launch_ms);
         m8_hook_board_show(bv);
@@ -1232,7 +1229,7 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(label_at("Apps", 40, 14, TIO_LENS_MID) && label_at("13:47", 440, 14, TIO_LENS_MID));
   CHECK(box_at(kid(5), 302, 26, 4, 4, TIO_LENS_HIGH));                           /* the pager under the name row */
 #if TB_NAME_ROW_EMPTY
-  CHECK(click() && t->sel_level == TB_LV_GROUP && !label_obj("Apps"));   /* stage 3a, R2: the name row is empty at the group level */
+  CHECK(click() && t->sel_level == TB_LV_GROUP && !label_obj("Apps"));   /* the name row is empty at the group level */
 #else
   CHECK(click() && t->sel_level == TB_LV_GROUP && label_at("Apps", 40, 14, TIO_LENS_MID));   /* group level: the title stays */
 #endif
@@ -1309,14 +1306,14 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   }
   CHECK(heap_blocks == blocks && live_timers == 1 && t->timer == walk_tick && !t->probe && live_fonts == 0);
   CHECK(open_calls + board_open_calls == opened && snapshot_calls == snaps0);
-  /* Back to where stage 1's tests continue: Left 1, English, nothing selected. */
+  /* Back to where the first tests continue: Left 1, English, nothing selected. */
   vm_state(0);
-  t->page = -1; t->opened = 1;   /* stage 3a, R3: a show after the board's own launch returns at page level */
+  t->page = -1; t->opened = 1;   /* a show after the board's own launch returns at page level */
   m8_hook_board_show(bv);
   CHECK(t->page == -1 && t->sel_level == 0 && live_timers == 1 && heap_blocks == 1);
 }
 
-/* ---- stage 3a (BUILD-STAGE3.md A11, module level: items 1 to 3, 6 to 8, 10 to 12) ---- */
+/* ---- stage 3a ---- */
 static Obj *label_text(const char *s) { return find_text(view(), s); }
 static bool label_box(const char *s, int x, int y, int w, int h, uint32_t color) {
   Obj *o = label_text(s);
@@ -1484,7 +1481,7 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(!t->edge && t->page == -2);
   tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_PREV) && t->edge == TB_EDGE_LEFT && bright_stop_ok(TB_EDGE_LEFT, 1, false, true));
   s3_render(dir, "s3-edge-l-en");
-  /* Fix round 1 (REVIEW-BRIGHT S1): a getter outside 1..17 is an unknown level: 255 (a failed open or ioctl), 0 and 18
+  /* A getter outside 1..17 is an unknown level: 255 (a failed open or ioctl), 0 and 18
    * make no set call in either direction, at a stop or from a quick action; a stop entered with it draws "--/17" and no
    * fill. */
   tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_NEXT) && !t->edge);
@@ -1609,7 +1606,7 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(click() && open_calls == opens + 1 && !strcmp(last_open, "com.rayneo.liteos.ai_memory") && t->opened);
   for (int i = 0; i < 6; i++) { tick_ms += 250; run_timer(t->probe); }
   CHECK(tick_ms - l0 == 1500 && t->msg_ms && t->sel_level == TB_LV_ITEM && label_at("Did not open", 40, 14, TIO_LENS_HIGH));
-  /* Fix round 1 (REVIEW-1 S1): the app comes up at +2.0 s while the message still shows; the probe's next run counts it
+  /* The app comes up at +2.0 s while the message still shows; the probe's next run counts it
    * as opened (page level, no message, opened cleared); the user holds out at +2.5 s, before the message would end. */
   tick_ms += 500; top_app = "com.rayneo.liteos.ai_memory";
   run_timer(t->probe);
@@ -1618,8 +1615,8 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   if (t->probe) { tick_ms += 250; run_timer(t->probe); }
   run_timer(t->timer);
   CHECK(t->sel_level == 0 && !t->msg_ms && !t->probe && !label_obj("Did not open") && label_at("Apps", 40, 14, TIO_LENS_MID));
-  /* Fix round 1 (REVIEW-1 S2): a refusal whose message ends with the launcher on top ends `opened`; a later foreign app
-   * keeps a new selection (R3) */
+  /* A refusal whose message ends with the launcher on top ends `opened`; a later foreign app
+   * keeps a new selection */
   CHECK(click() && click() && board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 2);   /* Assist? Recorder's column: Maps row */
   opens = open_calls; l0 = tick_ms;
   CHECK(click() && open_calls == opens + 1 && t->opened);
@@ -1641,8 +1638,8 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_HOLD) && board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0);
   tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_PREV) && t->page == 2 && !t->opened && !t->probe);
   go_page(bv, 3);
-  /* Fix round 2 (REVIEW-2 S1): "Did not open" cut short by a wheel key, or by a screen-off, ends `opened` too: 10 s later
-   * a foreign app keeps the new selection (R3). */
+  /* "Did not open" cut short by a wheel key, or by a screen-off, ends `opened` too: 10 s later
+   * a foreign app keeps the new selection. */
   for (int how = 0; how < 2; how++) {
     CHECK(click() && click() && t->sel_level == TB_LV_ITEM && t->sel_item == 0);   /* Recorder */
     opens = open_calls;
@@ -1681,7 +1678,7 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
        * stop shows, no clock in it), and a minute on a stop changes no object and draws no clock. */
       CHECK(live_lv == ll - l3 + 1 && t->clocks && t->clocks->n == 0 && t->clocks->icon48 && t->clocks->icon48_label == t->batt_icon);
       CHECK(t->clocks->icon24 && live_icon24 == 1 && label_text(TB_MARK_EDGE_RIGHT_U8) && label_text(TB_MARK_EDGE_RIGHT_U8)->font == t->clocks->icon24);
-      if (r == 0) {   /* no new object, no changed text, box, colour or font, no set call (board5 fix round: the digest) */
+      if (r == 0) {   /* no new object, no changed text, box, colour or font, no set call (the digest) */
         int objs = npool, sets = sets_total(view());
         uint64_t sig = tree_sig(view(), 0xcbf29ce484222325ull);
         const void *icon_font = t->clocks->icon48;
@@ -1704,8 +1701,8 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
     }
     CHECK(snapshot_calls == sn);   /* entering, stepping and leaving never read the snapshot */
   }
-  /* ---- board5 fix round: a stop whose own allocations fail. m 0: the LVGL heap is out for the root's clock list; m 1: the
-   * 48 px icon font cannot be made (stage 3a's case); m 2: the stock 24 px font is missing when the stop's root dies. In 0 and
+  /* ---- a stop whose own allocations fail. m 0: the LVGL heap is out for the root's clock list; m 1: the
+   * 48 px icon font cannot be made; m 2: the stock 24 px font is missing when the stop's root dies. In 0 and
    * 1 the stop shows without its icon (the page is partial), a step still sets and redraws, and the 3 s return leaves nothing.
    * In 2 the list and the icon font are kept (no label left on a freed font, trace 165) and freed by the next root. ---- */
   {
@@ -1773,7 +1770,7 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
         centred_at("Apps", 160, TIO_LENS_FULL) && label_box(TB_MARK_EDGE_RIGHT_U8, 504, 108, 16, 32, TIO_LENS_HIGH));
   s3_render(dir, "s3t-edge-open-en");
   tick_ms = t0 + 499; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge && set_state_calls == sc);   /* settle: dropped */
-  /* Fix round 1 (REVIEW-1 S3): a wheel fire is not opened inside the key handler but on the probe's next run */
+  /* A wheel fire is not opened inside the key handler but on the probe's next run */
   tick_ms = t0 + 500; CHECK(board_key_event(bv, TB_KEY_NEXT) && !t->edge && set_state_calls == sc && t->fire == TB_APP_LIST && t->probe);
   tick_ms += 250; run_timer(t->probe);
   CHECK(!t->fire && set_state_calls == sc + 1 && last_state == 1 && t->opened);
@@ -1789,7 +1786,7 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge);
   tick_ms += 600; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->fire == TB_APP_LIST);
   m8_hook_board_show(bv); CHECK(!t->fire && !t->probe && set_state_calls == sc && live_timers == 1);
-  /* Fix round 2 (REVIEW-2 N2): the probe opens a pending fire only if no launch is watched and the view manager is still
+  /* The probe opens a pending fire only if no launch is watched and the view manager is still
    * in board state; otherwise it drops it */
   for (int how = 0; how < 2; how++) {
     tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge);
@@ -1833,7 +1830,7 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   tick_ms += 500; run_timer(late);
   CHECK(open_calls == opens + 1 && !strcmp(last_open, "com.rayneo.liteos.prompter") && live_timers == 2);
   top_app = "com.rayneo.liteos.prompter";
-  tick_ms += 250; run_timer(t->probe);   /* fix round 1, S1: the slow open counts as opened at once */
+  tick_ms += 250; run_timer(t->probe);   /* the slow open counts as opened at once */
   CHECK(t->sel_level == 0 && !t->opened && !t->msg_ms && !label_obj("Did not open"));
   top_app = "com.rayneo.liteos.launcher";   /* a hold out of Prompter at +2.5 s: page level, no message */
   for (int i = 0; i < 6; i++) { tick_ms += 250; if (t->probe) run_timer(t->probe); }
@@ -1842,8 +1839,8 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
 #else
   CHECK(TB_APPS == TB_APP_LIST + 1);   /* item 11: neither test id exists without the switch */
 #endif
-  /* Fix round 1 (REVIEW-1 N1): R4. The screen goes off right after a tick and on again 300 ms later: only the 250 ms tick
-   * (TB_SCREEN_OFF_FAST) runs inside that window and lands on Main; the 1 s tick does not see it (R4's default). */
+  /* The screen goes off right after a tick and on again 300 ms later: only the 250 ms tick
+   * (TB_SCREEN_OFF_FAST) runs inside that window and lands on Main; the 1 s tick does not see it (the default). */
   go_page(bv, -1); if (t->probe) { tick_ms += 250; run_timer(t->probe); } run_timer(t->timer);
   screen_on = false;
   for (uint32_t ms = TB_TICK_MS; ms < 300; ms += TB_TICK_MS) { tick_ms += TB_TICK_MS; run_timer(t->timer); }
@@ -1851,13 +1848,13 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(TB_SCREEN_OFF_FAST ? t->page == 0 : t->page == -1);
   CHECK(s3_peak <= 0.45);
   printf("stage 3a brightness: highest peak %.3f (%s), limit 0.45\n", s3_peak, s3_peak_name);
-  /* Back to where stage 1's tests continue: Left 1, English, nothing selected, the stage's heap and fonts. */
+  /* Back to where the first tests continue: Left 1, English, nothing selected, the stage's heap and fonts. */
   vm_state(0);
   t->page = -1; t->opened = 1; m8_hook_board_show(bv);
   CHECK(t->page == -1 && t->sel_level == 0 && !t->edge && live_timers == 1 && heap_blocks == blocks && live_fonts == fonts);
 }
 
-/* ---- stage 4a (BUILD-STAGE4.md A10 items 1, 6, 7 and 8 at module level) ---- */
+/* ---- stage 4a ---- */
 /* A record copied from the built-in one with bytes changed, its CRC repaired. */
 static uint8_t s4_rec[4][TB_REC_MAX];
 static size_t s4_len[4];
@@ -1910,7 +1907,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
   s4_rec[2][TB_REC_BEYOND_L] = s4_rec[2][TB_REC_BEYOND_R] = TB_BEYOND_DIAL; s4_rec[2][TB_REC_BEYOND_L + 1] = s4_rec[2][TB_REC_BEYOND_R + 1] = 0;
   s4_fix(s4_rec[2], dn);
   CHECK(tb_record_check(s4_rec[2], dn, TB_CHECK_BUILTIN, NULL) == TB_CHK_OK);
-  /* 3: Main with the to-do item off and an XL clock (A10.8) */
+  /* 3: Main with the to-do item off and an XL clock */
   memcpy(s4_rec[3], s4_rec[1], dn); s4_len[3] = dn;
   s4_rec[3][TB_REC_MAIN_ITEMS] = TB_ITEM_DATE | TB_ITEM_BATTERY | TB_ITEM_EVENT; s4_rec[3][TB_REC_MAIN_CLOCK_SIZE] = TB_SIZE_XL; s4_fix(s4_rec[3], dn);
   int blocks = heap_blocks, fonts = live_fonts, timers0 = live_timers;
@@ -1994,7 +1991,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(click() && set_state_calls == sc && open_calls == oc + 1);   /* "launch busy" on Main */
     for (int i = 0; i < 8 && t->probe; i++) { tick_ms += 250; run_timer(pr); }
     CHECK(!t->launch_ms && !t->msg_ms && t->page == 0 && !t->probe);   /* refused: traced, no message */
-    CHECK(!t->opened);   /* fix round 1 (REVIEW-1 N2): the launch `opened` belonged to is over */
+    CHECK(!t->opened);   /* the launch `opened` belonged to is over */
     tick_ms += 1000; run_timer(t->timer);
     CHECK(live_timers == timers0);
   }
@@ -2007,7 +2004,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
     void *pr = t->probe;
     s4_new(1);
     tick_ms += 250; run_timer(pr);
-    CHECK(s4_landed() && !label_obj("Did not open") && !t->opened);   /* REVIEW-1 N2 */
+    CHECK(s4_landed() && !label_obj("Did not open") && !t->opened);
     tick_ms += 250; run_timer(pr);
     CHECK(!t->probe && live_timers == timers0);
   }
@@ -2076,7 +2073,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
     for (int i = 0; i < 10 && t->probe; i++) { tick_ms += 250; run_timer(t->probe); }
     CHECK(!t->probe && !t->msg_ms && live_timers == timers0);
   }
-  /* A10.1, as edited by stage 4b (B11.14): beyond kind 5 (the dial) draws both arrow heads, and a step past either end enters
+  /* Beyond kind 5 (the dial) draws both arrow heads, and a step past either end enters
    * a brightness stop. */
   {
     s4_new(2);
@@ -2093,7 +2090,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
     s4_new(1); run_timer(t->timer);
     CHECK(s4_heads() == 2);
   }
-  /* A10.8: tb_main_lines draws from the record it is given: the to-do item off and an XL clock give one row and no to-do. */
+  /* tb_main_lines draws from the record it is given: the to-do item off and an XL clock give one row and no to-do. */
   {
     TBData *dd = data_load();
     TBCtx cx;
@@ -2108,7 +2105,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(!find_text(view(), "Prepare slides for Monday's review") && kid(t->dyn + 4)->text[0] == 0 && kid(t->dyn + 5)->text[0] == 0);
     CHECK(!kid(t->dyn)->alive || native_has_flag(kid(t->dyn), TIO_STOCK_OBJ_FLAG_HIDDEN));   /* the to-do square not shown */
   }
-  /* A10.6: strip_get checks the built-in record (pointer or bytes) with TB_CHECK_BUILTIN, and a stored record not again. */
+  /* strip_get checks the built-in record (pointer or bytes) with TB_CHECK_BUILTIN, and a stored record not again. */
   {
     static uint8_t copy[TB_REC_MAX];
     memcpy(copy, def, dn);
@@ -2119,7 +2116,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
     host_rec = NULL;
     CHECK(strip_get() == def);
   }
-  /* Fix round 1 (REVIEW-1 N1): a sync that cannot rebuild (the view dying) keeps the old serial, so the next reader builds. */
+  /* A sync that cannot rebuild (the view dying) keeps the old serial, so the next reader builds. */
   {
     go_page(bv, -1);
     uint32_t old = t->serial;
@@ -2139,21 +2136,21 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
     else if (i % 4 == 2) m8_hook_board_show(bv); else { uint8_t rec[12]; (void)m8_hook_board_apply(rec, vm, 0, 0, 2); }
     CHECK(s4_landed() && heap_blocks == blocks && live_timers == timers0 && live_fonts == fonts_main);
   }
-  /* Back to the built-in record, Left 1, as stage 1's tests continue. */
+  /* Back to the built-in record, Left 1, as the first tests continue. */
   s4_new(-1);
   m8_hook_board_show(bv);
   go_page(bv, -1);
   CHECK(t->page == -1 && t->sel_level == 0 && heap_blocks == blocks && live_timers == timers0 && live_fonts == fonts);
 }
 
-#include "board_v2_test_4b.inc"   /* stage 4b (BUILD-STAGE4.md B11) */
-#include "board_v2_test_4c.inc"   /* stage 4c (BUILD-STAGE4.md C9) */
-#include "board_v2_test_4m.inc"   /* stage 4 combined (board6, C6) */
+#include "board_v2_test_4b.inc"   /* stage 4b */
+#include "board_v2_test_4c.inc"   /* stage 4c */
+#include "board_v2_test_4m.inc"   /* stage 4b and 4c together */
 #include "board_v2_test_tmg23.inc"   /* TMG23: the failure events 161 to 166, once per boot */
 #include "board_v2_test_tmg24.inc"   /* TMG24: the day marker before a tomorrow event's title */
 #include "board_v2_test_knob.inc"    /* fast knob turns in a long selection and in the schedule list */
 
-/* ---- stage 3b (BUILD-STAGE3.md B8, items 4, 5, 7, 8 and 9 at module level), in the TB_TEST_CLOCKS builds ---- */
+/* ---- stage 3b, in the TB_TEST_CLOCKS builds ---- */
 /* The ink of one clock (its objects alone) as x0, y0, x1, y1 (inclusive); false when nothing is lit. */
 static bool clock_ink(const TBClockObj *o, int *x0, int *y0, int *x1, int *y1) {
   memset(frame, 0, sizeof frame);
@@ -2414,7 +2411,7 @@ static int clocks_main(const char *dir) {
     m8_hook_board_show(bv);
     CHECK(live_fonts == made && t->clocks && !t->clocks->orphan);
   }
-  /* The LVGL heap out for the list: Main draws stage 1's fallback clock; a block draws nothing and the page is partial. */
+  /* The LVGL heap out for the list: Main draws the fallback clock; a block draws nothing and the page is partial. */
   {
     go_page(bv, 0);
     fail_lv = 1;
@@ -2505,9 +2502,9 @@ int main(int argc, char **argv) {
   memset(&font48, 0, sizeof font48);
   font48.line_height = 56;
   readers();
-  if (TB_TEST_CLOCKS) return clocks_main(dir);   /* stage 3b: the clock test strips (the default strip's tests need it) */
+  if (TB_TEST_CLOCKS) return clocks_main(dir);   /* the clock test strips (the default strip's tests need it) */
 
-  /* Allocation and constructor check: 0x320 bytes (stage 3a); an overrunning constructor leaves the board unarmed (plain stock). */
+  /* Allocation and constructor check: 0x320 bytes; an overrunning constructor leaves the board unarmed (plain stock). */
   /* The host is 64-bit, so this only checks the names; the tail size proof is board.h's _Static_assert in the 32-bit build. */
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
   /* 1.0.7.22: the stock BoardView is 0x2c8 bytes (the allocation edit's stock size), so the same 112-byte tail makes 0x338. */
@@ -2554,12 +2551,12 @@ int main(int argc, char **argv) {
   CHECK(m8_hook_board_apply(rec, vm, 1, 0x7d, 0xff) == rec && rec[0] == 1 && npool == objects && t->root == NULL);
   CHECK(heap_blocks == 0);
 
-  /* ---- Main, English (section 6) ---- */
+  /* ---- Main, English ---- */
   m8_hook_board_show(bv);
   CHECK(t->root && t->parent == root && root->kids[root->n - 1] == t->root && live_timers == 1);
   CHECK((stack->flags & TIO_STOCK_OBJ_FLAG_HIDDEN) && stack->adds == 1 && indicator->adds == 0);
   CHECK(timer_of(t->timer)->period == (TB_SCREEN_OFF_FAST ? 250u : 1000u) && heap_blocks == 1 && t->data && t->lang == TLG_EN);
-  /* Stage 2: six marks (Left 2, Left 1, Main, Right 1 to 3), centred on x 270. */
+  /* Six marks (Left 2, Left 1, Main, Right 1 to 3), centred on x 270. */
   CHECK(box_at(kid(0), 234, 30, 4, 4, TIO_LENS_TRACK) && box_at(kid(1), 246, 30, 4, 4, TIO_LENS_TRACK) &&
         box_at(kid(2), 258, 30, 12, 4, TIO_LENS_HIGH) && box_at(kid(3), 278, 30, 4, 4, TIO_LENS_TRACK) &&
         box_at(kid(4), 290, 30, 4, 4, TIO_LENS_TRACK) && box_at(kid(5), 302, 30, 4, 4, TIO_LENS_TRACK));
@@ -2571,7 +2568,7 @@ int main(int argc, char **argv) {
   Obj *clk = find_text(view(), "13:47");
   CHECK(clk && clk == t->clock && clk->x == 183 && clk->y == 144 && clk->w == 180 && clk->h == 72 && clk->color == TIO_LENS_HIGH);
   CHECK(clk && clk->font && clk->font->line_height == 72 && t->clocks && t->clocks->font[TFT_DIGITS_PX6] == clk->font && t->font_used && live_fonts == 1);
-  CHECK(view()->n == 18);   /* 6 pager marks, 2 arrow heads (stage 3a), date, chip icon and value, 2 x 3 line objects, clock */
+  CHECK(view()->n == 18);   /* 6 pager marks, 2 arrow heads, date, chip icon and value, 2 x 3 line objects, clock */
   double peak[6];
   peak[0] = render(view(), dir, "main-en");
   {
@@ -2620,7 +2617,7 @@ int main(int argc, char **argv) {
   CHECK((kid(t->dyn)->flags & TIO_STOCK_OBJ_FLAG_HIDDEN) && kid(t->dyn + 2)->text[0] == 0 && !find_text(view(), "14:30"));
   now_value = local(2026, 12, 4, 13, 47) + 5; run_timer(t->timer);
 
-  /* ---- the wheel (section 7): Main, right, right (stays), left, left, left (stays), right ---- */
+  /* ---- the wheel: Main, right, right (stays), left, left, left (stays), right ---- */
   FakeEvent e = key_event(vm, TB_KEY_NEXT);
   sample_data(false, false);
   tick_ms = 5000;
@@ -2644,7 +2641,7 @@ int main(int argc, char **argv) {
   tick_ms += 50;   /* inside the 200 ms lock: consumed, no step */
   e = key_event(vm, TB_KEY_PREV);
   CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && t->root == old_root);
-  /* Stage 2: Right 1 is no longer the end; Right 3 is. */
+  /* Right 1 is no longer the end; Right 3 is. */
   tick_ms += 1000;
   e = key_event(vm, TB_KEY_NEXT);
   CHECK(m8_hook_board_event(bv, &e) && t->page == 2);
@@ -2652,7 +2649,7 @@ int main(int argc, char **argv) {
   CHECK(m8_hook_board_event(bv, &e) && t->page == 3);
   tick_ms += 1000;
   old_root = t->root;
-  /* Stage 3a: past the end, the right edge stop (brightness up); a step inward leaves it. */
+  /* Past the end, the right edge stop (brightness up); a step inward leaves it. */
   CHECK(m8_hook_board_event(bv, &e) && t->page == 3 && t->edge == TB_EDGE_RIGHT && t->root != old_root && event_calls == 0);
   e = key_event(vm, TB_KEY_PREV);
   tick_ms += 1000; CHECK(m8_hook_board_event(bv, &e) && t->page == 3 && !t->edge);
@@ -2672,13 +2669,13 @@ int main(int argc, char **argv) {
       CHECK(label_at(names[i], x + (106 - w) / 2, y + 37, TIO_LENS_HIGH));
     }
   }
-  CHECK(view()->n == 26);   /* 6 pager marks, 2 arrow heads (stage 3a), title, time, 8 x 2 tile labels */
+  CHECK(view()->n == 26);   /* 6 pager marks, 2 arrow heads, title, time, 8 x 2 tile labels */
   peak[2] = render(view(), dir, "l1-en");
   tick_ms += 1000;
-  CHECK(m8_hook_board_event(bv, &e) && t->page == -2);   /* stage 2: Left 2 */
+  CHECK(m8_hook_board_event(bv, &e) && t->page == -2);   /* Left 2 */
   tick_ms += 1000;
   old_root = t->root;
-  /* Stage 3a: past the end, the left edge stop (brightness down): the page stays, the view is rebuilt, the probe runs. */
+  /* Past the end, the left edge stop (brightness down): the page stays, the view is rebuilt, the probe runs. */
   CHECK(m8_hook_board_event(bv, &e) && t->page == -2 && t->edge == TB_EDGE_LEFT && t->root != old_root && t->probe);
   e = key_event(vm, TB_KEY_NEXT);
   tick_ms += 1000;
@@ -2732,7 +2729,7 @@ int main(int argc, char **argv) {
     make_events(1100, 8000, one, 1);
     CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && kid(t->dyn + 4)->text[0] == 0 && label_at("Standup moved", 112, 100, TIO_LENS_HIGH));
   }
-  /* More than eight events, the first nine of them ended (review 1, finding 3): Main's next event is found among all of
+  /* More than eight events, the first nine of them ended: Main's next event is found among all of
    * them, with its title, and the tick moves on to the following one without the snapshot. */
   {
     static const char *const names[12] = {"e0", "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "Late review", "Night call", "e11"};
@@ -2747,7 +2744,7 @@ int main(int argc, char **argv) {
     many[9].local_start = local(2026, 12, 4, 14, 0); many[9].local_end = local(2026, 12, 4, 14, 30);
     many[10].local_start = local(2026, 12, 4, 15, 0); many[10].local_end = local(2026, 12, 4, 15, 30);
     many[11].local_start = local(2026, 12, 4, 16, 0); many[11].local_end = local(2026, 12, 4, 16, 30);
-    now_value = local(2026, 12, 4, 13, 40) + 5;   /* e0..e8 have ended (stage 4c: 20 min before Late review, no countdown) */
+    now_value = local(2026, 12, 4, 13, 40) + 5;   /* e0..e8 have ended (20 min before Late review, no countdown) */
     make_events(1100, 8000, many, 12);
     CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->data && t->data->schedN == 12);
     CHECK(label_at("14:00", 40, 100, TIO_LENS_MID) && label_at("Late review", 112, 100, TIO_LENS_HIGH));
@@ -2810,7 +2807,7 @@ int main(int argc, char **argv) {
     /* Drawn directly: a copy whose next event has no title leaves row B empty and reports it. */
     TBData *hand = calloc(1, sizeof *hand);
     TBCtx cx = {TLG_EN, local(2026, 12, 4, 11, 31), {0}, 80, false, NULL, {0, 0, 0}, TB_SEL_COLUMN, false, 0, 0, false, false,
-                TB_STYLE_PIXEL, NULL, 0, TB_MSEL_NONE, false, NULL, NULL};   /* stage 4b: layer, msel, more; stage 4c: rec, lay */
+                TB_STYLE_PIXEL, NULL, 0, TB_MSEL_NONE, false, NULL, NULL};   /* layer, msel, more, rec, lay */
     hand->schedN = 1;
     hand->times[0].start = (uint32_t)(local(2026, 12, 4, 12, 0) - 8 * 3600); hand->times[0].end = hand->times[0].start + 1800;
     hand->times[0].offset = 8 * 3600;
@@ -2927,14 +2924,14 @@ int main(int argc, char **argv) {
   /* TMG23: Right 1's first icon label is the kept list's next use: its build frees the list and the clock font at once. */
   (void)kept;
   CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && live_fonts == 0 && t->clocks && !t->clocks->orphan && !t->clocks->n && live_icon24 == 1);
-  CHECK(trace165 == k165 + 1);   /* stage 3a's trace 165 on this path (board5 fix round) */
+  CHECK(trace165 == k165 + 1);   /* trace 165 on this path */
   fail_font24 = 0;
   tick_ms += 1000;
   e = key_event(vm, TB_KEY_PREV); CHECK(m8_hook_board_event(bv, &e) && t->page == 0 && fonts_made == made + 1 && live_fonts == 1);
   CHECK(t->clock && ((Obj *)t->clock)->font == t->clocks->font[TFT_DIGITS_PX6] && t->font_used && live_lv == 1);
   tick_ms += 1000;
   CHECK(m8_hook_board_event(bv, &e) && t->page == -1 && live_fonts == 0 && (!t->clocks || !t->clocks->n) && live_lv == (t->clocks ? 1 : 0));
-  /* A partial page (review 1, finding 1): with the stock 24 px font missing, a build makes the boxes and the clock but no
+  /* A partial page: with the stock 24 px font missing, a build makes the boxes and the clock but no
    * text label, so root's children no longer follow the walk order. An apply or a minute tick on such a page must never
    * walk it by index (that would put label text into a box); it is rebuilt instead. On Main and on Right 1. */
   {
@@ -3016,7 +3013,7 @@ int main(int argc, char **argv) {
   free(bv);
   CHECK(live_timers == 0 && heap_blocks == 0 && gmtime_calls > 0 && live_fonts == 0 && fonts_made > 3 && live_lv == 0);
   CHECK(live_icon24 == 0 && icon24_made > 0 && icon_texts > 0);   /* TMG23: every icon font freed; icon texts were checked */
-  CHECK(pua_font_moves == 0);   /* TMG23 round 1 N4c: no label left an icon font still holding private-use text */
+  CHECK(pua_font_moves == 0);   /* no label left an icon font still holding private-use text */
   printf("TMG23 icon fonts: %d made (one per root with icons), %d icon texts set, each in a board icon font\n", icon24_made, icon_texts);
   printf("brightness peaks: main-en %.3f, r1-en %.3f, l1-en %.3f, main-zh %.3f, r1-zh %.3f, l1-zh %.3f (limit %.2f)\n",
          peak[0], peak[1], peak[2], peak[3], peak[4], peak[5], LB_PEAK_MAX);

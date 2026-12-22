@@ -6,8 +6,8 @@ Host only; standard library only; no device I/O. Needs TURBO_INPUTS (the pinned 
 
 The reference is the 24 px tables (lat24, cjk24) as they were stored in the image from TMG21 on. tools/font_tables.py
 still makes them (stored24()); their C text must have the SHA-256 below, taken from src/font-v1/font_tables.inc while it
-held them (tests/font_tables_test.py also compares them with fw/tmg22's file). fonts(3): the third one, ext24, was never in an image;
-its SHA-256 is that of the table fonts(3) stored before text24.
+held them (tests/font_tables_test.py also compares them with fw/tmg22's file). The third one, ext24, was never in an image;
+its SHA-256 is that of the table stored before the fonts were doubled at draw time.
 
 1. The tables: every stored 24 px glyph is the 12 px glyph of the same code point with each pixel a 2 x 2 block. Both sides are read from the C text with the
 decoder of tests/font_tables_test.py, not from the generator's data. For every code point 0..0xFFFF both tables must

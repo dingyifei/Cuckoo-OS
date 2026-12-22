@@ -14,7 +14,7 @@ Checks:
      BL to its target (dnd_lottie_load, dnd_refresh, dnd_refresh) and nothing else changed in the three enclosing stock
      functions (each pinned by the SHA-256 of its stock bytes, the four site bytes the only difference);
   2. the two callees (stock_dnd_refresh, stock_pack_load) are byte-identical in the built image to stock and pinned by the
-     SHA-256 of their stock bytes (the extents the private index gives: the function up to its literal pool);
+     SHA-256 of their stock bytes (each extent: the function up to its literal pool);
   3. dnd_refresh's first call (BL or B.W, in instruction order from its entry) is stock_dnd_refresh; dnd_lottie_load calls
      or tail-calls stock_pack_load; neither calls anything outside stock_dnd_refresh, stock_pack_load, tft_page_font,
      menu_text_font, native_align, tio_lv_label_get_text, tft_text_covered, tb_guard_on, i18n_manager and

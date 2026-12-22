@@ -1,13 +1,13 @@
 /* Host test for the notification card's geometry (TMG23, src/notif-v1/notif_geom.c) against a model of the stock card:
  * LVGL objects with their style values and the coordinates of the last layout pass (lv_obj_update_layout copies one to
- * the other; lv_obj_get_width/height read the coordinates, as LVGL's do), and stock's card layout as read on its bytes
- * (decomp dirty/emu/tmg23-notif static/STATIC.md 1.3 and 1.4, geometry/GEOMETRY.md 1.2 and 1.3): the labels hidden,
+ * the other; lv_obj_get_width/height read the coordinates, as LVGL's do), and stock's card layout as read on its bytes:
+ * the labels hidden,
  * then shown with stock's positions and widths, the body box of n lines, the panel, container and card sizes, the reply
  * bar, and the align step after it. The blocks:
  * - G1 the stock call: notif_card_geometry makes the align step's layout pass on the same card before anything else,
  *   in every case (geometry, skip, NULL page);
  * - G2 the full card: square corners, padding 4, a 532 x 168 card and panel, the 522 px content box, title and body at
- *   x 0 and 522 wide, the app name at x 32 and 490 wide (geometry.json best-combined; LVGL numbers);
+ *   x 0 and 522 wide, the app name at x 32 and 490 wide (LVGL numbers);
  * - G3 idempotence: for every state of the model, running the geometry again (with no layout pass, or after a fresh
  *   stock layout) gives the same objects byte for byte;
  * - G4 NULL: a NULL page, a page with no card, panel or container, a card that is not the page's: only the stock call;
@@ -20,27 +20,27 @@
  *   widens the card and centres the panel, as stock does;
  * - G8 the label rules (header row, title only, body only, the split header) and no geometry write to a hidden label,
  *   a label's y or height;
- * - G9 pitch 18 (morelines/MORELINES.md): a shown body of a geometry card gets text line space 0 on every pass (G2, G3);
+ * - G9 pitch 18: a shown body of a geometry card gets text line space 0 on every pass (G2, G3);
  *   a hidden body is not written; a card that keeps stock gets the card build's 6 back (G4, G5), so a stock card after
  *   a pitch-18 card is drawn as stock, and a pitch-18 card after a stock card gets 0 again;
- * - G10 stepped intensity (design-tweaks/COST.md T1; owner 2026-12-06, "dim app name and bell only"): the label style
+ * - G10 stepped intensity (only the app name and the bell are dimmed): the label style
  *   function's lens-full 0x00ff00 on all four labels and the icon's default opa 255 are the model's stock; a geometry
  *   card gives the app name lens-mid 0x007700 and the icon opa 0x77, shown or hidden, on every pass (G2, G3); the
  *   title, subtitle and body get no colour write and nothing but the icon gets an opa write, in every state; a card
  *   that keeps stock after a geometry card gets lens-full and 255 back (G4, G5), and the same page reused through a
  *   sequence of geometry and stock cards always carries the colours of the card just laid out (G10).
- * - G11 the guard (tmg23n(9), decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md): with G (tb_guard_on) false, or with G
+ * - G11 the guard: with G (tb_guard_on) false, or with G
  *   true and the card's labels not on the card font (notif_card_font_on, notif_card.c; stubbed here, tested for real in
  *   tests/notif_card_guard_test.c), each entry makes only the stock call: no setter at all, the lift y stock's 8; G is
  *   read once per entry, after the loads (a NULL page, a foreign card or no top item: no read), and the font check only
  *   after G read true; off then on between two shows of the same card object moves every value. One exception (TMG24
- *   F2, tmg24(31)/(37)): G false on a card object that took the geometry earlier this boot (took_geometry: the card font
+ *   F2): G false on a card object that took the geometry earlier this boot (took_geometry: the card font
  *   was made, notif_card_font_made, stubbed here, and the icon reads opa 0x77 through lv_obj_get_style_prop, property
  *   0x5f) runs the restore (radius 12, body line space 6, lens-full, opa 255) once; with no card font made the getter is
  *   not called and nothing is written; with the font made and the icon at 255 the getter is called once and nothing is
  *   written.
- *   The stepped intensity (G10) is behind the same gate (the tweaks integration, the manager's ruling "guard off =
- *   stock colours"): with G false, or the labels not on the card font, the app name's colour and the icon's opa are
+ *   The stepped intensity (G10) is behind the same gate (guard off =
+ *   stock colours): with G false, or the labels not on the card font, the app name's colour and the icon's opa are
  *   not written (lens-full and 255 stay); off then on gives lens-mid and opa 0x77 on show 2 with everything else.
  * Built with the tree's base flags. */
 #include "notif-v1/notif_geom.h"
@@ -257,7 +257,7 @@ static void intensity_is(int dim)
   assert(stray == 0);
 }
 
-/* G11 named cases (manager's fix-check requirement for the TMG24 F2 rewrite). */
+/* G11 named cases (TMG24 F2). */
 static const State g11_states[] = {
   {1, 1, 3, 0, 0, 0}, {2, 1, 2, 0, 0, 0}, {0, 1, 2, 0, 0, 0}, {1, 0, 2, 1, 300, 0}, {3, 1, 1, 0, 0, 0},
   {1, 1, 1, 0, 0, 1}, {0, 0, 0, 0, 0, 0},
@@ -325,7 +325,7 @@ static void g11_flip_restores_once(void)
 
 int main(void)
 {
-  /* G1 + G2: the full card (app name, title, 3 body lines: GEOMETRY.md 1.3's capture case) */
+  /* G1 + G2: the full card (app name, title, 3 body lines) */
   world();
   stock_layout((State){1, 1, 3, 0, 0, 0});
   align_step();

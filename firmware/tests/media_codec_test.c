@@ -1,5 +1,5 @@
-// Host test for the TMG24 media codec, the AMS Entity Update parser, the TMS1 switch record and the uplink scheduler
-// (decomp dirty/tmg24-music/DESIGN-v2.1.md §5-§8, tests 5, 6, 8 and 10). Host only, no device.
+// Host test for the TMG24 media codec, the AMS Entity Update parser, the TMS1 switch record and the uplink scheduler.
+// Host only, no device.
 #include "../src/media-v1/media_codec.h"
 #include "../src/media-v1/media_parse.h"
 #include "../src/media-v1/media_store.h"
@@ -231,11 +231,11 @@ static void bank(Disk *d, unsigned b, unsigned on, uint32_t g) { tms_file_encode
 
 static void store(void) {
   Disk d = {0}; TMSIO io = {&d, rd, wr};
-  TMSStored s = tms_load(&io); assert(s.readable && s.on && !s.generation && !d.writes);   /* never stored: on by default (F3) */
+  TMSStored s = tms_load(&io); assert(s.readable && s.on && !s.generation && !d.writes);   /* never stored: on by default */
   assert(tms_store(&io, &s, 1) && s.on && s.generation == 1 && tms_load(&io).on);
   assert(tms_store(&io, &s, 0) && !s.on && s.generation == 2 && !tms_load(&io).on);
   // Every bad form reads as off: short, long, bad CRC, version 2, on = 2. A 0-byte bank with the other missing is no record
-  // at all: on by default (F3). A first-ever store torn by power loss leaves exactly this, unreported, and reads on.
+  // at all: on by default. A first-ever store torn by power loss leaves exactly this, unreported, and reads on.
   { Disk x = {0}; bank(&x, 0, 0, 1); x.n[0] = 0; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(t.on && t.readable && !t.generation); }
   for (int n = 1; n <= 21; n++) if (n != 20) { Disk x = {0}; bank(&x, 0, 1, 1); x.n[0] = n; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
   for (unsigned i = 0; i < 20; i++) for (unsigned b = 0; b < 8; b++) { Disk x = {0}; bank(&x, 0, 1, 1); x.bytes[0][i] ^= 1u << b; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }

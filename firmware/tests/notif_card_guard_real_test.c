@@ -1,6 +1,6 @@
-/* Host test of the notification card's guard over the real board guard (TMG23 tmg23n(9); decomp dirty/emu/tmg23-notif/
- * paging CARD-GUARD.md section 2): the real src/notif-v1/notif_card.c (G = notif_card_on() = tb_guard_on()) over the real
- * src/board-emu-v2/tb_guard.c (included whole, as notif_card_up_guard_test.c does on the paging branch), built by
+/* Host test of the notification card's guard over the real board guard (TMG23): the real
+ * src/notif-v1/notif_card.c (G = notif_card_on() = tb_guard_on()) over the real
+ * src/board-emu-v2/tb_guard.c (included whole, as notif_card_up_guard_test.c does), built by
  * notif_card_guard_host_test.py the way board_guard_glue_test.py builds the glue: tb_guard.c and tb_guard.h copied
  * unchanged beside a host stock_layout.h (the tree's file with the LVGL timer's callback and user offsets doubled for
  * 64-bit pointers) and a small board.h (TB_TRACE 0, a test identity). The guard's stock calls are stubs: the two banks
@@ -16,7 +16,7 @@
  *   measure and draw still agree;
  * - a tripped boot (K unclean boots, then the trip) and a boot whose guard timer could not be made: G false at every
  *   layout, no card font made, nothing written.
- * The static argument (CARD-GUARD.md section 2, read on tb_guard.c): the decision byte `decided` has one store, in
+ * The static argument (read on tb_guard.c): the decision byte `decided` has one store, in
  * tb_guard_allow, reached only when tbg_find found no state; the state block is freed only before it is findable (the
  * timer could not be made); the guard timer is never deleted (tb_guard.c only changes its period); tbg_tick never writes
  * `decided`. So once tb_guard_on() is true it stays true for the boot, up to the walk cap. */

@@ -104,7 +104,7 @@ def main():
         r=subprocess.run([sys.executable,'-O','-I','-B','-c',OPTIMIZED,str(target),str(cases)],capture_output=True,text=True)
         assert r.returncode==0 and r.stdout.startswith('optimize 1\nobsolete refused: build-inputs.json identityCarryOver is gone:'),r.stdout+r.stderr
     build.HERE=FW
-    # An emulator-only identity names itself (S5 review B2-6): emuOnly true puts emuOnly true in the manifest and moves
+    # An emulator-only identity names itself: emuOnly true puts emuOnly true in the manifest and moves
     # the identity; emuOnly false or absent gives the release manifest, without the key. The tree's own follows its flag.
     plain=copy.deepcopy(inputs);plain.pop('emuOnly',None)
     release,release_sha=build.build_input_identity(plain,versions,flags(FW),asset)

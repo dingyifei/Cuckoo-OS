@@ -12,8 +12,8 @@ typedef struct {
   uint8_t data[2][64];
   int len[2];            /* -1 = no file */
   bool read_fail[2], write_fail[2];
-  bool fail_once[2];     /* round 2 G1: the next read of this bank fails, later ones do not */
-  bool heal[2];          /* round 2 G1: a write to this bank ends its read failures (a rewrite on fresh blocks) */
+  bool fail_once[2];     /* the next read of this bank fails, later ones do not */
+  bool heal[2];          /* a write to this bank ends its read failures (a rewrite on fresh blocks) */
   int cut[2];            /* >= 0: the next write to this bank stores only this many bytes and fails (a power cut) */
   unsigned writes;
 } Fake;
@@ -330,7 +330,7 @@ static void test_link_condition(void) {
   CHECK(d == TBG_ON && tbg_clear(&io, d, &r, &s, N, 0, N, L) == 1 && stored(&f).count == 0);
 }
 
-/* TMG23 (acceptance finding 1): the failure events' latch rule. With this boot's block: one true per bit, bits wrap at 16,
+/* TMG23: the failure events' latch rule. With this boot's block: one true per bit, bits wrap at 16,
  * and 40 calls of every pair (a 4 Hz storm of 10 s) give one true each. With no block (before the decision): only bit 0
  * (161/1), every time; nothing else, ever. */
 static void test_latch(void) {
@@ -346,7 +346,7 @@ static void test_latch(void) {
   CHECK(trues == 0 && tbg_latch(NULL, 0) && tbg_latch(NULL, 0) && tbg_latch(NULL, 16));
 }
 
-/* Round 2 G1 (with the manager's conditions): one bank unreadable while the other is good. The rule: the boot trips from
+/* One bank unreadable while the other is good. The rule: the boot trips from
  * the good record with off = TBG_OFF_ERROR (a record already off keeps its kind) and clean_off 0, written with generation
  * + 1 to the unreadable bank. Read back good: TRIPPED, then the usual way back, whose probation uses no retry for an error
  * trip. Read back not good (or the write fails): OFF_READ, nothing more written this boot. Both unreadable: OFF_READ, no
@@ -362,7 +362,7 @@ static void two_boots(Fake *f, TBGIO *io) {   /* bank 0 count 1 (older), bank 1 
 static unsigned newest_bank(Fake *f) { TBGIO io = io_of(f); TBGRecord r; TBGStored s; CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_GOOD); return s.bank; }
 static unsigned older_bank(Fake *f) { return newest_bank(f) ^ 1u; }
 /* An error trip: one clean boot (the mark, count 1; then the clear, count 0, newest), then the older bank unreadable once:
- * the good record shows count 0 and no trip, the only case that gives an error trip (round 3). */
+ * the good record shows count 0 and no trip, the only case that gives an error trip. */
 static void error_trip(Fake *f, TBGIO *io) {
   TBGRecord r; TBGStored s; unsigned load;
   fake_init(f); *io = io_of(f);
@@ -381,7 +381,7 @@ static void test_unreadable(void) {
   for (unsigned bad = 0; bad < 2; bad++) {
     two_boots(&f, &io);
     unsigned w = f.writes, want_count = bad == 0 ? 2u : 1u;
-    /* round 3: a good record with any strike (count > 0) gives a crash trip */
+    /* a good record with any strike (count > 0) gives a crash trip */
     unsigned want_off = TBG_OFF_CRASH;
     f.read_fail[bad] = true; f.heal[bad] = true;
     CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_TRIPPED && load == TBG_LOAD_UNREADABLE);
@@ -437,7 +437,7 @@ static void test_unreadable(void) {
   CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_TRIPPED && load == TBG_LOAD_UNREADABLE && stored(&f).off == TBG_OFF_CRASH);
   for (unsigned c = 1; c <= TBG_CLEAN_OFF; c++) (void)boot(&f, ID_A, true, true, NULL);
   CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON_PROBATION && stored(&f).retries == 1);
-  /* round 3 N4: the probation boot crashed; the next boot trips, the second probation uses the last retry, and then it
+  /* the probation boot crashed; the next boot trips, the second probation uses the last retry, and then it
    * stays off with the retries used up. */
   CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED && stored(&f).off == TBG_OFF_CRASH);
   for (unsigned c = 1; c <= TBG_CLEAN_OFF; c++) (void)boot(&f, ID_A, true, true, NULL);
@@ -451,7 +451,7 @@ static void test_unreadable(void) {
   CHECK(boot(&f, ID_B, false, true, &r) == TBG_ON && r.count == 1 && r.off == 0 && r.clean_off == 0 && r.retries == 0);
 }
 
-/* Round 3 (review/round3/guard.md B1, S1, S2, S3): the UNREADABLE trip is taken at the worst case of the one step the
+/* The UNREADABLE trip is taken at the worst case of the one step the
  * unreadable bank may hold. */
 static unsigned trip_on_error(Fake *f, unsigned bank, const uint8_t *id, TBGRecord *out) {
   TBGIO io = io_of(f); TBGRecord r; TBGStored s; unsigned load;

@@ -1,5 +1,4 @@
-/* ---- stage 4c (BUILD-STAGE4.md C9 items 7 to 13 and 15 at module level, C9.4's countdown, and stage 4a's click rule on an
- * automatic Main with slot tiles). Included by board_v2_test.c after stage 4a; stage4c() runs after stage4a() and leaves the
+/* ---- stage 4c. Included by board_v2_test.c after stage 4a; stage4c() runs after stage4a() and leaves the
  * board as stage 4a left it (Left 1, the built-in record). The pure parts are in board_v2_mainlay_test.c. ---- */
 #include "navigation-runtime-v1/nav_runtime.h"
 
@@ -99,8 +98,8 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
   t->page = 0; m8_hook_board_show(bv);
   CHECK(t->page == 0 && t->root && t->data);
 
-  /* C9.10: the default record (items M1) draws stage 3's Main pixel for pixel while nothing live is relevant: the same
-   * render as a record with stage 1's four items. */
+  /* The default record (items M1), while nothing live is relevant, draws the same
+   * render as a record with only the date, battery, event and to-do items. */
   {
     CHECK(tb_strip_items(strip_get()) == TB_ITEMS_M1 && view()->n == 18);
     CHECK(label_at("Fri 4 Dec", 40, 18, TIO_LENS_MID) && label_at("80%", 464, 18, TIO_LENS_MID) &&
@@ -117,7 +116,7 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     int s0 = sets_total(view()), calls = host_recorder_calls;
     for (int i = 0; i < 5; i++) { now_value += 1; c4_tick(); }
     CHECK(sets_total(view()) == s0 && host_recorder_calls == calls + 5 && host_units_calls == 0);   /* recording on: once a second */
-    /* Fix round S4: at most once a second, also when the tick comes more often (TB_SCREEN_OFF_FAST: 250 ms). */
+    /* At most once a second, also when the tick comes more often (TB_SCREEN_OFF_FAST: 250 ms). */
     calls = host_recorder_calls;
     for (int i = 0; i < 4; i++) c4_tick();
     CHECK(host_recorder_calls == calls);
@@ -212,7 +211,7 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_render(dir, "c4-timer-paused-en");
     host_live.pomodoro_paused = false; host_live.pomodoro_ms -= 1000u; c4_tick();
     CHECK(label_at("18:20", 72, 100, TIO_LENS_FULL) && label_at("Focus", 144, 100, TIO_LENS_FULL) && npool == objs);
-    /* Fix round N2: a partial page is never walked, so with the timer running it is rebuilt (the time does not stand still). */
+    /* A partial page is never walked, so with the timer running it is rebuilt (the time does not stand still). */
     void *root = t->root;
     t->dyn = TB_DYN_PARTIAL;
     host_live.pomodoro_ms -= 1000u; now_value += 1; c4_tick();
@@ -285,7 +284,7 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_default();
   }
 
-  /* C9.4 at module level, C-Q6: the countdown replaces the next event's line; absent at exactly 15 minutes ahead, present a
+  /* C9.4 at module level: the countdown replaces the next event's line; absent at exactly 15 minutes ahead, present a
    * second later; counts down each minute; gone at the start; never with soon 0. */
   {
     now_value = local(2026, 12, 4, 14, 15); c4_tick();
@@ -307,7 +306,7 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     /* The countdown as a chip (C5): no line row at all (the top band, a list in each half). */
     c4_use((uint16_t)(c4_m1 | TB_ITEM_CLOCK_HIDDEN), 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_TOP, TB_FMT_NO_DATE, 0x0c,
            slot2(TB_SLOT_LEFT_HALF, TB_BLK_TODO_LIST, 0, 0, 0, 0, TB_SLOT_RIGHT_HALF, TB_BLK_SCHED_LIST, 0, 0, 0, 0));
-    /* The countdown chip ranks after the timer chip and before the battery (BUILD.md: C5 gives the live chips no rank). */
+    /* The countdown chip ranks after the timer chip and before the battery. */
     CHECK(label_at(TB_ICON_CALENDAR_U8, 436, 20, TIO_LENS_HIGH) && label_at("12", 464, 18, TIO_LENS_HIGH) &&
           label_at("80%", 386, 18, TIO_LENS_MID));
     c4_render(dir, "c4-countdown-chip-en");
@@ -345,7 +344,7 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && label_at("27\xc2\xb0", 386, 18, TIO_LENS_MID) && label_at(TB_ICON_THUNDER_U8, 358, 20, TIO_LENS_MID));
     host_unit = 1;
     CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && label_at("-3\xc2\xb0", 386, 18, TIO_LENS_MID));
-    /* Fix round S3: a three-column number drops the degree sign, so the chip after the battery stays at x 358..422. */
+    /* A three-column number drops the degree sign, so the chip after the battery stays at x 358..422. */
     c4_weather("Shanghai", -12, 101, 10);
     CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && label_at(TB_ICON_PARTLY_CLOUDY_U8, 358, 20, TIO_LENS_MID) && label_at("-12", 386, 18, TIO_LENS_MID));
     c4_render(dir, "c4-weather-minus12-en");
@@ -433,9 +432,9 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_default();
   }
 
-  /* C9.5 at module level: slots. A tile row in Upper; a list slot is rebuilt on a data change. Stage 4 combined (board6):
-   * the slot tiles are stops, so the click selects the first one (in 4c alone it opened the app list), and a block type
-   * stage 4b draws (the weather) is drawn in its slot (C6.3; in 4c alone it was ignored). board_v2_test_4m.inc has the rest. */
+  /* Slots. A tile row in Upper; a list slot is rebuilt on a data change.
+   * The slot tiles are stops, so the click selects the first one, and a weather
+   * block is drawn in its slot. board_v2_test_4m.inc has the rest. */
   {
     c4_use(c4_m1, 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0, 0x0c,
            slot2(TB_SLOT_UPPER, TB_SLOT_TILE_ROW, TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_FOCUS, TB_APP_NAVIGATE, 0, 0, 0, 0, 0, 0));
@@ -443,11 +442,11 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
           !find_text(view(), "Prepare slides for Monday's review"));
     c4_render(dir, "c4-slot-tiles-en");
     int sc = set_state_calls, oc = open_calls;
-    CHECK(click() && set_state_calls == sc && open_calls == oc && t->sel_level == TB_LV_GROUP && t->sel_group == 0);   /* board6 */
+    CHECK(click() && set_state_calls == sc && open_calls == oc && t->sel_level == TB_LV_GROUP && t->sel_group == 0);
     CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE);
     c4_use(c4_m1, 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0, 0x0c,
            slot2(TB_SLOT_UPPER, TB_BLK_WEATHER, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
-    CHECK(find_text(view(), "--") && !find_text(view(), "14:30") && !find_text(view(), "Prepare slides for Monday's review"));   /* board6 */
+    CHECK(find_text(view(), "--") && !find_text(view(), "14:30") && !find_text(view(), "Prepare slides for Monday's review"));
     c4_use(c4_m1, 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_TOP_LEFT, 0, 0x0c,
            slot2(TB_SLOT_SIDE, TB_BLK_TODO_LIST, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
     CHECK(find_text(view(), "To-do 1") && label_at("14:30", 40, 176, TIO_LENS_MID));
@@ -475,7 +474,7 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_default();
   }
 
-  /* Fix round S1 at module level: an analogue face at the top left with two tiles beside it: the face takes row 2's left
+  /* An analogue face at the top left with two tiles beside it: the face takes row 2's left
    * half, Beside clock is row 3's left half, the next event row 3's right half and the to-do row 2's right half; no label
    * meets the face. N3: while the route rule hides a list slot, a data push does not rebuild Main. */
   {
@@ -516,7 +515,7 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_default();
   }
 
-  /* Stage 4a's click rule, kept for the automatic Main with slot tiles: a launch watched (Recorder from Left 1), then a new
+  /* The click rule on the automatic Main with slot tiles: a launch watched (Recorder from Left 1), then a new
    * record whose Main has a tile row: a click on Main is consumed and opens nothing; after the watch it opens the app list. */
   {
     go_page(bv, -1);
@@ -540,7 +539,7 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     for (int i = 0; i < 8 && t->probe; i++) { tick_ms += 250; run_timer(pr); }
     CHECK(!t->launch_ms && !t->probe && t->page == 0);
     tick_ms += 1000; run_timer(t->timer);
-    CHECK(click() && set_state_calls == sc && open_calls == oc + 1 && t->sel_level == TB_LV_GROUP);   /* board6: a selection */
+    CHECK(click() && set_state_calls == sc && open_calls == oc + 1 && t->sel_level == TB_LV_GROUP);   /* a selection */
     CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE);
     c4_default();
   }

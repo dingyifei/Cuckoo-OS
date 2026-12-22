@@ -1,6 +1,6 @@
 """TMG23: the notification card's geometry sites as built on stock 1.0.7.22, read from the AP image of a firmware ZIP.
 
-The card takes the owner's geometry (square corners, padding 4, a 532 px card, title and body without the indent, the card
+The card takes its own geometry (square corners, padding 4, a 532 px card, title and body without the indent, the card
 6 px higher) through two retargeted calls in the card's align step (src/notif-v1/notif_geom.c):
   'Call site notif_geometry'  the align step's layout pass on the card (stock 1.0.7.22 0x109d_b330), whose thunk passes the
                               step's page (r4) to notif_card_geometry, which makes the stock call and then sets the geometry;
@@ -8,17 +8,16 @@ The card takes the owner's geometry (square corners, padding 4, a 532 px card, t
                               notif_card_lift_y for the y (2 when the geometry applies) and makes the stock call.
 
 1.0.7.22 only, like src/stock_layout.h: every stock address and hash below is the 1.0.7.22 AP's (stockAP 65a125b6...),
-and the test refuses any other stock AP. The 1.0.6.11 readings and pins are this test as it was before p722(41) (as at
-fw/tmg23 and on the TMG24 line); a 1.0.6.11 tree is built from its own commits. What the module relies on was read
-again on 1.0.7.22 (the card re-read, decomp dirty/re-1.0.7.22/port-1/notif-card-10722/NOTIF-CARD-10722-REREAD.md,
-sections 2 and 3) and is checked here on those bytes; nothing was run on an emulator or a device:
+and the test refuses any other stock AP. The 1.0.6.11 readings and pins are in this test at the tag
+fw/tmg26. What the module relies on is checked here on the 1.0.7.22 bytes; nothing is run on an emulator or a
+device:
   - the align step keeps the page in r4 (mov r4,r0, the only write of r4 before the sites), makes its layout pass on
     the card at every step that has a card, before any kind test, and reloads r0 from [r4,#0x48] and sets r1 to r3
     after each site before reading them. New on 1.0.7.22: it reaches the lift call when +0x61 is 1 or 4 (a kind-4
     card is also put at TOP_MID). notif_card_lift_y and notif_geom_applies test +0x61 == 1, so a kind-4 card keeps
     y 8 and takes no geometry (tests/notif_geom_test.c runs a kind-4 page, its G5 case 6). Its seven callers are the
     layout (after its writes), show_item's end, the show handler, the page build and three show, hide and slide paths;
-    those three were not compared with 1.0.6.11 (the re-read's section 7, item 7);
+    those three were not compared with 1.0.6.11;
   - the show handler copies the item's +4 and +5 to the page's +0x60 and +0x61 on every path to show_item, to its own
     align-step call and to the kind-4 in-place update; so +0x61 is the kind of the card shown when the geometry reads it;
   - the layout writes the container height, the label and reply bar visibility and the panel width on every pass and

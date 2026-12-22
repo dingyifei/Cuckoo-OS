@@ -61,7 +61,7 @@ with no RAM windows, a tree with no edits, no RAM address named (link.ld without
 closure that follows no branch kind, an API registry of no record, and an image with no stock transfer decoded. The
 nearest-RAM-token line of run() (`min(..., default=None)`) runs with no token in the no-RAM-address plant, where the
 default gives None. A survey with no RAM windows returns before that line: it reaches the line only when the
-no-RAM-windows guard is removed (p722(34)'s message says the line takes an empty RAM survey; no planted row does).
+no-RAM-windows guard is removed (the line then takes an empty RAM survey; no planted row does).
 
 Limits. Function bounds are approximate (a push-lr scan): a function runs from its start to the first PUSH {..., lr}
 at an instruction start after its first return or unconditional branch, by a linear decode, and the bounds that hold

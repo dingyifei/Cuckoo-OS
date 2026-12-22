@@ -1,4 +1,4 @@
-/* EMU-ONLY board stage 4a (BUILD-STAGE4.md A10 items 3 to 6): the board message family's codec, the session rules, the
+/* EMU-ONLY board: the board message family's codec, the session rules, the
  * store of two A/B files and the getter (src/board-emu-v2/tb_cfg.h), against a fake file layer. Host only: no device, no
  * stock bytes, not in any gate. Run under AddressSanitizer; every scratch buffer is counted (allocated = freed).
  *
@@ -558,7 +558,7 @@ static void store_no_heap(void)
   free(b);
 }
 
-/* ---- fix round 1 (REVIEW-1.md, REVIEW-STORE.md) ---- */
+/* ---- more cases ---- */
 static void fixes(void)
 {
   Rec a, b, c;
@@ -671,7 +671,7 @@ static void fixes(void)
     fake_reset(); fresh();
     CHECK(query() == TB_R_OK && blk->session.commit_sid == 0);
   }
-  /* Fix round 3 (REVIEW-2 M1): a second transfer under a new QUERY whose COMMIT reuses the first one's seq is saved (the
+  /* A second transfer under a new QUERY whose COMMIT reuses the first one's seq is saved (the
    * test token makes the two tokens equal, as random_token does here). */
   {
     Rec x; rec_of_len(&x, 302, 50, 7);
@@ -681,13 +681,13 @@ static void fixes(void)
     uint32_t t1 = token();
     seq_no = 1; CHECK(transfer(&x, TB_CFG_DATA_MAX) == TB_R_OK && reply.a == 2 && reply.seq == 5 && token() == t1);
     CHECK(serving(&x) && blk->file_gen == 2 && blk->session.state == TB_SS_COMMITTED);
-    /* REVIEW-STORE-2 N8: after a RESET, a late copy of the COMMIT before it is not a repeat (no transfer: ORDER) */
+    /* After a RESET, a late copy of the COMMIT before it is not a repeat (no transfer: ORDER) */
     CHECK(op(TB_OP_RESET, t1, 0, 0, blk->file_gen, NULL, 0) == TB_R_OK && serving_default() && blk->session.commit_sid == 0);
     uint32_t keep = seq_no; seq_no = 5;
     CHECK(op(TB_OP_COMMIT, t1, (uint32_t)x.n, tb_cfg_crc32(x.b, x.n), 0, NULL, 0) == TB_R_ORDER && serving_default());
     seq_no = keep;
   }
-  /* Fix round 3 (REVIEW-STORE-2 S3, probe R): the default in use because of a reset file in the newest bank; that bank
+  /* The default in use because of a reset file in the newest bank; that bank
    * unreadable at a not-ready reload keeps the default (the older record in the other bank does not become active). */
   {
     fake_reset(); seed_bank(0, a.b, a.n, 5); seed_bank(1, NULL, 0, 6); fresh();
@@ -715,7 +715,7 @@ static void fixes(void)
     memcpy(blk->slot[1] + TB_FILE_HEAD, b.b, b.n); (void)tb_file_seal(blk->slot[1], 6, b.n);
     serial = blk->serial; fk.unreadable[1] = true; blk->ready = 0;
     CHECK(!tb_cfg_load(blk, &io, NULL) && blk->active == TB_BANK_NONE && serving_default() && blk->serial == serial);
-    /* REVIEW-STORE-3: a never-written slot (all zeros: no TBF1 magic, length 0, generation 0) is not a reset file and is
+    /* A never-written slot (all zeros: no TBF1 magic, length 0, generation 0) is not a reset file and is
      * not kept. Bank 0 bad and bank 1 sound but unusable at the first load (slot 1 never copied); at the reload bank 0 now
      * reads as a usable record at generation 0xfffffff0 and bank 1 is unreadable. The zero slot's generation 0 would be
      * "newer" than 0xfffffff0 (wrap-aware), so keeping it would leave the default in use; the record must be served. */

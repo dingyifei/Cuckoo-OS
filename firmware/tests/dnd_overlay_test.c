@@ -6,7 +6,7 @@
  *  - the lottie load: guard off (and before any decision) gives stock's loader its own name and size pointer and returns
  *    its result untouched; guard on returns our JSON (the text dnd_lottie.inc holds, NUL-terminated) with the size the
  *    pack loader would give, the length plus the NUL, and calls no stock;
- *  - the covered-language rule (owner ruling 2026-12-14): with the guard on, only en-US, zh-CN, es-ES, fr-FR and it-IT
+ *  - the covered-language rule: with the guard on, only en-US, zh-CN, es-ES, fr-FR and it-IT
  *    give our lottie; de-DE, pl-PL, ja-JP, ko-KR, zh-TW, zh-HK, codes that merely start like a covered one, an empty
  *    code, no code and no I18nManager give stock's loader its own arguments and its result untouched, and on such an
  *    overlay the refresh is the stock call alone; on our overlay a switch to an uncovered language keeps the places and
@@ -157,7 +157,7 @@ static void model(const void *data, int with_lottie, int null_label)
 static const char en1[] = "Quiet mode is on", en2[] = "Hold the knob down for three seconds to leave quiet mode now";
 static const char zh1[] = "勿扰模式已开启";
 static const char miss_hant[] = "勿擾模式", miss_latin[] = "Tiếng Việt", miss_quote[] = "„Fokus“";
-static const char ext_latin[] = "Tryb wątku", ext_greek[] = "Λειτουργία", ext_cyrillic[] = "Не беспокоить";   /* fonts(3) */
+static const char ext_latin[] = "Tryb wątku", ext_greek[] = "Λειτουργία", ext_cyrillic[] = "Не беспокоить";   /* ext24's scripts */
 static const char miss_kana[] = "フォーカス", miss_hangul[] = "방해";
 static const char bad_utf8[] = "ok \xc3", overlong[] = "\xc0\xaf", surrogate[] = "\xed\xa0\x80";
 

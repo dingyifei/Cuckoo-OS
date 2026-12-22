@@ -1,5 +1,5 @@
-/* EMU-ONLY board, stage 1: the pure text rules of src/board-emu-v2/tb_text.h and the board strings of tio_text (spec
- * BUILD-STAGE1.md section 11, items 4 to 7). Host only: no device, no stock bytes.
+/* EMU-ONLY board: the pure text rules of src/board-emu-v2/tb_text.h and the board strings of tio_text.
+ * Host only: no device, no stock bytes.
  *
  * Run from the repository root:
  *   cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g -I firmware/src firmware/tests/board_v2_text_test.c \

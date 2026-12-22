@@ -328,7 +328,7 @@ int main(void){
  puts("PASS focus_grid: LensMenu bands, caret and single focused name, mapped rows/pages/labels, 16/120/160ms timer wrap, interrupted motion, bounds and allocation failures; TMG8 carousel geometry with and without a route, slide, wrap, canvas bounds, status line, Reduce Motion; TMG8 live tile state dots; TMG8 navigation title in band T of every layout");
 }
 #else
-/* ---- 1.0.7.22: the grid over stock's own list (port-1 step 4d, DESIGN-STEP4D 2.1-2.3) ------------------------------------------------
+/* ---- 1.0.7.22: the grid over stock's own list ------------------------------------------------
  * Grid item i is stock's tile i. A synthetic stock menu: stock's records (synthetic ids), the module's records after them in the
  * adopted order (written by the records hook's helper, menu_records.h), plug-ins, and one tile per record and plug-in (object, image
  * source, label text). The pure list reader (focus_list.h) gets a host FMListLayout of this menu (offsetof); the stock offsets are

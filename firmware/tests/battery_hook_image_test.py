@@ -39,7 +39,7 @@ from pathlib import Path
 import argparse,json,struct,subprocess,sys,tempfile,zipfile
 FW=Path(__file__).resolve().parents[1]
 FLASH=0x1019_0000
-# Per stock base (build-inputs.json stockBase). 1.0.7.22: port lane battery-v1, 2026-12-10, from capstone decodes of both
+# Per stock base (build-inputs.json stockBase). 1.0.7.22: from capstone decodes of both
 # images: the keep-alive, its one caller (the worker, same body but two log line numbers) and the getter are the same code.
 STOCK_SITES={
  # base: (keep-alive entry, its third instruction, the worker's BL, the Batt Report call, the getter)
@@ -52,7 +52,7 @@ def stock_base():
     return base
 ENTRY,RESUME,CALLER,REPORT_SITE,GETTER=STOCK_SITES[stock_base()]
 # ENTRY: keep-alive entry; RESUME: its third instruction, where stock_keepalive goes back; CALLER: the gauge worker's BL
-# to the keep-alive; REPORT_SITE: TMG20, the opcode-1 Batt Report's call of the battery-level getter (decomp R5.1);
+# to the keep-alive; REPORT_SITE: TMG20, the opcode-1 Batt Report's call of the battery-level getter;
 # GETTER: the getter (batt_shown_level)
 RELOCATED=bytes.fromhex('f0b583b0')   # push {r4-r7,lr}; sub sp,#0xc (both bases)
 MOV_R9_R0=0x4681         # the instruction after the call in stock: mov r9,r0

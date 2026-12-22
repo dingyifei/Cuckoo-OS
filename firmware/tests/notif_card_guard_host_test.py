@@ -1,5 +1,5 @@
-"""TMG23 tmg23n(9), the notification card under the board guard (decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md,
-section 4): builds and runs the card guard's host tests. Host only, no device.
+"""TMG23, the notification card under the board guard: builds and runs the card guard's host tests.
+Host only, no device.
 
 The guard's real test reads the stock LVGL timer through TIO_STOCK_TIMER_CB / TIO_STOCK_TIMER_USER, whose 32-bit offsets
 overlap on a 64-bit host. So, as board_guard_glue_test.py and the paging branch's host test do, the sources are copied

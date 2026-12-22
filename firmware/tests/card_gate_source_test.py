@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TMG23 card features (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, section 9 R-card): every entry point of
+"""TMG23 card features: every entry point of
 the knob paging, of the wheel hold and of the remote's raw-skip reaches gated work only through the shared predicate tio_card_up / tio_card_up_any, whose off switch G (tb_guard_on) can only force stock. Host
 only, source reading: the C sources are split into their top-level function bodies (comments, strings and preprocessor
 lines blanked) and each rule names the functions it allows, so it holds for old and new code alike.
@@ -17,18 +17,18 @@ lines blanked) and each rule names the functions it allows, so it holds for old 
      "if(!(lock_on_ui_thread()&&tio_card_up(d)))tgr_raw_wheel(&raw);" (TMG24 F6: the LVGL-thread check before G).
      Without it, inject does not call the predicate and keeps its one call.
   7  G has one function in the card code: tb_guard_on is called in notif-v1, lock-v1 and remote_native.c (sources and
-     headers) only by notif_card_on() in notif_card.h (tmg23n(9)'s G, static inline) and by text_tick, which is not card code; notif_card_on's callers are exactly
+     headers) only by notif_card_on() in notif_card.h (static inline) and by text_tick, which is not card code; notif_card_on's callers are exactly
      guard() in notif_card_up.c and the notification card's three G sites (notif_card_measure_font, the layout's font
      site S2t; notif_card_geometry and notif_card_lift_y, the align step's H1 and H3: inside stock's Notification page
-     functions, on the LVGL thread by inference, DESIGN-R2 U6 owed), plus notif_card_font_guarded in notif_card.c (TMG24: the
+     functions, on the LVGL thread by inference), plus notif_card_font_guarded in notif_card.c (TMG24: the
      music page's 16 px rows; its one caller, rows_font in music_service.c, is pinned by notif_card_image_test.py check 5,
      because this test reads only notif-v1, lock-v1 and global-remote-v1); guard() calls notif_card_on alone and is called by
-     exactly tio_card_up and tio_card_up_any; their callers are only wheel_read_open, notif_scroll_key and inject (the
-     LVGL-thread list of section 7.1): a new caller of any of them fails. (The tweaks integration of tmg23n(9) below
-     this commit: before it, rule 7 read only .c files, and notif_card.h's inline G was a way around it.)
+     exactly tio_card_up and tio_card_up_any; their callers are only wheel_read_open, notif_scroll_key and inject (all
+     on the LVGL thread): a new caller of any of them fails. The rule reads headers too, because notif_card.h's G is
+     inline.
   8  The test must be able to fail: it runs itself on scratch-copy mutants of the tree and requires each to fail: the
-     paging's mutants and, since tmg23n(8) put the wheel hold and the remote's raw-skip in the tree, the hold's mutants
-     (DESIGN-R2 section 9 R-card item 8). The hold must be present: a tree without wheel_read_held fails.
+     paging's mutants and the wheel hold's mutants.
+     The hold must be present: a tree without wheel_read_held fails.
 
 Usage: python3 -I firmware/tests/card_gate_source_test.py
 """
@@ -44,7 +44,7 @@ NOT_CALLS = {'if', 'while', 'for', 'switch', 'return', 'sizeof', '_Static_assert
              'inline', 'noinline', 'alignof', '_Alignof', 'offsetof', 'do'}
 G_CALLERS = {('lock-v1/lock_native.c', 'wheel_read_open'), ('notif-v1/notif_scroll.c', 'notif_scroll_key'),
              ('global-remote-v1/remote_native.c', 'inject')}
-CARD_G = ('notif-v1/notif_card.h', 'notif_card_on')   # the one G function (tmg23n(9))
+CARD_G = ('notif-v1/notif_card.h', 'notif_card_on')   # the one G function
 TEXT_G = ('global-remote-v1/remote_native.c', 'text_tick')   # not card code: the text size of RayNeo's pages waits for the guard
 CARD_G_CALLERS = {('notif-v1/notif_card_up.c', 'guard'), ('notif-v1/notif_card.c', 'notif_card_measure_font'),
                   ('notif-v1/notif_geom.c', 'notif_card_geometry'), ('notif-v1/notif_geom.c', 'notif_card_lift_y'),
@@ -351,7 +351,7 @@ def main():
     bad = problems(src)
     hold = any(f.name == 'wheel_read_held' for f in functions((src / 'lock-v1/lock_native.c').read_text()))
     if not hold:
-        bad.append('the wheel hold (wheel_read_held in lock-v1/lock_native.c) is not in this tree; it is since tmg23n(8)')
+        bad.append('the wheel hold (wheel_read_held in lock-v1/lock_native.c) is not in this tree')
     for b in bad:
         print('FAIL ' + b)
     print('  the tree: %s (wheel hold %s)' % ('every rule holds' if not bad else '%d failures' % len(bad),

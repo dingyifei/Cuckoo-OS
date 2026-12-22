@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""EMU-ONLY board stage 4a (BUILD-STAGE4.md A0): test records into the emulator. Host only: no device, no emulator, no
+"""EMU-ONLY board: test records into the emulator. Host only: no device, no emulator, no
 network. It writes
 
-  record  the version 2 record bytes (DESIGN.md 18.5) from a record file (JSON, below), with its CRC-16;
-  files   the two bank files turbo_board_v1_0.cfg / _1.cfg (BUILD-STAGE4.md A4) for the harness to seed into the data
+  record  the version 2 record bytes from a record file (JSON, below), with its CRC-16;
+  files   the two bank files turbo_board_v1_0.cfg / _1.cfg for the harness to seed into the data
           partition, also damaged ones (torn, oversize, bad CRC-32, zeroed magic) and the reset file;
   frames  the replay frames of a transfer (QUERY, BEGIN, CHUNKs, COMMIT, and GET, RESET, ABORT) in the board message family
-          (A7), as RNLink frames of business 15 in the layout of dirty/emu/replay (mkreplay.py frame(): AA 55, L, seq,
+          as RNLink frames of business 15 (AA 55, L, seq,
           flags 0, business, payload, CRC-16/XMODEM), with the bare payloads for the payload-level route;
   token   the test token of a client id (TB_CFG_TEST_TOKEN 1; tb_cfg.h tb_cfg_test_token);
-  data    (stage 4b, BUILD-STAGE4.md B9 and C10) the phone's data frames the board's blocks read through stock: a schedule
+  data    the phone's data frames the board's blocks read through stock: a schedule
           batch (business 22, type 5), a to-do batch (business 22, type 6) and the phone clock (business 15, type 5,
-          sync_time), as RNLink frames in the layouts of dirty/emu/replay (mkreplay.py: the same PbMsg fields 1 to 6 in the
+          sync_time), as RNLink frames in the logged layouts (the same PbMsg fields 1 to 6 in the
           same order, the compact JSON with the logged key order). See DATA below.
 
 The record file:
@@ -67,9 +67,9 @@ DATA (the data command's file):
   {"kind": "clock"[, "local": "YYYY-MM-DD HH:MM[:SS]" | "utc": N][, "offset": N][, "timezone": S]}
   {"kind": "schedule", "events": [EVENT, ...][, "batch": N][, "total": N]}
   {"kind": "todo", "items": [ITEM, ...][, "batch": N][, "total": N]}
-  {"kind": "weather"[, "location": S][, "icon": N][, "temp": N][, "ts": N]}   (stage 4c: business 15, type 18,
+  {"kind": "weather"[, "location": S][, "icon": N][, "temp": N][, "ts": N]}   (business 15, type 18,
       current_weather_update; "ts" (the phone's seconds, written as a string after "data", as logged) defaults to now)
-  {"kind": "units"[, "date_format": S][, "time_format": N][, "temp_unit": N][, "measurement": N]}   (stage 4c: business
+  {"kind": "units"[, "date_format": S][, "time_format": N][, "temp_unit": N][, "measurement": N]}   (business
       15, type 5, system_unints_config, stock's spelling; the logged values are the defaults: "yyyy/M/d", 1, 1, 2)
   {"kind": "dashboard"[, "widgets": [2, 3]][, "simple_mode": 0..2]}
       the phone's dashboard_update (biz 15, PbMsg type 18) that sets the stock dashboard's active widget list (default
@@ -81,7 +81,7 @@ DATA (the data command's file):
       [, "position_ms": N][, "duration_ms": N][, "sid": N][, "gen": N][, "seq": N]}
   {"kind": "route", "op": "start"|"update"|"heartbeat"|"stop"|"mode"|"query"[, "icon": NAME|N][, "distance_m": N]
       [, "road": S][, "turn": S][, "remaining_m": N][, "remaining_s": N][, "sid": N][, "seq": N] ...}
-      (stage 4c, C10.12) TurboIO's music (TMU1) and navigation (TNV1) packets as the files turbo-music.tmu and
+      TurboIO's music (TMU1) and navigation (TNV1) packets as the files turbo-music.tmu and
       turbo-navigation.tnv on stock's file share: two business 0x11 frames each (a TransferMessage FileInfoSync, then one
       FileChunk), no PbMsg; pb_type is "-" in frames.tsv. See kind_music, kind_route and the notes above them.
   and any frame may carry "t": seconds (its time in frames.tsv; default the previous frame's + --gap-ms).
@@ -120,7 +120,7 @@ def crc16_ccitt_false(b):                 # the record's CRC (tb_strip.h tb_crc1
     return c
 
 
-def crc16_frame(b):                       # the RNLink frame's CRC (dirty/emu/replay/mkreplay.py crc16: init 0)
+def crc16_frame(b):                       # the RNLink frame's CRC (CRC-16/XMODEM: init 0)
     c = 0
     for x in b:
         c ^= x << 8
@@ -167,7 +167,7 @@ def record_bytes(spec):
                   num(bl[0]), num(bl[1], APPS), num(br[0]), num(br[1], APPS), sel & 0xff, sel >> 8, edge[0], edge[1],
                   counts.get('n_layer2', len(l2)), num(b2[0]), num(b2[1], APPS), num(h.get('spare', 0))])
     out += struct.pack('<I', num(h.get('generation', 0)))
-    items = num(m.get('items', 511))   # stage 4c: the built-in default's items are the M1 set (0x01ff)
+    items = num(m.get('items', 511))   # the built-in default's items are the M1 set (0x01ff)
     clock = m.get('clock', [4, 2, 0, 0])
     out += bytes([num(m.get('mode', 0)), items & 0xff, items >> 8, num(m.get('soon', 15))] + [num(x) for x in clock])
     slots = m.get('slots', [[0] * 6, [0] * 6])
@@ -207,7 +207,7 @@ def wrap(pkt):                             # tb_cfg.h tb_cfg_wrap (request): the
     return bytes([8, 1, 16, 127, 26]) + ln + s
 
 
-def frame(seq, payload, biz=BIZ):          # dirty/emu/replay/mkreplay.py frame()
+def frame(seq, payload, biz=BIZ):          # one RNLink frame
     L = len(payload) + 4
     body = bytes([seq >> 8 & 0xff, seq & 0xff, 0, biz]) + payload
     return b'\xaa\x55' + bytes([L >> 8, L & 0xff]) + body + crc16_frame(body).to_bytes(2, 'big')
@@ -270,7 +270,7 @@ def cmd_frames(args, rec):
         if name == 'query':
             client = num(mods.get('client', client))
             token = test_token(client)
-            last_commit = None   # a COMMIT is a repeat only under the token it was sent with (fix round 3)
+            last_commit = None   # a COMMIT is a repeat only under the token it was sent with
             emit(OPS['query'], 0, c=client, note='client=%u token=%08x a(gen)=%u' % (client, token, gen), want='!' if fail else 'OK', mods=mods)
         elif name == 'begin':
             total = num(mods.get('total', len(rec)))
@@ -338,8 +338,8 @@ def cmd_frames(args, rec):
                       'token': '%08x' % test_token(client), 'gen_after': gen}))
 
 
-# --- data: the phone's data frames (stage 4b, BUILD-STAGE4.md B9; 4c adds kinds to DATA_KINDS) ---------------------------
-# Key orders and field values are the logged ones (dirty/emu/replay out/ascii: frames 15, 19 and 32 of the wire log).
+# --- data: the phone's data frames (the kinds are in DATA_KINDS) ---------------------------
+# Key orders and field values are the ones of a phone's wire log.
 BIZ_LAUNCHER, BIZ_TODO = 15, 22
 PB_LAUNCHER_CMD, PB_SCHEDULE, PB_TODO = 5, 5, 6
 PB_DASHBOARD = 18                          # biz 15 type 18: the dashboard commands (logged frame 7: cmd=dashboard_config)
@@ -431,7 +431,7 @@ def sched_event(ctx, e):
 def todo_item(ctx, e):
     n = ctx.next_id()
     # An integer eventID, as the schedule's: stock refuses a hex-string one ("TodoProtocol.cpp:1370 todo eventID is invalid or
-    # missing", the batch discarded; acceptance rehearsal 2026-12-06). A logged-key override may still give any value.
+    # missing", the batch discarded). A logged-key override may still give any value.
     values = {'eventType': 1, 'eventID': 200000000 + 7919 * n, 'createTime': ctx.now_utc * 1000,
               'title': e.get('title', 'To-do %d' % n), 'isImportant': bool(e.get('important', False)), 'status': 0,
               'lastModifiedTime': ctx.now_utc, 'eventSource': 0}
@@ -501,7 +501,7 @@ def kind_raw(ctx, fr):
 
 
 def kind_weather(ctx, fr):
-    """Stage 4c (C10): the current weather as logged (out/ascii frame 35): data {location, icon, temp}, then "ts"."""
+    """The current weather as logged: data {location, icon, temp}, then "ts"."""
     data = {'location': fr.get('location', ''), 'icon': int(fr.get('icon', 0)), 'temp': int(fr.get('temp', 0))}
     obj = launcher_cmd('current_weather_update', data)
     obj['payload']['ts'] = str(int(fr.get('ts', ctx.now_utc)))
@@ -509,13 +509,13 @@ def kind_weather(ctx, fr):
 
 
 def kind_units(ctx, fr):
-    """Stage 4c (C10): the unit settings as logged (out/ascii frame 6); stock's own spelling of the command."""
+    """The unit settings as logged; stock's own spelling of the command."""
     data = {'date_format': fr.get('date_format', 'yyyy/M/d'), 'time_format': int(fr.get('time_format', 1)),
             'temp_unit': int(fr.get('temp_unit', 1)), 'measurement': int(fr.get('measurement', 2))}
     return [(BIZ_LAUNCHER, PB_LAUNCHER_CMD, launcher_cmd('system_unints_config', data), 'units temp_unit=%d' % data['temp_unit'])]
 
 
-# --- route and music (stage 4c, C10.12): TurboIO's own packets as files on stock's file share (business 0x11) ---------------
+# --- route and music: TurboIO's own packets as files on stock's file share (business 0x11) ---------------
 # The board's turn and now-playing lines read TSLive (focus_menu_native.c tile_live): the navigation slot's route session
 # (nav_service.c, nav_runtime.c) and the music slot's state (music_service.c, music.c). The phone sends both as files through
 # stock's file share (ios-addon TNVTransport.m: rayneonet_sendFile of "turbo-navigation.tnv"; MusicBridge.m: "turbo-music.tmu").
@@ -708,11 +708,11 @@ def kind_route(ctx, fr):
 
 
 DATA_KINDS = {'clock': kind_clock, 'schedule': kind_schedule, 'todo': kind_todo, 'dashboard': kind_dashboard, 'raw': kind_raw,
-              'weather': kind_weather, 'units': kind_units,   # stage 4c: weather and units
-              'music': kind_music, 'route': kind_route}       # stage 4c C10.12: TurboIO packets on stock's file share (business 0x11)
+              'weather': kind_weather, 'units': kind_units,   # weather and units
+              'music': kind_music, 'route': kind_route}       # TurboIO packets on stock's file share (business 0x11)
 
 
-def ble_pieces(fr, write_len):             # dirty/emu/replay/mkreplay.py pieces()
+def ble_pieces(fr, write_len):             # one frame cut into BLE writes
     B = write_len - 3
     if len(fr) <= B:
         return [fr]

@@ -1,6 +1,6 @@
 // Host test for the Bluetooth-core head-motion body (bth-v1/bth_motion.c): which windows count as motion, the rate
-// rule (TIO_MOTION_SEEN_GAP_US, 5 s since TMG27), the first message after boot, the NaN prime the rx hook writes at every "motion on" (review finding 1:
-// a zero or stale previous sample made the first window count as motion), and a send that is not queued.
+// rule (TIO_MOTION_SEEN_GAP_US, 5 s since TMG27), the first message after boot, the NaN prime the rx hook writes at every "motion on" (with
+// a zero or stale previous sample the first window would count as motion), and a send that is not queued.
 // The state words live in host memory here; the stock functions are stubs.
 #include <assert.h>
 #include <math.h>
@@ -34,7 +34,7 @@ static void motion_on(void){uint32_t nan=BTH_PREV_NAN;for(int i=0;i<3;i++)memcpy
 
 #define GAP ((int64_t)RATE_US)
 int main(void){
- assert(RATE_US==TIO_MOTION_SEEN_GAP_US&&GAP==5000000);   // the gap is set in lock_motion_wire.h only (owner Q6 default)
+ assert(RATE_US==TIO_MOTION_SEEN_GAP_US&&GAP==5000000);   // the gap is set in lock_motion_wire.h only
  const float g[3]={0.1f,0.2f,9.8f},tilt[3]={0.1f,0.9f,9.7f};
  assert(BTH_PREV_NAN==0x7fc00000u&&isnan(*(const float *)&(uint32_t){BTH_PREV_NAN}));
  // After boot the state is zero (stock's .bss clear). The first window after "on" with the head still: no message,

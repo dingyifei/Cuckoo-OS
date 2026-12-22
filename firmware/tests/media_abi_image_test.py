@@ -1,4 +1,4 @@
-"""TMG24 music: the discover wrapper forwards stock's stack argument unchanged (DESIGN-v2.1.md §8 test 2, REVIEW M2).
+"""TMG24 music: the discover wrapper forwards stock's stack argument unchanged.
 
 The stock discover callback takes five arguments; the fifth (`end`) is on the stack. A host test passes it in a register
 and cannot see this, so this test reads the built AP image. It takes tmh_discover's address from a plain build's

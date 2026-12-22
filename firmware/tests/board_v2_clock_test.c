@@ -1,13 +1,13 @@
-/* EMU-ONLY board, stage 3b: the pure clock rules of src/board-emu-v2/tb_clock.h and the clock tables of
- * src/font-v1/font_tables.inc (BUILD-STAGE3.md B8, items 1 to 4 and 6). Host only: no device, no stock bytes, not in any gate.
+/* EMU-ONLY board: the pure clock rules of src/board-emu-v2/tb_clock.h and the clock tables of
+ * src/font-v1/font_tables.inc. Host only: no device, no stock bytes, not in any gate.
  *
  *   1. Sizing: every style (and style 0 with every Main style) in a single cell of each of the seven grids, against a table
- *      worked out by hand from B5's rule and sizes with the widest time kept inside the cell; the refusals and fallbacks; B5's worked examples (printed: four of them
- *      do not follow from B5's own rule and sizes, see the report); the compiled-in strip (TB_TEST_CLOCKS 0, 1 or 2) passes
+ *      worked out by hand from the design's rule and sizes with the widest time kept inside the cell; the refusals and fallbacks; the design's worked examples (printed: four of them
+ *      do not follow from its own rule and sizes); the compiled-in strip (TB_TEST_CLOCKS 0, 1 or 2) passes
  *      the record check and each clock block's size is printed.
  *   2. Tables: the "13:47" ink of every pixel, segment and dot-matrix table, decoded from font_tables.inc by fmt_txt rules,
  *      equals tb_clock_dims (the design's sizes), and the box over every digit at each place equals tb_clock_box_dims; the
- *      pixel tables at 2x, 4x, 6x and 8x all have the plain zero (clk72 too since stage 3a: the generator's
+ *      pixel tables at 2x, 4x, 6x and 8x all have the plain zero (clk72 too: the generator's
  *      CLOCK_PLAIN_ZERO, on by default; this test pins the default). (The glyph-by-glyph check against clock-digits.txt and
  *      clock-tables.txt, with the switch either way, is tests/font_tables_test.py.)
  *   3. Analogue: the faces for 12:00, 3:00, 6:30, 9:45 and 10:10 at 84 and 112 px against stored digests of reference grids
@@ -15,7 +15,7 @@
  *      checked by eye); every lit pixel inside the ring, the ink exactly rows and columns 1 .. d - 2 (TB_AN_INSET); the hour hand moves with the minutes; a minute change changes only
  *      pixels near the hands; the stride is honoured (bytes past the face's width stay 0).
  *   4. Hollow: nine copies, the eight directions at the outline width (2 px at L, 3 px at XL), the black one last at (0, 0).
- *   6. Levels: B4's table.
+ *   6. Levels: the design's table.
  *
  * Run from the repository root (three switch variants):
  *   for v in 0 1 2; do cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g -DTB_TEST_CLOCKS=$v \
@@ -79,7 +79,7 @@ static void sizing(void)
     }
     printf("\n");
   }
-  /* Refusals and fallbacks (B3). */
+  /* Refusals and fallbacks. */
   TBClockPick p;
   p = tb_clock_resolve(TB_STYLE_SOLID, TB_SIZE_S); CHECK(p.style == TB_STYLE_PIXEL && p.size == TB_SIZE_S);
   p = tb_clock_resolve(TB_STYLE_HOLLOW, TB_SIZE_M); CHECK(p.style == TB_STYLE_PIXEL && p.size == TB_SIZE_M);
@@ -166,7 +166,7 @@ static void strip(void)
 #elif TB_TEST_CLOCKS == 2
   CHECK(n == 134 && m.style == TB_STYLE_SOLID && m.size == TB_SIZE_L && !tb_clock_main_one_row(p));
 #else
-  CHECK(n == 214 && m.style == TB_STYLE_PIXEL && m.size == TB_SIZE_L && !tb_clock_main_one_row(p));   /* stage 3a's strip */
+  CHECK(n == 214 && m.style == TB_STYLE_PIXEL && m.size == TB_SIZE_L && !tb_clock_main_one_row(p));   /* the built-in strip */
 #endif
   int clocks = 0;
   for (int pos = -(int)p[TB_REC_NLEFT]; pos <= (int)p[TB_REC_NRIGHT]; pos++) {
@@ -272,7 +272,7 @@ static void tables(void)
            w, h, dw, dh, bw, bh);
   }
   /* The plain zero: the font's zero has a mark inside (its middle rows hold more than the two sides); every pixel clock
-   * table, clk72 included (stage 3a's plain zero at 6x), has the ring only (rows 1..6 of the 5x8 grid: the two side columns
+   * table, clk72 included (the plain zero at 6x), has the ring only (rows 1..6 of the 5x8 grid: the two side columns
    * only). */
   static const struct { const TFTFont *f; int n; bool plain; } z[] = {
     {&tft_clk24_font, 2, true}, {&tft_clk48_font, 4, true}, {&tft_clk72_font, 6, true}, {&tft_clk96_font, 8, true},

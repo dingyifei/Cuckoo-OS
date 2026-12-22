@@ -1,6 +1,6 @@
 /* Host test for the notification card font's slot in the lock's heap state (TMG23): the real lock_card_font_slot of
  * src/lock-v1/lock_native.c, compiled with the lock it lives in, called by the real notif_card_font through the real
- * card layout pass notif_card_measure_font (src/notif-v1/notif_card.c; since tmg23n(9) the font is made and set there,
+ * card layout pass notif_card_measure_font (src/notif-v1/notif_card.c; the font is made and set there,
  * with the board guard's G on here, and the label site is the stock long-mode call alone) and the real
  * tft_card16_font_new (src/font-v1/font_test.c).
  *
@@ -10,7 +10,7 @@
  * of the font would show as a use after free under ASan), the built-in font, the 20 px default chain's font, and the
  * label setters.
  *
- * Cases (decomp dirty/emu/tmg23-notif/u16/build/BUILD16.md, "tmg23n(4t)"):
+ * Cases:
  * (a)  lock state present (a PIN set, rebooted: locked and dark): the slot is &c->card_font of that LockCtl, NULL from
  *      boot, the same address on every call, and finding it allocates nothing; with the anchor displaced (a foreign node
  *      at the head of stock's interceptor list) it is still found, as the lock finds itself;
@@ -19,8 +19,7 @@
  *      lock: the anchor list stays empty);
  * (c)  slot already filled: the same pointer comes back, and notif_card_font returns what the slot holds and makes no
  *      second font;
- * (d)  the card rebuilt after onDestroy -> onInit (the stock rebuild path, decomp dirty/emu/tmg23-notif/paging/
- *      DESIGN-R2.md section 5.1, M4): onDestroy runs no code of ours and drops the card's four labels; the lock keeps
+ * (d)  the card rebuilt after onDestroy -> onInit (the stock rebuild path): onDestroy runs no code of ours and drops the card's four labels; the lock keeps
  *      running (ticks, keys, a phone query); onInit builds four new labels, each gets the SAME card_font pointer, no
  *      second font is made and the first is not freed (its bytes are read after the rebuild);
  * (e)  the lock feature off (no lock file: TLK_OFF): the slot exists and the font IS made. The lock switch is not a font
@@ -248,7 +247,7 @@ static void case_e(void)
 
 /* (f) TMG24: the kept knob detent's slot (lock_knob_detent_slot, remote_native.c detent_of): this LockCtl's knob_d, zeroed at
    boot, found as the lock finds itself (ui()) with no allocation, also with the anchor displaced, so a menu-file write in a
-   displaced tick drops the kept D (P7 review); NULL only with no lock state (the detent is then read from the files). The lock
+   displaced tick drops the kept D; NULL only with no lock state (the detent is then read from the files). The lock
    never touches it. */
 extern uint16_t *lock_knob_detent_slot(void);
 static void case_f(void)

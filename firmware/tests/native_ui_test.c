@@ -191,7 +191,7 @@ int main(void){
  puts("PASS native fm_sync: unchanged selected rank immediately redraws changed canonical tiles before dispatch");
 }
 #else
-/* ---- 1.0.7.22: the Focus grid overlay over stock's own list (port-1 step 4d, DESIGN-STEP4D 2.2-2.5, rulings RD1-RD10) --------------
+/* ---- 1.0.7.22: the Focus grid overlay over stock's own list --------------
  * native_ui_host_test.py slices focus_menu_native.c from slot() to fm_destroy, unchanged: the 1.0.7.22 block (the list layout from
  * stock_layout.h names, the item callbacks over stock's tiles, fm_list_changing) and the controller (deleted, dispose, tick, room,
  * live_sync, fm_relayout, fm_sync, fm_show, fm_hide, fm_destroy). They run here against stand-ins of stock (the menu object with its
@@ -363,7 +363,7 @@ int main(void){
   tail_storage.navigation=NULL;assert(!slot(app)&&detail(app)&&!fm_menu_plain(app));
   tail_storage.page=NULL;assert(!detail(app)&&fm_menu_plain(app));tail_storage.navigation=&nav;}
  build(9,ids,6,2);select_item(0);
- /* RD1 (P2): the grid's parent is the view manager's root, only for the manager's own menu, and only at least 540 x 220. Every other
+ /* The grid's parent is the view manager's root, only for the manager's own menu, and only at least 540 x 220. Every other
   * case shows no overlay (trace 160), allocates nothing and leaves the stock list. The carousel layout (1) is stock's list: no controller. */
  put(vm,TIO_STOCK_MANAGER_MENU,other_menu);fm_show(app);assert(!ctl()&&allocs==0&&refusals==1);put(vm,TIO_STOCK_MANAGER_MENU,app);
  put(vm,TIO_STOCK_MANAGER_ROOT,NULL);fm_show(app);assert(!ctl()&&allocs==0&&refusals==2);put(vm,TIO_STOCK_MANAGER_ROOT,&vm_parent);
@@ -392,7 +392,7 @@ int main(void){
  {static const M8Image argb={.magic=0x19,.cf=16};M8Image keep=sources[3];sources[3]=argb;good(8);good(4);assert(shown[(uintptr_t)c->view.images[3]]&&!shown[(uintptr_t)c->view.icons[3]]);sources[3]=keep;good(8);good(4);}
  /* The labels are read again at each full refresh (stock's relabel changes the text only). */
  snprintf(label_text[0],64,"Renamed");good(1);snprintf(label_text[0],64,"Fixture 0");
- /* The list rule (RD3) at every sync: any of these stands the overlay down, and the next good list brings it back. */
+ /* The list rule at every sync: any of these stands the overlay down, and the next good list brings it back. */
  #define DOWN(change,undo) do{change;sync_at(5);stood_down();undo;good(5);}while(0)
  DOWN((adopted.ids[0]=3,adopted.ids[1]=5),(adopted.ids[0]=5,adopted.ids[1]=3));                                        /* module order differs from the model */
  DOWN(adopted.count=5,adopted.count=6);                                                                                    /* module count differs */
@@ -427,7 +427,7 @@ int main(void){
  run_timer(timer_of(c->timer));assert(timer_of(c->timer)->period==100);
  fm_hide(app);assert(!c->enabled&&!shown[(uintptr_t)c->view.root]&&c->selection==-1);run_timer(timer_of(c->timer));assert(timer_of(c->timer)->period==1000);
  fm_show(app);assert(ctl()==c&&c->enabled&&allocs==1&&timer_of(c->timer)->period==100);good(3);
- /* RD5: a layout switch applies at once. To 2: the controller re-lays; to 1: the controller goes, detached first (every cell's source
+ /* A layout switch applies at once. To 2: the controller re-lays; to 1: the controller goes, detached first (every cell's source
   * NULL before the root is deleted and the block freed); back to 3 with no controller: fm_show of the manager's menu at once. */
  stored_rows=2;fm_relayout(2);assert(ctl()==c&&c->desired_rows==2);good(3);assert(c->view.rows==2);   /* the layout is stored first, then applied */
  fm_relayout(0);fm_relayout(4);assert(ctl()==c&&c->desired_rows==2);

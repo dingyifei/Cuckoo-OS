@@ -8,9 +8,9 @@ The model's motion count is not typed in the test. On 1.0.6.11 this driver reads
 firmware/build-inputs.json (role "Carousel item count 7 to 13", a historical key), requires its after bytes to be one
 Thumb halfword movs r1,#imm, and passes imm as MENU_TAIL_COUNT_EDIT. The test asserts at compile time that it equals
 the module's item count, so a tile model and a count edit that disagree fail here instead of leaving the device menu
-unarmed. The 1.0.6.11 to 1.0.7.22 table retires that edit (p722(22)), so a 1.0.6.11 tree fails here: its menu would
-never arm. On 1.0.7.22 there is no count edit by design (stock resets the count from its own tile list after the build,
-ruling R6): the driver requires that none is left, and the test's constructor model writes stock's own count,
+unarmed. The 1.0.6.11 to 1.0.7.22 table retires that edit, so a 1.0.6.11 tree fails here: its menu would
+never arm. On 1.0.7.22 there is no count edit (stock resets the count from its own tile list after the
+build): the driver requires that none is left, and the test's constructor model writes stock's own count,
 TIO_STOCK_MENU_CTOR_COUNT (stock_layout.h), which the constructor check reads.
 
 One host ABI shim, the way native_status_host_test.py adapts its pinned pointer reads. menu10.c's ptr() reads a 32-bit

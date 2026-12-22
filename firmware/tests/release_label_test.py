@@ -89,7 +89,7 @@ def main():
     assert build.archive_name()==want_name(base,label,build.emu_only(inputs))
     # The stock base in the name comes from build-inputs.json stockBase too, never from a folder name. A base that can
     # never be a phone release (phoneRelease False) gets the EMU name, and asking for the candidate name is refused. An
-    # emuOnly tree's EMU label takes no candidate name on any base (S3 review F2): a phone base given to it is refused.
+    # emuOnly tree's EMU label takes no candidate name on any base: a phone base given to it is refused.
     for other in build.STOCK_BASES:
         phone=build.package_shape(other)['phoneRelease']
         if names_base(label) not in (None,other):   # a label that names its base has no name on another one
@@ -105,14 +105,14 @@ def main():
         else:
             assert build.archive_name(base=other)==want_name(other,label,False)
             assert build.archive_name(base=other,emu_only=False)==want_name(other,label,False)
-        # The same query run as a script with assertions off (python3 -O, S5 review B2-1): the refusal is an explicit
+        # The same query run as a script with assertions off (python3 -O): the refusal is an explicit
         # raise, so it stays; a release label still gets the candidate name.
         if phone:
             r=optimized(FW,other)
             if emu:assert r.returncode and r.stderr.strip().splitlines()[-1].startswith('AssertionError: emuOnly: the EMU label'),('-O',other,r.stdout,r.stderr)
             else:assert r.returncode==0 and r.stdout.strip()==want_name(other,label,False),('-O',other,r.stdout,r.stderr)
     if emu:
-        # The audit's name check (S5 review B2-5): an emuOnly tree's ZIP must carry exactly its archive name, so the same
+        # The audit's name check: an emuOnly tree's ZIP must carry exactly its archive name, so the same
         # EMU tail under a release label, or another base, is refused before the ZIP is read.
         for other_name in ('StrixOS-%s-CuckooOS-TMG25-EMU-ONLY-NOT-FOR-DEVICE.zip'%base,want_name('1.0.6.11',label,True)):
             refused(lambda:build.audit(Path('no-stock.zip'),Path('no-folder')/other_name,inputs),'the audit of a ZIP named %s'%other_name)
@@ -150,7 +150,7 @@ def main():
         b=load(tree/'build.py','b_emu')
         assert b.emu_only(json.loads((tree/'build-inputs.json').read_text())) is True
         refused(lambda:b.archive_name(),'a release label (TMG12) in an emuOnly tree')
-        # Given a base (S5 review B2-4): the tree's emuOnly refuses the candidate name whatever RELEASE says, and the EMU
+        # Given a base: the tree's emuOnly refuses the candidate name whatever RELEASE says, and the EMU
         # name under a release label is refused as build() refuses it; also with assertions off.
         for other in build.STOCK_BASES:
             if build.package_shape(other)['phoneRelease']:

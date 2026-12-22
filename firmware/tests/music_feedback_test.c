@@ -82,7 +82,7 @@ int main(void) {
   for (unsigned c = 5; c < 256; c++) assert(tm_fb_for_remote(c, true) == TM_FB_NONE && tm_fb_for_remote(c, false) == TM_FB_NONE);
   puts("remote commands: PASS");
 
-  // ---- the words (the owner's decision 3) and their row ----
+  // ---- the words and their row ----
   static const char *const want[2][TM_FB_KINDS] = {{NULL, "Paused", "Playing", "Next", "Previous"},
                                                    {NULL, "\xe5\xb7\xb2\xe6\x9a\x82\xe5\x81\x9c", "\xe6\x92\xad\xe6\x94\xbe\xe4\xb8\xad",
                                                     "\xe4\xb8\x8b\xe4\xb8\x80\xe9\xa6\x96", "\xe4\xb8\x8a\xe4\xb8\x80\xe9\xa6\x96"}};   /* 已暂停 播放中 下一首 上一首 */

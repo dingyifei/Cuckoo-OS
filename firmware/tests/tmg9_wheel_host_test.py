@@ -8,7 +8,7 @@ The model takes its stock layout from stock_layout.h through the tree's base fla
 1.0.6.11) and never mix 13- and 14-item objects. UBSan stays recoverable here, because the two old bodies must reach their FAIL lines; instead
 the real body's run must print no UBSan "runtime error".
 
-On a 1.0.7.22 tree (TD_STOCK_10722 in the base flags) the knob is stock's (port-1 rulings R6 and RD4): the driver slices menu10.c's
+On a 1.0.7.22 tree (TD_STOCK_10722 in the base flags) the knob is stock's: the driver slices menu10.c's
 m8_page_up, m8_hook_knob (the entry of stock's knob listener) and m8_hook_wheel (the observer and the page routing), checks in the
 source that the knob passes stock the raw count plus only what the fast-turn rule gives (tio_knob_counts, common-v1/knob_fast.h: 0 while
 the turn is slow or the setting is off), that past an end it makes one jump and one stock step back, that fm_sync comes last, and that the

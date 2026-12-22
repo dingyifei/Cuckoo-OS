@@ -4,14 +4,13 @@ The card draws and measures with its 16 px font through two retargeted stock cal
   'Call site notif_label_font'  the card label style function's long-mode call (stock 1.0.7.22 0x109d_a0b8);
   'Call site notif_layout_font' the card layout's layout pass on its page root (0x109d_b680), whose thunk sets the
                                 layout's measuring font in the caller's r6 from notif_card_measure_font(page = r4, r6).
-Since tmg23n(9) (the card under the board guard, decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md) the label site is the
+The card is under the board guard: the label site is the
 stock long-mode call alone, and the font is chosen and set only at the layout site, from one read of the guard.
 
 1.0.7.22 only, like src/stock_layout.h: every stock address and hash below is the 1.0.7.22 AP's (stockAP 65a125b6...),
-and the test refuses any other stock AP. The 1.0.6.11 readings and pins are this test as it was before p722(40) (the
-TMG24 line's, unchanged since tmg24(69)); a 1.0.6.11 tree is built from its own commits. What the design relies on was
-read again on 1.0.7.22 (the card re-read, decomp dirty/re-1.0.7.22/port-1/notif-card-10722/NOTIF-CARD-10722-REREAD.md,
-sections 1 and 2) and is checked here on those bytes; nothing was run on an emulator or a device:
+and the test refuses any other stock AP. The 1.0.6.11 readings and pins are in this test at the tag
+fw/tmg26. What the design relies on is checked here on the 1.0.7.22 bytes; nothing is run on an emulator or a
+device:
   - the label style function is 1.0.6.11's instructions with its callees moved: the site passes r0 = the label and
     r1 = 1 (DOT); the card build calls it once per card label (app name, title, subtitle, body), with no kind input;
   - the layout keeps the thunk's contract: r4 is the page from mov r4,r0 on every path to the site, r6 is written by
@@ -20,9 +19,9 @@ sections 1 and 2) and is checked here on those bytes; nothing was run on an emul
     body measure and the two header-width measures, so those measure with the card font (check 10);
   - 1.0.7.22 changed the layout's body measure: it passes the text flag 0 where 1.0.6.11 passed 4. 1.0.7.22's text
     engine has no flag bit 2 any more and always takes the path bit 2 selected, which 1.0.6.11's card labels took
-    through their bit-7 byte; so the measure and the draw select the same text path as on 1.0.6.11 (the re-read's
-    R3-8 to R3-10, read on both images). Whether the rewritten wrap breaks a given body into the same lines at 472 px
-    is not determined here: that needs the emulator (the re-read's section 7, item 1);
+    through their bit-7 byte; so the measure and the draw select the same text path as on 1.0.6.11 (read on
+    both images). Whether the rewritten wrap breaks a given body into the same lines at 472 px
+    is not determined here: that needs the emulator;
   - the layout runs only for an item of kind 1 (check 9): from the card fill when the item's +5 is 1, and from the
     language callback when the page's +0x60 is not 0 and its +0x61 is 1. 1.0.7.22 adds kind 4 (item +5 == 4), which
     reaches neither; so the layout site needs no kind test, and a kind-4 card's hidden labels keep the font of the last
@@ -48,7 +47,7 @@ Checks:
   4. built: in the stock part of the image no other BL, BLX, B.W or B<c>.W reaches the two targets or the card font
      functions (notif_card_measure_font, notif_card_font, notif_card_font_guarded and the constructor
      tft_card16_font_new), and no aligned word holds a pointer to any of them;
-  5. built (who makes the card's 16 px font; when it is made, never at boot and since tmg23n(9) only after G read true,
+  5. built (who makes the card's 16 px font; when it is made, never at boot and only after G read true,
      is the host steps' claim): in the module's code, every 32-bit branch to the font constructor tft_card16_font_new
      lies inside notif_card_font, every one to notif_card_font inside notif_card_measure_font or (TMG24)
      notif_card_font_guarded, every one to notif_card_measure_font inside the thunk, and every one to
@@ -61,10 +60,10 @@ Checks:
   6. built (the font licenses, OFL condition 2): the linked AP image holds turbo-px16's notice tft_uni16_notice (the bytes
      of src/font-v1/LICENSES/unifont-OFL.txt: the font's name, the copyright notice and the whole license text) and
      Fusion's TFT_NOTICE (tools/font_tables.py notice()), each exactly once, NUL-terminated, in the module's read-only data.
-  7. stock (tmg23n(9)): r4 is the page at the layout site: mov r4,r0 at 0x109d_b54c, and no instruction on the paths
+  7. stock: r4 is the page at the layout site: mov r4,r0 at 0x109d_b54c, and no instruction on the paths
      from there to the site (the linear run and the three out-of-line blocks that rejoin it) writes r4; read by a small
      Thumb-2 classifier that refuses any encoding it does not know (the bytes are pinned by check 1).
-  8. stock and built (tmg23n(9), the font check's getter, a normal link.ld row): lv_obj_get_style_prop (0x105a_1214, its
+  8. stock and built (the font check's getter, a normal link.ld row): lv_obj_get_style_prop (0x105a_1214, its
      code and literal pool) has its pinned SHA-256, with the NULL test (cbnz r0 over the __assert call), the selector
      part | state (ldrh r4,[r0,#0x30]; orrs r1,r4), the style lookup call and the default-value call; the text_font
      setter (menu_text_font, 0x105a_2a02) passes movs r1,#0x5a to lv_obj_set_local_style_prop (0x105a_1f54); and in the

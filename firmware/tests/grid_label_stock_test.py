@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Chinese grid label of each of the 8 stock apps is the name stock's own carousel shows for it in simplified
-Chinese, read from the stock AP itself (review finding F6 of the candidate 3 batch: stock 1.0.6.11 renamed the app at
-rank 2 and nothing in the tree noticed). The chain is the one of the tree's stock base (build-inputs.json stockBase);
+Chinese, read from the stock AP itself (stock 1.0.6.11 renamed the app at
+rank 2, so a new base can change a name). The chain is the one of the tree's stock base (build-inputs.json stockBase);
 --stock must be that base's stock ZIP. Steps 1-3 below are 1.0.6.11's; the 1.0.7.22 chain follows them.
 
 Chain on 1.0.6.11, every step decoded from the image:
@@ -38,13 +38,13 @@ names[] in the 1.0.6.11 branch of focus-v1/focus_menu.c (tile ids 0..7 are stock
 label is that key's entry in zh[] of common-v1/tio_text.c. English labels are the module's own wording by design and
 are not compared.
 
-RULED_EXCEPTIONS lists ranks whose label the lead has ruled may differ from stock, each with its reason; a listed rank
-must still differ (a stale entry fails). It is empty: all 8 labels matched stock 1.0.6.11 when the test was written.
+RULED_EXCEPTIONS lists ranks whose label may differ from stock, each with its reason; a listed rank
+must still differ (a stale entry fails). It is empty: all 8 labels match stock 1.0.6.11.
 
-Chain on 1.0.7.22 (port step S3). The module draws no name of its own for a stock app there: the menu is stock's list,
-the grid overlay copies each stock item's name from stock's own label (DESIGN-STEP4D 1.1 f), and a module record gets
+Chain on 1.0.7.22. The module draws no name of its own for a stock app there: the menu is stock's list,
+the grid overlay copies each stock item's name from stock's own label, and a module record gets
 its label from the label-key hook (menu10.c m8_hook_label_key), which answers with the module's name in the glasses'
-language, a text stock's lookup does not know and so shows as given (DESIGN-STEP4C 1.1 m). So the test checks:
+language, a text stock's lookup does not know and so shows as given. So the test checks:
 4. The label key by index: the one place in the AP flash where `cmp r0,#8; [two halfwords, one of them mov r4,r0];
    bhi; cmp r0,#6; beq; movs r2,#20; ldr r3,[pc,#imm]; mla r3,r2,r4,r3; ldr r0,[r3,#imm5*4]` occurs, a push right
    before it and at least one bl to it: the key of index r is word imm5 of entry r of a table of 9 entries of 20 bytes,
@@ -68,7 +68,7 @@ import argparse, hashlib, importlib.util, json, re, struct, zipfile
 FW = Path(__file__).resolve().parents[1]
 STOCK_RANKS = 8
 SIMPLIFIED_CHINESE_TAG = b'zh-CN'   # BCP 47: language zh, region CN (simplified script); a standard tag, see step 3
-RULED_EXCEPTIONS = {}               # rank -> reason, only by a lead ruling
+RULED_EXCEPTIONS = {}               # rank -> reason; a new entry needs a reviewed reason
 BASES = ('1.0.6.11', '1.0.7.22')    # the stock bases this test has a chain for
 APP_TABLE_10722 = (9, 20)           # entries, entry bytes of stock 1.0.7.22's app table
 MODULE_TILES = 7                    # the module tiles of the 1.0.7.22 model (tile_config.h version 4)

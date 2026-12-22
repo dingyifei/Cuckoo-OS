@@ -1,9 +1,8 @@
-/* EMU-ONLY board, stage 1: the pure geometry of src/board-emu-v2/tb_layout.h and the compiled-in strip of tb_strip.h (spec
- * BUILD-STAGE1.md section 11, items 1 to 3, and the record reader). Stage 2 (BUILD-STAGE2.md section 11, item 10): the
+/* EMU-ONLY board: the pure geometry of src/board-emu-v2/tb_layout.h and the compiled-in strip of tb_strip.h, and the
+ * record reader; the
  * six-page strip, its CRC, the status byte's mode bits accepted and bits 4 to 7 refused. Host only: no device, no stock bytes.
  *
- * The grid figures below are the design's design/metrics.json "grids" (cell width, cell height, grid top), copied by hand
- * from the private notes (dirty/emu/dashboard-redesign-1/design/metrics.json, 2026-12-05).
+ * The grid figures below (cell width, cell height, grid top) are the design's, copied by hand.
  *
  * Run from the repository root:
  *   cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g -I firmware/src firmware/tests/board_v2_layout_test.c \
@@ -79,7 +78,7 @@ static void main_rows(void)
 static void chips(void)
 {
   int x[8];
-  /* Stage 1: the battery chip alone, 64 px, at x 436 (icon at 436, text at 464). */
+  /* The battery chip alone, 64 px, at x 436 (icon at 436, text at 464). */
   int w1[1] = {TB_BATT_CHIP_W};
   CHECK(TB_BATT_CHIP_W == 64 && tb_chips_pack(w1, 1, 108, x) == 1 && x[0] == 436);
   CHECK(x[0] + TB_ICON_PX + TB_CHIP_ICON_GAP == 464);
@@ -101,7 +100,7 @@ static void chips(void)
 static void pager(void)
 {
   int w;
-  /* Stage 1, three pages: a 4x4 square at x 252, the 12x4 Main bar at x 264, a 4x4 square at x 284. */
+  /* Three pages: a 4x4 square at x 252, the 12x4 Main bar at x 264, a 4x4 square at x 284. */
   CHECK(tb_pager_x(1, 1, -1, &w) == 252 && w == 4);
   CHECK(tb_pager_x(1, 1, 0, &w) == 264 && w == 12);
   CHECK(tb_pager_x(1, 1, 1, &w) == 284 && w == 4);
@@ -110,7 +109,7 @@ static void pager(void)
   CHECK(tb_pager_x(2, 2, 1, &w) == 284 && tb_pager_x(2, 2, 2, &w) == 296);
 }
 
-/* The compiled-in strip: stage 2's six pages (BUILD-STAGE2.md section 5; item 10 of section 11). Byte offsets: header 24,
+/* The compiled-in strip: six pages. Byte offsets: header 24,
  * Main 20, Left 2 at 44 (4 blocks), Left 1 at 64, Right 1 at 100, Right 2 at 112, Right 3 at 148, CRC at 200. */
 static void strip(void)
 {
@@ -122,15 +121,15 @@ static void strip(void)
   CHECK(tb_crc16(p, n - 2) == tb_rd16(p + n - 2));
   CHECK(p[TB_REC_NLEFT] == 2 && p[TB_REC_NRIGHT] == 3 && p[TB_REC_NLAYER2] == 0 && p[TB_REC_MAIN_MODE] == 0);
   CHECK(p[TB_REC_FLAGS] == 0x0c && tb_rd16(p + TB_REC_SELECT_MS) == 0);
-#if TB_TEST_STRIP   /* stage 3a: the test strip's click-only Recorder on the left and the app list on the right */
+#if TB_TEST_STRIP   /* the test strip's click-only Recorder on the left and the app list on the right */
   CHECK(p[TB_REC_BEYOND_L] == TB_BEYOND_APP && p[TB_REC_BEYOND_L + 1] == TB_APP_RECORDER && p[TB_REC_BEYOND_R] == TB_BEYOND_LIST &&
         p[TB_REC_BEYOND_R + 1] == 0 && n == 214 && tb_rd16(p + n - 2) == 0xbb66);
-#else              /* stage 3a: brightness down at the left end, up at the right end (B1) */
+#else              /* brightness down at the left end, up at the right end */
   CHECK(p[TB_REC_BEYOND_L] == TB_BEYOND_DOWN && p[TB_REC_BEYOND_L + 1] == 0 && p[TB_REC_BEYOND_R] == TB_BEYOND_UP &&
         p[TB_REC_BEYOND_R + 1] == 0 && tb_rd16(p + n - 2) == 0xd52a);
 #endif
   CHECK(p[TB_REC_BEYOND_L2] == TB_BEYOND_LIST && p[TB_REC_BEYOND_L2 + 1] == 0 && p[TB_REC_EDGE] == 50 && p[TB_REC_EDGE + 1] == 30);
-  CHECK(tb_strip_items(p) == 0x01ffu);   /* stage 4c: the M1 set, bits 0 to 8 */
+  CHECK(tb_strip_items(p) == 0x01ffu);   /* the M1 set, bits 0 to 8 */
   CHECK(p[TB_REC_MAIN_CLOCK] == TB_STYLE_PIXEL && p[TB_REC_MAIN_CLOCK + 1] == TB_SIZE_L && p[TB_REC_MAIN_CLOCK + 2] == TB_POS_BOTTOM &&
         p[TB_REC_MAIN_CLOCK + 3] == 0);
   static const uint8_t l1[8] = {TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROMPTER, TB_APP_FOCUS, TB_APP_NAVIGATE,
@@ -146,7 +145,7 @@ static void strip(void)
     TBBlock b = tb_block(&pg, i);
     CHECK(b.type == TB_BLK_SHORTCUT && b.row == i / 2 && b.col == i % 2 && b.rows == 1 && b.cols == 1 && b.arg == l2[i]);
   }
-  /* Left 1: 2x4, eight tiles in reading order (as stage 1). */
+  /* Left 1: 2x4, eight tiles in reading order. */
   CHECK(tb_strip_side(p, -1, &pg) && pg.grid == TB_GRID_2X4 && pg.n == 8 && pg.title == TB_TITLE_TOOLS && pg.status == TB_STATUS_TIME);
   for (unsigned i = 0; i < 8; i++) {
     TBBlock b = tb_block(&pg, i);
@@ -162,7 +161,7 @@ static void strip(void)
     TBBlock k = tb_block(&pg, i);
     CHECK(k.type == TB_BLK_SHORTCUT && k.row == i / 2 && k.col == i % 2 && k.arg == l1[i]);
   }
-  /* Right 3: 4x4, twelve icon tiles, then (stage 3a) row 3: My apps, an empty cell (Display, not built), Dimmer, Brighter. */
+  /* Right 3: 4x4, twelve icon tiles, then row 3: My apps, an empty cell (Display, not built), Dimmer, Brighter. */
   static const uint8_t r3[12] = {TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROMPTER, TB_APP_FOCUS, TB_APP_NAVIGATE,
                                  TB_APP_MUSIC, TB_APP_CAMERA, TB_APP_TODO, TB_APP_MEMORY, TB_APP_MAPS, TB_APP_LIST};
   CHECK(tb_strip_side(p, 3, &pg) && pg.grid == TB_GRID_4X4 && pg.n == 15 && pg.title == TB_TITLE_APPS && pg.status == TB_STATUS_TIME);
@@ -216,7 +215,7 @@ static void strip(void)
     c[n - 2] = (uint8_t)crc; c[n - 1] = (uint8_t)(crc >> 8);
     CHECK(tb_strip_check(c, n) && tb_strip_side(c, -1, &pg) && TB_STATUS_MODE(pg.status) == m && TB_STATUS_LABEL(pg.status) == TB_STATUS_TIME);
   }
-  /* A stored record of the same shape with another layout is read the same way (what stage 4 will hand in). */
+  /* A stored record of the same shape with another layout is read the same way. */
   memcpy(c, p, n);
   c[64] = TB_GRID_4X2;             /* Left 1 becomes 4x2: eight cells, rows 0..3, columns 0..1 */
   for (unsigned i = 0; i < 8; i++) c[68 + 4 * i + 1] = (uint8_t)((i / 2) << 4 | (i % 2));
@@ -225,7 +224,7 @@ static void strip(void)
   CHECK(tb_strip_check(c, n) && tb_strip_side(c, -1, &pg) && pg.grid == TB_GRID_4X2);
 }
 
-/* Stage 3a, item 8 (pure part): the arrow heads for every page count, and the edge stop's fixed places (A5). */
+/* The arrow heads for every page count, and the edge stop's fixed places. */
 static void arrows(void)
 {
   for (int nl = 0; nl <= 3; nl++)

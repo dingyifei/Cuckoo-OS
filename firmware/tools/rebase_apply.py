@@ -39,7 +39,7 @@ An emuOnly tree may also carry build-inputs.json `emuOverlay`: edits and link.ld
 the table does not have (an EMU-only experiment, no other-base column). They count as the tree's own only in an emuOnly
 tree on that base, never in a release tree, and `--write` refuses such a tree.
 
-A tree on the table's `to` base may carry build-inputs.json `newOnly` (owner decision 2026-12-06): stock rows of that
+A tree on the table's `to` base may carry build-inputs.json `newOnly`: stock rows of that
 base with no row in the table (no counterpart on the other base, or one the rebase rules cannot vouch for). Unlike the
 overlay it is allowed in a release tree. Its link.ld symbols and edits count as the tree's own on that base only (so a
 newOnly tree is never on the other base), they may not reuse a table role or symbol, a row the table retires from the
@@ -297,7 +297,7 @@ def leftovers(table, base, texts, extra=()):
     Windows: the AP flash of either base (FLASH .. FLASH + AP bytes), RAM 0x18000000-0x1b600000 and the copy region
     0x100000-0x101000. Accounted for: the base's link.ld callees, value sites, edit addresses, module VA and stock
     ABI ranges, plus `extra` (an emuOnly tree's overlay addresses). So a stock address the table does not know (a gap
-    like the native_page.c comment that tmg10(5) found) fails the check whichever base it came from."""
+    such as an address in a comment) fails the check whichever base it came from."""
     col = column(table, base)
     top = FLASH + max(b['stockAPBytes'] for b in table['bases'].values())
     known = {int(r[col], 16) for r in table['linkld']} | {int(v[col], 16) for v in table['values']} | set(extra)

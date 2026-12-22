@@ -1,4 +1,4 @@
-"""TMG23 (manager's risk check R2): one guard predicate gates every board entry point. Host only, source reading.
+"""TMG23: one guard predicate gates every board entry point. Host only, source reading.
 
 The board turns itself off for a boot by not arming its tail (tb_guard_allow in m8_hook_board_ctor). Everything the board
 adds outside its BoardView hooks must also do nothing on such a boot, so it must check the one predicate tb_guard_on()

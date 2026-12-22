@@ -1,5 +1,4 @@
-/* Host test of the knob paging (src/notif-v1/notif_scroll.c; decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2,
- * sections 5, 5.1, 5.2, 5.5, 5.6 and the notif_scroll_test list of section 10). This file includes notif_scroll.c (so the
+/* Host test of the knob paging (src/notif-v1/notif_scroll.c). This file includes notif_scroll.c (so the
  * control block's fields can be read) and links the real notif_card_up.c over the stock model of notif_paging_world.h.
  * Built by notif_paging_host_test.py under ASan and UBSan, with the host stock_layout.h (doubled pointer offsets).
  *
@@ -12,9 +11,9 @@
  *   and a 4-byte one w4, by default 1 and 2; a newline ends a line; the last three characters before the box end
  *   replaced), and WRAP puts those bytes back. By default a line breaks at any character; in word mode (Label.word) a run
  *   of 1- and 2-byte characters up to a space is one piece that moves whole to the next line unless it starts the line,
- *   as LVGL's line breaking with LV_TXT_LINE_BREAK_LONG_LEN 0 (the emulator check of decomp paging DESIGN-R2-CORRECTIONS.md
- *   item 4a). A test can force where the dots go for a given text (force_cut);
- * - native_label_text (the module's set_text) asserts the source rule of section 5.2 (M5): the source, up to and including
+ *   as LVGL's line breaking with LV_TXT_LINE_BREAK_LONG_LEN 0 (as seen in the emulator).
+ *   A test can force where the dots go for a given text (force_cut);
+ * - native_label_text (the module's set_text) asserts the source rule: the source, up to and including
  *   its NUL, lies inside the live body block and outside the label's own text;
  * - lock_notif_held_slot is the step record and the control block's slot: one-shot, NULL without lock state;
  * - stream_add_event records each registration. */
@@ -265,7 +264,7 @@ static int valid_utf8(const char *s, size_t n)
 }
 static const char MARK[] = "\xE2\x80\xA6\xE2\x96\xA0";
 static int ends_with(const char *s, const char *tail) { size_t a = strlen(s), b = strlen(tail); return a >= b && !memcmp(s + a - b, tail, b); }
-/* The page prefix the owner chose for page k >= 2 (decomp paging DESIGN-R2-CORRECTIONS.md item 4): the decimal number, U+00BB
+/* The page prefix for page k >= 2: the decimal number, U+00BB
    (C2 BB) and a space, made here with snprintf, independently of the module's own digits. */
 static size_t pfx(unsigned page, char out[8]) { return (size_t)snprintf(out, 8, "%u\xC2\xBB ", page); }
 /* The page number of a text that starts with a page prefix (one or two digits, C2 BB 20), else 0. */
@@ -326,7 +325,7 @@ static void registration(void)
   CHECK(regs[0].obj == &W_obj && regs[0].cb == stock_cb && regs[0].filter == TIO_STOCK_EVENT_KEY && regs[0].user == W_page);
   CHECK(regs[1].obj == &W_obj && regs[1].cb == notif_scroll_key && regs[1].filter == TIO_STOCK_EVENT_KEY && regs[1].user == W_page);
   CHECK(n_slot == 0 && n_malloc == 0 && n_free == 0 && W_calls() == 0);
-  /* the guard off: exactly the same (ungated by ruling, and it allocates nothing) */
+  /* the guard off: exactly the same (this path is not gated, and it allocates nothing) */
   W_guard = 0;
   counts0();
   (void)notif_scroll_add_event(&W_obj, stock_cb, TIO_STOCK_EVENT_KEY, W_page);
@@ -698,7 +697,7 @@ static void fitting_dots(void)
   counts0();
   for (int k = 0; k < 5; k++) key(TIO_STOCK_KEY_RIGHT, 1);
   CHECK(n_malloc == 0 && n_free == 0 && n_set == 0 && n_mode == 0);
-  /* a short body and an empty body: nothing (owner answer 2) */
+  /* a short body and an empty body: nothing */
   stock_fill(&L1, "Short message");
   counts0();
   key(TIO_STOCK_KEY_RIGHT, 1);
@@ -763,8 +762,7 @@ static void remainder_step(void)
   free(b2);
 }
 
-/* A card layout pass between KEYs (the tweaks integration; decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md section 4, "at
-   the (7) integration"). Since tmg23n(9) every G-true layout pass of the card (the fill's, or the language callback's
+/* A card layout pass between KEYs. Every G-true layout pass of the card (the fill's, or the language callback's
    re-layout of the shown item) runs S2t, which sets each label's font (notif_card_measure_font). The font write refreshes
    the body label: LVGL puts the bytes under its dots back and cuts again in DOT mode (lv_label_refr_text), modelled here
    by label_refresh. Paging never measures text, and the layout reads the item's body, not the label's text, so:
@@ -816,8 +814,8 @@ static void layout_pass(void)
 }
 
 
-/* ------------------------------------------------------------------ the page prefix (decomp paging DESIGN-R2-CORRECTIONS.md
-   item 4, owner tweak 2): pages 2 and later start with their number, U+00BB and a space in place of "..."; page 1 has none */
+/* ------------------------------------------------------------------ the page prefix: pages 2 and later start with their
+   number, U+00BB and a space in place of "..."; page 1 has none */
 
 /* force_cut for the prefix cases: a page's text is cut after fc_bytes body bytes (after its prefix), except page fc_free,
    which the label's own model cuts; with fc_only1 only page 1 is cut so. */
