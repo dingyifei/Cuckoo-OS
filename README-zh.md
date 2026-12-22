@@ -239,7 +239,6 @@ C35 已于 2026-12-04 由 manager 会话覆盖安装到所有者的手机上。�
 | `firmware-research/` | 固件测试和旧版本重建用到的原厂 Strix OS 1.0.5.5 与 1.0.5.12 ZIP，以及较早的研究笔记 |
 | `official-apps/` | 已公开的原厂 App 输入的索引和校验和 |
 | `dashboard-service/`, `app-gallery/`, `skills/` | 仪表盘与小应用 SDK、20 个应用模板，以及一个代理技能 |
-| `rayneo-protocol/`, `rayneo-display/`, `rayneo-audio-container/`, `rayneo-transport-ios/` | 已移除的 V1 客户端留下的 Swift 包，作为净室参考保留 |
 | `scripts/` | 检查门禁、打包和源码审计 |
 | `tools/` | 离线分析工具 |
 | `docs/` | 用户和开发者文档 |

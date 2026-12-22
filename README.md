@@ -239,7 +239,6 @@ At the end, report what passed, what failed and what was not run. A passing buil
 | `firmware-research/` | Stock Strix OS 1.0.5.5 and 1.0.5.12 ZIPs used by the firmware tests and by rebuilds of earlier releases, and older research notes |
 | `official-apps/` | Index and checksums of the published stock app inputs |
 | `dashboard-service/`, `app-gallery/`, `skills/` | The dashboard and mini-app SDK, 20 app templates, and an agent skill |
-| `rayneo-protocol/`, `rayneo-display/`, `rayneo-audio-container/`, `rayneo-transport-ios/` | Swift packages from the removed V1 client, kept as clean-room reference |
 | `scripts/` | The check gate, packaging and the source audit |
 | `tools/` | Offline analysis tools |
 | `docs/` | User and developer docs |

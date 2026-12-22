@@ -42,7 +42,7 @@ Status column:
 
 ## V1 standalone client (archived)
 
-The V1 client (apps, core-probe, codex-bridge, display-observer and its Swift packages except the four kept as clean-room reference) was removed from the tree in cleanup(2) and is in git history. Its docs are kept under [archive/v1/](archive/v1/) as a record; their commands no longer work. Start with [the V1 overview](archive/v1/v1-sdk.md).
+The V1 client (apps, core-probe, codex-bridge, display-observer and its Swift packages) was removed from the tree and is in git history. Its docs are kept under [archive/v1/](archive/v1/) as a record; their commands no longer work. Start with [the V1 overview](archive/v1/v1-sdk.md).
 
 | Document | What it covers |
 |---|---|
