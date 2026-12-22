@@ -116,7 +116,7 @@ TIO_MAPKIT_ENABLED=1 TIO_IMAGE_RX_LAB=1 TIO_IMAGE_RX_WIDE=1 TIO_DISPLAY_PHONE=1 
   TIO_OTA_FLASH_ENABLED=1 TIO_CLASSIC_BINDINGS=1 bash build.sh embedded com.rayneo.venus.pub
 ```
 
-The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's flag set. `releases.json` lists one release, so `TIO_RELEASE` can stay unset.
+The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's flag set. `FirmwarePins.h` here has one release, C41, so `TIO_RELEASE` can stay unset; the pins of a [candidate](#package-a-candidate) are not in this folder.
 
 | Flag | Effect |
 | --- | --- |
@@ -126,7 +126,7 @@ The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's 
 | `TIO_OTA_FLASH_ENABLED` | Compiles the firmware wizard and its gate. It does not authorize a flash. |
 | `TIO_IMAGE_RX_LAB`, `TIO_IMAGE_RX_WIDE` | Developer and research tools |
 | `TIO_CLASSIC_BINDINGS` | Links without chained fixups |
-| `TIO_RELEASE=cN` | Selects release `cN` in `FirmwarePins.h`. Needs `TIO_OTA_FLASH_ENABLED=1`. With several releases in `releases.json`, a build without it fails. `preview/build.sh` takes the newest release that lists its ZIP when it is not set |
+| `TIO_RELEASE=cN` | Selects release `cN` in `FirmwarePins.h`. Needs `TIO_OTA_FLASH_ENABLED=1`. With several releases in `FirmwarePins.h`, a build without it fails. `preview/build.sh` takes the newest release that lists its ZIP when it is not set |
 | `TIO_PINS_DIR=/folder` | Takes `FirmwarePins.h` from that folder and not from this one: the pins of a candidate, made by `firmware/tools/phone_pins.py --tree BUILD --release cN --out /folder` from a build of the tree. Needs `TIO_RELEASE` |
 | `TIO_APPLE_AI` | Apple on-device answers (see below) |
 | `TIO_WIRE_LOG` | The wire log recorder (see below) |
@@ -208,9 +208,8 @@ One `test.py` run, for the newest release in `releases.json`, starts once `fw-la
 To run `test.py` yourself, from this folder:
 
 ```bash
-python3 test.py --release c41 --firmware <TMG27 ZIP> --stock-package <stock 1.0.7.22 ZIP> \
-  --tree-firmware <ZIP built from firmware/> \
-  --app1037 <stock 1.0.37 Runner.app> --only <groups>
+python3 test.py --release c42 --firmware build/gate/fw-build/<TMG28 ZIP> --pins-dir build/gate/pins \
+  --stock-package <stock 1.0.7.22 ZIP> --app1037 <stock 1.0.37 Runner.app> --only <groups>
 ```
 
 - `--firmware` must be the release's first ZIP, the TMG build. `--release` can be left out: only the newest release in `releases.json` is tested, and any other is refused.
