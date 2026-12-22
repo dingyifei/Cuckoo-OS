@@ -32,6 +32,8 @@ The glasses show green on a see-through lens; black here is transparent there. E
 
 The glasses pictures are drawn on a Mac by the firmware's own layout code, with a substitute font, so spacing and positions are the real ones and the letter shapes are close. The phone pictures are simulator screenshots of the addon's pages with sample data, taken before the pages got their current layout. Neither is a photo through the lens.
 
+**Navigation is experimental and not for driving.** The glasses can lose the link, lag, show an old turn or go dark, so always go by the road itself.
+
 **With Lifelog on.** The Cuckoo OS glasses pages (Navigation, Music, the focus timer, the camera viewfinder and mini-apps) use a copy of stock's "nothing else is running" check without its Lifelog test, so they also open while RayNeo's All-day Lifelog records in the background. The rest of the check stays: they still wait while another app is in front or the assistant is active. Whether recording, audio and wake-up then work side by side still needs a check on the glasses.
 
 In the RayNeo app, Cuckoo in the tab bar opens Cuckoo OS. When that tab is not shown, for example after you switch it off in Settings, the floating Cuckoo button does. Cuckoo OS has three places:
