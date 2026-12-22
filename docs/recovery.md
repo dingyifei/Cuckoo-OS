@@ -90,7 +90,7 @@ A dark display is normal. To look, press the knob once, briefly, and wait 5 seco
 
 Before you flash:
 
-- Charge the glasses above 50%, then take them off the clip or out of the case. Keep the glasses and the phone on and connected for the whole update.
+- Charge the glasses to at least the level [OTA.md](../ios-addon/OTA.md#before-you-start) asks for (40 %), then take them off the clip or out of the case. Keep the glasses and the phone on and connected for the whole update.
 - Read the three rules above.
 - Keep the Turbo build of the RayNeo app installed, and install every new build over it. It is the only flashing route we support. Deleting it wipes the pairing and the flash gate's state.
 - Flash only the pinned packages in [OTA.md](../ios-addon/OTA.md). The installer checks no hash, so the phone's check is the only tested one a corrupt package meets.
