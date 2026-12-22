@@ -1,5 +1,6 @@
 #import "MapKitNavigationUI.h"
 #import "NavigationService.h"
+#import "NavigationTrace.h"
 #import "TIODesign.h"
 #import "TIOKit.h"
 #import "TIOConfirm.h"
@@ -624,7 +625,8 @@ static NSString *LensSymbol(NSInteger icon){
     __weak typeof(self) me=self;NSMutableArray *items=[NSMutableArray new];
     if(s.navigating)[items addObject:[UIAction actionWithTitle:TIOText(@"nav.menu.reconnect") image:[UIImage systemImageNamed:@"arrow.triangle.2.circlepath"] identifier:nil handler:^(UIAction *a){[me reconnect];}]];
     if(s.route)[items addObject:[UIAction actionWithTitle:TIOText(@"nav.steps.title") image:[UIImage systemImageNamed:@"list.number"] identifier:nil handler:^(UIAction *a){[me showSteps];}]];
-    [items addObject:[UIAction actionWithTitle:TIOText(@"nav.menu.notes") image:[UIImage systemImageNamed:@"info.circle"] identifier:nil handler:^(UIAction *a){[me alert:TIOText(@"nav.menu.notes") message:TIOText(@"nav.options.message")];}]];
+    [items addObject:[UIAction actionWithTitle:TIOText(@"nav.menu.asked") image:[UIImage systemImageNamed:@"list.bullet"] identifier:nil handler:^(UIAction *a){[me showAsked];}]];
+    [items addObject:[UIAction actionWithTitle:TIOText(@"nav.menu.notes") image:[UIImage systemImageNamed:@"info.circle"] identifier:nil handler:^(UIAction *a){[me alert:TIOText(@"nav.menu.notes") message:[@[TIOText(@"nav.options.message"),TIOText(@"nav.near.first")] componentsJoinedByString:@"\n\n"]];}]];
     self.moreButton.menu=[UIMenu menuWithTitle:@"" children:items];
     // The spoken hint names what the menu holds now: Reconnect glasses only during a trip, Route steps only with a route.
     NSListFormatter *list=[NSListFormatter new];list.locale=[NSLocale localeWithLocaleIdentifier:[TIOUILanguage() isEqual:TIOLangChinese]?@"zh_Hans":@"en"];
@@ -708,6 +710,11 @@ static NSString *LensSymbol(NSInteger icon){
     NSMutableArray *lines=[NSMutableArray new];
     for(MKRouteStep *s in self.service.route.steps){if(!s.instructions.length)continue;[lines addObject:[NSString stringWithFormat:@"%lu. %@ · %@",(unsigned long)lines.count+1,s.instructions,Meters(s.distance)]];if(lines.count>=40)break;}
     [self alert:TIOText(@"nav.steps.title") message:lines.count?[lines componentsJoinedByString:@"\n"]:TIOText(@"nav.steps.none")];
+}
+// What the map without a route needs, the glasses' last questions for it with how far each got, and what is kept (nav.asked.kept names the 10 too).
+- (void)showAsked{
+    NSArray<NSString *> *lines=TIOMapRequestLines(TIOMapRequests.shared.recent,10);
+    [self alert:TIOText(@"nav.menu.asked") message:[@[TIOText(@"nav.near.first"),lines.count?[lines componentsJoinedByString:@"\n\n"]:TIOText(@"nav.asked.none"),TIOText(@"nav.asked.kept")] componentsJoinedByString:@"\n\n"]];
 }
 @end
 

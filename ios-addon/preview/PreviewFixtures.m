@@ -5,6 +5,7 @@
 #import <dlfcn.h>
 #import "MapKitNavigationUI.h"
 #import "NavigationService.h"
+#import "NavigationTrace.h"
 #import "NavigationGuidance.h"
 #import "TIOLanguage.h"
 #import "TIOKit.h"
@@ -94,8 +95,9 @@ static void StubSet(id object,NSString *key,id value) {[object setValue:value fo
 // state: @"ready" (route planned, not started) or @"active" (navigating, End shown). The launch argument -TIOPreviewNav
 // shows the page's other states: scrolled (the sheet's details scrolled to the lens preview), simulate (Simulate chosen,
 // with its start row), simStart and position (their choice pages), drive (Drive chosen and Start tapped: the warning),
-// roads and area (Nearby roads or Map without a route switched on: the question), noRoute (nothing planned) and asked
-// (the glasses asked for the map without a route while it is off; for 15 seconds, as nothing answers here).
+// roads and area (Nearby roads or Map without a route switched on: the question), noRoute (nothing planned), asked
+// (the glasses asked for the map without a route while it is off; for 15 seconds, as nothing answers here) and requests
+// (the list of the glasses' map requests, with one made up for each of ten reasons).
 UIViewController *TIOPreviewNavigationController(NSString *state) {
     UIViewController *panel=TIOMapKitNavigationController();
     TIONavigationService *service=TIONavigationService.shared;
@@ -151,6 +153,11 @@ UIViewController *TIOPreviewNavigationController(NSString *state) {
         if (taps[variant]) ((void(*)(id,SEL))objc_msgSend)(panel,NSSelectorFromString(taps[variant]));
         if ([variant isEqual:@"roads"]) ((void(*)(id,SEL,BOOL))objc_msgSend)(panel,NSSelectorFromString(@"roadsSwitched:"),YES);
         if ([variant isEqual:@"area"]) ((void(*)(id,SEL,BOOL))objc_msgSend)(panel,NSSelectorFromString(@"areaSwitched:"),YES);
+        if ([variant isEqual:@"requests"]) {
+            NSArray *reasons=TIOMapRequestReasons();
+            for (NSUInteger i=0;i<10;i++) [TIOMapRequests.shared noteIn:i%4?@"active":@"background" why:reasons[i*3]];
+            ((void(*)(id,SEL))objc_msgSend)(panel,NSSelectorFromString(@"showAsked"));
+        }
         if ([variant isEqual:@"asked"]) {[service setAreaAllowed:NO];[service glassesAsked];}
         if ([variant isEqual:@"scrolled"]) {UIScrollView *details=[panel valueForKey:@"sheetScroll"];[details setContentOffset:CGPointMake(0,MAX(0,details.contentSize.height-CGRectGetHeight(details.bounds))) animated:NO];}
     });

@@ -131,9 +131,9 @@ REC_WORDS={'en':{'title':'Recordings','segments':['Audio','Text','Lifelog'],'noA
                  'stopped':'全天智记未运行','noSaved':'没有已保存的音频','noLifelog':'此版本无法保存全天智记的音频。','files':['周会.m4a','采访记录.mp3'],'copy':'副本'}}
 # Navigation: the settings are Options rows that show their state (both fixtures choose Live), and the ⋯ menu holds actions only.
 NAV_WORDS={'en':{'header':'Options','footer':'The trip keeps running when you leave this page.','position':'Position','live':'Live','roads':'Nearby roads','area':'Map without a route',
-                 'display':'Keep glasses display on','on':'On','off':'Off','reconnect':'Reconnect glasses','steps':'Route steps','about':'About background guidance'},
+                 'display':'Keep glasses display on','on':'On','off':'Off','reconnect':'Reconnect glasses','steps':'Route steps','asked':'Map requests from glasses','about':'About background guidance'},
            'zh-Hans':{'header':'选项','footer':'离开本页后，行程仍会继续。','position':'位置','live':'实时','roads':'周边道路','area':'无路线时的地图',
-                      'display':'眼镜屏幕常亮','on':'开','off':'关','reconnect':'重新连接眼镜','steps':'路线步骤','about':'关于后台导航'}}
+                      'display':'眼镜屏幕常亮','on':'开','off':'关','reconnect':'重新连接眼镜','steps':'路线步骤','asked':'眼镜的地图请求','about':'关于后台导航'}}
 
 # Developer › Glasses runtime: the recovery backup with canned glasses (TDPhoneUI.m TDPhonePreviewController): screen -> (the
 # verdict, the File list row, the Files to restore row). Every page has the group; glasses that do not report it say so.
@@ -1183,8 +1183,8 @@ def check_panel(screen,report,lang,stem):
             assert all(o['onScreen'] for o in opts) and nav['optionsFooterOnScreen'],'every Options row and the footer show at rest: '+str(stem)+' '+str([o['onScreen'] for o in opts])
             assert nav['notes']=='footer','the status notes sit under the buttons: '+str(stem)+' '+nav['notes']
         else:assert nav['notes']=='beforeOptions','at large text the status notes come before Options: '+str(stem)+' '+nav['notes']
-        # The ⋯ menu: actions only (Reconnect glasses during a trip, the route's steps, About), no setting.
-        assert nav['menu']==([w['reconnect']] if active else [])+[w['steps'],w['about']],'the ⋯ menu holds actions only: '+str(stem)+' '+str(nav['menu'])
+        # The ⋯ menu: actions only (Reconnect glasses during a trip, the route's steps, the glasses' map requests, About), no setting.
+        assert nav['menu']==([w['reconnect']] if active else [])+[w['steps'],w['asked'],w['about']],'the ⋯ menu holds actions only: '+str(stem)+' '+str(nav['menu'])
         # Its spoken hint names exactly what the menu holds now: Reconnect glasses only during a trip.
         hint=nav.get('menuHint','')
         assert all(item in hint for item in nav['menu']) and (active or w['reconnect'] not in hint),'the ⋯ hint names the menu as it is: '+str(stem)+' '+hint
