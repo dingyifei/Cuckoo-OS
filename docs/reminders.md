@@ -2,7 +2,7 @@
 
 Cuckoo › Glasses › Reminders. The phone reads Apple Reminders and sends them to the glasses in the place of the RayNeo app's to-do list. It is off until you switch it on. The glasses firmware needs no change.
 
-Status: host tests and source only. Not yet built into a release and not tried on glasses.
+Status: in C41, released on 2026-12-19. The setting shows on the phone; a reminder shown on the glasses is not confirmed.
 
 ## Release note (ready to copy)
 
