@@ -67,11 +67,7 @@ STEPS = [
     ('check_cjk', 'tmg4-cjk', py(TOOLS / 'check_cjk.py', FW)),
     ('remote_app_name', None, py(T / 'remote_app_name_test.py', '--stock', STOCK)),
     ('grid_label_stock', None, py(T / 'grid_label_stock_test.py', '--stock', STOCK)),
-    # The tile model in its four shapes: 13 items without a base define (the 1.0.5.12 pair, version 1), 14 items on
-    # 1.0.6.11 (version 2), the six module tiles on 1.0.7.22 (version 3), the same with the tuner (version 4, this tree).
-    ('tile_model', 'tmg12-tile-model', ctest([T / 'tile_model_test.c', FW / 'src/menu-grid-v2/tile_config.c'], FW / 'src')),
-    ('tile_model_10611', 'tmg12-tile-model-10611', ctest([T / 'tile_model_test.c', FW / 'src/menu-grid-v2/tile_config.c'], FW / 'src', ['-DTD_STOCK_10611=1'])),
-    ('tile_model_10722', 'p722-tile-model-10722', ctest([T / 'tile_model_test.c', FW / 'src/menu-grid-v2/tile_config.c'], FW / 'src', ['-DTD_STOCK_10722=1'])),
+    # The tile model as this tree compiles it: the module tiles on 1.0.7.22, the tuner included (version 4).
     ('tile_model_tuner', 'tuner-tile-model', ctest([T / 'tile_model_test.c', FW / 'src/menu-grid-v2/tile_config.c'], FW / 'src', ['-DTD_STOCK_10722=1', '-DTIO_TUNER=1'])),
     # Module models against stubbed stock, compiled with the tree's base flags (they include stock_layout.h through
     # firmware_profile.h). test.py's tmg4-host group runs them under their twin names; the comments there say what each covers.

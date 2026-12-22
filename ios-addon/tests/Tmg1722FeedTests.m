@@ -1,6 +1,5 @@
 // The download server of a release on 1.0.7.22 with a TMG build first and RayNeo's stock ZIP second (C41: TMG27 + stock 1.0.7.22).
-// The form for C39 (TMG26 + stock 1.0.6.11) is ExperimentalOTAFeedTests.m; the stock-only C40 form is tests/StockOnlyFeedTests.m;
-// test.py picks by the release's entry. argv: <TMG27 ZIP> <stock 1.0.7.22 ZIP>.
+// argv: <TMG27 ZIP> <stock 1.0.7.22 ZIP>.
 #import "ExperimentalOTAFeed.h"
 #import "ExperimentalOTA.h"
 #import "ExperimentalOTAFlash.h"

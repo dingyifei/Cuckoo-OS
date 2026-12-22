@@ -65,22 +65,10 @@
       "status": "run",
       "group": "directory"
     },
-    "ExperimentalOTAFeedTests.m": {
-      "status": "run",
-      "group": "feed"
-    },
-    "ExperimentalOTAFlashTests.m": {
-      "status": "run",
-      "group": "flash"
-    },
     "ExperimentalOTAGuardTests.m": {
       "status": "run",
       "group": "ota-guard",
       "note": "Also exercised by guard; WP0 ota-guard group retained."
-    },
-    "ExperimentalOTATests.m": {
-      "status": "run",
-      "group": "archive"
     },
     "GlassesLogContractTests.m": {
       "status": "run",
@@ -283,45 +271,35 @@
       "group": "firmware-export",
       "note": "Export panel logic: bounded, link-safe enumeration, SHA-256/MD5 checked against shasum and md5, re-zip only into the addon folder, sources unchanged."
     },
-    "tests/StockOnlyArchiveTests.m": {
-      "status": "run",
-      "group": "archive",
-      "note": "C40: the archive group of a release that holds RayNeo's own firmware alone (chosen by its entry in releases.json); also checks the unpacked folder, which the directory group does for the other releases."
-    },
-    "tests/StockOnlyFeedTests.m": {
-      "status": "run",
-      "group": "feed",
-      "note": "C40: the feed and feed-wirelog groups of a release that holds RayNeo's own firmware alone."
-    },
     "tests/Tmg1722ArchiveTests.m": {
       "status": "run",
       "group": "archive",
-      "note": "C41: the archive group of a release on 1.0.7.22 with a TMG build first and RayNeo's own firmware second (chosen by its entry in releases.json): each package against its own entry, target and accepted versions."
+      "note": "The two packages of the release, a TMG build first and RayNeo's own firmware second, on 1.0.7.22: each package against its own entry, target and accepted versions."
     },
     "tests/Tmg1722FeedTests.m": {
       "status": "run",
       "group": "feed",
-      "note": "C41: the feed and feed-wirelog groups of a release on 1.0.7.22 with a TMG build first (offered to glasses on 1.0.7.22 only) and RayNeo's own firmware second."
+      "note": "The feed and feed-wirelog groups: the TMG build offered to glasses on 1.0.7.22 only, RayNeo's own firmware second; also the request rules and the request and reply records in full."
     },
     "tests/Tmg1722FlashTests.m": {
       "status": "run",
       "group": "flash",
-      "note": "C41: the flash group of a release on 1.0.7.22 with a TMG build first and RayNeo's own firmware second, on the full 1.0.37 host."
+      "note": "The gate's per-package checks on the full 1.0.37 host."
     },
     "tests/Tmg1722PackagesTests.m": {
       "status": "run",
       "group": "flash-packages",
-      "note": "C41: the flash-packages group of a release on 1.0.7.22 (TMG27 first, stock 1.0.7.22 second) on the full 1.0.37 host: a new process selects TMG27; with stock selected the recorded sequence in the form tests/stock1722_pins.py derives for stock 1.0.7.22 replays and is allowed (slice totals computed by test.py from the stock ZIP); cross refusals of manifest and nuttx_ap.bin slice, sizes at stages 0 to 2, selection changes, the capture-time index check; TMG27 accepted on 1.0.7.22 only, stock on 1.0.6.11 (with the installer reading) and 1.0.7.22."
+      "note": "The release's two packages (TMG27 first, stock 1.0.7.22 second) on the full 1.0.37 host: a new process selects TMG27; with stock selected the recorded sequence in the form tests/stock1722_pins.py derives for stock 1.0.7.22 replays and is allowed (slice totals computed by test.py from the stock ZIP); cross refusals of manifest and nuttx_ap.bin slice, sizes at stages 0 to 2, selection changes, the capture-time index check; TMG27 accepted on 1.0.7.22 only, stock on 1.0.6.11 (with the installer reading) and 1.0.7.22."
     },
     "tests/StockTeleprompterSendTests.m": {
       "status": "run",
-      "group": "stock-teleprompter",
-      "note": "D5: the stock teleprompter rayneonet_sendFile is allow-listed on the 1.0.21 download-only host and the full 1.0.21 host only in its exact shape (three string keys, a regular non-ZIP file of 1 byte to 1 MiB at <container>/Library/Application Support/user_<digits>/teleprompter/<UUID> or <container>/Documents/user_<digits>/teleprompter/<UUID>, no symlink, taskId = UUID, OTA stage 0). On app 1.0.37 only, the cleaned copy <UUID>.venus1-cache/<UUID> passes too, below Library/Application Support and not below Documents. Built in the same six TIO_* flag sets as ios1021-download-guard; every build must print the same sweep digest, equal to its pin. Also runs as stock-teleprompter-1037 on the two 1.0.37 hosts."
+      "group": "stock-teleprompter-1037",
+      "note": "D5: the stock teleprompter rayneonet_sendFile is allow-listed on the download-only and the full 1.0.37 host only in its exact shape (three string keys, a regular non-ZIP file of 1 byte to 1 MiB at <container>/Library/Application Support/user_<digits>/teleprompter/<UUID> or <container>/Documents/user_<digits>/teleprompter/<UUID>, no symlink, taskId = UUID, OTA stage 0). The cleaned copy <UUID>.venus1-cache/<UUID> passes too, below Library/Application Support and not below Documents. Built in the same four TIO_* flag sets as ios1037-host; every build must print the same sweep digest, equal to its pin."
     },
     "tests/DownloadOnlyGuardTests.m": {
       "status": "run",
-      "group": "ios1021-download-guard",
-      "note": "Download-only 1.0.21/1 host (ios1021-download, C19 onward): every business-9 frame but the empty version query is refused, built in five TIO_* flag sets (full, flash, none, and full and none with the wire log recording every guard call through tests/WireLogGuardHarness.h) that must print the same sweep digest, equal to the digest pinned in test.py. The full host's marker on the same image is the control (the full host's gate at stage 0, whose sweep differs). With --app1021 it also runs as ios1021-host against the real 1.0.21 Runner. Built with -DTDH_HOST_1037=1 it runs as ios1037-download-guard (RayNeo AI 1.0.37/557, unmarked or with the other host's marker) and must print the same digest."
+      "group": "ios1037-host",
+      "note": "RayNeo AI 1.0.37/557 without our marker, or with another host's (-DTDH_HOST_1037=1): every business-9 frame but the empty version query is refused, built in four TIO_* flag sets (full, flash, none, and full with the wire log recording a fixed sample of the guard calls through tests/WireLogGuardHarness.h) that must print the same sweep digest, equal to the digest pinned in test.py. The full host's marker on the same image is the control (the full host's gate at stage 0, whose sweep differs). Runs against the real 1.0.37 Runner. Needs --app1037."
     },
     "tests/FolderNoteLogTests.m": {
       "status": "run",
@@ -330,13 +308,13 @@
     },
     "tests/FullHostGuardTests.m": {
       "status": "run",
-      "group": "ios1021-full-guard",
-      "note": "Full 1.0.21/1 host (ios1021, C20 onward; tests/FullHostFixture.h): every business-9 frame goes through the one flash gate; at stage 0 only the empty reads 1, 2, 11 and the exact size query pass, in the same five TIO_* flag sets as ios1021-download-guard with one sweep digest, equal to its pin. Near-miss full hosts (another build, version, bundle or image) take the same gate and are refused authorization at the host check, which runs once, in TIOOTAFlashAuthorize. With --app1021 it also checks the real Runner. Built with -DTFH_HOST_1037=1 it runs as ios1037-full-guard (ios1037 on RayNeo AI 1.0.37/557, C40) and must print the same digest."
+      "group": "ios1037-full-guard",
+      "note": "Full 1.0.37/557 host (ios1037; tests/FullHostFixture.h, -DTFH_HOST_1037=1): every business-9 frame goes through the one flash gate; at stage 0 only the empty reads 1, 2, 11 and the exact size query pass, in the same four TIO_* flag sets as ios1037-host with one sweep digest, equal to its pin. Near-miss full hosts (another build, version, bundle or image) take the same gate and are refused authorization at the host check, which runs once, in TIOOTAFlashAuthorize. It also checks the real Runner (--app1037)."
     },
     "tests/FullHostEdgeTests.m": {
       "status": "run",
-      "group": "ios1021-full-edge",
-      "note": "Full 1.0.21/1 host (ios1021) edge cases beyond ios1021-full-guard: TIOHostProfile near misses fall to ios1021-download, raw-JSON size query spellings, read and transfer frame shapes, payload containers, businessId types and widths, and a record left by the retired arm step (never read). Duplicate or escaped OtaSize keys follow NSJSONSerialization: a body that decodes to exactly {OtaSize:<ZIP bytes>} passes. Same five TIO_* flag sets, one sweep digest, equal to its pin. Known gaps would print as XFAIL (none at present) and abort as XPASS once fixed. Built with -DTFH_HOST_1037=1 it runs as ios1037-full-edge and must print the same digest."
+      "group": "ios1037-full-edge",
+      "note": "Full 1.0.37/557 host edge cases beyond ios1037-full-guard: TIOHostProfile near misses fall to ios1037-download, raw-JSON size query spellings, read and transfer frame shapes, payload containers, businessId types and widths, and a record left by the retired arm step (never read). Duplicate or escaped OtaSize keys follow NSJSONSerialization: a body that decodes to exactly {OtaSize:<ZIP bytes>} passes. Same four TIO_* flag sets, one sweep digest, equal to its pin. Known gaps would print as XFAIL (none at present) and abort as XPASS once fixed."
     },
     "tests/GlassesVersionTests.m": {
       "status": "run",
@@ -517,8 +495,8 @@
     },
     "tests/TMG4WizardTests.m": {
       "status": "run",
-      "group": "tmg4-wizard",
-      "note": "The real OTA wizard and gate on the full 1.0.21 host (tests/FullHostFixture.h) and the real candidate files: one authorization, the version read kept until a disconnect call or a later reply, the host checked once at authorization, all slices, and stages 2 and 3 not cancellable. Also runs as tmg4-wizard-1037 on the full 1.0.37 host with stock 1.0.7.22 (test-only pins, tests/stock1722_pins.py). For C41, tmg4-wizard-1037 also runs it with TMG27 and the tree's C41 pins (tests/ReleasePolicy.h TRP_C41_TMG27): no installer reading, never \"already runs\", the grant bound to its connection."
+      "group": "tmg4-wizard-1037",
+      "note": "The real OTA wizard and gate on the full 1.0.37 host (tests/FullHostFixture.h) and the real files of stock 1.0.7.22 (test-only pins, tests/stock1722_pins.py): one authorization, the version read kept until a disconnect call or a later reply, the host checked once at authorization, all slices, and stages 2 and 3 not cancellable. It also runs with the release's TMG build and the tree's own pins (tests/ReleasePolicy.h TRP_C41_TMG27): no installer reading, never \"already runs\", the grant bound to its connection."
     },
     "tests/TileRoundTripTests.m": {
       "status": "excluded",
@@ -601,30 +579,20 @@
       "status": "run",
       "group": "bench-layout"
     },
-    "OTAHost1021Tests.m": {
-      "status": "run",
-      "group": "ota-host-1021",
-      "note": "Full 1.0.21 host (ios1021, C20 onward): the ios1021 host marker is exact, near misses and the retired 1.0.11 and 1.0.7 markers are refused; patch-route.mjs ios1021 on the stock 1.0.21 App gives the pinned output, refuses an input one byte off its pin, and the output is accepted only for ios1021 at the 1.0.21 offsets. Needs --app1021."
-    },
     "OTAHost1037Tests.m": {
       "status": "run",
       "group": "ota-host-1037",
-      "note": "Full 1.0.37 host (ios1037, C40): the ios1037 host marker is exact, near misses and the 1.0.21 marker are refused; patch-route.mjs ios1037 on the stock 1.0.37 App gives the pinned output, refuses an input one byte off its pin, and the output is accepted only for ios1037 at the 1.0.37 offsets. Needs --app1037; with --app1021 too, the patched 1.0.21 App is refused as ios1037."
-    },
-    "tests/FlashPackagesTests.m": {
-      "status": "run",
-      "group": "flash-packages",
-      "note": "The release's two packages (TMG12 first, stock 1.0.6.11 second) through the real guard and gate on the full 1.0.21 host, with both real ZIPs unzipped: a new process selects TMG12; with stock selected the recorded 1.0.21 sequence replays with the stock size, manifest and slices and is allowed (slice totals computed by test.py from the stock ZIP); each package's authorization refuses the other's manifest and nuttx_ap.bin slice; type 3 with the other package's size is refused at stages 0, 1 and 2; a selection change at stage 1 cancels the authorization, and at stages 2 and 3 is refused with the capture unchanged; a capture for a package index that is not the selected one is refused as changed, each way; with a test-only package table (stock accepts only 1.0.6.11) a version the selected package does not accept refuses authorization. Not run on 1.0.37: both packages are refused there (release-host)."
+      "note": "Full 1.0.37 host (ios1037, C40): the ios1037 host marker is exact, near misses and the 1.0.21 marker are refused; patch-route.mjs ios1037 on the stock 1.0.37 App gives the pinned output, refuses an input one byte off its pin, and the output is accepted only for ios1037 at the 1.0.37 offsets. Needs --app1037."
     },
     "tests/ReleaseHostTests.m": {
       "status": "run",
       "group": "release-host",
-      "note": "C40: flash authorization takes a release only on a host that releases.json lists for it (TIO_FW_HOSTS). Each release on its own hosts is authorized and on the other full host refused with its own text: TMG25 and stock 1.0.6.11 on 1.0.37, stock 1.0.7.22 (test-only pins, tests/stock1722_pins.py) on 1.0.21. A release whose list is empty, missing, not a list, or holds near names is refused everywhere. Every earlier refusal keeps its own text."
+      "note": "Flash authorization takes a release only on a host that releases.json lists for it (TIO_FW_HOSTS). The release is authorized on the 1.0.37 host, and refused on the full 1.0.21 host with its own text. A release whose list is empty, missing, not a list, or holds near names is refused. Every earlier refusal keeps its own text."
     },
     "tests/FlashSequenceTests.m": {
       "status": "run",
-      "group": "flash-sequence-1021",
-      "note": "Replays the 1.0.21 flash sequence recorded on 2026-11-15 (tests/flash-sequence-1021.json: frame order, JSON shapes, file order and slice size) through the real guard and gate on the full 1.0.21 host, with the slices cut from the --firmware ZIP: every frame allowed, stage 2 reached, 326 slices and 16,391,698 bytes. Eleven mutations are each refused: no authorization, Mode other than 2, a wrong OtaVersion, a changed manifest, a slice before the manifest, a flipped slice byte, an unpinned name, a slice past the end of its file, another device, an authorization older than 15 minutes, and a second type 4 after the start (then stage 3). Also runs as flash-sequence-1037 on the full 1.0.37 host: the same frame order with the files of stock 1.0.7.22 (382 slices, 19,006,400 bytes; derived by tests/stock1722_pins.py, not a recording of 1.0.37)."
+      "group": "flash-sequence-1037",
+      "note": "Replays the 1.0.21 flash sequence recorded on 2026-11-15 (tests/flash-sequence-1021.json: frame order, JSON shapes, file order and slice size) through the real guard and gate on the full 1.0.37 host, with the files of stock 1.0.7.22 (derived by tests/stock1722_pins.py, not a recording of 1.0.37): every frame allowed, stage 2 reached, 382 slices and 19,006,400 bytes. Eleven mutations are each refused: no authorization, Mode other than 2, a wrong OtaVersion, a changed manifest, a slice before the manifest, a flipped slice byte, an unpinned name, a slice past the end of its file, another device, an authorization older than 15 minutes, and a second type 4 after the start (then stage 3)."
     },
     "tests/MediaCapsGateTests.m": {
       "status": "run",

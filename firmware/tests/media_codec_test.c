@@ -75,8 +75,8 @@ static void codec(void) {
     if (!tmn_decode(x, 32, &o)) assert(!memcmp(&o, &before, sizeof o)); }
 }
 
-/* TMG25 TMQ1 op 3 and its TMR1 reply (media_codec.h): the encoder writes the golden records of media_op3_vectors.h, which
- * media_op3_tmg24_test.c feeds to TMG24's own codec; every field round-trips; anything else is refused. */
+/* TMG25 TMQ1 op 3 and its TMR1 reply (media_codec.h): the encoder writes the golden records of media_op3_vectors.h;
+ * every field round-trips; anything else is refused. */
 static void recrc(uint8_t *raw) { uint32_t c = tmn_crc(raw, 28); for (unsigned i = 0; i < 4; i++) raw[28 + i] = (uint8_t)(c >> (8 * i)); }
 static void op3(void) {
   static const TMQCommand qs[] = {

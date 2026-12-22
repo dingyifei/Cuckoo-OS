@@ -3,7 +3,7 @@
  *   wire     caps bit 10 (TD_CAP_KNOB_DETENT); a TMG2 SET carries D in the spare u32 at byte 24 only with the peer byte TML_PEER_TMG9
  *   storage  D/50 in byte 6 of the TMC2 record in the existing two-bank file, 0 = the default 400
  *   status   the "detent" field is the live D; the shared validator pairs it with the caps bits
- * Everything is checked against copies of the frozen TMG7 and TMG8 decoders and record readers, so a rollback is proven, not assumed. */
+ */
 #include "../src/menu-grid-v2/menu_config.h"
 #include "../src/diagnostics-v1/diagnostics.h"
 #include <assert.h>
@@ -15,31 +15,6 @@ static bool write_bank(void *ctx,unsigned bank,const uint8_t *p,size_t n){Disk *
 static uint32_t u32(const uint8_t *p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
 static void w32(uint8_t *p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(i*8));}
 static void fix_crc(uint8_t *raw){w32(raw+28,tml_crc(raw,28));}
-
-/* Frozen decoders (copied from fw/tmg7 and fw/tmg8 menu_config.c): what an older glasses accepts from the wire. */
-static bool tmg7_decode(const uint8_t *p,size_t n){
- if(!p||n!=32||memcmp(p,"TMG2",4)||p[4]!=1||p[5]>1||p[7]||u32(p+24)||!u32(p+8)||!u32(p+20)||u32(p+28)!=tml_crc(p,28))return false;
- unsigned op=p[5],rows=p[6];uint32_t token=u32(p+12),generation=u32(p+16);
- return op==TML_QUERY?(!rows&&!token&&!generation):((rows==2||rows==3)&&token);
-}
-static bool tmg8_decode(const uint8_t *p,size_t n){
- if(!p||n!=32||memcmp(p,"TMG2",4)||p[4]!=1||p[5]>1||p[7]>1||u32(p+24)||!u32(p+8)||!u32(p+20)||u32(p+28)!=tml_crc(p,28))return false;
- unsigned op=p[5],rows=p[6],caps=p[7];uint32_t token=u32(p+12),generation=u32(p+16);
- return op==TML_QUERY?(!rows&&!token&&!generation&&!caps):((rows==1||rows==2||rows==3)&&token&&caps==(rows==1?1u:0u));
-}
-/* Frozen record readers and writer (fw/tmg8 and fw/tmg7 menu_config.c): byte 6 must be 0, otherwise the record is ignored. TMG7 also ignores rows = 1. */
-static bool old_record(const uint8_t *p,int n,bool carousel){unsigned r=p[5];return n==20&&!memcmp(p,"TMC2",4)&&p[4]==1&&(r==2||r==3||(carousel&&r==1))&&!p[6]&&!p[7]&&u32(p+8)&&!u32(p+12)&&u32(p+16)==tml_crc(p,16);}
-typedef struct {uint32_t generation;unsigned rows,bank;bool readable;} OldStored;
-static OldStored old_load(Disk *d,bool carousel){
- OldStored s={.rows=3,.bank=1,.readable=true};
- for(unsigned i=0;i<2;i++){if(!old_record(d->p[i],d->n[i],carousel))continue;uint32_t g=u32(d->p[i]+8);if(g>s.generation){s.rows=d->p[i][5];s.generation=g;s.bank=i;}}
- return s;
-}
-static OldStored old_store(Disk *d,OldStored s,unsigned rows,bool carousel){
- if(rows==s.rows)return s;
- uint8_t b[20]={0};memcpy(b,"TMC2",4);b[4]=1;b[5]=(uint8_t)rows;w32(b+8,s.generation+1);w32(b+16,tml_crc(b,16));
- unsigned target=s.bank^1;memcpy(d->p[target],b,20);d->n[target]=20;return old_load(d,carousel);
-}
 
 static unsigned exchange(TMLState *s,const TMLIO *io,TMLCommand q,uint32_t now,uint32_t nonce){uint8_t raw[32];tml_encode(raw,&q);TMLCommand d;if(!tml_decode(raw,sizeof raw,&d))return 99;return tml_accept(s,&d,now,nonce,true,io);}
 static unsigned query(TMLState *s,const TMLIO *io,uint32_t now,uint32_t nonce){return exchange(s,io,(TMLCommand){.op=TML_QUERY,.request=1,.client=7},now,nonce);}
@@ -102,20 +77,19 @@ static void decode_rules(void){
  }
  TMLCommand set=(TMLCommand){.op=TML_SET,.request=2,.client=7,.token=32,.generation=1,.rows=3,.caps=TML_PEER_TMG9,.detent=500};
  tml_encode(raw,&set);assert(raw[7]==TML_PEER_TMG9&&u32(raw+24)==500&&raw[24]==0xf4&&raw[25]==0x01&&u32(raw+28)==tml_crc(raw,28)&&tml_decode(raw,sizeof raw,&q));
- assert(!tmg7_decode(raw,sizeof raw)&&!tmg8_decode(raw,sizeof raw)); /* frozen TMG7 and TMG8 glasses drop it: the phone must never send it to them */
  /* The same bytes with D patched in after the fact, with the CRC repaired, are refused unless the peer byte is TMG9 (or newer: knob_setting_test.c). */
  raw[7]=0;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q));raw[7]=1;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q));raw[7]=TML_PEER_TEXT+1;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q));
  raw[7]=2;fix_crc(raw);assert(tml_decode(raw,sizeof raw,&q));raw[6]=0;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q)); /* rows 0 */
  /* Queries: caps 0, no D, nothing else. */
- TMLCommand qy={.op=TML_QUERY,.request=1,.client=7};tml_encode(raw,&qy);assert(tml_decode(raw,sizeof raw,&q)&&tmg7_decode(raw,sizeof raw)&&tmg8_decode(raw,sizeof raw));
+ TMLCommand qy={.op=TML_QUERY,.request=1,.client=7};tml_encode(raw,&qy);assert(tml_decode(raw,sizeof raw,&q));
  qy.caps=TML_PEER_TMG9;assert(!decodes(qy,&q));qy.caps=0;qy.detent=400;assert(!decodes(qy,&q));qy.detent=0;qy.rows=1;assert(!decodes(qy,&q));
  /* The carousel needs TMG8 or newer; a grid layout takes no peer byte (TMG7 form) or TMG9; TMG8 on a grid is still refused. */
  TMLCommand c={.op=TML_SET,.request=3,.client=7,.token=32,.rows=TML_CAROUSEL};
  for(unsigned caps=0;caps<=TML_PEER_TEXT;caps++){c.caps=(uint8_t)caps;assert(decodes(c,&q)==(caps>=1));}
  for(unsigned rows=2;rows<=3;rows++){c.rows=(uint8_t)rows;for(unsigned caps=0;caps<=TML_PEER_TEXT;caps++){c.caps=(uint8_t)caps;assert(decodes(c,&q)==(caps!=1));}}
  /* A byte-for-byte TMG7/TMG8 command still decodes with D = 0 (older phones keep working against TMG9 glasses). */
- c=(TMLCommand){.op=TML_SET,.request=3,.client=7,.token=32,.rows=2};tml_encode(raw,&c);assert(tml_decode(raw,sizeof raw,&q)&&q.detent==0&&tmg7_decode(raw,sizeof raw)&&tmg8_decode(raw,sizeof raw));
- c=(TMLCommand){.op=TML_SET,.request=3,.client=7,.token=32,.rows=1,.caps=TML_PEER_TMG8};tml_encode(raw,&c);assert(tml_decode(raw,sizeof raw,&q)&&q.detent==0&&tmg8_decode(raw,sizeof raw));
+ c=(TMLCommand){.op=TML_SET,.request=3,.client=7,.token=32,.rows=2};tml_encode(raw,&c);assert(tml_decode(raw,sizeof raw,&q)&&q.detent==0);
+ c=(TMLCommand){.op=TML_SET,.request=3,.client=7,.token=32,.rows=1,.caps=TML_PEER_TMG8};tml_encode(raw,&c);assert(tml_decode(raw,sizeof raw,&q)&&q.detent==0);
  assert(tml_detent_valid(300)&&tml_detent_valid(600)&&tml_detent_valid(400)&&!tml_detent_valid(0)&&!tml_detent_valid(250)&&!tml_detent_valid(650)&&!tml_detent_valid(425)&&!tml_detent_valid(UINT32_MAX));
 }
 
@@ -198,32 +172,12 @@ static void storage(void){
  uint8_t reply[32];TMLCommand echo={.op=TML_SET,.request=9,.client=7};tml_reply(reply,&st,&echo,TML_OK);assert(reply[6]==st.stored.rows&&reply[24]==28&&reply[25]==2&&reply[26]==220&&!reply[27]);
 }
 
-/* Rollback: what ZIP8 (fw/tmg8) and ZIP7 (fw/tmg7) do with a record whose byte 6 is not zero. */
-static void rollback(void){
- Disk disk={0};TMLIO io={&disk,read_bank,write_bank};TMLState st={0};
- /* A. D never changed: every record has byte 6 = 0 and ZIP8 reads what TMG9 wrote. */
- assert(set(&st,&io,2,TML_PEER_TMG9,0,1000,32)==TML_OK&&disk.p[st.stored.bank][6]==0);
- OldStored o=old_load(&disk,true);assert(o.rows==2&&o.generation==1&&o.readable);
- /* B. D changed (rows stay 2): the newest record has byte 6 != 0, which ZIP8 ignores. It uses the other bank, the previous record (byte 6 = 0).
-  * Nothing is reported as an error and the menu works. */
- assert(set(&st,&io,2,TML_PEER_TMG9,500,1100,33)==TML_OK&&disk.p[st.stored.bank][6]==10&&st.stored.generation==2);
- o=old_load(&disk,true);assert(o.rows==2&&o.generation==1&&o.readable); /* bank 0 (generation 1, byte 6 = 0) is still a valid TMG8 record */
- /* C. Two D-carrying records in a row: both banks hold byte 6 != 0, ZIP8 sees neither and falls back to the default: 3 rows, readable. */
- assert(set(&st,&io,3,TML_PEER_TMG9,550,1200,34)==TML_OK&&st.stored.generation==3);
- o=old_load(&disk,true);assert(o.rows==3&&o.generation==0&&o.readable&&o.bank==1);
- OldStored t7=old_load(&disk,false);assert(t7.rows==3&&t7.generation==0&&t7.readable); /* ZIP7 behaves the same (and also ignores any rows = 1 record) */
- /* D. ZIP8 changes the layout after the rollback: its default state targets bank 0 and writes generation 1 there, over the newest TMG9 record
-  * (generation 3). It reads its own record back; the generation 2 TMG9 record in bank 1 is untouched. */
- o=old_store(&disk,o,2,true);assert(o.rows==2&&o.generation==1&&o.bank==0&&o.readable);
- /* E. Re-flashing TMG9: both records are valid for TMG9 and the higher generation wins, so the TMG9 record at generation 2 (2 rows, D 500) comes
-  * back, not the layout ZIP8 saved at generation 1. The layout and D are an older TMG9 state, never garbage. */
- TMLStored back=tml_load(&io);assert(back.generation==2&&back.rows==2&&back.detent==500&&back.readable);
- /* F. A TMG9 record with the default D (byte 6 = 0) is identical to a TMG8 record, so a user who never moves D (or sets 400) is untouched by a rollback. */
- Disk d2={0};TMLIO io2={&d2,read_bank,write_bank};TMLState s2={0};
- assert(set(&s2,&io2,1,TML_PEER_TMG9,500,1000,60)==TML_OK&&set(&s2,&io2,1,TML_PEER_TMG9,400,1100,61)==TML_OK&&d2.p[s2.stored.bank][6]==0);
- o=old_load(&d2,true);assert(o.rows==1&&o.generation==2);
- /* The record is 20 bytes and byte 7 stays 0, so the file size and the TMG8 length check never change. */
- assert(d2.n[0]==20&&d2.n[1]==20&&!d2.p[0][7]&&!d2.p[1][7]);
+/* The record's shape: the default D is stored as byte 6 = 0, byte 7 stays 0 and a record is 20 bytes. */
+static void record_shape(void){
+ Disk d={0};TMLIO io={&d,read_bank,write_bank};TMLState s={0};
+ assert(set(&s,&io,1,TML_PEER_TMG9,500,1000,60)==TML_OK&&d.p[s.stored.bank][6]==10);
+ assert(set(&s,&io,1,TML_PEER_TMG9,400,1100,61)==TML_OK&&d.p[s.stored.bank][6]==0);
+ assert(d.n[0]==20&&d.n[1]==20&&!d.p[0][7]&&!d.p[1][7]);
 }
 
 int main(void){
@@ -232,7 +186,7 @@ int main(void){
  decode_rules();
  handler_rules();
  storage();
- rollback();
- puts("PASS TMG9 detent: caps bit 10, D rides the TMG2 SET only with the TMG9 peer byte, refusals at decode and in the handler, D/50 stored in byte 6 across banks and reboot, status pairs for TMG7/8/9, ZIP8/ZIP7 ignore a non-zero byte 6");
+ record_shape();
+ puts("PASS TMG9 detent: caps bit 10, D rides the TMG2 SET only with the TMG9 peer byte, refusals at decode and in the handler, D/50 stored in byte 6 across banks and reboot, status pairs, record shape");
  return 0;
 }

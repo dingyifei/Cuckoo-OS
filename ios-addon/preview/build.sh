@@ -3,8 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 started=$SECONDS
 output=build/preview/TurboPreview.app
-# The release whose pins the preview carries: TIO_RELEASE=cN, or the first in releases.json (today C39). C40's pages need TIO_RELEASE=c40.
-release=${TIO_RELEASE:-$(python3 -I -c 'import json;print(next(iter(json.load(open("releases.json"))["releases"])))')}
+# The release whose pins the preview carries: TIO_RELEASE=cN, or the newest in releases.json.
+release=${TIO_RELEASE:-$(python3 -I -c 'import json;print(max(json.load(open("releases.json"))["releases"],key=lambda n:int(n[1:])))')}
 [[ $release =~ ^c[0-9]+$ ]] && python3 -I -c 'import json,sys;sys.exit(sys.argv[1] not in json.load(open("releases.json"))["releases"])' "$release" || { echo "PREVIEW BUILD FAIL: unknown release $release" >&2; exit 1; }
 mkdir -p "$output"
 

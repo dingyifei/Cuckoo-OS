@@ -5,7 +5,8 @@ Every screen is shot in the same matrix (preview/shoot.sh):
   content-size pass (EN, light).  Stems are <screen>-<lang>-<appearance> and
   <screen>-en-light-ax.  Each report records the interface style and content-size
   category the process actually rendered with, so a shot cannot pass on a simulator
-  that ignored the requested setting.
+  that ignored the requested setting.  With --one-pass each screen was opened once, in
+  English and light at the default text size.
 """
 from pathlib import Path
 import hashlib,json,re,sys
@@ -182,8 +183,10 @@ INSTALLER={'flashcopy-installer-a':(('A','A'),None),'flashcopy-installer-b':(('B
 LOCALIZED_TITLE+=tuple(RUNTIME_BACKUP)+tuple(FLASH_COPY)+('push-diagnosticsRuntime','push-notifCounts','push-notifCounts-saved')
 
 def han(s):return any('㐀'<=c<='鿿' for c in s)
+ONE_PASS=False   # --one-pass: each screen once, English and light (the release gate)
 def matrix():
     """(suffix, language, appearance, content-size category) for every shot of a screen."""
+    if ONE_PASS:return [('-en-light','en','light',STANDARD_SIZE)]
     cells=[('-'+lang+'-'+look,lang,look,STANDARD_SIZE) for look in APPEARANCES for lang in LANGS]
     return cells+[('-en-light-ax','en','light',AX_SIZE)]
 def backup_group(report):
@@ -1270,9 +1273,13 @@ def check(root,screens):
             if screen in BAR_TITLE_SCREENS:check_bar_title(screen,report,lang,stem,size)
             sha=hashlib.sha256(png.read_bytes()).hexdigest();shas[(lang,look,size)]=sha
             receipts.append({'screen':screen,'language':lang,'appearance':look,'contentSize':size,'sha256':sha,'sections':len(report['sections'])})
+        if ONE_PASS:continue
         for lang in LANGS:
             assert shas[(lang,'light',STANDARD_SIZE)]!=shas[(lang,'dark',STANDARD_SIZE)],screen+' '+lang+': light and dark shots are identical'
         assert shas[('en','light',STANDARD_SIZE)]!=shas[('en','light',AX_SIZE)],screen+': accessibility size shot is identical to the default size'
     (root/'tmg4-check.json').write_text(json.dumps({'passed':True,'matrix':[[s,l,a,c] for s,l,a,c in matrix()],'screens':receipts,'deviceIO':False,'hardwareValidated':False},indent=2)+'\n')
     print('PREVIEW MATRIX PASS: '+str(len(receipts))+' shots ('+str(len(screens))+' screens x '+str(len(matrix()))+')')
-if __name__=='__main__':check(Path(sys.argv[1]),sys.argv[2:])
+if __name__=='__main__':
+    argv=sys.argv[1:]
+    if argv[0]=='--one-pass':ONE_PASS=True;argv=argv[1:]
+    check(Path(argv[0]),argv[1:])

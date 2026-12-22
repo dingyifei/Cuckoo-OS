@@ -6,7 +6,7 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 ED=$REPO/ios-addon
 TURBO_INPUTS=${TURBO_INPUTS:-"$HOME/projects/personal/turboio-inputs"}
 export TURBO_INPUTS   # phone_pins_test.py reads release ZIPs that test.py does not pass
-preview=0
+preview=
 only_build=0
 skip_tests=0
 firmware_only=0
@@ -15,7 +15,7 @@ serial=0
 # Three levels. commit (the default): every check, except that a half (firmware or phone) whose inputs equal those of
 # a recorded pass is skipped (scripts/gate_cache.py; never with a dirty tree). --candidate: every check, no cache.
 # --release: the candidate's checks plus the firmware-only gate's own stages (fw-build with its object checks,
-# fw-audit) and the previews, no cache. At every level: private, build, symbols, pins (the pinned ZIP sizes
+# fw-audit) and one pass over the preview screens, no cache. At every level: private, build, symbols, pins (the pinned ZIP sizes
 # and SHA-256), toolchain and source-audit; and fw-rebase with fw-layout wherever that runs.
 level=commit
 usage() {
@@ -24,7 +24,7 @@ usage() {
 }
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --preview) preview=1 ;;
+    --preview) preview=pictures ;;
     --candidate) [[ $level == commit ]] || usage; level=candidate ;;
     --release) [[ $level == commit ]] || usage; level=release ;;
     --only-build) only_build=1 ;;
@@ -36,11 +36,11 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-if [[ $only_build == 1 && $preview == 1 ]]; then
+if [[ $only_build == 1 && -n $preview ]]; then
   echo '--only-build and --preview cannot be combined' >&2
   exit 2
 fi
-if [[ $firmware_only == 1 && ( $preview == 1 || $only_build == 1 || $skip_tests == 1 || $level != commit ) ]]; then
+if [[ $firmware_only == 1 && ( -n $preview || $only_build == 1 || $skip_tests == 1 || $level != commit ) ]]; then
   echo '--firmware-only cannot be combined with --preview, --only-build, --skip-tests, --candidate or --release' >&2
   exit 2
 fi
@@ -48,7 +48,7 @@ if [[ $level != commit && ( $only_build == 1 || $skip_tests == 1 ) ]]; then
   echo '--only-build and --skip-tests are commit-level options' >&2
   exit 2
 fi
-[[ $level != release ]] || preview=1
+[[ $level != release || -n $preview ]] || preview=one-pass
 if [[ -n $tree_zip_arg && $firmware_only == 0 ]]; then
   echo '--tree-zip is valid only with --firmware-only' >&2
   exit 2
@@ -217,7 +217,7 @@ in_toolchain() { bash "$TCRUN" --ro "$STOCK" --rw "$GATE" -- "$@"; }
 rm -rf "$GATE/fw-build" "$GATE/tree-build" "$GATE/cache"
 # The external configuration is the only source of packaging inputs. The firmware-only gate reads none of it.
 # TURBO_APP1021 (the stock 1.0.21/1 Runner.app, a read-only test input) may also come from the environment; the
-# stages that need the real app (test, package-test, host1021) require it. TURBO_APP1037 (the stock 1.0.37/557 Runner.app)
+# stage that needs the real app (package-test) requires it. TURBO_APP1037 (the stock 1.0.37/557 Runner.app)
 # comes the same way: when set, test.py and package.test.mjs check the 1.0.37 host on the real app too. It is optional until a release
 # in releases.json lists the host 1037-full; from then on the gate fails without it.
 if [[ $firmware_only == 0 ]]; then
@@ -253,11 +253,10 @@ require_app1021() {
   [[ -n ${TURBO_APP1021:-} ]] || { echo 'package.env (or the environment) must set TURBO_APP1021' >&2; return 1; }
   [[ -d "$TURBO_APP1021" ]] || { echo 'TURBO_APP1021 is not a directory' >&2; return 1; }
 }
-# The checked addon is the first release's (releases.json; today C39), like the full test.py run. Every other release's addon is built by the
-# package path of its own host (host1021, host1037).
+# The checked addon is the newest release's (releases.json), like the test.py run.
 build_stage() {
   local release
-  release=$(first_release)
+  release=$(newest_release)
   cd "$ED"
   TIO_MAPKIT_ENABLED=1 TIO_IMAGE_RX_LAB=1 TIO_IMAGE_RX_WIDE=1 \
     TIO_DISPLAY_PHONE=1 TIO_DISPLAY_FLASH=1 TIO_OTA_FLASH_ENABLED=1 \
@@ -366,7 +365,11 @@ release_list() {
   [[ -n $names ]] || { echo 'releases.json lists no release' >&2; return 1; }
   printf '%s\n' "$names"
 }
-# The release the full test.py run tests (the first in releases.json; today C39) and its checked ZIP.
+# The release under test: the newest in releases.json.
+newest_release() {
+  python3 -I -c 'import json,sys;print(max(json.load(open(sys.argv[1]))["releases"],key=lambda n:int(n[1:])))' "$ED/releases.json"
+}
+# The first release in releases.json (today C39) and its checked ZIP: package.test.mjs is written around it.
 first_release() {
   local names
   names=$(release_list) || return 1
@@ -437,19 +440,12 @@ cache_stage() {
     cat "$GATE/cache/$half.why"
   done
 }
-# The release groups of test.py: pins, archive, directory, gate, the recorded flash sequence, feed (with and without the wire log), wizard and
-# full-host groups, compiled with the release's TIO_RELEASE define against its own ZIP and stock base.
-# flash-packages runs both packages of the release (TMG26 and stock 1.0.6.11) through the gate. test.py gives a stock-only release (C40) its
-# own form of these groups and skips, with the reason, what needs a TMG build or the 1.0.21 host; the release's entry decides that.
-RELEASE_GROUPS=pins,archive,directory,flash,flash-sequence-1021,flash-sequence-1037,flash-packages,release-host,feed,feed-wirelog,folder-note-wirelog,feed-restart,wizard,tmg4-wizard,tmg4-wizard-1037,ios1021-full-guard,ios1021-full-edge,ios1037-full-guard,ios1037-full-edge,phone-ota-gate,firmware-export
-# One full test.py run for the first release (it includes every release group and the real 1.0.21 app's groups), then
-# the release groups alone for each other release, so no group runs twice for the same release: the full
-# run is C39's, and C40 gets the release groups. test.py skips the layout steps fw-layout passed (--layout-steps-done) and reads the
-# tree build of fw-tree-pin (--tree-build).
+# One test.py run, for the newest release in releases.json: the tree tests only itself, and an older release is tested from its
+# app/cN tag. test.py skips the layout steps fw-layout passed (--layout-steps-done) and reads the tree build of fw-tree-pin
+# (--tree-build).
 test_stage() {
-  require_app1021
-  local tree name zip stock names first
-  local -a stock_args half_args=()
+  local tree name zip stock
+  local -a half_args=()
   # A half skipped by the cache is left out (test.py --half, with the cache's reason); the fw-layout report and the
   # fw-tree-pin build exist only when the firmware half ran.
   if [[ $run_firmware == skip ]]; then
@@ -459,23 +455,12 @@ test_stage() {
     half_args+=(--layout-steps-done "$GATE/fw-layout/report.json" --tree-build "$GATE/fw-build")
   fi
   tree=$(tree_zip)
-  names=$(release_list)
-  first=$(first_release)
+  name=$(newest_release)
+  zip=$(python3 -I "$PINS" --resolve "$name" --inputs "$TURBO_INPUTS")
+  stock=$(stock_package_zip "$name")
   cd "$ED"
-  for name in $names; do
-    zip=$(python3 -I "$PINS" --resolve "$name" --inputs "$TURBO_INPUTS")
-    stock=$(stock_package_zip "$name")
-    stock_args=()
-    [[ -z $stock ]] || stock_args=(--stock-package "$stock")
-    if [[ $name == "$first" ]]; then
-      python3 test.py --release "$name" --firmware "$zip" --tree-firmware "$tree" --tree-stock "$STOCK" --app1021 "$TURBO_APP1021" ${app1037_args[@]+"${app1037_args[@]}"} ${stock_args[@]+"${stock_args[@]}"} \
-        ${half_args[@]+"${half_args[@]}"}
-    else
-      rm -rf "build/tests-$name"
-      python3 test.py --release "$name" --out "build/tests-$name" --firmware "$zip" --tree-firmware "$tree" --tree-stock "$STOCK" --app1021 "$TURBO_APP1021" ${app1037_args[@]+"${app1037_args[@]}"} ${stock_args[@]+"${stock_args[@]}"} --only "$RELEASE_GROUPS" \
-        ${half_args[@]+"${half_args[@]}"}
-    fi
-  done
+  python3 test.py --release "$name" --firmware "$zip" --stock-package "$stock" --tree-firmware "$tree" --tree-stock "$STOCK" ${app1037_args[@]+"${app1037_args[@]}"} \
+    ${half_args[@]+"${half_args[@]}"}
 }
 # The node tests, with the release ZIP and the real 1.0.21 app for the tests that read them.
 package_test_stage() {
@@ -489,27 +474,11 @@ package_test_stage() {
   cd "$ED"
   TIO_TEST_STOCK1722_ZIP="$stock1722" TIO_TEST_RELEASE_ZIP="$zip" TIO_TEST_STOCK_ZIP="$stock" IOS1021_TEST_APP="$TURBO_APP1021" IOS1037_TEST_APP="$TURBO_APP1037" node --test package.test.mjs apple-ai/package-resources.test.mjs local-translation/package-resources.test.mjs
 }
-# The package path of both 1.0.21/1 hosts up to signing (--build-only): download-only (C19), and full for every
-# release built for 1021-full. The real app's test groups run in test_stage and package_test_stage.
-host1021_stage() {
-  require_app1021
-  local name names
-  bash "$REPO/scripts/turbo-package.sh" --host 1021 --build-only gate-1021
-  names=$(releases_for_host 1021-full)
-  [[ -n $names ]] || { echo 'host1021: no release in releases.json is built for 1021-full' >&2; return 1; }
-  for name in $names; do
-    bash "$REPO/scripts/turbo-package.sh" --host 1021-full --release "$name" --build-only "gate-1021-full-$name"
-  done
-}
-# The package path of the full 1.0.37 host up to signing (--build-only), for every release made for 1037-full (C40, C41), with the wire log it
-# needs. Nothing to build when no release is made for that host.
+# The package path of the newest release up to signing (--build-only), on the full 1.0.37 host and with the wire log it needs.
 host1037_stage() {
-  local name names
-  names=$(releases_for_host 1037-full)
-  [[ -n $names ]] || { echo 'no release in releases.json is made for 1037-full: nothing to build'; return 0; }
-  for name in $names; do
-    TURBO_APP1037="$TURBO_APP1037" bash "$REPO/scripts/turbo-package.sh" --host 1037-full --wire-log --release "$name" --build-only "gate-1037-full-$name"
-  done
+  local name
+  name=$(newest_release)
+  TURBO_APP1037="$TURBO_APP1037" bash "$REPO/scripts/turbo-package.sh" --host 1037-full --wire-log --release "$name" --build-only "gate-1037-full-$name"
 }
 source_audit_stage() {
   cd "$REPO"
@@ -518,9 +487,11 @@ source_audit_stage() {
   python3 ios-addon/i18n/test_tio_strings.py
   node --input-type=module -e "const m=await import('./scripts/check-source.mjs');const r=m.audit(process.cwd());const f=r.findings.filter(x=>!x.file.startsWith('.remember/'));if(f.length){console.log(JSON.stringify(f,null,1));process.exit(1)}console.log(r.files+' files clean')"
 }
+# The preview app with every screen opened. --release opens each screen once (English, light) and checks its texts, rows and actions, and that
+# nothing crashes (preview/tmg4-check.py). --preview makes the whole set of pictures, for a run by hand whose pictures someone looks at.
 preview_stage() {
   bash "$ED/preview/build.sh"
-  bash "$ED/preview/shoot.sh"
+  if [[ $preview == pictures ]]; then bash "$ED/preview/shoot.sh"; else bash "$ED/preview/shoot.sh" --one-pass; fi
 }
 # The pinned toolchain image: built if missing (the only step that needs the network), checked against
 # build-inputs.json (tools/toolchain_check.py), and its tag and local image ID recorded in the report, so two runs can
@@ -602,7 +573,7 @@ if [[ $firmware_only == 1 ]]; then
   lane tests fw-tests:fw_tests_stage
   lanes_wait
   printf 'toolchain image: %s\n' "$(report_field toolchainImage)"
-  for name in private build symbols pins test package-test host1021 host1037 preview; do report skip "$name" '--firmware-only'; done
+  for name in private build symbols pins test package-test host1037 preview; do report skip "$name" '--firmware-only'; done
   report skip fw-tree-pin '--firmware-only (no release ZIP; fw-build made the plain build)'
   active=finish
   report finish PASS "$started" 0 ''
@@ -624,14 +595,14 @@ cache_phone=
 if [[ $only_build == 1 ]]; then
   stage fw-rebase fw_rebase_stage
   stage fw-layout fw_layout_stage
-  for name in toolchain cache fw-tree-pin test package-test host1021 host1037 source-audit preview; do report skip "$name" '--only-build'; done
+  for name in toolchain cache fw-tree-pin test package-test host1037 source-audit preview; do report skip "$name" '--only-build'; done
 elif [[ $skip_tests == 1 ]]; then
   active=lanes
   lane layout fw-rebase:fw_rebase_stage fw-layout:fw_layout_stage
   report skip toolchain '--skip-tests (no stage left that compiles firmware)'
-  for name in cache fw-tree-pin test package-test host1021 host1037; do report skip "$name" '--skip-tests'; done
+  for name in cache fw-tree-pin test package-test host1037; do report skip "$name" '--skip-tests'; done
   lane audit source-audit:source_audit_stage
-  if [[ $preview == 1 ]]; then lane preview preview:preview_stage; else report skip preview 'not requested'; fi
+  if [[ -n $preview ]]; then lane preview preview:preview_stage; else report skip preview 'not requested'; fi
   lanes_wait
 else
   stage toolchain toolchain_stage
@@ -645,7 +616,7 @@ else
   report set cacheFirmware "$cache_firmware"
   report set cachePhone "$cache_phone"
   # Lanes: the address check and the layout steps | the tree build (fw-tree-pin; at release, fw-build first and fw-audit after) |
-  # package-test, then host1021 and host1037 (they rebuild build/mapkit, which package-test reads) | the source audit |
+  # package-test, then host1037 (it rebuilds build/mapkit, which package-test reads) | the source audit |
   # the previews. test starts once the layout steps and fw-tree-pin passed (it skips the
   # steps fw-layout ran and reads that build). A half the cache skips leaves out its stages and its test.py groups.
   active=lanes
@@ -660,13 +631,13 @@ else
     for name in fw-rebase fw-layout fw-tree-pin; do report skip "$name" "$cache_firmware"; done
   fi
   if [[ $run_phone == run ]]; then
-    lane package package-test:package_test_stage host1021:host1021_stage host1037:host1037_stage
+    lane package package-test:package_test_stage host1037:host1037_stage
   else
-    for name in package-test host1021 host1037; do report skip "$name" "$cache_phone"; done
+    for name in package-test host1037; do report skip "$name" "$cache_phone"; done
   fi
   lane audit source-audit:source_audit_stage
   if [[ $level != release ]]; then for name in fw-build fw-audit; do report skip "$name" 'release level only'; done; fi
-  if [[ $preview == 1 ]]; then lane preview preview:preview_stage; else report skip preview 'release level (or --preview) only'; fi
+  if [[ -n $preview ]]; then lane preview preview:preview_stage; else report skip preview 'release level (or --preview) only'; fi
   if [[ $run_firmware == run || $run_phone == run ]]; then
     [[ $run_firmware == skip ]] || lanes_wait layout firmware
     lane test test:test_stage

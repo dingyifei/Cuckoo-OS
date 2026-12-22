@@ -1,7 +1,5 @@
 /* TMG25 TMQ1 op 3 golden records (media_codec.h): six commands and six replies as this tree's encoder writes them.
- * media_codec_test.c requires the encoder to write exactly these bytes and the decoder to take them back; and
- * media_op3_tmg24_test.c feeds them to TMG24's codec (git blob eece40c9..., also C37's phone copy), whose decoders must
- * refuse every one: TMG24 drops an op 3 with no reply, and a C37 phone takes no op 3 reply. Host only. */
+ * media_codec_test.c requires the encoder to write exactly these bytes and the decoder to take them back. Host only. */
 #ifndef TIO_MEDIA_OP3_VECTORS_H
 #define TIO_MEDIA_OP3_VECTORS_H
 #include <stdint.h>

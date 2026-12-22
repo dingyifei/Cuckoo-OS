@@ -1,6 +1,5 @@
 // A release with a TMG build first and RayNeo's stock firmware of its base second, both on 1.0.7.22 (C41: TMG27 and stock 1.0.7.22): both
-// ZIPs, both unpacked folders and the download folder. The C39 form (base 1.0.6.11) is ExperimentalOTATests.m, the stock-only form (C40) is
-// tests/StockOnlyArchiveTests.m; test.py picks by the release's entry.
+// ZIPs, both unpacked folders and the download folder.
 // argv: <TMG ZIP> <stock ZIP> <TMG folder> <stock folder> <the release's base stock ZIP>.
 #import "ExperimentalOTA.h"
 #import "FirmwarePins.h"

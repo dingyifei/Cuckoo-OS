@@ -15,6 +15,8 @@ app="$PWD/build/preview/TurboPreview.app"
 shots="$PWD/build/preview-shots"
 [[ -x "$app/TurboPreview" ]] || { echo 'PREVIEW SHOOT FAIL: build preview first' >&2; exit 1; }
 mkdir -p "$shots"
+one_pass=0
+if [[ ${1:-} == --one-pass ]]; then one_pass=1; shift; fi
 screens=("$@")
 [[ ${#screens[@]} -gt 0 ]] || screens=(hub hub-running tray tray-arrived glasses settings settings-unset settings-nokey push-mode push-mode-unset push-mode-nokey push-ttsSpeed push-language push-glassesLanguage push-api push-api-saved push-search push-search-saved push-aboutMe push-aboutMe-saved developer ota music music-timeout music-controls tiles tiles-v2 tiles-v3 tiles-v4 tiles-unread tiles-kept tiles-leave tiles-restore layout layout-tmg7 layout-failed layout-unread runtime runtime-backup runtime-backup-missing runtime-backup-incomplete runtime-backup-unchecked runtime-backup-older runtime-backup-unreported runtime-spare-bluetooth runtime-current push-diagnosticsRuntime flashcopy-new flashcopy-older flashcopy-first flashcopy-refused flashcopy-outdated flashcopy-again flashcopy-running flashcopy-finished flashcopy-installing flashcopy-other flashcopy-temperature flashcopy-installer-a flashcopy-installer-b flashcopy-noanswer flashcopy-transfer shell-idle shell-refused shell-result shell-error knob knob-tmg9 knob-tmg9-confirmed knob-tmg9-failed knob-tmg9-sending knob-tmg9-left knob-tmg8 lock-off lock-unlocked lock-locked lock-wrong lock-saved lock-failed lock-unread lock-update lock-nomotion lock-unsupported lock-none battery-ok battery-tmg18 battery-holding battery-recording battery-limit battery-right-unreadable battery-unsupported battery-none battery-lab-none battery-lab battery-readings battery-limit-choice battery-limit-off battery-lab-tmg18 battery-lab-right-unreadable battery-readings-right-unreadable battery-closed battery-closed-background voice nav nav-active captions knowledge-agent knowledge-legacy push-focus focus-custom focus-minutes focus-shortened focus-paused push-camera camera-running camera-stopped camera-linklost camera-quality push-developerApps push-dashboardEditor editor-draft editor-ai editor-crop editor-component push-recordings recordings-text recordings-lifelog recordings-files recordings-lifelog-files recordings-lifelog-busy push-subtitleHUD push-imageRXLab push-clenchLab push-testBench bench-lyrics bench-song bench-card bench-timer kit-home kit-settings kit-choice kit-form confirm-capture confirm-capture-answered confirm-capture-cancelled info-settings info-clenchLab info-knowledge info-menuLayout info-flashDump info-diagnosticsRuntime)
 # The Menu and wheel page on Strix OS 1.0.7.22, and on glasses the phone no longer knows after a dropped link.
@@ -38,8 +40,11 @@ done
 # The matrix every screen is shot in (tmg4-check.py asserts the same one):
 #   en and zh-Hans x light and dark at the default text size, then one accessibility
 #   content-size pass (en, light, accessibility-extra-extra-extra-large).
+# --one-pass (the release gate) opens each screen once: en, light, at the default text size.
 # Stems: <screen>-<lang>-<appearance> and <screen>-en-light-ax.
 appearances=(light dark)
+languages=(en zh-Hans)
+if [[ $one_pass == 1 ]]; then appearances=(light); languages=(en); fi
 standard_size=large
 ax_size=accessibility-extra-extra-extra-large
 
@@ -107,19 +112,24 @@ xcrun simctl ui "$udid" content_size "$standard_size"
 for appearance in "${appearances[@]}"; do
   xcrun simctl ui "$udid" appearance "$appearance"
   for screen in "${screens[@]}"; do
-    for lang in en zh-Hans; do
+    for lang in "${languages[@]}"; do
       shoot "$screen" "$lang" "$shots/$screen-$lang-$appearance"
     done
   done
 done
 xcrun simctl ui "$udid" appearance light
-xcrun simctl ui "$udid" content_size "$ax_size"
-for screen in "${screens[@]}"; do
-  shoot "$screen" en "$shots/$screen-en-light-ax"
-done
-xcrun simctl ui "$udid" content_size "$standard_size"
+check_args=()
+if [[ $one_pass == 1 ]]; then
+  check_args=(--one-pass)
+else
+  xcrun simctl ui "$udid" content_size "$ax_size"
+  for screen in "${screens[@]}"; do
+    shoot "$screen" en "$shots/$screen-en-light-ax"
+  done
+  xcrun simctl ui "$udid" content_size "$standard_size"
+fi
 
-python3 preview/tmg4-check.py "$shots" "${screens[@]}"
+python3 preview/tmg4-check.py ${check_args[@]+"${check_args[@]}"} "$shots" "${screens[@]}"
 xcrun simctl terminate "$udid" "$bundle"
 restore_ui
 # The lifecycle regression acquires the same lock for its own simulator calls.

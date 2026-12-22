@@ -1,7 +1,6 @@
 // C41-PACKAGES: the two packages of a release on 1.0.7.22 (TMG27 first, stock 1.0.7.22 second) through the real guard and gate
 // (ExperimentalOTAFlash.m, adapted by test.py like flash-sequence-1037) on the full 1.0.37 host (tests/FullHostFixture.h,
-// -DTFH_HOST_1037=1), with the release's own pins and both real release ZIPs unzipped by test.py. The 1.0.7.22 form of
-// tests/FlashPackagesTests.m. One run per mode, because stages 2 and 3 last until the process ends:
+// -DTFH_HOST_1037=1), with the release's own pins and both real release ZIPs unzipped by test.py. One run per mode, because stages 2 and 3 last until the process ends:
 //   fresh                  a new process selects TMG27, the first package;
 //   stock-replay           stock selected: the recorded sequence in the form tests/stock1722_pins.py derives for stock 1.0.7.22
 //                          (glasses on 1.0.6.11, the installer reading answered) replays with the stock ZIP size, manifest and

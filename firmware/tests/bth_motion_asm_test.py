@@ -1,11 +1,9 @@
 """Head-motion rx stub, as assembled: the stores that bth_rx_hook (bth-v1/bth_motion.S) makes at "motion on".
 
 tests/bth_motion_test.c models the stub in C (motion_on()); it cannot see the assembly, so deleting the zeroing of the
-last-send time from bth_motion.S left it green. This test assembles bth_motion.S with the host LLVM, once per stock base,
-reads the object's stores in bth_rx_hook in text order, and compares them with what the design says the "on" path writes:
+last-send time from bth_motion.S left it green. This test assembles bth_motion.S with the host LLVM for the tree's
+stock base, reads the object's stores in bth_rx_hook in text order, and compares them with what the design says the "on" path writes:
 
-  1.0.6.11  the previous sample set to NaN (3 words), then the enable word.  No store to the last-send time: stock's reset
-            path zeroes it (bth_state.h).
   1.0.7.22  the previous sample set to NaN (3 words), then the last-send time zeroed (both halves of the u64), then the
             enable word. The last-send time sits in RAM that nothing clears at reset, so the zeroing must come before
             the enable store (the body reads the time only while the enable word is nonzero).
@@ -35,8 +33,6 @@ args = ap.parse_args()
 NAN = 0x7fc00000
 # (base, extra defines, the stores of the "on" path in text order: (address, value))
 EXPECTED = [
-    ('1.0.6.11', [], [(0x2304e534, NAN), (0x2304e538, NAN), (0x2304e53c, NAN),
-                      (0x2304e530, 1)]),
     ('1.0.7.22', ['-DTD_STOCK_10722=1'], [(0x2304ea40, NAN), (0x2304ea44, NAN), (0x2304ea48, NAN),
                                           (0x2304ea38, 0), (0x2304ea3c, 0),
                                           (0x2304e8d8, 1)]),
@@ -134,5 +130,5 @@ for f in fails:
     print('FAIL ' + f)
 if fails:
     sys.exit(1)
-print('bth_motion_asm_test: PASS (the assembled rx stub primes prev with NaN, on 1.0.7.22 zeroes the last-send time before '
-      'the enable store, and on 1.0.6.11 stores nothing to it; the motion hook gates the body on that enable word)')
+print('bth_motion_asm_test: PASS (the assembled rx stub primes prev with NaN, zeroes the last-send time before '
+      'the enable store; the motion hook gates the body on that enable word)')

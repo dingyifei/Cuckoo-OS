@@ -1,5 +1,5 @@
-// Full 1.0.37 host (ios1037, C40): OTAHost.h host and route record checks, the twin of OTAHost1021Tests.m.
-// argv: <stock 1.0.37 App> <1.0.37 App patched by patch-route.mjs ios1037> [<1.0.21 App patched for ios1021>]
+// Full 1.0.37 host (ios1037, C40): OTAHost.h host and route record checks.
+// argv: <stock 1.0.37 App> <1.0.37 App patched by patch-route.mjs ios1037>
 #import "OTAHost.h"
 #import "HostCompatibility.h"
 #include <assert.h>
@@ -14,7 +14,7 @@ static void Mutations(NSString *file,NSString *profile){
     assert([[record subdataWithRange:NSMakeRange(0,[TIOOTARouteOffsets(profile)[0] unsignedIntegerValue])] writeToFile:Tmp atomically:YES]);assert(!TIOOTARouteFileMatches(Tmp,profile));
 }
 int main(int argc,char **argv){@autoreleasepool{
-    assert(argc==3||argc==4);Tmp=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    assert(argc==3);Tmp=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     NSDictionary *full=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":@"1.0.37",@"CFBundleVersion":@"557",@"TIOHostProfile":@"ios1037"};
     assert(TIOOTA1037HostMatches(full)&&[TIOOTAHostProfile(full) isEqual:@"ios1037"]&&TIOOTAHostMatches(full)&&!TIOOTA1021HostMatches(full));
     // The other full host is not this one, and a marker on the other app version is no host at all.
@@ -35,9 +35,8 @@ int main(int argc,char **argv){@autoreleasepool{
     NSString *stock=@(argv[1]),*patched=@(argv[2]);
     assert(!TIOOTARouteFileMatches(stock,@"ios1037")&&!TIOOTARouteFileMatches(stock,@"ios1021"));
     assert(TIOOTARouteFileMatches(patched,@"ios1037")&&!TIOOTARouteFileMatches(patched,@"ios1021")&&!TIOOTARouteFileMatches(patched,@"ios1037-download"));
-    if(argc==4){NSString *patched21=@(argv[3]);assert(TIOOTARouteFileMatches(patched21,@"ios1021")&&!TIOOTARouteFileMatches(patched21,@"ios1037"));}
     assert(!TIOOTARouteFileMatches(@"/nonexistent/TurboIO-test",@"ios1037"));
     Mutations(patched,@"ios1037");
     [NSFileManager.defaultManager removeItemAtPath:Tmp error:nil];
-    NSLog(@"PASS: 1.0.37 full host marker exact, near misses and the 1.0.21 marker refused; route records at the 1.0.37 offsets only%s",argc==4?"; the patched 1.0.21 App refused":"");
+    NSLog(@"PASS: 1.0.37 full host marker exact, near misses and the 1.0.21 marker refused; route records at the 1.0.37 offsets only");
 }return 0;}

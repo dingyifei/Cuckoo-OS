@@ -1,6 +1,6 @@
 // The flash gate for a release with a TMG build first and RayNeo's stock firmware of its base second, both on 1.0.7.22 (C41: TMG27 and stock
-// 1.0.7.22), each package through the whole transfer with its own files, ZIP size, target and manifest. The C39 and C40 forms are
-// ExperimentalOTAFlashTests.m; test.py picks by the release's entry. argv: <TMG folder> <stock folder>. No device IO.
+// 1.0.7.22), each package through the whole transfer with its own files, ZIP size, target and manifest.
+// argv: <TMG folder> <stock folder>. No device IO.
 #import "ExperimentalOTAFlash.h"
 #import "ExperimentalOTA.h"
 #import "FirmwarePins.h"

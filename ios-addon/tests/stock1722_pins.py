@@ -8,8 +8,7 @@ Writes, from the pinned stock ZIP and nothing else:
                             would. Compile with -include: its include guard then keeps the tree's own FirmwarePins.h out;
   OUT/flash-sequence.json   tests/flash-sequence-1021.json with this ZIP's size, versions, manifest and files. The frame order and
                             shapes stay the 1.0.21 recording: nothing here says what RayNeo AI 1.0.37 sends.
-releases.json lists such a release since C40; test.py checks that these pins are its pins. They stay for the runs that test another
-release and for a release with both hosts, which phone_pins.py refuses.
+C40 was such a release. test.py uses them for the wizard and the recorded sequence with stock 1.0.7.22 as the only package.
 """
 import hashlib
 import importlib.util
