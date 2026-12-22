@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Encode the 48x48 PNG masters into src/focus-v1/focus_menu_icons.h (4 bpp, 15 x 1152 B).
+"""Encode the 48x48 PNG masters into src/focus-v1/focus_menu_icons.h (4 bpp, 16 x 1152 B).
 
 Pixel format (focus_menu.c icon()):
   pos = row*48 + col; nibble = (packed[pos/2] >> (pos%2 ? 0 : 4)) & 15
@@ -23,7 +23,7 @@ ROOT = os.path.normpath(os.path.join(HERE, ".."))
 DEFAULT_MASTERS = os.path.join(ROOT, "assets", "menu-icons", "png")
 DEFAULT_HEADER = os.path.join(ROOT, "src", "focus-v1", "focus_menu_icons.h")
 NAMES = ["recorder", "live-captions", "live-assist", "todo", "map", "teleprompter", "lifelog",
-         "do-not-disturb", "display-test", "navigation", "music", "pomodoro", "my-apps", "camera", "tuner"]
+         "do-not-disturb", "display-test", "navigation", "music", "pomodoro", "my-apps", "camera", "tuner", "translation"]
 N, W = len(NAMES), 48
 ICON_BYTES = W * W // 2  # 1152
 

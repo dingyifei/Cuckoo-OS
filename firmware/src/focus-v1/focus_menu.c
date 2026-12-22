@@ -36,7 +36,7 @@ static const uint8_t art[]={0,1,2,3,5,6,7,8,9,10,11,12,13};
 #endif
 _Static_assert(sizeof names/sizeof *names==FM_ITEMS,"labels match stock item count");
 _Static_assert(sizeof art==FM_ITEMS,"one icon per tile id");
-_Static_assert(sizeof fm_icon4==17280,"artwork budget: 15 icons");
+_Static_assert(sizeof fm_icon4==18432,"artwork budget: 16 icons");
 unsigned fm_icon_row(unsigned id){return id<FM_ITEMS?art[id]:0u;}
 #define FM_LEVEL(c) ((unsigned)((c)>>8&255u))  /* canvas gray level = green channel */
 enum { FM_CELL_W=144, FM_LABEL_H=TIO_FONT_MIN+TIO_TEXT_PAD, FM_ICON2=32, FM_ICON3=28, FM_PITCH2=58, FM_PITCH3=36, FM_CARET_GAP=6, FM_LABEL_GAP=3,

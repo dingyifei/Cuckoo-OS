@@ -29,12 +29,12 @@ check(regen == committed, "focus_menu_icons.h differs from the regeneration of a
       "(run: python3 -I tools/encode_icons.py)")
 check(regen.encode("ascii") == open(HEADER, "rb").read(), "header bytes differ from the regeneration")
 
-# 2. Budget: 15 x 1152 B, the same _Static_assert focus_menu.c carries.
+# 2. Budget: 16 x 1152 B, the same _Static_assert focus_menu.c carries.
 packed = E.parse_header(committed)
-check(len(packed) == 15 and all(len(p) == 1152 for p in packed), "header is not 15 x 1152 B")
-check(sum(map(len, packed)) == 17280, "artwork budget is not 17280 B")
+check(len(packed) == 16 and all(len(p) == 1152 for p in packed), "header is not 16 x 1152 B")
+check(sum(map(len, packed)) == 18432, "artwork budget is not 18432 B")
 src = open(os.path.join(ROOT, "src", "focus-v1", "focus_menu.c")).read()
-check("_Static_assert(sizeof fm_icon4==17280" in src, "focus_menu.c artwork budget assert changed")
+check("_Static_assert(sizeof fm_icon4==18432" in src, "focus_menu.c artwork budget assert changed")
 
 # 3. Format: even pixel is the high nibble, odd the low nibble; level = nibble*17 round-trips the masters.
 for i, name in enumerate(E.NAMES):
@@ -49,8 +49,8 @@ for i, name in enumerate(E.NAMES):
 svgs = sorted(os.listdir(os.path.join(ART, "svg")))
 pngs = sorted(os.listdir(os.path.join(ART, "png")))
 want = ["%02d-%s" % (i, n) for i, n in enumerate(E.NAMES)]
-check([s[:-4] for s in svgs] == want and all(s.endswith(".svg") for s in svgs), "svg set is not the 15 menu icons")
-check([p[:-4] for p in pngs] == want and all(p.endswith(".png") for p in pngs), "png set is not the 15 menu icons")
+check([s[:-4] for s in svgs] == want and all(s.endswith(".svg") for s in svgs), "svg set is not the 16 menu icons")
+check([p[:-4] for p in pngs] == want and all(p.endswith(".png") for p in pngs), "png set is not the 16 menu icons")
 for s in svgs:
     check('viewBox="0 0 48 48"' in open(os.path.join(ART, "svg", s)).read(), s + ": viewBox is not 0 0 48 48")
 prov = json.load(open(os.path.join(ART, "provenance.json")))
@@ -63,7 +63,32 @@ bad = list(E.read_png_levels(os.path.join(ART, "png", "00-recorder.png")))
 bad[24 * 48 + 24] = 255 - bad[24 * 48 + 24]
 check(E.encode(bad) != packed[0], "encoder ignores a changed pixel")
 
+# 6. Brightness as the grid draws a tile of ours (focus_menu.c icon(): nearest neighbour, a canvas of 28 or 32 px, 2 px smaller without the
+#    focus): the mean of level^2.2 over the brightest 25x25 px is at most 0.45 with the focus and 0.20 without it (docs/design-system, rule 8).
+def peak(lit, side):
+    return max(sum(sum(lit[(y + j) * side + x:(y + j) * side + x + 25]) for j in range(25)) / 625
+               for y in range(side - 24) for x in range(side - 24))
+
+
+def grid(p, canvas, focused):
+    size, gain = (canvas, 255) if focused else (canvas - 2, 0x77)
+    pad, lit = (canvas - size) // 2, [0.0] * (canvas * canvas)
+    for y in range(size):
+        for x in range(size):
+            pos = (y * 48 // size) * 48 + x * 48 // size
+            g = (p[pos // 2] >> (0 if pos % 2 else 4)) & 15
+            lit[(y + pad) * canvas + x + pad] = (g * 17 * gain // 255 / 255.0) ** 2.2
+    return lit
+
+
+for i, name in enumerate(E.NAMES):
+    for canvas in (28, 32):
+        for focused, limit in ((True, 0.45), (False, 0.20)):
+            got = peak(grid(packed[i], canvas, focused), canvas)
+            check(got <= limit, "icon %d (%s) at %d px, %s: brightest square %.3f, limit %.2f"
+                  % (i, name, canvas, "focused" if focused else "unfocused", got, limit))
+
 if failures:
     print("\n".join("FAIL: " + f for f in failures))
     sys.exit(1)
-print("PASS: tmg8 icons (15 x 1152 B, regeneration from the PNG masters is byte-identical)")
+print("PASS: tmg8 icons (16 x 1152 B, regeneration from the PNG masters is byte-identical)")
