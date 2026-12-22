@@ -69,7 +69,7 @@ void tio_lv_obj_set_style_bg_opa(void *o,uint8_t a,uint32_t s){(void)o;(void)a;(
 void tio_lv_obj_set_style_border_width(void *o,int32_t v,uint32_t s){(void)o;(void)v;(void)s;}
 void tio_lv_obj_set_style_radius(void *o,int32_t v,uint32_t s){(void)o;(void)v;(void)s;}
 void native_align(void *o,int a,int x,int y){(void)o;(void)a;(void)x;(void)y;}
-unsigned tio_lang_stored(void){return 0;}
+static unsigned lang_now;unsigned tio_lang_stored(void){return lang_now;}
 unsigned tio_knob_detent(void){return 400;}
 int64_t pmu_rtc_epoch(void){return pmu;}
 void kws_enable(void){kws_on++;}void kws_disable(void){kws_off++;}
@@ -146,6 +146,7 @@ static bool w_shown[32];
 static const char *shown(void *label){return w_shown[(char *)label-w_objs]?w_txt[(char *)label-w_objs]:"";}
 static void w_destroy(void *c,void *o){(void)c;(void)o;}
 #include "../src/navigation-runtime-v1/nav_view.h"
+#include "../src/common-v1/tio_text.h"
 static int unaligned_buffers;
 static void *w_canvas(void *c,void *p){return w_obj(c,p);}
 static void w_buffer(void *c,void *o,const uint8_t *d,unsigned w,unsigned h){(void)c;(void)o;(void)w;(void)h;if((uintptr_t)d&63)unaligned_buffers++;}
@@ -455,6 +456,18 @@ static void test_normal_recorder(void){
  reset_world(true);ms=5000;assert(!normal_recorder());ms=PENDING_UNTIL_MS;assert(normal_recorder());
 }
 
+/* The lock's screens take the language when their cover is made and keep it: a change while it is up shows on the next one. */
+static void test_language(void){
+ TLKCommand pin={.pin={2,0,0,5}};const uint8_t bad[4]={1,1,1,1};
+ reset_world(false);LockCtl *c=boot();(void)op(TLK_OP_SET_PIN,&pin);lang_now=1;(void)op(TLK_OP_LOCK_NOW,NULL);
+ for(unsigned lang=1;lang<2;lang--){   /* Chinese, then English */
+  const int made=covers;ms+=100;key(TIO_STOCK_KEY_CONFIRM);assert(c->svc.lock.state==TLK_ENTRY&&covers==made+1);
+  assert(!strcmp(shown(c->view.labels[TLV_HINT]),tio_text(TT_LOCK_HINT,lang)));
+  lang_now=!lang;enter_pin(bad);assert(c->svc.lock.state==TLK_WRONG&&covers==made+1&&!strcmp(shown(c->view.labels[TLV_B]),tio_text(TT_LOCK_WRONG,lang)));
+  ms+=2000;do_tick();assert(c->svc.lock.state==TLK_ENTRY&&covers==made+1&&!strcmp(shown(c->view.labels[TLV_HINT]),tio_text(TT_LOCK_HINT,lang)));
+  key(TIO_STOCK_KEY_BACK);assert(c->svc.lock.state==TLK_DARK&&!c->cover);}
+ lang_now=0;
+}
 int main(void){
  test_diag();
  test_diag_bits();
@@ -462,6 +475,7 @@ int main(void){
  test_recall_end();
  test_muse();
  test_normal_recorder();
+ test_language();
  const uint8_t PIN[4]={2,0,0,5},BAD[4]={1,1,1,1};
  /* 1. No lock file (an upgrade from TMG12): Off, nothing is touched, every key and knob step reaches stock. */
  reset_world(false);LockCtl *c=boot();

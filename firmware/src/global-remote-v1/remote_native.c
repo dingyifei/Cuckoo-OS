@@ -7,6 +7,7 @@
 #include "language_state.h"
 #include "../common-v1/knob_detent.h"
 #include "../common-v1/knob_fast.h"
+#include "../common-v1/stock_lang.h"
 #include "../diagnostics-v1/runtime_native.h"
 extern void fm_language_changed(void),fm_sync(void *);
 #include "../menu-grid-v2/menu_config.c"
@@ -169,10 +170,12 @@ bool tio_knob_wrap(void){
  * end FINISHED with a short count: an ACTIVE session is cancelled here instead (the phone reports "canceled", as for an
  * open detail view). One find(); the live detent is returned exactly as tio_knob_detent() returns it. */
 unsigned tgr_knob_held(uint32_t now){Control *c=find();if(c&&c->knob.state==TK_ACTIVE)tk_cancel(&c->knob,now);return detent_of(c);}
-unsigned tio_lang(void){Control *c=find();return c?c->language.lang:TLG_EN;}
-/* The language for a page drawn before the launcher menu loaded the settings (the PIN lock at boot): the loaded value when
- * there is one, else a read of the stored record with no side effects. */
-unsigned tio_lang_stored(void){Control *c=find();if(c&&c->settings_loaded)return c->language.lang;TLSStored st=tls_load(&tls_io);return st.lang==TLG_ZH?TLG_ZH:TLG_EN;}
+/* The language of our pages: RayNeo's for the glasses (stock_lang.h). The value a phone stored with a TLG message is used only while
+ * RayNeo has none. */
+unsigned tio_lang(void){const unsigned own=tio_stock_lang();if(own!=TIO_LANG_NONE)return own;Control *c=find();return c?c->language.lang:TLG_EN;}
+/* The same for a page drawn before the launcher menu loaded the settings (the PIN lock at boot): RayNeo's language first. Only when there
+ * is none, the loaded value, or else a read of the stored record with no side effects. */
+unsigned tio_lang_stored(void){const unsigned own=tio_stock_lang();if(own!=TIO_LANG_NONE)return own;Control *c=find();if(c&&c->settings_loaded)return c->language.lang;TLSStored st=tls_load(&tls_io);return st.lang==TLG_ZH?TLG_ZH:TLG_EN;}
 unsigned fm_menu_rows(void){Control *c=control();if(c&&!c->settings_loaded){
  c->menu.stored=tml_load(&tml_io);c->tiles.stored=tt_load(&tt_io);if(tlg_state_load(&c->language,&tls_io))fm_language_changed();c->tiles.loaded=true;c->settings_loaded=true;c->pending=true;c->text_due=true;
  }return c?c->menu.stored.rows:3;} /* 1 carousel, 2 or 3 grid rows; tml_load only returns those */
@@ -245,8 +248,11 @@ void tgr_runtime_snapshot(TDSample *s){
  if(!s)return;s->caps=TD_CAPS_SENT;s->detent=tio_knob_detent(); /* the persisted D (400 when none is stored), with or without a control state */
  s->extension_valid&=TD_EXT_NAND;s->tile_generation=s->settings_flags=0;s->language=s->language_source=0;
  s->calibration_state=0;s->calibration_window=s->calibration_elapsed=s->calibration_samples=s->calibration_sequence=0;s->calibration_net=0;s->calibration_absolute=0;
+ /* The language our pages use: RayNeo's, known with or without a control state, or else the stored one once it is loaded. */
+ const unsigned own=tio_stock_lang();
+ if(own!=TIO_LANG_NONE){s->extension_valid|=TD_EXT_LANGUAGE;s->language=(uint8_t)own;s->language_source=TLG_SOURCE_GLASSES;}
  Control *c=find();if(!c)return;
- if(c->settings_loaded){s->extension_valid|=TD_EXT_TILES|TD_EXT_LANGUAGE;s->tile_generation=c->tiles.stored.generation;s->language=c->language.lang;s->language_source=c->language.source;s->settings_flags=(c->tiles.stored.readable?1u:0u)|(c->language.stored.readable?2u:0u)|(c->pending?4u:0u);}
+ if(c->settings_loaded){s->extension_valid|=TD_EXT_TILES|TD_EXT_LANGUAGE;s->tile_generation=c->tiles.stored.generation;if(own==TIO_LANG_NONE){s->language=c->language.lang;s->language_source=c->language.source;}s->settings_flags=(c->tiles.stored.readable?1u:0u)|(c->language.stored.readable?2u:0u)|(c->pending?4u:0u);}
  tk_poll(&c->knob,stream_tick(),allowed()&&c->menu_app&&fm_menu_plain(c->menu_app));
  if(c->knob.window){s->extension_valid|=TD_EXT_CALIBRATION;s->calibration_state=c->knob.state;s->calibration_window=c->knob.window;s->calibration_elapsed=c->knob.elapsed;s->calibration_samples=c->knob.samples;s->calibration_net=c->knob.net;s->calibration_absolute=c->knob.absolute;s->calibration_sequence=c->knob.sequence;}
 }

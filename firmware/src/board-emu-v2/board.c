@@ -62,6 +62,7 @@
 #include "../common-v1/tio_ui.h"
 #include "../common-v1/knob_detent.h"
 #include "../common-v1/tio_text.h"
+#include "../common-v1/stock_lang.h"
 #include "../global-remote-v1/lang_flag.h"
 #include "../font-v1/font_test.h"
 #include "../dnd-v1/dnd_up.h"
@@ -107,9 +108,6 @@ extern int fm_battery_level(void *);
 extern bool fm_battery_charging(void *);                                    /* link.ld (board3): BatteryMonitor isCharging, byte +0xd */
 extern bool focus_screen_on(void);                                          /* link.ld: 1 unless stock's screen-off flag is set */
 extern void *gmtime_r(const int64_t *,void *);                              /* link.ld (board3): stock gmtime_r, 64-bit time_t */
-extern void *i18n_manager(void);                                            /* link.ld (board3): I18nManager singleton (made on first call) */
-extern const char *i18n_current_code(void *);                               /* link.ld (board3): its current code ("zh-CN", ...), or NULL */
-extern bool i18n_is_chinese(const char *);                                  /* link.ld (board3): true for zh-CN, zh-HK, zh-TW */
 extern void *dashboard_manager(void);                                       /* link.ld: DashboardManager singleton getter */
 extern int dashboard_snapshot(void *,void *);                               /* link.ld: getSnapshot(manager, buffer) */
 extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
@@ -288,13 +286,8 @@ void tb_gmtime(int64_t t,TBTm *out){
   if(!gmtime_r(&t,&s)){s.mday=1;s.year=70;s.wday=4;}
   out->sec=s.sec;out->min=s.min;out->hour=s.hour;out->mday=s.mday;out->mon=s.mon;out->year=s.year;out->wday=s.wday;out->yday=s.yday;
 }
-/* The glasses' language (decision D11a): stock I18nManager's current code; Chinese for zh-CN, zh-HK, zh-TW, else (NULL too)
- * English. Never tio_lang(), which is TurboIO's own setting. */
-static uint8_t board_lang(void){
-  void *m=i18n_manager();
-  const char *code=m?i18n_current_code(m):NULL;
-  return code&&i18n_is_chinese(code)?TLG_ZH:TLG_EN;
-}
+/* RayNeo's language for the glasses; English when none is known. The board does not fall back to our stored value, as tio_lang() does. */
+static uint8_t board_lang(void){return tio_stock_lang()==TLG_ZH?TLG_ZH:TLG_EN;}
 static int64_t local_now(void){
   void *m=nav_monitors(),*s=m?fm_system(m):NULL;
   return s?fm_local_time(s):0;

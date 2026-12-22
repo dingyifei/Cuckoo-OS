@@ -238,8 +238,9 @@ const M8RenderAPI m8_native_api={.hidden=api_hidden};
 static uint32_t clock_ms=1000;
 uint32_t stream_tick(void){return clock_ms;}
 int stream_queue_send(unsigned q,const TIONativeMessage *m){(void)q;(void)m;return 0;}
-unsigned tio_lang(void){return 0;}
-const char *tio_text(unsigned key,unsigned lang){(void)key;(void)lang;return "x";}
+static unsigned lang_now,text_lang;   /* the language now, and the one the last text was asked in */
+unsigned tio_lang(void){return lang_now;}
+const char *tio_text(unsigned key,unsigned lang){(void)key;text_lang=lang;return "x";}
 /* The chain the message hook follows to find the menu: the ViewManager singleton -> manager -> menu. */
 _Alignas(16) static uint8_t manager_bytes[TIO_STOCK_MANAGER_MENU+sizeof(void *)];
 void *volatile tio_view_manager_global;
@@ -479,9 +480,11 @@ int main(void){
    for(unsigned k=0;k<TIO_MENU_ITEMS;k++)assert(m8_record_tile(list.begin+(size_t)(STOCK_RECORDS+k)*M8_RECORD_BYTES)==(int)(TIO_MENU_LAST-k));}
   /* stock keeps the builder's result as the menu's list; the tile, label and launch hooks read it there */
   memcpy(app+TIO_STOCK_MENU_RECORDS,&list,sizeof list);
-  for(int i=0;i<(int)(STOCK_RECORDS+TIO_MENU_ITEMS)+1;i++){unsigned s=stock_calls[S_LABEL_KEY];const char *key=m8_hook_label_key(app,i);
+  /* label key: a module record's name in the language of the moment, asked again after a change; every other record's key is stock's */
+  for(unsigned turn=0;turn<3;turn++){lang_now=turn&1;
+   for(int i=0;i<(int)(STOCK_RECORDS+TIO_MENU_ITEMS)+1;i++){unsigned s=stock_calls[S_LABEL_KEY];text_lang=9;const char *key=m8_hook_label_key(app,i);
     bool module=i>=(int)STOCK_RECORDS&&i<(int)(STOCK_RECORDS+TIO_MENU_ITEMS);
-    assert(module?(!strcmp(key,"x")&&stock_calls[S_LABEL_KEY]==s):(key==stock_id(i)&&stock_calls[S_LABEL_KEY]==s+1));}
+    assert(module?(!strcmp(key,"x")&&text_lang==lang_now&&stock_calls[S_LABEL_KEY]==s):(key==stock_id(i)&&text_lang==9&&stock_calls[S_LABEL_KEY]==s+1));}}
   /* tile: stock draws every tile; a module record's tile without its picture gets none of ours */
   {static uint8_t tiles[(STOCK_RECORDS+TIO_MENU_ITEMS)*TIO_STOCK_MENU_TILE_BYTES];put_ptr(TIO_STOCK_MENU_TILE_BEGIN,tiles);unsigned u=ui_calls;
    for(int i=0;i<(int)(STOCK_RECORDS+TIO_MENU_ITEMS);i++){unsigned s=stock_calls[S_TILE];m8_hook_tile(app,i);assert(stock_calls[S_TILE]==s+1&&tile_asked==i);}

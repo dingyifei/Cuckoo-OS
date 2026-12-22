@@ -63,6 +63,12 @@ bool dump_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return fal
 bool shell_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return false;}   /* TSQ: (shell-v1): tested in shell_native_test.c */
 bool media_native_message(void *m,const uint8_t *d,unsigned n,bool allowed){(void)m;(void)d;(void)n;(void)allowed;return false;}
 static int host_boots;void lock_boot_early(void){host_boots++;}
+/* RayNeo's language for the glasses (common-v1/stock_lang.h): the code its manager gives, NULL while none is set, and a manager that
+ * could not be made. A restart starts with none, so every other case here sees our stored value, as before RayNeo set one. */
+static const char *host_code;static bool host_no_manager;static char host_manager;
+void *i18n_manager(void){return host_no_manager?NULL:&host_manager;}
+const char *i18n_current_code(void *m){assert(m==&host_manager);return host_code;}
+bool i18n_is_chinese(const char *c){return c&&(!strcmp(c,"zh-CN")||!strcmp(c,"zh-HK")||!strcmp(c,"zh-TW"));}
 bool nav_folded(void *p){(void)p;return false;}
 bool focus_screen_on(void){return awake;}
 bool fm_menu_plain(void *p){return p==app&&awake&&!detail_open;}
@@ -121,7 +127,7 @@ int tap_fs_fileno(void *p){(void)p;return io_fail==FAIL_FILENO?-1:5;}
 int tap_fs_fsync(int fd){assert(fd==5);return io_fail==FAIL_SYNC?-1:0;}
 int tap_fs_fclose(void *p){(void)p;return io_fail==FAIL_CLOSE?-1:0;}
 int *tap_fs_errno(void){return &file_error;}
-static void reset(void){if(timer.user)free(timer.user);timer=(HostTimer){0};memset(app,0,sizeof app);*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=TT_ITEMS;m8_tail_arm(app);for(unsigned a=0;a<4;a++)for(unsigned b=0;b<2;b++)files[a][b]=(File){.len=-1};v3_reads=allocations=frees=reads=writes=snaps=nexts=raw_callbacks=simulated_steps=intercepts=group_sends=0;last_sim=0;memset(encoder,0,sizeof encoder);keypad_present=false;intercept_key=true;intercepted_code=intercepted_key=sent_key=0;fail_alloc=fail_timer=cycle=blocked=detail_open=false;render_idle=awake=true;io_fail=0;chunk=0;now_ms=100;host_knob_d=0;host_no_lock=false;host_ui_thread=true;} /* a reboot: the lock's heap state, and so the kept detent, starts zeroed */
+static void reset(void){if(timer.user)free(timer.user);timer=(HostTimer){0};memset(app,0,sizeof app);*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=TT_ITEMS;m8_tail_arm(app);for(unsigned a=0;a<4;a++)for(unsigned b=0;b<2;b++)files[a][b]=(File){.len=-1};v3_reads=allocations=frees=reads=writes=snaps=nexts=raw_callbacks=simulated_steps=intercepts=group_sends=0;last_sim=0;memset(encoder,0,sizeof encoder);keypad_present=false;intercept_key=true;intercepted_code=intercepted_key=sent_key=0;fail_alloc=fail_timer=cycle=blocked=detail_open=false;render_idle=awake=true;io_fail=0;chunk=0;now_ms=100;host_knob_d=0;host_no_lock=false;host_ui_thread=true;host_code=NULL;host_no_manager=false;} /* a reboot: the lock's heap state, and so the kept detent, starts zeroed */
 static TTReply request(TTCommand q){uint8_t raw[32],wire[74];tt_encode(raw,&q);tt_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);TTReply r;assert(tt_uncarrier(reply_wire,74,raw,true)&&tt_reply_decode(raw,32,&r));return r;}
 static bool layout_request(TMLCommand q,uint8_t reply[32]){uint8_t raw[32],wire[74];tml_encode(raw,&q);tml_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);return tml_uncarrier(reply_wire,74,reply,true);}
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
@@ -130,6 +136,61 @@ static int32_t turn_to_end(int32_t size){now_ms+=200;int32_t more=0;for(int k=0;
 #endif
 static unsigned remote_request(TGRCommand q){uint8_t raw[32],wire[74];tgr_encode(raw,&q);tgr_carrier(wire,raw,false);TIONativeMessage m={.id=TIO_STOCK_MESSAGE_RNLINK,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);assert(tgr_uncarrier(reply_wire,74,raw,true)&&!memcmp(raw,"TGA1",4));return raw[5];}
 static TLGReply language_request(TLGCommand q){uint8_t raw[32],wire[74];tlg_encode(raw,&q);tlg_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);TLGReply r;assert(tlg_uncarrier(reply_wire,74,raw,true)&&tlg_reply_decode(raw,32,&r));return r;}
+/* The language of our pages: RayNeo's for the glasses, and our stored value only while RayNeo has none. */
+static void store_language(unsigned lang){TLSStored s=tls_load(&tls_io);assert(tls_store(&tls_io,&s,lang));}
+static TDSample status(void){
+ TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=1,.sequence=1};tgr_runtime_snapshot(&s);
+ uint8_t wire[TD_WIRE_BYTES];TDSample d;assert(td_encode(&s,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d)&&d.language==s.language&&d.language_source==s.language_source);   /* a phone takes it */
+ return s;
+}
+static void test_language(void){
+ static const struct {const char *code;unsigned lang;} codes[]={{"en-US",TLG_EN},{"fr-FR",TLG_EN},{"zh-CN",TLG_ZH},{"zh-HK",TLG_ZH},{"zh-TW",TLG_ZH}};
+ /* RayNeo's language wins over the opposite stored one, before the menu has loaded the settings and after. */
+ for(unsigned i=0;i<sizeof codes/sizeof *codes;i++){
+  reset();store_language(!codes[i].lang);host_code=codes[i].code;
+  for(unsigned loaded=0;loaded<2;loaded++){
+   if(loaded)assert(fm_menu_rows()==3&&find()->language.lang==!codes[i].lang);
+   assert(tio_lang()==codes[i].lang&&tio_lang_stored()==codes[i].lang);}}
+ /* No RayNeo language (no code, an empty one, no manager): our stored value, and English when nothing is stored. */
+ for(unsigned way=0;way<3;way++)for(unsigned stored=0;stored<2;stored++){
+  reset();if(stored)store_language(TLG_ZH);host_code=way==1?"":NULL;host_no_manager=way==2;
+  assert(tio_lang_stored()==stored&&tio_lang()==TLG_EN&&!find());   /* tio_lang reads no file: English until the menu has loaded */
+  assert(fm_menu_rows()==3&&tio_lang()==stored&&tio_lang_stored()==stored);}
+ /* The PIN screen of a start, before the menu exists: with RayNeo's language no file is read; without it the files are. Nothing is made or written. */
+ {reset();store_language(TLG_ZH);const unsigned w=writes,r=reads;host_code="en-US";
+  assert(tio_lang_stored()==TLG_EN&&reads==r&&writes==w&&!allocations&&!find());
+  host_code=NULL;assert(tio_lang_stored()==TLG_ZH&&reads>r&&writes==w&&!allocations&&!find());}
+ /* The status answer: source 1 with RayNeo's language, with no control state, with one that has loaded nothing, and once loaded (English
+  * stored, and the bit that says the stored record is readable); also while locked. */
+ for(unsigned locked=0;locked<2;locked++){uint8_t rep[32];
+  reset();store_language(TLG_EN);host_code="zh-CN";
+  for(unsigned step=0;step<3;step++){
+   if(step==1)assert(layout_request((TMLCommand){.op=TML_QUERY,.request=80,.client=9},rep)&&find()&&!find()->settings_loaded);
+   if(step==2)assert(fm_menu_rows()==3&&find()->settings_loaded&&find()->language.lang==TLG_EN);
+   host_locked=locked;const TDSample s=status();host_locked=false;
+   assert((s.extension_valid&TD_EXT_LANGUAGE)&&s.language==TLG_ZH&&s.language_source==TLG_SOURCE_GLASSES&&!!(s.settings_flags&2u)==(step==2)&&!!(s.extension_valid&TD_EXT_TILES)==(step==2));}
+  host_code="en-US";const TDSample s=status();assert(s.language==TLG_EN&&s.language_source==TLG_SOURCE_GLASSES);}
+ /* None known: the values of the older firmware. */
+ for(unsigned stored=0;stored<2;stored++){uint8_t rep[32];
+  reset();if(stored)store_language(TLG_ZH);
+  TDSample s=status();assert(!(s.extension_valid&TD_EXT_LANGUAGE)&&!s.language&&!s.language_source&&!s.settings_flags);
+  assert(layout_request((TMLCommand){.op=TML_QUERY,.request=81,.client=9},rep)&&find()&&!find()->settings_loaded);
+  s=status();assert(!(s.extension_valid&TD_EXT_LANGUAGE)&&!s.language&&!s.language_source&&!s.settings_flags);
+  assert(fm_menu_rows()==3);s=status();
+  assert((s.extension_valid&TD_EXT_LANGUAGE)&&s.language==stored&&s.language_source==(stored?TLG_SOURCE_PERSISTED:TLG_SOURCE_DEFAULT)&&(s.settings_flags&2u));}
+ /* The language message of an older phone: it stores and answers with the stored value and source 2, never 1, and the pages stay with RayNeo's
+  * language. Once RayNeo has none, they show the stored one. */
+ {reset();assert(fm_menu_rows()==3);host_code="en-US";
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+  const unsigned asked=relabels;
+#endif
+  TLGReply r=language_request((TLGCommand){90,TLG_SET,TLG_ZH});assert(r.result==TLG_OK&&r.lang==TLG_ZH&&r.source==TLG_SOURCE_PERSISTED);
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+  assert(relabels==asked+1);
+#endif
+  r=language_request((TLGCommand){91,TLG_QUERY,TLG_EN});assert(r.result==TLG_OK&&r.lang==TLG_ZH&&r.source==TLG_SOURCE_PERSISTED);
+  assert(tio_lang()==TLG_EN&&tio_lang_stored()==TLG_EN);host_code=NULL;assert(tio_lang()==TLG_ZH&&tio_lang_stored()==TLG_ZH);}
+}
 int main(void){
  reset();tgr_knob_cancel(app,now_ms);assert(allocations==0&&reads==0);TTVisible map;fm_tile_snapshot(&map);assert(map.count==TT_ITEMS&&reads==0&&allocations==0);assert(control()&&reads==0&&allocations==1);timer.callback(&timer);assert(reads==0);TTReply r=request((TTCommand){.op=TT_QUERY,.request=1,.client=2});assert(r.result==TT_UNAVAILABLE&&reads==0&&writes==0);
  TLGReply lr=language_request((TLGCommand){10,TLG_SET,TLG_ZH});assert(lr.result==TLG_UNAVAILABLE&&lr.source==0&&reads==0&&writes==0&&tio_lang()==TLG_EN);
@@ -443,11 +504,12 @@ int main(void){
    assert(fm_menu_rows()==3);s=&find()->tiles.stored;assert(s->readable&&!s->generation&&!memcmp(s->config.order,standard.order,TT_ITEMS)&&!s->config.hide&&tt_store(&tt_io,s,&c));}
  }
 #endif
+ test_language();
  reset();fail_alloc=true;assert(fm_menu_rows()==3&&!timer.user&&reads==0&&fm_tile_count()==TT_ITEMS);reset();fail_timer=true;assert(fm_menu_rows()==3&&!timer.user&&allocations==1&&frees==1&&reads==0);reset();cycle=true;assert(!control()&&nexts==512&&allocations==0);cycle=false;
  {bool was=tgr_runtime_allowed();host_locked=true;assert(!tgr_runtime_allowed());host_locked=false;assert(tgr_runtime_allowed()==was);}   /* locked: no remote, lease or settings family */
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
- reset();puts("PASS native remote: production lazy load, bounded lookup, grant/write/readback, the active map through stock's rebuild (no menu write, failed-append retry), stock's own rebuild held while a module page is up and then run once, the relabel on a language change and native IO fault/progress handling; 7 module items (stock builds its own list), stock Navigation input allowed and Do Not Disturb refused, both encoder directions, busy encoder, keypad confirm/back, no rebuild of an unarmed menu; TMG23: no raw step over a held card (the LVGL step kept), both as before when the predicate is false, the calibration cancel of tgr_knob_held");return 0;
+ reset();puts("PASS native remote: production lazy load, bounded lookup, grant/write/readback, the active map through stock's rebuild (no menu write, failed-append retry), stock's own rebuild held while a module page is up and then run once, the relabel on a language change and native IO fault/progress handling; 7 module items (stock builds its own list), stock Navigation input allowed and Do Not Disturb refused, both encoder directions, busy encoder, keypad confirm/back, no rebuild of an unarmed menu; TMG23: no raw step over a held card (the LVGL step kept), both as before when the predicate is false, the calibration cancel of tgr_knob_held; RayNeo's language before our stored one, in the pages, for the PIN screen and in the status");return 0;
 #else
- reset();puts("PASS native remote: production lazy load, bounded lookup, grant/write/readback, safe active-map switch and native IO fault/progress handling; 14 items (8 stock + 6 module), stock Navigation input allowed and Do Not Disturb refused, both encoder directions, busy encoder, keypad confirm/back, no write to an unarmed menu; TMG23: no raw step over a held card (the LVGL step kept), both as before when the predicate is false, the calibration cancel of tgr_knob_held");return 0;
+ reset();puts("PASS native remote: production lazy load, bounded lookup, grant/write/readback, safe active-map switch and native IO fault/progress handling; 14 items (8 stock + 6 module), stock Navigation input allowed and Do Not Disturb refused, both encoder directions, busy encoder, keypad confirm/back, no write to an unarmed menu; TMG23: no raw step over a held card (the LVGL step kept), both as before when the predicate is false, the calibration cancel of tgr_knob_held; RayNeo's language before our stored one, in the pages, for the PIN screen and in the status");return 0;
 #endif
 }
