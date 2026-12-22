@@ -576,14 +576,15 @@ static NSString *LensSymbol(NSInteger icon){
 - (void)refresh{
     TIONavigationService *s=self.service;[self syncTrip];
     self.lastUI=NSProcessInfo.processInfo.systemUptime;BOOL sim=[self simulating];NSDictionary *d=s.display;
+    NSString *shut=s.nearby&&!s.areaAllowed?TIOText(@"nav.near.shutNote"):nil; // the glasses asked for the map without a route and show that it is off: why End is here, also with a route planned
     if(s.navigating&&d){
         self.titleLabel.text=[NSString stringWithFormat:@"%@ · %@",[self turnTextFor:d],Meters([d[@"meters"] doubleValue])];
         NSString *road=d[@"road"];self.detailLabel.text=s.note?:(road.length?road:(s.simulated?TIOText(@"nav.detail.simulatedRoute"):TIOText(@"nav.turn.follow")));
         double sec=[d[@"remainingSeconds"] doubleValue];self.metricsLabel.text=[self metricsForSeconds:sec meters:[d[@"remainingMeters"] doubleValue]];
     }else if(s.guide&&!s.navigating){
-        self.titleLabel.text=s.destinationName?:TIOText(@"nav.title.ready");self.detailLabel.text=s.note?:(sim?(s.hasSimStart?TIOText(@"nav.detail.simStart"):TIOText(@"nav.detail.simHere")):TIOText(@"nav.detail.live"));
+        self.titleLabel.text=s.destinationName?:TIOText(@"nav.title.ready");self.detailLabel.text=shut?:s.note?:(sim?(s.hasSimStart?TIOText(@"nav.detail.simStart"):TIOText(@"nav.detail.simHere")):TIOText(@"nav.detail.live"));
         self.metricsLabel.text=[self metricsForSeconds:s.route.expectedTravelTime meters:s.route.distance];
-    }else if(s.nearby&&!s.planning){self.titleLabel.text=TIOText(@"nav.near.title");self.detailLabel.text=s.areaAllowed?(s.note?:@""):TIOText(@"nav.near.shutNote");self.metricsLabel.text=nil;
+    }else if(s.nearby&&!s.planning){self.titleLabel.text=TIOText(@"nav.near.title");self.detailLabel.text=shut?:s.note?:@"";self.metricsLabel.text=nil;
     }else{self.titleLabel.text=s.destinationName?:TIOText(@"nav.search.placeholder");self.detailLabel.text=s.note?:@"";self.metricsLabel.text=nil;}
     self.metricsLabel.hidden=!self.metricsLabel.text.length;
     UIButtonConfiguration *c=self.startButton.configuration;c.title=s.planning?TIOText(@"nav.start.finding"):sim?TIOText(@"nav.start.simulation"):TIOText(@"nav.start");self.startButton.configuration=c;
