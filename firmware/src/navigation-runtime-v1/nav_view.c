@@ -75,8 +75,27 @@ static unsigned est_px(const char *s,unsigned font){
  }
  return (u*font+99)/100;
 }
+/* A line's width in the two pixel fonts, whose letters all have one width: 24 px is the 12 px table doubled (12 px a letter), 20 px
+ * is turbo-px16 (8 px a letter); Chinese and other wide characters take twice that. Never below the drawn width of a character these
+ * fonts hold. */
+static unsigned cell_px(const char *s,unsigned font){
+ unsigned half=font==TIO_FONT_TITLE?12u:8u,n=0;
+ for(const unsigned char *p=(const unsigned char *)s;*p;p++){
+  unsigned c=*p;if(c>=0x80&&c<0xc0)continue;
+  bool one=c<0xe0&&!(c==0xc2&&(p[1]==0xa9||p[1]==0xae||(p[1]>=0xbc&&p[1]<=0xbe)));   /* (c), (r) and the fractions are wide */
+  if(c==0xe2&&p[1]==0x80&&((p[2]>=0x98&&p[2]<=0x9f)||p[2]==0xa6))one=true;           /* curly quotes and the ellipsis are not */
+  n+=one?half:half*2;
+ }
+ return n;
+}
+/* The first font size the line fits in, else the last. At 24 px a line may be 4 px over: a letter's last 2 px are blank, so this
+ * costs the last letter 2 px, less than a smaller size would cost the whole line. */
 static unsigned pick(const unsigned *fonts,unsigned count,const char *s,unsigned width){
- for(unsigned i=0;i+1<count;i++)if(est_px(s,fonts[i])<=width)return i;
+ for(unsigned i=0;i+1<count;i++){
+  bool pixel=fonts[i]==TIO_FONT_TITLE||fonts[i]==TIO_FONT_BODY;
+  unsigned slack=fonts[i]==TIO_FONT_TITLE?4u:0u;
+  if(est_px(s,fonts[i])<=width&&(!pixel||cell_px(s,fonts[i])<=width+slack))return i;
+ }
  return count-1;
 }
 static void *make(TNView *v,unsigned font,uint32_t rgb,int x,int y,int w){
