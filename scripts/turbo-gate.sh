@@ -6,6 +6,8 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 ED=$REPO/ios-addon
 TURBO_INPUTS=${TURBO_INPUTS:-"$HOME/projects/personal/turboio-inputs"}
 export TURBO_INPUTS   # phone_pins_test.py reads release ZIPs that test.py does not pass
+unset $(git rev-parse --local-env-vars)   # git means this script's own repository, whatever GIT_DIR and the others name
+export GIT_NO_REPLACE_OBJECTS=1           # and its objects themselves, not a local replacement of them
 preview=
 only_build=0
 skip_tests=0
@@ -52,6 +54,10 @@ fi
 if [[ $level == release ]]; then
   changes=$(git -C "$REPO" status --porcelain --untracked-files=all) || { echo '--release: git status failed' >&2; exit 1; }
   [[ -z $changes ]] || { printf '%s\n' '--release needs a clean tree: commit or remove these first' "$changes" >&2; exit 1; }
+  # A file whose changes git is told not to show: assume-unchanged (a lower-case letter) or skip-worktree (S).
+  files=$(git -C "$REPO" ls-files -v) || { echo '--release: git ls-files failed' >&2; exit 1; }
+  hidden=$(LC_ALL=C grep '^[a-zS]' <<<"$files" || true)
+  [[ -z $hidden ]] || { printf '%s\n' '--release: git is told to ignore changes to these files (git update-index --no-assume-unchanged --no-skip-worktree)' "$hidden" >&2; exit 1; }
   python3 -I -c 'import json,sys
 waiting=[n for n,r in json.load(open(sys.argv[1]))["releases"].items() if "zip" not in r["packages"][0]]
 if waiting: sys.exit("--release: %s lists no ZIP yet: record the release first (firmware/tools/release_pins.py record)"%", ".join(waiting))' "$REPO/ios-addon/releases.json" || exit 1
