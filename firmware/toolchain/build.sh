@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the firmware with build.py in the pinned toolchain container (run.sh).
-# Usage: firmware/toolchain/build.sh OUT [--ref REF | --repin | --compile-only]
+# Usage: firmware/toolchain/build.sh OUT [--ref REF | --compile-only]
 #   OUT: a directory that does not exist yet; build.py writes the ZIP, audit.json and the rest there, as on the host.
 #   Without --ref it builds this working tree, changes and all.
 #   --ref REF: builds the commit REF names (HEAD, or a release tag such as fw/tmg27) from an export of its own files, with
@@ -10,7 +10,7 @@
 # Needs TURBO_INPUTS (the inputs folder) and Docker (OrbStack). The stock ZIP is the tree's own (build.py --show).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P); fw=$(dirname "$here"); repo=$(dirname "$fw")
-usage() { echo 'usage: build.sh OUT [--ref REF | --repin | --compile-only]' >&2; exit 2; }
+usage() { echo 'usage: build.sh OUT [--ref REF | --compile-only]' >&2; exit 2; }
 [[ -n ${TURBO_INPUTS:-} && -d ${TURBO_INPUTS:-} ]] || { echo 'build.sh: set TURBO_INPUTS to the inputs folder' >&2; exit 2; }
 [[ $# -ge 1 ]] || usage
 out=$1; shift

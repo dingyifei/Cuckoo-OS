@@ -58,7 +58,7 @@ def main():
         good('v2','v2','two','stock 1.0.5.12');good('v1','refs/tags/v1','one','stock 1.0.5.5')
         def bad(name,text,*args,env={},ran=False,status=None):
             code,log,seen=run(name,*args,env=env);assert code!=0 and (status is None or code==status) and seen is None and text in log and bool(calls.read_text())==ran,(name,code,log,seen)
-        bad('unknown','no commit v9',"--ref",'v9',status=2);bad('empty','usage:','--ref','',status=2);bad('none','usage:','--ref',status=2);bad('two','usage:','--ref','v3','--repin',status=2)
+        bad('unknown','no commit v9',"--ref",'v9',status=2);bad('empty','usage:','--ref','',status=2);bad('none','usage:','--ref',status=2);bad('two','usage:','--ref','v3','--compile-only',status=2)
         bad('option','no commit --all','--ref','--all',status=2);bad('base','bad stock base in bad','--ref','bad')
         bad('fails','stand-in build failed','--ref','v3',env={'T_FAIL':'1'},ran=True)
         (inputs/'named-by-build-py.zip').rename(inputs/'kept.zip');bad('stock','the stock ZIP of v3 was not found','--ref','v3');(inputs/'kept.zip').rename(inputs/'named-by-build-py.zip')

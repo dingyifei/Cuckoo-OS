@@ -116,14 +116,64 @@ def decode(site, encoded):
     return ('bl' if b & 0x4000 else 'bw', site + 4 + delta)
 
 
-REPIN_FIX = ('This tree no longer builds its pinned output. After a reviewed change to a build input, repin (firmware/README.md, '
-             '"Update the pins"); never type a pin by hand to get past this.')
+# build-inputs.json holds the inputs of a build and, in a tree that records a release, its output pins: what that build made.
+# The output pins are the keys below and the after of every edit that is not raw (a raw edit's after is the patch itself, an
+# input). An open tree holds none of them: during development nothing about the output is typed or committed.
+OUTPUT_PINS = ('moduleBytes', 'moduleSHA256', 'APBytes', 'APSHA256', 'archive')
+BTH_OUTPUT_PINS = ('moduleBytes', 'moduleSHA256', 'BTHBytes', 'BTHSHA256')
 
 
-def pin(spec, field, value, repin, name=None, fix=REPIN_FIX):
-    """One derived pin: a plain build requires the pinned value to be what this build made, and a --repin (or a twin,
-    in memory) records what it made. The message names the pin (name, else field) and both values."""
-    if not repin and spec.get(field) != value:   # a missing pin (a new edit's after before its first repin) fails here too
+def without_outputs(spec):
+    """The inputs of a build-inputs.json alone: a copy without its output pins, the other keys in their order."""
+    inputs = json.loads(json.dumps(spec))
+    for part, keys in ((inputs, OUTPUT_PINS), (inputs.get('bth') or {}, BTH_OUTPUT_PINS)):
+        for key in keys:
+            part.pop(key, None)
+        for edit in part.get('edits', []):
+            if edit['kind'] != 'raw':
+                edit.pop('after', None)
+    return inputs
+
+
+def recorded(spec):
+    """Whether the tree records a release's build: it holds the output pins, and then a build must make every one of them
+    again. Some pins without the others are no record of anything and are refused. An emuOnly tree is always open: its image
+    is never a release."""
+    if emu_only(spec) or without_outputs(spec) == spec:
+        return False
+    missing = []
+    for where, part, keys in (('', spec, OUTPUT_PINS), ('bth.', spec.get('bth') or {}, BTH_OUTPUT_PINS if 'bth' in spec else ())):
+        missing += [where + key for key in keys if key not in part]
+        missing += [where + 'edit %s after' % e.get('role') for e in part.get('edits', []) if e['kind'] != 'raw' and 'after' not in e]
+    if missing:
+        raise AssertionError('build-inputs.json holds some output pins but not %s: neither an open tree nor the record of a release. '
+                             'firmware/tools/release_pins.py open TMGn takes the output pins out' % ', '.join(missing))
+    return True
+
+
+def build_record(candidate_path, spec):
+    """The pins that an audit holds a ZIP to: the tree's own when it records a release, else the ones its build wrote beside
+    the ZIP (build-inputs.pinned.json), and those only when that build had this tree's inputs."""
+    if recorded(spec):
+        return spec
+    path = candidate_path.parent/'build-inputs.pinned.json'
+    if not path.is_file():
+        raise AssertionError('this tree records no build, and there is no build-inputs.pinned.json beside %s: '
+                             'only a build of this tree can be audited here' % candidate_path)
+    made = json.loads(path.read_text(encoding='utf-8'))
+    if without_outputs(made) != without_outputs(spec):
+        raise AssertionError('%s was built from other inputs than this tree\'s build-inputs.json' % candidate_path)
+    return made
+
+
+PIN_FIX = ('These pins are the record of a release\'s build. After a change to a build input, open the next label '
+           '(firmware/tools/release_pins.py open TMGn); never type a pin to get past this.')
+
+
+def pin(spec, field, value, record, name=None, fix=PIN_FIX):
+    """One output pin. record: write down what this build made (in memory; build() puts it into build-inputs.pinned.json).
+    Else the tree's pin must be exactly that. The message names the pin (name, else field) and both values."""
+    if not record and spec.get(field) != value:   # a missing pin (a tree with only some of them) fails here too
         raise AssertionError('pin mismatch: %s: build-inputs.json pins %s, this build made %s. %s' % (
             name or field, json.dumps(spec.get(field)), json.dumps(value), fix))
     spec[field] = value
@@ -829,7 +879,7 @@ def bth_module_flags(spec):
     return [] if 'bth' in spec else ['-DTIO_BTH_MODULE=0']
 
 
-def build_bth(stock_bth, bth, llvm, out, repin, base=None):
+def build_bth(stock_bth, bth, llvm, out, record, base=None):
     """The modified nuttx_bth.bin: stock minus its 8-byte trailer, the bth-v1 module, zero padding to 4 bytes, the
     stock trailer, and the pinned edits. Every stock byte below the trailer is stock's except the edits. The module's
     stock facts follow the base: its link script (BTH_LINK_SCRIPTS) and the TD_STOCK_* defines (bth-v1/bth_profile.h)."""
@@ -856,8 +906,8 @@ def build_bth(stock_bth, bth, llvm, out, repin, base=None):
     module = (out/'bth-module.bin').read_bytes()
     assert symbols['__bth_module_start'] == module_va, 'pin mismatch: bth.moduleVA'
     assert symbols['__bth_module_end'] - module_va == len(module) and len(module) % 4 == 0
-    pin(bth, 'moduleBytes', len(module), repin, 'bth.moduleBytes')
-    pin(bth, 'moduleSHA256', sha(module), repin, 'bth.moduleSHA256')
+    pin(bth, 'moduleBytes', len(module), record, 'bth.moduleBytes')
+    pin(bth, 'moduleSHA256', sha(module), record, 'bth.moduleSHA256')
     image = bytearray(stock_bth[:-8]) + module
     image += bytearray((-len(image)) % 4) + stock_bth[-8:]
     assert isinstance(bth.get('editCount'), int) and bth['editCount'] == len(bth['edits']), 'pin mismatch: bth.editCount'
@@ -868,11 +918,11 @@ def build_bth(stock_bth, bth, llvm, out, repin, base=None):
         assert stock_bth[offset:offset+len(old)] == old, 'pin mismatch: bth edit %s before' % e['role']
         new = bth_edit_bytes(e, symbols)
         assert len(new) == len(old)
-        pin(e, 'after', new.hex(), repin, 'bth edit %s after' % e['role'])
+        pin(e, 'after', new.hex(), record, 'bth edit %s after' % e['role'])
         image[offset:offset+len(new)] = new
     assert len(image) <= BTH_PART_CAP, 'the BTH image is %d bytes, over the installer\'s %d byte partition' % (len(image), BTH_PART_CAP)
-    pin(bth, 'BTHBytes', len(image), repin, 'bth.BTHBytes')
-    pin(bth, 'BTHSHA256', sha(image), repin, 'bth.BTHSHA256')
+    pin(bth, 'BTHBytes', len(image), record, 'bth.BTHBytes')
+    pin(bth, 'BTHSHA256', sha(image), record, 'bth.BTHSHA256')
     return bytes(image)
 
 
@@ -1106,10 +1156,9 @@ def build_input_identity(spec, versions, flags, asset_sha):
 def no_carry_over(spec):
     """identityCarryOver once froze build.py's contribution to the identity so that a build.py edit kept an AP (the
     single-tree restructure and the TMG12 release build, both released with the build.py of their own tags). It is
-    gone: a build.py edit is an ordinary change to a build input and is repinned. The key is refused, never ignored."""
+    gone: a build.py edit is an ordinary change to a build input. The key is refused, never ignored."""
     if 'identityCarryOver' in spec:
-        raise AssertionError('build-inputs.json identityCarryOver is gone: build.py is hashed live; '
-                             'remove the key and repin after the reviewed change')
+        raise AssertionError('build-inputs.json identityCarryOver is gone: build.py is hashed live; remove the key')
 
 
 def load_spec():
@@ -1253,16 +1302,20 @@ def refuse_emu_code(symbols, module, emu):
         raise AssertionError('emulator-only code in a module that is not emuOnly: ' + ', '.join(left))
 
 
-def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
+def build(stock_path, llvm, out, compile_only=False, twin=0):
     spec = load_spec()
     emu = emu_only(spec)
     label = check_label(release_label(), emu)
     if twin:
-        # A fault-injection twin (round 4): never a repin, never a release name. Its module, AP and archive differ from the
-        # tree's pins, so those are recorded in memory only, and no build-inputs.pinned.json is written.
-        assert not repin, 'inject twin: never on a repin'
-        label = twin_label(label, twin)
-    out_pins = repin or bool(twin)
+        label = twin_label(label, twin)   # a fault-injection twin never has a release name
+    # A tree that records a release must build it again, byte for byte. An open tree and a twin have nothing to compare with:
+    # they record what they make, in memory; an open tree's record is then written as build-inputs.pinned.json, a twin's never.
+    # The Bluetooth module holds no injection, so a twin of a recorded tree still builds the recorded Bluetooth image.
+    is_recorded = recorded(spec)
+    record, bth_record = bool(twin) or not is_recorded, not is_recorded
+    if not is_recorded:
+        spec = without_outputs(spec)
+        spec['archive'] = {}
     base_name = stock_base(spec)
     # The immutable stock baseline is required in every mode.
     stock, rows = safe_zip(stock_path, spec['stockZIP'], base_name)
@@ -1287,9 +1340,9 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     versions = {'clang':run([llvm/'clang','--version']).splitlines()[0],
                 'lld':run([llvm/'ld.lld','--version']).splitlines()[0]}
     if not compile_only:
-        # Never moves on a repin: tools/toolchain_check.py verify compares the container's version lines with this pin
-        # before build.py runs. A new LLVM version is its own reviewed change (README, Toolchain).
-        pin(spec, 'toolchain', versions, repin, fix='The container is not the pinned toolchain (tools/toolchain_check.py); a repin does not fix this.')
+        # An input, compared in every tree: tools/toolchain_check.py verify has already compared the container's version lines with
+        # it before build.py runs. A new LLVM version is a change of its own (README, Toolchain).
+        pin(spec, 'toolchain', versions, False, fix='The container is not the pinned toolchain (tools/toolchain_check.py).')
     animation = animation_asset()
     identity, identity_sha = build_input_identity(spec, versions, flags, sha(animation.read_bytes()))
     (out/'identity-inputs.json').write_text(json.dumps(identity,indent=2)+'\n')
@@ -1323,7 +1376,7 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     # Finish the six companion images before linking the AP, including a
     # patched BTH if present. A fresh object is made for every build.
     if 'bth' in spec:
-        stock['nuttx_bth.bin'] = build_bth(stock['nuttx_bth.bin'], spec['bth'], llvm, out, repin, stock_base(spec))
+        stock['nuttx_bth.bin'] = build_bth(stock['nuttx_bth.bin'], spec['bth'], llvm, out, bth_record, stock_base(spec))
     if base_name == '1.0.7.22':
         objects.append(recovery_object(stock, rows, objects, llvm, flags, out))
     elf = out/'module.elf'
@@ -1352,8 +1405,8 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     module_va = int(spec['moduleVA'],16)
     assert symbols['__module_start'] == module_va, 'pin mismatch: moduleVA'
     assert symbols['__module_end'] - module_va == len(module)
-    pin(spec,'moduleBytes',len(module),out_pins)
-    pin(spec,'moduleSHA256',sha(module),out_pins)
+    pin(spec,'moduleBytes',len(module),record)
+    pin(spec,'moduleSHA256',sha(module),record)
     base = stock['nuttx_ap.bin']; at = module_va-FLASH
     assert at == len(base)-8, 'moduleVA must be the stock AP end minus its 8-byte trailer'
     cap = ap_cap(base_name)
@@ -1383,7 +1436,7 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
                 assert module[off:off+len(old)] == old
                 assert decode(trampoline+len(old),module[off+len(old):off+len(old)+4]) == ('bw',address+len(old))
         assert len(new) == len(old)
-        pin(e,'after',new.hex(),out_pins,'edit %s after' % e['role'])
+        pin(e,'after',new.hex(),record,'edit %s after' % e['role'])
         ap[offset:offset+len(new)] = new
     assert len(ap) < cap
     if base_name == '1.0.7.22':
@@ -1391,8 +1444,8 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
         if pos < at or ap[pos:pos+RECOVERY_TABLE_BYTES] != recovery_table(stock, rows, len(ap)):
             raise ValueError('recovery: final layout drift or stale table at the linked symbol')
     assert cap - len(ap) == room['moduleHeadroom']
-    pin(spec,'APBytes',len(ap),out_pins)
-    pin(spec,'APSHA256',sha(ap),out_pins)
+    pin(spec,'APBytes',len(ap),record)
+    pin(spec,'APSHA256',sha(ap),record)
     stock['nuttx_ap.bin'] = bytes(ap)
     for row in rows:
         if row['Name'] in changed_payloads(spec):
@@ -1402,11 +1455,12 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     write_archive(archive, stock)
     content = archive.read_bytes()
     for key,value in [('bytes',len(content)),('sha256',sha(content)),('md5',sha(content,'md5'))]:
-        pin(spec['archive'],key,value,out_pins,'archive.'+key)
+        pin(spec['archive'],key,value,record,'archive.'+key)
     result = audit(stock_path,archive,spec,twin)
     (out/'audit.json').write_text(json.dumps(result,indent=2)+'\n')
-    if repin:
-        # ensure_ascii=False: the file keeps its own characters (a § in newOnly's note), so a repin's diff shows only pins.
+    if not twin:
+        # The record of this build: the inputs and what they made. In a recorded tree it is that tree's own build-inputs.json.
+        # ensure_ascii=False: the file keeps its own characters.
         (out/'build-inputs.pinned.json').write_text(json.dumps(spec,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     return result
 
@@ -1427,11 +1481,11 @@ def main():
     parser.add_argument('--show',choices=('base','stock-zip','archive-name','emu-only'))
     parser.add_argument('--base',choices=STOCK_BASES);parser.add_argument('--inputs',type=Path)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--repin',action='store_true');mode.add_argument('--compile-only',action='store_true')
+    mode.add_argument('--compile-only',action='store_true')
     mode.add_argument('--inject-twin',type=int,metavar='N',default=0,help='a fault-injection twin (TB_INJECT N): INJECT name, never pinned')
     args = parser.parse_args()
     if args.show:
-        if any((args.stock,args.audit,args.llvm_bin,args.out,args.repin,args.compile_only,args.inject_twin)):
+        if any((args.stock,args.audit,args.llvm_bin,args.out,args.compile_only,args.inject_twin)):
             parser.error('--show takes only --base and --inputs')
         if args.base and args.show not in ('stock-zip','archive-name'):
             parser.error('--base applies only to --show stock-zip and --show archive-name')
@@ -1439,10 +1493,10 @@ def main():
     if args.base or args.inputs: parser.error('--base and --inputs apply only to --show')
     if not args.stock: parser.error('--stock is required')
     spec = json.loads((HERE/'build-inputs.json').read_text())
-    if args.audit: result = audit(args.stock,args.audit,spec)
+    if args.audit: result = audit(args.stock,args.audit,build_record(args.audit,spec))
     else:
         assert args.llvm_bin and args.out
-        result = build(args.stock.resolve(),args.llvm_bin.resolve(),args.out.resolve(),args.repin,args.compile_only,args.inject_twin)
+        result = build(args.stock.resolve(),args.llvm_bin.resolve(),args.out.resolve(),args.compile_only,args.inject_twin)
     print(json.dumps(result,indent=2))
 
 

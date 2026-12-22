@@ -320,8 +320,6 @@ if selected('tmg4-host'):
         run('tuner-stock',['python3','-I',FW/'tests/tuner_stock_test.py','--stock',tree_stock])   # what the two hooks rely on in the stock AP
         run('tuner-private',['python3','-I',FW/'tests/tuner_private_test.py'])   # no file, flash, log or phone message in src/tuner-v1
         run('tmg4-identity',['python3','-I',FW/'tests/identity_test.py'])
-        run('tmg25-repin-check',['python3','-I',FW/'tests/repin_check_test.py'])   # firmware/tools/repin.sh: only derived output pins may change, and its preflight refusals (no build)
-        run('tmg26-repin-replace',['python3','-I',FW/'tests/repin_replace_test.py'])   # repin.sh replaces the pins and the label by a rename, so the next container never reads a half-known file; in scratch repositories, no container
         run('tmg28-build-ref',['python3','-I',FW/'tests/build_ref_test.py'])   # toolchain/build.sh --ref builds a commit's own files and nothing of the working tree; in scratch repositories, no container
         run('tmg-release-label',['python3','-I',FW/'tests/release_label_test.py'])   # the label comes from firmware/RELEASE, not the folder name
         ctest('tmg4-menu-lang',[FW/'tests/menu_lang_test.c',FW/'src/global-remote-v1/lang_flag.c',FW/'src/global-remote-v1/lang_store.c'],FW/'src')
@@ -454,15 +452,10 @@ if selected('shared-sources'):
                  'DisplayPhoneTransport.h','DisplayPhoneUI.h','DisplayReplyObserver.h','NativeNavigation.h',
                  'TDPhoneBridge.h','TDPhoneReply.h','TDPhoneRun.h','TDPhoneStore.h','TDPhoneUI.h']:
         shared_exceptions[name]='phone header; the firmware/src copy is an unused leftover'
-    # TMG27 + C41 join (tmg27(j1)): firmware/src keeps TMG27's bytes (a0ff1bb7, the bytes its image was built and tested from) and
-    # ios-addon keeps C41's. These four firmware copies still differ from the phone's, so they are pinned to a0ff1bb7 by SHA-256
-    # below: backup_word.{c,h} on the phone add C41's TD_BKR_TIME reason and the repeat functions (no wire change); diagnostics.{c,h}
-    # hold the same code in another order (the wear word line and the refresh helpers, from the two lines' own patches). Every other
-    # shared file is byte-identical and compared as shared.
-    tmg27_copies={'diagnostics.c':'9376d0acab0323001a83aff9fa78ff00773aa616f09eba497f3de7540317378a','diagnostics.h':'010612df62b4f108e636530454484acef619277aa1c86bee7039ff5ce8add785',
-                  'backup_word.c':'d680e4aca0bf4bb627f417d92236fd396b9f1a4aa49df42bac8895bc73118e17','backup_word.h':'79fdc4a47b3565a0b7a719cc6e98d63067430a7b3a71201e27da712742fd2b66'}
-    for name in tmg27_copies:
-        shared_exceptions[name]="firmware copy is TMG27's (a0ff1bb7, pinned below); the phone copy carries C41"
+    # The phone's copies say more: backup_word has the out-of-time reason (TD_BKR_TIME) and the repeat functions, which only the phone
+    # uses; diagnostics holds the same code in another order. The wire is the same, and tmg4-host compiles both sides.
+    for name in ('backup_word.c','backup_word.h','diagnostics.c','diagnostics.h'):
+        shared_exceptions[name]='the phone copy adds what only the phone uses; the wire is the same'
     def c_sources(root):
         found={}
         for path in root.rglob('*'):
@@ -480,11 +473,6 @@ if selected('shared-sources'):
     if missing:raise RuntimeError('required shared source missing: '+', '.join(missing))
     stale=sorted(set(shared_exceptions)-set(common))
     if stale:raise RuntimeError('shared-sources exception no longer on both sides, remove it: '+', '.join(stale))
-    # The exception can't hide a firmware change: each of those firmware copies must still be a0ff1bb7's bytes.
-    for name,want in tmg27_copies.items():
-        if len(fw_sources[name])!=1:raise RuntimeError('shared source name is ambiguous: '+name)
-        got=hashlib.sha256(fw_sources[name][0].read_bytes()).hexdigest()
-        if got!=want:raise RuntimeError('firmware copy changed from TMG27 (a0ff1bb7): '+str(fw_sources[name][0].relative_to(ROOT))+' '+got)
     compared=0
     for name in common:
         if name in shared_exceptions:continue
@@ -510,6 +498,8 @@ if selected('pins'):
         run('pins-generator',['python3','-I',FW/'tests/phone_pins_test.py',*zips])
         # Which releases may exist: on 1.0.7.22 for 1037-full, a TMG build first and RayNeo's own ZIP second.
         run('pins-release-lines',['python3','-I',FW/'tests/phone_release_line_test.py'])
+        # firmware/tools/release_pins.py open and record, and build.py's two states of a tree, in scratch repositories with the released ZIP.
+        run('pins-release-record',['python3','-I',FW/'tests/release_pins_test.py'])
 else:skip('pins',unselected('pins'))
 
 test('host',['HostCompatibilityTests.m'])

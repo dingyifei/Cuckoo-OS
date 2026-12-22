@@ -1,7 +1,7 @@
 #ifndef TURBO_BACKUP_WORD_H
 #define TURBO_BACKUP_WORD_H
 /* The phone's reading of the backup status word. Since C41 not byte for byte the firmware's copy (TMG27's firmware/src/diagnostics-v1,
- * pinned as an exception in test.py): this one adds TD_BKR_TIME and the repeat functions. The verdict follows
+ * listed as an exception in test.py): this one adds TD_BKR_TIME and the repeat functions. The verdict follows
  * the OTA installer's own usability checks, in the order the installer meets them; see backup_probe.c for the list. */
 #include "diagnostics.h"
 enum TDBackupVerdict {
