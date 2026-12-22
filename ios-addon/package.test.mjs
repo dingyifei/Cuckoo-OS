@@ -835,6 +835,9 @@ test('turbo-package.sh builds the addon fresh with the requested flags before si
  assert.match(stop,/exit 0$/);assert.ok(buildOnly<wrapper.indexOf('\nFINAL=$TURBO_INPUTS/package\n'));
  // The output path is settled, and refused when it is taken, before the identity is used.
  assert.ok(pos('\ncheck_final\n# Built')<pos('\nOUT=$STAGE/package\n')&&pos('\nOUT=$STAGE/package\n')<sign);assert.doesNotMatch(wrapper,/package-logs|signed-\$/);
+ // The move: the final folder is checked again, signals are held, and only then the two folders change places in one step (RENAME_SWAP is 2).
+ const again=pos('\nrm -rf "$OUT/logs/addon"\n'),recheck=wrapper.indexOf('\ncheck_final\n',again),hold=wrapper.indexOf("\ntrap '' HUP INT TERM\n",recheck);
+ assert.ok(again<recheck&&recheck<hold&&hold<pos('.renamex_np(os.fsencode(new),os.fsencode(final),2)'));
  // The gate's default build must have no recorder at all.
  assert.match(gate,/\n  bash "\$REPO\/scripts\/wirelog-absent\.sh" "\$addon"\n/);
  assert.match(addonCheck,/bash "\$REPO\/scripts\/wirelog-absent\.sh" "\$ADDON"/);
@@ -1291,7 +1294,8 @@ test('turbo-package.sh: which ZIP a release needs comes from its entry; a missin
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 // Where a package run writes: the script itself in a made-up repo and inputs folder. The build, package.mjs, nm, unzip, the Xcode tools and
-// codesign are stand-ins; the codesign one only notes its calls, so nothing is signed.
+// codesign are stand-ins; the codesign one only notes its calls, so nothing is signed. STAND_IN_FAIL names the step that goes wrong; the
+// python3 and rm stand-ins run the real tool and add what another process or a second signal does at that moment.
 test('turbo-package.sh: one output folder, replaced only by a package that passed; --out takes a new path; --build-only leaves nothing',()=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'package-output-')),at=(...p)=>path.join(root,...p),inputs=at('inputs'),tmp=at('tmp'),calls=at('codesign-calls');
  const put=(p,text,mode=0o644)=>{fs.mkdirSync(path.dirname(at(p)),{recursive:true});fs.writeFileSync(at(p),text);fs.chmodSync(at(p),mode);};
@@ -1303,13 +1307,22 @@ test('turbo-package.sh: one output folder, replaced only by a package that passe
 const out=process.argv[process.argv.indexOf('--out')+1],ipa=process.env.STAND_IN_IPA,fail=process.env.STAND_IN_FAIL;
 fs.mkdirSync(out);fs.mkdirSync(out+'/Payload/Runner.app',{recursive:true});
 fs.writeFileSync(out+'/Payload/Runner.app/Info.plist','<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>TIOHostProfile</key><string>ios1021-download</string></dict></plist>');
-if(fail==='package')process.exit(1);if(fail==='signal')process.kill(process.ppid,'SIGTERM');
+if(fail==='package')process.exit(1);if(fail==='link'){const fixed=process.env.TURBO_INPUTS+'/package';fs.renameSync(fixed,fixed+'-moved');fs.symlinkSync(fixed+'-moved',fixed);}if(fail==='signal')process.kill(process.ppid,'SIGTERM');
 fs.writeFileSync(out+'/signing-entitlements.plist','x');fs.writeFileSync(out+'/TurboIO-local-only.ipa',ipa);
 fs.writeFileSync(out+'/report.json',JSON.stringify({status:'SIGNED_NOT_DEVICE_ACCEPTED',hostProfile:'ios1021-download',flashAuthorized:false,firmwareBundled:false,routePatched:false,experimentalOTA:false,ipaSHA256:fail==='report'?'0':createHash('sha256').update(ipa).digest('hex')}));
 `);
  put('bin/nm',`#!/bin/bash\nprintf '0 T %s\\n' ${packaging.DOWNLOAD_ONLY_GUARD_SYMBOLS.join(' ')}\n`,0o755);
- put('bin/codesign',`#!/bin/bash\necho "$1" >>'${calls}'\n`,0o755);
- for(const tool of ['unzip','xcodebuild','xcrun'])put('bin/'+tool,'#!/bin/bash\n',0o755);
+ put('bin/codesign',`#!/bin/bash\necho "$1" >>'${calls}'\n[[ "$STAND_IN_FAIL $1" != 'codesign --verify' ]]\n`,0o755);
+ put('bin/unzip','#!/bin/bash\n[[ $STAND_IN_FAIL != unzip ]]\n',0o755);
+ put('bin/rm',`#!/bin/bash\n[[ "$STAND_IN_FAIL $*" != 'signal '*.unfinished.* ]] || kill -TERM $PPID $$\nexec /bin/rm "$@"\n`,0o755);
+ put('bin/python3',`#!/bin/bash
+export PATH=\${PATH#*:}
+[[ "$1 $2" == '-I -' ]] || exec python3 "$@"   # the move: -I - <new> <final> ...
+[[ $STAND_IN_FAIL != late ]] || { mkdir "$4"; echo mine >"$4/notes.txt"; }
+python3 "$@" || exit 1
+[[ $STAND_IN_FAIL != overlap ]] || { echo other >"$4/logs/report.log"; echo other >"$4/logs/harness-report.json"; }
+`,0o755);
+ for(const tool of ['xcodebuild','xcrun'])put('bin/'+tool,'#!/bin/bash\n',0o755);
  put('inputs/profile','');fs.mkdirSync(at('inputs/Runner.app'));fs.mkdirSync(tmp);
  put('inputs/package.env',`TURBO_PROFILE='${inputs}/profile'\nTURBO_SIGN_ID=none\nTURBO_DEVICE=none\nTURBO_APP1021='${inputs}/Runner.app'\n`);
  const start=names(inputs),fixed=path.join(inputs,'package');
@@ -1328,21 +1341,32 @@ fs.writeFileSync(out+'/report.json',JSON.stringify({status:'SIGNED_NOT_DEVICE_AC
    assert.deepEqual(names(fixed),['TurboIO-local-only.ipa','logs','report.json','signing-entitlements.plist']);
    assert.deepEqual(names(inputs),[...start,'baseline','package'].sort());assert.deepEqual(names(tmp),[]);
    const logs=names(path.join(fixed,'logs'));assert.ok(logs.includes('report.log')&&logs.includes('addon-flags.txt')&&!logs.includes('addon'),logs.join());
-   const report=JSON.parse(fs.readFileSync(path.join(fixed,'logs/harness-report.json')));assert.equal(report.status,'PASS');assert.equal(report.output,fixed);assert.ok(report.stages.length>5);
+   const report=JSON.parse(fs.readFileSync(path.join(fixed,'logs/harness-report.json')));assert.equal(report.status,'PASS');assert.equal(report.output,fixed);assert.equal(report.label,'out-test');assert.ok(report.stages.length>5);
   }
   // A run that fails, early or at the last check, or is stopped, leaves the old package and removes its own folder.
   const before=names(inputs);
-  for(const step of ['package','report']){failed(run('three',[],step),new RegExp('PACKAGE FAIL: '+step+' '));assert.equal(ipa(fixed),'two');assert.deepEqual(names(inputs),before);}
+  for(const step of ['package','codesign','unzip','report']){failed(run('three',[],step),new RegExp('PACKAGE FAIL: '+step+' '));assert.equal(ipa(fixed),'two');assert.deepEqual(names(inputs),before);}
   failed(run('three',[],'signal'),/^logs: /,143);assert.equal(ipa(fixed),'two');assert.deepEqual(names(inputs),before);
+  // The fixed folder is checked again before the move: here it became a link during the run.
+  failed(run('three',[],'link'),/is not a package folder of this script/);assert.ok(fs.lstatSync(fixed).isSymbolicLink());assert.equal(ipa(fixed+'-moved'),'two');
+  fs.unlinkSync(fixed);fs.renameSync(fixed+'-moved',fixed);
+  // Another run that takes the folder over right after the move: this run prints its own digest and writes nothing more into the folder.
+  r=run('two',[],'overlap');assert.equal(r.status,0,r.stderr);assert.ok(r.stdout.includes('\nipaSHA256 '+createHash('sha256').update('two').digest('hex')+'\n'),r.stdout);
+  assert.equal(fs.readFileSync(path.join(fixed,'logs/harness-report.json'),'utf8'),'other\n');
   // --out: a new path gets the package and the fixed folder stays; a path that exists is refused before codesign runs.
   r=run('three',['--out','other']);assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.split('\n')[0],fs.realpathSync(root)+'/other');assert.equal(ipa(at('other')),'three');assert.equal(ipa(fixed),'two');
   fs.mkdirSync(at('empty'));fs.symlinkSync(at('nowhere'),at('link'));fs.writeFileSync(at('file'),'');
   for(const taken of ['other','empty','empty/','link','file']){failed(run('four',['--out',at(taken)]),/PACKAGE FAIL: output already exists\n/);assert.ok(!fs.existsSync(calls),taken);}
+  // A path that is taken only just before the move is refused too, and so is one inside the fixed folder, which the next run would replace.
+  failed(run('four',['--out',at('late')],'late'),/PACKAGE FAIL: cannot move the package to /);assert.deepEqual(names(at('late')),['notes.txt']);fs.rmSync(at('late'),{recursive:true});
+  for(const inside of ['mine','logs/mine']){failed(run('four',['--out',path.join(fixed,inside)]),/PACKAGE FAIL: --out is inside /);assert.ok(!fs.existsSync(calls),inside);}
   failed(run('four',['--out',at('nowhere/x')]),/the folder that --out goes into does not exist/);
   assert.equal(ipa(at('other')),'three');assert.deepEqual(names(at('empty')),[]);assert.deepEqual(names(root),['bin','empty','file','inputs','link','other','repo','tmp']);
   // The fixed folder is replaced only when it is a real folder with a package in it.
   fs.renameSync(fixed,at('moved'));fs.symlinkSync(at('moved'),fixed);failed(run('four'),/is not a package folder of this script/);assert.ok(!fs.existsSync(calls));assert.equal(ipa(at('moved')),'two');
-  fs.unlinkSync(fixed);fs.mkdirSync(fixed);fs.writeFileSync(path.join(fixed,'notes.txt'),'mine');failed(run('four'),/is not a package folder of this script/);assert.ok(!fs.existsSync(calls));assert.deepEqual(names(fixed),['notes.txt']);
+  fs.unlinkSync(fixed);
+  for(const file of ['notes.txt','report.json','TurboIO-local-only.ipa']){
+   fs.mkdirSync(fixed);fs.writeFileSync(path.join(fixed,file),'mine');failed(run('four'),/is not a package folder of this script/);assert.ok(!fs.existsSync(calls));assert.deepEqual(names(fixed),[file]);fs.rmSync(fixed,{recursive:true});}
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 // The check that turbo-package.sh makes on the signed IPA, cut out of the script and run on made-up packages: C39's two ZIPs, C40's one

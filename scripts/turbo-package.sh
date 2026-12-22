@@ -27,7 +27,7 @@ apple_args=()
 # --build-only: build and check the addon as a package run would, then stop before
 # anything touches the signing identity or writes a package.
 # The package goes to $TURBO_INPUTS/package, the same folder every run: the new package takes the old one's place only after
-# it passed every check. --out <new-directory> puts it there instead. The label names the run in the logs and timings.
+# it passed every check. --out <new-directory> puts it there instead. The label names the run in its report and the timings.
 host=''
 release=''
 wire_log=0
@@ -73,20 +73,29 @@ active=setup
 status=FAIL
 FINAL=''   # the package's folder
 STAGE=''   # the unfinished folder next to it
-finish() {
-  local rc=$?
-  trap - EXIT
-  [[ -z $STAGE ]] || rm -rf "$STAGE" || true
-  python3 - "$REPORT" "$started" "$status" "$rc" "$active" "$FINAL" <<'PY'
+# write_report <harness-report.json> <status> <exit code> <stage>: the run's result.
+write_report() {
+  python3 - "$1" "$started" "$2" "$3" "$4" "$FINAL" "$label" <<'PY'
 import json,os,sys,time
-path,start,status,code,stage,out=sys.argv[1:]
+path,start,status,code,stage,out,label=sys.argv[1:]
 with open(path) as stream: data=json.load(stream)
-data.update(status=status,passed=status=='PASS',exitCode=int(code),stage=stage,
+data.update(label=label,status=status,passed=status=='PASS',exitCode=int(code),stage=stage,
             seconds=round(time.monotonic()-float(start),3),output=out if status=='PASS' else '',deviceIO=False)
 with open(path+'.tmp','w') as stream: json.dump(data,stream,indent=2); stream.write('\n')
 os.replace(path+'.tmp',path)
 PY
-  if [[ $status == PASS ]]; then rm -rf "$WORK_LOGS"; else printf 'logs: %s\n' "$LOG_DIR" >&2; fi
+}
+finish() {
+  local rc=$?
+  trap - EXIT
+  trap '' HUP INT TERM   # a second Ctrl-C must not cut the cleanup short
+  [[ -z $STAGE ]] || rm -rf "$STAGE" || true
+  if [[ $status == PASS ]]; then
+    rm -rf "$WORK_LOGS"
+  else
+    printf 'logs: %s\n' "$LOG_DIR" >&2
+    write_report "$REPORT" "$status" "$rc" "$active"
+  fi
 }
 trap finish EXIT
 trap 'exit 130' INT
@@ -284,7 +293,13 @@ else
 fi
 FINAL=$TURBO_INPUTS/package
 if [[ -n $out_dir ]]; then
-  parent=$(cd "$(dirname "$out_dir")" 2>/dev/null && pwd) || { echo 'PACKAGE FAIL: the folder that --out goes into does not exist' >&2; exit 1; }
+  parent=$(cd "$(dirname "$out_dir")" 2>/dev/null && pwd -P) || { echo 'PACKAGE FAIL: the folder that --out goes into does not exist' >&2; exit 1; }
+  # A run without --out replaces the fixed folder whole, so a package put inside it would be lost.
+  above=$parent
+  while [[ $above != / ]]; do
+    [[ ! $above -ef $FINAL ]] || { printf 'PACKAGE FAIL: --out is inside %s, which the next run replaces\n' "$FINAL" >&2; exit 1; }
+    above=$(dirname "$above")
+  done
   FINAL=$parent/$(basename "$out_dir")
 fi
 # --out must be a new path. The fixed folder may exist, but only as a real folder that holds a package.
@@ -413,21 +428,25 @@ active=output
 rm -rf "$OUT/Payload"
 cp -Rp "$LOG_DIR" "$OUT/logs"
 rm -rf "$OUT/logs/addon"
+# Everything the run still says or records about the package is settled before the move: after it, another run may replace the folder.
+ipa_sha=$(cat "$OUT/logs/report.log")
+contents=''
+[[ $stock_only == 0 ]] || contents=$(python3 -I -c 'import json,sys;c=json.load(open(sys.argv[1]))["contents"];print(c["en"]);print(c["zh"])' "$OUT/report.json")
+write_report "$OUT/logs/harness-report.json" PASS 0 complete
 check_final
-# From here the run ends within a moment; a signal must not cut the move off from its report.
+# From here the run ends within a moment; a signal must not cut the move off from its result.
 trap '' HUP INT TERM
 # An existing package changes places with the new one in one step (renamex_np, RENAME_SWAP), so the final folder always holds
-# a whole package; finish then removes the old one with STAGE.
-python3 -I - "$OUT" "$FINAL" <<'PY' || { printf 'PACKAGE FAIL: cannot move the package to %s\n' "$FINAL" >&2; exit 1; }
+# a whole package; finish then removes the old one with STAGE. With --out nothing is replaced: a plain rename fails when
+# something has taken the path since the check (an empty folder holds nothing to lose).
+python3 -I - "$OUT" "$FINAL" "$out_dir" <<'PY' || { printf 'PACKAGE FAIL: cannot move the package to %s\n' "$FINAL" >&2; exit 1; }
 import ctypes,os,sys
-new,final=sys.argv[1:]
-if not os.path.lexists(final): os.rename(new,final)
+new,final,out=sys.argv[1:]
+if out or not os.path.lexists(final): os.rename(new,final)
 elif ctypes.CDLL(None,use_errno=True).renamex_np(os.fsencode(new),os.fsencode(final),2): sys.exit(os.strerror(ctypes.get_errno()))
 PY
-LOG_DIR=$FINAL/logs
-REPORT=$LOG_DIR/harness-report.json
 status=PASS
 active=complete
 printf '%s\n' "$FINAL"
-printf 'ipaSHA256 %s\n' "$(cat "$LOG_DIR/report.log")"
-[[ $stock_only == 0 ]] || python3 -I -c 'import json,sys;c=json.load(open(sys.argv[1]))["contents"];print(c["en"]);print(c["zh"])' "$FINAL/report.json"
+printf 'ipaSHA256 %s\n' "$ipa_sha"
+[[ -z $contents ]] || printf '%s\n' "$contents"
