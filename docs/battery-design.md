@@ -99,7 +99,7 @@ Whether capacity (about 120 to 130 mAh) and the cycle count look sane, the sign 
 
 ## 7. Charge hold (TMG19, measurement only)
 
-Written for TMG19 and C28 from the charge-limit proposal and its independent check (private working notes `HOLD-BUILD-PROPOSAL.md` and `HOLD-BUILD-CHECK.md`). The owner approved the plan on 2026-11-28: one flash with the readout and the hold together, a 10 minute cap, and the test order in the firmware README's [TMG19 device check](../ios-addon/RELEASE.md#tmg19-device-check). Nothing here has run on the glasses.
+Written for TMG19 and C28 from the charge-limit proposal and its independent check (private working notes `HOLD-BUILD-PROPOSAL.md` and `HOLD-BUILD-CHECK.md`). The owner approved the plan on 2026-11-28: one flash with the readout and the hold together, a 10 minute cap, and the [test order](#test-order-and-result) below. The owner ran it with C28 on 2026-11-30; charging came back after each hold.
 
 **What it does.** While a charge source is present, stock writes Status := 0xffdf to each MAX17335 every 500 ms (the keep-alive). The vendor configuration sets parallel mode (nPackCfg.ParEn), and in that mode the chip blocks its charge switch 1.4 s after the keep-alive stops. A hold skips the keep-alive. It writes nothing to the chips, and stock's voltage and current settings, its 45 to 60 °C rule and its low-battery shutdown are untouched. The hold can only remove charge.
 
@@ -133,18 +133,30 @@ Nothing branches into the relocated instructions. The rebase table derives the s
 **Side effects, from the check.**
 
 - While a hold runs, stock's 500 ms write-protect re-lock and about seven bus transfers per chip per period do not happen. Write protection is a register guard, not a battery protection.
-- The keep-alive also governs the discharge block when Config2.BlockDis is 1. Stock never sets that bit, the readout shows it, and the glasses refuse a HOLD while it is on (above). Step 17 also stops if it is on.
-- With nProtCfg.ChgWDTEn on, a hold longer than about 11 s can raise the charge watchdog (ChgWDT), and whether that clears by itself is as unproven as BlockChg. Step 17 stops if it is on, on either side.
+- The keep-alive also governs the discharge block when Config2.BlockDis is 1. Stock never sets that bit, the readout shows it, and the glasses refuse a HOLD while it is on (above). Step 1 of the test order also stops if it is on.
+- With nProtCfg.ChgWDTEn on, a hold longer than about 11 s can raise the charge watchdog (ChgWDT), and whether that clears by itself is not known. Step 1 of the test order stops if it is on, on either side.
 - A hold at a full battery may make the chip drop its full-charge state, so charging restarts below 100 %, as after a replug. The tests stay at 40 to 70 %.
 - A gauge interrupt during a hold: stock's handler then clears the interrupt flags with a write to Status (0x00). On 1.0.6.11 it writes 0x0000 (0x1061d156). That also puts 0 in bit 5, the one bit that the keep-alive's 0xffdf clears, so one interrupt could feed a held chip once. On 1.0.7.22 it writes 0x0020 (0x1067605a), which puts 1 in bit 5, so an interrupt should no longer feed a held chip. The written values are read in both images; what the chip does with them is inferred and not yet seen on glasses.
 
-**Not proven: that charging comes back.** No datasheet sentence says a charge block clears when the keep-alive returns. Stock never clears ProtStatus.BlockChg.
+**That charging comes back** was seen on the owner's glasses (below), but no datasheet sentence says a charge block clears when the keep-alive returns. Stock never clears ProtStatus.BlockChg.
 
 The check found indirect evidence: stock itself goes from unfed to fed, with no BlockChg clear, on every plug-in and every boot on a charger. If the block latched, stock glasses would not charge after a plug-in. That lowers the risk but does not remove it, because a hold interrupts charging partway, which may not behave like a plug-in.
 
-So the first device step is a 10 s hold with the owner watching, and nothing longer runs before charging is seen to return.
+So the first hold on a pair of glasses is a 10 s one with the owner watching, and nothing longer runs before charging is seen to return.
 
 **Phone.** From TMG19 glasses the battery pages read 6 pages per side. Developer › Battery lab shows average current, ParEn, BlockDis, ChgWDTEn, the charge switch (CHGs) and BlockChg per side. A "Measurement: hold charging" section has the rows "Hold" and "Last hold ended", Hold for 10 s / 60 s / 10 min (each confirmed once with the test conditions) and Resume charging now. The two hold rows show the last HOLD or RELEASE reply only; refreshing the page reads the registers, not the hold state. The section footer says so, says when a hold ends and how to see that it has (the register rows come back; Resume then shows the reason), and says the glasses refuse a hold when a discharge block is on; an `UNSAFE` reply has its own message. The left side's footer gives the time of the last readout.
+
+### Test order and result
+
+Every step is the owner's own action, on the charging clip, never in the case, with the battery at 40 to 70 %.
+
+1. **Readout only.** Read the Battery page off and on the clip. **Stop if ParEn is off, BlockDis is on, or ChgWDTEn is on, on either side:** the hold can't work, could lift a discharge block, or could raise the charge watchdog.
+2. **A 10 s hold.** Refresh the page before, during and after. While held, the charge switch is off, BlockChg is on, Current is about 0, and ProtAlrt and Status.PA stay 0.
+3. **Charging comes back** within about 30 s of the end: the charge switch on, BlockChg off, Current as before. No longer hold before this passes.
+4. **Then 60 s, then 10 min.** Take the glasses off the clip during a hold for at least 2 s, put them back and tap "Resume charging now". "Last hold ended" must read "Off the charger".
+5. **If charging does not come back** after the glasses were off the clip and after a restart, stop and report. Clearing a stuck block would need a chip write, which needs its own proposal and the owner's word.
+
+The owner ran this with C28 and TMG19 on 2026-11-30. The readout passed step 1, and the 10 s, 10 min, Resume and off-the-clip checks passed: charging came back after each hold with no chip write. The 10 s hold ran at about 90 %, not at 40 to 70 %, and the raw protection rows were not captured. Two readings were left open: 238.7 mA on one side before the 10 min hold (about 2C), and a recorded maximum of 4.58 V on both sides.
 
 
 ## 8. Battery log (C29, phone only)
@@ -198,7 +210,7 @@ Asked for by the owner on 2026-11-24 (stop at about 80 %), designed in decomp `b
 
 **The seventh page.** TMG20's readout adds page 6: nChgCfg0, nStepCurr, nStepVolt, nIChgCfg1, nVChgCfg2, nIChgCfg2, nChgCfg1 and nRSense, the chip's stored configuration of the charge steps (R8: the 240 / 120 mA and 4350 / 4425 mV steps the C29 log shows are the chip's own, after stock releases its 72 mA start-up profile). Read-only secondary-address reads through the same primitive; a sample grows from 12 to 14 replies (the C29 log's 6-page samples took about 1.8 s).
 
-**On the device** (the owner's check of 2026-12-02 and 03, on the clip; the results are in [RELEASE.md](../ios-addon/RELEASE.md#device-check-c31--tmg20)):
+**On the device** (the owner's check of 2026-12-02 and 03, on the clip, with C31 and TMG20; the full results are in git, `git show 2cf3edb4:ios-addon/RELEASE.md`):
 - Each side stopped at 80 % shown (75.9 % chip) and held for about 19 minutes in all, the longest stretch about 14 minutes. Current stayed within a few mA, the level was flat, and the temperature fell. ProtStatus read 0x0080 (BlockChg) while held.
 - After a glasses restart, the phone sent the limit again 0.2 s after the first sample that showed it off, and the next sample showed both sides held.
 - Off the clip and back on at the limit: held at once.
