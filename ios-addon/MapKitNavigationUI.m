@@ -458,7 +458,7 @@ static NSString *LensSymbol(NSInteger icon){
     [self.search resignFirstResponder];self.results.hidden=YES;if(self.service.navigating){[self alert:TIOText(@"nav.alert.endFirst.title") message:TIOText(@"nav.alert.endFirst.dest")];return;}
     [[[MKLocalSearch alloc]initWithRequest:request] startWithCompletionHandler:^(MKLocalSearchResponse *response,NSError *error){
         MKMapItem *item=response.mapItems.firstObject;if(!item){[self alert:TIOText(@"nav.alert.noResults.title") message:TIOText(@"nav.alert.noResults.message")];return;}
-        [self setDestination:item name:item.name?:TIOText(@"nav.dest.default")];
+        [self setDestination:item name:item.name key:/*i18n:id*/@"nav.dest.default"];
     }];
 }
 - (void)longPress:(UILongPressGestureRecognizer *)g{
@@ -467,10 +467,12 @@ static NSString *LensSymbol(NSInteger icon){
     if(self.pickingStart){self.pickingStart=NO;[self.service setSimulationStart:c];self.service.simulationChosen=YES;
         if(self.startPin)[self.map removeAnnotation:self.startPin];self.startPin=[MKPointAnnotation new];self.startPin.coordinate=c;self.startPin.title=TIOText(@"nav.pin.simStart");[self.map addAnnotation:self.startPin];
         if(self.service.destination)[self plan];else{self.service.note=TIOText(@"nav.note.startSet");[self refresh];}return;}
-    [self setDestination:[[MKMapItem alloc]initWithPlacemark:[[MKPlacemark alloc]initWithCoordinate:c]] name:TIOText(@"nav.dest.pin")];
+    [self setDestination:[[MKMapItem alloc]initWithPlacemark:[[MKPlacemark alloc]initWithCoordinate:c]] name:nil key:/*i18n:id*/@"nav.dest.pin"];
 }
-- (void)setDestination:(MKMapItem *)item name:(NSString *)name{
-    [self.service setDestination:item name:name];self.search.text=name;
+// key: our words for a destination without a name.
+- (void)setDestination:(MKMapItem *)item name:(NSString *)name key:(NSString *)key{
+    if(name)[self.service setDestination:item name:name];else [self.service setDestination:item nameKey:key];
+    name=self.service.destinationName;self.search.text=name;
     if(self.destinationPin)[self.map removeAnnotation:self.destinationPin];self.destinationPin=[MKPointAnnotation new];self.destinationPin.coordinate=item.placemark.coordinate;self.destinationPin.title=name;[self.map addAnnotation:self.destinationPin];
     [self plan];
 }
@@ -528,6 +530,7 @@ static NSString *LensSymbol(NSInteger icon){
     NSString *key=d[@"turnKey"];if(key.length)return TIONavWords(key,d[@"turnNumber"],TIOUILanguage());
     return d[@"icon"]?TurnText([d[@"icon"] integerValue]):TIOText(@"nav.turn.follow");
 }
+- (NSString *)roadTextFor:(NSDictionary *)d{return d[@"roadKey"]?TIOText(d[@"roadKey"]):d[@"road"]?:@"";}
 - (NSString *)tripLineForSeconds:(double)sec meters:(double)meters{
     return [NSString stringWithFormat:@"%@ · %@ · %@",Minutes(sec),Meters(meters),Clock(sec)];
 }
@@ -536,7 +539,7 @@ static NSString *LensSymbol(NSInteger icon){
     TIONavigationService *s=self.service;if(!s.guide)return nil;
     NSDictionary *d=s.display;NSInteger icon=TIOGuideIconUnknown;NSString *turn=@"",*road=@"",*passing=@"";double meters=0,seconds=0,total=0;NSArray *here=nil;
     if(s.navigating&&d){
-        icon=[d[@"icon"] integerValue];turn=[self turnTextFor:d];road=d[@"road"]?:@"";passing=[d[@"tnrPassingName"] length]?[NSString stringWithFormat:FormatText(/*i18n:id*/@"nav.passing"),d[@"tnrPassingName"]]:d[@"tnrPassing"]?:@"";meters=[d[@"meters"] doubleValue];
+        icon=[d[@"icon"] integerValue];turn=[self turnTextFor:d];road=[self roadTextFor:d];passing=[d[@"tnrPassingName"] length]?[NSString stringWithFormat:FormatText(/*i18n:id*/@"nav.passing"),d[@"tnrPassingName"]]:d[@"tnrPassing"]?:@"";meters=[d[@"meters"] doubleValue];
         seconds=[d[@"remainingSeconds"] doubleValue];total=[d[@"remainingMeters"] doubleValue];here=d[@"tnrLocation"];
     }else{
         NSArray *points=s.guide.points;
@@ -577,7 +580,7 @@ static NSString *LensSymbol(NSInteger icon){
     NSString *shut=s.nearby&&!s.areaAllowed?TIOText(@"nav.near.shutNote"):nil; // the glasses asked for the map without a route and show that it is off: why End is here, also with a route planned
     if(s.navigating&&d){
         self.titleLabel.text=[NSString stringWithFormat:@"%@ · %@",[self turnTextFor:d],Meters([d[@"meters"] doubleValue])];
-        NSString *road=d[@"road"];self.detailLabel.text=s.note?:(road.length?road:(s.simulated?TIOText(@"nav.detail.simulatedRoute"):TIOText(@"nav.turn.follow")));
+        NSString *road=[self roadTextFor:d];self.detailLabel.text=s.note?:(road.length?road:(s.simulated?TIOText(@"nav.detail.simulatedRoute"):TIOText(@"nav.turn.follow")));
         double sec=[d[@"remainingSeconds"] doubleValue];self.metricsLabel.text=[self metricsForSeconds:sec meters:[d[@"remainingMeters"] doubleValue]];
     }else if(s.guide&&!s.navigating){
         self.titleLabel.text=s.destinationName?:TIOText(@"nav.title.ready");self.detailLabel.text=shut?:s.note?:(sim?(s.hasSimStart?TIOText(@"nav.detail.simStart"):TIOText(@"nav.detail.simHere")):TIOText(@"nav.detail.live"));

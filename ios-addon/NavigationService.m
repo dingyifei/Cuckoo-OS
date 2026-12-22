@@ -143,6 +143,7 @@ static NSString *AppState(void){switch(UIApplication.sharedApplication.applicati
 @interface TIONavigationService()
 @property(nonatomic,readwrite) MKMapItem *destination;
 @property(nonatomic,readwrite,copy) NSString *destinationName;
+@property(copy) NSString *destinationKey;                // not nil: destinationName is our own text
 @property(nonatomic,readwrite) CLLocationCoordinate2D simStart,simPosition;
 @property(nonatomic,readwrite) BOOL hasSimStart,hasSimPosition;
 @property(nonatomic,readwrite) MKRoute *route;
@@ -242,7 +243,7 @@ static TIONavigationService *Shared;
 - (void)checkPage{if(self.pageVisible&&!self.delegate)[self pageClosed];}
 // What a new page started from when it held the trip itself: no destination, route, fix or notes.
 - (void)forgetPlan{
-    self.generation++;self.planning=NO;self.rerouting=NO;self.destination=nil;self.destinationName=nil;self.route=nil;self.guide=nil;self.hasSimStart=NO;
+    self.generation++;self.planning=NO;self.rerouting=NO;self.destination=nil;self.destinationName=self.destinationKey=nil;self.route=nil;self.guide=nil;self.hasSimStart=NO;
     self.fix=nil;if(!self.nearNote)self.note=nil;if(!self.nearby)self.display=nil;self.inBackground=NO;self.openMapsPending=NO;self.pendingAlert=nil;
     if(!self.nearby)self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.reroute=TIOGuideRerouteInitial();
 }
@@ -314,21 +315,24 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 - (void)checkPosition:(NSTimeInterval)now{
     NSDictionary *d=self.display;if(!self.navigating||self.simulated||self.arrived||!d)return;NSTimeInterval gone=now-self.lastFixAt;
     if([self endsWithoutGPS:now]){
-        NSMutableDictionary *f=[d mutableCopy];[f addEntriesFromDictionary:@{@"icon":@(TIOGuideIconArrive),@"meters":@0,@"road":self.destinationName?:@"",@"remainingMeters":@0,@"remainingSeconds":@0,@"tnrHold":@YES}];[f addEntriesFromDictionary:Turn(/*i18n:id*/@"nav.turn.arrive",nil)];
+        NSMutableDictionary *f=[d mutableCopy];[f addEntriesFromDictionary:@{@"icon":@(TIOGuideIconArrive),@"meters":@0,@"remainingMeters":@0,@"remainingSeconds":@0,@"tnrHold":@YES}];[self nameEndIn:f];[f addEntriesFromDictionary:Turn(/*i18n:id*/@"nav.turn.arrive",nil)];
         self.display=f;if(self.glassesStarted){self.seams.glassesOffer(f);self.offers++;}[self arriveWithFrame:f];return;}
     if(self.positionLost||gone<([d[@"navSpeed"] doubleValue]>3?kNoGPSMoving:kNoGPSSlow))return;
     self.positionLost=YES;self.note=TIOText(@"nav.note.weak");[self traceEvent:@"position-lost"];
     if(self.glassesStarted){
         // "No GPS" is what the glasses know the state by (nav_runtime.h), so it goes out as it is in every language; they show words of their own for
         // it. The turn moves to the line below, made again: the language can have changed since the last fix.
-        NSMutableDictionary *f=[d mutableCopy];NSString *key=d[@"turnKey"],*turn=key.length?TIONavWords(key,d[@"turnNumber"],TIOGlassesLanguage()):d[@"turn"],*road=d[@"road"];BOOL known=[d[@"icon"] integerValue]!=TIOGuideIconUnknown;
+        NSMutableDictionary *f=[d mutableCopy];NSString *key=d[@"turnKey"],*turn=key.length?TIONavWords(key,d[@"turnNumber"],TIOGlassesLanguage()):d[@"turn"],*road=d[@"roadKey"]?TIOGlassesText(d[@"roadKey"]):d[@"road"];BOOL known=[d[@"icon"] integerValue]!=TIOGuideIconUnknown;
         f[@"icon"]=@(TIOGuideIconUnknown);f[@"turn"]=@TN_NO_GPS;f[@"turnKey"]=f[@"turnNumber"]=nil;f[@"road"]=!known?@"":road.length?[NSString stringWithFormat:@"%@ · %@",turn,road]:turn;
         f[@"tnrHold"]=@YES;self.seams.glassesOffer(f);self.offers++;}
     [self changed];
 }
 
 #pragma mark Destination
-- (void)setDestination:(MKMapItem *)item name:(NSString *)name{self.destination=item;self.destinationName=name;}
+- (void)setDestination:(MKMapItem *)item name:(NSString *)name{self.destination=item;self.destinationName=name;self.destinationKey=nil;}
+- (void)setDestination:(MKMapItem *)item nameKey:(NSString *)key{[self setDestination:item name:TIOText(key)];self.destinationKey=key;}
+// The line under "Arrive" in a frame for the glasses: the name of the place, or our words for one without a name.
+- (void)nameEndIn:(NSMutableDictionary *)f{NSString *key=self.destinationKey;f[@"roadKey"]=key;f[@"road"]=key?TIOGlassesText(key):self.destinationName?:@"";}
 - (void)setSimulationStart:(CLLocationCoordinate2D)start{self.simStart=start;self.hasSimStart=YES;}
 - (void)clearSimulationStart{self.hasSimStart=NO;}
 
@@ -524,12 +528,13 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     // No new route to be had (no signal): the nearest turn of a route that is streets away would be a wrong turn here. Say how far off it is.
     BOOL lost=self.noRoute&&!self.rerouting&&!arrive;
     NSString *number=nil,*key=self.rerouting&&!arrive?/*i18n:id*/@"nav.turn.rerouting":lost?/*i18n:id*/@"nav.turn.offRoute":TIOGuideStepKey(self.guide,s.step,icon,&number);
-    NSString *road=icon==TIOGuideIconArrive?(self.destinationName?:@""):self.rerouting||lost?@"":TIOGuideManeuverRoad(self.guide,s.step);
+    NSString *road=icon==TIOGuideIconArrive||self.rerouting||lost?@"":TIOGuideManeuverRoad(self.guide,s.step);
     // Show the matched position when close to the route; the raw fix when clearly off it.
     BOOL matched=s.offRoute<=15;double plat=matched?s.lat:lat,plon=matched?s.lon:lon;
     NSArray *ahead=TIOGuideUpcoming(self.guide,s,512);
     NSMutableDictionary *f=[@{@"phase":@"navigating",@"icon":@(icon),@"meters":@(arrive?0:TIOGuideRoundMeters(lost?s.offRoute:p.toManeuver)),@"road":road,@"remainingMeters":@(arrive?0:TIOGuideRoundMeters(p.remainingMeters)),@"remainingSeconds":@(arrive?0:60*(long)ceil(p.remainingSeconds/60)),
         @"simulated":@(self.simulated),@"segment":@(s.step),@"observedAt":@(NSDate.date.timeIntervalSince1970),@"tnrSource":self.simulated?@"mapkit-simulation":@"mapkit-realtime"} mutableCopy];
+    if(icon==TIOGuideIconArrive)[self nameEndIn:f];
     [f addEntriesFromDictionary:Turn(key,number)];[f addEntriesFromDictionary:TNVNormalizeCoordinates(ahead)];
     f[@"navSpeed"]=@(isfinite(speed)&&speed>=0?speed:0);f[@"tnrLocation"]=@[@(plat),@(plon)];f[@"tnrLocationAt"]=@(self.simulated?now:now-MAX(0,-self.fix.timestamp.timeIntervalSinceNow));f[@"navHeading"]=@((unsigned)lround(TIOGuideHeading(course,speed,s.bearing))%360);
     f[@"tnrCurrentRoad"]=s.step>0?TIOGuideFullRoadName(self.guide.steps[s.step-1].instructions):(self.guide.initialRoad?:@"");
