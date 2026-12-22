@@ -45,15 +45,23 @@ static UITableViewCell *Cell(NSInteger section,NSInteger row){return [Page table
 static NSArray<NSString *> *Headers(void){NSMutableArray *a=[NSMutableArray new];for(NSInteger i=0;i<[Page numberOfSectionsInTableView:Page.tableView];i++)[a addObject:[Page tableView:Page.tableView titleForHeaderInSection:i]];return a;}
 // Every row's title and, where a switch stands in the row, the word "switch"; and the identifiers of the rows that act.
 static NSArray<NSString *> *Titles(void){NSMutableArray *a=[NSMutableArray new];for(NSInteger s=0;s<[Page numberOfSectionsInTableView:Page.tableView];s++)for(NSInteger r=0;r<[Page tableView:Page.tableView numberOfRowsInSection:s];r++){UITableViewCell *c=Cell(s,r);[a addObject:c.textLabel.text?:@""];if(c.accessibilityIdentifier)[a addObject:c.accessibilityIdentifier];if([c.accessoryView isKindOfClass:UISwitch.class])[a addObject:@"switch"];}return a;}
+// The row "Firmware and build", and what it says with a name and a code, without a counted answer, and while a question is out.
+static NSString *Firmware(void){return Cell(0,1).detailTextLabel.text;}
+static BOOL Runs(NSString *name,NSString *code){return [Firmware() isEqual:[NSString stringWithFormat:@"%@\n%@",name,code]];}
+static BOOL NotKnown(void){return [Firmware() isEqual:@"Not known"];}
+static BOOL Reading(void){return [Firmware() isEqual:TIOText(@"tmg4.runtime.state.querying")];}
+static NSString *Digits(NSString *digit){return [@"" stringByPaddingToLength:64 withString:digit startingAtIndex:0];}
 static void Tap(NSInteger section,NSInteger row){[Page tableView:Page.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:section]];Spin(0.05);}
 static TDCommand Last(void){TDCommand q={0};NSData *d=Payloads.lastObject;CHECK(d.length==TDQ_BYTES&&td_command_decode(d.bytes,d.length,&q));return q;}
 // The file went through, and the glasses with Cuckoo OS answer the last question.
 static void FileEnds(BOOL well){Spin(0.05);/* RayNeo's answer to the call comes first */CHECK(TDDiagnosticsConsume(@{@"eventType":well?@"fileShareSuccess":@"fileShareFailed",@"device":@{@"id":Peer},@"role":@"sender",@"taskId":[NSString stringWithFormat:@"native-%lu",(unsigned long)Calls.count],@"fileName":@"turbo-diagnostics.tdg"}));}
 static void FileDone(void){FileEnds(YES);}
-static unsigned Result;static uint8_t BuildByte=0x44;static TDCommand Asked;   // Asked: an older question to answer instead of the last one
+static unsigned Result;static uint8_t BuildByte=0x44;static NSString *BuildCode;   // the build of the next answer: 32 times one byte, or these 64 hex digits
+static TDCommand Asked;   // Asked: an older question to answer instead of the last one
 static int Language=-1;static uint8_t Source;   // the language the next answer names, and where it is from; -1: none named
 static void Answer(uint32_t state){
  TDCommand q=Asked.session?Asked:Last();TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_SENT|state,.detent=TK_DETENT_DEFAULT,.calibration_result=Result};memset(s.build_sha,BuildByte,32);
+ for(unsigned i=0;BuildCode&&i<32;i++)s.build_sha[i]=(uint8_t)strtoul([BuildCode substringWithRange:NSMakeRange(2*i,2)].UTF8String,NULL,16);
  if(Backup>=0){s.extension_valid=TD_EXT_BACKUP;s.backup=(TDBackupWord){.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME|(Time?TD_BK_TIME:0)|(uint32_t)Backup<<TD_BK_REFRESH_SHIFT,.items=7,.members=7,.present=Present,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};}
  if(Language>=0){s.extension_valid|=TD_EXT_LANGUAGE;s.language=(uint8_t)Language;s.language_source=Source;}
  uint8_t raw[TD_WIRE_BYTES];CHECK(td_encode(&s,raw,sizeof raw));NSMutableString *hex=[NSMutableString new];for(NSUInteger i=0;i<sizeof raw;i++)[hex appendFormat:@"%02x",raw[i]];
@@ -91,9 +99,9 @@ static void Gates(void){
  Known(NO);CHECK(!TIOGlassesOpen()&&!TDGlassesCaps()&&!TDGlassesBuild()&&TDGlassesBackupLook()&&!TDGlassesCapsRefresh()&&![session() beginCalibration]&&Calls.count==2&&TDDiagnosticsPauseForOTA());
  // 3. "Blocked" opens it: it names the build.
  BuildByte=0x55;CHECK(TDGlassesAsk()==TDAskedOut&&Calls.count==3&&!TDGlassesAskProblem());FileDone();Result=TK_BLOCKED;Answer(0);Result=TK_OK;BuildByte=0x44;CHECK(TIOGlassesOpen()&&InMemory()&&!TDGlassesAskProblem());
- Refresh();CHECK([Cell(0,0).detailTextLabel.text isEqual:TIOText(@"tmg4.runtime.state.blocked")]&&[Cell(0,1).detailTextLabel.text containsString:@"5555"]);
+ Refresh();CHECK([Cell(0,0).detailTextLabel.text isEqual:TIOText(@"tmg4.runtime.state.blocked")]&&Runs(@"Cuckoo OS, unknown build",Digits(@"5")));
  // 4. A build of zeros is not ours: it closes the gate, and opens none.
- BuildByte=0;CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen()&&!InMemory()&&[TDGlassesAskProblem() isEqual:TIOText(@"hub.ask.other")]);
+ BuildByte=0;CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen()&&!InMemory()&&[TDGlassesAskProblem() isEqual:TIOText(@"hub.ask.other")]&&NotKnown());
  CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen());BuildByte=0x44;
  // 5. An answer to an older question opens nothing.
  Asked=Last();CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen()&&session().pending);Asked=(TDCommand){0};Answer(0);CHECK(TIOGlassesOpen());
@@ -130,6 +138,13 @@ static void Gates(void){
  Backup=-1;Time=NO;Present=7;
  // 12. What the answers tell the rest of the app.
  Posts();
+ // 13. A released build has its name, until the link changes, also while the pair is still known: the same glasses may come back with other
+ //     firmware. A link lost while the question is out leaves nothing to wait for on this page.
+ NSString *tmg27=@"d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638";
+ BuildCode=tmg27;CHECK(TDGlassesAsk()==TDAskedOut&&Reading());FileDone();Answer(0);CHECK(Runs(@"Cuckoo OS TMG27",tmg27));
+ TIOProtocolObserveLink(LinkEvent(NO));CHECK(NotKnown());TIOProtocolObserveLink(LinkEvent(YES));CHECK(NotKnown()&&InMemory()&&[session().status[@"identity"][@"build"] isEqual:tmg27]);
+ CHECK(TDGlassesAsk()==TDAskedOut&&Reading());TIOProtocolObserveLink(LinkEvent(NO));CHECK(session().pending&&NotKnown());TIOProtocolObserveLink(LinkEvent(YES));CHECK(NotKnown());FileDone();Answer(0);CHECK(NotKnown());
+ CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(Runs(@"Cuckoo OS TMG27",tmg27));BuildCode=nil;
  printf("PASS: the gate and the status question (%u checks)\n",Checks);
 }
 
@@ -148,10 +163,23 @@ static void CheckAnswers(int state){Backup=state;CHECK(!TIOOTALookCheck());CHECK
 static NSUInteger Stored(void){return [[[[NSUserDefaults alloc]initWithSuiteName:KnownSuite] dictionaryForKey:@"known.v1"] count];}   // what RayNeo would read after a restart
 static NSDictionary *Seen(void){return TIOOTALookInputs()[@"lookSeen"];}
 static void GoOnNow(void){TIOOTALookGoOn(Seen());}
+// The card's "Firmware now" beside all that: what it says, and that nothing the wizard decides changes with it.
+static void FirmwareLine(void){
+ NSString *tmg27=@"d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638",*named=@"Cuckoo OS TMG27",*other=@"Cuckoo OS, unknown build",*none=@"Not known",*reading=TIOText(@"tmg4.runtime.state.querying");
+ BOOL (^says)(NSString *)=^BOOL(NSString *text){return [TIOOTALookFirmware() isEqual:text];};
+ BuildCode=tmg27;CheckAnswers(TD_RF_VERIFIED);NSDictionary *inputs=TIOOTALookInputs();CHECK(says(named)&&Can());
+ CHECK(([[inputs.allKeys sortedArrayUsingSelector:@selector(compare:)] isEqual:@[@"look",@"lookDevice",@"lookKnown",@"lookNeeded",@"lookOverdue",@"lookSeen",@"startRefused"]]));   // it is no input of the wizard
+ CHECK(TDGlassesCapsRefresh()&&says(reading));FileDone();Answer(0);CHECK(says(named));   // an automatic question, too
+ TIOProtocolObserveLink(LinkEvent(NO));CHECK(says(none));TIOProtocolObserveLink(LinkEvent(YES));CHECK(says(none)&&!Can());
+ BuildCode=nil;CheckAnswers(TD_RF_VERIFIED);CHECK(says(other)&&Can());   // a build that no release has doesn't hold the wizard back
+ Stage=1;CHECK(says(none));Stage=0;CHECK(says(none));
+ for(NSString *code in @[tmg27,Digits(@"4")]){BuildCode=code;CheckAnswers(TD_RF_VERIFIED);CHECK(!TIOOTALookCheck());FileDone();Result=TK_BLOCKED;Backup=-1;Answer(0);Result=TK_OK;CHECK(Says(@"ota.look.blocked")&&!Can()&&says(code==tmg27?named:other));}
+ BuildCode=nil;CHECK(!TIOOTALookCheck()&&says(reading));FileDone();Spin(4.2);CHECK(says(none));
+}
 static void Looks(void){
  TIOGlassesKnown *memory=TIOGlassesKnown.shared;NSString *changed=TIOText(@"ota.look.changed");
  // 1. Nothing asked, no version read: no pair to go on for. Opening the wizard asks nothing.
- CHECK(Says(@"ota.look.none")&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);GoOnNow();CHECK(!Can());
+ CHECK([TIOOTALookFirmware() isEqual:@"Not known"]);CHECK(Says(@"ota.look.none")&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);GoOnNow();CHECK(!Can());
  CHECK(Calls.count==0&&!TIOOTALookCheck());FileDone();Spin(4.2);CHECK(Says(@"ota.look.silent"));GoOnNow();CHECK(!Can());   // a check before the version is read shows its result
  [memory versionRead:@"1.0.6.11" pair:Peer];CHECK(Says(@"ota.look.silent")&&[GoOn() isEqual:@"ota.look.goOn"]&&!Can()&&[Refused(YES) isEqual:changed]&&Calls.count==1);
  // 2. Original firmware: silent, then the owner goes on.
@@ -174,6 +202,7 @@ static void Looks(void){
  NSUInteger calls=Calls.count;CHECK(TDGlassesCapsRefresh()&&!TIOOTALookCheck()&&Calls.count==calls+1&&!Wizard()[@"lookView"][@"check"]);FileDone();Answer(0);CHECK(Says(@"ota.look.running")&&!GoOn());
  // 7. "Blocked" names no backup and doesn't get old.
  CheckAnswers(TD_RF_VERIFIED);CHECK(!TIOOTALookCheck());FileDone();Result=TK_BLOCKED;Backup=-1;Answer(0);Result=TK_OK;CHECK(Says(@"ota.look.blocked")&&!GoOn());[TDGlassesSession(NULL) invalidate];CHECK(Says(@"ota.look.blocked"));
+ FirmwareLine();
  // 8. The version was read from another pair last: that pair has no look, and it isn't the one connected.
  CheckAnswers(TD_RF_VERIFIED);[memory versionRead:@"1.0.6.11" pair:@"glasses-2"];CHECK(Says(@"ota.installer.otherGlasses")&&!GoOn()&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);
  GoOnNow();CHECK([Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);[memory versionRead:@"1.0.6.11" pair:Peer];
@@ -220,23 +249,26 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK([[Page tableView:Page.tableView titleForFooterInSection:0] isEqual:TIOText(@"runtime.recorder.footer")]&&Page.navigationItem.rightBarButtonItem==nil);
  CHECK([Page tableView:Page.tableView numberOfRowsInSection:0]==7&&[Cell(0,0).accessibilityIdentifier isEqual:@"runtime-refresh"]);
  for(NSString *a in acting)CHECK(![Titles() containsObject:a]);CHECK(![Titles() containsObject:TIOText(@"tmg4.runtime.sync")]);
+ CHECK(NotKnown());   // the firmware is named only by an answer
  // 2. Every row but the first does nothing when tapped.
  for(NSInteger s=0;s<3;s++)for(NSInteger r=0;r<[Page tableView:Page.tableView numberOfRowsInSection:s];r++)if(s||r)Tap(s,r);
  CHECK(Calls.count==0&&Synced==0&&!MotionReads);
  // 3. One tap, one file: the status question. Glasses with Cuckoo OS answer it; the Bluetooth line then stands in the last row.
- Tap(0,0);CHECK([Calls isEqual:@[@"turbo-diagnostics.tdg"]]&&Last().op==TDQ_STATUS);CHECK([Intro() isEqual:TIOText(@"runtime.recorder.intro")]);
+ Tap(0,0);CHECK([Calls isEqual:@[@"turbo-diagnostics.tdg"]]&&Last().op==TDQ_STATUS);CHECK([Intro() isEqual:TIOText(@"runtime.recorder.intro")]&&Reading());
  Tap(0,0);CHECK(Calls.count==1);   // one question at a time
  FileDone();Answer(TD_STATE_OWN_BTC);Refresh();CHECK(Calls.count==1&&TDDiagnosticsPauseForOTA()&&[Intro() isEqual:TIOText(@"runtime.recorder.intro")]);
- CHECK([Cell(0,1).detailTextLabel.text hasPrefix:@"TMG6"]&&[Page tableView:Page.tableView numberOfRowsInSection:0]==9&&[Cell(0,7).accessibilityIdentifier isEqual:@"runtime-spare-bluetooth"]&&[Cell(0,8).accessibilityIdentifier isEqual:@"runtime-wear"]);
- // Once an install has started, the code of the last answer is no longer shown: it is of the firmware before it.
- for(Stage=0;Stage<=3;Stage++)CHECK([Cell(0,1).detailTextLabel.text hasPrefix:@"TMG6"]==(Stage<2)&&[Cell(0,1).detailTextLabel.text isEqual:TIOText(@"未测")]==(Stage>=2)&&[Cell(0,2).detailTextLabel.text isEqual:TIOText(@"未测")]==(Stage>=2));Stage=0;
+ CHECK(Runs(@"Cuckoo OS, unknown build",Digits(@"4"))&&[Page tableView:Page.tableView numberOfRowsInSection:0]==9&&[Cell(0,7).accessibilityIdentifier isEqual:@"runtime-spare-bluetooth"]&&[Cell(0,8).accessibilityIdentifier isEqual:@"runtime-wear"]);
+ // From the confirmed install on no firmware is named, and once it has started the other rows of the last answer go too: they are of the
+ // firmware before it. When the install is over the firmware still has no name until the glasses are asked again.
+ for(Stage=1;Stage<=3;Stage++)CHECK(NotKnown()&&[Cell(0,2).detailTextLabel.text isEqual:TIOText(@"未测")]==(Stage>=2));
+ Stage=0;CHECK(NotKnown()&&![Cell(0,2).detailTextLabel.text isEqual:TIOText(@"未测")]);
  // 4. The commands of the parts that are gone do not go out either, and none of them leaves the wizard closed.
  CHECK(![runtime beginCalibration]);[runtime finishCalibration];[runtime cancelCalibration];CHECK(![run start]);[run stop:@"user_stop"];CHECK(!TDGlassesCapsRefresh());Spin(0.1);
  CHECK(Calls.count==1&&TDDiagnosticsPauseForOTA());
  // 5. Glasses with the original firmware: the file arrives, no answer within 3 s. The page says what to do before the wizard.
  Tap(0,0);CHECK(Calls.count==2&&Last().op==TDQ_STATUS&&[Intro() isEqual:TIOText(@"runtime.recorder.intro")]);
  FileDone();Spin(4.2);CHECK(Calls.count==2&&runtime.unanswered&&runtime.ending==TDStatusSilent&&[Intro() isEqual:TIOText(@"ota.look.silent")]);
- CHECK([Cell(0,1).detailTextLabel.text isEqual:TIOText(@"未测")]&&[Cell(0,2).detailTextLabel.text isEqual:TIOText(@"未测")]);   // the code from before doesn't stand beside "No answer"
+ CHECK(NotKnown()&&[Cell(0,2).detailTextLabel.text isEqual:TIOText(@"未测")]);   // the code from before doesn't stand beside "No answer"
  CHECK(TDDiagnosticsPauseForOTA());   // the file is through, so nothing holds the wizard back
  // 6. The page goes and comes back: nothing is asked, the advice is still there.
  [Page viewWillDisappear:NO];Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];[Page viewWillAppear:NO];Spin(1.2);

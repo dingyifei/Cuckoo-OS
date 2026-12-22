@@ -318,12 +318,12 @@ class CommittedStringsTests(unittest.TestCase):
         self.assertEqual({self.rows[k]['zh'] for k in ('hub.row.developerApps','tmg4.tile.11')},{'我的应用'})
         for term in glossary['termsByPlace']:self.assertNotIn(term,glossary['terms'])
 
-    # A firmware release name (TMG20) or a feature code (TNV1, TCE1: T, two capitals, a digit) belongs only where a reader
+    # A firmware release name (TMG20, 1.0.7.22.1) or a feature code (TNV1, TCE1: T, two capitals, a digit) belongs only where a reader
     # needs it: Developer and the labs it opens, the firmware pages and Developer › Feature codes. A user page (Home, Glasses,
     # Settings and what they open) says "newer firmware" or "the companion glasses firmware" instead (docs/design-system/
     # SPEC.md, text budget). Every string whose shown text names one is listed here by where it is shown, so a new one fails
     # until someone places it. The Chinese text is the row's zh, or its key when it has none.
-    CODE=re.compile(r'TMG[0-9]+|(?<![A-Za-z0-9])T[A-Z]{2}[0-9](?![A-Za-z0-9])')
+    CODE=re.compile(r'TMG[0-9]+|1\.0\.7\.22\.[0-9]+|(?<![A-Za-z0-9])T[A-Z]{2}[0-9](?![A-Za-z0-9])')
     MAY_NAME_A_CODE={
         'developer page':(),
         'lab page':(
@@ -361,6 +361,8 @@ class CommittedStringsTests(unittest.TestCase):
         self.assertEqual(sorted(set(named)-set(listed)),[],'names a code: say it in plain words, or list it with where it is shown')
         # The pattern finds a code next to Chinese text, where \b does not see a word boundary.
         self.assertTrue(self.CODE.search('保留TDP1传图') and self.CODE.search('需要 TMG20。') and not self.CODE.search('TTS10 RTMU1 iOS17'))
+        # RayNeo's own version is no release name of ours, also at the end of a sentence.
+        self.assertTrue(self.CODE.search('needs 1.0.7.22.1') and not self.CODE.search('Strix OS 1.0.7.22') and not self.CODE.search('Strix OS 1.0.7.22.'))
 
 
 class PostfixKeepTests(unittest.TestCase):

@@ -1,7 +1,7 @@
 """The phone pin generator (tools/phone_pins.py): version strings, release validation, the stock-base and tree checks,
 the two packages of a release (a TMG build first, the base's stock package second) and their label checks, the tag rule (a
-TMG package is the ZIP its label's release tag records), candidates (a release whose firmware is built from the tree), the
-emulator-only refusals, rendering, and --check catching a changed or stale output.
+TMG package is the ZIP its label's release tag records), candidates (a release whose firmware is built from the tree), the build
+codes by which the phone names the running firmware, the emulator-only refusals, rendering, and --check catching a changed or stale output.
 Usage: phone_pins_test.py ZIP [ZIP ...] (release ZIPs in any order; a release ZIP not given is read from $TURBO_INPUTS
 at its releases.json path). The tree checks read the build record of the first release's TMG label (tree_record), or a
 planted copy: the live tree's build-inputs.json when the label is RELEASE's, else the one in its tag fw/<label>.
@@ -36,6 +36,14 @@ def rewrite_zip(src,replace,rename=None):
         for n in z.namelist():
             if n!='OtaFileInfo.json':dst.writestr(rename.get(n,n),replace.get(n,z.read(n)))
     return out.getvalue()
+def with_code(raw,record,old,new):
+    """The ZIP raw, a build whose AP carries the build code old, and its record, as the same build with the code new would be: the
+    ZIP with the other 32 bytes in its AP, and the record with that AP and that ZIP."""
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:ap=z.read('nuttx_ap.bin')
+    assert bytes.fromhex(old) in ap;ap=ap.replace(bytes.fromhex(old),bytes.fromhex(new));raw=rewrite_zip(raw,{'nuttx_ap.bin':ap})
+    archive={'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'md5':hashlib.md5(raw).hexdigest()}
+    return raw,{**copy.deepcopy(record),'APSHA256':hashlib.sha256(ap).hexdigest(),'archive':{**record['archive'],**archive}}
+TMG27_CODE='d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638'
 def git(root,*args):subprocess.run(['git','-C',str(root),'-c','user.name=t','-c','user.email=t@example.invalid','-c','commit.gpgsign=false','-c','tag.gpgsign=false',*args],check=True,capture_output=True)
 def plant_tag(root,label,record):
     """An annotated release tag fw/<label> in the scratch repository at root, whose firmware/build-inputs.json is record; None: the tag
@@ -47,7 +55,8 @@ def plant_sources(fw,spec):
     """The scratch tree at fw gets this tree's build.py and, at every path that a build's identity covers (build.py build_input_identity),
     a made-up source file; the animation asset is the real one. tree_identity(fw,spec) is then what a build of it writes down."""
     shutil.copy(FW/'build.py',fw/'build.py');build=load(fw/'build.py','plant_sources_build')
-    for name in build.unit_paths(spec)+['link.ld','trampolines.S','ImageWireFormat.h','src/firmware_profile.h']:
+    bluetooth=[row['path'] for row in spec['bth']['sources']]+[build.bth_link_script(spec['stockBase']).relative_to(build.HERE).as_posix()]
+    for name in build.unit_paths(spec)+bluetooth+['link.ld','trampolines.S','ImageWireFormat.h','src/firmware_profile.h']:
         path=fw/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text('made-up '+name+'\n')
     (fw/'baseline').mkdir(exist_ok=True);shutil.copy(FW/'baseline/animation-frames.l8',fw/'baseline')
 def tree_identity(fw,spec):return load(fw/'build.py','tree_identity_build').tree_identity(spec)
@@ -157,21 +166,24 @@ def tree_record(pp,releases):
 def candidates(release,recorded,zip_path,own):
     """A release whose firmware is this tree's own and not released: c42 on the label own (TMG28, or a name of the later form), in a copy
     of the tool with a repository of its own (tag fw/tmg27, RELEASE own, C41 released beside it). The build is C41's ZIP under own's name
-    with its record beside it."""
+    and with the build code of this scratch tree in its AP (with_code), with its record and that code beside it."""
     with tempfile.TemporaryDirectory(prefix='phone-pins-candidate-') as tmp:
         tmp=Path(tmp);fw=tmp/'firmware';inputs=Path(os.environ['TURBO_INPUTS']);git(tmp,'init','-q');plant_tag(tmp,'TMG27',recorded);(fw/'tools').mkdir()
         shutil.copy(FW/'tools/phone_pins.py',fw/'tools');plant_sources(fw,recorded)
-        build=load(FW/'build.py','phone_pins_candidate_build');opened=build.without_outputs(recorded);made=json.loads(json.dumps(recorded))
-        zip_spec=release['packages'][0]['zip'];good=zip_path.read_bytes();name=zip_path.name.replace('TMG27',own)
-        def built(folder,raw=good,record=made,name=name):
-            folder=tmp/folder;folder.mkdir();(folder/name).write_bytes(raw)
-            if record is not None:(folder/'build-inputs.pinned.json').write_text(json.dumps(record))
-            (folder/'identity.sha256').write_text(identity+'\n');return str(folder)
+        build=load(FW/'build.py','phone_pins_candidate_build');opened=build.without_outputs(recorded)
         def tree(spec,label=own):(fw/'build-inputs.json').write_text(json.dumps(spec));(fw/'RELEASE').write_text(label+'\n')
+        tree(opened);code=tree_identity(fw,opened);c41_raw=zip_path.read_bytes();good,made=with_code(c41_raw,recorded,TMG27_CODE,code)
+        zip_spec={'input':'tmg28/x.zip',**{k:made['archive'][k] for k in ('bytes','sha256')}};name=zip_path.name.replace('TMG27',own)
+        def built(folder,raw=good,record=made,name=name,identity=code):
+            folder=tmp/folder;folder.mkdir();(folder/name).write_bytes(raw)
+            if identity is not None:(folder/'identity.sha256').write_text(identity+'\n')
+            if record is not None:(folder/'build-inputs.pinned.json').write_text(json.dumps(record))
+            return str(folder)
         def candidate(label=own,**first):
             r=copy.deepcopy(release);r['packages'][0]={'label':label,'acceptCurrent':['1.0.7.22'],**first};return r
+        codes={'TMG27':TMG27_CODE}
         def run(releases,*argv):
-            (tmp/'releases.json').write_text(json.dumps({'schema':1,'releases':releases}))
+            (tmp/'releases.json').write_text(json.dumps({'schema':1,'buildCodes':codes,'releases':releases}))
             pp=load(fw/'tools/phone_pins.py','phone_pins_candidate_copy');out,err=io.StringIO(),io.StringIO()
             with contextlib.redirect_stdout(out),contextlib.redirect_stderr(err):code=pp.main(['--releases',str(tmp/'releases.json'),'--inputs',str(inputs),*argv])
             return code,out.getvalue(),err.getvalue()
@@ -179,7 +191,7 @@ def candidates(release,recorded,zip_path,own):
             code,out,err=run(releases,*argv);assert code==0 and want in out,(argv,code,out,err);return out
         def no(text,releases,*argv):
             code,out,err=run(releases,*argv);assert code==1 and not out and text in err,(argv,code,out,err)
-        both={'c41':release,'c42':candidate()};tree(opened);identity=tree_identity(fw,opened)
+        both={'c41':release,'c42':candidate()}
         # Where the TMG ZIP comes from follows from the label alone; two candidates of one label are both built, never looked up.
         assert ok('',both,'--source','c41')=='released\n' and ok('',{**both,'c43':candidate()},'--source','c42')==ok('',{**both,'c43':candidate()},'--source','c43')=='tree\n'
         # Another label, a released label without its zip, an emulator-only tree and an unknown release are refused by --source, and in
@@ -214,29 +226,40 @@ def candidates(release,recorded,zip_path,own):
         header=(out/'FirmwarePins.h').read_bytes()
         for defines in ([],['-DTIO_RELEASE_C42=1']):assert preprocess(header,defines)[:2]==(0,'RELEASE_IS @"c42"')
         assert b'zip='+zip_spec['sha256'].encode() in header and b'RELEASE_C41' not in header and b'release=c41' not in header
+        # These pins name the build by its own code, beside the released ones; the committed list never does before the release.
+        assert ('#define TIO_KNOWN_BUILDS @{@"%s":@"TMG27",@"%s":@"%s"}\n'%(TMG27_CODE,code,own)).encode() in header and code.encode() not in files('with')['FirmwarePins.h']
+        codes[own]=code
+        for argv in modes:no('c42: '+own+' is not released: leave out its build code',both,*argv)
+        codes[own]='1d'*32;no('c42: the build code of '+own+' in releases.json is not the one of this build',both,'--tree',folder,'--release','c42','--out',str(tmp/'none'));del codes[own]
         ok('PHONEPINS_RELEASE_OK c42',both,'--verify','c42','--package','STOCK-1.0.7.22','--zip',str(inputs/release['packages'][1]['zip']['input']),'--dir',str(out))
         make=lambda folder,to='none':('--tree',folder,'--release','c42','--out',str(tmp/to))
         no('exists: choose a new folder',both,*make(folder,'pins/made'));no('c41: TMG27 is released: its pins are made from the ZIP its tag records',both,'--tree',folder,'--release','c41','--out',str(tmp/'none'))
         for argv in (('--tree',folder,'--release','c42'),('--tree',folder,'--out',str(tmp/'none')),('--check',str(ED),'--release','c42','--out',str(tmp/'none'))):no('--release and --out go together, with --tree',both,*argv)
         no('needs --inputs and a known release',both,'--tree',folder,'--release','c43','--out',str(tmp/'none'))
-        # A build that is not what its record says, or not of this tree's inputs, or not a TMG build on this stock gives no pins.
+        # A build that is not what its record says, or not of this tree's inputs, or not a TMG build on this stock gives no pins. The last two
+        # are C41's own ZIP. It carries its own code, so beside that code only the tree's sources refuse it, and beside the tree's code only its AP.
         flipped=bytearray(good);flipped[-1]^=1;stock=(inputs/release['packages'][1]['zip']['input']).read_bytes()
         named=lambda raw,**change:{**copy.deepcopy(made),'archive':{'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'md5':hashlib.md5(raw).hexdigest()},**change}
         for i,(text,args) in enumerate((('not the ZIP that build-inputs.pinned.json beside it records',{'raw':bytes(flipped)}),('this tree records no build',{'record':None}),
                 ('built from other inputs',{'record':{**made,'moduleVA':'0x0'}}),('No such file',{'name':zip_path.name}),('No such file',{'name':name.replace(own,own+'-INJECT-3')}),
-                ('nuttx_bth.bin is not the BTH image',{'raw':stock,'record':named(stock)}))):
+                ('nuttx_bth.bin is not the BTH image',{'raw':stock,'record':named(stock)}),('built from other sources than this tree holds now',{'identity':None}),
+                ('built from other sources than this tree holds now',{'raw':c41_raw,'record':recorded,'identity':TMG27_CODE}),
+                ('c42: the build code of '+own+' is not in its nuttx_ap.bin',{'raw':c41_raw,'record':recorded}))):
             no(text,both,*make(built('bad%d'%i,**args)))
+        codes['TMG9']=code;no('two labels share one build code',both,*make(folder));del codes['TMG9']
         # Nor does a build of this tree as it was before a source file changed.
         source=fw/'link.ld';was=source.read_text();source.write_text(was+'changed\n');no('was built from other sources than this tree holds now',both,*make(folder));source.write_text(was)
         # A zip typed under a label that is not released: refused in an open tree, and in one that records a release unless it is that very
         # ZIP. Even then only the build gives the pins, and it must be the recorded ZIP.
-        typed={**both,'c42':candidate(zip={**zip_spec,'input':'tmg28/x.zip'})}
+        typed={**both,'c42':candidate(zip=zip_spec)}
         for argv in (make(folder),*modes,('--resolve','c42')):no("c42: "+own+": build-inputs.json records no ZIP; a release whose firmware is not released yet lists no zip",typed,*argv)
-        tree(recorded);assert ok('',typed,'--source','c42')=='tree\n';ok('PHONEPINS_TREE_OK c42: '+own,typed,*make(built('recorded',record=recorded),'recorded-pins'))
+        tree(made);assert ok('',typed,'--source','c42')=='tree\n';ok('PHONEPINS_TREE_OK c42: '+own,typed,*make(built('recorded'),'recorded-pins'))
+        # Its build is known by the ZIP that the tree records, and the code beside it must be one that this ZIP's AP carries.
+        for i,(text,identity) in enumerate((('the build code of '+own+' is not in its nuttx_ap.bin',code[32:]+code[:32]),('a build code is 64 lower-case hex digits',''))):no(text,typed,*make(built('recorded-code%d'%i,identity=identity)))
         wrong={**both,'c42':candidate(zip={**zip_spec,'sha256':'0'*64})};no('this is not the ZIP that build-inputs.json records',wrong,*make(folder))
-        no('not the ZIP that build-inputs.json records',typed,*make(built('recorded-other',raw=bytes(flipped),record=recorded)))
+        no('not the ZIP that build-inputs.json records',typed,*make(built('recorded-other',raw=bytes(flipped))))
         # With its tag the label is released: no candidate any more.
-        plant_tag(tmp,own,recorded);tree(recorded);assert ok('',typed,'--source','c42')=='released\n';no('c42: '+own+' is released (fw/'+own.lower()+'), so its entry needs the zip',both,'--source','c42')
+        plant_tag(tmp,own,made);tree(made);assert ok('',typed,'--source','c42')=='released\n';no('c42: '+own+' is released (fw/'+own.lower()+'), so its entry needs the zip',both,'--source','c42')
         assert not (tmp/'none').exists()
 def main():
     if not os.environ.get('TURBO_INPUTS'):raise SystemExit('TURBO_INPUTS is not set: the stock 1.0.7.22 ZIP is read from there')
@@ -582,6 +605,17 @@ def main():
     bad_releases(lambda d:d['releases']['c41'].update(packages=P(d)[0]),'packages not a list')
     for old,value in (('firmware','TMG12'),('zip',{'input':'x.zip','bytes':1,'sha256':'0'*64}),('acceptCurrent',['1.0.7.22'])):
         bad_releases(lambda d:d['releases']['c41'].update({old:value}),'the old top-level '+old)
+    # The build codes: none without the key; each label ours, each code well formed and its own. A label that no release lists stays.
+    def codes_of(value):
+        with tempfile.NamedTemporaryFile('w',suffix='.json',delete=False) as f:json.dump(value,f)
+        try:return pp.load_build_codes(f.name)
+        finally:Path(f.name).unlink()
+    assert codes_of({k:v for k,v in data.items() if k!='buildCodes'})=={} and codes_of(data)==data['buildCodes'] and data['buildCodes']['TMG27']==TMG27_CODE
+    earlier={'TMG9':'1d'*32,'TMG27':TMG27_CODE,'1.0.7.22.1':'2e'*32};assert codes_of({'buildCodes':earlier})==earlier
+    for why,codes,text in (('a stock label',{'STOCK-1.0.7.22':'1d'*32},"not a release label: 'STOCK-1.0.7.22'"),('RayNeo\'s version',{'1.0.7.22':'1d'*32},"not a release label: '1.0.7.22'"),
+                           ('63 digits',{'TMG27':TMG27_CODE[1:]},'64 lower-case hex digits'),('upper case',{'TMG27':TMG27_CODE.upper()},'64 lower-case hex digits'),('zeros',{'TMG27':'0'*64},'not all zeros'),
+                           ('a number',{'TMG27':1},'64 lower-case hex digits'),('null',{'TMG27':None},'64 lower-case hex digits'),('one code twice',{**earlier,'TMG10':TMG27_CODE},'two labels share one build code'),('a list',[TMG27_CODE],'an object of label')):
+        refused_with(lambda:codes_of({'buildCodes':codes}),'build codes: '+why,text)
     # Hosts and stock bases are in phone_release_line_test.py.
     bad_releases(lambda d:d.update(releases={}),'no release')
     bad_releases(lambda d:d.update(schema=2),'another schema')
@@ -602,6 +636,10 @@ def main():
     assert written['packages'][0]=={**pins,'kind':'TMG','resource':'TurboWeReadCandidate.zip','otaVersion':policy['otaVersion'],'acceptOsVersions':policy['acceptOsVersions'],'acceptQueryCodes':policy['acceptQueryCodes']}
     assert written['packages'][1]=={**spins,'kind':'STOCK','resource':'TurboStockFirmware.zip','otaVersion':spolicy['otaVersion'],'acceptOsVersions':spolicy['acceptOsVersions'],'acceptQueryCodes':spolicy['acceptQueryCodes']}
     text=header.decode()
+    # The table of build codes is no release's own: one line before the first block, in the file's order, and the block is the same with and without it.
+    coded=pp.render({'c41':release},computed,earlier)['FirmwarePins.h'].decode();line=lambda table:'#define TIO_KNOWN_BUILDS '+table+'\n'
+    assert line('@{}') in text and coded==text.replace(line('@{}'),line('@{@"%s":@"TMG9",@"%s":@"TMG27",@"%s":@"1.0.7.22.1"}'%('1d'*32,TMG27_CODE,'2e'*32)))
+    assert coded.count('TIO_KNOWN_BUILDS')==1 and coded.index('TIO_KNOWN_BUILDS')<coded.index('#if !defined(TIO_RELEASE_C41)')
     assert text.count('#define TIO_FW_DEFAULT_ZIP_SHA256 @"'+pins['zipSHA256']+'"')==1 and '#define TIO_FW_ZIP_SHA256 ' not in text and '#define TIO_RELEASE_C41 1' in text and '#error' not in text
     assert '#if defined(TIO_RELEASE_C41)' in text and '#define TIO_FW_RELEASE @"c41"' in text and '#define TIO_FW_PACKAGE_COUNT 2u' in text
     assert '#define TIO_FW_OTA_VERSION @"Strix OS 1.0.7.22"' in text and '#define TIO_FW_OTA_FOLDER @"Strix_OS_1.0.7.22"' in text and '#define TIO_FW_DEFAULT_NAME @"TMG27"' in text
@@ -638,9 +676,21 @@ def main():
         # --resolve prints the first package's path, and --package names the other one.
         for argv,want in (((),target),(('--package','STOCK-1.0.7.22'),stock_target),(('--package','TMG27'),target)):
             assert quiet(*IN,'--resolve','c41',*argv)==(0,str(want)+'\n'),argv
+        # A listed TMG package needs its build code, and that one stands in its AP; the code of a label that no release lists is only carried along.
+        def coded_as(codes,mode='--check'):
+            planted=tmp/'coded.json';planted.write_text(json.dumps({'schema':1,'releases':{'c41':data['releases']['c41']},**({} if codes is None else {'buildCodes':codes})}));to=tmp/'coded'
+            with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()) as err:code=pp.main(['--releases',str(planted),'--inputs',str(inputs),mode,str(to)])
+            return code,err.getvalue()
+        assert coded_as(earlier,'--write')==coded_as(earlier)==(0,'') and (tmp/'coded/FirmwarePins.h').read_text()==coded
+        for codes,why in ((None,'c41: TMG27 has no build code in releases.json buildCodes'),({'TMG9':'1d'*32},'c41: TMG27 has no build code in releases.json buildCodes'),
+                          ({'TMG27':'e'+TMG27_CODE[1:]},'c41: the build code of TMG27 is not in its nuttx_ap.bin')):
+            for mode in ('--check','--write'):
+                code,err=coded_as(codes,mode);assert code==1 and why in err,(codes,mode,err)
+        assert (tmp/'coded/FirmwarePins.h').read_text()==coded
         # --write gives C41's committed pins, byte for byte: its JSON, and its block in the header (the whole header while it is the only
         # release); --check accepts what --write wrote.
         out_dir=tmp/'out';assert quiet(*IN,'--write',str(out_dir))[0]==0 and quiet(*IN,'--check',str(out_dir))[0]==0
+        header=pp.render({'c41':release},computed,data['buildCodes'])['FirmwarePins.h'];out['FirmwarePins.h']=header
         assert {p.name:p.read_bytes() for p in out_dir.iterdir()}==out and out['firmware-pins-c41.json']==(ED/'firmware-pins-c41.json').read_bytes()
         committed=(ED/'FirmwarePins.h').read_bytes();assert '\n'.join(pp.block('c41',computed['c41'])).encode() in committed and (list(releases)!=['c41'] or committed==header)
         # --verify: each ZIP only as its own package; unknown release names and package labels, or --package without

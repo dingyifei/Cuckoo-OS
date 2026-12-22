@@ -1,5 +1,6 @@
 #import "OTAWizardLook.h"
 #import "OTAWizardModel.h"
+#import "FirmwareNames.h"
 #import "GlassesKnown.h"
 #import "ProtocolContext.h"
 #import "TDPhoneBridge.h"
@@ -64,6 +65,10 @@ BOOL TIOOTALookAuthorize(BOOL(^authorize)(NSError **),NSError **error){
  if(no){if(error)*error=[NSError errorWithDomain:@"TIOOTAWizardLook" code:1 userInfo:@{NSLocalizedDescriptionKey:TIOText(no)}];return NO;}
  if(!authorize(error))return NO;
  [TIOGlassesKnown.shared forgetAll];return YES;
+}
+NSString *TIOOTALookFirmware(void){
+ TDRuntimeSession *s=TDGlassesSession(NULL);NSString *build=s.currentBuild;
+ return !build&&[s.status[@"backup"][@"asking"]boolValue]?TIOText(@"tmg4.runtime.state.querying"):TIOFirmwareShown(build);
 }
 @interface TIOOTALookSource:NSObject @end
 @implementation TIOOTALookSource

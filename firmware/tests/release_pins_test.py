@@ -2,12 +2,13 @@
 """tools/release_pins.py (open, record) and the two states of a tree in build.py, an open one and one that records a release. In
 scratch repositories with the real phone_pins.py and build.py, the newest released ZIP that ios-addon/releases.json lists and RayNeo's
 stock ZIP, both from $TURBO_INPUTS. The container build is a stand-in: it hands out that released ZIP as the build of the next label,
-with its record beside it, so every check of the ZIP's own bytes is the real one. No container, no device.
+with the build code of the scratch tree in its AP (phone_pins_test.py with_code), and its record and that code beside it, so every check of
+the ZIP's own bytes is the real one. No container, no device.
 - build.py: what an output pin is, a tree with only some of them, and which record an audit takes;
 - open: only a label newer than every release tag, and on the tree's own stock base when it names one; the inputs stay byte for byte, the output pins go, no phone file changes; a recorded
-  label that is not tagged is reopened, and everything record wrote goes back;
+  label that is not tagged is reopened, and everything record wrote goes back, the build code too;
 - record: only the clean, open tree of a label without a tag, with exactly one release that waits for its ZIP; every refusal and every
-  build that fails, moves HEAD, dirties the tree, has other inputs or sources or hands out another ZIP writes nothing;
+  build that fails, moves HEAD, dirties the tree, has other inputs or sources, hands out another ZIP or carries another build code writes nothing;
 - a tag that git cannot read and a file whose changes git is told to ignore stop the command."""
 from pathlib import Path
 import copy,hashlib,importlib.util,json,os,re,shutil,subprocess,sys,tempfile
@@ -26,7 +27,7 @@ if mode=='other bytes':raw=raw[:-1]+bytes([raw[-1]^1])
 if mode=='other stock member':made['bth']['BTHSHA256']='0'*64
 out=Path(out);out.mkdir();(out/os.environ['T_NAME']).write_bytes(raw)
 sys.path.insert(0,str(fw));import build;(out/'build-inputs.pinned.json').write_text(json.dumps(made))
-(out/'identity.sha256').write_text('0'*64 if mode=='other sources' else build.tree_identity(spec))
+(out/'identity.sha256').write_text((os.environ['T_OLD_CODE'] if mode=='other sources' else build.tree_identity(spec))+'\\n')
 if mode=='dirty':(repo/'late.txt').write_text('x')
 if mode=='moved':subprocess.run(['git','-C',repo,'-c','user.name=t','-c','user.email=t@example.invalid','-c','commit.gpgsign=false','commit','-q','--allow-empty','-m','x'],check=True)
 '''
@@ -67,7 +68,7 @@ def states(recorded,tmp,pins_test):
     assert identity==b.tree_identity(recorded);stamp.write_text(identity+'\n')
     refused_with(lambda:b.build_record(zip_path,inputs),'an open tree and no record','this tree records no build')
     beside.write_text(json.dumps(recorded));assert b.build_record(zip_path,inputs)==recorded
-    for path in ('src/firmware_profile.h','link.ld','build.py','RELEASE'):
+    for path in ('src/firmware_profile.h',recorded['bth']['sources'][0]['path'],'link.ld','build.py','RELEASE'):
         was=(tmp/path).read_text();(tmp/path).write_text('TMG99\n' if path=='RELEASE' else was+'\n');refused_with(lambda:b.build_record(zip_path,inputs),'a build from before '+path+' changed','built from other sources than this tree holds now')
         assert b.build_record(zip_path,recorded)==recorded;(tmp/path).write_text(was);assert b.build_record(zip_path,inputs)==recorded   # a recorded tree has its own pins
     stamp.unlink();refused_with(lambda:b.build_record(zip_path,inputs),'a build with no identity','built from other sources');stamp.write_text(identity)
@@ -78,7 +79,8 @@ def main():
     real=load(FW/'tools/phone_pins.py','release_pins_real');data=json.loads((ED/'releases.json').read_text(encoding='utf-8'))
     listed={n:r for n,r in data['releases'].items() if 'zip' in r['packages'][0] and real.tag_record(r['packages'][0]['label'])}
     old=max(listed,key=lambda n:int(n[1:]));entry=listed[old];old_label=entry['packages'][0]['label'];recorded=real.tag_record(old_label)
-    pins_test=load(FW/'tests/phone_pins_test.py','release_pins_sources');label=following(old_label);new='c%d'%(int(old[1:])+1);zip_path=Path(inputs)/entry['packages'][0]['zip']['input'];raw=zip_path.read_bytes()
+    pins_test=load(FW/'tests/phone_pins_test.py','release_pins_sources');label=following(old_label);new='c%d'%(int(old[1:])+1);old_zip=Path(inputs)/entry['packages'][0]['zip']['input']
+    data['buildCodes']=codes={l:c for l,c in data['buildCodes'].items() if real.tag_record(l)}
     waiting=copy.deepcopy(entry);waiting['packages'][0]={'label':label,'acceptCurrent':['1.0.7.22']}
     with tempfile.TemporaryDirectory(prefix='release-pins-test-') as tmp:
         tmp=Path(tmp).resolve();(tmp/'states').mkdir();states(recorded,tmp/'states',pins_test)
@@ -91,7 +93,11 @@ def main():
         (fw/'toolchain/build.sh').write_text('exec python3 -I "$(dirname "$0")/stand_in.py" "$@"\n');(fw/'toolchain/stand_in.py').write_text(BUILD)
         as_json=lambda value:json.dumps(value,indent=2,ensure_ascii=False)+'\n'
         (fw/'RELEASE').write_text(old_label+'\n');(fw/'build-inputs.json').write_text(as_json(recorded));(ed/'releases.json').write_text(as_json({**data,'releases':{old:entry}}))
-        env={**{k:v for k,v in os.environ.items() if not k.startswith('GIT_')},'TURBO_INPUTS':str(store),'T_RECORD':str(tmp/'made.json'),'T_ZIP':str(zip_path),'T_NAME':zip_path.name.replace(old_label,label)}
+        def next_build(label,name):
+            """The stand-in's ZIP and record for the open tree of label from now on: (ZIP, record, build code)."""
+            code=pins_test.tree_identity(fw,recorded);raw,made=pins_test.with_code(old_zip.read_bytes(),recorded,codes[old_label],code)
+            env.update(T_NAME=name,T_ZIP=str(tmp/(label+'.zip')),T_RECORD=str(tmp/(label+'.json')));Path(env['T_ZIP']).write_bytes(raw);Path(env['T_RECORD']).write_text(as_json(made));return raw,made,code
+        env={**{k:v for k,v in os.environ.items() if not k.startswith('GIT_')},'TURBO_INPUTS':str(store)}
         def tool(*args,mode='good',script='release_pins.py',**extra):
             r=subprocess.run([sys.executable,'-I',str(fw/'tools'/script),*args],capture_output=True,text=True,env={**env,'T_MODE':mode,**extra},cwd=tmp);return r.returncode,r.stdout,r.stderr
         def phone(*args):code,out,err=tool(*args,'--inputs',str(store),script='phone_pins.py');assert code==0,err
@@ -119,7 +125,7 @@ def main():
         opened=as_json(real.load_build().without_outputs(recorded)).encode()
         assert {k:v for k,v in files().items() if before.get(k)!=v}=={'repo/firmware/RELEASE':(label+'\n').encode(),'repo/firmware/build-inputs.json':opened}
         # record: what it refuses before it builds
-        (tmp/'made.json').write_text(as_json(recorded))
+        raw,made,identity=next_build(label,old_zip.name.replace(old_label,label));assert identity!=codes[old_label]
         refuse('a tree with changes and no release for the label','exactly one release whose first package is '+label+'; it has none','record')
         def list_releases(**releases):(ed/'releases.json').write_text(as_json({**data,'releases':{old:entry,**releases}}))
         list_releases(**{new:waiting});refuse('an uncommitted tree','changes or untracked files: commit the code','record');commit('open')
@@ -133,18 +139,23 @@ def main():
         spec_as(emuOnly=True);commit('emu');refuse('an emulator-only tree','emulator-only','record');git(repo,'reset','-q','--hard','HEAD^')
         refuse('no inputs folder','set TURBO_INPUTS','record',TURBO_INPUTS='')
         # ... and after it
-        for mode,text in (('fails','failed; nothing was written'),('other inputs','built from other inputs'),('other sources','built from other sources than this tree holds now'),('other bytes','is not the ZIP that build-inputs.pinned.json beside it records'),('other MD5','is not the ZIP that its build wrote down; nothing was written'),
-                          ('other stock member','nuttx_bth.bin is not the BTH image')):refuse(mode,text,'record',mode=mode)
+        # The last two get the released ZIP itself. It carries its own build code: beside that code only the tree's sources refuse it, and beside
+        # the code of this tree only its AP.
+        released=dict(T_ZIP=str(old_zip),T_RECORD=str(tmp/'released.json'),T_OLD_CODE=codes[old_label]);Path(released['T_RECORD']).write_text(as_json(recorded))
+        for mode,text,extra in (('fails','failed; nothing was written',{}),('other inputs','built from other inputs',{}),('other bytes','is not the ZIP that build-inputs.pinned.json beside it records',{}),
+                                ('other MD5','is not the ZIP that its build wrote down; nothing was written',{}),('other stock member','nuttx_bth.bin is not the BTH image',{}),
+                                ('other sources','built from other sources than this tree holds now',released),('other code','the build code of '+label+' is not in its nuttx_ap.bin',released)):refuse(mode,text,'record',mode=mode,**extra)
         refuse('a tree changed during the build','since the build began; nothing was written','record',mode='dirty',keep=False);(repo/'late.txt').unlink();assert not git(repo,'status','--porcelain')
         head=git(repo,'rev-parse','HEAD').strip();refuse('HEAD moved during the build','HEAD moved during the build of '+head,'record',mode='moved');git(repo,'reset','-q','--hard',head)
         # The record: the ZIP in the inputs folder, the pins in the tree, the release's entry, and the phone pins; nothing else.
         before=files();code,out,err=tool('record');assert code==0,err
         rel=label.lower()+'/'+env['T_NAME'];sha=hashlib.sha256(raw).hexdigest();after=files()
         assert {k for k in after if before.get(k)!=after[k]}=={'inputs/'+rel,'repo/firmware/build-inputs.json','repo/ios-addon/releases.json','repo/ios-addon/FirmwarePins.h','repo/ios-addon/firmware-pins-%s.json'%new} and set(before)<=set(after)
-        assert after['inputs/'+rel]==raw and json.loads(after['repo/firmware/build-inputs.json'])==recorded
-        first=json.loads(after['repo/ios-addon/releases.json'])['releases'][new]['packages'][0]
+        assert after['inputs/'+rel]==raw and json.loads(after['repo/firmware/build-inputs.json'])==made
+        listed=json.loads(after['repo/ios-addon/releases.json']);first=listed['releases'][new]['packages'][0]
+        assert listed['buildCodes']=={**codes,label:identity} and ('@"%s":@"%s"}\n'%(identity,label)).encode() in after['repo/ios-addon/FirmwarePins.h']
         assert list(first)==['label','zip','acceptCurrent'] and first=={**waiting['packages'][0],'zip':{'input':rel,'bytes':len(raw),'sha256':sha}}
-        for line in ('Built from commit: '+head,'ZIP: '+env['T_NAME'],'ZIP sha256: '+sha,'Build identity: '+pins_test.tree_identity(fw,recorded),'AP (nuttx_ap.bin) sha256: '+recorded['APSHA256'],'BTH (nuttx_bth.bin) sha256: '+recorded['bth']['BTHSHA256']):assert '\n'+line in out,(line,out)
+        for line in ('Built from commit: '+head,'ZIP: '+env['T_NAME'],'ZIP sha256: '+sha,'Build identity: '+identity,'AP (nuttx_ap.bin) sha256: '+made['APSHA256'],'BTH (nuttx_bth.bin) sha256: '+recorded['bth']['BTHSHA256']):assert '\n'+line in out,(line,out)
         phone('--check',str(ed));commit('record');refuse('a tree that is already recorded','already records a build of '+label,'record')
         # Reopened for a late fix, everything is as before the record but the stored ZIP, which nothing lists any more.
         code,out,err=tool('open',label);assert code==0,err
@@ -157,11 +168,15 @@ def main():
         named=base+'.1' if real.parse_label(label)[1] is None else following(label);last='c%d'%(int(new[1:])+1)
         code,out,err=tool('open',named);assert code==0 and (fw/'RELEASE').read_text()==named+'\n',err
         waiting['packages'][0]['label']=named;listed_now=json.loads((ed/'releases.json').read_text());listed_now['releases'][last]=waiting;(ed/'releases.json').write_text(as_json(listed_now));commit('open '+named)
-        env['T_NAME']='StrixOS-%s-CuckooOS-%s-CANDIDATE-NOT-APPROVED.zip'%(base,named);code,out,err=tool('record');assert code==0 and '\nZIP: '+env['T_NAME']+'\n' in out,err
+        raw,made,named_code=next_build(named,'StrixOS-%s-CuckooOS-%s-CANDIDATE-NOT-APPROVED.zip'%(base,named));assert named_code not in (identity,codes[old_label])
+        listed_now['buildCodes']['TMG1']=named_code;(ed/'releases.json').write_text(as_json(listed_now));commit('its code under another label')
+        refuse('the build code of another label','two labels share one build code','record');git(repo,'reset','-q','--hard','HEAD^')
+        code,out,err=tool('record');assert code==0 and '\nZIP: '+env['T_NAME']+'\n' in out,err
         assert (store/named/env['T_NAME']).read_bytes()==raw;pins=json.loads((ed/('firmware-pins-%s.json'%last)).read_text())
         assert (pins['name'],pins['stockBase'],pins['otaVersion'],pins['folder'],pins['packages'][0]['kind'])==(named,base,'Strix OS '+base,'Strix_OS_'+base,'TMG'),pins
+        assert json.loads((ed/'releases.json').read_text())['buildCodes']=={**codes,label:identity,named:named_code}
         phone('--check',str(ed));commit('record '+named);git(repo,'tag','fw/'+named)
         for bad,text in ((named,named+' is released (tag fw/'+named+')'),('TMG999','TMG999 is not newer than the newest release (fw/'+named+')')):refuse('open '+bad+' after '+named,text,'open',bad)
         git(repo,'tag','fw/'+base+'.10');refuse('open number 9 after 10',base+'.9 is not newer than the newest release (fw/'+base+'.10)','open',base+'.9');code,out,err=tool('open',base+'.11');assert code==0,err
-    print('PASS release pins: build.py tells an open tree from a recorded one and refuses one between; open takes only a label newer than every release tag (TMGn, then <base>.n on its own base) and only the output pins out; record writes the ZIP, the pins, the entry and the phone pins of the clean commit, and nothing after a refusal or a bad build; a reopened label goes back byte for byte; a tagged one is frozen')
+    print('PASS release pins: build.py tells an open tree from a recorded one and refuses one between; open takes only a label newer than every release tag (TMGn, then <base>.n on its own base) and only the output pins out; record writes the ZIP, the pins, the entry, the build code and the phone pins of the clean commit, and nothing after a refusal or a bad build; a reopened label goes back byte for byte; a tagged one is frozen')
 if __name__=='__main__':main()

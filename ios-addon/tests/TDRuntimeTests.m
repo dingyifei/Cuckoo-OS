@@ -195,10 +195,43 @@ static void WearCheck(void){@autoreleasepool{
  assert(r.backupRefresh==TD_RF_RUNNING&&[TDWearText(r.status[@"sample"])isEqual:TIOText(@"runtime.wear.none")]);
  peer=@"other";assert(!TDWearText(r.status[@"sample"]));TIOSetUILanguageOverride(before);   // other glasses inherit nothing
 }}
-// Glasses from TMG6 on all report "TMG6": the page must not read like one old release.
-static void TestFirmwareShown(void){
- assert([TDFirmwareShown(@"TMG6") hasPrefix:@"TMG6 "]&&![TDFirmwareShown(@"TMG6") isEqual:@"TMG6"]&&[TDFirmwareShown(@"TMG5") isEqual:@"TMG5"]&&[TDFirmwareShown(@"TMG4") isEqual:@"TMG4"]);
-}
+// The build that may be named is the last answer's, and only while it answers the last question on this connection. Every way out of that
+// takes it away, also where status[@"identity"] still holds the code: the glasses may have been updated meanwhile.
+static void CurrentBuild(void){@autoreleasepool{
+ NSString *hex=[@"" stringByPaddingToLength:64 withString:@"ab" startingAtIndex:0],*zeros=[@"" stringByPaddingToLength:64 withString:@"0" startingAtIndex:0];
+ for(unsigned way=0;way<14;way++){
+  __block TDCommand sent;__block double now=100;__block BOOL allowed=YES,send=YES;__block NSString *peer=@"build";
+  TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return peer;} allowed:^BOOL{return allowed;} clock:^{return now;} send:^BOOL(TDCommand q){sent=q;return send;}];
+  BOOL (^answer)(uint8_t,unsigned)=^BOOL(uint8_t byte,unsigned result){TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=TD_CAPS_SENT,.detent=TK_DETENT_DEFAULT,.calibration_result=result};memset(s.build_sha,byte,32);
+   uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w));return [r receive:[NSData dataWithBytes:w length:sizeof w] device:@"build"];};
+  assert(!r.currentBuild&&[r query]&&!r.currentBuild&&answer(0xab,way&1?TK_BLOCKED:TK_OK)&&[r.currentBuild isEqual:hex]);   // "blocked" names the build too
+  now=160;assert([r.currentBuild isEqual:hex]);   // time alone doesn't end it
+  BOOL kept=NO;   // the session still holds the code for its other users
+  switch(way){
+   case 0:assert([r query]);kept=YES;break;                                     // asked again, no answer yet
+   case 1:assert([r query]);[r transportFailed];kept=YES;break;                 // the file failed
+   case 2:assert([r query]);[r fileNotAccepted];kept=YES;break;
+   case 3:assert([r query]);[r fileDelivered];now=164;break;                    // no answer in time
+   case 4:assert([r query]);now=176;kept=YES;break;                             // no word of the file for 15 s
+   case 5:send=NO;assert(![r query]);kept=YES;break;                            // could not be sent
+   case 6:r.fileBusy=YES;assert(![r query]);kept=YES;break;                     // refused here: a file is under way
+   case 7:[r linkChanged:YES];kept=YES;break;                                   // out of range, a restart
+   case 8:[r linkChanged:NO];kept=YES;break;                                    // back: perhaps restarted or updated
+   case 9:allowed=NO;kept=YES;break;                                            // an install stage, or the app is not in front
+   case 10:[r invalidate];kept=YES;break;                                       // background
+   case 11:peer=@"other";break;                                                 // other glasses
+   case 12:assert([r query]);[r linkChanged:YES];assert(answer(0xab,TK_OK));kept=YES;break;   // the answer is from before the drop
+   case 13:{__block NSString *told=nil;r.ended=^(TDStatusEnding e,NSString *build,BOOL tapped){(void)e;(void)tapped;told=build;};
+    assert([r query]&&answer(0,TK_OK)&&[told isEqual:zeros]);kept=YES;break;}   // zeros name no build; the memory of known glasses is told all the same
+  }
+  if(r.currentBuild||([r.status[@"identity"][@"build"]length]==64)!=kept){fprintf(stderr,"build way %u: %s, %s\n",way,r.currentBuild.UTF8String,[r.status[@"identity"]description].UTF8String);abort();}
+  peer=@"build";allowed=send=YES;r.fileBusy=NO;now=200;[r poll];if(r.pending)[r transportFailed];r.ended=nil;
+  assert(!r.currentBuild&&[r query]&&answer(0xab,TK_OK)&&[r.currentBuild isEqual:hex]);   // the next answer brings it back
+  // The one told of the answer sees the build, and when it asks again at once the build is gone after that.
+  __weak TDRuntimeSession *weak=r;__block NSString *seen=nil;r.ended=^(TDStatusEnding e,NSString *build,BOOL tapped){(void)build;(void)tapped;if(e!=TDStatusAnswered)return;seen=weak.currentBuild;assert([weak query]);};
+  assert([r query]&&answer(0xab,TK_OK)&&[seen isEqual:hex]&&r.pending&&!r.currentBuild);
+ }
+}}
 // Glasses on TMG4 or TMG5 count as glasses that don't answer: their status is refused, the question stays open and nothing of it is kept.
 static void OldFormatsRefused(void){
  for(unsigned family=4;family<=5;family++){
@@ -292,7 +325,7 @@ static void LanguageSources(void){
 }
 int main(void){@autoreleasepool{
  Endings();
- TestFirmwareShown();StateAfterInvalidate();StatusQuestionOnly();LanguageSources();
+ CurrentBuild();StateAfterInvalidate();StatusQuestionOnly();LanguageSources();
  BackupWord();BackupAge();BackupKnown();SpareBluetooth();WearCheck();
  OldFormatsRefused();
  RejectedStart();LeaseOrdering();GlassesCaps();FileOverdue();QueuedStopOverdue();

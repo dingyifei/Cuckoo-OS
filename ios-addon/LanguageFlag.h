@@ -27,6 +27,7 @@ void TIOLanguageFlagSync(void);
 @interface TIOGlassesLanguageStore : NSObject
 - (instancetype)initWithDefaults:(NSUserDefaults *)defaults;
 - (NSString *)languageOf:(NSString *)pair;   // TIOLangEnglish, TIOLangChinese, or nil: not known
+- (BOOL)knowsAny;                            // the language of at least one pair is kept
 // An accepted status answer of the pair. Only the source "RayNeo's language" (TLG_SOURCE_GLASSES) names a language to follow; anything
 // else, as from firmware that follows this app's language, deletes what was kept.
 - (void)answered:(NSString *)pair language:(NSNumber *)language source:(NSNumber *)source;
@@ -38,3 +39,6 @@ void TIOLanguageFlagSync(void);
 NSString *TIORayNeoLanguageChange(NSString *method,NSDictionary *args,NSString **pair);
 // Every call that goes to the glasses, on the main thread (GlassesChannelHook.m). It reads that one message and changes no call.
 void TIOLanguageFlagObserveCall(id plugin,NSString *method,NSDictionary *args);
+// Whether the glasses use the language RayNeo AI sets for them, for the line on the Language page. Until a pair is in use after the app's
+// start, the language kept of any pair says it; TIOGlassesOwnLanguage() is still nil then. Main thread.
+BOOL TIOGlassesFollowRayNeo(void);

@@ -312,6 +312,10 @@
       "group": "ios1037-full-edge",
       "note": "Full 1.0.37/557 host edge cases beyond ios1037-full-guard: TIOHostProfile near misses fall to ios1037-download, raw-JSON size query spellings, read and transfer frame shapes, payload containers, businessId types and widths, and a record left by the retired arm step (never read). Duplicate or escaped OtaSize keys follow NSJSONSerialization: a body that decodes to exactly {OtaSize:<ZIP bytes>} passes. Same four TIO_* flag sets, one sweep digest, equal to its pin. Known gaps would print as XFAIL (none at present) and abort as XPASS once fixed."
     },
+    "tests/FirmwareNamesTests.m": {
+      "status": "run",
+      "group": "firmware-names"
+    },
     "tests/GlassesVersionTests.m": {
       "status": "run",
       "group": "glasses-version"

@@ -16,3 +16,6 @@ void TIOOTALookStuckShown(void);
  * version was read last: the flash gate takes those. `authorize` is the gate's own check. Its YES empties the memory of known glasses,
  * because the glasses come back with other firmware. */
 BOOL TIOOTALookAuthorize(BOOL(^authorize)(NSError **),NSError **error);
+/* The name of the firmware that runs on the glasses, or that it is being read (FirmwareNames.h). For the card on the page only: it is no
+ * input of the wizard and no check reads it. */
+NSString *TIOOTALookFirmware(void);

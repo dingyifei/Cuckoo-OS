@@ -2,6 +2,7 @@
 """Check the WP5 preview matrix produced by wp5-screens.sh."""
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -29,9 +30,8 @@ GROUPS = {
     'settings': (['Assistant', 'Voice', 'Privacy and data', 'App', ''], ['助手', '语音', '隐私与数据', '应用', '']),
     'developer': (['Logs', 'Status', 'Tests', 'Labs', 'Tools'], ['日志', '状态', '测试', '实验室', '工具']),
 }
-# Rows a page must have: the one language setting shows in Settings and, as the glasses' language, on Glasses. Home has
-# no rows (its tiles are not table rows); the group check above pins that.
-REQUIRED = {'hub': set(), 'glasses': {'hub-experimentalOTA', 'hub-glassesLanguage', 'hub-textSize', 'hub-glassesLock', 'hub-chargeLimit', 'hub-glassesBattery'},
+# Rows a page must have. Home has no rows (its tiles are not table rows); the group check above pins that.
+REQUIRED = {'hub': set(), 'glasses': {'hub-experimentalOTA', 'hub-textSize', 'hub-glassesLock', 'hub-chargeLimit', 'hub-glassesBattery'},
             'settings': {'hub-language', 'hub-mode', 'hub-developer', 'hub-about'}, 'developer': {'hub-featureCodes', 'hub-status', 'hub-batteryLab'}}
 EXPECTED_OTA = {
     'missing-key': (1, False),
@@ -79,9 +79,11 @@ STOPPED = 'unexpected slice'   # the failed fixture's failure (OTAWizardModel.m)
 
 
 def firmware_name():
-    """The TMG package this build installs (FirmwarePins.h): the wizard's subtitle and card name it."""
-    match = re.search(r'@"name":@"(TMG[0-9]+)"', (Path(__file__).resolve().parent.parent / 'FirmwarePins.h').read_text())
-    return match.group(1) if match else '(no TMG package in FirmwarePins.h)'
+    """The build of our firmware that this preview installs: the wizard's subtitle and card name it. It is the first package of
+    the release that preview/build.sh builds: TIO_RELEASE, or the newest that lists its ZIP."""
+    releases = json.loads((Path(__file__).resolve().parent.parent / 'releases.json').read_text())['releases']
+    name = os.environ.get('TIO_RELEASE') or max((n for n in releases if 'zip' in releases[n]['packages'][0]), key=lambda n: int(n[1:]))
+    return releases[name]['packages'][0]['label']
 
 
 def check_step_one(name, case, lang, report, primary, failures):
@@ -116,6 +118,12 @@ def check_step_one(name, case, lang, report, primary, failures):
         failures.append(f'{name}: reason under Continue {report.get("otaReason")!r} with a {tone} pill')
     if firmware_name() not in card.get('label', '') or not summary.get('word') or summary.get('word') not in card.get('value', ''):
         failures.append(f'{name}: card {card!r} does not name {firmware_name()} or its pill')
+    # The firmware that runs, by its build code; missing-key is the case without an answer. A stopped install has no such line.
+    line = ('Firmware now', '当前固件')[lang != 'en']
+    runs = ('Not known', '未知')[lang != 'en'] if case == 'missing-key' else ('Cuckoo OS ', '咕咕OS ')[lang != 'en'] + firmware_name()
+    label = card.get('label', '')
+    if (line in label) is (tone == 'stopped') or (tone != 'stopped' and runs not in label.split(line)[-1]):
+        failures.append(f'{name}: card {label!r} does not say {line!r} {runs!r}, or says it after a stopped install')
     if (STOPPED in card.get('value', '')) is not (tone == 'stopped'):
         failures.append(f'{name}: card value {card.get("value")!r} and the stopped install')
 

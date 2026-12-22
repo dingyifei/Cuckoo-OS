@@ -8,12 +8,13 @@ open: RELEASE names the label, and build-inputs.json keeps its inputs only. Whil
 output is typed or committed; every build writes its own record beside its ZIP (build-inputs.pinned.json). The label is TMGn, or
 1.0.7.22.1 for the first release named after the tree's stock base (build.py parse_label); it must be newer than every release tag,
 and the second form is newer than every TMGn. The same command reopens a label that is recorded and not yet tagged, for a late
-fix: a release in ios-addon/releases.json that lists a ZIP under it loses it, and the phone pins follow.
+fix: a release in ios-addon/releases.json that lists a ZIP under it loses it, the label's build code goes too, and the phone pins
+follow.
 
 record: the clean commit becomes the release. It builds the firmware from an export of HEAD (toolchain/build.sh --ref), copies
-the ZIP to $TURBO_INPUTS/<label>/, writes the output pins into build-inputs.json and the ZIP into the entry of the one release
-whose firmware is this label, and regenerates the phone pins. It prints the lines for the tag. The pins are no build input, so the
-commit that holds them builds the same ZIP, and every later build of it must (build.py).
+the ZIP to $TURBO_INPUTS/<label>/, writes the output pins into build-inputs.json, the ZIP into the entry of the one release
+whose firmware is this label and the build code into buildCodes, and regenerates the phone pins. It prints the lines for the tag. The
+pins are no build input, so the commit that holds them builds the same ZIP, and every later build of it must (build.py).
 
 A label with an fw/<label> tag is released and frozen; both commands refuse it. Neither commits, tags, packages or touches a
 device. When one fails after its first write, it says so; `git checkout` puts the files back."""
@@ -99,12 +100,14 @@ def open_label(label):
     data = json.loads(RELEASES.read_text(encoding='utf-8'))
     pp.load_releases(RELEASES)
     listed = [p for release in data['releases'].values() for p in release['packages'] if p['label'] == label and 'zip' in p]
-    inputs = turbo_inputs() if listed else None
+    coded = label in pp.load_build_codes(RELEASES)
+    inputs = turbo_inputs() if listed or coded else None
     put(FW/'RELEASE', (label + '\n').encode())
     put(INPUTS_JSON, as_json(build.without_outputs(spec)))
-    if listed:
+    if listed or coded:
         for package in listed:
             del package['zip']
+        data.get('buildCodes', {}).pop(label, None)
         put(RELEASES, as_json(data))
         write_phone_pins(inputs)
     print('%s is open: build-inputs.json holds the inputs of a build and nothing about its output' % label)
@@ -145,7 +148,7 @@ def record():
         # Every check of the phone's packages, on this very ZIP, before anything is written.
         pins, _members, _policy = pp.candidate_pins(name, data['releases'][name], out, inputs)[0]
         _label, path, made, _where = pp.tree_build(out)
-        raw, identity = path.read_bytes(), (out/'identity.sha256').read_text().strip()
+        raw, codes = path.read_bytes(), pp.codes_with_build(name, out, pp.load_build_codes(RELEASES))
         archive = made['archive']
         if (len(raw), hashlib.sha256(raw).hexdigest(), hashlib.md5(raw).hexdigest()) != (archive['bytes'], archive['sha256'], archive['md5']):
             raise ValueError('%s is not the ZIP that its build wrote down; nothing was written' % path.name)
@@ -156,6 +159,7 @@ def record():
         first = data['releases'][name]['packages'][0]
         accept = first.pop('acceptCurrent')
         first.update(zip={'input': rel, 'bytes': len(raw), 'sha256': archive['sha256']}, acceptCurrent=accept)
+        data['buildCodes'] = codes
         put(RELEASES, as_json(data))
     write_phone_pins(inputs)
     print('%s is recorded for %s. Commit build-inputs.json, releases.json, FirmwarePins.h and firmware-pins-%s.json. For the tag:' % (label, name, name))
@@ -167,7 +171,7 @@ def record():
         print('BTH (nuttx_bth.bin) sha256: %s (%s B)' % (made['bth']['BTHSHA256'], format(made['bth']['BTHBytes'], ',')))
     print('Stock base: Strix OS %s (RayNeo\'s ZIP %s)' % (made['stockBase'], made['stockZIP']))
     print('Payload: %d slices, %s B; manifest sha256 %s' % (pins['payloadSlices'], format(pins['payloadBytes'], ','), pins['manifestSHA256']))
-    print('Build identity: ' + identity)
+    print('Build identity: ' + codes[label])
 
 
 def main(argv=None):

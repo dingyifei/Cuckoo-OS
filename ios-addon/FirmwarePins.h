@@ -3,6 +3,7 @@
 // define, the only release is selected when there is one; with several, no define is a compile error.
 #ifndef TIO_FIRMWARE_PINS_H
 #define TIO_FIRMWARE_PINS_H
+#define TIO_KNOWN_BUILDS @{@"d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638":@"TMG27"}
 #if !defined(TIO_RELEASE_C41)
 #define TIO_RELEASE_C41 1
 #endif

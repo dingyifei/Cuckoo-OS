@@ -11,7 +11,7 @@ static TIOLanguageFlagLink *Link(void){
   id stage=TIOOTAFlashStatus()[@"stage"];
   return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
  } clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(TIOFeature_glassesLanguage,15,data);}];
-  // The Glasses page shows the confirmed language and learns of a change from here, posted after -status has returned.
+  // Developer's Language status row shows the link's state and learns of a change from here, posted after -status has returned.
   link.changed=^{dispatch_async(dispatch_get_main_queue(),^{[NSNotificationCenter.defaultCenter postNotificationName:TIOLanguageFlagDidChangeNotification object:nil];});};
  });return link;
 }
@@ -31,7 +31,9 @@ static TIOGlassesLanguageStore *Store(void){
 }
 // What is known of the pair in use becomes the language of the lines for the glasses. With no pair it stays, so that a short loss of the
 // link doesn't switch the language of a running trip.
-static void TakeOver(void){NSString *pair=TIOProtocolDevice();if(pair.length)TIOSetGlassesOwnLanguage([Store() languageOf:pair]);}
+static BOOL PairSeen;   // a pair was in use since the app started
+static void TakeOver(void){NSString *pair=TIOProtocolDevice();if(pair.length){PairSeen=YES;TIOSetGlassesOwnLanguage([Store() languageOf:pair]);}}
+BOOL TIOGlassesFollowRayNeo(void){return TIOGlassesOwnLanguage()||(!PairSeen&&[Store() knowsAny]);}
 void TIOLanguageFlagObserveCall(id plugin,NSString *method,NSDictionary *args){
  NSString *pair=nil,*lang=TIORayNeoLanguageChange(method,args,&pair);if(!lang)return;
  [Store() rayNeoSent:lang pair:pair];TakeOver();

@@ -67,7 +67,7 @@ KIT_SCREENS=('kit-home','kit-settings','kit-choice','kit-form')
 HUB_PAGES={
  'hub':[],
  'hub-running':[],   # Home during a trip and a focus timer (PreviewFixtures.m TIOPreviewStartTrip)
- 'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','reminders','glassesLanguage','textSize']),
+ 'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','reminders','textSize']),
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','hermes','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language']),('','',['about','developer'])],
@@ -91,8 +91,8 @@ HUB_ACTIONS={'ttsTest','archive'}
 # Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory, the
 # RayNeo assistant answering. With no glasses the charge limit cannot be chosen (the Battery page's guard), so its row is
 # greyed with why; the glasses shell's row too (GlassesShellUI.h), until glasses report its caps bit.
-HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version','chargeLimit':'Not connected','textSize':'Not connected','glassesShell':'Not connected','mode':'RayNeo assistant'},
-            'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用','chargeLimit':'未连接','textSize':'未连接','glassesShell':'未连接','mode':'RayNeo 助手'}}
+HUB_VALUES={'en':{'language':'Automatic','history':'0 of 50','exit':'Not on this version','chargeLimit':'Not connected','textSize':'Not connected','glassesShell':'Not connected','mode':'RayNeo assistant'},
+            'zh-Hans':{'language':'自动','history':'0 / 50','exit':'此版本不可用','chargeLimit':'未连接','textSize':'未连接','glassesShell':'未连接','mode':'RayNeo 助手'}}
 # Values a screen's own state changes: Answer with names what answers, and with Custom model chosen but no endpoint nothing does.
 HUB_SCREEN_VALUES={'settings-unset':{'en':{'mode':'No answer'},'zh-Hans':{'mode':'无法回答'}}}
 HUB_SCREEN_VALUES['settings-nokey']=HUB_SCREEN_VALUES['settings-unset']
@@ -198,7 +198,9 @@ def check_runtime_backup(screen,report,lang,stem):
     assert rows[1]['status']==manifest[i] and rows[2]['status'].startswith(members[i]),'the file list and its files'+tag+': '+rows[1]['status']+' / '+rows[2]['status']
     spare=[r for s in report['sections'] for r in s['rows'] if r['id']=='runtime-spare-bluetooth']
     assert len(spare)==(screen=='runtime-spare-bluetooth'),'the Bluetooth line only on the spare file'+tag
-    if screen=='runtime-current':assert report['sections'][0]['rows'][1]['status'].startswith(('TMG6 or newer','TMG6 或更新版本')[i]+'\n'),'the firmware of current glasses'+tag+': '+report['sections'][0]['rows'][1]['status']
+    # The canned glasses send a build code that no release has. Without a current answer no firmware is named.
+    build=('Not known','未知')[i] if screen in ('runtime-backup-unchecked','runtime-backup-older') else ('Cuckoo OS, unknown build','咕咕OS，未知构建')[i]+'\n'+'4'*64
+    assert report['sections'][0]['rows'][1]['status']==build,'the running firmware'+tag+': '+report['sections'][0]['rows'][1]['status']
     if screen not in ('runtime','knob','runtime-current'):assert (spare or rows[:1])[0]['rendered'],'the row to look at is on screen'+tag
 def check_flash_copy(screen,report,lang,stem):
     tag=' in '+str(stem);i=lang=='zh-Hans';state,groups,run,why,detail=FLASH_COPY[screen];sections=report['sections']
@@ -287,8 +289,7 @@ def check_table(screen,report,lang,stem,size):
         assert {r['id'] for r in knob[2:]}=={'knob-start','knob-finish','knob-cancel'}
         if screen=='knob':assert '4800' in knob[1]['status'],'completed one-turn fixture missing'
         assert not any(r['id'].startswith('knob-step') for s in sections for r in s['rows']),'the wheel step is still on the runtime page in '+str(stem)
-        # The fixture's older TMG6-style glasses (600 counts), and the D they report in the status rows.
-        assert 'TMG6' in sections[0]['rows'][1]['status'] and '4'*8 in sections[0]['rows'][1]['status'],'wrong fixture glasses in '+str(stem)
+        # The fixture's older glasses (600 counts), and the D they report in the status rows.
         assert '600' in sections[0]['rows'][6]['status'],'the status detent row must show the reported D in '+str(stem)
         text=' '.join(s['footer'] for s in sections)
         assert 'tmg8.' not in text and 'tmg9.' not in text,'untranslated key in '+str(stem)
@@ -351,7 +352,7 @@ def check_layout(screen,report,lang,stem,size):
         # the layout's own line says Not read.
         unread=wheel[0]=='unread'
         assert footer==('' if unread else w['carousel']),'Carousel greyed: why, and only when the firmware is known'+tag+': '+footer
-        assert not re.search(r'TMG[0-9]',footer),'a release code in the footnote'+tag+': '+footer
+        assert not re.search(r'TMG[0-9]|1\.0\.7\.22\.[0-9]',footer),'a release code in the footnote'+tag+': '+footer
     now=screen.startswith('layout-10722');footerAny=now or screen=='layout-unknown'
     assert sections[2]['footer']==(MENU_FOOTER_ANY[lang] if footerAny else w['footer']),'wheel footer'+tag+': '+sections[2]['footer']
     # The layout's save line under the segments: one element that names the layout and its state; Retry only when not saved or not read.
@@ -725,16 +726,17 @@ def check_kit(screen,report,lang,stem,size):
 # The choice pages that Settings rows open (Addon.m on TIOKitChoiceController), as the preview builds them: no Apple AI,
 # no endpoint, no Hermes, the default speed, the language left on Automatic. screen -> (English title, Chinese title, English options,
 # Chinese options, the checked option, the options that cannot be chosen, whether Play sample is on the page, the page's
-# one footer in English and Chinese or None). Language is the same page from Settings and from Glasses.
+# one footer in English and Chinese or None). push-language-rayneo is Language with glasses that use the language set in RayNeo AI.
 SPEEDS=['0.9×','1.0×','1.2×','1.35×','1.5×']
-LANGUAGE_PAGE=('Language','语言',['Automatic','English','Chinese'],['自动','English','中文'],0,set(),False,('The glasses use the same language.','眼镜也使用同一语言。'))
+LANGUAGE_PAGE=('Language','语言',['Automatic','English','Chinese'],['自动','English','中文'],0,set(),False)
 # push-mode-unset: Custom model chosen with no endpoint. The checkmark is on what answers, so with nothing answering no option
 # has it, Custom model keeps its reason, and the footer says what a question gets instead.
 CHOICE_PAGES={'push-mode':('Answer with','回答方式',['RayNeo assistant','Custom model','Hermes'],['RayNeo 助手','自有模型','Hermes'],0,{1,2},False,None),
               'push-mode-unset':('Answer with','回答方式',['RayNeo assistant','Custom model','Hermes'],['RayNeo 助手','自有模型','Hermes'],-1,{1,2},False,
                                  ('Nothing can answer now, so questions get an error reply.','现在没有可用的回答方式，提问只会收到错误提示。')),
               'push-ttsSpeed':('Voice speed','朗读速度',SPEEDS,SPEEDS,2,set(),True,None),
-              'push-language':LANGUAGE_PAGE,'push-glassesLanguage':LANGUAGE_PAGE}
+              'push-language':LANGUAGE_PAGE+(('The glasses use the same language.','眼镜也使用同一语言。'),),
+              'push-language-rayneo':LANGUAGE_PAGE+(('The glasses use the language set for them in RayNeo AI.','眼镜使用在 RayNeo AI 中为其设置的语言。'),)}
 # push-mode-nokey: Custom model chosen with an endpoint and a model but no key. A turn stops before sending, as with no
 # endpoint, so nothing is checked and Custom model is greyed with the missing key as its reason.
 CHOICE_PAGES['push-mode-nokey']=CHOICE_PAGES['push-mode-unset']
@@ -746,7 +748,7 @@ CHOICE_REASONS={'push-mode':CUSTOM_UNSET,'push-mode-unset':CUSTOM_UNSET,
 def check_choice(screen,report,lang,stem):
     """A Settings choice: one row per option with its one-line description, the checkmark on the current option alone, an
     option that cannot be chosen greyed with its reason; no test responder and no old name in Answer with; Play sample as a
-    command under Voice speed's options; a footer only where the page names a consequence (Language: the glasses follow)."""
+    command under Voice speed's options; a footer only where the page names a consequence (Language: which language the glasses use)."""
     tag=' in '+str(stem);zh=lang=='zh-Hans';title,title_zh,options,options_zh,current,unavailable,sample,footer=CHOICE_PAGES[screen]
     assert report['controllerClass']=='TIOKitChoiceController','not the choice page'+tag+': '+report['controllerClass']
     assert report['screen']==(title_zh if zh else title),'page title'+tag+': '+report['screen']
@@ -965,7 +967,7 @@ def check_info(screen,report,lang,stem):
     bar=[f for f in report['kit'] if f.get('bar')];assert [f['id'] for f in bar]==['info-done'] and bar[0]['label']==done,'Done'+tag
     text=' '.join(t for _,t in found)+' '+' '.join(bodies.values())
     # No release name either (TMG8): the help says "newer firmware". Codes are matched next to Chinese text too, where \b sees no boundary.
-    assert not re.search(r'\bhub\.[a-z]',text) and not re.search(r'(?<![A-Za-z0-9])T[A-Z]{2}[0-9](?![A-Za-z0-9])|TMG[0-9]',text),'no key, feature code or release name'+tag
+    assert not re.search(r'\bhub\.[a-z]',text) and not re.search(r'(?<![A-Za-z0-9])T[A-Z]{2}[0-9](?![A-Za-z0-9])|TMG[0-9]|1\.0\.7\.22\.[0-9]',text),'no key, feature code or release name'+tag
     assert (han(text) if lang=='zh-Hans' else not han(text)),'language'+tag
 # The Camera remote page (camera-v1/CameraUI.m): screen -> state. push-camera is the page as opened, camera-running the
 # camera on (Take photo and Stop), camera-stopped after the app went to the background (the glasses still hold the link),

@@ -201,6 +201,9 @@
 {"key":"crashRecord.state.receiving","en":"Receiving…","zh":"正在接收…"}
 {"key":"crashRecord.state.unreadable","en":"Unreadable","zh":"无法读取"}
 {"key":"crashRecord.status","en":"Status","zh":"状态"}
+{"key":"firmware.known","en":"Cuckoo OS %@","zh":"咕咕OS %@"}
+{"key":"firmware.notKnown","en":"Not known","zh":"未知"}
+{"key":"firmware.unknownBuild","en":"Cuckoo OS, unknown build","zh":"咕咕OS，未知构建"}
 {"key":"flashDump.again","en":"Delete copy and start again","zh":"删除副本并重新开始"}
 {"key":"flashDump.again.title","en":"Delete the copy and start again?","zh":"删除副本并重新开始？"}
 {"key":"flashDump.backup","en":"Recovery backup","zh":"恢复备份"}
@@ -914,6 +917,7 @@
 {"key":"hub.language.auto.detail","en":"Follows the iPhone’s language.","zh":"跟随 iPhone 的语言。"}
 {"key":"hub.language.en.detail","en":"Cuckoo OS always uses English.","zh":"咕咕OS 始终使用英文。"}
 {"key":"hub.language.footer","en":"The glasses use the same language.","zh":"眼镜也使用同一语言。"}
+{"key":"hub.language.footer.rayneo","en":"The glasses use the language set for them in RayNeo AI.","zh":"眼镜使用在 RayNeo AI 中为其设置的语言。"}
 {"key":"hub.language.zh.detail","en":"Cuckoo OS always uses Chinese.","zh":"咕咕OS 始终使用中文。"}
 {"key":"hub.mode.apple.detail","en":"Answers on this iPhone, also offline.","zh":"在这台 iPhone 上回答，离线也可用。"}
 {"key":"hub.mode.custom.detail","en":"Questions go to your endpoint.","zh":"问题会发到你的接口地址。"}
@@ -1371,7 +1375,6 @@
 {"key":"tmg4.runtime.detent","en":"Raw units per step","zh":"每步原始单位"}
 {"key":"tmg4.runtime.detent.format","en":"%@ raw units / step · unchanged heuristic","zh":"每步 %@ 原始单位 · 原有经验值"}
 {"key":"tmg4.runtime.footer","en":"Values describe the last reply. Available storage is space available to this app; unmeasured values are not zero. Refresh is read-only.","zh":"数值来自最近一次回执。可用存储指应用可用空间，未测不代表零。刷新只读取状态。"}
-{"key":"tmg4.runtime.orNewer","en":"%@ or newer","zh":"%@ 或更新版本"}
 {"key":"tmg4.runtime.identity","en":"Firmware and build","zh":"固件与构建"}
 {"key":"tmg4.runtime.intro","en":"Refresh reads firmware, storage and menu status. Calibration estimates raw units from one full turn and changes no settings. Optional ten-minute collection keeps the existing local reports.","zh":"刷新可读取固件、存储和菜单状态。校准通过完整转动一圈估算原始单位，不更改设置。可选的十分钟采集仍保留本机报告。"}
 {"key":"tmg4.runtime.lang.en","en":"English","zh":"英语"}
@@ -2624,6 +2627,7 @@
 {"key":"ota.summary.many","en":"%ld things need you","zh":"有 %ld 项需要你处理"}
 {"key":"ota.summary.ready","en":"Ready to continue","zh":"可以继续"}
 {"key":"ota.card.glasses","en":"On the glasses","zh":"眼镜上"}
+{"key":"ota.card.firmware","en":"Firmware now","zh":"当前固件"}
 {"key":"ota.card.app","en":"In this app","zh":"本应用中"}
 {"key":"ota.card.unconfirmed","en":"Not confirmed","zh":"未确认"}
 {"key":"ota.group.needs","en":"Needs you","zh":"需要你处理"}
@@ -3067,7 +3071,6 @@
 {"key":"hub.group.labs.footer","en":"Labs can send data to the glasses.","zh":"实验室功能可能向眼镜发送数据。"}
 {"key":"hub.page.glasses","en":"Glasses","zh":"眼镜"}
 {"key":"hub.page.settings","en":"Settings","zh":"设置"}
-{"key":"hub.row.glassesLanguage","en":"Language on glasses","zh":"眼镜语言"}
 {"key":"hub.row.about","en":"About Cuckoo OS","zh":"关于 咕咕OS"}
 {"key":"hub.row.developer","en":"Developer","zh":"开发者"}
 {"key":"hub.row.featureCodes","en":"Feature codes","zh":"功能代号"}

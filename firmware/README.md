@@ -22,7 +22,7 @@ Every stock offset the tree uses is named in [`src/stock_layout.h`](src/stock_la
 
 An edit's `role` in `build-inputs.json` is a key as well as a label: the baseline rebase tables, `baseline/tmg3-build-inputs.json`, `tools/rebase_derive.py` and several tests look edits up by it. So a role keeps its words even when they turn out wrong. One does: the raw edit at 0x106a44b0, role "Carousel item count 7 to 13", changes `movs r1,#8` (`0821`) to `movs r1,#14` (`0e21`), so the carousel's item count goes from 8 to 14.
 
-The build identity is 32 bytes in the AP. It hashes `build.py`, `link.ld`, `trampolines.S`, `ImageWireFormat.h`, every `.c`, `.h`, `.inc` and `.S` file under `src/` and `include/` (test files excepted) and every unit listed under `sources` and `extras` (so `src/font-v1/font_test.c`, which is compiled into the module, is in it). It also hashes the compile flags, and with them the label in [`RELEASE`](RELEASE), which the module holds for the glasses shell's `version` command (`stock=1.0.7.22 label=TMG28`). So the same sources under another label are another build. The Bluetooth module (`bth-v1/`) is not in it: its own output pins cover it. The output pins in `build-inputs.json` are not in it either, so recording a release does not change its ZIP.
+The build identity is 32 bytes in the AP. It hashes `build.py`, `link.ld`, `trampolines.S`, `ImageWireFormat.h`, every `.c`, `.h`, `.inc` and `.S` file under `src/` and `include/` (test files excepted) and every unit listed under `sources` and `extras` (so `src/font-v1/font_test.c`, which is compiled into the module, is in it). It also hashes the compile flags, and with them the label in [`RELEASE`](RELEASE), which the module holds for the glasses shell's `version` command (`stock=1.0.7.22 label=TMG28`). So the same sources under another label are another build. The Bluetooth module is in it as well: the `.c`, `.h`, `.inc` and `.S` files under `bth-v1/`, the link script of the tree's stock base, and the module address, units and edits of the `bth` block. So two builds that differ only in the Bluetooth module have different build codes. The output pins in `build-inputs.json` are not in it, so recording a release does not change its ZIP.
 
 ## Build
 
@@ -115,7 +115,7 @@ It writes `RELEASE` and takes the output pins out of `build-inputs.json`. From t
 python3 -I firmware/tools/release_pins.py record
 ```
 
-It builds the commit (`toolchain/build.sh --ref`), runs the phone's checks on the ZIP, copies the ZIP to `$TURBO_INPUTS/<label>/`, writes the output pins into `build-inputs.json` and the ZIP into `releases.json`, and generates `FirmwarePins.h` and `firmware-pins-cN.json`. It prints the lines for the tag message. Review the diff and commit it. That commit builds the same ZIP, because the output pins are no build input; `turbo-gate.sh --release` proves it with a build of its own.
+It builds the commit (`toolchain/build.sh --ref`), runs the phone's checks on the ZIP, copies the ZIP to `$TURBO_INPUTS/<label>/`, writes the output pins into `build-inputs.json`, the ZIP and the build code into `releases.json`, and generates `FirmwarePins.h` and `firmware-pins-cN.json`. It prints the lines for the tag message. Review the diff and commit it. That commit builds the same ZIP, because the output pins are no build input; `turbo-gate.sh --release` proves it with a build of its own.
 
 For a fix after that and before the tag, run `open` with the same label: it takes the record out again. Both commands refuse a label that has a tag, and neither commits, tags, packages or touches a device.
 
@@ -123,6 +123,7 @@ The checks around it:
 
 - `tools/phone_pins.py` accepts a ZIP under a release label only when the label's record names it by size, SHA-256 and stock base. The record is the `firmware/build-inputs.json` of the tag `fw/<label>`; for the tree's own label it is the tree's file until that tag exists. So a ZIP that no tag records is not a release, and a ZIP that was replaced before its release is refused under every label. `--resolve`, which names a stored ZIP for a package, needs the tag itself.
 - `phone_pins.py --source cN` says where the TMG ZIP of a release comes from: `released`, or `tree` for the tree's own label without a tag. `--tree BUILD` checks a build of the tree against its record, and with `--release cN --out DIR` makes the phone pins from that build. `--check ios-addon --inputs "$TURBO_INPUTS"` checks the committed phone pins and prints `PHONEPINS_OK` with the release names.
+- `buildCodes` in `releases.json` gives each released firmware's build code (`identity.sha256`), which the glasses send in their status reply. The phone names the running firmware by it, so `phone_pins.py` refuses a listed TMG package without one, and one that its AP doesn't hold. An entry stays when its release leaves the list. `--tree --out` adds the build's own code to the pins it makes.
 - An emulator-only build is refused in every mode.
 - `tests/phone_pins_test.py` and `ios-addon/package.test.mjs` have the values of a listed release written by hand (name, labels, sizes, hashes). When that release leaves `releases.json`, they move to the one that stays.
 
