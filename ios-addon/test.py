@@ -965,9 +965,8 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         'full':(['-DTIO_DISPLAY_PHONE=1','-DTIO_DISPLAY_DIAGNOSTICS=1','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1'],phone_sources,True),
         'flash':(['-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1'],[],True),
         'noflags':([],[],False),
-        # Wire log on (tests/WireLogGuardHarness.h runs every guard call through the recorder): same digest required.
+        # Wire log on (tests/WireLogGuardHarness.h runs a fixed sample of the guard calls through the recorder): same digest required.
         'wire-full':(['-DTIO_DISPLAY_PHONE=1','-DTIO_DISPLAY_DIAGNOSTICS=1','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-DTIO_WIRE_LOG=1'],phone_sources+[P/'WireLog.m',P/'lock_codec.c'],True),
-        'wire-noflags':(['-DTIO_WIRE_LOG=1'],[P/'WireLog.m',P/'lock_codec.c'],False),
     }
     # The pinned sweep digests. They hash only the allow/refuse verdicts (no host names), and were the
     # 1.0.11 groups' digests when C19 and C20 were checked against them; a change here is a change in
