@@ -111,7 +111,7 @@ static NSMutableSet<NSString *> *ResumeDevices;
  NSTimeInterval _deadline,_lastOffer,_lastCommit,_lastWire,_lastRefresh,_next;NSUInteger _count;unsigned _op;
  BOOL _pageUp;unsigned _refused;   // from the last answer: the page is on the lens; and the answer that ended the session, 0 for none
  NSTimeInterval _yieldSince,_yieldHold;NSUInteger _yields;
- NSTimeInterval _failedAt;BOOL _gone;
+ NSTimeInterval _failedAt;BOOL _gone;NSString *_stopped;   // _stopped: why the phone ended the session (NativeNavigation.h, status); nil when the glasses' answer did
  BOOL _asked;   // the QUERY of a session without a map went out
  BOOL _resume;   // the START says that the glasses already had this trip
  BOOL _linkWasDown;NSTimeInterval _quietUntil;   // the link at the last look; no farewell before _quietUntil
@@ -135,7 +135,9 @@ static NSMutableSet<NSString *> *ResumeDevices;
  _yieldSince=now;_yieldHold=now+kYieldWindow+kYieldCooldown;_yields++;return YES;
 }
 - (void)trace:(NSString *)event{if(!_trace)_trace=[NSMutableArray new];[_trace addObject:@{@"event":event,@"at":@(_clock()),@"seq":@(_seq),@"op":@(_op),@"ack":@(_ack),@"fileBusy":@(_fileBusy),@"submitted":@(_submitted),@"paused":@(_paused),@"pose2":@(_pose2)}];if(_trace.count>48)[_trace removeObjectAtIndex:0];}
-- (NSDictionary *)status{return @{@"active":@(_active),@"busy":@(self.busy),@"note":_note?:@"",@"snapshots":@(_count),@"session":@(_sid),@"sequence":@(_seq),@"always":@(_always),@"failed":@(_failed),@"maps":@(_maps),@"poses":@(_poses),@"mapBytes":@(_mapV2?_map2Latest.length:_mapLatest.length),@"mapPaths":@(_mapLatest.length>=16?U16((const uint8_t *)_mapLatest.bytes+6):0),@"mapLabels":@(_map2Latest.length>=16?U16((const uint8_t *)_map2Latest.bytes+10):0),@"mapMode":@(_extended),@"roadLabels":@(_mapV2),@"replayPaused":@(_paused),@"source":_source?:@"unknown",@"ackMs":@(_ackMs),@"fileMs":@(_fileMs),@"commitMs":@(_commitMs),@"poseAgeMs":@(_poseAgeMs),@"wireBytes":@(_wireBytes),@"files":@(_files),@"backoff":@(self.backoff),@"pose2":@(_pose2),@"pose2MaxErrorQm":@(_pose2MaxError),@"yields":@(_yields),@"inFlightOp":@(_packet?_op:0),@"inFlightAck":@(_ack),@"nativeFilePending":@(_fileBusy),@"fileAbandoned":@(self.fileAbandoned),@"sessionGone":@(_gone),@"pageUp":@(_pageUp),@"refused":@(_refused),@"resume":@(_resume),@"trace":[_trace copy]?:@[]};}
+- (NSDictionary *)status{return @{@"active":@(_active),@"busy":@(self.busy),@"note":_note?:@"",@"snapshots":@(_count),@"session":@(_sid),@"sequence":@(_seq),@"always":@(_always),@"failed":@(_failed),@"maps":@(_maps),@"poses":@(_poses),@"mapBytes":@(_mapV2?_map2Latest.length:_mapLatest.length),@"mapPaths":@(_mapLatest.length>=16?U16((const uint8_t *)_mapLatest.bytes+6):0),@"mapLabels":@(_map2Latest.length>=16?U16((const uint8_t *)_map2Latest.bytes+10):0),@"mapMode":@(_extended),@"roadLabels":@(_mapV2),@"replayPaused":@(_paused),@"source":_source?:@"unknown",@"ackMs":@(_ackMs),@"fileMs":@(_fileMs),@"commitMs":@(_commitMs),@"poseAgeMs":@(_poseAgeMs),@"wireBytes":@(_wireBytes),@"files":@(_files),@"backoff":@(self.backoff),@"pose2":@(_pose2),@"pose2MaxErrorQm":@(_pose2MaxError),@"yields":@(_yields),@"inFlightOp":@(_packet?_op:0),@"inFlightAck":@(_ack),@"nativeFilePending":@(_fileBusy),@"fileAbandoned":@(self.fileAbandoned),@"sessionGone":@(_gone),@"pageUp":@(_pageUp),@"refused":@(_refused),@"resume":@(_resume),@"stopped":_stopped?:@"",@"trace":[_trace copy]?:@[]};}
+// Said just before -fail:. The first failure says why: -disconnect may come again at every pump, and the farewell STOP can fail too.
+- (void)stopped:(NSString *)why{if(!_failed&&!_stopped)_stopped=why;}
 - (void)fail:(NSString *)note{[self trace:@"failed"];if(!_failed)_failedAt=_clock();_active=NO;_failed=YES;_packet=nil;_note=note;/* preserve uncertain native file ownership */}
 - (void)finish{if(!_packet||!_ack||_fileBusy||!_submitted)return;unsigned op=_op;_commitMs=(_clock()-_lastWire)*1000;_packet=nil;_nativeTask=nil;_early=nil;if(_cleanup)_cleanup(_task);_task=nil;if(op!=TN_QUERY||_extended)_next=_clock()+(_extended?0:1);
  if(_pose2&&_mirror&&op>=TNR_SCENE&&op<=TNR_POSE2){
@@ -156,7 +158,7 @@ static NSMutableSet<NSString *> *ResumeDevices;
  if(self.busy||_failed||_seq==UINT32_MAX||[self peerHolds])return NO;uint8_t b[TNR_MAX_BYTES];size_t n=op>=TNR_SCENE?tnr_wrap(b,sizeof b,op,_sid,++_seq,scene.bytes,scene.length):op==TN_START?tn_encode_start(b,sizeof b,_sid,++_seq,scene.bytes,_resume):tn_encode(b,sizeof b,op,_sid,++_seq,scene?(const TNScene *)scene.bytes:NULL);if(!n)return NO;
  _packet=[NSData dataWithBytes:b length:n];_wireBytes+=n;_files++;_task=NSUUID.UUID.UUIDString;_nativeTask=nil;_early=[NSMutableArray new];_ack=_submitted=NO;_fileBusy=YES;_op=op;_sending=op>=TNR_SCENE?[_packet subdataWithRange:NSMakeRange(32,_packet.length-32)]:[scene copy];_lastWire=_clock();if(op==TN_START||op==TN_UPDATE)_lastRefresh=_lastWire;_deadline=_lastWire+8;/* poses too: a slow background transfer is late, and failing loses STOP */NSString *task=_task;
  [self trace:@"send"];__weak typeof(self) weak=self;_sender(_packet,task,^(BOOL ok,NSString *native){TNVSession *s=weak;if(!s||![task isEqual:s->_task])return;
-  if(!ok||![native isKindOfClass:NSString.class]||!native.length||native.length>256){s->_fileBusy=NO;[s fail:TIOText(@"文件提交失败；停止导航发送")];return;}
+  if(!ok||![native isKindOfClass:NSString.class]||!native.length||native.length>256){s->_fileBusy=NO;[s stopped:@"file-failed"];[s fail:TIOText(@"文件提交失败；停止导航发送")];return;}
   s->_submitted=YES;s->_nativeTask=[native copy];NSArray *early=[s->_early copy];s->_early=nil;for(NSDictionary *e in early)[s consume:e];[s finish];});return YES;
 }
 - (void)mapOffer:(NSDictionary *)frame{
@@ -180,14 +182,14 @@ static NSMutableSet<NSString *> *ResumeDevices;
 - (void)stop{if(_failed){_wantFarewell=YES;[self farewell];return;}if(!_active)return;_stopping=YES;_note=TIOText(@"等待在途包结束后退出导航");[self pump];}
 - (void)setReplayPaused:(BOOL)paused{if(_paused==paused)return;_paused=paused;[self trace:paused?@"pause":@"resume"];if(paused&&!_failed)_note=self.busy?TIOText(@"回放暂停中，正在收尾最后一笔文件"):TIOText(@"回放已暂停；不主动退出眼镜，旧地图按超时策略变暗息屏");}
 - (void)backgroundDrainExpired{if(_packet||_fileBusy)[self fail:TIOText(@"锁屏在途文件未确认完成；结果未知，未重试。请回前台检查并退出旧会话。")];}
-- (void)disconnect{[self fail:TIOText(@"连接中断；已停止。眼镜按60秒策略退出常亮，请查看手机。")];}
+- (void)disconnect{[self stopped:@"link-lost"];[self fail:TIOText(@"连接中断；已停止。眼镜按60秒策略退出常亮，请查看手机。")];}
 - (void)pump{
  // The link went down since the last look. Whatever goes out now is lost, and a lost file keeps the next START waiting for its result or
  // TNVAbandonFileSeconds (above). So the session ends here: with nothing under way a new one may start as soon as the link is back; a file that
  // was under way is waited for as before. Only the change counts: a START the user asked for while the link reads as down goes on.
  BOOL down=self.linkDown&&self.linkDown(),dropped=down&&!_linkWasDown;_linkWasDown=down;if(down)_quietUntil=_clock()+2;
  if(dropped&&_active){[self disconnect];return;}
- if(_packet&&_clock()>=_deadline){[self fail:TIOText(@"导航协议超时；停止发送，请确认已刷TNV1固件并用实体键退出旧画面。")];return;}
+ if(_packet&&_clock()>=_deadline){[self stopped:_fileBusy?@"file-stuck":@"no-answer"];[self fail:TIOText(@"导航协议超时；停止发送，请确认已刷TNV1固件并用实体键退出旧画面。")];return;}
  if(_wantFarewell&&_failed){[self farewell];return;}
  // Without a map nothing needs the capabilities, but the next START of this trip does (_resume). So ask once, after the START was taken, in the
  // second in which such a session sends nothing anyway, or while nothing has changed: the trip's own words don't wait for it.
@@ -252,11 +254,11 @@ static NSMutableSet<NSString *> *ResumeDevices;
   if(!_nativeTask&&_fileBusy){if(_early.count<8)[_early addObject:[e copy]];return NO;}
   if(![tid isEqual:_nativeTask])return NO;_fileBusy=NO;_fileMs=(_clock()-_lastWire)*1000;if(_fileMs>1000)_backoffUntil=_clock()+30;
   [self trace:[type isEqual:@"fileShareFailed"]?@"file-failed":@"file-success"];
-  if([type isEqual:@"fileShareFailed"])[self fail:TIOText(@"导航文件传输失败，未继续发送")];else [self finish];return YES;
+  if([type isEqual:@"fileShareFailed"]){[self stopped:@"file-failed"];[self fail:TIOText(@"导航文件传输失败，未继续发送")];}else [self finish];return YES;
  }
  TNReply q;uint32_t caps=0;if(!DecodeReply(e,&q,&caps))return NO;if(![e[@"message"][@"deviceId"] isEqual:_device])return NO;
  if(!_packet||q.sid!=_sid||q.sequence!=_seq)return YES;
- if(_clock()>=_deadline){[self fail:TIOText(@"收到迟到回执，未恢复发送")];return YES;}
+ if(_clock()>=_deadline){[self stopped:@"no-answer"];[self fail:TIOText(@"收到迟到回执，未恢复发送")];return YES;}
  // NO_SESSION, STALE, or OK with the session not active: the glasses no longer hold this session (their page closed with no route kept, the route expired,
  // stock Navigation took over, they restarted). The phone cannot tell which, so it does not reconnect by itself after it.
  _pageUp=q.active&&q.awake;if(q.result==TN_BAD_PACKET)[ResumeDevices removeObject:_device];

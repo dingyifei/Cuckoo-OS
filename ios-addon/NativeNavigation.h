@@ -37,6 +37,8 @@ extern const NSTimeInterval TNVAbandonFileSeconds;
 // The session failed on a reply from the glasses that its session is gone: NO_SESSION, STALE, or OK with the session not
 // active. Not set by a timeout, a link loss or a file failure. The navigation service does not reconnect by itself after it.
 @property(nonatomic,readonly) BOOL sessionGone;
+// Its "stopped" says why the phone ended the session: file-failed, file-stuck (no result for the file in time), no-answer or link-lost. Empty for
+// any other end; "refused" and "sessionGone" are the glasses' part.
 @property(nonatomic,readonly) NSDictionary *status;
 @end
 

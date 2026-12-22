@@ -135,6 +135,19 @@ int main(int argc,char **argv){@autoreleasepool{
   NSDictionary *inactive=@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"test-peer",@"businessId":@15,@"payload":pb}};assert([s consume:inactive]);assert(s.failed&&s.sessionGone);}
  s=[[TNVSession alloc]initWithDevice:@"test-peer" session:61 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
  assert([s start:Frame(90) always:NO]);submit(YES,@"link");[s disconnect];assert(s.failed&&!s.sessionGone);
+ // Why the phone ended a session (status, "stopped"): the first reason stays, whatever comes after it. An answer of the glasses that ends it leaves the reason empty.
+ {__block uint32_t sid=100;__block TNVSession *k=nil;NSString *(^Why)(void)=^NSString *{assert(k.failed);return k.status[@"stopped"];};
+  void (^Begin)(NSString *)=^(NSString *native){k=[[TNVSession alloc]initWithDevice:@"test-peer" session:++sid clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
+   assert([k start:Frame(90) always:NO]&&[k.status[@"stopped"] isEqual:@""]);if(native)submit(YES,native);};
+  Begin(nil);submit(NO,nil);assert([Why() isEqual:@"file-failed"]);
+  Begin(@"why-1");NSMutableDictionary *lost=[File(@"why-1") mutableCopy];lost[@"eventType"]=@"fileShareFailed";assert([k consume:lost]&&[Why() isEqual:@"file-failed"]);
+  Begin(@"why-2");now+=9;[k pump];assert([Why() isEqual:@"file-stuck"]);[k disconnect];[k disconnect];assert([Why() isEqual:@"file-stuck"]);
+  // Not by the STOP after it either, when that one fails in another way.
+  [k consume:File(@"why-2")];[k stop];assert(k.busy&&!k.failed);submit(YES,@"why-3");[k consume:File(@"why-3")];now+=9;[k pump];assert([Why() isEqual:@"file-stuck"]);
+  Begin(@"why-4");[k consume:File(@"why-4")];now+=9;[k pump];assert([Why() isEqual:@"no-answer"]);
+  Begin(@"why-5");[k consume:File(@"why-5")];now+=9;[k consume:Ack(wire,0)];assert([Why() isEqual:@"no-answer"]); // the answer came after its time
+  Begin(@"why-6");[k disconnect];assert([Why() isEqual:@"link-lost"]);
+  Begin(@"why-7");[k consume:Ack(wire,TN_BUSY)];assert([Why() isEqual:@""]);[k disconnect];assert([Why() isEqual:@""]&&[k.status[@"refused"] intValue]==TN_BUSY);}
  // A resumed trip (header byte 6 of the START). Only glasses whose QUERY answer had bit 16 get the flag, each pair for itself, and only when the
  // caller says the glasses already had the trip; a refusal as a bad packet ends it. Their answer with the page closed (active, not awake) is accepted.
  {uint8_t map[32]={0};map[0]=1;map[4]=320&255;map[5]=320>>8;map[6]=1;map[8]=2;map[16]=2;map[18]=6;int16_t pts[4]={0,0,40,40};memcpy(map+24,pts,8);uint8_t pose[12]={0};pose[0]=1;
