@@ -610,12 +610,16 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
 - (BOOL)areaAllowed{return [NSUserDefaults.standardUserDefaults boolForKey:AreaKey];}
 - (void)setAreaAllowed:(BOOL)allowed{
     if(allowed==self.areaAllowed)return;
-    if(!allowed)[self endNearby];
+    BOOL up=[self nearShown];[self endNearby]; // turned off, the map ends; turned on, the words that it was off
     [NSUserDefaults.standardUserDefaults setBool:allowed forKey:AreaKey];
     if(!allowed)[self.roadMap forgetArea];
-    else if(self.nearby){[self endNearby];[self beginNearby];} // the glasses show that it is off: a session of its own, so that the minute without a position counts for the map
+    // The map only takes the place of words that are still on the glasses. Their session here outlives the page, and a START then would open one the wearer
+    // has closed. The map gets a session of its own, so that the minute without a position counts for it.
+    else if(up)[self beginNearby];
     [self changed];
 }
+// Its page is on the glasses, as far as their last answer says.
+- (BOOL)nearShown{NSDictionary *s=self.seams.glassesStatus();return self.nearby&&self.glassesStarted&&[s[@"active"] boolValue]&&[s[@"pageUp"] boolValue];}
 // Only words to say, no position needed: the switch is off, or location isn't allowed.
 - (BOOL)nearWords{return self.nearOff||!self.areaAllowed;}
 - (void)showNearby{
@@ -667,7 +671,7 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
 }
 // Gives back what it used. YES: its page is up on the glasses.
 - (BOOL)leaveNearby{
-    BOOL up=self.glassesStarted&&[self.seams.glassesStatus()[@"active"] boolValue]&&[self.seams.glassesStatus()[@"pageUp"] boolValue];
+    BOOL up=[self nearShown];
     self.nearby=NO;self.nearAsked=0;self.nearFix=nil;self.display=nil;[self followCompass:NO];[self locateInFront];
     [self.roadMap reset];self.roadMap.area=NO;self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];
     if(self.guide&&self.pageVisible&&self.roadMap.enabled){self.roadMap.allowNetwork=YES;[self.roadMap prefetchRoute:self.guide.points];} // planned while the map ran

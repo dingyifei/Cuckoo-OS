@@ -153,18 +153,20 @@ int main(void){@autoreleasepool{
 
     // Switch off and the glasses ask: they get the words that say so. The phone asks nothing, doesn't locate, and has no street map; also when iOS allows
     // location then, the app comes back to the front or a position arrives.
-    w=Fresh(NO,NO,&s);[s glassesAsked];assert(s.nearby&&!Asked.count&&w.starts.count==1&&SaysOff(w.starts[0])&&[w.starts[0][@"nearbyAnswer"] boolValue]&&Unlocated(w));
+    w=Fresh(NO,NO,&s);[s glassesAsked];assert(s.nearby&&!Asked.count&&w.starts.count==1&&SaysOff(w.starts[0])&&[w.starts[0][@"nearbyAnswer"] boolValue]&&Unlocated(w)&&!s.roadsEnabled);
     [s locationManagerDidChangeAuthorization:w.locator];Front();See(s,w,Walk(0,5,5,90,1.4,0));assert(!w.offers.count);w.now+=1;[s tick];assert(w.starts.count==1&&SaysOff(Last(w))&&Unlocated(w));
     // The page on the phone locates for its own map; closed while the words are up, it stops. The words end 15 seconds after their page closed.
     [s attachPage:page];[s pageWillAppear:page];assert(w.locator.updating);PageUp(s,YES);for(int i=0;i<62;i++){w.now+=1;[s tick];}[s pageClosed];assert(s.nearby&&s.ticking&&Unlocated(w)&&!s.note);
     PageUp(s,NO);w.now+=14;[s tick];assert(s.nearby);w.now+=2;[s tick];assert(!s.nearby&&w.stops==1&&!s.ticking&&w.starts.count==1);
     // Location not decided yet: iOS isn't asked, and the words are still an answer after the music page has closed.
     w=Fresh(NO,NO,&s);w.locator.status=kCLAuthorizationStatusNotDetermined;Music=YES;[s glassesAsked];assert(!w.starts.count);for(int i=0;i<3;i++){w.now+=1;[s tick];}assert(w.starts.count==1&&SaysOff(w.starts[0])&&[w.starts[0][@"nearbyAnswer"] boolValue]&&Unlocated(w));[s endNearby];
+    // A session still ending on the glasses: the words wait for it, and the phone's page says nothing about a position.
+    w=Fresh(NO,NO,&s);Glasses=[@{@"active":@NO,@"busy":@YES} mutableCopy];[s glassesAsked];for(int i=0;i<8;i++){w.now+=1;[s tick];}assert(s.nearby&&!w.starts.count&&!s.note);Glasses=nil;w.now+=1;[s tick];assert(w.starts.count==1&&SaysOff(w.starts[0]));[s endNearby];
     // The app isn't in front: the words wait a minute for it.
     for(int i=0;i<2;i++){w=Fresh(NO,NO,&s);w.app=@"background";[s glassesAsked];assert(!s.nearby&&!w.starts.count);w.now+=i?61:59;w.app=@"active";Front();assert(s.nearby==!i&&w.starts.count==(i?0:1)&&(i||SaysOff(w.starts[0])));[s endNearby];}
 
-    // The switch asks each time, one question at a time. A yes only turns it on: nothing starts, locates or asks for tiles.
-    w=Fresh(NO,NO,&s);[s askForArea];[s askForArea];[s showNearby];assert(Asked.count==1);Close(NO);assert(!s.areaAllowed);[s askForArea];assert(Asked.count==2);Close(YES);assert(s.areaAllowed&&!s.nearby&&!s.ticking&&!w.starts.count&&!w.stops&&Unlocated(w));
+    // The switch asks each time, one question at a time. A yes only turns it on, and the page is told: nothing starts, locates or asks for tiles.
+    w=Fresh(NO,NO,&s);[s attachPage:page];[s askForArea];[s askForArea];[s showNearby];assert(Asked.count==1);Close(NO);assert(!s.areaAllowed);[s askForArea];assert(Asked.count==2);NSUInteger told=page.changes;Close(YES);assert(page.changes==told+1&&s.areaAllowed&&!s.nearby&&!s.ticking&&!w.starts.count&&!w.stops&&Unlocated(w));
     [s setAreaAllowed:NO];assert(!s.areaAllowed&&Asked.count==2);[s askForArea];assert(Asked.count==3);Close(NO);
     // Turned on while the glasses show the words, also after more than a minute: the map takes their place, as from the button.
     [s glassesAsked];PageUp(s,YES);[s askForArea];for(int i=0;i<62;i++){w.now+=1;[s tick];}assert(w.starts.count==1&&!w.stops);Close(YES);assert(s.nearby&&w.stops==1&&w.locator.updating&&Compass);
@@ -176,6 +178,9 @@ int main(void){@autoreleasepool{
     PageUp(s,YES);[s setValue:nil forKey:@"fix"];[s setAreaAllowed:YES];assert(s.nearby&&w.locator.updating);for(int i=0;i<62;i++){w.now+=1;[s tick];}assert(!s.nearby&&[s.note isEqual:TIOText(@"nav.near.noFix")]&&w.starts.count==3&&!w.locator.updating);
     // Turned on with location off: the glasses then say that.
     [s setAreaAllowed:NO];w.locator.status=kCLAuthorizationStatusDenied;[s glassesAsked];assert(SaysOff(w.starts.lastObject));PageUp(s,YES);[s setAreaAllowed:YES];assert(s.areaAllowed&&w.starts.count==5&&[w.starts[4][@"turn"] isEqual:TIOText(@"nav.near.off")]&&![w.starts[4][@"road"] length]);[s endNearby];
+    // Turned on when the words are no longer on the glasses, or never came there: nothing starts, though the phone's session for them still runs.
+    for(int i=0;i<2;i++){w=Fresh(NO,NO,&s);w.accept=!i;[s glassesAsked];assert(w.starts.count==1);if(!i){PageUp(s,YES);PageUp(s,NO);}for(int t=0;t<5;t++){w.now+=1;[s tick];}assert(s.nearby);
+        [s setAreaAllowed:YES];assert(s.areaAllowed&&!s.nearby&&!s.ticking&&w.starts.count==1&&Unlocated(w));}
     // Turned off during a trip: the trip goes on in its session, and only the area's map goes.
     w=Fresh(YES,NO,&s);Plan(s,w,ModeWalk);[s startSimulated:YES mode:ModeWalk];Wait(s,w);assert(w.starts.count==1);tile=AreaTile();stops=w.stops;NSUInteger offers=w.offers.count;
     [s setAreaAllowed:NO];Wait(s,w);assert(s.navigating&&!s.areaAllowed&&!Saved(tile)&&w.stops==stops&&w.starts.count==1&&w.offers.count>offers&&[Last(w)[@"phase"] isEqual:@"navigating"]);[s endTrip];

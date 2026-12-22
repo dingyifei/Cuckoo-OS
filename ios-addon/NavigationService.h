@@ -160,7 +160,7 @@ NSString *TIONavTurnText(NSInteger icon);
 // Glasses with older firmware refuse it with an answer nothing else gets; the page then says so.
 @property(nonatomic,readonly) BOOL nearby;
 @property(nonatomic,readonly) BOOL areaAllowed;
-- (void)setAreaAllowed:(BOOL)allowed;   // off ends the map, on the glasses too, and deletes the saved area; on starts nothing unless the glasses show that it is off
+- (void)setAreaAllowed:(BOOL)allowed;   // off ends the map, on the glasses too, and deletes the saved area; on starts the map only in place of the words that it is off, while they are on the glasses
 - (void)askForArea;                     // the switch: asks, and a yes turns it on
 - (void)showNearby;
 - (void)glassesAsked;
