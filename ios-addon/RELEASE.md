@@ -24,6 +24,7 @@ Being in the build doesn't mean that a feature has been seen to work on the glas
 | Fast knob turns | Cuckoo › Glasses › Menu and wheel › Fast turns, Off, Normal or Strong: a fast turn goes further in the app list, a long board selection and the schedule list | Not confirmed |
 | More scripts in pixel text | Latin Extended, Greek and Cyrillic at 12 px, and in the notification card's 16 px font | Not confirmed |
 | Skipped notification cards | A card that still waits its turn is skipped when its notification is already gone from the phone | Not confirmed |
+| Navigation says what is wrong | "No GPS" instead of a stale turn, "Off route" when you leave the route, and a newer trip takes over the open page | Not confirmed |
 | Navigation page comes back | It returns by itself after a call, an assistant answer, another app or a fold, unless you closed it | Not confirmed |
 
 ### Files (C41 + TMG27)
