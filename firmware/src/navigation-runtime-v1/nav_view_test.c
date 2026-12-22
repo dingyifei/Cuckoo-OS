@@ -108,6 +108,21 @@ int main(void){
  strcpy(s.turn,"Continue straight and keep right at the fork");s.distance_m=100;assert(tn_view_update(&v,&s,false));
  assert(m.shown[Turn2]&&shown_of(&m,Turn0,3)==1&&m.fonts[Turn2]==TIO_FONT_MIN);
  strcpy(s.turn,"前方右转");assert(tn_view_update(&v,&s,false));assert(m.shown[Turn0]);
+ /* The pixel fonts give every letter 12 px at 24 px and 8 px at 20 px, however narrow it is; Chinese, a fraction and other wide characters take two
+  * letters' width. The turn has 152 px: at 24 px 13 letters may be 4 px over, which costs the last one 2 px, and a fourteenth would be lost. */
+ {static const struct {const char *turn;unsigned size;} step[]={{"Take the exit",Turn0},{"Take exit 1-2",Turn0},{"Take exit 12",Turn0},{"Slight right",Turn0},{"前方右转",Turn0},
+   {"Rue de l'Îlet",Turn0},{"Little Hills…",Turn0},{"Little Hill St",Turn1},{"Little Hill 路",Turn1},{"Little Hill ½",Turn1},
+   {"Little Hill Trail 1",Turn1},{"Little Lilli Hill St",Turn2}};   /* 19 letters fill the box at 20 px, the twentieth would be lost */
+  for(unsigned nearby=0;nearby<2;nearby++){Mock fm={0};TNWidgets fa=api(&fm);TNView fv={0};TNScene fs=s;fs.distance_m=80;fs.nearby=(uint8_t)nearby;fs.remaining_s=nearby?0x1010:480;
+   assert(tn_view_open(&fv,&fa,&fm,&fs));
+   for(unsigned i=0;i<sizeof step/sizeof *step;i++){strcpy(fs.turn,step[i].turn);assert(tn_view_update(&fv,&fs,false));
+    if(!fm.shown[step[i].size]||shown_of(&fm,Turn0,3)!=1){printf("FAIL \"%s\" is not shown at %u px\n",step[i].turn,fm.fonts[step[i].size]);return 1;}}
+   assert(tn_view_close(&fv));}
+  /* The line of the whole width (308 px), on the page without a route: 25 letters stay at 24 px, 27 go to 20 px. */
+  Mock wm={0};TNWidgets wa=api(&wm);TNView wv={0};TNScene ws=s;ws.nearby=1;ws.distance_m=0;ws.remaining_s=TN_NEARBY_LOST;strcpy(ws.turn,"Little Hill Trail East Rd");
+  assert(tn_view_open(&wv,&wa,&wm,&ws));assert(wm.shown[Wide0]&&!wm.shown[Wide1]&&!shown_of(&wm,Turn0,3));
+  strcpy(ws.turn,"Little Hill Trail East Rd N");assert(tn_view_update(&wv,&ws,false));assert(wm.shown[Wide1]&&!wm.shown[Wide0]);
+  assert(tn_view_close(&wv));}
  /* No position: the phone's fixed words are shown in the glasses' language, the last distance is not shown, and the next instruction brings it back. */
  strcpy(s.turn,TN_NO_GPS);assert(tn_view_update(&v,&s,false));assert(!m.shown[Dist]&&m.shown[Turn0]&&!strcmp(m.strings[Turn0],"没有位置")&&m.shown[Road]);
  lang=0;assert(tn_view_update(&v,&s,false));assert(!m.shown[Dist]&&m.shown[Turn0]&&!strcmp(m.strings[Turn0],"No GPS"));lang=1;
