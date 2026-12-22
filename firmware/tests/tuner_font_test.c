@@ -1,7 +1,7 @@
 /* The tuner page next to the text size of RayNeo's pages: the real page (tuner_view.c), the real widgets (nav_lvgl.c) and the real fonts
- * (font_test.c) on stubbed stock. At Small and at Medium, also after a change while the page is open, the words and the octave have the
- * 12 px tables and the large note has stock's 48 px font, while the nodes stock's own pages ask do change. The tables hold every word of the
- * page and of its tile, in both languages. Built with the tree's base flags. */
+ * (font_test.c) on stubbed stock. At Small and at Medium, also after a change while the page is open, the words and the octave have
+ * turbo-px16 (line height 18) and the large note has stock's 48 px font, while the nodes stock's own pages ask do change. The tables hold
+ * every word of the page and of its tile, in both languages. Built with the tree's base flags. */
 #include "tuner-v1/tuner_view.h"
 #include "navigation-runtime-v1/nav_lvgl.h"
 #include "menu8-renderer.h"
@@ -57,7 +57,7 @@ int nav_force_off(void){return 0;}
 static TUPage *page;static const TFTFont *body;
 static const Obj *label(unsigned i){return page->labels[i];}
 static void own_fonts(void){
- assert(label(TU_L_WORDS)->font==body&&label(TU_L_OCTAVE)->font==body&&body->line_height==12);
+ assert(label(TU_L_WORDS)->font==body&&label(TU_L_OCTAVE)->font==body&&body->line_height==18);
  assert(label(TU_L_NOTE)->font==&stock[at(48)]&&!strcmp(label(TU_L_NOTE)->text,"F#"));
 }
 static void open_page(void){
@@ -83,6 +83,6 @@ int main(void){
    assert(tft_text_covered(node_font(20),tio_text(TT_TILE_TUNER,lang)));
   }
  }
- assert(stocks[TFT_TEXT_SMALL]!=stocks[TFT_TEXT_MEDIUM]&&stocks[TFT_TEXT_MEDIUM]!=body&&node_font(48)==&stock[at(48)]);
+ assert(stocks[TFT_TEXT_SMALL]!=stocks[TFT_TEXT_MEDIUM]&&stocks[TFT_TEXT_MEDIUM]==body&&stocks[TFT_TEXT_SMALL]!=body&&node_font(48)==&stock[at(48)]);
  free(page);puts("PASS tuner fonts: the page has the same fonts at Small and Medium and after a change while it is open, and they hold its words");return 0;
 }

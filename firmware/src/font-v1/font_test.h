@@ -18,12 +18,12 @@ const TFTFont *tft_board_font(int size, int pixel, int kind, int style);
    ("zh-HK", "zh-TW") always keeps the wrapper: our tables lack some of its characters, so a line would mix two fonts. language is the
    one stock's getter was asked with, still in r1 at the call and never NULL there. The teleprompter doesn't ask here. */
 const TFTFont *tft_zh_font(int size, const char *language);
-/* The font of a size (regular) for our own pages: the dashboard, navigation, music, the lock and the other pages of this module. They measure
-   their text with width tables of their own, so their fonts stay the ones those tables were made for, whatever text size the wearer chose for
-   RayNeo's pages (tft_text_size): stock's at 16 and 18 px, the 12 px tables at 20 px, the same doubled at 24 px. LVGL thread only. */
+/* The font of a size (regular) for our own pages: the dashboard, navigation, music, the lock and the other pages of this module. Their
+   boxes are fixed, so their fonts don't follow the text size the wearer chose for RayNeo's pages (tft_text_size): stock's at 16 and
+   18 px, turbo-px16 at 20 px (line height 18, the font tft_page_font16 gives), the 12 px tables doubled at 24 px. LVGL thread only. */
 void *tft_page_font(int size);
 /* pinfont(3): turbo-px16 (tft_uni16, line height 18, base line 3) for our own pages, whatever the text size: the 16 px font the start
-   made in the 20 px node's block (install), which Medium puts at that node and Small leaves unused. Its fallback is the node's stock
+   made in the 20 px node's block (install), which Medium puts at that node too. Its fallback is the node's stock
    font (Roboto 20), so callers check their text with tft_text_covered first, which sees turbo-px16 alone. NULL while the 20 px node
    holds a stock font (the start has not put the fonts in, as on 1.0.7.22 before the first frame, or that size stayed stock). One
    font request (the 20 px node's), no allocation, nothing written. LVGL thread only. The PIN screen (lock-v1/lock_native.c pin_font)

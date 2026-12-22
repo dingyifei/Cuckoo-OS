@@ -42,7 +42,7 @@
    Text size: the wearer chooses Small or Medium for RayNeo's pages (tft_text_size). The shim puts Medium in,
    where and when it put the pair in before, and now for the 18 px node too: at 18 and 20 px turbo-px16 stands ahead of
    the stock font, at 24 px the pair. What is said above about the 20 px pair holds at Small. The module's own pages ask
-   tft_page_font and keep the fonts they were drawn for.
+   tft_page_font, whose fonts are the same at both text sizes: turbo-px16 for 20 px text, the pair for 24 px text.
 
    fonts(3): a third 12 px table, ext12, stands between the CJK table and the stock font wherever the pair does: at 20 and
    24 px (doubled there), and at 16 and 18 px, where Small puts the same 12 px tables. It holds Latin Extended-A and -B,
@@ -270,11 +270,12 @@ const TFTFont *tft_zh_font(int size, const char *language)
   return stock_punct_font(size);
 }
 
-/* Our own pages' font of a size (font_test.h): what its node held before there was a text size. */
+/* Our own pages' font of a size (font_test.h). The 20 px text is drawn in turbo-px16: the 12 px tables would make it smaller than
+   the 16 px text beside it, and 16 px is the smallest text our pages may show. At 24 px the pair's letters are 24 px high. */
 void *tft_page_font(int size)
 {
   const TFTFont *f = app_font_get(size, 0, 0, TIO_STOCK_FONT_STYLE_REGULAR), *block = tft_block(f);
-  if (block) f = size == TIO_STOCK_FONT_SIZE_TEXT || size == TIO_STOCK_FONT_SIZE_TITLE ? &block[TFT_F_LATIN] : block[TFT_F_EXT].fallback;
+  if (block) f = size == TIO_STOCK_FONT_SIZE_TITLE ? &block[TFT_F_LATIN] : size == TIO_STOCK_FONT_SIZE_TEXT ? &block[TFT_F_PX16] : block[TFT_F_EXT].fallback;
   return (void *)(uintptr_t)f;
 }
 
