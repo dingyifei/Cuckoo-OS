@@ -485,7 +485,8 @@ test('full host: Load installs the gate hook on the full host',()=>{
 // starter, the private start values and the two self-tests stand once in the file, behind their name. The feed, the hook, the wire
 // log and the entry button do not ask: every host needs them.
 test('no starter, hook or private start value runs without its name',()=>{
- const addon=fs.readFileSync(new URL('./Addon.m',import.meta.url),'utf8'),load=addon.slice(addon.indexOf('static void Load(void)'));
+ const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8');
+ const addon=src('Addon.m'),load=addon.slice(addon.indexOf('static void Load(void)'));
  const guarded={'TIOLanguageFlagStart()':'glassesLanguage','TIOMediaStart()':'music','TIOGlassesLockStart()':'stayUnlocked','TIOChargeLimitStart()':'chargeLimit','TIOBatteryLevelsStart()':'battery',
   '[Hermes() restore]':'voice','TIOClenchLabInstallRecovery()':'clench','TCCameraReportLoaded()':'camera'};
  for(const [call,name] of Object.entries(guarded)){
@@ -494,6 +495,11 @@ test('no starter, hook or private start value runs without its name',()=>{
  }
  // The Hermes page reads its connection file too, so this call stands twice; a launch reads it after the stored tasks are back.
  assert.ok(load.includes('if(TIOFeatureOn(TIOFeature_voice))[Hermes() restore];\n            // After them: a file with another address ends them.\n            if(TIOFeatureOn(TIOFeature_voice))HermesImport();'));
+ // The questions that wait for Hermes go out again when the app comes to the front, behind the same name.
+ assert.ok(load.includes('addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){AddEntry();if(TIOFeatureOn(TIOFeature_voice))[Hermes() tryWaiting];}];'));
+ assert.equal(addon.split('[Hermes() tryWaiting]').length,2);
+ // They stand in one file and in no log.
+ for(const f of ['HermesTurn.c','HermesWire.m','HermesClient.m','HermesUI.m'])assert.doesNotMatch(src(f),/NSLog|os_log|printf|TIOWireLogNativeNote/,f);
  // C41: the teleprompter list hold (C34) is gone: nothing of it starts, and nothing holds a call back.
  assert.doesNotMatch(addon,/TIOListHold|ListHold\.h/);
  assert.equal(addon.split('TIOCaptionRunFixedProbeIfRequested()').length,2);assert.match(load,/\n            if\(TIOFeatureOn\(TIOFeature_captions\)\)dispatch_after\([^\n]*TIOCaptionRunFixedProbeIfRequested\(\);\}\);\n/);

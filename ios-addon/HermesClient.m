@@ -12,7 +12,7 @@ static BOOL (*const HermesNeedsWireLogTextRule)(NSString *,NSString *) __attribu
 
 static NSString *const RunsKey=@"hermesRuns",*const ConversationKey=@"hermesConversation";
 NSNotificationName const TIOHermesDidChangeNotification=@"TIOHermesDidChange";
-static const NSUInteger AnswersMost=25,NoticeMost=100;
+static const NSUInteger AnswersMost=25,NoticeMost=100,WaitingMost=10;
 static const NSUInteger BodyMost=4*1024*1024,ShownMost=600,AwayMost=3;
 typedef NS_ENUM(NSInteger,TIOHermesRequest) {TIOHermesRequestStart,TIOHermesRequestStream,TIOHermesRequestState,TIOHermesRequestStop};
 
@@ -21,8 +21,8 @@ typedef NS_ENUM(NSInteger,TIOHermesRequest) {TIOHermesRequestStart,TIOHermesRequ
     TIOHermesRun _run;
     NSURL *_base;                    // a run stays with the Hermes it was started on
     NSString *_runID,*_conversation,*_requestKey;
-    NSData *_body;                   // the start, the same bytes on every try; in memory only
-    NSDate *_asked;
+    NSData *_body;                   // the start, the same bytes on every try after one that may have arrived; in memory, and in the file while it is kept
+    NSDate *_asked,*_taken;          // _taken: when Hermes took a kept question; nil for any other
     NSString *_question,*_settled;   // _settled: the permission question that was answered; the state may name it once more
     TIOHermesNews *_wants;
     TIOHermesProblem _problem;
@@ -49,22 +49,31 @@ typedef NS_ENUM(NSInteger,TIOHermesRequest) {TIOHermesRequestStart,TIOHermesRequ
 - (NSDate *)asked {return _asked;}
 - (NSString *)ident {return _runID;}
 - (TIOHermesProblem)problem {return _problem;}
+- (TIOHermesProblem)why {return _run.phase==TIOHermesWaiting?_run.last:TIOHermesNoProblem;}
 - (TIOHermesNews *)wants {return _run.phase==TIOHermesAway?_wants:nil;}
 - (void)allow:(BOOL)allow done:(void (^)(NSString *))done {[_client allow:allow task:self done:done];}
 - (void)stop {_update=nil;[_client take:self event:TIOHermesEventStop code:0 wait:0];}
 @end
 
+// The address or its certificate has to be set right first; another try changes nothing.
+static BOOL BadCertificate(NSError *error) {
+    if(![error.domain isEqual:NSURLErrorDomain])return NO;
+    switch(error.code){
+        case NSURLErrorAppTransportSecurityRequiresSecureConnection:case NSURLErrorServerCertificateHasBadDate:case NSURLErrorServerCertificateUntrusted:
+        case NSURLErrorServerCertificateHasUnknownRoot:case NSURLErrorServerCertificateNotYetValid:
+            return YES;
+    }
+    return NO;
+}
 // Whether a request failed before anything of it was sent. Any other failure may have come after Hermes had it.
 static BOOL NeverLeft(NSURLSessionTask *task,NSError *error) {
     if(task.countOfBytesSent>0||![error.domain isEqual:NSURLErrorDomain])return NO;
     switch(error.code){
         case NSURLErrorNotConnectedToInternet:case NSURLErrorDataNotAllowed:case NSURLErrorInternationalRoamingOff:case NSURLErrorCallIsActive:
-        case NSURLErrorCannotFindHost:case NSURLErrorDNSLookupFailed:case NSURLErrorCannotConnectToHost:case NSURLErrorAppTransportSecurityRequiresSecureConnection:
-        case NSURLErrorSecureConnectionFailed:case NSURLErrorServerCertificateHasBadDate:case NSURLErrorServerCertificateUntrusted:
-        case NSURLErrorServerCertificateHasUnknownRoot:case NSURLErrorServerCertificateNotYetValid:
+        case NSURLErrorCannotFindHost:case NSURLErrorDNSLookupFailed:case NSURLErrorCannotConnectToHost:case NSURLErrorSecureConnectionFailed:
             return YES;
     }
-    return NO;
+    return BadCertificate(error);
 }
 
 @implementation TIOHermesClient {
@@ -73,6 +82,8 @@ static BOOL NeverLeft(NSURLSessionTask *task,NSError *error) {
     NSString *(^_key)(NSURL *);
     NSMutableArray<TIOHermesTask *> *_live,*_answers;
     NSURLSession *_session;
+    NSData *_written;                // what the file holds
+    BOOL _read;                      // the file was read, or there was none
 }
 - (instancetype)initWithStore:(NSUserDefaults *)store address:(NSURL *(^)(void))address key:(NSString *(^)(NSURL *))key {
     if((self=[super init])){
@@ -93,39 +104,111 @@ static BOOL NeverLeft(NSURLSessionTask *task,NSError *error) {
     NSString *name=[_store stringForKey:ConversationKey];
     if(!name.length){name=[@"glasses-" stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];[_store setObject:name forKey:ConversationKey];}
     NSMutableSet *taken=[NSMutableSet new];
-    for(TIOHermesTask *t in _live)if(t.phase==TIOHermesAway||t.phase==TIOHermesDropping)[taken addObject:t->_conversation];
+    for(TIOHermesTask *t in _live)if(t.phase==TIOHermesAway||t.phase==TIOHermesDropping||t.phase==TIOHermesWaiting)[taken addObject:t->_conversation];
     NSString *free=name;
     for(NSUInteger i=2;[taken containsObject:free];i++)free=[name stringByAppendingFormat:@"-%lu",(unsigned long)i];
     return free;
 }
 - (TIOHermesTask *)ask:(NSString *)question update:(TIOHermesUpdate)update {
-    NSURL *base=_address();NSData *body=TIOHermesStartBody(question);
+    NSURL *base=_address();NSDate *asked=NSDate.date;NSData *body=TIOHermesStartBody(question,asked,nil);
     if(!base||!body||!TIOHermesKeyValid(_key(base)))return nil;
     TIOHermesTask *t=[TIOHermesTask new];
-    t->_run=TIOHermesMake(_rules);t->_client=self;t->_base=base;t->_body=body;t->_update=[update copy];t->_asked=NSDate.date;t->_question=[question copy];
+    t->_run=TIOHermesMake(_rules);t->_client=self;t->_base=base;t->_body=body;t->_update=[update copy];t->_asked=asked;t->_question=[question copy];
     t->_conversation=[self freeConversation];t->_requestKey=NSUUID.UUID.UUIDString.lowercaseString;
     [_live addObject:t];
     [self take:t event:TIOHermesEventStart code:0 wait:0];
     return t;
 }
-- (void)restore {
+- (void)restore {[self restoreRuns];[self readWaiting];}
+- (void)restoreRuns {
     NSArray *rows=[_store arrayForKey:RunsKey];if(!rows.count)return;
     NSURL *base=_address();
     if(base)for(NSDictionary *row in rows){
         if(![row isKindOfClass:NSDictionary.class]||!TIOHermesRunIDValid(row[@"run"])||![row[@"asked"] isKindOfClass:NSDate.class]||![row[@"conversation"] isKindOfClass:NSString.class])continue;
         TIOHermesTask *t=[TIOHermesTask new];
         t->_asked=row[@"asked"];t->_client=self;t->_base=base;t->_runID=row[@"run"];t->_conversation=row[@"conversation"];
-        t->_run=TIOHermesRestore(_rules,_clock(),-t->_asked.timeIntervalSinceNow,[row[@"stop"] isEqual:@YES]);
+        if([row[@"taken"] isKindOfClass:NSDate.class])t->_taken=row[@"taken"];
+        t->_run=TIOHermesRestore(_rules,_clock(),-(t->_taken?:t->_asked).timeIntervalSinceNow,[row[@"stop"] isEqual:@YES]);
         [_live addObject:t];[self schedule:t];
     }
     [self save];
 }
-// The runs Hermes may still be working on. No question and no answer.
-- (void)save {
+// The questions that wait, each with the bytes, key, conversation and address of its start, so that after one that may have
+// arrived every later one is the same request to Hermes. Only in this file: the settings are part of every backup. Readable
+// after the first unlock, as the key is, because the phone is mostly in a pocket. When it can't be written, no file is better
+// than an old one, which would bring a deleted question back.
+- (BOOL)saveWaiting {
+    if(!_waitingFile||!_read)return NO;
     NSMutableArray *rows=[NSMutableArray new];
-    for(TIOHermesTask *t in _live)if(t->_runID&&(t.phase==TIOHermesStreaming||t.phase==TIOHermesAway||t.phase==TIOHermesStopping))
-        [rows addObject:@{@"run":t->_runID,@"asked":t->_asked,@"conversation":t->_conversation,@"stop":@(t.phase==TIOHermesStopping)}];
+    for(TIOHermesTask *t in _live)if(t.phase==TIOHermesWaiting)
+        [rows addObject:@{@"body":[[NSString alloc]initWithData:t->_body encoding:NSUTF8StringEncoding],@"key":t->_requestKey,@"conversation":t->_conversation,
+            @"to":t->_base.absoluteString,@"asked":@(t->_asked.timeIntervalSince1970),@"sent":@(t->_run.unsure||t->_run.open)}];
+    NSData *data=rows.count?[NSJSONSerialization dataWithJSONObject:rows options:NSJSONWritingSortedKeys error:nil]:nil;
+    if(data==_written||[data isEqual:_written])return YES;
+    if(!data)return [self dropFile];
+    NSFileManager *files=NSFileManager.defaultManager;
+    if([files createDirectoryAtURL:_waitingFile.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil]
+        &&[data writeToURL:_waitingFile options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil]){
+        // The atomic write makes a new file each time, without the flag.
+        [files setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:_waitingFile.path error:nil];
+        [_waitingFile setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
+        _written=data;return YES;
+    }
+    [self dropFile];return NO;
+}
+// NO: the file is still there. The next save tries again.
+- (BOOL)dropFile {
+    NSFileManager *files=NSFileManager.defaultManager;
+    BOOL gone=!_waitingFile||[files removeItemAtURL:_waitingFile error:nil]||![files fileExistsAtPath:_waitingFile.path];
+    _read=YES;_written=gone?nil:NSData.data;return gone;
+}
+// Until the phone was unlocked once after a restart the file can't be read. It then stays as it is, nothing is added to it, and
+// the next call tries again.
+- (void)readWaiting {
+    if(!_waitingFile||_read)return;
+    if(![NSFileManager.defaultManager fileExistsAtPath:_waitingFile.path]){_read=YES;return;}
+    NSURL *base=_address();NSData *data=base?[NSData dataWithContentsOfURL:_waitingFile]:nil;if(!data)return;
+    _read=YES;_written=data;
+    NSArray *rows=data.length<=1024*1024?[NSJSONSerialization JSONObjectWithData:data options:0 error:nil]:nil;
+    if([rows isKindOfClass:NSArray.class])for(NSDictionary *row in rows){
+        if(![row isKindOfClass:NSDictionary.class]||![row[@"to"] isEqual:base.absoluteString]||![row[@"asked"] isKindOfClass:NSNumber.class])continue;
+        BOOL texts=YES;for(NSString *name in @[@"body",@"key",@"conversation"])texts=texts&&[row[name] isKindOfClass:NSString.class]&&[row[name] length];
+        NSData *body=texts?[row[@"body"] dataUsingEncoding:NSUTF8StringEncoding]:nil;NSString *question=TIOHermesBodyQuestion(body);
+        if(!question||![[NSUUID alloc]initWithUUIDString:row[@"key"]])continue;
+        TIOHermesTask *t=[TIOHermesTask new];
+        t->_client=self;t->_base=base;t->_body=body;t->_question=question;t->_requestKey=row[@"key"];t->_conversation=row[@"conversation"];
+        t->_asked=[NSDate dateWithTimeIntervalSince1970:[row[@"asked"] doubleValue]];
+        double age=-t->_asked.timeIntervalSinceNow;
+        // Asked in the future: the phone's clock was set back, so nobody knows whether Hermes still has the key.
+        t->_run=TIOHermesRestoreWaiting(_rules,_clock(),age<-300?_rules.forgetAfter:age,[row[@"sent"] isEqual:@YES]);
+        [_live addObject:t];[self schedule:t];
+    }
+    [self saveWaiting];[self changed];
+}
+- (NSArray<TIOHermesTask *> *)waiting {return [_live filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(TIOHermesTask *t,NSDictionary *b){return t.phase==TIOHermesWaiting;}]];}
+- (void)tryWaiting {[self readWaiting];for(TIOHermesTask *t in self.waiting)[self take:t event:TIOHermesEventLink code:0 wait:0];}
+- (void)forgetWaiting {[self readWaiting];for(TIOHermesTask *t in self.waiting)[t stop];if(!_read)[self dropFile];}
+- (void)keyChanged {
+    [self readWaiting];
+    for(TIOHermesTask *t in self.waiting)if(t->_run.unsure||t->_run.open){t->_run.rules.forgetAfter=0;[self take:t event:TIOHermesEventTick code:0 wait:0];}
+}
+// The same words, however recognised: without regard to case and to the marks around them.
+static BOOL SameQuestion(NSString *a,NSString *b) {
+    NSMutableCharacterSet *around=[NSCharacterSet.whitespaceAndNewlineCharacterSet mutableCopy];[around formUnionWithCharacterSet:NSCharacterSet.punctuationCharacterSet];
+    return [[a stringByTrimmingCharactersInSet:around] caseInsensitiveCompare:[b stringByTrimmingCharactersInSet:around]]==NSOrderedSame;
+}
+// Another question with the same words in that phase, which is Waiting or Starting: a run found after a restart has no words.
+- (TIOHermesTask *)like:(TIOHermesTask *)t in:(TIOHermesPhase)phase {for(TIOHermesTask *other in _live)if(other!=t&&other.phase==phase&&SameQuestion(other->_question,t->_question))return other;return nil;}
+
+// The runs Hermes may still be working on, without question and answer, and the questions that wait. NO: those could not be stored.
+- (BOOL)save {
+    NSMutableArray *rows=[NSMutableArray new];
+    for(TIOHermesTask *t in _live)if(t->_runID&&(t.phase==TIOHermesStreaming||t.phase==TIOHermesAway||t.phase==TIOHermesStopping)){
+        NSMutableDictionary *row=[@{@"run":t->_runID,@"asked":t->_asked,@"conversation":t->_conversation,@"stop":@(t.phase==TIOHermesStopping)} mutableCopy];
+        row[@"taken"]=t->_taken;[rows addObject:row];
+    }
     if(rows.count)[_store setObject:rows forKey:RunsKey];else [_store removeObjectForKey:RunsKey];
+    return [self saveWaiting];
 }
 
 - (void)newConversation {[_store removeObjectForKey:ConversationKey];}
@@ -136,7 +219,7 @@ static BOOL NeverLeft(NSURLSessionTask *task,NSError *error) {
         NSMutableURLRequest *r=[self request:TIOHermesRunURL(t->_base,t->_runID,@"stop") key:key];r.HTTPMethod=@"POST";
         [[self.session dataTaskWithRequest:r] resume];
     }
-    [_live removeAllObjects];[self save];[self newConversation];[self clearAnswers];
+    [_live removeAllObjects];[self dropFile];[self save];[self newConversation];[self clearAnswers];
 }
 // What an answer outside a run means; 0 without one.
 static TIOHermesProblem ProblemOf(NSInteger status) {
@@ -169,12 +252,32 @@ static TIOHermesProblem ProblemOf(NSInteger status) {
 }
 
 - (void)take:(TIOHermesTask *)t event:(TIOHermesEvent)event code:(int)code wait:(double)wait {
-    NSUInteger away=0;for(TIOHermesTask *other in _live)if(other!=t&&other.phase==TIOHermesAway)away++;
-    t->_run.rules.mayLeave=away<AwayMost;TIOHermesPhase before=t.phase;
+    NSUInteger away=0;for(TIOHermesTask *other in _live)if(other!=t&&(other.phase==TIOHermesAway||(other.phase==TIOHermesWaiting&&other->_run.open)))away++;
+    TIOHermesPhase before=t.phase;TIOHermesProblem why=t.why;
+    // Kept questions leave one place free for a long answer to a new one. One whose words are being asked again holds still
+    // meanwhile, so Hermes doesn't get both.
+    t->_run.rules.mayLeave=before==TIOHermesWaiting?away<AwayMost-1&&![self like:t in:TIOHermesStarting]:away<AwayMost;
+    TIOHermesTask *like=before==TIOHermesStarting?[self like:t in:TIOHermesWaiting]:nil;   // the same words, kept already
+    t->_run.rules.keeps=_waitingFile&&_read;t->_run.rules.full=!like&&self.waiting.count>=WaitingMost;
     TIOHermesStep step=TIOHermesTake(&t->_run,event,_clock(),code,wait);unsigned todo=step.actions;
+    if(event==TIOHermesEventAccepted){
+        if(before==TIOHermesWaiting)t->_taken=NSDate.date;
+        else [like stop];   // asked again and taken now
+    }
+    if(todo&TIOHermesShowKept&&like){
+        // Kept once. The later one stays, unless only the earlier one may have arrived: Hermes would then work on both.
+        if((like->_run.unsure||like->_run.open)&&!(t->_run.unsure||t->_run.open))t->_run.phase=TIOHermesEnded;else [like stop];
+    }
+    // No start of this question can have arrived yet, so this one may say when it is sent.
+    if(todo&TIOHermesSendStart&&t.phase==TIOHermesWaiting&&!t->_run.unsure)t->_body=TIOHermesStartBody(t->_question,t->_asked,NSDate.date);
     if(todo&TIOHermesCloseRequest)[self close:t];
     if(t.phase==TIOHermesEnded)[_live removeObjectIdenticalTo:t];
-    if(todo&(TIOHermesKeep|TIOHermesForget))[self save];
+    BOOL stored=!(todo&(TIOHermesKeep|TIOHermesForget))||[self save];
+    if(todo&TIOHermesShowKept&&!stored&&t.phase==TIOHermesWaiting){   // not stored, so not promised; one that may have arrived is found and stopped
+        if(t->_run.unsure||t->_run.open)t->_run.phase=TIOHermesDropping;else {t->_run.phase=TIOHermesEnded;[_live removeObjectIdenticalTo:t];}
+        [self save];   // the others, without this one
+        step=(TIOHermesStep){TIOHermesShowProblem,TIOHermesNoConnection};todo=step.actions;
+    }
     if(todo&TIOHermesSendStart)[self send:t kind:TIOHermesRequestStart];
     if(todo&TIOHermesOpenStream)[self send:t kind:TIOHermesRequestStream];
     if(todo&TIOHermesAskState)[self send:t kind:TIOHermesRequestState];
@@ -191,7 +294,8 @@ static TIOHermesProblem ProblemOf(NSInteger status) {
     if(todo&TIOHermesEndsTurn||t.phase==TIOHermesEnded)t->_update=nil;
     if(update&&(show||(event==TIOHermesEventText&&t.phase==TIOHermesStreaming)))update(t,show,step.problem);
     if(notify&&_notify)_notify(t,notify,step.problem);
-    if(t.phase!=before)[self changed];
+    if(t.phase!=before||t.why!=why)[self changed];
+    if(event==TIOHermesEventAccepted&&(before==TIOHermesStarting||before==TIOHermesWaiting))[self tryWaiting];   // Hermes is in reach
 }
 - (void)schedule:(TIOHermesTask *)t {
     double at=TIOHermesNextTick(&t->_run);
@@ -276,7 +380,7 @@ static TIOHermesProblem ProblemOf(NSInteger status) {
 - (void)over:(TIOHermesTask *)t response:(NSHTTPURLResponse *)response error:(NSError *)error neverLeft:(BOOL)neverLeft {
     NSData *body=t->_received;NSInteger status=response.statusCode;TIOHermesRequest kind=t->_kind;[self close:t];
     BOOL good=status>=200&&status<300;
-    if(!status||(good&&error)){[self take:t event:neverLeft?TIOHermesEventNoLink:TIOHermesEventBroken code:0 wait:0];return;}
+    if(!status||(good&&error)){[self take:t event:neverLeft?TIOHermesEventNoLink:TIOHermesEventBroken code:neverLeft&&BadCertificate(error) wait:0];return;}
     if(kind==TIOHermesRequestStart&&status<400){
         t->_runID=good?TIOHermesAcceptedRunID(body):nil;
         // A page or a redirect in place of a run id: something else answers at this address.
@@ -306,5 +410,10 @@ NSString *TIOHermesExcerpt(NSString *text,NSUInteger limit) {
 NSDictionary<NSString *,NSString *> *TIOHermesNotice(TIOHermesTask *task,unsigned notify,TIOHermesProblem problem) {
     if(notify&TIOHermesNotifyNeedsOK)return @{@"title":TIOText(@"hermes.notify.ok"),@"body":TIOText(@"hermes.notify.ok.body")};
     NSString *start=TIOHermesExcerpt(task.answer.full,NoticeMost);BOOL done=!problem&&start.length;
-    return @{@"title":TIOText(done?@"hermes.notify.title":@"hermes.notify.problem"),@"body":start.length?start:TIOText(TIOHermesProblemKey(problem))};
+    NSString *title=TIOText(done?@"hermes.notify.title":@"hermes.notify.problem");
+    if(done&&-task.asked.timeIntervalSinceNow>=600){
+        NSString *format=TIOText(@"hermes.notify.late");
+        title=[NSString stringWithFormat:format,[NSDateFormatter localizedStringFromDate:task.asked dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle]];
+    }
+    return @{@"title":title,@"body":start.length?start:TIOText(TIOHermesProblemKey(problem))};
 }

@@ -149,7 +149,10 @@ static void (^HermesPost)(NSString *task,NSDictionary<NSString *,NSString *> *no
 static TIOHermesClient *Hermes(void){
     static TIOHermesClient *client;static dispatch_once_t once;
     dispatch_once(&once,^{client=[[TIOHermesClient alloc]initWithStore:Prefs address:^{return HermesAddress();} key:^(NSURL *base){return ReadKey(base.absoluteString);}];
-        client.notify=^(TIOHermesTask *task,unsigned notify,TIOHermesProblem problem){HermesPost(task.ident,TIOHermesNotice(task,notify,problem));};});
+        NSURL *library=[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+        client.waitingFile=[library URLByAppendingPathComponent:@"TurboIOPrivateAddon/hermes-waiting.json"];
+        // A kept question that ends without a run has no id: such notices share one place.
+        client.notify=^(TIOHermesTask *task,unsigned notify,TIOHermesProblem problem){HermesPost(task.ident?:@"waiting",TIOHermesNotice(task,notify,problem));};});
     return client;
 }
 // A line of ours on the glasses, in the language of the question, as the Custom model's are.
@@ -199,30 +202,20 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
 #endif
     [self.hermesTask stop];self.hermesTask=nil;[super cancel];
 }
-// Apple on-device in place of Hermes, by the switch that does it for the Custom model.
+// Apple on-device in place of a Hermes that is not set up, by the switch that does it for the Custom model.
 - (BOOL)appleAnswersHermesQuestion:(NSString *)question {
 #if TIO_APPLE_AI
-    if(TIOAppleShouldFallback(4,self.voiceTurn,[Prefs boolForKey:@"appleFallback"],YES,self.hermesTask.answer.shown.length)&&[TIOAppleModelAvailability()[@"available"] boolValue]){self.hermesTask=nil;self.historyText=nil;[self startAppleQuestion:question marker:YES];return YES;}
+    if(TIOAppleShouldFallback(4,self.voiceTurn,[Prefs boolForKey:@"appleFallback"],YES,0)&&[TIOAppleModelAvailability()[@"available"] boolValue]){self.historyText=nil;[self startAppleQuestion:question marker:YES];return YES;}
 #endif
     return NO;
-}
-// Whether Apple would answer now if Hermes can't be reached. Then a start that never left is not tried again, so Apple answers at once.
-- (BOOL)appleMayAnswerHermes {
-#if TIO_APPLE_AI
-    return TIOAppleShouldFallback(4,self.voiceTurn,[Prefs boolForKey:@"appleFallback"],YES,0)&&[TIOAppleModelAvailability()[@"available"] boolValue];
-#else
-    return NO;
-#endif
 }
 - (void)startHermesQuestion:(NSString *)question {
     __weak typeof(self) weak=self;BOOL ready=HermesReady();self.hermesTurn=YES;self.historyText=@"";
-    if(ready){TIOHermesRules rules=Hermes().rules;rules.noLinkEnds=[self appleMayAnswerHermes];Hermes().rules=rules;}
     if(ready)self.hermesTask=[Hermes() ask:question update:^(TIOHermesTask *task,unsigned show,TIOHermesProblem problem){[weak hermesTask:task shows:show problem:problem question:question];}];
     if(self.hermesTask||(!ready&&[self appleAnswersHermesQuestion:question]))return;
     if(self.update)self.update(ready?HermesProblemLine(TIOHermesRejected,question):HermesLine(@"hub.mode.hermes.unset",question),YES,nil);
 }
 - (void)hermesTask:(TIOHermesTask *)task shows:(unsigned)show problem:(TIOHermesProblem)problem question:(NSString *)question {
-    if(problem==TIOHermesNoConnection&&[self appleAnswersHermesQuestion:question])return;
     TIOHermesAnswer *answer=task.answer;BOOL over=(show&TIOHermesEndsTurn)!=0;
     // Our lines stand beside the answer, so the text only grows; history gets the answer alone, and only a finished one.
     if(show&TIOHermesShowWorking)[answer note:HermesLine(@"hermes.working",question)];
@@ -234,6 +227,7 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
     else if(show&TIOHermesShowProblem)[answer note:HermesProblemLine(problem,question)];
     else if(show&TIOHermesShowLater)[answer note:HermesLine(@"hermes.later",question)];
     else if(show&TIOHermesShowLaterNoLink)[answer note:HermesLine(@"hermes.laterNoLink",question)];
+    else if(show&TIOHermesShowKept)[answer note:HermesLine(@"hermes.kept",question)];
     else if(show&TIOHermesShowNeedsOK)[answer note:HermesLine(@"hermes.needsOK",question)];
     if(over)self.hermesTask=nil;
     if(self.update)self.update(answer.shown,over,nil);
@@ -539,6 +533,7 @@ static NSDictionary<NSString *,NSString *> *HermesSave(NSString *address,NSStrin
     if(key.length&&!StoreKey(now,key))return @{@"key":TIOText(@"hub.form.keychainFailed")};
     [Controller cancel];
     if(old&&![old isEqual:base]){[Hermes() forgetAllWithKey:oldKey];StoreKey(old.absoluteString,@"");}
+    else if(old&&key.length&&![key isEqual:oldKey])[Hermes() keyChanged];
     [Prefs setObject:now forKey:@"hermesAddress"];return nil;
 }
 // The key goes first: if the Keychain keeps it, nothing else changes.
@@ -564,9 +559,9 @@ static TIOHermesHost *HermesHost(void){
     host.save=^(NSString *address,NSString *key){return HermesSave(address,key);};host.remove=^{return HermesRemove();};host.chosen=^BOOL{return [Prefs integerForKey:@"mode"]==4;};
     return host;
 }
-// Clear conversation memory: also the conversation Hermes would go on with, and its last answers.
+// Clear conversation memory: also the conversation Hermes would go on with, its last answers and the questions that wait.
 static void ClearHistory(void){
-    [Controller cancel];[Controller.history clear];[Hermes() newConversation];[Hermes() clearAnswers];[Prefs setInteger:0 forKey:@"mode"];
+    [Controller cancel];[Controller.history clear];[Hermes() newConversation];[Hermes() clearAnswers];[Hermes() forgetWaiting];[Prefs setInteger:0 forKey:@"mode"];
 }
 // The Answer with choice that Test replies replaced, for as long as the app runs (the choice itself starts at the RayNeo
 // assistant on every launch).
@@ -1491,7 +1486,7 @@ __attribute__((constructor)) static void Load(void) {
             for(uint32_t i=0;i<_dyld_image_count();i++){const char *name=_dyld_get_image_name(i);if(name&&[[NSString stringWithUTF8String:name].lastPathComponent isEqual:@"Runner"]){const struct mach_header *h=_dyld_get_image_header(i);[loadInfo appendFormat:@"Runner image index=%u magic=%x\n",i,h->magic];}}
             for(NSString *sel in @[@"onAsrResult:isFinish:sessionId:",@"onNlpResult:",@"onResponseComplete",@"onAlwaysOnResponse:"]){Method m=class_getInstanceMethod([sel isEqual:@"onAlwaysOnResponse:"]?ao:voice,NSSelectorFromString(sel));[loadInfo appendFormat:@"%@ %s\n",sel,m?method_getTypeEncoding(m):"missing"];}
             [loadInfo writeToFile:[NSTemporaryDirectory() stringByAppendingPathComponent:@"TurboIOPrivateAddon-load.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
-            [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){AddEntry();}];
+            [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){AddEntry();if(TIOFeatureOn(TIOFeature_voice))[Hermes() tryWaiting];}];
             [NSNotificationCenter.defaultCenter addObserverForName:@"TIOResearchClosed" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){AddEntry();}];
             PollEntry(50);
             EntryTimerBegin();

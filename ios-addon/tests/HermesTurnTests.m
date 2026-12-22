@@ -125,16 +125,11 @@ static void NoStart(void) {
     // Nothing was ever sent, so there is nothing to look for.
     Is(S(&r, TIOHermesEventNoLink, at), TIOHermesShowProblem, TIOHermesNoConnection);
     assert(r.phase == TIOHermesEnded);
-    // When Apple answers in Hermes' place, a start that never left is not tried again. One that may have arrived still is.
-    TIOHermesRules apple = TIOHermesDefaults();apple.noLinkEnds = true;
-    r = TIOHermesMake(apple);S(&r, TIOHermesEventStart, 1);
-    Is(S(&r, TIOHermesEventNoLink, 1), TIOHermesShowProblem, TIOHermesNoConnection);
+    // A refused certificate ends it at once, and nothing is kept.
+    TIOHermesRules keeps = TIOHermesDefaults();keeps.keeps = true;
+    r = TIOHermesMake(keeps);S(&r, TIOHermesEventStart, 1);
+    Is(TIOHermesTake(&r, TIOHermesEventNoLink, 1, 1, 0), TIOHermesShowProblem, TIOHermesNoConnection);
     assert(r.phase == TIOHermesEnded && !r.open);
-    r = TIOHermesMake(apple);S(&r, TIOHermesEventStart, 1);
-    Is(S(&r, TIOHermesEventBroken, 2), 0, 0);
-    Is(S(&r, TIOHermesEventTick, 3), TIOHermesSendStart, 0);
-    Is(S(&r, TIOHermesEventNoLink, 3), 0, 0);
-    assert(r.phase == TIOHermesStarting && TIOHermesNextTick(&r) == 5);
 
     int codes[] = {401, 403, 404, 405, 400, 409, 413, 302, 0};
     TIOHermesProblem why[] = {TIOHermesBadToken, TIOHermesBadToken, TIOHermesNotHermes, TIOHermesNotHermes, TIOHermesRejected, TIOHermesRejected, TIOHermesRejected, TIOHermesRejected, TIOHermesRejected};
@@ -188,6 +183,74 @@ static void LostStart(void) {
     r = Asked(1);Is(Refuse(&r, 2, 502, 30), TIOHermesShowProblem, TIOHermesDown);assert(r.phase == TIOHermesDropping);
     Is(S(&r, TIOHermesEventTick, 32), TIOHermesSendStart, 0);
     Is(Refuse(&r, 33, 409, 0), 0, 0);assert(r.phase == TIOHermesEnded);
+}
+
+// A question that Hermes can't take now is kept, and the same start goes out until Hermes has it.
+static TIOHermesRules Keeping(void) {TIOHermesRules k = TIOHermesDefaults();k.keeps = k.mayLeave = true;return k;}
+static TIOHermesRun Kept(double now) {   // kept at now + 7, the next start at now + 37
+    TIOHermesRun r = TIOHermesMake(Keeping());S(&r, TIOHermesEventStart, now);
+    double at = now, pauses[] = {1, 2, 4};
+    for (unsigned i = 0; i < 3; i++) {Is(S(&r, TIOHermesEventNoLink, at), 0, 0);at += pauses[i];Is(S(&r, TIOHermesEventTick, at), TIOHermesSendStart, 0);}
+    Is(S(&r, TIOHermesEventNoLink, at), TIOHermesShowKept | TIOHermesKeep, 0);
+    assert(r.phase == TIOHermesWaiting && !r.unsure && TIOHermesNextTick(&r) == now + 37);
+    return r;
+}
+static void Waits(void) {
+    // Pauses from 30 seconds to 5 minutes. Each start is stored as one that may arrive before it goes out.
+    TIOHermesRun r = Kept(1);
+    double at = 38, pauses[] = {60, 120, 240, 300, 300};
+    for (unsigned i = 0; i < 5; i++) {
+        Is(S(&r, TIOHermesEventTick, at - 1), 0, 0);
+        Is(S(&r, TIOHermesEventTick, at), TIOHermesSendStart | TIOHermesKeep, 0);
+        Is(S(&r, TIOHermesEventNoLink, at), TIOHermesKeep, 0);
+        assert(!r.unsure && TIOHermesNextTick(&r) == at + pauses[i]);
+        at += pauses[i];
+    }
+    // In reach again: at once, and not a second time while that start is out.
+    Is(S(&r, TIOHermesEventLink, at - 100), TIOHermesSendStart | TIOHermesKeep, 0);
+    Is(S(&r, TIOHermesEventLink, at - 99), 0, 0);
+    // Taken: a background task like any other, whose day begins now.
+    Is(S(&r, TIOHermesEventAccepted, at - 98), TIOHermesKeep, 0);
+    assert(r.phase == TIOHermesAway && TIOHermesNextTick(&r) == at - 93);
+    Is(S(&r, TIOHermesEventTick, 23 * 3600 + 2), TIOHermesAskState, 0);
+    Is(S(&r, TIOHermesEventDone, 23 * 3600 + 3), TIOHermesCloseRequest | TIOHermesNotifyDone | TIOHermesForget, 0);
+
+    // No answer within 12 seconds: kept, and the request that is still open may bring the run.
+    r = TIOHermesMake(Keeping());S(&r, TIOHermesEventStart, 1);
+    Is(S(&r, TIOHermesEventTick, 13), TIOHermesShowKept | TIOHermesKeep, 0);
+    assert(r.open && r.last == TIOHermesNoConnection && TIOHermesNextTick(&r) == 51);
+    TIOHermesRun late = r;
+    Is(S(&late, TIOHermesEventAccepted, 20), TIOHermesKeep, 0);assert(late.phase == TIOHermesAway);
+    Is(S(&r, TIOHermesEventTick, 51), TIOHermesCloseRequest | TIOHermesKeep, 0);assert(r.unsure && TIOHermesNextTick(&r) == 81);
+
+    // Busy and down are kept too, and Retry-After counts. A refused key or address waits for the wearer; a refused question ends.
+    r = TIOHermesMake(Keeping());S(&r, TIOHermesEventStart, 1);Is(Refuse(&r, 2, 503, 400), TIOHermesShowKept | TIOHermesKeep, 0);assert(TIOHermesNextTick(&r) == 402);
+    int codes[] = {401, 403, 404, 405, 408, 429, 500, 503};
+    TIOHermesProblem why[] = {TIOHermesBadToken, TIOHermesBadToken, TIOHermesNotHermes, TIOHermesNotHermes, TIOHermesNotHermes, TIOHermesBusy, TIOHermesDown, TIOHermesDown};
+    for (unsigned i = 0; i < 8; i++) {
+        r = Kept(1);S(&r, TIOHermesEventTick, 38);Is(Refuse(&r, 39, codes[i], 400), TIOHermesKeep, 0);
+        assert(r.phase == TIOHermesWaiting && r.last == why[i] && r.unsure == (codes[i] == 500) && TIOHermesNextTick(&r) == 439);
+    }
+    r = Kept(1);S(&r, TIOHermesEventTick, 38);Is(Refuse(&r, 39, 400, 0), TIOHermesNotifyProblem | TIOHermesForget, TIOHermesRejected);
+    // A first start with a wrong key or address is not kept.
+    for (unsigned i = 0; i < 4; i++) {r = TIOHermesMake(Keeping());S(&r, TIOHermesEventStart, 1);Is(Refuse(&r, 2, codes[i], 0), TIOHermesShowProblem, why[i]);}
+
+    // Deleted: never sent again, also with a start out.
+    r = Kept(1);Is(S(&r, TIOHermesEventStop, 20), TIOHermesForget, 0);assert(r.phase == TIOHermesEnded && !TIOHermesNextTick(&r));
+    r = Kept(1);S(&r, TIOHermesEventTick, 38);Is(S(&r, TIOHermesEventStop, 39), TIOHermesCloseRequest | TIOHermesForget, 0);
+    // 23 hours after the question it is given up.
+    r = Kept(1);Is(S(&r, TIOHermesEventTick, 1 + 23 * 3600), TIOHermesNotifyProblem | TIOHermesForget, TIOHermesUnsent);
+    // As many background tasks as allowed: it waits without a start.
+    r = Kept(1);r.rules.mayLeave = false;Is(S(&r, TIOHermesEventLink, 20), 0, 0);assert(TIOHermesNextTick(&r) == 50);
+    // No room: the problem line says so, and one that may have arrived is stopped as before.
+    TIOHermesRules full = Keeping();full.full = true;
+    r = TIOHermesMake(full);S(&r, TIOHermesEventStart, 1);Is(Refuse(&r, 2, 503, 30), TIOHermesShowProblem, TIOHermesFull);assert(r.phase == TIOHermesEnded);
+    r = TIOHermesMake(full);S(&r, TIOHermesEventStart, 1);Is(S(&r, TIOHermesEventTick, 13), TIOHermesShowProblem, TIOHermesFull);assert(r.phase == TIOHermesDropping);
+    // A stop before the turn ended keeps nothing.
+    r = TIOHermesMake(Keeping());S(&r, TIOHermesEventStart, 1);S(&r, TIOHermesEventNoLink, 1);Is(S(&r, TIOHermesEventStop, 1), 0, 0);assert(r.phase == TIOHermesEnded);
+    // Found in storage: at once, with the age it has.
+    r = TIOHermesRestoreWaiting(Keeping(), 50, 600, true);assert(r.unsure);Is(S(&r, TIOHermesEventTick, 50), TIOHermesSendStart | TIOHermesKeep, 0);
+    r = TIOHermesRestoreWaiting(Keeping(), 50, 23 * 3600, false);Is(S(&r, TIOHermesEventTick, 50), TIOHermesNotifyProblem | TIOHermesForget, TIOHermesUnsent);
 }
 
 static void Links(void) {
@@ -312,10 +375,10 @@ static void Anything(void) {
     uint32_t seed = 20261215;
     unsigned ended = 0;
     for (unsigned game = 0; game < 3000; game++) {
-        TIOHermesRules rules = TIOHermesDefaults();rules.mayLeave = game % 5 != 0;rules.noLinkEnds = game % 3 == 0;
+        TIOHermesRules rules = TIOHermesDefaults();rules.mayLeave = game % 5 != 0;rules.keeps = game % 3 != 0;rules.full = game % 7 == 0;
         TIOHermesRun r = TIOHermesMake(rules);
         double now = 1;
-        bool known = false, open = false, kept = false, stopped = false, stopping = false, turnOver = false;
+        bool known = false, open = false, kept = false, stopped = false, stopping = false, turnOver = false, deleted = false;
         unsigned results = 0;
         for (unsigned i = 0; i < 60; i++) {
             seed = seed * 1664525u + 1013904223u;
@@ -324,9 +387,9 @@ static void Anything(void) {
             if (i && n % 3 == 0) e = TIOHermesEventTick;
             static const int codes[] = {400, 401, 404, 429, 500, 503};
             // Only what can happen: a request must be open for anything that comes from the server.
-            if (i && !open && e != TIOHermesEventTick && e != TIOHermesEventStop && e != TIOHermesEventOKAnswered) e = TIOHermesEventTick;
-            if (open && (r.phase == TIOHermesStarting || r.phase == TIOHermesDropping)) {
-                if (e != TIOHermesEventTick && e != TIOHermesEventStop && e != TIOHermesEventRefused && e != TIOHermesEventBroken && e != TIOHermesEventNoLink) e = TIOHermesEventAccepted;
+            if (i && !open && e != TIOHermesEventTick && e != TIOHermesEventStop && e != TIOHermesEventOKAnswered && e != TIOHermesEventLink) e = TIOHermesEventTick;
+            if (open && (r.phase == TIOHermesStarting || r.phase == TIOHermesDropping || r.phase == TIOHermesWaiting)) {
+                if (e != TIOHermesEventTick && e != TIOHermesEventLink && e != TIOHermesEventStop && e != TIOHermesEventRefused && e != TIOHermesEventBroken && e != TIOHermesEventNoLink) e = TIOHermesEventAccepted;
             } else if (open && r.phase == TIOHermesStopping) {
                 if (e != TIOHermesEventTick && e != TIOHermesEventStop && e != TIOHermesEventRefused && e != TIOHermesEventBroken && e != TIOHermesEventNoLink) e = TIOHermesEventStopTaken;
             } else if (open && i && (e == TIOHermesEventAccepted || e == TIOHermesEventStart || e == TIOHermesEventStopTaken)) e = TIOHermesEventActivity;
@@ -355,6 +418,10 @@ static void Anything(void) {
             if (a & (TIOHermesNotifyDone | TIOHermesNotifyNeedsOK)) assert(turnOver && !stopped);
             // After a stop the only news is that it never arrived.
             if (a & TIOHermesNotifyProblem) assert(s.problem == TIOHermesNotStopped ? stopping : turnOver && !stopped);
+            // Once Hermes has it, or the wearer deleted it, a question is never sent again; a kept one is stored before each start.
+            if (a & TIOHermesSendStart) assert(!known && !deleted && (before != TIOHermesWaiting || (a & TIOHermesKeep)));
+            if (e == TIOHermesEventStop && before == TIOHermesWaiting) deleted = true;
+            if (r.phase == TIOHermesWaiting) assert(turnOver && (kept || (a & TIOHermesKeep)));
             // Once the run is to be stopped, it is only that: no other request, until Hermes has it or the run is given up.
             if (stopping) assert(!(a & (TIOHermesSendStart | TIOHermesOpenStream | TIOHermesAskState)));
             if (a & TIOHermesPostStop) stopping = true;
@@ -362,7 +429,7 @@ static void Anything(void) {
             if (a & (TIOHermesNotifyDone | TIOHermesNotifyProblem)) assert(++results == 1 && r.phase == TIOHermesEnded);
             if (e == TIOHermesEventStop) stopped = true;
             // The stored id lives exactly as long as the run is of interest.
-            if (a & TIOHermesKeep) {assert(!kept || (a & TIOHermesPostStop));kept = true;}
+            if (a & TIOHermesKeep) {assert(!kept || (a & TIOHermesPostStop) || before == TIOHermesWaiting);kept = true;}
             if (a & TIOHermesForget) {assert(kept);kept = false;}
             if (r.phase == TIOHermesEnded) assert(!kept && TIOHermesNextTick(&r) == 0);
             else {
@@ -384,6 +451,6 @@ static void Anything(void) {
 }
 
 int main(void) {@autoreleasepool {
-    QuickAnswer();LongAnswer();Background();Restart();NoStart();LostStart();Links();Permission();Stops();Anything();
+    QuickAnswer();LongAnswer();Background();Restart();NoStart();LostStart();Waits();Links();Permission();Stops();Anything();
     puts("hermes-turn: one question from the start to the answer, a later notification, a problem or a stop");
 }return 0;}

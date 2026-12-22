@@ -51,11 +51,16 @@ static void Addresses(void) {
 }
 
 static void Bodies(void) {
-    NSData *one=TIOHermesStartBody(@" What's next? \n"),*two=TIOHermesStartBody(@"What's next?");
+    NSDate *asked=[NSDate dateWithTimeIntervalSince1970:1000000000];NSData *one=TIOHermesStartBody(@" What's next? \n",asked,nil),*two=TIOHermesStartBody(@"What's next?",asked,nil);
     assert([one isEqual:two]);   // the same bytes on every try
     NSDictionary *j=[NSJSONSerialization JSONObjectWithData:one options:0 error:nil];
     assert([j[@"input"] isEqual:@"What's next?"]&&[j[@"instructions"] length]&&j.count==2);
-    assert(!TIOHermesStartBody(@"  ")&&!TIOHermesStartBody([@"" stringByPaddingToLength:16001 withString:@"a" startingAtIndex:0]));
+    NSISO8601DateFormatter *time=[NSISO8601DateFormatter new];time.timeZone=NSTimeZone.localTimeZone;assert([j[@"instructions"] containsString:[time stringFromDate:asked]]);
+    NSDate *sent=[asked dateByAddingTimeInterval:3600];NSString *late=[NSJSONSerialization JSONObjectWithData:TIOHermesStartBody(@"What's next?",asked,sent) options:0 error:nil][@"instructions"];
+    assert([late containsString:[time stringFromDate:asked]]&&[late containsString:[time stringFromDate:sent]]&&![j[@"instructions"] containsString:[time stringFromDate:sent]]);
+    assert([late containsString:@"sent only now"]&&![j[@"instructions"] containsString:@"sent only now"]);
+    assert([TIOHermesBodyQuestion(one) isEqual:@"What's next?"]&&!TIOHermesBodyQuestion(D(@"{}"))&&!TIOHermesBodyQuestion(D(@"[]")));
+    assert(!TIOHermesStartBody(@"  ",asked,nil)&&!TIOHermesStartBody([@"" stringByPaddingToLength:16001 withString:@"a" startingAtIndex:0],asked,nil));
     assert([TIOHermesApprovalBody(YES,@"q1") isEqual:D(@"{\"choice\":\"once\",\"request_id\":\"q1\"}")]&&[TIOHermesApprovalBody(NO,nil) isEqual:D(@"{\"choice\":\"deny\"}")]);
     assert([TIOHermesAcceptedRunID(D([NSString stringWithFormat:@"{\"run_id\":\"%@\",\"status\":\"started\"}",Run])) isEqual:Run]);
     assert(!TIOHermesAcceptedRunID(D(@"{\"run_id\":\"x\"}"))&&!TIOHermesAcceptedRunID(D(@"[]"))&&!TIOHermesAcceptedRunID(D(@"<html>")));
@@ -186,7 +191,7 @@ static void Capable(void) {
     for(NSString *name in names)for(id wrong in @[NSNull.null,@NO,@"yes",@{@"supported":@NO},@{}]){NSMutableDictionary *less=[all mutableCopy];less[name]=wrong;assert(!TIOHermesCapable(json(less))&&!TIOHermesCapable(json(@{@"features":less})));}
     for(id j in @[@{},@[],@{@"features":@[]}])assert(!TIOHermesCapable(json(j)));
     assert(!TIOHermesCapable(D(@"<html>"))&&!TIOHermesCapable(NSData.data));
-    NSMutableSet *keys=[NSMutableSet new];for(int p=TIOHermesNoConnection;p<=TIOHermesNotStopped;p++)[keys addObject:TIOHermesProblemKey((TIOHermesProblem)p)];assert(keys.count==TIOHermesNotStopped);
+    NSMutableSet *keys=[NSMutableSet new];for(int p=TIOHermesNoConnection;p<=TIOHermesUnsent;p++)[keys addObject:TIOHermesProblemKey((TIOHermesProblem)p)];assert(keys.count==TIOHermesUnsent);
 }
 
 int main(void) {@autoreleasepool {

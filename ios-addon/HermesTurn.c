@@ -10,6 +10,7 @@ TIOHermesRules TIOHermesDefaults(void) {
         .silent = 25,            // Hermes sends a keepalive after 10 quiet seconds
         .retryFirst = 1, .retryMost = 8,
         .pollFirst = 5, .pollMost = 60,
+        .waitFirst = 30, .waitMost = 300, // for hours perhaps, so seldom; the host tries at once when it knows better
         .forgetAfter = 23 * 3600, // Hermes keeps the state for 24 hours after its last change
         .mayLeave = true,
     };
@@ -29,6 +30,14 @@ TIOHermesRun TIOHermesRestore(TIOHermesRules rules, double now, double age, bool
     return r;
 }
 
+TIOHermesRun TIOHermesRestoreWaiting(TIOHermesRules rules, double now, double age, bool unsure) {
+    TIOHermesRun r = TIOHermesRestore(rules, now, age, false);
+    r.phase = TIOHermesWaiting;
+    r.unsure = unsure;
+    r.last = TIOHermesNoConnection;
+    return r;
+}
+
 static double Doubled(double first, double most, unsigned times) {
     double d = first;
     while (times-- && d < most) d *= 2;
@@ -40,7 +49,7 @@ static TIOHermesStep Only(unsigned actions) {return (TIOHermesStep){actions, TIO
 // Ends the run. An open request is closed first; the stored id goes with it.
 static TIOHermesStep End(TIOHermesRun *r, unsigned actions, TIOHermesProblem problem) {
     if (r->open) actions |= TIOHermesCloseRequest;
-    if (r->phase == TIOHermesStreaming || r->phase == TIOHermesAway || r->phase == TIOHermesStopping) actions |= TIOHermesForget;
+    if (r->phase == TIOHermesStreaming || r->phase == TIOHermesAway || r->phase == TIOHermesStopping || r->phase == TIOHermesWaiting) actions |= TIOHermesForget;
     r->open = false;
     r->phase = TIOHermesEnded;
     return (TIOHermesStep){actions, problem};
@@ -63,8 +72,9 @@ static void Later(TIOHermesRun *r, double now) {
     bool waiting = r->phase == TIOHermesAway || (r->phase == TIOHermesStreaming && r->stateOnly);
     bool patient = waiting || r->phase == TIOHermesDropping || r->phase == TIOHermesStopping;
     r->open = false;
-    r->nextAt = now + Doubled(waiting ? r->rules.pollFirst : r->rules.retryFirst,
-                              patient ? r->rules.pollMost : r->rules.retryMost, r->tries);
+    if (r->phase == TIOHermesWaiting) r->nextAt = now + Doubled(r->rules.waitFirst, r->rules.waitMost, r->tries);
+    else r->nextAt = now + Doubled(waiting ? r->rules.pollFirst : r->rules.retryFirst,
+                                   patient ? r->rules.pollMost : r->rules.retryMost, r->tries);
     if (r->tries < 32) r->tries++;
 }
 
@@ -95,6 +105,24 @@ static TIOHermesStep GiveUp(TIOHermesRun *r) {
     return (TIOHermesStep){TIOHermesShowProblem, problem};
 }
 
+static bool Keeps(const TIOHermesRun *r) {return r->rules.keeps && !r->rules.full;}
+
+// Hermes did not take the question now, but may later: it is kept, or given up. A request that is still open goes on.
+static TIOHermesStep NotNow(TIOHermesRun *r, double now) {
+    if (!Keeps(r)) {
+        if (r->rules.keeps) r->last = TIOHermesFull;
+        return GiveUp(r);
+    }
+    double asked = r->nextAt;   // Hermes' Retry-After, when that is longer than the first pause
+    r->phase = TIOHermesWaiting;
+    r->tries = 0;
+    if (!r->open) {
+        Later(r, now);
+        if (r->nextAt < asked) r->nextAt = asked;
+    }
+    return Only(TIOHermesShowKept | TIOHermesKeep);
+}
+
 static TIOHermesStep Starting(TIOHermesRun *r, TIOHermesEvent e, double now, int http, double wait) {
     double until = r->startedAt + r->rules.startWithin;
     switch (e) {
@@ -114,29 +142,29 @@ static TIOHermesStep Starting(TIOHermesRun *r, TIOHermesEvent e, double now, int
         else if (http != 503) r->unsure = true;
         Later(r, now);
         if (wait > 0 && r->nextAt < now + wait) r->nextAt = now + wait;
-        return r->nextAt < until ? Only(0) : GiveUp(r);
+        return r->nextAt < until ? Only(0) : NotNow(r, now);
     case TIOHermesEventBroken:
         r->unsure = true;
         // fall through
     case TIOHermesEventNoLink:
         r->last = TIOHermesNoConnection;
-        // Waiting for the next try would only hold back the answer that Apple gives without a network.
-        if (r->rules.noLinkEnds && !r->unsure) {
+        if (e == TIOHermesEventNoLink && http) {   // a certificate is a matter of the set-up, which another try does not change
             r->open = false;
             return GiveUp(r);
         }
         Later(r, now);
-        return r->nextAt < until ? Only(0) : GiveUp(r);
+        return r->nextAt < until ? Only(0) : NotNow(r, now);
     case TIOHermesEventStop:
         if (!r->open && !r->unsure) return End(r, 0, TIOHermesNoProblem);
         r->phase = TIOHermesDropping;
         return Only(0);
     case TIOHermesEventTick:
         if (now >= until) {
-            if (!r->open) return GiveUp(r);
+            if (r->open) r->last = TIOHermesNoConnection;
+            if (!r->open || Keeps(r)) return NotNow(r, now);
             // The request stays open: if it was accepted after all, the run is stopped.
             r->phase = TIOHermesDropping;
-            return (TIOHermesStep){TIOHermesShowProblem, TIOHermesNoConnection};
+            return (TIOHermesStep){TIOHermesShowProblem, r->rules.keeps ? TIOHermesFull : TIOHermesNoConnection};
         }
         if (r->open || now < r->nextAt) return Only(0);
         Opened(r, now);
@@ -180,6 +208,58 @@ static TIOHermesStep Dropping(TIOHermesRun *r, TIOHermesEvent e, double now, int
     if (!r->unsure) return End(r, 0, TIOHermesNoProblem);
     Later(r, now);
     return Only(0);
+}
+
+// The same start with the same key each time, so Hermes works on the question once however often it arrives.
+static TIOHermesStep Waiting(TIOHermesRun *r, TIOHermesEvent e, double now, int http, double wait) {
+    switch (e) {
+    case TIOHermesEventAccepted:
+        r->phase = TIOHermesAway;
+        r->startedAt = now;       // the day that Hermes keeps the state begins here
+        r->tries = 0;
+        Later(r, now);
+        return Only(TIOHermesKeep);
+    case TIOHermesEventRefused:
+        r->open = false;
+        // Only a refusal of the question itself ends it. A key, an address or something in between can still be set right.
+        if (http == 400 || http == 409 || http == 413 || http == 422) return End(r, TIOHermesNotifyProblem, TIOHermesRejected);
+        r->last = http == 401 || http == 403 ? TIOHermesBadToken : http == 429 ? TIOHermesBusy : http >= 500 ? TIOHermesDown : TIOHermesNotHermes;
+        if (http == 429) r->unsure = false;
+        else if (http >= 500 && http != 503) r->unsure = true;
+        Later(r, now);
+        if (wait > 0 && r->nextAt < now + wait) r->nextAt = now + wait;
+        return Only(TIOHermesKeep);
+    case TIOHermesEventBroken:
+        r->unsure = true;
+        // fall through
+    case TIOHermesEventNoLink:
+        r->last = TIOHermesNoConnection;
+        Later(r, now);
+        return Only(TIOHermesKeep);
+    case TIOHermesEventStop: return End(r, 0, TIOHermesNoProblem);
+    case TIOHermesEventLink:
+        if (r->open) return Only(0);
+        r->nextAt = now;
+        r->tries = 0;
+        // fall through
+    case TIOHermesEventTick:
+        if (now >= r->startedAt + r->rules.forgetAfter) return End(r, TIOHermesNotifyProblem, TIOHermesUnsent);
+        if (r->open) {
+            if (now < r->lastByte + 2 * r->rules.silent) return Only(0);
+            r->unsure = true;
+            Later(r, now);
+            return Only(TIOHermesCloseRequest | TIOHermesKeep);
+        }
+        if (now < r->nextAt) return Only(0);
+        if (!r->rules.mayLeave) {
+            r->nextAt = now + r->rules.waitFirst;
+            return Only(0);
+        }
+        Opened(r, now);
+        return Only(TIOHermesSendStart | TIOHermesKeep);
+    default:
+        return Only(0);
+    }
 }
 
 static TIOHermesStep Stopping(TIOHermesRun *r, TIOHermesEvent e, double now, int http) {
@@ -306,6 +386,7 @@ TIOHermesStep TIOHermesTake(TIOHermesRun *r, TIOHermesEvent e, double now, int c
     case TIOHermesAway: return Running(r, e, now, code);
     case TIOHermesDropping: return Dropping(r, e, now, code);
     case TIOHermesStopping: return Stopping(r, e, now, code);
+    case TIOHermesWaiting: return Waiting(r, e, now, code, wait);
     case TIOHermesEnded: break;
     }
     return Only(0);
@@ -321,6 +402,8 @@ double TIOHermesNextTick(const TIOHermesRun *r) {
         return r->open ? at : Earlier(at, r->nextAt);
     case TIOHermesDropping:
         return Earlier(r->startedAt + r->rules.findWithin, r->open ? r->lastByte + 2 * r->rules.silent : r->nextAt);
+    case TIOHermesWaiting:
+        return Earlier(r->startedAt + r->rules.forgetAfter, r->open ? r->lastByte + 2 * r->rules.silent : r->nextAt);
     case TIOHermesStreaming:
         at = Earlier(r->lastText + r->rules.leaveAfter, r->startedAt + r->rules.longest);
         if (!r->hasText && !r->noted) at = Earlier(at, r->startedAt + r->rules.noteAfter);
