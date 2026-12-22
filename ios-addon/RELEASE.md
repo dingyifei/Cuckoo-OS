@@ -18,7 +18,7 @@ Being in the build doesn't mean that a feature has been seen to work on the glas
 |---|---|---|
 | Tuner | A tile that listens and shows the note, too low or too high ([design](../docs/tuner-design.md)) | Works (2026-12-21) |
 | Text size | Cuckoo › Glasses › "On the glasses": Small or Medium text on RayNeo's pages ([details](../firmware/README.md)) | The setting shows; its effect is not confirmed |
-| Apple Reminders | Cuckoo › Glasses › Reminders: your reminders as the glasses' to-do list, off until you switch it on ([details](../docs/reminders.md)) | The setting shows; a reminder on the glasses is not confirmed |
+| Apple Reminders | Cuckoo › Glasses › Reminders: your reminders as the glasses' to-do list, off until you switch it on ([details](../docs/reminders.md)) | Works (2026-12-21) |
 | Notification counts | Cuckoo › Settings › Developer › Notification counts: how many notifications the glasses passed on, without their text | The page is there |
 | Map without a route | The Navigation tile shows the streets around you when no route runs | **Doesn't work:** the map does not appear |
 | Fast knob turns | Cuckoo › Glasses › Menu and wheel › Fast turns, Off, Normal or Strong: a fast turn goes further in the app list, a long board selection and the schedule list | Not confirmed |
