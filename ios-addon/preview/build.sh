@@ -44,7 +44,7 @@ cmd=(xcrun --sdk iphonesimulator clang
   '-DTIO_TARGET_BUNDLE_ID="com.rayneo.venus.pub"'
   "-DTIO_RELEASE_$(printf '%s' "$release" | tr '[:lower:]' '[:upper:]')=1"
   -I. "-I$sdk/usr/include/libxml2"
-  "${sources[@]}" preview/Main.m preview/PreviewFixtures.m preview/FlashCopyFixtures.m preview/GlassesShellFixtures.m
+  "${sources[@]}" preview/Main.m preview/PreviewFixtures.m preview/FlashCopyFixtures.m preview/GlassesShellFixtures.m preview/HeadingProbeFixtures.m
   "${frameworks[@]}" -lz -lsqlite3 -lxml2
   -o "$output/TurboPreview")
 # One exact argument per line; the command is executed from the array below.

@@ -30,6 +30,8 @@
 #import "FlashDumpUI.h"
 #import "GlassesShell.h"
 #import "GlassesShellUI.h"
+#import "HeadingProbe.h"
+#import "HeadingProbeUI.h"
 #import "FocusBridge.h"
 #import "GlassesLockUI.h"
 #import "GlassesLogProbe.h"
@@ -73,6 +75,7 @@ FORMAT("lock",TIOGlassesLockIsReply,TIOGlassesLockConsume)
 FORMAT("battery",TIOBatteryIsReply,TIOBatteryConsume)
 FORMAT("flash copy",TIOFlashDumpIsReply,TIOFlashDumpConsume)
 FORMAT("shell",TIOGlassesShellIsReply,TIOGlassesShellConsume)
+FORMAT("heading",TIOHeadingProbeIsReply,TIOHeadingProbeConsume)
 FORMAT("any-app music",TIOMediaIsMessage,TIOMediaConsume)
 NSDictionary *TFDecodeReply(NSDictionary *e){return [Tag(e) isEqual:@"focus"]?e:nil;}
 BOOL TFFocusConsume(NSDictionary *e){if([e[@"fileName"] isEqual:@"focus.file"]){See(@"focus file");return YES;}if(![Tag(e) isEqual:@"focus"])return NO;See(@"focus");return YES;}
@@ -207,7 +210,7 @@ int main(int argc,char **argv){@autoreleasepool{
  objc_registerClassPair(bridge);objc_registerClassPair(engine);CHECK(TIOInstallGlassesChannelHook());Bridge=[bridge new];Engine=[engine new];
 
  if(argc==3){Closing(@(argv[2]));return 0;}
- NSArray *formats=@[@"language",@"menu",@"lock",@"battery",@"flash copy",@"shell",@"focus",@"diagnostics",@"music",@"any-app music",@"navigation",@"camera"];
+ NSArray *formats=@[@"language",@"menu",@"lock",@"battery",@"flash copy",@"shell",@"heading",@"focus",@"diagnostics",@"music",@"any-app music",@"navigation",@"camera"];
  if(Gate){
   CHECK([AskMap(Peer) isEqual:@"no-glasses"]&&[TDPPhoneNavigationRefusal() isEqual:@"no-glasses"]);
   StockCall(20);CHECK(!TIOGlassesOpen()&&!TIOProtocolDevice()&&[TIOProtocolConnectedDevice() isEqual:Peer]);
@@ -258,6 +261,8 @@ int main(int argc,char **argv){@autoreleasepool{
   if(Features){if(![tag isEqual:@"camera"])CHECK([Seen containsObject:tag]);}
   else CHECK([Seen isEqual:([tag isEqual:@"diagnostics"]?@[@"diagnostics"]:@[])]);
  }
+ // An answer to our own heading session comes on stock's business 0x58 and ends here the same way; anything else there goes on.
+ Receive(Message(0x58,@"heading"));CHECK(ToDart.count==0&&[Seen containsObject:@"heading"]==Features);Receive(Message(0x58,@"stock"));CHECK(ToDart.count==1&&![Seen containsObject:@"heading"]);
  // While the installer reading runs it gets its replies without features too, and nothing else of ours wakes up. With features the copy's page routes them.
  Reading=YES;for(NSString *tag in formats){Receive(Message(15,tag));CHECK(ToDart.count==0);if(!Features)CHECK([Seen isEqual:([tag isEqual:@"diagnostics"]?@[@"diagnostics"]:[tag isEqual:@"flash copy"]?@[@"installer reading"]:@[])]);else CHECK(![Seen containsObject:@"installer reading"]);}Reading=NO;
  // A display frame's answer: no page is open, so with features nobody takes it and the stock app gets it, as before.
@@ -290,10 +295,10 @@ int main(int argc,char **argv){@autoreleasepool{
  }
  // 7. One name on at a time: only its readers run, whatever comes; and every format of ours still ends here, the display's too.
  if(Features){
-  NSDictionary *formatOf=@{@"language":@(TIOFeature_glassesLanguage),@"menu":@(TIOFeature_menu),@"lock":@(TIOFeature_lock),@"battery":@(TIOFeature_battery),@"flash copy":@(TIOFeature_flashCopy),@"shell":@(TIOFeature_glassesShell),@"focus":@(TIOFeature_focus),@"music":@(TIOFeature_music),@"any-app music":@(TIOFeature_music),@"navigation":@(TIOFeature_navigation)};
+  NSDictionary *formatOf=@{@"language":@(TIOFeature_glassesLanguage),@"menu":@(TIOFeature_menu),@"lock":@(TIOFeature_lock),@"battery":@(TIOFeature_battery),@"flash copy":@(TIOFeature_flashCopy),@"shell":@(TIOFeature_glassesShell),@"heading":@(TIOFeature_headingProbe),@"focus":@(TIOFeature_focus),@"music":@(TIOFeature_music),@"any-app music":@(TIOFeature_music),@"navigation":@(TIOFeature_navigation)};
   NSDictionary *eventOf=@{@"brightness":@(TIOFeature_display),@"display diagnostics":@(TIOFeature_display),@"a2ui":@(TIOFeature_cards),@"dashboard card":@(TIOFeature_cards),@"dashboard editor":@(TIOFeature_cards),@"apps":@(TIOFeature_apps),@"captions":@(TIOFeature_captions),@"notification counts":@(TIOFeature_notifCounts),@"to-do status":@(TIOFeature_todoList),@"sensor log":@(TIOFeature_sensorLog),@"clench event":@(TIOFeature_clench)};
   NSDictionary *callOf=@{@"a2ui call":@(TIOFeature_cards),@"crash record call":@(TIOFeature_crashRecord),@"sensor log call":@(TIOFeature_sensorLog),@"captions call":@(TIOFeature_captions),@"language call":@(TIOFeature_glassesLanguage),@"to-do list":@(TIOFeature_todoList)};
-  NSDictionary *alsoOf=@{@"language":@-1,@"menu":@-1,@"lock":@(TIOFeature_stayUnlocked),@"battery":@(TIOFeature_chargeLimit),@"flash copy":@-1,@"shell":@-1,@"focus":@-1,@"music":@-1,@"any-app music":@-1,@"navigation":@-1};   // two rows have a name of their own and share a format
+  NSDictionary *alsoOf=@{@"language":@-1,@"menu":@-1,@"lock":@(TIOFeature_stayUnlocked),@"battery":@(TIOFeature_chargeLimit),@"flash copy":@-1,@"shell":@-1,@"heading":@-1,@"focus":@-1,@"music":@-1,@"any-app music":@-1,@"navigation":@-1};   // two rows have a name of their own and share a format
   for(Only=0;Only<TIOFeatureCount;Only++){
    for(NSString *tag in formatOf){Receive(Message(15,tag));CHECK(ToDart.count==0);CHECK([Seen containsObject:tag]==([formatOf[tag]integerValue]==Only||Only==[alsoOf[tag]integerValue]));}
    Receive(Message(15,@"diagnostics"));CHECK(ToDart.count==0&&[Seen containsObject:@"diagnostics"]);Receive(Message(15,@"display"));CHECK(ToDart.count==0);

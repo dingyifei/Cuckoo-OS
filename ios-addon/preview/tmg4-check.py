@@ -73,7 +73,7 @@ HUB_PAGES={
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language']),('','',['about','developer'])],
  'developer':[('Logs','日志',['glassesLog','sensorLog','flashDump']),('Status','状态',['status','languageStatus','diagnosticsRuntime','glassesShell','tools','prompt','cameraCounters','notifCounts']),
               ('Tests','测试',['testReplies','ttsTest','todoTest']),
-              ('Labs','实验室',['batteryLab','testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
+              ('Labs','实验室',['batteryLab','headingProbe','testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
 # settings-unset: Settings with Custom model chosen and no endpoint (preview/Main.m), so Answer with says nothing answers.
 HUB_PAGES['settings-unset']=HUB_PAGES['settings']
 # settings-nokey: Custom model chosen with an endpoint and a model but no key, which TIORequest refuses the same way.
@@ -244,6 +244,25 @@ def check_glasses_shell(screen,report,lang,stem):
     assert [s['title'] for s in sections][2:4]==[('Commands','命令')[i]]+([('Output','输出')[i]] if 'output' in rows else []),'group titles'+tag
     text=' '.join(r['voLabel']+' '+r['voValue'] for k,r in rows.items() if k!='output')+' '.join(s['footer'] for s in sections)
     assert 'shell.' not in text and (han(text) if i else not han(text)),'language'+tag
+# Developer › Heading test with canned glasses (HeadingProbeFixtures.m): screen -> (the state, a text under it, the action row, is it
+# enabled, the difference, the marks).
+HEADING_PROBE={'heading-idle':(('Off','未运行'),None,'start',True,'–',0),
+    'heading-running':(('Running','运行中'),None,'stop',True,'+6°',2),
+    'heading-silent':(('No answer','没有回应'),("glasses' log",'眼镜日志'),'stop',True,'–',0),
+    'heading-refused':(('Off','未运行'),('(-2)','（-2）'),'start',True,'–',0),
+    'heading-trip':(('Off','未运行'),None,'start',False,'–',0)}
+HEADING_PROBE['heading-marks']=HEADING_PROBE['heading-running']   # the same, scrolled to the marks
+LOCALIZED_TITLE+=tuple(HEADING_PROBE)
+def check_heading_probe(screen,report,lang,stem):
+    tag=' in '+str(stem);i=lang=='zh-Hans';state,detail,action,enabled,difference,marks=HEADING_PROBE[screen];sections=report['sections']
+    assert report['controllerClass']=='TIOHeadingProbePage','not the Heading test page'+tag+': '+report['controllerClass']
+    want=[['status',action],['dials','difference','mark'],['valid','confidence','mode','age','rate','first']]+([['mark-'+str(n) for n in range(marks)]+['copy']] if marks else [])
+    assert [[r['id'] for r in s['rows']] for s in sections]==[['heading-probe-'+k for k in g] for g in want],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
+    rows={r['id'][14:]:r for s in sections for r in s['rows']}
+    assert rows['status']['voValue']==state[i] and (not detail or detail[i] in rows['status']['voLabel']),'the state and its detail'+tag+': '+rows['status']['voLabel']+' / '+rows['status']['voValue']
+    assert rows[action]['enabled']==enabled and rows['mark']['enabled']==bool(marks) and rows['difference']['voValue']==difference,'the action, Mark and the difference'+tag
+    text=' '.join(r['voLabel']+' '+r['voValue'] for r in rows.values())+' '.join(s['title']+' '+s['footer'] for s in sections)
+    assert 'headingProbe.' not in text and (han(text) if i else not han(text)),'language'+tag
 NOTIF_COUNTS={'push-notifCounts':{},'push-notifCounts-saved':{'total':'4','delayUnder2s':'2','delay2to5s':'0','delay5to30s':'1','delayOver30s':'1','delayUnknown':'0',
     'bodyNearCap':'1','anyEmoji':'1','anyScript':'1','replacement':'0','repeatSameLink':'0','noName':'1','malformed':'0'}}
 def check_notif_counts(screen,report,lang,stem):
@@ -1226,6 +1245,7 @@ def check(root,screens):
             if screen in RUNTIME_BACKUP:check_runtime_backup(screen,report,lang,stem)
             if screen in FLASH_COPY:check_flash_copy(screen,report,lang,stem)
             if screen in GLASSES_SHELL:check_glasses_shell(screen,report,lang,stem)
+            if screen in HEADING_PROBE:check_heading_probe(screen,report,lang,stem)
             if screen in NOTIF_COUNTS:check_notif_counts(screen,report,lang,stem)
             if screen=='editor-component':check_component(screen,report,lang,stem)
             if screen in LAYOUT_SCREENS:check_layout(screen,report,lang,stem,size)

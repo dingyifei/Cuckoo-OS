@@ -140,6 +140,7 @@ Cuckoo › Glasses › My apps puts small pages built with the [app SDK](docs/DE
 - **Crash record** fetches the text the glasses saved at their last crash. Nothing is uploaded.
 - **Wire log** records what the RayNeo app and the glasses send each other. It can hold message contents and device IDs, so share it only privately.
 - **Glasses shell** runs a fixed set of read-only commands on the glasses.
+- **Heading test** shows which way the glasses think you look, next to the phone's own compass.
 
 All of these are under Cuckoo › Settings › Developer.
 

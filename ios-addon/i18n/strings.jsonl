@@ -3277,3 +3277,61 @@
 {"key":"textSize.small","en":"Small","zh":"小"}
 {"key":"textSize.medium","en":"Medium","zh":"中"}
 {"key":"textSize.footer","en":"For RayNeo's pages on the glasses. A page takes the new size the next time you open it. Notification cards, the teleprompter's text and Cuckoo OS pages stay as they are. After a restart the glasses show Medium for about 30 seconds, also when Small is chosen.","zh":"用于眼镜上 RayNeo 的页面。页面下次打开时使用新大小。通知卡片、提词器正文和咕咕OS 页面不变。即使选择“小”，眼镜重启后约 30 秒内也显示“中”。"}
+{"key":"hub.row.headingProbe","en":"Heading test","zh":"朝向测试"}
+{"key":"headingProbe.status","en":"Status","zh":"状态"}
+{"key":"headingProbe.state.off","en":"Off","zh":"未运行"}
+{"key":"headingProbe.state.waiting","en":"Waiting","zh":"等待中"}
+{"key":"headingProbe.state.running","en":"Running","zh":"运行中"}
+{"key":"headingProbe.state.silent","en":"No answer","zh":"没有回应"}
+{"key":"headingProbe.silent","en":"No answer came within 5 seconds. The heading may still be in the glasses' log.","zh":"5 秒内没有收到回应。朝向可能仍记录在眼镜日志中。"}
+{"key":"headingProbe.state.stalled","en":"No new values","zh":"没有新数值"}
+{"key":"headingProbe.state.noValues","en":"No values yet","zh":"尚无数值"}
+{"key":"headingProbe.silent.accepted","en":"The glasses took the start, but sent no value within 5 seconds. The heading may still be in the glasses' log.","zh":"眼镜已接受开始请求，但 5 秒内没有发来数值。朝向可能仍记录在眼镜日志中。"}
+{"key":"headingProbe.refused","en":"The glasses refused the start (%d).","zh":"眼镜拒绝了开始请求（%d）。"}
+{"key":"headingProbe.refused.unsure","en":"The glasses did not confirm the start (%d). They may still be measuring. To end that, tap Start and then Stop.","zh":"眼镜没有确认开始请求（%d），可能仍在测量。要结束测量，请先点“开始”，再点“停止”。"}
+{"key":"headingProbe.refused.busy","en":"The glasses refused the start (%d): they are still ending the last test. Try again in a few seconds.","zh":"眼镜拒绝了开始请求（%d）：上一次测试仍在结束中。请过几秒再试。"}
+{"key":"headingProbe.start","en":"Start","zh":"开始"}
+{"key":"headingProbe.stop","en":"Stop","zh":"停止"}
+{"key":"headingProbe.how","en":"Hold your head still for 2 seconds, then look far left and right, up and down.","zh":"头部保持静止 2 秒，然后尽量向左、向右、向上、向下看。"}
+{"key":"headingProbe.direction","en":"Direction","zh":"方向"}
+{"key":"headingProbe.direction.footer","en":"Hold the phone flat and point its top edge where you look.","zh":"将手机平放，让顶边指向你看的方向。"}
+{"key":"headingProbe.glasses","en":"Glasses","zh":"眼镜"}
+{"key":"headingProbe.phone","en":"This phone","zh":"这台手机"}
+{"key":"headingProbe.unknown","en":"Not known","zh":"未知"}
+{"key":"headingProbe.values","en":"From the glasses","zh":"来自眼镜"}
+{"key":"headingProbe.row.difference","en":"Difference","zh":"相差"}
+{"key":"headingProbe.row.valid","en":"Valid","zh":"有效"}
+{"key":"headingProbe.row.confidence","en":"Confidence","zh":"可信度"}
+{"key":"headingProbe.row.mode","en":"Mode","zh":"方式"}
+{"key":"headingProbe.row.age","en":"Last value","zh":"距上次数值"}
+{"key":"headingProbe.row.rate","en":"Values per second","zh":"每秒数值"}
+{"key":"headingProbe.row.first","en":"First valid value","zh":"首个有效值用时"}
+{"key":"headingProbe.yes","en":"Yes","zh":"是"}
+{"key":"headingProbe.no","en":"No","zh":"否"}
+{"key":"headingProbe.seconds","en":"%.1f s","zh":"%.1f 秒"}
+{"key":"headingProbe.mode.none","en":"None","zh":"无"}
+{"key":"headingProbe.mode.compass","en":"Compass","zh":"指南针"}
+{"key":"headingProbe.mode.gyro","en":"Gyro only","zh":"仅陀螺仪"}
+{"key":"headingProbe.marks","en":"Marks","zh":"标记"}
+{"key":"headingProbe.marks.footer","en":"The copied text has only these numbers, no location and no device ID.","zh":"复制的文本只有这些数字，不含位置和设备标识。"}
+{"key":"headingProbe.mark","en":"Mark","zh":"标记"}
+{"key":"headingProbe.mark.waits","en":"No pair yet","zh":"尚无成对数值"}
+{"key":"headingProbe.mark.number","en":"Mark %lu","zh":"标记 %lu"}
+{"key":"headingProbe.mark.line","en":"%.1f s · glasses %@, phone %@, difference %@ · %@, confidence %.2f","zh":"%.1f 秒 · 眼镜 %@，手机 %@，相差 %@ · %@，可信度 %.2f"}
+{"key":"headingProbe.copy","en":"Copy marks","zh":"复制标记"}
+{"key":"headingProbe.copied","en":"Copied.","zh":"已复制。"}
+{"key":"headingProbe.text.first","en":"First valid value: %.1f s after the start","zh":"首个有效值：开始后 %.1f 秒"}
+{"key":"headingProbe.text.noValid","en":"First valid value: none","zh":"首个有效值：无"}
+{"key":"headingProbe.text.count","en":"Values: %lu, %.1f per second","zh":"数值：%lu 个，每秒 %.1f 个"}
+{"key":"headingProbe.text.noMarks","en":"Marks: none","zh":"标记：无"}
+{"key":"headingProbe.text.marks","en":"Marks: %lu, average difference %@, largest %@","zh":"标记：%lu 个，平均相差 %@，最大 %@"}
+{"key":"headingProbe.problem.running","en":"The test is running.","zh":"测试正在运行。"}
+{"key":"headingProbe.problem.away","en":"Not connected","zh":"未连接"}
+{"key":"headingProbe.problem.background","en":"Not while the app is in the background.","zh":"应用在后台时不可用。"}
+{"key":"headingProbe.problem.installing","en":"Not while a firmware update is under way.","zh":"固件更新期间不可用。"}
+{"key":"headingProbe.problem.copying","en":"Not while the flash copy runs.","zh":"复制闪存期间不可用。"}
+{"key":"headingProbe.problem.trip","en":"End the trip or the map on the glasses first.","zh":"请先结束行程或眼镜上的地图。"}
+{"key":"headingProbe.problem.peer","en":"Stopped: the phone now uses other glasses.","zh":"已停止：手机现在使用另一副眼镜。"}
+{"key":"headingProbe.problem.dropped","en":"Stopped: the glasses went away.","zh":"已停止：眼镜已断开。"}
+{"key":"headingProbe.problem.send","en":"Could not send to the glasses.","zh":"无法发送到眼镜。"}
+{"key":"headingProbe.info","en":"What it is\nThe glasses can work out which way you look, from their compass and motion sensors. This page starts that and shows the result next to the phone's own compass.\n\nHow to use it\nTap Start and hold your head still for 2 seconds. Then look far left and right, up and down, until Valid says Yes. This can take a while the first time. Do it outdoors, away from cars and metal.\n\nCompare\nHold the phone flat, away from the glasses, with its top edge pointing where you look. Tap Mark to note both directions, then turn and mark again. Difference is the glasses minus the phone. Copy marks puts the marks and a summary on the clipboard. Start begins a new list.\n\nWhat the values mean\nBoth directions are counted clockwise from magnetic north, which is 0°, and the arrows show north at the top. Confidence goes from 0 to 1. Mode says whether the compass counts now or the gyro alone carries the direction on.\n\nWhat it changes\nWhile it runs, the glasses' sensors use more battery. When it stops, the glasses may save their compass calibration, as they do for RayNeo's own navigation.\n\nWhen it stops\nWhen you tap Stop, close this page, leave the app or connect other glasses. It doesn't run beside a trip, the map on the glasses, a flash copy or a firmware update.","zh":"这是什么\n眼镜可以用自身的指南针和运动传感器判断你看的方向。本页启动这项功能，并把结果与手机自带的指南针并排显示。\n\n使用方法\n点按“开始”，头部保持静止 2 秒。然后尽量向左、向右、向上、向下看，直到“有效”显示“是”。第一次可能需要一些时间。请在室外进行，远离汽车和金属物体。\n\n比较\n将手机平放并远离眼镜，让顶边指向你看的方向。点按“标记”记下两个方向，然后转身再次标记。“相差”是眼镜的数值减去手机的数值。“复制标记”会把标记和摘要放到剪贴板。点按“开始”会重新开始记录。\n\n数值含义\n两个方向都从磁北（0°）起按顺时针计算，箭头图以北为上。可信度从 0 到 1。“方式”说明当前是否在用指南针，还是只靠陀螺仪延续方向。\n\n会改变什么\n运行时，眼镜的传感器会多耗一些电。停止时，眼镜可能会保存指南针校准，与 RayNeo 自带导航的做法相同。\n\n何时停止\n点按“停止”、关闭本页、离开应用或连接另一副眼镜时停止。行程、眼镜上的地图、复制闪存或固件更新期间不能运行。"}

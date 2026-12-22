@@ -82,6 +82,7 @@ static const TIOHubRowDefinition Rows[] = {
     {@"ttsTest", @"play.circle", 3, @"developer", TIOHubGroupTests, @"", TIOFeature_voice},
     {@"todoTest", @"checklist", 3, @"developer", TIOHubGroupTests, @"", TIOFeature_todoCreate},
     {@"batteryLab", @"battery.100percent.bolt", 3, @"developer", TIOHubGroupLabs, @"", TIOFeature_battery},
+    {@"headingProbe", @"safari", 3, @"developer", TIOHubGroupLabs, @"", TIOFeature_headingProbe},
 #if TIO_APPLE_AI
     {@"appleAI", @"sparkles", 3, @"developer", TIOHubGroupLabs, @"", TIOFeature_appleAI},
 #endif
@@ -165,7 +166,7 @@ NSInteger TIOHubFeatureOfKey(NSString *key) {
 BOOL TIOHubKeyUsesGlasses(NSString *key) {
     if ([key isEqualToString:@"cameraCounters"]) return NO;   // numbers the phone keeps
     switch (TIOHubFeatureOfKey(key)) {
-        case TIOFeature_flashCopy: case TIOFeature_glassesShell: case TIOFeature_clench: case TIOFeature_crashRecord: case TIOFeature_sensorLog: case TIOFeature_lock:
+        case TIOFeature_flashCopy: case TIOFeature_glassesShell: case TIOFeature_headingProbe: case TIOFeature_clench: case TIOFeature_crashRecord: case TIOFeature_sensorLog: case TIOFeature_lock:
         case TIOFeature_battery: case TIOFeature_chargeLimit: case TIOFeature_menu: case TIOFeature_display: case TIOFeature_apps:
         case TIOFeature_camera: case TIOFeature_focus: case TIOFeature_cards: case TIOFeature_music: case TIOFeature_navigation:
         case TIOFeature_captions: case TIOFeature_imageUpload: case TIOFeature_reminders: return YES;
