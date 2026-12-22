@@ -1978,6 +1978,7 @@ static const TIOStringRow Rows[]={
     {"tmg4.runtime.detent","Raw units per step","每步原始单位"},
     {"tmg4.runtime.detent.format","%@ raw units / step · unchanged heuristic","每步 %@ 原始单位 · 原有经验值"},
     {"tmg4.runtime.footer","Values describe the last reply. Available storage is space available to this app; unmeasured values are not zero. Refresh is read-only.","数值来自最近一次回执。可用存储指应用可用空间，未测不代表零。刷新只读取状态。"},
+    {"tmg4.runtime.fromRayNeo","Set in RayNeo AI","在 RayNeo AI 中设置"},
     {"tmg4.runtime.identity","Firmware and build","固件与构建"},
     {"tmg4.runtime.intro","Refresh reads firmware, storage and menu status. Calibration estimates raw units from one full turn and changes no settings. Optional ten-minute collection keeps the existing local reports.","刷新可读取固件、存储和菜单状态。校准通过完整转动一圈估算原始单位，不更改设置。可选的十分钟采集仍保留本机报告。"},
     {"tmg4.runtime.lang.en","English","英语"},

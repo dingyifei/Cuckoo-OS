@@ -51,9 +51,11 @@ static TDCommand Last(void){TDCommand q={0};NSData *d=Payloads.lastObject;CHECK(
 static void FileEnds(BOOL well){Spin(0.05);/* RayNeo's answer to the call comes first */CHECK(TDDiagnosticsConsume(@{@"eventType":well?@"fileShareSuccess":@"fileShareFailed",@"device":@{@"id":Peer},@"role":@"sender",@"taskId":[NSString stringWithFormat:@"native-%lu",(unsigned long)Calls.count],@"fileName":@"turbo-diagnostics.tdg"}));}
 static void FileDone(void){FileEnds(YES);}
 static unsigned Result;static uint8_t BuildByte=0x44;static TDCommand Asked;   // Asked: an older question to answer instead of the last one
+static int Language=-1;static uint8_t Source;   // the language the next answer names, and where it is from; -1: none named
 static void Answer(uint32_t state){
  TDCommand q=Asked.session?Asked:Last();TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_SENT|state,.detent=TK_DETENT_DEFAULT,.calibration_result=Result};memset(s.build_sha,BuildByte,32);
  if(Backup>=0){s.extension_valid=TD_EXT_BACKUP;s.backup=(TDBackupWord){.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME|(Time?TD_BK_TIME:0)|(uint32_t)Backup<<TD_BK_REFRESH_SHIFT,.items=7,.members=7,.present=Present,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};}
+ if(Language>=0){s.extension_valid|=TD_EXT_LANGUAGE;s.language=(uint8_t)Language;s.language_source=Source;}
  uint8_t raw[TD_WIRE_BYTES];CHECK(td_encode(&s,raw,sizeof raw));NSMutableString *hex=[NSMutableString new];for(NSUInteger i=0;i<sizeof raw;i++)[hex appendFormat:@"%02x",raw[i]];
  NSData *json=[[NSString stringWithFormat:@"{\"cmd\":\"turbo_diagnostics_v1\",\"payload\":{\"data\":\"%@\"}}",hex] dataUsingEncoding:NSUTF8StringEncoding];CHECK(json.length==564);
  NSMutableData *pb=[NSMutableData dataWithBytes:(uint8_t[]){8,1,16,6,26,0xb4,4} length:7];[pb appendData:json];
@@ -61,6 +63,21 @@ static void Answer(uint32_t state){
 }
 static void Refresh(void){Spin(1.2);}   // the page's own timer
 static BOOL InMemory(void){return [TIOGlassesKnown.shared known:Peer];}
+// What an accepted answer tells those who wait for it: the pair, and the language of the glasses' pages only when they name it.
+static void Posts(void){
+ NSMutableArray *posts=[NSMutableArray new];id token=[NSNotificationCenter.defaultCenter addObserverForName:TDGlassesStatusDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *n){[posts addObject:n.userInfo?:@{}];}];
+ void(^ask)(void)=^{[posts removeAllObjects];CHECK(TDGlassesCapsRefresh());FileDone();Answer(0);};
+ ask();CHECK([posts isEqual:@[@{@"device":Peer}]]);
+ const struct {int language;uint8_t source;NSString *from;} said[]={{1,1,@"tmg4.runtime.fromRayNeo"},{0,1,@"tmg4.runtime.fromRayNeo"},{1,2,@"tmg4.runtime.saved"},{0,0,@"tmg4.runtime.default"}};
+ for(int i=0;i<4;i++){
+  Language=said[i].language;Source=said[i].source;ask();CHECK(([posts isEqual:@[@{@"device":Peer,@"language":@(Language),@"language_source":@(Source)}]]));
+  CHECK(([Cell(0,4).detailTextLabel.text isEqual:[NSString stringWithFormat:@"%@ · %@",TIOText(Language?@"tmg4.runtime.lang.zh":@"tmg4.runtime.lang.en"),TIOText(said[i].from)]]));
+ }
+ // "Blocked" is an accepted answer too. One to an older question is none, and says nothing.
+ Language=1;Source=1;Result=TK_BLOCKED;ask();Result=TK_OK;CHECK(([posts isEqual:@[@{@"device":Peer,@"language":@1,@"language_source":@1}]]));
+ Asked=Last();[posts removeAllObjects];CHECK(TDGlassesCapsRefresh());FileDone();Answer(0);CHECK(!posts.count);Asked=(TDCommand){0};Answer(0);CHECK(posts.count==1);
+ Language=-1;[NSNotificationCenter.defaultCenter removeObserver:token];
+}
 static void Gates(void){
  TDRuntimeSession *(^session)(void)=^TDRuntimeSession *{return TDGlassesSession(NULL);};
  // Opening the page asks nothing, and the automatic question is refused and leaves nothing open.
@@ -111,6 +128,8 @@ static void Gates(void){
  CHECK(([Cell(1,0).detailTextLabel.text isEqual:[NSString stringWithFormat:TIOText(@"backup.reason.checking"),3u,7u]]));
  FileDone();Answer(0);Spin(3.2);CHECK((Calls.count==calls+3&&[Cell(1,0).detailTextLabel.text isEqual:[NSString stringWithFormat:TIOText(@"backup.reason.time"),3u,7u]]));
  Backup=-1;Time=NO;Present=7;
+ // 12. What the answers tell the rest of the app.
+ Posts();
  printf("PASS: the gate and the status question (%u checks)\n",Checks);
 }
 

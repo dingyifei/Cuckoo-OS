@@ -3,6 +3,7 @@
 #import "ProtocolContext.h"
 #import "ExperimentalOTAFlash.h"
 #import "AppPresence.h"
+#import "TDPhoneBridge.h"
 #import <UIKit/UIKit.h>
 static TIOLanguageFlagLink *Link(void){
  static TIOLanguageFlagLink *link;static dispatch_once_t once;
@@ -23,10 +24,28 @@ static void SchedulePush(void){
   [Link() pushLanguage:TIOGlassesLanguageCode(TIOUILanguage())];
  });
 }
+// Made on first use: the hook can show a call before TIOLanguageFlagStart runs.
+static TIOGlassesLanguageStore *Store(void){
+ static TIOGlassesLanguageStore *store;static dispatch_once_t once;
+ dispatch_once(&once,^{store=[[TIOGlassesLanguageStore alloc]initWithDefaults:[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.glasses"]];});return store;
+}
+// What is known of the pair in use becomes the language of the lines for the glasses. With no pair it stays, so that a short loss of the
+// link doesn't switch the language of a running trip.
+static void TakeOver(void){NSString *pair=TIOProtocolDevice();if(pair.length)TIOSetGlassesOwnLanguage([Store() languageOf:pair]);}
+void TIOLanguageFlagObserveCall(id plugin,NSString *method,NSDictionary *args){
+ NSString *pair=nil,*lang=TIORayNeoLanguageChange(method,args,&pair);if(!lang)return;
+ [Store() rayNeoSent:lang pair:pair];TakeOver();
+}
 void TIOLanguageFlagStart(void){
  NSCAssert(NSThread.isMainThread,@"main only");static dispatch_once_t once;
  dispatch_once(&once,^{
   (void)Link();NSNotificationCenter *center=NSNotificationCenter.defaultCenter;
+  TakeOver();
+  [center addObserverForName:TIOProtocolDeviceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){TakeOver();}];
+  [center addObserverForName:TDGlassesStatusDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
+   id pair=n.userInfo[@"device"];if(![pair isKindOfClass:NSString.class])return;
+   [Store() answered:pair language:n.userInfo[@"language"] source:n.userInfo[@"language_source"]];TakeOver();
+  }];
   for(NSString *name in @[UIApplicationDidBecomeActiveNotification,TIOUILanguageDidChangeNotification,TIOProtocolDeviceDidChangeNotification]){
    [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){SchedulePush();}];
   }

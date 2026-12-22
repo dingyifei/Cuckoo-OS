@@ -704,7 +704,7 @@ function checkSenders(text){
  // Those that follow RayNeo's messages, and every other reader that a message could wake, ask for their feature's name in the hook
  // (tests/FeaturesOffHookTests.m runs it with one name on at a time).
  const hookText=text.get('GlassesChannelHook.m');
- for(const [n,call] of [['cards','TIOA2UIObserveCall'],['crashRecord','TIOGlassesLogObserveCall'],['sensorLog','TIOSyslogObserveCall'],['captions','TIOSubtitleObserveCall']])
+ for(const [n,call] of [['cards','TIOA2UIObserveCall'],['crashRecord','TIOGlassesLogObserveCall'],['sensorLog','TIOSyslogObserveCall'],['captions','TIOSubtitleObserveCall'],['glassesLanguage','TIOLanguageFlagObserveCall']])
   assert.ok(hookText.split(call+'(').length===2&&hookText.includes(`if(TIOFeatureOn(TIOFeature_${n}))${call}(plugin,method,args);`),call);
  assert.match(hookText,/TIOProtocolObserveCall\(self,method,args\);ObserveCall\(self,method,args\);/);
 }

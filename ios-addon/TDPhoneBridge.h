@@ -38,7 +38,9 @@ void TDGlassesSetEnded(void(^ended)(NSString *pair,TDStatusEnding ending,BOOL ta
 TDRuntimeSession *TDGlassesSession(TDPhoneRun **run);
 /* The protocol name from the connected glasses' last status sample, always "TMG6" (TMG6 and later), nil when unknown. */
 NSString *TDGlassesFirmware(void);
-extern NSString *const TDGlassesStatusDidChangeNotification;   /* main thread: the glasses answered a status question */
+/* Main thread: the glasses answered. After a status question userInfo has "device" (the pair) and, when they name it, "language" and
+ * "language_source" (diagnostics.h). */
+extern NSString *const TDGlassesStatusDidChangeNotification;
 /* The connected glasses' build identity from a fresh status sample (64 hex digits), or nil. */
 NSString *TDGlassesBuild(void);
 /* The refresh state of the connected glasses' recovery backup (TDBackupRefresh, diagnostics.h), and one word for it (TDPhoneRun.h,

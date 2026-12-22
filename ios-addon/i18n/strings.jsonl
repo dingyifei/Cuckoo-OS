@@ -1371,6 +1371,7 @@
 {"key":"tmg4.runtime.pendingMenu","en":"Waiting for the menu","zh":"等待菜单应用"}
 {"key":"tmg4.runtime.refresh","en":"Refresh status","zh":"刷新状态"}
 {"key":"tmg4.runtime.saved","en":"Saved on glasses","zh":"已保存在眼镜上"}
+{"key":"tmg4.runtime.fromRayNeo","en":"Set in RayNeo AI","zh":"在 RayNeo AI 中设置"}
 {"key":"tmg4.runtime.state.blocked","en":"The glasses can't answer now. Unfold and unlock them, close the app on the lens, then try again.","zh":"眼镜暂时无法回应。请展开并解锁眼镜，关闭镜片上的应用，然后重试。"}
 {"key":"tmg4.runtime.state.busy","en":"Another measurement is active","zh":"其他测量正在进行"}
 {"key":"tmg4.runtime.state.canceled","en":"Measurement canceled","zh":"测量已取消"}

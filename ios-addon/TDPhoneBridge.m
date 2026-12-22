@@ -79,9 +79,14 @@ void TDGlassesSetEnded(void(^ended)(NSString *pair,TDStatusEnding ending,BOOL ta
 }
 - (BOOL)start:(uint32_t)s lease:(uint32_t)lease{if(self.task||![self.peer isEqual:TIOProtocolConnectedDevice()]||[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0)return NO;self.sid=s;self.pendingStop=NO;self.lastMusic=self.lastNavigation=nil;return [self send:(TDCommand){TDQ_START,s,1,lease}];}
 - (void)stop{if(!self.sid)return;if(self.task){self.pendingStop=YES;return;}(void)[self send:(TDCommand){TDQ_STOP,self.sid,2,0}];}
+/* What an accepted answer says beside its sample: a status answer names its pair and, when the glasses know it, the language of their pages. */
+static NSDictionary *Answered(NSString *peer,const TDSample *s){
+ if(s->kind!=TD_STATUS)return nil;
+ return s->extension_valid&TD_EXT_LANGUAGE?@{@"device":peer,@"language":@(s->language),@"language_source":@(s->language_source)}:@{@"device":peer};
+}
 - (BOOL)consume:(NSDictionary *)e{
  if(![e isKindOfClass:NSDictionary.class])return NO;
- NSData *raw=TDPhoneReply(e);if(raw){NSString *peer=e[@"message"][@"deviceId"];TDSample sample;BOOL accepted=td_decode(raw.bytes,raw.length,&sample)&&(sample.kind==TD_SAMPLE?[self.run receive:raw device:peer]:[self.runtime receive:raw device:peer]);if(!accepted)[self.run event:@"reply_rejected" fields:@{}];else if(sample.kind!=TD_SAMPLE)[NSNotificationCenter.defaultCenter postNotificationName:TDGlassesStatusDidChangeNotification object:nil];return YES;}
+ NSData *raw=TDPhoneReply(e);if(raw){NSString *peer=e[@"message"][@"deviceId"];TDSample sample;BOOL accepted=td_decode(raw.bytes,raw.length,&sample)&&(sample.kind==TD_SAMPLE?[self.run receive:raw device:peer]:[self.runtime receive:raw device:peer]);if(!accepted)[self.run event:@"reply_rejected" fields:@{}];else if(sample.kind!=TD_SAMPLE)[NSNotificationCenter.defaultCenter postNotificationName:TDGlassesStatusDidChangeNotification object:nil userInfo:Answered(peer,&sample)];return YES;}
  // Passive, validated metadata only. Do not consume business replies or save titles/lyrics/roads.
  if(self.run.active&&[e[@"message"]isKindOfClass:NSDictionary.class]&&[e[@"message"][@"deviceId"]isEqual:self.peer]){
   NSDictionary *music=nil;TNReply nav={0};
