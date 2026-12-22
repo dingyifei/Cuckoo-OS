@@ -9,6 +9,7 @@ typedef struct {
  unsigned icon_count,route_count;
  char distance[24],turn[TN_TURN_MAX+1],road[TN_ROAD_MAX+1],summary[48],status[64];
  bool stale;
+ bool no_position; /* the phone has no position (tn_no_gps): `turn` then holds the page's words for it, and `distance` is out of date */
  bool nearby,ring;uint16_t sign;char wide[TN_TURN_MAX+1]; /* a scene without a route (nav_runtime.h): its sign of the ways on, the ring, and the line for the whole width */
 } TNVisual;
 bool tn_visual(const TNScene *,bool stale,TNVisual *);
