@@ -95,6 +95,16 @@ Stock 1.0.7.22 from C41, while Glasses runtime shows "Backup complete" for TMG27
 
 Paths such as `src/…` and `tests/…` in this part are under `firmware/`.
 
+#### Also in TMG27
+
+Live Rewind was part of device check D. The others have no device result of their own.
+
+- **Recorder list guard** (`rec(1)`). Stock 1.0.7.22 can't start when its list of recordings is damaged. TMG27 sets a list that stock refuses aside as `recordings_info.bad` and loads again; the recordings themselves are left alone. This is the guard that the C40 section means by "until TMG27 runs with its guard".
+- **Live Rewind and the lock.** Live Rewind doesn't start while the glasses are locked, and locking ends one that is running.
+- **Muse and the lock.** Locking ends a running Muse voice turn, and none starts while the glasses are locked. Both rules are in [docs/lock-design.md](../docs/lock-design.md) §6a.
+- **Glasses shell** (`src/shell-v1`, caps bit 22). The glasses answer a fixed set of read-only commands from Cuckoo › Settings › Developer › Glasses shell ([addon README](README.md)).
+- **Head-motion readout.** Glasses runtime shows whether head motion is on, how the last switch-on was answered, when motion was last seen, and the gap before the last automatic lock. It only reads.
+
 #### Notification cards that are gone from the phone
 
 In C41 + TMG27, not confirmed on the glasses.
@@ -348,7 +358,7 @@ Its pins are the `c39` entry of [releases.json](releases.json) and [firmware-pin
 
 ### Device check (C39 + TMG26)
 
-On 2026-12-16 the owner reported: TMG26 flashed from C39, with installer copy A in use; the status read from the glasses shows TMG26, build identity `c6f61124…`, and no Bluetooth line; the next song by the knob works, and the Lyrics lead works. The owner's first full flash copy was checked on the computer: COMPLETE (`check_backup.py`) and RIGHT (`check_resource.py`, area A in use). The owner skipped the wire-log check. The checklist is in [firmware/README.md](#tmg26-device-check).
+On 2026-12-16 the owner reported: TMG26 flashed from C39, with installer copy A in use; the status read from the glasses shows TMG26, build identity `c6f61124…`, and no Bluetooth line; the next song by the knob works, and the Lyrics lead works. The owner's first full flash copy was checked on the computer: COMPLETE (`check_backup.py`) and RIGHT (`check_resource.py`, area A in use). The owner skipped the wire-log check. The checklist is in [the TMG26 device check](#tmg26-device-check).
 
 **Known issues seen on the glasses:**
 - Once, at the install restart (12:38:59 PST), the phone app crashed inside RayNeo's own networking code (RayneoNet, `RNTransferSender.disconnect`), with no addon frame on any thread. The flash completed and the install succeeded.
@@ -386,7 +396,7 @@ Paths such as `src/…` and `tests/…` in this part are under `firmware/`.
 
 TMG26 was released with C39 on 2026-12-16 (tags `fw/tmg26` and `app/c39`). The owner flashed TMG26 from C39 on 2026-12-16.
 
-TMG26 is TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash for the phone, the status of the recovery backup, and the next song by a forward turn of the knob. It is a preparation build for a newer Strix OS version. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](#earlier-release-c39--tmg26), and the checklist is the [TMG26 device check](#tmg26-device-check). **C39 goes on the phone first:** C38 and older refuse TMG26's status. C38 + TMG25 is the way back. C39 cannot flash TMG25, so going back starts with installing C38.
+TMG26 is TMG25 plus a spare Bluetooth file, a read-only copy of the glasses' flash for the phone, the status of the recovery backup, and the next song by a forward turn of the knob. It is a preparation build for a newer Strix OS version. The release record, with every hash, the known limits and what was checked, is in [the C39 + TMG26 section](#earlier-release-c39--tmg26), and the checklist is the [TMG26 device check](#tmg26-device-check). **C39 goes on the phone first:** C38 and older refuse TMG26's status. C38 + TMG25 is the way back. C39 cannot flash TMG25, so going back starts with installing C38.
 
 The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip`. `nuttx_bth.bin` is TMG25's. The status adds bit 16 (flash copy), bit 17 (recovery backup) and, only while the spare Bluetooth file is in use, bit 18; all are listed in [status-bits.json](../firmware/status-bits.json).
 
@@ -415,7 +425,7 @@ The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-N
 
 **Not in this tree's 1.0.7.22 build.** `src/btc-fallback-v1` belongs to stock 1.0.6.11. On stock 1.0.7.22 `build-inputs.json` does not list it, so nothing is embedded and no site is hooked: the file does not fit beside that AP, and a 1.0.7.22 image that fails its first start goes back to 1.0.6.11 glasses firmware, which is where the file is needed. Bit 18 stays in `status-bits.json`: 1.0.6.11 glasses send it, and the number is never used again.
 
-Stock's AP starts Bluetooth only with its own version's `bt_controller.bin`. After a failed update the glasses can run 1.0.6.11 again with another version's file in the resource partition; stock then restarts for ever, without Bluetooth. `src/btc-fallback-v1` is meant to end that loop. It has run in the emulator, in EMU-ONLY images and in the TMG26 candidate before its last two fixes, which do not touch this code (nine runs, all passed on 2026-12-15; what they showed is in [RELEASE.md](#what-was-checked-c39--tmg26)), never on glasses. C39 is the first phone build that reads its status bit; it shows "Running on the spare Bluetooth file" on Developer › Glasses runtime.
+Stock's AP starts Bluetooth only with its own version's `bt_controller.bin`. After a failed update the glasses can run 1.0.6.11 again with another version's file in the resource partition; stock then restarts for ever, without Bluetooth. `src/btc-fallback-v1` is meant to end that loop. It has run in the emulator, in EMU-ONLY images and in the TMG26 candidate before its last two fixes, which do not touch this code (nine runs, all passed on 2026-12-15; what they showed is in [What was checked](#what-was-checked-c39--tmg26)), never on glasses. C39 is the first phone build that reads its status bit; it shows "Running on the spare Bluetooth file" on Developer › Glasses runtime.
 
 - `build.py` takes the file (632,384 bytes) from the pinned stock ZIP and links it at the end of the module's `.rodata`. It stops on any other size or SHA-256. The file is never in the tree. The audit checks that the AP holds it exactly once. Both happen only when the sources list in `build-inputs.json` names `btc-fallback-v1/btc_fallback.c`.
 - The one edit (`Call site btc_load_failed`) replaces the failure log call in stock's loader. Stock's own checks run first, unchanged. A start with a good file runs none of our code (`tests/btc_image_test.py`).
@@ -514,7 +524,7 @@ The wire log has a known gap: it does not mask a value whose key is just `id`, o
 
 ### Device check (C38 + TMG25)
 
-On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported. The checklist is in [firmware/README.md](#tmg25-device-check).
+On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported. The checklist is in [the TMG25 device check](#tmg25-device-check).
 
 ### Way back (C38 + TMG25)
 
@@ -534,7 +544,7 @@ Paths such as `src/…` and `tests/…` in this part are under `firmware/`.
 
 TMG25 was released with C38 on 2026-12-15 (tags `fw/tmg25` and `app/c38`). The owner flashed TMG25 from C38 on 2026-12-15.
 
-TMG25 is TMG24 plus remote commands for the playing iPhone app, their feedback on the Music page, music from any app that is always on, and the Do Not Disturb overlay in our art style. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](#earlier-release-c38--tmg25), and the checklist is the [TMG25 device check](#tmg25-device-check). C37 + TMG24 is the way back from it. C38 cannot flash TMG24, so going back starts with installing C37.
+TMG25 is TMG24 plus remote commands for the playing iPhone app, their feedback on the Music page, music from any app that is always on, and the Do Not Disturb overlay in our art style. The release record, with every hash, the known limits and what was checked, is in [the C38 + TMG25 section](#earlier-release-c38--tmg25), and the checklist is the [TMG25 device check](#tmg25-device-check). C37 + TMG24 is the way back from it. C38 cannot flash TMG24, so going back starts with installing C37.
 
 The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-CuckooOS-TMG25-CANDIDATE-NOT-APPROVED.zip`. The status carries TMG24's capability bits (`TD_CAPS_TMG24`); support for remote commands is the answer to a probe, not a new bit.
 
@@ -651,7 +661,7 @@ One more C37 IPA is superseded although its TMG24 ZIP is the released one. `242d
 
 On 2026-12-14 the owner reported "everything pass", with TMG24 on the glasses and the released C37 IPA on the phone. That is an overall result; no item-by-item results were reported.
 
-The owner's checklist is in [firmware/README.md](#tmg24-device-check). Install the C37 wire-log IPA over the app (never delete the app) and keep Record on (Cuckoo › Settings › Developer › Wire log) throughout.
+The owner's checklist is in [the TMG24 device check](#tmg24-device-check). Install the C37 wire-log IPA over the app (never delete the app) and keep Record on (Cuckoo › Settings › Developer › Wire log) throughout.
 
 ### Way back (C37 + TMG24)
 
@@ -667,7 +677,7 @@ Paths such as `src/…` and `tests/…` in this part are under `firmware/`.
 
 #### TMG24
 
-TMG24 was released with C37 on 2026-12-14 (tags `fw/tmg24` and `app/c37`). The owner flashed TMG24 from C37 on 2026-12-13. TMG24 is TMG23 plus music from any app (experimental, on by default, resuming after an iPhone Service Changed), the music page's rows at 16 px, the tomorrow marker on the board, the two charge-limit fixes and the knob fixes from the TMG23 card review. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](#earlier-release-c37--tmg24), and the owner's checklist is the [TMG24 device check](#tmg24-device-check). C36 + TMG23 is the way back from it. C37 cannot flash TMG23, and C36 refuses a TMG24 status, so going back starts with installing C36 and ends with flashing TMG23 from it.
+TMG24 was released with C37 on 2026-12-14 (tags `fw/tmg24` and `app/c37`). The owner flashed TMG24 from C37 on 2026-12-13. TMG24 is TMG23 plus music from any app (experimental, on by default, resuming after an iPhone Service Changed), the music page's rows at 16 px, the tomorrow marker on the board, the two charge-limit fixes and the knob fixes from the TMG23 card review. The release record, with every hash, the known limits and what was checked, is in [the C37 + TMG24 section](#earlier-release-c37--tmg24), and the owner's checklist is the [TMG24 device check](#tmg24-device-check). C36 + TMG23 is the way back from it. C37 cannot flash TMG23, and C36 refuses a TMG24 status, so going back starts with installing C36 and ends with flashing TMG23 from it.
 
 The ZIP is the first named after the new name, `StrixOS-1.0.6.11-CuckooOS-TMG24-CANDIDATE-NOT-APPROVED.zip` (`build.py` names the product CuckooOS from TMG24 on; TMG23 and older keep their TurboIO names). Against TMG23 only `nuttx_ap.bin` and `OtaFileInfo.json` differ; `nuttx_bth.bin` is unchanged. `phone_pins.py` refuses four earlier TMG24 ZIPs as superseded: `a732bd35…`, flashed for the owner's test on 2026-12-09, whose characteristic lookup overflows a stack buffer; `3dbd916a…`, flashed on 2026-12-10, whose AMS search stalls when stock posts the search's completion before its results; `0e179dc7…`, flashed by the owner, whose AMS setup stops at SUBSCRIBE when the completion comes after the 5 s deadline; and `8c49ecc7…`, flashed on 2026-12-10, whose music from any app stops for the rest of the link after an iPhone Service Changed (seen about 70 minutes after boot).
 
@@ -714,7 +724,7 @@ For the owner, with C37 installed and TMG24 flashed from it, and the C37 wire-lo
 15. Music from any app has no cover and no play, pause or skip from the phone, and it is off while the board guard is off.
 16. A plain C37 build (without the wire log) has no off switch for music from any app. The glasses keep the last stored value, so an Off set from the wire-log build stays off; otherwise only a boot-guard trip (which also turns the board off) or flashing TMG23 or stock turns it off.
 17. The charge limit's second known limit is narrowed, not fixed: a dead chip whose own keep-alive stalls for more than about 1 s can still restart the healthy chip's run ([docs/battery-design.md](../docs/battery-design.md)).
-18. The known limits in [RELEASE.md](#earlier-release-c37--tmg24), and TMG23's, which still apply apart from the two TMG24 fixes.
+18. The known limits in [the C37 + TMG24 section](#earlier-release-c37--tmg24), and TMG23's, which still apply apart from the two TMG24 fixes.
 
 **If something goes wrong**
 
@@ -779,7 +789,7 @@ Its pins are the `c36` entry of `releases.json` and `firmware-pins-c36.json`, at
 
 On 2026-12-08 the owner reported the device check as good: "tmg23 looks good already". That is an overall result; no item-by-item results were reported.
 
-The owner's checklist is in [firmware/README.md](#tmg23-device-check): six questions to answer on the glasses, device checks after the flash, and the known limits to accept. Install the C36 wire-log IPA over the app (never delete the app) and keep Record on (Turbo › Settings › Developer › Wire log) throughout.
+The owner's checklist is in [the TMG23 device check](#tmg23-device-check): six questions to answer on the glasses, device checks after the flash, and the known limits to accept. Install the C36 wire-log IPA over the app (never delete the app) and keep Record on (Turbo › Settings › Developer › Wire log) throughout.
 
 ### Way back (C36 + TMG23)
 
@@ -795,7 +805,7 @@ Paths such as `src/…` and `tests/…` in this part are under `firmware/`.
 
 #### TMG23
 
-TMG23 was released with C36 on 2026-12-08 (tags `fw/tmg23` and `app/c36`). The owner flashed TMG23 from C36 on 2026-12-07 and checked it. TMG23 is TMG22 plus the dashboard board, the notification card at 16 px and a boot guard that turns both off after repeated failed starts. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](#earlier-release-c36--tmg23), and the owner's checklist is the [TMG23 device check](#tmg23-device-check). The release before it, C35 + TMG22, is the way back from it. C36 cannot flash TMG22, so going back starts with installing C35.
+TMG23 was released with C36 on 2026-12-08 (tags `fw/tmg23` and `app/c36`). The owner flashed TMG23 from C36 on 2026-12-07 and checked it. TMG23 is TMG22 plus the dashboard board, the notification card at 16 px and a boot guard that turns both off after repeated failed starts. The release record, with every hash, the known limits and what was checked, is in [the C36 + TMG23 section](#earlier-release-c36--tmg23), and the owner's checklist is the [TMG23 device check](#tmg23-device-check). The release before it, C35 + TMG22, is the way back from it. C36 cannot flash TMG22, so going back starts with installing C35.
 
 The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG23-CANDIDATE-NOT-APPROVED.zip`. Against TMG22 only `nuttx_ap.bin` and `OtaFileInfo.json` differ; `nuttx_bth.bin` is unchanged. `phone_pins.py` refuses the five earlier TMG23 builds as superseded; none was installed.
 
@@ -803,7 +813,7 @@ The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG23-CANDIDATE-NO
 
 **The dashboard board** (`src/board-emu-v2`). A strip of six pages drawn over stock's BoardView, which keeps running underneath: Left 2 (four quick tiles), Left 1 (eight tools), Main (the automatic page: a pixel clock, the date, the glasses battery, the next event, the top to-do, the next turn, a timer, an event countdown, and the link-lost and recording chips), Right 1 (the to-do and schedule lists), Right 2 (eight row tiles) and Right 3 (twelve app tiles, My apps, Dimmer and Brighter). The knob steps one page per detent with no wrap, and one step past either end turns the brightness down or up. A click on a side page selects and opens a tile; a 1 s hold closes a Turbo page opened from the board. Its data is read from stock's dashboard snapshot when stock applies an update. A device tree has the built-in record only: the stored record, its message family and the test strips are compiled out (`TIO_BOARD_STORE` 0), and its trace lines are off (`TB_TRACE` 0).
 
-**The boot guard** (`tb_guard.c`). It decides about 30 s after each start. A start that ends in a restart within 15 minutes counts as a strike; after three, the board, the board's knob hold and the card's paging are off and the glasses behave like TMG22. After three starts with the board off, each up 15 minutes with at least 3 minutes of phone link, the board gets one try back (probation), at most twice per build. Its limits, the early boot window first, are in [RELEASE.md](#earlier-release-c36--tmg23).
+**The boot guard** (`tb_guard.c`). It decides about 30 s after each start. A start that ends in a restart within 15 minutes counts as a strike; after three, the board, the board's knob hold and the card's paging are off and the glasses behave like TMG22. After three starts with the board off, each up 15 minutes with at least 3 minutes of phone link, the board gets one try back (probation), at most twice per build. Its limits, the early boot window first, are in [the C36 + TMG23 section](#earlier-release-c36--tmg23).
 
 **The notification card at 16 px**, below.
 
@@ -847,7 +857,7 @@ For the owner, with C36 installed and TMG23 flashed from it, and the C36 wire-lo
 
 15. 體 們 裡 draw as boxes on the card, as on TMG22.
 16. The card font is published source only, as the owner decided on 2026-12-08: a release names the font, turbo-px16 made from GNU Unifont 18.0.02, and its license, the SIL Open Font License 1.1; the font data is built from source inputs in the tree, and no separate font file is published. The license texts are in `firmware/src/font-v1/LICENSES/` ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)), and the OFL text is inside the AP image.
-17. The known limits in [RELEASE.md](#earlier-release-c36--tmg23).
+17. The known limits in [the C36 + TMG23 section](#earlier-release-c36--tmg23).
 
 **If the glasses restart when a notification appears, or the board freezes**
 
@@ -1032,7 +1042,7 @@ Paths such as `src/…` and `tests/…` in this part are under `firmware/`.
 
 #### TMG22
 
-TMG22 is released with C34 (tags `fw/tmg22` and `app/c34`), and C35 (tag `app/c35`) carries it unchanged. It is TMG20 with 12 px pixel text on the glasses (font test 1) and the two fixes made after TMG21 restarted the owner's glasses. The owner installed C34, flashed TMG22 from it on 2026-12-04 and reported that C34 works and that the teleprompter works after the flash; nothing more was reported ([RELEASE.md](#device-check-c34--tmg22)). The release record, with every hash and what was checked, is there too. The previous release, C31 + TMG20 (`fw/tmg20`), is the way back. TMG22 and TMG23 change no charge code, so TMG20's two known limits are still in them; TMG24 fixes the first and narrows the second.
+TMG22 is released with C34 (tags `fw/tmg22` and `app/c34`), and C35 (tag `app/c35`) carries it unchanged. It is TMG20 with 12 px pixel text on the glasses (font test 1) and the two fixes made after TMG21 restarted the owner's glasses. The owner installed C34, flashed TMG22 from it on 2026-12-04 and reported that C34 works and that the teleprompter works after the flash; nothing more was reported ([the device check](#device-check-c34--tmg22)). The release record, with every hash and what was checked, is there too. The previous release, C31 + TMG20 (`fw/tmg20`), is the way back. TMG22 and TMG23 change no charge code, so TMG20's two known limits are still in them; TMG24 fixes the first and narrows the second.
 
 | | |
 | --- | --- |
@@ -1418,7 +1428,7 @@ The owner ran items 1 to 10 on 2026-11-22 and 2026-11-23, on TMG14 with C23 and 
 15. Capacity and cycle counts look plausible on both sides, and Current is positive on the charger and negative off it. **Not reported** (as of 2026-11-28).
 16. The Battery page also reads with the PIN lock up.
 
-Not part of that run: the build identity row (Turbo › Developer › Glasses runtime, "Firmware and build", must show the identity in [RELEASE.md](#cuckoo-os-releases)), and battery over a full day.
+Not part of that run: the build identity row (Turbo › Developer › Glasses runtime, "Firmware and build", must show the identity in [this record](#cuckoo-os-releases)), and battery over a full day.
 
 To go back, see [Going back](OTA.md#going-back) in OTA.md.
 
