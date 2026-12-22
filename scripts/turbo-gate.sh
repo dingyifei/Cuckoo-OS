@@ -14,9 +14,9 @@ serial=0
 # Three levels. commit (the default): every check, except that a half (firmware or phone) whose inputs equal those of
 # a recorded pass is skipped (scripts/gate_cache.py; never with a dirty tree). --candidate: every check, no cache.
 # --release: the candidate's checks plus the firmware-only gate's own stages (fw-objects, fw-audit) and one pass over the
-# preview screens, no cache, on a clean tree only. At every level: build, symbols, pins (the pinned ZIP sizes and SHA-256),
-# toolchain and source-audit; fw-build, the one build of the tree, unless the cache skips both halves; and fw-rebase with
-# fw-layout wherever the firmware half runs.
+# preview screens, no cache, on a clean tree only, and only when every release lists its ZIP. At every level: build, symbols,
+# pins (the pinned ZIP sizes and SHA-256), toolchain and source-audit; fw-build, the one build of the tree, unless the cache
+# skips both halves; and fw-rebase with fw-layout wherever the firmware half runs.
 level=commit
 usage() {
   printf 'Usage: %s [--candidate | --release] [--preview] [--serial]\n       %s [--only-build | --skip-tests] [--serial]\n       %s --firmware-only [--serial]\n' "$0" "$0" "$0" >&2
@@ -48,10 +48,13 @@ if [[ $level != commit && ( $only_build == 1 || $skip_tests == 1 ) ]]; then
   exit 2
 fi
 [[ $level != release || -n $preview ]] || preview=one-pass
-# A release is checked as it is committed.
+# A release is checked as it is committed, with its ZIP recorded.
 if [[ $level == release ]]; then
   changes=$(git -C "$REPO" status --porcelain --untracked-files=all) || { echo '--release: git status failed' >&2; exit 1; }
   [[ -z $changes ]] || { printf '%s\n' '--release needs a clean tree: commit or remove these first' "$changes" >&2; exit 1; }
+  python3 -I -c 'import json,sys
+waiting=[n for n,r in json.load(open(sys.argv[1]))["releases"].items() if "zip" not in r["packages"][0]]
+if waiting: sys.exit("--release: %s lists no ZIP yet: record the release first (firmware/tools/release_pins.py record)"%", ".join(waiting))' "$REPO/ios-addon/releases.json" || exit 1
 fi
 # The firmware-only gate has its own directory, so it never overwrites the full gate's report.
 if [[ $firmware_only == 1 ]]; then GATE=$ED/build/gate-firmware; else GATE=$ED/build/gate; fi
@@ -207,8 +210,9 @@ STOCK=$(python3 -I "$REPO/firmware/build.py" --show stock-zip --inputs "$TURBO_I
 TCRUN=$REPO/firmware/toolchain/run.sh
 TC=/opt/llvm/bin
 in_toolchain() { bash "$TCRUN" --ro "$STOCK" --rw "$GATE" -- "$@"; }
-# The tree is built once per run, into $GATE/fw-build (the fw-build stage); a build left by an earlier run is never reused.
-rm -rf "$GATE/fw-build" "$GATE/cache"
+# The tree is built once per run, into $GATE/fw-build (the fw-build stage), and $GATE/pins holds the phone pins made from that build
+# when the release under test takes its firmware from it; neither is ever left over from an earlier run.
+rm -rf "$GATE/fw-build" "$GATE/pins" "$GATE/pins.tmp" "$GATE/cache"
 # The external configuration is the only source of packaging inputs. The firmware-only gate reads none of it.
 # TURBO_APP1037 (the stock 1.0.37/557 Runner.app, a read-only test input) may also come from the environment; the gate
 # doesn't run without it, because every release is made for that app.
@@ -223,10 +227,11 @@ if [[ $firmware_only == 0 ]]; then
   [[ -n $TURBO_APP1037 ]] || { echo 'package.env (or the environment) must set TURBO_APP1037, the stock 1.0.37 Runner.app' >&2; exit 1; }
   [[ -d "$TURBO_APP1037" ]] || { echo 'TURBO_APP1037 is not a directory' >&2; exit 1; }
 fi
-# The checked addon is the newest release's (releases.json), like the test.py run.
+# The checked addon is that of the newest release with committed pins. One whose firmware is still built from the tree has none:
+# host1037 builds its addon.
 build_stage() {
   local release
-  release=$(newest_release)
+  release=$(newest_release listed)
   cd "$ED"
   TIO_MAPKIT_ENABLED=1 TIO_IMAGE_RX_LAB=1 TIO_IMAGE_RX_WIDE=1 \
     TIO_DISPLAY_PHONE=1 TIO_DISPLAY_FLASH=1 TIO_OTA_FLASH_ENABLED=1 \
@@ -275,18 +280,32 @@ fw_tree_zip() {
   [[ ${#zips[@]} == 1 ]] || { echo "expected exactly one StrixOS-*.zip in $GATE/fw-build" >&2; return 1; }
   printf '%s\n' "${zips[0]}"
 }
-# The one build of the tree, in the container: a plain build, which asserts every pin of build-inputs.json. In the full gate
-# phone_pins.py --tree then compares it with the record of the tree's label: a released label must still build its tag's ZIP.
+# The one build of the tree, in the container: a plain build, which asserts every output pin that build-inputs.json holds. In the
+# full gate phone_pins.py --tree then compares it with the record of the tree's label (a released label must still build its tag's
+# ZIP), and makes the pins of the release under test when its firmware is this build.
 fw_build_stage() {
-  local built
+  local built release from
   in_toolchain python3 -I "$REPO/firmware/build.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-build"
   built=$(fw_tree_zip)
   printf 'plain build: %s\nsha256 %s\n' "$built" "$(shasum -a 256 "$built" | cut -d' ' -f1)"
-  if [[ $firmware_only == 0 ]]; then python3 -I "$PINS" --tree "$GATE/fw-build"; fi
+  [[ $firmware_only == 0 ]] || return 0
+  release=$(newest_release)
+  from=$(python3 -I "$PINS" --source "$release")
+  case $from in
+    released) python3 -I "$PINS" --tree "$GATE/fw-build" ;;
+    tree) python3 -I "$PINS" --tree "$GATE/fw-build" --release "$release" --out "$GATE/pins" --inputs "$TURBO_INPUTS" ;;
+    *) echo "no clear answer where the firmware of $release comes from: $from" >&2; return 1 ;;
+  esac
 }
-# The release under test: the newest in releases.json.
+# The release under test: the newest in releases.json; with "listed", the newest that lists the ZIP of its firmware.
 newest_release() {
-  python3 -I -c 'import json,sys;print(max(json.load(open(sys.argv[1]))["releases"],key=lambda n:int(n[1:])))' "$ED/releases.json"
+  python3 -I -c 'import json,sys
+r=json.load(open(sys.argv[1]))["releases"]
+print(max((n for n in r if len(sys.argv)<3 or "zip" in r[n]["packages"][0]),key=lambda n:int(n[1:])))' "$ED/releases.json" "$@"
+}
+# Its TMG ZIP: this run's build of the tree when fw-build made the pins from it, else the stored ZIP that the release tag records.
+release_zip() {
+  if [[ -d $GATE/pins ]]; then fw_tree_zip; else python3 -I "$PINS" --resolve "$1" --inputs "$TURBO_INPUTS"; fi
 }
 # A release's second package, RayNeo's own firmware of its base (STOCK-<base>): its checked ZIP.
 stock_package_zip() {
@@ -324,7 +343,7 @@ cache_stage() {
 # app/cN tag. test.py skips the layout steps fw-layout passed (--layout-steps-done) and reads the build of fw-build (--tree-build).
 test_stage() {
   local tree name zip stock
-  local -a half_args=()
+  local -a half_args=() pins_args=()
   # A half skipped by the cache is left out (test.py --half, with the cache's reason); the fw-layout report exists only
   # when the firmware half ran.
   if [[ $run_firmware == skip ]]; then
@@ -335,26 +354,30 @@ test_stage() {
   fi
   tree=$(fw_tree_zip)
   name=$(newest_release)
-  zip=$(python3 -I "$PINS" --resolve "$name" --inputs "$TURBO_INPUTS")
+  zip=$(release_zip "$name")
+  [[ ! -d $GATE/pins ]] || pins_args=(--pins-dir "$GATE/pins")
   stock=$(stock_package_zip "$name")
   cd "$ED"
   python3 test.py --release "$name" --firmware "$zip" --stock-package "$stock" --tree-firmware "$tree" --tree-build "$GATE/fw-build" --tree-stock "$STOCK" --app1037 "$TURBO_APP1037" \
-    ${half_args[@]+"${half_args[@]}"}
+    ${pins_args[@]+"${pins_args[@]}"} ${half_args[@]+"${half_args[@]}"}
 }
 # The node tests, with the newest release's two ZIPs and the real 1.0.37 app for the tests that read them.
 package_test_stage() {
-  local name zip stock
+  local name zip stock pins=
   name=$(newest_release)
-  zip=$(python3 -I "$PINS" --resolve "$name" --inputs "$TURBO_INPUTS")
+  zip=$(release_zip "$name")
+  [[ ! -d $GATE/pins ]] || pins=$GATE/pins
   stock=$(stock_package_zip "$name")
   cd "$ED"
-  TIO_TEST_RELEASE="$name" TIO_TEST_RELEASE_ZIP="$zip" TIO_TEST_STOCK_ZIP="$stock" IOS1037_TEST_APP="$TURBO_APP1037" node --test package.test.mjs apple-ai/package-resources.test.mjs local-translation/package-resources.test.mjs
+  TIO_TEST_RELEASE="$name" TIO_TEST_RELEASE_ZIP="$zip" TIO_TEST_STOCK_ZIP="$stock" TIO_TEST_PINS_DIR="$pins" IOS1037_TEST_APP="$TURBO_APP1037" node --test package.test.mjs apple-ai/package-resources.test.mjs local-translation/package-resources.test.mjs
 }
 # The package path of the newest release up to signing (--build-only), on the full 1.0.37 host and with the wire log it needs.
 host1037_stage() {
   local name
+  local -a pins_args=()
   name=$(newest_release)
-  TURBO_APP1037="$TURBO_APP1037" bash "$REPO/scripts/turbo-package.sh" --host 1037-full --wire-log --release "$name" --build-only "gate-1037-full-$name"
+  [[ ! -d $GATE/pins ]] || pins_args=(--pins-dir "$GATE/pins")
+  TURBO_APP1037="$TURBO_APP1037" bash "$REPO/scripts/turbo-package.sh" --host 1037-full --wire-log --release "$name" --build-only ${pins_args[@]+"${pins_args[@]}"} "gate-1037-full-$name"
 }
 source_audit_stage() {
   cd "$REPO"

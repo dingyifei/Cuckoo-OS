@@ -4,7 +4,10 @@ umask 077
 # never installs to a device
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 ED=$REPO/ios-addon
+PINS=$REPO/firmware/tools/phone_pins.py
 TURBO_INPUTS=${TURBO_INPUTS:-"$HOME/projects/personal/turboio-inputs"}
+export TURBO_INPUTS   # the firmware build and phone_pins.py read it
+unset $(git rev-parse --local-env-vars)   # git means this script's own repository, whatever GIT_DIR and the others name
 apple_ai_out=''
 apple_args=()
 # --host is required; there is no default host, and 1037-full is the only one: RayNeo AI 1.0.37/557 from the stock app in
@@ -12,12 +15,18 @@ apple_args=()
 # authorization on the phone. It must be built with --wire-log. The download-only build (--host 1037) isn't packaged.
 # --release cN: build release cN of ios-addon/releases.json: the addon is compiled with TIO_RELEASE=cN (that release's
 # FirmwarePins.h block) and the app bundles that release's two ZIPs: the TMG build, and RayNeo's own firmware of its base
-# (STOCK-<base>). Each is found under $TURBO_INPUTS at the path releases.json names and refused unless its size and SHA-256
-# match (phone_pins.py --resolve). The release's hosts (releases.json) must list the --host given. Without --release the
+# (STOCK-<base>). The release's hosts (releases.json) must list the --host given. Without --release the
 # build is the only release made for that host; with several, --release is required.
+# Which TMG ZIP: a released label's (it has an fw/tmgN tag) is found under $TURBO_INPUTS at the path releases.json names, and
+# refused unless it is the ZIP that the tag records (phone_pins.py --resolve); so is RayNeo's, by its own pin. For the label of
+# this tree while it has no tag, no stored ZIP is ever read. The run builds the ZIP itself from the commit that is checked out
+# (firmware/toolchain/build.sh --ref), which must be clean, and makes the pins from that ZIP. It goes on only when the last full
+# gate run passed at the candidate or release level on exactly that firmware, and signs only while the commit is still the same.
 # --wire-log (required): the addon is built with the passive channel recorder (TIO_WIRE_LOG=1).
 # --build-only: build and check the addon as a package run would, then stop before
 # anything touches the signing identity or writes a package.
+# --pins-dir DIR (only with --build-only, for the gate): the pins of a release whose firmware is this tree's, already made from
+# the gate's own build; no firmware is built or read then.
 # The package goes to $TURBO_INPUTS/package, the same folder every run: the new package takes the old one's place only after
 # it passed every check. --out <new-directory> puts it there instead. The label names the run in its report and the timings.
 host=''
@@ -25,7 +34,8 @@ release=''
 wire_log=0
 build_only=0
 out_dir=''
-usage='Usage: turbo-package.sh --host 1037-full [--apple-ai <new-directory>] [--release cN] [--wire-log] [--build-only | --out <new-directory>] <label>'
+pins_dir=''
+usage='Usage: turbo-package.sh --host 1037-full [--apple-ai <new-directory>] [--release cN] [--wire-log] [--build-only [--pins-dir <directory>] | --out <new-directory>] <label>'
 while [[ $# -gt 1 ]]; do
   case "$1" in
     --apple-ai) [[ -n ${2:-} && -z $apple_ai_out ]] || { echo "$usage" >&2; exit 2; }; apple_ai_out=$2; shift 2 ;;
@@ -40,6 +50,7 @@ while [[ $# -gt 1 ]]; do
     --release) [[ ${2:-} =~ ^c[0-9]+$ && -z $release ]] || { echo "$usage" >&2; exit 2; }; release=$2; shift 2 ;;
     --wire-log) wire_log=1; shift ;;
     --build-only) build_only=1; shift ;;
+    --pins-dir) [[ -n ${2:-} && $2 != -* && -z $pins_dir ]] || { echo "$usage" >&2; exit 2; }; pins_dir=$2; shift 2 ;;
     --out) [[ -n ${2:-} && $2 != -* && -z $out_dir ]] || { echo "$usage" >&2; exit 2; }; out_dir=$2; shift 2 ;;
     *) echo "$usage" >&2; exit 2 ;;
   esac
@@ -52,6 +63,8 @@ label=$1
 [[ -n $host ]] || { echo 'PACKAGE FAIL: --host is required: --host 1037-full' >&2; echo "$usage" >&2; exit 2; }
 [[ $wire_log == 1 ]] || { echo 'PACKAGE FAIL: --host 1037-full is the recorder: add --wire-log' >&2; exit 2; }
 [[ $build_only == 0 || -z $out_dir ]] || { echo 'PACKAGE FAIL: --build-only writes no package: leave out --out' >&2; exit 2; }
+[[ $build_only == 1 || -z $pins_dir ]] || { echo 'PACKAGE FAIL: --pins-dir goes only with --build-only: a package run makes its pins itself' >&2; exit 2; }
+if [[ -n $pins_dir ]]; then pins_dir=$(cd "$pins_dir" 2>/dev/null && pwd -P) || { echo 'PACKAGE FAIL: no such folder for --pins-dir' >&2; exit 2; }; fi
 # The logs of a run: a passed package run moves them into its package, a passed --build-only run removes them, a failed run
 # keeps them here.
 tmp=${TMPDIR:-/tmp}
@@ -64,6 +77,7 @@ active=setup
 status=FAIL
 FINAL=''   # the package's folder
 STAGE=''   # the unfinished folder next to it
+BUILT=''   # the firmware this run builds
 # write_report <harness-report.json> <status> <exit code> <stage>: the run's result.
 write_report() {
   python3 - "$1" "$started" "$2" "$3" "$4" "$FINAL" "$label" <<'PY'
@@ -81,6 +95,7 @@ finish() {
   trap - EXIT
   trap '' HUP INT TERM   # a second Ctrl-C must not cut the cleanup short
   [[ -z $STAGE ]] || rm -rf "$STAGE" || true
+  [[ -z $BUILT ]] || rm -rf "$BUILT" || true
   if [[ $status == PASS ]]; then
     rm -rf "$WORK_LOGS"
   else
@@ -153,12 +168,55 @@ r=json.load(open(sys.argv[1]))["releases"].get(sys.argv[2])
 sys.exit(0 if isinstance(r,dict) and isinstance(r.get("hosts"),list) and sys.argv[3] in r["hosts"] else 1)' "$ED/releases.json" "$1" "$2"
 }
 release_built_for "$release" "$host" || { echo "PACKAGE FAIL: release $release is not built for --host $host (releases.json hosts)" >&2; exit 2; }
-firmware=$(python3 -I "$REPO/firmware/tools/phone_pins.py" --resolve "$release" --inputs "$TURBO_INPUTS") || { echo "PACKAGE FAIL: no checked ZIP for release $release" >&2; exit 1; }
+# The commit that is checked out, when it is exactly what the working tree holds. A git that cannot say is a no.
+clean_commit() {
+  local changes
+  changes=$(git -C "$REPO" status --porcelain --untracked-files=all) || { echo 'git status failed' >&2; return 1; }
+  [[ -z $changes ]] || { printf 'the checkout has changes or untracked files:\n%s\n' "$changes" >&2; return 1; }
+  git -C "$REPO" rev-parse --verify 'HEAD^{commit}'
+}
+# The firmware built here is the one the gate tested: its last full run passed with every check, and its own build of the tree is the
+# same ZIP, byte for byte.
+gate_passed() {
+  python3 -I -c 'import json,sys
+try: r=json.load(open(sys.argv[1]))
+except (OSError,ValueError): sys.exit("there is no report of a full gate run")
+if (r.get("status"),r.get("level")) not in (("PASS","candidate"),("PASS","release")): sys.exit("the last full gate run is %s at the %s level"%(r.get("status"),r.get("level")))' "$ED/build/gate/report.json" || return 1
+  cmp "$BUILT/fw/$1" "$ED/build/gate/fw-build/$1" >&2 || { echo 'the firmware of this commit is not the one that the last full gate run tested' >&2; return 1; }
+}
+# Where the TMG ZIP comes from follows from the label of the release alone (phone_pins.py --source): "released" or "tree". No
+# answer, or any other, stops the run.
+firmware=''
+commit=''
+fw_source=$(python3 -I "$PINS" --source "$release") || { echo "PACKAGE FAIL: no firmware for release $release" >&2; exit 1; }
+case $fw_source in
+  released)
+    [[ -z $pins_dir ]] || { echo "PACKAGE FAIL: the firmware of release $release is released: leave out --pins-dir" >&2; exit 2; }
+    firmware=$(python3 -I "$PINS" --resolve "$release" --inputs "$TURBO_INPUTS") || { echo "PACKAGE FAIL: no checked ZIP for release $release" >&2; exit 1; }
+    ;;
+  tree)
+    if [[ -z $pins_dir ]]; then
+      commit=$(clean_commit) || { echo "PACKAGE FAIL: the firmware of release $release is not released: it is built only from a clean commit" >&2; exit 1; }
+      mkdir -p "$ED/build"
+      BUILT=$(mktemp -d "$ED/build/candidate.XXXXXX")
+      run_logged firmware-build bash "$REPO/firmware/toolchain/build.sh" "$BUILT/fw" --ref "$commit"
+      zip_name=$(python3 -I "$REPO/firmware/build.py" --show archive-name)
+      active=firmware-gated
+      gate_passed "$zip_name" || { echo 'PACKAGE FAIL: run scripts/turbo-gate.sh --candidate on this commit, as the last gate run' >&2; exit 1; }
+      run_logged firmware-pins python3 -I "$PINS" --tree "$BUILT/fw" --release "$release" --out "$LOG_DIR/pins" --inputs "$TURBO_INPUTS"
+      firmware=$BUILT/fw/$zip_name
+      pins_dir=$LOG_DIR/pins
+      cp "$BUILT/fw/audit.json" "$BUILT/fw/identity.sha256" "$LOG_DIR/"
+      printf '%s\n' "$commit" >"$LOG_DIR/firmware-commit.txt"
+    fi
+    ;;
+  *) echo "PACKAGE FAIL: phone_pins.py --source gave no clear answer for release $release: $fw_source" >&2; exit 1 ;;
+esac
 # The release's second package, RayNeo's own firmware: its label, then its checked ZIP.
 stock_label=$(python3 -I -c 'import json,sys
 r=json.load(open(sys.argv[1]))["releases"][sys.argv[2]]
 print(next(p["label"] for p in r["packages"][1:] if p["label"]=="STOCK-"+r["stockBase"]))' "$ED/releases.json" "$release") || { echo "PACKAGE FAIL: release $release has no stock package" >&2; exit 1; }
-stock_firmware=$(python3 -I "$REPO/firmware/tools/phone_pins.py" --resolve "$release" --package "$stock_label" --inputs "$TURBO_INPUTS") || { echo "PACKAGE FAIL: no checked ZIP for package $stock_label of release $release" >&2; exit 1; }
+stock_firmware=$(python3 -I "$PINS" --resolve "$release" --package "$stock_label" --inputs "$TURBO_INPUTS") || { echo "PACKAGE FAIL: no checked ZIP for package $stock_label of release $release" >&2; exit 1; }
 # Every package run builds the addon itself, so a dylib left over
 # from an earlier build (other flags, other commit) is never packaged. The flag
 # sets are the ones these builds already used: the gate's set by default, the
@@ -169,6 +227,11 @@ else
   build_flags=(TIO_MAPKIT_ENABLED=1 TIO_IMAGE_RX_LAB=1 TIO_IMAGE_RX_WIDE=1 TIO_DISPLAY_PHONE=1 TIO_DISPLAY_FLASH=1 TIO_OTA_FLASH_ENABLED=1 TIO_CLASSIC_BINDINGS=1)
 fi
 build_flags+=(TIO_WIRE_LOG=1 TIO_RELEASE="$release")
+pins_args=()   # the pins of this run for package.mjs, where the release has none in the repository
+if [[ -n $pins_dir ]]; then
+  build_flags+=(TIO_PINS_DIR="$pins_dir")
+  pins_args=(--pins-dir "$pins_dir")
+fi
 ADDON=$ED/build/mapkit/TurboIOPrivateAddon.dylib
 rm -f "$ADDON"
 [[ ! -e "$ADDON" ]] || { echo 'PACKAGE FAIL: cannot remove the previous addon build' >&2; exit 1; }
@@ -228,12 +291,20 @@ full_host_guard() {
   done
   grep -aFq 'ota guard=FULL-HOST-GATE-01; flag-independent; business 9 transfer frames refused without one confirmation; reads and the exact size query pass' "$1" || { echo 'missing full host gate marker' >&2; return 1; }
 }
+# What a candidate run says at its end, whatever else it prints.
+candidate_note() {
+  [[ -z $commit ]] || printf 'CANDIDATE %s built from commit %s, not released\n' "$(cat "$REPO/firmware/RELEASE")" "$commit"
+}
+# The commit that was built is still checked out and clean.
+commit_unchanged() { [[ $(clean_commit) == "$commit" ]] || { echo "the checkout is no longer the clean commit $commit that the firmware was built from" >&2; return 1; }; }
 if [[ $build_only == 1 ]]; then
   run_logged full-host-guard full_host_guard "$ADDON"
+  if [[ -n $commit ]]; then run_logged commit-unchanged commit_unchanged; fi
   status=PASS
   active=complete
   # The checked copy goes with the logs, so name the build it was copied from.
   printf 'built %s (%s, release %s)\n' "$ED/build/mapkit/TurboIOPrivateAddon.dylib" "$addon_sha" "$release"
+  candidate_note
   exit 0
 fi
 [[ -f "$TURBO_PROFILE" && -f "$firmware" && -f "$stock_firmware" && -d "$TURBO_APP1037" ]] || { echo 'PACKAGE FAIL: missing configured input' >&2; exit 1; }
@@ -265,14 +336,17 @@ run_logged signing-preflight codesign --dryrun --force --sign "$TURBO_SIGN_ID" -
 full_profile=ios1037
 # Fail closed unless the addon carries this host's gate and guard (package.mjs repeats this check).
 run_logged full-host-guard full_host_guard "$ADDON"
+# The tag rule for every ZIP that releases.json lists, and the committed pins against those ZIPs.
+run_logged phone-pins python3 -I "$PINS" --check "$ED" --inputs "$TURBO_INPUTS"
+if [[ -n $commit ]]; then run_logged commit-unchanged commit_unchanged; fi
 # Route patch (pinned output) and the two ZIPs; no device-model list.
 run_logged addon-unchanged addon_unchanged
 run_logged package node "$ED/package.mjs" --host "$full_profile" --app "$TURBO_APP1037" --addon "$ADDON" \
   --profile "$TURBO_PROFILE" --identity "$TURBO_SIGN_ID" --device "$TURBO_DEVICE" \
-  --out "$OUT" --bundle com.rayneo.venus.pub --firmware "$firmware" --stock-firmware "$stock_firmware" --release "$release" ${apple_args[@]+"${apple_args[@]}"}
+  --out "$OUT" --bundle com.rayneo.venus.pub --firmware "$firmware" --stock-firmware "$stock_firmware" --release "$release" ${pins_args[@]+"${pins_args[@]}"} ${apple_args[@]+"${apple_args[@]}"}
 run_logged codesign codesign --verify --deep --strict "$OUT/Payload/Runner.app"
 run_logged unzip unzip -tq "$OUT/TurboIO-local-only.ipa"
-run_logged report python3 - "$OUT" "$release" "$ED" "$full_profile" <<'PY'
+run_logged report python3 - "$OUT" "$release" "${pins_dir:-$ED}" "$full_profile" <<'PY'
 import hashlib,json,pathlib,plistlib,sys,zipfile
 out=pathlib.Path(sys.argv[1])
 profile=sys.argv[4]
@@ -350,3 +424,4 @@ status=PASS
 active=complete
 printf '%s\n' "$FINAL"
 printf 'ipaSHA256 %s\n' "$ipa_sha"
+candidate_note

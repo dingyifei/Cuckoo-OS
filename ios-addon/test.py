@@ -10,6 +10,7 @@ parser.add_argument('--out',type=Path,help='log and binary directory (default bu
 parser.add_argument('--tree-firmware',type=Path,help='the ZIP built from the current firmware tree, for the tree audit (default: --firmware)')
 parser.add_argument('--tree-stock',type=Path,help="the stock ZIP of the tree's base, for the tree audit and tmg4-stock-abi (default: build.py --show stock-zip)")
 parser.add_argument('--stock-package',type=Path,help="the release's second package, the stock ZIP of its base (phone_pins.py --resolve cN --package STOCK-<base>; default: build.py --show stock-zip for the release's base)")
+parser.add_argument('--pins-dir',type=Path,help='the pins of a release whose firmware is built from the tree (phone_pins.py --tree --release --out, made from the ZIP that --firmware is); without it the committed pins')
 parser.add_argument('--stock-1722',type=Path,help='the stock Strix OS 1.0.7.22 ZIP, the firmware of the 1.0.37 host tests (default: $TURBO_INPUTS/stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip)')
 parser.add_argument('--firmware-only',action='store_true',help='the tree audit and the firmware groups only (tmg4-host, tmg9-wheel-hook, tmg9-detent); needs --tree-firmware, refuses --firmware and --release')
 parser.add_argument('--layout-steps-done',type=Path,metavar='REPORT',help="the report.json of the gate's fw-layout stage (firmware/tests/layout_steps.py): the steps it proves passed on this tree and --tree-stock are skipped here, with the reason (default: run them)")
@@ -24,6 +25,7 @@ if args.firmware_only:
     if args.half:raise SystemExit('--firmware-only refuses --half')
     if args.firmware is not None:raise SystemExit('--firmware-only refuses --firmware')
     if args.release is not None:raise SystemExit('--firmware-only refuses --release')
+    if args.pins_dir is not None:raise SystemExit('--firmware-only refuses --pins-dir')
     if args.tree_firmware is None:raise SystemExit('--firmware-only needs --tree-firmware')
 elif args.firmware is None:raise SystemExit('pass --firmware')
 only=set(args.only.split(',')) if args.only else None
@@ -84,6 +86,14 @@ else:
     release_stock=show_stock_zip(release['stockBase'])
     if not release_stock.is_file():raise SystemExit('stock ZIP not found: '+str(release_stock)+' (stock '+release['stockBase']+' of release '+args.release+')')
     release_define=['-DTIO_RELEASE_%s=1'%args.release.upper()]
+    # Its pins: the committed files, or for a release whose firmware is built from the tree the folder made from that build.
+    if args.pins_dir is None and 'zip' not in release_default:raise SystemExit('release '+args.release+' lists no ZIP: pass --pins-dir with the pins made from the build that --firmware is')
+    pins_from=args.pins_dir.resolve() if args.pins_dir else P
+    for name in ('FirmwarePins.h','firmware-pins-%s.json'%args.release):
+        if not (pins_from/name).is_file():raise SystemExit('no '+name+' in '+str(pins_from))
+    if args.pins_dir:
+        made=json.loads((pins_from/('firmware-pins-%s.json'%args.release)).read_text())
+        if (made['release'],made['name'],made['zipSHA256'])!=(args.release,release_default['label'],hashlib.sha256(args.firmware.read_bytes()).hexdigest()):raise SystemExit('the pins in --pins-dir were not made from --firmware for '+args.release)
     # For the tests of the release's own packages (tests/Tmg1722*Tests.m): its name and its TMG build's label. The sizes and hashes they work out
     # from the ZIPs given.
     package_define=['-DTIO_TEST_RELEASE="%s"'%args.release,'-DTIO_TEST_TMG="%s"'%release_default['label']]
@@ -167,6 +177,9 @@ def limit_rule(name):
 def text(value):return value.decode(errors='replace') if isinstance(value,bytes) else value or ''
 def run(name,cmd,env=None):
     if planning():return job(name,lambda:run(name,cmd,env))
+    # With --pins-dir every compile of the release gets that folder's FirmwarePins.h. It comes last, so a test that brings pins of its
+    # own keeps those: the include guard lets only the first one in.
+    if args.pins_dir and release_define[0] in cmd:cmd=[*cmd,'-include',pins_from/'FirmwarePins.h']
     allowed=limit(name);start=time.monotonic()
     try:r=subprocess.run(list(map(str,cmd)),capture_output=True,text=True,timeout=allowed,env=env)
     except subprocess.TimeoutExpired as error:
@@ -487,11 +500,12 @@ else:skip('shared-sources',unselected('shared-sources'))
 
 seen.add('pins')
 if selected('pins'):
-    # This release's ZIP against its firmware-pins JSON and its stock base; the gate runs the full generator --check.
+    # This release's ZIP against its firmware-pins JSON and its stock base; the gate runs the full generator --check. The pins in
+    # --pins-dir were made from this very ZIP by the same checks, and a candidate has no ZIP in releases.json to verify with.
     with collect('pins'):
-        run('pins',['python3','-I',FW/'tools/phone_pins.py','--verify',args.release,'--zip',args.firmware,'--dir',P])
+        if not args.pins_dir:run('pins',['python3','-I',FW/'tools/phone_pins.py','--verify',args.release,'--zip',args.firmware,'--dir',P])
         # The stock package against its own entry in the firmware-pins JSON (every member equal to the base's stock ZIP).
-        if stock_label:run('pins-stock-package',['python3','-I',FW/'tools/phone_pins.py','--verify',args.release,'--package',stock_label,'--zip',stock_package,'--dir',P])
+        if stock_label:run('pins-stock-package',['python3','-I',FW/'tools/phone_pins.py','--verify',args.release,'--package',stock_label,'--zip',stock_package,'--dir',pins_from])
         # The generator itself, with this release's ZIP and the tree's ZIP (once when they are the same file); release ZIPs
         # not given here are read from $TURBO_INPUTS.
         zips=[args.firmware]+([args.tree_firmware] if args.tree_firmware and args.tree_firmware.resolve()!=args.firmware.resolve() else [])
@@ -702,7 +716,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         shutil.rmtree(pins_dir,ignore_errors=True)
         subprocess.run(['python3','-I',str(P/'tests/stock1722_pins.py'),str(stock1722),str(pins_dir/'stock1722')],check=True,stdout=subprocess.DEVNULL)
         # This release's own pins with its host list emptied, left out, or not a list of names.
-        tree_pins=(P/'FirmwarePins.h').read_text()
+        tree_pins=(pins_from/'FirmwarePins.h').read_text()
         for name,line in (('empty','#define TIO_FW_HOSTS @[]'),('missing',''),('word','#define TIO_FW_HOSTS @"1037-full"'),('mixed','#define TIO_FW_HOSTS @[@"1037-full",@1]'),('near','#define TIO_FW_HOSTS @[@"1037",@"1037-full ",@"ios1037"]')):
             changed,found=re.subn('(?m)^#define TIO_FW_HOSTS .*$',lambda m:line,tree_pins)
             if not found:raise RuntimeError('FirmwarePins.h has no TIO_FW_HOSTS')

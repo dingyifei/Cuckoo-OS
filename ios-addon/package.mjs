@@ -29,7 +29,8 @@ export function privateArchiveNames(names){const ok=new Set(['Payload/Runner.app
 const here=path.dirname(fileURLToPath(import.meta.url));
 // Release configurations (releases.json): every release is named cN, and its pins are firmware-pins-cN.json,
 // written by firmware/tools/phone_pins.py from that ZIP. No --release means the only release in releases.json;
-// with several releases, a release must be named.
+// with several releases, a release must be named. A release whose firmware is built from the tree has its pins in a folder that
+// turbo-package.sh makes in the same run (--pins-dir); they are then read from there alone, else from this folder alone.
 function releasesJSON(){return JSON.parse(fs.readFileSync(new URL('./releases.json',import.meta.url),'utf8')).releases??{};}
 // Every release name in releases.json (the generator's input), so a new release is covered without editing this file.
 export function releaseNames(){
@@ -43,9 +44,10 @@ export function soleRelease(){
   if(names.length!==1)throw Error('release_required');
   return names[0];
 }
-export function releasePins(name=soleRelease()){
+export function releasePins(name=soleRelease(),dir){
   if(typeof name!=='string'||!/^c[0-9]+$/.test(name)||!releaseNames().includes(name))throw Error('unknown_release');
-  const file=new URL(`./firmware-pins-${name}.json`,import.meta.url);
+  if(dir!==undefined&&(typeof dir!=='string'||!path.isAbsolute(dir)))throw Error('absolute_paths_required');
+  const file=path.join(dir??here,`firmware-pins-${name}.json`);
   if(!fs.existsSync(file))throw Error('unknown_release');
   const p=JSON.parse(fs.readFileSync(file,'utf8'));
   if(p.release!==name)throw Error('unknown_release');
@@ -144,7 +146,7 @@ export function validateOptions(o) {
   if(fs.existsSync(o.out))throw Error('output_must_not_exist');
   // The release (the only one when none is named) must be built for this host.
   if(!releaseHosts(o.release).includes(host.fullHost))throw Error('release_not_built_for_host');
-  const release=releasePins(o.release);
+  const release=releasePins(o.release,o['pins-dir']);
   if(o['experimental-ota']!==undefined&&o['experimental-ota']!==release.name)throw Error('only_exact_'+release.name.toLowerCase()+'_supported');
   if(o.bundle!=='com.rayneo.venus.pub'||typeof o.firmware!=='string'||!path.isAbsolute(o.firmware))throw Error('exact_host_and_firmware_resource_required');
   if(typeof o['stock-firmware']!=='string'||!path.isAbsolute(o['stock-firmware']))throw Error('stock_firmware_resource_required');
@@ -232,10 +234,10 @@ function main(){
   if(process.argv.includes('--help'))console.log('Optional Apple AI: --apple-ai-dylib /absolute/TurboAppleAI.dylib (requires TIO_APPLE_AI=1 addon)');
   if(process.argv.includes('--help'))console.log('Optional local translation: --translation-module-dir /absolute/module --translation-models /absolute/models (requires TIO_LOCAL_TRANSLATION=1 addon; see ios-addon/local-translation/README.md)');
   if(process.argv.includes('--help'))console.log('RayNeo AI 1.0.37/557: --host ios1037 [--release cN] with --firmware (the TMG package) and --stock-firmware (RayNeo\'s own 1.0.7.22): a release whose releases.json hosts list 1037-full (--release may be left out only when releases.json has one release). Route patch at the 1.0.37 offsets; every transfer frame needs one authorization in the wizard; needs an addon built for that release, with the wire log. Installation never grants flash permission.');
-  if(process.argv.includes('--help')){console.log('node ios-addon/package.mjs --host ios1037 --app /absolute/Runner.app --addon /absolute/TurboIOPrivateAddon.dylib --profile /absolute/profile.mobileprovision --identity CERTIFICATE_SHA1 --device YOUR_DEVICE_ID --out /absolute/new-private-output --bundle com.rayneo.venus.pub --firmware /absolute/exact-release-CANDIDATE-NOT-APPROVED.zip --stock-firmware /absolute/stock-package.zip [--release cN]');return;}
+  if(process.argv.includes('--help')){console.log('node ios-addon/package.mjs --host ios1037 --app /absolute/Runner.app --addon /absolute/TurboIOPrivateAddon.dylib --profile /absolute/profile.mobileprovision --identity CERTIFICATE_SHA1 --device YOUR_DEVICE_ID --out /absolute/new-private-output --bundle com.rayneo.venus.pub --firmware /absolute/exact-release-CANDIDATE-NOT-APPROVED.zip --stock-firmware /absolute/stock-package.zip [--release cN] [--pins-dir /absolute/pins-of-this-run]');return;}
   const o={bundle:'com.rayneo.venus.pub'};const args=process.argv.slice(2);
   if(args.length%2)throw Error('expected_named_arguments');
-  const seen=new Set();for(let i=0;i<args.length;i+=2){const k=args[i].slice(2);if(!args[i].startsWith('--')||!['app','addon','profile','identity','device','out','bundle','experimental-ota','firmware','stock-firmware','translation-module-dir','translation-models','apple-ai-dylib','host','release'].includes(k)||seen.has(k))throw Error('unknown_or_duplicate_argument');seen.add(k);o[k]=args[i+1];}
+  const seen=new Set();for(let i=0;i<args.length;i+=2){const k=args[i].slice(2);if(!args[i].startsWith('--')||!['app','addon','profile','identity','device','out','bundle','experimental-ota','firmware','stock-firmware','translation-module-dir','translation-models','apple-ai-dylib','host','release','pins-dir'].includes(k)||seen.has(k))throw Error('unknown_or_duplicate_argument');seen.add(k);o[k]=args[i+1];}
   validateOptions(o);
   const host=hostProfile(o.host);
   const symbols=run('/usr/bin/nm',['-g',o.addon],{encoding:'utf8',maxBuffer:64*1024*1024});
@@ -246,7 +248,7 @@ function main(){
   const source=fs.realpathSync(o.app),destination=path.resolve(o.out);
   if(!symbols.includes('_TIOOTAFlashBuild')||!fs.readFileSync(o.addon).includes(Buffer.from('display extension=TMG-OTA-PHONE-01;')))throw Error('addon_marker_required');
   const firmware=fs.readFileSync(o.firmware),stockFirmware=fs.readFileSync(o['stock-firmware']);
-  const release=releasePins(o.release);
+  const release=releasePins(o.release,o['pins-dir']);
   validateResearchPair(symbols,release.name,firmware,release);validateStockPackage(stockFirmware,release);
   const addon=fs.readFileSync(o.addon);validateReleaseAddon(addon,release);validateFullHostAddon(symbols,addon);
   const info=JSON.parse(run('plutil',['-convert','json','-o','-',path.join(source,'Info.plist')],{encoding:'utf8'}));
