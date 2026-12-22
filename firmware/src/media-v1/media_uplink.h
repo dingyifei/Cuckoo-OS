@@ -7,7 +7,10 @@
  *   of the last state sent; at most one per TMU_STATE_MS, except right after a track set or on a query.
  * - The caller sends at most TMU_PER_TICK records per 100 ms tick. */
 #include "media_parse.h"
-enum { TMU_SETTLE_MS = 250, TMU_STATE_MS = 1000, TMU_DRIFT_MS = 2000, TMU_PER_TICK = 4 };
+/* TMU_DRIFT_MS: lyrics a third of a second off show. 400 and not 300, so that a correction that passes here is also over the 300 ms the
+ * phone compares with (MusicClock.h, from C41 on); a position sent again was up to 50 ms off. A steady song sends nothing: the test moves
+ * only with new playback info. */
+enum { TMU_SETTLE_MS = 250, TMU_STATE_MS = 1000, TMU_DRIFT_MS = 400, TMU_PER_TICK = 4 };
 typedef struct {
   uint32_t sent_gen, seen_gen, seen_tick, last_state_tick, sent_elapsed, sent_tick;
   uint8_t sending, next, sent_play, sent_flags; int16_t sent_rate;
