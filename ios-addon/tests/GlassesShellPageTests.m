@@ -3,7 +3,7 @@
 // the table's data source and delegate. What it pins:
 // - the Developer row's reason: not connected, not read yet (and the status question asked at most once in 20 s), needs newer
 //   firmware without caps bit 22, none with it;
-// - the switch is off until the owner confirms, is stored, and turning it on or off sends nothing but a CLOSE;
+// - the switch is off until the user confirms, is stored, and turning it on or off sends nothing but a CLOSE;
 // - without bit 22 every command is greyed with why, and a tap sends nothing; a command with a path asks for it first;
 // - a tap sends through the one sender under the feature's name, the answer fills the output group, Save writes one 0600 file;
 // - the sender takes only a valid TSQ: request and only while the update gate is at stage 0, no flash copy runs and the backup
@@ -110,7 +110,7 @@ int main(void){@autoreleasepool{
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:TIOGlassesShellSuite];
  // The Developer row.
  Device=nil;CHECK([TIOGlassesShellUnavailableReason() isEqual:TIOKitUnavailableReason(TIOKitUnavailableNotConnected)]);
- // Not while a flash copy runs or the update gate is past stage 0, as Flash copy's page (fix check NIT 2); the row still says why.
+ // Not while a flash copy runs or the update gate is past stage 0, as Flash copy's page; the row still says why.
  Device=@"glasses-1";Caps=0;Copying=YES;CHECK([TIOGlassesShellUnavailableReason() isEqual:TIOText(@"shell.unread")]&&CapsAsked==0);Copying=NO;
  Stage=@{@"stage":@2};CHECK(TIOGlassesShellUnavailableReason()&&CapsAsked==0);Stage=@{};CHECK(TIOGlassesShellUnavailableReason()&&CapsAsked==0);Stage=@{@"stage":@0};
  CHECK([TIOGlassesShellUnavailableReason() isEqual:TIOText(@"shell.unread")]&&CapsAsked==1);CHECK(TIOGlassesShellUnavailableReason()&&CapsAsked==1);   // asked once in 20 s
@@ -135,10 +135,10 @@ int main(void){@autoreleasepool{
  Answer();CHECK(Sent.count==2&&Request(1).op==TSH_OP_RUN&&Request(1).cmd==TSH_CMD_VERSION&&Request(1).session==77);
  for(NSNumber *n in Names)CHECK(n.integerValue==TIOFeature_glassesShell);
  CHECK(!Find(@"stop")&&Find(@"output")&&Find(@"save")&&[Shown(@"output") containsString:@"label=EMU-ONLY-SHA1"]&&[Shown(@"status") containsString:TIOText(@"shell.state.done")]);
- // The 3 s look redraws only what changed: with nothing new the output view stays, so a selection in it stays too (review FIX 3).
+ // The 3 s look redraws only what changed: with nothing new the output view stays, so a selection in it stays too.
  CountReloads();unsigned reloads=Reloads;Look();Look();CHECK(Reloads==reloads);
  Caps=TD_CAPS_SENT&~TD_CAP_SHELL_A;Look();CHECK(Reloads==reloads+1);Caps=TD_CAPS_SENT;Look();CHECK(Reloads==reloads+2&&[Shown(@"output") containsString:@"label=EMU-ONLY-SHA1"]);
- // The page's own look asks for unread caps, but not during a copy or an update either (fix check NIT 2).
+ // The page's own look asks for unread caps, but not during a copy or an update either.
  Caps=0;unsigned asked=CapsAsked;Copying=YES;Look();CHECK(CapsAsked==asked);Copying=NO;Stage=@{@"stage":@1};Look();CHECK(CapsAsked==asked);Stage=@{@"stage":@0};
  Look();CHECK(CapsAsked==asked+1);Caps=TD_CAPS_SENT;Look();
  // Save: one file, 0600, in a 0700 folder excluded from backup.
@@ -150,7 +150,7 @@ int main(void){@autoreleasepool{
  NSData *request=Sent[1];NSUInteger before=Sent.count;
  for(NSDictionary *stage in @[@{@"stage":@1},@{@"stage":@2},@{@"stage":@3},@{}]){Stage=stage;CHECK(!TIOGlassesShellSend(request)&&Sent.count==before);}
  Stage=@{@"stage":@1};Draw();CHECK([Shown(@"cmd-uptime") containsString:TIOText(@"shell.problem.installing")]&&!Cell(Find(@"cmd-uptime")).userInteractionEnabled);Tap(@"cmd-uptime");CHECK(Sent.count==before);Stage=@{@"stage":@0};Draw();
- // Nor while a flash copy runs or the backup refresh runs or is stuck, whatever the request, a CLOSE too (review round, BLOCKER 1).
+ // Nor while a flash copy runs or the backup refresh runs or is stuck, whatever the request, a CLOSE too.
  uint8_t raw[TSH_RAW],carrier[TSH_CARRIER];tsq_encode(raw,&(TSHRequest){.op=TSH_OP_CLOSE,.session=77,.sequence=1});tsq_carrier(carrier,raw);NSData *close=[NSData dataWithBytes:carrier length:TSH_CARRIER];
  Copying=YES;CHECK(!TIOGlassesShellSend(request)&&!TIOGlassesShellSend(close)&&Sent.count==before);Copying=NO;
  for(int i=0;i<2;i++){Refresh=i?TD_RF_STALLED:TD_RF_RUNNING;CHECK(!TIOGlassesShellSend(request)&&!TIOGlassesShellSend(close)&&Sent.count==before);}
@@ -166,7 +166,7 @@ int main(void){@autoreleasepool{
  // The glasses go away while a command is open: it ends with why.
  Tap(@"cmd-uptime");CHECK(Find(@"stop"));Link=TIOProtocolLinkDown;[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];
  CHECK(!Find(@"stop")&&[Shown(@"status") containsString:TIOText(@"shell.problem.dropped")]);Link=TIOProtocolLinkUp;Read=Sent.count;
- // A command with a path: the alert's Run sends the path the owner typed, in pieces, then RUN; Cancel sends nothing (review NIT 5).
+ // A command with a path: the alert's Run sends the path the user typed, in pieces, then RUN; Cancel sends nothing.
  CatchAlerts();before=Sent.count;Tap(@"cmd-ls");AlertTap(@"/mnt/nand_ota",TIOText(@"common.cancel"));CHECK(Sent.count==before);
  Tap(@"cmd-ls");CHECK([Alert.message isEqual:TIOText(@"shell.path.message")]);AlertTap(@"/mnt//nand_ota/",TIOText(@"shell.run"));
  CHECK(Sent.count>before);Answer();

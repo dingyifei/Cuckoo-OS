@@ -2,7 +2,7 @@
 
 /* The one list of feature names, with one switch per name, for the one host our features run on (RayNeo AI 1.0.37). Every row,
  * sender, starter and reader of ours asks for its name here, so a feature is on or off in all its places at once. One name is
- * one thing the owner can use alone.
+ * one thing the user can use alone.
  * The list says what our features may do on this host; whether they may send to the glasses that are connected is a
  * second question (the gate in ProtocolContext.h).
  *

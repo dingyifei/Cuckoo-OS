@@ -89,7 +89,7 @@ static NSArray<NSArray<NSString *> *> *IdentifierNames(void) {
     dispatch_once(&o, ^{ n = @[@[@"device", @"id"], @[@"account", @"id"], @[@"user", @"id"], @[@"app", @"cert"], @[@"key", @"alias"]]; });
     return n;
 }
-// C41 (M3): names of the owner's contact, sign-in and network data, written as two words. Like IdentifierNames they go to both rules
+// Names of the user's contact, sign-in and network data, written as two words. Like IdentifierNames they go to both rules
 // (the key rule's run-together match and the free-text pair pattern), but they are no identifiers, so TIOWireLogIdentifierNames leaves
 // them out. One-word names of the same kind are PrivateWords.
 static NSArray<NSArray<NSString *> *> *PrivatePairNames(void) {
@@ -97,7 +97,7 @@ static NSArray<NSArray<NSString *> *> *PrivatePairNames(void) {
     dispatch_once(&o, ^{ n = @[@[@"phone", @"number"], @[@"pass", @"code"], @[@"verify", @"code"], @[@"sms", @"code"]]; });
     return n;
 }
-// Whole words that mark the value as the owner's: Wi-Fi network names, mail addresses, PINs and one-time codes. A word counts only
+// Whole words that mark the value as the user's: Wi-Fi network names, mail addresses, PINs and one-time codes. A word counts only
 // whole (pinned, shipping, telemetry stay readable). Places are IsPlaceName's and IsLocationValue's: they hide a number without its
 // length.
 static NSArray<NSString *> *PrivateWordList(void) {
@@ -159,7 +159,7 @@ static BOOL LooksLikeCredential(id v) {
     return s.length >= 16 && [s rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location == NSNotFound;
 }
 
-// ---- names whose value is about the owner, on every channel ----
+// ---- names whose value is about the user, on every channel ----
 // Where they are, the lens prescription, their name, and the names they gave to devices. Not credentials: a number under such a name is
 // written as hidden, without its length.
 static BOOL IsPlaceName(NSArray<NSString *> *words) {
@@ -168,19 +168,19 @@ static BOOL IsPlaceName(NSArray<NSString *> *words) {
     for (NSString *w in words) if ([place containsObject:w]) return YES;   // also centerLatitude, latitudeDelta
     return NO;
 }
-// C41 (M3): a location given as a text, a number or a list of them ("location": "48.21,16.48", [48.21, 16.48]). A map, or a list that
+// A location given as a text, a number or a list of them ("location": "48.21,16.48", [48.21, 16.48]). A map, or a list that
 // holds maps, keeps its shape: its fields are judged by their own names (latitude, speed …).
 static BOOL IsLocationValue(NSString *key, id val) {
     if ([val isKindOfClass:NSDictionary.class] || ![Words(key) containsObject:@"location"]) return NO;
     if ([val isKindOfClass:NSArray.class]) for (id e in (NSArray *)val) if ([e isKindOfClass:NSDictionary.class]) return NO;
     return YES;
 }
-// A map that describes a device (the fields of RayNeo's device record): its "name" is the one the owner chose.
+// A map that describes a device (the fields of RayNeo's device record): its "name" is the one the user chose.
 static BOOL IsDeviceRecord(NSDictionary *map) {
     for (NSString *k in @[@"bondState", @"bleState", @"brState", @"mfiState", @"isConnected", @"isPair", @"glassesSn", @"mainBtMAC", @"deviceType"]) if (map[k]) return YES;
     return NO;
 }
-// text: in text traffic speed and direction are the owner's anywhere, elsewhere only beside a position.
+// text: in text traffic speed and direction are the user's anywhere, elsewhere only beside a position.
 static BOOL IsPrivateName(NSString *key, NSDictionary *map, BOOL text) {
     NSArray<NSString *> *words = Words(key);
     if (IsPlaceName(words) || [words containsObject:@"prescription"]) return YES;
@@ -219,10 +219,10 @@ static NSString *WithoutFileName(NSString *path) {
 }
 
 static NSString *RedactedMarker(NSUInteger len) { return [NSString stringWithFormat:@"<redacted len=%lu>", (unsigned long)len]; }
-// C41 (manager, 12-16): a hidden text that holds one of RayNeo's own fixed words for why an update stopped keeps those words beside its
-// length, so a flash day can be read: "<redacted len=45 stop=start_ack_timeout>". The list is closed. Each word is a fixed token of
-// RayNeo AI 1.0.37's update code, named with its place in APP-FOTA-1.0.37.md (re-1.0.7.22/app-specs-1/app-fota-client): the failure
-// taxonomy (device_not_connected .. transfer_session_failed, section 6), the download and its checks (ota_page_exit,
+// A hidden text that holds one of RayNeo's own fixed words for why an update stopped keeps those words beside its
+// length, so that a failed update can be read from the log: "<redacted len=45 stop=start_ack_timeout>". The list is closed. Each word is a fixed token of
+// RayNeo AI 1.0.37's update code, listed by where it uses them: the failure
+// taxonomy (device_not_connected .. transfer_session_failed), the download and its checks (ota_page_exit,
 // invalid_download_url, md5_check_failed, package_integrity_check_failed; the manifest checks file_missing .. validation_exception, which
 // RayNeo follows with a colon and a file name, of which only the word is kept), the start (start_ack_timeout,
 // transfer_start_delivery_uncertain), the glasses' failure event (glass_handle_files_failed), the check after the restart
@@ -344,7 +344,7 @@ static NSData *ListBytes(NSArray *a) {
 // The same for such a list.
 static NSDictionary *HiddenLockList(NSArray *a) { NSData *d = ListBytes(a); return d ? HiddenLockRecord(d) : nil; }
 
-// The owner's numeric user folder (user_<digits>) and app container UUIDs in paths are masked in every
+// The user's numeric user folder (user_<digits>) and app container UUIDs in paths are masked in every
 // recorded string, whatever its length.
 NSString *TIOWireLogScrubIdentifiers(NSString *s) {
     if (![s isKindOfClass:NSString.class] || s.length < 6) return s;
@@ -373,7 +373,7 @@ static NSString *RedactStringAt(NSString *s, int depth) {
     if (length < 7) return s;   // "id=" and the shortest value masked below
     static NSRegularExpression *authorization, *whole, *bearer, *jwt, *identity, *mac, *pair, *more, *nested; static dispatch_once_t o;
     dispatch_once(&o, ^{
-        // C41 (M4): an Authorization header's value is hidden whole, up to the end of its field or line (a quotation mark, a backslash, &, a
+        // An Authorization header's value is hidden whole, up to the end of its field or line (a quotation mark, a backslash, &, a
         // comma, ; } ] or a line break): "Basic <base64>" and "Bearer <token> more" alike, not only their first word. The name ends in
         // authorization (Proxy-Authorization, x_authorization; not authorizationStatus); group 1 is the value, the name stays.
         authorization = [NSRegularExpression regularExpressionWithPattern:@"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*authori[sz]ation(?![A-Za-z0-9_-]))\\\\?\"?[\\s]*[:=][\\s]*(?:Optional\\([\\s]*)*\\\\?\"?((?!<redacted)[^\"'\\\\\\r\\n&,;}\\]]+)" options:NSRegularExpressionCaseInsensitive error:nil];
@@ -381,7 +381,7 @@ static NSString *RedactStringAt(NSString *s, int depth) {
         // digit, +, / or = or a small letter before a capital in them, so "Basic settings changed" stays. A Bearer of any other eight or more
         // characters hides just them, as before.
         bearer = [NSRegularExpression regularExpressionWithPattern:@"\\b(?:Bearer|Basic)\\s+(?=[A-Za-z0-9._~+/=-]{8})(?=[A-Za-z0-9._~+/=-]*?(?-i:[0-9+/=]|[a-z][A-Z]))[^\"'\\\\\\r\\n&,;}\\]]*|\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}" options:NSRegularExpressionCaseInsensitive error:nil];
-        // C41 (M3): a MAC address in free text, six hex pairs with one kind of separator, not inside a longer run of them (addr:AA:BB:…
+        // A MAC address in free text, six hex pairs with one kind of separator, not inside a longer run of them (addr:AA:BB:…
         // and RayNeo-AA:BB:… are hidden; a seventh pair or a hex digit next to it is no MAC address).
         mac = [NSRegularExpression regularExpressionWithPattern:@"(?<![0-9A-Fa-f])(?<![0-9A-Fa-f]{2}[:-])[0-9A-Fa-f]{2}([:-])[0-9A-Fa-f]{2}(?:\\1[0-9A-Fa-f]{2}){4}(?![0-9A-Fa-f])(?![:-][0-9A-Fa-f]{2})" options:0 error:nil];
         jwt = [NSRegularExpression regularExpressionWithPattern:@"\\beyJ[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]*" options:0 error:nil];
@@ -396,7 +396,7 @@ static NSString *RedactStringAt(NSString *s, int depth) {
         // one branch for both (secret, secret.key): the first that fits stays, and the longer one is not tried any more.
         NSMutableArray<NSString *> *ids = [NSMutableArray new];
         for (NSArray<NSString *> *name in [IdentifierNames() arrayByAddingObjectsFromArray:PrivatePairNames()]) [ids addObject:[name componentsJoinedByString:@"[_.-]?"]];
-        // C41 (M3): PrivateWords and the place words as whole words of a name, where Words() would split it: at its start, after _ or -,
+        // PrivateWords and the place words as whole words of a name, where Words() would split it: at its start, after _ or -,
         // at a small-to-capital step (wifiSsid, userEmail) and before a capital that starts a word (SSIDName); and the same at the end
         // (pinCode, PIN_CODE). Case is compared only there, (?-i:…): pinned, shipping, latency, telemetry and LATENCY stay readable.
         // One look per run of name characters, from its start, (?>…), as for the credential words.
@@ -406,7 +406,7 @@ static NSString *RedactStringAt(NSString *s, int depth) {
         NSString *phoneNames = [NSString stringWithFormat:
             @"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*?(?-i:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))(?:%@)(?![A-Za-z0-9_-]))",
             [PhoneWordList() componentsJoinedByString:@"|"]];
-        // C41 (p5l3): credNames, the credential and identifier names, also go to the whole rule below; names adds the p5l words and places.
+        // credNames, the credential and identifier names, also go to the whole rule below; names adds the private words and places.
         NSString *credNames = [NSString stringWithFormat:
             @"(?<![A-Za-z0-9_-])_?id(?:entifier)?|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:token|secret(?:[_.-]?key)?|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api[_.-]?key|app[_.-]?key|access[_.-]?key|%@|serial(?:[_.-]?number)?|mac[_.-]?address|uuid)[A-Za-z0-9_-]*)"
              "|(?<![A-Za-z0-9_-])(?:(?:[A-Za-z0-9]+_)?(?:sn|mac|imei|udid)|address|bluetooth_?address)"   // whole names: not asn, machine or snapshot
@@ -427,23 +427,23 @@ static NSString *RedactStringAt(NSString *s, int depth) {
             @"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:(?:private|session|auth|(?:(?<![A-Za-z])sign|(?-i:(?<=[a-z0-9])Sign)))(?:[_.-]?key(?!board)| key(?![A-Za-z0-9]))"
              "|auth(?:[_.-]?code| code(?![A-Za-z0-9]))|bluetooth[ _.-]?address|device[ _.-]?(?:mac|sn)(?![A-Za-z0-9])"
              "|(?:serial number|(?:api|app|access|secret) key)(?![A-Za-z0-9]))[A-Za-z0-9_-]*)";
-        // C41 (p5l2): the contact, network, PIN and code names (PrivateWords, the phone words, PrivatePairNames) hide their whole value:
+        // The contact, network, PIN and code names (PrivateWords, the phone words, PrivatePairNames) hide their whole value:
         // spaces, ' and ; included, up to a double quotation mark, a backslash, &, a comma, } ] or a line break, so "phone: +1 555 123 4567",
         // "ssid: My Home Wifi" and "email: o'brien@example.com" go whole. Group 1 is the value, the name stays. It is found together with
         // pair, more and nested (below) and their ranges are hidden as one, so it never hides less than they do. Places keep the pair rule.
         NSMutableArray<NSString *> *pairNames = [NSMutableArray new];
         for (NSArray<NSString *> *name in PrivatePairNames()) [pairNames addObject:[name componentsJoinedByString:@"[_.-]?"]];
-        // C41 (p5l3, narrowed by p5l3b): and the secret names and the identifiers that wirelog.info.body says are replaced, when they END the
+        // So do the secret names and the identifiers that wirelog.info.body says are replaced, when they END the
         // name: token, password, passwd, cookie, secret, credential, signature, ticket, authorization, auth code, the api/app/access/secret/
         // session/private/auth/sign key names, device/account/user id, serial number, and sn and mac as words of their own (glassesSn,
         // device_mac; not asn). "token: abcd efgh" and "Cookie: sid=abcd1234; auth=efgh5678" go whole. A name with more words after it
         // (authorizationStatus, tokenCount, cookieEnabled) and bare id, identifier, address, uuid, imei and udid keep the pair rule, whose
         // value is one token: "id=2 at=copy" keeps "at=copy". Places stay on the pair rule too.
-        // C41 (p5l3c): a secret word may end the name with a plural s or a value suffix (cookies, credentials, secrets, tokenValue,
+        // A secret word may end the name with a plural s or a value suffix (cookies, credentials, secrets, tokenValue,
         // api_key_values); the identifiers (device/account/user id, serial number, sn, mac) take no suffix.
         NSString *credWhole =
             @"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*?(?:(?:token|passw(?:or)?d|cookie|secret|credential|signature|ticket|authori[sz]ation|auth[ _.-]?code"
-             "|(?:api|app|access|secret|session|private|auth|(?<![A-Za-z])sign|(?-i:(?<=[a-z0-9])Sign))[ _.-]?key)(?:s|[_.-]?values?)?"   // C41 (p5l3c): cookies, credentials, tokenValue
+             "|(?:api|app|access|secret|session|private|auth|(?<![A-Za-z])sign|(?-i:(?<=[a-z0-9])Sign))[ _.-]?key)(?:s|[_.-]?values?)?"   // Cookies, credentials, tokenValue
              "|(?:device|account|user)[ _.-]?id|serial[ _.-]?number|(?-i:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z]))(?:sn|mac))(?![A-Za-z0-9_-]))";
         NSString *wholeNames = [NSString stringWithFormat:@"%@|%@|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:%@)[A-Za-z0-9_-]*)|%@",
             [NSString stringWithFormat:wordShape, [PrivateWordList() componentsJoinedByString:@"|"]], phoneNames, [pairNames componentsJoinedByString:@"|"], credWhole];
@@ -472,8 +472,8 @@ static NSString *RedactStringAt(NSString *s, int depth) {
     }
     // First what any of these finds in the same text, so that none takes away a name or a value that another one needs and the union is
     // hidden: the value shapes (bearer, jwt, identity, mac: the whole match), the authorization and whole rules (their group 1) and pair,
-    // more and nested (group 3). C41 (p5l3): the value shapes were a pass of their own before, and a value that began with their marker
-    // was then skipped by the rest ("Authorization: Basic ab;cd" kept ";cd"). Then the second pass on what is left.
+    // more and nested (group 3). The value shapes are no pass of their own, because a value that begins with their marker
+    // would then be skipped by the rest ("Authorization: Basic ab;cd" would keep ";cd"). Then the second pass on what is left.
     // Most texts have no such name: for those it stays at two looks.
     for (int round = 0; round < 2; round++) {
         NSMutableIndexSet *hide = [NSMutableIndexSet new];
@@ -787,7 +787,7 @@ static BOOL IsPlainData(id data) {
 // beside the command and its arguments, and the command is listed here: requests, settings and states without a name, a place, a health value or a text.
 // Opened are, among others: generalStatus (prescription, name of the glasses), generalSettings, device_name_change, sync_user_name,
 // sync_account_info, focus_mode (hours), sync_time (time zone), set_ai_wakeup_word, glass_preview and sync_apps (apps), the analytics
-// reports, widget_uninstall and turbo_app_v1 (the name somebody gave a card or an app), and every card and configuration of the dashboard (mail, taxi, flight, weather, stocks, clocks, health, the owner's own cards).
+// reports, widget_uninstall and turbo_app_v1 (the name somebody gave a card or an app), and every card and configuration of the dashboard (mail, taxi, flight, weather, stocks, clocks, health, the user's own cards).
 // Add a command only after reading what it carries.
 static NSDictionary *LauncherFrame(NSData *frame) {
     static NSSet<NSString *> *plain, *records; static dispatch_once_t o;
@@ -1120,7 +1120,7 @@ static BOOL IsMarker(id v) {
     NSString *inner = [s substringWithRange:NSMakeRange(14, s.length - 15)];
     NSRange stop = [inner rangeOfString:@" stop="];
     if (stop.location == NSNotFound) return OnlyOf(inner, @"0123456789", 12);
-    // The C41 form: only words of the closed list after "stop=".
+    // Only words of the closed list after "stop=".
     NSArray<NSString *> *words = [[inner substringFromIndex:NSMaxRange(stop)] componentsSeparatedByString:@","];
     NSString *joined = [words componentsJoinedByString:@" "];
     return OnlyOf([inner substringToIndex:stop.location], @"0123456789", 12) && words.count <= 4 && [UpdateStopWordsIn(joined) isEqualToArray:words];
@@ -1372,7 +1372,7 @@ TIOWireLogChannelClass TIOWireLogClassifyChannel(NSString *channel) {
     for (NSString *t in @[@"rayneo", @"venus", @"voice_assistant", @"ask_ai", @"always_on"]) if ([l containsString:t]) { ours = YES; break; }
     if (!ours) return TIOWireLogChannelIgnored;
     // app_identity: the rayneo_app_identity/key channel of RayNeo AI 1.0.37 (a Keychain key per alias that signs a challenge).
-    // health: its rayneo_native_plugin/health_dashboard and health_dashboard_events channels carry what the Health app knows of the owner.
+    // health: its rayneo_native_plugin/health_dashboard and health_dashboard_events channels carry what the Health app knows of the user.
     // platform_integrity: its rayneo_platform_integrity/evidence channel (1.0.37), a proof of the phone and the app made for its registration.
     for (NSString *t in @[@"http", @"login", @"account", @"oauth", @"passport", @"auth", @"cloud", @"userinfo", @"push", @"analytics", @"arms_rum", @"app_identity", @"platform_integrity", @"health"])
         if ([l containsString:t]) return TIOWireLogChannelOpaque;
@@ -1983,7 +1983,7 @@ static Method CheckedSetter(NSString *selector, unsigned args) {
     return okReturn ? m : NULL;
 }
 
-// Both parts are kept apart (C41): one replaced setter is not a complete recorder. Recording may still run with one part, or
+// Both parts are kept apart: one replaced setter is not a complete recorder. Recording may still run with one part, or
 // with none (the bridge hook and sendOnChannel still record), but TIOWireLogHookParts tells the mark and the page it is incomplete.
 static atomic_int gHookParts;
 BOOL TIOInstallWireLogHook(void) {

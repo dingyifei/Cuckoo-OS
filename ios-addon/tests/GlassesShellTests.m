@@ -7,7 +7,7 @@
 // of other glasses, other sessions or other requests change nothing; SESSION opens once more; a gate refusal ends the session;
 // CLOSE on close, on the switch going off, and after the answer that was open; log by bytes from the end; peek32's one address;
 // the saved file's modes; the output as text or hex; a flash copy or backup refresh that starts mid-command, or before a SESSION
-// retry, stops every further request, CLOSE included (review round; run one case alone with its name as the argument).
+// retry, stops every further request, CLOSE included (run one case alone with its name as the argument).
 #undef NDEBUG
 #import "../GlassesShell.h"
 #include "../diagnostics.h"
@@ -200,7 +200,7 @@ static void Closing(void){
  // A session idle for its lease is not used again.
  CHECK(Run(TSH_CMD_VERSION,nil,0));uint32_t opens=Opens;Now+=TSH_LEASE_S;CHECK(Run(TSH_CMD_VERSION,nil,0)&&Opens==opens+1);
 }
-// What may change while a command is out (review round, BLOCKER 1 and FIX 2). Each starts with an idle shell, the switch on, no session.
+// What may change while a command is out. Each starts with an idle shell, the switch on, no session.
 static void Fresh(void){[Shell close];Pump();Copying=NO;Refresh=-1;Installing=NO;Front=YES;Peer=@"glasses-1";Mute=NO;Gate=TSH_R_OK;SessionRefusals=0;ServeLast=1;Shell.readOnlyOn=YES;
  if(!Files[@"/tmp/big"]){NSMutableData *big=[NSMutableData dataWithLength:70000];memset(big.mutableBytes,'q',big.length);Files[@"/tmp/big"]=big;}}
 // The glasses answer only the next n requests waiting.
@@ -258,7 +258,7 @@ static void ProcPath(void){
  Fresh();Mute=YES;CHECK([Shell run:TSH_CMD_LS path:@"/proc/1" arg:0]);Pump();Mute=NO;q=Sent(Out.count-1);r=(TSHReply){.session=q.session,.sequence=q.sequence,.op=q.op,.cmd=q.cmd,.result=TSH_R_PATH};
  CHECK([Shell consume:Event(Peer,r)]&&[Shell.problem isEqual:@"shell.result.path"]);   // only cat has the /proc rule
 }
-// NIT 3: the app leaves the front with a session open and no request: exactly one CLOSE goes out, by design (GlassesShell.h).
+// The app leaves the front with a session open and no request: exactly one CLOSE goes out, by design (GlassesShell.h).
 static void BackgroundClose(void){
  Fresh();CHECK(Run(TSH_CMD_VERSION,nil,0)&&Shell.session);NSUInteger from=Out.count;uint32_t closes=Closes;
  Front=NO;[Shell stop];Pump();CHECK(Out.count==from+1&&Sent(from).op==TSH_OP_CLOSE&&Closes==closes+1&&!Shell.session);
@@ -292,7 +292,7 @@ int main(int argc,char **argv){@autoreleasepool{
  Suite=[@"org.turboio.addon.shell.test-" stringByAppendingString:NSUUID.UUID.UUIDString];Out=[NSMutableArray new];Pending=[NSMutableArray new];Files=[NSMutableDictionary new];Args=[NSMutableArray new];
  NSURL *box=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:Suite]];
  Shell=Make();
- // Named cases alone (argv), after the switch: the review round's runs before and after its fixes.
+ // Named cases alone (argv), after the switch.
  struct {const char *name;void (*run)(void);} cases[]={{"copy",CopyMidCommand},{"refresh",RefreshMidCommand},{"retry",RetryWhileCopying},{"log-retry",LogRetry},{"proc-path",ProcPath},{"background-close",BackgroundClose}};
  if(argc>1){Switch();for(int a=1;a<argc;a++)for(unsigned i=0;i<sizeof cases/sizeof cases[0];i++)if(!strcmp(argv[a],cases[i].name)){cases[i].run();printf("case %s: PASS\n",argv[a]);}return 0;}
  Switch();Refusals();Commands();Answers();Closing();

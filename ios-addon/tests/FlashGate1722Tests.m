@@ -1,6 +1,6 @@
 // Glasses that run stock 1.0.7.22, through the real gate (ExperimentalOTAFlash.m, adapted by test.py like tmg4-wizard-1037) and the page's model
 // on the full 1.0.37 host, with a package table of its own over the files of stock 1.0.7.22: stock, and the same files as a TMG build, both for
-// 1.0.6.11 and 1.0.7.22. The rule is W4: the version read on this connection takes the place of the installer reading; a TMG build never goes
+// 1.0.6.11 and 1.0.7.22. The rule: the version read on this connection takes the place of the installer reading; a TMG build never goes
 // onto 1.0.6.11. argv: <stock 1.0.7.22 dir> <home root>. No device I/O.
 #import "TMG4WizardHost.h"
 #import "FullHostFixture.h"

@@ -331,9 +331,7 @@ class CommittedStringsTests(unittest.TestCase):
             'TDC1 测试卡 · 演示数据，未读取真实账户或 Mac','common.editor.dashboardPrompt','tmg8.card.detail',
             # Developer › Labs › Display phone (DisplayPhoneUI.m, DisplayPhoneSession.m).
             '保留TDP1传图测试。先在眼镜进入Cuckoo Display SID页面，再查询。原生导航请从导航页开启。本包的TNV1升级需另行明确授权，默认锁定。',
-            '等待查询 TDP1；以真实回执判断固件能力',
-            # Developer › Labs › Battery lab: the hold's rows are only there (BatteryInfoUI.m).
-            'battery.hold.unsupported'),
+            '等待查询 TDP1；以真实回执判断固件能力'),
         'firmware and OTA':(
             # The firmware page's installer row: it names the one build 1.0.7.22 goes over.
             'ota.installer.noCapability',),

@@ -1,7 +1,7 @@
 // "Pause music for the assistant": the stock answer player and our own spoken answers play under Playback with no
 // options (other audio pauses), and the session is deactivated with NotifyOthersOnDeactivation when the turn ends
-// (other audio may resume). Rules and the turn model: AssistantAudioCore.h. Static evidence for the stock player:
-// decomp si/carplay-audio-1.0.21/FINDINGS.md. What happens in a car is not established until the owner's car test.
+// (other audio may resume). Rules and the turn model: AssistantAudioCore.h, which also names the stock player's session
+// options, read from the RayNeo AI 1.0.21 binary. What happens in a car is not established.
 #import "AssistantAudio.h"
 #import "HostCompatibility.h"
 #import <AVFAudio/AVFAudio.h>

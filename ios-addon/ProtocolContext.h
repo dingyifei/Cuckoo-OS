@@ -7,7 +7,7 @@ void TIOProtocolObserveEvent(NSDictionary *event);
 // The gate. For our features, glasses that Cuckoo OS doesn't know aren't there: while it is closed, TIOProtocolPlugin() and
 // TIOProtocolDevice() answer nil. It is open while the pair RayNeo sends to has an entry in the memory of known glasses
 // (GlassesKnown.h), and always on a host that doesn't ask first (TIOHostAsksFirst). No message from the glasses opens it but the
-// answer to a status question that the owner tapped (TDGlassesAsk). Opening and closing post TIOProtocolDeviceDidChangeNotification.
+// answer to a status question that the user tapped (TDGlassesAsk). Opening and closing post TIOProtocolDeviceDidChangeNotification.
 BOOL TIOGlassesOpen(void);
 // Closing it makes the features forget what still runs on the glasses, so the flash check would find them idle. The check given here
 // is asked first, while they still know; one YES is kept until the app is closed. Main thread.

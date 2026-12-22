@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include "media_codec.h"
 /* TMG24 music from any app: the glasses' switch over business 15 (TMS: query, TMR: reply; media_codec.h). Modelled on
- * TIOLanguageFlagLink. It only reads the switch: the phone has no off switch and never sends a SET (C38, owner decision 4).
+ * TIOLanguageFlagLink. It only reads the switch: the phone has no off switch and never sends a SET.
  * Main queue only. The clock is monotonic seconds; send reports submission, not an ACK. A request waits 3 s for its reply; a
  * reply counts only when its deviceId is the current peer and its request and op are the ones in flight. Until the first
  * reply from the current peer, known is NO and on and live are off (TMR_LIVE_OFF). */
@@ -48,7 +48,7 @@ BOOL TIOMediaSupported(void);
  * status ask within its 3 s limit: stock firmware never answers it), @"checking" (connected, the first ask not yet sent or
  * still inside its limit); nil when supported. */
 NSString *TIOMediaUnsupportedReason(void);
-/* The glasses' stored switch: the current glasses' last reply, else on. The phone keeps no copy (C38). */
+/* The glasses' stored switch: the current glasses' last reply, else on. The phone keeps no copy. */
 BOOL TIOMediaSwitchOn(void);
 /* The link's status (TIOMediaSwitchLink.status) plus @"notUpdating": the glasses marked the feed stopped. */
 NSDictionary *TIOMediaSwitchStatus(void);
@@ -58,7 +58,7 @@ void TIOMediaRefresh(void);
 /* The Music page shown (YES) or hidden (NO). While shown and the glasses' last answer is on + WAITING, the switch is queried
  * again every 5 s (MediaRuntime.m). */
 void TIOMediaPageVisible(BOOL visible);
-/* Supported and the switch on: the music player takes the glasses' now playing, its only song source (C38). */
+/* Supported and the switch on: the music player takes the glasses' now playing, its only song source. */
 BOOL TIOMediaSourceAvailable(void);
 /* The complete track and the latest state, or nil without a complete track: title, artist, album (strings), duration_ms,
  * progress_ms (the position now), playing (BOOL), rate (double, signed), generation, truncated (TMN_TRUNC_* bits: the glasses cut

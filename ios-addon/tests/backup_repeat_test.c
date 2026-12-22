@@ -1,4 +1,4 @@
-/* C41 P5: Glasses runtime asks again by itself when the glasses ran out of time (td_backup_repeat_answer / _go, backup_word.c).
+/* Glasses runtime asks again by itself when the glasses ran out of time (td_backup_repeat_answer / _go, backup_word.c).
  * Each run below is fed answer by answer, the way the page feeds them: one go per AGAIN, then the next answer. "Requests" counts the
  * page's first question plus every go that said yes. */
 #include "backup_word.h"

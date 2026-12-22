@@ -60,7 +60,7 @@ static NSMutableDictionary<NSData *,id> *Events;   // the codec's messages by th
 void TIOStyleResearchCell(UITableViewCell *c){(void)c;} void TIOAttachInfo(UIViewController *v,NSString *t,NSString *b){(void)v;(void)t;(void)b;} void TIONotice(UIViewController *v,NSString *t,NSString *m){(void)v;(void)t;(void)m;}
 void TIOConfirm(UIViewController *h,NSString *t,NSString *m,NSString *a,BOOL d,void(^go)(void)){(void)h;(void)t;(void)m;(void)a;(void)d;(void)go;}
 NSDictionary *TIOExperimentalOTAFeedStatus(void){return @{};} BOOL TDPPhonePauseForOTA(void){return YES;}
-BOOL TIOFlashDumpRunning(void){return NO;}   // C41 (p5n): WireLogUI asks it before a recording starts
+BOOL TIOFlashDumpRunning(void){return NO;}   // WireLogUI asks it before a recording starts
 
 // ---- The host, as the gate reads it ----------------------------------------------------------------------------------------------
 static NSDictionary *Host;static const struct mach_header *Image;static NSString *Home;

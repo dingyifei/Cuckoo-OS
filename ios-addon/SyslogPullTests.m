@@ -15,7 +15,7 @@ int main(void){@autoreleasepool{
     // builder
     NSDictionary *r=TIOSyslogRequest();assert([r[@"businessId"] isEqual:@16]);
     const uint8_t want[4]={0xA1,0,0,0x12};assert([r[@"payload"] isEqual:[NSData dataWithBytes:want length:4]]);
-    // 0x13 / 0x14 as the glasses sent them on the device (C18 wire log, 2026-11-12): no A1 prefix.
+    // 0x13 / 0x14 as recorded from the glasses: no A1 prefix.
     NSDictionary *n=TIOSyslogParseNotice(Hex(@"130002c053726e7379736c6f675f32303236313131332d30322d34382d30312e6c7a340000000000000000000000000000000000000000"));
     assert([n[@"sub"] isEqual:@0x13]&&[n[@"size"] isEqual:@180307]&&[n[@"name"] isEqual:@"rnsyslog_20261113-02-48-01.lz4"]);
     NSData *dn=Hex(@"14726e7379736c6f675f32303236313131332d30322d34382d30312e6c7a340000000000000000000000000000000000000000");
@@ -68,7 +68,7 @@ int main(void){@autoreleasepool{
     assert(TIOSyslogProbeLines(Str(all)).count==7);
     assert(TIOSyslogProbeLines(Str(@"nothing here\n")).count==0&&TIOSyslogProbeLines(nil).count==0);
     NSMutableString *many=[NSMutableString new];for(int i=0;i<500;i++)[many appendString:@"OTS line\n"];assert(TIOSyslogProbeLines(Str(many)).count==200);
-    // crash-record presence lines (C35), as the glasses print them: one per needle, in order with the sensor lines
+    // crash-record presence lines, as the glasses print them: one per needle, in order with the sensor lines
     NSString *crash=@"[1.0] crash marker already reported: 0123456789abcdef\n"
         "[1.0] invalid log magic: ffffffff\nOTS ok\n[1.0] log_data_read: 155648 bytes\n"
         "need_dump_prev_panic: 1\nPrevious crash captured at 12.5 s\nCrash happened!!!\nplain\n";

@@ -1,4 +1,4 @@
-// C41 (p5n): the Wire log page does not start a recording while a flash copy runs (or the installer mark is read), the other way round
+// The Wire log page does not start a recording while a flash copy runs (or the installer mark is read), the other way round
 // from FlashDump's refusal (flashDump.problem.recording). The real page (WireLogUI.m) and recorder (WireLog.m); the flash copy, the
 // dialogs and the rest of the app are made up.
 #import <UIKit/UIKit.h>

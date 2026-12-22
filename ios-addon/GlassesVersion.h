@@ -12,7 +12,7 @@ typedef NS_ENUM(NSInteger,TIOGlassesSystem){
 TIOGlassesSystem TIOGlassesSystemFromVersion(NSString *osVersion);   // "Strix OS 1.0.6.11" or "1.0.6.11"
 void TIOGlassesVersionObserveEvent(NSDictionary *event);             // every messageReceived event, payload as NSData; tells GlassesKnown.h too
 TIOGlassesSystem TIOGlassesSystemNow(void);
-// Glasses known to run 1.0.7.22 take no card (E3, emulator 2026-12-17: business 15 answers "unsupported cmd: widget_install",
+// Glasses known to run 1.0.7.22 take no card (seen in the emulator: business 15 answers "unsupported cmd: widget_install",
 // business 24 drops the payload, rc=-138). Then the card editor, the developer dashboard, the A2UI test and the test bench's
 // cards are hidden. Unknown and 1.0.6.11 or earlier keep them; a version read later shows on the next reload.
 static inline BOOL TIOCardsRefusedByGlasses(void){return TIOGlassesSystemNow()==TIOGlassesSystem10722;}

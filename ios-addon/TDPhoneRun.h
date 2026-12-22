@@ -60,15 +60,15 @@ NSString *TDStatusEndingText(TDStatusEnding ending);
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(NSTimeInterval(^)(void))clock send:(BOOL(^)(TDCommand))send;
 /* The automatic question: refused while `open` says no. */
 - (BOOL)query;
-/* The question the owner tapped for (only TDGlassesAsk calls it); it doesn't ask `open`. While another status question is out that
+/* The question the user tapped for (only TDGlassesAsk calls it); it doesn't ask `open`. While another status question is out that
  * one counts as tapped, and nothing more is sent. NO: none is out. */
 - (BOOL)ask;
 @property(nonatomic,copy) BOOL(^open)(void);   /* nil: always */
 /* Called when a status question ends. build: the 64 hex digits of an answer ("blocked" names them too), nil for the other endings
- * and for an answer after a lost link. tapped: the owner asked for it. */
+ * and for an answer after a lost link. tapped: the user asked for it. */
 @property(nonatomic,copy) void(^ended)(TDStatusEnding ending,NSString *build,BOOL tapped);
 @property(nonatomic,readonly) TDStatusEnding ending;
-@property(nonatomic,readonly) BOOL tapped;        /* the owner asked the open or last status question */
+@property(nonatomic,readonly) BOOL tapped;        /* the user asked the open or last status question */
 @property(nonatomic,readonly) BOOL fileOverdue;   /* a command's file is under way for longer than TDStatusFileSeconds */
 @property(nonatomic,readonly) NSString *peer;     /* the glasses this session asks */
 - (BOOL)beginCalibration;

@@ -13,7 +13,7 @@
 static NSString *Fmt(NSString *key) { NSString *f = TIOText(key); return f; }
 
 // ---- recording pill: a click-through window above everything, shown while the recorder is active ----
-// While a handler setter is not hooked the pill says the recording is incomplete (C41), and grows to fit that text.
+// While a handler setter is not hooked the pill says the recording is incomplete, and grows to fit that text.
 static UIWindow *Pill;
 static UILabel *PillLabel;
 
@@ -80,7 +80,7 @@ NSString *TIOWireLogStatusLine(void) {
 }
 
 // ---- screen ----
-// SecCalls stands last: nothing of ours should go out before a tap, and this is where the owner sees it. The two counts are since the launch, recording or not.
+// SecCalls stands last: nothing of ours should go out before a tap, and this is where the user sees it. The two counts are since the launch, recording or not.
 enum { SecRecord, SecStart, SecFiles, SecCalls, SecCount };
 
 @interface TIOWireLogPanel : UITableViewController
@@ -131,7 +131,7 @@ enum { SecRecord, SecStart, SecFiles, SecCalls, SecCount };
         NSString *why = s[@"disabledReason"];
         NSString *detail = why.length ? [NSString stringWithFormat:Fmt(@"wirelog.stopped.error"), why]
             : [NSString stringWithFormat:Fmt(@"wirelog.status"), (unsigned long)[s[@"records"] unsignedLongLongValue], (unsigned long)[s[@"dropped"] unsignedLongLongValue], [s[@"file"] length] ? s[@"file"] : @"-"];
-        // Said whether or not it records, so the owner knows before switching it on (C41).
+        // Said whether or not it records, so the user knows before switching it on.
         NSString *incomplete = TIOWireLogIncompleteLine();
         if (incomplete) detail = [NSString stringWithFormat:@"%@\n%@", detail, incomplete];
         cell.detailTextLabel.text = detail;
@@ -164,7 +164,7 @@ enum { SecRecord, SecStart, SecFiles, SecCalls, SecCount };
     return cell;
 }
 // Turning recording on, now or at every launch, asks first: the switch goes back off and turns on only on Record.
-// Turning it off takes effect at once. C41: not while a flash copy runs (or the installer mark is read), the other way round from
+// Turning it off takes effect at once. Turning it on is refused while a flash copy runs (or the installer mark is read), the other way round from
 // FlashDump's refusal (flashDump.problem.recording); asked again on Record, since a copy may have started meanwhile.
 - (void)toggleRecording:(UISwitch *)sw {
     if (!sw.on) { TIOWireLogStop(); TIOWireLogUIInstall(); [self refreshStatus]; return; }

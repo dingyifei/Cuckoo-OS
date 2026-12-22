@@ -51,7 +51,7 @@ int main(int argc,char **argv){@autoreleasepool{
     TIOProtocolObserveLink(link(@"mfiStateChanged",@"connected",@"glasses-b",nil));TIOProtocolObserveLink(link(@"bleStateChanged",@"connected",@"glasses-b",@"true"));assert([lost isEqual:(@[@"glasses-a",@"glasses-b",@"glasses-b"])]&&TIOProtocolLinkState()==TIOProtocolLinkUp);
     [NSNotificationCenter.defaultCenter removeObserver:lostToken];
     NSLog(@"PASS: the glasses link follows the stock app's link events, unknown until the first");
-    // The caption setup for the RayNeo app: the same six keys check E4 sends, and all of them can be saved.
+    // The caption setup for the RayNeo app: exactly these six keys, and all of them can be saved.
     NSDictionary *setup=@{@"font_size":@2,@"content_width":@100,@"max_lines":@5,@"position":@"center",@"is_display":@YES,@"straight_view":@"original"};
     NSDictionary *own=TIOCaptionDefaultSetup(@"1.0.37");assert([own isEqual:setup]);
     NSDictionary *kept=TIOProtocolSanitize(@"subtitle",@{@"config":own});assert([kept[@"config"] isEqual:own]);

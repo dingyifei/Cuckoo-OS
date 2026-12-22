@@ -4,7 +4,7 @@ NS_ASSUME_NONNULL_BEGIN
 // thing back: a reminder's completion. No entitlement is needed; the host app's Info.plist already carries
 // NSRemindersFullAccessUsageDescription and NSRemindersUsageDescription (stock 1.0.21 and 1.0.37), and the addon runs
 // inside the host, so it shares the host's grant. It asks for access only when called to, with the host's own string.
-// Titles and list names are the owner's text: nothing here logs them.
+// Titles and list names are the user's text: nothing here logs them.
 typedef NS_ENUM(NSInteger,TIORemindersAccess){
     TIORemindersAccessNotDetermined=0,
     TIORemindersAccessDenied,

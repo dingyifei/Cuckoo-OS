@@ -38,7 +38,7 @@
 #define TD_CAP_BATTERY_LIMIT (1u<<14)
 #define TD_CAPS_TMG20 (TD_CAPS_TMG19|TD_CAP_BATTERY_LIMIT)
 /* TMG24: music from any app (the TMS:/TMR: switch and turbo_media_v1). Phones before C37 refuse a status with this bit,
- * so C37 goes on the phone before TMG24 is flashed (phone_pins). */
+ * so TMG24 needs at least C37 on the phone (phone_pins). */
 #define TD_CAP_PHONE_MEDIA (1u<<15)
 #define TD_CAPS_TMG24 (TD_CAPS_TMG20|TD_CAP_PHONE_MEDIA)
 /* Bits of the caps word above TMG24's. Every bit is listed once, in firmware/status-bits.json, which a test compares with

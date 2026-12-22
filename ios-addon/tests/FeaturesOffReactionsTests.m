@@ -1,4 +1,4 @@
-// C40: what the music code does by itself when the glasses send something. On a host without features none of it may reach the
+// What the music code does by itself when the glasses send something. On a host without features none of it may reach the
 // glasses, although no page was opened and no starter ran: three senders react to incoming messages alone.
 // argv: off | on. The real MediaRuntime.m, MediaRemote.m, MediaSwitch.m, MediaFeed.m, MusicPlayer.m, MusicBridge.m, the file
 // transport, TDPhoneBridge.m and ProtocolContext.m, without TIOMediaStart. The messages are handed straight to the readers, so this

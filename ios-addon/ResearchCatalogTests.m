@@ -157,8 +157,8 @@ static NSSet<NSString *> *OldKeys(void) {
 // the ones added on purpose: Camera counters holds what the camera page printed, testReplies is the test responder that
 // Answer with no longer lists, Charge limit opens the Battery page's level list from Glasses, Battery lab holds the Battery page's
 // developer tools, and pauseMusic ("Pause music") is the switch for "Pause music for the assistant" (AssistantAudio.h).
-// Spotify sign-in (added in C11) went with the Spotify Web API in C38. Flash copy is the read-only flash dump.
-// Notification counts is the page of the notification ledger (NotifLedger.h). Hermes is the owner's own agent (HermesUI.h).
+// There is no Spotify sign-in. Flash copy is the read-only flash dump.
+// Notification counts is the page of the notification ledger (NotifLedger.h). Hermes is the user's own agent (HermesUI.h).
 // Glasses shell is the read-only command page (GlassesShell.h).
 static void CheckAccounting(NSString *profile) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
@@ -243,7 +243,7 @@ static void Check1037(void) {
         assert([TIOHubPageOfKey(key, profile) isEqual:row[@"page"]] == on && (TIOHubPageOfKey(key, profile) != nil) == on);
     }
     assert([rows isEqual:want]);
-    for (NSString *key in @[@"todoTest",@"imageRXLab",@"firmwareExport"]) assert(!RowForKey(rows, key) && !TIOHubPageOfKey(key, profile));   // off by decision, or not on this host
+    for (NSString *key in @[@"todoTest",@"imageRXLab",@"firmwareExport"]) assert(!RowForKey(rows, key) && !TIOHubPageOfKey(key, profile));   // off, or not on this host
     for (NSString *key in @[@"experimentalOTA",@"language",@"about",@"developer",@"diagnosticsRuntime"]) assert(RowForKey(rows, key));
     // Every page that has a row can be reached from Home, and none is an empty group.
     for (NSDictionary *row in rows) assert(TIOHubPathToPage(row[@"page"], profile));

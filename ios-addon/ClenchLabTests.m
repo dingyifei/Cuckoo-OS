@@ -655,7 +655,7 @@ static void TestIdleTimerSharing(void){
  Fake *f=NewFake(NO,NO);f.idle=YES;Now=0;TIOClenchSession *s=Started(f,NewRoot(),Defaults(),@"chew");assert(f.idle&&f.idleSets==0&&s.holdsIdleTimer);
  f.idle=NO;Now=1;[s tick];assert(f.idle&&f.idleSets==1);
  Now=2;[s lifecycleStop:@"app-inactive"];assert(!f.idle&&f.idleSets==2);NSDictionary *it=Manifest(s.directory)[@"idleTimer"];assert([it[@"outcome"] isEqual:@"restored"]&&[it[@"setByLab"] isEqual:@YES]&&[it[@"priorDisabled"] isEqual:@YES]);
- // Navigation still holds it at the end: untouched (before the fix the Lab wrote its saved "disabled" after nav ended).
+ // Navigation still holds it at the end: untouched (the Lab must not write its saved "disabled" after nav has ended).
  f=NewFake(NO,NO);f.idle=YES;Now=0;s=Started(f,NewRoot(),Defaults(),@"chew");Now=1;[s tick];Now=2;[s lifecycleStop:@"app-inactive"];
  assert(f.idle&&f.idleSets==0&&[Manifest(s.directory)[@"idleTimer"][@"outcome"] isEqual:@"left-to-other-holder"]);
  f.idle=NO;[s releaseIdleTimer];assert(!f.idle&&f.idleSets==0); // navigation ends later: stays enabled

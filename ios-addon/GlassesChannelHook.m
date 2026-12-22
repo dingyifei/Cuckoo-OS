@@ -46,7 +46,7 @@ static void (*PriorSend)(id,SEL,id,id,id);
 static id Get(id o,NSString *k){@try{return [o valueForKey:k];}@catch(NSException *e){return nil;}}
 static NSData *Data(id v){if([v isKindOfClass:NSData.class])return v;if([NSStringFromClass([v class]) isEqual:@"FlutterStandardTypedData"]){id d=Get(v,@"data");if([d isKindOfClass:NSData.class])return d;}return nil;}
 static BOOL Installed;static NSString *InstallFailure;
-// C41: RayNeo AI 1.0.37 keeps a glasses log task whose request failed, as "perhaps sent", until the glasses answer; 1.0.21 drops it.
+// RayNeo AI 1.0.37 keeps a glasses log task whose request failed, as "perhaps sent", until the glasses answer; 1.0.21 drops it.
 // The glasses never saw a request that the crash record fetch held back, so nothing would end that task before the app restarts. Its
 // Dart side gets one made-up "failed" answer for the pair instead, after ours. Through PriorSend, past our own readers: the open
 // fetch would take it for its own answer.
@@ -70,7 +70,7 @@ static BOOL RouteFileEvent(id event,BOOL(^consume)(NSDictionary *),void(^complet
  return YES;
 }
 #endif
-// Stock-traffic evidence (G2). Stock calls reach MethodHook with the FlutterResult
+// Stock-traffic evidence. Stock calls reach MethodHook with the FlutterResult
 // block that Flutter.framework (or the Runner) built; the addon's senders call
 // -handleMethodCall:result: on the captured plugin with their own blocks or nil.
 // So the origin is read from where the result block's invoke function lives, not

@@ -26,7 +26,7 @@ static NSString *TMPlayerTrackKey(NSDictionary *state){
 }
 // One line of our own in place of lyrics, in the language of the glasses. Its row keeps the key, so that it can be made again (renewOwnLine).
 static NSArray *OwnLine(NSString *key){return @[@{@"ms":@0,@"text":TIOGlassesText(key),@"key":key}];}
-/* One source of truth (owner decision 5, C38): the song on the page is the glasses' AMS feed, the song any app plays on this
+/* One source of truth: the song on the page is the glasses' AMS feed, the song any app plays on this
  * iPhone (MediaRuntime.m's TIOMediaNowPlaying), or the test bench's demo song. Lyrics come from lrclib (MusicLyrics.h), covers
  * from Apple's iTunes Search (CoverLookup.h), and play, pause, next and previous go to the glasses as TMQ1 op 3 (MediaRemote.h). */
 @implementation TMPlayer{
@@ -66,7 +66,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:@"TurboIOMusicCookiesV1",(__bridge id)kSecAttrAccount:@"netease"});
    [defaults setBool:YES forKey:@"TurboMusicNetEaseCleanedV1"];
   }
-  // The Spotify Web API integration is gone (C38, owner decision 5): its sign-in (the tokens in the keychain), Client ID and
+  // What an earlier release's Spotify Web API integration stored: its sign-in (the tokens in the keychain), Client ID and
   // redirect choice are removed once. No token is revoked online; the user can remove the app's access in their Spotify account.
   // Done only when the keychain answers that the item is gone (deleted, or never there): any other status (a locked keychain,
   // say) tries again at the next start. The lyrics switch (TurboSpotifyLyricsV1) is the user's own setting and stays.
@@ -358,7 +358,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
   });
  });}];
 }
-/* TMG25 controls (C38): a lens key on a song from the glasses goes to the glasses as TMQ1 op 3 with origin lens (MediaRemote.h),
+/* TMG25 controls: a lens key on a song from the glasses goes to the glasses as TMQ1 op 3 with origin lens (MediaRemote.h),
  * which write it to the iPhone as an AMS Remote Command for whatever app plays. The lens picked PLAY or PAUSE by the page's
  * playing flag, so they go as Play and Pause, never Toggle; NEXT and PREV as Next and Previous. The glasses already showed the
  * press (TMG25 lens feedback). Glasses that do not take op 3 (TMG24 and older: no answer to the probe) are sent nothing, and a
@@ -371,10 +371,10 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  BOOL busy=[TIOMediaRemoteState()[@"busy"] boolValue];
  _controlNote=TIOText(busy?@"music.control.busy":@"music.control.notReady");_controlNoteUntil=[self ownerTime]+3;[self controlChanged:nil];
 }
-/* TMG25 controls, the phone side of a glasses song (plan 3.3, owner decisions 3 and 12). A phone button asks the remote link for
+/* TMG25 controls, the phone side of a glasses song. A phone button asks the remote link for
  * op 3 with origin phone. Play and Pause flip the row's symbol at once (shownPlaying); the song's own state, which goes to the
  * lens, is never changed ahead of the glasses' answer, so the lens shows a phone button only when the iPhone accepted it. The
- * answer (TIOMediaRemoteDidAnswerNotification, a lens key's too) sets the status line: the owner's words Playing, Paused, Next,
+ * answer (TIOMediaRemoteDidAnswerNotification, a lens key's too) sets the status line: the words Playing, Paused, Next,
  * Previous when the iPhone accepted the command, else what kept it from acting. A refused Play or Pause rolls the symbol back.
  * VoiceOver hears a phone button's Next or Previous and every answer that did not act. */
 - (BOOL)glassesControls{

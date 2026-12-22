@@ -1,4 +1,4 @@
-// C41: Authorize in the flash wizard asks every page of ours whether it is idle, and makes none whose feature is off. The real flash gate
+// Authorize in the flash wizard asks every page of ours whether it is idle, and makes none whose feature is off. The real flash gate
 // (ExperimentalOTAFlash.m with test.py's host seams), the real TDPPhonePauseForOTA (test.py copies its text out of DisplayPhoneUI.m),
 // and the real music player, focus bridge and app bridge, which are the three that asking makes. The music player brings a timer,
 // observers, a keychain cleanup and the display diagnostics file with it. Camera, navigation, display session and Glasses runtime only
@@ -154,7 +154,7 @@ int main(void){@autoreleasepool{
  // Another thread is refused, as before.
  __block BOOL other=YES;dispatch_semaphore_t done=dispatch_semaphore_create(0);[NSThread detachNewThreadWithBlock:^{other=TDPPhonePauseForOTA();dispatch_semaphore_signal(done);}];dispatch_semaphore_wait(done,DISPATCH_TIME_FOREVER);CHECK(!other);
 
- // 2. One feature on: its page is asked, and made, as before C41; the others stay away.
+ // 2. One feature on: its page is asked, and made; the others stay away.
  All(NO);On[TIOFeature_apps]=YES;CHECK(Authorize()==Past&&MadeOnly(@[@"TAPPhoneBridge"]));
  All(NO);On[TIOFeature_focus]=YES;CHECK(Authorize()==Past&&MadeOnly(@[@"TAPPhoneBridge",@"TFFocusBridge"]));
  All(NO);On[TIOFeature_music]=YES;CHECK(Authorize()==Past&&MadeOnly(@[@"TAPPhoneBridge",@"TFFocusBridge",@"TMPlayer",@"TMMusicBridge"]));

@@ -3,13 +3,13 @@
 /* Developer > Glasses shell, Tier A, the phone side without UIKit (shell_codec.h has the wire). Eleven fixed commands that only
  * read on the glasses: version, uptime, free, df, ls, stat, cat, ps, log, peek32 and brstate. No free text goes out.
  *
- * One switch, "Read-only commands", stored (suite org.turboio.addon.shell, key readOnlyOn), off unless the owner turned it on.
+ * One switch, "Read-only commands", stored (suite org.turboio.addon.shell, key readOnlyOn), off unless the user turned it on.
  * Nothing is sent on a launch, a connection or a timer: only a tap on a command sends, and only while the switch is on.
  *
  * A command: OPEN when no session is open (the first command of the page), the path in PATH pieces when it takes one, then RUN
  * page by page until the glasses mark the last one or the command's cap is reached. One request at a time, 10 s for each answer.
  * CLOSE when the page closes or the switch goes off. Answers from other glasses, of another session or to another request are
- * dropped. The output lives in RAM only and goes when the page closes; saveTo: writes one file on the owner's tap.
+ * dropped. The output lives in RAM only and goes when the page closes; saveTo: writes one file on the user's tap.
  *
  * The phone refuses first (refusalForCommand:path:), the glasses again with their own gate. An update, the flash copy and the
  * backup refresh hold back every request, CLOSE included, not only a command's first: one that starts mid-command ends it, and a

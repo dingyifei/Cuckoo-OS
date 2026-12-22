@@ -27,7 +27,7 @@ static inline BOOL TIOMethodHookHopToMain(id call,dispatch_block_t again){
 // the wire log wraps the result (passive; a refused call is then recorded with the reply
 // below), the OTA guard decides (a guard that throws counts as a refusal), `decided` sees
 // that verdict (may be nil), an allowed stock teleprompter send is replaced by a new call
-// built from the checked snapshot (D5) and the wire log notes it, and a refused call is
+// built from the checked snapshot and the wire log notes it, and a refused call is
 // answered and stops here. Otherwise `allowed` runs the rest of the hook with the call to
 // forward and the result block to hand on. Returns YES when the call was refused.
 static inline BOOL TIOMethodHookGuardStage(NSString *wireChannel,id call,id result,void(^decided)(BOOL blocked),void(^allowed)(id call,id result)){

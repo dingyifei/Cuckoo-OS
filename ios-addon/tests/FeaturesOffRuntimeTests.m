@@ -1,8 +1,8 @@
-// C40: Glasses runtime, the one page that may still ask the glasses something on a host without features. The real page
+// Glasses runtime, the one page that may still ask the glasses something on a host without features. The real page
 // (TDPhoneUI.m, Mac Catalyst's UIKit), the real TDPhoneBridge.m, session and file transport and ProtocolContext.m.
 // argv: off | on | gate | look. Off: opening the page sends nothing and says so; one tap on Refresh status sends one file, the status question;
 // the language row, the wheel calibration, the collection, the integrity part and sharing are not there, and their commands do
-// not go out when the code behind them is called anyway; without an answer the page says what to do. On: the page as before C40.
+// not go out when the code behind them is called anyway; without an answer the page says what to do. On: the whole page.
 // look: the firmware wizard's look at the recovery backup (OTAWizardLook.m) and the one way to authorize, over the same real parts.
 // gate: every name is on as on 1.0.37 one day. What a tapped question's ending does to the gate, with the real memory of known glasses.
 #import "FeaturesOffHarness.h"
@@ -127,8 +127,8 @@ static void Gates(void){
  Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];StockConnects();Tap(0,0);CHECK(Calls.count==calls+1&&[Page valueForKey:@"runtime"]==session());
  // 10. No word of the file: RayNeo may still hold it, so it is stuck after 15 s, the wizard stays shut and the entry stays.
  Known(YES);Spin(16.5);CHECK(session().ending==TDStatusStuck&&TIOGlassesOpen()&&!TDDiagnosticsPauseForOTA()&&TDGlassesAsk()==TDAskedNotNow);FileDone();CHECK(TDDiagnosticsPauseForOTA());
- // 11. C41 P5 (p5f): on this host the page asks nothing by itself, and an automatic answer that ran out of time starts no repeat; the
- //     owner's tapped one does, one question about 1 s later, and the page says how far the check got. The same count again ends the
+ // 11. On this host the page asks nothing by itself, and an automatic answer that ran out of time starts no repeat; the
+ //     user's tapped one does, one question about 1 s later, and the page says how far the check got. The same count again ends the
  //     run with the ran-out-of-time text.
  [Page viewWillAppear:NO];Spin(1.2);calls=Calls.count;
  Backup=0;Time=YES;Present=3;CHECK(TDGlassesCapsRefresh()&&Calls.count==calls+1);FileDone();Answer(0);Spin(3.2);CHECK(Calls.count==calls+1);
@@ -182,7 +182,7 @@ static void Looks(void){
  CHECK([TIOOTALookFirmware() isEqual:@"Not known"]);CHECK(Says(@"ota.look.none")&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);GoOnNow();CHECK(!Can());
  CHECK(Calls.count==0&&!TIOOTALookCheck());FileDone();Spin(4.2);CHECK(Says(@"ota.look.silent"));GoOnNow();CHECK(!Can());   // a check before the version is read shows its result
  [memory versionRead:@"1.0.6.11" pair:Peer];CHECK(Says(@"ota.look.silent")&&[GoOn() isEqual:@"ota.look.goOn"]&&!Can()&&[Refused(YES) isEqual:changed]&&Calls.count==1);
- // 2. Original firmware: silent, then the owner goes on.
+ // 2. Original firmware: silent, then the user goes on.
  CHECK(!TIOOTALookCheck()&&Calls.count==2);FileDone();Spin(4.2);CHECK(Says(@"ota.look.silent")&&!Can());GoOnNow();CHECK(Can());
  // 3. The file fails: its own text, and the choice stands. A tap that can't ask says why.
  CHECK(!TIOOTALookCheck());CHECK(!Can());FileEnds(NO);CHECK(Says(@"runtime.ask.notDelivered")&&Can());
@@ -197,7 +197,7 @@ static void Looks(void){
  // 5. While the confirm is open an automatic question goes out, and its answer says "running": refused both times. The gate isn't asked.
  CheckAnswers(TD_RF_VERIFIED);CHECK(Can()&&TDGlassesCapsRefresh());int asked=Authorized;CHECK([Refused(YES) isEqual:TIOText(@"ota.look.reading")]&&Wizard()[@"lookView"][@"check"]);
  Backup=TD_RF_RUNNING;FileDone();Answer(0);CHECK([Refused(YES) isEqual:changed]&&Says(@"ota.look.running")&&!GoOn()&&Authorized==asked);
- // 6. Stalled (C41): an automatic answer takes "Go on" away as a tapped one does. A tap on an open automatic question counts as tapped.
+ // 6. Stalled: an automatic answer takes "Go on" away as a tapped one does. A tap on an open automatic question counts as tapped.
  CheckAnswers(TD_RF_VERIFIED);CHECK(TDGlassesCapsRefresh());Backup=TD_RF_STALLED;FileDone();Answer(0);CHECK(Says(@"ota.look.running")&&!GoOn()&&!Can());
  NSUInteger calls=Calls.count;CHECK(TDGlassesCapsRefresh()&&!TIOOTALookCheck()&&Calls.count==calls+1&&!Wizard()[@"lookView"][@"check"]);FileDone();Answer(0);CHECK(Says(@"ota.look.running")&&!GoOn());
  // 7. "Blocked" names no backup and doesn't get old.
@@ -273,7 +273,7 @@ int main(int argc,char **argv){@autoreleasepool{
  // 6. The page goes and comes back: nothing is asked, the advice is still there.
  [Page viewWillDisappear:NO];Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];[Page viewWillAppear:NO];Spin(1.2);
  CHECK(Calls.count==2&&[Intro() isEqual:TIOText(@"ota.look.silent")]);
- // 7. C41 P5: a tapped answer that ran out of time asks nothing more here: without the runtime tools nothing goes out by itself.
+ // 7. A tapped answer that ran out of time asks nothing more here: without the runtime tools nothing goes out by itself.
  Backup=0;Time=YES;Present=3;Tap(0,0);CHECK(Calls.count==3);FileDone();Answer(0);Spin(3.2);CHECK(Calls.count==3);Backup=-1;Time=NO;Present=7;
  printf("PASS: features off: 0 calls on opening, one per tap, the status question alone (%u checks)\n",Checks);
 }return 0;}

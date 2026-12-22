@@ -1,7 +1,7 @@
 #import "TIOKit.h"
 #import "TIOLanguage.h"
 
-/* Sizes the reviewed drafts draw that are not tokens of their own, made from tokens. */
+/* Sizes the design drafts draw that are not tokens of their own, made from tokens. */
 static const CGFloat KitDisc=TIOHitMin+TIOSpace1/2;       /* 46 pt: the glasses disc on the status card */
 static const CGFloat KitStripDisc=TIOIconTile+TIOSpace1;  /* 34 pt: the icon disc on a running strip */
 static const CGFloat KitRing=TIOHitMin*2+TIOSpace6+TIOSpace1;   /* 116 pt: a battery gauge at the Large text size */
@@ -290,7 +290,7 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  _title=KitLabel(TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold),TIODesignColorLabel);
  _detail=KitLabel(TIODesignFont(TIODesignTextStyleFootnote),TIODesignColorLabelSecondary);
  UIStackView *text=KitStack(@[_title,_detail],UILayoutConstraintAxisVertical,0,UIStackViewAlignmentFill);
- // A strip that opens its page shows a chevron where End would be; with End, End holds that place (the reviewed draft).
+ // A strip that opens its page shows a chevron where End would be; with End, End holds that place.
  NSMutableArray<UIView *> *parts=[NSMutableArray arrayWithObjects:disc,text,nil];if(item.open&&!item.end)[parts addObject:KitChevron()];
  _info=[[TIOKitStripWords alloc]initWithArrangedSubviews:parts];_info.axis=UILayoutConstraintAxisHorizontal;_info.spacing=TIOSpace3;_info.alignment=UIStackViewAlignmentCenter;
  NSString *identifier=item.identifier?:[NSString stringWithFormat:@"kit-strip-%lu",(unsigned long)index];

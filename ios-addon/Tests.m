@@ -126,7 +126,7 @@ int main(void) { @autoreleasepool {
     NSURL *dir=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString]];
     TIOTranscriptArchive *a=[[TIOTranscriptArchive alloc] initWithDirectory:dir]; NSError *err=nil;
     assert(![a exportAt:NSDate.date error:&err]); err=nil;
-    // C41 (p5o): the journal is kept out of backups after its first write and after every rewrite (an atomic write drops the flag); its
+    // The journal is kept out of backups after its first write and after every rewrite (an atomic write drops the flag); its
     // folder is not.
     BOOL (^excluded)(NSURL *)=^BOOL(NSURL *u){NSNumber *v=nil;[[NSURL fileURLWithPath:u.path] getResourceValue:&v forKey:NSURLIsExcludedFromBackupKey error:nil];return v.boolValue;};
     NSURL *journal=[dir URLByAppendingPathComponent:@"final-transcripts.json"];

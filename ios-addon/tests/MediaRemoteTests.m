@@ -1,7 +1,7 @@
 // TMG25 controls for music from any app, the phone's op 3 client (MediaRemote.m) and its place in the runtime (MediaRuntime.m).
 // Part 1 drives a TIOMediaRemoteLink on a fake transport: the probe and support per link, silent glasses (TMG24) as "no
-// controls" and never an error, one command out, a new request id each, every result code of the firmware brief §7 and its
-// addendum §6 (LATE, BUSY after NO_ANSWER, NO_ANSWER "may still act", UNSUPPORTED with the list, NOT_READY why-bits, 0x85),
+// controls" and never an error, one command out, a new request id each, every result code of op 3
+// (LATE, BUSY after NO_ANSWER, NO_ANSWER "may still act", UNSUPPORTED with the list, NOT_READY why-bits, 0x85),
 // the phone's own time, no retry and no resend, and which replies count. Part 2 runs the real runtime (MediaRuntimeHarness.h):
 // the probe after the latch, once per link, again only when the Music page opens and the last answer is 30 s old; op 3 replies
 // kept away from the switch link; sends need the latch and no firmware stage but not the foreground. The firmware's own golden
@@ -118,9 +118,9 @@ static void LinkTests(void){
  CHECK([l send:TMQ_RC_PLAY origin:TMQ_FROM_PHONE]);c=WireAt(Wire.count-1);Advance(6);
  CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]);CHECK(l.busy);Advance(9.99);CHECK(l.busy);Advance(0.01);CHECK(!l.busy);
  CHECK([l consume:Reply(LinkPeer,c,TMR_OK,0,Listed,0x1f)]&&!l.busy);   // settle the link for the next case
- // 8c. TMR_STALE with status 0xfe (the TMG25 fix: "this older request id was not written again") proves nothing about the first
+ // 8c. TMR_STALE with status 0xfe ("this older request id was not written again") proves nothing about the first
  //     write and a real TMR_LATE may still follow: the command keeps the state it had, out or not, until its TMR_LATE or the
- //     phone's own time ends; nothing is resent. The manager's checked case: A NO_ANSWER, then STALE/0xfe, then A's real LATE.
+ //     phone's own time ends; nothing is resent. An example: A NO_ANSWER, then STALE/0xfe, then A's real LATE.
  //     P1 STALE/0xfe as the first answer: still out, still Pending, nothing posted. P2 after NO_ANSWER: still NoAnswer and out.
  NSUInteger stale0=Outcomes.count;
  CHECK([l send:TMQ_RC_PAUSE origin:TMQ_FROM_PHONE]);c=WireAt(Wire.count-1);sent=Wire.count;
@@ -170,7 +170,7 @@ static void LinkTests(void){
  l=Supported(Listed,0x1f);CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_LENS]);c=WireAt(1);outcomes=Outcomes.count;
  CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]&&l.busy);CHECK(Outcomes.count==outcomes+1&&[Outcomes.lastObject[@"outcome"] isEqual:@(TIOMediaRemoteNoAnswer)]);
  [l reset];CHECK(Outcomes.count==outcomes+1&&!l.busy&&!l.last);
- //     The same after the phone's own time and the glasses' later NO_ANSWER (R2): out until TMR_LATE, the reset posts nothing more.
+ //     The same after the phone's own time and the glasses' later NO_ANSWER: out until TMR_LATE, the reset posts nothing more.
  l=Supported(Listed,0x1f);CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_LENS]);c=WireAt(1);Advance(TIOMediaRemoteReplySeconds);
  CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]&&l.busy);outcomes=Outcomes.count;[l reset];CHECK(Outcomes.count==outcomes&&!l.busy);
  // Another peer without a reset forgets as well, and settles a command out the same way.

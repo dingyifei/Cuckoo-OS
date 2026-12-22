@@ -55,7 +55,7 @@ static NSString *Stamp(NSDate *date){NSDateFormatter *f=[NSDateFormatter new];f.
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refresh)];
     [self refresh];
 }
-// Auto Update can change while the owner is in RayNeo's firmware page; re-read on every return.
+// Auto Update can change while the user is in RayNeo's firmware page; re-read on every return.
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self updateSafety];}
 // While visible, re-read once a second (and at once on the hook's notification) so the
 // guard row turns green as soon as a stock rayneonet call has passed the hook.

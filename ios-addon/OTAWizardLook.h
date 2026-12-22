@@ -6,7 +6,7 @@
 NSDictionary *TIOOTALookInputs(void);
 /* "Check glasses": the tapped status question. nil when it is out, else why it isn't. */
 NSString *TIOOTALookCheck(void);
-/* The owner goes on without a good backup. `seen` is lookSeen of the inputs the page was drawn from when the owner tapped: the pair and the row.
+/* The user goes on without a good backup. `seen` is lookSeen of the inputs the page was drawn from when the user tapped: the pair and the row.
  * The question after the tap can stay open for long; if either is another one by then, nothing is chosen. */
 void TIOOTALookGoOn(NSDictionary *seen);
 /* The page shows that the question's file is stuck: its glasses have to be asked again after RayNeo's restart, or an automatic question

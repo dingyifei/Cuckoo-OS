@@ -17,7 +17,7 @@
 // Bounded loopback HTTP round-trip; call off main, never authorizes anything.
 - (BOOL)checkHealth;
 @end
-// status also carries foreignRequests (C40 stop 2: requests on the query addresses that are neither a firmware check
+// status also carries foreignRequests (the request stop: requests on the query addresses that are neither a firmware check
 // nor an app check, or name a field twice, or were refused for their method, headers or host; each also closes an open window), otherVersionQueries (firmware checks for
 // glasses the selected package does not accept, answered with no offer) and lastForeignRequest (kind, route, field
 // names; for a refused one refusedFor: malformed, host, encoding, length or method). In a wire-log build (TIO_WIRE_LOG=1) every request but the health probe is recorded as a native note

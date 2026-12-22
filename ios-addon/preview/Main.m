@@ -629,7 +629,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             else if (page) navigation=TIOCreateTurboHub(page);
             presented=navigation;
         } else if ([screen hasPrefix:@"kit-"]) {
-            // The shared building blocks (TIOKit.h) with the reviewed drafts' content: kit-home, kit-settings, kit-choice, kit-form.
+            // The shared building blocks (TIOKit.h) with example content: kit-home, kit-settings, kit-choice, kit-form.
             UIViewController *page=TIOPreviewKitController([screen substringFromIndex:4]);
             if ([page isKindOfClass:UINavigationController.class]) navigation=(UINavigationController *)page;
             presented=navigation;

@@ -1,5 +1,5 @@
 // TMG24 music from any app, the phone half: the TMN1 feed (join, generations, lost pages, split characters, state records,
-// envelope) and the TMS:/TMR: switch link (request and reply matching, timeout; a query only, never a SET from C38). Track
+// envelope) and the TMS:/TMR: switch link (request and reply matching, timeout; a query only, never a SET). Track
 // sets come from the glasses' own uplink scheduler (firmware media_uplink.c) through the shared codec, as the glasses send them.
 #import <Foundation/Foundation.h>
 #import "MediaFeed.h"
@@ -192,7 +192,7 @@ static NSDictionary *ReplyEvent(NSString *peer,TMQCommand q,uint8_t on,uint8_t r
  TMRReply r={q.request,q.op,on,result,live};uint8_t raw[32],wire[74];tmr_encode(raw,&r);tms_carrier(wire,raw,true);return Event(peer,[NSData dataWithBytes:wire length:74]);
 }
 static BOOL Is(LinkFixture *f,NSString *s){return [f.link.status[@"state"]isEqual:s];}
-// Every request a fixture's link sent is a QUERY with on 0: the link has no SET path (C38, owner decision 4).
+// Every request a fixture's link sent is a QUERY with on 0: the link has no SET path.
 static void OnlyQueries(LinkFixture *f){
  for(NSData *d in f.sent){uint8_t raw[32];TMQCommand q={0};CHECK(d.length==74&&tms_uncarrier(d.bytes,74,raw,false)&&tmq_decode(raw,32,&q));CHECK(q.op==TMQ_QUERY&&q.on==0);}
 }

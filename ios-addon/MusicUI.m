@@ -158,7 +158,7 @@
 - (NSString *)statusText {
     TMPlayer *player = TMPlayer.shared;
     NSString *text = [NSString stringWithFormat:@"%@ · %@", player.status ?: TIOText(@"music.nothing"), player.bridgeStatus ?: @""];
-    /* Every build: the any-app diagnosis under the status (C38 removed the wire-log footer that showed it before). */
+    /* Every build: the any-app diagnosis under the status. */
     NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : self.glassesSong ? nil : [self unsupportedDiagnosis];
     return diagnosis ? [text stringByAppendingFormat:@"\n%@", diagnosis] : text;
 }
@@ -198,8 +198,8 @@
 }
 
 /* Board order: now playing (the song from the glasses, or the feed's status alone), Glasses (incl. lyrics), Album covers (one
- * switch, with its own footer naming the service). The glasses' feed is the only song source (C38, owner decision 5: no
- * Spotify section). Music from any app has no switch on the phone (C38, owner decision 4), and the phone never sends the
+ * switch, with its own footer naming the service). The glasses' feed is the only song source (no
+ * Spotify section). Music from any app has no switch on the phone, and the phone never sends the
  * glasses a SET: the switch the glasses stored decides (TMG24 keeps an off stored by an earlier candidate, and the status line
  * then says so). */
 typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSectionGlasses, TMMusicSectionCovers,

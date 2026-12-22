@@ -208,8 +208,8 @@ static UIButton *TIOSheetButton(NSString *title, TIODesignButtonRole role, NSStr
 
 /* Where a choice list opens. On iOS 26 an iPhone action sheet is a popover at this rect. A scroll view's bounds move
    with its content, so a fixed point near the top of a table scrolled down lies above the screen and the list cannot
-   be seen (C31 fixed the same thing for the charge limit list). The anchor is 100 pt below the top of what is on
-   screen, under any bars: where it was before on a page that is not scrolled. */
+   be seen. The anchor is 100 pt below the top of what is on
+   screen, under any bars, scrolled or not. */
 static CGRect TIOChooseAnchor(UIView *view) {
     CGRect bounds=view.bounds;
     CGFloat top=CGRectGetMinY(bounds);

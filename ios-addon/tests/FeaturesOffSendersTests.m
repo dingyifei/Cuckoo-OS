@@ -1,4 +1,4 @@
-// C41: a sender whose feature is off on this host gets no connection (ProtocolContext.m, unchanged source).
+// A sender whose feature is off on this host gets no connection (ProtocolContext.m, unchanged source).
 // argv: off | on. Every sender takes the connection under its feature's name from TIOProtocolPlugin() and hands its message to it,
 // nine of them through TIOProtocolSendBusiness. Off: only the recorder's names are on, as on 1.0.37 at the start, and 0 calls go out;
 // on: each message is one call, and then with one name on at a time only that name's senders get through.

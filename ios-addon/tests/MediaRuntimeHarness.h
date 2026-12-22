@@ -1,8 +1,8 @@
 // The app around MediaRuntime.m for its host tests (MediaCapsGateTests.m, MediaLatchTests.m): the protocol, OTA and
 // presence hooks, a diagnostics status model behind the caps source, and virtual time. The runtime's timers go through
 // TIOMediaSetTimeSource, so a test advances the clock and runs every due timer in order (Advance): no wall-clock waits.
-// C37's stored copy of the switch is NO in the process's argument domain for the whole run (parallel runs of the same binary
-// cannot change it): C38 keeps no copy and must never read it. TMG25's remote commands (TMQ1 op 3, MediaRemote.m) are kept in
+// The copy of the switch that C37 stored is NO in the process's argument domain for the whole run (parallel runs of the same binary
+// cannot change it): the app keeps no copy and must never read it. TMG25's remote commands (TMQ1 op 3, MediaRemote.m) are kept in
 // RemoteSent, apart from the switch's and the counters' records in Sent, so the switch tests count what they always counted;
 // Business15 counts both.
 #import <Foundation/Foundation.h>
@@ -73,7 +73,7 @@ static NSUInteger Changes;
 static void HarnessStart(void){
  Sent=[NSMutableArray new];SentAt=[NSMutableArray new];RemoteSent=[NSMutableArray new];RemoteSentAt=[NSMutableArray new];Timers=[NSMutableArray new];Asks=[NSMutableArray new];
  NSUserDefaults *d=NSUserDefaults.standardUserDefaults;[d setVolatileDomain:@{@"TurboMediaAnyAppV1":@NO} forName:NSArgumentDomain];
- CHECK([d objectForKey:@"TurboMediaAnyAppV1"]&&![d boolForKey:@"TurboMediaAnyAppV1"]);   // C37's stored off, which C38 ignores
+ CHECK([d objectForKey:@"TurboMediaAnyAppV1"]&&![d boolForKey:@"TurboMediaAnyAppV1"]);   // C37's stored off, which the app ignores
  TIOMediaSetTimeSource(^double{return VNow;},^(double seconds,dispatch_block_t block){[Timers addObject:@[@(VNow+seconds),[block copy]]];});
  TIOMediaSetCapsSource(^uint32_t(double after){return !Stale&&StatusAt>=0&&StatusAt>=after&&[StatusPeer isEqual:Device]?StatusCaps:0;},
                        ^BOOL{if(Refusing)return NO;[Asks addObject:@(VNow)];if(RefreshCaps)Status(RefreshCaps);return YES;});

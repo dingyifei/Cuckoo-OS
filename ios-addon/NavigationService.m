@@ -589,8 +589,8 @@ static const NSTimeInterval kMusicWait=6,kMusicSettle=1;
 - (void)openAppleMapsAfterGlasses{
     self.openMapsPending=YES;self.openMapsAt=self.seams.clock();self.note=TIOText(@"nav.note.connectingMaps");[self changed];
 }
-// Handing the START to the file sender is not the glasses having it, and a refusal used to open Apple Maps at once, over
-// the message that said why the glasses stayed dark. So: open once the glasses answered OK, or after 8 s without an
+// Handing the START to the file sender is not the glasses having it, and Apple Maps opened on a refusal would cover
+// the message that says why the glasses stay dark. So: open once the glasses answered OK, or after 8 s without an
 // answer; stay here when they refused.
 - (void)handOffWhenReady:(NSTimeInterval)now{
     if(self.glassesTried&&!self.glassesStarted){

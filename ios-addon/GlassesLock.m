@@ -105,8 +105,8 @@ static NSString *ResultNote(unsigned op,unsigned result){
  if(caps){[self remember:peer on:NO];_silent=_lacks=[peer copy];return NO;}   /* a fresh sample without the bit: other firmware (not undecided either) */
  return [[_seen arrayForKey:@"lockPeers"]containsObject:peer];   /* no sample (stale, refused while locked) */
 }
-/* No caps sample and not remembered (first contact while the glasses are locked refuse the status read, device feedback
- * F2-1): only a QUERY may go out, and a valid reply proves the lock (consume: remembers the peer). */
+/* No caps sample and not remembered (first contact while the glasses are locked refuse the status
+ * read): only a QUERY may go out, and a valid reply proves the lock (consume: remembers the peer). */
 - (BOOL)probing{NSString *peer=_peerNow();return peer.length&&_caps&&_caps()==0&&!self.supported;}
 - (BOOL)undecided{return self.probing&&![_silent isEqual:_peerNow()];}
 - (BOOL)updating{return _updateStarted&&_updateStarted();}
@@ -122,7 +122,7 @@ static NSString *ResultNote(unsigned op,unsigned result){
 - (NSString *)note{return _note;}
 - (unsigned)lastOp{return _lastOp;}
 - (unsigned)lastResult{return _lastResult;}
-/* C41 (owner, 12-16): QUERY and MOTION_ON may also go out while only the foreground is missing (quiet); every other op keeps allowed. */
+/* QUERY and MOTION_ON may also go out while only the foreground is missing (quiet); every other op keeps allowed. */
 - (BOOL)allows:(unsigned)op{return _allowed()||((op==TLK_OP_QUERY||op==TLK_OP_MOTION_ON)&&_quiet&&_quiet());}
 - (BOOL)readyFor:(unsigned)op{double now=_clock();return _token&&[_peer isEqual:_peerNow()]&&[self allows:op]&&now>=_tokenAt&&now-_tokenAt<TIOLockTokenUseSeconds;}
 - (void)finish:(NSString *)note result:(unsigned)result{

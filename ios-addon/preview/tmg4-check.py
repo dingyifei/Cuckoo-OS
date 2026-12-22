@@ -46,8 +46,8 @@ BATTERY_SCREENS={'battery-ok':(('left','right'),(84,84),'needs'),'battery-right-
                  'battery-limit-off':(('left','right'),(80,80),'off')}
 # Developer › Battery lab: the hold, the log and the limit's details moved there from the Battery page.
 BATTERY_HOLD=('battery-holding',)   # TMG19 glasses during a 10 s hold (docs/battery-design.md §7)
-BATTERY_LOG=('battery-recording',)   # C29: the battery log recording, one sample taken
-# Raw values open: C30 TMG20 glasses holding both sides at the 80 % charge limit, TMG18 glasses (no hold, no chip flags) and
+BATTERY_LOG=('battery-recording',)   # The battery log recording, one sample taken
+# Raw values open: TMG20 glasses holding both sides at the 80 % charge limit, TMG18 glasses (no hold, no chip flags) and
 # TMG19 glasses whose right chip answers no register.
 BATTERY_LAB=('battery-lab','battery-lab-tmg18','battery-lab-right-unreadable')
 BATTERY_READINGS=('battery-readings','battery-readings-right-unreadable')   # All readings, behind the Battery page (TMG19)
@@ -166,7 +166,7 @@ FLASH_COPY={'flashcopy-new':(('No copy yet','尚无副本'),[['status','backup',
          '某一段尝试三次后仍未完整收到。如果通知或其他眼镜功能也停止响应，请在“设置”中关闭蓝牙，等待 10 秒后重新打开。切勿点按“解绑”“取消配对”“移除”或“忽略此设备”。然后再试。')),
     'flashcopy-installer-a':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None),
     'flashcopy-installer-b':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None)}
-# C41: the amount as c41(o2) writes it (flashDump.detail.amount): what is there, of the 58.1 MB, with a whole percent that reads 100
+# The amount (flashDump.detail.amount): what is there, of the 58.1 MB, with a whole percent that reads 100
 # only for a whole copy. Every screen of a started copy that hasn't changed under it shows it.
 FLASH_AMOUNT={'en':r'\d+\.\d MB of 58\.1 MB \((\d+) %\)','zh-Hans':r'\d+\.\d MB / 58\.1 MB（(\d+)%）'}
 FLASH_AMOUNT_SCREENS={'flashcopy-first':False,'flashcopy-refused':False,'flashcopy-running':False,'flashcopy-noanswer':False,'flashcopy-transfer':False,
@@ -452,7 +452,7 @@ def check_unavailable(screen,report,lang,stem):
     assert not re.search(r'[A-Z]{2,}[0-9]',text) and not re.search(r'\b(kit|battery|lock|hub)\.[a-zA-Z]',text),'a code or an untranslated key'+tag+': '+text
     assert (han(text) if lang=='zh-Hans' else not han(text)),'page language'+tag
 def check_lock(screen,report,lang,stem,size):
-    """The Glasses lock page (S4): one state card with the state, its one action and what the card's last action did, then one
+    """The Glasses lock page: one state card with the state, its one action and what the card's last action did, then one
     group with the feature switch and, while it is on, the two timers and Change PIN; a timer that was changed says where the
     change is, and only that row does."""
     phase,on,action,wrong=LOCK_SCREENS[screen];w=LOCK_WORDS[lang];tag=' in '+str(stem);sections=report['sections']
@@ -486,7 +486,7 @@ def check_lock(screen,report,lang,stem,size):
         fold,idle,pin=rows['lock-fold'],rows['lock-idle'],rows['lock-change-pin']
         assert all(r['accessory']==1 and r['axButton'] for r in (fold,idle,pin)),'value rows open their page'+tag
         assert idle['axLabel'].endswith(w['noMotion' if screen=='lock-nomotion' else 'idle']) and idle['axValue']==w['min']%5,'When idle'+tag+': '+idle['axLabel']+' '+idle['axValue']
-        assert w['motionUnsupported'] in idle['axLabel'],'C41: the head-motion line under When idle'+tag+': '+idle['axLabel']
+        assert w['motionUnsupported'] in idle['axLabel'],'the head-motion line under When idle'+tag+': '+idle['axLabel']
         value,state,_=LOCK_SAVES.get(screen,(5,None,5))
         assert fold['axValue']==(w['min']%value+(', '+w[state] if state else '')),'After folding'+tag+': '+fold['axValue']
         if state=='notSaved':
@@ -1096,9 +1096,9 @@ def check_tiles(screen,report,lang,stem):
     assert not any(r['movable'] for r in custom) and custom[-1]['switchOn'] is None and custom[-1]['accessory']==3,'the built-in order, not editable'+tag
 # Music (MusicUI.m): Screen timeout is a value row (music); its choice page (music-timeout); a song from another app with the TMG25
 # controls row (music-controls): Previous, Play or pause and Next, each a button of at least 44 pt that can be pressed, the middle one
-# reading the shown state, and the status line starting with the owner's word for the accepted command. Both pages end the Glasses
+# reading the shown state, and the status line starting with the word for the accepted command. Both pages end the Glasses
 # group with Lyrics lead, a stepper at its default.
-# Since C38 (owner decision 5) the page has no Spotify section and Developer has no Spotify sign-in: no Spotify word on the page.
+# The page has no Spotify section and Developer has no Spotify sign-in: no Spotify word on the page.
 MUSIC_SCREENS=('music','music-timeout','music-controls')
 MUSIC_WORDS={'en':{'timeout':'Screen timeout','choices':['Never','30 s','1 min'],'developer':'Developer',
                    'controls':['Previous','Play or pause','Next'],'playing':'Playing','lead':['Lyrics lead','0.5 s']},

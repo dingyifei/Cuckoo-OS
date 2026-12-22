@@ -1,4 +1,4 @@
-// Music while navigating (bug 3). Three layers, all against the unchanged phone sources and the byte-shared glasses runtimes
+// Music while navigating. Three layers, all against the unchanged phone sources and the byte-shared glasses runtimes
 // (nav_runtime.c = TNV1/TNR, music.c = TMU1):
 //   1. TNVSession pump interleaving on a fake clock: never two files in flight, STOP and urgent UPDATE never yield, the
 //      non-urgent slot is yielded once per window and music gets a turn within a bounded number of nav sends, 8 s deadline intact.
@@ -304,7 +304,7 @@ static void EndToEnd(void){
  // (b) Navigation page on screen: music OPEN is sent, the glasses answer BUSY, the player is not "blocked" and not failed.
  tn_init(&GN);GU=(TNUI){NULL,ok_avail,ok_enter,ok_render,ok_power,ok_leave};[Pending removeAllObjects];[Log removeAllObjects];
  assert(TNVStart(Frame(90,3)));assert(SpinUntil(3,^BOOL{return NavPageVisible()&&![TNVStatus()[@"busy"] boolValue];}));
- assert(!TNVPauseForOTA());   // the predicate that used to block showOnGlasses is false: a session is active
+ assert(!TNVPauseForOTA());   // the predicate that would block showOnGlasses is false: a session is active
  unsigned opensBefore=MusicOps[TM_OPEN];
  player.glasses=YES;
  assert(![player.status isEqual:blocked]);
@@ -383,7 +383,7 @@ static void BenchTests(void){
  assert(![player benchShowTitle:@"Demo song" artist:@"Bench" playing:NO positionMs:0 durationMs:TGB_LYRIC_DURATION_MS lyrics:TGBLyricRows(fixture)]);
  Spin(0.4);assert(!player.benchActive&&[player.status isEqual:blocked]&&Log.count==0);OTAStage=0;
  // A lens RESUME during a firmware stage, its request id repeated three times while no session is up (each copy reaches
- // the player since c37(75)): nothing is sent and no file is in flight. Back at stage 0, one more copy opens the page once.
+ // the player): nothing is sent and no file is in flight. Back at stage 0, one more copy opens the page once.
  ResetGlasses();OTAStage=2;
  for(unsigned i=0;i<3;i++){Route(MusicReply(TM_RESUME,TM_OK,0,0,0,0,66));Spin(0.1);}
  Spin(0.4);BOOL stageQuiet=Log.count==0&&!TMMusicFileInFlight();OTAStage=0;
@@ -397,7 +397,7 @@ static void BenchTests(void){
 }
 
 // T7: lens keys on the empty page (no song from the glasses): NEXT is acknowledged by the next CLOCK and asks for no op 3, and
-// nothing else plays it (C38: the Spotify Web API is gone).
+// nothing else plays it.
 static void EmptyPageKeys(void){
  ResetGlasses();TB=nil;FeedTrack=nil;
  TMPlayer *p=TMPlayer.shared;p.glasses=YES;assert(SpinUntil(2,^BOOL{return GM->active&&!TMMusicFileInFlight();}));Spin(.5);assert(!p.song);

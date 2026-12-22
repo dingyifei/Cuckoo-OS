@@ -19,7 +19,7 @@ static TIOFeature SenderOf(NSData *carrier){
  uint8_t raw[32];TLKCommand q;
  return tlk_uncarrier(carrier.bytes,carrier.length,raw,false)&&tlk_decode(raw,32,&q)&&q.op==TLK_OP_MOTION_ON?TIOFeature_stayUnlocked:TIOFeature_lock;
 }
-/* C41: a started update blocks the lock until the glasses have restarted (TIOLockFlashWatch). Read only: the flash gate is asked,
+/* A started update blocks the lock until the glasses have restarted (TIOLockFlashWatch). Read only: the flash gate is asked,
  * never changed. Stage 1 (authorized, nothing sent yet) blocks as before. */
 static TIOLockFlashWatch *FlashWatch(void){
  static TIOLockFlashWatch *watch;static dispatch_once_t once;
@@ -43,7 +43,7 @@ static TIOGlassesLockLink *Link(void){
  dispatch_once(&once,^{link=[[TIOGlassesLockLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
   return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&!FlashBlocks();
  } clock:^{return NSProcessInfo.processInfo.systemUptime;} caps:^uint32_t{return TDGlassesCaps();} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(SenderOf(data),15,data);}];
- /* QUERY and MOTION_ON also from the background (owner, 12-16); the rest needs the app in front. */
+ /* QUERY and MOTION_ON also from the background; the rest needs the app in front. */
  link.quiet=^BOOL{return !FlashBlocks();};
  /* Read only: what the flash gate reports (stage 2 and 3), until the glasses have restarted after it. */
  link.updateStarted=^BOOL{return [TIOOTAFlashStatus()[@"started"]isEqual:@YES]&&FlashBlocks();};
@@ -79,7 +79,7 @@ static void SendMotion(TIOGlassesLockLink *link,TIOLockMotion *motion,void(^done
   if(done)done();
  }];
 }
-/* The one automatic arming (TIOLockArming). open: known glasses (TIOProtocolDevice is nil otherwise, decision 15) that have shown
+/* The one automatic arming (TIOLockArming). open: known glasses (TIOProtocolDevice is nil otherwise) that have shown
  * the lock. */
 static TIOLockArming *Arming(void){
  static TIOLockArming *arming;static dispatch_once_t once;
@@ -91,7 +91,7 @@ void TIOGlassesLockStart(void){
  NSCAssert(NSThread.isMainThread,@"main only");static dispatch_once_t once;
  dispatch_once(&once,^{
   NSNotificationCenter *center=NSNotificationCenter.defaultCenter;
-  /* C41: arm again when the app becomes active, and when the link comes back up (same glasses, for example after a restart). */
+  /* Arm again when the app becomes active, and when the link comes back up (same glasses, for example after a restart). */
   [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[Arming() arm];}];
   __block NSUInteger upEpoch=0;
   [center addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
@@ -157,7 +157,7 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
 @implementation TIOLockCardFace
 @end
 
-/* The state card (S4): a symbol, the state and one line under it, and its one action: Lock now while unlocked, Unlock
+/* The state card: a symbol, the state and one line under it, and its one action: Lock now while unlocked, Unlock
  * glasses while locked, Read again before the glasses have answered. Under them the wrong tries with Dismiss (or a damaged
  * record) and what the card's last action did. The words are one VoiceOver element (lock-card); the action and Dismiss are
  * buttons of their own. */
@@ -380,7 +380,7 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
    UISwitch *toggle=TIOKitSwitchRow(c,TIOText(@"lock.row.worn"),self.motion.wanted,^(BOOL on){(void)on;});toggle.enabled=idle;
    [toggle addTarget:self action:@selector(wornChanged:) forControlEvents:UIControlEventValueChanged];
    BOOL failed=self.origin==LockFromWorn&&idle&&!(self.link.lastOp==TLK_OP_MOTION_ON&&self.link.lastResult==TLK_R_OK);
-   /* C41: else what the glasses' last reply says about head motion ("on", or "off since restart"). */
+   /* Else what the glasses' last reply says about head motion ("on", or "off since restart"). */
    NSString *state=self.link.known?TIOLockMotionLineId(m):nil;
    TIOKitRowSetDetail(c,self.motion.offAfterDrops?TIOText(@"lock.worn.offAfterDrops"):failed?self.link.note:state?TIOText(state):nil);break;}
   case RowChangePin:

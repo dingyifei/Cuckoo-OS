@@ -16,7 +16,7 @@ FOUNDATION_EXPORT NSDictionary *TMMusicHubFacts(void);
 FOUNDATION_EXPORT NSString *const TMMusicCoversKey;
 /* The Lyrics lead setting (NSUserDefaults, whole milliseconds; not stored: the default, MusicLead.h). */
 FOUNDATION_EXPORT NSString *const TMMusicLyricsLeadKey;
-/* Set once the player removed what the Spotify Web API integration stored (C38): its keychain sign-in, Client ID and redirect. */
+/* Set once the player removed what the Spotify Web API integration stored: its keychain sign-in, Client ID and redirect. */
 FOUNDATION_EXPORT NSString *const TMMusicSpotifyCleanedKey;
 /* TMG25 controls: posted (main queue) when a command's state changed for the Music page's controls row and status line;
  * userInfo @"announce": the words VoiceOver says for a phone button's answer, when there are any. */

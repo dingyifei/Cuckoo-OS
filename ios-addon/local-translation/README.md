@@ -2,7 +2,7 @@ English | [中文](README-zh.md)
 
 # Local translation and offline English captions · iOS 26+
 
-2026-09-24. An original implementation of the public OFFLINE-ENGLISH-05 build. It offers **Apple local translation, Hy-MT2 local translation, or English only**. It runs on the iPhone and loads no large model on the glasses. It **needs no firmware flash and no service key**. No signed IPA and no model bundle are provided for download.
+An original implementation of the public OFFLINE-ENGLISH-05 build. It offers **Apple local translation, Hy-MT2 local translation, or English only**. It runs on the iPhone and loads no large model on the glasses. It **needs no firmware flash and no service key**. No signed IPA and no model bundle are provided for download.
 
 ## What it does
 

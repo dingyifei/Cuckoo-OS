@@ -1,4 +1,4 @@
-// C40: one installer reading on a host without features (RayNeo AI 1.0.37), from the tap to the answer, with both real ends at once:
+// One installer reading on a host without features (RayNeo AI 1.0.37), from the tap to the answer, with both real ends at once:
 // the connection hook (GlassesChannelHook.m), the router (DisplayPhoneUI.m) and ProtocolContext.m on one side, the reading
 // (InstallerCheck.m, InstallerMark.m, FlashDump.m, its wiring in FlashDumpUI.m) and the status question (TDPhoneBridge.m) on the other.
 // FeaturesOffHookTests.m runs the hook with a stand-in for the reading, InstallerCheckTests.m the reading with a stand-in for the hook.

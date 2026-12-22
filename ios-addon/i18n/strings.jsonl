@@ -60,7 +60,7 @@
 {"key":"battery.hold.status.off","en":"Not holding","zh":"未暂停"}
 {"key":"battery.hold.status.on","en":"Holding, %@ s left","zh":"暂停中，剩余 %@ 秒"}
 {"key":"battery.hold.unsafe","en":"The glasses refused: a side's discharge block (BlockDis) is on, or its setting could not be read. Do not use the hold on these glasses; report the Battery page values.","zh":"眼镜拒绝了请求：某一侧的放电阻断（BlockDis）已开启，或无法读取该设置。请不要在这副眼镜上使用暂停功能，并报告电池页面的数值。"}
-{"key":"battery.hold.unsupported","en":"The charge hold needs TMG19 on the glasses.","zh":"暂停充电需要眼镜使用 TMG19。"}
+{"key":"battery.hold.unsupported","en":"The charge hold needs newer firmware on the glasses.","zh":"暂停充电需要更新的眼镜固件。"}
 {"key":"battery.info.title","en":"About the battery","zh":"关于电池"}
 {"key":"battery.limit.blocked","en":"The glasses refused: they are not paired and connected, or an update is running. A refused request also turns the limit off on the glasses until the phone sends it again.","zh":"眼镜拒绝了：未配对连接，或正在更新。被拒绝的请求也会让眼镜关闭充电上限，直到手机再次发送。"}
 {"key":"battery.limit.charger.asked","en":"%1$@; asked %2$@ s ago, answered %3$@","zh":"%1$@；%2$@ 秒前询问，回答 %3$@"}
@@ -3196,8 +3196,8 @@
 {"key":"ota.look.changed","en":"The recovery backup has to be checked again.","zh":"需要重新检查恢复备份。"}
 {"key":"ota.install.refused","en":"The glasses refused the update. Nothing was installed. Close RayNeo completely and open it again, then check the recovery backup.","zh":"眼镜拒绝了这次更新，未安装任何内容。请完全关闭并重新打开 RayNeo，然后检查恢复备份。"}
 {"key":"ota.folder.title","en":"RayNeo's download folder","zh":"RayNeo 下载文件夹"}
-{"key":"ota.folder.unexpected","en":"Files that don't belong to this build: %@. Don't install: it would be refused. Nothing was deleted. Tap Export logs on the Wire log page, send us the log, and wait for our answer.","zh":"有不属于此安装包的文件：%@。请勿安装，安装会被拒绝。未删除任何文件。请在“通信记录”页面点“导出日志”，把日志发给我们并等待答复。"}
-{"key":"ota.folder.unreadable","en":"The folder can't be read. Don't install: it would be refused. Tap Export logs on the Wire log page, send us the log, and wait for our answer.","zh":"无法读取该文件夹。请勿安装，安装会被拒绝。请在“通信记录”页面点“导出日志”，把日志发给我们并等待答复。"}
+{"key":"ota.folder.unexpected","en":"Files that don't belong to this build: %@. Don't install: it would be refused. Nothing was deleted. To report it, tap Export logs on the Wire log page. Share the log only privately.","zh":"有不属于此安装包的文件：%@。请勿安装，安装会被拒绝。未删除任何文件。如需反馈，请在“通信记录”页面点“导出日志”。日志只应私下分享。"}
+{"key":"ota.folder.unreadable","en":"The folder can't be read. Don't install: it would be refused. To report it, tap Export logs on the Wire log page. Share the log only privately.","zh":"无法读取该文件夹。请勿安装，安装会被拒绝。如需反馈，请在“通信记录”页面点“导出日志”。日志只应私下分享。"}
 {"key":"hub.row.notifCounts","en":"Notification counts","zh":"通知计数"}
 {"key":"notifCounts.group.arrived","en":"Reached the glasses","zh":"已到达眼镜"}
 {"key":"notifCounts.total","en":"Notifications","zh":"通知"}

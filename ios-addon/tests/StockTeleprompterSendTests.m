@@ -50,7 +50,7 @@ NSUInteger TMG4StageOverride(void){return StageOverride;}
 - (NSString *)method{return _m;}
 - (id)arguments{return _a;}
 @end
-// Argument objects that answer differently from what they hold (E2/E3), or throw (E5).
+// Argument objects that answer differently from what they hold, or throw.
 @interface OddDict:NSDictionary
 @property NSDictionary *backing;@property NSInteger countValue;@property NSArray *enumKeys;@property NSString *flipKey;@property id flipValue;@property NSUInteger reads;@property NSString *throwOn;
 @end
@@ -261,7 +261,7 @@ static void PureCases(NSString *C){
     // Unreadable file: refused, not crashed.
     NSString *locked=At(@"user_508",Text(8));chmod(locked.UTF8String,0);Refuse(C,Args(locked,Lower));chmod(locked.UTF8String,0600);
 }
-// Edge cases from the D5 review (R2, E1-E5), recorded in the sweep like PureCases.
+// Edge cases, recorded in the sweep like PureCases.
 static void EdgeCases(NSString *C){
     NSString *(^At)(NSString *,NSData *)=^(NSString *user,NSData *bytes){return Put([NSString stringWithFormat:@"%@/Documents/%@/teleprompter/%@",C,user,Lower],bytes);};
     NSString *good=At(@"user_700",Text(64));Allow(C,Args(good,Lower));
@@ -297,14 +297,14 @@ static void EdgeCases(NSString *C){
     {NSString *p=At(@"user_711",Text(8));Allow(C,Args(p,Lower));Put(p,zip);Refuse(C,Args(p,Lower));
      Put(p,Text(8));Allow(C,Args(p,Lower));unlink(p.UTF8String);NSString *z=At(@"user_712",zip);assert(symlink(z.UTF8String,p.UTF8String)==0);Refuse(C,Args(p,Lower));unlink(p.UTF8String);
      Put(p,Text(8));Allow(C,Args(p,Lower));assert(rename(p.UTF8String,[p stringByAppendingString:@"-moved"].UTF8String)==0);Refuse(C,Args(p,Lower));}
-    // E3: the snapshot is fresh and immutable; a later change to the caller's dictionary does not reach it.
+    // The snapshot is fresh and immutable; a later change to the caller's dictionary does not reach it.
     {NSString *z=At(@"user_713",zip);NSMutableDictionary *m=[Args(good,Lower) mutableCopy];
      NSDictionary *snap=TIOStockTeleprompterSendSnapshotIn(C,@"rayneonet_sendFile",m,0);assert(snap&&snap!=m&&[snap isEqual:m]);
      NSMutableString *path=[good mutableCopy];m[@"filePath"]=path;snap=TIOStockTeleprompterSendSnapshotIn(C,@"rayneonet_sendFile",m,0);assert(snap);
      assert(snap[@"filePath"]!=path);[path setString:z];assert([snap[@"filePath"] isEqualToString:good]);
      m[@"filePath"]=z;assert(!TIOStockTeleprompterSendSnapshotIn(C,@"rayneonet_sendFile",m,0));
      [Bits appendString:@"1"];Cases++;}
-    // E2: subclasses and proxies are refused, honest or not: only Foundation's own classes pass.
+    // Subclasses and proxies are refused, honest or not: only Foundation's own classes pass.
     Refuse(C,Odd(Args(good,Lower)));
     {OddDict *o=Odd(Args(good,Lower));o.enumKeys=@[@"deviceId",@"filePath",@"taskId",@"offset"];Refuse(C,o);
      o=Odd(Args(good,Lower));o.countValue=3;o.backing=@{@"deviceId":@"d",@"filePath":good,@"taskId":Lower,@"extra":@1};o.enumKeys=@[@"deviceId",@"filePath",@"taskId"];Refuse(C,o);
@@ -315,12 +315,12 @@ static void EdgeCases(NSString *C){
         v=OS(m[key]?:@"");v.eqAlways=YES;m[key]=v;Refuse(C,m);}
     {OddString *mth=OS(@"rayneonet_sendFile");Expect(C,mth,Args(good,Lower),0,NO);
      mth=OS(@"rayneonet_upgrade");mth.eqAlways=YES;Expect(C,mth,Args(good,Lower),0,NO);}
-    // E5: anything that throws is a refusal, never an exception out of the check.
+    // Anything that throws is a refusal, never an exception out of the check.
     for(NSString *t in @[@"count",@"enum",@"objectForKey",@"isKind"]){OddDict *o=Odd(Args(good,Lower));o.throwOn=t;Refuse(C,o);}
     {NSMutableDictionary *m=[Args(good,Lower) mutableCopy];OddString *v=OS(good);v.throwOn=@"length";m[@"filePath"]=v;Refuse(C,m);
      OddString *mth=OS(@"rayneonet_sendFile");mth.throwOn=@"length";Expect(C,mth,Args(good,Lower),0,NO);
      OddString *ctr=OS(C);ctr.throwOn=@"length";Expect(ctr,@"rayneonet_sendFile",Args(good,Lower),0,NO);}
-    // E4: TIOOTAFileCallBlocked compares from the literal's side on a plain copy.
+    // TIOOTAFileCallBlocked compares from the literal's side on a plain copy.
     {OddString *liar=OS(@"rayneonet_upgrade");liar.eqAlways=YES;assert(TIOOTAFileCallBlocked(liar,YES,0));
      OddString *liar2=OS(@"rayneonet_sendFileX");liar2.eqAlways=YES;assert(TIOOTAFileCallBlocked(liar2,YES,0));
      assert(!TIOOTAFileCallBlocked(OS(@"rayneonet_sendFile"),YES,0));assert(!TIOOTAFileCallBlocked(OS(@"rayneonet_connect"),NO,0));
@@ -424,7 +424,7 @@ static void HostCases(BOOL downloadOnly){
         @{@"arguments":Args(lib,Lower)},
     ];
     NSData *query=[NSData dataWithBytes:"\x08\x01\x10\x01" length:4];
-    // E4: a method that claims to equal everything is judged by its characters on both paths.
+    // A method that claims to equal everything is judged by its characters on both paths.
     OddString *liar=OS(@"rayneonet_sendFile");liar.eqAlways=YES;
     NSDictionary *liarCall=@{@"method":liar,@"arguments":@{@"businessId":@17,@"deviceId":@"fixture-peer",@"payload":query}};
     NSData *start=[NSData dataWithBytes:"\x08\x01\x10\x04\x1a\x0a{\"Mode\":4}" length:16];
@@ -460,7 +460,7 @@ static void HostCases(BOOL downloadOnly){
         assert(TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@9,@"deviceId":@"fixture-peer",@"payload":start}}));
         assert(TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@265,@"deviceId":@"fixture-peer",@"payload":query}}));
     }
-    // E3: an allowed call hands back the checked snapshot; the forwarded call is built from the literal and that snapshot.
+    // An allowed call hands back the checked snapshot; the forwarded call is built from the literal and that snapshot.
     {NSMutableDictionary *mutableArgs=[Args(lib,Lower) mutableCopy];NSDictionary *snap=nil;
      BOOL blocked=TIOOTAFlashBlockCallSnapshot(@{@"method":[@"rayneonet_" stringByAppendingString:@"sendFile"],@"arguments":mutableArgs},&snap);
      // Every build guards file calls, whatever its flags, so there always is a snapshot.

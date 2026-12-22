@@ -76,9 +76,9 @@ static void Page(NSString *root){
  for(NSString *reason in @[@"VERIFIED",@"OLDER",@"NOT_COMPLETE",@"NOT_KNOWN",@"REFUSED"])assert(Count(page,[NSString stringWithFormat:@"case TD_BKR_%@:return TIOText(",reason])==1);
  // Running and stalled: wait, until the session says the 8 minutes are over; then the text of "not complete".
  assert(Count(page,@"case TD_BKR_RUNNING:case TD_BKR_STALLED:return TIOText([b[@\"overdue\"]boolValue]?@\"backup.reason.notComplete\":@\"backup.reason.running\");")==1&&!Count(page,@"backup.reason.stalled"));
- // C41: running out of time has its own sentence, with the count once the list was read.
+ // Running out of time has its own sentence, with the count once the list was read.
  assert(Count(page,@"case TD_BKR_TIME:return [b[@\"members\"]unsignedIntValue]?RuntimeFormat(/*i18n:id*/@\"backup.reason.time\",[b[@\"present\"]unsignedIntValue],[b[@\"members\"]unsignedIntValue]):TIOText(@\"backup.reason.timeList\");")==1);
- // C41 P5: the repeat runs on the page's 1 s timer only, asks only through query, and closing the page ends it.
+ // The repeat runs on the page's 1 s timer only, asks only through query, and closing the page ends it.
  assert(Count(page,@"[weak stepRepeat];[weak refresh];")==1&&Count(page,@"[self stepRepeat]")==0&&Count(page,@"[self.timer invalidate];self.timer=nil;[self endRepeat];")==1);
  assert(Count(page,@"td_backup_repeat_go(&_repeat,self.repeats&&self.timer!=nil,link,updating)&&[self.runtime query]")==1&&Count(page,@"td_backup_repeat_go(")==1);
 }

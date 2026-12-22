@@ -19,7 +19,7 @@ static NSData *OldFormat(TDCommand q,unsigned family,unsigned kind){
  uint32_t crc=td_crc(p,252);memcpy(p+252,&crc,4);return d;
 }
 static NSDictionary *Status(TDRuntimeSession *s){return s.status;}
-// C40: the one command a host without features may send (TDPhoneBridge.m Passes). Of the five commands of command.h only the status
+// The one command a host without features may send (TDPhoneBridge.m Passes). Of the five commands of command.h only the status
 // question is one; a changed, cut or lengthened copy of it is none either.
 static void StatusQuestionOnly(void){
  const TDCommand commands[]={{TDQ_START,7,1,600000},{TDQ_STOP,7,2,0},{TDQ_STATUS,7,1,0},{TDQ_KNOB_START,7,1,TK_MAX_LEASE_MS},{TDQ_KNOB_STOP,7,2,0}};unsigned passed=0;
@@ -287,7 +287,7 @@ static void Endings(void){@autoreleasepool{
  // A calibration command keeps its 3 s and ends no status question; a tap while it is out is refused.
  r=fresh();assert([r beginCalibration]&&![r ask]&&sent==1);[r fileDelivered];now=103;[r poll];assert(!r.pending&&!ends.count&&r.ending==TDStatusNotEnded);
 }}
-// C41 M1: fileOverdue counts from when the file under way left, not from the last status question. A collection run's START or STOP
+// fileOverdue counts from when the file under way left, not from the last status question. A collection run's START or STOP
 // (TDPhoneBridge.m send: sets fileBusy without a question) is not overdue at once, however old the last question is; it is after
 // TDStatusFileSeconds. A status question is overdue at the same moment as before.
 static void FileOverdue(void){
@@ -306,7 +306,7 @@ static void FileOverdue(void){
  // A delivered question without an answer: the file is done, so nothing is overdue; the question ends silent.
  now=5000;assert([r query]);now=5001;r.fileBusy=NO;[r fileDelivered];now=5000+TDStatusFileSeconds+TDAnswerSeconds;assert(!r.fileOverdue&&r.ending==TDStatusSilent);
 }
-// C41 (p5j2): a STOP queued behind a file in flight (TDPhoneBridge.m: pendingStop) goes out from that file's terminal callback, by send:
+// A STOP queued behind a file in flight (TDPhoneBridge.m: pendingStop) goes out from that file's terminal callback, by send:
 // -> fileStarted, while fileBusy is still YES; the callback then sets fileBusy=YES again. The STOP counts from its own start.
 static void QueuedStopOverdue(void){
  __block double now=100;TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return @"queued";} allowed:^BOOL{return YES;} clock:^{return now;} send:^BOOL(TDCommand q){(void)q;return YES;}];

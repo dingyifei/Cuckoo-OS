@@ -66,7 +66,7 @@ BOOL TIOOTAFileCallBlocked(NSString *method,BOOL scopedImage,NSUInteger stage){
 // from Documents.
 // Limits beyond the observed shape, kept on purpose: deviceId at most 256
 // characters, at most 20 digits after user_, file name a UUID in one case.
-// Where the bytes go, from a static decomp read only (not checked on the
+// Where the bytes go, read from the code only (not checked on the
 // device): the stock 1.0.5.5 business-0x11 receiver assembles the file in RAM
 // (at most 20 MiB, MD5-checked) and only business 0x14 consumes it, with about a
 // 1 MiB RAM cap; no storage write was found, but indirect calls were not
@@ -238,7 +238,7 @@ NSDictionary *TIOOTASelectedPackage(void){return TIOOTAPackageAt(TIOOTASelectedP
     NSDictionary<NSString *,NSData *> *_files;NSArray *_manifest;NSString *_device,*_failure,*_package,*_otaVersion;
     NSString *_revokedKind;   // "expired", "dropped", "again", "version" or "request": which page text goes with the reason below
     NSUInteger _grants;   // how many authorizations there were
-    NSString *_revoked;   // why an unused authorization ended by itself; kept until the next one, or the owner takes one back
+    NSString *_revoked;   // why an unused authorization ended by itself; kept until the next one, or the user takes one back
     NSTimeInterval _deadline;NSUInteger _stage,_slices,_bytes,_zipBytes;BOOL _versionSent,_manifestSent;
 }
 - (BOOL)prepareDirectory:(NSURL *)directory device:(NSString *)device uptime:(NSTimeInterval)now error:(NSError **)error{
@@ -282,7 +282,7 @@ NSDictionary *TIOOTASelectedPackage(void){return TIOOTAPackageAt(TIOOTASelectedP
         NSDictionary *f=TIOOTAFrame(payload);NSUInteger t=[f[@"type"] unsignedIntegerValue];id j=f[@"json"];NSData *binary=f[@"binary"];
         BOOL dict=[j isKindOfClass:NSDictionary.class],empty=dict&&[j count]==0&&!binary.length;
         // 1 = OS version, 2 = battery. Idle is 11, NOT 2: official 1.0.5
-        // failure recovery sent msgType=11 on 2026-09-21 at 17:38:03.477.
+        // failure recovery was seen to send msgType=11.
         // Allow its empty read even after a blocked start so the official
         // recovery loop can establish that no glasses transfer is active.
         if((t==1||t==2||t==11)&&empty)return YES;
@@ -380,7 +380,7 @@ BOOL TIOOTAFlashDisableAutoUpdate(void){
     [p synchronize];return YES;
 }
 static id Get(id obj,NSString *key){@try{return [obj valueForKey:key];}@catch(NSException *e){return nil;}}
-// Download-only host, 1.0.37/557 without its full-profile marker (G1). The refusal below is compiled in every
+// Download-only host, 1.0.37/557 without its full-profile marker. The refusal below is compiled in every
 // build and depends on no TIO_* flag. 04: on 1.0.37 an addon with 03 refuses nothing. Raise the
 // number, here and in the packager, the wrapper and the gate, whenever the guard covers more than before.
 NSString *const TIOOTADownloadOnlyGuardMarker=@"ota guard=DOWNLOAD-ONLY-GUARD-04; flag-independent; businessId above 255 refused; stock teleprompter sendFile allow-listed; business 9 refused except the empty version query";
@@ -426,7 +426,7 @@ BOOL TIOOTAFullHost(void){
 BOOL TIOOTARayNeoHost(void){return [NSBundle.mainBundle.infoDictionary[@"CFBundleIdentifier"] isEqual:@"com.rayneo.venus.pub"];}
 // A host whose OTA guard profile this build knows: 1.0.37/557, download-only or full.
 BOOL TIOOTAKnownHost(void){return TIOOTADownloadOnlyHost()||TIOOTAFullHost();}
-// ---- the C40 stops, checked before the download window opens and again at authorization; the request stop also at the start ----
+// ---- the stops, checked before the download window opens and again at authorization; the request stop also at the start ----
 static NSArray<NSDictionary *> *LastStops;
 NSURL *TIOOTAAppDownloadFolder(void){return [NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/ota"] isDirectory:YES];}
 // The text of the request stop, or nil when the server's count can be read and is 0.
@@ -636,7 +636,7 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     if(TIOOTAAlreadyRuns(package,reported)){Error(error,[NSString stringWithFormat:TIOText(@"ota.version.already"),reported]);return NO;}
     if(!device.length||!TIOOTAVersionFits(package,version,here)){Error(error,[NSString stringWithFormat:TIOText(@"ota.version.recheck"),package[@"acceptVersionsText"]]);return NO;}
     NSURL *dir=[NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:[@"Library/Application Support/ota/" stringByAppendingString:TIO_FW_OTA_FOLDER]] isDirectory:YES];
-    // The C40 stops, after the download: the selected package's members are read first, so a folder that holds other
+    // The stops, after the download: the selected package's members are read first, so a folder that holds other
     // bytes keeps its member message; then any foreign package, unrecognised request or unknown host refuses.
     if(!TIOCopyExperimentalOTAPayloads(dir,package,error))return NO;
     if(!TIOOTACheckStops(YES,error))return NO;

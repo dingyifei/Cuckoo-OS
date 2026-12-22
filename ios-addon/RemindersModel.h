@@ -12,10 +12,10 @@ NS_ASSUME_NONNULL_BEGIN
 //   priority   0 none, 1 (highest) ... 9 (lowest), EventKit's scale; 1 to 4 is "high", and only that is important
 //   occurrence only when it repeats: the date it stands at (TIORemindersOccurrence). Completing it moves it on to the next.
 //
-//   unchosen   YES in a read of every list, when the reminder's list is not one the owner chose. Ticks only: a row sent
+//   unchosen   YES in a read of every list, when the reminder's list is not one the user chose. Ticks only: a row sent
 //              before its list was switched off still finds it by id; the external identifier does not lead to it.
 //
-// The glasses' limits the plan keeps (stock 1.0.6.11, surveys 03 and 06a with their checks): at most 999 open to-dos
+// The glasses' limits the plan keeps (stock 1.0.6.11): at most 999 open to-dos
 // (more are dropped silently on the glasses), a stored title of at most 800 bytes, no due time, no repeat rule, no
 // list, no notes. eventID is read with strtoull, so any decimal up to 2^64-1 parses; the plan uses 53 bits so the ID
 // also survives a double in any JSON reader on the way.
@@ -79,7 +79,7 @@ FOUNDATION_EXPORT NSArray<NSDictionary *> *TIORemindersOfflineWrites(NSDictionar
 
 // Done rows a full push would leave on the glasses. A type 6 does not only carry the list: the glasses append back
 // every row they hold as done that is absent from the batch, when that row has an offline time or while their
-// keepForPage flag is set (stock 1.0.6.11, survey 06a A2 and its check). So a reminder ticked offline and then deleted
+// keepForPage flag is set (stock 1.0.6.11). So a reminder ticked offline and then deleted
 // on the phone, or one completed before today, would come back as a done row and stay. keepForPage cannot be seen from
 // the phone, so every done row of the reply that `plan` does not carry counts, with or without an offline time and
 // whoever sent it. Open rows do not: the type 6 drops them. Returns their eventIDs as NSNumbers, ascending and unique,

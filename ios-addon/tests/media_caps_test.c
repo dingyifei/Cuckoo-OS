@@ -1,4 +1,4 @@
-/* The caps rule for TMG24 (DESIGN-v2.1.md §8 test 7): this tree's ios-addon/diagnostics.c takes a TMG6 status with caps
+/* The caps rule for TMG24 (phones since C37): this tree's ios-addon/diagnostics.c takes a TMG6 status with caps
  * TD_CAPS_TMG24, and one with TD_CAPS_TMG20 (glasses on TMG20 to TMG23). The TMG24 bytes are the TMG20 status with bit 15
  * added to the caps word (offset 160) and the CRC (offset 252) redone; they must equal td_encode's own TMG24 status. */
 #include "diagnostics.h"

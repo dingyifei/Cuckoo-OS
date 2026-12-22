@@ -3,7 +3,7 @@ static const NSUInteger kMaxFile=16u<<20,kMaxLines=200,kMaxCrashLines=20,kMaxLin
 
 NSDictionary *TIOSyslogRequest(void){const uint8_t b[4]={0xA1,0x00,0x00,0x12};return @{@"businessId":@16,@"payload":[NSData dataWithBytes:b length:4]};}
 
-// Glasses -> phone on business 16, as seen on the device (C18 wire log, 2026-11-12):
+// Glasses -> phone on business 16, as recorded from the glasses:
 //   0x13 | file size, 4 bytes big-endian | name, 50 bytes NUL-padded   (55 bytes; "file announced")
 //   0x14 | name, 50 bytes NUL-padded                                  (51 bytes; "file sent")
 // There is no A1 prefix on these replies; only the phone's request (A1 00 00 12) has it.
@@ -111,7 +111,7 @@ NSArray<NSString *> *TIOSyslogProbeLines(NSData *text){
     NSString *s=[[NSString alloc]initWithData:text encoding:NSUTF8StringEncoding]?:[[NSString alloc]initWithData:text encoding:NSISOLatin1StringEncoding];
     if(!s)return @[];
     static NSArray *needles,*crashNeedles;static dispatch_once_t once;dispatch_once(&once,^{needles=@[@"sensor type:",@"LSM6DSO32",@"LSM6DSV16X",@"ST IMU",@"icm45608",@"mmc5603",@"W1160",@"W1161",@"[KNOB]",@"OTS",@"initHallStatus",@"hall init"];
-        // Whether the glasses hold a crash record (C35): read at every boot; the panic itself only on the first boot after it.
+        // Whether the glasses hold a crash record: read at every boot; the panic itself only on the first boot after it.
         crashNeedles=@[@"crash marker already reported",@"invalid log magic",@"log_data_read",@"need_dump_prev_panic",@"Previous crash captured",@"Crash happened"];});
     NSMutableArray *hits=[NSMutableArray new];__block NSUInteger sensor=0,crash=0;
     BOOL (^has)(NSString *,NSArray *)=^BOOL(NSString *line,NSArray *keys){for(NSString *k in keys)if([line rangeOfString:k].location!=NSNotFound)return YES;return NO;};

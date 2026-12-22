@@ -161,7 +161,7 @@ test('music packaging has no NetEase leftovers or URL-scheme registration',()=>{
 test('firmware candidate keeps the shared resource filename',()=>{const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8');assert.doesNotMatch(s,/TurboNavigationCandidate/);assert.equal(leakGuard.CANDIDATE_RESOURCE,'TurboWeReadCandidate.zip');assert.match(s,/path\.join\(app,CANDIDATE_RESOURCE\)/);});
 test('package does not ship decorative art',()=>{assert.ok(!fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8').includes('TurboIOArt'));});
 
-// WP7 opt-in wrapper contract: no signing, packaging, or device operations.
+// The opt-in wrapper contract: no signing, packaging, or device operations.
 import {execFileSync as appleExec} from 'node:child_process';
 test('Apple AI wrapper leaves flag-off package argv unchanged',()=>{
  const wrapper=fs.readFileSync(new URL('../scripts/turbo-package.sh',import.meta.url),'utf8');
@@ -487,7 +487,7 @@ test('no starter, hook or private start value runs without its name',()=>{
  assert.ok(client.includes('[data writeToURL:_waitingFile options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil]'));
  assert.equal(client.split('writeToURL:').length,2);
  for(const f of ['HermesTurn.c','HermesWire.m','HermesClient.m','HermesUI.m'])assert.doesNotMatch(src(f),/NSLog|os_log|printf|TIOWireLogNativeNote/,f);
- // C41: the teleprompter list hold (C34) is gone: nothing of it starts, and nothing holds a call back.
+ // No list hold: nothing of one starts, and nothing holds a teleprompter call back.
  assert.doesNotMatch(addon,/TIOListHold|ListHold\.h/);
  assert.equal(addon.split('TIOCaptionRunFixedProbeIfRequested()').length,2);assert.match(load,/\n            if\(TIOFeatureOn\(TIOFeature_captions\)\)dispatch_after\([^\n]*TIOCaptionRunFixedProbeIfRequested\(\);\}\);\n/);
  // The voice hooks stand behind `valid`, which starts with their name; what hangs on them asks for its own name too.
@@ -529,12 +529,12 @@ test('flat list hosts: no tiles, no gear, and only a row of the list opens',()=>
  const open=addon.slice(addon.indexOf('\n- (void)openKey:(NSString *)key {'),addon.indexOf('\n- (void)chooseAnswerMode {'));
  const check=open.indexOf('\n    if (!TIOHubPageOfKey(key,TIOHostProfile())) return;\n');assert.ok(check>0);
  const ask=open.indexOf('\n    if (TIOHubKeyUsesGlasses(key)) {[self askBefore:^{[weak showKey:key];}];return;}\n    [self showKey:key];\n}\n');assert.ok(ask>check);
- const cards=open.indexOf('\n    if (CardsRefused(key)) return;   // E3: glasses on 1.0.7.22 take no card (GlassesVersion.h)\n');assert.ok(cards>check&&ask>cards);   // C41: the card pages stay shut on 1.0.7.22
+ const cards=open.indexOf('\n    if (CardsRefused(key)) return;   // glasses on 1.0.7.22 take no card (GlassesVersion.h)\n');assert.ok(cards>check&&ask>cards);   // The card pages stay shut on 1.0.7.22
  assert.equal(addon.split('showKey:key]').length,3);   // no way to a page around the two checks
  for(const first of ['TIOFirmwareExportController()','TIOExperimentalOTAController()','TDDiagnosticsController()','TIOWireLogController()','performKey:key'])assert.ok(open.indexOf(first)>ask,first);
  const apple=open.indexOf('TIOAppleAIController()');assert.ok(apple<0||apple>check);
 });
-// C41: glasses that are connected but not asked yet. No host test links these pages; NavigationReconnectTests.m runs the trip's side.
+// Glasses that are connected but not asked yet. No host test links these pages; NavigationReconnectTests.m runs the trip's side.
 test('the hub and the Navigation page put the same question to glasses that are not asked yet',()=>{
  const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8'),addon=src('Addon.m');
  assert.match(addon,/\nBOOL TIOGlassesUnasked\(void\) \{return !TIOGlassesOpen\(\)&&TIOProtocolConnectedDevice\(\)\.length>0;\}\n/);
@@ -570,7 +570,7 @@ test('download-only host: Load installs only the guard hook and sends nothing on
  assert.equal([...addon.matchAll(/TIOLanguageFlagStart\(\)/g)].length,1);assert.match(load,/if\(TIOFeatureOn\(TIOFeature_glassesLanguage\)\)TIOLanguageFlagStart\(\);/);
  assert.equal([...addon.matchAll(/TIOClenchLabInstallRecovery\(\)/g)].length,1);assert.match(load,/if\(TIOFeatureOn\(TIOFeature_clench\)\)TIOClenchLabInstallRecovery\(\);/);
  // The guard row is green only when every part of the safety net is present. The
- // refusal is flag-independent (G1), so the predicate no longer asks for TIOOTAFlashBuild().
+ // refusal is flag-independent, so the predicate does not ask for TIOOTAFlashBuild().
  const guard=addon.match(/BOOL TIOHostDownloadOnlyGuardActive\(void\) \{([\s\S]*?)\n\}/);assert.ok(guard);
  for(const part of ['TIODownloadOnlyGuardActiveFor(TIOHostProfile(),TIOGlassesChannelHookInstalled(),[TIOOTAGuardStatus()[@"transportHookReady"] boolValue])','TIOOTADownloadOnlyHost()'])assert.ok(guard[1].includes(part),part);
  assert.doesNotMatch(guard[1],/\|\||TIOOTAFlashBuild/);
@@ -734,7 +734,7 @@ test('the list of senders against itself: one sender left out never goes unnotic
   const copy=new Map(text);copy.set(f,t.replace(/\bTIOProtocolDevice\(\)/,'TIOProtocolConnectedDevice()'));copies++;
   assert.throws(()=>checkSenders(copy),e=>[e.message,JSON.stringify(e.actual??'')].join().includes(f),f);
  }
- assert.equal(copies,26);   // InstallerCheck.m names it in a comment; ListHold.m was one until C41 removed the hold; GlassesShellUI.m is one
+ assert.equal(copies,26);   // InstallerCheck.m names it in a comment; GlassesShellUI.m is one
 });
 // Reminders on the glasses: the RayNeo app's to-do messages are held after the guard and the observers that learn the
 // plugin and the device, before the to-do snapshot and the prior method; ticks and answers are taken before the RayNeo app sees them.
@@ -767,7 +767,7 @@ test('MethodHook order: hop, stock evidence, wire log, guard, prior method',()=>
  const guardStage=once(body,'TIOMethodHookGuardStage(wireChannel,call,result,');
  const prior=once(body,'PriorMethod(self,cmd,forwarded,reply);');
  assert.ok(claim<hop&&hop<evidence&&evidence<guardStage&&guardStage<prior);
- // C41: no call is held back and sent later (the C34 teleprompter list hold is gone): the prior method runs in one place.
+ // No call is held back and sent later: the prior method runs in one place.
  assert.doesNotMatch(hook,/TIOListHold|ListHold\.h|ForwardKept/);
  assert.equal([...hook.matchAll(/PriorMethod\(/g)].length,1);
  // Nothing in MethodHook replaces the call or the result block; the evidence reads the stock block.
@@ -874,7 +874,7 @@ test('wirelog-absent.sh fails on a TIO_WIRE_LOG=1 build',()=>{
   assert.equal(piped.status,1,'the piped form should miss the match here, or this test proves nothing');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
-// C41: the REC pill and the Wire log page show what WireLog.m says about the hook (tests/WireLogHookTests.m checks those texts in
+// The REC pill and the Wire log page show what WireLog.m says about the hook (tests/WireLogHookTests.m checks those texts in
 // every hook state); the pill takes its text and VoiceOver label from there each second, the page its line on the first row.
 test('wire log: the REC pill and the page say when the recording is incomplete',()=>{
  const ui=fs.readFileSync(new URL('./WireLogUI.m',import.meta.url),'utf8');
@@ -888,7 +888,7 @@ test('wire log: the REC pill and the page say when the recording is incomplete',
  const hook=fs.readFileSync(new URL('./GlassesChannelHook.m',import.meta.url),'utf8');
  assert.match(hook,/\(void\)TIOInstallWireLogHook\(\);TIOWireLogMaybeAutoStart\(\);TIOWireLogUIInstall\(\);/);
 });
-// C41 (owner, 12-16): the lock page's link as GlassesLockUI.m builds it. tests/GlassesLockTests.m runs the link, TIOLockFlashWatch and
+// The lock page's link as GlassesLockUI.m builds it. tests/GlassesLockTests.m runs the link, TIOLockFlashWatch and
 // TIOLockArming; this checks that the page wires them: the foreground only for `allowed`, QUERY and MOTION_ON through `quiet`, a started
 // update blocking until the glasses restarted, `leave` on a real background, and the triggers of the automatic arming.
 test('lock: background head motion, the update block until a restart, and the arming triggers are wired',()=>{
@@ -904,7 +904,7 @@ test('lock: background head motion, the update block until a restart, and the ar
  assert.match(blocks,/NSString \*pair=TIOProtocolDevice\(\);/);
  assert.match(blocks,/\[FlashWatch\(\) blocks:pair started:YES pieces:\[flash\[@"validatedSlices"\] unsignedIntegerValue\] version:\[TIOGlassesKnown\.shared versionOf:pair\]\]/);
  assert.match(ui,/addObserverForName:TIOProtocolGlassesLostNotification object:nil queue:NSOperationQueue\.mainQueue usingBlock:\^\(NSNotification \*n\)\{\n   NSDictionary \*flash=TIOOTAFlashStatus\(\);\n   \[watch linkLost:n\.object started:\[flash\[@"started"\] isEqual:@YES\] pieces:\[flash\[@"validatedSlices"\] unsignedIntegerValue\]\];/);
- // The arming: known glasses only (TIOProtocolDevice is nil for others, decision 15), and its three triggers.
+ // The arming: known glasses only (TIOProtocolDevice is nil for others), and its three triggers.
  assert.match(ui,/open:\^BOOL\{return TIOProtocolDevice\(\)\.length>0&&TIOGlassesLockHubVisible\(\);\}/);
  const start=ui.slice(ui.indexOf('void TIOGlassesLockStart(void){'),ui.indexOf('typedef NS_ENUM(NSInteger,TIOLockRow)'));
  assert.match(start,/addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue\.mainQueue usingBlock:\^\(NSNotification \*n\)\{\(void\)n;\[Arming\(\) arm\];\}\]/);
@@ -913,14 +913,14 @@ test('lock: background head motion, the update block until a restart, and the ar
  // The worn row's line from the reply flag.
  assert.match(ui,/NSString \*state=self\.link\.known\?TIOLockMotionLineId\(m\):nil;/);
 });
-// C41: nothing takes the Home card's battery line any more (c41(o1)), so the card's levels are TIOBatteryCardLevels alone.
+// Nothing else uses the Home card's battery line, so the card's levels are TIOBatteryCardLevels alone.
 test('battery: the Home card reads its levels without a lineTaken switch',()=>{
  const ui=fs.readFileSync(new URL('./BatteryInfoUI.m',import.meta.url),'utf8'),addon=fs.readFileSync(new URL('./Addon.m',import.meta.url),'utf8');
  assert.match(ui,/\nvoid TIOBatteryCachedState\(NSInteger \*left,NSInteger \*right,NSString \*\*line\)\{\n TIOBatteryLink \*l=Link\(\);TIOBatteryLevels v=TIOBatteryCardLevels\(l\);/);
  assert.match(addon,/TIOBatteryCachedState\(&left,&right,&line\);/);
  for(const f of ['BatteryInfo.h','BatteryInfo.m','BatteryInfoUI.h','BatteryInfoUI.m','Addon.m'])assert.doesNotMatch(fs.readFileSync(new URL('./'+f,import.meta.url),'utf8'),/lineTaken|CardLevelsForLine/,f);
 });
-// C41: the glasses write 咕咕显示 and 咕咕导航 without a space since TMG27 (zhlabel(1)); the phone's own texts match. The release
+// The glasses write 咕咕显示 and 咕咕导航 without a space since TMG27; the phone's own texts match. The release
 // history (RELEASE.md, README-zh.md) keeps what those releases showed.
 test('the Chinese tile names have no space after 咕咕',()=>{
  const strings=fs.readFileSync(new URL('./i18n/strings.jsonl',import.meta.url),'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l));
@@ -1430,7 +1430,7 @@ with zipfile.ZipFile(out/'TurboIO-local-only.ipa','w') as z:
   stops(/release and host profile do not belong together/,all,{base:'1.0.6.11'});stops(/unexpected host profile/,all,{profile:'ios1037-download'});stops(/unknown full host profile/,all,{profile:'ios1021',asked:'ios1021'});
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
-// Creating a to-do by voice is off by decision. Nothing compiles TodoRuntime.m for the host, so its source is read: the
+// Creating a to-do by voice is off in this app. Nothing compiles TodoRuntime.m for the host, so its source is read: the
 // gate stands before everything the tool does, and nothing else names the stored switch, so nothing sets it.
 test('the assistant cannot create a to-do: its gate comes first, and no file sets the switch',()=>{
  const dir=new URL('./',import.meta.url),src=f=>fs.readFileSync(new URL(f,dir),'utf8'),runtime=src('TodoRuntime.m');

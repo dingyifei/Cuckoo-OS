@@ -1,5 +1,5 @@
-// C41: what language, "stay unlocked while worn", the charge limit and the battery levels send by themselves once glasses connect. The
-// owner's stored settings are there (C39's, as after the update), all four starters run, and nobody taps anything.
+// What language, "stay unlocked while worn", the charge limit and the battery levels send by themselves once glasses connect. The
+// user's stored settings are there (as after an update of the app), all four starters run, and nobody taps anything.
 // argv: gate | on | off.
 // gate: the names are on as on 1.0.37, the glasses are not known: 0 calls, not even the question for their abilities. They become known:
 // each starter sends its message. Their entry goes: silence again, also from the timers that were running. Known again: each sends again.

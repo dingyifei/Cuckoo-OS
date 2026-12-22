@@ -1,4 +1,4 @@
-// WP8 legacy reference: baseline transport, with test-only symbol names.
+// Reference: the transport that the shared one is compared with, with test-only symbol names.
 #import "LegacyFocusTransport.h"
 #import "focus.h"
 #import "display_carrier.h"

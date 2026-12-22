@@ -63,7 +63,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert(symlink([Outside stringByAppendingPathComponent:@"secret"].fileSystemRepresentation,P(@"Library/Application Support/ota/escape").fileSystemRepresentation)==0);
     assert(symlink([Outside stringByAppendingPathComponent:@"secret/secret.bin"].fileSystemRepresentation,P(@"Library/Application Support/ota/linked.bin").fileSystemRepresentation)==0);
     Dir(P(@"tmp"));assert(symlink([Outside stringByAppendingPathComponent:@"secret"].fileSystemRepresentation,P(@"tmp/ota").fileSystemRepresentation)==0);
-    // A 1.0.7 leftover: the Turbo candidate the old feed served, kept by the install over C13,
+    // A 1.0.7 leftover: the Turbo candidate the old feed served, kept by installs over older app builds,
     // older than everything else. With the real pinned ZIP it must be labelled a candidate.
     NSString *leftZip=P(@"Library/Application Support/ota/Strix_OS_1.0.5.5.zip"),*leftDir=P(@"Library/Application Support/ota/Strix_OS_1.0.5.5");
     if(argc>1)assert([NSFileManager.defaultManager copyItemAtPath:[NSString stringWithUTF8String:argv[1]] toPath:leftZip error:nil]);else File(leftZip,Bytes(500,13));

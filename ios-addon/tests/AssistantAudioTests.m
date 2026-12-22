@@ -12,7 +12,7 @@ static const TIOAASession Ours = {TIOAACategoryPlayback, true, 0};
 static const TIOAASession StockPlayer = {TIOAACategoryPlayAndRecord, true, 0x29};
 
 static void Rules(void) {
-    // The stock player's options are MixWithOthers | DefaultToSpeaker | AllowBluetoothA2DP (FINDINGS.md H6).
+    // The stock player's options are MixWithOthers | DefaultToSpeaker | AllowBluetoothA2DP.
     assert(TIOAAStockPlayerOptions == 0x29);
 
     // Someone else's microphone: Record, MultiRoute, and PlayAndRecord in any shape but the stock player's.

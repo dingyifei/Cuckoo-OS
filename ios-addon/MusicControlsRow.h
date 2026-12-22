@@ -1,5 +1,5 @@
 #import <UIKit/UIKit.h>
-/* The Music page's controls row for a song from another app (TMG25, C38): Previous, Play or Pause, Next, as three 44 pt buttons
+/* The Music page's controls row for a song from another app (TMG25): Previous, Play or Pause, Next, as three 44 pt buttons
  * (tags 0, 1, 2). It is built once and updated in place (symbol, enabled, VoiceOver value), so the page's 0.5 s refresh never
  * replaces a button under a finger or VoiceOver's focus. A press calls `pressed` with which = tag - 1: -1 Previous, 0 Play or
  * Pause (by what the row shows), 1 Next (TMPlayer -pressControl:). */
