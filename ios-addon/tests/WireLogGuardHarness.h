@@ -1,13 +1,15 @@
 // Wire log on, guard unchanged. Included by the guard sweeps (DownloadOnlyGuardTests.m and
 // StockTeleprompterSendTests.m) only when test.py builds them with -DTIO_WIRE_LOG=1.
 // The guard judges every TIOOTAFlashBlockCall(call) in the including file. The first 1,024 calls
-// and every 64th after them (WireHarnessSampled) run the hook's own
+// and every 64th after them, and every call made while WireHarnessAlways is set (the odd call shapes of a sweep, the
+// refusal note's test), run the hook's own
 // TIOMethodHookGuardStage (MethodHookStages.h: wire log wrap, guard with its @try, D5
 // forward, forwarded note, blocked reply) with a stub prior method that answers once.
 // It returns the guard's own verdict, so the sweep digest the file prints must equal the
 // digest of the builds without the recorder (test.py compares them).
 // The other calls go to the guard alone: the recorder redacts each record on its queue (about
 // 1 ms), the verdict is taken before that, and tests/WireLogTests.m tests the redaction.
+// They leave no refusal note: the hook's stage writes it, and the harness never does.
 // At exit it checks that the recorder recorded every sampled call and its answer, each
 // refused call with the guard's reply, dropped nothing and never switched itself off.
 #import "WireLog.h"
@@ -51,9 +53,10 @@ static void WireHarnessFinish(void){
     NSLog(@"wirelog harness: %lu calls recorded, %lu blocked replies recorded, %lu prior-method replies recorded, %lu forwarded calls recorded, %lu allowed snapshots without a FlutterMethodCall class",
         (unsigned long)WireHarnessCalls,(unsigned long)WireHarnessBlocked,(unsigned long)WireHarnessAllowed,(unsigned long)WireHarnessForwarded,(unsigned long)WireHarnessNoForwardClass);
 }
-static BOOL WireHarnessSampled(void){static NSUInteger seen;NSUInteger n=seen++;return n<1024||n%64==0;}
+static BOOL WireHarnessAlways;
+static BOOL WireHarnessSampled(void){static NSUInteger seen;NSUInteger n=seen++;return WireHarnessAlways||n<1024||n%64==0;}
 static BOOL WireHarnessBlockCall(id call){
-    if(!WireHarnessSampled()){BOOL refused=TIOOTAFlashBlockCall(call);if(refused)TIOOTAFlashNoteRefused(call);return refused;}
+    if(!WireHarnessSampled())return TIOOTAFlashBlockCall(call);
     if(!WireHarnessDir){
         WireHarnessDir=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[@"wirelog-guard-" stringByAppendingString:NSUUID.UUID.UUIDString]] isDirectory:YES];
         TIOWireLogConfigure(WireHarnessDir,0,0);assert(TIOWireLogStart());atexit(WireHarnessFinish);
@@ -80,3 +83,4 @@ static BOOL WireHarnessBlockCall(id call){
 }
 // Variadic, so an Objective-C literal with commas still counts as one argument.
 #define TIOOTAFlashBlockCall(...) WireHarnessBlockCall((__VA_ARGS__))
+#define WIRE_ALWAYS(...) do{WireHarnessAlways=YES;__VA_ARGS__;WireHarnessAlways=NO;}while(0)

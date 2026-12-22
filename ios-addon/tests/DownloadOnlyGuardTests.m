@@ -24,6 +24,8 @@
 #include <assert.h>
 #if TIO_WIRE_LOG
 #import "WireLogGuardHarness.h" // the sweep runs through the wire log; its digest must not change
+#else
+#define WIRE_ALWAYS(...) do{__VA_ARGS__;}while(0)
 #endif
 static NSString *Home;
 static NSTimeInterval Now=100;
@@ -98,7 +100,7 @@ static NSString *Sweep(void){
         @{@"method":@"rayneonet_connect",@"arguments":@{}},
         @{@"method":@"rayneonet_disconnect",@"arguments":@{}},
     ];
-    for(id call in calls)[bits appendString:TIOOTAFlashBlockCall(call)?@"1":@"0"];
+    WIRE_ALWAYS(for(id call in calls)[bits appendString:TIOOTAFlashBlockCall(call)?@"1":@"0"]);
     // G4: ids the bridge's UInt8(truncating:) would send as business 9, plus other non-ids.
     for(id business in WideIds())for(NSData *payload in WidePayloads())[bits appendString:TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":business,@"deviceId":@"fixture-peer",@"payload":payload}})?@"1":@"0"];
     return bits;

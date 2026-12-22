@@ -26,6 +26,8 @@
 #include <unistd.h>
 #if TIO_WIRE_LOG
 #import "WireLogGuardHarness.h" // the sweep runs through the wire log; its digest must not change
+#else
+#define WIRE_ALWAYS(...) do{__VA_ARGS__;}while(0)
 #endif
 static NSString *Home;
 static NSTimeInterval Now=100;
@@ -94,7 +96,7 @@ static NSString *Sweep(void){
         @{@"method":@"rayneonet_upgrade",@"arguments":@{}},
         @{@"method":@"rayneonet_connect",@"arguments":@{}},
     ];
-    for(id call in calls)[bits appendString:TIOOTAFlashBlockCall(call)?@"1":@"0"];
+    WIRE_ALWAYS(for(id call in calls)[bits appendString:TIOOTAFlashBlockCall(call)?@"1":@"0"]);
     for(id business in WideIds())for(NSData *payload in WidePayloads())[bits appendString:TIOOTAFlashBlockCall(Call(business,payload))?@"1":@"0"];
     return bits;
 }
@@ -274,7 +276,7 @@ int main(int argc,char **argv){@autoreleasepool{
 #endif
     // Stage 0 in every flag set, before and after the transport hook is ready.
     NSString *sweep=Sweep();
-    Stage0Rules();AuthorizeRefused(NoFeed);RefusedNote();
+    Stage0Rules();AuthorizeRefused(NoFeed);WIRE_ALWAYS(RefusedNote());
     TIOOTARecordTransportHookReady();Stage0Rules();assert([Sweep() isEqual:sweep]);AuthorizeRefused(NoFeed);
     // A version read changes nothing at stage 0.
     TIOOTAFlashObserveEvent(@{@"eventType":@"messageReceived",@"message":@{@"businessId":@9,@"deviceId":@"fixture-peer",@"payload":Frame(1,@{@"OsVersion":@"Strix OS 1.0.5.12",@"OtaValidationConfirmed":@YES},nil)}});
