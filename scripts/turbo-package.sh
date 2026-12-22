@@ -286,7 +286,7 @@ full_host_guard() {
   download_only_guard "$1" || return 1
   symbols=$(nm -g "$1")
   for name in _TIOOTAFullHost _TIOOTAFullHostGuardMarker _TIOOTAFlashBlockCallSnapshot _TIOOTAFlashAuthorize \
-    _TIOOTAFlashNoteRefused _TIOFirmwareExportSafetyModelFull; do
+    _TIOOTAFlashNoteRefused; do
     grep -Eq " $name\$" <<<"$symbols" || { echo "missing $name" >&2; return 1; }
   done
   grep -aFq 'ota guard=FULL-HOST-GATE-01; flag-independent; business 9 transfer frames refused without one confirmation; reads and the exact size query pass' "$1" || { echo 'missing full host gate marker' >&2; return 1; }

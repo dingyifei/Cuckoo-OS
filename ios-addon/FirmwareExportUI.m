@@ -6,7 +6,6 @@
 #import "DownloadOnlySafety.h"
 #import "GlassesChannelHook.h"
 #import "ExperimentalOTAGuard.h"
-#import "ExperimentalOTAFlash.h"
 #import "ResearchUI.h"
 #import "TIOConfirm.h"
 #import "TIODesign.h"
@@ -22,12 +21,6 @@ static NSURL *Home(void){return [NSURL fileURLWithPath:NSHomeDirectory() isDirec
 // flag-independent. Auto Update is read from RayNeo's preferences, never written.
 static BOOL Guarded(void){return TIOHostDownloadOnlyGuardActive();}
 static NSDictionary *SafetyModel(void){
-    // The full host: the guard row shows whether the flash gate holds a flash authorization; the gate runs in
-    // the same transport hook, and green needs a stock rayneonet call through it in this launch, as on the download-only host.
-    if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){
-        return TIOFirmwareExportSafetyModelFull(TIOGlassesChannelHookInstalled()&&[TIOOTAGuardStatus()[@"transportHookReady"] boolValue]&&TIOOTAFullHost(),
-            TIOGlassesChannelStockTrafficSeen(),[TIOOTAFlashStatus()[@"authorized"] boolValue],NSUserDefaults.standardUserDefaults.dictionaryRepresentation);
-    }
     // Guarded() also checks the refusal's own host test; it has the last word on the guard row.
     // Green needs runtime evidence too: a stock rayneonet call has passed the hook in this launch.
     return TIOFirmwareExportSafetyModel(TIOHostProfile(),TIOGlassesChannelHookInstalled()&&Guarded(),[TIOOTAGuardStatus()[@"transportHookReady"] boolValue],TIOGlassesChannelStockTrafficSeen(),NSUserDefaults.standardUserDefaults.dictionaryRepresentation);
@@ -36,9 +29,7 @@ NSString *TIOFirmwareExportHubStatus(void){
     NSDictionary *m=SafetyModel();
     if(![m[@"guardActive"] boolValue])return TIOText(@"hub.status.firmwareExport.unguarded");
     if([m[@"autoUpdate"] isEqual:@"on"])return TIOText(@"hub.status.firmwareExport.autoOn");
-    if([m[@"authorized"] boolValue])return TIOText(@"hub.status.firmwareExport.authorized");
     if([m[@"guardLevel"] isEqual:@"warn"])return TIOText(@"hub.status.firmwareExport.waiting");
-    if(m[@"authorized"])return TIOText(@"hub.status.firmwareExport.locked");
     return TIOText(@"hub.status.firmwareExport.guarded");
 }
 static UIColor *LevelColor(NSString *level){
@@ -162,7 +153,7 @@ static NSString *Stamp(NSDate *date){NSDateFormatter *f=[NSDateFormatter new];f.
     if(ip.section==SectionStatus){
         if(ip.row==0){
             NSString *profile=TIOHostProfile();
-            c.textLabel.text=Fmt(@"fwexport.host",[profile isEqual:TIO_HOST_PROFILE_DOWNLOAD_ONLY]?TIOText(@"fwexport.host.download1037"):[profile isEqual:TIO_HOST_PROFILE_1037_FULL]?TIOText(@"fwexport.host.full1037"):TIOText(@"fwexport.host.unknown"));
+            c.textLabel.text=Fmt(@"fwexport.host",[profile isEqual:TIO_HOST_PROFILE_DOWNLOAD_ONLY]?TIOText(@"fwexport.host.download1037"):TIOText(@"fwexport.host.unknown"));
             c.detailTextLabel.text=profile?:@"none";c.accessibilityIdentifier=@"fwexport-host";
         }else if(ip.row==2){
             // G3: read only. Red when on, amber when not recorded, green when explicitly off.

@@ -399,17 +399,6 @@ test('gate: the newest release is built for 1037-full with the wire log; a faili
   r=run('c100','c99');assert.notEqual(r.status,0);assert.equal(r.stdout,line('c100')); // the highest number, not the last word in the alphabet
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
-// The full host's export panel model is pure and tested (DownloadOnlySafetyTests); pin the UI's call so
-// the guard row's green still needs the installed hook and a stock call seen in this launch.
-test('full host: the export panel passes the hook state and stock traffic to the guard row model',()=>{
- const ui=fs.readFileSync(new URL('./FirmwareExportUI.m',import.meta.url),'utf8');
- const model=ui.slice(ui.indexOf('static NSDictionary *SafetyModel(void){'),ui.indexOf('NSString *TIOFirmwareExportHubStatus(void){'));
- const full=model.slice(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){'),model.indexOf('\n    }\n'));
- assert.ok(model.indexOf('if([TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL]){')>0);
- assert.equal([...model.matchAll(/TIOFirmwareExportSafetyModelFull\(/g)].length,1);
- assert.match(full,/return TIOFirmwareExportSafetyModelFull\(TIOGlassesChannelHookInstalled\(\)&&\[TIOOTAGuardStatus\(\)\[@"transportHookReady"\] boolValue\]&&TIOOTAFullHost\(\),\s*TIOGlassesChannelStockTrafficSeen\(\),\[TIOOTAFlashStatus\(\)\[@"authorized"\] boolValue\],NSUserDefaults\.standardUserDefaults\.dictionaryRepresentation\);/);
- assert.match(fs.readFileSync(new URL('./DownloadOnlySafety.h',import.meta.url),'utf8'),/TIOFirmwareExportSafetyModelFull\(BOOL gateReady, BOOL stockTrafficSeen, BOOL authorized, NSDictionary \*_Nullable preferences\);/);
-});
 // The full host's flash gate lives in the same rayneonet hook. Load must install it
 // on the full host, not only when the voice/AlwaysOn signatures match, and the
 // install must be idempotent (the valid path may already have installed it).

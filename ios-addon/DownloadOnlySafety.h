@@ -71,15 +71,4 @@ FOUNDATION_EXPORT NSString *TIOAutoUpdateReadingName(TIOAutoUpdateReading state)
 // The panel never writes the host's preferences; it only reads them.
 FOUNDATION_EXPORT NSDictionary *TIOFirmwareExportSafetyModel(NSString *_Nullable profile, BOOL hookInstalled, BOOL transportHookReady, BOOL stockTrafficSeen, NSDictionary *_Nullable preferences);
 
-// The same panel model on the full host (ios1037), where the guard is the
-// flash gate rather than the download-only refusal. guardActive is gateReady (the
-// transport hook ready on the full host).
-//   "ok"     no flash authorization open and a stock rayneonet call has passed the hook in
-//            this launch: every OTA transfer frame is refused (fwexport.guard.locked)
-//   "warn"   a flash authorization is open: the TMG wizard gate decides (fwexport.guard.authorized);
-//            or no stock call seen yet (fwexport.guard.waiting)
-//   "danger" the gate is not in force (fwexport.guard.off)
-// Banner order: unguarded, Auto Update on, authorized, no stock traffic, Auto Update not recorded.
-FOUNDATION_EXPORT NSDictionary *TIOFirmwareExportSafetyModelFull(BOOL gateReady, BOOL stockTrafficSeen, BOOL authorized, NSDictionary *_Nullable preferences);
-
 NS_ASSUME_NONNULL_END

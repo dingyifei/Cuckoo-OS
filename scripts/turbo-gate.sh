@@ -262,7 +262,7 @@ symbols_stage() {
   [[ $(LC_ALL=C grep -aoE 'ota guard=[A-Z0-9-]*DOWNLOAD[A-Z-]*GUARD-[0-9]*' "$addon" | sort -u) == 'ota guard=DOWNLOAD-ONLY-GUARD-04' ]] || { echo 'an older download-only guard marker' >&2; return 1; }
   # The flag-independent full-host gate (every business-9 frame through the one gate on the full host) is in every build too.
   for name in _TIOOTAFullHost _TIOOTAFullHostGuardMarker _TIOOTAFlashBlockCallSnapshot _TIOOTAFlashAuthorize \
-    _TIOOTAFlashNoteRefused _TIOFirmwareExportSafetyModelFull; do
+    _TIOOTAFlashNoteRefused; do
     grep -Eq " $name\$" "$GATE/symbols.txt" || { echo "Missing full host gate symbol $name" >&2; return 1; }
   done
   grep -aFq 'ota guard=FULL-HOST-GATE-01; flag-independent; business 9 transfer frames refused without one confirmation; reads and the exact size query pass' "$addon" || { echo 'Missing full host gate marker' >&2; return 1; }

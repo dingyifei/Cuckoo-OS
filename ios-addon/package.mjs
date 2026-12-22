@@ -126,7 +126,7 @@ export function validateDownloadOnlyAddon(symbols,addon){
 }
 // It must also carry the flag-independent full-host gate (ExperimentalOTAFlash.m TIOOTAFullHostGuardMarker and the functions it names).
 export const FULL_HOST_GUARD_MARKER='ota guard=FULL-HOST-GATE-01; flag-independent; business 9 transfer frames refused without one confirmation; reads and the exact size query pass';
-export const FULL_HOST_GUARD_SYMBOLS=Object.freeze(['_TIOOTAFullHost','_TIOOTAFullHostGuardMarker','_TIOOTAFlashBlockCallSnapshot','_TIOOTAFlashAuthorize','_TIOOTAFlashNoteRefused','_TIOFirmwareExportSafetyModelFull']);
+export const FULL_HOST_GUARD_SYMBOLS=Object.freeze(['_TIOOTAFullHost','_TIOOTAFullHostGuardMarker','_TIOOTAFlashBlockCallSnapshot','_TIOOTAFlashAuthorize','_TIOOTAFlashNoteRefused']);
 export function validateFullHostAddon(symbols,addon){
   validateDownloadOnlyAddon(symbols,addon);
   const names=new Set(String(symbols).split('\n').map(l=>l.trim().split(/\s+/).pop()));
