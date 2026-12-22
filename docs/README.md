@@ -17,7 +17,7 @@ Status column:
 | [Developer ecosystem](DEVELOPER_ECOSYSTEM.md) | Current | Dashboard and mini-app SDKs: your server, your glasses apps |
 | [Porting flow](porting-flow.md) | Current | How Cuckoo OS moves to a new RayNeo firmware or app release |
 | [Glasses PIN lock](lock-design.md) | Current | The lock's design: what it protects against, the PIN screen, the firmware hooks and the phone side |
-| [Apple Reminders on the glasses](reminders.md) | Not built yet | What goes to the glasses, the limits, the order of the files and a release note ready to copy |
+| [Apple Reminders on the glasses](reminders.md) | Current | What goes to the glasses, the limits and a release note ready to copy |
 | [Battery readout](battery-design.md) | Current | The Battery page and Battery lab: the rules, the chip reads, the wire format, the scaling, the hold, the log and the charge limit |
 | [Flash copy](flash-dump-design.md) | Current | Copying the glasses' flash to the phone, read-only: what it covers, how it works, the guard rails, and checking the recovery backup |
 | [Hermes for the glasses](hermes-setup.md) | Current | The server side of Settings › Hermes: a profile that can only read, its key, and what goes where |
@@ -28,10 +28,13 @@ Status column:
 | [Firmware tree](../firmware/README.md) | Current | The patched firmware source, the current release, and how to build and audit it |
 | [Releases](../ios-addon/RELEASE.md) | Current | The phone-and-firmware release record: the pair, the pins and the hashes a flasher compares |
 | [Clench tooling](../tools/clench/README.md) | Current | Offline tooth-tap recording and analysis |
+| [Music wire-log decoder](../tools/media-wirelog/README.md) | Current | Offline decoder for the music records in a phone wire log |
+| [Firmware baseline](../firmware/baseline/README.md) | Current | Where the inputs carried over from older firmware trees come from, and which rebase table is active |
+| [TMG27 recovery address ledger](../firmware-research/recovery-10722/LEDGER.md) | Historical | The stock 1.0.7.22 addresses behind TMG27's backup refresh, with a script that checks them |
 | [Original app inputs](../official-apps/README.md) | Current | Where the stock app inputs come from, and their versions |
 | [Licensing](LICENSING.md) | Current | Non-commercial terms and third-party boundaries |
 | [Source release](SOURCE_RELEASE.md) | Historical | The older source-release notes. It names `scripts/export-source.mjs`, which no longer exists, and other platforms' releases; `scripts/check-source.mjs` is the audit that exists today |
-| [Changelog](CHANGELOG.md) | Historical | Dated updates and acceptance records up to 2026-10-23, moved out of the README and frozen in cleanup(6), links to removed files unlinked; one later entry, the phone app's new layout of 2026-12-03 |
+| [Changelog](CHANGELOG.md) | Historical | Dated updates and acceptance records up to 2026-10-23, moved out of the README and frozen in cleanup(6), links to removed files unlinked, plus a few later entries up to C41 + TMG27 (2026-12-19). New releases are recorded in the release record only |
 
 ## Design system
 
