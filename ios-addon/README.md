@@ -61,6 +61,7 @@ Answer with shows what really answers. A Custom model that cannot send (no valid
 ### What keeps running
 
 - A trip keeps running when you leave Navigation or close Cuckoo. Home shows it as a strip with End, the tab shows the minutes left, and the glasses reconnect by themselves when you come back to the app. When the focus timer runs on the phone, a running or paused session keeps its time left when you save a new length.
+- The map without a route starts only when **Map without a route** is on under Navigation › Options and RayNeo AI is in front on the phone. Once it runs, it also comes back on the glasses with the phone in a pocket, until 30 minutes after its page closed. Navigation › ⋯ › **Map requests from glasses** lists when the glasses asked for it and how far each request got. The phone keeps the newest 30 in `Library/Application Support/TurboIOPrivateAddon/map-requests.json`: the time, whether RayNeo AI was in front and the result, never a position.
 - Control Center, a banner, a call or a permission alert does not stop the camera remote or live captions. Going to the background does, and coming back offers one tap to start again.
 - Closing Battery details stops its readout. A Knowledge & agents connection file in the app's Documents folder is deleted once read, also when its connection is refused.
 
