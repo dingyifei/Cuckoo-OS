@@ -6,12 +6,11 @@
  * Band M: the next lyric, one line of 16 px in lens-high. Band B: the current lyric in lens-full, bottom-aligned on y 172.
  * TMG24: the 16 px rows (track, next lyric, and the current lyric's 16 px step) draw in turbo-px16, the notification card's font
  * (music_service.c rows_font), on a boot whose board guard is on, each row only while turbo-px16's table holds its whole text; otherwise
- * that row draws in stock's 16 px font (music_service.c text_px16). Before TMG24 they asked for 20 px (next) and 18 px (track): the 20 px default chain starts with
- * the 12 px pixel tables (font-v1 tft_preload_shim), so the next lyric drew 12 px glyphs.
+ * that row draws in stock's 16 px font (music_service.c text_px16).
  * The current lyric fits in this order (tm_fit_current): 1) up to 2 lines of 24 px in band B with the next lyric shown;
  * 2) up to 4 lines of 24 px growing up into band M (top y 60) with the next lyric hidden; 3) 5 lines of 16 px. Only text that still
- * does not fit at step 3 ends in an ellipsis. The previous line is dropped. TMG24 dropped the old 20 px step (4 lines of 20 px between
- * 2 and 3): the 20 px default chain starts with the 12 px pixel tables, so that step drew 12 px glyphs.
+ * does not fit at step 3 ends in an ellipsis. The previous line is dropped. There is no 20 px step between 2 and 3: 20 px text on our
+ * pages draws in turbo-px16 too (font-v1 tft_page_font), so it would be no larger than step 3.
  * Nothing else is drawn. */
 #include "../common-v1/tio_ui.h"
 #include "../navigation-runtime-v1/nav_text.h"

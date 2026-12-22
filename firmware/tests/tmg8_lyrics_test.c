@@ -5,7 +5,7 @@
 #include <string.h>
 /* TMG8 LyricStack (components/LyricStack/README.md): the current lyric is never truncated. Fit order, bottom-aligned on band B's edge:
  * 1) at most 2 lines of 24 px, next lyric shown; 2) at most 4 lines of 24 px growing up into band M, next hidden; 3) 5 lines of 16 px
- * (TMG24 dropped the 20 px step: it drew 12 px glyphs); only text beyond step 3 may end in an ellipsis. Pure layout: music.c and the wire are not involved. */
+ * (no 20 px step: it would draw the same turbo-px16 glyphs); only text beyond step 3 may end in an ellipsis. Pure layout: music.c and the wire are not involved. */
 /* A stand-in for font-v1 tft_card16_covers: ASCII, Latin-1 (U+00B7 included), U+FFFD and U+200B (to prove the refusal comes from
  * tn_text_unit, not from coverage) and the basic hanzi block except U+5011. */
 static int test_covers(uint32_t c){return c<0x100||c==0xfffd||c==0x200b||(c>=0x4e00&&c<0x9fa6&&c!=0x5011);}
@@ -69,7 +69,8 @@ int main(void){
   for(unsigned i=0;i<3;i++)for(unsigned k=0;k<3;k++){TIORect r=tm_cur_rect_lines(rows[k],lines_px[i]);
    assert(r.y+r.h==172&&r.h==(int)rows[k]*lines_px[i]&&r.x==TIO_CORE_X0&&r.w==TIO_CORE_W&&r.y>=60);}
   assert(172-(tm_cur_rect_for(&(TMFit){3,TIO_FONT_MIN,5,false}).y+5*18)==10);}
- /* Two label slots, 24 px and 16 px: no current-lyric label at 20 px (that font starts with the 12 px tables). */
+ /* Two label slots, 24 px and 16 px: no current-lyric label at 20 px (tft_page_font(20) is turbo-px16 too, so it would be no larger than
+  * the 16 px one). */
  assert(TM_CUR_SLOTS==2&&tm_cur_slot_font(0)==TIO_FONT_TITLE&&tm_cur_slot_font(1)==TIO_FONT_MIN);
  for(unsigned s=0;s<TM_CUR_SLOTS;s++){TIORect r=tm_cur_rect(s);assert(r.y+r.h==172&&r.y>=60&&r.w==460&&tm_cur_slot(tm_cur_slot_font(s))==s);}
  /* Chinese: 19 characters per 24 px row, 28 per 16 px row (the firmware's estimate is one em per glyph). 77..92 characters, the old 20 px
