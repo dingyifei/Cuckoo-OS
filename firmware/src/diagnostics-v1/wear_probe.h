@@ -1,6 +1,6 @@
 #ifndef TURBO_WEAR_PROBE_H
 #define TURBO_WEAR_PROBE_H
-/* The read-only wear-chip probe (TMG27 diagnostic; private study wear-sensor-20261216 FINDINGS sections B and H).
+/* The read-only wear-chip probe, a diagnostic.
  * Stock 1.0.7.22 has a complete wear pipeline but no driver for its capacitive sensor; whether a chip is fitted is unknown.
  * This pass asks, once per boot, whether anything answers at the 7-bit addresses 0x28..0x2F (where Semtech's SX92xx parts
  * sit) on AP I2C ports 0, 1 and 2, reading only register 0xFA (WhoAmI) and register 0xFE (revision). Three chips the stock

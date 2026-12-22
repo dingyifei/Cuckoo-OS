@@ -4,8 +4,8 @@
  * - UI thread: the lock's own LVGL timer, found by scanning the timer list (the remote's pattern).
  * - Any thread: a pass-through node at the head of stock's input-interceptor list (RAM word tio_key_interceptors).
  *   Stock touches node bytes 0..0xf only (dispatch, register, unregister are the only users of the head) and never
- *   clears the head, so our fields from 0x10 survive. The node's handler always answers "not consumed".
- * build/re/ANCHOR.md holds the evidence. */
+ *   clears the head, so our fields from 0x10 survive. The node's handler always answers
+ *   "not consumed". */
 #include <stdbool.h>
 #include <stdint.h>
 void *lock_anchor_ui(void (*tick)(void *));   /* UI thread only */

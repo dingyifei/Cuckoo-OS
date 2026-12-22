@@ -1,7 +1,7 @@
 #ifndef TIO_DUMP_PROTO_H
 #define TIO_DUMP_PROTO_H
 /* The two stock file-share messages the dump sends on business 0x11, and the segment's names. Pure code. The bytes are
- * the ones stock's own sender puts on the link (protobuf, zero fields left out; decomp emu/c35-logtask captures). */
+ * the ones stock's own sender puts on the link (protobuf, zero fields left out). */
 #include <stddef.h>
 #include <stdint.h>
 /* A transfer's id has the shape of stock's own log transfers, 32 hex digits: "tiodump1" in ASCII, the session, the

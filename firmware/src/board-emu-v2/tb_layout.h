@@ -1,7 +1,7 @@
 #ifndef TIO_TB_LAYOUT_H
 #define TIO_TB_LAYOUT_H
-/* Board, stage 1 (BUILD-STAGE1.md sections 4 and 6): pure geometry of the lens pages, in lens pixels. No stock
- * address or stock offset lives here; everything is the design's own grid (DESIGN.md section 3) and is host-tested in
+/* Board: pure geometry of the lens pages, in lens pixels. No stock
+ * address or stock offset lives here; everything is the design's own grid and is host-tested in
  * tests/board_v2_layout_test.c. Tables are function-local so a file that includes this header and uses none of them
  * carries none of them. */
 #include <stdint.h>
@@ -34,7 +34,7 @@
 #define TB_PAGER_BAR_STEP 20             /* the bar to the next mark */
 #define TB_PAGER_MID 270                 /* the marks are centred on x 270 */
 
-/* Chips in the status row (DESIGN.md sections 13 and 18.6): packed from x 500 inward in a 150 px zone, 14 px apart; a chip
+/* Chips in the status row: packed from x 500 inward in a 150 px zone, 14 px apart; a chip
  * that does not fit there goes after the date if it ends by x 190, else it is dropped. */
 #define TB_CHIP_ZONE 150
 #define TB_CHIP_GAP 14
@@ -43,7 +43,7 @@
 #define TB_BATT_CHIP_W (TB_ICON_PX+TB_CHIP_ICON_GAP+3*TB_COL_PX) /* "80%": 64, for every value of up to three columns */
 #define TB_CHIP_ICON_DY 2                /* the icon's 24x24 box top sits 2 px below the text box top (y 20) */
 
-/* Main (section 6): two text rows above the clock. */
+/* Main: two text rows above the clock. */
 #define TB_MAIN_ROW_A 62
 #define TB_MAIN_ROW_B 100
 #define TB_TODO_MARK 4                   /* the to-do square: 4x4, at (44, row + 12) */
@@ -81,7 +81,7 @@
 
 typedef struct { int16_t x, y, w, h; } TBRect;
 
-/* The seven grids, by the record's grid id (DESIGN.md 18.5 / section 6): 0 1x2, 1 2x1, 2 2x2, 3 2x4, 4 4x2, 5 3x3, 6 4x4. */
+/* The seven grids, by the record's grid id: 0 1x2, 1 2x1, 2 2x2, 3 2x4, 4 4x2, 5 3x3, 6 4x4. */
 enum { TB_GRID_1X2, TB_GRID_2X1, TB_GRID_2X2, TB_GRID_2X4, TB_GRID_4X2, TB_GRID_3X3, TB_GRID_4X4, TB_GRID_COUNT };
 /* Frame: 'T' keeps the status row (grid from y 56), 'F' has only the pager (grid from y 28), 'N' keeps a slim name row (y 44). */
 enum { TB_FRAME_STATUS, TB_FRAME_FULL, TB_FRAME_NAME };
@@ -135,7 +135,7 @@ static inline int tb_pager_x(int nl, int nr, int p, int *w)
   return x;
 }
 
-/* Main's two rows (section 6). Row A holds the top to-do, row B the next event; with only one of them present it takes row
+/* Main's two rows. Row A holds the top to-do, row B the next event; with only one of them present it takes row
  * B; with none, neither row is used. kind: 0 none, 1 to-do, 2 event. */
 enum { TB_LINE_NONE, TB_LINE_TODO, TB_LINE_EVENT };
 static inline void tb_main_rows(bool todo, bool event, uint8_t kind[2])
@@ -178,7 +178,7 @@ static inline unsigned tb_chips_pack(const int *w, unsigned n, int date_w, int *
 /* Tile (icon over label) in a 2x4 cell. */
 static inline TBRect tb_tile_icon(TBRect c) { TBRect r = {(int16_t)(c.x + (c.w - TB_ICON_PX) / 2), (int16_t)(c.y + TB_TILE_ICON_DY), TB_ICON_PX, TB_ICON_PX}; return r; }
 static inline TBRect tb_tile_label(TBRect c) { TBRect r = {c.x, (int16_t)(c.y + TB_TILE_LABEL_DY), c.w, TB_TEXT_H}; return r; }
-/* ---- stage 2 (BUILD-STAGE2.md section 6) ---- */
+
 /* The frames: where the left label (title or name), the right label and the pager go. A full-frame page has no status row
  * (its title and right label are not drawn: -1). */
 #define TB_NAME_Y 14                     /* name row: title / item name and the right label */
@@ -192,7 +192,7 @@ static inline int tb_frame_label_y(unsigned frame)
 {
   return frame == TB_FRAME_FULL ? -1 : frame == TB_FRAME_NAME ? TB_NAME_Y : TB_STATUS_Y;
 }
-/* Tile shapes, by cell size. 106 x 74 (2x4): the stage 1 tile, name centred under the icon. 224 wide (2x2, 4x2): icon at
+/* Tile shapes, by cell size. 106 x 74 (2x4): the plain tile, name centred under the icon. 224 wide (2x2, 4x2): icon at
  * the left, name after it, both centred in the cell's height. 106 x 36 (4x4): the icon only (the name goes to the name
  * row). The caret (24 x 3) sits under the name, or under the icon when there is no name. */
 #define TB_CARET_W 24
@@ -243,7 +243,7 @@ static inline TBRect tb_row_bar(TBRect cell)
   TBRect r = {TB_ROW_BAR_X, (int16_t)(cell.y + (cell.h - TB_CARET_W) / 2), TB_CARET_H, TB_CARET_W};
   return r;
 }
-/* ---- stage 3a (BUILD-STAGE3.md A5) ---- */
+
 /* Pager arrow heads: the chev-left / chev-right mark (3x5 doubled, 6x10). Left: its box at (x of the first mark - 14,
  * pager y - 3); right: at (x of the last mark + 10, pager y - 3). */
 #define TB_CHEV_W 6
@@ -252,7 +252,7 @@ static inline TBRect tb_row_bar(TBRect cell)
 #define TB_CHEV_RIGHT_DX 10
 #define TB_CHEV_DY 3
 static inline int tb_chev_left_x(int nl, int nr) { int w; return tb_pager_x(nl, nr, -nl, &w) - TB_CHEV_LEFT_DX; }
-/* The spec's "+ 10" is from a 4 px dot's x; when the last mark is Main's 12 px bar (no page on the right) the head goes the
+/* The head's distance of 10 px is from a 4 px dot's x; when the last mark is Main's 12 px bar (no page on the right) the head goes the
  * same 6 px past the bar's end instead of into it. */
 static inline int tb_chev_right_x(int nl, int nr) { int w, x = tb_pager_x(nl, nr, nr, &w); return x + w - TB_PAGER_DOT + TB_CHEV_RIGHT_DX; }
 /* The edge stops. Every stop: no status row, the pager at y 30, a hint centred in x 40..500 with its text box top at y 60,
@@ -281,7 +281,7 @@ static inline int tb_chev_right_x(int nl, int nr) { int w, x = tb_pager_x(nl, nr
 #define TB_EDGE_OPEN_NAME_Y 160
 #define TB_EDGE_CLICK_ICON_Y 96
 #define TB_EDGE_CLICK_NAME_Y 152
-/* ---- stage 4b (BUILD-STAGE4.md B4, B5, B7, B8) ---- */
+
 /* The second layer's pager: the first page a double bar (layer-bar, 6x3 doubled: 12x6) at y - 1, the up arrow head
  * (chev-up, 5x3 doubled: 10x6) with its box at (x of the first mark - 20, y - 1), at track. */
 #define TB_LAYER_BAR_W 12
@@ -291,7 +291,7 @@ static inline int tb_chev_right_x(int nl, int nr) { int w, x = tb_pager_x(nl, nr
 #define TB_CHEV_UP_H 6
 #define TB_CHEV_UP_DX 20
 #define TB_CHEV_UP_DY 1
-/* Main's last stop (B5): its 24 px icon at x 40 and its name at x 70 (at most 150 px, to the 180 px left label's end); the
+/* Main's last stop: its 24 px icon at x 40 and its name at x 70 (at most 150 px, to the 180 px left label's end); the
  * caret 24x3 under the name; on a full-frame page a black plate 200x40 centred on the lens. */
 #define TB_LAST_ICON_X 40
 #define TB_LAST_NAME_X 70
@@ -302,7 +302,7 @@ static inline int tb_chev_right_x(int nl, int nr) { int w, x = tb_pager_x(nl, nr
 #define TB_PLATE_H 40
 #define TB_PLATE_X ((TB_W-TB_PLATE_W)/2)
 #define TB_PLATE_Y ((TB_H-TB_PLATE_H)/2)
-/* The schedule list (B7): "Schedule n" in the status row, four rows from y 62 at a 38 px pitch, the time in a 60 px column at
+/* The schedule list: "Schedule n" in the status row, four rows from y 62 at a 38 px pitch, the time in a 60 px column at
  * x 40, the title from x 112 to x 500, and with more than four events a 3 px track bar at x 506 from y 62 to 204. */
 #define TB_SLIST_ROWS 4
 #define TB_SLIST_Y0 62
@@ -313,9 +313,9 @@ static inline int tb_chev_right_x(int nl, int nr) { int w, x = tb_pager_x(nl, nr
 #define TB_SLIST_BAR_Y0 62
 #define TB_SLIST_BAR_Y1 204
 #define TB_SLIST_THUMB_MIN 8
-/* A selected data block's caret: 4 px under its label's 24 px line, so at the label's text box top + 28 (B7). */
+/* A selected data block's caret: 4 px under its label's 24 px line, so at the label's text box top + 28. */
 #define TB_DATA_CARET_DY 28
-/* The new blocks (B8): a two-line block (label, then the line) needs 224 x 74 ("M and wider"); a row form needs 200 px; the
+/* Two-line and row blocks: a two-line block (label, then the line) needs 224 x 74 ("M and wider"); a row form needs 200 px; the
  * line of a two-line block sits at y + 40. */
 #define TB_TWO_LINE_W 200
 #define TB_TWO_LINE_H 70

@@ -1,7 +1,7 @@
 /* The backup refresh's hooks on stock 1.0.7.22: see hooks.h for the five sites and the rules they follow.
  * Every start decision runs on the task that bound the block (the app task that runs the update dispatcher and the LVGL
- * timers); a hook on another task, or with no block, does exactly what stock does. The [BRF] lines are the emulator jobs'
- * contract (lane D, lib/brfjudge.py LINES); "us" values have the resolution of stream_tick, whole milliseconds. */
+ * timers); a hook on another task, or with no block, does exactly what stock does. Emulator tests read
+ * the [BRF] lines, so their format is fixed; "us" values have the resolution of stream_tick, whole milliseconds. */
 #include "hooks.h"
 #include "dispatch.h"
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY

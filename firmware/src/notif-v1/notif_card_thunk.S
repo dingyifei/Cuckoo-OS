@@ -1,4 +1,4 @@
-/* TMG23: the target of 'Call site notif_layout_font' (notif_card.c says why). The card layout calls the layout pass on
+/* The target of 'Call site notif_layout_font' (notif_card.c says why). The card layout calls the layout pass on
    its page root with r0 = the root and ignores the result; by then it holds its measuring font, the 20 px font, in r6,
    which it first reads after this call, and the page in r4 (mov r4,r0 in its third instruction, not written again on any
    path to the site; tests/notif_card_image_test.py pins the layout's bytes). The thunk makes the stock call with r0 to

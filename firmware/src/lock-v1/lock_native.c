@@ -54,12 +54,12 @@ extern void tio_lv_obj_set_style_bg_color(void *,uint32_t,uint32_t),tio_lv_obj_s
 extern unsigned tio_lang_stored(void);
 #include "../lock_stock.h"   /* pmu_rtc_epoch, kws_enable/disable, key_queue_flush, ots_topic_read, neck_send, the gate prototypes */
 #include "lock_motion_wire.h"
-/* TMG23 wheel hold: the shared card predicate
+/* The wheel hold: the shared card predicate
  * tio_card_up (stage 1 loads, then the off switch G = the board guard's decision, then the stock calls) and the card
  * features' one test switch TIO_HOLD_FAULT_TEST, both from this header. */
 #include "notif-v1/notif_card_up.h"
 #include "stock_layout.h"
-#include "font-v1/font_test.h"   /* TMG27: tft_page_font16 and tft_text_covered, for the PIN screen's pixel font (pin_font below) */
+#include "font-v1/font_test.h"   /* tft_page_font16 and tft_text_covered, for the PIN screen's pixel font (pin_font below) */
 extern void menu_text_font(void *,void *,uint32_t);
 extern void native_report_activity(void);
 /* global-remote-v1/remote_native.c, LVGL thread: one find(); cancels an ACTIVE phone-started knob calibration session (the
@@ -78,7 +78,7 @@ extern void stock_key_read(void *,void *),stock_wheel_read(void *,void *);
 #define LOCK_TICK_MS 250u
 #define KWS_REPEAT_MS 60000u
 #define KEY_FACTORY_CONFIRM 0x3du   /* five presses + 3 s hold: always to stock */
-#define KEY_REBOND 0x44u            /* the 5 s hold: always to stock (owner, 14:44) */
+#define KEY_REBOND 0x44u            /* the 5 s hold: always to stock */
 #define KEY_RELEASED 0x49u
 /* A valid PMU reading is a UTC time from 2024 to 2099; a failed PMU read converts to year 63636 (far future). */
 #define PMU_MIN 1704067200ll
@@ -105,26 +105,26 @@ typedef struct {
  uint32_t load_ms;  /* stream_tick of the last mount check */
  uint8_t tr_state;  /* the last state sync saw (trace builds) */
  uint32_t hold;     /* the stock type-3 wake lock "turbo_lock_v1" while a time-limited lock screen is lit; 0 = none */
- TBHold charge_hold;   /* TMG19 charge hold (battery-v1/battery_hold.h): kept here only because this is the module's one
+ TBHold charge_hold;   /* the charge hold (battery-v1/battery_hold.h): kept here only because this is the module's one
                           heap state that any thread can find; zeroed at boot with the rest, never touched by the lock */
- const void *card_font;   /* TMG23 notification card's 16 px font (notif-v1/notif_card.c), UI thread only: kept here for the
+ const void *card_font;   /* the notification card's 16 px font (notif-v1/notif_card.c), UI thread only: kept here for the
                              same reason; NULL from boot until the first card makes it, never freed, never touched by the lock */
- /* TMG23 wheel hold (wheel_read_held below), UI thread only: the kept remainder of a held knob gesture, in
+ /* The wheel hold (wheel_read_held below), UI thread only: the kept remainder of a held knob gesture, in
   * raw counts, |card_acc| <= HOLD_KEEP * 600; card_d is the detent it was counted against, card_ms the time of the last
   * sample that moved it. Zeroed at boot with the rest. Never a gate: read only inside the held read, after the whole card
   * predicate (G included) is true at that call; cleared on the first stock poll after a hold. */
  int32_t card_acc;uint32_t card_ms;uint16_t card_d;
- /* TMG23 knob paging (notif-v1/notif_scroll.c), UI thread only, kept here for the same reason; zeroed at boot with the rest,
+ /* Knob paging (notif-v1/notif_scroll.c), UI thread only, kept here for the same reason; zeroed at boot with the rest,
   * never touched by the lock. Neither can turn paging on: the paging callback reaches them only after its whole gate. */
- uint8_t card_step;   /* the step record (1; 2 for a remainder-only step, TMG24 F4): set by the wheel hold's held read when it makes this poll's step, cleared at the
+ uint8_t card_step;   /* the step record (1; 2 for a remainder-only step): set by the wheel hold's held read when it makes this poll's step, cleared at the
                          next open wheel read and by lock_notif_held_slot (one-shot); it can only refuse a page */
- int ui_tid;          /* TMG24 F6: the task id of the held wheel read, which LVGL's indev timer runs (the LVGL thread); 0 until
+ int ui_tid;          /* the task id of the held wheel read, which LVGL's indev timer runs (the LVGL thread); 0 until
                          the first held read. lock_on_ui_thread compares the remote's inject with it before the card predicate,
                          so G (tb_guard_on) is never read off the LVGL thread there (tb_guard.c's store order needs that) */
- uint16_t knob_d;     /* TMG24: the knob detent D (and above its 12 bits the fast-turn level) kept by global-remote-v1/remote_native.c detent_of before the menu loaded the
+ uint16_t knob_d;     /* the knob detent D (and above its 12 bits the fast-turn level) kept by global-remote-v1/remote_native.c detent_of before the menu loaded the
                          settings (the first readable load), 0 = none; dropped by every menu file write (menu_files.inc). UI thread
                          only, zeroed at boot with the rest, never touched by the lock */
- void *media;         /* TMG24 music from any app (media-v1/media_native.h): its heap block, allocated at lock_boot next to
+ void *media;         /* music from any app (media-v1/media_native.h): its heap block, allocated at lock_boot next to
                          this state and never freed, so the AMS wrappers on the bt client thread find it through the anchor */
  void *dump;          /* the flash dump (dump-v1/dump_native.c): its heap block, NULL until the first HELLO of this boot, then never
                          freed, so rnlink's threads find it through the anchor; never touched by the lock */
@@ -199,11 +199,11 @@ static void cover_drop(LockCtl *c){
  if(c->cover){tio_lv_obj_delete(c->cover);c->cover=NULL;layers_hidden(false);}
  c->status_read=false;
 }
-/* TMG27: the PIN screen's band T labels (hint, time, battery) in our pixel font. They are lens-label (18 px); pinfont(3) gives
- * them turbo-px16, tft_page_font16 (font-v1/font_test.c): the 16 px Unifont cell, line height 18, from the 20 px node's block, at
+/* The PIN screen's band T labels (hint, time, battery) in our pixel font. They are lens-label (18 px), drawn
+ * in turbo-px16, tft_page_font16 (font-v1/font_test.c): the 16 px Unifont cell, line height 18, from the 20 px node's block, at
  * Small and at Medium alike, so the text size the wearer chose for RayNeo's pages doesn't change them. Only when lock_view.c's tlv_pin_text_covered says that font is one of the
  * module's tables and holds every text the three labels can show in this cover's language; otherwise (the fonts not installed
- * yet, as on 1.0.7.22 before the first frame, or a text it lacks) all three keep stock's 18 px font, as before. Each label keeps
+ * yet, as on 1.0.7.22 before the first frame, or a text it lacks) all three keep stock's 18 px font. Each label keeps
  * its box's x and width; its height becomes the font's line and it moves down by half the difference, so the 18 px line (ink in
  * its rows 1 to 16) sits 2 px down, on the centre of the 22 px lens-label box (tio_hint_rect, TLV_STATUS_W). Widths at 8 px per
  * Latin cell and 16 px per hanzi: hint 208 px (English) and 200 px (Chinese) of 460, time 40 and battery at most 32 of 64.
@@ -298,7 +298,7 @@ static void sync_state(LockCtl *c,uint32_t now_ms){
   if(k<0){t->state=tlk_locked(t)?TLK_DARK:t->state;go_dark(c);c->locked=tlk_locked(t)?1:0;return;}   /* backstop: dark */
   /* k==0: the black cover is created but LVGL has not laid it out (so not drawn) yet. The panel stays as it is (dark
    * stays dark and gated) until a later sync finds it laid out: turning it on now would light the panel on the last
-   * frame stock drew under it (emulator runs LKF-F2b and LKF-B1: one dashboard frame, 45-90 ms, before the cover).
+   * frame stock drew under it (seen in the emulator: one dashboard frame, 45-90 ms, before the cover).
    * On 1.0.7.22 laid out does not mean drawn right after a start: stock switches drawing on only when its plug-in scan
    * has ended, 0.3 to 0.7 s after the input loop starts (emulator logs; not measured on glasses). A press in that time
    * can light the panel on the last picture before the PIN screen is drawn; the entry grace (TLK_ENTRY_GRACE_MS) drops
@@ -372,7 +372,7 @@ static LockCtl *any(void){LockCtl *c=lock_anchor_any();return c&&c->magic==LOCK_
 /* The charge hold's state for battery-v1 (UI thread and the gauge work queue): NULL before the lock exists or while its
  * anchor is displaced, and then no hold runs (battery_hold_skip lets stock feed). */
 TBHold *lock_hold_any(void){LockCtl *c=any();return c?&c->charge_hold:NULL;}
-/* TMG24 music (media-v1): any thread through the anchor head, NULL while displaced; lock_media_ui on the UI thread. */
+/* Music from any app (media-v1): any thread through the anchor head, NULL while displaced; lock_media_ui on the UI thread. */
 void *lock_media_any(void){LockCtl *c=any();return c?c->media:NULL;}
 /* Any thread: the removed notifications (notif-v1/notif_gone.c), NULL before the lock exists or while its anchor is
  * displaced; the cards then show as in stock. */
@@ -386,23 +386,23 @@ static LockCtl *ui(void){
  c=lock_anchor_find();if(c&&c->magic==LOCK_MAGIC)return c;
  c=lock_anchor_ui(tick);return c&&c->magic==LOCK_MAGIC?c:NULL;
 }
-/* The notification card's font slot (TMG23, notif-v1/notif_card.c), UI thread: found as the lock finds itself, with no
+/* The notification card's font slot (notif-v1/notif_card.c), UI thread: found as the lock finds itself, with no
  * allocation; NULL before the lock exists (then the card keeps stock's font). */
 const void **lock_card_font_slot(void){LockCtl *c=ui();return c?&c->card_font:NULL;}
-/* TMG24 F6: is the caller on the LVGL thread? True only when the lock state exists, a held wheel read has recorded the LVGL
+/* Is the caller on the LVGL thread? True only when the lock state exists, a held wheel read has recorded the LVGL
  * thread's id and the caller's id is that one. Any thread (the anchor only). False means: treat the card as not up, which
- * is stock (TMG22) behaviour, and read no G. Used by remote_native.c inject before its card predicate. */
+ * is stock's behaviour, and read no G. Used by remote_native.c inject before its card predicate. */
 bool lock_on_ui_thread(void){const LockCtl *c=any();return c&&c->ui_tid&&td_gettid()==c->ui_tid;}
-/* TMG24: the kept knob detent's slot (LockCtl knob_d) for remote_native.c detent_of and menu_files.inc, UI thread (every
+/* The kept knob detent's slot (LockCtl knob_d) for remote_native.c detent_of and menu_files.inc, UI thread (every
  * caller is: the launcher message path, LVGL timers and the indev read): found as the lock finds itself (ui(): the anchor's
  * two loads first, then the list walk and the timer scan while the anchor is displaced), so a menu-file write in a displaced
- * tick still drops the kept D (P7 review finding 2). NULL only before the lock exists; the detent is then read from the files. */
+ * tick still drops the kept D. NULL only before the lock exists; the detent is then read from the files. */
 uint16_t *lock_knob_detent_slot(void){LockCtl *c=ui();return c?&c->knob_d:NULL;}
-/* TMG23 knob paging (notif-v1/notif_scroll.c), UI thread, called only by the paging callback after its gate (the shared
+/* Knob paging (notif-v1/notif_scroll.c), UI thread, called only by the paging callback after its gate (the shared
  * predicate and V). Did this poll's held wheel read make the step behind this KEY? One-shot: the record is cleared here, so
  * one held step pages at most once. Then the control block's slot, found as the lock finds itself, with no allocation.
  * NULL means: refuse this KEY (no lock state, or the step was not the held read's: stock's waking read, a second KEY). It
- * can only refuse. TMG24 F4: *remainder (when not NULL) tells whether the step came from the kept remainder alone. */
+ * can only refuse. *remainder (when not NULL) tells whether the step came from the kept remainder alone. */
 void **lock_notif_held_slot(bool *remainder){LockCtl *c=ui();if(!c||!c->card_step)return NULL;if(remainder)*remainder=c->card_step==2;c->card_step=0;return &c->notif_ctl;}
 /* Before the first write of a boot that read no generation (no file, or Off after the Pending cap), take the stored
  * generation if a record has appeared since, so the new record is written above it and wins at the next boot. */
@@ -481,7 +481,7 @@ static void tick(void *timer){
  tick_done(c,seen,ms,s);
  dump_native_tick(c->dump);   /* the flash dump: returns at once unless a session is open */
  shell_native_tick(c->shell);   /* the glasses shell: returns at once unless a session is open */
- media_tick(c->media,anchored);   /* TMG24 music: guard-gated install, timeout, uplink (media_native.c) */
+ media_tick(c->media,anchored);   /* music from any app: guard-gated install, timeout, uplink (media_native.c) */
 }
 
 /* ---------------------------------------------------------------- boot */
@@ -498,7 +498,7 @@ static LockCtl *lock_boot(void){
  }
  c->svc.motion_supported=LOCK_MOTION;c->svc.motion_start=LOCK_MOTION?motion_start:NULL;c->motion_seen=c->motion_rx;
  c->load_ms=stream_tick();
- c->media=media_boot();   /* TMG24 music: NULL leaves the feature off for this boot */
+ c->media=media_boot();   /* music from any app: NULL leaves the feature off for this boot */
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
  c->recovery=stream_memalign(8,sizeof *c->recovery);
  re_observe_boot(c->recovery);
@@ -578,14 +578,14 @@ static int32_t wheel_drain(void *indev){
  }
  *(int16_t *)(ctx+TIO_STOCK_ENCODER_STEP)=0;return sum;
 }
-/* ---------------------------------------------------------------- TMG23 wheel hold (DESIGN-R2.md rev 2.3.2, section 4)
+/* ---------------------------------------------------------------- the wheel hold
  * While a plain notification card owns the knob (tio_card_up: a shown kind-1 card with no reply bar, the board guard's
  * decision on, the card focused in editing mode, the screen on, no wake overlay, no OTA), a knob turn pages the card and
  * the screen behind it stays still: the topic is read here and only the LVGL step goes on, so stock's raw broadcast (the
  * launcher's menu, the TIO pages, the board, the screen-off wake) gets nothing. Every other poll is stock's, exactly. */
 #define HOLD_READS 4u        /* at most 4 held topic reads (512 B, 32 samples) per call */
 #define HOLD_KEEP 4          /* the kept remainder is capped at 4 detents: at most 4 steps from one burst, 1 on the call that
-                                carries the last motion and at most 3 after it (Q10) */
+                                carries the last motion and at most 3 after it */
 #define HOLD_IDLE_MS 250u    /* a remainder older than this, counted from the last sample, is dropped */
 #define HOLD_NOISE 8         /* the TIO noise floor, as wr_input_wheel: a sum within +-8 moves nothing */
 /* The held read: the card owns the knob (tio_card_up was true at this call). No raw broadcast. At most one step and one
@@ -596,7 +596,7 @@ static __attribute__((noinline)) bool wheel_read_held(LockCtl *c,uint8_t *ctx,ui
 #if TIO_HOLD_FAULT_TEST == 1
  native_log(1,0,0,0,"[TurboHold] test fault");(void)*(volatile uint32_t *)(uintptr_t)0x10u;   /* emulator proof run only (notif_card_up.h) */
 #endif
- {const int tid=td_gettid();if(c->ui_tid!=tid)c->ui_tid=tid;}   /* TMG24 F6: the LVGL thread's id, a store only on a change */
+ {const int tid=td_gettid();if(c->ui_tid!=tid)c->ui_tid=tid;}   /* the LVGL thread's id, a store only on a change */
  const int fd=*(int *)(ctx+TIO_STOCK_WHEEL_FD);
  WheelSample buf[8];int64_t sum=0;unsigned got=0;bool fed=false;   /* 64-bit: 32 samples of any int32 x cannot overflow it; fed: this poll's samples moved card_acc */
  for(unsigned r=0;r<HOLD_READS;r++){
@@ -604,7 +604,7 @@ static __attribute__((noinline)) bool wheel_read_held(LockCtl *c,uint8_t *ctx,ui
   if(n<=0)break;                                           /* 0 or < 0: no data now (stock's signed test) */
   if(n>(int)sizeof buf||n%(int)sizeof(WheelSample)){       /* malformed */
    if(!got)return false;    /* on the first read with samples to come: stock this poll */
-   break;                   /* TMG24 F5: after samples were read, they are held (stock could not see them any more) */
+   break;                   /* after samples were read, they are held (stock could not see them any more) */
   }
   for(int i=0;i<n/(int)sizeof(WheelSample);i++)sum+=buf[i].x;
   got+=(unsigned)n/sizeof(WheelSample);
@@ -624,7 +624,7 @@ static __attribute__((noinline)) bool wheel_read_held(LockCtl *c,uint8_t *ctx,ui
  if(dt&&(c->card_acc>=dt||c->card_acc<=-dt)){              /* one step per call, the rest kept: no loop */
   const int s=c->card_acc>0?1:-1;c->card_acc-=s*dt;
   diff=ctx[TIO_STOCK_ENCODER_REVERSE]?s:-s;native_report_activity();   /* stock's direction rule; one activity call */
-  if(!fed)record=2;          /* TMG24 F4: a step of the kept remainder alone (no sample, or only noise within +-8, fed card_acc this poll) */
+  if(!fed)record=2;          /* a step of the kept remainder alone (no sample, or only noise within +-8, fed card_acc this poll) */
  }else if(!got){diff=*(int16_t *)(ctx+TIO_STOCK_ENCODER_STEP);*(int16_t *)(ctx+TIO_STOCK_ENCODER_STEP)=0;}   /* stock's no-sample path */
  if(diff)c->card_step=record; /* this poll's step is the held read's (a remainder step or the remote's pending step); 2 marks a
                                  remainder-only step, which may page only the card whose pages it continues (notif_scroll.c) */
@@ -664,7 +664,7 @@ void lock_hook_wheel_read(void *indev,void *data){
    uint32_t ms=stream_tick();t->screen_on=focus_screen_on();
    if(tlk_input(t,TLK_IN_OTHER,0,now_s(),ms)){   /* idle passed: locked now */
     *(int16_t *)(d+TIO_STOCK_INDEV_DATA_ENC_DIFF)=0;
-    if(c->card_step)c->card_step=0;   /* TMG24 F3: the zeroed step takes its step record along (the locked polls never clear it) */
+    if(c->card_step)c->card_step=0;   /* the zeroed step takes its step record along (the locked polls never clear it) */
     sync(c,ms);
    }
   }
@@ -703,7 +703,7 @@ bool lock_refuse_can_wakeup(void){
 bool lock_refuse_open_remote_audio(void){return lock_refuse_can_wakeup();}
 bool lock_refuse_open_recorder(void){return lock_refuse_can_wakeup();}
 /* 1.0.7.22 Live Rewind (trampolines.S lock_hook_recall_trigger): the crown-started round that sends the last seconds of
- * audio to the phone. Refused exactly when the assistant is (owner question 5 of the 1.0.7.22 device plan, default yes). */
+ * audio to the phone. Refused exactly when the assistant is. */
 bool lock_refuse_recall(void){bool r=lock_refuse_can_wakeup();if(r)TR("[TurboLock] recall refused");return r;}
 /* 1.0.7.22 MuseChat's recorder start (its one call, in the capture timer). Refused exactly when the assistant is, so no turn
  * gets the microphone while locked, whatever opened it; the lock itself has already cancelled the one that was running. */

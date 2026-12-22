@@ -1,7 +1,7 @@
 #ifndef NOTIF_SCROLL_H
 #define NOTIF_SCROLL_H
 #include <stdint.h>
-/* TMG23: the knob pages the notification card's body (notif_scroll.c). LVGL thread only. */
+/* The knob pages the notification card's body (notif_scroll.c). LVGL thread only. */
 
 /* The target of 'Call site notif_scroll_event', in place of the notification page's registration of its KEY callback on
    the card object: stock's call with the same arguments first (its result is returned), then, for a KEY registration

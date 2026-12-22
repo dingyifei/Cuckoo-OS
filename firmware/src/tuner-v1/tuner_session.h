@@ -30,7 +30,7 @@ typedef enum {
  TU_END_PAGE,        /* the page went away: back, fold, lock, screen off, another app, restart of the menu */
  TU_END_TAKEN,       /* stock gave the microphone to something else */
  TU_END_BUSY,        /* something else had it when the tuner asked */
- TU_END_MIC_OFF,     /* the owner switched the microphone off in the RayNeo app */
+ TU_END_MIC_OFF,     /* the wearer switched the microphone off in the RayNeo app */
  TU_END_IDLE,        /* nobody played for TU_IDLE_MS, or the tuner was open for TU_LONGEST_MS */
  TU_END_BROKEN       /* no samples, or stock reported an error */
 } TUEnd;

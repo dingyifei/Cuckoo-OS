@@ -1,6 +1,6 @@
 #ifndef TIO_MEDIA_PARSE_H
 #define TIO_MEDIA_PARSE_H
-/* AMS Entity Update parser (DESIGN-v2.1.md §7). Pure: no stock call, no allocation, no libc float, no .data or .bss.
+/* AMS Entity Update parser. Pure: no stock call, no allocation, no libc float, no .data or .bss.
  * An Entity Update value is EntityID, AttributeID, Flags, Value...
  *   Track (EntityID 2): Artist 0, Album 1, Title 2, Duration 3 (decimal seconds, e.g. "215.379").
  *   Player (EntityID 0): PlaybackInfo 1, "state,rate,elapsed" (e.g. "1,1.0,42.125").

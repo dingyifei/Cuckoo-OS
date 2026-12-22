@@ -1,10 +1,10 @@
 #ifndef TIO_TB_SELECT_H
 #define TIO_TB_SELECT_H
-/* Board, stage 2 (BUILD-STAGE2.md sections 4, 5, 6 and 7): pure selection logic, host-tested in
+/* Board: pure selection logic, host-tested in
  * tests/board_v2_select_test.c. No stock call and no LVGL here: the keys, the page's selection mode, its groups and items,
  * the state machine, the brightness level of each part of a tile, and the launch table. Nothing allocates.
  *
- * Groups (section 5): only shortcut tiles and the to-do list block are selectable. By column, a group is a grid column
+ * Groups: only shortcut tiles and the to-do list block are selectable. By column, a group is a grid column
  * holding at least one selectable block, left to right, and its items run top to bottom; by row the same with rows, top to
  * bottom, items left to right; by item every selectable block is its own group, in reading order. A block that spans cells
  * belongs to the column and row of its top-left cell. */
@@ -25,7 +25,7 @@
 #define TB_KEY_HOLD5 0x44u
 #define TB_KEY_HOLD8 0x3cu
 #define TB_KEY_DOUBLE 0x45u              /* double press: stock's quick launch; never taken */
-#define TB_KEY_RELEASE 0x49u             /* the release event: logged only (OQ15) */
+#define TB_KEY_RELEASE 0x49u             /* the release event: logged only */
 
 enum { TB_SEL_DEFAULT, TB_SEL_COLUMN, TB_SEL_ROW, TB_SEL_ITEM };
 /* The selection mode of a side page: its own status bits, else the header's default with the two exceptions. */
@@ -38,13 +38,13 @@ static inline unsigned tb_page_mode(uint8_t flags, const TBPage *pg)
     if (pg->grid == TB_GRID_2X2) return TB_SEL_ITEM;
   }
   m = flags & TB_FLAG_MODE_MASK;
-  return m ? m : TB_SEL_COLUMN;                    /* R1: 1 column, 2 row, 3 item, as a page's bits; 0 the default. Stage 4a:
+  return m ? m : TB_SEL_COLUMN;                    /* 1 column, 2 row, 3 item, as a page's bits; 0 the default;
                                                       the only encoding (TB_MODE_ONE_ENCODING 0 is an #error) */
 }
 
 /* The target a selectable block opens (TB_APP_NONE: not selectable). The to-do list block opens To-do; a quick-action block
- * (stage 3a) is TB_ACT_DIMMER or TB_ACT_BRIGHTER. */
-/* Stage 4b (B3): a top to-do opens To-do; a schedule list and a next event open the schedule's own list (TB_ACT_SCHEDULE).
+ * is TB_ACT_DIMMER or TB_ACT_BRIGHTER. */
+/* A top to-do opens To-do; a schedule list and a next event open the schedule's own list (TB_ACT_SCHEDULE).
  * The three return their target whatever the arg (the checker refuses a nonzero arg on them). */
 static inline unsigned tb_block_app(const TBBlock *b)
 {
@@ -106,7 +106,7 @@ enum { TB_DO_NOTHING,   /* consumed, nothing changes */
        TB_DO_PAGE,      /* a page step (wheel at the page level) */
        TB_DO_MAIN,      /* back to Main (hold on a side page at the page level) */
        TB_DO_STOCK,     /* not ours: stock handles it (any key the board does not take) */
-       TB_DO_LAST };    /* stage 4b (B5): the click of a Main without selectable blocks, or of its last stop: the second layer
+       TB_DO_LAST };    /* the click of a Main without selectable blocks, or of its last stop: the second layer
                            (rule 2) or the app list (rule 3), the caller decides */
 typedef struct { uint8_t act, block; } TBDo;
 static inline TBDo tb_do(unsigned act, unsigned block) { TBDo d = {(uint8_t)act, (uint8_t)block}; return d; }
@@ -116,7 +116,7 @@ static inline void tb_sel_back(TBSel *s, const TBGroups *g)
   if (s->level == TB_LV_ITEM && g->n > 1) { s->level = TB_LV_GROUP; s->item = 0; return; }
   s->level = TB_LV_PAGE; s->group = s->item = 0;
 }
-/* The state machine of section 5 for one key. main: the page is Main (no selection there). */
+/* The state machine for one key. main: the page is Main (no selection there). */
 static inline TBDo tb_sel_key(TBSel *s, const TBGroups *g, bool main, unsigned key)
 {
   bool step = key == TB_KEY_NEXT || key == TB_KEY_PREV, fwd = key == TB_KEY_NEXT;
@@ -132,7 +132,7 @@ static inline TBDo tb_sel_key(TBSel *s, const TBGroups *g, bool main, unsigned k
     if (key == TB_KEY_HOLD) return tb_do(TB_DO_MAIN, 0);
     if (key != TB_KEY_CLICK) return tb_do(TB_DO_STOCK, 0);
     if (!g->total) return tb_do(TB_DO_NOTHING, 0);
-    if (g->total == 1) return tb_do(TB_DO_OPEN, g->block[0]);     /* N3: one selectable block opens at once */
+    if (g->total == 1) return tb_do(TB_DO_OPEN, g->block[0]);     /* One selectable block opens at once */
     s->group = 0; s->item = 0;
     s->level = g->n == 1 ? TB_LV_ITEM : TB_LV_GROUP;              /* one group: the group level is skipped */
     return tb_do(TB_DO_REDRAW, 0);
@@ -162,10 +162,10 @@ static inline TBDo tb_sel_key(TBSel *s, const TBGroups *g, bool main, unsigned k
   if (key != TB_KEY_CLICK) return tb_do(TB_DO_STOCK, 0);
   return tb_do(TB_DO_OPEN, g->block[g->start[s->group] + s->item]);
 }
-/* Stage 4b (B5): one key on Main. With no selectable block (every automatic Main in 4b): a step is a page step, the hold
+/* One key on Main. With no selectable block (an automatic Main without slot blocks): a step is a page step, the hold
  * does nothing and the click is TB_DO_LAST. With selectable blocks (a hand-made Main) the side-page rules apply, with two
  * differences: the last stop counts as one more group after the last one (*stop = 1 while it is selected; the selection
- * itself is then at the page level), and neither N3 (one selectable block opens at once) nor the skip of the group level
+ * itself is then at the page level), and neither the rule that one selectable block opens at once nor the skip of the group level
  * applies. One step past the last stop drops the selection, one step left from it selects the last group; a click on it
  * is TB_DO_LAST; it has no item level. "Back one level" from an item is its group (Main always has two groups or more). */
 static inline TBDo tb_main_key(TBSel *s, uint8_t *stop, const TBGroups *g, unsigned key)
@@ -247,7 +247,7 @@ static inline void tb_sel_more(TBSel *s, const TBGroups *g, bool fwd, unsigned m
   for (; more && (fwd ? *at < last : *at > 0); more--) *at = (uint8_t)(fwd ? *at + 1 : *at - 1);
 }
 /* How a block is drawn under a selection. A selected group of one is drawn as its item (full, with the caret): a group of
- * one is an item (section 5). */
+ * one is an item. */
 enum { TB_ST_REST, TB_ST_DIM, TB_ST_GROUP, TB_ST_ITEM };
 /* The position in block[] of the item drawn as selected, or -1 (none: page level, or a group of two or more). */
 static inline int tb_sel_item_pos(const TBSel *s, const TBGroups *g)
@@ -269,7 +269,7 @@ static inline unsigned tb_block_state(const TBSel *s, const TBGroups *g, unsigne
     if (g->block[i] == block) return (int)i == item ? TB_ST_ITEM : TB_ST_GROUP;
   return TB_ST_DIM;
 }
-/* Levels (section 6): rest icon mid, name high; dim both mid; in the group both high; the item both full. A label that
+/* Levels: rest icon mid, name high; dim both mid; in the group both high; the item both full. A label that
  * holds a hanzi is never drawn at full: it tops out at high. */
 enum { TB_LVL_MID, TB_LVL_HIGH, TB_LVL_FULL };
 static inline bool tb_is_hanzi(uint32_t c)
@@ -289,14 +289,14 @@ static inline unsigned tb_name_level(unsigned st, const char *name)
   return l == TB_LVL_FULL && tb_has_hanzi(name) ? TB_LVL_HIGH : l;
 }
 
-/* ---- opening (section 7) ---- */
-/* Stage 3a adds TB_OPEN_ACTION (a quick-action tile: one brightness step, nothing opens) and, in the test strip only,
+/* ---- opening ---- */
+/* Also TB_OPEN_ACTION (a quick-action tile: one brightness step, nothing opens) and, in the test strip only,
  * TB_OPEN_LATE (the probe starts at the click, the real open of Prompter 2 s later). */
-/* Stage 4b (B3): TB_OPEN_SCHEDULE, the schedule's own list inside the board: no probe, no "Did not open", never remembered. */
+/* TB_OPEN_SCHEDULE, the schedule's own list inside the board: no probe, no "Did not open", never remembered. */
 enum { TB_OPEN_NONE, TB_OPEN_STOCK, TB_OPEN_TURBO, TB_OPEN_LIST, TB_OPEN_ACTION, TB_OPEN_LATE, TB_OPEN_SCHEDULE };
 /* The stock list entries the board opens by name (the stock launcher table's package names; tests/
  * board_v2_launch_names_test.py checks each against the table in the pinned AP). The focus mode entry is not here: it
- * switches Do Not Disturb on and is not an app (OQ14). NULL for an app that is not a stock entry. */
+ * switches Do Not Disturb on and is not an app. NULL for an app that is not a stock entry. */
 static inline const char *tb_open_package(unsigned app)
 {
   switch (app) {
@@ -308,7 +308,7 @@ static inline const char *tb_open_package(unsigned app)
     case TB_APP_PROMPTER: return "com.rayneo.liteos.prompter";
     case TB_APP_MEMORY: return "com.rayneo.liteos.ai_memory";
 #if TB_TEST_STRIP
-    /* Test only (A4): a name in no stock table; stock's open-by-name is expected to refuse it silently (inferred). */
+    /* Test only: a name in no stock table; stock's open-by-name is expected to refuse it silently (inferred). */
     case TB_APP_TEST_MISSING: return "com.rayneo.liteos.tb_missing";
 #endif
     default: return NULL;
@@ -328,7 +328,7 @@ static inline unsigned tb_open_kind(unsigned app)
     default: return TB_OPEN_NONE;
   }
 }
-/* ---- stage 4b: the last-app memory (B6) ---- */
+/* ---- the last-app memory ---- */
 /* What the memory may hold: 0 (nothing: clears it) or an app id that opens an app, but never Recorder or Live captions
  * (opening them starts work), the app list, a quick action, the schedule list or a test id. */
 static inline bool tb_app_rememberable(unsigned app)
@@ -365,7 +365,7 @@ static inline unsigned tb_app_of_name(const char *name)
   if (tb_same(name, "TurboCamera")) return TB_APP_CAMERA;
   return TB_APP_NONE;
 }
-/* Stage 4b (REVIEW-1 S4): an open by name is remembered only when the name maps to a board app. A name the map does not
+/* An open by name is remembered only when the name maps to a board app. A name the map does not
  * know (Do Not Disturb, Turbo Display, an unexpected package) leaves the memory as it was, as the setter does for Recorder;
  * only the two refusal paths clear it, with an explicit TB_APP_NONE. Returns the mapped id (0: nothing written). The setter
  * lives in global-remote-v1/remote_native.c; this is compiled only where it is called. */
@@ -376,7 +376,7 @@ static inline unsigned tb_note_app(const char *name)
   if (app != TB_APP_NONE) tio_board_last_app_set(app);
   return app;
 }
-/* Back to the board (section 7, review fix 1): which TurboIO page handler consumed a 1 s hold, and whether that page closed.
+/* Back to the board: which TurboIO page handler consumed a 1 s hold, and whether that page closed.
  * Focus, Music and the navigation page close on every hold they consume. The camera does not when the screen was off (it
  * only wakes it) or during a countdown (it cancels it); My apps does not on a sub-page (back one page). For those two the
  * nav service reads the page's "up and not closing" state before and after the handler: closed = up before, not after. */
@@ -387,7 +387,7 @@ static inline bool tb_hold_closed(unsigned by, bool open_before, bool open_after
   return by == TB_HOLD_FOCUS || by == TB_HOLD_MUSIC || by == TB_HOLD_NAV;
 }
 
-/* The probe of a stock launch (section 7): every 250 ms while watched; after 1.5 s with the launcher still on top and the
+/* The probe of a stock launch: every 250 ms while watched; after 1.5 s with the launcher still on top and the
  * view manager still in board state, "Did not open". The message stays 2 s. */
 #define TB_PROBE_MS 250u
 #define TB_PROBE_GIVE_UP_MS 1500u
@@ -405,17 +405,17 @@ static inline unsigned tb_probe_step(uint32_t elapsed, bool launcher_on_top, boo
 #define TB_LATE_MS 2000u                 /* the Late test tile: the real open of Prompter, this long after the click */
 #endif
 
-/* ---- stage 3a: edge stops and brightness (BUILD-STAGE3.md A5, A6) ---- */
+/* ---- edge stops and brightness ---- */
 enum { TB_EDGE_OFF, TB_EDGE_LEFT, TB_EDGE_RIGHT };
 /* What an edge stop is, from its beyond action: a step (brightness), an open, or an open on a click only (Recorder and
- * Live captions start work the moment they open, section 19.4). TB_STOP_NONE: kind "none", no edge stop. */
+ * Live captions start work the moment they open). TB_STOP_NONE: kind "none", no edge stop. */
 enum { TB_STOP_NONE, TB_STOP_BRIGHT, TB_STOP_OPEN, TB_STOP_CLICK };
 static inline unsigned tb_beyond_app(unsigned kind, unsigned arg)
 {
   return kind == TB_BEYOND_LIST ? TB_APP_LIST : kind == TB_BEYOND_APP && arg > TB_APP_NONE && arg < TB_APPS ? arg : TB_APP_NONE;
 }
 static inline bool tb_click_only(unsigned app) { return app == TB_APP_RECORDER || app == TB_APP_CAPTIONS; }
-/* Stage 4b (B4): the dial (kind 5) is a brightness stop too. */
+/* The dial (kind 5) is a brightness stop too. */
 static inline unsigned tb_stop_type(unsigned kind, unsigned arg)
 {
   if (kind == TB_BEYOND_DOWN || kind == TB_BEYOND_UP || kind == TB_BEYOND_DIAL) return TB_STOP_BRIGHT;
@@ -423,7 +423,7 @@ static inline unsigned tb_stop_type(unsigned kind, unsigned arg)
   if (app == TB_APP_NONE) return TB_STOP_NONE;
   return tb_click_only(app) ? TB_STOP_CLICK : TB_STOP_OPEN;
 }
-/* A brightness stop's direction (B4): kind 3 down and kind 4 up, wherever they stand; the dial (kind 5) from its side, down
+/* A brightness stop's direction: kind 3 down and kind 4 up, wherever they stand; the dial (kind 5) from its side, down
  * at the left end and up at the right end. -1 or 1. */
 static inline int tb_bright_dir(unsigned kind, unsigned side)
 {
@@ -434,7 +434,7 @@ static inline int tb_bright_dir(unsigned kind, unsigned side)
 /* The record's edge bytes: settle in 10 ms units, idle in 100 ms units. */
 static inline uint32_t tb_edge_settle_ms(const uint8_t *strip) { return strip ? 10u * strip[TB_REC_EDGE] : 0u; }
 static inline uint32_t tb_edge_idle_ms(const uint8_t *strip) { return strip ? 100u * strip[TB_REC_EDGE + 1] : 0u; }
-/* One key at an edge stop (the table of A6). outward: the wheel key that led to the stop (0x13 at the right end, 0x14 at
+/* One key at an edge stop. outward: the wheel key that led to the stop (0x13 at the right end, 0x14 at
  * the left); since: ms since the stop appeared; settle: the record's settle lock. */
 enum { TB_EG_STOCK,   /* not ours: stock handles it (3, 5, 8 s holds, release, double press, the rest) */
        TB_EG_DROP,    /* consumed, nothing happens (the 3 s count restarts) */
@@ -453,7 +453,7 @@ static inline unsigned tb_edge_key(unsigned stop, unsigned key, unsigned outward
   if (key == TB_KEY_HOLD) return TB_EG_LEAVE;
   return TB_EG_STOCK;
 }
-/* The brightness rules (A6): the stock level is 1..17; a value read outside it is clamped; a step never passes 0 (the
+/* The brightness rules: the stock level is 1..17; a value read outside it is clamped; a step never passes 0 (the
  * stock setter accepts it) and makes no call when the level would not change; nothing during an OTA. Returns the level
  * to set, or 0 for "no call". */
 #define TB_BRIGHT_MIN 1

@@ -1,10 +1,10 @@
-/* Is the refresh worker in the task table? Stock 1.0.7.22's walker (re-gaps/work/TASK-TABLE.md, read): it saves the
+/* Is the refresh worker in the task table? Stock 1.0.7.22's walker (read in the stock AP): it saves the
  * handler and its argument, raises BASEPRI to 0x80, takes the scheduler lock, reads the live slot count on every
  * iteration, skips empty slots and calls handler(task record, argument) for each other one, then unlocks and restores
  * BASEPRI. The walk cannot be stopped early. pthread_create stores the user's entry, unmodified and with its Thumb bit,
  * at task record +0x3c. Interrupts above the mask still run, so the handler only loads one word, compares it and sets
  * a flag: no call, no log, no allocation, no retained pointer. A record can be in its slot before +0x3c is written;
- * that is why creation and every question run on the same serialized app task (DESIGN.md "Launch and admission"). */
+ * that is why creation and every question run on the same serialized app task. */
 #include "target.h"
 
 enum { ENTRY_AT=0x3c };

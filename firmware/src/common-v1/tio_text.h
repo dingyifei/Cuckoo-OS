@@ -48,7 +48,7 @@ enum TIOTextKey {
  TT_MUSIC_PAUSED,
  TT_MUSIC_CONTROLS_PLAY,
  TT_MUSIC_CONTROLS_PAUSE,
- TT_MUSIC_NEXT,          /* TMG25 feedback words, with TT_MUSIC_PLAYING and TT_MUSIC_PAUSED (music_feedback.h) */
+ TT_MUSIC_NEXT,          /* feedback words, with TT_MUSIC_PLAYING and TT_MUSIC_PAUSED (music_feedback.h) */
  TT_MUSIC_PREVIOUS,
  TT_NAV_START,
  TT_NAV_STALE,
@@ -65,7 +65,7 @@ enum TIOTextKey {
  TT_NAV_MIN,
  TT_NAV_NO_POSITION,     /* the waiting page after 5 s without the phone's map; in Chinese also a trip without a position (nav_visual.c) */
  TT_NAV_OPEN_PHONE,
- /* TMG8 live tile state (focus-v1/tile_state.h): {} is replaced by the figure */
+ /* The live tile state (focus-v1/tile_state.h): {} is replaced by the figure */
  TT_STATE_PLAYING,
  TT_STATE_TIME_LEFT,
  TT_STATE_KM_TO_GO,
@@ -90,7 +90,7 @@ enum TIOTextKey {
  TT_LOCK_SINCE,
  TT_LOCK_USE_PHONE,
  TT_LOCK_UNLOCKED,
- /* board3 (EMU-only board, board-emu-v2): page titles, list titles, empty lines, the date format ({w} weekday, {d} day,
+ /* The board (board-emu-v2): page titles, list titles, empty lines, the date format ({w} weekday, {d} day,
     {m} month), weekday names from Sunday, month names from January, tile names */
  TT_BOARD_TOOLS,
  TT_BOARD_TODAY,
@@ -141,12 +141,12 @@ enum TIOTextKey {
  TT_BOARD_BRIGHTER,
  TT_BOARD_AUTO,
  TT_BOARD_AUTO_HOLDS,
- TT_BOARD_MEDIA,     /* Board stage 4b: page titles 5 to 8 (B8a), the last stop's "More", the next event's label */
+ TT_BOARD_MEDIA,     /* The board: page titles 5 to 8, the last stop's "More", the next event's label */
  TT_BOARD_WORK,
  TT_BOARD_HOME,
  TT_BOARD_MORE,
  TT_BOARD_NEXT,
- TT_BOARD_AM,        /* Board stage 4c: the 12-hour mark, the event countdown, the next turn's distance ({n}: a number) */
+ TT_BOARD_AM,        /* The board: the 12-hour mark, the event countdown, the next turn's distance ({n}: a number) */
  TT_BOARD_PM,
  TT_BOARD_SOON,
  TT_BOARD_METRES,

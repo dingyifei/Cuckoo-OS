@@ -1,6 +1,6 @@
 #ifndef TIO_TB_TEXT_H
 #define TIO_TB_TEXT_H
-/* Board, stage 1 (BUILD-STAGE1.md sections 6 and 8): pure text rules, host-tested in tests/board_v2_text_test.c.
+/* Board: pure text rules, host-tested in tests/board_v2_text_test.c.
  * Clock text, date text from a broken-down time, event time text, the next-event pick, the all-day and tomorrow rules,
  * truncation by columns, count labels and the battery icon choice. No stock call here: board.c turns times into TBTm with
  * stock gmtime_r and passes the language's strings in. Nothing here allocates; every writer takes its buffer size. */
@@ -159,7 +159,7 @@ static inline size_t tb_count_text(char *out, size_t cap, const char *label, uin
   return tb_put_uint(out, k, cap, n);
 }
 
-/* Stage 3a: "Brightness 6/17" (a label, a space, the level, "/", the top), or "6/17" for an empty label. */
+/* "Brightness 6/17" (a label, a space, the level, "/", the top), or "6/17" for an empty label. */
 static inline size_t tb_level_text(char *out, size_t cap, const char *label, unsigned level, unsigned top)
 {
   size_t k = 0;
@@ -170,7 +170,7 @@ static inline size_t tb_level_text(char *out, size_t cap, const char *label, uns
   return tb_put_uint(out, k, cap, top);
 }
 
-/* ---- events (section 6, "Event rules", following stock's schedule card) ---- */
+/* ---- events (following stock's schedule card) ---- */
 typedef struct { uint32_t start, end; int32_t offset; uint8_t tomorrow; } TBEventTime;
 /* Local time: the UTC u32 zero-extended plus the event's own signed offset, as 64 bits. */
 static inline int64_t tb_local(uint32_t utc, int32_t offset) { return (int64_t)utc + (int64_t)offset; }
@@ -198,7 +198,7 @@ static inline bool tb_tomorrow(const TBEventTime *e, const TBTm *local_start, co
 {
   return e->tomorrow && (local_start->year != today->year || local_start->yday != today->yday);
 }
-/* TMG24: the day marker before a "tomorrow" event's title (tio_text TT_NAV_TOMORROW: "tmrw ", or the two hanzi for
+/* The day marker before a "tomorrow" event's title (tio_text TT_NAV_TOMORROW: "tmrw ", or the two hanzi for
  * "tomorrow" and a space, 7 bytes) is at most this many bytes. A title buffer holds the stored title (TB_TXT) plus this,
  * so the marker never cuts the stored title short; the drawn width is cut later by columns (tb_fit), at the title's end. */
 #define TB_DAY_MARK_MAX 8u
@@ -219,7 +219,7 @@ static inline void tb_event_time_text(char *out, const TBEventTime *e, const TBT
   tb_hhmm(out, (uint32_t)local_start->hour, (uint32_t)local_start->min);
 }
 
-/* ---- battery (section 6, status row) ---- */
+/* ---- battery (status row) ---- */
 /* Icon index into the icon run (pixel-icons.txt order): batt-0 up to 10 %, batt-1 up to 35, batt-2 up to 60, batt-3 up to
  * 85, batt-4 above; batt-charge while charging; unknown (outside 0..100) batt-0. Returns 0..4, or 5 for charging. */
 enum { TB_BATT_0, TB_BATT_1, TB_BATT_2, TB_BATT_3, TB_BATT_4, TB_BATT_CHARGE };

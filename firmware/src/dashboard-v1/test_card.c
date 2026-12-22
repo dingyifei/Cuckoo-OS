@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-/* Round 2 card: layout checked against spec/card/proposed.svg, wire compatibility, allocation failure, fuzz. */
+/* The card: layout checked against spec/card/proposed.svg, wire compatibility, allocation failure, fuzz. */
 typedef struct {int x,y,w,h;unsigned size,color;char s[48];} Text;
 typedef struct {int x,y,w;unsigned pct;} Bar;
 static int calls,fail_at,live;
@@ -46,7 +46,7 @@ int main(void){
  }
  /* The number boxes do not overlap, and each number sits between its label and its bar. */
  for(unsigned k=0;k<3;k++){const Text *l=find(label[k]),*n=find(num[k]);assert(l->y+l->h<=n->y+2&&n->y+n->h<=bars[k].y);if(k<2)assert(n->x+n->w<=find(num[k+1])->x);}
- /* No plan name, no "left" or "used" anywhere, and the old rows are gone. */
+ /* No plan name, no "left" or "used" anywhere, and no weekly rows. */
  for(unsigned i=0;i<ntext;i++){const char *x=texts[i].s;assert(!strstr(x,"left")&&!strstr(x,"used")&&!strstr(x,"Pro 20")&&!strstr(x,"Max 20")&&!strstr(x,"Weekly")&&!strstr(x,"Week ")&&!strstr(x," / "));}
  forget();
  /* Number formatting at the edges: whole numbers lose the decimal, tenths truncate as before. */
@@ -71,9 +71,9 @@ int main(void){
  fail_at=0;
  /* Every usage value, inside the boxes above (the asserts in text and bar). */
  for(unsigned x=0;x<=100;x++){v.weekly=x;v.claude5h=100-x;v.claudeWeek=(x*7)%101;calls=0;assert(dc_render(&api,(void *)1,&v));assert(bars[0].pct==x);forget();}
- /* The renderer's own refusals are the TMG7 ones. */
+ /* The renderer's own refusals. */
  assert(!dc_render(&api,(void *)1,&(DCValues){101,0,0,1,1,1,1,{0}}));assert(!dc_render(&api,(void *)1,&(DCValues){1,1,1,2,1,1,1,{0}}));assert(!dc_render(&api,(void *)1,&(DCValues){1,1,1,1,1,0,0,{0}}));assert(!dc_render(NULL,(void *)1,&v));assert(!dc_render(&api,NULL,&v));
- /* The parser is unchanged: the same refusals as the TMG7 card. */
+ /* The parser's refusals. */
  const char *bad[]={"","TDC1;101;90;85;375;1280;1400;2000;0;1;2","TDC1;99;90;85;1281;1280;1400;2000;0;1;2","TDC1;99;90;85;375;0;1400;2000;0;1;2","TDC1;99;90;85;375;1280;1400;2000;0;1;3","TDC1;99;90;85;375;1280;1400;2000;0;1;2;","TDC1;-1;90;85;375;1280;1400;2000;0;1;2"};
  for(unsigned i=0;i<sizeof bad/sizeof *bad;i++){v=old;assert(!dc_parse(bad[i],strlen(bad[i]),&v));assert(!memcmp(&v,&old,sizeof v));}
  for(size_t n=0;n<strlen(s);n++){v=old;assert(!dc_parse(s,n,&v));}

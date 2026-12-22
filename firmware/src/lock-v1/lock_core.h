@@ -89,8 +89,8 @@ uint32_t tlk_delay_left(TLK *,uint32_t now_s);   // 0 = no delay; UINT32_MAX = r
 bool tlk_phone_unlock(TLK *,uint32_t now_s,uint32_t now_ms);
 // The caller lit the panel with the PIN screen up: input counts from now_ms + TLK_ENTRY_GRACE_MS; queued input is dropped.
 void tlk_entry_lit(TLK *,uint32_t now_ms);
-// The caller lit the panel with "Unlocked" (TLK_UNLOCKED_MSG) up: it shows TLK_UNLOCKED_SHOW_MS from now_ms (device
-// feedback F2-3: counted from the phone unlock, it was mostly gone before the panel was on and anyone looked). A message
+// The caller lit the panel with "Unlocked" (TLK_UNLOCKED_MSG) up: it shows TLK_UNLOCKED_SHOW_MS from now_ms
+// (counted from the phone unlock, it would be mostly over before the panel is on). A message
 // that is never lit ends TLK_UNLOCKED_LIGHT_MS after the unlock.
 void tlk_unlocked_lit(TLK *,uint32_t now_ms);
 // The caller lit the panel with the failure notice up: its TLK_ENTRY_TIMEOUT_MS starts from now_ms.

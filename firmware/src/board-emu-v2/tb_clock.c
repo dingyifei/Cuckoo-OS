@@ -1,7 +1,7 @@
-/* Board system, stage 3b: the clock in seven styles at four sizes,
- * on Main and as a block on side pages (BUILD-STAGE3.md Part B; DESIGN.md sections 14 and 18.7). The rules are tb_clock.h.
+/* Board system: the clock in seven styles at four sizes,
+ * on Main and as a block on side pages. The rules are tb_clock.h.
  *
- * How each style is drawn (B3):
+ * How each style is drawn:
  * - pixel, segment, dot matrix: one label in a 1-bit digit table of font_tables.inc (font-v1 tft_digit_font_new), one font
  *   object per table and root, made when the root first needs it;
  * - solid: one label in the stock vector font, app_font_get(px, 0, 0, 0), at 48, 72 or 96 px;
@@ -12,29 +12,29 @@
  * - analogue: an 8-bit canvas of the face's size (format 6, one byte per pixel, as the navigation and camera pages use)
  *   with a heap buffer, drawn by tb_analog_draw at the clock's level as a gray value and invalidated.
  * A style that cannot be drawn (a table font or a vector font that cannot be had, a canvas or its buffer that cannot be
- * made) falls back to pixel digits of the same size; when those cannot be made either, Main uses stage 1's fallback clock
+ * made) falls back to pixel digits of the same size; when those cannot be made either, Main uses the fallback clock
  * (the stock 48 px font at (219, 170), level full) and a block draws nothing and marks the page partial.
  *
  * Placement: a clock is placed by its ink, which is measured from the font's own glyph descriptors (the font's
  * get_glyph_dsc callback, the call LVGL's label code makes): the box over every digit at each of the five places of "HH:MM",
  * so a clock does not move when the minute changes. On Main that box is centred on x 270 with its lowest ink at y 204
- * (BUILD-STAGE1.md: the pixel L clock's ink at (183, 156), 174 x 48); in a block it is centred in the rectangle. A block's
- * size comes from its rectangle (B5): tb_clock_fit with the design's sizes of "13:47" (8 px to spare each way) and the
+ * (the pixel L clock's ink at (183, 156), 174 x 48); in a block it is centred in the rectangle. A block's
+ * size comes from its rectangle: tb_clock_fit with the design's sizes of "13:47" (8 px to spare each way) and the
  * widest time inside the rectangle; for the vector styles the real "13:47" and box are measured too, logged, and a size
  * whose measured clock does not fit steps down (never up: a step up would make a stock font of a size the block may not
  * use).
  *
  * Lifetime: every clock object of a root is listed in its TBClocks (LVGL heap, the tail's `clocks`): the font objects this root
- * made, each clock's labels or canvas, the canvas buffers, and (stage 3a) an edge stop's 48 px icon font with its label.
+ * made, each clock's labels or canvas, the canvas buffers, and an edge stop's 48 px icon font with its label.
  * The minute tick changes every clock's text or redraws every face. When the root is deleted (its DELETE event comes
  * before LVGL deletes the children), every label that uses one of our fonts is moved to the stock 24 px font first, then
- * the fonts, the buffers and the list are freed. TMG23 (R1): the root's 24 px icon font (tb_icon_label) is listed here too,
+ * the fonts, the buffers and the list are freed. The root's 24 px icon font (tb_icon_label) is listed here too,
  * with its labels by child index. If the 24 px font cannot be had at release, or an icon label could not be tracked and
- * still holds the icon font (round 3 C3-N2), the list is kept (orphan) and freed at the next clocks_of() call (the next
+ * still holds the icon font, the list is kept (orphan) and freed at the next clocks_of() call (the next
  * clock or icon font) or the next root deletion, when its labels are gone. Stock's vector fonts belong to stock's font
  * manager and are never freed here.
  *
- * Stage 4c (BUILD-STAGE4.md C3): Main's clock goes where the layout (tb_mainlay.h) puts its box, at the size the layout's
+ * Main's clock goes where the layout (tb_mainlay.h) puts its box, at the size the layout's
  * fallbacks chose (tb_clock_main_box measures the box the layout needs; the drawn pick and box are kept with the root for
  * the tick's layout, which never measures). 12-hour (format bit 0): the hour 1 to 12 with no leading zero; a one-digit hour
  * is drawn one digit's advance to the right, so the minutes do not move; Main's "AM" / "PM" mark is one 24 px label at the
@@ -64,7 +64,7 @@ extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
 #endif
 
 #define TB_CANVAS_L8 6u                  /* lv_canvas_set_buffer colour format: one byte per pixel (nav_lvgl.c, app_lvgl.c) */
-#define TB_CANVAS_ALIGN 64u              /* every buffer handed to the stock drawing code is 64-byte aligned (TMG16) */
+#define TB_CANVAS_ALIGN 64u              /* every buffer handed to the stock drawing code is 64-byte aligned */
 #define TB_OBJ_UNCLICKABLE 18u           /* the flags app_lvgl.c clears on its canvas (and box_new on a box: 2 | 16) */
 #define TB_CLOCKS_MAX TB_REC_BLOCKS_MAX  /* a page has at most 16 blocks; Main one clock */
 #define TB_MEASURED 6u                   /* fonts whose measurements a root keeps */
@@ -102,25 +102,25 @@ typedef struct {
   uint16_t stride;
   uint8_t n, style, size, gray;
   uint8_t own;                   /* 1: the labels use one of this root's table fonts */
-  /* stage 4c: 12-hour text; where the labels go (copy 0's place without a hollow shift) and the one-digit shift */
+  /* 12-hour text; where the labels go (copy 0's place without a hollow shift) and the one-digit shift */
   uint8_t h12, one, adv1, ow;
   int16_t lx, ly;
 } TBClockObj;
 struct TBClocks {
   const TFTFont *font[TFT_DIGITS_COUNT];   /* the table fonts this root made (LVGL heap) */
-  const TFTFont *icon48;                   /* stage 3a: an edge stop's 48 px icon font (LVGL heap, tft_icon48_font_new) */
+  const TFTFont *icon48;                   /* an edge stop's 48 px icon font (LVGL heap, tft_icon48_font_new) */
   void *icon48_label;                      /* the label that uses it (the stop's icon, t->batt_icon), or NULL */
-  const TFTFont *icon24;                   /* TMG23 (R1): the root's 24 px icon and mark font (tft_icon24_font_new), or NULL */
+  const TFTFont *icon24;                   /* The root's 24 px icon and mark font (tft_icon24_font_new), or NULL */
   uint32_t icon24_kids[8];                 /* bit i: root's child i is a label in icon24 (a child index fits uint8_t: dyn) */
   TBClockObj clk[TB_CLOCKS_MAX];
   struct { const TFTFont *f; TBInk box, sample; } m[TB_MEASURED];
   uint8_t n, nm;
   uint8_t orphan;                /* 1: kept past its root (no 24 px font to move the labels to, or keep below); freed at the
                                     next clocks_of() or root deletion */
-  uint8_t keep;                  /* round 3 C3-N2: a label that could not be tracked still holds icon24: keep past the root */
-  /* stage 4c: Main's clock as drawn on this root (the tick's layout reads it, never measuring), and its 12-hour mark */
+  uint8_t keep;                  /* a label that could not be tracked still holds icon24: keep past the root */
+  /* Main's clock as drawn on this root (the tick's layout reads it, never measuring), and its 12-hour mark */
   uint8_t main_set, mark_pm;
-  uint8_t main_date;             /* fix round: where the build put the date (tb_mainlay.h TB_ML_DATE_*), for the tick's chips */
+  uint8_t main_date;             /* where the build put the date (tb_mainlay.h TB_ML_DATE_*), for the tick's chips */
   TBClockPick main_pick;
   int16_t main_w, main_h;
   void *mark;                    /* the "AM" / "PM" label (stock 24 px font, not ours), or NULL */
@@ -144,7 +144,7 @@ static void clocks_free(TBTail *t){
 void tb_clocks_release(TBTail *t){
   TBClocks *k=t->clocks;
   if(!k)return;
-  if(!k->orphan&&k->keep){   /* round 3 C3-N2: an untracked label still holds icon24, so the fonts are kept as below */
+  if(!k->orphan&&k->keep){   /* an untracked label still holds icon24, so the fonts are kept as below */
     k->orphan=1;t->font_used=0;tb_fail_event(165u,1u);
     CLOG("[TurboBoard] clock fonts kept=untracked_icon");return;
   }
@@ -155,17 +155,17 @@ void tb_clocks_release(TBTail *t){
     own|=icons;
     if(own){
       void *f=TB_INJ(12)?NULL:tft_page_font(TB_TEXT_SIZE);
-      if(!f){   /* kept: stage 3a's trace 165 (always on) and stage 3b's clock line */
+      if(!f){   /* kept: event 165 (always on) and the clock's trace line */
         k->orphan=1;t->font_used=0;tb_fail_event(165u,1u);
         CLOG("[TurboBoard] clock fonts kept=no_font24");return;
       }
       for(unsigned i=0;i<k->n;i++)
         if(k->clk[i].own)for(unsigned j=0;j<k->clk[i].n;j++)if(k->clk[i].obj[j])menu_text_font(k->clk[i].obj[j],f,0);
-      /* TMG23 (round 1 N4c): an icon label's private-use text is cleared before it moves to the stock 24 px font, so LVGL's
-       * re-measure walks no private-use code point down the stock chain (which holds no icons since TMG23). The label dies
+      /* An icon label's private-use text is cleared before it moves to the stock 24 px font, so LVGL's
+       * re-measure walks no private-use code point down the stock chain (which holds no icons). The label dies
        * with its root right after. */
       if(k->icon48&&k->icon48_label){native_label_text(k->icon48_label,"");menu_text_font(k->icon48_label,f,0);}
-      /* TMG23: the icon labels (root's children, still attached: root's DELETE event comes first) */
+      /* the icon labels (root's children, still attached: root's DELETE event comes first) */
       if(icons&&t->root)for(uint32_t i=0;i<256u;i++)if(k->icon24_kids[i>>5]>>(i&31u)&1u){
         void *o=tb_child_at(t->root,i);
         if(o){native_label_text(o,"");menu_text_font(o,f,0);}
@@ -184,7 +184,7 @@ static TBClocks *clocks_of(TBTail *t){
   }
   return t->clocks;
 }
-/* Stage 3a's edge stop (board.h): its 48 px icon font is listed here too, so a root's own fonts are all in one list and
+/* The edge stop: its 48 px icon font is listed here too, so a root's own fonts are all in one list and
  * freed together. A stop's root holds no clock, so the list then holds only this font and its label. */
 const void *tb_icon48_font(TBTail *t){
   TBClocks *k=clocks_of(t);
@@ -197,7 +197,7 @@ void tb_icon48_used(TBTail *t,void *label){
   t->clocks->icon48_label=label;
   t->font_used=1;
 }
-/* TMG23 (R1, board.h): an icon or mark label in the root's own 24 px icon font. The font is made here, on a build's first
+/* An icon or mark label in the root's own 24 px icon font. The font is made here, on a build's first
  * icon label, so nothing of it exists before the board builds a view (after its guard armed it) and no default-chain font
  * ever holds the icons. Each such label is recorded by its child index, so tb_clocks_release moves it off the font. */
 void *tb_icon_label(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *s){
@@ -215,12 +215,12 @@ void *tb_icon_label(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *
     void *f=tft_page_font(TB_TEXT_SIZE);
     c->ok=false;
     if(f){
-      /* Round 2 R2-C2: off our font, its private-use text cleared first (as in tb_clocks_release). Round 4 R4-F1: no label
+      /* Off our font, its private-use text cleared first (as in tb_clocks_release). No label
        * is returned, so no caller keeps a handle (t->batt_icon) to write icon text into a stock-font label later. */
       native_label_text(o,"");menu_text_font(o,f,0);
       return NULL;
     }
-    k->keep=1;c->t->font_used=1;   /* round 3 C3-N2: it stays in icon24 with its text, so the fonts outlive the root (kept) */
+    k->keep=1;c->t->font_used=1;   /* it stays in icon24 with its text, so the fonts outlive the root (kept) */
   }
   return o;
 }
@@ -328,7 +328,7 @@ __attribute__((noinline)) static void face_draw(TBClockObj *o,int64_t now){
 /* Where a clock goes: Main (r NULL: ink centred on x 270, lowest ink at y 204) or a block's rectangle (centred). w x h is
  * the ink box, ink_x0 / ink_y0 its offset inside the object, grow the outline drawn around it (hollow). The analogue face's
  * ink is its d - 2 px middle (TB_AN_INSET), so on Main its ring's lowest row is y 203, like every other clock's. */
-/* Stage 4c: at (r NULL) is Main's box from the layout, the outline included: the ink's top-left goes to its top-left. */
+/* At (r NULL) is Main's box from the layout, the outline included: the ink's top-left goes to its top-left. */
 static void spot(const TBRect *r,const TBRect *at,int w,int h,int ink_x0,int ink_y0,int grow,int *x,int *y){
   if(r){*x=r->x+(r->w-w)/2-ink_x0;*y=r->y+(r->h-h)/2-ink_y0;}
   else if(at){*x=at->x+grow-ink_x0;*y=at->y+grow-ink_y0;}
@@ -412,11 +412,11 @@ static TBClockObj *clock_draw(TBTail *t,TBCur *c,TBClockPick p,const TFTFont *f,
 }
 
 /* ---- Main and the block ---- */
-/* Main's clock (stage 1 kept: the label t->clock, its font, the fallback). Returns the label the minute tick sets first
+/* Main's clock (the label t->clock, its font, the fallback). Returns the label the minute tick sets first
  * (the last label made; NULL for a face). */
-/* Stage 4c: with a layout (x->lay) the clock is the layout's pick at the layout's box, 12-hour by the record, lens-high in the
- * top band (C3), and the mark label follows it; the clock hidden draws nothing and makes no font. Without one, stage 3b's
- * Main (the record's pick at the bottom band). The drawn pick and box are kept for the tick's layout. */
+/* With a layout (x->lay) the clock is the layout's pick at the layout's box, 12-hour by the record, lens-high in the
+ * top band, and the mark label follows it; the clock hidden draws nothing and makes no font. Without one, a
+ * plain Main (the record's pick at the bottom band). The drawn pick and box are kept for the tick's layout. */
 static const char *mark_text(unsigned lang,bool pm){return tb_str(pm?TT_BOARD_PM:TT_BOARD_AM,lang);}
 void *tb_clock_main(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
   const TBMainLay *L=x->lay;
@@ -429,7 +429,7 @@ void *tb_clock_main(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
 #else
   (void)p;
 #endif
-  /* The layout's pick and box are kept whatever was drawn (fix round, N1: after a fallback the tick still lays Main out as
+  /* The layout's pick and box are kept whatever was drawn (after a fallback the tick still lays Main out as
    * this build did), with where the date went. */
   if(L&&t->clocks){
     TBClocks *k=t->clocks;
@@ -447,7 +447,7 @@ void *tb_clock_main(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
     }
   }
   if(o)return o->style==TB_STYLE_ANALOGUE?NULL:o->obj[o->n-1u];
-  /* Stage 1's fallback: the stock 48 px font at (219, 170), level full. */
+  /* The fallback: the stock 48 px font at (219, 170), level full. */
   char s[6];
   void *f=menu_font(TB_CLOCK_FB_SIZE,0);
   t->fallback_clock=1;
@@ -455,7 +455,7 @@ void *tb_clock_main(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
   tb_clock_text(s,x->now);
   return label_new(c,f,TIO_LENS_FULL,s,TB_CLOCK_FB_X,TB_CLOCK_FB_Y,TB_CLOCK_FB_W,TB_CLOCK_FB_H);
 }
-/* A clock block (B5): style from the block (0: Main's), size from the rectangle. Pages with clocks are rebuilt, never
+/* A clock block: style from the block (0: Main's), size from the rectangle. Pages with clocks are rebuilt, never
  * walked, on a data update (board.c), so an update walk here marks the page partial. */
 void tb_clock_block(TBCur *c,const TBBlock *b,const TBRect *r,const TBCtx *x){
   TBTail *t=x->tail;
@@ -479,7 +479,7 @@ void tb_clock_block(TBCur *c,const TBBlock *b,const TBRect *r,const TBCtx *x){
     f=NULL;
     p=p.size>TB_SIZE_M?tb_clock_fit_from(style,r->w,r->h,p.size-1u):tb_clock_resolve(TB_STYLE_PIXEL,TB_SIZE_S);
   }
-  bool h12=x->rec&&(x->rec[TB_REC_MAIN_CLOCK+3]&TB_FMT_12H);   /* stage 4c: a block follows Main's format, no mark */
+  bool h12=x->rec&&(x->rec[TB_REC_MAIN_CLOCK+3]&TB_FMT_12H);   /* a block follows Main's format, no mark */
   if(!clock_draw(t,c,p,f,r,NULL,x->now,h12,false))c->ok=false;
 }
 /* The minute tick: every clock of the root but `skip` (the label tb_clock_set already changed). */
@@ -497,7 +497,7 @@ void tb_clocks_minute(TBTail *t,int64_t now,void *skip){
       if(o->obj[0])stream_invalidate(o->obj[0]);
       continue;
     }
-    /* Stage 4c: a 12-hour clock whose hour changes between one and two digits moves by one digit's advance. */
+    /* A 12-hour clock whose hour changes between one and two digits moves by one digit's advance. */
     bool move=o->h12&&(one?1u:0u)!=o->one;
     if(o->h12)o->one=one?1u:0u;
     for(unsigned j=0;j<o->n;j++){
@@ -515,7 +515,7 @@ void tb_clocks_minute(TBTail *t,int64_t now,void *skip){
     if((pm?1u:0u)!=k->mark_pm){k->mark_pm=pm?1u:0u;native_label_text(k->mark,mark_text(t->lang,pm));}
   }
 }
-/* Stage 4c: Main's clock box for the layout (tb_mainlay.h TBMLBox, ctx = the tail). Measured as the clock is drawn: a table
+/* Main's clock box for the layout (tb_mainlay.h TBMLBox, ctx = the tail). Measured as the clock is drawn: a table
  * font's box, a vector font's box (thin becomes solid without the light weight) with a hollow clock's outline, a face's ink.
  * A pair that cannot be drawn becomes pixel of the size; false only when not even that can be measured. */
 bool tb_clock_main_box(void *tail,TBClockPick *p,int *w,int *h){

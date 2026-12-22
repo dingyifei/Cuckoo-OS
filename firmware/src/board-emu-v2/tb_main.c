@@ -1,11 +1,11 @@
-/* Board system, stage 1: the automatic Main (BUILD-STAGE1.md
- * section 6; DESIGN.md section 13 with the default set M1 and the default clock CK1..CK5).
+/* Board system: the automatic Main, with the default item set
+ * (tb_strip.h TB_ITEMS_M1) and the default clock.
  *
  * Status row: the date at x 40 (at most 190 px), mid; the battery chip packed into the 150 px right zone (64 px: x 436): the
  * battery icon (its 24x24 cell at y 20) and, 4 px after it, the value (x 464), mid, or high at 20 % and under. Two labels,
- * since one label cannot give a 4 px gap (a space is 12 px); the spec allows this. Rows: the top to-do (row A, y 62) and the
- * next event (row B, y 100); with only one, it takes row B. The clock (stage 3b, tb_clock.c): the record's style and size,
- * its ink centred on x 270 with the lowest ink at y 204; the built-in record's pixel L is stage 1's clock, "HH:MM" in the
+ * since one label cannot give a 4 px gap (a space is 12 px). Rows: the top to-do (row A, y 62) and the
+ * next event (row B, y 100); with only one, it takes row B. The clock (tb_clock.c): the record's style and size,
+ * its ink centred on x 270 with the lowest ink at y 204; the built-in record's clock is pixel L, "HH:MM" in the
  * 6x pixel digit table, its ink at (183, 156), level high. The stock 48 px font at (219, 170), level full, when no clock
  * can be made or TB_PIXEL_CLOCK is 0. An XL clock or an analogue face leaves row A only. Fonts, canvases and buffers are made for each Main root
  * and freed when that root is deleted.
@@ -13,22 +13,22 @@
  * The two rows are six objects made in a fixed order (per row: the to-do square, the time, the title), so a data update or a
  * minute that changes the next event rewrites them in place from root's child t->dyn on (board.c), and nothing reflows.
  *
- * Stage 4c (BUILD-STAGE4.md Part C): Main is laid out by tb_mainlay.h from the record (item switches, clock position, size
+ * Main is laid out by tb_mainlay.h from the record (item switches, clock position, size
  * and format, two slots, the route rule) and what is relevant now: the date and the battery chip (before t->dyn, with their
  * handles, as built), then from t->dyn the six row objects (the top to-do and the next event in the rectangles the layout
  * gives those two lines), the labels of the other placed lines in priority order (next turn, timer, event countdown, now
  * playing), the chips but the battery chip in priority order (timer, countdown, turn, recording, link lost, weather), then
  * the clock and its 12-hour mark, then the slot blocks. Live items come from fm_board_live (focus_menu_native.c), the
- * recorder from recorder_state (TMG23 R6: the registry find, no allocation; the tick only, while its item is on; a build uses the tick's last reading, the tail's
+ * recorder from recorder_state (the registry find, no allocation; the tick only, while its item is on; a build uses the tick's last reading, the tail's
  * live_set), the temperature unit from stock_units_get / stock_units_temp (a build of Main and the weather copy only).
  * The tail's live_set is the set of placed lines and chips: a change of the objects it implies rebuilds Main; a change of
  * what they show (live_sig, the rows' signature) is a walk in place; the timer's text changes alone (timer_child).
  *
- * Stage 4 combined (board6, C6): the slot blocks are stage 4b's selection stops (tb_auto_stops, grouped by tb_rect_groups in
+ * The slot blocks are the selection stops (tb_auto_stops, grouped by tb_rect_groups in
  * the header's mode). While Main is in selection (tail sel_level or stop) the date in the status row and every chip placed
  * left of the pager are hidden, and the last stop is drawn at x 40 in their place (before t->dyn, so the walk is unchanged);
- * a hidden chip keeps its labels, empty, so the walk from t->dyn finds the same objects. The slot blocks draw stage 4b's
- * kinds too (C6.3), each with its selection state, and the selection marks follow them. Slot blocks are never walked: a
+ * a hidden chip keeps its labels, empty, so the walk from t->dyn finds the same objects. The slot blocks draw the side pages' data
+ * kinds too, each with its selection state, and the selection marks follow them. Slot blocks are never walked: a
  * change of what a drawn data slot block shows rebuilds Main (the apply hook for to-dos, events and weather; slot_sig in
  * t->lines for the next event's pick, the day and the battery). */
 #include "board.h"
@@ -48,16 +48,16 @@ extern void menu_text_font(void *,void *,uint32_t),native_text_color(void *,uint
 extern void dc_text_mode(void *,int),dc_remove_style(void *);
 extern uint32_t stream_tick(void);
 extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
-/* TMG23 (risk R6): the recorder's state read the way stock's own getter reads it, without its allocation. That getter
+/* The recorder's state read the way stock's own getter reads it, without its allocation. That getter
  * builds "RecorderService" as a heap std::string (15 characters is past libc++'s short-string limit, so operator new,
  * unchecked); here the same libc++ long-mode string {cap|1, size, data} lives on the stack and points at our rodata.
  * stock_service_find only reads it (its hash makes no call) and returns the service object, or 0 on a miss; the state
  * store is NULL-tested (stock's getter does not test it) before its state byte is read. One exception, as in stock's own
  * getter: stock_service_registry makes the registry on its first call in a boot (a 40-byte operator new, NULL-checked; a
  * failure leaves it NULL, read here as "not recording"). Services register at boot long before the board's first tick, so
- * in practice the registry exists and nothing is allocated here (round 1 N2). */
-extern void *stock_service_registry(void);                                  /* link.ld (TMG23 R6): lazily made registry */
-extern void *stock_service_find(void *registry,const void *name);           /* link.ld (TMG23 R6): 0 on a miss */
+ * in practice the registry exists and nothing is allocated here. */
+extern void *stock_service_registry(void);                                  /* link.ld: lazily made registry */
+extern void *stock_service_find(void *registry,const void *name);           /* link.ld: 0 on a miss */
 typedef struct { uint32_t cap; uint32_t size; const char *data; } TBStdString;
 #if UINTPTR_MAX == 0xffffffffu
 _Static_assert(sizeof(TBStdString) == 12u && offsetof(TBStdString, data) == 8u, "libc++ long-mode std::string (32-bit)");
@@ -73,8 +73,8 @@ static int recorder_state(void){
   __builtin_memcpy(&store, v + TIO_STOCK_SERVICE_STORE, sizeof store);   /* one ldr on the target; any host alignment */
   return store ? store[TIO_STOCK_RECORDER_STATE] : 0;
 }
-extern void *stock_units_get(void);                                         /* link.ld (board6c): SystemUnitsConfig singleton */
-extern int stock_units_temp(void *);                                        /* link.ld (board6c): its temperature unit (2 = F) */
+extern void *stock_units_get(void);                                         /* link.ld: SystemUnitsConfig singleton */
+extern int stock_units_temp(void *);                                        /* link.ld: its temperature unit (2 = F) */
 #if TB_TRACE
 #define MLOG(...) native_log(1,0,0,0,__VA_ARGS__)
 #else
@@ -108,7 +108,7 @@ static int top_clock_w(TBTail *t){
   if(!tb_clock_main_drawn(t,&p,&w,&h)){p=tb_clock_resolve(TB_STYLE_PIXEL,TB_SIZE_S);(void)tb_ml_design_box(NULL,&p,&w,&h);}
   return w;
 }
-/* Whether the date is in the status row: where this root's build put it (tb_clock_main_date; fix round N1/S2: it also
+/* Whether the date is in the status row: where this root's build put it (tb_clock_main_date: it also
  * depends on the slots, so it is kept rather than worked out again); with no build known (the clock hidden, no clock list)
  * the status row, where tb_main_layout puts it then. */
 static bool date_status(TBTail *t,const uint8_t *strip){
@@ -116,10 +116,10 @@ static bool date_status(TBTail *t,const uint8_t *strip){
   if(!date_shows(strip))return false;
   return tb_clock_main_date(t,&at)?at==TB_ML_DATE_STATUS:true;
 }
-/* Stage 4 combined (C6.2): Main is in selection (a group or item, or the last stop); the build validated it against the
+/* Main is in selection (a group or item, or the last stop); the build validated it against the
  * stops it drew (main_sel), so the tick and the walk read it from the tail as the build left it. */
 static bool main_insel(const TBTail *t){return t->sel_level!=TB_LV_PAGE||t->stop;}
-/* A chip at the left of the pager (C3: hidden while Main is in selection). */
+/* A chip at the left of the pager (hidden while Main is in selection). */
 static bool chip_left(int x){return x>=0&&x<TB_W/2;}
 /* The battery chip's x: the placed chips (the tail's live_set) packed again with the date's width, as tb_main_layout does
  * (a dropped chip changes no other chip's place, so the placed ones alone give the same places). -1: not placed. */
@@ -145,7 +145,7 @@ static void chip_place_at(TBTail *t,const char *v,int x){
 }
 static int shown_date_w(TBTail *t,const TBCtx *x){
   char fit[TB_TXT+4];
-  return (t->date||main_insel(t))&&date_status(t,x->rec)?date_fit(fit,sizeof fit,x):0;   /* board6: hidden, still packed */
+  return (t->date||main_insel(t))&&date_status(t,x->rec)?date_fit(fit,sizeof fit,x):0;   /* hidden, still packed */
 }
 /* A new day: the date text, and the chip packed again with its width. */
 void tb_main_date(TBTail *t,const TBCtx *x){
@@ -176,7 +176,7 @@ void tb_main_batt(TBTail *t,const TBCtx *x){
   chip_place_at(t,v,batt_x(t,x->rec,shown_date_w(t,x)));
 }
 
-/* ---- what is relevant now (C4) ---- */
+/* ---- what is relevant now ---- */
 /* No live status: the link up, nothing running (a TSLive of zeros, phone set). */
 static void idle_live(TSLive *lv){for(size_t i=0;i<sizeof *lv;i++)((uint8_t *)lv)[i]=0;lv->phone=true;}
 /* The event Main's event line or countdown would show (the next event), or -1; items with neither line give -1. */
@@ -197,11 +197,11 @@ static void relevant(const uint8_t *strip,const TBData *d,const TBCtx *x,const T
   unsigned lines=0,chips=0;
   if((items&TB_ITEM_TURN)&&lv->nav_turn&&lv->nav_active&&!lv->nav_stale)lines|=1u<<TB_LN_TURN;
   if((items&TB_ITEM_TIMER)&&lv->pomodoro)lines|=1u<<TB_LN_TIMER;
-  if(soon)lines|=1u<<TB_LN_SOON;                                        /* C-Q6: it replaces the event's line */
+  if(soon)lines|=1u<<TB_LN_SOON;                                        /* It replaces the event's line */
   if((items&TB_ITEM_EVENT)&&next>=0&&!soon)lines|=1u<<TB_LN_EVENT;
   if((items&TB_ITEM_TODO)&&d->todoN>0)lines|=1u<<TB_LN_TODO;
   if((items&TB_ITEM_PLAY)&&lv->music_playing&&lv->music_age_ms<30000u)lines|=1u<<TB_LN_PLAY;
-  if((items&TB_ITEM_BATTERY)||tb_batt_low(x->level))chips|=1u<<TB_CH_BATT;   /* C-Q4: low battery with the switch off */
+  if((items&TB_ITEM_BATTERY)||tb_batt_low(x->level))chips|=1u<<TB_CH_BATT;   /* Low battery with the switch off */
   if((items&TB_ITEM_REC)&&rec)chips|=1u<<TB_CH_REC;
   if(!lv->phone)chips|=1u<<TB_CH_LINK;                                  /* its switch is ignored */
   if((items&TB_ITEM_WEATHER)&&d->wx_have)chips|=1u<<TB_CH_WEATHER;
@@ -232,7 +232,7 @@ static void main_layout(TBTail *t,const uint8_t *strip,TBMLIn *in,bool build,TBM
  * always exist (a change of those two alone is a walk). */
 static uint16_t objects_of(uint16_t set){return (uint16_t)(set&~(TB_ML_LINE_BIT(TB_LN_EVENT)|TB_ML_LINE_BIT(TB_LN_TODO)));}
 
-/* ---- the six row objects (stage 3) ---- */
+/* ---- the six row objects ---- */
 static uint32_t mix(uint32_t h,const char *s){while(*s)h=h*33u+(uint8_t)*s++;return h*33u+1u;}
 static uint32_t mix_rect(uint32_t h,int x,int y,int w){return ((h*31u+(uint32_t)x)*31u+(uint32_t)y)*31u+(uint32_t)w;}
 /* One row in rectangle r as kind (none, to-do, event): the square, the time, the title, in that order. c NULL: only the
@@ -253,9 +253,9 @@ static uint32_t row(TBCur *c,TBRect r,unsigned kind,const TBData *d,const char *
   (void)tb_text_fit(c,ti.x,ti.y,ti.w,color,title);
   return h;
 }
-/* d is never NULL (board.c passes an empty copy when the heap was out). Stage 4c: the rows sit in the rectangles the layout
+/* d is never NULL (board.c passes an empty copy when the heap was out). The rows sit in the rectangles the layout
  * (x->lay; NULL: laid out here from the data alone, nothing live) gives the top to-do and the next event. Which row object
- * holds which line follows stage 3: with both placed, the one higher on the lens (then further left) in row A; one alone in
+ * holds which line: with both placed, the one higher on the lens (then further left) in row A; one alone in
  * row A when it sits at y 62 (the bottom band's one row), else in row B; an unused row stays at its own place, empty. */
 static uint32_t lines_at(TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x,const TBMainLay *L,bool *untitled){
   const TBEventTime *times=d->times;
@@ -287,7 +287,7 @@ static uint32_t lines_at(TBCur *c,const uint8_t *strip,const TBData *d,const TBC
     tomorrow=tb_tomorrow(&times[next],&st,&x->today);
   }
   char t[TB_TXT+TB_DAY_MARK_MAX];
-  /* TMG24: a "tomorrow" event's title carries the language's day marker (tb_day_title); the time column is unchanged. */
+  /* A "tomorrow" event's title carries the language's day marker (tb_day_title); the time column is unchanged. */
   const char *e=next>=0&&!no_title?tb_day_title(t,sizeof t,tb_event_title(d,(uint32_t)next),tomorrow,tb_str(TT_NAV_TOMORROW,x->lang)):"";
   uint32_t h=5381u;
   for(unsigned r=0;r<2u;r++)h=row(c,rect[r],kind[r],d,e,tomorrow,hhmm,h);
@@ -313,7 +313,7 @@ bool tb_main_untitled(const uint8_t *strip,const TBData *d,const TBCtx *x){
   return next>=0&&!tb_event_titled(d,(uint32_t)next);
 }
 
-/* ---- the other lines and the chips (C3, C4) ---- */
+/* ---- the other lines and the chips ---- */
 #define TB_LINE_TEXT_DX (TB_ICON_PX+8)   /* a line's text after its icon (design draw_line: x + 32) */
 static uint32_t level_of(const char *s){return tb_has_hanzi(s)?TIO_LENS_HIGH:TIO_LENS_FULL;}   /* full, or high for hanzi */
 /* One label: made or walked (c), and hashed unless it is the timer's running text (hash false). */
@@ -323,7 +323,7 @@ static uint32_t text(TBCur *c,uint32_t h,int x,int y,int w,uint32_t color,const 
   if(c){if(fit)(void)tb_text_fit(c,x,y,w,color,s);else (void)tb_label(c,x,y,w,color,s);}
   return h;
 }
-/* TMG23 (R1): an icon label (or an empty icon slot), hashed as text() hashes it, in the board's icon font. */
+/* An icon label (or an empty icon slot), hashed as text() hashes it, in the board's icon font. */
 static uint32_t icon(TBCur *c,uint32_t h,int x,int y,int w,uint32_t color,const char *s){
   h=mix_rect(h*7u+color,x,y,w);
   h=mix(h,s);
@@ -396,7 +396,7 @@ static uint32_t main_extra(TBTail *t,TBCur *c,const uint8_t *strip,const TBData 
     if(cx<0||k==TB_CH_BATT)continue;
     int vx=cx+TB_ICON_PX+TB_CHIP_ICON_GAP,iy=TB_STATUS_Y+TB_CHIP_ICON_DY;
     if(insel&&chip_left(cx)){
-      /* Stage 4 combined (C3, C6.2): a left chip while Main is in selection: the same labels, empty (the walk is unchanged;
+      /* A left chip while Main is in selection: the same labels, empty (the walk is unchanged;
        * the timer's own label is recorded so timer_set knows it and leaves it empty). */
       unsigned labels=k==TB_CH_REC||k==TB_CH_LINK?1u:2u;
       h=icon(c,h,cx,iy,TB_ICON_PX,TIO_LENS_MID,"");
@@ -431,31 +431,31 @@ static uint32_t main_extra(TBTail *t,TBCur *c,const uint8_t *strip,const TBData 
       case TB_CH_WEATHER:{
         char v[24],fit[24];
         tb_wx_text(v,sizeof v,tb_wx_temp(d->wx_temp,d->wx_unit));
-        (void)tb_fit(v,4*TB_COL_PX,fit,sizeof fit);   /* at most three columns (tb_wx_text, S3): it never grows */
+        (void)tb_fit(v,4*TB_COL_PX,fit,sizeof fit);   /* at most three columns (tb_wx_text): it never grows */
         h=icon(c,h,cx,iy,TB_ICON_PX,TIO_LENS_MID,tb_wx_icon(d->wx_icon));
         h=text(c,h,vx,TB_STATUS_Y,4*TB_COL_PX,TIO_LENS_MID,fit,false,true);
         break;
       }
-      default: break;   /* notification count, phone battery, do-not-disturb: no source (stage 6), never placed */
+      default: break;   /* notification count, phone battery, do-not-disturb: no source, never placed */
     }
   }
   return h;
 }
-/* The timer's running text alone (C4: once a second, one label), at t->timer_child. */
+/* The timer's running text alone (once a second, one label), at t->timer_child. */
 static void timer_set(TBTail *t,const TBMainLay *L,const TSLive *lv){
   if(t->timer_child==TB_TIMER_CHILD_NONE||t->dyn==TB_DYN_PARTIAL||!lv->pomodoro||lv->pomodoro_paused)return;
   char s[6];
   tb_timer_text(s,lv->pomodoro_ms);
   TBCur c={t->root,t->timer_child,true,true,t};
   if(L->line[TB_LN_TIMER].w){TBRect r=L->line[TB_LN_TIMER];(void)tb_label(&c,r.x+TB_LINE_TEXT_DX,r.y,TB_TIME_W,TIO_LENS_FULL,s);}
-  else if(L->chip_x[TB_CH_TIMER]>=0&&!(main_insel(t)&&chip_left(L->chip_x[TB_CH_TIMER])))   /* board6: hidden in selection */
+  else if(L->chip_x[TB_CH_TIMER]>=0&&!(main_insel(t)&&chip_left(L->chip_x[TB_CH_TIMER])))   /* hidden in selection */
     (void)tb_label(&c,L->chip_x[TB_CH_TIMER]+TB_ICON_PX+TB_CHIP_ICON_GAP,TB_STATUS_Y,TB_TIME_W,TIO_LENS_HIGH,s);
   if(!c.ok)t->dyn=TB_DYN_PARTIAL;
 }
 
 /* ---- the clock ---- */
-/* The minute: Main's clock label or a side page's time (t->clock), then every other clock of the root (tb_clock.c). Stage
- * 4c: a clock's own label gets its text (12-hour or not) from tb_clocks_minute; only a side page's time is set here. */
+/* The minute: Main's clock label or a side page's time (t->clock), then every other clock of the root (tb_clock.c).
+ * A clock's own label gets its text (12-hour or not) from tb_clocks_minute; only a side page's time is set here. */
 void tb_clock_set(TBTail *t,int64_t now){
   char s[6];
   bool own=t->clock&&tb_clock_owns(t,t->clock);
@@ -476,8 +476,8 @@ static void trace_layout(const TBMainLay *L,const char *by){
     if(L->slot[i].id)MLOG("[TurboBoard] main slot=%u id=%u kind=%u state=%u region=%d,%d,%d,%d tiles=%u",i,L->slot[i].id,
                           L->slot[i].kind,L->slot[i].state,L->slot[i].r.x,L->slot[i].r.y,L->slot[i].r.w,L->slot[i].r.h,L->slot[i].n);
 }
-/* ---- stage 4 combined (board6, C6): the slot blocks as stage 4b's stops ---- */
-/* The stops of a layout grouped in the header's selection mode (C6.2: the grid exceptions never apply; 0 is column), with
+/* ---- the slot blocks as selection stops ---- */
+/* The stops of a layout grouped in the header's selection mode (the grid exceptions never apply; 0 is column), with
  * each stop's target. Its own frame (the stop rectangles), released before anything is drawn. */
 static __attribute__((noinline)) void main_groups(const uint8_t *strip,const TBMainLay *L,TBGroups *g,uint8_t *target){
   TBRect rect[TB_ML_STOPS_MAX];
@@ -486,7 +486,7 @@ static __attribute__((noinline)) void main_groups(const uint8_t *strip,const TBM
 }
 /* The selection the build draws with (board.c page_ctx's rules for a page drawn from rectangles): the tail's selection,
  * dropped when it no longer exists among these stops (a record change, the route rule hiding the blocks), the last stop
- * dropped with no stop at all; x gets the groups, the mode and Main's selection state (B5). */
+ * dropped with no stop at all; x gets the groups, the mode and Main's selection state. */
 static void main_sel(TBTail *t,TBCtx *x,const uint8_t *strip,const TBGroups *g){
   TBSel sel={t->sel_level,t->sel_group,t->sel_item};
   if(!tb_sel_valid(&sel,g)){t->sel_level=t->sel_group=t->sel_item=0;sel.level=sel.group=sel.item=0;}
@@ -537,7 +537,7 @@ static void slot_mark(TBCur *c,const TBBlock *b,const TBRect *r,unsigned stop,co
   TBRect k=x->mode==TB_SEL_ROW?tb_row_bar(*r):tb_column_bar(*r);
   (void)tb_box(c,k.x,k.y,k.w,k.h,TIO_LENS_FULL,true);
 }
-/* What the drawn data slot blocks show that changes with time, not with a data copy (C6.3): the next event's pick (and its
+/* What the drawn data slot blocks show that changes with time, not with a data copy: the next event's pick (and its
  * tomorrow form, by the day), the date block's day, the battery block's level and charging. Folded into t->lines, so a
  * change rebuilds Main (main_check). *any: such a block is drawn. */
 static uint32_t slot_sig(const TBMainLay *L,const TBData *d,const TBCtx *x,bool *any){
@@ -559,7 +559,7 @@ static uint32_t main_lines_sig(TBCur *c,const uint8_t *strip,const TBData *d,con
   uint32_t ls=tb_main_lines(c,strip,d,x,NULL);
   return ls+slot_sig(x->lay,d,x,slots);
 }
-/* Main, built in this order: status row (date, battery chip; stage 4 combined: in selection the last stop in place of the
+/* Main, built in this order: status row (date, battery chip; in selection the last stop in place of the
  * date and the left chips), the six row objects (from t->dyn), the other lines and the chips, the clock and its mark, the
  * slot blocks, the selection marks. */
 void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x0){
@@ -569,7 +569,7 @@ void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const 
   TBMainLay L;
   uint16_t items=main_items(strip);
   (void)fm_board_live(stream_tick(),&lv);
-  if(t->data&&(items&TB_ITEM_WEATHER)&&t->data->wx_have)t->data->wx_unit=(uint8_t)units_now();   /* C4: at every build */
+  if(t->data&&(items&TB_ITEM_WEATHER)&&t->data->wx_have)t->data->wx_unit=(uint8_t)units_now();   /* At every build */
   relevant(strip,d,&x,&lv,(t->live_set&TB_ML_CHIP_BIT(TB_CH_REC))!=0,&in);
   main_layout(t,strip,&in,true,&L);
   x.lay=&L;
@@ -579,7 +579,7 @@ void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const 
   main_sel(t,&x,strip,&g);
   bool insel=x.msel!=TB_MSEL_NONE;
   t->date=NULL;
-  if(insel)tb_last_stop_status(c,&x);   /* board6 (B5's first row, C6.2) */
+  if(insel)tb_last_stop_status(c,&x);   /* the last stop in the status row */
   if(L.date_at==TB_ML_DATE_UNDER||(L.date_at&&!insel)){
     char fit[TB_TXT+4];
     if(L.date_at==TB_ML_DATE_UNDER){
@@ -590,7 +590,7 @@ void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const 
       t->date=tb_label(c,TB_CORE_X0,TB_STATUS_Y,TB_DATE_W,TIO_LENS_MID,fit);
     }
   }
-  if(L.chip_x[TB_CH_BATT]>=0&&!(insel&&chip_left(L.chip_x[TB_CH_BATT]))){   /* board6: a left battery chip hides in selection */
+  if(L.chip_x[TB_CH_BATT]>=0&&!(insel&&chip_left(L.chip_x[TB_CH_BATT]))){   /* a left battery chip hides in selection */
     char v[6];
     uint32_t color=tb_batt_low(x.level)?TIO_LENS_HIGH:TIO_LENS_MID;
     tb_batt_text(v,x.level);
@@ -603,7 +603,7 @@ void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const 
   t->timer_child=TB_TIMER_CHILD_NONE;
   t->live_sig=main_extra(t,c,strip,d,&x,&lv);
   t->live_set=L.live_set;
-  t->clock=tb_clock_main(t,c,strip,&x);   /* stage 3b: the record's style and size (tb_clock.c); 4c: the layout's place */
+  t->clock=tb_clock_main(t,c,strip,&x);   /* the record's style and size (tb_clock.c), at the layout's place */
   slot_walk(c,&L,d,&x,false);
   if(insel)slot_walk(c,&L,d,&x,true);
   trace_layout(&L,"build");
@@ -632,7 +632,7 @@ static unsigned main_check(TBTail *t,const uint8_t *strip,const TBData *d,const 
   }
   bool slots=false;
   uint32_t ls=main_lines_sig(NULL,strip,d,&x,&slots),ss=main_extra(t,NULL,strip,d,&x,&lv);
-  /* Stage 4 combined: a drawn data slot block is never walked; what it shows changed (slot_sig) rebuilds Main. */
+  /* A drawn data slot block is never walked; what it shows changed (slot_sig) rebuilds Main. */
   if(slots&&ls!=t->lines){MLOG("[TurboBoard] main rebuild by=%s slots",by);return TB_MAIN_REBUILD;}
   bool left_chips=false;
   for(unsigned k=0;k<TB_CHIPS;k++)if(k!=TB_CH_BATT&&L.chip_x[k]>=0&&L.chip_x[k]<TB_W/2)left_chips=true;
@@ -644,12 +644,12 @@ static unsigned main_check(TBTail *t,const uint8_t *strip,const TBData *d,const 
     t->live_set=L.live_set;
     if(!c.ok||TB_INJ(11)){t->dyn=TB_DYN_PARTIAL;tb_fail_event(164u,3u);}
   }
-  /* A partial page is never walked, so its running timer would stand still (fix round, N2): rebuild it. */
+  /* A partial page is never walked, so its running timer would stand still: rebuild it. */
   if(t->dyn==TB_DYN_PARTIAL&&timer_runs(&L,&lv))return TB_MAIN_REBUILD;
   timer_set(t,&L,&lv);
   return TB_MAIN_KEEP;
 }
-/* The tick (board.c), every TB_TICK_MS on Main: the recorder (only while its item is on, and at most once a second: C4; with
+/* The tick (board.c), every TB_TICK_MS on Main: the recorder (only while its item is on, and at most once a second; with
  * the 250 ms tick of TB_SCREEN_OFF_FAST the other ticks of the second use the last reading, the tail's live_set, as a build
  * does), the live status, the layout. */
 unsigned tb_main_tick(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x,bool minute,bool new_day){
@@ -657,7 +657,7 @@ unsigned tb_main_tick(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx
   (void)minute;
   if(main_items(strip)&TB_ITEM_REC){
     uint8_t s=(uint8_t)x->now;
-    /* TMG23 (risk R6): no allocation (recorder_state above), and still not while the screen is off (the chip is not seen
+    /* No allocation (recorder_state above), and still not while the screen is off (the chip is not seen
      * then; the last reading stands, and the first tick after the wake reads it again). */
     if(s!=t->rec_s&&t->screen){t->rec_s=s;rec=tb_rec_shows(recorder_state());}
     else rec=(t->live_set&TB_ML_CHIP_BIT(TB_CH_REC))!=0;
@@ -667,11 +667,11 @@ unsigned tb_main_tick(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx
 /* A data update on Main (board.c update_data, the apply hook): t->data is the new copy. A slot block that shows data (a
  * list) is never walked: Main is rebuilt. The unit is read with the weather copy (board.c load_into). */
 /* A drawn slot block that shows data (a list): its own frame, released before main_check runs. Laid out with the live status
- * as it is now (fix round, N3: a list the route rule hides is not drawn, so a data push does not rebuild for it). */
+ * as it is now (a list the route rule hides is not drawn, so a data push does not rebuild for it). */
 static __attribute__((noinline)) bool data_slot_drawn(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x){
   for(unsigned i=0;strip&&i<TB_ML_SLOTS;i++){
     const uint8_t *s=strip+TB_REC_MAIN_SLOTS+TB_REC_SLOT_BYTES*i;
-    /* board6 (C6.3): stage 4b's data blocks too (the next event, the top to-do, the weather) */
+    /* the other data blocks too (the next event, the top to-do, the weather) */
     if(s[0]&&(s[1]==TB_BLK_TODO_LIST||s[1]==TB_BLK_SCHED_LIST||s[1]==TB_BLK_EVENT||s[1]==TB_BLK_TODO1||s[1]==TB_BLK_WEATHER)){
       TBMLIn in;
       TSLive lv;
@@ -688,9 +688,9 @@ unsigned tb_main_data(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx
   if(data_slot_drawn(t,strip,d,x))return TB_MAIN_REBUILD;
   return main_check(t,strip,d,x,(t->live_set&TB_ML_CHIP_BIT(TB_CH_REC))!=0,false,"data");
 }
-/* Stage 4 combined (C6.1, C6.2): Main's stops for stage 4b's key code (board.c board_key): laid out as the tick lays Main
+/* Main's stops for the key code (board.c board_key): laid out as the tick lays Main
  * out (the live status now, the clock box drawn on this root), grouped in the header's mode; target[i] is stop i's target.
- * Returns the number of stops: 0 = C6.1's "no selectable block" (the click goes to the second layer or the app list). Its
+ * Returns the number of stops: 0 = no selectable block (the click goes to the second layer or the app list). Its
  * own frame, so the key path does not carry a layout. */
 __attribute__((noinline)) unsigned tb_main_stops(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x,TBGroups *g,uint8_t *target){
   TSLive lv;

@@ -1,6 +1,6 @@
 #ifndef TIO_BATTERY_HOLD_H
 #define TIO_BATTERY_HOLD_H
-/* The charge hold (TMG19, a measurement build: docs/battery-design.md §7). While a hold is on, the gauge keep-alive
+/* The charge hold (docs/battery-design.md §7). While a hold is on, the gauge keep-alive
  * (stock writes Status := 0xffdf to each MAX17335 every 500 ms while a source is present) is skipped, so a chip in
  * parallel mode blocks its charge FET 1.4 s later. Nothing here writes to a chip: a hold only removes stock's writes,
  * and every way out gives the next tick back to stock.
@@ -35,7 +35,7 @@
  * has a new, zeroed TBHold. Even so, nothing relies on that alone: a deadline or last-call tick left from an earlier run
  * fails the self-bounding tests above at the first keep-alive and ends the hold (battery_hold_test.c, stale state). */
 #include "battery_codec.h"
-/* The charge limit's state (TMG20, battery_limit.h), kept inside the TBHold so it shares its home and its zeroing at
+/* The charge limit's state (battery_limit.h), kept inside the TBHold so it shares its home and its zeroing at
  * every boot. The UI thread writes target, report_on and fo_req (whole aligned words); the charger link's RX thread
  * writes report_at and report_byte (tbl_report); every other field belongs to the work-queue thread (battery_limit.c
  * tbl_step), which only reads the UI's three. Each field has one writer; readers take whole aligned words. */
@@ -58,7 +58,7 @@ typedef struct {
  volatile uint8_t fo_active[2];  /* a full charge is in force for this chip */
  volatile uint8_t fo_ran[2];     /* ... and this insertion has started with it in force */
  volatile uint8_t source;        /* TBL_SOURCE_* as the work queue last saw it */
- volatile uint8_t floor_wait[2]; /* TMG24 N1: the VCell floor released this chip's hold in this insertion; no new hold until a
+ volatile uint8_t floor_wait[2]; /* the VCell floor released this chip's hold in this insertion; no new hold until a
                                     read shows VCell at the floor + TBL_VCELL_HYST_RAW, or the next insertion */
  volatile uint32_t report_at;    /* RX thread: tick of the last status request answered; 0 = none since boot */
  volatile uint32_t report_byte;  /* RX thread: the level byte answered then */
@@ -70,7 +70,7 @@ typedef struct {
  volatile uint32_t spent[2];   /* keep-alive calls skipped in this run of keep-alives, over all holds (work queue only) */
  volatile uint32_t budget;     /* most skips per chip for this hold (its periods); written by the UI thread before `end` */
  volatile uint8_t reason;      /* TBH_END_*: why the last hold ended */
- TBLimit limit;                /* TMG20 charge limit */
+ TBLimit limit;                /* the charge limit */
 } TBHold;
 /* Work-queue thread, once per keep-alive call. chip 0 left, 1 right, anything else a record that is neither (ends the
  * hold). now: the 64-bit tick (0 = no clock: ends the hold). True: skip this keep-alive. */

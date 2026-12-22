@@ -64,7 +64,7 @@ static void reject_tests(void){
  s=scene();memset(s.road,'x',sizeof s.road);assert(!tn_encode(b,sizeof b,TN_START,1,1,&s));
 }
 
-/* TMG8 background route state: leaving the page keeps the route's data session. Mock UI counts every page and power call. */
+/* Background route state: leaving the page keeps the route's data session. Mock UI counts every page and power call. */
 static void background_tests(void){
  Mock m={.available=true};TNUI u=api(&m);TNRuntime r;tn_init(&r);TNScene s=scene();
  assert(send(&r,&u,TN_START,1,1,&s,0).result==TN_OK);assert(m.enter==1&&m.wake==1&&r.held&&r.awake&&!r.hidden);

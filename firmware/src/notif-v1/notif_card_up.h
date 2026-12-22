@@ -1,9 +1,9 @@
 #ifndef NOTIF_CARD_UP_H
 #define NOTIF_CARD_UP_H
-/* TMG23: is a plain notification card up, and does
+/* Is a plain notification card up, and does
    it own the knob? One test for the knob paging callback (notif_scroll.c), the wheel hold (lock-v1 wheel_read_open) and the
    remote's inject (global-remote-v1). LVGL thread only: every caller runs on it, and a caller off that
-   thread needs the board lane first (tb_guard_allow makes its block findable before it stores the decision).
+   thread must get onto it first (tb_guard_allow makes its block findable before it stores the decision).
 
    This header also holds the card features' one test switch, TIO_HOLD_FAULT_TEST: its default 0 and both
    #error fences, defined nowhere else (tests/board_release_switches_test.py). Every file that tests the switch includes
@@ -14,7 +14,7 @@
 
 /* The card features' test switch (emulator proof runs only): 1 = a fault in the wheel hold's held branch, 2 = a fault in
    the paging callback right after its gate, 3 = a fault in the notification card's layout font site right after G reads
-   true (notif_card.c notif_card_measure_font). Each is a log line, then a read of address 0x10, TMG21's MemManage. */
+   true (notif_card.c notif_card_measure_font). Each is a log line, then a read of address 0x10 (a MemManage fault). */
 #ifndef TIO_HOLD_FAULT_TEST
 #define TIO_HOLD_FAULT_TEST 0
 #endif
@@ -29,13 +29,13 @@
    constructor, with the object or NULL; never freed or replaced (link.ld row, rebase table addLinkld RAM). */
 extern void *volatile tio_notif_page;
 
-/* Stage 1, loads only, no call: a shown kind-1 card with no reply bar (inputs I1, I2, I3, I4, I13). */
+/* Stage 1, loads only, no call: a shown kind-1 card with no reply bar. */
 static inline bool tio_card_shown(void)
 {
   const uint8_t *p = tio_notif_page;
-  if (!p) return false;                                                                           /* I1 */
-  if (!p[TIO_STOCK_NOTIF_CARD_VALID] || p[TIO_STOCK_NOTIF_CARD_KIND] != 1u) return false;         /* I2 I3 */
-  return p[TIO_STOCK_NOTIF_CARD_SHOWN] && !p[TIO_STOCK_NOTIF_CARD_REPLY];                         /* I4 I13 */
+  if (!p) return false;                                                                           /* no page object */
+  if (!p[TIO_STOCK_NOTIF_CARD_VALID] || p[TIO_STOCK_NOTIF_CARD_KIND] != 1u) return false;         /* no item, or not kind 1 */
+  return p[TIO_STOCK_NOTIF_CARD_SHOWN] && !p[TIO_STOCK_NOTIF_CARD_REPLY];                         /* shown, no reply bar */
 }
 
 /* Stage 1, then the off switch G (tb_guard_on: the board guard's per-boot decision), then every other input (the screen,

@@ -1,4 +1,4 @@
-/* TMG23: the knob pages the notification card's body. LVGL thread only.
+/* The knob pages the notification card's body. LVGL thread only.
 
    The card cuts a long body at its box with "..." (the body label's DOT long mode). Each knob step forward shows the next
    page of the body in the same label, each step back the previous one. Page 1 is the card as stock drew it. A later page
@@ -17,17 +17,17 @@
    kept text, the kept text, room for the cut mark, a NUL. A page's prefix (4 or 5 bytes) is written into the bytes just
    before its start: the room and the previous pages' bytes, which are put back after the set_text. Every forward step
    advances at least one byte, so page k starts at byte k - 1 or later and its prefix never needs more than the 3 bytes of
-   room (item 4's bound; show_page refuses a page that would). A body over NS_CAP bytes is cut at a UTF-8 boundary at or
+   room (show_page refuses a page that would). A body over NS_CAP bytes is cut at a UTF-8 boundary at or
    before NS_CAP, trailing spaces and newlines dropped, and the cut mark "…■" (U+2026 U+25A0) appended, so
    the last page shows it. Every text the module hands to the label lies inside the body block, never inside the label's
-   own text: lv_label_set_text frees that text before it copies (section 5.2).
+   own text: lv_label_set_text frees that text before it copies.
 
    When the state is dropped. Before each step the module checks that the label shows the page it set. Stock's fill sets
    new text for every card, so any other text drops the state (the body block is freed) and the new card starts as stock
    drew it. A forward step on page 1 also compares the full label text with the kept body (a second card with the same
    first page). There is no DELETE registration: the control block is never freed, the body block only at a state drop.
 
-   Which keys act (sections 3, 5 and 5.6). The callback acts only on a RIGHT or LEFT key on the card object of the
+   Which keys act. The callback acts only on a RIGHT or LEFT key on the card object of the
    Notification singleton, when the shared predicate (notif_card_up.c: a shown kind-1 card with no reply bar, the board
    guard's decision on, the card focused in editing mode, the screen on) and V (the content container shown) hold, and
    only for a step that this poll's held wheel read made (the step record, lock_notif_held_slot): the knob wake on a dark
@@ -39,7 +39,7 @@
    restart's own call), only while the service's display timer exists (stock clears it when a hide starts) and focusTime
    is not 0.
 
-   Memory (section 5.1). The module has no writable data, so its control block lives in the lock's heap state
+   Memory. The module has no writable data, so its control block lives in the lock's heap state
    (LockCtl.notif_ctl, lock-v1): allocated by this callback at the first gated, held KEY of that LockCtl, after the whole
    gate, reused for every later card (a rebuilt card included), never freed. At most one body block is live. An allocation
    failure of ours does nothing on that KEY (page 1 stays stock's); lv_label_set_text asserts on heap exhaustion, as stock's
@@ -296,7 +296,7 @@ static int next_page(NotifScroll *s, size_t visible)
   return 1;
 }
 
-/* One gated, held RIGHT or LEFT on the card. remainder: the step came from the hold's kept remainder alone (TMG24 F4); it
+/* One gated, held RIGHT or LEFT on the card. remainder: the step came from the hold's kept remainder alone; it
    may only continue pages that are still the label's, never start pages on a card (a card that replaced the one turned). */
 static void page_key(NotifScroll *s, const uint8_t *card, unsigned key, bool remainder)
 {

@@ -1,4 +1,4 @@
-/* TMG23 boot guard, the glue. The state machine is pure,
+/* The board's boot guard, the glue. The state machine is pure,
  * in tb_guard.h, host-tested in tests/board_guard_test.c.
  *
  * tb_guard_allow runs from m8_hook_board_ctor, after the fill check and before tail_arm, on the launcher's LVGL thread. It
@@ -18,7 +18,7 @@
 #include "tb_guard.h"
 #include "../stock_layout.h"
 
-/* Test switches (emulator proof runs only): 1 = a fault (read of address 0x10, TMG21's MemManage) at the first tick after a
+/* Test switches (emulator proof runs only): 1 = a fault (read of address 0x10, a MemManage fault) at the first tick after a
  * board-on decision, i.e. on the LVGL thread right after the first show; 2 = the same fault 20 s after the arm; 3 = a hang of
  * the LVGL thread at the first tick. TB_GUARD_TEST_N_MS shortens N (and the off boots' link time to N/5). */
 #ifndef TB_GUARD_TEST
@@ -68,7 +68,7 @@ typedef struct {
   void *timer;
   uint8_t decided, load, done, pad;
   uint32_t arm_ms, last_ms, link_ms;
-  uint16_t logged, pad2;   /* TMG23 (acceptance finding 1): the board's failure events logged this boot, one bit per pair */
+  uint16_t logged, pad2;   /* the board's failure events logged this boot, one bit per pair */
   TBGRecord rec;
   TBGStored st;
 } TBGState;
@@ -166,7 +166,7 @@ static void tbg_tick(void *timer) {
   stream_timer_period(timer, TBG_IDLE_MS);   /* kept, slow: it is how a later call in this boot finds the decision */
 }
 
-/* TMG23 (risk R2): the one predicate every board entry point outside the BoardView hooks checks (nav_service.c's key chain,
+/* The one predicate every board entry point outside the BoardView hooks checks (nav_service.c's key chain,
  * menu10.c's list launches). True only once this boot's decision exists and is "on"; before the first BoardView
  * construction, and on a tripped or failed boot, false. It reads the decision tb_guard_allow made (the guard timer's
  * state): no file, no allocation. */
@@ -174,7 +174,7 @@ bool tb_guard_on(void) {
   TBGState *s = tbg_find();
   return s && tbg_on(s->decided);
 }
-/* TMG23 (acceptance finding 1): the failure events' per-boot latch (board.c tb_fail_event). The mask lives in this boot's
+/* The failure events' per-boot latch (board.c tb_fail_event). The mask lives in this boot's
  * guard block, which exists from the guard's decision on, so the latch holds whether or not the remote controller exists.
  * Before the decision there is no block, and the only failure event that can happen there is 161 result 1 (the
  * constructor's fill check, which runs before tb_guard_allow, once per stock BoardView construction): it is logged, and

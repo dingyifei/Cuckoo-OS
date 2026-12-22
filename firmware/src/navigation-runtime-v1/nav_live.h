@@ -1,6 +1,6 @@
 #ifndef TURBO_NAV_LIVE_H
 #define TURBO_NAV_LIVE_H
-/* TMG8: the menu's read-only view of the route session (tile line "<n> km to go" and the band T next-turn title). Pure over the runtime, so the host
+/* The menu's read-only view of the route session (tile line "<n> km to go" and the band T next-turn title). Pure over the runtime, so the host
  * tests run the same function nav_service.c does. The session outlives the Navigation page (tn_detach); it is shown while it is connected and not stale. */
 #include "nav_runtime.h"
 #include "../focus-v1/tile_live.h"

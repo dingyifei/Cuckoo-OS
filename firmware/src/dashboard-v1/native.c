@@ -1,6 +1,6 @@
 /* Only this exact A2UI surface/root uses the TDC1 template. Stock Text remains
  * the fallback. The stock A2UI owner destroys the completed root with children.
- * All labels copy their strings. The Round 2 card has no images and no divider lines.
+ * All labels copy their strings. The card has no images and no divider lines.
  * No timers, mutable globals, power hold, file access or independent BLE path. */
 #include "card.h"
 #include "../common-v1/tio_ui.h"

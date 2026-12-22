@@ -1,11 +1,11 @@
 /* Clock, sleep, wake vote and worker creation for the backup refresh on stock 1.0.7.22 (target.h).
- * Creation follows stock's own updater sequence (re-gaps Q3.md and CHECK-Q3 Q3-01..Q3-07, read): attribute init,
+ * Creation follows stock's own updater sequence (read in the stock AP): attribute init,
  * stack size, detached (1), explicit scheduling (1), priority by pointer (the low byte of the first word), create,
  * destroy. The function passed to create is rw_worker_entry itself: create stores that exact pointer, Thumb bit
- * included, at TCB +0x3c (TASK-TABLE.md), and task_walk.c compares that word. No wrapper of ours sits in between.
+ * included, at TCB +0x3c, and task_walk.c compares that word. No wrapper of ours sits in between.
  * Timed vote (id, level, ms): ms must be > 0; 0 is success, a negative value failure. Release (id): 0 when released
- * or when no vote is held, negative on a bad id or a failed clock vote. Both read in the .22 AP (CHECK-Q3 Q3-20 and
- * this lane's reread of both bodies). The vote's expiry runs on an LVGL timer, so it is bounded only while LVGL runs. */
+ * or when no vote is held, negative on a bad id or a failed clock vote. Both read in the
+ * 1.0.7.22 AP. The vote's expiry runs on an LVGL timer, so it is bounded only while LVGL runs. */
 #include "target.h"
 
 extern uint32_t stream_tick(void);

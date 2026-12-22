@@ -1,6 +1,6 @@
 #ifndef TIO_TB_CFG_H
 #define TIO_TB_CFG_H
-/* EMU-ONLY board, stage 4a (BUILD-STAGE4.md A4, A5, A7): the stored record. Pure: the message codec, the session rules, the
+/* EMU-ONLY board: the stored record. Pure: the message codec, the session rules, the
  * file layout, the bank choice, load and save against a file interface, and the record getter, all on a heap block the
  * settings controller owns. No stock call: the glue in global-remote-v1/remote_native.c (inside #if TIO_BOARD_STORE, an emuOnly tree only) gives it
  * the tap_fs_* file calls, the clock, the gate and the OTA byte. Host-tested in tests/board_v2_cfg_test.c against a fake
@@ -12,7 +12,7 @@
  *   crc32 4 over the 28 bytes before it and the data, data 0..208 (only a CHUNK request and a GET reply carry data).
  * Wire: the PbMsg {1: 1, 2: 127, 3: "TBS:" or "TBR:" + the packet in lower-case hex}, 74 to 492 bytes, as the camera's.
  *
- * File (A4), little-endian: magic "TBF1" 4, file_gen 4 (counts saves; "the generation" of the messages), length 2 (record
+ * File, little-endian: magic "TBF1" 4, file_gen 4 (counts saves; "the generation" of the messages), length 2 (record
  * bytes 46..1024, or 0 for the reset file), zero 2, the record, crc32 4 over every byte before it. 16 + 1,024 = 1,040 at
  * most; a load reads 1,041 bytes so an oversize file is caught. */
 #include <stdint.h>
@@ -103,7 +103,7 @@ static inline size_t tb_cfg_unwrap(const uint8_t *p, size_t n, uint8_t *out, siz
   }
   return bytes;
 }
-/* The test token (A0, TB_CFG_TEST_TOKEN 1): a fixed nonzero function of the client id, so frames written before a run can
+/* The test token (TB_CFG_TEST_TOKEN 1): a fixed nonzero function of the client id, so frames written before a run can
  * carry it. firmware/tools/board_record.py computes the same. */
 static inline uint32_t tb_cfg_test_token(uint32_t client)
 {
@@ -112,7 +112,7 @@ static inline uint32_t tb_cfg_test_token(uint32_t client)
   return t ? t : 1u;
 }
 
-/* ---- the file (A4) ---- */
+/* ---- the file ---- */
 enum { TB_FILE_HEAD = 12, TB_FILE_CRC = 4, TB_FILE_MAX = TB_FILE_HEAD + TB_REC_MAX + TB_FILE_CRC, TB_FILE_READ = TB_FILE_MAX + 1 };
 enum { TB_FILE_GEN = 4, TB_FILE_LEN = 8, TB_FILE_ZERO = 10 };
 /* A file of n bytes that is sound: size, magic, length (0 or 46..1024), the zero field, the CRC-32. */
@@ -137,7 +137,7 @@ static inline size_t tb_file_seal(uint8_t *f, uint32_t gen, size_t len)
   return TB_FILE_HEAD + len + TB_FILE_CRC;
 }
 
-/* ---- the block (A5) ---- */
+/* ---- the block ---- */
 #define TB_BANK_NONE 0xffu
 enum { TB_SS_IDLE, TB_SS_TRANSFER, TB_SS_COMMITTED };
 /* The session, 40 bytes: token, client id, issue time, state, total, received, CRC-32, the last chunk's offset and length,
@@ -162,8 +162,8 @@ typedef struct {
   uint8_t newest;               /* the sound bank with the higher file_gen, usable or not; or TB_BANK_NONE */
   uint8_t ready;                /* 0 while a bank is unreadable, or after a save whose disk state is unknown */
   uint8_t loaded;               /* the first load has run */
-  uint8_t last_app;             /* 4b: the last app the board opened, 0 = none */
-  uint8_t retry;                /* the controller timer's ticks since the last retry while not ready (the spec's spare) */
+  uint8_t last_app;             /* the last app the board opened, 0 = none */
+  uint8_t retry;                /* the controller timer's ticks since the last retry while not ready */
   uint8_t spare[2];
   uint32_t serial;              /* counts every change of the active record; never 0 after the first load */
   uint32_t file_gen;            /* the highest sound file_gen seen */
@@ -210,7 +210,7 @@ static inline unsigned tb_cfg_save_bank(const TBCfgBlock *b)
   return 0;
 }
 
-/* Load both banks (A4). Each bank is read into a scratch buffer and classified; only a usable bank (sound, and its record
+/* Load both banks. Each bank is read into a scratch buffer and classified; only a usable bank (sound, and its record
  * passes tb_record_check or it is the reset file) is copied into its slot. active and newest are set after both banks have
  * been read. Any transfer is dropped. The serial goes up on the first load and whenever the active record changes. Returns
  * true when it went up. status (may be NULL) gets each bank's TB_BANK_* class. */
@@ -234,9 +234,9 @@ static inline bool tb_cfg_load(TBCfgBlock *b, const TBCfgIO *io, uint8_t status[
     int r = io->read(io->ctx, i, scratch, TB_FILE_READ);
     if (r == TB_IO_ABSENT) { st[i] = TB_BANK_ABSENT; continue; }
     if (r < 0 || r > (int)TB_FILE_READ) {
-      /* Unreadable. A reload keeps serving the active bank from its slot (A4: "the getter serves what it has"): it stays a
+      /* Unreadable. A reload keeps serving the active bank from its slot ("the getter serves what it has"): it stays a
        * candidate with its slot's generation, so only a newer usable bank read now replaces it. ready stays 0. */
-      /* Fix round 3 (REVIEW-STORE-2 S3): the same when the default is in use because of a reset file in the newest bank
+      /* The same when the default is in use because of a reset file in the newest bank
        * (its slot holds the length-0 file, copied at the last load or written by the save), so an older record in the
        * other bank does not become active. A newest bank that was sound but unusable has a stale slot; it is not kept
        * unless that slot happens to hold a reset file, which keeps the default in use, as before. */
@@ -270,7 +270,7 @@ static inline bool tb_cfg_load(TBCfgBlock *b, const TBCfgIO *io, uint8_t status[
   if (first || active != old || bytes_changed) { tb_cfg_bump(b); return true; }
   return false;
 }
-/* Save (A4): the record already staged at slot[bank] + TB_FILE_HEAD (len bytes; 0 for the reset file). Writes the file, reads
+/* Save: the record already staged at slot[bank] + TB_FILE_HEAD (len bytes; 0 for the reset file). Writes the file, reads
  * it back and compares every byte. On a failed write or read-back the bank's magic is zeroed; if that fails too, *unknown
  * is set and ready goes to 0 (the next QUERY or the 10 s timer loads again). active and newest move only after a good
  * read-back. Returns TB_R_OK or TB_R_STORAGE. */
@@ -306,7 +306,7 @@ static inline void tb_cfg_expire(TBCfgBlock *b, uint32_t now)
   if (s->token && (uint32_t)(now - s->issued) >= TB_CFG_TOKEN_MS) { s->token = 0; tb_cfg_end_transfer(b); }
 }
 
-/* One request that passed the codec (A7). env: the time, the token a QUERY issues (nonzero), the gate and the OTA byte.
+/* One request that passed the codec. env: the time, the token a QUERY issues (nonzero), the gate and the OTA byte.
  * The reply is built in *a; a GET reply's data points into the active slot. */
 typedef struct { uint32_t now, token; bool gate, ota; } TBCfgEnv;
 static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCfgEnv *e, const TBCfgIO *io, TBCfgPacket *a)
@@ -324,7 +324,7 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
     if (s->state == TB_SS_TRANSFER && s->token && q->c != s->client) { a->result = TB_R_BUSY; return; }
     tb_cfg_end_transfer(b);
     s->token = e->token ? e->token : 1u;
-    s->commit_sid = 0;   /* fix round 3 (REVIEW-2 M1): a COMMIT is a repeat only under the token it was sent with */
+    s->commit_sid = 0;   /* a COMMIT is a repeat only under the token it was sent with */
     s->client = q->c;
     s->issued = e->now;
     a->sid = s->token;
@@ -408,7 +408,7 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
       if (s->state == TB_SS_COMMITTED) s->state = TB_SS_IDLE;
       bool unknown = false;
       if (tb_cfg_save(b, io, tb_cfg_save_bank(b), 0, &unknown) != TB_R_OK) { a->result = TB_R_STORAGE; a->b = unknown ? 1u : 0u; return; }
-      s->commit_sid = 0;   /* REVIEW-STORE-2 N8: a late copy of a COMMIT from before the RESET is no longer a repeat */
+      s->commit_sid = 0;   /* A late copy of a COMMIT from before the RESET is no longer a repeat */
       a->a = b->file_gen;
       return;
     }
@@ -417,7 +417,7 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
       return;
   }
 }
-/* The getter's rule (A5): the active slot's record with the block's serial; with the block loaded and none active, the
+/* The getter's rule: the active slot's record with the block's serial; with the block loaded and none active, the
  * default with the block's serial; with no block or a block not loaded yet, the default with serial 0. Never NULL. */
 static inline const uint8_t *tb_cfg_record(const TBCfgBlock *b, size_t *len, uint32_t *serial, const uint8_t *def, size_t def_len)
 {

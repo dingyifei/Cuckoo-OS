@@ -32,7 +32,7 @@ extern int fm_battery_level(void *);
 typedef struct {FMView view;void *app,*timer;uint32_t refreshed;int selection;unsigned desired_rows;bool enabled,closing,relabel;TIOMenuStep step;} FMControl;
 _Static_assert(TS_LINE_MAX==FM_LINE_MAX,"the tile status line fits the view line buffer");
 _Static_assert(sizeof(FMControl)<=40960,"menu retained storage (nine grid cells or six carousel slots, two banks) capped at 40 KiB");
-_Static_assert(offsetof(FMControl,view)==0,"the 64 byte aligned canvas banks start at the stream_memalign(64) block");   /* TMG9: bank padding (tio_bank.h) grew FMView by 192 B, still under the cap */
+_Static_assert(offsetof(FMControl,view)==0,"the 64 byte aligned canvas banks start at the stream_memalign(64) block");   /* bank padding: tio_bank.h */
 _Static_assert(offsetof(TNNavSlot,quad)==44,"never overlap existing slot fields");
 _Static_assert(sizeof(TNNavSlot)==68,"quad extends only separately allocated slot");
 static void *ptr(void *p,unsigned o){return p?*(void **)((uint8_t *)p+o):NULL;}
@@ -101,7 +101,7 @@ static void tile_live(void *app,uint32_t now,TSLive *live){
  tm_slot_live(s->music,now,live);tn_slot_live(s,live);tc_slot_live(s->camera,live);
 }
 #if TIO_BOARD
-/* Board stage 4c (BUILD-STAGE4.md C4, C7): the live status for the board's automatic Main, read only. With the menu
+/* The live status for the board's automatic Main, read only. With the menu
  * object (the launcher view manager's menu) it is tile_live; without one only the phone link and the focus timer, which
  * need no menu object. The board calls it from its tick and its build, on the launcher's loop. */
 bool fm_board_live(uint32_t now,TSLive *out){
@@ -146,7 +146,7 @@ void fm_sync(void *app){if(!tail(app)||fm_tiles_busy())return;   /* an unarmed m
 #if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
  void *dots=ptr(app,TIO_STOCK_MENU_DOTS_PARENT);
  if(dots)m8_native_api.hidden(dots,inside||(c&&c->view.root&&!c->closing));
-#endif   /* 1.0.7.22: the page indicator is a controller inside the menu object (focus-v1 PORT.md U-F2); not hidden here yet */
+#endif   /* 1.0.7.22: the page indicator is a controller inside the menu object; it is not hidden here */
 #if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
  if(c&&c->view.root&&!c->closing&&stock_matches(app))hide_legacy(app);
 #endif

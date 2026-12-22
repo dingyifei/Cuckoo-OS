@@ -8,13 +8,13 @@ const uint8_t tma_ams_uuid[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0xdc, 0xf8, 0x55, 0
 const uint8_t tma_eu_uuid[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0x02, 0xc1, 0x96, 0xba, 0x92, 0xbb, 0x0c, 0x9a, 0x1f, 0x41, 0x8d, 0x80, 0xce, 0xab, 0x7c, 0x2f};
 const uint8_t tma_rc_uuid[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0xc2, 0x51, 0xca, 0xf7, 0x56, 0x0e, 0xdf, 0xb8, 0x8a, 0x4a, 0xb1, 0x57, 0xd8, 0x81, 0x3c, 0x9b};
 static const uint8_t track_attrs[] = {2, 0, 1, 2, 3}, player_attrs[] = {0, 1};
-/* Per step, re-armed by each step. A late step is only marked overdue, never stopped (DEVICE-RESULT-2, its check's RESUME
- * design): stock answers our subscribe and writes in one ATT queue behind ANCS's attribute fetches at connect, so a late
+/* Per step, re-armed by each step. A late step is only marked overdue, never stopped:
+ * stock answers our subscribe and writes in one ATT queue behind ANCS's attribute fetches at connect, so a late
  * completion is normal, and a step that never completes waits until disconnect, which settles it. */
 enum { DEADLINE_MS = 30000 };
-/* P4-resume bounds (DESIGN-v2.2.md §3): resumes on one link without a READY in between; resumes this boot that did not reach
+/* Bounds of the resume after a Service Changed pause: resumes on one link without a READY in between; resumes this boot that did not reach
  * READY (a cap on failures only: the glasses stay up for days and may see a Service Changed on every unfold); the spacing
- * between two resumes on one link. Proposals, not measurements. */
+ * between two resumes on one link. Chosen values, not measurements. */
 enum { RESUME_RUN_MAX = 3, RESUME_UNREADY_CAP = 32, RESUME_SPACING_MS = 5000 };
 
 static bool is_ams(const uint8_t *u) { return u && u[0] == 0x10 && !memcmp(u + 4, tma_ams_uuid + 4, 16); }
@@ -44,17 +44,17 @@ bool tma_read(const TMAState *t, TMPSnapshot *out, bool *stopped) {
 /* ---- LVGL thread ---- */
 bool tma_install(TMAState *t, void (*publish_words)(void *), void *ctx) {
   if (!t || !publish_words || t->install_done) return false;
-  t->install_done = 1;                                             /* C3: once per boot, set before the first store */
+  t->install_done = 1;                                             /* once per boot, set before the first store */
   t->phase = TMA_IDLE; t->ours = TMA_W_ALL; t->conn = NULL; t->eu = 0; t->evidence = t->result_seen = t->pre_seen = t->pre_passed = t->search_issued = t->pending = 0;
   t->rc = 0; t->rc_sub = 0;
   t->deadline = 0;
-  __atomic_store_n(&t->installed, 1, __ATOMIC_RELEASE);           /* C3: publish before the word stores */
+  __atomic_store_n(&t->installed, 1, __ATOMIC_RELEASE);           /* publish before the word stores */
   publish_words(ctx);
   notif_gone_link_down();                                          /* the disconnects are seen from here on */
   return true;
 }
 /* Sequentially consistent: with settle()'s load of disabled and then rc_pending, and the control thread's store of rc_pending
- * and then load of disabled, either the client keeps the write word or the control thread does not write (TMG25). */
+ * and then load of disabled, either the client keeps the write word or the control thread does not write. */
 void tma_disable(TMAState *t) { if (t) __atomic_store_n(&t->disabled, 1, __ATOMIC_SEQ_CST); }
 void tma_count_init(TMAState *t) {
   t->cnt.find_status = t->cnt.subscribe_call = t->cnt.subscribe_status = 0xff;
@@ -72,7 +72,7 @@ void tma_disable_why(TMAState *t, unsigned reason, uint32_t now) {
  * step was already marked), with its tick and phase. It never touches disabled, phase or stopped: the step keeps waiting
  * and its completion, whenever it comes, is handled as on time. */
 #ifdef TMA_HOST
-void tma_host_after_cas(TMAState *);   /* the host test runs a completion here, as if it preempted the tick (REVIEW-DEVICE2 m2) */
+void tma_host_after_cas(TMAState *);   /* the host test runs a completion here, as if it preempted the tick */
 #define AFTER_CAS(t) tma_host_after_cas(t)
 void tma_host_after_pending(TMAState *);   /* the same for the client thread, in tma_rc_run between its rc_pending store and its re-check */
 #define AFTER_PENDING(t) tma_host_after_pending(t)
@@ -85,7 +85,7 @@ void tma_tick(TMAState *t, uint32_t now) {
   if (!d || (uint32_t)(now - d) >= 0x80000000u) return;
   /* The phase is read before the CAS: a CAS that succeeds found this step's deadline, and the client thread clears the
    * deadline before it moves the phase on, so this is the overdue step's phase even if its completion preempts us after
-   * the CAS (REVIEW-DEVICE2 m2). */
+   * the CAS. */
   uint8_t ph = __atomic_load_n(&t->phase, __ATOMIC_RELAXED);
   if (!__atomic_compare_exchange_n(&t->deadline, &d, 0u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return;
   AFTER_CAS(t);
@@ -99,7 +99,7 @@ static void settle(TMAState *t, const TMAStock *s) {
   if (!__atomic_load_n(&t->disabled, __ATOMIC_SEQ_CST) || !t->ours) return;
   unsigned mask = 0;
   /* Not by phase: a stop can come while ours is due. A Remote Command write in flight (rc_pending, loaded after disabled:
-   * tma_disable) or our Remote Command subscribe keeps its word too (TMG25). */
+   * tma_disable) or our Remote Command subscribe keeps its word too. */
   if (t->pending != TMA_W_WRITE && !__atomic_load_n(&t->rc_pending, __ATOMIC_SEQ_CST)) mask |= TMA_W_WRITE;
   if (t->pending != TMA_W_SUBSCRIBE && t->rc_sub != 1) mask |= TMA_W_SUBSCRIBE;
   if (!t->search_issued) mask |= TMA_W_DISCOVER;                  /* issued and unanswered or answered: kept until disconnect */
@@ -128,14 +128,14 @@ static void stop_link(TMAState *t) {
   t->phase = TMA_STOPPED; t->deadline = 0; set_stopped(t, true);
 }
 
-/* TMG25: the Remote Command characteristic, looked up in the AMS range right after the Entity Update one (the first start
+/* The Remote Command characteristic, looked up in the AMS range right after the Entity Update one (the first start
  * only: a resume keeps both handles). A miss leaves rc 0: the feed runs as before, and a remote command answers not ready.
  * rcnt.find is the call's return (0 found, 0 with rc 0: no such characteristic). */
 static void rc_find(TMAState *t, const TMAStock *s) {
   uint16_t h = 0; int f = s->find_char(t->stock_ctx, t->conn, t->start, t->end, tma_rc_uuid, &h);
   t->rcnt.find = (uint8_t)f; t->rc = !f && h && h != t->eu ? h : 0;
 }
-/* TMG25: subscribe once per link to the Remote Command notifications, which carry the iPhone's list of the commands the
+/* Subscribe once per link to the Remote Command notifications, which carry the iPhone's list of the commands the
  * playing app supports. At the first READY, so the feed never waits for it; its completion is claimed by handle and never
  * stops AMS, whatever its status. */
 static void rc_subscribe(TMAState *t, const TMAStock *s) {
@@ -146,17 +146,17 @@ static void rc_subscribe(TMAState *t, const TMAStock *s) {
 }
 
 /* Each op stores pending, phase and the deadline after its synchronous stock call returns. Its completion is dispatched only
- * after that because the client callbacks and our call run on stock's single uv worker (pool size 1, DESIGN §3,
- * the uv_queue_work pool setup). With a larger pool the completion could race these stores (DEVICE-RESULT-1 §B5 row 2). */
+ * after that because the client callbacks and our call run on stock's single uv worker (pool size 1,
+ * the uv_queue_work pool setup). With a larger pool the completion could race these stores. */
 static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
   if (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) { stop_link(t); return; }
   int r = -1; unsigned site = TMC_FAIL_SUBSCRIBE_CALL;
   if (phase == TMA_SUBSCRIBE) {
-    /* A resume after a SUBSCRIBE-phase pause subscribes on the kept EU (A1): no lookup, and the first start's lookup counters
+    /* A resume after a SUBSCRIBE-phase pause subscribes on the kept EU: no lookup, and the first start's lookup counters
      * stay. The first start always comes here with eu 0 (adoption and disconnect clear it). */
     uint16_t h = t->eu; int f = 0;
     if (!h) { f = s->find_char(t->stock_ctx, t->conn, t->start, t->end, tma_eu_uuid, &h); t->cnt.find_status = (uint8_t)f; t->cnt.eu_found = f == 0 && h;
-      if (!f && h) { t->eu = h; rc_find(t, s); } }               /* TMG25: Remote Command, on the first start only */
+      if (!f && h) { t->eu = h; rc_find(t, s); } }               /* Remote Command, on the first start only */
     if (!f && h) { t->eu = h; r = s->subscribe(t->stock_ctx, t->conn, h, 1); t->cnt.subscribe_call = (uint8_t)r;
       t->cnt.subscribe_ms = s->now_ms(t->stock_ctx); t->cnt.subscribe_done_ms = t->cnt.track_done_ms = t->cnt.player_done_ms = 0; }
     else { site = TMC_FAIL_EU_FIND; r = f ? f : -1; }   /* the lookup's own failure and status (0xff: it returned 0 with handle 0) */
@@ -184,20 +184,20 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
 void tma_on_disconnect(TMAState *t, const TMAStock *s, void *conn) {
   if (!t->installed || !conn) return;
   if (conn == t->conn || !t->conn) {
-    __atomic_store_n(&t->conn, NULL, __ATOMIC_SEQ_CST);           /* before rc_pending: see tma_rc_run's re-check (TMG25) */
+    __atomic_store_n(&t->conn, NULL, __ATOMIC_SEQ_CST);           /* before rc_pending: see tma_rc_run's re-check */
     t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->result_seen = t->pre_seen = t->pre_passed = 0; t->search_issued = 0;
     t->pending = 0; t->deadline = 0; set_stopped(t, true);
     t->rc = 0; t->rc_sub = 0; __atomic_store_n(&t->rc_list, 0u, __ATOMIC_RELEASE);
     t->rcnt.find = t->rcnt.sub_status = 0xff;                      /* not yet, on the next link (TMC_W_RC) */
-    __atomic_store_n(&t->rc_pending, 0, __ATOMIC_SEQ_CST);         /* the dispatcher drops the old link's completions (N5) */
+    __atomic_store_n(&t->rc_pending, 0, __ATOMIC_SEQ_CST);         /* the dispatcher drops the old link's completions */
     t->pause_from = t->resumes_run = t->resuming = t->link_resumed = 0; t->link_resume_ms = 0;   /* per link; the boot counters stay */
     snap_begin(t); t->snap.have_state = false; snap_end(t);         /* the player state was the old link's; the track stays */
-    settle(t, s);                                                 /* disabled: every word goes back here (N5) */
+    settle(t, s);                                                 /* disabled: every word goes back here */
   }
 }
 
 /* Stock delivers a search as its completion first (type-0 uuid, status), then one result per service group, FIFO on this
- * word (DEVICE-RESULT-1 §1-§3: the SAL posts the completion before the results). So:
+ * word (the SAL posts the completion before the results). So:
  * - the AMS result itself ends our search: with status 0, start != 0 and end >= start we go on to SUBSCRIBE at once;
  * - the one completion before it is ours and is claimed (counted), while ANCS's byte +5 is 0 (ANCS then ignores every
  *   discover event, so nothing it acts on is taken). With +5 == 1 and status 0 it is passed, and tma_after's busy rule
@@ -238,8 +238,8 @@ static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
    * array, only after the procedure has ended (the cache answer or discover_end, which sets the link's state 2), and the AP
    * posts this completion from that one event. A status-0 completion with no result after it is that event with no AMS
    * group in it (APC1's lookup or malloc failed: count 0) or the AP's results malloc failing. So the search that then waits
-   * overdue until disconnect holds no APC1 procedure that ANCS's Service Changed rediscovery could queue behind
-   * (DEVICE-RESULT-1 §1 and §7, CHECK-DEVICE-RESULT-1 §1, B1-TRACE §2-§3; REVIEW-DEVICE2 n1).
+   * overdue until disconnect holds no APC1 procedure that ANCS's Service Changed rediscovery could queue
+   * behind.
    * A service missing from APC1's cache: 1.0.6.11 gave no callback at all and the search went overdue; 1.0.7.22 searches
    * over the air (APC1 0x10cf1ed0) and ends with that search's status (0x10cf20aa), non-zero when the iPhone lists none. */
   t->pre_seen = 1; t->claimed++; t->cnt.pre_completions++; t->cnt.pre_status = status;   /* result_seen stays 0: status 0 is only counted */
@@ -269,9 +269,9 @@ static int own_completion(TMAState *t, const TMAStock *s, unsigned expect, unsig
   return TMA_CLAIM;
 }
 
-/* TMG25: every event on our link's Remote Command handle is ours, pending or not, whatever the phase: stock ANCS never
+/* Every event on our link's Remote Command handle is ours, pending or not, whatever the phase: stock ANCS never
  * uses that handle, and a completion it got would act (status 3/4 starts pairing, media_ams.c own_completion). On the live
- * link only: after tma_on_disconnect nothing is ours here, and stock's dispatcher drops the deleted conn's events (N5). */
+ * link only: after tma_on_disconnect nothing is ours here, and stock's dispatcher drops the deleted conn's events. */
 static bool rc_ours(const TMAState *t, void *conn, uint16_t handle) { return ours_conn(t, conn) && t->rc && handle == t->rc; }
 /* A Remote Command write's completion: claimed, never a failure of AMS whatever its status (an app may refuse a command).
  * The write in flight (rc_pending) gets its status in rc_done for the LVGL tick's reply. Pairing: at most one write is
@@ -302,7 +302,7 @@ int tma_on_subscribe(TMAState *t, const TMAStock *s, void *conn, uint8_t status,
 
 int tma_on_write(TMAState *t, const TMAStock *s, void *conn, uint8_t status, uint16_t handle) {
   t->ancs_was_busy = (uint8_t)(s->ancs_busy(t->stock_ctx, conn) == 1);
-  if (rc_ours(t, conn, handle)) return rc_written(t, s, status);  /* before the Entity Update test (TMG25) */
+  if (rc_ours(t, conn, handle)) return rc_written(t, s, status);  /* before the Entity Update test */
   if (!ours_conn(t, conn) || !t->eu || handle != t->eu) return TMA_PASS;
   if (t->phase == TMA_WRITE_TRACK) return own_completion(t, s, TMA_WRITE_TRACK, TMA_WRITE_PLAYER, status);
   return own_completion(t, s, TMA_WRITE_PLAYER, TMA_READY, status);
@@ -315,9 +315,9 @@ static void notify_group(TMAState *t, const TMAStock *s) {
   t->cnt.last_notify_ms = now; t->cnt.have_notify = 1;
 }
 
-/* No GATT call, no allocation, no lock, no LVGL call on this path (M10). */
+/* No GATT call, no allocation, no lock, no LVGL call on this path. */
 int tma_on_notify(TMAState *t, const TMAStock *s, void *conn, uint16_t handle, const uint8_t *data, uint16_t len) {
-  if (rc_ours(t, conn, handle)) {                                  /* the supported-command list: one RemoteCommandID per byte (TMG25) */
+  if (rc_ours(t, conn, handle)) {                                  /* the supported-command list: one RemoteCommandID per byte */
     t->claimed++; t->rcnt.notifies++; notify_group(t, s);
     if (data && !__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) {
       uint32_t mask = TMA_RC_KNOWN;
@@ -350,7 +350,7 @@ int tma_on_notify(TMAState *t, const TMAStock *s, void *conn, uint16_t handle, c
   return TMA_CLAIM;
 }
 
-/* The resume check (DESIGN-v2.2.md §3), at site (i) only: after an ANCS write or subscribe completion was passed to the
+/* The resume check: after an ANCS write or subscribe completion was passed to the
  * original, on a link paused by a Service Changed. It writes the attribute lists again on the kept EU (after a SUBSCRIBE-phase
  * pause it subscribes first), through the ordinary steps with their deadlines; READY clears the stopped flag. No search, no
  * lookup. Writes are claimed by handle and our pending write, so this needs no discovery claim. */
@@ -386,19 +386,19 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
   }
   if (conn != t->conn) { settle(t, s); return; }
   if (kind == TMA_W_NOTIFY) t->cnt.ancs_notifies++; else if (kind == TMA_W_WRITE) t->cnt.ancs_writes++;   /* the wake-up measurement */
-  /* C1 evidence: events the AP service delivers only for a discovered link. */
+  /* Evidence of discovery: events the AP service delivers only for a discovered link. */
   if (((kind == TMA_W_SUBSCRIBE && status == 0) || kind == TMA_W_NOTIFY ||
        (kind == TMA_W_DISCOVER && was_completion && t->ancs_was_busy && busy == 0)) && !t->evidence) {
     t->evidence = 1; t->cnt.evidence++; t->cnt.evidence_kind = (uint8_t)kind;
   }
-  /* ANCS restarted discovery (Service Changed): AMS pauses on this link; the EU stays a drop filter (P4) until a resume.
-   * A SEARCH-phase pause has no EU and is not resumed (A1: NO_EU). Bookkeeping only: no GATT call on any path here. */
+  /* ANCS restarted discovery (Service Changed): AMS pauses on this link; the EU stays a drop filter until a resume.
+   * A SEARCH-phase pause has no EU and is not resumed (TMC_RB_NO_EU). Bookkeeping only: no GATT call on any path here. */
   if (busy == 1 && t->phase != TMA_IDLE && t->phase != TMA_STOPPED) {
     if (t->phase == TMA_SEARCH) { /* our answer may still come: the claim rules absorb it; no next op */ }
     t->pause_from = t->phase; t->cnt.pause_phase = t->phase; t->cnt.pause_ms = s->now_ms(t->stock_ctx);
     stop_link(t); t->cnt.stops++;
   }
-  /* The start check (M5, C1): only after an ANCS write or subscribe completion with status 0. */
+  /* The start check: only after an ANCS write or subscribe completion with status 0. */
   if (kind == TMA_W_WRITE || kind == TMA_W_SUBSCRIBE) {
     unsigned blocked = (status ? TMC_BLOCK_STATUS : 0u) | (t->phase != TMA_IDLE ? TMC_BLOCK_PHASE : 0u) | (!t->evidence ? TMC_BLOCK_EVIDENCE : 0u) |
                        (busy != 0 ? TMC_BLOCK_BUSY : 0u) | (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) ? TMC_BLOCK_DISABLED : 0u);
@@ -419,7 +419,7 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
   settle(t, s);
 }
 
-/* ---- control thread (TMG25 remote commands) ---- */
+/* ---- control thread (remote commands) ---- */
 
 static void rc_record(TMAState *t, uint8_t ticket, unsigned result, unsigned status) {
   if (result != TMA_RC_SENT) t->xcnt.refused++;
@@ -446,7 +446,7 @@ void tma_rc_run(TMAState *t, const TMAStock *s) {
   const uint32_t t0 = s->now_ms(t->stock_ctx);
   uint16_t age = (uint16_t)(t0 - TMA_BOX_MS(box));
   t->xcnt.handoff_ms = age;
-  if (age > TMR_RC_STALE_MS) { rc_record(t, ticket, TMR_STALE, 0xff); return; }   /* this thread was held up (study §4) */
+  if (age > TMR_RC_STALE_MS) { rc_record(t, ticket, TMR_STALE, 0xff); return; }   /* this thread was held up */
   if (!s->lock || s->lock(t->stock_ctx)) { rc_record(t, ticket, TMR_NOT_READY, TMR_WHY_LOCK); return; }
   void *conn = NULL; unsigned why;
   /* Waited for the mutex: age + the wait, in 32 bits (the box's 16-bit tick alone wraps after 65 s; age is within the bound here). */
@@ -467,7 +467,7 @@ void tma_rc_run(TMAState *t, const TMAStock *s) {
     } else {
       uint8_t byte = cmd;
       t->xcnt.writes++; t->xcnt.write_ms = s->now_ms(t->stock_ctx);
-      int r = s->write(t->stock_ctx, conn, rc, &byte, 1);           /* a write request: the iPhone answers it (study §5 q2) */
+      int r = s->write(t->stock_ctx, conn, rc, &byte, 1);           /* a write request: the iPhone answers it */
       if (!r) rc_record(t, ticket, TMA_RC_SENT, 0xff);
       else if (__atomic_exchange_n(&t->rc_pending, 0, __ATOMIC_SEQ_CST)) rc_record(t, ticket, TMR_WRITE_FAILED, (unsigned)r & 0xffu);
     }

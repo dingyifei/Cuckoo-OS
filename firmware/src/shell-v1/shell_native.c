@@ -1,4 +1,4 @@
-/* The glasses shell's stock side, Tier A (SPEC-A section 6): the message, the gate, the job queue and the shell_io_*
+/* The glasses shell's stock side, Tier A: the message, the gate, the job queue and the shell_io_*
  * functions of shell_core.h. Nothing runs at boot or when a phone connects: the first OPEN makes the state (kept in the
  * lock's heap state, as the flash dump's is), and without it the tick returns at once.
  *
@@ -47,7 +47,7 @@ bool shell_native_message(const uint8_t *data,unsigned bytes){
 }
 void shell_native_tick(void *state){shell_tick(state);}
 static bool connected(void *l){return nav_bonded(l)&&nav_connection(TIO_STOCK_LINK_CONNECTED);}
-/* SPEC-A section 6: linked (bonded and connected, then no update), the PIN lock, the uptime, the refresh worker, the flash
+/* The gate, in this order: linked (bonded and connected, then no update), the PIN lock, the uptime, the refresh worker, the flash
  * copy. The order fixes which result a refused request gets. Battery and temperature are not checked. */
 unsigned shell_io_gate(void){
  void *m=nav_monitors(),*l=m?nav_link(m):NULL,*sys=m?fm_system(m):NULL;
@@ -60,7 +60,7 @@ unsigned shell_io_gate(void){
  if(d&&(d->session||__atomic_load_n(&d->open,__ATOMIC_ACQUIRE)))return TSH_R_COPY;
  return TSH_R_OK;
 }
-/* The install check (SPEC-A 6, PLAN 4.3): asked by shell_core.c admit() after this gate passed, at OPEN and RUN only, never
+/* The install check: asked by shell_core.c admit() after this gate passed, at OPEN and RUN only, never
  * by the tick: its last step reads stock's boot record, which writes two stock log lines per read (refresh.h). */
 bool shell_io_install_busy(void){return br_update_busy();}
 uint32_t shell_io_refresh(void){return br_refresh_status();}

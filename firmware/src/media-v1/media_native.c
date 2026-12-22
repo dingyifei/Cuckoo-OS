@@ -1,6 +1,6 @@
-/* Music from any app (AMS), the LVGL thread's part (DESIGN-v2.1.md §1, §2, §5, §6). No .data or .bss: the state is
+/* Music from any app (AMS), the LVGL thread's part. No .data or .bss: the state is
  * the TMedia block behind the lock anchor. Never writes a table word except through tma_install's publish (the first
- * install, C3); restores happen on the client thread only (media_ams.c). */
+ * install, once per boot); restores happen on the client thread only (media_ams.c). */
 #include "media_native.h"
 #include "media_ams.h"
 #include "media_codec.h"
@@ -17,7 +17,7 @@ extern void *nav_monitors(void), *nav_link(void *);
 extern bool nav_bonded(void *);
 extern int nav_connection(unsigned), tdp_rnlink_send(unsigned, const uint8_t *, unsigned, void *);
 extern void native_log(unsigned, unsigned, unsigned, unsigned, const char *, ...);
-extern void tm_feedback_remote(unsigned);   /* music-runtime-v1/music_service.h: the Music page's feedback (TMG25) */
+extern void tm_feedback_remote(unsigned);   /* music-runtime-v1/music_service.h: the Music page's feedback */
 extern bool focus_screen_on(void);          /* link.ld: 1 unless stock's screen-off flag is set; the lock tick reads it too */
 #include "media_files.inc"
 
@@ -34,14 +34,14 @@ struct TMedia {
   struct {
     uint8_t install, anchor;
     uint32_t guard_ms, install_ms, ready_ms, fail_ms, seen_ready, sent[5], send_fails, snapshot_busy, reads;
-    uint32_t rc_refused;              /* TMG25: remote commands this thread answered without a post (not ready, unsupported, busy, an older id, a failed post) or took back stale */
+    uint32_t rc_refused;              /* remote commands this thread answered without a post (not ready, unsupported, busy, an older id, a failed post) or took back stale */
     /* The wake-up measurement (TMC_W_UPLINK to TMC_W_DARK_MS): ticks that sent a TMN1 record; of those over BLE (have_up,
      * last_up_ms too) the ones after TMC_LINK_IDLE_MS of quiet and the union of the idle windows after them; and the lock
      * ticks that saw the screen off with the time between them. */
     uint32_t up_ticks, up_wakes, up_fast_ms, last_up_ms, off_ticks, off_ms, last_tick_ms;
     uint8_t have_up, last_off;
   } cnt;
-  /* TMG25 remote commands (TMQ1 op 3), LVGL thread only: the command in flight (one at a time) and the last reply, which a
+  /* Remote commands (TMQ1 op 3), LVGL thread only: the command in flight (one at a time) and the last reply, which a
    * retry of the same request gets again instead of a second command. late: the last posted command was answered
    * TMR_NO_ANSWER and its outcome is still due as TMR_LATE (rc_late; request, ticket, command and origin stay its own
    * until the next post). posted: the last ids that reached the post (0: none), so an older one that comes again is never
@@ -53,7 +53,7 @@ struct TMedia {
   } rc;
 };
 
-static void rc_poll(TMedia *, uint32_t);   /* TMG25, below */
+static void rc_poll(TMedia *, uint32_t);   /* below */
 
 TMAState *tmh_state(void) { TMedia *m = lock_media_any(); return m && m->magic == MEDIA_MAGIC ? &m->ams : NULL; }
 
@@ -66,8 +66,8 @@ TMedia *media_boot(void) {
 
 static bool linked(void) { void *m = nav_monitors(), *l = m ? nav_link(m) : NULL; return l && nav_bonded(l) && nav_connection(TIO_STOCK_LINK_CONNECTED); }
 
-/* The one install path (FIXCHECK §4). Only after the guard's decision is on and marked. TMG25: music from any app is always
- * on: the stored switch record no longer gates it, only the boot guard, the anchor and
+/* The one install path. Only after the guard's decision is on and marked. Music from any app is always
+ * on: the stored switch record does not gate it, only the boot guard, the anchor and
  * a failure earlier this boot do. */
 static void try_install(TMedia *m, bool anchor_present) {
   if (!m->guard_seen || !anchor_present || m->ams.install_done || m->ams.disabled) return;
@@ -103,8 +103,8 @@ void media_tick(TMedia *m, bool anchor_present) {
     m->cnt.last_off = off; m->cnt.last_tick_ms = now; }
   m->cnt.anchor = anchor_present;                     /* before any return: a displaced anchor that holds back install shows */
   if (!m->guard_seen) {
-    if (!tb_guard_on()) return;                       /* LVGL thread only (C3); true only after the mark is written */
-    m->guard_seen = 1; m->cnt.guard_ms = now; m->sw = tms_load(&tms_io);   /* read for the counters only (TMG25) */
+    if (!tb_guard_on()) return;                       /* LVGL thread only; true only after the mark is written */
+    m->guard_seen = 1; m->cnt.guard_ms = now; m->sw = tms_load(&tms_io);   /* read for the counters only */
     native_log(1, 0, 0, 0, "[TurboMedia] switch on=%u readable=%u gen=%u", m->sw.on, m->sw.readable, m->sw.generation);
     try_install(m, anchor_present);
   }
@@ -116,7 +116,7 @@ void media_tick(TMedia *m, bool anchor_present) {
   tma_tick(&m->ams, now);
   if (m->ams.cnt.ready != m->cnt.seen_ready) { m->cnt.seen_ready = m->ams.cnt.ready; m->cnt.ready_ms = now; }   /* client-thread events, stamped here */
   if (m->ams.cnt.fail_site && !m->cnt.fail_ms) m->cnt.fail_ms = now;
-  rc_poll(m, now);                                    /* TMG25: the reply of a remote command in flight */
+  rc_poll(m, now);                                    /* the reply of a remote command in flight */
   bool up = linked();
   if (up && !m->was_linked) tmu_query(&m->up);        /* a new link: the phone cleared its feed, so send the whole set again */
   m->was_linked = up;
@@ -128,7 +128,7 @@ void media_tick(TMedia *m, bool anchor_present) {
     if (!tmu_next(&m->up, &snap, now, stopped, &r) || !tmn_encode(raw, &r)) return;
     size_t n = tmn_uplink(pb, sizeof pb, raw);
     if (n) {
-      /* Stock returns the u16 sequence id (0 included) on success and a negative errno on failure (DEVICE-RESULT-1). */
+      /* Stock returns the u16 sequence id (0 included) on success and a negative errno on failure. */
       if (tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, pb, (unsigned)n, NULL) < 0) m->cnt.send_fails++;
       else {
         if (!burst) { burst = true; uplink_burst(m, now); }      /* once per tick: the records of one tick go out together */
@@ -138,7 +138,7 @@ void media_tick(TMedia *m, bool anchor_present) {
   }
 }
 
-/* TMG25: never TMR_LIVE_OFF (always on); TMG24 and older still answer it. */
+/* Never TMR_LIVE_OFF (always on); TMG24 and older still answer it. */
 static uint8_t live(const TMedia *m) {
   if (m->refused) return TMR_LIVE_REFUSED;
   if (m->ams.disabled) return TMR_LIVE_RESTART;                  /* disabled this boot (installed or not): next boot */
@@ -219,9 +219,9 @@ static uint32_t counter(const TMedia *m, unsigned w) {
   }
 }
 
-/* ---- TMG25 remote commands (TMQ1 op 3), LVGL thread ----
- * A command is posted to rnlink's control thread (tma_ctl_post, the one context that may make the GATT client call: the
- * study's candidate A) through the one-slot mailbox, and answered exactly once: at once when it cannot be posted, else from
+/* ---- remote commands (TMQ1 op 3), LVGL thread ----
+ * A command is posted to rnlink's control thread (tma_ctl_post, the one context that may make the GATT client
+ * call) through the one-slot mailbox, and answered exactly once: at once when it cannot be posted, else from
  * media_tick when the iPhone's answer (rc_done), the control thread's refusal (rc_ctl) or TMR_RC_REPLY_MS comes. The gate is
  * AMS's own (installed, not off this boot, READY with a Remote Command handle, linked), never the remote's allowed(): a lens
  * key arrives with the glasses folded or an unlisted app on top as well. */
@@ -252,7 +252,7 @@ static unsigned rc_gate(const TMedia *m) {
   return why;
 }
 static void rc_refuse(TMedia *m, TMRReply *r, uint8_t result, uint8_t status) { r->result = result; r->status = status; m->cnt.rc_refused++; rc_send(m, r); }
-/* TMG25 addendum: the outcome of the command answered TMR_NO_ANSWER, sent once as TMR_LATE when the glasses learn it: the
+/* The outcome of the command answered TMR_NO_ANSWER, sent once as TMR_LATE when the glasses learn it: the
  * iPhone's answer (rc_done: 0 accepted, else the write status, media_codec.h), or the control thread's later refusal (0xff) or refused call
  * (its return). Nothing when the write was cleared with no answer (a disconnect: rc_pending 0, the control thread's record
  * SENT, no rc_done for it); the next post ends the wait too (rc_command). rc_pending is read before rc_done: the client
@@ -320,7 +320,7 @@ bool media_native_message(TMedia *m, const uint8_t *data, unsigned bytes, bool a
   uint8_t raw[32]; TMQCommand q;
   if (!tms_uncarrier(data, bytes, raw, false)) return false;
   if (!tmq_decode(raw, sizeof raw, &q) || !m || m->magic != MEDIA_MAGIC) return true;   /* ours, dropped */
-  if (q.op == TMQ_REMOTE) { rc_command(m, &q); return true; }   /* TMG25 remote commands: answered once, never gated by allowed */
+  if (q.op == TMQ_REMOTE) { rc_command(m, &q); return true; }   /* remote commands: answered once, never gated by allowed */
   if (q.op == TMQ_COUNTERS) {                          /* read-only: one page per request; nothing else changes */
     m->cnt.reads++;
     TMCPage c = {.request = q.request, .page = q.on, .pages = TMC_PAGES};
@@ -329,7 +329,7 @@ bool media_native_message(TMedia *m, const uint8_t *data, unsigned bytes, bool a
     (void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, out, sizeof out, NULL);
     return true;
   }
-  /* TMG25: music from any app is always on, and the phone never sends a SET. A query reads the
+  /* Music from any app is always on, and the phone never sends a SET. A query reads the
    * stored record before the guard, for the counters only, and asks the uplink for the whole set again; a SET, on or off,
    * whatever allowed says, is accepted and changes nothing: no write, no disable, no install. Both answer on. */
   TMRReply r = {.request = q.request, .op = q.op, .result = TMR_OK};

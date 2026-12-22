@@ -4,13 +4,13 @@
  * thread, once per window of samples (about 192 ms).
  *
  * The window's statistics are stock's own, in the 0xd8-byte batch buffer at the caller's sp + 0xf0 (writer
- * FUN_0c0be69c; Block E e1e3-bth.md): +0x00 record count, +0x18 first accel sample (3 x f32, m/s^2), +0x24 latest
- * accel sample, +0x60 sigma of |accel|. Both calls of the batch reader reach the patched BL with the same frame
- * (re/M3-STATIC.md Q3). A window counts as moving when any axis moved more than 0.3 m/s^2 inside it or since the
+ * FUN_0c0be69c): +0x00 record count, +0x18 first accel sample (3 x f32, m/s^2), +0x24 latest
+ * accel sample, +0x60 sigma of |accel|. Both calls of the batch reader reach the patched BL with the same frame.
+ * A window counts as moving when any axis moved more than 0.3 m/s^2 inside it or since the
  * previous window, or sigma is above 0.05 m/s^2 (rotation keeps |accel| constant, so the per-axis test is the main
  * one). Moving, and TIO_MOTION_SEEN_GAP_US (5 s; lock_motion_wire.h) or more after the last "motion seen", one
  * message goes to the AP; nothing while still.
- * Bars are provisional (device calibration). */
+ * The bars are estimates, not calibrated on the glasses. */
 #include "bth_profile.h"
 #include "bth_state.h"
 #include "lock_motion_wire.h"
@@ -52,7 +52,7 @@ int bth_motion_body(int clk,struct bth_timespec *ts,const uint8_t *caller_sp){
  prev[0]=last[0];prev[1]=last[1];prev[2]=last[2];
  if(!moving)return ret;
  uint64_t now=(uint64_t)ts->sec*1000000ull+(uint64_t)(ts->nsec/1000);
- if(*last_send&&now-*last_send<RATE_US)return ret;   /* none sent yet: no wait (review finding 4) */
+ if(*last_send&&now-*last_send<RATE_US)return ret;   /* none sent yet: no wait */
  struct motion_seen *m=bth_neck_alloc(TIO_NECK_MSG_BYTES,1);
  if(!m)return ret;
  m->type=TIO_MOTION_SEEN_TYPE;m->zero=0;m->len=TIO_MOTION_SEEN_LEN;m->us=now;m->sigma=*(const float *)(batch+BATCH_SIGMA);

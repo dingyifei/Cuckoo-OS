@@ -1,18 +1,18 @@
 #include "../common-v1/tio_text.h"
 #include "../common-v1/tio_ui.h"
-/* TMG7 LensMenu layout (docs/design-system/screens/LensMenu.dc.html, halved), same index math as TMG4:
+/* LensMenu layout (docs/design-system/screens/LensMenu.dc.html, halved):
  * band T (y 12-56): time left and battery right in lens-mid, the page dots centred between them;
  * band M (y 56-172): the icon grid, unfocused icons and 16 px names in lens-mid, the focused icon in lens-full
  *   with a 24x3 caret where its name would be (three-row mode keeps icons only: names do not fit the band);
  * band B (y 172-212): the focused name once, 24 px, lens-full, centred. No ring, no wordmark, nothing in the reserved rows.
- * TMG8 carousel (LensMenuCarousel.dc.html, rows==FM_CAROUSEL): the same bands. Clock and battery in T; one row of icons at cy 68 (no route) or
+ * Carousel (LensMenuCarousel.dc.html, rows==FM_CAROUSEL): the same bands. Clock and battery in T; one row of icons at cy 68 (no route) or
  * 92 (route): 80/48/36 px at dx 0/124/214 (route 64/40/32 at 0/118/206), lens-full / lens-mid / lens-track, the 24x3 caret at y 114 (127), the
  * focused tile's status line (16 px, lens-high) at y 146 (140), the name in band B. The focus is a fractional position: an item at signed
  * distance r from it is drawn at the geometry interpolated at |r| (knots 0..3, gone at 3), so a wheel step, a wrap and an interrupted step are
  * the same slide. The six visible items take canvas slots in order of |r| (the centre 80 px, the next at most 64, ...), which bounds retained pixels.
- * TMG8 navigation title (OptionANavTitle.dc.html): while a route is live the next turn (an 18 px arrow and "<distance> · <road>", lens-high) is centred in band T of both
+ * Navigation title (OptionANavTitle.dc.html): while a route is live the next turn (an 18 px arrow and "<distance> · <road>", lens-high) is centred in band T of both
  * layouts, in a fixed slot between the clock and the battery (nav_title.h); the grid's page dots (same band) are hidden meanwhile and the carousel row moves down (fm_view_route).
- * TMG4: bounded six/nine-cell renderer over the active tile map, no per-frame heap, bounded packed artwork.
+ * Bounded six/nine-cell renderer over the active tile map, no per-frame heap, bounded packed artwork.
  * All retained text and pixels live with the view. Write/swap only while idle.
  * Stock selection is authoritative; rapid input replaces, never queues, motion.
  */
@@ -21,7 +21,7 @@
 #include <string.h>
 TIO_PAGES_CHECK;
 /* Labels and artwork by tile id. The 14-item model (stock 1.0.6.11) has stock Navigation at id 4 and every icon;
- * the 13-item model (no base: host tests and the phone pair) keeps the TMG11 labels and skips the map icon (row 4). */
+ * the 13-item model (no base: host tests and the phone pair) has no stock Navigation and skips the map icon (row 4). */
 #if defined(TD_STOCK_10611) && TD_STOCK_10611
 static const unsigned names[]={TT_GRID_0,TT_GRID_1,TT_GRID_2,TT_GRID_3,TT_GRID_NAVIGATION,TT_GRID_4,TT_GRID_5,TT_GRID_6,TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
 static const uint8_t art[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13};

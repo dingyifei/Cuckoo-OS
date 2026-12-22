@@ -1,6 +1,6 @@
 #ifndef TFT_FONT_STOCK_H
 #define TFT_FONT_STOCK_H
-/* Stock functions and data font test 1 (font-v1) calls or reads. Each name is a link.ld symbol that entered the
+/* Stock functions and data the module's fonts (font-v1) call or reads. Each name is a link.ld symbol that entered the
    tree through the rebase table (REVIEWED_UNIVERSE_CHANGES addLinkld in tools/rebase_derive.py). Static evidence only:
    read from the stock code; the four functions below are the same instructions on both bases once branch targets and
    literal addresses are masked. */
@@ -33,7 +33,7 @@ extern void tio_lv_free(void *block);
    calls them by address, so the rebase table cannot carry them as symbols of their own. */
 extern const TFTFont tio_lv_font_builtin;
 
-/* The app font getter (TMG22; decomp si/recovery-tmg21/fallback-census): (size, pixel, kind, style). pixel != 0 is the
+/* The app font getter: (size, pixel, kind, style). pixel != 0 is the
    pixel route; kind 1 is the teleprompter's Latin font; kind 2 (TFT_ABI_FONT_KIND_PUNCT) is the Chinese punctuation
    wrapper of that size, made on its first request and found by size after that; any other kind is the font of that
    size and style (regular is the default chain). A NULL from any of them becomes the built-in font. It takes no lock
@@ -41,7 +41,7 @@ extern const TFTFont tio_lv_font_builtin;
 extern const TFTFont *app_font_get(int size, int pixel, int kind, int style);
 
 /* The punctuation wrapper of a size (what app_font_get answers for kind 2). The callee of 'Call site font_zh', in stock's
-   getter (size, language), which the error pages and Do Not Disturb ask: for Chinese, Traditional too, it took this, for any other
+   getter (size, language), which the error pages and Do Not Disturb ask: for Chinese, Traditional too, it takes this, for any other
    language the default font. */
 extern const TFTFont *stock_punct_font(int size);
 #endif

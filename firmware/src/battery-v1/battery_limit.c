@@ -54,8 +54,8 @@ bool tbl_step(TBHold *h,int c,uint64_t now64,bool fresh,unsigned source,TBARead 
  bool held=l->held[c]?level>=tbl_resume_raw(target):level>=tbl_stop_raw(target);
  /* The VCell floor, judged at the last read: it releases a held side and keeps a side from starting a hold, never
     more. Once a read shows the level at the stop threshold with VCell at or above the floor, the hold starts.
-    TMG24 N1: after a release by the floor, a new hold on this side in this insertion also needs VCell at the floor
-    + 100 mV (charging raises it there; a held cell that rests under the floor no longer alternates at each read).
+    After a release by the floor, a new hold on this side in this insertion also needs VCell at the floor
+    + 100 mV (charging raises it there; a held cell that rests under the floor would else alternate at each read).
     The hysteresis can only keep a side charging, as stock does: it never holds more. */
  uint32_t floor=TBL_VCELL_FLOOR_RAW;
  if(l->floor_wait[c]&&!l->held[c]){if(l->vcell[c]>=TBL_VCELL_FLOOR_RAW+TBL_VCELL_HYST_RAW)l->floor_wait[c]=0;else floor+=TBL_VCELL_HYST_RAW;}
@@ -71,7 +71,7 @@ bool tbl_keepalive(TBHold *h,int chip,uint64_t now,unsigned source,TBARead read,
  bool limit=tbl_step(h,chip,now,fresh,source,read,ctx);
  /* Reads made: the last call of this chip, and of the other chip if it was fed within the gap, is when they ended, so
     the time a read took (about 1 s when it fails) does not make the next call of either chip look like a new
-    insertion (TMG24 N2: the other chip's work waits behind this one on the same work queue). Only a later tick within
+    insertion (the other chip's work waits behind this one on the same work queue). Only a later tick within
     TBL_STALE_PERIODS is taken. A chip not fed within the gap keeps its tick, so its own pause still ends its run. */
  if(h->limit.reads!=before&&clock){uint32_t t=(uint32_t)clock(),d=t-(uint32_t)now;
   if(t&&d<=TBL_STALE_PERIODS*PERIOD)for(int c=0;c<2;c++){uint32_t last=h->last[c];if(c==chip||(last&&(uint32_t)now-last<=GAP_TICKS))h->last[c]=t;}}

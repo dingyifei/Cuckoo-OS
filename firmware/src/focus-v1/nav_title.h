@@ -1,6 +1,6 @@
 #ifndef TURBO_NAV_TITLE_H
 #define TURBO_NAV_TITLE_H
-/* TMG8 navigation title (OptionANavTitle.dc.html, option A). While a route is live and not stale, band T of the menu (carousel and grid) shows the
+/* Navigation title (OptionANavTitle.dc.html, option A). While a route is live and not stale, band T of the menu (carousel and grid) shows the
  * next turn centred: the manoeuvre arrow and "<distance> · <road>", 18 px, lens-high, e.g. "200 m · Market St".
  * Pure text, glyph and decisions over a TSLive snapshot so the host tests can stub every global. No wire change: nav_service already holds the
  * scene (icon, distance, road); tn_slot_live copies it read only.

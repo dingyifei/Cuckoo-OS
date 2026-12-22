@@ -1,7 +1,7 @@
 #ifndef NOTIF_GEOM_H
 #define NOTIF_GEOM_H
 #include <stdint.h>
-/* TMG23: the notification card's geometry (notif_geom.c): square corners, a 1 px border, padding 4, a 532 px card,
+/* The notification card's geometry (notif_geom.c): square corners, a 1 px border, padding 4, a 532 px card,
    title and body without the 32 px indent, and the card 6 px higher on the lens. LVGL thread only. */
 
 /* Whether the card on this page takes the geometry: the top card (the page's item copy has +0x60 != 0 and +0x61 == 1;
@@ -17,7 +17,7 @@ int notif_geom_applies(const uint8_t *page);
    app name at lens-mid and the icon at opa 0x77 (stepped intensity); otherwise only the panel's radius set back to
    stock's 12, the body's line space back to stock's 6, the app name back to lens-full and the icon back to opa 255 (the
    four styles the layout does not write again). So with G false, or before the labels carry the card font, not even the
-   app name's colour or the icon's opa is written: they keep stock's lens-full and 255. The one exception (TMG24 F2): G
+   app name's colour or the icon's opa is written: they keep stock's lens-full and 255. The one exception: G
    false on a card object that took the geometry earlier this boot (a card font exists and the icon holds opa 0x77)
    gets those four styles back to stock's. Running it again, with or
    without a layout pass in between, gives the same objects. */

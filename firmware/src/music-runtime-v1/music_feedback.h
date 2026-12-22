@@ -1,6 +1,6 @@
 #ifndef TURBO_MUSIC_FEEDBACK_H
 #define TURBO_MUSIC_FEEDBACK_H
-/* TMG25 lens feedback on the Music page (docs/design-system/components/LyricStack): for TIO_FEEDBACK_MS (1000 ms) the 36x36 art tile shows a stroked glyph and the track row a word, both at
+/* Lens feedback on the Music page (docs/design-system/components/LyricStack): for TIO_FEEDBACK_MS (1000 ms) the 36x36 art tile shows a stroked glyph and the track row a word, both at
  * lens-high ("Paused", "Playing", "Next", "Previous"); then the control hint, or the track, returns. The lyric rows are never
  * touched, no LVGL object is added, and no wire record changes. Pure state, LVGL thread only (music_service.c, one per page).
  * Who arms it (music_service.c):

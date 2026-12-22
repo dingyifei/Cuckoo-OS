@@ -18,8 +18,8 @@
 #include "../focus-v1/focus_menu.h"
 #include "../diagnostics-v1/diagnostics_service.h"
 #if TIO_BOARD
-#include "../board-emu-v2/tb_select.h"   /* Board stage 4b: tb_note_app (the name map and the setter's guard) */
-extern bool tb_guard_on(void);   /* TMG23 (R2): the board is on this boot (board-emu-v2/tb_guard.c) */
+#include "../board-emu-v2/tb_select.h"   /* tb_note_app (the name map and the setter's guard) */
+extern bool tb_guard_on(void);   /* the board is on this boot (board-emu-v2/tb_guard.c) */
 #endif
 #if TIO_DISPLAY_RUNTIME
 #include "../display-runtime-v1/native_display_file.h"
@@ -444,7 +444,7 @@ bool m8_hook_launch_id(const char *id){
   if(t&&id){M8Records *v=records(app);int n=m8_records_count(v);const uint8_t *r=(const uint8_t *)id-1;
     if(n>0&&r>=v->begin&&r<v->end&&(size_t)(r-v->begin)%TIO_STOCK_RECORD_BYTES==0)k=m8_record_tile(r);}
 #if TIO_BOARD
-  if(t&&tb_guard_on()){   /* the board's last app, as on 1.0.6.11 (TMG23 R2: board on only) */
+  if(t&&tb_guard_on()){   /* the board's last app, as on 1.0.6.11 (board on only) */
     static const char *const board[M8_RECORD_TILES]={"TurboDisplay","TurboNavigation","TurboMusic","TurboFocus","TurboTuner","TurboApps","TurboCamera"};
     (void)tb_note_app(k>=0?board[k]:id);}
 #endif
@@ -474,7 +474,7 @@ static int past_end(void *motion){
 void m8_hook_knob(int32_t delta,void *motion){
   void *app=(uint8_t *)motion-TIO_STOCK_MENU_MOTION;
   if(ptr(motion,TIO_STOCK_MOTION_USER)!=app||!tail(app)){stock_knob(delta,motion);return;}
-  m8_hook_wheel(app,(int)delta);                     /* calibration observer and page routing (step 4b) */
+  m8_hook_wheel(app,(int)delta);                     /* calibration observer and page routing */
   if(!m8_page_up(app)){
     const int count=(int)*word(motion,TIO_STOCK_MOTION_COUNT),was=past_end(motion);
     const int32_t more=tio_knob_counts(delta,(int)*word(app,TIO_STOCK_MENU_SELECTED),count,stream_tick());
@@ -566,10 +566,10 @@ bool m8_hook_event(void *app,void *event){
 #if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
   /* Preserve native eight-item eligibility and keyboard behavior exactly. */
 #if TIO_BOARD
-  /* Board stage 4b (BUILD-STAGE4.md B6): a launch from the app list is remembered for the board's hold: the row's
+  /* The board: a launch from the app list is remembered for the board's hold: the row's
    * id (m8_hook_app_id: a stock row's package name, or a module tile's id) mapped to a board app id. Stock rows here, the
    * module's tiles after the snap below. */
-  if(tb_guard_on()&&*word(app,TIO_STOCK_MENU_SELECTED)<TIO_STOCK_MENU_TILES)(void)tb_note_app(m8_hook_app_id((int)*word(app,TIO_STOCK_MENU_SELECTED)));   /* TMG23 (R2): board on only */
+  if(tb_guard_on()&&*word(app,TIO_STOCK_MENU_SELECTED)<TIO_STOCK_MENU_TILES)(void)tb_note_app(m8_hook_app_id((int)*word(app,TIO_STOCK_MENU_SELECTED)));   /* board on only */
 #endif
   if(*word(app,TIO_STOCK_MENU_SELECTED)<TIO_STOCK_MENU_TILES)return stock_event(app,event);
   if(!eligible(app))return false;
@@ -578,7 +578,7 @@ bool m8_hook_event(void *app,void *event){
   if(index<TIO_STOCK_ITEMS)return stock_event(app,event);
   if(index>=fm_tile_count()){trace(39,index);return true;}
 #if TIO_BOARD
-  if(tb_guard_on())(void)tb_note_app(m8_hook_app_id((int)index));   /* stage 4b (B6): a module tile from the list; TMG23 (R2): board on only */
+  if(tb_guard_on())(void)tb_note_app(m8_hook_app_id((int)index));   /* a module tile from the list; board on only */
 #endif
   index=fm_tile_id(index);
   if(index==TIO_TILE_CAMERA){trace(120,tc_slot_open(camera_slot(app)));return true;}
@@ -614,12 +614,12 @@ void tio_hook_file(const TIONativeFile *file){
 }
 extern void tgr_native_message(const TIONativeMessage *);
 #if TIO_BOARD_STORE
-extern void tb_cfg_message(const TIONativeMessage *);   /* EMU-ONLY board stage 4a: TBS: (global-remote-v1/remote_native.c) */
+extern void tb_cfg_message(const TIONativeMessage *);   /* EMU-ONLY board: TBS: (global-remote-v1/remote_native.c) */
 #endif
 void m8_hook_message(void *handler,const TIONativeMessage *message){
   tc_native_message(message);
 #if TIO_BOARD_STORE
-  tb_cfg_message(message);   /* stage 4a (BUILD-STAGE4.md A7): returns at once on anything that is not its tag */
+  tb_cfg_message(message);   /* returns at once on anything that is not its tag */
 #endif
   tgr_native_message(message); /* borrowed bytes; the queue consumer frees them after this hook returns */
   if(tap_service_ours(message)){tap_service_message(message);return;}

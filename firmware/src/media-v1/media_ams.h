@@ -1,6 +1,6 @@
 #ifndef TIO_MEDIA_AMS_H
 #define TIO_MEDIA_AMS_H
-/* AMS over ANCS's connection: the event-ownership core behind the five callback-table wrappers (DESIGN-v2.1.md §1-§4).
+/* AMS over ANCS's connection: the event-ownership core behind the five callback-table wrappers.
  * Pure: the stock GATT calls, ANCS's discovery byte and the word restores come in through TMAStock, so the host test
  * drives exactly this code; only notif-v1/notif_gone.c is told directly, whether disconnects are seen. media_hooks.c is the
  * thin device layer: it finds the state through the lock anchor and passes everything this core does not claim to the
@@ -9,7 +9,7 @@
  * Threads. Every tma_on_* and tma_after runs on the bt client callback thread (stock's client dispatcher). tma_tick and
  * tma_install run on the LVGL thread; they write only `installed`, `disabled`, `install_done`, `deadline` (tma_tick clears
  * it by compare-and-swap) and the off_* and overdue counters, never a table word and never the snapshot. The snapshot is written only on the client thread (tma_on_notify, and tma_on_disconnect, which drops the player state)
- * and is read with tma_read. TMG25: tma_rc_run runs on rnlink's control thread (one Remote Command write at a time); the
+ * and is read with tma_read. tma_rc_run runs on rnlink's control thread (one Remote Command write at a time); the
  * fields it shares are listed at TMAState's rc_* members. */
 #include <stdbool.h>
 #include <stddef.h>
@@ -37,7 +37,7 @@ typedef struct {
   /* Put the stock originals back into the table for the words in mask (client thread only). */
   void (*restore)(void *ctx, unsigned mask);
   uint32_t (*now_ms)(void *ctx);
-  /* TMG25, control thread only: ANCS's own mutex (the one its disconnect frees a conn under); lock returns 0 when held. */
+  /* Control thread only: ANCS's own mutex (the one its disconnect frees a conn under); lock returns 0 when held. */
   int (*lock)(void *ctx);
   void (*unlock)(void *ctx);
 } TMAStock;
@@ -52,7 +52,7 @@ typedef struct {
   uint8_t pre_seen;                    /* our search's completion (it comes before the AMS result) was claimed */
   uint8_t pre_passed;                  /* ... or was passed, with status 0, because ANCS was busy (counted once in cnt.pre_busy) */
   uint8_t pending;                     /* TMA_W_SUBSCRIBE or TMA_W_WRITE while our operation's completion is due; a stop keeps it */
-  /* P4-resume (DESIGN-v2.2.md): a Service Changed pause keeps the EU and resumes with the two attribute writes on the same link.
+  /* Pause and resume: a Service Changed pause keeps the EU and resumes with the two attribute writes on the same link.
    * Per link, reset at disconnect: the phase the pause stopped (0: not paused, or stopped until the link drops), resumes since the last
    * READY (reset there too), whether one ran since READY (resumed_ready is counted once), and the last resume's tick. */
   uint8_t pause_from, resumes_run, resuming, link_resumed;
@@ -75,7 +75,7 @@ typedef struct {
     volatile uint8_t off_reason, off_phase; volatile uint32_t off_ms;
     volatile uint32_t overdue, overdue_ms; volatile uint8_t overdue_phase;   /* steps past their deadline; the last one's tick and phase */
     uint32_t bad_first, bad_last, bad_last_ms;
-    /* P4-resume, full width (the counter word saturates for display only). */
+    /* Pauses and resumes, full width (the counter word saturates for display only). */
     uint32_t resumes, resumed_ready, resume_ms, pause_ms, resume_refusals;
     uint8_t resume_blocked, pause_phase;   /* the last refused check's TMC_RB_* bits (0: the last check fired); the phase of the last pause */
     /* The wake-up measurement (TMC_W_EU_KINDS to TMC_W_ANCS_EVENTS), full width; the counter words saturate. Entity Update
@@ -88,7 +88,7 @@ typedef struct {
   /* The snapshot, single writer, seqlock: odd while being written. */
   volatile uint32_t seq;
   TMPSnapshot snap;
-  /* TMG25 remote commands: AMS Remote Command on the same link (Apple's public AMS specification).
+  /* Remote commands: AMS Remote Command on the same link (Apple's public AMS specification).
    * Client thread: rc (the Remote Command handle, looked up with the Entity Update one; 0 none), rc_sub (our subscribe on
    * it: 0 not issued on this link, 1 its completion is due, 2 answered) and rc_list (the supported-command list of its
    * notifications: bits 0..13 by RemoteCommandID, TMA_RC_KNOWN once one arrived on this link; release stores).
@@ -96,7 +96,7 @@ typedef struct {
    * rc_pending (sequentially consistent) before its write. The client thread claims every completion on rc, records the
    * status in rc_done (release) and then clears rc_pending, so a reader that sees rc_pending 0 after a write also sees
    * its record (media_native.c rc_late); disconnect clears rc_pending with no record, and the old link's completion then
-   * never reaches a callback: stock's dispatcher drops a deleted conn's events (REVIEW-DESIGN N5; this code alone would pass
+   * never reaches a callback: stock's dispatcher drops a deleted conn's events (this code alone would pass
    * it on, its conn and handle being forgotten). While rc_pending is set,
    * settle() keeps the write word, so an RC completion never reaches stock ANCS, and the control thread writes nothing
    * more (one Remote Command write at a time). */
@@ -118,7 +118,7 @@ typedef struct {
 
 enum { TMA_PASS = 0, TMA_CLAIM = 1 };
 
-/* LVGL thread. Install: once per boot (C3 latch). The caller has checked the five words, the guard, the switch and the
+/* LVGL thread. Install: once per boot (install_done latches it). The caller has checked the five words, the guard, the switch and the
  * anchor; publish_words stores them. Returns false when the latch was already set. */
 bool tma_install(TMAState *, void (*publish_words)(void *), void *);
 void tma_disable(TMAState *);                                    /* any thread: failure, switch off, displaced anchor */
@@ -156,7 +156,7 @@ enum { TMA_RC_SENT = 0x80 };   /* rc_ctl's result for a write the call accepted:
 #define TMA_BOX_CMD(w) ((uint8_t)((w) >> 16 & 0xfu))
 #define TMA_BOX_MS(w) ((uint16_t)(w))
 
-/* Control thread (TMG25): rnlink's control thread runs this once per LVGL post (media_hooks.c tmh_rc_run). It takes the
+/* Control thread: rnlink's control thread runs this once per LVGL post (media_hooks.c tmh_rc_run). It takes the
  * mailbox, drops a command older than TMR_RC_STALE_MS, takes ANCS's mutex, re-checks that AMS is READY with a Remote
  * Command handle on the same link (still in ANCS's slots and idle there), sets rc_pending and writes the one command byte.
  * Never a table word, never settle(): those stay client-thread only. */

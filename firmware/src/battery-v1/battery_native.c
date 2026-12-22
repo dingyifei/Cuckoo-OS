@@ -52,11 +52,11 @@ bool battery_native_message(const uint8_t *data,unsigned bytes){
  * time. Zero (stock runs) when there is no hold state, when the record is neither chip's, and on every way out of a
  * manual hold (battery_hold.h) or the limit (battery_limit.h). No lock and no wait. Bus access only while the limit is
  * armed: Config2, RepSOC and VCell every 10 calls per chip (30 s of ticks after a failed read), through the
- * same read path as the readout; at the BL into this hook the worker holds no lock, bus semaphore or raised BASEPRI
- * (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R1 2a). The charger type is asked for only while the limit is armed. */
+ * same read path as the readout; at the BL into this hook the worker holds no lock, bus semaphore or raised BASEPRI.
+ * The charger type is asked for only while the limit is armed. */
 static unsigned source_now(void){int t=gauge_charger_type();return t==1?TBL_SOURCE_USB:t==2?TBL_SOURCE_BOX:TBL_SOURCE_NONE;}
 /* The level byte of the charger's status reply (cb_service RX thread, from the BL at the opcode-1 Batt Report, edit
- * "Call site batt_report"; decomp batt CHARGE-LIMIT-RE-ANSWERS.md R5.1, option A). Stock's getter first, unchanged; then
+ * "Call site batt_report"). Stock's getter first, unchanged; then
  * 100 while the limit holds both sides and the report is on, else that same value. It records the time and the byte
  * answered in the limit's own two words; it reads the hold state with plain word reads and takes no lock. The update
  * gate and stock's other six getter calls keep the real level; the syslog "Batt: %d%%" line and this path's trace

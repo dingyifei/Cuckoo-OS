@@ -1,4 +1,4 @@
-/* .22 storage over an RSVfs (on the target: target_io.c). Q1 and CHECK-Q1: unlink/rename to an absent
+/* Stock 1.0.7.22 storage over an RSVfs (on the target: target_io.c). unlink/rename to an absent
  * target commit the namespace. VFS rename-over-existing and O_TRUNC do not
  * have the semantics needed here. Only the current writer may own these names. */
 #include "storage.h"

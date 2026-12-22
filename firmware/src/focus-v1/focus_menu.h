@@ -6,10 +6,10 @@
 #include "nav_title.h"
 #include <stddef.h>
 #include "../common-v1/tio_bank.h"
-/* TMG7 LensMenu (docs/design-system/screens/LensMenu.dc.html, halved): status in band T, the icon grid in band M,
- * the focused name once in band B. A 24x3 caret under the focused icon replaces the 52 px ring.
- * TMG8 adds the live tile state: a 5 px lens-mid dot at the upper right of every grid icon whose tile has live state, and the focused tile's status line in the carousel.
- * TMG8 adds the carousel (rows == FM_CAROUSEL, LensMenuCarousel.dc.html): one row of 80/48/36 px icons that slide on the
+/* LensMenu (docs/design-system/screens/LensMenu.dc.html, halved): status in band T, the icon grid in band M,
+ * the focused name once in band B. A 24x3 caret sits under the focused icon.
+ * Live tile state: a 5 px lens-mid dot at the upper right of every grid icon whose tile has live state, and the focused tile's status line in the carousel.
+ * Carousel (rows == FM_CAROUSEL, LensMenuCarousel.dc.html): one row of 80/48/36 px icons that slide on the
  * wheel, a status line under the focused icon, the name in band B. It reuses the same widgets: icons[0..5] are the six
  * visible slots, ranked by distance from the focus, and the grid cell storage is a union with the carousel storage. */
 enum { FM_ITEMS=TIO_MENU_ITEMS, FM_CELLS=9, FM_ICON=32, FM_CARET_W=24, FM_CARET_H=3, FM_CAROUSEL=1, FM_SLOTS=6, FM_LINE_MAX=96,

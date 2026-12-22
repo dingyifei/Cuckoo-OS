@@ -1,37 +1,37 @@
 #ifndef TFT_FONT_ABI_H
 #define TFT_FONT_ABI_H
-/* The stock LVGL font ABI that font test 1 writes (read on 1.0.6.11; on 1.0.7.22 the fmt_txt glyph descriptor callback,
+/* The stock LVGL font ABI that the module's fonts use (read on 1.0.6.11; on 1.0.7.22 the fmt_txt glyph descriptor callback,
    the bitmap callback and the cmap lookup are the same instructions once branch targets and literal addresses are
    masked, so the one-reader constants below carry over): the lv_font_t header, the fmt_txt descriptor and its cmaps.
    The structs below are asserted against src/stock_layout.h names where stock has two readers of the field, which
    tests/stock_layout_test.py proves from the stock image. The rest are read by one stock function only (this LVGL build
    has one fmt_txt reader per field: the cmap lookup, the glyph descriptor callback or the bitmap callback), so the rule
    of two witnesses cannot hold; they are this module's own constants (TFT_ABI_*), each with its one reader, read on the
-   stock bytes (decomp si/future-surveys/font-test-1/ABI.md), and the emulator render of the tables is their
+   stock bytes, and the emulator render of the tables is their
    second check. The glyph entries are two words each, packed by tools/font_tables.py. */
 #include <stddef.h>
 #include <stdint.h>
 #include "font_stock.h"
 
-/* Read by one stock function each, on 1.0.6.11 (ABI.md lists the instructions; stock addresses are not written here,
+/* Read by one stock function each, on 1.0.6.11 (stock addresses are not written here,
    because the rebase checks read every address under src/ as a site to carry between bases). */
-#define TFT_ABI_FONT_ROUTE_EN 2u             /* the English route: set only by the font manager init, at +0x2e of its route-2 template nodes (ABI.md section 9) */
-#define TFT_ABI_FONT_KIND_PUNCT 2u           /* app_font_get's kind for the punctuation wrapper: its one compare of the kind word (recovery-tmg21/fallback-census) */
-#define TFT_ABI_FMT_TXT_BYTES 0x14u          /* fmt_txt descriptor size: only in the data (Montserrat's dsc, then its kern table at +0x14; section 3) */
-#define TFT_ABI_FMT_TXT_BITMAP 0x0u          /* glyph_bitmap: the bitmap callback (section 3) */
-#define TFT_ABI_FMT_TXT_CMAPS 0x8u           /* cmaps: the cmap lookup (section 3) */
-#define TFT_ABI_FMT_TXT_BITFIELD_BPP1 0x200u /* bpp 1 in bits 9..12: a ubfx in the glyph descriptor callback, a compare in the bitmap callback (section 3) */
-#define TFT_ABI_CMAP_BYTES 0x14u             /* cmap stride: the cmap lookup (section 6) */
-#define TFT_ABI_CMAP_UNICODE_LIST 0x8u       /* the cmap lookup (section 6) */
-#define TFT_ABI_CMAP_LIST_LENGTH 0x10u       /* the cmap lookup (section 6) */
-#define TFT_ABI_CMAP_TYPE 0x12u              /* the cmap lookup; a value above 3 finds nothing (section 6) */
-#define TFT_ABI_CMAP_FORMAT0_TINY 2u         /* glyph id = glyph_id_start + offset (section 6) */
-#define TFT_ABI_CMAP_SPARSE_TINY 3u          /* glyph id = glyph_id_start + index in unicode_list (section 6) */
-#define TFT_ABI_GLYPH_OFS_Y 0x7u             /* ofs_y, a signed byte: the glyph descriptor callback (section 4) */
+#define TFT_ABI_FONT_ROUTE_EN 2u             /* the English route: set only by the font manager init, at +0x2e of its route-2 template nodes */
+#define TFT_ABI_FONT_KIND_PUNCT 2u           /* app_font_get's kind for the punctuation wrapper: its one compare of the kind word */
+#define TFT_ABI_FMT_TXT_BYTES 0x14u          /* fmt_txt descriptor size: only in the data (Montserrat's dsc, then its kern table at +0x14) */
+#define TFT_ABI_FMT_TXT_BITMAP 0x0u          /* glyph_bitmap: the bitmap callback */
+#define TFT_ABI_FMT_TXT_CMAPS 0x8u           /* cmaps: the cmap lookup */
+#define TFT_ABI_FMT_TXT_BITFIELD_BPP1 0x200u /* bpp 1 in bits 9..12: a ubfx in the glyph descriptor callback, a compare in the bitmap callback */
+#define TFT_ABI_CMAP_BYTES 0x14u             /* cmap stride: the cmap lookup */
+#define TFT_ABI_CMAP_UNICODE_LIST 0x8u       /* the cmap lookup */
+#define TFT_ABI_CMAP_LIST_LENGTH 0x10u       /* the cmap lookup */
+#define TFT_ABI_CMAP_TYPE 0x12u              /* the cmap lookup; a value above 3 finds nothing */
+#define TFT_ABI_CMAP_FORMAT0_TINY 2u         /* glyph id = glyph_id_start + offset */
+#define TFT_ABI_CMAP_SPARSE_TINY 3u          /* glyph id = glyph_id_start + index in unicode_list */
+#define TFT_ABI_GLYPH_OFS_Y 0x7u             /* ofs_y, a signed byte: the glyph descriptor callback */
 
 /* The bitmap callback as stock calls it: lv_font_get_glyph_bitmap passes its three arguments through unchanged to the
    resolved font's callback, and the fmt_txt callback reads the code point from the second and the draw buffer from the
-   third, then returns the buffer (ABI.md; the precache's call with no buffer is decomp si/recovery-tmg21/Q7-crash-path.md). */
+   third, then returns the buffer. Stock's precache calls it with no buffer. */
 typedef const void *(*TFTGlyphBitmap)(const void *glyph_dsc, uint32_t letter, void *draw_buf);
 
 typedef struct TFTFont TFTFont;

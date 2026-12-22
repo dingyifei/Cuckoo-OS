@@ -1,6 +1,6 @@
 #ifndef TIO_KNOB_FAST_H
 #define TIO_KNOB_FAST_H
-/* Fast knob turns in long lists (owner's to-do of 2026-12-04, "knob acceleration"). One pure rule, header-only and host-tested
+/* Fast knob turns in long lists (knob acceleration). One pure rule, header-only and host-tested
  * (tests/knob_fast_test.c): integers only, no timer, no allocation, no stock call. A slow turn is untouched; a turn that is kept up
  * fast moves two items where it moved one, with the Strong setting three.
  *
@@ -24,11 +24,11 @@
  *     tkf_was_fast tells it that the turn is one that must not leave the list, also in its slower last steps).
  *   - A list whose ends are joined (the app list on 1.0.7.22) also asks tkf_end_held: a turn that came to the end fast stays there,
  *     at every setting; a slow turn, a new turn and a step of the phone remote go on at the other end.
- *   - Level TKF_OFF, a short list and a NULL state give exactly the old behaviour.
+ *   - Level TKF_OFF, a short list and a NULL state move the list exactly as without this rule.
  *
  * The speed is the counts of about the last TKF_WINDOW_MS ms, kept as a leaking sum, so it needs the time of each event and nothing
  * else. 160 counts in 64 ms are 2500 counts a second, a little over one turn a second (a turn is about 2000 counts by the estimate in tokens.json). The
- * thresholds are a first guess. */
+ * thresholds are estimates, not measured values. */
 #include <stdbool.h>
 #include <stdint.h>
 enum {TKF_OFF,TKF_NORMAL,TKF_STRONG,TKF_LEVELS};   /* the setting: off, at most 2 items for 1, at most 3 for 1 */

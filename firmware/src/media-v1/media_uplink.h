@@ -1,6 +1,6 @@
 #ifndef TIO_MEDIA_UPLINK_H
 #define TIO_MEDIA_UPLINK_H
-/* Which TMN1 record to send next (DESIGN-v2.1.md §6, M7). Pure; called from the LVGL tick with a snapshot copy.
+/* Which TMN1 record to send next. Pure; called from the LVGL tick with a snapshot copy.
  * - Track set (TRACK, then every text page): when the track generation changed and has been stable for TMU_SETTLE_MS
  *   (AMS sends artist, album, title and duration as separate updates), or on a phone query.
  * - State: when play state, rate or the stopped flag changed, or elapsed is more than TMU_DRIFT_MS off the extrapolation

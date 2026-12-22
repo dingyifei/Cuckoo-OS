@@ -9,7 +9,7 @@ static int tml_file_read(void *ctx,unsigned bank,uint8_t *p,size_t cap){
  size_t used=0;bool ok=true;while(used<cap){size_t n=tap_fs_fread(p+used,1,cap-used,f);if(n>cap-used||tap_fs_ferror(f)){ok=false;break;}used+=n;if(tap_fs_feof(f))break;if(!n){ok=false;break;}}
  if(tap_fs_fclose(f))ok=false;return ok?(int)used:-1;
 }
-/* TMG24: the knob detent kept by global-remote-v1/remote_native.c detent_of (lock-v1/lock_native.c lock_knob_detent_slot; the
+/* The knob detent kept by global-remote-v1/remote_native.c detent_of (lock-v1/lock_native.c lock_knob_detent_slot; the
  * module has no .data or .bss). The two bank files change only through tml_io, and every write attempt drops the kept D first,
  * so the next read loads the files again. */
 extern uint16_t *lock_knob_detent_slot(void);

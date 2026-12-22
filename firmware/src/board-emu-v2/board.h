@@ -1,16 +1,16 @@
 #ifndef TIO_BOARD_EMU_H
 #define TIO_BOARD_EMU_H
-/* The board system, stages 1, 2, 3a and 3b. Stage 3a's switches are in tb_switches.h.
- * Stage 2 adds the click and the 1 s hold, selection on side pages (tb_select.h), opening apps from a tile, the
- * back-to-board step for TurboIO pages and a six-page compiled-in strip. Stage 3b (tb_clock.c) adds
- * the clock in seven styles at four sizes, on Main and as a block, and the clock test strips. It keeps BOARD2's five
- * stock 1.0.6.11 patch sites, its tail behind the stock BoardView, its cover step and its readers of the stock dashboard
- * snapshot (src/board-emu-v1, the reference), and replaces BOARD2's three fixed pages with a strip of pages (stage 1: Left 1,
- * Main, Right 1; stage 2: Left 2 to Right 3) drawn from a version 2 record (tb_strip.h) on a grid engine (tb_layout.h). board.c refuses to compile
+/* The board system. Its compile switches are here and in tb_switches.h.
+ * It has the click and the 1 s hold, selection on side pages (tb_select.h), opening apps from a tile, the
+ * back-to-board step for TurboIO pages, a six-page compiled-in strip,
+ * the clock in seven styles at four sizes, on Main and as a block (tb_clock.c), and the clock test strips. The five
+ * stock patch sites, the tail behind the stock BoardView, the cover step and the readers of the stock dashboard
+ * snapshot are those of src/board-emu-v1 (v1 below). The strip of pages (Left 2 to
+ * Right 3) is drawn from a version 2 record (tb_strip.h) on a grid engine (tb_layout.h). board.c refuses to compile
  * unless firmware_profile.h says TIO_BOARD 1. In an emuOnly tree (TIO_EMU_ONLY=1, TIO_RELEASE_LABEL = the EMU-ONLY-<NAME>
  * label of RELEASE) it also has the stored record (TIO_BOARD_STORE), the test strips, the trace lines and the notice; a
- * device tree (TMG23) has the built-in record only.
- * Stage 4a stores the record; stage 4c lays the automatic Main out from it (tb_mainlay.h,
+ * device tree has the built-in record only.
+ * The automatic Main is laid out from the record (tb_mainlay.h,
  * tb_live.h, tb_main.c): item switches, chips and lines, clock positions and format, two slots and the live items.
  *
  * Stock BoardView layout on 1.0.6.11. These stay board-local on purpose, as in v1: src/stock_layout.h admits only values
@@ -60,7 +60,7 @@
 #define TB_STOCK_TODO_STRIDE 0x38u       /* todo element size */
 #define TB_STOCK_SCHEDULE_STRIDE 0x40u   /* schedule element size (SchedulePersistence_Save walks it with lsl #6) */
 #define TB_STOCK_ROW_TITLE 0x8u          /* the title string inside an element (libc++ std::string) */
-/* Stage 4c (C4; feasibility/data.md (c), confirmed-static): snapshot word 4 points at the current weather (ds+0x48): the
+/* Read in stock's code: snapshot word 4 points at the current weather (ds+0x48): the
  * place (libc++ std::string) at +0, the temperature (int32, as stock stores it) at +0xc, the icon code (int32) at +0x10; the
  * weather status record's generation is the snapshot word at +0xe4. */
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
@@ -107,7 +107,7 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
                offsetof(TBStockTm, year) == TB_TM_YEAR && offsetof(TBStockTm, wday) == TB_TM_WDAY &&
                offsetof(TBStockTm, yday) == TB_TM_YDAY, "stock struct tm fields");
 
-/* Stage 1 constants (section 4). */
+/* Page, list and tick constants. */
 #define TB_ROWS 3u                       /* list rows shown */
 #define TB_SCHED_MAX 64u                 /* schedule elements whose times are copied: all of them (board_vec_count caps at 64) */
 #define TB_EV_TITLES 11u                 /* schedule titles copied: the list's first three and eight next-event candidates */
@@ -119,40 +119,40 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
 #endif
 #define TB_PAGE_MIN (-3)                 /* the record's limits (TB_REC_SIDE_MAX); the strip's own counts are within them */
 #define TB_PAGE_MAX 3
-/* The clock: 1 (default) draws it with the 6x pixel digit table (font-v1 tft_clock_font_new); 0 uses the spec's fallback,
+/* The clock: 1 (default) draws it with the 6x pixel digit table (font-v1 tft_clock_font_new); 0 uses the fallback,
  * the stock 48 px font at (219, 170), level full. A run that sees the 6x table not draw falls back on its own. */
 #ifndef TB_PIXEL_CLOCK
 #define TB_PIXEL_CLOCK 1
 #endif
-/* Wake lands on Main (section 7). 0 keeps v1's page across sleep, and then nothing clears a selection at screen off (there
- * is no highlight timer): 0 is not a supported stage 2 build. */
+/* Wake lands on Main. 0 keeps v1's page across sleep, and then nothing clears a selection at screen off (there
+ * is no highlight timer): 0 is not a supported build. */
 #ifndef TB_WAKE_TO_MAIN
 #define TB_WAKE_TO_MAIN 1
 #endif
-/* Owner decision D1 (BOARD2): where the board's wheel keys are taken. 0 (default): at the stock BoardView key handler
+/* Where the board's wheel keys are taken. 0 (default): at the stock BoardView key handler
  * (m8_hook_board_event), after stock's gates. 1: first, in m8_hook_vm_event's module chain (tb_vm_event). */
 #ifndef TB_KEYS_IN_VM_CHAIN
 #define TB_KEYS_IN_VM_CHAIN 0
 #endif
-/* Owner decision D5 (BOARD2): 1 puts P3e's cover step back into the tick. 0 (default): cover only at show, at
- * applyDashboardUpdate and at a page change. Stage 1 keeps 0 (the tick does not re-hide stock content). */
+/* 1 puts the cover step into the tick as well. 0 (default): cover only at show, at
+ * applyDashboardUpdate and at a page change (the tick does not re-hide stock content). */
 #ifndef TB_COVER_IN_TICK
 #define TB_COVER_IN_TICK 0
 #endif
-/* Stage 2, section 4 "Fallback for the click": 0 (default) takes the click at the retargeted stock setState call
+/* Fallback for the click: 0 (default) takes the click at the retargeted stock setState call
  * (m8_hook_vm_set_state). 1 takes it in m8_hook_vm_event's chain instead (tb_vm_event, behind the screen, wake overlay and
- * Do Not Disturb checks), and m8_hook_vm_set_state then only forwards. For the emulator lane when the site is not reached. */
+ * Do Not Disturb checks), and m8_hook_vm_set_state then only forwards. For an emulator run in which the call site is not reached. */
 #ifndef TB_CLICK_IN_VM_CHAIN
 #define TB_CLICK_IN_VM_CHAIN 0
 #endif
-/* Stage 2, section 7 "Back to the board": 1 (default) runs the back-to-board step after a TurboIO page consumed a hold
+/* Back to the board: 1 (default) runs the back-to-board step after a TurboIO page consumed a hold
  * that the board opened it for (tb_page_hold, from nav_service.c). 0 leaves the page to close into the app list as before. */
 #ifndef TB_BACK_TO_BOARD
 #define TB_BACK_TO_BOARD 1
 #endif
-/* Stage 2 trace lines ([TurboBoard] in the native log): 1 logs the click hook, holds, releases, selection steps, launches,
+/* Trace lines ([TurboBoard] in the native log): 1 logs the click hook, holds, releases, selection steps, launches,
  * the probe, the back-to-board step and event 160 (the tail armed); 0 logs only the failure events (161 to 166). The default
- * is 1 in an emuOnly tree and 0 in a device tree (TMG23), which refuses 1. */
+ * is 1 in an emuOnly tree and 0 in a device tree, which refuses 1. */
 #ifndef TB_TRACE
 #if TIO_EMU_ONLY
 #define TB_TRACE 1
@@ -167,18 +167,18 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
 
 /* The module's tail behind the stock BoardView (the module has no RAM of its own: link.ld refuses .data and .bss). As in
  * v1: port_allocate_board pre-fills it, m8_hook_board_ctor checks the fill after the stock constructor and arms it; every
- * access goes through tb_tail, which is NULL unless armed. The canary comes first. 112 bytes (stage 1's 64, stage 2's 24,
- * stage 3a's 8, stage 4a's 8 and stage 4c's 8); the allocation is 0x330. Stage 3b adds no byte: the word at offset 16 that held stage 1's clock font (and
- * stage 3a's clock or icon font) is `clocks`, the root's list of every font, clock object and face buffer it made. */
+ * access goes through tb_tail, which is NULL unless armed. The canary comes first. 112 bytes;
+ * the allocation is 0x330. The word at offset 16
+ * is `clocks`, the root's list of every font, clock object and face buffer it made. */
 typedef struct TBData TBData;
-typedef struct TBClocks TBClocks;   /* tb_clock.c: every clock object of a root (stage 3b) */
+typedef struct TBClocks TBClocks;   /* tb_clock.c: every clock object of a root */
 typedef struct {
   uint32_t canary;              /* TB_TAIL_MAGIC ^ the board's address once armed; anything else means unarmed */
   void *root, *parent;          /* our 540x220 child of the stock root, and the stock root it was built under */
   void *timer;                  /* the tick; lives exactly as long as root (deleted from root's DELETE callback) */
-  TBClocks *clocks;             /* stage 3b: the root's clock list (LVGL heap) with its table fonts and face buffers, and
-                                   stage 3a's 48 px icon font on an edge stop, freed with the root (tb_clocks_release).
-                                   Stages 1 and 2 kept the one 6x clock font here, stage 3a the clock or the icon font */
+  TBClocks *clocks;             /* the root's clock list (LVGL heap) with its table fonts and face buffers, and
+                                   the 48 px icon font on an edge stop, freed with the root
+                                   (tb_clocks_release) */
   TBData *data;                 /* the copy of the shown data (heap, owned by root: freed when root is deleted) */
   void *clock;                  /* the label that changes once a minute: Main's clock, a side page's time */
   void *batt_icon, *batt_text;  /* Main's battery chip: the icon and the value */
@@ -195,52 +195,52 @@ typedef struct {
   uint8_t screen;               /* the screen state the last tick saw: 1 on, 0 off */
   uint8_t fallback_clock;       /* 1 while Main shows the stock 48 px clock (the 6x font could not be made, or TB_PIXEL_CLOCK 0) */
   uint8_t font_used;            /* 1 while a label of this root uses one of the root's own fonts (listed in clocks): a clock
-                                   table font (stage 3b), or the edge stop's 48 px icon font (stage 3a, its label t->batt_icon) */
-  /* stage 2 (BUILD-STAGE2.md section 3) */
+                                   table font, or the edge stop's 48 px icon font (its label t->batt_icon) */
+
   uint8_t sel_level;            /* TB_LV_PAGE, TB_LV_GROUP, TB_LV_ITEM */
   uint8_t sel_group;            /* the selected group on this page */
   uint8_t sel_item;             /* the item inside it */
   uint8_t from_board;           /* TB_FROM_BOARD_OPEN: a TurboIO page opened from the board has not closed yet;
                                    TB_FROM_BOARD_REFUSED: a refused open left board state, "Did not open" waits for the show */
-  uint32_t edge_ms;             /* stage 3a: stream_tick() when the edge stop appeared (was spare0) */
+  uint32_t edge_ms;             /* stream_tick() when the edge stop appeared */
   uint32_t msg_ms;              /* start of the "Did not open" message; 0 = none */
   uint32_t launch_ms;           /* start of a stock launch being watched; 0 = none */
   void *probe;                  /* the 250 ms timer, alive only while a launch is watched or the message shows */
-  uint32_t hold_ms;             /* stream_tick() of the last 1 s hold (the spec's spare word; for the release trace) */
-  /* stage 3a (BUILD-STAGE3.md section A3) */
+  uint32_t hold_ms;             /* stream_tick() of the last 1 s hold (for the release trace) */
+  /* the edge stops */
   uint32_t edge_key_ms;         /* stream_tick() of the last key at the edge stop (for the 3 s return) */
   uint8_t edge;                 /* TB_EDGE_OFF, TB_EDGE_LEFT, TB_EDGE_RIGHT: the edge stop shown on page (that side's last) */
   uint8_t edge_level;           /* the brightness level last drawn, 0 = not read. Off an edge stop: the level a quick-action
                                    tile set, shown in the name row in place of the tile's name until the selection moves */
-  uint8_t opened;               /* 1 while a launch the board made is the reason an app is on top (section A7, R3) */
-  uint8_t fire;                 /* fix round 1: an edge stop's wheel fire waiting for the probe's next run (an app id), 0 none
-                                   (the spec's spare byte, zero when nothing waits) */
-  /* stage 4a (BUILD-STAGE4.md A6): 8 bytes after stage 3's last field */
+  uint8_t opened;               /* 1 while a launch the board made is the reason an app is on top */
+  uint8_t fire;                 /* an edge stop's wheel fire waiting for the probe's next run (an app id), 0 none
+                                   (zero when nothing waits) */
+  /* the stored record, the second layer, the hold and the list: 8 bytes */
   uint32_t serial;              /* the record serial (tio_board_record) the view follows; record_sync resets the state and
                                    rebuilds when the getter's serial differs */
-  uint8_t layer;                /* stage 4b (B3): 0 the strip, 1 the second layer (page is then 1..n_layer2) */
-  uint8_t hold;                 /* stage 4b (B6): TB_HOLD_ARMED while a 1 s hold waits for its release; TB_HOLD_OPENING
+  uint8_t layer;                /* 0 the strip, 1 the second layer (page is then 1..n_layer2) */
+  uint8_t hold;                 /* TB_HOLD_ARMED while a 1 s hold waits for its release; TB_HOLD_OPENING
                                    while the remembered app's open is under way (fire set or its launch watched), so a
                                    refused open clears the memory; 0 otherwise */
-  uint8_t list;                 /* stage 4b (B7): 0, or 1 + the first row shown while the schedule list is up */
-  uint8_t stop;                 /* stage 4b (B5): 1 while Main's selection is on its last stop */
-  /* stage 4c (BUILD-STAGE4.md C8): 8 bytes after stage 4a's, at the same offsets with or without 4b */
+  uint8_t list;                 /* 0, or 1 + the first row shown while the schedule list is up */
+  uint8_t stop;                 /* 1 while Main's selection is on its last stop */
+  /* the automatic Main's live items: 8 bytes */
   uint32_t live_sig;            /* a hash of what Main's live items show (texts, levels and places; the timer's minutes and
                                    seconds are not in it: they change through timer_child) */
   uint16_t live_set;            /* Main's lines and chips placed now (tb_mainlay.h TB_ML_LINE_BIT / TB_ML_CHIP_BIT) */
   uint8_t timer_child;          /* the timer's time label among the root's children, 0xff = none */
-  uint8_t rec_s;                /* fix round (S4): the second (low byte) of the tick's last recorder read: at most one a
+  uint8_t rec_s;                /* the second (low byte) of the tick's last recorder read: at most one a
                                    second, also with a 250 ms tick (TB_SCREEN_OFF_FAST) */
 } TBTail;
-enum { TB_HOLD_IDLE, TB_HOLD_ARMED, TB_HOLD_OPENING };   /* the tail byte `hold` (B6) */
-#define TB_HOLD_WAIT_MS 10000u           /* stage 4b (B6): an armed hold with no release this long is cleared */
+enum { TB_HOLD_IDLE, TB_HOLD_ARMED, TB_HOLD_OPENING };   /* the tail byte `hold` */
+#define TB_HOLD_WAIT_MS 10000u           /* an armed hold with no release this long is cleared */
 #define TB_TAIL_OFFSET ((TB_STOCK_BOARD_BYTES+_Alignof(TBTail)-1u)&~(_Alignof(TBTail)-1u))
 #define TB_TAIL_END (TB_TAIL_OFFSET+sizeof(TBTail))
 #define TB_TAIL_BYTES 112u
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
 #define TB_ALLOC_BYTES 0x338u         /* 1.0.7.22: 0x2c8 + the 112-byte tail; edit '816-byte board allocation' */
 #else
-#define TB_ALLOC_BYTES 0x330u            /* build-inputs.json edit '816-byte board allocation' (0x328 in stage 4a, 0x320 in stage 3, 0x318 in stage 2, 0x300 in stage 1, 0x2e8 with BOARD2) */
+#define TB_ALLOC_BYTES 0x330u            /* build-inputs.json edit '816-byte board allocation' */
 #endif
 #define TB_TIMER_CHILD_NONE 0xffu
 #if UINTPTR_MAX==0xffffffffu
@@ -271,9 +271,9 @@ _Static_assert(TB_STOCK_BOARD_BYTES%4u==0u,"the fill and its check walk 32-bit w
  * when the copy is made: the pick moves forward through those as time passes. The pick reaches an element without a copied
  * title only when the snapshot holds 12 or more events and all eight titled candidates have ended (or the local time
  * jumped back). Main then never draws a time without its title: the tick builds the page again, which reads the snapshot
- * (section 8 allows it at a build) and copies the titles afresh; until then, and if no title can be had, row B stays
+ * (as every build does) and copies the titles afresh; until then, and if no title can be had, row B stays
  * empty. 2,008 bytes (the knob turn is 16 of them). */
-/* Stage 4b (B3, B7): `list`, the schedule list's copy of every event's title (4,096 bytes on the heap, owned with the
+/* `list`, the schedule list's copy of every event's title (4,096 bytes on the heap, owned with the
  * TBData: board.c data_free frees it first), NULL while no list shows. */
 typedef struct { char title[TB_SCHED_MAX][TB_TXT]; } TBList;
 struct TBData {
@@ -282,13 +282,13 @@ struct TBData {
   TBEventTime times[TB_SCHED_MAX];         /* schedN of them */
   uint8_t title_of[TB_SCHED_MAX];          /* index into titles, or TB_NO_TITLE */
   char titles[TB_EV_TITLES][TB_TXT];
-  TBList *list;                            /* stage 4b: the schedule list's titles, or NULL */
-  /* Stage 4c (C4, C6 (c)): the weather copy, made in the apply hook and at a build from stock's snapshot word 4 (never from
+  TBList *list;                            /* the schedule list's titles, or NULL */
+  /* The weather copy, made in the apply hook and at a build from stock's snapshot word 4 (never from
    * the tick): temperature (as stock stores it, Celsius), icon code, at most 24 bytes of the place, the snapshot's weather
    * generation (+0xe4) and whether the snapshot has weather (tb_wx_have: stock's has_data, an icon code not negative, and a place or an
    * icon code that is not 0). wx_unit: stock's
-   * temperature unit (stock_units_temp; 2 = Fahrenheit) as read with that copy or at the last build of Main. Stage 4b's
-   * weather block reads the same fields once 4c is merged. */
+   * temperature unit (stock_units_temp; 2 = Fahrenheit) as read with that copy or at the last build of Main. The
+   * weather block reads the same fields. */
   int32_t wx_temp, wx_icon;
   char wx_place[25];
   uint32_t wx_gen;
@@ -317,14 +317,14 @@ void *m8_hook_board_apply(void *out,void *manager,uint32_t dirty,uint32_t layout
 /* m8_hook_vm_event's chain entry (navigation-runtime-v1/nav_service.c); false unless TB_KEYS_IN_VM_CHAIN or
  * TB_CLICK_IN_VM_CHAIN. */
 bool tb_vm_event(void *event);
-/* Stage 2: replaces the stock view manager's setState call in its key handler (build-inputs.json edit 'vm setState call for
+/* Replaces the stock view manager's setState call in its key handler (build-inputs.json edit 'vm setState call for
  * click'). Stock reaches it with state 1 for a click in board state and state 0 for a hold in the app list. */
 void m8_hook_vm_set_state(void *vm,unsigned state);
-/* Stage 2: nav_service.c calls this after a TurboIO page handler (or its navigation branch) consumed a key event; closed:
+/* Nav_service.c calls this after a TurboIO page handler (or its navigation branch) consumed a key event; closed:
  * that page went away (tb_hold_closed). For a 1 s hold that closed a page the board opened, it returns the launcher to the
  * board (stock's own app-list hold step). */
 void tb_page_hold(void *event,bool closed);
-/* Stage 2, provided by navigation-runtime-v1/nav_service.c: open the TurboIO page of a board app id (TB_APP_FOCUS,
+/* Provided by navigation-runtime-v1/nav_service.c: open the TurboIO page of a board app id (TB_APP_FOCUS,
  * TB_APP_NAVIGATE, TB_APP_MUSIC, TB_APP_CAMERA, TB_APP_MYAPPS) through its own open function, making the menu object first
  * when the view manager has none. False when the page cannot open. */
 bool tn_board_open(void *vm,unsigned app);
@@ -341,22 +341,22 @@ uint32_t board_data_sig(const TBData *d);
 /* A cursor over root's children: in build mode every call makes a new object; in update mode (a data change on the same
  * page) it takes root's next child instead and changes its text, colour, place and visibility. Both walks run the same
  * code, so the order matches. */
-typedef struct { void *root; uint32_t k; bool update; bool ok; TBTail *t; } TBCur;   /* t: the tail (build mode; TMG23 icons) */
+typedef struct { void *root; uint32_t k; bool update; bool ok; TBTail *t; } TBCur;   /* t: the tail (build mode; the icons) */
 void *tb_label(TBCur *c,int x,int y,int w,uint32_t color,const char *s);
 void *tb_box(TBCur *c,int x,int y,int w,int h,uint32_t color,bool shown);
 void *tb_text_fit(TBCur *c,int x,int y,int w,uint32_t color,const char *s);   /* truncated to w by columns, then tb_label */
 void tb_place_label(void *o,int x,int y,int w);
-/* Stage 3a: a label h px high in font f (NULL: the 24 px pixel table), and a box with rounded corners. */
+/* A label h px high in font f (NULL: the 24 px pixel table), and a box with rounded corners. */
 void *tb_label_in(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *s,void *f);
 void *tb_bar(TBCur *c,int x,int y,int w,int h,int radius,uint32_t color);
-/* TMG23 (R1): a label of the board's icons and marks (tb_icons.h; "" for an empty icon slot), h px high, in the root's own
+/* A label of the board's icons and marks (tb_icons.h; "" for an empty icon slot), h px high, in the root's own
  * 24 px icon font (font-v1 tft_icon24_font_new, made on the first icon label of a build and listed with the root's clock
- * fonts in tb_clock.c), never in a default-chain font (no default-chain table holds the icons; on the board branch before TMG23 lat24 did). Build mode needs c->t; update mode
+ * fonts in tb_clock.c), never in a default-chain font (no default-chain table holds the icons). Build mode needs c->t; update mode
  * changes the text of the label built there, which keeps its font. Fails (c->ok false, no label) without the font. A label
  * that cannot be found among root's first 256 children (so release could not move it) sets c->ok false: its text is
- * cleared and it moves to the stock 24 px font, and NULL is returned (no handle to it; round 4 R4-F1); if that font is
+ * cleared and it moves to the stock 24 px font, and NULL is returned (no handle to it); if that font is
  * missing too, it stays in the icon font and is returned, and the root's fonts are then kept past the root as when
- * release finds no 24 px font (round 2 R2-C2, round 3 C3-N2, C3-N3). */
+ * release finds no 24 px font. */
 void *tb_icon_label(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *s);
 void *tb_child_at(void *root,uint32_t i);   /* root's child i, or NULL */
 /* What a page draws from, prepared by board.c. */
@@ -366,24 +366,24 @@ typedef struct {
   TBTm today;                   /* gmtime_r of now */
   int level;                    /* battery, -1 unknown */
   bool charging;
-  /* stage 2: the selection a side page is drawn with (grp NULL: none), and the "Did not open" message */
+  /* the selection a side page is drawn with (grp NULL: none), and the "Did not open" message */
   const TBGroups *grp;
   TBSel sel;
   uint8_t mode;                 /* the page's selection mode (TB_SEL_COLUMN, TB_SEL_ROW, TB_SEL_ITEM) */
   bool msg;
-  /* stage 3a: the edge stop shown (TB_EDGE_OFF: none), the brightness level to draw (0: none), an OTA running, auto on */
+  /* the edge stop shown (TB_EDGE_OFF: none), the brightness level to draw (0: none), an OTA running, auto on */
   uint8_t edge;
   uint8_t bright;
   bool ota, autob;
-  /* stage 3b: the clock block's owner and Main's clock style (a block's style 0) */
+  /* the clock block's owner and Main's clock style (a block's style 0) */
   uint8_t main_style;
   TBTail *tail;
-  /* stage 4b: the layer (the edge stop's beyond action), Main's selection on a hand-made Main (TB_MSEL_*), and whether the
+  /* the layer (the edge stop's beyond action), Main's selection on a hand-made Main (TB_MSEL_*), and whether the
    * last stop says More (flags bit 4 and a second-layer page) or Apps */
   uint8_t layer;
   uint8_t msel;
   bool more;
-  /* stage 4c: the record the caller's reader got (Main's clock format for a clock block's 12-hour text), and the layout an
+  /* the record the caller's reader got (Main's clock format for a clock block's 12-hour text), and the layout an
    * automatic Main is drawn with (NULL: tb_main_lines lays it out from the data alone, nothing live, the link up) */
   const uint8_t *rec;
   const TBMainLay *lay;
@@ -393,28 +393,28 @@ const char *tb_str(unsigned key,unsigned lang);    /* tio_text with the board's 
 void tb_gmtime(int64_t t,TBTm *out);               /* stock gmtime_r on the full 64-bit value */
 /* tb_blocks.c */
 void tb_pager(TBCur *c,const uint8_t *strip,int page,int y,unsigned edge);
-void tb_edge_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x);   /* stage 3a: the edge stop */
+void tb_edge_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x);   /* the edge stop */
 const char *tb_target_name(unsigned app,unsigned lang);                      /* a tile's or a beyond action's name */
 unsigned tb_page_frame(const TBPage *pg);
 void tb_status_side(TBTail *t,TBCur *c,const TBPage *pg,const TBCtx *x);
 void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,const TBCtx *x,unsigned st);   /* st: TB_ST_* */
-void tb_pager_l2(TBCur *c,const uint8_t *strip,int page,int y,unsigned edge);   /* stage 4b (B4): the second layer's pager */
-void tb_list_page(TBTail *t,TBCur *c,const TBData *d,const TBCtx *x);         /* stage 4b (B7): the schedule list */
-int tb_event_pick(const TBData *d,int64_t now,bool *untitled);              /* stage 4b (B8): the next-event block's event */
+void tb_pager_l2(TBCur *c,const uint8_t *strip,int page,int y,unsigned edge);   /* the second layer's pager */
+void tb_list_page(TBTail *t,TBCur *c,const TBData *d,const TBCtx *x);         /* the schedule list */
+int tb_event_pick(const TBData *d,int64_t now,bool *untitled);              /* the next-event block's event */
 void tb_side_page(TBTail *t,TBCur *c,const TBPage *pg,const TBData *d,const TBCtx *x,bool update);
-/* Stage 4 combined (C6.2): the automatic Main's last stop in the status row, and the caret under a selected slot stop. */
+/* The automatic Main's last stop in the status row, and the caret under a selected slot stop. */
 void tb_last_stop_status(TBCur *c,const TBCtx *x);
 void tb_sel_caret(TBCur *c,const TBBlock *b,const TBRect *r);
 /* tb_main.c */
 void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x);
 /* The two lines; returns their signature. *untitled (may be NULL) is set when the next event has no copied title (row B
- * is then left empty and the caller builds the page again from the snapshot). Stage 4a (A6): strip is the record the
+ * is then left empty and the caller builds the page again from the snapshot). Strip is the record the
  * caller's reader got (strip_get: checked); NULL reads as the built-in default's four items with Main's pixel L clock. */
 uint32_t tb_main_lines(TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x,bool *untitled);
-/* Stage 4a (A5): the record getter and its prepare call, in global-remote-v1/remote_native.c. */
+/* The record getter and its prepare call, in global-remote-v1/remote_native.c. */
 const uint8_t *tio_board_record(size_t *len,uint32_t *serial);
 void tio_board_record_prepare(void);
-/* Stage 4b (B6, B9): the last-app memory, in the controller's block (store) or the controller itself (device tree;
+/* The last-app memory, in the controller's block (store) or the controller itself (device tree;
  * remote_native.c): never creates either; with none the getter returns 0 and the setter does nothing. The setter refuses what tb_app_rememberable refuses; 0 clears. */
 unsigned tio_board_last_app(void);
 void tio_board_last_app_set(unsigned app);
@@ -422,31 +422,31 @@ void tio_board_last_app_set(unsigned app);
  * the latch, in the guard's per-boot block: true the first time a bit is asked for in this boot, else false; before the
  * guard's decision only bit 0 (161/1) is true. */
 void tb_fail_event(unsigned e,unsigned r);
-/* TMG23 (risk R2): the board is on this boot (board-emu-v2/tb_guard.c); every board entry point outside the BoardView hooks
+/* The board is on this boot (board-emu-v2/tb_guard.c); every board entry point outside the BoardView hooks
  * checks it. */
 bool tb_guard_on(void);
 bool tio_board_log_first(unsigned bit);
 void tb_main_batt(TBTail *t,const TBCtx *x);                      /* the chip's icon, text and level in place */
-/* Stage 4c (C3, C4, C8): Main's tick and data update. Each lays Main out from what is relevant now; a change of the objects
+/* Main's tick and data update. Each lays Main out from what is relevant now; a change of the objects
  * Main holds asks the caller to rebuild (TB_MAIN_REBUILD); a change of what they show is a walk in place from t->dyn; the
  * timer's text changes alone through t->timer_child. On the minute an untitled next event asks for a fresh copy (board.c,
- * tb_main_untitled: stage 1's rule). The tick reads the live status (fm_board_live) and the recorder (at most once a
+ * tb_main_untitled). The tick reads the live status (fm_board_live) and the recorder (at most once a
  * second); neither reads the snapshot or the unit setting. */
 enum { TB_MAIN_KEEP, TB_MAIN_REBUILD };
 unsigned tb_main_tick(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x,bool minute,bool new_day);
 unsigned tb_main_data(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x);
-bool tb_main_untitled(const uint8_t *strip,const TBData *d,const TBCtx *x);   /* stage 4c: the next event has no title */
-/* Stage 4 combined (C6.1, C6.2): the automatic Main's selection stops for the key code, grouped in the header's mode, with
- * each stop's target; returns their number (0: the click goes to the second layer or the app list, B5 rules 2 and 3). */
+bool tb_main_untitled(const uint8_t *strip,const TBData *d,const TBCtx *x);   /* the next event has no title */
+/* The automatic Main's selection stops for the key code, grouped in the header's mode, with
+ * each stop's target; returns their number (0: the click goes to the second layer or the app list). */
 unsigned tb_main_stops(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x,TBGroups *g,uint8_t *target);
-/* Stage 4c (C4): the weather copy from the snapshot's word 4 and its generation, and the unit; pure over guest words (host-
+/* The weather copy from the snapshot's word 4 and its generation, and the unit; pure over guest words (host-
  * tested). snap: the snapshot's words. */
 void board_read_weather(const uint32_t *snap,TBData *d);
 void tb_main_date(TBTail *t,const TBCtx *x);                      /* the date text in place */
 void tb_clock_set(TBTail *t,int64_t now);                         /* the clock or time label's text, then every clock */
-/* tb_clock.c (stage 3b) */
+/* tb_clock.c */
 void *tb_clock_main(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x);   /* Main's clock; the label t->clock */
-/* Stage 4c: Main's clock box for the layout (tb_mainlay.h TBMLBox, ctx = the tail): the widest-time box of a drawn pair as
+/* Main's clock box for the layout (tb_mainlay.h TBMLBox, ctx = the tail): the widest-time box of a drawn pair as
  * the clock will be drawn (a vector font measured, a hollow clock's outline included, a face's ink), *p changed to pixel of
  * the size when the pair cannot be drawn. */
 bool tb_clock_main_box(void *tail,TBClockPick *p,int *w,int *h);
@@ -456,7 +456,7 @@ bool tb_clock_main_date(TBTail *t,unsigned *at);                  /* where this 
 void tb_clock_block(TBCur *c,const TBBlock *b,const TBRect *r,const TBCtx *x);
 void tb_clocks_minute(TBTail *t,int64_t now,void *skip);         /* every clock of the root but skip */
 void tb_clocks_release(TBTail *t);                                /* the root is being deleted */
-/* Stage 3a's edge stop: the root's 48 px icon font (tft_icon48_font_new), made on first use, listed with the clock fonts
+/* The edge stop: the root's 48 px icon font (tft_icon48_font_new), made on first use, listed with the clock fonts
  * and freed with the root; NULL when it cannot be made. tb_icon48_used names the label that uses it (the stop's icon,
  * t->batt_icon), which tb_clocks_release moves off the font before the font is freed. */
 const void *tb_icon48_font(TBTail *t);

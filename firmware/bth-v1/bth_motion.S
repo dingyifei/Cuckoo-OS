@@ -1,5 +1,5 @@
 @ Head-motion module for the Bluetooth core (nuttx_bth.bin): the two entry stubs. The stock addresses in these comments
-@ are 1.0.6.11's; the 1.0.7.22 ones are in bth_link-1.0.7.22.ld and the private port notes.
+@ are 1.0.6.11's; the 1.0.7.22 ones are in bth_link-1.0.7.22.ld and bth_profile.h.
 @ docs/lock-design.md §7. Appended at the stock image's end (bth_link.ld); reached only from the two patched sites.
 #include "bth_profile.h"
 #include "bth_state.h"
@@ -36,7 +36,7 @@ bth_rx_hook:
     beq     3f
     movs    r3, #1
     @ "on": the previous-window sample is set to NaN, so the first window after it compares only inside itself (any
-    @ compare with NaN is false; review finding 1: a zero or stale sample made the first window count as motion).
+    @ compare with NaN is false; a zero or stale sample would make the first window count as motion).
     ldr     r0, =BTH_PREV_NAN
     ldr     r1, =BTH_PREV
     str     r0, [r1]
