@@ -201,7 +201,7 @@ You need your own decrypted copies of RayNeo AI 1.0.37 (557), which the current 
 3. Build and sign the current phone build, C41: `bash scripts/turbo-package.sh --host 1037-full --release c41 --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
-The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Cuckoo OS code.
+The stock app inputs this project has published (1.0.7 and older) are listed with their hashes in [official-apps](official-apps/README.md). They contain no Cuckoo OS code.
 
 <a id="让-claude-code--codex-帮你接入"></a>
 
@@ -237,7 +237,7 @@ At the end, report what passed, what failed and what was not run. A passing buil
 | `ios-addon/` | The iOS addon: build, packaging, tests and the flash guide |
 | `firmware/` | The patched glasses firmware, one tree; the release label is in `firmware/RELEASE` |
 | `firmware-research/` | Stock Strix OS 1.0.5.5 and 1.0.5.12 ZIPs used by the firmware tests and by rebuilds of earlier releases, and older research notes |
-| `official-apps/` | Index and checksums of the published stock app inputs |
+| `official-apps/` | Index of the published stock app inputs, with their hashes |
 | `dashboard-service/`, `app-gallery/`, `skills/` | The dashboard and mini-app SDK, 20 app templates, and an agent skill |
 | `scripts/` | The check gate, packaging and the source audit |
 | `tools/` | Offline analysis tools |

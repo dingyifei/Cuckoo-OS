@@ -31,7 +31,7 @@ Status column:
 | [Music wire-log decoder](../tools/media-wirelog/README.md) | Current | Offline decoder for the music records in a phone wire log |
 | [Firmware baseline](../firmware/baseline/README.md) | Current | Where the inputs carried over from older firmware trees come from, and which rebase table is active |
 | [TMG27 recovery address ledger](../firmware-research/recovery-10722/LEDGER.md) | Historical | The stock 1.0.7.22 addresses behind TMG27's backup refresh, with a script that checks them |
-| [Original app inputs](../official-apps/README.md) | Current | Where the stock app inputs come from, and their versions |
+| [Stock app inputs](../official-apps/README.md) | Historical | The stock RayNeo apps up to 1.0.7 that the parent project published, with their hashes |
 | [Licensing](LICENSING.md) | Current | Non-commercial terms and third-party boundaries |
 | [Source release](SOURCE_RELEASE.md) | Historical | The older source-release notes. It names `scripts/export-source.mjs`, which no longer exists, and other platforms' releases; `scripts/check-source.mjs` is the audit that exists today |
 | [Changelog](CHANGELOG.md) | Historical | Dated updates and acceptance records up to 2026-10-23, moved out of the README and frozen in cleanup(6), links to removed files unlinked, plus a few later entries up to C41 + TMG27 (2026-12-19). New releases are recorded in the release record only |

@@ -201,7 +201,7 @@ C35 已于 2026-12-04 由 manager 会话覆盖安装到所有者的手机上。�
 3. 构建并签名当前的手机构建 C41：`bash scripts/turbo-package.sh --host 1037-full --release c41 --wire-log <label>`
 4. 自己把 IPA 覆盖安装到现有 App 上，然后按 [OTA.md](ios-addon/OTA.md) 刷写。
 
-本项目公开过的原厂 App 输入（1.0.7 及更早）列在 [official-apps](official-apps/README.md) 里。它们不含任何 咕咕OS 代码。
+本项目公开过的原厂 App 输入（1.0.7 及更早）连同哈希列在 [official-apps](official-apps/README.md) 里。它们不含任何 咕咕OS 代码。
 
 <a id="让-claude-code--codex-帮你接入"></a>
 
@@ -237,7 +237,7 @@ C35 已于 2026-12-04 由 manager 会话覆盖安装到所有者的手机上。�
 | `ios-addon/` | iOS 插件：构建、打包、测试和刷写指南 |
 | `firmware/` | 修改版眼镜固件，一棵源码树；版本标签在 `firmware/RELEASE` |
 | `firmware-research/` | 固件测试和旧版本重建用到的原厂 Strix OS 1.0.5.5 与 1.0.5.12 ZIP，以及较早的研究笔记 |
-| `official-apps/` | 已公开的原厂 App 输入的索引和校验和 |
+| `official-apps/` | 已公开的原厂 App 输入的索引，附哈希 |
 | `dashboard-service/`, `app-gallery/`, `skills/` | 仪表盘与小应用 SDK、20 个应用模板，以及一个代理技能 |
 | `scripts/` | 检查门禁、打包和源码审计 |
 | `tools/` | 离线分析工具 |
