@@ -339,6 +339,16 @@ static void uplink(void) {
       if (r.kind == TMN_STATE) { assert(sets == 1 && r.generation == g.track_generation && r.play == 0 && !gone); gone = true; } }
     assert(sets == 1 && gone);
   }
+  // A correction of a running song (TMU_DRIFT_MS): 400 ms stay here, 500 ms go out at once, and 500 ms more in the same second wait for the next.
+  { TMPSnapshot g; memset(&g, 0, sizeof g); TMUState ug; memset(&ug, 0, sizeof ug);
+    apply(&g, 2, 2, 0, "Song", 0); apply(&g, 0, 1, 0, "1,1.0,10", 0);
+    for (uint32_t t = 300; t < 5000; t += 100) while (tmu_next(&ug, &g, t, false, &r)) {}
+    assert(ug.have_sent_state && ug.sent_play == 1 && ug.sent_elapsed == 10000 + ug.sent_tick);   /* at 5000 ms the phone counts 15 s */
+    apply(&g, 0, 1, 0, "1,1.0,15.400", 5000); assert(!tmu_next(&ug, &g, 5000, false, &r));
+    apply(&g, 0, 1, 0, "1,1.0,15.500", 5000); assert(tmu_next(&ug, &g, 5000, false, &r) && r.kind == TMN_STATE && r.elapsed_ms == 15500);
+    assert(!tmu_next(&ug, &g, 5000, false, &r));
+    apply(&g, 0, 1, 0, "1,1.0,16.500", 5500); assert(!tmu_next(&ug, &g, 5500, false, &r) && !tmu_next(&ug, &g, 5900, false, &r));
+    assert(tmu_next(&ug, &g, 6000, false, &r) && r.kind == TMN_STATE && r.elapsed_ms == 17000 && !tmu_next(&ug, &g, 7000, false, &r)); }
   // The stopped flag goes out once, without a player state.
   TMPSnapshot e; memset(&e, 0, sizeof e); TMUState ue = {0};
   assert(tmu_next(&ue, &e, 5000, true, &r) && r.kind == TMN_STATE && (r.flags & TMN_F_STOPPED) && !tmu_next(&ue, &e, 9000, true, &r));

@@ -4,10 +4,12 @@
 #import <Foundation/Foundation.h>
 #import "MediaFeed.h"
 #import "MediaSwitch.h"
+#import "MusicClock.h"
 #include "media_codec.h"
 #include "media_uplink.h"
 #include <assert.h>
 #include <string.h>
+_Static_assert(TMU_DRIFT_MS>=(int)TM_CLOCK_DRIFT_MS+100,"a correction the glasses pass on is also over the phone's limit");
 static unsigned Checks;
 #define CHECK(x) do { Checks++; if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();} } while(0)
 
