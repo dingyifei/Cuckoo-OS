@@ -153,6 +153,7 @@ static NSString *AppState(void){switch(UIApplication.sharedApplication.applicati
 @property(nonatomic,readwrite) NSInteger mode;
 @property(nonatomic,readwrite) NSDictionary *display;
 @property BOOL weak,simPaused,glassesStarted,positionLost; // positionLost: the glasses were told there is no GPS
+@property(copy) NSString *lostLanguage;                  // the language they were told it in
 @property NSTimeInterval lastFixAt;                      // the last fix guidance used
 @property BOOL noRoute;                                  // off the route, and the last search for a new one failed
 @property TIOGuideRest rest;                             // where the trip stands still near its end
@@ -317,15 +318,18 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     if([self endsWithoutGPS:now]){
         NSMutableDictionary *f=[d mutableCopy];[f addEntriesFromDictionary:@{@"icon":@(TIOGuideIconArrive),@"meters":@0,@"remainingMeters":@0,@"remainingSeconds":@0,@"tnrHold":@YES}];[self nameEndIn:f];[f addEntriesFromDictionary:Turn(/*i18n:id*/@"nav.turn.arrive",nil)];
         self.display=f;if(self.glassesStarted){self.seams.glassesOffer(f);self.offers++;}[self arriveWithFrame:f];return;}
-    if(self.positionLost||gone<([d[@"navSpeed"] doubleValue]>3?kNoGPSMoving:kNoGPSSlow))return;
-    self.positionLost=YES;self.note=TIOText(@"nav.note.weak");[self traceEvent:@"position-lost"];
+    // The glasses can take another language meanwhile: the words go out once more in it. The "Passing" line stays until the next fix: it goes
+    // with the map, and a held frame leaves that alone.
+    NSString *lang=TIOGlassesLanguage();BOOL again=self.positionLost;
+    if(again?!self.glassesStarted||[lang isEqual:self.lostLanguage]:gone<([d[@"navSpeed"] doubleValue]>3?kNoGPSMoving:kNoGPSSlow))return;
+    self.lostLanguage=lang;if(!again){self.positionLost=YES;self.note=TIOText(@"nav.note.weak");[self traceEvent:@"position-lost"];}
     if(self.glassesStarted){
         // "No GPS" is what the glasses know the state by (nav_runtime.h), so it goes out as it is in every language; they show words of their own for
         // it. The turn moves to the line below, made again: the language can have changed since the last fix.
-        NSMutableDictionary *f=[d mutableCopy];NSString *key=d[@"turnKey"],*turn=key.length?TIONavWords(key,d[@"turnNumber"],TIOGlassesLanguage()):d[@"turn"],*road=d[@"roadKey"]?TIOGlassesText(d[@"roadKey"]):d[@"road"];BOOL known=[d[@"icon"] integerValue]!=TIOGuideIconUnknown;
+        NSMutableDictionary *f=[d mutableCopy];NSString *key=d[@"turnKey"],*turn=key.length?TIONavWords(key,d[@"turnNumber"],lang):d[@"turn"],*road=d[@"roadKey"]?TIOGlassesText(d[@"roadKey"]):d[@"road"];BOOL known=[d[@"icon"] integerValue]!=TIOGuideIconUnknown;
         f[@"icon"]=@(TIOGuideIconUnknown);f[@"turn"]=@TN_NO_GPS;f[@"turnKey"]=f[@"turnNumber"]=nil;f[@"road"]=!known?@"":road.length?[NSString stringWithFormat:@"%@ · %@",turn,road]:turn;
         f[@"tnrHold"]=@YES;self.seams.glassesOffer(f);self.offers++;}
-    [self changed];
+    if(!again)[self changed];
 }
 
 #pragma mark Destination

@@ -179,6 +179,9 @@ static void InTheGlassesLanguage(void){
     // No position: the signal the glasses know, never a word of ours, and under it the turn in their language, also when that changed since the last fix.
     BOOL(^lost)(NSString *)=^BOOL(NSString *road){w.now+=9;[s tick];NSDictionary *f=w.offers.lastObject;return [f[@"turn"] isEqual:@"No GPS"]&&!f[@"turnKey"]&&!f[@"turnNumber"]&&[f[@"road"] isEqual:road]&&[s.display[@"turnKey"] isEqual:@"nav.turn.exitNumber"]&&[s.note isEqual:TIOTextForLanguage(@"nav.note.weak",TIOLangEnglish)];};
     assert(lost(@"从 432B 出口驶出 · San Francisco"));
+    // Another language while there is no position: the same goes out once more in it, and no more after that.
+    NSUInteger told=w.offers.count;TIOSetGlassesOwnLanguage(TIOLangEnglish);assert(lost(@"Take exit 432B · San Francisco")&&w.offers.count==told+1);
+    for(int i=0;i<60;i++){w.now+=1;[s tick];}assert(w.offers.count==told+1&&[w.offers.lastObject[@"tnrHold"] isEqual:@YES]);TIOSetGlassesOwnLanguage(TIOLangChinese);
     at(0,.3,10);assert(says(@"从 432B 出口驶出",@"nav.turn.exitNumber",@"432B",@"Take exit 432B"));
     TIOSetGlassesOwnLanguage(TIOLangEnglish);assert([s.display[@"turn"] isEqual:@"从 432B 出口驶出"]&&lost(@"Take exit 432B · San Francisco"));
     at(0,.4,10);assert(says(@"Take exit 432B",@"nav.turn.exitNumber",@"432B",@"Take exit 432B"));TIOSetGlassesOwnLanguage(TIOLangChinese);
@@ -193,7 +196,7 @@ static void InTheGlassesLanguage(void){
     // the glasses. The page's are in this app's: the name, the note and, by the key in the frame, the line it shows.
     BOOL(^pin)(NSString *)=^BOOL(NSString *road){NSDictionary *f=w.offers.lastObject;return [f[@"road"] isEqual:road]&&[s.display[@"roadKey"] isEqual:@"nav.dest.pin"]&&[s.destinationName isEqual:@"Dropped pin"];};
     start();[s setDestination:Destination() nameKey:@"nav.dest.pin"];at(0,.3,10);assert(!s.display[@"roadKey"]);at(2,.4,10);assert(pin(@"放置的图钉"));
-    w.now+=9;[s tick];assert(pin(@"到达 · 放置的图钉"));
+    w.now+=9;[s tick];assert(pin(@"到达 · 放置的图钉"));TIOSetGlassesOwnLanguage(TIOLangEnglish);[s tick];assert(pin(@"Arrive · Dropped pin"));TIOSetGlassesOwnLanguage(TIOLangChinese);
     at(2,1,5);assert(s.arrived&&pin(@"放置的图钉")&&[s.note containsString:@"Dropped pin"]);[s endTripWithReason:@"test"];w.active=NO;
     start();[s setDestination:Destination() nameKey:@"nav.dest.pin"];at(2,.8,3);w.now+=46;[s tick];assert(s.arrived&&pin(@"放置的图钉")&&[s.note containsString:@"Dropped pin"]);[s endTripWithReason:@"test"];w.active=NO;
     start();at(2,1,5);assert(s.arrived&&[s.display[@"road"] isEqual:@"Coit Tower"]&&!s.display[@"roadKey"]);[s endTripWithReason:@"test"];w.active=NO; // a name of its own stays as it is
