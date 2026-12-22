@@ -30,7 +30,8 @@ const here=path.dirname(fileURLToPath(import.meta.url));
 // Release configurations (releases.json): every release is named cN, and its pins are firmware-pins-cN.json,
 // written by firmware/tools/phone_pins.py from that ZIP. No --release means the only release in releases.json;
 // with several releases, a release must be named. A release whose firmware is built from the tree has its pins in a folder that
-// turbo-package.sh makes in the same run (--pins-dir); they are then read from there alone, else from this folder alone.
+// turbo-package.sh makes in the same run (--pins-dir); they are then read from there alone, else from this folder alone. Wherever
+// they come from, they must be of the packages that releases.json lists for the release, with the size and SHA-256 of every ZIP it lists.
 function releasesJSON(){return JSON.parse(fs.readFileSync(new URL('./releases.json',import.meta.url),'utf8')).releases??{};}
 // Every release name in releases.json (the generator's input), so a new release is covered without editing this file.
 export function releaseNames(){
@@ -51,6 +52,8 @@ export function releasePins(name=soleRelease(),dir){
   if(!fs.existsSync(file))throw Error('unknown_release');
   const p=JSON.parse(fs.readFileSync(file,'utf8'));
   if(p.release!==name)throw Error('unknown_release');
+  const listed=releasesJSON()[name].packages,made=releasePackages(p);
+  if(!Array.isArray(listed)||listed.length!==made.length||made.some((e,i)=>e.name!==listed[i].label||(listed[i].zip!==undefined&&(e.zipBytes!==listed[i].zip.bytes||e.zipSHA256!==listed[i].zip.sha256))))throw Error('pins_are_not_the_listed_release');
   return p;
 }
 // The packages of a release (firmware-pins-cN.json "packages", phone_pins.py), always two: the TMG build the top level
@@ -126,7 +129,7 @@ export function validateDownloadOnlyAddon(symbols,addon){
 }
 // It must also carry the flag-independent full-host gate (ExperimentalOTAFlash.m TIOOTAFullHostGuardMarker and the functions it names).
 export const FULL_HOST_GUARD_MARKER='ota guard=FULL-HOST-GATE-01; flag-independent; business 9 transfer frames refused without one confirmation; reads and the exact size query pass';
-export const FULL_HOST_GUARD_SYMBOLS=Object.freeze(['_TIOOTAFullHost','_TIOOTAFullHostGuardMarker','_TIOOTAFlashBlockCallSnapshot','_TIOOTAFlashAuthorize','_TIOOTAFlashNoteRefused','_TIOFirmwareExportSafetyModelFull']);
+export const FULL_HOST_GUARD_SYMBOLS=Object.freeze(['_TIOOTAFullHost','_TIOOTAFullHostGuardMarker','_TIOOTAFlashBlockCallSnapshot','_TIOOTAFlashAuthorize','_TIOOTAFlashNoteRefused']);
 export function validateFullHostAddon(symbols,addon){
   validateDownloadOnlyAddon(symbols,addon);
   const names=new Set(String(symbols).split('\n').map(l=>l.trim().split(/\s+/).pop()));

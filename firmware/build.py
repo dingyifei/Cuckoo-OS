@@ -1,4 +1,5 @@
-"""Reproduce the pinned candidate from the exact official ZIP of its stock base. Never connects to a device."""
+"""Builds the firmware of this tree from the exact stock ZIP of its base, or audits such a build. A tree that records a release builds
+that release again, byte for byte; an open tree's build writes its record beside its ZIP. Never connects to a device."""
 import argparse
 import hashlib
 import importlib.util
@@ -149,7 +150,8 @@ def recorded(spec):
 
 def build_record(candidate_path, spec):
     """The pins that an audit holds a ZIP to: the tree's own when it records a release, else the ones its build wrote beside
-    the ZIP (build-inputs.pinned.json), and those only when that build had this tree's inputs."""
+    the ZIP (build-inputs.pinned.json), and those only when that build had this tree's inputs and its sources as they are
+    now (identity.sha256, also beside the ZIP)."""
     if recorded(spec):
         return spec
     path = candidate_path.parent/'build-inputs.pinned.json'
@@ -159,6 +161,9 @@ def build_record(candidate_path, spec):
     made = json.loads(path.read_text(encoding='utf-8'))
     if without_outputs(made) != without_outputs(spec):
         raise AssertionError('%s was built from other inputs than this tree\'s build-inputs.json' % candidate_path)
+    identity = candidate_path.parent/'identity.sha256'
+    if not identity.is_file() or identity.read_text().strip() != tree_identity(spec):
+        raise AssertionError('%s was built from other sources than this tree holds now: build the tree again' % candidate_path)
     return made
 
 
@@ -1173,6 +1178,12 @@ def build_input_identity(spec, versions, flags, asset_sha):
         manifest.update(emuOnly=True)
     canonical = (json.dumps(manifest,sort_keys=True,separators=(',',':'))+'\n').encode('utf-8')
     return manifest, sha(canonical)
+
+
+def tree_identity(spec):
+    """The identity that a plain build of this tree has: its inputs, the label in RELEASE and its source files as they are now. A
+    build stops unless its compiler is the pinned one, so the pin stands for the compiler here."""
+    return build_input_identity(spec, spec['toolchain'], compile_flags(spec), sha(animation_asset().read_bytes()))[1]
 
 
 def no_carry_over(spec):

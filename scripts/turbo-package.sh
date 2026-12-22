@@ -8,6 +8,7 @@ PINS=$REPO/firmware/tools/phone_pins.py
 TURBO_INPUTS=${TURBO_INPUTS:-"$HOME/projects/personal/turboio-inputs"}
 export TURBO_INPUTS   # the firmware build and phone_pins.py read it
 unset $(git rev-parse --local-env-vars)   # git means this script's own repository, whatever GIT_DIR and the others name
+export GIT_NO_REPLACE_OBJECTS=1           # and its objects themselves, not a local replacement of them
 apple_ai_out=''
 apple_args=()
 # --host is required; there is no default host, and 1037-full is the only one: RayNeo AI 1.0.37/557 from the stock app in
@@ -21,7 +22,8 @@ apple_args=()
 # refused unless it is the ZIP that the tag records (phone_pins.py --resolve); so is RayNeo's, by its own pin. For the label of
 # this tree while it has no tag, no stored ZIP is ever read. The run builds the ZIP itself from the commit that is checked out
 # (firmware/toolchain/build.sh --ref), which must be clean, and makes the pins from that ZIP. It goes on only when the last full
-# gate run passed at the candidate or release level on exactly that firmware, and signs only while the commit is still the same.
+# gate run passed at the candidate or release level on exactly that firmware and this release, and signs only while the commit is still
+# the same.
 # --wire-log (required): the addon is built with the passive channel recorder (TIO_WIRE_LOG=1).
 # --build-only: build and check the addon as a package run would, then stop before
 # anything touches the signing identity or writes a package.
@@ -168,11 +170,15 @@ r=json.load(open(sys.argv[1]))["releases"].get(sys.argv[2])
 sys.exit(0 if isinstance(r,dict) and isinstance(r.get("hosts"),list) and sys.argv[3] in r["hosts"] else 1)' "$ED/releases.json" "$1" "$2"
 }
 release_built_for "$release" "$host" || { echo "PACKAGE FAIL: release $release is not built for --host $host (releases.json hosts)" >&2; exit 2; }
-# The commit that is checked out, when it is exactly what the working tree holds. A git that cannot say is a no.
+# The commit that is checked out, when it is exactly what the working tree holds. A git that cannot say is a no, and so is a file whose
+# changes git is told not to show: assume-unchanged (a lower-case letter in ls-files -v) or skip-worktree (S).
 clean_commit() {
-  local changes
+  local changes files hidden
   changes=$(git -C "$REPO" status --porcelain --untracked-files=all) || { echo 'git status failed' >&2; return 1; }
   [[ -z $changes ]] || { printf 'the checkout has changes or untracked files:\n%s\n' "$changes" >&2; return 1; }
+  files=$(git -C "$REPO" ls-files -v) || { echo 'git ls-files failed' >&2; return 1; }
+  hidden=$(LC_ALL=C grep '^[a-zS]' <<<"$files" || true)
+  [[ -z $hidden ]] || { printf 'git is told to ignore changes to these files (git update-index --no-assume-unchanged --no-skip-worktree):\n%s\n' "$hidden" >&2; return 1; }
   git -C "$REPO" rev-parse --verify 'HEAD^{commit}'
 }
 # The firmware built here is the one the gate tested: its last full run passed with every check, and its own build of the tree is the
@@ -204,6 +210,9 @@ case $fw_source in
       active=firmware-gated
       gate_passed "$zip_name" || { echo 'PACKAGE FAIL: run scripts/turbo-gate.sh --candidate on this commit, as the last gate run' >&2; exit 1; }
       run_logged firmware-pins python3 -I "$PINS" --tree "$BUILT/fw" --release "$release" --out "$LOG_DIR/pins" --inputs "$TURBO_INPUTS"
+      # The gate tests one release, the newest, and keeps the pins it made for it. They must be these: the same release on the same ZIPs.
+      active=firmware-gated
+      diff -rq "$LOG_DIR/pins" "$ED/build/gate/pins" >&2 || { echo "PACKAGE FAIL: the last full gate run did not test release $release as it is now: run scripts/turbo-gate.sh --candidate on this commit, as the last gate run" >&2; exit 1; }
       firmware=$BUILT/fw/$zip_name
       pins_dir=$LOG_DIR/pins
       cp "$BUILT/fw/audit.json" "$BUILT/fw/identity.sha256" "$LOG_DIR/"
@@ -286,7 +295,7 @@ full_host_guard() {
   download_only_guard "$1" || return 1
   symbols=$(nm -g "$1")
   for name in _TIOOTAFullHost _TIOOTAFullHostGuardMarker _TIOOTAFlashBlockCallSnapshot _TIOOTAFlashAuthorize \
-    _TIOOTAFlashNoteRefused _TIOFirmwareExportSafetyModelFull; do
+    _TIOOTAFlashNoteRefused; do
     grep -Eq " $name\$" <<<"$symbols" || { echo "missing $name" >&2; return 1; }
   done
   grep -aFq 'ota guard=FULL-HOST-GATE-01; flag-independent; business 9 transfer frames refused without one confirmation; reads and the exact size query pass' "$1" || { echo 'missing full host gate marker' >&2; return 1; }

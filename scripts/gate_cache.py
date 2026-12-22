@@ -12,8 +12,8 @@ ran the half's stages and the tree is still clean at the same commit.
 
 What the key covers (every input of the half; a change anywhere means the half runs):
   firmware: every tracked file outside ios-addon/, and in ios-addon/ the files the firmware checks read (test.py, its
-            step times and manifest, AppUI.m, releases.json, the firmware pins, and the phone's copies of diagnostics and
-            backup_word, which tmg4-host compiles); the other $TURBO_INPUTS files and folders the
+            step times and manifest, AppUI.m, releases.json, the firmware pins, and the phone's copies of diagnostics,
+            backup_word and the header they include, which tmg4-host compiles); the other $TURBO_INPUTS files and folders the
             firmware checks read (FIRMWARE_EXTERNAL, with the source fonts); the optional lens_metrics.py
             next to the checkout.
   phone:    every tracked file; the stock 1.0.37 app's Info.plist, pinned binaries and FFmpegKit; the stock ZIP of
@@ -21,8 +21,8 @@ What the key covers (every input of the half; a change anywhere means the half r
   Both:     the stock ZIP of the tree's base and the toolchain image (each half reads a build of the tree); the git tags
             (a release's ZIP is the one its tag records, and the font table tests read a tag); the host tools; the
             cache entry's own format version.
-No hit when the tree is not clean (any change or untracked file), when HEAD has no commit, or when the entry is
-missing, unreadable or for another key.
+No hit when the tree is not clean (any change, any untracked file, any file that git is told to ignore changes to),
+when HEAD has no commit, or when the entry is missing, unreadable or for another key.
 """
 from pathlib import Path
 import argparse, hashlib, json, os, subprocess, sys, time
@@ -33,15 +33,22 @@ VERSION = 3
 FIRMWARE_EXTERNAL = ('tmg12-emu/stock', 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip', 'fonts')
 FIRMWARE_PHONE_FILES = ('ios-addon/test.py', 'ios-addon/tests/step-seconds.json', 'ios-addon/tests/manifest.json',
                         'ios-addon/AppUI.m', 'ios-addon/releases.json', 'ios-addon/FirmwarePins.h',
-                        'ios-addon/diagnostics.c', 'ios-addon/diagnostics.h', 'ios-addon/backup_word.c', 'ios-addon/backup_word.h')
+                        'ios-addon/diagnostics.c', 'ios-addon/diagnostics.h', 'ios-addon/backup_word.c', 'ios-addon/backup_word.h',
+                        'ios-addon/knob_calibration.h')   # diagnostics.h includes it
 
 
 def git(*args):
-    return subprocess.run(['git', '-C', str(REPO), *args], capture_output=True, text=True, check=True).stdout
+    """git in this repository and no other, whatever GIT_DIR and the caller's other GIT_* variables name, and with its own objects,
+    not a local replacement of them (git replace)."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')} | {'GIT_NO_REPLACE_OBJECTS': '1'}
+    return subprocess.run(['git', '-C', str(REPO), *args], capture_output=True, text=True, check=True, env=env).stdout
 
 
 def clean():
-    return git('status', '--porcelain', '--untracked-files=all') == ''
+    """No change, no untracked file, and no file whose changes git is told not to show: assume-unchanged (a lower-case letter in
+    ls-files -v) or skip-worktree (S)."""
+    return (git('status', '--porcelain', '--untracked-files=all') == ''
+            and not any(row[0].islower() or row[0] == 'S' for row in git('ls-files', '-v').splitlines()))
 
 
 def sha_file(path):

@@ -11,9 +11,6 @@
 #import "TMG4WizardHost.h"
 #import "HostCompatibility.h"
 #import "OTAHost.h"
-#if TDH_HOST_1037
-#define TFH_HOST_1037 1 // the full host of the same app version, for the control at the end
-#endif
 #import "FullHostFixture.h"
 #import "ExperimentalOTAFlash.h"
 #import "ExperimentalOTAFeed.h"

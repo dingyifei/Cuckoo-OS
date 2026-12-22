@@ -438,7 +438,7 @@ static void Summary(void){
     World *w=[World new];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
     NSMutableArray<NSArray *> *posts=[NSMutableArray new]; // clock, summary and userInfo at each notification
     id token=[NSNotificationCenter.defaultCenter addObserverForName:TIONavigationServiceDidChangeNotification object:s queue:nil usingBlock:^(NSNotification *n){[posts addObject:@[@(w.now),[s summary],n.userInfo?:@{}]];}];
-    // The tray reads the notice by name and userInfo only (NavigationNotice.h): the same name, the summary's running, minutes
+    // MusicPlayer.m reads the notice by name and userInfo only (NavigationNotice.h): the same name, the summary's running, minutes
     // and arrival. Minutes are never 0: at least 1 under way, -1 when not known or arrived.
     assert([TIONavigationServiceDidChangeNotification isEqualToString:@"TIONavigationServiceDidChange"]);
     void (^NoticeMatches)(void)=^{for(NSArray *p in posts){TIONavigationSummary *at=p[1];
@@ -481,7 +481,7 @@ static void Summary(void){
     assert([TIONavigationStrip(m) isEqual:(@{@"symbol":@"location.north.fill",@"title":@"Simulating a trip to Coit Tower",@"detail":left})]);
     TIOSetUILanguageOverride(@"zh");assert([s.summary.glassesText isEqual:@"眼镜未连接"]);
     assert([TIONavigationStrip(s.summary)[@"detail"] isEqual:([NSString stringWithFormat:@"眼镜未连接 · 剩余 %ld 分钟",(long)m.minutesLeft])]);
-    // Arrival: announced at once, as arrived with no minutes, so the tray never shows "0 min" for the 3 s before the end.
+    // Arrival: announced at once, as arrived with no minutes, so no screen shows "0 min" for the 3 s before the end.
     TIOSetUILanguageOverride(@"en");before=posts.count;w.now+=5000;[s tick];
     m=s.summary;assert(s.arrived&&m.arrived&&posts.count>before&&[posts.lastObject[1] arrived]&&[posts.lastObject[2] isEqual:(@{@"running":@YES,@"minutesLeft":@-1,@"arrived":@YES})]);
     assert([m.title isEqual:@"Arrived at Coit Tower"]&&m.minutesLeft==-1&&!m.detail.length);

@@ -328,10 +328,7 @@ int main(int argc,char **argv){@autoreleasepool{
     Host=@{@"CFBundleIdentifier":@"com.example.other",@"CFBundleShortVersionString":@"9.9.9",@"CFBundleVersion":@"1"};
     assert(!TIOOTARayNeoHost());assert(Allowed(Frame(4,@{@"Mode":@2},nil),@"fixture-peer")==!TIOOTAFlashBuild());
     Host=full;Image=pinned;
-    // The export panel's guard row: no flash authorization open, so the gate row is locked.
     assert(![TIOOTAFlashStatus()[@"authorized"] boolValue]);
-    assert([TIOFirmwareExportSafetyModelFull(YES,YES,[TIOOTAFlashStatus()[@"authorized"] boolValue],Prefs)[@"guardKey"] isEqual:@"fwexport.guard.locked"]);
-    assert([TIOFirmwareExportSafetyModelFull(YES,NO,NO,Prefs)[@"guardKey"] isEqual:@"fwexport.guard.waiting"]);
     PreparationStops();
     NSLog(@"PASS: " TFH_NAME " full host: stage 0 in every flag set, %lu frame shapes, only the empty reads and the exact size query pass; type 4 Mode 1-4 and frames 5-7 refused; near-miss full hosts take the same gate and are refused authorization; flash build %s; sweep=%@%s",
         (unsigned long)Checked,TIOOTAFlashBuild()?"on":"off",Digest(sweep),argc==3?"; real " TFH_NAME " Runner profile":"");

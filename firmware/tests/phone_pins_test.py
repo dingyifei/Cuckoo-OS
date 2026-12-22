@@ -43,6 +43,14 @@ def plant_tag(root,label,record):
     path=Path(root)/'firmware/build-inputs.json';path.parent.mkdir(parents=True,exist_ok=True);path.unlink(missing_ok=True)
     if record is not None:path.write_text(json.dumps(record))
     git(root,'add','-A','firmware');git(root,'commit','-q','--allow-empty','-m',label);git(root,'tag','-a','-m',label,'fw/'+label.lower());path.unlink(missing_ok=True)
+def plant_sources(fw,spec):
+    """The scratch tree at fw gets this tree's build.py and, at every path that a build's identity covers (build.py build_input_identity),
+    a made-up source file; the animation asset is the real one. tree_identity(fw,spec) is then what a build of it writes down."""
+    shutil.copy(FW/'build.py',fw/'build.py');build=load(fw/'build.py','plant_sources_build')
+    for name in build.unit_paths(spec)+['link.ld','trampolines.S','ImageWireFormat.h','src/firmware_profile.h']:
+        path=fw/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text('made-up '+name+'\n')
+    (fw/'baseline').mkdir(exist_ok=True);shutil.copy(FW/'baseline/animation-frames.l8',fw/'baseline')
+def tree_identity(fw,spec):return load(fw/'build.py','tree_identity_build').tree_identity(spec)
 def former_deny_list():
     """The ZIPs that a typed list in tools/phone_pins.py refused before the tag rule, read from that file at fw/tmg27, the last release with the list."""
     text=subprocess.run(['git','-C',str(FW.parent),'show','refs/tags/fw/tmg27:firmware/tools/phone_pins.py'],check=True,capture_output=True,text=True).stdout
@@ -152,13 +160,13 @@ def candidates(release,recorded,zip_path,own):
     with its record beside it."""
     with tempfile.TemporaryDirectory(prefix='phone-pins-candidate-') as tmp:
         tmp=Path(tmp);fw=tmp/'firmware';inputs=Path(os.environ['TURBO_INPUTS']);git(tmp,'init','-q');plant_tag(tmp,'TMG27',recorded);(fw/'tools').mkdir()
-        for file in ('tools/phone_pins.py','build.py'):shutil.copy(FW/file,fw/file)
+        shutil.copy(FW/'tools/phone_pins.py',fw/'tools');plant_sources(fw,recorded)
         build=load(FW/'build.py','phone_pins_candidate_build');opened=build.without_outputs(recorded);made=json.loads(json.dumps(recorded))
         zip_spec=release['packages'][0]['zip'];good=zip_path.read_bytes();name=zip_path.name.replace('TMG27',own)
         def built(folder,raw=good,record=made,name=name):
             folder=tmp/folder;folder.mkdir();(folder/name).write_bytes(raw)
             if record is not None:(folder/'build-inputs.pinned.json').write_text(json.dumps(record))
-            return str(folder)
+            (folder/'identity.sha256').write_text(identity+'\n');return str(folder)
         def tree(spec,label=own):(fw/'build-inputs.json').write_text(json.dumps(spec));(fw/'RELEASE').write_text(label+'\n')
         def candidate(label=own,**first):
             r=copy.deepcopy(release);r['packages'][0]={'label':label,'acceptCurrent':['1.0.7.22'],**first};return r
@@ -171,7 +179,7 @@ def candidates(release,recorded,zip_path,own):
             code,out,err=run(releases,*argv);assert code==0 and want in out,(argv,code,out,err);return out
         def no(text,releases,*argv):
             code,out,err=run(releases,*argv);assert code==1 and not out and text in err,(argv,code,out,err)
-        both={'c41':release,'c42':candidate()};tree(opened)
+        both={'c41':release,'c42':candidate()};tree(opened);identity=tree_identity(fw,opened)
         # Where the TMG ZIP comes from follows from the label alone; two candidates of one label are both built, never looked up.
         assert ok('',both,'--source','c41')=='released\n' and ok('',{**both,'c43':candidate()},'--source','c42')==ok('',{**both,'c43':candidate()},'--source','c43')=='tree\n'
         # Another label, a released label without its zip, an emulator-only tree and an unknown release are refused by --source, and in
@@ -218,6 +226,8 @@ def candidates(release,recorded,zip_path,own):
                 ('built from other inputs',{'record':{**made,'moduleVA':'0x0'}}),('No such file',{'name':zip_path.name}),('No such file',{'name':name.replace(own,own+'-INJECT-3')}),
                 ('nuttx_bth.bin is not the BTH image',{'raw':stock,'record':named(stock)}))):
             no(text,both,*make(built('bad%d'%i,**args)))
+        # Nor does a build of this tree as it was before a source file changed.
+        source=fw/'link.ld';was=source.read_text();source.write_text(was+'changed\n');no('was built from other sources than this tree holds now',both,*make(folder));source.write_text(was)
         # A zip typed under a label that is not released: refused in an open tree, and in one that records a release unless it is that very
         # ZIP. Even then only the build gives the pins, and it must be the recorded ZIP.
         typed={**both,'c42':candidate(zip={**zip_spec,'input':'tmg28/x.zip'})}
@@ -410,8 +420,9 @@ def main():
         for call in (pp.tag_name,pp.tag_record):refused_with(lambda:call(label),'tag of '+repr(label),'not a release label')
     assert pp.tag_record('TMG240') is None and pp.tag_record('1.0.7.22.999') is None
     # A tag's record comes from git's clear answers only, and from this repository only. In a scratch repository: a tag with a record, a tag
-    # from before the single tree (it records no ZIP), no tag; a record that is no JSON object, a tag on something else and a folder
-    # that is no repository are errors, never "no tag". A caller's GIT_DIR changes nothing.
+    # from before the single tree (it records no ZIP), no tag; a record that is no JSON object, a tag on something else, a ref file that
+    # is empty, broken or cannot be read and a folder that is no repository are errors, never "no tag". A caller's GIT_DIR changes nothing, and
+    # neither does a local replacement of the record (git replace).
     with tempfile.TemporaryDirectory(prefix='phone-pins-tags-') as tmp,tempfile.TemporaryDirectory(prefix='phone-pins-no-repo-') as none:
         git(tmp,'init','-q');plant_tag(tmp,'TMG1',None);plant_tag(tmp,'TMG2',{'archive':{'sha256':'a'*64}});plant_tag(tmp,'TMG3',[1]);plant_tag(tmp,'1.0.7.22.2',{'archive':{'sha256':'b'*64}})
         git(tmp,'tag','fw/tmg4','refs/tags/fw/tmg2:firmware/build-inputs.json')
@@ -421,8 +432,14 @@ def main():
             refused_with(lambda:pp.tag_record('TMG3',tmp),'a record that is a list','fw/tmg3: firmware/build-inputs.json is not an object')
             refused_with(lambda:pp.tag_record('TMG4',tmp),'a tag on a file','fw/tmg4: git ls-tree failed')
             refused_with(lambda:pp.tag_record('TMG27',none),'a folder that is no repository','fw/tmg27: git show-ref failed')
+            for label,content,mode in (('TMG5',b'',0o644),('TMG6',b'garbage\n',0o644),('TMG7',b'x',0)):
+                ref=Path(tmp)/'.git/refs/tags/fw'/label.lower();ref.write_bytes(content);ref.chmod(mode)
+                refused_with(lambda:pp.tag_record(label,tmp),'a broken ref file','fw/%s: git show-ref failed (exit 1), so the release tag cannot be read'%label.lower())
+                ref.unlink();assert pp.tag_record(label,tmp) is None
         finally:
             os.environ.pop('GIT_DIR') if was is None else os.environ.update(GIT_DIR=was)
+        git(tmp,'replace','refs/tags/fw/tmg2:firmware/build-inputs.json','refs/tags/fw/1.0.7.22.2:firmware/build-inputs.json');pp._TAG_RECORDS.clear()
+        assert pp.tag_record('TMG2',tmp)=={'archive':{'sha256':'a'*64}}
         path=os.environ['PATH'];os.environ['PATH']=none
         try:refused_with(lambda:pp.tag_record('TMG5',tmp),'no git to ask','git')
         finally:os.environ['PATH']=path
@@ -470,6 +487,8 @@ def main():
         ('an open tree',                'TMG28',tree_inputs,  opened,       tmg27.replace('27','28'),good,'as build-inputs.pinned.json beside it records',tree_inputs),
         ('an open tree, no record',     'TMG28',tree_inputs,  opened,       tmg27.replace('27','28'),good,ValueError('this tree records no build')),
         ('an open tree, other record',  'TMG28',tree_inputs,  opened,       tmg27.replace('27','28'),good,ValueError('not the ZIP that build-inputs.pinned.json beside it records'),other_archive),
+        ('an open tree, other sources', 'TMG28',tree_inputs,  opened,       tmg27.replace('27','28'),good,ValueError('built from other sources than this tree holds now'),tree_inputs,'0'*64),
+        ('an open tree, no identity',   'TMG28',tree_inputs,  opened,       tmg27.replace('27','28'),good,ValueError('built from other sources than this tree holds now'),tree_inputs,None),
         ('an open tree, other inputs',  'TMG28',tree_inputs,  opened,       tmg27.replace('27','28'),good,ValueError('built from other inputs'),{**tree_inputs,'stockZIP':'0'*64}),
         ('a released label, open tree', 'TMG27',tree_inputs,  opened,       tmg27,good,"as fw/tmg27's build-inputs.json records",other_archive),
         ('the same, a changed build',   'TMG27',other_archive,opened,       tmg27,good,ValueError('TMG27 is released, so a changed tree needs the next label'),tree_inputs),
@@ -478,9 +497,11 @@ def main():
         ('an emulator-only tree',       'EMU-ONLY-X',tree_inputs,{**tree_inputs,'emuOnly':True},tmg27,good,'emulator-only tree: nothing for the phone')):
         with tempfile.TemporaryDirectory(prefix='phone-pins-tree-') as tmp:
             tmp=Path(tmp);git(tmp,'init','-q');plant_tag(tmp,'TMG27',tag);(tmp/'firmware/tools').mkdir();(tmp/'build').mkdir()
-            for file in ('tools/phone_pins.py','build.py'):shutil.copy(FW/file,tmp/'firmware'/file)
+            shutil.copy(FW/'tools/phone_pins.py',tmp/'firmware/tools');plant_sources(tmp/'firmware',tree_inputs)
             (tmp/'firmware/build-inputs.json').write_text(json.dumps(tree));(tmp/'firmware/RELEASE').write_text(label+'\n');(tmp/'build'/name).write_bytes(raw)
-            for record in beside:(tmp/'build/build-inputs.pinned.json').write_text(json.dumps(record))
+            if beside:   # what the build wrote beside its ZIP: its record, and the identity of its sources (another one, or none)
+                (tmp/'build/build-inputs.pinned.json').write_text(json.dumps(beside[0]));identity=(beside+[tree_identity(tmp/'firmware',tree)])[1]
+                if identity:(tmp/'build/identity.sha256').write_text(identity+'\n')
             copy_pp=load(tmp/'firmware/tools/phone_pins.py','phone_pins_tree_copy');out,err=io.StringIO(),io.StringIO()
             with contextlib.redirect_stdout(out),contextlib.redirect_stderr(err):code=copy_pp.main(['--tree',str(tmp/'build')])
             if isinstance(want,str):assert code==0 and out.getvalue().startswith('PHONEPINS_TREE_OK ') and want in out.getvalue(),(why,out.getvalue(),err.getvalue())

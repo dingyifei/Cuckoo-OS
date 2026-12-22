@@ -3,6 +3,7 @@
 container (run.sh runs the command on the host) and for build.py, which writes down every file and the stock ZIP it was given:
 - the commit comes from the script's own repository, also when it is called in another checkout with GIT_DIR pointing there;
 - a changed, an untracked and an ignored file of the working tree do not get in, nor does a local replacement of a git object;
+- git attributes and settings of this computer that change an exported file, or leave one out, stop the run before the build;
 - the stock ZIP is the commit's own (its folder in the repository, else the one its build.py names), and 1.0.5.5's for a record with no base;
 - an unknown commit, a missing stock ZIP, a failing build and a taken OUT stop the run, and the export is removed every time.
 Without --ref the script builds the working tree as it is. No container, no device."""
@@ -62,9 +63,19 @@ def main():
         bad('option','no commit --all','--ref','--all',status=2);bad('base','bad stock base in bad','--ref','bad')
         bad('fails','stand-in build failed','--ref','v3',env={'T_FAIL':'1'},ran=True)
         (inputs/'named-by-build-py.zip').rename(inputs/'kept.zip');bad('stock','the stock ZIP of v3 was not found','--ref','v3');(inputs/'kept.zip').rename(inputs/'named-by-build-py.zip')
+        # Attributes and settings outside the commit: git status shows nothing of them, and git archive follows them.
+        info=repo/'.git/info/attributes';info.parent.mkdir(exist_ok=True);info.unlink(missing_ok=True)
+        for name,file,text,setting in (('line-ends','firmware/build.py','firmware/build.py text eol=crlf\n',()),('left-out','firmware/src/a.c','firmware/src/** export-ignore\n',()),
+                                       ('user-file','firmware/build.py','* text eol=crlf\n',('core.attributesFile',str(tmp/'user-attributes'))),('autocrlf','firmware/build.py','',('core.autocrlf','true'))):
+            path=Path(setting[1]) if name=='user-file' else info;path.write_text(text)
+            if setting:git(repo,'config',*setting)
+            bad(name,'the export is not what the commit holds: ','--ref','v3',status=1);code,log,seen=run(name,'--ref','v3');assert file in log,(name,log)
+            if setting:git(repo,'config','--unset',setting[0])
+            path.unlink()
+        good('no-attributes','v3','three','the stock ZIP of the inputs folder')
         (tmp/'out/taken').mkdir();bad('taken','choose a fresh output directory','--ref','v3',status=2)
         # Without --ref: the working tree, changes and all, in no export.
         code,log,seen=run('tree');assert code==0 and seen['files']=={'src/a.c':'changed','src/b.h':'untracked','src/c.inc':'ignored'},(code,log,seen)
         assert git(repo,'status','--porcelain').split()==['M','firmware/src/a.c','??','firmware/src/b.h'],'the working tree was touched'
-    print("PASS build.sh --ref: the commit's own files, stock ZIP and pins from the script's own repository; no change, untracked or ignored file, no other checkout or GIT_DIR, no replaced object; every failure stops and removes the export; without --ref the working tree")
+    print("PASS build.sh --ref: the commit's own files, stock ZIP and pins from the script's own repository; no change, untracked or ignored file, no other checkout or GIT_DIR, no replaced object, no file that attributes outside the commit change; every failure stops and removes the export; without --ref the working tree")
 if __name__=='__main__':main()

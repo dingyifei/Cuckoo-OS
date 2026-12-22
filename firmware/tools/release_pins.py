@@ -47,8 +47,9 @@ build = pp.load_build()
 
 
 def git(*args):
+    """git's answer. A git that warns gives none: a tag it cannot read is a warning and is left out of the list."""
     r = pp.git(ROOT, *args)
-    if r.returncode:
+    if r.returncode or r.stderr.strip():
         raise ValueError('git %s failed: %s' % (args[0], r.stderr.decode(errors='replace').strip()))
     return r.stdout.decode()
 
@@ -112,6 +113,10 @@ def open_label(label):
 def clean_head(why):
     if git('status', '--porcelain', '--untracked-files=all'):
         raise ValueError('the tree has changes or untracked files' + why)
+    # git status says nothing about a file marked assume-unchanged (a lower-case letter in this list) or skip-worktree (S).
+    hidden = [row for row in git('ls-files', '-v').splitlines() if row[0].islower() or row[0] == 'S']
+    if hidden:
+        raise ValueError('git is told to ignore changes to %s (git update-index --no-assume-unchanged --no-skip-worktree)%s' % (', '.join(row[2:] for row in hidden), why))
     return git('rev-parse', 'HEAD').strip()
 
 

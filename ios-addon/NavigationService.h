@@ -40,7 +40,7 @@ enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the 
 @end
 
 // Posted on the main thread when a trip starts, ends or arrives, when it loses or regains the glasses, and at most once
-// a second while its numbers change. Other screens read -summary; code that cannot link the service (the tray) reads the
+// a second while its numbers change. Other screens read -summary; code that cannot link the service (MusicPlayer.m) reads the
 // userInfo described in NavigationNotice.h, under the same name.
 extern NSString *const TIONavigationServiceDidChangeNotification;
 typedef NS_ENUM(NSInteger,TIONavigationGlasses){TIONavigationGlassesNone,TIONavigationGlassesConnected,TIONavigationGlassesReconnecting,TIONavigationGlassesLost};

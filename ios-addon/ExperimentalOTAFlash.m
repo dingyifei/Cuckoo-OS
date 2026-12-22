@@ -124,7 +124,7 @@ static NSDictionary *TeleprompterSnapshot(id args){
 // Walks root/components with O_NOFOLLOW at every step, so no component can be
 // a symlink at open time, then checks the file on the descriptor it opened.
 // Accepted window: the plugin opens the path again after this check. Only the
-// app writes under its container (UIFileSharingEnabled is false on both hosts),
+// app writes under its container (UIFileSharingEnabled is false in RayNeo's app),
 // and the glasses-side receiver is the backstop for anything swapped in between.
 static BOOL TeleprompterFileOK(NSString *root,NSArray<NSString *> *components,NSString *path){
     struct stat ls,fs;

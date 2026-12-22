@@ -76,9 +76,9 @@ static void Text(void) {
     Equal(TIOReplyLanguageInstruction(@"zh"),@"Reply in Simplified Chinese.");
     Equal(TIOReplyLanguageInstruction(@"en"),@"Reply in English.");
 }
-// The full host's firmware wizard says to tap Start install in RayNeo once a flash is authorized, and the firmware export
-// page is on both hosts. So no text forbids Start install without saying when it holds: for an export, or while the
-// guard is not installed (fwexport.guard.off.detail, which is true on either host).
+// The firmware wizard says to tap Start install in RayNeo once a flash is authorized. The firmware export page, which only the
+// download-only host has, forbids that tap. So no text forbids Start install without saying when it holds: for an export, or
+// while the guard is not installed (fwexport.guard.off.detail).
 static void StartInstallWording(void) {
     NSRegularExpression *forbid=[NSRegularExpression regularExpressionWithPattern:/*i18n:keep*/@"(never|do not|don't) tap .?Start install|(不要|绝不要|请勿|别)点.?开始安装" options:NSRegularExpressionCaseInsensitive error:NULL];
     NSUInteger forbidding=0;

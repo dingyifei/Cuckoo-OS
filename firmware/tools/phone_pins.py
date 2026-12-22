@@ -49,9 +49,10 @@ Output (--write DIR / --check DIR):
 
 --tree BUILD checks a build of this tree (the folder toolchain/build.sh wrote, plain or with --ref) by the same rule: a released
 label must still build the ZIP its tag records; a tree that records a release, the ZIP it records; and an open tree's ZIP must be
-the one its build wrote down beside it (build-inputs.pinned.json), from this tree's inputs. With --release cN --out DIR it then
-makes the pins of release cN from that build: every check of a release's packages, on the built ZIP and on the stock ZIP, and the
-two output files for that release alone in the new folder DIR. This is the only way to pins for a ZIP that has no release tag.
+the one its build wrote down beside it (build-inputs.pinned.json), from this tree's inputs and its sources as they are now. With
+--release cN --out DIR it then makes the pins of release cN from that build: every check of a release's packages, on the built ZIP
+and on the stock ZIP, and the two output files for that release alone in the new folder DIR. This is the only way to pins for a ZIP
+that has no release tag.
 
 Every version literal of the phone's OTA path comes from these macros: the accepted current OsVersion, the feed's
 query classifier, the type-5 OtaVersion, the official folder name, the feed's versionName/versionCode/download name,
@@ -127,8 +128,9 @@ _TAG_RECORDS = {}
 
 
 def git(root, *args):
-    """git in the repository at root and no other: a GIT_DIR or another GIT_* variable of the caller is not passed on."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    """git in the repository at root and no other: a GIT_DIR or another GIT_* variable of the caller is not passed on. It reads
+    the objects themselves: a local replacement (git replace) would change a tag's record or what HEAD holds without a trace."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')} | {'GIT_NO_REPLACE_OBJECTS': '1'}
     return subprocess.run(['git', '-C', str(root), *args], capture_output=True, env=env)
 
 
@@ -136,7 +138,7 @@ def tag_record(label, root=None):
     """The build record (firmware/build-inputs.json) of the label's release tag, read from git in the repository at
     root (default: this tree's). None: there is no such tag. {}: the tag has no such file (the tags before the single
     tree), so it records no ZIP. Everything but a clear answer fails the caller: a git that cannot run, a folder that is no
-    repository, a record that cannot be read."""
+    repository, a tag that is there but cannot be read (an empty or broken ref file), a record that cannot be read."""
     root = Path(root or ROOT)
     tag = tag_name(label)
     key = (str(root), tag)
@@ -150,7 +152,8 @@ def tag_record(label, root=None):
                     tag, args[0], r.returncode, r.stderr.decode(errors='replace').strip()))
             return r
         record = None
-        if ask('show-ref', '--quiet', '--verify', ref, answers=(0, 1)).returncode == 0:   # 1: no such tag
+        # --exists: 2 is "no such tag", and 1 a ref that could not be looked up. --verify gives 1 for both.
+        if ask('show-ref', '--exists', ref, answers=(0, 2)).returncode == 0:
             record = {}
             if ask('ls-tree', '--full-tree', '--name-only', ref, path).stdout.strip():
                 record = json.loads(ask('show', ref + ':' + path).stdout)
@@ -559,7 +562,7 @@ def tree_build(folder, build=None):
     label = release_label()
     path = Path(folder)/build.archive_name()
     raw = path.read_bytes()
-    # An open tree records no ZIP; then it is the record that its build wrote beside the ZIP, from this tree's inputs.
+    # An open tree records no ZIP; then it is the record that its build wrote beside the ZIP, from this tree's inputs and sources (build_record).
     made = build.build_record(path, spec)
     record, where = label_record(label, made, label)
     if record is made and not build.recorded(spec):
