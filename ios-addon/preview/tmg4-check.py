@@ -916,8 +916,8 @@ CONFIRM_SCREENS={'confirm-capture':{'en':('Save Lifelog text?','Make sure everyo
                                  'zh-Hans':('恢复内置顺序？','眼镜将恢复内置的入口顺序，并显示全部入口。','恢复','取消')}}
 INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','Hermes','Web search','About me','Read answers aloud','Pause music','Save Lifelog text','Conversation memory'],'Done'),
                                'zh-Hans':('设置',['回答方式','自有模型','Hermes','联网搜索','关于我','朗读回答','暂停音乐','保存智记文字','对话上下文'],'完成')},
-              'info-hermes':{'en':('Hermes',['What it does','What is sent','Long tasks','Permission','Setting it up'],'Done'),
-                             'zh-Hans':('Hermes',['它做什么','会发送什么','耗时的任务','征求同意','如何设置'],'完成')},
+              'info-hermes':{'en':('Hermes',['What it does','What is sent','Long tasks',"When Hermes can't answer",'Permission','Setting it up'],'Done'),
+                             'zh-Hans':('Hermes',['它做什么','会发送什么','耗时的任务','Hermes 无法回答时','征求同意','如何设置'],'完成')},
               'info-clenchLab':{'en':('Clench Lab',['Lab sessions'],'Done'),'zh-Hans':('咬合实验',['实验记录'],'完成')},
               'info-knowledge':{'en':('Knowledge & agents',['Connect your knowledge'],'Done'),'zh-Hans':('知识库与 Agent',['连接你的知识'],'完成')},
               'info-menuLayout':{'en':('Menu and wheel',['Layout','Wheel step','Fast turns','Tile order and visibility','Picture'],'Done'),'zh-Hans':('菜单与滚轮',['布局','滚轮步长','快速转动','入口顺序与显示','示意图'],'完成')},
@@ -1209,7 +1209,7 @@ def check_knowledge(screen,report,lang,stem):
 # The Hermes page (HermesUI.m) without and with a connection, with made-up tasks (PreviewFixtures.m), and the page of the one
 # that waits for an OK: screen -> the rows in their groups.
 HERMES_USE=['hermes-connection','hermes-answer','hermes-new']
-HERMES_SCREENS={'push-hermes':[HERMES_USE],'push-hermes-saved':[HERMES_USE],'hermes-tasks':[['hermes-task-0','hermes-task-1'],HERMES_USE,['hermes-answer-0','hermes-answer-1']],
+HERMES_SCREENS={'push-hermes':[HERMES_USE],'push-hermes-saved':[HERMES_USE],'hermes-tasks':[['hermes-task-0','hermes-task-1'],['hermes-waiting-0'],HERMES_USE,['hermes-answer-0','hermes-answer-1']],
                 'hermes-permission':[['hermes-question'],['hermes-command','hermes-detail','hermes-allow','hermes-deny'],['hermes-state','hermes-stop']],
                 'hermes-connection':[['kit-form-address','kit-form-key'],['kit-form-destructive-1']]}
 HERMES_WORDS={'en':{'unset':'Not set','needs':'Not set up','working':'Working on it…','ok':'Needs your OK','allow':'Allow once','deny':"Don't allow",'stop':'Stop','form':'Connection'},

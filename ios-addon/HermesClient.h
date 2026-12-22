@@ -63,6 +63,7 @@ FOUNDATION_EXPORT NSNotificationName const TIOHermesDidChangeNotification;
 #if TIO_UI_PREVIEW
 // A made-up task for the preview: in the background, or ended with an answer or a problem. Nothing is asked of any server.
 - (void)previewTask:(NSString *)question wants:(nullable TIOHermesNews *)wants answer:(nullable NSString *)answer problem:(TIOHermesProblem)problem;
+- (void)previewWaiting:(NSString *)question;   // and a made-up question that waits to be sent
 #endif
 @end
 

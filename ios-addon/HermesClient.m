@@ -392,6 +392,11 @@ static TIOHermesProblem ProblemOf(NSInteger status) {
     if(news)[self take:t news:news];else [self take:t event:TIOHermesEventBroken code:0 wait:0];   // a stream that ended early, or no state
 }
 #if TIO_UI_PREVIEW
+- (void)previewWaiting:(NSString *)question {
+    TIOHermesTask *t=[TIOHermesTask new];t->_question=question;t->_asked=NSDate.date;t->_body=TIOHermesStartBody(question,t->_asked,nil);
+    t->_base=_address();t->_requestKey=NSUUID.UUID.UUIDString;t->_conversation=@"preview";
+    t->_run=TIOHermesRestoreWaiting(_rules,_clock(),0,false);t->_run.open=true;t->_run.lastByte=1e15;[_live addObject:t];   // a start that never ends
+}
 - (void)previewTask:(NSString *)question wants:(TIOHermesNews *)wants answer:(NSString *)answer problem:(TIOHermesProblem)problem {
     TIOHermesTask *t=[TIOHermesTask new];t->_question=question;t->_asked=NSDate.date;t->_wants=wants;t->_problem=problem;
     TIOHermesNews *end=[TIOHermesNews new];end.event=TIOHermesEventDone;end.text=answer;[t.answer take:end];

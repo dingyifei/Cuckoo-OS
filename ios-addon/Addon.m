@@ -653,7 +653,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
         TIOKitRunningItem *item=[TIOKitRunningItem itemWithSymbol:@"timer" title:TIOText(@"hub.row.focus") detail:TIOHubValue(@"focus",focus) end:nil];
         item.open=^{[weak openKey:@"focus"];};item.identifier=@"hub-running-focus";[items addObject:item];
     }
-    [items addObjectsFromArray:TIOHermesStrips(Hermes(),self)];
+    [items addObjectsFromArray:TIOHermesStrips(Hermes(),self,^{[weak openKey:@"hermes"];})];
     return items;
 }
 // Home while it is on screen: the strips and the tiles' state lines change in place, never by a table reload, at most
