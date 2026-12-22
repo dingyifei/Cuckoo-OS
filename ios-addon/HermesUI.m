@@ -114,9 +114,9 @@ static void AskToStop(UIViewController *from,TIOHermesTask *task) {
     TIOConfirm(from,TIOText(@"hermes.stop.title"),TIOText(@"hermes.stop.message"),TIOText(@"hermes.stop"),YES,^{[task stop];});
 }
 
-// The page of the question goes with it.
+// The page of the question goes with it. Hermes may take the question before that is answered, and then its run is stopped.
 static void AskToDelete(UIViewController *from,TIOHermesTask *task) {
-    TIOConfirm(from,TIOText(@"hermes.delete.title"),TIOText(@"hermes.delete.message"),TIOText(@"hermes.delete"),YES,^{if(task.phase!=TIOHermesWaiting)return;[task stop];[from.navigationController popViewControllerAnimated:YES];});
+    TIOConfirm(from,TIOText(@"hermes.delete.title"),TIOText(@"hermes.delete.message"),TIOText(@"hermes.delete"),YES,^{if(task.phase==TIOHermesEnded)return;[task stop];[from.navigationController popViewControllerAnimated:YES];});
 }
 
 // What was asked, what Hermes wants before it goes on, the whole answer, and Stop.
