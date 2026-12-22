@@ -101,16 +101,8 @@ static const TIOHubRowDefinition Rows[] = {
     {@"featureCodes", @"list.bullet.rectangle", 3, @"developer", TIOHubGroupTools, @"", TIOFeature_base},
 };
 
-static NSString *FirmwareCode(void) {
-    id value = [NSBundle.mainBundle objectForInfoDictionaryKey:@"TIOExperimentalOTABuild"];
-    if (![value isKindOfClass:NSString.class]) return TIO_FW_DEFAULT_NAME;
-    NSRegularExpression *pattern = [NSRegularExpression regularExpressionWithPattern:@"^TMG[0-9]+$" options:0 error:NULL];
-    NSString *code = value;
-    return [pattern firstMatchInString:code options:0 range:NSMakeRange(0, code.length)] ? code : TIO_FW_DEFAULT_NAME;
-}
-
 static NSDictionary *RowDictionary(const TIOHubRowDefinition *row, NSString *page, TIOHubGroup group) {
-    NSString *code = [row->key isEqualToString:@"experimentalOTA"] ? FirmwareCode() : row->code;
+    NSString *code = [row->key isEqualToString:@"experimentalOTA"] ? TIO_FW_DEFAULT_NAME : row->code;
     NSString *title = TIOText([@"hub.row." stringByAppendingString:row->key]);
     return @{@"key":row->key, @"title":title, @"icon":row->icon, @"tint":@(row->tint), @"page":page, @"group":@(group), @"code":code};
 }

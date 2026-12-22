@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import "ResearchCatalog.h"
+#import "FirmwarePins.h"
 #import "TIOLanguage.h"
 #include <assert.h>
 
@@ -112,9 +113,7 @@ static void CheckFullStructure(NSString *profile) {
     assert(TIOHubPathToPage(@"unknown", profile) == nil && TIOHubSectionsForProfile(@"unknown", profile).count == 0);
     assert(TIOHubPageOfKey(@"unknown", profile) == nil);
     // The firmware row's code is the bundled build's name; Feature codes lists it with the other codes.
-    NSRegularExpression *firmware = [NSRegularExpression regularExpressionWithPattern:@"^TMG[0-9]+$" options:0 error:NULL];
-    NSString *otaCode = RowForKey(catalog, @"experimentalOTA")[@"code"];
-    assert([firmware numberOfMatchesInString:otaCode options:0 range:NSMakeRange(0,otaCode.length)] == 1);
+    assert([RowForKey(catalog, @"experimentalOTA")[@"code"] isEqualToString:TIO_FW_DEFAULT_NAME]);
     assert([RowForKey(catalog, @"camera")[@"code"] isEqualToString:@"TCM1"] && ![RowForKey(catalog, @"mode")[@"code"] length]);
     // Only the Labs group has a footer; untitled groups are the tiles, Glasses' and Settings' last groups and the
     // download-only list.

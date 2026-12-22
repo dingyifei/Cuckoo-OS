@@ -2,6 +2,7 @@
 """Check the WP5 preview matrix produced by wp5-screens.sh."""
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -79,9 +80,11 @@ STOPPED = 'unexpected slice'   # the failed fixture's failure (OTAWizardModel.m)
 
 
 def firmware_name():
-    """The TMG package this build installs (FirmwarePins.h): the wizard's subtitle and card name it."""
-    match = re.search(r'@"name":@"(TMG[0-9]+)"', (Path(__file__).resolve().parent.parent / 'FirmwarePins.h').read_text())
-    return match.group(1) if match else '(no TMG package in FirmwarePins.h)'
+    """The build of our firmware that this preview installs: the wizard's subtitle and card name it. It is the first package of
+    the release that preview/build.sh builds: TIO_RELEASE, or the newest that lists its ZIP."""
+    releases = json.loads((Path(__file__).resolve().parent.parent / 'releases.json').read_text())['releases']
+    name = os.environ.get('TIO_RELEASE') or max((n for n in releases if 'zip' in releases[n]['packages'][0]), key=lambda n: int(n[1:]))
+    return releases[name]['packages'][0]['label']
 
 
 def check_step_one(name, case, lang, report, primary, failures):

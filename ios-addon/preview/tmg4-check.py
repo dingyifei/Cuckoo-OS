@@ -351,7 +351,7 @@ def check_layout(screen,report,lang,stem,size):
         # the layout's own line says Not read.
         unread=wheel[0]=='unread'
         assert footer==('' if unread else w['carousel']),'Carousel greyed: why, and only when the firmware is known'+tag+': '+footer
-        assert not re.search(r'TMG[0-9]',footer),'a release code in the footnote'+tag+': '+footer
+        assert not re.search(r'TMG[0-9]|1\.0\.7\.22\.[0-9]',footer),'a release code in the footnote'+tag+': '+footer
     now=screen.startswith('layout-10722');footerAny=now or screen=='layout-unknown'
     assert sections[2]['footer']==(MENU_FOOTER_ANY[lang] if footerAny else w['footer']),'wheel footer'+tag+': '+sections[2]['footer']
     # The layout's save line under the segments: one element that names the layout and its state; Retry only when not saved or not read.
@@ -965,7 +965,7 @@ def check_info(screen,report,lang,stem):
     bar=[f for f in report['kit'] if f.get('bar')];assert [f['id'] for f in bar]==['info-done'] and bar[0]['label']==done,'Done'+tag
     text=' '.join(t for _,t in found)+' '+' '.join(bodies.values())
     # No release name either (TMG8): the help says "newer firmware". Codes are matched next to Chinese text too, where \b sees no boundary.
-    assert not re.search(r'\bhub\.[a-z]',text) and not re.search(r'(?<![A-Za-z0-9])T[A-Z]{2}[0-9](?![A-Za-z0-9])|TMG[0-9]',text),'no key, feature code or release name'+tag
+    assert not re.search(r'\bhub\.[a-z]',text) and not re.search(r'(?<![A-Za-z0-9])T[A-Z]{2}[0-9](?![A-Za-z0-9])|TMG[0-9]|1\.0\.7\.22\.[0-9]',text),'no key, feature code or release name'+tag
     assert (han(text) if lang=='zh-Hans' else not han(text)),'language'+tag
 # The Camera remote page (camera-v1/CameraUI.m): screen -> state. push-camera is the page as opened, camera-running the
 # camera on (Take photo and Stop), camera-stopped after the app went to the background (the glasses still hold the link),

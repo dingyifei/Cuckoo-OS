@@ -41,17 +41,8 @@ static NSURL *StoreDirectory(void) {
 
 static NSDictionary *SelectedPackage(void) { return TIOOTAPackageAt(SelectedIndex()); }
 
-// The selected package's name: "Stock <base>" for the stock package, else the TMG label.
-static NSString *FirmwareName(void) {
-    NSDictionary *package=SelectedPackage();
-    if (![package[@"kind"] isEqual:@"TMG"]) return TIOOTAPackageDisplayName(package);
-    id candidate=[NSBundle.mainBundle objectForInfoDictionaryKey:@"TIOExperimentalOTABuild"];
-    if ([candidate isKindOfClass:NSString.class]) {
-        NSRegularExpression *pattern=[NSRegularExpression regularExpressionWithPattern:@"^TMG[0-9]+$" options:0 error:NULL];
-        if ([pattern numberOfMatchesInString:candidate options:0 range:NSMakeRange(0,[candidate length])]==1&&[candidate isEqual:package[@"name"]]) return candidate;
-    }
-    return TIOOTAPackageDisplayName(package);
-}
+// The selected package's name: "Stock <base>" for the stock package, else our release's label.
+static NSString *FirmwareName(void) { return TIOOTAPackageDisplayName(SelectedPackage()); }
 
 static NSString *StepName(NSInteger step) {
     return TIOText(step==1?@"ota.step.check":step==2?@"ota.step.download":@"ota.step.install");

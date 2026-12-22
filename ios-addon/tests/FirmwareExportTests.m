@@ -113,7 +113,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     // RayNeo's own ZIP, the release's stock package, is not one either.
     {NSUInteger stock=0;for(NSDictionary *p in TIO_FW_PACKAGES)if([p[@"kind"] isEqual:@"STOCK"]){stock++;assert(!TIOFirmwareExportTurboCandidate(p[@"zipSHA256"]));}assert(stock==1);}
     {NSError *e=nil;NSDictionary *h=TIOFirmwareExportHash([NSURL fileURLWithPath:leftZip],&e);assert(h&&!e);
-     if(argc>1)assert([TIOFirmwareExportTurboCandidate(h[@"sha256"]) hasPrefix:@"TMG"]);else assert(!TIOFirmwareExportTurboCandidate(h[@"sha256"]));}
+     if(argc>1)assert([TIOFirmwareExportTurboCandidate(h[@"sha256"]) isEqual:TIO_FW_DEFAULT_NAME]);else assert(!TIOFirmwareExportTurboCandidate(h[@"sha256"]));}
 
     // Hashes agree with independent tools, for a multi-chunk file, a small file and an empty file.
     for(NSString *rel in @[@"Library/Application Support/ota/fota_1762400000.bin",@"Library/Application Support/ota/Strix_OS_1.0.5.6.zip",@"Library/Application Support/ota/extracted_1762400000/res/empty.bin"]){
