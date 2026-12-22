@@ -749,7 +749,9 @@ static NSString *StopReason(NSDictionary *s){
             return;}
         if(!self.nearFix&&!self.nearWords&&!self.note&&now-self.nearSince>5){self.note=TIOText(@"nav.near.wait");[self changed];}
     }
-    if(now-self.nearSeen>(self.nearWords?kNearKeepOff:kNearKeep)){if(!self.nearWords)[r now:@"time-over"];[self endNearby:nil];return;}
+    if(now-self.nearSeen>(self.nearWords?kNearKeepOff:kNearKeep)){
+        if(!self.nearWords&&self.nearAsked&&now-self.nearAsked<=kNearAsk)[r now:@"time-over"]; // an older request that is still open keeps what held it up
+        [self endNearby:nil];return;}
     if(now-self.nearOffered>=1)[self nearFrame:now]; // between fixes: the phone turning, and the position growing old
 }
 // The glasses cut a line that is too wide, without a mark. Their estimate of a width (est_px in the firmware's nav_view.c), here at 16 px, the smallest size.

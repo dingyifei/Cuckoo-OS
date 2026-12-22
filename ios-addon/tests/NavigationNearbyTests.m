@@ -133,6 +133,14 @@ static void Requests(void){
     w=Fresh(YES,NO,&s);[s glassesAsked];[s endNearby];assert(Lists(@"ended-here")&&!List.why);w=Out(&s);[s setAreaAllowed:NO];assert(Lists(@"ended-here")&&!List.why);
     w=Out(&s);Plan(s,w,ModeWalk);[s startSimulated:YES mode:ModeWalk];assert(Lists(@"route")&&!List.why);Wait(s,w);NSUInteger starts=w.starts.count;[s glassesAsked];Wait(s,w);assert(w.starts.count==starts+1&&Lists(@"route route")&&!List.why);[s endTrip];
     w=Out(&s);PageUp(s,YES);PageUp(s,NO);w.now+=1799;[s tick];[s glassesAsked];assert(s.nearby&&Lists(@"no-answer shown"));w.now+=2;[s tick];assert(!s.nearby&&Lists(@"time-over shown")&&!List.why);
+    // The 30 minutes are the reason only of a request made in their last one. An older one keeps its own: the glasses' page never opened, or iOS still asks for location.
+    w=Out(&s);[s tick];assert(Lists(@"page-dark"));w.now+=1801;[s tick];assert(!s.nearby&&Lists(@"page-dark")&&!List.why);
+    w=Fresh(YES,NO,&s);w.locator.status=kCLAuthorizationStatusNotDetermined;[s glassesAsked];w.now+=1799;[s tick];assert(s.nearby&&List.why);w.now+=2;[s tick];assert(!s.nearby&&Lists(@"location-question")&&!List.why);
+    // The words that location is off end after 15 seconds without their page, and leave the reason too.
+    w=Fresh(YES,NO,&s);w.locator.status=kCLAuthorizationStatusDenied;Glasses=[@{@"active":@NO,@"busy":@YES} mutableCopy];[s glassesAsked];for(int i=0;i<16;i++){assert(s.nearby&&Lists(@"session-busy"));w.now+=1;[s tick];}assert(!s.nearby&&!w.starts.count&&Lists(@"session-busy")&&!List.why);
+    // Asked again after the page closed, and held for longer than a minute: that request is over, while the map waits for the next press.
+    w=Out(&s);PageUp(s,YES);PageUp(s,NO);w.now+=20;Glasses[@"busy"]=@YES;[s glassesAsked];for(int i=0;i<59;i++)See(s,w,Walk(0,5,5,90,1.4,0));assert(List.why&&Lists(@"session-busy shown"));
+    for(int i=0;i<11;i++)See(s,w,Walk(0,5,5,90,1.4,0));assert(s.nearby&&w.starts.count==1&&!List.why&&Lists(@"session-busy shown"));
     // Every reason was seen here but the one that never comes this far.
     [Reached addObject:@"other-glasses"];assert([Reached isEqual:[NSSet setWithArray:TIOMapRequestReasons()]]);
 }
