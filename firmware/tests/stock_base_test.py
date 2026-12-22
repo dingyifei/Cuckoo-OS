@@ -2,7 +2,7 @@
 and BTH come from different builds, refuses a stock ZIP whose package shape is not its base's, and refuses a tree whose
 addresses are on another base. The tree's own stock ZIP (1.0.7.22) and one of another base (1.0.6.11), which must be
 refused, are read for real from $TURBO_INPUTS, which must be exported. The address tables are held against their
-reviewed SHA-256 (tools/rebase_apply.py TABLE_SHA256)."""
+reviewed SHA-256 (tools/rebase_apply.py TABLE_SHA256), and so are the newOnly rows (NEW_ONLY_SHA256)."""
 from pathlib import Path
 import copy,hashlib,importlib.util,json,os,shutil,struct,tempfile,zipfile
 FW=Path(__file__).resolve().parents[1]
@@ -129,6 +129,17 @@ def main():
         refused(lambda:rebase.tree_state(tree,table),'edit %r with its kind flipped'%flipped)
         assert any(p.startswith('edit %r kind '%flipped) for p in rebase.problems(tree,table,base)),'kind flip of %r not reported'%flipped
         path.write_bytes(saved);assert rebase.tree_state(tree,table)==base
+        # newOnly rows are held to their reviewed hash. Two functions swapped in link.ld and in their rows agree with
+        # themselves and with the stock image, so only the hash catches them; a dropped block is caught too.
+        assert rebase.new_only_pin_problems(tree)==[];link=tree/'link.ld';linked=link.read_text();bi=json.loads(saved)
+        a,b=(next(r for r in bi['newOnly']['linkld'] if r['symbol']==s) for s in ('re_write','re_unlink'))
+        link.write_text(linked.replace('re_write = '+a['address'],'re_write = @').replace('re_unlink = '+b['address'],'re_unlink = '+a['address']).replace('@',b['address']))
+        for key in ('address','bytes','counterpart'):a[key],b[key]=b[key],a[key]
+        path.write_text(json.dumps(bi,indent=2)+'\n')
+        assert rebase.problems(tree,table,base)==[]==rebase.check_stock(tree,table,paths[BASE]),'the swap is caught before the hash'
+        assert ['not the reviewed ones' in p for p in rebase.new_only_pin_problems(tree)]==[True],'two swapped newOnly functions pass'
+        del bi['newOnly'];path.write_text(json.dumps(bi,indent=2)+'\n');assert rebase.new_only_pin_problems(tree)
+        path.write_bytes(saved);link.write_text(linked);assert rebase.tree_state(tree,table)==base
         # An address table with one byte changed is not the reviewed one, and a table with a wrong pad, format or rejected
         # rows is refused.
         assert rebase.table_pin_problems(tree)==[];target=rebase.active_table_path(tree);good=target.read_text()
@@ -141,5 +152,5 @@ def main():
         target.write_text(good)
     print('PASS stock base: %s (labels, defines, stock ZIP path and pins, module address), package shapes by name, cores of %s and a forged '
           'REV_INFO refused, tree wholly on its base, stale and unknown stock addresses and a flipped edit kind (%s) refused, address tables '
-          'at their reviewed hashes'%(BASE,OTHER,flipped))
+          'and newOnly rows at their reviewed hashes'%(BASE,OTHER,flipped))
 if __name__=='__main__':main()

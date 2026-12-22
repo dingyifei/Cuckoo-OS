@@ -1,7 +1,7 @@
 """Move the firmware tree between stock bases with the committed rebase table. Never connects to a device.
 
   python3 -I firmware/tools/rebase_apply.py --check            # the tree is wholly on build-inputs.json stockBase,
-                                                                #     and the tables are the reviewed ones
+                                                                #     and the tables and newOnly rows are the reviewed ones
   python3 -I firmware/tools/rebase_apply.py --check --stock ZIP # ... and its patch sites, trampoline prologues,
                                                                 #     shim literals and strings match that stock ZIP
   python3 -I firmware/tools/rebase_apply.py --write --to 1.0.5.12
@@ -77,6 +77,11 @@ TABLES = (('1.0.5.5', '1.0.5.12', 'rebase-1.0.5.5-to-1.0.5.12.json', 'turboio-re
 TABLE_SHA256 = {'rebase-1.0.5.5-to-1.0.5.12.json': '4c151b9546baea5630ec7f257c44c71b0bd28085d2214cd06033d30247fb7efd',
                 'rebase-1.0.5.12-to-1.0.6.11.json': '7559e606e2683941b172843f23a810fb839d024be395fb4191a1463b6519914b',
                 'rebase-1.0.6.11-to-1.0.7.22.json': 'a7bf7862b8e22bc1fe47d75f15f2ffef0077502db33d8cc61c85e4882cca18b9'}
+# The reviewed newOnly rows of build-inputs.json, by stock base (new_only_sha256). No table carries these rows, so no table
+# hash covers them, and the other checks only prove that a row agrees with itself. A reviewed new or changed row brings
+# its new hash here.
+NEW_ONLY_SHA256 = {'1.0.7.22': '427e35399fd8cd83f8eb3659671f73a917fc4861aeed5fc98c4bafe4ec5d0898'}
+NEW_ONLY_FIELDS = ('symbol', 'role', 'offset', 'address', 'before', 'pad', 'callee', 'context', 'entry', 'bytes')
 FLASH = 0x10190000
 DATA_RUNTIME = 0x18000000
 DATA_DESCRIPTOR = 0x674   # file offset of the .data copy descriptor: <3I src, end, dst
@@ -132,6 +137,24 @@ def table_pin_problems(fw=FW):
         if got != TABLE_SHA256.get(name):
             out.append('%s is not the reviewed table: sha256 %s, pinned %s' % (name, got, TABLE_SHA256.get(name)))
     return out
+
+
+def new_only_sha256(rows):
+    """SHA-256 over what the newOnly rows say about the stock image: base, stock AP, and per row its NEW_ONLY_FIELDS and
+    its counterpart's old address (None: no counterpart), sorted by name. Texts (what, routes, note) are left out."""
+    facts = [{**{k: r[k] for k in NEW_ONLY_FIELDS if k in r}, 'old': (r.get('counterpart') or {}).get('old')}
+             for part in ('linkld', 'edits') for r in rows.get(part, [])]
+    facts.sort(key=lambda r: (r.get('symbol', ''), r.get('role', '')))
+    return hashlib.sha256(json.dumps([rows.get('base'), rows.get('stockAP'), facts], sort_keys=True,
+                                     separators=(',', ':')).encode()).hexdigest()
+
+
+def new_only_pin_problems(fw=FW):
+    """build-inputs.json newOnly against the reviewed rows of the tree's base (NEW_ONLY_SHA256)."""
+    spec = json.loads((Path(fw)/'build-inputs.json').read_text())
+    got = new_only_sha256(spec['newOnly']) if 'newOnly' in spec else None
+    want = NEW_ONLY_SHA256.get(spec.get('stockBase'))
+    return [] if got == want else ['build-inputs.json newOnly rows are not the reviewed ones: sha256 %s, pinned %s' % (got, want)]
 
 
 def load_table(path=None, fw=FW):
@@ -621,7 +644,7 @@ def main():
         print(json.dumps({'stockBase': args.to, 'changed': changed}, indent=2))
         return
     base = args.base or json.loads((fw/'build-inputs.json').read_text()).get('stockBase')
-    left = table_pin_problems(fw) + problems(fw, table, base)
+    left = table_pin_problems(fw) + new_only_pin_problems(fw) + problems(fw, table, base)
     if args.stock and not left:
         left = check_stock(fw, table, args.stock)
     if left:

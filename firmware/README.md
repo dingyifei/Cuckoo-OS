@@ -48,7 +48,7 @@ L=$(tr '[:upper:]' '[:lower:]' <"$FW/RELEASE")    # the folder of the tree's lab
 cmp "$D/build/$ZIP" "$TURBO_INPUTS/$L/$ZIP"         # only once the repin's ZIP has been copied there
 ```
 
-- `rebase_apply.py --check --stock` confirms that the tree is wholly on its stock base: every patch site, `before` byte, prologue and address against the stock ZIP, and each address table against its reviewed SHA-256 (`TABLE_SHA256`). It takes under a second.
+- `rebase_apply.py --check --stock` confirms that the tree is wholly on its stock base: every patch site, `before` byte, prologue and address against the stock ZIP, each address table against its reviewed SHA-256 (`TABLE_SHA256`), and the `newOnly` rows of `build-inputs.json` against theirs (`NEW_ONLY_SHA256`). A reviewed new or changed `newOnly` row needs its new hash there; the failure prints it. It takes under a second.
 - `toolchain/build.sh OUT` runs `build.py --stock "$STOCK" --llvm-bin /opt/llvm/bin --out OUT` in the toolchain container. `OUT` must not exist yet.
 - A plain build asserts every pin in `build-inputs.json` and stops at the first mismatch. It writes the ZIP and `audit.json` to `--out`.
 - `sources`, `extras` and `bth.sources` list the compiled units by path only. Their bytes are pinned through the outputs: the build identity is compiled into the module, so a change to any source moves `moduleSHA256`, `APSHA256` and the ZIP pin, and a change to the Bluetooth module's code moves `bth.moduleSHA256` and `BTHSHA256`. `build.py` refuses a per-file `sha256` row.
