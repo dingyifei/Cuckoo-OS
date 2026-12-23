@@ -212,7 +212,8 @@ static void SidePage(void){
 }
 
 /* On the narrowest and a common phone, at the default text size and at the two largest ones below the accessibility sizes, no word of a block's
- * name is broken and no name is cut off. */
+ * name is broken and no name is cut off, and none is smaller than 12 pt. A shorter name stands in for a long one only where that has no room, and
+ * VoiceOver says the long one. */
 static void Names(void){
  static const double sizes[]={1,15.9/13,17.3/13};static const int widths[]={311,338};
  for(int zh=0;zh<2;zh++){
@@ -221,11 +222,13 @@ static void Names(void){
    if(!TIOBoardBlockName(type,arg).length||(tio_board_is_info(type)&&arg))continue;
    TIOBoardPage page={.grid=(uint8_t)grid};if(!tio_board_choose(&page,0,0,type,arg))continue;
    Larger=sizes[s];TIOBoardCanvas *canvas=[TIOBoardCanvas new];[canvas showPage:&page];canvas.frame=CGRectMake(0,0,widths[w],canvas.intrinsicContentSize.height);[canvas layoutIfNeeded];
-   TIOBoardCanvasCell *cell=canvas.accessibilityElements.firstObject;UILabel *name=cell.subviews.firstObject;[cell layoutIfNeeded];CHECK([name.text isEqual:TIOBoardBlockName(type,arg)]);
+   TIOBoardCanvasCell *cell=canvas.accessibilityElements.firstObject;UILabel *name=cell.subviews.firstObject;[cell layoutIfNeeded];NSString *whole=TIOBoardBlockName(type,arg);BOOL fits=YES;
+   for(NSString *word in [whole componentsSeparatedByString:@" "])if([word sizeWithAttributes:@{NSFontAttributeName:FontNow(TIODesignTextStyleFootnote)}].width>name.bounds.size.width)fits=NO;
+   CHECK([name.text isEqual:fits||type!=TB_BLK_COUNT||zh?whole:@"Alerts"]&&[cell.accessibilityLabel hasSuffix:whole]);
    NSDictionary *font=@{NSFontAttributeName:name.font};CGSize room=name.bounds.size;
    for(NSString *word in [name.text componentsSeparatedByString:@" "])if([word sizeWithAttributes:font].width>room.width){fprintf(stderr,"%s: %.1f in %.1f, grid %u, %d pt wide, text %.1f\n",word.UTF8String,[word sizeWithAttributes:font].width,room.width,grid,widths[w],13*Larger);CHECK(NO);}
    CGFloat high=[name.text boundingRectWithSize:CGSizeMake(room.width,CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin attributes:font context:nil].size.height;CHECK(high<=3*name.font.lineHeight+1&&high<=cell.bounds.size.height);
-   CHECK(name.font.pointSize>=9&&name.font.pointSize<=13*Larger+.1);
+   if(name.font.pointSize<12)fprintf(stderr,"%s: %.1f pt, grid %u, %d pt wide\n",name.text.UTF8String,name.font.pointSize,grid,widths[w]);CHECK(name.font.pointSize>=12&&name.font.pointSize<=13*Larger+.1);
   }
  }
  TIOSetUILanguageOverride(@"en");

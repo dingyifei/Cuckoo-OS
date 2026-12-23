@@ -304,7 +304,7 @@ static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
 @end
 @interface TIOBoardCanvasCell:UIControl
 @property(nonatomic) TBBlock place;
-/* The name in this font, or a smaller one where one of its words would not fit in a cell of this width and break. */
+/* The name in this font. Where one of its words would not fit in a cell of this width and break: the shorter name, and that smaller if it has to be. */
 - (void)fit:(CGFloat)width font:(UIFont *)font;
 @end
 @implementation TIOBoardCanvasCell{UILabel *_name;}
@@ -325,9 +325,15 @@ static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
  self.accessibilityIdentifier=[NSString stringWithFormat:@"board-cell-%u-%u",place.row,place.col];
  return self;
 }
+static BOOL Whole(NSString *name,UIFont *font,CGFloat room){
+ for(NSString *word in [name componentsSeparatedByString:@" "])if([word sizeWithAttributes:@{NSFontAttributeName:font}].width>room)return NO;
+ return YES;
+}
 - (void)fit:(CGFloat)width font:(UIFont *)font{
  CGFloat room=floor(width-2*TIOSpace1),size=font.pointSize;if(!_name||room<=0)return;
- for(NSString *word in [_name.text componentsSeparatedByString:@" "])while(size>1&&[word sizeWithAttributes:@{NSFontAttributeName:font}].width>room){size-=.5;font=[font fontWithSize:size];}
+ NSString *name=TIOBoardBlockName(_place.type,_place.arg);if(!Whole(name,font,room))name=TIOBoardBlockShort(_place.type,_place.arg);
+ while(size>1&&!Whole(name,font,room)){size-=.5;font=[font fontWithSize:size];}
+ if(![_name.text isEqual:name])_name.text=name;
  if(![_name.font isEqual:font])_name.font=font;
 }
 - (void)setHighlighted:(BOOL)highlighted{[super setHighlighted:highlighted];self.backgroundColor=TIODesignColor(highlighted?TIODesignColorAccentSoft:TIODesignColorBgSunken);}

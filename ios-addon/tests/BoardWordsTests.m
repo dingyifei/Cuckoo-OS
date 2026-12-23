@@ -220,6 +220,7 @@ static void Names(void) {
     NSMutableSet *names = [NSMutableSet new];
     for (unsigned i = 0; i < TIO_BOARD_INFO_KINDS; i++) { NSString *n = TIOBoardBlockName(tio_board_info_kinds[i], 0); Whole(n); [names addObject:n]; }
     Whole(TIOBoardBlockName(TB_BLK_COUNT, 0)); assert(names.count == TIO_BOARD_INFO_KINDS);
+    SAYS(TIOBoardBlockShort(TB_BLK_COUNT, 0), @"Alerts", @"通知"); Same(TIOBoardBlockShort(TB_BLK_SHORTCUT, TB_APP_PROMPTER), TIOBoardBlockName(TB_BLK_SHORTCUT, TB_APP_PROMPTER), __LINE__);
     SAYS(TIOBoardBlockDetail(TB_BLK_SHORTCUT, TB_APP_RECORDER), @"Starts at once", @"打开后立即开始");
     SAYS(TIOBoardBlockDetail(TB_BLK_SHORTCUT, TB_APP_LIST), @"The app list", @"应用列表");
     assert(!TIOBoardBlockDetail(TB_BLK_SHORTCUT, TB_APP_MUSIC) && !TIOBoardBlockDetail(TB_BLK_ACTION, TB_ACTION_DOWN));

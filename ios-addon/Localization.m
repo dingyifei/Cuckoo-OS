@@ -442,6 +442,7 @@ static const TIOStringRow Rows[]={
     {"board.block.asMain","As Main","与主页面相同"},
     {"board.block.clockStyle","Clock style","时钟样式"},
     {"board.block.count","Notifications","通知"},
+    {"board.block.count.short","Alerts","通知"},
     {"board.block.larger","Needs a larger block","需要更大的内容块"},
     {"board.block.list","To-do list","待办列表"},
     {"board.block.schedule","Schedule","日程"},
