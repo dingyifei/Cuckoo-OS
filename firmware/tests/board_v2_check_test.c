@@ -178,6 +178,8 @@ static void rules(void)
     const size_t s0 = TB_REC_MAIN_SLOTS, s1 = s0 + 6;
     struct { uint8_t a[6], b[6]; unsigned code; size_t off; } t[] = {
       {{0, 0, 0, 0, 0, 1}, {0}, TB_CHK_SLOT, s0},                                   /* empty slot with a nonzero byte */
+      {{0, 0, 0, 0, 1, 0}, {0}, TB_CHK_SLOT, s0}, {{0, 0, 0, 1, 0, 0}, {0}, TB_CHK_SLOT, s0}, {{0, 0, 1, 0, 0, 0}, {0}, TB_CHK_SLOT, s0},
+      {{0, TB_BLK_DATE, 0, 0, 0, 0}, {0}, TB_CHK_SLOT, s0},                         /* a block without a slot */
       {{10, TB_BLK_DATE, 0, 0, 0, 0}, {0}, TB_CHK_SLOT, s0},                        /* slot id 10 */
       {{1, TB_BLK_KINDS, 0, 0, 0, 0}, {0}, TB_CHK_SLOT, s0},                        /* unknown kind */
       {{4, TB_SLOT_TILE_ROW, 0, 0, 0, 0}, {0}, TB_CHK_SLOT, s0},                    /* a tile row with no tile */

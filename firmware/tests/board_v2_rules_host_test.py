@@ -6,8 +6,8 @@ Each is compiled with the tree's base flags (host_layout.py), so in the form of 
 test strip or clock strip. AddressSanitizer and UndefinedBehaviorSanitizer are on. A test must exit with 0 and report that
 all of its checks passed. Every board_v2_*_test.c with a main is either in the table below or board_v2_test.c itself: one
 that nobody runs fails here. Then board_v2_cfg_test --load, which loads two given bank files, is tried on files that
-tools/board_record.py writes: whole, torn, too long, refused by the checker, a reset, and generations around the wrap. Host
-only: no device, no stock bytes.
+tools/board_record.py writes: whole, torn, too long, refused by the checker, a reset, and generations around the wrap; and
+--replay on the messages that the same tool writes. Host only: no device, no stock bytes.
 
 Usage: python3 -I firmware/tests/board_v2_rules_host_test.py [--out DIR]
 """
@@ -48,7 +48,8 @@ def run(name, sources, flags, out):
 
 
 def check_load(exe, out):
-    """board_v2_cfg_test --load: which of two bank files the glasses' loader takes."""
+    """board_v2_cfg_test --load: which of two bank files the glasses' loader takes. Returns the number of pairs tried, and of
+    the messages that --replay takes: those of a transfer as tools/board_record.py writes them, with its own numbers."""
     tool, folder = [sys.executable, '-I', str(FW / 'tools/board_record.py')], out / 'load'
     folder.mkdir()
     page = {'grid': '2x2', 'title': 1, 'status': 1, 'blocks': [['shortcut', 0, 0, 1, 1, 'music'], ['shortcut', 0, 1, 1, 1, 'todo']]}
@@ -87,7 +88,14 @@ def check_load(exe, out):
             sys.exit('FAIL board_v2_cfg_test --load, %s: %s, not %s\n%s' % (what, got, want, (r.stdout + r.stderr)[-1000:]))
     if not subprocess.run([str(exe), '--load', str(folder / 'no-such-file'), '-'], capture_output=True).returncode:
         sys.exit('FAIL board_v2_cfg_test --load takes a file that is not there')
-    return len(cases)
+    sent = folder / 'sent'
+    subprocess.run(tool + ['frames', str(folder / 'two.json'), '-o', str(sent), '--steps', 'query;begin;chunks;commit;get;query;reset;query;abort'],
+                   check=True, capture_output=True)
+    r = subprocess.run([str(exe), '--replay', str(sent)], capture_output=True, text=True)
+    count = len((sent / 'expect.tsv').read_text().splitlines()) - 1
+    if r.returncode or count < 9 or 'replay: %d frames, 0 mismatches; ' % count not in r.stdout:
+        sys.exit('FAIL the messages of tools/board_record.py are not what the glasses read:\n%s' % (r.stdout + r.stderr)[-1500:])
+    return len(cases), count
 
 
 def main():
@@ -102,8 +110,9 @@ def main():
         out = args.out or Path(tmp)
         out.mkdir(parents=True, exist_ok=True)
         counts = ['%s %d' % (name, run(name, sources, flags, out)) for name, sources in TESTS.items()]
-        loads = check_load(out / 'board_v2_cfg_test', out)
-    print('PASS board_v2_rules_host_test: every check of the %d rule tests (%s); --load on %d pairs of files' % (len(counts), ', '.join(counts), loads))
+        loads, messages = check_load(out / 'board_v2_cfg_test', out)
+    print('PASS board_v2_rules_host_test: every check of the %d rule tests (%s); --load on %d pairs of files; --replay of %d messages'
+          % (len(counts), ', '.join(counts), loads, messages))
 
 
 if __name__ == '__main__':

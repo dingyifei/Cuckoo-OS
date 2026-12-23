@@ -226,6 +226,44 @@ static bool serving(const Rec *r) { size_t n; uint32_t s; const uint8_t *p = get
 static bool serving_default(void) { size_t n, dn; uint32_t s; const uint8_t *p = getter(&n, &s); return p == tb_strip_default(&dn) && n == dn; }
 
 /* ---- 3: the codec ---- */
+/* The CRC of a packet made right again after a byte of it was changed, so the refusal is that byte's. */
+static const uint8_t *refit(uint8_t *t, size_t k)
+{
+  tb_cfg_wr32(t + 28, ~tb_cfg_crc_step(tb_cfg_crc_step(~0u, t, 28), t + TB_CFG_HEAD, k - TB_CFG_HEAD));
+  return t;
+}
+/* The messages as bytes, and their numbers. The glasses and the phone are built from one header, so a number changed there
+ * fits everywhere, except at a phone or on glasses that keep an older build. */
+static void on_the_wire(void)
+{
+  _Static_assert(TB_OP_QUERY == 0 && TB_OP_BEGIN == 1 && TB_OP_CHUNK == 2 && TB_OP_COMMIT == 3 && TB_OP_ABORT == 4 && TB_OP_GET == 5 &&
+                 TB_OP_RESET == 6, "the operations on the wire");
+  _Static_assert(TB_R_OK == 0 && TB_R_INVALID == 1 && TB_R_SESSION == 2 && TB_R_BUSY == 3 && TB_R_ORDER == 4 && TB_R_CRC == 5 &&
+                 TB_R_RECORD == 6 && TB_R_STORAGE == 7 && TB_R_BLOCKED == 8, "the results on the wire");
+  static const char query_wire[] = "\x08\x01\x10\x7f\x1a\x44" "TBS:"
+    "5442533101000000000000000403020100000000000000002a0000002eb14fe9";
+  static const char storage_wire[] = "\x08\x01\x10\x7f\x1a\x44" "TBR:"
+    "5442523101030700443322110d0c0b0a090000000200000000000000a7eee1e8";
+  uint8_t raw[TB_CFG_RAW_MAX], wire[TB_CFG_WIRE_MAX];
+  TBCfgPacket d;
+  CHECK(tb_cfg_unwrap((const uint8_t *)query_wire, 74, raw, sizeof raw, false) == 32 && tb_cfg_decode(raw, 32, &d, false));
+  CHECK(d.op == TB_OP_QUERY && !d.result && !d.sid && d.seq == 0x01020304u && !d.a && !d.b && d.c == 42 && !d.length);
+  CHECK(tb_cfg_packet(raw, sizeof raw, &d, false) == 32 && tb_cfg_wrap(wire, sizeof wire, raw, 32, false) == 74 && !memcmp(wire, query_wire, 74));
+  CHECK(tb_cfg_unwrap((const uint8_t *)storage_wire, 74, raw, sizeof raw, true) == 32 && tb_cfg_decode(raw, 32, &d, true));
+  CHECK(d.op == TB_OP_COMMIT && d.result == TB_R_STORAGE && d.sid == 0x11223344u && d.seq == 0x0a0b0c0du && d.a == 9 && d.b == 2 && !d.c && !d.length);
+  CHECK(tb_cfg_packet(raw, sizeof raw, &d, true) == 32 && tb_cfg_wrap(wire, sizeof wire, raw, 32, true) == 74 && !memcmp(wire, storage_wire, 74));
+  /* A shorter message, also one whose length byte fits it: refused, and nothing past its end is read. */
+  for (unsigned n = 0; n < 74; n++)
+    for (unsigned fits = 0; fits < 2; fits++) {
+      uint8_t *t = malloc(n ? n : 1);
+      memcpy(t, query_wire, n);
+      if (fits && n > 6) t[5] = (uint8_t)(n - 6);
+      CHECK(!tb_cfg_unwrap(n ? t : t + 1, n, raw, sizeof raw, false));
+      free(t);
+    }
+  /* each of the five bytes before the length */
+  for (unsigned i = 0; i < 5; i++) { memcpy(wire, query_wire, 74); wire[i] ^= 1; CHECK(!tb_cfg_unwrap(wire, 74, raw, sizeof raw, false)); }
+}
 static void codec(void)
 {
   uint8_t raw[TB_CFG_RAW_MAX], wire[TB_CFG_WIRE_MAX], back[TB_CFG_RAW_MAX], data[TB_CFG_DATA_MAX];
@@ -255,10 +293,16 @@ static void codec(void)
   TBCfgPacket q = {TB_OP_CHUNK, 0, 5, 9, 0, 0, 0, data, 100}, d;
   size_t k = tb_cfg_packet(raw, sizeof raw, &q, false), w = tb_cfg_wrap(wire, sizeof wire, raw, k, false);
   CHECK(tb_cfg_unwrap(wire, w, back, sizeof back, false) == k && tb_cfg_decode(back, k, &d, false));
-  { uint8_t t[TB_CFG_RAW_MAX]; memcpy(t, raw, k); t[0] = 'X'; CHECK(!tb_cfg_decode(t, k, &d, false)); }       /* magic */
-  { uint8_t t[TB_CFG_RAW_MAX]; memcpy(t, raw, k); t[4] = 2; CHECK(!tb_cfg_decode(t, k, &d, false)); }         /* version */
+  { uint8_t t[TB_CFG_RAW_MAX]; memcpy(t, raw, k); t[0] = 'X'; CHECK(!tb_cfg_decode(refit(t, k), k, &d, false)); }       /* magic */
+  { uint8_t t[TB_CFG_RAW_MAX]; memcpy(t, raw, k); t[4] = 2; CHECK(!tb_cfg_decode(refit(t, k), k, &d, false)); }         /* version */
   { uint8_t t[TB_CFG_RAW_MAX]; memcpy(t, raw, k); t[40] ^= 1; CHECK(!tb_cfg_decode(t, k, &d, false)); }       /* CRC */
-  { uint8_t t[TB_CFG_RAW_MAX]; memcpy(t, raw, k); t[7] = 1; CHECK(!tb_cfg_decode(t, k, &d, false)); }         /* the zero byte */
+  { uint8_t t[TB_CFG_RAW_MAX]; memcpy(t, raw, k); t[7] = 1; CHECK(!tb_cfg_decode(refit(t, k), k, &d, false)); }         /* the zero byte */
+  for (unsigned o = 0; o < TB_OPS; o++) {   /* data on an operation that carries none */
+    uint8_t t[TB_CFG_RAW_MAX]; memcpy(t, raw, k); t[5] = (uint8_t)o;
+    CHECK(tb_cfg_decode(refit(t, k), k, &d, false) == (o == TB_OP_CHUNK));
+    memcpy(t, "TBR1", 4);
+    CHECK(tb_cfg_decode(refit(t, k), k, &d, true) == (o == TB_OP_GET));
+  }
   CHECK(!tb_cfg_decode(raw, TB_CFG_HEAD - 1, &d, false) && !tb_cfg_decode(raw, k - 1, &d, false));          /* length */
   { uint8_t t[TB_CFG_RAW_MAX]; memcpy(t, raw, k); t[12] = t[13] = t[14] = t[15] = 0; tb_cfg_wr32(t + 28, ~tb_cfg_crc_step(tb_cfg_crc_step(~0u, t, 28), t + 32, k - 32));
     CHECK(!tb_cfg_decode(t, k, &d, false)); }                                                                  /* seq 0 */
@@ -479,6 +523,17 @@ static void store(void)
   /* a file of exactly 1,040 bytes (a 1,024-byte record) that is otherwise sound is read whole and refused by the checker */
   { Rec j; junk(&j, 1024, 1); fake_reset(); seed_bank(0, j.b, j.n, 4); seed_bank(1, a.b, a.n, 2); fresh();
     CHECK(fk.len[0] == TB_FILE_MAX && blk->active == 1 && blk->newest == 0 && blk->file_gen == 4); }
+  /* what a file's CRC-32 can't tell: the two zero bytes, and bytes after its end */
+  {
+    uint32_t gen; size_t len, n = TB_FILE_HEAD + a.n + TB_FILE_CRC; uint8_t f[TB_FILE_MAX] = {0};
+    memcpy(f + TB_FILE_HEAD, a.b, a.n);
+    CHECK(tb_file_seal(f, 7, a.n) == n && tb_file_sound(f, n, &gen, &len) && gen == 7 && len == a.n);
+    CHECK(!tb_file_sound(f, n + 1, &gen, &len) && !tb_file_sound(f, n + 200, &gen, &len));
+    for (unsigned i = 0; i < 2; i++) {
+      tb_file_seal(f, 7, a.n); f[TB_FILE_ZERO + i] = 1; tb_cfg_wr32(f + TB_FILE_HEAD + a.n, tb_cfg_crc32(f, TB_FILE_HEAD + a.n));
+      CHECK(!tb_file_sound(f, n, &gen, &len));
+    }
+  }
   /* torn or damaged banks: the other is used; both broken: the default */
   for (unsigned bank = 0; bank < 2; bank++)
     for (unsigned how = 0; how < 5; how++) {
@@ -903,6 +958,7 @@ int main(int argc, char **argv)
 {
   if (argc > 2 && !strcmp(argv[1], "--replay")) return replay(argv[2], argc > 3 ? argv[3] : NULL);
   if (argc == 4 && !strcmp(argv[1], "--load")) return load(argv + 2);
+  on_the_wire();
   codec();
   session();
   store();
