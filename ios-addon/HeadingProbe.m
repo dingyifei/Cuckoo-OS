@@ -54,7 +54,7 @@ NSString *TIOHeadingMarkText(TIOHeadingMark *m){
  NSString *_peerNow;NSMutableDictionary<NSString *,NSData *> *_owed;uint32_t _session,_counter,_request;int _result;NSTimeInterval _started,_first,_last;
  NSMutableArray<NSNumber *> *_reasons;   /* beside _times: the reason of an invalid value, -1 for a valid one */
  NSUInteger _why[256];NSTimeInterval _invalidFor;uint8_t _calibratedFirst;uint16_t _cellsMost;   /* invalid values by reason; seconds of invalid values without a valid one between them */
- BOOL _looked;double _yaw,_side,_sideLow,_sideHigh,_upLow,_upHigh,_sidewaysMost,_upDownMost;     /* _side: the yaw counted on past 180 degrees */
+ BOOL _looked,_tried;double _yaw,_side,_sideLow,_sideHigh,_upLow,_upHigh,_sidewaysMost,_upDownMost;     /* _side: the yaw counted on past 180 degrees; _tried: far enough, with enough cells, for a calibration */
  NSMutableArray<NSNumber *> *_times;NSMutableArray<TIOHeadingMark *> *_marks;
 }
 - (instancetype)init{
@@ -91,8 +91,9 @@ NSString *TIOHeadingMarkText(TIOHeadingMark *m){
 - (NSString *)adviceText{
  if(!_running||!_hasValue||_value.valid||self.stalled)return nil;
  unsigned why=self.reason;BOOL fitted=_value.calibrated!=0;
- if(_invalidFor>=LateSeconds&&(!fitted||why==THD_REASON_CALIBRATION||why==THD_REASON_DISTURBED))
-  return [NSString stringWithFormat:Format(fitted||_cellsMost?@"headingProbe.late":@"headingProbe.late.empty"),why];
+ /* The other reasons are not the calibration's, so their own words stay. Below the range nothing was tried, so nothing was refused. */
+ if(_invalidFor>=LateSeconds&&(why==THD_REASON_CALIBRATION||why==THD_REASON_DISTURBED))
+  return [NSString stringWithFormat:Format(fitted||_tried?@"headingProbe.late":_cellsMost?@"headingProbe.late.look":@"headingProbe.late.empty"),why];
  switch(why){
   case THD_REASON_COMPASS:return TIOText(@"headingProbe.wait.compass");
   case THD_REASON_MOTION:return TIOText(@"headingProbe.wait.motion");
@@ -114,7 +115,7 @@ NSString *TIOHeadingMarkText(TIOHeadingMark *m){
 }
 - (void)forget{
  _hasValue=_hasPhone=_silent=_accepted=NO;_firstValid=-1;_count=0;_first=_last=0;[_times removeAllObjects];[_reasons removeAllObjects];[_marks removeAllObjects];
- _value=(THDValue){0};memset(_why,0,sizeof _why);_invalidFor=0;_calibratedFirst=0;_cellsMost=0;_restarts=0;_looked=NO;_sidewaysMost=_upDownMost=0;
+ _value=(THDValue){0};memset(_why,0,sizeof _why);_invalidFor=0;_calibratedFirst=0;_cellsMost=0;_restarts=0;_looked=_tried=NO;_sidewaysMost=_upDownMost=0;
 }
 - (BOOL)start{
  NSString *no=[self refusal];if(no){if(!_running){_problem=no;[self tell];}return NO;}
@@ -158,13 +159,15 @@ NSString *TIOHeadingMarkText(TIOHeadingMark *m){
  if(!_running)return;
  _hasPhone=error>=0&&degrees>=0&&degrees<=360;_phone=_hasPhone?fmod(degrees,360):0;   /* a NaN fails each of them */
 }
-/* How far the calibration is, as the glasses count it: from the first filled cell, and anew when they throw the cells away. */
+/* How far the head moved for the calibration: from the first filled cell, and anew when the glasses throw the cells away. The glasses
+ * widen their own range only at the fifth steady compass reading in a row, so a quick look counts here and not there. */
 - (void)follow:(THDValue)v after:(uint16_t)cells{
  if(v.cells<cells){_restarts++;_looked=NO;}
  _cellsMost=MAX(_cellsMost,v.cells);if(!v.cells||isnan(v.yaw)||isnan(v.pitch))return;
  if(!_looked){_looked=YES;_side=_sideLow=_sideHigh=0;_upLow=_upHigh=v.pitch;}
  else{_side+=thd_difference(v.yaw,_yaw);_sideLow=MIN(_sideLow,_side);_sideHigh=MAX(_sideHigh,_side);_upLow=MIN(_upLow,v.pitch);_upHigh=MAX(_upHigh,v.pitch);}
  _yaw=v.yaw;_sidewaysMost=MAX(_sidewaysMost,self.sideways);_upDownMost=MAX(_upDownMost,self.upDown);
+ if(self.sideways>THD_FIRST_TURN&&self.upDown>THD_FIRST_TILT&&v.cells>=THD_FIRST_CELLS)_tried=YES;
 }
 - (BOOL)consume:(NSDictionary *)event{
  if(!TIOHeadingProbeIsReply(event))return NO;

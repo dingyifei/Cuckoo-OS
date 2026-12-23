@@ -257,7 +257,7 @@ LOCALIZED_TITLE+=tuple(HEADING_PROBE)
 def check_heading_probe(screen,report,lang,stem):
     tag=' in '+str(stem);i=lang=='zh-Hans';state,detail,action,enabled,difference,marks=HEADING_PROBE[screen];sections=report['sections']
     assert report['controllerClass']=='TIOHeadingProbePage','not the Heading test page'+tag+': '+report['controllerClass']
-    want=[['status',action],['dials','difference','mark'],['valid','reason','turn','confidence','mode','age','rate','first'],['inUse','sideways','upDown','cells','restarts','quality','sensor']]+([['mark-'+str(n) for n in range(marks)]+['copy']] if marks else [])
+    want=[['status',action],['dials','difference','mark'],['valid','reason','turn','confidence','mode','age','rate','first'],['ready','sideways','upDown','cells','restarts','quality','sensor']]+([['mark-'+str(n) for n in range(marks)]+['copy']] if marks else [])
     assert [[r['id'] for r in s['rows']] for s in sections]==[['heading-probe-'+k for k in g] for g in want],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
     rows={r['id'][14:]:r for s in sections for r in s['rows']}
     assert rows['status']['voValue']==state[i] and (not detail or detail[i] in rows['status']['voLabel']),'the state and its detail'+tag+': '+rows['status']['voLabel']+' / '+rows['status']['voValue']

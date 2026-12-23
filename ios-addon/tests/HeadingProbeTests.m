@@ -4,7 +4,7 @@
 // lost link, a trip or an update that comes up); a STOP never goes to other glasses, but to the first ones once they are back,
 // whatever kept them away, and each pair gets its own; no
 // answer in 5 s is said and the session goes on, as are a START that was taken without a value after it and values that stop; why there is no
-// direction, in words, the calibration's progress and the turn; that a minute of invalid values is said to be the calibration; a
+// direction, in words, the calibration's progress and the turn; that a minute of invalid values is said to be the calibration's, refused only when the head moved far enough for the glasses to try one; a
 // refused START ends the session, with a STOP only when something may still run; answers of other glasses, other sessions or wrong bytes change nothing; the time
 // to the first valid value, the age, the rate, the pair and the marks; and that the copied text holds no more than its numbers.
 #undef NDEBUG
@@ -37,6 +37,8 @@ static BOOL Tell(TIOHeadingProbe *t,Why w){
  return [t consume:Event(@"glasses-1",THD_BUSINESS,[NSData dataWithBytes:p length:sizeof p])];
 }
 static void Values(TIOHeadingProbe *t,Why w,double seconds){for(int i=0;i<lround(seconds*10);i++){Now+=0.1;CHECK(Tell(t,w));}}
+// Looks from straight ahead to so far aside and up, and stays there: more degrees than cells need no more than that.
+static void Look(TIOHeadingProbe *t,Why w,float aside,float up,double seconds){Why ahead=w;ahead.yaw=ahead.pitch=0;Values(t,ahead,0.1);w.yaw=-aside;w.pitch=up;Values(t,w,seconds-0.1);}
 static NSString *Number(NSString *key,long n){NSString *format=TIOText(key);return [NSString stringWithFormat:format,n];}   // a text with one whole number
 static BOOL Advises(TIOHeadingProbe *t,NSString *key){NSString *words=TIOText(key);return ![words isEqual:key]&&[[t adviceText] isEqual:words];}
 static BOOL Answer(TIOHeadingProbe *t,float heading,uint8_t valid){return [t consume:Event(@"glasses-1",THD_BUSINESS,Value(Command(Sent.count-1).session,heading,valid))];}
@@ -148,9 +150,18 @@ static void Reasons(void){
  // Values that stop, a valid value and the end of the test have no such words.
  Now+=3.1;CHECK(t.stalled&&![t adviceText]);Values(t,(Why){.valid=1,.calibrated=1,.mode=1},0.1);CHECK(![t adviceText]);Values(t,(Why){.reason=4},0.1);CHECK([t adviceText]);[t stop];CHECK(![t adviceText]);
  // A minute of values, not of waiting: a gap counts for a second at most, and a valid value starts the count anew.
- t=Started();Values(t,(Why){.reason=4,.cells=9},30);Now+=40;Values(t,(Why){.reason=4,.cells=9},28);CHECK(Advises(t,@"headingProbe.wait.look"));Values(t,(Why){.reason=4,.cells=9},2);CHECK(([[t adviceText] isEqual:Number(@"headingProbe.late",4)]&&[[t adviceText] containsString:@"4"]));
+ t=Started();Look(t,(Why){.reason=4,.cells=9},40,20,30);Now+=40;Values(t,(Why){.reason=4,.cells=9},28);CHECK(Advises(t,@"headingProbe.wait.look"));Values(t,(Why){.reason=4,.cells=9},2);CHECK(([[t adviceText] isEqual:Number(@"headingProbe.late",4)]&&[[t adviceText] containsString:@"4"]));
  Values(t,(Why){.valid=1,.calibrated=1,.mode=1},0.1);Values(t,(Why){.reason=4,.cells=9},5);CHECK(Advises(t,@"headingProbe.wait.look"));
- t=Started();Values(t,(Why){.reason=2},62);CHECK(([[t adviceText] isEqual:Number(@"headingProbe.late.empty",2)]));   // nothing was gathered, so nothing was refused
+ t=Started();Values(t,(Why){.reason=4},62);CHECK(([[t adviceText] isEqual:Number(@"headingProbe.late.empty",4)]));   // nothing was gathered, so nothing was refused
+ // The glasses try a calibration only above 30 and 15 degrees with five cells, all from the same gathering. Until then nothing was refused either.
+ const struct {float aside,up;uint16_t cells;BOOL tried;} looks[]={{40,0,5,NO},{0,20,5,NO},{40,8,9,NO},{30,20,9,NO},{40,15,9,NO},{40,20,4,NO},{0,0,2,NO},{31,16,5,YES}};
+ for(unsigned i=0;i<sizeof looks/sizeof looks[0];i++)for(uint8_t why=4;why<=6;why+=2){t=Started();Look(t,(Why){.reason=why,.cells=looks[i].cells},looks[i].aside,looks[i].up,62);CHECK(([[t adviceText] isEqual:Number(looks[i].tried?@"headingProbe.late":@"headingProbe.late.look",why)]));}
+ t=Started();Look(t,(Why){.reason=4,.cells=9},40,5,30);Look(t,(Why){.reason=4,.cells=6},5,20,32);CHECK((t.restarts==1&&[[t adviceText] isEqual:Number(@"headingProbe.late.look",4)]));
+ t=Started();Look(t,(Why){.reason=4,.cells=9},40,20,30);Values(t,(Why){.reason=4,.cells=2},32);CHECK((t.restarts==1&&[[t adviceText] isEqual:Number(@"headingProbe.late",4)]));   // tried, refused and thrown away
+ [t stop];CHECK([t start]);Values(t,(Why){.reason=4,.cells=9},62);CHECK(([[t adviceText] isEqual:Number(@"headingProbe.late.look",4)]));   // a new session has tried nothing
+ // What is not the calibration's doing keeps its own words, whatever was gathered.
+ const struct {uint8_t reason;__unsafe_unretained NSString *key;} own[]={{2,@"headingProbe.wait.compass"},{3,@"headingProbe.wait.motion"},{5,@"headingProbe.wait.weak"}};
+ for(unsigned i=0;i<3;i++)for(int far=0;far<2;far++){t=Started();Look(t,(Why){.reason=own[i].reason,.cells=9},far?40:0,far?20:0,62);CHECK(Advises(t,own[i].key));}
  t=Started();Values(t,(Why){.reason=6,.calibrated=1},62);CHECK(([[t adviceText] isEqual:Number(@"headingProbe.late",6)]));
  t=Started();Values(t,(Why){.reason=3,.calibrated=1},62);CHECK(Advises(t,@"headingProbe.wait.motion"));   // the calibration is not what is wrong
 }

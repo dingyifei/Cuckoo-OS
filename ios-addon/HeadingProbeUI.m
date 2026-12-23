@@ -67,7 +67,7 @@ static NSString *ValueOf(TIOHeadingProbe *t,NSString *row){
  if([row isEqual:@"mode"])return TIOHeadingMode(v.mode);
  if([row isEqual:@"reason"])return TIOHeadingReason(v);
  if([row isEqual:@"turn"])return TIOHeadingTurn(v);
- if([row isEqual:@"inUse"])return TIOHeadingYesNo(v.calibrated);
+ if([row isEqual:@"ready"])return TIOHeadingYesNo(v.calibrated);
  if([row isEqual:@"sideways"])return Looked(t,t.sideways,THD_FIRST_TURN);
  if([row isEqual:@"upDown"])return Looked(t,t.upDown,THD_FIRST_TILT);
  if([row isEqual:@"cells"])return [NSString stringWithFormat:Format(@"headingProbe.cells"),(unsigned)v.cells,(unsigned)THD_CELLS];
@@ -131,7 +131,7 @@ static NSString *ValueOf(TIOHeadingProbe *t,NSString *row){
  TIOHeadingProbe *t=Test();NSMutableArray<NSString *> *marks=[NSMutableArray new];
  for(NSUInteger i=0;i<t.marks.count;i++)[marks addObject:[NSString stringWithFormat:@"mark-%lu",(unsigned long)i]];
  if(t.count)[marks addObject:@"copy"];
- NSArray *all=@[@[@"status",t.running?@"stop":@"start"],@[@"dials",@"difference",@"mark"],@[@"valid",@"reason",@"turn",@"confidence",@"mode",@"age",@"rate",@"first"],@[@"inUse",@"sideways",@"upDown",@"cells",@"restarts",@"quality",@"sensor"]];
+ NSArray *all=@[@[@"status",t.running?@"stop":@"start"],@[@"dials",@"difference",@"mark"],@[@"valid",@"reason",@"turn",@"confidence",@"mode",@"age",@"rate",@"first"],@[@"ready",@"sideways",@"upDown",@"cells",@"restarts",@"quality",@"sensor"]];
  return marks.count?[all arrayByAddingObject:marks]:all;
 }
 /* The same rows are filled in place, so a press and VoiceOver's focus survive the five redraws a second. A line that comes or goes

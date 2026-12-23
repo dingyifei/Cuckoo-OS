@@ -13,7 +13,8 @@
  *     0x18           the calibration's quality (f32, 0 to 1; 0: none was accepted yet)
  *     0x1c           the filled cells (u16): 24 for every 15 degrees of turn and 19 for every 10 of tilt. Fewer than before: the
  *                    glasses threw away what they had gathered and start over.
- *     0x1f           a calibration is in use (0 or 1)
+ *     0x1f           the calibration is ready, as stock calls it (0 or 1). A stored one is ready before it was checked against the field,
+ *                    and 0 doesn't rule out a direction: stock can call one unready and still work with its offsets.
  *     0x20           the motion sensor (THD_SENSOR_*)
  *     0x21           why the compass doesn't count (THD_REASON_*), also while the gyro carries a valid value on; 0 when it counts.
  *                    The glasses fill it only on this channel.
@@ -38,9 +39,12 @@ enum {THD_MODE_NONE=0,THD_MODE_COMPASS=1,THD_MODE_GYRO=2,THD_MODE_LAST=THD_MODE_
 /* A code that isn't here is shown as its number. */
 enum {THD_REASON_NONE=0,THD_REASON_COMPASS=2,THD_REASON_MOTION=3,THD_REASON_CALIBRATION=4,THD_REASON_WEAK=5,THD_REASON_DISTURBED=6};
 /* COMPASS: no fresh compass reading. MOTION: the acceleration is more than 1.5 m/s2 off gravity. CALIBRATION: no calibration, or the field
- * doesn't fit the one in use. WEAK: the field along the ground is under 2 uT. DISTURBED: the field changed, or disagrees with the gyro. */
+ * doesn't fit the one in use. WEAK: the field along the ground is under 2 uT. DISTURBED: the compass
+ * disagrees with the gyro, or the field jumped. After a jump stock throws the calibration and its cells away and keeps this reason until
+ * it accepts a new one, or until the field fits the one before again. Without a direction it is always the jump, with none before: only
+ * looking around ends it, not moving away. */
 enum {THD_SENSOR_ST=1,THD_SENSOR_TDK=2};
-enum {THD_CELLS=24+19,THD_FIRST_TURN=30,THD_FIRST_TILT=15};   /* the first calibration takes more than so many degrees each way */
+enum {THD_CELLS=24+19,THD_FIRST_TURN=30,THD_FIRST_TILT=15,THD_FIRST_CELLS=3+2};   /* the glasses try a first calibration above so many degrees each way, with at least so many cells of turn and tilt (0x0c0dc34c) */
 typedef struct {uint32_t session,counter,request;uint8_t type;} THDCommand;
 /* valid: the glasses call the value valid and every field is in its range. heading counts only then. confidence is -1 and mode is
  * THD_MODE_UNKNOWN when the field itself is not usable; so are quality (-1), yaw and pitch (NaN), which don't decide valid. calibrated,

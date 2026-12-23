@@ -10,7 +10,8 @@
  * end the session themselves only when their link drops; a STOP that comes after that finds nothing to end and does no harm.
  *
  * Values come from the first moment, but without a direction until the glasses have a calibration they accept. Each says why, and
- * adviceText puts it in words: what to do, or, after a minute of such values, that the glasses don't accept the calibration.
+ * adviceText puts it in words: what to do, or, after a minute of such values, that the glasses don't accept the calibration, or that
+ * they haven't seen enough to try one.
  *
  * Answers count only from those glasses and for the session started last. Five seconds without a value is said (silent), and so are
  * more than three seconds without a new one (stalled); the session goes on, because the glasses may still be measuring. When the
@@ -59,7 +60,7 @@ BOOL TIOHeadingProbeIsReply(NSDictionary *event);
 /* Why there is no direction, and how far the calibration is. */
 @property(nonatomic,readonly) unsigned reason;                   /* THD_REASON_*, the most frequent one of the invalid values in the last 2 s */
 @property(nonatomic,readonly) NSUInteger restarts;               /* how often the glasses threw away what they had gathered */
-@property(nonatomic,readonly) double sideways,upDown;            /* degrees looked across since then */
+@property(nonatomic,readonly) double sideways,upDown;            /* degrees the head moved across since then; the glasses count only steady readings, so they may have less */
 - (NSString *_Nullable)adviceText;                               /* nil unless values come that are invalid */
 - (NSString *_Nullable)refusal;                                  /* nil when a start may go now, else why not (a Localization key) */
 - (BOOL)start;                                                   /* a tap. A new session forgets the marks and counts of the one before */
