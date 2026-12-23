@@ -509,7 +509,7 @@ static const TIOStringRow Rows[]={
     {"board.hold","Long press","长按"},
     {"board.hold.footer","When nothing on the page is selected.","未选中页面上的任何内容时。"},
     {"board.hold.last","Last app","上一个应用"},
-    {"board.hold.last.detail","Not Recorder, Captions, Assist or Memory","录音、字幕、助手和记忆除外"},
+    {"board.hold.last.detail","Not Recorder, Captions, Assist or Lifelog","录音、字幕、助手和全天智记除外"},
     {"board.hold.main","Back to Main","返回主页面"},
     {"board.hub.changed","Not sent yet","尚未发送"},
     {"board.hub.off","Switched off","已关闭"},
