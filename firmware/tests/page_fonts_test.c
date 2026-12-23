@@ -33,7 +33,7 @@
  * Chinese; {0,0}: the label does not ask for them and stays smooth. */
 static const struct {const char *page;int size;int width[2];} large[]={
  /* the distance */
- {"navigation",32,{0,0}},
+ {"navigation",32,{112,112}},
  /* the messages of the PIN page */
  {"lock",32,{0,0}},
  /* the percentages of the Mac card */
@@ -243,6 +243,9 @@ static void navigation(void){
  /* A turn that the estimate gives 16 px (nav_view.c est_px) but that is 160 px wide there, in 152: the same row in stock's font, not cut off. */
  s=scene("Slight right in 20 m",road);assert(tn_view_update(v,&s,false));drawn_with("navigation-wide-turn",1);
  s=scene(turns[lang][0],road);assert(tn_view_update(v,&s,false));drawn("navigation-again");
+ /* Every length of the distance, up to the most that the format holds: "1000 km" fills its box. */
+ static const uint32_t metres[]={0,7,80,999,1000,9949,9999,10000,45400,99949,99999,999400,999999,1000000};
+ for(unsigned i=0;i<sizeof metres/sizeof *metres;i++){s.distance_m=metres[i];assert(tn_view_update(v,&s,false));char name[32];snprintf(name,sizeof name,"navigation-%um",(unsigned)metres[i]);drawn(name);}
  assert(tn_view_close(v));
  /* Without a route: the street met beside the number, or under it when it is too wide, the phone's line, and one line for the whole width. */
  const char *line=lang?"然后 淮海中路 · 120 m":"then Little Hill St · 120 m";
@@ -337,11 +340,14 @@ static __attribute__((unused)) void is_large(const void *o,int size,bool ours){c
 static void late(void){
  lang=1;made=0;const TNWidgets w=tn_lvgl_widgets();(void)w;
  /* navigation */
+ static TNView *nav;TNScene trip=scene("右转","延安西路");assert(!posix_memalign((void **)&nav,64,sizeof *nav));memset(nav,0,sizeof *nav);
+ assert(tn_view_open(nav,&w,&screen,&trip));is_large(nav->distance,32,false);
  /* the PIN page */
  /* Pomodoro */
  /* the tuner */
  tft_preload_shim();
  /* navigation: its next text */
+ assert(tn_view_update(nav,&trip,false));is_large(nav->distance,32,true);assert(tn_view_close(nav));
  /* the PIN page: its next text */
  /* Pomodoro: its next text */
  /* the tuner: its next text */
