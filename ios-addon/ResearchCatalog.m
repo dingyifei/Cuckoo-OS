@@ -60,6 +60,7 @@ static const TIOHubRowDefinition Rows[] = {
     {@"archive", @"square.and.arrow.up", 2, @"settings", TIOHubGroupPrivacy, @"", TIOFeature_voice},
     {@"language", @"textformat", 0, @"settings", TIOHubGroupApp, @"", TIOFeature_base},
     {@"about", @"info.circle", 3, @"settings", TIOHubGroupAbout, @"", TIOFeature_base},
+    {@"fontLicenses", @"textformat", 1, @"settings", TIOHubGroupAbout, @"", TIOFeature_base},
     {@"developer", @"hammer", 3, @"settings", TIOHubGroupAbout, @"", TIOFeature_base},
 
     // Developer, at the bottom of Settings.

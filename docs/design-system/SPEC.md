@@ -14,7 +14,7 @@ Cuckoo OS opens from the floating Cuckoo button over the RayNeo app. It has thre
 |---|---|---|
 | Home (titled Cuckoo) | Cuckoo | What the glasses are doing and what you can start: the status card, a running strip for each thing that runs (a trip, the focus timer, a long Hermes task, questions that wait for Hermes), and six tiles: Navigation, Camera remote, Focus timer, Music, Live captions, Recordings |
 | Glasses | The status card | The device and everything stored on it: Glasses firmware; Menu and wheel, Dashboard, My apps, Reminders, Text size; Glasses lock, Charge limit; Battery details |
-| Settings | The gear on Home | The phone app and the assistant: the groups Assistant, Voice, Privacy and data and App, then About Cuckoo OS and Developer |
+| Settings | The gear on Home | The phone app and the assistant: the groups Assistant, Voice, Privacy and data and App, then About Cuckoo OS, Font licenses and Developer |
 | Developer | The last row of Settings | The groups Logs, Status, Tests, Labs and Tools |
 
 Every row, its page and its group are one table, `Rows[]` in `ios-addon/ResearchCatalog.m` (groups: `TIOHubGroup` in `ResearchCatalog.h`), and `TIOPanel` in `ios-addon/Addon.m` draws every place from it. The card, the strips and the tiles are `TIOKitGlassesCard`, `TIOKitRunningStack` and `TIOKitTileGrid` in `ios-addon/TIOKit.h`. The download-only host keeps one plain list (Stock firmware export, Language, and Wire log in a wire-log build) and no other page.

@@ -1172,6 +1172,7 @@ static const TIOStringRow Rows[]={
     {"hub.row.developer","Developer","开发者"},
     {"hub.row.featureCodes","Feature codes","功能代号"},
     {"hub.row.flashDump","Flash copy","闪存副本"},
+    {"hub.row.fontLicenses","Font licenses","字体许可"},
     {"hub.row.glassesBattery","Battery details","电池详情"},
     {"hub.row.glassesLock","Glasses lock","眼镜锁"},
     {"hub.row.glassesShell","Glasses shell","眼镜命令行"},

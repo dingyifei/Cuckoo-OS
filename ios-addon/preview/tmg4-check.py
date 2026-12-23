@@ -70,7 +70,7 @@ HUB_PAGES={
  'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','reminders','textSize']),
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','hermes','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
-             ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language']),('','',['about','developer'])],
+             ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language']),('','',['about','fontLicenses','developer'])],
  'developer':[('Logs','日志',['glassesLog','sensorLog','flashDump']),('Status','状态',['status','languageStatus','diagnosticsRuntime','glassesShell','tools','prompt','cameraCounters','notifCounts']),
               ('Tests','测试',['testReplies','ttsTest','todoTest']),
               ('Labs','实验室',['batteryLab','headingProbe','testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}

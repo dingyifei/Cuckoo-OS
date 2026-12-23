@@ -22,6 +22,10 @@ The notification card of the patched glasses firmware uses glyph tables named **
 
 > **Source only.** A release names the font and its license, here and in the release record. The font data is built from source inputs: the table, its generator and the license texts in `firmware/src/font-v1/LICENSES/` are in the tree at the release tag. No separate font file is published. The OTA ZIP stays unchanged, because it must reproduce byte for byte; the AP image inside it carries the notice string and the whole license text.
 
+### In the phone app
+
+The phone addon carries the `turbo-px12` tables too: its picture of a dashboard page (`ios-addon/BoardLens.c`) is drawn from `firmware/src/font-v1/font_tables.inc`, unchanged. What is said above about the changes and the license of those tables holds for them here as well. The app also carries all five license texts of `firmware/src/font-v1/LICENSES/`, byte for byte, GNU Unifont's included because a phone build carries the firmware. It shows them in full under Settings › Font licenses (`ios-addon/BoardFontLicenses.c`). The download-only app has the texts in its binary but no page for them: whoever passes that app on must pass on the files with it.
+
 ## OpenStreetMap map extracts
 
 The small-area map extracts under `ios-addon/tests/maps` are © OpenStreetMap contributors, licensed under ODbL 1.0. Provenance and attribution are in each file and in the folder's README. They are not personal navigation logs and are not relicensed under PolyForm.

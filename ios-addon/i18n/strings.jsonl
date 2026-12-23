@@ -3074,6 +3074,7 @@
 {"key":"hub.page.glasses","en":"Glasses","zh":"眼镜"}
 {"key":"hub.page.settings","en":"Settings","zh":"设置"}
 {"key":"hub.row.about","en":"About Cuckoo OS","zh":"关于 咕咕OS"}
+{"key":"hub.row.fontLicenses","en":"Font licenses","zh":"字体许可"}
 {"key":"hub.row.developer","en":"Developer","zh":"开发者"}
 {"key":"hub.row.featureCodes","en":"Feature codes","zh":"功能代号"}
 {"key":"hub.status.on","en":"On","zh":"开启"}

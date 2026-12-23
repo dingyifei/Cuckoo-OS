@@ -46,6 +46,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "ExperimentalOTAFlash.h"
 #import "ResearchUI.h"
 #import "HubPages.h"
+#import "BoardFontLicenses.h"
 #import <math.h>
 #import "TIOConfirm.h"
 #import "TIODesign.h"
@@ -1120,6 +1121,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
     else if ([key isEqual:@"music"]) screen=TMMusicController();
     else if ([key isEqual:@"localTranslation"]) {TIOOpenLocalTranslation(self);return;}
     else if ([key isEqual:@"about"]) screen=TIOHubTextController(TIOText(@"hub.row.about"),AboutBody());
+    else if ([key isEqual:@"fontLicenses"]) screen=TIOHubTextController(TIOText(@"hub.row.fontLicenses"),@(tio_board_font_licenses_page()));
     else if ([key isEqual:@"featureCodes"]) screen=TIOHubCodesController(TIOText(@"hub.row.featureCodes"),TIOHubCatalogForProfile(TIOHostProfile()));
     else if ([key isEqual:@"diagnosticsRuntime"]) screen=TDDiagnosticsController();
     else if ([key isEqual:@"glassesLog"]) screen=TIOGlassesLogController();

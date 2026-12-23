@@ -493,6 +493,10 @@
       "status": "run",
       "group": "board-lens"
     },
+    "tests/BoardWordsTests.m": {
+      "status": "run",
+      "group": "board-words"
+    },
     "tests/TileLayoutTests.m": {
       "status": "run",
       "group": "tile-layout"

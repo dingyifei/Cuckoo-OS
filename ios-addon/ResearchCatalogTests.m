@@ -57,7 +57,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(void) {
                        @[@(TIOHubGroupVoice), @[@"tts",@"pauseMusic",@"ttsSpeed",@"exit"]],
                        @[@(TIOHubGroupPrivacy), @[@"capture",@"history",@"archive"]],
                        @[@(TIOHubGroupApp), @[@"language"]],
-                       @[@(TIOHubGroupAbout), @[@"about",@"developer"]]],
+                       @[@(TIOHubGroupAbout), @[@"about",@"fontLicenses",@"developer"]]],
         @"developer": @[@[@(TIOHubGroupLogs), logs],
                         @[@(TIOHubGroupStatus), @[@"status",@"languageStatus",@"diagnosticsRuntime",@"glassesShell",@"tools",@"prompt",@"cameraCounters",@"notifCounts"]],
                         @[@(TIOHubGroupTests), @[@"testReplies",@"ttsTest",@"todoTest"]],
@@ -163,7 +163,7 @@ static NSSet<NSString *> *OldKeys(void) {
 static void CheckAccounting(NSString *profile) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
                                            @"thinking",@"apiTest",@"searchTest"]];
-    NSSet *added = [NSSet setWithArray:@[@"about",@"developer",@"featureCodes",@"cameraCounters",@"testReplies",
+    NSSet *added = [NSSet setWithArray:@[@"about",@"fontLicenses",@"developer",@"featureCodes",@"cameraCounters",@"testReplies",
                                          @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump",@"notifCounts",@"reminders",@"textSize",@"hermes",@"glassesShell",@"headingProbe"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys() mutableCopy];[want minusSet:removed];[want unionSet:added];
@@ -202,7 +202,7 @@ NSString *TIOHostProfile(void) {return nil;}   // FeatureList.m asks for the run
 // switch of its own has a row; the others are named below.
 static void CheckFeatures(void) {
     NSDictionary<NSString *, NSArray *> *rowsOf = @{
-        @"base":@[@"experimentalOTA",@"language",@"about",@"developer",@"wireLog",@"status",@"firmwareExport",@"featureCodes"],@"status":@[@"diagnosticsRuntime"],
+        @"base":@[@"experimentalOTA",@"language",@"about",@"fontLicenses",@"developer",@"wireLog",@"status",@"firmwareExport",@"featureCodes"],@"status":@[@"diagnosticsRuntime"],
         @"navigation":@[@"navigation"],@"camera":@[@"camera",@"cameraCounters"],@"focus":@[@"focus"],@"music":@[@"music",@"testBench"],@"localTranslation":@[@"localTranslation"],@"recordings":@[@"recordings"],
         @"menu":@[@"menuLayout",@"textSize"],@"cards":@[@"dashboardEditor",@"dashboardCard",@"a2ui"],@"apps":@[@"developerApps"],@"glassesLanguage":@[@"languageStatus"],
         @"lock":@[@"glassesLock"],@"chargeLimit":@[@"chargeLimit"],@"battery":@[@"glassesBattery",@"batteryLab"],
@@ -361,7 +361,7 @@ static void CheckValues(BOOL chinese) {
     }
     // Switches, commands and pages carry no value; neither do the tiles that have no cheap state (Camera and Live captions stop
     // when their page leaves the screen), nor Music and Recordings without their own facts.
-    for (NSString *key in @[@"tts",@"pauseMusic",@"capture",@"testReplies",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",
+    for (NSString *key in @[@"tts",@"pauseMusic",@"capture",@"testReplies",@"archive",@"about",@"fontLicenses",@"developer",@"featureCodes",@"tools",@"prompt",
                             @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"menuLayout",
                             @"glassesBattery",@"batteryLab",@"glassesLog",@"flashDump",@"glassesShell",@"headingProbe",@"testBench",@"cameraCounters",@"notifCounts"])
         assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);
