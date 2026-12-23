@@ -245,6 +245,38 @@ static void machine(void)
   s = (TBSel){3, 0, 0}; CHECK(!tb_sel_valid(&s, &g));
 }
 
+/* A hand-made Main, by column: two groups of two, and the last stop after them. */
+static bool main_step(TBSel *s, uint8_t *stop, const TBGroups *g, unsigned key, unsigned act, unsigned stopped, unsigned level, unsigned group, unsigned item, int block)
+{
+  TBDo d = tb_main_key(s, stop, g, key);
+  bool ok = d.act == act && *stop == stopped && s->level == level && s->group == group && s->item == item && (block < 0 || d.block == block);
+  if (!ok) printf("  Main, key %#x: act %u stop %u level %u group %u item %u block %u\n", key, d.act, *stop, s->level, s->group, s->item, d.block);
+  return ok;
+}
+static void main_items(void)
+{
+  static const uint8_t four[] = {TB_BLK_SHORTCUT, 0x00, 0x11, TB_APP_FOCUS, TB_BLK_SHORTCUT, 0x10, 0x11, TB_APP_MUSIC,
+                                 TB_BLK_SHORTCUT, 0x01, 0x11, TB_APP_CAPTIONS, TB_BLK_SHORTCUT, 0x11, 0x11, TB_APP_NAVIGATE};
+  TBPage p = {TB_GRID_2X4, 4, 0, 0, four};
+  TBGroups g;
+  TBSel s = {0};
+  uint8_t stop = 0;
+  tb_groups(&p, TB_SEL_COLUMN, &g);
+  CHECK(g.n == 2 && g.total == 4);
+  CHECK(main_step(&s, &stop, &g, TB_KEY_CLICK, TB_DO_REDRAW, 0, TB_LV_GROUP, 0, 0, -1));
+  CHECK(main_step(&s, &stop, &g, TB_KEY_CLICK, TB_DO_REDRAW, 0, TB_LV_ITEM, 0, 0, -1));
+  CHECK(main_step(&s, &stop, &g, TB_KEY_NEXT, TB_DO_REDRAW, 0, TB_LV_ITEM, 0, 1, -1));
+  CHECK(main_step(&s, &stop, &g, TB_KEY_CLICK, TB_DO_OPEN, 0, TB_LV_ITEM, 0, 1, 1));
+  CHECK(main_step(&s, &stop, &g, TB_KEY_NEXT, TB_DO_REDRAW, 0, TB_LV_GROUP, 0, 0, -1));   /* past the last item: its group, not the next group's block */
+  CHECK(main_step(&s, &stop, &g, TB_KEY_CLICK, TB_DO_REDRAW, 0, TB_LV_ITEM, 0, 0, -1));
+  CHECK(main_step(&s, &stop, &g, TB_KEY_PREV, TB_DO_REDRAW, 0, TB_LV_GROUP, 0, 0, -1));   /* before the first item: its group */
+  CHECK(main_step(&s, &stop, &g, TB_KEY_NEXT, TB_DO_REDRAW, 0, TB_LV_GROUP, 1, 0, -1));
+  CHECK(main_step(&s, &stop, &g, TB_KEY_CLICK, TB_DO_REDRAW, 0, TB_LV_ITEM, 1, 0, -1));
+  CHECK(main_step(&s, &stop, &g, TB_KEY_HOLD, TB_DO_REDRAW, 0, TB_LV_GROUP, 1, 0, -1));
+  CHECK(main_step(&s, &stop, &g, TB_KEY_NEXT, TB_DO_REDRAW, 1, TB_LV_PAGE, 0, 0, -1));    /* the last stop: no block; a click goes on */
+  CHECK(main_step(&s, &stop, &g, TB_KEY_CLICK, TB_DO_LAST, 1, TB_LV_PAGE, 0, 0, -1));
+  CHECK(main_step(&s, &stop, &g, TB_KEY_PREV, TB_DO_REDRAW, 0, TB_LV_GROUP, 1, 0, -1));
+}
 static bool rect(TBRect r, int x, int y, int w, int h)
 {
   if (r.x != x || r.y != y || r.w != w || r.h != h) printf("  rect (%d, %d, %d, %d), want (%d, %d, %d, %d)\n", r.x, r.y, r.w, r.h, x, y, w, h);
@@ -552,6 +584,7 @@ int main(void)
   modes();
   groups();
   machine();
+  main_items();
   geometry();
   levels();
   launch_table();
