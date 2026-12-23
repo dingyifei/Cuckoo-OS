@@ -210,6 +210,9 @@ static void Looks(void){
  // 9. The gate refuses: its text, and the memory stays. It authorizes: every pair is gone, also for a new reader.
  CheckAnswers(TD_RF_VERIFIED);[memory answered:@"glasses-2" build:[@"" stringByPaddingToLength:64 withString:@"5" startingAtIndex:0] tapped:YES linkSeen:YES];CHECK(Stored()==2);
  CHECK([Refused(NO) isEqual:@"the gate"]&&Stored()==2&&TIOGlassesOpen());CHECK(!Refused(YES)&&Stored()==0&&!TIOGlassesOpen());
+ // So all through the install the glasses are connected and count as never asked, and no question can change that: BoardWords.m puts a started and a stopped one first.
+ calls=Calls.count;for(Stage=1;Stage<=3;Stage++)CHECK(TDGlassesInstall()==(TDInstall)Stage&&!TIOGlassesOpen()&&TIOProtocolConnectedDevice().length&&TDGlassesAsk()!=TDAskedOut&&!TDGlassesCapsRefresh()&&Calls.count==calls);
+ Stage=2;memory.startRefused=YES;CHECK(TDGlassesInstall()==TDInstallStopped&&!TIOGlassesOpen());memory.startRefused=NO;Stage=0;
  // 10. Glasses that answered before and are silent now.
  CHECK(!TIOOTALookCheck());FileDone();Spin(4.2);CHECK(Says(@"ota.look.silentKnown"));
  // 11. The file never ends. Once that stands on the page the asked pair is forgotten; nothing can be authorized until the file ends.

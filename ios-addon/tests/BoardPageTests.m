@@ -635,10 +635,14 @@ static void Others(void){
  id(^looks)(void)=^{return [Home valueForKey:@"recheck"];};
  OpenOn(&l,^{Install=TDInstallConfirmed;});CHECK(Says(@"Not while a firmware update is under way",Send,NO)&&looks()&&!Toy.ops.count);Install=TDInstallNone;CHECK(Comes(^BOOL{return Toy.ops.count==1;})&&!looks());Settled();CHECK(Says(ChangedLine,Send,YES));
  Install=TDInstallConfirmed;Changed();CHECK(looks());Tap(@"page-main");CHECK(!looks());Changed();CHECK(!looks());Back();CHECK(looks());Install=TDInstallNone;Changed();CHECK(!looks());
- // An install that starts and stops while the page is open: the line and the Reset row follow by themselves, also over glasses that are gone.
+ // An install that starts and stops while the page is open: the line and the Reset row follow by themselves. Glasses that go away, as for their restart, change nothing about that.
  OpenOn(&l,^{Install=TDInstallStarted;});CHECK(Says(@"An install was started. Leave RayNeo open until the glasses have restarted and reconnected. Then close it completely and open it again.",Send,NO)&&[Value(@"reset") isEqual:@"Updating firmware"]);works();
  Install=TDInstallStopped;CHECK(Comes(^BOOL{return Bar().tone==TIOBoardToneWarn;})&&Says(@"The install stopped. Close RayNeo completely and open it again.",Send,NO)&&[Value(@"reset") isEqual:@"Install stopped"]&&looks()&&!Toy.ops.count);
- Toy.peer=nil;Changed();CHECK(Says(@"Glasses not connected",Send,NO)&&looks());
+ Toy.peer=nil;Able=TIOBoardAbilityNotConnected;Changed();CHECK(Says(@"The install stopped. Close RayNeo completely and open it again.",Send,NO)&&[Value(@"reset") isEqual:@"Install stopped"]&&looks());
+ // The same as the app has it: the authorization forgot the glasses, so they count as never asked and as not connected all the while.
+ OpenOn(&l,^{Unasked=YES;Able=TIOBoardAbilityNotConnected;Install=TDInstallConfirmed;});CHECK(Says(@"Cuckoo OS hasn't asked these glasses yet",@"Ask these glasses",YES)&&looks());
+ Install=TDInstallStarted;CHECK(Comes(^BOOL{return !Bar().enabled;})&&Says(@"An install was started. Leave RayNeo open until the glasses have restarted and reconnected. Then close it completely and open it again.",Send,NO)&&[Value(@"reset") isEqual:@"Updating firmware"]);works();
+ Install=TDInstallStopped;CHECK(Comes(^BOOL{return Bar().tone==TIOBoardToneWarn;})&&Says(@"The install stopped. Close RayNeo completely and open it again.",Send,NO)&&[Value(@"reset") isEqual:@"Install stopped"]&&looks()&&!Toy.ops.count&&!FirstAsks);
  // Folded or locked glasses answer that they refuse. A later answer without that, by itself, is enough for the page to read.
  OpenOn(&l,^{Able=TIOBoardAbilityNotKnown;Refuses=YES;});NSString *unfold=@"Unfold and unlock the glasses, go to their home page, and keep this app open. If that doesn't help, restart the glasses.";
  CHECK(Says(unfold,@"Try again",YES)&&[Value(@"reset") isEqual:@"Not ready yet"]);works();PressBar();CHECK(Asked==2&&!Toy.ops.count&&Says(unfold,@"Try again",YES));

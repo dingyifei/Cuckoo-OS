@@ -226,12 +226,16 @@ static TIOBoardBarLook *StopLook(const TIOBoardBarState *s){
 /* The change on the phone is in memory only. */
 static BOOL NotKept(const TIOBoardBarState *s){return s->writeFailed&&s->differs&&s->phase==TIOBoardPhaseIdle;}
 static TIOBoardBarLook *KeepLook(BOOL send){return WithSend(Warn,TIOBoardToneWarn,T(@"board.bar.notKept"),send);}
+/* These two last until the app is closed, and nothing can be asked or sent. The authorization has made the glasses count as never asked
+ * (TIOOTALookAuthorize), and they go away for their restart, so what to do about the install comes before both. */
+static BOOL InstallUnderWay(const TIOBoardBarState *s){return s->updating==TDInstallStarted||s->updating==TDInstallStopped;}
 static TIOBoardBarLook *InstallLook(const TIOBoardBarState *s){
  if(s->updating==TDInstallStopped)return WithSend(Warn,TIOBoardToneWarn,T(@"board.bar.installStopped"),NO);
  if(s->updating==TDInstallConfirmed&&NotKept(s))return KeepLook(NO);
  return WithSend(@"arrow.down.circle",TIOBoardToneQuiet,T(s->updating==TDInstallStarted?@"board.bar.installStarted":@"board.bar.updating"),NO);
 }
 TIOBoardBarLook *TIOBoardBar(const TIOBoardBarState *s){
+ if(InstallUnderWay(s))return InstallLook(s);
  /* Glasses that were never asked count as not connected everywhere else, so they come first. */
  if(s->unasked)return Look(@"questionmark.circle",TIOBoardToneQuiet,T(@"board.bar.unasked"),T(@"hub.ask.ask"),TIOBoardDoFirstAsk,YES);
  if(s->ability==TIOBoardAbilityNotConnected)return NotKept(s)?KeepLook(NO):WithSend(@"eyeglasses",TIOBoardToneQuiet,T(@"kit.unavailable.notConnected"),NO);
@@ -264,6 +268,7 @@ TIOBoardBarLook *TIOBoardBar(const TIOBoardBarState *s){
  return WithSend(Good,TIOBoardToneGood,T(s->builtIn?@"board.bar.builtin":@"kit.saved"),NO);
 }
 NSString *TIOBoardResetReason(const TIOBoardBarState *s){
+ if(InstallUnderWay(s))return T(s->updating==TDInstallStopped?@"board.reset.installStopped":@"board.reset.updating");
  if(s->unasked)return T(@"board.reset.unasked");
  switch(s->ability){
   case TIOBoardAbilityNotConnected:return TIOKitUnavailableReason(TIOKitUnavailableNotConnected);
@@ -272,7 +277,7 @@ NSString *TIOBoardResetReason(const TIOBoardBarState *s){
   case TIOBoardAbilityNeedsFirmware:return TIOKitUnavailableReason(TIOKitUnavailableNeedsFirmware);
   case TIOBoardAbilityReady:break;
  }
- if(s->updating)return T(s->updating==TDInstallStopped?@"board.reset.installStopped":@"board.reset.updating");
+ if(s->updating)return T(@"board.reset.updating");
  if(s->guard.state==TIOBoardGuardUnread)return T(@"board.reset.unread");
  if(s->guard.state==TIOBoardGuardNotKnown)return T(@"board.reset.notYet");
  if(s->phase!=TIOBoardPhaseIdle&&s->work==TIOBoardWorkRead)return T(@"board.reset.asking");   /* the link takes no reset until the reading has ended */

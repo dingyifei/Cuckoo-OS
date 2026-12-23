@@ -94,6 +94,15 @@ static void Rows(void) {
     s = Ended(TIOBoardWorkSend, TIOBoardOutcomeStorage);
     s.guard = (TIOBoardGuard){.state = TIOBoardGuardOff, .off = 1}; s.phase = TIOBoardPhaseSending; s.canCancel = YES; s.updating = TDInstallConfirmed; s.unasked = YES; s.refused = YES; s.ability = TIOBoardAbilityNotConnected;
     BAR(s, @"Cuckoo OS hasn't asked these glasses yet", @"咕咕OS 尚未询问过这副眼镜", @"Ask these glasses", @"询问这副眼镜", TIOBoardDoFirstAsk, YES, TIOBoardToneQuiet);
+    // The authorization of an install forgets the glasses, so a started or stopped one comes with unasked glasses, and they are gone while they restart. No question goes out then.
+    s.updating = TDInstallStarted;
+    BAR(s, @"An install was started. Leave RayNeo open until the glasses have restarted and reconnected. Then close it completely and open it again.", @"安装已开始。请保持 RayNeo 打开，直到眼镜重启并重新连接，然后完全关闭并重新打开它。", SEND, NO, TIOBoardToneQuiet);
+    SAYS(TIOBoardResetReason(&s), @"Updating firmware", @"正在更新固件");
+    s.updating = TDInstallStopped;
+    BAR(s, @"The install stopped. Close RayNeo completely and open it again.", @"安装已停止。请完全关闭并重新打开 RayNeo。", SEND, NO, TIOBoardToneWarn);
+    SAYS(TIOBoardResetReason(&s), @"Install stopped", @"安装已停止");
+    s.updating = TDInstallConfirmed;   // the question's answer says how to go on
+    SAYS(TIOBoardResetReason(&s), @"Not asked yet", @"尚未询问");
     s.unasked = NO;
     BAR(s, @"Glasses not connected", @"眼镜未连接", SEND, NO, TIOBoardToneQuiet);
     s.ability = TIOBoardAbilityAsking;
@@ -219,11 +228,11 @@ static void Stops(void) {
 static void AllStates(void) {
     NSMutableDictionary<NSString *, NSString *> *buttonOf = [NSMutableDictionary new];
     NSMutableSet *lines = [NSMutableSet new];
-    for (unsigned head = 0; head < 7; head++) for (int ability = 0; ability <= TIOBoardAbilityReady; ability++) for (int work = 0; work <= TIOBoardWorkReset; work++)
+    for (unsigned head = 0; head < 10; head++) for (int ability = 0; ability <= TIOBoardAbilityReady; ability++) for (int work = 0; work <= TIOBoardWorkReset; work++)
     for (int phase = 0; phase <= TIOBoardPhaseChecking; phase++) for (int outcome = 0; outcome <= TIOBoardOutcomeLinkLost; outcome++) for (int guard = 0; guard <= TIOBoardGuardNotKnown + 1; guard++) for (unsigned bits = 0; bits < 32; bits++) @autoreleasepool {
         if ((head || ability != TIOBoardAbilityReady || phase) && (bits & 6)) continue;   // these two are not looked at then
-        static const TDInstall install[7] = {[2] = TDInstallConfirmed, [4] = TDInstallStarted, [5] = TDInstallStopped};
-        TIOBoardBarState s = {.unasked = head == 1, .updating = install[head], .canUpdate = head != 3, .refused = head == 6, .ability = ability, .work = work, .phase = phase, .outcome = outcome, .canCancel = phase == TIOBoardPhaseSending, .step = 0, .steps = phase == TIOBoardPhaseReading ? 0 : 3,
+        static const TDInstall install[10] = {[2] = TDInstallConfirmed, [4] = TDInstallStarted, [5] = TDInstallStopped, [7] = TDInstallConfirmed, [8] = TDInstallStarted, [9] = TDInstallStopped};
+        TIOBoardBarState s = {.unasked = head == 1 || head > 6, .updating = install[head], .canUpdate = head != 3, .refused = head == 6, .ability = ability, .work = work, .phase = phase, .outcome = outcome, .canCancel = phase == TIOBoardPhaseSending, .step = 0, .steps = phase == TIOBoardPhaseReading ? 0 : 3,
             .differs = bits & 1, .builtIn = bits >> 1 & 1, .foreign = bits >> 2 & 1, .writeFailed = bits >> 3 & 1, .edited = bits >> 4 & 1, .place = {TIO_AT_RIGHT, 0, -1}};
         s.guard.state = guard > TIOBoardGuardNotKnown ? TIOBoardGuardOff : guard; s.guard.off = guard > TIOBoardGuardNotKnown ? 2 : guard == TIOBoardGuardOff;
         TIOBoardBarLook *look = TIOBoardBar(&s);
@@ -242,7 +251,8 @@ static void AllStates(void) {
         BOOL can = !s.unasked && !s.updating && ability == TIOBoardAbilityReady && (s.guard.state == TIOBoardGuardOff || (!s.builtIn || s.foreign)) && s.guard.state != TIOBoardGuardNotKnown && s.guard.state != TIOBoardGuardUnread
             && !(phase && work == TIOBoardWorkRead);   // the link takes no reset then
         assert(!reason == can);
-        if (s.updating && !s.unasked && ability == TIOBoardAbilityReady) SAYS(reason, s.updating == TDInstallStopped ? @"Install stopped" : @"Updating firmware", s.updating == TDInstallStopped ? @"安装已停止" : @"正在更新固件");
+        if (look.action == TIOBoardDoFirstAsk) assert(s.unasked && s.updating != TDInstallStarted && s.updating != TDInstallStopped);
+        if (s.updating == TDInstallStarted || s.updating == TDInstallStopped || (s.updating && !s.unasked && ability == TIOBoardAbilityReady)) SAYS(reason, s.updating == TDInstallStopped ? @"Install stopped" : @"Updating firmware", s.updating == TDInstallStopped ? @"安装已停止" : @"正在更新固件");
         if (s.refused && ability == TIOBoardAbilityNotKnown) SAYS(reason, @"Not ready yet", @"尚未就绪");
     }
     assert(lines.count > 45);
