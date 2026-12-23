@@ -236,7 +236,12 @@ static void metrics_tests(void){
  tn_clock_text(guarded.text,midnight+23*3600+59*60,midnight+86460,false);assert(!strcmp(guarded.text,"明日 00:01"));
  tn_clock_text(guarded.text,midnight,midnight+604800,false);assert(!strcmp(guarded.text,"7天后 00:00"));
  tn_clock_text(guarded.text,0,0,false);assert(!strcmp(guarded.text,"到达时间待更新"));
- tn_clock_text(guarded.text,midnight,midnight-1,false);assert(!strcmp(guarded.text,"到达时间待更新"));
+ /* An arrival time just past still shows for a minute: on arrival the phone sends 0 s, and the trip's end follows some seconds later. */
+ tn_clock_text(guarded.text,midnight+3602,midnight+3600,false);assert(!strcmp(guarded.text,"01:00"));
+ tn_clock_text(guarded.text,midnight+3660,midnight+3600,false);assert(!strcmp(guarded.text,"01:00"));
+ tn_clock_text(guarded.text,midnight+3661,midnight+3600,false);assert(!strcmp(guarded.text,"到达时间待更新"));
+ tn_clock_text(guarded.text,midnight,midnight-1,false);assert(!strcmp(guarded.text,"23:59"));   /* over midnight: no day in front */
+ tn_clock_text(guarded.text,midnight,0,false);assert(!strcmp(guarded.text,"到达时间待更新"));   /* no arrival time */
  tn_clock_text(guarded.text,midnight,midnight+604801,false);assert(!strcmp(guarded.text,"到达时间待更新"));
  tn_clock_text(guarded.text,INT64_MAX,INT64_MAX,false);assert(!strcmp(guarded.text,"到达时间待更新"));
  tn_clock_text(guarded.text,midnight+3600,midnight+3600+600,false);assert(!strcmp(guarded.text,"01:10"));
