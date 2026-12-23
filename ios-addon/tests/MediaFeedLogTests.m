@@ -310,6 +310,38 @@ int main(void){
   CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS stopped on the current link: the search for the iPhone's media service ended without it (0 on this boot) or was refused (1). The next connection searches again."]);
   again[TMC_W_OFF_PHASE]=1u<<8;again[TMC_W_AMS_ABSENT]=2;TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
   CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS paused or stopped on the current link: ANCS restarted discovery (Service Changed stops 1). The glasses resume by themselves at the iPhone's next answer; after a failure it waits for a reconnect. Or the search for the iPhone's media service ended without it (2 on this boot) or was refused (1): then the next connection searches again."]);
+  // 1.0.7.22.2 (word 47): a refused or failed setup step stops music on its link only (phase STOPPED, no failure site for the
+  // boot). Counted alone it is the cause; with another kind counted on this boot too, each is named. 0 (firmware before): the texts above.
+  { NSString *link=@"AMS stopped on the current link: a Bluetooth step failed (last: track write done, status 1; 3 on this boot). The next connection starts again.";
+    NSString *search=@"AMS stopped on the current link: the search for the iPhone's media service ended without it (2 on this boot) or was refused (1). The next connection searches again.";
+    NSString *paused=@"AMS paused or stopped on the current link: ANCS restarted discovery (Service Changed stops 1). The glasses resume by themselves at the iPhone's next answer; after a failure it waits for a reconnect.";
+    NSString *orSearch=@" Or the search for the iPhone's media service ended without it (2 on this boot) or was refused (1): then the next connection searches again.";
+    NSString *orStep=@" Or a Bluetooth step failed (last: track write done, status 1; 3 on this boot): then the next connection starts again.";
+    for(unsigned k=0;k<8;k++){
+     BOOL stop=k&1,noSearch=k&2,step=k&4;if(!k)continue;   // STOPPED with nothing counted: no firmware does that
+     again[TMC_W_OFF_PHASE]=stop?1u<<8:0;again[TMC_W_AMS_ABSENT]=noSearch?2:0;again[TMC_W_DISCOVER_FAILS]=noSearch?1:0;
+     again[TMC_W_LINK_FAIL]=step?TMC_FAIL_TRACK_DONE|3u<<8|1u<<16|3u<<24:0;
+     TIOMediaWireLogReadCounters(YES);AnswerCounters(again);NSDictionary *rows=ByLabel(TIOMediaWireLogRows());
+     NSString *want=stop?[NSString stringWithFormat:@"%@%@%@",paused,noSearch?orSearch:@"",step?orStep:@""]:noSearch?[search stringByAppendingString:step?orStep:@""]:link;
+     CHECK([rows[@"Feed glasses diagnosis"] isEqual:want]);
+     NSString *failure=[NSString stringWithFormat:@"none%@; Service Changed stops %u",step?@"; ended on one link: track write done (phase 3, status 1), 3 on this boot":@"",stop?1:0];
+     CHECK([rows[@"Feed glasses failure"] isEqual:failure]);
+    }
+    // Every step by its name; a call refused at once has the call's return; an unknown step shows its number.
+    NSDictionary *names=@{@(TMC_FAIL_SUBSCRIBE_CALL):@"subscribe call",@(TMC_FAIL_TRACK_CALL):@"track write call",@(TMC_FAIL_PLAYER_CALL):@"player write call",@(TMC_FAIL_SUBSCRIBE_DONE):@"subscribe done",
+                          @(TMC_FAIL_TRACK_DONE):@"track write done",@(TMC_FAIL_PLAYER_DONE):@"player write done",@(TMC_FAIL_EU_FIND):@"EU find",@200:@"200"};
+    again[TMC_W_OFF_PHASE]=again[TMC_W_AMS_ABSENT]=again[TMC_W_DISCOVER_FAILS]=0;
+    for(NSNumber *site in names){
+     again[TMC_W_LINK_FAIL]=site.unsignedIntValue|2u<<8|0x33u<<16|1u<<24;TIOMediaWireLogReadCounters(YES);AnswerCounters(again);NSDictionary *rows=ByLabel(TIOMediaWireLogRows());
+     CHECK([rows[@"Feed glasses diagnosis"] isEqual:([NSString stringWithFormat:@"AMS stopped on the current link: a Bluetooth step failed (last: %@, status 51; 1 on this boot). The next connection starts again.",names[site]])]);
+     CHECK([rows[@"Feed glasses failure"] isEqual:([NSString stringWithFormat:@"none; ended on one link: %@ (phase 2, status 51), 1 on this boot; Service Changed stops 0",names[site]])]);
+    }
+    // The next link runs: the diagnosis is that link's, the failure row keeps the count of the boot.
+    uint32_t next[TMC_WORDS];memcpy(next,again,sizeof next);next[TMC_W_STATE]=TMR_LIVE_RUNNING|1u<<8|5u<<24;next[TMC_W_SENT_STATE]=3;next[TMC_W_RC]=0x31;
+    next[TMC_W_LINK_FAIL]=TMC_FAIL_TRACK_DONE|3u<<8|1u<<16|3u<<24;TIOMediaWireLogReadCounters(YES);AnswerCounters(next);NSDictionary *rows=ByLabel(TIOMediaWireLogRows());
+    CHECK([rows[@"Feed glasses diagnosis"] isEqual:@"AMS running and records sent to the phone."]);
+    CHECK([rows[@"Feed glasses failure"] hasPrefix:@"none; ended on one link: track write done (phase 3, status 1), 3 on this boot;"]);
+    again[TMC_W_LINK_FAIL]=0; }
   // Running and sending; running with every send refused; stopped by the deadline; refused.
   uint32_t run[TMC_WORDS];memcpy(run,gap,sizeof run);run[TMC_W_STATE]=TMR_LIVE_RUNNING|1u<<8|5u<<24;run[TMC_W_START_FIRES]=1;run[TMC_W_SEARCHES]=1;run[TMC_W_SENT_STATE]=3;
   run[TMC_W_RC]=0x31;   // TMG25: a Remote Command on this link (7b covers the case without one)

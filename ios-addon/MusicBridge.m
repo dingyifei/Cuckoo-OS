@@ -129,6 +129,17 @@ static const NSTimeInterval TMBusyRetryWindow=2,TMBusyRetryGap=.5;static const u
  if(_lyricsAt<_lyrics.length){NSUInteger n=MIN(TM_PACKET_MAX-32,_lyrics.length-_lyricsAt);[self send:TM_LYRICS data:[_lyrics subdataWithRange:NSMakeRange(_lyricsAt,n)] offset:_lyricsAt final:_lyricsAt+n==_lyrics.length];return;}
  if(_coverAt<_cover.length){NSUInteger n=MIN(TM_PACKET_MAX-32,_cover.length-_coverAt);[self send:TM_COVER data:[_cover subdataWithRange:NSMakeRange(_coverAt,n)] offset:_coverAt final:_coverAt+n==_cover.length];}
 }
+/* The back key on a page with other numbers than the newest: the song before, or a page from before the app started again. The owner hears of it
+ * once (the glasses send up to three copies), and a page that is on its way does not stay. Once the glasses have confirmed the newest page, the
+ * close is older than that page and changes nothing. _active belongs to that test: a page that was confirmed and has closed since is not up. */
+- (void)olderPageClosed:(NSDictionary *)q{
+ NSNumber *request=q[@"request"];if([_commands containsObject:request])return;
+ [_commands addObject:request];if(_commands.count>128)[_commands removeObjectAtIndex:0];
+ if(_active&&_shownGen==_gen)return;
+ if(_packet&&_op==TM_OPEN)[self close];   // out already, this song's or one before it: a CLOSE follows, and -finish finds the page that it has to name
+ else if(_needOpen){_needOpen=_active=NO;_then=nil;_lostSession=YES;_note=TIOText(@"music.bridge.noSession");}   // as after a lost link: the next OPEN sends the lyrics and the cover again
+ if(self.command)self.command(q);
+}
 - (BOOL)consume:(NSDictionary *)e{NSString *type=e[@"eventType"];if([@[@"fileShareSuccess",@"fileShareFailed"]containsObject:type]){if(![e[@"device"]isKindOfClass:NSDictionary.class]||![e[@"device"][@"id"]isEqual:_peer]||![e[@"role"]isEqual:@"sender"])return NO;if(!_nativeTask&&_packet){if(_early.count<8)[_early addObject:e];return NO;}if(![e[@"taskId"]isEqual:_nativeTask])return NO;if([type isEqual:@"fileShareFailed"]){[self fail:TIOText(@"音乐传输失败")];return YES;}if(![e[@"fileName"]isEqual:@"turbo-music.tmu"])return NO;_fileDone=YES;[self finish];return YES;}
  NSDictionary *q;if(!TMMusicReply(e,&q))return NO;BOOL peerMatch=[e[@"message"][@"deviceId"]isEqual:TIOProtocolDevice()];TDPDiagRecord(@"reply_match",@{@"deviceMatch":@(peerMatch),@"eventCode":q[@"event"],@"result":q[@"result"],@"ready":q[@"active"],@"foreground":q[@"awake"],@"sid":q[@"sid"],@"revision":q[@"generation"],@"packet":q[@"sequence"],@"request":q[@"request"]});if(!peerMatch)return YES;
  // A repeated lens request id is dropped, except a RESUME while no session is up and nothing is in flight: the lens retries
@@ -139,7 +150,10 @@ static const NSTimeInterval TMBusyRetryWindow=2,TMBusyRetryGap=.5;static const u
    NSMutableDictionary *resume=[q mutableCopy];resume[@"event"]=@(TM_RESUME);q=resume;event=TM_RESUME;
   }
   if(event==TM_RESUME&&_failed&&![self recover])return YES;
-  if(![self setup])return YES;if(event!=TM_RESUME&&([q[@"sid"]unsignedIntValue]!=_sid||[q[@"generation"]unsignedIntValue]!=_gen))return YES;NSNumber *key=q[@"request"];if(![_commands containsObject:key]||(event==TM_RESUME&&!_active&&!_packet)){[_commands addObject:key];if(_commands.count>128)[_commands removeObjectAtIndex:0];if(event==TM_VIEW_CLOSED){
+  if(![self setup])return YES;
+  if(event!=TM_RESUME&&([q[@"sid"]unsignedIntValue]!=_sid||[q[@"generation"]unsignedIntValue]!=_gen)){
+   if(event==TM_VIEW_CLOSED&&[q[@"result"]unsignedIntValue]==TM_OK)[self olderPageClosed:q];return YES;}
+  NSNumber *key=q[@"request"];if(![_commands containsObject:key]||(event==TM_RESUME&&!_active&&!_packet)){[_commands addObject:key];if(_commands.count>128)[_commands removeObjectAtIndex:0];if(event==TM_VIEW_CLOSED){
    // No CLOCK follows a close, so its NO_SESSION answer no longer sets these. A page that closed by itself (TM_BUSY, TMG27) may have lost its
    // lyrics and cover with the glasses' menu: the next OPEN sends them again, as after NO_SESSION. The back key leaves them there.
    _active=NO;_needOpen=NO;_then=nil;_note=TIOText(@"music.bridge.noSession");if([q[@"result"]unsignedIntValue]==TM_BUSY)_lostSession=YES;}if(self.command)self.command(q);}return YES;}
