@@ -205,6 +205,11 @@ static void SidePage(void){
  CHECK([Square(0,3).accessibilityLabel isEqual:@"Row 1, column 4, Prompter"]&&(Square(0,3).accessibilityTraits&UIAccessibilityTraitButton)&&canvas.accessibilityElements[3]==Square(0,3));
  canvas=[TIOBoardCanvas new];CHECK([canvas showPage:&Home.desk.layout->left[1]]&&![canvas showPage:&Home.desk.layout->left[1]]);canvas.frame=CGRectMake(0,0,311,canvas.intrinsicContentSize.height);[canvas layoutIfNeeded];
  for(TIOBoardCanvasCell *c in canvas.accessibilityElements){CHECK(c.frame.size.height>=44&&c.frame.size.width>=60&&CGRectContainsRect(canvas.bounds,CGRectInset(c.frame,.1,.1)));for(TIOBoardCanvasCell *d in canvas.accessibilityElements)CHECK(c==d||!CGRectIntersectsRect(CGRectInset(c.frame,-3,-3),CGRectInset(d.frame,-3,-3)));}
+ /* The line around each cell shows on the row in light and in dark, also when the appearance changes with the page open. */
+ for(NSNumber *look in @[@(UIUserInterfaceStyleDark),@(UIUserInterfaceStyleLight),@(UIUserInterfaceStyleDark)]){
+  canvas.overrideUserInterfaceStyle=look.integerValue;if(@available(iOS 17.0,macCatalyst 17.0,*))[canvas updateTraitsIfNeeded];[canvas layoutIfNeeded];CHECK(canvas.traitCollection.userInterfaceStyle==look.integerValue);
+  for(TIOBoardCanvasCell *c in canvas.accessibilityElements)CHECK(c.layer.borderWidth>=1&&Contrast([UIColor colorWithCGColor:c.layer.borderColor],TIODesignColor(TIODesignColorBgRaised),look.integerValue)>=1.3);
+ }
  // The chooser: the glasses' names, what is there now, and what has no room.
  Press(0,3);CHECK([Top().title isEqual:@"Choose a block"]&&Keys().count==1+13+2+8);Readable();
  CHECK([Header(1) isEqual:@"Apps"]&&[Header(2) isEqual:@"Actions"]&&[Header(3) isEqual:@"Information"]);
