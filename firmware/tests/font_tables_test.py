@@ -26,7 +26,8 @@ segment and dot-matrix tables equal clock-tables.txt glyph by glyph, with advanc
 lat24, cjk12 and cjk24 equal digests taken of the tables made before the general N x N expand replaced the fixed
 doubling (glyph_dsc words, bitmap bytes and cmaps up to the last font glyph).
 
-ext12 (Latin Extended-A and -B, Greek and Cyrillic from the latin file, and 41 single characters by name from the zh_hans one) decodes like lat12. The shim puts it third
+ext12 (Latin Extended-A and -B, Greek and Cyrillic from the latin file, 55 single characters by name from the zh_hans one, and 15 signs of
+pixel-signs.txt, read here by the icons' parser) decodes like lat12. The shim puts it third
 in the default chains, so tft_stock_value has pinned text too. Its 24 px form was never in an image: ext24 is only a reference.
 
 TMG23 (R1, board off = TMG22): lat12 and cjk12, the tables the shim installs in the default chains at every boot, and the
@@ -55,6 +56,7 @@ INC = os.path.join(FW, 'src', 'font-v1', 'font_tables.inc')
 ICONS_H = os.path.join(FW, 'src', 'board-emu-v2', 'tb_icons.h')
 ICONS_TXT = os.path.join(FW, 'assets', 'fonts', 'pixel-icons.txt')
 CLOCK_TXT = os.path.join(FW, 'assets', 'fonts', 'clock-digits.txt')
+SIGNS_TXT = os.path.join(FW, 'assets', 'fonts', 'pixel-signs.txt')
 CLOCK_TABLES_TXT = os.path.join(FW, 'assets', 'fonts', 'clock-tables.txt')
 TMG22_TAG = 'fw/tmg22'
 # the build commit RELEASE.md names for fw/tmg22 (git rev-parse fw/tmg22^{commit}). R1 reads this commit, not
@@ -405,10 +407,31 @@ def main():
     ext_set = {c for lo, hi in ((0x0100, 0x024F), (0x0370, 0x04FF)) for c in range(lo, hi + 1) if c in lat}
     check(len(ext_set) == 491, 'ext12 set: %d code points' % len(ext_set))
     # and of the single characters named for it: from the zh_hans file, the minus sign drawn as that file's en dash
-    named = set(map(ord, '兹咚咻哦噢嘈匝挝聆虔陀〇' '‐‑–—‚„•℉™⅓⅔↔↖↗↘↙⇒▪▫▶▼◀◦♥♪♫ẞ￥'))
-    ext = {**lat, **{c: zh[c] for c in named}, 0x2212: zh[0x2013]}
-    ext_set |= named | {0x2212}
-    check(len(named) == 40 and len(ext_set) == 532 and not ext_set & (lat_set | cjk_set), 'ext12 with its named characters: %d code points' % len(ext_set))
+    named = set(map(ord, '兹咚咻哦噢嘈匝挝聆虔陀〇' '‐‑–—‚„•℉™⅓⅔↔↖↗↘↙⇒①②③④⑤⑥⑦⑧⑨⑩▪▫▶►▼◀◦♡♥♪♫ẞ￥'))
+    same = {'−': '–', '∆': 'Δ', '∑': 'Σ'}   # drawn as another character of that file
+    drawn_signs = '‹›₩€₹℡√∞≈≠≤≥⚠✓✗'        # in neither file: pixel-signs.txt
+    ext = {**lat, **{c: zh[c] for c in named}, **{ord(c): zh[ord(o)] for c, o in same.items()}}
+    check(hashlib.sha256(open(SIGNS_TXT, 'rb').read()).hexdigest() == G.PIXEL_SIGNS_SHA256, 'pixel-signs.txt is not the pinned file')
+    signs = {}
+    for c in drawn_signs:
+        w, h, rows = read_grid(SIGNS_TXT, 'u%04x' % ord(c))
+        check(w in (6, 12) and h == 12, 'pixel-signs.txt: U+%04X is not a cell of 6x12 or 12x12' % ord(c))
+        ext[ord(c)] = signs[c] = (w, (w, h, 0, -2), [int(r.replace('#', '1').replace('.', '0'), 2) for r in rows])
+    check(sum(l.startswith('icon ') for l in open(SIGNS_TXT, encoding='ascii')) == 15, 'pixel-signs.txt does not hold 15 signs')
+    check(not [c for c in [*same, *drawn_signs] if ord(c) in lat or ord(c) in zh], 'a sign of ours stands for one that the font draws')
+    # they stand like the font's own: money in the digits' box, the bars of the relation signs where =, + and +- have theirs
+    check(all(G.tight(signs[c])[:5] == G.tight(lat[ord('8')])[:5] for c in '₩€₹'), 'a currency sign is not in the box of the digits')
+    ink = lambda g: {(x, y) for x, y in bdf_pixels(g, 1)[1]}
+    bar = lambda g, y: {x for x, v in ink(g) if v == y} >= set(range(5))
+    check(all(bar(lat[ord('=')], y) and bar(signs['≠'], y) for y in (2, 4)), 'the bars of U+2260 are not those of =')
+    check(all(bar(g, 0) for g in (lat[0xB1], signs['≤'], signs['≥'])), 'the bar of U+2264 or U+2265 is not that of U+00B1')
+    # and they point the right way: the tip of an angle, its middle row (4 above the baseline for U+2264, U+2265; 3 for U+2039, U+203A), against its ends
+    tip = {c: {x for x, v in ink(signs[c]) if v == y} for c, y in (('≤', 4), ('≥', 4), ('‹', 3), ('›', 3))}
+    ends = {c: {x for x, v in ink(signs[c]) if v == y} for c, y in (('≤', 6), ('≥', 6), ('‹', 5), ('›', 5))}
+    check(all(tip[c] and ends[c] and max(tip[c]) < min(ends[c]) for c in '≤‹') and all(tip[c] and ends[c] and min(tip[c]) > max(ends[c]) for c in '≥›'),
+          'U+2264, U+2265, U+2039 or U+203A points the wrong way')
+    ext_set |= named | set(map(ord, same)) | set(map(ord, drawn_signs))
+    check(len(named) == 52 and len(ext_set) == 561 and not ext_set & (lat_set | cjk_set), 'ext12 with its named characters: %d code points' % len(ext_set))
     check(G.tight(ext[0x2212])[1:5] == (5, 1, 0, 3) and G.tight(zh[0x2B])[1:5] == (5, 5, 0, 1), 'the minus sign is not the bar of the plus sign')
     mark_set = set(range(0xE000 + len(icons), 0xE000 + len(icons) + len(MARKS)))
     for i, name in enumerate(MARKS):

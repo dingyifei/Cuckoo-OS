@@ -8,7 +8,7 @@ R5, the table:
   - every glyph of the uni16 table decodes, by stock LVGL's fmt_txt rules (tests/font_tables_test.py's decoder, which
     reads the emitted C text), to exactly the pixels and advance of the BDF glyph; every code point 0..0xFFFF finds a
     glyph exactly when it is on the explicit lists, tools/font16_codepoints.txt (the base list: 3,872 code points, the
-    code points of today's tables) and tools/font16_additions.txt (422 in the first three blocks, 686 in the four script blocks, 38 by name in the last three), 5,018 in all; metrics line 18
+    code points of today's tables) and tools/font16_additions.txt (422 in the first three blocks, 686 in the four script blocks, 42 by name in the last three), 5,022 in all; metrics line 18
     (a pitch of at least 17, so lines of hanzi do not touch), base 3, underline -2 / 1.
 The additions (read with this test's own reader; each block against this test's own copy of its rule):
   A1  [gb2312-level1] is exactly the GB2312 level 1 hanzi the base list lacks (380), with level 1 derived here from the
@@ -136,8 +136,8 @@ NAMED_4B_SHA256 = '7c4cab1cb63eaf405e4c951467be3c9769a2ba425773eb76a765bbb5c6cca
 NAMED_REASON = 'chat interjection, owner-approved exception'
 BLOCKS_4B = (('gb2312-level1', 380), ('symbols', 18), ('named-exceptions', 24),
              ('latin-ext-a', 128), ('greek', 135), ('cyrillic', 249), ('ipa', 174),   # the script blocks
-             ('signs', 29), ('hanzi', 5), ('romanian', 4))
-NAMED_F3 = {'signs': 'ẞ‐‑—‚„‹›₩₹℉⅓⅔↔↖↗↘↙⇒∆−▪▫▶▼◀◦♪♫', 'hanzi': '〇咻嘈聆虔', 'romanian': 'ȘșȚț'}
+             ('signs', 33), ('hanzi', 5), ('romanian', 4))
+NAMED_F3 = {'signs': 'ẞ‐‑—‚„‹›₩₹℉℡⅓⅔↔↖↗↘↙⇒∆−▪▫▶►▼◀◦♡♪♫✗', 'hanzi': '〇咻嘈聆虔', 'romanian': 'ȘșȚț'}
 SCRIPTS_F2 = {'latin-ext-a': (0x0100, 0x017F), 'greek': (0x0370, 0x03FF), 'cyrillic': (0x0400, 0x04FF),
               'ipa': (0x0250, 0x02FF)}   # this test's own copy: one range each, IPA Extensions + modifiers
 MARKS = ((0x0301, 'Mn'), (0x20DD, 'Me'), (0x0600, 'Cf'))   # combining acute, enclosing circle, Arabic number sign
@@ -263,7 +263,7 @@ def table_check(bdf, glyphs):
         return 0, None, None
     t = tables['uni16']
     want = set(explicit_list())
-    check(len(want) == 5018, 'code point list: %d' % len(want))
+    check(len(want) == 5022, 'code point list: %d' % len(want))
     check(t['metrics'] == (18, 3, -2, 1) and t['metrics'][0] >= 17, 'uni16 metrics %s (line pitch must be 17 or more)' % (t['metrics'],))
     check(t['glyph'][:2] == [0, 0], 'uni16: glyph id 0 is not reserved')
     prev_end = -1
@@ -530,7 +530,7 @@ def limits_check(t):
         return None
     ncm, top = len(t['cmaps']), max(gid for _, _, _, gid, _ in t['cmaps'])
     check(ncm < 512 and ncm == 21, 'G1: uni16 has %d cmaps (stock holds at most 511; 21 expected)' % ncm)
-    check(top < 65536 and top == 5016, 'G1: largest glyph_id_start %d (a u16; 5,016 expected)' % top)
+    check(top < 65536 and top == 5020, 'G1: largest glyph_id_start %d (a u16; 5,020 expected)' % top)
     guard = getattr(U, 'check_limits', None)
     if not check(guard is not None, 'G1: the generator has no check_limits guard'):
         return ncm, top

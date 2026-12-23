@@ -156,7 +156,7 @@ static void model(const void *data, int with_lottie, int null_label)
  * tile's own name, then U+5DF2 U+5F00 U+542F). */
 static const char en1[] = "Quiet mode is on", en2[] = "Hold the knob down for three seconds to leave quiet mode now";
 static const char zh1[] = "勿扰模式已开启";
-static const char miss_hant[] = "勿擾模式", miss_latin[] = "Tiếng Việt", miss_quote[] = "‹Fokus›";
+static const char miss_hant[] = "勿擾模式", miss_latin[] = "Tiếng Việt", miss_quote[] = "〝Fokus〞";
 static const char ext_latin[] = "Tryb wątku", ext_greek[] = "Λειτουργία", ext_cyrillic[] = "Не беспокоить";   /* ext24's scripts */
 static const char miss_kana[] = "フォーカス", miss_hangul[] = "방해";
 static const char bad_utf8[] = "ok \xc3", overlong[] = "\xc0\xaf", surrogate[] = "\xed\xa0\x80";
@@ -184,6 +184,7 @@ static void check_covered(void)
   const TFTFont *f = node_font(&node24);
   assert(tft_text_covered(f, en1) && tft_text_covered(f, en2) && tft_text_covered(f, zh1));
   assert(tft_text_covered(f, "a\nb") && tft_text_covered(f, "„Fokus“ — 5"));
+  assert(tft_text_covered(f, "‹21°› −3 ≈ €9 ₩5 ₹8 ￥1 ① ✓ ✗ ⚠ ♥ ♡ ► ℡") && tft_text_covered(f, "≠ ≤ ≥ ∞ √ ∑ ∆"));
   assert(!tft_text_covered(f, miss_hant) && !tft_text_covered(f, miss_latin) && !tft_text_covered(f, miss_quote));
   assert(!tft_text_covered(f, miss_kana) && !tft_text_covered(f, miss_hangul));
   assert(!tft_text_covered(f, bad_utf8) && !tft_text_covered(f, overlong) && !tft_text_covered(f, surrogate));

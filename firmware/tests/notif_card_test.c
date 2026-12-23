@@ -363,14 +363,15 @@ int main(void)
   assert(fb == NULL || fb == &roboto20);
   for (int i = 0; i < 6; i++) assert(fb != &chain[i]);
 
-  /* TMG24: tft_card16_covers agrees with the table: 5,018 code points in plane 0 (4,294 + Latin Extended-A, Greek,
-     Cyrillic and IPA + 38 by name), ASCII and Latin-1 in, the GB2312 level 1 hanzi in, traditional forms and emoji out (the music page
+  /* TMG24: tft_card16_covers agrees with the table: 5,022 code points in plane 0 (4,294 + Latin Extended-A, Greek,
+     Cyrillic and IPA + 42 by name), ASCII and Latin-1 in, the GB2312 level 1 hanzi in, traditional forms and emoji out (the music page
      draws such a row in stock's 16 px font). */
   {
     unsigned n = 0;
     for (uint32_t c = 0; c < 0x10000; c++) n += tft_card16_covers(c) ? 1u : 0u;
-    assert(n == 5018);
+    assert(n == 5022);
     assert(tft_card16_covers(0x2014) && tft_card16_covers(0x2212) && tft_card16_covers(0x8046) && tft_card16_covers(0x5608));   /* — − 聆 嘈 */
+    assert(tft_card16_covers(0x2121) && tft_card16_covers(0x25ba) && tft_card16_covers(0x2661) && tft_card16_covers(0x2717));   /* ℡ ► ♡ ✗ */
     assert(tft_card16_covers(0x0142) && tft_card16_covers(0x03b8) && tft_card16_covers(0x0416) && tft_card16_covers(0x0259));   /* l-stroke theta zhe schwa */
     assert(tft_card16_covers(0x02c8) && tft_card16_covers(0x02d0) && !tft_card16_covers(0x0301) && !tft_card16_covers(0x0483));   /* stress, length in; combining marks out */
     assert(tft_card16_covers(' ') && tft_card16_covers('i') && tft_card16_covers('~') && !tft_card16_covers(0x7f) && !tft_card16_covers(0x1f));
