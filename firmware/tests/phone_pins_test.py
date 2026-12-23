@@ -258,6 +258,9 @@ def candidates(release,recorded,zip_path,own):
         for i,(text,identity) in enumerate((('the build code of '+own+' is not in its nuttx_ap.bin',code[32:]+code[:32]),('a build code is 64 lower-case hex digits',''))):no(text,typed,*make(built('recorded-code%d'%i,identity=identity)))
         wrong={**both,'c42':candidate(zip={**zip_spec,'sha256':'0'*64})};no('this is not the ZIP that build-inputs.json records',wrong,*make(folder))
         no('not the ZIP that build-inputs.json records',typed,*make(built('recorded-other',raw=bytes(flipped))))
+        # Output pins under a release that lists no zip are another release's, as a merge leaves them: the committed pins are neither made nor
+        # accepted until open takes them out.
+        for argv in (('--check',str(tmp/'with')),('--write',str(tmp/'none'))):no('c42: build-inputs.json records a build, but this release lists no zip: run release_pins.py open '+own,both,*argv)
         # With its tag the label is released: no candidate any more.
         plant_tag(tmp,own,made);tree(made);assert ok('',typed,'--source','c42')=='released\n';no('c42: '+own+' is released (fw/'+own.lower()+'), so its entry needs the zip',both,'--source','c42')
         assert not (tmp/'none').exists()
@@ -475,7 +478,11 @@ def main():
             if value is not None:path.write_text(json.dumps(value))
             git(tmp,'add','-A');git(tmp,'commit','-q','--allow-empty','-m',tag);git(tmp,'tag','-a','-m',tag,'app/'+tag)
         assert [pp.shipped_code(label,tmp) for label in ('TMG9','TMG8','TMG7')]==[('1a'*32,'app/c10'),('8a'*32,'app/c9'),None]
-        (Path(tmp)/'.git/refs/tags/app/c13').write_bytes(b'');refused_with(lambda:pp.shipped_code('TMG9',tmp),'a broken phone release tag','git tag failed, so the phone release tags cannot be read')
+        # The newest phone release up to a number, whether it has codes or not.
+        old=('app/c9',{'TMG9':'9a'*32,'TMG8':'8a'*32})
+        assert [pp.newest_codes(limit,tmp) for limit in (8,9,10,11,12,99)]==[None,old,('app/c10',{'TMG9':'1a'*32}),('app/c11',{}),('app/c12',{}),('app/c12',{})]
+        (Path(tmp)/'.git/refs/tags/app/c13').write_bytes(b'');refused_with(lambda:pp.newest_codes(9,tmp),'a broken phone release tag, newest','git tag failed, so the phone release tags cannot be read')
+        refused_with(lambda:pp.newest_codes(9,none),'a folder that is no repository, newest','git tag failed');refused_with(lambda:pp.shipped_code('TMG9',tmp),'a broken phone release tag','git tag failed, so the phone release tags cannot be read')
         refused_with(lambda:pp.shipped_code('TMG9',none),'a folder that is no repository','git tag failed')
     with tempfile.TemporaryDirectory(prefix='phone-pins-no-phone-') as tmp:
         nophone=no_phone_build(tmp)
@@ -703,6 +710,12 @@ def main():
                           ({**earlier,'TMG29':'3f'*32},'buildCodes: TMG29: no release lists its ZIP, and it has no release tag fw/tmg29')):
             for mode in ('--check','--write'):
                 code,err=coded_as(codes,mode);assert code==1 and why in err,(codes,mode,err)
+        # The codes of the newest phone release must all be there. It is asked for up to the newest release of the list, C41 here.
+        own_newest=pp.newest_codes;pp.newest_codes=lambda limit,root=None:{41:('app/c41',{'TMG27':TMG27_CODE,'TMG9':'1d'*32})}[limit]
+        for mode in ('--check','--write'):
+            code,err=coded_as({'TMG27':TMG27_CODE},mode);assert code==1 and 'buildCodes: app/c41 names TMG9 by its build code and this list does not: merge that release first' in err,(mode,err)
+            assert coded_as(earlier,mode)==(0,'')
+        pp.newest_codes=own_newest
         assert (tmp/'coded/FirmwarePins.h').read_text()==coded;pp.tag_record,pp.shipped_code=own_record,own_shipped
         # --write gives C41's committed pins, byte for byte: its JSON, and its block in the header (the whole header while it is the only
         # release); --check accepts what --write wrote.

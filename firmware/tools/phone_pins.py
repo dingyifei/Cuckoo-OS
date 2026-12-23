@@ -15,8 +15,9 @@ the base (build.py's core_identity).
 buildCodes in the same file gives each released TMG build's build code: the SHA-256 that the build writes to identity.sha256 and
 the glasses send in their status reply. The phone names the running firmware by it. A listed TMG package needs one, and those 32
 bytes must be in the AP of its ZIP. A label that no release lists any more keeps its code: it must have a release tag, and the code is
-the one in the releases.json of the newest phone release tag (app/cN) that has one for it. A candidate has none here: --tree --out
-takes it from the build.
+the one in the releases.json of the newest phone release tag (app/cN) that has one for it. No code may get lost either: --write and
+--check refuse a list that lacks one of the newest tag app/cN, leaving out tags newer than the list's own newest release. A candidate
+has none here: --tree --out takes it from the build.
 
 The tag rule: a TMG package is the ZIP of a release. Its label's build record is the firmware/build-inputs.json of the
 release tag fw/<label> (TMG24: fw/tmg24), read with git; only while there is no such tag, and only for the tree's own label
@@ -28,8 +29,8 @@ never "no tag".
 
 Candidates: a release whose firmware is this tree's own, not yet released, lists its TMG package without a zip. No stored ZIP
 is ever taken for it: --source says "tree", the packager builds the ZIP from the clean commit, and --tree --release --out makes
-that run's pins from the build (below). --write and --check leave the release out of the committed pins. A package without a
-zip is refused under any label but the tree's own, under a label that has a release tag, and in an emuOnly tree.
+that run's pins from the build (below). --write and --check leave the release out of the committed pins, and refuse it while
+build-inputs.json records a build: those pins are of another release (release_pins.py open takes them out). A package without a zip is refused under any label but the tree's own, under a label that has a release tag, and in an emuOnly tree.
 
 A TMG package's non-AP members must be byte-for-byte the members of the stock ZIP of its base, except nuttx_bth.bin when the
 label's record pins a BTH image (a bth block): then it must be exactly that image. The AP must differ from the stock AP. A
@@ -389,24 +390,56 @@ def refuse_wrong_build_code(name, label, code, archive):
             raise ValueError(name + ': the build code of ' + label + ' is not in its nuttx_ap.bin')
 
 
+def ask_tags(root, *args):
+    """git's answer about the phone release tags. A git that fails or warns is an error: a tag that it cannot read is a warning and
+    would be left out."""
+    r = git(Path(root or ROOT), *args)
+    if r.returncode or r.stderr.strip():
+        raise ValueError('git %s failed, so the phone release tags cannot be read: %s' % (args[0], r.stderr.decode(errors='replace').strip()))
+    return r.stdout.decode('utf-8')
+
+
+def phone_tags(root=None):
+    """The phone release tags app/cN, the newest first, by their numbers. A tag of another name is none."""
+    tags = [tag for tag in ask_tags(root, 'tag', '--list', 'app/c*').split() if re.fullmatch(r'app/c[0-9]+', tag)]
+    return sorted(tags, key=lambda tag: int(tag[len('app/c'):]), reverse=True)
+
+
+def tag_codes(tag, root=None):
+    """buildCodes in the releases.json of a phone release tag; a tag without the file or the key has none."""
+    ref, path = 'refs/tags/' + tag, 'ios-addon/releases.json'
+    if not ask_tags(root, 'ls-tree', '--full-tree', '--name-only', ref, path).strip():
+        return {}
+    return json.loads(ask_tags(root, 'show', ref + ':' + path)).get('buildCodes', {})
+
+
 def shipped_code(label, root=None):
     """The build code of label that the phone releases carry: (code, tag) from the releases.json of the newest tag app/cN that has one, or
-    None when no tag has. A git that fails or warns is an error: a tag that it cannot read is a warning and would be left out."""
-    path = 'ios-addon/releases.json'
-
-    def ask(*args):
-        r = git(Path(root or ROOT), *args)
-        if r.returncode or r.stderr.strip():
-            raise ValueError('git %s failed, so the phone release tags cannot be read: %s' % (args[0], r.stderr.decode(errors='replace').strip()))
-        return r.stdout.decode('utf-8')
-    tags = [tag for tag in ask('tag', '--list', 'app/c*').split() if re.fullmatch(r'app/c[0-9]+', tag)]
-    for tag in sorted(tags, key=lambda tag: int(tag[len('app/c'):]), reverse=True):
-        ref = 'refs/tags/' + tag
-        if ask('ls-tree', '--full-tree', '--name-only', ref, path).strip():
-            code = json.loads(ask('show', ref + ':' + path)).get('buildCodes', {}).get(label)
-            if code is not None:
-                return code, tag
+    None when no tag has."""
+    for tag in phone_tags(root):
+        code = tag_codes(tag, root).get(label)
+        if code is not None:
+            return code, tag
     return None
+
+
+def newest_codes(limit, root=None):
+    """(tag, its build codes) of the newest phone release tag app/cN with N up to limit; None without such a tag."""
+    for tag in phone_tags(root):
+        if int(tag[len('app/c'):]) <= limit:
+            return tag, tag_codes(tag, root)
+    return None
+
+
+def refuse_lost_codes(releases, codes):
+    """Every build code of the newest phone release must still be here: without it the phone no longer names that firmware. Tags newer
+    than every release of the list don't count, so an older release still passes in a checkout of its own tag."""
+    newest = newest_codes(max(int(name[1:]) for name in releases))
+    if newest is None:
+        return
+    for label, code in newest[1].items():
+        if codes.get(label) != code:
+            raise ValueError('releases.json buildCodes: ' + newest[0] + ' names ' + label + ' by its build code and this list does not: merge that release first')
 
 
 def refuse_unproven_code(label, code):
@@ -765,8 +798,8 @@ def render(releases, computed, codes=None):
 
 def compute_all(releases, inputs, codes):
     """Per release, [(pins, members, policy)] for every package in order, each ZIP resolved and checked, and every build code: a listed TMG
-    package's in its AP, another label's by the tags. A candidate has no ZIP yet: its label and its stock package are checked, and it is
-    left out."""
+    package's in its AP, another label's by the tags, and none of the newest phone release's missing. A candidate has no ZIP yet: its
+    label, its tree and its stock package are checked, and it is left out."""
     build = load_build()
     candidates = [name for name, spec in releases.items() if package_spec(spec)['zip'] is None]
     for name in candidates:
@@ -774,6 +807,9 @@ def compute_all(releases, inputs, codes):
         label = package_spec(releases[name])['firmware']
         if label in codes:
             raise ValueError(name + ': ' + label + ' is not released: leave out its build code')
+        # record writes the output pins and the zip together, so pins without a zip are another release's, left by a merge.
+        if build.recorded(own_tree()[0]):
+            raise ValueError(name + ': build-inputs.json records a build, but this release lists no zip: run release_pins.py open ' + label)
 
     def checked(name, package):
         path = resolve(package, inputs, name, build)
@@ -786,6 +822,7 @@ def compute_all(releases, inputs, codes):
     for label, code in codes.items():
         if label not in listed:
             refuse_unproven_code(label, code)
+    refuse_lost_codes(releases, codes)
     return {name: made for name, made in computed.items() if name not in candidates}
 
 
