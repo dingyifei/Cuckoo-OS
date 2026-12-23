@@ -1292,7 +1292,7 @@ def check_board(screen,report,lang,stem,size):
         note=sections[-3]['footer'];assert note.startswith(BOARD_NOTES[screen][zh]) if screen in BOARD_NOTES else not note,'the note under the pages'+tag+': '+note
         no=BOARD_RESET.get(screen);assert rows['reset']['voDimmed']==(no is not None) and rows['reset']['voValue']==(no[zh] if no else ''),'Reset, or why not'+tag+': '+rows['reset']['voValue']
         assert (lens['page']==0 if screen not in BOARD_SCROLLED else True) and rows['leftEnd']['voValue']==('Dimmer','调暗')[zh] and rows['page-left-1']['voValue']==('Tools','工具')[zh],'values'+tag
-        fixed=screen=='board-kept';assert rows['page-main']['voDimmed']==fixed and rows['page-main']['voValue']==((("Can't be changed here",'无法在此更改') if fixed else ('Pixel','像素'))[zh]),'Main'+tag
+        fixed=screen=='board-kept';assert rows['page-main']['voDimmed']==fixed and rows['page-main']['voValue']==((("Can't be changed here",'无法在此更改') if fixed else ('Pixel clock','像素时钟'))[zh]),'Main'+tag
         status,send=facts.get('board-status'),facts.get('board-send')
         if large and screen in BOARD_SCROLLED:assert not status and not send,'the bar goes with the rows'+tag
         else:assert status and send and status['element'] and status['label'].startswith(line[zh]) and send['label']==send['text']==button[zh] and bool(send['enabled'])==on,'the line and the button'+tag+': '+str(status)+str(send)

@@ -263,9 +263,9 @@ static void Names(void) {
     TIOBoardPage p = l.left[1]; p.n = 1; SAYS(TIOBoardPageDetail(&p), @"2 × 4, 1 block", @"2 × 4，1 项内容");
     p.n = 0; SAYS(TIOBoardPageDetail(&p), @"2 × 4, empty", @"2 × 4，空");
     p.grid = TB_GRID_4X2; assert(!TIOBoardPageTitle(&p).length);   // named, but this grid has no row for it
-    SAYS(TIOBoardMainValue(&l), @"Pixel", @"像素");
-    l.clock[0] = TB_STYLE_HOLLOW; SAYS(TIOBoardMainValue(&l), @"Hollow", @"空心");
-    l.clock[2] = TB_POS_TOP; SAYS(TIOBoardMainValue(&l), @"Pixel", @"像素");
+    SAYS(TIOBoardMainValue(&l), @"Pixel clock", @"像素时钟");
+    l.clock[0] = TB_STYLE_HOLLOW; SAYS(TIOBoardMainValue(&l), @"Hollow clock", @"空心时钟");
+    l.clock[2] = TB_POS_TOP; SAYS(TIOBoardMainValue(&l), @"Pixel clock", @"像素时钟");
     tio_board_set_clock_shown(&l, false); SAYS(TIOBoardMainValue(&l), @"No clock", @"无时钟");
     l.main_mode = 1; SAYS(TIOBoardMainValue(&l), @"Can't be changed here", @"无法在此更改");
     // The row on the Glasses page.

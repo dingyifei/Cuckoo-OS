@@ -162,7 +162,7 @@ static void FirstPage(void){
  Open(NULL);
  CHECK([Home.title isEqual:@"Dashboard"]&&[InfoTitle isEqual:@"Dashboard"]&&[InfoBody containsString:@"The ends\n"]&&[InfoBody containsString:@"If there is only one to pick, the click opens it."]);
  CHECK([Keys() isEqual:(@[@"preview",@"page-left-2",@"page-left-1",@"page-main",@"page-right-1",@"page-right-2",@"page-right-3",@"add",@"leftEnd",@"rightEnd",@"hold",@"reset"])]);
- CHECK([Label(@"page-left-2") isEqual:@"Left 2, 2 × 2, 4 blocks"]&&[Value(@"page-left-2") isEqual:@"Quick"]&&[Label(@"page-main") isEqual:@"Main"]&&[Value(@"page-main") isEqual:@"Pixel"]);
+ CHECK([Label(@"page-left-2") isEqual:@"Left 2, 2 × 2, 4 blocks"]&&[Value(@"page-left-2") isEqual:@"Quick"]&&[Label(@"page-main") isEqual:@"Main"]&&[Value(@"page-main") isEqual:@"Pixel clock"]);
  CHECK([Label(@"page-right-2") isEqual:@"Right 2, 4 × 2, 8 blocks"]&&[Value(@"page-right-2") isEqual:@""]&&!Off(@"add"));
  CHECK([Header(1) isEqual:@"Pages"]&&!Footer(1)&&[Value(@"leftEnd") isEqual:@"Dimmer"]&&[Value(@"rightEnd") isEqual:@"Brighter"]&&[Value(@"hold") isEqual:@"Back to Main"]);
  // The picture: Main first, then by the pager, a swipe and VoiceOver, never past an end.
@@ -291,7 +291,7 @@ static void Main(void){
  TIOBoardLayout want=BuiltIn();
  Turn(@"item-8",NO);want.items&=(uint16_t)~TB_ITEM_TODO;CHECK(Same(Now(),want));
  Turn(@"24h",NO);want.clock[3]|=TB_FMT_12H;CHECK(Same(Now(),want));
- Tap(@"countdown");CHECK([Titles() isEqual:(@[@"Off",@"5 min",@"15 min",@"30 min"])]&&List().model.current==2);Choose(@"Off");want.items&=(uint16_t)~TB_ITEM_SOON;CHECK(Same(Now(),want)&&[Value(@"countdown") isEqual:@"Off"]);
+ CHECK([Label(@"countdown") hasPrefix:@"Event countdown"]);Tap(@"countdown");CHECK([Titles() isEqual:(@[@"Off",@"5 min",@"15 min",@"30 min"])]&&List().model.current==2);Choose(@"Off");want.items&=(uint16_t)~TB_ITEM_SOON;CHECK(Same(Now(),want)&&[Value(@"countdown") isEqual:@"Off"]);
  // A size that another style or place can't take changes with it, and the row says so until a size is chosen.
  Tap(@"size");CHECK([Titles() isEqual:(@[@"Medium",@"Large",@"Extra large"])]&&List().model.current==1);Choose(@"Extra large");CHECK([Value(@"size") isEqual:@"Extra large"]&&[Label(@"size") isEqual:@"Size"]);
  Tap(@"position");CHECK(Titles().count==8);Choose(@"Left");CHECK([Value(@"size") isEqual:@"Large"]&&[Label(@"size") isEqual:@"Size, Changed to fit"]);
@@ -383,7 +383,7 @@ static TIOBoardLayout Replaced(void){TIOBoardLayout l=BuiltIn();l.soon=30;while(
 static void SomebodyElse(void){
  TIOBoardLayout l;
  // A switch on a page that is about the old one, a cell, a list of choices, the grid.
- Open(NULL);Tap(@"page-main");UISwitch *old=(UISwitch *)Cell(Find(@"item-8")).accessoryView;l=Replaced();old.on=NO;Fire(old,UIControlEventValueChanged);CHECK(Same(Now(),l)&&Hub.topViewController==Home&&!Find(@"page-left-1")&&[Value(@"page-main") isEqual:@"Pixel"]);
+ Open(NULL);Tap(@"page-main");UISwitch *old=(UISwitch *)Cell(Find(@"item-8")).accessoryView;l=Replaced();old.on=NO;Fire(old,UIControlEventValueChanged);CHECK(Same(Now(),l)&&Hub.topViewController==Home&&!Find(@"page-left-1")&&[Value(@"page-main") isEqual:@"Pixel clock"]);
  Open(NULL);Tap(@"page-left-1");Press(0,0);TIOBoardChooser *chooser=(TIOBoardChooser *)Top();NSIndexPath *p=Find(@"block-9-9");l=Replaced();[chooser tableView:chooser.tableView didSelectRowAtIndexPath:p];CHECK(Same(Now(),l)&&Hub.topViewController==Home);
  Open(NULL);Tap(@"hold");l=Replaced();Choose(@"Last app");CHECK(Same(Now(),l)&&[Value(@"hold") isEqual:@"Back to Main"]);
  Open(NULL);Tap(@"page-left-1");Tap(@"gridSize");l=Replaced();Choose(@"2 × 2");CHECK(Same(Now(),l)&&!Questions&&Hub.topViewController==Home);

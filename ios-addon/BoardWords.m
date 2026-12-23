@@ -34,7 +34,7 @@ NSString *TIOBoardPageDetail(const TIOBoardPage *page){
 NSString *TIOBoardMainValue(const TIOBoardLayout *l){
  if(l->main_mode)return T(@"board.main.fixed");
  /* At the top the glasses draw a pixel clock whatever is chosen. */
- return tio_board_clock_shown(l)?TIOBoardStyleName(tio_board_clock_drawn(l).style):T(@"board.clock.none");
+ return tio_board_clock_shown(l)?One(@"board.main.clock",TIOBoardStyleName(tio_board_clock_drawn(l).style)):T(@"board.clock.none");
 }
 NSString *TIOBoardBlockName(unsigned type,unsigned arg){
  switch(type){
