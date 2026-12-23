@@ -388,6 +388,10 @@ NSDictionary *TIOMediaWireLogSnapshot(void){
 }
 static NSString *Status8(unsigned v){return v==0xff?@"-":[NSString stringWithFormat:@"%u",v];}
 static unsigned B(uint32_t w,unsigned i){return (w>>(8*i))&255u;}
+static NSString *Pick(NSArray<NSString *> *names,unsigned v){return v<names.count?names[v]:[NSString stringWithFormat:@"%u",v];}
+static NSString *StepName(unsigned site){   // TMC_FAIL_* order (media_codec.h)
+ return Pick(@[@"none",@"search call",@"search result",@"subscribe call",@"track write call",@"player write call",@"subscribe done",@"track write done",@"player write done",@"unexpected",@"EU find"],site);
+}
 /* What the counters say in plain words, first match wins. The AMS phase numbers are media_ams.h's TMAPhase (5 READY). */
 static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked,unsigned pages){
  unsigned install=B(w[TMC_W_INSTALL],0),live=B(w[TMC_W_STATE],0),phase=B(w[TMC_W_STATE],3),site=B(w[TMC_W_FAIL],0),off=B(w[TMC_W_FAIL],3);
@@ -418,12 +422,17 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked,unsigned pa
  }
  // ANCS restarted discovery (Service Changed) and AMS paused on this link; the glasses resume it at the iPhone's next answer, a failure waits for a reconnect.
  if(phase==6){
-  // From TMG27 a failed search also stops AMS on its link only, with no failure site. The counts are per boot, so the failed
-  // search is the sure cause only when no Service Changed stop was counted; with both counted, both are named.
-  unsigned stops=w[TMC_W_OFF_PHASE]>>8,absent=w[TMC_W_AMS_ABSENT],refused=w[TMC_W_DISCOVER_FAILS];
-  if(!stops&&(absent||refused))return [NSString stringWithFormat:@"AMS stopped on the current link: the search for the iPhone's media service ended without it (%u on this boot) or was refused (%u). The next connection searches again.",absent,refused];
+  // From TMG27 a failed search also stops AMS on its link only, and from 1.0.7.22.2 a refused or failed setup step too (word 47,
+  // 0 before), with no failure site. The counts are per boot, so one of them is the sure cause only when it is counted alone;
+  // otherwise each kind counted is named.
+  unsigned stops=w[TMC_W_OFF_PHASE]>>8,absent=w[TMC_W_AMS_ABSENT],refused=w[TMC_W_DISCOVER_FAILS],ended=B(w[TMC_W_LINK_FAIL],3);
+  NSString *step=[NSString stringWithFormat:@"a Bluetooth step failed (last: %@, status %@; %u on this boot)",StepName(B(w[TMC_W_LINK_FAIL],0)),Status8(B(w[TMC_W_LINK_FAIL],2)),ended];
+  if(!stops&&!absent&&!refused&&ended)return [NSString stringWithFormat:@"AMS stopped on the current link: %@. The next connection starts again.",step];
+  NSString *orStep=ended?[NSString stringWithFormat:@" Or %@: then the next connection starts again.",step]:@"";
+  if(!stops&&(absent||refused))return [NSString stringWithFormat:@"AMS stopped on the current link: the search for the iPhone's media service ended without it (%u on this boot) or was refused (%u). The next connection searches again.%@",absent,refused,orStep];
   NSString *paused=[NSString stringWithFormat:@"AMS paused or stopped on the current link: ANCS restarted discovery (Service Changed stops %u). The glasses resume by themselves at the iPhone's next answer; after a failure it waits for a reconnect.",stops];
-  return absent||refused?[paused stringByAppendingFormat:@" Or the search for the iPhone's media service ended without it (%u on this boot) or was refused (%u): then the next connection searches again.",absent,refused]:paused;
+  if(absent||refused)paused=[paused stringByAppendingFormat:@" Or the search for the iPhone's media service ended without it (%u on this boot) or was refused (%u): then the next connection searches again.",absent,refused];
+  return [paused stringByAppendingString:orStep];
  }
  // The counters cover the whole boot: AMS that started before a disconnect leaves starts behind while the phase is idle
  // again (a new link adopted or not yet). The block bits are boot-wide too, so they are named as such.
@@ -490,19 +499,19 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
  if(!Glasses.have)return @[@[@"Feed glasses counters",read]];
  const uint32_t *w=Glasses.words;
  NSArray *installs=@[@"not yet",@"done",@"refused (stock literals)",@"refused (table words)"],*lives=@[@"off",@"waiting",@"installed, not running on this link yet",@"running",@"restart",@"refused"];
- NSArray *fails=@[@"none",@"search call",@"search result",@"subscribe call",@"track write call",@"player write call",@"subscribe done",@"track write done",@"player write done",@"unexpected",@"EU find"];   // TMC_FAIL_* order (media_codec.h)
  NSArray *offs=@[@"none",@"5 s deadline (firmware before the overdue mark)",@"anchor",@"switch off"];
- NSString *(^pick)(NSArray *,unsigned)=^NSString *(NSArray *a,unsigned v){return v<a.count?a[v]:[NSString stringWithFormat:@"%u",v];};
  unsigned bits=B(w[TMC_W_EVIDENCE_KIND],1);NSMutableArray *why=[NSMutableArray new];
  if(bits&TMC_BLOCK_STATUS)[why addObject:@"status"];if(bits&TMC_BLOCK_PHASE)[why addObject:@"phase"];if(bits&TMC_BLOCK_EVIDENCE)[why addObject:@"evidence"];
  if(bits&TMC_BLOCK_BUSY)[why addObject:@"busy"];if(bits&TMC_BLOCK_DISABLED)[why addObject:@"disabled"];
- uint32_t fw=w[TMC_W_FAIL];
- NSString *failure=!B(fw,0)&&!B(fw,3)?@"none":[NSString stringWithFormat:@"%@ (phase %u, status %@, at %u ms); off: %@ (phase %u, at %u ms)",pick(fails,B(fw,0)),B(fw,1),Status8(B(fw,2)),
-  w[TMC_W_FAIL_MS],pick(offs,B(fw,3)),w[TMC_W_OFF_PHASE]&255u,w[TMC_W_OFF_MS]];
+ uint32_t fw=w[TMC_W_FAIL],link=w[TMC_W_LINK_FAIL];
+ NSString *failure=!B(fw,0)&&!B(fw,3)?@"none":[NSString stringWithFormat:@"%@ (phase %u, status %@, at %u ms); off: %@ (phase %u, at %u ms)",StepName(B(fw,0)),B(fw,1),Status8(B(fw,2)),
+  w[TMC_W_FAIL_MS],Pick(offs,B(fw,3)),w[TMC_W_OFF_PHASE]&255u,w[TMC_W_OFF_MS]];
+ // The first part is what turned music off for the boot. From 1.0.7.22.2 a refused or failed step ends it on one link only (word 47).
+ if(B(link,3))failure=[failure stringByAppendingFormat:@"; ended on one link: %@ (phase %u, status %@), %u on this boot",StepName(B(link,0)),B(link,1),Status8(B(link,2)),B(link,3)];
  NSArray *rows=@[@[@"Feed glasses counters",read],@[@"Feed glasses diagnosis",GlassesDiagnosis(w,why,Glasses.pages)],
-  @[@"Feed glasses install",[NSString stringWithFormat:@"%@, guard %@ (%u ms), installed at %u ms, anchor %@, switch %@, live %@, phase %u",pick(installs,B(w[TMC_W_INSTALL],0)),
+  @[@"Feed glasses install",[NSString stringWithFormat:@"%@, guard %@ (%u ms), installed at %u ms, anchor %@, switch %@, live %@, phase %u",Pick(installs,B(w[TMC_W_INSTALL],0)),
     B(w[TMC_W_INSTALL],1)?@"seen":@"not seen",w[TMC_W_GUARD_MS],w[TMC_W_INSTALL_MS],B(w[TMC_W_INSTALL],2)?@"ok":@"absent",B(w[TMC_W_INSTALL],3)?@"on":@"off",
-    pick(lives,B(w[TMC_W_STATE],0)),B(w[TMC_W_STATE],3)]],
+    Pick(lives,B(w[TMC_W_STATE],0)),B(w[TMC_W_STATE],3)]],
   @[@"Feed glasses AMS start",[NSString stringWithFormat:@"links adopted %u, evidence %u (kind %u), starts %u, blocked %u (last: %@)",w[TMC_W_ADOPTIONS],w[TMC_W_EVIDENCE],
     B(w[TMC_W_EVIDENCE_KIND],0),w[TMC_W_START_FIRES],w[TMC_W_START_BLOCKED],why.count?[why componentsJoinedByString:@", "]:@"-"]],
   // TMG24 (94, 97, 99): the AMS result's tick (word 38) and, in word 39, the events passed to ANCS while searching (16 bits), our
