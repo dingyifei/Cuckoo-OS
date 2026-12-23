@@ -375,7 +375,7 @@ void tb_sel_caret(TBCur *c,const TBBlock *b,const TBRect *r){
 /* The selection marks, drawn after every block (so a data update's walk over the blocks never reaches them): the caret
  * (24 x 3, full) under the selected tile or data block, or the group's bar (full) while a group of two or more is
  * selected and no item. On a full-frame hand-made Main whose last stop is selected, the black plate with the
- * last stop's icon, name and caret, over the blocks (all drawn dim). The same plate takes "Did not open" on a full-frame
+ * last stop's icon, name and caret, over the whole board. The same plate takes "Did not open" on a full-frame
  * page with no tile selected. */
 static void marks(TBCur *c,const TBPage *pg,const TBCtx *x){
   if(x->msel==TB_MSEL_LAST){
