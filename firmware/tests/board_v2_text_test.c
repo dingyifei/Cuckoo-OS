@@ -1,4 +1,4 @@
-/* EMU-ONLY board: the pure text rules of src/board-emu-v2/tb_text.h and the board strings of tio_text.
+/* The board: the pure text rules of src/board-emu-v2/tb_text.h and the board strings of tio_text.
  * Host only: no device, no stock bytes.
  *
  * Run from the repository root:

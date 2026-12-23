@@ -1,4 +1,4 @@
-/* EMU-ONLY board: the pure geometry of src/board-emu-v2/tb_layout.h and the compiled-in strip of tb_strip.h, and the
+/* The board: the pure geometry of src/board-emu-v2/tb_layout.h and the compiled-in strip of tb_strip.h, and the
  * record reader; the
  * six-page strip, its CRC, the status byte's mode bits accepted and bits 4 to 7 refused. Host only: no device, no stock bytes.
  *

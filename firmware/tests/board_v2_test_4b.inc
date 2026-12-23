@@ -1,4 +1,4 @@
-/* EMU-ONLY board stage 4b: the second layer, lists and last-app memory at module level, included by tests/board_v2_test.c after its
+/* The board, stage 4b: the second layer, lists and last-app memory at module level, included by tests/board_v2_test.c after its
  * stage 4a section and run after it (the default and every switch variant but the clock test strips). Host only.
  * Records are built here from the built-in record's header; host_rec and host_serial stand for the getter. */
 

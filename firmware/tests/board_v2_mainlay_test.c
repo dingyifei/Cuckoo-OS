@@ -1,4 +1,4 @@
-/* EMU-ONLY board: the automatic Main's
+/* The board: the automatic Main's
  * layout (tb_mainlay.h) and the live items' rules (tb_live.h). Host only: no device, no emulator, no stock call.
  *
  *   cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -I firmware/src firmware/tests/board_v2_mainlay_test.c

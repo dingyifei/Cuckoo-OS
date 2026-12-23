@@ -1,4 +1,4 @@
-/* EMU-ONLY board: the automatic Main's layout as the design script draws it
+/* The board: the automatic Main's layout as the design script draws it
  * with these exceptions applied (E1 centre rows,
  * E2 bottom analogue L, E3 the bottom band's one row never splits, E4 the clock hidden, E5 a corner face's rows). Generated;
  * do not edit. Per case: position, style, size, the design box w x h ("13:47"), date under,

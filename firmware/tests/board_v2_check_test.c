@@ -1,4 +1,4 @@
-/* EMU-ONLY board: the full checker, tb_record_check (src/board-emu-v2/
+/* The board: the full checker, tb_record_check (src/board-emu-v2/
  * tb_check.h). Host only: no device, no stock bytes, run by board_v2_rules_host_test.py.
  *   - every rule of A3, old and new, with one record that breaks only that rule, and the code and offset it gives;
  *   - the built-in record of the build passes with TB_CHECK_BUILTIN (run once per switch variant: default, -DTB_TEST_STRIP=1,

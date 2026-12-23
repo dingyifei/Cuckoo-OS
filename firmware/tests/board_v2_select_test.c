@@ -1,4 +1,4 @@
-/* EMU-ONLY board system: selection (src/board-emu-v2/tb_select.h and its parts of tb_layout.h), host only: no device,
+/* The board: selection (src/board-emu-v2/tb_select.h and its parts of tb_layout.h), host only: no device,
  * no stock bytes. It checks the groups, the state machine's pure part, the geometry, the
  * levels, the launch table's kinds (the package names against the stock table are tests/board_v2_launch_names_test.py)
  * and the pure part of the probe's decision. The module-level parts (keys, the click hook, probe timers, back to the board,
