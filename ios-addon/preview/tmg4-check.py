@@ -248,20 +248,30 @@ def check_glasses_shell(screen,report,lang,stem):
 # enabled, the difference, the marks).
 HEADING_PROBE={'heading-idle':(('Off','未运行'),None,'start',True,'–',0),
     'heading-running':(('Running','运行中'),None,'stop',True,'+6°',2),
-    'heading-uncalibrated':(('Running','运行中'),('Not calibrated yet','尚未校准'),'stop',True,'–',1),
+    'heading-uncalibrated':(('Running','运行中'),('28° of 30°, up and down 9° of 15°','左右 28° / 30°，上下 9° / 15°'),'stop',True,'–',1),
+    'heading-rejected':(('Running','运行中'),("refused the last calibration: readings don't fit each other (4)",'拒绝了上一次校准：读数互不相符（4）'),'stop',True,'–',1),
+    'heading-neutral':(('Running','运行中'),('without a direction (reason 4)','没有方向（原因 4）'),'stop',True,'–',1),
     'heading-silent':(('No answer','没有回应'),("glasses' log",'眼镜日志'),'stop',True,'–',0),
     'heading-refused':(('Off','未运行'),('(-2)','（-2）'),'start',True,'–',0),
     'heading-trip':(('Off','未运行'),None,'start',False,'–',0)}
 HEADING_PROBE['heading-marks']=HEADING_PROBE['heading-running']   # the same, scrolled to the marks
+HEADING_PROBE['heading-details']=HEADING_PROBE['heading-rejected']   # the same, scrolled to the calibration
+# The rows the glasses' word on their calibration fills: Stage, Left and right, Up and down, Last try.
+HEADING_DETAILS={'heading-running':(('1 of 3','1 / 3'),('36° of 40°','36° / 40°'),('17° of 25°','17° / 25°'),('Accepted','已接受')),
+    'heading-uncalibrated':(('0 of 3','0 / 3'),('28° of 30°','28° / 30°'),('9° of 15°','9° / 15°'),('None','无')),
+    'heading-rejected':(('0 of 3','0 / 3'),('41° of 30°','41° / 30°'),('18° of 15°','18° / 15°'),("Refused: readings don't fit each other (4)",'已拒绝：读数互不相符（4）'))}
+HEADING_DETAILS['heading-marks']=HEADING_DETAILS['heading-running'];HEADING_DETAILS['heading-details']=HEADING_DETAILS['heading-rejected']
 LOCALIZED_TITLE+=tuple(HEADING_PROBE)
 def check_heading_probe(screen,report,lang,stem):
     tag=' in '+str(stem);i=lang=='zh-Hans';state,detail,action,enabled,difference,marks=HEADING_PROBE[screen];sections=report['sections']
     assert report['controllerClass']=='TIOHeadingProbePage','not the Heading test page'+tag+': '+report['controllerClass']
-    want=[['status',action],['dials','difference','mark'],['valid','reason','turn','confidence','mode','age','rate','first'],['ready','sideways','upDown','cells','restarts','quality','sensor']]+([['mark-'+str(n) for n in range(marks)]+['copy']] if marks else [])
+    want=[['status',action],['dials','difference','mark'],['valid','reason','turn','confidence','mode','age','rate','first'],['ready','stage','sideways','upDown','cells','try','readings','restarts','quality','sensor']]+([['mark-'+str(n) for n in range(marks)]+['copy']] if marks else [])
     assert [[r['id'] for r in s['rows']] for s in sections]==[['heading-probe-'+k for k in g] for g in want],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
     rows={r['id'][14:]:r for s in sections for r in s['rows']}
     assert rows['status']['voValue']==state[i] and (not detail or detail[i] in rows['status']['voLabel']),'the state and its detail'+tag+': '+rows['status']['voLabel']+' / '+rows['status']['voValue']
     assert rows[action]['enabled']==enabled and rows['mark']['enabled']==bool(marks) and rows['difference']['voValue']==difference,'the action, Mark and the difference'+tag
+    told=tuple(rows[k]['voValue'] for k in ('stage','sideways','upDown','try'))
+    assert told==tuple(w[i] for w in HEADING_DETAILS.get(screen,(('–','–'),)*4)),'what the glasses say about their calibration'+tag+': '+str(told)
     text=' '.join(r['voLabel']+' '+r['voValue'] for r in rows.values())+' '.join(s['title']+' '+s['footer'] for s in sections)
     assert 'headingProbe.' not in text and (han(text) if i else not han(text)),'language'+tag
 NOTIF_COUNTS={'push-notifCounts':{},'push-notifCounts-saved':{'total':'4','delayUnder2s':'2','delay2to5s':'0','delay5to30s':'1','delayOver30s':'1','delayUnknown':'0',

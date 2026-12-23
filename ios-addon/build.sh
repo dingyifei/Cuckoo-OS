@@ -178,6 +178,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   -framework UserNotifications \
   -framework UniformTypeIdentifiers \
   -framework CoreLocation \
+  -framework CoreMotion \
   -framework AVFAudio \
   LocalTranslationEntry.m \
   ExperimentalOTA.m \

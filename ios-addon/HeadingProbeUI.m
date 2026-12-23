@@ -11,6 +11,7 @@
 #if TIO_MAPKIT_ENABLED
 #import "NavigationService.h"
 #endif
+#import <CoreMotion/CoreMotion.h>
 #import <UIKit/UIKit.h>
 
 static NSString *const HeadingChanged=@"TIOHeadingProbeChanged";
@@ -30,9 +31,18 @@ static TIOHeadingProbe *Test(void){
   test.allowed=^BOOL{return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState);};
   test.hold=^NSString *{return TIOHeadingProbeHold();};
   test.send=^BOOL(NSData *command,NSString *peer){return TIOHeadingProbeSend(command,peer);};
+  /* How the phone is held needs no permission: iOS asks only for steps and activity. */
+  CMMotionManager *held=[CMMotionManager new];held.deviceMotionUpdateInterval=0.2;
+  test.compass=^(BOOL on){
+   if(on&&held.deviceMotionAvailable)[held startDeviceMotionUpdates];else [held stopDeviceMotionUpdates];
 #if TIO_MAPKIT_ENABLED
-  test.compass=^(BOOL on){[TIONavigationService.shared watchCompass:on?^(double degrees,double error){[weak phoneHeading:degrees error:error];}:nil];};
+   [TIONavigationService.shared watchCompass:on?^(double degrees,double error){[weak phoneHeading:degrees error:error];}:nil];
 #endif
+  };
+  test.tilt=^BOOL(double *pitch,double *roll){
+   CMAttitude *a=held.deviceMotion.attitude;if(!a)return NO;
+   *pitch=a.pitch*180/M_PI;*roll=a.roll*180/M_PI;return YES;
+  };
   test.changed=^{
    /* The wearer looks around and doesn't touch the phone, and a phone that locks ends the test. */
    BOOL on=weak.running;TIOScreenHold(@"heading-test",on);
@@ -54,9 +64,6 @@ static NSString *StateDetail(TIOHeadingProbe *t){return t.silent?TIOText(t.accep
 static NSString *const None=@"–";
 static NSString *Format(NSString *key){return TIOText(key);}   /* as in HeadingProbe.m */
 static NSString *Seconds(NSTimeInterval s){return [NSString stringWithFormat:Format(@"headingProbe.seconds"),s];}
-static NSString *Looked(TIOHeadingProbe *t,double degrees,long need){
- return t.value.calibrated?[NSString stringWithFormat:@"%ld°",lround(degrees)]:[NSString stringWithFormat:Format(@"headingProbe.needs"),lround(degrees),need];
-}
 static NSString *ValueOf(TIOHeadingProbe *t,NSString *row){
  THDValue v=t.value;
  if([row isEqual:@"first"])return t.firstValid<0?None:Seconds(t.firstValid);
@@ -68,14 +75,20 @@ static NSString *ValueOf(TIOHeadingProbe *t,NSString *row){
  if([row isEqual:@"reason"])return TIOHeadingReason(v);
  if([row isEqual:@"turn"])return TIOHeadingTurn(v);
  if([row isEqual:@"ready"])return TIOHeadingYesNo(v.calibrated);
- if([row isEqual:@"sideways"])return Looked(t,t.sideways,THD_FIRST_TURN);
- if([row isEqual:@"upDown"])return Looked(t,t.upDown,THD_FIRST_TILT);
  if([row isEqual:@"cells"])return [NSString stringWithFormat:Format(@"headingProbe.cells"),(unsigned)v.cells,(unsigned)THD_CELLS];
  if([row isEqual:@"restarts"])return @(t.restarts).stringValue;
  if([row isEqual:@"quality"])return TIOHeadingConfidence(v.quality);
  if([row isEqual:@"sensor"])return TIOHeadingSensor(v.sensor);
  if([row isEqual:@"age"])return Seconds(t.age);
- return [NSString stringWithFormat:@"%.1f",t.rate];   /* rate */
+ if([row isEqual:@"rate"])return [NSString stringWithFormat:@"%.1f",t.rate];
+ /* The rest comes with the glasses' word on their calibration, about once a second. */
+ THDDiagnostics d=t.diagnostics;if(!t.hasDiagnostics)return None;
+ if([row isEqual:@"stage"])return TIOHeadingStage(d.stage);
+ if([row isEqual:@"sideways"])return TIOHeadingRange(d.turn,d.next,YES);
+ if([row isEqual:@"upDown"])return TIOHeadingRange(d.tilt,d.next,NO);
+ if([row isEqual:@"try"])return TIOHeadingTry(d);
+ unsigned long not=0;for(unsigned i=THD_READING_TAKEN;i<THD_READINGS;i++)not+=d.count[i];
+ return [NSString stringWithFormat:Format(@"headingProbe.readings"),(unsigned long)d.count[0],not];   /* readings */
 }
 
 /* One direction: whose it is, an arrow with north at the top, and the degrees. One VoiceOver element. */
@@ -131,13 +144,15 @@ static NSString *ValueOf(TIOHeadingProbe *t,NSString *row){
  TIOHeadingProbe *t=Test();NSMutableArray<NSString *> *marks=[NSMutableArray new];
  for(NSUInteger i=0;i<t.marks.count;i++)[marks addObject:[NSString stringWithFormat:@"mark-%lu",(unsigned long)i]];
  if(t.count)[marks addObject:@"copy"];
- NSArray *all=@[@[@"status",t.running?@"stop":@"start"],@[@"dials",@"difference",@"mark"],@[@"valid",@"reason",@"turn",@"confidence",@"mode",@"age",@"rate",@"first"],@[@"ready",@"sideways",@"upDown",@"cells",@"restarts",@"quality",@"sensor"]];
+ NSArray *all=@[@[@"status",t.running?@"stop":@"start"],@[@"dials",@"difference",@"mark"],@[@"valid",@"reason",@"turn",@"confidence",@"mode",@"age",@"rate",@"first"],@[@"ready",@"stage",@"sideways",@"upDown",@"cells",@"try",@"readings",@"restarts",@"quality",@"sensor"]];
  return marks.count?[all arrayByAddingObject:marks]:all;
 }
+/* A line's length without its digits: the degrees in it change every second, and that changes no height. */
+static NSString *Shape(NSString *line){return [line stringByReplacingOccurrencesOfString:@"[0-9]" withString:@"0" options:NSRegularExpressionSearch range:NSMakeRange(0,line.length)];}
 /* The same rows are filled in place, so a press and VoiceOver's focus survive the five redraws a second. A line that comes or goes
  * under a title changes the row's height, which takes a reload. */
 - (void)refresh{
- TIOHeadingProbe *t=Test();NSArray *now=@[[self rowsNow],StateDetail(t)?:@"",(t.running?nil:[t refusal])?:@"",_copied?:@""];
+ TIOHeadingProbe *t=Test();NSArray *now=@[[self rowsNow],Shape(StateDetail(t)?:@""),t.hasDiagnostics?TIOHeadingTry(t.diagnostics):@"",(t.running?nil:[t refusal])?:@"",_copied?:@""];
  if(![now isEqual:_drawn]){_drawn=now;_rows=now[0];[self.tableView reloadData];return;}
  for(UITableViewCell *c in self.tableView.visibleCells){NSIndexPath *p=[self.tableView indexPathForCell:c];if(p)[self fill:c row:_rows[(NSUInteger)p.section][(NSUInteger)p.row]];}
 }
@@ -156,7 +171,7 @@ static NSString *ValueOf(TIOHeadingProbe *t,NSString *row){
   NSString *why=TIOText(no);BOOL sentence=[why hasSuffix:@"."]||[why hasSuffix:@"。"];TIOKitUnavailableRow(c,TIOText(@"headingProbe.start"),sentence?@"":why);if(sentence)TIOKitRowSetDetail(c,why);return;
  }
  if([k isEqual:@"stop"]){TIOKitActionRow(c,TIOText(@"headingProbe.stop"));return;}
- if([k isEqual:@"mark"]){if(t.canMark)TIOKitActionRow(c,TIOText(@"headingProbe.mark"));else TIOKitUnavailableRow(c,TIOText(@"headingProbe.mark"),TIOText(@"headingProbe.mark.waits"));return;}
+ if([k isEqual:@"mark"]){if(t.canMark)TIOKitActionRow(c,TIOText(@"headingProbe.mark"));else TIOKitUnavailableRow(c,TIOText(@"headingProbe.mark"),TIOText(t.full?@"headingProbe.mark.full":@"headingProbe.mark.waits"));return;}
  if([k isEqual:@"copy"]){TIOKitActionRow(c,TIOText(@"headingProbe.copy"));TIOKitRowSetDetail(c,_copied);return;}
  if([k hasPrefix:@"mark-"]){
   NSUInteger i=(NSUInteger)[k substringFromIndex:5].integerValue;if(i>=t.marks.count)return;

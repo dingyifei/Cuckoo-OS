@@ -3,7 +3,7 @@
 // pins: opening the page sends nothing; Start is greyed with the reason without glasses, during a trip, the map without a route, a
 // flash copy and a firmware update; a tap sends one START on business 0x58 under the feature's name; the answers, the phone's
 // compass and the difference are shown; a refused START, a START without a value after it and values that stop each have their line; values without a direction have their reason, the
-// turn and how far the calibration is; the phone's screen stays on exactly while a test runs; Mark and Copy; leaving the page and the background each send the STOP, a sheet over the page
+// turn and what the glasses say about their calibration, without a reload for each new degree; the phone's screen stays on exactly while a test runs; Mark and Copy; leaving the page and the background each send the STOP, a sheet over the page
 // does not; and the sender takes nothing but the two commands, for nobody but the glasses connected now.
 #import <UIKit/UIKit.h>
 #import "HeadingProbe.h"
@@ -64,6 +64,12 @@ static void Invalid(uint8_t reason,uint16_t cells,float yaw,float pitch){
  uint32_t session=Last().session;uint8_t p[THD_VALUE]={'N','V',1,THD_VALUES},*b=p+THD_HEADER;memcpy(p+4,&session,4);p[12]=THD_VALUE_BODY;memcpy(b+0x0c,&yaw,4);memcpy(b+0x10,&pitch,4);memcpy(b+0x1c,&cells,2);b[0x20]=THD_SENSOR_ST;b[0x21]=reason;
  CHECK(TIOHeadingProbeConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@0x58,@"payload":[NSData dataWithBytes:p length:sizeof p]}}));
 }
+static void Details(float turn,float tilt,uint8_t next,uint8_t result){
+ uint32_t session=Last().session,used=20,row=5;uint8_t p[THD_DIAGNOSTICS]={'N','V',1,THD_DETAILS},*b=p+THD_HEADER;memcpy(p+4,&session,4);p[12]=THD_DIAGNOSTICS_BODY;memcpy(b+0x40,&turn,4);memcpy(b+0x44,&tilt,4);
+ b[0x51]=1;b[0x58]=next?next-1:3;b[0x59]=next;b[0x5b]=result;b[0xb9]=result==THD_TRY_REFUSED?THD_CAUSE_MISFIT:0;memcpy(b+0x7f,&used,4);memcpy(b+0x9b,&row,4);
+ CHECK(TIOHeadingProbeConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@0x58,@"payload":[NSData dataWithBytes:p length:sizeof p]}}));
+}
+static NSString *Of(long is,long need){return [NSString stringWithFormat:TIOText(@"headingProbe.range"),is,need];}
 static BOOL Awake;
 static BOOL Held(BOOL on){return Awake==on&&TIOScreenHeld(@"heading-test")==on;}
 static void Result(int16_t result){
@@ -98,10 +104,16 @@ int main(void){@autoreleasepool{
  Answer(11);Spin(0.3);CHECK(Says(@"status",@"headingProbe.state.running"));Tap(@"stop");CHECK(Sent.count==4&&Last().type==THD_STOP);[Sent removeLastObject];[Sent removeLastObject];
  // Values without a direction: that they come, why they don't count, what to do, how far the calibration is, and that the sensors work.
  Tap(@"start");CHECK([Shown(@"cells") containsString:@"–"]&&[Shown(@"turn") containsString:@"–"]);Watcher(90,3);Invalid(THD_REASON_CALIBRATION,0,0,0);Spin(0.3);
- CHECK(Says(@"status",@"headingProbe.state.running")&&Says(@"status",@"headingProbe.wait.still")&&Says(@"valid",@"headingProbe.no")&&Says(@"reason",@"headingProbe.reason.4")&&Says(@"ready",@"headingProbe.no"));
- Invalid(THD_REASON_CALIBRATION,7,10,0);Invalid(THD_REASON_CALIBRATION,8,-35,12);Spin(0.3);CHECK(Says(@"status",@"headingProbe.wait.look")&&[Shown(@"cells") containsString:([NSString stringWithFormat:TIOText(@"headingProbe.cells"),8u,(unsigned)THD_CELLS])]&&[Shown(@"sensor") containsString:@"ST"]&&[Shown(@"restarts") containsString:@"0"]);
- CHECK([Shown(@"turn") containsString:([NSString stringWithFormat:TIOText(@"headingProbe.turn.right"),35l])]&&[Shown(@"sideways") containsString:([NSString stringWithFormat:TIOText(@"headingProbe.needs"),45l,30l])]&&[Shown(@"upDown") containsString:([NSString stringWithFormat:TIOText(@"headingProbe.needs"),12l,15l])]);
- CHECK([Shown(@"difference") containsString:@"–"]);Tap(@"mark");CHECK(Find(@"mark-0")&&[Shown(@"mark-0") containsString:TIOText(@"headingProbe.reason.4")]);Tap(@"copy");CHECK([Copied containsString:TIOText(@"headingProbe.reason.4")]&&![Copied containsString:Device]);
+ CHECK(Says(@"status",@"headingProbe.state.running")&&[Shown(@"status") containsString:([NSString stringWithFormat:TIOText(@"headingProbe.wait.look"),4u])]&&[Shown(@"sideways") containsString:@"–"]&&[Shown(@"try") containsString:@"–"]&&[Shown(@"stage") containsString:@"–"]&&Says(@"valid",@"headingProbe.no")&&Says(@"reason",@"headingProbe.reason.4")&&Says(@"ready",@"headingProbe.no"));
+ Invalid(THD_REASON_CALIBRATION,7,10,0);Invalid(THD_REASON_CALIBRATION,8,-35,12);Spin(0.3);CHECK([Shown(@"cells") containsString:([NSString stringWithFormat:TIOText(@"headingProbe.cells"),8u,(unsigned)THD_CELLS])]&&[Shown(@"sensor") containsString:@"ST"]&&[Shown(@"restarts") containsString:@"0"]);
+ CHECK([Shown(@"turn") containsString:([NSString stringWithFormat:TIOText(@"headingProbe.turn.right"),35l])]);
+ // The glasses' own word: how far it is, that they refused one, with the cause, and the next stage. New degrees alone reload nothing.
+ Details(12,4,1,0);Spin(0.3);CHECK([Shown(@"sideways") containsString:Of(12,30)]&&[Shown(@"upDown") containsString:Of(4,15)]&&[Shown(@"status") containsString:Of(4,15)]&&Says(@"try",@"headingProbe.try.none")&&[Shown(@"stage") containsString:([NSString stringWithFormat:TIOText(@"headingProbe.cells"),0u,3u])]&&[Shown(@"readings") containsString:([NSString stringWithFormat:TIOText(@"headingProbe.readings"),20ul,5ul])]);
+ IMP plain=method_setImplementation(m,imp_implementationWithBlock(^(UITableView *v){reloads++;((void(*)(id,SEL))was)(v,@selector(reloadData));}));reloads=0;
+ for(int i=0;i<3;i++){Invalid(THD_REASON_CALIBRATION,8,-35,12);Details(13+i,5+i,1,0);Spin(0.3);}CHECK(!reloads&&[Shown(@"status") containsString:Of(15,30)]);method_setImplementation(m,plain);
+ Details(35,20,1,THD_TRY_REFUSED);Spin(0.3);NSString *why=TIOText(@"headingProbe.cause.4");CHECK([Shown(@"status") containsString:([NSString stringWithFormat:TIOText(@"headingProbe.wait.refused"),why])]&&[Shown(@"try") containsString:([NSString stringWithFormat:TIOText(@"headingProbe.try.refused"),why])]);
+ Details(35,20,2,THD_TRY_ACCEPTED);Spin(0.3);CHECK([Shown(@"sideways") containsString:Of(35,40)]&&[Shown(@"upDown") containsString:Of(20,25)]&&Says(@"try",@"headingProbe.try.accepted")&&!Says(@"try",@"headingProbe.try.none"));Details(70,45,0,THD_TRY_ACCEPTED);Spin(0.3);CHECK([Shown(@"sideways") containsString:@"70°"]&&![Shown(@"sideways") containsString:@"60°"]);
+ CHECK([Shown(@"difference") containsString:@"–"]);Tap(@"mark");CHECK(Find(@"mark-0")&&[Shown(@"mark-0") containsString:TIOText(@"headingProbe.reason.4")]);Tap(@"copy");CHECK([Copied containsString:TIOText(@"headingProbe.reason.4")]&&![Copied containsString:Device]&&[Copied containsString:TIOText(@"headingProbe.text.held.unknown")]);
  Tap(@"stop");CHECK(Held(NO)&&Sent.count==4&&Last().type==THD_STOP);[Sent removeLastObject];[Sent removeLastObject];
  // The background, and an interruption that is none.
  Tap(@"start");[NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];CHECK(Sent.count==3&&Held(YES));

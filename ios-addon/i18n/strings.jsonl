@@ -3287,17 +3287,17 @@
 {"key":"headingProbe.state.stalled","en":"No new values","zh":"没有新数值"}
 {"key":"headingProbe.state.noValues","en":"No values yet","zh":"尚无数值"}
 {"key":"headingProbe.silent.accepted","en":"The glasses took the start, but sent no value within 5 seconds. The heading may still be in the glasses' log.","zh":"眼镜已接受开始请求，但 5 秒内没有发来数值。朝向可能仍记录在眼镜日志中。"}
-{"key":"headingProbe.wait.still","en":"Values arrive. Not calibrated yet: hold your head still for about 3 seconds.","zh":"已收到数值。尚未校准：请保持头部静止约 3 秒。"}
-{"key":"headingProbe.wait.look","en":"Values arrive. Not calibrated yet: look far left, right, up and down. Pause at each end.","zh":"已收到数值。尚未校准：请尽量向左、向右、向上、向下看，每个方向停一下。"}
+{"key":"headingProbe.wait.still","en":"Not calibrated yet: hold your head still for about 3 seconds.","zh":"尚未校准：请保持头部静止约 3 秒。"}
+{"key":"headingProbe.wait.look","en":"Values arrive, but without a direction (reason %u). Hold your head still for about 3 seconds, then look far left, right, up and down. Pause at each end.","zh":"已收到数值，但没有方向（原因 %u）。请保持头部静止约 3 秒，然后尽量向左、向右、向上、向下看，每个方向停一下。"}
+{"key":"headingProbe.wait.range","en":"Not calibrated yet: left and right %@, up and down %@. Look around slowly and pause at each end.","zh":"尚未校准：左右 %@，上下 %@。请慢慢环顾，每个方向停一下。"}
+{"key":"headingProbe.wait.again","en":"The magnetic field changed, so the glasses calibrate again: left and right %@, up and down %@. Look around slowly and pause at each end.","zh":"磁场发生变化，眼镜重新校准：左右 %@，上下 %@。请慢慢环顾，每个方向停一下。"}
+{"key":"headingProbe.wait.far","en":"Your head moved far enough. The glasses try a calibration at most every 5 seconds: keep looking around slowly.","zh":"头部活动范围已足够。眼镜最多每 5 秒尝试一次校准：请继续慢慢环顾。"}
+{"key":"headingProbe.wait.refused","en":"The glasses refused the last calibration: %@. Look around again slowly and pause at each end.","zh":"眼镜拒绝了上一次校准：%@。请再次慢慢环顾，每个方向停一下。"}
 {"key":"headingProbe.wait.compass","en":"Values arrive, but the glasses get no new readings from their compass.","zh":"已收到数值，但眼镜的指南针没有新读数。"}
 {"key":"headingProbe.wait.motion","en":"Values arrive, but the head moves too hard. Move more slowly.","zh":"已收到数值，但头部动作过大。请放慢动作。"}
 {"key":"headingProbe.wait.field","en":"Values arrive, but the compass doesn't fit the calibration. Move away from metal.","zh":"已收到数值，但指南针与校准不符。请远离金属物体。"}
 {"key":"headingProbe.wait.weak","en":"Values arrive, but the magnetic field is too weak here. Try another place.","zh":"已收到数值，但此处磁场过弱。请换个地方再试。"}
-{"key":"headingProbe.wait.disturbed","en":"Values arrive. The magnetic field changed, so the glasses start the calibration again: look far left, right, up and down. Pause at each end.","zh":"已收到数值。磁场发生变化，眼镜重新开始校准：请尽量向左、向右、向上、向下看，每个方向停一下。"}
 {"key":"headingProbe.wait.other","en":"Values arrive, but the glasses call them invalid (reason %u).","zh":"已收到数值，但眼镜将其标为无效（原因 %u）。"}
-{"key":"headingProbe.late","en":"No direction after a minute: the glasses don't accept the calibration (reason %u). Look around again and pause at each end.","zh":"一分钟后仍无方向：眼镜不接受校准（原因 %u）。请再次环顾，每个方向停一下。"}
-{"key":"headingProbe.late.look","en":"No direction after a minute: the glasses haven't seen enough to calibrate (reason %u). Look far left, right, up and down. Pause at each end.","zh":"一分钟后仍无方向：眼镜收集的数据不足以校准（原因 %u）。请尽量向左、向右、向上、向下看，每个方向停一下。"}
-{"key":"headingProbe.late.empty","en":"No direction after a minute: the glasses have gathered nothing for a calibration (reason %u).","zh":"一分钟后仍无方向：眼镜未收集到任何校准数据（原因 %u）。"}
 {"key":"headingProbe.refused","en":"The glasses refused the start (%d).","zh":"眼镜拒绝了开始请求（%d）。"}
 {"key":"headingProbe.refused.unsure","en":"The glasses did not confirm the start (%d). They may still be measuring. To end that, tap Start and then Stop.","zh":"眼镜没有确认开始请求（%d），可能仍在测量。要结束测量，请先点“开始”，再点“停止”。"}
 {"key":"headingProbe.refused.busy","en":"The glasses refused the start (%d): they are still ending the last test. Try again in a few seconds.","zh":"眼镜拒绝了开始请求（%d）：上一次测试仍在结束中。请过几秒再试。"}
@@ -3325,11 +3325,23 @@
 {"key":"headingProbe.turn.left","en":"%ld° left","zh":"向左 %ld°"}
 {"key":"headingProbe.calibration","en":"Calibration","zh":"校准"}
 {"key":"headingProbe.row.ready","en":"Ready","zh":"就绪"}
+{"key":"headingProbe.row.stage","en":"Stage","zh":"阶段"}
 {"key":"headingProbe.row.sideways","en":"Left and right","zh":"左右范围"}
 {"key":"headingProbe.row.upDown","en":"Up and down","zh":"上下范围"}
-{"key":"headingProbe.needs","en":"%ld°, needs over %ld°","zh":"%ld°，需超过 %ld°"}
+{"key":"headingProbe.range","en":"%ld° of %ld°","zh":"%ld° / %ld°"}
 {"key":"headingProbe.row.cells","en":"Filled cells","zh":"已填格数"}
 {"key":"headingProbe.cells","en":"%u of %u","zh":"%u / %u"}
+{"key":"headingProbe.row.try","en":"Last try","zh":"上次尝试"}
+{"key":"headingProbe.try.none","en":"None","zh":"无"}
+{"key":"headingProbe.try.accepted","en":"Accepted","zh":"已接受"}
+{"key":"headingProbe.try.refused","en":"Refused: %@","zh":"已拒绝：%@"}
+{"key":"headingProbe.cause.2","en":"no solution (2)","zh":"无法求解（2）"}
+{"key":"headingProbe.cause.3","en":"readings too alike (3)","zh":"读数过于相似（3）"}
+{"key":"headingProbe.cause.4","en":"readings don't fit each other (4)","zh":"读数互不相符（4）"}
+{"key":"headingProbe.cause.5","en":"field too strong, weak or uneven (5)","zh":"磁场过强、过弱或不均匀（5）"}
+{"key":"headingProbe.cause.other","en":"cause %u","zh":"原因 %u"}
+{"key":"headingProbe.row.readings","en":"Compass readings","zh":"指南针读数"}
+{"key":"headingProbe.readings","en":"%lu used, %lu not","zh":"%lu 个可用，%lu 个不可用"}
 {"key":"headingProbe.row.restarts","en":"Started over","zh":"重新开始次数"}
 {"key":"headingProbe.row.quality","en":"Quality","zh":"质量"}
 {"key":"headingProbe.row.sensor","en":"Motion sensor","zh":"运动传感器"}
@@ -3345,9 +3357,10 @@
 {"key":"headingProbe.mode.compass","en":"Compass","zh":"指南针"}
 {"key":"headingProbe.mode.gyro","en":"Gyro only","zh":"仅陀螺仪"}
 {"key":"headingProbe.marks","en":"Marks","zh":"标记"}
-{"key":"headingProbe.marks.footer","en":"The copied text has only these numbers, no location and no device ID.","zh":"复制的文本只有这些数字，不含位置和设备标识。"}
+{"key":"headingProbe.marks.footer","en":"The copied text has these numbers, the sensors' readings and the last lines of the glasses' log about the calibration, no location and no device ID.","zh":"复制的文本包含这些数字、传感器读数和眼镜日志中有关校准的最后几行，不含位置和设备标识。"}
 {"key":"headingProbe.mark","en":"Mark","zh":"标记"}
 {"key":"headingProbe.mark.waits","en":"No pair yet","zh":"尚无成对数值"}
+{"key":"headingProbe.mark.full","en":"No more than 40 marks","zh":"最多 40 个标记"}
 {"key":"headingProbe.mark.number","en":"Mark %lu","zh":"标记 %lu"}
 {"key":"headingProbe.mark.line","en":"%.1f s · glasses %@, phone %@, difference %@ · turned %@ · %@, confidence %.2f","zh":"%.1f 秒 · 眼镜 %@，手机 %@，相差 %@ · 转动 %@ · %@，可信度 %.2f"}
 {"key":"headingProbe.mark.invalid","en":"%.1f s · glasses –, phone %@ · turned %@ · %@","zh":"%.1f 秒 · 眼镜 –，手机 %@ · 转动 %@ · %@"}
@@ -3360,9 +3373,19 @@
 {"key":"headingProbe.text.noInvalid","en":"Invalid values: none","zh":"无效数值：无"}
 {"key":"headingProbe.text.reason","en":"reason %u: %lu","zh":"原因 %u：%lu 个"}
 {"key":"headingProbe.text.last","en":"Last value: valid %@, reason %@, mode %@, confidence %@","zh":"最后数值：有效 %@，原因 %@，方式 %@，可信度 %@"}
-{"key":"headingProbe.text.turn","en":"Turned since the start: %@; head moved across %ld° sideways, %ld° up and down","zh":"开始后转动：%@；头部活动范围左右 %ld°，上下 %ld°"}
+{"key":"headingProbe.text.turn","en":"Turned since the start: %@","zh":"开始后转动：%@"}
 {"key":"headingProbe.text.calibration","en":"Calibration: ready %@, at the start %@, quality %@, cells %@, most %u, started over %lu","zh":"校准：就绪 %@，开始时 %@，质量 %@，格数 %@，最多 %u，重新开始 %lu 次"}
 {"key":"headingProbe.text.sensor","en":"Motion sensor: %@","zh":"运动传感器：%@"}
+{"key":"headingProbe.text.noDetails","en":"The glasses sent no details of their calibration.","zh":"眼镜没有发来校准详情。"}
+{"key":"headingProbe.text.stage","en":"Stage %@, left and right %@, up and down %@, cells %u + %u","zh":"阶段 %@，左右 %@，上下 %@，格数 %u + %u"}
+{"key":"headingProbe.text.try","en":"Last try: %@, for stage %u, refused in a row %u, residual %.2f µT, compass set aside after a jump: %@","zh":"上次尝试：%@，阶段 %u，连续拒绝 %u 次，残差 %.2f µT，突变后停用指南针：%@"}
+{"key":"headingProbe.text.offset","en":"Offset %@ µT, field without it %.1f to %.1f µT","zh":"偏移 %@ µT，去除后磁场 %.1f 至 %.1f µT"}
+{"key":"headingProbe.text.readings","en":"Compass readings used: %lu, not used: %@, the last one %u","zh":"可用指南针读数：%lu 个，不可用：%@，最后一个 %u"}
+{"key":"headingProbe.text.sensors","en":"Sensors at %.3f s: acceleration %@ m/s², compass %@ µT, corrected %@ µT, rate of turn %@ rad/s, corrected %@ rad/s; heading then %@, from this reading alone %@, read at %.3f s","zh":"传感器 %.3f 秒：加速度 %@ m/s²，指南针 %@ µT，校正后 %@ µT，角速度 %@ rad/s，校正后 %@ rad/s；当时朝向 %@，仅凭此读数 %@，读取于 %.3f 秒"}
+{"key":"headingProbe.text.mark","en":"Glasses at %.3f s: %@, valid %@, confidence %@, mode %@, yaw %@, pitch %@, roll %@; phone %@ ± %@, %@","zh":"眼镜 %.3f 秒：%@，有效 %@，可信度 %@，方式 %@，偏航 %@，俯仰 %@，横滚 %@；手机 %@ ± %@，%@"}
+{"key":"headingProbe.text.held","en":"held at pitch %.0f, roll %.0f","zh":"手持俯仰 %.0f，横滚 %.0f"}
+{"key":"headingProbe.text.held.unknown","en":"how it was held is not known","zh":"手持姿态未知"}
+{"key":"headingProbe.text.log","en":"The glasses' log about the calibration:","zh":"眼镜日志中有关校准的内容："}
 {"key":"headingProbe.text.noMarks","en":"Marks: none","zh":"标记：无"}
 {"key":"headingProbe.text.marks","en":"Marks: %lu, average difference %@, largest %@","zh":"标记：%lu 个，平均相差 %@，最大 %@"}
 {"key":"headingProbe.text.marks.invalid","en":"Marks: %lu, none with a direction from the glasses","zh":"标记：%lu 个，均无眼镜方向"}
@@ -3375,4 +3398,4 @@
 {"key":"headingProbe.problem.peer","en":"Stopped: the phone now uses other glasses.","zh":"已停止：手机现在使用另一副眼镜。"}
 {"key":"headingProbe.problem.dropped","en":"Stopped: the glasses went away.","zh":"已停止：眼镜已断开。"}
 {"key":"headingProbe.problem.send","en":"Could not send to the glasses.","zh":"无法发送到眼镜。"}
-{"key":"headingProbe.info","en":"What it is\nThe glasses can work out which way you look, from their compass and motion sensors. This page starts that and shows the result next to the phone's own compass.\n\nHow to use it\nTap Start and hold your head still for about 3 seconds. Then look far left and right, up and down, and pause at each end, until Valid says Yes. This can take a while the first time. The phone keeps its screen on. Do it outdoors, away from cars and metal.\n\nCompare\nHold the phone flat, away from the glasses, with its top edge pointing where you look. Tap Mark to note both directions, then turn and mark again. Difference is the glasses minus the phone. Copy marks puts the marks and a summary on the clipboard. Start begins a new list.\n\nWhat the values mean\nBoth directions are counted clockwise from magnetic north, which is 0°, and the arrows show north at the top. Confidence goes from 0 to 1. Mode says whether the compass counts now or the gyro alone carries the direction on.\n\nCalibration\nThe glasses give no direction until they accept a calibration of their compass. For the first one they need over 30° left and right and over 15° up and down. These rows show how far your head moved. The glasses count only steady readings, so pause at each end. Ready says whether the glasses have a calibration to work with; a saved one says Yes before they have checked it. They sort what they gather into 43 cells; a normal look around fills only some of them. Started over counts how often they threw it away and began again. Reason says why the compass doesn't count, with the glasses' own number.\n\nTurn since start comes from the motion sensors alone. When it follows your head, they work, even without a direction. It drifts slowly.\n\nWhat it changes\nWhile it runs, the glasses' sensors use more battery. When it stops, the glasses may save their compass calibration, as they do for RayNeo's own navigation.\n\nWhen it stops\nWhen you tap Stop, close this page, leave the app or connect other glasses. It doesn't run beside a trip, the map on the glasses, a flash copy or a firmware update.","zh":"这是什么\n眼镜可以用自身的指南针和运动传感器判断你看的方向。本页启动这项功能，并把结果与手机自带的指南针并排显示。\n\n使用方法\n点按“开始”，头部保持静止约 3 秒。然后尽量向左、向右、向上、向下看，每个方向停一下，直到“有效”显示“是”。第一次可能需要一些时间。测试期间手机屏幕保持常亮。请在室外进行，远离汽车和金属物体。\n\n比较\n将手机平放并远离眼镜，让顶边指向你看的方向。点按“标记”记下两个方向，然后转身再次标记。“相差”是眼镜的数值减去手机的数值。“复制标记”会把标记和摘要放到剪贴板。点按“开始”会重新开始记录。\n\n数值含义\n两个方向都从磁北（0°）起按顺时针计算，箭头图以北为上。可信度从 0 到 1。“方式”说明当前是否在用指南针，还是只靠陀螺仪延续方向。\n\n校准\n眼镜要先接受自身指南针的校准，才会给出方向。首次校准需要左右超过 30°、上下超过 15°。这两行显示头部活动的范围；眼镜只计入稳定的读数，因此请在每个方向停一下。“就绪”说明眼镜是否有可用的校准；已保存的校准在眼镜检查之前也会显示“是”。眼镜把收集到的数据分入 43 个格子，正常环顾只会填满其中一部分。“重新开始次数”是眼镜丢弃数据并重新收集的次数。“原因”说明指南针为何不计入，并附上眼镜给出的编号。\n\n“开始后转动”只来自运动传感器。如果它随头部变化，说明传感器正常，即使还没有方向。它会缓慢漂移。\n\n会改变什么\n运行时，眼镜的传感器会多耗一些电。停止时，眼镜可能会保存指南针校准，与 RayNeo 自带导航的做法相同。\n\n何时停止\n点按“停止”、关闭本页、离开应用或连接另一副眼镜时停止。行程、眼镜上的地图、复制闪存或固件更新期间不能运行。"}
+{"key":"headingProbe.info","en":"What it is\nThe glasses can work out which way you look, from their compass and motion sensors. This page starts that and shows the result next to the phone's own compass.\n\nHow to use it\nTap Start and hold your head still for about 3 seconds. Then look far left and right, up and down, and pause at each end, until Valid says Yes. This can take a while the first time. The phone keeps its screen on. Do it outdoors, away from cars and metal.\n\nCompare\nHold the phone flat, away from the glasses, with its top edge pointing where you look. Tap Mark to note both directions, then turn and mark again. Difference is the glasses minus the phone. Copy marks puts the marks, a summary, the sensors' readings and the last lines of the glasses' log about the calibration on the clipboard. Start begins a new list.\n\nWhat the values mean\nBoth directions are counted clockwise from magnetic north, which is 0°, and the arrows show north at the top. Confidence goes from 0 to 1. Mode says whether the compass counts now or the gyro alone carries the direction on.\n\nCalibration\nThe glasses give no direction until they accept a calibration of their compass. They calibrate in three stages, each over a wider range: over 30° left and right and over 15° up and down, then 40° and 25°, then 60° and 40°. The first is enough for a direction; only the last is saved. Left and right and Up and down show how far the glasses have counted and what the stage needs. They count only steady readings, so look slowly and pause at each end. Last try says whether they took the last calibration, and why not. Compass readings counts those they used for it and those they didn't. Ready says whether the glasses have a calibration to work with; a saved one says Yes before they have checked it. They sort what they gather into 43 cells; a normal look around fills only some of them. Started over counts how often they threw it away and began again. Reason says why the compass doesn't count, with the glasses' own number.\n\nTurn since start comes from the motion sensors alone. When it follows your head, they work, even without a direction. It drifts slowly.\n\nWhat it changes\nWhile it runs, the glasses' sensors use more battery. When it stops, the glasses may save their compass calibration, as they do for RayNeo's own navigation.\n\nWhen it stops\nWhen you tap Stop, close this page, leave the app or connect other glasses. It doesn't run beside a trip, the map on the glasses, a flash copy or a firmware update.","zh":"这是什么\n眼镜可以用自身的指南针和运动传感器判断你看的方向。本页启动这项功能，并把结果与手机自带的指南针并排显示。\n\n使用方法\n点按“开始”，头部保持静止约 3 秒。然后尽量向左、向右、向上、向下看，每个方向停一下，直到“有效”显示“是”。第一次可能需要一些时间。测试期间手机屏幕保持常亮。请在室外进行，远离汽车和金属物体。\n\n比较\n将手机平放并远离眼镜，让顶边指向你看的方向。点按“标记”记下两个方向，然后转身再次标记。“相差”是眼镜的数值减去手机的数值。“复制标记”会把标记、摘要、传感器读数和眼镜日志中有关校准的最后几行放到剪贴板。点按“开始”会重新开始记录。\n\n数值含义\n两个方向都从磁北（0°）起按顺时针计算，箭头图以北为上。可信度从 0 到 1。“方式”说明当前是否在用指南针，还是只靠陀螺仪延续方向。\n\n校准\n眼镜要先接受自身指南针的校准，才会给出方向。校准分三个阶段，范围逐步扩大：左右超过 30°、上下超过 15°，然后是 40° 和 25°，最后是 60° 和 40°。完成第一阶段即可得到方向，只有最后阶段的校准会保存。“左右范围”和“上下范围”显示眼镜已计入的范围和该阶段所需的范围；眼镜只计入稳定的读数，因此请慢慢看，每个方向停一下。“上次尝试”说明眼镜是否接受了上一次校准以及拒绝的原因。“指南针读数”是用于校准和未使用的读数个数。“就绪”说明眼镜是否有可用的校准；已保存的校准在眼镜检查之前也会显示“是”。眼镜把收集到的数据分入 43 个格子，正常环顾只会填满其中一部分。“重新开始次数”是眼镜丢弃数据并重新收集的次数。“原因”说明指南针为何不计入，并附上眼镜给出的编号。\n\n“开始后转动”只来自运动传感器。如果它随头部变化，说明传感器正常，即使还没有方向。它会缓慢漂移。\n\n会改变什么\n运行时，眼镜的传感器会多耗一些电。停止时，眼镜可能会保存指南针校准，与 RayNeo 自带导航的做法相同。\n\n何时停止\n点按“停止”、关闭本页、离开应用或连接另一副眼镜时停止。行程、眼镜上的地图、复制闪存或固件更新期间不能运行。"}
