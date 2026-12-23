@@ -1,6 +1,7 @@
 /* EMU-ONLY board: the board message family's codec, the session rules, the
- * store of two A/B files and the getter (src/board-emu-v2/tb_cfg.h), against a fake file layer. Host only: no device, no
- * stock bytes, run by board_v2_rules_host_test.py. Run under AddressSanitizer; every scratch buffer is counted (allocated = freed).
+ * store of two A/B files and the getter (src/board-emu-v2/tb_cfg.h), against a fake file layer, and the store against the boot
+ * guard's record (board_v2_cfg_guard.inc). Host only: no device, no stock bytes, run by board_v2_rules_host_test.py. Run under
+ * AddressSanitizer; every scratch buffer is counted (allocated = freed).
  *
  *   cc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I firmware/src firmware/tests/board_v2_cfg_test.c -o <scratch>/cfg
  *   <scratch>/cfg                         the tests
@@ -12,7 +13,19 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+/* Every call of the record checker in tb_cfg.h goes through here, so the tests can count the records checked. */
+#include "board-emu-v2/tb_check.h"
+static unsigned records_checked;
+static void (*on_check)(void);
+static unsigned counted_check(const uint8_t *p, size_t n, unsigned flags, size_t *offset)
+{
+  records_checked++;
+  if (on_check) on_check();
+  return tb_record_check(p, n, flags, offset);
+}
+#define tb_record_check counted_check
 #include "board-emu-v2/tb_cfg.h"
+#undef tb_record_check
 
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -23,6 +36,7 @@ typedef struct {
   uint8_t data[2][2048];
   int len[2];                   /* -1: absent */
   bool unreadable[2];
+  int unreadable_at[2];         /* the bank fails at this read of it, counted from 1; 0: never */
   int write_mode[2];            /* W_* for the next write of that bank */
   bool kill_fails;
   int allocs, frees, live, max_live, writes[2], kills[2], reads[2];
@@ -34,7 +48,7 @@ static int f_read(void *ctx, unsigned bank, uint8_t *p, size_t cap)
   Fake *f = ctx;
   CHECK(bank < 2 && cap == TB_FILE_READ);
   f->reads[bank]++;
-  if (f->unreadable[bank]) return TB_IO_ERROR;
+  if (f->unreadable[bank] || (f->unreadable_at[bank] && f->reads[bank] == f->unreadable_at[bank])) return TB_IO_ERROR;
   if (f->readback_err_once[bank]) { f->readback_err_once[bank] = false; return TB_IO_ERROR; }
   if (f->len[bank] < 0) return TB_IO_ABSENT;
   size_t n = (size_t)f->len[bank] < cap ? (size_t)f->len[bank] : cap;
@@ -119,6 +133,13 @@ static void seed_bank(unsigned bank, const uint8_t *rec, size_t n, uint32_t gen)
   fk.len[bank] = (int)tb_file_seal(f, gen, n);
 }
 
+/* The guard of the tests that are not about it: the board runs, and the stored layout is in use whatever happens. */
+static unsigned used_layout(void *ctx) { (void)ctx; return TBG_LAY_USED; }
+static bool used_put(void *ctx, unsigned lay) { (void)ctx; (void)lay; return true; }
+static bool used_reset(void *ctx) { (void)ctx; return true; }
+static const TBCfgGuard in_use = {NULL, true, true, 0, used_layout, used_put, used_reset};
+static const TBCfgGuard *guard = &in_use;
+
 /* ---- the session driver ---- */
 static TBCfgBlock *blk;
 static uint32_t now_ms = 1000, seq_no = 1, client_id = 42;
@@ -136,7 +157,7 @@ static unsigned op(unsigned o, uint32_t sid, uint32_t a, uint32_t b, uint32_t c,
   CHECK(w >= TB_CFG_WIRE_MIN && w <= TB_CFG_WIRE_MAX);
   size_t u = tb_cfg_unwrap(wire, w, back, sizeof back, false);
   CHECK(u == k && tb_cfg_decode(back, u, &d, false));
-  TBCfgEnv e = {now_ms, o == TB_OP_QUERY ? random_token : 0, gate, ota};
+  TBCfgEnv e = {now_ms, o == TB_OP_QUERY ? random_token : 0, gate, ota, guard};
   /* The getter's record must not change under a CHUNK. */
   size_t gl; uint32_t gs; size_t dl; const uint8_t *def = tb_strip_default(&dl);
   const uint8_t *gp = tb_cfg_record(blk, &gl, &gs, def, dl);
@@ -296,7 +317,7 @@ static void session(void)
   uint32_t good_gen = reply.a, good_seq = seq_no - 1;
   /* a repeated COMMIT after a good one: OK with the same generation, nothing written */
   int w0 = fk.writes[0] + fk.writes[1];
-  { TBCfgPacket q = {TB_OP_COMMIT, 0, sid, good_seq, (uint32_t)r.n, crc, 0, NULL, 0}; TBCfgEnv e = {now_ms, 0, true, false};
+  { TBCfgPacket q = {TB_OP_COMMIT, 0, sid, good_seq, (uint32_t)r.n, crc, 0, NULL, 0}; TBCfgEnv e = {now_ms, 0, true, false, guard};
     tb_cfg_handle(blk, &q, &e, &io, &reply); CHECK(reply.result == TB_R_OK && reply.a == good_gen && fk.writes[0] + fk.writes[1] == w0); }
   /* another seq is not a repeat: no transfer, ORDER */
   CHECK(op(TB_OP_COMMIT, sid, (uint32_t)r.n, crc, 0, NULL, 0) == TB_R_ORDER);
@@ -757,6 +778,8 @@ static void getter_rules(void)
   free(b);
 }
 
+#include "board_v2_cfg_guard.inc"
+
 /* ---- --replay ---- */
 static int replay(const char *dir, const char *seed)
 {
@@ -797,7 +820,7 @@ static int replay(const char *dir, const char *seed)
     size_t n = tb_cfg_unwrap(pl, pn, raw, sizeof raw, false);
     TBCfgPacket q, a;
     if (!n || !tb_cfg_decode(raw, n, &q, false)) { printf("frame %u: not a board packet\n", frames); return 1; }
-    TBCfgEnv env = {now_ms, q.op == TB_OP_QUERY ? tb_cfg_test_token(q.c) : 0, true, false};
+    TBCfgEnv env = {now_ms, q.op == TB_OP_QUERY ? tb_cfg_test_token(q.c) : 0, true, false, guard};
     tb_cfg_handle(blk, &q, &env, &io, &a);
     printf("[TurboBoard] cfg op=%u sid=%08x seq=%u r=%u a=%u b=%u len=%u\n", q.op, a.sid, q.seq, a.result, a.a, a.b, (unsigned)q.length);
     if (a.length) printf("[TurboBoard] cfg get off=%u n=%u crc32=%08x\n", q.a, (unsigned)a.length, tb_cfg_crc32(a.data, a.length));
@@ -837,6 +860,7 @@ int main(int argc, char **argv)
   store_no_heap();
   getter_rules();
   fixes();
+  guard_cases();
   if (fails) { printf("board_v2_cfg_test: %d of %d checks FAILED\n", fails, checks); return 1; }
   printf("board_v2_cfg_test: all %d checks passed\n", checks);
   return 0;

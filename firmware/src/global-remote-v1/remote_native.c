@@ -421,25 +421,43 @@ static void board_changed(const TBCfgBlock *b,const char *by){
  size_t n=tb_cfg_active_len(b);uint32_t rgen=n?tb_cfg_rd32(b->slot[b->active]+TB_FILE_HEAD+TB_REC_GENERATION):0u;
  BLOG("[TurboBoard] record serial=%u len=%u fgen=%u rgen=%u active=%u newest=%u ready=%u by=%s",(unsigned)b->serial,(unsigned)n,(unsigned)b->file_gen,(unsigned)rgen,(unsigned)b->active,(unsigned)b->newest,(unsigned)b->ready,by);
 }
+/* The boot guard for the store (tb_cfg.h TBCfgGuard), made new for each use: the decision can fall between two of them. */
+static unsigned board_guard_layout(void *ctx){(void)ctx;return tb_guard_layout();}
+static bool board_guard_put(void *ctx,unsigned lay){(void)ctx;return tb_guard_layout_put(lay);}
+static bool board_guard_reset(void *ctx){(void)ctx;return tb_guard_reset();}
+static TBCfgGuard board_guard(void){
+ uint32_t r=tb_guard_report();
+ return (TBCfgGuard){NULL,!(r&TBG_REP_NOT_ON),!(r&TBG_REP_UNKNOWN),r,board_guard_layout,board_guard_put,board_guard_reset};
+}
 static void board_load(TBCfgBlock *b,const char *by){
- uint8_t st[2];bool changed=tb_cfg_load(b,&board_io,st);
- BLOG("[TurboBoard] store load by=%s bank0=%u bank1=%u ready=%u",by,(unsigned)st[0],(unsigned)st[1],(unsigned)b->ready);
+ uint8_t st[2];const TBCfgGuard g=board_guard();bool changed=tb_cfg_open(b,&board_io,&g,st);
+ BLOG("[TurboBoard] store load by=%s bank0=%u bank1=%u ready=%u hold=%u",by,(unsigned)st[0],(unsigned)st[1],(unsigned)b->ready,(unsigned)b->hold);
  if(changed)board_changed(b,by);
 }
-/* The block of a controller, made (and loaded once) when there is none. */
-static TBCfgBlock *board_block(Control *c,const char *by){
+/* The block of a controller, made when there is none. No file is opened. */
+static TBCfgBlock *board_make(Control *c){
  if(!c)return NULL;
  if(!c->board){TBCfgBlock *b=stream_memalign(8,sizeof *b);if(!b){BLOG("[TurboBoard] store block none=heap");return NULL;}tb_cfg_init(b);c->board=b;}
- if(!c->board->loaded)board_load(c->board,by);
  return c->board;
+}
+/* The same, loaded once. */
+static TBCfgBlock *board_block(Control *c,const char *by){
+ TBCfgBlock *b=board_make(c);
+ if(b&&!b->loaded)board_load(b,by);
+ return b;
 }
 /* Getter: never allocates, never loads (find(), not control()). */
 const uint8_t *tio_board_record(size_t *len,uint32_t *serial){
  Control *c=find();size_t dn;const uint8_t *def=tb_strip_default(&dn);
  return tb_cfg_record(c?c->board:NULL,len,serial,def,dn);
 }
-/* The board's show and tb_cfg_message only: may create the controller, allocate the block, run the first load. */
-void tio_board_record_prepare(void){(void)board_block(control_by(true),"prepare");}
+/* The board's show only: may create the controller, allocate the block, run the first load. With the layout set aside the
+ * layout files are not opened, so nothing in them can harm that start. The block is made all the same, for the last-app
+ * memory. A message that came before the guard's decision has loaded without the check (hold 2): load again. */
+void tio_board_record_prepare(void){
+ TBCfgBlock *b=board_make(control_by(true));
+ if(b&&tb_guard_layout()!=TBG_LAY_SUSPENDED&&(!b->loaded||b->hold==2))board_load(b,"prepare");
+}
 /* The last-app memory, one byte in the block. Both use find() and never
  * control(): with no controller or no block the getter returns 0 and the setter does nothing. The setter refuses Recorder,
  * Live captions, the app list, quick actions, the schedule list and the test ids (tb_app_rememberable); 0 clears. */
@@ -513,7 +531,7 @@ __attribute__((noinline)) static void board_message(const TIONativeMessage *m){
  TBCfgBlock *b=board_block(control(),"message");
  if(!b){board_emit_small(&q,TB_R_STORAGE);return;}
  uint32_t serial=b->serial;
- TBCfgEnv env={stream_tick(),0,true,stock_pref_force_sync!=0};
+ const TBCfgGuard g=board_guard();TBCfgEnv env={stream_tick(),0,true,stock_pref_force_sync!=0,&g};
 #if TB_CFG_TEST_TOKEN
  if(q.op==TB_OP_QUERY)env.token=tb_cfg_test_token(q.c);
 #else

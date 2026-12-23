@@ -1,10 +1,10 @@
 #ifndef TIO_TB_CFG_H
 #define TIO_TB_CFG_H
 /* The board's stored record. Pure: the message codec, the session rules, the
- * file layout, the bank choice, load and save against a file interface, and the record getter, all on a heap block the
- * settings controller owns. No stock call: the glue in global-remote-v1/remote_native.c (inside #if TIO_BOARD_STORE) gives it
- * the tap_fs_* file calls, the clock, the gate and the OTA byte. Host-tested in tests/board_v2_cfg_test.c against a fake
- * file layer under AddressSanitizer.
+ * file layout, the bank choice, load and save against a file interface, what the boot guard's record says about the stored
+ * layout, and the record getter, all on a heap block the settings controller owns. No stock call: the glue in
+ * global-remote-v1/remote_native.c (inside #if TIO_BOARD_STORE) gives it the tap_fs_* file calls, the clock, the gate, the
+ * OTA byte and the guard. Host-tested in tests/board_v2_cfg_test.c against a fake file layer under AddressSanitizer.
  *
  * Packet (little-endian, before the hex wrap), a copy of camera-v1/camera.c's codec under new tags and magics:
  *   magic 4 "TBS1" (phone to glasses) or "TBR1" (reply), ver 1 = 1, op 1 (0..6), result 1 (0..8; 0 in a request),
@@ -20,6 +20,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "tb_check.h"
+#include "tb_guard.h"
 
 /* ---- codec ---- */
 enum { TB_CFG_HEAD = 32, TB_CFG_DATA_MAX = 208, TB_CFG_RAW_MAX = 240, TB_CFG_WIRE_MAX = 492, TB_CFG_WIRE_MIN = 74 };
@@ -156,7 +157,8 @@ typedef struct {
   uint8_t spare[3];
 } TBCfgSession;
 typedef struct {
-  uint8_t slot[2][TB_FILE_MAX]; /* slot i holds bank i, laid out as the file; only a usable bank, a save or a transfer writes it */
+  uint8_t slot[2][TB_FILE_MAX]; /* slot i holds bank i, laid out as the file; only a usable bank, a save or a transfer writes
+                                 * it. After a load without the check a usable bank is an unchecked one: see hold */
   uint8_t reply[TB_CFG_RAW_MAX + TB_CFG_WIRE_MAX];   /* the reply's packet (240) and its wire form (492) */
   uint8_t active;               /* 0, 1, or TB_BANK_NONE: the built-in default is in use */
   uint8_t newest;               /* the sound bank with the higher file_gen, usable or not; or TB_BANK_NONE */
@@ -164,7 +166,10 @@ typedef struct {
   uint8_t loaded;               /* the first load has run */
   uint8_t last_app;             /* the last app the board opened, 0 = none */
   uint8_t retry;                /* the controller timer's ticks since the last retry while not ready */
-  uint8_t spare[2];
+  uint8_t stored;               /* the newest sound bank holds a layout, not the reset file */
+  uint8_t hold;                 /* 0: the stored layout is in use and was checked. 1: it isn't in use. 2: the same, read before
+                                 * the boot guard's decision or with the board off. Whoever reads active or a slot to draw it
+                                 * must test hold: tb_cfg_record does, and is the only way to the board */
   uint32_t serial;              /* counts every change of the active record; never 0 after the first load */
   uint32_t file_gen;            /* the highest sound file_gen seen */
   TBCfgSession session;
@@ -210,11 +215,13 @@ static inline unsigned tb_cfg_save_bank(const TBCfgBlock *b)
   return 0;
 }
 
-/* Load both banks. Each bank is read into a scratch buffer and classified; only a usable bank (sound, and its record
- * passes tb_record_check or it is the reset file) is copied into its slot. active and newest are set after both banks have
- * been read. Any transfer is dropped. The serial goes up on the first load and whenever the active record changes. Returns
- * true when it went up. status (may be NULL) gets each bank's TB_BANK_* class. */
-static inline bool tb_cfg_load(TBCfgBlock *b, const TBCfgIO *io, uint8_t status[2])
+/* Load both banks. Each bank is read into a scratch buffer and classified; only a usable bank is copied into its slot: a
+ * sound one whose record passes tb_record_check or that is the reset file. Without check, any sound bank is usable and no
+ * record is looked at: its bytes may be sent to the phone, but not drawn (tb_cfg_open sets hold, tb_cfg_record tests it).
+ * active and newest are set after both banks have been read. Any transfer is dropped. The serial goes up on the first load
+ * and whenever the active record changes. Returns true when it went up. status (may be NULL) gets each bank's TB_BANK_*
+ * class. The firmware loads through tb_cfg_open only. */
+static inline bool tb_cfg_load_mode(TBCfgBlock *b, const TBCfgIO *io, bool check, uint8_t status[2])
 {
   uint8_t st[2] = {TB_BANK_UNREADABLE, TB_BANK_UNREADABLE}, old = b->active;
   uint32_t gen[2] = {0, 0};
@@ -246,7 +253,7 @@ static inline bool tb_cfg_load(TBCfgBlock *b, const TBCfgIO *io, uint8_t status[
     }
     if (!tb_file_sound(scratch, (size_t)r, &gen[i], &len[i])) { st[i] = TB_BANK_BAD; continue; }
     st[i] = TB_BANK_SOUND;
-    usable[i] = !len[i] || tb_record_check(scratch + TB_FILE_HEAD, len[i], 0, NULL) == TB_CHK_OK;
+    usable[i] = !check || !len[i] || tb_record_check(scratch + TB_FILE_HEAD, len[i], 0, NULL) == TB_CHK_OK;
     if (!usable[i]) continue;
     if (!first && i == old && memcmp(b->slot[i], scratch, (size_t)r)) bytes_changed = true;
     memcpy(b->slot[i], scratch, (size_t)r);
@@ -263,6 +270,7 @@ static inline bool tb_cfg_load(TBCfgBlock *b, const TBCfgIO *io, uint8_t status[
   if (active != TB_BANK_NONE && !len[active]) active = TB_BANK_NONE;   /* the reset file: the default */
   b->newest = (uint8_t)newest;
   b->active = (uint8_t)active;
+  b->stored = newest != TB_BANK_NONE && len[newest] != 0;
   b->ready = st[0] != TB_BANK_UNREADABLE && st[1] != TB_BANK_UNREADABLE;
   b->loaded = 1;
   b->retry = 0;
@@ -270,6 +278,43 @@ static inline bool tb_cfg_load(TBCfgBlock *b, const TBCfgIO *io, uint8_t status[
   if (first || active != old || bytes_changed) { tb_cfg_bump(b); return true; }
   return false;
 }
+/* The load with the check, for host tests of the store alone. */
+static inline bool tb_cfg_load(TBCfgBlock *b, const TBCfgIO *io, uint8_t status[2]) { return tb_cfg_load_mode(b, io, true, status); }
+
+/* The boot guard as the store sees it. on: the board runs on this start. known: the guard's record is known and may be
+ * written. report: tbg_report's bits. layout, put, reset: tb_guard_layout, tb_guard_layout_put and tb_guard_reset. */
+typedef struct {
+  void *ctx;
+  bool on, known;
+  uint32_t report;
+  unsigned (*layout)(void *ctx);
+  bool (*put)(void *ctx, unsigned lay);
+  bool (*reset)(void *ctx);
+} TBCfgGuard;
+/* The one way to load, by what the guard's record says of the stored layout:
+ * - USED: load with the check. No layout is stored any more: the record gets NONE.
+ * - SUSPENDED (also with the board off, and before the decision): load without the check, and hold it back.
+ * - NONE: look without the check. When a layout is stored, the record gets USED first; only then is the layout checked. So a
+ *   start that ends in the check or in drawing the layout always counts against it. If the record can't be written, the
+ *   layout is held back until the next start.
+ * A bank that can't be read changes nothing in the record. What was read without the check is dropped before a load with it,
+ * so an unreadable bank can't bring it back. Returns and status as tb_cfg_load_mode. */
+static inline bool tb_cfg_open(TBCfgBlock *b, const TBCfgIO *io, const TBCfgGuard *g, uint8_t status[2])
+{
+  unsigned lay = g->layout(g->ctx);
+  if (lay == TBG_LAY_USED && b->hold) b->loaded = 0;
+  bool changed = tb_cfg_load_mode(b, io, lay == TBG_LAY_USED, status);
+  if (b->ready && lay == TBG_LAY_NONE && b->stored && g->put(g->ctx, TBG_LAY_USED)) {
+    lay = TBG_LAY_USED;
+    b->loaded = 0;
+    changed = tb_cfg_load_mode(b, io, true, status);
+  } else if (b->ready && lay == TBG_LAY_USED && !b->stored) {
+    (void)g->put(g->ctx, TBG_LAY_NONE);
+  }
+  b->hold = lay == TBG_LAY_USED ? 0 : g->on ? 1 : 2;
+  return changed;
+}
+
 /* Save: the record already staged at slot[bank] + TB_FILE_HEAD (len bytes; 0 for the reset file). Writes the file, reads
  * it back and compares every byte. On a failed write or read-back the bank's magic is zeroed; if that fails too, *unknown
  * is set and ready goes to 0 (the next QUERY or the 10 s timer loads again). active and newest move only after a good
@@ -296,6 +341,7 @@ static inline unsigned tb_cfg_save(TBCfgBlock *b, const TBCfgIO *io, unsigned ba
   b->file_gen = gen;
   b->newest = (uint8_t)bank;
   b->active = len ? (uint8_t)bank : TB_BANK_NONE;
+  b->stored = len != 0;
   tb_cfg_bump(b);
   return TB_R_OK;
 }
@@ -306,9 +352,9 @@ static inline void tb_cfg_expire(TBCfgBlock *b, uint32_t now)
   if (s->token && (uint32_t)(now - s->issued) >= TB_CFG_TOKEN_MS) { s->token = 0; tb_cfg_end_transfer(b); }
 }
 
-/* One request that passed the codec. env: the time, the token a QUERY issues (nonzero), the gate and the OTA byte.
+/* One request that passed the codec. env: the time, the token a QUERY issues (nonzero), the gate, the OTA byte and the guard.
  * The reply is built in *a; a GET reply's data points into the active slot. */
-typedef struct { uint32_t now, token; bool gate, ota; } TBCfgEnv;
+typedef struct { uint32_t now, token; bool gate, ota; const TBCfgGuard *g; } TBCfgEnv;
 static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCfgEnv *e, const TBCfgIO *io, TBCfgPacket *a)
 {
   TBCfgSession *s = &b->session;
@@ -319,7 +365,7 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
   if (e->ota && (q->op == TB_OP_BEGIN || q->op == TB_OP_COMMIT || q->op == TB_OP_RESET)) { a->result = TB_R_BLOCKED; return; }
   if (q->op == TB_OP_QUERY) {
     if (q->sid) { a->result = TB_R_INVALID; return; }
-    if (!b->ready) (void)tb_cfg_load(b, io, NULL);   /* QUERY reloads only while not ready */
+    if (!b->ready) (void)tb_cfg_open(b, io, e->g, NULL);   /* QUERY reloads only while not ready */
     if (!b->ready) { a->result = TB_R_STORAGE; return; }
     if (s->state == TB_SS_TRANSFER && s->token && q->c != s->client) { a->result = TB_R_BUSY; return; }
     tb_cfg_end_transfer(b);
@@ -418,16 +464,19 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
   }
 }
 /* The getter's rule: the active slot's record with the block's serial; with the block loaded and none active, the
- * default with the block's serial; with no block or a block not loaded yet, the default with serial 0. Never NULL. */
+ * default with the block's serial; with no block, a block not loaded yet or a layout held back (hold), the default with serial
+ * 0. So reading a layout that isn't in use changes nothing on the board, and putting it into use always does: a loaded
+ * block's serial is never 0. Never NULL. */
 static inline const uint8_t *tb_cfg_record(const TBCfgBlock *b, size_t *len, uint32_t *serial, const uint8_t *def, size_t def_len)
 {
-  if (b && b->loaded && b->active < 2) {
+  bool use = b && b->loaded && !b->hold;
+  if (use && b->active < 2) {
     *len = tb_cfg_slot_len(b, b->active);
     *serial = b->serial;
     return b->slot[b->active] + TB_FILE_HEAD;
   }
   *len = def_len;
-  *serial = b && b->loaded ? b->serial : 0u;
+  *serial = use ? b->serial : 0u;
   return def;
 }
 #endif
