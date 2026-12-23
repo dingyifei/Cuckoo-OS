@@ -24,9 +24,9 @@ extern void fm_language_changed(void),fm_sync(void *);
 #include <stddef.h>
 #include <string.h>
 #if TIO_BOARD_STORE
-/* EMU-ONLY board: the stored record's block, its two exports, its file I/O and the
- * board message family. Everything of it in this file sits inside #if TIO_BOARD_STORE (firmware_profile.h: an emuOnly
- * tree only): a device tree built from this file gains no store, no bank file and no message family. */
+/* The board's stored record: its block, its two exports, its file I/O and the board message family. Everything of it in this
+ * file sits inside #if TIO_BOARD_STORE, which also marks the code that runs while the boot guard has the board off: a layout
+ * can then still be read and replaced (tests/board_guard_gate_test.py lists its places). */
 #include "../board-emu-v2/tb_cfg.h"
 /* The store's trace lines, as board.c's TLOG: with TB_TRACE 0 they are compiled out, text and all, and nothing of the store is
  * logged. A failed send reaches the phone as its result code. */
@@ -35,10 +35,6 @@ extern void fm_language_changed(void),fm_sync(void *);
 #else
 #define BLOG(...) do{if(0)native_log(1,0,0,0,__VA_ARGS__);}while(0)
 #endif
-#elif TIO_BOARD
-/* The board system in a device tree: the built-in record (tb_strip.h tb_strip_default) and the last-app memory only. */
-#include "../board-emu-v2/tb_strip.h"
-#include "../board-emu-v2/tb_select.h"
 #endif
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_next(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
 extern uint32_t stream_tick(void),tap_random(void);
@@ -74,8 +70,6 @@ typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguag
 #endif
 #if TIO_BOARD_STORE
  TBCfgBlock *board;   /* the stored record's block (heap, made once, never freed); NULL until the board or its family needs it */
-#elif TIO_BOARD
- uint8_t board_last_app;   /* the last app the board opened, 0 = none (RAM only, as in the store's block) */
 #endif
 } Control;
 static void tick(void *);
@@ -378,24 +372,13 @@ void tgr_native_message(const TIONativeMessage *m){
  if(r==TGR_OK&&q.op>=TGR_PREVIOUS&&q.op<=TGR_BACK)r=inject(q.op);
  uint8_t out[74];tgr_reply(raw,&c->gate,&q,r,stream_tick());tgr_carrier(out,raw,true);(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,sizeof out,NULL);
 }
-#if TIO_BOARD && !TIO_BOARD_STORE
-/* ---- the board system in a device tree: the built-in record only ----
- * No store: no block, no bank file, no load, no message family (a TBS: message is not this file's and gets no answer).
- * The getter always gives the built-in record with serial 0, so the board's record sync never fires after the show. The
- * show's prepare makes the controller, as the store build's does (minus the block), so the last-app memory has a home;
- * the two accessors use find() and never control(), as there. */
-const uint8_t *tio_board_record(size_t *len,uint32_t *serial){*serial=0u;return tb_strip_default(len);}
-void tio_board_record_prepare(void){(void)control();}
-unsigned tio_board_last_app(void){Control *c=find();return c?c->board_last_app:0u;}
-void tio_board_last_app_set(unsigned app){Control *c=find();if(!c||!tb_app_rememberable(app))return;c->board_last_app=(uint8_t)app;}
-#endif
 #if TIO_BOARD_STORE
-/* ---- EMU-ONLY board: the stored record ----
+/* ---- the board's stored record ----
  * The block (tb_cfg.h TBCfgBlock, about 2,870 bytes) hangs off the controller: allocated once, by the first caller that
  * needs it (the board's show through tio_board_record_prepare, or a board message), never freed. The two exports serve the
  * board; tb_cfg_message is called from menu10.c's m8_hook_message after tc_native_message and before tgr_native_message. */
 extern int td_gettid(void);
-extern volatile uint8_t stock_pref_force_sync;   /* link.ld (emuOverlay): RAM byte, nonzero while an OTA runs */
+extern volatile uint8_t stock_pref_force_sync;   /* link.ld: RAM byte, nonzero while an OTA runs */
 static const char *const tb_board_paths[]={"/mnt/nand_data/turbo_board_v1_0.cfg","/mnt/nand_data/turbo_board_v1_1.cfg"};
 static void *board_alloc(void *ctx,size_t n){(void)ctx;return stream_memalign(8,n);}
 static void board_release(void *ctx,void *p){(void)ctx;stream_free(p);}
@@ -454,7 +437,7 @@ const uint8_t *tio_board_record(size_t *len,uint32_t *serial){
 }
 /* The board's show and tb_cfg_message only: may create the controller, allocate the block, run the first load. */
 void tio_board_record_prepare(void){(void)board_block(control_by(true),"prepare");}
-/* EMU-ONLY board: the last-app memory, one byte in the block. Both use find() and never
+/* The last-app memory, one byte in the block. Both use find() and never
  * control(): with no controller or no block the getter returns 0 and the setter does nothing. The setter refuses Recorder,
  * Live captions, the app list, quick actions, the schedule list and the test ids (tb_app_rememberable); 0 clears. */
 unsigned tio_board_last_app(void){Control *c=find();return c&&c->board?c->board->last_app:0u;}
@@ -510,10 +493,10 @@ static void board_emit_small(const TBCfgPacket *q,unsigned result){
  TBCfgPacket a={.op=q->op,.result=(uint8_t)result,.sid=q->sid,.seq=q->seq};uint8_t raw[TB_CFG_HEAD],wire[TB_CFG_WIRE_MIN];
  board_trace(q,&a);board_emit(&a,raw,sizeof raw,wire,sizeof wire);
 }
-void tb_cfg_message(const TIONativeMessage *m){
- if(!m||m->id!=TIO_STOCK_MESSAGE_RNLINK||!m->data||m->bytes<TB_CFG_WIRE_MIN||m->bytes>TB_CFG_WIRE_MAX)return;
- uint8_t raw[TB_CFG_RAW_MAX];size_t n=tb_cfg_unwrap(m->data,m->bytes,raw,sizeof raw,false);if(!n)return;   /* not our tag */
- lock_boot_early();   /* as tgr_native_message: the PIN lock is running before the gate is asked */
+/* A message with the board's tag. Its own function, so that these buffers (about 380 bytes) are not on the stack while the PIN
+ * lock starts or saves its state in tb_cfg_message. */
+__attribute__((noinline)) static void board_message(const TIONativeMessage *m){
+ uint8_t raw[TB_CFG_RAW_MAX];size_t n=tb_cfg_unwrap(m->data,m->bytes,raw,sizeof raw,false);if(!n)return;   /* not a whole packet */
  TBCfgPacket q;if(!tb_cfg_decode(raw,n,&q,false)){BLOG("[TurboBoard] cfg refused=codec bytes=%u",(unsigned)n);return;}
 #if TB_CFG_GATE
  if(!tgr_runtime_allowed()){
@@ -537,5 +520,12 @@ void tb_cfg_message(const TIONativeMessage *m){
  board_trace(&q,&a);
  if(b->serial!=serial)board_changed(b,"message");
  board_emit(&a,b->reply,TB_CFG_RAW_MAX,b->reply+TB_CFG_RAW_MAX,TB_CFG_WIRE_MAX);
+}
+/* Every message of the launcher comes by here (menu10.c m8_hook_message). The tag follows the text's length, one or two bytes. */
+void tb_cfg_message(const TIONativeMessage *m){
+ if(!m||m->id!=TIO_STOCK_MESSAGE_RNLINK||!m->data||m->bytes<TB_CFG_WIRE_MIN||m->bytes>TB_CFG_WIRE_MAX)return;
+ if(memcmp(m->data+(m->data[5]&128?7:6),"TBS:",4))return;   /* not ours */
+ lock_boot_early();   /* as tgr_native_message: the PIN lock is running before the gate is asked */
+ board_message(m);
 }
 #endif

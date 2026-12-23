@@ -1,12 +1,13 @@
-/* EMU-ONLY board: global-remote-v1/remote_native.c compiled
- * with TIO_EMU_ONLY=1 on the host, its 32-bit timer field reads adapted by tests/board_store_native_host_test.py (the same
- * shim as native_host_test.py), against a fake tap_fs_* file layer. It checks the two exports (the getter never allocates
- * and never loads; the default with serial 0 without a controller, a block or a load; prepare makes the controller, the
- * block and the first load, and traces who made the controller), tb_cfg_message end to end with wire messages (the reply
- * sent through tdp_rnlink_send, built in the block's area; the gate; the OTA byte; the test token off), the real file
- * calls (the 1,041-byte read, a short or oversize file, a failed write and the magic zeroed with "r+b", a failed kill),
- * the controller timer's 10 s retry and the token's expiry, and that other families' messages pass untouched.
- * Host only; no device, no stock bytes. */
+/* The board's stored layout: global-remote-v1/remote_native.c compiled for the host, its 32-bit timer field reads adapted by
+ * tests/board_store_native_host_test.py (the same shim as native_host_test.py), against a fake tap_fs_* file layer. The
+ * runner builds it twice: in the device's form, where not one line may be logged, and in the emulator's, whose trace lines are
+ * checked too. It checks the two exports (the getter never allocates and never loads; the default with serial 0 without a
+ * controller, a block or a load; prepare makes the controller, the block and the first load), tb_cfg_message end to end with
+ * wire messages (the reply sent through tdp_rnlink_send, built in the block's area; the gate, also when it closes in the
+ * middle of a transfer; the OTA byte; the token; the boot guard, which is not asked), the real file calls (the 1,041-byte
+ * read, a short or oversize file, a failed write and the magic zeroed with "r+b", a failed kill), a volume that is not mounted
+ * yet, the controller timer's 10 s retry and the token's expiry, the last-app memory, and that other families' messages pass
+ * untouched. Host only; no device, no stock bytes. */
 #include <assert.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -17,8 +18,8 @@
 static void (*host_timer_callback(void *))(void *);
 static void *host_timer_user(void *);
 #include "remote_native_host.inc"
-#if !TIO_EMU_ONLY || !TIO_BOARD_STORE
-#error "this test builds remote_native.c as an emuOnly tree: TIO_EMU_ONLY=1, TIO_BOARD_STORE 1"
+#if !TIO_BOARD_STORE
+#error "this test needs the stored layout in remote_native.c: TIO_BOARD_STORE 1"
 #endif
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -59,17 +60,20 @@ void stream_free(void *p) { frees++; live_blocks--; free(p); }
 void *stream_timer_next(void *previous) { return !previous && timer.user ? &timer : NULL; }
 void *stream_timer_create(void (*cb)(void *), uint32_t period, void *user) { assert(period == 1000 && !timer.user); timer = (HostTimer){cb, user}; return &timer; }
 uint32_t stream_tick(void) { return now_ms; }
-uint32_t tap_random(void) { return 77; }
+static uint32_t host_random = 77;
+uint32_t tap_random(void) { return host_random; }
 void *nav_monitors(void) { return app; }
 void *nav_input(void *p) { return p; }
 void *nav_link(void *p) { return p; }
 void *fm_system(void *p) { return p; }
-unsigned tgr_ota_status(void *p) { (void)p; return blocked ? 1 : 0; }
+static unsigned host_ota;   /* another OTA status than 1: 2 is what a cancelled update leaves */
+unsigned tgr_ota_status(void *p) { (void)p; return host_ota ? host_ota : blocked ? 1 : 0; }
 bool nav_bonded(void *p) { return p != NULL && !host_unbonded; }
 bool lock_native_locked(void) { return host_locked; }
 uint16_t *lock_knob_detent_slot(void) { return NULL; }   /* TMG24: no lock state, the detent is read from the files */
 bool lock_on_ui_thread(void) { return true; }   /* TMG24 F6: the inject's thread check */
-bool tb_guard_on(void){return false;}   /* the text size waits for it (native_remote_test.c) */
+static unsigned guard_asked;
+bool tb_guard_on(void) { guard_asked++; return false; }   /* off all through this test: the stored layout works all the same, only the text size waits */
 int tft_text_size(unsigned size){(void)size;assert(!"no text size in this test");return 0;}
 bool lock_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 bool battery_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
@@ -219,7 +223,7 @@ static void reset(void)
   m8_tail_arm(app);
   for (unsigned a = 0; a < 4; a++) for (unsigned b = 0; b < 2; b++) files[a][b] = (File){.len = -1};
   allocations = frees = live_blocks = 0; board_reads = board_writes = board_kills = 0; sends = 0;
-  blocked = host_locked = host_unbonded = host_unconnected = host_folded = false; host_top = "com.rayneo.liteos.launcher"; stock_pref_force_sync = 0; open_fail_board = write_fail_board = kill_fail = 0; chunk = 0; now_ms = 100;
+  blocked = host_locked = host_unbonded = host_unconnected = host_folded = false; host_top = "com.rayneo.liteos.launcher"; stock_pref_force_sync = 0; host_ota = 0; host_random = 77; open_fail_board = write_fail_board = kill_fail = 0; chunk = 0; now_ms = 100;
   mounted = true; lstat_fail = statfs_fail = false; lstats = statfss = 0;
   fail_alloc_at_size = false; log_n = 0; host_boots = 0;
 }
@@ -366,6 +370,7 @@ int main(int argc, char **argv)
 
   /* A transfer through tb_cfg_message (test token off: tap_random 77), the reply built in the block's area. */
   CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.sid == TOK && a.a == 4 && a.b == n1);
+  CHECK(a.c == (1024u | 2u << 16));   /* the most a record may have, and the record version; the length has b to itself */
   CHECK(reply_from == find()->board->reply + TB_CFG_RAW_MAX && host_boots == 1);
   uint32_t crc = tb_cfg_crc32(r2, n2);
   CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 4, NULL, 0, &a) && a.result == TB_R_OK);
@@ -483,6 +488,73 @@ int main(int argc, char **argv)
     CHECK(getrec(&n, &s) == def && s == 1 && board_writes == 0);
   }
 
+#if !TB_CFG_TEST_TOKEN
+  /* A random number 0 gives token 1, and it is accepted: 0 would be "no token". */
+  reset(); host_random = 0;
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.sid == 1);
+  CHECK(a.a == 0 && a.b == 0 && a.c == (1024u | 2u << 16));
+  CHECK(send(TB_OP_GET, 1, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && a.b == 0);
+  CHECK(send(TB_OP_GET, 0, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_SESSION);
+#endif
+
+  /* The boot guard has the board off (tb_guard_on is false in this whole test): a send, GET and RESET work, so a layout that
+   * switched the board off can be read, replaced and removed. The message path does not ask the guard. */
+  reset(); seed(0, r1, n1, 3); tio_board_record_prepare();
+  guard_asked = 0;
+  crc = tb_cfg_crc32(r2, n2);
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.a == 3);
+  CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 3, NULL, 0, &a) && a.result == TB_R_OK);
+  CHECK(send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, n2, &a) && a.result == TB_R_OK);
+  CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_OK && a.a == 4);
+  CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && a.length == n2 && !memcmp(a.data, r2, n2));
+  CHECK(send(TB_OP_RESET, TOK, 0, 0, 4, NULL, 0, &a) && a.result == TB_R_OK && a.a == 5);
+  CHECK(guard_asked == 0 && getrec(&n, &s) == def);
+
+  /* The gate closes in the middle of a transfer: the PIN lock, then the OTA status a cancelled update leaves, with the OTA byte
+   * already clear. Nothing goes on while it is closed, and nothing is lost: open again before the token's 120 s, the transfer
+   * ends as usual. Later than that it is gone. */
+  for (int late = 0; late < 2; late++) {
+    reset(); seed(0, r1, n1, 3); tio_board_record_prepare();
+    size_t half = n2 / 2;
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK);
+    CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 3, NULL, 0, &a) && send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, half, &a) && a.a == half);
+    now_ms += 1000; timer.callback(&timer);
+#if TB_CFG_GATE
+    for (int why = 0; why < 2; why++) {
+      host_locked = !why; host_ota = why ? 2 : 0;
+      CHECK(send(TB_OP_CHUNK, TOK, (uint32_t)half, 0, 0, r2 + half, n2 - half, &a) && a.result == TB_R_BLOCKED);
+      CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && board_writes == 0);
+      timer.callback(&timer);
+    }
+    host_ota = 0;
+#endif
+    now_ms += late ? TB_CFG_TOKEN_MS - 1000 : TB_CFG_TOKEN_MS - 1001;
+    CHECK(send(TB_OP_CHUNK, TOK, (uint32_t)half, 0, 0, r2 + half, n2 - half, &a) && a.result == (late ? TB_R_SESSION : TB_R_OK));
+    CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == (late ? TB_R_SESSION : TB_R_OK));
+    p = getrec(&n, &s);
+    CHECK(late ? n == n1 && !memcmp(p, r1, n1) && board_writes == 0 : n == n2 && !memcmp(p, r2, n2));
+  }
+
+  /* The last-app memory: a byte in the block. Without a controller or a block it is 0, and setting it makes neither. */
+  reset();
+  CHECK(tio_board_last_app() == 0);
+  tio_board_last_app_set(TB_APP_CAMERA);
+  CHECK(!timer.user && allocations == 0 && tio_board_last_app() == 0);
+  CHECK(control() && !find()->board);
+  tio_board_last_app_set(TB_APP_CAMERA);
+  CHECK(allocations == 1 && !find()->board && tio_board_last_app() == 0);
+  tio_board_record_prepare();
+  CHECK(tio_board_last_app() == 0 && tb_app_rememberable(TB_APP_CAMERA) && tb_app_rememberable(TB_APP_NONE));
+  tio_board_last_app_set(TB_APP_CAMERA);
+  CHECK(tio_board_last_app() == TB_APP_CAMERA);
+  unsigned refused = 0;   /* a name it must not remember leaves it; 0 clears it */
+  for (unsigned id = 1; id < 256 && !refused; id++) if (!tb_app_rememberable(id)) refused = id;
+  CHECK(refused != 0);
+  tio_board_last_app_set(refused);
+  CHECK(tio_board_last_app() == TB_APP_CAMERA);
+  tio_board_last_app_set(TB_APP_NONE);
+  CHECK(tio_board_last_app() == 0);
+
   /* No heap for the block: no block, STORAGE on the stack; the getter still serves the default. */
   reset(); fail_alloc_at_size = true; fail_size = sizeof(TBCfgBlock);
   CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_STORAGE && find() && !find()->board && LOG("store block none=heap"));
@@ -496,6 +568,18 @@ int main(int argc, char **argv)
 #endif
   blocked = false;
 
+  /* The message goes on to the remote's families after tb_cfg_message (menu10.c m8_hook_message): they leave every board op
+   * alone, one of 74 bytes, the size of their own messages, included. No second reply, nothing made. */
+  reset();
+  for (unsigned op = 0; op < TB_OPS; op++) {
+    uint8_t wire[TB_CFG_WIRE_MAX], raw[TB_CFG_RAW_MAX];
+    TBCfgPacket q = {(uint8_t)op, 0, op == TB_OP_QUERY ? 0u : TOK, 1, 0, 0, 0, op == TB_OP_CHUNK ? r2 : NULL, op == TB_OP_CHUNK ? 16 : 0};
+    size_t k = tb_cfg_packet(raw, sizeof raw, &q, false), w = tb_cfg_wrap(wire, sizeof wire, raw, k, false);
+    CHECK(op == TB_OP_CHUNK ? w > TB_CFG_WIRE_MIN : w == TB_CFG_WIRE_MIN);
+    TIONativeMessage m = {.id = TIO_STOCK_MESSAGE_RNLINK, .bytes = (unsigned)w, .data = wire};
+    tgr_native_message(&m);
+    CHECK(sends == 0 && allocations == 0 && board_reads == 0);
+  }
   /* Other families' messages pass untouched: no lock call, nothing made, no reply. A bad board packet: traced, no reply. */
   reset();
   {

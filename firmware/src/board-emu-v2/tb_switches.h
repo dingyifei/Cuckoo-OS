@@ -18,8 +18,7 @@
 #ifndef TB_TEST_CLOCKS
 #define TB_TEST_CLOCKS 0
 #endif
-/* The test strips are part of the stored-record system (TIO_BOARD_STORE, firmware_profile.h): a device tree draws the
- * built-in strip only. */
+/* The test strips are for emulator builds: in a device tree the compiled-in strip is the built-in one. */
 #if (TB_TEST_STRIP || TB_TEST_CLOCKS) && !TIO_EMU_ONLY
 #error "TB_TEST_STRIP and TB_TEST_CLOCKS are for an EMU-ONLY tree only: a device tree draws the built-in strip"
 #endif
@@ -117,9 +116,8 @@
 
 /* ---- the stored record and its message family ----
  * The three switches below are read by global-remote-v1/remote_native.c (its store glue, inside #if TIO_BOARD_STORE) and
- * by tb_cfg.h. A device tree compiles no store (firmware_profile.h TIO_BOARD_STORE 0), so they do nothing there. The two
- * test switches are refused outside an EMU-ONLY tree, as the test labels are (build.py defines TIO_EMU_ONLY=1 only for an
- * emuOnly tree). */
+ * by tb_cfg.h. Their defaults are the device's: a random token, and the gate on. The test token and the open gate are
+ * refused outside an EMU-ONLY tree, as the test labels are (build.py defines TIO_EMU_ONLY=1 only for an emuOnly tree). */
 
 /* The replayed transfer. 0 (default): QUERY's token comes from tap_random(). 1: QUERY issues a fixed nonzero token
  * computed from the client id (tb_cfg_test_token), so replay frames written before the run can carry it. */

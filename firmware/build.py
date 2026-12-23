@@ -1272,8 +1272,8 @@ def compile_flags(spec, twin=0):
         *stock_defines(stock_base(spec)), *bth_module_flags(spec)]
     label = check_label(release_label(), emu, stock_base(spec))
     if emu:
-        # Only an emuOnly tree compiles its EMU-only code (the board's stored record, its message family, the test strips and
-        # trace lines: TIO_BOARD_STORE and TB_TRACE follow TIO_EMU_ONLY).
+        # Only an emuOnly tree compiles its EMU-only code (the board's trace lines, and its test strips, test token and open
+        # gate where a switch asks for them: src/board-emu-v2/tb_switches.h).
         flags += ['-DTIO_EMU_ONLY=1']
     if twin:
         assert not emu, 'inject twin: an emuOnly tree compiles its injections without a twin'
