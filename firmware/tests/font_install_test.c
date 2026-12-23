@@ -68,6 +68,9 @@ static void set_font(int n, const TFTFont *f) { memcpy(node[n].bytes + TIO_STOCK
 /* Stock's fonts of 26, 28, 32 and 48 px: nodes that our fonts never go into, asked for by a page. */
 enum { BIGS = 4 };
 static const int big_px[BIGS] = {26, 28, 32, 48};
+/* The line height and the base line of RayNeo's Roboto Condensed at these sizes, as its running firmware has them: FreeType rounds the whole height,
+   not its two parts. */
+static const int big_line[BIGS] = {30, 33, 38, 56}, big_base[BIGS] = {7, 7, 8, 12};
 static Node big_node[BIGS];
 static TFTFont big_stock[BIGS];
 static int no_big;   /* no page has asked stock for a font of these sizes */
@@ -144,8 +147,8 @@ static void reset(void)
   for (int i = 0; i < BIGS; i++) {
     const TFTFont *f = &big_stock[i];
     memset(&big_stock[i], 0, sizeof big_stock[i]);
-    big_stock[i].line_height = (big_px[i] * 927 + 999) / 1000 + (big_px[i] * 244 + 999) / 1000;   /* Roboto's line */
-    big_stock[i].base_line = (big_px[i] * 244 + 999) / 1000;
+    big_stock[i].line_height = big_line[i];
+    big_stock[i].base_line = big_base[i];
     big_stock[i].fallback = &cn[N24];
     memset(&big_node[i], 0x51 + i, sizeof big_node[i]);
     memcpy(big_node[i].bytes + TIO_STOCK_FONT_NODE_FONT, &f, sizeof f);

@@ -144,7 +144,7 @@ static void set_stock(void)
 {
   for (int i = 0; i < SIZES; i++) {
     const TFTFont *f = &stock[i];
-    stock[i].line_height = (px[i] * 927 + 999) / 1000 + (px[i] * 244 + 999) / 1000;
+    stock[i].line_height = (px[i] * 2400 + 1024) / 2048;   /* as FreeType rounds Roboto Condensed's 2400 of 2048 units */
     stock[i].base_line = (px[i] * 244 + 999) / 1000;
     memcpy(node[i] + TIO_STOCK_FONT_NODE_FONT, &f, sizeof f);
   }

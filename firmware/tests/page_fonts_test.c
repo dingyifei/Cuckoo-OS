@@ -373,7 +373,7 @@ static void late(void){
 
 int main(void){
  for(int i=0;i<SIZES;i++){const TFTFont *f=&stock[i];memcpy(node[i]+TIO_STOCK_FONT_NODE_FONT,&f,sizeof f);
-  stock[i].line_height=(px[i]*927+999)/1000+(px[i]*244+999)/1000;stock[i].base_line=(px[i]*244+999)/1000;}
+  stock[i].line_height=(px[i]*2400+1024)/2048; /* as FreeType rounds Roboto Condensed's 2400 of 2048 units */ stock[i].base_line=(px[i]*244+999)/1000;}
  late();
  for(unsigned size=0;size<2;size++)for(lang=0;lang<2;lang++){
   assert(tft_text_size(size?TFT_TEXT_SMALL:TFT_TEXT_MEDIUM));

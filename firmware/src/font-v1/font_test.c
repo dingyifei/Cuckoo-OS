@@ -469,8 +469,8 @@ const TFTFont *tft_row_font(const TFTFont *now, const char *utf8, unsigned width
 static const TFTFont tft_big_ext = TFT_BIG(2, 24, 4, &tft_ext12_dsc, NULL);
 static const TFTFont tft_big_cjk = TFT_BIG(2, 24, 4, &tft_cjk12_dsc, &tft_big_ext);
 static const TFTFont tft_bigs[] = {
-  TFT_BIG(2, 32, 7, &tft_lat12_dsc, &tft_big_cjk), TFT_BIG(2, 33, 7, &tft_lat12_dsc, &tft_big_cjk),
-  TFT_BIG(2, 38, 8, &tft_uni16_dsc, NULL), TFT_BIG(4, 57, 12, &tft_lat12_dsc, NULL),
+  TFT_BIG(2, 30, 7, &tft_lat12_dsc, &tft_big_cjk), TFT_BIG(2, 33, 7, &tft_lat12_dsc, &tft_big_cjk),
+  TFT_BIG(2, 38, 8, &tft_uni16_dsc, NULL), TFT_BIG(4, 56, 12, &tft_lat12_dsc, NULL),
 };
 static const uint8_t tft_big_sizes[] = {26, 28, 32, 48};
 _Static_assert(sizeof tft_bigs / sizeof *tft_bigs == sizeof tft_big_sizes, "one font for each enlarged size");
