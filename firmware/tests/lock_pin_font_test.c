@@ -4,7 +4,7 @@
  * (English) and 200 px (Chinese) of 460, time 40 and battery at most 32 of 64; the 18 px line sits 2 px down in the 22 px boxes.
  * The font is the same at Small and at Medium, and after a change of the text size, while the 20 px node stock's own pages ask
  * changes with it (the 12 px pair at Small, this same font at Medium).
- * The message line over the big one (TLV_M: the count of wrong tries, "since last unlock") asks for 20 px as any page of ours does
+ * The message line over the big one (TLV_M: the count of wrong tries, "while locked") asks for 20 px as any page of ours does
  * (tft_page_font); it gets the same font, holds every text of that line and fits it in the line's box.
  *
  * The real tables, the real install (tft_preload_shim and tft_text_size against stubbed stock nodes, as tests/tuner_font_test.c) and the
@@ -181,7 +181,7 @@ int main(void)
   /* The measured widths (8 px per Latin cell and the middle dot, 16 px per hanzi and fullwidth colon). */
   assert(widest[0][TLV_HINT] == 208 && widest[1][TLV_HINT] == 200);
   for (unsigned lang = 0; lang < 2; lang++) assert(widest[lang][TLV_TIME] == 40 && widest[lang][TLV_BATT] == 32);
-  assert(widest[0][TLV_M] == 136 && widest[1][TLV_M] <= 136 && f->line_height <= tlv_label_rect(TLV_M).h);
+  assert(widest[0][TLV_M] == 120 && widest[1][TLV_M] <= 128 && f->line_height <= tlv_label_rect(TLV_M).h);
   /* pin_font's placement: each label keeps its box's x and width, takes the font's line as its height and moves down by half the
      difference: 2 px in the 22 px lens-label boxes. */
   static const unsigned ids[] = {TLV_HINT, TLV_TIME, TLV_BATT};

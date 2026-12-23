@@ -109,13 +109,14 @@ int main(void){
  s.delay_left=900;tlv_draw(v,&s,0);assert(!strcmp(L(TLV_B),"Try again in 15:00"));
  s.delay_left=UINT32_MAX;tlv_draw(v,&s,0);assert(!strcmp(L(TLV_B),"Use phone"));   /* no valid clock: the delay cannot end on the glasses */
  s=(TLVScene){.state=TLK_USE_PHONE};tlv_draw(v,&s,0);assert(!strcmp(L(TLV_B),"Use phone")&&!*L(TLV_M)&&!*L(TLV_TIME)&&!*L(TLV_BATT));
- s=(TLVScene){.state=TLK_NOTICE,.notice=1};tlv_draw(v,&s,0);assert(!strcmp(L(TLV_M),"since last unlock")&&!strcmp(L(TLV_B),"1 wrong try"));
+ s=(TLVScene){.state=TLK_NOTICE,.notice=1};tlv_draw(v,&s,0);assert(!strcmp(L(TLV_M),"while locked")&&!strcmp(L(TLV_B),"1 wrong try"));
  s.notice=12;tlv_draw(v,&s,0);assert(!strcmp(L(TLV_B),"12 wrong tries"));
  {int t=fk.texts;tlv_draw(v,&s,0);assert(fk.texts==t);}
  // Message rows: band M and band B, across the core (centred by the native side).
  {int m=LBL(TLV_M),b=LBL(TLV_B);assert(fk.y[m]==TLV_MSG_M_Y&&fk.y[m]>=TIO_PAGE_T1&&fk.y[m]+fk.h[m]<=TIO_PAGE_M1&&fk.y[b]==TLV_MSG_B_Y&&fk.y[b]>=TIO_PAGE_M1&&fk.y[b]+fk.h[b]<=TIO_PAGE_B1&&fk.x[b]==TIO_CORE_X0&&fk.w[b]==TIO_CORE_W);}
  // Chinese.
  s=(TLVScene){.state=TLK_WAITING,.wrong=4,.delay_left=61};tlv_draw(v,&s,1);assert(!strcmp(L(TLV_B),"1:01 后重试")&&!strcmp(L(TLV_M),"4 次输入错误"));
+ s=(TLVScene){.state=TLK_NOTICE,.notice=3};tlv_draw(v,&s,1);assert(!strcmp(L(TLV_M),"锁定期间")&&!strcmp(L(TLV_B),"3 次输入错误"));
  s=(TLVScene){.state=TLK_ENTRY,.now_ms=99000};tlv_draw(v,&s,1);assert(!strcmp(L(TLV_HINT),"转动：数字 · 按下：下一位"));check_entry(&s);
  // Back to the PIN screen after another state: the hint shows again from the new entry.
  s=(TLVScene){.state=TLK_WRONG,.now_ms=100000};tlv_draw(v,&s,0);s=(TLVScene){.state=TLK_ENTRY,.now_ms=100500};tlv_draw(v,&s,0);assert(*L(TLV_HINT));
