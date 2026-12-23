@@ -13,9 +13,16 @@ static uint32_t Seed;static unsigned R(unsigned n){Seed^=Seed<<13;Seed^=Seed>>17
 /* ---- the glasses ---- */
 static struct{uint8_t data[2][TB_FILE_MAX];int len[2];BOOL unreadable,writeFails,killFails;}Disk;
 static TBCfgBlock Block;static BOOL Gate,Update;static double T;static uint32_t Tokens;
-static int DRead(void *x,unsigned i,uint8_t *p,size_t cap){(void)x;if(Disk.unreadable)return TB_IO_ERROR;if(Disk.len[i]<0)return TB_IO_ABSENT;size_t n=MIN(cap,(size_t)Disk.len[i]);memcpy(p,Disk.data[i],n);return (int)n;}
-static bool DWrite(void *x,unsigned i,const uint8_t *p,size_t n){(void)x;if(Disk.writeFails){memcpy(Disk.data[i],p,n/2);Disk.len[i]=(int)n/2;return false;}memcpy(Disk.data[i],p,n);Disk.len[i]=(int)n;return true;}
-static bool DKill(void *x,unsigned i){(void)x;if(Disk.killFails)return false;if(Disk.len[i]>=4)memset(Disk.data[i],0,4);return true;}
+/* The power goes at the CutAt-th write from now, before it, in the middle or just after; from then on nothing is read, written or answered
+ * until the next start. */
+enum{BEFORE,TORN,AFTER,WHOLE};static unsigned CutAt,CutHow;static BOOL Dead;
+static unsigned Write(void){if(Dead)return BEFORE;if(!CutAt||--CutAt)return WHOLE;Dead=YES;return CutHow;}
+static int DRead(void *x,unsigned i,uint8_t *p,size_t cap){(void)x;if(Disk.unreadable||Dead)return TB_IO_ERROR;if(Disk.len[i]<0)return TB_IO_ABSENT;size_t n=MIN(cap,(size_t)Disk.len[i]);memcpy(p,Disk.data[i],n);return (int)n;}
+static bool DWrite(void *x,unsigned i,const uint8_t *p,size_t n){
+ (void)x;unsigned cut=Write();if(cut==BEFORE)return false;
+ if(Disk.writeFails||cut==TORN){memcpy(Disk.data[i],p,n/2);Disk.len[i]=(int)n/2;return false;}memcpy(Disk.data[i],p,n);Disk.len[i]=(int)n;return true;
+}
+static bool DKill(void *x,unsigned i){(void)x;if(Write()<AFTER||Disk.killFails)return false;if(Disk.len[i]>=4)memset(Disk.data[i],0,4);return true;}
 static void *DAlloc(void *x,size_t n){(void)x;return malloc(n);}
 static void DFree(void *x,void *p){(void)x;free(p);}
 static const TBCfgIO IO={NULL,DRead,DWrite,DKill,DAlloc,DFree};
@@ -23,8 +30,8 @@ static const TBCfgIO IO={NULL,DRead,DWrite,DKill,DAlloc,DFree};
 static struct{uint8_t data[2][TBG_BYTES];int len[2];BOOL unreadable,writeFails;}Mark;
 static struct{BOOL decided;unsigned d;TBGRecord rec;TBGStored st;}Start;
 static const uint8_t Identity[TBG_ID_BYTES]={1,2,3,4,5,6,7};
-static int GRead(void *x,unsigned i,uint8_t *p,size_t cap){(void)x;(void)cap;if(Mark.unreadable)return -1;memcpy(p,Mark.data[i],(size_t)Mark.len[i]);return Mark.len[i];}
-static bool GWrite(void *x,unsigned i,const uint8_t *p,size_t n){(void)x;if(Mark.writeFails)return false;memcpy(Mark.data[i],p,n);Mark.len[i]=(int)n;return true;}
+static int GRead(void *x,unsigned i,uint8_t *p,size_t cap){(void)x;(void)cap;if(Mark.unreadable||Dead)return -1;memcpy(p,Mark.data[i],(size_t)Mark.len[i]);return Mark.len[i];}
+static bool GWrite(void *x,unsigned i,const uint8_t *p,size_t n){(void)x;unsigned cut=Write();if(cut==BEFORE||Mark.writeFails)return false;memcpy(Mark.data[i],p,cut==TORN?n/2:n);Mark.len[i]=(int)n;return cut!=TORN;}
 static const TBGIO GuardIO={NULL,GRead,GWrite};
 static unsigned GLayout(void *x){(void)x;return Start.decided&&tbg_on(Start.d)?Start.rec.layout:TBG_LAY_SUSPENDED;}
 static bool GPut(void *x,unsigned lay){(void)x;return Start.decided&&tbg_layout_put(&GuardIO,Start.d,&Start.rec,&Start.st,lay);}
@@ -33,13 +40,24 @@ static bool GReset(void *x){(void)x;return Start.decided&&tbg_reset(&GuardIO,Sta
 static TBCfgGuard Guard(void){uint32_t r=Start.decided?tbg_report(Start.d,&Start.rec):TBG_REP_NOT_ON|TBG_REP_UNKNOWN;return (TBCfgGuard){NULL,!(r&TBG_REP_NOT_ON),!(r&TBG_REP_UNKNOWN),r,GLayout,GPut,GReset};}
 static void Load(void){TBCfgGuard g=Guard();tb_cfg_open(&Block,&IO,&g,NULL);}
 /* A start of the glasses: first the guard has not decided; then it has, and the board, if it runs, shows for the first time. */
-static void Early(void){tb_cfg_init(&Block);memset(&Start,0,sizeof Start);}
+static void Early(void){Dead=NO;CutAt=0;tb_cfg_init(&Block);memset(&Start,0,sizeof Start);}
 static void Decide(void){unsigned load;Start.d=tbg_boot(&GuardIO,true,Identity,&Start.rec,&Start.st,&load);Start.decided=YES;if(GLayout(NULL)!=TBG_LAY_SUSPENDED&&(!Block.loaded||Block.hold==2))Load();}
+/* A start that ends soon after the board has shown. */
+static void Short(void){Early();Decide();}
 /* A start that lasts: the guard clears its count, or with the board off counts a clean start. */
-static void Power(void){Early();Decide();tbg_clear(&GuardIO,Start.d,&Start.rec,&Start.st,1,1,1,1);}
+static void Power(void){Short();tbg_clear(&GuardIO,Start.d,&Start.rec,&Start.st,1,1,1,1);}
+static BOOL Runs(void){return Start.decided&&tbg_on(Start.d);}
+/* Three starts that end early with the stored layout in use: the next one sets it aside. */
+static void SetAside(void){for(int i=0;i<3;i++)Short();Power();CHECK(Start.d==TBG_ON_BUILTIN&&Start.rec.layout==TBG_LAY_SUSPENDED);}
+/* And more of them: the board stays off. */
+static void SwitchOff(void){int n=0;do{Short();CHECK(++n<9);}while(tbg_on(Start.d));CHECK(Start.d==TBG_OFF_TRIPPED);}
+/* The board draws the stored layout, not the built-in one. */
+static BOOL InUse(void){return Runs()&&Block.loaded&&!Block.hold&&Block.active<2;}
 /* The stored layout, in use or not. A start that didn't open the files opens them at the first message. */
 static NSData *Held(void){if(!Block.loaded)Load();size_t n=tb_cfg_active_len(&Block);return n?[NSData dataWithBytes:Block.slot[Block.active]+TB_FILE_HEAD length:n]:NSData.data;}
 static void Ask(const TBCfgPacket *q,TBCfgPacket *a){if(Gate&&!Block.loaded)Load();TBCfgGuard g=Guard();TBCfgEnv e={.g=&g,.now=(uint32_t)(uint64_t)(T*1000),.token=0x1000+ ++Tokens*7,.gate=Gate,.ota=Update};tb_cfg_handle(&Block,q,&e,&IO,a);}
+/* What the glasses would say of their guard now, as the phone reads it. */
+static TIOBoardGuard Says(void){return TIOBoardGuardOf((uint32_t)Held().length|(Guard().report&0xff0000),Guard().report&0xff000000);}
 /* Another phone. */
 static uint32_t OtherQuery(void){TBCfgPacket q={.op=TB_OP_QUERY,.seq=5,.c=0x0107},a;Ask(&q,&a);return a.result?0:a.sid;}
 static void OtherSends(NSData *d){
@@ -71,14 +89,16 @@ static BOOL Send(NSData *wire){
  }
  if(LoseRequest&&LoseRequest(&q,k))return YES;
  if(Before)Before(&q,k);
+ if(Dead)return YES;
  if(!(Instead&&(memset(&a,0,sizeof a),a.op=q.op,a.sid=q.sid,a.seq=q.seq,Instead(&q,k,&a))))Ask(&q,&a);
+ if(Dead)return YES;
  if(LoseReply&&LoseReply(&q,k))return YES;
  uint8_t data[TB_CFG_DATA_MAX];if(a.length){memcpy(data,a.data,a.length);a.data=data;}
  if(Change)Change(&q,k,&a,data);
  NSDictionary *e=ReplyEvent(PairA,&a);if(Inside)CHECK([Link consume:e]);else [Air addObject:e];return YES;
 }
 static NSURL *Folder;static NSUserDefaults *Defaults;static NSString *const Suite=@"tio.board.link.tests";
-static void Quiet(void){LoseRequest=LoseReply=nil;Before=nil;Instead=nil;Change=nil;Refuse=Inside=NO;Gate=Can=Allowed=YES;Update=NO;Peer=PairA;Disk.unreadable=Disk.writeFails=Disk.killFails=Mark.unreadable=Mark.writeFails=NO;}
+static void Quiet(void){LoseRequest=LoseReply=nil;Before=nil;Instead=nil;Change=nil;Refuse=Inside=NO;Gate=Can=Allowed=YES;Update=NO;Peer=PairA;Disk.unreadable=Disk.writeFails=Disk.killFails=Mark.unreadable=Mark.writeFails=NO;CutAt=0;if(Dead||!Start.decided||!tbg_known(Start.d))Power();}
 /* A new start of the app: nothing is left but the files. */
 static void App(void){
  Air=[NSMutableArray new];Out=[NSMutableArray new];Commits=[NSMutableArray new];memset(Count,0,sizeof Count);BytesOut=Changes=0;
@@ -87,7 +107,7 @@ static void App(void){
  Link.changed=^{Changes++;};
 }
 static void Forget(void){chmod(Folder.path.fileSystemRepresentation,0700);[NSFileManager.defaultManager removeItemAtURL:Folder error:nil];[Defaults removePersistentDomainForName:Suite];}
-static void Fresh(void){Forget();memset(&Disk,0,sizeof Disk);memset(&Mark,0,sizeof Mark);Disk.len[0]=Disk.len[1]=-1;Quiet();T+=1000;Power();App();}
+static void Fresh(void){Forget();memset(&Disk,0,sizeof Disk);memset(&Mark,0,sizeof Mark);Disk.len[0]=Disk.len[1]=-1;Early();Quiet();T+=1000;App();}
 static void Step(void){T+=.25;NSArray *air=Air;Air=[NSMutableArray new];for(NSDictionary *e in air)CHECK([Link consume:e]);[Link tick];}
 static void Run(void){int n=0;while(Link.busy){Step();CHECK(++n<2000,"never ends");}CHECK(Link.phase==TIOBoardPhaseIdle&&!Link.canCancel);for(int i=0;i<4;i++)Step();CHECK(!Link.busy);}
 
@@ -142,15 +162,17 @@ static void RoundTrips(void){
  Read(TIOBoardOutcomeNone);Draft(Sized(210,2));Press(TIOBoardOutcomeSaved);CHECK(Drafts.generation==1&&Block.file_gen==1);ResetIt(TIOBoardOutcomeResetDone);CHECK(Drafts.generation==2);
 }
 
-/* What this phone says of its last press, against what the glasses hold. */
+/* What this phone says of its last press, against what the glasses hold and use. */
 static void Truth(void){
+ if(Dead)Power();
  NSData *held=Held();BOOL mine=NO;for(NSData *c in Commits)mine|=[c isEqual:held];
  TIOBoardOutcome o=Link.outcome;
  if(o==TIOBoardOutcomeUnknown){CHECK(Drafts.pending);return;}
  if(o!=TIOBoardOutcomeNotReady)CHECK(!Drafts.pending,"outcome %ld",(long)o);
  if(Link.work==TIOBoardWorkSend){
-  if(o==TIOBoardOutcomeSaved)CHECK(Same(held,Bytes(Drafts.draft)),"said saved, but it is not there");
-  else if(o!=TIOBoardOutcomeNotInUse&&o!=TIOBoardOutcomeNotReady)CHECK(!mine,"outcome %ld for a stored layout",(long)o);
+  if(o==TIOBoardOutcomeSaved){CHECK(Same(held,Bytes(Drafts.draft)),"said saved, but it is not there");if(Runs())CHECK(InUse()||Start.rec.layout==TBG_LAY_NONE,"said saved, but it is set aside");}
+  else if(o==TIOBoardOutcomeNotInUse)CHECK(Same(held,Bytes(Drafts.draft))&&!InUse(),"said not in use");
+  else if(o!=TIOBoardOutcomeNotReady)CHECK(!mine,"outcome %ld for a stored layout",(long)o);
  }
  if(Link.work==TIOBoardWorkReset&&o==TIOBoardOutcomeResetDone)CHECK(!held.length);
 }
@@ -338,40 +360,90 @@ static void Unreadable(void){
  Case=@"a newer layout goes away";Ready(a,b);newer=YES;Change=^(const TBCfgPacket *q,int k,TBCfgPacket *r,uint8_t *d){(void)k;(void)r;if(newer&&q->op==TB_OP_GET)d[4]=3;};Read(TIOBoardOutcomeForeign);newer=NO;Read(TIOBoardOutcomeNone);CHECK(!Drafts.foreign&&Link.question==TIOBoardQuestionNone);Press(TIOBoardOutcomeSaved);
  Case=@"a newer layout, reset";Ready(a,b);newer=YES;Read(TIOBoardOutcomeNone);ResetIt(TIOBoardOutcomeResetDone);
 }
-/* The guard's words in the answer to a QUERY. */
-static uint32_t GuardB,GuardC;
-static void Guarded(uint32_t b,uint32_t c){GuardB=b;GuardC=c;Change=^(const TBCfgPacket *q,int k,TBCfgPacket *r,uint8_t *d){(void)k;(void)d;if(q->op==TB_OP_QUERY&&!r->result){r->b|=GuardB;r->c|=GuardC;}};}
 static void Guards(void){
- enum{ASIDE=1<<16,NOTON=1<<17,DUNNO=1<<18};
- struct{uint32_t b,c;TIOBoardGuard is;}of[]={
-  {0,0,{TIOBoardGuardNormal,0,0,0,0}},{1024,1024|2<<16,{TIOBoardGuardNormal,0,0,0,0}},{ASIDE|46,0,{TIOBoardGuardSetAside,0,0,0,0}},{ASIDE,0,{TIOBoardGuardNormal,0,0,0,0}},{NOTON|ASIDE|46,1u<<24,{TIOBoardGuardOff,1,0,0,0}},
-  {NOTON,2u<<24|3u<<26|1u<<28|2u<<30,{TIOBoardGuardOff,2,3,1,2}},{NOTON|ASIDE|46,2u<<26,{TIOBoardGuardBackNextStart,0,2,0,0}},{DUNNO|NOTON,0,{TIOBoardGuardNotKnown,0,0,0,0}},{DUNNO|NOTON|ASIDE|46,1u<<24,{TIOBoardGuardNotKnown,1,0,0,0}}};
- for(unsigned i=0;i<sizeof of/sizeof *of;i++){TIOBoardGuard g=TIOBoardGuardOf(of[i].b,of[i].c),w=of[i].is;CHECK(g.state==w.state&&g.off==w.off&&g.count==w.count&&g.cleanOff==w.cleanOff&&g.retries==w.retries,"row %u",i);}
- TIOBoardLayout a=Sized(206,1),b=Sized(302,2);
- Case=@"set aside, the same layout";Ready(a,a);CHECK(Link.guard.state==TIOBoardGuardUnread);Guarded(ASIDE,0);Read(TIOBoardOutcomeNone);CHECK(Link.guard.state==TIOBoardGuardSetAside&&Drafted(a)&&Link.question==TIOBoardQuestionNone);
- CHECK(![Link sendDraft:NO]&&Link.question==TIOBoardQuestionSameAgain&&!Count[TB_OP_BEGIN]);CHECK([Link sendDraft:YES]);Run();CHECK(Link.outcome==TIOBoardOutcomeSaved&&Count[TB_OP_COMMIT]==1&&Link.guard.state==TIOBoardGuardNormal&&Link.question==TIOBoardQuestionNone);
- Case=@"set aside, found out while sending";Ready(a,a);[Drafts endPending];Draft(b);OtherSends(Bytes(b));Guarded(ASIDE,0);Press(TIOBoardOutcomeNone);CHECK(Link.question==TIOBoardQuestionSameAgain&&!Count[TB_OP_BEGIN]);
- Case=@"set aside, a changed layout";Ready(a,b);Guarded(ASIDE,0);Read(TIOBoardOutcomeNone);Press(TIOBoardOutcomeSaved);
- Case=@"set aside, the question ends with a change";Ready(a,a);Guarded(ASIDE,0);Read(TIOBoardOutcomeNone);CHECK(![Link sendDraft:NO]&&Link.question==TIOBoardQuestionSameAgain);Draft(b);CHECK(Link.question==TIOBoardQuestionNone);Press(TIOBoardOutcomeSaved);
- Case=@"not known";Ready(a,b);Guarded(DUNNO|NOTON,0);Read(TIOBoardOutcomeNone);CHECK(Link.guard.state==TIOBoardGuardNotKnown);Press(TIOBoardOutcomeNotReady);ResetIt(TIOBoardOutcomeNotReady);CHECK(!Count[TB_OP_BEGIN]&&!Count[TB_OP_RESET]&&Holds(a));
- Case=@"off";Ready(a,b);Guarded(NOTON,1u<<24);Press(TIOBoardOutcomeBoardOff);CHECK(Link.guard.state==TIOBoardGuardOff&&!Count[TB_OP_BEGIN]);ResetIt(TIOBoardOutcomeResetDone);CHECK(Link.guard.state==TIOBoardGuardBackNextStart&&!Held().length&&Drafted(Default()));
- Case=@"back at the next start";Ready(a,b);Guarded(NOTON,2u<<26);Press(TIOBoardOutcomeBoardOff);ResetIt(TIOBoardOutcomeResetDone);
- /* the layout is stored, the guard's record is not */
- Case=@"stored, not in use";Ready(a,b);Guarded(ASIDE,0);void(^query)(const TBCfgPacket *,int,TBCfgPacket *,uint8_t *)=Change;__block BOOL half=YES;
- Change=^(const TBCfgPacket *q,int k,TBCfgPacket *r,uint8_t *d){query(q,k,r,d);if(half&&(q->op==TB_OP_COMMIT||q->op==TB_OP_RESET)&&!r->result){r->result=TB_R_STORAGE;r->b=2;}};
- Press(TIOBoardOutcomeNotInUse);CHECK(Holds(b)&&!Drafts.pending&&!Drafts.differs&&Drafts.generation==2&&Link.question==TIOBoardQuestionNone);half=NO;Press(TIOBoardOutcomeSaved);CHECK(Count[TB_OP_COMMIT]==2);
- half=YES;ResetIt(TIOBoardOutcomeFailed);CHECK(!Held().length&&Drafts.builtIn&&!Drafts.pending&&Drafts.generation==4&&Drafted(b));half=NO;ResetIt(TIOBoardOutcomeResetDone);CHECK(Drafted(Default()));
- /* the answer to that COMMIT is lost, or the power goes between the two files */
- for(int then=0;then<3;then++){
-  Case=[NSString stringWithFormat:@"found set aside afterwards, %d",then];Ready(a,b);Guarded(ASIDE,0);LoseReply=^BOOL(const TBCfgPacket *q,int k){(void)k;return q->op==TB_OP_COMMIT;};
-  if(then==0){Press(TIOBoardOutcomeNotInUse);CHECK(!Drafts.differs);LoseReply=nil;Press(TIOBoardOutcomeSaved);continue;}
-  CHECK([Link sendDraft:NO]);while(!Drafts.pending)Step();LoseReply=nil;App();
-  if(then==1){Read(TIOBoardOutcomeNotInUse);CHECK(!Drafts.differs&&!Drafts.pending);Press(TIOBoardOutcomeSaved);}
-  else{Press(TIOBoardOutcomeSaved);CHECK(Count[TB_OP_COMMIT]==1,"sent again in the same press");}
+ /* the glasses' word for every decision and record, read by the phone */
+ for(unsigned d=TBG_ON;d<=TBG_ON_BUILTIN;d++)for(unsigned n=0;n<4*3*4*3*3*2;n++){
+  TBGRecord rec={.count=n%4,.off=n/4%3,.clean_off=n/12%4,.retries=n/48%3,.layout=n/144%3};uint32_t length=n/432?302:0,says=tbg_report(d,&rec);
+  Case=[NSString stringWithFormat:@"decision %u record %u",d,n];TIOBoardGuard g=TIOBoardGuardOf(length|(says&0xff0000),(says&0xff000000)|TB_REC_VERSION<<16|TB_CFG_CAP);
+  if(!tbg_known(d)){CHECK(g.state==TIOBoardGuardNotKnown&&!g.off&&!g.count&&!g.cleanOff&&!g.retries);continue;}
+  CHECK(g.off==rec.off&&g.count==rec.count&&g.cleanOff==rec.clean_off&&g.retries==rec.retries);
+  CHECK(g.state==(!tbg_on(d)?(rec.off?TIOBoardGuardOff:TIOBoardGuardBackNextStart):length&&rec.layout==TBG_LAY_SUSPENDED?TIOBoardGuardSetAside:TIOBoardGuardNormal),"state %ld",(long)g.state);
  }
- Case=@"a reset the guard did not store";Ready(a,b);Guarded(NOTON,1u<<24);LoseReply=^BOOL(const TBCfgPacket *q,int k){(void)k;return q->op==TB_OP_RESET;};ResetIt(TIOBoardOutcomeFailed);CHECK(!Drafts.pending&&Count[TB_OP_RESET]==1&&Drafted(b));LoseReply=nil;ResetIt(TIOBoardOutcomeResetDone);
- Case=@"not known while settling";Ready(a,b);LoseReply=^BOOL(const TBCfgPacket *q,int k){(void)k;return q->op==TB_OP_COMMIT;};Before=^(const TBCfgPacket *q,int k){if(q->op==TB_OP_QUERY&&k==2)Guarded(DUNNO|NOTON,0);};
- Press(TIOBoardOutcomeNotReady);CHECK(Drafts.pending);Quiet();App();Read(TIOBoardOutcomeSaved);
+ TIOBoardLayout a=Sized(206,1),b=Sized(302,2);
+ #define SAYS(s) do{TIOBoardGuard g=Link.guard,w=Says();CHECK(g.state==(s),"state %ld",(long)g.state);CHECK(g.state==w.state&&g.off==w.off&&g.count==w.count&&g.cleanOff==w.cleanOff&&g.retries==w.retries,"the glasses say state %ld count %u",(long)w.state,w.count);}while(0)
+ Case=@"a start that hasn't cleared its count yet";Ready(a,b);Short();Short();CHECK(Guard().report==2u<<26);Press(TIOBoardOutcomeSaved);SAYS(TIOBoardGuardNormal);CHECK(Link.guard.count==2&&InUse());
+ Case=@"set aside, the same layout";Ready(a,a);CHECK(Link.guard.state==TIOBoardGuardUnread);SetAside();Read(TIOBoardOutcomeNone);SAYS(TIOBoardGuardSetAside);CHECK(Drafted(a)&&Same(Drafts.base,Bytes(a))&&Link.question==TIOBoardQuestionNone);
+ CHECK(![Link sendDraft:NO]&&Link.question==TIOBoardQuestionSameAgain&&!Count[TB_OP_BEGIN]&&!InUse());CHECK([Link sendDraft:YES]);Run();CHECK(Link.outcome==TIOBoardOutcomeSaved&&Count[TB_OP_COMMIT]==1&&Link.question==TIOBoardQuestionNone&&InUse()&&Holds(a));SAYS(TIOBoardGuardNormal);
+ Power();CHECK(InUse()&&Holds(a));CHECK(![Link sendDraft:NO]&&Link.question==TIOBoardQuestionNone);
+ Case=@"set aside, found out while sending";Ready(a,b);OtherSends(Bytes(b));SetAside();Press(TIOBoardOutcomeNone);CHECK(Link.question==TIOBoardQuestionSameAgain&&!Count[TB_OP_BEGIN]);CHECK([Link sendDraft:YES]);Run();CHECK(Link.outcome==TIOBoardOutcomeSaved&&InUse());
+ Case=@"set aside, a changed layout";Ready(a,b);SetAside();Read(TIOBoardOutcomeNone);Press(TIOBoardOutcomeSaved);CHECK(InUse()&&Holds(b));SAYS(TIOBoardGuardNormal);
+ Case=@"set aside, the question ends with a change";Ready(a,a);SetAside();Read(TIOBoardOutcomeNone);CHECK(![Link sendDraft:NO]&&Link.question==TIOBoardQuestionSameAgain);Draft(b);CHECK(Link.question==TIOBoardQuestionNone);Press(TIOBoardOutcomeSaved);CHECK(InUse());
+ Case=@"set aside, reset";Ready(a,b);SetAside();ResetIt(TIOBoardOutcomeResetDone);SAYS(TIOBoardGuardNormal);CHECK(!Held().length&&Drafted(Default()));Power();CHECK(!Held().length&&Start.d==TBG_ON);
+ Case=@"set aside, another phone";Ready(a,b);SetAside();Forget();App();Read(TIOBoardOutcomeNone);CHECK(Drafted(a)&&Link.guard.state==TIOBoardGuardSetAside);
+ for(int way=0;way<3;way++){   /* the guard has not looked yet, can't read its files, can't write them */
+  Case=[NSString stringWithFormat:@"not known, %d",way];Ready(a,b);if(way)Mark.unreadable=way==1,Mark.writeFails=way==2;if(way)Power();else Early();
+  Read(TIOBoardOutcomeNone);SAYS(TIOBoardGuardNotKnown);CHECK(Same(Drafts.base,Bytes(a))&&Drafted(b));Press(TIOBoardOutcomeNotReady);ResetIt(TIOBoardOutcomeNotReady);CHECK(!Count[TB_OP_BEGIN]&&!Count[TB_OP_RESET]&&Holds(a)&&!Drafts.pending);
+  if(way){Quiet();Power();}else Decide();CHECK(InUse());Press(TIOBoardOutcomeSaved);CHECK(InUse()&&Holds(b));
+ }
+ /* the way out of off: reset, a new start, send */
+ for(int stored=0;stored<2;stored++){
+  Case=[NSString stringWithFormat:@"off, stored %d",stored];Ready(a,b);if(!stored){ResetIt(TIOBoardOutcomeResetDone);Draft(b);CHECK([Drafts flush]);App();}
+  SwitchOff();Read(TIOBoardOutcomeNone);SAYS(TIOBoardGuardOff);CHECK(Link.guard.off==TBG_OFF_CRASH&&Drafted(b)&&Drafts.builtIn==!stored);
+  Press(TIOBoardOutcomeBoardOff);CHECK(!Count[TB_OP_BEGIN]&&!Drafts.pending);ResetIt(TIOBoardOutcomeResetDone);SAYS(TIOBoardGuardBackNextStart);CHECK(!Held().length&&Drafted(Default()));
+  Draft(b);Press(TIOBoardOutcomeBoardOff);SAYS(TIOBoardGuardBackNextStart);ResetIt(TIOBoardOutcomeResetDone);SAYS(TIOBoardGuardBackNextStart);
+  Power();CHECK(Runs());Draft(b);Press(TIOBoardOutcomeSaved);SAYS(TIOBoardGuardNormal);CHECK(InUse()&&Holds(b));Power();CHECK(InUse());
+ }
+ Case=@"off, and back by itself with the built-in layout";Ready(a,a);SwitchOff();for(int i=0;i<4;i++)Power();CHECK(Runs());Read(TIOBoardOutcomeNone);SAYS(TIOBoardGuardSetAside);
+ /* the glasses start again in the middle of a send, and the board doesn't run or the guard hasn't looked */
+ for(int op=TB_OP_BEGIN;op<=TB_OP_COMMIT;op++)for(int off=0;off<2;off++)for(int copy=0;copy<(op==TB_OP_COMMIT?2:1);copy++){   /* copy: the first COMMIT was stored, its answer lost */
+  Case=[NSString stringWithFormat:@"new start before op %d, off %d copy %d",op,off,copy];Ready(a,b);LoseReply=^BOOL(const TBCfgPacket *q,int k){return copy&&q->op==TB_OP_COMMIT&&k==1;};
+  Before=^(const TBCfgPacket *q,int k){if(q->op!=op||k!=1+copy)return;if(off)SwitchOff();else Early();};
+  CHECK([Link sendDraft:NO]);Run();Truth();TIOBoardOutcome is=Link.outcome;
+  if(!copy)CHECK(is==(op==TB_OP_CHUNK?(off?TIOBoardOutcomeBoardOff:TIOBoardOutcomeNotReady):TIOBoardOutcomeBoardOff)&&Holds(a)&&!Drafts.pending,"outcome %ld",(long)is);
+  else{CHECK(is==(off?TIOBoardOutcomeSaved:TIOBoardOutcomeNotReady)&&Holds(b)&&!!Drafts.pending==!off,"outcome %ld",(long)is);if(off)CHECK(Link.guard.state==TIOBoardGuardOff);}
+  if(off)continue;
+  Decide();if(copy)Read(TIOBoardOutcomeSaved);else Press(TIOBoardOutcomeSaved);CHECK(InUse()&&Holds(b));
+ }
+ /* the layout is stored, the guard's record is not */
+ Case=@"stored, not in use";Ready(a,b);SetAside();Mark.writeFails=YES;Press(TIOBoardOutcomeNotInUse);Truth();SAYS(TIOBoardGuardSetAside);CHECK(Holds(b)&&!Drafts.pending&&!Drafts.differs&&Drafts.generation==2&&Link.question==TIOBoardQuestionNone);
+ Mark.writeFails=NO;Press(TIOBoardOutcomeSaved);Truth();CHECK(Count[TB_OP_COMMIT]==2&&InUse());
+ Case=@"reset, but still set aside";SetAside();Mark.writeFails=YES;ResetIt(TIOBoardOutcomeFailed);CHECK(!Held().length&&Drafts.builtIn&&!Drafts.pending&&Drafts.generation==4&&Drafted(b));SAYS(TIOBoardGuardNormal);Mark.writeFails=NO;ResetIt(TIOBoardOutcomeResetDone);CHECK(Drafted(Default()));SAYS(TIOBoardGuardNormal);
+ /* The first layout ever. The glasses don't say afterwards that it waits for the next start: nothing was set aside. */
+ Case=@"the first layout, not in use before the next start";Fresh();Draft(b);Mark.writeFails=YES;Press(TIOBoardOutcomeNotInUse);SAYS(TIOBoardGuardNormal);CHECK(Holds(b)&&!InUse());App();Read(TIOBoardOutcomeNone);CHECK(!Drafts.differs&&![Link sendDraft:NO]&&Link.question==TIOBoardQuestionNone);Mark.writeFails=NO;Power();CHECK(InUse()&&Holds(b));
+ /* and the answer to that COMMIT is lost: its second copy is refused */
+ for(int then=0;then<3;then++){
+  Case=[NSString stringWithFormat:@"found set aside afterwards, %d",then];Ready(a,b);SetAside();Mark.writeFails=YES;LoseReply=^BOOL(const TBCfgPacket *q,int k){return q->op==TB_OP_COMMIT&&k==1;};
+  if(then==0){Press(TIOBoardOutcomeNotInUse);CHECK(!Drafts.differs&&Count[TB_OP_COMMIT]==2);Truth();SAYS(TIOBoardGuardSetAside);Quiet();Press(TIOBoardOutcomeSaved);CHECK(InUse());continue;}
+  CHECK([Link sendDraft:NO]);while(!Drafts.pending)Step();Quiet();App();
+  if(then==1){Read(TIOBoardOutcomeNotInUse);CHECK(!Drafts.differs&&!Drafts.pending);Truth();Press(TIOBoardOutcomeSaved);}
+  else{Press(TIOBoardOutcomeSaved);CHECK(Count[TB_OP_COMMIT]==1,"sent again in the same press");}
+  CHECK(InUse());
+ }
+ for(int lost=0;lost<2;lost++){
+  Case=[NSString stringWithFormat:@"off, a reset the guard did not store, lost %d",lost];Ready(a,b);SwitchOff();Mark.writeFails=YES;LoseReply=^BOOL(const TBCfgPacket *q,int k){(void)k;return lost&&q->op==TB_OP_RESET;};
+  ResetIt(TIOBoardOutcomeFailed);CHECK(!Drafts.pending&&Count[TB_OP_RESET]==1&&Drafted(b)&&Drafts.builtIn&&!Held().length);SAYS(TIOBoardGuardOff);Quiet();ResetIt(TIOBoardOutcomeResetDone);SAYS(TIOBoardGuardBackNextStart);
+ }
+ Case=@"not known while settling";Ready(a,b);LoseReply=^BOOL(const TBCfgPacket *q,int k){(void)k;return q->op==TB_OP_COMMIT;};Before=^(const TBCfgPacket *q,int k){if(q->op==TB_OP_QUERY&&k==2)Early();};
+ Press(TIOBoardOutcomeNotReady);CHECK(Drafts.pending);App();Before=nil;Read(TIOBoardOutcomeNotReady);CHECK(Drafts.pending);Decide();Read(TIOBoardOutcomeSaved);CHECK(InUse());
+}
+/* The power goes at each write of a COMMIT and a RESET. The phone gets no answer; after the next start it finds out what is there. */
+static void Cuts(void){
+ TIOBoardLayout a=Sized(206,1),b=Sized(454,2);enum{NOTHING,USED,ASIDE,OFF,STATES};
+ static const unsigned writes[STATES][2]={{3,2},{1,2},{3,3},{0,3}};   /* of a send and of a reset: the layout, the guard's record if it changes, and zeros over the older layout if that was not checked */
+ for(int state=0;state<STATES;state++)for(int work=state==OFF?TIOBoardWorkReset:TIOBoardWorkSend;work<=TIOBoardWorkReset;work++)for(unsigned how=BEFORE;how<=AFTER;how++)for(unsigned at=1;;at++){
+  Case=[NSString stringWithFormat:@"state %d work %d cut %u at write %u",state,work,how,at];if(state==NOTHING){Fresh();Draft(b);}else Ready(a,b);if(state==ASIDE)SetAside();if(state==OFF)SwitchOff();
+  int op=work==TIOBoardWorkSend?TB_OP_COMMIT:TB_OP_RESET;Before=^(const TBCfgPacket *q,int k){if(q->op==op&&k==1){CutAt=at;CutHow=how;}};
+  CHECK(work==TIOBoardWorkSend?[Link sendDraft:NO]:[Link reset]);Run();
+  if(!Dead){CHECK(at-1==writes[state][work==TIOBoardWorkReset],"%u writes",at-1);CHECK(Link.outcome==(work==TIOBoardWorkSend?TIOBoardOutcomeSaved:TIOBoardOutcomeResetDone));break;}
+  CHECK(Link.outcome==TIOBoardOutcomeUnknown&&Drafts.pending);Quiet();App();BOOL there=work==TIOBoardWorkSend?Holds(b):!Held().length;
+  CHECK(there==(at>1||how==AFTER)||(state==NOTHING&&work==TIOBoardWorkReset),"the layout file comes first");CHECK([Link read]);Run();TIOBoardOutcome is=Link.outcome;Truth();
+  if(work==TIOBoardWorkSend)CHECK(is==(!there?TIOBoardOutcomeNotSaved:InUse()?TIOBoardOutcomeSaved:TIOBoardOutcomeNotInUse),"outcome %ld",(long)is);
+  else CHECK(is==(Block.file_gen==(state==NOTHING?0:1)?TIOBoardOutcomeNotSaved:Start.rec.off?TIOBoardOutcomeFailed:TIOBoardOutcomeResetDone),"outcome %ld",(long)is);
+  if(state==ASIDE&&work==TIOBoardWorkSend&&there)CHECK((is==TIOBoardOutcomeNotInUse)==(at==1||(at==2&&how!=AFTER)),"set aside until the guard's record is written");
+  /* and from there everything can be put right */
+  if(!Runs()){ResetIt(TIOBoardOutcomeResetDone);Power();}
+  Draft(b);if([Link sendDraft:NO]){Run();CHECK(Link.outcome==TIOBoardOutcomeSaved,"outcome %ld",(long)Link.outcome);}CHECK(InUse()&&Holds(b));Power();CHECK(InUse()&&Holds(b));
+ }
 }
 static void Forms(void){
  Case=@"forms";Fresh();TBCfgPacket a={.op=TB_OP_QUERY,.seq=1,.sid=2};NSDictionary *e=ReplyEvent(PairA,&a);CHECK(TIOBoardIsReply(e)&&[Link consume:e]&&!Out.count);
@@ -381,14 +453,18 @@ static void Forms(void){
   @{@"eventType":@"messageReceived",@"message":@{@"businessId":@14,@"deviceId":PairA,@"payload":w}},@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"payload":w}},@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":PairA,@"payload":@"x"}}])CHECK(!TIOBoardIsReply(x)&&![Link consume:x]);
  Ready(Sized(206,1),Sized(302,2));Changes=0;CHECK([Link sendDraft:NO]&&Changes==1);Run();CHECK(Changes>=5);
 }
-/* Anything can happen at any time; what the phone says stays true. */
+/* Anything can happen at any time; what the phone says stays true, and in the end a layout can be sent and is in use. */
 static void Storm(void){
  for(unsigned run=0;run<1500;run++){
   Seed=run*2654435761u+1;Case=[NSString stringWithFormat:@"storm %u",run];Fresh();unsigned bad=R(30);__block TIOBoardLayout l=Sized(46+4*R(100),run);
   LoseRequest=^BOOL(const TBCfgPacket *q,int k){(void)q;(void)k;return R(100)<bad;};LoseReply=LoseRequest;
   Before=^(const TBCfgPacket *q,int k){(void)k;
-   if(R(100)<bad/3)Gate=!Gate;if(R(100)<bad/4){Power();}Disk.writeFails=R(100)<bad;Disk.killFails=R(100)<bad;Disk.unreadable=R(100)<bad/3;
-   if(Gate&&!Disk.unreadable&&!Disk.writeFails&&Block.ready&&R(100)<bad/4&&q->op!=TB_OP_QUERY&&Block.session.state!=TB_SS_TRANSFER)OtherSends(Bytes(Sized(46+4*R(60),R(99))));
+   if(R(100)<bad/3)Gate=!Gate;
+   Disk.writeFails=R(100)<bad;Disk.killFails=R(100)<bad;Disk.unreadable=R(100)<bad/3;Mark.writeFails=R(100)<bad/2;Mark.unreadable=R(100)<bad/6;
+   if(Dead?R(3)==0:R(100)<bad/3)switch(R(5)){case 0:Power();break;case 1:Early();break;case 2:for(unsigned n=R(5);n;n--)Short();break;default:Short();}
+   if(!Start.decided&&R(3)==0)Decide();
+   if(!Dead&&R(100)<bad/3){CutAt=1+R(3);CutHow=R(3);}
+   if(Gate&&!Dead&&!CutAt&&Runs()&&!Disk.unreadable&&!Disk.writeFails&&!Mark.writeFails&&!Mark.unreadable&&Block.ready&&R(100)<bad/4&&q->op!=TB_OP_QUERY&&Block.session.state!=TB_SS_TRANSFER)OtherSends(Bytes(Sized(46+4*R(60),R(99))));
   };
   for(int press=0;press<5;press++){
    if(R(2)){l=Sized(46+4*R(100),R(1000));Draft(l);}
@@ -400,11 +476,14 @@ static void Storm(void){
    Truth();CHECK(Link.outcome!=TIOBoardOutcomePhoneFault&&Link.outcome!=TIOBoardOutcomeForeign&&Link.outcome!=TIOBoardOutcomeRefused);
   }
   Quiet();App();CHECK([Link read]);Run();CHECK(!Drafts.pending,"never settled");
+  if(!Runs()){ResetIt(TIOBoardOutcomeResetDone);Power();CHECK(Runs());}
+  if(Link.question==TIOBoardQuestionTwoLayouts)[Drafts keepPhone];Draft(Sized(302,run));
+  if(![Link sendDraft:NO]&&Link.question)CHECK([Link sendDraft:YES]);Run();CHECK(Holds(Drafts.draft)&&(InUse()||Start.rec.layout==TBG_LAY_NONE),"outcome %ld question %ld guard %ld layout %u hold %u",(long)Link.outcome,(long)Link.question,(long)Link.guard.state,Start.rec.layout,Block.hold);
  }
 }
 int main(void){@autoreleasepool{
  Folder=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[@"tio-board-link-" stringByAppendingString:NSUUID.UUID.UUIDString]] isDirectory:YES];
  Defaults=[[NSUserDefaults alloc]initWithSuiteName:Suite];
- RoundTrips();Losses();Refusals();Storage();PendingNotWritten();Sessions();Leaving();NothingGoesOut();Unreadable();Guards();Forms();Storm();Forget();
+ RoundTrips();Losses();Refusals();Storage();PendingNotWritten();Sessions();Leaving();NothingGoesOut();Unreadable();Guards();Cuts();Forms();Storm();Forget();
  printf("board-link: %u checks\n",Checks);
 }return 0;}

@@ -5,6 +5,8 @@
 /* What the glasses put above the length and the capacity in the answer to a QUERY. */
 enum{GUARD_SET_ASIDE=1u<<16,GUARD_NOT_ON=1u<<17,GUARD_NOT_KNOWN=1u<<18};   /* b */
 enum{GUARD_OFF=24,GUARD_COUNT=26,GUARD_CLEAN_OFF=28,GUARD_RETRIES=30};      /* c: two bits from each */
+_Static_assert(GUARD_SET_ASIDE==TBG_REP_SUSPENDED&&GUARD_NOT_ON==TBG_REP_NOT_ON&&GUARD_NOT_KNOWN==TBG_REP_UNKNOWN,"the bits of the glasses' tbg_report");
+_Static_assert(TBG_K<4&&TBG_OFF_ERROR<4&&TBG_CLEAN_OFF<4&&TBG_RETRIES<4,"two bits hold each number of the guard's record");
 TIOBoardGuard TIOBoardGuardOf(uint32_t b,uint32_t c){
  TIOBoardGuard g={TIOBoardGuardNormal,(uint8_t)(c>>GUARD_OFF&3),(uint8_t)(c>>GUARD_COUNT&3),(uint8_t)(c>>GUARD_CLEAN_OFF&3),(uint8_t)(c>>GUARD_RETRIES&3)};
  if(b&GUARD_NOT_KNOWN)g.state=TIOBoardGuardNotKnown;
@@ -292,10 +294,10 @@ static const double TokenLife=110,AnswerTime=3,SaveTime=5,StoreWait=10;   /* sec
   /* Only given when nothing was stored, also to a second copy. */
   case TB_R_RECORD:_code=q->a;_offset=q->b;[self refused:TIOBoardOutcomeRefused];return;
   case TB_R_CRC:[_drafts endPending];[self restartOr:TIOBoardOutcomeDamaged];return;
-  case TB_R_BLOCKED:if(q->a==1){[self refused:TIOBoardOutcomeBoardOff];return;}break;
+  case TB_R_BLOCKED:if(q->a==1&&!_repeated){[self refused:TIOBoardOutcomeBoardOff];return;}break;
  }
- /* The first copy may have been stored although the second one is refused: the gate, the token and the storage are looked at before a
-  * copy is recognised. */
+ /* The first copy may have been stored although the second one is refused: the gate, the board's state (the glasses may have started
+  * again), the token and the storage are looked at before a copy is recognised. */
  if(_repeated||(q->result==TB_R_STORAGE&&q->b!=0&&q->b!=2)){[self settle];return;}
  switch(q->result){
   case TB_R_BLOCKED:[self refused:TIOBoardOutcomeBlocked];return;
@@ -308,9 +310,10 @@ static const double TokenLife=110,AnswerTime=3,SaveTime=5,StoreWait=10;   /* sec
  }
 }
 - (void)takeReset:(const TBCfgPacket *)q{
+ if((q->result==TB_R_OK||(q->result==TB_R_STORAGE&&q->b==2))&&_guard.state==TIOBoardGuardSetAside)_guard.state=TIOBoardGuardNormal;   /* no layout is left to set aside */
  if(q->result==TB_R_OK){
   _generation=q->a;[self wasReset:_drafts.pending];
-  if(_guard.state==TIOBoardGuardOff){_guard.state=TIOBoardGuardBackNextStart;_guard.off=_guard.cleanOff=0;}else if(_guard.state==TIOBoardGuardSetAside)_guard.state=TIOBoardGuardNormal;
+  if(_guard.state==TIOBoardGuardOff){_guard.state=TIOBoardGuardBackNextStart;_guard.off=_guard.cleanOff=0;_guard.count=TBG_K-1;}   /* one try at the next start */
   [self finish:TIOBoardOutcomeResetDone];
  }else if(q->result==TB_R_STORAGE&&q->b==2){   /* the layout is gone, but the guard's record was not stored */
   [_drafts endPending];[_drafts met:NSData.data generation:q->a];[self finish:TIOBoardOutcomeFailed];
