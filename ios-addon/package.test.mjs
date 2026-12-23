@@ -562,6 +562,11 @@ test('Navigation opened on the glasses reaches the phone, and the app deletes sa
  assert.match(listens,/\n    \[NSNotificationCenter\.defaultCenter addObserverForName:TIONavigationAskedName object:nil [^\n]*\{\[TIONavigationService\.shared glassesAsked\];\}\];/);
  assert.match(listens,/\n    \[NSNotificationCenter\.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil [^\n]*\{\[TIORoadMap expireSavedRoads\];\}\];/);
 });
+// AlwaysOnAudioTests.m runs what the line calls; no host test links Addon.m.
+test('at its start the app keeps the shared Lifelog audio of earlier versions out of backups',()=>{
+ const addon=fs.readFileSync(new URL('./Addon.m',import.meta.url),'utf8'),load=addon.slice(addon.indexOf('static void Load(void) {'));
+ assert.ok(load.includes('\n            if(TIOFeatureOn(TIOFeature_recordings))TIOAOKeepCopiesOutOfBackup([NSURL fileURLWithPath:NSHomeDirectory()]);\n'));
+});
 // The download-only guard depends on Load() installing the rayneonet hook on the
 // download-only host; no host test links Addon.m, so pin the source shape here.
 test('download-only host: Load installs only the guard hook and sends nothing on its own',()=>{

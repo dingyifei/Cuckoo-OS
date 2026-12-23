@@ -19,6 +19,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "OwnWindow.h"
 #import "EntryButton.h"
 #import "RecordingsUI.h"
+#import "AlwaysOnAudio.h"
 #import "WebSearch.h"
 #import "HermesClient.h"
 #import "HermesUI.h"
@@ -1416,6 +1417,7 @@ __attribute__((constructor)) static void Load(void) {
             if(TIOFeatureOn(TIOFeature_stayUnlocked))TIOGlassesLockStart();
             if(TIOFeatureOn(TIOFeature_chargeLimit))TIOChargeLimitStart();
             if(TIOFeatureOn(TIOFeature_battery))TIOBatteryLevelsStart();
+            if(TIOFeatureOn(TIOFeature_recordings))TIOAOKeepCopiesOutOfBackup([NSURL fileURLWithPath:NSHomeDirectory()]);
             if(![Prefs boolForKey:@"ttsCloudRemoved"]){BOOL removed=StoreKey(@"",@"");[Prefs removeObjectForKey:@"ttsEngine"];if(removed)[Prefs setBool:YES forKey:@"ttsCloudRemoved"];} // ttsCloudRemoved: cleanup of the deleted Alibaba TTS Keychain item (account "") and engine pref; retry failed deletion next launch
             [Prefs registerDefaults:@{@"appleFallback":@YES,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];
             TIOSetUserProfile([Prefs stringForKey:@"aboutMe"]);

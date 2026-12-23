@@ -865,7 +865,7 @@
 {"key":"recordings.lifelog.state","en":"%1$@ · %2$@ live, %3$@ cached packets","zh":"%1$@ · 实时包 %2$@，缓存包 %3$@"}
 {"key":"recordings.lifelog.running","en":"Lifelog is running","zh":"全天智记运行中"}
 {"key":"recordings.lifelog.stopped","en":"Lifelog is not running","zh":"全天智记未运行"}
-{"key":"recordings.lifelog.footer","en":"Saved audio stays on this phone and is not deleted automatically.","zh":"保存的音频只留在本机，不会自动删除。"}
+{"key":"recordings.lifelog.footer","en":"Saved audio is not deleted automatically, nor are the copies made when you share it. The copies stay out of the phone's backups, so a new or restored phone won't have them.","zh":"保存的音频不会自动删除，分享时生成的副本也不会。这些副本不进入手机备份，所以新手机或恢复后的手机上不会有这些副本。"}
 {"key":"recordings.lifelog.saved","en":"Saved audio","zh":"已保存音频"}
 {"key":"recordings.lifelog.empty.title","en":"No saved audio","zh":"没有已保存的音频"}
 {"key":"recordings.lifelog.empty.detail","en":"Turn on %@, then start and stop Lifelog in the RayNeo app.","zh":"开启“%@”后，在官方 App 中开始并结束一次全天智记。"}

@@ -2131,7 +2131,7 @@ static const TIOStringRow Rows[]={
     {"recordings.lifelog.empty.detail","Turn on %@, then start and stop Lifelog in the RayNeo app.","开启“%@”后，在官方 App 中开始并结束一次全天智记。"},
     {"recordings.lifelog.empty.title","No saved audio","没有已保存的音频"},
     {"recordings.lifelog.empty.unavailable","Lifelog audio cannot be saved on this version.","此版本无法保存全天智记的音频。"},
-    {"recordings.lifelog.footer","Saved audio stays on this phone and is not deleted automatically.","保存的音频只留在本机，不会自动删除。"},
+    {"recordings.lifelog.footer","Saved audio is not deleted automatically, nor are the copies made when you share it. The copies stay out of the phone's backups, so a new or restored phone won't have them.","保存的音频不会自动删除，分享时生成的副本也不会。这些副本不进入手机备份，所以新手机或恢复后的手机上不会有这些副本。"},
     {"recordings.lifelog.running","Lifelog is running","全天智记运行中"},
     {"recordings.lifelog.save","Save audio","保存音频"},
     {"recordings.lifelog.saved","Saved audio","已保存音频"},
