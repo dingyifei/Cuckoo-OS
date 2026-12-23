@@ -147,6 +147,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   MenuLayoutUI.m \
   BoardRecord.c \
   BoardDraft.m \
+  BoardLink.m \
   FeatureList.m \
   GlassesKnown.m \
   GlassesLock.m \

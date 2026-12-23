@@ -110,6 +110,10 @@
       "status": "run",
       "group": "board-draft"
     },
+    "tests/BoardLinkTests.m": {
+      "status": "run",
+      "group": "board-link"
+    },
     "tests/BoardRecordTests.m": {
       "status": "run",
       "group": "board-record"
