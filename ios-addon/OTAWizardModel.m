@@ -74,7 +74,9 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     BOOL eligible = [feed[@"bootstrapEligible"] boolValue];
     BOOL running = [feed[@"running"] boolValue];
     BOOL healthy = [feed[@"healthPassed"] boolValue];
-    TIOOTACheck downloadSource = eligible && running ?
+    // A self-test that failed is repeated by itself; one that failed again says to reopen RayNeo, but never while an install is authorized or running.
+    BOOL silent = !healthy && [Number(feed[@"healthFailures"], @0) integerValue] >= 2 && stage != 1 && stage != 2;
+    TIOOTACheck downloadSource = eligible && running && !silent ?
         (healthy ? TIOOTACheckOK : TIOOTACheckPending) : TIOOTACheckFail;
     TIOOTACheck protect = flashBuild && [guard[@"transportHookReady"] boolValue] ? TIOOTACheckOK : TIOOTACheckFail;
     TIOAutoUpdateState autoState = TIOOTAAutoUpdateState(prefs);

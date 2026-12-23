@@ -19,7 +19,12 @@ NSDictionary<NSString *,NSData *> * _Nullable TIOCopyExperimentalOTAPayloads(NSU
 FOUNDATION_EXPORT NSArray<NSString *> *TIOOTAChangedPayloads(NSDictionary * _Nullable package);
 FOUNDATION_EXPORT NSDictionary * _Nullable TIOCheckExperimentalOTA(NSData *data, NSDictionary * _Nullable package, NSError **error);
 FOUNDATION_EXPORT NSDictionary * _Nullable TIOReadExperimentalOTA(NSURL *file, NSDictionary * _Nullable package, NSError **error);
+// Copies the package's exact ZIP bytes into the store. The source is checked first: a bad one changes nothing. A stored copy that is the
+// package is kept; one that is not (a copy cut off by a full phone, say) is replaced as a whole, or left as it is when that fails.
 FOUNDATION_EXPORT NSDictionary * _Nullable TIOImportExperimentalOTA(NSURL *source, NSURL *directory, NSDictionary * _Nullable package, NSError **error);
+// The package's copy in the store, checked. With none there, or a bad one, the copy in the app (bundled) is imported in its place. With no
+// copy in either place: nil, and no error.
+FOUNDATION_EXPORT NSDictionary * _Nullable TIOStoredExperimentalOTA(NSURL *directory, NSURL * _Nullable bundled, NSDictionary * _Nullable package, NSError **error);
 // The official ota/<folder> check for the package: TIOCopyExperimentalOTAPayloads succeeds. A summary, NOT a flash approval.
 FOUNDATION_EXPORT NSDictionary * _Nullable TIOCheckOfficialOTADirectory(NSURL *directory, NSDictionary * _Nullable package, NSError **error);
 // The package stop (fail closed): the names in the app's download folder (otaRoot = <container>/Library/Application

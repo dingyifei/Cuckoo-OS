@@ -6,6 +6,8 @@
 #import "TIOLanguage.h"
 #import <CommonCrypto/CommonDigest.h>
 #include <assert.h>
+#include <signal.h>
+#include <sys/resource.h>
 // test.py gives the release's name and its TMG build's label from releases.json (TIO_TEST_RELEASE, TIO_TEST_TMG). What its
 // entry must say is worked out in main from the ZIP and the folders given; stock's is written out by hand. So a wrong generated value fails.
 typedef struct {const char *name,*kind,*resource,*sha;int bytes,unchanged;} Want;
@@ -59,20 +61,40 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert([oks[0][@"candidate"] isEqual:@"Cuckoo OS " TIO_TEST_TMG]&&[oks[1][@"candidate"] isEqual:stockName]);
     // argv[5], the release's base stock ZIP, is stock 1.0.7.22 itself: the stock package, never the TMG build.
     {NSData *base=[NSData dataWithContentsOfFile:@(argv[5])];assert([base isEqual:zips[1]]&&TIOCheckExperimentalOTA(base,pk[1],nil)&&!TIOCheckExperimentalOTA(base,pk[0],nil));}
-    // The store: each package's ZIP under its own name, beside the other; never the other package's ZIP, never over other bytes, the same copy kept.
+    // The store: each package's ZIP under its own name, beside the other; never the other package's ZIP, the same copy kept, a bad one replaced by the exact bytes and by nothing else.
     NSURL *root=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[@"tio-tmg1722-" stringByAppendingString:NSUUID.UUID.UUIDString]] isDirectory:YES];
     assert([fm createDirectoryAtURL:root withIntermediateDirectories:NO attributes:@{NSFilePosixPermissions:@0700} error:nil]);
     NSURL *store=[root URLByAppendingPathComponent:@"store" isDirectory:YES],*badFile=[root URLByAppendingPathComponent:@"invalid.zip"];
     {NSMutableData *bad=[zips[0] mutableCopy];((uint8_t *)bad.mutableBytes)[100]^=1;assert([bad writeToURL:badFile atomically:NO]);}
     for(int i=0;i<2;i++){assert(!TIOImportExperimentalOTA(badFile,store,pk[i],&error)&&!TIOImportExperimentalOTA(sources[1-i],store,pk[i],&error));assert(![fm fileExistsAtPath:store.path]);}
-    NSURL *saved[2];
+    NSURL *saved[2];NSData *five=[@"12345" dataUsingEncoding:NSUTF8StringEncoding];
     for(int i=0;i<2;i++){error=nil;assert(TIOImportExperimentalOTA(sources[i],store,pk[i],&error)&&!error);saved[i]=[store URLByAppendingPathComponent:TIOOTAPackageArchiveName(pk[i])];
         assert([[NSData dataWithContentsOfURL:saved[i]] isEqual:zips[i]]&&TIOReadExperimentalOTA(saved[i],pk[i],&error)&&!TIOReadExperimentalOTA(saved[i],pk[1-i],nil));}
     assert([[NSData dataWithContentsOfURL:saved[0]] isEqual:zips[0]]&&[[NSData dataWithContentsOfURL:saved[1]] isEqual:zips[1]]);
     for(int i=0;i<2;i++){NSDate *mtime=[fm attributesOfItemAtPath:saved[i].path error:nil][NSFileModificationDate];
         assert(TIOImportExperimentalOTA(sources[i],store,pk[i],&error)&&[[fm attributesOfItemAtPath:saved[i].path error:nil][NSFileModificationDate] isEqual:mtime]);
-        NSMutableData *bad=[zips[i] mutableCopy];((uint8_t *)bad.mutableBytes)[100]^=1;
-        assert([bad writeToURL:saved[i] atomically:NO]&&!TIOImportExperimentalOTA(sources[i],store,pk[i],&error)&&[[NSData dataWithContentsOfURL:saved[i]] isEqual:bad]);}
+        // What stands under the package's name but is not the package (a changed byte, a copy cut off, an empty file, one too long, the other
+        // package) stays as it is for every bad source, itself included, and gives way to the exact package.
+        NSMutableData *bad=[zips[i] mutableCopy];((uint8_t *)bad.mutableBytes)[100]^=1;NSMutableData *longer=[zips[i] mutableCopy];[longer appendData:[NSData dataWithBytes:"x" length:1]];
+        for(NSData *wrong in @[bad,[zips[i] subdataWithRange:NSMakeRange(0,zips[i].length/3)],[NSData data],longer,zips[1-i]]){
+            assert([wrong writeToURL:saved[i] atomically:NO]);
+            for(NSURL *source in @[badFile,sources[1-i],saved[i],[root URLByAppendingPathComponent:@"none.zip"]]){error=nil;assert(!TIOImportExperimentalOTA(source,store,pk[i],&error)&&error&&[[NSData dataWithContentsOfURL:saved[i]] isEqual:wrong]);}
+            error=nil;assert(TIOImportExperimentalOTA(sources[i],store,pk[i],&error)&&!error&&[[NSData dataWithContentsOfURL:saved[i]] isEqual:zips[i]]);
+            assert([[fm attributesOfItemAtPath:saved[i].path error:nil][NSFilePosixPermissions] intValue]==0600&&[[NSData dataWithContentsOfURL:saved[1-i]] isEqual:zips[1-i]]);
+            // The firmware page's look: the stored copy, and when that is bad the one in the app.
+            assert([wrong writeToURL:saved[i] atomically:NO]);
+            error=nil;assert(!TIOStoredExperimentalOTA(store,nil,pk[i],&error)&&error&&!TIOStoredExperimentalOTA(store,badFile,pk[i],nil)&&!TIOStoredExperimentalOTA(store,sources[1-i],pk[i],nil)&&[[NSData dataWithContentsOfURL:saved[i]] isEqual:wrong]);
+            error=nil;assert(TIOStoredExperimentalOTA(store,sources[i],pk[i],&error)&&!error&&[[NSData dataWithContentsOfURL:saved[i]] isEqual:zips[i]]);
+            assert(TIOStoredExperimentalOTA(store,badFile,pk[i],&error)&&!error);}   // a good stored copy needs no other
+        // A write that ends in the middle (here at a file size limit, as on a full phone) leaves no part of the package under its name, and
+        // a bad copy as it was; with room again the import goes through.
+        struct rlimit was;assert(!getrlimit(RLIMIT_FSIZE,&was));struct rlimit little={1000000,was.rlim_max};signal(SIGXFSZ,SIG_IGN);
+        for(int there=0;there<2;there++){assert([fm removeItemAtURL:saved[i] error:nil]&&(!there||[five writeToURL:saved[i] atomically:NO]));
+            assert(!setrlimit(RLIMIT_FSIZE,&little));error=nil;NSDictionary *cut=TIOImportExperimentalOTA(sources[i],store,pk[i],&error);assert(!setrlimit(RLIMIT_FSIZE,&was));
+            assert(!cut&&error&&(there?[[NSData dataWithContentsOfURL:saved[i]] isEqual:five]:![fm fileExistsAtPath:saved[i].path])&&[fm contentsOfDirectoryAtPath:store.path error:nil].count==(NSUInteger)(1+there));
+            error=nil;assert(TIOStoredExperimentalOTA(store,sources[i],pk[i],&error)&&!error&&[[NSData dataWithContentsOfURL:saved[i]] isEqual:zips[i]]);}
+        assert([fm removeItemAtURL:saved[i] error:nil]);error=nil;assert(!TIOStoredExperimentalOTA(store,nil,pk[i],&error)&&!error&&![fm fileExistsAtPath:saved[i].path]);
+        assert(TIOImportExperimentalOTA(sources[i],store,pk[i],&error));}
     // The unpacked folders: each passes under its own entry with all 20 members; the other package's folder, a changed, missing or linked
     // member, and a member of the other package put in its place are refused.
     for(int i=0;i<2;i++){error=nil;NSDictionary *good=TIOCheckOfficialOTADirectory(folders[i],pk[i],&error);
@@ -112,7 +134,6 @@ int main(int argc,const char **argv){@autoreleasepool{
     NSURL *facts=[root URLByAppendingPathComponent:@"facts" isDirectory:YES],*own=[facts URLByAppendingPathComponent:TIOOTAReleaseFolder() isDirectory:YES];
     assert([fm createDirectoryAtURL:own withIntermediateDirectories:YES attributes:nil error:nil]&&[fm createDirectoryAtURL:[facts URLByAppendingPathComponent:@"Strix_OS_1.0.5.12"] withIntermediateDirectories:NO attributes:nil error:nil]);
     assert([zips[0] writeToURL:[facts URLByAppendingPathComponent:@"fota_1765432100000.bin"] atomically:NO]);
-    NSData *five=[@"12345" dataUsingEncoding:NSUTF8StringEncoding];
     for(NSString *name in @[@"AB12CD34-9f3e77.txt",@"deadbeef.zip",@"someone@example.com.zip",@"left over.zip"])assert([five writeToURL:[facts URLByAppendingPathComponent:name] atomically:NO]);
     assert([five writeToURL:[own URLByAppendingPathComponent:@"extra.bin"] atomically:NO]&&[five writeToURL:[[facts URLByAppendingPathComponent:@"Strix_OS_1.0.5.12"] URLByAppendingPathComponent:@"secret.bin"] atomically:NO]);
     for(NSNumber *after in @[@NO,@YES]){

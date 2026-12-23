@@ -191,15 +191,14 @@ static NSArray<NSString *> *ContinueChecks(void) { return @[@"package",@"source"
     Authorize=^BOOL(NSError **error){ return TIOOTALookAuthorize(^BOOL(NSError **e){return TIOOTAFlashAuthorize(e);},error); };
     Revoke=^BOOL{ return TIOOTAFlashCancel(); };
     DisableAuto=^BOOL{ return TIOOTAFlashDisableAutoUpdate(); };
-    // The package's own ZIP in the store (named by its SHA-256), or its fixed bundle resource copied there; each is
-    // checked against that package's pins before use.
+    // The package's own ZIP in the store (named by its SHA-256), or, with none there or a bad one, its fixed bundle resource
+    // copied there; each is checked against that package's pins before use.
     VerifyPackage=^BOOL(NSDictionary *package,NSError **error){
-        NSURL *file=[StoreDirectory() URLByAppendingPathComponent:TIOOTAPackageArchiveName(package)];
-        if ([NSFileManager.defaultManager fileExistsAtPath:file.path]) return TIOReadExperimentalOTA(file,package,error)!=nil;
         NSString *resource=package[@"resource"];
         NSURL *bundled=resource.length?[NSBundle.mainBundle URLForResource:resource.stringByDeletingPathExtension withExtension:resource.pathExtension]:nil;
-        if (bundled) return TIOImportExperimentalOTA(bundled,StoreDirectory(),package,error)!=nil;
-        if (error) *error=[NSError errorWithDomain:@"TIOOTAWizard" code:404 userInfo:nil];
+        NSError *why=nil;
+        if (TIOStoredExperimentalOTA(StoreDirectory(),bundled,package,&why)) return YES;
+        if (error) *error=why?:[NSError errorWithDomain:@"TIOOTAWizard" code:404 userInfo:nil];
         return NO;
     };
     ImportPackage=^BOOL(NSURL *source,NSDictionary *package,NSError **error){ return TIOImportExperimentalOTA(source,StoreDirectory(),package,error)!=nil; };

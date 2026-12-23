@@ -93,6 +93,22 @@ static void CheckGateMismatchesAndBoundaries(void) {
 
     snapshot = TIOOTAWizardSnapshot(Changed(base, @"feed", @"healthPassed", @NO));
     assert([snapshot[@"source"] integerValue] == TIOOTACheckPending && ![snapshot[@"canDownload"] boolValue]);
+    // Failed once, it is being repeated; failed again, the page says what to do. Nothing goes on either way, and a pass clears it. During an
+    // install the page never says to reopen the app.
+    for (NSNumber *failures in @[@0, @1, @2, @7]) {
+        NSMutableDictionary *failing = [base mutableCopy], *feed = [base[@"feed"] mutableCopy];
+        feed[@"healthPassed"] = @NO; feed[@"healthFailures"] = failures; failing[@"feed"] = feed;
+        BOOL told = failures.integerValue >= 2;
+        snapshot = TIOOTAWizardSnapshot(failing);
+        assert([snapshot[@"source"] integerValue] == (told ? TIOOTACheckFail : TIOOTACheckPending));
+        assert(![snapshot[@"canDownload"] boolValue] && ![snapshot[@"canContinueFromCheck"] boolValue] && ![snapshot[@"canAuthorize"] boolValue]);
+        for (NSNumber *stage in @[@1, @2, @3]) {
+            snapshot = TIOOTAWizardSnapshot(Changed(failing, @"flash", @"stage", stage));
+            assert([snapshot[@"source"] integerValue] == (told && stage.integerValue == 3 ? TIOOTACheckFail : TIOOTACheckPending));
+        }
+        feed[@"healthPassed"] = @YES; failing[@"feed"] = feed;
+        assert([TIOOTAWizardSnapshot(failing)[@"source"] integerValue] == TIOOTACheckOK);
+    }
     snapshot = TIOOTAWizardSnapshot(Changed(base, @"feed", @"running", @NO));
     assert([snapshot[@"source"] integerValue] == TIOOTACheckFail && ![snapshot[@"canDownload"] boolValue]);
     snapshot = TIOOTAWizardSnapshot(Changed(base, @"guard", @"transportHookReady", @NO));
