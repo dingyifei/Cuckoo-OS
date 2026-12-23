@@ -1,0 +1,676 @@
+/* Glasses › Dashboard: the page with the picture and the list of pages, and under it Main, a side page and the block chooser. Every change goes
+ * into the draft on the phone at once (BoardDraft.h) and by the rules of BoardEdit.h; nothing here talks to the glasses. */
+#import <UIKit/UIKit.h>
+#import "BoardDraft.h"
+#import "BoardEdit.h"
+#import "BoardLensView.h"
+#import "BoardWidgets.h"
+#import "BoardWords.h"
+#import "AppPresence.h"
+#import "ResearchUI.h"
+#import "TIOConfirm.h"
+#import "TIODesign.h"
+#import "TIOKit.h"
+#import "TIOLanguage.h"
+
+static BOOL LargeText(UITraitCollection *t){return UIContentSizeCategoryIsAccessibilityCategory(t.preferredContentSizeCategory);}
+static NSIndexPath *At(NSInteger row,NSInteger section){return [NSIndexPath indexPathForRow:row inSection:section];}
+
+#pragma mark What the pages of a visit share
+
+/* The draft, and which draft it is. Another pair of glasses or a layout read from them can put another one in its place while a page, a question or
+ * a list of choices is open; what was made for the old one then does nothing. */
+@interface TIOBoardDesk:NSObject
+- (instancetype)initWithDrafts:(TIOBoardDraft *)drafts;
+@property(nonatomic,readonly) TIOBoardDraft *drafts;
+@property(nonatomic,readonly) const TIOBoardLayout *layout;
+@property(nonatomic,readonly) NSUInteger turn;      /* goes up when the draft is replaced by somebody else */
+@property(nonatomic,copy) void(^replaced)(void);
+@property(nonatomic,copy) NSDate *(^now)(void);     /* for the pictures; nil: the phone's clock */
+/* Looks whether the draft is still the one of this turn. */
+- (BOOL)stands:(NSUInteger)turn;
+/* Changes the draft of this turn. NO: it was replaced, or change refused. */
+- (BOOL)edit:(NSUInteger)turn by:(BOOL(^)(TIOBoardLayout *layout))change;
+@end
+@implementation TIOBoardDesk{TIOBoardLayout _seen;}
+- (instancetype)initWithDrafts:(TIOBoardDraft *)drafts{if((self=[super init])){_drafts=drafts;_seen=drafts.draft;}return self;}
+- (const TIOBoardLayout *)layout{return &_seen;}
+- (BOOL)stands:(NSUInteger)turn{
+ TIOBoardLayout now=_drafts.draft;
+ if(memcmp(&now,&_seen,sizeof now)){_seen=now;_turn++;if(_replaced)_replaced();}
+ return turn==_turn;
+}
+- (BOOL)edit:(NSUInteger)turn by:(BOOL(^)(TIOBoardLayout *))change{
+ if(![self stands:turn])return NO;
+ TIOBoardLayout next=_seen;if(!change(&next))return NO;
+ _seen=next;[_drafts setDraft:&next];return YES;
+}
+@end
+
+#pragma mark A page as groups of rows
+
+@interface TIOBoardRow:NSObject
+@property(nonatomic,copy) NSString *key,*kind;
+@property(nonatomic,copy) NSArray *shown;                 /* all that the row shows: when it changes the row is drawn again */
+@property(nonatomic) NSInteger on;                        /* a switch's state, else 0; the switch itself is ahead of it under a finger */
+@property(nonatomic,copy) void(^fill)(UITableViewCell *);
+@property(nonatomic,copy) void(^tap)(void);
+@property(nonatomic,strong) UITableViewCell *cell;        /* a row with a view of its own, which the page keeps up to date */
+@property(nonatomic,copy) NSArray<UIAccessibilityCustomAction *> *actions;
+@end
+@implementation TIOBoardRow
+@end
+static TIOBoardRow *Row(NSString *kind,NSString *key,NSArray *shown,void(^fill)(UITableViewCell *),void(^tap)(void)){
+ TIOBoardRow *r=[TIOBoardRow new];r.kind=kind;r.key=key;r.shown=shown;r.fill=fill;r.tap=tap;return r;
+}
+static TIOBoardRow *ValueRow(NSString *key,NSString *title,NSString *value,NSString *detail,void(^tap)(void)){
+ return Row(@"value",key,@[title,value?:@"",detail?:@""],^(UITableViewCell *c){TIOKitValueRow(c,title,value);TIOKitRowSetDetail(c,detail);},tap);
+}
+static TIOBoardRow *SwitchRow(NSString *key,NSString *title,NSString *detail,BOOL on,void(^changed)(BOOL on)){
+ TIOBoardRow *r=Row(@"switch",key,@[title,detail?:@""],^(UITableViewCell *c){TIOKitSwitchRow(c,title,on,changed);TIOKitRowSetDetail(c,detail);},nil);r.on=on;return r;
+}
+static TIOBoardRow *UnavailableRow(NSString *key,NSString *title,NSString *reason){return Row(@"unavailable",key,@[title,reason],^(UITableViewCell *c){TIOKitUnavailableRow(c,title,reason);},nil);}
+static TIOBoardRow *ActionRow(NSString *key,NSString *title,void(^tap)(void)){return Row(@"action",key,@[title],^(UITableViewCell *c){TIOKitActionRow(c,title);},tap);}
+static TIOBoardRow *DestructiveRow(NSString *key,NSString *title,void(^tap)(void)){return Row(@"destructive",key,@[title],^(UITableViewCell *c){TIOKitDestructiveRow(c,title);},tap);}
+/* One of a list of options, as TIOKitChoiceController shows them. no: why it can't be chosen. */
+static TIOBoardRow *OptionRow(NSString *key,NSString *title,NSString *detail,BOOL current,NSString *no,void(^tap)(void)){
+ TIOKitChoice *option=no?[TIOKitChoice unavailableChoiceWithTitle:title reason:no]:[TIOKitChoice choiceWithTitle:title detail:detail];
+ TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:@[option] current:current?0:-1];
+ return Row(@"option",key,@[title,option.detail?:@"",@(current),@(!no)],^(UITableViewCell *c){
+  c.textLabel.text=title;c.detailTextLabel.text=option.detail;c.accessoryType=current?UITableViewCellAccessoryCheckmark:UITableViewCellAccessoryNone;
+  c.userInteractionEnabled=!no;c.selectionStyle=no?UITableViewCellSelectionStyleNone:UITableViewCellSelectionStyleDefault;
+  c.isAccessibilityElement=YES;c.accessibilityLabel=[model spokenLabelAt:0];c.accessibilityValue=[model spokenValueAt:0];
+  c.accessibilityTraits=UIAccessibilityTraitButton|(current?UIAccessibilityTraitSelected:0)|(no?UIAccessibilityTraitNotEnabled:0);
+  TIODesignStyleRow(c);
+ },no?nil:tap);
+}
+static TIOBoardRow *OwnRow(NSString *key,UITableViewCell *cell){TIOBoardRow *r=Row(@"own",key,@[],nil,nil);r.cell=cell;return r;}
+
+@interface TIOBoardGroup:NSObject
+@property(nonatomic,copy) NSString *header,*footer;
+@property(nonatomic,copy) NSArray<TIOBoardRow *> *rows;
+@end
+@implementation TIOBoardGroup
+@end
+static TIOBoardGroup *Group(NSString *header,NSArray<TIOBoardRow *> *rows,NSString *footer){
+ TIOBoardGroup *g=[TIOBoardGroup new];g.header=header;g.rows=rows;g.footer=footer;return g;
+}
+
+/* A cell whose text of an option goes under its title. */
+@interface TIOBoardOptionCell:UITableViewCell
+@end
+@implementation TIOBoardOptionCell
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier{(void)style;return [super initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:identifier];}
+@end
+
+@interface TIOBoardList:UITableViewController
+- (instancetype)initWithDesk:(TIOBoardDesk *)desk;
+@property(nonatomic,readonly) TIOBoardDesk *desk;
+@property(nonatomic) NSUInteger turn;                  /* the draft this page is about */
+@property(nonatomic,readonly) NSArray<TIOBoardGroup *> *drawn;
+- (NSArray<TIOBoardGroup *> *)groups;                  /* what the page shows now */
+@property(nonatomic) BOOL taller;                      /* a row with a view of its own has another height: refresh measures it */
+- (void)measure;
+- (void)refresh;                                       /* only what changed is drawn again, so VoiceOver keeps its place */
+- (void)words;                                         /* the texts that stay: on opening, and when the language changes */
+- (BOOL)edit:(BOOL(^)(TIOBoardLayout *layout))change;  /* and shows it */
+/* Asks; without a question it goes on at once. The answer counts for the draft that was asked about. */
+- (void)ask:(TIOBoardAsk *)ask then:(void(^)(NSInteger option))chosen;
+/* Opens a list of options; change gets the one that was chosen. */
+- (void)choose:(NSString *)title footer:(NSString *)footer from:(NSArray<TIOKitChoice *> *)choices current:(NSInteger)current then:(BOOL(^)(TIOBoardLayout *layout,NSInteger index))change;
+@end
+@implementation TIOBoardList
+- (instancetype)initWithDesk:(TIOBoardDesk *)desk{if((self=[super initWithStyle:UITableViewStyleInsetGrouped])){_desk=desk;_turn=desk.turn;}return self;}
+- (void)viewDidLoad{
+ [super viewDidLoad];TIOStyleResearchTable(self);
+ for(NSString *kind in @[@"value",@"switch",@"unavailable",@"action",@"destructive"])[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kind];
+ [self.tableView registerClass:TIOBoardOptionCell.class forCellReuseIdentifier:@"option"];
+ [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(languageChanged) name:TIOUILanguageDidChangeNotification object:nil];
+ [self words];_drawn=[self groups];
+}
+- (void)words{}
+- (void)languageChanged{[self words];[self refresh];[self.tableView reloadData];}
+- (NSArray<TIOBoardGroup *> *)groups{return @[];}
+- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self refresh];}
+- (void)traitCollectionDidChange:(UITraitCollection *)previous{[super traitCollectionDidChange:previous];if(LargeText(previous)!=LargeText(self.traitCollection))[self refresh];}
+/* Which rows there are and the words around them. */
+static NSArray *Shape(NSArray<TIOBoardGroup *> *groups){
+ NSMutableArray *all=[NSMutableArray new];
+ for(TIOBoardGroup *g in groups){[all addObject:@[g.header?:@"",g.footer?:@""]];for(TIOBoardRow *r in g.rows)[all addObject:[@[r.kind,r.key] componentsJoinedByString:@" "]];}
+ return all;
+}
+- (void)refresh{
+ if(!self.isViewLoaded)return;
+ NSArray<TIOBoardGroup *> *was=_drawn;_drawn=[self groups];
+ if(![Shape(was) isEqual:Shape(_drawn)]){_taller=NO;[self.tableView reloadData];return;}
+ NSMutableArray<NSIndexPath *> *old=[NSMutableArray new];
+ for(NSUInteger s=0;s<_drawn.count;s++)for(NSUInteger i=0;i<_drawn[s].rows.count;i++){
+  TIOBoardRow *a=was[s].rows[i],*b=_drawn[s].rows[i];NSIndexPath *p=At((NSInteger)i,(NSInteger)s);if(b.cell)continue;
+  /* A switch that the user has just turned shows its state already, and would lose its movement. */
+  UISwitch *toggle=(UISwitch *)[self.tableView cellForRowAtIndexPath:p].accessoryView;
+  BOOL turned=a.on!=b.on&&!([toggle isKindOfClass:UISwitch.class]&&toggle.on==(b.on!=0));
+  if(turned||![a.shown isEqual:b.shown])[old addObject:p];
+ }
+ if(old.count)[UIView performWithoutAnimation:^{[self.tableView reconfigureRowsAtIndexPaths:old];}];
+ if(_taller)[self measure];
+}
+- (void)measure{_taller=NO;if(self.tableView.window)[UIView performWithoutAnimation:^{[self.tableView performBatchUpdates:nil completion:nil];}];}
+- (BOOL)edit:(BOOL(^)(TIOBoardLayout *))change{BOOL done=[_desk edit:_turn by:change];[self refresh];return done;}
+- (void)ask:(TIOBoardAsk *)ask then:(void(^)(NSInteger))chosen{
+ NSUInteger turn=_turn;__weak typeof(self) weak=self;void(^answer)(NSInteger)=^(NSInteger option){TIOBoardList *s=weak;if(s&&s.turn==turn&&[s.desk stands:turn])chosen(option);};
+ if(!ask)answer(0);
+ else if(ask.options.count==1)TIOConfirm(self,ask.title,ask.message,ask.options[0],ask.destructive,^{answer(0);});
+ else TIOChoose(self,ask.title,ask.message,ask.options,-1,nil,answer);
+}
+- (void)choose:(NSString *)title footer:(NSString *)footer from:(NSArray<TIOKitChoice *> *)choices current:(NSInteger)current then:(BOOL(^)(TIOBoardLayout *,NSInteger))change{
+ NSUInteger turn=_turn;__weak typeof(self) weak=self;TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:choices current:current];
+ [self.navigationController pushViewController:[[TIOKitChoiceController alloc]initWithTitle:title model:model footer:footer chose:^(NSInteger index){TIOBoardList *s=weak;if(s.turn==turn)[s edit:^BOOL(TIOBoardLayout *l){return change(l,index);}];}] animated:YES];
+}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t{return (NSInteger)_drawn.count;}
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s{return (NSInteger)_drawn[(NSUInteger)s].rows.count;}
+- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s{return _drawn[(NSUInteger)s].header;}
+- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{return _drawn[(NSUInteger)s].footer;}
+- (TIOBoardRow *)rowAt:(NSIndexPath *)p{return _drawn[(NSUInteger)p.section].rows[(NSUInteger)p.row];}
+- (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p{
+ TIOBoardRow *r=[self rowAt:p];UITableViewCell *c=r.cell?:[t dequeueReusableCellWithIdentifier:r.kind forIndexPath:p];
+ if(r.fill)r.fill(c);
+ if(r.actions)TIOKitRowSetActions(c,r.actions);
+ c.accessibilityIdentifier=[@"board-" stringByAppendingString:r.key];return c;
+}
+- (BOOL)tableView:(UITableView *)t shouldHighlightRowAtIndexPath:(NSIndexPath *)p{return [self rowAt:p].tap!=nil;}
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{[t deselectRowAtIndexPath:p animated:YES];void(^tap)(void)=[self rowAt:p].tap;if(tap)tap();}
+@end
+
+#pragma mark The picture in a page
+
+/* The picture, the line under it that calls it an example, and what the page puts below. */
+@interface TIOBoardPictureCell:UITableViewCell
+- (instancetype)initWithDesk:(TIOBoardDesk *)desk below:(UIView *)below;
+@property(nonatomic,readonly) TIOBoardLensView *lens;
+- (BOOL)showPage:(int)pos scene:(unsigned)scene;   /* YES: the line has other words, and maybe another height */
+@end
+@implementation TIOBoardPictureCell{TIOBoardDesk *_desk;UILabel *_caption;}
+- (instancetype)initWithDesk:(TIOBoardDesk *)desk below:(UIView *)below{
+ if(!(self=[super initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil]))return nil;
+ _desk=desk;self.selectionStyle=UITableViewCellSelectionStyleNone;
+ _lens=[TIOBoardLensView new];_lens.now=desk.now;_lens.accessibilityIdentifier=@"board-lens";
+ _caption=[UILabel new];_caption.numberOfLines=0;TIODesignStyleHeaderLabel(_caption);_caption.accessibilityIdentifier=@"board-caption";
+ UIStackView *all=[[UIStackView alloc]initWithArrangedSubviews:below?@[_lens,_caption,below]:@[_lens,_caption]];all.axis=UILayoutConstraintAxisVertical;all.spacing=TIOSpace2;
+ all.translatesAutoresizingMaskIntoConstraints=NO;[self.contentView addSubview:all];
+ NSLayoutConstraint *bottom=[all.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-TIOSpace3];bottom.priority=UILayoutPriorityRequired-1;
+ [NSLayoutConstraint activateConstraints:@[[all.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:TIOSpace3],bottom,
+  [all.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:TIOSpace3],[all.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-TIOSpace3]]];
+ return self;
+}
+- (BOOL)showPage:(int)pos scene:(unsigned)scene{
+ [_lens showLayout:_desk.layout page:pos scene:scene];
+ NSString *was=_caption.text,*line=TIOBoardCaption(pos,_lens.result.clocks>0);_caption.text=line;return ![line isEqual:was];
+}
+@end
+
+#pragma mark Choosing a block for a cell
+
+@interface TIOBoardPageList:TIOBoardList   /* a page about one of the side pages */
+- (instancetype)initWithDesk:(TIOBoardDesk *)desk side:(int)side index:(int)index;
+@property(nonatomic,readonly) int side,index;
+/* NULL when the draft was replaced by one without it; this page is then on its way out. */
+- (const TIOBoardPage *)page;
+- (BOOL)editPage:(BOOL(^)(TIOBoardPage *page))change;
+@end
+static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
+ int n=side==TIO_SIDE_LEFT?l->nl:l->nr;return i<0||i>=n?NULL:&(side==TIO_SIDE_LEFT?l->left:l->right)[i];
+}
+@implementation TIOBoardPageList
+- (instancetype)initWithDesk:(TIOBoardDesk *)desk side:(int)side index:(int)index{if((self=[super initWithDesk:desk])){_side=side;_index=index;}return self;}
+- (const TIOBoardPage *)page{return self.turn==self.desk.turn?PageIn((TIOBoardLayout *)self.desk.layout,_side,_index):NULL;}
+- (BOOL)editPage:(BOOL(^)(TIOBoardPage *))change{
+ int side=_side,i=_index;return [self edit:^BOOL(TIOBoardLayout *l){TIOBoardPage *p=PageIn(l,side,i);return p&&change(p);}];
+}
+@end
+
+@interface TIOBoardChooser:TIOBoardPageList
+@property(nonatomic) unsigned row,col;
+@end
+@implementation TIOBoardChooser
+- (void)words{self.title=TIOText(@"board.choose");}
+- (void)take:(BOOL(^)(TIOBoardPage *page))change{if([self editPage:change])[self.navigationController popViewControllerAnimated:YES];}
+- (TIOBoardRow *)option:(unsigned)type arg:(unsigned)arg{
+ const TIOBoardPage *p=self.page;unsigned row=_row,col=_col;int i=tio_board_block_at(p,row,col);TBBlock at;
+ BOOL current=i>=0&&p->block[i].type==type&&(type==TB_BLK_CLOCK||p->block[i].arg==arg);
+ /* A block over several cells is chosen anew from its first one. */
+ BOOL room=current||tio_board_fit(p,i<0?row:p->block[i].row,i<0?col:p->block[i].col,i,type,arg,&at);
+ __weak typeof(self) weak=self;
+ return OptionRow([NSString stringWithFormat:@"block-%u-%u",type,arg],TIOBoardBlockName(type,arg),TIOBoardBlockDetail(type,arg),current,room?nil:TIOBoardNoRoom(p->grid,type),^{
+  TIOBoardChooser *s=weak;if(current)[s.navigationController popViewControllerAnimated:YES];else [s take:^BOOL(TIOBoardPage *page){return tio_board_choose(page,row,col,type,arg);}];
+ });
+}
+- (NSArray<TIOBoardGroup *> *)groups{
+ const TIOBoardPage *p=self.page;if(!p)return @[];
+ __weak typeof(self) weak=self;unsigned row=_row,col=_col;int i=tio_board_block_at(p,row,col);NSMutableArray *all=[NSMutableArray new];
+ if(i>=0&&tio_board_is_info(p->block[i].type)){
+  const TBBlock *b=&p->block[i];NSMutableArray *rows=[NSMutableArray arrayWithObject:ValueRow(@"size",TIOText(@"board.clock.size"),TIOBoardSizeName(b->rows,b->cols),nil,^{[weak chooseSize];})];
+  if(b->type==TB_BLK_CLOCK)[rows addObject:ValueRow(@"clockStyle",TIOText(@"board.block.clockStyle"),TIOBoardStyleName(b->arg),nil,^{[weak chooseStyle];})];
+  [all addObject:Group(nil,rows,nil)];
+ }
+ [all addObject:Group(nil,@[OptionRow(@"block-empty",TIOText(@"board.empty"),nil,i<0,nil,^{
+  TIOBoardChooser *s=weak;if(i<0)[s.navigationController popViewControllerAnimated:YES];else [s take:^BOOL(TIOBoardPage *page){return tio_board_block_remove(page,tio_board_block_at(page,row,col));}];
+ })],nil)];
+ NSMutableArray *apps=[NSMutableArray new],*info=[NSMutableArray new];
+ for(unsigned app=TB_APP_RECORDER;app<=TB_APP_LIST;app++)[apps addObject:[self option:TB_BLK_SHORTCUT arg:app]];
+ for(unsigned k=0;k<TIO_BOARD_INFO_KINDS;k++)[info addObject:[self option:tio_board_info_kinds[k] arg:0]];
+ [all addObject:Group(TIOText(@"board.choose.apps"),apps,nil)];
+ [all addObject:Group(TIOText(@"board.choose.actions"),@[[self option:TB_BLK_ACTION arg:TB_ACTION_DOWN],[self option:TB_BLK_ACTION arg:TB_ACTION_UP]],nil)];
+ [all addObject:Group(TIOText(@"board.choose.info"),info,nil)];
+ return all;
+}
+- (void)chooseSize{
+ const TIOBoardPage *p=self.page;if(!p)return;
+ unsigned row=_row,col=_col;int i=tio_board_block_at(p,row,col);TBBlock size[TB_REC_BLOCKS_MAX];unsigned n=tio_board_sizes(p,i,size);
+ NSMutableArray *choices=[NSMutableArray new];NSMutableData *all=[NSMutableData dataWithBytes:size length:n*sizeof *size];NSInteger current=-1;
+ for(unsigned k=0;k<n;k++){
+  [choices addObject:[TIOKitChoice choiceWithTitle:TIOBoardSizeName(size[k].rows,size[k].cols) detail:TIOBoardSizeDetail(size[k].rows,size[k].cols)]];
+  if(size[k].rows==p->block[i].rows&&size[k].cols==p->block[i].cols)current=(NSInteger)k;
+ }
+ int side=self.side,index=self.index;
+ [self choose:TIOText(@"board.clock.size") footer:nil from:choices current:current then:^BOOL(TIOBoardLayout *l,NSInteger k){
+  TIOBoardPage *page=PageIn(l,side,index);const TBBlock *b=(const TBBlock *)all.bytes+k;return page&&tio_board_resize(page,tio_board_block_at(page,row,col),b->rows,b->cols);
+ }];
+}
+- (void)chooseStyle{
+ const TIOBoardPage *p=self.page;if(!p)return;
+ unsigned row=_row,col=_col;int i=tio_board_block_at(p,row,col),side=self.side,index=self.index;NSMutableArray *choices=[NSMutableArray new];
+ for(unsigned style=TB_STYLE_MAIN;style<=TB_STYLE_ANALOGUE;style++)
+  [choices addObject:tio_board_block_clock_ok(p,i,style)?[TIOKitChoice choiceWithTitle:TIOBoardStyleName(style) detail:nil]:[TIOKitChoice unavailableChoiceWithTitle:TIOBoardStyleName(style) reason:TIOText(@"board.block.larger")]];
+ [self choose:TIOText(@"board.block.clockStyle") footer:nil from:choices current:p->block[i].arg then:^BOOL(TIOBoardLayout *l,NSInteger style){
+  TIOBoardPage *page=PageIn(l,side,index);return page&&tio_board_block_clock_set(page,tio_board_block_at(page,row,col),(unsigned)style);
+ }];
+}
+@end
+
+#pragma mark The cells of a side page
+
+/* One button for each block and each empty cell, where the glasses have them. */
+@interface TIOBoardCanvas:UIView
+@property(nonatomic,copy) void(^open)(unsigned row,unsigned col);
+- (BOOL)showPage:(const TIOBoardPage *)page;   /* YES: it has another height now */
+@end
+@interface TIOBoardCanvasCell:UIControl
+@property(nonatomic) TBBlock place;
+@end
+@implementation TIOBoardCanvasCell
+- (instancetype)initWithPage:(const TIOBoardPage *)page place:(TBBlock)place block:(BOOL)filled{
+ if(!(self=[super initWithFrame:CGRectZero]))return nil;
+ _place=place;self.backgroundColor=TIODesignColor(TIODesignColorBgSunken);self.layer.cornerRadius=TIORadiusSM;self.layer.cornerCurve=kCACornerCurveContinuous;
+ UIView *inside;
+ if(filled){
+  UILabel *name=[UILabel new];name.text=TIOBoardBlockName(place.type,place.arg);name.font=TIODesignFont(TIODesignTextStyleFootnote);name.adjustsFontForContentSizeCategory=YES;
+  name.textColor=TIODesignColor(TIODesignColorLabel);name.textAlignment=NSTextAlignmentCenter;name.numberOfLines=3;inside=name;
+ }else{
+  UIImageView *plus=[[UIImageView alloc]initWithImage:[UIImage systemImageNamed:@"plus" withConfiguration:[UIImageSymbolConfiguration configurationWithTextStyle:UIFontTextStyleFootnote]]];
+  plus.tintColor=TIODesignColor(TIODesignColorLabelSecondary);plus.contentMode=UIViewContentModeCenter;inside=plus;
+ }
+ inside.translatesAutoresizingMaskIntoConstraints=NO;[self addSubview:inside];
+ [NSLayoutConstraint activateConstraints:@[[inside.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],[inside.topAnchor constraintGreaterThanOrEqualToAnchor:self.topAnchor constant:TIOSpace1],
+  [inside.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:TIOSpace1],[inside.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-TIOSpace1]]];
+ self.isAccessibilityElement=YES;self.accessibilityTraits=UIAccessibilityTraitButton;self.accessibilityLabel=TIOBoardCellSpoken(page,place.row,place.col);
+ self.accessibilityIdentifier=[NSString stringWithFormat:@"board-cell-%u-%u",place.row,place.col];
+ return self;
+}
+- (void)setHighlighted:(BOOL)highlighted{[super setHighlighted:highlighted];self.backgroundColor=TIODesignColor(highlighted?TIODesignColorAccentSoft:TIODesignColorBgSunken);}
+@end
+@implementation TIOBoardCanvas{TIOBoardPage _page;TBGridDef _grid;NSArray<TIOBoardCanvasCell *> *_cells;NSString *_language;}
+/* Three lines of a name fit in a cell, and a finger. */
+- (CGFloat)rowHeight{return MAX(TIOHitMin,ceil(TIODesignFontForTraits(TIODesignTextStyleFootnote,self.traitCollection).lineHeight*(_grid.cols>2?3:2))+2*TIOSpace1);}
+- (CGSize)intrinsicContentSize{return CGSizeMake(UIViewNoIntrinsicMetric,_grid.rows*(self.rowHeight+TIOSpace2)-TIOSpace2);}
+- (void)traitCollectionDidChange:(UITraitCollection *)previous{[super traitCollectionDidChange:previous];[self invalidateIntrinsicContentSize];[self setNeedsLayout];}
+- (BOOL)showPage:(const TIOBoardPage *)page{
+ if(_cells&&!memcmp(page,&_page,sizeof _page)&&[_language isEqual:TIOUILanguage()])return NO;
+ CGFloat was=_cells?self.intrinsicContentSize.height:0;_page=*page;_language=TIOUILanguage();(void)tb_grid_def(page->grid,&_grid);
+ for(UIView *v in _cells)[v removeFromSuperview];
+ NSMutableArray *cells=[NSMutableArray new];__weak typeof(self) weak=self;
+ for(unsigned r=0;r<_grid.rows;r++)for(unsigned c=0;c<_grid.cols;c++){
+  int i=tio_board_block_at(page,r,c);if(i>=0&&(page->block[i].row!=r||page->block[i].col!=c))continue;
+  TBBlock place=i>=0?page->block[i]:(TBBlock){.row=(uint8_t)r,.col=(uint8_t)c,.rows=1,.cols=1};
+  TIOBoardCanvasCell *cell=[[TIOBoardCanvasCell alloc]initWithPage:page place:place block:i>=0];
+  [cell addAction:[UIAction actionWithHandler:^(UIAction *a){(void)a;TIOBoardCanvas *s=weak;if(s.open)s.open(r,c);}] forControlEvents:UIControlEventTouchUpInside];
+  [self addSubview:cell];[cells addObject:cell];
+ }
+ _cells=cells;self.accessibilityElements=cells;   /* row by row */
+ [self invalidateIntrinsicContentSize];[self setNeedsLayout];return was!=self.intrinsicContentSize.height;
+}
+- (void)layoutSubviews{
+ [super layoutSubviews];if(!_grid.cols)return;
+ CGFloat w=(self.bounds.size.width+TIOSpace2)/_grid.cols,h=(self.bounds.size.height+TIOSpace2)/_grid.rows;
+ for(TIOBoardCanvasCell *c in _cells)c.frame=CGRectMake(c.place.col*w,c.place.row*h,c.place.cols*w-TIOSpace2,c.place.rows*h-TIOSpace2);
+}
+@end
+
+#pragma mark A side page
+
+@interface TIOBoardSideEditor:TIOBoardPageList
+@end
+@implementation TIOBoardSideEditor{TIOBoardPictureCell *_picture;UITableViewCell *_cells;TIOBoardCanvas *_canvas;}
+- (int)position{return TIOBoardPagePosition(self.side,self.index,self.desk.layout->nl);}
+- (void)words{self.title=TIOBoardPageName(self.position);}
+- (void)viewDidLoad{
+ __weak typeof(self) weak=self;
+ _picture=[[TIOBoardPictureCell alloc]initWithDesk:self.desk below:nil];
+ _canvas=[TIOBoardCanvas new];_canvas.open=^(unsigned row,unsigned col){[weak openRow:row col:col];};
+ _cells=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];_cells.selectionStyle=UITableViewCellSelectionStyleNone;
+ _canvas.translatesAutoresizingMaskIntoConstraints=NO;[_cells.contentView addSubview:_canvas];
+ NSLayoutConstraint *bottom=[_canvas.bottomAnchor constraintEqualToAnchor:_cells.contentView.bottomAnchor constant:-TIOSpace3];bottom.priority=UILayoutPriorityRequired-1;
+ [NSLayoutConstraint activateConstraints:@[[_canvas.topAnchor constraintEqualToAnchor:_cells.contentView.topAnchor constant:TIOSpace3],bottom,
+  [_canvas.leadingAnchor constraintEqualToAnchor:_cells.contentView.leadingAnchor constant:TIOSpace3],[_canvas.trailingAnchor constraintEqualToAnchor:_cells.contentView.trailingAnchor constant:-TIOSpace3]]];
+ [super viewDidLoad];
+}
+- (void)openRow:(unsigned)row col:(unsigned)col{
+ TIOBoardChooser *c=[[TIOBoardChooser alloc]initWithDesk:self.desk side:self.side index:self.index];c.turn=self.turn;c.row=row;c.col=col;[self.navigationController pushViewController:c animated:YES];
+}
+- (NSArray<TIOBoardGroup *> *)groups{
+ const TIOBoardPage *p=self.page;if(!p)return @[];
+ __weak typeof(self) weak=self;if([_picture showPage:self.position scene:TIO_BOARD_LENS_IDLE])self.taller=YES;
+ NSString *name=TIOText(@"board.name");
+ TIOBoardRow *named=TIOBoardGridNamed(p->grid)?ValueRow(@"name",name,TIOBoardTitleName(p->title),nil,^{[weak chooseName];}):UnavailableRow(@"name",name,TIOText(@"board.name.hidden"));
+ NSMutableArray *cells=[NSMutableArray new];
+ if(!LargeText(self.traitCollection)){if([_canvas showPage:p])self.taller=YES;[cells addObject:OwnRow(@"grid",_cells)];}
+ else{   /* no room for names in a grid: the same cells one under the other */
+  TBGridDef g={0};(void)tb_grid_def(p->grid,&g);
+  for(unsigned r=0;r<g.rows;r++)for(unsigned c=0;c<g.cols;c++){
+   int i=tio_board_block_at(p,r,c);const TBBlock *b=i<0?NULL:&p->block[i];if(b&&(b->row!=r||b->col!=c))continue;
+   [cells addObject:ValueRow([NSString stringWithFormat:@"cell-%u-%u",r,c],TIOBoardCellName(r,c,b?b->rows:1,b?b->cols:1),b?TIOBoardBlockName(b->type,b->arg):TIOText(@"board.empty"),nil,^{[weak openRow:r col:c];})];
+  }
+ }
+ return @[Group(nil,@[OwnRow(@"preview",_picture)],nil),
+  Group(nil,@[ValueRow(@"gridSize",TIOText(@"board.grid"),TIOBoardGridName(p->grid),nil,^{[weak chooseGrid];}),named],nil),
+  Group(TIOText(@"board.page.content"),cells,nil),
+  Group(nil,@[DestructiveRow(@"delete",TIOText(@"board.delete.this"),^{[weak delete];})],nil)];
+}
+- (void)chooseName{
+ const TIOBoardPage *p=self.page;if(!p)return;
+ NSMutableArray *choices=[NSMutableArray new];int side=self.side,i=self.index;
+ for(unsigned title=TB_TITLE_NONE;title<TB_TITLES;title++)[choices addObject:[TIOKitChoice choiceWithTitle:TIOBoardTitleName(title) detail:nil]];
+ [self choose:TIOText(@"board.name") footer:nil from:choices current:p->title then:^BOOL(TIOBoardLayout *l,NSInteger title){
+  TIOBoardPage *page=PageIn(l,side,i);if(!page)return NO;
+  page->title=(uint8_t)title;return YES;
+ }];
+}
+/* A grid that some blocks don't fit in asks first, with their number; a list goes with them where its rows would not all be seen. */
+- (void)chooseGrid{
+ const TIOBoardPage *p=self.page;if(!p)return;
+ NSMutableArray *choices=[NSMutableArray new];__weak typeof(self) weak=self;
+ for(unsigned grid=0;grid<TB_GRID_COUNT;grid++)[choices addObject:[TIOKitChoice choiceWithTitle:TIOBoardGridName(grid) detail:TIOBoardGridDetail(grid)]];
+ TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:choices current:p->grid];
+ [self.navigationController pushViewController:[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"board.grid") model:model footer:nil chose:^(NSInteger grid){[weak takeGrid:(unsigned)grid];}] animated:YES];
+}
+- (void)takeGrid:(unsigned)grid{
+ if(![self.desk stands:self.turn]||!self.page)return;
+ TIOBoardPage to;unsigned gone=tio_board_regrid(self.page,grid,&to);__weak typeof(self) weak=self;
+ [self ask:TIOBoardAskGrid(grid,gone) then:^(NSInteger yes){(void)yes;[weak editPage:^BOOL(TIOBoardPage *page){TIOBoardPage next;(void)tio_board_regrid(page,grid,&next);*page=next;return YES;}];}];
+}
+- (void)delete{
+ const TIOBoardPage *p=self.page;if(!p)return;
+ int side=self.side,i=self.index;__weak typeof(self) weak=self;
+ [self ask:TIOBoardAskDelete(self.position,p->n) then:^(NSInteger yes){
+  (void)yes;TIOBoardSideEditor *s=weak;   /* not through edit:, which would show the next page in this one's place */
+  if([s.desk edit:s.turn by:^BOOL(TIOBoardLayout *l){return tio_board_page_remove(l,side,i);}])[s.navigationController popViewControllerAnimated:YES];
+ }];
+}
+@end
+
+#pragma mark Main
+
+@interface TIOBoardMainEditor:TIOBoardList
+@end
+@implementation TIOBoardMainEditor{TIOBoardPictureCell *_picture;UISegmentedControl *_scene;BOOL _resized;}
+static NSString *const SceneKeys[]={@"board.example.idle",@"board.example.busy",@"board.example.route"};
+- (void)words{
+ self.title=TIOText(@"board.main");
+ for(NSUInteger i=0;i<3;i++)[_scene setTitle:TIOText(SceneKeys[i]) forSegmentAtIndex:i];
+}
+- (void)viewDidLoad{
+ _scene=[[UISegmentedControl alloc]initWithItems:@[TIOText(SceneKeys[0]),TIOText(SceneKeys[1]),TIOText(SceneKeys[2])]];
+ _scene.selectedSegmentIndex=TIO_BOARD_LENS_IDLE;_scene.accessibilityIdentifier=@"board-example";[_scene addTarget:self action:@selector(refresh) forControlEvents:UIControlEventValueChanged];
+ _picture=[[TIOBoardPictureCell alloc]initWithDesk:self.desk below:TIODesignSegmentedChoice(_scene,TIOText(@"board.example"))];
+ __weak typeof(self) weak=self;_picture.lens.drew=^{[weak refresh];};
+ [super viewDidLoad];
+}
+- (NSArray<TIOBoardGroup *> *)groups{
+ if(self.turn!=self.desk.turn)return @[];
+ const TIOBoardLayout *l=self.desk.layout;__weak typeof(self) weak=self;
+ if([_picture showPage:0 scene:(unsigned)MAX(_scene.selectedSegmentIndex,0)])self.taller=YES;
+ TIOBoardLensResult drawn=_picture.lens.result;unsigned without=TIOBoardItemsWithoutRoom(drawn.shown,drawn.wanted);
+ NSMutableArray *clock=[NSMutableArray arrayWithObject:SwitchRow(@"clock",TIOText(@"board.clock.show"),nil,tio_board_clock_shown(l),^(BOOL on){[weak edit:^BOOL(TIOBoardLayout *to){tio_board_set_clock_shown(to,on);return YES;}];})];
+ if(tio_board_clock_shown(l)){
+  BOOL top=l->clock[2]==TB_POS_TOP;NSString *style=TIOText(@"board.clock.style"),*size=TIOText(@"board.clock.size"),*fixed=TIOText(@"board.clock.top");
+  [clock addObject:top?UnavailableRow(@"style",style,fixed):ValueRow(@"style",style,TIOBoardStyleName(l->clock[0]),nil,^{[weak chooseStyle];})];
+  [clock addObject:top?UnavailableRow(@"size",size,fixed):ValueRow(@"size",size,TIOBoardClockSizeName(tio_board_clock_size(l)),_resized?TIOText(@"board.clock.resized"):nil,^{[weak chooseSize];})];
+  [clock addObject:ValueRow(@"position",TIOText(@"board.clock.position"),TIOBoardPositionName(l->clock[2]),nil,^{[weak choosePosition];})];
+  [clock addObject:SwitchRow(@"24h",TIOText(@"board.clock.24h"),nil,tio_board_clock_24h(l),^(BOOL on){[weak edit:^BOOL(TIOBoardLayout *to){tio_board_set_clock_24h(to,on);return YES;}];})];
+ }
+ static const unsigned items[]={TB_ITEM_DATE,TB_ITEM_BATTERY,TB_ITEM_EVENT,TB_ITEM_TODO,TB_ITEM_TURN,TB_ITEM_TIMER,TB_ITEM_REC,TB_ITEM_PLAY,TB_ITEM_WEATHER};
+ NSMutableArray *rows=[NSMutableArray new];NSString *noRoom=TIOText(@"board.example.noRoom");
+ for(unsigned i=0;i<sizeof items/sizeof *items;i++){
+  unsigned item=items[i];NSString *detail=without&item?noRoom:item==TB_ITEM_BATTERY?TIOText(@"board.item.battery.detail"):nil;
+  [rows addObject:SwitchRow([NSString stringWithFormat:@"item-%u",item],TIOBoardItemName(item),detail,tio_board_item(l,item),^(BOOL on){[weak edit:^BOOL(TIOBoardLayout *to){tio_board_set_item(to,item,on);return YES;}];})];
+ }
+ [rows addObject:ValueRow(@"countdown",TIOText(@"board.countdown"),TIOBoardCountdownName(tio_board_countdown(l)),without&TB_ITEM_SOON?noRoom:nil,^{[weak chooseCountdown];})];
+ return @[Group(nil,@[OwnRow(@"preview",_picture)],nil),Group(TIOText(@"board.clock"),clock,nil),Group(TIOText(@"board.items"),rows,nil)];
+}
+- (void)chooseStyle{
+ static const uint8_t styles[]={TB_STYLE_PIXEL,TB_STYLE_SOLID,TB_STYLE_THIN,TB_STYLE_HOLLOW,TB_STYLE_SEGMENT,TB_STYLE_DOTS,TB_STYLE_ANALOGUE};
+ NSMutableArray *choices=[NSMutableArray new];NSInteger current=-1;__weak typeof(self) weak=self;
+ for(unsigned i=0;i<sizeof styles;i++){[choices addObject:[TIOKitChoice choiceWithTitle:TIOBoardStyleName(styles[i]) detail:nil]];if(styles[i]==self.desk.layout->clock[0])current=(NSInteger)i;}
+ [self choose:TIOText(@"board.clock.style") footer:nil from:choices current:current then:^BOOL(TIOBoardLayout *l,NSInteger i){bool resized;BOOL ok=tio_board_set_clock_style(l,styles[i],&resized);[weak resized:ok&&resized];return ok;}];
+}
+- (void)choosePosition{
+ NSMutableArray *choices=[NSMutableArray new];__weak typeof(self) weak=self;
+ for(unsigned pos=0;pos<=TB_POS_TOP;pos++)[choices addObject:[TIOKitChoice choiceWithTitle:TIOBoardPositionName(pos) detail:nil]];
+ [self choose:TIOText(@"board.clock.position") footer:nil from:choices current:self.desk.layout->clock[2] then:^BOOL(TIOBoardLayout *l,NSInteger pos){bool resized;BOOL ok=tio_board_set_clock_position(l,(unsigned)pos,&resized);[weak resized:ok&&resized];return ok;}];
+}
+- (void)resized:(BOOL)resized{_resized=resized;}
+- (void)chooseSize{
+ const TIOBoardLayout *l=self.desk.layout;NSMutableArray *choices=[NSMutableArray new];__weak typeof(self) weak=self;
+ for(unsigned size=TB_SIZE_M;size<=TB_SIZE_XL;size++){
+  NSString *no=TIOBoardClockReason(tio_board_clock_fit(l->clock[0],size,l->clock[2])),*name=TIOBoardClockSizeName(size);
+  [choices addObject:no?[TIOKitChoice unavailableChoiceWithTitle:name reason:no]:[TIOKitChoice choiceWithTitle:name detail:nil]];
+ }
+ [self choose:TIOText(@"board.clock.size") footer:nil from:choices current:(NSInteger)tio_board_clock_size(l)-TB_SIZE_M then:^BOOL(TIOBoardLayout *to,NSInteger i){[weak resized:NO];return tio_board_set_clock_size(to,TB_SIZE_M+(unsigned)i);}];
+}
+- (void)chooseCountdown{
+ static const uint8_t minutes[]={0,5,15,30};NSMutableArray *choices=[NSMutableArray new];NSInteger current=-1;
+ for(unsigned i=0;i<sizeof minutes;i++){[choices addObject:[TIOKitChoice choiceWithTitle:TIOBoardCountdownName(minutes[i]) detail:nil]];if(minutes[i]==tio_board_countdown(self.desk.layout))current=(NSInteger)i;}
+ [self choose:TIOText(@"board.countdown") footer:nil from:choices current:current then:^BOOL(TIOBoardLayout *l,NSInteger i){return tio_board_set_countdown(l,minutes[i]);}];
+}
+@end
+
+#pragma mark The first page
+
+enum{PreviewGroup,PagesGroup};
+@interface TIOBoardTable:TIOBoardList
+@property(nonatomic) int shown;                                    /* the page in the picture, counted from Main */
+@property(nonatomic,copy) TIOBoardWidgetsState(^widgets)(void);    /* whether the glasses pass events on; nil: not known */
+@property(nonatomic,copy) void(^drew)(void);
+@end
+@implementation TIOBoardTable{TIOBoardPictureCell *_picture;UIPageControl *_pager;}
+- (void)viewDidLoad{
+ _pager=[UIPageControl new];_pager.hidesForSinglePage=YES;_pager.accessibilityElementsHidden=YES;_pager.accessibilityIdentifier=@"board-pager";   /* VoiceOver steps in the picture */
+ _pager.pageIndicatorTintColor=TIODesignColor(TIODesignColorSeparator);_pager.currentPageIndicatorTintColor=TIODesignColor(TIODesignColorAccent);
+ [_pager addTarget:self action:@selector(paged) forControlEvents:UIControlEventValueChanged];
+ _picture=[[TIOBoardPictureCell alloc]initWithDesk:self.desk below:_pager];
+ __weak typeof(self) weak=self;_picture.lens.step=^(int by){[weak turnTo:weak.shown+by];};
+ [super viewDidLoad];
+}
+- (void)viewDidAppear:(BOOL)animated{
+ [super viewDidAppear:animated];
+ /* A swipe to the right on the picture turns to the page on the left and does not leave this one. */
+ if(@available(iOS 26.0,macCatalyst 26.0,*))for(UIGestureRecognizer *g in _picture.lens.gestureRecognizers)[self.navigationController.interactiveContentPopGestureRecognizer requireGestureRecognizerToFail:g];
+}
+- (void)paged{[self turnTo:(int)_pager.currentPage-self.desk.layout->nl];}
+- (void)turnTo:(int)pos{[self show:pos];if(self.taller)[self measure];}
+- (void)show:(int)pos{
+ const TIOBoardLayout *l=self.desk.layout;_shown=MAX(-l->nl,MIN(l->nr,pos));
+ if([_picture showPage:_shown scene:TIO_BOARD_LENS_IDLE])self.taller=YES;
+ _pager.numberOfPages=l->nl+1+l->nr;_pager.currentPage=l->nl+_shown;
+}
+/* The place of a row among the pages in the layout; NO for Main. */
+- (BOOL)side:(int *)side index:(int *)i ofRow:(NSInteger)row{
+ int nl=self.desk.layout->nl;*side=row<nl?TIO_SIDE_LEFT:TIO_SIDE_RIGHT;*i=(int)(row<nl?row:row-nl-1);return row!=nl;
+}
+- (NSInteger)pages{return self.desk.layout->nl+1+self.desk.layout->nr;}
+- (TIOBoardRow *)pageRow:(NSInteger)row{
+ const TIOBoardLayout *l=self.desk.layout;__weak typeof(self) weak=self;int side,i;
+ if(![self side:&side index:&i ofRow:row]){
+  NSString *name=TIOBoardPageName(0),*value=TIOBoardMainValue(l);
+  return l->main_mode?UnavailableRow(@"page-main",name,value):ValueRow(@"page-main",name,value,nil,^{[weak openMain];});
+ }
+ const TIOBoardPage *p=PageIn((TIOBoardLayout *)l,side,i);int pos=TIOBoardPagePosition(side,i,l->nl);
+ TIOBoardRow *r=ValueRow([NSString stringWithFormat:@"page-%@-%d",pos<0?@"left":@"right",abs(pos)],TIOBoardPageName(pos),TIOBoardPageTitle(p),TIOBoardPageDetail(p),^{[weak openSide:side index:i];});
+ NSMutableArray *actions=[NSMutableArray new];
+ for(int by=-1;by<2;by+=2){
+  TIOBoardLayout trial=*l;int s=side,k=i;if(!tio_board_page_step(&trial,&s,&k,by))continue;
+  [actions addObject:[[UIAccessibilityCustomAction alloc]initWithName:TIOText(by<0?@"board.move.left":@"board.move.right") actionHandler:^BOOL(UIAccessibilityCustomAction *a){(void)a;return [weak move:side index:i by:by];}]];
+ }
+ [actions addObject:[[UIAccessibilityCustomAction alloc]initWithName:TIOText(@"board.delete") actionHandler:^BOOL(UIAccessibilityCustomAction *a){(void)a;[weak delete:side index:i];return YES;}]];
+ r.actions=actions;r.shown=[r.shown arrayByAddingObject:[actions valueForKey:@"name"]];return r;
+}
+- (NSString *)note{
+ const TIOBoardLayout *l=self.desk.layout;
+ if(tio_board_uses_schedule(l)&&_widgets&&_widgets()==TIOBoardWidgetsAbsent)return TIOText(@"board.schedule");
+ return tio_board_has_kept_parts(l)?TIOText(@"board.kept"):nil;
+}
+- (NSArray<TIOBoardGroup *> *)groups{
+ const TIOBoardLayout *l=self.desk.layout;__weak typeof(self) weak=self;[self show:_shown];
+ NSMutableArray *pages=[NSMutableArray new],*controls=[NSMutableArray new];for(NSInteger i=0;i<self.pages;i++)[pages addObject:[self pageRow:i]];
+ BOOL full=l->nl>=(int)TB_REC_SIDE_MAX&&l->nr>=(int)TB_REC_SIDE_MAX;
+ [pages addObject:full?UnavailableRow(@"add",TIOText(@"board.add"),TIOText(@"board.add.full")):ActionRow(@"add",TIOText(@"board.add"),^{[weak add];})];
+ if(l->n2)[controls addObject:ValueRow(@"click",TIOText(@"board.click"),TIOText(tio_board_click_more(l)?@"board.click.more":@"board.end.list"),nil,^{[weak chooseClick];})];
+ [controls addObject:ValueRow(@"leftEnd",TIOText(@"board.leftEnd"),TIOBoardEndName(l->beyond_l[0],l->beyond_l[1]),nil,^{[weak chooseEnd:TIO_SIDE_LEFT];})];
+ [controls addObject:ValueRow(@"rightEnd",TIOText(@"board.rightEnd"),TIOBoardEndName(l->beyond_r[0],l->beyond_r[1]),nil,^{[weak chooseEnd:TIO_SIDE_RIGHT];})];
+ [controls addObject:ValueRow(@"hold",TIOText(@"board.hold"),TIOText(tio_board_hold_last_app(l)?@"board.hold.last":@"board.hold.main"),nil,^{[weak chooseHold];})];
+ NSMutableArray *all=[@[Group(nil,@[OwnRow(@"preview",_picture)],nil),Group(TIOText(@"board.pages"),pages,[self note]),Group(TIOText(@"board.controls"),controls,nil)] mutableCopy];
+ if(self.desk.drafts.differs)[all addObject:Group(nil,@[ActionRow(@"undo",TIOText(@"board.undo"),^{[weak undo];})],nil)];
+ return all;
+}
+- (void)refresh{[super refresh];if(_drew)_drew();}
+
+/* ---- pages ---- */
+- (void)openMain{_shown=0;TIOBoardMainEditor *c=[[TIOBoardMainEditor alloc]initWithDesk:self.desk];c.turn=self.turn;[self.navigationController pushViewController:c animated:YES];}
+- (void)openSide:(int)side index:(int)i{
+ _shown=TIOBoardPagePosition(side,i,self.desk.layout->nl);   /* so that coming back shows what was changed */
+ TIOBoardSideEditor *c=[[TIOBoardSideEditor alloc]initWithDesk:self.desk side:side index:i];c.turn=self.turn;[self.navigationController pushViewController:c animated:YES];
+}
+- (void)add{
+ const TIOBoardLayout *l=self.desk.layout;__weak typeof(self) weak=self;
+ if(l->nl>=(int)TB_REC_SIDE_MAX)[self addTo:TIO_SIDE_RIGHT];else if(l->nr>=(int)TB_REC_SIDE_MAX)[self addTo:TIO_SIDE_LEFT];
+ else [self ask:TIOBoardAskAdd() then:^(NSInteger right){[weak addTo:right?TIO_SIDE_RIGHT:TIO_SIDE_LEFT];}];
+}
+- (void)addTo:(int)side{
+ __block int i=-1;
+ if([self edit:^BOOL(TIOBoardLayout *l){i=tio_board_page_add(l,side,TB_GRID_2X4);return i>=0;}])[self openSide:side index:i];
+}
+- (BOOL)move:(int)side index:(int)i by:(int)by{
+ __block int s=side,k=i;if(![self edit:^BOOL(TIOBoardLayout *l){return tio_board_page_step(l,&s,&k,by);}])return NO;
+ UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,TIOBoardPageName(TIOBoardPagePosition(s,k,self.desk.layout->nl)));return YES;
+}
+- (void)delete:(int)side index:(int)i{
+ const TIOBoardPage *p=PageIn((TIOBoardLayout *)self.desk.layout,side,i);if(!p)return;
+ __weak typeof(self) weak=self;
+ [self ask:TIOBoardAskDelete(TIOBoardPagePosition(side,i,self.desk.layout->nl),p->n) then:^(NSInteger yes){(void)yes;[weak edit:^BOOL(TIOBoardLayout *l){return tio_board_page_remove(l,side,i);}];}];
+}
+- (void)undo{
+ NSData *base=self.desk.drafts.base;__weak typeof(self) weak=self;
+ [self ask:TIOBoardAskUndo(!base.length) then:^(NSInteger yes){
+  (void)yes;[weak edit:^BOOL(TIOBoardLayout *l){if(!base.length){tio_board_default(l);return YES;}return tio_board_decode(base.bytes,base.length,l,NULL,NULL);}];
+ }];
+}
+
+/* ---- edit mode ---- */
+- (BOOL)isSide:(NSIndexPath *)p{return p.section==PagesGroup&&p.row<self.pages&&p.row!=self.desk.layout->nl;}
+- (BOOL)tableView:(UITableView *)t canEditRowAtIndexPath:(NSIndexPath *)p{return [self isSide:p];}
+- (BOOL)tableView:(UITableView *)t canMoveRowAtIndexPath:(NSIndexPath *)p{return [self isSide:p];}
+- (NSString *)tableView:(UITableView *)t titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)p{return TIOText(@"board.delete");}
+- (void)tableView:(UITableView *)t commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)p{
+ int side,i;if(style!=UITableViewCellEditingStyleDelete||![self isSide:p]||![self side:&side index:&i ofRow:p.row])return;
+ [t reloadRowsAtIndexPaths:@[p] withRowAnimation:UITableViewRowAnimationNone];   /* its delete button closes, whatever the answer is */
+ [self delete:side index:i];
+}
+/* Where a page dropped at a row would go. NO: that side is full, or it is no place for a page. */
+- (BOOL)from:(NSInteger)from to:(NSInteger)row side:(int *)side index:(int *)i{
+ int was,at,main=self.desk.layout->nl;if(![self side:&was index:&at ofRow:from]||row<0||row>=self.pages)return NO;
+ if(was==TIO_SIDE_LEFT)main--;   /* Main's row while the page is lifted */
+ *side=row<=main?TIO_SIDE_LEFT:TIO_SIDE_RIGHT;*i=(int)(row<=main?row:row-main-1);
+ TIOBoardLayout trial=*self.desk.layout;return tio_board_page_place(&trial,was,at,*side,*i);
+}
+- (NSIndexPath *)tableView:(UITableView *)t targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)from toProposedIndexPath:(NSIndexPath *)to{
+ NSInteger row=to.section<PagesGroup?0:to.section>PagesGroup?self.pages-1:MIN(to.row,self.pages-1);int side,i;
+ return [self from:from.row to:row side:&side index:&i]?At(row,PagesGroup):from;
+}
+- (void)tableView:(UITableView *)t moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to{
+ int was,at,side,i;(void)[self side:&was index:&at ofRow:from.row];
+ if(from.row!=to.row&&[self from:from.row to:to.row side:&side index:&i])[self.desk edit:self.turn by:^BOOL(TIOBoardLayout *l){return tio_board_page_place(l,was,at,side,i);}];
+ /* The rows were numbered before the move, and the table is still moving them. */
+ __weak typeof(self) weak=self;dispatch_async(dispatch_get_main_queue(),^{[weak refresh];[weak.tableView reloadData];});
+}
+
+/* ---- controls ---- */
+- (void)chooseClick{
+ [self choose:TIOText(@"board.click") footer:nil from:@[[TIOKitChoice choiceWithTitle:TIOText(@"board.end.list") detail:nil],[TIOKitChoice choiceWithTitle:TIOText(@"board.click.more") detail:nil]] current:tio_board_click_more(self.desk.layout) then:^BOOL(TIOBoardLayout *l,NSInteger i){return tio_board_set_click_more(l,i==1);}];
+}
+- (void)chooseEnd:(int)side{
+ const uint8_t *end=side==TIO_SIDE_LEFT?self.desk.layout->beyond_l:self.desk.layout->beyond_r;NSMutableArray *choices=[NSMutableArray new];NSInteger current=-1;
+ for(unsigned k=0;k<TIO_BOARD_ENDS;k++){
+  const uint8_t *e=tio_board_ends[k];[choices addObject:[TIOKitChoice choiceWithTitle:TIOBoardEndName(e[0],e[1]) detail:TIOBoardEndDetail(e[0],e[1])]];
+  if(e[0]==end[0]&&e[1]==end[1])current=(NSInteger)k;
+ }
+ [self choose:TIOText(side==TIO_SIDE_LEFT?@"board.leftEnd":@"board.rightEnd") footer:TIOText(@"board.end.footer") from:choices current:current then:^BOOL(TIOBoardLayout *l,NSInteger k){return tio_board_set_end(l,side,tio_board_ends[k][0],tio_board_ends[k][1]);}];
+}
+- (void)chooseHold{
+ [self choose:TIOText(@"board.hold") footer:TIOText(@"board.hold.footer") from:@[[TIOKitChoice choiceWithTitle:TIOText(@"board.hold.main") detail:nil],[TIOKitChoice choiceWithTitle:TIOText(@"board.hold.last") detail:TIOText(@"board.hold.last.detail")]] current:tio_board_hold_last_app(self.desk.layout) then:^BOOL(TIOBoardLayout *l,NSInteger i){tio_board_set_hold_last_app(l,i==1);return YES;}];
+}
+@end
+
+/* The page around the list: its title and buttons, and the draft it hands to the pages under it. */
+@interface TIOBoardHome:UIViewController
+- (instancetype)initWithDrafts:(TIOBoardDraft *)drafts;
+@property(nonatomic,readonly) TIOBoardDesk *desk;
+@property(nonatomic,readonly) TIOBoardTable *table;
+@end
+@implementation TIOBoardHome{UIBarButtonItem *_edit;TIOAppPresence *_presence;}
+- (instancetype)initWithDrafts:(TIOBoardDraft *)drafts{
+ if(!(self=[super initWithNibName:nil bundle:nil]))return nil;
+ _desk=[[TIOBoardDesk alloc]initWithDrafts:drafts];_table=[[TIOBoardTable alloc]initWithDesk:_desk];
+ __weak typeof(self) weak=self;_desk.replaced=^{[weak replaced];};_table.drew=^{[weak showEdit];};
+ return self;
+}
+- (void)viewDidLoad{
+ [super viewDidLoad];self.view.backgroundColor=TIODesignColor(TIODesignColorBg);
+ [self addChildViewController:_table];UIView *list=_table.view;list.translatesAutoresizingMaskIntoConstraints=NO;[self.view addSubview:list];
+ [NSLayoutConstraint activateConstraints:@[[list.topAnchor constraintEqualToAnchor:self.view.topAnchor],[list.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+  [list.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[list.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]]];
+ [_table didMoveToParentViewController:self];[self setContentScrollView:_table.tableView forEdge:NSDirectionalRectEdgeTop];
+ _edit=[[UIBarButtonItem alloc]initWithTitle:nil style:UIBarButtonItemStylePlain target:self action:@selector(toggleEdit)];_edit.accessibilityIdentifier=@"board-edit";
+ [self words];[self showEdit];
+ [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(words) name:TIOUILanguageDidChangeNotification object:nil];
+ TIOBoardDraft *drafts=_desk.drafts;_presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{[drafts flush];} back:nil];
+}
+- (void)words{self.title=TIOText(@"hub.row.board");TIOAttachInfo(self,self.title,TIOText(@"board.info"));_edit.title=TIOText(self.editing?@"common.done":@"board.edit");}
+/* Edit is there while there is a page to move or delete. */
+- (void)showEdit{
+ BOOL wanted=_desk.layout->nl+_desk.layout->nr>0;if(!_edit)return;
+ if(!wanted&&self.editing)[self setEditing:NO animated:NO];
+ NSArray *now=self.navigationItem.rightBarButtonItems?:@[];if([now containsObject:_edit]==wanted)return;
+ NSMutableArray *items=[now mutableCopy];if(wanted)[items addObject:_edit];else [items removeObject:_edit];
+ self.navigationItem.rightBarButtonItems=items;
+}
+- (void)toggleEdit{[self setEditing:!self.editing animated:YES];}
+- (void)setEditing:(BOOL)editing animated:(BOOL)animated{[super setEditing:editing animated:animated];[_table setEditing:editing animated:animated];_edit.title=TIOText(editing?@"common.done":@"board.edit");}
+- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[_desk stands:_table.turn];}
+/* Not on viewWillDisappear: a swipe back that is let go is no leaving. */
+- (void)viewDidDisappear:(BOOL)animated{[super viewDidDisappear:animated];[_desk.drafts flush];}
+/* The pages under this one were about another draft, and theirs may have no place in this one. */
+- (void)replaced{
+ _table.turn=_desk.turn;UINavigationController *nav=self.navigationController;
+ if(nav.topViewController!=self&&[nav.viewControllers containsObject:self])[nav popToViewController:self animated:YES];
+ if(self.isViewLoaded){[self setEditing:NO animated:NO];[_table refresh];}
+}
+@end

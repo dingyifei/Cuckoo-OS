@@ -164,6 +164,8 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   BoardFontLicenses.c \
   BoardEdit.m \
   BoardWords.m \
+  BoardLensView.m \
+  BoardUI.m \
   menu_config.c \
   tile_models.c \
   tile_model_v1.c \

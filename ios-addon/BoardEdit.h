@@ -77,5 +77,9 @@ bool tio_board_set_end(TIOBoardLayout *l, int side, unsigned kind, unsigned arg)
 bool tio_board_hold_last_app(const TIOBoardLayout *l);
 void tio_board_set_hold_last_app(TIOBoardLayout *l, bool on);
 
+/* A click on Main opens the second layer's pages; else the app list. Only a layout that has such pages can choose. */
+bool tio_board_click_more(const TIOBoardLayout *l);
+bool tio_board_set_click_more(TIOBoardLayout *l, bool on);
+
 /* Parts that this app keeps and does not change: a second layer, blocks on Main, a Main arranged by hand. */
 bool tio_board_has_kept_parts(const TIOBoardLayout *l);

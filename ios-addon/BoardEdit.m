@@ -206,4 +206,10 @@ bool tio_board_set_end(TIOBoardLayout *l,int side,unsigned kind,unsigned arg){
 }
 bool tio_board_hold_last_app(const TIOBoardLayout *l){return l->flags&TB_FLAG_HOLD_APP;}
 void tio_board_set_hold_last_app(TIOBoardLayout *l,bool on){l->flags=(uint8_t)(on?l->flags|TB_FLAG_HOLD_APP:l->flags&~TB_FLAG_HOLD_APP);}
+bool tio_board_click_more(const TIOBoardLayout *l){return l->n2&&(l->flags&TB_FLAG_LAYER2);}
+bool tio_board_set_click_more(TIOBoardLayout *l,bool on){
+ if(!l->n2)return false;
+ l->flags=(uint8_t)(on?l->flags|TB_FLAG_LAYER2:l->flags&~TB_FLAG_LAYER2);
+ return true;
+}
 bool tio_board_has_kept_parts(const TIOBoardLayout *l){return l->n2||l->main_mode||l->slot[0][0]||l->slot[1][0];}

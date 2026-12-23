@@ -154,6 +154,8 @@ static void Switches(void){
  }
  CHECK(l.beyond_r[0]==TB_BEYOND_APP&&l.beyond_r[1]==TB_APP_MAPS&&l.beyond_l[0]==TB_BEYOND_DOWN&&!tio_board_set_end(&l,TIO_SIDE_LEFT,TB_BEYOND_APP,TB_APP_MUSIC)&&!tio_board_set_end(&l,2,0,0));
  uint8_t flags=l.flags;CHECK(!tio_board_hold_last_app(&l));tio_board_set_hold_last_app(&l,true);CHECK(tio_board_hold_last_app(&l)&&l.flags==(flags|0x20));tio_board_set_hold_last_app(&l,false);CHECK(l.flags==flags);
+ was=l;l.flags|=0x10;CHECK(!tio_board_click_more(&l)&&!tio_board_set_click_more(&l,false)&&l.flags==(was.flags|0x10));l.n2=1;l.layer2[0]=Page(TB_GRID_2X2);   /* the flag alone does nothing */
+ CHECK(tio_board_click_more(&l)&&Good(&l)&&tio_board_set_click_more(&l,false)&&!tio_board_click_more(&l)&&l.flags==was.flags&&tio_board_set_click_more(&l,true)&&l.flags==(was.flags|0x10)&&Good(&l));l=was;
  CHECK(!tio_board_has_kept_parts(&l));l.slot[1][0]=TB_SLOT_UPPER;CHECK(tio_board_has_kept_parts(&l));l.slot[1][0]=0;l.n2=1;CHECK(tio_board_has_kept_parts(&l));l.n2=0;l.main_mode=1;CHECK(tio_board_has_kept_parts(&l));
 }
 

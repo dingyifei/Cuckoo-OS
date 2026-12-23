@@ -98,6 +98,9 @@ FOUNDATION_EXPORT void TIOKitActionRow(UITableViewCell *cell, NSString *title);
 /* A secondary line under the title ("5 items per turn"), read after the title. Call it after the row helper, which
  * clears it; nil removes it. */
 FOUNDATION_EXPORT void TIOKitRowSetDetail(UITableViewCell *cell, NSString *_Nullable detail);
+/* What VoiceOver can do with a row besides opening it ("Move left"). A row is one element, so actions set on the cell are not heard, nor are
+ * the controls of a table that is being edited. Call it after the row helper, which clears them. */
+FOUNDATION_EXPORT void TIOKitRowSetActions(UITableViewCell *cell, NSArray<UIAccessibilityCustomAction *> *_Nullable actions);
 /* The status line under the title of a setting stored on the glasses: Sending…, Saved on the glasses, or Not saved with
  * a Retry button (and a Retry VoiceOver action) that calls retry. TIOKitSaveNone removes the line. */
 FOUNDATION_EXPORT void TIOKitRowSetSaveState(UITableViewCell *cell, TIOKitSaveState state, void (^_Nullable retry)(void));

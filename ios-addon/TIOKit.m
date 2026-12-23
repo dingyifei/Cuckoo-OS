@@ -447,6 +447,7 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
 @property(nonatomic) BOOL disabled;
 @property(nonatomic) TIOKitSaveState state;
 @property(nonatomic,copy) void (^retry)(void);
+@property(nonatomic,copy) NSArray<UIAccessibilityCustomAction *> *actions;
 @property(nonatomic,strong) UISwitch *toggle;
 @property(nonatomic,copy) void (^changed)(BOOL on);
 @property(nonatomic,strong) UIStepper *stepper;
@@ -502,7 +503,7 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
 - (void)reset{
  [_timer invalidate];_timer=nil;[self flushSettle];
  [_toggle removeTarget:self action:NULL forControlEvents:UIControlEventAllEvents];[_stepper removeTarget:self action:NULL forControlEvents:UIControlEventAllEvents];
- _toggle=nil;_stepper=nil;_changed=nil;_format=nil;_settled=nil;_settle=nil;_retry=nil;_value=nil;_detail=nil;_disabled=NO;_state=TIOKitSaveNone;
+ _toggle=nil;_stepper=nil;_changed=nil;_format=nil;_settled=nil;_settle=nil;_retry=nil;_actions=nil;_value=nil;_detail=nil;_disabled=NO;_state=TIOKitSaveNone;
 }
 - (BOOL)statusShown{return _state!=TIOKitSaveNone&&_kind!=TIOKitRowUnavailable&&_kind!=TIOKitRowDestructive&&_kind!=TIOKitRowAction;}
 - (void)update{
@@ -607,9 +608,10 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
 - (void)accessibilityIncrement{[self step:1];}
 - (void)accessibilityDecrement{[self step:-1];}
 - (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions{
- if(_retryButton.hidden)return @[];
+ NSArray<UIAccessibilityCustomAction *> *own=_actions?:@[];
+ if(_retryButton.hidden)return own;
  __weak typeof(self) weak=self;
- return @[[[UIAccessibilityCustomAction alloc]initWithName:TIOText(@"kit.retry") actionHandler:^BOOL(UIAccessibilityCustomAction *a){TIOKitRowView *row=weak;if(row.retry)row.retry();return YES;}]];
+ return [@[[[UIAccessibilityCustomAction alloc]initWithName:TIOText(@"kit.retry") actionHandler:^BOOL(UIAccessibilityCustomAction *a){TIOKitRowView *row=weak;if(row.retry)row.retry();return YES;}]] arrayByAddingObjectsFromArray:own];
 }
 @end
 
@@ -705,6 +707,7 @@ void TIOKitRowSetDetail(UITableViewCell *cell, NSString *detail){
  BOOL had=row.detail.length>0;row.detail=detail;[row update];
  if(had!=(detail.length>0))KitRemeasure(cell);
 }
+void TIOKitRowSetActions(UITableViewCell *cell, NSArray<UIAccessibilityCustomAction *> *actions){KitFindRow(cell).actions=actions;}
 /* A form's switch or destructive item that cannot be used now: greyed in words and look, and its switch is off limits. */
 static void KitRowSetEnabled(UITableViewCell *cell, BOOL enabled){
  TIOKitRowView *row=KitFindRow(cell);if(!row||row.disabled==!enabled)return;

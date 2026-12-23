@@ -509,6 +509,10 @@
       "status": "run",
       "group": "board-edit"
     },
+    "tests/BoardPageTests.m": {
+      "status": "run",
+      "group": "board-page"
+    },
     "tests/BoardWordsTests.m": {
       "status": "run",
       "group": "board-words"
