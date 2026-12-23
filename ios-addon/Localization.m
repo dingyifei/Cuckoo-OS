@@ -428,7 +428,7 @@ static const TIOStringRow Rows[]={
     {"board.bar.changed","Changed on this phone, not sent yet","已在手机上更改，尚未发送"},
     {"board.bar.checking","Checking that it was saved…","正在确认是否已保存…"},
     {"board.bar.nextStart","This dashboard comes back when the glasses next start","眼镜下次启动后会恢复此仪表盘"},
-    {"board.bar.notKept","Couldn't save your changes on this phone. You can still send them.","无法在手机上保存你的更改，但仍可发送到眼镜。"},
+    {"board.bar.notKept","Couldn't save your changes on this phone. Check its free storage.","无法在手机上保存你的更改，请检查手机的可用存储空间。"},
     {"board.bar.notKnown","The glasses can't say yet whether they use your layout. Try again in a minute.","眼镜暂时无法确定是否使用你的布局，请一分钟后重试。"},
     {"board.bar.off","The glasses kept restarting, so they switched this dashboard off and show RayNeo's instead","眼镜反复重启，因此关闭了此仪表盘，改为显示 RayNeo 的仪表盘"},
     {"board.bar.offStorage","The glasses switched this dashboard off and show RayNeo's instead","眼镜已关闭此仪表盘，改为显示 RayNeo 的仪表盘"},

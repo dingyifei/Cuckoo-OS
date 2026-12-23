@@ -5,11 +5,19 @@
 // - a grid that some blocks don't fit in asks first, and after any grid change every list is whole or was counted in the question;
 // - pages move by hand and by VoiceOver, across Main, never more than three on a side; delete asks only for a page with blocks;
 // - a page, a question or a list of choices that was opened for a draft that somebody else has replaced since does nothing;
-// - at the largest text sizes the cells of a page are rows;
-// - leaving the page and the background write the draft.
-#include "../BoardUI.m"
+// - at the largest text sizes the cells of a page are rows, and the line and the button stand among the rows;
+// - leaving the page and the background write the draft;
+// - with the real link (BoardLink.m) on made-up glasses: opening asks and reads once, nothing is sent without a press, and nothing at all to
+//   glasses that take no layout; a press sends once and the rows are off meanwhile; leaving cancels, a swipe back that is let go does not;
+//   each question comes once and its answer counts for the glasses it was about; a reset takes the draft only when the glasses confirmed it.
+#define TIO_UI_PREVIEW 1
+#include <UIKit/UIKit.h>
 #include <stdio.h>
 #include <stdlib.h>
+static NSMutableArray<NSString *> *Told;   /* what VoiceOver was told */
+static void Tell(UIAccessibilityNotifications what,id words){(void)what;[Told addObject:[words description]];}
+#define UIAccessibilityPostNotification Tell
+#include "../BoardUI.m"
 static unsigned Checks;
 #define CHECK(x) do{Checks++;if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();}}while(0)
 
@@ -19,6 +27,20 @@ void TIOConfirm(UIViewController *from,NSString *title,NSString *message,NSStrin
 void TIOChoose(UIViewController *from,NSString *title,NSString *message,NSArray<NSString *> *options,NSInteger selected,NSIndexSet *destructive,void(^chosen)(NSInteger)){(void)from;(void)selected;(void)destructive;Questions++;AskedTitle=title;AskedMessage=message;AskedOptions=options;Answer=[chosen copy];}
 void TIOAttachInfo(UIViewController *vc,NSString *title,NSString *body){(void)vc;InfoTitle=title;InfoBody=body;}
 void TIOStyleResearchTable(UITableViewController *c){TIODesignStyleTable(c);}
+/* The glasses. Able: what they can do while they are connected. */
+static TIOBoardDraft *Drafts;static TIOBoardLink *Link;static TIOBoardToy *Toy;static TIOBoardAbility Able;static TIOBoardWidgetsState Widgets;static double Time;
+static unsigned Asked,FirstAsks,FirmwareOpened;static BOOL Unasked,NoFirmwarePage;static id Stage;
+NSString *const TIOBoardDidChangeNotification=@"TIOBoardDidChange";
+TIOBoardDraft *TIOBoardDraftShared(void){return Drafts;}
+TIOBoardLink *TIOBoardLinkShared(void){return Link;}
+TIOBoardAbility TIOBoardAbilityNow(void){return Toy.peer?Able:TIOBoardAbilityNotConnected;}
+static void Changed(void){[NSNotificationCenter.defaultCenter postNotificationName:TIOBoardDidChangeNotification object:nil];}
+BOOL TIOBoardAskGlasses(void){Asked++;Changed();return YES;}
+TIOBoardWidgetsState TIOBoardWidgetsNow(void){return Widgets;}
+NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":Stage};}
+BOOL TIOGlassesUnasked(void){return Unasked;}
+void TIOAskGlasses(UIViewController *page){(void)page;FirstAsks++;}
+dispatch_block_t TIOGlassesFirmwareOpener(UIViewController *page){(void)page;return NoFirmwarePage?nil:^{FirmwareOpened++;};}
 static void Reply(NSInteger option){CHECK(Answer!=nil);void(^a)(NSInteger)=Answer;Answer=nil;a(option);}
 
 /* A finger's event: there is no UIApplication here to pass it on. */
@@ -49,15 +71,28 @@ static void Vanish(UIViewController *v){[v viewWillDisappear:NO];for(UIViewContr
 - (id)objectForKey:(NSString *)key{return _all[key];}
 - (void)setObject:(id)value forKey:(NSString *)key{if(!_all)_all=[NSMutableDictionary new];_all[key]=value;}
 @end
-static NSURL *Folder;static NSUserDefaults *Defaults;static TIOBoardDraft *Drafts;static TIOBoardHome *Home;static Nav *Hub;
+static NSURL *Folder;static NSUserDefaults *Defaults;static TIOBoardHome *Home;static Nav *Hub;
 static NSDate *Clock(void){NSDateComponents *c=[NSDateComponents new];c.year=2026;c.month=12;c.day=4;c.hour=13;c.minute=47;return [[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian] dateFromComponents:c];}
-/* The page over a draft (NULL: the built-in layout, never touched). */
-static void Open(const TIOBoardLayout *draft){
- [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];Drafts=[[TIOBoardDraft alloc]initWithFolder:Folder defaults:Defaults];[Drafts usePair:[NSString stringWithFormat:@"pair-%u",Checks]];
- if(draft)[Drafts setDraft:draft];
- Home=[[TIOBoardHome alloc]initWithDrafts:Drafts];Home.desk.now=^{return Clock();};Hub=[[Nav alloc]initWithRootViewController:[UIViewController new]];[Hub pushViewController:Home animated:NO];
- Questions=0;Answer=nil;
+/* Another visit to the page. */
+static void Visit(void){
+ Home=[[TIOBoardHome alloc]initWithDrafts:Drafts link:Link];Home.desk.now=^{return Clock();};Hub=[[Nav alloc]initWithRootViewController:[UIViewController new]];[Hub pushViewController:Home animated:NO];
 }
+/* The page over a draft (NULL: the built-in layout, never touched). prepare: what the glasses are and hold; without it none are connected. */
+static void OpenOn(const TIOBoardLayout *draft,void(^prepare)(void)){
+ if([Hub.viewControllers containsObject:Home]){[Hub popToRootViewControllerAnimated:NO];Vanish(Home);}   /* the page of the test before still listens */
+ [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];Drafts=[[TIOBoardDraft alloc]initWithFolder:Folder defaults:Defaults];NSString *pair=[NSString stringWithFormat:@"pair-%u",Checks];[Drafts usePair:pair];
+ if(draft)[Drafts setDraft:draft];
+ Toy=[TIOBoardToy new];Toy.peer=nil;Able=TIOBoardAbilityReady;Widgets=TIOBoardWidgetsNotKnown;Asked=FirstAsks=FirmwareOpened=Questions=0;Unasked=NoFirmwarePage=NO;Stage=@0;Answer=nil;Told=[NSMutableArray new];
+ if(prepare){Toy.peer=pair;prepare();}
+ TIOBoardToy *toy=Toy;Link=[[TIOBoardLink alloc]initWithPeer:^{return toy.peer;} allowed:^BOOL{return [Stage doubleValue]==0;} can:^BOOL{return Able==TIOBoardAbilityReady;} clock:^{return Time;} send:^BOOL(NSData *wire){return [toy take:wire];} drafts:Drafts];
+ Link.changed=^{Changed();};Visit();
+}
+static void Open(const TIOBoardLayout *draft){OpenOn(draft,nil);}
+/* The answers arrive, up to n of them. */
+static void Pump(unsigned n){while(n--&&Toy.answers.count){NSDictionary *a=Toy.answers.firstObject;[Toy.answers removeObjectAtIndex:0];[Link consume:a];}}
+static void Settled(void){Pump(99);}
+/* Until something that comes a moment later has come; NO after ten seconds. */
+static BOOL Comes(BOOL(^what)(void)){NSDate *end=[NSDate dateWithTimeIntervalSinceNow:10];while(!what()&&end.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.05]];return what();}
 static TIOBoardLayout Now(void){return Drafts.draft;}
 static TIOBoardLayout BuiltIn(void){TIOBoardLayout l;tio_board_default(&l);return l;}
 static BOOL Same(TIOBoardLayout a,TIOBoardLayout b){return !memcmp(&a,&b,sizeof a);}
@@ -116,7 +151,7 @@ static void Readable(void){
 static void FirstPage(void){
  Open(NULL);
  CHECK([Home.title isEqual:@"Dashboard"]&&[InfoTitle isEqual:@"Dashboard"]&&[InfoBody containsString:@"The ends\n"]);
- CHECK([Keys() isEqual:(@[@"preview",@"page-left-2",@"page-left-1",@"page-main",@"page-right-1",@"page-right-2",@"page-right-3",@"add",@"leftEnd",@"rightEnd",@"hold"])]);
+ CHECK([Keys() isEqual:(@[@"preview",@"page-left-2",@"page-left-1",@"page-main",@"page-right-1",@"page-right-2",@"page-right-3",@"add",@"leftEnd",@"rightEnd",@"hold",@"reset"])]);
  CHECK([Label(@"page-left-2") isEqual:@"Left 2, 2 × 2, 4 blocks"]&&[Value(@"page-left-2") isEqual:@"Quick"]&&[Label(@"page-main") isEqual:@"Main"]&&[Value(@"page-main") isEqual:@"Pixel"]);
  CHECK([Label(@"page-right-2") isEqual:@"Right 2, 4 × 2, 8 blocks"]&&[Value(@"page-right-2") isEqual:@""]&&!Off(@"add"));
  CHECK([Header(1) isEqual:@"Pages"]&&!Footer(1)&&[Value(@"leftEnd") isEqual:@"Dimmer"]&&[Value(@"rightEnd") isEqual:@"Brighter"]&&[Value(@"hold") isEqual:@"Back to Main"]);
@@ -239,18 +274,17 @@ static void Controls(void){
  // A Main arranged by hand is shown and not opened.
  l=BuiltIn();l.main_mode=1;l.main_page=l.left[1];Open(&l);CHECK(Off(@"page-main")&&[Value(@"page-main") isEqual:@"Can't be changed here"]&&[Lens().accessibilityValue hasPrefix:@"Main, Tools"]&&Footer(1));Readable();
  // Events that the glasses don't pass on, only when the layout shows some and it is known.
- Open(NULL);__block TIOBoardWidgetsState state=TIOBoardWidgetsNotKnown;Home.table.widgets=^{return state;};[Home.table refresh];CHECK(!Footer(1));
- state=TIOBoardWidgetsPresent;[Home.table refresh];CHECK(!Footer(1));state=TIOBoardWidgetsAbsent;[Home.table refresh];CHECK([Footer(1) isEqual:TIOText(@"board.schedule")]);
+ Open(NULL);CHECK(!Footer(1));Widgets=TIOBoardWidgetsPresent;Changed();CHECK(!Footer(1));Widgets=TIOBoardWidgetsAbsent;Changed();CHECK([Footer(1) isEqual:TIOText(@"board.schedule")]);
 }
 
-static NSIndexPath *Target(NSInteger from,NSInteger row,NSInteger section){UITableViewController *t=Top();return [t tableView:t.tableView targetIndexPathForMoveFromRowAtIndexPath:At(from,PagesGroup) toProposedIndexPath:At(row,section)];}
-static void Drop(NSInteger from,NSInteger to){UITableViewController *t=Top();[t tableView:t.tableView moveRowAtIndexPath:At(from,PagesGroup) toIndexPath:At(to,PagesGroup)];[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];}
+static NSIndexPath *Target(NSInteger from,NSInteger row,NSInteger section){UITableViewController *t=Top();return [t tableView:t.tableView targetIndexPathForMoveFromRowAtIndexPath:At(from,Home.table.pagesGroup) toProposedIndexPath:At(row,section)];}
+static void Drop(NSInteger from,NSInteger to){UITableViewController *t=Top();[t tableView:t.tableView moveRowAtIndexPath:At(from,Home.table.pagesGroup) toIndexPath:At(to,Home.table.pagesGroup)];[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];}
 static void Pages(void){
  // Quick, Tools | Main | Today, 4 x 2, Apps
  Open(NULL);TIOBoardLayout was=BuiltIn();UITableViewController *t=Top();
  UIBarButtonItem *edit=Home.navigationItem.rightBarButtonItems.lastObject;CHECK([edit.accessibilityIdentifier isEqual:@"board-edit"]&&[edit.title isEqual:@"Edit"]);
  [Home toggleEdit];CHECK(t.tableView.editing&&[edit.title isEqual:@"Done"]&&!t.tableView.allowsSelectionDuringEditing);
- for(NSInteger r=0;r<8;r++)CHECK([t tableView:t.tableView canMoveRowAtIndexPath:At(r,PagesGroup)]==(r!=2&&r<6)&&[t tableView:t.tableView canEditRowAtIndexPath:At(r,PagesGroup)]==(r!=2&&r<6));
+ for(NSInteger r=0;r<8;r++)CHECK([t tableView:t.tableView canMoveRowAtIndexPath:At(r,1)]==(r!=2&&r<6)&&[t tableView:t.tableView canEditRowAtIndexPath:At(r,1)]==(r!=2&&r<6));
  CHECK(![t tableView:t.tableView canMoveRowAtIndexPath:At(0,2)]&&![t tableView:t.tableView canEditRowAtIndexPath:At(0,0)]);
  // Within a side anywhere; onto a full side nowhere; above Add page and inside the group always.
  CHECK([Target(0,1,1) isEqual:At(1,1)]&&[Target(0,2,1) isEqual:At(0,1)]&&[Target(0,5,1) isEqual:At(0,1)]&&[Target(5,3,1) isEqual:At(3,1)]&&[Target(3,6,1) isEqual:At(5,1)]&&[Target(3,1,2) isEqual:At(5,1)]&&[Target(5,0,0) isEqual:At(0,1)]&&[Target(3,2,1) isEqual:At(2,1)]);
@@ -313,7 +347,140 @@ static void SomebodyElse(void){
  Open(NULL);[Home toggleEdit];Replaced();[Home.desk stands:0];CHECK(!Home.editing&&!Home.table.tableView.editing);
 }
 
+static TIOBoardBarLook *Bar(void){return Home.bar.look;}
+static UIButton *Button(void){return (UIButton *)Named(Home.bar,@"board-send");}
+/* The line and the button as they are drawn, too. */
+static BOOL Says(NSString *line,NSString *button,BOOL on){
+ BOOL ok=[Bar().line isEqual:line]&&[Bar().button isEqual:button]&&Bar().enabled==on&&[Named(Home.bar,@"board-status").accessibilityLabel isEqual:line]&&[Button().configuration.title isEqual:button]&&Button().enabled==on;
+ if(!ok)fprintf(stderr,"the bar says: %s [%s] %d\n",Bar().line.UTF8String,Bar().button.UTF8String,Bar().enabled);
+ return ok;
+}
+static void PressBar(void){Fire(Button(),UIControlEventTouchUpInside);}
+static NSString *const Send=@"Send to glasses",*const BuiltInLine=@"The glasses use the built-in layout",*const ChangedLine=@"Changed on this phone, not sent yet",*const SavedLine=@"Saved on the glasses";
+static TIOBoardLayout Soon(unsigned minutes){TIOBoardLayout l=BuiltIn();l.soon=(uint8_t)minutes;return l;}
+static TIOBoardLayout Held(void){TIOBoardLayout l;if(!Toy.stored.length)return BuiltIn();CHECK(tio_board_decode(Toy.stored.bytes,Toy.stored.length,&l,NULL,NULL));return l;}
+static unsigned Count(unsigned op){unsigned n=0;for(NSNumber *o in Toy.ops)n+=o.unsignedIntValue==op;return n;}
+
+static void Sending(void){
+ // Opening asks once and reads once; a page above it and back is no new visit.
+ OpenOn(NULL,^{});CHECK(Asked==1&&[Toy.ops isEqual:@[@(TB_OP_QUERY)]]&&Says(@"Reading the glasses' layout…",Send,NO)&&Off(@"reset"));
+ Settled();CHECK(Says(BuiltInLine,Send,NO)&&[Told.lastObject isEqual:BuiltInLine]&&[Value(@"reset") isEqual:@"Nothing to reset"]);
+ Tap(@"page-main");Turn(@"item-8",NO);Back();CHECK(Asked==1&&Toy.ops.count==1&&Says(ChangedLine,Send,YES)&&Bar().primary&&[TIOBoardHubValue() isEqual:@"Not sent yet"]);
+ // One press sends once; nothing can be changed or opened meanwhile.
+ TIOBoardLayout l=Now();[Home toggleEdit];Told=[NSMutableArray new];PressBar();CHECK(Toy.ops.count==2&&Link.busy&&[Bar().line hasPrefix:@"Sending… 1 of "]&&[Bar().button isEqual:@"Cancel"]&&!Bar().enabled&&!Button().enabled&&!Bar().primary);
+ [Home.bar press];CHECK(Link.busy&&Toy.ops.count==2);
+ UITableViewController *t=Top();NSIndexPath *main=Find(@"page-main"),*left=Find(@"page-left-1");CHECK(!Home.editing&&!Home.navigationItem.rightBarButtonItems.lastObject.enabled);
+ CHECK(![t tableView:t.tableView shouldHighlightRowAtIndexPath:main]&&![t tableView:t.tableView canEditRowAtIndexPath:left]&&![t tableView:t.tableView canMoveRowAtIndexPath:left]);
+ [t tableView:t.tableView didSelectRowAtIndexPath:main];CHECK(Hub.topViewController==Home&&[[Actions(@"page-left-1") valueForKey:@"name"] containsObject:@"Move left"]&&!Do(@"page-left-1",@"Move left")&&Same(Now(),l));
+ Pump(3);CHECK([Bar().line hasPrefix:@"Sending… 3 of "]);Settled();CHECK(Says(SavedLine,Send,NO)&&Same(Held(),l)&&!TIOBoardHubValue()&&Count(TB_OP_COMMIT)==1&&[Told isEqual:@[SavedLine]]);
+ CHECK([t tableView:t.tableView shouldHighlightRowAtIndexPath:main]&&Home.navigationItem.rightBarButtonItems.lastObject.enabled&&!Off(@"reset"));
+ // While the glasses store it nothing can be cancelled any more.
+ Tap(@"hold");Choose(@"Last app");l=Now();PressBar();CHECK(Comes(^BOOL{return Bar().enabled;}));while(Count(TB_OP_COMMIT)<2)Pump(1);CHECK(Says(@"Checking that it was saved…",@"Cancel",NO));Settled();CHECK(Says(SavedLine,Send,NO)&&Same(Held(),l));
+ // Cancel, once it is no longer under the finger that pressed Send.
+ Tap(@"hold");Choose(@"Back to Main");l=Now();PressBar();Pump(1);CHECK(Comes(^BOOL{return Bar().enabled;})&&[Bar().button isEqual:@"Cancel"]);PressBar();
+ CHECK(Says(@"Not sent. The glasses keep their layout.",Send,YES)&&Toy.ops.lastObject.unsignedIntValue==TB_OP_ABORT&&Same(Now(),l)&&!Same(Held(),l));Toy.answers.count?[Toy.answers removeAllObjects]:(void)0;
+ // The words of a stop go with the next change; the glasses keep silent: said, and sent again with a press.
+ Tap(@"leftEnd");Choose(@"Nothing");CHECK(Says(ChangedLine,Send,YES));
+ PressBar();Toy.otherwise=^BOOL(const TBCfgPacket *q,TBCfgPacket *a){(void)q;(void)a;return NO;};[Toy.answers removeAllObjects];for(int i=0;i<3;i++){Time+=4;[Link tick];}
+ CHECK(Says(@"Not saved. The glasses didn't answer.",@"Send again",YES)&&Bar().tone==TIOBoardToneBad);Toy.otherwise=nil;PressBar();Settled();CHECK(Says(SavedLine,Send,NO)&&Same(Held(),Now()));
+ // A new visit reads again, and leaving during a send ends it; a swipe back that is let go does not.
+ unsigned asked=Asked;Back();NSUInteger ops=Toy.ops.count;Visit();CHECK(Asked==asked+1&&Toy.ops.count==ops+1);Settled();CHECK(Says(SavedLine,Send,NO));
+ Tap(@"hold");Choose(@"Last app");PressBar();Pump(1);[Home viewWillDisappear:YES];CHECK(Link.busy);[Home viewWillAppear:YES];[Home viewDidAppear:YES];CHECK(Link.busy&&Asked==asked+1);
+ Back();CHECK(!Link.busy&&Link.outcome==TIOBoardOutcomeCancelled&&Drafts.differs);
+ // Closing the whole app over this page is leaving, too.
+ [Toy.answers removeAllObjects];Visit();Settled();PressBar();CHECK(Link.busy);[Home viewDidDisappear:NO];CHECK(!Link.busy);
+}
+
+static void TwoLayouts(void){
+ TIOBoardLayout mine=Soon(5),theirs=Soon(30);
+ // Nothing unsent here: the glasses' layout is taken without a word, and a page that was opened meanwhile closes.
+ OpenOn(NULL,^{[Toy store:&theirs];});Tap(@"page-left-1");Settled();CHECK(!Questions&&Same(Now(),theirs)&&Hub.topViewController==Home&&Says(SavedLine,Send,NO));
+ // Two layouts: asked once, when this page is on top; neither answer sends.
+ OpenOn(&mine,^{[Toy store:&theirs];});Tap(@"page-main");Settled();CHECK(!Questions);Back();CHECK(Questions==1&&[AskedTitle isEqual:@"The glasses have another layout"]&&[AskedOptions isEqual:(@[@"Use the glasses' layout",@"Keep this phone's"])]);
+ Changed();Tap(@"page-main");Back();CHECK(Questions==1&&Same(Now(),mine)&&Bar().enabled);PressBar();CHECK(Questions==2&&!Count(TB_OP_BEGIN));   /* put away, a press asks again */
+ Able=TIOBoardAbilityNotKnown;Changed();Able=TIOBoardAbilityReady;Changed();CHECK(Link.busy);Settled();CHECK(Questions==3);   /* their firmware was asked anew: read anew, and asked for that reading */
+ Reply(0);CHECK(Same(Now(),theirs)&&Says(SavedLine,Send,NO)&&!Count(TB_OP_BEGIN)&&Questions==3);
+ OpenOn(&mine,^{[Toy store:&theirs];});Settled();CHECK(Questions==1);Reply(1);CHECK(Same(Now(),mine)&&Says(ChangedLine,Send,YES)&&!Count(TB_OP_BEGIN));PressBar();Settled();CHECK(Questions==1&&Same(Held(),mine)&&Says(SavedLine,Send,NO));
+ // Changed here while the layout is being read: kept, and asked.
+ OpenOn(NULL,^{[Toy store:&theirs];});Tap(@"hold");Choose(@"Last app");mine=Now();Settled();CHECK(Questions==1&&Same(Now(),mine));
+ // The glasses changed since the last reading: found by the send, which stops and asks.
+ OpenOn(NULL,^{});Settled();Tap(@"hold");Choose(@"Last app");mine=Now();[Toy store:&theirs];PressBar();Settled();CHECK(Questions==1&&[AskedTitle isEqual:@"The glasses have another layout"]&&[Bar().line hasPrefix:@"The layout on the glasses has changed."]&&Same(Held(),theirs)&&Same(Now(),mine));
+ Reply(1);PressBar();Settled();CHECK(Same(Held(),mine)&&Says(SavedLine,Send,NO));
+ // One that this app can't read: nothing is asked before a press, and nothing sent before the answer.
+ OpenOn(&mine,^{Toy.stored=[NSMutableData dataWithLength:60];Toy.generation=3;});Settled();CHECK(!Questions&&[Bar().line hasPrefix:@"The layout on the glasses comes from a newer version"]&&Bar().enabled&&!Off(@"reset"));
+ PressBar();CHECK(Questions==1&&[AskedTitle isEqual:@"Replace the layout on the glasses?"]&&!Count(TB_OP_BEGIN));Reply(0);Settled();CHECK(Questions==1&&Same(Held(),mine)&&Says(SavedLine,Send,NO));
+ // Another pair of glasses: its own draft, asked and read anew. An answer about the first pair does nothing.
+ theirs=Soon(30);OpenOn(&mine,^{[Toy store:&theirs];});Settled();CHECK(Questions==1);Toy.peer=@"others";[Toy store:NULL];Toy.answers.count?[Toy.answers removeAllObjects]:(void)0;[Link tick];Changed();CHECK(Asked==2);Settled();Reply(0);CHECK(Same(Now(),BuiltIn())&&Says(BuiltInLine,Send,NO));
+}
+
+static void Resetting(void){
+ TIOBoardLayout l=Soon(30);
+ OpenOn(NULL,^{[Toy store:&l];});Settled();CHECK(!Off(@"reset"));Tap(@"reset");CHECK([AskedTitle isEqual:@"Reset to the built-in layout?"]&&[AskedMessage isEqual:@"Your layout is removed from the glasses and from this phone."]&&!Count(TB_OP_RESET));
+ Reply(0);Pump(1);CHECK(Count(TB_OP_RESET)==1&&Says(@"Going back to the built-in layout…",Send,NO)&&Same(Now(),l)&&!Do(@"page-left-1",@"Move left")&&Same(Now(),l));Settled();
+ CHECK(Same(Now(),BuiltIn())&&!Toy.stored.length&&Says(BuiltInLine,Send,NO)&&[Told.lastObject isEqual:BuiltInLine]&&Off(@"reset")&&!Find(@"undo"));
+ // The glasses can't: the draft stays.
+ OpenOn(NULL,^{[Toy store:&l];});Settled();Toy.otherwise=^BOOL(const TBCfgPacket *q,TBCfgPacket *a){if(q->op==TB_OP_RESET)a->result=TB_R_STORAGE;return YES;};Tap(@"reset");Reply(0);Settled();
+ CHECK(Same(Now(),l)&&[Bar().line hasPrefix:@"Not reset."]&&[Bar().button isEqual:@"Reset layout"]&&!Bar().primary);PressBar();CHECK(Questions==2);
+ // The answer comes when other glasses are connected, whose draft looks the same.
+ OpenOn(NULL,^{[Toy store:&l];});Settled();NSString *first=Toy.peer;void(^connect)(NSString *)=^(NSString *pair){Toy.peer=pair;[Link tick];Changed();Settled();CHECK(Same(Now(),l)&&!Link.busy);};
+ connect(@"yet others");connect(first);Tap(@"reset");connect(@"yet others");Reply(0);CHECK(!Count(TB_OP_RESET)&&!Link.busy);
+}
+
+static void Guards(void){
+ TIOBoardLayout l=Soon(30);
+ // Set aside: the same layout again only after a question; a changed one without.
+ OpenOn(NULL,^{[Toy store:&l];Toy.said=1u<<16;});Settled();CHECK([Bar().line hasPrefix:@"The glasses kept restarting, so they went back"]&&Bar().enabled&&!Off(@"reset")&&!Questions);
+ PressBar();Settled();CHECK(Questions==1&&[AskedTitle isEqual:@"Send your layout again?"]&&!Count(TB_OP_BEGIN));Toy.said=0;Reply(0);Settled();CHECK(Count(TB_OP_COMMIT)==1&&Says(SavedLine,Send,NO)&&Questions==1);
+ OpenOn(NULL,^{[Toy store:&l];Toy.said=1u<<16;});Settled();Tap(@"hold");Choose(@"Last app");PressBar();Settled();CHECK(!Questions&&Count(TB_OP_COMMIT)==1);
+ // Switched off: a reset is the way out, and it says what it does.
+ OpenOn(NULL,^{[Toy store:&l];Toy.said=1u<<17;Toy.guard=1u<<24;});Settled();CHECK([Bar().line hasSuffix:@"show RayNeo's instead"]&&[Bar().button isEqual:@"Reset layout"]&&Bar().enabled&&[TIOBoardHubValue() isEqual:@"Switched off"]);
+ PressBar();CHECK([AskedMessage hasSuffix:@"This dashboard comes back when the glasses next start."]&&!Count(TB_OP_RESET));Reply(0);Settled();CHECK(Says(@"This dashboard comes back when the glasses next start",Send,NO)&&Same(Now(),BuiltIn())&&!TIOBoardHubValue());
+ // Not known yet: only another look.
+ OpenOn(&l,^{Toy.said=7u<<16;});Settled();CHECK([Bar().line hasPrefix:@"The glasses can't say yet"]&&[Bar().button isEqual:@"Try again"]&&Off(@"reset"));Toy.said=0;PressBar();Settled();CHECK(Says(ChangedLine,Send,YES));
+ // Folded or locked: another line than for a send, and read again with a press.
+ OpenOn(NULL,^{Toy.otherwise=^BOOL(const TBCfgPacket *q,TBCfgPacket *a){(void)q;a->result=TB_R_BLOCKED;return YES;};});Settled();CHECK([Bar().line hasPrefix:@"Couldn't read the layout. Unfold"]&&[Bar().button isEqual:@"Try again"]);Toy.otherwise=nil;PressBar();Settled();CHECK(Says(BuiltInLine,Send,NO));
+ // The glasses refuse a page: its row says so and Send rests until something changes.
+ for(int left=0;left<2;left++){
+  OpenOn(&l,^{});Settled();NSData *sent=[Drafts nextSend:NULL offset:NULL];size_t off=0;while(off<sent.length){TIOBoardPlace at=tio_board_place(sent.bytes,sent.length,off);if(at.at==(left?TIO_AT_LEFT:TIO_AT_RIGHT)&&at.page==!left)break;off++;}CHECK(off<sent.length);
+  Toy.otherwise=^BOOL(const TBCfgPacket *q,TBCfgPacket *a){if(q->op==TB_OP_COMMIT){a->result=TB_R_RECORD;a->a=TB_CHK_SIZE;a->b=(uint32_t)off;}return YES;};PressBar();Settled();
+  NSString *row=left?@"page-left-2":@"page-right-2",*name=left?@"Left 2":@"Right 2";
+  CHECK([Bar().line containsString:name]&&!Bar().enabled&&[Label(row) isEqual:[name stringByAppendingString:@", The glasses can't use this"]]&&[Label(@"page-right-1") hasSuffix:@"blocks"]&&[Label(@"page-left-1") hasSuffix:@"blocks"]);
+ }
+ Tap(@"page-left-2");Tap(@"gridSize");Choose(@"4 × 4");Back();CHECK(Says(ChangedLine,Send,YES)&&[Label(@"page-left-2") hasPrefix:@"Left 2, 4 × 4"]);
+}
+
+/* Whatever the glasses are, arranging works, and none that takes no layout gets a byte. */
+static void Others(void){
+ TIOBoardLayout l=Soon(30);
+ void(^works)(void)=^{Tap(@"hold");NSString *other=List().model.current?@"Back to Main":@"Last app";TIOBoardLayout was=Now();Choose(other);CHECK(!Same(Now(),was)&&!Toy.ops.count&&Off(@"reset"));};
+ Open(&l);CHECK(Says(@"Glasses not connected",Send,NO)&&[Value(@"reset") isEqual:@"Not connected"]);works();[Home.bar press];CHECK(!Toy.ops.count);
+ OpenOn(&l,^{Unasked=YES;Toy.peer=nil;});CHECK(Says(@"Cuckoo OS hasn't asked these glasses yet",@"Ask these glasses",YES)&&!FirstAsks);PressBar();CHECK(FirstAsks==1);works();
+ OpenOn(&l,^{Stage=@3;});CHECK(Says(@"Not while a firmware update is under way",Send,NO));works();Stage=@0;Changed();CHECK(Toy.ops.count==1);
+ OpenOn(&l,^{Able=TIOBoardAbilityAsking;});CHECK(Says(@"Asking the glasses…",Send,NO));works();
+ Able=TIOBoardAbilityNotKnown;Changed();CHECK(Says(@"The glasses didn't answer",@"Try again",YES)&&Asked==1);PressBar();CHECK(Asked==2&&!Toy.ops.count);
+ Able=TIOBoardAbilityReady;Changed();CHECK(Toy.ops.count==1);
+ OpenOn(&l,^{Able=TIOBoardAbilityNeedsFirmware;});CHECK(Says(@"Needs newer firmware",@"Update firmware",YES)&&!FirmwareOpened);works();PressBar();CHECK(FirmwareOpened==1);[Home askAgain];CHECK(Asked==2);
+ NoFirmwarePage=YES;Changed();CHECK(Says(@"Needs newer firmware",Send,NO));Able=TIOBoardAbilityReady;Changed();Settled();[Home askAgain];CHECK(Asked==2);
+ // The link goes during a send and comes back: asked and read again, and it is known what became of the send.
+ OpenOn(&l,^{});Settled();PressBar();while(!Count(TB_OP_COMMIT))Pump(1);NSString *peer=Toy.peer;Toy.peer=nil;[Toy.answers removeAllObjects];[Link tick];CHECK(Says(@"Glasses not connected",Send,NO)&&Same(Now(),l));
+ Toy.peer=peer;Changed();CHECK(Asked==2&&Link.busy);Settled();CHECK(Says(SavedLine,Send,NO)&&Same(Held(),l));
+ // A reading that the background ended goes on when the app is back; an interruption changes nothing.
+ OpenOn(NULL,^{});NSNotificationCenter *c=NSNotificationCenter.defaultCenter;[c postNotificationName:UIApplicationWillResignActiveNotification object:nil];[c postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];CHECK(Toy.ops.count==1&&Link.busy);
+ [Toy.answers removeAllObjects];[Link leave];[c postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];CHECK(!Link.busy);[c postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];CHECK(Link.busy&&Toy.ops.count==2);Settled();CHECK(Says(BuiltInLine,Send,NO));
+ // The draft can't be written: said a moment after the change.
+ OpenOn(NULL,^{});Settled();[NSFileManager.defaultManager removeItemAtURL:Folder error:nil];CHECK([NSData.data writeToURL:Folder atomically:YES]);Tap(@"hold");Choose(@"Last app");CHECK(Says(ChangedLine,Send,YES));CHECK(Comes(^BOOL{return Bar().tone==TIOBoardToneWarn;})&&[Bar().line hasPrefix:@"Couldn't save your changes on this phone."]&&Bar().tone==TIOBoardToneWarn);
+ // In the other language with a page open.
+ Open(NULL);TIOSetUILanguageOverride(@"zh");[NSNotificationCenter.defaultCenter postNotificationName:TIOUILanguageDidChangeNotification object:nil];CHECK(Says(@"眼镜未连接",@"发送到眼镜",NO)&&[Value(@"reset") isEqual:@"未连接"]);TIOSetUILanguageOverride(@"en");
+}
+
 static void LargestText(void){
+ if(@available(iOS 17.0,*)){
+  OpenOn(NULL,^{});Home.traitOverrides.preferredContentSizeCategory=UIContentSizeCategoryAccessibilityExtraExtraExtraLarge;Home.table.traitOverrides.preferredContentSizeCategory=UIContentSizeCategoryAccessibilityExtraExtraExtraLarge;[Home.view layoutIfNeeded];Settled();
+  CHECK([Keys()[1] isEqual:@"bar"]&&[Home.bar isDescendantOfView:Cell(At(0,1))]&&Home.table.pagesGroup==2&&Says(BuiltInLine,Send,NO)&&[Header(2) isEqual:@"Pages"]);
+  Drop(0,1);CHECK(Now().left[0].title==TB_TITLE_TOOLS);[Home.table tableView:Home.table.tableView commitEditingStyle:UITableViewCellEditingStyleDelete forRowAtIndexPath:At(0,2)];Reply(0);CHECK(Now().nl==1&&Now().left[0].title==TB_TITLE_QUICK);
+  CHECK([Target(0,1,1) isEqual:At(0,2)]);PressBar();Settled();CHECK(Says(SavedLine,Send,NO));
+  Home.traitOverrides.preferredContentSizeCategory=UIContentSizeCategoryLarge;Home.table.traitOverrides.preferredContentSizeCategory=UIContentSizeCategoryLarge;[Home.view layoutIfNeeded];CHECK(!Find(@"bar")&&Home.bar.superview.superview==Home.view&&!Home.bar.superview.hidden);
+ }
  Open(NULL);if(@available(iOS 17.0,*)){}else return;
  Tap(@"page-right-1");UITableViewController *page=Top();if(@available(iOS 17.0,*))page.traitOverrides.preferredContentSizeCategory=UIContentSizeCategoryAccessibilityExtraExtraExtraLarge;
  [page.view layoutIfNeeded];CHECK(LargeText(page.traitCollection));[(TIOBoardList *)page refresh];
@@ -357,7 +524,7 @@ static void Kept(void){
  for(int kind=0;kind<4;kind++){
   __weak UIViewController *left;
   @autoreleasepool{
-   Open(NULL);TIOBoardDesk *desk=Home.desk;UIViewController *page=kind==0?[[TIOBoardHome alloc]initWithDrafts:Drafts]:kind==1?[[TIOBoardMainEditor alloc]initWithDesk:desk]:kind==2?[[TIOBoardSideEditor alloc]initWithDesk:desk side:TIO_SIDE_LEFT index:1]:[[TIOBoardChooser alloc]initWithDesk:desk side:TIO_SIDE_LEFT index:1];
+   Open(NULL);TIOBoardDesk *desk=Home.desk;UIViewController *page=kind==0?[[TIOBoardHome alloc]initWithDrafts:Drafts link:Link]:kind==1?[[TIOBoardMainEditor alloc]initWithDesk:desk]:kind==2?[[TIOBoardSideEditor alloc]initWithDesk:desk side:TIO_SIDE_LEFT index:1]:[[TIOBoardChooser alloc]initWithDesk:desk side:TIO_SIDE_LEFT index:1];
    Appear(page);UITableViewController *t=kind?(UITableViewController *)page:((TIOBoardHome *)page).table;
    for(NSInteger g=0;g<[t numberOfSectionsInTableView:t.tableView];g++)for(NSInteger r=0;r<[t tableView:t.tableView numberOfRowsInSection:g];r++)[t tableView:t.tableView cellForRowAtIndexPath:At(r,g)];
    Vanish(page);left=page;
@@ -378,7 +545,7 @@ static void InPlace(void){
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-page-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  Defaults=[Settings new];
- FirstPage();SidePage();Grid();Main();Controls();Pages();AddAndMove();Undo();SomebodyElse();LargestText();Picture();InPlace();Kept();
+ FirstPage();SidePage();Grid();Main();Controls();Pages();AddAndMove();Undo();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();Others();LargestText();Picture();InPlace();Kept();
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];
  printf("PASS: Dashboard, Main, side pages, block chooser and picture on the draft (%u checks)\n",Checks);
 }return 0;}

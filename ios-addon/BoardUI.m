@@ -1,13 +1,18 @@
 /* Glasses › Dashboard: the page with the picture and the list of pages, and under it Main, a side page and the block chooser. Every change goes
- * into the draft on the phone at once (BoardDraft.h) and by the rules of BoardEdit.h; nothing here talks to the glasses. */
-#import <UIKit/UIKit.h>
+ * into the draft on the phone at once (BoardDraft.h) and by the rules of BoardEdit.h. The first page reads the layout from the glasses when it is
+ * opened and sends or resets it on a tap (BoardLink.h); what it says about that comes from BoardWords.h. */
+#import "BoardUI.h"
 #import "BoardDraft.h"
 #import "BoardEdit.h"
 #import "BoardLensView.h"
+#import "BoardLink.h"
+#import "BoardSend.h"
 #import "BoardWidgets.h"
 #import "BoardWords.h"
 #import "AppPresence.h"
+#import "ExperimentalOTAFlash.h"
 #import "ResearchUI.h"
+#import "TDPhoneRun.h"
 #import "TIOConfirm.h"
 #import "TIODesign.h"
 #import "TIOKit.h"
@@ -27,23 +32,26 @@ static NSIndexPath *At(NSInteger row,NSInteger section){return [NSIndexPath inde
 @property(nonatomic,readonly) NSUInteger turn;      /* goes up when the draft is replaced by somebody else */
 @property(nonatomic,copy) void(^replaced)(void);
 @property(nonatomic,copy) NSDate *(^now)(void);     /* for the pictures; nil: the phone's clock */
+@property(nonatomic,copy) BOOL(^locked)(void);      /* the draft is on its way to the glasses, or about to be reset: no edits */
+@property(nonatomic,copy) void(^edited)(void);
 /* Looks whether the draft is still the one of this turn. */
 - (BOOL)stands:(NSUInteger)turn;
 /* Changes the draft of this turn. NO: it was replaced, or change refused. */
 - (BOOL)edit:(NSUInteger)turn by:(BOOL(^)(TIOBoardLayout *layout))change;
 @end
-@implementation TIOBoardDesk{TIOBoardLayout _seen;}
-- (instancetype)initWithDrafts:(TIOBoardDraft *)drafts{if((self=[super init])){_drafts=drafts;_seen=drafts.draft;}return self;}
+@implementation TIOBoardDesk{TIOBoardLayout _seen;NSUInteger _opened;}
+- (instancetype)initWithDrafts:(TIOBoardDraft *)drafts{if((self=[super init])){_drafts=drafts;_seen=drafts.draft;_opened=drafts.opened;}return self;}
 - (const TIOBoardLayout *)layout{return &_seen;}
 - (BOOL)stands:(NSUInteger)turn{
  TIOBoardLayout now=_drafts.draft;
- if(memcmp(&now,&_seen,sizeof now)){_seen=now;_turn++;if(_replaced)_replaced();}
+ /* Another pair's draft is another one also when it looks the same: a question about a reset was about the first pair. */
+ if(memcmp(&now,&_seen,sizeof now)||_opened!=_drafts.opened){_seen=now;_opened=_drafts.opened;_turn++;if(_replaced)_replaced();}
  return turn==_turn;
 }
 - (BOOL)edit:(NSUInteger)turn by:(BOOL(^)(TIOBoardLayout *))change{
- if(![self stands:turn])return NO;
+ if(![self stands:turn]||(_locked&&_locked()))return NO;
  TIOBoardLayout next=_seen;if(!change(&next))return NO;
- _seen=next;[_drafts setDraft:&next];return YES;
+ _seen=next;[_drafts setDraft:&next];if(_edited)_edited();return YES;
 }
 @end
 
@@ -483,13 +491,54 @@ static NSString *const SceneKeys[]={@"board.example.idle",@"board.example.busy",
 }
 @end
 
+#pragma mark The line and the button at the bottom
+
+/* What the glasses have or do with the layout, and the one thing to do about it. The words and the button come from TIOBoardBar. */
+@interface TIOBoardBarView:UIView
+@property(nonatomic,copy) void(^pressed)(TIOBoardDo action);
+@property(nonatomic,readonly) TIOBoardBarLook *look;
+- (BOOL)show:(TIOBoardBarLook *)look;   /* YES: the line has other words, and maybe another height */
+@end
+@implementation TIOBoardBarView{UIView *_status;UIImageView *_icon;UIActivityIndicatorView *_spinner;UILabel *_line;UIButton *_button;}
+- (instancetype)initWithFrame:(CGRect)frame{
+ if(!(self=[super initWithFrame:frame]))return nil;
+ _icon=[UIImageView new];_icon.preferredSymbolConfiguration=[UIImageSymbolConfiguration configurationWithTextStyle:UIFontTextStyleFootnote];_icon.contentMode=UIViewContentModeCenter;
+ _spinner=[[UIActivityIndicatorView alloc]initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];_spinner.color=TIODesignColor(TIODesignColorLabelSecondary);
+ for(UIView *v in @[_icon,_spinner]){[v setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];[v setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];}
+ _line=[UILabel new];_line.font=TIODesignFont(TIODesignTextStyleFootnote);_line.adjustsFontForContentSizeCategory=YES;_line.numberOfLines=0;_line.textColor=TIODesignColor(TIODesignColorLabel);
+ UIStackView *words=[[UIStackView alloc]initWithArrangedSubviews:@[_icon,_spinner,_line]];words.spacing=TIOSpace2;words.alignment=UIStackViewAlignmentCenter;words.translatesAutoresizingMaskIntoConstraints=NO;
+ _status=[UIView new];[_status addSubview:words];_status.isAccessibilityElement=YES;_status.accessibilityIdentifier=@"board-status";
+ [NSLayoutConstraint activateConstraints:@[[words.topAnchor constraintEqualToAnchor:_status.topAnchor],[words.bottomAnchor constraintEqualToAnchor:_status.bottomAnchor],
+  [words.centerXAnchor constraintEqualToAnchor:_status.centerXAnchor],[words.leadingAnchor constraintGreaterThanOrEqualToAnchor:_status.leadingAnchor]]];
+ _button=[UIButton buttonWithType:UIButtonTypeSystem];_button.accessibilityIdentifier=@"board-send";[_button addTarget:self action:@selector(press) forControlEvents:UIControlEventTouchUpInside];
+ UIStackView *all=[[UIStackView alloc]initWithArrangedSubviews:@[_status,_button]];all.axis=UILayoutConstraintAxisVertical;all.spacing=TIOSpace2;all.translatesAutoresizingMaskIntoConstraints=NO;[self addSubview:all];
+ [NSLayoutConstraint activateConstraints:@[[all.topAnchor constraintEqualToAnchor:self.topAnchor],[all.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],[all.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],[all.trailingAnchor constraintEqualToAnchor:self.trailingAnchor]]];
+ return self;
+}
+- (void)press{if(_look.enabled&&_pressed)_pressed(_look.action);}
+- (BOOL)show:(TIOBoardBarLook *)look{
+ TIOBoardBarLook *was=_look;_look=look;
+ _icon.hidden=!look.symbol;_icon.image=look.symbol?[UIImage systemImageNamed:look.symbol]:nil;_spinner.hidden=look.symbol!=nil;if(look.symbol)[_spinner stopAnimating];else [_spinner startAnimating];
+ _icon.tintColor=TIODesignColor(look.tone==TIOBoardToneGood?TIODesignColorStatusOk:look.tone==TIOBoardToneWarn?TIODesignColorStatusWarn:look.tone==TIOBoardToneBad?TIODesignColorStatusDanger:TIODesignColorLabelSecondary);
+ _line.text=look.line;_status.accessibilityLabel=look.line;
+ if(![was.button isEqual:look.button]||was.primary!=look.primary)[UIView performWithoutAnimation:^{
+  self->_button.configuration=nil;[self->_button setTitle:look.button forState:UIControlStateNormal];TIODesignStyleButton(self->_button,look.primary?TIODesignButtonPrimary:TIODesignButtonSecondary);
+  self->_button.accessibilityLabel=look.button;[self->_button layoutIfNeeded];
+ }];
+ _button.enabled=look.enabled;return ![was.line isEqual:look.line];
+}
+@end
+
 #pragma mark The first page
 
-enum{PreviewGroup,PagesGroup};
 @interface TIOBoardTable:TIOBoardList
 @property(nonatomic) int shown;                                    /* the page in the picture, counted from Main */
 @property(nonatomic,copy) TIOBoardWidgetsState(^widgets)(void);    /* whether the glasses pass events on; nil: not known */
-@property(nonatomic,copy) void(^drew)(void);
+@property(nonatomic,copy) TIOBoardBarState(^state)(void);          /* of the glasses and the link */
+@property(nonatomic,strong) UITableViewCell *bar;                  /* the line and the button when they stand among the rows; nil: they are below the list */
+@property(nonatomic,copy) void(^reset)(void),(^drew)(void);
+@property(nonatomic) BOOL locked;                                  /* no taps and no edits: what is shown is on its way to the glasses */
+@property(nonatomic,readonly) NSInteger pagesGroup;
 @end
 @implementation TIOBoardTable{TIOBoardPictureCell *_picture;UIPageControl *_pager;}
 - (void)viewDidLoad{
@@ -516,15 +565,21 @@ enum{PreviewGroup,PagesGroup};
 - (BOOL)side:(int *)side index:(int *)i ofRow:(NSInteger)row{
  int nl=self.desk.layout->nl;*side=row<nl?TIO_SIDE_LEFT:TIO_SIDE_RIGHT;*i=(int)(row<nl?row:row-nl-1);return row!=nl;
 }
+- (NSInteger)pagesGroup{return _bar?2:1;}
 - (NSInteger)pages{return self.desk.layout->nl+1+self.desk.layout->nr;}
-- (TIOBoardRow *)pageRow:(NSInteger)row{
+/* The row of the part that the glasses refused says so. */
+static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
+ if(s->outcome!=TIOBoardOutcomeRefused)return NO;   /* once something was changed, place names no page any more */
+ unsigned at=s->place.at;return main?at==TIO_AT_CLOCK||at==TIO_AT_ITEMS||at==TIO_AT_MAIN_BLOCKS||at==TIO_AT_MAIN_PAGE:at==(side==TIO_SIDE_LEFT?TIO_AT_LEFT:TIO_AT_RIGHT)&&s->place.page==i;
+}
+- (TIOBoardRow *)pageRow:(NSInteger)row state:(const TIOBoardBarState *)state{
  const TIOBoardLayout *l=self.desk.layout;__weak typeof(self) weak=self;int side,i;
  if(![self side:&side index:&i ofRow:row]){
   NSString *name=TIOBoardPageName(0),*value=TIOBoardMainValue(l);
-  return l->main_mode?UnavailableRow(@"page-main",name,value):ValueRow(@"page-main",name,value,nil,^{[weak openMain];});
+  return l->main_mode?UnavailableRow(@"page-main",name,value):ValueRow(@"page-main",name,value,Refused(state,YES,0,0)?TIOText(@"board.page.refused"):nil,^{[weak openMain];});
  }
  const TIOBoardPage *p=PageIn((TIOBoardLayout *)l,side,i);int pos=TIOBoardPagePosition(side,i,l->nl);
- TIOBoardRow *r=ValueRow([NSString stringWithFormat:@"page-%@-%d",pos<0?@"left":@"right",abs(pos)],TIOBoardPageName(pos),TIOBoardPageTitle(p),TIOBoardPageDetail(p),^{[weak openSide:side index:i];});
+ TIOBoardRow *r=ValueRow([NSString stringWithFormat:@"page-%@-%d",pos<0?@"left":@"right",abs(pos)],TIOBoardPageName(pos),TIOBoardPageTitle(p),Refused(state,NO,side,i)?TIOText(@"board.page.refused"):TIOBoardPageDetail(p),^{[weak openSide:side index:i];});
  NSMutableArray *actions=[NSMutableArray new];
  for(int by=-1;by<2;by+=2){
   TIOBoardLayout trial=*l;int s=side,k=i;if(!tio_board_page_step(&trial,&s,&k,by))continue;
@@ -539,8 +594,8 @@ enum{PreviewGroup,PagesGroup};
  return tio_board_has_kept_parts(l)?TIOText(@"board.kept"):nil;
 }
 - (NSArray<TIOBoardGroup *> *)groups{
- const TIOBoardLayout *l=self.desk.layout;__weak typeof(self) weak=self;[self show:_shown];
- NSMutableArray *pages=[NSMutableArray new],*controls=[NSMutableArray new];for(NSInteger i=0;i<self.pages;i++)[pages addObject:[self pageRow:i]];
+ const TIOBoardLayout *l=self.desk.layout;__weak typeof(self) weak=self;[self show:_shown];TIOBoardBarState state={0};if(_state)state=_state();
+ NSMutableArray *pages=[NSMutableArray new],*controls=[NSMutableArray new];for(NSInteger i=0;i<self.pages;i++)[pages addObject:[self pageRow:i state:&state]];
  BOOL full=l->nl>=(int)TB_REC_SIDE_MAX&&l->nr>=(int)TB_REC_SIDE_MAX;
  [pages addObject:full?UnavailableRow(@"add",TIOText(@"board.add"),TIOText(@"board.add.full")):ActionRow(@"add",TIOText(@"board.add"),^{[weak add];})];
  if(l->n2)[controls addObject:ValueRow(@"click",TIOText(@"board.click"),TIOText(tio_board_click_more(l)?@"board.click.more":@"board.end.list"),nil,^{[weak chooseClick];})];
@@ -548,7 +603,9 @@ enum{PreviewGroup,PagesGroup};
  [controls addObject:ValueRow(@"rightEnd",TIOText(@"board.rightEnd"),TIOBoardEndName(l->beyond_r[0],l->beyond_r[1]),nil,^{[weak chooseEnd:TIO_SIDE_RIGHT];})];
  [controls addObject:ValueRow(@"hold",TIOText(@"board.hold"),TIOText(tio_board_hold_last_app(l)?@"board.hold.last":@"board.hold.main"),nil,^{[weak chooseHold];})];
  NSMutableArray *all=[@[Group(nil,@[OwnRow(@"preview",_picture)],nil),Group(TIOText(@"board.pages"),pages,[self note]),Group(TIOText(@"board.controls"),controls,nil)] mutableCopy];
- if(self.desk.drafts.differs)[all addObject:Group(nil,@[ActionRow(@"undo",TIOText(@"board.undo"),^{[weak undo];})],nil)];
+ if(_bar)[all insertObject:Group(nil,@[OwnRow(@"bar",_bar)],nil) atIndex:1];
+ NSString *reset=TIOText(@"board.reset"),*no=TIOBoardResetReason(&state);TIOBoardRow *back=no?UnavailableRow(@"reset",reset,no):DestructiveRow(@"reset",reset,^{TIOBoardTable *s=weak;if(s.reset)s.reset();});
+ [all addObject:Group(nil,state.differs?@[ActionRow(@"undo",TIOText(@"board.undo"),^{[weak undo];}),back]:@[back],nil)];
  return all;
 }
 - (void)refresh{[super refresh];if(_drew)_drew();}
@@ -584,8 +641,11 @@ enum{PreviewGroup,PagesGroup};
  }];
 }
 
+- (BOOL)tableView:(UITableView *)t shouldHighlightRowAtIndexPath:(NSIndexPath *)p{return !_locked&&[super tableView:t shouldHighlightRowAtIndexPath:p];}
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{if(!_locked)[super tableView:t didSelectRowAtIndexPath:p];}
+
 /* ---- edit mode ---- */
-- (BOOL)isSide:(NSIndexPath *)p{return p.section==PagesGroup&&p.row<self.pages&&p.row!=self.desk.layout->nl;}
+- (BOOL)isSide:(NSIndexPath *)p{return !_locked&&p.section==self.pagesGroup&&p.row<self.pages&&p.row!=self.desk.layout->nl;}
 - (BOOL)tableView:(UITableView *)t canEditRowAtIndexPath:(NSIndexPath *)p{return [self isSide:p];}
 - (BOOL)tableView:(UITableView *)t canMoveRowAtIndexPath:(NSIndexPath *)p{return [self isSide:p];}
 - (NSString *)tableView:(UITableView *)t titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)p{return TIOText(@"board.delete");}
@@ -602,8 +662,8 @@ enum{PreviewGroup,PagesGroup};
  TIOBoardLayout trial=*self.desk.layout;return tio_board_page_place(&trial,was,at,*side,*i);
 }
 - (NSIndexPath *)tableView:(UITableView *)t targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)from toProposedIndexPath:(NSIndexPath *)to{
- NSInteger row=to.section<PagesGroup?0:to.section>PagesGroup?self.pages-1:MIN(to.row,self.pages-1);int side,i;
- return [self from:from.row to:row side:&side index:&i]?At(row,PagesGroup):from;
+ NSInteger row=to.section<self.pagesGroup?0:to.section>self.pagesGroup?self.pages-1:MIN(to.row,self.pages-1);int side,i;
+ return [self from:from.row to:row side:&side index:&i]?At(row,self.pagesGroup):from;
 }
 - (void)tableView:(UITableView *)t moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to{
  int was,at,side,i;(void)[self side:&was index:&at ofRow:from.row];
@@ -629,31 +689,156 @@ enum{PreviewGroup,PagesGroup};
 }
 @end
 
-/* The page around the list: its title and buttons, and the draft it hands to the pages under it. */
+/* The page around the list: its title and buttons, the line and the button at the bottom, and all that has to do with the glasses. The blocks say
+ * how the glasses stand; without them it is the app's own link (BoardSend.h). */
 @interface TIOBoardHome:UIViewController
-- (instancetype)initWithDrafts:(TIOBoardDraft *)drafts;
+- (instancetype)initWithDrafts:(TIOBoardDraft *)drafts link:(TIOBoardLink *)link;
 @property(nonatomic,readonly) TIOBoardDesk *desk;
 @property(nonatomic,readonly) TIOBoardTable *table;
+@property(nonatomic,readonly) TIOBoardBarView *bar;
+@property(nonatomic,copy) TIOBoardAbility(^ability)(void);
+@property(nonatomic,copy) void(^askGlasses)(void);          /* what they can do */
+@property(nonatomic,copy) BOOL(^unasked)(void),(^updating)(void);
 @end
-@implementation TIOBoardHome{UIBarButtonItem *_edit;TIOAppPresence *_presence;}
-- (instancetype)initWithDrafts:(TIOBoardDraft *)drafts{
+static BOOL Updating(void){id stage=TIOOTAFlashStatus()[@"stage"];return [stage isKindOfClass:NSNumber.class]&&[stage doubleValue]!=0;}
+/* A second tap on Send must not hit the Cancel that has taken its place. */
+static const double Settle=.6;
+@implementation TIOBoardHome{
+ TIOBoardLink *_link;UIBarButtonItem *_edit;TIOAppPresence *_presence;NSTimer *_again;
+ UIView *_foot;NSLayoutConstraint *_above,*_whole;   /* the list ends at the bar, or at the bottom of the page */
+ BOOL _here,_visiting;            /* on the screen; opened and not left, also while a page above it is open */
+ TIOBoardAbility _was;NSUInteger _opened;BOOL _wants;   /* what the glasses could do and whose draft it was when this page last looked; their layout is to be read once that is possible */
+ BOOL _busy,_edited,_settling,_pressed,_asked;   /* _edited: since the last work ended. _pressed: Send was, and a question may follow. _asked: the open one */
+}
+- (instancetype)initWithDrafts:(TIOBoardDraft *)drafts link:(TIOBoardLink *)link{
  if(!(self=[super initWithNibName:nil bundle:nil]))return nil;
- _desk=[[TIOBoardDesk alloc]initWithDrafts:drafts];_table=[[TIOBoardTable alloc]initWithDesk:_desk];
- __weak typeof(self) weak=self;_desk.replaced=^{[weak replaced];};_table.drew=^{[weak showEdit];};
+ _link=link;_desk=[[TIOBoardDesk alloc]initWithDrafts:drafts];_table=[[TIOBoardTable alloc]initWithDesk:_desk];_bar=[TIOBoardBarView new];
+ _ability=^{return TIOBoardAbilityNow();};_askGlasses=^{(void)TIOBoardAskGlasses();};_unasked=^{return TIOGlassesUnasked();};_updating=^{return Updating();};
+ _table.widgets=^{return TIOBoardWidgetsNow();};
+ __weak typeof(self) weak=self;_desk.replaced=^{[weak replaced];};_desk.locked=^BOOL{TIOBoardHome *s=weak;return s&&[s sending];};_desk.edited=^{[weak edited];};
+ _table.drew=^{[weak drew];};_table.state=^TIOBoardBarState{TIOBoardHome *s=weak;return s?[s state]:(TIOBoardBarState){0};};_table.reset=^{[weak reset];};
+ _bar.pressed=^(TIOBoardDo action){[weak pressed:action];};
  return self;
 }
+- (void)dealloc{[_again invalidate];}
 - (void)viewDidLoad{
  [super viewDidLoad];self.view.backgroundColor=TIODesignColor(TIODesignColorBg);
- [self addChildViewController:_table];UIView *list=_table.view;list.translatesAutoresizingMaskIntoConstraints=NO;[self.view addSubview:list];
- [NSLayoutConstraint activateConstraints:@[[list.topAnchor constraintEqualToAnchor:self.view.topAnchor],[list.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-  [list.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[list.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]]];
+ [self addChildViewController:_table];UIView *list=_table.view;_foot=[UIView new];for(UIView *v in @[list,_foot]){v.translatesAutoresizingMaskIntoConstraints=NO;[self.view addSubview:v];}
+ _above=[list.bottomAnchor constraintEqualToAnchor:_foot.topAnchor];_whole=[list.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor];
+ [NSLayoutConstraint activateConstraints:@[[list.topAnchor constraintEqualToAnchor:self.view.topAnchor],[list.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[list.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+  [_foot.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[_foot.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],[_foot.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]]];
  [_table didMoveToParentViewController:self];[self setContentScrollView:_table.tableView forEdge:NSDirectionalRectEdgeTop];
  _edit=[[UIBarButtonItem alloc]initWithTitle:nil style:UIBarButtonItemStylePlain target:self action:@selector(toggleEdit)];_edit.accessibilityIdentifier=@"board-edit";
- [self words];[self showEdit];
- [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(words) name:TIOUILanguageDidChangeNotification object:nil];
- TIOBoardDraft *drafts=_desk.drafts;_presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{[drafts flush];} back:nil];
+ [self words];[self placeBar];[_table refresh];
+ NSNotificationCenter *center=NSNotificationCenter.defaultCenter;[center addObserver:self selector:@selector(words) name:TIOUILanguageDidChangeNotification object:nil];[center addObserver:self selector:@selector(heard) name:TIOBoardDidChangeNotification object:nil];
+ TIOBoardDraft *drafts=_desk.drafts;__weak typeof(self) weak=self;_presence=[[TIOAppPresence alloc]initWithCenter:center left:^{[drafts flush];} back:^{[weak back];}];
 }
 - (void)words{self.title=TIOText(@"hub.row.board");TIOAttachInfo(self,self.title,TIOText(@"board.info"));_edit.title=TIOText(self.editing?@"common.done":@"board.edit");}
+
+/* ---- the bar ---- */
+/* At the largest text sizes it would cover half the page, so it stands among the rows there. */
+- (void)placeBar{
+ BOOL inList=LargeText(self.traitCollection);if(_bar.superview&&inList==(_table.bar!=nil))return;
+ [_bar removeFromSuperview];_bar.translatesAutoresizingMaskIntoConstraints=NO;_foot.hidden=inList;
+ UITableViewCell *cell=nil;if(inList){cell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];cell.selectionStyle=UITableViewCellSelectionStyleNone;}
+ UIView *in=cell.contentView?:_foot;[in addSubview:_bar];
+ UILayoutGuide *sides=cell?nil:self.view.layoutMarginsGuide;CGFloat pad=cell?TIOSpace3:TIOSpace2,side=cell?TIOSpace3:0;
+ NSLayoutConstraint *bottom=[_bar.bottomAnchor constraintEqualToAnchor:cell?in.bottomAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-pad];if(cell)bottom.priority=UILayoutPriorityRequired-1;
+ [NSLayoutConstraint activateConstraints:@[[_bar.topAnchor constraintEqualToAnchor:in.topAnchor constant:pad],bottom,
+  [_bar.leadingAnchor constraintEqualToAnchor:sides?sides.leadingAnchor:in.leadingAnchor constant:side],[_bar.trailingAnchor constraintEqualToAnchor:sides?sides.trailingAnchor:in.trailingAnchor constant:-side]]];
+ _above.active=_whole.active=NO;(cell?_whole:_above).active=YES;_table.bar=cell;
+}
+- (void)traitCollectionDidChange:(UITraitCollection *)previous{[super traitCollectionDidChange:previous];if(self.isViewLoaded&&LargeText(previous)!=LargeText(self.traitCollection)){[self placeBar];[_table refresh];}}
+/* The layout on the phone is on its way, or is about to be replaced by the built-in one. */
+- (BOOL)sending{return _link.busy&&_link.work!=TIOBoardWorkRead;}
+- (TIOBoardBarState)state{
+ TIOBoardDraft *d=_desk.drafts;
+ TIOBoardBarState s={.unasked=_unasked(),.updating=_updating(),.canUpdate=TIOGlassesFirmwareOpener(self)!=nil,.ability=_ability(),.work=_link.work,.phase=_link.phase,.outcome=_link.outcome,.edited=_edited,
+  .canCancel=_link.canCancel&&!_settling,.step=_link.step,.steps=_link.steps,.guard=_link.guard,.differs=d.differs,.builtIn=d.builtIn,.foreign=d.foreign,.writeFailed=d.writeFailed,.leftPages=_desk.layout->nl};
+ if(s.outcome==TIOBoardOutcomeRefused&&!_edited){NSData *sent=[d nextSend:NULL offset:NULL];s.place=tio_board_place(sent.bytes,sent.length,_link.offset);}   /* only while the draft is what was refused */
+ return s;
+}
+/* The list was drawn again: the bar and the buttons follow. */
+- (void)drew{
+ TIOBoardBarState s=[self state];if([_bar show:TIOBoardBar(&s)]&&_table.bar){_table.taller=YES;[_table measure];}
+ BOOL sending=[self sending];_table.locked=sending;if(sending&&self.editing)[self setEditing:NO animated:YES];
+ [self showEdit];_edit.enabled=!sending;
+}
+/* Something changed: the glasses, the link, what they answered, or this page is on the screen again. */
+- (void)heard{
+ if(!self.isViewLoaded)return;
+ [_desk stands:_table.turn];
+ BOOL busy=_link.busy,ended=_busy&&!busy;_busy=busy;if(busy)_edited=_asked=NO;
+ if(_visiting){
+  TIOBoardAbility now=_ability(),was=_was;NSUInteger opened=_desk.drafts.opened;
+  BOOL back=(was==TIOBoardAbilityNotConnected&&now!=was)||opened!=_opened;_was=now;_opened=opened;
+  if(back||(now!=was&&now==TIOBoardAbilityReady))_wants=YES;
+  if(back)_askGlasses();   /* others, or the same maybe with other firmware */
+  if(_wants&&_ability()==TIOBoardAbilityReady&&[_link read])_wants=NO;
+ }
+ [_table refresh];
+ if([self ask])return;
+ if(ended&&!_link.busy&&_here)UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,_bar.look.line);
+}
+/* The app is in front again. A work that the background ended is looked into. */
+- (void)back{if(_desk.drafts.pending||(_link.work==TIOBoardWorkRead&&_link.outcome==TIOBoardOutcomeAppLeft))_wants=YES;[self heard];}
+- (void)edited{
+ _edited=!_link.busy;
+ __weak typeof(self) weak=self;BOOL failed=_desk.drafts.writeFailed;   /* it is written a moment later, and nobody says when that fails */
+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(Settle*NSEC_PER_SEC)),dispatch_get_main_queue(),^{TIOBoardHome *s=weak;if(s&&s.desk.drafts.writeFailed!=failed)[s.table refresh];});
+}
+
+/* ---- what a press does ---- */
+- (void)pressed:(TIOBoardDo)action{
+ switch(action){
+  case TIOBoardDoSend:[self send:NO];break;
+  case TIOBoardDoCancel:[_link cancel];break;
+  case TIOBoardDoFirstAsk:TIOAskGlasses(self);break;
+  case TIOBoardDoAskStatus:_askGlasses();break;
+  case TIOBoardDoRead:(void)[_link read];break;
+  case TIOBoardDoFirmware:{dispatch_block_t open=TIOGlassesFirmwareOpener(self);if(open)open();break;}
+  case TIOBoardDoReset:[self reset];break;
+ }
+ [self heard];   /* also when nothing went out: the bar then shows why */
+}
+- (void)send:(BOOL)confirmed{
+ _pressed=YES;if(!confirmed&&_link.question){_asked=NO;return;}
+ _settling=YES;__weak typeof(self) weak=self;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(Settle*NSEC_PER_SEC)),dispatch_get_main_queue(),^{TIOBoardHome *s=weak;if(!s)return;s->_settling=NO;[s.table refresh];});
+ (void)[_link sendDraft:confirmed];
+}
+- (void)reset{__weak typeof(self) weak=self;[_table ask:TIOBoardAskReset(_link.guard) then:^(NSInteger yes){(void)yes;TIOBoardHome *s=weak;if(s){(void)[s->_link reset];[s heard];}}];}
+/* Which of two layouts to keep is asked when a reading finds both; the others only after a press of Send. One question for each work, and none over
+ * another page or another question. YES: one is open or waits. */
+- (BOOL)ask{
+ TIOBoardQuestion q=_link.question;if(_link.busy)return NO;
+ BOOL due=q!=TIOBoardQuestionNone&&!_asked&&(q==TIOBoardQuestionTwoLayouts||_pressed);if(!due){_pressed=NO;return NO;}
+ if(!_here)return YES;
+ if(self.presentedViewController){[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(ask) object:nil];[self performSelector:@selector(ask) withObject:nil afterDelay:Settle];return YES;}
+ _asked=YES;_pressed=NO;__weak typeof(self) weak=self;
+ [_table ask:TIOBoardAskBeforeSend(q) then:^(NSInteger option){
+  TIOBoardHome *s=weak;if(!s||s->_link.question!=q)return;
+  if(q!=TIOBoardQuestionTwoLayouts)[s send:YES];else if(option)[s.desk.drafts keepPhone];else [s.desk.drafts takeGlasses];
+  [s heard];
+ }];
+ return YES;
+}
+
+/* ---- coming and going ---- */
+- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[_desk stands:_table.turn];}
+- (void)viewDidAppear:(BOOL)animated{
+ [super viewDidAppear:animated];_here=YES;
+ if(!_visiting){_visiting=_wants=YES;_was=_ability();_opened=_desk.drafts.opened;_askGlasses();}
+ [self heard];
+ /* "Needs newer firmware" rests on their status, which gets too old after some minutes. */
+ __weak typeof(self) weak=self;[_again invalidate];_again=[NSTimer scheduledTimerWithTimeInterval:TDGlassesCapsRefreshSeconds repeats:YES block:^(NSTimer *t){(void)t;[weak askAgain];}];
+}
+- (void)askAgain{if(_ability()==TIOBoardAbilityNeedsFirmware&&TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState))_askGlasses();}
+/* Not on viewWillDisappear: a swipe back that is let go is no leaving. Nor is a page or a sheet above this one. */
+- (void)viewDidDisappear:(BOOL)animated{
+ [super viewDidDisappear:animated];_here=NO;[_again invalidate];_again=nil;[_desk.drafts flush];
+ UINavigationController *nav=self.navigationController;
+ if(![nav.viewControllers containsObject:self]||nav.isBeingDismissed||(nav.topViewController==self&&!nav.presentedViewController)){_visiting=NO;[_link cancel];}
+}
 /* Edit is there while there is a page to move or delete. */
 - (void)showEdit{
  BOOL wanted=_desk.layout->nl+_desk.layout->nr>0;if(!_edit)return;
@@ -664,13 +849,16 @@ enum{PreviewGroup,PagesGroup};
 }
 - (void)toggleEdit{[self setEditing:!self.editing animated:YES];}
 - (void)setEditing:(BOOL)editing animated:(BOOL)animated{[super setEditing:editing animated:animated];[_table setEditing:editing animated:animated];_edit.title=TIOText(editing?@"common.done":@"board.edit");}
-- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[_desk stands:_table.turn];}
-/* Not on viewWillDisappear: a swipe back that is let go is no leaving. */
-- (void)viewDidDisappear:(BOOL)animated{[super viewDidDisappear:animated];[_desk.drafts flush];}
 /* The pages under this one were about another draft, and theirs may have no place in this one. */
 - (void)replaced{
- _table.turn=_desk.turn;UINavigationController *nav=self.navigationController;
+ _table.turn=_desk.turn;_edited=NO;UINavigationController *nav=self.navigationController;
  if(nav.topViewController!=self&&[nav.viewControllers containsObject:self])[nav popToViewController:self animated:YES];
  if(self.isViewLoaded){[self setEditing:NO animated:NO];[_table refresh];}
 }
 @end
+
+UIViewController *TIOBoardController(void){return [[TIOBoardHome alloc]initWithDrafts:TIOBoardDraftShared() link:TIOBoardLinkShared()];}
+NSString *TIOBoardHubValue(void){return TIOBoardHubWord(TIOBoardLinkShared().guard,TIOBoardDraftShared().differs);}
+#if TIO_UI_PREVIEW
+#include "preview/BoardFixtures.inc"
+#endif

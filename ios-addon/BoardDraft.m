@@ -92,6 +92,7 @@ static BOOL IsPending(id p){
  if(![peer isKindOfClass:NSString.class]||!peer.length)return;
  NSString *name=FileName(peer);[_defaults setObject:name forKey:LastKey];
  if([name isEqual:_name])return;
+ if(![_name isEqual:Local])_opened++;
  NSDictionary *left;if(![self flush]&&(left=[self contents]))_unwritten[_name]=left;
  if([self exists:name]||![self exists:Local]){[self open:name];return;}
  /* A pair this phone has no draft for takes over the one arranged before any pair was connected. */

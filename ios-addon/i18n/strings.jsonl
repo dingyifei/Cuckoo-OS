@@ -543,7 +543,7 @@
 {"key":"board.bar.unread","en":"The glasses' layout hasn't been read yet","zh":"尚未读取眼镜上的布局"}
 {"key":"board.bar.builtin","en":"The glasses use the built-in layout","zh":"眼镜正在使用内置布局"}
 {"key":"board.bar.changed","en":"Changed on this phone, not sent yet","zh":"已在手机上更改，尚未发送"}
-{"key":"board.bar.notKept","en":"Couldn't save your changes on this phone. You can still send them.","zh":"无法在手机上保存你的更改，但仍可发送到眼镜。"}
+{"key":"board.bar.notKept","en":"Couldn't save your changes on this phone. Check its free storage.","zh":"无法在手机上保存你的更改，请检查手机的可用存储空间。"}
 {"key":"board.bar.sending","en":"Sending… %1$ld of %2$ld","zh":"正在发送… %1$ld/%2$ld"}
 {"key":"board.bar.checking","en":"Checking that it was saved…","zh":"正在确认是否已保存…"}
 {"key":"board.bar.resetting","en":"Going back to the built-in layout…","zh":"正在恢复内置布局…"}

@@ -86,7 +86,7 @@ static void Rows(void) {
     s.differs = YES;
     BAR(s, @"Changed on this phone, not sent yet", @"已在手机上更改，尚未发送", SEND, YES, TIOBoardToneQuiet);
     s.writeFailed = YES;
-    BAR(s, @"Couldn't save your changes on this phone. You can still send them.", @"无法在手机上保存你的更改，但仍可发送到眼镜。", SEND, YES, TIOBoardToneWarn);
+    BAR(s, @"Couldn't save your changes on this phone. Check its free storage.", @"无法在手机上保存你的更改，请检查手机的可用存储空间。", SEND, YES, TIOBoardToneWarn);
     s = Rest; s.guard.state = TIOBoardGuardUnread;   // what an earlier day knew is not called saved
     BAR(s, @"The glasses' layout hasn't been read yet", @"尚未读取眼镜上的布局", @"Read layout", @"读取布局", TIOBoardDoRead, YES, TIOBoardToneQuiet);
 
