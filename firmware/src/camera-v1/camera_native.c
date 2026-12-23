@@ -14,10 +14,11 @@
 #include "../dnd-v1/dnd_up.h"
 #include <string.h>
 TIO_PAGES_CHECK;
+enum {TC_SHOT_MS=5000};   /* the phone answers every event with its state: this long without one, the shutter or the answer was lost */
 typedef struct {
  TCSlot *slot;void *app,*timer,*root,*canvas,*title,*state,*hint;TCFrame *frame;
- WRInput input;TIOHint th;uint32_t sid,seq,event,seen,hold,back;unsigned phase,zoom,remaining;
- bool closing,transitioning,backed;
+ WRInput input;TIOHint th;uint32_t sid,seq,event,seen,hold,back,shot;unsigned phase,zoom,remaining;
+ bool closing,transitioning,backed,unconfirmed;   /* unconfirmed: CAPTURING was set here, by a press at `shot`, and the phone has not said its state since */
 } TCControl;
 extern void *stream_memalign(size_t,size_t),stream_free(void *);
 extern void *stream_timer_create(void (*)(void *),uint32_t,void *),stream_timer_delete(void *);
@@ -40,8 +41,9 @@ static bool paired(void){void *m=nav_monitors(),*l=m?nav_link(m):NULL;return l&&
 static bool home(void){void *m=nav_monitors(),*i=m?nav_input(m):NULL;const char *s=nav_top_app();return s&&!strcmp(s,"com.rayneo.liteos.launcher")&&i&&!nav_folded(i)&&ce_extension_idle();}
 static bool other(void *app){TNNavSlot *n=navslot(app);return !n||tap_service_visible(app)||tn_slot_visible(n)||tm_slot_visible(n->music)||tf_slot_visible(n->focus)||m8_tail_busy(app);}
 static bool owns(TCControl *c){return c&&c->app&&ptr(manager(),TIO_STOCK_MANAGER_MENU)==c->app&&home()&&!other(c->app);}
-static void emit(const TCPacket *q){uint8_t raw[TC_RAW_MAX],wire[TC_WIRE_MAX];size_t n=tc_packet(raw,sizeof raw,q,true);if(n){n=tc_wrap(wire,sizeof wire,raw,n,true);if(n)(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,wire,(unsigned)n,NULL);}}
-static void event(TCControl *c,unsigned op,unsigned value){if(!c||!c->sid||c->event==UINT32_MAX)return;TCPacket q={.op=op,.sid=c->sid,.seq=++c->event,.a=value,.b=stream_tick()};emit(&q);}
+/* Whether the link took it. */
+static bool emit(const TCPacket *q){uint8_t raw[TC_RAW_MAX],wire[TC_WIRE_MAX];size_t n=tc_packet(raw,sizeof raw,q,true);if(n){n=tc_wrap(wire,sizeof wire,raw,n,true);if(n)return tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,wire,(unsigned)n,NULL)>=0;}return false;}
+static bool event(TCControl *c,unsigned op,unsigned value){if(!c||!c->sid||c->event==UINT32_MAX)return false;TCPacket q={.op=op,.sid=c->sid,.seq=++c->event,.a=value,.b=stream_tick()};return emit(&q);}
 static void release_hold(TCControl *c){if(c->hold){nav_release_always_on("turbo_camera_v1",c->hold);c->hold=0;}}
 static void close_page(TCControl *c){if(!c)return;c->closing=true;c->sid=0;release_hold(c);if(c->root)tn_lvgl_widgets().visible(NULL,c->root,false);if(c->frame)tc_abort(c->frame);}
 static void deleted(void *e){TCControl *c=stream_event_user(e);if(c){c->root=c->canvas=c->title=c->state=c->hint=NULL;c->closing=true;c->sid=0;release_hold(c);}}
@@ -61,6 +63,8 @@ static void render_status(TCControl *c){unsigned lang=tio_lang();if(!c->root)ret
 static void tick(void *t){TCControl *c=ptr(t,TIO_STOCK_TIMER_USER);if(!c)return;uint32_t now=stream_tick();
  if(c->root&&!c->closing&&(!owns(c)||(c->sid&&(!paired()||(uint32_t)(now-c->seen)>15000))))close_page(c);
  if(c->frame)tc_expire(c->frame,now);
+ /* A photo that nobody confirms must not leave the shutter dead: the page is live again, at the next tick with the widgets idle. */
+ if(c->root&&!c->closing&&c->unconfirmed&&c->phase==TC_CAPTURING&&(uint32_t)(now-c->shot)>=TC_SHOT_MS&&tn_lvgl_widgets().idle(NULL)){c->unconfirmed=false;c->phase=TC_LIVE;render_status(c);}
  if(c->root&&!c->closing)hint_sync(c);
  if(c->closing){if(!dispose(c))return;if(c->app)fm_sync(c->app);}
  if(!c->slot&&!c->root&&!c->frame){stream_timer_delete(t);stream_free(c);}
@@ -99,7 +103,7 @@ bool tc_native_event(void *e){void *app=ptr(manager(),TIO_STOCK_MANAGER_MENU);TC
  if(key==TIO_STOCK_KEY_BACK){if(c->backed&&(uint32_t)(now-c->back)<700)return true;c->backed=true;c->back=now;TNNavSlot *n=navslot(app);if(n)n->back_until=now+700;
   if(c->phase==TC_COUNTDOWN){event(c,TC_CANCEL,0);c->phase=TC_LIVE;render_status(c);}else{event(c,TC_EXIT,0);close_page(c);fm_sync(app);}return true;}
  if(c->backed&&(uint32_t)(now-c->back)<700)return true;
- if(wr_input_press(&c->input,now)&&c->sid&&(c->phase==TC_LIVE||c->phase==TC_SAVED)){event(c,TC_SHUTTER,0);c->phase=TC_CAPTURING;render_status(c);}return true;
+ if(wr_input_press(&c->input,now)&&c->sid&&(c->phase==TC_LIVE||c->phase==TC_SAVED)&&event(c,TC_SHUTTER,0)){c->phase=TC_CAPTURING;c->shot=now;c->unconfirmed=true;render_status(c);}return true;
 }
 void tc_native_message(const TIONativeMessage *m){
  if(!m||m->id!=TIO_STOCK_MESSAGE_RNLINK||!m->data||m->bytes>TC_WIRE_MAX||!paired())return;
@@ -116,7 +120,7 @@ void tc_native_message(const TIONativeMessage *m){
   if(c&&c->sid&&c->sid!=q.sid){a.result=TC_BUSY;emit(&a);return;}
   /* Not under Do Not Disturb's overlay, which would take the shutter and Back. A session that runs stays: without the overlay its page works again. */
   if(!s||((!c||!c->sid)&&dnd_overlay_up())||!tc_slot_open(s)){a.result=TC_BUSY;emit(&a);return;}c=s->control;
-  if(!c->sid){c->sid=q.sid;c->seq=0;c->event=0;c->phase=TC_LIVE;if(!c->hold)c->hold=nav_always_on("turbo_camera_v1");
+  if(!c->sid){c->sid=q.sid;c->seq=0;c->event=0;c->phase=TC_LIVE;c->unconfirmed=false;if(!c->hold)c->hold=nav_always_on("turbo_camera_v1");
    /* The page may have been open for longer than the hint lifetime (glasses-first flow): the controls are usable now. */
    tio_hint_usable(&c->th,false,true,now);if(tn_lvgl_widgets().idle(NULL))render_status(c);}
  }
@@ -124,7 +128,7 @@ void tc_native_message(const TIONativeMessage *m){
  c->seen=now;
  if(q.op==TC_OPEN||q.op==TC_STATE||q.op==TC_CLOSE||q.op==TC_PING){
   if(q.seq<=c->seq){a.result=TC_STALE;emit(&a);return;}c->seq=q.seq;
-  if(q.op==TC_STATE){if(q.a>TC_ERROR||q.b<100||q.b>10000||q.c>10000)a.result=TC_INVALID;else{tio_hint_usable(&c->th,c->phase==TC_LIVE||c->phase==TC_COUNTDOWN||c->phase==TC_CAPTURING||c->phase==TC_SAVED,q.a==TC_LIVE||q.a==TC_COUNTDOWN||q.a==TC_CAPTURING||q.a==TC_SAVED,now);c->phase=q.a;c->zoom=q.b;c->remaining=q.c;if(tn_lvgl_widgets().idle(NULL))render_status(c);}}
+  if(q.op==TC_STATE){if(q.a>TC_ERROR||q.b<100||q.b>10000||q.c>10000)a.result=TC_INVALID;else{tio_hint_usable(&c->th,c->phase==TC_LIVE||c->phase==TC_COUNTDOWN||c->phase==TC_CAPTURING||c->phase==TC_SAVED,q.a==TC_LIVE||q.a==TC_COUNTDOWN||q.a==TC_CAPTURING||q.a==TC_SAVED,now);c->phase=q.a;c->unconfirmed=false;c->zoom=q.b;c->remaining=q.c;if(tn_lvgl_widgets().idle(NULL))render_status(c);}}
   if(q.op==TC_CLOSE)close_page(c);
  }else if(q.op==TC_BEGIN){a.result=tc_begin(c->frame,q.seq,q.a&65535,q.a>>16,q.b>>24,q.b&0xffffff,q.c,now);}
  else if(q.op==TC_CHUNK){if(q.b||q.c)a.result=TC_INVALID;else a.result=tc_chunk(c->frame,q.seq,q.a,q.data,q.length,now);}
