@@ -43,12 +43,25 @@ typedef struct {
   bool readback_err_once[2];
 } Fake;
 static Fake fk;
+/* The writes to storage in their order: L a layout file, K a layout file's magic zeroed, G the guard's record. The power can go
+ * at one of them (cut_at, counted from 1): before it, in the middle of it, or right after it. From then on nothing is read or
+ * written. */
+enum { CUT_NONE, CUT_BEFORE, CUT_TORN, CUT_AFTER };
+static struct { char order[16]; unsigned n, cut_at, cut; bool gone; } power;
+static unsigned next_write(char what)
+{
+  if (power.gone) return CUT_BEFORE;
+  if (power.n < sizeof power.order - 1) power.order[power.n++] = what;
+  if (!power.cut || power.n != power.cut_at) return CUT_NONE;
+  power.gone = true;
+  return power.cut;
+}
 static int f_read(void *ctx, unsigned bank, uint8_t *p, size_t cap)
 {
   Fake *f = ctx;
   CHECK(bank < 2 && cap == TB_FILE_READ);
   f->reads[bank]++;
-  if (f->unreadable[bank] || (f->unreadable_at[bank] && f->reads[bank] == f->unreadable_at[bank])) return TB_IO_ERROR;
+  if (power.gone || f->unreadable[bank] || (f->unreadable_at[bank] && f->reads[bank] == f->unreadable_at[bank])) return TB_IO_ERROR;
   if (f->readback_err_once[bank]) { f->readback_err_once[bank] = false; return TB_IO_ERROR; }
   if (f->len[bank] < 0) return TB_IO_ABSENT;
   size_t n = (size_t)f->len[bank] < cap ? (size_t)f->len[bank] : cap;
@@ -60,7 +73,9 @@ static bool f_write(void *ctx, unsigned bank, const uint8_t *p, size_t n)
   Fake *f = ctx;
   CHECK(bank < 2 && n >= 16 && n <= TB_FILE_MAX);
   f->writes[bank]++;
-  int m = f->write_mode[bank];
+  unsigned cut = next_write('L');
+  if (cut == CUT_BEFORE) return false;
+  int m = cut == CUT_TORN ? W_TORN : f->write_mode[bank];
   f->write_mode[bank] = W_OK;
   if (m == W_FAIL_OPEN) return false;
   if (m == W_TORN) { memcpy(f->data[bank], p, n / 2); f->len[bank] = (int)(n / 2); return false; }
@@ -77,7 +92,9 @@ static bool f_kill(void *ctx, unsigned bank)
   f->kills[bank]++;
   if (f->kill_fails) return false;
   if (f->len[bank] < 0) return true;
-  for (int i = 0; i < 4 && i < f->len[bank]; i++) f->data[bank][i] = 0;
+  unsigned cut = next_write('K');
+  if (cut == CUT_BEFORE) return false;
+  for (int i = 0; i < (cut == CUT_TORN ? 2 : 4) && i < f->len[bank]; i++) f->data[bank][i] = 0;
   return true;
 }
 static void *f_alloc(void *ctx, size_t n) { Fake *f = ctx; f->allocs++; f->live++; if (f->live > f->max_live) f->max_live = f->live; CHECK(n == TB_FILE_READ); return malloc(n); }
@@ -139,6 +156,7 @@ static bool used_put(void *ctx, unsigned lay) { (void)ctx; (void)lay; return tru
 static bool used_reset(void *ctx) { (void)ctx; return true; }
 static const TBCfgGuard in_use = {NULL, true, true, 0, used_layout, used_put, used_reset};
 static const TBCfgGuard *guard = &in_use;
+static const TBCfgGuard *real_guard(void);   /* board_v2_cfg_guard.inc: the start's own, as it stands now */
 
 /* ---- the session driver ---- */
 static TBCfgBlock *blk;
@@ -157,6 +175,7 @@ static unsigned op(unsigned o, uint32_t sid, uint32_t a, uint32_t b, uint32_t c,
   CHECK(w >= TB_CFG_WIRE_MIN && w <= TB_CFG_WIRE_MAX);
   size_t u = tb_cfg_unwrap(wire, w, back, sizeof back, false);
   CHECK(u == k && tb_cfg_decode(back, u, &d, false));
+  if (guard != &in_use) guard = real_guard();   /* new for each message */
   TBCfgEnv e = {now_ms, o == TB_OP_QUERY ? random_token : 0, gate, ota, guard};
   /* The getter's record must not change under a CHUNK. */
   size_t gl; uint32_t gs; size_t dl; const uint8_t *def = tb_strip_default(&dl);

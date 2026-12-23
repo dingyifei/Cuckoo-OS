@@ -26,7 +26,7 @@ extern void fm_language_changed(void),fm_sync(void *);
 #if TIO_BOARD_STORE
 /* The board's stored record: its block, its two exports, its file I/O and the board message family. Everything of it in this
  * file sits inside #if TIO_BOARD_STORE, which also marks the code that runs while the boot guard has the board off: a layout
- * can then still be read and replaced (tests/board_guard_gate_test.py lists its places). */
+ * can then still be read and removed (tests/board_guard_gate_test.py lists its places). */
 #include "../board-emu-v2/tb_cfg.h"
 /* The store's trace lines, as board.c's TLOG: with TB_TRACE 0 they are compiled out, text and all, and nothing of the store is
  * logged. A failed send reaches the phone as its result code. */

@@ -312,6 +312,46 @@ static bool send(unsigned op, uint32_t sid, uint32_t a, uint32_t b, uint32_t c, 
 }
 static const uint8_t *getrec(size_t *n, uint32_t *s) { return tio_board_record(n, s); }
 
+/* Starts of the glasses, one after the other, with the real guard and the real store on the same files. A start whose board has
+ * the fault ends right after the show; any other runs for 16 minutes with the phone connected and is then switched off.
+ * One letter a start: S the stored layout, B the built-in one, - no board of ours; small when the start ended early. */
+enum { NO_FAULT, LAYOUT_DRAWN, LAYOUT_CHECKED, BOARD };
+static char one_start(unsigned fault)
+{
+  size_t n, dn; uint32_t s;
+  power_off();
+  now_ms = 28000;
+  bool on = decide(), stored = false, early = false;
+  if (on) {
+    tio_board_record_prepare();
+    stored = getrec(&n, &s) != tb_strip_default(&dn);
+    early = fault == BOARD || (fault == LAYOUT_DRAWN && stored) || (fault == LAYOUT_CHECKED && records_checked);
+  }
+  if (!early)
+    for (int i = 0; i < 16 * 60; i++) {
+      now_ms += 1000;
+      if (timer.user) timer.callback(&timer);
+      if (guard_timer.user) guard_timer.callback(&guard_timer);
+    }
+  return !on ? '-' : stored ? early ? 's' : 'S' : early ? 'b' : 'B';
+}
+static bool starts_are(unsigned fault, const char *want)
+{
+  char got[32] = "";
+  for (unsigned i = 0; want[i]; i++) got[i] = one_start(fault);
+  if (strcmp(got, want)) printf("  starts %s, expected %s\n", got, want);
+  return !strcmp(got, want);
+}
+/* A whole send of a record of at most 208 bytes; COMMIT's reply in *a. */
+static bool send_layout(const uint8_t *r, size_t n, TBCfgPacket *a)
+{
+  uint32_t crc = tb_cfg_crc32(r, n);
+  if (!send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, a) || a->result != TB_R_OK) return false;
+  uint32_t gen = a->a;
+  return send(TB_OP_BEGIN, TOK, (uint32_t)n, crc, gen, NULL, 0, a) && a->result == TB_R_OK &&
+         send(TB_OP_CHUNK, TOK, 0, 0, 0, r, n, a) && a->result == TB_R_OK && send(TB_OP_COMMIT, TOK, (uint32_t)n, crc, 0, NULL, 0, a);
+}
+
 /* --replay FRAMES [SEED] [--ota-from N] [--then FRAMES2 ...]: the harness's expected trace. Boots with SEED's bank files
  * (none: a fresh partition), makes the controller as the first board show does (TB_CFG_EARLY_CONTROL 1; with 0 the first
  * message makes it), then feeds every payload of FRAMES/payloads.bin through tb_cfg_message at its t_rel_s (frames.tsv),
@@ -410,7 +450,7 @@ int main(int argc, char **argv)
 
   /* A transfer through tb_cfg_message (test token off: tap_random 77), the reply built in the block's area. */
   CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.sid == TOK && a.a == 4 && a.b == n1);
-  CHECK(a.c == (1024u | 2u << 16));   /* the most a record may have, and the record version; the length has b to itself */
+  CHECK(a.c == (1024u | 2u << 16 | 1u << 26));   /* the most a record may have, the record version, and the guard's count: this start's mark */
   CHECK(reply_from == find()->board->reply + TB_CFG_RAW_MAX && host_boots == 1);
   uint32_t crc = tb_cfg_crc32(r2, n2);
   CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 4, NULL, 0, &a) && a.result == TB_R_OK);
@@ -532,7 +572,7 @@ int main(int argc, char **argv)
   /* A random number 0 gives token 1, and it is accepted: 0 would be "no token". */
   reset(); host_random = 0;
   CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.sid == 1);
-  CHECK(a.a == 0 && a.b == 0 && a.c == (1024u | 2u << 16));
+  CHECK(a.a == 0 && a.b == 0 && a.c == (1024u | 2u << 16 | 1u << 26));
   CHECK(send(TB_OP_GET, 1, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && a.b == 0);
   CHECK(send(TB_OP_GET, 0, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_SESSION);
 #endif
@@ -577,17 +617,51 @@ int main(int argc, char **argv)
     CHECK(board_reads == (aside ? 0u : 2u) && records_checked == (aside ? 0u : 1u) && (aside ? p == def && s == 0 : n == n1 && !memcmp(p, r1, n1) && s != 0));
   }
 
-  /* The boot guard has the board off: a send, GET and RESET work, so a layout that switched the board off can be read, replaced
-   * and removed. Nothing stored is checked on such a start. */
+  /* The boot guard has the board off: the layout that may have switched it off can be read and removed, and no other is taken.
+   * Nothing is checked on such a start, and a RESET gives the board one try at the next one. */
   reset_undecided(); seed_guard(TBG_K, TBG_OFF_CRASH, 0, 0, TBG_LAY_SUSPENDED); seed(0, r1, n1, 3); CHECK(!decide());
   crc = tb_cfg_crc32(r2, n2);
   CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.a == 3);
-  CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 3, NULL, 0, &a) && a.result == TB_R_OK);
-  CHECK(send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, n2, &a) && a.result == TB_R_OK);
-  CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_OK && a.a == 4);
-  CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && a.length == n2 && !memcmp(a.data, r2, n2));
-  CHECK(send(TB_OP_RESET, TOK, 0, 0, 4, NULL, 0, &a) && a.result == TB_R_OK && a.a == 5);
-  CHECK(records_checked == 1 && getrec(&n, &s) == def && s == 0);   /* the one record sent */
+  CHECK(a.b == (n1 | 1u << 16 | 1u << 17) && a.c == (1024u | 2u << 16 | 1u << 24 | 3u << 26));   /* set aside, not on; off after crashes, count 3 */
+  CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 3, NULL, 0, &a) && a.result == TB_R_BLOCKED && a.a == 1);
+  CHECK(send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, n2, &a) && a.result == TB_R_ORDER);
+  CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && a.a == 1);
+  CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && a.length == n1 && !memcmp(a.data, r1, n1));
+  CHECK(board_writes == 0 && guard_writes == 0);
+  CHECK(send(TB_OP_RESET, TOK, 0, 0, 3, NULL, 0, &a) && a.result == TB_R_OK && a.a == 4);
+  CHECK(board_writes == 1 && guard_writes == 1 && board_kills == 1 && memcmp(files[3][0].bytes, "TBF1", 4));
+  CHECK(records_checked == 0 && getrec(&n, &s) == def && s == 0);
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.b == 1u << 17 && a.c == (1024u | 2u << 16 | 2u << 26));   /* back at the next start */
+  CHECK(starts_are(NO_FAULT, "BB"));
+
+  /* Without anyone at the phone. A layout that ends each start it is drawn or checked on: three starts, then the built-in layout
+   * for good, and never without the board. The layout stays in its file. */
+  for (unsigned fault = LAYOUT_DRAWN; fault <= LAYOUT_CHECKED; fault++) {
+    reset_undecided(); seed_guard(0, 0, 0, 0, TBG_LAY_NONE); seed(0, r1, n1, 3);
+    CHECK(starts_are(fault, "sssBBBBBBBBBBBBBBBBB"));
+    TBGRecord g = guard_file();
+    CHECK(g.layout == TBG_LAY_SUSPENDED && g.count == 0 && !g.off && files[3][0].len == (int)(n1 + 16) && !memcmp(files[3][0].bytes + 12, r1, n1));
+    /* The phone hears it, sends another layout, and that one is in use from now on. The bad one is not even checked again. */
+    CHECK(one_start(fault) == 'B' && send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.b == (n1 | 1u << 16) && getrec(&n, &s) == def);
+    CHECK(send_layout(r2, n2, &a) && a.result == TB_R_OK && a.a == 4);
+    p = getrec(&n, &s); CHECK(n == n2 && !memcmp(p, r2, n2) && s != 0);
+    CHECK(memcmp(files[3][0].bytes, "TBF1", 4) && starts_are(NO_FAULT, "SSS") && records_checked == 1);
+    /* Sent again, the bad one gets three starts, as the first time, and a RESET ends it for good. */
+    CHECK(send_layout(r1, n1, &a) && a.result == TB_R_OK && starts_are(fault, "sssB"));
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && send(TB_OP_RESET, TOK, 0, 0, a.a, NULL, 0, &a) && a.result == TB_R_OK);
+    CHECK(getrec(&n, &s) == def && starts_are(fault, "BBBB") && guard_file().layout == TBG_LAY_NONE);
+  }
+  /* A board that fails with any layout: four starts with a layout stored and three without, then RayNeo's dashboard, with the
+   * guard's two tries after three clean starts each. */
+  reset_undecided(); seed_guard(0, 0, 0, 0, TBG_LAY_NONE); seed(0, r1, n1, 3);
+  CHECK(starts_are(BOARD, "sssb---b---b--------"));
+  reset_undecided(); seed_guard(0, 0, 0, 0, TBG_LAY_NONE);
+  CHECK(starts_are(BOARD, "bbb---b---b---------"));
+  /* A layout that works stays, and so does the built-in one. The guard's record is written twice a start, mark and clear. */
+  reset_undecided(); seed_guard(0, 0, 0, 0, TBG_LAY_USED); seed(0, r1, n1, 3);
+  CHECK(starts_are(NO_FAULT, "SSSSSSSSSS") && guard_writes == 1 && board_writes == 0);   /* the clear; the mark came before the count */
+  reset_undecided(); seed_guard(0, 0, 0, 0, TBG_LAY_NONE);
+  CHECK(starts_are(NO_FAULT, "BBBBBBBBBB") && guard_writes == 1 && board_writes == 0);
 
   /* The gate closes in the middle of a transfer: the PIN lock, then the OTA status a cancelled update leaves, with the OTA byte
    * already clear. Nothing goes on while it is closed, and nothing is lost: open again before the token's 120 s, the transfer

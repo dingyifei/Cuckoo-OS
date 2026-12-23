@@ -12,7 +12,7 @@ that stock can reach with the tail unarmed and asserts that each is
   report   an explicitly listed statement that asks whether the board is off (tb_guard_off()), to tell the phone;
   data     an explicitly listed store or declaration with no call (each with its reason);
   store    the stored layout (#if TIO_BOARD_STORE), which must also work while the board is off: a layout that switched it
-           off can then be read, replaced and removed. Only at the places listed in STORE_PLACES, with exactly the calls
+           off can then be read and removed. Only at the places listed in STORE_PLACES, with exactly the calls
            listed there, and without a call that asks whether the board is on. Everything else of it is file scope in the two
            files of the list, and only the listed functions can be reached from another file.
 

@@ -353,7 +353,12 @@ static inline void tb_cfg_expire(TBCfgBlock *b, uint32_t now)
 }
 
 /* One request that passed the codec. env: the time, the token a QUERY issues (nonzero), the gate, the OTA byte and the guard.
- * The reply is built in *a; a GET reply's data points into the active slot. */
+ * The reply is built in *a; a GET reply's data points into the active slot. Three replies say more than their result:
+ *   QUERY    a the generation, b the stored layout's length (0..15) and tbg_report's bits 16 to 18, c the cap (0..15), the record
+ *            version (16..23) and tbg_report's bits 24 to 31;
+ *   BLOCKED  a = 1: the board doesn't run on this start, so no layout is taken (BEGIN and COMMIT: the one stored may be what
+ *            switched it off). a = 0: the gate or an update;
+ *   STORAGE  b = 0: nothing was stored. 1: not known. 2: the layout file is done and the guard's record is not; a repeat is safe. */
 typedef struct { uint32_t now, token; bool gate, ota; const TBCfgGuard *g; } TBCfgEnv;
 static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCfgEnv *e, const TBCfgIO *io, TBCfgPacket *a)
 {
@@ -363,6 +368,7 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
   tb_cfg_expire(b, e->now);
   if (!e->gate) { a->result = TB_R_BLOCKED; return; }
   if (e->ota && (q->op == TB_OP_BEGIN || q->op == TB_OP_COMMIT || q->op == TB_OP_RESET)) { a->result = TB_R_BLOCKED; return; }
+  if (!e->g->on && (q->op == TB_OP_BEGIN || q->op == TB_OP_COMMIT)) { a->result = TB_R_BLOCKED; a->a = 1; return; }
   if (q->op == TB_OP_QUERY) {
     if (q->sid) { a->result = TB_R_INVALID; return; }
     if (!b->ready) (void)tb_cfg_open(b, io, e->g, NULL);   /* QUERY reloads only while not ready */
@@ -375,8 +381,8 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
     s->issued = e->now;
     a->sid = s->token;
     a->a = b->file_gen;
-    a->b = (uint32_t)tb_cfg_active_len(b);
-    a->c = TB_CFG_CAP | (uint32_t)TB_REC_VERSION << 16;
+    a->b = (uint32_t)tb_cfg_active_len(b) | (e->g->report & (TBG_REP_SUSPENDED | TBG_REP_NOT_ON | TBG_REP_UNKNOWN));
+    a->c = TB_CFG_CAP | (uint32_t)TB_REC_VERSION << 16 | (e->g->report & 0xff000000u);
     return;
   }
   if (!s->token || q->sid != s->token) { a->result = TB_R_SESSION; return; }
@@ -426,8 +432,20 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
       size_t off = 0;
       unsigned code = tb_record_check(rec, s->total, 0, &off);
       if (code) { a->result = TB_R_RECORD; a->a = code; a->b = (uint32_t)off; return; }
-      bool unknown = false;
+      bool unknown = false, unchecked = b->hold != 0;
       if (tb_cfg_save(b, io, s->bank, s->total, &unknown) != TB_R_OK) { a->result = TB_R_STORAGE; a->b = unknown ? 1u : 0u; return; }
+      /* The order, here and in RESET: the layout file first, the guard's record second. If the power goes between the two, a
+       * layout that was set aside stays set aside, and the phone, which got no answer, asks and sends again. The other way round
+       * the layout that was set aside would be in use again. */
+      if (!e->g->put(e->g->ctx, TBG_LAY_USED)) {   /* stored, but not in use on this start; commit_sid isn't set, so a repeat isn't answered as good */
+        b->hold = 1;
+        a->result = TB_R_STORAGE; a->a = b->file_gen; a->b = 2;
+        return;
+      }
+      b->hold = 0;
+      /* Last: what the other bank holds was not checked on this start and may be the layout that was set aside. A load with the
+       * check would check it again as the older record, so its magic is zeroed. If that fails, the guard still counts. */
+      if (unchecked) (void)io->kill(io->ctx, s->bank ^ 1u);
       s->state = TB_SS_COMMITTED;
       s->commit_sid = q->sid;
       s->commit_seq = q->seq;
@@ -448,14 +466,17 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
       return;
     }
     case TB_OP_RESET: {
-      if (!b->ready) { a->result = TB_R_STORAGE; return; }
+      if (!b->ready || !e->g->known) { a->result = TB_R_STORAGE; return; }   /* without the guard's record nothing is written */
       if (q->c != b->file_gen) { a->result = TB_R_SESSION; return; }
       tb_cfg_end_transfer(b);
       if (s->state == TB_SS_COMMITTED) s->state = TB_SS_IDLE;
-      bool unknown = false;
-      if (tb_cfg_save(b, io, tb_cfg_save_bank(b), 0, &unknown) != TB_R_OK) { a->result = TB_R_STORAGE; a->b = unknown ? 1u : 0u; return; }
+      bool unknown = false, unchecked = b->hold != 0;
+      unsigned bank = tb_cfg_save_bank(b);
+      if (tb_cfg_save(b, io, bank, 0, &unknown) != TB_R_OK) { a->result = TB_R_STORAGE; a->b = unknown ? 1u : 0u; return; }
       s->commit_sid = 0;   /* A late copy of a COMMIT from before the RESET is no longer a repeat */
       a->a = b->file_gen;
+      if (!e->g->reset(e->g->ctx)) { a->result = TB_R_STORAGE; a->b = 2; return; }   /* the order: see COMMIT */
+      if (unchecked) (void)io->kill(io->ctx, bank ^ 1u);
       return;
     }
     default:
