@@ -304,15 +304,16 @@ static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
 @end
 @interface TIOBoardCanvasCell:UIControl
 @property(nonatomic) TBBlock place;
+/* The name in this font, or a smaller one where one of its words would not fit in a cell of this width and break. */
+- (void)fit:(CGFloat)width font:(UIFont *)font;
 @end
-@implementation TIOBoardCanvasCell
+@implementation TIOBoardCanvasCell{UILabel *_name;}
 - (instancetype)initWithPage:(const TIOBoardPage *)page place:(TBBlock)place block:(BOOL)filled{
  if(!(self=[super initWithFrame:CGRectZero]))return nil;
  _place=place;self.backgroundColor=TIODesignColor(TIODesignColorBgSunken);self.layer.cornerRadius=TIORadiusSM;self.layer.cornerCurve=kCACornerCurveContinuous;
  UIView *inside;
  if(filled){
-  UILabel *name=[UILabel new];name.text=TIOBoardBlockName(place.type,place.arg);name.font=TIODesignFont(TIODesignTextStyleFootnote);name.adjustsFontForContentSizeCategory=YES;
-  name.textColor=TIODesignColor(TIODesignColorLabel);name.textAlignment=NSTextAlignmentCenter;name.numberOfLines=3;inside=name;
+  _name=[UILabel new];_name.text=TIOBoardBlockName(place.type,place.arg);_name.textColor=TIODesignColor(TIODesignColorLabel);_name.textAlignment=NSTextAlignmentCenter;_name.numberOfLines=3;inside=_name;
  }else{
   UIImageView *plus=[[UIImageView alloc]initWithImage:[UIImage systemImageNamed:@"plus" withConfiguration:[UIImageSymbolConfiguration configurationWithTextStyle:UIFontTextStyleFootnote]]];
   plus.tintColor=TIODesignColor(TIODesignColorLabelSecondary);plus.contentMode=UIViewContentModeCenter;inside=plus;
@@ -323,6 +324,11 @@ static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
  self.isAccessibilityElement=YES;self.accessibilityTraits=UIAccessibilityTraitButton;self.accessibilityLabel=TIOBoardCellSpoken(page,place.row,place.col);
  self.accessibilityIdentifier=[NSString stringWithFormat:@"board-cell-%u-%u",place.row,place.col];
  return self;
+}
+- (void)fit:(CGFloat)width font:(UIFont *)font{
+ CGFloat room=floor(width-2*TIOSpace1),size=font.pointSize;if(!_name||room<=0)return;
+ for(NSString *word in [_name.text componentsSeparatedByString:@" "])while(size>1&&[word sizeWithAttributes:@{NSFontAttributeName:font}].width>room){size-=.5;font=[font fontWithSize:size];}
+ if(![_name.font isEqual:font])_name.font=font;
 }
 - (void)setHighlighted:(BOOL)highlighted{[super setHighlighted:highlighted];self.backgroundColor=TIODesignColor(highlighted?TIODesignColorAccentSoft:TIODesignColorBgSunken);}
 @end
@@ -348,8 +354,8 @@ static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
 }
 - (void)layoutSubviews{
  [super layoutSubviews];if(!_grid.cols)return;
- CGFloat w=(self.bounds.size.width+TIOSpace2)/_grid.cols,h=(self.bounds.size.height+TIOSpace2)/_grid.rows;
- for(TIOBoardCanvasCell *c in _cells)c.frame=CGRectMake(c.place.col*w,c.place.row*h,c.place.cols*w-TIOSpace2,c.place.rows*h-TIOSpace2);
+ CGFloat w=(self.bounds.size.width+TIOSpace2)/_grid.cols,h=(self.bounds.size.height+TIOSpace2)/_grid.rows;UIFont *font=TIODesignFontForTraits(TIODesignTextStyleFootnote,self.traitCollection);
+ for(TIOBoardCanvasCell *c in _cells){c.frame=CGRectMake(c.place.col*w,c.place.row*h,c.place.cols*w-TIOSpace2,c.place.rows*h-TIOSpace2);[c fit:c.frame.size.width font:font];}
 }
 @end
 

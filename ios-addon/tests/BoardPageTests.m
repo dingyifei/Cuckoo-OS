@@ -6,6 +6,7 @@
 // - pages move by hand and by VoiceOver, across Main, never more than three on a side; delete asks only for a page with blocks;
 // - a page, a question or a list of choices that was opened for a draft that somebody else has replaced since does nothing;
 // - at the largest text sizes the cells of a page are rows, and the line and the button stand among the rows;
+// - at the text sizes below those no word of a block's name is broken in its cell;
 // - leaving the page and the background write the draft;
 // - with the real link (BoardLink.m) on made-up glasses: opening asks and reads once, nothing is sent without a press, and nothing at all to
 //   glasses that take no layout; a press sends once and the rows are off meanwhile; leaving cancels, a swipe back that is let go does not;
@@ -17,6 +18,14 @@
 static NSMutableArray<NSString *> *Told;   /* what VoiceOver was told */
 static void Tell(UIAccessibilityNotifications what,id words){(void)what;[Told addObject:[words description]];}
 #define UIAccessibilityPostNotification Tell
+/* Mac Catalyst draws every text size as the default one, so the text sizes below the accessibility ones are made here. */
+#import "../TIODesign.h"
+static double Larger=1;
+static UIFont *Enlarged(UIFont *f){return Larger==1?f:[f fontWithSize:f.pointSize*Larger];}
+static UIFont *FontNow(TIODesignTextStyle style){return Enlarged(TIODesignFont(style));}
+static UIFont *FontFor(TIODesignTextStyle style,UITraitCollection *t){return Enlarged(TIODesignFontForTraits(style,t));}
+#define TIODesignFont FontNow
+#define TIODesignFontForTraits FontFor
 #include "../BoardUI.m"
 static unsigned Checks;
 #define CHECK(x) do{Checks++;if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();}}while(0)
@@ -200,6 +209,33 @@ static void SidePage(void){
  // The name, and a grid that shows none.
  Tap(@"name");CHECK(Titles().count==9&&[Titles()[0] isEqual:@"None"]&&List().model.current==1);Choose(@"Work");CHECK([Value(@"name") isEqual:@"Work"]&&Now().left[1].title==TB_TITLE_WORK);
  Back();CHECK(Hub.topViewController==Home&&Lens().pos==-1&&[Value(@"page-left-1") isEqual:@"Work"]&&[Label(@"page-left-1") isEqual:@"Left 1, 2 × 4, 5 blocks"]&&!Questions);
+}
+
+/* On the narrowest and a common phone, at the default text size and at the two largest ones below the accessibility sizes, no word of a block's
+ * name is broken and no name is cut off. */
+static void Names(void){
+ static const double sizes[]={1,15.9/13,17.3/13};static const int widths[]={311,338};
+ for(int zh=0;zh<2;zh++){
+  TIOSetUILanguageOverride(zh?@"zh":@"en");
+  for(unsigned s=0;s<3;s++)for(unsigned w=0;w<2;w++)for(unsigned grid=0;grid<TB_GRID_COUNT;grid++)for(unsigned type=0;type<=TB_BLK_ACTION;type++)for(unsigned arg=0;arg<=TB_APP_LIST;arg++){
+   if(!TIOBoardBlockName(type,arg).length||(tio_board_is_info(type)&&arg))continue;
+   TIOBoardPage page={.grid=(uint8_t)grid};if(!tio_board_choose(&page,0,0,type,arg))continue;
+   Larger=sizes[s];TIOBoardCanvas *canvas=[TIOBoardCanvas new];[canvas showPage:&page];canvas.frame=CGRectMake(0,0,widths[w],canvas.intrinsicContentSize.height);[canvas layoutIfNeeded];
+   TIOBoardCanvasCell *cell=canvas.accessibilityElements.firstObject;UILabel *name=cell.subviews.firstObject;[cell layoutIfNeeded];CHECK([name.text isEqual:TIOBoardBlockName(type,arg)]);
+   NSDictionary *font=@{NSFontAttributeName:name.font};CGSize room=name.bounds.size;
+   for(NSString *word in [name.text componentsSeparatedByString:@" "])if([word sizeWithAttributes:font].width>room.width){fprintf(stderr,"%s: %.1f in %.1f, grid %u, %d pt wide, text %.1f\n",word.UTF8String,[word sizeWithAttributes:font].width,room.width,grid,widths[w],13*Larger);CHECK(NO);}
+   CGFloat high=[name.text boundingRectWithSize:CGSizeMake(room.width,CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin attributes:font context:nil].size.height;CHECK(high<=3*name.font.lineHeight+1&&high<=cell.bounds.size.height);
+   CHECK(name.font.pointSize>=9&&name.font.pointSize<=13*Larger+.1);
+  }
+ }
+ TIOSetUILanguageOverride(@"en");
+ // The built-in Left 1: larger text stays larger, and a name that fits keeps the full size. With the page open the names follow the text size.
+ TIOBoardLayout l=BuiltIn();TIOBoardCanvas *canvas=[TIOBoardCanvas new];canvas.frame=CGRectMake(0,0,311,200);
+ for(int large=0;large<3;large++){
+  Larger=large==1?sizes[2]:1;[canvas showPage:&l.left[1]];[canvas traitCollectionDidChange:nil];[canvas layoutIfNeeded];
+  for(TIOBoardCanvasCell *c in canvas.accessibilityElements){UILabel *name=c.subviews.firstObject;CGFloat pt=name.font.pointSize;CHECK(large==1?pt>13&&pt<17.4:pt==13);if([name.text isEqual:@"Focus"])CHECK(fabs(pt-13*Larger)<.01);}
+ }
+ Larger=1;
 }
 
 /* Every list of the new page is whole, or the question counted it. */
@@ -553,7 +589,7 @@ static void InPlace(void){
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-page-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  Defaults=[Settings new];
- FirstPage();SidePage();Grid();Main();Controls();Pages();AddAndMove();Undo();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();Others();LargestText();Picture();InPlace();Kept();
+ FirstPage();SidePage();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();Others();LargestText();Picture();InPlace();Kept();
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];
  printf("PASS: Dashboard, Main, side pages, block chooser and picture on the draft (%u checks)\n",Checks);
 }return 0;}
