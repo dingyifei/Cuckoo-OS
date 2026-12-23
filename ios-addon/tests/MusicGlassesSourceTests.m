@@ -427,6 +427,25 @@ int main(int argc,char **argv){@autoreleasepool{
  printf("P1-1 empty page: PAUSE, NEXT, PREV quiet %d; PLAY shows the page again %d\n",quietKeys,playReopens);
  assert(quietKeys&&playReopens);Stopped=NO;BridgeActive=NO;
 
+ // P1-2: the feed only pauses under a song's page. A key can't reach the iPhone then and says so on the phone's page for 3 s; a press on the dark
+ // page (RESUME) opens the page again as it is, and turns "Show on glasses" on as ever. The card doesn't take the song's place either way.
+ {
+  void (^key)(unsigned)=^(unsigned e){((TMMusicBridge *)[player valueForKey:@"bridge"]).command(@{@"event":@(e),@"request":@210});Spin(.05);};
+  BridgeActive=Awake=YES;Publish(@"Paused under it",180000,0,YES);Publish(@"Paused under it",180000,900,NO);Stopped=YES;clear();
+  for(NSNumber *e in @[@(TM_PLAY),@(TM_PAUSE),@(TM_NEXT),@(TM_PREV)]){
+   unsigned o=Opens+Reopens,c=Clocks;key(e.unsignedIntValue);
+   assert(Opens+Reopens==o&&Clocks==c+1&&!Remote.count&&clockSays(@"Paused under it")&&[player.status isEqual:TIOText(@"music.control.notReady")]);
+   OwnerTime+=3.1;assert([player.status isEqual:TIOText(@"music.anyApp.reconnecting")]);
+  }
+  unsigned o=Opens,r=Reopens;key(TM_RESUME);assert(Opens==o&&Reopens==r+1&&clockSays(@"Paused under it")&&![bridge.snapshot()[@"playing"] boolValue]&&player.glasses);
+  // The page was closed: nothing is kept there, so Music opened on the glasses shows the card, as before.
+  BridgeActive=NO;o=Opens;key(TM_RESUME);assert(Opens==o+1&&clockSays(TIOText(@"music.anyApp.idleTitle")));
+  // The song is back, and then the glasses say that nothing plays: PLAY shows the card again.
+  Stopped=NO;Publish(@"Paused under it",180000,900,YES);assert(clockSays(@"Paused under it"));Awake=NO;clear();
+  o=Opens+Reopens;key(TM_PLAY);assert(Opens+Reopens==o+1&&clockSays(TIOText(@"music.anyApp.idleTitle")));Awake=YES;BridgeActive=NO;
+  puts("P1-2 keys while the feed only pauses: the page keeps its song: PASS");
+ }
+
  // Home's Music tile follows the glasses song: a playing
  // feed song reads playing, a paused one paused; the empty page, a stopped feed and the test bench's demo song read nothing.
  Publish(@"Tile song",200000,0,YES);BOOL tilePlaying=[[player valueForKey:@"hubFacts"] isEqual:@{@"musicPlaying":@YES}];

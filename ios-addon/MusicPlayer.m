@@ -99,10 +99,12 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    [s noteClosed:event==TM_VIEW_CLOSED&&[q[@"result"] unsignedIntValue]==TM_OK];
    if(event==TM_VIEW_CLOSED){++s->_viewRevision;s->_resumePending=NO;return;}
    // Where a lens key goes: the test bench's demo song; RESUME opens the page; a song from the glasses (any app) goes back to the
-   // glasses as an AMS Remote Command; on the empty page PLAY shows the page again and the other keys do nothing.
+   // glasses as an AMS Remote Command; while the feed only pauses no command can go out, and a note on the phone says so; on the
+   // empty page PLAY shows the page again and the other keys do nothing.
    if(s->_demo)[s demoEvent:event];
    else if(event==TM_RESUME)[s resumeFromGlasses];
    else if(s->_fromGlasses)[s glassesKey:event];
+   else if([s keepsSong])[s noteNotSent:NO];
    else if(event==TM_PLAY)[s resumeFromGlasses];
    // Even when stock handles the control, acknowledge the request id on the next clock.
    if(event>=TM_PLAY&&event<=TM_PREV&&s->_bridge.active)[s->_bridge changed];
@@ -157,7 +159,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (BOOL)glassesSource{return _fromGlasses;}
 - (double)duration{return [_state[@"duration_ms"] doubleValue]/1000;}
 - (NSString *)status{
- if(_controlNote&&_fromGlasses&&[self ownerTime]<_controlNoteUntil)return _controlNote;   // the last command's answer, for a few seconds
+ if(_controlNote&&(_fromGlasses||[self keepsSong])&&[self ownerTime]<_controlNoteUntil)return _controlNote;   // the last command's answer, for a few seconds
  if(!_state){
   // The empty page: a firmware stage that blocks it says so. Where the glasses can feed the page: reconnecting while the feed is
   // stopped, else the hint to play something. Glasses that cannot feed it (no media caps, or the switch off) read "Nothing
@@ -250,7 +252,9 @@ static BOOL Standing(NSDictionary *song){return [song[@"playing"] boolValue]&&![
  if(!_resumePending)return NO;_resumePending=NO;
  if(_resumeRevision!=_revision||_resumeViewRevision!=_viewRevision)return NO;
  _glasses=YES;[NSUserDefaults.standardUserDefaults setBool:YES forKey:@"TurboMusicGlassesV1"];
- [self showOnGlasses];return YES;
+ if([self keepsSong]&&![TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue])[_bridge reopen];   // the page lights up again with the song that it has
+ else [self showOnGlasses];
+ return YES;
 }
 - (NSTimeInterval)ownerTime{return TMPlayerUptime();}
 static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];}
@@ -286,8 +290,11 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
 /* The glasses said that nothing plays. No song is not enough for that: a lost link and a feed that only pauses give none either, and the page
  * keeps what it has then (heldPage). */
 - (BOOL)nothingPlays{return TIOMediaSourceAvailable()&&(TIOMediaNowPlaying()||[TIOMediaSwitchStatus()[@"noSong"] boolValue]);}
+/* The feed only pauses under a page that is up: the page still has its song, and the empty card must not take its place. With the page closed
+ * there is nothing to keep, and an old song would come up. */
+- (BOOL)keepsSong{return _held&&_bridge.active&&![self nothingPlays];}
 - (void)applyIdle{
- if(_state)[self beginTrack:nil];
+ if(_state){[self beginTrack:nil];_controlNote=nil;}   // an earlier command's answer goes with its song
  _fromGlasses=NO;_state=nil;_sample=(TMClockSample){.at=TMPlayerUptime()};_fetchedAt=_sample.at;if(!_lyrics)_lyrics=[self idleLyrics];[self renewOwnLine];_status=nil;
  if(![self finishResume]&&[self nothingPlays])[self offerToPage];
 }
@@ -405,7 +412,9 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  uint8_t command=event==TM_PLAY?TMQ_RC_PLAY:event==TM_PAUSE?TMQ_RC_PAUSE:event==TM_NEXT?TMQ_RC_NEXT:event==TM_PREV?TMQ_RC_PREVIOUS:TMQ_RC_PROBE;
  if(command==TMQ_RC_PROBE||TIOMediaRemoteSend(command,TMQ_FROM_LENS))return;
  // Not sent (a command still out, or no controls yet): a short note on the page, since the lens already showed the press.
- BOOL busy=[TIOMediaRemoteState()[@"busy"] boolValue];
+ [self noteNotSent:[TIOMediaRemoteState()[@"busy"] boolValue]];
+}
+- (void)noteNotSent:(BOOL)busy{
  _controlNote=TIOText(busy?@"music.control.busy":@"music.control.notReady");_controlNoteUntil=[self ownerTime]+3;[self controlChanged:nil];
 }
 /* TMG25 controls, the phone side of a glasses song. A phone button asks the remote link for

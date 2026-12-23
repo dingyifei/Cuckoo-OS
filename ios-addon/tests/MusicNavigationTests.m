@@ -491,6 +491,11 @@ static void ByItself(void){
  Route(MusicReply(TM_NEXT,TM_OK,3,GM->sid,GM->generation,0,502));assert(SpinUntil(2,^BOOL{return GM->event_ack==502;}));
  printf("L2 a stopped feed and a clock packet: '%s', playing %d, at %u ms\n",GM->title,GM->playing,GM->anchor_ms);
  assert(!strcmp(GM->title,"Kept")&&!GM->artist[0]&&GM->playing&&GM->anchor_ms>=800&&GM->anchor_ms<8000&&GM->duration_ms==42000&&GM->generation==gen&&MusicOps[TM_OPEN]==opens);
+ // PLAY in that state sends no card, and a press on the dark page lights it with the same song.
+ Route(MusicReply(TM_PLAY,TM_OK,3,GM->sid,GM->generation,0,520));assert(SpinUntil(2,^BOOL{return GM->event_ack==520;}));Spin(.4);
+ assert(!strcmp(GM->title,"Kept")&&GM->generation==gen&&MusicOps[TM_OPEN]==opens);
+ GM->awake=false;Route(MusicReply(TM_RESUME,TM_OK,1,GM->sid,GM->generation,0,521));assert(SpinUntil(3,^BOOL{return MusicOps[TM_OPEN]==opens+1&&GM->awake;}));Spin(.4);
+ assert(!strcmp(GM->title,"Kept")&&GM->generation==gen&&MusicOps[TM_OPEN]==opens+1);opens=MusicOps[TM_OPEN];
  // It is back, paused, and the page is dark by now: the clock packets still say the song that the page holds. The next word that nothing plays likewise.
  GM->awake=false;for(int k=0;k<2;k++){Feed(k?nil:@"Not shown",NO);Spin(.5);Route(MusicReply(TM_NEXT,TM_OK,1,GM->sid,GM->generation,0,503+k));
   assert(SpinUntil(2,^BOOL{return GM->event_ack==503u+k;})&&!strcmp(GM->title,"Kept")&&GM->generation==gen&&!GM->awake&&MusicOps[TM_OPEN]==opens);}
