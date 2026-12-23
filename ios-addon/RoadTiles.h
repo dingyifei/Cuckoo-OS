@@ -11,7 +11,8 @@ NSArray<NSArray<NSNumber *> *> *TIORoadTilesAlongRoute(NSArray *coords,unsigned 
 void TIORoadTilesExpire(NSURL *directory);
 typedef void(^TIORoadTileFetch)(NSURL *url,void(^done)(NSData *body)); // body nil on any failure; done may run on any queue
 // One trip's OpenFreeMap tiles saved on disk, so nearby roads keep drawing without cell signal.
-// Main-thread object, except -tile:, which only reads files. Downloads 4 at a time and retries failed tiles every retryAfter seconds.
+// Main-thread object, except -tile:, which only reads files. Downloads 4 at a time and retries failed tiles
+// after retryAfter seconds, and after up to ten times as long while none can be loaded.
 @interface TIORoadTileStore:NSObject
 - (instancetype)initWithDirectory:(NSURL *)directory fetch:(TIORoadTileFetch)fetch;
 - (void)want:(NSArray *)tiles urgent:(BOOL)urgent; // queue tiles not yet saved; urgent ones jump the queue

@@ -77,6 +77,21 @@ int main(void){@autoreleasepool{
  spin(^{return (BOOL)([far.status[@"downloading"] intValue]==0);},5);[far setValue:@4998 forKey:@"_downloads"];[far want:four urgent:YES];spin(^{return (BOOL)([far.status[@"failed"] intValue]==4&&[far.status[@"downloading"] intValue]==0);},5);assert(tries==5);
  none=NO;for(NSString *k in failedAt.allKeys)failedAt[k]=@([failedAt[k] doubleValue]-5);[far want:four urgent:YES];spin(^{return (BOOL)([far.status[@"saved"] intValue]==2);},5);
  assert([far.status[@"saved"] intValue]==2&&tries==7);spin(^{return (BOOL)(tries>7);},.1);assert(tries==7&&[far tile:four[0]]&&![far tile:four[3]]); // 5000 saved: that is the limit
+ // Nothing can be loaded for a long time: the pauses between the rounds grow, also when each try takes longer than the first pause. In both runs
+ // a pause that stays the same makes far more tries.
+ for(int slow=0;slow<2;slow++){
+  __block BOOL off=YES;__block unsigned asked=0;NSMutableArray *eight=[NSMutableArray new];for(int i=0;i<8;i++)[eight addObject:@[@14,@(20+i),@(slow)]];
+  TIORoadTileStore *long_=[[TIORoadTileStore alloc]initWithDirectory:[dir URLByAppendingPathComponent:slow?@"slow":@"quick" isDirectory:YES] fetch:^(NSURL *url,void(^done)(NSData *)){
+   if([url.path isEqual:@"/planet"]){fake(url,done);return;}asked++;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,off&&slow?NSEC_PER_SEC/10:0),dispatch_get_global_queue(0,0),^{done(off?nil:body);});}];
+  long_.retryAfter=slow?.05:.2;[long_ want:eight urgent:NO];spin(^{return (BOOL)(asked>48);},slow?2:3.2);assert(asked>=24&&asked<=48);
+  // The signal is back, and the first tile that lands brings the others along: nobody waits out the long pause. Then a failure waits the short one again.
+  spin(^{return (BOOL)([long_.status[@"downloading"] intValue]==0);},5);off=NO;NSDate *back=[NSDate date];[long_ want:@[@[@14,@30,@(slow)]] urgent:YES];
+  spin(^{return (BOOL)([long_.status[@"saved"] intValue]==9);},5);assert([long_.status[@"saved"] intValue]==9&&(slow||-back.timeIntervalSinceNow<1.2));
+  assert([[long_ valueForKey:@"_empty"] intValue]==0);
+  // The end of a trip ends the long pause too.
+  off=YES;[long_ want:@[@[@14,@31,@(slow)]] urgent:NO];spin(^{return (BOOL)([[long_ valueForKey:@"_empty"] intValue]==2);},5);assert([[long_ valueForKey:@"_empty"] intValue]==2);
+  [long_ clear];assert([[long_ valueForKey:@"_empty"] intValue]==0);
+ }
  // Ending the trip deletes every saved tile.
  [store clear];assert(![store tile:six[0]]&&[store.status[@"saved"] intValue]==0);
  for(NSURL *u in [NSFileManager.defaultManager contentsOfDirectoryAtURL:dir includingPropertiesForKeys:nil options:0 error:nil])assert(![u.pathExtension isEqual:@"tile"]);
