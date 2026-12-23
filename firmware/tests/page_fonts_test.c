@@ -39,7 +39,7 @@ static const struct {const char *page;int size;int width[2];} large[]={
  /* the percentages of the Mac card */
  {"card",32,{64,64}},
  /* the time */
- {"pomodoro",48,{0,0}},
+ {"pomodoro",48,{144,144}},
  /* the note */
  {"tuner",48,{0,0}},
  /* the zoom */
@@ -265,6 +265,8 @@ static void pomodoro(void){
   if(hint)tf_view_enter(v,100000);
   assert(tf_view_draw(v,&s,false,hint?100100:200000));char name[32];snprintf(name,sizeof name,"pomodoro-%u%u%s",phase,status,hint?"-hint":"");drawn(name);
   assert(tf_view_draw(v,&s,true,200000));drawn("pomodoro-small");}
+ /* The longest session, and the last second of one. */
+ for(unsigned i=0;i<2;i++){const TFocus s={.status=TF_RUNNING,.duration_s=TF_MAX_SECONDS,.remaining_ms=i?1000:TF_MAX_SECONDS*1000u};assert(tf_view_draw(v,&s,false,200000));drawn(i?"pomodoro-last":"pomodoro-longest");}
  assert(tf_view_close(v));end();
 }
 static void tuner(void){
@@ -347,6 +349,8 @@ static void late(void){
  static TLKView *pin;TLVScene wrong={.state=TLK_WRONG,.digit=5,.now_ms=1000,.battery=82};assert(!posix_memalign((void **)&pin,64,sizeof *pin));
  assert(tlv_open(pin,&w,NULL,&screen)&&tlv_draw(pin,&wrong,1));is_large(pin->labels[TLV_B],32,false);
  /* Pomodoro */
+ static TFView *focus;const TFocus idle={.status=TF_IDLE,.duration_s=1500,.remaining_ms=1500000};assert(!posix_memalign((void **)&focus,64,sizeof *focus));
+ assert(tf_view_open(focus,&w,NULL,&screen)&&tf_view_draw(focus,&idle,false,200000));is_large(focus->labels[TF_L_TIME],48,false);
  /* the tuner */
  tft_preload_shim();
  /* navigation: its next text */
@@ -354,6 +358,7 @@ static void late(void){
  /* the PIN page: its next text */
  wrong.state=TLK_USE_PHONE;assert(tlv_draw(pin,&wrong,1));is_large(pin->labels[TLV_B],32,true);tlv_close(pin);
  /* Pomodoro: its next text */
+ assert(tf_view_draw(focus,&idle,false,200000));is_large(focus->labels[TF_L_TIME],48,true);assert(tf_view_close(focus));
  /* the tuner: its next text */
 }
 

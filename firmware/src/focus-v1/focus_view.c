@@ -39,7 +39,7 @@ bool tf_view_draw(TFView *v,const TFocus *s,bool compact,uint32_t now){unsigned 
  count_text(v->text[b][TF_L_COUNT],s);
  copy(v->text[b][TF_L_STATUS],s->status==TF_DONE?tio_text(TT_FOCUS_DONE,lang):s->status==TF_PAUSED?tio_text(TT_FOCUS_PAUSED,lang):s->status==TF_RUNNING?next:tio_text(TT_FOCUS_READY,lang));
  clock_text(v->text[b][TF_L_TIME],(s->remaining_ms+999)/1000);
- for(unsigned i=0;i<TF_LABELS;i++){v->api.text_static(v->api.ctx,v->labels[i],v->text[b][i]);v->api.visible(v->api.ctx,v->labels[i],i==TF_L_TITLE||!compact);}
+ for(unsigned i=0;i<TF_LABELS;i++){if(i==TF_L_TIME)tn_text_large(&v->api,v->labels[i],v->text[b][i],TIO_CORE_W);else v->api.text_static(v->api.ctx,v->labels[i],v->text[b][i]);v->api.visible(v->api.ctx,v->labels[i],i==TF_L_TITLE||!compact);}
  v->api.visible(v->api.ctx,v->labels[TF_L_COUNT],!compact&&!hint);
  uint32_t color=title_color(v,now,compact);if(v->api.color&&color!=v->title_color)v->api.color(v->api.ctx,v->labels[TF_L_TITLE],color);v->title_color=color;
  bar(v->bar_px[b],s);v->api.buffer(v->api.ctx,v->bar,v->bar_px[b],TF_BAR_W,TF_BAR_H);v->api.visible(v->api.ctx,v->bar,!compact);v->api.visible(v->api.ctx,v->root,true);v->bank=b;return true;
