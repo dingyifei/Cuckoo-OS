@@ -1,6 +1,6 @@
 /* EMU-ONLY board: the board message family's codec, the session rules, the
  * store of two A/B files and the getter (src/board-emu-v2/tb_cfg.h), against a fake file layer. Host only: no device, no
- * stock bytes, not in any gate. Run under AddressSanitizer; every scratch buffer is counted (allocated = freed).
+ * stock bytes, run by board_v2_rules_host_test.py. Run under AddressSanitizer; every scratch buffer is counted (allocated = freed).
  *
  *   cc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I firmware/src firmware/tests/board_v2_cfg_test.c -o <scratch>/cfg
  *   <scratch>/cfg                         the tests

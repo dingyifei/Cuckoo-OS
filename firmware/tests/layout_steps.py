@@ -66,6 +66,9 @@ STEPS = [
     ('check_kept', 'tmg4-kept', py(TOOLS / 'check_kept.py', FW / 'baseline/kept', FW)),
     ('check_cjk', 'tmg4-cjk', py(TOOLS / 'check_cjk.py', FW)),
     ('remote_app_name', None, py(T / 'remote_app_name_test.py', '--stock', STOCK)),
+    # The dashboard: its rule tests one by one (test.py's tmg23-board-v2 runs the module as a whole), and the apps it opens by name.
+    ('board_rules', None, py(T / 'board_v2_rules_host_test.py', '--out', OUT)),
+    ('board_launch_names', None, py(T / 'board_v2_launch_names_test.py', '--stock', STOCK)),
     ('grid_label_stock', None, py(T / 'grid_label_stock_test.py', '--stock', STOCK)),
     # The tile model as this tree compiles it: the module tiles on 1.0.7.22, the tuner included (version 4).
     ('tile_model_tuner', 'tuner-tile-model', ctest([T / 'tile_model_test.c', FW / 'src/menu-grid-v2/tile_config.c'], FW / 'src', ['-DTD_STOCK_10722=1', '-DTIO_TUNER=1'])),
